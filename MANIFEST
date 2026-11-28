@@ -13,7 +13,7 @@ e26217d9263a7ee07305e8624b87471bdf97acb3c4695c0046804fd6ffeb837a  ./.agents/rule
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 20b9fb6ae308fbc783bddf3985521527d7b393a40a893be8be52f136e8e7bc1b  ./AGENTS.md
-f610f53bf2bffcf9c1c6a88cfc80bb89de11012a9db4ec1a9374718dcc4a4cef  ./CHANGELOG.md
+1628adcee3d6a7b5e0becf310dfa830f2bf9c8b982439d00ef420ae2f2c50bab  ./CHANGELOG.md
 5d70f3065bd9a81f3f6ef5a011aa910c8ba7eca16e454e44970d273d33bd77e8  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
@@ -64,7 +64,7 @@ a42bc9f4e0cab7a342bdd980e845b816354c3787152f1cd6c2b80b592d1d56ea  ./common/monit
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
 691349b88eef89a875045ed1f729ad7a1074fe3bf75f58181a26410fb6e25357  ./common/monitor/squad-task-post
 411889e07d816359c09e63acdda2fe809c0dbb9ca5a6b94b8de30ab01144938b  ./common/monitor/squad-task-read
-efda17dbba543c6f46287ff17b50707fc3e11bfed1e7fde53fa128fba322e28a  ./common/monitor/squad-usage-check
+0a313ca52da069da95b3fc4ac34f4647016b2bcb827f1cdd2ccd1384ec756dae  ./common/monitor/squad-usage-check
 67746f87ae656f2e23961f61772297fc617a13dc86f5122a61e25b26a53b133b  ./common/monitor/squad-usage-lib
 3d6fd26a2ba05859edcf8af5fd449cb9358eaf4a4edca2d2f5587ef81b50a316  ./common/monitor/squad-usage-read
 fac2e72f734a7821ea3121010292836c9cf5478e94f934f9ab211752517cc2c9  ./common/monitor/squad-usage-wait
@@ -170,7 +170,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-fa5af7c5e21e7a28945490b96e15bd75dabb7b05986916ead3c1479835824747  ./manual.md
+f6df9e7e236b75f733559338370b8cbeaa18c1f5713aa1672eb6c6ca2acc0dc8  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -836,7 +836,7 @@ af4395f7045b3a54413de05e9cc4e850465aa8f63ae7ba90e583f36000df55fb  ./tests/squad-
 5c397f485408ea20a70bda10f98276da213b7f93eb46e4e9b462a33670fc9ccb  ./tests/squad-run-cut-test.sh
 ca32912f56551764f0241bfbe8b6c50057a37c92ad57b3686fa0865650233b62  ./tests/squad-task-post-test.sh
 32455ffeac4e2aeb06434df3f50a8f36924a2797ee391c290b5c9b75f182f581  ./tests/squad-task-read-test.sh
-35d28524953f29846e03c56708ca39cf45c5223c119b47664f715f8ff38547ac  ./tests/squad-usage-check-test.sh
+67de59906aa3436253560e335617fa452ac7ef8347c4d886d577e78fdbe72390  ./tests/squad-usage-check-test.sh
 7ff6024e00e2ffd4a01548013ff835f862c6ef20a5182e34dc28f75e5ba75d39  ./tests/squad-usage-read-test.sh
 6c326d3fa8e70bff7606eb190fbd23eac619e7a91d850f7603320f1024e45a6f  ./tests/squad-usage-wait-answer-cancel-test.sh
 d954f2195551e917f4a2889c4def9108e05e1df299b0723c76060aa934b97789  ./tests/squad-usage-wait-answer-test.sh
