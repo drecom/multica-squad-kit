@@ -8,6 +8,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
+export MULTICA_AGENT_ID=$b
+
 round_ts=$((now - 120))
 both='result:a:r1:5 result:b:r2:6'
 own_record='decide:a:posted-2:90'
@@ -25,7 +27,7 @@ reason_body() { # 本文の JSON 文字列 「<行> 行目: <理由>」 [返事�
 	assert_jq -s --arg line "$line" 'length == 3
 		and .[0].body == "/note\nqa result\n返事の回: 未定（読めない依頼 x）\n"
 		and .[1].body == "/note\n読めない制御記録の知らせ: x squad-test\n"
-		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: " + $line + "）\n"))
+		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x " + $line + "）。\n"))
 		and (.[2].body | contains("\n読めない制御記録: x " + $line + "\n"))
 		and (.[2].body | contains("\n保存した結果: posted-1\n"))
 		and (.[2].body | contains("mention://agent/") | not)
@@ -59,7 +61,7 @@ done
 echo 'PASS report: 返していない役がいる回でも、読めない候補を優先し、結果と理由つきの知らせを 1 回ずつ書く'
 
 # 6-2: 最新の回の record の候補（前の回: round を含む次の依頼）だけが読めないとき、結果は今のとおり最新の回に書き、名乗りと知らせを書く。
-# 回に付けるので、知らせは待っていた役を並べる形になる。
+# 結果は回に付け、知らせの「返した役」は report を流した役だけにする。
 record_only() { # 返事の組
 	reset_calls
 	# shellcheck disable=SC2086
@@ -69,9 +71,10 @@ record_only() { # 返事の組
 	assert_jq -s 'length == 3
 		and .[0].body == "/note\nqa result\n返事の回: round\n"
 		and .[1].body == "/note\n読めない制御記録の知らせ: x squad-test\n"
-		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: 3 行目: 行頭の空白）\n"))
+		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x 3 行目: 行頭の空白）。\n"))
+		and (.[2].body | endswith("結果は今の回に書きました。読めない制御記録があるので、次の依頼は決めていません。\n返した役: demo-qa-test\n"))
 		and (.[2].body | contains("\n読めない制御記録: x 3 行目: 行頭の空白\n") and contains("\n保存した結果: posted-1\n"))
-		and (.[2].body | contains("- demo-code-reviewer-test\n") and contains("- demo-qa-test\n"))' "$test_dir/posted.jsonl"
+		and (.[2].body | contains("demo-code-reviewer-test") | not)' "$test_dir/posted.jsonl"
 }
 record_only "$both"
 record_only 'result:a:r1:5'
@@ -82,7 +85,7 @@ echo 'PASS report: record の候補だけが読めないときは、結果を最
 for existing in decide:b:d1:7 next:orch:n1:7 claim:orch:c1:7 ready:orch:k1:7; do
 	reason_body "$(jq -nc '"> 返事を待つ役: [@qa](mention://agent/a)\n確認するコミット: abc"')" '1 行目: 引用' "$both $existing"
 	reason_body "$(jq -nc '"返事を待つ役: [@qa](mention://agent/a)\n  字下げ"')" '2 行目: 行頭の空白' "result:a:r1:5 $existing"
-	# record の候補。結果は最新の回に書き、知らせは待っていた役を並べる形になる。
+	# record の候補。結果は最新の回に書く。
 	reset_calls
 	# shellcheck disable=SC2086
 	build_comments $both $existing | with_json x orchestrator agent 8 "$(jq -nc '"修正の依頼: 直してください\n前の回: round\n  字下げ"')" >"$test_dir/comments.json"
@@ -90,7 +93,7 @@ for existing in decide:b:d1:7 next:orch:n1:7 claim:orch:c1:7 ready:orch:k1:7; do
 	run_report
 	assert_jq -s 'length == 3
 		and .[0].body == "/note\nqa result\n返事の回: round\n"
-		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: 3 行目: 行頭の空白）\n"))' "$test_dir/posted.jsonl"
+		and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x 3 行目: 行頭の空白）。\n"))' "$test_dir/posted.jsonl"
 done
 echo 'PASS report: 最新の回に記録や知らせがあっても、新しい読めない候補には結果の保存と知らせを書く'
 
@@ -132,7 +135,7 @@ assert_jq -s 'length == 4
 	and .[0].body == "/note\nqa result\n返事の回: round\n"
 	and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"
 	and .[2].body == "/note\n読めない制御記録の知らせ: x squad-test\n"
-	and (.[3].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: 3 行目: 行頭の空白）\n"))' "$test_dir/posted.jsonl"
+	and (.[3].body | startswith("[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x 3 行目: 行頭の空白）。\n"))' "$test_dir/posted.jsonl"
 # 名乗りが 1 回目の読み直しで見えなければ、残りがないので、もう待たない。知らせは書かず、終了 1 になる。
 unreadable_after_waits ''
 [[ $code == 1 ]] || { printf '終了コード 1 を期待したが %s: %s\n' "$code" "$(<"$test_dir/error")" >&2; exit 1; }
@@ -160,7 +163,7 @@ assert_jq -s 'length == 4
 	and .[0].body == "/note\nqa result\n返事の回: round\n"
 	and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"
 	and .[2].body == "/note\n読めない制御記録の知らせ: x squad-test\n"
-	and (.[3].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: 3 行目: 行頭の空白）\n"))
+	and (.[3].body | startswith("[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x 3 行目: 行頭の空白）。\n"))
 	and (.[3].body | contains("\n保存した結果: posted-1\n"))' "$test_dir/posted.jsonl"
 echo 'PASS report: 決める記録を書いたあとに読めない候補が現れたら、decide を流さず、決める記録を残して知らせを書く'
 
@@ -169,7 +172,7 @@ echo 'PASS report: 決める記録を書いたあとに読めない候補が現�
 # 名乗りは 20 秒待って取得 3 回目で読む。別の役の知らせは、次の 20 秒と、期限までの残りで待つたびに読む。
 cand_json=$(jq -nc '"返事を待つ役: [@qa](mention://agent/a)\n  字下げ"')
 notice_text() { # 保存した結果の ID
-	printf '[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（x: 2 行目: 行頭の空白）\n読めない制御記録: x 2 行目: 行頭の空白\n保存した結果: %s\n' "$1"
+	printf '[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（x 2 行目: 行頭の空白）。\n読めない制御記録: x 2 行目: 行頭の空白\n保存した結果: %s\n' "$1"
 }
 phase2_base() {
 	reset_calls
@@ -192,7 +195,7 @@ expect_one_notice() { # 投稿数 sleep の並び
 # 先に名乗った a が知らせを書いて、待ったあとの読み直しで見えれば、b は書かない。
 phase2_base
 phase2_claims a_claim 11
-with_raw a-notice "$a" agent 13 "$(notice_text a-res)" <"$test_dir/comments.3.json" >"$test_dir/comments.4.json"
+with_raw a-notice "$a" agent 13 "$(notice_text a-res)" run-a-res <"$test_dir/comments.3.json" >"$test_dir/comments.4.json"
 run_report
 expect_one_notice 2 20,20
 [[ $(posted_notice_count) == 0 ]] || { echo '先に名乗った役が書いたら、書いてはいけない' >&2; exit 1; }
@@ -200,7 +203,7 @@ expect_one_notice 2 20,20
 phase2_base
 phase2_claims a_claim 11
 cp "$test_dir/comments.3.json" "$test_dir/comments.4.json"
-with_raw a-notice "$a" agent 13 "$(notice_text a-res)" <"$test_dir/comments.4.json" >"$test_dir/comments.5.json"
+with_raw a-notice "$a" agent 13 "$(notice_text a-res)" run-a-res <"$test_dir/comments.4.json" >"$test_dir/comments.5.json"
 run_report
 expect_one_notice 2 20,20,10
 [[ $(list_count) == 5 && $(posted_notice_count) == 0 ]] || { echo '2 回目の読み直しで先に名乗った役の知らせを確認したら、引き継がない' >&2; exit 1; }
@@ -234,7 +237,8 @@ run_report
 expect_one_notice 3 20
 # 結果を書いていない作者の知らせ（保存した結果が候補より前）は、知らせ済みに数えない。
 phase2_base
-phase2_claims with_raw a-notice "$a" agent 12 "$(notice_text r1)"
+# 候補より前のコメントを結果として指しても、知らせ済みにはならない。
+phase2_claims with_raw a-notice "$a" agent 12 "$(notice_text r1)" run-r1
 run_report
 expect_one_notice 3 20
 echo 'PASS report: 名乗りと知らせは結果を書いた作者のものだけを数え、60 秒より前の名乗りは飛ばし、選ばれた役が書かなければ引き継ぐ'

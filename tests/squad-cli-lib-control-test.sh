@@ -13,14 +13,15 @@ source "$root/common/monitor/squad-cli-lib"
 file=$test_dir/comments.json
 n=0
 reset() { printf '[]' >"$file"; n=0; }
-add() { # ID 作者 作者の種類 本文
+add() { # ID 作者 作者の種類 本文 [実行の ID]
 	n=$((n + 1))
 	jq --arg id "$1" --arg author "$2" --arg type "$3" --arg content "$4" \
+		--arg execution "${5:-run-$1}" \
 		--arg at "$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))" \
-		'. + [{id: $id, author_id: $author, author_type: $type, content: $content, created_at: $at}]' "$file" >"$file.new"
+		'. + [{id: $id, author_id: $author, author_type: $type, content: $content, created_at: $at, source_task_id: $execution}]' "$file" >"$file.new"
 	mv "$file.new" "$file"
 }
-agent() { add "$1" "$2" agent "$3"; }
+agent() { add "$1" "$2" agent "$3" "${4:-run-$1}"; }
 mention() { printf '[@%s](mention://agent/%s)' "$1" "$1"; }
 sha=abc1234def
 decide=$'/note\n返事の待ち: 次の依頼を決めます'
@@ -389,38 +390,38 @@ notice_base() {
 	agent s1 qa $'/note\nresult\n返事の回: 未定（読めない依頼 c）'
 }
 claim_text=$'/note\n読めない制御記録の知らせ: c sq'
-notice_text=$'[@s](mention://squad/sq) 返事がそろいました。\n読めない制御記録: c 2 行目: 行頭の空白\n保存した結果: s1'
+notice_text=$'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n読めない制御記録: c 2 行目: 行頭の空白\n保存した結果: s1'
 notice_base
 agent k qa "$claim_text"
-agent n qa "$notice_text"
+agent n qa "$notice_text" run-s1
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[true,["k"]]' ]] || { echo "名乗りと知らせを読まない: $(notice_state c)" >&2; exit 1; }
 for case in quote nested fence indent first-line leader; do
 	notice_base
 	case $case in
-	quote) claim=$'/note\n> 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 返事がそろいました。\n> 読めない制御記録: c 2 行目: x\n> 保存した結果: s1' ;;
-	nested) claim=$'/note\n- 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 返事がそろいました。\n- 読めない制御記録: c 2 行目: x\n- 保存した結果: s1' ;;
-	fence) claim=$'/note\n```\n読めない制御記録の知らせ: c sq\n```'; notice=$'[@s](mention://squad/sq) 返事がそろいました。\n```\n読めない制御記録: c 2 行目: x\n保存した結果: s1\n```' ;;
-	indent) claim=$'/note\n  読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 返事がそろいました。\n  読めない制御記録: c 2 行目: x\n  保存した結果: s1' ;;
+	quote) claim=$'/note\n> 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n> 読めない制御記録: c 2 行目: x\n> 保存した結果: s1' ;;
+	nested) claim=$'/note\n- 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n- 読めない制御記録: c 2 行目: x\n- 保存した結果: s1' ;;
+	fence) claim=$'/note\n```\n読めない制御記録の知らせ: c sq\n```'; notice=$'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n```\n読めない制御記録: c 2 行目: x\n保存した結果: s1\n```' ;;
+	indent) claim=$'/note\n  読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n  読めない制御記録: c 2 行目: x\n  保存した結果: s1' ;;
 	first-line) claim=$'前置き\n読めない制御記録の知らせ: c sq'; notice=$'前置き\n読めない制御記録: c 2 行目: x\n保存した結果: s1' ;;
 	leader) claim=$'/note\n読めない制御記録の知らせ: c sq'; notice="$notice_text" ;;
 	esac
 	if [[ $case == leader ]]; then
 		agent k L "$claim"
-		agent n L "$notice"
+		agent n L "$notice" run-s1
 	else
 		agent k qa "$claim"
-		agent n qa "$notice"
+		agent n qa "$notice" run-s1
 	fi
 	[[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,[]]' ]] || { echo "名乗りか知らせとして読んだ: $case: $(notice_state c)" >&2; exit 1; }
 done
 # 結果を書いていない作者・結果が名乗りより後・知らせの保存した結果が別の作者のものなら、数えない。
 notice_base
 agent k cr "$claim_text"
-agent n cr "$notice_text"
+agent n cr "$notice_text" run-s1
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,[]]' ]] || { echo "結果のない作者の名乗りと知らせを数えた: $(notice_state c)" >&2; exit 1; }
 notice_base
 agent k qa "$claim_text"
 agent s2 qa $'/note\nresult\n返事の回: r1'
-agent n cr $'[@s](mention://squad/sq) 返事がそろいました。\n読めない制御記録: c 2 行目: x\n保存した結果: s2'
+agent n cr $'[@s](mention://squad/sq) 読めない制御記録で止まりました（c 2 行目: 行頭の空白）。\n読めない制御記録: c 2 行目: x\n保存した結果: s2' run-s2
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,["k"]]' ]] || { echo "別の作者の結果を指す知らせを数えた: $(notice_state c)" >&2; exit 1; }
 echo 'PASS notice: 引用・入れ子・囲み・字下げ・1 行目違いの行と、リーダーや結果のない作者の名乗りと知らせは数えず、結果を書いた作者のものだけを数える'

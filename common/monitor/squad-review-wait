@@ -22,6 +22,9 @@
 #     どの実行も、次の工程に進む前に通す。決める記録は自分の記録と数えない。回を次へ回す記録を書き、同じ回の記録のうち、
 #     いちばん早いものを書いた実行だけに `次に進む` を返し、回の見張りを消す。すでに記録があれば `回ごと済み`、
 #     自分の記録は最大 2 回読み直し、見えなければ ID を添えて失敗する。知らせがなければ、拾い直しの知らせも書く。
+#   squad-review-wait notice <タスク> <きっかけのコメント>
+#     読めない制御記録の知らせを確認する。0 は確認したか解消済み、3 は確認できない、1 は読み取り失敗、2 は使い方の誤り。
+#     確認したときは、タスクのコメントから候補と保存した結果を出す。
 #   squad-review-wait report <タスク> <親のコメント> <結果のファイル>
 #     役が結果を書くときに使う。結果は `/note` で始めて書き、末尾に `返事の回: <回のコメントの ID>` を足す。誰も起こさない。
 #     書いたあとにコメントを読み直し、待つ役の全員が返していれば、決める記録（`返事の待ち: 次の依頼を決めます`）を書く。
@@ -41,6 +44,7 @@
 #         知らせは、`読めない制御記録:` と `保存した結果:` の行が 1 つずつで、保存した結果が同じ作者の結果（候補より後、知らせより前）であること。
 #         自分の名乗りより 60 秒（REVIEW_WAIT_CLAIM_SECONDS）より前の名乗りは飛ばす。残った名乗りのうち最も早いものの役だけが知らせを書く。
 #         別の役が選ばれたときは、期限の中で待つたびに読み直し、すべての知らせが読めたら終える。待てなくなったら、知らせが読めない候補だけ引き継いで書く（重なってもよい）。
+#       - 知らせ: 1 行目にスクワッドのメンションと止まった理由を置く。返した役には report を流した役だけを書く。
 #       - 知らせるスクワッド: タスクの担当がスクワッドならそのスクワッド。そうでなければ認める回の最新のものから決める。決まらなければ投稿せず終了 1。
 #       - 終了: 結果と知らせが済めば 0。結果か自分の知らせを書けなければ 1（スクワッドをメンションして返す）。
 #     回がない・読めない候補もないとき、知らせるスクワッドが 1 つに決まらないときは、投稿せずエラーにする。呼び出した役は、通常の引き継ぎで返す。
@@ -90,14 +94,14 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | proceed <タスク> <きっかけのコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	exit 2
 }
 
 # タスクのコメントを、古い順の JSON の配列で出す。各コメントに、時刻の数値（ts）を足す。
 # 回の始まりからの経過は秒で足りるが、同じ秒の前後を取り違えないよう、小数も読む。
 comments_of() {
-	squad_cli_read issue-comments "$1" | jq '
+	squad_cli_read "${2:-issue-comments}" "$1" | jq '
 		def ts: . as $t
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
 			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
@@ -119,7 +123,7 @@ comments_of() {
 latest_round() {
 	local comments leaders
 	comments=$(cat) || return 1
-	leaders=$(squad_cli_read squad-list | jq -c '[.[] | select(.archived_at == null) | .leader_id] | unique') || return 1
+	leaders=$(leaders_json) || return 1
 	squad_cli_control state "$comments" "$leaders" null
 }
 
@@ -373,7 +377,7 @@ wait_within_deadline() {
 settle() {
 	local issue=$1 parent=$2 round_id=$3 comments round missing
 	# 条件として呼ばれる関数内では set -e が効かないため、失敗を明示的に返す。
-	comments=$(comments_of "$issue") || return 1
+	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	# 候補が読めないときは、返していない役がいても待たない。読めない候補は、役の返事では解けないため。
@@ -389,7 +393,7 @@ settle() {
 			return 0
 		fi
 		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK") || return 1
-		comments=$(comments_of "$issue") || return 1
+		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 		round=$(latest_round <<<"$comments") || return 1
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 		# 決める記録を書いたあとの読み直しで、読めない候補が見えたら、decide を流さずに知らせへ移る。
@@ -456,23 +460,35 @@ notice_squad() {
 	printf '%s\n' "$squad"
 }
 
+# 起こした知らせを、report と同じスクワッドの決め方と信頼の条件で確認する。
+check_notice() {
+	local issue=$1 trigger=$2 comments leaders round round_id squad squad_id
+	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	leaders=$(leaders_json) || return 1
+	round=$(squad_cli_control state "$comments" "$leaders" null) || return 1
+	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
+	squad=$(notice_squad "$issue" "$comments" "$round_id") || return 1
+	squad_id=$(jq -er '.id' <<<"$squad") || return 1
+	squad_cli_control check_notice "$comments" "$leaders" null "$squad_id" "$trigger"
+}
+
 # 読めない候補 1 つの知らせを書く。squad は知らせるスクワッドの JSON、saved は結果のコメントの ID、attached は結果を回に書いたとき true。
-# roster は回の待つ役の一覧（回を付けずに保存したときは空）、rolename は report を流した役の名前。
+# rolename は report を流した役の名前。
 post_unreadable_notice() {
-	local issue=$1 parent=$2 squad=$3 saved=$4 attached=$5 id=$6 line=$7 reason=$8 roster=$9 rolename=${10} headline body status=0
-	headline=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ") 返事がそろいました。"' <<<"$squad") || return 1
+	local issue=$1 parent=$2 squad=$3 saved=$4 attached=$5 id=$6 line=$7 reason=$8 rolename=$9 mention body status=0
+	mention=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-unreadable.XXXXXX) || return 1
 	{
-		printf '%s\n' "$headline"
-		printf '次の依頼を決められません: 制御記録を読めない（%s: %s 行目: %s）\n' "$id" "$line" "$reason"
+		printf '%s 読めない制御記録で止まりました（%s %s 行目: %s）。\n' "$mention" "$id" "$line" "$reason"
 		printf '読めない制御記録: %s %s 行目: %s\n' "$id" "$line" "$reason"
 		printf '保存した結果: %s\n\n' "$saved"
 		if [[ $attached == true ]]; then
-			printf '%s\n\n返した役:\n%s' "待っていた役の結果が、すべてそろいました。" "$roster"
+			printf '結果は今の回に書きました。読めない制御記録があるので、次の依頼は決めていません。\n'
 		else
-			printf '読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: %s\n' "$rolename"
+			printf '読めない依頼への返事なので、結果は回に付けずに保存しました。\n'
 		fi
+		printf '返した役: %s\n' "$rolename"
 	} >"$body" || { rm -f -- "$body"; return 1; }
 	squad_cli_read issue-comment-add "$issue" "$parent" "$body" >/dev/null || status=$?
 	rm -f -- "$body" || return 1
@@ -487,10 +503,10 @@ post_unreadable_notice() {
 # 0: 知らせ済み・知らせを書いた、1: 取得・投稿に失敗した、または自分の名乗りが読み直しで見えない。
 notify_unreadable() {
 	local issue=$1 parent=$2 saved=$3 attached=$4 squad=$5 comments round leaders squad_id unread state pending ids id own='{}' claim
-	local attempt visible name roster='' line reason rolename chosen
+	local attempt visible line reason role_id rolename chosen
 	local -a want=() mine=() others=()
 	squad_id=$(jq -r .id <<<"$squad") || return 1
-	comments=$(comments_of "$issue") || return 1
+	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	unread=$(jq -c '.unreadable // []' <<<"${round:-null}") || return 1
 	leaders=$(leaders_json) || return 1
@@ -517,7 +533,7 @@ notify_unreadable() {
 		if ! wait_within_deadline; then
 			((attempt == 1)) || break
 		fi
-		comments=$(comments_of "$issue") || return 1
+		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${want[@]}") || return 1
 		if jq -e --argjson own "$own" 'to_entries | all(.[]; . as $e | $e.value.claims | index($own[$e.key]) != null)' <<<"$state" >/dev/null; then
 			visible=true
@@ -528,17 +544,13 @@ notify_unreadable() {
 		printf '名乗りが読み直しで見えません。知らせは書いていません: コメント %s\n' "$(jq -r 'to_entries | map(.value) | join(" ")' <<<"$own")" >&2
 		return 1
 	fi
-	# 返した役の名前。回を付けずに保存したときは、report を流した役。回に書いたときは、回の待つ役。
-	if [[ $attached == true ]]; then
-		while read -r id; do
-			name=$(agent_name "$id") || return 1
-			roster+="- ${name}"$'\n'
-		done < <(jq -r '.waiting[]' <<<"$round")
-	else
-		rolename=${MULTICA_AGENT_ID:-}
-		[[ -z $rolename ]] || rolename=$(agent_name "$rolename" 2>/dev/null) || rolename=${MULTICA_AGENT_ID}
-		[[ -n $rolename ]] || rolename='不明'
+	# 返した役は report の実行者。実行に ID がなければ、同じ実行で保存した結果の作者を読む。
+	role_id=${MULTICA_AGENT_ID:-}
+	if [[ -z $role_id ]]; then
+		role_id=$(jq -r --arg id "$saved" '.[] | select(.id == $id) | .author_id' <<<"$comments") || return 1
 	fi
+	rolename=${role_id:-不明}
+	[[ -z $role_id ]] || rolename=$(agent_name "$role_id" 2>/dev/null) || rolename=$role_id
 	# 知らせを書く役を候補ごとに決める。知らせ済みの候補は飛ばす。生きている名乗りのうち最も早いものが自分のものなら書く。
 	for id in "${want[@]}"; do
 		jq -e --arg id "$id" '.[$id].notified | not' <<<"$state" >/dev/null || continue
@@ -554,13 +566,13 @@ notify_unreadable() {
 	for id in ${mine[@]+"${mine[@]}"}; do
 		line=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .line' <<<"$pending") || return 1
 		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
-		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$roster" "${rolename-}" || return 1
+		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
 	done
 	((${#others[@]} > 0)) || return 0
 	# 初めから待てないときも読み直す。すべての知らせが読めたら、期限の前でも終える。
 	wait_within_deadline || true
 	while :; do
-		comments=$(comments_of "$issue") || return 1
+		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${others[@]}") || return 1
 		if jq -e 'all(.[]; .notified)' <<<"$state" >/dev/null; then
 			return 0
@@ -571,7 +583,7 @@ notify_unreadable() {
 		jq -e --arg id "$id" '.[$id].notified | not' <<<"$state" >/dev/null || continue
 		line=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .line' <<<"$pending") || return 1
 		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
-		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$roster" "${rolename-}" || return 1
+		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
 	done
 	return 0
 }
@@ -582,7 +594,7 @@ report() {
 		echo "結果のファイルが読めない: ${file}" >&2
 		exit 1
 	}
-	comments=$(comments_of "$issue") || return 1
+	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
 	unread=$(jq -c '.unreadable // []' <<<"${round:-null}") || return 1
@@ -637,7 +649,7 @@ report() {
 		3) ;;
 		4)
 			# 結果を書いたあとに、読めない候補が増えた。結果は回に付けて保存済みなので、候補ごとに知らせる。
-			comments=$(comments_of "$issue") || return 1
+			comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 			if ! squad=$(notice_squad "$issue" "$comments" "$round_id"); then
 				echo "結果は保存済みです（${saved}）。${HANDOFF_GUIDE}" >&2
 				return 1
@@ -737,6 +749,10 @@ status)
 proceed)
 	(($# == 3)) || usage
 	proceed "$2" "$3"
+	;;
+notice)
+	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
+	check_notice "$2" "$3"
 	;;
 report)
 	(($# == 4)) || usage

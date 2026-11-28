@@ -169,6 +169,7 @@ tests/squad-review-next-request-test.sh 95
 tests/squad-review-next-test.sh 128
 tests/squad-review-wait-body-test.sh 21
 tests/squad-review-wait-contract-test.sh 38
+tests/squad-review-wait-notice-test.sh 47
 tests/squad-review-wait-report-failure-test.sh 62
 tests/squad-review-wait-report-notice-test.sh 67
 tests/squad-review-wait-report-proceed-test.sh 54

@@ -7,7 +7,7 @@ cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
 export MULTICA_AGENT_ID=$b
-squad_mention='[@demo-squad](mention://squad/squad-test) 返事がそろいました。'
+squad_mention='[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました'
 
 diagnosis_body="見直しの種類: 診断
 診断の依頼: 2 回目。失敗: 同じ誤り 検証
@@ -21,7 +21,7 @@ div_body="返事を待つ役: [@qa](mention://agent/$b)
 # 1 件の知らせの本文。作者・時刻・スクワッドを変えて、入力の信頼の表の条件を 1 つずつ外すのに使う。
 # 知らせは、保存した結果（既定は earlier-result。agent-a が候補のあと、知らせより前に書く結果）を指す。
 notice_body() { # 候補の ID 行 理由 [スクワッドの ID] [名前] [保存した結果の ID]
-	printf '[@%s](mention://squad/%s) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（%s: %s 行目: %s）\n読めない制御記録: %s %s 行目: %s\n保存した結果: %s\n' \
+	printf '[@%s](mention://squad/%s) 読めない制御記録で止まりました（%s %s 行目: %s）。\n読めない制御記録: %s %s 行目: %s\n保存した結果: %s\n' \
 		"${5:-demo-squad}" "${4:-squad-test}" "$1" "$2" "$3" "$1" "$2" "$3" "${6:-earlier-result}"
 }
 
@@ -31,9 +31,11 @@ expect_notice_posts() { # 結果に付く回の値 候補の ID 行 理由
 		length == 3
 		and .[0].body == "/note\nqa result\n返事の回: " + $value + "\n"
 		and .[1].body == "/note\n読めない制御記録の知らせ: " + $id + " squad-test\n"
-		and (.[2].body | startswith($mention + "\n次の依頼を決められません: 制御記録を読めない（" + $id + ": " + $line + " 行目: " + $reason + "）\n"))
+		and (.[2].body | startswith($mention + "（" + $id + " " + $line + " 行目: " + $reason + "）。\n読めない制御記録: "))
 		and (.[2].body | contains("\n読めない制御記録: " + $id + " " + $line + " 行目: " + $reason + "\n"))
 		and (.[2].body | contains("\n保存した結果: posted-1\n"))
+		and (.[2].body | endswith("読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: demo-qa-test\n"))
+		and (.[2].body | (contains("返事がそろいました") or contains("次の依頼を決められません:")) | not)
 		and (.[2].body | contains("mention://agent/") | not)
 		and all(.[]; .args | index("--parent") as $i | .[$i+1] == "diagnosis")' "$test_dir/posted.jsonl"
 }
@@ -116,7 +118,7 @@ with_claim posted-2 "$b" 12 diagnosis squad-other <"$test_dir/comments.json" >"$
 run_report
 expect_exit 0
 assert_jq -s '.[1].body == "/note\n読めない制御記録の知らせ: diagnosis squad-other\n"
-	and (.[2].body | startswith("[@other-squad](mention://squad/squad-other) 返事がそろいました。\n"))' "$test_dir/posted.jsonl"
+	and (.[2].body | startswith("[@other-squad](mention://squad/squad-other) 読めない制御記録で止まりました（diagnosis 6 行目: 行頭の空白）。\n"))' "$test_dir/posted.jsonl"
 # 担当がスクワッドでないときは、認める回の作者をリーダーとするスクワッドに知らせる。
 for assignee in 'agent agent-a' 'member member-x'; do
 	# shellcheck disable=SC2086
@@ -191,7 +193,7 @@ expect_no_decide
 # あとから足された候補には、その候補の知らせだけを書く。知らせ済みの候補には書かない。
 reset_calls
 build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" | with_result earlier-result agent-a 11 |
-	with_raw earlier-notice agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白)" |
+	with_raw earlier-notice agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result |
 	with_raw second orchestrator agent 13 "$div_body" >"$test_dir/comments.json"
 with_claim posted-2 "$b" 14 second squad-test <"$test_dir/comments.json" >"$test_dir/comments.3.json"
 run_report
@@ -205,13 +207,26 @@ reset_calls
 build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" |
 	with_raw first-result agent-a agent 11 $'/note\nreview result\n返事の回: 未定（読めない依頼 diagnosis）\n' |
 	with_raw first-claim agent-a agent 12 "$(printf '/note\n読めない制御記録の知らせ: diagnosis squad-test\n')" |
-	with_raw first-notice agent-a agent 13 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad first-result)" >"$test_dir/comments.json"
+	with_raw first-notice agent-a agent 13 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad first-result)" run-first-result >"$test_dir/comments.json"
 run_report
 expect_exit 0
 assert_jq -s 'length == 1 and .[0].body == "/note\nqa result\n返事の回: 未定（読めない依頼 diagnosis）\n"' "$test_dir/posted.jsonl"
 [[ -z $(slept) ]] || { echo '知らせ済みなら待たない' >&2; exit 1; }
 expect_no_decide
 echo 'PASS report: 同じ読めないコメントに 2 つの役が順に返しても、知らせは 1 つだけ'
+
+# 実行 ID のない前の知らせは、形と保存結果が合っていても知らせ済みにしない。
+reset_calls
+touch "$test_dir/allow-missing-fields"
+build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" | with_result earlier-result agent-a 11 |
+	with_raw earlier-notice agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result |
+	jq 'map(if .id == "earlier-notice" then del(.source_task_id) else . end)' >"$test_dir/comments.json"
+claim_visible_at_3 diagnosis
+run_report
+expect_exit 0
+expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
+expect_no_decide
+echo 'PASS report: 実行 ID のない前の知らせを知らせ済みと数えず、新しい知らせを書く'
 
 # 8-3: 回を付けずに保存した結果は、候補にも回にもならない。知らせがまだなら、候補は元のコメント 1 つで、知らせも 1 つ。
 reset_calls
@@ -237,7 +252,7 @@ reset_calls
 build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
 with_claim posted-2 "$b" 12 diagnosis squad-test <"$test_dir/comments.json" | with_claim other-claim agent-a 11 diagnosis squad-test >"$test_dir/comments.3.json"
 with_result earlier-result agent-a 10 <"$test_dir/comments.3.json" |
-	with_raw other-notice agent-a agent 13 "$(notice_body diagnosis 6 行頭の空白)" >"$test_dir/comments.4.json"
+	with_raw other-notice agent-a agent 13 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result >"$test_dir/comments.4.json"
 run_report
 expect_exit 0
 assert_jq -s 'length == 2 and .[1].body == "/note\n読めない制御記録の知らせ: diagnosis squad-test\n"' "$test_dir/posted.jsonl"
@@ -265,24 +280,25 @@ untrusted_notice() { # 名前 本文の作り方（標準入力は一覧）。1 
 	expect_exit 0
 	expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
 }
+with_earlier_notice() { with_raw "$@" run-earlier-result; }
 valid=$(notice_body diagnosis 6 行頭の空白)
-untrusted_notice with_raw n-member member-x member 12 "$valid"
-untrusted_notice with_raw n-leader orchestrator agent 12 "$valid"
-untrusted_notice with_raw n-result agent-a agent 12 "$valid"$'\n返事の回: round'
-untrusted_notice with_raw n-fence agent-a agent 12 "$(printf '[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n```\n読めない制御記録: diagnosis 6 行目: 行頭の空白\n```\n')"
-untrusted_notice with_raw n-indent agent-a agent 12 "$(printf '[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n  読めない制御記録: diagnosis 6 行目: 行頭の空白\n')"
-untrusted_notice with_raw n-first agent-a agent 12 "$(printf '前置き\n%s' "$valid")"
-untrusted_notice with_raw n-before agent-a agent 9 "$valid"
-untrusted_notice with_raw n-squad agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-other other-squad)"
-untrusted_notice with_raw n-other-id agent-a agent 12 "$(notice_body second 6 行頭の空白)"
+untrusted_notice with_earlier_notice n-member member-x member 12 "$valid"
+untrusted_notice with_earlier_notice n-leader orchestrator agent 12 "$valid"
+untrusted_notice with_earlier_notice n-result agent-a agent 12 "$valid"$'\n返事の回: round'
+untrusted_notice with_earlier_notice n-fence agent-a agent 12 "$(printf '[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（diagnosis 6 行目: 行頭の空白）。\n```\n読めない制御記録: diagnosis 6 行目: 行頭の空白\n```\n')"
+untrusted_notice with_earlier_notice n-indent agent-a agent 12 "$(printf '[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（diagnosis 6 行目: 行頭の空白）。\n  読めない制御記録: diagnosis 6 行目: 行頭の空白\n')"
+untrusted_notice with_earlier_notice n-first agent-a agent 12 "$(printf '前置き\n%s' "$valid")"
+untrusted_notice with_earlier_notice n-before agent-a agent 9 "$valid"
+untrusted_notice with_earlier_notice n-squad agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-other other-squad)"
+untrusted_notice with_earlier_notice n-other-id agent-a agent 12 "$(notice_body second 6 行頭の空白)"
 # 保存した結果の行の条件。行がない・2 つある・指す先が結果でない・別の作者・候補より前・知らせより後のときも、知らせ済みに数えない。
-untrusted_notice with_raw n-no-saved agent-a agent 12 "${valid%保存した結果:*}"
-untrusted_notice with_raw n-two-saved agent-a agent 12 "${valid}保存した結果: earlier-result"$'\n'
-untrusted_notice with_raw n-two-notice agent-a agent 12 "${valid}読めない制御記録: diagnosis 6 行目: 行頭の空白"$'\n'
-untrusted_notice with_raw n-missing agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad no-such)"
-untrusted_notice with_raw n-plain agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad plain-comment)"
+untrusted_notice with_earlier_notice n-no-saved agent-a agent 12 "${valid%保存した結果:*}"
+untrusted_notice with_earlier_notice n-two-saved agent-a agent 12 "${valid}保存した結果: earlier-result"$'\n'
+untrusted_notice with_earlier_notice n-two-notice agent-a agent 12 "${valid}読めない制御記録: diagnosis 6 行目: 行頭の空白"$'\n'
+untrusted_notice with_earlier_notice n-missing agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad no-such)"
 saved_variant() { # 足すコメントの ID 作者の ID 回からの秒 本文。そのコメントを `保存した結果:` の行で指す知らせを足す。
-	with_raw "$1" "$2" agent "$3" "$4" | with_raw n-saved agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad "$1")"
+	with_raw "$1" "$2" agent "$3" "$4" |
+		with_raw n-saved agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白 squad-test demo-squad "$1")" "run-$1"
 }
 result_body=$'/note\nresult\n返事の回: round\n'
 untrusted_notice saved_variant plain-comment agent-a 11 'text'
@@ -291,7 +307,8 @@ untrusted_notice saved_variant early-result agent-a 9 "$result_body"
 untrusted_notice saved_variant late-result agent-a 13 "$result_body"
 # 条件を満たす知らせは、知らせ済みに数える。
 reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" | with_result earlier-result agent-a 11 | with_raw n-valid agent-a agent 12 "$valid" >"$test_dir/comments.json"
+build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" |
+	with_result earlier-result agent-a 11 | with_earlier_notice n-valid agent-a agent 12 "$valid" >"$test_dir/comments.json"
 run_report
 expect_exit 0
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
