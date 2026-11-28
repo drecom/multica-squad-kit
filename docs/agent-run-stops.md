@@ -439,7 +439,7 @@ Codex に同じものがある項目は、このホストの Codex で確認し�
 | `tests/host-config-test.sh` | 最低より古いか読めない Claude Code で、ホストの準備が何も書かず、デーモンにも触れずに止まることを見る |
 | `tests/host-test.sh` | 人のフックを残す今の確認の PASS の文に、記録のフックと同じイベントの人のフックも残ることを足す |
 | `tests/project-runtimes-first-test.sh` | 初回の登録の環境を完全一致で比べる期待値に、2 つの変数を足す |
-| `tests/test-weights` | `tests/run-stops-test.sh` の行を足す。使用上限の見張りと、ホストの準備順の 3 本と、プロジェクト作成の重みを macOS の実測に合わせる |
+| `tests/test-weights` | `tests/run-stops-test.sh` の行を足す。使用上限の見張り・ホストの準備順・プロジェクトの設定のテストの重みを macOS の実測に合わせる |
 | `MANIFEST` | ファイルを変えるたびに `bash scripts/manifest.sh` で作り直す |
 | `docs/agent-guards.md` | 「書くキー」の表と「想定する規模と許容時間」の表に 3 つのフックの行を足し、その節の始めの文の対象にも 3 つのフックを足した。この文書と同じコミットで足した |
 | `docs/README.md` | 索引の「エージェントが動く環境」の表に、この文書の行を足した。この文書と同じコミットで足した |
