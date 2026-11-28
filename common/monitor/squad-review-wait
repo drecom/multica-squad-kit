@@ -512,11 +512,11 @@ remaining_unreadable() {
 # 読み直しのたびに解消した候補と知らせ済みの候補を除く。自分の名乗りは、report の期限の中で待って最大 2 回読み直す。
 # 別の役の名乗りが選ばれた候補は、待つたびに知らせを読み直す。待てなくなったら、残った候補だけ引き継いで書く。
 # saved は、結果を書いたコメントの ID。attached は、結果を回に書いたとき true、回を付けずに保存したとき false。squad は知らせるスクワッドの JSON。
-# 0: 知らせ済み・知らせを書いた、1: 取得・投稿に失敗した、または自分の名乗りが読み直しで見えない。
+# 0: 知らせが要る候補が残っていない、1: 取得・投稿に失敗した、または自分の名乗りが読み直しで見えない候補が残った。
 notify_unreadable() {
 	local issue=$1 parent=$2 saved=$3 attached=$4 squad=$5 comments round leaders squad_id unread state pending ids id own='{}' claim
-	local attempt line reason role_id rolename chosen rc=0
-	local -a want=() mine=() others=()
+	local attempt line reason role_id rolename='' chosen selected='{}' waiting rechecked=false takeover=false
+	local -a want=()
 	squad_id=$(jq -r .id <<<"$squad") || return 1
 	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
@@ -552,65 +552,60 @@ notify_unreadable() {
 			break
 		fi
 	done
-	# 名乗りは候補ごとに確認する。確認できた候補は知らせ、確認できない候補は終了時の案内で示す。
-	local -a confirmed=() lost=()
-	ids=$(jq -r '.[].id' <<<"$pending") || return 1
-	while IFS= read -r id; do
-		if jq -e --arg id "$id" --arg own "$(jq -r --arg id "$id" '.[$id]' <<<"$own")" '((.[$id].claims // []) | index($own)) != null' <<<"$state" >/dev/null; then
-			confirmed+=("$id")
-		else
-			lost+=("$id")
-		fi
-	done <<<"$ids"
-	if ((${#confirmed[@]} == 0)); then
-		printf '名乗りが読み直しで見えません。知らせは書いていません: コメント %s\n' \
-			"$(jq -r --argjson own "$own" 'map(.id as $id | $own[$id]) | join(" ")' <<<"$pending")" >&2
-		return 1
-	fi
-	if ((${#lost[@]} > 0)); then
-		rc=1
-		printf '名乗りが読み直しで見えない候補があります。知らせは書いていません: %s\n' "${lost[*]}" >&2
-	fi
-	# 返した役は report の実行者。実行に ID がなければ、同じ実行で保存した結果の作者を読む。
-	role_id=${MULTICA_AGENT_ID:-}
-	if [[ -z $role_id ]]; then
-		role_id=$(jq -r --arg id "$saved" '.[] | select(.id == $id) | .author_id' <<<"$comments") || return 1
-	fi
-	rolename=${role_id:-不明}
-	[[ -z $role_id ]] || rolename=$(agent_name "$role_id" 2>/dev/null) || rolename=$role_id
-	# 知らせを書く役を候補ごとに決める。生きている名乗りのうち最も早いものが自分のものなら書く。
-	for id in "${confirmed[@]}"; do
-		chosen=$(jq -r --arg id "$id" --arg own "$(jq -r --arg id "$id" '.[$id]' <<<"$own")" --argjson window "$((REVIEW_WAIT_CLAIM_SECONDS * 1000000000))" '
-			.[$id] as $c | ($c.claim_ns[$own]) as $at
-			| [$c.claims[] | select($c.claim_ns[.] >= $at - $window)] | first' <<<"$state") || return 1
-		if [[ $chosen == "$(jq -r --arg id "$id" '.[$id]' <<<"$own")" ]]; then
-			mine+=("$id")
-		else
-			others+=("$id")
-		fi
-	done
-	for id in ${mine[@]+"${mine[@]}"}; do
-		line=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .line' <<<"$pending") || return 1
-		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
-		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
-	done
-	((${#others[@]} > 0)) || return "$rc"
-	# 初めから待てないときも読み直す。知らせが要る候補がなくなれば、期限の前でも終える。
-	wait_within_deadline || true
+	# 名乗りが読めない候補も、ほかの役の知らせを待つ候補と同じ一覧で読み直す。
 	while :; do
+		waiting=false
+		ids=$(jq -r '.[].id' <<<"$pending") || return 1
+		while IFS= read -r id; do
+			claim=$(jq -r --arg id "$id" '.[$id]' <<<"$own") || return 1
+			# 自分の名乗りを確認して選んだ役は、その後の読み直しでも保持する。
+			chosen=$(jq -r --arg id "$id" '.[$id] // empty' <<<"$selected") || return 1
+			if [[ -z $chosen ]]; then
+				chosen=$(jq -r --arg id "$id" --arg claim "$claim" --argjson window "$((REVIEW_WAIT_CLAIM_SECONDS * 1000000000))" '
+					.[$id] as $c | $c.claim_ns[$claim] as $at | select($at != null)
+					| first($c.claims[] | select($c.claim_ns[.] >= $at - $window))' <<<"$state") || return 1
+				[[ -n $chosen ]] || continue
+				selected=$(jq -c --arg id "$id" --arg chosen "$chosen" '. + {($id): $chosen}' <<<"$selected") || return 1
+			fi
+			if [[ -z $rolename ]]; then
+				# 実行に役の ID がなければ、同じ実行で保存した結果の作者を読む。
+				role_id=${MULTICA_AGENT_ID:-}
+				if [[ -z $role_id ]]; then
+					role_id=$(jq -r --arg id "$saved" '.[] | select(.id == $id) | .author_id' <<<"$comments") || return 1
+				fi
+				rolename=${role_id:-不明}
+				[[ -z $role_id ]] || rolename=$(agent_name "$role_id" 2>/dev/null) || rolename=$role_id
+			fi
+			if [[ $chosen != "$claim" && $takeover == false ]]; then
+				waiting=true
+				continue
+			fi
+			line=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .line' <<<"$pending") || return 1
+			reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
+			post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
+			pending=$(jq -c --arg id "$id" 'map(select(.id != $id))' <<<"$pending") || return 1
+		done <<<"$ids"
+		[[ $pending != '[]' ]] || return 0
+		[[ $waiting == true ]] || break
+		# 初めから待てないときも 1 回読み直す。2 回目以降は最後に読んだ一覧で引き継ぐ。
+		if ! wait_within_deadline; then
+			takeover=true
+			[[ $rechecked == false ]] || continue
+		fi
+		ids=$(jq -r '.[].id' <<<"$pending") || return 1
+		want=()
+		while IFS= read -r id; do
+			want+=("$id")
+		done <<<"$ids"
 		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
-		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${others[@]}") || return 1
+		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${want[@]}") || return 1
 		pending=$(remaining_unreadable "$comments" "$leaders" "$state" "$pending") || return 1
-		[[ $pending != '[]' ]] || return "$rc"
-		wait_within_deadline || break
+		[[ $pending != '[]' ]] || return 0
+		rechecked=true
 	done
-	ids=$(jq -r '.[].id' <<<"$pending") || return 1
-	while IFS= read -r id; do
-		line=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .line' <<<"$pending") || return 1
-		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
-		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
-	done <<<"$ids"
-	return "$rc"
+	printf '名乗りが読み直しで見えません。知らせは書いていません: 候補 %s\n' \
+		"$(jq -r 'map(.id) | join(" ")' <<<"$pending")" >&2
+	return 1
 }
 
 report() {

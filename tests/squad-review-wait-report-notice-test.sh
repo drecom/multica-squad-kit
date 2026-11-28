@@ -271,6 +271,50 @@ expect_exit 0
 expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
 echo 'PASS report: ほぼ同時の名乗りでは、最も早い名乗りの役だけが知らせを書く'
 
+# 最後の読み直しでは、別の役の知らせを待つ候補と、自分の名乗りが読めなかった候補を確認する。
+for last in notified corrected unreadable; do
+	reset_calls
+	build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" |
+		with_raw second orchestrator agent 11 "$div_body" >"$test_dir/comments.json"
+	with_claim posted-3 "$b" 15 second squad-test posted-1 <"$test_dir/comments.json" |
+		with_claim earlier-claim "$a" 13 second squad-test earlier-result >"$test_dir/comments.3.json"
+	cp "$test_dir/comments.3.json" "$test_dir/comments.4.json"
+	with_raw second-notice "$a" agent 17 "$(notice_body second 2 HTML)" run-earlier-result \
+		<"$test_dir/comments.4.json" >"$test_dir/comments.5.json"
+	case $last in
+		notified)
+			with_raw diagnosis-notice "$a" agent 18 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result \
+				<"$test_dir/comments.5.json" >"$test_dir/last.json"
+			mv "$test_dir/last.json" "$test_dir/comments.5.json"
+			;;
+		corrected)
+			jq 'map(if .id == "diagnosis" then .content |= sub("\n  - 同じ検証が失敗した$"; "") else . end)' \
+				<"$test_dir/comments.5.json" >"$test_dir/last.json"
+			mv "$test_dir/last.json" "$test_dir/comments.5.json"
+			;;
+	esac
+	# 別の役を待つ最後の 10 秒を、実時間によらず確保する。
+	code=0
+	bash -c 'unset SECONDS; SECONDS=0; source "$@"' report-test \
+		"$script" report test-issue diagnosis "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || code=$?
+	[[ $(slept) == 20,20,10 && $(list_count) == 5 ]]
+	assert_jq -s 'map(.body) == [
+		"/note\nqa result\n返事の回: 未定（読めない依頼 second）\n",
+		"/note\n読めない制御記録の知らせ: diagnosis squad-test\n",
+		"/note\n読めない制御記録の知らせ: second squad-test\n"
+	]' "$test_dir/posted.jsonl"
+	expect_no_decide
+	if [[ $last == unreadable ]]; then
+		expect_exit 1
+		[[ $(<"$test_dir/error") == *diagnosis* && $(<"$test_dir/error") != *second* &&
+			$(<"$test_dir/error") == *'結果は保存済み: posted-1'* && $(<"$test_dir/error") == *squad-handoff* ]]
+	else
+		expect_exit 0
+		[[ ! -s "$test_dir/error" ]]
+	fi
+done
+echo 'PASS report: 最後の読み直しで全件通知済みか訂正済みなら終了 0、未通知が残ればその候補だけを示して終了 1'
+
 # 入力の信頼の表: 条件を 1 つ外した知らせは、知らせ済みに数えない。条件を外した名乗りは、先に見えても知らせを止めない。
 untrusted_notice() { # 名前 本文の作り方（標準入力は一覧）。1 つの知らせの代わりに置く。
 	reset_calls
