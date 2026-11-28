@@ -56,7 +56,7 @@ f54cec61b627324eecf0230f68db70da92c0862f83104b0c71f62e929483b63e  ./common/monit
 c8c24bc23ee4aed3e41c8e3924f34284b92ba7a170856af3f53b9da2912dcb83  ./common/monitor/squad-pr-watch
 a42bc9f4e0cab7a342bdd980e845b816354c3787152f1cd6c2b80b592d1d56ea  ./common/monitor/squad-preflight
 efd887c70e4126033ccb1a8319a022ffb670f849a1abde997aa3036ca9a81daf  ./common/monitor/squad-review-next
-b19a5edfee570737d6d5a42d17d120fb6ad33a2585aca600a2caf17511320b76  ./common/monitor/squad-review-wait
+9721119d96963a9f7303ddd155f6086427f35891e615641ed495f91626e3e4ab  ./common/monitor/squad-review-wait
 637050a7e02f134fb23ee2bf1c0b475d4c5863d8e3777f238b2b1c247c6bf331  ./common/monitor/squad-run-cut
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
 691349b88eef89a875045ed1f729ad7a1074fe3bf75f58181a26410fb6e25357  ./common/monitor/squad-task-post

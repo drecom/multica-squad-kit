@@ -379,6 +379,8 @@ settle() {
 	# 条件として呼ばれる関数内では set -e が効かないため、失敗を明示的に返す。
 	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
+	# 認める回が入れ替わっていても、読めない候補が残っていれば知らせへ移る。
+	[[ $(jq '(.unreadable // []) | length' <<<"${round:-null}") == 0 ]] || return 4
 	[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	# 候補が読めないときは、返していない役がいても待たない。読めない候補は、役の返事では解けないため。
 	# 決める記録を書かず、decide も流さない。呼ぶ側が、候補ごとの知らせを書く。
@@ -395,6 +397,7 @@ settle() {
 		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK") || return 1
 		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 		round=$(latest_round <<<"$comments") || return 1
+		[[ $(jq '(.unreadable // []) | length' <<<"${round:-null}") == 0 ]] || return 4
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 		# 決める記録を書いたあとの読み直しで、読めない候補が見えたら、decide を流さずに知らせへ移る。
 		if [[ $(jq '(.unreadable // []) | length' <<<"$round") != 0 ]]; then
@@ -503,7 +506,7 @@ post_unreadable_notice() {
 # 0: 知らせ済み・知らせを書いた、1: 取得・投稿に失敗した、または自分の名乗りが読み直しで見えない。
 notify_unreadable() {
 	local issue=$1 parent=$2 saved=$3 attached=$4 squad=$5 comments round leaders squad_id unread state pending ids id own='{}' claim
-	local attempt visible line reason role_id rolename chosen
+	local attempt visible line reason role_id rolename chosen rc=0
 	local -a want=() mine=() others=()
 	squad_id=$(jq -r .id <<<"$squad") || return 1
 	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
@@ -540,9 +543,23 @@ notify_unreadable() {
 			break
 		fi
 	done
-	if [[ $visible != true ]]; then
+	# 名乗りは候補ごとに確認する。確認できた候補は知らせ、確認できない候補は終了時の案内で示す。
+	local -a confirmed=() lost=()
+	for id in "${want[@]}"; do
+		if jq -e --arg id "$id" --arg own "$(jq -r --arg id "$id" '.[$id]' <<<"$own")" '((.[$id].claims // []) | index($own)) != null' <<<"$state" >/dev/null; then
+			confirmed+=("$id")
+		else
+			lost+=("$id")
+		fi
+	done
+	if ((${#confirmed[@]} == 0)); then
 		printf '名乗りが読み直しで見えません。知らせは書いていません: コメント %s\n' "$(jq -r 'to_entries | map(.value) | join(" ")' <<<"$own")" >&2
 		return 1
+	fi
+	want=("${confirmed[@]}")
+	if ((${#lost[@]} > 0)); then
+		rc=1
+		printf '名乗りが読み直しで見えない候補があります。知らせは書いていません: %s\n' "${lost[*]}" >&2
 	fi
 	# 返した役は report の実行者。実行に ID がなければ、同じ実行で保存した結果の作者を読む。
 	role_id=${MULTICA_AGENT_ID:-}
@@ -568,14 +585,14 @@ notify_unreadable() {
 		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
 		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
 	done
-	((${#others[@]} > 0)) || return 0
+	((${#others[@]} > 0)) || return "$rc"
 	# 初めから待てないときも読み直す。すべての知らせが読めたら、期限の前でも終える。
 	wait_within_deadline || true
 	while :; do
 		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${others[@]}") || return 1
 		if jq -e 'all(.[]; .notified)' <<<"$state" >/dev/null; then
-			return 0
+			return "$rc"
 		fi
 		wait_within_deadline || break
 	done
@@ -585,7 +602,7 @@ notify_unreadable() {
 		reason=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .reason' <<<"$pending") || return 1
 		post_unreadable_notice "$issue" "$parent" "$squad" "$saved" "$attached" "$id" "$line" "$reason" "$rolename" || return 1
 	done
-	return 0
+	return "$rc"
 }
 
 report() {
@@ -649,8 +666,12 @@ report() {
 		3) ;;
 		4)
 			# 結果を書いたあとに、読めない候補が増えた。結果は回に付けて保存済みなので、候補ごとに知らせる。
-			comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
-			if ! squad=$(notice_squad "$issue" "$comments" "$round_id"); then
+			comments=$(comments_of "$issue" issue-comments-for-notice) || {
+				echo "結果は保存済みです（${saved}）。${HANDOFF_GUIDE}" >&2
+				return 1
+			}
+			round=$(latest_round <<<"$comments") || round=''
+			if ! squad=$(notice_squad "$issue" "$comments" "$(jq -r '.id // empty' <<<"${round:-null}")"); then
 				echo "結果は保存済みです（${saved}）。${HANDOFF_GUIDE}" >&2
 				return 1
 			fi
