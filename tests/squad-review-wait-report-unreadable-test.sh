@@ -192,6 +192,32 @@ expect_one_notice() { # 投稿数 sleep の並び
 	[[ $(slept) == "$2" ]] || { printf '待ちは %s を期待したが %s\n' "$2" "$(slept)" >&2; exit 1; }
 }
 
+# 最初の読み直しで候補の本文が直り、同じ ID が回と読める。
+phase2_base
+jq 'map(if .id == "x" then .content |= sub("\n  字下げ$"; "") else . end)' <"$test_dir/comments.json" \
+	| with_claim posted-2 "$b" 12 x squad-test posted-1 >"$test_dir/comments.3.json"
+run_report
+expect_one_notice 2 20
+[[ ! -s "$test_dir/error" ]]
+
+# 自分の名乗りが読めないままでも、2 回目の読み直しで別の役の知らせが読めれば終える。
+phase2_base
+a_claim 11 <"$test_dir/comments.json" \
+	| with_raw a-notice "$a" agent 13 "$(notice_text a-res)" run-a-res >"$test_dir/comments.4.json"
+run_report
+expect_one_notice 2 20,20
+[[ ! -s "$test_dir/error" ]]
+
+# 選ばれた役を待つ間に新しい回ができると、古い候補は読めないままでも候補一覧から外れる。
+phase2_base
+phase2_claims a_claim 11
+with_raw new-round orchestrator agent 14 "返事を待つ役: [@qa](mention://agent/$b)" \
+	<"$test_dir/comments.3.json" >"$test_dir/comments.4.json"
+run_report
+expect_one_notice 2 20,20
+[[ ! -s "$test_dir/error" ]]
+echo 'PASS report: 読み直しで候補が解消したり知らせ済みになったりしたら、知らせや引き継ぎをせずに終える'
+
 # 先に名乗った a が知らせを書いて、待ったあとの読み直しで見えれば、b は書かない。
 phase2_base
 phase2_claims a_claim 11
