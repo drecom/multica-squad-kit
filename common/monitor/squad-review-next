@@ -39,7 +39,8 @@
 #       [--with-design-review rework <理由> | --with-design-review mark <基準> <理由>] [--human-design]
 #     診断の依頼を、リーダーが渡した値から書く（docs/review-next-step.md の「診断の依頼」）。制御の行は値から組んで列 0 に置き、
 #     続いた失敗の根拠は、行ごとに空白 2 つで字下げして、バッククォートの囲みに入れる。
-#     値（対象・理由・基準）は、1 行で空でなく、空白から始まらず、制御文字と `返事の回:` を含まないものだけ使う。
+#     値（対象・理由・基準）は、1 行で空でなく、空白から始まらず、制御文字と `返事の回:` と `mention://` を含まないものだけ使う。
+#     根拠の中の `mention://` は `mention-disabled://` に替えて写し、投稿の前に、本文全体の `mention://` が返事を待つ役のリンク 1 つだけと数えられなければ書かない（終了 1）。
 #     組んだ本文を待つ仕組みと同じ部品で読んで照合し、`squad-review-wait watch` を流してから、きっかけのコメントへの返信で書く。
 #     `依頼: <コメントの ID>` を出す。投稿に失敗したら見張りを外す。
 #     終了コード: 0 が書いた、1 が書けない（名簿にない役・読めないファイル・見張りと投稿の失敗など）、2 が使い方か値の誤り（何も書かない）。
@@ -1708,6 +1709,7 @@ mode = sys.argv[1]
 cfg = json.load(sys.stdin)
 VALUE_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
 EVIDENCE_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+MENTION_LINK = re.compile("mention://", re.IGNORECASE)
 
 
 def usage(text):
@@ -1731,6 +1733,8 @@ def check_value(name, value):
         usage(f"{name}に制御文字がある")
     if "返事の回:" in value:
         usage(f"{name}に「返事の回:」がある")
+    if MENTION_LINK.search(value):
+        usage(f"{name}に「mention://」がある（メンションのリンクは書かない）")
 
 
 def read_text(path, what):
@@ -1784,6 +1788,8 @@ if mode == "validate":
     print(role)
     sys.exit(0)
 
+# 根拠に写したメンションのリンクは、通知しない形に替えて写す（どこを指していたかは読める）。
+evidence = MENTION_LINK.sub("mention-disabled://", evidence)
 lines = evidence.split("\n")
 if lines and lines[-1] == "":
     lines.pop()
@@ -1804,7 +1810,12 @@ head.append(split)
 if cfg["human_design"]:
     head.append("設計を用意した人: 人間")
 body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + line for line in lines] + [fence]
-sys.stdout.write("\n".join(body) + "\n")
+text = "\n".join(body) + "\n"
+# 投稿の直前に、本文全体（囲みの中も）で効くメンションを数える。待つ役のリンクだけでなければ、何も書かない。
+links = re.findall(r"mention://[^\s)]*", text, re.IGNORECASE)
+if links != ["mention://agent/" + cfg["id"]]:
+    unreadable("組んだ本文のメンションのリンクが、返事を待つ役のリンク 1 つだけでない（" + str(len(links)) + " 件）")
+sys.stdout.write(text)
 DIAGNOSEPY
 
 dgfail() { # 理由。書けない（終了 1）
@@ -1869,7 +1880,7 @@ diagnose() {
 	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドの名簿を読めない'
 	mention=$(role_mention "$roster" "$role") || dgfail "名簿に ${role} がない"
 	id=$(jq -r --arg role "$role" '.roles[$role].id' <<<"$roster")
-	cfg=$(jq -c --arg mention "$mention" '. + {mention: $mention}' <<<"$cfg")
+	cfg=$(jq -c --arg mention "$mention" --arg id "$id" '. + {mention: $mention, id: $id}' <<<"$cfg")
 
 	body=$(mktemp tmp/squad-review-diagnose.XXXXXX) || dgfail '本文のファイルを作れない'
 	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || { status=$?; rm -f -- "$body"; exit "$status"; }
