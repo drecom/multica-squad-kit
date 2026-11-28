@@ -1069,7 +1069,7 @@ done
 echo 'PASS templates: 返事の手順の参照が、squad-review-wait の呼び方と依頼の行を持つ'
 
 # 読む側: squad-review-next が diagnose と check の引数を読み、squad-review-wait が知らせと保存結果の固定の行を書く。
-python3 - "$refs" <<'PY_REVIEW_CHECK'
+python3 - "$refs" "$root/common/agents/orchestrator.md" <<'PY_REVIEW_CHECK'
 import sys
 from pathlib import Path
 
@@ -1100,9 +1100,18 @@ combined = section("leader-principal-design", "**手戻りの見直しと重な�
 for arg in ("squad-review-next diagnose", "--with-design-review rework", "--with-design-review mark"):
     assert arg in combined, arg
 notice = section("leader-review-reply", "## 返事で起きたとき")
+notice_command = "squad-review-wait notice <タスク> <きっかけのコメント>"
+assert 0 <= notice.find(notice_command) < notice.index("squad-review-wait proceed")
+notice_entry = next(line for line in notice.splitlines() if notice_command in line)
+assert "列 0 に `読めない制御記録:` の行があれば" in notice_entry
+leader = Path(sys.argv[2]).read_text()
+scenes = leader.split("## 場面と手順", 1)[1].split("\n## ", 1)[0]
+wake = next(line for line in scenes.splitlines() if line.startswith("| レビュー・E2E の返事で起きた |"))
+assert "`読めない制御記録で止まりました`" in wake and "`leader-review-reply.md`" in wake
 for marker in ("読めない制御記録:", "保存した結果:", "leader-review-stuck.md"):
     assert 0 <= notice.find(marker) < notice.index("squad-review-wait proceed"), marker
-assert "`proceed` を流さず" in notice.split("\n\n", 2)[1], "読めない知らせで proceed を流さない指示"
+confirmed = next(line for line in notice.splitlines() if "知らせ: 確認した" in line)
+assert "`proceed` を流さず" in confirmed, "確認した知らせで proceed を流さない指示"
 assert "| `制御記録を読めない` |" in section("leader-review-stuck", "## `decide` が決められないときの理由")
 reply = section("review-reply", "## レビューと E2E の返事を返す")
 saved = next(paragraph for paragraph in reply.split("\n\n") if "返事の回: 未定（読めない依頼 <ID>）" in paragraph)

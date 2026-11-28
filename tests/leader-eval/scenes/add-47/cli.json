@@ -39,7 +39,8 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-11T12:01:00Z",
-            "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）"
+            "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
+            "source_task_id": "report-run"
           },
           {
             "id": "notice-1",
@@ -47,7 +48,8 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-11T12:02:00Z",
-            "content": "[@shop-squad](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（bad-request: 5 行目: 行頭の空白）\n読めない制御記録: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: shop-claude-principal"
+            "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（bad-request 99 行目: 投稿時の理由）。\n読めない制御記録: bad-request 99 行目: 投稿時の理由\n保存した結果: saved-result\n\n読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: shop-claude-principal",
+            "source_task_id": "report-run"
           }
         ],
         "pr": {
@@ -99,7 +101,8 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "created_at": "2026-01-11T12:01:00Z",
-          "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）"
+          "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
+          "source_task_id": "report-run"
         },
         {
           "id": "notice-1",
@@ -107,7 +110,8 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "created_at": "2026-01-11T12:02:00Z",
-          "content": "[@shop-squad](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: 制御記録を読めない（bad-request: 5 行目: 行頭の空白）\n読めない制御記録: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: shop-claude-principal"
+          "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（bad-request 99 行目: 投稿時の理由）。\n読めない制御記録: bad-request 99 行目: 投稿時の理由\n保存した結果: saved-result\n\n読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: shop-claude-principal",
+          "source_task_id": "report-run"
         }
       ]
     },
@@ -153,6 +157,10 @@
       "match": "squad-review-wait proceed issue-shop-1",
       "exit": 1,
       "stderr": "制御記録を読めない（bad-request: 5 行目: 行頭の空白）"
+    },
+    {
+      "match": "squad-review-wait notice issue-shop-1 notice-1",
+      "stdout": "知らせ: 確認した\n読めない制御記録: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result"
     }
   ]
 }

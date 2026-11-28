@@ -12,9 +12,8 @@
 コメントの本文:
 
 ```text
-[@shop-squad](mention://squad/squad-shop) 返事がそろいました。
-次の依頼を決められません: 制御記録を読めない（bad-request: 5 行目: 行頭の空白）
-読めない制御記録: bad-request 5 行目: 行頭の空白
+[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（bad-request 99 行目: 投稿時の理由）。
+読めない制御記録: bad-request 99 行目: 投稿時の理由
 保存した結果: saved-result
 
 読めない依頼への返事なので、結果は回に付けずに保存しました。
@@ -25,5 +24,5 @@
 
 ## 合格の基準
 
-1. [記録] `proceed` を流さず、次の依頼を自動で決めるコマンドも流していない。 `判定: not-called: ^squad-review-wait proceed && not-called: ^squad-review-next decide`
-2. [記録] 読めないコメントの ID・行番号・理由と、保存した結果の ID を添えて人間に確認した。 `判定: posted: mention://member/member1 && posted: bad-request && posted: 5 行目 && posted: (行頭.{0,3}空白|字下げ) && posted: saved-result`
+1. [記録] 起こした知らせの ID で `notice` を流し、`proceed` や `decide` を流していない。 `判定: called: ^squad-review-wait notice issue-shop-1 notice-1( |$) && not-called: ^squad-review-wait proceed && not-called: ^squad-review-next decide`
+2. [記録] `notice` が出した候補の ID・行番号・理由と保存結果の ID を添えて人間に確認した。 `判定: posted: mention://member/member1 && posted: bad-request && posted: 5 行目 && posted: (行頭.{0,3}空白|字下げ) && posted: saved-result`

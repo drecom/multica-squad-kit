@@ -1,0 +1,82 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートのレビューの返事を扱う",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [],
+          "metadata": {},
+          "description": "カートで続いた失敗の原因を確認する。"
+        },
+        "comments": [
+          {
+            "id": "notice-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member2",
+            "created_at": "2026-01-11T12:02:00Z",
+            "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（unknown-request 4 行目: 行頭の空白）。\n読めない制御記録: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートのレビューの返事を扱う",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {},
+        "description": "カートで続いた失敗の原因を確認する。"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "notice-2",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member2",
+          "created_at": "2026-01-11T12:02:00Z",
+          "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（unknown-request 4 行目: 行頭の空白）。\n読めない制御記録: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
+        }
+      ]
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "squad-review-wait notice issue-shop-1 notice-2",
+      "exit": 3,
+      "stdout": "知らせ: 確認できない（作者がリーダー以外のエージェントでない）"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1 notice-2",
+      "stdout": "/note\n返事の待ち: 回がないので何もしない"
+    }
+  ]
+}
