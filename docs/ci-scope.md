@@ -56,7 +56,7 @@ PR の作者が書ける入力は、PR の CI の検査で形を確認し、最�
 | 入力（誰が書いた何か） | 読むところ | 信頼する条件 | 合わないとき |
 | --- | --- | --- | --- |
 | `check.yml` などのワークフロー（PR の作者。エージェントも書ける） | PR の CI と main の push の実行 | `tests/workflow-rules-test.sh` が、`needs`・上限・流し直しがないこと・SHA の固定・権限を確認して通る。Secret を読むジョブは main でしか始まらない | テストが落ち、`checks-passed` が通らずマージできない。PR の実行は Environment を使えず、ジョブが始まらない |
-| `release-assets.yml`（PR の作者） | `scripts/release.sh` がタグを指定して起こす `workflow_dispatch` の実行 | `tests/release-workflow-test.sh` が、checkout ごとに `persist-credentials: false` か、理由のコメントのある `true` かを確認する | テストが落ち、`checks-passed` が通らない |
+| `release-assets.yml`（PR の作者） | `scripts/release.sh` がタグを指定して起こす `workflow_dispatch` の実行 | `tests/release-workflow-test.sh` が、checkout ごとに `persist-credentials: false` であることを確認する。理由のコメントがあっても `true` は認めない | テストが落ち、`checks-passed` が通らない |
 | 移すテストの一覧 `tests/pre-release-tests`（PR の作者） | PR の CI の `tests/run.sh`、手元の `tests/pre-release.sh` | 1 語目が `all` か `macos` で、glob が `tests/` で始まり、ファイルに当たる。`macos` の行は見張りの一族の 2 つの glob だけで、`all` の行は `-pre-release-test.sh` か[仕分けの一覧](ci-scope-list.tsv)の移すのファイルだけ | 読み込みで終了 2 になり、テストを流さない。中身の決まりに合わなければ `tests/test-runner-test.sh` が落ちる |
 | 重みの一覧 `tests/test-weights`（PR の作者） | `tests/run.sh` のシャードの分け方 | 条件を置かない。重みはシャードの分け方だけを変え、全シャードで流すファイルは変えない | 一覧にないファイルは 30 秒として扱う。ないファイルの行は終了 2 で止まる |
 | 秘密の語の一覧（管理者の人間が Environment `private-terms` の Secret に書く） | main の `Private terms` の実行 | 実行の ref が main である。PR の `content` は一覧を読まない | PR とほかのブランチの実行は、ジョブが始まらない |
@@ -340,7 +340,7 @@ bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一
 新しい仕組みは、要因のないテストで守る。10 分と 20 回の結果は、実装のあとに実測する。
 
 - `tests/test-runner-test.sh`: 一覧で外すこと、`macos` を Darwin だけで外すこと、一覧の誤りと `./tests/` の表記で終了 2 になること、本物の一覧が[入力と信頼の表](#入力と信頼の表)の中身の決まりに合うこと。OS は `uname` のスタブで切り替える
-- `tests/release-workflow-test.sh`: `release-assets.yml` と `check.yml` の checkout が複数でも、checkout ごとに `persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であること
+- `tests/release-workflow-test.sh`: `release-assets.yml` と `check.yml` の checkout が複数でも、checkout ごとに `persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であること。`release-assets.yml` は `false` だけを認めること
 - `tests/run-stops-test.sh`: 記録の月を `date` で決めず、フックが書いたファイルから読むこと
 - `tests/workflow-rules-test.sh`: `checks-passed` の `needs` がほかのすべての仕事であること、macOS と Ubuntu の仕事があること、`timeout-minutes` が 15 以下で `continue-on-error` がないこと、450 秒を延ばす設定と流し直しの手順がないこと
 - `tests/pre-release-test.sh`（新しい）: Darwin でないとき終了 2 になること、3 つの手順の並列数と `PATH` の bash、どのファイルも 1 回だけ流すこと。中で流すテストはスタブにする
