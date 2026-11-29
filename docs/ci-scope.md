@@ -148,11 +148,13 @@ flowchart TD
 
 macOS の PR の CI で流すファイルは、1 本 150 秒以下にする。分け方は、[ci-timeouts.md の「遅いファイルの分け方」](ci-timeouts.md#遅いファイルの分け方)に従う。
 
-分けるのは、host-order の 3 本と `host-order-setup`（275 秒）、`project-runtimes`（243 秒）、`project-create`（238 秒）である。host-order は、落ちた試行で 450 秒の時間切れを 8 回出したので、3 本を 9 本にする。
+分けるのは、host-order の 3 本と `host-order-setup`（275 秒）、`project-runtimes`（243 秒）、`project-create`（238 秒）である。host-order は、落ちた試行で 450 秒の時間切れを 8 回出したので、3 本を 14 本にする。
 
-host-order の new-hang の行は、表 `tests/fixtures/host-update-order-pre-release.tsv` に分け、`tests/host-order-3-pre-release-test.sh` が流す。ほかの行の表は、9 本で分ける。
+host-order を 9 本に分けた e37f8bf の CI では、6 本が 163〜193 秒で 150 秒を超えた。行はどのファイルにも同じ数ずつ割るが、9 本の秒数は 106〜193 秒に揺れた。本数は、最大の 193 秒を 9 本から割り直し、1 本 125 秒以下の見込みになる 14 本にする。
 
-分けたファイルは、CI の秒数で 150 秒以下にする。手元の Mac は CI より最大 1.3 倍速いので、行の数でなく手元の秒数で分け、1 本 115 秒以下を目安にする。
+host-order の new-hang の行は、表 `tests/fixtures/host-update-order-pre-release.tsv` に分け、`tests/host-order-3-pre-release-test.sh` が流す。ほかの行の表は、14 本で分ける。
+
+分けたファイルは、CI の秒数で 150 秒以下にする。CI は、手元の Mac より最大 2.5 倍遅い（e37f8bf の host-order）。行の数でなく手元の秒数で分けるときは、1 本 50 秒以下を目安にする。
 
 分けたファイルの重みは、まず手元の macOS の秒数を書く。`check.yml` を変えたあと、macOS の PR の CI の `==== PASS` の行の秒数で直す。CI で 150 秒を超えたファイルは、重みを直すだけで済ませず、分け直す。
 
