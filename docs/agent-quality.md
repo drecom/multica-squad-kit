@@ -364,6 +364,7 @@ Codex の同等の機能は、画像の読み取りだけを入れる。ほか�
 | `common/subagents.json` | 新しく置く。2 つのサブエージェントの定義 |
 | `lib/project.sh` | `project_desired_args` に役を渡し、Claude のモデルの役に `--agents` と追加の指示、実装と修正の役にアドバイザーの引数を、キットが持つ引数として付け外しする。人の `--agents` があれば、役の名前を添えて止める |
 | `lib/project.sh` | `project_desired_env` に、TODO の道具とアドバイザーの変数を足し、付け外しする変数の一覧にも足す |
+| `lib/project.sh` | 使っていない一時ファイルに、役の今の設定を書くのをやめる |
 | `common/skills/squad-handoff/references/new-task.md` | 「サブエージェントに分けるとき」に、2 つの定義を使う場面と、調査役の返事の扱いを足す |
 | `common/agents/code-reviewer.md`・`common/agents/claude-principal.md` | Claude のモデルのとき、`/code-review medium <PR の番号>` を呼ぶ条件と、指摘の扱いを足す |
 | `common/agents/security-reviewer.md` | Claude のモデルのとき、`/security-review` を呼ぶ条件と、指摘の扱いを足す |
@@ -377,6 +378,8 @@ Codex の同等の機能は、画像の読み取りだけを入れる。ほか�
 | `.agents/review-paths` | `common/subagents.json` の変更に、コードとセキュリティのレビューを頼む行を足す |
 | `docs/README.md` | 設計文書の一覧に、この文書を足す |
 | `tests/project-test-lib.sh`・`tests/project-create-test.sh`・`tests/project-runtimes-first-test.sh`・`tests/codex-hooks-test.sh` | 役を渡す呼び方と、足した引数と変数に、期待値と成功の文を合わせる |
+| `tests/review-next-test-lib.sh` | 依頼の共通の期待本文に、`レビューの回:` の行を足す |
+| `tests/agent-templates-test.sh` | 小節「言い回し」の確認を、前後の節との並びから、属する節の確認に替える。4 つの節を移すと、並びが変わるため |
 | `MANIFEST` | 足したファイルを含めて作り直す |
 
 役の指示に足す手順には、防ぐ失敗、効いたかの跡、仕組みにしない理由を添える。`/code-review` と `/security-review` は、同梱のスキルで呼ぶ判断が要り、フックでは呼べない。アドバイザーの回数も、モデルが呼ぶもので、仕組みでは数えられない。
