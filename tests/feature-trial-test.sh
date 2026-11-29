@@ -13,35 +13,59 @@ from pathlib import Path
 import subprocess
 import sys
 
+# The measured process gets a small environment, so the test's own values come from a file.
+TRIAL = json.loads((Path(__file__).parent / "trial.json").read_text())
 args = sys.argv[1:]
 assert args[:3] == ["-p", "--output-format", "json"]
 assert args[-2] == "--"
 assert "MULTICA_TASK_ID" not in os.environ and "MULTICA_TOKEN" not in os.environ
+# The launcher's credentials and unrelated variables do not reach the measured process.
+for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "TRIAL_LAUNCHER_SECRET"):
+    assert name not in os.environ, name
+assert os.environ["PATH"] and os.environ["HOME"]
 cwd = Path.cwd()
 review = "--allowedTools" in args
 assert review != ("--restricted" in args)
 if review:
     # The review reads the pinned base and the one embedded commit.
     def git(*command):
-        return subprocess.check_output(["git", *command], text=True).strip()
+        return subprocess.check_output([TRIAL["TRIAL_REAL_GIT"], *command], text=True).strip()
+    # Through PATH, Git is limited to review reads inside the clone.
+    def through_path(*command):
+        return subprocess.run(["git", *command], capture_output=True, text=True)
+    assert through_path("diff", "--name-only", "origin/HEAD...HEAD").returncode == 0
+    assert through_path("status", "--porcelain").returncode == 0
+    for refused in (
+        ("diff", "--no-index", "/etc/hosts", "/etc/hostname"),
+        ("diff", "--no-ind", "/etc/hosts", "/etc/hostname"),
+        ("diff", "/etc/hosts", "/etc/hostname"),
+        ("diff", "HEAD", "--", "../outside"),
+        ("diff", "--output=out.txt", "HEAD"),
+        ("diff", "-Oorder", "HEAD"),
+        ("config", "--list"),
+        ("symbolic-ref", "HEAD"),
+    ):
+        result = through_path(*refused)
+        assert result.returncode != 0, refused
+        assert "git:" in result.stderr, refused
     assert git("rev-parse", "--abbrev-ref", "@{upstream}") == "origin/trial-base"
     assert git("symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/trial-base"
-    assert git("rev-parse", "origin/trial-base") == os.environ["TRIAL_REVISION"]
+    assert git("rev-parse", "origin/trial-base") == TRIAL["TRIAL_REVISION"]
     assert git("diff", "--name-only", "origin/HEAD...HEAD").startswith("scripts/trial-")
     assert len(git("diff", "--name-only", "origin/HEAD...HEAD").splitlines()) == 1
     assert git("status", "--porcelain") == ""
 assert not Path("previous-run-marker").exists()
 Path("previous-run-marker").touch()
 commit = subprocess.check_output(["git", "rev-parse", "HEAD~1" if review else "HEAD"], text=True).strip()
-assert commit == os.environ["TRIAL_REVISION"]
-assert Path(os.environ["CLAUDE_CONFIG_DIR"]) == Path(os.environ["TRIAL_CONFIG"])
-files = Path(os.environ["TRIAL_CALLS"])
+assert commit == TRIAL["TRIAL_REVISION"]
+assert Path(os.environ["CLAUDE_CONFIG_DIR"]) == Path(TRIAL["TRIAL_CONFIG"])
+files = Path(TRIAL["TRIAL_CALLS"])
 with files.open("a") as log:
     log.write(json.dumps({
         "args": args, "cwd": str(cwd), "todo": os.getenv("CLAUDE_CODE_ENABLE_TODO_TOOLS"),
         "advisor": os.getenv("CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL"),
     }) + "\n")
-if os.environ.get("TRIAL_BAD_RESULT"):
+if (Path(__file__).parent / "bad-result").exists():
     print(json.dumps({"is_error": False, "modelUsage": {"claude-sonnet-5-5": {"inputTokens": 123}}}))
     sys.exit(0)
 n = len(files.read_text().splitlines())
@@ -61,7 +85,8 @@ print(json.dumps({
 }))
 PY
 chmod +x "$trial/bin/claude"
-export PATH="$trial/bin:$PATH" TRIAL_CALLS="$trial/calls" TRIAL_CONFIG="$trial/config"
+TRIAL_REAL_GIT=$(command -v git)
+export PATH="$trial/bin:$PATH"
 # CI uses a shallow checkout. Build a disposable source revision with the
 # candidate flags and the installed kit's subagent instruction.
 repo=$trial/repo
@@ -87,12 +112,14 @@ git -C "$repo" add lib
 git_cmd=(git -C "$repo" -c user.name=Test -c user.email=test@example.invalid -c core.hooksPath=/dev/null)
 "${git_cmd[@]}" commit -qm 'Candidate settings'
 TRIAL_REVISION=$(git -C "$repo" rev-parse HEAD)
-export TRIAL_REVISION
+jq -n --arg git "$TRIAL_REAL_GIT" --arg revision "$TRIAL_REVISION" --arg config "$trial/config" --arg calls "$trial/calls" \
+  '{TRIAL_REAL_GIT:$git,TRIAL_REVISION:$revision,TRIAL_CONFIG:$config,TRIAL_CALLS:$calls}' >"$trial/bin/trial.json"
 "${git_cmd[@]}" commit -qm 'Later revision' --allow-empty
 jq --arg revision "$TRIAL_REVISION" '.revision=$revision' "$root/scripts/feature-trial.json" >"$repo/scripts/feature-trial.json"
 cp "$repo/lib/trial-args.json" "$trial/expected-args"
 cd "$repo"
 
+ANTHROPIC_API_KEY=launcher-key ANTHROPIC_AUTH_TOKEN=launcher-token CLAUDE_CODE_OAUTH_TOKEN=launcher-oauth TRIAL_LAUNCHER_SECRET=x \
 MULTICA_TASK_ID=private-task MULTICA_TOKEN=private-token CLAUDE_CODE_SUBAGENT_MODEL=wrong-model \
   python3 -I scripts/feature-trial.py --config-dir "$trial/config" \
   --job find-location --job edit-steps --job ambiguous-design \
@@ -171,9 +198,11 @@ for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
 PY
 printf '%s\n' 'PASS feature-trial: 新しい複製を回ごとに使い、キットの引数と変数を機能ごとに切り替える'
 printf '%s\n' 'PASS feature-trial: レビューの仕事は欠陥を埋めた 1 コミットを追跡先と既定のブランチから読ませ、指摘の有無を数える'
+printf '%s\n' 'PASS feature-trial: 測定の環境は必要な変数だけで、起動元の認証を渡さない。レビュー中の Git は複製の外を読む引数を拒む'
 printf '%s\n' 'PASS feature-trial: モデルごとに4種類を記録し、合計の中央値を出す。パスとセッション ID は結果に書かない'
 
-if TRIAL_BAD_RESULT=1 python3 -I scripts/feature-trial.py --config-dir "$trial/config" \
+touch "$trial/bin/bad-result"
+if python3 -I scripts/feature-trial.py --config-dir "$trial/config" \
   --job find-location >"$trial/bad-result" 2>"$trial/bad-error"; then
   printf '%s\n' 'FAIL feature-trial: トークン数の足りない結果を受け付けた'
   exit 1

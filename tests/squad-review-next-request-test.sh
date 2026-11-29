@@ -138,6 +138,17 @@ add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n
 add_comment other-role 2026-11-10T12:02:00Z '修正の依頼: 1 回目' qa
 run
 expect_request code-reviewer "$reason"
+# リーダーの修正の依頼のあとに別の役のコメントが来ても、回と列挙はリーダーの依頼から作る。
+reset
+add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの部品）'
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の部品）' qa
+run
+expect_request code-reviewer "$reason" '列挙を頼む部品: リーダーの部品' 再確認
+# 別の役のコメントだけなら、初回で列挙も付けない。
+reset
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の部品）' qa
+run
+expect_request code-reviewer "$reason"
 # 修正の依頼のあとにレビューの回があれば足さない。前の回だけなら足す。
 reset
 add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'

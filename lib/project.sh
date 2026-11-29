@@ -423,10 +423,12 @@ project_desired_args() {
 	jq -ce --arg model "$1" --arg g "$agent_home/guard" '
 		def sq: "\u0027" + gsub("\u0027"; "\u0027\\\u0027\u0027") + "\u0027";
 		def managed: test("^(allow_login_shell|features[.]shell_snapshot|project_doc_max_bytes|hooks[.]PreToolUse|hooks[.]Stop)[[:space:]]*=");
-		def kit_agents: (try fromjson catch null) | type=="object" and all(keys[]; startswith("squad-"));
+		def kit_agents: (try fromjson catch null) | type=="object" and (keys == ["squad-explorer","squad-researcher"]);
+		def kit_text: "あなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。";
+		def human_text: gsub("\n*" + kit_text; "") | sub("^\n+"; "");
 		if type=="array" and all(.[]; type=="string") then . else error("引数は文字列の配列が必要です") end |
 		. as $args |
-		reduce range(0; length) as $i ({args:[],skip:false};
+		reduce range(0; length) as $i ({args:[],skip:false,notes:[]};
 			$args[$i] as $arg | ($arg | split("=")[0]) as $flag | ($args[$i+1] // "") as $next |
 			if .skip then .skip=false
 			elif $flag=="--agents" then
@@ -434,15 +436,24 @@ project_desired_args() {
 				elif $arg==$flag and ($next | length>0 and (startswith("-") | not)) then
 					.args+=[$arg,$next] | .skip=true
 				else .args+=[$arg] end
-			elif ($flag | IN("--append-subagent-system-prompt","--advisor")) then .skip=($arg==$flag and ($next | startswith("-") | not))
+			elif $flag=="--advisor" then
+				(if $arg==$flag then $next else $arg | ltrimstr("--advisor=") end) as $value |
+				if $value=="claude-opus-5-5" then .skip=($arg==$flag)
+				elif $arg==$flag and ($next | length>0 and (startswith("-") | not)) then .args+=[$arg,$next] | .skip=true
+				else .args+=[$arg] end
+			elif $flag=="--append-subagent-system-prompt" then
+				if $arg==$flag then (if ($next | startswith("-") | not) then .notes+=[$next | human_text] | .skip=true else . end)
+				else .notes+=[$arg | ltrimstr("--append-subagent-system-prompt=") | human_text] end
 			elif (($args[$i]=="-c" or $args[$i]=="--config") and (($args[$i+1] // "") | managed)) then .skip=true
 			elif ($args[$i] | startswith("--config=") and (ltrimstr("--config=") | managed)) then .
 			elif ($args[$i]=="--enable" and $args[$i+1]=="shell_snapshot") then .skip=true
 			elif $args[$i]=="--enable=shell_snapshot" then .
 			else .args+=[$args[$i]] end) |
-		.args + (if ($model|startswith("gpt-")) then ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c",("hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command="+((($g+"/pre-tool-use")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]"),"-c",("hooks.Stop=[{hooks=[{type=\"command\",command="+((($g+"/stop")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]")]
+		(.notes | map(select(length>0)) | join("\n")) as $human |
+		.args + (if $human=="" then [] elif ($model|startswith("claude-")) then [] else ["--append-subagent-system-prompt",$human] end) +
+		(if ($model|startswith("gpt-")) then ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c",("hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command="+((($g+"/pre-tool-use")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]"),"-c",("hooks.Stop=[{hooks=[{type=\"command\",command="+((($g+"/stop")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]")]
 		elif ($model|startswith("claude-")) then
-			["--append-subagent-system-prompt","あなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。"]
+			["--append-subagent-system-prompt",(if $human=="" then kit_text else $human + "\n" + kit_text end)]
 		else [] end)'
 }
 

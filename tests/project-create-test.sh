@@ -108,7 +108,7 @@ echo 'PASS project: HTTPS・SSH・大小文字・末尾の違いは重ねて紐�
 
 jq '.custom_args=["--keep","value","--agents={\"personal\":{}}","--enable","shell_snapshot","--enable=shell_snapshot","--enable","shell_tool","--enable=unified_exec","-c","other=true","-c","allow_login_shell=true","--config","features.shell_snapshot=true","--config=allow_login_shell=true","--config=features.shell_snapshot=true","-c","features.shell_snapshot_extra=true","-c","project_doc_max_bytes=1","--config","project_doc_max_bytes=2","--config=project_doc_max_bytes=3","-c","project_doc_max_bytes_extra=1","-c","hooks.PreToolUse=[]","--config=hooks.Stop=[]","-c","hooks_extra=1"]' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
 jq '.custom_args=["--claude-extra","--enable=shell_snapshot","--enable","shell_snapshot","-c","features.shell_snapshot=false","--config","allow_login_shell=false","--config=features.shell_snapshot=false","--config=allow_login_shell=false","--other","value","-c","allow_login_shell_other=true",
- "--agents","{\"squad-old\":{}}","--agents={\"squad-other\":{}}","--append-subagent-system-prompt","古い指示","--append-subagent-system-prompt=前の指示","--advisor","old","--advisor=older"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
+ "--agents","{\"squad-researcher\":{},\"squad-explorer\":{}}","--agents={\"squad-explorer\":{},\"squad-researcher\":{}}","--append-subagent-system-prompt","人の指示\nあなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。","--advisor","claude-opus-5-5","--advisor=claude-opus-5-5","--advisor","personal-model","--advisor=other-model"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-orchestrator-owner.json"
 jq '.+{CLAUDE_CODE_ENABLE_TODO_TOOLS:"1",CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL:"1"}' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-orchestrator-owner.json"
@@ -118,7 +118,7 @@ mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-claude-fixer-owner.json"
 run
 jq -e --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF"'.custom_args==(["--keep","value","--agents={\"personal\":{}}","--enable","shell_tool","--enable=unified_exec","-c","other=true","-c","features.shell_snapshot_extra=true","-c","project_doc_max_bytes_extra=1","-c","hooks_extra=1"]+codex_args($g))' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
 jq -e "$CLAUDE_ARGS_DEF"'
- .custom_args==(["--claude-extra","--other","value","-c","allow_login_shell_other=true"]+claude_args)' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
+ .custom_args==(["--claude-extra","--other","value","-c","allow_login_shell_other=true","--advisor","personal-model","--advisor=other-model"]+(claude_args|.[1]="人の指示\n"+.[1]))' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.CLAUDE_CODE_ENABLE_TODO_TOOLS==null and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.CLAUDE_CODE_DISABLE_ADVISOR_TOOL=="1" and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null and .CLAUDE_CODE_ENABLE_TODO_TOOLS==null' "$TEST_DB/env/agent-demo-claude-fixer-owner.json" >/dev/null
 [[ $(jq -s '[.[]|select(.[0:2]==["agent","update"])]|length' "$TEST_DB/calls") == 2 ]]
@@ -132,12 +132,12 @@ echo 'PASS Claude settings: 古いキットの両形式の引数と対象外の�
 
 agent_file=$TEST_DB/agents/agent-demo-designer-owner.json
 cp "$agent_file" "$test_dir/agent-before"
-jq '.custom_args=["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}","--agents={\"squad-legacy\":{}}"]' "$test_dir/agent-before" >"$agent_file"
+jq '.custom_args=["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}","--agents={\"squad-legacy\":{}}","--agents={\"squad-researcher\":{},\"squad-explorer\":{}}"]' "$test_dir/agent-before" >"$agent_file"
 run
 jq -e "$CLAUDE_ARGS_DEF"'
- .custom_args==(["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}"]+claude_args)' "$agent_file" >/dev/null
+ .custom_args==(["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}","--agents={\"squad-legacy\":{}}"]+claude_args)' "$agent_file" >/dev/null
 cp "$test_dir/agent-before" "$agent_file"
-echo 'PASS custom args: Claude の役でも人の --agents を保ち、古いキットの定義だけ外す'
+echo 'PASS custom args: Claude の役でも人の --agents を保ち、キットが試しで書いた 2 つちょうどの定義だけ外す'
 
 jq '.model="old" | .instructions="old"' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
 jq '.ZDOTDIR="old" | .CLAUDE_ENV_FILE="old"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -162,23 +163,79 @@ def embed_defect(checkout, revision, files):
                 "試しの追跡先を決められません", cwd=checkout)
 
 
-def trial_env(config_dir):
-    return {
-        key: value for key, value in os.environ.items()
-        if key == "CLAUDE_CODE_OAUTH_TOKEN" or (
-            not key.startswith(("MULTICA_", "CLAUDE_CODE_"))
-            and key not in {"CLAUDE_CONFIG_DIR", "CLAUDE_ENV_FILE", "BASH_ENV", "ENABLE_CLAUDEAI_MCP_SERVERS"}
-        )
-    } | {"CLAUDE_CONFIG_DIR": str(config_dir)}
+# The measured process gets only these variables. Launcher credentials such as
+# ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN are not
+# passed on, so the login in the trial-only configuration directory is the
+# only authentication that can be used.
+TRIAL_ENV_KEYS = (
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR", "TZ",
+    "LANG", "LC_ALL", "LC_CTYPE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+)
+
+# `git` for the measured process. It runs the real Git only for the read
+# commands of a review, with revisions and repository-relative paths. Options
+# are limited to plain flags, and a path outside the clone is refused, because
+# `git diff` compares files outside the work tree when it gets such paths.
+GIT_WRAPPER = r'''#!{python} -I
+import os
+import re
+import sys
+
+COMMANDS = {{"diff", "log", "show", "status", "merge-base", "rev-parse", "ls-files", "blame", "branch"}}
+WORD = re.compile(r"[A-Za-z0-9._/^~@{{}}:+,=*-]+")
+FORBIDDEN = ("--no-index", "--output", "--ext-diff", "--open-files-in-pager", "--exec-path", "--git-dir", "--work-tree")
+
+
+def refuse(reason):
+    print("git: " + reason, file=sys.stderr)
+    sys.exit(126)
+
+
+args = sys.argv[1:]
+if not args or args[0] not in COMMANDS:
+    refuse("この試しで使えない Git の操作です")
+for arg in args[1:]:
+    if not WORD.fullmatch(arg) and arg != "--":
+        refuse("使えない文字を含む引数です")
+    name = arg.split("=")[0]
+    if arg.startswith("--") and len(name) > 2 and any(word.startswith(name) or name.startswith(word) for word in FORBIDDEN):
+        refuse("使えない引数です")
+    if arg.startswith("-") and not arg.startswith("--") and arg[1:2] == "O":
+        refuse("使えない引数です")
+    if not arg.startswith("-") and (arg.startswith(("/", "~")) or ".." in arg.split("/")):
+        refuse("複製の外は読めません")
+os.execv({git!r}, [{git!r}, *args])
+'''
+
+
+def install_git_wrapper(directory):
+    real = shutil.which("git")
+    if real is None:
+        raise TrialError("Git が見つかりません")
+    wrapper = Path(directory) / "git"
+    wrapper.write_text(GIT_WRAPPER.format(python=sys.executable, git=real), encoding="utf-8")
+    wrapper.chmod(0o755)
+
+
+def trial_env(config_dir, bin_dir):
+    env = {key: os.environ[key] for key in TRIAL_ENV_KEYS if key in os.environ}
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', os.defpath)}"
+    env["CLAUDE_CONFIG_DIR"] = str(config_dir)
+    return env
 
 
 def run_trial(options, config, jobs):
-    base_env = trial_env(options.config_dir)
     rows, medians = [], []
     scratch = ROOT / "tmp"
     scratch.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="feature-trial.", dir=scratch) as temp:
         path = Path(temp)
+        bin_dir = path / "bin"
+        bin_dir.mkdir()
+        install_git_wrapper(bin_dir)
+        base_env = trial_env(options.config_dir, bin_dir)
         source = path / "setup"
         clone(ROOT, config["revision"], source)
         settings = project_settings(source, config["role"], config["model"])
@@ -226,8 +283,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-dir", type=lambda path: Path(path).expanduser().resolve(), required=True,
                         help="an authenticated Claude configuration directory reserved for the trial")
-    parser.add_argument("--job", action="append", help="job name to run (repeatable; defaults to all jobs)")
     config = json.loads(TRIALS.read_text(encoding="utf-8"))
+    names = [job["name"] for job in config["jobs"]]
+    parser.add_argument("--job", action="append", choices=names, metavar="JOB",
+                        help="job name to run, one of: " + ", ".join(names) + " (repeatable; defaults to all jobs)")
     options = parser.parse_args()
     shared = os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")
     shared_dirs = [Path(path).expanduser().resolve() for path in

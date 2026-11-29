@@ -327,6 +327,22 @@ EOF
 					printf '%s\n' '外したアドバイザーの指示が残っています' >&2
 					exit 1
 				fi ;;
+			security-reviewer)
+				# Claude のモデルには /security-review の呼び出しを出し、それ以外のモデルには出さない。
+				if grep -q '^model: claude-' "$test_dir/filtered"; then
+					grep -qF '`/security-review` は `origin/HEAD...`' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しがありません' >&2; exit 1; }
+				elif grep -qF '/security-review' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Claude でないモデルの指示に /security-review が出ています' >&2
+					exit 1
+				fi ;;
+			ux-reviewer|qa)
+				# Codex のモデルには view_image の呼び出しを出し、それ以外のモデルには出さない。
+				if grep -q '^model: gpt-' "$test_dir/filtered"; then
+					grep -qF '実行の中の `view_image` で読む' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示に view_image の呼び出しがありません' >&2; exit 1; }
+				elif grep -qF 'view_image' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Codex でないモデルの指示に view_image が出ています' >&2
+					exit 1
+				fi ;;
 		esac
 	done
 	for config in squad autopilots; do

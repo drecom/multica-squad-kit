@@ -1085,12 +1085,13 @@ else:
         info = parsed[key]
         if info["reason"] and any(mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")):
             fail("コメントの本文を読めない: " + key + "（" + info["reason"] + "）")
-    fixes = [i for i, key in enumerate(sequence) if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])]
-    has_authorized_fix = any(
-        parsed[key]["agent"] and not is_result(key)
+    fixes = [
+        i for i, key in enumerate(sequence)
+        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
+        and parsed[key]["agent"] and not is_result(key)
         and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
-        for key in (sequence[i] for i in fixes)
-    )
+    ]
+    has_authorized_fix = bool(fixes)
     lines = ["レビューの回: 再確認" if has_authorized_fix else "レビューの回: 初回"]
     if fixes:
         latest = fixes[-1]
