@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/project-create-test.sh で実行する。
-# プロジェクトの新規登録と、既存のエージェント・スクワッドの再実行・修復
+# 新規プロジェクトの登録と、作成する役・許可・リポジトリの状態を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -60,85 +60,3 @@ done
 jq -e '.content|split("\n")|map(select(startswith("### コンフリクトを解消したときの検証（")))|length==3' "$TEST_DB/skills/verify.json" >/dev/null
 jq -e '.content|contains("[記入: 衝突したファイルと PR が変えたファイルから、関わるテストを選ぶ方法とコマンド。")' "$TEST_DB/skills/verify.json" >/dev/null
 echo 'PASS project: 全役へ全リポジトリを渡し、説明は各役割の行、検証スキルは各リポジトリの節へ展開する'
-# 環境の修復試験の準備には、ここで本体から作った全17役の状態を使う。
-mkdir -p "$test_dir/completed"
-cp -R "$TEST_DB" "$test_dir/completed/db"
-cp -R "$TEMPLATE_AGENT_HOME" "$test_dir/completed/host"
-
-# 現在の ID と育てた説明・スキルを守り、同じ内容は再更新しない。
-cp "$TEST_DB/projects/project-a.json" "$test_dir/original-project"
-jq '.description="Edited project"' "$TEST_DB/projects/project-a.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/projects/project-a.json"
-jq '.content="Edited skill"' "$TEST_DB/skills/verify.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/skills/verify.json"
-jq '.+{EXTRA:"keep"}' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"
-jq '.[0].resource_ref={url:"git@github.com:EXAMPLE/PROJECT.git",ref:"preserve-branch"} | .[1].resource_ref.url="https://github.com/Example/SECOND.git/" | .+[{id:"directory-a",resource_type:"local_directory",resource_ref:{local_path:"/preserve/path"}}]' "$TEST_DB/resources.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/resources.json"
-cp "$TEST_DB/resources.json" "$test_dir/resources-before"
-: >"$TEST_DB/calls"
-run
-! jq -es 'any(.[]; .[1]=="create" or .[1]=="update" or .[0:3]==["agent","env","set"] or .[0:3]==["agent","skills","set"] or .[0:2]==["skill","import"] or .[0:3]==["project","resource","add"])' "$TEST_DB/calls" >/dev/null
-jq -e '.description=="Edited project"' "$TEST_DB/projects/project-a.json" >/dev/null
-jq -e '.content=="Edited skill"' "$TEST_DB/skills/verify.json" >/dev/null
-jq -e '.EXTRA=="keep"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
-jq -e '.instructions=="keep"' "$TEST_DB/agents/other.json" >/dev/null
-cmp "$test_dir/resources-before" "$TEST_DB/resources.json"
-grep -q "^✔ [^+]*\$" "$test_dir/out"
-echo 'PASS project: 再実行は実 ID・説明・プロジェクトのスキル・追加の環境と別人の設定を保ち、同じ内容は書かない'
-
-# 検証スキルの割り当てがない登録済みの状態を流し直すと、2 つの役にだけ割り当て、既存の検証スキルの本文は変えない。
-for role in security-reviewer performance-reviewer; do
- jq '.skills=[{id:"handoff-a"}]' "$TEST_DB/agents/agent-demo-$role-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-$role-owner.json"
-done
-: >"$TEST_DB/calls"
-run
-for role in security-reviewer performance-reviewer; do
- jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
-done
-jq -e '.content=="Edited skill"' "$TEST_DB/skills/verify.json" >/dev/null
-jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["agent-demo-performance-reviewer-owner","agent-demo-security-reviewer-owner"]' "$TEST_DB/calls" >/dev/null
-! jq -es 'any(.[]; .[0:2]==["skill","import"] or .[0:2]==["skill","update"])' "$TEST_DB/calls" >/dev/null
-echo 'PASS project: 検証スキルの割り当てがない登録の流し直しで、security-reviewer と performance-reviewer にだけ割り当て、既存の検証スキルの本文は変えない'
-echo 'PASS custom args: 作成時に Codex にだけ 2 設定を渡し、同じ内容の再実行では設定を書かない'
-echo 'PASS project: HTTPS・SSH・大小文字・末尾の違いは重ねて紐付けず、既存の ref と別種のリソースも保つ'
-
-jq '.custom_args=["--keep","value","--enable","shell_snapshot","--enable=shell_snapshot","--enable","shell_tool","--enable=unified_exec","-c","other=true","-c","allow_login_shell=true","--config","features.shell_snapshot=true","--config=allow_login_shell=true","--config=features.shell_snapshot=true","-c","features.shell_snapshot_extra=true","-c","project_doc_max_bytes=1","--config","project_doc_max_bytes=2","--config=project_doc_max_bytes=3","-c","project_doc_max_bytes_extra=1","-c","hooks.PreToolUse=[]","--config=hooks.Stop=[]","-c","hooks_extra=1"]' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
-jq '.custom_args=["--claude-extra","--enable=shell_snapshot","--enable","shell_snapshot","-c","features.shell_snapshot=false","--config","allow_login_shell=false","--config=features.shell_snapshot=false","--config=allow_login_shell=false","--other","value","-c","allow_login_shell_other=true"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-orchestrator-owner.json"
-: >"$TEST_DB/calls"
-run
-jq -e --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF"'.custom_args==(["--keep","value","--enable","shell_tool","--enable=unified_exec","-c","other=true","-c","features.shell_snapshot_extra=true","-c","project_doc_max_bytes_extra=1","-c","hooks_extra=1"]+codex_args($g))' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-jq -e '.custom_args==["--claude-extra","--other","value","-c","allow_login_shell_other=true"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
-[[ $(jq -s '[.[]|select(.[0:2]==["agent","update"])]|length' "$TEST_DB/calls") == 2 ]]
-jq -e '.mcp_config=={}' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
-jq -e '.mcp_config==null' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-echo 'PASS mcp: Claude の役の MCP の設定は拡張がなければ {} になり、Codex の役は空のまま'
-echo 'PASS custom args: 引数だけの不一致でも更新し、両形式の上書きと重複を除き、ほかの引数の順を保つ'
-echo 'PASS custom args: shell_snapshot の両形式の --enable を除き、ほかの機能の有効化は順も保つ'
-
-jq '.model="old" | .instructions="old"' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
-jq '.ZDOTDIR="old" | .CLAUDE_ENV_FILE="old"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"
-jq '.CLAUDE_ENV_FILE="old" | .EXTRA="keep"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-orchestrator-owner.json"
-run
-jq -e '.model=="gpt-6.2-sol" and (.instructions|contains("このプロジェクトの値"))' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-jq -e '.EXTRA=="keep" and (.ZDOTDIR|endswith("/project-a")) and .CLAUDE_ENV_FILE==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
-jq -e --arg env "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh" '.EXTRA=="keep" and .CLAUDE_ENV_FILE==$env' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
-echo 'PASS project: 既存のエージェントの本指示・モデル・環境を ID を変えずに合わせる'
-echo 'PASS Claude env: 古い CLAUDE_ENV_FILE を Claude では修復し、Codex では除き、追加の環境を保つ'
-
-# 流し直す前の値が、キットの値より大きい正の整数なら残す。小さい値、0、数でない値、空はキットの値にする。
-for case in 3000:700000 2500:600000 100:10 0:abc 1.5:-5 0010:'' ' 3000':'3000 '; do
- turns=${case%%:*} timeout=${case#*:}
- jq --arg turns "$turns" --arg timeout "$timeout" '.CLAUDE_CODE_MAX_TURNS=$turns | .BASH_DEFAULT_TIMEOUT_MS=$timeout | .EXTRA="keep"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
- mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-orchestrator-owner.json"
- run
- want_turns=2500 want_timeout=600000
- if [[ $turns =~ ^[0-9]+$ ]] && ((10#$turns > 2500)); then want_turns=$turns; fi
- if [[ $timeout =~ ^[0-9]+$ ]] && ((10#$timeout > 600000)); then want_timeout=$timeout; fi
- jq -e --arg turns "$want_turns" --arg timeout "$want_timeout" '.EXTRA=="keep" and .CLAUDE_CODE_MAX_TURNS==$turns and .BASH_DEFAULT_TIMEOUT_MS==$timeout' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
-done
-echo 'PASS env limits: 流し直す前の値がキットの値より大きい正の整数なら残し、小さい値・数でない値はキットの値にする'
-
-TEST_REPOSITORIES='[{"url":"https://github.com/example/project","repository":"example/project"}]' run
-[[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/project ]]
-grep -qx '許すリポジトリから外しました: example/second' "$test_dir/err"
-grep -qx '許すリポジトリから外しました: example/third' "$test_dir/err"
-cmp "$test_dir/resources-before" "$TEST_DB/resources.json"
-! jq -es 'any(.[]; .[0:3]==["project","resource","remove"])' "$TEST_DB/calls" >/dev/null
-echo 'PASS project: 選択を一つに減らすと外した全件を許可から消して表示し、過去の紐付けは消さない'

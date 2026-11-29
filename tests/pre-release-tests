@@ -20,6 +20,7 @@ all tests/squad-pr-watch-unlinked-register-pre-release-test.sh
 all tests/squad-review-wait-report-pre-release-test.sh
 all tests/squad-review-wait-report-notice-pre-release-test.sh
 all tests/squad-review-wait-report-unreadable-pre-release-test.sh
+all tests/host-order-3-pre-release-test.sh
 
 # macOS の PR の CI で流さない見張りの一族
 macos tests/squad-*-test.sh

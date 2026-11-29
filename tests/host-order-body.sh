@@ -1,8 +1,8 @@
-# 更新が書くものと止める確認の表（tests/fixtures/host-update-order.tsv）の本体。tests/host-order-1-test.sh から 3 つの test が
-# HOST_ORDER_SHARD（k/3）を決めて source し、表の行を 3 つに分けて流す。1 本が 450 秒の上限に収まるようにするため。
+# 更新が書くものと止める確認の表の本体。source の引数で分片（k/N）と、既定以外の表を指定する。
 source "${BASH_SOURCE[0]%/*}/host-test-lib.sh"
-shard=${HOST_ORDER_SHARD:?}
+shard=${1:?}
 shard_index=${shard%/*} shard_count=${shard#*/}
+order_table="$root/tests/fixtures/${2:-host-update-order.tsv}"
 settings=$TEMPLATE_AGENT_HOME/claude/settings.json
 set_mode stopped
 run
@@ -98,7 +98,7 @@ cp -R "$TEMPLATE_AGENT_HOME" "$test_dir/installed-home"
 while IFS=$'\t' read -r id state refusal message remain; do
  [[ -n $id && $id != '#'* && $state != setup ]] || continue
  row_no=$((row_no + 1))
- # この test が受け持つ行だけを流す（残りは、ほかの 2 つの test が流す）。
+ # 表のうち、このファイルの分片に割り当てられた行を流す。
  (( row_no % shard_count + 1 == shard_index )) || continue
  order_rows=$((order_rows + 1))
  # 入れたあとの状態から、管理するファイルを古くして、書けば変わる形にする。
@@ -219,8 +219,8 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
   run
   [[ $(snapshot_home) == "$settled" ]] || { echo "2 回目の流し直しで変わった行: $id" >&2; exit 1; }
  fi
-done <"$root/tests/fixtures/host-update-order.tsv"
+done <"$order_table"
 echo ok >"$test_dir/codex-hooks"
-# 3 つの test で全行を流したことは、行数の合計で確認できるよう、この test の行数が表からの計算と合うことを見る。
-[[ $order_rows == $(awk -F '\t' -v k="$shard_index" -v n="$shard_count" 'NF && !/^#/ && $2!="setup" && (++row % n) + 1 == k {count++} END {print count+0}' "$root/tests/fixtures/host-update-order.tsv") ]]
+# 各ファイルが流した行数を、選んだ表と分片から計算した行数と比べる。
+[[ $order_rows == $(awk -F '\t' -v k="$shard_index" -v n="$shard_count" 'NF && !/^#/ && $2!="setup" && (++row % n) + 1 == k {count++} END {print count+0}' "$order_table") ]]
 echo "PASS host: 更新の表（${shard}）の ${order_rows} 行で、書き換える前に判定できる確認が合わなければ、ガード・Codex の設定と信頼・settings.json を含む全ファイルを書き換えずに止まる"
