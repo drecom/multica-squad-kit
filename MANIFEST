@@ -105,9 +105,9 @@ f329d9ec15edafbccb1c5f10dd130aafbb845a285440a325539061eb47906139  ./common/skill
 cee359cf8bdec233d18e809f561dd5943be09a0413aa68fc96b3440890b0f161  ./docs/README.md
 662d3c01c99bdf9ae65372465bb905be98f081d7aba29e75c7750f1e1286834e  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
-ef5c4fc917957c1664a4ac51d72a68036c8ef13d88183e4cac19dda4c6047e8c  ./docs/agent-quality.md
+ab94465f62276ace90a57f6a5e7137465a3cbc8086ed8ce5906db2e9efc6cec7  ./docs/agent-quality.md
 27e9e32edcef3c5afc6def0a6d38628194de9342eab19549503323c691337416  ./docs/agent-run-stops.md
-0c4861ea82d71569aa9a047e4df583de39e8328a6cae0443df739b35949a5c6c  ./docs/agent-settings.md
+b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
 9ef814757f4d01cdcc96f7170de8e4726d1cff570b14d2b0b8b303a7661e5bc8  ./docs/ci-timeouts.md

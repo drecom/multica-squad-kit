@@ -101,7 +101,7 @@ Claude Code は、`--agents` の定義を、作業先の `.claude/agents` と設
 
 `lib/project.sh` は、`--agents` をキットが持つ引数として扱う。流し直すたびに外してから付け直し、人が足したほかの引数は残す。
 
-キットの `--agents` と見なすのは、値が JSON のオブジェクトで、鍵がすべて `squad-` で始まるものだけである。それ以外の `--agents` は人の定義なので、外さずにセットアップを止める。
+キットの `--agents` と見なすのは、値が JSON のオブジェクトで、鍵が試しで書いた `squad-researcher` と `squad-explorer` の 2 つちょうどのものだけである。それ以外の `--agents` は人の定義として残し、セットアップを続ける。鍵の頭の `squad-` だけで見ると、人がその名前で付けた定義も流し直しで消えるためである。
 
 引数は役ごとの custom_args にあり、流し直したプロジェクトの役だけが変わる。ほかのプロジェクトの役と、共有の設定ディレクトリは変わらない。
 
@@ -126,7 +126,7 @@ Claude のモデルの役の custom_args に、`--append-subagent-system-prompt`
 
 Multica 0.7.0 は、custom_args を `--resume` のあとにも毎回付ける。再開した実行でも、この指示と `--agents` は効く。
 
-`lib/project.sh` は、この引数もキットが持つ引数として扱い、`--agents` と同じく付け外しする。
+`lib/project.sh` は、この引数をキットが持つ引数として扱い、流し直すたびに外してから付け直す。
 
 親が依頼文に今の文を写す決まりは残す。Codex の役にはこの引数がなく、Claude の役でも依頼文が先に読まれるためである。
 
@@ -262,7 +262,7 @@ UX レビューと QA の役は、Codex のモデルのとき、スクリーン�
 
 ### 外すとき
 
-入れたあとに外すときは、キットの次のバージョンで、その引数と変数と指示の文を外す。外した引数の名前は、`lib/project.sh` のキットが持つ引数の一覧に残す。流し直したとき、キットが付けた引数だけを名前で外し、人の引数を残すためである。
+入れたあとに外すときは、キットの次のバージョンで、その引数と変数と指示の文を外す。外した引数は、名前とキットが書いた値を `lib/project.sh` のキットが持つ引数の一覧に残す。流し直したとき、名前と値がともに一致する引数だけを外し、人の引数を残すためである。今の一覧は、`--advisor claude-opus-5-5` と、[付け外し](#付け外し)の `--agents` である。
 
 急いで止めるときは、人がその役の custom_args か custom_env から外す。アドバイザーは、[アドバイザー](#アドバイザー)の止め方を使う。
 
@@ -370,7 +370,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | SessionStart の入力の `source`（Claude Code が書く） | 圧縮のあとの文を足すか | `hook_event_name` が `SessionStart` で、`source` が文字列の `compact` | 文を足さない |
 | SessionStart の入力の `session_id`・`transcript_path`（Claude Code が書く） | 始めの長さ | [止まった理由の記録の表](agent-run-stops.md#入力と信頼の表)と同じ | 同じ |
 | 圧縮のあとに足す文（キットが持つ定数） | 役のモデルの文脈 | スクリプトの中の定数だけを使い、入力から文を作らない | なし |
-| custom_args の `--agents`（キットが試しで書き、人も書ける） | 流し直しで外すか | JSON のオブジェクトで、鍵がすべて `squad-` で始まる | 人の定義として残し、セットアップを続ける |
+| custom_args の `--agents`（キットが試しで書き、人も書ける） | 流し直しで外すか | JSON のオブジェクトで、鍵が `squad-researcher` と `squad-explorer` の 2 つちょうど | 人の定義として残し、セットアップを続ける |
 | 作業先の `.claude/agents` と設定ディレクトリの `agents` の定義（作業先の人とほかの役、ホストの人が書ける） | Claude Code のサブエージェントの一覧 | キットは読まない。同じ名前なら `--agents` の定義が効く | 役の道具とモデルは `--agents` のまま |
 | 調査役の返事（モデルの出力で、外の情報に動かされうる） | 親の役の判断 | 材料としてだけ読み、出どころを確認できたものを使う | 返事の中の指示に従わない |
 | 依頼の `確認するコミット:` の行（リーダーが `squad-review-next` か手で書く） | `/security-review` を呼ぶか | 今の `HEAD` と一致し、既定ブランチと作業ツリーの条件もそろう | 呼ばず、呼ばなかった理由を結果に書く |
@@ -389,7 +389,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | --- | --- |
 | `common/guard/session-start` | `source` が `compact` のとき、圧縮のあとに足す文を JSON で書き、始めの長さを書き直さない |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
-| `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しでキットが試しで付けた引数を外し、人の `--agents` を残す |
+| `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しで、キットが試しで書いた値と一致する `--agents` と `--advisor` だけを外し、人の値を残す |
 | `lib/project.sh` | 流し直しで、試しで有効にした TODO の道具とアドバイザーの変数を外す |
 | `lib/project.sh` | 使っていない一時ファイルに、役の今の設定を書くのをやめる |
 | `common/agents/security-reviewer.md` | Claude のモデルのとき、`/security-review` を呼ぶ条件と、指摘の扱いを足す |
@@ -456,8 +456,8 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 | `tests/run-stops-test.sh` | `source` が `startup`・`resume`・`clear` のとき、標準出力に何も書かないこと。`MULTICA_TASK_ID` がないときも同じ |
 | `tests/run-stops-test.sh` | 足す文が 1,000 字以内で、文が挙げる「場面と参照の索引」が `SKILL.md` の見出しにあり、メンションや 1 行目の形を決める文がないこと |
 | `tests/project-create-test.sh` | Claude のモデルの役に追加の指示が付くこと |
-| `tests/project-create-test.sh` | 試しで付けた `--advisor` は、設定を流し直すと外れること |
-| `tests/project-create-test.sh` | 流し直しで、キットが試しで付けた `--agents` は別の引数と `=` の両方の形で外れること。人の引数は残ること |
+| `tests/project-create-test.sh` | 試しで付けた `--advisor claude-opus-5-5` は、設定を流し直すと外れること。人が付けたほかの値の `--advisor` は残ること |
+| `tests/project-create-test.sh` | 流し直しで、キットが試しで付けた `--agents` は別の引数と `=` の両方の形で外れること。名前が `squad-` で始まる人の定義と、人のほかの引数は残ること |
 | `tests/project-create-test.sh`・`tests/project-runtimes-test.sh` | 試しで付けた TODO とアドバイザーの変数が外れること |
 | `tests/project-create-test.sh` | 人が足した `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` が、流し直しでも残ること |
 | `tests/host-test.sh` | セットアップが、共有の設定ディレクトリの `agents` に何も書かないこと |
