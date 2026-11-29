@@ -102,13 +102,15 @@ f329d9ec15edafbccb1c5f10dd130aafbb845a285440a325539061eb47906139  ./common/skill
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
 3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
 19bf4eb0781004c0e270fd227004025b6e7a266a452098c2d4aae01d85b1018b  ./common/squad.md
-f31aecabfc646e349406e66a1ffb4d4e35461d858d57b0d3de6f011a46b104b6  ./docs/README.md
+18fac9975b7b8d7a84092d77d12da137391b2132b2749b1bd26b8108050df928  ./docs/README.md
 662d3c01c99bdf9ae65372465bb905be98f081d7aba29e75c7750f1e1286834e  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 27e9e32edcef3c5afc6def0a6d38628194de9342eab19549503323c691337416  ./docs/agent-run-stops.md
 ed0c9c538d24d6aa2dd4b33667c6346375fbb9502f2c6cbae3ed03120b13b55b  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
+f55a095ba83d2fd49d680f3c52eb3878c6de941e0abe4665e8a798667393ccc0  ./docs/ci-scope-list.tsv
+4523897f663c6ebf30b738130666b511cd0e8e13f81405225d43bfdeff834b6e  ./docs/ci-scope.md
 9ef814757f4d01cdcc96f7170de8e4726d1cff570b14d2b0b8b303a7661e5bc8  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
