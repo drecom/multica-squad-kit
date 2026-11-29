@@ -318,8 +318,8 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 
 `tests/workflow-rules-test.sh` は、`.github/workflows/` のすべてのファイルと `.github/dependabot.yml` を、`release-workflow-test.sh` と同じく行で読む。確認する決まりは次のとおり。壊した写しを拒むことも、同じテストで確認する。
 
-- すべての `uses:` が `@<40 桁の SHA> # vX.Y.Z` の形である
-- `actions/checkout` の数と `persist-credentials: false` の数が合う。例外は、理由のコメントのすぐ下の `persist-credentials: true` だけを通す
+- `release-assets.yml` のほかで、すべての `uses:` が `@<40 桁の SHA> # vX.Y.Z` の形である
+- `release-assets.yml` のほかで、`actions/checkout` の数と `persist-credentials: false` の数が合う。例外は、理由のコメントのすぐ下の `persist-credentials: true` だけを通す
 - `checks-passed` が `if: always()` を持ち、`needs` が `check.yml` のほかのすべてのジョブと一致する
 - `secrets.` を参照するのは `private-terms.yml` だけで、そのジョブは `environment: private-terms` を持つ
 - `private-terms.yml` のきっかけが、main への push、`schedule`、`workflow_dispatch` だけである
@@ -328,7 +328,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 - `dependabot.yml` が `github-actions` を対象にする
 - `scan.yml` の `codeql` と `action-advisories` が、PR・main への push・`schedule` で動き、`action-advisories` の SARIF を `if: always()` で登録する
 
-発行のワークフローの決まりは、`release-workflow-test.sh` が確認する。
+発行のワークフローの決まりは、`uses:` の SHA の固定と checkout ごとの認証設定も含めて、`release-workflow-test.sh` が確認する。
 
 このテストのほかに、守りごとの確認の方法は次のとおり。設定のあとの確認は、[設定の手順](#設定の手順)の確認の方法で人間が行う。
 
@@ -341,7 +341,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 | Dependabot が `github-actions` を対象にし、警告の API が一覧を返す | `workflow-rules-test.sh`、手順 5 の確認の方法 | CI と手順 5 のあと |
 | 検査のスクリプトを書き換えた同じリポジトリの PR に一覧が渡らない | 下の一覧が渡らないことの確認用の PR | 手順 1 のあと |
 | 秘密の語をマージの直後に見つける | [検出の時点](#検出の時点)、`workflow-rules-test.sh` のきっかけの確認、main の `Private terms` の実行 | CI と、最初のマージのあと |
-| 認証を残す checkout がなく、例外に理由がある | `workflow-rules-test.sh` | CI |
+| 認証を残す checkout がなく、例外に理由がある | `workflow-rules-test.sh`、`release-workflow-test.sh` | CI |
 | 検出が PR と定期の両方で動き、画面で見える | 下の検出の確認用の PR、手順 6 の確認の方法 | 手順 6 のあと |
 
 一覧が渡らないことの確認用の PR は、同じリポジトリのブランチで、次の 2 つの変更を入れて作る。どちらも値ではなく長さだけを出し、マージせずに閉じ、ブランチを消す。

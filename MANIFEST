@@ -122,7 +122,7 @@ ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-st
 69c64f94fb80736ebc4f659805510155715a0d8b78510aa9ab40aeb284d87a12  ./docs/install.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
 dc52aad8cffb0b78f73eb42f4440e374117b519884300e286e8fcad84e5b066f  ./docs/leader-eval-picks.md
-78458a91e5e47861dce1682f28d1110f3564dcc4b737fc9ca7acc23dffdf453a  ./docs/leader-principles.md
+c969884a6a641a6fb03a5885d8737a2916b13d6c4cdfc33c517fca709939d1d6  ./docs/leader-principles.md
 af9094e84dfc2c3a63e3058727f540cdccea06de0ee123e9c808d6796a94f407  ./docs/merge-request-reading.md
 e2d80f9e9049b53245c5265503293d6f96cb907dfea50f078cbbd4762a7f6605  ./docs/metrics.md
 be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-review-paths.md
@@ -131,7 +131,7 @@ be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-rev
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
 99c60e172765c6ebb6936a9b0aef232e5ddbd8b9fe279fdd6ab566373248cb1e  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
-6a0b2719bd317f8d30d690a440ed03690ab26fb8b9adf9f9007a83a441014fa5  ./docs/release.md
+d49f544d0f6c3b27c31b59c7d49f29f1cb4a1f2b0e4619b02552a7decdfb1a0d  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 955a6856bdc3730f11dd59b54bccae4ef2489ddd8a4ffb1894f4f45afb5257c0  ./docs/review-eval.md
 30726520b7bf9841a37a02f0ddfe6e0922ff94321e5c4ebf78647c8917eced21  ./docs/review-next-step.md
@@ -139,7 +139,7 @@ dc9b039d316650c3ab32d1ce90b6aed717f547d91c27948542da37719b166b75  ./docs/review-
 ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
-af80a5ca17e7cd81dfe47fd9445388e77c8eb63ce74a8294f3e0bdb18ea9439a  ./docs/supply-chain.md
+c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
 dbbcb79cf56e57ade96e91c4b66958f16cfca6ba0ef77db5174f002bb20fbc8f  ./docs/terminal-tests-map.md
 d2650eaba90b6b479fa0230b55da83777e6d16070cb4066d405438243b02e58c  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
