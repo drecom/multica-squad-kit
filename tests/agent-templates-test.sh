@@ -46,8 +46,6 @@ claude-principal|orchestrator
 code-reviewer|runtime-codex & codex-implementer
 code-reviewer|runtime-codex & !codex-implementer
 code-reviewer|!runtime-codex
-code-reviewer|runtime-codex & !codex-implementer
-code-reviewer|!runtime-codex
 code-reviewer|orchestrator
 codex-fixer|orchestrator
 codex-implementer|orchestrator
@@ -315,11 +313,14 @@ EOF
 		grep -q '^## このプロジェクトの値$' "$test_dir/$scenario/$role"
 		grep -qx -- '- プロジェクトのリポジトリの一覧: `example/project`、`example/client`' "$test_dir/$scenario/$role"
 		if grep -Eq '\{\{|<!-- (IF|ELSE|ENDIF)' "$test_dir/$scenario/$role"; then exit 1; fi
-		# Claude 固定の役は、モデルと追加した節の見出しを照合する。
+		# 役のモデルと、試しで外した道具が指示に出ないことを確認する。
 		case $role in
-			claude-principal)
-				grep -q '^model: claude-' "$test_dir/filtered"
-				grep -qxF '## 同梱のコードレビュー' "$test_dir/$scenario/$role" ;;
+			claude-principal|code-reviewer)
+				[[ $role != claude-principal ]] || grep -q '^model: claude-' "$test_dir/filtered"
+				if grep -qF '/code-review medium' "$test_dir/$scenario/$role"; then
+					printf '%s\n' '外したコードレビューの呼び出しが残っています' >&2
+					exit 1
+				fi ;;
 			claude-implementer|claude-fixer)
 				grep -q '^model: claude-' "$test_dir/filtered"
 				if grep -qxF '## アドバイザー' "$test_dir/$scenario/$role"; then

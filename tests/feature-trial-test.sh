@@ -146,7 +146,19 @@ for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
             del wanted[start:start + 2]
         if enabled:
             assert args[-1] == ("/code-review medium", "/security-review")[job_index - 3]
-        assert ("--allowedTools" in args) and "--restricted" not in args
+        assert "--restricted" not in args
+        allowed = args[args.index("--allowedTools") + 1].split(",")
+        assert allowed == [
+            f"Bash(git {command})" for command in (
+                "diff *", "log *", "show *", "status *", "merge-base *", "rev-parse *",
+                "ls-files *", "blame *", "branch", "branch --show-current", "branch --list",
+            )
+        ]
+        denied = set(args[args.index("--disallowedTools") + 1].split(","))
+        assert denied == {
+            "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
+            "Bash(git *--output*)", "Bash(git * --ext-diff)", "Bash(git * --ext-diff *)",
+        }
         assert call["todo"] is None and call["advisor"] is None
     else:
         if not enabled and job_index != 1:

@@ -22,8 +22,14 @@ FEATURES = {
 }
 REMOVED_FEATURES = ("subagents", "todo", "advisor")
 # A review reads the change with git. Everything else stays read-only.
-REVIEW_TOOLS = ",".join(f"Bash(git {command} *)" for command in (
-    "diff", "log", "show", "status", "merge-base", "rev-parse", "ls-files", "blame", "branch"))
+REVIEW_TOOLS = ",".join(f"Bash(git {command})" for command in (
+    "diff *", "log *", "show *", "status *", "merge-base *", "rev-parse *",
+    "ls-files *", "blame *", "branch", "branch --show-current", "branch --list",
+))
+REVIEW_DENIED_TOOLS = ",".join((
+    "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
+    "Bash(git *--output*)", "Bash(git * --ext-diff)", "Bash(git * --ext-diff *)",
+))
 TOKEN_FIELDS = ("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens", "outputTokens")
 
 
@@ -186,7 +192,9 @@ def run_trial(options, config, jobs):
                     label = f'{job["name"]} {"on" if enabled else "off"} {attempt}'
                     mode = "acceptEdits" if job.get("edit") else "dontAsk"
                     prompt = job["prompts"][("off", "on")[enabled]] if review else job["prompt"]
-                    tools = ["--allowedTools", REVIEW_TOOLS] if review else ["--restricted"]
+                    tools = ["--restricted"]
+                    if review:
+                        tools = ["--allowedTools", REVIEW_TOOLS, "--disallowedTools", REVIEW_DENIED_TOOLS]
                     with tempfile.TemporaryDirectory(dir=path) as checkout:
                         clone(source, config["revision"], checkout)
                         if review:
