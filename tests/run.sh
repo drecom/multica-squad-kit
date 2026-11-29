@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# tests/*-test.sh から出す前のテストを外して流し、結果をまとめて出す。
-# 引数があれば、渡したファイルを流す。
+# tests/*-test.sh（引数があればそのファイル）を並べて流し、結果をまとめて出す。
+# 引数がないときは、tests/pre-release-tests の all の行に当たるファイルを外す。
+# macos の行に当たるファイルは、Darwin のときだけ外す。引数のファイルは外さない。
 #
 # 並べ方: 並列数は SQUAD_KIT_TEST_JOBS、なければ論理 CPU の数にし、正の整数で
 # なければ 2 で終わる。macOS の bash 3.2 には wait -n がないので、xargs -P で

@@ -1,4 +1,5 @@
-# 更新が書くものと止める確認の表の本体。source の引数で分片（k/N）と、既定以外の表を指定する。
+# 更新が書くものと止める確認の表（既定は tests/fixtures/host-update-order.tsv）の本体。source の引数で分片（k/N）と、既定以外の表を指定する。
+# 表の行を N に分けて流す。1 本が 450 秒の上限に収まるようにするため。
 source "${BASH_SOURCE[0]%/*}/host-test-lib.sh"
 shard=${1:?}
 shard_index=${shard%/*} shard_count=${shard#*/}
@@ -98,7 +99,7 @@ cp -R "$TEMPLATE_AGENT_HOME" "$test_dir/installed-home"
 while IFS=$'\t' read -r id state refusal message remain; do
  [[ -n $id && $id != '#'* && $state != setup ]] || continue
  row_no=$((row_no + 1))
- # 表のうち、このファイルの分片に割り当てられた行を流す。
+ # この test が受け持つ行だけを流す（残りは、ほかの分片の test が流す）。
  (( row_no % shard_count + 1 == shard_index )) || continue
  order_rows=$((order_rows + 1))
  # 入れたあとの状態から、管理するファイルを古くして、書けば変わる形にする。

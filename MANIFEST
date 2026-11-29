@@ -14,7 +14,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 a344b69008bb7d8bb26717fd908847dc0b766a9e4ef9fef6c5b7d531f8c9104b  ./AGENTS.md
 1628adcee3d6a7b5e0becf310dfa830f2bf9c8b982439d00ef420ae2f2c50bab  ./CHANGELOG.md
-2376c9df4c7bbb92341c2f319160d10e2dadb9972f294b591b7d8b8227f14d1c  ./CONTRIBUTING.md
+ab073f84fbcd6e6a90564e5f94bdaec49f49667a8bc35a0ce499b7f1f59d7aea  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
 dcb4ac31cafd6fbce16320b910616d542d059e499696db22443274207d2cd8d7  ./STYLE.md
@@ -354,7 +354,7 @@ b1cc0caae297839ec0c5a6e9f0f6f26910614cfb3a0d9cd446523485d24ca2a0  ./tests/host-o
 d8aacffbdf39f46a0130f37a507498e5565b5d64e2e6db8945029fa6de7336e7  ./tests/host-order-7-test.sh
 d792060ef4f6f0edebd1df11543eab0f80a687b507629aed633558f68f244e0d  ./tests/host-order-8-test.sh
 2309c3d67e154832a8e7b38c19266dbd04fe4a63dff2302849f9ad64c4290755  ./tests/host-order-9-test.sh
-53c6d025ce5eceede455a187a8bb0b5d3f2c6f57bf9d62ad8534c1bb0ac8b839  ./tests/host-order-body.sh
+f050f0771a1dce4343cf83b88c1f8c8b0b8734ed3dd79b29a85b843eea2f7e2f  ./tests/host-order-body.sh
 d78f1ad0e3ab2bd66e20989c4f5061f280442195b89ad17b6694659401b65da7  ./tests/host-order-setup-fixture.sh
 a80bf263f821dfbc7a821078bc0ebcb24773a4ed67107ef61f69aeb6f5c8054f  ./tests/host-order-setup-gh-empty-readable-test.sh
 d55d841e5b1941e108ac2cc38044b455bffeba1d2271de2bc4f405d20ecbf291  ./tests/host-order-setup-gh-empty-unreadable-test.sh
@@ -762,7 +762,7 @@ f4890bc5f94ca06a3e6d09072a64b0c963303f01e52859bc28f8df8e1d134464  ./tests/releas
 9293024a575dc3b06c477d6398fed1d9eea8b7c6ea19179e5ec372b18adb55cd  ./tests/run-hook.sh
 7ae1567444287ecb2ce4f17caf80aecd44df0e48f83eb05b12f5c99a60c20ab1  ./tests/run-one.sh
 87d5062aa399f10bb5ef68e862b7f0eb78466b3559de1760f629e843a30eefc5  ./tests/run-stops-test.sh
-cd2bfbcd0199a169aff789ced9c673e4e3918539371d96bed0eda6e97eb00210  ./tests/run.sh
+3cef796f3b5bad4e721f707910362771002c6c24994f8297744ecb1beb9162fd  ./tests/run.sh
 4e51836fae6c5da79162f52652e21cebad610a92ba6f3ad8536ca10c946f3503  ./tests/runtime-selection-test.sh
 507155d5f4c4741579206d59d13b4756794db91a775c7426b958f71d8ef6c8c3  ./tests/setup-extension-test.sh
 6b5d0bbd5cf46ba023756483112e9ae21815cd317cd6580723ac5f034331a8e1  ./tests/setup-fixture.sh
