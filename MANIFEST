@@ -109,8 +109,8 @@ c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-p
 ed0c9c538d24d6aa2dd4b33667c6346375fbb9502f2c6cbae3ed03120b13b55b  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
-50d92dc669e2ed82fe00da0ad41104d14c9710f3375234d90481ba0c20edbbe5  ./docs/ci-scope-list.tsv
-a1a4ed9c02ef01c139ca118183d6c65c8764dffb5a106b6a6bf3ddeb5a47eadd  ./docs/ci-scope.md
+3532b6f55c58ee1dc7d99dcad9b7a993b92dc0d84f5a54ff32fdcb7491d0fb12  ./docs/ci-scope-list.tsv
+ac96f222ba2ba8c33fb039444547f204ffb3cf7206df243c048ad61f62a12be8  ./docs/ci-scope.md
 ff5bffb3e3d79294d5c1a1be17057b0b27f90c6f406ae5af4a53aab9445a5d90  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
@@ -131,7 +131,7 @@ be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-rev
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
 99c60e172765c6ebb6936a9b0aef232e5ddbd8b9fe279fdd6ab566373248cb1e  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
-d49f544d0f6c3b27c31b59c7d49f29f1cb4a1f2b0e4619b02552a7decdfb1a0d  ./docs/release.md
+eaa5bdcd5c0aea67d5dce0c66a2cdb48531ca73a0ef276f3331682e76e422dec  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 955a6856bdc3730f11dd59b54bccae4ef2489ddd8a4ffb1894f4f45afb5257c0  ./docs/review-eval.md
 30726520b7bf9841a37a02f0ddfe6e0922ff94321e5c4ebf78647c8917eced21  ./docs/review-next-step.md
@@ -140,8 +140,8 @@ ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
-dbbcb79cf56e57ade96e91c4b66958f16cfca6ba0ef77db5174f002bb20fbc8f  ./docs/terminal-tests-map.md
-88fab880b1a13a223cb465631e624d485afb7754a19e1ca4e4971491823a2d3b  ./docs/terminal-tests.md
+2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
+986f7eb5e6bbc02151c35da531fa72cfdb9341c40775ec347cba74ba3b2bd86c  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
 a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-trim.md
 6a309741cde06346d1c813809f82297417f830105c0508f4825cd9ab43155578  ./docs/time-breakdown.md

@@ -584,7 +584,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 | `tests/release-display-test.sh` | 公開の前の検証の失敗と、`release edit` の失敗からの流し直し |
 | `tests/release-display-args-test.sh` | 引数の誤りと `--help` |
 
-- 各ケースは、どれか 1 つのファイルにだけ置く。5 つを合わせると、上の表のケースをすべて流す
+- 各ケースは、どれか 1 つのファイルにだけ置く。5 つを合わせると、上の表のうち、削除前と記したもの以外のケースをすべて流す
 - 最後の `PASS` の行は、そのファイルが確認したケースに合う。`tests/release-test.sh` の行は確認で止まるケースを含まず、`tests/release-check-test.sh` は自分の行を持つ
 - `tests/release-check-test.sh` の名前は、長いテストのファイルを分けるときの決まりで、元の名前にまとまりの名前を足した形にする。まとまりは、この文書の[確認すること](#確認すること)にあたる
 - 各ファイルの冒頭の説明には、そのファイルが持つケースと、残りのケースがどのファイルにあるかを書く。`tests/release-test-lib.sh` の冒頭の、読み込むファイルの一覧も合わせる
@@ -605,14 +605,22 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 
 同じ答えのケースは、`scripts/build-assets.sh` の 2 の名前の検証と入口の一覧の検証の結果を照合し、判定する範囲がそろっていることを確認する。4 の一覧の検証は入口の処理を呼ぶので、2 の範囲を入口より広げたり狭めたりすると、このケースが落ちる。
 
-`tests/release-workflow-test.sh` は、`.github/workflows/release-assets.yml` と `check.yml` を読み、次を検証する。
+`tests/release-workflow-test.sh` は、`.github/workflows/release-assets.yml` と `check.yml` を読む。`release-assets.yml` では、次を検証する。
 
 - きっかけが `workflow_dispatch` だけであること
 - 全体の権限が `{}` で、ジョブの権限が決めたものだけであること
 - `uses:` がすべて 40 桁の SHA であること
 - `runs-on` が `ubuntu-24.04` であること
-- `release-assets.yml` と `check.yml` の checkout ごとに、`persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であること
 - `--clobber` を使わないこと
+
+`check.yml` は PR と main への push で動く。きっかけは検証せず、配布物を作るジョブを次のとおり検証する。
+
+- 全体の権限が `contents: read` だけで、ジョブで権限を足さないこと
+- `runs-on` が `ubuntu-24.04` で、時間の上限が 10 分であること
+- checkout の `ref` が `${{ github.event.pull_request.head.sha || github.sha }}` であること
+- `bash scripts/build-assets.sh --commit HEAD "$RUNNER_TEMP/assets"` を流すこと
+
+両方のファイルの checkout ごとに、`persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であることも検証する。
 
 画像にする仕組みは、出力を変える PR の[画面の見比べ](#画面を画像で見比べる)で使う。
 
@@ -702,7 +710,7 @@ RELEASE_SCREENS_PYTHON=tmp/screens-venv/bin/python bash tests/release-screens.sh
 ```
 
 - `RELEASE_SCREENS_PYTHON` は、描くときの Python のパスである。指定がなければ `python3` を使い、Pillow がなければ、入れ方を出して止まる
-- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。CI と、描く道具のない手元で使う
+- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。描く道具のない手元で使う
 - 前の `scripts/release.sh` は、変える前の `main` のファイルを使う。PR に、使った `main` のコミットを書く
 
 PR には、作った人が、場面ごとの前と後の画像の組・上の作り方・前に使ったコミットを載せる。人に頼む前に、載せられるかを実際に試す。人は、載った画像を見て良し悪しを判断するだけにする。
