@@ -161,7 +161,7 @@ run() {
 expect_status() {
 	[[ $status == "$1" ]] || { printf '終了コード %s を期待したが %s\n出力:\n%s\n標準エラー:\n%s\n' "$1" "$status" "$(<"$test_dir/out")" "$(<"$test_dir/err")" >&2; exit 1; }
 }
-# 書いた依頼のコメントを、行ごとに確認する。引数は、観点の役（読点で区切った順）と、理由。
+# 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回。
 expect_request() {
 	local roles=$1 reason=$2 mentions='' role id
 	for role in ${roles//、/ }; do
@@ -172,7 +172,7 @@ expect_request() {
 	jq -e '.args[0:3] == ["issue", "comment", "add"] and .args[3] == "test-issue" and (.args | index("--parent") as $i | .[$i + 1]) == "trigger-1"' "$test_dir/posted.jsonl" >/dev/null \
 		|| fail "投稿の引数が違う: $(<"$test_dir/posted.jsonl")"
 	local expected actual
-	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\n' "$sha" "$mentions" "$roles" "$reason")
+	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }

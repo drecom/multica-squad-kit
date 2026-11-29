@@ -168,8 +168,9 @@ run_session() {
 	env -i PATH="$PATH" HOME="$home" ${task_id:+MULTICA_TASK_ID="$task_id"} ${agent_id:+MULTICA_AGENT_ID="$agent_id"} \
 		CLAUDE_CONFIG_DIR="$config" SQUAD_KIT_STATE_DIR="$state" "$1" <<<"$2" >"$test_dir/out" 2>"$test_dir/err" || hook_rc=$?
 }
-start_input() { # session_id transcript_path
-	jq -cn --arg s "$1" --arg p "$2" '{hook_event_name: "SessionStart", session_id: $s, transcript_path: $p, source: "startup"}'
+start_input() { # session_id transcript_path [source]
+	jq -cn --arg s "$1" --arg p "$2" --arg source "${3:-startup}" \
+		'{hook_event_name: "SessionStart", session_id: $s, transcript_path: $p, source: $source}'
 }
 end_input() { # session_id transcript_path
 	jq -cn --arg s "$1" --arg p "$2" '{hook_event_name: "SessionEnd", session_id: $s, transcript_path: $p, reason: "other"}'
@@ -221,6 +222,35 @@ expect_silent_pass '再開'
 if [[ $(cat "$(start_file "$sid")") != "task-1 $(file_size "$transcript")" ]]; then fail '今のファイルの長さを書き直すはず'; fi
 if [[ -e $(month_file) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
 echo 'PASS SessionStart: 始めの長さをバイトの数で書き（ファイルがなければ 0）、置き場は 700、ファイルは 600 になる'
+
+# 圧縮で渡す文は、共通スキルを引き直すよう伝え、返し先と報告の型を指示しない。
+fresh
+set_start "$sid" 7
+printf '圧縮後の記録\n' >"$transcript"
+run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
+[[ $hook_rc == 0 && ! -s $test_dir/err ]] || fail 'compact は成功し、標準エラーに何も出さないはず'
+jq -se 'length == 1 and (.[0] | keys == ["hookSpecificOutput"] and
+	(.hookSpecificOutput | keys == ["additionalContext", "hookEventName"] and .hookEventName == "SessionStart" and
+	(.additionalContext | type == "string" and length > 0 and length <= 1000 and
+	contains("squad-handoff") and contains("場面と参照の索引") and
+	(test("mention://|確認したコミット:|multica issue comment|squad-review-wait") | not))))' "$test_dir/out" >/dev/null
+grep -qxF '## 場面と参照の索引' "$root/common/skills/squad-handoff/SKILL.md"
+[[ $(cat "$(start_file "$sid")") == 'task-1 7' ]] || fail 'compact は始めの長さを書き直さないはず'
+run_session "$start_hook" "$(start_input "$other_sid" "$proj/$other_sid.jsonl" compact)"
+[[ $hook_rc == 0 && ! -e $(start_file "$other_sid") ]] || fail 'compact は始めの長さのファイルを作らないはず'
+for source in startup resume clear; do
+	run_session "$start_hook" "$(start_input "$sid" "$transcript" "$source")"
+	expect_silent_pass "圧縮以外の source $source"
+done
+run_session "$start_hook" '{"hook_event_name":"SessionStart","source":["compact"]}'
+expect_silent_pass 'source が文字列でない'
+run_session "$start_hook" '{"hook_event_name":"SessionEnd","source":"compact"}'
+expect_silent_pass '別のフックの compact 入力'
+task_id=
+run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
+expect_silent_pass 'MULTICA_TASK_ID がない compact'
+task_id=task-1
+echo 'PASS SessionStart: compact のときだけ返し方を読み直す文を出し、始めの長さを書き換えない'
 
 # --- 7. SessionStart は、信頼できない入力では何も書かない ---
 
