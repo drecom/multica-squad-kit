@@ -495,9 +495,9 @@ agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, arc
 roster_fixture() {
 	local id name
 	echo '{"id":"i-1","identifier":"TASK-1","status":"in_progress","status_category":"started","metadata":{},"assignee_type":"squad","assignee_id":"squad-1"}' >"$stub_dir/issue.json"
-	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-and00\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
-	for pair in "$LEADER:squadkit-orchestrator-and00" "$IMPL:squadkit-claude-implementer-and00" "$FIXER:squadkit-claude-fixer-and00" \
-		"$DESIGNER:squadkit-designer-and00" "$CODEX:squadkit-codex-implementer-and00"; do
+	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-membera\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
+	for pair in "$LEADER:squadkit-orchestrator-membera" "$IMPL:squadkit-claude-implementer-membera" "$FIXER:squadkit-claude-fixer-membera" \
+		"$DESIGNER:squadkit-designer-membera" "$CODEX:squadkit-codex-implementer-membera"; do
 		id=${pair%%:*}
 		name=${pair#*:}
 		agent_record "$id" "$name" >"$stub_dir/agent-$id.json"

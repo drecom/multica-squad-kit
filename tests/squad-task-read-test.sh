@@ -87,10 +87,10 @@ issue_fixture() {
 
 agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, archived_at: null, model: "m"}'; }
 roster_fixture() { # squad-run-cut state が読む名簿。
-	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-and00\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
+	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-membera\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
 	local pair id
-	for pair in "$LEADER:squadkit-orchestrator-and00" "$IMPL:squadkit-claude-implementer-and00" "$FIXER:squadkit-claude-fixer-and00" \
-		"$DESIGNER:squadkit-designer-and00"; do
+	for pair in "$LEADER:squadkit-orchestrator-membera" "$IMPL:squadkit-claude-implementer-membera" "$FIXER:squadkit-claude-fixer-membera" \
+		"$DESIGNER:squadkit-designer-membera"; do
 		id=${pair%%:*}
 		agent_record "$id" "${pair#*:}" >"$stub_dir/agent-$id.json"
 	done
