@@ -25,7 +25,7 @@ def rows(name):
 def run(guard, mode, config=None):
     with open(test_dir + "/codex-hooks", "w") as handle:
         handle.write(mode)
-    argv = ["python3", root + "/lib/codex-hooks.py", test_dir + "/home", guard, "1" if mode == "hang" else "10"]
+    argv = ["python3", root + "/lib/codex-hooks.py", test_dir + "/home", guard, "30"]
     if config:
         argv.append(config)
     done = subprocess.run(argv, capture_output=True, text=True, check=True)

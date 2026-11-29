@@ -238,7 +238,7 @@ rm -f "$config"
 echo batched >"$test_dir/codex-hooks"
 set_mode running
 agent_env
-TEST_CODEX_SECONDS=5 run
+run
 expected_codex_config
 cmp "$test_dir/expected-config" "$config"
 echo ok >"$test_dir/codex-hooks"

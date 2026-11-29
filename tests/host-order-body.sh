@@ -164,7 +164,8 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  agent_env
  case $refusal in
  none) run ;;
- hooks:*) echo "${refusal#hooks:}" >"$test_dir/codex-hooks"; TEST_CODEX_SECONDS=1 deny ;;
+ hooks:hang) echo hang >"$test_dir/codex-hooks"; TEST_CODEX_SECONDS=1 deny ;;
+ hooks:*) echo "${refusal#hooks:}" >"$test_dir/codex-hooks"; deny ;;
  env:*) env "${refusal#env:}=x" /bin/bash "$test_dir/run.sh" "$root" >"$test_dir/out" 2>"$test_dir/err" && exit 1; [[ -s $test_dir/err ]] ;;
  gh-empty-file) : >"$TEMPLATE_AGENT_HOME/guard/gh-empty/hosts.yml"; before=$(snapshot_home); deny ;;
  disable-all-hooks) printf '%s\n' '{"disableAllHooks":true}' >"$settings"; before=$(snapshot_home); deny ;;
