@@ -59,17 +59,20 @@ for role, agent in agents.items():
             'hooks.PreToolUse=[{matcher="^(Bash|shell|exec_command|local_shell)$",hooks=[{type="command",command=' + json.dumps("'" + str(guard / 'pre-tool-use') + "'") + '}]}]',
             'hooks.Stop=[{hooks=[{type="command",command=' + json.dumps("'" + str(guard / 'stop') + "'") + '}]}]'], role
     else:
-        assert agent['custom_args'] == [] and hook_args == [], role
+        args = agent['custom_args']
+        assert args[0] == '--append-subagent-system-prompt' and args[1], role
+        assert len(args) == 2 and hook_args == [], role
     assert agent['mcp_config'] == ({} if selected == 'claude' else None), role
     claude_env = {key: value for key, value in env.items() if key.startswith('CLAUDE_')}
     if selected == 'claude':
-        assert claude_env == {'CLAUDE_CONFIG_DIR': str(home / 'claude'),
-                              'CLAUDE_CODE_SHELL': '/bin/zsh',
-                              'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '150000',
-                              'CLAUDE_ENV_FILE': str(home / 'template/shell/project-a/env.sh'),
-                              'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1',
-                              'CLAUDE_CODE_DISABLE_CRON': '1',
-                              'CLAUDE_CODE_MAX_TURNS': '300' if role in ('ci-monitor', 'usage-monitor', 'dependabot-merger') else '2500'}, role
+        expected_env = {'CLAUDE_CONFIG_DIR': str(home / 'claude'),
+                        'CLAUDE_CODE_SHELL': '/bin/zsh',
+                        'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '150000',
+                        'CLAUDE_ENV_FILE': str(home / 'template/shell/project-a/env.sh'),
+                        'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1',
+                        'CLAUDE_CODE_DISABLE_CRON': '1',
+                        'CLAUDE_CODE_MAX_TURNS': '300' if role in ('ci-monitor', 'usage-monitor', 'dependabot-merger') else '2500'}
+        assert claude_env == expected_env, role
         assert env['DISABLE_AUTOUPDATER'] == '1', role
         assert env['BASH_DEFAULT_TIMEOUT_MS'] == '600000', role
         assert env['ENABLE_CLAUDEAI_MCP_SERVERS'] == 'false'

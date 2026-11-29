@@ -18,6 +18,13 @@ echo 'PASS progress: 17役のID準備・指示設定・公開を0から順に表
 grep -qE "^✔ .*  \+17 エージェント  \+1 スクワッド\$" "$test_dir/out"
 [[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 18 ]]
 jq -es 'all(.[]|select(.name|startswith("demo-")); .permission_mode=="public_to" and (.instructions|contains("squad-a")) and (.instructions|contains("agent-demo-orchestrator-owner")) and (.instructions|contains("{{")|not))' "$TEST_DB"/agents/*.json >/dev/null
+jq -es --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
+ all(.[]|select(.name|startswith("demo-"));
+  .custom_args==(if (.model|startswith("claude-")) then claude_args else codex_args($g) end))' "$TEST_DB"/agents/*.json >/dev/null
+jq -es 'all(.[]; .CLAUDE_CODE_ENABLE_TODO_TOOLS==null and
+ .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null and
+ .CLAUDE_CODE_SUBAGENT_MODEL==null)' "$TEST_DB"/env/agent-demo-*-owner.json >/dev/null
+echo 'PASS Claude settings: 追加の指示は Claude の役に付き、試しで外した変数は付かない'
 printf 'example/project\nexample/second\nexample/third\n' >"$test_dir/expected-repos"
 cmp "$test_dir/expected-repos" "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
 jq -e 'length==3 and .[1].resource_ref.url=="git@github.com:EXAMPLE/SECOND.git" and .[2].resource_ref.url=="https://github.com/example/third"' "$TEST_DB/resources.json" >/dev/null

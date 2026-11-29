@@ -14,6 +14,27 @@ run round-1
 expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
+# 通常の頼み直しは、前の回の初回・再確認の行をそのまま写す。
+for review_round in 初回 再確認; do
+	reset
+	base_round
+	jq --arg line "レビューの回: $review_round" 'map(if .id == "round-1" then .content += "\n" + $line else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	mv "$test_dir/comments.new" "$test_dir/comments.json"
+	result round-1 code-reviewer ✅ "$sha" なし
+	result round-1 qa ✅ "$old" なし
+	run round-1
+	expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s\nレビューの回: %s' "$sha" "$(mention qa)" "$pr_url" "$review_round")"
+done
+# 最終レビューの頼み直しは、前の回に行が混ざっていても範囲だけを使う。
+reset
+ok_round
+final_round final-1 "$sha" round-1 "$old..$sha"
+jq 'map(if .id == "final-1" then .content += "\nレビューの回: 初回" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+mv "$test_dir/comments.new" "$test_dir/comments.json"
+result final-1 claude-principal ✅ "$old" なし
+run final-1
+expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url")" final-1
+echo 'PASS review-next-decide: 頼み直しのレビューの回は通常の依頼にだけ写し、元の行がなければ置かない'
 # 頼み直しでも、前の回の列挙の行を PR の行の後ろに、同じ順で写す。
 reset
 base_round

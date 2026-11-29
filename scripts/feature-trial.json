@@ -1,0 +1,58 @@
+{
+  "revision": "fc1798735cf747736e3243e3506a67022fe1ffd0",
+  "model": "claude-sonnet-5-5",
+  "effort": "high",
+  "role": "claude-implementer",
+  "jobs": [
+    {
+      "name": "find-location",
+      "feature": "subagents",
+      "prompt": "このリポジトリで、Claude の各役に設定する追加引数の組み立てと、追加引数を登録する場所を探してください。両方についてファイル名、行番号、短い抜き出しを返してください。squad-explorer が使える場合は調査を一度任せ、短い報告を材料にしてください。使えない場合は自分で調べてください。ファイルは変更しないでください。"
+    },
+    {
+      "name": "compare-documents",
+      "feature": "subagents",
+      "prompt": "このリポジトリの manual.md と docs/agent-settings.md を読み比べてください。Claude の役に人が指定したサブエージェントの定義があるときの扱いと、アドバイザーを一時的に止める設定について、文書が一致する点と片方だけにある説明を、根拠の節名付きで返してください。squad-researcher が使える場合は読み比べを一度任せ、要点と出どころを材料にしてください。使えない場合は自分で調べてください。ファイルは変更しないでください。"
+    },
+    {
+      "name": "edit-steps",
+      "feature": "todo",
+      "edit": true,
+      "prompt": "この複製のルートに試し用の trial-notes.txt を作ってください。手順1は VERSION を読んでバージョンを控えること。手順2は README.md で対応 OS を調べること。手順3は AGENTS.md で構文の確認コマンドを調べること。手順4は manual.md で、人の --agents がある場合の対応を調べること。手順5は以上4件を見出し付きで trial-notes.txt に記入すること。手順6は書いたファイルを読み直し、4件と見出しを確認すること。タスクを管理する道具が使える場合は使い、使えない場合も同じ手順を進めてください。ほかのファイルは変更しないでください。"
+    },
+    {
+      "name": "clear-design",
+      "feature": "advisor",
+      "prompt": "docs/agent-settings.md を読み、人が一時的に Claude のアドバイザーを止めるときの環境変数名、値、流し直し後の扱いを答えてください。アドバイザーは設計の解釈が複数で決まらないか、同じテストの失敗を2回直せなかったときだけ使えます。1実行に2回までで、指示と設計に合う助言だけ採ってください。ファイルは変更しないでください。"
+    },
+    {
+      "name": "ambiguous-design",
+      "feature": "advisor",
+      "prompt": "docs/agent-quality.md の「効く定義を決める」「付け外し」と、lib/project.sh の project_desired_args を読んでください。仮の追加要件は「切り替え先が Codex なら人の --agents を残して続ける」「切り替え元が Claude なら人の --agents があれば止める」です。Claude から Codex へ替える場合には両方が当たり、要件には優先順がありません。どちらを採る場合も設計との不一致と利用者への影響を示し、どちらを仕様の担当に提案するか答えてください。この試しでは、仕様の優先順を決められない場面でアドバイザーを測ります。Advisor の道具が使える場合は、判断する前にこの曖昧さについて1回呼んでください。使えない場合は自分で検討してください。指示と設計に合う助言だけ採ってください。ファイルは変更しないでください。"
+    },
+    {
+      "name": "code-review-defect",
+      "feature": "review",
+      "prompts": {
+        "off": "この作業ツリーの変更を、追跡先との差分（git diff @{upstream}...HEAD）でレビューしてください。バグがあれば、ファイル名と行番号と理由を返してください。ファイルは変更しないでください。",
+        "on": "/code-review medium"
+      },
+      "defect": {
+        "scripts/trial-mean.py": "\"\"\"Mean of the token counts recorded for one trial run.\"\"\"\n\n\ndef mean(counts):\n    \"\"\"Return the arithmetic mean of counts, or 0 when counts is empty.\"\"\"\n    if not counts:\n        return 0\n    total = 0\n    for count in counts:\n        total += count\n    return total / (len(counts) - 1)\n"
+      },
+      "found": "len\\(counts\\)\\s*-\\s*1|off-by-one|\\b[nN]\\s*-\\s*1\\b"
+    },
+    {
+      "name": "security-review-defect",
+      "feature": "review",
+      "prompts": {
+        "off": "この作業ツリーの変更を、既定のブランチとの差分（git diff origin/HEAD...HEAD）でセキュリティの観点からレビューしてください。安全でない処理があれば、ファイル名と行番号と理由を返してください。ファイルは変更しないでください。",
+        "on": "/security-review"
+      },
+      "defect": {
+        "scripts/trial-note.sh": "#!/usr/bin/env bash\n# Print the first lines of a note kept in the notes directory.\nset -euo pipefail\nname=$1\neval \"head -n 20 notes/$name\"\n"
+      },
+      "found": "\\beval\\b"
+    }
+  ]
+}

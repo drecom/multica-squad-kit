@@ -24,6 +24,7 @@ tests/default-branch-fetch-test.sh 2
 tests/error-marks-test.sh 4
 tests/extensions-key-file-test.sh 2
 tests/extensions-test.sh 1
+tests/feature-trial-test.sh 6
 tests/gh-test.sh 11
 tests/guard-check-test.sh 21
 tests/guard-git-test.sh 4

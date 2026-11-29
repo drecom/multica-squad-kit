@@ -12,7 +12,7 @@ export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
 cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
-jq '.custom_args=["--keep","value"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
+jq '.custom_args=["--keep","value","--agents","{\"personal\":{}}"]' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-orchestrator-owner.json"
 # リーダーには、人が上げた手数の上限とコマンドの時間切れの既定を置く。Claude では残り、Codex へ移すと外れる。
 jq '.+{EXTRA:"keep",CLAUDE_CODE_MAX_TURNS:"9999",BASH_DEFAULT_TIMEOUT_MS:"900000"}' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
@@ -37,8 +37,12 @@ for selected in claude codex; do
   if [[ $role == qa ]]; then jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null; fi
   jq -e --arg selected "$selected" --arg env "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh" 'if $selected=="claude" then .CLAUDE_ENV_FILE==$env else .CLAUDE_ENV_FILE==null end' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null
   role_args='[]'
-  if [[ $role == orchestrator ]]; then role_args='["--keep","value"]'; fi
-  jq -e --arg selected "$selected" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson prefix "$role_args" "$HOOK_ARGS_DEF"'.custom_args==($prefix+(if $selected=="codex" then codex_args($g) else [] end))' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
+  if [[ $role == orchestrator ]]; then role_args='["--keep","value","--agents","{\"personal\":{}}"]'; fi
+  jq -e --arg selected "$selected" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson prefix "$role_args" \
+   "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'.custom_args==($prefix+(if $selected=="codex" then codex_args($g) else claude_args end))' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
+  jq -e '
+   .CLAUDE_CODE_ENABLE_TODO_TOOLS==null and
+   .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null
   jq -e --arg selected "$selected" 'if $selected=="claude" then .mcp_config=={} else .mcp_config==null end' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
  done
  jq -e --arg selected "$selected" --arg model "$(if [[ $selected == claude ]]; then echo claude-fable-5-2; else echo gpt-6.2-astra; fi)" '.model==$model and .runtime_id==("runtime-"+$selected) and .thinking_level=="xhigh"' "$TEST_DB/agents/agent-demo-$selected-principal-owner.json" >/dev/null

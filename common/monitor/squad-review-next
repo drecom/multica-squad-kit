@@ -1049,23 +1049,24 @@ select_roles() {
 	fi
 }
 
-# 本文と時刻順は共有の判定で読む。解析の出力を捨て、同じ解析で得た行だけを使う。
-# 引数があれば、その回の列挙の行を写す。なければ最新の修正の依頼から作る。
-enumeration_lines() {
-	local comments=$1 round=${2-}
-	jq -c '{comments: ., leaders: [], principals: null}' <<<"$comments" | python3 -I -c '
+# 共通の読み方で、依頼に添えるレビューの回と列挙の行を作る。
+# 回を渡したときは頼み直しとして、その回にある行を写す。
+review_request_lines() {
+	local comments=$1 leader=$2 round=${3-} form=${4-}
+	jq -c --arg leader "$leader" '{comments: ., leaders: [$leader], principals: null}' <<<"$comments" | python3 -I -c '
 import contextlib
 import io
 import json
 import re
 import sys
 
-source, previous = sys.argv[1:]
+source, previous, form = sys.argv[1:]
 sys.argv = ["squad-cli-control", "analyze"]
 shared = {}
 with contextlib.redirect_stdout(io.StringIO()):
     exec(source, shared)
 parsed, sequence = shared["parsed"], shared["sequence"]
+leaders, control, is_result = shared["leaders"], shared["control"], shared["is_result"]
 
 def fail(message):
     print(message, file=sys.stderr)
@@ -1076,13 +1077,22 @@ if previous:
     if info is None or info["reason"]:
         fail("前の回の列挙の行を読めない")
     lines = [line for line in info["placed"] if line.startswith("列挙を頼む部品:")]
+    review_rounds = [line for line in info["placed"] if line.startswith("レビューの回:")]
+    if form != "final" and review_rounds in (["レビューの回: 初回"], ["レビューの回: 再確認"]):
+        lines = review_rounds + lines
 else:
     for key in sequence:
         info = parsed[key]
         if info["reason"] and any(mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")):
             fail("コメントの本文を読めない: " + key + "（" + info["reason"] + "）")
-    fixes = [i for i, key in enumerate(sequence) if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])]
-    lines = []
+    fixes = [
+        i for i, key in enumerate(sequence)
+        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
+        and parsed[key]["agent"] and not is_result(key)
+        and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
+    ]
+    has_authorized_fix = bool(fixes)
+    lines = ["レビューの回: 再確認" if has_authorized_fix else "レビューの回: 初回"]
     if fixes:
         latest = fixes[-1]
         reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
@@ -1095,11 +1105,11 @@ else:
                     fail("頼む範囲: の行の形が違う")
                 lines.append("列挙を頼む部品: " + found[1])
 print(json.dumps(lines, ensure_ascii=False))
-' "$SQUAD_CLI_CONTROL_PY" "$round"
+' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
 }
 
 request() {
-	local issue=$1 parent=$2 commit=$3 task pr url roster valid marked status=0 id name mentions='' names='' body line comments enumeration
+	local issue=$1 parent=$2 commit=$3 task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines
 	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
 	mkdir -p tmp
 	task=$(squad_cli_read issue-get "$issue") || fail 'タスクを読めない'
@@ -1119,7 +1129,7 @@ request() {
 		names+="${names:+、}${id}"
 	done < <(jq -r '.[]' <<<"$selected")
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
-	enumeration=$(enumeration_lines "$comments") || fail '列挙を頼む部品を読めない'
+	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
 	# 見張りを先に入れる。見張りが入らなければ、依頼を書かない。
 	local -a ids=()
 	while IFS= read -r id; do
@@ -1133,7 +1143,7 @@ request() {
 		printf '返事を待つ役: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
-		jq -r '.[]' <<<"$enumeration"
+		jq -r '.[]' <<<"$request_lines"
 	} >"$body"
 	status=0
 	line=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
@@ -1623,8 +1633,8 @@ decide() {
 	case $action in
 	retry)
 		form=$(jq -r .form <<<"$res")
-		local enumeration
-		enumeration=$(enumeration_lines "$(<"$work/comments.json")" "$round") || dfail '前の回の列挙の行を読めない'
+		local request_lines
+		request_lines=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
 		keys='' mentions=''
 		while IFS= read -r role_key; do
 			mention=$(role_mention "$roster" "$role_key") || dfail "名簿にない役: $role_key"
@@ -1644,7 +1654,7 @@ decide() {
 			printf 'コミットが合わず頼み直す役: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
 			printf '対象の PR: %s\n' "$PR_URL"
-			jq -r '.[]' <<<"$enumeration"
+			jq -r '.[]' <<<"$request_lines"
 		} >"$body"
 		id=$(post_request "$issue" "$round" "$body" unwatch)
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
