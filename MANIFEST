@@ -828,9 +828,9 @@ ce7524138de06a01598e6daae7d2780d907e203b6ce986d2d58910536ab78dfb  ./tests/squad-
 1193e76683c9bf7707ff40d8ccddb7159375f6130ef74e816b36f2c024412401  ./tests/squad-review-wait-report-test.sh
 c2ebc94e683dc6dbc53b1c0e5ffe189a8e74e17c6063438c2bee0b4ae8b25d6e  ./tests/squad-review-wait-report-unreadable-test.sh
 af4395f7045b3a54413de05e9cc4e850465aa8f63ae7ba90e583f36000df55fb  ./tests/squad-review-wait-status-test.sh
-08f573581fa6edcb10ec80eefe9864a9bc20f7d312d12e57a26c8bc783930606  ./tests/squad-run-cut-test.sh
+5c397f485408ea20a70bda10f98276da213b7f93eb46e4e9b462a33670fc9ccb  ./tests/squad-run-cut-test.sh
 ca32912f56551764f0241bfbe8b6c50057a37c92ad57b3686fa0865650233b62  ./tests/squad-task-post-test.sh
-8e8cd39a1797ec75547afafa5ee03862c0f04f878f723be2d395c9b00b66ae50  ./tests/squad-task-read-test.sh
+32455ffeac4e2aeb06434df3f50a8f36924a2797ee391c290b5c9b75f182f581  ./tests/squad-task-read-test.sh
 8b54e2deb621cfcefb4ce07b04b965610e40c8c06ce2f0198fad1ae0c7d3525c  ./tests/squad-usage-check-test.sh
 7ff6024e00e2ffd4a01548013ff835f862c6ef20a5182e34dc28f75e5ba75d39  ./tests/squad-usage-read-test.sh
 6c326d3fa8e70bff7606eb190fbd23eac619e7a91d850f7603320f1024e45a6f  ./tests/squad-usage-wait-answer-cancel-test.sh
