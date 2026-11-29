@@ -5,7 +5,8 @@
 # 並列 5 に当たった 2/6 と 4/6 の 64 本は、56dc3a8d57a4776db1fa418589716d5b8695a578 の CI（macOS 全 5 シャード、並列 3）の実測。
 # 更新分の実測元: project-runtimes・squad-usage-check は ee94fb0 の試行 1。
 # project-create は b340a1b の試行 1。
-# macOS で流す 98 本は、e37f8bf の CI（macOS 4 シャード）の ==== PASS の秒数に直した。macOS で流さない見張りの一族と、移したテストは前の値のまま。
+# host-order の通常 14 本は手元の macOS（並列 3）の ==== PASS の秒数。ほかの macOS の PR 対象は e37f8bf の CI（macOS 4 シャード）の実測。
+# macOS で流さない見張りの一族と、移したテストは前の値のまま。
 tests/agent-templates-test.sh 33
 tests/autopilot-targets-registration-test.sh 38
 tests/autopilot-targets-test.sh 33
@@ -31,16 +32,21 @@ tests/host-config-pre-release-test.sh 4
 tests/host-config-test.sh 122
 tests/host-daemon-pre-release-test.sh 11
 tests/host-daemon-test.sh 31
-tests/host-order-1-test.sh 193
-tests/host-order-2-test.sh 119
+tests/host-order-1-test.sh 62
+tests/host-order-10-test.sh 58
+tests/host-order-11-test.sh 59
+tests/host-order-12-test.sh 58
+tests/host-order-13-test.sh 58
+tests/host-order-14-test.sh 61
+tests/host-order-2-test.sh 60
 tests/host-order-3-pre-release-test.sh 7
-tests/host-order-3-test.sh 171
-tests/host-order-4-test.sh 187
-tests/host-order-5-test.sh 189
-tests/host-order-6-test.sh 163
-tests/host-order-7-test.sh 178
-tests/host-order-8-test.sh 107
-tests/host-order-9-test.sh 106
+tests/host-order-3-test.sh 58
+tests/host-order-4-test.sh 57
+tests/host-order-5-test.sh 58
+tests/host-order-6-test.sh 58
+tests/host-order-7-test.sh 58
+tests/host-order-8-test.sh 55
+tests/host-order-9-test.sh 56
 tests/host-order-setup-gh-empty-readable-test.sh 89
 tests/host-order-setup-gh-empty-unreadable-test.sh 93
 tests/host-order-setup-project-id-test.sh 91
