@@ -336,7 +336,7 @@ Claude Code 2.1.322 で、設定 JSON に固定したコミットを複製して
 | --- | --- | --- | --- | --- | --- |
 | サブエージェントの定義 | 場所を探す | 156,691 | 164,992 | +5.30% | 外した |
 | サブエージェントの定義 | 文書を読み比べる | 212,774 | 252,660 | +18.75% | 外した |
-| アドバイザー | 迷う所のない仕事 | 93,919 | 87,921 | -6.39% | Opus の行なし |
+| アドバイザー | 迷う所のない仕事 | 93,919 | 87,921 | -6.39% | 外した。この仕事では Opus の行なし |
 | アドバイザー | 読み方が 2 つある仕事 | 89,501 | 174,569 | +95.05% | 外した。Opus は 21.06〜26.19% |
 | `/code-review medium` | 欠陥を埋めた差分 | 未記入 | 未記入 | 未記入 | 未記入 |
 | `/security-review` | 安全でない処理を埋めた差分 | 未記入 | 未記入 | 未記入 | 未記入 |
@@ -384,6 +384,8 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `docs/review-next-step.md` | 「レビューの依頼を書く」の依頼の形に、`レビューの回:` の行と決め方を足す |
 | `common/agents/ux-reviewer.md`・`common/agents/qa.md` | Codex のモデルのとき、スクリーンショットを `view_image` で読み、別の Codex を起こさないことを足す |
 | `scripts/feature-trial.py`・`scripts/feature-trial.json` | 新しく置く。機能ごとに同じ仕事を流し、モデルごとのトークン数を集める |
+| `.agents/review-paths` | `scripts/feature-trial.json` の変更に、コードレビューを頼む行を足す |
+| `tests/test-weights` | `tests/feature-trial-test.sh` の重みを足す |
 | `docs/agent-settings.md` | 追加の指示の引数と、流し直しで外す試しの設定を書く |
 | `docs/README.md` | 設計文書の一覧に、この文書を足す |
 | `tests/project-test-lib.sh`・`tests/project-create-test.sh`・`tests/project-runtimes-first-test.sh`・`tests/codex-hooks-test.sh` | 追加の指示と、試しで付けた引数と変数を外す動作に、期待値と成功の文を合わせる |
