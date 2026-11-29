@@ -110,7 +110,7 @@ ed0c9c538d24d6aa2dd4b33667c6346375fbb9502f2c6cbae3ed03120b13b55b  ./docs/agent-s
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
 f55a095ba83d2fd49d680f3c52eb3878c6de941e0abe4665e8a798667393ccc0  ./docs/ci-scope-list.tsv
-68e89181eb80cc0a66f9fc45dc1c61d0c32d8a1753f478ce6f81ced800e7feaf  ./docs/ci-scope.md
+ed24afc9b8083dc894e8a331a3e55cf7d2ba3fb9bab56a98e18b016344b74e8a  ./docs/ci-scope.md
 9ef814757f4d01cdcc96f7170de8e4726d1cff570b14d2b0b8b303a7661e5bc8  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md

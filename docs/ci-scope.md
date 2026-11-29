@@ -221,6 +221,8 @@ macos tests/pr-link-no-integration-test.sh
 
 一覧の 1 語目が `all` と `macos` のどちらでもないか、glob に当たるファイルがないときは、`tests/run.sh` は流さずに終了 2 で止まる。一覧の誤りで、テストを黙って飛ばさないため。
 
+一覧を読む処理は、`tests/run.sh` と `tests/pre-release.sh` が共有する `tests/pre-release-list.sh` に置く。`tests/run.sh` の冒頭のコメントも、この選び方に合わせる。
+
 ### 流し方
 
 `tests/pre-release.sh` は、macOS だけで動き、ほかの OS では終了 2 で止まる。次の 2 つを順に流し、どちらかが落ちれば落ちる。
@@ -253,7 +255,7 @@ macos tests/pr-link-no-integration-test.sh
 配布するスクリプトは変えないので、導入済みのプロジェクトの動作は変わらない。変わるのは、原本を変える人の手元と CI である。
 
 - 引数なしの `tests/run.sh` は、一覧のファイルを流さなくなる。macOS では、見張りの一族も流さない
-- 消したテストのファイルと、分けたファイルの重みが変わる。作業中のブランチは、`tests/test-weights` と MANIFEST を rebase で合わせる
+- 足したテスト・消したテスト・分けたファイルの重みが変わる。作業中のブランチは、`tests/test-weights` と MANIFEST を rebase で合わせる
 - 消したテストが守っていた、リポジトリの中の道具（`tests/leader-eval/`、`scripts/metrics*` など）は、壊れても CI で止まらない
 
 ## テスト
