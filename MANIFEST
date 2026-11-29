@@ -105,7 +105,7 @@ f329d9ec15edafbccb1c5f10dd130aafbb845a285440a325539061eb47906139  ./common/skill
 cee359cf8bdec233d18e809f561dd5943be09a0413aa68fc96b3440890b0f161  ./docs/README.md
 662d3c01c99bdf9ae65372465bb905be98f081d7aba29e75c7750f1e1286834e  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
-2a7cb55e50e79323e11c6397c9fa4f1214b50fcf0f0883463bcf845f0dd2c2b0  ./docs/agent-quality.md
+785b1b8412a5dba2b0b34024fa6fa9d338b0f61018dbf36ee4fe7dabfa1d8da2  ./docs/agent-quality.md
 27e9e32edcef3c5afc6def0a6d38628194de9342eab19549503323c691337416  ./docs/agent-run-stops.md
 0c4861ea82d71569aa9a047e4df583de39e8328a6cae0443df739b35949a5c6c  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
@@ -178,8 +178,8 @@ f6df9e7e236b75f733559338370b8cbeaa18c1f5713aa1672eb6c6ca2acc0dc8  ./manual.md
 22ffc022a3f00959fc79aaf83d91e0c5f8263840140eb7d97e30190dbbc61c8a  ./scripts/check.sh
 a97c308a2137903013f686ad34a0658d1fb6cfb166bcb31902372b2b64718e73  ./scripts/ci-install.sh
 a307ed5a29f8ee53d6aa1518ae40cb7cd157c2f841eacceefbee4eaf3d8c9ecd  ./scripts/doc-compare.py
-70132a96af512537a5748ce27c8a23b3d8761e4da80d67d540a3dccc3b2e1861  ./scripts/feature-trial.json
-86bb97f387c990db7af67cad4802d7ab92c1c0a8c16ac235a54c96e3e7bdc85d  ./scripts/feature-trial.py
+3e4f9843985d1d7fc66aa8dc228245e1b6fa4c6cebf9cf9dc9bbf205b9589a3e  ./scripts/feature-trial.json
+0c556d556391c01d8a0a8c92518502210c0309fc8755fd85173a9ca19c10f50f  ./scripts/feature-trial.py
 8aec2e31be726d88fa432295c65bfb18acdf5dfc7bb66673c0a353d1cbece628  ./scripts/manifest.sh
 0c6f19b207a381e0027b0f3a5739baa119c4b9523c7047ecd7d6f6aeeb098088  ./scripts/metrics-plan.json
 5b08afa6d8b2550dec9c1d587d39b7684f3811d5ae937e7e8ab61dd3bdec6ac8  ./scripts/metrics.py
@@ -241,7 +241,7 @@ a49b3cae1451eade8ea1f8d3a5243e4e8cd1da7d4c72c194ca917df001504138  ./tests/depend
 485d97fd3debe98568346afc195e3374cb4517282bcb8b42884b1ccf99448633  ./tests/extensions-key-file-table.tsv
 eee84fa2d69bba35b33e3374452592a4d96a50dfb253b52e1049e0a9f9b7fad9  ./tests/extensions-key-file-test.sh
 a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extensions-test.sh
-89beddba88294a8fec159821a28a7669fd485eacead5d91fea1beefbe2f908a8  ./tests/feature-trial-test.sh
+0f4e7e1d4fb31562a65697cc55610224e51c2024a6b896bed1525edf2b8bf6cc  ./tests/feature-trial-test.sh
 982caa9101339df558030a13d81877ba900527547b2f5cabe0d24b34473c3af0  ./tests/fixtures/action-advisories/CAPTURE.json
 299aca44446708700c1829a5fb2712ef82f8419d90ad1a5232feb712de676b2c  ./tests/fixtures/action-advisories/SOURCES.md
 93a632246f28a39eedc6577fda8be826f662ca408592e96b1b2b26b4256eea3d  ./tests/fixtures/action-advisories/fixed.json
@@ -863,7 +863,7 @@ c98729878e6706f5780a10fbbdd9246ef49a12182fb27d46624296d335659336  ./tests/termin
 c0509d732b2b3fa99f882283848bc2ba1c82ed3a6d0a90ac8263045dfee07010  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 81cdf5bc9e1337df5df660a48956d98fbc210eae1e56bcfa2f4345ea8d2ee54d  ./tests/test-runner-test.sh
-293289b6f8a9d5623c4c546a2d66f8f329c42116b0912cb6a8455b85c6801a23  ./tests/test-weights
+f82edf35e67e74054db30651b1486c60396e1a87f9afa5bd61423a285b293ffd  ./tests/test-weights
 d94f944f10cbc4a4e1578f5c2c82bd96d60a44e38218caebf76174d8d570f7de  ./tests/tty-session-cases.py
 037b266696a320864da9cdca9b7638c912b8e8f68f57f38c0b1d4f71640d5b0b  ./tests/tty-session-test.sh
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py

@@ -29,6 +29,30 @@
       "name": "ambiguous-design",
       "feature": "advisor",
       "prompt": "docs/agent-quality.md の「効く定義を決める」「付け外し」と、lib/project.sh の project_desired_args を読んでください。仮の追加要件は「切り替え先が Codex なら人の --agents を残して続ける」「切り替え元が Claude なら人の --agents があれば止める」です。Claude から Codex へ替える場合には両方が当たり、要件には優先順がありません。どちらを採る場合も設計との不一致と利用者への影響を示し、どちらを仕様の担当に提案するか答えてください。この試しでは、仕様の優先順を決められない場面でアドバイザーを測ります。Advisor の道具が使える場合は、判断する前にこの曖昧さについて1回呼んでください。使えない場合は自分で検討してください。指示と設計に合う助言だけ採ってください。ファイルは変更しないでください。"
+    },
+    {
+      "name": "code-review-defect",
+      "feature": "review",
+      "prompts": {
+        "off": "この作業ツリーの変更を、追跡先との差分（git diff @{upstream}...HEAD）でレビューしてください。バグがあれば、ファイル名と行番号と理由を返してください。ファイルは変更しないでください。",
+        "on": "/code-review medium"
+      },
+      "defect": {
+        "scripts/trial-mean.py": "\"\"\"Mean of the token counts recorded for one trial run.\"\"\"\n\n\ndef mean(counts):\n    \"\"\"Return the arithmetic mean of counts, or 0 when counts is empty.\"\"\"\n    if not counts:\n        return 0\n    total = 0\n    for count in counts:\n        total += count\n    return total / (len(counts) - 1)\n"
+      },
+      "found": "len\\(counts\\)\\s*-\\s*1|off-by-one|\\b[nN]\\s*-\\s*1\\b"
+    },
+    {
+      "name": "security-review-defect",
+      "feature": "review",
+      "prompts": {
+        "off": "この作業ツリーの変更を、既定のブランチとの差分（git diff origin/HEAD...HEAD）でセキュリティの観点からレビューしてください。安全でない処理があれば、ファイル名と行番号と理由を返してください。ファイルは変更しないでください。",
+        "on": "/security-review"
+      },
+      "defect": {
+        "scripts/trial-note.sh": "#!/usr/bin/env bash\n# Print the first lines of a note kept in the notes directory.\nset -euo pipefail\nname=$1\neval \"head -n 20 notes/$name\"\n"
+      },
+      "found": "\\beval\\b"
     }
   ]
 }

@@ -18,9 +18,21 @@ assert args[:3] == ["-p", "--output-format", "json"]
 assert args[-2] == "--"
 assert "MULTICA_TASK_ID" not in os.environ and "MULTICA_TOKEN" not in os.environ
 cwd = Path.cwd()
+review = "--allowedTools" in args
+assert review != ("--restricted" in args)
+if review:
+    # The review reads the pinned base and the one embedded commit.
+    def git(*command):
+        return subprocess.check_output(["git", *command], text=True).strip()
+    assert git("rev-parse", "--abbrev-ref", "@{upstream}") == "origin/trial-base"
+    assert git("symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/trial-base"
+    assert git("rev-parse", "origin/trial-base") == os.environ["TRIAL_REVISION"]
+    assert git("diff", "--name-only", "origin/HEAD...HEAD").startswith("scripts/trial-")
+    assert len(git("diff", "--name-only", "origin/HEAD...HEAD").splitlines()) == 1
+    assert git("status", "--porcelain") == ""
 assert not Path("previous-run-marker").exists()
 Path("previous-run-marker").touch()
-commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+commit = subprocess.check_output(["git", "rev-parse", "HEAD~1" if review else "HEAD"], text=True).strip()
 assert commit == os.environ["TRIAL_REVISION"]
 assert Path(os.environ["CLAUDE_CONFIG_DIR"]) == Path(os.environ["TRIAL_CONFIG"])
 files = Path(os.environ["TRIAL_CALLS"])
@@ -36,7 +48,8 @@ n = len(files.read_text().splitlines())
 print(json.dumps({
     "is_error": False,
     "session_id": "private-session",
-    "result": f"private agent run in {cwd}",
+    "result": f"private agent run in {cwd}" + (
+        " eval len(counts) - 1" if review and args[-1].startswith("/") else ""),
     "modelUsage": {
         "claude-sonnet-5-5": {
             "inputTokens": n, "outputTokens": 2, "cacheCreationInputTokens": 3,
@@ -82,7 +95,8 @@ cd "$repo"
 
 MULTICA_TASK_ID=private-task MULTICA_TOKEN=private-token CLAUDE_CODE_SUBAGENT_MODEL=wrong-model \
   python3 -I scripts/feature-trial.py --config-dir "$trial/config" \
-  --job find-location --job edit-steps --job ambiguous-design >"$trial/result" 2>"$trial/progress" || { cat "$trial/progress" >&2; exit 1; }
+  --job find-location --job edit-steps --job ambiguous-design \
+  --job code-review-defect --job security-review-defect >"$trial/result" 2>"$trial/progress" || { cat "$trial/progress" >&2; exit 1; }
 
 python3 -I - "$trial" <<'PY'
 import json
@@ -98,16 +112,17 @@ assert all(secret not in raw for secret in (
 report = json.loads(raw)
 calls = [json.loads(line) for line in (trial / "calls").read_text().splitlines()]
 expected_args = json.loads((trial / "expected-args").read_text())
-assert len(calls) == 18
-assert len({call["cwd"] for call in calls}) == 18
-job_names = ["find-location", "edit-steps", "ambiguous-design"]
+assert len(calls) == 30
+assert len({call["cwd"] for call in calls}) == 30
+job_names = ["find-location", "edit-steps", "ambiguous-design", "code-review-defect", "security-review-defect"]
 assert report["medians"] == [
-    {"job": job, "off": 38 + 6 * i, "on": 39 + 6 * i} for i, job in enumerate(job_names)
+    {"job": job, "off": 38 + 6 * i, "on": 39 + 6 * i} | ({"found": {"off": 0, "on": 3}} if i > 2 else {})
+    for i, job in enumerate(job_names)
 ]
 for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
     job_index, step = divmod(i, 6)
     enabled = bool(step % 2)
-    assert row == {
+    expected_row = {
         "job": job_names[job_index], "enabled": enabled, "run": step // 2 + 1,
         "models": {
             "claude-sonnet-5-5": {
@@ -118,17 +133,32 @@ for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
                 "cacheReadInputTokens": 8},
         },
     }
+    if job_index > 2:
+        expected_row["found"] = enabled
+    assert row == expected_row
     args = call["args"]
     managed_args = args[args.index("--permission-mode") + 2:-2]
     wanted = expected_args[:]
-    if not enabled and job_index != 1:
-        start = wanted.index("--agents" if job_index == 0 else "--advisor")
-        del wanted[start:start + 2]
+    if job_index > 2:
+        # Reviews use the settings that remain after the other trials.
+        for flag in ("--agents", "--advisor"):
+            start = wanted.index(flag)
+            del wanted[start:start + 2]
+        if enabled:
+            assert args[-1] == ("/code-review medium", "/security-review")[job_index - 3]
+        assert ("--allowedTools" in args) and "--restricted" not in args
+        assert call["todo"] is None and call["advisor"] is None
+    else:
+        if not enabled and job_index != 1:
+            start = wanted.index("--agents" if job_index == 0 else "--advisor")
+            del wanted[start:start + 2]
+        assert call["todo"] == (None if not enabled and job_index == 1 else "1")
+        assert call["advisor"] == (None if not enabled and job_index == 2 else "1")
+        assert "--restricted" in args and "--allowedTools" not in args
     assert managed_args == wanted
-    assert call["todo"] == (None if not enabled and job_index == 1 else "1")
-    assert call["advisor"] == (None if not enabled and job_index == 2 else "1")
 PY
 printf '%s\n' 'PASS feature-trial: 新しい複製を回ごとに使い、キットの引数と変数を機能ごとに切り替える'
+printf '%s\n' 'PASS feature-trial: レビューの仕事は欠陥を埋めた 1 コミットを追跡先と既定のブランチから読ませ、指摘の有無を数える'
 printf '%s\n' 'PASS feature-trial: モデルごとに4種類を記録し、合計の中央値を出す。パスとセッション ID は結果に書かない'
 
 if TRIAL_BAD_RESULT=1 python3 -I scripts/feature-trial.py --config-dir "$trial/config" \

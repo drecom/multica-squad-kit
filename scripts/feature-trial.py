@@ -16,7 +16,14 @@ FEATURES = {
     "subagents": ("--agents", None),
     "todo": (None, "CLAUDE_CODE_ENABLE_TODO_TOOLS"),
     "advisor": ("--advisor", "CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL"),
+    # The review skills are not switched by a flag. The prompt differs, and the
+    # settings are the ones the kit keeps after the other trials.
+    "review": (None, None),
 }
+REMOVED_FEATURES = ("subagents", "todo", "advisor")
+# A review reads the change with git. Everything else stays read-only.
+REVIEW_TOOLS = ",".join(f"Bash(git {command} *)" for command in (
+    "diff", "log", "show", "status", "merge-base", "rev-parse", "ls-files", "blame", "branch"))
 TOKEN_FIELDS = ("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens", "outputTokens")
 
 
@@ -65,7 +72,21 @@ def project_settings(repo, role, model):
     return args, env
 
 
+def without(settings, feature):
+    flag, key = FEATURES[feature]
+    args, env = list(settings[0]), dict(settings[1])
+    if flag in args:
+        index = args.index(flag)
+        del args[index:index + 2]
+    env.pop(key, None)
+    return args, env
+
+
 def variant(settings, feature, enabled):
+    if feature == "review":
+        for removed in REMOVED_FEATURES:
+            settings = without(settings, removed)
+        return settings
     flag, key = FEATURES[feature]
     args, env = list(settings[0]), dict(settings[1])
     if (flag and flag not in args) or (key and env.get(key) != "1"):
@@ -106,6 +127,35 @@ def clone(source, revision, target):
                 "試しのコミットをチェックアウトできません", cwd=target)
 
 
+def found(output, pattern):
+    try:
+        return re.search(pattern, json.loads(output)["result"]) is not None
+    except (KeyError, TypeError, ValueError):
+        raise TrialError("Claude の結果から指摘を読めません") from None
+
+
+def embed_defect(checkout, revision, files):
+    """Commit one defect on a branch whose upstream and origin/HEAD are the base."""
+    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Trial",
+           "-c", "user.email=trial@example.invalid"]
+    for command, failure in (
+        (["update-ref", "refs/remotes/origin/trial-base", revision], "試しの基準を作れません"),
+        (["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trial-base"],
+         "試しの基準を作れません"),
+        (["switch", "--quiet", "--create", "trial-change"], "試しのブランチを作れません"),
+    ):
+        run_command(git + command, failure, cwd=checkout)
+    for name, content in files.items():
+        target = Path(checkout) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    run_command(git + ["add", "--", *files], "試しの欠陥を足せません", cwd=checkout)
+    run_command(git + ["commit", "--quiet", "--message", "Trial change"],
+                "試しの欠陥をコミットできません", cwd=checkout)
+    run_command(git + ["branch", "--set-upstream-to=origin/trial-base"],
+                "試しの追跡先を決められません", cwd=checkout)
+
+
 def trial_env(config_dir):
     return {
         key: value for key, value in os.environ.items()
@@ -128,26 +178,39 @@ def run_trial(options, config, jobs):
         settings = project_settings(source, config["role"], config["model"])
         for job in jobs:
             totals = {False: [], True: []}
+            hits = {False: 0, True: 0}
+            review = job["feature"] == "review"
             for attempt in range(1, 4):
                 for enabled in (False, True):
                     args, env = variant(settings, job["feature"], enabled)
                     label = f'{job["name"]} {"on" if enabled else "off"} {attempt}'
                     mode = "acceptEdits" if job.get("edit") else "dontAsk"
+                    prompt = job["prompts"][("off", "on")[enabled]] if review else job["prompt"]
+                    tools = ["--allowedTools", REVIEW_TOOLS] if review else ["--restricted"]
                     with tempfile.TemporaryDirectory(dir=path) as checkout:
                         clone(source, config["revision"], checkout)
+                        if review:
+                            embed_defect(checkout, config["revision"], job["defect"])
                         print(label, file=sys.stderr, flush=True)
                         output = run_command(
                             ["claude", "-p", "--output-format", "json", "--model", config["model"],
-                             "--effort", config["effort"], "--restricted", "--strict-mcp-config",
+                             "--effort", config["effort"], *tools, "--strict-mcp-config",
                              "--no-session-persistence", "--permission-mode", mode,
-                             *args, "--", job["prompt"]],
+                             *args, "--", prompt],
                             f"{label} の実行に失敗しました", cwd=checkout, env=base_env | env,
                             stdin=subprocess.DEVNULL,
                         )
                         models = model_usage(output)
-                    rows.append({"job": job["name"], "enabled": enabled, "run": attempt, "models": models})
+                        row = {"job": job["name"], "enabled": enabled, "run": attempt, "models": models}
+                        if review:
+                            row["found"] = found(output, job["found"])
+                            hits[enabled] += row["found"]
+                    rows.append(row)
                     totals[enabled].append(sum(sum(tokens.values()) for tokens in models.values()))
-            medians.append({"job": job["name"], "off": median(totals[False]), "on": median(totals[True])})
+            summary = {"job": job["name"], "off": median(totals[False]), "on": median(totals[True])}
+            if review:
+                summary["found"] = {"off": hits[False], "on": hits[True]}
+            medians.append(summary)
     return {"runs": rows, "medians": medians}
 
 
