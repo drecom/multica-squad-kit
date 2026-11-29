@@ -103,6 +103,12 @@ flowchart TD
 | `tests/install-command-test.sh` | 手動の手順の 2 件 | `tests/install-command-manual-test.sh` |
 | `tests/squad-pr-watch-link-retry-test.sh` | :530 より後の印のケース | `tests/squad-pr-watch-link-retry-mark-test.sh` |
 
+分けたファイルの書き方は、次のとおりにする。
+
+- 元のファイルと分けた先が共に使う準備は、共通の準備のファイル `tests/*-fixture.sh` へ移す
+- 元のファイルの冒頭の説明と PASS の文は、残ったケースに合わせる。使われなくなった準備の行は消す
+- `tests/install-command-manual-test.sh` は、1 行のコマンドのログと比べず、引数と流した場所を値で照合する。1 行のコマンドの側も、同じ値で照合する
+
 ### 設計者の判断で扱いを変えたもの
 
 一覧を作る下読みの扱いを、設計者が 12 本で変えた。一覧の理由の列は、「設計者の判断:」で始まる。
