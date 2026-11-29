@@ -620,7 +620,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 - checkout の `ref` が `${{ github.event.pull_request.head.sha || github.sha }}` であること
 - `bash scripts/build-assets.sh --commit HEAD "$RUNNER_TEMP/assets"` を流すこと
 
-両方のファイルの checkout ごとに、`persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であることも検証する。
+両方のファイルの checkout ごとに、`persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であることも検証する。ただし発行のワークフローの checkout は、理由があっても `true` を認めず、`false` だけを認める。
 
 画像にする仕組みは、出力を変える PR の[画面の見比べ](#画面を画像で見比べる)で使う。
 

@@ -54,12 +54,13 @@ uses_count=$(grep -c 'uses:' "$workflow")
 
 # checkout ごとに with の認証設定を確認する。理由は true の直前に書く。
 check_checkout_credentials() {
-	python3 -I - "$1" <<'PYCREDENTIALS'
+	python3 -I - "$@" <<'PYCREDENTIALS'
 import re
 import sys
 from pathlib import Path
 
 workflow = Path(sys.argv[1])
+strict = len(sys.argv) > 2 and sys.argv[2] == "false-only"
 text = workflow.read_text(encoding="utf-8")
 steps = re.split(r"(?m)^ {6}- ", text)[1:]
 checkouts = 0
@@ -84,6 +85,8 @@ for step in steps:
         sys.exit(f"{workflow.name}: checkout {checkouts} の with に persist-credentials が 1 つ必要です")
     value, reason = settings[0]
     prefix = "# 認証情報を残す理由:"
+    if strict and value != "false":
+        sys.exit(f"{workflow.name}: checkout {checkouts} の persist-credentials は false だけです")
     if value != "false" and not (value == "true" and reason.startswith(prefix) and reason[len(prefix):].strip()):
         sys.exit(f"{workflow.name}: checkout {checkouts} の persist-credentials は false か理由付きの true が必要です")
 
@@ -91,7 +94,7 @@ if not checkouts or checkouts != text.count("uses: actions/checkout@") or checko
     sys.exit(f"{workflow.name}: checkout の数と persist-credentials の数が合いません")
 PYCREDENTIALS
 }
-check_checkout_credentials "$workflow"
+check_checkout_credentials "$workflow" false-only
 
 # 上書きの --clobber を使わない。
 if grep -q -e '--clobber' "$workflow"; then fail '--clobber を使っています'; fi
@@ -163,11 +166,16 @@ PY
 	checkout_uses=$(awk '/^        uses: actions\/checkout@/ { print; exit }' "$workflow")
 	second_checkout=$'      - name: Check out another repository\n'"$checkout_uses"$'\n        with:\n'
 	mutate second-unjustified "$next_step" "$second_checkout"$'          persist-credentials: true\n'"$next_step"
-	grep -qF 'checkout 2 の persist-credentials は false か理由付きの true が必要です' "$test_dir/second-unjustified.log" ||
-		fail '2 つ目の checkout の理由不足で拒否していません'
-	mutate second-justified "$next_step" "$second_checkout"$'          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true\n'"$next_step" pass
+	grep -qF 'checkout 2 の persist-credentials は false だけです' "$test_dir/second-unjustified.log" ||
+		fail '2 つ目の checkout の true を拒否していません'
+	# 発行のワークフローは、理由を付けた true でも認めない。
+	mutate credentials-justified 'persist-credentials: false' $'# 認証情報を残す理由: 後続の処理が書き込む
+          persist-credentials: true'
+	grep -qF 'checkout 1 の persist-credentials は false だけです' "$test_dir/credentials-justified.log" ||
+		fail '発行の checkout の理由付きの true を拒否していません'
+	mutate second-justified "$next_step" "$second_checkout"$'          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true\n'"$next_step" fail
 	mutate second-false "$next_step" "$second_checkout"$'          persist-credentials: false\n'"$next_step" pass
-	echo 'PASS release-workflow: checkout が 2 つなら、2 つ目も false か理由付きの true だけを通す'
+	echo 'PASS release-workflow: checkout が 2 つなら、2 つ目も false だけを通し、理由付きの true も拒む'
 	mutate clobber '"$REPO" \' '"$REPO" --clobber \'
 	mutate expression 'run: bash scripts/build-assets.sh "$TAG"' 'run: bash scripts/build-assets.sh ${{ steps.guard.outputs.tag }}'
 fi

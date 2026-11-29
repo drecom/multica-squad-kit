@@ -14,7 +14,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 a344b69008bb7d8bb26717fd908847dc0b766a9e4ef9fef6c5b7d531f8c9104b  ./AGENTS.md
 1628adcee3d6a7b5e0becf310dfa830f2bf9c8b982439d00ef420ae2f2c50bab  ./CHANGELOG.md
-ab073f84fbcd6e6a90564e5f94bdaec49f49667a8bc35a0ce499b7f1f59d7aea  ./CONTRIBUTING.md
+932c5b986ce4cde2f357ee79c7fffd55aff005facdbbe634dfe29e1d42c38726  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
 dcb4ac31cafd6fbce16320b910616d542d059e499696db22443274207d2cd8d7  ./STYLE.md
@@ -132,7 +132,7 @@ afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
 99c60e172765c6ebb6936a9b0aef232e5ddbd8b9fe279fdd6ab566373248cb1e  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
-442f29086f3399c599efaafcf9e1b08c4970951e217ed820995c7f2c3c515189  ./docs/release.md
+84439d95661ab3250ed1d4c746855701ef3804c4f765114cbe6a02bccab69cb0  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 955a6856bdc3730f11dd59b54bccae4ef2489ddd8a4ffb1894f4f45afb5257c0  ./docs/review-eval.md
 074739fbd1b8ea57414d860931ad53632940ade31dc63cd02d19b35461c65b4f  ./docs/review-next-step.md
@@ -373,7 +373,7 @@ dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-t
 ffe557ddb7567abea871a614a584a84bf6097d976102fe70260025434f6b2951  ./tests/host-timeout-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
-a6b6aa07815b84b58eb6452788066f61f033a8cb3546b18f45bc08a55836f913  ./tests/install-command-test.sh
+6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh
 1ba13e14f1434339359aa73a27daa780ced3454bea8a67f5d85296c48b5b0f2d  ./tests/install-fixture.sh
 dc8ec4f1a52405ee7583073e6410e79cb3c16abdfb216644d432e9915c5fbbad  ./tests/install-pre-release-test.sh
 bca861c5b812360d204adaf11db9745e90af784feeaeade6e148f9b876b7f060  ./tests/install-test.sh
@@ -703,7 +703,7 @@ dc25895fd5677a8e06601ee32d44ccb93025e9097869f3b44f9d27f9ac95aa14  ./tests/pr-wat
 b94fda55b4a579bc7b9e1b95eeb6a5da922b83641b5e5bb195b81bc12a05fd11  ./tests/pr-watch-link-retry-fixture.sh
 1bcb66aaa8b25e52d9a3164658c0ca2465a9940f3e6af4f7994594823c4f5b52  ./tests/pr-watch-test-lib.sh
 5a1e26a157c41cc1e8cfb3c0458c80fbf3174f183d0ad0d723f5605d8191f984  ./tests/pre-push-test.sh
-396c1768f42ea76b6968af6e44678e702a0d9de8ef5326e93877668ff7c4729d  ./tests/pre-release-list.sh
+6e603182c9ce7eb4a0ca8ee609b5a5d52638644e98a04c2121f03e71be7e5ddb  ./tests/pre-release-list.sh
 21d68f663619db07250e113b190adb81c14c89f3fce9965d4f5be5c5e9a77105  ./tests/pre-release-test.sh
 c987fcca411c64658f31fb5c73db43506fe30f6fe420c5793634eedf566300a1  ./tests/pre-release-tests
 1fa546dfd50f632042cd2b6c9fea45088e1161575a516a8c15d5c0c15a399166  ./tests/pre-release.sh
@@ -750,7 +750,7 @@ ae3337e5ae362bf1fad83355272ff595b58aae13d7a7ac67617f6f3161fa0c07  ./tests/releas
 29e39e4e4b98f940a496b117c01b00fdc320fb06b55dfecfe92487ba2f7b0ab2  ./tests/release-screens.sh
 9dcc79ad7ebf315d90b8795fe6afb04312cd9cd36ad71c1e007958135536a77d  ./tests/release-test-lib.sh
 dd62a337332e6f6d8c161c10787f51b3b8190d9413e6dc855706918a956c463c  ./tests/release-test.sh
-f4890bc5f94ca06a3e6d09072a64b0c963303f01e52859bc28f8df8e1d134464  ./tests/release-workflow-test.sh
+03897122589233a93c54b8fcccc9caccf9aa526337293626be43cd1bacaefe1d  ./tests/release-workflow-test.sh
 8ac3b3a9969f2bada22eaac447bb9fef022cf3ae73f17d4b6c9769bc0d3e00b3  ./tests/review-body-table.sh
 7e76a6753fb788da5788819bf91abb159d53e8dcdad94a103918b6f152ae5316  ./tests/review-body-table.tsv
 61db7970389d66ca13c588169074572e951798da3b490ad8ccbd4166a49ff966  ./tests/review-next-decide-common.sh
@@ -766,7 +766,7 @@ f4890bc5f94ca06a3e6d09072a64b0c963303f01e52859bc28f8df8e1d134464  ./tests/releas
 9293024a575dc3b06c477d6398fed1d9eea8b7c6ea19179e5ec372b18adb55cd  ./tests/run-hook.sh
 7ae1567444287ecb2ce4f17caf80aecd44df0e48f83eb05b12f5c99a60c20ab1  ./tests/run-one.sh
 7701531a064722f9b1b8a5d476dca2b0a21e5cb0b849ab19754130472c0d2a32  ./tests/run-stops-test.sh
-3cef796f3b5bad4e721f707910362771002c6c24994f8297744ecb1beb9162fd  ./tests/run.sh
+c2795034dc1249fc7a2346ce1344cd5d670d4b6747b96238e176ab2a7127339f  ./tests/run.sh
 4e51836fae6c5da79162f52652e21cebad610a92ba6f3ad8536ca10c946f3503  ./tests/runtime-selection-test.sh
 507155d5f4c4741579206d59d13b4756794db91a775c7426b958f71d8ef6c8c3  ./tests/setup-extension-test.sh
 6b5d0bbd5cf46ba023756483112e9ae21815cd317cd6580723ac5f034331a8e1  ./tests/setup-fixture.sh
@@ -903,8 +903,8 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 02780be78af1fe401053d462b0b9ecc108dfed3c0b1efd387af2cd491bae6b8a  ./tests/terminal-stub.sh
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
-f66259503c0d45d85e5ef5cc7ab3d19e990a52a47f21296a4095b51743feca6f  ./tests/test-runner-test.sh
-8fe2b0227586091289899b0c768e789b7293781dd9f6d4625641ba7a589a13b8  ./tests/test-weights
+ad49105b023f33fd0f93dbff6e55339d0470dadea2f2b91960f95d0931f39750  ./tests/test-runner-test.sh
+ebdf9cdd74c155cba26bcd1787e790bc3890a0160639d52cfabd60d755f66125  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py

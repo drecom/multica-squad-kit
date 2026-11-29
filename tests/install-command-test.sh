@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# README.md の 1 行のコマンドと手動の手順を取り出して、bash と zsh で流し、スタブの curl・gh と一時の置き場で確認する。本物の GitHub には触れない。
-# 1 行のコマンドは、スタブの curl が返した入口（ルートの install.sh）を、擬似端末の中で流す。入口は最新のバージョンを出して取得・検証・展開し、
+# README.md の 1 行のコマンドを取り出して、bash と zsh で流し、スタブの curl・gh と一時の置き場で確認する。本物の GitHub には触れない。
+# 手動の手順は tests/install-command-manual-test.sh が確認する。1 行のコマンドは、スタブの curl が返した入口（ルートの install.sh）を、擬似端末の中で流す。入口は最新のバージョンを出して取得・検証・展開し、
 # セットアップは端末から答えを読む。切れた入口と端末のないときは、何も取らずに終わる。
 set -euo pipefail
 source "$(dirname "$0")/install-command-fixture.sh"

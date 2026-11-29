@@ -409,7 +409,8 @@ bash scripts/release.sh
 
 ```mermaid
 flowchart TD
-    A[VM の確認の結果をバージョンを上げる PR に書く] --> B[バージョンを上げる PR をマージする]
+    A[VM の確認の結果をバージョンを上げる PR に書く] --> A2[出す前のテストを流し、結果を PR に書く]
+    A2 --> B[バージョンを上げる PR をマージする]
     B --> C[main の最後の Private terms の成功を確認する]
     C --> D[release.sh を流し、配布物を作って検証する]
     D --> E[y を答える]

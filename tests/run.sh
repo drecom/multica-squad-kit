@@ -116,7 +116,7 @@ weight_of() {
 }
 if [[ $# == 0 ]]; then
 	source tests/pre-release-list.sh
-	load_pre_release_tests
+	load_pre_release_tests || exit $?
 	excluded=(${pre_release_all[@]+"${pre_release_all[@]}"})
 	if [[ $(uname -s) == Darwin ]]; then
 		excluded+=(${pre_release_macos[@]+"${pre_release_macos[@]}"})
@@ -126,6 +126,10 @@ if [[ $# == 0 ]]; then
 			set -- "$@" "$test"
 		fi
 	done
+	if [[ $# == 0 ]]; then
+		echo '出す前のテストの一覧がすべてのテストを外しているので、流しません' >&2
+		exit 2
+	fi
 fi
 selected=("$@")
 for test in "$@"; do
