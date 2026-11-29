@@ -257,6 +257,7 @@ macos tests/pr-link-no-integration-test.sh
 | `.agents/rules/tests.md` | 新しいテストは揺れの要因を持たないか、移すテストの一覧に載せる |
 | `docs/test-trim.md`、`docs/terminal-tests.md`、`docs/ci-timeouts.md` | CI のシャードと terminal の仕事の節に、この文書が替わることを書く |
 | 消すテストを指す文書 | 指す所を直すか消す。例: `docs/doc-style.md` の `doc-compare-test.sh` |
+| `STYLE.md` のリンクの決まりの表 | `docs/` の直下の文書を索引に載せる決まりの確認する所を、リンクの検査からレビューに替える。決まりの文は変えない |
 
 プロジェクトの検証のスキル `squadkit-verify` は、リポジトリの外にある。手順が変わるので、人間が直す。
 
@@ -267,6 +268,7 @@ macos tests/pr-link-no-integration-test.sh
 - 引数なしの `tests/run.sh` は、一覧のファイルを流さなくなる。macOS では、見張りの一族も流さない
 - 足したテスト・消したテスト・分けたファイルの重みが変わる。作業中のブランチは、`tests/test-weights` と MANIFEST を rebase で合わせる
 - 消したテストが守っていた、リポジトリの中の道具（`tests/leader-eval/`、`scripts/metrics*` など）は、壊れても CI で止まらない
+- `docs/` の直下の文書が索引に載っていないことは、CI で止まらず、レビューで見る。手元で引数なしの `scripts/check-links.py` を流せば検査できる
 
 ## テスト
 
