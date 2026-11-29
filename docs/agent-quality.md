@@ -403,6 +403,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `docs/README.md` | 設計文書の一覧に、この文書を足す |
 | `tests/project-test-lib.sh`・`tests/project-create-test.sh`・`tests/project-runtimes-first-test.sh`・`tests/codex-hooks-test.sh` | 追加の指示と、試しで付けた引数と変数を外す動作に、期待値と成功の文を合わせる |
 | `tests/review-next-test-lib.sh` | 依頼の共通の期待本文に、`レビューの回:` の行を足す |
+| `tests/run-stops-test.sh`・`tests/host-test.sh`・`tests/project-runtimes-test.sh`・`tests/feature-trial-test.sh`・`tests/squad-review-next-request-test.sh`・`tests/squad-review-next-decide-retry-test.sh` | 「テストと実機の確認」の表のとおりに足し、期待値を合わせる |
 | `tests/agent-templates-test.sh` | 小節「言い回し」は属する節で確認する。試しで外した同梱のコードレビューの呼び出しが役の指示に出ないことを確認する |
 | `MANIFEST` | 足したファイルを含めて作り直す |
 
