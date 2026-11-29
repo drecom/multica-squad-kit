@@ -383,19 +383,40 @@ PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1 tests/a-te
 [[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]]
 echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば流す'
 
-for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh'; do
+for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh' 'all ./tests/a-test.sh'; do
 	printf '%s\n' "$invalid" >"$kit/tests/pre-release-tests"
 	PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 2 1/1
 	grep -qF '出す前のテストの一覧' "$test_dir/err"
 	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 done
-echo 'PASS runner: 一覧に未知の区分や当たるファイルがない glob があれば、流さず 2 で終わる'
+echo 'PASS runner: 未知の区分、当たるファイルがない glob、./tests/ で始まる glob は、流さず 2 で終わる'
 
 printf '%s\n' 'all tests/*-test.sh' >"$kit/tests/pre-release-tests"
 shard_suite 0 1/1
 [[ ! -s $TEST_RUNNER_ORDER ]]
 grep -qxF 'PASS suite: すべてのテスト（0 本、並列 1、シャード 1/1）' "$test_dir/out"
 echo 'PASS runner: 一覧で全部を外せば、0 本と書いて終わる'
+
+# 本物の一覧は、仕分けで移すテストだけを all に置き、macos は決めた 2 つの glob を持つ。
+(
+	cd "$root"
+	source tests/pre-release-list.sh
+	load_pre_release_tests
+	moved=()
+	while IFS= read -r file; do
+		moved+=("$file")
+	done < <(awk -F '\t' '$2 == "移す" { print "tests/" $1 "-test.sh" }' docs/ci-scope-list.tsv)
+	for file in ${pre_release_all[@]+"${pre_release_all[@]}"}; do
+		if [[ $file != tests/*-pre-release-test.sh ]] &&
+			! has_pre_release_file "$file" ${moved[@]+"${moved[@]}"}; then
+			printf 'all に移す対象でないテストがあります: %s\n' "$file" >&2
+			exit 1
+		fi
+	done
+	macos_globs=$(awk '{sub(/#.*/, "")} $1 == "macos" {print $2}' tests/pre-release-tests | LC_ALL=C sort)
+	[[ $macos_globs == $'tests/pr-link-no-integration-test.sh\ntests/squad-*-test.sh' ]]
+)
+echo 'PASS runner: 実際の一覧の all は移すテストだけ、macos は指定の 2 つの glob'
 
 # 重みの一覧の誤りは、テストを流さず 2 で終わる。
 for bad in 'tests/a-test.sh' 'tests/a-test.sh abc' 'tests/a-test.sh -5' 'tests/a-test.sh 1.5' 'tests/a-test.sh 1 2' 'tests/a-test.sh 1234567890' $'tests/a-test.sh 5\ntests/a-test.sh 6'; do

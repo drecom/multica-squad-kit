@@ -19,8 +19,8 @@ load_pre_release_tests() {
 		line=${line%%#*}
 		read -r scope pattern extra <<<"$line"
 		if [[ -z $scope ]]; then continue; fi
-		if [[ ( $scope != all && $scope != macos ) || -z $pattern || -n $extra ]]; then
-			printf '出す前のテストの一覧の行が正しくありません（all または macos と glob）: %s\n' "$line" >&2
+		if [[ ( $scope != all && $scope != macos ) || $pattern != tests/* || -n $extra ]]; then
+			printf '出す前のテストの一覧の行が正しくありません（all または macos と tests/ から始まる glob）: %s\n' "$line" >&2
 			return 2
 		fi
 		matched=false

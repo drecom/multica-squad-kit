@@ -27,13 +27,18 @@ cat >"$kit/tests/run.sh" <<'STUB'
 set -euo pipefail
 [[ ! ${SQUAD_KIT_TEST_SHARD+x} ]]
 files=$(printf '%s\n' "$@" | LC_ALL=C sort | paste -sd ' ' -)
-printf '%s %s\n' "${SQUAD_KIT_TEST_JOBS:-default}" "$files" >>"$PRE_RELEASE_TEST_CALLS"
-if [[ ${SQUAD_KIT_TEST_JOBS-} == 1 ]]; then
-	[[ $(command -v bash) == "$PRE_RELEASE_TEST_BASH" ]]
+if [[ $(command -v bash) == "$PRE_RELEASE_TEST_BASH" ]]; then
+	[[ ${SQUAD_KIT_TEST_JOBS-} == 1 ]]
+	printf 'current 1 %s\n' "$files" >>"$PRE_RELEASE_TEST_CALLS"
 	exit "$PRE_RELEASE_TEST_SERIAL_STATUS"
 fi
-[[ ! ${SQUAD_KIT_TEST_JOBS+x} ]]
 [[ $(command -v bash) == "$BASH" && $(readlink "$BASH") == /bin/bash ]]
+if [[ ${SQUAD_KIT_TEST_JOBS-} == 1 ]]; then
+	printf 'bash-3.2 1 %s\n' "$files" >>"$PRE_RELEASE_TEST_CALLS"
+	exit "$PRE_RELEASE_TEST_BOTH_STATUS"
+fi
+[[ ! ${SQUAD_KIT_TEST_JOBS+x} ]]
+printf 'bash-3.2 default %s\n' "$files" >>"$PRE_RELEASE_TEST_CALLS"
 exit "$PRE_RELEASE_TEST_MACOS_STATUS"
 STUB
 
@@ -41,7 +46,7 @@ export PATH="$test_dir/bin:$PATH"
 export PRE_RELEASE_TEST_BASH
 PRE_RELEASE_TEST_BASH=$(command -v bash)
 export PRE_RELEASE_TEST_CALLS="$test_dir/calls"
-export PRE_RELEASE_TEST_SERIAL_STATUS=0 PRE_RELEASE_TEST_MACOS_STATUS=0
+export PRE_RELEASE_TEST_SERIAL_STATUS=0 PRE_RELEASE_TEST_BOTH_STATUS=0 PRE_RELEASE_TEST_MACOS_STATUS=0
 
 status=0
 PRE_RELEASE_TEST_OS=Linux bash "$kit/tests/pre-release.sh" >"$test_dir/out" 2>"$test_dir/err" || status=$?
@@ -50,8 +55,9 @@ grep -qxF '出す前のテストは macOS で流してください' "$test_dir/e
 echo 'PASS pre-release: Darwin でなければテストを流さず 2 で終わる'
 
 cat >"$test_dir/expected" <<'CALLS'
-1 tests/release-test.sh tests/squad-serial-test.sh
-default tests/squad-check-test.sh tests/squad-serial-test.sh
+current 1 tests/release-test.sh
+bash-3.2 1 tests/squad-serial-test.sh
+bash-3.2 default tests/squad-check-test.sh
 CALLS
 run_pre_release() {
 	local expected_status=$1 status=0
@@ -63,8 +69,9 @@ run_pre_release() {
 	[[ -z $(find "$kit/tmp" -mindepth 1 -print) ]]
 }
 run_pre_release 0
-echo 'PASS pre-release: all は並列 1、macos は /bin/bash と既定の並列数で流し、両方に当たるファイルは両方で流す'
+echo 'PASS pre-release: 3 つの手順を順に流し、両方に当たるファイルは bash 3.2 で直列に 1 回だけ流す'
 
 PRE_RELEASE_TEST_SERIAL_STATUS=3 run_pre_release 3
-PRE_RELEASE_TEST_MACOS_STATUS=4 run_pre_release 4
-echo 'PASS pre-release: どちらの手順の失敗も終了コードに反映する'
+PRE_RELEASE_TEST_BOTH_STATUS=4 run_pre_release 4
+PRE_RELEASE_TEST_MACOS_STATUS=5 run_pre_release 5
+echo 'PASS pre-release: 3 つの手順のどの失敗も終了コードに反映する'

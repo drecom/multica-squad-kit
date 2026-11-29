@@ -52,10 +52,46 @@ uses_count=$(grep -c 'uses:' "$workflow")
 [[ $(grep 'uses:' "$workflow" | grep -c -E 'uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$') == "$uses_count" ]] ||
 	fail "uses が、40 桁の SHA と # vX.Y.Z の注記になっていません: $(grep 'uses:' "$workflow")"
 
-# checkout は、認証情報を残さない。
-grep -q 'persist-credentials: false' "$workflow" || fail 'persist-credentials: false がありません'
-[[ $(grep -c 'persist-credentials:' "$workflow") == "$(grep -c 'uses: actions/checkout@' "$workflow")" ]] ||
-	fail 'checkout の数と persist-credentials の数が合いません'
+# checkout ごとに with の認証設定を確認する。理由は true の直前に書く。
+check_checkout_credentials() {
+	python3 -I - "$1" <<'PYCREDENTIALS'
+import re
+import sys
+from pathlib import Path
+
+workflow = Path(sys.argv[1])
+text = workflow.read_text(encoding="utf-8")
+steps = re.split(r"(?m)^ {6}- ", text)[1:]
+checkouts = 0
+for step in steps:
+    lines = (" " * 8 + step).splitlines()
+    uses = "        uses: actions/checkout@"
+    if not any(line.startswith(uses) for line in lines):
+        continue
+
+    checkouts += 1
+    settings = []
+    in_with = False
+    for index, line in enumerate(lines):
+        if re.match(r"^ {0,8}[^ #\s]", line):
+            in_with = line.strip() == "with:"
+        if in_with and line.startswith("          persist-credentials:"):
+            value = line.split(":", 1)[1].strip()
+            reason = lines[index - 1].strip()
+            settings.append((value, reason))
+
+    if len(settings) != 1:
+        sys.exit(f"{workflow.name}: checkout {checkouts} の with に persist-credentials が 1 つ必要です")
+    value, reason = settings[0]
+    prefix = "# 認証情報を残す理由:"
+    if value != "false" and not (value == "true" and reason.startswith(prefix) and reason[len(prefix):].strip()):
+        sys.exit(f"{workflow.name}: checkout {checkouts} の persist-credentials は false か理由付きの true が必要です")
+
+if not checkouts or checkouts != text.count("uses: actions/checkout@") or checkouts != text.count("persist-credentials:"):
+    sys.exit(f"{workflow.name}: checkout の数と persist-credentials の数が合いません")
+PYCREDENTIALS
+}
+check_checkout_credentials "$workflow"
 
 # 上書きの --clobber を使わない。
 if grep -q -e '--clobber' "$workflow"; then fail '--clobber を使っています'; fi
@@ -81,6 +117,7 @@ grep -q 'bash scripts/build-assets.sh' "$workflow" || fail 'scripts/build-assets
 check_assets_job() {
 	local workflow=${CHECK_WORKFLOW_FILE:-$root/.github/workflows/check.yml} assets_lines permissions_lines
 	[[ -f $workflow ]] || fail 'ファイルがありません'
+	check_checkout_credentials "$workflow"
 	assets_lines=$(section 'assets:' 2)
 	[[ -n $assets_lines ]] || fail 'assets のジョブがありません'
 	printf '%s\n' "$assets_lines" | grep -qxF '    runs-on: ubuntu-24.04' || fail 'assets が ubuntu-24.04 ではありません'
@@ -97,7 +134,7 @@ check_assets_job
 # この検査自身が、決まりを破る定義を見つけられることを、壊した写しで確認する。
 if [[ -z ${RELEASE_WORKFLOW_FILE:-} ]]; then
 	mutate() {
-		local name=$1 from=$2 to=$3
+		local name=$1 from=$2 to=$3 expected=${4:-fail} result=pass
 		python3 -I - "$workflow" "$test_dir/$name.yml" "$from" "$to" <<'PY'
 import sys
 src, dst, old, new = sys.argv[1:5]
@@ -106,8 +143,10 @@ if old not in text:
     raise SystemExit("mutation target not found: " + old)
 open(dst, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-		if RELEASE_WORKFLOW_FILE="$test_dir/$name.yml" bash "$root/tests/release-workflow-test.sh" >/dev/null 2>&1; then
-			fail "決まりを破る定義を通しました: $name"
+		RELEASE_WORKFLOW_FILE="$test_dir/$name.yml" bash "$root/tests/release-workflow-test.sh" >"$test_dir/$name.log" 2>&1 || result=fail
+		if [[ $result != "$expected" ]]; then
+			cat "$test_dir/$name.log" >&2
+			fail "写しの確認結果が違います: $name（期待: $expected、結果: $result）"
 		fi
 	}
 	mutate trigger 'workflow_dispatch:' $'workflow_dispatch:\n  push:'
@@ -118,6 +157,17 @@ PY
 	mutate pin-short '@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2' '@4d10147 # v4.2.2'
 	mutate pin-note '@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1' '@3d3c42e5aac5ba805825da76410c181273ba90b1'
 	mutate credentials 'persist-credentials: false' 'persist-credentials: true'
+
+	# タグを取る checkout は false のまま、2 つ目だけを変える。
+	next_step='      - name: Check the checkout'
+	checkout_uses=$(awk '/^        uses: actions\/checkout@/ { print; exit }' "$workflow")
+	second_checkout=$'      - name: Check out another repository\n'"$checkout_uses"$'\n        with:\n'
+	mutate second-unjustified "$next_step" "$second_checkout"$'          persist-credentials: true\n'"$next_step"
+	grep -qF 'checkout 2 の persist-credentials は false か理由付きの true が必要です' "$test_dir/second-unjustified.log" ||
+		fail '2 つ目の checkout の理由不足で拒否していません'
+	mutate second-justified "$next_step" "$second_checkout"$'          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true\n'"$next_step" pass
+	mutate second-false "$next_step" "$second_checkout"$'          persist-credentials: false\n'"$next_step" pass
+	echo 'PASS release-workflow: checkout が 2 つなら、2 つ目も false か理由付きの true だけを通す'
 	mutate clobber '"$REPO" \' '"$REPO" --clobber \'
 	mutate expression 'run: bash scripts/build-assets.sh "$TAG"' 'run: bash scripts/build-assets.sh ${{ steps.guard.outputs.tag }}'
 fi
@@ -151,6 +201,30 @@ PY
           persist-credentials: true'
 	mutate_check build '--commit HEAD "$RUNNER_TEMP/assets"' 'HEAD "$RUNNER_TEMP/assets"'
 	mutate_check permissions '  contents: read' '  contents: write'
+
+	# assets と、それ以外のジョブに 1 つずつ checkout を置く。
+	check_second_job() { # 写しの名前 期待する結果 2 つ目の認証設定
+		local name=$1 expected=$2 settings=$3 result=pass
+		local fixture="$test_dir/check-$name.yml" log="$test_dir/check-$name.log"
+		{
+			printf 'permissions:\n  contents: read\njobs:\n  assets:\n'
+			(workflow="$root/.github/workflows/check.yml"; section 'assets:' 2)
+			printf '  other:\n    runs-on: ubuntu-24.04\n    steps:\n'
+			printf '      - %s\n' "${checkout_uses#        }"
+			printf '        with:\n%s\n' "$settings"
+		} >"$fixture"
+		CHECK_WORKFLOW_FILE="$fixture" bash "$root/tests/release-workflow-test.sh" >"$log" 2>&1 || result=fail
+		if [[ $result != "$expected" ]]; then
+			cat "$log" >&2
+			fail "写しの確認結果が違います: $name（期待: $expected、結果: $result）"
+		fi
+	}
+	check_second_job second-unjustified fail '          persist-credentials: true'
+	grep -qF 'checkout 2 の persist-credentials は false か理由付きの true が必要です' "$test_dir/check-second-unjustified.log" ||
+		fail 'assets 以外の checkout の理由不足で拒否していません'
+	check_second_job second-justified pass $'          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true'
+	check_second_job second-false pass '          persist-credentials: false'
+	echo 'PASS assets-workflow: assets 以外の checkout でも false か理由付きの true だけを通す'
 fi
-echo 'PASS release-workflow: きっかけは workflow_dispatch だけ、権限は全体が {} でジョブが決めた 3 つ、uses は SHA で固定、runs-on は ubuntu-24.04、persist-credentials: false、--clobber なし、run に式なしを確認した'
+echo 'PASS release-workflow: きっかけは workflow_dispatch だけ、権限は全体が {} でジョブが決めた 3 つ、uses は SHA で固定、runs-on は ubuntu-24.04、checkout ごとの認証設定、--clobber なし、run に式なしを確認した'
 echo 'PASS assets-workflow: PR の head を ubuntu-24.04 で取り出し、認証を残さず、10 分の上限と contents: read の権限で --commit HEAD の配布物を検証する'
