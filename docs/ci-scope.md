@@ -286,6 +286,7 @@ bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一
 | `.agents/rules/tests.md` | 新しいテストは揺れの要因を持たないか、移すテストの一覧に載せる |
 | `docs/test-trim.md`、`docs/terminal-tests.md`、`docs/ci-timeouts.md` | CI のシャードと terminal の仕事の節に、この文書が替わることを書く |
 | 消すテストを指す文書 | [消したテストを指す文書の書き方](#消したテストを指す文書の書き方)に従って直す。例: `docs/doc-style.md` の `doc-compare-test.sh` |
+| 消したテストを名前で指す `tests/` の注記 | 今の確認先に直す。確認先がなければ、削除前のテストが使っていたと書く |
 | `STYLE.md` のリンクの決まりの表 | `docs/` の直下の文書を索引に載せる決まりの確認する所を、リンクの検査からレビューに替える。決まりの文は変えない |
 
 プロジェクトの検証のスキル `squadkit-verify` は、リポジトリの外にある。手順が変わるので、人間が直す。
@@ -299,7 +300,9 @@ bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一
 | 今の仕組み（置くファイルの表、確認する所と時機の表、互換性の影響） | 今の状態に直す。消したテストの行と、今は起きない動作の文を消す | `docs/release.md` の置くファイルの表、`docs/supply-chain.md` の確認する所の表 |
 | 前の設計の記録（決めた範囲・値・手順とコマンド、テストが確認した項目と流した所、採らなかった案と理由） | 消さずに、「削除前の」を付けて過去の形にする。節の初めに、[仕分けの結果](#仕分けの結果)へのリンクを置く | `docs/ci-timeouts.md` の再現のコマンド、`docs/flow-and-index.md` の検査の入口を増やさない理由 |
 
-どちらか決められない文は、前の設計の記録として扱う。
+どちらか決められない文は、前の設計の記録として扱う。残すファイルから消したケースを指す文も、同じ書き方にする。
+
+表と箇条書きは、直前の文で削除前の記録だと示せば、項目の文末を変えなくてよい。今のテストと消したテストが混ざる表では、消したテストの行だけを過去の形にする。
 
 ## 互換性
 
@@ -315,7 +318,7 @@ bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一
 新しい仕組みは、要因のないテストで守る。10 分と 20 回の結果は、実装のあとに実測する。
 
 - `tests/test-runner-test.sh`: 一覧で外すこと、`macos` を Darwin だけで外すこと、一覧の誤りと `./tests/` の表記で終了 2 になること、本物の一覧が[入力と信頼の表](#入力と信頼の表)の中身の決まりに合うこと。OS は `uname` のスタブで切り替える
-- `tests/release-workflow-test.sh`: checkout が複数でも、checkout ごとに `persist-credentials` を確認すること
+- `tests/release-workflow-test.sh`: checkout が複数でも、checkout ごとに `persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であること
 - `tests/run-stops-test.sh`: 記録の月を `date` で決めず、フックが書いたファイルから読むこと
 - `tests/workflow-rules-test.sh`: `checks-passed` の `needs` がほかのすべての仕事であること、macOS と Ubuntu の仕事があること、`timeout-minutes` が 15 以下で `continue-on-error` がないこと、450 秒を延ばす設定と流し直しの手順がないこと
 - `tests/pre-release-test.sh`（新しい）: Darwin でないとき終了 2 になること、3 つの手順の並列数と `PATH` の bash、どのファイルも 1 回だけ流すこと。中で流すテストはスタブにする
@@ -340,7 +343,10 @@ bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一
 
 ## 決まっていないこと
 
-なし
+消したテストだけが使っていた補助と表の 7 本は、この PR では消さない。消すと、補助を指す文書も直す範囲に入り、変更が広がるためである。消すかは、別のタスクで決める。
+
+- `tests/check-audit-targets.py`、`tests/links-index-table.tsv`、`tests/tty-session-cases.py`
+- `tests/metrics-anonymize-check.py`、`tests/metrics-breakdown-check.py`、`tests/metrics-collect-check.py`、`tests/metrics-traces-check.py`
 
 ## 検討した案
 
