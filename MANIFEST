@@ -111,7 +111,7 @@ e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopil
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
 58e18922e0a7f26519d315cb9c24a055eefea42a0a16fe7eefa3ae23627e1df9  ./docs/ci-scope-list.tsv
 64497a1ba81c06b6d6220fbae71e731bc581e61eb98b54c7d606d894038a9a77  ./docs/ci-scope.md
-fcfcd584f0204bb9a6b22a09db90089f3c7a4bba23a75a26a85bbc98f00866e8  ./docs/ci-timeouts.md
+455b97ef18190a080a2a29d14c67ea5eb15e7a441fab7345652bbffa50d62f6e  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
@@ -121,7 +121,7 @@ bc13861c3e42dae95a85efda98a703b9adb1a697bc51bdbd2246bb2002fffa94  ./docs/flow-an
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
 69c64f94fb80736ebc4f659805510155715a0d8b78510aa9ab40aeb284d87a12  ./docs/install.md
 f90512ca37e7814ccabcb1dd6f638f1bff8f7d717210e8487e1cdc998856854a  ./docs/instruction-reread.md
-853dd8624273a8e716177a9a061f6a90eaeec9d79979c4954ae6c41066786b17  ./docs/leader-eval-picks.md
+76188ee35cfed754d02f98ff0d6ad51852d26e2920e3913b57e9c8f1dc8ca32c  ./docs/leader-eval-picks.md
 5b9f2aa7597ceb20aa46ab12763f8df9a304934d396734b76e8d1ef771218819  ./docs/leader-principles.md
 af9094e84dfc2c3a63e3058727f540cdccea06de0ee123e9c808d6796a94f407  ./docs/merge-request-reading.md
 061965a32206531e351949b8c36da07541b3f63afe50e733b48acaa64c333966  ./docs/metrics.md
@@ -143,7 +143,7 @@ bacb340eba0745e1baa74d6eb10cb725b3ed01f1ed2a8c7a988c7fcfc83464af  ./docs/supply-
 dbbcb79cf56e57ade96e91c4b66958f16cfca6ba0ef77db5174f002bb20fbc8f  ./docs/terminal-tests-map.md
 29de2d0a020135b1ba8001d0c8e4cdefc03c830eb0dfae8da4ae165f88520471  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
-fa6c45ec0bea8b5af6b5f78e39cd68e49f77849e9f091035d858ff0d73c85978  ./docs/test-trim.md
+c336874b7f75a052a088d5fc584bc27ec41995ce3a203a111c74489746569a1e  ./docs/test-trim.md
 cfbd38676ddd972d72917e7b96a9b80621be9825ff5d50ae1070d12115c3a429  ./docs/time-breakdown.md
 52d47d178650dd8a49264f31260898772be79ab19095d75327529edf4946bc5a  ./docs/undecided.md
 52969166d976903b4f3dc7292c654d831432361e1ddac0f16c448b388c5359f9  ./docs/usage-answer.md

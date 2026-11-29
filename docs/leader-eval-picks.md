@@ -172,7 +172,7 @@ python3 -I -B tests/leader-eval/leader_eval.py picks <場面のディレクト�
 
 合成の場面は、テストの中で `scene.md` と `cli.json` を書いて作る。今の場面に、`planner`・`designer`・`implement` の欠けを作れる見本が足りないので、工程ごとの欠けも合成の場面で 1 件ずつ確認する。それぞれ、見本がないと欠けの行が出て、見本を置くと終了コード 0 になることを見る。
 
-削除前の `tests/test-weights` では、場面の確認が 88 秒で、回す先の確認が 7 秒だった。
+設計当時は、場面を確認する `tests/leader-eval-test.sh` の重み 30 より軽くし、回す先の確認は `tests/test-weights` に重み 5 で置いた。削除直前の実測値は、場面の確認が 88 秒で、回す先の確認が 7 秒だった。
 
 ## 残る危うさ
 
