@@ -14,10 +14,7 @@
 | --- | --- | --- |
 | 圧縮のあとに足す文 | 今の SessionStart のフック（`common/guard/session-start`） | 同じホストのすべてのプロジェクトの Claude の役 |
 | 共通スキルの節の並び | `common/skills/squad-handoff/SKILL.md` | 流し直したプロジェクトの役 |
-| 2 つのサブエージェントの定義 | Claude のモデルの役の custom_args（`--agents`） | 流し直したプロジェクトの役だけ |
 | サブエージェントへの追加の指示 | Claude のモデルの役の custom_args | 流し直したプロジェクトの役だけ |
-| TODO の道具 | 設計・実装・修正・最上位の役の custom_env | 流し直したプロジェクトの役だけ |
-| アドバイザー | Claude の実装・修正の役の custom_args と custom_env | 流し直したプロジェクトの役だけ |
 | `/code-review` と `/security-review` | コードレビュー・最上位・セキュリティレビューの役の指示 | 流し直したプロジェクトの Claude のモデルの役 |
 | Codex の画像の読み取り | UX レビューと QA の役の指示 | 流し直したプロジェクトの Codex のモデルの役 |
 | 機能の前後を測る手順 | `scripts/feature-trial.py` と `scripts/feature-trial.json` | 測る人 |
@@ -26,6 +23,7 @@
 
 | 外した項目 | 分け方 |
 | --- | --- |
+| Claude のサブエージェントの定義、TODO の道具、アドバイザー | [試しの結果](#機能ごとの試しの結果)で基準に届かなかった |
 | Claude Code の `/goal`、コミットの前に自動で走るスキル、内容による自動のモデル切り替えの設定 | 実機の制約 |
 | Codex の `features.goals` とスキルの暗黙の呼び出しを切る設定 | 実機の結果で、変える要がない |
 | Codex のサブエージェントの定義と `codex review` | 合意した範囲から外す。実機では動いた |
@@ -76,6 +74,8 @@ Codex の役も、この並びの変更を受ける。Codex の役には圧縮�
 この決まりは指示の文ではなく、フックという仕組みで渡す。役は圧縮が起きたことを知れず、指示の文では圧縮のあとに読み直させられないためである。
 
 ## サブエージェントの定義
+
+次は試しで使った候補の設定である。[試しの結果](#機能ごとの試しの結果)で基準に届かなかったため、キットから定義を渡す設定は外した。
 
 読み取りだけの調査役と、安いモデルの探索役を、Claude のモデルの役の custom_args の `--agents` で渡す。親の文脈と利用枠を節約するためである。
 
@@ -130,6 +130,8 @@ Multica 0.7.0 は、custom_args を `--resume` のあとにも毎回付ける。
 親が依頼文に今の文を写す決まりは残す。Codex の役にはこの引数がなく、Claude の役でも依頼文が先に読まれるためである。
 
 ## TODO の道具
+
+次は試しで使った候補の設定である。[試しの結果](#機能ごとの試しの結果)で増えが上限を超えたため、キットから外した。
 
 設計・Claude の実装・Claude の修正・Claude の最上位の役の custom_env に、`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` を書く。長い作業で、手順の抜けを減らすためである。
 
@@ -188,6 +190,8 @@ Codex のモデルのレビューの役は、今の手順のままにする。Co
 
 ## アドバイザー
 
+次は試しで使った候補の設定である。[試しの結果](#機能ごとの試しの結果)で Opus の割合が上限を超えたため、キットから外した。
+
 Claude の実装と修正の役で、作業のモデル（Sonnet）が、迷ったときだけ Opus に助言を求められるようにする。安いモデルの役の判断を、要る所だけ強いモデルで補うためである。
 
 custom_args に `--advisor claude-opus-5-5` を足し、custom_env に `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL=1` を書く。アドバイザーは実験的な機能で、サーバーの切り替えに頼らずに有効にするためである。`lib/project.sh` の `project_desired_args` に役を渡し、この 2 つの役だけに付ける。
@@ -222,6 +226,8 @@ UX レビューと QA の役は、Codex のモデルのとき、スクリーン�
 3. 機能ありは、`lib/project.sh` が役に付けるのと同じ引数と変数を使う。機能なしは、その機能の引数と変数だけを外す
 4. 同じ仕事を、機能ありとなしで 3 回ずつ流す
 5. 結果の `modelUsage` から、モデルごとの入力・キャッシュの書き込み・キャッシュの読み出し・出力のトークン数を読む
+
+この試しでは、役の機能を変える引数と変数を固定したコミットから読む。認証と設定の置き場は試し専用にし、シェルの道具を使わない。Multica のガードを PATH に足すための `CLAUDE_ENV_FILE` は、シェルを動かす役の実行で使う。
 
 `modelUsage` は、親とサブエージェントとアドバイザーの使用量を、モデルごとに合わせて持つ。親と子が同じモデルでも、合計は親と子の両方を含む。
 
@@ -259,19 +265,19 @@ Claude Code は、共有の設定ディレクトリを変えずに、別の設�
 
 ### 要確認の項目
 
-14 の要確認のうち 6 つを入れ、7 つを外した。スキルの設定欄は使えたが、今回は使わない。
+要確認の 14 項目の結果と扱いを示す。TODO の道具とアドバイザーは動作を確認し、使用量の試しで基準に届かなかった。
 
 | 項目 | 実機で確認したこと | 扱い |
 | --- | --- | --- |
 | SessionStart のフック | 実行の中の圧縮と、再開のあとの圧縮の両方で、`source` が `compact` で届いた。足した文はモデルに届いた | 入れた |
 | `switchModelsOnFlag` | 真偽の値で、既定は真（止まらずに別のモデルに替わる）。偽を受け付けた | 外した。既定のまま書かない |
-| TODO の道具 | Sonnet で道具が 19 から 23 になり、1 回の要求の入力が約 26 トークン増えた | 入れた |
+| TODO の道具 | Sonnet で道具が 19 から 23 になり、1 回の要求の入力が約 26 トークン増えた | 外した。使用量の試しで上限を超えた |
 | `/goal` | `-p` で、プロンプトとして渡したときだけ動いた。モデルが呼べる一覧になく、Multica が渡すプロンプトは変えられない | 外した。役が自分で始められない |
 | `--append-subagent-system-prompt` | サブエージェントに文が届いた。Multica は custom_args を `--resume` のあとにも付ける | 入れた |
 | スキルの設定欄 | `context: fork` と `model: haiku` が効き、`when_to_use` が一覧に足された。Multica は欄をそのまま残す | 入れられるが、今回は共通スキルに欄を足さない |
 | コミットの前に自動で走るスキル | このホストでは自動で走らなかった。切り替えが切れていて、人が呼んだときだけ動く | 外した |
 | `/security-review` | Multica の checkout に `origin/HEAD` があり、既定のブランチを指した。埋めた欠陥を見つけ、1 回のターンで終わった | 入れた。呼ぶ条件を決めた |
-| アドバイザー | `--advisor` で有効になった。作業のモデル以上のモデルが要り、Opus の役に Opus は付けられない | 入れた。Claude の実装と修正の役だけ |
+| アドバイザー | `--advisor` で有効になった。作業のモデル以上のモデルが要り、Opus の役に Opus は付けられない | 外した。使用量の試しで上限を超えた |
 | Codex の `features.goals` | 既定で有効で、使わなくても 1 回の要求の入力が約 616 トークン増えた。モデルは指示されたときだけ使う | 外した。既定のまま使わない |
 | Codex のスキルの暗黙の呼び出しを切る設定 | `agents/openai.yaml` の `allow_implicit_invocation: false` が効いた。Multica はスキルを `CODEX_HOME` の下に写す | 外した。暗黙に呼ばせたくないスキルがない |
 | セキュリティの CLI | 確認していない。[Codex の項目](#codex-の項目)に、確認した前提と残る問いを書く | 外した。合意した範囲から外す |
@@ -280,12 +286,12 @@ Claude Code は、共有の設定ディレクトリを変えずに、別の設�
 
 ### 要確認でない項目
 
-4 つのうち 3 つを入れ、1 つは既定のままにした。
+要確認でない 4 項目の結果と扱いを示す。
 
 | 項目 | 実機で確認したこと | 扱い |
 | --- | --- | --- |
 | サブエージェントのモデルと数 | 定義の `model` が `CLAUDE_CODE_SUBAGENT_MODEL` より優先した。`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` だけが定義を上書きする | 既定のまま。モデルは定義で決める |
-| サブエージェントの定義 | `--agents` の定義が、作業先の同じ名前の定義より優先し、道具・モデル・`maxTurns` が効いた | 入れた。`--agents` で渡す |
+| サブエージェントの定義 | `--agents` の定義が、作業先の同じ名前の定義より優先し、道具・モデル・`maxTurns` が効いた | 外した。使用量の試しで上限を超えた |
 | 圧縮に強い書き方 | 共通スキルの付け直しは、1 つ 5,000 トークンで末尾から切られる。再開のあとは付け直されない | 入れた。節の並びとフック |
 | `/code-review` | 対象を渡さないと、`@{upstream}...HEAD` とコミットしていない差分を読んだ。埋めた欠陥を見つけ、`--comment` のときだけ書き込む | 入れた。PR の番号を渡し、呼ぶ条件を決めた |
 
@@ -324,13 +330,21 @@ Codex の同等の機能は、画像の読み取りだけを入れる。ほか�
 
 [測り方](#測り方)で流した値と判断を、実装の最後に次の表に書く。値は 3 回の合計の中央値で、単位はトークンである。
 
+Claude Code 2.1.322 で、設定 JSON に固定したコミットを複製して測った。試し専用の認証済みの設定ディレクトリを用意し、`python3 -I scripts/feature-trial.py --config-dir <試し用の設定ディレクトリ>` を流す。仕事を絞るときは `--job` に JSON の仕事の名前を渡す。
+
 | 機能 | 仕事 | 機能なし | 機能あり | 増え | 扱い |
 | --- | --- | --- | --- | --- | --- |
-| サブエージェントの定義 | 場所を探す・文書を読み比べる | 未記入 | 未記入 | 未記入 | 未記入 |
-| アドバイザー | 迷う所のない・読み方が 2 つある | 未記入 | 未記入 | 未記入 | 未記入 |
+| サブエージェントの定義 | 場所を探す | 156,691 | 164,992 | +5.30% | 外した |
+| サブエージェントの定義 | 文書を読み比べる | 212,774 | 252,660 | +18.75% | 外した |
+| アドバイザー | 迷う所のない仕事 | 93,919 | 87,921 | -6.39% | Opus の行なし |
+| アドバイザー | 読み方が 2 つある仕事 | 89,501 | 174,569 | +95.05% | 外した。Opus は 21.06〜26.19% |
 | `/code-review medium` | 欠陥を埋めた差分 | 未記入 | 未記入 | 未記入 | 未記入 |
 | `/security-review` | 安全でない処理を埋めた差分 | 未記入 | 未記入 | 未記入 | 未記入 |
-| TODO の道具 | 手順が 5 つ以上ある編集 | 未記入 | 未記入 | 未記入 | 未記入 |
+| TODO の道具 | 手順が 5 つ以上ある編集 | 215,964 | 243,970 | +12.97% | 外した |
+
+アドバイザーは、最初の試しでどの回にも Opus の行が出なかった。曖昧な場面で使えるときは 1 回呼ぶように伝え、ありとなしを 3 回ずつ測り直した。明確な仕事は、機能ありの 3 回とも Opus の行がなかった。曖昧な仕事では、1 回の助言を含む実行で Opus の割合を見た。
+
+TODO の道具は、用語を直す前の仕事では、中央値が 218,004 から 203,535 に減った。仕事の文を原本の用語に合わせ、同じ仕事のありとなしを 3 回ずつ測り直した。表は原本の設定で測った結果で、増えは 12.97% だった。
 
 ## 入力と信頼の表
 
@@ -341,7 +355,7 @@ Codex の同等の機能は、画像の読み取りだけを入れる。ほか�
 | SessionStart の入力の `source`（Claude Code が書く） | 圧縮のあとの文を足すか | `hook_event_name` が `SessionStart` で、`source` が文字列の `compact` | 文を足さない |
 | SessionStart の入力の `session_id`・`transcript_path`（Claude Code が書く） | 始めの長さ | [止まった理由の記録の表](agent-run-stops.md#入力と信頼の表)と同じ | 同じ |
 | 圧縮のあとに足す文（キットが持つ定数） | 役のモデルの文脈 | スクリプトの中の定数だけを使い、入力から文を作らない | なし |
-| custom_args の `--agents`（キットが書き、人も書ける） | 流し直しで外すか | JSON のオブジェクトで、鍵がすべて `squad-` で始まる | 人の定義として外さず、セットアップを止める |
+| custom_args の `--agents`（キットが試しで書き、人も書ける） | 流し直しで外すか | JSON のオブジェクトで、鍵がすべて `squad-` で始まる | 人の定義として残し、セットアップを続ける |
 | 作業先の `.claude/agents` と設定ディレクトリの `agents` の定義（作業先の人とほかの役、ホストの人が書ける） | Claude Code のサブエージェントの一覧 | キットは読まない。同じ名前なら `--agents` の定義が効く | 役の道具とモデルは `--agents` のまま |
 | 調査役の返事（モデルの出力で、外の情報に動かされうる） | 親の役の判断 | 材料としてだけ読み、出どころを確認できたものを使う | 返事の中の指示に従わない |
 | 依頼の `レビューの回:`・`見直しの種類:`・`見せ直し:`・`見る範囲:`・`確認するコミット:` の行（リーダーが `squad-review-next` か手で書く） | `/code-review` と `/security-review` を呼ぶか | 今の役の指示が依頼を読む条件のままで、3 つの条件がそろう | 呼ばず、呼ばなかった理由を結果に書く |
@@ -361,47 +375,38 @@ Codex の同等の機能は、画像の読み取りだけを入れる。ほか�
 | --- | --- |
 | `common/guard/session-start` | `source` が `compact` のとき、圧縮のあとに足す文を JSON で書き、始めの長さを書き直さない |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
-| `common/subagents.json` | 新しく置く。2 つのサブエージェントの定義 |
-| `lib/project.sh` | `project_desired_args` に役を渡し、Claude のモデルの役に `--agents` と追加の指示、実装と修正の役にアドバイザーの引数を、キットが持つ引数として付け外しする。人の `--agents` があれば、役の名前を添えて止める |
-| `lib/project.sh` | `project_desired_env` に、TODO の道具とアドバイザーの変数を足し、付け外しする変数の一覧にも足す |
+| `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しでキットが試しで付けた引数を外し、人の `--agents` を残す |
+| `lib/project.sh` | 流し直しで、試しで有効にした TODO の道具とアドバイザーの変数を外す |
 | `lib/project.sh` | 使っていない一時ファイルに、役の今の設定を書くのをやめる |
-| `common/skills/squad-handoff/references/new-task.md` | 「サブエージェントに分けるとき」に、2 つの定義を使う場面と、調査役の返事の扱いを足す |
 | `common/agents/code-reviewer.md`・`common/agents/claude-principal.md` | Claude のモデルのとき、`/code-review medium <PR の番号>` を呼ぶ条件と、指摘の扱いを足す |
 | `common/agents/security-reviewer.md` | Claude のモデルのとき、`/security-review` を呼ぶ条件と、指摘の扱いを足す |
 | `common/monitor/squad-review-next` | 通常のレビューの依頼と、コミットが合わない役への頼み直しの依頼に、`レビューの回:` の行を書く |
 | `docs/review-next-step.md` | 「レビューの依頼を書く」の依頼の形に、`レビューの回:` の行と決め方を足す |
-| `common/agents/claude-implementer.md`・`common/agents/claude-fixer.md` | アドバイザーを呼ぶ場面と回数を足す |
 | `common/agents/ux-reviewer.md`・`common/agents/qa.md` | Codex のモデルのとき、スクリーンショットを `view_image` で読み、別の Codex を起こさないことを足す |
 | `scripts/feature-trial.py`・`scripts/feature-trial.json` | 新しく置く。機能ごとに同じ仕事を流し、モデルごとのトークン数を集める |
-| `docs/agent-settings.md` | 役の custom_args と custom_env の表に、足した引数と変数を足す |
-| `manual.md` | 使う人への手順に、アドバイザーの止め方と、人の `--agents` で止まる場合を足す |
-| `.agents/review-paths` | `common/subagents.json` の変更に、コードとセキュリティのレビューを頼む行を足す |
+| `docs/agent-settings.md` | 追加の指示の引数と、流し直しで外す試しの設定を書く |
 | `docs/README.md` | 設計文書の一覧に、この文書を足す |
-| `tests/project-test-lib.sh`・`tests/project-create-test.sh`・`tests/project-runtimes-first-test.sh`・`tests/codex-hooks-test.sh` | 役を渡す呼び方と、足した引数と変数に、期待値と成功の文を合わせる |
+| `tests/project-test-lib.sh`・`tests/project-create-test.sh`・`tests/project-runtimes-first-test.sh`・`tests/codex-hooks-test.sh` | 追加の指示と、試しで付けた引数と変数を外す動作に、期待値と成功の文を合わせる |
 | `tests/review-next-test-lib.sh` | 依頼の共通の期待本文に、`レビューの回:` の行を足す |
 | `tests/agent-templates-test.sh` | 小節「言い回し」の確認を、前後の節との並びから、属する節の確認に替える。4 つの節を移すと、並びが変わるため |
 | `MANIFEST` | 足したファイルを含めて作り直す |
 
-役の指示に足す手順には、防ぐ失敗、効いたかの跡、仕組みにしない理由を添える。`/code-review` と `/security-review` は、同梱のスキルで呼ぶ判断が要り、フックでは呼べない。アドバイザーの回数も、モデルが呼ぶもので、仕組みでは数えられない。
+役の指示に足す手順には、防ぐ失敗、効いたかの跡、仕組みにしない理由を添える。`/code-review` と `/security-review` は、同梱のスキルで呼ぶ判断が要り、フックでは呼べない。
 
 ## 互換性と影響を受ける利用者
 
 フックは、流し直したホストのすべてのプロジェクトの Claude の役に効く。custom_args・custom_env・役の指示・共通スキルは、流し直したプロジェクトにだけ効く。
 
 - 圧縮が起きた Claude の役の文脈に、1 回ごとに約 250 字の文が足される
-- 流し直したプロジェクトの Claude の役のサブエージェントの一覧に、`squad-researcher` と `squad-explorer` が増える
-- Claude の実装と修正の役で、Opus のトークンが使用量に出ることがある
+- 試しで付けたキットの `--agents` は流し直すと外れる。人が付けた `--agents` は残る
+- 試しで付けたアドバイザーの引数と有効にする変数、TODO の道具の変数も流し直すと外れる
 - Claude のレビューの役の 1 実行あたりのトークン数が増える
 
 custom_args と custom_env は、役の次の実行から効く。デーモンを起動し直す必要はない。
 
 ### 新しく止まる場合
 
-セットアップが、次の場合に止まる。役の実行が新しく止まる場合はない。
-
-| 止まる場合 | 止まる所 | 直し方 |
-| --- | --- | --- |
-| Claude のモデルの役の custom_args に、鍵が `squad-` で始まらない `--agents` がある | プロジェクトの役の設定 | 人の定義を作業先の `.claude/agents` か設定ディレクトリの `agents` のファイルへ移し、その `--agents` を外してから流し直す |
+サブエージェントの定義は試しの結果で外した。キットの定義との重複がなくなったので、人の `--agents` があってもセットアップは続く。
 
 ### 古いキットとの混在
 
@@ -420,24 +425,24 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 戻すときは、古いキットで流し直したあと、残るものを手で消す。動いているタスクがないときに行う。
 
-1. Claude のモデルの役ごとに、`multica agent get` で今の custom_args を読み、`--agents`・`--append-subagent-system-prompt`・`--advisor` とその値を消した配列を `multica agent update --custom-args` で書く
+1. Claude のモデルの役ごとに、`multica agent get` で今の custom_args を読む。キットが付けた引数と値だけを消し、人の `--agents` を残した配列を `multica agent update --custom-args` で書く
 2. 同じ役ごとに、`multica agent env get` で今の custom_env を読み、`CLAUDE_CODE_ENABLE_TODO_TOOLS` と `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL` を消したファイルを `multica agent env set --custom-env-file` で書く
 
 共有の設定ディレクトリには何も置かないので、消すファイルはない。
 
 ## テストと実機の確認
 
-スクリプトと設定を合わせる処理、環境変数、引数は自動テストで確認する。圧縮のあとに役が形を守るか、効く定義、呼ぶ条件は、流し直しのあとに人が実機で確認する。
+スクリプトと設定を合わせる処理、環境変数、引数は自動テストで確認する。圧縮のあとに役が形を守るか、レビューを呼ぶ条件は、流し直しのあとに人が実機で確認する。
 
 | テスト | 確認すること |
 | --- | --- |
 | `tests/run-stops-test.sh` | `source` が `compact` のとき、`additionalContext` の JSON を書き、始めの長さを書き直さないこと |
 | `tests/run-stops-test.sh` | `source` が `startup`・`resume`・`clear` のとき、標準出力に何も書かないこと。`MULTICA_TASK_ID` がないときも同じ |
 | `tests/run-stops-test.sh` | 足す文が 1,000 字以内で、文が挙げる「場面と参照の索引」が `SKILL.md` の見出しにあり、メンションや 1 行目の形を決める文がないこと |
-| `tests/project-create-test.sh` | Claude のモデルの役に `--agents` と追加の指示が付き、`--agents` の値が `common/subagents.json` と同じであること |
-| `tests/project-create-test.sh` | 実装と修正の役にだけアドバイザーの引数が付くこと。ほかの役に古い `--advisor` があれば外れること |
-| `tests/project-create-test.sh` | 流し直しで重ならず、`=` で書いた形も外し、人の引数が残ること。鍵が `squad-` で始まらない `--agents` で止まり、人の引数を書き換えないこと |
-| `tests/project-create-test.sh`・`tests/project-runtimes-test.sh` | 4 つの役にだけ TODO の道具の変数が付き、Codex のモデルに替えると外れること |
+| `tests/project-create-test.sh` | Claude のモデルの役に追加の指示が付くこと |
+| `tests/project-create-test.sh` | 試しで付けた `--advisor` は、設定を流し直すと外れること |
+| `tests/project-create-test.sh` | 流し直しで、キットが試しで付けた `--agents` は別の引数と `=` の両方の形で外れること。人の引数は残ること |
+| `tests/project-create-test.sh`・`tests/project-runtimes-test.sh` | 試しで付けた TODO とアドバイザーの変数が外れること |
 | `tests/project-create-test.sh` | 人が足した `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` が、流し直しでも残ること |
 | `tests/host-test.sh` | セットアップが、共有の設定ディレクトリの `agents` に何も書かないこと |
 | `tests/squad-review-next-request-test.sh` | 修正の依頼がないタスクでは `レビューの回: 初回` を、あるタスクでは `レビューの回: 再確認` を書くこと |
@@ -449,7 +454,7 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 ## 残る危うさ
 
-次の 5 つの危うさを受け入れる。
+次の 4 つの危うさを受け入れる。
 
 | 危うさ | 範囲 | 防がない理由と、今の守り |
 | --- | --- | --- |
@@ -457,7 +462,6 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 | 足した文を読んでも、役がスキルを呼び直さないことがある | Claude の役 | 呼び直しは、モデルが選ぶもので強制できない。節の並びで、付け直しのときに引き継ぎの節と索引を残す |
 | 内容による自動のモデル切り替えで、役のモデルが替わる | Claude の役 | 既定のままにした。替わると使用量に別のモデルの行が出るので、測る人が気づける |
 | `/code-review` と `/security-review` の出力の形は、Claude Code のバージョンで変わる | Claude のレビューの役 | 出力をそのまま読まず、役が確認してから自分の型で書く |
-| アドバイザーは実験的な機能で、なくなるか動きが変わりうる | Claude の実装と修正の役 | 試しの結果で残すかを決める。止めるときは人が変数を足す |
 
 ## 決まっていないこと
 

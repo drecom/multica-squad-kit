@@ -113,15 +113,13 @@ AGENTS.md の自動の読み込みは入れない。役は、今と同じく、�
 
 ## Claude のモデルの役の環境変数
 
-設定のキーにない 3 つは、custom_env で渡す。今の `CLAUDE_CONFIG_DIR` などと同じく、Claude のモデルの役にだけ付け、流し直しで付け外しする。TODO とアドバイザーの変数も、表の対象の役に合わせて付け外しする。
+設定のキーにない 3 つは、custom_env で渡す。今の `CLAUDE_CONFIG_DIR` などと同じく、Claude のモデルの役にだけ付け、流し直しで付け外しする。
 
 | 変数 | 値 | 効くこと |
 | --- | --- | --- |
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | `1` | Bash を裏で動かせなくなり、サブエージェントは終わるまで待つ |
 | `CLAUDE_CODE_DISABLE_CRON` | `1` | 定期実行の道具と、`loop` のスキルが消える |
 | `DISABLE_AUTOUPDATER` | `1` | 実行の中で、Claude Code が自分を更新しない |
-| `CLAUDE_CODE_ENABLE_TODO_TOOLS` | `1` | Claude のモデルの設計・実装・修正・最上位の役で、TODO の道具を有効にする |
-| `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL` | `1` | Claude の実装・修正の役で、アドバイザーを有効にする |
 
 利用枠の見張りの役が Claude の設定ディレクトリを使うときも、`DISABLE_AUTOUPDATER` を足す。今 `CLAUDE_CONFIG_DIR` を足す条件と同じにする。
 
@@ -145,11 +143,9 @@ Claude Code のバージョンは、人間が組織の手順で入れたバー�
 
 | 対象 | 引数 | 効くこと |
 | --- | --- | --- |
-| Claude のモデルの役 | `--agents` と `common/subagents.json` の定義 | 読み取り専用の調査役と探索役を使えるようにする |
 | Claude のモデルの役 | `--append-subagent-system-prompt` と追加の指示 | サブエージェントの返し方を、役の実行ごとに渡す |
-| Claude の実装・修正の役 | `--advisor claude-opus-5-5` | アドバイザーのモデルを指定する |
 
-操作の手順は、[アドバイザーを止める](../manual.md#アドバイザーを止める)と[設定のために新しく止まる場合](../manual.md#設定のために新しく止まる場合)を参照。
+キットが試しで付けたサブエージェントの定義やアドバイザーの引数は、流し直しで外す。TODO とアドバイザーを有効にする変数も外す。人が付けた `--agents` と、アドバイザーを止める変数は残す。
 
 ## Codex の設定
 

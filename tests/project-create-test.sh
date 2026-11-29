@@ -18,23 +18,13 @@ echo 'PASS progress: 17役のID準備・指示設定・公開を0から順に表
 grep -qE "^✔ .*  \+17 エージェント  \+1 スクワッド\$" "$test_dir/out"
 [[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 18 ]]
 jq -es 'all(.[]|select(.name|startswith("demo-")); .permission_mode=="public_to" and (.instructions|contains("squad-a")) and (.instructions|contains("agent-demo-orchestrator-owner")) and (.instructions|contains("{{")|not))' "$TEST_DB"/agents/*.json >/dev/null
-jq -e 'keys==["squad-explorer","squad-researcher"] and
- (.["squad-explorer"] | .model=="haiku" and .tools==["Read","Grep","Glob"] and .maxTurns==30 and (.description|length>0) and (.prompt|length>0))' "$root/common/subagents.json" >/dev/null
-jq -e '.["squad-researcher"] | .model=="sonnet" and .tools==["Read","Grep","Glob","WebFetch","WebSearch"] and .maxTurns==30 and (.description|length>0) and (.prompt|length>0)' "$root/common/subagents.json" >/dev/null
-jq -es --slurpfile definitions "$root/common/subagents.json" --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
+jq -es --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
  all(.[]|select(.name|startswith("demo-"));
-  (.name|ltrimstr("demo-")|rtrimstr("-owner")) as $role |
-  .custom_args==(if (.model|startswith("claude-")) then claude_args($role; $definitions[0]) else codex_args($g) end))' "$TEST_DB"/agents/*.json >/dev/null
-for envfile in "$TEST_DB"/env/agent-demo-*-owner.json; do
- role=${envfile##*/agent-demo-}; role=${role%-owner.json}
- todo=null advisor=null
- case $role in designer|claude-implementer|claude-fixer|claude-principal) todo='"1"' ;; esac
- case $role in claude-implementer|claude-fixer) advisor='"1"' ;; esac
- jq -e --argjson todo "$todo" --argjson advisor "$advisor" '
-  .CLAUDE_CODE_ENABLE_TODO_TOOLS==$todo and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==$advisor and
-  .CLAUDE_CODE_SUBAGENT_MODEL==null' "$envfile" >/dev/null
-done
-echo 'PASS Claude settings: 定義と追加の指示は Claude の役に付き、TODO とアドバイザーは対象の役だけに付く'
+  .custom_args==(if (.model|startswith("claude-")) then claude_args else codex_args($g) end))' "$TEST_DB"/agents/*.json >/dev/null
+jq -es 'all(.[]; .CLAUDE_CODE_ENABLE_TODO_TOOLS==null and
+ .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null and
+ .CLAUDE_CODE_SUBAGENT_MODEL==null)' "$TEST_DB"/env/agent-demo-*-owner.json >/dev/null
+echo 'PASS Claude settings: 追加の指示は Claude の役に付き、試しで外した変数は付かない'
 printf 'example/project\nexample/second\nexample/third\n' >"$test_dir/expected-repos"
 cmp "$test_dir/expected-repos" "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
 jq -e 'length==3 and .[1].resource_ref.url=="git@github.com:EXAMPLE/SECOND.git" and .[2].resource_ref.url=="https://github.com/example/third"' "$TEST_DB/resources.json" >/dev/null
@@ -122,15 +112,15 @@ jq '.custom_args=["--claude-extra","--enable=shell_snapshot","--enable","shell_s
 mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-orchestrator-owner.json"
 jq '.+{CLAUDE_CODE_ENABLE_TODO_TOOLS:"1",CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL:"1"}' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-orchestrator-owner.json"
-jq '.+{CLAUDE_CODE_DISABLE_ADVISOR_TOOL:"1",CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL:"0"}' "$TEST_DB/env/agent-demo-claude-fixer-owner.json" >"$TEST_DB/new"
+jq '.+{CLAUDE_CODE_DISABLE_ADVISOR_TOOL:"1",CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL:"0",CLAUDE_CODE_ENABLE_TODO_TOOLS:"1"}' "$TEST_DB/env/agent-demo-claude-fixer-owner.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-claude-fixer-owner.json"
 : >"$TEST_DB/calls"
 run
 jq -e --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF"'.custom_args==(["--keep","value","--agents={\"personal\":{}}","--enable","shell_tool","--enable=unified_exec","-c","other=true","-c","features.shell_snapshot_extra=true","-c","project_doc_max_bytes_extra=1","-c","hooks_extra=1"]+codex_args($g))' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-jq -e --slurpfile definitions "$root/common/subagents.json" "$CLAUDE_ARGS_DEF"'
- .custom_args==(["--claude-extra","--other","value","-c","allow_login_shell_other=true"]+claude_args("orchestrator"; $definitions[0]))' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
+jq -e "$CLAUDE_ARGS_DEF"'
+ .custom_args==(["--claude-extra","--other","value","-c","allow_login_shell_other=true"]+claude_args)' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.CLAUDE_CODE_ENABLE_TODO_TOOLS==null and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
-jq -e '.CLAUDE_CODE_DISABLE_ADVISOR_TOOL=="1" and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL=="1"' "$TEST_DB/env/agent-demo-claude-fixer-owner.json" >/dev/null
+jq -e '.CLAUDE_CODE_DISABLE_ADVISOR_TOOL=="1" and .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null and .CLAUDE_CODE_ENABLE_TODO_TOOLS==null' "$TEST_DB/env/agent-demo-claude-fixer-owner.json" >/dev/null
 [[ $(jq -s '[.[]|select(.[0:2]==["agent","update"])]|length' "$TEST_DB/calls") == 2 ]]
 jq -e '.mcp_config=={}' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.mcp_config==null' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
@@ -142,34 +132,12 @@ echo 'PASS Claude settings: 古いキットの両形式の引数と対象外の�
 
 agent_file=$TEST_DB/agents/agent-demo-designer-owner.json
 cp "$agent_file" "$test_dir/agent-before"
-jq '.custom_args=["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}"]' "$test_dir/agent-before" >"$agent_file"
-cp "$agent_file" "$test_dir/agent-with-human-args"
-: >"$TEST_DB/calls"
-deny
-grep -Fq -- '--agents に人の定義があります。' "$test_dir/err"
-grep -Fq -- '追加の引数を確認できませんでした: demo-designer-owner' "$test_dir/err"
-cmp "$agent_file" "$test_dir/agent-with-human-args"
-jq -es 'all(.[]; .[0:2]!=["agent","create"] and .[0:2]!=["agent","update"] and .[0:3]!=["agent","env","set"])' "$TEST_DB/calls" >/dev/null
+jq '.custom_args=["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}","--agents={\"squad-legacy\":{}}"]' "$test_dir/agent-before" >"$agent_file"
+run
+jq -e "$CLAUDE_ARGS_DEF"'
+ .custom_args==(["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}"]+claude_args)' "$agent_file" >/dev/null
 cp "$test_dir/agent-before" "$agent_file"
-echo 'PASS custom args: 人の --agents がある場合は、役の引数と環境を書く前に止まる'
-(
- source "$root/lib/project.sh"
- agent_home=$TEMPLATE_AGENT_HOME
- for human_args in '["--agents=[]"]' '["--agents=./private-agents.json"]' '["--agents"]'; do
-  if project_desired_args designer claude-opus-5-5 <<<"$human_args" >"$test_dir/args" 2>"$test_dir/args-err"; then
-   echo "人の --agents を受け付けました: $human_args" >&2
-   exit 1
-  fi
-  grep -Fq -- '--agents に人の定義があります。' "$test_dir/args-err"
-  [[ ! -s $test_dir/args ]]
- done
- if project_desired_args designer gpt-6.2-sol claude-opus-5-5 <<<'["--agents","{\"personal\":{}}"]' >"$test_dir/args" 2>"$test_dir/args-err"; then
-  echo 'Claude から Codex への切り替えで人の --agents を受け付けました' >&2
-  exit 1
- fi
- grep -Fq -- '--agents に人の定義があります。' "$test_dir/args-err"
-)
-echo 'PASS custom args: オブジェクト以外、JSON でない値、値なしの --agents を拒み、Claude からの切り替えでも人の定義を検出する'
+echo 'PASS custom args: Claude の役でも人の --agents を保ち、古いキットの定義だけ外す'
 
 jq '.model="old" | .instructions="old"' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
 jq '.ZDOTDIR="old" | .CLAUDE_ENV_FILE="old"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"

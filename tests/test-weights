@@ -26,6 +26,7 @@ tests/doc-compare-test.sh 9
 tests/error-marks-test.sh 5
 tests/extensions-key-file-test.sh 2
 tests/extensions-test.sh 2
+tests/feature-trial-test.sh 3
 tests/gh-test.sh 19
 tests/guard-check-test.sh 14
 tests/guard-git-test.sh 3

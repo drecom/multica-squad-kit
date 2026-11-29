@@ -322,7 +322,10 @@ EOF
 				grep -qxF '## 同梱のコードレビュー' "$test_dir/$scenario/$role" ;;
 			claude-implementer|claude-fixer)
 				grep -q '^model: claude-' "$test_dir/filtered"
-				grep -qxF '## アドバイザー' "$test_dir/$scenario/$role" ;;
+				if grep -qxF '## アドバイザー' "$test_dir/$scenario/$role"; then
+					printf '%s\n' '外したアドバイザーの指示が残っています' >&2
+					exit 1
+				fi ;;
 		esac
 	done
 	for config in squad autopilots; do
