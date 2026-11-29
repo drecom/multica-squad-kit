@@ -128,6 +128,10 @@ macOS の PR の CI で流すファイルは、1 本 150 秒以下にする。�
 
 分けるのは、host-order の 3 本と `host-order-setup`（275 秒）、`project-runtimes`（243 秒）、`project-create`（238 秒）である。host-order は、落ちた試行で 450 秒の時間切れを 8 回出したので、3 本を 9 本にする。
 
+host-order の new-hang の行は、表 `tests/fixtures/host-update-order-pre-release.tsv` に分け、`tests/host-order-3-pre-release-test.sh` が流す。ほかの行の表は、9 本で分ける。
+
+分けたファイルの重みは、まず手元の macOS の秒数を書く。`check.yml` を変えたあと、macOS の PR の CI の `==== PASS` の行の秒数で直す。
+
 `setup-runtimes-both-changes`（237 秒）は、同じ文書の「セットアップを何回も流すファイル」の例外のまま分けない。見張りの一族で 150 秒を超える `squad-usage-check` と `squad-review-next-decide-control` は、Ubuntu だけで流すので分けない。
 
 ## 仕分けの結果
