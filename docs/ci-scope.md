@@ -32,7 +32,8 @@ PR の Checks は、入力だけで結果が決まるテストだけを流す。
 | --- | --- |
 | 構文の検査と、MANIFEST が中身と合うこと | macOS のシャード 1 |
 | Release の配布物を組み立てられること | `assets` の仕事 |
-| 公開してよい中身だけであること | `content` の仕事 |
+| UUID が混じらないこと | `content` の仕事（`--public`） |
+| シンボリックリンクがないこと | `content` の仕事（`--public`） |
 | 残すテストのすべてが Ubuntu 24.04 で通ること | Ubuntu の `scripts` の仕事 |
 | 残すテストのうち、見張りの一族を除くものが macOS で通ること | macOS の `scripts` の仕事 |
 | 同じコミットは、何回流しても同じ結果になること | 上のすべて |
@@ -42,10 +43,25 @@ PR の Checks は、入力だけで結果が決まるテストだけを流す。
 | 保証しないこと | 代わりに確認する所 |
 | --- | --- |
 | 本物の端末、本物の時計、プロセスの時機に依る動作 | 出す前の確認 |
+| 非公開の語が混じらないこと | main の `Private terms`。PR の `content` は語の一覧を読まない |
 | 見張りの一族が macOS の bash 3.2 で通ること | 出す前の確認 |
 | 移したテストが Ubuntu で通ること | なし |
 | VM の実機と外部のサービスでの動作 | `CONTRIBUTING.md` の「バージョンを出す前に VM で確認する」 |
 | テストを消した、リポジトリの中の道具の動作 | なし。消したテストは[仕分けの結果](#仕分けの結果)の一覧で読める |
+
+## 入力と信頼の表
+
+PR の作者が書ける入力は、PR の CI の検査で形を確認し、最後は人間がマージで判断する。秘密の語の一覧だけは、main の実行でしか読めない。
+
+| 入力（誰が書いた何か） | 読むところ | 信頼する条件 | 合わないとき |
+| --- | --- | --- | --- |
+| `check.yml` などのワークフロー（PR の作者。エージェントも書ける） | PR の CI と main の push の実行 | `tests/workflow-rules-test.sh` が、`needs`・上限・流し直しがないこと・SHA の固定・権限を確認して通る。Secret を読むジョブは main でしか始まらない | テストが落ち、`checks-passed` が通らずマージできない。PR の実行は Environment を使えず、ジョブが始まらない |
+| `release-assets.yml`（PR の作者） | タグの push の実行 | `tests/release-workflow-test.sh` が、checkout ごとに `persist-credentials: false` か、理由のコメントのある `true` かを確認する | テストが落ち、`checks-passed` が通らない |
+| 移すテストの一覧 `tests/pre-release-tests`（PR の作者） | PR の CI の `tests/run.sh`、手元の `tests/pre-release.sh` | 1 語目が `all` か `macos` で、glob が `tests/` で始まり、ファイルに当たる。`macos` の行は見張りの一族の 2 つの glob だけで、`all` の行は `-pre-release-test.sh` か[仕分けの一覧](ci-scope-list.tsv)の移すのファイルだけ | 読み込みで終了 2 になり、テストを流さない。中身の決まりに合わなければ `tests/test-runner-test.sh` が落ちる |
+| 重みの一覧 `tests/test-weights`（PR の作者） | `tests/run.sh` のシャードの分け方 | 条件を置かない。重みはシャードの分け方だけを変え、全シャードで流すファイルは変えない | 一覧にないファイルは 30 秒として扱う。ないファイルの行は終了 2 で止まる |
+| 秘密の語の一覧（管理者の人間が Environment `private-terms` の Secret に書く） | main の `Private terms` の実行 | 実行の ref が main である。PR の `content` は一覧を読まない | PR とほかのブランチの実行は、ジョブが始まらない |
+
+PR の作者は、一覧とそれを確認するテストを同じ PR で変えられる。そのため、一覧とワークフローの差分は、人間がマージの前に読む。権限と秘密の扱いの詳細は、[supply-chain.md](supply-chain.md) に書く。
 
 ## 仕分けの基準
 
@@ -73,6 +89,11 @@ PR の Checks は、入力だけで結果が決まるテストだけを流す。
 
 `tests/terminal-stub.sh` と `tests/clock-stub.sh` は、本物の端末と時計を置き換えるので要因に数えない。発火させない見張りの上限（`TEST_LIMIT` など）も数えない。
 
+テストがコードに渡す実の期限は、補助のファイルまでたどり、発火させるかで分けて数える。
+
+- 発火させない期限は、スタブがすぐ応えるケースに渡す。10 秒より狭い期限を渡すと時計の要因に数え、コードの既定（30 秒）にして要因を除く
+- 発火させる期限は、止める前に子がしたこと（呼び出しの記録など）を確認するとき、時機の要因に数えて移す
+
 ### 仕分けの流れ
 
 ファイルごとに、(a)、(b)、要因の順に見る。3 つの結果で、残す・移す・消すが決まる。
@@ -94,6 +115,7 @@ flowchart TD
 - 残すファイルの中の移すケースは、新しいファイル `tests/<元の名前>-pre-release-test.sh` へ移す
 - 移すファイルの中の要因のないケースは、新しいファイルへ分けて PR の CI に残す
 - 消すケースは、そのファイルから消す
+- 直すケースは、テストの書き方を変えて要因を除き、そのファイルに残す
 
 移すファイルから残すケースは、次の 3 つである。
 
@@ -130,7 +152,9 @@ macOS の PR の CI で流すファイルは、1 本 150 秒以下にする。�
 
 host-order の new-hang の行は、表 `tests/fixtures/host-update-order-pre-release.tsv` に分け、`tests/host-order-3-pre-release-test.sh` が流す。ほかの行の表は、9 本で分ける。
 
-分けたファイルの重みは、まず手元の macOS の秒数を書く。`check.yml` を変えたあと、macOS の PR の CI の `==== PASS` の行の秒数で直す。
+分けたファイルは、CI の秒数で 150 秒以下にする。手元の Mac は CI より最大 1.3 倍速いので、行の数でなく手元の秒数で分け、1 本 115 秒以下を目安にする。
+
+分けたファイルの重みは、まず手元の macOS の秒数を書く。`check.yml` を変えたあと、macOS の PR の CI の `==== PASS` の行の秒数で直す。CI で 150 秒を超えたファイルは、重みを直すだけで済ませず、分け直す。
 
 `setup-runtimes-both-changes`（237 秒）は、同じ文書の「セットアップを何回も流すファイル」の例外のまま分けない。見張りの一族で 150 秒を超える `squad-usage-check` と `squad-review-next-decide-control` は、Ubuntu だけで流すので分けない。
 
@@ -156,7 +180,7 @@ host-order の new-hang の行は、表 `tests/fixtures/host-update-order-pre-re
 | 移す | 9 | 329 |
 | 消す | 17 | 309 |
 
-重みは、`tests/test-weights` の macOS の CI の秒数である。残すファイルのうち、ケースを移すものが 13 本、ケースを消すものが 11 本ある。
+重みは、`tests/test-weights` の macOS の CI の秒数である。残すファイルのうち、ケースを移すものが 14 本、消すものが 11 本、直すものが 6 本ある。
 
 ## 時間切れでない失敗の分け方
 
@@ -231,14 +255,19 @@ macos tests/pr-link-no-integration-test.sh
 
 一覧の 1 語目が `all` と `macos` のどちらでもないか、glob に当たるファイルがないときは、`tests/run.sh` は流さずに終了 2 で止まる。一覧の誤りで、テストを黙って飛ばさないため。
 
+glob は、`tests/` で始まる形だけを受ける。`./tests/` など違う表記の行も、終了 2 で止まる。ファイルとの比べ方を 1 つの表記にそろえ、外したつもりのファイルを流さないため。
+
 一覧を読む処理は、`tests/run.sh` と `tests/pre-release.sh` が共有する `tests/pre-release-list.sh` に置く。`tests/run.sh` の冒頭のコメントも、この選び方に合わせる。
 
 ### 流し方
 
-`tests/pre-release.sh` は、macOS だけで動き、ほかの OS では終了 2 で止まる。次の 2 つを順に流し、どちらかが落ちれば落ちる。
+`tests/pre-release.sh` は、macOS だけで動き、ほかの OS では終了 2 で止まる。どのファイルも 1 回だけ流すよう、次の 3 つに分けて順に流し、どれかが落ちれば落ちる。
 
-1. `all` の行のファイルを、`SQUAD_KIT_TEST_JOBS=1` で流す。端末と時計のテストに、負荷を掛けないため
-2. `macos` の行のファイルを、既定の並列数で流す。`bash` を `/bin/bash` へのリンクにした一時のディレクトリを `PATH` の先頭に置き、bash 3.2 で流す
+1. `all` の行だけに当たるファイルを、`SQUAD_KIT_TEST_JOBS=1` で流す。端末と時計のテストに、負荷を掛けないため
+2. `all` と `macos` の両方に当たるファイルを、`SQUAD_KIT_TEST_JOBS=1` と bash 3.2 で流す
+3. `macos` の行だけに当たるファイルを、既定の並列数と bash 3.2 で流す
+
+bash 3.2 で流すときは、`bash` を `/bin/bash` へのリンクにした一時のディレクトリを `PATH` の先頭に置く。
 
 人間は、`scripts/release.sh` の前に流し、結果をバージョンを上げる PR の確認の節に書く。手順は、`CONTRIBUTING.md` の「バージョンを出す前に VM で確認する」の前に、新しい節で置く。
 
@@ -274,20 +303,25 @@ macos tests/pr-link-no-integration-test.sh
 
 新しい仕組みは、要因のないテストで守る。10 分と 20 回の結果は、実装のあとに実測する。
 
-- `tests/test-runner-test.sh`: 一覧で外すこと、`macos` を Darwin だけで外すこと、一覧の誤りで終了 2 になること。OS は `uname` のスタブで切り替える
+- `tests/test-runner-test.sh`: 一覧で外すこと、`macos` を Darwin だけで外すこと、一覧の誤りと `./tests/` の表記で終了 2 になること、本物の一覧が[入力と信頼の表](#入力と信頼の表)の中身の決まりに合うこと。OS は `uname` のスタブで切り替える
+- `tests/release-workflow-test.sh`: checkout が複数でも、checkout ごとに `persist-credentials` を確認すること
+- `tests/run-stops-test.sh`: 記録の月を `date` で決めず、フックが書いたファイルから読むこと
 - `tests/workflow-rules-test.sh`: `checks-passed` の `needs` がほかのすべての仕事であること、macOS と Ubuntu の仕事があること、`timeout-minutes` が 15 以下で `continue-on-error` がないこと、450 秒を延ばす設定と流し直しの手順がないこと
-- `tests/pre-release-test.sh`（新しい）: Darwin でないとき終了 2 になること、2 つの手順の並列数と `PATH` の bash。中で流すテストはスタブにする
+- `tests/pre-release-test.sh`（新しい）: Darwin でないとき終了 2 になること、3 つの手順の並列数と `PATH` の bash、どのファイルも 1 回だけ流すこと。中で流すテストはスタブにする
 
 実測は、次の 2 つである。
 
 1. 同じコミットで、人間が `gh run rerun` を 1 回ずつ 20 回流す。ほかの macOS の実行がないときに流し、試行ごとの結論と時間を `gh run view --attempt` で記録する
-2. 手元で、引数なしの `tests/run.sh` を `SQUAD_KIT_TEST_JOBS` が 1・4・16 の 3 回流す
+2. 手元の Mac で、PR の対象のファイル（`all` の行に当たらないすべて）を引数で渡し、`SQUAD_KIT_TEST_JOBS` が 1・4・16 の 3 回流す。並列数ごとに、全シャードの `done` の行のファイル名の和集合が PR の対象と一致することを照らす
+
+引数なしの実行は、macOS では見張りの一族を外すので、Ubuntu だけで流すファイルが漏れる。そのため、2 は引数で渡す。
 
 ## 残る危うさ
 
 - macOS の同時 5 つの上限は、アカウント全体で数える。ほかの PR の実行と重なると、待ちで 10 分を超える
 - 見張りの一族の bash 3.2 での壊れは、PR の CI で止まらず、出す前の確認まで残る
 - 出す前の確認は、人間が流す。流し忘れると、移したテストの守りが抜ける
+- 移すテストの一覧と、それを確認するテストは、同じ PR で変えられる。外すファイルを足す差分は、マージの前の人間の判断でしか止まらない
 - 移したテストは、Ubuntu ではどこでも流れない
 - 新しいテストが揺れの要因を持つことは、機械では止まらない。レビューと作業別のルールで止める
 - 手元の 16 並列では、150 秒に近いファイルが 450 秒に近づくことがある
