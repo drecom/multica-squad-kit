@@ -150,7 +150,7 @@ python3 -I -B tests/leader-eval/leader_eval.py picks <場面のディレクト�
 
 ## テスト
 
-テスト `tests/leader-eval-picks-test.sh` は、`claude` と `codex` を起動せず、`python3` と `jq` だけで流す。`tests/run.sh` が `tests/*-test.sh` として拾い、CI の macOS と Ubuntu で流れる。
+削除前の `tests/leader-eval-picks-test.sh` は、`claude` と `codex` を起動せず、`python3` と `jq` だけで流した。このテストは、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した。
 
 テストは、本物の場面を一時ディレクトリへ写し、写しの `cli.json` を `jq` で変えて `picks` を流す。リポジトリの場面は書き換えない。一時ディレクトリは、ほかのテストと同じくリポジトリの `tmp/` の下に作り、終わったら消す。
 
@@ -172,7 +172,7 @@ python3 -I -B tests/leader-eval/leader_eval.py picks <場面のディレクト�
 
 合成の場面は、テストの中で `scene.md` と `cli.json` を書いて作る。今の場面に、`planner`・`designer`・`implement` の欠けを作れる見本が足りないので、工程ごとの欠けも合成の場面で 1 件ずつ確認する。それぞれ、見本がないと欠けの行が出て、見本を置くと終了コード 0 になることを見る。
 
-テストの重みは、場面の確認（`tests/leader-eval-test.sh` の 30）より軽く、`tests/test-weights` に 5 で置く。
+削除前の `tests/test-weights` では、場面の確認が 88 秒で、回す先の確認が 7 秒だった。
 
 ## 残る危うさ
 
@@ -191,5 +191,5 @@ ID の部分の読み方は、今の場面の式の形（`mention://agent/` の�
 | 例外をテストの中に一覧で書く | 採らない | 場面と例外が離れ、場面の ID を変えたときに一覧が古くなりやすい |
 | keep-3 に implement の pick の見本を足し、例外をなくす | 採らない | 手順は `pr_url` がないとき pick を流さないので、手順にない応答を見本に置くことになる。評価の入力も変わる |
 | 確認を `tests/leader-eval/run.sh` の流す前にも入れる | 採らない | CI で落とせば足り、評価の仕組みを変えない範囲に留めるため |
-| 確認を `tests/leader-eval-test.sh` に足す | 採らない | このテストは 700 行を超え、CI の重みも大きい。別のファイルにすれば、CI の分け方で別の組に回せる |
+| 確認を削除前の `tests/leader-eval-test.sh` に足す | 採らない | このテストは 700 行を超え、CI の重みも大きい。別のファイルにすれば、CI の分け方で別の組に回せる |
 | `[採点]` の文からも回し先を読む | 採らない | 文は機械で読めず、読み違えが誤った欠けを出す |

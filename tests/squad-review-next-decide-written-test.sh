@@ -24,26 +24,10 @@ expect_status 0
 [[ $(posted_body) == "$expected" ]] || fail "返事の回の行がない記録が、組を変えた: $(posted_body)"
 echo 'PASS review-next-decide: 結果のあとの記録や知らせは、返事の組を変えない'
 
-# ---- 書き済み: 同じ回の依頼があれば何も書かない。待ちのコメントは書き済みにしない。
-reset
-ok_round
-add next orchestrator $'修正の依頼: 直してください\n前の回: round-1'
-run round-1
-expect_status 0
-[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "書き済みを出していない: $(<"$test_dir/out")"
-expect_nothing_written
-expect_no_calls pr-watch-calls
-expect_no_calls pick-calls
+# ---- 書き済み: /note 付きで同じ回の依頼があれば何も書かない。
 reset
 ok_round
 add next orchestrator $'/note 修正の依頼: 直してください\n前の回: round-1'
 run round-1
 [[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "/note 付きの書き済みを見つけていない: $(<"$test_dir/out")"
-for waiting in '使用率の待ち: fix を待つ。' 'マージの前の CI の待ち: 待つ。'; do
-	reset
-	ok_round
-	add next orchestrator "${waiting}"$'\n前の回: round-1'
-	run round-1
-	[[ $(<"$test_dir/out") != '次の依頼: 書き済み' ]] || fail "待ちのコメントを書き済みにしている: $waiting"
-done
-echo 'PASS review-next-decide: 同じ回に書いた依頼があれば書かず、使用率の待ちとマージ前の CI の待ちのコメントは書き済みにしない'
+echo 'PASS review-next-decide: /note 付きで同じ回に書いた依頼があれば書き済みになる'

@@ -340,7 +340,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 | 検査のスクリプトを書き換えた同じリポジトリの PR に一覧が渡らない | 下の一覧が渡らないことの確認用の PR | 手順 1 のあと |
 | 秘密の語をマージの直後に見つける | [検出の時点](#検出の時点)、`workflow-rules-test.sh` のきっかけの確認、main の `Private terms` の実行 | CI と、最初のマージのあと |
 | 認証を残す checkout がなく、例外に理由がある | `workflow-rules-test.sh` | CI |
-| 検出が PR と定期の両方で動き、画面で見える | `action-advisories-test.sh`、下の検出の確認用の PR、手順 6 の確認の方法 | CI、手順 6 のあと |
+| 検出が PR と定期の両方で動き、画面で見える | 下の検出の確認用の PR、手順 6 の確認の方法 | 手順 6 のあと |
 
 一覧が渡らないことの確認用の PR は、同じリポジトリのブランチで、次の 2 つの変更を入れて作る。どちらも値ではなく長さだけを出し、マージせずに閉じ、ブランチを消す。
 
@@ -363,7 +363,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 
 `.github/workflows/advisory-probe.yml` は手で流さないので、アクションは動かない。
 
-SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2 --jq .sha` と `v4.1.3` で読み直し、表と合うことを見る。勧告は `gh api -X GET /advisories -f ecosystem=actions -f affects=actions/download-artifact@4.1.2 --jq '.[].ghsa_id'` が `GHSA-cxww-7g56-2vh6` を返し、`@4.1.3` が空を返すことで見る。`action-advisories-test.sh` は、この 2 つの応答の写しで、同じ検出と非検出を CI で確認する。
+SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2 --jq .sha` と `v4.1.3` で読み直し、表と合うことを見る。勧告は `gh api -X GET /advisories -f ecosystem=actions -f affects=actions/download-artifact@4.1.2 --jq '.[].ghsa_id'` が `GHSA-cxww-7g56-2vh6` を返し、`@4.1.3` が空を返すことで見る。この 2 つの応答の写しを使うテストは、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した。
 
 ## 残る危うさ
 

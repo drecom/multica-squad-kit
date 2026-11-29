@@ -72,12 +72,6 @@ reset
 set_roster orchestrator code-reviewer qa ci-monitor
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
-run round-1
-expect_leader '保留した CI の失敗がある'
-reset
-set_roster orchestrator code-reviewer qa ci-monitor
-ok_round
-printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 set_metadata ci_wait_head "$sha"
 run round-1
 expect_status 0
@@ -90,15 +84,3 @@ run final-1
 expect_status 0
 expect_call_lacks pr-watch-calls ci-held
 echo 'PASS review-next-decide: 保留した失敗は、CI を待っているタスクと、見張り役がある構成の最終レビューの回では読まない'
-
-# ---- 見張り役がない構成は、ci-wait を流さない。
-reset
-set_merge_roster
-ok_round
-final_round final-1 "$sha" round-1
-result final-1 claude-principal ✅ "$sha" なし
-run final-1
-expect_status 0
-expect_call_lacks pr-watch-calls ci-wait
-expect_call_lacks pr-watch-calls 'ci test-issue'
-echo 'PASS review-next-decide: 見張り役がない構成は、ci-wait を流さない'

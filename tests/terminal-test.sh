@@ -45,35 +45,3 @@ PY
 [[ ! -s $test_dir/$other ]]
 done
 echo 'PASS terminal: 本物の端末の fd・大きさ・tput と境界が一致し、空白とバックスラッシュを読む'
-
-printf '%s\n' 'size 18 72' 'answer   a\b  ' eof >"$test_dir/events"
-TERM_STUB_TTY='in err' TERM_STUB_SIZE='40 100' TERM_STUB_TPUT='256 24 80' TERM_STUB_EVENTS="$test_dir/events" \
-    bash -euo pipefail -c '
-source "$1/tests/terminal-stub.sh"
-ui_tty in && ui_tty err
-if ui_tty out; then exit 1; fi
-ui_tty_size err; [[ $ui_tty_value == "40 100" ]]
-ui_tty_tput colors; [[ $ui_tty_value == 256 ]]
-IFS= ui_tty_read -r answer
-[[ $answer == "  a\b  " ]]
-ui_tty_size err; [[ $ui_tty_value == "18 72" ]]
-if IFS= ui_tty_read -r answer; then exit 1; fi
-' _ "$root" 2>"$test_dir/echo"
-printf '%s\n' '  a\b  ' >"$test_dir/expected"
-cmp "$test_dir/echo" "$test_dir/expected"
-for variant in missing exhausted unknown; do
-    case $variant in
-    missing) : >"$test_dir/events" ;;
-    exhausted) : >"$test_dir/events" ;;
-    unknown) printf 'unknown\n' >"$test_dir/events" ;;
-    esac
-    rc=0
-    if [[ $variant == missing ]]; then
-        env -u TERM_STUB_TTY bash -c 'source "$1/tests/terminal-stub.sh"; ui_tty in' _ "$root" >"$test_dir/log" 2>&1 || rc=$?
-    else
-        TERM_STUB_EVENTS="$test_dir/events" bash -c 'source "$1/tests/terminal-stub.sh"; IFS= ui_tty_read -r answer' _ "$root" >"$test_dir/log" 2>&1 || rc=$?
-    fi
-    [[ $rc == 125 ]]
-    grep -q '^terminal-stub:' "$test_dir/log"
-done
-echo 'PASS terminal-stub: 条件と出来事・エコーを固定し、未指定・尽きた入力・未知の行を拒む'

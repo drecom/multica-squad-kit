@@ -222,7 +222,7 @@ bash tests/leader-eval/run.sh --role principal
 | テスト | 確認すること |
 | --- | --- |
 | `tests/agent-templates-test.sh` | 役の指示と共通スキルの見出し・固定の行・展開の印が、今のとおりにある |
-| `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにある |
+| 削除前の `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにある |
 | `tests/terms-test.sh` | 用語の表の語が、使ってはいけない語に替わっていない |
 | `tests/links-test.sh` | リンクとアンカーが切れていない |
 | `tests/style-test.sh` | `skeleton/README.md` を直したとき、`STYLE.md` の検査を通る |

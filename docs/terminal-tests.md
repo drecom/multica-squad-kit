@@ -265,7 +265,7 @@ bash の trap と Python のハンドラは、次の命令の前に動くので�
 
 ## 補助の回帰テスト
 
-`tests/tty-session-test.sh` が、補助が起きる順によらず同じ結果を返すことを確認する。順序は FIFO と `--hold-read` で作り、眠る長さに頼らない。
+[CI の仕分け](ci-scope.md#仕分けの結果)で削除した端末の補助のテストでは、補助が起きる順によらず結果が同じことを確認した。順序は FIFO と `--hold-read` で作った。
 
 | ケース | 作り方 | 期待 |
 | --- | --- | --- |
@@ -368,7 +368,7 @@ macOS の bash 3.2 では、公開のスクリプトの EXIT trap のもとで�
 | `tests/questions-fold-test.sh`、`tests/confirmation-test.sh` の答え直し | B の全体の流し方と出来事のファイル |
 | 公開のテストの `run_release` と `run_release_tty` | 補助の標準入力だけの端末と、B のスタブと時計 |
 | `tests/release-screens.sh` の 5 つの場面 | D。マークのファイルで答えの前と後を分ける |
-| `tests/terminal-screen-test.sh` の疑似端末の部分 | C。WINCH は期限なしの同期にする |
+| 削除前の `tests/terminal-screen-test.sh` の疑似端末の部分 | C。WINCH は期限なしの同期にする |
 
 補助は、診断の JSON と時間切れと通常の形を持たない。そのため、これらは確認しない。理由は対応表の「外す確認」に書く。
 

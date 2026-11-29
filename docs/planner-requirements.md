@@ -262,7 +262,7 @@ sub-issue では要件の見直しを頼まない。親で見直した要件の�
 | `tests/project-runtimes-test.sh` | 片方だけのランタイムで登録する planner のモデル |
 | `tests/setup-runtimes-test-lib.sh` | 期待するモデルの表で、planner は Fable 5.2／GPT-6.2 Astra で、medium の組に入らない |
 | `tests/squad-review-next-decide-route-test.sh` | `見直しの種類: 要件の見直し` と `確認するコミット: タスクの本文 <sha256>` の回で、`要件の見直しの回はリーダーが扱う` で止まり、PR の見張りを呼ばない |
-| `tests/leader-eval-test.sh` | 型 `新` の場面の ID と型を受け付け、場面の一覧にその場面がある。`cli.json` の `planner` が真偽値でなければ止まる |
+| 削除前の `tests/leader-eval-test.sh` | 型 `新` の場面の ID と型を受け付け、場面の一覧にその場面がある。`cli.json` の `planner` が真偽値でなければ止まる |
 
 ### リーダーの評価の場面
 
@@ -272,7 +272,7 @@ sub-issue では要件の見直しを頼まない。親で見直した要件の�
   - `ci_monitor` と `planner` は、どちらも真偽値かを確認する
 - `leader_eval.py` の `run_one` は、どちらかが `false` の場面で、場面ごとの指示を読む
 
-この場面は、過去の出来事ではなく手順を確認するので、型 1〜6 にも「保」にも当たらない。型を `新`、ID を `add-<番号>` にし、`tests/leader-eval-test.sh` が ID と型を検査する。今のリーダーはこの手順を持たないので、`新` の場面では今のリーダーが落ちてよく、新しいリーダーが 3 回とも基準を満たせば合格とする。
+この場面は、過去の出来事ではなく手順を確認するので、型 1〜6 にも「保」にも当たらない。型を `新`、ID を `add-<番号>` にし、削除前の `tests/leader-eval-test.sh` が ID と型を検査する。今のリーダーはこの手順を持たないので、`新` の場面では今のリーダーが落ちてよく、新しいリーダーが 3 回とも基準を満たせば合格とする。
 
 | ID | 外す役 | 入力の要点 | 合格の基準の要点 |
 | --- | --- | --- | --- |
@@ -291,7 +291,7 @@ sub-issue では要件の見直しを頼まない。親で見直した要件の�
 | `tests/agent-templates-test.sh` | 最上位の役の作業先と、見直さずに返す文を構成ごとに確認する（詳細は表の下） |
 | `tests/agent-templates-test.sh` | リーダーの手順と指示、squad-handoff の例外を確認する（詳細は表の下） |
 | `tests/squad-review-next-decide-route-test.sh` | 要件の見直しの回で、見直さずに返った ❌ を扱う道を確認する（詳細は表の下） |
-| `tests/leader-eval-test.sh` | `cli.json` の `repositories` と、`add-6`、`add-7`、`add-8` の場面を確認する（詳細は表の下） |
+| 削除前の `tests/leader-eval-test.sh` | `cli.json` の `repositories` と、`add-6`、`add-7`、`add-8` の場面を確認する（詳細は表の下） |
 
 表のテストで確認する文と振る舞いを、次に書く。
 
@@ -307,7 +307,7 @@ sub-issue では要件の見直しを頼まない。親で見直した要件の�
   - squad-handoff の作業先の節に、止まらず分割へ進む例外がある
 - `tests/squad-review-next-decide-route-test.sh` では、要件の見直しの回で、✅ と ⚠️ の繰り返しに加えて 1 件を確認する
   - `確認したコミット: なし（…）` と ❌ の結果を `report` したとき、`要件の見直しの回はリーダーが扱う` でリーダーに返す。何も書かず、PR の見張りを呼ばない
-- `tests/leader-eval-test.sh` では、リポジトリの値と場面を確認する
+- 削除前の `tests/leader-eval-test.sh` では、リポジトリの値と場面を確認する
   - `cli.json` の `repositories` が `OWNER/REPO` の文字列の配列でなければ止まる
   - `repositories` のある場面は場面ごとの指示を描き、「このプロジェクトの値」の一覧がその値になる
   - `add-6`、`add-7`、`add-8` が場面の一覧にある

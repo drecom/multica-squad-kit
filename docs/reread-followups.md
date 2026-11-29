@@ -179,7 +179,7 @@
 | テスト | 確認すること |
 | --- | --- |
 | `tests/agent-templates-test.sh` | 役の指示と共通スキルの見出し・固定の行・展開の印が、今のとおりにある |
-| `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにある |
+| 削除前の `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにある |
 | `tests/terms-test.sh` | 用語の表の語が、使ってはいけない語に替わっていない |
 | `tests/links-test.sh` | リンクとアンカーが切れていない |
 | `tests/style-test.sh` | 文書の書き方の検査を通る |

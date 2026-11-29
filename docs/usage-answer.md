@@ -543,7 +543,7 @@ flowchart TD
 | `tests/agent-templates-test.sh` | `leader-dispatch.md` に `squad-usage-wait answer` と 3 つの答えの指示があり、延長の行を書く指示がないこと。`decide` が人間を呼んだ回は、`decide` を流し直さず、`--round` なしの `pick` から手で頼む指示があること |
 | `tests/agent-templates-test.sh` | リーダーの指示の大きさの上限を超えないこと |
 | `tests/leader-eval` | 人間が待つと答えたときと、進めると答えたときに、`answer` を流してから `pick` を流し直すこと。質問には `answer` を流さず、もう一度決めてもらうこと |
-| `tests/leader-eval` | `decide` が人間を呼んだ回への返事で、`decide` を流さず、`--round` なしの `pick` のあとに依頼を手で書くこと。場面の一覧と基準の形は、`tests/leader-eval-test.sh` で確認する |
+| `tests/leader-eval` | `decide` が人間を呼んだ回への返事で、`decide` を流さず、`--round` なしの `pick` のあとに依頼を手で書くこと |
 
 評価の場面は 4 つある。待つと答えた keep-27、質問した keep-28、進めると答えた add-45 と、`decide` が `fix` で人間を呼んだ回に答えた add-46 である。場面の見本に、`answer` と、そのあとの `pick` の応答を置く（[leader-eval-picks.md](leader-eval-picks.md)）。
 

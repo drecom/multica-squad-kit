@@ -99,7 +99,7 @@ lib/ code-reviewer,security-reviewer
 
 ## テスト
 
-対応を保つテスト `tests/own-review-paths-test.sh` を足す。`squad-review-next` から既定の対応と当て方の処理を取り出し、このリポジトリのファイルに当てる。当て方を写さずに取り出すのは、テストと見張りで当て方が食い違わないようにするためである。
+対応を保つため、削除前の `tests/own-review-paths-test.sh` を用意していた。`squad-review-next` から既定の対応と当て方の処理を取り出し、このリポジトリのファイルに当てる。当て方を写さずに取り出すのは、テストと見張りで当て方が食い違わないようにするためである。
 
 | 確認すること | 失敗したときに直すこと |
 | --- | --- |
@@ -120,7 +120,7 @@ lib/ code-reviewer,security-reviewer
 | ファイル | 変えること |
 | --- | --- |
 | `.agents/review-paths` | 新しく置く。中身は[ファイルの全文](#ファイルの全文)のとおり |
-| `tests/own-review-paths-test.sh` | 新しく置く。[テスト](#テスト)の 5 つを確認する |
+| 削除前の `tests/own-review-paths-test.sh` | 新しく置く。[テスト](#テスト)の 5 つを確認する |
 | `tests/test-weights` | 上のテストの重みの行を足す |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 | `docs/review-next-step.md` | 「プロジェクトのひな形」の節に、この文書へのリンクの文を 1 つ足す。この文書と同じコミットで足した |

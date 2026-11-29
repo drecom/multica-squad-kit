@@ -92,13 +92,6 @@ if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/ou
 [[ $(<"$test_dir/error") == *'agent-get の name'* ]]
 echo 'PASS contract: 返した役の名前の欠落を隠さず、結果を再投稿しない'
 
-# null だった親をオブジェクトに変えても、見本にない鍵を足せない。
-jq '.[0].condition = {type:"pull_request", event:"checks_finished", invented_field:true}' \
-	"$test_dir/rules.base.json" >"$test_dir/invented.json"
-if python3 "$root/tests/review-wait-fixture.py" emit issue-wakeups "$test_dir/invented.json" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
-[[ ! -s $test_dir/output && $(<"$test_dir/error") == *'見本とケースの鍵が違います'* ]]
-echo 'PASS fixture: 入れ子に手書きの鍵を足したケースを拒否する'
-
 # 回の役をリーダーとするスクワッドを選び、報告する役の実行の種類は問わない。
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 reset_calls

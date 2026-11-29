@@ -51,20 +51,22 @@ def check(directory):
     require(files, 'ワークフローがない')
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
-        uses = [line for line in lines if re.match(r'^\s*(?:- )?uses:', line)]
-        require(uses and all(re.fullmatch(r'\s*(?:- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+', line) for line in uses),
-                f'{path.name}: uses は完全な SHA とバージョンの注記が必要')
-        checkouts = sum('uses: actions/checkout@' in line for line in uses)
-        credentials = [index for index, line in enumerate(lines) if re.match(r'^\s*persist-credentials:', line)]
-        require(len(credentials) == checkouts, f'{path.name}: checkout と認証設定の数が違う')
-        for index in credentials:
-            value = lines[index].strip()
-            reason = lines[index - 1].strip() if index else ''
-            require(value == 'persist-credentials: false' or
-                    (value == 'persist-credentials: true' and
-                     reason.startswith('# 認証情報を残す理由:') and
-                     reason.removeprefix('# 認証情報を残す理由:').strip()),
-                    f'{path.name}: 認証情報を残す理由がない')
+        # Release の SHA と checkout の認証設定は release-workflow-test.sh が確認する。
+        if path.name != 'release-assets.yml':
+            uses = [line for line in lines if re.match(r'^\s*(?:- )?uses:', line)]
+            require(uses and all(re.fullmatch(r'\s*(?:- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+', line) for line in uses),
+                    f'{path.name}: uses は完全な SHA とバージョンの注記が必要')
+            checkouts = sum('uses: actions/checkout@' in line for line in uses)
+            credentials = [index for index, line in enumerate(lines) if re.match(r'^\s*persist-credentials:', line)]
+            require(len(credentials) == checkouts, f'{path.name}: checkout と認証設定の数が違う')
+            for index in credentials:
+                value = lines[index].strip()
+                reason = lines[index - 1].strip() if index else ''
+                require(value == 'persist-credentials: false' or
+                        (value == 'persist-credentials: true' and
+                         reason.startswith('# 認証情報を残す理由:') and
+                         reason.removeprefix('# 認証情報を残す理由:').strip()),
+                        f'{path.name}: 認証情報を残す理由がない')
         require(not any(re.match(r'^\s*(pull_request_target|workflow_run):', line) for line in lines),
                 f'{path.name}: 特権のきっかけを使っている')
         secrets = sum('secrets.' in line for line in lines)
@@ -206,7 +208,6 @@ pin = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
 mutate('tag', 'check.yml', pin, 'actions/checkout@v7', 'uses は')
 mutate('short-sha', 'check.yml', pin, 'actions/checkout@3d3c42e # v7.0.1', 'uses は')
 mutate('missing-version', 'check.yml', pin, pin.split(' #')[0], 'uses は')
-mutate('other-workflow', 'release-assets.yml', pin, 'actions/checkout@main', 'uses は')
 mutate('missing-credentials', 'check.yml', '          persist-credentials: false\n', '', '認証設定の数')
 mutate('unjustified-credentials', 'check.yml', 'persist-credentials: false', 'persist-credentials: true', '認証情報を残す理由')
 mutate('justified-credentials', 'check.yml', '          persist-credentials: false',

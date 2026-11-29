@@ -5,16 +5,12 @@
 # 並列 5 に当たった 2/6 と 4/6 の 64 本は、56dc3a8d57a4776db1fa418589716d5b8695a578 の CI（macOS 全 5 シャード、並列 3）の実測。
 # 更新分の実測元: host-order-1・2 は b307d27、host-order-3・project-runtimes・squad-usage-check は ee94fb0 の試行 1。
 # host-order-setup・project-create は b340a1b の試行 1。
-tests/action-advisories-test.sh 9
 tests/agent-templates-test.sh 51
-tests/audit-targets-test.sh 2
 tests/autopilot-targets-registration-test.sh 26
 tests/autopilot-targets-test.sh 53
 tests/autopilot-targets-webhook-test.sh 108
 tests/base-size-test.sh 2
 tests/build-assets-test.sh 22
-tests/capture-cli-fixtures-test.sh 4
-tests/ci-install-test.sh 22
 tests/clock-test.sh 0
 tests/codex-check-test.sh 0
 tests/codex-hooks-pre-release-test.sh 1
@@ -23,7 +19,6 @@ tests/completion-colors-test.sh 2
 tests/confirmation-test.sh 14
 tests/content-test.sh 1
 tests/default-branch-fetch-test.sh 2
-tests/doc-compare-test.sh 9
 tests/error-marks-test.sh 5
 tests/extensions-key-file-test.sh 2
 tests/extensions-test.sh 2
@@ -32,7 +27,7 @@ tests/guard-check-test.sh 14
 tests/guard-git-test.sh 3
 tests/guard-hook-test.sh 45
 tests/host-config-pre-release-test.sh 4
-tests/host-config-test.sh 120
+tests/host-config-test.sh 63
 tests/host-daemon-pre-release-test.sh 11
 tests/host-daemon-test.sh 55
 tests/host-order-1-test.sh 145
@@ -58,18 +53,9 @@ tests/install-command-test.sh 21
 tests/install-pre-release-test.sh 4
 tests/install-test.sh 22
 tests/installation-test.sh 92
-tests/leader-eval-all-scenes-test.sh 101
-tests/leader-eval-identities-test.sh 0
-tests/leader-eval-picks-test.sh 7
-tests/leader-eval-test.sh 88
 tests/link-scope-questions-test.sh 7
-tests/links-test.sh 15
-tests/manifest-test.sh 1
+tests/links-test.sh 4
 tests/manual-test.sh 13
-tests/metrics-breakdown-test.sh 5
-tests/metrics-collect-test.sh 20
-tests/metrics-test.sh 8
-tests/own-review-paths-test.sh 1
 tests/pr-link-no-integration-test.sh 35
 tests/pre-push-test.sh 2
 tests/pre-release-test.sh 1
@@ -101,10 +87,9 @@ tests/questions-ui-pre-release-test.sh 5
 tests/questions-ui-test.sh 122
 tests/release-check-test.sh 23
 tests/release-display-args-test.sh 1
-tests/release-display-test.sh 35
+tests/release-display-test.sh 16
 tests/release-failure-test.sh 48
 tests/release-pipe-test.sh 8
-tests/release-screens-test.sh 22
 tests/release-test.sh 67
 tests/release-workflow-test.sh 4
 tests/review-note-table-test.sh 0
@@ -168,14 +153,14 @@ tests/squad-pr-watch-unlinked-test.sh 11
 tests/squad-pr-watch-url-test.sh 16
 tests/squad-preflight-test.sh 14
 tests/squad-review-next-arg-limit-test.sh 63
-tests/squad-review-next-check-test.sh 15
+tests/squad-review-next-check-test.sh 3
 tests/squad-review-next-decide-body-test.sh 57
-tests/squad-review-next-decide-ciwait-fail-test.sh 113
+tests/squad-review-next-decide-ciwait-fail-test.sh 50
 tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
-tests/squad-review-next-decide-control-resume-test.sh 90
+tests/squad-review-next-decide-control-resume-test.sh 30
 tests/squad-review-next-decide-control-test.sh 185
-tests/squad-review-next-decide-final-done-test.sh 88
+tests/squad-review-next-decide-final-done-test.sh 48
 tests/squad-review-next-decide-final-scope-test.sh 42
 tests/squad-review-next-decide-final-test.sh 78
 tests/squad-review-next-decide-fix-rework-test.sh 94
@@ -183,7 +168,7 @@ tests/squad-review-next-decide-fix-test.sh 93
 tests/squad-review-next-decide-fix-wait-test.sh 65
 tests/squad-review-next-decide-merge-check-test.sh 78
 tests/squad-review-next-decide-merge-conflict-test.sh 92
-tests/squad-review-next-decide-merge-note-body-test.sh 89
+tests/squad-review-next-decide-merge-note-body-test.sh 44
 tests/squad-review-next-decide-merge-note-depth-test.sh 64
 tests/squad-review-next-decide-merge-note-test.sh 69
 tests/squad-review-next-decide-merge-short-test.sh 43
@@ -198,12 +183,12 @@ tests/squad-review-next-decide-route-test.sh 135
 tests/squad-review-next-decide-unexecuted-test.sh 133
 tests/squad-review-next-decide-unlinked-test.sh 120
 tests/squad-review-next-decide-unreadable-scenario-test.sh 90
-tests/squad-review-next-decide-written-test.sh 39
+tests/squad-review-next-decide-written-test.sh 11
 tests/squad-review-next-diagnose-test.sh 25
 tests/squad-review-next-request-test.sh 95
 tests/squad-review-next-test.sh 128
 tests/squad-review-wait-body-test.sh 21
-tests/squad-review-wait-contract-test.sh 38
+tests/squad-review-wait-contract-test.sh 20
 tests/squad-review-wait-notice-test.sh 47
 tests/squad-review-wait-report-failure-test.sh 62
 tests/squad-review-wait-report-notice-pre-release-test.sh 10
@@ -231,11 +216,9 @@ tests/squad-usage-wait-proceed-test.sh 114
 tests/squad-usage-wait-records-test.sh 99
 tests/squad-usage-wait-test.sh 150
 tests/style-test.sh 5
-tests/terminal-screen-test.sh 0
 tests/terminal-test.sh 0
 tests/terms-test.sh 3
-tests/test-runner-test.sh 69
-tests/tty-session-test.sh 10
+tests/test-runner-test.sh 36
 tests/ui-steps-test.sh 4
 tests/ui-test.sh 5
 tests/vm-guest-test.sh 79

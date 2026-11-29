@@ -612,7 +612,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 - `runs-on` が `ubuntu-24.04` であること
 - `persist-credentials: false` と、`--clobber` を使わないこと
 
-`tests/release-screens-test.sh` は、画面を画像にする仕組みの、出力を取るところまでを流す（[CI で流す範囲](#ci-で流す範囲)）。
+画像にする仕組みは、出力を変える PR の[画面の見比べ](#画面を画像で見比べる)で使う。
 
 ## 画面を画像で見比べる
 
@@ -627,7 +627,6 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 | `tests/release-screens.sh` | 場面ごとにスタブの状態を作り、渡された `scripts/release.sh` を端末の補助で流して出力を取り、PNG に描く |
 | `tests/ansi-to-png.py` | 色の制御文字を含む出力を、端末と同じ桁の折り返しで PNG に描く |
 | `tests/release-screens-requirements.txt` | `tests/ansi-to-png.py` が使う Pillow のバージョンを `==` で固定する |
-| `tests/release-screens-test.sh` | 画像の仕組みが壊れていないことを、CI で確認する（[CI で流す範囲](#ci-で流す範囲)） |
 
 スタブと一時のリポジトリは、[置くもの（画像）](#置くもの画像)の `tests/release-test-lib.sh` をテストと共有する。
 
@@ -714,13 +713,11 @@ PR には、作った人が、場面ごとの前と後の画像の組・上の�
 
 ### CI で流す範囲
 
-CI では、毎回、場面を流して出力を取るところまでを流し、PNG に描くところは流さない。
+[CI の仕分け](ci-scope.md#仕分けの結果)で、画像にする仕組みのテストを削除した。画像は、上の手順で作り、見た目を PR で確認する。
 
-- `tests/release-screens-test.sh` は、作業ツリーの `scripts/release.sh` に `--capture-only` で 5 つの場面を流す。場面ごとの終了コード（1・2・5 は 0、3・4 は 1）と、問いの行が取れたことを確認する
-- `tests/release-screens-test.sh` は、後の画像の文字に、完了した手順と失敗のマークが残ることも確認する。出力を変えたときに、場面やスタブが壊れたことに気づけるようにするため
-- 描くところを流さないのは、Pillow と日本語のフォントを毎回入れる時間が、CI の時間の予算を削るため。CI で描いた画像は誰も見ず、見た目の良し悪しは人が PR で判断する
-- `tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る
-- `tests/release-screens-test.sh` は `tests/test-weights` に重みを持つ。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まる
+Pillow と日本語のフォントの準備には時間がかかるため、CI では PNG を描かない。
+
+`tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る。
 
 問いが来ないまま終わったときは、端末の補助が 125 を返し、`tests/release-screens.sh` が止まる。
 
