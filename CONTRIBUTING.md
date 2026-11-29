@@ -279,13 +279,7 @@ PR の CI が保証することとしないことは、次の 2 つの表のと�
 
 テストは、外部 CLI とサーバー、`limactl` と `wsl.exe` をスタブで置き換える。
 
-CI が apt・brew で足りないツールだけを取得する `scripts/ci-install.sh` は、スタブで次を確認する。
-
-- 署名の確認を含むキャッシュの検証と破棄
-- 再試行
-- 取得後の確認
-
-署名つきのパッケージ情報は `tests/fixtures/ci-install/` に置き、作り直すときは同じ場所の `generate.sh` を実行する。
+`scripts/ci-install.sh` の動作は、上の表の「テストを消した、リポジトリの中の道具の動作」に当たり、CI のテストでは確認しない。この PR では `tests/fixtures/ci-install/` を残す（[決まっていないこと](docs/ci-scope.md#決まっていないこと)）。
 
 発行のワークフローの実行と、本物の GitHub での証明の検証は、最初のバージョンを出すときに人が確認する。
 
@@ -325,7 +319,7 @@ RELEASE_SCREENS_PYTHON=tmp/screens-venv/bin/python bash tests/release-screens.sh
 ```
 
 - `RELEASE_SCREENS_PYTHON` は、描くときの Python のパスである。指定がなければ `python3` を使い、Pillow がなければ、入れ方を出して止まる
-- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。CI と、描く道具のない手元で使う
+- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。描く道具のない手元で使う
 - 画像は、リポジトリに入れない。`tmp/` は Git に入れない
 
 PR のコメントに、場面ごとの前と後の画像の組、上のコマンド、前に使った `main` のコミットを書く。画像は、作った人が `gh pr comment <PR> --body-file <本文> --attach '<画像>#<説明>'` で、前 10 枚と後 10 枚の合計 20 枚を 1 つのコメントに載せる。載せたあとに `gh pr view <PR> --json comments` で、コメントに画像の URL があり、手元のパスが残っていないことを確認する。載せられなかったときだけ、画像を Multica のタスクのコメントに添え、試したコマンドと終了コードと出力も添えて、人に頼む。
@@ -362,7 +356,7 @@ PR の CI は、一覧を受け取らず、公開の検査だけを流す。公�
 
 ## 出す前にテストを流す
 
-PR の CI が流さないテストは、人間がバージョンを出す前に、手元の Mac で流す。流さないテストは、`tests/pre-release-tests` に載せる。本物の端末・時計・時機に依って揺れるテストと、見張りの一族の bash 3.2 での確認である。
+PR の CI が流さないテストは、人間が `scripts/release.sh` の前に手元の Mac で流す。流さないテストは、`tests/pre-release-tests` に載せる。本物の端末・時計・時機に依って揺れるテストと、見張りの一族の bash 3.2 での確認である。
 
 ```bash
 bash tests/pre-release.sh
