@@ -552,7 +552,9 @@ python3 scripts/metrics.py breakdown tmp/metrics/attach/snapshot.json \
 
 ## テスト
 
-`breakdown` と `anonymize` のテストは、削除前の `tests/metrics-breakdown-test.sh` に置き、合成した見本（`tests/fixtures/metrics/breakdown/`）で確認する。外部の CLI とサーバーには触れない。見本の ID と名前は作ったもので、実際のタスクの値を使わない。
+この節の「削除前の」テストは、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した記録である。`tests/metrics-anonymize-check.py` は、今も残る。
+
+`breakdown` と `anonymize` のテストは、削除前の `tests/metrics-breakdown-test.sh` に置き、合成した見本（`tests/fixtures/metrics/breakdown/`）で確認していた。外部の CLI とサーバーには触れなかった。見本の ID と名前は作ったもので、実際のタスクの値を使わなかった。
 
 | 確認すること | 見本の作り方 |
 | --- | --- |
@@ -587,7 +589,7 @@ python3 scripts/metrics.py breakdown tmp/metrics/attach/snapshot.json \
 - レビューの役が `previous_round` なしで書いたもの
 - レビューの役の、`previous_round` と `result_round` の両方があるもの
 
-`collect --marks` は、削除前の `tests/metrics-collect-test.sh` が CLI のスタブで確認する。見るのは、次の 3 つである。
+`collect --marks` は、削除前の `tests/metrics-collect-test.sh` が CLI のスタブで確認していた。見たのは、次の 3 つだった。
 
 - マークと `--marks` で加わる欄だけを残して本文と `error` の文を残さないこと
 - ブランチの名前を残さないこと
@@ -627,7 +629,7 @@ python3 scripts/metrics.py breakdown tmp/metrics/attach/snapshot.json \
 
 上限規模での時間は、テストにしない。[`anonymize` の想定する規模と許容時間](#anonymize-の想定する規模と許容時間)のとおり、手元で 1 回測る。
 
-4 つの指標は、削除前の `tests/metrics-test.sh` が確認する。`--marks` で取った見本を `count` に渡した結果は、マークの欄を除いた見本の結果と 1 バイトも違わない。
+4 つの指標は、削除前の `tests/metrics-test.sh` が確認していた。`--marks` で取った見本を `count` に渡した結果は、マークの欄を除いた見本の結果と 1 バイトも違わなかった。
 
 ## 残る危うさ
 

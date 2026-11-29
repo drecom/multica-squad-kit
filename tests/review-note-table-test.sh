@@ -4,7 +4,7 @@
 # 設計（docs/merge-request-reading.md）の「注意の入力の種類と写し方」の表の全行（tests/review-note-table.tsv）で確認する。
 # 表の行ごとに 1 件を確認し、結果の行に表の場所を書く。
 # 注意の写し方（common/monitor/squad-review-next の NOTE_PY）と、返事の指摘の一覧の読み方（同じ DECIDE_PY の finding_list）に、同じ入力を通す。
-# 見張りを実行せず、heredoc の処理だけを取り出して流す（tests/own-review-paths-test.sh と同じ）。
+# 見張りを実行せず、heredoc の処理だけを取り出して流す（削除前の tests/own-review-paths-test.sh が使っていた取り出し方と同じ）。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 python3 -I - "$root" <<'PY'

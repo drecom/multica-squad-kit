@@ -215,6 +215,8 @@ bash tests/leader-eval/run.sh --role principal
 
 ## テスト
 
+表の「削除前の」の行は、[CI の仕分け](ci-scope.md#仕分けの結果)で削除したテストの記録である。
+
 新しいテストは足さない。言い回しは機械で確認しないと決めているためである。今のテストで、直さない語と行が変わっていないことを確認する。
 
 組を終えるたびに、次を流す。
@@ -222,7 +224,7 @@ bash tests/leader-eval/run.sh --role principal
 | テスト | 確認すること |
 | --- | --- |
 | `tests/agent-templates-test.sh` | 役の指示と共通スキルの見出し・固定の行・展開の印が、今のとおりにある |
-| 削除前の `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにある |
+| 削除前の `tests/leader-eval-test.sh` | リーダーの評価の場面が読む参照の語句が、今のとおりにあることを確認していた |
 | `tests/terms-test.sh` | 用語の表の語が、使ってはいけない語に替わっていない |
 | `tests/links-test.sh` | リンクとアンカーが切れていない |
 | `tests/style-test.sh` | `skeleton/README.md` を直したとき、`STYLE.md` の検査を通る |

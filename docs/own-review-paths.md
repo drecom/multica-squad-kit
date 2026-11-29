@@ -99,7 +99,7 @@ lib/ code-reviewer,security-reviewer
 
 ## テスト
 
-対応を保つため、削除前の `tests/own-review-paths-test.sh` を用意していた。`squad-review-next` から既定の対応と当て方の処理を取り出し、このリポジトリのファイルに当てる。当て方を写さずに取り出すのは、テストと見張りで当て方が食い違わないようにするためである。
+対応を保つため、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した、削除前の `tests/own-review-paths-test.sh` を用意していた。`squad-review-next` から既定の対応と当て方の処理を取り出し、このリポジトリのファイルに当てていた。当て方を写さずに取り出したのは、テストと見張りで当て方が食い違わないようにするためである。以降の表と文は、削除前のテストの記録である。
 
 | 確認すること | 失敗したときに直すこと |
 | --- | --- |
@@ -109,19 +109,21 @@ lib/ code-reviewer,security-reviewer
 | `common/guard/`・`common/shell/`・`common/codex/`・`setup.sh`・`install.sh`・`lib/` のファイルが、セキュリティを含む | 外れた行を戻す |
 | `common/host/`・`common/monitor/`・`vm/` のファイルが、セキュリティと性能を含む | 外れた行を戻す |
 
-2 つ目の確認は、ファイルを足した PR で、対応に当たらないファイルを見つける。当たらないファイルがあると、すべての観点を頼む状態に黙って戻るためである。名前は `own-review-paths` を含むので、対応のファイルかこの文書を変えた PR では関連テストに選ばれる。テストの全件は CI が流す。
+2 つ目の確認は、ファイルを足した PR で、対応に当たらないファイルを見つけていた。当たらないファイルがあると、すべての観点を頼む状態に黙って戻るためである。名前は `own-review-paths` を含んだので、対応のファイルかこの文書を変えた PR では関連テストに選ばれた。テストの全件は CI が流した。
 
-`tests/test-weights` には、[テストを書く決まり](../CONTRIBUTING.md#テストを書く決まり)に従い、重み（macOS の CI での秒数の目安）の行を足す。
+`tests/test-weights` には、[テストを書く決まり](../CONTRIBUTING.md#テストを書く決まり)に従い、重み（macOS の CI での秒数の目安）の行を足していた。
 
 ## 変更の一覧
 
 観点の対応のために変えるファイルは、この文書のほかに次の 5 つである。ほかのファイルは変えない。
 
+削除前の `tests/own-review-paths-test.sh` を指す行は、[CI の仕分け](ci-scope.md#仕分けの結果)で削除したテストの記録である。
+
 | ファイル | 変えること |
 | --- | --- |
 | `.agents/review-paths` | 新しく置く。中身は[ファイルの全文](#ファイルの全文)のとおり |
-| 削除前の `tests/own-review-paths-test.sh` | 新しく置く。[テスト](#テスト)の 5 つを確認する |
-| `tests/test-weights` | 上のテストの重みの行を足す |
+| 削除前の `tests/own-review-paths-test.sh` | 新しく置いた。[テスト](#テスト)の 5 つを確認していた |
+| `tests/test-weights` | 上のテストの重みの行を足した |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 | `docs/review-next-step.md` | 「プロジェクトのひな形」の節に、この文書へのリンクの文を 1 つ足す。この文書と同じコミットで足した |
 

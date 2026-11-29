@@ -6,6 +6,8 @@ PR の Checks で起きる時間切れを、止まり・遅さ・ジョブの打
 
 ## 目的と範囲
 
+この文書が名前で挙げる削除前のテストの扱いは [CI の仕分け](ci-scope.md#仕分けの結果)にある。
+
 main の Checks は、PR #25 のマージ前から 3 つの型で落ちている。目的は、型ごとに原因を根拠つきで示し、流し直しに頼らずに通る状態にすることである。
 
 | 型 | 出たところ | 例 |
@@ -172,7 +174,7 @@ KILL や落ちたことで正常に終わらなかったプロセスのファイ
 
 登録は、`run()` の始めと、包みを作る `fork` のあとで行う。`fork` の子は親の登録を引き継ぐが、書き先が親のファイルのままになるためである。C は `exec` で登録が消えるので、C の PID のファイルを作らない。
 
-どのテストの入口でも、親の `run()` を登録する。削除前の `tests/tty-session-test.sh` のように fd の数を比べるケースがあっても、変数を消して登録を止めない。登録で開くファイルは、比べる fd から外す。`python3 -I` は `PYTHON` で始まる変数だけを読まないので、`SQUAD_KIT_` の変数は読める。
+どのテストの入口でも、親の `run()` を登録する。[CI の仕分け](ci-scope.md#仕分けの結果)で削除した、削除前の `tests/tty-session-test.sh` には、fd の数を比べるケースがあった。比べるケースがあっても、変数を消して登録を止めず、登録で開くファイルは比べる fd から外す。`python3 -I` が読まない変数は `PYTHON` で始まるものだけなので、`SQUAD_KIT_` の変数は読める。
 
 包みは `os.setsid()` で別のセッションへ移るので、`LIST` に出ず、SIGUSR2 を受けない。包みの登録は残すが、`tests/run-one.sh` の経路では使われない。
 
@@ -228,8 +230,8 @@ T27 は、次の 2 つを満たすときに通る。どちらか 1 つでも満�
 
 | 流すもの | コマンド | 満たしたと読む結果 |
 | --- | --- | --- |
-| 直す前 | `git checkout <PR の base> -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 以外で終わり、T27 の失敗の行に、見張る fd 2 本と読めた fd 0 本の記録が出る |
-| 直したあと | `git checkout HEAD -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 で終わり、`PASS tty-session T27` の行が出る |
+| 直す前 | `git checkout <PR の base> -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 以外で終わり、T27 の失敗の行に、見張る fd 2 本と読めた fd 0 本の記録が出ることを見た |
+| 直したあと | `git checkout HEAD -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 で終わり、`PASS tty-session T27` の行が出ることを見た |
 
 直す前の包みで、見張る fd が 2 本になる呼び出しが来ないか、読めた fd があったときは、全 fd の待ちを再現できなかったと読む。このときは包みの直しを外し、受け入れ条件 8 に従って、記録と調べた結果を PR のコメントに書いて人間に返す。
 
@@ -345,7 +347,7 @@ PR #25 の影響を、負荷と順序に分けて判定する。読むのは終�
 
 ## テスト
 
-以下は、T27 と時間切れのケースの確認項目である。[CI の仕分け](ci-scope.md#仕分けの結果)で、T27 を実行する入口と時間切れのケースを削除した。遅さとジョブの打ち切りは、CI の実測で確認する。
+以下は、削除前の `tests/test-runner-test.sh` の時間切れの記録・`LIST`・`STACKS` のケースと、削除前の `tests/tty-session-test.sh` の T27 の確認項目である。[CI の仕分け](ci-scope.md#仕分けの結果)で、T27 を実行する入口と時間切れのケースを削除した。遅さとジョブの打ち切りは、CI の実測で確認する。
 
 - T27: 同じ子の終了の順序で、直す前の包みは見張る fd がすべて待ちのままで落ち、直したあとの包みは通知で進んで子を回収して通る
 - 時間切れの記録: 上限 2 秒で、`tests/tty-session.py` の下で眠るテストを流す。ログに `---- 時間切れの記録`、セッションのプロセスの一覧、`tty-session.py` の `select` の行を含むスタックが出る

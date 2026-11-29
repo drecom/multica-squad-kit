@@ -359,6 +359,8 @@ macOS の bash 3.2 では、公開のスクリプトの EXIT trap のもとで�
 
 ## 確認の行き先
 
+[CI の仕分け](ci-scope.md#仕分けの結果)で削除した、削除前の `tests/terminal-screen-test.sh` の行は、削除前の記録である。
+
 端末に依る確認は、すべて [terminal-tests-map.md](terminal-tests-map.md) の行き先に対応させる。1 件ごとに、確認の場所・条件・期待・ケース・ケースが確認することを書く。
 
 | 確認 | 行き先 |
@@ -368,7 +370,7 @@ macOS の bash 3.2 では、公開のスクリプトの EXIT trap のもとで�
 | `tests/questions-fold-test.sh`、`tests/confirmation-test.sh` の答え直し | B の全体の流し方と出来事のファイル |
 | 公開のテストの `run_release` と `run_release_tty` | 補助の標準入力だけの端末と、B のスタブと時計 |
 | `tests/release-screens.sh` の 5 つの場面 | D。マークのファイルで答えの前と後を分ける |
-| 削除前の `tests/terminal-screen-test.sh` の疑似端末の部分 | C。WINCH は期限なしの同期にする |
+| 削除前の `tests/terminal-screen-test.sh` の疑似端末の部分 | C。WINCH は期限なしの同期にしていた |
 
 補助は、診断の JSON と時間切れと通常の形を持たない。そのため、これらは確認しない。理由は対応表の「外す確認」に書く。
 

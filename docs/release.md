@@ -581,7 +581,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 | `tests/release-test.sh` | 承認する・承認しない・標準入力が端末でない・タグがあって Release がない・配布物のない下書き・そろった下書き・足りないか余分な下書き・公開済み |
 | `tests/release-check-test.sh` | [確認すること](#確認すること)の 1 の `gh` のバージョン（新しいバージョンが通ることを含む）と、ルートでないところに置いたコピーを確認する。2〜9 も確認し、配布物のそろった下書きと公開済みで 9 を省くことも含む |
 | `tests/release-failure-test.sh` | 手元だけ・`origin` だけ・違うタグ・注釈付きでないタグ・タグのない Release・同じタグの Release が 2 つのケース。加えて、一覧を読めない・6〜8 をタグのコミットで確認すること・各手順の失敗と流し直し・中断と片付けも持つ |
-| `tests/release-display-test.sh` | 公開の前の検証の失敗・引数の誤りと `--help`・経過とゲージ・色と `NO_COLOR`・完了の表示 |
+| `tests/release-display-test.sh` | 公開の前の検証の失敗・引数の誤りと `--help`・完了の表示 |
 
 - 各ケースは、どれか 1 つのファイルにだけ置く。4 つを合わせると、上の表のケースをすべて流す
 - 最後の `PASS` の行は、そのファイルが確認したケースに合う。`tests/release-test.sh` の行は確認で止まるケースを含まず、`tests/release-check-test.sh` は自分の行を持つ
