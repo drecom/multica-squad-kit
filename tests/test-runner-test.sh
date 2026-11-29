@@ -327,7 +327,7 @@ for count in 1 2 3 4 5 6; do
 		expected_order=$(for name in a b c f g h d e; do grep -qx "$name" "$TEST_RUNNER_ORDER" && printf '%s ' "$name"; done; true)
 		[[ $shard_order == "$expected_order" ]]
 	done
-	[[ $(sort "$test_dir/union" | tr '\n' ' ') == 'a b c d e f g h ' ]]
+	[[ $(LC_ALL=C sort "$test_dir/union" | tr '\n' ' ') == 'a b c d e f g h ' ]]
 done
 echo 'PASS runner: N を 1〜6 にしたとき、各シャードのファイルが重ならず、合わせると選んだ全部になる'
 
@@ -383,29 +383,43 @@ PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1 tests/a-te
 [[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]]
 echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば流す'
 
-for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh' 'all ./tests/a-test.sh' 'all tests/./a-test.sh' 'macos tests/./a-test.sh' 'all tests//a-test.sh' 'macos tests//a-test.sh' 'all tests/../tests/a-test.sh' 'macos tests/../tests/a-test.sh' 'all tests/test-runner-test.sh' 'macos tests/pre-release-test.sh'; do
+for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh' 'all ./tests/a-test.sh' 'all tests/./a-test.sh' 'macos tests/./a-test.sh' 'all tests//a-test.sh' 'macos tests//a-test.sh' 'all tests/../tests/a-test.sh' 'macos tests/../tests/a-test.sh'; do
 	printf '%s\n' "$invalid" >"$kit/tests/pre-release-tests"
 	PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 2 1/1
 	grep -qF '出す前のテストの一覧' "$test_dir/err"
 	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 done
-echo 'PASS runner: 未知の区分、当たるファイルがない glob、tests/ 直下以外の別表記の glob、外してはならないテストの除外は、流さず 2 で終わる'
+echo 'PASS runner: 未知の区分、当たるファイルがない glob、tests/ 直下以外の別表記の glob では、流さず 2 で終わる'
 
 printf '%s\n' 'all tests/*-test.sh' >"$kit/tests/pre-release-tests"
 shard_suite 2 1/1
 [[ ! -s $TEST_RUNNER_ORDER && ! -s $test_dir/out ]]
-grep -qF '出す前のテストの一覧' "$test_dir/err"
+grep -qxF '出す前のテストの一覧がすべてのテストを外しているので、流しません' "$test_dir/err"
 echo 'PASS runner: 一覧で全部を外せば、1 本も流さず 2 で終わる'
+
+for file in tests/test-runner-test.sh tests/pre-release-test.sh tests/workflow-rules-test.sh tests/release-workflow-test.sh; do
+	printf 'printf "%%s\\n" "%s" >>"$TEST_RUNNER_ORDER"\n' "$file" >"$kit/$file"
+	for scope in all macos; do
+		printf '%s %s\n' "$scope" "$file" >"$kit/tests/pre-release-tests"
+		PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 2 1/1
+		grep -qxF "出す前のテストの一覧が、外してはならないテストを外しています: $file" "$test_dir/err"
+		[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
+	done
+done
+echo 'PASS runner: 一覧で外してはならないテストを指定すると、流さず 2 で終わる'
 
 # 本物の一覧は、仕分けで移すテストだけを all に置き、macos は決めた 2 つの glob を持つ。
 (
 	cd "$root"
 	source tests/pre-release-list.sh
 	load_pre_release_tests
+	# awk の文字列の比較をロケールに依存させず、仕分けの「移す」を照合する。
+	moved_names=$(LC_ALL=C awk -F '\t' '$2 == "移す" { print "tests/" $1 "-test.sh" }' docs/ci-scope-list.tsv)
 	moved=()
 	while IFS= read -r file; do
+		[[ -n $file ]] || continue
 		moved+=("$file")
-	done < <(awk -F '\t' '$2 == "移す" { print "tests/" $1 "-test.sh" }' docs/ci-scope-list.tsv)
+	done <<<"$moved_names"
 	for file in ${pre_release_all[@]+"${pre_release_all[@]}"}; do
 		if [[ $file != tests/*-pre-release-test.sh ]] &&
 			! has_pre_release_file "$file" ${moved[@]+"${moved[@]}"}; then
@@ -413,14 +427,15 @@ echo 'PASS runner: 一覧で全部を外せば、1 本も流さず 2 で終わ�
 			exit 1
 		fi
 	done
-	# 逆向きにも照合する。仕分けで移すとしたテストが、すべて all にある。
-	while IFS= read -r file; do
+	# 元のファイルごと移したテストと、分割して移したテストのどれも all にある。
+	shopt -s nullglob
+	for file in ${moved[@]+"${moved[@]}"} tests/*-pre-release-test.sh; do
 		if ! has_pre_release_file "$file" ${pre_release_all[@]+"${pre_release_all[@]}"}; then
 			printf '移すテストが all にありません: %s\n' "$file" >&2
 			exit 1
 		fi
-	done < <(awk -F '\t' '$2 == "移す" { print "tests/" $1 "-test.sh" }' docs/ci-scope-list.tsv)
-	macos_globs=$(awk '{sub(/#.*/, "")} $1 == "macos" {print $2}' tests/pre-release-tests | LC_ALL=C sort)
+	done
+	macos_globs=$(LC_ALL=C awk '{sub(/#.*/, "")} $1 == "macos" {print $2}' tests/pre-release-tests | LC_ALL=C sort)
 	[[ $macos_globs == $'tests/pr-link-no-integration-test.sh\ntests/squad-*-test.sh' ]]
 )
 echo 'PASS runner: 実際の一覧の all は移すテストだけ、macos は指定の 2 つの glob'
@@ -438,8 +453,8 @@ grep -qxF '重みの一覧がありません: tests/test-weights' "$test_dir/err
 echo 'PASS runner: 重みの一覧がないか書き方が正しくなければ、テストを流さず 2 で終わる'
 
 # 本物の重みの一覧は、すべてのテストに重みがあり、存在しないファイルがない。
-weighted=$(grep -vE '^[[:space:]]*(#|$)' "$root/tests/test-weights" | awk '{print $1}' | LC_ALL=C sort)
-[[ -z $(printf '%s\n' "$weighted" | uniq -d) ]]
+weighted=$(LC_ALL=C grep -vE '^[[:space:]]*(#|$)' "$root/tests/test-weights" | LC_ALL=C awk '{print $1}' | LC_ALL=C sort)
+[[ -z $(printf '%s\n' "$weighted" | LC_ALL=C uniq -d) ]]
 actual=$(cd "$root" && ls tests/*-test.sh | LC_ALL=C sort)
 if [[ $weighted != "$actual" ]]; then
 	diff <(printf '%s\n' "$weighted") <(printf '%s\n' "$actual") >&2 || :
