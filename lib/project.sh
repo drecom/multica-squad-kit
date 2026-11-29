@@ -442,7 +442,7 @@ project_desired_args() {
 				elif $arg==$flag and ($next | length>0 and (startswith("-") | not)) then .args+=[$arg,$next] | .skip=true
 				else .args+=[$arg] end
 			elif $flag=="--append-subagent-system-prompt" then
-				if $arg==$flag then (if ($next | startswith("-") | not) then .notes+=[$next | human_text] | .skip=true else . end)
+				if $arg==$flag then .notes+=[$next | human_text] | .skip=true
 				else .notes+=[$arg | ltrimstr("--append-subagent-system-prompt=") | human_text] end
 			elif (($args[$i]=="-c" or $args[$i]=="--config") and (($args[$i+1] // "") | managed)) then .skip=true
 			elif ($args[$i] | startswith("--config=") and (ltrimstr("--config=") | managed)) then .

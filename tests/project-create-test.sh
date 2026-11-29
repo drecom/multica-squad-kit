@@ -139,6 +139,21 @@ jq -e "$CLAUDE_ARGS_DEF"'
 cp "$test_dir/agent-before" "$agent_file"
 echo 'PASS custom args: Claude の役でも人の --agents を保ち、キットが試しで書いた 2 つちょうどの定義だけ外す'
 
+for form in separate equals; do
+	if [[ $form == separate ]]; then
+		jq '.custom_args=["--keep","--append-subagent-system-prompt","- 箇条書きの指示"]' "$test_dir/agent-before" >"$agent_file"
+	else
+		jq '.custom_args=["--keep","--append-subagent-system-prompt=- 箇条書きの指示"]' "$test_dir/agent-before" >"$agent_file"
+	fi
+	for _ in 1 2 3; do
+		run
+		jq -e "$CLAUDE_ARGS_DEF"'
+		 .custom_args==(["--keep"]+(claude_args|.[1]="- 箇条書きの指示\n"+.[1]))' "$agent_file" >/dev/null
+	done
+done
+cp "$test_dir/agent-before" "$agent_file"
+echo 'PASS custom args: 人の追加の指示が "- " で始まっても 1 つの値として保ち、どちらの形式でも流し直しを重ねて同じ値が残る'
+
 jq '.model="old" | .instructions="old"' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
 jq '.ZDOTDIR="old" | .CLAUDE_ENV_FILE="old"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"
 jq '.CLAUDE_ENV_FILE="old" | .EXTRA="keep"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-orchestrator-owner.json"

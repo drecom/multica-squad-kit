@@ -25,7 +25,7 @@ REMOVED_FEATURES = ("subagents", "todo", "advisor")
 # A review reads the change with git. Everything else stays read-only.
 REVIEW_TOOLS = ",".join(f"Bash(git {command})" for command in (
     "diff *", "log *", "show *", "status *", "merge-base *", "rev-parse *",
-    "ls-files *", "blame *", "branch", "branch --show-current", "branch --list",
+    "ls-files *", "branch", "branch --show-current", "branch --list",
 ))
 REVIEW_DENIED_TOOLS = ",".join((
     "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
@@ -183,9 +183,21 @@ import os
 import re
 import sys
 
-COMMANDS = {{"diff", "log", "show", "status", "merge-base", "rev-parse", "ls-files", "blame", "branch"}}
-WORD = re.compile(r"[A-Za-z0-9._/^~@{{}}:+,=*-]+")
-FORBIDDEN = ("--no-index", "--output", "--ext-diff", "--open-files-in-pager", "--exec-path", "--git-dir", "--work-tree")
+NUMBER = r"[0-9]+"
+COMMON = {{"--no-color", "--oneline", "--stat", "--name-only", "--name-status", "-p", "--patch"}}
+OPTIONS = {{
+    "diff": COMMON | {{"--numstat", "--shortstat", "--cached", "--staged", "--minimal", "--merge-base"}},
+    "log": COMMON | {{"--graph", "--decorate"}},
+    "show": COMMON,
+    "status": {{"--porcelain", "-s", "--short", "-b", "--branch"}},
+    "merge-base": {{"--is-ancestor"}},
+    "rev-parse": {{"--abbrev-ref", "--short", "--verify", "--symbolic-full-name"}},
+    "ls-files": set(),
+    "branch": {{"--show-current", "--list"}},
+}}
+PATTERNS = (rf"-U{{NUMBER}}", rf"--unified={{NUMBER}}", rf"--max-count={{NUMBER}}", rf"-n{{NUMBER}}", rf"-{{NUMBER}}",
+            r"--diff-filter=[ACDMRTUXB]+")
+WORD = re.compile(r"[A-Za-z0-9._/^~@{{}}:+,*-]+")
 
 
 def refuse(reason):
@@ -194,17 +206,18 @@ def refuse(reason):
 
 
 args = sys.argv[1:]
-if not args or args[0] not in COMMANDS:
+if not args or args[0] not in OPTIONS:
     refuse("この試しで使えない Git の操作です")
+allowed = OPTIONS[args[0]]
 for arg in args[1:]:
-    if not WORD.fullmatch(arg) and arg != "--":
-        refuse("使えない文字を含む引数です")
-    name = arg.split("=")[0]
-    if arg.startswith("--") and len(name) > 2 and any(word.startswith(name) or name.startswith(word) for word in FORBIDDEN):
-        refuse("使えない引数です")
-    if arg.startswith("-") and not arg.startswith("--") and arg[1:2] == "O":
-        refuse("使えない引数です")
-    if not arg.startswith("-") and (arg.startswith(("/", "~")) or ".." in arg.split("/")):
+    if arg == "--":
+        continue
+    if arg.startswith("-"):
+        # Only listed flags. No option takes a value that names a file.
+        if arg not in allowed and not any(re.fullmatch(pattern, arg) for pattern in PATTERNS):
+            refuse("使えない引数です")
+        continue
+    if not WORD.fullmatch(arg) or arg.startswith(("/", "~")) or ".." in arg.split("/"):
         refuse("複製の外は読めません")
 os.execv({git!r}, [{git!r}, *args])
 '''

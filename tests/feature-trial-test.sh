@@ -44,6 +44,12 @@ if review:
         ("diff", "-Oorder", "HEAD"),
         ("config", "--list"),
         ("symbolic-ref", "HEAD"),
+        # Options that take a file are not allowed, so no input outside the clone is read.
+        ("blame", "--contents", "/etc/hosts", "HEAD", "--", "file"),
+        ("blame", "-S", "/etc/hosts", "HEAD", "--", "file"),
+        ("blame", "--ignore-revs-file=/etc/hosts", "HEAD", "--", "file"),
+        ("log", "--grep-reflog=x", "HEAD"),
+        ("show", "--output=/tmp/x", "HEAD"),
     ):
         result = through_path(*refused)
         assert result.returncode != 0, refused
@@ -178,7 +184,7 @@ for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
         assert allowed == [
             f"Bash(git {command})" for command in (
                 "diff *", "log *", "show *", "status *", "merge-base *", "rev-parse *",
-                "ls-files *", "blame *", "branch", "branch --show-current", "branch --list",
+                "ls-files *", "branch", "branch --show-current", "branch --list",
             )
         ]
         denied = set(args[args.index("--disallowedTools") + 1].split(","))
