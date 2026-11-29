@@ -1,0 +1,14 @@
+# 端末・時計・時機に依るテスト
+all tests/install-command-test.sh
+all tests/release-test.sh
+all tests/release-check-test.sh
+all tests/release-display-test.sh
+all tests/release-failure-test.sh
+all tests/release-pipe-test.sh
+all tests/squad-pr-watch-link-retry-test.sh
+all tests/squad-pr-watch-unlinked-concurrent-test.sh
+all tests/terminal-test.sh
+
+# macOS の PR の CI で流さない見張りの一族
+macos tests/squad-*-test.sh
+macos tests/pr-link-no-integration-test.sh

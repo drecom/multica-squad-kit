@@ -13,7 +13,9 @@ trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_di
 kit="$test_dir/kit"
 fixtures="$test_dir/fixtures with spaces"
 mkdir -p "$kit/tests" "$fixtures"
-cp "$root/tests/run.sh" "$root/tests/run-one.sh" "$root/tests/run-hook.sh" "$root/tests/stop-session.py" "$root/tests/tty-session.py" "$kit/tests/"
+cp "$root/tests/run.sh" "$root/tests/run-one.sh" "$root/tests/run-hook.sh" "$root/tests/pre-release-list.sh" \
+	"$root/tests/stop-session.py" "$root/tests/tty-session.py" "$kit/tests/"
+: >"$kit/tests/pre-release-tests"
 for name in project project-followup squad-dispatch-pick squad-dependabot-merge; do
 	printf ':\n' >"$kit/tests/$name-test.sh"
 done
@@ -936,6 +938,42 @@ for invalid in '' 0 0/2 3/2 1/0 1 2/ /2 a/b 1/2/3 -1/2 1.5/2 ' 1/2' '1/2 ' 12345
 	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 done
 echo 'PASS runner: シャードの指定が k/N（1 ≦ k ≦ N の正の整数）でなければテストを流さず 2 で終わる'
+
+# 出す前のテストは、引数なしの選択から OS ごとに外す。
+mkdir -p "$test_dir/os-bin"
+cat >"$test_dir/os-bin/uname" <<'STUB'
+#!/usr/bin/env bash
+[[ $1 == -s ]] || exit 2
+printf '%s\n' "$TEST_RUNNER_OS"
+STUB
+chmod +x "$test_dir/os-bin/uname"
+cat >"$kit/tests/pre-release-tests" <<'LIST'
+  # 注記
+
+all tests/[ab]-test.sh # 両 OS で外す
+macos tests/c-test.sh
+LIST
+PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'f g h d e ' ]]
+PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 0 1/1
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f g h d e ' ]]
+PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1 tests/a-test.sh tests/c-test.sh
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]]
+echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば流す'
+
+for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh'; do
+	printf '%s\n' "$invalid" >"$kit/tests/pre-release-tests"
+	PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 2 1/1
+	grep -qF '出す前のテストの一覧' "$test_dir/err"
+	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
+done
+echo 'PASS runner: 一覧に未知の区分や当たるファイルがない glob があれば、流さず 2 で終わる'
+
+printf '%s\n' 'all tests/*-test.sh' >"$kit/tests/pre-release-tests"
+shard_suite 0 1/1
+[[ ! -s $TEST_RUNNER_ORDER ]]
+grep -qxF 'PASS suite: すべてのテスト（0 本、並列 1、シャード 1/1）' "$test_dir/out"
+echo 'PASS runner: 一覧で全部を外せば、0 本と書いて終わる'
 
 # 重みの一覧の誤りは、テストを流さず 2 で終わる。
 for bad in 'tests/a-test.sh' 'tests/a-test.sh abc' 'tests/a-test.sh -5' 'tests/a-test.sh 1.5' 'tests/a-test.sh 1 2' 'tests/a-test.sh 1234567890' $'tests/a-test.sh 5\ntests/a-test.sh 6'; do
