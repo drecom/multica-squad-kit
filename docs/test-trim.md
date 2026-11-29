@@ -219,6 +219,8 @@ f の契約は、出し分ける塊がどの条件で出るかである。その
 
 PR の Checks のジョブは、15 分の上限に届かずに終える。そのために、テストを複数のジョブに分けて流し、実行とジョブに時間の上限を置く。値は `.github/workflows/check.yml`、`tests/run.sh`、`tests/test-weights` が持つ。この節は、その値の理由を書く。
 
+[CI の仕分け](ci-scope.md#pr-の-ci-の構成)は、macOS を見張りの一族を除いた 4 シャード、Ubuntu を 4 シャードにし、`terminal` の仕事をなくす。シャードの数の決まりは、[シャードの数の決まり](ci-scope.md#シャードの数の決まり)に替わる。この節の `scripts` のシャードの数と `terminal` の仕事に関する文は、削除前の記録として読む。
+
 ### 実行の取り消し
 
 `concurrency` の `group` は、PR なら PR の番号、push ならコミットの SHA にする。`cancel-in-progress` は PR のときだけ真にする。

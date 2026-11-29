@@ -17,15 +17,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shard: 1/6 }
-          - { os: macos-latest, shard: 2/6 }
-          - { os: macos-latest, shard: 3/6 }
-          - { os: macos-latest, shard: 4/6 }
-          - { os: macos-latest, shard: 5/6 }
-          - { os: macos-latest, shard: 6/6 }
-          - { os: ubuntu-24.04, shard: 1/3 }
-          - { os: ubuntu-24.04, shard: 2/3 }
-          - { os: ubuntu-24.04, shard: 3/3 }
+          - { os: macos-latest, shard: 1/4 }
+          - { os: macos-latest, shard: 2/4 }
+          - { os: macos-latest, shard: 3/4 }
+          - { os: macos-latest, shard: 4/4 }
+          - { os: ubuntu-24.04, shard: 1/4 }
+          - { os: ubuntu-24.04, shard: 2/4 }
+          - { os: ubuntu-24.04, shard: 3/4 }
+          - { os: ubuntu-24.04, shard: 4/4 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,46 +54,11 @@ jobs:
           SQUAD_KIT_TEST_SHARD: ${{ matrix.shard }}
         run: /bin/bash tests/run.sh
       - name: Syntax and integrity
-        if: startsWith(matrix.shard, '1/')
+        if: matrix.os == 'macos-latest' && startsWith(matrix.shard, '1/')
         run: |
           bash scripts/check.sh
           bash scripts/manifest.sh
           git diff --exit-code -- MANIFEST
-  terminal:
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-24.04]
-        jobs: [1, 12]
-    runs-on: ${{ matrix.os }}
-    env:
-      SQUAD_KIT_TEST_JOBS: ${{ matrix.jobs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Cache key for tools
-        id: tools-key
-        run: echo "key=tools-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-${ImageVersion:-unknown}-${{ hashFiles('scripts/ci-install.sh') }}" >> "$GITHUB_OUTPUT"
-      - name: Restore tools cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/ci-install-cache
-          key: ${{ steps.tools-key.outputs.key }}
-      - name: Install missing tools
-        id: install
-        env:
-          CI_INSTALL_CACHE_DIR: ${{ runner.temp }}/ci-install-cache
-        run: bash scripts/ci-install.sh "$RUNNER_OS"
-      - name: Save tools cache
-        if: steps.install.outputs.source == 'mirror'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/ci-install-cache
-          key: ${{ steps.tools-key.outputs.key }}
-      - name: Terminal tests
-        run: /bin/bash tests/run.sh $(grep -lE 'tty-session|terminal-stub|clock-stub|release-assertions|release-test-lib' tests/*-test.sh)
   assets:
     timeout-minutes: 10
     runs-on: ubuntu-24.04
@@ -116,7 +80,7 @@ jobs:
         run: bash tests/check-content.sh --public
   checks-passed:
     if: always()
-    needs: [scripts, assets, content, terminal]
+    needs: [scripts, assets, content]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

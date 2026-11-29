@@ -388,6 +388,8 @@ macOS の bash 3.2 では、公開のスクリプトの EXIT trap のもとで�
 
 流すファイルは、`tty-session`・`terminal-stub`・`clock-stub`・`release-assertions`・`release-test-lib` のどれかを含む `tests/*-test.sh` で選ぶ。単独で流すと、重みの合計が Tests の仕事の時間の目安を超える。毎回流すかは人間が決める。
 
+[CI の仕分け](ci-scope.md#pr-の-ci-の構成)で、この仕事をなくした。この節は、削除前の記録として読む。端末に依るテストは、PR の CI から外し、[出す前の確認](ci-scope.md#出す前の確認)で流す。
+
 ## 入力と信頼の表
 
 補助とスタブは、テストが書いた入力と、プロセスの間の合図を読む。書き手と信頼する条件を次の表に置き、合わない入力は使わずに止まる。
