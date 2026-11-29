@@ -3,8 +3,9 @@
 # 150 秒は 1 本の目安で、機械では確認しない。上限は tests/run.sh の 450 秒。macOS の ==== PASS の実測値を写す。
 # 実測元: 7aa744b863551a5e15b2ced3068ca3d4721cd244（試行 1、macOS 全 6 シャード、並列 3 のシャードだけ。全 191 本のうち 127 本）。
 # 並列 5 に当たった 2/6 と 4/6 の 64 本は、56dc3a8d57a4776db1fa418589716d5b8695a578 の CI（macOS 全 5 シャード、並列 3）の実測。
-# 更新分の実測元: host-order-1・2 は b307d27、host-order-3・project-runtimes・squad-usage-check は ee94fb0 の試行 1。
-# host-order-setup・project-create は b340a1b の試行 1。
+# 更新分の実測元: project-runtimes・squad-usage-check は ee94fb0 の試行 1。
+# project-create は b340a1b の試行 1。
+# host-order-1〜9・3-pre-release・setup 系 4 本は、手元の macOS で 1 本ずつ tests/run.sh に流した ==== PASS の秒数。CI の実測で直す。
 tests/agent-templates-test.sh 51
 tests/autopilot-targets-registration-test.sh 26
 tests/autopilot-targets-test.sh 53
@@ -30,20 +31,20 @@ tests/host-config-pre-release-test.sh 4
 tests/host-config-test.sh 63
 tests/host-daemon-pre-release-test.sh 11
 tests/host-daemon-test.sh 55
-tests/host-order-1-test.sh 145
-tests/host-order-2-test.sh 146
+tests/host-order-1-test.sh 77
+tests/host-order-2-test.sh 78
 tests/host-order-3-pre-release-test.sh 7
-tests/host-order-3-test.sh 144
-tests/host-order-4-test.sh 89
-tests/host-order-5-test.sh 89
-tests/host-order-6-test.sh 89
-tests/host-order-7-test.sh 91
-tests/host-order-8-test.sh 89
-tests/host-order-9-test.sh 88
-tests/host-order-setup-gh-empty-readable-test.sh 116
-tests/host-order-setup-gh-empty-unreadable-test.sh 128
-tests/host-order-setup-project-id-test.sh 128
-tests/host-order-setup-test.sh 127
+tests/host-order-3-test.sh 79
+tests/host-order-4-test.sh 76
+tests/host-order-5-test.sh 78
+tests/host-order-6-test.sh 77
+tests/host-order-7-test.sh 78
+tests/host-order-8-test.sh 77
+tests/host-order-9-test.sh 78
+tests/host-order-setup-gh-empty-readable-test.sh 58
+tests/host-order-setup-gh-empty-unreadable-test.sh 63
+tests/host-order-setup-project-id-test.sh 63
+tests/host-order-setup-test.sh 63
 tests/host-pre-release-test.sh 3
 tests/host-test.sh 100
 tests/host-timeout-pre-release-test.sh 60
