@@ -314,7 +314,7 @@ dbb62029d95e8f85b01008d88dcff6a7d5fce368188e140c4fc7b570fbf8a109  ./tests/fixtur
 ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtures/codex-hooks-paths.tsv
 8350679d4dff9afaea9dd8cebe958ae0c0421fe65ec2e64602b4117deb6c6a64  ./tests/fixtures/git-ssh-forms.tsv
 7ce12965cbbc5df581b8294a54660b0083b52ee93b9197f19680901d1fa135d8  ./tests/fixtures/host-update-order-pre-release.tsv
-5610ec7fca7906f9e181b009bd5e3e9cc2f8b018deec1274c64c205877d50378  ./tests/fixtures/host-update-order.tsv
+0397e2a604e48aef2a48deb87284b576e7f00f68b13b670d2116386b970e408f  ./tests/fixtures/host-update-order.tsv
 5e1c194e8f8d27dbd3fd8dddaf87198bf84b00c9677bcb1252128ea75e75a8b0  ./tests/fixtures/metrics/breakdown/breakdown-tasks.json
 9f6da941b906e6c92294493f0298d90b0dd25ecdedb7b9f31ddb5a9c841b9d60  ./tests/fixtures/metrics/breakdown/breakdown.json
 f88fe23da2738ad60080b079f078eaa05657c08ce744ee300387e3324c502019  ./tests/fixtures/metrics/breakdown/breakdown.md

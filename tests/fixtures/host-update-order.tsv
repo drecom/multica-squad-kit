@@ -10,10 +10,10 @@
 # readonly:<相対パス> は置き先をマークのあるまま書き込み不可（444）にする、dirro:<相対パス> は置き先の親ディレクトリを書き込み不可（555）にする、special:<相対パス> は置き先を FIFO にする（読みに行って待ち続けないことも、30 秒の上限で確認する）。
 # 置き先は、5 本のガード・gh・pre-push・start-daemon・17 本の監視のスクリプト・Codex の設定（codex/config.toml）・Claude の共有設定（claude/settings.json）。マークのない既存のファイルは、ガードと実行ファイルだけが止める行で、共有のファイルと設定は人のものとして残す（止めない）ので、行にしない。
 # 置き先の行は、ほかのガードを古い管理済みのファイルにしたまま、止めるファイルだけを変える。先に処理するファイルも後に処理するファイルも、止めたあとに変わらないことを見る。
-# 行ごとの確認は tests/host-order-body.sh が流す。setup 以外の行は番号の余りで 14 に分ける。
+# 行ごとの確認は tests/host-order-body.sh が流す。setup 以外の行は番号の余りで 14 に分け、1 本が 1 つのテストの時間の上限に収まるようにする。
 # 実時間で期限を待つ行は host-update-order-pre-release.tsv に置き、出す前に確認する。
 # 各行で、止めたあとの $agent_home の全ファイルの内容・種類・権限・リンク先が止める前と同じことを確認する。
-# 状態が setup の各行は tests/host-order-setup-fixture.sh を読むテストで、setup.sh の更新と、保存した答えと Multica の登録を確認する。
+# 状態が setup の各行は tests/host-order-setup-fixture.sh を読むテストで、既存プロジェクトの更新を setup.sh から流し、保存した答えと Multica の登録も比べる。
 # 置き先の行は、止めた原因を直して流し直すと、共有のガード 5 本と gh・pre-push が原本と同じになり、もう一度流しても何も変わらないことも確認する。
 none-managed	managed	none		書き換わる（比べるための行）
 none-new	new	none		書き換わる（比べるための行）
