@@ -588,7 +588,7 @@ README と手順書は、連携を導入の前提とする文をやめ、連携�
 | `CONTRIBUTING.md`・`AGENTS.md`・`.agents/rules/docs.md` | PR のタイトルの識別子の例外 |
 | `docs/pr-link-retry.md` | 連携なしの試み直しの扱いを、この文書への案内で足す |
 | `CHANGELOG.md` | `## 次のバージョン` に変更の知らせを足す。流し直しで役の動作とスクリプトが変わること、連携なしでは人間が `done` にすることを書く |
-| `tests/` | 下の[テスト](#テスト)のとおり、`tests/pr-link-procedure-check.py` に終了コードの契約を、`tests/pr-link-procedure-table.tsv` に行を足す。削除前の `tests/leader-eval-test.sh` などの `squad-pr-link` の呼び出しの例には、きっかけのコメントの ID を足していた |
+| `tests/` | 下の[テスト](#テスト)のとおり。`tests/pr-link-procedure-check.py` に終了コードの契約を足し、`tests/pr-link-procedure-table.tsv` に行を足し、削除前の `tests/leader-eval-test.sh` などの `squad-pr-link` の呼び出しの例に、きっかけのコメントの ID を足す |
 
 ## テスト
 

@@ -243,7 +243,7 @@ GitHub の Watch で Release の通知を受ける案内は、README に載る�
 
 ## テストと CI
 
-テストは `tests/` に置き、CI の `scripts` のジョブの両 OS で流す。本物の GitHub には触れず、`gh` は `PATH` の先頭に置いたスタブにする。
+テストは `tests/` に置き、CI の `scripts` のジョブの両 OS で流す。ただし、`tests/install-command-test.sh` と `tests/install-pre-release-test.sh` は、[出す前の確認](ci-scope.md#出す前の確認)で流す。本物の GitHub には触れず、`gh` は `PATH` の先頭に置いたスタブにする。
 
 | テスト | 検証すること |
 | --- | --- |

@@ -512,7 +512,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 
 ## テストと CI
 
-`tests/release-test.sh` は流れの全体を確認し、`tests/build-assets-test.sh` と `tests/release-workflow-test.sh` も合わせて、CI の `scripts` の両 OS で流す。本物の GitHub には push せず、Release もワークフローの実行も作らない。発行のワークフローそのものは、手元では動かせないので、定義の決まりを読んで確認し、最初のバージョンを出すときに人が確認する。
+`tests/release-test.sh` は流れの全体を確認し、[出す前の確認](ci-scope.md#出す前の確認)で流す。`tests/build-assets-test.sh` と `tests/release-workflow-test.sh` は、CI の `scripts` の両 OS で流す。本物の GitHub には push せず、Release もワークフローの実行も作らない。発行のワークフローそのものは、手元では動かせないので、定義の決まりを読んで確認し、最初のバージョンを出すときに人が確認する。
 
 - `origin` は、一時の置き場に作った bare のリポジトリにする。手元の作業コピーの `remote.origin.url` は `https://github.com/example/kit.git` のままにする
 - Git の取得と push は、`url.<bare のパス>.insteadOf` で bare に向ける。コマンドは本物と同じ道で `OWNER/REPO` を読み、push は bare に届く
@@ -723,19 +723,14 @@ PR には、作った人が、場面ごとの前と後の画像の組・上の�
 
 ### CI で流す範囲
 
-[CI の仕分け](ci-scope.md#仕分けの結果)で、画像にする仕組みのテストを削除した。画像は、上の手順で作り、見た目を PR で確認する。
+[CI の仕分け](ci-scope.md#仕分けの結果)で、画像にする仕組みのテストを削除した。画像は、上の手順で作り、見た目を PR で確認する。`tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る。
 
-Pillow と日本語のフォントの準備には時間がかかるため、CI では PNG を描かない。
+次は、削除前の記録である。削除前は、CI で毎回、場面を流して出力を取るところまでを流し、PNG に描くところは流さなかった。
 
-`tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る。
-
-削除前の `tests/release-screens-test.sh` は、CI で場面を流して出力を取るところまでを確認した。人が PR で見た目を判断するための PNG は、CI で描かないことにしていた。
-
-- `tests/release-screens.sh` に作業ツリーの `scripts/release.sh` のパスと `--capture-only` を渡し、5 つの場面を流した
-- 場面ごとの終了コードを確認した。1・2・5 は 0、3・4 は 1 だった
-- 問いの行が取れたことを確認した
-- 後の画像の文字に、完了した手順と失敗のマークが残ることも確認した。出力を変えたときに、場面やスタブの不具合に気づくためだった
-- `tests/test-weights` に重みを置いた。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まった
+- 削除前の `tests/release-screens-test.sh` は、作業ツリーの `scripts/release.sh` に `--capture-only` で 5 つの場面を流した。場面ごとの終了コード（1・2・5 は 0、3・4 は 1）と、問いの行が取れたことを確認した
+- 削除前の `tests/release-screens-test.sh` は、後の画像の文字に、完了した手順と失敗のマークが残ることも確認した。出力を変えたときに、場面やスタブが壊れたことに気づけるようにするためだった
+- 描くところを流さなかったのは、Pillow と日本語のフォントを毎回入れる時間が、CI の時間の予算を削るためだった。CI で描いた画像は誰も見ず、見た目の良し悪しは人が PR で判断する
+- 削除前の `tests/release-screens-test.sh` は `tests/test-weights` に重みを持っていた。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まっていた
 
 問いが来ないまま終わったときは、端末の補助が 125 を返し、`tests/release-screens.sh` が止まる。
 
