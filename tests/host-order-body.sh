@@ -223,6 +223,6 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  fi
 done <"$order_table"
 echo ok >"$test_dir/codex-hooks"
-# 各ファイルが流した行数を、選んだ表と分片から計算した行数と比べる。
+# 分片ごとの test で全行を流したことは、行数の合計で確認できるよう、この test の行数が選んだ表と分片からの計算と合うことを見る。
 [[ $order_rows == $(awk -F '\t' -v k="$shard_index" -v n="$shard_count" 'NF && !/^#/ && $2!="setup" && (++row % n) + 1 == k {count++} END {print count+0}' "$order_table") ]]
 echo "PASS host: 更新の表（${shard}）の ${order_rows} 行で、書き換える前に判定できる確認が合わなければ、ガード・Codex の設定と信頼・settings.json を含む全ファイルを書き換えずに止まる"

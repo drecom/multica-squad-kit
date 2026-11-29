@@ -354,7 +354,7 @@ b1cc0caae297839ec0c5a6e9f0f6f26910614cfb3a0d9cd446523485d24ca2a0  ./tests/host-o
 d8aacffbdf39f46a0130f37a507498e5565b5d64e2e6db8945029fa6de7336e7  ./tests/host-order-7-test.sh
 d792060ef4f6f0edebd1df11543eab0f80a687b507629aed633558f68f244e0d  ./tests/host-order-8-test.sh
 2309c3d67e154832a8e7b38c19266dbd04fe4a63dff2302849f9ad64c4290755  ./tests/host-order-9-test.sh
-f050f0771a1dce4343cf83b88c1f8c8b0b8734ed3dd79b29a85b843eea2f7e2f  ./tests/host-order-body.sh
+224833975d659cec8d29c6a7ad63894bfe3dbb287ccf008bdecee49f3b57f634  ./tests/host-order-body.sh
 d78f1ad0e3ab2bd66e20989c4f5061f280442195b89ad17b6694659401b65da7  ./tests/host-order-setup-fixture.sh
 a80bf263f821dfbc7a821078bc0ebcb24773a4ed67107ef61f69aeb6f5c8054f  ./tests/host-order-setup-gh-empty-readable-test.sh
 d55d841e5b1941e108ac2cc38044b455bffeba1d2271de2bc4f405d20ecbf291  ./tests/host-order-setup-gh-empty-unreadable-test.sh
@@ -914,7 +914,7 @@ e45a4621e54abb773ee81a439afc0ba097ffcf13bf6d80b5941d98389f34e571  ./tests/vm-wsl
 45cfa8b10d7ae240677ae76844ce23d11f41b8b9bf974e7659c702ea6fdf9736  ./tests/vm-wsl-test.sh
 3eb59398bcf631fc810a77156482bc58633e3b79299b5a735f8d75001ac6c48b  ./tests/webhook-gh.py
 ab3bc7237ea426a9f1d56d978004adec93d8cf0f32227692a6cbe8632ee5ed29  ./tests/webhooks-test.sh
-4658cb321adf70ca148c436460d11859becdf906d7151d0d02a9d4dbcff51797  ./tests/workflow-rules-test.sh
+ba292bd01434b627bea7ed9676e400549cc2da69b4a433862347cc88e6b7d2fc  ./tests/workflow-rules-test.sh
 6083bca4bd8d29e62cde3c66ac773afc4691ebcc83146cbd3b3e2734dced4ef8  ./tests/workspace-test.sh
 193dfc94eb18a0f28b7ac6e4456c3fefba9da60c7fbc21bd03b57ec30e164076  ./vm/guest/provision.sh
 c5e2f652e378cb98bf025ed45445b569ef6359820d1a061862d50d0a9a293ae3  ./vm/guest/record-server
