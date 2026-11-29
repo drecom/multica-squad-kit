@@ -116,7 +116,9 @@ echo 'PASS review-next: 見張りが入らない、投稿に失敗する、役�
 add_comment() {
 	local base
 	base=$(fixture issue-comments agent)
-	jq --argjson base "$base" --arg id "$1" --arg at "$2" --arg text "$3" 		'. + [$base + {id: $id, author_id: "orchestrator", created_at: $at, content: $text}]' 		"$test_dir/comments.json" >"$test_dir/comments.new"
+	jq --argjson base "$base" --arg id "$1" --arg at "$2" --arg text "$3" --arg author "${4:-orchestrator}" \
+		'. + [$base + {id: $id, author_id: $author, created_at: $at, content: $text}]' \
+		"$test_dir/comments.json" >"$test_dir/comments.new"
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 }
 reason='変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
@@ -124,15 +126,27 @@ reset
 add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の部品.ts:規則 A）'
 add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い部品）'
 run
-expect_request code-reviewer "$reason" $'列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/別の部品.ts:規則 A'
+expect_request code-reviewer "$reason" $'列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/別の部品.ts:規則 A' 再確認
 # 最新の依頼に範囲がなければ、古い範囲を持ち越さない。
 add_comment fix-next 2026-11-10T12:03:00Z '修正の依頼: 3 回目'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
-expect_request code-reviewer "$reason"
+expect_request code-reviewer "$reason" '' 再確認
 # 修正の依頼がない範囲の行、囲みの中の修正の依頼は使わない。
 reset
 add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+add_comment other-role 2026-11-10T12:02:00Z '修正の依頼: 1 回目' qa
+run
+expect_request code-reviewer "$reason"
+# リーダーの修正の依頼のあとに別の役のコメントが来ても、回と列挙はリーダーの依頼から作る。
+reset
+add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの部品）'
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の部品）' qa
+run
+expect_request code-reviewer "$reason" '列挙を頼む部品: リーダーの部品' 再確認
+# 別の役のコメントだけなら、初回で列挙も付けない。
+reset
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の部品）' qa
 run
 expect_request code-reviewer "$reason"
 # 修正の依頼のあとにレビューの回があれば足さない。前の回だけなら足す。
@@ -140,12 +154,21 @@ reset
 add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
 add_comment review-old 2026-11-10T12:01:00Z '返事を待つ役: reviewer'
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: 部品'
+expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認
 add_comment review-new 2026-11-10T12:03:00Z '返事を待つ役: reviewer'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
-expect_request code-reviewer "$reason"
+expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 最新の修正の依頼の範囲を同じ順で写し、範囲なし・依頼なし・再確認済みでは足さない'
+
+# decide が認められた回から書いた修正の依頼でも、次のレビューは再確認になる。
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）'
+add_comment decide 2026-11-10T12:02:00Z '返事の待ち: 次の依頼を決めます' qa
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review' qa
+run
+expect_request code-reviewer "$reason" '' 再確認
+echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
 # 読めないコメントと、選んだ依頼の形の違う範囲は、見張りも投稿もしない。
 for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（部品）' '頼む範囲: 種類単位（）'; do
 	reset

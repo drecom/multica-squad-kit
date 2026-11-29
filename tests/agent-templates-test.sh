@@ -123,8 +123,11 @@ planner|!runtime-claude
 planner|orchestrator
 qa|runtime-claude
 qa|!runtime-claude
+qa|!runtime-claude
 qa|orchestrator
 security-reviewer|runtime-codex & codex-implementer
+security-reviewer|runtime-codex & !codex-implementer
+security-reviewer|!runtime-codex
 security-reviewer|runtime-codex & !codex-implementer
 security-reviewer|!runtime-codex
 security-reviewer|orchestrator
@@ -134,6 +137,7 @@ usage-monitor|runtime-claude & runtime-codex
 usage-monitor|runtime-claude & !runtime-codex
 usage-monitor|!runtime-claude
 usage-monitor|orchestrator
+ux-reviewer|runtime-codex & codex-implementer
 ux-reviewer|runtime-codex & codex-implementer
 ux-reviewer|runtime-codex & !codex-implementer
 ux-reviewer|!runtime-codex
@@ -309,6 +313,37 @@ EOF
 		grep -q '^## このプロジェクトの値$' "$test_dir/$scenario/$role"
 		grep -qx -- '- プロジェクトのリポジトリの一覧: `example/project`、`example/client`' "$test_dir/$scenario/$role"
 		if grep -Eq '\{\{|<!-- (IF|ELSE|ENDIF)' "$test_dir/$scenario/$role"; then exit 1; fi
+		# 役のモデルと、試しで外した道具が指示に出ないことを確認する。
+		case $role in
+			claude-principal|code-reviewer)
+				[[ $role != claude-principal ]] || grep -q '^model: claude-' "$test_dir/filtered"
+				if grep -qF '/code-review medium' "$test_dir/$scenario/$role"; then
+					printf '%s\n' '外したコードレビューの呼び出しが残っています' >&2
+					exit 1
+				fi ;;
+			claude-implementer|claude-fixer)
+				grep -q '^model: claude-' "$test_dir/filtered"
+				if grep -qxF '## アドバイザー' "$test_dir/$scenario/$role"; then
+					printf '%s\n' '外したアドバイザーの指示が残っています' >&2
+					exit 1
+				fi ;;
+			security-reviewer)
+				# Claude のモデルには /security-review の呼び出しを出し、それ以外のモデルには出さない。
+				if grep -q '^model: claude-' "$test_dir/filtered"; then
+					grep -qF '`/security-review` は `origin/HEAD...`' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しがありません' >&2; exit 1; }
+				elif grep -qF '/security-review' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Claude でないモデルの指示に /security-review が出ています' >&2
+					exit 1
+				fi ;;
+			ux-reviewer|qa)
+				# Codex のモデルには view_image の呼び出しを出し、それ以外のモデルには出さない。
+				if grep -q '^model: gpt-' "$test_dir/filtered"; then
+					grep -qF '実行の中の `view_image` で読む' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示に view_image の呼び出しがありません' >&2; exit 1; }
+				elif grep -qF 'view_image' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Codex でないモデルの指示に view_image が出ています' >&2
+					exit 1
+				fi ;;
+		esac
 	done
 	for config in squad autopilots; do
 		render "$enabled" "$test_dir/values" "$root/common/$config.md" >"$test_dir/$scenario/$config"
@@ -1517,20 +1552,16 @@ for phrase in '## コメントと本文の型' '### 共通の項目名' '### タ
 done
 echo 'PASS templates: 共通スキルに、役の指示が参照するコメントと本文の型の見出しがある'
 
-# 言い回しの決まり: 共通スキルの小節「言い回し」は「本文の書き方」と「タスクのコメントを書く」の間にあり、6 つの決まりの行を 1 行ずつ持つ。同じ行が STYLE.md にも 1 行ずつある。読む側は、小節を読む全役と、STYLE.md を読む原本の文書を書く人。
+# 言い回しの決まり: 共通スキルの「本文の書き方」の中にあり、6 つの決まりの行を 1 行ずつ持つ。同じ行が STYLE.md にも 1 行ずつある。読む側は、小節を読む全役と、STYLE.md を読む原本の文書を書く人。
 phrasing_style="$root/STYLE.md"
-body_line=$(grep -nxF '## 本文の書き方' "$type_skill" | cut -d: -f1)
-phrasing_line=$(grep -nxF '### 言い回し' "$type_skill" | cut -d: -f1)
-types_line=$(grep -nxF '## タスクのコメントを書く' "$type_skill" | cut -d: -f1)
-[[ -n $body_line && -n $phrasing_line && -n $types_line ]]
-((body_line < phrasing_line && phrasing_line < types_line))
+[[ $(awk '/^## / {heading=$0} /^### 言い回し$/ {print heading}' "$type_skill") == '## 本文の書き方' ]]
 phrasing_section=$(awk '/^### 言い回し$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$type_skill")
 for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し; do
 	rule=$(grep -E -- "^- $name: ." <<<"$phrasing_section")
 	[[ $(grep -c . <<<"$rule") == 1 ]]
 	[[ $(grep -cxF -- "$rule" "$phrasing_style") == 1 ]]
 done
-echo 'PASS templates: 共通スキルの小節「言い回し」は本文の書き方の後にあり、6 つの決まりの行が STYLE.md と同じ文字列で 1 行ずつある'
+echo 'PASS templates: 共通スキルの小節「言い回し」は本文の書き方に属し、6 つの決まりの行が STYLE.md と同じ文字列で 1 行ずつある'
 
 # 役の指示は、型を写さずに squad-handoff の型を指し、使わない名前を持たない。
 for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa planner; do

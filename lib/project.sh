@@ -116,13 +116,13 @@ prepare_project() (
 	ui_phase_active || printf 'エージェント %s 件の既存設定を確認しています。\n' "$agent_total" >&2
 	# 既存の所有者の衝突も、新規作成より先に調べる。
 	for role in $enabled; do
-		name=$(jq -r --arg role "$role" '.[$role].name' <<<"$records")
+		IFS=$'\t' read -r name model <<<"$(jq -r --arg role "$role" '.[$role] | [.name,.model] | @tsv' <<<"$records")"
 		project_named "$result" name "$name"
 		id=$(jq -r '.[0].id // empty' <<<"$matches")
 		if [[ -n $id ]]; then
 			current=$(mc agent get "$id" --output json) || die "エージェントを読めませんでした: $name"
 			[[ $(jq -r '.owner_id // empty' <<<"$current") == "$host_owner_id" ]] || die "ほかの人のエージェントです。メンバーの区別を変えてください: $name"
-			printf '%s\n' "$current" >"$project_work/$role.current"
+			project_desired_args "$model" <<<"$(jq -c '.custom_args // []' <<<"$current")" >/dev/null || die "追加の引数を確認できませんでした: $name"
 			records=$(jq -c --arg role "$role" --arg id "$id" '.[$role].id=$id' <<<"$records")
 		fi
 	done
@@ -201,15 +201,23 @@ prepare_project() (
 		project_role "$role"
 		ui_phase_progress "$progress" "$agent_total" "$name"
 		current=$(mc agent get "$id" --output json) || die 'エージェントを読めませんでした。'
+		custom_args=$(project_desired_args "$model" <<<"$(jq -c '.custom_args // []' <<<"$current")") || die "追加の引数を確認できませんでした: $name"
 		result=$(mc agent env get "$id" --output json) || die '環境変数を読めませんでした。'
 		jq -e '(.custom_env // {}) | type=="object" and all(.[]; type=="string")' >/dev/null <<<"$result" || die '環境変数の応答が不正です。'
 		# 手数の上限とコマンドの時間切れの既定は、人が上げた値（キットの値より大きい正の整数）を残す。Claude のモデルでなくなった役は $desired[0] に無いので、人が上げた値も外れる。
-		jq --slurpfile desired "$project_work/$role.env" '(.custom_env // {}) as $cur | $desired[0] as $d | ($cur | del(.SQUAD_KIT_GH_DEPENDABOT_MERGE,.CLAUDE_CONFIG_DIR,.ENABLE_CLAUDEAI_MCP_SERVERS,.CLAUDE_CODE_SHELL,.CLAUDE_CODE_AUTO_COMPACT_WINDOW,.CLAUDE_ENV_FILE,.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,.CLAUDE_CODE_DISABLE_CRON,.DISABLE_AUTOUPDATER,.CLAUDE_CODE_MAX_TURNS,.BASH_DEFAULT_TIMEOUT_MS)) + $d + (reduce ("CLAUDE_CODE_MAX_TURNS","BASH_DEFAULT_TIMEOUT_MS") as $k ({}; if $d[$k] != null and ($cur[$k] | type=="string" and test("^[0-9]+$") and (tonumber > ($d[$k] | tonumber))) then .+{($k): $cur[$k]} else . end))' <<<"$result" >"$project_work/env.json"
+		jq --slurpfile desired "$project_work/$role.env" '
+			(.custom_env // {}) as $cur | $desired[0] as $d |
+			($cur | del(.SQUAD_KIT_GH_DEPENDABOT_MERGE,.CLAUDE_CONFIG_DIR,.ENABLE_CLAUDEAI_MCP_SERVERS,
+				.CLAUDE_CODE_SHELL,.CLAUDE_CODE_AUTO_COMPACT_WINDOW,.CLAUDE_ENV_FILE,.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,
+				.CLAUDE_CODE_DISABLE_CRON,.DISABLE_AUTOUPDATER,.CLAUDE_CODE_MAX_TURNS,.BASH_DEFAULT_TIMEOUT_MS,
+				.CLAUDE_CODE_ENABLE_TODO_TOOLS,.CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL)) + $d +
+			(reduce ("CLAUDE_CODE_MAX_TURNS","BASH_DEFAULT_TIMEOUT_MS") as $k ({};
+				if $d[$k] != null and ($cur[$k] | type=="string" and test("^[0-9]+$") and (tonumber > ($d[$k] | tonumber)))
+				then .+{($k): $cur[$k]} else . end))' <<<"$result" >"$project_work/env.json"
 		if [[ $(jq -Sc '.custom_env // {}' <<<"$result") != "$(jq -Sc . "$project_work/env.json")" ]]; then
 			mc agent env set "$id" --custom-env-file "$project_work/env.json" --output json >/dev/null || die '環境変数を反映できませんでした。'
 		fi
 		value=$(template_field "$project_work/$role.rendered" description)
-		custom_args=$(project_desired_args "$model" <<<"$(jq -c '.custom_args // []' <<<"$current")") || die '追加の引数の応答が不正です。'
 		desired=$(jq -c --arg role "$role" --arg description "$value" --argjson mcp "$(project_mcp "$role" "$model")" --argjson args "$custom_args" --rawfile instructions "$project_work/$role.body" '.[$role] | del(.id,.name) | .+{description:$description,instructions:($instructions|sub("\n+$";"")),mcp_config:$mcp,custom_args:$args}' <<<"$records")
 		if ! printf '%s\n%s\n' "$desired" "$current" | jq -se '.[0] as $desired | .[1] | .custom_args=(.custom_args // []) | . as $current | all($desired|to_entries[]; $current[.key]==.value)' >/dev/null; then
 			mc agent update "$id" --runtime-id "$runtime" --model "$model" --thinking-level "$thinking" --max-concurrent-tasks "$max" --description "$value" --instructions "$(cat "$project_work/$role.body")" --mcp-config "$(project_mcp "$role" "$model")" --custom-args "$custom_args" --output json >/dev/null || die "本指示を反映できませんでした: $name"
@@ -412,19 +420,41 @@ project_role() {
 	max=$(jq -r --arg role "$1" '.[$role].max_concurrent_tasks' <<<"$records")
 }
 project_desired_args() {
-	jq -c --arg model "$1" --arg g "$agent_home/guard" '
+	jq -ce --arg model "$1" --arg g "$agent_home/guard" '
 		def sq: "\u0027" + gsub("\u0027"; "\u0027\\\u0027\u0027") + "\u0027";
 		def managed: test("^(allow_login_shell|features[.]shell_snapshot|project_doc_max_bytes|hooks[.]PreToolUse|hooks[.]Stop)[[:space:]]*=");
+		def kit_agents: (try fromjson catch null) | type=="object" and (keys == ["squad-explorer","squad-researcher"]);
+		def kit_text: "あなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。";
+		def human_text: gsub("\n*" + kit_text; "") | sub("^\n+"; "");
 		if type=="array" and all(.[]; type=="string") then . else error("引数は文字列の配列が必要です") end |
 		. as $args |
-		reduce range(0; length) as $i ({args:[],skip:false};
+		reduce range(0; length) as $i ({args:[],skip:false,notes:[]};
+			$args[$i] as $arg | ($arg | split("=")[0]) as $flag | ($args[$i+1] // "") as $next |
 			if .skip then .skip=false
+			elif $flag=="--agents" then
+				if (if $arg==$flag then $next else $arg | ltrimstr("--agents=") end | kit_agents) then .skip=($arg==$flag)
+				elif $arg==$flag and ($next | length>0 and (startswith("-") | not)) then
+					.args+=[$arg,$next] | .skip=true
+				else .args+=[$arg] end
+			elif $flag=="--advisor" then
+				(if $arg==$flag then $next else $arg | ltrimstr("--advisor=") end) as $value |
+				if $value=="claude-opus-5-5" then .skip=($arg==$flag)
+				elif $arg==$flag and ($next | length>0 and (startswith("-") | not)) then .args+=[$arg,$next] | .skip=true
+				else .args+=[$arg] end
+			elif $flag=="--append-subagent-system-prompt" then
+				if $arg==$flag then .notes+=[$next | human_text] | .skip=true
+				else .notes+=[$arg | ltrimstr("--append-subagent-system-prompt=") | human_text] end
 			elif (($args[$i]=="-c" or $args[$i]=="--config") and (($args[$i+1] // "") | managed)) then .skip=true
 			elif ($args[$i] | startswith("--config=") and (ltrimstr("--config=") | managed)) then .
 			elif ($args[$i]=="--enable" and $args[$i+1]=="shell_snapshot") then .skip=true
 			elif $args[$i]=="--enable=shell_snapshot" then .
 			else .args+=[$args[$i]] end) |
-		.args + (if ($model|startswith("gpt-")) then ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c",("hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command="+((($g+"/pre-tool-use")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]"),"-c",("hooks.Stop=[{hooks=[{type=\"command\",command="+((($g+"/stop")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]")] else [] end)'
+		(.notes | map(select(length>0)) | join("\n")) as $human |
+		.args + (if $human=="" then [] elif ($model|startswith("claude-")) then [] else ["--append-subagent-system-prompt",$human] end) +
+		(if ($model|startswith("gpt-")) then ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c",("hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command="+((($g+"/pre-tool-use")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]"),"-c",("hooks.Stop=[{hooks=[{type=\"command\",command="+((($g+"/stop")|sq)|tojson|gsub("\u007f";"\\u007f"))+"}]}]")]
+		elif ($model|startswith("claude-")) then
+			["--append-subagent-system-prompt",(if $human=="" then kit_text else $human + "\n" + kit_text end)]
+		else [] end)'
 }
 
 project_desired_env() {
