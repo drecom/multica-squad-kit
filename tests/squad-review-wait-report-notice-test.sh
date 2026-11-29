@@ -2,70 +2,17 @@
 # 字下げの根拠がある診断の依頼など、手で書いた読めない依頼に役が返したとき、report が結果を回に付けずに保存し、
 # 候補ごとの知らせを書いてリーダーを起こすことを確認する。場面は docs/review-next-step.md の「読めない候補の知らせ」と「入力と信頼の表」。
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$root"
-source "$root/tests/review-wait-test-lib.sh"
+source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
 
-export MULTICA_AGENT_ID=$b
-squad_mention='[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました'
-
-diagnosis_body="見直しの種類: 診断
-診断の依頼: 2 回目。失敗: 同じ誤り 検証
-返事を待つ役: [@qa](mention://agent/$b)
-
-続いた失敗の根拠:
-  - 同じ検証が失敗した"
 div_body="返事を待つ役: [@qa](mention://agent/$b)
 <div>"
 
-# 1 件の知らせの本文。作者・時刻・スクワッドを変えて、入力の信頼の表の条件を 1 つずつ外すのに使う。
-# 知らせは、保存した結果（既定は earlier-result。agent-a が候補のあと、知らせより前に書く結果）を指す。
-notice_body() { # 候補の ID 行 理由 [スクワッドの ID] [名前] [保存した結果の ID]
-	printf '[@%s](mention://squad/%s) 読めない制御記録で止まりました（%s %s 行目: %s）。\n読めない制御記録: %s %s 行目: %s\n保存した結果: %s\n' \
-		"${5:-demo-squad}" "${4:-squad-test}" "$1" "$2" "$3" "$1" "$2" "$3" "${6:-earlier-result}"
-}
-
-# 結果の保存・名乗り・知らせの 3 件が、期待どおりに並んだことを確認する。
-expect_notice_posts() { # 結果に付く回の値 候補の ID 行 理由
-	assert_jq -s --arg value "$1" --arg id "$2" --arg line "$3" --arg reason "$4" --arg mention "$squad_mention" '
-		length == 3
-		and .[0].body == "/note\nqa result\n返事の回: " + $value + "\n"
-		and .[1].body == "/note\n読めない制御記録の知らせ: " + $id + " squad-test\n"
-		and (.[2].body | startswith($mention + "（" + $id + " " + $line + " 行目: " + $reason + "）。\n読めない制御記録: "))
-		and (.[2].body | contains("\n読めない制御記録: " + $id + " " + $line + " 行目: " + $reason + "\n"))
-		and (.[2].body | contains("\n保存した結果: posted-1\n"))
-		and (.[2].body | endswith("読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: demo-qa-test\n"))
-		and (.[2].body | (contains("返事がそろいました") or contains("次の依頼を決められません:")) | not)
-		and (.[2].body | contains("mention://agent/") | not)
-		and all(.[]; .args | index("--parent") as $i | .[$i+1] == "diagnosis")' "$test_dir/posted.jsonl"
-}
-
-# report を流す。終了コードを code に入れる。標準エラーは error に入れる。
-run_report() {
-	code=0
-	bash "$script" report test-issue diagnosis "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || code=$?
-	expect_slept_within 50
-}
-expect_exit() { # 期待する終了コード
-	[[ $code == "$1" ]] || { printf '終了コード %s を期待したが %s: %s\n' "$1" "$code" "$(<"$test_dir/error")" >&2; exit 1; }
-}
 # スクワッドが決まらないとき、何も書かず、待たず、決める記録も書かない。
 expect_nothing_written() {
 	[[ ! -s $test_dir/posted.jsonl && -z $(slept) ]] || {
 		printf 'スクワッドが決まらないときは、何も書いてはいけない: %s / %s / %s\n' "$(<"$test_dir/posted.jsonl")" "$(<"$test_dir/error")" "$(slept)" >&2
 		exit 1
 	}
-}
-expect_no_decide() {
-	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を流してもいけない' >&2; exit 1; }
-}
-
-# 診断の依頼を置いた一覧を作る。引数は build_comments と同じ。名乗りは見えるようにする。
-report_diagnosis() {
-	reset_calls
-	build_comments "$@" | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-	claim_visible_at_3 diagnosis
-	run_report
 }
 
 # 5-1、7-1: 回の記録がなくても、同じ実行で結果を回に付けずに保存し、知らせを書いて終了 0 になる。待ちは 1 回、見張りの起こしは挟まない。
@@ -84,23 +31,6 @@ expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行�
 expect_no_decide
 echo 'PASS report: 前の回に次の依頼・決める記録・知らせがあっても、結果を保存して知らせを書く'
 
-# 5-2: 名乗りが 1 回目の読み直しで見えなければ、もう 1 回待つ。合わせて 40 秒以内。見えなければ知らせずに終了 1 になる。
-reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-cp "$test_dir/comments.json" "$test_dir/comments.3.json"
-with_claim posted-2 "$b" 12 diagnosis squad-test <"$test_dir/comments.json" >"$test_dir/comments.4.json"
-run_report
-expect_exit 0
-[[ $(slept) == 20,20 && $(list_count) == 4 ]] || { printf '待ちは 20 秒を 2 回: %s %s\n' "$(slept)" "$(list_count)" >&2; exit 1; }
-assert_jq -s 'length == 3' "$test_dir/posted.jsonl"
-reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-run_report
-expect_exit 1
-[[ $(slept) == 20,20 ]] || { printf '待ちは 20 秒を 2 回で打ち切る: %s\n' "$(slept)" >&2; exit 1; }
-assert_jq -s 'length == 2 and (.[1].body | startswith("/note\n読めない制御記録の知らせ:"))' "$test_dir/posted.jsonl"
-[[ $(<"$test_dir/error") == *'名乗りが読み直しで見えません'* && $(<"$test_dir/error") == *'squad-handoff'* ]]
-echo 'PASS report: 名乗りが 40 秒以内に見えなければ、知らせを書かずに終了 1 になる'
 
 # 5-3: 知らせるスクワッドは、タスクの担当がスクワッドならそのスクワッド。
 other_squad() { # アーカイブ済みにするなら archived
@@ -246,30 +176,6 @@ assert_jq -s --slurpfile comments "$test_dir/comments.json" '
 	| ($ids | index($value)) == null and ($value | startswith("未定（"))' "$test_dir/posted.jsonl"
 echo 'PASS report: 保存した結果は候補にも返事の組にもならず、あとの返事で候補と知らせは増えない'
 
-# 8-2: 2 つの役がほぼ同時に名乗ったとき、最も早い名乗りの役だけが知らせを書く。
-# 先に名乗った agent-a の知らせが待ったあとの読み直しで見えれば、自分は書かない。見えなければ、引き継いで自分が書く。
-reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-with_claim posted-2 "$b" 12 diagnosis squad-test <"$test_dir/comments.json" | with_claim other-claim agent-a 11 diagnosis squad-test >"$test_dir/comments.3.json"
-with_result earlier-result agent-a 10 <"$test_dir/comments.3.json" |
-	with_raw other-notice agent-a agent 13 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result >"$test_dir/comments.4.json"
-run_report
-expect_exit 0
-assert_jq -s 'length == 2 and .[1].body == "/note\n読めない制御記録の知らせ: diagnosis squad-test\n"' "$test_dir/posted.jsonl"
-[[ $(slept) == 20,20 ]] || { printf '名乗りの読み直しの待ちと、先に名乗った役の知らせの待ちで 20 秒を 2 回: %s\n' "$(slept)" >&2; exit 1; }
-reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-with_claim posted-2 "$b" 12 diagnosis squad-test <"$test_dir/comments.json" | with_claim other-claim agent-a 11 diagnosis squad-test >"$test_dir/comments.3.json"
-run_report
-expect_exit 0
-expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
-reset_calls
-build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-with_claim posted-2 "$b" 12 diagnosis squad-test <"$test_dir/comments.json" | with_claim other-claim agent-a 13 diagnosis squad-test >"$test_dir/comments.3.json"
-run_report
-expect_exit 0
-expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
-echo 'PASS report: ほぼ同時の名乗りでは、最も早い名乗りの役だけが知らせを書く'
 
 # 最後の読み直しでは、別の役の知らせを待つ候補と、自分の名乗りが読めなかった候補を確認する。
 for last in notified corrected unreadable; do

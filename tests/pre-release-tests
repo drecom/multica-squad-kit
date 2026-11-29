@@ -8,6 +8,18 @@ all tests/release-pipe-test.sh
 all tests/squad-pr-watch-link-retry-test.sh
 all tests/squad-pr-watch-unlinked-concurrent-test.sh
 all tests/terminal-test.sh
+all tests/codex-hooks-pre-release-test.sh
+all tests/host-pre-release-test.sh
+all tests/host-config-pre-release-test.sh
+all tests/host-daemon-pre-release-test.sh
+all tests/host-timeout-pre-release-test.sh
+all tests/install-pre-release-test.sh
+all tests/questions-ui-pre-release-test.sh
+all tests/squad-dispatch-pick-pre-release-test.sh
+all tests/squad-pr-watch-unlinked-register-pre-release-test.sh
+all tests/squad-review-wait-report-pre-release-test.sh
+all tests/squad-review-wait-report-notice-pre-release-test.sh
+all tests/squad-review-wait-report-unreadable-pre-release-test.sh
 
 # macOS の PR の CI で流さない見張りの一族
 macos tests/squad-*-test.sh

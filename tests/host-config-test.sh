@@ -245,7 +245,7 @@ echo ok >"$test_dir/codex-hooks"
 echo 'PASS host: 通知と hooks/list の応答が同じ書き込みで届いても、応答を読んで設定に書く'
 
 # 読めない・足りないときは、何も書かず、Codex の出力も写さずに止まる。
-for failure in unreadable garbled exit empty pre-only stop-only other-command hang; do
+for failure in unreadable garbled exit empty pre-only stop-only other-command; do
  rm -f "$config"
  : >"$hooks_calls"
  echo "$failure" >"$test_dir/codex-hooks"

@@ -62,20 +62,6 @@ echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえ、リーダ
 # ファイルへ出した画面には色の制御文字がない。端末なら種類ごとの色が付き、制御文字を除くと同じ文字になる。
 esc=$'\033'
 ! grep -qF "$esc" "$test_dir/err"
-cp "$test_dir/err" "$test_dir/err-plain"
-{ printf '\n'; printf 'x\n'; cat "$test_dir/input"; } >"$test_dir/pty-input"
-# D: 実物の標準入力の端末の確認と行の規律を、完全な入力行で対話して確認する。
-python3 - "$test_dir/setup-script" <<'SCRIPT'
-from pathlib import Path
-import sys
-queries=[('› ',''),('› ','x'),('› ','1'),('› ','Shop'),('› shop ',''),('› ','1,2'),('› owner ',''),('› 1 ',''),('› 1 ','1'),('› 0 ',''),('› 1 ',''),('› no ','no')]
-Path(sys.argv[1]).write_text(''.join('expect '+prompt+'\nsend '+answer+'\n' for prompt,answer in queries))
-SCRIPT
-setup_status=0
-TERM=xterm-256color python3 "$root/tests/tty-session.py" --script "$test_dir/setup-script" --output "$test_dir/setup-terminal" --error "$test_dir/setup-err" -- /bin/bash "$test_dir/package/setup.sh" || setup_status=$?
-[[ $setup_status == 1 ]]
-grep -qF '中止しました' "$test_dir/setup-terminal"
-no_state
 source "$root/tests/terminal-stub-fixture.sh"
 # 色と折り返しは実際の表示関数に固定の質問・予定データを渡す。
 # CLI、配布物の検査、予定の計算を色ごとに繰り返さない。

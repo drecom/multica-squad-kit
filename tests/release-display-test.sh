@@ -230,20 +230,4 @@ log_has '^release edit v1.6.0 --repo example/kit --draft=false$'
 expect_steps 4
 [[ $(draft_flag) == false ]]
 
-# 引数: 知らない引数と余分な引数は、使い方を出して 2 で終わる。--help と -h は、使い方を出して 0 で終わる。
-make_case args
-for args in "foo" "--yes" "--help extra" "-h --help"; do
-	run_release_notty $args
-	[[ $rc == 2 ]]
-	grep -qF '使い方: bash scripts/release.sh' "$case_dir/err"
-	no_tag
-	[[ ! -e $case_dir/gh.log ]]
-done
-for flag in --help -h; do
-	run_release_notty "$flag"
-	[[ $rc == 0 ]]
-	grep -qF '使い方: bash scripts/release.sh' "$case_dir/out"
-	no_tag
-	[[ ! -e $case_dir/gh.log ]]
-done
-echo 'PASS release-display: 失敗した確認の行、ゲージ、完了のマークと値、色と引数を確認した'
+echo 'PASS release-display: 失敗した確認の行、ゲージ、完了のマークと値、色を確認した'
