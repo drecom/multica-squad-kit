@@ -719,6 +719,14 @@ Pillow と日本語のフォントの準備には時間がかかるため、CI �
 
 `tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る。
 
+削除前の `tests/release-screens-test.sh` は、CI で場面を流して出力を取るところまでを確認した。人が PR で見た目を判断するための PNG は、CI で描かないことにしていた。
+
+- `tests/release-screens.sh` に作業ツリーの `scripts/release.sh` のパスと `--capture-only` を渡し、5 つの場面を流した
+- 場面ごとの終了コードを確認した。1・2・5 は 0、3・4 は 1 だった
+- 問いの行が取れたことを確認した
+- 後の画像の文字に、完了した手順と失敗のマークが残ることも確認した。出力を変えたときに、場面やスタブの不具合に気づくためだった
+- `tests/test-weights` に重みを置いた。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まった
+
 問いが来ないまま終わったときは、端末の補助が 125 を返し、`tests/release-screens.sh` が止まる。
 
 ## バージョンの番号と変更の知らせ

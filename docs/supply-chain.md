@@ -314,6 +314,8 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 
 ## 検出が動くことの確認
 
+[CI の仕分け](ci-scope.md#仕分けの結果)で、勧告の検出を確認するテストを削除した。削除前の `tests/action-advisories-test.sh` は、検出の確認用の PR の手順にある 2 つの応答の写しを使い、同じ検出と非検出を CI で確認していた。
+
 `tests/workflow-rules-test.sh` は、`.github/workflows/` のすべてのファイルと `.github/dependabot.yml` を、`release-workflow-test.sh` と同じく行で読む。確認する決まりは次のとおり。壊した写しを拒むことも、同じテストで確認する。
 
 - すべての `uses:` が `@<40 桁の SHA> # vX.Y.Z` の形である
@@ -363,7 +365,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 
 `.github/workflows/advisory-probe.yml` は手で流さないので、アクションは動かない。
 
-SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2 --jq .sha` と `v4.1.3` で読み直し、表と合うことを見る。勧告は `gh api -X GET /advisories -f ecosystem=actions -f affects=actions/download-artifact@4.1.2 --jq '.[].ghsa_id'` が `GHSA-cxww-7g56-2vh6` を返し、`@4.1.3` が空を返すことで見る。この 2 つの応答の写しを使うテストは、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した。
+SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2 --jq .sha` と `v4.1.3` で読み直し、表と合うことを見る。勧告は `gh api -X GET /advisories -f ecosystem=actions -f affects=actions/download-artifact@4.1.2 --jq '.[].ghsa_id'` が `GHSA-cxww-7g56-2vh6` を返し、`@4.1.3` が空を返すことで見る。
 
 ## 残る危うさ
 

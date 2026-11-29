@@ -224,12 +224,12 @@ T27 は、次の 2 つを満たすときに通る。どちらか 1 つでも満�
 
 ### 直す前と後の流し方
 
-修正当時は、直す前と後の包みで同じ手順を流した。手順は、PR の結果のコメントに出力を添えて残すことにしていた。[CI の仕分け](ci-scope.md#仕分けの結果)で、この再現用のテストを削除した。
+[CI の仕分け](ci-scope.md#仕分けの結果)で、この再現用のテストを削除した。削除前は、直す前と後の包みで同じ手順を流した。手順は、PR の結果のコメントに出力を添えて残すことにしていた。
 
 | 流すもの | コマンド | 満たしたと読む結果 |
 | --- | --- | --- |
-| 直す前 | `git checkout <PR の base> -- tests/tty-session.py` のあと、削除前のテストを `tests/run.sh` に渡す | 0 以外で終わり、T27 の失敗の行に、見張る fd 2 本と読めた fd 0 本の記録が出る |
-| 直したあと | `git checkout HEAD -- tests/tty-session.py` のあと、同じコマンド | 0 で終わり、`PASS tty-session T27` の行が出る |
+| 直す前 | `git checkout <PR の base> -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 以外で終わり、T27 の失敗の行に、見張る fd 2 本と読めた fd 0 本の記録が出る |
+| 直したあと | `git checkout HEAD -- tests/tty-session.py` のあと、`bash tests/run.sh tests/tty-session-test.sh` を流した | 0 で終わり、`PASS tty-session T27` の行が出る |
 
 直す前の包みで、見張る fd が 2 本になる呼び出しが来ないか、読めた fd があったときは、全 fd の待ちを再現できなかったと読む。このときは包みの直しを外し、受け入れ条件 8 に従って、記録と調べた結果を PR のコメントに書いて人間に返す。
 

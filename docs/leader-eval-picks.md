@@ -150,7 +150,7 @@ python3 -I -B tests/leader-eval/leader_eval.py picks <場面のディレクト�
 
 ## テスト
 
-削除前の `tests/leader-eval-picks-test.sh` は、`claude` と `codex` を起動せず、`python3` と `jq` だけで流した。このテストは、[CI の仕分け](ci-scope.md#仕分けの結果)で削除した。
+[CI の仕分け](ci-scope.md#仕分けの結果)で、回す先を確認するテストを削除した。削除前の `tests/leader-eval-picks-test.sh` は、`claude` と `codex` を起動せず、`python3` と `jq` だけで流した。`tests/run.sh` が `tests/*-test.sh` として拾い、CI の macOS と Ubuntu で流した。
 
 テストは、本物の場面を一時ディレクトリへ写し、写しの `cli.json` を `jq` で変えて `picks` を流す。リポジトリの場面は書き換えない。一時ディレクトリは、ほかのテストと同じくリポジトリの `tmp/` の下に作り、終わったら消す。
 
