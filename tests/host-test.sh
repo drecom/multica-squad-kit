@@ -28,6 +28,7 @@ done
 expected_codex_config
 cmp "$test_dir/expected-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
 [[ -d $TEMPLATE_AGENT_HOME/claude && ! -e $TEMPLATE_AGENT_HOME/allowed-repos ]]
+[[ ! -e $TEMPLATE_AGENT_HOME/claude/agents ]]
 grep -qx 'daemon start' "$test_dir/calls"
 grep -qx 'https://example.test' "$test_dir/started-server"
 echo 'PASS host: 新しいホストへ共有ファイルと見張りを配置し、専用環境で一つのデーモンを起動する'
@@ -311,9 +312,15 @@ echo 'PASS host: 入口を管理マークと実行権限付きで置き、ガー
 
 set_mode running
 agent_env
+mkdir "$TEMPLATE_AGENT_HOME/claude/agents"
+printf '%s\n' '人のサブエージェント定義' >"$test_dir/human-agent.md"
+cp "$test_dir/human-agent.md" "$TEMPLATE_AGENT_HOME/claude/agents/squad-explorer.md"
 printf '#!/bin/bash\n# multica-squad-kit-managed\nold entry\n' >"$TEMPLATE_AGENT_HOME/start-daemon"
 chmod 644 "$TEMPLATE_AGENT_HOME/start-daemon"
 run
+[[ $(ls -A "$TEMPLATE_AGENT_HOME/claude/agents") == squad-explorer.md ]]
+cmp "$test_dir/human-agent.md" "$TEMPLATE_AGENT_HOME/claude/agents/squad-explorer.md"
+echo 'PASS host: 新規と流し直しで共有の agents に何も足さず、人の同名の定義を保つ'
 cmp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 [[ -x $TEMPLATE_AGENT_HOME/start-daemon && ! -e $TEMPLATE_AGENT_HOME/bin/start-daemon ]]
 ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"

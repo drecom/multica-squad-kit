@@ -40,7 +40,11 @@ for selected in claude codex; do
   jq -e --arg selected "$selected" --arg env "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh" 'if $selected=="claude" then .CLAUDE_ENV_FILE==$env else .CLAUDE_ENV_FILE==null end' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null
   role_args='[]'
   if [[ $role == orchestrator ]]; then role_args='["--keep","value"]'; fi
-  jq -e --arg selected "$selected" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson prefix "$role_args" "$HOOK_ARGS_DEF"'.custom_args==($prefix+(if $selected=="codex" then codex_args($g) else [] end))' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
+  jq -e --arg role "$role" --arg selected "$selected" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson prefix "$role_args" --slurpfile definitions "$root/common/subagents.json" \
+   "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'.custom_args==($prefix+(if $selected=="codex" then codex_args($g) else claude_args($role; $definitions[0]) end))' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
+  jq -e --arg role "$role" --arg selected "$selected" '
+   .CLAUDE_CODE_ENABLE_TODO_TOOLS==(if $role=="designer" and $selected=="claude" then "1" else null end) and
+   .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null
   jq -e --arg selected "$selected" 'if $selected=="claude" then .mcp_config=={} else .mcp_config==null end' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
  done
  jq -e --arg selected "$selected" --arg model "$(if [[ $selected == claude ]]; then echo claude-fable-5-2; else echo gpt-6.2-astra; fi)" '.model==$model and .runtime_id==("runtime-"+$selected) and .thinking_level=="xhigh"' "$TEST_DB/agents/agent-demo-$selected-principal-owner.json" >/dev/null

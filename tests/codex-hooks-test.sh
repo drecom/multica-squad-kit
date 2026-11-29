@@ -85,7 +85,7 @@ for ident, quoted, note in paths:
         out = subprocess.run(["bash", "-c", "printf '%s' " + command], capture_output=True, text=True).stdout
         assert out == guard + "/" + script, (ident, out)
     # 役の引数（project_desired_args の jq）も、同じ値を作る。
-    script = 'source "%s/lib/project.sh"; agent_home=$(dirname "$TEST_GUARD"); project_desired_args gpt-x <<<\'[]\'' % root
+    script = 'source "%s/lib/project.sh"; agent_home=$(dirname "$TEST_GUARD"); project_desired_args codex-implementer gpt-x <<<\'[]\'' % root
     done = subprocess.run(["bash", "-c", script], env=dict(os.environ, TEST_GUARD=guard), capture_output=True, text=True)
     assert done.returncode == 0, (ident, done.stderr)
     role_values = {}

@@ -1,4 +1,4 @@
-44a12a20d8a83c531f23d52a0446a9da1dde647a7709c2973389b5f0ffb39a17  ./.agents/review-paths
+40de7d03304c7a61e63feac11a42505de1624eb4f07aa9cd4679b8e3917790b3  ./.agents/review-paths
 873d19b49d040b07fbf5040892f085a1ab2bbb5cfeafa5b2d0b41f0db410bb67  ./.agents/rules/code.md
 9820c516326dde0692fc1fba7c6e9971d5f086c4ba85430084d1f90c4d70f111  ./.agents/rules/docs.md
 96bcc1d92b84a303753f7f01245f036a9bd2e12f5b088620be77fe114cabcc07  ./.agents/rules/procedures.md
@@ -102,6 +102,7 @@ f329d9ec15edafbccb1c5f10dd130aafbb845a285440a325539061eb47906139  ./common/skill
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
 3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
 19bf4eb0781004c0e270fd227004025b6e7a266a452098c2d4aae01d85b1018b  ./common/squad.md
+fb658aac4192ecae9b8b7b48fceae23b0cfec2faecc7e01e90e7452b12213b5d  ./common/subagents.json
 cee359cf8bdec233d18e809f561dd5943be09a0413aa68fc96b3440890b0f161  ./docs/README.md
 662d3c01c99bdf9ae65372465bb905be98f081d7aba29e75c7750f1e1286834e  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
@@ -161,7 +162,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 7ed13cafec6ee21945314b6d5fc2b9e812428dbdd61a4d994c865f3a4c2f011f  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
-49680f514349c5850bdce6ac5c54c112913c95169ea857a5ac9e7fe96d9d3492  ./lib/project.sh
+94a071dcd3a1b746586b0aaed55993998e0fd0c6e5123da8f2dec451de15c6d6  ./lib/project.sh
 f897d8366fa8e0945d1b599d5b144be16ff2b9f8a5785da336ac4b0ff04e69a9  ./lib/questions.sh
 ae4eac4a5f72d78dc0e311ec42a6ef3a9d1973f91a1aefe14ab32d8982f7b2a1  ./lib/render.sh
 586f3aa9bc5bfa9df551ff1e1be82b5adf9e671933b86341dde46bf9b804ca67  ./lib/setup-issues.sh
@@ -223,7 +224,7 @@ a1fdad4709b96eaf291e362acb0752f8cd1c78d10e784211ff77f58828164d66  ./tests/clock-
 52a347e979c65198f0a4488973c48387f844aa1111c65564c015db05271732c1  ./tests/clock-test.sh
 edf5dad89e2613e8a54ff42d8b72b12a0c3cb4b6dc27a5dd094386f8d1fa5d84  ./tests/codex-check-test.sh
 bf8a770230895644191fa8594b3748aabffee830352ed462484b4747af1c7dc9  ./tests/codex-hooks-stub.py
-32c481b8e925da6f76a70718b27630b5264af6703174fac94410cc54eea34dd7  ./tests/codex-hooks-test.sh
+466e7436fa0fc355374c3a74633099bfbd167bfb997e3ced0715aee6ead0bdb9  ./tests/codex-hooks-test.sh
 1e3f6c23d619e0f4bde1f42167ea3a8d8b98d5aeaf2db590ed65a28aa151a327  ./tests/command-forms-check.py
 972211c89b2df01a933c450c8314e6536c652e8a29b899a168957077e8d99b15  ./tests/command-forms-table.tsv
 621ef758d32c4ae3a91e66302cc8b26311be21708d74342e67faf8c54225f853  ./tests/completion-colors-test.sh
@@ -343,7 +344,7 @@ e4c7e79f53c9388a7e73505652cdfd390a4da9ad4ae00be08753c716104f0ebf  ./tests/host-o
 bb32949d8fdcbd671dd226e54a50265c3b730caf309a2477eefd452d8874be86  ./tests/host-order-setup-test.sh
 acd934e724c02eea735f7c23bb6fff6756c500df8007578c9940a059109e7f3f  ./tests/host-order-snapshot.py
 dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-test-lib.sh
-a36bd4a02cc7da16f27cf85bb020e2caf7617a123fc960683ae1ab522ce9afe6  ./tests/host-test.sh
+b013461442dc5611e1767fb11f506d27c682843ba83670de7439fc44658c2448  ./tests/host-test.sh
 260aacd088117b19e9724c45c8ff3154348d68f3711fd590e66829c9b37fa8d6  ./tests/host-timeout-test.sh
 c8532b22f7a86ec6590a5cde3f64a6295148663e9f9893255209fca16fdea5b0  ./tests/install-command-test.sh
 539275b12edb26069fca5bedf9bb83abf3a73a7f68dc3c3ed5456c2ce19228f8  ./tests/install-test.sh
@@ -682,7 +683,7 @@ dc25895fd5677a8e06601ee32d44ccb93025e9097869f3b44f9d27f9ac95aa14  ./tests/pr-wat
 1bcb66aaa8b25e52d9a3164658c0ca2465a9940f3e6af4f7994594823c4f5b52  ./tests/pr-watch-test-lib.sh
 5a1e26a157c41cc1e8cfb3c0458c80fbf3174f183d0ad0d723f5605d8191f984  ./tests/pre-push-test.sh
 32bdfe52ae6a0e5949e26846ad289256ea94603c7d697af78dfb978e61d3b971  ./tests/project-changes-test.sh
-40434c022b6f3cd78c5a0989457387ffdf0e316b3d11bed9d765a116a30c7135  ./tests/project-create-test.sh
+9556b468d6957787c8bcb195a4d2f533d2b6359e0c786aa76ac9b24e2750a132  ./tests/project-create-test.sh
 03695b7195d4e55a905c477dbeff96fb6164d5b44795d557fba54ef1844b1fc3  ./tests/project-environment-test.sh
 2bc955be3acc4de17ba7fc030f4499ead32e87f7748bbcff52cd929e4a3fa21a  ./tests/project-failure-render-cache-check.sh
 e90a5edb6b1b0b97bcb8cb5e220f789d1148904978bf0b20f8d37e0541f5ef96  ./tests/project-failure-render-cache.sh
@@ -696,11 +697,11 @@ e2c2da5c20cc0a7ef5d2f04015270a5d7beaf188c6b9bfba94ead57341272480  ./tests/projec
 29f1e6218e5d1b8809f4f27f3645238ebeea0708ed97aa64482084ae82fa3022  ./tests/project-issues-test.sh
 e2141527ff9e7280bce9dd9dd161bec702edca9d55658c078e487cae802c9ab2  ./tests/project-linking-test.sh
 59c17b27dd840bfb577695d5bca491c7ccd0bfecd452cbd9b413838e2e4bef9c  ./tests/project-progress-test.sh
-7f8809bff4b3ab615868f0fd901882601ef33f26b51a9dc7035ec798a35118c2  ./tests/project-runtimes-first-test.sh
+8693e4d3d743e6373394e242c72f630bd366827d930b2a6a7c3ebe00b1f5a196  ./tests/project-runtimes-first-test.sh
 f64b7d9e33e3dc4250542d3cd7d25ff3d90ec7a9e2bfb9078924a75900ca82c5  ./tests/project-runtimes-rerun-test.sh
-4f254062099d9978d9b51b0f32e570851418e9e01b44e4599a768225e13feedb  ./tests/project-runtimes-test.sh
+103108f9c87a19ada4e9023bc9c881d7a45c1862c49a845937907ad840046a4c  ./tests/project-runtimes-test.sh
 9ef6a9680ef8ebfe33085119aeb39a268728eb02b23cde8561014fea844c2d6a  ./tests/project-select-test.sh
-f1741b64873d2671d11103087cb5b7bd09ee852ad8fe58565d553c449edf5964  ./tests/project-test-lib.sh
+5ae9601f6d52f55688fd302118b59d4e7cbdde3cea8affd252c8e52941fb42de  ./tests/project-test-lib.sh
 5a6e6016e455b9837aaa4a2f9eb2beb31b865302d416a52421a8270dff432d14  ./tests/questions-fold-test.sh
 dc0b28093ee7de45ba672084ceb520a493f34f57faaacf9685f8d094bb883690  ./tests/questions-ui-test.sh
 301a11f2a4ce0520cf6b0da1f97e86ddc55aec1ce92385f2074f89365869ba22  ./tests/release-assertions.sh

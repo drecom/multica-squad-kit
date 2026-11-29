@@ -10,7 +10,7 @@ for selected in claude codex; do
  export TEST_RUNTIMES="[\"$selected\"]"
  reset_db
  run
- python3 - "$TEST_DB" "$TEMPLATE_AGENT_HOME" "$test_dir/out" "$selected" <<'PY'
+ python3 - "$TEST_DB" "$TEMPLATE_AGENT_HOME" "$test_dir/out" "$selected" "$root/common/subagents.json" <<'PY'
 import json
 import os
 import sys
@@ -18,6 +18,7 @@ from pathlib import Path
 
 db, home, output = map(Path, sys.argv[1:4])
 selected = sys.argv[4]
+subagents = json.loads(Path(sys.argv[5]).read_text())
 agents = {p.stem.removeprefix('agent-demo-').removesuffix('-owner'): json.loads(p.read_text())
           for p in (db / 'agents').glob('agent-demo-*.json')}
 roles = set('orchestrator planner designer qa code-reviewer ux-reviewer security-reviewer '
@@ -59,17 +60,26 @@ for role, agent in agents.items():
             'hooks.PreToolUse=[{matcher="^(Bash|shell|exec_command|local_shell)$",hooks=[{type="command",command=' + json.dumps("'" + str(guard / 'pre-tool-use') + "'") + '}]}]',
             'hooks.Stop=[{hooks=[{type="command",command=' + json.dumps("'" + str(guard / 'stop') + "'") + '}]}]'], role
     else:
-        assert agent['custom_args'] == [] and hook_args == [], role
+        args = agent['custom_args']
+        assert args[0] == '--agents' and json.loads(args[1]) == subagents, role
+        assert args[2] == '--append-subagent-system-prompt' and args[3], role
+        expected_tail = ['--advisor', 'claude-opus-5-5'] if role in {'claude-implementer', 'claude-fixer'} else []
+        assert args[4:] == expected_tail and hook_args == [], role
     assert agent['mcp_config'] == ({} if selected == 'claude' else None), role
     claude_env = {key: value for key, value in env.items() if key.startswith('CLAUDE_')}
     if selected == 'claude':
-        assert claude_env == {'CLAUDE_CONFIG_DIR': str(home / 'claude'),
-                              'CLAUDE_CODE_SHELL': '/bin/zsh',
-                              'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '150000',
-                              'CLAUDE_ENV_FILE': str(home / 'template/shell/project-a/env.sh'),
-                              'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1',
-                              'CLAUDE_CODE_DISABLE_CRON': '1',
-                              'CLAUDE_CODE_MAX_TURNS': '300' if role in ('ci-monitor', 'usage-monitor', 'dependabot-merger') else '2500'}, role
+        expected_env = {'CLAUDE_CONFIG_DIR': str(home / 'claude'),
+                        'CLAUDE_CODE_SHELL': '/bin/zsh',
+                        'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '150000',
+                        'CLAUDE_ENV_FILE': str(home / 'template/shell/project-a/env.sh'),
+                        'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1',
+                        'CLAUDE_CODE_DISABLE_CRON': '1',
+                        'CLAUDE_CODE_MAX_TURNS': '300' if role in ('ci-monitor', 'usage-monitor', 'dependabot-merger') else '2500'}
+        if role in {'designer', 'claude-implementer', 'claude-fixer', 'claude-principal'}:
+            expected_env['CLAUDE_CODE_ENABLE_TODO_TOOLS'] = '1'
+        if role in {'claude-implementer', 'claude-fixer'}:
+            expected_env['CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL'] = '1'
+        assert claude_env == expected_env, role
         assert env['DISABLE_AUTOUPDATER'] == '1', role
         assert env['BASH_DEFAULT_TIMEOUT_MS'] == '600000', role
         assert env['ENABLE_CLAUDEAI_MCP_SERVERS'] == 'false'

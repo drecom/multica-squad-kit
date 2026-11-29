@@ -11,6 +11,8 @@ mkdir -p "$GH_CONFIG_DIR"
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 # Codex の役の引数の期待値。スタブと各テストの jq が同じ定義を使う。$g はガードの置き場。
 export HOOK_ARGS_DEF='def sq: "\u0027" + gsub("\u0027"; "\u0027\\\u0027\u0027") + "\u0027"; def codex_args($g): ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c","hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command=" + (($g+"/pre-tool-use")|sq|tojson) + "}]}]","-c","hooks.Stop=[{hooks=[{type=\"command\",command=" + (($g+"/stop")|sq|tojson) + "}]}]"];'
+# Claude の役の引数の期待値。定義の JSON は各テストで原本から読む。
+export CLAUDE_ARGS_DEF='def claude_args($role; $definitions): ["--agents",($definitions|tojson),"--append-subagent-system-prompt","あなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。"] + (if ($role|IN("claude-implementer","claude-fixer")) then ["--advisor","claude-opus-5-5"] else [] end);'
 mkdir -p "$test_dir/bin" "$test_dir/package"
 cp "$root/VERSION" "$test_dir/package/VERSION"
 cp -R "$root/lib" "$root/common" "$root/skeleton" "$test_dir/package/"
@@ -81,7 +83,9 @@ case "$event" in
  jq -e --arg g "$TEMPLATE_AGENT_HOME/guard" --arg h "$TEMPLATE_AGENT_HOME/git-hooks" --arg human "$GH_CONFIG_DIR" 'def sq: "\u0027" + gsub("\u0027"; "\u0027\\\u0027\u0027") + "\u0027"; .GH_CONFIG_DIR==($g+"/gh-empty") and .SQUAD_KIT_GH_CONFIG_DIR==$human and .GIT_CONFIG_COUNT=="6" and ([range(0;6) as $n|[.["GIT_CONFIG_KEY_\($n)"],.["GIT_CONFIG_VALUE_\($n)"]]]==[["core.hooksPath",$h],["credential.helper",""],["credential.https://github.com.helper",""],["credential.https://github.com.helper",("!"+(($g+"/git-credential")|sq))],["credential.https://github.com.useHttpPath","true"],["core.sshCommand",(($g+"/git-ssh")|sq)]])' "$envfile" >/dev/null
  jq -e --arg model "$(option --model "$@")" --arg z "$TEMPLATE_AGENT_HOME/template/shell/project-a" 'if ($model|startswith("claude-")) then .CLAUDE_ENV_FILE==($z+"/env.sh") else .CLAUDE_ENV_FILE==null end' "$envfile" >/dev/null
  custom_args=$(option --custom-args "$@")
- jq -ne --arg model "$(option --model "$@")" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson args "$custom_args" "$HOOK_ARGS_DEF"'$args == (if ($model|startswith("gpt-")) then codex_args($g) else [] end)' >/dev/null
+ role=${name#demo-}; role=${role%-owner}
+ jq -ne --arg model "$(option --model "$@")" --arg role "$role" --arg g "$TEMPLATE_AGENT_HOME/guard" --argjson args "$custom_args" --slurpfile definitions "$TEST_PACKAGE/common/subagents.json" \
+  "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'$args == (if ($model|startswith("gpt-")) then codex_args($g) else claude_args($role; $definitions[0]) end)' >/dev/null
  cp "$envfile" "$TEST_DB/env/$id.json"
  jq -n --arg id "$id" --arg name "$name" --arg model "$(option --model "$@")" --arg runtime "$(option --runtime-id "$@")" --arg thinking "$(option --thinking-level "$@")" --arg instructions "$(option --instructions "$@")" --argjson max "$(option --max-concurrent-tasks "$@")" --argjson args "$custom_args" '{id:$id,name:$name,owner_id:"actor",model:$model,runtime_id:$runtime,thinking_level:$thinking,instructions:$instructions,max_concurrent_tasks:$max,permission_mode:"private",invocation_targets:[],skills:[],custom_args:$args}' >"$TEST_DB/agents/$id.json"
  cat "$TEST_DB/agents/$id.json" ;;

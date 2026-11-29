@@ -23,6 +23,7 @@ skeleton/.agents/review-paths code-reviewer
 common/guard/ code-reviewer,security-reviewer
 common/shell/ code-reviewer,security-reviewer
 common/codex/ code-reviewer,security-reviewer
+common/subagents.json code-reviewer,security-reviewer
 
 # 起動と見張りのスクリプト。待ち時間にも関わるので、性能も頼む
 common/host/ code-reviewer,security-reviewer,performance-reviewer
