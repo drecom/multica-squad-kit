@@ -68,7 +68,9 @@ Claude のモデルの役の custom_env に `CLAUDE_CODE_MAX_TURNS` を付け、
 
 人が上げた値は、流し直しで残す。流し直す前の custom_env の値が、キットの値より大きい正の整数なら、その値を書く。そうでなければキットの値を書く。
 
-ランタイムを Codex に替えた役からは、人が上げた値も外す。Codex は 2 つの変数を読まないためである。
+圧縮の窓の `CLAUDE_CODE_AUTO_COMPACT_WINDOW` も、同じ決まりで人が上げた値を残す。理由は [agent-quality.md の圧縮の窓](agent-quality.md#圧縮の窓)にある。
+
+ランタイムを Codex に替えた役からは、人が上げた値も外す。Codex はこれらの変数を読まないためである。
 
 ### 上限に達したとき
 
