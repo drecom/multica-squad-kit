@@ -13,7 +13,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 a344b69008bb7d8bb26717fd908847dc0b766a9e4ef9fef6c5b7d531f8c9104b  ./AGENTS.md
-39c94bea8bb67451e927b760f41b75d103398ef6a1781d9dafc18f63e2457b93  ./CHANGELOG.md
+c2a0bc271b9f293e8013d21ec3633caf459ad8eac28612c6d54c47aea0bfe6b9  ./CHANGELOG.md
 932c5b986ce4cde2f357ee79c7fffd55aff005facdbbe634dfe29e1d42c38726  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
@@ -163,7 +163,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 7ed13cafec6ee21945314b6d5fc2b9e812428dbdd61a4d994c865f3a4c2f011f  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
-a0eec5ae1a01bec27175f068de17e9644d5f05d4b6c6a6ffa3afb8e65307fcc9  ./lib/project.sh
+731ce4ad1b98b0c38d66a3628224f1856012eb6df495b6ac52eec63dcac8235c  ./lib/project.sh
 f897d8366fa8e0945d1b599d5b144be16ff2b9f8a5785da336ac4b0ff04e69a9  ./lib/questions.sh
 ae4eac4a5f72d78dc0e311ec42a6ef3a9d1973f91a1aefe14ab32d8982f7b2a1  ./lib/render.sh
 586f3aa9bc5bfa9df551ff1e1be82b5adf9e671933b86341dde46bf9b804ca67  ./lib/setup-issues.sh
@@ -733,7 +733,7 @@ aba54c521f05181a3032789041827eb1c8bb86baa70a578531d88da4598f6d1a  ./tests/projec
 20e9dd9f7165905a4f47023056a998256fee37159551e5c04f7b0ac0d88d89bd  ./tests/project-runtimes-first-test.sh
 a50540b3627887fc91ae45d3040ccba3d354eeb0b3b7ac97ffa7e0ac27c2f91a  ./tests/project-runtimes-hook-path-test.sh
 f64b7d9e33e3dc4250542d3cd7d25ff3d90ec7a9e2bfb9078924a75900ca82c5  ./tests/project-runtimes-rerun-test.sh
-a0e10d2b2dc284f97d2cc961e1f45375fff88b67f6f8ebbe7430c0bcdf6b54d5  ./tests/project-runtimes-test.sh
+bc1b147b483025cfa957c6c79ad675fc92c7e4ae9de22fbfd785fec135ff2693  ./tests/project-runtimes-test.sh
 9ef6a9680ef8ebfe33085119aeb39a268728eb02b23cde8561014fea844c2d6a  ./tests/project-select-test.sh
 2c35a90f399f13695ca249e9a542257817c7b15e2b7b4bee5fa2d60383fef4fc  ./tests/project-test-lib.sh
 5a6e6016e455b9837aaa4a2f9eb2beb31b865302d416a52421a8270dff432d14  ./tests/questions-fold-test.sh

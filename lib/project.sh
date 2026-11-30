@@ -204,14 +204,14 @@ prepare_project() (
 		custom_args=$(project_desired_args "$model" <<<"$(jq -c '.custom_args // []' <<<"$current")") || die "追加の引数を確認できませんでした: $name"
 		result=$(mc agent env get "$id" --output json) || die '環境変数を読めませんでした。'
 		jq -e '(.custom_env // {}) | type=="object" and all(.[]; type=="string")' >/dev/null <<<"$result" || die '環境変数の応答が不正です。'
-		# 手数の上限とコマンドの時間切れの既定は、人が上げた値（キットの値より大きい正の整数）を残す。Claude のモデルでなくなった役は $desired[0] に無いので、人が上げた値も外れる。
+		# 手数の上限・コマンドの時間切れ・圧縮の窓の既定は、人が上げた値（キットの値より大きい正の整数）を残す。Claude のモデルでなくなった役は $desired[0] に無いので、人が上げた値も外れる。
 		jq --slurpfile desired "$project_work/$role.env" '
 			(.custom_env // {}) as $cur | $desired[0] as $d |
 			($cur | del(.SQUAD_KIT_GH_DEPENDABOT_MERGE,.CLAUDE_CONFIG_DIR,.ENABLE_CLAUDEAI_MCP_SERVERS,
 				.CLAUDE_CODE_SHELL,.CLAUDE_CODE_AUTO_COMPACT_WINDOW,.CLAUDE_ENV_FILE,.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,
 				.CLAUDE_CODE_DISABLE_CRON,.DISABLE_AUTOUPDATER,.CLAUDE_CODE_MAX_TURNS,.BASH_DEFAULT_TIMEOUT_MS,
 				.CLAUDE_CODE_ENABLE_TODO_TOOLS,.CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL)) + $d +
-			(reduce ("CLAUDE_CODE_MAX_TURNS","BASH_DEFAULT_TIMEOUT_MS") as $k ({};
+			(reduce ("CLAUDE_CODE_MAX_TURNS","BASH_DEFAULT_TIMEOUT_MS","CLAUDE_CODE_AUTO_COMPACT_WINDOW") as $k ({};
 				if $d[$k] != null and ($cur[$k] | type=="string" and test("^[0-9]+$") and (tonumber > ($d[$k] | tonumber)))
 				then .+{($k): $cur[$k]} else . end))' <<<"$result" >"$project_work/env.json"
 		if [[ $(jq -Sc '.custom_env // {}' <<<"$result") != "$(jq -Sc . "$project_work/env.json")" ]]; then
