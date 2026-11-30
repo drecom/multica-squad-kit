@@ -160,12 +160,12 @@ python3 scripts/metrics.py count tmp/metrics/snapshot.json \
 
 ## 置き場所と公開の範囲
 
-原本に置くのは、数える手順と、合成した見本のデータによるテストだけである。タスクの識別子、タスクごとの値、コメントの本文は、原本の差分に入れない。
+原本に置くのは、数える手順と、合成した見本のデータだけである。タスクの識別子、タスクごとの値、コメントの本文は、原本の差分に入れない。
 
 | もの | 置き場所 |
 | --- | --- |
 | 数える手順と、比べる値の合計 | `scripts/metrics.py` と `scripts/metrics-plan.json` |
-| テストと合成の見本 | `tests/metrics-test.sh` と `tests/fixtures/metrics/` |
+| 合成の見本 | `tests/fixtures/metrics/` |
 | CLI の応答の実物の見本 | `tests/fixtures/cli/`。足す応答は [CLI の実物の見本](../tests/fixtures/cli/README.md)の取り方に従う |
 | スナップショットと結果 | 手元の `tmp/metrics/` と、数えたタスクの添付 |
 
@@ -200,7 +200,7 @@ python3 scripts/metrics.py count tmp/metrics/snapshot.json \
 
 ## テスト
 
-テストは `tests/metrics-test.sh` に置き、合成した見本のスナップショットで `count` を確認する。外部の CLI とサーバーには触れない。
+[CI の仕分け](ci-scope.md#仕分けの結果)で削除した、削除前の `tests/metrics-test.sh` では、合成した見本のスナップショットで `count` を確認した。外部の CLI とサーバーは使わなかった。
 
 | 確認すること | 見本の作り方 |
 | --- | --- |

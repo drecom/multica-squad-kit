@@ -35,7 +35,47 @@ run_hook() {
 expect_silent_pass() { # ラベル
 	if [[ $hook_rc -ne 0 || -s $test_dir/out || -s $test_dir/err ]]; then fail "何も出さずに 0 で終わるはず（$1）"; fi
 }
-month_file() { printf '%s/run-stops/%s.jsonl' "$state" "$(date -u +%Y-%m)"; }
+# 記録はフックが選んだ月のファイルから読む。
+record_paths() {
+	local path
+	for path in "$state"/run-stops/*.jsonl; do
+		[[ -e $path || -L $path ]] || continue
+		printf '%s\n' "$path"
+	done
+}
+record_lines() {
+	local path
+	while IFS= read -r path; do
+		cat "$path" || return
+	done < <(record_paths)
+}
+expect_record_permissions() {
+	local path
+	[[ $(perm "$state/run-stops") == 700 ]] || fail '記録の置き場は 700 のはず'
+	while IFS= read -r path; do
+		[[ $(perm "$path") == 600 ]] || fail '記録のファイルは 600 のはず'
+	done < <(record_paths)
+}
+
+# 前もって置く見本は、実行中に UTC の月が替わってもフックが見つけられる形にする。
+read -r current_month next_month < <(python3 - <<'PYMONTH'
+from datetime import datetime, timezone
+
+now = datetime.now(timezone.utc)
+next_year = now.year + (now.month == 12)
+next_month = now.month % 12 + 1
+print(f"{now:%Y-%m} {next_year:04d}-{next_month:02d}")
+PYMONTH
+)
+fixture_month_paths() {
+	printf '%s/run-stops/%s.jsonl\n' "$state" "$current_month" "$state" "$next_month"
+}
+expect_empty_month_files() {
+	local path
+	while IFS= read -r path; do
+		[[ ! -s $path ]] || fail "$1"
+	done < <(fixture_month_paths)
+}
 input() { # error の値（空なら欄なし） session_id
 	jq -cn --arg e "$1" --arg s "$2" '{hook_event_name: "StopFailure", session_id: $s, error: $e,
 		last_assistant_message: "SECRET-MODEL-OUTPUT /work/private/repo"} | if $e == "" then del(.error) else . end'
@@ -57,13 +97,12 @@ for value in "${known[@]}"; do
 	rm -rf -- "$state"
 	run_hook "$(input "$value" "$uuid")"
 	expect_silent_pass "$value"
-	file=$(month_file)
-	if [[ ! -f $file ]] || [[ $(wc -l <"$file" | tr -d ' ') -ne 1 ]]; then fail "$value: 記録が 1 行のはず"; fi
-	if ! jq -e --arg v "$value" --arg s "$uuid" '
+	if [[ $(record_lines | wc -l | tr -d ' ') -ne 1 ]]; then fail "$value: 記録が 1 行のはず"; fi
+	if ! record_lines | jq -e --arg v "$value" --arg s "$uuid" '
 		(keys | sort) == ["agent", "reason", "session", "source", "task", "time"]
 		and .reason == $v and .task == "task-1" and .agent == "agent-1" and .session == $s and .source == "claude"
-		and (.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' "$file" >/dev/null; then
-		fail "$value: 記録の欄が表のとおりではない: $(cat "$file")"
+		and (.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' >/dev/null; then
+		fail "$value: 記録の欄が表のとおりではない: $(record_lines)"
 	fi
 done
 echo 'PASS StopFailure: 13 の値が、理由とその他の欄の表のとおりに記録される'
@@ -74,16 +113,16 @@ for bad in made_up_reason RATE_LIMIT 'rate_limit ' ../etc; do
 	rm -rf -- "$state"
 	run_hook "$(input "$bad" "$uuid")"
 	expect_silent_pass "$bad"
-	if ! jq -e '.reason == "unknown"' "$(month_file)" >/dev/null; then fail "知らない値 '$bad' は unknown のはず: $(cat "$(month_file)")"; fi
+	if ! record_lines | jq -e '.reason == "unknown"' >/dev/null; then fail "知らない値 '$bad' は unknown のはず: $(record_lines)"; fi
 done
 rm -rf -- "$state"
 run_hook "$(input '' "$uuid")"
 expect_silent_pass 'error の欄なし'
-if ! jq -e '.reason == "unknown"' "$(month_file)" >/dev/null; then fail 'error の欄がなければ unknown のはず'; fi
+if ! record_lines | jq -e '.reason == "unknown"' >/dev/null; then fail 'error の欄がなければ unknown のはず'; fi
 rm -rf -- "$state"
 run_hook "{\"hook_event_name\":\"StopFailure\",\"session_id\":\"$uuid\",\"error\":[\"rate_limit\"]}"
 expect_silent_pass 'error が文字列でない'
-if ! jq -e '.reason == "unknown"' "$(month_file)" >/dev/null; then fail 'error が文字列でなければ unknown のはず'; fi
+if ! record_lines | jq -e '.reason == "unknown"' >/dev/null; then fail 'error が文字列でなければ unknown のはず'; fi
 echo 'PASS StopFailure: 知らない値・欄のない入力・文字列でない値は unknown で記録される'
 
 # --- 3. モデルの出力と入力の余分な欄は写さない ---
@@ -95,7 +134,7 @@ if grep -rq 'SECRET-MODEL-OUTPUT\|/work/private' "$state"; then fail 'last_assis
 rm -rf -- "$state"
 run_hook "{\"hook_event_name\":\"StopFailure\",\"session_id\":7,\"error\":\"rate_limit\"}"
 expect_silent_pass 'session_id が文字列でない'
-if ! jq -e '.session == ""' "$(month_file)" >/dev/null; then fail '文字列でない session_id は空にするはず'; fi
+if ! record_lines | jq -e '.session == ""' >/dev/null; then fail '文字列でない session_id は空にするはず'; fi
 echo 'PASS StopFailure: last_assistant_message を写さず、文字列でない session_id は空で記録する'
 
 # --- 4. 置き場と記録の権限、追記 ---
@@ -104,13 +143,10 @@ rm -rf -- "$state"
 run_hook "$(input rate_limit "$uuid")"
 run_hook "$(input overloaded "$uuid")"
 expect_silent_pass '2 回目'
-file=$(month_file)
-if [[ $(wc -l <"$file" | tr -d ' ') -ne 2 ]] || [[ $(jq -r .reason "$file" | paste -sd, -) != rate_limit,overloaded ]]; then
-	fail "2 回の記録が順に足されるはず: $(cat "$file")"
+if [[ $(record_lines | wc -l | tr -d ' ') -ne 2 ]] || [[ $(record_lines | jq -r .reason | paste -sd, -) != rate_limit,overloaded ]]; then
+	fail "2 回の記録が順に足されるはず: $(record_lines)"
 fi
-if [[ $(perm "$state/run-stops") != 700 || $(perm "$file") != 600 ]]; then
-	fail "置き場は 700、ファイルは 600 のはず（$(perm "$state/run-stops")、$(perm "$file")）"
-fi
+expect_record_permissions
 echo 'PASS StopFailure: 記録は順に足され、置き場は 700、ファイルは 600 になる'
 
 # --- 5. 記録しない場合は、何も出さずに 0 で終わる ---
@@ -125,7 +161,7 @@ task_id=task-1
 agent_id=
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass 'MULTICA_AGENT_ID がない'
-if ! jq -e '.agent == ""' "$(month_file)" >/dev/null; then fail 'MULTICA_AGENT_ID がなければ agent は空のはず'; fi
+if ! record_lines | jq -e '.agent == ""' >/dev/null; then fail 'MULTICA_AGENT_ID がなければ agent は空のはず'; fi
 agent_id=agent-1
 
 rm -rf -- "$state"
@@ -148,7 +184,9 @@ expect_silent_pass '置き場を作れない'
 rm -rf -- "$state"
 mkdir -p "$state/run-stops"
 : >"$test_dir/elsewhere"
-ln -s "$test_dir/elsewhere" "$(month_file)"
+while IFS= read -r path; do
+	ln -s "$test_dir/elsewhere" "$path"
+done < <(fixture_month_paths)
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass '記録のファイルがシンボリックリンク'
 if [[ -s $test_dir/elsewhere ]]; then fail 'シンボリックリンクの先に書いた'; fi
@@ -194,16 +232,16 @@ set_start() { # session_id 長さ [タスク]
 file_size() { wc -c <"$1" | tr -d ' '; }
 expect_no_record() { # ラベル
 	expect_silent_pass "$1"
-	if [[ -e $(month_file) ]]; then fail "$1: 記録しないはず: $(cat "$(month_file)")"; fi
+	if [[ -n $(record_paths) ]]; then fail "$1: 記録しないはず: $(record_lines)"; fi
 }
 expect_record() { # ラベル
 	expect_silent_pass "$1"
-	if [[ ! -f $(month_file) ]] || [[ $(wc -l <"$(month_file)" | tr -d ' ') -ne 1 ]]; then fail "$1: 記録が 1 行のはず"; fi
-	if ! jq -e --arg s "$sid" '
+	if [[ $(record_lines | wc -l | tr -d ' ') -ne 1 ]]; then fail "$1: 記録が 1 行のはず"; fi
+	if ! record_lines | jq -e --arg s "$sid" '
 		(keys | sort) == ["agent", "reason", "session", "source", "task", "time"]
 		and .reason == "max_turns" and .task == "task-1" and .agent == "agent-1" and .session == $s and .source == "claude"
-		and (.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' "$(month_file)" >/dev/null; then
-		fail "$1: 記録の欄が表のとおりではない: $(cat "$(month_file)")"
+		and (.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' >/dev/null; then
+		fail "$1: 記録の欄が表のとおりではない: $(record_lines)"
 	fi
 }
 
@@ -220,7 +258,7 @@ fi
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 expect_silent_pass '再開'
 if [[ $(cat "$(start_file "$sid")") != "task-1 $(file_size "$transcript")" ]]; then fail '今のファイルの長さを書き直すはず'; fi
-if [[ -e $(month_file) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
+if [[ -n $(record_paths) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
 echo 'PASS SessionStart: 始めの長さをバイトの数で書き（ファイルがなければ 0）、置き場は 700、ファイルは 600 になる'
 
 # 圧縮で渡す文は、共通スキルを引き直すよう伝え、返し先と報告の型を指示しない。
@@ -329,7 +367,7 @@ run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '上限で終わった実行'
 if [[ -e $(start_file "$sid") ]]; then fail 'SessionEnd は始めの長さのファイルを消すはず'; fi
-if [[ $(perm "$state/run-stops") != 700 || $(perm "$(month_file)") != 600 ]]; then fail '置き場は 700、ファイルは 600 のはず'; fi
+expect_record_permissions
 
 # 上限の添付が、始めの長さの位置から始まる
 fresh
@@ -479,7 +517,9 @@ expect_silent_pass '理由の記録の置き場に書けない'
 rm -rf -- "${state:?}"
 set_start "$sid" 0
 : >"$test_dir/elsewhere"
-ln -s "$test_dir/elsewhere" "$(month_file)"
+while IFS= read -r path; do
+	ln -s "$test_dir/elsewhere" "$path"
+done < <(fixture_month_paths)
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_silent_pass '理由の記録のファイルがシンボリックリンク'
 if [[ -s $test_dir/elsewhere ]]; then fail 'シンボリックリンクの先に書いた'; fi
@@ -539,12 +579,14 @@ chmod 755 "$state/run-stops"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '理由の記録の置き場の権限が広い'
 chmod 700 "$state/run-stops"
-(umask 077 && : >"$(month_file)")
-chmod 644 "$(month_file)"
+while IFS= read -r path; do
+	(umask 077 && : >"$path")
+	chmod 644 "$path"
+done < <(fixture_month_paths)
 set_start "$sid" 0
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_silent_pass '理由の記録のファイルの権限が広い'
-if [[ -s $(month_file) ]]; then fail '権限が広い記録のファイルには足さないはず'; fi
+expect_empty_month_files '権限が広い記録のファイルには足さないはず'
 # StopFailure: 置き場とファイルの権限が広いなら足さない。置き場がシンボリックリンクならたどらない
 rm -rf -- "${state:?}"
 mkdir -p "$state/run-stops"
@@ -552,13 +594,15 @@ chmod 700 "$state"
 chmod 755 "$state/run-stops"
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass 'StopFailure: 置き場の権限が広い'
-if [[ -e $(month_file) ]]; then fail 'StopFailure: 権限が広い置き場には書かないはず'; fi
+if [[ -n $(record_paths) ]]; then fail 'StopFailure: 権限が広い置き場には書かないはず'; fi
 chmod 700 "$state/run-stops"
-: >"$(month_file)"
-chmod 644 "$(month_file)"
+while IFS= read -r path; do
+	: >"$path"
+	chmod 644 "$path"
+done < <(fixture_month_paths)
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass 'StopFailure: ファイルの権限が広い'
-if [[ -s $(month_file) ]]; then fail 'StopFailure: 権限が広いファイルには足さないはず'; fi
+expect_empty_month_files 'StopFailure: 権限が広いファイルには足さないはず'
 rm -rf -- "${state:?}"
 mkdir -p -m 700 "$state" "$test_dir/elsewhere-dir"
 ln -s "$test_dir/elsewhere-dir" "$state/run-stops"
@@ -638,7 +682,9 @@ fresh
 line_max "$sid" 5 >"$transcript"
 set_start "$sid" 0
 (umask 077 && printf 'keep\n' >"$test_dir/hardlink-target")
-ln "$test_dir/hardlink-target" "$(month_file)"
+while IFS= read -r path; do
+	ln "$test_dir/hardlink-target" "$path"
+done < <(fixture_month_paths)
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_silent_pass 'SessionEnd: 月のファイルがハードリンク'
 [[ $(cat "$test_dir/hardlink-target") == keep ]] || fail 'SessionEnd がハードリンクに追記した'

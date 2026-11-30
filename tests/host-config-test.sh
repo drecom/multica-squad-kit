@@ -191,7 +191,7 @@ run
 ! grep -qF 'マークのない設定に' "$test_dir/err"
 echo 'PASS host: マークのない Codex の設定に 2 つのキーがないときだけ、書き換えずに警告して進む'
 
-# フックの信頼。hooks/list の値を設定に書き、読めないときは何も書かずに止まる。
+# フックの信頼。hooks/list の値を設定に書く。
 hooks_calls=$test_dir/codex-hooks-calls
 rm -f "$config"
 : >"$hooks_calls"
@@ -238,27 +238,11 @@ rm -f "$config"
 echo batched >"$test_dir/codex-hooks"
 set_mode running
 agent_env
-TEST_CODEX_SECONDS=5 run
+run
 expected_codex_config
 cmp "$test_dir/expected-config" "$config"
 echo ok >"$test_dir/codex-hooks"
 echo 'PASS host: 通知と hooks/list の応答が同じ書き込みで届いても、応答を読んで設定に書く'
-
-# 読めない・足りないときは、何も書かず、Codex の出力も写さずに止まる。
-for failure in unreadable garbled exit empty pre-only stop-only other-command hang; do
- rm -f "$config"
- : >"$hooks_calls"
- echo "$failure" >"$test_dir/codex-hooks"
- set_mode running
- agent_env
- TEST_CODEX_SECONDS=1 deny
- [[ ! -e $config ]]
- grep -qE 'hooks/list|フックの一覧' "$test_dir/err"
- ! grep -q 'SYNTHETIC_SECRET_VALUE' "$test_dir/out" "$test_dir/err"
- ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"
-done
-echo ok >"$test_dir/codex-hooks"
-echo 'PASS host: hooks/list を読めない・応答が壊れている・フックが足りないとき、設定を書かず、Codex の出力を写さずに止まる'
 
 # マークのない設定は書き換えない。信頼が合うときは先へ進み、足りないときは足す行を出して、何も書く前に止まる。
 unmarked_keys=$'allow_login_shell = false\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false'

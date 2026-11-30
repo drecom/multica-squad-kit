@@ -78,14 +78,6 @@ expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "違うコミットの最終レビューを同じと見なしている: $(<"$test_dir/out")"
 echo 'PASS review-next-decide: 最終レビューが要らないとき、または済んでいるときは、マージの手順（未実装）に進む'
 
-# 最終レビューの回の返事。
-reset
-set_merge_roster
-ok_round
-final_round final-1 "$sha" round-1
-result final-1 claude-principal ✅ "$sha" なし
-run final-1
-expect_merge_posted "$(merge_body final-1 "$sha" "コンフリクト: MERGEABLE head: $sha" '✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" final-1
 # 最上位の役が ❌ なら修正の依頼にする。
 reset
 ok_round

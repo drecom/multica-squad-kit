@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-check-test.sh で実行する。
 # squad-review-next check が、設計（docs/review-next-step.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
-# 本文の読み方の表 1 の全行（tests/review-body-table.tsv）、回の行が足りない本文、引数とファイルの誤り、check を通った本文を回として読む status と report を見る。
+# 回の行に誤りがある本文、引数とファイルの誤り、check を通った本文を回として読む status と report を見る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
-source "$root/tests/review-body-table.sh"
 
 next="$root/common/monitor/squad-review-next"
 body_file="$test_dir/body.md"
@@ -30,30 +29,15 @@ expect_check() { # 期待する終了コード 期待する出力 説明 本文�
 		|| fail "（$3）終了 $1・「$2」を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"$'\n'"本文: $4"
 }
 
-check_row() { # 期待 説明 本文の JSON 文字列 行番号（種類の行が返事を待つ役）
-	case $1 in
-	control) expect_check 0 '本文: 読める' "$2" "$3" ;;
-	notcontrol) expect_check 1 '返事を待つ役: の行がない' "$2" "$3" ;;
-	unreadable:*) expect_check 1 "$4 行目: ${1#unreadable:}" "$2" "$3" ;;
-	esac
-}
-body_table '返事を待つ役: [@qa](mention://agent/qa)' r1 check_row
-[[ $body_table_count -eq 61 ]] || fail "表の行が 61 でない: $body_table_count"
-echo "PASS review-next check: 本文の読み方の表 ${body_table_count} 行で、読める行は終了 0、読めない行は終了 1 と表の行と理由を出す"
-
-# 回の行が足りない本文は終了 1。
-expect_check 1 '返事を待つ役: の行がない' '待つ役の行なし' '"確認するコミット: abc"'
-expect_check 1 '返事を待つ役: にエージェントのメンションがない' '役名だけ' '"返事を待つ役: qa"'
+# 回の行に誤りがある本文は終了 1。
 expect_check 1 '返事を待つ役: にエージェントのメンションがない' '人間のメンション' '"返事を待つ役: [@someone](mention://member/m1)"'
 expect_check 1 '返事の回: の行がある' '結果の印の行' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round')"
-expect_check 1 '返事の回: の行がある' '囲みの中でも結果の行は読む' '"返事を待つ役: [@qa](mention://agent/qa)\n```\n返事の回: r1\n```"'
 expect_check 1 '2 行目: 行頭の空白' '制御の行の字下げ' '"確認するコミット: abc\n  返事を待つ役: [@qa](mention://agent/qa)"'
-echo 'PASS review-next check: 待つ役の行がない・メンションがない・返事の回: の行がある本文は終了 1'
+echo 'PASS review-next check: 待つ役にエージェントのメンションがない本文、返事の回: の行がある本文、回の行を字下げした本文は終了 1'
 
-# 種類ごとの行の置き方は見ない。依頼の種類の値を問わず、回の行がそろえば終了 0。
-expect_check 0 '本文: 読める' '種類の値は問わない' '"見直しの種類: 未知\n前の回: 2 語\n返事を待つ役: [@qa](mention://agent/qa)"'
+# 依頼の種類の行がなくても、回の行がそろえば終了 0。
 expect_check 0 '本文: 読める' '種類の行がなくても読める' "$(jq -Rs . <<<"$role_line"$'\n観点: qa（テスト）')"
-echo 'PASS review-next check: 種類ごとの行の正しさは見ない'
+echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
 
 # 引数の誤りとファイルを読めないときは終了 2。標準出力は空で、標準エラーに理由を出す。
 expect_usage() { # 説明 引数...

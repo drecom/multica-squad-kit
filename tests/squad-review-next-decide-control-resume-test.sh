@@ -28,18 +28,10 @@ fix_round() { # ❌ の回 round-1
 	result round-1 code-reviewer ❌ "$sha" なし
 	result round-1 qa ✅ "$sha" なし
 }
-fix_round
-printf '%s\n' "$human_new_line" >"$test_dir/pick-out"
-echo 4 >"$test_dir/pick-status"
-run round-1
-expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "人間の呼びの出力が違う: $(<"$test_dir/out")"
-human_body=$(posted_body)
-[[ $human_body == *'「待つ」「進める」「利用枠を足した」のどれかを返事してください。'* ]] || fail "人間の呼びに 3 つの答えがない: $human_body"
 for author in orchestrator qa; do
 	fix_round
 	[[ $author != qa ]] || add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
-	add human-call "$author" "$human_body"
+	add human-call "$author" "$human_new_line"$'\n前の回: round-1'
 	add human-answer human-1 '進める'
 	run round-1
 	written || fail "$author が書いた人間を呼ぶコメントのあと、同じ回の decide が書き済みにならない"

@@ -243,12 +243,13 @@ GitHub の Watch で Release の通知を受ける案内は、README に載る�
 
 ## テストと CI
 
-テストは `tests/` に置き、CI の `scripts` のジョブの両 OS で流す。本物の GitHub には触れず、`gh` は `PATH` の先頭に置いたスタブにする。
+テストは `tests/` に置き、CI の `scripts` のジョブの両 OS で流す。ただし、`tests/install-command-test.sh` と `tests/install-pre-release-test.sh` は、[出す前の確認](ci-scope.md#出す前の確認)で流す。本物の GitHub には触れず、`gh` は `PATH` の先頭に置いたスタブにする。
 
 | テスト | 検証すること |
 | --- | --- |
 | `tests/install-test.sh` | 入口の引数と、取得から後片付けまでの処理 |
-| `tests/install-command-test.sh` | README のコマンドと手動の手順、標準入力からの実行 |
+| `tests/install-command-test.sh` | README の 1 行のコマンド、標準入力からの実行 |
+| `tests/install-command-manual-test.sh` | README の手動の手順 |
 | `tests/setup-version-test.sh` | [知らせの出し方](#知らせの出し方)の表の 4 つの場合と、記録がないとき。最後まで終わったときだけ記録を書くこと |
 
 `tests/install-test.sh` では、次を確認する。
@@ -268,12 +269,15 @@ GitHub の Watch で Release の通知を受ける案内は、README に載る�
 - `--check-listing` が `gh` と `shasum` のない `PATH` でも流れ、`gh` を呼ばない
 - 引数の誤り
 
-`tests/install-command-test.sh` は、`README.md` から 1 行のコマンドと手動の手順を取り出し、bash と zsh で流す。1 行のコマンドでは、`curl` のスタブが原本の `install.sh` を返し、擬似端末の中で流す。
+`tests/install-command-test.sh` は、`README.md` から 1 行のコマンドを取り出し、bash と zsh で流す。1 行のコマンドでは、`curl` のスタブが原本の `install.sh` を返し、擬似端末の中で流す。
 
 - 最新のバージョンを出して、セットアップが端末から答えを読める
 - `bash -s --` で渡したバージョンと拡張が届く
 - 最後の呼び出しが欠けた入口と、その途中で切れた入口を流すと、何も取らずに止まる
 - 端末がないときに、取得の前に止まる
+
+`tests/install-command-manual-test.sh` は、`README.md` から手動の手順を取り出し、bash と zsh で流す。端末に頼らないので、PR の CI で流す（[分けたファイル](ci-scope.md#要因のあるケースが一部のファイル)）。
+
 - 手動の手順で、取り直しが起きず、1 行のコマンドと同じ `setup.sh` が同じ引数で流れる
 
 テストの道具は、次のとおりにする。

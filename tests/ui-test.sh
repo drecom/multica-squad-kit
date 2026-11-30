@@ -261,7 +261,7 @@ unset ui_columns
 [[ $(ui_rows "$long") == 2 ]]
 ' _ "$root"
 
-# 大きさの実物との一致と WINCH は terminal-test.sh と tty-session-test.sh で確認する。
+# 大きさの実物との一致は terminal-test.sh で確認する。WINCH は、削除前の tty-session-test.sh が確認していた。
 TERM_STUB_SIZE="40 100" TERM_STUB_TPUT="256 24 80" TERM_STUB_TTY="out" \
     bash -euo pipefail -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_size out; [[ $ui_lines-$ui_columns == 40-100 ]]; term_stub_size 10 40; ui_size out; [[ $ui_lines-$ui_columns == 10-40 ]]; TERM_STUB_TTY=err; term_stub_size 40 100; ui_size err; [[ $ui_lines-$ui_columns == 40-100 ]]; ui_size out; [[ $ui_lines-$ui_columns == 24-80 ]]' _ "$draw_root"
 echo 'PASS ui: ui_size は出す先の端末を stty で優先して読み、行と桁を別々に tput、LINES と COLUMNS、24×80 の順で決め、ui_rows は最後に読んだ幅で数える'

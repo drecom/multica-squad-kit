@@ -383,17 +383,13 @@ grep -qF "マークのない既存のファイルをそのまま使います: $T
 echo 'PASS host: マークのない入口は内容と権限を保持し、配置以外の準備を続ける'
 cp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 
-# 入口から /dev/tty を受け継ぐ場合も、ファイルやパイプの場合も同じ確認を通す。
+# 標準入力がファイルやパイプでも同じ確認を通す。
 printf 'input for setup\n' >"$test_dir/stdin"
-for input in tty pipe file; do
+for input in pipe file; do
  set_mode running
  agent_env
  rm -f "$test_dir/claude-stdin"
  case $input in
- tty)
-  python3 -I "$root/tests/stdin-tty-run.py" tty /dev/null /dev/null "$test_dir/out" "$test_dir/err" -- \
-   /bin/bash -c 'exec </dev/tty; [[ -t 0 ]] || exit 93; exec /bin/bash "$@"' -- "$test_dir/run.sh" "$root"
-  ;;
  pipe) cat "$test_dir/stdin" | run ;;
  file) run <"$test_dir/stdin" ;;
  esac

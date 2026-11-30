@@ -2,122 +2,7 @@
 # ZIP のルートから bash tests/squad-usage-check-test.sh で実行する。
 # 実際の使用量の取得とタスクの作成は行わず、出力と状態の変化を CLI のモックで確認する。
 set -euo pipefail
-unset USAGE_CHECK_RUNTIMES
-root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$root"
-
-mkdir -p tmp
-test_dir=$(mktemp -d "$PWD/tmp/usage-check-test.XXXXXX")
-source "$root/tests/arg-limit-lib.sh"
-trap 'arg_limit_finish $? "$test_dir"' EXIT
-export USAGE_FIXTURE_ROOT=$root
-script=$root/common/monitor/squad-usage-check
-source "$(dirname "$script")/squad-usage-lib"
-awk '/^[a-z_]+\(\) \{/ {inside=1} inside {print} /^}$/ {inside=0}' "$script" >"$test_dir/functions.sh"
-source "$test_dir/functions.sh"
-source "$root/common/monitor/squad-cli-lib"
-squad_cli_contracts >"$test_dir/contracts.json"
-
-USAGE_CHECK_ASSIGNEE='テスト担当者 名前'
-USAGE_CHECK_PROJECT=test-project
-USAGE_CHECK_MEMBER=member-a
-STATE_FILE=$test_dir/state.json
-LABEL_NAME=運用
-task_failed=false
-USAGE_WARN_PERCENT=80
-# ローカルのスタブだけで使う、形の合うタスク ID。
-fixture_id=0
-for name in ISSUE LOGIN USAGE LEGACY DISABLED OTHER; do
-	fixture_id=$((fixture_id + 1))
-	printf -v "TEST_${name}_ID" '%08x-%04x-%04x-%04x-%012x' 0 0 0 0 "$fixture_id"
-	export "TEST_${name}_ID"
-done
-
-# 読み取りだけを偽物にし、行のキー・状態・表示を現行の出力に固定する。
-mkdir -p "$test_dir/bin"
-export USAGE_TEST_DIR=$test_dir
-# app-server のスタブの応答待ちを短くする。時間切れを確認する長い sleep はそのまま使う。
-cat >"$test_dir/bin/sleep" <<'MOCK'
-#!/bin/bash
-if [[ $# == 1 && $1 == 1 ]]; then
-	exec /bin/sleep 0.1
-fi
-exec /bin/sleep "$@"
-MOCK
-chmod +x "$test_dir/bin/sleep"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
-install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
-export PATH="$test_dir/bin:$PATH"
-export TZ=UTC
-cat >"$test_dir/bin/claude" <<'MOCK'
-#!/usr/bin/env bash
-set -euo pipefail
-# ログインの読み取りは、バージョンと auth status --json の応答を、ファイルで差し替える。
-# 出力は、メールアドレスと組織を足した偽の見本にする（実機の出力は採取しない）。
-if [[ "$*" == --version ]]; then
-	printf 'claude-version\n' >>"$USAGE_TEST_DIR/login-calls"
-	cat "$USAGE_TEST_DIR/claude-version"
-	exit "$(cat "$USAGE_TEST_DIR/claude-version.status" 2>/dev/null || echo 0)"
-fi
-if [[ "$*" == 'auth status --json' ]]; then
-	printf 'claude-auth\n' >>"$USAGE_TEST_DIR/login-calls"
-	[[ ! -f $USAGE_TEST_DIR/claude-auth-hang ]] || exec sleep 600
-	cat "$USAGE_TEST_DIR/claude-auth.json"
-	echo 'ログインの警告 fake.person@example.invalid' >&2
-	exit "$(cat "$USAGE_TEST_DIR/claude-auth.status")"
-fi
-[[ "$*" == '-p /usage --output-format json' ]]
-python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$USAGE_TEST_DIR" claude - emit claude-usage "$USAGE_TEST_DIR/claude.json" -- "$@"
-printf 'claude\n' >>"$USAGE_TEST_DIR/runtime-calls"
-cat "$USAGE_TEST_DIR/claude.err" >&2
-exit "$(cat "$USAGE_TEST_DIR/claude.status")"
-MOCK
-cat >"$test_dir/bin/codex" <<'MOCK'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ "$*" == --version ]]; then
-	jq -r '.versions.codex' "$USAGE_FIXTURE_ROOT/tests/fixtures/cli/USAGE-CAPTURE.json"
-	exit 0
-fi
-if [[ "$*" == 'login status' ]]; then
-	printf 'codex-login\n' >>"$USAGE_TEST_DIR/login-calls"
-	cat "$USAGE_TEST_DIR/codex-login.err" >&2
-	[[ ! -f $USAGE_TEST_DIR/codex-login-hang ]] || exec sleep 600
-	exit "$(cat "$USAGE_TEST_DIR/codex-login.status")"
-fi
-[[ "$*" == app-server ]]
-stub_args=("$@")
-stub() { recorded=1; python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$USAGE_TEST_DIR" codex - "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-recorded=
-trap '[[ -n $recorded ]] || stub record' EXIT
-printf 'codex\n' >>"$USAGE_TEST_DIR/runtime-calls"
-for _ in 1 2 3; do
-	IFS= read -r request
-	printf '%s\n' "$request" >>"$USAGE_TEST_DIR/requests.jsonl"
-done
-if [[ -f "$USAGE_TEST_DIR/codex-defect.json" ]]; then
-	jq -cn --slurpfile result "$USAGE_TEST_DIR/codex-defect.json" '{id:2,result:$result[0]}'
-else
-	stub emit codex-rate-limits "$USAGE_TEST_DIR/codex.jsonl"
-fi
-cat >/dev/null
-MOCK
-chmod +x "$test_dir/bin/claude" "$test_dir/bin/codex"
-: >"$test_dir/claude.err"
-echo 0 >"$test_dir/claude.status"
-echo '2.1.322 (Claude Code)' >"$test_dir/claude-version"
-echo 0 >"$test_dir/claude-auth.status"
-# 既定は、期限のない ok。ログインのテストが、欄を差し替える。
-claude_auth() { # 終了コード JSON
-	echo "$1" >"$test_dir/claude-auth.status"
-	printf '%s\n' "$2" >"$test_dir/claude-auth.json"
-}
-claude_auth 0 '{"loggedIn":true,"authMethod":"claude.ai","email":"fake.person@example.invalid","orgName":"Fake Org Inc"}'
-codex_login() { # 終了コード stderr
-	echo "$1" >"$test_dir/codex-login.status"
-	printf '%s\n' "$2" >"$test_dir/codex-login.err"
-}
-codex_login 0 'Logged in using ChatGPT'
+source "$(dirname "$0")/squad-usage-check-fixture.sh"
 
 assert_fetch() {
 	"fetch_$1" >"$test_dir/actual" 2>"$test_dir/err"
@@ -202,100 +87,6 @@ assert_fetch_error codex
 	assert_fetch_error codex
 )
 echo 'PASS Codex: エラー応答・応答なしの理由と終了コード'
-
-create_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base issue-create | jq '.id = env.TEST_ISSUE_ID')
-label_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base label-list | jq '[.id = "operations-label" | .name = "運用"]')
-get_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base issue-get)
-export create_default label_default get_default
-# 見張りがタスクを更新する前に読むサーバーのタスク。既定は、この見張りが同じプロジェクトに、指定の題で作ったもの。
-# get-title に題を、get-override.json に差し替える欄を置く。
-export MULTICA_AGENT_ID=test-agent
-record_mock_task() {
-	[[ -f $test_dir/check-pairs ]] || return 0
-	jq -c --argjson call "$(wc -l <"$test_dir/calls.jsonl")" --arg kind "$1" --arg title "${2-}" '
-		{call: $call, kind: $kind, task: (if $kind == "create" then . + {title: $title} else . end)}' \
-		>>"$test_dir/responses.jsonl"
-}
-export -f record_mock_task
-multica() {
-	if [[ "$*" == version ]]; then echo 'multica fixture-version'; return; fi
-	python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" none "$test_dir" multica calls.jsonl record -- "$@"
-	case "$1 $2" in
-	'issue create')
-		if [[ -f $test_dir/fail-create-prefix && $4 == "$(cat "$test_dir/fail-create-prefix")"* ]]; then
-			echo 'mock create failure' >&2
-			return 1
-		fi
-		local file response title=$4
-		while (($#)); do
-			if [[ $1 == --description-file ]]; then file=$2; break; fi
-			shift
-		done
-		cat "$file" >"$test_dir/description.md"
-		if [[ -f $test_dir/create-response.json ]]; then
-			response=$(cat "$test_dir/create-response.json")
-		else
-			response=$create_default
-		fi
-		record_mock_task create "$title" <<<"$response" || return 1
-		echo "$response"
-		;;
-	'issue comment')
-		if [[ -f $test_dir/fail-comment ]]; then echo 'mock comment failure' >&2; return 1; fi
-		local file
-		while (($#)); do
-			if [[ $1 == --content-file ]]; then file=$2; break; fi
-			shift
-		done
-		jq -Rs '{body:.}' <"$file" >>"$test_dir/comments.jsonl"
-		;;
-	'issue get')
-		if [[ -f $test_dir/fail-get ]]; then echo 'mock get failure' >&2; return 1; fi
-		if [[ -f $test_dir/hang-get ]]; then exec sleep 600; fi
-		local response
-		response=$(jq --arg id "$3" --arg project "$USAGE_CHECK_PROJECT" --arg agent "${MULTICA_AGENT_ID-}" --arg title "$(cat "$test_dir/get-title")" \
-			'.id = $id | .project_id = $project | .creator_type = "agent" | .creator_id = $agent | .title = $title' <<<"$get_default" |
-			jq --slurpfile o <(if [[ -f $test_dir/get-override.json ]]; then cat "$test_dir/get-override.json"; else echo '{}'; fi) '. + $o[0]') || return 1
-		record_mock_task get <<<"$response" || return 1
-		echo "$response"
-		;;
-	'issue update')
-		if [[ -f $test_dir/fail-update ]]; then echo 'mock update failure' >&2; return 1; fi
-		local issue=$3 title file
-		while (($#)); do
-			case $1 in
-			--title) title=$2 ;;
-			--description-file) file=$2 ;;
-			esac
-			shift
-		done
-		jq -n --arg id "$issue" --arg t "$title" --rawfile d "$file" '{id: $id, title: $t, description: $d}' >>"$test_dir/updates.jsonl"
-		;;
-	'issue status') [[ $4 == done && ! -f $test_dir/fail-done ]] ;;
-	'label list')
-		[[ ! -f $test_dir/fail-label-list ]] || return 1
-		if [[ -f $test_dir/label-response.json ]]; then cat "$test_dir/label-response.json"; else
-			echo "$label_default"
-		fi ;;
-	'issue label')
-		if [[ -f $test_dir/check-saved-id ]]; then
-			jq -e --arg id "$4" '."login:claude".issue == $id' \
-				"$USAGE_CHECK_STATE_ROOT/$USAGE_CHECK_PROJECT/$USAGE_CHECK_MEMBER.state" >/dev/null || return 1
-			touch "$test_dir/saved-id-checked"
-		fi
-		[[ $3 == add && $5 == operations-label && ! -f $test_dir/fail-label ]] ;;
-	*) echo "Unexpected mock call: $*" >&2; return 1 ;;
-	esac
-}
-
-# 読み取りの時間切れは Python から CLI を起動するので、同じモックを実行ファイルとしても置く。
-export test_dir USAGE_CHECK_PROJECT
-{
-	printf '#!/usr/bin/env bash\n'
-	declare -f record_mock_task multica
-	printf 'multica "$@"\n'
-} >"$test_dir/bin/multica"
-chmod +x "$test_dir/bin/multica"
 
 # 警告・使用上限到達・取得エラーのどの場合も、作成時点でプロジェクトを渡す。
 for level in warn limited error; do
@@ -513,9 +304,6 @@ echo 'PASS ラベル応答: 必須欄の欠落は欄名で失敗し、ラベル�
 
 # 作るタスクの題は、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる。
 task_failed=false
-created_title() {
-	jq -rs '[.[] | select(.[0:2] == ["issue", "create"])][0] | .[index("--title") + 1]' "$test_dir/calls.jsonl"
-}
 for case_ in 'claude:test-key|テスト枠|[使用上限] テスト枠（claude:test-key）' \
 	'claude:fetch|Claude の使用量を取れない|[使用上限] Claude の使用量を取れない（claude:fetch）' \
 	'codex:codex:300|Codex の codex の5 時間の枠|[使用上限] Codex の codex の5 時間の枠（codex:codex:300）' \
@@ -530,19 +318,6 @@ done
 echo 'PASS 題のキー: 作るタスクの題が、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる'
 
 # 更新する前のタスクの確認。合うタスクは、コメントも done もできる。
-comment_count() { [[ -f $test_dir/comments.jsonl ]] && jq -s 'length' "$test_dir/comments.jsonl" || echo 0; }
-reset_server() {
-	rm -f "$test_dir/get-override.json" "$test_dir/fail-get" "$test_dir/hang-get" \
-		"$test_dir/fail-update" "$test_dir/fail-comment" "$test_dir/fail-create-prefix" \
-		"$test_dir/fail-label" "$test_dir/fail-label-list" "$test_dir/fail-done" "$test_dir/label-response.json" \
-		"$test_dir/check-saved-id" "$test_dir/saved-id-checked" "$test_dir/check-pairs" \
-		"$test_dir/create-response.json"
-	: >"$test_dir/calls.jsonl"
-	: >"$test_dir/comments.jsonl"
-	: >"$test_dir/updates.jsonl"
-	: >"$test_dir/responses.jsonl"
-	task_failed=false
-}
 reset_server
 echo '[使用上限] テスト枠（claude:test-key）' >"$test_dir/get-title"
 state=$(jq -nc '{"claude:test-key":{"level":"warn","issue":env.TEST_ISSUE_ID}}')
@@ -667,61 +442,13 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 echo 'PASS 本体: 合わないタスクを更新せず、状態から外して 1 で終える。同じ実行では書き戻さず、次の実行で題にキーを付けて作り直す'
 
 # ===== ログインの行 =====
-login_state_file() { printf '%s/login-states/%s/%s.state\n' "$test_dir" "$USAGE_CHECK_PROJECT" "$USAGE_CHECK_MEMBER"; }
-usage_zero='{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}'
 login_title='[ログイン] Claude Code のログイン（login:claude）'
 codex_login_title='[ログイン] Codex のログイン（login:codex）'
-login_reset() {
-	reset_server
-	rm -f "$(login_state_file)" "$test_dir/description.md" "$test_dir/create-response.json" \
-		"$test_dir/claude-auth-hang" "$test_dir/codex-login-hang"
-	: >"$test_dir/runtime-calls"; : >"$test_dir/login-calls"
-	echo "$usage_zero" >"$test_dir/claude.json"; echo 0 >"$test_dir/claude.status"
-	echo '2.1.322 (Claude Code)' >"$test_dir/claude-version"
-	rm -f "$test_dir/claude-version.status"
-	claude_auth 0 '{"loggedIn":true,"authMethod":"claude.ai","email":"fake.person@example.invalid","orgName":"Fake Org Inc"}'
-	codex_login 0 'Logged in using ChatGPT'
-	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{}}}' >"$test_dir/codex.jsonl"
-}
-# 本体を、ログインの状態のファイルで動かす。stdout と stderr は out と err に置く。
-login_run() { # [見張るランタイム] [環境変数...]
-	local runtimes=${1:-claude}
-	shift || true
-	(
-		export -f multica
-		export test_dir USAGE_CHECK_ASSIGNEE USAGE_CHECK_PROJECT USAGE_CHECK_MEMBER MULTICA_AGENT_ID USAGE_WARN_PERCENT
-		export USAGE_CHECK_STATE_ROOT="$test_dir/login-states" USAGE_CHECK_RUNTIMES=$runtimes
-		cd "$test_dir" && env "$@" bash "$script"
-	) >"$test_dir/out" 2>"$test_dir/err"
-}
-# 偽のメールアドレスと組織が、stdout・stderr・状態のファイル・タスクの本文・コメント・CLI の呼び出しのどこにもないこと。
-assert_no_leak() {
-	local file
-	for file in out err description.md comments.jsonl calls.jsonl; do
-		[[ -f $test_dir/$file ]] || continue
-		if grep -qE 'fake\.person|example\.invalid|Fake Org' "$test_dir/$file"; then echo "FAIL: ${file} に偽のメールアドレスか組織がある" >&2; exit 1; fi
-	done
-	if [[ -f $(login_state_file) ]] && grep -qE 'fake\.person|example\.invalid|Fake Org' "$(login_state_file)"; then
-		echo 'FAIL: 状態のファイルに偽のメールアドレスか組織がある' >&2; exit 1
-	fi
-}
-expiry_json() { # 期限までの日数 [ms]
-	python3 - "$@" <<'PY'
-import json
-import sys
-import time
-from datetime import datetime, timezone
-
-at = time.time() + float(sys.argv[1]) * 86400
-value = int(at * 1000) if len(sys.argv) > 2 else datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "email": "fake.person@example.invalid",
-	"orgName": "Fake Org Inc", "loginExpiresAt": value}))
-PY
-}
 assert_initial_login_ok() {
 	jq -se '[.[] | select(.[0:2] == ["issue", "create"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
 	jq -e --arg key "login:$1" '.[$key] == {level: "ok"}' "$(login_state_file)" >/dev/null
 }
+
 sentence_warn='期限が近い。期限の前に、manual.md の手順でログインし直す'
 sentence_error='ログインしていない。このツールの役はすべて失敗する'
 sentence_unverified='ログインを確認できない。バージョンとログインを確認する'
@@ -762,15 +489,6 @@ login_state_case '終了コード 0 で JSON でない' '2.1.322' 0 'fake.person
 login_state_case '終了コード 0 で JSON が配列' '2.1.322' 0 '[1]' unverified 'Claude Code のログインを確認できない' "$sentence_unverified" 'JSON として読めない'
 login_state_case '終了コード 0 で loggedIn が false' '2.1.322' 0 '{"loggedIn":false}' unverified 'Claude Code のログインを確認できない' "$sentence_unverified" 'loggedIn が true でない'
 login_state_case '終了コード 0 で期限を読めない' '2.1.322' 0 '{"loggedIn":true,"loginExpiresAt":"来週"}' unverified 'Claude Code のログインを確認できない' "$sentence_unverified" '期限を日時として読めない'
-
-# 時間切れは確認失敗にする。
-login_reset
-touch "$test_dir/claude-auth-hang"
-login_run claude USAGE_LOGIN_READ_SECONDS=1
-[[ $(created_title) == '[ログイン] Claude Code のログインを確認できない（login:claude）' ]]
-grep -qx 'claude auth status --json が時間切れになった' "$test_dir/description.md"
-assert_no_leak
-echo 'PASS ログインの状態: 時間切れは確認失敗'
 
 # 警告の日数は USAGE_LOGIN_WARN_DAYS で変える。数でない値は、何も呼ぶ前に止まる。
 login_reset
@@ -875,15 +593,6 @@ codex_login_case 1 'Not logged in: fake.person@example.invalid' unverified "$cod
 [[ $(cat "$test_dir/runtime-calls") == codex ]]
 codex_login_case 2 'Not logged in' unverified "$codex_unverified_title" "$sentence_unverified"
 echo 'PASS Codex のログイン: 終了コード 1 と定型文で error になり、確認失敗では使用量を読む'
-
-login_reset
-codex_login 0 'fake.person@example.invalid'
-touch "$test_dir/codex-login-hang"
-login_run codex USAGE_LOGIN_READ_SECONDS=1
-[[ $(created_title) == "$codex_unverified_title" ]]
-grep -qx 'codex login status が時間切れになった' "$test_dir/description.md"
-assert_no_leak
-echo 'PASS Codex のログイン: 時間切れは確認失敗'
 
 # Codex の使用量を読めない場合は、同じ実行で Claude の使用量を読めても復旧扱いにしない。
 for prev in error unverified; do
@@ -1219,23 +928,6 @@ jq -se '[.[] | select(.[0:2] == ["issue", "create"]) | .[3]] ==
 	 "[ログイン] Claude Code のログインの期限（login:claude）",
 	 "[使用上限] Codex の codex の週の枠（codex:codex:10080）"]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS 起票の失敗: 失敗した行は作らず、ログインと後続ランタイムを更新する'
-
-# 既存タスクを読めず時間切れになった行は、同じ実行で読み直さず前回の状態を残す。
-login_reset
-mkdir -p "$(dirname "$(login_state_file)")"
-jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
-claude_auth 0 "$(expiry_json 3)"
-touch "$test_dir/hang-get"
-rc=0
-login_run 'claude codex' USAGE_TASK_READ_SECONDS=2 || rc=$?
-[[ $rc == 1 ]]
-grep -qF 'サーバーから読めなかった' "$test_dir/err"
-jq -se '[.[] | select(.[0:2] == ["issue", "get"])] == [["issue","get",env.TEST_USAGE_ID,"--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
-jq -e '."claude:Current session" == {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}
-	and ."login:claude".level == "warn" and ."login:codex".level == "ok"' "$(login_state_file)" >/dev/null
-[[ $(comment_count) == 0 ]]
-echo 'PASS 既存タスクの時間切れ: その行を保ち、ログインと後続ランタイムを更新する'
 
 # ===== 前のバージョンのタスクと行 =====
 legacy_state() { # キー

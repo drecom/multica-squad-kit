@@ -1,0 +1,2 @@
+# 実時間で期限を待つ行。列と確認の手順は host-update-order.tsv と同じ。
+new-hang	new	hooks:hang	hooks/list を読めませんでした	何も変わらない（設定は作らない）

@@ -31,7 +31,7 @@
 | `scripts/build-assets.sh` | タグかコミットの中身から、配布物と `SHA256SUMS` を作る（[配布物を作る](#配布物を作る)）。PR の CI と、このコマンドの検証の 9 でも使う |
 | `.github/workflows/release-assets.yml` | 発行のワークフロー。配布物を作り、証明を付け、下書きの Release に載せる（[発行のワークフロー](#発行のワークフロー)） |
 | `tests/release-test.sh`、`tests/release-check-test.sh`、`tests/release-failure-test.sh` | コマンドの動きを、一時の Git のリポジトリとスタブの `gh` で確認する。ケースの分け方は[テストのファイルの分け方](#テストのファイルの分け方) |
-| `tests/release-test-lib.sh` | 公開の 4 つのテストと画面の画像の仕組みが共有する準備で、照合と一時領域の用意は `tests/release-assertions.sh` が受け持つ。`-test.sh` で終えず、単独では流さない |
+| `tests/release-test-lib.sh` | 公開の 5 つのテストと画面の画像の仕組みが共有する準備で、照合と一時領域の用意は `tests/release-assertions.sh` が受け持つ。`-test.sh` で終えず、単独では流さない |
 | `tests/build-assets-test.sh` | 配布物を作るスクリプトを、一時の Git のリポジトリで確認する |
 | `tests/release-workflow-test.sh` | 発行のワークフローの定義の決まり（きっかけ、権限、固定したバージョン）を確認する |
 
@@ -512,7 +512,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 
 ## テストと CI
 
-`tests/release-test.sh` は流れの全体を確認し、`tests/build-assets-test.sh` と `tests/release-workflow-test.sh` も合わせて、CI の `scripts` の両 OS で流す。本物の GitHub には push せず、Release もワークフローの実行も作らない。発行のワークフローそのものは、手元では動かせないので、定義の決まりを読んで確認し、最初のバージョンを出すときに人が確認する。
+`tests/release-test.sh` は流れの全体を確認し、[出す前の確認](ci-scope.md#出す前の確認)で流す。`tests/build-assets-test.sh` と `tests/release-workflow-test.sh` は、CI の `scripts` の両 OS で流す。本物の GitHub には push せず、Release もワークフローの実行も作らない。発行のワークフローそのものは、手元では動かせないので、定義の決まりを読んで確認し、最初のバージョンを出すときに人が確認する。
 
 - `origin` は、一時の置き場に作った bare のリポジトリにする。手元の作業コピーの `remote.origin.url` は `https://github.com/example/kit.git` のままにする
 - Git の取得と push は、`url.<bare のパス>.insteadOf` で bare に向ける。コマンドは本物と同じ道で `OWNER/REPO` を読み、push は bare に届く
@@ -527,7 +527,7 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 
 標準入力をパイプにつなぐと、端末の判定を通らないため。
 
-検証するケースは次のとおり。
+検証するケースは次のとおり。[CI の仕分け](ci-scope.md#仕分けの結果)で削除した、待つ間の経過と色のケースは、削除前の記録として過去の形で書く。
 
 | ケース | 検証すること |
 | --- | --- |
@@ -555,12 +555,12 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 | 確認の前の画面 | 6 つの確認の行が、`✔` と項目の名前と値で、本文より前に出る。本文の各行が、字下げと `│` と空白で始まり、それを除くと本文と同じ文になる |
 | 出さない文字 | 画面に「ここから」「ここまで」「すること」「リポジトリ:」「出すバージョン:」「タグを付けるコミット:」「成功」「一致」「作成」が出ない。止まるときの案内の文と、問いは除く |
 | 手順の表示 | 承認したあと、確認の前と同じ並びの一覧のマークが、`○`・スピナー・`✔` の順に変わる。`✔` に決めた値と続きの行が付く |
-| 待つ間の経過 | `RELEASE_PROGRESS_INTERVAL` を 1 にし、進める時計のスタブで `gh run view` を決めた回数だけ読ませてから、スタブの `gh run watch` を解放する（[公開のテストの時計](terminal-tests.md#公開のテストの時計)）。すると、3 の手順の行にスピナー・ゲージ・経過の時間が出る |
+| 待つ間の経過 | 削除前の gauge のケースは、`RELEASE_PROGRESS_INTERVAL` を 1 にし、進める時計のスタブで `gh run view` を決めた回数だけ読ませてから、スタブの `gh run watch` を解放した（[公開のテストの時計](terminal-tests.md#公開のテストの時計)）。すると、3 の手順の行にスピナー・ゲージ・経過の時間が出ることを確認していた |
 | 隠した出力の失敗 | タグの push・`gh workflow run`・`gh run watch`・タグの `install.sh` の確認が失敗すると、その手順が `✖` になる。`$` のコマンドの行と受けた出力がそのまま出たあとに、止まるときの案内が出る |
 | 下書きの URL | 下書きを作ったときと、配布物が足りないか余分な下書きで止まるときに、灰の下書きの URL の次に、`→` とタグの名前の URL が出る |
 | 確認の行 | 4 つの確認の行が `✔` で出て、`install.sh` の「展開も実行もしていません」が画面にない |
 | 終わりの表示 | 公開したあと、`✔` とバージョンと Release の URL・完全な SHA・4 つの配布物・ワークフローの URL が出る。確認するところから続けたときは、`gh run list` で見つけた URL、見つからないときは `!` の行が出て、0 で終わる |
-| 色 | 両方の出力を端末と見なす指定（[境界を置き換えて描く](terminal-tests.md#境界を置き換えて描く)）で、記号の色が [記号と色](screens.md#記号と色) の決まりになり、止まるときがエラーの色になる。`NO_COLOR` と、端末でない出力では、色の制御文字と行の書き換えが出ず、記号と字下げが同じに出る |
+| 色 | 削除前の color のケースは、両方の出力を端末と見なす指定（[境界を置き換えて描く](terminal-tests.md#境界を置き換えて描く)）で、記号の色が [記号と色](screens.md#記号と色) の決まりで、止まるときがエラーの色だと確認していた。`NO_COLOR` と、端末でない出力では、色の制御文字と行の書き換えが出ず、記号と字下げが同じに出ることも確認していた |
 | 決まった形の出力 | 公開済み、承認しない、標準入力が端末でないときの出力と終了コードが、決まった形で出る |
 
 表のケースの補足は次のとおり。
@@ -569,25 +569,26 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 - 「ASCII 以外の名前がある」では、出力に、名前・理由・`CONTRIBUTING.md` の「ファイルとディレクトリの名前」がある。タグがあるときは、新しいバージョンで出すことも出す
 - 「確認の前の画面」では、問いの直前に、バージョンと `OWNER/REPO`・12 文字の SHA と件名・`○` の手順の一覧が出る。すべての状態で、手順の数と並びが決めたものになる
 - 「手順の表示」は端末の境界を置き換えて流し、最後に端末に残る行を `tests/ansi-to-png.py --text` で求めて照合する。前の一覧と、スタブの `gh workflow run`・`gh run watch`・タグの push が出す文面が画面にない
-- 「待つ間の経過」では、`gh run view` が読めなくても止まらない。端末でない出力では、`RELEASE_WATCH_TICK_INTERVAL` ごとの `…` の行だけが出て、行を書き換える制御文字が出ない
-- 「待つ間の経過」のテストの終わりに、裏の見張りが残っていない。スピナーは、待つループが呼ぶ `ui_step_tick` の 1 コマずつで描き、時間で数えない
+- 削除前の「待つ間の経過」のケースでは、`gh run view` が読めなくても止まらなかった。端末でない出力では、`RELEASE_WATCH_TICK_INTERVAL` ごとの `…` の行だけが出て、行を書き換える制御文字が出なかった
+- 削除前の「待つ間の経過」のテストの終わりに、裏の見張りが残っていなかった。スピナーは、待つループが呼ぶ `ui_step_tick` の 1 コマずつで描き、時間で数えなかった
 
 ### テストのファイルの分け方
 
-上の表のケースを、画面のケースを含めて 4 つのテストのファイルに分けて持つ。1 本の所要時間を短くし、手元の並列でも 1 本の時間の上限に近づかないようにするため。準備は `tests/release-test-lib.sh`、照合と一時領域の用意は `tests/release-assertions.sh` にまとめる。
+上の表のケースを、画面のケースを含めて 5 つのテストのファイルに分けて持つ。1 本の所要時間を短くし、手元の並列でも 1 本の時間の上限に近づかないようにするため。準備は `tests/release-test-lib.sh`、照合と一時領域の用意は `tests/release-assertions.sh` にまとめる。
 
 | ファイル | 持つケース |
 | --- | --- |
-| `tests/release-test.sh` | 承認する・承認しない・標準入力が端末でない・タグがあって Release がない・配布物のない下書き・そろった下書き・足りないか余分な下書き・公開済み |
+| `tests/release-test.sh` | 承認する・承認しない・標準入力が端末でない・タグがあって Release がない・配布物のない下書き・そろった下書き・足りないか余分な下書き・公開済み。完了の表示も、`expect_summary` で確認する |
 | `tests/release-check-test.sh` | [確認すること](#確認すること)の 1 の `gh` のバージョン（新しいバージョンが通ることを含む）と、ルートでないところに置いたコピーを確認する。2〜9 も確認し、配布物のそろった下書きと公開済みで 9 を省くことも含む |
 | `tests/release-failure-test.sh` | 手元だけ・`origin` だけ・違うタグ・注釈付きでないタグ・タグのない Release・同じタグの Release が 2 つのケース。加えて、一覧を読めない・6〜8 をタグのコミットで確認すること・各手順の失敗と流し直し・中断と片付けも持つ |
-| `tests/release-display-test.sh` | 公開の前の検証の失敗・引数の誤りと `--help`・経過とゲージ・色と `NO_COLOR`・完了の表示 |
+| `tests/release-display-test.sh` | 公開の前の検証の失敗と、`release edit` の失敗からの流し直し |
+| `tests/release-display-args-test.sh` | 引数の誤りと `--help` |
 
-- 各ケースは、どれか 1 つのファイルにだけ置く。4 つを合わせると、上の表のケースをすべて流す
+- 各ケースは、どれか 1 つのファイルにだけ置く。5 つを合わせると、上の表のうち、削除前と記したもの以外のケースをすべて流す
 - 最後の `PASS` の行は、そのファイルが確認したケースに合う。`tests/release-test.sh` の行は確認で止まるケースを含まず、`tests/release-check-test.sh` は自分の行を持つ
 - `tests/release-check-test.sh` の名前は、長いテストのファイルを分けるときの決まりで、元の名前にまとまりの名前を足した形にする。まとまりは、この文書の[確認すること](#確認すること)にあたる
 - 各ファイルの冒頭の説明には、そのファイルが持つケースと、残りのケースがどのファイルにあるかを書く。`tests/release-test-lib.sh` の冒頭の、読み込むファイルの一覧も合わせる
-- 4 つのファイルは、`tests/test-weights` に重みを持つ
+- 5 つのファイルは、`tests/test-weights` に重みを持つ
 
 `tests/build-assets-test.sh` は、一時の Git のリポジトリにタグを付けて、`scripts/build-assets.sh` を流す。配布物の一番上が 1 つのディレクトリであること、中身が `git archive` と同じこと、`SHA256SUMS` が 2 行で `shasum -a 256 -c` が通ることを検証する。`VERSION` がタグと違う、`HEAD` がタグと違う、`MANIFEST` が合わない、リンクを含むときに止まることも検証する。
 
@@ -604,15 +605,24 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 
 同じ答えのケースは、`scripts/build-assets.sh` の 2 の名前の検証と入口の一覧の検証の結果を照合し、判定する範囲がそろっていることを確認する。4 の一覧の検証は入口の処理を呼ぶので、2 の範囲を入口より広げたり狭めたりすると、このケースが落ちる。
 
-`tests/release-workflow-test.sh` は、`.github/workflows/release-assets.yml` を読み、次を検証する。
+`tests/release-workflow-test.sh` は、`.github/workflows/release-assets.yml` と `check.yml` を読む。`release-assets.yml` では、次を検証する。
 
 - きっかけが `workflow_dispatch` だけであること
 - 全体の権限が `{}` で、ジョブの権限が決めたものだけであること
 - `uses:` がすべて 40 桁の SHA であること
 - `runs-on` が `ubuntu-24.04` であること
-- `persist-credentials: false` と、`--clobber` を使わないこと
+- `--clobber` を使わないこと
 
-`tests/release-screens-test.sh` は、画面を画像にする仕組みの、出力を取るところまでを流す（[CI で流す範囲](#ci-で流す範囲)）。
+`check.yml` は PR と main への push で動く。きっかけは検証せず、配布物を作るジョブを次のとおり検証する。
+
+- 全体の権限が `contents: read` だけで、ジョブで権限を足さないこと
+- `runs-on` が `ubuntu-24.04` で、時間の上限が 10 分であること
+- checkout の `ref` が `${{ github.event.pull_request.head.sha || github.sha }}` であること
+- `bash scripts/build-assets.sh --commit HEAD "$RUNNER_TEMP/assets"` を流すこと
+
+両方のファイルの checkout ごとに、`persist-credentials` が `false` か、直前に `# 認証情報を残す理由:` の行がある `true` であることも検証する。ただし発行のワークフローの checkout は、理由があっても `true` を認めず、`false` だけを認める。
+
+画像にする仕組みは、出力を変える PR の[画面の見比べ](#画面を画像で見比べる)で使う。
 
 ## 画面を画像で見比べる
 
@@ -627,7 +637,6 @@ bash scripts/build-assets.sh --commit <コミット> <出力先>
 | `tests/release-screens.sh` | 場面ごとにスタブの状態を作り、渡された `scripts/release.sh` を端末の補助で流して出力を取り、PNG に描く |
 | `tests/ansi-to-png.py` | 色の制御文字を含む出力を、端末と同じ桁の折り返しで PNG に描く |
 | `tests/release-screens-requirements.txt` | `tests/ansi-to-png.py` が使う Pillow のバージョンを `==` で固定する |
-| `tests/release-screens-test.sh` | 画像の仕組みが壊れていないことを、CI で確認する（[CI で流す範囲](#ci-で流す範囲)） |
 
 スタブと一時のリポジトリは、[置くもの（画像）](#置くもの画像)の `tests/release-test-lib.sh` をテストと共有する。
 
@@ -701,7 +710,7 @@ RELEASE_SCREENS_PYTHON=tmp/screens-venv/bin/python bash tests/release-screens.sh
 ```
 
 - `RELEASE_SCREENS_PYTHON` は、描くときの Python のパスである。指定がなければ `python3` を使い、Pillow がなければ、入れ方を出して止まる
-- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。CI と、描く道具のない手元で使う
+- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。描く道具のない手元で使う
 - 前の `scripts/release.sh` は、変える前の `main` のファイルを使う。PR に、使った `main` のコミットを書く
 
 PR には、作った人が、場面ごとの前と後の画像の組・上の作り方・前に使ったコミットを載せる。人に頼む前に、載せられるかを実際に試す。人は、載った画像を見て良し悪しを判断するだけにする。
@@ -714,13 +723,14 @@ PR には、作った人が、場面ごとの前と後の画像の組・上の�
 
 ### CI で流す範囲
 
-CI では、毎回、場面を流して出力を取るところまでを流し、PNG に描くところは流さない。
+[CI の仕分け](ci-scope.md#仕分けの結果)で、画像にする仕組みのテストを削除した。画像は、上の手順で作り、見た目を PR で確認する。`tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る。
 
-- `tests/release-screens-test.sh` は、作業ツリーの `scripts/release.sh` に `--capture-only` で 5 つの場面を流す。場面ごとの終了コード（1・2・5 は 0、3・4 は 1）と、問いの行が取れたことを確認する
-- `tests/release-screens-test.sh` は、後の画像の文字に、完了した手順と失敗のマークが残ることも確認する。出力を変えたときに、場面やスタブが壊れたことに気づけるようにするため
-- 描くところを流さないのは、Pillow と日本語のフォントを毎回入れる時間が、CI の時間の予算を削るため。CI で描いた画像は誰も見ず、見た目の良し悪しは人が PR で判断する
-- `tests/ansi-to-png.py` の構文は、`scripts/check.sh` が `tests/*.py` を読む確認で見る
-- `tests/release-screens-test.sh` は `tests/test-weights` に重みを持つ。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まる
+次は、削除前の記録である。削除前は、CI で毎回、場面を流して出力を取るところまでを流し、PNG に描くところは流さなかった。
+
+- 削除前の `tests/release-screens-test.sh` は、作業ツリーの `scripts/release.sh` に `--capture-only` で 5 つの場面を流した。場面ごとの終了コード（1・2・5 は 0、3・4 は 1）と、問いの行が取れたことを確認した
+- 削除前の `tests/release-screens-test.sh` は、後の画像の文字に、完了した手順と失敗のマークが残ることも確認した。出力を変えたときに、場面やスタブが壊れたことに気づけるようにするためだった
+- 描くところを流さなかったのは、Pillow と日本語のフォントを毎回入れる時間が、CI の時間の予算を削るためだった。CI で描いた画像は誰も見ず、見た目の良し悪しは人が PR で判断する
+- 削除前の `tests/release-screens-test.sh` は `tests/test-weights` に重みを持っていた。5 つの場面を流すだけなので、`scripts` の 1 つの分け方の時間の上限に収まっていた
 
 問いが来ないまま終わったときは、端末の補助が 125 を返し、`tests/release-screens.sh` が止まる。
 

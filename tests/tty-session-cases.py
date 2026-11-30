@@ -154,7 +154,7 @@ for target, expected in (('wrapper', 125), ('parent', -9), ('term', 143)):
     no_process(wrapper, child)
     if target != 'term':
         # SIGKILL されたプロセスは、スタックの名前を取り下げられず、名前が残る。残った名前はここで消し、
-        # tty-session-test.sh が、スタックの場所に名前が 1 つも残らないことを確認できるようにする。
+        # 削除前の tty-session-test.sh が、スタックの場所に名前が 1 つも残らないことを確認できるようにしていた。
         with contextlib.suppress(FileNotFoundError):
             os.unlink(Path(os.environ['SQUAD_KIT_TEST_STACK_DIR']) / str(victim))
 print('PASS tty-session T12/T13/T14: 包み・親の終了と補助への TERM で子を残さない', flush=True)

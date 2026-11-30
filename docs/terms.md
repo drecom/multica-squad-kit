@@ -412,7 +412,7 @@ Multica に登録する名前には、置き換える語が入っていない。
 | `tests/guard-check-test.sh` | マークのないガードが前の頭で拒否すると、頭が違う文を出して止まり、「既存のガードの確認」を案内すること。前の頭は下のとおりバイト列で書く |
 | `tests/squad-preflight-test.sh` | 始めの確認が通ったときの文が、ガードの語であること |
 | `tests/squad-pr-watch-ci-handoff-test.sh` | `/note` の次の行が `確認したコミット:` で始まる報告を、引き継ぎと数えること。前の行名で始まる報告は数えず、作業中の保留を続けること |
-| `tests/agent-templates-test.sh`、`tests/leader-eval-test.sh` と評価の場面 | 期待する行名と見出しが、確認の語の形であること。場面の入力のコメントも同じ行名で書くこと |
+| `tests/agent-templates-test.sh` と評価の場面 | 期待する行名と見出しが、確認の語の形であること。場面の入力のコメントも同じ行名で書くこと |
 
 `tests/squad-pr-watch-ci-handoff-test.sh` の前の行名は、jq の文字列の `\uXXXX` のエスケープで書く。`tests/guard-check-test.sh` の前の頭は、テストの中のガードの差し替えが、UTF-8 のバイト列を `printf` の 16 進のエスケープ（`\xHH`）で書いて出す。bash 3.2 の `printf` と `$'…'` は、コードポイントのエスケープを展開しないためである。
 

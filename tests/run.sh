@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # tests/*-test.sh（引数があればそのファイル）を並べて流し、結果をまとめて出す。
+# 引数がないときは、tests/pre-release-tests の all の行に当たるファイルを外す。
+# macos の行に当たるファイルは、Darwin のときだけ外す。引数のファイルは外さない。
 #
 # 並べ方: 並列数は SQUAD_KIT_TEST_JOBS、なければ論理 CPU の数にし、正の整数で
 # なければ 2 で終わる。macOS の bash 3.2 には wait -n がないので、xargs -P で
@@ -112,9 +114,25 @@ weight_of() {
 	done
 	printf '%s' "$default_weight"
 }
-if [[ $# == 0 ]]; then set -- tests/*-test.sh; fi
+if [[ $# == 0 ]]; then
+	source tests/pre-release-list.sh
+	load_pre_release_tests || exit $?
+	excluded=(${pre_release_all[@]+"${pre_release_all[@]}"})
+	if [[ $(uname -s) == Darwin ]]; then
+		excluded+=(${pre_release_macos[@]+"${pre_release_macos[@]}"})
+	fi
+	for test in tests/*-test.sh; do
+		if ! has_pre_release_file "$test" ${excluded[@]+"${excluded[@]}"}; then
+			set -- "$@" "$test"
+		fi
+	done
+	if [[ $# == 0 ]]; then
+		echo '出す前のテストの一覧がすべてのテストを外しているので、流しません' >&2
+		exit 2
+	fi
+fi
 selected=("$@")
-for test in "${selected[@]}"; do
+for test in "$@"; do
 	if [[ ! -f $test ]]; then
 		printf 'テストのファイルがありません: %s\n' "$test" >&2
 		exit 2
@@ -150,7 +168,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # 重みの大きい順、同じ重みは名前の順に並べる。鍵は「999999999 - 重み」を 9 桁にした数と名前。
-for test in "${selected[@]}"; do
+for test in "$@"; do
 	printf '%09d\t%s\0' "$((999999999 - $(weight_of "$test")))" "$test"
 done >"$run_dir/keyed"
 if ! LC_ALL=C sort -z <"$run_dir/keyed" >"$run_dir/selected"; then

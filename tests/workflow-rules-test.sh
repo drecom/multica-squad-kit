@@ -51,20 +51,22 @@ def check(directory):
     require(files, 'ワークフローがない')
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
-        uses = [line for line in lines if re.match(r'^\s*(?:- )?uses:', line)]
-        require(uses and all(re.fullmatch(r'\s*(?:- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+', line) for line in uses),
-                f'{path.name}: uses は完全な SHA とバージョンの注記が必要')
-        checkouts = sum('uses: actions/checkout@' in line for line in uses)
-        credentials = [index for index, line in enumerate(lines) if re.match(r'^\s*persist-credentials:', line)]
-        require(len(credentials) == checkouts, f'{path.name}: checkout と認証設定の数が違う')
-        for index in credentials:
-            value = lines[index].strip()
-            reason = lines[index - 1].strip() if index else ''
-            require(value == 'persist-credentials: false' or
-                    (value == 'persist-credentials: true' and
-                     reason.startswith('# 認証情報を残す理由:') and
-                     reason.removeprefix('# 認証情報を残す理由:').strip()),
-                    f'{path.name}: 認証情報を残す理由がない')
+        # Release の SHA と checkout の認証設定は release-workflow-test.sh が確認する。
+        if path.name != 'release-assets.yml':
+            uses = [line for line in lines if re.match(r'^\s*(?:- )?uses:', line)]
+            require(uses and all(re.fullmatch(r'\s*(?:- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+', line) for line in uses),
+                    f'{path.name}: uses は完全な SHA とバージョンの注記が必要')
+            checkouts = sum('uses: actions/checkout@' in line for line in uses)
+            credentials = [index for index, line in enumerate(lines) if re.match(r'^\s*persist-credentials:', line)]
+            require(len(credentials) == checkouts, f'{path.name}: checkout と認証設定の数が違う')
+            for index in credentials:
+                value = lines[index].strip()
+                reason = lines[index - 1].strip() if index else ''
+                require(value == 'persist-credentials: false' or
+                        (value == 'persist-credentials: true' and
+                         reason.startswith('# 認証情報を残す理由:') and
+                         reason.removeprefix('# 認証情報を残す理由:').strip()),
+                        f'{path.name}: 認証情報を残す理由がない')
         require(not any(re.match(r'^\s*(pull_request_target|workflow_run):', line) for line in lines),
                 f'{path.name}: 特権のきっかけを使っている')
         secrets = sum('secrets.' in line for line in lines)
@@ -79,13 +81,6 @@ def check(directory):
         require(guarded == secrets, f'{path.name}: 秘密の参照が保護されたジョブの外にある')
 
     lines = (directory / 'check.yml').read_text(encoding='utf-8').splitlines()
-    terminal = section(lines, 'terminal:', 2)
-    require('    timeout-minutes: 15' in terminal, 'terminal: 時間の上限が違う')
-    require('        os: [macos-latest, ubuntu-24.04]' in terminal and '        jobs: [1, 12]' in terminal,
-            'terminal: OS と並列の組み合わせが違う')
-    require('      SQUAD_KIT_TEST_JOBS: ${{ matrix.jobs }}' in terminal, 'terminal: 並列の数を渡していない')
-    require(any('tty-session|terminal-stub|clock-stub|release-assertions|release-test-lib' in line for line in terminal),
-            'terminal: 流すテストの選び方が違う')
     summary = section(lines, 'checks-passed:', 2)
     require('    if: always()' in summary, 'checks-passed: always() がない')
     needs_lines = [line for line in summary if line.startswith('    needs:')]
@@ -96,6 +91,22 @@ def check(directory):
     require(sorted(needs) == sorted(name for name in job_names(lines) if name != 'checks-passed'),
             'checks-passed: needs がほかの全ジョブと違う')
     require("          RESULTS: ${{ join(needs.*.result, ' ') }}" in summary, 'checks-passed: 結果を受け取っていない')
+    # docs/ci-scope.md の「PR の CI の構成」: macOS と Ubuntu の仕事があり、どの仕事にも 15 分以下の時間の上限が 1 つある。450 秒の上限の延長と流し直しはない。
+    text = '\n'.join(lines)
+    scripts = section(lines, 'scripts:', 2)
+    matrix = '\n'.join(section(section(scripts, 'strategy:', 4), 'matrix:', 6))
+    require(re.search(r'os: macos-[a-z0-9.-]+,', matrix), 'scripts: macOS の仕事がない')
+    require(re.search(r'os: ubuntu-[a-z0-9.-]+,', matrix), 'scripts: Ubuntu の仕事がない')
+    require("        if: matrix.os == 'macos-latest' && startsWith(matrix.shard, '1/')" in scripts,
+            'scripts: 構文と MANIFEST の確認が macOS のシャード 1 だけではない')
+    for job in job_names(lines):
+        limits = [line for line in section(lines, job + ':', 2) if line.startswith('    timeout-minutes:')]
+        require(len(limits) == 1, f'{job}: 時間の上限がないか複数ある')
+        require(re.fullmatch(r'    timeout-minutes: [0-9]+', limits[0]) and int(limits[0].split(':')[1]) <= 15,
+                f'{job}: timeout-minutes が 15 を超える')
+    require('continue-on-error' not in text, 'check.yml: continue-on-error で失敗を通す')
+    require('SQUAD_KIT_TEST_TIMEOUT' not in text, 'check.yml: 450 秒の上限を延ばしている')
+    require(not re.search(r'rerun|re-run|retry|attempt', text, re.I), 'check.yml: 流し直しの手順がある')
     script = '\n'.join(section(summary, 'run: |', 8))
     require(script.strip(), 'checks-passed: まとめの判定がない')
     cases = [('success success success', True)]
@@ -206,7 +217,6 @@ pin = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
 mutate('tag', 'check.yml', pin, 'actions/checkout@v7', 'uses は')
 mutate('short-sha', 'check.yml', pin, 'actions/checkout@3d3c42e # v7.0.1', 'uses は')
 mutate('missing-version', 'check.yml', pin, pin.split(' #')[0], 'uses は')
-mutate('other-workflow', 'release-assets.yml', pin, 'actions/checkout@main', 'uses は')
 mutate('missing-credentials', 'check.yml', '          persist-credentials: false\n', '', '認証設定の数')
 mutate('unjustified-credentials', 'check.yml', 'persist-credentials: false', 'persist-credentials: true', '認証情報を残す理由')
 mutate('justified-credentials', 'check.yml', '          persist-credentials: false',
@@ -214,9 +224,19 @@ mutate('justified-credentials', 'check.yml', '          persist-credentials: fal
 mutate('empty-reason', 'check.yml', '          persist-credentials: false',
        '          # 認証情報を残す理由:\n          persist-credentials: true', '認証情報を残す理由')
 mutate('missing-always', 'check.yml', '    if: always()\n', '', 'always() がない')
-mutate('missing-needs', 'check.yml', 'needs: [scripts, assets, content, terminal]', 'needs: [scripts, assets, content]', 'needs がほかの全ジョブと違う')
-mutate('extra-needs', 'check.yml', 'needs: [scripts, assets, content, terminal]', 'needs: [scripts, assets, content, terminal, other]', 'needs がほかの全ジョブと違う')
+mutate('missing-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs: [scripts, assets]', 'needs がほかの全ジョブと違う')
+mutate('extra-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs: [scripts, assets, content, other]', 'needs がほかの全ジョブと違う')
 mutate('new-job', 'check.yml', '  scripts:', '  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  scripts:', 'needs がほかの全ジョブと違う')
+macos_rows = ''.join(f"          - {{ os: macos-latest, shard: {i}/4 }}\n" for i in range(1, 5))
+ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/4 }}\n" for i in range(1, 5))
+mutate('no-macos', 'check.yml', macos_rows, '', 'macOS の仕事がない')
+mutate('no-ubuntu', 'check.yml', ubuntu_rows, '', 'Ubuntu の仕事がない')
+mutate('integrity-shard', 'check.yml', "matrix.os == 'macos-latest' && ", '', '構文と MANIFEST の確認が macOS のシャード 1 だけではない')
+mutate('long-timeout', 'check.yml', 'timeout-minutes: 15', 'timeout-minutes: 16', 'timeout-minutes が 15 を超える')
+mutate('no-timeout', 'check.yml', '    timeout-minutes: 15\n', '', '時間の上限がないか複数ある')
+mutate('continue-on-error', 'check.yml', '    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n', 'continue-on-error')
+mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
+mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '流し直しの手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')
 mutate('secret-outside', 'check.yml', 'name: Checks', 'name: ${{ secrets.FORBIDDEN_TERMS }}', '秘密の参照が専用のワークフローの外')
 mutate('missing-environment', 'private-terms.yml', '    environment: private-terms\n', '', 'Environment が違う')

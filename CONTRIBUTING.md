@@ -15,7 +15,8 @@
 | 手順を見直す | 跡のない手順のうち、人間が承認したものだけを削る |
 | PR の前の確認とテスト | PR の前に流すコマンドと、関連テストの選び方 |
 | テストを流す | `tests/run.sh` の使い方と、テストを書く決まり |
-| テストで確認する範囲 | 自動テストで確認する範囲と、人が実機で確認する範囲 |
+| テストで確認する範囲 | PR の CI が保証することとしないこと |
+| 出す前にテストを流す | PR の CI が流さないテストを、人間が出す前に手元の Mac で流す |
 | 画面に出す文 | `lib/ui.sh` の部品で出し、マークと配置で状態を示す |
 | 出力を変える PR で画面の画像を作る | `scripts/release.sh` の出力を変える PR に、前と後の画像を載せる |
 | 文書の書き方 | STYLE.md を正本とする |
@@ -152,7 +153,7 @@ SQUAD_KIT_FORBIDDEN_FILE=/path/outside/terms.txt bash tests/check-content.sh  # 
 - 関連テスト
 - Markdown を変えたときの markdownlint
 
-用語の検査 `tests/terms-test.sh` は、関連テストに選ばれなくても、すべての変更で流す。テストの全件は、PR の CI が macOS と Ubuntu で流す。
+用語の検査 `tests/terms-test.sh` は、関連テストに選ばれなくても、すべての変更で流す。PR の CI が流す範囲は、[テストで確認する範囲](#テストで確認する範囲)に書く。
 
 関連テストは、変えたテストのファイルと、変えたファイルの名前（パスの最後の部分）を含むテストのファイルである。`MANIFEST` は、作り直すと毎回変わるので、変えたファイルに数えない。Markdown を変えたときは、`tests/style-test.sh` と `tests/links-test.sh` も流す。関連テストが 1 本も選べないときは、選べなかったことを PR の確認に書き、CI で確認する。
 
@@ -176,17 +177,20 @@ SQUAD_KIT_FORBIDDEN_FILE=/path/outside/terms.txt bash tests/check-content.sh  # 
 
 手元では、[変更の進め方](#変更の進め方)に従って関連テストを選んで流す。全件は CI が流す。
 
+引数を渡さないときは、`tests/pre-release-tests` の一覧に当たるファイルを外して流す。`all` の行はいつも外し、`macos` の行は macOS のときだけ外す。外したテストは、[出す前にテストを流す](#出す前にテストを流す)で流す。
+
 ```bash
 bash tests/run.sh                            # 並べて流す
 SQUAD_KIT_TEST_JOBS=4 bash tests/run.sh      # 並列数を 4 にする
 SQUAD_KIT_TEST_JOBS=1 bash tests/run.sh      # 1 本ずつ流す
 bash tests/run.sh tests/project-create-test.sh   # 選んだファイルだけ流す
 SQUAD_KIT_TEST_SHARD=2/4 bash tests/run.sh   # 4 つに分けた 2 つ目だけ流す
+bash tests/pre-release.sh                    # 外したテストを流す（macOS だけ）
 ```
 
 並列数は、指定しなければ論理 CPU の数になる。1 本ずつ流しても、起こす順と出力は並べたときと同じで、途中で失敗しても最後まで流す。並べたときだけ失敗するかを確認するときに使う。
 
-CI は、テストをシャードごとのジョブに分けて流す。
+CI は、`scripts` の仕事を、macOS と Ubuntu のそれぞれで 4 つのシャードに分けて流す。macOS は、見張りの一族を除く。
 
 失敗したファイルのログは最後にまとめて出て、失敗した場所と直前に通ったケースが添えられる。流している間の出力を見たいときは、`bash tests/project-create-test.sh` のようにファイルを直接流す。
 
@@ -250,33 +254,32 @@ SQUAD_KIT_TEST_TIMEOUT=600 bash tests/run.sh tests/release-test.sh   # 上限を
 
 ## テストで確認する範囲
 
-自動テストで確認する範囲は、次のとおりである。
+PR の CI が保証することとしないことは、次の 2 つの表のとおりである。
 
-- macOS と Ubuntu 24.04 のセットアップ・再実行
-- ホストのデーモンの起動入口と配置、セットアップ・VM・入口の起動環境の照合
-- 導入の確認
-- Webhook の登録・配信確認
-- 起票
-- ガードの許可と拒否
-- 見張り
-- シェル設定と時刻の読み取り
-- VM を作るスクリプトの引数と閉じ込めの設定
-- 実行の始めの確認
-- ランタイムのコマンドの組み立てをまねた PATH の復元
-- 入口のスクリプト（`install.sh`）の検証と展開
-- README の 1 行のコマンドの擬似端末での実行
-- 配布物を作るスクリプトと、発行のコマンド（`scripts/release.sh`）
-- 発行のワークフローの定義の決まり
+| 保証すること | 流す所 |
+| --- | --- |
+| 構文の検査と、MANIFEST が中身と合うこと | macOS のシャード 1 |
+| Release の配布物を組み立てられること | `assets` の仕事 |
+| UUID が混じらないこと | `content` の仕事（`--public`） |
+| シンボリックリンクがないこと | `content` の仕事（`--public`） |
+| 残すテストのすべてが Ubuntu 24.04 で通ること | Ubuntu の `scripts` の仕事 |
+| 残すテストのうち、見張りの一族を除くものが macOS で通ること | macOS の `scripts` の仕事 |
+| 同じコミットは、何回流しても同じ結果になること | 上のすべて |
 
-CI でも両 OS に同じテストを流す。外部 CLI とサーバー、`limactl` と `wsl.exe` はスタブを使う。
+見張りの一族は、`tests/squad-*-test.sh` と `tests/pr-link-no-integration-test.sh` である。macOS で流さない理由は、[設計の文書](docs/ci-scope.md#見張りの一族を-macos-で流さない理由)に書く。
 
-CI が apt・brew で足りないツールだけを取得する `scripts/ci-install.sh` は、スタブで次を確認する。
+| 保証しないこと | 代わりに確認する所 |
+| --- | --- |
+| 本物の端末、本物の時計、プロセスの時機に依る動作 | [出す前にテストを流す](#出す前にテストを流す) |
+| 非公開の語が混じらないこと | main の `Private terms`。PR の `content` は語の一覧を読まない |
+| 見張りの一族が macOS の bash 3.2 で通ること | [出す前にテストを流す](#出す前にテストを流す) |
+| 移したテストが Ubuntu で通ること | なし |
+| VM の実機と外部のサービスでの動作 | [バージョンを出す前に VM で確認する](#バージョンを出す前に-vm-で確認する) |
+| テストを消した、リポジトリの中の道具の動作 | なし。消したテストは[仕分けの結果](docs/ci-scope.md#仕分けの結果)の一覧で読める |
 
-- 署名の確認を含むキャッシュの検証と破棄
-- 再試行
-- 取得後の確認
+外部 CLI とサーバー、`limactl` と `wsl.exe` はスタブを使う。
 
-署名つきのパッケージ情報は `tests/fixtures/ci-install/` に置き、作り直すときは同じ場所の `generate.sh` を実行する。
+`scripts/ci-install.sh` の動作は、上の表の「テストを消した、リポジトリの中の道具の動作」に当たり、CI のテストでは確認しない。この PR では `tests/fixtures/ci-install/` を残す（[決まっていないこと](docs/ci-scope.md#決まっていないこと)）。
 
 発行のワークフローの実行と、本物の GitHub での証明の検証は、最初のバージョンを出すときに人が確認する。
 
@@ -316,7 +319,7 @@ RELEASE_SCREENS_PYTHON=tmp/screens-venv/bin/python bash tests/release-screens.sh
 ```
 
 - `RELEASE_SCREENS_PYTHON` は、描くときの Python のパスである。指定がなければ `python3` を使い、Pillow がなければ、入れ方を出して止まる
-- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。CI と、描く道具のない手元で使う
+- `--capture-only` を付けると、出力を取るところまでで終わり、PNG を描かない。描く道具のない手元で使う
 - 画像は、リポジトリに入れない。`tmp/` は Git に入れない
 
 PR のコメントに、場面ごとの前と後の画像の組、上のコマンド、前に使った `main` のコミットを書く。画像は、作った人が `gh pr comment <PR> --body-file <本文> --attach '<画像>#<説明>'` で、前 10 枚と後 10 枚の合計 20 枚を 1 つのコメントに載せる。載せたあとに `gh pr view <PR> --json comments` で、コメントに画像の URL があり、手元のパスが残っていないことを確認する。載せられなかったときだけ、画像を Multica のタスクのコメントに添え、試したコマンドと終了コードと出力も添えて、人に頼む。
@@ -351,6 +354,28 @@ PR の CI は、一覧を受け取らず、公開の検査だけを流す。公�
 
 秘密の語が見つかったら、その語を除く PR を作ってマージする。語は main の履歴に入ってから見つかるので、発行の前には最後の検査の成功を確認する。
 
+## 出す前にテストを流す
+
+PR の CI が流さないテストは、人間が `scripts/release.sh` の前に手元の Mac で流す。流さないテストは、`tests/pre-release-tests` に載せる。本物の端末・時計・時機に依って揺れるテストと、見張りの一族の bash 3.2 での確認である。
+
+```bash
+bash tests/pre-release.sh
+```
+
+`tests/pre-release.sh` は macOS だけで動き、ほかの OS では終了 2 で止まる。どのファイルも 1 回だけ流すよう、次の 3 つに分けて順に流し、どれかが落ちれば落ちる。
+
+1. 一覧の `all` の行だけに当たるファイルを、`SQUAD_KIT_TEST_JOBS=1` で流す。端末と時計のテストに、負荷を掛けないため
+2. `all` と `macos` の両方に当たるファイルを、`SQUAD_KIT_TEST_JOBS=1` と bash 3.2 で流す
+3. `macos` の行だけに当たるファイルを、既定の並列数と bash 3.2 で流す
+
+bash 3.2 では、`bash` を `/bin/bash` へのリンクにした一時のディレクトリを `PATH` の先頭に置いて流す。結果は、バージョンを上げる PR の確認の節に書く。
+
+一覧の行は `<all | macos> <glob>` で、`all` は常に、`macos` は macOS の `tests/run.sh` で外す。glob は `tests/` で始める。
+
+新しいテストは、本物の端末・時計・時機・並列数に結果が依らないようにする。依るときは、一覧の `all` の行に載せる。要因は、[揺れの要因](docs/ci-scope.md#揺れの要因)に書く。
+
+移したテストが守る所を変える PR は、そのファイルを手元で流すか、PR に「出す前の確認で確認する」と書く。
+
 ## バージョンを出す前に VM で確認する
 
 VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流すセットアップは、スタブを使う自動テストでは、実機の動作を確認しきれない。バージョンを出す前に、人が Mac と Windows の実機で次を確認し、結果をバージョンを上げる PR に書く。
@@ -384,7 +409,8 @@ bash scripts/release.sh
 
 ```mermaid
 flowchart TD
-    A[VM の確認の結果をバージョンを上げる PR に書く] --> B[バージョンを上げる PR をマージする]
+    A[VM の確認の結果をバージョンを上げる PR に書く] --> A2[出す前のテストを流し、結果を PR に書く]
+    A2 --> B[バージョンを上げる PR をマージする]
     B --> C[main の最後の Private terms の成功を確認する]
     C --> D[release.sh を流し、配布物を作って検証する]
     D --> E[y を答える]
