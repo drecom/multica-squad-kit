@@ -5,7 +5,7 @@
 手数の上限で終わった実行を SessionEnd のフックが見分けるとき、今回の実行で足された行だけを見るために使う
 （設計は docs/agent-run-stops.md「SessionEnd での手数の上限の見分け」）。Claude Code が、標準入力に JSON で入力を渡す。
   1. MULTICA_TASK_ID がない実行（人が端末で使う Claude Code など）は、何もせずに終わる
-  2. 入力の hook_event_name が SessionStart かを見る。source が compact なら、返し方を読み直す文を JSON で出し、記録は書かない
+  2. 入力の hook_event_name が SessionStart かを見る。source が compact なら、作業を続けさせ、報告のときに返し方に従わせる文を JSON で出し、記録は書かない
   3. 記録を書くときは、session_id が UUID の形かを見る
   4. transcript_path の実体が、CLAUDE_CONFIG_DIR の projects の下にあり、名前が <session_id>.jsonl の通常のファイルかを見る
      （ファイルがまだないときは、長さを 0 とする）
@@ -33,8 +33,9 @@ SESSION_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA
 STALE_SECONDS = 7 * 24 * 60 * 60
 TEMP_PREFIX = ".tmp-"
 COMPACT_CONTEXT = (
-    "会話が圧縮されました。最後の報告を書く前に、役の指示の返し方の決まり（「結果の出し方」など）と、今の依頼にある返し方を読み直してください。"
-    "共通スキル squad-handoff を使う役は、そのスキルを呼び直し、「場面と参照の索引」から今の場面の参照を読み直してから返してください。"
+    "会話が圧縮されました。作業の途中なら、そのまま作業を続けてください。"
+    "最後の報告を書くときは、役の指示の返し方の決まり（「結果の出し方」など）と、今の依頼にある返し方に従ってください。"
+    "読み直すのは、今の場面の参照 1 つまでにしてください。"
     "返す先、1 行目、投稿のしかたは、この文ではなく、役の指示とスキルと依頼で決まります。"
 )
 

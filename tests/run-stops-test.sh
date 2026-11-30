@@ -261,18 +261,41 @@ if [[ $(cat "$(start_file "$sid")") != "task-1 $(file_size "$transcript")" ]]; t
 if [[ -n $(record_paths) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
 echo 'PASS SessionStart: 始めの長さをバイトの数で書き（ファイルがなければ 0）、置き場は 700、ファイルは 600 になる'
 
-# 圧縮で渡す文は、共通スキルを引き直すよう伝え、返し先と報告の型を指示しない。
+# 圧縮で渡す文は、設計の文書の囲みと 1 文字も違わず、作業を続けさせる。スキルの呼び直しも、
+# 報告の催促も、返し先と報告の型の指示もしない（設計は docs/agent-quality.md「圧縮のあとに足す文」）。
 fresh
 set_start "$sid" 7
 printf '圧縮後の記録\n' >"$transcript"
 run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
 [[ $hook_rc == 0 && ! -s $test_dir/err ]] || fail 'compact は成功し、標準エラーに何も出さないはず'
 jq -se 'length == 1 and (.[0] | keys == ["hookSpecificOutput"] and
-	(.hookSpecificOutput | keys == ["additionalContext", "hookEventName"] and .hookEventName == "SessionStart" and
-	(.additionalContext | type == "string" and length > 0 and length <= 1000 and
-	contains("squad-handoff") and contains("場面と参照の索引") and
-	(test("mention://|確認したコミット:|multica issue comment|squad-review-wait") | not))))' "$test_dir/out" >/dev/null
-grep -qxF '## 場面と参照の索引' "$root/common/skills/squad-handoff/SKILL.md"
+	(.hookSpecificOutput | keys == ["additionalContext", "hookEventName"] and .hookEventName == "SessionStart"))' "$test_dir/out" >/dev/null ||
+	fail 'compact の出力は SessionStart の additionalContext だけのはず'
+compact_context=$(jq -sr '.[0].hookSpecificOutput.additionalContext' "$test_dir/out")
+# 設計の文書の「圧縮のあとに足す文」の囲みから、文を取り出す。
+design_context=$(awk '
+	/^### 圧縮のあとに足す文$/ { in_section = 1; next }
+	in_section && /^#+ / { exit }
+	in_section && /^```text$/ { in_fence = 1; next }
+	in_section && in_fence && /^```$/ { exit }
+	in_section && in_fence { print }
+' "$root/docs/agent-quality.md")
+[[ -n $design_context ]] || fail '設計の文書の「圧縮のあとに足す文」の囲みが読めない'
+[[ $compact_context == "$design_context" ]] || fail "圧縮のあとの文が設計の文書の囲みと違う: $compact_context"
+printf '%s' "$compact_context" | python3 -c '
+import re, sys
+text = sys.stdin.read()
+if not 0 < len(text) <= 1000:
+    sys.exit("1,000 字以内ではない: %d" % len(text))
+for word in ("今の場面の参照 1 つまで", "作業を続けて"):
+    if word not in text:
+        sys.exit("文に %s がない" % word)
+for word in ("呼び直", "すぐ", "急", "squad-handoff", "場面と参照の索引"):
+    if word in text:
+        sys.exit("文に %s がある" % word)
+if re.search(r"mention://|確認したコミット:|multica issue comment|squad-review-wait|--content-file|report|/note", text):
+    sys.exit("返す先・1 行目・投稿のしかたを決める文がある")
+' || fail '圧縮のあとの文が、字数・必須の語・禁じる語の確認に合わない'
 [[ $(cat "$(start_file "$sid")") == 'task-1 7' ]] || fail 'compact は始めの長さを書き直さないはず'
 run_session "$start_hook" "$(start_input "$other_sid" "$proj/$other_sid.jsonl" compact)"
 [[ $hook_rc == 0 && ! -e $(start_file "$other_sid") ]] || fail 'compact は始めの長さのファイルを作らないはず'
@@ -288,7 +311,7 @@ task_id=
 run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
 expect_silent_pass 'MULTICA_TASK_ID がない compact'
 task_id=task-1
-echo 'PASS SessionStart: compact のときだけ返し方を読み直す文を出し、始めの長さを書き換えない'
+echo 'PASS SessionStart: compact のときだけ、設計の文書と同じ文（作業を続けさせ、スキルの呼び直しも報告の催促もしない）を出し、始めの長さを書き換えない'
 
 # --- 7. SessionStart は、信頼できない入力では何も書かない ---
 
