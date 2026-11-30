@@ -413,7 +413,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 
 ## 文書と指示の変更
 
-この文書のほかに、次のファイルを変える。
+この文書のほかに、次のファイルを変える。圧縮のあとの文と窓、依頼の読む範囲の変更は、[変える所ごとの確認](#変える所ごとの確認)のとおり 3 つに分けて確認する。
 
 | ファイル | 変えること |
 | --- | --- |
@@ -422,8 +422,9 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `manual.md` | 手数の上限の節のあとに、圧縮の窓を上げられることと、上げた値が流し直しで残ることを書く |
 | `docs/agent-run-stops.md` | 「値の付け外し」の人が上げた値を残す決まりに、圧縮の窓も同じ決まりであることを 1 文足す |
 | `CHANGELOG.md` | `## 次のバージョン` の節に、[この変更の知らせ](#圧縮のあとの文と窓の知らせ)を足す |
-| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA だけを待つ依頼には置かない |
+| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA を待つ依頼には置かない |
 | `common/skills/squad-handoff/references/leader-review-request.md` | 「手で書く依頼の確認」に、手で書く依頼の種類ごとの `読む範囲:` の文の表を置き、手で書くときに写すことを書く。ほかの手順は、今のとおりこの節を指す |
+| `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行に従う条件と、合わない行を飛ばすことを書く。条件は [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)にそろえる |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
 | `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しで、キットが試しで書いた値と一致する `--agents` と `--advisor` だけを外し、人の値を残す |
 | `lib/project.sh` | 流し直しで、試しで有効にした TODO の道具とアドバイザーの変数を外す |
@@ -444,6 +445,18 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `MANIFEST` | 足したファイルを含めて作り直す |
 
 役の指示に足す手順には、防ぐ失敗、効いたかの跡、仕組みにしない理由を添える。`/security-review` は、同梱のスキルで呼ぶ判断が要り、フックでは呼べない。
+
+### 変える所ごとの確認
+
+圧縮のあとの文と窓、依頼の読む範囲の変更は、次の 3 つの所ごとに確認する。自動テストは、その所を変えたときに流す。実機の確認は、次のバージョンの原本で試しのプロジェクトを流し直したあと、リリースの前に人が行う。
+
+| 変える所 | 変えるファイル | 自動テストで確認すること | 実機で確認すること |
+| --- | --- | --- | --- |
+| 圧縮のあとに足す文 | `common/guard/session-start`・`tests/run-stops-test.sh`・この文書 | `compact` のときの全文が[圧縮のあとに足す文](#圧縮のあとに足す文)と同じで、ほかの `source` では何も書かないこと | 流し直した導入先の文が原本と同じであること。圧縮のあとに `Skill` を呼ばず、参照の `Read` が 1 つまでであること |
+| 圧縮の窓と利用者向けの文書 | `lib/project.sh`・`manual.md`・`docs/agent-run-stops.md`・`tests/project-runtimes-test.sh` | 上げた窓が流し直しで残り、上げていない役と新しい導入の窓が `150000` であること | 窓を上げた導入先で、長い履歴のタスクの診断が、圧縮で落ちずに結果を投稿すること |
+| 依頼の読む範囲 | `common/monitor/squad-review-next`・`leader-review-request.md`・`review-reply.md`・`tests/review-next-test-lib.sh`・`tests/agent-templates-test.sh` | 診断とレビューの依頼に行があり、修正の依頼と QA を待つ依頼の本文が変わらないこと | なし |
+
+`CHANGELOG.md` の知らせは、3 つの所をまとめて 1 回足す。
 
 ## 互換性と影響を受ける利用者
 
@@ -542,7 +555,7 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 - Claude の役の会話が圧縮されたあとに足す文を替えた。作業の途中なら作業を続けさせ、スキルの呼び直しを頼まず、読み直す参照を今の場面の 1 つまでにする。同じホストのすべてのプロジェクトの Claude の役に効く
 - Claude のモデルの役の圧縮の窓（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`）は、人が `150000` より大きくした値が流し直しで残る。上げ方は [manual.md の圧縮の窓](manual.md#圧縮の窓)にある
-- 診断とレビューの依頼に `読む範囲:` の行が付き、タスクと PR のコメントを全部は読ませない。修正と E2E だけの依頼は変わらない
+- 診断とレビューの依頼に `読む範囲:` の行が付き、タスクと PR のコメントを全部は読ませない。役は、リーダーか決める実行の役が書き、自分を待つ依頼の行だけに従う。修正の依頼と、QA を待つ依頼は変わらない
 ```
 
 ## テストと実機の確認
@@ -553,8 +566,10 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 | --- | --- |
 | `tests/run-stops-test.sh` | `source` が `compact` のとき、`additionalContext` の JSON を書き、始めの長さを書き直さないこと |
 | `tests/run-stops-test.sh` | `source` が `startup`・`resume`・`clear` のとき、標準出力に何も書かないこと。`MULTICA_TASK_ID` がないときも同じ |
-| `tests/run-stops-test.sh` | 足す文が 1,000 字以内で、`今の場面の参照 1 つまで` と `作業を続けて` を含むこと。`呼び直`・`すぐ`・`急`・`squad-handoff`・`場面と参照の索引` を含まず、メンションや 1 行目の形を決める文がないこと |
+| `tests/run-stops-test.sh` | `compact` のときに出る `additionalContext` の全文が、[圧縮のあとに足す文](#圧縮のあとに足す文)の文の囲みと 1 文字も違わないこと。全文が同じなら、次の確認もそろう |
+| `tests/run-stops-test.sh` | 足す文が 1,000 字以内で、`今の場面の参照 1 つまで` と `作業を続けて` を含み、`呼び直`・`すぐ`・`急`・`squad-handoff`・`場面と参照の索引` を含まないこと。メンション、1 行目の形、投稿のしかた（`--content-file`・`report`・`/note` など）を決める文がないこと |
 | `tests/project-runtimes-test.sh` | 流し直しで、人が `200000` に上げた圧縮の窓は残り、`100000` に下げた窓と上げていない役の窓は `150000` になること。Codex へ替えた役からは上げた値も外れること |
+| `tests/project-runtimes-first-test.sh` | 新しく導入した Claude の役の圧縮の窓が `150000` であること。今のテストがすでに確認しているので、変えずに流す |
 | `tests/project-create-test.sh` | Claude のモデルの役に追加の指示が付くこと |
 | `tests/project-create-test.sh` | 試しで付けた `--advisor claude-opus-5-5` は、設定を流し直すと外れること。人が付けたほかの値の `--advisor` は残ること |
 | `tests/project-create-test.sh` | 流し直しで、キットが試しで付けた `--agents` は別の引数と `=` の両方の形で外れること。名前が `squad-` で始まる人の定義と、人のほかの引数は残ること |
@@ -567,7 +582,12 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 | `tests/feature-trial-test.sh` | 偽の `claude` の結果から、モデルごとのトークン数と中央値を集め、結果にパスとセッションの ID を書かないこと。機能ありの引数が `lib/project.sh` の引数と同じであること |
 | `tests/feature-trial-test.sh` | レビューの仕事が、欠陥を埋めた 1 コミットを追跡先と `origin/HEAD` から読ませ、読み取りの `git` の命令だけを許し、指摘の有無を数えること |
 
-実機では、試しのプロジェクトで役の圧縮を起こす。Claude の役は custom_env の `CLAUDE_CODE_AUTO_COMPACT_WINDOW` を小さくし、Codex の役は custom_args に `-c model_auto_compact_token_limit=<小さい値>` を足す。確認したあと、流し直しと手で消すことで戻す。
+実機では、試しのプロジェクトで役の圧縮を起こす。Claude の役は custom_env の `CLAUDE_CODE_AUTO_COMPACT_WINDOW` を小さくし、Codex の役は custom_args に `-c model_auto_compact_token_limit=<小さい値>` を足す。確認したあと、流し直しと手で消すことで戻す。この手順で確認するのは、圧縮のあとに役が形を守るかと、`Skill` と参照の `Read` の数だけである。
+
+圧縮のあとの文と窓の変更は、小さい窓では確認できないので、次の 2 つを人が行う。どちらも、次のバージョンの原本で流し直したあと、リリースの前にする。
+
+1. 文の配布: 流し直した導入先の `session-start` に、`MULTICA_TASK_ID` を付けて、`source` が `compact` の入力を渡す。出た `additionalContext` の全文が、同じバージョンの原本の文と同じであることを確認する
+2. 窓を上げたときの診断: 導入先の Claude の役の窓を `150000` より大きくして流し直し、値が残ることを確認してから、長い履歴のタスクで診断を 1 回頼む。同じ実行の記録に `Autocompact is thrashing` がなく、診断の結果がタスクに投稿されたことを確認する
 
 ## 残る危うさ
 
