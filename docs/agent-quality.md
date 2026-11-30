@@ -414,8 +414,10 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 フックは、流し直したホストのすべてのプロジェクトの Claude の役に効く。custom_args・custom_env・役の指示・共通スキルは、流し直したプロジェクトにだけ効く。
 
 - 圧縮が起きた Claude の役の文脈に、1 回ごとに約 250 字の文が足される
-- 試しで付けたキットの `--agents` は流し直すと外れる。人が付けた `--agents` は残る
-- 試しで付けたアドバイザーの引数と有効にする変数、TODO の道具の変数も流し直すと外れる
+- 流し直すと、すべての役から試しの引数と変数が外れる。外す条件は値だけで決め、人が付けた同じ値も外れる
+  - `--advisor claude-opus-5-5`。別の引数と `=` のどちらの形でも外れ、ほかの値の `--advisor` は残る
+  - 定義の名前が `squad-explorer` と `squad-researcher` の 2 つだけの `--agents`。ほかの定義の `--agents` は残る
+  - `CLAUDE_CODE_ENABLE_TODO_TOOLS` と `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL`。値によらず外れる
 - Claude のセキュリティレビューの役は、差分の条件がそろうと同梱スキルを呼ぶ。[試しの結果](#機能ごとの試しの結果)では、トークン数の中央値が 42.1% 減った
 
 custom_args と custom_env は、役の次の実行から効く。デーモンを起動し直す必要はない。
@@ -430,7 +432,7 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 | もの | 古いキットで流し直したとき |
 | --- | --- |
-| `session-start` | 古いキットのスクリプトで上書きされ、圧縮のあとの文が足されなくなる |
+| `settings.json` の SessionStart のフックと `session-start` | v1.2.1 以前のキットは知らない項目とファイルを消さないので残り、圧縮のあとの文は足され続ける |
 | custom_args の `--agents`・追加の指示・アドバイザーの引数 | 古いキットは知らない引数を消さないので残る |
 | custom_env の 2 つの変数 | 古いキットは知らない値を消さないので残る |
 | 依頼の `レビューの回:` の行 | 古いキットのリーダーは行を書かない |
@@ -439,18 +441,17 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 ### 戻し方
 
-戻すときは、古いキットで流し直したあと、残るものを手で消す。動いているタスクがないときに行う。
+戻すときは、古いキットで流し直したあと、残るものを手で消す。動いているタスクがないときに行う。v1.2.1 以前のキットで流し直すと、`gh` のガードは古いものに戻る。SessionStart のフックと `session-start` と追加の指示の引数は残る。
 
-1. Claude のモデルの役ごとに、`multica agent get` で今の custom_args を読む。キットが付けた引数と値だけを消し、人の `--agents` を残した配列を `multica agent update --custom-args` で書く
-2. 同じ役ごとに、`multica agent env get` で今の custom_env を読み、`CLAUDE_CODE_ENABLE_TODO_TOOLS` と `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL` を消したファイルを `multica agent env set --custom-env-file` で書く
-
-共有の設定ディレクトリには何も置かないので、消すファイルはない。
+1. Claude のモデルの役ごとに、`multica agent get` で今の custom_args を読む。キットが付けた `--append-subagent-system-prompt` の文だけを消した配列を、`multica agent update --custom-args` で書く
+2. SessionStart のフックと `session-start` は、[manual.md の手数の上限とログインの見張りの戻し方](../manual.md#手数の上限とログインの見張りの戻し方)のとおりに消す。消すまで、圧縮のあとの文は足され続ける
+3. 更新の前に控えた人の値のうち、流し直しで外れたものを、`multica agent update --custom-args` と `multica agent env set --custom-env-file` で書き戻す
 
 ### 変更の知らせ
 
 この変更の知らせは、バージョンを上げる PR が、`CHANGELOG.md` に次の文で足す（[release.md の変更の知らせ](release.md#変更の知らせ)の決まり）。圧縮のあとの文が同じホストのすべてのプロジェクトに効くことと、役の引数が替わることを、更新の前に読めるようにするため。
 
-試しで付けた `--agents`・アドバイザーの引数・TODO とアドバイザーの変数が外れることは、知らせに書かない。どれも公開したバージョンでは付けておらず、公開したバージョンから更新する人には外れるものがないため。
+流し直しで外れる試しの引数と変数は、知らせに名前と外す条件を挙げる。外す条件は値だけで決めるので、v1.2.1 で人が同じ値を付けていても外れるため。更新の前に値を控えられるよう、控え方も書く。
 
 ```markdown
 圧縮のあとの引き継ぎと、役が使う同梱の機能を整えた。流し直しで、3 つの役の指示と squad-handoff、見張りのスクリプト、ホストのガードの `session-start` が替わる。Claude のモデルの役の引数に、追加の指示が付く。変更は役の次の実行から効き、デーモンの再起動は要らない。設計は [docs/agent-quality.md](docs/agent-quality.md) にある。
@@ -462,7 +463,15 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 - Codex の UX レビューと E2E の役は、保存した画面の画像を `view_image` で読む
 - 通常のレビューの依頼に、`レビューの回: 初回` か `レビューの回: 再確認` の行が付く
 
-同じホストのすべてのプロジェクトは、同じバージョンで流し直す。古いバージョンで流し直すと、`session-start` が古いものに戻って圧縮のあとの文が足されなくなり、追加の指示の引数は残る。前のバージョンに戻すときは、前のバージョンで流し直したあと、引数を手で消す。手順は、[docs/agent-quality.md の戻し方](docs/agent-quality.md#戻し方)にある。
+流し直すと、すべての役から次の引数と変数が外れる。外す条件は値だけで決め、人が付けた同じ値も、流し直すたびに外れる。使っているときは、更新の前に `multica agent get` と `multica agent env get` で値を控える。
+
+- `--advisor claude-opus-5-5`。別の引数と `=` のどちらの形でも外れ、ほかの値の `--advisor` は残る
+- 定義の名前が `squad-explorer` と `squad-researcher` の 2 つだけの `--agents`。ほかの定義の `--agents` は残る
+- 環境変数の `CLAUDE_CODE_ENABLE_TODO_TOOLS` と `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL`。値によらず外れる
+
+同じホストのすべてのプロジェクトは、同じバージョンで流し直す。v1.2.1 以前で流し直すと、`gh` のガードは古いものに戻る。SessionStart のフックと `session-start` は残り、圧縮のあとの文は足され続ける。追加の指示の引数も残る。
+
+前のバージョンに戻すときは、前のバージョンで流し直したあと、フックとスクリプトと引数を手で消す。フックとスクリプトは [manual.md の戻し方](manual.md#手数の上限とログインの見張りの戻し方)、引数は [docs/agent-quality.md の戻し方](docs/agent-quality.md#戻し方)の手順で消す。控えた値は、そのあとで書き戻す。
 ```
 
 ## テストと実機の確認
