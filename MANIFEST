@@ -22,11 +22,11 @@ dcb4ac31cafd6fbce16320b910616d542d059e499696db22443274207d2cd8d7  ./STYLE.md
 a8589891c83dd2f462ec04992aec83bc8d93e4cb3038f9a7483d890f0274ff06  ./common/agents/FORMAT
 ec353bac903af1311af1b4c2dd50ab7b1743890ded91db88e0eb4d6a62958059  ./common/agents/ci-monitor.md
 1c30b9c86cbbed91cdf0ae29262c7e78ecdfed60b712354e3be7d2442a11041f  ./common/agents/claude-fixer.md
-65e811a74f5552f2c4c4ecef2b1aca07a2a45abfba839b02851f1268b5e8fe03  ./common/agents/claude-implementer.md
+1928fe576227c94377dc1e03696db316eb35d6f0824fa0e72800d33840221c82  ./common/agents/claude-implementer.md
 dd5deeb6b583ce46e374d14a6d8c1cad8d5cbe983c0506875b956cdd29197914  ./common/agents/claude-principal.md
 6328bb9a893bc9696f62ab2227f49a8fcf7610239f71cff4db52ca3474076b35  ./common/agents/code-reviewer.md
 6d321da435f2ea486f78433b6c14f6ab2fedf0990966ebf2e267a809aa043ff9  ./common/agents/codex-fixer.md
-0b5949c8e0fe1af92d06bfe186937727669a9e33cdd93415e3f1481a736c2bc5  ./common/agents/codex-implementer.md
+11f4efcb9b5b876807a5f9d0fb79ae240500862880b29da118946dbf7b8589e1  ./common/agents/codex-implementer.md
 3de2b044aa87de412ddab031a8e0a7560c37a70354f10733f5f014f888a148a2  ./common/agents/codex-principal.md
 2a622042d94668586f048aa92f893a8f3f9e396c83300622fa7b2ec657804b89  ./common/agents/dependabot-merger.md
 5d9f16141057f7605de6cf40d4405bf46a41eaa5c02b783a4f7b63554c4320c2  ./common/agents/designer.md
@@ -86,7 +86,7 @@ c13110cebb70413d4c18603e9b611cd85e12ebd9d2a37e557b7d4a36fbb47902  ./common/skill
 1a3760784fe3287ef0b8edb2249dc96316ed26094a4fdd80dd03b66c472c5b8f  ./common/skills/squad-handoff/references/leader-principal-reshow.md
 defcb73c53327f21bca16182034126e616326bf0febe501417b0d9905366514d  ./common/skills/squad-handoff/references/leader-principal.md
 925e3b5ea849421bc7f389a7caa237f898446c52a049966503944a4379d2bd89  ./common/skills/squad-handoff/references/leader-repeat.md
-d02745a026fae71cf4ea099ea7015f83c177f5b01d4721340eda62de33cb8fca  ./common/skills/squad-handoff/references/leader-request.md
+7684e7e7c896811f31e43f3dacaefe26c0a0a1a998da620957470481379d6cfd  ./common/skills/squad-handoff/references/leader-request.md
 9274cdeea3edcc4bb4b2750331c1f997dca7a1d45e57e42fc8cb90d3937a9682  ./common/skills/squad-handoff/references/leader-review-reply.md
 6b21644f1fcd6582aad7bb8ee9a89ebc1ee7f7a2d566a857f6f5e61c14631a46  ./common/skills/squad-handoff/references/leader-review-request.md
 0d6fe714bb60b097b4a2a8866858338c967290e8d7f225353ee3c1229ce5dd4a  ./common/skills/squad-handoff/references/leader-review-stuck.md
@@ -100,6 +100,7 @@ d02745a026fae71cf4ea099ea7015f83c177f5b01d4721340eda62de33cb8fca  ./common/skill
 b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skills/squad-handoff/references/repo-target.md
 2654637b371bbf8f0e53994f510df730cc6c77d4f6cf2c9c98f72a34c50d5199  ./common/skills/squad-handoff/references/review-reply.md
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
+481fe3ccef6f927e56bbba974aa8f7849a155b4ce480a838da47c6959daaa28f  ./common/skills/squad-handoff/references/verify-draft.md
 3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
 19bf4eb0781004c0e270fd227004025b6e7a266a452098c2d4aae01d85b1018b  ./common/squad.md
 ebafcb9f63780347f448a6125707c9ce5bc592c3d31dc0c22a262f9d74ad6da8  ./docs/README.md
@@ -203,7 +204,7 @@ be9a67eb3b8da9a4012424d8ab5a9c61beecba7f11afcae4595541fbb56257de  ./skeleton/.ag
 50b38c979caba360074c60273b0d3f1d5680b4e6bd6556c2447ae08e2b3c3350  ./skeleton/README.md
 18454e4d0424a4c4e9474140fc9d5b0b3854a1b4f59d10258cd85c9ffb044da6  ./skeleton/project.md
 86d88f085a22c1879850188758a47bce16efb46c8ed45507a9bc2056bb09be58  ./skeleton/verify-repository.md
-d433d4bbfeaf49f6c58412dc98e77b7b5c61126d1149c313fa6ee13d15ad18ad  ./tests/agent-templates-test.sh
+17b41968d3985e665e9a8cc679c050a434b83fddabc74efa5fc162b3970f8376  ./tests/agent-templates-test.sh
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh
