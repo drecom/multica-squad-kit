@@ -108,7 +108,7 @@ DecideRead(r) ==
      ELSE Move(r, "DecideRead", "dwrite")
   /\ UNCHANGED <<log, route, expired>>
 
-\* 次の依頼を書く。読みとの間に別の実行が書いていても、確かめない
+\* 次の依頼を書く。読みとの間に別の実行が書いていても、確認しない
 DecideWrite(r) ==
   /\ pc[r] = "dwrite"
   /\ Append1(r, "next")

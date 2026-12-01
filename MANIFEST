@@ -155,8 +155,8 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 f456b5e2eb04cccce298731d214316e7b17398798521161b6f3065b45fb3e673  ./docs/usage-reduction.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 88996b1154b2cdea7023fd4a2ad1552413e46ac75f6006d10042baf580ca4f1f  ./formal/check.sh
-d814f799abffdb8f1bf30f1527b4fdecc09bdeba267f1d7011743cb809484ee1  ./formal/review-round/README.md
-67fa0b8bc501e141384e2352b14248310a2d5daa09ad894240c2d6b690c69dc3  ./formal/review-round/ReviewRound.tla
+8ae4ec0aa7059b407594b58b409b8cabfe670528bb5d8061a652183660cafa91  ./formal/review-round/README.md
+3848c2983fe81a06e99093e1088a1bb86766210b61936cebc0e8cd024a5c2534  ./formal/review-round/ReviewRound.tla
 ef20652a0101879cd4c5c97322566c67fbdebbac91ef92a0b2d57e4caa9b6b76  ./formal/review-round/broken.cfg
 0f48112727789f082d97dc446688dbb23a9f39c7b66e8275a25c4664ff3ab387  ./formal/review-round/current.cfg
 43d527f2f47bc4f370aa1f6cf92ed009f85cf22e22ebc23c250ab8abae7bbcf4  ./formal/review-round/expected.tsv

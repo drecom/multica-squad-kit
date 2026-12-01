@@ -1,6 +1,6 @@
 # 同じ回を次へ進める約束の仕様
 
-見張りのスクリプトが、同じ回について次の依頼を書く実行を多くても 1 つにする約束を、TLA+ の仕様にして TLC で確かめる。設計は [docs/formal-review-round.md](../../docs/formal-review-round.md) にある。
+見張りのスクリプトが、同じ回について次の依頼を書く実行を多くても 1 つにする約束を、TLA+ の仕様にして TLC で確認する。設計は [docs/formal-review-round.md](../../docs/formal-review-round.md) にある。
 
 ## 動かし方
 
