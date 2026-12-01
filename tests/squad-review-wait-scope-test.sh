@@ -79,6 +79,37 @@ build_comments decide:a:decide-a:30 \
 run_scope 1 "$(refuse '認める回でない')" "$b" retry-a
 echo 'PASS scope: 決める実行の役が書いた依頼は、決める記録を書いた役のものだけ従い、ほかの役・記録なし・順序違いは認める回でない'
 
+# 手で書く依頼を、手順どおりに check が案内する行で書くと、check を通り、scope も従う（check と scope の分類が同じ）。
+# 観点も頼み直しの行もない ZIP の初回の依頼を含め、手で書ける依頼の種類ごとに見る。
+next="$root/common/monitor/squad-review-next"
+jq '.[0].name = "demo-test"' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+fixture squad-member-list | jq --arg a "$a" --arg b "$b" '. as $base | [$a, $b] | map($base + {member_id: ., member_type: "agent"})' >"$test_dir/members.json"
+plain_role="返事を待つ役: [@review](mention://agent/$a)"
+hand_kinds=(
+	'確認するコミット: archive.zip sha256'
+	'観点: code-reviewer（テスト）'
+	'コミットが合わず頼み直す役: [@review](mention://agent/agent-a)'
+	'見直しの種類: 最終レビュー'
+	'見直しの種類: 設計の見直し'
+	'見直しの種類: 設計と PR の見直し'
+	'見直しの種類: 要件の見直し'
+)
+for kind_line in "${hand_kinds[@]}"; do
+	base=$'確認するコミット: abc\n'"$plain_role"$'\n'"$kind_line"
+	reset_calls
+	printf '%s' "$base" >"$test_dir/hand.md"
+	guide=$(MULTICA_AGENT_ID=orchestrator bash "$next" check "$test_dir/hand.md" || true)
+	line=${guide#*置く行: }
+	[[ $line == '読む範囲: '* ]] || { printf '（%s）check が行を案内しない: %s\n' "$kind_line" "$guide" >&2; exit 1; }
+	printf '%s\n%s' "$base" "$line" >"$test_dir/hand.md"
+	reset_calls
+	MULTICA_AGENT_ID=orchestrator bash "$next" check "$test_dir/hand.md" >/dev/null || { printf '（%s）案内した行を置いても check が通らない\n' "$kind_line" >&2; exit 1; }
+	put_round "$(<"$test_dir/hand.md")"
+	reset_calls
+	run_scope 0 "$follow" "$a" round
+done
+echo 'PASS scope: check が案内した行を置いた手書きの依頼は、種類ごとに check を通り、scope も従う（ZIP の初回の依頼を含む）'
+
 # 依頼がない・読めない。
 reset_calls
 put_round "$wait_line"$'\n'"観点: qa（テスト）"$'\n'"$review"
@@ -133,8 +164,13 @@ put_round "$wait_line"$'\n見直しの種類: 最終レビュー\n'"$review"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
 put_round "$wait_line"$'\n見直しの種類: 診断\n'"$design"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
-# 種類を示す行も観点もない回は、種類が決まらないので、どの定数も合わない。
+# 種類を示す行も観点もない回（ZIP の初回の依頼）は、check と同じくレビューとして扱う。ほかの定数は合わない。
 put_round "$wait_line"$'\n'"$review"
+run_scope 0 "$follow" "$a" round
+put_round "$wait_line"$'\n'"$final"
+run_scope 1 "$(refuse '行の文が違う')" "$a" round
+# 修正の依頼など、読む範囲の行を置かない種類は、レビューとして扱わない。
+put_round "$wait_line"$'\n修正の依頼: 1 回目\n'"$review"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
 echo 'PASS scope: 行がない・2 つ以上・文が違う・種類に合わない定数は、理由つきで従わない。囲みと項目の中の行は数えず、引用は読めない'
 

@@ -2859,6 +2859,14 @@ elif mode == "read_range":
         print("読む範囲: の行の文が違う。置き換える行: " + ranges[kind])
         sys.exit(1)
 elif mode == "scope":
+    def scope_kind(i):
+        # `decide` が使う回の種類に加え、手で書く依頼の `check` と同じ分類にする。観点も頼み直しの行もない ZIP の初回の依頼は、
+        # `見直しの種類:` も修正・マージ・使用率・CI の待ちもなければレビューとする。`decide` の回の種類は変えない。
+        kind = round_kind(i)
+        if kind == "unknown" and field(i, "見直しの種類:") is None and control_kind(i) is None:
+            return "review"
+        return kind
+
     # 依頼の `読む範囲:` の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。読むだけで、何も書かない。
     # 4 つの確認を順に見て、最初に当たらなかったものの理由を出す。docs/review-next-step.md の「読む範囲の行に従うかの確認」。
     request, role = args
@@ -2878,7 +2886,7 @@ elif mode == "scope":
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
-        elif lines[0] not in ranges.get(round_kind(request), []):
+        elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
     if reason:
         print("読む範囲: 従わない（" + reason + "）")
