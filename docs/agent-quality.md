@@ -422,7 +422,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `manual.md` | 手数の上限の節のあとに、圧縮の窓を上げられることと、上げた値が流し直しで残ることを書く |
 | `docs/agent-run-stops.md` | 「値の付け外し」の人が上げた値を残す決まりに、圧縮の窓も同じ決まりであることを 1 文足す |
 | `CHANGELOG.md` | `## 次のバージョン` の節に、[この変更の知らせ](#圧縮のあとの文と窓の知らせ)を足す |
-| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA を待つ依頼には置かない |
+| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA を待つ依頼（レビューと QA を同じ依頼で待つ依頼も含む）には置かない |
 | `common/skills/squad-handoff/references/leader-review-request.md` | 「手で書く依頼の確認」に、手で書く依頼の種類ごとの `読む範囲:` の文の表を置き、手で書くときに写すことを書く。ほかの手順は、今のとおりこの節を指す |
 | `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行に従う条件と、合わない行を飛ばすことを書く。条件は [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)にそろえる |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
