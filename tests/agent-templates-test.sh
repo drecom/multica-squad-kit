@@ -1206,6 +1206,7 @@ reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の
 # 読む側は、返事の役が review-reply.md の 3 つの条件の表を読む。
 cond = [line for line in reply.splitlines() if re.match(r"\d\. ", line)]
 assert len(cond) == 3, cond
+assert "リーダー" in cond[0] and "`前の回:`" in cond[0], cond[0]
 assert "`返事を待つ役:` の行" in cond[1]
 table = [line for line in reply.splitlines() if line.startswith("| ") and not line.startswith("| ---")]
 assert [line.split("|")[1].strip() for line in table] == ["確認", "依頼の行", "指す回", "決める記録", "作者", "時刻"], table
