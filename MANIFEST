@@ -105,7 +105,7 @@ f329d9ec15edafbccb1c5f10dd130aafbb845a285440a325539061eb47906139  ./common/skill
 14c1575a49eefd188d29ac1f27f0fd98c2a64ca643d8d06419f5584d36181c55  ./docs/README.md
 f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
-4f3c4bc28809b8d8df04c43babb064dc56ca0b5da009c67b4ccf9572f6736946  ./docs/agent-quality.md
+a5eca5f784e744bbe8979a09e9965eeda6fa680abd04013dc4c04858bcd99999  ./docs/agent-quality.md
 40c8eacd8ef7fc1b09e6004ae363ab63219f6e44ed17976d62d60b09c3616427  ./docs/agent-run-stops.md
 b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
@@ -135,7 +135,7 @@ a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedu
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 955a6856bdc3730f11dd59b54bccae4ef2489ddd8a4ffb1894f4f45afb5257c0  ./docs/review-eval.md
-81d6fb47fe6194b423606e30a454c5e6e9060b9e1c58b26bcc0193faa9267219  ./docs/review-next-step.md
+f10c438344a748111afdcf0ffc3f3f1e96f220788a33c21a1bc85d639e9b84d7  ./docs/review-next-step.md
 dc9b039d316650c3ab32d1ce90b6aed717f547d91c27948542da37719b166b75  ./docs/review-rework.md
 ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
