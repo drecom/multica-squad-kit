@@ -161,6 +161,7 @@ run() {
 expect_status() {
 	[[ $status == "$1" ]] || { printf '終了コード %s を期待したが %s\n出力:\n%s\n標準エラー:\n%s\n' "$1" "$status" "$(<"$test_dir/out")" "$(<"$test_dir/err")" >&2; exit 1; }
 }
+read_range_review='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 # 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回。
 expect_request() {
 	local roles=$1 reason=$2 mentions='' role id
@@ -174,6 +175,8 @@ expect_request() {
 	local expected actual
 	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
+	# 読む範囲の行は、E2E（qa）を待つ役に含まない依頼だけに、制御行の最後に 1 回置く。
+	[[ " ${roles//、/ } " == *' qa '* ]] || expected+=$'\n'"$read_range_review"
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
 	# 見張りは、同じ役の ID を同じ順で、きっかけのコメントとともに 1 回だけ入れる。

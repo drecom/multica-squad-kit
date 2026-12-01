@@ -54,6 +54,9 @@ FILES_LIMIT=3000
 FIRED=''
 PATHS_FILE='.agents/review-paths'
 ROLES=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa)
+# レビューの依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない。
+# E2E（qa）を待つ役に含む依頼には置かない（修正の依頼・E2E だけの依頼・レビューと E2E の併頼を前と同じ本文にするため）。
+READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 
 # 原本の既定の対応。プロジェクトの対応と同じ書き方で、1 型 1 行にする。
 read -r -d '' DEFAULT_PATHS <<'DEFAULTS' || true
@@ -1144,6 +1147,7 @@ request() {
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
+		jq -e 'index("qa")' <<<"$selected" >/dev/null || printf '%s\n' "$READ_RANGE_REVIEW"
 	} >"$body"
 	status=0
 	line=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
@@ -1582,7 +1586,7 @@ pick_role() {
 
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
-	local keys mentions role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
 	local -a ids=()
 	mkdir -p tmp
 	work=$(mktemp -d tmp/review-next-decide.XXXXXX) || dfail '作業のディレクトリを作れない'
@@ -1635,8 +1639,9 @@ decide() {
 		form=$(jq -r .form <<<"$res")
 		local request_lines
 		request_lines=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
-		keys='' mentions=''
+		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
+			[[ $role_key != qa ]] || has_qa=1
 			mention=$(role_mention "$roster" "$role_key") || dfail "名簿にない役: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
@@ -1655,6 +1660,7 @@ decide() {
 			printf '前の回: %s\n' "$round"
 			printf '対象の PR: %s\n' "$PR_URL"
 			jq -r '.[]' <<<"$request_lines"
+			((has_qa == 1)) || [[ $form == final ]] || printf '%s\n' "$READ_RANGE_REVIEW"
 		} >"$body"
 		id=$(post_request "$issue" "$round" "$body" unwatch)
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
