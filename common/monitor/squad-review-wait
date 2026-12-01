@@ -25,6 +25,10 @@
 #   squad-review-wait notice <タスク> <きっかけのコメント>
 #     読めない制御記録の知らせを確認する。0 は確認したか解消済み、3 は確認できない、1 は読み取り失敗、2 は使い方の誤り。
 #     確認したときは、タスクのコメントから候補と保存した結果を出す。
+#   squad-review-wait scope <タスク> <依頼のコメント>
+#     役が、依頼の `読む範囲:` の行に従ってよいかを確認する。読むだけで、コメントも見張りの登録も書かない。自分の ID は MULTICA_AGENT_ID から取る。
+#     依頼が読めて、認める回で、自分が返事を待つ役にいて、行がちょうど 1 つで回の種類の定数と同じときだけ、`読む範囲: 従う` を出して 0。
+#     そうでなければ `読む範囲: 従わない（<理由>）` を出して 1。使い方の誤りと、コメントを読めないときは 2（標準エラーに理由）。
 #   squad-review-wait report <タスク> <親のコメント> <結果のファイル>
 #     役が結果を書くときに使う。結果は `/note` で始めて書き、末尾に `返事の回: <回のコメントの ID>` を足す。誰も起こさない。
 #     書いたあとにコメントを読み直し、待つ役の全員が返していれば、決める記録（`返事の待ち: 次の依頼を決めます`）を書く。
@@ -94,7 +98,7 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	exit 2
 }
 
@@ -475,6 +479,15 @@ check_notice() {
 	squad_cli_control check_notice "$comments" "$leaders" null "$squad_id" "$trigger"
 }
 
+# 依頼の読む範囲の行に従ってよいかを、待つ仕組みと同じ部品（parse・recognize・waited・round_kind）で判定する。何も書かない。
+scope() {
+	local issue=$1 request=$2 role=${MULTICA_AGENT_ID:-} comments leaders
+	[[ -n $role ]] || { echo 'MULTICA_AGENT_ID がない' >&2; return 2; }
+	comments=$(comments_of "$issue") || return 2
+	leaders=$(leaders_json) || return 2
+	squad_cli_scope "$comments" "$leaders" "$request" "$role"
+}
+
 # 読めない候補 1 つの知らせを書く。squad は知らせるスクワッドの JSON、saved は結果のコメントの ID、attached は結果を回に書いたとき true。
 # rolename は report を流した役の名前。
 post_unreadable_notice() {
@@ -779,6 +792,10 @@ proceed)
 notice)
 	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
 	check_notice "$2" "$3"
+	;;
+scope)
+	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
+	scope "$2" "$3"
 	;;
 report)
 	(($# == 4)) || usage

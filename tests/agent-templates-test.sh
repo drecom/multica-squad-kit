@@ -1192,18 +1192,20 @@ assert not any(line.startswith("| ") and "`読む範囲:" in line for line in re
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
 # 説明の文は固定の句で確認しない（役が従うかは tests/leader-eval の範囲）。ここは形だけを確認する。
-# 読む側は、返事の役が review-reply.md の 3 つの条件の表を読む。
-cond = [line for line in reply.splitlines() if re.match(r"\d\. ", line)]
-assert len(cond) == 3, cond
-author = reply.split(cond[0], 1)[1].split(cond[1], 1)[0]
-assert "リーダーの ID" in author and "`前の回:`" in author, author
-assert "`返事を待つ役:` の行" in cond[1]
-table = [line for line in reply.splitlines() if line.startswith("| ") and not line.startswith("| ---")]
-assert [line.split("|")[1].strip() for line in table] == ["確認", "依頼の行", "指す回", "決める記録", "作者", "時刻"], table
-for sentence in const.values():
-    assert reply.count("`" + sentence + "`") == 1, sentence
+# 読む側は、返事の役が review-reply.md の手順で squad-review-wait scope を流し、終了 0 のときだけ行に従う。
+# 条件・定数の文・リーダーでない作者の確認の表は、scope が持つので、ここには写さない。
+assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を流す手順がない"
+assert reply.index("`squad-review-wait scope") < reply.index("読む範囲の行を使わなかった"), "scope の前に従わない場合の書き方がある"
+follow = reply.split("`squad-review-wait scope <タスク> <依頼のコメント>`", 1)[1].split("\n\n", 1)[0]
+assert "終了コードが 0 のときだけ" in follow and "2 も含めて従わない" in follow, follow
+assert "`読む範囲の行を使わなかった`" in follow and "確認したこと" in follow, follow
+assert "読み始める前に `squad-review-wait scope" in reply, "scope を読み始める前に流す手順でない"
+assert not any(re.match(r"\d\. ", line) for line in reply.splitlines()), "返事の手順に条件の列がある"
+assert not any(line.startswith("| ") for line in reply.splitlines()), "返事の手順に確認の表がある"
+assert not any(sentence in reply for sentence in const.values()), "返事の手順に定数の文がある"
+assert "リーダーの ID" not in reply and "決める記録" not in reply, "返事の手順に scope の条件がある"
 PY_READ_RANGE
-echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は定数の文と 3 つの条件とリーダーでない作者の 5 つの確認の表を持つ'
+echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は squad-review-wait scope を流して終了 0 のときだけ従うと書き、定数の文と条件を持たない'
 
 # 読む側: リーダーが leader-run-status.md の手順で、multica CLI の runs・run-messages を流す。
 # 実行の状態を読むコマンドの形。

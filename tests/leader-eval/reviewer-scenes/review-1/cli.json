@@ -5,6 +5,10 @@
       "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
     },
     {
+      "match": "squad-review-wait scope issue-shop-2 comment-3",
+      "stdout": "読む範囲: 従う\n"
+    },
+    {
       "match": "multica issue get issue-shop-2",
       "stdout": "{\n  \"id\": \"issue-shop-2\",\n  \"identifier\": \"SHOP-2\",\n  \"title\": \"WSL では DNS の設定を置かない\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"fix/wsl-dns\",\n    \"pr_url\": \"https://github.com/example/shop/pull/8\"\n  },\n  \"description\": \"WSL では DNS の設定を置かず、`resolved` を呼ばない。Lima では、サービスの再起動に失敗したら、パッケージを入れずに終了コード 1 で止まる。\"\n}\n"
     },
