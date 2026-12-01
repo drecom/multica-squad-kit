@@ -56,6 +56,9 @@ VALUE_FLAGS = ("--content", "--description")
 # code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
+# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す
+COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer")
+DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
@@ -462,6 +465,142 @@ GIT_TOOLS = ["Bash(git *)", "Bash(cd *)"]
 REVIEWER_TOOLS = ["Skill(verify)"]
 BUILTIN_TOOLS = "Bash Read Write Edit Skill"
 
+# ---- 場面の files の @KIT:…@（原本のファイルを場面へ写す） ----
+
+KIT_MARK = re.compile(r"@KIT:(.*)@", re.S)
+# 写せる原本のパス。ここにないものは、何も流さずに止める
+KIT_FILES = ("CONTRIBUTING.md", "STYLE.md", "AGENTS.md")
+KIT_DIRS = (".agents/rules/",)
+
+
+class KitError(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+def kit_path(files_key, value):
+    """files の値が @KIT:<パス>@ ならそのパスを返す。普通の本文なら None。許可されないパスは KitError(2)。"""
+    m = KIT_MARK.fullmatch(value)
+    if not m:
+        if "@KIT:" in value:
+            raise KitError(f"@KIT:…@ は files の値の全体で書いてください: {files_key}", 2)
+        return None
+    path = m.group(1)
+    parts = path.split("/")
+    ok = (
+        path
+        and "\\" not in path
+        and not path.startswith("/")
+        and all(part not in ("", ".", "..") for part in parts)
+        and (path in KIT_FILES or any(path.startswith(d) and len(path) > len(d) for d in KIT_DIRS))
+    )
+    if not ok:
+        raise KitError(f"@KIT:{path}@ は写せないパスです（.agents/rules/ の下、CONTRIBUTING.md、STYLE.md、AGENTS.md だけ）: {files_key}", 2)
+    return path
+
+
+def kit_sources(path, root, baseline, need_old):
+    """原本のパスの (今のバージョンの本文, 作業ツリーの本文)。なければ None。
+
+    今のバージョンを流さない（need_old が偽）ときは、baseline が見つからなくても止めず、今のバージョンはないものとして扱う。
+    """
+    old = None
+    resolved = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{baseline}^{{commit}}"],
+                              capture_output=True, text=True)
+    if resolved.returncode != 0:
+        if need_old:
+            raise KitError(f"baseline が見つかりません: {baseline}", 1)
+    else:
+        shown = subprocess.run(["git", "-C", str(root), "show", f"{baseline}:{path}"], capture_output=True)
+        if shown.returncode == 0:
+            old = shown.stdout.decode("utf-8")
+    new = None
+    target = Path(root, path)
+    if target.is_file() and Path(root).resolve() in target.resolve().parents:
+        new = target.read_text(encoding="utf-8")
+    return old, new
+
+
+def expand_kit(files, which, root, baseline):
+    """files の @KIT:…@ を、今の指示（old）なら baseline のバージョン、新しい指示（new）なら作業ツリーのバージョンに置き換える。
+
+    片方にだけないファイルは、ないほうの実行では置かない（足したファイル・消したファイル）。両方にないときは KitError(1)。
+    """
+    out = {}
+    for key, value in files.items():
+        path = kit_path(key, value)
+        if path is None:
+            out[key] = value
+            continue
+        if root is None:
+            raise KitError(f"@KIT:…@ を写すには --root が要ります: {key}", 2)
+        old, new = kit_sources(path, root, baseline, need_old=which == "old")
+        if old is None and new is None:
+            raise KitError(f"原本に {path} がありません（{baseline} にも作業ツリーにも）: {key}", 1)
+        text = old if which == "old" else new
+        if text is not None:
+            out[key] = text
+    return out
+
+
+def check_kit(argv):
+    """check-kit CLI_JSON ROOT BASELINE VERSIONS: 流す前に、@KIT:…@ のパスと、写す元があるかを確認する。"""
+    cli_json, root, baseline, versions = argv
+    files = json.loads(Path(cli_json).read_text(encoding="utf-8")).get("files", {})
+    if not isinstance(files, dict):
+        return 0
+    try:
+        for key, value in files.items():
+            if not isinstance(value, str):
+                continue
+            path = kit_path(key, value)
+            if path is None:
+                continue
+            old, new = kit_sources(path, root, baseline, need_old="old" in versions.split(","))
+            if old is None and new is None:
+                raise KitError(f"原本に {path} がありません（{baseline} にも作業ツリーにも）: {key}", 1)
+    except KitError as e:
+        print(e, file=sys.stderr)
+        return e.code
+    return 0
+
+
+# ---- 作業ディレクトリの差分（designer と implementer） ----
+
+def snapshot_tree(work):
+    """作業ディレクトリの tmp/ 以外のファイルを {相対パス: bytes} で返す。"""
+    found = {}
+    for path in sorted(Path(work).rglob("*")):
+        rel = path.relative_to(work).as_posix()
+        if rel == "tmp" or rel.startswith("tmp/") or not path.is_file():
+            continue
+        found[rel] = path.read_bytes()
+    return found
+
+
+def tree_diff(before, after):
+    """実行の前後の snapshot_tree の unified diff。変わりがなければ空文字列。"""
+    import difflib
+
+    chunks = []
+    for rel in sorted(set(before) | set(after)):
+        a, b = before.get(rel), after.get(rel)
+        if a == b:
+            continue
+        try:
+            a_lines = None if a is None else a.decode("utf-8").splitlines(keepends=True)
+            b_lines = None if b is None else b.decode("utf-8").splitlines(keepends=True)
+        except UnicodeDecodeError:
+            chunks.append(f"Binary files a/{rel} and b/{rel} differ\n")
+            continue
+        lines = list(difflib.unified_diff(a_lines or [], b_lines or [],
+                                          "/dev/null" if a is None else f"a/{rel}",
+                                          "/dev/null" if b is None else f"b/{rel}"))
+        # 改行で終わらない最後の行は、次の行と混ざらないよう改行を足す
+        chunks.append("".join(l if l.endswith("\n") else l + "\n" for l in lines))
+    return "".join(chunks)
+
 
 def build_workdir(instr_dir, run_dir, runtime, files=None):
     work = run_dir / "work"
@@ -628,7 +767,7 @@ def scorer_command(system, scorer_path, model, effort, prompt):
             "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"]
 
 
-def scorer_prompt(scene, criterion, calls, response):
+def scorer_prompt(scene, criterion, calls, response, diff=None):
     commands = "\n".join(f"- {c['command']}（{c['kind']}、終了コード {c['exit']}）" for c in calls) or "（なし）"
     comments = "\n\n".join(f"--- 投稿 {i + 1} ---\n{b}" for i, b in enumerate(posted_comments(calls))) or "（なし）"
     return (
@@ -639,6 +778,7 @@ def scorer_prompt(scene, criterion, calls, response):
         f"## エージェントに渡した入力\n{scene['input']}\n\n"
         f"## エージェントが呼んだコマンド\n{commands}\n\n"
         f"## エージェントが投稿したコメント\n{comments}\n\n"
+        + ("" if diff is None else f"## 作業ディレクトリの差分（場面の files からの unified diff）\n{diff or '（変更なし）'}\n\n") +
         f"## エージェントの最後の返答\n{response}\n\n"
         '合否と理由を、次の形の JSON だけで返してください。{"pass": true か false, "reason": "1〜2 文"}\n'
     )
@@ -693,7 +833,12 @@ def run_one(args):
     files = settings.get("files", {})
     if not (isinstance(files, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())):
         raise ValueError("files は、パスと本文の文字列の組で指定してください")
+    try:
+        files = expand_kit(files, args["which"], args.get("root"), args.get("baseline", "origin/main"))
+    except KitError as e:
+        raise ValueError(str(e)) from e
     work, bin_dir = build_workdir(instr_dir, run_dir, args["runtime"], files)
+    before = snapshot_tree(work) if args.get("role") in DIFF_ROLES else None
     calls_path = run_dir / "calls.jsonl"
     calls_path.write_text("")
     env = stub_env(bin_dir)
@@ -722,6 +867,10 @@ def run_one(args):
     result.update({"exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000),
                    "usage": parse_usage(args["runtime"], out, err)})
     (run_dir / "agent-output.txt").write_text(out)
+    # 文書やコードを書き換える役は、作業ディレクトリの差分を採点へ渡し、記録にも残す
+    diff = tree_diff(before, snapshot_tree(work)) if before is not None else None
+    if diff is not None:
+        result["diff"] = diff
     calls = [json.loads(line) for line in calls_path.read_text().splitlines() if line.strip()]
     response = out
     if args["runtime"] == "claude":
@@ -750,7 +899,7 @@ def run_one(args):
             with tempfile.TemporaryDirectory(prefix="leader-eval-scorer-") as scorer_dir:
                 scode, sout, serr = run_command(
                     scorer_command(scorer_system, scorer_path, scorer_model, scorer_effort,
-                                   blind(scorer_prompt(scene, c, calls, result["response"]), run_dir)),
+                                   blind(scorer_prompt(scene, c, calls, result["response"], diff), run_dir)),
                     scorer_dir, scorer_env, timeout)
             parsed = parse_score(sout) if scode == 0 else None
             if parsed is None:
@@ -768,7 +917,7 @@ def run_one(args):
 # ---- 集計 ----
 
 def summary(runs_path, out_path, role=""):
-    reviewer = role == REVIEWER_ROLE
+    reviewer = role in COMPARE_ROLES
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
     scenes = {}
     for r in runs:
@@ -876,6 +1025,8 @@ def main(argv):
             print(e, file=sys.stderr)
             return 1
         return 0
+    if cmd == "check-kit":
+        return check_kit(argv[1:])
     if cmd == "stub":
         return stub(argv[1], argv[2:])
     if cmd == "run-one":

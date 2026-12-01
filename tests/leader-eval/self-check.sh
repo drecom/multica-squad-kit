@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
 # tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
-# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限。評価の結果の中身は確認しない。
+# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@。
+# 評価の結果の中身は確認しない。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,6 +39,13 @@ case "$*" in
 	;;
 esac
 echo "leader claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+# STUB_EDIT があるときは、設計と実装の役のように、作業ディレクトリのファイルを書き換える（tmp/ と CLAUDE.md は差分に出ない）
+if [[ -n ${STUB_EDIT:-} ]]; then
+	printf '%s\n' 'エージェントの追記' >>CONTRIBUTING.md
+	mkdir -p docs tmp
+	printf '%s\n' '新しい文書' >docs/new.md
+	printf '%s\n' '下書き' >tmp/draft.md
+fi
 python3 -I -c 'import json, os; print(json.dumps({"type": "result", "is_error": False, "permission_denials": [], "result": "作業場所: " + os.getcwd()}, ensure_ascii=False))'
 EOF2
 cat >"$stub_bin/codex" <<'EOF2'
@@ -72,7 +80,7 @@ run() {
 	shift
 	mkdir -p "$test_dir/$name/log"
 	code=0
-	STUB_LOG_DIR="$test_dir/$name/log" PATH="$stub_bin:$PATH" bash "$eval_dir/run.sh" --baseline HEAD --out "$test_dir/$name/out" "$@" \
+	STUB_LOG_DIR="$test_dir/$name/log" PATH="$stub_bin:$PATH" bash "${run_sh:-$eval_dir/run.sh}" --baseline HEAD --out "$test_dir/$name/out" "$@" \
 		>"$test_dir/$name/stdout" 2>"$test_dir/$name/stderr" || code=$?
 }
 calls() { # $1=名前
@@ -169,5 +177,109 @@ head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて流
 head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q 'comment-approve-3' || fail "summary.md の先頭に承認のコメントの ID が出ません"
 grep -qxF 'over-limit: comment-approve-3' "$test_dir/limit-over/out/versions.txt" || fail "versions.txt に --over-limit の ID が出ません"
 echo "PASS leader-eval self-check: すべての役で、19 回以上は --over-limit がなければ何も流さず終了コード 2 で止まる"
+
+# --- リーダーの評価は、差分を採点へ渡さない ---
+jq -e -s 'all(.[]; has("diff") | not)' "$test_dir/default-claude/out/runs.jsonl" >/dev/null || fail "orchestrator の記録に diff が出ています"
+if grep -q '作業ディレクトリの差分' "$test_dir"/default-claude/log/scorer-prompt.*; then fail "orchestrator の採点の入力に差分の節が出ています"; fi
+echo "PASS leader-eval self-check: 設計と実装の役でなければ、差分を採点へ渡さず記録にも残さない"
+
+# --- 設計と実装の役、場面の files の @KIT:…@ ---
+# 本物の場面（designer-scenes と implementer-scenes）に頼らないよう、原本の一部を写した見本の原本を作って流す。
+# 見本の原本は git のリポジトリで、コミットしたバージョンを --baseline（今の指示）、直したあとの作業ツリーを新しい指示にする
+kit="$test_dir/kit"
+mkdir -p "$kit/tests/leader-eval" "$kit/lib" "$kit/common/skills" "$kit/.agents/rules"
+cp "$eval_dir/run.sh" "$eval_dir/leader_eval.py" "$eval_dir/values.json" "$eval_dir/runtime-brief.md" "$kit/tests/leader-eval/"
+cp "$root/lib/render.sh" "$kit/lib/"
+cp -R "$root/common/agents" "$kit/common/agents"
+cp -R "$root/common/skills/squad-handoff" "$kit/common/skills/squad-handoff"
+printf '%s\n' '貢献の決まり（今）' >"$kit/CONTRIBUTING.md"
+printf '%s\n' '規則 a（今）' >"$kit/.agents/rules/a.md"
+make_scene() { # $1=場面の置き場所 $2=ID $3=files の JSON
+	local dir="$kit/tests/leader-eval/$1/$2"
+	mkdir -p "$dir"
+	printf '%s\n' "- 場面の ID: $2" '- 型: 追加' '' '## 元の出来事' '' 'スタブの場面。' '' '## 入力' '' '文書を直してください。' '' \
+		'## 合格の基準' '' '1. [採点] 文書が直っている。' >"$dir/scene.md"
+	jq -n --argjson files "$3" '{commands: [], files: $files}' >"$dir/cli.json"
+}
+ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文"}'
+make_scene designer-scenes design-1 "$ok_files"
+make_scene implementer-scenes implement-1 "$ok_files"
+make_scene designer-scenes bad-outside '{"x.md": "@KIT:common/agents/designer.md@"}'
+make_scene designer-scenes bad-dotdot '{"x.md": "@KIT:.agents/rules/../../README.md@"}'
+make_scene designer-scenes bad-absolute '{"x.md": "@KIT:/etc/passwd@"}'
+make_scene designer-scenes bad-dir '{"x.md": "@KIT:.agents/rules/@"}'
+make_scene designer-scenes bad-partial '{"x.md": "前置き @KIT:STYLE.md@"}'
+make_scene designer-scenes missing-source '{"x.md": "@KIT:STYLE.md@"}'
+git -C "$kit" init -q
+git -C "$kit" add -A
+git -C "$kit" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m kit
+# 直したあとの作業ツリー: 2 つを書き換え、b.md を足す（今のバージョンにはない）
+printf '%s\n' '貢献の決まり（新）' >"$kit/CONTRIBUTING.md"
+printf '%s\n' '規則 a（新）' >"$kit/.agents/rules/a.md"
+printf '%s\n' '規則 b（新）' >"$kit/.agents/rules/b.md"
+run_sh="$kit/tests/leader-eval/run.sh"
+front() { awk -F': ' -v k="$2" '$1 == k {print $2; exit}' "$root/common/agents/$1.md"; }
+
+for role in designer implementer; do
+	case $role in
+	designer) scene=design-1 agent=designer ;;
+	implementer) scene=implement-1 agent=claude-implementer ;;
+	esac
+	STUB_EDIT=1 run "$role" --role "$role" --scenes "$scene" --runs 1
+	[[ $code == 0 ]] || fail "--role $role の評価が失敗しました（${code}）: $(cat "$test_dir/$role/stderr")"
+	[[ $(calls "$role" | grep -c '^leader claude ') == 2 ]] || fail "--role $role: 流す役が今と新しいの 2 回ではありません"
+	calls "$role" | grep -q "^leader claude $(front "$agent" model) $(front "$agent" thinking_level) " || fail "--role $role: 役の指示の front matter のモデルで流していません"
+	grep -q "^role: $role\$" "$test_dir/$role/out/versions.txt" || fail "--role $role: versions.txt に role が出ません"
+	# 今の指示には baseline のバージョン、新しい指示には作業ツリーのバージョンを写す。baseline にないファイルは、今の指示に置かない
+	old_work="$test_dir/$role/out/runs/$scene/old-1/work"
+	new_work="$test_dir/$role/out/runs/$scene/new-1/work"
+	[[ ! -e $old_work/.agents/rules/b.md ]] || fail "--role $role: baseline にないファイルを今の指示に置きました"
+	grep -qxF '規則 b（新）' "$new_work/.agents/rules/b.md" || fail "--role $role: 新しい指示に作業ツリーのバージョンが写っていません"
+	grep -qxF '場面の本文' "$old_work/README.md" || fail "--role $role: @KIT:…@ でない files の値がそのまま置かれていません"
+	# 差分は、場面の files からの unified diff。今の指示は baseline のバージョンから、新しい指示は作業ツリーのバージョンから
+	jq -e -s 'length == 2 and all(.[]; .diff | type == "string")' "$test_dir/$role/out/runs.jsonl" >/dev/null || fail "--role $role: runs.jsonl に diff が出ません"
+	old_diff=$(jq -rs '.[] | select(.which == "old") | .diff' "$test_dir/$role/out/runs.jsonl")
+	new_diff=$(jq -rs '.[] | select(.which == "new") | .diff' "$test_dir/$role/out/runs.jsonl")
+	grep -qF -- '--- a/CONTRIBUTING.md' <<<"$old_diff" || fail "--role $role: 今の指示の diff に CONTRIBUTING.md が出ません"
+	grep -qxF ' 貢献の決まり（今）' <<<"$old_diff" || fail "--role $role: 今の指示の diff が baseline のバージョンから始まっていません"
+	grep -qxF ' 貢献の決まり（新）' <<<"$new_diff" || fail "--role $role: 新しい指示の diff が作業ツリーのバージョンから始まっていません"
+	grep -qxF '+エージェントの追記' <<<"$new_diff" || fail "--role $role: 書き足した行が diff に出ません"
+	grep -qF -- '--- /dev/null' <<<"$new_diff" || fail "--role $role: 足したファイルが diff に出ません"
+	if grep -qF 'tmp/draft.md' <<<"$new_diff" || grep -qF 'CLAUDE.md' <<<"$new_diff"; then fail "--role $role: tmp/ か CLAUDE.md が diff に出ています"; fi
+	# 採点の入力にも、同じ差分が節として入る
+	prompts=$(find "$test_dir/$role/log" -name 'scorer-prompt.*' | wc -l | tr -d ' ')
+	((prompts == 2)) || fail "--role $role: 採点の入力が 2 件ではありません（${prompts}）"
+	for file in "$test_dir/$role"/log/scorer-prompt.*; do
+		grep -q '作業ディレクトリの差分' "$file" || fail "--role $role: 採点の入力に差分の節がありません: $file"
+		grep -qxF '+エージェントの追記' "$file" || fail "--role $role: 採点の入力に差分の中身がありません: $file"
+	done
+	echo "PASS leader-eval self-check: --role $role は、作業ディレクトリの差分を採点の入力と runs.jsonl に残し、@KIT:…@ を今は baseline、新しいは作業ツリーで写す"
+done
+
+# 差分がないときは、空の diff を記録し、採点の入力には「変更なし」と出す
+run no-edit --role implementer --scenes implement-1 --runs 1 --only new
+[[ $code == 0 ]] || fail "差分のない評価が失敗しました（${code}）: $(cat "$test_dir/no-edit/stderr")"
+jq -e -s 'all(.[]; .diff == "")' "$test_dir/no-edit/out/runs.jsonl" >/dev/null || fail "変更がないのに diff が空ではありません"
+grep -q '（変更なし）' "$test_dir"/no-edit/log/scorer-prompt.* || fail "変更がないとき、採点の入力に「変更なし」が出ません"
+echo "PASS leader-eval self-check: 変更がないときは、空の diff を記録し、採点の入力に「変更なし」と出す"
+
+# 写せないパスは、何も流さず終了コード 2。写す元がないときは終了コード 1
+for scene in bad-outside bad-dotdot bad-absolute bad-dir bad-partial; do
+	run "kit-$scene" --role designer --scenes "$scene" --runs 1
+	expect_stop "kit-$scene" "@KIT: の範囲外（${scene}）"
+done
+run kit-missing --role designer --scenes missing-source --runs 1
+[[ $code == 1 ]] || fail "写す元がないのに終了コードが 1 ではありません（${code}）: $(cat "$test_dir/kit-missing/stderr")"
+[[ -z $(calls kit-missing) && ! -e $test_dir/kit-missing/out ]] || fail "写す元がないのに、役が流れたか結果のディレクトリができました"
+echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も流さず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
+
+# designer と implementer は claude だけで、--old-skills と --thinking を使わない
+run role-codex --role designer --scenes design-1 --runs 1 --runtime codex
+expect_stop role-codex "--role designer --runtime codex"
+run role-thinking --role implementer --scenes implement-1 --runs 1 --thinking high
+expect_stop role-thinking "--role implementer --thinking"
+run role-old-skills --role designer --scenes design-1 --runs 1 --old-skills new
+expect_stop role-old-skills "--role designer --old-skills new"
+echo "PASS leader-eval self-check: designer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"
