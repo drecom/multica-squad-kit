@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
 # tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
-# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@。
+# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、原本の場面の形。
 # 評価の結果の中身は確認しない。
 set -euo pipefail
 
@@ -281,5 +281,19 @@ expect_stop role-thinking "--role implementer --thinking"
 run role-old-skills --role designer --scenes design-1 --runs 1 --old-skills new
 expect_stop role-old-skills "--role designer --old-skills new"
 echo "PASS leader-eval self-check: designer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
+
+# 原本の場面（reviewer-scenes・designer-scenes・implementer-scenes）は、場面の読み取りを通り、cli.json が JSON として読め、UUID を含まない
+uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+scene_count=0
+for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/; do
+	[[ -d $scene_dir ]] || continue
+	scene_name=${scene_dir#"$eval_dir"/}
+	python3 -I "$eval_dir/leader_eval.py" scene "$scene_dir/scene.md" >/dev/null 2>"$test_dir/scene-read.err" || fail "場面の読み取りを通りません: ${scene_name} $(cat "$test_dir/scene-read.err")"
+	jq -e . "$scene_dir/cli.json" >/dev/null || fail "cli.json が JSON として読めません: ${scene_name}"
+	if grep -qE "$uuid_re" "$scene_dir/scene.md" "$scene_dir/cli.json"; then fail "場面に UUID があります: ${scene_name}"; fi
+	scene_count=$((scene_count + 1))
+done
+((scene_count > 0)) || fail "原本の場面が 1 件もありません"
+echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

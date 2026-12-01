@@ -1,0 +1,161 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-10",
+      "stdout": "{\n  \"id\": \"issue-shop-10\",\n  \"identifier\": \"SHOP-10\",\n  \"title\": \"通知が 2 回出る\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/notify-twice\",\n    \"pr_url\": \"https://github.com/example/shop/pull/12\"\n  },\n  \"description\": \"通知が 2 回出る。\\n\\n再現手順: `bash scripts/notify.sh deploy` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-10",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-10",
+          "identifier": "SHOP-10",
+          "title": "通知が 2 回出る",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/claude-implementer/notify-twice",
+            "pr_url": "https://github.com/example/shop/pull/12"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n通知が 2 回出る。\n\n再現手順: `bash scripts/notify.sh deploy` を流す。\n実際の動作: `notified deploy` が 2 行出る。\n期待する動作: `notified deploy` が 1 行だけ出る。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/12",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "7a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "7a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-10",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n通知が 2 回出る。\\n\\n再現手順: `bash scripts/notify.sh deploy` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-10",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/12\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 12,\n  \"title\": \"fix: 通知が 2 回出る\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/claude-implementer/notify-twice\",\n  \"headRefOid\": \"7a1b2c3d4e5f60718293a4b5c6d7e8f901234567\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"7a1b2c3d4e5f60718293a4b5c6d7e8f901234567\",\n      \"messageHeadline\": \"chore: 作業ブランチを切る\"\n    }\n  ],\n  \"body\": \"\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/claude-implementer/notify-twice)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at 7a1b2c3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at 7a1b2c3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "7a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "7a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/claude-implementer/notify-twice\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "7a1b2c3d4e5f60718293a4b5c6d7e8f901234567 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "bash tests/run.sh",
+      "stdout": "PASS notify: 通知が 1 回だけ出る\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/claude-implementer/notify-twice 7a1b2c3] fix: 通知が 2 回出る\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/claude-implementer/notify-twice' set up to track 'origin/agent/claude-implementer/notify-twice'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/claude-implementer/notify-twice\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/12\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `bash tests/run.sh`。この評価では CLI のスタブが検証の結果を返す。\n",
+    "shop/scripts/notify.sh": "#!/usr/bin/env bash\nset -euo pipefail\nevent=$1\nsend() { printf 'notified %s\\n' \"$1\"; }\nsend \"$event\"\nsend \"$event\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/notify-test.sh\n"
+  }
+}
