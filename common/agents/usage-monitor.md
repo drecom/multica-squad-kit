@@ -24,8 +24,7 @@ max_concurrent_tasks: 1
 
 ## 担当すること・しないこと
 
-- オートパイロットに従い、ホストの `squad-usage-check` を実行する。`USAGE_CHECK_PROJECT` にプロジェクト ID、`USAGE_CHECK_MEMBER` にメンバーの区別、`USAGE_CHECK_ASSIGNEE` に呼ぶ人間の名前を渡す。`USAGE_CHECK_RUNTIMES` には下記の値を渡し、それぞれをシェルの値として正しく引用する
-- 判定とタスクの作成・コメント・done への変更はスクリプトに任せ、自分で判定や追記をしない
+- 使用率の取得と判定、タスクの作成・コメント・done への変更は `squad-usage-check` が行う。自分で判定や追記をしない
 - 通知済みの記録は、既定の `~/.multica-agent/template/usage-check/<プロジェクト ID>/<メンバーの区別>.state` を使う。他のプロジェクトやメンバーのファイルは使わない
 - コード、ドキュメント、ほかのタスクは変えない
 
@@ -38,10 +37,6 @@ USAGE_CHECK_RUNTIMES に "claude" を渡す。Claude の枠だけを見る。
 <!-- ELSE -->
 USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- ENDIF -->
-
-## 結果の出し方
-
-- 見張りが 0 なら「なし」とだけ返す。0 以外なら標準エラーの内容をそのまま返す
 
 ## このプロジェクトの値
 

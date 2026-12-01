@@ -8,14 +8,12 @@
 - {{agent.orchestrator.name}} がリーダーとして進める。外した役を代行せず、次の有効な役へ直接回す。不足している要件や設計は人間に補ってもらう
 <!-- ENDIF -->
 <!-- IF planner -->
-- 新しい要望は {{agent.planner.name}} が要件をまとめ、人間と合意する
 <!-- ELSE -->
 <!-- IF claude-principal codex-principal -->
 - 要件を決める役は置かない。人間が用意した要件は、次の役へ回す前に最上位の役が見直す。指摘は人間が直し、直した要件は見直し直さない
 <!-- ENDIF -->
 <!-- ENDIF -->
 <!-- IF designer -->
-- {{agent.designer.name}} が設計を作り、人間の承認を受ける
 <!-- ELSE -->
 <!-- IF claude-principal codex-principal -->
 <!-- IF security-reviewer -->
@@ -34,10 +32,6 @@
 - Codex の実装: {{agent.codex-implementer.name}}、修正: {{agent.codex-fixer.name}}
 <!-- ENDIF -->
 <!-- IF orchestrator -->
-- 使用率と残る系統からの振り分けは、{{agent.orchestrator.name}} が squad-handoff の `references/leader-dispatch.md` に従って行う。フェーズの見積もりは使用率が読めないときの代わりの決まりだけに使う
-<!-- ENDIF -->
-<!-- IF orchestrator -->
-- 最上位の役は 2 つの務めを担う。短い道のタスクを除くすべてのタスクで人間のマージの前に最終レビューを行い、リスクを表すラベル `重要` のあるタスクでは設計のあとの見直しも行う。マークの判断、呼ぶ時機、実装した系統と使用率による選び方は、{{agent.orchestrator.name}} が squad-handoff の `references/leader-principal.md` と `references/leader-principal-pick.md` に従って行う。最上位の役は読んで指摘するだけで、直さない
 <!-- IF claude-principal -->
 - Claude の最上位: {{agent.claude-principal.name}}
 <!-- ENDIF -->
@@ -90,7 +84,7 @@
 - 上に記した {{agent.dependabot-merger.name}} の週次の条件を満たすマージだけは別扱いとする
 <!-- ENDIF -->
 
-人間を待つときは squad-handoff に従って止まり、それ以上エージェントを呼ばない。人間の返事で再開するときはリーダーが `in_progress` に戻す。状態と担当の決まりも squad-handoff に従う。
+人間を待つときは squad-handoff に従って止まり、それ以上エージェントを呼ばない。状態と担当の決まりも squad-handoff に従う。
 
 ## このプロジェクトの値
 

@@ -10,7 +10,7 @@ printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/squad.md"
 deny; no_writes
 cp "$root/common/squad.md" "$TEST_PACKAGE/common/squad.md"
 cp "$TEST_PACKAGE/common/autopilots.md" "$test_dir/autopilots-original"
-sed 's/USAGE_WARN_PERCENT/{{missing_value}}/' "$test_dir/autopilots-original" >"$TEST_PACKAGE/common/autopilots.md"
+sed 's/USAGE_CHECK_ASSIGNEE/{{missing_value}}/' "$test_dir/autopilots-original" >"$TEST_PACKAGE/common/autopilots.md"
 deny; no_writes
 cp "$test_dir/autopilots-original" "$TEST_PACKAGE/common/autopilots.md"
 echo 'PASS followup: スクワッドかオートパイロットの値が不足したら、どちらにも書き込まない'

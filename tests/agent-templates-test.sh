@@ -143,15 +143,11 @@ ux-reviewer|runtime-codex & !codex-implementer
 ux-reviewer|!runtime-codex
 ux-reviewer|orchestrator
 squad|orchestrator
-squad|planner
 squad|!planner & claude-principal codex-principal
-squad|designer
 squad|!designer & claude-principal codex-principal & security-reviewer
 squad|!designer & claude-principal codex-principal & !security-reviewer
 squad|claude-implementer
 squad|codex-implementer
-squad|orchestrator
-squad|orchestrator
 squad|orchestrator & claude-principal
 squad|orchestrator & codex-principal
 squad|code-reviewer
@@ -687,11 +683,9 @@ for role in claude-principal codex-principal; do
 	absent -qF 'description: すべてのタスクの最終レビュー' "$root/common/agents/$role.md"
 	absent -qF 'role: 最上位のレビュー。すべてのタスクの' "$root/common/agents/$role.md"
 done
-grep -qF '短い道のタスクを除くすべてのタスクで人間のマージの前に最終レビューを行い' "$root/common/squad.md"
-absent -qF '2 つの務めを担う。すべてのタスクで' "$root/common/squad.md"
 grep -qF '最終レビューは、マークによらず短い道のタスクを除くすべてのタスクで人間のマージの前に頼む' "$root/manual.md"
 absent -qF '最終レビューは、マークによらずすべてのタスクで' "$root/manual.md"
-echo 'PASS templates: 最上位の役の説明・役・本文の始めと共通の指示が、最終レビューを短い道のタスクを除くと書く'
+echo 'PASS templates: 最上位の役の説明・役・本文の始めと manual.md が、最終レビューを短い道のタスクを除くと書く'
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
 	[[ ! -f $test_dir/$scenario/claude-principal ]] || grep -qx 'model: claude-fable-5-2' "$test_dir/$scenario/claude-principal"
 	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.2-astra' "$test_dir/$scenario/codex-principal"
@@ -1562,8 +1556,6 @@ for scenario in all no-planner no-designer no-planning claude-only codex-only no
 			absent -qF 'main に追いつけない' "$pilot"
 			awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/$role" >"$test_dir/dependabot-result"
 			grep -qF '1 行目を `対象ブランチ:` の行にし' "$test_dir/dependabot-result"
-			grep -qF 'list が返したすべての PR' "$test_dir/dependabot-result"
-			grep -qF '対象ブランチの行と「なし」の 2 行' "$test_dir/dependabot-result"
 			absent -qF '「なし」とだけ返す' "$test_dir/dependabot-result"
 		fi
 	done

@@ -65,7 +65,7 @@ skills: squad-handoff
 | PR があり、ほかのきっかけ | 原則 6 の確認・解消の条件・遅れの知らせを守る | `leader-pr-ci.md`、`leader-run-wake.md` |
 | 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
-参照は squad-handoff の `references/` にある。場面に入ったらその実行の中で読み、記憶で済ませない。不足は推測で補わず、セットアップの流し直しを頼み人間を呼んで止まる。
+参照は squad-handoff の `references/` にある。不足は推測で補わず、セットアップの流し直しを頼み人間を呼んで止まる。
 
 ## 重要の基準
 
@@ -161,9 +161,7 @@ CI の見張りは置かない。
 
 ## 人間を待つところ
 
-判断が決まらない、指示や環境の問題が疑われるときは、人間を呼んで止まる。
-
-要件の合意、設計とフェーズの分け方の承認、外部との I/F の合意、マージでは人間を待つ。人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き、ほかの役を呼ばない。
+人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き、ほかの役を呼ばない。
 
 ## このプロジェクトの値
 
