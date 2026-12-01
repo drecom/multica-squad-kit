@@ -154,9 +154,13 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 97b9f89335eba98208dd3b45953d03ebe7c084ade8638a8104adddef513868b1  ./docs/usage-answer.md
 f456b5e2eb04cccce298731d214316e7b17398798521161b6f3065b45fb3e673  ./docs/usage-reduction.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
-9db343dd645a634f8a27767d3598015100a95b32839f9cc65d74741873d302a0  ./formal/check.sh
-b07991ca15d14f2b38a35e2b292bcb453fc2819e6e660d9a4fc8b04d98f4f9da  ./formal/review-round/ProceedSmoke.cfg
-83205a9f086a20a6aab698ee553508c5465d3df7ed74c0135b118d52421557ed  ./formal/review-round/ProceedSmoke.tla
+88996b1154b2cdea7023fd4a2ad1552413e46ac75f6006d10042baf580ca4f1f  ./formal/check.sh
+d814f799abffdb8f1bf30f1527b4fdecc09bdeba267f1d7011743cb809484ee1  ./formal/review-round/README.md
+67fa0b8bc501e141384e2352b14248310a2d5daa09ad894240c2d6b690c69dc3  ./formal/review-round/ReviewRound.tla
+ef20652a0101879cd4c5c97322566c67fbdebbac91ef92a0b2d57e4caa9b6b76  ./formal/review-round/broken.cfg
+0f48112727789f082d97dc446688dbb23a9f39c7b66e8275a25c4664ff3ab387  ./formal/review-round/current.cfg
+43d527f2f47bc4f370aa1f6cf92ed009f85cf22e22ebc23c250ab8abae7bbcf4  ./formal/review-round/expected.tsv
+38ba829e9020eed7d4f80e015280a21576f909f9304d5e399f5cc8e0411b58bd  ./formal/review-round/no-expiry-guard.cfg
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
 4351f40bdbf5439c51d39137f960d49a9574e6d862a7a86a7ae53ef0dd74847b  ./lib/autopilot-targets.sh

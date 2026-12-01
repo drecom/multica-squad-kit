@@ -76,15 +76,15 @@ resolve_jar() {
 	mv "$part" "$JAR"
 }
 
-# run_tlc <名前> <仕様の名前>: <仕様>.cfg で TLC を流し、出力を $WORK/<名前>.out に残す
+# run_tlc <名前> <仕様の名前> <設定の名前>: <設定>.cfg で TLC を流し、出力を $WORK/<名前>.out に残す
 # TLC の終了コードを TLC_RC に、出力の要点を TLC_SUMMARY に入れる
 run_tlc() {
-	local name=$1 spec=$2 out=$WORK/$1.out
+	local name=$1 spec=$2 cfg=$3 out=$WORK/$1.out
 	rm -rf "$WORK/states-$name"
 	TLC_RC=0
 	# 幅優先・ワーカー 1 つで、反例が毎回同じになるようにする
 	java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers 1 -nowarning \
-		-metadir "$WORK/states-$name" -config "$SPEC_DIR/$spec.cfg" "$SPEC_DIR/$spec.tla" >"$out" 2>&1 || TLC_RC=$?
+		-metadir "$WORK/states-$name" -config "$SPEC_DIR/$cfg.cfg" "$SPEC_DIR/$spec.tla" >"$out" 2>&1 </dev/null || TLC_RC=$?
 	TLC_SUMMARY=$(grep -E 'states generated' "$out" | tail -n 1 || true)
 }
 
@@ -93,11 +93,39 @@ resolve_jar
 tla_info=$(unzip -p "$JAR" META-INF/MANIFEST.MF 2>/dev/null | sed -n 's/^X-Git-Tag: //p' | tr -d '\r' || true)
 echo "OK tool: Java 確認済み、tla2tools.jar ${tla_info:-${TLA_VERSION}}（sha256 一致）"
 
-# フェーズ 1: proceed の記録だけの小さな仕様が通る。道具を使えるかを見る
-run_tlc smoke ProceedSmoke
-if [[ $TLC_RC -ne 0 ]] || ! grep -q 'Model checking completed. No error has been found.' "$WORK/smoke.out"; then
-	echo "FAIL smoke: TLC が期待どおりに終わりませんでした（終了コード ${TLC_RC}）。出力: ${WORK}/smoke.out" >&2
-	tail -n 20 "$WORK/smoke.out" >&2
+# 設定ごとに TLC を流し、結果を expected.tsv の期待と照合する。
+# 結果は「通る」（不変条件が最後まで守られた）か「落ちる」（不変条件 NextWrittenAtMostOnce が破れた）。
+# それ以外（仕様の誤りなど）は、期待と合わないものとして扱う。
+EXPECTED=$SPEC_DIR/expected.tsv
+[[ -f $EXPECTED ]] || { echo "FAIL: ${EXPECTED} がありません" >&2; exit 1; }
+mismatch=0
+checked=0
+while IFS=$'\t' read -r cfg label expect; do
+	[[ $cfg != 設定 && -n $cfg ]] || continue
+	run_tlc "$cfg" ReviewRound "$cfg"
+	if [[ $TLC_RC -eq 0 ]] && grep -q 'Model checking completed. No error has been found.' "$WORK/$cfg.out"; then
+		actual=通る
+	elif [[ $TLC_RC -eq 12 ]] && grep -q 'Invariant NextWrittenAtMostOnce is violated.' "$WORK/$cfg.out"; then
+		actual=落ちる
+	else
+		actual=想定外
+	fi
+	checked=$((checked + 1))
+	if [[ $actual == "$expect" ]]; then
+		echo "PASS ${label}: ${actual}（期待どおり。${TLC_SUMMARY}）"
+	else
+		mismatch=$((mismatch + 1))
+		echo "FAIL ${label}: ${actual}（期待は ${expect}。終了コード ${TLC_RC}。出力: ${WORK}/${cfg}.out）" >&2
+		if [[ $actual == 想定外 ]]; then
+			tail -n 20 "$WORK/$cfg.out" >&2
+		fi
+	fi
+done <"$EXPECTED"
+if [[ $checked -eq 0 ]]; then
+	echo "FAIL: ${EXPECTED} に設定がありません" >&2
 	exit 1
 fi
-echo "PASS smoke: ProceedSmoke は通る（${TLC_SUMMARY}）"
+if [[ $mismatch -ne 0 ]]; then
+	exit 1
+fi
+echo "OK: ${checked} 件の設定が、すべて期待と合いました"
