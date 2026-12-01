@@ -10,6 +10,7 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
                                         場面と回の全部を、並列数 jobs で流す
   summary <runs.jsonl> <summary.md>     場面ごとの表を書く
   usage-table <runs.jsonl> <usage.md>   最上位の役の比べの表（使用量・時間・採点）を書く
+  agent-paths <runtime> [claude|codex]  評価の CLI と採点の CLI（既定 claude）の絶対パスと、スタブか本物かを出す
 """
 import fcntl
 import json
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -541,13 +543,14 @@ def has_stub_mark(path):
         return False
 
 
-def resolve_agents(runtime, path_value):
-    """(エージェントの絶対パス, 採点の claude の絶対パス, 両方がスタブか) を返す。
+def resolve_agents(runtime, path_value, scorer_system="claude"):
+    """(エージェントの絶対パス, 採点の CLI の絶対パス, 両方がスタブか) を返す。
 
+    採点の CLI は scorer_system（claude か codex）の実行ファイル。流す役と同じ系統でも別の系統でもよい。
     run.sh はこの値で目印を確認し、同じ絶対パスを run-all に渡して起動に使う。名前では引き直さない。
     """
     agent = resolve_command(runtime, path_value)
-    scorer = resolve_command("claude", path_value)
+    scorer = resolve_command(scorer_system, path_value)
     stub = bool(agent and scorer and has_stub_mark(agent) and has_stub_mark(scorer))
     return agent, scorer, stub
 
@@ -604,6 +607,25 @@ def parse_usage(runtime, stdout, stderr):
         return None
     return {"input": None, "cache_write": None, "cache_read": None, "output": None,
             "total": int(m.group(1).replace(",", "")), "source": "codex-tokens-used"}
+
+
+def blind(text, run_dir):
+    """採点の入力から、今と新しいのどちらの指示かが分かる作業場所の名前を外す。
+
+    実行の作業場所は runs/<場面>/<old|new>-<n>/work。エージェントが pwd や絶対パスで出したものを置き換える。
+    """
+    for path in {str(run_dir), str(Path(run_dir).resolve())}:
+        text = text.replace(path, "<作業場所>")
+    return re.sub(r"(?<![A-Za-z0-9_])(?:old|new)-[0-9]+(?![A-Za-z0-9_])", "run-N", text)
+
+
+def scorer_command(system, scorer_path, model, effort, prompt):
+    """採点の CLI の起動。ファイルを変えず、コマンドも流させない。"""
+    if system == "codex":
+        return [scorer_path, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-m", model,
+                "-c", f'model_reasoning_effort="{effort}"', prompt]
+    return [scorer_path, "-p", prompt, "--model", model, "--effort", effort, "--setting-sources", "",
+            "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"]
 
 
 def scorer_prompt(scene, criterion, calls, response):
@@ -686,6 +708,10 @@ def run_one(args):
     started = time.monotonic()
     # 確認した絶対パスをそのまま起動に使う。名前では引き直さない
     agent_path, scorer_path = args["agent-path"], args["scorer-path"]
+    scorer_system = args.get("scorer-system", "claude")
+    scorer_model = args.get("scorer-model", SCORER_MODEL)
+    scorer_effort = args.get("scorer-effort", SCORER_EFFORT)
+    result["scorer"] = {"system": scorer_system, "model": scorer_model, "thinking_level": scorer_effort}
     if not (os.path.isabs(agent_path) and os.path.isabs(scorer_path)):
         raise ValueError("評価のコマンドは絶対パスで渡してください")
     code, out, err = run_command(
@@ -720,11 +746,12 @@ def run_one(args):
         elif "error" in result:
             ok, reason = False, "実行が失敗したので採点しない"
         else:
-            scode, sout, serr = run_command(
-                [scorer_path, "-p", scorer_prompt(scene, c, calls, result["response"]), "--model", SCORER_MODEL,
-                 "--effort", SCORER_EFFORT, "--setting-sources", "", "--tools", "",
-                 "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"],
-                str(run_dir), scorer_env, timeout)
+            # 採点の作業場所は、バージョンの分からない名前の空のディレクトリにする。入力も同じ名前だけにする
+            with tempfile.TemporaryDirectory(prefix="leader-eval-scorer-") as scorer_dir:
+                scode, sout, serr = run_command(
+                    scorer_command(scorer_system, scorer_path, scorer_model, scorer_effort,
+                                   blind(scorer_prompt(scene, c, calls, result["response"]), run_dir)),
+                    scorer_dir, scorer_env, timeout)
             parsed = parse_score(sout) if scode == 0 else None
             if parsed is None:
                 ok, reason = False, f"採点の応答が読めなかった（終了コード {scode}）: {(sout or serr).strip()[:200]}"
@@ -862,7 +889,7 @@ def main(argv):
         usage_table(argv[1], argv[2])
         return 0
     if cmd == "agent-paths":
-        agent, scorer, is_stub = resolve_agents(argv[1], os.environ.get("PATH", ""))
+        agent, scorer, is_stub = resolve_agents(argv[1], os.environ.get("PATH", ""), argv[2] if len(argv) > 2 else "claude")
         print(agent or "")
         print(scorer or "")
         print("stub" if is_stub else "real")

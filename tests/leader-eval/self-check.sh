@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
+# tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
+# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限。評価の結果の中身は確認しない。
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+eval_dir="$root/tests/leader-eval"
+mkdir -p "$root/tmp"
+test_dir=$(mktemp -d "$root/tmp/leader-eval-self-check.XXXXXX")
+trap 'rm -rf -- "$test_dir"' EXIT
+
+fail() {
+	echo "FAIL leader-eval self-check: $*" >&2
+	exit 1
+}
+
+# --- スタブの claude と codex ---
+# 流す役と採点の役を、引数の [leader-eval-scorer] で見分け、呼ばれた系統・モデル・思考の深さ・作業ディレクトリを残す。
+# 流す役は、自分の作業ディレクトリのパス（今と新しいのどちらかが分かる名前を含む）を返答に出す。
+stub_bin="$test_dir/stub-bin"
+mkdir -p "$stub_bin"
+cat >"$stub_bin/claude" <<'EOF2'
+#!/usr/bin/env bash
+# LEADER_EVAL_STUB_AGENT: run.sh は、この目印があるスタブのときだけ祖先の確認を飛ばせる
+model= effort= prev=
+for arg in "$@"; do
+	case $prev in --model) model=$arg ;; --effort) effort=$arg ;; esac
+	prev=$arg
+done
+case "$*" in
+*"[leader-eval-scorer]"*)
+	n=$(mktemp "$STUB_LOG_DIR/scorer-prompt.XXXXXX")
+	printf '%s' "$2" >"$n"
+	echo "scorer claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+	echo '{"pass": true, "reason": "スタブ"}'
+	exit 0
+	;;
+esac
+echo "leader claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+python3 -I -c 'import json, os; print(json.dumps({"type": "result", "is_error": False, "permission_denials": [], "result": "作業場所: " + os.getcwd()}, ensure_ascii=False))'
+EOF2
+cat >"$stub_bin/codex" <<'EOF2'
+#!/usr/bin/env bash
+# LEADER_EVAL_STUB_AGENT: run.sh は、この目印があるスタブのときだけ祖先の確認を飛ばせる
+model= effort= prev= prompt=
+for arg in "$@"; do
+	case $prev in -m) model=$arg ;; -c) effort=${arg#model_reasoning_effort=}; effort=${effort//\"/} ;; esac
+	prev=$arg
+	prompt=$arg
+done
+[[ $1 == exec ]] || exit 4
+case "$prompt" in
+*"[leader-eval-scorer]"*)
+	n=$(mktemp "$STUB_LOG_DIR/scorer-prompt.XXXXXX")
+	printf '%s' "$prompt" >"$n"
+	echo "scorer codex $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+	echo '{"pass": true, "reason": "スタブ"}'
+	exit 0
+	;;
+esac
+echo "leader codex $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+echo "作業場所: $PWD"
+EOF2
+chmod +x "$stub_bin/claude" "$stub_bin/codex"
+# テストの一時ディレクトリはリポジトリの tmp/ の下で、スタブは祖先の指示を読まない。目印のあるスタブのときだけ、祖先の確認を飛ばせる
+export LEADER_EVAL_SKIP_ANCESTOR_CHECK=1
+
+# run <名前> <run.sh の引数...>: 結果を $test_dir/<名前>/ に置き、終了コードを $code に、スタブの呼び出しを $test_dir/<名前>/log/ に残す
+run() {
+	local name=$1
+	shift
+	mkdir -p "$test_dir/$name/log"
+	code=0
+	STUB_LOG_DIR="$test_dir/$name/log" PATH="$stub_bin:$PATH" bash "$eval_dir/run.sh" --baseline HEAD --out "$test_dir/$name/out" "$@" \
+		>"$test_dir/$name/stdout" 2>"$test_dir/$name/stderr" || code=$?
+}
+calls() { # $1=名前
+	cat "$test_dir/$1/log/calls.log" 2>/dev/null || true
+}
+expect_stop() { # $1=名前 $2=ラベル。終了コード 2 で、役も採点も流れず、結果のディレクトリもできていない
+	[[ $code == 2 ]] || fail "$2: 終了コードが 2 ではありません（${code}）: $(cat "$test_dir/$1/stderr")"
+	[[ -z $(calls "$1") ]] || fail "$2: 止まったのに役か採点が流れました"
+	[[ ! -e $test_dir/$1/out ]] || fail "$2: 止まったのに結果のディレクトリができました"
+}
+codex_model=$(awk -F': ' '$1 == "model" {print $2; exit}' "$root/common/agents/codex-principal.md")
+codex_effort=$(awk -F': ' '$1 == "thinking_level" {print $2; exit}' "$root/common/agents/codex-principal.md")
+[[ -n $codex_model && -n $codex_effort ]] || fail "codex-principal.md の model と thinking_level が読めません"
+
+# --- 採点の系統 ---
+# 既定は、流す役と別の系統。モデルと思考の深さは、claude が claude-opus-5-5 の high、codex が最上位の役の front matter の値
+run default-claude --scenes 1-1 --runs 1 --only new
+[[ $code == 0 ]] || fail "既定の採点（claude で流す）が失敗しました（${code}）: $(cat "$test_dir/default-claude/stderr")"
+[[ $(calls default-claude | grep -c '^leader claude ') == 1 ]] || fail "claude で流す役が 1 回ではありません"
+calls default-claude | grep -q "^scorer codex $codex_model $codex_effort " || fail "claude で流した役の採点が、codex の最上位の役の値ではありません"
+[[ -z $(calls default-claude | grep '^scorer claude ' || true) ]] || fail "claude で流した役を claude で採点しました"
+grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/out/versions.txt" || fail "versions.txt に採点の系統が出ません"
+jq -e --arg m "$codex_model" --arg e "$codex_effort" 'all(.[]; .scorer == {"system": "codex", "model": $m, "thinking_level": $e})' -s "$test_dir/default-claude/out/runs.jsonl" >/dev/null ||
+	fail "runs.jsonl に採点の系統とモデルが出ません"
+echo "PASS leader-eval self-check: claude で流した役は、既定で codex の最上位の役のモデルで採点する"
+
+run default-codex --scenes 1-1 --runs 1 --only new --runtime codex
+[[ $code == 0 ]] || fail "既定の採点（codex で流す）が失敗しました（${code}）: $(cat "$test_dir/default-codex/stderr")"
+[[ $(calls default-codex | grep -c '^leader codex ') == 1 ]] || fail "codex で流す役が 1 回ではありません"
+calls default-codex | grep -q '^scorer claude claude-opus-5-5 high ' || fail "codex で流した役の採点が、claude-opus-5-5 の high ではありません"
+[[ -z $(calls default-codex | grep '^scorer codex ' || true) ]] || fail "codex で流した役を codex で採点しました"
+echo "PASS leader-eval self-check: codex で流した役は、既定で claude-opus-5-5 の high で採点する"
+
+# 同じ系統は、--same-scorer を渡さない限り、終了コード 2 で止まる
+run same-claude --scenes 1-1 --runs 1 --only new --scorer claude
+expect_stop same-claude "--scorer claude（流す役も claude）"
+run same-codex --scenes 1-1 --runs 1 --only new --runtime codex --scorer codex
+expect_stop same-codex "--scorer codex（流す役も codex）"
+run scorer-bad --scenes 1-1 --runs 1 --only new --scorer gemini
+expect_stop scorer-bad "--scorer gemini"
+run same-id-bad --scenes 1-1 --runs 1 --only new --scorer codex --same-scorer comment-1
+expect_stop same-id-bad "別の系統への --same-scorer"
+echo "PASS leader-eval self-check: 流す役と同じ系統の採点は、--same-scorer がなければ何も流さず終了コード 2 で止まる"
+
+# --same-scorer を渡したときだけ同じ系統で採点し、summary.md の先頭に ID と系統が出る
+run same-ok --scenes 1-1 --runs 1 --only new --same-scorer comment-approve-1
+[[ $code == 0 ]] || fail "--same-scorer の評価が失敗しました（${code}）: $(cat "$test_dir/same-ok/stderr")"
+calls same-ok | grep -q '^scorer claude claude-opus-5-5 high ' || fail "--same-scorer のとき、同じ系統の claude で採点していません"
+[[ -z $(calls same-ok | grep '^scorer codex ' || true) ]] || fail "--same-scorer のとき、別の系統でも採点しました"
+head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q '同じ系統で採点した' || fail "summary.md の先頭に同じ系統の採点が出ません"
+head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q '採点の系統: claude' || fail "summary.md の先頭に採点の系統が出ません"
+head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q 'comment-approve-1' || fail "summary.md の先頭に承認のコメントの ID が出ません"
+grep -qxF 'same-scorer: comment-approve-1' "$test_dir/same-ok/out/versions.txt" || fail "versions.txt に --same-scorer の ID が出ません"
+run same-ok-codex --scenes 1-1 --runs 1 --only new --runtime codex --scorer codex --same-scorer comment-approve-2
+[[ $code == 0 ]] || fail "--same-scorer の評価（codex）が失敗しました（${code}）: $(cat "$test_dir/same-ok-codex/stderr")"
+calls same-ok-codex | grep -q "^scorer codex $codex_model $codex_effort " || fail "--same-scorer のとき、同じ系統の codex で採点していません"
+head -n 1 "$test_dir/same-ok-codex/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統（codex）が出ません"
+echo "PASS leader-eval self-check: --same-scorer を渡したときだけ同じ系統で採点し、summary.md の先頭に ID と系統を残す"
+
+# --- 採点の入力の目隠し ---
+# 流す役は、自分の作業場所（old-N か new-N を含む）を返答に出す。採点の入力にも、採点の作業場所にも、バージョンを出さない。
+run blind --scenes 1-1 --runs 2 --jobs 2
+[[ $code == 0 ]] || fail "目隠しの確認の評価が失敗しました（${code}）: $(cat "$test_dir/blind/stderr")"
+for which in old new; do
+	calls blind | grep -Eq "^leader claude .* .*/runs/1-1/$which-[0-9]+/work\$" || fail "流す役の作業場所に $which が出ていません（確認が効いていません）"
+done
+prompts=$(find "$test_dir/blind/log" -name 'scorer-prompt.*' | wc -l | tr -d ' ')
+((prompts > 0)) || fail "採点の入力が残っていません"
+while IFS= read -r file; do
+	if grep -Eq '(^|[^A-Za-z0-9_])(old|new)-[0-9]+([^A-Za-z0-9_]|$)' "$file"; then fail "採点の入力に今か新しいかの名前が出ています: $file"; fi
+	if grep -qF "$test_dir" "$file"; then fail "採点の入力に結果のディレクトリのパスが出ています: $file"; fi
+	grep -q '作業場所' "$file" || fail "採点の入力に流す役の返答がありません（確認が効いていません）: $file"
+done < <(find "$test_dir/blind/log" -name 'scorer-prompt.*')
+if calls blind | grep '^scorer ' | grep -Eq '(old|new)-[0-9]+|leader-eval-self-check'; then fail "採点の作業ディレクトリの名前に、バージョンか結果のディレクトリが出ています"; fi
+echo "PASS leader-eval self-check: 採点の入力と作業ディレクトリに、今と新しいのどちらかが分かる名前が出ない"
+
+# --- すべての役の上限 ---
+# 19 回以上になる評価は、--over-limit がなければ、何も流さず終了コード 2 で止まる
+run limit-orchestrator --scenes 1-1,1-2,2-1 --runs 4
+expect_stop limit-orchestrator "orchestrator の 24 回"
+run limit-principal --role principal --scenes diag-1,diag-2 --runs 10
+expect_stop limit-principal "principal の 20 回"
+run limit-reviewer --role code-reviewer --scenes review-1 --runs 10
+expect_stop limit-reviewer "code-reviewer の 20 回"
+grep -q '上限' "$test_dir/limit-orchestrator/stderr" || fail "上限で止まった理由が出ません"
+# 18 回は上限の内。--over-limit を渡すと超えても流れ、summary.md の先頭に残る
+run limit-edge --scenes 1-1 --runs 9 --jobs 8
+[[ $code == 0 ]] || fail "18 回の評価が止まりました（${code}）: $(cat "$test_dir/limit-edge/stderr")"
+[[ $(calls limit-edge | grep -c '^leader ') == 18 ]] || fail "18 回の評価で役の実行が 18 回ではありません"
+run limit-over --scenes 1-1 --runs 10 --jobs 8 --over-limit comment-approve-3
+[[ $code == 0 ]] || fail "--over-limit の評価が止まりました（${code}）: $(cat "$test_dir/limit-over/stderr")"
+[[ $(calls limit-over | grep -c '^leader ') == 20 ]] || fail "--over-limit の評価で役の実行が 20 回ではありません"
+head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて流した' || fail "summary.md の先頭に上限を超えたことが出ません"
+head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q 'comment-approve-3' || fail "summary.md の先頭に承認のコメントの ID が出ません"
+grep -qxF 'over-limit: comment-approve-3' "$test_dir/limit-over/out/versions.txt" || fail "versions.txt に --over-limit の ID が出ません"
+echo "PASS leader-eval self-check: すべての役で、19 回以上は --over-limit がなければ何も流さず終了コード 2 で止まる"
+
+echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

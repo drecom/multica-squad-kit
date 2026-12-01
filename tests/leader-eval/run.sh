@@ -28,10 +28,15 @@ usage() {
                    --scenes を省くと compat-scenes の場面を流す
   --jobs N         並列数（既定: 4）
   --timeout SEC    1 回の実行の時間切れ（既定: 900）
-  --over-limit ID  --role code-reviewer の上限を超えて流すときだけ。人間が承認したコメントの ID を渡す
+  --scorer SYSTEM  採点の CLI の系統（claude か codex）。既定は --runtime と別の系統。
+                   同じ系統を指定すると終了コード 2 で止まる。モデルと思考の深さは、
+                   claude が claude-opus-5-5 の high、codex が common/agents/codex-principal.md の front matter の値
+  --same-scorer ID 採点を流す役と同じ系統にするときだけ。人間が承認したコメントの ID を渡す
+                   （承認を得ずに使わない）。ID と系統は summary.md の先頭に書く。--scorer を省くと、同じ系統になる
+  --over-limit ID  上限を超えて流すときだけ。人間が承認したコメントの ID を渡す
                    （承認を得ずに使わない）
   --out DIR        結果を置くディレクトリ（既定: ${TMPDIR:-/tmp} の下の leader-eval.XXXXXX）
-上限: --role code-reviewer は、1 回の評価で役の実行を 18 回まで（場面の数 × --runs × 流す指示の数）。超えるときは
+上限: すべての役で、1 回の評価の役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）。超えるときは
   何も流さずに終了コード 2 で止まる。上限と場面を足す条件は docs/review-eval.md の「流す回数の上限」「場面を足す条件」。
 USAGE
 }
@@ -48,7 +53,9 @@ timeout=900
 jobs=4
 out=
 over_limit=
-# --role code-reviewer の 1 回の評価で流す役の実行の上限（docs/review-eval.md の「流す回数の上限」）
+scorer=
+same_scorer=
+# 1 回の評価で流す役の実行の上限。すべての役に当てる（docs/review-eval.md の「流す回数の上限」）
 run_limit=18
 while (($#)); do
 	case $1 in
@@ -63,6 +70,8 @@ while (($#)); do
 	--jobs) jobs=${2:?}; shift 2 ;;
 	--timeout) timeout=${2:?}; shift 2 ;;
 	--over-limit) over_limit=${2:?}; shift 2 ;;
+	--scorer) scorer=${2:?}; shift 2 ;;
+	--same-scorer) same_scorer=${2:?}; shift 2 ;;
 	--out) out=${2:?}; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
@@ -85,8 +94,19 @@ if [[ $eval_role == code-reviewer ]]; then
 	[[ $old_skills == base ]] || { echo "--role code-reviewer は --old-skills を使いません" >&2; exit 2; }
 	[[ -z $thinking ]] || { echo "--role code-reviewer は --thinking を使いません（指示の front matter の値で流します）" >&2; exit 2; }
 fi
-[[ -z $over_limit || $eval_role == code-reviewer ]] || { echo "--over-limit は --role code-reviewer だけです" >&2; exit 2; }
 [[ -z $over_limit || $over_limit =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--over-limit には承認したコメントの ID を渡します" >&2; exit 2; }
+# 採点の系統は、流す役と別の系統が既定。同じ系統にするのは、人間が承認したコメントの ID を --same-scorer で渡したときだけ
+case $scorer in '' | claude | codex) ;; *) echo "--scorer は claude か codex です" >&2; exit 2 ;; esac
+[[ -z $same_scorer || $same_scorer =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--same-scorer には承認したコメントの ID を渡します" >&2; exit 2; }
+if [[ -z $scorer ]]; then
+	if [[ -n $same_scorer ]]; then scorer=$runtime; elif [[ $runtime == claude ]]; then scorer=codex; else scorer=claude; fi
+fi
+if [[ $scorer == "$runtime" && -z $same_scorer ]]; then
+	echo "採点の系統が流す役と同じ ${scorer} です。採点は別の系統で行います（--scorer を省くと別の系統になります）" >&2
+	echo "同じ系統で採点するには、人間に頼んで承認を得て、承認したコメントの ID を --same-scorer で渡します" >&2
+	exit 2
+fi
+[[ -z $same_scorer || $scorer == "$runtime" ]] || { echo "--same-scorer は、採点を流す役と同じ系統にするときだけです" >&2; exit 2; }
 [[ $runs =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ && $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--runs、--jobs、--timeout は正の整数です" >&2; exit 2; }
 helper=("python3" "-I" "-B" "$here/leader_eval.py")
 
@@ -127,7 +147,7 @@ for id in "${scene_list[@]}"; do
 	}
 done
 
-# 役の実行の回数（場面の数 × --runs × 流す指示の数）。--role code-reviewer は上限を超えるとき、何も流さずに止める。
+# 役の実行の回数（場面の数 × --runs × 流す指示の数）。すべての役で、上限を超えるとき、何も流さずに止める。
 # 本物のモデルを呼ぶ前、結果のディレクトリを作る前に数える。上限を超えて流すのは、人間が承認したときだけ
 version_count=2
 [[ -z $only ]] || version_count=1
@@ -141,7 +161,7 @@ print(count, int(count > limit))
 PY_COUNTS
 )
 read -r run_count exceeds_limit <<<"$run_counts"
-if [[ $eval_role == code-reviewer && $exceeds_limit == 1 && -z $over_limit ]]; then
+if [[ $exceeds_limit == 1 && -z $over_limit ]]; then
 	echo "役の実行が $run_count 回になり、上限の $run_limit 回を超えます。何も流しません" >&2
 	echo "--scenes か --runs か --only で $run_limit 回以内に絞ってください。超えて流すには、人間に頼んで承認を得て、承認したコメントの ID を --over-limit で渡します（docs/review-eval.md の「流す回数の上限」）" >&2
 	exit 2
@@ -158,7 +178,7 @@ out=$(cd "$out" && pwd -P)
 # 評価で起動するコマンドは、ここで 1 回だけ絶対パスに解決し、同じ値を目印の確認と起動（run-all）の両方に使う。
 # 解決は、評価の実行と同じ除外をした PATH で行う（leader_eval.py の resolve_agents）。名前では引き直さない
 # プロセス置換を read で読むと、python3 が 3 行を出す前に終わったとき、何も出さずに止まる。いったん変数に受ける
-agent_info=$(python3 -I -B "$here/leader_eval.py" agent-paths "$runtime") || { echo "評価のコマンドの解決（agent-paths）が失敗しました" >&2; exit 1; }
+agent_info=$(python3 -I -B "$here/leader_eval.py" agent-paths "$runtime" "$scorer") || { echo "評価のコマンドの解決（agent-paths）が失敗しました" >&2; exit 1; }
 {
 	IFS= read -r agent_path
 	IFS= read -r scorer_path
@@ -181,7 +201,16 @@ if [[ -z $skip_ancestor_check ]]; then
 		exit 1
 	fi
 fi
-[[ -n $agent_path && -n $scorer_path ]] || { echo "評価のコマンド（$runtime と採点の claude）が PATH にありません" >&2; exit 1; }
+[[ -n $agent_path && -n $scorer_path ]] || { echo "評価のコマンド（${runtime} と採点の ${scorer}）が PATH にありません" >&2; exit 1; }
+# 採点のモデルと思考の深さ。codex は、作業ツリーの Codex の最上位の役の front matter の値にする
+if [[ $scorer == claude ]]; then
+	scorer_model=claude-opus-5-5
+	scorer_effort=high
+else
+	scorer_model=$(template_field "$root/common/agents/codex-principal.md" model)
+	scorer_effort=$(template_field "$root/common/agents/codex-principal.md" thinking_level)
+	[[ -n $scorer_model && -n $scorer_effort ]] || { echo "common/agents/codex-principal.md の model と thinking_level が読めません" >&2; exit 1; }
+fi
 mkdir -p "$out/scenes" "$out/scene-dirs"
 for id in "${scene_list[@]}"; do
 	if [[ $eval_role == principal ]]; then
@@ -293,30 +322,40 @@ done
 	echo "old-skills: $old_skills"
 	echo "role: $eval_role"
 	echo "thinking: ${thinking:-ひな形の値}"
+	echo "scorer: $scorer $scorer_model $scorer_effort"
+	[[ -z $same_scorer ]] || echo "same-scorer: $same_scorer"
 	if [[ $eval_role == code-reviewer ]]; then
 		# 新旧で front matter のモデルが違うときに、並べて読めるようにする
 		for which in "${versions[@]}"; do
 			echo "model $which: $(jq -r '.model + " " + .thinking_level' "$out/instructions/$which/meta.json")"
 		done
-		echo "runs: $run_count 回（上限 $run_limit 回）"
-		[[ -z $over_limit ]] || echo "over-limit: $over_limit"
 	fi
+	echo "runs: $run_count 回（上限 $run_limit 回）"
+	[[ -z $over_limit ]] || echo "over-limit: $over_limit"
 } >"$out/versions.txt"
 
 ids=$(IFS=,; echo "${scene_list[*]}")
 versions_csv=$(IFS=,; echo "${versions[*]}")
 "${helper[@]}" run-all --out "$out" --scene-ids "$ids" --versions "$versions_csv" --runs "$runs" --jobs "$jobs" \
 	--scenes "$out/scene-dirs" --instructions "$out/instructions" --runtime "$runtime" --timeout "$timeout" \
-	--agent-path "$agent_path" --scorer-path "$scorer_path" --role "$eval_role"
+	--agent-path "$agent_path" --scorer-path "$scorer_path" --role "$eval_role" \
+	--scorer-system "$scorer" --scorer-model "$scorer_model" --scorer-effort "$scorer_effort"
 "${helper[@]}" summary "$out/runs.jsonl" "$out/summary.md" "$eval_role"
+# 承認を得て上限を超えたことと、同じ系統で採点したことを、結果の先頭に残す
+summary_head=()
 if [[ -n $over_limit && $exceeds_limit == 1 ]]; then
-	# 上限を超えて流したことを、結果の先頭に残す
+	summary_head+=("上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")
+fi
+if [[ -n $same_scorer ]]; then
+	summary_head+=("同じ系統で採点した: 採点の系統: ${scorer}。承認したコメントの ID: $same_scorer")
+fi
+if ((${#summary_head[@]})); then
 	{
-		echo "上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit"
+		printf '%s\n' "${summary_head[@]}"
 		echo
 		cat "$out/summary.md"
-	} >"$out/summary.over-limit.md"
-	mv "$out/summary.over-limit.md" "$out/summary.md"
+	} >"$out/summary.head.md"
+	mv "$out/summary.head.md" "$out/summary.md"
 fi
 cat "$out/summary.md"
 if [[ $eval_role == principal ]]; then
