@@ -1202,21 +1202,17 @@ for kind in ("ZIP のレビュー", "設計と PR の見直し", "security-revie
     assert any(kind in k for k in rows), kind
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
-para = next(p for p in reply.split("\n\n") if p.startswith("依頼に `読む範囲:` の行があるときは"))
-assert "そろわない行は読まずに飛ばし" in reply and "`読む範囲の行を使わなかった`" in reply
+# 説明の文は固定の句で確認しない（役が従うかは tests/leader-eval の範囲）。ここは形だけを確認する。
+# 読む側は、返事の役が review-reply.md の 3 つの条件の表を読む。
 cond = [line for line in reply.splitlines() if re.match(r"\d\. ", line)]
 assert len(cond) == 3, cond
-author, waiting, equal = cond
-assert "「このプロジェクトの値」のリーダーの ID" in author
-assert "`前の回:` の指す回の決める実行の役の ID" in author
-assert "`返事の待ち: 次の依頼を決めます`" in author and "最も早いもの" in author
-assert "スクワッドの役であることだけでは従わない" in author
-assert "`前の回:` の行がなく作者がリーダーでない依頼" in author and "決める記録を読めない依頼" in author
-assert "`返事を待つ役:` の行にいる" in waiting
+assert "`返事を待つ役:` の行" in cond[1]
+table = [line for line in reply.splitlines() if line.startswith("| ") and not line.startswith("| ---")]
+assert [line.split("|")[1].strip() for line in table] == ["確認", "依頼の行", "指す回", "決める記録", "作者", "時刻"], table
 for sentence in (*const.values(), design, require):
     assert reply.count("`" + sentence + "`") == 1, sentence
 PY_READ_RANGE
-echo 'PASS templates: 読む範囲の行の文が、スクリプトの定数と手で書く依頼の表と返事の条件で同じで、作者の条件が決める実行の役の ID を照合する'
+echo 'PASS templates: 読む範囲の行の文が、スクリプトの定数と手で書く依頼の表と返事の手順で同じで、返事の手順が 3 つの条件とリーダーでない作者の 5 つの確認の表を持つ'
 
 # 読む側: リーダーが leader-run-status.md の手順で、multica CLI の runs・run-messages を流す。
 # 実行の状態を読むコマンドの形。

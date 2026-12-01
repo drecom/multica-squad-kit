@@ -271,17 +271,37 @@ run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
 jq -se 'length == 1 and (.[0] | keys == ["hookSpecificOutput"] and
 	(.hookSpecificOutput | keys == ["additionalContext", "hookEventName"] and .hookEventName == "SessionStart"))' "$test_dir/out" >/dev/null ||
 	fail 'compact の出力は SessionStart の additionalContext だけのはず'
+# 設計の文書の「圧縮のあとに足す文」の囲みの中身と、フックの出力の additionalContext を、
+# 末尾の改行も含めて 1 バイトも違わず比べる（シェルの $(...) は末尾の改行を落とすので使わない）。
+python3 -I - "$root/docs/agent-quality.md" "$test_dir/out" <<'PY_COMPACT_EQUAL' || fail '圧縮のあとの文が設計の文書の囲みと 1 文字も違わない形でない'
+import json
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8", newline="").read().split("\n")
+in_section = in_fence = False
+body = []
+for line in lines:
+    if not in_section:
+        in_section = line == "### 圧縮のあとに足す文"
+    elif not in_fence:
+        if line.startswith("#"):
+            break
+        in_fence = line == "```text"
+    elif line == "```":
+        break
+    else:
+        body.append(line)
+else:
+    sys.exit("囲みの終わりがない")
+if not body:
+    sys.exit("設計の文書の「圧縮のあとに足す文」の囲みが読めない")
+design = "\n".join(body)
+out = json.loads(open(sys.argv[2], encoding="utf-8", newline="").read())
+actual = out["hookSpecificOutput"]["additionalContext"]
+if actual != design:
+    sys.exit("違う: 設計 %r / フック %r" % (design, actual))
+PY_COMPACT_EQUAL
 compact_context=$(jq -sr '.[0].hookSpecificOutput.additionalContext' "$test_dir/out")
-# 設計の文書の「圧縮のあとに足す文」の囲みから、文を取り出す。
-design_context=$(awk '
-	/^### 圧縮のあとに足す文$/ { in_section = 1; next }
-	in_section && /^#+ / { exit }
-	in_section && /^```text$/ { in_fence = 1; next }
-	in_section && in_fence && /^```$/ { exit }
-	in_section && in_fence { print }
-' "$root/docs/agent-quality.md")
-[[ -n $design_context ]] || fail '設計の文書の「圧縮のあとに足す文」の囲みが読めない'
-[[ $compact_context == "$design_context" ]] || fail "圧縮のあとの文が設計の文書の囲みと違う: $compact_context"
 printf '%s' "$compact_context" | python3 -c '
 import re, sys
 text = sys.stdin.read()
