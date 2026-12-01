@@ -454,7 +454,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | --- | --- | --- | --- |
 | 圧縮のあとに足す文 | `common/guard/session-start`・`tests/run-stops-test.sh`・この文書 | `compact` のときの全文が[圧縮のあとに足す文](#圧縮のあとに足す文)と同じで、ほかの `source` では何も書かないこと | 流し直した導入先の文が原本と同じであること。圧縮のあとに `Skill` を呼ばず、参照の `Read` が 1 つまでであること |
 | 圧縮の窓と利用者向けの文書 | `lib/project.sh`・`manual.md`・`docs/agent-run-stops.md`・`tests/project-runtimes-test.sh` | 上げた窓が流し直しで残り、上げていない役と新しい導入の窓が `150000` であること | 窓を上げた導入先で、長い履歴のタスクの診断が、圧縮で落ちずに結果を投稿すること |
-| 依頼の読む範囲 | `common/monitor/squad-review-next`・`leader-review-request.md`・`review-reply.md`・`tests/review-next-test-lib.sh`・`tests/agent-templates-test.sh` | 診断とレビューの依頼に行があり、修正の依頼と QA を待つ依頼の本文が変わらないこと | なし |
+| 依頼の読む範囲 | `common/monitor/squad-review-next`・`leader-review-request.md`・`review-reply.md`・`tests/review-next-test-lib.sh`・`tests/agent-templates-test.sh`・`tests/leader-eval` | 診断とレビューの依頼に行があり、修正の依頼と QA を待つ依頼の本文が変わらないこと | なし |
 
 `CHANGELOG.md` の知らせは、3 つの所をまとめて 1 回足す。
 
