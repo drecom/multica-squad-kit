@@ -110,7 +110,7 @@ reset
 ok_round
 printf '紐付け: 紐付いている pr: https://github.com/demo/project/pull/99\n' >"$test_dir/link-out"
 run round-1
-[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99' ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
+[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
 echo 'PASS review-next-decide: 紐付いていない PR は、その場の CI（見張りの役がある構成は ci-wait）とコンフリクトを確認し、止まる値ならリーダーに任せる'
 
 # 試み直しの結果で、マージの依頼に添える紐付けの依頼の行と、紐付けの失敗の段落が変わる。

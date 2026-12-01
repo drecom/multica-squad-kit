@@ -1165,6 +1165,48 @@ assert "手で `/note` を書き直さない" in saved, "保存した結果を�
 PY_REVIEW_CHECK
 echo 'PASS templates: 診断・手で書く依頼の確認・読めない制御記録の知らせの固定の行を持つ'
 
+# 読む範囲の行: 定数は squad-cli-lib にだけある。リーダーが手で書く依頼の手順は、定数の文を持たず、check が出す行を置くと書く。返事の役の手順は、定数の文を写して持つ。
+python3 - "$refs" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-review-next" <<'PY_READ_RANGE'
+import re
+import sys
+from pathlib import Path
+
+refs = Path(sys.argv[1])
+lib = Path(sys.argv[2]).read_text()
+script = Path(sys.argv[3]).read_text()
+const = {}
+for name, value in re.findall(r"^SQUAD_READ_RANGE_([A-Z_]+)='(.+)'$", lib, re.M):
+    const[name] = value
+assert set(const) == {"REVIEW", "FINAL", "DESIGN", "REQUIREMENTS", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
+for sentence in const.values():
+    assert sentence.startswith("読む範囲: ") and "\n" not in sentence
+# 定数は squad-review-next に置かない。
+assert not re.search(r"^READ_RANGE_[A-Z_]+\s*=", script, re.M), "squad-review-next に定数がある"
+assert not any(sentence in script for sentence in const.values()), "squad-review-next に定数の文がある"
+
+request_file = (refs / "leader-review-request.md").read_text()
+request = request_file.split("## 手で書く依頼の確認\n", 1)[1].split("\n## ", 1)[0]
+assert "`読む範囲:` の行" in request and "squad-review-next check" in request, "check が出す読む範囲の行を置く指示"
+assert not any(sentence in request_file for sentence in const.values()), "リーダーの手順に定数の文がある"
+assert not any(line.startswith("| ") and "`読む範囲:" in line for line in request_file.splitlines()), "リーダーの手順に読む範囲の表がある"
+
+reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
+# 説明の文は固定の句で確認しない（役が従うかは tests/leader-eval の範囲）。ここは形だけを確認する。
+# 読む側は、返事の役が review-reply.md の手順で squad-review-wait scope を流し、終了 0 のときだけ行に従う。
+# 条件・定数の文・リーダーでない作者の確認の表は、scope が持つので、ここには写さない。
+assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を流す手順がない"
+assert reply.index("`squad-review-wait scope") < reply.index("読む範囲の行を使わなかった"), "scope の前に従わない場合の書き方がある"
+follow = reply.split("`squad-review-wait scope <タスク> <依頼のコメント>`", 1)[1].split("\n\n", 1)[0]
+assert "終了コードが 0 のときだけ" in follow and "2 も含めて従わない" in follow, follow
+assert "`読む範囲の行を使わなかった`" in follow and "確認したこと" in follow, follow
+assert "読み始める前に `squad-review-wait scope" in reply, "scope を読み始める前に流す手順でない"
+assert not any(re.match(r"\d\. ", line) for line in reply.splitlines()), "返事の手順に条件の列がある"
+assert not any(line.startswith("| ") for line in reply.splitlines()), "返事の手順に確認の表がある"
+assert not any(sentence in reply for sentence in const.values()), "返事の手順に定数の文がある"
+assert "リーダーの ID" not in reply and "決める記録" not in reply, "返事の手順に scope の条件がある"
+PY_READ_RANGE
+echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は squad-review-wait scope を流して終了 0 のときだけ従うと書き、定数の文と条件を持たない'
+
 # 読む側: リーダーが leader-run-status.md の手順で、multica CLI の runs・run-messages を流す。
 # 実行の状態を読むコマンドの形。
 for phrase in 'runs <タスク> --active' '--siblings' 'run-messages' '--help'; do

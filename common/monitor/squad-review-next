@@ -1144,6 +1144,7 @@ request() {
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
+		jq -e 'index("qa")' <<<"$selected" >/dev/null || printf '%s\n' "$SQUAD_READ_RANGE_REVIEW"
 	} >"$body"
 	status=0
 	line=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
@@ -1582,7 +1583,7 @@ pick_role() {
 
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
-	local keys mentions role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
 	local -a ids=()
 	mkdir -p tmp
 	work=$(mktemp -d tmp/review-next-decide.XXXXXX) || dfail '作業のディレクトリを作れない'
@@ -1635,8 +1636,9 @@ decide() {
 		form=$(jq -r .form <<<"$res")
 		local request_lines
 		request_lines=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
-		keys='' mentions=''
+		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
+			[[ $role_key != qa ]] || has_qa=1
 			mention=$(role_mention "$roster" "$role_key") || dfail "名簿にない役: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
@@ -1655,6 +1657,11 @@ decide() {
 			printf '前の回: %s\n' "$round"
 			printf '対象の PR: %s\n' "$PR_URL"
 			jq -r '.[]' <<<"$request_lines"
+			if [[ $form == final ]]; then
+				printf '%s\n' "$SQUAD_READ_RANGE_FINAL"
+			elif ((has_qa == 0)); then
+				printf '%s\n' "$SQUAD_READ_RANGE_REVIEW"
+			fi
 		} >"$body"
 		id=$(post_request "$issue" "$round" "$body" unwatch)
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
@@ -1706,6 +1713,7 @@ decide() {
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
 			printf '対象の PR: %s\n' "$PR_URL"
+			printf '%s\n' "$SQUAD_READ_RANGE_FINAL"
 		} >"$body"
 		id=$(post_request "$issue" "$round" "$body" unwatch)
 		printf '次の依頼: 最終レビュー\n依頼: %s\n' "$id"
@@ -1827,6 +1835,7 @@ if design is not None:
 head.append(split)
 if cfg["human_design"]:
     head.append("設計を用意した人: 人間")
+head.append(cfg["read_range"] if design is None else cfg["read_range_design"])
 body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + line for line in lines] + [fence]
 text = "\n".join(body) + "\n"
 # 投稿の直前に、本文全体（囲みの中も）で効くメンションを数える。待つ役のリンクだけでなければ、何も書かない。
@@ -1898,7 +1907,8 @@ diagnose() {
 	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドの名簿を読めない'
 	mention=$(role_mention "$roster" "$role") || dgfail "名簿に ${role} がない"
 	id=$(jq -r --arg role "$role" '.roles[$role].id' <<<"$roster")
-	cfg=$(jq -c --arg mention "$mention" --arg id "$id" '. + {mention: $mention, id: $id}' <<<"$cfg")
+	cfg=$(jq -c --arg mention "$mention" --arg id "$id" --arg range "$SQUAD_READ_RANGE_DIAGNOSE" --arg range_design "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
+		'. + {mention: $mention, id: $id, read_range: $range, read_range_design: $range_design}' <<<"$cfg")
 
 	body=$(mktemp tmp/squad-review-diagnose.XXXXXX) || dgfail '本文のファイルを作れない'
 	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || { status=$?; rm -f -- "$body"; exit "$status"; }
@@ -1926,17 +1936,36 @@ diagnose() {
 	printf '依頼: %s\n' "$out"
 }
 
-# 手で書く依頼の本文が、待つ仕組みに回と読まれるかを、投稿の前に確認する。作者もコメントの並びも見ない。
-# 0 は読めて回の行がそろう（標準出力に `本文: 読める`）。1 は読めないか回の行が足りない（標準出力に `<行> 行目: <理由>` か足りない行）。
-# 2 は使い方の誤りか、ファイルを読めない（標準エラーに理由）。
+# 手で書く依頼の本文が、待つ仕組みに回と読まれるかと、読む範囲の行が合うかを、投稿の前に確認する。作者もコメントの並びも見ない。
+# 0 は読めて、回の行と読む範囲の行がそろう（標準出力に `本文: 読める`）。
+# 1 は読めないか、回の行が足りないか、読む範囲の行が合わない（標準出力に `<行> 行目: <理由>`・足りない行・置く行か消す行）。
+# 2 は使い方の誤りか、ファイルか名簿を読めない（標準エラーに理由）。
 check_body() {
-	local file=$1 code=0
+	local file=$1 code=0 out leader squad roster qa
 	if [[ ! -f $file || ! -r $file ]]; then
 		echo "本文のファイルを読めません: ${file}" >&2
 		exit 2
 	fi
-	squad_cli_control check <"$file" || code=$?
-	exit "$code"
+	out=$(squad_cli_control check <"$file") || code=$?
+	if ((code != 0)); then
+		printf '%s\n' "$out"
+		exit "$code"
+	fi
+	# 読む範囲の行は、QA を待つかで要るかが変わる。QA は、呼び出したリーダーのスクワッドの名簿で見分ける。
+	leader=${MULTICA_AGENT_ID:-}
+	if [[ -z $leader ]]; then
+		echo 'MULTICA_AGENT_ID がないため、スクワッドの名簿を読めません' >&2
+		exit 2
+	fi
+	squad=$(squad_cli_squad_for_leader "$leader") || exit 2
+	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
+	qa=$(jq -c '[.roles.qa.id // empty]' <<<"$roster") || exit 2
+	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
+	if ((code != 0)); then
+		printf '%s\n' "$out"
+		exit "$code"
+	fi
+	echo '本文: 読める'
 }
 
 case ${1:-} in

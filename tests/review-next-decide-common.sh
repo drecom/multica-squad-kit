@@ -341,8 +341,10 @@ ok_round() { # 回 round-1 に、全員が ✅ で返る。最上位の役の選
 	all_ok round-1 "$sha" code-reviewer qa
 	set_principal_pick claude-principal
 }
+# 最終レビューの依頼の読む範囲の行。スクリプトの定数と同じ文を、制御行の最後に 1 回置く。
+read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 final_request_body() { # 範囲 [役]
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n%s\n前の回: round-1\n対象の PR: %s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 # PR の本文を決める。gh pr view --json body の応答の body になる。
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }

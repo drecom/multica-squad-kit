@@ -188,4 +188,25 @@ expect_no_comment
 grep -qF 'コメントを読めない' "$test_dir/err"
 echo 'PASS review-next: コメントを読めないときと範囲の行が不正なときは、見張りを入れる前に失敗する'
 
+# ---- 読む範囲の行。E2E（qa）を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く。含む依頼（E2E だけ・レビューと E2E の併頼）は、行がない前の本文のままにする。
+reset
+set_files src/run.sh
+run
+expect_request code-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 1 ]] || fail '読む範囲の行が 1 回でない'
+[[ $(jq -rs '.[0].body | rtrimstr("\n") | split("\n") | last' "$test_dir/posted.jsonl") == "$read_range_review" ]] || fail '読む範囲の行が最後にない'
+# E2E だけの依頼（名簿に qa だけ）と、レビューと E2E の併頼。
+reset
+set_roster orchestrator qa
+set_files README.md
+run
+expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail 'E2E だけの依頼に読む範囲の行がある'
+reset
+set_files web/run.tsx
+run
+expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail '併頼に読む範囲の行がある'
+echo 'PASS review-next: 読む範囲の行は、E2E を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く'
+
 assert_no_rejected_calls

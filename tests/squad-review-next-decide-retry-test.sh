@@ -33,7 +33,7 @@ jq 'map(if .id == "final-1" then .content += "\nレビューの回: 初回" else
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result final-1 claude-principal ✅ "$old" なし
 run final-1
-expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url")" final-1
+expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
 echo 'PASS review-next-decide: 頼み直しのレビューの回は通常の依頼にだけ写し、元の行がなければ置かない'
 # 頼み直しでも、前の回の列挙の行を PR の行の後ろに、同じ順で写す。
 reset
@@ -46,6 +46,32 @@ run round-1
 expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
+# E2E（qa）を含まない頼み直しには、読む範囲の行を最後に 1 回置く。前の回の行（レビューの回・列挙）のあとに置き、E2E を含む頼み直しと最終レビューの頼み直しには置かない。
+read_range='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+reset
+base_round
+result round-1 code-reviewer ✅ "$old" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer'
+reset
+base_round
+jq 'map(if .id == "round-1" then .content += "\nレビューの回: 再確認\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+mv "$test_dir/comments.new" "$test_dir/comments.json"
+result round-1 code-reviewer ✅ "$old" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: code-reviewer\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+# E2E だけの頼み直しと、レビューと E2E の併頼の頼み直し（上の 2 つの役が合わない例）には置かない。
+[[ $(posted_body | grep -c '^読む範囲:') == 1 ]] || fail '読む範囲の行が 1 回でない'
+reset
+base_round
+result round-1 code-reviewer ✅ "$old" なし
+result round-1 qa ✅ "$old" なし
+run round-1
+[[ $(posted_body | grep -c '^読む範囲:') == 0 ]] || fail "E2E を含む頼み直しに読む範囲の行がある: $(posted_body)"
+echo 'PASS review-next-decide: E2E を含まない頼み直しにだけ、読む範囲の行を前の回の行のあとに 1 回置く'
 # 先頭のコミットの一部（7 文字以上の前方一致）は合う。大文字でも合う。
 reset
 ok_round
