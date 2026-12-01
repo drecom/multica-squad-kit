@@ -315,6 +315,7 @@ prepare_project_issues() {
 			queue_project_issue dependabot-filter "$targets" "$host_owner_id" "$repo"
 		fi
 		queue_project_issue repository-rules "$targets" "$squad_id" "$repo"
+		queue_project_issue verify-draft "$targets" "$squad_id" "$repo"
 	done < <(jq -r '.[].repository' <<<"$selected_repositories")
 	queue_project_issue project-instructions '["project"]' "$host_owner_id"
 	queue_project_issue squad-trial '["project"]' "$host_owner_id"

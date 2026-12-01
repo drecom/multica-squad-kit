@@ -122,10 +122,10 @@ seed() {
 assert_count() { [[ $(jq length "$TEST_DB/issues.json") == "$1" ]]; }
 
 new_case definitions
-[[ $(jq length common/setup-issues.json) == 10 ]]
+[[ $(jq length common/setup-issues.json) == 11 ]]
 while IFS= read -r kind; do
  assignee=actor
- case $kind in repository-rules) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
+ case $kind in repository-rules|verify-draft) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
  run "$kind" '["対象の名前"]' "$assignee" example/repo
  jq -e --arg kind "$kind" --arg assignee "$assignee" '
  .[-1] | .metadata.squad_kit_task==$kind and (.metadata.squad_kit_targets|type=="string") and
@@ -133,21 +133,26 @@ while IFS= read -r kind; do
  .metadata.repository=="example/repo" and (.labels|length)==1 and
  (.description|contains("/blob/v9.8.7/manual.md#")) and
  ([.title,.description]|all(.[]; contains("{{")|not)) and
- (if $kind=="repository-rules" then .status=="backlog" and (.description|contains("二つのタスクを終えてから")) else .status=="todo" end)
+ (if $kind=="repository-rules" then .status=="backlog" and (.description|contains("二つのタスクを終えてから"))
+  elif $kind=="verify-draft" then .status=="backlog" and .labels[0].id=="instructions" and
+   (.description|contains("/blob/v9.8.7/manual.md#検証の手順の下書きを写す"))
+  else .status=="todo" end)
  ' "$TEST_DB/issues.json" >/dev/null
 done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 9 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 11 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 new_case rerun
 run repository-rules '["example/repo"]' squad-a example/repo
+run verify-draft '["example/repo"]' squad-a example/repo
 run project-instructions '["project"]' actor
 before=$(cat "$TEST_DB/issues.json")
 : >"$TEST_DB/writes"
 run repository-rules '["example/repo"]' squad-a example/repo
 run project-instructions '["project"]' actor
+run verify-draft '["example/repo"]' squad-a example/repo
 [[ ! -s $TEST_DB/writes && $(cat "$TEST_DB/issues.json") == "$before" ]]
 jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
 echo 'PASS setup issues: 同じ対象の再実行では作成・更新せず、既存の identifier を返す'

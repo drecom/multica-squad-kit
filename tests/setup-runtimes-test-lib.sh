@@ -113,7 +113,9 @@ STUB
   assert_no_rejected_calls
   grep -q '^✔ ' "$scenario_dir/out"
   grep -qF '  ✖ スクワッドの動きを試す  タスクを作れませんでした。' "$scenario_dir/out"
-  jq -e '.issues|length==3' "$scenario_dir/db.json" >/dev/null
+  jq -e '. as $db | .issues | length==4 and
+   any(.[]; .metadata.squad_kit_task=="verify-draft" and .metadata.repository=="example/project" and
+    .assignee_id==$db.squads[0].id and .status=="backlog")' "$scenario_dir/db.json" >/dev/null
   rm "$scenario_dir/fail-issue"
  else
  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
@@ -193,17 +195,18 @@ assert display.count('\n  ✔ ') == 6 + len(roles) + 1 + len(db['autopilots']) +
 assert '\n  ! ' not in display and '記録なし' not in display
 assert display.index('\n  ✔ ') < display.index('✔ トリガー') < display.index('\n  + ')
 issues = {i['metadata']['squad_kit_task']: i for i in db['issues']}
-assert set(issues) == {'dependabot-filter', 'repository-rules', 'project-instructions', 'squad-trial'}
+assert set(issues) == {'dependabot-filter', 'repository-rules', 'verify-draft', 'project-instructions', 'squad-trial'}
 for kind, issue in issues.items():
+    squad_task = kind in ('repository-rules', 'verify-draft')
     assert issue['project_id'] == db['projects'][0]['id']
-    assert issue['assignee_id'] == (db['squads'][0]['id'] if kind == 'repository-rules' else 'member-a')
-    assert issue['status'] == ('backlog' if kind == 'repository-rules' else 'todo')
+    assert issue['assignee_id'] == (db['squads'][0]['id'] if squad_task else 'member-a')
+    assert issue['status'] == ('backlog' if squad_task else 'todo')
     assert issue['labels'] and '/manual.md#' in issue['description']
 calls = [json.loads(line) for line in (scenario / 'calls.jsonl').read_text().splitlines()]
 first_issue = next(n for n, call in enumerate(calls) if call[:2] == ['issue', 'create'])
 last_registration = max(n for n, call in enumerate(calls) if call[:2] == ['agent', 'update'] or call[:2] == ['autopilot', 'trigger-add'])
 assert first_issue > last_registration
-assert (scenario / 'out').read_text().count('\n  + ') == 4
+assert (scenario / 'out').read_text().count('\n  + ') == 5
 assert '✖' not in (scenario / 'out').read_text()
 pilot = next(a for a in db['autopilots'] if a['assignee_id'] == agents['usage-monitor']['id'])
 value = re.search(r'USAGE_CHECK_RUNTIMES に "([^"]+)"', pilot['description'])[1]
@@ -248,7 +251,7 @@ import sys
 from pathlib import Path
 scenario = Path(sys.argv[1])
 assert json.loads((scenario / 'first-db.json').read_text()) == json.loads((scenario / 'db.json').read_text())
-assert (scenario / 'out').read_text().count('\n  · ') == 4
+assert (scenario / 'out').read_text().count('\n  · ') == 5
 PY
  ! jq -es 'any(.[]; .[1]=="create" or .[1]=="update" or .[1]=="import" or .[1]=="trigger-add" or .[0:3]==["agent","env","set"] or .[0:3]==["agent","skills","set"] or .[0:3]==["squad","member","add"])' "$scenario_dir/calls.jsonl" >/dev/null
  jq -e --arg words "$runtime_words" '.runtimes==($words|split(" ")) and .excluded_roles==[]' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >/dev/null
@@ -257,8 +260,8 @@ PY
  if [[ $selected == both && $runtime_part != main ]]; then
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  [[ $(grep -c '^  + ' "$scenario_dir/out") == 1 && $(grep -c '^  · ' "$scenario_dir/out") == 3 ]]
-  jq -e '.issues|length==4' "$scenario_dir/db.json" >/dev/null
+  [[ $(grep -c '^  + ' "$scenario_dir/out") == 1 && $(grep -c '^  · ' "$scenario_dir/out") == 4 ]]
+  jq -e '.issues|length==5' "$scenario_dir/db.json" >/dev/null
  fi
  # 登録されたオートパイロットの選択を、実際に配置した見張りへ渡す。
  if [[ $runtime_part != issues ]]; then
