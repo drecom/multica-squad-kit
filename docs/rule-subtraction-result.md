@@ -90,7 +90,7 @@
 | A48 | `common/squad.md` | 人間を待つところ（待つ場面） | 5 | 文で残す | 人間を待つ場面の一覧が、止まる判断を変える | - |
 | A49 | `common/squad.md` | 人間を待つところ（止まり方と再開） | 3 | 消す | 防いだ失敗の記録がない。重なる先: S05、S09 | - |
 | A50 | `common/autopilots.md` | 題と冒頭（登録の数と対象の絞り込み） | 2 | 仕組みへ移す | `lib/autopilot-targets.sh`、`lib/autopilots.sh` | `tests/autopilot-targets-test.sh`（対象の絞り込みと登録の数） |
-| A51 | `common/autopilots.md` | 題と冒頭（既存の担当と外した分、登録先と指示） | 2 | 仕組みへ移す | `lib/autopilots.sh` | `tests/autopilot-targets-registration-test.sh`（既存の担当と登録先の照合） |
+| A51 | `common/autopilots.md` | 題と冒頭（既存の担当と外した分、登録先と指示） | 2 | 仕組みへ移す | `lib/autopilots.sh` | `tests/autopilot-targets-registration-test.sh`（外した分の一時停止）、`tests/project-followup-test.sh`（別の人の担当を上書きしない） |
 | A52 | `common/autopilots.md` | Webhook のトリガーの用意 | 2 | 仕組みへ移す | `lib/webhooks.sh` | `tests/webhooks-test.sh`（Webhook のトリガーの用意） |
 | A53 | `common/autopilots.md` | Webhook を使うときのイベントフィルター | 5 | 文で残す | フィルターの設定を人間が行う範囲を示す | - |
 | A54 | `common/autopilots.md` | 脆弱性チェックの指示（冒頭と最初の書き込み） | 1 | 文で残す（守る手順） | 最初の書き込み先を、対象リポジトリの metadata に限る | - |
@@ -112,7 +112,7 @@
 | A70 | `common/autopilots.md` | Dependabot の確認の指示（手順 3） | 5 | 文で残す | リリースノートと差分の懸念を読む範囲が、マージの判断を変える | - |
 | A71 | `common/autopilots.md` | Dependabot の確認の指示（手順 4） | 5 | 文で残す | 懸念のある PR を人間に回す本文の書き方を変える | - |
 | A72 | `common/autopilots.md` | Dependabot の確認の指示（手順 5） | 5 | 文で残す | 候補を進める順と、advance に渡す値を変える | - |
-| A73a | `common/autopilots.md` | 手順 5 の戻りごとの扱い（待ちの上限と呼び直しの間隔） | 2 | 仕組みへ移す | `common/monitor/squad-dependabot-merge` | `tests/squad-dependabot-merge-advance-ci-wait-test.sh`（CI の待ちの上限）、`tests/squad-dependabot-merge-advance-request-test.sh`（反映の待ちの上限） |
+| A73a | `common/autopilots.md` | 手順 5 の戻りごとの扱い（待ちの上限と呼び直しの間隔） | 2 | 仕組みへ移す | `common/monitor/squad-dependabot-merge` | `tests/squad-dependabot-merge-advance-ci-wait-test.sh`（CI の待ちの上限）、`tests/squad-dependabot-merge-advance-retry-test.sh`（反映の待ちの上限）、`tests/squad-dependabot-merge-advance-retry-limit-test.sh`（頼み直しの回数） |
 | A73b | `common/autopilots.md` | 手順 5 の戻りごとの扱い（戻りごとの対応） | 5 | 文で残す | 戻りごとに PR へ書くか人間に回すかが、結果を変える | - |
 | A74 | `common/autopilots.md` | Dependabot の確認の指示（手順 6） | 5 | 文で残す | 締め切りを超えたときに来週へ回す書き方を変える | - |
 | A75 | `common/autopilots.md` | Dependabot の確認の指示（手順 7） | 5 | 文で残す | 最終結果を書く PR と、重ね書きをしない範囲を変える | - |
@@ -633,7 +633,8 @@
 | --- | --- | --- | --- | --- |
 | 1 周目 | `7d539fc` | 2,475 | 2,094 | 1,302 |
 | 開始 | `097c4f3` | 2,475 | 2,100 | 1,302 |
+| 引いた後 | `c770c62` | 2,402 | 2,100 | 1,302 |
 
 共通スキルの開始は、対応表の元のコミットより 6 行多い。main の変更が `references/review-reply.md` に足した行である。
 
-引いた後と足した後の行数は、引くフェーズと足すフェーズで足す。役の指示と共通スキルは、引いた後も足した後も 1 周目の行数を下回らせる。文書は増えてよい。
+引いた後の行は、引くフェーズが進むたびに数え直す。今の行は、役の指示を引くフェーズ（フェーズ 6）までを含む。足した後の行は、足すフェーズで足す。役の指示と共通スキルは、引いた後も足した後も 1 周目の行数を下回らせる。
