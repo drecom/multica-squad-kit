@@ -422,9 +422,10 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `manual.md` | 手数の上限の節のあとに、圧縮の窓を上げられることと、上げた値が流し直しで残ることを書く |
 | `docs/agent-run-stops.md` | 「値の付け外し」の人が上げた値を残す決まりに、圧縮の窓も同じ決まりであることを 1 文足す |
 | `CHANGELOG.md` | `## 次のバージョン` の節に、[この変更の知らせ](#圧縮のあとの文と窓の知らせ)を足す |
-| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA を待つ依頼（レビューと QA を同じ依頼で待つ依頼も含む）には置かない |
-| `common/skills/squad-handoff/references/leader-review-request.md` | 「手で書く依頼の確認」に、手で書く依頼の種類ごとの `読む範囲:` の文の表を置き、手で書くときに写すことを書く。ほかの手順は、今のとおりこの節を指す |
-| `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行に従う条件（リーダーの依頼に従うことと、リーダーでない作者の確認を含む）と、合わない行を飛ばすことを書く。条件は [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)にそろえる |
+| `common/monitor/squad-cli-lib` | [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数を置き、今の `parse`・`recognize`・`waited`・`round_kind` を使う読み方 `scope` を足す。読み方 `check` は変えない |
+| `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に `squad-cli-lib` の定数の行を置き、修正の依頼と QA を待つ依頼（レビューと QA を同じ依頼で待つ依頼も含む）には置かない。`check` に、[review-next-step.md の手で書く依頼の確認](review-next-step.md#手で書く依頼の確認)の読む範囲の行の確認を足す |
+| `common/monitor/squad-review-wait` | 読むだけの入口 `scope` を足す。[review-next-step.md の読む範囲の行に従うかの確認](review-next-step.md#読む範囲の行に従うかの確認)のとおりに判定する |
+| `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行があるとき `squad-review-wait scope` を流し、終了 0 のときだけ従い、ほかは行を飛ばすことを書く。条件と定数は写さない |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
 | `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しで、キットが試しで書いた値と一致する `--agents` と `--advisor` だけを外し、人の値を残す |
 | `lib/project.sh` | 流し直しで、試しで有効にした TODO の道具とアドバイザーの変数を外す |
@@ -454,7 +455,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | --- | --- | --- | --- |
 | 圧縮のあとに足す文 | `common/guard/session-start`・`tests/run-stops-test.sh`・この文書 | `compact` のときの全文が[圧縮のあとに足す文](#圧縮のあとに足す文)と同じで、ほかの `source` では何も書かないこと | 流し直した導入先の文が原本と同じであること。圧縮のあとに `Skill` を呼ばず、参照の `Read` が 1 つまでであること |
 | 圧縮の窓と利用者向けの文書 | `lib/project.sh`・`manual.md`・`docs/agent-run-stops.md`・`tests/project-runtimes-test.sh` | 上げた窓が流し直しで残り、上げていない役と新しい導入の窓が `150000` であること | 窓を上げた導入先で、長い履歴のタスクの診断が、圧縮で落ちずに結果を投稿すること |
-| 依頼の読む範囲 | `common/monitor/squad-review-next`・`leader-review-request.md`・`review-reply.md`・`tests/review-next-test-lib.sh`・`tests/agent-templates-test.sh`・`tests/leader-eval` | 診断とレビューの依頼に行があり、修正の依頼と QA を待つ依頼の本文が変わらないこと | なし |
+| 依頼の読む範囲 | `common/monitor/squad-cli-lib`・`common/monitor/squad-review-next`・`common/monitor/squad-review-wait`・`review-reply.md`・`tests/review-next-test-lib.sh`・`tests/squad-review-next-check-test.sh`・`tests/squad-review-wait-scope-test.sh`（新しく置き、`tests/test-weights` に重みを足す）・`tests/agent-templates-test.sh`・`tests/leader-eval` | 診断とレビューの依頼に行があり、修正の依頼と QA を待つ依頼の本文が変わらないこと。`check` が行の有無と文を確認、`scope` が[従うかの確認](review-next-step.md#読む範囲の行に従うかの確認)のとおりに終了すること | なし |
 
 `CHANGELOG.md` の知らせは、3 つの所をまとめて 1 回足す。
 
@@ -555,7 +556,7 @@ custom_args と custom_env は、役の次の実行から効く。デーモン�
 
 - Claude の役の会話が圧縮されたあとに足す文を替えた。作業の途中なら作業を続けさせ、スキルの呼び直しを頼まず、読み直す参照を今の場面の 1 つまでにする。同じホストのすべてのプロジェクトの Claude の役に効く
 - Claude のモデルの役の圧縮の窓（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`）は、人が `150000` より大きくした値が流し直しで残る。上げ方は [manual.md の圧縮の窓](manual.md#圧縮の窓)にある
-- 診断とレビューの依頼に `読む範囲:` の行が付き、タスクと PR のコメントを全部は読ませない。役は、リーダーか決める実行の役が書き、自分を待つ依頼の行だけに従う。修正の依頼と、QA を待つ依頼は変わらない
+- 診断とレビューの依頼に `読む範囲:` の行が付き、タスクと PR のコメントを全部は読ませない。役は、リーダーか決める実行の役が書き、自分を待つ依頼の行だと `squad-review-wait scope` で確認したときだけ従う。修正の依頼と、QA を待つ依頼は変わらない
 ```
 
 ## テストと実機の確認
