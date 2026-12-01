@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-check-test.sh で実行する。
 # squad-review-next check が、設計（docs/review-next-step.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
-# 回の行に誤りがある本文、引数とファイルの誤り、check を通った本文を回として読む status と report を見る。
+# 回の行に誤りがある本文、読む範囲の行が合わない本文、引数とファイルと名簿の誤り、check を通った本文を回として読む status と report を見る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -11,13 +11,21 @@ next="$root/common/monitor/squad-review-next"
 body_file="$test_dir/body.md"
 role_line="返事を待つ役: [@review](mention://agent/$a) [@qa](mention://agent/$b)"
 
-# check を流し、終了コードを code、標準出力を out、標準エラーを err に置く。何も書かない（multica を呼ばない）ことも見る。
+# 呼び出したリーダー（orchestrator）のスクワッドの名簿で QA を見分けるので、名簿の見本を置く。
+jq '.[0].name = "demo-test"' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+fixture squad-member-list | jq --arg a "$a" --arg b "$b" '. as $base | [$a, $b] | map($base + {member_id: ., member_type: "agent"})' >"$test_dir/members.json"
+reset_calls
+export MULTICA_AGENT_ID=orchestrator
+
+# check を流し、終了コードを code、標準出力を out、標準エラーを err に置く。何も書かない（コメントも見張りも書かず、multica は名簿を読むだけ）ことも見る。
 run_check() { # 引数（check のあとに渡すもの）
 	code=0
-	: >"$test_dir/calls.jsonl"
+	reset_calls
 	out=$(bash "$next" check "$@" 2>"$test_dir/check-err") || code=$?
 	err=$(<"$test_dir/check-err")
-	[[ ! -s $test_dir/calls.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo 'check は何も書かず、multica を呼んではいけない' >&2; exit 1; }
+	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl ]] || { echo 'check は何も書いてはいけない' >&2; exit 1; }
+	assert_jq -s 'all(.[]; (.[0] == "squad" or .[0] == "agent") and (.[1] == "list" or .[1] == "member" or .[1] == "get"))' "$test_dir/calls.jsonl" \
+		|| { echo "check は名簿を読むだけでなければならない: $(<"$test_dir/calls.jsonl")" >&2; exit 1; }
 }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -38,6 +46,70 @@ echo 'PASS review-next check: 待つ役にエージェントのメンション�
 # 依頼の種類の行がなくても、回の行がそろえば終了 0。
 expect_check 0 '本文: 読める' '種類の行がなくても読める' "$(jq -Rs . <<<"$role_line"$'\n観点: qa（テスト）')"
 echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
+
+# 読む範囲の行。QA を待たない依頼は、種類に合う定数の行が 1 つだけあれば終了 0。ないか、文が違うか、2 つあれば終了 1 で、置く行を添える。
+# 定数は squad-cli-lib にだけある。設計の見直しと要件の見直しの文は、request・decide・diagnose の test が見ないので、ここで文を固定する。
+range_design='読む範囲: タスクの本文と、設計の役が返したコメントと、設計の文書と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+range_requirements='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
+[[ $SQUAD_READ_RANGE_DESIGN == "$range_design" && $SQUAD_READ_RANGE_REQUIREMENTS == "$range_requirements" ]] || fail '設計の見直しか要件の見直しの定数が変わっている'
+for value in "$SQUAD_READ_RANGE_REVIEW" "$SQUAD_READ_RANGE_FINAL" "$SQUAD_READ_RANGE_DESIGN" "$SQUAD_READ_RANGE_REQUIREMENTS"; do
+	[[ $value == '読む範囲: '* && $value != *$'\n'* && $value != *mention://* && $value != *'返事の回:'* ]] || fail "定数が行の決まりを満たさない: $value"
+done
+plain_role="返事を待つ役: [@review](mention://agent/$a)"
+# 種類の行ごとに、合う定数と、その種類を決める行。
+kind_lines=(
+	'レビュー（観点の行）|観点: code-reviewer（テスト）|REVIEW'
+	'レビューの頼み直し|コミットが合わず頼み直す役: [@review](mention://agent/agent-a)|REVIEW'
+	'ZIP のレビュー（種類の行がない）|確認するコミット: archive.zip sha256|REVIEW'
+	'最終レビュー|見直しの種類: 最終レビュー|FINAL'
+	'設計の見直し|見直しの種類: 設計の見直し|DESIGN'
+	'設計と PR の見直し|見直しの種類: 設計と PR の見直し|DESIGN'
+	'要件の見直し|見直しの種類: 要件の見直し|REQUIREMENTS'
+)
+for entry in "${kind_lines[@]}"; do
+	IFS='|' read -r label kind_line const <<<"$entry"
+	name=SQUAD_READ_RANGE_$const
+	line=${!name}
+	base=$'確認するコミット: abc\n'"$plain_role"$'\n'"$kind_line"
+	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $line" "$label: 行がない" "$(jq -Rs . <<<"$base")"
+	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 文が違う" "$(jq -Rs . <<<"$base"$'\n読む範囲: 全部読む')"
+	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 2 つある" "$(jq -Rs . <<<"$base"$'\n'"$line"$'\n'"$line")"
+	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $line" "$label: 囲みの中の行は数えない" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
+	expect_check 0 '本文: 読める' "$label: 行が 1 つ" "$(jq -Rs . <<<"$base"$'\n'"$line")"
+	# 別の種類の定数は合わない。
+	for other in REVIEW FINAL DESIGN REQUIREMENTS; do
+		[[ $other != "$const" ]] || continue
+		other_name=SQUAD_READ_RANGE_$other
+		expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 別の種類の文（${other}）" "$(jq -Rs . <<<"$base"$'\n'"${!other_name}")"
+	done
+	# QA を待つ依頼は、行があると終了 1、なければ終了 0。
+	qa_base=$'確認するコミット: abc\n'"$role_line"$'\n'"$kind_line"
+	expect_check 0 '本文: 読める' "$label: QA を待つ依頼に行がない" "$(jq -Rs . <<<"$qa_base")"
+	expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' "$label: QA を待つ依頼に行がある" "$(jq -Rs . <<<"$qa_base"$'\n'"$line")"
+	qa_only=$'確認するコミット: abc\n返事を待つ役: [@qa](mention://agent/'"$b"$')\n'"$kind_line"
+	expect_check 0 '本文: 読める' "$label: QA だけを待つ依頼に行がない" "$(jq -Rs . <<<"$qa_only")"
+	expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' "$label: QA だけを待つ依頼に行がある" "$(jq -Rs . <<<"$qa_only"$'\n'"$line")"
+done
+# 修正の依頼・マージの依頼・診断のように、読む範囲の行を置かない種類は確認しない。
+expect_check 0 '本文: 読める' '修正の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n修正の依頼: 指摘 1')"
+expect_check 0 '本文: 読める' '診断の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n見直しの種類: 診断')"
+# 回として読めない本文は、読む範囲の行より先に、今までの理由で終了 1 になり、名簿を読まない。
+jq -j . <<<"$(jq -Rs . <<<"$plain_role"$'\n返事の回: round')" >"$body_file"
+env -u MULTICA_AGENT_ID bash "$next" check "$body_file" >"$test_dir/out" 2>"$test_dir/err" && code=0 || code=$?
+[[ $code == 1 && $(<"$test_dir/out") == '返事の回: の行がある' && ! -s $test_dir/err ]] || fail "回として読めない本文の扱いが変わった: $code $(<"$test_dir/out") $(<"$test_dir/err")"
+echo 'PASS review-next check: 読む範囲の行は、QA を待たない依頼で種類に合う定数と同じ 1 行だけを認め、QA を待つ依頼では置くと落ち、ほかの種類は見ない'
+
+# 名簿を読めないときは終了 2 で、標準エラーに理由を出し、標準出力は空にする。
+printf '%s\n観点: code-reviewer（テスト）\n' "$plain_role" >"$body_file"
+env -u MULTICA_AGENT_ID bash "$next" check "$body_file" >"$test_dir/out" 2>"$test_dir/err" && code=0 || code=$?
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "MULTICA_AGENT_ID がないとき終了 2 でない: $code $(<"$test_dir/out") $(<"$test_dir/err")"
+MULTICA_AGENT_ID=nobody bash "$next" check "$body_file" >"$test_dir/out" 2>"$test_dir/err" && code=0 || code=$?
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "リーダーのスクワッドがないとき終了 2 でない: $code $(<"$test_dir/out") $(<"$test_dir/err")"
+printf 'squad member list' >"$test_dir/fail"
+bash "$next" check "$body_file" >"$test_dir/out" 2>"$test_dir/err" && code=0 || code=$?
+rm -f "$test_dir/fail"
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "名簿を読めないとき終了 2 でない: $code $(<"$test_dir/out") $(<"$test_dir/err")"
+echo 'PASS review-next check: 名簿を読めないときは、何も出さず標準エラーに理由を出して終了 2'
 
 # 引数の誤りとファイルを読めないときは終了 2。標準出力は空で、標準エラーに理由を出す。
 expect_usage() { # 説明 引数...

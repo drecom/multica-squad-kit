@@ -1165,41 +1165,30 @@ assert "手で `/note` を書き直さない" in saved, "保存した結果を�
 PY_REVIEW_CHECK
 echo 'PASS templates: 診断・手で書く依頼の確認・読めない制御記録の知らせの固定の行を持つ'
 
-# 読む範囲の行: squad-review-next が書く文を、リーダーが手で書く依頼の表と、返事の役の条件が同じ文で持つ。
-python3 - "$refs" "$root/common/monitor/squad-review-next" <<'PY_READ_RANGE'
+# 読む範囲の行: 定数は squad-cli-lib にだけある。リーダーが手で書く依頼の手順は、定数の文を持たず、check が出す行を置くと書く。返事の役の手順は、定数の文を写して持つ。
+python3 - "$refs" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-review-next" <<'PY_READ_RANGE'
 import re
 import sys
 from pathlib import Path
 
 refs = Path(sys.argv[1])
-script = Path(sys.argv[2]).read_text()
+lib = Path(sys.argv[2]).read_text()
+script = Path(sys.argv[3]).read_text()
 const = {}
-for name, value in re.findall(r"^(READ_RANGE_[A-Z_]+)\s*=\s*['\"](.+)['\"]$", script, re.M):
+for name, value in re.findall(r"^SQUAD_READ_RANGE_([A-Z_]+)='(.+)'$", lib, re.M):
     const[name] = value
-assert set(const) == {"READ_RANGE_REVIEW", "READ_RANGE_FINAL", "READ_RANGE_DIAGNOSE", "READ_RANGE_DIAGNOSE_DESIGN"}, sorted(const)
-design = "読む範囲: タスクの本文と、設計の役が返したコメントと、設計の文書と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない"
-require = "読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない"
+assert set(const) == {"REVIEW", "FINAL", "DESIGN", "REQUIREMENTS", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
 for sentence in const.values():
     assert sentence.startswith("読む範囲: ") and "\n" not in sentence
+# 定数は squad-review-next に置かない。
+assert not re.search(r"^READ_RANGE_[A-Z_]+\s*=", script, re.M), "squad-review-next に定数がある"
+assert not any(sentence in script for sentence in const.values()), "squad-review-next に定数の文がある"
 
-request = (refs / "leader-review-request.md").read_text().split("## 手で書く依頼の確認\n", 1)[1].split("\n## ", 1)[0]
-rows = {}
-for line in request.splitlines():
-    cells = [c.strip() for c in line.strip().strip("|").split("|")]
-    if line.startswith("| ") and len(cells) == 2 and cells[1].startswith("`読む範囲:"):
-        rows[cells[0]] = cells[1].strip("`")
-expected = {
-    "レビュー": const["READ_RANGE_REVIEW"],
-    "最終レビュー": const["READ_RANGE_FINAL"],
-    "設計の見直し": design,
-    "要件の見直し": require,
-}
-assert len(rows) == len(expected), rows
-for kind, sentence in expected.items():
-    assert [v for k, v in rows.items() if k.startswith(kind)] == [sentence], kind
-assert "QA を待つ依頼には置かない" in request
-for kind in ("ZIP のレビュー", "設計と PR の見直し", "security-reviewer への見せ直し", "手で頼み直す最終レビュー"):
-    assert any(kind in k for k in rows), kind
+request_file = (refs / "leader-review-request.md").read_text()
+request = request_file.split("## 手で書く依頼の確認\n", 1)[1].split("\n## ", 1)[0]
+assert "`読む範囲:` の行" in request and "squad-review-next check" in request, "check が出す読む範囲の行を置く指示"
+assert not any(sentence in request_file for sentence in const.values()), "リーダーの手順に定数の文がある"
+assert not any(line.startswith("| ") and "`読む範囲:" in line for line in request_file.splitlines()), "リーダーの手順に読む範囲の表がある"
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
 # 説明の文は固定の句で確認しない（役が従うかは tests/leader-eval の範囲）。ここは形だけを確認する。
@@ -1211,10 +1200,10 @@ assert "リーダーの ID" in author and "`前の回:`" in author, author
 assert "`返事を待つ役:` の行" in cond[1]
 table = [line for line in reply.splitlines() if line.startswith("| ") and not line.startswith("| ---")]
 assert [line.split("|")[1].strip() for line in table] == ["確認", "依頼の行", "指す回", "決める記録", "作者", "時刻"], table
-for sentence in (*const.values(), design, require):
+for sentence in const.values():
     assert reply.count("`" + sentence + "`") == 1, sentence
 PY_READ_RANGE
-echo 'PASS templates: 読む範囲の行の文が、スクリプトの定数と手で書く依頼の表と返事の手順で同じで、返事の手順が 3 つの条件とリーダーでない作者の 5 つの確認の表を持つ'
+echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は定数の文と 3 つの条件とリーダーでない作者の 5 つの確認の表を持つ'
 
 # 読む側: リーダーが leader-run-status.md の手順で、multica CLI の runs・run-messages を流す。
 # 実行の状態を読むコマンドの形。

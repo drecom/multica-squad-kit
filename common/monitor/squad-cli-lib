@@ -2,6 +2,15 @@
 # multica-squad-kit-managed
 # セットアップが、実物の見本の VERSION の先頭行を埋める。
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
+# 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない（docs/review-next-step.md の「読む範囲の行」）。
+# request・decide・diagnose・check が同じ定数を使う。QA を待つ依頼（修正・E2E だけ・レビューと E2E の併頼）には置かない。
+SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、設計の文書と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、設計の文書の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+
 # CLI の欄の約束。検証・整形の関数は、このデータを読み込んで使う。
 # fields は応答全体、items.fields は items.path の配列の各要素に当たる。
 # when と samples.where は、その要素を入力とする jq の式。
@@ -2204,6 +2213,7 @@ squad_cli_squad_for_round() {
 #   state: 最新の認める回の状態と、読めない候補の一覧。どちらもなければ何も出さない。
 #   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。途中の回の候補が読めなければ 3。
 #   check: 投稿前の本文が回の行を満たすか。標準入力は {body}。
+#   read_range: 手で書く依頼の読む範囲の行が、種類に合う定数と同じか。標準入力は {body, qa, ranges}。squad_cli_read_range_check が使う。
 #   notice <スクワッドの ID> <候補の ID>...: 読めない候補ごとの知らせ済みと、信頼できる名乗りの ID の列とその作成時刻（ナノ秒）。
 #   check_notice <スクワッドの ID> <知らせの ID>: 知らせを確認し、同じタスクのコメントから読む対象を返す。
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
@@ -2818,6 +2828,35 @@ elif mode == "check":
         print("本文: 読める")
         sys.exit(0)
     sys.exit(1)
+elif mode == "read_range":
+    # 手で書く依頼の `読む範囲:` の行を確認する（squad-review-next check の入口だけが使う）。標準入力は {body, qa, ranges}。
+    # 種類は `見直しの種類:` の行から決める。行がなければ、修正・マージ・使用率・CI の待ちを除いてレビューとする。ほかの種類は確認しない。
+    placed, every, _, error = parse(data["body"])
+    ranges = data["ranges"]
+    value = next((line[len("見直しの種類:"):].strip() for line in placed if line.startswith("見直しの種類:")), None)
+    if value is None:
+        kind = None if any(line.startswith(("修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")) for line in placed) else "review"
+    elif value.startswith("最終レビュー"):
+        kind = "final"
+    elif value.startswith(("設計の見直し", "設計と PR の見直し")):
+        kind = "design"
+    elif value.startswith("要件の見直し"):
+        kind = "requirements"
+    else:
+        kind = None
+    if kind is None:
+        sys.exit(0)
+    lines = [line for line in placed if line.startswith("読む範囲:")]
+    if set(mentioned_agents(round_line(placed))) & set(data["qa"]):
+        if lines:
+            print("読む範囲: の行がある。QA を待つ依頼には置かない")
+            sys.exit(1)
+    elif not lines:
+        print("読む範囲: の行がない。制御の行の最後に置く行: " + ranges[kind])
+        sys.exit(1)
+    elif len(lines) > 1 or lines[0] != ranges[kind]:
+        print("読む範囲: の行の文が違う。置き換える行: " + ranges[kind])
+        sys.exit(1)
 elif mode == "squad_author":
     author = None
     for i in chain_of(args[0]):
@@ -2917,6 +2956,16 @@ squad_cli_control() {
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
 		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+# squad_cli_read_range_check <QA の ID の JSON 配列> < <本文のファイル>
+# 手で書く依頼の `読む範囲:` の行を、種類に合う定数と照らす。合えば何も出さず 0。合わなければ、置く行か消す行を標準出力に出して 1。
+squad_cli_read_range_check() {
+	jq -Rs --argjson qa "$1" \
+		--arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
+		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" \
+		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design, requirements: $requirements}}' \
+		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" read_range
 }
 
 # 呼び出したリーダー（MULTICA_AGENT_ID）がリーダーのスクワッドの名簿を読む。回のコメントがない直接の呼び出し（request と pick）が使う。
