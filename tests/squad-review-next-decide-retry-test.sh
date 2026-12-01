@@ -33,7 +33,7 @@ jq 'map(if .id == "final-1" then .content += "\nレビューの回: 初回" else
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result final-1 claude-principal ✅ "$old" なし
 run final-1
-expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url")" final-1
+expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
 echo 'PASS review-next-decide: 頼み直しのレビューの回は通常の依頼にだけ写し、元の行がなければ置かない'
 # 頼み直しでも、前の回の列挙の行を PR の行の後ろに、同じ順で写す。
 reset

@@ -89,7 +89,7 @@ expect_status 0
 grep -q '直す指摘: claude-principal（' <<<"$(posted_body)" || fail "直す指摘が最上位の役でない: $(posted_body)"
 # 最上位の役の確認したコミットが合わなければ、最終レビューの形で頼み直す。
 final_retry_body() { # 範囲 振り分け 役
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: %s\nコミットが合わず頼み直す役: %s\n前の回: final-1\n対象の PR: %s' "$sha" "$1" "$(mention "$3")" "$2" "$3" "$pr_url"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: %s\nコミットが合わず頼み直す役: %s\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "$3")" "$2" "$3" "$pr_url" "$read_range_final"
 }
 reset
 ok_round
