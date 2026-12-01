@@ -1127,13 +1127,19 @@ for name, start, end, count in (
     ("leader-principal-design", "**設計の見直し**", "**手戻りの見直しと重なるとき**", 2),
     ("leader-principal-final", "## security-reviewer への依頼", "## 2 つの役の結果の扱い", 1),
     ("leader-principal-final", "## 見る範囲", None, 1),
-    ("leader-dispatch", "`principal` では、依頼に `前の回:", "頼む前に、人間を呼ぶコメント", 1),
     ("leader-principal-reshow", "## 見せ直し", None, 2),
-    ("leader-review-request", "ZIP では本文を手で書く", "## 確認したコミットの照合", 1),
     ("leader-review-request", "## 確認したコミットの照合", "## 手で書く依頼の確認", 1),
     ("leader-principal-pick", "## 返事の待ち方", "## 最上位の役の選び方", 2),
 ):
     assert section(name, start, end).count(check) == count, (name, start)
+
+# 共通の確認手順へ寄せた依頼は、確認がある節への参照を持つ。
+dispatch = section("leader-dispatch", "`principal` では、依頼に `前の回:", "頼む前に、人間を呼ぶコメント")
+assert "(leader-principal-final.md#見る範囲)" in dispatch
+manual = section("leader-review-request", "## 手で書く依頼の確認", "## 他のきっかけで起きたとき")
+assert manual.count(check) == 1
+zip_request = section("leader-review-request", "ZIP では本文を手で書く", "## 確認したコミットの照合")
+assert zip_request.index("(#手で書く依頼の確認)") < zip_request.index("squad-review-wait watch")
 
 assert "squad-review-next diagnose" in section("leader-principal-diagnose", "## 診断を頼む")
 combined = section("leader-principal-design", "**手戻りの見直しと重なるとき**", "**設計の役がない構成の設計の直し**")
