@@ -424,7 +424,7 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `CHANGELOG.md` | `## 次のバージョン` の節に、[この変更の知らせ](#圧縮のあとの文と窓の知らせ)を足す |
 | `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に、[review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数の行を置く。修正の依頼と、QA を待つ依頼（レビューと QA を同じ依頼で待つ依頼も含む）には置かない |
 | `common/skills/squad-handoff/references/leader-review-request.md` | 「手で書く依頼の確認」に、手で書く依頼の種類ごとの `読む範囲:` の文の表を置き、手で書くときに写すことを書く。ほかの手順は、今のとおりこの節を指す |
-| `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行に従う条件（`前の回:` の指す回の決める実行の役との ID の照合を含む）と、合わない行を飛ばすことを書く。条件は [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)にそろえる |
+| `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行に従う条件（リーダーの依頼に従うことと、リーダーでない作者の確認を含む）と、合わない行を飛ばすことを書く。条件は [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)にそろえる |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
 | `lib/project.sh` | Claude のモデルの役に追加の指示を渡す。流し直しで、キットが試しで書いた値と一致する `--agents` と `--advisor` だけを外し、人の値を残す |
 | `lib/project.sh` | 流し直しで、試しで有効にした TODO の道具とアドバイザーの変数を外す |
