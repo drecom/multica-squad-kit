@@ -422,8 +422,9 @@ TODO の道具は、用語を直す前の仕事では、中央値が 218,004 か
 | `manual.md` | 手数の上限の節のあとに、圧縮の窓を上げられることと、上げた値が流し直しで残ることを書く |
 | `docs/agent-run-stops.md` | 「値の付け外し」の人が上げた値を残す決まりに、圧縮の窓も同じ決まりであることを 1 文足す |
 | `CHANGELOG.md` | `## 次のバージョン` の節に、[この変更の知らせ](#圧縮のあとの文と窓の知らせ)を足す |
-| `common/monitor/squad-cli-lib` | [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数を置き、今の `parse`・`recognize`・`waited`・`round_kind` を使う読み方 `scope` を足す。読み方 `check` は変えない |
+| `common/monitor/squad-cli-lib` | [review-next-step.md の読む範囲の行](review-next-step.md#読む範囲の行)の定数を置き、今の `parse`・`recognize`・`waited`・`round_kind` を使う読み方 `scope` を足す。`squad-review-next check` の読む範囲の行の確認に使う読み方 `read_range` と関数 `squad_cli_read_range_check` を足し、読み方 `check` は変えない |
 | `common/monitor/squad-review-next` | `request`・`decide`（頼み直しと最終レビュー）・`diagnose` の本文に `squad-cli-lib` の定数の行を置き、修正の依頼と QA を待つ依頼（レビューと QA を同じ依頼で待つ依頼も含む）には置かない。`check` に、[review-next-step.md の手で書く依頼の確認](review-next-step.md#手で書く依頼の確認)の読む範囲の行の確認を足す |
+| `common/skills/squad-handoff/references/leader-review-request.md` | 「レビューと E2E の依頼」の `check` が終了 1 のときの文に、`読む範囲:` の行は出た行を置くか消すことを足す。定数の文は写さない |
 | `common/monitor/squad-review-wait` | 読むだけの入口 `scope` を足す。[review-next-step.md の読む範囲の行に従うかの確認](review-next-step.md#読む範囲の行に従うかの確認)のとおりに判定する |
 | `common/skills/squad-handoff/references/review-reply.md` | 「レビューと E2E の返事を返す」に、`読む範囲:` の行があるとき `squad-review-wait scope` を流し、終了 0 のときだけ従い、ほかは行を飛ばすことを書く。条件と定数は写さない |
 | `common/skills/squad-handoff/SKILL.md` | 4 つの節を「このプロジェクトの値を使う」のすぐ後ろへ移す。文は変えない |
