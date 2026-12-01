@@ -102,7 +102,7 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
 3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
 19bf4eb0781004c0e270fd227004025b6e7a266a452098c2d4aae01d85b1018b  ./common/squad.md
-b8dd7fe35f308d66f8fc1f25a4b2ecceb24c5277d03e8ab582e63afdd5fd0b49  ./docs/README.md
+5cebf6d8a8e62a14919ca3b2258c82156beb914f0794b015702837a7b4a90235  ./docs/README.md
 f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
@@ -152,6 +152,7 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 52d47d178650dd8a49264f31260898772be79ab19095d75327529edf4946bc5a  ./docs/undecided.md
 97b9f89335eba98208dd3b45953d03ebe7c084ade8638a8104adddef513868b1  ./docs/usage-answer.md
 f456b5e2eb04cccce298731d214316e7b17398798521161b6f3065b45fb3e673  ./docs/usage-reduction.md
+a70426dfb8cb4a15795f50bce2eaa61ac203e5022e6fa1c011d9de4904151f19  ./docs/verify-draft.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
