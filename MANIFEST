@@ -154,6 +154,9 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 97b9f89335eba98208dd3b45953d03ebe7c084ade8638a8104adddef513868b1  ./docs/usage-answer.md
 f456b5e2eb04cccce298731d214316e7b17398798521161b6f3065b45fb3e673  ./docs/usage-reduction.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
+9db343dd645a634f8a27767d3598015100a95b32839f9cc65d74741873d302a0  ./formal/check.sh
+b07991ca15d14f2b38a35e2b292bcb453fc2819e6e660d9a4fc8b04d98f4f9da  ./formal/review-round/ProceedSmoke.cfg
+83205a9f086a20a6aab698ee553508c5465d3df7ed74c0135b118d52421557ed  ./formal/review-round/ProceedSmoke.tla
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
 4351f40bdbf5439c51d39137f960d49a9574e6d862a7a86a7ae53ef0dd74847b  ./lib/autopilot-targets.sh
@@ -181,7 +184,7 @@ e1530e0e6335d8e863c4e110e8ac8821b77f9bb05dc0a2db1cb064f8c712ee7a  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
-22ffc022a3f00959fc79aaf83d91e0c5f8263840140eb7d97e30190dbbc61c8a  ./scripts/check.sh
+bbde3f2dbd61752684bf554dbebaab2b6a482379437d1a709c535dbc7e3ddd5f  ./scripts/check.sh
 a97c308a2137903013f686ad34a0658d1fb6cfb166bcb31902372b2b64718e73  ./scripts/ci-install.sh
 a307ed5a29f8ee53d6aa1518ae40cb7cd157c2f841eacceefbee4eaf3d8c9ecd  ./scripts/doc-compare.py
 3e4f9843985d1d7fc66aa8dc228245e1b6fa4c6cebf9cf9dc9bbf205b9589a3e  ./scripts/feature-trial.json
