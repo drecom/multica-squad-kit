@@ -39,10 +39,6 @@ skills: squad-handoff
 
 - `docs/` と、ブランチ、draft PR
 
-## 判断の原則
-
-- 改善の設計は、足す前に、重なる今の決まりを探し、消します。
-
 ## 結果の出し方
 
 - PR を作った直後に `squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>` を呼び、きっかけのコメントがない実行では第 3 引数を省く。成否に応じた metadata と引き継ぎは、スキル squad-handoff の `references/pr.md` の「PR を作る・実装を積む」に従う

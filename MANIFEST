@@ -29,7 +29,7 @@ d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agent
 13ef8c8d89b969ac4103982facf791d352e8a82f6dda4f05f133f2d55659144a  ./common/agents/codex-implementer.md
 2a16fcdb1cc9d9cffcbb43da6f66949c10f8de124aac7cc546d015be5ee85f21  ./common/agents/codex-principal.md
 6e0ad92a77c6a6f1855210eb30dc484f387e51ea0a7c8703d19c7dd76cc7b885  ./common/agents/dependabot-merger.md
-8f951ad1870d7b7288d19f0f691f9d50d70acd6cd1209e72f8a90f4d188d0470  ./common/agents/designer.md
+791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
 57c7f189bb812128857ba5e6b6ff1711735bf0418d16275ab549e60458775d04  ./common/agents/orchestrator.md
 f4ea3cc61ae62034152246d9f3aa28d4fb5fcfbafa2613883cd510b27aea693a  ./common/agents/performance-reviewer.md
 5224356811a8903d06017602c975b44bf2e814058ef5d413b30daef515cd0d79  ./common/agents/planner.md
