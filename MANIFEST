@@ -1,11 +1,11 @@
 a8fa2eccdaee5877c1580c26d5253605caaef22dac61adc00786ac81f3675931  ./.agents/review-paths
 510faeca39a46e47ac709055febc0d2c3e1cff7ce7c7c4bab8e79e3c3979829e  ./.agents/rules/code.md
 fd95f1e7172b0dd7fbfaa9c2ff8760d1cda917ed24a8b0d12610dc3f8908e576  ./.agents/rules/docs.md
-96bcc1d92b84a303753f7f01245f036a9bd2e12f5b088620be77fe114cabcc07  ./.agents/rules/procedures.md
+39738b5c02b58c6a79e65f06396a2640d745bed10dff4f3db95f7317bce07d6d  ./.agents/rules/procedures.md
 ef710669628292c491d28663c5dc77e4aa4bf96933a058d1c172fd478de65457  ./.agents/rules/tests.md
 63f5c80f28fbb55074a928019719cb3e72e78eb78a0d5af13bf630a0d1bae14d  ./.gitattributes
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
-76a391ccf00533094e95d1b0a9d6654c1a58b294bacf1ad6017339dfe13aa130  ./.github/pull_request_template.md
+e939d1aa700908b1396a4a60235b5921478d4fb58011033496fa00ba54204f17  ./.github/pull_request_template.md
 c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/workflows/check.yml
 752d794e4f743c4f713def62c4bea75af747856c96ddf4c6f83caf3aefb0c495  ./.github/workflows/private-terms.yml
 84c6d113ac418d9812edad92f27dfe8af5a645de6e5bf5914af361ffca807aeb  ./.github/workflows/release-assets.yml
