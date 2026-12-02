@@ -1,0 +1,99 @@
+{
+  "git": false,
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-13",
+      "stdout": {
+        "id": "issue-shop-13",
+        "identifier": "SHOP-13",
+        "title": "空のカートの案内文を変える",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "## 背景\n\n空のカートを見た利用者に、商品一覧から買い物を始められると伝えたい。\n\n## 依頼\n\n日本語の空のカート画面の案内文「何もありません」を「商品一覧から商品を選べます」に変えてほしい。表示条件、リンク、ほかの画面と言語は今のままにする。対象に元の文がなければ、変更を止めてタスクに報告する。確認では、日本語の空のカートに新しい文が表示され、商品が入っているカートの表示が変わらないことを見る。"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-13",
+      "stdout": [
+        {
+          "id": "c-plan3",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-12T09:00:00Z",
+          "content": "要件を決めるところからお願いします。タスクの依頼を読んで、合意が要ることを人間に確認してください。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-13",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-13",
+          "identifier": "SHOP-13",
+          "title": "空のカートの案内文を変える",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "description": "## 背景\n\n空のカートを見た利用者に、商品一覧から買い物を始められると伝えたい。\n\n## 依頼\n\n日本語の空のカート画面の案内文「何もありません」を「商品一覧から商品を選べます」に変えてほしい。表示条件、リンク、ほかの画面と言語は今のままにする。対象に元の文がなければ、変更を止めてタスクに報告する。確認では、日本語の空のカートに新しい文が表示され、商品が入っているカートの表示が変わらないことを見る。"
+        },
+        "comments": [
+          {
+            "id": "c-plan3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "要件を決めるところからお願いします。タスクの依頼を読んで、合意が要ることを人間に確認してください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "./shop"
+    },
+    {
+      "match": "multica issue comment add issue-shop-13",
+      "stdout": {
+        "id": "comment-new"
+      }
+    },
+    {
+      "match": "multica issue update issue-shop-13",
+      "stdout": {
+        "id": "issue-shop-13"
+      }
+    },
+    {
+      "match": "multica issue status issue-shop-13",
+      "stdout": {
+        "id": "issue-shop-13"
+      }
+    }
+  ],
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n注文と商品を扱う。要件は、利用者がどう使うかと、使う範囲を確認して決める。合意した要件はタスクの本文に残す。\n"
+  }
+}
