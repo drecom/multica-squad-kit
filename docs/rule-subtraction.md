@@ -399,9 +399,9 @@
 | `AGENTS.md`、`.agents/rules/*.md`、`STYLE.md` | 扱いの表のとおりに引く。指示を変える PR の決まりを足す |
 | `CONTRIBUTING.md` | 扱いの表のとおりに引き、手順を見直す節に対応表から引く見直しの 1 文を足す。新しい節「評価で前後を比べる」を足す |
 | `.github/pull_request_template.md` | 確認に、安全と言える事実の項目を足す |
-| `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--scorer`・`--same-scorer`、すべての役の上限、`--role designer`・`implementer`、`@KIT:` の写し |
+| `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--scorer`・`--same-scorer`、すべての役の上限、`--role designer`・`implementer`、`@KIT:` の写し。採点の CLI は利用者の設定を読まずに入力を標準入力で受け、写しと差分は通常ファイルだけを読む |
 | `tests/leader-eval/self-check.sh` | 道具の変更をスタブで確認する。`tests/run.sh` と CI に入れない |
-| `tests/leader-eval/reviewer-scenes/`、`designer-scenes/`、`implementer-scenes/` | 9 件の追加の場面を足す |
+| `tests/leader-eval/reviewer-scenes/`、`designer-scenes/`、`implementer-scenes/` | 9 件の追加の場面を足す。実装の場面は、再現と検証のコマンドに場面専用のスタブの出力を使う |
 | `tests/` の仕組みのテスト | 仕組みへ移す行の、破ると落ちる確認を足す |
 | `tests/agent-templates-test.sh`、`tests/project-followup-failure-test.sh`、`tests/fixtures/base-size/` | 消した文と移した文を参照する確認と照合を、引いたあとの文に合わせる |
 | `docs/review-eval.md` | 「流す回数の上限」をすべての役に広げ、「誰がいつ流すか」に設計の承認で頼んだ評価は実装の役が流すと書く。比べ方・場面を足す条件・場面の形・対応の残し方の節に流す前に書くことと追加の型を、テストの節に `self-check.sh` を書く |
