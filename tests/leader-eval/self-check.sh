@@ -166,6 +166,35 @@ grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/o
 jq -e --arg m "$codex_model" --arg e "$codex_effort" 'all(.[]; .scorer == {"system": "codex", "model": $m, "thinking_level": $e})' -s "$test_dir/default-claude/out/runs.jsonl" >/dev/null ||
 	fail "runs.jsonl に採点の系統とモデルが出ません"
 echo "PASS leader-eval self-check: claude で流した役は、既定で codex の最上位の役のモデルで採点する"
+
+node_bin="$test_dir/host-node/bin"
+node_runtime="$test_dir/host-node/runtime"
+mkdir -p "$node_bin" "$node_runtime"
+cat >"$node_bin/node" <<'EOF2'
+#!/bin/bash
+[[ $1 == -p && $2 == process.execPath && -z ${NODE_OPTIONS+x} ]] || exit 5
+printf '%s\n' "${0%/*}/../runtime/node"
+EOF2
+cat >"$node_runtime/node" <<'EOF2'
+#!/bin/bash
+if command -v leader-eval-user-tool >/dev/null || [[ -n ${NODE_OPTIONS+x} ]]; then
+	exit 5
+fi
+exec /bin/bash "$@"
+EOF2
+printf '%s\n' '#!/bin/sh' 'exit 0' >"$node_bin/leader-eval-user-tool"
+chmod +x "$node_bin/node" "$node_runtime/node" "$node_bin/leader-eval-user-tool"
+cp -p "$stub_bin/codex" "$test_dir/codex-original"
+sed '1c\
+#!/usr/bin/env node
+' "$test_dir/codex-original" >"$stub_bin/codex"
+PATH="$node_bin:$PATH" NODE_OPTIONS=stub-option run npm-codex --scenes 1-1 --runs 1 --only new
+mv "$test_dir/codex-original" "$stub_bin/codex"
+[[ $code == 0 ]] || fail "npm で導入した Codex の評価が失敗しました（${code}）: $(cat "$test_dir/npm-codex/stderr")"
+jq -e '(.scorer_errors | not) and ([.criteria[] | select(.kind == "採点") | .pass] == [true, true])' \
+	"$test_dir/npm-codex/out/runs.jsonl" >/dev/null ||
+	fail "標準の PATH の外にある Node.js で採点できません: $(jq -c '.criteria' "$test_dir/npm-codex/out/runs.jsonl")"
+echo "PASS leader-eval self-check: npm で導入した Codex の起動には標準の PATH の外から node の実体だけを渡す"
 # summary.md の先頭の 1 行目に、基準のコミット・採点の系統・回数が、フラグがなくても毎回出る
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '^基準のコミット: HEAD' || fail "summary.md の先頭に基準のコミットが出ません"
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統が出ません"

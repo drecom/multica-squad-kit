@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import cache
 from pathlib import Path
 
 SCORER_MARK = "[leader-eval-scorer]"
@@ -862,6 +863,22 @@ def scorer_command(system, scorer_path, model, effort):
             "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"]
 
 
+@cache
+def scorer_node():
+    """バージョン管理の shim があっても、採点に渡す node の実体を選ぶ。"""
+    launcher = resolve_command("node", os.environ.get("PATH", os.defpath))
+    if launcher is None:
+        return None
+    env = {key: value for key, value in os.environ.items() if key not in ("NODE_OPTIONS", "NODE_PATH")}
+    try:
+        found = subprocess.run([launcher, "-p", "process.execPath"], env=env, capture_output=True, text=True,
+                               timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    node = Path(found.stdout.strip())
+    return node if node.is_absolute() and node.is_file() and os.access(node, os.X_OK) else None
+
+
 def codex_scorer_env(directory):
     """採点専用のホームを使う。認証は API キーか、保存したファイルのログインだけを引き継ぐ。"""
     codex_home = directory / "codex-home"
@@ -873,7 +890,15 @@ def codex_scorer_env(directory):
             descriptor = os.open(codex_home / "auth.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as target:
                 target.write((original / "auth.json").read_bytes())
-    return {**env, "HOME": str(directory), "CODEX_HOME": str(codex_home), "PATH": os.defpath}
+    # npm のランチャーが使う node だけを、利用者の PATH から採点専用の bin へつなぐ
+    path = os.defpath
+    node = scorer_node()
+    if node:
+        bin_dir = directory / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "node").symlink_to(node)
+        path = os.pathsep.join((str(bin_dir), path))
+    return {**env, "HOME": str(directory), "CODEX_HOME": str(codex_home), "PATH": path}
 
 
 def score(system, scorer_path, model, effort, prompt, timeout):
