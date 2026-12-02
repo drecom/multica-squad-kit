@@ -158,9 +158,15 @@ flowchart TD
 
 ## 実装の役の手順
 
-`common/skills/squad-handoff/references/verify-draft.md` を足し、下書きの手順を置く。実装の役の 2 つのひな形（Claude と Codex）は、担当することに 1 行を足して、この参照を示す。受け取ったら確認することの「設計が承認されているか」には、このタスクを例外とする 1 文を足す。
+`common/skills/squad-handoff/references/verify-draft.md` を足し、下書きの手順を置く。実装の役の 2 つのひな形（Claude と Codex）は、受け取ったら確認することの先頭に次の 1 行だけを足して、この参照を示す。
 
-受け取ったら確認することの先頭には、`verify-draft` はほかの確認より先に参照の手順 1 で照合し、PR の確認はしないとする 1 行を足す。今の並びのままでは、作業先の checkout と PR の確認が照合より先に読めるためである。このタスクには PR もない。
+```markdown
+- `verify-draft` のタスクは、ほかの確認より先に `references/verify-draft.md` の手順 1 で照合し、その参照に従う。承認と PR は確認せず、検証スキルは書き換えない
+```
+
+担当することと「設計が承認されているか」には、このタスクの文を置かない。先頭に置くのは、ほかの並びでは作業先の checkout と PR の確認が照合より先に読めるためである。このタスクには PR もない。
+
+1 行にまとめるのは、Claude の実装の役の毎回読む文を、今の大きさの上限に収めるためである。上限は上げない。毎回読む文が、すべての実行で大きくなるためである。
 
 手順を役のひな形ではなく参照に置くのは、2 つのひな形で同じ文を持たないためである。タスクの本文に置かないのは、本文を誰でも直せるためである。
 
@@ -321,7 +327,7 @@ flowchart TD
 | `lib/setup-issues.sh` | [許可の記録](#許可の記録)のとおり、作ったときだけ、起票の最後に記録を投稿し、投稿の失敗を起票の失敗にする。採用したときは投稿しない |
 | `common/skills/squad-handoff/references/verify-draft.md` | [実装の役の手順](#実装の役の手順)と[許可の記録の照合](#許可の記録の照合)のファイルを足す。手順 3 では照合した作業先を取り直し、流し方では流す前の HEAD を控えるとする |
 | `common/skills/squad-handoff/references/leader-request.md` | [リーダーが回す先](#リーダーが回す先)の節を足し、照合は `references/verify-draft.md` を示す |
-| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することに、参照を示し検証スキルを書き換えないとする 1 行を足し、承認の確認の例外に 1 文を足す。受け取ったら確認することの先頭に、ほかの確認より先に照合し PR の確認はしないとする 1 行を足す |
+| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | [実装の役の手順](#実装の役の手順)の 1 行を、受け取ったら確認することの先頭に足す。担当することと承認の確認には、このタスクの文を置かない |
 | `skeleton/README.md`・`skeleton/.agents/skills/verify/SKILL.md`・`manual.md` | [決定の書き直し](#決定の書き直し)のとおり書き直す |
 | `tests/` の下のテストと、`tests/leader-eval/scenes/` の場面 | [テスト](#テスト)のとおり足し、起こすタスクの数を合わせる。セットアップのテストの CLI のスタブ（`tests/setup-runtime-cli.py`）に、許可の記録の投稿を足す |
 | `MANIFEST` | ファイルを足すか変えるたびに、`bash scripts/manifest.sh` で作り直す |
@@ -362,7 +368,8 @@ flowchart TD
 | `tests/setup-issues-test.sh`（許可の記録） | 作ったタスクにだけ、作成の応答の ID・選んだ作業先・プロジェクトの ID を持つ記録が、起票の最後に 1 件付く。途中の書き込みが失敗したタスクには、流し直しで採用しても付かず、投稿の失敗は起票の失敗になる |
 | `tests/project-issues-test.sh` | リポジトリごとに `verify-draft` が 1 件ずつ起き、metadata の `repository` が付く。リポジトリを足して流し直すと、足したリポジトリの分だけが増える |
 | `tests/setup-runtimes-both-issues-test.sh` などの起票の数を見るテスト | 起こすタスクの種類と数に `verify-draft` を足す |
-| `tests/agent-templates-test.sh` | `leader-request.md` と実装の役の 2 つのひな形が、`references/verify-draft.md` を示す。参照が、返す結果の 2 行目の 3 つの始まりを持つ |
+| `tests/agent-templates-test.sh` | `leader-request.md` が `references/verify-draft.md` を示し、実装の役の 2 つのひな形はそれぞれ 1 回だけ示す。参照が、返す結果の 2 行目の 3 つの始まりを持つ |
+| `tests/base-size-test.sh` | 実装の役の 2 つのひな形が、今の大きさの上限のまま収まる。上限の表は変えない |
 | `tests/leader-eval/scenes/` | 下の 4 つの保の場面を足す |
 
 ひな形のテストで確認する文字列は、機械やほかのファイルが読むものだけにする。
