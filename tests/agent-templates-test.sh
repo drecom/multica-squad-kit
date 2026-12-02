@@ -1104,6 +1104,27 @@ for role in claude-fixer codex-fixer designer code-reviewer qa; do
 done
 echo 'PASS templates: 下書きの参照が結果の 3 つの始まりを持ち、リーダーと実装の役の 2 つのひな形が参照を指す'
 
+# 読む側: 実装の役が下書きのコマンドを流す前後に実行する Git の作業ツリー確認。
+draft_status_commands=$(awk -F '`' '{for (i = 2; i <= NF; i += 2) if ($i ~ /^git status /) print $i}' "$draft_ref")
+[[ $(printf '%s\n' "$draft_status_commands" | wc -l) -eq 2 ]]
+draft_repo="$test_dir/draft-repo"
+git init -q "$draft_repo"
+git -C "$draft_repo" config --local status.showUntrackedFiles no
+mkdir -p "$draft_repo/created"
+while IFS= read -r command; do
+	read -r -a status_args <<<"${command#git }"
+	status_output=$(git -C "$draft_repo" "${status_args[@]}")
+	[[ -z $status_output ]]
+	printf 'new\n' >"$draft_repo/created/untracked"
+	status_output=$(git -C "$draft_repo" "${status_args[@]}")
+	if [[ $status_output != '?? created/untracked' ]]; then
+		printf '未追跡のファイルが出力にありません: %s\n' "$command" >&2
+		exit 1
+	fi
+	rm -- "$draft_repo/created/untracked"
+done <<<"$draft_status_commands"
+echo 'PASS templates: 下書きの実行前後の作業ツリー確認は、Git の設定で隠れた未追跡のファイルを表示する'
+
 # 指示にはリポジトリの一覧が必要である。
 awk -F '\t' '$1!="repositories"' "$test_dir/values" >"$test_dir/without-list"
 if render 'orchestrator codex-implementer codex-fixer' "$test_dir/without-list" "$root/common/agents/orchestrator.md" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
