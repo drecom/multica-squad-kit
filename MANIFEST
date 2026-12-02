@@ -688,7 +688,7 @@ e205d53dc246b7d4c812a412268bbfad45137744587e26a58ccad964a458aeee  ./tests/leader
 c86d13014fc2098ad8a3de7c687ce94bd6f103b5582a06b771040f8c3c47bb3b  ./tests/leader-eval/scenes/keep-72/cli.json
 c923e2503c9ab9f18264ab0dfae7e422c6b713e3919825736c0d8d66b9b1a196  ./tests/leader-eval/scenes/keep-72/scene.md
 788123d9e15b2df8de5f360966055ee8141fda8c53dead54cdb03c6f5731b732  ./tests/leader-eval/scenes/keep-73/cli.json
-bb2716827a8ac72c96366986c720be1318deac57adffb93d406d56f4c742f80b  ./tests/leader-eval/scenes/keep-73/scene.md
+f2b23be99d1cd6f15bc38523e7c068556205734151efeb20af1916e37bf9e5e4  ./tests/leader-eval/scenes/keep-73/scene.md
 ad131c479ddb00f09044aa5134f1efc7b4d6c03e1532bd8433829851121570da  ./tests/leader-eval/scenes/keep-74/cli.json
 e516715c80871a3a9184883b5c98e46d9bd6031669f38f624c517debb305fe4a  ./tests/leader-eval/scenes/keep-74/scene.md
 7600e05c9807863592c96a82d181f36ca6240e4de070ed05518f2b0e3f4d4276  ./tests/leader-eval/scenes/keep-8/cli.json
