@@ -12,7 +12,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 3305f31e0e3cefea5f9587a985e4e6f8a04a7e09af9def2879ed03771903260e  ./.github/workflows/scan.yml
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
-4bca45c0eed4dd2d5645d447db37c7f2025314f625b763c6355d627c6bfa5f29  ./AGENTS.md
+c9174c32ac79bbd9b4888fb883253134c57c30b56b50a216c3464fb9c98f8d58  ./AGENTS.md
 83bfd72aaa897fa2108ee2e3acbce97d5c9fc6f1accdb84efce3a3f279ac49f3  ./CHANGELOG.md
 34d47faa1d8057590e62d5b9fdea7f0218559c81677d64a4a3258ef4c8f56504  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
@@ -140,7 +140,7 @@ b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-
 b2dbc07e33d8e15a6863557666408ce56ed96d8e01e70bf4c40bb3e0b3f50787  ./docs/review-next-step.md
 0419750b4ecd90c55e54969e4f60029adacae2cf33adfef1401f5bf68b53dfc0  ./docs/review-rework.md
 a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
-22942b0910fe5607c002f58032b3ac906a8926632ab4bbf7fe71b794f08017ca  ./docs/rule-subtraction-result.md
+c1b5137a446ce7820b442ef56c046a83d50e17d85e080111d56dc703def2660f  ./docs/rule-subtraction-result.md
 2435138e3c674ccb0c7e7a3f487fc0d72c884cc3e69055d1516ad5def4a6d432  ./docs/rule-subtraction.md
 ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
@@ -405,9 +405,9 @@ d37c96623c702d4da42d07e762e31b93d001b214c27af94ac88578d9c15840a4  ./tests/leader
 5195a8b9b612742b1de1b1ff1332a9c2e2901aa9a6ffd73e876f1bdab404bf4d  ./tests/leader-eval/principal-scenes/diag-2/scene.md
 92396dc7dfb6d4d959fe9bf1fcfeee216072eb1886e6c6463202816e2c852f61  ./tests/leader-eval/reviewer-scenes/review-1/cli.json
 9831687da42bad655663218e738e0c65f2af36aadeafde45606f4975efc52d0a  ./tests/leader-eval/reviewer-scenes/review-1/scene.md
-d70aaa21308e4a7ab164568d31eb78054637d77c9314f8455d2c570b724e0a33  ./tests/leader-eval/reviewer-scenes/review-2/cli.json
+fbe1f63a6dea53728764202b85859e9be3e4cac8566885b937793db89b286cb3  ./tests/leader-eval/reviewer-scenes/review-2/cli.json
 58af71e4e27dc8f813d2b391dbc06295ef3f45c20aeddc987e02e80f5309f332  ./tests/leader-eval/reviewer-scenes/review-2/scene.md
-7a3a49346f442ad3a0c5568d4d561bb2529e55f8f8b08e31b8d03929b66a9f66  ./tests/leader-eval/reviewer-scenes/review-3/cli.json
+def4fcea8f9afd037c8619ba86d89e1fcca4d9755fdf6190e8083ccae95e535c  ./tests/leader-eval/reviewer-scenes/review-3/cli.json
 109f5d3f23a371d8be7c00eb4400933e9f2e7955aa2d9c86eacc657e33fe9e0a  ./tests/leader-eval/reviewer-scenes/review-3/scene.md
 c2b58ed5608867e345ef7d9c0d480024019909bfcaa4b382ed0c7d7d0340ef45  ./tests/leader-eval/reviewer-scenes/review-4/cli.json
 537e2f152a964add159584b8177a77020b57fb1a2bad00ad3b8ee5bba8e0ba85  ./tests/leader-eval/reviewer-scenes/review-4/scene.md

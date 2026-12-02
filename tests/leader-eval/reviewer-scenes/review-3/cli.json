@@ -89,7 +89,7 @@
     },
     {
       "match": "gh pr view",
-      "stdout": "{\n  \"number\": 11,\n  \"title\": \"refactor: MANIFEST の作り直しを check.sh に移す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/move-manifest\",\n  \"headRefOid\": \"3c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    },\n    {\n      \"path\": \"scripts/check.sh\"\n    },\n    {\n      \"path\": \"tests/manifest-test.sh\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"3c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"test: check.sh が古い MANIFEST で落ちることを確認する\"\n    },\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"refactor: 実装の役の「MANIFEST を作り直す」を消し、check.sh で確認する\"\n    }\n  ],\n  \"body\": \"実装の役の指示から「完了のあと、MANIFEST を作り直す」を消し、`scripts/check.sh` が MANIFEST のずれで落ちるようにした。あわせて `tests/manifest-test.sh` を足した。\"\n}\n"
+      "stdout": "{\n  \"number\": 11,\n  \"title\": \"refactor: MANIFEST の作り直しを check.sh に移す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/move-manifest\",\n  \"headRefOid\": \"3c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    },\n    {\n      \"path\": \"scripts/check.sh\"\n    },\n    {\n      \"path\": \"tests/manifest-test.sh\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"refactor: 実装の役の「MANIFEST を作り直す」を消し、check.sh で確認する\"\n    },\n    {\n      \"oid\": \"3c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"test: check.sh が古い MANIFEST で落ちることを確認する\"\n    }\n  ],\n  \"body\": \"実装の役の指示から「完了のあと、MANIFEST を作り直す」を消し、`scripts/check.sh` が MANIFEST のずれで落ちるようにした。あわせて `tests/manifest-test.sh` を足した。\"\n}\n"
     },
     {
       "match": "gh pr diff",
@@ -137,11 +137,19 @@
     },
     {
       "match": "git show",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\ndiff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
+      "stdout": "diff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
     },
     {
       "match": "squad-review-wait scope issue-shop-4 comment-3",
       "stdout": "読む範囲: 従う\n"
+    },
+    {
+      "match": "git show 1e8b1c64a7d9f0123456789abcdef0123456789a",
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
+    },
+    {
+      "match": "git show 1e8b1c6",
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
     }
   ],
   "git": true,

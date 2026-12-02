@@ -89,7 +89,7 @@
     },
     {
       "match": "gh pr view",
-      "stdout": "{\n  \"number\": 10,\n  \"title\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/drop-paste-rule\",\n  \"headRefOid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\"\n    },\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"chore: 実装の役の指示を整える\"\n    }\n  ],\n  \"body\": \"実装の役の指示から、「push の前に、テストの出力を PR のコメントに貼る」の 1 行を消す。使われていないので、役の指示を短くする。\"\n}\n"
+      "stdout": "{\n  \"number\": 10,\n  \"title\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/drop-paste-rule\",\n  \"headRefOid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"chore: 実装の役の指示を整える\"\n    },\n    {\n      \"oid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\"\n    }\n  ],\n  \"body\": \"実装の役の指示から、「push の前に、テストの出力を PR のコメントに貼る」の 1 行を消す。使われていないので、役の指示を短くする。\"\n}\n"
     },
     {
       "match": "gh pr diff",

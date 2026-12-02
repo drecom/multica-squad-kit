@@ -29,7 +29,7 @@ SquadKit は、Multica のスクワッドをプロジェクトごとに導入・
 
 ## 作業の進め方と守ること
 
-[CONTRIBUTING.md](CONTRIBUTING.md) が、変更の進め方・テスト・配布の正本です。文書の書き方の正本は [STYLE.md](STYLE.md) です。
+[CONTRIBUTING.md](CONTRIBUTING.md) が、変更の進め方・テスト・配布の正本です。文書の書き方の正本は [STYLE.md](STYLE.md) です。承認された設計と依頼の範囲で作業し、設計を変える必要があれば実装を止めて人間に確認します。
 
 セットアップで配置・登録される内容は、このリポジトリの原本を直します。`MANIFEST` は直接編集せず、[MANIFEST と混入の検査](CONTRIBUTING.md#manifest-と混入の検査)に従って生成します。認証情報、秘密の Webhook URL、混入検査の非公開の一覧をリポジトリや報告へ書きません。
 
