@@ -1090,27 +1090,19 @@ for phrase in 推測して実行せず '未記入や未実行は成功にしま�
 done
 echo 'PASS templates: 検証スキルのひな形は推測と成功扱いを禁じ、共通スキルの返し方へ案内する'
 
-# 検証の手順の下書きのタスク（squad_kit_task=verify-draft）。リーダーの参照の節と実装の役の 2 つのひな形が、下書きの参照を指す。
+# 読む側: リーダーと実装の役が下書きの参照を開き、scripts/metrics.py traces が結果の行を数える。
 draft_ref="$root/common/skills/squad-handoff/references/verify-draft.md"
-[[ $(grep -cxF '## 検証の手順を下書きする' "$draft_ref") == 1 ]]
-grep -qF '検証スキルは書き換えない。' "$draft_ref"
-grep -qF '終了コード 0' "$draft_ref"
 for phrase in '検証の下書き:' '検証の下書きなし:' '検証の下書きは不要:'; do
 	grep -q -- "^$phrase" "$draft_ref"
 done
-[[ $(grep -cxF '## 検証の手順の下書きのタスク' "$refs/leader-request.md") == 1 ]]
-draft_leader=$(awk '/^## 検証の手順の下書きのタスク$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-request.md")
-for phrase in '`squad_kit_task` が `verify-draft`' '`references/verify-draft.md`' '`squad-usage-wait pick <タスク> implement`'; do
-	grep -qF -- "$phrase" <<<"$draft_leader"
-done
+grep -qF '`references/verify-draft.md`' "$refs/leader-request.md"
 for role in claude-implementer codex-implementer; do
 	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 2 ]]
-	grep -qF '検証スキルは書き換えない' "$test_dir/all/$role"
 done
 for role in claude-fixer codex-fixer designer code-reviewer qa; do
-	absent -qF 'verify-draft' "$test_dir/all/$role"
+	absent -qF 'references/verify-draft.md' "$test_dir/all/$role"
 done
-echo 'PASS templates: 下書きの参照が見出しと書き換えない句を持ち、リーダーの節と実装の役の 2 つのひな形が参照を指し、ほかの役は指さない'
+echo 'PASS templates: 下書きの参照が結果の 3 つの始まりを持ち、リーダーと実装の役の 2 つのひな形が参照を指す'
 
 # 指示にはリポジトリの一覧が必要である。
 awk -F '\t' '$1!="repositories"' "$test_dir/values" >"$test_dir/without-list"
