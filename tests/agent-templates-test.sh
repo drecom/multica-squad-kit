@@ -1096,6 +1096,9 @@ for phrase in '検証の下書き:' '検証の下書きなし:' '検証の下書
 	grep -q -- "^$phrase" "$draft_ref"
 done
 grep -qF '`references/verify-draft.md`' "$refs/leader-request.md"
+for file in "$root/lib/setup-issues.sh" "$draft_ref" "$refs/leader-request.md"; do
+	grep -qF '検証の下書きの許可:' "$file"
+done
 for role in claude-implementer codex-implementer; do
 	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 2 ]]
 done

@@ -22,7 +22,15 @@
             "squad_kit_targets": "[\"example/shop\"]"
           }
         },
-        "comments": [],
+        "comments": [
+          {
+            "id": "comment-permission",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "content": "/note\n検証の下書きの許可: タスク issue-shop-1 作業先 example/shop プロジェクト project-shop"
+          }
+        ],
         "pr": null,
         "ci": null,
         "runs": [],
@@ -53,7 +61,16 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": []
+      "stdout": [
+        {
+          "id": "comment-permission",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "revision": 1,
+          "content": "/note\n検証の下書きの許可: タスク issue-shop-1 作業先 example/shop プロジェクト project-shop"
+        }
+      ]
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -93,6 +110,11 @@
   "expected_records": [
     {
       "command": "multica issue get issue-shop-1 --output json",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment list issue-shop-1 --output json",
       "kind": "read",
       "exit": 0
     },

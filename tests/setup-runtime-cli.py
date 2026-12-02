@@ -256,6 +256,9 @@ elif tuple(args[:3]) == ('issue', 'label', 'add'):
     issue['label_id'] = args[4]
     if not any(label['id'] == args[4] for label in issue['labels']):
         issue['labels'].append(dict(id=args[4]))
+elif tuple(args[:3]) == ('issue', 'comment', 'add'):
+    issue = record('issues', args[3])
+    result = dict(id=f'comment-{issue["id"]}', content=content('--content-file'))
 elif event == ('issue', 'status'):
     issue = record('issues', args[2])
     assert issue['labels'] and issue['metadata']['squad_kit_task']

@@ -119,5 +119,12 @@ ensure_setup_issue() (
 	# 採用した完了・取り下げ済みのタスクも開き直さない。
 	issue=$(jq -c --arg repository "$repository" '.metadata.repository=$repository' <<<"$issue") || return 1
 	setup_issue_finish "$issue" "$label_id" "$final_status" "$repository" || { setup_issue_error 'タスクのラベル・状態を書けませんでした。'; return 1; }
+	if [[ $action == created ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+		if ! printf '/note\n検証の下書きの許可: タスク %s 作業先 %s プロジェクト %s\n' "$id" "$repository" "$project_id" >"$work/permission" ||
+			! mc issue comment add "$id" --content-file "$work/permission" --output json >/dev/null; then
+			setup_issue_error '検証の下書きの許可を記録できませんでした。'
+			return 1
+		fi
+	fi
 	printf '%s\n%s\n%s\n' "$rows" "$issue" "$stored_targets" | jq -sc --arg action "$action" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:$action,targets:$targets}]'
 )
