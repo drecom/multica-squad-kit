@@ -259,10 +259,10 @@ ketchup と bro は、同じ段落と見本の背景の行を一緒に足す。�
 | `common/skills/squad-handoff/references/writing-forms.md` | 人間を呼んで止まる場面の見本に、ketchup の背景の行を足す |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 今ある行を変えるときだけ、前の行と後の行と理由を足す。件を足さないときは戻す |
 | `common/agents/planner.md` | 「人間に確認するとき」に、in-your-own-words の項目を足す |
-| `docs/planner-requirements.md` | 要件を決める役の指示の節に、in-your-own-words の項目を足す |
-| `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--role planner` を足す |
-| `tests/leader-eval/self-check.sh` | `--role planner` が、要件を決める役の指示で今と新しいの 2 回を流し、差分を出さないことを確認する。`planner-scenes` の場面が場面の読み取りを通り、UUID を含まないことも確認する |
-| `tests/leader-eval/scenes/add-77/`、`tests/leader-eval/planner-scenes/plan-1/`、`plan-2/`、`plan-3/` | 4 つの追加の場面を足す |
+| `docs/planner-requirements.md` | 要件を決める役の指示の節に、in-your-own-words の項目を足す。項目の数の文と、あとに続く項目の番号を合わせる |
+| `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--role planner` を足す。記録の判定の `posted:` と `not-posted:` は、コメント投稿で終了コード 0 の呼び出しの本文だけを読む |
+| `tests/leader-eval/self-check.sh` | `--role planner` が、要件を決める役の指示で今と新しいの 2 回を流し、差分を出さないことを確認する。`planner-scenes` の場面が読み取りを通って UUID を含まないことと、`posted:` がタスク本文の更新と失敗した投稿を数えないことも確認する |
+| `tests/leader-eval/scenes/add-77/`、`tests/leader-eval/planner-scenes/plan-1/`、`plan-2/`、`plan-3/` | 4 つの追加の場面を足す。記録の基準には、対象タスクへの `comment add` の呼び出しを含める |
 | `docs/review-eval.md` | 場面を足す条件に、置ける役のリーダーと要件を決める役、場面のない役の比べ方、確認の場面の例外を足す。場面の形に `plan-<n>` と置き場所と合格の基準を、道具を確認するテストの表に `planner-scenes`・`--role planner`・要件を決める役の行を足す |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 
