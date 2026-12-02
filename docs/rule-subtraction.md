@@ -403,6 +403,7 @@
 | `tests/leader-eval/self-check.sh` | 道具の変更をスタブで確認する。`tests/run.sh` と CI に入れない |
 | `tests/leader-eval/reviewer-scenes/`、`designer-scenes/`、`implementer-scenes/` | 9 件の追加の場面を足す |
 | `tests/` の仕組みのテスト | 仕組みへ移す行の、破ると落ちる確認を足す |
+| `tests/agent-templates-test.sh`、`tests/project-followup-failure-test.sh`、`tests/fixtures/base-size/` | 消した文と移した文を参照する確認と照合を、引いたあとの文に合わせる |
 | `docs/review-eval.md` | 「流す回数の上限」をすべての役に広げ、「誰がいつ流すか」に設計の承認で頼んだ評価は実装の役が流すと書く。比べ方・場面を足す条件・場面の形・対応の残し方の節に流す前に書くことと追加の型を、テストの節に `self-check.sh` を書く |
 | `docs/review-rework.md` | テストの節の「実装の役は評価を流さず」に、人間が頼んだときを除くことと、review-eval へのリンクを足す |
 | `docs/leader-principles.md` | 評価の節の採点の系統を、この設計へのリンクで直す |
