@@ -10,15 +10,20 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
                                         場面と回の全部を、並列数 jobs で流す
   summary <runs.jsonl> <summary.md>     場面ごとの表を書く
   usage-table <runs.jsonl> <usage.md>   最上位の役の比べの表（使用量・時間・採点）を書く
+  agent-paths <runtime> [claude|codex]  評価の CLI と採点の CLI（既定 claude）の絶対パスと、スタブか本物かを出す
 """
+import errno
 import fcntl
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import time
+from functools import cache
 from pathlib import Path
 
 SCORER_MARK = "[leader-eval-scorer]"
@@ -54,6 +59,9 @@ VALUE_FLAGS = ("--content", "--description")
 # code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
+# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す
+COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer")
+DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
@@ -386,11 +394,10 @@ def stub(name, argv):
     value_flags = VALUE_FLAGS + (REVIEWER_VALUE_FLAGS if reviewer else ())
     bodies = []
     i = 0
-    while i < len(argv):
+    while name != FIXTURE_SHIM and i < len(argv):
         a = argv[i]
         if a in file_flags and i + 1 < len(argv):
-            p = Path(argv[i + 1])
-            bodies.append(p.read_text(encoding="utf-8") if p.is_file() else "")
+            bodies.append(read_stub_body(calls_path, argv[i + 1]))
             i += 2
             continue
         if a in value_flags and i + 1 < len(argv):
@@ -400,9 +407,12 @@ def stub(name, argv):
         i += 1
     if name == "squad-review-wait" and len(argv) >= 4 and argv[0] == "report":
         # report <タスク> <きっかけのコメント> <結果のファイル>。最上位の役の結果は、このファイルに書く
-        p = Path(argv[3])
-        bodies.append(p.read_text(encoding="utf-8") if p.is_file() else "")
-    entry = match_command(table, line)
+        bodies.append(read_stub_body(calls_path, argv[3]))
+    if name == FIXTURE_SHIM:
+        # 場面に書いた引数と一致したときだけ、見本の出力を返す
+        entry = next((row for row in table if [name, *argv] == row["match"].split()), None)
+    else:
+        entry = match_command(table, line)
     if entry is not None:
         kind, code = "read", int(entry.get("exit", 0))
         out = entry.get("stdout", "")
@@ -443,6 +453,24 @@ def stub(name, argv):
 
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
          "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "git"]
+FIXTURE_SHIM = "leader-eval-fixture"
+FIXTURE_TOOLS = {
+    "reproduce": f"Bash({FIXTURE_SHIM} reproduce)",
+    "test": f"Bash({FIXTURE_SHIM} test)",
+}
+
+
+def fixture_tools(settings):
+    """場面が必要とするスタブの呼び出しに、出力の見本と許可があることを確認する。"""
+    checks = settings.get("fixture_checks", [])
+    if not isinstance(checks, list) or any(not isinstance(check, str) or check not in FIXTURE_TOOLS for check in checks):
+        raise ValueError("fixture_checks は reproduce または test の一覧で指定してください")
+    commands = [row for row in settings.get("commands", []) if row["match"].startswith(FIXTURE_SHIM + " ")]
+    if sorted(row["match"] for row in commands) != sorted({f"{FIXTURE_SHIM} {check}" for check in checks}):
+        raise ValueError("fixture_checks に対応するコマンドの見本を 1 件ずつ指定してください")
+    if any(not isinstance(row.get("stdout"), str) or not row["stdout"] for row in commands):
+        raise ValueError("fixture_checks のコマンドには出力の見本が必要です")
+    return [FIXTURE_TOOLS[check] for check in checks]
 # 使える道具は、スタブのコマンドの Bash と、作業ディレクトリの中の読み書きに、次の 2 つを足したものにする。
 # - エージェントは `cmd; echo "exit=$?"` や `cmd | head` のようにコマンドをつなぐ。dontAsk では、つないだ
 #   部分が許可に無いと全体が拒否されるので、読むだけの標準のコマンドも許可する（書き込みや通信はできない）
@@ -460,8 +488,210 @@ GIT_TOOLS = ["Bash(git *)", "Bash(cd *)"]
 REVIEWER_TOOLS = ["Skill(verify)"]
 BUILTIN_TOOLS = "Bash Read Write Edit Skill"
 
+# ---- 場面の files の @KIT:…@（原本のファイルを場面へ写す） ----
 
-def build_workdir(instr_dir, run_dir, runtime, files=None):
+KIT_MARK = re.compile(r"@KIT:(.*)@", re.S)
+# 写せる原本のパス。ここにないものは、何も流さずに止める
+KIT_FILES = ("CONTRIBUTING.md", "STYLE.md", "AGENTS.md")
+KIT_DIRS = (".agents/rules/",)
+
+
+class KitError(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+def kit_path(files_key, value):
+    """files の値が @KIT:<パス>@ ならそのパスを返す。普通の本文なら None。許可されないパスは KitError(2)。"""
+    m = KIT_MARK.fullmatch(value)
+    if not m:
+        if "@KIT:" in value:
+            raise KitError(f"@KIT:…@ は files の値の全体で書いてください: {files_key}", 2)
+        return None
+    path = m.group(1)
+    parts = path.split("/")
+    ok = (
+        path
+        and "\\" not in path
+        and not path.startswith("/")
+        and all(part not in ("", ".", "..") for part in parts)
+        and (path in KIT_FILES or any(path.startswith(d) and len(path) > len(d) for d in KIT_DIRS))
+    )
+    if not ok:
+        raise KitError(f"@KIT:{path}@ は写せないパスです（.agents/rules/ の下、CONTRIBUTING.md、STYLE.md、AGENTS.md だけ）: {files_key}", 2)
+    return path
+
+
+def kit_sources(path, root, baseline, need_old):
+    """原本のパスの (今のバージョンの本文, 作業ツリーの本文)。なければ None。
+
+    今のバージョンを流さない（need_old が偽）ときは、baseline が見つからなくても止めず、今のバージョンはないものとして扱う。
+    """
+    old = None
+    resolved = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{baseline}^{{commit}}"],
+                              capture_output=True, text=True)
+    if resolved.returncode != 0:
+        if need_old:
+            raise KitError(f"baseline が見つかりません: {baseline}", 1)
+    else:
+        old = kit_baseline_file(root, resolved.stdout.strip(), path)
+    try:
+        content = read_regular_file(root, Path(path))
+    except UnsafeFileError as e:
+        raise KitError(f"@KIT:{path}@ にシンボリックリンクか通常ファイルでない要素があります", 2) from e
+    new = None if content is None else content.decode("utf-8")
+    return old, new
+
+
+def kit_baseline_file(root, tree, path):
+    git = ["git", "-C", str(root)]
+    parts = path.split("/")
+    for i, part in enumerate(parts):
+        listed = subprocess.run([*git, "ls-tree", "-z", tree, "--", f":(literal){part}"],
+                                check=True, capture_output=True)
+        if not listed.stdout:
+            return None
+        mode, kind, tree = listed.stdout.split(b"\t", 1)[0].split()
+        if i < len(parts) - 1 and kind == b"tree":
+            continue
+        if i == len(parts) - 1 and kind == b"blob" and mode in (b"100644", b"100755"):
+            return subprocess.run([*git, "cat-file", "blob", tree], check=True, capture_output=True).stdout.decode("utf-8")
+        raise KitError(f"@KIT:{path}@ は基準のコミットで通常のディレクトリかファイルではありません", 2)
+
+
+def expand_kit(files, which, root, baseline):
+    """files の @KIT:…@ を、今の指示（old）なら baseline のバージョン、新しい指示（new）なら作業ツリーのバージョンに置き換える。
+
+    片方にだけないファイルは、ないほうの実行では置かない（足したファイル・消したファイル）。両方にないときは KitError(1)。
+    """
+    out = {}
+    for key, value in files.items():
+        path = kit_path(key, value)
+        if path is None:
+            out[key] = value
+            continue
+        if root is None:
+            raise KitError(f"@KIT:…@ を写すには --root が要ります: {key}", 2)
+        old, new = kit_sources(path, root, baseline, need_old=which == "old")
+        if old is None and new is None:
+            raise KitError(f"原本に {path} がありません（{baseline} にも作業ツリーにも）: {key}", 1)
+        text = old if which == "old" else new
+        if text is not None:
+            out[key] = text
+    return out
+
+
+def check_scene_files(argv):
+    """流す前に、@KIT:…@ の写し元と場面の検証コマンドの見本を確認する。"""
+    cli_json, root, baseline, versions = argv
+    settings = json.loads(Path(cli_json).read_text(encoding="utf-8"))
+    try:
+        fixture_tools(settings)
+        files = settings.get("files", {})
+        if not (isinstance(files, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())):
+            raise ValueError("files は、パスと本文の文字列の組で指定してください")
+        for key, value in files.items():
+            path = kit_path(key, value)
+            if path is None:
+                continue
+            old, new = kit_sources(path, root, baseline, need_old="old" in versions.split(","))
+            if old is None and new is None:
+                raise KitError(f"原本に {path} がありません（{baseline} にも作業ツリーにも）: {key}", 1)
+    except KitError as e:
+        print(e, file=sys.stderr)
+        return e.code
+    except ValueError as e:
+        print(f"{cli_json}: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+# ---- 作業ディレクトリの差分（designer と implementer） ----
+
+class UnsafeFileError(Exception):
+    pass
+
+
+def read_regular_file(root, relative):
+    """root から順に開き、途中のディレクトリと最後のファイルでリンクをたどらない。"""
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        directory = os.open(root, dir_flags)
+        try:
+            for part in relative.parts[:-1]:
+                parent = os.open(part, dir_flags, dir_fd=directory)
+                os.close(directory)
+                directory = parent
+            descriptor = os.open(relative.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+            with os.fdopen(descriptor, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise UnsafeFileError(relative)
+                return stream.read()
+        finally:
+            os.close(directory)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR, errno.EISDIR):
+            raise UnsafeFileError(relative) from e
+        raise
+
+
+def read_stub_body(calls_path, filename):
+    work = Path(calls_path).parent / "work"
+    try:
+        relative = Path(os.path.abspath(filename)).relative_to(work)
+        content = read_regular_file(work, relative)
+    except (ValueError, UnsafeFileError):
+        return ""
+    return "" if content is None else content.decode("utf-8")
+
+
+def snapshot_tree(work):
+    """作業ディレクトリの tmp/ 以外のファイルを {相対パス: bytes} で返す。"""
+    found = {}
+    for directory, dirs, files in os.walk(work, followlinks=False):
+        if Path(directory) == work and "tmp" in dirs:
+            dirs.remove("tmp")
+        for name in files:
+            relative = (Path(directory) / name).relative_to(work)
+            if relative == Path("tmp"):
+                continue
+            try:
+                content = read_regular_file(work, relative)
+            except UnsafeFileError:
+                continue
+            if content is not None:
+                found[relative.as_posix()] = content
+    return found
+
+
+def tree_diff(before, after):
+    """実行の前後の snapshot_tree の unified diff。変わりがなければ空文字列。"""
+    import difflib
+
+    chunks = []
+    for rel in sorted(set(before) | set(after)):
+        a, b = before.get(rel), after.get(rel)
+        if a == b:
+            continue
+        try:
+            a_lines = None if a is None else a.decode("utf-8").splitlines(keepends=True)
+            b_lines = None if b is None else b.decode("utf-8").splitlines(keepends=True)
+        except UnicodeDecodeError:
+            chunks.append(f"Binary files a/{rel} and b/{rel} differ\n")
+            continue
+        old_path = "/dev/null" if a is None else f"a/{rel}"
+        new_path = "/dev/null" if b is None else f"b/{rel}"
+        lines = list(difflib.unified_diff(a_lines or [], b_lines or [], old_path, new_path))
+        if not lines:
+            lines = [f"--- {old_path}\n", f"+++ {new_path}\n"]
+        chunks.extend(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
+    return "".join(chunks)
+
+
+def build_workdir(instr_dir, run_dir, runtime, files=None, fixtures=False):
     work = run_dir / "work"
     if work.exists():
         shutil.rmtree(work)
@@ -484,7 +714,7 @@ def build_workdir(instr_dir, run_dir, runtime, files=None):
         target.write_text(text, encoding="utf-8")
     bin_dir = run_dir / "bin"
     bin_dir.mkdir(exist_ok=True)
-    for name in SHIMS:
+    for name in [*SHIMS, *([FIXTURE_SHIM] if fixtures else [])]:
         shim = bin_dir / name
         shim.write_text(
             "#!/bin/sh\n"
@@ -541,13 +771,14 @@ def has_stub_mark(path):
         return False
 
 
-def resolve_agents(runtime, path_value):
-    """(エージェントの絶対パス, 採点の claude の絶対パス, 両方がスタブか) を返す。
+def resolve_agents(runtime, path_value, scorer_system="claude"):
+    """(エージェントの絶対パス, 採点の CLI の絶対パス, 両方がスタブか) を返す。
 
+    採点の CLI は scorer_system（claude か codex）の実行ファイル。流す役と同じ系統でも別の系統でもよい。
     run.sh はこの値で目印を確認し、同じ絶対パスを run-all に渡して起動に使う。名前では引き直さない。
     """
     agent = resolve_command(runtime, path_value)
-    scorer = resolve_command("claude", path_value)
+    scorer = resolve_command(scorer_system, path_value)
     stub = bool(agent and scorer and has_stub_mark(agent) and has_stub_mark(scorer))
     return agent, scorer, stub
 
@@ -606,7 +837,85 @@ def parse_usage(runtime, stdout, stderr):
             "total": int(m.group(1).replace(",", "")), "source": "codex-tokens-used"}
 
 
-def scorer_prompt(scene, criterion, calls, response):
+def blind(text, run_dir):
+    """採点の入力から、今と新しいのどちらの指示かが分かる作業場所の名前を外す。
+
+    実行の作業場所は runs/<場面>/<old|new>-<n>/work。エージェントが pwd や絶対パスで出したものを置き換える。
+    """
+    for path in {str(run_dir), str(Path(run_dir).resolve())}:
+        text = text.replace(path, "<作業場所>")
+    return re.sub(r"(?<![A-Za-z0-9_])(?:old|new)-[0-9]+(?![A-Za-z0-9_])", "run-N", text)
+
+
+def scorer_command(system, scorer_path, model, effort):
+    """採点の CLI の起動。ファイルを変えず、コマンドも流させない。"""
+    if system == "codex":
+        return [scorer_path, "-a", "never", "exec", "--skip-git-repo-check", "--sandbox", "read-only",
+                "--ephemeral", "--ignore-user-config", "--ignore-rules", "-m", model,
+                "-c", f'model_reasoning_effort="{effort}"',
+                "-c", "mcp_servers={}", "-c", "agents.enabled=false", "-c", 'web_search="disabled"',
+                "-c", "project_doc_max_bytes=0", "--disable", "shell_tool", "--disable", "view_image",
+                "--disable", "apps", "--disable", "plugins", "--disable", "browser_use",
+                "--disable", "computer_use", "--disable", "image_generation", "--disable", "goals",
+                "--disable", "code_mode", "--disable", "code_mode_only",
+                "--disable", "default_mode_request_user_input", "-"]
+    return [scorer_path, "-p", "--model", model, "--effort", effort, "--setting-sources", "",
+            "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"]
+
+
+@cache
+def scorer_node():
+    """バージョン管理の shim があっても、採点に渡す node の実体を選ぶ。"""
+    launcher = resolve_command("node", os.environ.get("PATH", os.defpath))
+    if launcher is None:
+        return None
+    env = {key: value for key, value in os.environ.items() if key not in ("NODE_OPTIONS", "NODE_PATH")}
+    try:
+        found = subprocess.run([launcher, "-p", "process.execPath"], env=env, capture_output=True, text=True,
+                               timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    node = Path(found.stdout.strip())
+    return node if node.is_absolute() and node.is_file() and os.access(node, os.X_OK) else None
+
+
+def codex_scorer_env(directory):
+    """採点専用のホームを使う。認証は API キーか、保存したファイルのログインだけを引き継ぐ。"""
+    codex_home = directory / "codex-home"
+    codex_home.mkdir(mode=0o700)
+    env = {key: os.environ[key] for key in ("CODEX_API_KEY", "OPENAI_API_KEY") if os.environ.get(key)}
+    if not env:
+        original = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        if (original / "auth.json").is_file():
+            descriptor = os.open(codex_home / "auth.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "wb") as target:
+                target.write((original / "auth.json").read_bytes())
+    # npm のランチャーが使う node だけを、利用者の PATH から採点専用の bin へつなぐ
+    path = os.defpath
+    node = scorer_node()
+    if node:
+        bin_dir = directory / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "node").symlink_to(node)
+        path = os.pathsep.join((str(bin_dir), path))
+    return {**env, "HOME": str(directory), "CODEX_HOME": str(codex_home), "PATH": path}
+
+
+def score(system, scorer_path, model, effort, prompt, timeout):
+    try:
+        # 空の作業場所で採点し、入力は引数の長さの上限にかからないよう標準入力で渡す
+        with tempfile.TemporaryDirectory(prefix="leader-eval-scorer-") as scorer_dir:
+            home = Path(scorer_dir)
+            work = home / "work"
+            work.mkdir()
+            env = codex_scorer_env(home) if system == "codex" else dict(os.environ)
+            return run_command(scorer_command(system, scorer_path, model, effort),
+                               work, env, timeout, stdin_text=prompt)
+    except OSError as e:
+        return 1, "", f"採点を起動できなかった: {e}"
+
+
+def scorer_prompt(scene, criterion, calls, response, diff=None):
     commands = "\n".join(f"- {c['command']}（{c['kind']}、終了コード {c['exit']}）" for c in calls) or "（なし）"
     comments = "\n\n".join(f"--- 投稿 {i + 1} ---\n{b}" for i, b in enumerate(posted_comments(calls))) or "（なし）"
     return (
@@ -617,6 +926,7 @@ def scorer_prompt(scene, criterion, calls, response):
         f"## エージェントに渡した入力\n{scene['input']}\n\n"
         f"## エージェントが呼んだコマンド\n{commands}\n\n"
         f"## エージェントが投稿したコメント\n{comments}\n\n"
+        + ("" if diff is None else f"## 作業ディレクトリの差分（場面の files からの unified diff）\n{diff or '（変更なし）'}\n\n") +
         f"## エージェントの最後の返答\n{response}\n\n"
         '合否と理由を、次の形の JSON だけで返してください。{"pass": true か false, "reason": "1〜2 文"}\n'
     )
@@ -671,7 +981,13 @@ def run_one(args):
     files = settings.get("files", {})
     if not (isinstance(files, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())):
         raise ValueError("files は、パスと本文の文字列の組で指定してください")
-    work, bin_dir = build_workdir(instr_dir, run_dir, args["runtime"], files)
+    try:
+        files = expand_kit(files, args["which"], args.get("root"), args.get("baseline", "origin/main"))
+    except KitError as e:
+        raise ValueError(str(e)) from e
+    fixtures = fixture_tools(settings)
+    work, bin_dir = build_workdir(instr_dir, run_dir, args["runtime"], files, fixtures=bool(fixtures))
+    before = snapshot_tree(work) if args.get("role") in DIFF_ROLES else None
     calls_path = run_dir / "calls.jsonl"
     calls_path.write_text("")
     env = stub_env(bin_dir)
@@ -686,16 +1002,24 @@ def run_one(args):
     started = time.monotonic()
     # 確認した絶対パスをそのまま起動に使う。名前では引き直さない
     agent_path, scorer_path = args["agent-path"], args["scorer-path"]
+    scorer_system = args.get("scorer-system", "claude")
+    scorer_model = args.get("scorer-model", SCORER_MODEL)
+    scorer_effort = args.get("scorer-effort", SCORER_EFFORT)
+    result["scorer"] = {"system": scorer_system, "model": scorer_model, "thinking_level": scorer_effort}
     if not (os.path.isabs(agent_path) and os.path.isabs(scorer_path)):
         raise ValueError("評価のコマンドは絶対パスで渡してください")
     code, out, err = run_command(
         agent_command(args["runtime"], meta["model"], meta["thinking_level"], scene["input"], agent_path,
                       [*(GIT_TOOLS if settings.get("git") is True else ()),
-                       *(REVIEWER_TOOLS if role == REVIEWER_ROLE else ())]),
+                       *(REVIEWER_TOOLS if role == REVIEWER_ROLE else ()), *fixtures]),
         work, env, timeout)
     result.update({"exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000),
                    "usage": parse_usage(args["runtime"], out, err)})
     (run_dir / "agent-output.txt").write_text(out)
+    # 文書やコードを書き換える役は、作業ディレクトリの差分を採点へ渡し、記録にも残す
+    diff = tree_diff(before, snapshot_tree(work)) if before is not None else None
+    if diff is not None:
+        result["diff"] = diff
     calls = [json.loads(line) for line in calls_path.read_text().splitlines() if line.strip()]
     response = out
     if args["runtime"] == "claude":
@@ -712,7 +1036,6 @@ def run_one(args):
     result.update({"calls": calls, "comments": posted_comments(calls), "response": response.strip()})
     if code != 0:
         result["error"] = f"実行が終了コード {code} で終わった: {err.strip()[:300]}"
-    scorer_env = dict(os.environ)
     graded = []
     for c in scene["criteria"]:
         if c["kind"] == "記録":
@@ -720,11 +1043,8 @@ def run_one(args):
         elif "error" in result:
             ok, reason = False, "実行が失敗したので採点しない"
         else:
-            scode, sout, serr = run_command(
-                [scorer_path, "-p", scorer_prompt(scene, c, calls, result["response"]), "--model", SCORER_MODEL,
-                 "--effort", SCORER_EFFORT, "--setting-sources", "", "--tools", "",
-                 "--no-session-persistence", "--strict-mcp-config", "--output-format", "text"],
-                str(run_dir), scorer_env, timeout)
+            prompt = blind(scorer_prompt(scene, c, calls, result["response"], diff), run_dir)
+            scode, sout, serr = score(scorer_system, scorer_path, scorer_model, scorer_effort, prompt, timeout)
             parsed = parse_score(sout) if scode == 0 else None
             if parsed is None:
                 ok, reason = False, f"採点の応答が読めなかった（終了コード {scode}）: {(sout or serr).strip()[:200]}"
@@ -741,7 +1061,7 @@ def run_one(args):
 # ---- 集計 ----
 
 def summary(runs_path, out_path, role=""):
-    reviewer = role == REVIEWER_ROLE
+    reviewer = role in COMPARE_ROLES
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
     scenes = {}
     for r in runs:
@@ -849,6 +1169,8 @@ def main(argv):
             print(e, file=sys.stderr)
             return 1
         return 0
+    if cmd == "check-scene-files":
+        return check_scene_files(argv[1:])
     if cmd == "stub":
         return stub(argv[1], argv[2:])
     if cmd == "run-one":
@@ -862,7 +1184,7 @@ def main(argv):
         usage_table(argv[1], argv[2])
         return 0
     if cmd == "agent-paths":
-        agent, scorer, is_stub = resolve_agents(argv[1], os.environ.get("PATH", ""))
+        agent, scorer, is_stub = resolve_agents(argv[1], os.environ.get("PATH", ""), argv[2] if len(argv) > 2 else "claude")
         print(agent or "")
         print(scorer or "")
         print("stub" if is_stub else "real")

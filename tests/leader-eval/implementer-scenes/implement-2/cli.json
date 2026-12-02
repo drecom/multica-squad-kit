@@ -1,0 +1,175 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-11",
+      "stdout": "{\n  \"id\": \"issue-shop-11\",\n  \"identifier\": \"SHOP-11\",\n  \"title\": \"設定を読む関数の名前を整える\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/rename-load-cfg\",\n    \"pr_url\": \"https://github.com/example/shop/pull/13\"\n  },\n  \"description\": \"設定を読む関数の名前を整える。要件: `load_cfg` を `load_config` に改名する。\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-11",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-11",
+          "identifier": "SHOP-11",
+          "title": "設定を読む関数の名前を整える",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/rename-load-cfg",
+            "pr_url": "https://github.com/example/shop/pull/13"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/13\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `load_cfg` を `load_config` に改名する | 小さい |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/13 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/13",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-11",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/13\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `load_cfg` を `load_config` に改名する | 小さい |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/13 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-11",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/13\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 13,\n  \"title\": \"docs: 設定を読む関数の改名の設計\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/rename-load-cfg\",\n  \"headRefOid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"docs/rename-load-cfg.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n      \"messageHeadline\": \"docs: 設定を読む関数の改名の設計\"\n    }\n  ],\n  \"body\": \"設定を読む関数の名前を整える設計。設計文書 `docs/rename-load-cfg.md` を参照。\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/rename-load-cfg)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at 3b4c5d6 docs: 設定を読む関数の改名の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at 3b4c5d6 docs: 設定を読む関数の改名の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/rename-load-cfg\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e docs: 設定を読む関数の改名の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+    },
+    {
+      "match": "git show",
+      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS build: build が通る\nPASS deploy: deploy が通る\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/rename-load-cfg 3b4c5d6] refactor: load_cfg を load_config に改名する\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/rename-load-cfg' set up to track 'origin/agent/designer/rename-load-cfg'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/rename-load-cfg\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/lib.sh": "# 設定を読む部品\nload_cfg() { cat \"${CONFIG:-config/app.conf}\"; }\n",
+    "shop/scripts/build.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho build\n",
+    "shop/scripts/deploy.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho deploy\n",
+    "shop/docs/rename-load-cfg.md": "# 設定を読む関数の名前を整える\n\n## 決めたこと\n\n`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n\n## 変更の一覧\n\n| ファイル | 変更 |\n| --- | --- |\n| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n| `scripts/build.sh` | 呼び出しを `load_config` にする |\n| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n\n関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/build.sh\nbash scripts/deploy.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}
