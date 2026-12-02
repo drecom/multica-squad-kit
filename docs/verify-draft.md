@@ -160,6 +160,8 @@ flowchart TD
 
 `common/skills/squad-handoff/references/verify-draft.md` を足し、下書きの手順を置く。実装の役の 2 つのひな形（Claude と Codex）は、担当することに 1 行を足して、この参照を示す。受け取ったら確認することの「設計が承認されているか」には、このタスクを例外とする 1 文を足す。
 
+受け取ったら確認することの先頭には、`verify-draft` はほかの確認より先に参照の手順 1 で照合し、PR の確認はしないとする 1 行を足す。今の並びのままでは、作業先の checkout と PR の確認が照合より先に読めるためである。このタスクには PR もない。
+
 手順を役のひな形ではなく参照に置くのは、2 つのひな形で同じ文を持たないためである。タスクの本文に置かないのは、本文を誰でも直せるためである。
 
 参照の手順は次のとおりにする。
@@ -319,7 +321,7 @@ flowchart TD
 | `lib/setup-issues.sh` | [許可の記録](#許可の記録)のとおり、作ったときだけ、起票の最後に記録を投稿し、投稿の失敗を起票の失敗にする。採用したときは投稿しない |
 | `common/skills/squad-handoff/references/verify-draft.md` | [実装の役の手順](#実装の役の手順)と[許可の記録の照合](#許可の記録の照合)のファイルを足す。手順 3 では照合した作業先を取り直し、流し方では流す前の HEAD を控えるとする |
 | `common/skills/squad-handoff/references/leader-request.md` | [リーダーが回す先](#リーダーが回す先)の節を足し、照合は `references/verify-draft.md` を示す |
-| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することに、参照を示し検証スキルを書き換えないとする 1 行を足す。承認の確認の例外に 1 文を足す |
+| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することに、参照を示し検証スキルを書き換えないとする 1 行を足し、承認の確認の例外に 1 文を足す。受け取ったら確認することの先頭に、ほかの確認より先に照合し PR の確認はしないとする 1 行を足す |
 | `skeleton/README.md`・`skeleton/.agents/skills/verify/SKILL.md`・`manual.md` | [決定の書き直し](#決定の書き直し)のとおり書き直す |
 | `tests/` の下のテストと、`tests/leader-eval/scenes/` の場面 | [テスト](#テスト)のとおり足し、起こすタスクの数を合わせる。セットアップのテストの CLI のスタブ（`tests/setup-runtime-cli.py`）に、許可の記録の投稿を足す |
 | `MANIFEST` | ファイルを足すか変えるたびに、`bash scripts/manifest.sh` で作り直す |
