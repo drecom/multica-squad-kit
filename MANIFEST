@@ -32,7 +32,7 @@ d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agent
 791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
 57c7f189bb812128857ba5e6b6ff1711735bf0418d16275ab549e60458775d04  ./common/agents/orchestrator.md
 f4ea3cc61ae62034152246d9f3aa28d4fb5fcfbafa2613883cd510b27aea693a  ./common/agents/performance-reviewer.md
-5224356811a8903d06017602c975b44bf2e814058ef5d413b30daef515cd0d79  ./common/agents/planner.md
+ac408b9a35a9b179a06a2fc8560e0eeeb8566a62a72c5d2d5ca39df879df024f  ./common/agents/planner.md
 4e1393f3354b2062322d87fdacb381498e61081a5530148accabacf31406d689  ./common/agents/qa.md
 6948c851e192bdfb224883e995376aa529aa2db10ba9ccef0125a33077a15b4b  ./common/agents/security-reviewer.md
 383a38ad8d91ca0b28961a61655296525fc044cd74f7f4186635940f8eae5b71  ./common/agents/usage-monitor.md
@@ -71,7 +71,7 @@ fac2e72f734a7821ea3121010292836c9cf5478e94f934f9ab211752517cc2c9  ./common/monit
 cc7e2b098853815ec3fd36f6bd58048da8fba0550f41b3051fdc5d6cfb5e4026  ./common/setup-issues.json
 4b643dd888c194280ce6d64343d32facab12d5b98d9e6d0c0a0877a061bf89e4  ./common/shell/.zshenv
 4b643dd888c194280ce6d64343d32facab12d5b98d9e6d0c0a0877a061bf89e4  ./common/shell/env.sh
-9527d0349ff07e4ff26c3a77e4a6d236dcfe3a2f524ba0902b6733fdd5df9dd5  ./common/skills/squad-handoff/SKILL.md
+785c0ef4ceec317baadebdaa9483f3277a8ac1ede9a4c13637a3077f502ef9ad  ./common/skills/squad-handoff/SKILL.md
 e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845  ./common/skills/squad-handoff/references/human-ops.md
 78d360bc5678d9a10369cd500224ac82742011aa32be35c7c293246aba85f590  ./common/skills/squad-handoff/references/leader-design-diff.md
 e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skills/squad-handoff/references/leader-dispatch.md
@@ -101,7 +101,7 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 2654637b371bbf8f0e53994f510df730cc6c77d4f6cf2c9c98f72a34c50d5199  ./common/skills/squad-handoff/references/review-reply.md
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
 d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skills/squad-handoff/references/verify-draft.md
-3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
+902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
 266dd2bf5544ef4bd4c0e4ae6a986e30f8af53f9394c97aa847aa58b100d6397  ./docs/README.md
 f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
@@ -121,7 +121,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
-62f2463eeb76ce82782f507953acebf877d2e2f5c6f18ae4b338d3232cc32ccd  ./docs/human-ask-additions-result.md
+9bb2e463999206eb75c3bd753d69fe877b55d505ad036e1064b115265381f420  ./docs/human-ask-additions-result.md
 a24cfac33a452b5cdc0d6473ce898f242b1b0e54d9df9afa82c10e20867b7259  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
@@ -132,7 +132,7 @@ e2d80f9e9049b53245c5265503293d6f96cb907dfea50f078cbbd4762a7f6605  ./docs/metrics
 be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-review-paths.md
 8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927  ./docs/pdca-baseline-result.md
 3735da04492eeab0cd504854fd3b249e942e30970e606e1fb47415d4f25fa05f  ./docs/pdca-baseline.md
-8dac05b56b4e95ef8a6f698fe32d912e9d8f77ef0a427a49999dfffd08acb7d7  ./docs/planner-requirements.md
+f65416a2d1f03727bdb400883a772db7c66025a4c5761236dbd88c09819781f3  ./docs/planner-requirements.md
 afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link-no-integration.md
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
 99c60e172765c6ebb6936a9b0aef232e5ddbd8b9fe279fdd6ab566373248cb1e  ./docs/principal-review.md
