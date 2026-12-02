@@ -227,6 +227,14 @@ new_case draft-permission-display
 run verify-draft '["example/repo"]' squad-a example/repo
 run verify-draft '["example/repo"]' squad-a example/repo
 jq -e '.[0].action=="existing" and .[0].permission==true' "$test_dir/out" >/dev/null
+printf '%s\n' 'issue comment list' >"$TEST_DB/fail"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission=="unread"' "$test_dir/out" >/dev/null
+rm "$TEST_DB/fail"
+printf '%s\n' '{"issue-1":{"comments":[]}}' >"$TEST_DB/comments.json"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission=="unread"' "$test_dir/out" >/dev/null
+echo 'PASS setup issues: 一覧の読み取りが失敗したか、応答が配列でなければ permission が unread の行で返る'
 rm "$TEST_DB/comments.json"
 run verify-draft '["example/repo"]' squad-a example/repo
 jq -e '.[0].action=="existing" and .[0].permission==false' "$test_dir/out" >/dev/null

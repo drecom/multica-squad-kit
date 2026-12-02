@@ -343,18 +343,21 @@ record_project_issue_failure() {
 }
 
 project_issue_completion() {
-	local row
+	local row task
 	[[ $(jq length <<<"${setup_issue_rows:-[]}") != 0 || $(jq length <<<"${setup_issue_failures:-[]}") != 0 ]] || return 0
 	printf '\n'
 	# タイトルに \ やタブがあっても元の文字のまま出すため、行ごとに JSON から取り出す。
 	while IFS= read -r row; do
 		printf '  '
+		task="$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
 		if [[ $(jq -r '.action' <<<"$row") == created ]]; then
-			ui_mark out add "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
-		elif [[ $(jq -r '.permission' <<<"$row") == false ]]; then
-			ui_mark out warn "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")" '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）'
+			ui_mark out add "$task"
 		else
-			ui_mark out keep "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
+			case $(jq -r '.permission' <<<"$row") in
+				false) ui_mark out warn "$task" '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）' ;;
+				unread) ui_mark out warn "$task" '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）' ;;
+				*) ui_mark out keep "$task" ;;
+			esac
 		fi
 	done < <(jq -c '.[]' <<<"${setup_issue_rows:-[]}")
 	while IFS= read -r row; do

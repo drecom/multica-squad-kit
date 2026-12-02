@@ -49,13 +49,23 @@ setup_issue_finish() {
 	fi
 }
 
-# 既存の下書きタスクに、この作業先の許可の記録があるか。読めないときも「ない」として扱い、下書きを流せる状態とは示さない。
+# 既存の下書きタスクの許可の記録を読み、true・false・"unread" のいずれかを JSON で返す。
 # 完了・取り下げ済みのタスクは、流す対象ではないので確認しない。
 setup_issue_permission_found() {
-	local comments
-	case $(jq -r '.status_category // .status' <<<"$1") in done|cancelled) return 0 ;; esac
-	comments=$(mc issue comment list "$(jq -r '.id' <<<"$1")" --roots-only --compact --output json 2>/dev/null) || return 1
-	jq -e --arg line "検証の下書きの許可: タスク $(jq -r '.id' <<<"$1") 作業先 $2 プロジェクト $project_id" 'type=="array" and any(.[]; (.content // "" | split("\n")) as $lines | $lines[0]=="/note" and $lines[1]==$line)' >/dev/null <<<"$comments"
+	local id comments
+	case $(jq -r '.status_category // .status' <<<"$1") in
+		done|cancelled) printf '%s\n' true; return ;;
+	esac
+	id=$(jq -r '.id' <<<"$1")
+	if ! comments=$(mc issue comment list "$id" --roots-only --compact --output json 2>/dev/null); then
+		printf '%s\n' '"unread"'
+		return
+	fi
+	jq -cs --arg line "検証の下書きの許可: タスク $id 作業先 $2 プロジェクト $project_id" '
+		if length!=1 or (.[0]|type)!="array" then "unread"
+		else .[0] | any(.[] | objects | .content | strings; split("\n") | .[0]=="/note" and .[1]==$line)
+		end
+	' 2>/dev/null <<<"$comments" || printf '%s\n' '"unread"'
 }
 
 ensure_setup_issue() (
@@ -87,7 +97,9 @@ ensure_setup_issue() (
 	while IFS= read -r issue; do
 		setup_issue_finish "$issue" "$label_id" "$final_status" "$repository" || { setup_issue_error '既存のタスクの起票を仕上げられませんでした。'; return 1; }
 		permission=true
-		if jq -e '.permission_record == true' >/dev/null <<<"$definition" && ! setup_issue_permission_found "$issue" "$repository"; then permission=false; fi
+		if jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+			permission=$(setup_issue_permission_found "$issue" "$repository")
+		fi
 		rows=$(printf '%s\n%s\n%s\n' "$rows" "$issue" "$targets" | jq -sc --argjson permission "$permission" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:"existing",permission:$permission,targets:(.kit_targets- (.kit_targets-$targets))}]') || return 1
 	done < <(jq -c --argjson targets "$targets" '.[] | select((.kit_targets- (.kit_targets-$targets))|length>0)' <<<"$issues")
 	if [[ $(jq length <<<"$missing") == 0 ]]; then printf '%s\n' "$rows"; return 0; fi
@@ -138,6 +150,8 @@ ensure_setup_issue() (
 		fi
 	fi
 	permission=true
-	if [[ $action == existing ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition" && ! setup_issue_permission_found "$issue" "$repository"; then permission=false; fi
+	if [[ $action == existing ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+		permission=$(setup_issue_permission_found "$issue" "$repository")
+	fi
 	printf '%s\n%s\n%s\n' "$rows" "$issue" "$stored_targets" | jq -sc --arg action "$action" --argjson permission "$permission" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:$action,permission:$permission,targets:$targets}]'
 )
