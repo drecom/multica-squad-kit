@@ -317,11 +317,11 @@ flowchart TD
 | `common/setup-issues.json` | 種類 `verify-draft` を足し、本文を[セットアップが起こすタスク](#セットアップが起こすタスク)のとおりにする。`verify-draft` に `permission_record` を足し、`project-instructions` の本文に 1 文を足す |
 | `lib/project.sh` | `prepare_project_issues` で `verify-draft` を起こす。376 行目のコメントを書き直す |
 | `lib/setup-issues.sh` | [許可の記録](#許可の記録)のとおり、作ったときだけ、起票の最後に記録を投稿し、投稿の失敗を起票の失敗にする。採用したときは投稿しない |
-| `common/skills/squad-handoff/references/verify-draft.md` | [実装の役の手順](#実装の役の手順)と[許可の記録の照合](#許可の記録の照合)のファイルを足す |
+| `common/skills/squad-handoff/references/verify-draft.md` | [実装の役の手順](#実装の役の手順)と[許可の記録の照合](#許可の記録の照合)のファイルを足す。手順 3 では照合した作業先を取り直し、流し方では流す前の HEAD を控えるとする |
 | `common/skills/squad-handoff/references/leader-request.md` | [リーダーが回す先](#リーダーが回す先)の節を足し、照合は `references/verify-draft.md` を示す |
 | `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することに、参照を示し検証スキルを書き換えないとする 1 行を足す。承認の確認の例外に 1 文を足す |
 | `skeleton/README.md`・`skeleton/.agents/skills/verify/SKILL.md`・`manual.md` | [決定の書き直し](#決定の書き直し)のとおり書き直す |
-| `tests/` の下のテストと、`tests/leader-eval/scenes/` の場面 | [テスト](#テスト)のとおり足し、起こすタスクの数を合わせる |
+| `tests/` の下のテストと、`tests/leader-eval/scenes/` の場面 | [テスト](#テスト)のとおり足し、起こすタスクの数を合わせる。セットアップのテストの CLI のスタブ（`tests/setup-runtime-cli.py`）に、許可の記録の投稿を足す |
 | `MANIFEST` | ファイルを足すか変えるたびに、`bash scripts/manifest.sh` で作り直す |
 | `docs/README.md` | 索引のこの文書の行を、新しいタイトルと説明に替える |
 
