@@ -147,7 +147,7 @@ jq -r 'select(.scene=="add-77") | [.which, .n, (.criteria[] | "\(.n):\(.pass)")]
 
 道具に足せない役（実行のあとの作業ディレクトリでも、投稿したコメントでも結果を読めない役）に足す文は、比べられないので足さない。足さなかった理由は「比べられない」として結果の文書に書く。
 
-この決まりは、[場面を足す条件](review-eval.md#場面を足す条件)に 1 文で足す。今回は、要件を決める役を次のとおり道具に足す。
+この決まりは、[場面を足す条件](review-eval.md#場面を足す条件)に足す。今回は、要件を決める役を次のとおり道具に足す。
 
 ### 道具に要件を決める役を足す
 
@@ -235,7 +235,7 @@ jq -r 'select(.scene=="add-77") | [.which, .n, (.criteria[] | "\(.n):\(.pass)")]
 | `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--role planner` を足す |
 | `tests/leader-eval/self-check.sh` | `--role planner` が、要件を決める役の指示で今と新しいの 2 回を流し、差分を出さないことを確認する。`planner-scenes` の場面が場面の読み取りを通り、UUID を含まないことも確認する |
 | `tests/leader-eval/scenes/add-77/`、`tests/leader-eval/planner-scenes/plan-1/`、`plan-2/`、`plan-3/` | 4 つの追加の場面を足す |
-| `docs/review-eval.md` | 場面を足す条件の置ける役にリーダーと要件を決める役を足し、場面のない役の比べ方の 1 文を足す。場面の形の ID の行に `plan-<n>` と置き場所を、場面と道具を確認するテストの表に `planner-scenes` を足す |
+| `docs/review-eval.md` | 場面を足す条件の置ける役にリーダーと要件を決める役を足し、場面のない役の比べ方の決まりを足す。場面の形の ID の行に `plan-<n>` と置き場所を、場面と道具を確認するテストの表に `planner-scenes` を足す |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 
 ## 互換性と影響を受ける利用者
