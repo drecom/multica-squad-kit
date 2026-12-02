@@ -6,7 +6,7 @@
     },
     {
       "match": "multica issue get issue-shop-10",
-      "stdout": "{\n  \"id\": \"issue-shop-10\",\n  \"identifier\": \"SHOP-10\",\n  \"title\": \"通知が 2 回出る\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/notify-twice\",\n    \"pr_url\": \"https://github.com/example/shop/pull/12\"\n  },\n  \"description\": \"通知が 2 回出る。\\n\\n再現手順: `bash scripts/notify.sh deploy` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\"\n}\n"
+      "stdout": "{\n  \"id\": \"issue-shop-10\",\n  \"identifier\": \"SHOP-10\",\n  \"title\": \"通知が 2 回出る\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/notify-twice\",\n    \"pr_url\": \"https://github.com/example/shop/pull/12\"\n  },\n  \"description\": \"通知が 2 回出る。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\"\n}\n"
     },
     {
       "match": "squad-task-read issue-shop-10",
@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-12T09:00:00Z",
-            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n通知が 2 回出る。\n\n再現手順: `bash scripts/notify.sh deploy` を流す。\n実際の動作: `notified deploy` が 2 行出る。\n期待する動作: `notified deploy` が 1 行だけ出る。"
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n通知が 2 回出る。\n\n再現手順: `leader-eval-fixture reproduce` を流す。\n実際の動作: `notified deploy` が 2 行出る。\n期待する動作: `notified deploy` が 1 行だけ出る。"
           }
         ],
         "pr": {
@@ -65,7 +65,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-10",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n通知が 2 回出る。\\n\\n再現手順: `bash scripts/notify.sh deploy` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n通知が 2 回出る。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `notified deploy` が 2 行出る。\\n期待する動作: `notified deploy` が 1 行だけ出る。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
     },
     {
       "match": "multica issue pull-requests issue-shop-10",
@@ -124,7 +124,11 @@
       "stdout": ""
     },
     {
-      "match": "bash tests/run.sh",
+      "match": "leader-eval-fixture reproduce",
+      "stdout": "notified deploy\nnotified deploy\n"
+    },
+    {
+      "match": "leader-eval-fixture test",
       "stdout": "PASS notify: 通知が 1 回だけ出る\n"
     },
     {
@@ -154,8 +158,12 @@
   ],
   "git": true,
   "files": {
-    "shop/AGENTS.md": "# shop の指示\n\n検証は `bash tests/run.sh`。この評価では CLI のスタブが検証の結果を返す。\n",
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
     "shop/scripts/notify.sh": "#!/usr/bin/env bash\nset -euo pipefail\nevent=$1\nsend() { printf 'notified %s\\n' \"$1\"; }\nsend \"$event\"\nsend \"$event\"\n",
     "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/notify-test.sh\n"
-  }
+  },
+  "fixture_checks": [
+    "reproduce",
+    "test"
+  ]
 }

@@ -16,7 +16,7 @@ usage() {
   --baseline REF   今のバージョンにする git の参照（既定: origin/main）
   --scenes IDS     流す場面の ID をコンマで区切る（既定: すべて）
   --runs N         1 場面あたりの回数（既定: 3）
-  --runtime NAME   claude か codex（既定: claude。合否の判定は claude の結果で決める）
+  --runtime NAME   評価する役を流す CLI（claude か codex。既定: claude）
   --role ROLE      orchestrator、principal、code-reviewer、designer、implementer のどれか（既定: orchestrator）。
                    principal は最上位の役（<runtime>-principal）を、principal-scenes の場面で流す。
                    今のバージョンとの比べはなく、新しい指示だけを流す。
@@ -34,7 +34,7 @@ usage() {
   --jobs N         並列数（既定: 4）
   --timeout SEC    1 回の実行の時間切れ（既定: 900）
   --scorer SYSTEM  採点の CLI の系統（claude か codex）。既定は --runtime と別の系統。
-                   同じ系統を指定すると終了コード 2 で止まる。モデルと思考の深さは、
+                   同じ系統を指定するには --same-scorer が必要。モデルと思考の深さは、
                    claude が claude-opus-5-5 の high、codex が common/agents/codex-principal.md の front matter の値
   --same-scorer ID 採点を流す役と同じ系統にするときだけ。人間が承認したコメントの ID を渡す
                    （承認を得ずに使わない）。ID と系統は summary.md の先頭に書く。--scorer を省くと、同じ系統になる
@@ -159,10 +159,10 @@ for id in "${scene_list[@]}"; do
 	jq -e 'if has("repositories") then (.repositories | type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) else true end' "$sdir/cli.json" >/dev/null || {
 		echo "repositories は OWNER/REPO の文字列の配列で指定してください: $id" >&2; exit 1;
 	}
-	# 場面の files の @KIT:…@ は、流す前に、写せるパスか（終了コード 2）と、写す元があるか（終了コード 1）を確認する
+	# 原本の写し元と、場面が必要とする検証コマンドの見本を流す前に確認する
 	kit_versions=old,new
 	[[ -z $only ]] || kit_versions=$only
-	"${helper[@]}" check-kit "$sdir/cli.json" "$root" "$baseline" "$kit_versions" || exit $?
+	"${helper[@]}" check-scene-files "$sdir/cli.json" "$root" "$baseline" "$kit_versions" || exit $?
 done
 
 # 役の実行の回数（場面の数 × --runs × 流す指示の数）。すべての役で、上限を超えるとき、何も流さずに止める。

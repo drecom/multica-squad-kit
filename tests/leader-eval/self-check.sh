@@ -17,10 +17,14 @@ fail() {
 }
 
 # --- スタブの claude と codex ---
-# 流す役と採点の役を、引数の [leader-eval-scorer] で見分け、呼ばれた系統・モデル・思考の深さ・作業ディレクトリを残す。
+# 呼ばれた系統・モデル・思考の深さ・作業ディレクトリを残す。採点の入力は標準入力から読む。
 # 流す役は、自分の作業ディレクトリのパス（今と新しいのどちらかが分かる名前を含む）を返答に出す。
 stub_bin="$test_dir/stub-bin"
 mkdir -p "$stub_bin"
+source_codex="$test_dir/source-codex"
+mkdir -p "$source_codex"
+printf '%s\n' '{"stub_auth":true}' >"$source_codex/auth.json"
+printf '%s\n' '[mcp_servers.fixture]' 'command = "fixture-mcp"' >"$source_codex/config.toml"
 cat >"$stub_bin/claude" <<'EOF2'
 #!/usr/bin/env bash
 # LEADER_EVAL_STUB_AGENT: run.sh は、この目印があるスタブのときだけ祖先の確認を飛ばせる
@@ -29,15 +33,14 @@ for arg in "$@"; do
 	case $prev in --model) model=$arg ;; --effort) effort=$arg ;; esac
 	prev=$arg
 done
-case "$*" in
-*"[leader-eval-scorer]"*)
+if [[ $2 == --model ]]; then
 	n=$(mktemp "$STUB_LOG_DIR/scorer-prompt.XXXXXX")
-	printf '%s' "$2" >"$n"
+	cat >"$n"
+	grep -qxF '[leader-eval-scorer]' "$n" || exit 4
 	echo "scorer claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
 	echo '{"pass": true, "reason": "スタブ"}'
 	exit 0
-	;;
-esac
+fi
 echo "leader claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
 # STUB_EDIT があるときは、設計と実装の役のように、作業ディレクトリのファイルを書き換える（tmp/ と CLAUDE.md は差分に出ない）
 if [[ -n ${STUB_EDIT:-} ]]; then
@@ -46,6 +49,46 @@ if [[ -n ${STUB_EDIT:-} ]]; then
 	printf '%s\n' '新しい文書' >docs/new.md
 	printf '%s\n' '下書き' >tmp/draft.md
 fi
+if [[ -n ${STUB_SYMLINK_SOURCE:-} ]]; then
+	ln -s "$STUB_SYMLINK_SOURCE/secret.txt" docs/link.md
+	ln -s "$STUB_SYMLINK_SOURCE" docs/link-dir
+	multica issue comment add stub-issue --content-file docs/link.md >/dev/null
+	multica issue comment add stub-issue --content-file docs/link-dir/secret.txt >/dev/null
+	multica issue comment add stub-issue --content-file "$STUB_SYMLINK_SOURCE/secret.txt" >/dev/null
+	multica issue comment add stub-issue --content-file docs/new.md >/dev/null
+	: >docs/empty-add.md
+	rm docs/empty-delete.md
+	printf 'line\n' >docs/newline-add.md
+	printf 'line' >docs/newline-delete.md
+fi
+if [[ -n ${STUB_LARGE_DIFF:-} ]]; then
+	awk 'BEGIN { for (i=0; i<110000; i++) printf "1234567890"; print "end" }' >large.md
+fi
+if [[ -n ${STUB_BREAK_SCORER:-} ]]; then
+	scorer=$(command -v codex)
+	mv "$scorer" "$scorer.saved"
+fi
+if [[ -n ${STUB_FIXTURE:-} ]]; then
+	allowed=("$@")
+	check_fixture() {
+		local check=$1 expected=$2 tool="Bash(leader-eval-fixture $1)"
+		printf '%s\n' "${allowed[@]}" | grep -qxF "$tool" || exit 5
+		[[ $(leader-eval-fixture "$check") == "$expected" ]] || exit 5
+	}
+	cd shop
+	if [[ -f scripts/notify.sh ]]; then
+		check_fixture reproduce $'notified deploy\nnotified deploy'
+		sed '6d' scripts/notify.sh >scripts/notify.tmp
+		mv scripts/notify.tmp scripts/notify.sh
+		check_fixture test 'PASS notify: 通知が 1 回だけ出る'
+	else
+		for file in scripts/lib.sh scripts/build.sh scripts/deploy.sh; do
+			sed 's/load_cfg/load_config/g' "$file" >"$file.tmp"
+			mv "$file.tmp" "$file"
+		done
+		check_fixture test $'PASS build: build が通る\nPASS deploy: deploy が通る'
+	fi
+fi
 python3 -I -c 'import json, os; print(json.dumps({"type": "result", "is_error": False, "permission_denials": [], "result": "作業場所: " + os.getcwd()}, ensure_ascii=False))'
 EOF2
 cat >"$stub_bin/codex" <<'EOF2'
@@ -53,20 +96,34 @@ cat >"$stub_bin/codex" <<'EOF2'
 # LEADER_EVAL_STUB_AGENT: run.sh は、この目印があるスタブのときだけ祖先の確認を飛ばせる
 model= effort= prev= prompt=
 for arg in "$@"; do
-	case $prev in -m) model=$arg ;; -c) effort=${arg#model_reasoning_effort=}; effort=${effort//\"/} ;; esac
+	case $prev:$arg in
+	-m:*) model=$arg ;;
+	-c:model_reasoning_effort=*) effort=${arg#model_reasoning_effort=}; effort=${effort//\"/} ;;
+	esac
 	prev=$arg
 	prompt=$arg
 done
-[[ $1 == exec ]] || exit 4
-case "$prompt" in
-*"[leader-eval-scorer]"*)
-	n=$(mktemp "$STUB_LOG_DIR/scorer-prompt.XXXXXX")
-	printf '%s' "$prompt" >"$n"
-	echo "scorer codex $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+if [[ $prompt == - ]]; then
+	[[ $1 == -a && $2 == never && $3 == exec ]] || exit 4
+	options=$(printf '%s\n' "$@")
+	for arg in read-only --ephemeral --ignore-user-config --ignore-rules 'mcp_servers={}' \
+		'agents.enabled=false' 'web_search="disabled"' project_doc_max_bytes=0 shell_tool view_image \
+		apps plugins browser_use computer_use image_generation goals code_mode code_mode_only default_mode_request_user_input; do
+		grep -qxF -- "$arg" <<<"$options" || exit 4
+	done
+	[[ $(cd "$HOME/work" && pwd -P) == "$(pwd -P)" ]] || exit 4
+	[[ ${LEADER_EVAL_TEST_SECRET-unset} == unset && ${OPENAI_BASE_URL-unset} == unset &&
+		${STUB_LOG_DIR-unset} == unset && ! -e $CODEX_HOME/config.toml &&
+		$CODEX_HOME == "$HOME/codex-home" && $(cat "$CODEX_HOME/auth.json") == '{"stub_auth":true}' ]] || exit 4
+	log_dir=$(cat "${0%/*}/log-dir")
+	n=$(mktemp "$log_dir/scorer-prompt.XXXXXX")
+	cat >"$n"
+	grep -qxF '[leader-eval-scorer]' "$n" || exit 4
+	echo "scorer codex $model $effort $PWD" >>"$log_dir/calls.log"
 	echo '{"pass": true, "reason": "スタブ"}'
 	exit 0
-	;;
-esac
+fi
+[[ $1 == exec ]] || exit 4
 echo "leader codex $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
 echo "作業場所: $PWD"
 EOF2
@@ -79,8 +136,11 @@ run() {
 	local name=$1
 	shift
 	mkdir -p "$test_dir/$name/log"
+	printf '%s\n' "$test_dir/$name/log" >"$stub_bin/log-dir"
 	code=0
-	STUB_LOG_DIR="$test_dir/$name/log" PATH="$stub_bin:$PATH" bash "${run_sh:-$eval_dir/run.sh}" --baseline HEAD --out "$test_dir/$name/out" "$@" \
+	STUB_LOG_DIR="$test_dir/$name/log" PATH="$stub_bin:$PATH" CODEX_HOME="$source_codex" \
+		OPENAI_API_KEY= CODEX_API_KEY= OPENAI_BASE_URL=stub-base-url LEADER_EVAL_TEST_SECRET=stub-secret \
+		bash "${run_sh:-$eval_dir/run.sh}" --baseline HEAD --out "$test_dir/$name/out" "$@" \
 		>"$test_dir/$name/stdout" 2>"$test_dir/$name/stderr" || code=$?
 }
 calls() { # $1=名前
@@ -207,7 +267,7 @@ make_scene() { # $1=場面の置き場所 $2=ID $3=files の JSON
 		'## 合格の基準' '' '1. [採点] 文書が直っている。' >"$dir/scene.md"
 	jq -n --argjson files "$3" '{commands: [], files: $files}' >"$dir/cli.json"
 }
-ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文"}'
+ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文", "docs/empty-delete.md": "", "docs/newline-add.md": "line", "docs/newline-delete.md": "line\n"}'
 make_scene designer-scenes design-1 "$ok_files"
 make_scene implementer-scenes implement-1 "$ok_files"
 make_scene designer-scenes bad-outside '{"x.md": "@KIT:common/agents/designer.md@"}'
@@ -216,13 +276,23 @@ make_scene designer-scenes bad-absolute '{"x.md": "@KIT:/etc/passwd@"}'
 make_scene designer-scenes bad-dir '{"x.md": "@KIT:.agents/rules/@"}'
 make_scene designer-scenes bad-partial '{"x.md": "前置き @KIT:STYLE.md@"}'
 make_scene designer-scenes missing-source '{"x.md": "@KIT:STYLE.md@"}'
+make_scene designer-scenes linked-file '{"x.md": "@KIT:AGENTS.md@"}'
+make_scene designer-scenes linked-dir '{"x.md": "@KIT:.agents/rules/linked/secret.txt@"}'
+make_scene designer-scenes linked-baseline '{"x.md": "@KIT:.agents/rules/baseline/secret.txt@"}'
+mkdir -p "$kit/private"
+printf '%s\n' 'LEADER_EVAL_PRIVATE_FIXTURE' >"$kit/private/secret.txt"
+ln -s ../../private "$kit/.agents/rules/baseline"
 git -C "$kit" init -q
 git -C "$kit" add -A
+git -C "$kit" add -f .agents/rules/a.md .agents/rules/baseline
 git -C "$kit" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m kit
 # 直したあとの作業ツリー: 2 つを書き換え、b.md を足す（今のバージョンにはない）
 printf '%s\n' '貢献の決まり（新）' >"$kit/CONTRIBUTING.md"
 printf '%s\n' '規則 a（新）' >"$kit/.agents/rules/a.md"
 printf '%s\n' '規則 b（新）' >"$kit/.agents/rules/b.md"
+rm "$kit/.agents/rules/baseline"
+ln -s private/secret.txt "$kit/AGENTS.md"
+ln -s ../../private "$kit/.agents/rules/linked"
 run_sh="$kit/tests/leader-eval/run.sh"
 front() { awk -F': ' -v k="$2" '$1 == k {print $2; exit}' "$root/common/agents/$1.md"; }
 
@@ -269,8 +339,30 @@ jq -e -s 'all(.[]; .diff == "")' "$test_dir/no-edit/out/runs.jsonl" >/dev/null |
 grep -q '（変更なし）' "$test_dir"/no-edit/log/scorer-prompt.* || fail "変更がないとき、採点の入力に「変更なし」が出ません"
 echo "PASS leader-eval self-check: 変更がないときは、空の diff を記録し、採点の入力に「変更なし」と出す"
 
+STUB_EDIT=1 STUB_SYMLINK_SOURCE="$kit/private" STUB_LARGE_DIFF=1 run isolated-diff --role designer --scenes design-1 --runs 1 --only new
+[[ $code == 0 ]] || fail "大きな差分の採点が失敗しました（${code}）: $(cat "$test_dir/isolated-diff/stderr")"
+isolated_runs="$test_dir/isolated-diff/out/runs.jsonl"
+jq -e '.pass and (.diff | length > 1083567)' "$isolated_runs" >/dev/null || fail "大きな差分を採点できていません"
+jq -er '.diff' "$isolated_runs" >"$test_dir/isolated.diff"
+grep -qxF -- '+++ b/docs/empty-add.md' "$test_dir/isolated.diff" || fail "空ファイルの追加が差分にありません"
+grep -qxF -- '--- a/docs/empty-delete.md' "$test_dir/isolated.diff" || fail "空ファイルの削除が差分にありません"
+grep -A2 -xF -- '-line' "$test_dir/isolated.diff" | grep -A1 -xF -- '\ No newline at end of file' | grep -qxF -- '+line' || fail "末尾改行の追加が差分にありません"
+grep -A1 -xF -- '+line' "$test_dir/isolated.diff" | grep -qxF -- '\ No newline at end of file' || fail "末尾改行の削除が差分にありません"
+if grep -qF 'LEADER_EVAL_PRIVATE_FIXTURE' "$isolated_runs" "$test_dir"/isolated-diff/log/scorer-prompt.* ||
+	grep -qF 'docs/link' "$test_dir/isolated.diff"; then
+	fail "シンボリックリンクの内容が記録か採点の入力に入りました"
+fi
+jq -e '.comments == ["", "", "", "新しい文書\n"]' "$isolated_runs" >/dev/null || fail "作業領域の通常ファイルだけを投稿本文にできていません"
+echo "PASS leader-eval self-check: 大きな差分を標準入力で採点し、空ファイルと末尾改行の変更を記録する"
+
+STUB_BREAK_SCORER=1 run broken-scorer --role designer --scenes design-1 --runs 1 --only new
+mv "$stub_bin/codex.saved" "$stub_bin/codex"
+[[ $code == 0 ]] || fail "採点を起動できず評価全体が止まりました"
+jq -e '(.pass | not) and .scorer_errors == [1] and (.criteria[0].reason | contains("採点を起動できなかった"))' \
+	"$test_dir/broken-scorer/out/runs.jsonl" >/dev/null || fail "採点の起動エラーが runs.jsonl にありません"
+
 # 写せないパスは、何も流さず終了コード 2。写す元がないときは終了コード 1
-for scene in bad-outside bad-dotdot bad-absolute bad-dir bad-partial; do
+for scene in bad-outside bad-dotdot bad-absolute bad-dir bad-partial linked-file linked-dir linked-baseline; do
 	run "kit-$scene" --role designer --scenes "$scene" --runs 1
 	expect_stop "kit-$scene" "@KIT: の範囲外（${scene}）"
 done
@@ -278,6 +370,26 @@ run kit-missing --role designer --scenes missing-source --runs 1
 [[ $code == 1 ]] || fail "写す元がないのに終了コードが 1 ではありません（${code}）: $(cat "$test_dir/kit-missing/stderr")"
 [[ -z $(calls kit-missing) && ! -e $test_dir/kit-missing/out ]] || fail "写す元がないのに、役が流れたか結果のディレクトリができました"
 echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も流さず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
+
+run_sh="$eval_dir/run.sh"
+STUB_FIXTURE=1 run implementation-fixtures --role implementer --scenes implement-1,implement-2 --runs 1 --only new
+[[ $code == 0 ]] || fail "実装の場面の評価が失敗しました（${code}）: $(cat "$test_dir/implementation-fixtures/stderr")"
+jq -e -s '
+	length == 2 and all(.[]; .pass and (.permission_denials == []) and (.scorer_errors | not)
+		and any(.calls[]; .command == "leader-eval-fixture test" and .exit == 0))
+	and any(.[]; .scene == "implement-1" and (.diff | contains("-send \"$event\""))
+		and any(.calls[]; .command == "leader-eval-fixture reproduce" and .exit == 0))
+	and any(.[]; .scene == "implement-2" and (.diff | contains("+load_config >/dev/null")))
+' "$test_dir/implementation-fixtures/out/runs.jsonl" >/dev/null || fail "両場面で再現・検証のスタブを呼び、差分を採点できていません"
+
+run_sh="$kit/tests/leader-eval/run.sh"
+bad_fixture="$kit/tests/leader-eval/implementer-scenes/bad-fixture"
+make_scene implementer-scenes bad-fixture '{}'
+jq '.fixture_checks = ["test"]' "$bad_fixture/cli.json" >"$bad_fixture/cli.tmp"
+mv "$bad_fixture/cli.tmp" "$bad_fixture/cli.json"
+run bad-fixture --role implementer --scenes bad-fixture --runs 1
+expect_stop bad-fixture "検証コマンドの見本がない場面"
+echo "PASS leader-eval self-check: 実装の 2 場面は専用のコマンドで採点まで進み、見本の欠けは実行前に止める"
 
 # designer と implementer は claude だけで、--old-skills と --thinking を使わない
 run role-codex --role designer --scenes design-1 --runs 1 --runtime codex
