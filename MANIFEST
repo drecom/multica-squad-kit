@@ -168,7 +168,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 7ed13cafec6ee21945314b6d5fc2b9e812428dbdd61a4d994c865f3a4c2f011f  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
-6facca143a2d14dfffba23c3a8b90a827779a11a623563443e9cf8b560b5cc41  ./lib/project.sh
+2ff7948aca568f37ac8fc09e203bdca7a561fe2f11a9c8b1cad5af6a04391269  ./lib/project.sh
 f897d8366fa8e0945d1b599d5b144be16ff2b9f8a5785da336ac4b0ff04e69a9  ./lib/questions.sh
 ae4eac4a5f72d78dc0e311ec42a6ef3a9d1973f91a1aefe14ab32d8982f7b2a1  ./lib/render.sh
 586f3aa9bc5bfa9df551ff1e1be82b5adf9e671933b86341dde46bf9b804ca67  ./lib/setup-issues.sh
@@ -178,7 +178,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-3768e1f493ef8a7bad9d571fd8823722f354ea8f67d0ed08d175323962ce60f1  ./manual.md
+a7f016d3818d875848e20c518e85153eaa1eb87fc0dbe8e0530e1b4529e4d27f  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -199,9 +199,9 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 813658fb296b853b8b45077b49a4d02defcec11a572638cd0b0246116a47a6a7  ./skeleton/.agents/rules/docs.md
 219c838d6978b8587775d9c98edd8966b3f36cf2c56a71f0866df8e7ab94ba3d  ./skeleton/.agents/rules/tests.md
 79ba57108d97a45716a708ed97055fc938543f1e81cec9e230d7c3c29b3828a8  ./skeleton/.agents/rules/ui.md
-be9a67eb3b8da9a4012424d8ab5a9c61beecba7f11afcae4595541fbb56257de  ./skeleton/.agents/skills/verify/SKILL.md
+2a6c234c83b08898746dfe7ead15aa4602c5fa1f53a0f537fbb3664df82f2825  ./skeleton/.agents/skills/verify/SKILL.md
 39207a2957165826bbf2b79e0973b523f1ffbdcedc1af58e0b40257415f8bf6d  ./skeleton/AGENTS.md
-50b38c979caba360074c60273b0d3f1d5680b4e6bd6556c2447ae08e2b3c3350  ./skeleton/README.md
+e866187666056f7d67151be8b4cba78416354fb2a015ca2564c14d14ebd0627d  ./skeleton/README.md
 18454e4d0424a4c4e9474140fc9d5b0b3854a1b4f59d10258cd85c9ffb044da6  ./skeleton/project.md
 86d88f085a22c1879850188758a47bce16efb46c8ed45507a9bc2056bb09be58  ./skeleton/verify-repository.md
 17b41968d3985e665e9a8cc679c050a434b83fddabc74efa5fc162b3970f8376  ./tests/agent-templates-test.sh

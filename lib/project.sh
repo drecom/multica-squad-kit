@@ -374,7 +374,7 @@ project_repositories_recheck() {
 	fi
 }
 
-# 一覧を文字列として一度だけ差し込む。記入欄は自動で補わない。
+# 一覧を文字列として一度だけ差し込む。セットアップは記入欄を補わない。
 project_repository_values() {
 	local repo
 	: >"$project_work/repository-checks"
