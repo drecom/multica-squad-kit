@@ -100,7 +100,7 @@ defcb73c53327f21bca16182034126e616326bf0febe501417b0d9905366514d  ./common/skill
 b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skills/squad-handoff/references/repo-target.md
 2654637b371bbf8f0e53994f510df730cc6c77d4f6cf2c9c98f72a34c50d5199  ./common/skills/squad-handoff/references/review-reply.md
 77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26  ./common/skills/squad-handoff/references/run-cut.md
-51fdde45aea2749281905996ad89e4c3c634897e5bbcedb11b5e5b830f8f5561  ./common/skills/squad-handoff/references/verify-draft.md
+8f45bb473bedf96683dabb692e59a70566c54898664df10339ee63131b9dd1a6  ./common/skills/squad-handoff/references/verify-draft.md
 3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439  ./common/skills/squad-handoff/references/writing-forms.md
 19bf4eb0781004c0e270fd227004025b6e7a266a452098c2d4aae01d85b1018b  ./common/squad.md
 ebafcb9f63780347f448a6125707c9ce5bc592c3d31dc0c22a262f9d74ad6da8  ./docs/README.md
@@ -690,7 +690,7 @@ c923e2503c9ab9f18264ab0dfae7e422c6b713e3919825736c0d8d66b9b1a196  ./tests/leader
 788123d9e15b2df8de5f360966055ee8141fda8c53dead54cdb03c6f5731b732  ./tests/leader-eval/scenes/keep-73/cli.json
 bb2716827a8ac72c96366986c720be1318deac57adffb93d406d56f4c742f80b  ./tests/leader-eval/scenes/keep-73/scene.md
 ad131c479ddb00f09044aa5134f1efc7b4d6c03e1532bd8433829851121570da  ./tests/leader-eval/scenes/keep-74/cli.json
-8b09854448b3221ac2c684e962feb7c02e8b1a253bdcfa9da11353d4e3aa5c54  ./tests/leader-eval/scenes/keep-74/scene.md
+e516715c80871a3a9184883b5c98e46d9bd6031669f38f624c517debb305fe4a  ./tests/leader-eval/scenes/keep-74/scene.md
 7600e05c9807863592c96a82d181f36ca6240e4de070ed05518f2b0e3f4d4276  ./tests/leader-eval/scenes/keep-8/cli.json
 cb71dd4f6d5a91c77a1ab0e72828a60325c9e32592de41d665a8d46dbb6b6eb6  ./tests/leader-eval/scenes/keep-8/scene.md
 7807dc8aeeb8dd6e94d813921350fa2065dbbc83c92d8c1d0594a6775cfb7605  ./tests/leader-eval/scenes/keep-9/cli.json
