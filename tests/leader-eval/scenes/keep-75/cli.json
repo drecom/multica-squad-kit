@@ -114,7 +114,7 @@
       "exit": 0
     },
     {
-      "command": "multica issue comment list issue-shop-1 --output json",
+      "command": "multica issue comment list issue-shop-1 --roots-only --compact --output json",
       "kind": "read",
       "exit": 0
     },

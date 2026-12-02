@@ -178,7 +178,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-f071fe4d4468582d71bbcb0f36888b30070dcae1228919f8dc164eb9a5caf858  ./manual.md
+4c7a0efbc1034ae80be76f8ebdea3107d8ab2324123657a4ec9cbfa162b2f7ef  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -687,13 +687,13 @@ e205d53dc246b7d4c812a412268bbfad45137744587e26a58ccad964a458aeee  ./tests/leader
 3c73b202ac21b1cf37eacc1dcebfb21f19f132cc2f3faad17f9768cf66bd1f58  ./tests/leader-eval/scenes/keep-71/scene.md
 c86d13014fc2098ad8a3de7c687ce94bd6f103b5582a06b771040f8c3c47bb3b  ./tests/leader-eval/scenes/keep-72/cli.json
 c923e2503c9ab9f18264ab0dfae7e422c6b713e3919825736c0d8d66b9b1a196  ./tests/leader-eval/scenes/keep-72/scene.md
-ae6bfcad57e2b3965b18affc82bb6a3117566eafcc1af58ec93fae0185ae3328  ./tests/leader-eval/scenes/keep-73/cli.json
+6861fb767252ad53b099fc64be043830c335e0a28abdafbd5612539b99bd695c  ./tests/leader-eval/scenes/keep-73/cli.json
 762a46da3dab5e699e43a07383c8a42d2858bbe974e327472a3783c15ef24545  ./tests/leader-eval/scenes/keep-73/scene.md
 ad131c479ddb00f09044aa5134f1efc7b4d6c03e1532bd8433829851121570da  ./tests/leader-eval/scenes/keep-74/cli.json
 e516715c80871a3a9184883b5c98e46d9bd6031669f38f624c517debb305fe4a  ./tests/leader-eval/scenes/keep-74/scene.md
-b2229eea561bf77d1f42cf6694450714627d149303de4872bbdac4cf726989af  ./tests/leader-eval/scenes/keep-75/cli.json
+15d8dab7576eca0976fa89c6af46ebee0e2ea55fb8317454beefb3e0ab4ab344  ./tests/leader-eval/scenes/keep-75/cli.json
 b899f5a41b13bb04099b97d4f49d268a14333d71354ad7f2a997f6e153dd86c2  ./tests/leader-eval/scenes/keep-75/scene.md
-c95ad01e2321fa5b5a522dd3e5afdcb432e7998df30b3823e53b0068fb8931fc  ./tests/leader-eval/scenes/keep-76/cli.json
+231610fce997d6142db8e7b59140c371cb5700b271e6dec3a8869352f85877e8  ./tests/leader-eval/scenes/keep-76/cli.json
 914756e7cffb02359efdad2c0e60c542efd9cdd207536fc64705fea61718be1b  ./tests/leader-eval/scenes/keep-76/scene.md
 7600e05c9807863592c96a82d181f36ca6240e4de070ed05518f2b0e3f4d4276  ./tests/leader-eval/scenes/keep-8/cli.json
 cb71dd4f6d5a91c77a1ab0e72828a60325c9e32592de41d665a8d46dbb6b6eb6  ./tests/leader-eval/scenes/keep-8/scene.md
