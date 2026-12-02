@@ -49,10 +49,29 @@ setup_issue_finish() {
 	fi
 }
 
+# 既存の下書きタスクの許可の記録を読み、true・false・"unread" のいずれかを JSON で返す。
+# 完了・取り下げ済みのタスクは、流す対象ではないので確認しない。
+setup_issue_permission_found() {
+	local id comments
+	case $(jq -r '.status_category // .status' <<<"$1") in
+		done|cancelled) printf '%s\n' true; return ;;
+	esac
+	id=$(jq -r '.id' <<<"$1")
+	if ! comments=$(mc issue comment list "$id" --roots-only --compact --output json 2>/dev/null); then
+		printf '%s\n' '"unread"'
+		return
+	fi
+	jq -cs --arg line "検証の下書きの許可: タスク $id 作業先 $2 プロジェクト $project_id" '
+		if length!=1 or (.[0]|type)!="array" then "unread"
+		else .[0] | any(.[] | objects | .content | strings; split("\n") | .[0]=="/note" and .[1]==$line)
+		end
+	' 2>/dev/null <<<"$comments" || printf '%s\n' '"unread"'
+}
+
 ensure_setup_issue() (
 	umask 077
 	local kind=$1 targets=$2 assignee=$3 repository=${4:-} definition title final_status label_id
-	local issues covered missing issue id result rows='[]' work manual_url stored_targets additional
+	local issues covered missing issue id result rows='[]' work manual_url stored_targets additional permission
 	[[ -n $assignee ]] || { setup_issue_error 'タスクの担当 ID がありません。'; return 1; }
 	targets=$(jq -ce 'select(type=="array" and length>0 and all(.[]; type=="string" and length>0)) | unique' <<<"$targets") || { setup_issue_error 'タスクの対象が不正です。'; return 1; }
 	definition=$(jq -ce --arg kind "$kind" '.[$kind] | select(type=="object")' "$root/common/setup-issues.json") || { setup_issue_error 'タスクの種類が定義にありません。'; return 1; }
@@ -77,7 +96,11 @@ ensure_setup_issue() (
 	label_id=$(jq -er --arg name "$(jq -r '.label' <<<"$definition")" '[.[] | select(.name==$name)] | select(length==1) | .[0].id | select(type=="string" and length>0)' <<<"$result") || { setup_issue_error 'タスクのラベルを一つに決められません。'; return 1; }
 	while IFS= read -r issue; do
 		setup_issue_finish "$issue" "$label_id" "$final_status" "$repository" || { setup_issue_error '既存のタスクの起票を仕上げられませんでした。'; return 1; }
-		rows=$(printf '%s\n%s\n%s\n' "$rows" "$issue" "$targets" | jq -sc '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:"existing",targets:(.kit_targets- (.kit_targets-$targets))}]') || return 1
+		permission=true
+		if jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+			permission=$(setup_issue_permission_found "$issue" "$repository")
+		fi
+		rows=$(printf '%s\n%s\n%s\n' "$rows" "$issue" "$targets" | jq -sc --argjson permission "$permission" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:"existing",permission:$permission,targets:(.kit_targets- (.kit_targets-$targets))}]') || return 1
 	done < <(jq -c --argjson targets "$targets" '.[] | select((.kit_targets- (.kit_targets-$targets))|length>0)' <<<"$issues")
 	if [[ $(jq length <<<"$missing") == 0 ]]; then printf '%s\n' "$rows"; return 0; fi
 	issues=$(setup_issue_list '') || return 1
@@ -119,5 +142,16 @@ ensure_setup_issue() (
 	# 採用した完了・取り下げ済みのタスクも開き直さない。
 	issue=$(jq -c --arg repository "$repository" '.metadata.repository=$repository' <<<"$issue") || return 1
 	setup_issue_finish "$issue" "$label_id" "$final_status" "$repository" || { setup_issue_error 'タスクのラベル・状態を書けませんでした。'; return 1; }
-	printf '%s\n%s\n%s\n' "$rows" "$issue" "$stored_targets" | jq -sc --arg action "$action" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:$action,targets:$targets}]'
+	if [[ $action == created ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+		if ! printf '/note\n検証の下書きの許可: タスク %s 作業先 %s プロジェクト %s\n' "$id" "$repository" "$project_id" >"$work/permission" ||
+			! mc issue comment add "$id" --content-file "$work/permission" --output json >/dev/null; then
+			setup_issue_error '検証の下書きの許可を記録できませんでした。'
+			return 1
+		fi
+	fi
+	permission=true
+	if [[ $action == existing ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition"; then
+		permission=$(setup_issue_permission_found "$issue" "$repository")
+	fi
+	printf '%s\n%s\n%s\n' "$rows" "$issue" "$stored_targets" | jq -sc --arg action "$action" --argjson permission "$permission" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:$action,permission:$permission,targets:$targets}]'
 )

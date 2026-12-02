@@ -21,7 +21,12 @@ project_name=デモ; workspace_name=ワークスペース; enabled='orchestrator
 created_agents=1; created_squads=1; created_autopilots=2; agent_home=/tmp/agent-home
 setup_installation_rows='[{"name":"ラベル 開発","status":"一致","reason":""},{"name":"エージェント demo-verify","status":"要確認","reason":"定義と一致しません。"}]'
 setup_webhook_rows='[{"repository":"example/one","trigger":"作成","registration":"作成","delivery":"成功（HTTP 200）","reason":""},{"repository":"example/two","trigger":"既存","registration":"既存","delivery":"記録なし","reason":"Webhook の配信の記録がありません。"},{"repository":"example/three","trigger":"既存","registration":"飛ばした","delivery":"失敗（HTTP 500）","reason":"理由です。"}]'
-setup_issue_rows='[{"identifier":"ISSUE-1","title":"一つ目","action":"created"},{"identifier":"ISSUE-2","title":"C:\\work の設定","action":"existing"}]'
+setup_issue_rows='[
+  {"identifier":"ISSUE-1","title":"一つ目","action":"created"},
+  {"identifier":"ISSUE-2","title":"C:\\work の設定","action":"existing"},
+  {"identifier":"ISSUE-3","title":"記録がない下書き","action":"existing","permission":false},
+  {"identifier":"ISSUE-4","title":"記録を読めない下書き","action":"existing","permission":"unread"}
+]'
 setup_issue_failures='[{"title":"三つ目","reason":"起票できません。"}]'
 project_completion
 DRIVER
@@ -39,6 +44,8 @@ grep -qxF "  example/two    $(paint $success ✔) トリガー  $(paint $success
 grep -qxF "  example/three  $(paint $success ✔) トリガー  $(paint $grey ·) 登録  $(paint $error ✖) 配信 $(paint $grey 500)  $(paint $grey 理由です。)" "$test_dir/screen"
 grep -qxF "  $(paint $success +) ISSUE-1  一つ目" "$test_dir/screen"
 grep -qxF "  $(paint $grey ·) $(paint $grey 'ISSUE-2  C:\work の設定')" "$test_dir/screen"
+grep -qxF "  $(paint $warning '!') ISSUE-3  記録がない下書き  $(paint $grey '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）')" "$test_dir/screen"
+grep -qxF "  $(paint $warning '!') ISSUE-4  記録を読めない下書き  $(paint $grey '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）')" "$test_dir/screen"
 grep -qxF "  $(paint $error ✖) 三つ目  $(paint $grey 起票できません。)" "$test_dir/screen"
 grep -qxF "  $(paint $active ›) 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claude')" "$test_dir/screen"
@@ -74,6 +81,8 @@ cat >"$test_dir/expected" <<'EXPECTED'
 
   + ISSUE-1  一つ目
   · ISSUE-2  C:\work の設定
+  ! ISSUE-3  記録がない下書き  下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）
+  ! ISSUE-4  記録を読めない下書き  許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）
   ✖ 三つ目  起票できません。
 
   › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。

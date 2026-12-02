@@ -20,6 +20,7 @@ skills: squad-handoff, verify
 
 ## 受け取ったら最初に確認すること
 
+- `verify-draft` のタスクは、ほかの確認より先に `references/verify-draft.md` の手順 1 で照合し、その参照に従う。承認と PR は確認せず、検証スキルは書き換えない
 - リポジトリで作業するときは、squad-handoff の `references/repo-target.md` の「タスクの作業先を決める」に従う。metadata の `repository` がないか一覧にないときは、作業を始めずリーダーに返す。そのリポジトリを checkout し、そこで `AGENTS.md` と作業別のルールを読む
 - 設計が人間に承認されているか。承認の記録がなければ着手しない。短い道の依頼は除くが、次の短い道の確認を通ったときだけとする
 - PR の `docs/` の差分と本文から、何をどこに作るか。頼まれた範囲が、タスクに記録した実装の一覧のどれか

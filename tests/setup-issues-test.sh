@@ -21,7 +21,7 @@ def option(name, default=""):
     return args[args.index(name) + 1] if name in args else default
 
 event = " ".join(args[:2])
-if event in ("issue metadata", "issue label"):
+if event in ("issue metadata", "issue label", "issue comment"):
     event += " " + args[2]
 if event == "issue metadata set":
     event += ":" + option("--key")
@@ -62,7 +62,7 @@ if event == "issue create":
              "project_id": option("--project"), "assignee_id": option("--assignee-id")}
     issues.append(issue)
 else:
-    issue_id = args[3] if event.startswith(("issue metadata", "issue label")) else args[2]
+    issue_id = args[3] if event.startswith(("issue metadata", "issue label", "issue comment")) else args[2]
     issue = next(i for i in issues if i["id"] == issue_id)
     if event == "issue get":
         print(json.dumps(issue))
@@ -77,6 +77,22 @@ else:
     elif event == "issue label add":
         if not any(label["id"] == args[4] for label in issue["labels"]):
             issue["labels"].append({"id": args[4]})
+    elif event == "issue comment add":
+        body_file = Path(option("--content-file")).resolve()
+        assert body_file.is_relative_to(Path.cwd())
+        with (db / "writes").open("a") as out:
+            out.write(json.dumps({"event": event, "issue": issue, "body": body_file.read_text()}) + "\n")
+        store = db / "comments.json"
+        comments = json.loads(store.read_text()) if store.exists() else {}
+        comments.setdefault(issue_id, []).append({"content": body_file.read_text(), "author_type": "member", "revision": 1})
+        store.write_text(json.dumps(comments))
+        print(json.dumps({"id": "comment-" + issue_id}))
+        sys.exit()
+    elif event == "issue comment list":
+        assert "--roots-only" in args
+        store = db / "comments.json"
+        print(json.dumps((json.loads(store.read_text()) if store.exists() else {}).get(issue_id, [])))
+        sys.exit()
     elif event == "issue status":
         # todo への変更は、マークとラベルを付けてから。
         assert issue["metadata"]["squad_kit_task"]
@@ -122,10 +138,10 @@ seed() {
 assert_count() { [[ $(jq length "$TEST_DB/issues.json") == "$1" ]]; }
 
 new_case definitions
-[[ $(jq length common/setup-issues.json) == 10 ]]
+[[ $(jq length common/setup-issues.json) == 11 ]]
 while IFS= read -r kind; do
  assignee=actor
- case $kind in repository-rules) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
+ case $kind in repository-rules|verify-draft) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
  run "$kind" '["対象の名前"]' "$assignee" example/repo
  jq -e --arg kind "$kind" --arg assignee "$assignee" '
  .[-1] | .metadata.squad_kit_task==$kind and (.metadata.squad_kit_targets|type=="string") and
@@ -133,24 +149,96 @@ while IFS= read -r kind; do
  .metadata.repository=="example/repo" and (.labels|length)==1 and
  (.description|contains("/blob/v9.8.7/manual.md#")) and
  ([.title,.description]|all(.[]; contains("{{")|not)) and
- (if $kind=="repository-rules" then .status=="backlog" and (.description|contains("二つのタスクを終えてから")) else .status=="todo" end)
+ (if $kind=="repository-rules" then .status=="backlog" and (.description|contains("二つのタスクを終えてから"))
+  elif $kind=="verify-draft" then .status=="backlog" and .labels[0].id=="instructions" and
+   (.description|contains("/blob/v9.8.7/manual.md#検証の手順の下書きを写す"))
+  else .status=="todo" end)
  ' "$TEST_DB/issues.json" >/dev/null
 done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 9 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 11 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+
+jq -e '
+ .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
+ ["/blob/v9.8.7/manual.md#検証の手順の下書きを写す",
+  "- 共通スキルを、セットアップで取り込むか更新した",
+  "- 「スクワッドの動きを試す」を終えた",
+  "- このリポジトリを足したときは、「増減を説明と検証スキルに反映する」タスクで、検証スキルに節を足した",
+  "このタスクを todo にしてください"] |
+ map(. as $item | $body | index($item)) as $positions |
+ all($positions[]; type=="number") and ($positions == ($positions | unique))
+' "$TEST_DB/issues.json" >/dev/null
+echo 'PASS setup issues: 下書きの手順リンクと 3 つの条件が todo の案内より前にある'
+
+jq -se '
+ . as $writes | map(select(.event=="issue comment add")) |
+ length==1 and (.[0] as $note | $note.issue.id as $id |
+  $note.body==("/note\n検証の下書きの許可: タスク "+$id+" 作業先 example/repo プロジェクト project-a\n") and
+  ($writes | map(select(.issue.id==$id) | .event) == [
+   "issue create", "issue metadata set:squad_kit_targets", "issue metadata set:repository",
+   "issue metadata set:squad_kit_task", "issue label add", "issue comment add"
+  ]))
+' "$TEST_DB/writes" >/dev/null
+echo 'PASS setup issues: 下書きのタスクだけに、作成の応答と作業先・プロジェクトに合う許可を最後に 1 件書く'
 
 new_case rerun
 run repository-rules '["example/repo"]' squad-a example/repo
+run verify-draft '["example/repo"]' squad-a example/repo
 run project-instructions '["project"]' actor
 before=$(cat "$TEST_DB/issues.json")
 : >"$TEST_DB/writes"
 run repository-rules '["example/repo"]' squad-a example/repo
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
 run project-instructions '["project"]' actor
 [[ ! -s $TEST_DB/writes && $(cat "$TEST_DB/issues.json") == "$before" ]]
 jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
 echo 'PASS setup issues: 同じ対象の再実行では作成・更新せず、既存の identifier を返す'
+
+new_case draft-adoption
+seed adopt backlog '' '[]' 'example/repo の検証の手順を下書きする'
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
+jq -se 'all(.[]; .event!="issue comment add")' "$TEST_DB/calls" >/dev/null
+echo 'PASS setup issues: 同じ題の下書きタスクを採用しても許可を書かない'
+
+for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:repository' 'issue metadata set:squad_kit_task' 'issue label add' 'issue comment add'; do
+ new_case "draft-fail-${failure//[ :]/-}"
+ echo "$failure" >"$TEST_DB/fail"
+ deny verify-draft '["example/repo"]' squad-a example/repo
+ if [[ $failure == 'issue comment add' ]]; then
+  grep -qF '検証の下書きの許可を記録できませんでした。' "$test_dir/err"
+ fi
+ rm "$TEST_DB/fail"
+ run verify-draft '["example/repo"]' squad-a example/repo
+ assert_count 1
+ jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+ jq -se 'all(.[]; .event!="issue comment add")' "$TEST_DB/writes" >/dev/null
+ jq -se --arg failure "$failure" '
+  [.[] | select(.event=="issue comment add")] |
+  length==(if $failure=="issue comment add" then 1 else 0 end)
+ ' "$TEST_DB/calls" >/dev/null
+done
+echo 'PASS setup issues: 起票の途中で止まったタスクには再実行でも許可を書かず、許可の投稿の失敗は起票の失敗になる'
+
+new_case draft-permission-display
+run verify-draft '["example/repo"]' squad-a example/repo
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission==true' "$test_dir/out" >/dev/null
+printf '%s\n' 'issue comment list' >"$TEST_DB/fail"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission=="unread"' "$test_dir/out" >/dev/null
+rm "$TEST_DB/fail"
+printf '%s\n' '{"issue-1":{"comments":[]}}' >"$TEST_DB/comments.json"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission=="unread"' "$test_dir/out" >/dev/null
+echo 'PASS setup issues: 一覧の読み取りが失敗したか、応答が配列でなければ permission が unread の行で返る'
+rm "$TEST_DB/comments.json"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission==false' "$test_dir/out" >/dev/null
+echo 'PASS setup issues: 許可の記録がない既存の下書きは、permission が false の行で返る'
 
 new_case terminal-pages
 for status in done cancelled in_progress in_review; do
