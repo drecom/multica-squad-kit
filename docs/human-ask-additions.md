@@ -239,7 +239,7 @@ jq -r 'select(.scene=="add-77") | [.which, .n, (.criteria[] | "\(.n):\(.pass)")]
 | `tests/leader-eval/run.sh`、`tests/leader-eval/leader_eval.py` | `--role planner` を足す |
 | `tests/leader-eval/self-check.sh` | `--role planner` が、要件を決める役の指示で今と新しいの 2 回を流し、差分を出さないことを確認する。`planner-scenes` の場面が場面の読み取りを通り、UUID を含まないことも確認する |
 | `tests/leader-eval/scenes/add-77/`、`tests/leader-eval/planner-scenes/plan-1/`、`plan-2/`、`plan-3/` | 4 つの追加の場面を足す |
-| `docs/review-eval.md` | 場面を足す条件の置ける役にリーダーと要件を決める役を足し、場面のない役の比べ方の決まりと、型が `追加` の確認の場面の例外を足す。場面の形の ID の行に `plan-<n>` を、続く段落に置き場所と合格の基準を、場面と道具を確認するテストの表に `planner-scenes` を足す |
+| `docs/review-eval.md` | 場面を足す条件に、置ける役のリーダーと要件を決める役、場面のない役の比べ方、確認の場面の例外を足す。場面の形に `plan-<n>` と置き場所と合格の基準を、道具を確認するテストの表に `planner-scenes`・`--role planner`・要件を決める役の行を足す |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 
 ## 互換性と影響を受ける利用者
