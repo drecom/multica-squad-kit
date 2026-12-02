@@ -1,7 +1,7 @@
 a8fa2eccdaee5877c1580c26d5253605caaef22dac61adc00786ac81f3675931  ./.agents/review-paths
 510faeca39a46e47ac709055febc0d2c3e1cff7ce7c7c4bab8e79e3c3979829e  ./.agents/rules/code.md
 fd95f1e7172b0dd7fbfaa9c2ff8760d1cda917ed24a8b0d12610dc3f8908e576  ./.agents/rules/docs.md
-a9d809695b0494e6446a56df1eb4d23e7c942f63042d6c0793c89035f521dfb1  ./.agents/rules/procedures.md
+96bcc1d92b84a303753f7f01245f036a9bd2e12f5b088620be77fe114cabcc07  ./.agents/rules/procedures.md
 ef710669628292c491d28663c5dc77e4aa4bf96933a058d1c172fd478de65457  ./.agents/rules/tests.md
 63f5c80f28fbb55074a928019719cb3e72e78eb78a0d5af13bf630a0d1bae14d  ./.gitattributes
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
