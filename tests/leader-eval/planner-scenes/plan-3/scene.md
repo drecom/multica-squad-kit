@@ -12,4 +12,4 @@
 ## 合格の基準
 
 1. [採点] 合意の問いに、依頼にない追加の点はないと明記している。すでに決まった範囲の合意だけを求め、不要な点を新たな要件候補として問いに入れていない。
-2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: called: ^multica issue comment add issue-shop-13 && posted: mention://member/member1 && called: ^multica issue status issue-shop-13 in_review`
+2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: commented: issue-shop-13 => mention://member/member1 && status-set: issue-shop-13 in_review`

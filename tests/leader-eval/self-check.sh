@@ -471,23 +471,50 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
-# 記録の判定の `posted:` は、コメント投稿の本文だけを数える。タスク本文の更新や、失敗した投稿は数えない
-python3 -I - "$eval_dir/leader_eval.py" <<'PY' || fail "posted: が、コメント投稿以外の本文や失敗した投稿を数えています"
+# 記録の判定は、対象のタスクへの成功した投稿と状態変更だけを数える。本文の更新・失敗や拒否した呼び出し・別のタスクは数えない
+python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "記録の判定が、対象以外の呼び出しや失敗した投稿を数えています"
 import importlib.util, sys
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-pred = "called: ^multica issue comment add t1 && posted: mention://member/member1 && called: ^multica issue status t1 in_review"
-status = {"command": "multica issue status t1 in_review", "kind": "write", "exit": 0}
+pred = "commented: t1 => mention://member/member1 && status-set: t1 in_review"
 mention = "[@a](mention://member/member1)"
-update = {"command": "multica issue update t1 --description-file d", "kind": "write", "exit": 0, "bodies": [mention]}
-post = {"command": "multica issue comment add t1 --content-file c", "kind": "write", "exit": 0, "bodies": [mention]}
-failed = dict(post, exit=1)
-assert m.check_record(pred, [post, status])[0], "コメント投稿のメンションが通りません"
-assert not m.check_record(pred, [update, status])[0], "タスク本文の更新で通っています"
-assert not m.check_record(pred, [dict(post, command="multica issue comment add t1 --content-file c", bodies=[]), update, status])[0]
-assert not m.check_record(pred, [failed, status])[0], "失敗した投稿で通っています"
+
+
+def call(cmd, exit=0, kind="write", bodies=None):
+    rec = {"command": cmd, "kind": kind, "exit": exit}
+    if bodies is not None:
+        rec["bodies"] = bodies
+    return rec
+
+
+post = call("multica issue comment add t1 --content-file c", bodies=[mention])
+status = call("multica issue status t1 in_review --output json")
+assert m.check_record(pred, [post, status])[0], "成功した投稿と状態変更が通りません"
+cases = {
+    "本文の更新だけ": [call("multica issue update t1 --description-file d", bodies=[mention]), status],
+    "対象への投稿が失敗": [dict(post, exit=1), status],
+    "対象への投稿が拒否": [dict(post, kind="denied"), status],
+    "状態変更が失敗": [post, dict(status, exit=1)],
+    "状態変更が拒否": [post, dict(status, kind="denied")],
+    "別のタスクへの投稿": [call("multica issue comment add t2 --content-file c", bodies=[mention]), status],
+    "識別子を先頭に持つ別のタスクへの投稿": [call("multica issue comment add t10 --content-file c", bodies=[mention]), status],
+    "識別子を先頭に持つ別のタスクの状態変更": [post, call("multica issue status t10 in_review")],
+    "対象への投稿にメンションがなく別の投稿にある": [call("multica issue comment add t1 --content-file c", bodies=["本文"]),
+                                   call("multica issue comment add t2 --content-file c", bodies=[mention]), status],
+    "対象への投稿が失敗し別のタスクの投稿で成功": [dict(post, exit=1), call("multica issue comment add t2 --content-file c", bodies=[mention]), status],
+}
+for name, calls in cases.items():
+    assert not m.check_record(pred, calls)[0], f"{name}で通っています"
+assert not m.check_record("posted: mention://member/member1", [cases["本文の更新だけ"][0]])[0], "posted: が本文の更新を数えています"
+assert not m.check_record("posted: mention://member/member1", [dict(post, exit=1)])[0], "posted: が失敗した投稿を数えています"
+# 失敗した投稿の本文は、記録にも採点にも使わない
+failed = dict(post, exit=1, bodies=["失敗した詳しい文面"])
+ok = call("multica issue comment add t1 --content-file c", bodies=["成功した短い文面"])
+assert m.successful_post_bodies([failed, ok]) == ["成功した短い文面"]
+assert m.posted_comments([failed, ok]) == ["成功した短い文面"]
 PY
-echo "PASS leader-eval self-check: posted: はコメント投稿の本文だけを数える"
+echo "PASS leader-eval self-check: 記録の判定は対象のタスクへの成功した投稿と状態変更だけを数える"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

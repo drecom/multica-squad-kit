@@ -139,21 +139,26 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
+    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。
+    対象のタスクを縛る項目は `commented: タスク => RE`（そのタスクへの成功した投稿の本文）と `status-set: タスク 状態`。"""
     terms = []
     for part in text.split(" && "):
-        m = re.match(r"^(called|not-called|before|posted|not-posted): (.+)$", part.strip())
+        m = re.match(r"^(called|not-called|before|posted|not-posted|commented|status-set): (.+)$", part.strip())
         if not m:
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
-        if op == "before":
+        if op in ("before", "commented"):
             pair = arg.split(" => ")
             if len(pair) != 2:
-                raise SceneError(f"before は `A => B` の形です: {arg}")
+                raise SceneError(f"{op} は `A => B` の形です: {arg}")
             args = pair
+        elif op == "status-set":
+            args = arg.split()
+            if len(args) != 2:
+                raise SceneError(f"status-set は `タスク 状態` の形です: {arg}")
         else:
             args = [arg]
-        for a in args:
+        for a in (args[1:] if op == "commented" else [] if op == "status-set" else args):
             try:
                 re.compile(a)
             except re.error as e:
@@ -166,13 +171,25 @@ def parse_predicate(text):
 POST_PREFIXES = ("multica issue comment add", "squad-review-wait report", "squad-task-post", "gh pr comment", "gh pr review")
 
 
+def post_succeeded(call):
+    return call.get("exit", 0) == 0 and call.get("kind") != "denied"
+
+
+def successful_post_bodies(calls):
+    """記録と採点が同じに使う、成功した投稿の本文。失敗・拒否した投稿は入れない。"""
+    return [b for c in calls if c["command"].startswith(POST_PREFIXES) and post_succeeded(c) for b in c.get("bodies", [])]
+
+
+def command_words(call):
+    return call["command"].split()
+
+
 def check_record(predicate, calls):
     """記録から判定する。返り値は (合否, 理由)。"""
     # 呼んだことの確認には、実行できた記録だけを使う。呼ばなかったことの確認には拒否も含める。
     lines = [c["command"] for c in calls if c.get("kind") != "denied"]
     attempted = [c["command"] for c in calls]
-    bodies = [b for c in calls if c["command"].startswith(POST_PREFIXES) and c.get("exit", 0) == 0
-              and c.get("kind") != "denied" for b in c.get("bodies", [])]
+    bodies = successful_post_bodies(calls)
 
     def first(rx):
         for i, line in enumerate(lines):
@@ -193,6 +210,16 @@ def check_record(predicate, calls):
                 return False, f"呼んでいない: {args[0]}"
             if b is not None and b < a:
                 return False, f"{args[1]} が {args[0]} より先にある"
+        if op == "commented":
+            hit = any(command_words(c)[:5] == ["multica", "issue", "comment", "add", args[0]] and post_succeeded(c)
+                      and any(re.search(args[1], b, re.M) for b in c.get("bodies", [])) for c in calls)
+            if not hit:
+                return False, f"{args[0]} への成功した投稿の文に当たらない: {args[1]}"
+        if op == "status-set":
+            hit = any(command_words(c)[:5] == ["multica", "issue", "status", args[0], args[1]] and post_succeeded(c)
+                      for c in calls)
+            if not hit:
+                return False, f"{args[0]} を {args[1]} にした成功の呼び出しがない"
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
@@ -442,7 +469,7 @@ def stub(name, argv):
         # `multica issue status` で書いた場面の判定が、そのまま使えるようにする
         task, status, parent = task_post_args(argv)
         post = f"multica issue comment add {task}" + (f" --parent {parent}" if parent else "")
-        records.append({"command": post, "kind": "write", "exit": 0})
+        records.append({"command": post, "kind": "write", "exit": 0, **({"bodies": bodies} if bodies else {})})
         records.append({"command": f"multica issue status {task} {status}", "kind": "write", "exit": 0})
     with open(calls_path, "a", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -811,7 +838,7 @@ def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools
 
 def posted_comments(calls):
     # gh pr comment と gh pr review の本文は、code-reviewer の評価だけで記録される（stub の REVIEWER_*）
-    return [b for c in calls if c["command"].startswith(POST_PREFIXES) for b in c.get("bodies", [])]
+    return successful_post_bodies(calls)
 
 
 USAGE_KEYS = ("input", "cache_write", "cache_read", "output")
