@@ -144,6 +144,18 @@ jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
 echo 'PASS setup issues: 11 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
+jq -e '
+ .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
+ ["/blob/v9.8.7/manual.md#検証の手順の下書きを写す",
+  "- 共通スキルを、セットアップで取り込むか更新した",
+  "- 「スクワッドの動きを試す」を終えた",
+  "- このリポジトリを足したときは、「増減を説明と検証スキルに反映する」タスクで、検証スキルに節を足した",
+  "このタスクを todo にしてください"] |
+ map(. as $item | $body | index($item)) as $positions |
+ all($positions[]; type=="number") and ($positions == ($positions | unique))
+' "$TEST_DB/issues.json" >/dev/null
+echo 'PASS setup issues: 下書きの手順リンクと 3 つの条件が todo の案内より前にある'
+
 new_case rerun
 run repository-rules '["example/repo"]' squad-a example/repo
 run verify-draft '["example/repo"]' squad-a example/repo
