@@ -24,7 +24,7 @@
 
 ### 許可の記録の照合
 
-リーダーと実装の役は、`multica issue comment list <タスク> --output json` を流して、同じタスクのコメントを読み直す。`squad-task-read` のコメントには `revision` がないため、照合にはコメント一覧の応答を使う。次の 4 つに合う記録が 1 件以上あれば、照合に合う。
+リーダーと実装の役は、`multica issue comment list <タスク> --roots-only --compact --output json` を流して、同じタスクのトップレベルのコメントを読み直す。許可の記録はトップレベルに投稿されるので、返信は読まない。`squad-task-read` のコメントには `revision` がないため、照合にはコメント一覧の応答を使う。次の 4 つに合う記録が 1 件以上あれば、照合に合う。
 
 | 項目 | 合う条件 |
 | --- | --- |

@@ -82,7 +82,16 @@ else:
         assert body_file.is_relative_to(Path.cwd())
         with (db / "writes").open("a") as out:
             out.write(json.dumps({"event": event, "issue": issue, "body": body_file.read_text()}) + "\n")
+        store = db / "comments.json"
+        comments = json.loads(store.read_text()) if store.exists() else {}
+        comments.setdefault(issue_id, []).append({"content": body_file.read_text(), "author_type": "member", "revision": 1})
+        store.write_text(json.dumps(comments))
         print(json.dumps({"id": "comment-" + issue_id}))
+        sys.exit()
+    elif event == "issue comment list":
+        assert "--roots-only" in args
+        store = db / "comments.json"
+        print(json.dumps((json.loads(store.read_text()) if store.exists() else {}).get(issue_id, [])))
         sys.exit()
     elif event == "issue status":
         # todo への変更は、マークとラベルを付けてから。
@@ -213,6 +222,15 @@ for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:reposi
  ' "$TEST_DB/calls" >/dev/null
 done
 echo 'PASS setup issues: 起票の途中で止まったタスクには再実行でも許可を書かず、許可の投稿の失敗は起票の失敗になる'
+
+new_case draft-permission-display
+run verify-draft '["example/repo"]' squad-a example/repo
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission==true' "$test_dir/out" >/dev/null
+rm "$TEST_DB/comments.json"
+run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing" and .[0].permission==false' "$test_dir/out" >/dev/null
+echo 'PASS setup issues: 許可の記録がない既存の下書きは、permission が false の行で返る'
 
 new_case terminal-pages
 for status in done cancelled in_progress in_review; do

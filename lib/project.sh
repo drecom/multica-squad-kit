@@ -351,6 +351,8 @@ project_issue_completion() {
 		printf '  '
 		if [[ $(jq -r '.action' <<<"$row") == created ]]; then
 			ui_mark out add "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
+		elif [[ $(jq -r '.permission' <<<"$row") == false ]]; then
+			ui_mark out warn "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")" '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）'
 		else
 			ui_mark out keep "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
 		fi

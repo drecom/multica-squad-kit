@@ -259,6 +259,10 @@ elif tuple(args[:3]) == ('issue', 'label', 'add'):
 elif tuple(args[:3]) == ('issue', 'comment', 'add'):
     issue = record('issues', args[3])
     result = dict(id=f'comment-{issue["id"]}', content=content('--content-file'))
+    issue.setdefault('comments', []).append(dict(content=result['content'], author_type='member', revision=1))
+elif tuple(args[:3]) == ('issue', 'comment', 'list'):
+    assert '--roots-only' in args
+    result = record('issues', args[3]).get('comments', [])
 elif event == ('issue', 'status'):
     issue = record('issues', args[2])
     assert issue['labels'] and issue['metadata']['squad_kit_task']

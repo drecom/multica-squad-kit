@@ -27,7 +27,7 @@
 
 ## 検証の手順の下書きのタスク
 
-タスクの metadata の `squad_kit_task` が `verify-draft` なら、`multica issue get <タスク> --output json` で `creator_type` を読む。`member` なら、`multica issue comment list <タスク> --output json` を流し、`検証の下書きの許可:` の記録を[許可の記録の照合](verify-draft.md#許可の記録の照合)のとおりに照合する。作成者と記録が合い、作業先が一覧にある場合に限り、下の「要件と設計を進める」と「小さいタスクの短い道」を通さず、次のとおりにする。
+タスクの metadata の `squad_kit_task` が `verify-draft` なら、`multica issue get <タスク> --output json` で `creator_type` を読む。`member` なら、`multica issue comment list <タスク> --roots-only --compact --output json` を流し、`検証の下書きの許可:` の記録を[許可の記録の照合](verify-draft.md#許可の記録の照合)のとおりに照合する。作成者と記録が合い、作業先が一覧にある場合に限り、下の「要件と設計を進める」と「小さいタスクの短い道」を通さず、次のとおりにする。
 
 - 要件の合意、設計、短い道の判断、最上位の役の見直しを通さない。PR も作らない
 - 作業先は、上の「作業先を決める」のとおり、metadata の `repository` が「このプロジェクトの値」の一覧にあることを確認する。一覧にない値は、人間を呼んで止まる
