@@ -22,11 +22,11 @@ d80bf6ad6e44c35369ae91eae8f2768494ce66bb63b55a76468d507e65a74fcd  ./STYLE.md
 a8589891c83dd2f462ec04992aec83bc8d93e4cb3038f9a7483d890f0274ff06  ./common/agents/FORMAT
 6fb1a6766526eec5ae3bfa0af766bd74518487ddb559260be57630510e957352  ./common/agents/ci-monitor.md
 39b48488c8849e14c993301cd4294247a8871de7b842b7cfba9bcd3934fa2002  ./common/agents/claude-fixer.md
-a57d5d81c667559e7cd59d972b3368d6b892b762757bb5e129fae140abd3e792  ./common/agents/claude-implementer.md
+cd7f921a65b876bc4a2fc35278b17580ee9374598d3d0819c1c47ccdca8e53c4  ./common/agents/claude-implementer.md
 a38ab4d723f46ad4b8ad8f94056a9940ed9995748931e9e9126c0307ca46c83e  ./common/agents/claude-principal.md
 a2bc6a68f1fa719a6d516fd119bc74391f899900211e756599021bbfa516e279  ./common/agents/code-reviewer.md
 d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agents/codex-fixer.md
-13ef8c8d89b969ac4103982facf791d352e8a82f6dda4f05f133f2d55659144a  ./common/agents/codex-implementer.md
+8e3883eafac7c8112d15cf67c175912be49ba2862b535ec7c4925a8e763089d4  ./common/agents/codex-implementer.md
 2a16fcdb1cc9d9cffcbb43da6f66949c10f8de124aac7cc546d015be5ee85f21  ./common/agents/codex-principal.md
 6e0ad92a77c6a6f1855210eb30dc484f387e51ea0a7c8703d19c7dd76cc7b885  ./common/agents/dependabot-merger.md
 791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
