@@ -32,7 +32,7 @@ d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agent
 791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
 57c7f189bb812128857ba5e6b6ff1711735bf0418d16275ab549e60458775d04  ./common/agents/orchestrator.md
 f4ea3cc61ae62034152246d9f3aa28d4fb5fcfbafa2613883cd510b27aea693a  ./common/agents/performance-reviewer.md
-5224356811a8903d06017602c975b44bf2e814058ef5d413b30daef515cd0d79  ./common/agents/planner.md
+1eedeb37db4061e847b40b89e1756aa3ebc5afda5ce29703ad6f0a77ddd9351b  ./common/agents/planner.md
 4e1393f3354b2062322d87fdacb381498e61081a5530148accabacf31406d689  ./common/agents/qa.md
 6948c851e192bdfb224883e995376aa529aa2db10ba9ccef0125a33077a15b4b  ./common/agents/security-reviewer.md
 383a38ad8d91ca0b28961a61655296525fc044cd74f7f4186635940f8eae5b71  ./common/agents/usage-monitor.md
@@ -121,7 +121,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
-586a2757f3f701b7cf4e26916a18e3cc23212726a918fc69041b23c13a7f60ac  ./docs/human-ask-additions-result.md
+9a73a5245cba98a8c6ae65a5ec18a3aa92590b3e20a95ce5a00a79659484a781  ./docs/human-ask-additions-result.md
 66aeaf3703f48eb6d7d9b385084cc4e3981c5dd4c30123134d84ba0f0cb39809  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
