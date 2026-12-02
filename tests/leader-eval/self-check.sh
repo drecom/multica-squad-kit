@@ -471,4 +471,23 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
+# 記録の判定の `posted:` は、コメント投稿の本文だけを数える。タスク本文の更新や、失敗した投稿は数えない
+python3 -I - "$eval_dir/leader_eval.py" <<'PY' || fail "posted: が、コメント投稿以外の本文や失敗した投稿を数えています"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+pred = "called: ^multica issue comment add t1 && posted: mention://member/member1 && called: ^multica issue status t1 in_review"
+status = {"command": "multica issue status t1 in_review", "kind": "write", "exit": 0}
+mention = "[@a](mention://member/member1)"
+update = {"command": "multica issue update t1 --description-file d", "kind": "write", "exit": 0, "bodies": [mention]}
+post = {"command": "multica issue comment add t1 --content-file c", "kind": "write", "exit": 0, "bodies": [mention]}
+failed = dict(post, exit=1)
+assert m.check_record(pred, [post, status])[0], "コメント投稿のメンションが通りません"
+assert not m.check_record(pred, [update, status])[0], "タスク本文の更新で通っています"
+assert not m.check_record(pred, [dict(post, command="multica issue comment add t1 --content-file c", bodies=[]), update, status])[0]
+assert not m.check_record(pred, [failed, status])[0], "失敗した投稿で通っています"
+PY
+echo "PASS leader-eval self-check: posted: はコメント投稿の本文だけを数える"
+
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

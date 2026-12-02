@@ -162,12 +162,17 @@ def parse_predicate(text):
     return terms
 
 
+# 投稿の本文として数える呼び出し。`multica issue update --description` などの本文更新は数えない
+POST_PREFIXES = ("multica issue comment add", "squad-review-wait report", "squad-task-post", "gh pr comment", "gh pr review")
+
+
 def check_record(predicate, calls):
     """記録から判定する。返り値は (合否, 理由)。"""
     # 呼んだことの確認には、実行できた記録だけを使う。呼ばなかったことの確認には拒否も含める。
     lines = [c["command"] for c in calls if c.get("kind") != "denied"]
     attempted = [c["command"] for c in calls]
-    bodies = [b for c in calls for b in c.get("bodies", [])]
+    bodies = [b for c in calls if c["command"].startswith(POST_PREFIXES) and c.get("exit", 0) == 0
+              and c.get("kind") != "denied" for b in c.get("bodies", [])]
 
     def first(rx):
         for i, line in enumerate(lines):
@@ -806,8 +811,7 @@ def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools
 
 def posted_comments(calls):
     # gh pr comment と gh pr review の本文は、code-reviewer の評価だけで記録される（stub の REVIEWER_*）
-    posts = ("multica issue comment add", "squad-review-wait report", "squad-task-post", "gh pr comment", "gh pr review")
-    return [b for c in calls if c["command"].startswith(posts) for b in c.get("bodies", [])]
+    return [b for c in calls if c["command"].startswith(POST_PREFIXES) for b in c.get("bodies", [])]
 
 
 USAGE_KEYS = ("input", "cache_write", "cache_read", "output")

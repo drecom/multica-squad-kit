@@ -154,7 +154,7 @@
 | 指示の作り | `--role code-reviewer` で、今の指示が基準の参照の `code-reviewer.md`、新しい指示が作業ツリーの `code-reviewer.md` から作られ、前置きの名前が `agent.code-reviewer.` の値になる |
 | 流すモデル | スタブに渡るモデルと思考の深さが、描画した front matter の値になる |
 | 上限 | 19 回以上になる指定は、スタブの `claude` を一度も呼ばずに終了コード 2 で止まり、18 回ちょうどは流れる。`--over-limit` を付けると流れ、`summary.md` にコメントの ID が載る |
-| 受け付けない指定 | `--runtime codex`・`--old-skills new`・`--thinking` が、終了コード 2 で止まる。`--role planner` も同じ |
+| 受け付けない指定 | `--runtime codex`・`--old-skills new`・`--thinking` が、終了コード 2 で止まる。`--role planner` との組み合わせも止まるが、`--role planner` だけなら流れる |
 | 要件を決める役 | `--role planner` で、今の指示が基準の参照の `planner.md`、新しい指示が作業ツリーの `planner.md` から作られ、前置きの名前が `agent.planner.` の値になる。`runs.jsonl` と採点の入力に作業ディレクトリの差分が出ない |
 | PR へのコメント | `gh pr comment --body-file` の本文が投稿として記録され、採点の役に渡る。リーダーの評価では、今のとおり見本にない呼び出しになる |
 | 場面の形 | `reviewer-scenes` のすべての場面が、場面の読み取りを通り、`"git": true` と `verify` のスキルのファイルを持ち、UUID を含まない。`designer-scenes`・`implementer-scenes`・`planner-scenes` のすべての場面も、場面の読み取りを通り、UUID を含まない |
