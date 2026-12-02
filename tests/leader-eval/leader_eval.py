@@ -59,8 +59,9 @@ VALUE_FLAGS = ("--content", "--description")
 # code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
-# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す
-COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer")
+# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す。
+# planner の成果はタスクのコメントと本文だけなので、差分は渡さない（DIFF_ROLES に入れない）
+COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer", "planner")
 DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)

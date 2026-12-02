@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
 # tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
-# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、原本の場面の形。
+# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、
+# 要件を決める役（--role planner）の指示の作りと受け付けない指定、原本の場面の形。
 # 評価の結果の中身は確認しない。
 set -euo pipefail
 
@@ -299,6 +300,7 @@ make_scene() { # $1=場面の置き場所 $2=ID $3=files の JSON
 ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文", "docs/empty-delete.md": "", "docs/newline-add.md": "line", "docs/newline-delete.md": "line\n"}'
 make_scene designer-scenes design-1 "$ok_files"
 make_scene implementer-scenes implement-1 "$ok_files"
+make_scene planner-scenes plan-1 '{}'
 make_scene designer-scenes bad-outside '{"x.md": "@KIT:common/agents/designer.md@"}'
 make_scene designer-scenes bad-dotdot '{"x.md": "@KIT:.agents/rules/../../README.md@"}'
 make_scene designer-scenes bad-absolute '{"x.md": "@KIT:/etc/passwd@"}'
@@ -319,6 +321,7 @@ git -C "$kit" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false
 printf '%s\n' '貢献の決まり（新）' >"$kit/CONTRIBUTING.md"
 printf '%s\n' '規則 a（新）' >"$kit/.agents/rules/a.md"
 printf '%s\n' '規則 b（新）' >"$kit/.agents/rules/b.md"
+printf '\n%s\n' 'PLANNER_NEW_MARKER' >>"$kit/common/agents/planner.md"
 rm "$kit/.agents/rules/baseline"
 ln -s private/secret.txt "$kit/AGENTS.md"
 ln -s ../../private "$kit/.agents/rules/linked"
@@ -400,6 +403,31 @@ run kit-missing --role designer --scenes missing-source --runs 1
 [[ -z $(calls kit-missing) && ! -e $test_dir/kit-missing/out ]] || fail "写す元がないのに、役が流れたか結果のディレクトリができました"
 echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も流さず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
 
+# --- 要件を決める役 ---
+# 今は基準のコミットの planner.md、新しいは作業ツリーの planner.md から指示を作る。成果はタスクのコメントと本文だけなので、差分は採点へ渡さない
+STUB_EDIT=1 run planner --role planner --scenes plan-1 --runs 1
+[[ $code == 0 ]] || fail "--role planner の評価が失敗しました（${code}）: $(cat "$test_dir/planner/stderr")"
+[[ $(calls planner | grep -c '^leader claude ') == 2 ]] || fail "--role planner: 流す役が今と新しいの 2 回ではありません"
+calls planner | grep -q "^leader claude $(front planner model) $(front planner thinking_level) " || fail "--role planner: 役の指示の front matter のモデルで流していません"
+grep -q '^role: planner$' "$test_dir/planner/out/versions.txt" || fail "--role planner: versions.txt に role が出ません"
+if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/old/instructions.md"; then fail "--role planner: 今の指示に作業ツリーの planner.md が入っています"; fi
+grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/new/instructions.md" || fail "--role planner: 新しい指示に作業ツリーの planner.md が入っていません"
+planner_name=$(jq -r '.["agent.planner.name"]' "$eval_dir/values.json")
+for which in old new; do
+	grep -qF "**You are: $planner_name**" "$test_dir/planner/out/instructions/$which/instructions.md" || fail "--role planner: ${which} の前置きの名前が agent.planner. の値になっていません"
+done
+jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/runs.jsonl" >/dev/null || fail "--role planner: runs.jsonl に diff が出ています"
+if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分の節が出ています"; fi
+echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで流し、差分を採点へ渡さない"
+
+run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex
+expect_stop planner-codex "--role planner --runtime codex"
+run planner-thinking --role planner --scenes plan-1 --runs 1 --thinking high
+expect_stop planner-thinking "--role planner --thinking"
+run planner-old-skills --role planner --scenes plan-1 --runs 1 --old-skills new
+expect_stop planner-old-skills "--role planner --old-skills new"
+echo "PASS leader-eval self-check: --role planner は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
+
 run_sh="$eval_dir/run.sh"
 STUB_FIXTURE=1 run implementation-fixtures --role implementer --scenes implement-1,implement-2 --runs 1 --only new
 [[ $code == 0 ]] || fail "実装の場面の評価が失敗しました（${code}）: $(cat "$test_dir/implementation-fixtures/stderr")"
@@ -429,10 +457,10 @@ run role-old-skills --role designer --scenes design-1 --runs 1 --old-skills new
 expect_stop role-old-skills "--role designer --old-skills new"
 echo "PASS leader-eval self-check: designer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
 
-# 原本の場面（reviewer-scenes・designer-scenes・implementer-scenes）は、場面の読み取りを通り、cli.json が JSON として読め、UUID を含まない
+# 原本の場面（reviewer-scenes・designer-scenes・implementer-scenes・planner-scenes）は、場面の読み取りを通り、cli.json が JSON として読め、UUID を含まない
 uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 scene_count=0
-for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/; do
+for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/ "$eval_dir"/planner-scenes/*/; do
 	[[ -d $scene_dir ]] || continue
 	scene_name=${scene_dir#"$eval_dir"/}
 	python3 -I "$eval_dir/leader_eval.py" scene "$scene_dir/scene.md" >/dev/null 2>"$test_dir/scene-read.err" || fail "場面の読み取りを通りません: ${scene_name} $(cat "$test_dir/scene-read.err")"
