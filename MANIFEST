@@ -22,11 +22,11 @@ dcb4ac31cafd6fbce16320b910616d542d059e499696db22443274207d2cd8d7  ./STYLE.md
 a8589891c83dd2f462ec04992aec83bc8d93e4cb3038f9a7483d890f0274ff06  ./common/agents/FORMAT
 ec353bac903af1311af1b4c2dd50ab7b1743890ded91db88e0eb4d6a62958059  ./common/agents/ci-monitor.md
 1c30b9c86cbbed91cdf0ae29262c7e78ecdfed60b712354e3be7d2442a11041f  ./common/agents/claude-fixer.md
-1928fe576227c94377dc1e03696db316eb35d6f0824fa0e72800d33840221c82  ./common/agents/claude-implementer.md
+4f6ed19ed72cdddb3cb7a792133ffaac14b08b2e0da7e11f1e73024fb4ef4a91  ./common/agents/claude-implementer.md
 dd5deeb6b583ce46e374d14a6d8c1cad8d5cbe983c0506875b956cdd29197914  ./common/agents/claude-principal.md
 6328bb9a893bc9696f62ab2227f49a8fcf7610239f71cff4db52ca3474076b35  ./common/agents/code-reviewer.md
 6d321da435f2ea486f78433b6c14f6ab2fedf0990966ebf2e267a809aa043ff9  ./common/agents/codex-fixer.md
-11f4efcb9b5b876807a5f9d0fb79ae240500862880b29da118946dbf7b8589e1  ./common/agents/codex-implementer.md
+a6eaf5c330f8d1088c994445e1c6f588a13b36f46988a91d5001e5bee754ef36  ./common/agents/codex-implementer.md
 3de2b044aa87de412ddab031a8e0a7560c37a70354f10733f5f014f888a148a2  ./common/agents/codex-principal.md
 2a622042d94668586f048aa92f893a8f3f9e396c83300622fa7b2ec657804b89  ./common/agents/dependabot-merger.md
 5d9f16141057f7605de6cf40d4405bf46a41eaa5c02b783a4f7b63554c4320c2  ./common/agents/designer.md
@@ -204,7 +204,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 88afd6738ff794ccb8087a9b811d0eca85e866c5c6115576800895e11af07857  ./skeleton/README.md
 18454e4d0424a4c4e9474140fc9d5b0b3854a1b4f59d10258cd85c9ffb044da6  ./skeleton/project.md
 86d88f085a22c1879850188758a47bce16efb46c8ed45507a9bc2056bb09be58  ./skeleton/verify-repository.md
-2fb845faad6ffc610467f0170fe53c4c0d46448f837d541ba13576772f51a6c8  ./tests/agent-templates-test.sh
+c809f6c1d09b04153fa59421c10d8779e04f0192e3de0ec3aa7dcc3046e250f4  ./tests/agent-templates-test.sh
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh

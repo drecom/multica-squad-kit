@@ -1100,7 +1100,7 @@ for file in "$root/lib/setup-issues.sh" "$draft_ref" "$refs/leader-request.md"; 
 	grep -qF '検証の下書きの許可:' "$file"
 done
 for role in claude-implementer codex-implementer; do
-	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 2 ]]
+	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 1 ]]
 done
 for role in claude-fixer codex-fixer designer code-reviewer qa; do
 	absent -qF 'references/verify-draft.md' "$test_dir/all/$role"
