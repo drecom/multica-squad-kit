@@ -163,8 +163,9 @@ run project-instructions '["project"]' actor
 before=$(cat "$TEST_DB/issues.json")
 : >"$TEST_DB/writes"
 run repository-rules '["example/repo"]' squad-a example/repo
-run project-instructions '["project"]' actor
 run verify-draft '["example/repo"]' squad-a example/repo
+jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+run project-instructions '["project"]' actor
 [[ ! -s $TEST_DB/writes && $(cat "$TEST_DB/issues.json") == "$before" ]]
 jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
 echo 'PASS setup issues: 同じ対象の再実行では作成・更新せず、既存の identifier を返す'
