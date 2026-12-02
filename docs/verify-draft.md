@@ -184,7 +184,7 @@ flowchart TD
 | --- | --- |
 | `skeleton/README.md` の「差し込みと登録」 | 「`[記入: …]` は自動で補わない。」を下の 3 文に替える。作業別のルールと AGENTS.md の文は変えない |
 | `skeleton/README.md` の冒頭の起票の段落 | 下書きのタスクも、スクワッドを担当に backlog で起こすことを足す |
-| `skeleton/.agents/skills/verify/SKILL.md` の冒頭 | 「推測して実行せず、不足を返します。」のあとに下の 1 文を足す。テストが読む 3 つの句は残す |
+| `skeleton/.agents/skills/verify/SKILL.md` の冒頭 | 「未記入や未実行は成功にしません。」のあとに下の 1 文を足す。テストが読む 3 つの句は残す |
 | `manual.md` | 起票するタスクの表に行を足し、backlog で作る理由の段落に、下書きのタスクを todo にする時機を足す。節「検証の手順の下書きを写す」を足す |
 | `lib/project.sh` の 376 行目のコメント | 「記入欄は自動で補わない。」を「セットアップは記入欄を補わない。」に替える |
 
@@ -266,7 +266,7 @@ flowchart TD
 | `lib/project.sh` | `prepare_project_issues` で `verify-draft` を起こす。376 行目のコメントを書き直す |
 | `common/skills/squad-handoff/references/verify-draft.md` | [実装の役の手順](#実装の役の手順)のファイルを足す |
 | `common/skills/squad-handoff/references/leader-request.md` | [リーダーが回す先](#リーダーが回す先)の節を足す |
-| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することと、承認の確認の例外に 1 文ずつ足す |
+| `common/agents/claude-implementer.md`・`common/agents/codex-implementer.md` | 担当することに、参照を示し検証スキルを書き換えないとする 1 行を足す。承認の確認の例外に 1 文を足す |
 | `skeleton/README.md`・`skeleton/.agents/skills/verify/SKILL.md`・`manual.md` | [決定の書き直し](#決定の書き直し)のとおり書き直す |
 | `tests/` の下のテストと、`tests/leader-eval/scenes/` の場面 | [テスト](#テスト)のとおり足し、起こすタスクの数を合わせる |
 | `MANIFEST` | ファイルを足すか変えるたびに、`bash scripts/manifest.sh` で作り直す |
