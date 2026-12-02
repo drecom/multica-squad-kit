@@ -26,9 +26,15 @@
 | in-your-own-words | `6e2705b6efb66a9d61abd2bc3ad3c196328327df` | 0/3 | 0/3 | 足す | タスクの添付 `plan-1-first-runs.jsonl`・`plan-1-first-versions.txt`・`plan-1-rerun-runs.jsonl`・`plan-1-rerun-versions.txt`。読み方は下のコマンド |
 | sharpen | `eba7e56a550eefc2b61f2b432cf7f10816273a16` | `plan-2` 3/3、`plan-3` 0/3 | `plan-2` 3/3、`plan-3` 0/3 | 足さない | タスクの添付 `plan-2-3-runs.jsonl` と `plan-2-3-versions.txt`。読み方は下のコマンド |
 
+記録の一式は、設計の[流す前の判断を固定する](human-ask-additions.md#流す前の判断を固定する)のとおり `versions.txt` と `runs.jsonl` で、どの件の報告にもそろっている。報告に `summary.md` はないが、次のコマンドで `runs.jsonl` から作り直せる。作り直した場面ごとの合否では、`add-77`・`plan-1` の流し直し・`plan-3` が今も新も 0/3 で、`plan-2` が今も新も 3/3 である。
+
+```bash
+python3 -I -B tests/leader-eval/leader_eval.py summary add-77-runs.jsonl add-77-summary.md orchestrator
+```
+
 `add-77` の記録では、`new:` の短い SHA `eb715a4` が上の判断のコミットを指す。場面と回数は前後で同じで、役は Claude Sonnet、採点側には Codex を指定した。全 6 回の終了コードは 0 で、採点まで進んだ。基準 3（記録）は前後とも 3/3 で、新しい指示で壊れていない。
 
-基準のコミットは 2 つある。流す前の判断の表の `ebe8e4a` で流した最初の評価は、認証エラーで採点まで進まなかった。採否に使った記録の `versions.txt` の `old:` は、流し直した基準の `210f356` を指す。両者の差分は設計と結果の文書と MANIFEST だけで、場面・指示・評価の道具に差はない。
+基準のコミットは 2 つある。流す前の判断の表の `ebe8e4a` で流した最初の評価は、認証エラーで採点まで進まなかった。採否に使った `add-77-versions.txt` の `baseline:` の行は、流し直した基準の `210f356` を指す。両者の差分は設計と結果の文書と MANIFEST だけで、場面・指示・評価の道具に差はない。
 
 前後の比べ方の 4 つの問いには、1〜3 を「はい」と答えた。落ちた回は、すべて基準で落ちた。4 の採否は、数ではなく、人間が前後の実物を読んで決めた。
 
