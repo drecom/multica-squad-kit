@@ -368,8 +368,8 @@ versions_csv=$(IFS=,; echo "${versions[*]}")
 	--scorer-system "$scorer" --scorer-model "$scorer_model" --scorer-effort "$scorer_effort" \
 	--root "$root" --baseline "$baseline"
 "${helper[@]}" summary "$out/runs.jsonl" "$out/summary.md" "$eval_role"
-# 承認を得て上限を超えたことと、同じ系統で採点したことを、結果の先頭に残す
-summary_head=()
+# 基準のコミット・採点の系統・回数を、毎回、結果の先頭に残す。承認を得て上限を超えたことと、同じ系統で採点したことは、その下に足す
+summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点の系統: ${scorer}。回数: 役の実行 $run_count 回（上限 $run_limit 回）")
 if [[ -n $over_limit && $exceeds_limit == 1 ]]; then
 	summary_head+=("上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")
 fi

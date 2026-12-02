@@ -106,6 +106,12 @@ grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/o
 jq -e --arg m "$codex_model" --arg e "$codex_effort" 'all(.[]; .scorer == {"system": "codex", "model": $m, "thinking_level": $e})' -s "$test_dir/default-claude/out/runs.jsonl" >/dev/null ||
 	fail "runs.jsonl に採点の系統とモデルが出ません"
 echo "PASS leader-eval self-check: claude で流した役は、既定で codex の最上位の役のモデルで採点する"
+# summary.md の先頭の 1 行目に、基準のコミット・採点の系統・回数が、フラグがなくても毎回出る
+head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '^基準のコミット: HEAD' || fail "summary.md の先頭に基準のコミットが出ません"
+head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統が出ません"
+head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '回数: 役の実行 1 回' || fail "summary.md の先頭に回数が出ません"
+[[ -z $(grep '同じ系統で採点した\|上限を超えて流した' "$test_dir/default-claude/out/summary.md" || true) ]] || fail "フラグなしの summary.md に承認の行が出ました"
+echo "PASS leader-eval self-check: summary.md の先頭に、基準のコミット・採点の系統・回数を毎回書く"
 
 run default-codex --scenes 1-1 --runs 1 --only new --runtime codex
 [[ $code == 0 ]] || fail "既定の採点（codex で流す）が失敗しました（${code}）: $(cat "$test_dir/default-codex/stderr")"
@@ -130,14 +136,14 @@ run same-ok --scenes 1-1 --runs 1 --only new --same-scorer comment-approve-1
 [[ $code == 0 ]] || fail "--same-scorer の評価が失敗しました（${code}）: $(cat "$test_dir/same-ok/stderr")"
 calls same-ok | grep -q '^scorer claude claude-opus-5-5 high ' || fail "--same-scorer のとき、同じ系統の claude で採点していません"
 [[ -z $(calls same-ok | grep '^scorer codex ' || true) ]] || fail "--same-scorer のとき、別の系統でも採点しました"
-head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q '同じ系統で採点した' || fail "summary.md の先頭に同じ系統の採点が出ません"
-head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q '採点の系統: claude' || fail "summary.md の先頭に採点の系統が出ません"
-head -n 1 "$test_dir/same-ok/out/summary.md" | grep -q 'comment-approve-1' || fail "summary.md の先頭に承認のコメントの ID が出ません"
+head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '同じ系統で採点した' || fail "summary.md の先頭に同じ系統の採点が出ません"
+head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '採点の系統: claude' || fail "summary.md の先頭に採点の系統が出ません"
+head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q 'comment-approve-1' || fail "summary.md の先頭に承認のコメントの ID が出ません"
 grep -qxF 'same-scorer: comment-approve-1' "$test_dir/same-ok/out/versions.txt" || fail "versions.txt に --same-scorer の ID が出ません"
 run same-ok-codex --scenes 1-1 --runs 1 --only new --runtime codex --scorer codex --same-scorer comment-approve-2
 [[ $code == 0 ]] || fail "--same-scorer の評価（codex）が失敗しました（${code}）: $(cat "$test_dir/same-ok-codex/stderr")"
 calls same-ok-codex | grep -q "^scorer codex $codex_model $codex_effort " || fail "--same-scorer のとき、同じ系統の codex で採点していません"
-head -n 1 "$test_dir/same-ok-codex/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統（codex）が出ません"
+head -n 3 "$test_dir/same-ok-codex/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統（codex）が出ません"
 echo "PASS leader-eval self-check: --same-scorer を渡したときだけ同じ系統で採点し、summary.md の先頭に ID と系統を残す"
 
 # --- 採点の入力の目隠し ---
@@ -173,8 +179,8 @@ run limit-edge --scenes 1-1 --runs 9 --jobs 8
 run limit-over --scenes 1-1 --runs 10 --jobs 8 --over-limit comment-approve-3
 [[ $code == 0 ]] || fail "--over-limit の評価が止まりました（${code}）: $(cat "$test_dir/limit-over/stderr")"
 [[ $(calls limit-over | grep -c '^leader ') == 20 ]] || fail "--over-limit の評価で役の実行が 20 回ではありません"
-head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて流した' || fail "summary.md の先頭に上限を超えたことが出ません"
-head -n 1 "$test_dir/limit-over/out/summary.md" | grep -q 'comment-approve-3' || fail "summary.md の先頭に承認のコメントの ID が出ません"
+head -n 3 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて流した' || fail "summary.md の先頭に上限を超えたことが出ません"
+head -n 3 "$test_dir/limit-over/out/summary.md" | grep -q 'comment-approve-3' || fail "summary.md の先頭に承認のコメントの ID が出ません"
 grep -qxF 'over-limit: comment-approve-3' "$test_dir/limit-over/out/versions.txt" || fail "versions.txt に --over-limit の ID が出ません"
 echo "PASS leader-eval self-check: すべての役で、19 回以上は --over-limit がなければ何も流さず終了コード 2 で止まる"
 
