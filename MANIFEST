@@ -13,14 +13,14 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 c9174c32ac79bbd9b4888fb883253134c57c30b56b50a216c3464fb9c98f8d58  ./AGENTS.md
-83bfd72aaa897fa2108ee2e3acbce97d5c9fc6f1accdb84efce3a3f279ac49f3  ./CHANGELOG.md
+0e38a84780eaa143440ab1424562246e31abf9d53565e3082e70d73676c3aa1f  ./CHANGELOG.md
 34d47faa1d8057590e62d5b9fdea7f0218559c81677d64a4a3258ef4c8f56504  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
 d80bf6ad6e44c35369ae91eae8f2768494ce66bb63b55a76468d507e65a74fcd  ./STYLE.md
 4b7147c324d546b4d79f9a8055b0baa3bbb06a1ef52fe7244d4e8c63f11f11df  ./VERSION
 a8589891c83dd2f462ec04992aec83bc8d93e4cb3038f9a7483d890f0274ff06  ./common/agents/FORMAT
-6fb1a6766526eec5ae3bfa0af766bd74518487ddb559260be57630510e957352  ./common/agents/ci-monitor.md
+41bc4e6baf54e3871bbfc40a8a18f4c161fc810360eb6702c9b24729a09e6584  ./common/agents/ci-monitor.md
 39b48488c8849e14c993301cd4294247a8871de7b842b7cfba9bcd3934fa2002  ./common/agents/claude-fixer.md
 8bbd594ff9bd29fe4727e86074cef1819640b204da6916ec105fc8451ee9b5c4  ./common/agents/claude-implementer.md
 a38ab4d723f46ad4b8ad8f94056a9940ed9995748931e9e9126c0307ca46c83e  ./common/agents/claude-principal.md
@@ -30,7 +30,7 @@ d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agent
 2a16fcdb1cc9d9cffcbb43da6f66949c10f8de124aac7cc546d015be5ee85f21  ./common/agents/codex-principal.md
 6e0ad92a77c6a6f1855210eb30dc484f387e51ea0a7c8703d19c7dd76cc7b885  ./common/agents/dependabot-merger.md
 791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
-57c7f189bb812128857ba5e6b6ff1711735bf0418d16275ab549e60458775d04  ./common/agents/orchestrator.md
+071e64dd484c308ec0138692618f363425bf984afe90934b4486638ebecacc7b  ./common/agents/orchestrator.md
 f4ea3cc61ae62034152246d9f3aa28d4fb5fcfbafa2613883cd510b27aea693a  ./common/agents/performance-reviewer.md
 ac408b9a35a9b179a06a2fc8560e0eeeb8566a62a72c5d2d5ca39df879df024f  ./common/agents/planner.md
 4e1393f3354b2062322d87fdacb381498e61081a5530148accabacf31406d689  ./common/agents/qa.md
@@ -76,9 +76,9 @@ e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845  ./common/skill
 78d360bc5678d9a10369cd500224ac82742011aa32be35c7c293246aba85f590  ./common/skills/squad-handoff/references/leader-design-diff.md
 e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skills/squad-handoff/references/leader-dispatch.md
 3ec82272248ce438b489dd36c4f45231b9230f7a5c9f7710d9a9693a1cc8270a  ./common/skills/squad-handoff/references/leader-fix-request.md
-4c07ad67d1a28b9bad6c1bc1249d6c4e819d9838dd763afa40f9e1468d744b43  ./common/skills/squad-handoff/references/leader-pr-ci.md
-bde7e38bbe1c13a48cc7d881eecedbd8e4291b8277ddbcc559f1f28ebab2ba49  ./common/skills/squad-handoff/references/leader-pr-link.md
-30120576c4fb03494ca3eb5a8893935d1c6c09d6bfa612b3bd5ab17189856116  ./common/skills/squad-handoff/references/leader-pr-merge.md
+0bafa5aee3aca82098a40047d8e68fc87b3422b23cb14b2540fe84edea918e0c  ./common/skills/squad-handoff/references/leader-pr-ci.md
+5ba93e421c7f4229bea1fc922850503c8ebc9e747a834e71f304edc277bd33ac  ./common/skills/squad-handoff/references/leader-pr-link.md
+87767afabf4425c1947bfbbc9992d1e3083d14dbe3cb3f053053f91355b5737c  ./common/skills/squad-handoff/references/leader-pr-merge.md
 517bbc56c021e3a8514fd29014187d0c8e72549e571361b04688626cffc09e7e  ./common/skills/squad-handoff/references/leader-principal-design.md
 8909ca9d0aff3f650914c286de87786f69259d03ec5c9c8289bfeaaa8e0343a8  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 3f99ecd9e5eef9a4ea227acb2646895ba25adb07c5fe78733d03b2710d0f94df  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -92,7 +92,7 @@ b9d84fa9dd9910ac307c2808f3c27a6b05bd877389871b4e68dfb23610705e42  ./common/skill
 d58058214642de9b36d38136161be307acf64a44778ab85855d79edd61aa4e39  ./common/skills/squad-handoff/references/leader-review-stuck.md
 d619eaa49215380d56021a229ac243a469cecaf7d806fac367d296c230730f87  ./common/skills/squad-handoff/references/leader-run-cut.md
 f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skills/squad-handoff/references/leader-run-status.md
-d11dd099e02c328c567f4f8516145824d39c8eec43c51aa8ccd7ed858542910d  ./common/skills/squad-handoff/references/leader-run-stop.md
+a8f60444e741a180b7f3610a4111032a95b2b05aa5e91c836760a96853ad6506  ./common/skills/squad-handoff/references/leader-run-stop.md
 58296db29086e2ccbcef391d821352fc1bb132c0bb80da34bc86fc8702ea5364  ./common/skills/squad-handoff/references/leader-run-wake.md
 8f90823fbb7ff3320ce5efa4cde197b61d2c45e90f154aea6439acf8ced5da90  ./common/skills/squad-handoff/references/missing-fill.md
 23cc2f55db4084b99d2ec6fa64d2252ef19e514745ec1218e44b833b1fccfd75  ./common/skills/squad-handoff/references/new-task.md
@@ -261,7 +261,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 abaca9d5a7838dbb0da8b01b831308d2a08928e72b03496b9b30a77658ba1573  ./tests/fixtures/base-size/baseline.tsv
-769c82d8890b7ad73acf746d4595fd9361ba25313afbb29d7e3391eee878f2d1  ./tests/fixtures/base-size/rule-lines-changed.tsv
+f66b9d0279bd96ebae3b798135436380894da9934ecd8fb5597a37e7046d5566  ./tests/fixtures/base-size/rule-lines-changed.tsv
 0dcf1d10fec195e9084e496568872c37cc15d5f1a83ac0df182ac92c6c302daf  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
