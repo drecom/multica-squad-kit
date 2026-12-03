@@ -1,38 +1,21 @@
 #!/usr/bin/env bash
 # CLI と時計を差し替え、CI 待ちの規則・期限・解除・重複防止を確認する。
-# この部分は、取り消し・混在・終わった PR・実行中の CI の待ちを確認する。
+# この部分は、取り消し・スキップ・混在・終わった PR・実行中の CI の待ちを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-ci-wait-lib.sh"
 
-# 取り消しは失敗ではないが、成功が確認できるまで同じ head の期限で待つ。
+# 取り消しは失敗ではないが成功でもない。同じ head で待っても変わらないので、待たずに行を出して終える（期限の前後でも同じ）。
 for age in none 0 7199 7200; do
 	wait_fixture
 	if [[ $age != none ]]; then old_wait "$age"; fi
 	status_pr CANCELLED
-	since=$(jq -r '.metadata.ci_wait_since // 10000' "$test_dir/task.json")
-	if [[ $age == 7200 ]]; then
-		wait_output "CI $head: 未確認（待つ上限の 2 時間を超えた）"
-		assert_cleared
-		[[ ! -s $test_dir/wakeups.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	else
-		wait_output "CI $head: 未確認"
-		assert_jq --argjson since "$since" '.metadata.ci_wait_since==$since and .metadata.ci_wait_rule!=null' "$test_dir/task.json"
-		assert_jq -s 'length==1' "$test_dir/wakeups.jsonl"
-		if [[ $age == 7199 ]]; then
-			assert_jq -s '.[0].args | index("--expires-in") as $i | .[$i+1]=="1s"' "$test_dir/wakeups.jsonl"
-		fi
-	fi
-	[[ ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	if [[ $age == none ]]; then
-		status_pr SUCCESS
-		wait_output "CI $head: 成功"
-		assert_cleared
-		[[ ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	fi
+	wait_output "CI $head: 判断が要る結果あり（CANCELLED 1 件）"
+	assert_cleared
+	[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 done
-echo 'PASS ci-wait: 全チェックの取り消しは未確認で待ち、成功時か元の 2 時間の期限で解除する。失敗の記録は書かない'
+echo 'PASS ci-wait: 全チェックの取り消しは判断が要る結果ありを出して待たず、規則も失敗の記録も作らない'
 
 for mixed in success external pending failure all-success; do
 	wait_fixture
@@ -47,21 +30,101 @@ for mixed in success external pending failure all-success; do
 		| if $mixed=="all-success" then .statusCheckRollup[0].conclusion="SUCCESS" else . end' "$test_dir/pr.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/pr.json"
 	case $mixed in
-	success | external) expected="CI $head: 未確認" ;;
+	success | external) expected="CI $head: 判断が要る結果あり（CANCELLED 1 件）" ;;
 	pending) expected="CI $head: 実行中" ;;
 	failure) expected=$(printf 'CI %s: 失敗あり\nCI / test' "$head") ;;
 	all-success) expected="CI $head: 成功" ;;
 	esac
 	wait_output "$expected"
 	case $mixed in
-	failure | all-success) assert_cleared; [[ ! -s $test_dir/wakeups.jsonl ]] ;;
-	*) assert_jq -s 'length==1' "$test_dir/wakeups.jsonl" ;;
+	pending) assert_jq -s 'length==1' "$test_dir/wakeups.jsonl" ;;
+	*) assert_cleared; [[ ! -s $test_dir/wakeups.jsonl ]] ;;
 	esac
 	if [[ $mixed == failure ]]; then
 		assert_jq -s 'length==1 and (.[0].body | contains("保留した失敗をリーダーが引き継ぎで受けた"))' "$test_dir/posted.jsonl"
 	else [[ ! -s $test_dir/posted.jsonl ]]; fi
 done
-echo 'PASS ci-wait: 取り消しと成功の混在は未確認、実行中と失敗の混在は各分岐、両形式とも成功なら成功とする'
+echo 'PASS ci-wait: 取り消しと成功の混在は判断が要る結果あり、実行中と失敗の混在は各分岐、両形式とも成功なら成功とする'
+
+# 成功に SKIPPED か NEUTRAL を足しても成功。すべて SKIPPED か NEUTRAL なら成功にせず、チェックなしと同じに待たず終える。
+conclusion_pr() { # 結論を空白で区切って渡す。1 つずつ COMPLETED の CheckRun にする
+	jq --slurpfile base "$test_dir/check-prototype.json" --arg list "$*" '
+		.statusCheckRollup = [($list | split(" ")[]) as $c | $base[0] + {status:"COMPLETED",conclusion:(if $c=="EMPTY" then "" else $c end),workflowName:"CI",name:"job-\($c)"}]' \
+		"$test_dir/pr.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/pr.json"
+}
+for conclusions in 'SUCCESS SKIPPED' 'SUCCESS NEUTRAL' 'SUCCESS SKIPPED NEUTRAL SUCCESS'; do
+	wait_fixture
+	old_wait
+	conclusion_pr $conclusions
+	wait_output "CI $head: 成功"
+	assert_cleared
+	[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+done
+echo 'PASS ci-wait: 成功に SKIPPED か NEUTRAL を足しても成功とし、待ちを終える'
+
+for conclusions in 'SKIPPED' 'NEUTRAL' 'SKIPPED NEUTRAL'; do
+	for age in none 0 7200; do
+		wait_fixture
+		if [[ $age != none ]]; then old_wait "$age"; fi
+		conclusion_pr $conclusions
+		wait_output "CI $head: チェックなし（すべて SKIPPED か NEUTRAL）"
+		assert_cleared
+		[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	done
+done
+echo 'PASS ci-wait: すべて SKIPPED か NEUTRAL は成功にせず、チェックなしと同じ行で待たずに終え、規則と待ちの記録を作らない'
+
+# 失敗も実行中もなく、成功にも通るものにも数えない結論が残るときは、結論ごとの件数を添えて待たずに終える。
+while IFS='|' read -r conclusions expected; do
+	for age in none 7200; do
+		wait_fixture
+		if [[ $age != none ]]; then old_wait "$age"; fi
+		conclusion_pr $conclusions
+		wait_output "CI $head: 判断が要る結果あり（${expected}）"
+		assert_cleared
+		[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	done
+done <<'CASES'
+CANCELLED|CANCELLED 1 件
+ACTION_REQUIRED|ACTION_REQUIRED 1 件
+STALE|STALE 1 件
+SUCCESS SKIPPED CANCELLED|CANCELLED 1 件
+CANCELLED ACTION_REQUIRED CANCELLED STALE ACTION_REQUIRED|CANCELLED 2 件、ACTION_REQUIRED 2 件、STALE 1 件
+CASES
+echo 'PASS ci-wait: CANCELLED・ACTION_REQUIRED・STALE は判断が要る結果ありを出し、成功にも失敗ありにもならず、規則を作らない'
+
+# 結論が空か表にない値のチェックも、判断が要る結果に入れる。
+while IFS='|' read -r conclusions expected; do
+	wait_fixture
+	old_wait
+	conclusion_pr $conclusions
+	wait_output "CI $head: 判断が要る結果あり（${expected}）"
+	assert_cleared
+	[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+done <<'CASES'
+EMPTY|結論を読めない 1 件
+FUTURE_VALUE|結論を読めない 1 件
+SUCCESS EMPTY STALE|STALE 1 件、結論を読めない 1 件
+CASES
+echo 'PASS ci-wait: 結論が空か表にない値のチェックは、結論を読めない件として判断が要る結果ありに入る'
+
+# 判定の順は変えない。失敗があれば失敗あり、終わっていないチェックがあれば実行中を、取り消しより先に返す。
+wait_fixture
+old_wait
+conclusion_pr CANCELLED FAILURE
+wait_output "$(printf 'CI %s: 失敗あり\nCI / job-FAILURE' "$head")"
+assert_cleared
+assert_jq -s 'length==1 and (.[0].body | contains("保留した失敗をリーダーが引き継ぎで受けた"))' "$test_dir/posted.jsonl"
+wait_fixture
+old_wait
+conclusion_pr CANCELLED SKIPPED
+jq '.statusCheckRollup += [.statusCheckRollup[0] + {status:"IN_PROGRESS",conclusion:null,name:"job-running"}]' "$test_dir/pr.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/pr.json"
+wait_output "CI $head: 実行中"
+assert_jq -s 'length==1' "$test_dir/wakeups.jsonl"
+[[ ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS ci-wait: 取り消しと失敗の混在は失敗あり、取り消しと実行中の混在は実行中を先に返す'
 
 # 終了状態は CI の結果や期限より優先し、待ちの規則だけを解除する。
 for ended in CLOSED MERGED done cancelled; do
