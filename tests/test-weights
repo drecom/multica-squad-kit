@@ -34,6 +34,7 @@ tests/host-config-pre-release-test.sh 4
 tests/host-config-test.sh 122
 tests/host-daemon-pre-release-test.sh 11
 tests/host-daemon-test.sh 31
+tests/host-install-test.sh 2
 tests/host-order-1-test.sh 88
 tests/host-order-10-test.sh 77
 tests/host-order-11-test.sh 90
