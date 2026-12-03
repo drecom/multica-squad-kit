@@ -169,7 +169,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 1e160f76a6cca7b4fbbe71af2c50cd7adc413e33ea3f8a41a631aedd01087d09  ./lib/codex-hooks.py
 2d1ddbe078e69260fa06aaf0af9169dd68aff118151dcebe615059714a3dd674  ./lib/extensions.py
 10cd0eaaddfd83b11ff48f1fd07d4fd3b029a93afd0504449017603559529589  ./lib/extensions.sh
-96f0694a59eb7a5d6d48b6ef5fb15f4f52d58f8c7b881cc4aa0de2c3a9a7e88c  ./lib/host.sh
+ca5ba4406f64738401edfc1b1f49136cf94b1ce449a6350d3361c7b2fecc4122  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
 0d7d5e384d8b4b69e68cc248f0c2731846ba0f4bc487b7a293500bf3bdf30773  ./lib/project.sh
@@ -352,7 +352,7 @@ b86b9d6494dd0759420c54ebd1ed3bc580a0c657decaadd495b51f8902987e57  ./tests/host-c
 214f2c2fb24e7e7753b585f8e29e255bab486af71008d0a3b39eb4efc58a42ec  ./tests/host-daemon-fixture.sh
 b8f1a0b8d4cd162939d3cd513c6bd47db297605901d6e58c22d432996f38572c  ./tests/host-daemon-pre-release-test.sh
 2e3e76f36ee1f4d92b0e90037e03a5cfed4a488e3eec281de2d558c42cc959cc  ./tests/host-daemon-test.sh
-49f79096c657e7cff1c2d770afe606f0ab054dcc54f69599d98cf76f7c67ccf5  ./tests/host-install-test.sh
+7987bb0215cb8ef66d8c49e6ba2b35c5698d827f4e783ab64cea898dc83d4657  ./tests/host-install-test.sh
 ea5e70701bbc1bcde1ad7da377d04a6fc2bffb32ad7b8fb1a3527255cea9aaea  ./tests/host-order-1-test.sh
 8323a6f337bcc52e12bf4bb4ff0430754ca3de25501bda4bf9d91b4b8afaf10c  ./tests/host-order-10-test.sh
 8c251d4b2fa19c5af4de0af4777bda0112e8709d26c7ccd9e741dc1e66e3b704  ./tests/host-order-11-test.sh

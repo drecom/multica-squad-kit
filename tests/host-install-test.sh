@@ -6,7 +6,7 @@ mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/host-install.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 # 失敗させるコマンドごとに、PATH の先頭に置く失敗するスタブを作る。
-for name in cp chmod mv; do
+for name in chmod mv; do
 	mkdir -p "$test_dir/stubs-$name"
 	printf '#!/bin/bash\nexit 1\n' >"$test_dir/stubs-$name/$name"
 	chmod 755 "$test_dir/stubs-$name/$name"
@@ -14,6 +14,7 @@ done
 
 mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 inode_of() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
+group_of() { stat -c %g "$1" 2>/dev/null || stat -f %g "$1"; }
 # 第 1 引数の umask で host_install を流す。残りの引数は host_install の引数（原本・置き場・実行するか）である。
 install() {
 	local mask=$1
@@ -50,10 +51,64 @@ cmp "$src" "$dst"
 dst=$test_dir/replace/keep-exec
 printf 'old\n' >"$dst"
 chmod 700 "$dst"
-install 022 "$src" "$dst" yes
+install 0200 "$src" "$dst" yes
 cmp "$src" "$dst"
 [[ $(mode_of "$dst") == 700 ]]
 echo 'PASS host-install: すでにあるファイルの権限は、置き換える前と同じになる'
+
+# 親と違う所有グループ、およびファイル固有の ACL を持つ既存ファイルを更新する。
+dst=$test_dir/replace/keep-access
+printf 'old\n' >"$dst"
+chmod 640 "$dst"
+original_group=$(group_of "$dst")
+for group in $(id -G); do
+	[[ $group != "$original_group" ]] || continue
+	chgrp "$group" "$dst"
+	break
+done
+if [[ $(group_of "$dst") == "$original_group" ]]; then
+	echo 'SKIP host-install: 所有グループの比較に使える別のグループがない'
+fi
+expected_group=$(group_of "$dst")
+case $(uname -s) in
+	Darwin)
+		chmod +a 'group:everyone deny write' "$dst"
+		expected_acl=$(ls -le "$dst" | tail -n +2)
+		[[ -n $expected_acl ]]
+		without_acl=$test_dir/replace/without-acl
+		printf 'old\n' >"$without_acl"
+		chmod +a 'group:everyone allow read,file_inherit' "$test_dir/replace"
+		install 022 "$src" "$dst" no
+		[[ $(ls -le "$dst" | tail -n +2) == "$expected_acl" ]]
+		install 022 "$src" "$without_acl" no
+		[[ -z $(ls -le "$without_acl" | tail -n +2) ]]
+		chmod -N "$test_dir/replace"
+		;;
+	Linux)
+		python3 - "$dst" <<'PY'
+import os
+import struct
+import sys
+
+# Linux の ACL は、所有者・名前付き利用者・所有グループ・マスク・その他の順に置く。
+entries = [(1, 6, -1), (2, 4, 65534), (4, 4, -1), (16, 4, -1), (32, 0, -1)]
+acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
+os.setxattr(sys.argv[1], "system.posix_acl_access", acl)
+PY
+		cp -p "$dst" "$test_dir/access-reference"
+		install 022 "$src" "$dst" no
+		python3 - "$dst" "$test_dir/access-reference" <<'PY'
+import os
+import sys
+
+name = "system.posix_acl_access"
+assert os.getxattr(sys.argv[1], name) == os.getxattr(sys.argv[2], name)
+PY
+		;;
+esac
+[[ $(group_of "$dst") == "$expected_group" && $(mode_of "$dst") == 640 ]]
+cmp "$src" "$dst"
+echo 'PASS host-install: 置き換え前の所有グループと ACL を保つ'
 
 # 4: 実行するファイルに実行権限がなければ、置いたあとに 755 になる。
 dst=$test_dir/replace/make-exec
@@ -71,7 +126,7 @@ printf '#!/bin/bash\n' >"$exec_src"
 chmod 700 "$exec_src"
 case_number=0
 for source_file in "$src" "$exec_src"; do
-	for mask in 022 077 002; do
+	for mask in 022 077 002 0200; do
 		for executable in no yes; do
 			case_number=$((case_number + 1))
 			dst=$test_dir/new/case-$case_number
@@ -87,6 +142,36 @@ done
 no_temporary "$test_dir/new"
 echo 'PASS host-install: 新しく置くファイルの権限は、変更の前と同じになる'
 
+if [[ $(uname -s) == Linux ]]; then
+	mkdir "$test_dir/default-acl"
+	python3 - "$test_dir/default-acl" <<'PY'
+import os
+import struct
+import sys
+
+# 親の ACL で、名前付き利用者に読み取りを許し、マスクとその他の権限を制限する。
+entries = [(1, 7, -1), (2, 4, 65534), (4, 5, -1), (16, 4, -1), (32, 0, -1)]
+acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
+os.setxattr(sys.argv[1], "system.posix_acl_default", acl)
+PY
+	chmod 755 "$exec_src"
+	dst=$test_dir/default-acl/install
+	expected=$test_dir/default-acl/cp
+	(umask 0200; cp "$exec_src" "$expected")
+	install 0200 "$exec_src" "$dst" yes
+	[[ $(mode_of "$dst") == 740 && $(mode_of "$dst") == "$(mode_of "$expected")" ]]
+	python3 - "$dst" "$expected" <<'PY'
+import os
+import sys
+
+name = "system.posix_acl_access"
+assert os.getxattr(sys.argv[1], name) == os.getxattr(sys.argv[2], name)
+PY
+	cmp "$exec_src" "$dst"
+	no_temporary "$test_dir/default-acl"
+	echo 'PASS host-install: 新規配置は親のデフォルト ACL を保つ'
+fi
+
 # 6: 中身が原本と同じファイルは置き換えない。実行権限だけは、今と同じく足す。
 dst=$test_dir/replace/same
 cp "$src" "$dst"
@@ -100,7 +185,7 @@ no_temporary "$test_dir/replace"
 echo 'PASS host-install: 中身が原本と同じファイルは置き換えない'
 
 # 7: 一時ファイルの作成・書き込み・権限の設定・置き換えのどれが失敗しても、一時ファイルを残さず、置き場のファイルを変えない。
-for failing in cp chmod mv; do
+for failing in chmod mv; do
 	mkdir "$test_dir/fail-$failing"
 	printf 'old\n' >"$test_dir/fail-$failing/file"
 	chmod 644 "$test_dir/fail-$failing/file"
@@ -111,6 +196,15 @@ for failing in cp chmod mv; do
 	[[ $(cat "$test_dir/fail-$failing/file") == old && $(mode_of "$test_dir/fail-$failing/file") == 644 ]]
 	no_temporary "$test_dir/fail-$failing"
 done
+mkdir "$test_dir/fail-write"
+printf 'old\n' >"$test_dir/fail-write/file"
+dd if=/dev/zero of="$test_dir/large-source" bs=1024 count=64 2>/dev/null
+result=0
+(ulimit -f 1; install 022 "$test_dir/large-source" "$test_dir/fail-write/file" no) 2>"$test_dir/err" || result=$?
+[[ $result == 1 ]]
+grep -q 'ファイルを写せません' "$test_dir/err"
+[[ $(cat "$test_dir/fail-write/file") == old ]]
+no_temporary "$test_dir/fail-write"
 # 置き場に書けないと、一時ファイルを作れない。root は書けてしまうので、root のときは確認しない。
 if [[ $(id -u) != 0 ]]; then
 	mkdir "$test_dir/readonly"

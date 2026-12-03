@@ -16,22 +16,134 @@ host_human_gh_dir() {
 	fi
 }
 
-# ファイルの権限（8 進数）。GNU の stat と BSD の stat の両方で読む。
-host_file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
-
-# 一時ファイルへ原本を写し、権限を決める。すでにあるファイルは置き換える前の権限、新しいファイルは原本の権限から
-# umask を引いた権限（cp が新しいファイルを作るときと同じ）にして、実行するファイルに実行権限がなければ 755 にする。
+# 新規配置では cp と同じように、作成時に OS が umask や親の ACL を適用する。
+# 作ったときのファイル記述子で書くため、結果に書き込み権限がない場合も配置できる。
 host_stage() {
-	local src=$1 dst=$2 executable=$3 temporary=$4 mode
-	if [[ -e $dst ]]; then
-		mode=$(host_file_mode "$dst") || return
-	else
-		mode=$(host_file_mode "$src") || return
-		mode=$(printf '%o' $((8#$mode & ~8#$(umask)))) || return
-	fi
-	cp "$src" "$temporary" || return
-	chmod "$mode" "$temporary" || return
-	[[ $executable != yes || -x $temporary ]] || chmod 755 "$temporary"
+	python3 - "$@" <<'PY'
+from contextlib import ExitStack
+import errno
+import os
+import secrets
+import shutil
+import stat
+import sys
+
+src, dst, directory = sys.argv[1:]
+macos = sys.platform == "darwin"
+
+
+def copy_macos_xattrs(source_fd, staged_fd):
+    import ctypes
+
+    copy = ctypes.CDLL(None, use_errno=True).fcopyfile
+    copy.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    if copy(source_fd, staged_fd, None, 4) < 0:  # COPYFILE_XATTR
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), dst)
+
+
+def copy_macos_acl(previous_fd, staged_fd):
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.acl_get_fd.argtypes = (ctypes.c_int,)
+    libc.acl_get_fd.restype = ctypes.c_void_p
+    libc.acl_init.argtypes = (ctypes.c_int,)
+    libc.acl_init.restype = ctypes.c_void_p
+    libc.acl_set_fd.argtypes = (ctypes.c_int, ctypes.c_void_p)
+    libc.acl_free.argtypes = (ctypes.c_void_p,)
+
+    acl = libc.acl_get_fd(previous_fd)
+    if not acl and ctypes.get_errno() == errno.ENOENT:
+        # 元に ACL がなければ、親から受け継いだ ACL を空の ACL で消す。
+        acl = libc.acl_init(0)
+    if not acl:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), dst)
+    try:
+        if libc.acl_set_fd(staged_fd, acl) < 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), dst)
+    finally:
+        libc.acl_free(acl)
+
+
+def copy_linux_acl(previous_fd, staged_fd):
+    name = "system.posix_acl_access"
+    absent = (errno.ENODATA, errno.ENOTSUP)
+    try:
+        acl = os.getxattr(previous_fd, name)
+    except OSError as error:
+        if error.errno not in absent:
+            raise
+        try:
+            os.removexattr(staged_fd, name)
+        except OSError as error:
+            if error.errno not in absent:
+                raise
+    else:
+        os.setxattr(staged_fd, name, acl)
+
+
+def preserve_access(previous_fd, staged_fd, previous):
+    current = os.fstat(staged_fd)
+    owner = (previous.st_uid, previous.st_gid)
+    if (current.st_uid, current.st_gid) != owner:
+        os.fchown(staged_fd, *owner)
+    mode = stat.S_IMODE(previous.st_mode)
+    if macos:
+        os.fchmod(staged_fd, mode)
+        copy_macos_acl(previous_fd, staged_fd)
+    else:
+        # 親の ACL が残ったまま、一時ファイルのマスクを広げない。
+        copy_linux_acl(previous_fd, staged_fd)
+        os.fchmod(staged_fd, mode)
+    # Linux は呼び出し元が属さないグループの setgid を外すことがある。
+    if stat.S_IMODE(os.fstat(staged_fd).st_mode) != mode:
+        raise OSError(f"権限を引き継げません: {dst}")
+
+
+def stage():
+    with ExitStack() as files:
+        previous = None
+        try:
+            previous_fd = os.open(dst, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            pass
+        else:
+            files.callback(os.close, previous_fd)
+            previous = os.fstat(previous_fd)
+            if not stat.S_ISREG(previous.st_mode):
+                raise OSError(f"通常のファイルではありません: {dst}")
+
+        source = files.enter_context(open(src, "rb"))
+        # cp は新規配置で setuid と setgid を引き継がない。GNU cp では sticky bit も外す。
+        source_mode = os.fstat(source.fileno()).st_mode & (0o1777 if macos else 0o777)
+        mode = 0o600 if previous is not None else source_mode
+        temporary = os.path.join(directory, ".host." + secrets.token_hex(12))
+        try:
+            staged_fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        except OSError as error:
+            raise OSError(f"一時ファイルを作れません: {dst}: {error.strerror}") from error
+        try:
+            with os.fdopen(staged_fd, "wb") as staged:
+                shutil.copyfileobj(source, staged)
+                staged.flush()
+                if macos:
+                    copy_macos_xattrs(source.fileno(), staged_fd)
+                if previous is not None:
+                    preserve_access(previous_fd, staged_fd, previous)
+        except BaseException:
+            os.unlink(temporary)
+            raise
+    return temporary
+
+
+try:
+    print(stage())
+except OSError as error:
+    sys.exit(str(error))
+PY
 }
 
 # 動いている役が、置き換え中のスクリプトを実行したまま読み進めても壊れないよう、同じ置き場の一時ファイルへ書いてから
@@ -43,13 +155,15 @@ host_install() {
 	if [[ $dst == */* ]]; then dir=${dst%/*}; dir=${dir:-/}; else dir=.; fi
 	[[ -d $dir ]] || mkdir -p "$dir" || die "置き場を作れません: $dst"
 	if ! cmp -s "$src" "$dst"; then
-		temporary=$(mktemp "$dir/.host.XXXXXX") || die "一時ファイルを作れません: $dst"
-		if ! host_stage "$src" "$dst" "$executable" "$temporary" || ! mv -f "$temporary" "$dst"; then
+		temporary=$(host_stage "$src" "$dst" "$dir") || die "ファイルを写せません: $dst"
+		if ! { [[ $executable != yes || -x $temporary ]] || chmod 755 "$temporary"; } ||
+			[[ -L $dst || -d $dst ]] || ! mv -f "$temporary" "$dst"; then
 			rm -f -- "$temporary"
 			die "ファイルを写せません: $dst"
 		fi
+	elif [[ $executable == yes && ! -x $dst ]]; then
+		chmod 755 "$dst" || die "実行権限を付けられません: $dst"
 	fi
-	[[ $executable != yes || -x $dst ]] || chmod 755 "$dst" || die "実行権限を付けられません: $dst"
 }
 
 # 役のフックが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
