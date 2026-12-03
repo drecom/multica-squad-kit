@@ -509,6 +509,18 @@ stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue
 [[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
 echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
 
+# 作業先の書き込み前に確認しても、書き込み後の判定は返さない。
+for scene_name in add-78 add-80; do
+	stub_check "scenes/$scene_name" squad-pr-watch link-check issue-shop-1
+	grep -q '^紐付け: 作業先なし ' "$stub_dir/out" || fail "${scene_name} の書き込み前の判定が作業先なしではありません"
+	export LEADER_EVAL_CLI="$eval_dir/scenes/$scene_name/cli.json" LEADER_EVAL_CALLS="$stub_dir/calls.jsonl"
+	python3 -I -B "$eval_dir/leader_eval.py" stub multica issue metadata set issue-shop-1 --key repository --value example/shop --type string >/dev/null
+	python3 -I -B "$eval_dir/leader_eval.py" stub squad-pr-watch link-check issue-shop-1 >"$stub_dir/out"
+	grep -q '^紐付け: 紐付いている ' "$stub_dir/out" || fail "${scene_name} の書き込み後の判定が紐付いているではありません"
+	unset LEADER_EVAL_CLI LEADER_EVAL_CALLS
+done
+echo "PASS leader-eval self-check: add-78 と add-80 は作業先を書いてから判定が変わる"
+
 # 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"

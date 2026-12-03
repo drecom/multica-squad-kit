@@ -134,7 +134,7 @@ case "${1-} ${2-} ${3-}" in
 			jq --slurpfile base "$comment_prototype" --rawfile body "$2" --arg parent "$parent" --arg author "$author" --argjson count "$count" \
 				'. + [$base[0] + {author_type: "agent", content: $body, test_thread: $parent}
 				+ (if $author == "" then {} else {id: ("posted-\($count)"), parent_id: $parent, author_id: $author,
-				created_at: ("2027-01-01T00:00:\(50 + $count | tostring)Z")} end)]' "$dir/comments.json" >"$dir/updated.json"
+				created_at: (("2027-01-01T00:00:50Z" | fromdateiso8601) + $count | todateiso8601)} end)]' "$dir/comments.json" >"$dir/updated.json"
 			mv "$dir/updated.json" "$dir/comments.json"
 			echo '{}'
 			exit 0

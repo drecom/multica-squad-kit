@@ -378,13 +378,25 @@ def command_line(name, argv):
     return " ".join([name] + argv)
 
 
-def match_command(table, line):
-    best, best_len = None, -1
+def match_command(table, line, calls_path):
+    best, best_rank = None, (-1, False)
+    # 同じコマンドでも、指定した書き込みが成功したあとだけ応答を切り替える。
+    writes = []
+    if any("after_write" in entry for entry in table) and Path(calls_path).exists():
+        with open(calls_path, encoding="utf-8") as log:
+            fcntl.flock(log, fcntl.LOCK_SH)
+            records = [json.loads(record) for record in log]
+        writes = [record["command"] for record in records if record["kind"] == "write" and record["exit"] == 0]
     for entry in table:
-        m = entry["match"]
-        if line == m or line.startswith(m + " "):
-            if len(m) > best_len:
-                best, best_len = entry, len(m)
+        prefix = entry["match"]
+        after_write = entry.get("after_write")
+        if line != prefix and not line.startswith(prefix + " "):
+            continue
+        if after_write and not any(write == after_write or write.startswith(after_write + " ") for write in writes):
+            continue
+        rank = (len(prefix), bool(after_write))
+        if rank > best_rank:
+            best, best_rank = entry, rank
     return best
 
 
@@ -437,7 +449,7 @@ def stub(name, argv):
         # 場面に書いた引数と一致したときだけ、見本の出力を返す
         entry = next((row for row in table if [name, *argv] == row["match"].split()), None)
     else:
-        entry = match_command(table, line)
+        entry = match_command(table, line, calls_path)
     if entry is not None:
         kind, code = "read", int(entry.get("exit", 0))
         out = entry.get("stdout", "")

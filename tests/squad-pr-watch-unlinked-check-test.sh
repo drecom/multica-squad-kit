@@ -179,6 +179,9 @@ prepare_no_repository() {
 posted_count() { jq -s 'length' "$test_dir/posted.jsonl"; }
 reset_unlinked
 prepare_no_repository
+for second in {0..8}; do
+	add_comment "earlier-$second" member reader '' "2026-11-10T11:59:0${second}Z" '起点より前のコメント'
+done
 line=$(run_unlinked monitor)
 [[ $line == $'/note\n'"$no_repository_line" ]]
 assert_mine_deleted
@@ -187,6 +190,7 @@ assert_jq -s --arg body "$no_repository_body" 'length == 1 and .[0].body == ($bo
 	and (.[0].body | split("\n") | map(select(. != "")) | length == 4)
 	and (.[0].body | contains("mention://member") | not) and (.[0].body | contains("pr_url") | not)
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
+assert_jq 'any(.[]; .id == "posted-10" and .created_at == "2027-01-01T00:01:00Z")' "$test_dir/comments.json"
 assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
 assert_mark_before_notice
 # 同じ状態の 2 回目は、知らせ済みとして重ねない。
