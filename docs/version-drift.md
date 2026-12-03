@@ -294,12 +294,15 @@ CLI のバージョンは、読み取りが通らなかったときだけ出す�
 
 ## 設計の変更の一覧
 
-実装で変えるものを、ファイルごとに挙げる。設計の文書の [`agent-path.md`](agent-path.md) と [`screens.md`](screens.md) は、この設計と同じ変更で直した。
+実装で変えるものを、ファイルごとに挙げる。設計の文書の [`screens.md`](screens.md) は、この設計と同じ変更で直した。
 
 | ファイル | 変えること |
 | --- | --- |
 | `common/monitor/squad-preflight` | `--skill` の引数と新しい使い方の行、ホストの記録と共通スキルのバージョンの読み取りと比べ、中身のハッシュの比べと出力を足す。CLI のバージョンの行は、読み取りが通らなかったときだけ数で比べて出す |
 | `common/monitor/squad-cli-lib` | `skill-get` の約束を、中身のハッシュの欄も含めて足す。`agent-get` の約束に `skills` の `id`・`name` を任意の欄で足す |
+| `docs/agent-path.md` | 「確認の順」で、バージョンの比べをタスクの読み取りより前に置く。「直し方の案内」のバージョンの行に、記録か見張りに印がないときは中身を確認して別の名前に移してから流し直す案内を足す |
+| `tests/capture-cli-fixtures.py` | `skill get` の見本を採取できるようにする |
+| `tests/squad-cli-lib-contract.py` | 任意の欄が入れ子の配列を持つとき、最小の形へ直す手順を、親の欄がない見本でも通るように直す |
 | `lib/host.sh` | `prepare_host` で印のある記録を消し、バージョンと共通スキルのハッシュを書く（印のない見張りを残したときは `incomplete` の形）。`host_list_targets` に記録を `version-record` の種類で足し、印のない記録とシンボリックリンクは止めずに残して結果を記録する |
 | `lib/workspace.sh` | 古いバージョンに戻さない判定、ハッシュでの中身の比べ、自分の更新だけを戻す止まり方、完了の表示に渡す結果の記録 |
 | `lib/project.sh` | 完了の表示に、共通スキルとホストの記録と見張りの塊を出す `project_version_completion` を足す。「次にすること」の先頭に、その `›` の行を出す |
