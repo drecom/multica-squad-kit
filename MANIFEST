@@ -405,7 +405,7 @@ ffcb93e62abe83936b8d52ae7bbbcab00a07b7d8fb64413e611921c4c0f2996c  ./tests/leader
 5ef5b788474c6537a63742fb2563a0a8ec9924e901042035bf5ffa6260993b5e  ./tests/leader-eval/designer-scenes/design-3/cli.json
 97c6318d1dc6291c4aeefc9f005c0a6f9c7a0742d23f268dce716528331cbf4b  ./tests/leader-eval/designer-scenes/design-3/scene.md
 97a147621afd0f7d7c41e18a79b9ac89a6cc936930686e8cbdf9db3566f18c89  ./tests/leader-eval/designer-scenes/design-4/cli.json
-e2c926586e7636b8743d97377b2e4ab3a1a8ec56d5f27c810775c751f10aa1a7  ./tests/leader-eval/designer-scenes/design-4/scene.md
+36402e1c8192ae937c4c8afb0b4df71cc45ef55a62575dd8a05557971612baf5  ./tests/leader-eval/designer-scenes/design-4/scene.md
 6c72b98728f772371450746ce270e19951835307ea1cafef501ce285d1b53ecd  ./tests/leader-eval/implementer-scenes/implement-1/cli.json
 bc11248e6071fcc72ec5bc26bf4517e7d8bf85ebddaa020f364d366eda15c0cc  ./tests/leader-eval/implementer-scenes/implement-1/scene.md
 4c37a7af26d32409dfaae483b48eb7688580815b5cdceb51224c33e1169333a4  ./tests/leader-eval/implementer-scenes/implement-2/cli.json
