@@ -46,7 +46,19 @@ Dependabot の確認タスクを作る `squad-dependabot-merge escalate` が、m
 
 そこで、既存の回では書かない。`repository` が空の既存のタスクは、スクワッドに渡ったときに作業先なしで止まり、リーダーが今の作業先の決め方で書く。リーダーが書くのは今の手順の「`repository` がない古いタスク」と同じ場面で、この設計で書き込みは増えない。
 
-作った回は、この実行が作成の応答で ID を初めて受け取ったタスクに書く。担当は人間で、エージェントの実行は始まらないので、リーダーが書くことはない。人間が作成から書き込みまでの数秒の間に作業先を書いたときだけ上書きする（[残る危うさ](#残る危うさ)）。
+### 作った回の競合を許す理由
+
+作った回も、作成から書き込みまでの間に人間が作業先を書くと上書きする。作成と同時に `repository` を書く方法がないので、この競合は許す。
+
+作成と同時に書く方法は、今の CLI（multica 0.7.0）にない。`multica issue create --help` に metadata の引数はない。`--property "Name=Value"` は、ワークスペースで定義したカスタムプロパティを作成と同時に書く引数である。`multica issue get` の出力では、カスタムプロパティは `properties` に入り、`repository` のある `metadata` とは別の項目である。
+
+許す理由は次の 3 つである。
+
+- 間が短い。作成の応答で ID を受け取り、ラベルを付けたらすぐに書き、間に読み取りを挟まない
+- 担当は人間で、エージェントの実行は始まらない。リーダーやほかの役がその間に書くことはなく、書けるのは担当の人間だけである
+- 書いたあとに人間が作業先を変えると、`link-check` がその値と `pr_url` を照合し、違えば作業先と違うで止まる。上書きは、書き込みより前に人間が書いたときだけ起きる
+
+`metadata` を作成と同時に書く引数が CLI にできたら、作った回をその引数に替えられる（[検討した案](#検討した案)）。
 
 ### 書けなかったとき
 
@@ -284,7 +296,7 @@ PR の作業先（repository）がありません。
 | `tests/squad-pr-watch-register-test.sh` | 作業先なしで `ci` と `conflicts` を呼ぶと、標準エラーに理由の文を出して 1 で終え、規則の一覧の読み・削除・作成と GitHub の呼び出しがないこと。`ci-wait-clear` は今のまま消すこと |
 | `tests/squad-review-next-decide-merge-check-test.sh` | QA の役がある構成のマージで作業先がないと、リーダーを起こすコメントに作業先なしの行が入り、GitHub を読まないこと |
 | `tests/squad-pr-watch-unlinked-register-test.sh` | 見張り役がないときの規則の指示に、作業先なしの行の扱いがあること |
-| `tests/squad-dependabot-merge-escalate-test.sh` | 作った回で `repository` が入り、続く `link-check` が紐付いているを返すこと |
+| `tests/squad-dependabot-merge-escalate-test.sh` | 作った回で `repository` が入り、続く `link-check` が紐付いているを返すこと。作成から `repository` の `metadata set` までに、`issue-get` を呼ばないこと |
 | `tests/squad-dependabot-merge-escalate-test.sh`（既存の回） | 既存の回で、`repository` がない・`null`・空の文字列・別の値のどれでも、`issue-get` と `repository` の `metadata set` を呼ばず、値が変わらないこと。空のタスクでは、続く `link-check` が作業先なしを返すこと |
 | `tests/squad-dependabot-merge-escalate-failure-test.sh` | `repository` の書き込みだけを失敗させると、タスクが残って紐付けへ進まず、0 以外で終わり、標準エラーに 1 行が出ること。次の回は `repository` を書かずに紐付け、`link-check` が作業先なしを返すこと |
 | `tests/squad-dependabot-merge-escalate-scope-test.sh` | 既存のタスクで紐付けない回に、`pr_url` も `repository` も書かないことを確認する |
@@ -307,7 +319,7 @@ PR の作業先（repository）がありません。
 - CI の規則を残すので、作業先が書かれるまで、CI が終わるたびに見張り役が起き、`/note` の記録だけを返す。見張り役の実行の分だけ使用量が増える
 - 印を書けなかったときと、印を消されたときは、知らせが重なる
 - 印を消せないまま、次の `valid` の回より前に作業先が再び消えると、知らせが出ない。判定はどのコマンドでも作業先なしで止まり、リーダーが次に流す `link-check` で行を受ける
-- `escalate` の作った回で、作成から書き込みまでの数秒の間に人間が作業先を書くと、PR のリポジトリの値で上書きする。担当の人間がその間にタスクを開いて書いたときだけ起きる
+- `escalate` の作った回で、作成から書き込みまでの間に人間が作業先を書くと、PR のリポジトリの値で上書きする。担当の人間がその間にタスクを開いて書いたときだけ起きる（[作った回の競合を許す理由](#作った回の競合を許す理由)）
 - 既存の回で補わないので、更新の前に作られたタスクと、書けなかったタスクは、スクワッドに渡ったときにリーダーが作業先なしで書く。リーダーの実行の分だけ手間が増える
 
 ## 決まっていないこと
@@ -331,4 +343,5 @@ PR の作業先（repository）がありません。
 | `decide` で、`pr_checks` を `qa_check` より前に移す | `pr_checks` は CI の規則を入れるので、QA の結果がなく止まる回にも規則が入る。今の止まり方が変わる |
 | 既存の回で、書く直前に読み直し、空のときだけ書く（前の設計） | 読み直しと書き込みの間に人間かリーダーが書いた値を上書きする。人間が止めるために選んだ作業先が外れ、照合を通ってしまう |
 | 既存の回で書いたあとに読み直し、上書きを見つける | 上書きした前の値を知る方法がない。`multica issue timeline --help` の記録の対象にも metadata がない |
+| `escalate` の作成で、`--property` に作業先を渡す | `--property` はカスタムプロパティを書く引数で、`multica issue get` では `metadata` と別の `properties` に入る。`repository` を読む判定には届かない |
 | `escalate` で、書けなかったときも止めずに続ける | 止めると `escalate` が 0 以外で終わり、オートパイロットの報告で人間が書けなかったことを知れる。ラベルと同じ扱いにそろう |
