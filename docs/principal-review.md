@@ -617,12 +617,15 @@ PR がタスクに紐付いていないときは、待ちの規則の条件が�
 | `common/monitor/squad-pr-watch` | `ci-wait` の[判定の決まり](#判定の決まり)。SKIPPED と NEUTRAL を通るものに数え、`チェックなし（すべて SKIPPED か NEUTRAL）` と `判断が要る結果あり（…）` の行を出す |
 | `common/monitor/squad-review-next` | `decide` が新しい 2 つの行でマージの依頼へ進む。判断が要る結果ありと待つ上限を超えた CI の行を、冒頭の 1 行の直下に置く |
 | `common/skills/squad-handoff/references/leader-pr-ci.md` | リーダーが新しい 2 つの行を読み、マージの依頼へ進む分岐 |
-| `common/skills/squad-handoff/references/leader-pr-merge.md` | マージの前の確認の 6 と「手で書くマージの依頼の行」で、判断が要る結果ありと待つ上限を超えた CI の行を冒頭の 1 行の直下に置く。ほかの CI の行は今の位置のまま |
+| `common/skills/squad-handoff/references/leader-pr-merge.md` | マージの前の確認の 6 と「手で書くマージの依頼の行」で、判断が要る結果ありと待つ上限を超えた CI の行を冒頭の 1 行の直下に置き、ほかの CI の行は今の位置のままにする。同じ節に冒頭の 3 行の見本を置き、大きさの上限に収めるため、同じ節の今ある説明を決まりを変えずに縮める |
 | `manual.md` | CI の待ちの段落と要約に、待たない 2 つの場合を足す。流れの図に、[flow-and-index.md の図](flow-and-index.md#章の全文)と同じ 2 つの分岐を足す |
 | `tests/squad-pr-watch-ci-wait-test.sh` | [テスト](#テスト)の `ci-wait` の判定の各行 |
 | `tests/squad-review-next-decide-ciwait-test.sh` | `decide` が新しい 2 つの行でマージの依頼へ進むことと、CI の行の置き場所 |
 | `tests/leader-eval/scenes/add-78` | 判断が要る結果の場面。合格の基準は、CI の行が冒頭の 1 行の直下の独立した 1 行であることと、CI の待ちのコメント（`マージの前の CI の待ち:` の行）も待ちの規則を作る呼び出しもないことを、記録で判定する |
 | `tests/add-78-criteria-table.tsv` | add-78 の基準 2・3 が受ける入力の種類ごとの合否の表。`tests/add-78-criteria-test.sh` が行ごとに確認する |
+| `tests/add-78-criteria-table.tsv`・`add-78-criteria-check.py`・`add-78-criteria-test.sh` | add-78 の基準 2 と 3 が受ける入力の種類を表にし、行ごとに表の合否になることを確認する |
+| `tests/test-weights` | 足したテストの重み |
+| `tests/run-stops-test.sh` | SessionEnd の検査が落ちたとき、記録の行数・実行の数・理由ごとの件数を出す。判定は変えない |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md` の 6 の今ある行を変えるので、前の行と後の行と理由を記録する |
 | `MANIFEST` | 変えたファイルの記録 |
 
