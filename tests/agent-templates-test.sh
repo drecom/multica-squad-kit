@@ -461,16 +461,23 @@ assert_preflight() {
 	grep -qF -- squad-preflight "$test_dir/preflight"
 }
 assert_preflight "$root/common/skills/squad-handoff/SKILL.md"
-grep -qF 'squad-preflight <タスク>' "$test_dir/preflight"
+# バージョンのずれの設計の受け入れ条件 9-2 で保つ範囲と終了コード。
+grep -qF 'GitHub に書き込む、または `squad-` の見張りを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。' "$test_dir/preflight"
+grep -qF 'どちらもしない実行では、この確認は流さない。' "$test_dir/preflight"
+grep -qF '終了コード 0 のときだけ、以降の処理へ進む。' "$test_dir/preflight"
+grep -qF -- '`squad-preflight --skill squad-handoff <タスク>`' "$test_dir/preflight"
+grep -qF -- '`squad-preflight --skill squad-handoff`' "$test_dir/preflight"
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	first_check=$(awk '/^## 受け取ったら確認すること$/ {inside=1; next} inside && /^- / {print; exit}' "$dir/orchestrator")
-		[[ $first_check == *'squad-handoff の「実行の始めの確認」'* ]]
-	[[ $first_check == *'squad-preflight <タスク>'* ]]
+	[[ $first_check == *'squad-handoff の「実行の始めの確認」'* ]]
+	[[ $first_check != *'squad-preflight'* ]]
 	for role in ci-monitor dependabot-merger usage-monitor; do
 		file=$dir/$role
 		[[ -f $file ]] || continue
 		assert_preflight "$file"
+		grep -qF '引数なしで `squad-preflight`' "$test_dir/preflight"
+		grep -qF '終了コード 0 のときだけ' "$test_dir/preflight"
 		grep -qF '[@Owner](mention://member/member-a)' "$test_dir/preflight"
 		preflight_line=$(awk '/^## 実行の始めの確認$/ {print NR; exit}' "$file")
 		watch_line=$(awk '/squad-(pr-watch|dependabot-merge|usage-check)/ {print NR; exit}' "$file")
