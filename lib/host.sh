@@ -517,6 +517,9 @@ host_list_targets() {
 		host_target_kind+=(shared)
 		host_target_dst+=("$agent_home/bin/${file##*/}")
 	done
+	# バージョンの記録は見張りと別の種類にする。シンボリックリンクと印のない既存のファイルでも止めず、置き換えない結果を残す。
+	host_target_kind+=(version-record)
+	host_target_dst+=("$agent_home/bin/kit-version")
 	if uses_runtime codex; then
 		host_target_kind+=(codex-config)
 		host_target_dst+=("$agent_home/codex/config.toml")
@@ -536,6 +539,11 @@ host_check_target() {
 	dir=${dir:-/}
 	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから流し直してください。"
 	[[ -d $dir && -x $dir ]] || die "$parent_error"
+	# 記録は、リンクの先も印のない中身も読まずに「置き換えない」と結果を残して先へ進む。
+	if [[ $kind == version-record ]] && host_record_foreign "$dst"; then
+		host_version_record_kept=yes
+		return 0
+	fi
 	if [[ -L $dst && $kind != shell-startup ]]; then
 		die "シンボリックリンクは上書きしません: ${dst}。実体のファイルに置き換えてください。何も書き換えていません。そのリンクを確認し、不要なら消してから流し直してください。"
 	fi
@@ -567,6 +575,7 @@ host_check_target() {
 
 host_check_targets() {
 	local i
+	host_version_record_kept=no
 	host_list_targets
 	for i in "${!host_target_dst[@]}"; do
 		host_check_target "${host_target_kind[$i]}" "${host_target_dst[$i]}"
@@ -585,8 +594,56 @@ host_check_project_targets() {
 	host_check_target shell-startup "$project_shell_dir/env.sh"
 }
 
+# バージョンの記録のうち、セットアップが書いたものではないもの（シンボリックリンク、印のない普通のファイル）。
+host_record_foreign() {
+	[[ -L $1 ]] || { [[ -f $1 ]] && ! grep -qx '# multica-squad-kit-managed' "$1"; }
+}
+
+# 見張りを置く前に、印のある記録を消す。途中で止まったセットアップが、古いバージョンの記録を残さないようにするため。
+# セットアップが書いたものではない記録は、消さず、書かず、置き換えなかった結果を残す。
+host_record_remove() {
+	local record=$1
+	host_version_record_kept=no
+	if host_record_foreign "$record"; then
+		host_version_record_kept=yes
+		return 0
+	fi
+	[[ ! -e $record ]] || rm -f -- "$record" || die "バージョンの記録を消せません: $record"
+}
+
+# 記録の本文。置き換えなかった見張りがあれば、バージョンの代わりに incomplete と、その名前を書く。
+# 共通スキルのハッシュは、common/skills の下のファイルを、スキルの名前から始まるパスで、バイト順に並べる。取り直しのあとに中身を比べるファイル（workspace_local_files）と同じ範囲にする。
+host_record_content() {
+	local -a kept=("$@") files=()
+	local file name hash
+	printf '# multica-squad-kit-managed\n'
+	if [[ ${#kept[@]} -gt 0 ]]; then
+		printf 'incomplete\n'
+		for name in "${kept[@]}"; do printf 'kept  %s\n' "$name"; done
+		return 0
+	fi
+	printf '%s\n' "${kit_version:-$(cat "$root/VERSION")}"
+	[[ -d $root/common/skills ]] || die '共通スキルの置き場がありません。'
+	while IFS= read -r -d '' file; do files+=("${file#./}"); done < <(cd "$root/common/skills" && find . -type f -print0 | LC_ALL=C sort -z)
+	[[ ${#files[@]} -gt 0 ]] || die '共通スキルのファイルがありません。'
+	(cd "$root/common/skills" && shasum -a 256 -- "${files[@]}")
+}
+
+# すべての見張りを置いたあとに、記録を書く。実行の権限は付けない。
+host_record_write() {
+	local record=$1 content
+	shift
+	if [[ $host_version_record_kept == yes ]]; then
+		ui_notice warn "$record" "セットアップが書いたものではないので置き換えていません" || ui_warning "バージョンの記録はセットアップが書いたものではないので置き換えていません: $record"
+		return 0
+	fi
+	content=$(host_record_content "$@") || exit 1
+	host_write "$record" "$content"
+	chmod 644 "$record" || die "バージョンの記録の権限を設定できません: $record"
+}
+
 prepare_host() {
-	local file real_gh_dir
+	local file real_gh_dir record kept_watchers=() watcher
 	host_paths
 	check_runtime_tools || die '選んだランタイムを導入してから流し直してください。'
 	# 置き場を作る前に全件を確認する。書けない置き先が一つでもあれば、既存のファイルや権限を変えない。
@@ -606,6 +663,9 @@ prepare_host() {
 	fi
 	# ここから書く。役の GH_CONFIG_DIR に渡す空の置き場は、ファイルがあると認証が成り立つので、権限を絞る。
 	chmod 700 "$agent_home/guard/gh-empty" || die '空の gh の置き場の権限を設定できませんでした。'
+	# どれかを置き換える前に、印のある記録を消す。止まったセットアップに、古いバージョンの記録を残さない。
+	record=$agent_home/bin/kit-version
+	host_record_remove "$record"
 	# ガードのスクリプトと、Codex の信頼。共有の settings.json のフックか役の引数が指すまで、役の動作を変えない。
 	# フックのスクリプトと、PreToolUse が読む分割の部品は、settings.json のフックがこの置き場を指す。
 	host_guard_file "$root/common/guard/git-credential" "$agent_home/guard/git-credential"
@@ -634,12 +694,18 @@ prepare_host() {
 		host_codex_validate
 	fi
 	for file in "$root/common/monitor/"squad-*; do
-		if [[ ${file##*/} == squad-cli-lib ]]; then
+		watcher=${file##*/}
+		# 印のない既存の見張りは置き換えない。残した名前を、記録の incomplete の形に書く。
+		if [[ -e $agent_home/bin/$watcher ]] && ! grep -qx '# multica-squad-kit-managed' "$agent_home/bin/$watcher"; then
+			kept_watchers+=("$watcher")
+		fi
+		if [[ $watcher == squad-cli-lib ]]; then
 			host_cli_library
 		else
-			host_shared_file "$file" "$agent_home/bin/${file##*/}" yes
+			host_shared_file "$file" "$agent_home/bin/$watcher" yes
 		fi
 	done
+	host_record_write "$record" ${kept_watchers[@]+"${kept_watchers[@]}"}
 	prepare_daemon
 }
 
