@@ -279,6 +279,7 @@ PR の作業先（repository）がありません。
 | `docs/pr-link-retry.md`・`docs/review-next-step.md`・`docs/pr-link-no-integration.md` | 作業先と違う判定を書いた所に、作業先なしを分けたことを、この文書への案内で足す |
 | `CHANGELOG.md` | 公開済みの節の前に次のバージョンの変更として、作業先の記録と作業先なしの判定を 1 項目で足す |
 | `tests/` | 下の[テスト](#テスト)のとおり |
+| `MANIFEST` | 変えたファイルのハッシュを、`scripts/manifest.sh` で生成し直す |
 
 ## テスト
 
@@ -295,6 +296,7 @@ PR の作業先（repository）がありません。
 | `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
 | `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること。同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること |
 | `tests/pr-watch-test-lib.sh` | 指定した操作と鍵の metadata だけを失敗させる差し替えと、書いたコメントに ID・時刻・作者を付ける差し替えを足す。作業先なしのタスクと起点のコメントを用意する共通の準備を足す |
+| `tests/pr-watch-test-lib.sh`（仮の時刻） | 書いたコメントの仮の時刻を、10 件以上でも分へ繰り上げた正しい時刻にする。`tests/squad-pr-watch-unlinked-check-test.sh` で、10 件目の時刻が分をまたぐことを確認する |
 | `tests/pr-watch-fixture.py` | 実機の採取との鍵の照合から、印の鍵を外す。印は CLI の固定の欄ではなく、この機能が保存する値なので |
 | `tests/squad-pr-watch-register-test.sh` | 作業先なしで `ci` と `conflicts` を呼ぶと、標準エラーに理由の文を出して 1 で終え、規則の一覧の読み・削除・作成と GitHub の呼び出しがないこと。`ci-wait-clear` は今のまま消すこと |
 | `tests/squad-review-next-decide-merge-check-test.sh` | QA の役がある構成のマージで作業先がないと、リーダーを起こすコメントに作業先なしの行が入り、GitHub を読まないこと |
@@ -306,6 +308,7 @@ PR の作業先（repository）がありません。
 | `tests/dependabot-merge-escalate-test-lib.sh` | CLI の呼び出しの順を記録し、`issue get` の応答に作者の 2 項目を入れる。指定した鍵の `metadata set` だけを失敗させる |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 書き換えたリーダーの手順の行を、理由とともに足す |
 | `tests/leader-eval/scenes/` | 作業先なしの行で、次の 3 つの場面を足す。今の作業先と違うの場面（`作業先: example/shop`）は変えない |
+| `tests/leader-eval/leader_eval.py`・`self-check.sh` | 評価のスタブに、指定した書き込みが成功したあとだけ応答を切り替える置き方を足す。`self-check.sh` で、add-78 と add-80 の `link-check` が作業先を書く前は作業先なし、書いたあとは紐付いているを返すことを確認する |
 
 足すリーダーの評価の場面は次のとおりである。
 
