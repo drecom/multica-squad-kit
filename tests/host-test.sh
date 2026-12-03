@@ -413,13 +413,14 @@ rm -f "$test_dir/codex-strict"
 run
 [[ -f $record && $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
 # シンボリックリンクと印のない既存の記録は、事前の確認で止めず、消さず、書かず、置き換えなかった警告を出す。
-for shape in link dangling file; do
+for shape in link dangling file late-marker; do
  rm -f "$record"
  printf 'human record\n' >"$test_dir/record-original"
  case $shape in
  link) cp "$test_dir/record-original" "$test_dir/record-target"; ln -s "$test_dir/record-target" "$record" ;;
  dangling) rm -f "$test_dir/record-target"; ln -s "$test_dir/record-target" "$record" ;;
  file) cp "$test_dir/record-original" "$record" ;;
+ late-marker) printf '%s\n' '# multica-squad-kit-managed' >>"$test_dir/record-original"; cp "$test_dir/record-original" "$record" ;;
  esac
  set_mode running
  agent_env
@@ -427,7 +428,7 @@ for shape in link dangling file; do
  case $shape in
  link) [[ -L $record && $(readlink "$record") == "$test_dir/record-target" ]]; cmp "$test_dir/record-original" "$test_dir/record-target" ;;
  dangling) [[ -L $record && ! -e $test_dir/record-target ]] ;;
- file) [[ ! -L $record ]]; cmp "$test_dir/record-original" "$record" ;;
+ file|late-marker) [[ ! -L $record ]]; cmp "$test_dir/record-original" "$record" ;;
  esac
  grep -qF "置き換えていません" "$test_dir/err"
  cmp "$root/common/monitor/squad-preflight" "$TEMPLATE_AGENT_HOME/bin/squad-preflight"
@@ -436,7 +437,7 @@ rm -f "$record" "$test_dir/record-target"
 run
 [[ -f $record && ! -L $record ]]
 ! grep -qF 'バージョンの記録' "$test_dir/err"
-echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、印のない記録とリンクは確認で止めず置き換えない'
+echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
 
 # 印のない見張りを残したときは、バージョンを書かず、incomplete と残した見張りの名前を書く。
 for watcher in squad-preflight squad-cli-lib; do

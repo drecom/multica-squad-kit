@@ -170,7 +170,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 1e160f76a6cca7b4fbbe71af2c50cd7adc413e33ea3f8a41a631aedd01087d09  ./lib/codex-hooks.py
 2d1ddbe078e69260fa06aaf0af9169dd68aff118151dcebe615059714a3dd674  ./lib/extensions.py
 10cd0eaaddfd83b11ff48f1fd07d4fd3b029a93afd0504449017603559529589  ./lib/extensions.sh
-4bdcbadc99c9de7952c3daccd86a67de76f942aedc8f2effd5719061ce30d858  ./lib/host.sh
+28237030a17655ff1519688940690df98e81da6f102367c0db5da15e593a551e  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
 0d7d5e384d8b4b69e68cc248f0c2731846ba0f4bc487b7a293500bf3bdf30773  ./lib/project.sh
@@ -378,7 +378,7 @@ ad0bdb404c161109df960954395fcca7a032e3bd59329311ecfdc393805b42d0  ./tests/host-o
 acd934e724c02eea735f7c23bb6fff6756c500df8007578c9940a059109e7f3f  ./tests/host-order-snapshot.py
 f21eb42a992e38ec49f48253ac9fc6e95af49725010916ceb7fcf98755f37eeb  ./tests/host-pre-release-test.sh
 dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-test-lib.sh
-baae5a82d9a1c072df2c62b3b4147406837bc2db886de065848c82fb53ee3b79  ./tests/host-test.sh
+9f1820f5618db15ba59fe9e13ae304f8eadc2ddf6d417bcbf06c62d87095e054  ./tests/host-test.sh
 5596e8482c1693486a541bba8707b9b9ad46621b712ded46e24e0db1be6e2b1a  ./tests/host-timeout-fixture.sh
 32fa6b102cdce72b8670685463027b5795957be154b605add91ae0e75b2a0f88  ./tests/host-timeout-pre-release-test.sh
 ffe557ddb7567abea871a614a584a84bf6097d976102fe70260025434f6b2951  ./tests/host-timeout-test.sh

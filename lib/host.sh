@@ -594,9 +594,11 @@ host_check_project_targets() {
 	host_check_target shell-startup "$project_shell_dir/env.sh"
 }
 
-# バージョンの記録のうち、セットアップが書いたものではないもの（シンボリックリンク、印のない普通のファイル）。
+# バージョンの記録のうち、セットアップが書いたものではないもの（シンボリックリンク、1 行目に印のない普通のファイル）。
 host_record_foreign() {
-	[[ -L $1 ]] || { [[ -f $1 ]] && ! grep -qx '# multica-squad-kit-managed' "$1"; }
+	[[ -L $1 ]] && return 0
+	[[ -f $1 ]] || return 1
+	! head -n 1 -- "$1" | grep -aFxq '# multica-squad-kit-managed'
 }
 
 # 見張りを置く前に、印のある記録を消す。途中で止まったセットアップが、古いバージョンの記録を残さないようにするため。
