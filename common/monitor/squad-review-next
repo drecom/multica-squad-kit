@@ -1293,7 +1293,7 @@ ci_wait_record() {
 }
 
 # マージの前の CI（見張り役がある構成）。見張りを入れて `squad-pr-watch ci-wait` を流し、行で分ける。
-# 進むなら、行を CI_LINES に決めて返す。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
+# 進むなら、置き場所に合わせて CI_LEAD_LINE か CI_LINES に行を入れる。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
 ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
 	"$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
@@ -1309,7 +1309,9 @@ ci_wait_step() {
 	esac
 	state=${line#*: }
 	case $state in
-	成功 | チェックなし | *'（待つ上限の 2 時間を超えた）') CI_LINES=$line ;;
+	# 判断が要る結果あり（… N 件）は、括弧の中を読まず、行の頭で分ける。修正へは回さず、行をそのまま添えてマージを頼む。
+	成功 | チェックなし*) CI_LINES=$line ;;
+	判断が要る結果あり* | *'（待つ上限の 2 時間を超えた）') CI_LEAD_LINE=$line ;;
 	実行中 | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
 	失敗あり) stop_leader "$line" ;;
 	マージを依頼済み | 'PR がマージ済みか閉じている')
@@ -1321,10 +1323,10 @@ ci_wait_step() {
 }
 
 # マージの依頼の確認の 2〜5（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
-# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
+# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
 merge_checks() {
 	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" pr out line status=0 same repo number watcher
-	CI_LINES='' WATCH_LINE='' WATCH_FAILED=false
+	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false
 	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
 
 	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
@@ -1442,6 +1444,7 @@ write_merge_body() {
 	local body=$1 round=$2 res=$3 work=$4 note=$5 marked=$6 form=${7:-full}
 	{
 		printf '[@%s](mention://member/%s) レビューと確認が済みました。PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
 		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短い道）\n'

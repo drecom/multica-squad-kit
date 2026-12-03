@@ -14,8 +14,13 @@ ci_final_ok() { # 見張り役がある構成で、最終レビューまで済�
 	result final-1 claude-principal ✅ "$sha" なし
 }
 ciwait() { printf '%s\n' "$@" >"$test_dir/ciwait-out"; }
+expect_merge_with_ci_at_top() {
+	local line=$1 expected
+	expected=$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")
+	expect_merge_posted "${expected%%$'\n'*}"$'\n'"$line"$'\n'"${expected#*$'\n'}" final-1
+}
 
-# ---- 成功とチェックなしは、その行を添えて、規則の登録とマージの依頼へ進む。保留した失敗は、最終レビューの回では読まない。
+# ---- 成功とチェックなしはコンフリクトの行の次に置く。保留した失敗は、最終レビューの回では読まない。
 reset
 ci_final_ok
 run final-1
@@ -26,18 +31,45 @@ ci_final_ok
 ciwait "CI ${sha}: チェックなし"
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: チェックなし" "${lines_all[@]}")" final-1
+# 待つ上限を超えた行は、依頼の冒頭の 1 行の直下に置く。
 reset
 ci_final_ok
 ciwait "CI ${sha}: 実行中（待つ上限の 2 時間を超えた）"
 run final-1
-expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 実行中（待つ上限の 2 時間を超えた）" "${lines_all[@]}")" final-1
+expect_merge_with_ci_at_top "CI ${sha}: 実行中（待つ上限の 2 時間を超えた）"
 reset
 ci_final_ok
 ciwait "CI ${sha}: 未確認（待つ上限の 2 時間を超えた）"
 run final-1
-expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 未確認（待つ上限の 2 時間を超えた）" "${lines_all[@]}")" final-1
+expect_merge_with_ci_at_top "CI ${sha}: 未確認（待つ上限の 2 時間を超えた）"
 expect_call_lacks pr-watch-calls ci-now
-echo 'PASS review-next-decide: CI が成功・チェックなし・待つ上限を超えたなら、その行を添えてマージの依頼を書く'
+echo 'PASS review-next-decide: CI の成功とチェックなしはコンフリクトの行の次、待つ上限を超えた行は冒頭の 1 行の直下に置く'
+
+# すべて SKIPPED か NEUTRAL のチェックなしも、チェックなしと同じに、待ちの記録を書かず、行をそのまま添えてマージの依頼を書く。
+reset
+ci_final_ok
+ciwait "CI ${sha}: チェックなし（すべて SKIPPED か NEUTRAL）"
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: チェックなし（すべて SKIPPED か NEUTRAL）" "${lines_all[@]}")" final-1
+expect_call_lacks pr-watch-calls ci-now
+echo 'PASS review-next-decide: CI がすべて SKIPPED か NEUTRAL のチェックなしなら、待ちの記録を書かず、その行を添えてマージの依頼を書く'
+
+# 判断が要る結果ありの行は冒頭の 1 行の直下に置く。修正へ回さず、待ちの記録も書かない。
+for line in "CI ${sha}: 判断が要る結果あり（CANCELLED 1 件）" "CI ${sha}: 判断が要る結果あり（CANCELLED 2 件、ACTION_REQUIRED 1 件、STALE 1 件、結論を読めない 1 件）"; do
+	reset
+	ci_final_ok
+	ciwait "$line"
+	run final-1
+	expect_status 0
+	expect_merge_with_ci_at_top "$line"
+	[[ $(posted_body) == *'マージの依頼: '* ]] || fail "マージの依頼を書いていない: $(posted_body)"
+	[[ $(posted_body) != *'マージの前の CI の待ち:'* ]] || fail "待ちの記録を書いている: $(posted_body)"
+	[[ $(grep -c '判断が要る結果あり' <<<"$(posted_body)") == 1 ]] || fail "判断が要る結果ありの行が 1 回でない: $(posted_body)"
+	[[ $(<"$test_dir/out") != *'修正'* ]] || fail "修正へ回している: $(<"$test_dir/out")"
+	expect_call_lacks pr-watch-calls ci-wait-clear
+	expect_call_has pr-watch-calls 'conflicts test-issue --leader orchestrator'
+done
+echo 'PASS review-next-decide: CI が判断が要る結果ありなら、修正へ回さず、その行を冒頭の 1 行の直下に置いてマージの依頼を 1 回書く'
 
 # ---- 実行中と未確認は、CI の待ちの記録を書く。タスクの状態も規則の登録も変えない。
 reset

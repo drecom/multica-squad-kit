@@ -409,6 +409,18 @@ ci_failures() {
 		  else .context end] | unique' <<<"$1"
 }
 
+# 判断が要るチェックを、結論ごとの件数にして返す。なければ空にする。失敗・実行中を除いたあとの checks を渡す。
+# CANCELLED・ACTION_REQUIRED・STALE と、結論が空か表にない値のチェックが当たる。StatusContext は数えない。
+ci_attention() {
+	jq -r '[.[]
+		| select(.__typename == "CheckRun" and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))
+		| if (.conclusion | IN("CANCELLED", "ACTION_REQUIRED", "STALE")) then .conclusion else "結論を読めない" end] as $found
+		| ["CANCELLED", "ACTION_REQUIRED", "STALE", "結論を読めない"]
+		| map(. as $name | {name: $name, count: ($found | map(select(. == $name)) | length)}
+			| select(.count > 0) | "\(.name) \(.count) 件")
+		| join("、")' <<<"$1"
+}
+
 ci_handled() {
 	jq -e --arg prefix "head: ${2}"$'\nCI の失敗を検出しました。' \
 		--arg received "/note"$'\n'"CI ${2}: 保留した失敗を" '
@@ -873,7 +885,7 @@ ci_wait_finish() {
 
 ci_wait() {
 	local issue=$1 leader=$2 trigger=$3 fired=${4:-} task head since now pass pr_url pr new_head checks failures state comments requested
-	local instruction response rule remaining key data
+	local instruction response rule remaining key data attention
 	local limit=7200 interval=1800
 	task=$(squad_cli_read issue-get "$issue") || return 1
 	# 削除の直前に起動が決まっていた規則も、今の規則と違えば何もせず終える。
@@ -931,11 +943,14 @@ ci_wait() {
 					if .__typename == "CheckRun" then .status != "COMPLETED"
 					elif .__typename == "StatusContext" then (.state != "SUCCESS" and .state != "FAILURE" and .state != "ERROR")
 					else true end)' <<<"$checks" >/dev/null; then state=実行中
-				elif jq -e 'all(.[];
-					if .__typename == "CheckRun" then .status == "COMPLETED" and .conclusion == "SUCCESS"
-					elif .__typename == "StatusContext" then .state == "SUCCESS"
-					else false end)' <<<"$checks" >/dev/null; then state=成功
-				else state=未確認; fi
+				else
+					# 失敗も実行中もないので、残るのは成功・通るもの（SKIPPED・NEUTRAL）・判断が要る結果だけになる。
+					# 判断が要る結果は、成功にも失敗にも数えず、待たずに行を添えた依頼で人間へ渡す。
+					attention=$(ci_attention "$checks")
+					if [[ -n $attention ]]; then state="判断が要る結果あり（${attention}）"
+					elif jq -e 'any(.[]; .conclusion == "SUCCESS" or .state == "SUCCESS")' <<<"$checks" >/dev/null; then state=成功
+					else state='チェックなし（すべて SKIPPED か NEUTRAL）'; fi
+				fi
 			fi
 		fi
 		if [[ -n $new_head && $new_head != "$head" ]]; then head=$new_head; since=$now; fi
@@ -955,7 +970,7 @@ ci_wait() {
 			esac
 		fi
 		case $state in
-		成功 | チェックなし | 失敗あり | マージを依頼済み)
+		成功 | チェックなし* | 判断が要る結果あり* | 失敗あり | マージを依頼済み)
 			ci_wait_finish "$issue" "$task" "$trigger" "$comments" "$head" "$state" "$failures"
 			return $?
 			;;
