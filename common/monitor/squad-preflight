@@ -4,10 +4,24 @@
 # BASH_ENV による PATH の修復を受けず、呼び出し元の PATH を確認する。
 set -eu
 
-if [ "$#" -gt 1 ]; then
-	echo '使い方: squad-preflight [<タスク>]' >&2
+usage() {
+	echo '使い方: squad-preflight [--skill <スキル>] [<タスク>]' >&2
 	exit 2
+}
+
+skill_names='squad-handoff'
+required_skill=
+if [ "${1-}" = --skill ]; then
+	required_skill=${2-}
+	known_skill=no
+	for skill in $skill_names; do
+		if [ "$required_skill" = "$skill" ]; then known_skill=yes; fi
+	done
+	[ "$known_skill" = yes ] || usage
+	shift 2
 fi
+[ "$#" -le 1 ] || usage
+case "${1-}" in --*) usage ;; esac
 issue=${1-}
 
 bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
@@ -45,10 +59,14 @@ done
 echo 'squad-preflight: ガードの gh と、すべての見張りが使えます。'
 
 # 解決先が全部合うまで Bash を起動しない。確認用の子も PATH を修復しない。
-BASH_ENV= bash --noprofile --norc -s -- "$bin_dir" "$issue" <<'PREFLIGHT_CLI'
+BASH_ENV= bash --noprofile --norc -s -- "$bin_dir" "$issue" "$skill_names" "$required_skill" squad-preflight "$@" <<'PREFLIGHT_CLI'
 set -euo pipefail
-source "$1/squad-cli-lib"
+bin_dir=$1
+source "$bin_dir/squad-cli-lib"
 issue=$2
+skill_names=$3
+required_skill=$4
+shift 4
 if [[ -z ${MULTICA_AGENT_ID:-} ]]; then
 	echo 'squad-preflight: MULTICA_AGENT_ID がないため agent-get を確認できません。' >&2
 	exit 1
@@ -69,21 +87,201 @@ report_read_failure() {
 		echo '直し方: CLI のバージョンが見本と違います。この出力を原本を変える人に知らせる。見本を採り直すかを判断してもらう。'
 	fi
 }
+
+# agent-get と skill-get の診断は、決まった欄名だけを残す。
+# 3 番へ分けた標準出力は JSON のまま返し、標準エラーから値や応答の本文を移さない。
+read_metadata() {
+	local name=$1
+	if ! {
+		{ squad_cli_read "$@" 2>&1 >&3; } | sed -nE \
+			"s/^CLI の出力[^:]*: $name の (id|name|archived_at|model|object|skills|files|skills\[\]\.object|files\[\]\.object)（.*/CLI の出力を確認できません: $name の \1/p" >&2
+	} 3>&1; then
+		printf 'CLI の読み取りに失敗しました: %s\n' "$name" >&2
+		return 1
+	fi
+}
+
 check_reading() {
-	local name=$1 response
+	local name=$1 reader=squad_cli_read
 	shift
-	if ! response=$(squad_cli_read "$name" "$@"); then
+	if [[ $name == agent-get ]]; then reader=read_metadata; fi
+	if ! reading_response=$("$reader" "$name" "$@"); then
 		report_read_failure "$name" >&2
 		return 1
 	fi
-	if jq -e 'type == "array" and length == 0' >/dev/null <<<"$response"; then
+	if jq -e 'type == "array" and length == 0' >/dev/null <<<"$reading_response"; then
 		printf 'squad-preflight: %s は確認できない（空）\n' "$name"
 	else
 		printf 'squad-preflight: %s の欄を確認しました。\n' "$name"
 	fi
 }
+
+read_host_record() {
+	python3 - "$@" <<'PY'
+import errno
+import json
+import os
+import re
+import stat
+import sys
+
+
+def read_record(path, watchers):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as record:
+            if not stat.S_ISREG(os.fstat(record.fileno()).st_mode):
+                return {"error": "malformed"}
+            if record.readline().removesuffix(b"\n") != b"# multica-squad-kit-managed":
+                return {"error": "unmanaged"}
+            version = record.readline().removesuffix(b"\n").decode("utf-8")
+            lines = record.read().decode("utf-8").removesuffix("\n").split("\n")
+    except FileNotFoundError:
+        return {"error": "missing"}
+    except OSError as error:
+        return {"error": "unmanaged" if error.errno == errno.ELOOP else "unreadable"}
+    except UnicodeError:
+        return {"error": "malformed"}
+
+    if version == "incomplete":
+        kept = list(dict.fromkeys(line[6:] for line in lines
+                                  if line.startswith("kept  ") and line[6:] in watchers))
+        return {"incomplete": kept} if kept else {"error": "malformed"}
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        return {"error": "malformed"}
+
+    hashes = {}
+    for line in lines:
+        match = re.fullmatch(r"([0-9a-f]{64})  ([^/\x00\r]+/[^\x00\r]+)", line)
+        if not match or match[2] in hashes or any(part in ("", ".", "..") for part in match[2].split("/")):
+            return {"error": "malformed"}
+        hashes[match[2]] = match[1]
+    return {"version": version, "hashes": hashes}
+
+
+print(json.dumps(read_record(sys.argv[1], sys.argv[2:])))
+PY
+}
+
+check_host_record() {
+	local problem names
+	problem=$(jq -r '.error // empty' <<<"$1")
+	case $problem in
+	unmanaged)
+		echo 'squad-preflight: このホストの見張りのバージョンの記録は、セットアップが書いたものではありません。' >&2
+		echo '直し方: セットアップはこの記録を置き換えません。このホストの担当が、ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。' >&2
+		return 1 ;;
+	missing) problem='記録がありません' ;;
+	malformed) problem='記録の形が違います' ;;
+	unreadable) problem='記録を読めません' ;;
+	esac
+	if [[ -n $problem ]]; then
+		printf 'squad-preflight: このホストの見張りのバージョンを読めません（%s）。\n' "$problem" >&2
+		echo '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。' >&2
+		return 1
+	fi
+	if names=$(jq -er '.incomplete | arrays | join("、")' <<<"$1"); then
+		printf 'squad-preflight: このホストの見張り %s は、セットアップが置いたものではありません。\n' "$names" >&2
+		printf '直し方: セットアップはこの見張りを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。\n' "$names" >&2
+		return 1
+	fi
+}
+
+# 原本の lib/version.sh の version_newer と同じ比べ方にする。
+version_part_greater() {
+	local x=$1 y=$2
+	x=${x#"${x%%[!0]*}"}
+	y=${y#"${y%%[!0]*}"}
+	if [[ ${#x} != "${#y}" ]]; then [[ ${#x} -gt ${#y} ]]; else [[ $x > $y ]]; fi
+}
+version_newer() {
+	local a b i
+	IFS=. read -r -a a <<<"${1#v}"
+	IFS=. read -r -a b <<<"${2#v}"
+	for i in 0 1 2; do
+		if version_part_greater "${a[i]}" "${b[i]}"; then return 0; fi
+		if version_part_greater "${b[i]}" "${a[i]}"; then return 1; fi
+	done
+	return 1
+}
+
+read_skill_version() {
+	jq -er --arg skill "$1" '
+		"https://github.com/drecom/multica-squad-kit/tree/" as $prefix
+		| "/common/skills/\($skill)" as $suffix
+		| select(.name == $skill and .config.origin.type == "github")
+		| .config.origin.source_url | strings
+		| select(startswith($prefix) and endswith($suffix))
+		| .[($prefix | length):(-($suffix | length))]
+		| select(test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+\\z"))'
+}
+
+skill_hashes_match() {
+	jq -es --arg prefix "$1/" '
+		(.[0].hashes | to_entries | map(select(.key | startswith($prefix)) | .key |= ltrimstr($prefix))) as $host
+		| .[1] | select(.files | type == "array")
+		| ([{key: "SKILL.md", value: .content_hash}] + [.files[] | {key: .path, value: .content_hash}]) as $remote
+		| ($host | sort_by(.key)) == ($remote | sort_by(.key))' >/dev/null
+}
+
+check_skill() {
+	local skill=$1 id=$2 record=$3 details host_version skill_version reason
+	host_version=$(jq -r '.version' <<<"$record")
+	if ! details=$(read_metadata skill-get "$id"); then
+		report_read_failure skill-get >&2
+		return 1
+	fi
+	if ! skill_version=$(read_skill_version "$skill" <<<"$details" 2>/dev/null); then
+		reason='取り込み元が原本のタグの形ではありません'
+		if jq -e '.config.origin.source_url | . == null or . == ""' <<<"$details" >/dev/null 2>&1; then
+			reason='取り込み元がありません'
+		fi
+		printf 'squad-preflight: 共通スキル %s のバージョンを読めません（%s）。\n' "$skill" "$reason" >&2
+		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを流す。\n' "$host_version" >&2
+		return 1
+	fi
+	if version_newer "$skill_version" "$host_version"; then
+		printf 'squad-preflight: このホストの見張りが、共通スキル %s より古いバージョンです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
+		printf '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。バージョンは %s にする。\n' "$skill_version" >&2
+		return 1
+	fi
+	if version_newer "$host_version" "$skill_version"; then
+		printf 'squad-preflight: 共通スキル %s が、このホストの見張りより古いバージョンです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
+		printf '直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、%s でセットアップを流す。\n' "$host_version" >&2
+		return 1
+	fi
+	if ! printf '%s\n%s\n' "$record" "$details" | skill_hashes_match "$skill" 2>/dev/null; then
+		printf 'squad-preflight: 共通スキル %s の中身が、バージョン %s のものと合いません（更新の途中か、取り直しに失敗しています）。\n' "$skill" "$host_version" >&2
+		printf '直し方: 共通スキルを更新できる人がセットアップを流している途中なら、終わってから役を動かし直す。流していなければ、更新できる人が %s でセットアップを流し直す。\n' "$host_version" >&2
+		return 1
+	fi
+	printf 'squad-preflight: 見張りと共通スキル %s のバージョンがそろっています（%s）。\n' "$skill" "$host_version"
+}
+
+check_skills() {
+	local skill matches id record=''
+	# 原本の共通スキルの一覧の順に、引数で指定されたものと、付いているものを比べる。
+	for skill in $skill_names; do
+		matches=$(jq -c --arg skill "$skill" '[.skills[]? | select(.name == $skill)]' <<<"$reading_response")
+		if [[ $matches == '[]' && $skill != "$required_skill" ]]; then continue; fi
+		# 末尾の改行をコマンド置換で落とさず、ID を受け取ったまま渡す。
+		if ! id=$(jq -er 'select(length == 1) | .[0].id | strings | select(length > 0 and index("\u0000") == null) | . + "."' <<<"$matches"); then
+			printf 'squad-preflight: このエージェントに共通スキル %s が付いていません。\n' "$skill" >&2
+			echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直す。' >&2
+			return 1
+		fi
+		id=${id%.}
+		if [[ -z $record ]]; then
+			record=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null) || record='{"error":"unreadable"}'
+			check_host_record "$record" || return 1
+		fi
+		check_skill "$skill" "$id" "$record" || return 1
+	done
+}
+
 check_reading squad-list
 check_reading agent-get "$MULTICA_AGENT_ID"
+check_skills "$@"
 if [[ -n $issue ]]; then
 	check_reading issue-get "$issue"
 	check_reading issue-comments "$issue"

@@ -10,7 +10,7 @@ guard_bin="$test_dir/guard bin"
 cp "$root/common/monitor/squad-preflight" "$guard_bin/squad-preflight"
 chmod +x "$guard_bin/squad-preflight"
 # PATH を閉じ、ホストの gh や見張りへ抜けないようにする。
-for cmd in bash dirname cat jq python3; do
+for cmd in bash dirname cat jq python3 sed; do
 	ln -s "$(command -v "$cmd")" "$test_dir/tools/$cmd"
 done
 cat >"$test_dir/stub" <<'STUB'
@@ -23,11 +23,35 @@ export PREFLIGHT_TEST_DIR=$test_dir PREFLIGHT_TEST_ROOT=$root MULTICA_AGENT_ID=f
 source "$root/common/monitor/squad-cli-lib"
 squad_cli_contracts >"$test_dir/contracts.json"
 mkdir -p "$test_dir/responses"
+record="$guard_bin/kit-version"
+skill_response="$test_dir/responses/skill-get.json"
+agent_response="$test_dir/responses/agent-get.json"
+skill_id=fixture-skill-id-000012
+skill_version=v1.4.1
+skill_url="https://github.com/drecom/multica-squad-kit/tree/$skill_version/common/skills/squad-handoff"
+jq --arg url "$skill_url" '.[0] | .config.origin.source_url = $url | .files |= .[:2]' \
+	"$root/tests/fixtures/cli/skill-get.json" >"$test_dir/skill.json"
+jq --arg id "$skill_id" '.[0] | .skills[0] as $sample | .skills = [
+	($sample | .id = "other-skill" | .name = "unrelated"),
+	($sample | .id = $id | .name = "squad-handoff")]' \
+	"$root/tests/fixtures/cli/agent-get.json" >"$test_dir/agent.json"
+
+write_record() {
+	{
+		printf '# multica-squad-kit-managed\n%s\n' "$1"
+		jq -r '.files[] | "\(.content_hash)  squad-handoff/\(.path)"' "$test_dir/skill.json" | LC_ALL=C sort
+		jq -r '"\(.content_hash)  squad-handoff/SKILL.md"' "$test_dir/skill.json"
+	} >"$record"
+}
+
 reset_responses() {
 	local name
-	for name in squad-list agent-get issue-get issue-comments issue-runs issue-wakeups; do
+	for name in squad-list issue-get issue-comments issue-runs issue-wakeups; do
 		jq '.[0]' "$root/tests/fixtures/cli/$name.json" >"$test_dir/responses/$name.json"
 	done
+	cp "$test_dir/agent.json" "$agent_response"
+	cp "$test_dir/skill.json" "$skill_response"
+	write_record "$skill_version"
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/cli-fail"
 }
 reset_responses
@@ -53,6 +77,7 @@ trap '[[ -n $recorded ]] || stub record' EXIT
 case "${1-} ${2-} ${3-}" in
 'squad list --output') name=squad-list ;;
 'agent get fixture-agent') name=agent-get ;;
+'skill get fixture-skill-id-000012') name=skill-get ;;
 'issue get fixture-issue') name=issue-get ;;
 'issue comment list') name=issue-comments ;;
 'issue runs fixture-issue') name=issue-runs ;;
@@ -104,21 +129,24 @@ assert_failure() {
 	grep -q '動いているタスクがないときに、同じプロジェクトでセットアップを流し直' "$test_dir/err"
 }
 
+jq 'del(.skills)' "$test_dir/agent.json" >"$agent_response"
 run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 3 && ! -s $test_dir/err ]]
 grep -q 'すべての見張りが使えます' "$test_dir/out"
 jq -se '. == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: 正常時はガードを確認してから2種類を読み、gh と見張り本体は実行しない'
 
+cp "$test_dir/agent.json" "$agent_response"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
-jq -se '. == [
+[[ $(wc -l <"$test_dir/out") -eq 8 && ! -s $test_dir/err ]]
+jq -se --arg id "$skill_id" '. == [
  ["squad","list","--output","json"], ["agent","get","fixture-agent","--output","json"],
+ ["skill","get",$id,"--output","json"],
  ["issue","get","fixture-issue","--output","json"],
  ["issue","comment","list","fixture-issue","--full","--output","json"],
  ["issue","runs","fixture-issue","--output","json"],
  ["issue","wakeup","list","fixture-issue","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
-echo 'PASS preflight: タスクありでは6種類を読み、正常な省略と null を受け入れる'
+echo 'PASS preflight: バージョンとハッシュがそろっていればタスクを読み、正常な省略と null を受け入れる'
 
 cat >"$test_dir/child-env.sh" <<'STUB'
 echo repaired >"$PREFLIGHT_TEST_DIR/repaired"
@@ -159,10 +187,10 @@ reset_responses
 echo 'PASS preflight: 6種類の欄の欠落で、コミットとビルドの時刻が違っても見本と同じバージョンだと知らせて終了1'
 
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 8 && ! -s $test_dir/err ]]
 printf '%s (commit: other)\n' "$different_version" >"$test_dir/version"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 8 && ! -s $test_dir/err ]]
 echo 'PASS preflight: 読み取りが通れば、バージョンもコミットも違いを知らせない'
 
 echo squad-list >"$test_dir/cli-fail"
@@ -191,10 +219,187 @@ grep -qF MULTICA_AGENT_ID "$test_dir/err"
 [[ ! -s "$test_dir/calls.jsonl" ]]
 export MULTICA_AGENT_ID=fixture-agent
 run_preflight 2 "$guard_bin:$test_dir/tools" first second
-grep -qF '使い方: squad-preflight [<タスク>]' "$test_dir/err"
+grep -qxF '使い方: squad-preflight [--skill <スキル>] [<タスク>]' "$test_dir/err"
 [[ ! -s "$test_dir/calls.jsonl" ]]
 echo 'PASS preflight: エージェントID不足と余分な引数を明示して失敗する'
 
+for invalid in '--skill' 'unknown' '' 'squad-handoff'; do
+	case $invalid in
+	--skill) run_preflight 2 "$guard_bin:$test_dir/tools" --skill ;;
+	squad-handoff) run_preflight 2 "$guard_bin:$test_dir/tools" --skill "$invalid" fixture-issue extra ;;
+	*) run_preflight 2 "$guard_bin:$test_dir/tools" --skill "$invalid" ;;
+	esac
+	[[ $(cat "$test_dir/err") == '使い方: squad-preflight [--skill <スキル>] [<タスク>]' ]]
+	[[ ! -s $test_dir/calls.jsonl ]]
+done
+echo 'PASS preflight: スキルの指定が不正か引数が多い場合は、新しい使い方を出して終了2'
+
+run_skill_failure() {
+	run_preflight 1 "$guard_bin:$test_dir/tools" "$@" fixture-issue
+	jq -es 'all(.[]; .[0] != "issue")' "$test_dir/calls.jsonl" >/dev/null
+}
+
+assert_not_printed() {
+	local value
+	for value in "$@"; do
+		if grep -qF -- "$value" "$test_dir/out" "$test_dir/err"; then
+			echo 'FAIL preflight: 診断に出さない値が含まれています' >&2
+			return 1
+		fi
+	done
+}
+
+for mode in task explicit-task no-task explicit-no-task; do
+	case $mode in
+	task) run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue ;;
+	explicit-task) run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff fixture-issue ;;
+	no-task) run_preflight 0 "$guard_bin:$test_dir/tools" ;;
+	explicit-no-task) run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff ;;
+	esac
+	grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+	[[ ! -s $test_dir/err ]]
+	jq -es --arg id "$skill_id" --arg mode "$mode" '
+		.[0:3] == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"],["skill","get",$id,"--output","json"]]
+		and .[3:] == (if ($mode | endswith("no-task")) then [] else [
+			["issue","get","fixture-issue","--output","json"],
+			["issue","comment","list","fixture-issue","--full","--output","json"],
+			["issue","runs","fixture-issue","--output","json"],
+			["issue","wakeup","list","fixture-issue","--output","json"]] end)' "$test_dir/calls.jsonl" >/dev/null
+done
+echo 'PASS preflight: バージョンとハッシュがそろえば、どの呼び方でも付いたスキルを一度比べてから進む'
+
+for host_version in v1.3.9 v1.4.0; do
+	write_record "$host_version"
+	run_skill_failure
+	grep -qxF "squad-preflight: このホストの見張りが、共通スキル squad-handoff より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを流し直す。バージョンは ${skill_version} にする。" "$test_dir/err"
+done
+run_preflight 1 "$guard_bin:$test_dir/tools"
+grep -qF 'より古いバージョンです' "$test_dir/err"
+echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方のバージョンとこのホストの流し直しを案内する'
+
+for host_version in v1.4.2 v1.10.0; do
+	write_record "$host_version"
+	run_skill_failure
+	grep -qxF "squad-preflight: 共通スキル squad-handoff が、このホストの見張りより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを流す。" "$test_dir/err"
+	assert_not_printed '直し方: このホストで'
+done
+echo 'PASS preflight: ホストが新しいときは、共通スキルを更新できる人に案内する'
+
+rm -f "$record"
+run_skill_failure
+grep -qF '見張りのバージョンを読めません（記録がありません）' "$test_dir/err"
+grep -qxF '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。' "$test_dir/err"
+for invalid in version hash; do
+	case $invalid in
+	version) write_record v1.4 ;;
+	hash) printf '# multica-squad-kit-managed\n%s\nwrong  squad-handoff/SKILL.md\n' "$skill_version" >"$record" ;;
+	esac
+	run_skill_failure
+	grep -qF '見張りのバージョンを読めません（記録の形が違います）' "$test_dir/err"
+	grep -qF 'このホストで、動いているタスクがないときにセットアップを流し直す' "$test_dir/err"
+done
+echo 'PASS preflight: 記録がないか、バージョンやハッシュの行の形が違うと止まる'
+
+printf 'human record\n# multica-squad-kit-managed\n' >"$record"
+run_skill_failure
+grep -qF '見張りのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
+grep -qF 'kit-version の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
+write_record "$skill_version"
+mv "$record" "$test_dir/valid-record"
+ln -s "$test_dir/valid-record" "$record"
+run_skill_failure
+grep -qF '見張りのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
+grep -qF 'kit-version の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
+rm -f "$record"
+echo 'PASS preflight: 先頭に管理の印がない記録とシンボリックリンクは退避を案内する'
+
+printf '# multica-squad-kit-managed\nincomplete\nkept  squad-preflight\nkept  非公開の名前\nkept  squad-task-read\n' >"$record"
+run_skill_failure
+grep -qF 'このホストの見張り squad-preflight、squad-task-read は' "$test_dir/err"
+grep -qF 'squad-preflight、squad-task-read の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
+assert_not_printed '非公開の名前'
+printf '# multica-squad-kit-managed\nincomplete\nkept  非公開の名前\n' >"$record"
+run_skill_failure
+grep -qF '見張りのバージョンを読めません（記録の形が違います）' "$test_dir/err"
+assert_not_printed '非公開の名前'
+write_record "$skill_version"
+echo 'PASS preflight: incomplete は一覧にある見張りだけを出し、有効な名前がなければ記録の形の誤りで止まる'
+
+body_hash=$(jq -r '.content_hash' "$test_dir/skill.json")
+file_hash=$(jq -r '.files[0].content_hash' "$test_dir/skill.json")
+for expression in \
+	'.content_hash = .files[0].content_hash' '.files[0].content_hash = .content_hash' \
+	'.files += [.files[0] | .path = "references/extra.md"]' '.files |= .[1:]' \
+	'del(.content_hash)' 'del(.files[0].content_hash)' 'del(.files)' 'del(.files[0].path)'; do
+	jq "$expression" "$test_dir/skill.json" >"$skill_response"
+	run_skill_failure
+	grep -qF "共通スキル squad-handoff の中身が、バージョン ${skill_version} のものと合いません" "$test_dir/err"
+	grep -qF "更新できる人が ${skill_version} でセットアップを流し直す" "$test_dir/err"
+	assert_not_printed 'references/' "$body_hash" "$file_hash"
+done
+echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集まり、欄の欠落を照合する'
+
+assert_origin_failure() {
+	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。
+直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを流す。" ]]
+	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての見張りが使えます。
+squad-preflight: squad-list の欄を確認しました。
+squad-preflight: agent-get の欄を確認しました。' ]]
+}
+
+jq '.[1] | .name = "squad-handoff"' "$root/tests/fixtures/cli/skill-get.json" >"$skill_response"
+run_skill_failure
+assert_origin_failure '取り込み元がありません'
+for expression in '.name = "unrelated"' '.config.origin.type = "other"' \
+	'.config.origin.source_url += "?token=private-token"' \
+	'.config.origin.source_url |= sub("https://"; "https://user:private-token@")' \
+	'.config.origin.source_url |= sub("v1.4.1"; "main")'; do
+	jq "$expression" "$test_dir/skill.json" >"$skill_response"
+	run_skill_failure
+	assert_origin_failure '取り込み元が原本のタグの形ではありません'
+done
+echo 'PASS preflight: 名前・取り込み元を確認し、URL や認証情報は表示しない'
+
+jq '.id = "private-agent-value" | del(.name)' "$test_dir/agent.json" >"$agent_response"
+: >"$test_dir/allow-missing-fields"
+run_skill_failure
+grep -qF 'agent-get の name' "$test_dir/err"
+assert_not_printed 'private-agent-value'
+cp "$test_dir/agent.json" "$agent_response"
+jq '.id = "private-skill-value" | del(.name)' "$test_dir/skill.json" >"$skill_response"
+run_skill_failure
+grep -qF 'skill-get を読めません。CLI:' "$test_dir/err"
+assert_not_printed 'private-skill-value'
+cp "$test_dir/skill.json" "$skill_response"
+for name in agent-get skill-get; do
+	echo "$name" >"$test_dir/cli-fail"
+	run_skill_failure
+	[[ $(cat "$test_dir/err") == "CLI の読み取りに失敗しました: $name
+squad-preflight: $name を読めません。CLI: ${different_version}、見本: ${verified_version}。
+直し方: CLI のバージョンが見本と違います。この出力を原本を変える人に知らせる。見本を採り直すかを判断してもらう。" ]]
+done
+rm -f "$test_dir/cli-fail" "$test_dir/allow-missing-fields"
+echo 'PASS preflight: CLI の読み取りが失敗したときはバージョンを示し、応答の値を表示しない'
+
+rm -f "$record"
+jq 'del(.skills[1])' "$test_dir/agent.json" >"$agent_response"
+for issue in '' fixture-issue; do
+	if [[ -n $issue ]]; then run_preflight 0 "$guard_bin:$test_dir/tools" "$issue"
+	else run_preflight 0 "$guard_bin:$test_dir/tools"; fi
+	[[ ! -s $test_dir/err ]]
+	jq -es 'all(.[]; .[0] != "skill")' "$test_dir/calls.jsonl" >/dev/null
+done
+run_skill_failure --skill squad-handoff
+grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
+grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直す。' "$test_dir/err"
+for expression in '.skills += [.skills[1]]' 'del(.skills[1].id)' '.skills[1].id = ""'; do
+	jq "$expression" "$test_dir/agent.json" >"$agent_response"
+	run_skill_failure
+	grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
+done
+echo 'PASS preflight: 共通スキルがなければ比較を飛ばし、明示したスキルの未付与や ID の不備は止める'
 
 cp "$test_dir/stub" "$test_dir/other/gh"
 chmod +x "$test_dir/other/gh"
