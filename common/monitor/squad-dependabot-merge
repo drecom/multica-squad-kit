@@ -381,7 +381,7 @@ escalation_label() {
 escalation_repository() {
 	local id=$1 identifier=$2
 	if ! multica issue metadata set "$id" --key repository --value "$REPO" --type string >/dev/null 2>&1; then
-		printf 'タスク %s の metadata に repository を書けませんでした。スクワッドに渡すと、作業先なしでリーダーが作業先を決めます。\n' "$identifier" >&2
+		printf 'タスク %s の metadata に repository を書けませんでした。同じ PR で escalate を再実行して紐付けてください。そのあとスクワッドに渡し、リーダーに作業先の確認を依頼してください。\n' "$identifier" >&2
 		return 1
 	fi
 }

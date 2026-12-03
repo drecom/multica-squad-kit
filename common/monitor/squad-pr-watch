@@ -838,12 +838,44 @@ no_repository_mark() {
 	jq -r --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata[$key] | strings' <<<"$1"
 }
 
+# 見張り役とリーダーは同じホストで動く。作業ディレクトリやタスクの指定方法が違っても同じ印を直列に扱う。
+no_repository_lock_path() {
+	local task=$1 id
+	id=$(jq -er '.id' <<<"$task") || return 1
+	case $id in
+	'' | *[!a-zA-Z0-9_-]*) return 1 ;;
+	esac
+	printf '%s/.multica-agent/template/pr-watch-notice-locks/%s\n' "$HOME" "$id"
+}
+
+# 呼び出し元のサブシェルを抜けるまで保持する。ロックファイル自体は消さない。
+no_repository_lock() {
+	local path=$1
+	umask 077
+	mkdir -p "${path%/*}" || return 1
+	exec 9>>"$path" || return 1
+	python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+}
+
+no_repository_notice_matches() {
+	local task=$1 data=$2 thread=$3 link_line=$4
+	[[ $(jq -r .line <<<"$data") == "$link_line" ]] || return 1
+	jq -e --arg thread "$thread" '.metadata.ci_watch_thread == $thread
+		and .status_category != "done" and .status_category != "cancelled"' <<<"$task" >/dev/null
+}
+
 # 作業先なしの知らせを、重ねずに 1 回書く。印を先に書き、そのあとに知らせを書く。
 # 印を書けなくても知らせは書く（次の回に重なることがある）。知らせを書けなければ印だけが残り、次の回に書き直す。
-no_repository_notify() {
-	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6
-	local comments='[]' data origin mark mark_id mark_at since='' notice content current current_data
-	mark=$(no_repository_mark "$task")
+no_repository_notify() (
+	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6 ids=${7-}
+	local comments='[]' data origin mark mark_id mark_at since='' notice content current current_data written='' lock
+	lock=$(no_repository_lock_path "$task") || return 1
+	no_repository_lock "$lock" || return 1
+	# 規則の一覧を読んだあとやロックを待ったあとに復旧済みなら、通知も規則の削除もしない。
+	current=$(squad_cli_read issue-get "$issue")
+	current_data=$(pr_url_data "$current")
+	no_repository_notice_matches "$current" "$current_data" "$thread" "$link_line" || return 0
+	mark=$(no_repository_mark "$current")
 	# 以前の印は ID だけなので、その場合は一覧から起点を探す。
 	read -r mark_id mark_at <<<"$mark"
 	if [[ -n $mark_at ]]; then since=$(no_repository_notice_since "$mark_at"); fi
@@ -855,34 +887,55 @@ no_repository_notify() {
 		comments=$(squad_cli_read issue-comments-for-notice "$issue")
 	fi
 	data=$(no_repository_notice_data "$mark_id" "$mark_at" "$thread" "$leader" "$monitor" "$NO_REPOSITORY_HEADING" "$link_line" <<<"$comments")
-	if jq -e '.notified' <<<"$data" >/dev/null; then return 0; fi
+	if jq -e '.notified' <<<"$data" >/dev/null; then
+		unlinked_delete_rules "$issue" "$ids"
+		return
+	fi
 	origin=$(jq -r '.newest' <<<"$data")
 	notice=$(unlinked_notice "$leader" "$monitor")
 	content=$(printf '%s\n%s\n%s\n' "$NO_REPOSITORY_HEADING" "$link_line" "$NO_REPOSITORY_NEXT"
 		if [[ -n $notice ]]; then printf '%s\n' "$notice"; fi)
-	# コメントを読んでいる間に復旧したか、別の確認が印を書いた場合は、古い判断を使わない。
+	# コメントを読んでいる間に外から状態が変わった場合は、古い判断を使わない。
 	current=$(squad_cli_read issue-get "$issue")
 	current_data=$(pr_url_data "$current")
-	[[ $(jq -r .line <<<"$current_data") == "$link_line" && $(no_repository_mark "$current") == "$mark" ]] || return 0
-	jq -e --arg thread "$thread" '.metadata.ci_watch_thread == $thread
-		and .status_category != "done" and .status_category != "cancelled"' <<<"$current" >/dev/null || return 0
+	no_repository_notice_matches "$current" "$current_data" "$thread" "$link_line" || return 0
+	[[ $(no_repository_mark "$current") == "$mark" ]] || return 0
 	if [[ -z $origin ]] || ! multica issue metadata set "$issue" --key "$NO_REPOSITORY_MARK_KEY" --value "$origin" --type string --output json >/dev/null 2>&1; then
 		echo "metadata に ${NO_REPOSITORY_MARK_KEY} を書けませんでした。知らせは書きます（次の確認で重なることがあります）。" >&2
 	else
-		# 読み直しと書き込みの間に作業先が入った場合も、自分が書いた印を残さない。
-		current=$(squad_cli_read issue-get "$issue")
-		[[ $(no_repository_mark "$current") == "$origin" ]] || return 0
-		current_data=$(pr_url_data "$current")
+		written=$origin
+	fi
+	current=$(squad_cli_read issue-get "$issue")
+	current_data=$(pr_url_data "$current")
+	if [[ -n $written ]]; then
+		[[ $(no_repository_mark "$current") == "$written" ]] || return 0
 		if [[ $(jq -r .state <<<"$current_data") == valid ]]; then
-			no_repository_mark_clear "$issue" "$current"
+			no_repository_mark_delete "$issue" "$current"
 			return 0
 		fi
 	fi
+	no_repository_notice_matches "$current" "$current_data" "$thread" "$link_line" || return 0
 	unlinked_post "$issue" "$thread" "$content"
-}
+	unlinked_delete_rules "$issue" "$ids"
+)
 
 # 判定が valid のとき、metadata に印があれば消す。消せなくても続け、次の valid の回に消し直す。
-no_repository_mark_clear() {
+no_repository_mark_clear() (
+	local issue=$1 task=$2 lock data
+	lock=$(no_repository_lock_path "$task") || return 1
+	# 印を書く直前の実行がいれば、まだ印を読めない回でも、その実行が終わるまで待つ。
+	if [[ ! -e $lock ]]; then
+		jq -e --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata | has($key)' <<<"$task" >/dev/null || return 0
+	fi
+	no_repository_lock "$lock" || return 1
+	task=$(squad_cli_read issue-get "$issue")
+	data=$(pr_url_data "$task")
+	if [[ $(jq -r .state <<<"$data") == valid ]]; then
+		no_repository_mark_delete "$issue" "$task"
+	fi
+)
+
+no_repository_mark_delete() {
 	local issue=$1 task=$2
 	jq -e --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata | has($key)' <<<"$task" >/dev/null || return 0
 	multica issue metadata delete "$issue" --key "$NO_REPOSITORY_MARK_KEY" --output json >/dev/null 2>&1 \
@@ -914,7 +967,7 @@ unlinked_link_stop() {
 	# 知らせで起きたリーダーが規則を入れ直しても、ここで見つけた規則だけを消す。
 	ids=$(unlinked_rule_ids "$issue")
 	if [[ $link_line == '紐付け: 作業先なし '* ]]; then
-		no_repository_notify "$issue" "$task" "$thread" "$leader" "$monitor" "$link_line"
+		no_repository_notify "$issue" "$task" "$thread" "$leader" "$monitor" "$link_line" "$ids"
 	else
 		comments=$(squad_cli_read issue-comments "$issue")
 		prefix="$title"$'\n'"$link_line"$'\n'
@@ -923,8 +976,8 @@ unlinked_link_stop() {
 			content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi)
 			unlinked_post "$issue" "$thread" "$content"
 		fi
+		unlinked_delete_rules "$issue" "$ids"
 	fi
-	unlinked_delete_rules "$issue" "$ids"
 	ci_record "$link_line"
 }
 

@@ -43,7 +43,10 @@ run_hook() {
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'squad list --output') emit squad-list "$dir/squads.json" ;;
-'issue get test-issue') emit issue-get "$dir/task.json" ;;
+'issue get test-issue')
+	emit issue-get "$dir/task.json"
+	if [[ -n ${PR_WATCH_CALLER-} ]]; then run_hook "after-issue-get-$PR_WATCH_CALLER"; fi
+	;;
 'issue pull-requests test-issue') cat "$dir/pulls.json" ;;
 'agent list --output') cat "$dir/agents.json" ;;
 "agent get $3")
@@ -51,7 +54,11 @@ case "${1-} ${2-} ${3-}" in
  emit agent-get "$dir/agent-response.json" ;;
 'issue runs test-issue') emit issue-runs "$dir/runs.json" ;;
 'squad member list') emit squad-member-list "$dir/members.json" ;;
-'issue wakeup list') emit issue-wakeups "$dir/rules.json" ;;
+'issue wakeup list')
+	run_hook before-wakeup-list
+	emit issue-wakeups "$dir/rules.json"
+	run_hook after-wakeup-list
+	;;
 'issue metadata set' | 'issue metadata delete')
 	operation=$3
 	shift 4
@@ -65,6 +72,7 @@ case "${1-} ${2-} ${3-}" in
 		echo 'CLI mock failure' >&2
 		exit 1
 	fi
+	if [[ $operation == set && $key == pr_link_no_repository_notice ]]; then run_hook before-notice-mark; fi
 	if [[ $operation == delete ]]; then
 		jq --arg key "$key" 'del(.metadata[$key])' "$dir/task.json" >"$dir/metadata-updated.json"
 	elif [[ $type == number ]]; then
@@ -268,6 +276,13 @@ no_repository_fixture() {
 	jq -n --slurpfile base "$test_dir/comment-prototype.json" '[$base[0] + {id:"origin-0",created_at:"2026-11-10T12:00:00Z",parent_id:null}]' >"$test_dir/comments.json"
 	printf orchestrator >"$test_dir/posted-comment-author"
 }
+no_repository_unlinked_fixture() {
+	no_repository_fixture
+	local mark='紐付いていない PR のマージ待ちの見張りで起きました。'
+	fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [$base + {id:"mine",instruction:($mark + "\n確認")},
+		$base + {id:"other",instruction:"PR の CI が終わりました。"}]' >"$test_dir/rules.json"
+}
+posted_count() { jq -s 'length' "$test_dir/posted.jsonl"; }
 set_repository() {
 	jq '.metadata.repository = "example/repo"' "$test_dir/task.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/task.json"

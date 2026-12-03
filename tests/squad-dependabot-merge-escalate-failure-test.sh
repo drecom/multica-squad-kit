@@ -65,7 +65,7 @@ escalate_fixture
 printf 'repository\n' >"$test_dir/fail-metadata-set"
 if bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/output && -f $test_dir/created.json && ! -s $test_dir/curl-calls.jsonl ]]
-printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。スクワッドに渡すと、作業先なしでリーダーが作業先を決めます。' \
+printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。同じ PR で escalate を再実行して紐付けてください。そのあとスクワッドに渡し、リーダーに作業先の確認を依頼してください。' \
 	| cmp - "$test_dir/error"
 jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
 jq -e 'has("repository") == false and has("pr_url") == false' "$test_dir/metadata.json" >/dev/null

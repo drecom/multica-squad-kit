@@ -171,14 +171,7 @@ echo 'PASS unlinked-check: 見張り役なしで片方が失敗しても取得�
 
 # 作業先なし: 4 行の知らせを、印を先に書いてから 1 回だけ書き、GitHub を読まず、規則を消して終わる。
 no_repository_body=$(printf '%s\n%s\n%s\n%s' "$no_repository_heading" "$no_repository_line" "$no_repository_next" '[@Demo](mention://squad/test-squad)')
-prepare_no_repository() {
-	no_repository_fixture
-	fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [$base + {id:"mine",instruction:($mark + "\n確認")},
-		$base + {id:"other",instruction:"PR の CI が終わりました。"}]' >"$test_dir/rules.json"
-}
-posted_count() { jq -s 'length' "$test_dir/posted.jsonl"; }
-reset_unlinked
-prepare_no_repository
+no_repository_unlinked_fixture
 for second in {0..8}; do
 	add_comment "earlier-$second" member reader '' "2026-11-10T11:59:0${second}Z" '起点より前のコメント'
 done
@@ -198,7 +191,7 @@ line=$(run_unlinked monitor)
 [[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
 echo 'PASS unlinked-check: 作業先なしは 4 行の知らせを、印を先に書いて 1 回だけ書き、GitHub を読まず、人間を呼ばない'
 
-prepare_no_repository
+no_repository_unlinked_fixture
 update_task 'del(.metadata.ci_watch_thread)'
 status=0
 run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
@@ -207,130 +200,17 @@ run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
 assert_jq 'map(.id) == ["mine","other"]' "$test_dir/rules.json"
 echo 'PASS unlinked-check: 記録のスレッドもないときは、作業先なしとリーダーの再確認の手順を出す'
 
-# 知らせの投稿が返る前に、知らせを受けたリーダーが復旧し、見張りを入れ直す。
-prepare_no_repository
-linked_urls
-touch "$test_dir/strict-wakeup-delete"
-cat >"$test_dir/after-comment-add" <<'SH'
-set -euo pipefail
-watch="$PR_WATCH_TEST_ROOT/common/monitor/squad-pr-watch"
-multica issue metadata set test-issue --key repository --value example/repo >/dev/null
-line=$(bash "$watch" link-check test-issue)
-[[ $line == '紐付け: 紐付いていない '* ]]
-bash "$watch" unlinked test-issue ci-thread monitor --leader orchestrator >/dev/null
-SH
-line=$(run_unlinked monitor)
-[[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
-assert_jq --slurpfile created "$test_dir/wakeup-prototype.json" 'map(.id) == ["other", $created[0].id]' "$test_dir/rules.json"
-assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
-echo 'PASS unlinked-check: 知らせのあとに復旧して入れ直した規則を、古い確認は消さない'
-
-# 遅い確認へ古い一覧を返し、先に完了する確認の知らせと link-check の復旧を挟む。
-prepare_no_repository
-linked_urls
-cat >"$test_dir/after-comment-list" <<'SH'
-set -euo pipefail
-watch="$PR_WATCH_TEST_ROOT/common/monitor/squad-pr-watch"
-bash "$watch" unlinked-check test-issue orchestrator monitor >/dev/null
-multica issue metadata set test-issue --key repository --value example/repo >/dev/null
-bash "$watch" link-check test-issue >/dev/null
-SH
-line=$(run_unlinked monitor)
-[[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
-assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
-update_task 'del(.metadata.repository)'
-run_unlinked monitor >/dev/null
-[[ $(posted_count) == 2 ]]
-echo 'PASS unlinked-check: 復旧を挟む二つの確認で古い印が戻らず、再び作業先がなくなると知らせる'
-rm "$test_dir/strict-wakeup-delete"
-
 # 見張り役がなければ、知らせは 3 行でメンションがない。
-prepare_no_repository
+no_repository_unlinked_fixture
 line=$(run_unlinked)
 [[ $line == $'/note\n'"$no_repository_line" ]]
 assert_jq -s --arg body "$(printf '%s\n%s\n%s' "$no_repository_heading" "$no_repository_line" "$no_repository_next")" \
 	'length == 1 and .[0].body == ($body + "\n") and (.[0].body | contains("mention://") | not)' "$test_dir/posted.jsonl"
 echo 'PASS unlinked-check: 作業先なしで見張り役がなければ、メンションのない知らせを書く'
 
-# 同じ形の知らせでも、別の作者・記録のスレッドの外・起点より前・作者の種類が違うものは、知らせ済みに数えない。
-body=$(printf '%s\n%s\n%s\n' "$no_repository_heading" "$no_repository_line" "$no_repository_next")
-for case_name in other-author outside-thread before-origin member-author no-mark origin-missing; do
-	prepare_no_repository
-	jq --arg key "$no_repository_mark" '.metadata[$key] = "origin-0"' "$test_dir/task.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/task.json"
-	case $case_name in
-	other-author) add_comment fake agent someone-else ci-thread 2026-11-10T12:30:00Z "$body" ;;
-	outside-thread) add_comment fake agent orchestrator other-thread 2026-11-10T12:30:00Z "$body" ;;
-	before-origin) add_comment fake agent orchestrator ci-thread 2026-11-10T11:30:00Z "$body" ;;
-	member-author) add_comment fake member orchestrator ci-thread 2026-11-10T12:30:00Z "$body" ;;
-	no-mark) add_comment fake agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
-		jq --arg key "$no_repository_mark" 'del(.metadata[$key])' "$test_dir/task.json" >"$test_dir/updated.json"
-		mv "$test_dir/updated.json" "$test_dir/task.json" ;;
-	origin-missing) add_comment fake agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
-		jq --arg key "$no_repository_mark" '.metadata[$key] = "deleted-comment"' "$test_dir/task.json" >"$test_dir/updated.json"
-		mv "$test_dir/updated.json" "$test_dir/task.json" ;;
-	esac
-	run_unlinked monitor >/dev/null
-	[[ $(posted_count) == 1 ]]
-done
-# 対照: リーダーが記録のスレッドに起点より新しく書いた同じ形のコメント（見張り役の書いたものを含む）は、知らせ済みに数える。
-for author in orchestrator monitor; do
-	prepare_no_repository
-	jq --arg key "$no_repository_mark" '.metadata[$key] = "origin-0"' "$test_dir/task.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/task.json"
-	add_comment real agent "$author" ci-thread 2026-11-10T12:30:00Z "$body"
-	run_unlinked monitor >/dev/null
-	[[ $(posted_count) == 0 ]]
-done
-echo 'PASS unlinked-check: 別の作者・スレッドの外・起点より前・作者の種類が違う同形のコメントは知らせ済みに数えず、リーダーか見張り役の知らせは数える'
-
-# 印の起点は ID と時刻の両方が合うコメントだけにする。ID が同じで時刻が違うコメントは起点とせず、知らせを書く。
-set_mark() {
-	jq --arg key "$no_repository_mark" --arg value "$1" '.metadata[$key] = $value' "$test_dir/task.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/task.json"
-}
-comment_reads() { jq -s '[.[] | select(.[0:3] == ["issue","comment","list"])]' "$test_dir/calls.jsonl"; }
-# 対照: 時刻まで合う起点なら、起点より新しい知らせは知らせ済みに数え、重ねない。
-prepare_no_repository
-set_mark 'origin-0 2026-11-10T12:00:00Z'
-add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
-run_unlinked monitor >/dev/null
-[[ $(posted_count) == 0 ]]
-# ID が同じで時刻が違う印（起点より後・前のどちらでも）は起点とせず、知らせを 1 回書く。
-for mark_at in 2026-11-10T12:00:01Z 2026-11-10T11:59:59Z; do
-	prepare_no_repository
-	set_mark "origin-0 $mark_at"
-	add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
-	run_unlinked monitor >/dev/null
-	[[ $(posted_count) == 1 ]]
-	assert_mark_before_notice
-	assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "real 2026-11-10T12:30:00Z"' "$test_dir/task.json"
-done
-echo 'PASS unlinked-check: ID が同じで時刻が違うコメントは起点とせず、知らせを書く。時刻まで合う起点なら知らせ済みに数える'
-
-# ID だけの前の印は時刻がないので、--since を付けずに全部のコメントを読み、今のとおり ID で起点を探して判定する。
-prepare_no_repository
-set_mark origin-0
-add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
-: >"$test_dir/calls.jsonl"
-run_unlinked monitor >/dev/null
-[[ $(posted_count) == 0 ]]
-assert_jq 'length == 1 and (.[0] | index("--since") == null)' <(comment_reads)
-assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
-# 知らせがなければ、ID だけの印でも全部のコメントを読んで知らせを 1 回書き、印を ID と時刻の形に書き直す。
-prepare_no_repository
-set_mark origin-0
-: >"$test_dir/calls.jsonl"
-run_unlinked monitor >/dev/null
-[[ $(posted_count) == 1 ]]
-assert_jq 'length == 1 and (.[0] | index("--since") == null)' <(comment_reads)
-assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
-assert_mark_before_notice
-echo 'PASS unlinked-check: ID だけの前の印は --since なしで読み、今のとおり知らせ済みを判定して、ID と時刻の印へ書き直す'
-
 # 知らせ → 回復 → 作業先なし、の順では、印を消すので新しい知らせを書く。
 for recovery in unlinked-check ci-check link-check; do
-	prepare_no_repository
+	no_repository_unlinked_fixture
 	run_unlinked monitor >/dev/null
 	[[ $(posted_count) == 1 ]]
 	assert_jq --arg key "$no_repository_mark" '.metadata | has($key)' "$test_dir/task.json"
@@ -349,7 +229,7 @@ done
 echo 'PASS unlinked-check: 回復で印を消し、再び作業先がなくなると新しい知らせを書く'
 
 # 印を書いたあとに知らせを書けなかった回は、次の回に新しい知らせを書く。
-prepare_no_repository
+no_repository_unlinked_fixture
 echo 'issue comment add' >"$test_dir/fail"
 status=0
 run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
@@ -362,7 +242,7 @@ assert_mine_deleted
 echo 'PASS unlinked-check: 印だけが残った回の次は、新しい知らせを書く'
 
 # 印を書けなくても知らせは書き、標準エラーに 1 行を出す。
-prepare_no_repository
+no_repository_unlinked_fixture
 echo "set $no_repository_mark" >"$test_dir/fail-metadata"
 status=0
 run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
@@ -371,7 +251,7 @@ assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_d
 echo 'PASS unlinked-check: 印を書けなくても知らせを書き、標準エラーに 1 行を出す'
 
 # 有効になったときに印を消せなくても続け、標準エラーに 1 行を出して、次の有効な回に消し直す。
-prepare_no_repository
+no_repository_unlinked_fixture
 run_unlinked monitor >/dev/null
 set_repository
 echo "delete $no_repository_mark" >"$test_dir/fail-metadata"

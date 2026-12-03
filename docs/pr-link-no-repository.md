@@ -65,7 +65,7 @@ Dependabot の確認タスクを作る `squad-dependabot-merge escalate` が、m
 ラベルを付けられなかったときの今の扱いと同じにする。タスクは残し、紐付けへ進まず、`escalate` を 0 以外で終える。標準エラーには次の 1 行を出す。
 
 ```text
-タスク <識別子> の metadata に repository を書けませんでした。スクワッドに渡すと、作業先なしでリーダーが作業先を決めます。
+タスク <識別子> の metadata に repository を書けませんでした。同じ PR で escalate を再実行して紐付けてください。そのあとスクワッドに渡し、リーダーに作業先の確認を依頼してください。
 ```
 
 次の週次の確認は、同じ PR で既存の回になり、`repository` を書かずにラベルと紐付けを補う。そのタスクは `repository` がなく `pr_url` だけがあるので、スクワッドに渡ると作業先なしで止まり、リーダーが書く。
@@ -277,7 +277,8 @@ PR の作業先（repository）がありません。
 | `common/monitor/squad-cli-lib` | `issue-get` の契約に、[読み取りの契約](#読み取りの契約)の印の鍵を任意の項目として足す。作者の 2 項目は足さない |
 | `common/monitor/squad-pr-watch` | `link-check`・`unlinked`・`unlinked-check` の分岐に新しい状態と行を足し、見張り役がないときの規則の指示の文に作業先なしの扱いを足す。知らせを書く関数と印の確認を共有し、`ci-check` の `watch` で知らせを書いて 0 で終え、`valid` のときに印を消す（`now` の `ci-now` も含む） |
 | `common/monitor/squad-pr-watch`（印） | 印の値を起点の ID と時刻にし、ID だけの前の値も読む。コメントを起点の時刻から読み、印を書く前とあとに読み直す |
-| `common/monitor/squad-pr-watch`（規則とスレッド） | `unlinked-check` は、知らせる前に読んだ規則の ID だけを消し、消えていた規則は消したとみなす。`ci-held` は作業先なしを先に判定し、スレッドがないときは判定の行と次の動きを出す |
+| `common/monitor/squad-pr-watch`（規則とスレッド） | `unlinked-check` は、知らせる前に読んだ規則の ID だけを消し、消えていた規則は消したとみなす |
+| `common/monitor/squad-pr-watch`（スレッドなしの出力） | `ci-check` と `unlinked-check` は、記録スレッドがなければ判定の行と次の動きを出す。`ci-held` は作業先なしを先に判定し、理由の文を 1 行出す |
 | `common/monitor/squad-pr-watch`（`ci`・`conflicts`） | 作業先なしなら、規則の一覧を読まず、消さず、入れずに 1 で終える |
 | `common/monitor/squad-pr-watch`（終わったタスク） | 作業先なしでも、終了か取消のタスクの `ci-check` の `watch` は知らせず、今と同じ `CI: タスクが終わっているので見ない` の行で 0 で終える |
 | `common/monitor/squad-review-next` | `qa_check` で `pr_of` が失敗したら `link-check` を流し、作業先なしの行ならその行でリーダーを起こして止まる |
