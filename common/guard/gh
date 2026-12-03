@@ -33,9 +33,13 @@ if [[ -n ${SQUAD_KIT_GH_CONFIG_DIR:-} ]]; then
 	export GH_CONFIG_DIR=$SQUAD_KIT_GH_CONFIG_DIR
 fi
 
-deny() {
-	echo "gh のガード: $1。ワークスペースに紐付いたリポジトリ（$(tr '\n' ' ' <"$ALLOWED_FILE" 2>/dev/null)）にだけ書き込める" >&2
+deny_command() {
+	printf 'gh のガード: %s\n' "$1" >&2
 	exit 1
+}
+
+deny() {
+	deny_command "$1。ワークスペースに紐付いたリポジトリ（$(tr '\n' ' ' <"$ALLOWED_FILE" 2>/dev/null)）にだけ書き込める"
 }
 
 allowed() {
@@ -177,16 +181,18 @@ check_pr_merge() {
 # GH_HOST が未設定・空でも、gh が保存済みのホストを選ばないよう、本物の gh には GH_HOST=github.com を渡す。
 check_attestation_verify() {
 	local arg
-	[[ $sub == verify ]] || deny "gh attestation ${sub} は止めた。通すのは gh attestation verify だけ"
+	[[ $sub == verify ]] || deny_command "gh attestation ${sub} は止めた。通すのは gh attestation verify だけ"
 	for arg in "$@"; do
 		case $arg in
 		file://*)
-			deny "gh attestation verify は、ファイル URI を止めた。通常のファイルパスを使う" ;;
-		oci://* | --bundle-from-oci | --bundle-from-oci=* | --hostname | --hostname=*)
-			deny "gh attestation verify は、手元のファイルと github.com のほかは止めた" ;;
+			deny_command "gh attestation verify は、ファイル URI を止めた。通常のファイルパスを使う" ;;
+		oci://* | --bundle-from-oci | --bundle-from-oci=*)
+			deny_command "gh attestation verify は、OCI の参照を止めた。通常のファイルパスを使う" ;;
+		--hostname | --hostname=*)
+			deny_command "gh attestation verify の認証先は github.com に固定するため、--hostname は使えない" ;;
 		esac
 	done
-	[[ -z ${GH_HOST:-} || $GH_HOST == github.com ]] || deny "gh attestation verify は、手元のファイルと github.com のほかは止めた"
+	[[ -z ${GH_HOST:-} || $GH_HOST == github.com ]] || deny_command "gh attestation verify の GH_HOST は空か github.com にする"
 	export GH_HOST=github.com
 }
 

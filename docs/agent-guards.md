@@ -114,15 +114,19 @@ gh 2.105.0 で、ヘルプでない `-h` を持つのは、`auth` のいくつ�
 
 2 語目が `verify` でなければ、`download` も 2 語目がない呼び方も止める。要件で通すと決めたのは `verify` だけだからである。別名の `gh at` は知らないコマンドなので、今と同じく止まる。
 
-`verify` でも、使う認証を `github.com` の `gh` のトークンに限るため、次のどれかに当たれば止める。成果物を OCI のレジストリから読むと、`gh` は Docker などに保存したレジストリの認証を使う。`github.com` のほかのホストを指すと、`gh` はそのホストのトークンを使う。
+成果物は通常のファイルパスで指定する。`gh` がファイル URI をパスに変換すると PreToolUse の照合とずれるため、URI は止める。
 
+OCI のレジストリでは Docker などに保存した認証を使う。`github.com` 以外の認証先ではそのホストのトークンを使う。使う認証を `github.com` の `gh` のトークンに限るため、どちらも止める。
+
+- 引数のどれかが `file://` で始まる
 - 引数のどれかが `oci://` で始まる
 - 引数のどれかが `--bundle-from-oci` か、`--bundle-from-oci=` で始まる
 - 引数のどれかが `--hostname` か、`--hostname=` で始まる
 - `GH_HOST` が空でなく、`github.com` でない
-- 通すときは、`GH_HOST` が未設定か空でも、本物の `gh` に `GH_HOST=github.com` を渡す。保存済みのホストを `gh` に選ばせず、証明の検証先を `github.com` に固定するため
 
-止める文は「gh attestation verify は、手元のファイルと github.com のほかは止めた」にする。フラグの型は読まないので、値の位置で当たっても止める。止めるほうに倒れるだけで、書き込みは起きない。キットの手順の `verify` は、手元のファイルと `github.com` だけを使うので、この条件で止まらない。
+拒否時は理由を表示する。ファイル URI には、通常のファイルパスを使うよう案内する。フラグの型は読まないので、値の位置で条件に当たっても止める。
+
+通すときは `GH_HOST=github.com` を本物の `gh` に渡し、GitHub API の認証先を固定する。通信先を制限する環境では、署名検証用の信頼情報を `gh` が取得する `tuf-repo.github.com` などへの通信も許可する。[GitHub CLI 2.105.0 の取得先の定義](https://github.com/cli/cli/blob/v2.105.0/pkg/cmd/attestation/verification/tuf.go#L18)
 
 ## 認証を許すリポジトリに絞る環境変数
 
@@ -473,8 +477,8 @@ Codex のフックは `-c` の形で入れ、コマンドのルールは外し�
 | ヘルプのときの 3 語目より後ろの引数（役が書く） | 読まない | なし | 本物の `gh` に渡さず捨てる |
 | 本物の `gh` のヘルプの出力（本物の `gh` が書く。PATH と置き場は同じ OS の利用者も変えられる） | `gh` のガードの [2 語目を照合する](#2-語目を照合する)と [`-h` の読み方](#-h-の読み方) | 1〜2 語と `--help` の呼び出しが 0 で終わる | 止める。読み違えても、親のヘルプを返すか、ヘルプだけを呼ぶか、今の判定に回るかのどれかになる |
 | `gh attestation` の 2 語目と、`verify` のフラグ（役が書く） | `gh` のガードの[証明の検証](#gh-attestation-verify-を通す) | 2 語目が `verify` で、下の 2 行に当たらない。ほかのフラグは書き込み先を決めないので、型も値も見ない | 2 語目が違えば止める |
-| `verify` の成果物の参照先と、使うレジストリの認証（参照先は役が書く。認証は Docker などの設定にあり、同じ OS の利用者が書ける） | `gh` のガードの[証明の検証](#gh-attestation-verify-を通す) | 引数に `oci://` で始まるものと、`--bundle-from-oci` がない。成果物は手元のファイルだけにし、レジストリの認証を使わせない | 本物の `gh` に渡さずに止める |
-| `verify` が問い合わせるホストと、使う `gh` のトークン（ホストは役が `--hostname` と `GH_HOST` で書ける。トークンはセットアップが書く） | `gh` のガードの[証明の検証](#gh-attestation-verify-を通す) | 引数に `--hostname` がなく、`GH_HOST` が空か `github.com` である | 本物の `gh` に渡さずに止める |
+| `verify` の成果物の参照先と、使うレジストリの認証（参照先は役が書く。認証は Docker などの設定にあり、同じ OS の利用者が書ける） | `gh` のガードの[証明の検証](#gh-attestation-verify-を通す) | 通常のファイルパスを使い、引数に `file://` や `oci://` で始まるものや `--bundle-from-oci` がない | 本物の `gh` に渡さずに止める |
+| `verify` の GitHub API の認証先と、使う `gh` のトークン（ホストは役が `--hostname` と `GH_HOST` で書ける。トークンはセットアップが書く） | `gh` のガードの[証明の検証](#gh-attestation-verify-を通す) | 引数に `--hostname` がなく、`GH_HOST` が空か `github.com` である | 本物の `gh` に渡さずに止める |
 
 共有のファイル、スクリプト、環境変数の書き手には、同じ OS の利用者のすべてのプロセスが入る。権限やマークは、書き手の確認にならない。キットは、流し直しのときに値を戻すだけで、実行の間の書き換えを見つけない。この境界は[残る危うさ](#残る危うさ)に書き、人間の承認を受ける。
 
@@ -600,6 +604,7 @@ Codex のフックは `-c` の形で入れ、コマンドのルールは外し�
 | `tests/gh-test.sh` | `SQUAD_KIT_GH_CONFIG_DIR` があるとき、本物の `gh` に人の置き場が渡り、ないとき今と同じに動くこと |
 | `tests/gh-test.sh` | 許していないリポジトリを指す `gh attestation verify` が通り、仮の `gh` が元の引数を受けること。`gh attestation download` と 2 語目のない `gh attestation` が止まること |
 | `tests/gh-test.sh` | `oci://` の成果物か `--bundle-from-oci` か `--hostname` のある `verify` が止まり、仮の `gh` が何も受けないこと。`GH_HOST` が `github.com` でない `verify` も同じこと |
+| `tests/gh-test.sh` | 通常のファイルパスは通り、ファイル URI は通常のパスを使うよう案内して仮の `gh` を呼ぶ前に止まること |
 | `tests/gh-test.sh` | `GH_HOST` が未設定・空・`github.com` の `verify` が通り、仮の `gh` が `GH_HOST=github.com` を受けること |
 | `tests/gh-test.sh` | `gh attestation --help` で仮の `gh` が `attestation --help` だけを受け、`gh attestation download --help` で `attestation --help` と `attestation download --help` だけを受けること |
 | `tests/gh-test.sh` | 親のヘルプに載らない 2 語目と `ALIAS COMMANDS` の節にだけ載る 2 語目で、仮の `gh` が 2 語目を一度も受けないこと。`--help` と `-h` のどちらでも、親のヘルプの出力が返ること |

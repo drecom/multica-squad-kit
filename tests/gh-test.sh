@@ -461,29 +461,39 @@ echo 'PASS attestation: 許可していないリポジトリを --repo に指す
 )
 echo 'PASS attestation: GH_HOST が未設定・空・github.com の verify は、本物に GH_HOST=github.com を渡す'
 
-for host in example.com github.example.com GITHUB.COM ' ' 'github.com '; do
-	GH_HOST=$host block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' \
-		attestation verify ./asset.tar.gz --repo other/repo
+block_verify() {
+	local reason=$1
+	shift
+	block "$reason" attestation verify "$@"
+	printf 'gh のガード: %s\n' "$reason" | cmp - "$test_dir/error"
 	[[ ! -s $test_dir/calls.jsonl ]]
+}
+
+for host in example.com github.example.com GITHUB.COM ' ' 'github.com '; do
+	GH_HOST=$host block_verify 'gh attestation verify の GH_HOST は空か github.com にする' \
+		./asset.tar.gz --repo other/repo
 done
 echo 'PASS attestation: GH_HOST が github.com でない verify は止め、本物の gh を呼ばない'
 
 unset GH_HOST
-for arg in oci://ghcr.io/other/image --bundle-from-oci --bundle-from-oci=true --hostname --hostname=example.com; do
-	block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' \
-		attestation verify ./asset.tar.gz --repo other/repo "$arg"
-	[[ ! -s $test_dir/calls.jsonl ]]
+for arg in oci://ghcr.io/other/image --bundle-from-oci --bundle-from-oci=true; do
+	block_verify 'gh attestation verify は、OCI の参照を止めた。通常のファイルパスを使う' \
+		./asset.tar.gz --repo other/repo "$arg"
 done
-block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify oci://ghcr.io/other/image --repo other/repo
-[[ ! -s $test_dir/calls.jsonl ]]
-block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify ./asset.tar.gz --hostname example.com --repo other/repo
-[[ ! -s $test_dir/calls.jsonl ]]
+block_verify 'gh attestation verify は、OCI の参照を止めた。通常のファイルパスを使う' \
+	oci://ghcr.io/other/image --repo other/repo
+block_verify 'gh attestation verify の認証先は github.com に固定するため、--hostname は使えない' \
+	./asset.tar.gz --hostname example.com --repo other/repo
+for arg in --hostname --hostname=example.com; do
+	block_verify 'gh attestation verify の認証先は github.com に固定するため、--hostname は使えない' \
+		./asset.tar.gz --repo other/repo "$arg"
+done
 echo 'PASS attestation: oci:// の成果物、--bundle-from-oci、--hostname（= の形も）のある verify は止め、本物の gh を呼ばない'
 
 printf '%s\n' 'test artifact' >"$test_dir/artifact.txt"
 allow attestation verify "$test_dir/artifact.txt" --repo other/repo
-block 'ファイル URI を止めた' attestation verify "file://$test_dir/artifact.txt" --repo other/repo
-[[ ! -s $test_dir/calls.jsonl ]]
+block_verify 'gh attestation verify は、ファイル URI を止めた。通常のファイルパスを使う' \
+	"file://$test_dir/artifact.txt" --repo other/repo
 echo 'PASS attestation: 通常のファイルパスは通し、ファイル URI は本物の gh を呼ぶ前に止める'
 
 block 'は止めた' attestation download ./asset.tar.gz --repo other/repo
@@ -497,9 +507,9 @@ block 'は止めた' attestation trusted-root
 echo 'PASS attestation: verify 以外のサブコマンドと、2 語目のない attestation は止め、本物の gh を呼ばない'
 
 # ヘルプ: 知っているコマンドの --help と -h は、元の引数を捨てて組み直した形だけを本物に渡す。
-# calls_are は、仮の gh が受けた呼び出しが、渡した順と一致することを見る。
+# calls_are は、呼び出し順と引数の区切りを保って JSON 配列を比べる。
 calls_are() {
-	[[ $(jq -r 'join(" ")' "$test_dir/calls.jsonl") == "$(printf '%s\n' "$@")" ]]
+	printf '%s\n' "$@" | jq -es --slurpfile actual "$test_dir/calls.jsonl" '. == $actual' >/dev/null
 }
 # help_ok は、ガードが 0 で終わり、書き込みの記録も標準エラーもないことを見る。
 help_ok() {
@@ -511,40 +521,40 @@ unset GH_HOST
 
 # 3-1
 help_ok attestation --help
-calls_are 'attestation --help'
+calls_are '["attestation","--help"]'
 help_ok attestation download --help
-calls_are 'attestation --help' 'attestation download --help'
+calls_are '["attestation","--help"]' '["attestation","download","--help"]'
 echo 'PASS ヘルプ: gh attestation --help と gh attestation download --help は、組み直したヘルプの呼び出しだけを本物に渡す'
 
 # 4-1: クローンの外でも通る
 touch "$test_dir/no-repo"
 help_ok pr comment --help
-calls_are 'pr --help' 'pr comment --help'
+calls_are '["pr","--help"]' '["pr","comment","--help"]'
 help_ok pr create -h
-calls_are 'pr --help' 'pr create --help' 'pr create --help'
+calls_are '["pr","--help"]' '["pr","create","--help"]' '["pr","create","--help"]'
 help_ok api --help
-calls_are 'api --help'
+calls_are '["api","--help"]'
 help_ok api -h
-calls_are 'api --help' 'api --help'
+calls_are '["api","--help"]' '["api","--help"]'
 help_ok pr -R other/repo --help
-calls_are 'pr --help'
+calls_are '["pr","--help"]'
 help_ok status --help
-calls_are 'status --help'
+calls_are '["status","--help"]'
 rm "$test_dir/no-repo"
 echo 'PASS ヘルプ: クローンの外で gh pr comment --help・gh pr create -h・gh api --help は、組み直した形だけを本物に渡す'
 
 help_ok issue list --help
-calls_are 'issue --help' 'issue list --help'
+calls_are '["issue","--help"]' '["issue","list","--help"]'
 echo 'PASS ヘルプ: 見出しが COMMANDS だけの節も、コマンドの節として読む'
 
 # 4-2: 親のヘルプに載らない 2 語目は、本物に一度も渡さず、親のヘルプを返す
 "$test_dir/bin/gh" pr --help >"$test_dir/parent-help"
 for flag in --help -h; do
 	help_ok pr nosuch "$flag"
-	calls_are 'pr --help'
+	calls_are '["pr","--help"]'
 	cmp "$test_dir/parent-help" "$test_dir/output"
 	help_ok pr ls 1 --body "$flag"
-	calls_are 'pr --help'
+	calls_are '["pr","--help"]'
 	cmp "$test_dir/parent-help" "$test_dir/output"
 done
 echo 'PASS ヘルプ: 親のヘルプに載らない 2 語目は、--help でも -h でも本物に渡さず、親のヘルプの出力を返す'
@@ -554,7 +564,7 @@ for group in pr repo auth; do
 	"$test_dir/bin/gh" "$group" --help >"$test_dir/parent-help"
 	for flag in --help -h; do
 		help_ok "$group" aliasonly "$flag"
-		calls_are "$group --help"
+		calls_are "[\"$group\",\"--help\"]"
 		cmp "$test_dir/parent-help" "$test_dir/output"
 	done
 done
@@ -564,9 +574,9 @@ echo 'PASS ヘルプ: ALIAS COMMANDS の節にだけ載る 2 語目は、--help 
 touch "$test_dir/fail-parent"
 for flag in --help -h; do
 	block 'gh のサブコマンドを確認できないので止めた' pr comment "$flag"
-	calls_are 'pr --help'
+	calls_are '["pr","--help"]'
 	block 'gh のサブコマンドを確認できないので止めた' pr nosuch "$flag"
-	calls_are 'pr --help'
+	calls_are '["pr","--help"]'
 done
 rm "$test_dir/fail-parent"
 echo 'PASS ヘルプ: 親のヘルプを読めないときは、サブコマンドを確認できない文で止め、2 語目を本物に渡さない'
@@ -575,15 +585,15 @@ echo 'PASS ヘルプ: 親のヘルプを読めないときは、サブコマン�
 for value in --help -h; do
 	help_ok pr comment 1 --repo other/repo --body "$value"
 	if [[ $value == -h ]]; then
-		calls_are 'pr --help' 'pr comment --help' 'pr comment --help'
+		calls_are '["pr","--help"]' '["pr","comment","--help"]' '["pr","comment","--help"]'
 	else
-		calls_are 'pr --help' 'pr comment --help'
+		calls_are '["pr","--help"]' '["pr","comment","--help"]'
 	fi
 	help_ok pr comment 1 --repo other/repo --body "$value" --help
-	calls_are 'pr --help' 'pr comment --help'
+	calls_are '["pr","--help"]' '["pr","comment","--help"]'
 done
 help_ok pr comment 1 --repo other/repo -- --help
-calls_are 'pr --help' 'pr comment --help'
+calls_are '["pr","--help"]' '["pr","comment","--help"]'
 echo 'PASS ヘルプ: --body の値が --help か -h の gh pr comment は、許していないリポジトリでも pr --help と pr comment --help だけを本物に渡す'
 
 # 6-1: -h が --hostname の auth は、今の判定が効く
@@ -603,13 +613,13 @@ echo 'PASS ヘルプ: -h で読む 2 語のヘルプを出せないときは、�
 
 # 7-1: 入れ子のサブコマンドは親のヘルプになる
 help_ok api repos/example/template/issues --help
-calls_are 'api --help'
+calls_are '["api","--help"]'
 help_ok api repos/other/repo/issues -X POST -f title=x --help
-calls_are 'api --help'
+calls_are '["api","--help"]'
 help_ok repo deploy-key add --help
-calls_are 'repo --help' 'repo deploy-key --help'
+calls_are '["repo","--help"]' '["repo","deploy-key","--help"]'
 help_ok repo deploy-key add -h
-calls_are 'repo --help' 'repo deploy-key --help' 'repo deploy-key --help'
+calls_are '["repo","--help"]' '["repo","deploy-key","--help"]' '["repo","deploy-key","--help"]'
 echo 'PASS ヘルプ: gh api <エンドポイント> --help は api --help だけ、gh repo deploy-key add --help は repo --help と repo deploy-key --help だけを本物に渡す'
 
 # 8-1: 知らないコマンドと別名は、--help があっても止める
@@ -626,7 +636,7 @@ echo 'PASS ヘルプ: 知らないコマンドと別名の gh at は、--help �
 # --help=true は一致しないので、今の判定に回る。--help と help は今のとおり通る。
 block 'への gh pr comment は止めた' pr comment 1 --repo other/repo --body x --help=true
 help_ok --help
-calls_are '--help'
+calls_are '["--help"]'
 help_ok help
-calls_are 'help'
+calls_are '["help"]'
 echo 'PASS ヘルプ: --help=true は今の判定に回り、1 語目の --help は元の引数で通る'
