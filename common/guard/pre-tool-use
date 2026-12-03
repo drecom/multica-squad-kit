@@ -8,7 +8,8 @@ Claude Code と Codex が、標準入力に JSON でツールの呼び出しを�
 止めるときは、終了コード 2 で終わり、標準エラーに理由とガードを避けないことを書く。照合は docs/agent-guards.md の「PreToolUse で止めるもの」と
 「役の実行で分離を見る」に従う。
 
-MULTICA_TASK_ID がない実行（人が端末で使う Claude Code など）は、何もせずに通す。
+MULTICA_TASK_ID と MULTICA_TASK_ENV_FILE のどちらも空なら、人の実行として通す。
+値の前後の空白を除いてどちらかがあれば照合し、実行の環境のファイルは読まない。
 """
 import importlib.util
 import json
@@ -423,7 +424,7 @@ def stop(reason, extra=AVOID):
 
 
 def main():
-    if not os.environ.get("MULTICA_TASK_ID"):
+    if not (os.environ.get("MULTICA_TASK_ID", "").strip() or os.environ.get("MULTICA_TASK_ENV_FILE", "").strip()):
         return 0
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8"))

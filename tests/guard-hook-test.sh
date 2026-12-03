@@ -414,6 +414,47 @@ extra_env=()
 task_id=task-1
 echo 'PASS MULTICA_TASK_ID がないとき: 何もせずに通す。読めない入力と分けられない入力は、ある実行で止める'
 
+# 実行の環境のファイルは読まず、パスが渡れば今の照合を行う。task_env.py は置いていない。
+task_id=
+task_env="$test_dir/task-env.json"
+task_env_token='fake-pre-tool-use-task-env-token'
+task_env_state="$test_dir/pre-tool-use-state"
+blocked_input=$(json_file_tool Write file_path "$work/.mcp.json")
+good_input=$(json_file_tool Write file_path "$work/notes.md")
+extra_env=($'MULTICA_TASK_ENV_FILE= \t')
+expect_verdict pass '実行の環境のファイルのパスが空白だけ' "$blocked_input"
+(umask 077 && jq -nc --arg token "$task_env_token" \
+	'{active:true,env:{MULTICA_TASK_ID:"fixture-run",MULTICA_TOKEN:$token}}' >"$task_env")
+extra_env=("MULTICA_TASK_ENV_FILE=$task_env" "SQUAD_KIT_STATE_DIR=$task_env_state")
+expect_verdict pass '実行の環境のファイルが active でも通常の操作を通す' "$good_input"
+[[ ! -s $test_dir/hook-out && ! -s $test_dir/err ]]
+(umask 077 && jq -nc --arg token "$task_env_token" '{active:false,env:{MULTICA_TOKEN:$token}}' >"$test_dir/inactive")
+printf 'not json\n' >"$test_dir/invalid"
+printf '{"active":1}\n' >"$test_dir/wrong-shape"
+ln -s "$task_env" "$test_dir/task-env-link"
+mkfifo "$test_dir/task-env-fifo"
+for mode in 620 602 000; do
+	cp "$task_env" "$test_dir/task-env-$mode"
+	chmod "$mode" "$test_dir/task-env-$mode"
+done
+task_env_paths=("$task_env" "$test_dir/missing" "$test_dir/inactive" "$test_dir/invalid" "$test_dir/wrong-shape" "$test_dir/task-env-link"
+	"$test_dir/task-env-fifo" "$test_dir/task-env-620" "$test_dir/task-env-602" "$test_dir/task-env-000")
+if [[ $(id -u) != 0 ]]; then
+	task_env_paths+=(/etc/passwd)
+fi
+for path in "${task_env_paths[@]}"; do
+	extra_env=("MULTICA_TASK_ENV_FILE=$path" "SQUAD_KIT_STATE_DIR=$task_env_state")
+	expect_verdict stop "${path##*/}" "$blocked_input"
+	if grep -qF "$task_env_token" "$test_dir/hook-out" "$test_dir/err"; then
+		echo 'FAIL PreToolUse: ファイルのトークンを出力した' >&2
+		exit 1
+	fi
+done
+[[ ! -e $task_env_state ]]
+extra_env=()
+task_id=task-1
+echo 'PASS PreToolUse: 実行の環境のファイルの中身や種類によらず照合する'
+
 # --- 10. 認証の分離 ---
 # 仮のトークンの変数がある場合と、空の置き場に仮のファイルがある場合のそれぞれで、同じ例を 3 つの入力の形で判定する。
 

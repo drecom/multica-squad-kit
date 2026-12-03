@@ -401,6 +401,7 @@ Codex のフックは `-c` の形で入れ、コマンドのルールは外し�
 | `common/guard/gh` | `SQUAD_KIT_GH_CONFIG_DIR` があるとき、`GH_CONFIG_DIR` にして本物の `gh` を呼ぶ。絶対パスですり抜けられるという見出しの文を直す |
 | `common/guard/` に足すもの | 認証情報のヘルパー、SSH のコマンド、PreToolUse と Stop のスクリプト |
 | `common/guard/shell_split.py` | PreToolUse のスクリプトが使う補助で、シェルのコマンドの文を[読む順](#pretooluse-で止めるもの)に分ける |
+| `common/guard/task_env.py` | フックと見張りが使う部品。ガードの置き場に配置し、[実行の ID を読む](task-env-file.md#実行の-id-の読み方) |
 | `lib/host.sh` | スクリプトと空のディレクトリを置き、`settings.json` にフックと deny の項目を足す。`config.toml` に信頼を書き、[認証の分離](#認証の分離を確認できないときに止める)・`disableAllHooks`・ガードのファイルと、Codex を選んだときの信頼とフックの有効が合わなければ、[更新の順序](#更新の順序)のとおり書き換える前に止める |
 | `lib/codex-hooks.py` | `lib/host.sh` が使う補助で、役と同じ引数で起こした app-server から `hooks/list` の値と 2 つのフックの有効を読む |
 | `lib/project.sh` | すべての役の custom_env に変数を足し、Claude の役の MCP の設定を `{}` にする。Codex の役の引数にフックを足し、役の設定を書いたあとに共有の `settings.json` のフックを書く |
