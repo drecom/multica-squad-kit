@@ -507,7 +507,7 @@ PY
 host_list_targets() {
 	local file name
 	host_target_kind=() host_target_dst=()
-	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
 		host_target_kind+=(guard)
 		host_target_dst+=("$agent_home/guard/$name")
 	done
@@ -616,6 +616,7 @@ prepare_host() {
 	host_guard_file "$root/common/guard/session-start" "$agent_home/guard/session-start"
 	host_guard_file "$root/common/guard/session-end" "$agent_home/guard/session-end"
 	host_guard_file "$root/common/guard/shell_split.py" "$agent_home/guard/shell_split.py"
+	host_guard_file "$root/common/guard/task_env.py" "$agent_home/guard/task_env.py"
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes

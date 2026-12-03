@@ -226,6 +226,7 @@ tests/squad-usage-wait-proceed-test.sh 114
 tests/squad-usage-wait-records-test.sh 99
 tests/squad-usage-wait-test.sh 150
 tests/style-test.sh 6
+tests/task-env-test.sh 7
 tests/terminal-test.sh 0
 tests/terms-test.sh 3
 tests/test-runner-test.sh 47

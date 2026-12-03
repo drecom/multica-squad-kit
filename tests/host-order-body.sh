@@ -208,7 +208,7 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
   set_mode running
   agent_env
   run
-  for name in git-credential git-ssh pre-tool-use stop shell_split.py; do
+  for name in git-credential git-ssh pre-tool-use stop shell_split.py task_env.py; do
    cmp -s "$root/common/guard/$name" "$TEMPLATE_AGENT_HOME/guard/$name" && [[ ! -L $TEMPLATE_AGENT_HOME/guard/$name ]] || { echo "流し直してもそろわない行: $id ($name)" >&2; exit 1; }
   done
   cmp -s "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh" && cmp -s "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" || { echo "流し直してもそろわない行: $id (gh と pre-push)" >&2; exit 1; }
