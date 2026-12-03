@@ -32,13 +32,22 @@ reset_responses() {
 }
 reset_responses
 head -n 1 "$root/tests/fixtures/cli/VERSION" >"$test_dir/version"
+read -r version_command version_number _ <"$test_dir/version"
+verified_version="$version_command $version_number"
+different_version='multica 0.8.0'
+if [[ $different_version == "$verified_version" ]]; then different_version='multica 0.9.0'; fi
 cat >"$test_dir/tools/multica" <<'STUB'
 #!/bin/bash
 set -euo pipefail
 work=$PREFLIGHT_TEST_DIR
 stub_args=("$@")
 stub() { recorded=1; python3 "$PREFLIGHT_TEST_ROOT/tests/cli-stub.py" multica "$work" multica calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ "$*" == version ]]; then stub record; cat "$work/version"; exit 0; fi
+if [[ "$*" == version ]]; then
+	stub record
+	cat "$work/version"
+	if [[ -f $work/version-fail ]]; then exit 19; fi
+	exit 0
+fi
 recorded=
 trap '[[ -n $recorded ]] || stub record' EXIT
 case "${1-} ${2-} ${3-}" in
@@ -98,12 +107,12 @@ assert_failure() {
 run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 3 && ! -s $test_dir/err ]]
 grep -q 'すべての見張りが使えます' "$test_dir/out"
-jq -se 'map(select(.[0]!="version")) == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
+jq -se '. == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: 正常時はガードを確認してから2種類を読み、gh と見張り本体は実行しない'
 
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
 [[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
-jq -se 'map(select(.[0]!="version")) == [
+jq -se '. == [
  ["squad","list","--output","json"], ["agent","get","fixture-agent","--output","json"],
  ["issue","get","fixture-issue","--output","json"],
  ["issue","comment","list","fixture-issue","--full","--output","json"],
@@ -127,6 +136,7 @@ run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
 reset_responses
 echo 'PASS preflight: 空の一覧は確認できないことを知らせ、失敗にしない'
 
+printf '%s (commit: other, built: 2026-11-10T00:00:00Z)\n' "$verified_version" >"$test_dir/version"
 for pair in squad-list:id agent-get:name issue-get:metadata issue-comments:source_task_id issue-runs:trigger_comment_id issue-wakeups:condition.type; do
 	reset_responses
 	name=${pair%%:*}; field=${pair#*:}
@@ -143,23 +153,37 @@ for pair in squad-list:id agent-get:name issue-get:metadata issue-comments:sourc
 	: >"$test_dir/allow-missing-fields"
 	run_preflight 1 "$guard_bin:$test_dir/tools" fixture-issue
 	grep -qF "$name の $field" "$test_dir/err"
-	grep -qF "$(head -n 1 "$test_dir/version")" "$test_dir/err"
+	[[ $(tail -n 1 "$test_dir/err") == "squad-preflight: $name を読めません。CLI のバージョンは見本と同じです（${verified_version}）。" ]]
 done
 reset_responses
-echo 'PASS preflight: 6種類の必須・条件付きの欠落で、欄名・CLIのバージョンを出して終了1'
+echo 'PASS preflight: 6種類の欄の欠落で、コミットとビルドの時刻が違っても見本と同じバージョンだと知らせて終了1'
 
-echo 'multica fixture-upgrade' >"$test_dir/version"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-grep -qF 'CLI のバージョンが見本と違います' "$test_dir/out"
-grep -qF "$(head -n 1 "$root/tests/fixtures/cli/VERSION")" "$test_dir/out"
-head -n 1 "$root/tests/fixtures/cli/VERSION" >"$test_dir/version"
-echo 'PASS preflight: 採取時と違うバージョンは知らせるだけで、欄が正しければ成功する'
+[[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
+printf '%s (commit: other)\n' "$different_version" >"$test_dir/version"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ $(wc -l <"$test_dir/out") -eq 7 && ! -s $test_dir/err ]]
+echo 'PASS preflight: 読み取りが通れば、バージョンもコミットも違いを知らせない'
 
 echo squad-list >"$test_dir/cli-fail"
 run_preflight 1 "$guard_bin:$test_dir/tools"
-grep -qF 'mock CLI failure' "$test_dir/err"
+[[ $(cat "$test_dir/err") == "mock CLI failure
+squad-preflight: squad-list を読めません。CLI: ${different_version}、見本: ${verified_version}。
+直し方: CLI のバージョンが見本と違います。この出力を原本を変える人に知らせる。見本を採り直すかを判断してもらう。" ]]
+echo 'PASS preflight: CLI の失敗のあとに、異なるバージョンと原本を変える人への案内を出して終了1'
+
+unreadable="mock CLI failure
+squad-preflight: squad-list を読めません。CLI のバージョンを読めません（見本: ${verified_version}）。"
+printf '%s\n' 'multica unknown' "$different_version" >"$test_dir/version"
+run_preflight 1 "$guard_bin:$test_dir/tools"
+[[ $(cat "$test_dir/err") == "$unreadable" ]]
+printf '%s\n' "$different_version" >"$test_dir/version"
+: >"$test_dir/version-fail"
+run_preflight 1 "$guard_bin:$test_dir/tools"
+[[ $(cat "$test_dir/err") == "$unreadable" ]]
+rm -f "$test_dir/version-fail"
 reset_responses
-echo 'PASS preflight: CLI自体の失敗では、検証成功に進めない'
+echo 'PASS preflight: CLI のバージョンを読めないときは、見本だけを知らせて終了1'
 
 unset MULTICA_AGENT_ID
 run_preflight 1 "$guard_bin:$test_dir/tools"

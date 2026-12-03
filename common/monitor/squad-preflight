@@ -53,16 +53,29 @@ if [[ -z ${MULTICA_AGENT_ID:-} ]]; then
 	echo 'squad-preflight: MULTICA_AGENT_ID がないため agent-get を確認できません。' >&2
 	exit 1
 fi
-version=$(multica version 2>/dev/null) || version=
-version=${version%%$'\n'*}
-if [[ -n $version && $version != "$SQUAD_CLI_VERIFIED_VERSION" ]]; then
-	printf 'squad-preflight: CLI のバージョンが見本と違います（ホスト: %s、見本: %s）。\n' \
-		"$version" "$SQUAD_CLI_VERIFIED_VERSION"
-fi
+report_read_failure() {
+	local name=$1 version verified='不明' version_prefix='^multica [0-9]+\.[0-9]+\.[0-9]+'
+	if [[ $SQUAD_CLI_VERIFIED_VERSION =~ $version_prefix ]]; then
+		verified=${BASH_REMATCH[0]}
+	fi
+	version=$(multica version 2>/dev/null) || version=
+	version=${version%%$'\n'*}
+	if [[ $verified == '不明' || ! $version =~ $version_prefix ]]; then
+		printf 'squad-preflight: %s を読めません。CLI のバージョンを読めません（見本: %s）。\n' "$name" "$verified"
+	elif [[ ${BASH_REMATCH[0]} == "$verified" ]]; then
+		printf 'squad-preflight: %s を読めません。CLI のバージョンは見本と同じです（%s）。\n' "$name" "$verified"
+	else
+		printf 'squad-preflight: %s を読めません。CLI: %s、見本: %s。\n' "$name" "${BASH_REMATCH[0]}" "$verified"
+		echo '直し方: CLI のバージョンが見本と違います。この出力を原本を変える人に知らせる。見本を採り直すかを判断してもらう。'
+	fi
+}
 check_reading() {
 	local name=$1 response
 	shift
-	response=$(squad_cli_read "$name" "$@") || return 1
+	if ! response=$(squad_cli_read "$name" "$@"); then
+		report_read_failure "$name" >&2
+		return 1
+	fi
 	if jq -e 'type == "array" and length == 0' >/dev/null <<<"$response"; then
 		printf 'squad-preflight: %s は確認できない（空）\n' "$name"
 	else
