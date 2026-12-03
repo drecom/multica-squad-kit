@@ -7,6 +7,7 @@
 # project-create は b340a1b の試行 1。
 # host-order の通常 14 本は 2f1bbe5 の CI（Checks の試行 1、macOS）の ==== PASS の秒数。ほかの macOS の PR 対象は e37f8bf の CI（macOS 4 シャード）の実測。
 # macOS で流さない見張りの一族と、移したテストは前の値のまま。
+# 作業先なしの競合と通知の照合の 2 本は、手元の macOS の実測。
 tests/agent-templates-test.sh 33
 tests/autopilot-targets-registration-test.sh 38
 tests/autopilot-targets-test.sh 33
@@ -152,6 +153,8 @@ tests/squad-pr-watch-ci-wait-test.sh 84
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
 tests/squad-pr-watch-link-retry-mark-test.sh 69
 tests/squad-pr-watch-link-retry-test.sh 105
+tests/squad-pr-watch-no-repository-race-test.sh 52
+tests/squad-pr-watch-notice-record-test.sh 50
 tests/squad-pr-watch-register-test.sh 58
 tests/squad-pr-watch-unlinked-check-test.sh 50
 tests/squad-pr-watch-unlinked-concurrent-test.sh 22

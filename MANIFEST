@@ -960,7 +960,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 f56a90d9e00d7ea6106dbea59c241a9afc9637c8d36cb541c5f4c3950fe760aa  ./tests/test-runner-test.sh
-b1bb37fd15f6f63cc16c0d17ef3b64ccbc24406cd77fc0feeaaf9900a7b64977  ./tests/test-weights
+b2ae3a356f78feb52ee4ca60526cf15102c9f410efc0eed785b3f8699e2ff3ef  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py
