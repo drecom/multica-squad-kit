@@ -58,7 +58,7 @@ cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/
 10881d18f9f30807e7221ad1972e26a2376f2bc19f62e2781a909152861840c5  ./common/monitor/squad-pr-link-lib
 d1bbfbbdf7490ed35c7bb1c37b5236b947791c397d74a8e07a2b62b994eadf2b  ./common/monitor/squad-pr-watch
 a42bc9f4e0cab7a342bdd980e845b816354c3787152f1cd6c2b80b592d1d56ea  ./common/monitor/squad-preflight
-3b1ea89778eaf3cabf50efd1f5103410c12d3b7617e572cdc24ae76814e1f991  ./common/monitor/squad-review-next
+9ceeaad06b2af869af93534db8d69159b4f9d19b6807f0655eeb4ca5593b6354  ./common/monitor/squad-review-next
 8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
 637050a7e02f134fb23ee2bf1c0b475d4c5863d8e3777f238b2b1c247c6bf331  ./common/monitor/squad-run-cut
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
@@ -78,7 +78,7 @@ e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skill
 3ec82272248ce438b489dd36c4f45231b9230f7a5c9f7710d9a9693a1cc8270a  ./common/skills/squad-handoff/references/leader-fix-request.md
 f46737d1d2ebd0b726cc77832b1c66c18c9130555dfcaa4f4064e1a1b46884c0  ./common/skills/squad-handoff/references/leader-pr-ci.md
 bde7e38bbe1c13a48cc7d881eecedbd8e4291b8277ddbcc559f1f28ebab2ba49  ./common/skills/squad-handoff/references/leader-pr-link.md
-30120576c4fb03494ca3eb5a8893935d1c6c09d6bfa612b3bd5ab17189856116  ./common/skills/squad-handoff/references/leader-pr-merge.md
+ae34f173025fa2ae38d150356f5f36ad3a5f4fd30847a052b1b544b7469c5983  ./common/skills/squad-handoff/references/leader-pr-merge.md
 517bbc56c021e3a8514fd29014187d0c8e72549e571361b04688626cffc09e7e  ./common/skills/squad-handoff/references/leader-principal-design.md
 8909ca9d0aff3f650914c286de87786f69259d03ec5c9c8289bfeaaa8e0343a8  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 3f99ecd9e5eef9a4ea227acb2646895ba25adb07c5fe78733d03b2710d0f94df  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -260,7 +260,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 abaca9d5a7838dbb0da8b01b831308d2a08928e72b03496b9b30a77658ba1573  ./tests/fixtures/base-size/baseline.tsv
-769c82d8890b7ad73acf746d4595fd9361ba25313afbb29d7e3391eee878f2d1  ./tests/fixtures/base-size/rule-lines-changed.tsv
+c9d4506ba1d245d140318881a790f31637783ce62b89b6edb85074b5661e30c7  ./tests/fixtures/base-size/rule-lines-changed.tsv
 0dcf1d10fec195e9084e496568872c37cc15d5f1a83ac0df182ac92c6c302daf  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
@@ -882,7 +882,7 @@ b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-
 e067f72d20c9acb6d329b5b2f73323c02f0ce3e4a645af53a0b6e03b9ae8a12b  ./tests/squad-review-next-check-test.sh
 10d6498b30b37bb7ac87c56d83835adbe5c809ce5f834aa2b4334c4e912d89a3  ./tests/squad-review-next-decide-body-test.sh
 ae1006efb594c5abf272c806359d86b15f1c077837dd810dc841083270b000fc  ./tests/squad-review-next-decide-ciwait-fail-test.sh
-972eb9b7adb961924bf2aeacc4bfa5f5be2dfba86a61df0c758fd28dcfd3b5c8  ./tests/squad-review-next-decide-ciwait-test.sh
+1c569cc33cca365dc3ec6d892472118f055ebc3b044b85ba94ac735fc09bf86d  ./tests/squad-review-next-decide-ciwait-test.sh
 6065d4417a9f0242f620221dab7fb78f0fa77a57f97faf5d6b217c3015a5f65b  ./tests/squad-review-next-decide-control-kinds-test.sh
 f8de3f63a9c44f243fce627ccea542dc78472ee62d5b8cf700bae313fd672c84  ./tests/squad-review-next-decide-control-resume-test.sh
 e21cdd644b27257b5c95633ab11872533d39ede300e1595c2a024dcf5b2a93fa  ./tests/squad-review-next-decide-control-test.sh
