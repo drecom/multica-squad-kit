@@ -1381,9 +1381,15 @@ merge_checks() {
 
 # QA の役があり、観点の選び方で QA が選ばれる変更なのに、組に QA の結果がないときは、書かずに終了 3 にする。
 qa_check() {
-	local task=$1 roster=$2 marked=$3 res=$4 pr valid
+	local issue=$1 round=$2 task=$3 roster=$4 marked=$5 res=$6 pr valid line
 	jq -e '.roles.qa' <<<"$roster" >/dev/null || return 0
-	pr=$(pr_of "$task") || stop_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
+	if ! pr=$(pr_of "$task"); then
+		if line=$("$script_dir/squad-pr-watch" link-check "$issue" "$round" 2>/dev/null) \
+			&& [[ $line == '紐付け: 作業先なし pr: '* ]]; then
+			stop_leader "$line"
+		fi
+		stop_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
+	fi
 	valid=$(valid_of "$roster")
 	select_roles "$pr" "$valid" "$marked" || stop_leader "QA が選ばれるかを決められない: ${SELECT_ERROR}"
 	jq -e 'any(.[]; . == "qa")' <<<"$SELECTED" >/dev/null || return 0
@@ -1620,7 +1626,7 @@ decide() {
 		stop_leader "$(jq -r .reason <<<"$res")"
 	fi
 
-	[[ $action != merge ]] || qa_check "$task" "$roster" "$marked" "$res"
+	[[ $action != merge ]] || qa_check "$issue" "$round" "$task" "$roster" "$marked" "$res"
 	pr_checks "$issue" "$round" "$action" "$kind" "$leader" "$roster" "$task" "$res"
 	commit=$(jq -r '.commit // empty' <<<"$res")
 	case $action in

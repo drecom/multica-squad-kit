@@ -100,6 +100,42 @@ expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "QA の役がないのに止まっている: $(<"$test_dir/out")"
 echo 'PASS review-next-decide: QA が選ばれる変更で組に QA の結果がなければ、確認を流さずにリーダーに任せる'
 
+# 作業先が違う場合は link-check を流しても従来の理由で止まる。
+reset
+final_ok
+set_metadata repository other/project
+printf '紐付け: 作業先と違う pr: %s 作業先: other/project\n' "$pr_url" >"$test_dir/link-out"
+run final-1
+expect_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
+expect_calls pr-watch-calls 'link-check test-issue final-1'
+expect_no_calls calls-gh.jsonl
+
+# 作業先なしの判定を report がリーダーへのコメントに載せる。
+reset
+set_merge_roster
+ok_round
+final_round final-1 "$sha" round-1
+jq 'del(.metadata.repository)' "$test_dir/issue.json" >"$test_dir/issue.new"
+mv "$test_dir/issue.new" "$test_dir/issue.json"
+link_line="紐付け: 作業先なし pr: $pr_url"
+printf '%s\n' "$link_line" >"$test_dir/link-out"
+cp "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait.stub"
+cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
+printf 'claude-principal\n' >"$test_dir/report-author"
+printf '確認したコミット: %s\n✅ demo-claude-principal-test: 結果\n設計への指摘: なし\n' "$sha" >"$test_dir/principal-result.md"
+status=0
+(cd "$test_dir" && bash monitor/squad-review-wait report test-issue final-1 principal-result.md) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+expect_status 0
+jq -se --arg reason "次の依頼を決められません: $link_line" '
+	length == 3
+	and (.[2].body | split("\n") | .[0] == "[@DEMO-TEST](mention://squad/squad-test) 返事がそろいました。" and .[1] == $reason)
+	' "$test_dir/posted.jsonl" >/dev/null || fail "リーダーへの知らせが違う: $(<"$test_dir/posted.jsonl")"
+expect_calls pr-watch-calls 'link-check test-issue final-1'
+expect_no_calls calls-gh.jsonl
+expect_no_calls status-calls
+mv "$test_dir/monitor/squad-review-wait.stub" "$test_dir/monitor/squad-review-wait"
+echo 'PASS review-next-decide: QA の役がいる場合も作業先なしの判定で止まり、GitHub を読まずにリーダーへ知らせる'
+
 # ---- 状態と書けないとき。
 reset
 final_ok
