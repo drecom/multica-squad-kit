@@ -150,6 +150,29 @@ def redact(value, reading="", path=(), person=False, id_aliases=None):
     return UUID.sub(lambda match: id_aliases[match.group()], value)
 
 
+def reduce_skill_get(samples):
+    """skill-get の見本は、契約の検証に必要なキーだけにする。
+
+    スキルの設定は書き手が決める。取り込み元の URL・パス・認証情報になりうる値は、型を保った固定値にする。
+    """
+    reduced = []
+    for sample in samples:
+        item = {key: sample[key] for key in ("id", "name", "content_hash") if key in sample}
+        origin = (sample.get("config") or {}).get("origin")
+        item["config"] = {}
+        if isinstance(origin, dict):
+            item["config"]["origin"] = {
+                key: "https://example.invalid/skill-source" if key == "source_url" and isinstance(value, str) else value
+                for key, value in origin.items() if key in ("type", "source_url")}
+        if isinstance(sample.get("files"), list):
+            item["files"] = [
+                {"path": f"references/fixture-{number}.md", "content_hash": file["content_hash"]}
+                if "content_hash" in file else {"path": f"references/fixture-{number}.md"}
+                for number, file in enumerate(sample["files"], 1)]
+        reduced.append(item)
+    return reduced
+
+
 def capture(issue_ids, entries, write_samples, read_samples=None):
     responses = {name: [] for name in entries}
     issues = [command_json(["multica", "issue", "get", issue, "--output", "json"])
@@ -235,6 +258,7 @@ def main():
     aliases = uuid_aliases(fixtures)
     fixtures = {name: redact(value, name, id_aliases=aliases)
                 for name, value in fixtures.items()}
+    fixtures["skill-get"] = reduce_skill_get(fixtures["skill-get"])
     versions = []
     for command in (["multica", "version"], ["gh", "--version"]):
         result = subprocess.run(command, check=True, capture_output=True, text=True)

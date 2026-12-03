@@ -346,6 +346,12 @@ check_skill() {
 		printf '直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、%s でセットアップを流す。\n' "$host_version" >&2
 		return 1
 	fi
+	if [[ $skill_version != "$host_version" ]]; then
+		# 大小で比べると同じになる別のタグ（v1.04.1 と v1.4.1 など）。
+		printf 'squad-preflight: 共通スキル %s のバージョンが、このホストの見張りと別のタグです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
+		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを流す。\n' "$host_version" >&2
+		return 1
+	fi
 	if ! printf '%s\n%s\n' "$record" "$details" | skill_hashes_match "$skill" 2>/dev/null; then
 		printf 'squad-preflight: 共通スキル %s の中身が、バージョン %s のものと合いません（更新の途中か、取り直しに失敗しています）。\n' "$skill" "$host_version" >&2
 		printf '直し方: 共通スキルを更新できる人がセットアップを流している途中なら、終わってから役を動かし直す。流していなければ、更新できる人が %s でセットアップを流し直す。\n' "$host_version" >&2

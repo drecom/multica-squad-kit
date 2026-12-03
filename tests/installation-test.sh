@@ -200,6 +200,17 @@ cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$te
 [[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
 echo 'PASS installation: 共通スキルの更新・飛ばし・戻さなかった結果を ! の行で出し、人がすることを次にすることの先頭に › の行で出す'
 
+# 説明欄だけが違って更新しなかったときは、役が止まらず、待たなくてよい文にする。
+version_screen 'described\tsquad-handoff\tv1.5.0\tv1.5.0\tCreator\n'
+grep -qF '! 共通スキル squad-handoff  説明欄だけが違うので更新していません（v1.5.0、中身は同じです）' "$test_dir/out"
+grep -qF '› 役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）が v1.5.0 でセットアップを流します。待たずに進めて構いません。' "$test_dir/out"
+refute_out() { ! grep -qF "$1" "$test_dir/out"; }
+refute_out '実行の始めで止まります'
+# 印のない squad-preflight を残したときは、役が止まらず、バージョンの比べが行われないと案内する。
+version_screen 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' no 'squad-preflight'
+grep -qF 'このホストでは共通スキルとのバージョンの照合が行われず、役は止まりません。' "$test_dir/out"
+echo 'PASS installation: 説明欄だけの違いは待たせない文で出し、印のない squad-preflight を残したときは比べが行われないと案内する'
+
 # ホストの記録と見張りを置き換えなかったときも出す。同じ行は 1 回だけ出す。
 version_screen 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' yes 'squad-b squad-a'
 cat >"$test_dir/expected" <<'EXPECTED'

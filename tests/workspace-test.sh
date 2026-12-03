@@ -36,6 +36,14 @@ if [[ -f $TEST_DB/fail-second && $(cat "$TEST_DB/fail-second") == "$command_key"
  echo x >>"$TEST_DB/count-${command_key// /-}"
  if [[ $(wc -l <"$TEST_DB/count-${command_key// /-}") -ge 2 ]]; then echo 'intentional CLI failure' >&2; exit 77; fi
 fi
+# fail-nth: 「<コマンド> <n>」のとき、そのコマンドの n 回目だけ失敗する。
+if [[ -f $TEST_DB/fail-nth ]]; then
+ read -r nth_a nth_b nth_n <"$TEST_DB/fail-nth"
+ if [[ "$nth_a $nth_b" == "$command_key" ]]; then
+  echo x >>"$TEST_DB/nth-${command_key// /-}"
+  if [[ $(wc -l <"$TEST_DB/nth-${command_key// /-}") -eq $nth_n ]]; then echo 'intentional CLI failure' >&2; exit 77; fi
+ fi
+fi
 option() { local key=$1; shift; while (($#)); do if [[ $1 == "$key" ]]; then printf '%s\n' "$2"; return; fi; shift; done; return 1; }
 write() { printf '%s\n' "$command_key" >>"$TEST_DB/writes"; }
 replace() { mv "$TEST_DB/new.json" "$1"; }
@@ -148,6 +156,8 @@ if [[ ${TEST_LOCAL:-no} == yes ]]; then
 else prepare_workspace; fi
 RUN
 run() { /bin/bash "$test_dir/run.sh" "$code_root" "$test_dir/package" >"$test_dir/out" 2>"$test_dir/err"; }
+# 禁止した出力があるときに、明示的に失敗させる（単独の ! コマンドは set -e で止まらない）。
+refute() { if "$@"; then echo "FAIL: 禁止した出力がある: $*" >&2; exit 1; fi; }
 deny() { if run; then exit 1; fi; [[ -s $test_dir/err ]]; }
 new_case() {
  export TEST_DB="$test_dir/$1"
@@ -238,7 +248,7 @@ echo 'PASS workspace: 同じ本文でもタグが変われば URL を更新し�
 new_case local-project; old_skill; echo admin >"$TEST_DB/role"
 TEST_LOCAL=yes run
 jq -e '.id=="skill-a" and (.files|length)==2 and all(.files[]; .path!="obsolete.txt")' "$TEST_DB/skill.json" >/dev/null
-! grep -q '^skill refresh\|^skill import' "$TEST_DB/calls"
+refute grep -q '^skill refresh\|^skill import' "$TEST_DB/calls"
 : >"$TEST_DB/writes"
 TEST_LOCAL=yes run
 [[ ! -s $TEST_DB/writes ]]
@@ -347,8 +357,8 @@ deny
 [[ $(jq -c '.config' "$TEST_DB/skill.json") == "$(cat "$TEST_DB/config-before")" ]]
 grep -q '共通スキルの再取得に失敗しました' "$test_dir/err"
 grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
-! grep -q '取り込み元を戻していません' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '取り込み元を戻していません' "$test_dir/err"
+refute grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 取り直しの失敗で中身が古いままなら、取り込み元を戻して止まり、更新したと記録しない'
 
 # 取り直しは通ったが中身が合わないときも、同じく戻す。
@@ -359,7 +369,7 @@ deny
 [[ $(jq -c '.config' "$TEST_DB/skill.json") == "$(cat "$TEST_DB/config-before")" ]]
 grep -q '取得したスキルが原本と一致しません' "$test_dir/err"
 grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 中身の比べに失敗しても、中身が古いままなら取り込み元を戻して止まる'
 
 # 戻す更新も失敗したら、戻せなかったと「取り込み元を戻していません」を出す。
@@ -368,8 +378,36 @@ echo 'skill refresh' >"$TEST_DB/fail"; echo 'skill update' >"$TEST_DB/fail-secon
 deny
 grep -q '取り込み元を戻せませんでした' "$test_dir/err"
 grep -q '取り込み元を戻していません' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 戻す更新が失敗したら、戻せなかったことを出して止まる'
+
+# 取り直しのあとの最初の skill get が失敗しても、中身が古いままなら取り込み元を戻して止まる。
+new_case restore-get; old_skill; echo admin >"$TEST_DB/role"
+jq -c '.config' "$TEST_DB/skill.json" >"$TEST_DB/config-before"
+: >"$TEST_DB/refresh-short"; echo 'skill get 3' >"$TEST_DB/fail-nth"
+deny
+[[ $(jq -c '.config' "$TEST_DB/skill.json") == "$(cat "$TEST_DB/config-before")" ]]
+grep -q '更新後の共通スキルを読めませんでした' "$test_dir/err"
+grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
+refute grep -q '^updated' "$TEST_DB/results"
+echo 'PASS workspace: 取り直しのあとの最初の skill get が失敗しても、中身が古いままなら取り込み元を戻して止まる'
+
+# URL の末尾に改行があるときは、原本のタグの URL とみなさず、新しいタグとして更新を飛ばさない。
+new_case url-newline; old_skill; echo admin >"$TEST_DB/role"
+jq '.config.origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v2.0.0/common/skills/squad-check\n"}' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
+run
+jq -e '.config.origin.source_url|endswith("/v1.0.0/common/skills/squad-check")' "$TEST_DB/skill.json" >/dev/null
+[[ $(results_line updated '' v1.0.0) == 1 ]]
+refute grep -q '^newer' "$TEST_DB/results"
+echo 'PASS workspace: URL の末尾に改行があると新しいタグとみなさず更新する'
+
+# 取り込み元も中身も同じで説明欄だけが違い、更新できない人が流したときは、役が止まらない結果にする。
+new_case described; cp "$test_dir/good-skill.json" "$TEST_DB/skill.json"
+jq '.description="changed description" | .created_by="creator"' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
+run
+[[ $(grep -c "" "$TEST_DB/results") == 1 && $(results_line described v1.0.0 v1.0.0) == 1 ]]
+refute grep -q '^skipped' "$TEST_DB/results"
+echo 'PASS workspace: 説明欄だけが違う場合は、skipped でなく described と記録する'
 
 # 2 つの更新を交互に流す。遅れた側が失敗する前に、もう一方が更新を済ませると、遅れた側は戻さない。
 new_case overlap; old_skill; echo admin >"$TEST_DB/role"
@@ -378,7 +416,7 @@ TEST_KIT_VERSION=v2.0.0 deny
 [[ $(grep -c '^skill update$' "$TEST_DB/writes") == 1 ]]
 jq -e '.config.origin.source_url|contains("/v2.0.0/")' "$TEST_DB/skill.json" >/dev/null
 grep -q '取り込み元を戻していません' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 preflight v2.0.0
 echo 'PASS workspace: 先にもう一方が更新を済ませたら、遅れて失敗した側は戻さず、squad-preflight が 0 で終わる'
 
@@ -389,7 +427,7 @@ cp "$test_dir/good-skill.json" "$TEST_DB/skill.json"
 TEST_KIT_VERSION=v2.0.0 deny
 jq -e '.config.origin.source_url|contains("/v2.0.0/")' "$TEST_DB/skill.json" >/dev/null
 grep -q '取り込み元を戻していません' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 preflight v2.0.0
 echo 'PASS workspace: 前と新しいバージョンの中身が同じでも、遅れて失敗した側は戻さず、squad-preflight が 0 で終わる'
 
@@ -401,7 +439,7 @@ TEST_KIT_VERSION=v2.0.0 deny
 [[ $(grep -c '^skill update$' "$TEST_DB/writes") == 1 ]]
 jq -e '.config.origin.source_url|contains("/v2.0.0/")' "$TEST_DB/skill.json" >/dev/null
 grep -q '取り込み元を戻していません' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 前と新しいバージョンの中身が同じなら、取り直しの失敗でも取り込み元を新しいバージョンのまま残す'
 
 # 最初の読み取りのあと、更新の直前の読み直しまでに新しいバージョンの更新が済むと、更新せず、新しいので戻さなかったと記録する。
@@ -435,7 +473,7 @@ deny
 jq -e '.config.keep=="edited" and .config.added=="by-admin"' "$TEST_DB/skill.json" >/dev/null
 [[ $(jq -c '.config.origin' "$TEST_DB/skill.json") == "$(cat "$TEST_DB/origin-before")" ]]
 grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
-! grep -q '^updated' "$TEST_DB/results"
+refute grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 戻すとき取り込み元だけを前の値にし、別の人が直した設定の項目は変えない'
 
 # 取り込み元がもとからなかったときは、戻すと取り込み元を外す。設定のほかの項目は変えない。
@@ -461,7 +499,7 @@ for changed in "${changed_cases[@]}"; do
  [[ $(grep -c '^skill update$' "$TEST_DB/writes") == 1 ]]
  jq -e "$kept" "$TEST_DB/skill.json" >/dev/null
  grep -q '取り込み元を戻していません' "$test_dir/err"
- ! grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
- ! grep -q '^updated' "$TEST_DB/results"
+ refute grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
+ refute grep -q '^updated' "$TEST_DB/results"
 done
 echo 'PASS workspace: 取り込み元の type か source_url が自分の書いた値と違えば、戻さずに「取り込み元を戻していません」を足す'

@@ -40,12 +40,20 @@ workspace_skill_field() {
 	' "$1"
 }
 
-read_workspace_skill() {
-	remote_skill=$(mc skill get "$1" --with-content --output json) || die "共通スキルを読めませんでした: $skill_name"
+# 読めて形が合うときだけ成功する。失敗のときは、呼ぶ側が止め方を決める。
+workspace_read_skill() {
+	remote_skill=$(mc skill get "$1" --with-content --output json) || return 1
 	jq -e --arg id "$1" --arg name "$skill_name" '
 		.id==$id and .name==$name and (.content|type=="string") and
 		(.files|type=="array" and all(.[]; (.id|type=="string" and length>0) and (.path|type=="string" and length>0) and (.content|type=="string")))
-	' >/dev/null <<<"$remote_skill" || die "共通スキルの応答が不正です: $skill_name"
+	' >/dev/null <<<"$remote_skill" || return 2
+}
+
+read_workspace_skill() {
+	local status=0
+	workspace_read_skill "$1" || status=$?
+	[[ $status -ne 1 ]] || die "共通スキルを読めませんでした: $skill_name"
+	[[ $status -eq 0 ]] || die "共通スキルの応答が不正です: $skill_name"
 }
 
 workspace_skill_same() {
@@ -90,6 +98,10 @@ workspace_can_update() {
 # 手元のキットのファイルの sha256。skill get の content_hash と files[].content_hash と比べる。末尾の改行も含める。
 workspace_file_hash() { shasum -a 256 <"$1" | awk '{print $1}'; }
 
+workspace_local_description() {
+	skill_description=$(workspace_skill_field "$skill_dir/SKILL.md" description)
+}
+
 workspace_kit_hashes() {
 	local file path
 	kit_body_hash=$(workspace_file_hash "$skill_dir/SKILL.md") || die 'スキルのハッシュを計算できません。'
@@ -120,14 +132,14 @@ workspace_remote_version() {
 	jq -r --arg name "$skill_name" '
 		.config.origin as $origin |
 		if ($origin|type)=="object" and $origin.type=="github" and ($origin.source_url|type)=="string"
-		then ($origin.source_url | capture("^https://github\\.com/drecom/multica-squad-kit/tree/(?<version>v[0-9]+\\.[0-9]+\\.[0-9]+)/common/skills/" + $name + "$").version // empty)
+		then ($origin.source_url | capture("\\Ahttps://github\\.com/drecom/multica-squad-kit/tree/(?<version>v[0-9]+\\.[0-9]+\\.[0-9]+)/common/skills/" + $name + "\\z").version // empty)
 		else empty end
 	' <<<"$remote_skill" 2>/dev/null || true
 }
 
 # 完了の表示に渡す結果を、workspace_result_file（呼ぶ側が決める）に 1 行ずつ足す。
-# 形: <結果>\t<スキル>\t<前のバージョン>\t<後のバージョン>\t<更新できる人の名前>。結果は updated / skipped / newer / unchanged。
-# 名前は skipped のときだけ入る。読む側は、空の欄を詰めないよう区切りを \037 に替えて読む（project_version_completion）。
+# 形: <結果>\t<スキル>\t<前のバージョン>\t<後のバージョン>\t<更新できる人の名前>。結果は updated / skipped / described / newer / unchanged。
+# 名前は skipped と described のときだけ入る。読む側は、空の欄を詰めないよう区切りを \037 に替えて読む（project_version_completion）。
 workspace_record() {
 	[[ -n ${workspace_result_file:-} ]] || return 0
 	printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$skill_name" "${2-}" "${3-}" "${4-}" >>"$workspace_result_file" || die '共通スキルの結果を記録できません。'
@@ -178,7 +190,7 @@ sync_common_skills() {
 		[[ -d $skill_dir ]] || continue
 		skill_dir=${skill_dir%/}; skill_name=$(basename "$skill_dir")
 		[[ $skill_name =~ ^squad-[a-z0-9]+(-[a-z0-9]+)*$ && $(workspace_skill_field "$skill_dir/SKILL.md" name) == "$skill_name" ]] || die '共通スキルの名前が不正です。'
-		workspace_local_files
+		workspace_local_description
 		workspace_kit_hashes
 		url="https://github.com/drecom/multica-squad-kit/tree/$target_version/common/skills/$skill_name"
 		matches=$(jq -c --arg name "$skill_name" '[.[] | select(.name==$name)]' <<<"$skills")
@@ -191,7 +203,12 @@ sync_common_skills() {
 			read_workspace_skill "$id"
 			workspace_update_decision && continue
 			if ! workspace_can_update; then
-				workspace_record skipped "$remote_version" "$target_version" "$workspace_creator_name"
+				# 取り込み元も中身も同じで、説明欄だけが違うときは、役は止まらないので別の結果にする。
+				if workspace_common_same && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
+					workspace_record described "$remote_version" "$target_version" "$workspace_creator_name"
+				else
+					workspace_record skipped "$remote_version" "$target_version" "$workspace_creator_name"
+				fi
 				continue
 			fi
 			# 更新できる人かを確認する間に、別のセットアップが更新を済ませることがある。更新の直前に読み直して、同じ判定をもう一度かける。
@@ -202,7 +219,7 @@ sync_common_skills() {
 			config=$(jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}' <<<"$remote_skill")
 			mc skill update "$id" --config "$config" --output json >/dev/null || die 'スキルの取り込み元を更新できませんでした。'
 			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
-			read_workspace_skill "$id"
+			workspace_read_skill "$id" || workspace_update_failed '更新後の共通スキルを読めませんでした。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_record updated "$remote_version" "$target_version"
 			continue

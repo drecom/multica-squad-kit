@@ -39,8 +39,8 @@ write_copy() {
 	rm -rf -- "$1"
 	mkdir -p "$1/references"
 	printf 'body\n' >"$1/SKILL.md"
-	printf 'human\n' >"$1/references/human-ops.md"
-	printf 'diff\n' >"$1/references/leader-design-diff.md"
+	printf 'human\n' >"$1/references/fixture-1.md"
+	printf 'diff\n' >"$1/references/fixture-2.md"
 }
 write_marker() {
 	mkdir -p "$work_dir/.multica"
@@ -48,8 +48,8 @@ write_marker() {
 }
 write_copy "$copy_dir"
 write_marker fixture-agent
-jq --arg body "$(sha256_of "$copy_dir/SKILL.md")" --arg a "$(sha256_of "$copy_dir/references/human-ops.md")" \
-	--arg b "$(sha256_of "$copy_dir/references/leader-design-diff.md")" \
+jq --arg body "$(sha256_of "$copy_dir/SKILL.md")" --arg a "$(sha256_of "$copy_dir/references/fixture-1.md")" \
+	--arg b "$(sha256_of "$copy_dir/references/fixture-2.md")" \
 	'.content_hash = $body | .files[0].content_hash = $a | .files[1].content_hash = $b' \
 	"$test_dir/skill.json" >"$test_dir/skill-copy.json"
 mv "$test_dir/skill-copy.json" "$test_dir/skill.json"
@@ -312,6 +312,16 @@ for host_version in v1.4.2 v1.10.0; do
 done
 echo 'PASS preflight: ホストが新しいときは、共通スキルを更新できる人に案内する'
 
+# 数が同じで書き方だけ違う別のタグ（v1.04.1 と v1.4.1）は、大小では同じでも、ずれとして止める。
+for host_version in v1.04.1 v01.4.1; do
+	write_record "$host_version"
+	run_skill_failure
+	grep -qxF "squad-preflight: 共通スキル squad-handoff のバージョンが、このホストの見張りと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを流す。" "$test_dir/err"
+	assert_not_printed 'そろっています'
+done
+echo 'PASS preflight: 数が同じで書き方だけ違う別のタグは、タグの文字列の違いとして止める'
+
 rm -f "$record"
 run_skill_failure
 grep -qF '見張りのバージョンを読めません（記録がありません）' "$test_dir/err"
@@ -397,9 +407,9 @@ for change in body file extra missing; do
 	restore_copy
 	case $change in
 	body) printf 'changed\n' >"$copy_dir/SKILL.md" ;;
-	file) printf 'changed\n' >"$copy_dir/references/human-ops.md" ;;
+	file) printf 'changed\n' >"$copy_dir/references/fixture-1.md" ;;
 	extra) printf 'extra\n' >"$copy_dir/references/extra.md" ;;
-	missing) rm -- "$copy_dir/references/leader-design-diff.md" ;;
+	missing) rm -- "$copy_dir/references/fixture-2.md" ;;
 	esac
 	run_skill_failure
 	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの見張りのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
@@ -426,9 +436,9 @@ for scene in no-marker other-agent broken-marker both-candidates none-candidate 
 	both-candidates) write_copy "$codex_copy" ;;
 	none-candidate) rm -rf -- "$work_dir/.claude" ;;
 	link-replaces-file)
-		cp "$copy_dir/references/human-ops.md" "$test_dir/other/human-ops.md"
-		rm -- "$copy_dir/references/human-ops.md"
-		ln -s "$test_dir/other/human-ops.md" "$copy_dir/references/human-ops.md" ;;
+		cp "$copy_dir/references/fixture-1.md" "$test_dir/other/fixture-1.md"
+		rm -- "$copy_dir/references/fixture-1.md"
+		ln -s "$test_dir/other/fixture-1.md" "$copy_dir/references/fixture-1.md" ;;
 	link-extra) ln -s "$test_dir/other" "$copy_dir/references/linked" ;;
 	fifo-extra) mkfifo "$copy_dir/references/pipe" ;;
 	link-copy)
