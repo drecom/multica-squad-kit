@@ -59,15 +59,59 @@ expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check tes
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: 指示が「置かない」なら、見張り役が名簿にあっても ci と ci-wait を流さない'
 
-# 見張り役を決められない場合は、表の 2 の紐付けの確認より前に止まる。
+# 見張り役を決められない場合も読み取りが失敗した場合も、紐付けの確認より前に止まる。
+change_agents() {
+	jq "$1" "$test_dir/agents.json" >"$test_dir/agents.new"
+	mv "$test_dir/agents.new" "$test_dir/agents.json"
+}
+
+while IFS=$'\t' read -r expected_status reason filter; do
+	reset
+	set_ci_merge_roster
+	approved_round
+	change_agents "$filter"
+	run final-1
+	case $expected_status in
+	3) expect_leader "$reason" ;;
+	1) expect_failure "$reason" ;;
+	esac
+	expect_nothing_written
+	expect_no_calls pr-watch-calls
+	expect_no_calls head-calls
+done <<'CASES'
+3	CI の見張り役を決められない（リーダーの指示に行がない）	map(if .id == "orchestrator" then .instructions = "" else . end)
+3	CI の見張り役を決められない（値の行と食い違う）	map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)
+3	CI の見張り役を決められない（所有者が合わない）	map(if .id == "ci-monitor" then .owner_id = "other" else . end)
+3	CI の見張り役を決められない（見張り役の名前が合わない）	map(if .id == "ci-monitor" then .name = "other-ci-monitor-test" else . end)
+3	CI の見張り役を決められない（見張り役がアーカイブ済み）	map(if .id == "ci-monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)
+1	CI の見張り役を読めない	map(select(.id != "ci-monitor"))
+1	CI の見張り役を読めない	map(if .id == "ci-monitor" then del(.owner_id) else . end)
+CASES
+echo 'PASS review-next-decide: 見張り役を照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
+
+# 実際の report が終了 1 の理由を知らせ、取得が復旧した同じ回だけでマージの依頼へ進める。
+cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
 reset
 set_ci_merge_roster
-approved_round
-jq 'map(if .id == "orchestrator" then .instructions = "" else . end)' \
-	"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
-run final-1
-reason='CI の見張り役を決められない（リーダーの指示に行がない）'
-expect_leader "$reason"
-[[ $(<"$test_dir/out") == "次の依頼を決められません: $reason" ]] || fail "理由の行が違う: $(<"$test_dir/out")"
+ok_round
+final_round final-1 "$sha" round-1
+cp "$test_dir/agents.json" "$test_dir/agents.valid"
+change_agents 'map(select(.id != "ci-monitor"))'
+echo claude-principal >"$test_dir/report-author"
+printf '確認したコミット: %s\n✅ demo-claude-principal-test: 結果\n設計への指摘: なし\n' "$sha" >"$test_dir/principal-result.md"
+(cd "$test_dir" && bash monitor/squad-review-wait report test-issue trigger principal-result.md)
+jq -se 'length == 3
+	and (.[0].body | contains("\n返事の回: final-1\n"))
+	and (.[2].body | split("\n")[1] == "次の依頼を決められません: CI の見張り役を読めない")
+	and all(.[]; .body | contains("マージの依頼:") | not)' "$test_dir/posted.jsonl" >/dev/null
 expect_no_calls pr-watch-calls
-echo 'PASS review-next-decide: 見張り役を決められなければ、PR を確認せず、コメントや状態の変更も行わずに終了 3 を返す'
+expect_no_calls status-calls
+
+# 結果と知らせは残し、次の実行の投稿だけを検査する。
+mv "$test_dir/agents.valid" "$test_dir/agents.json"
+rm -f "$test_dir/report-author"
+: >"$test_dir/posted.jsonl"
+run final-1
+expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 成功" "${results[@]}")" final-1
+echo 'PASS review-next-decide: 取得失敗の理由を report が知らせ、同じ回で照合できてからマージの依頼に進む'

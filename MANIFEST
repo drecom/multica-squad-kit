@@ -78,9 +78,9 @@ e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845  ./common/skill
 78d360bc5678d9a10369cd500224ac82742011aa32be35c7c293246aba85f590  ./common/skills/squad-handoff/references/leader-design-diff.md
 e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skills/squad-handoff/references/leader-dispatch.md
 3ec82272248ce438b489dd36c4f45231b9230f7a5c9f7710d9a9693a1cc8270a  ./common/skills/squad-handoff/references/leader-fix-request.md
-16a6279c61bdbc9ccac11dcdb6673b37972b7a3c5158f3ce7f869d39f43fed49  ./common/skills/squad-handoff/references/leader-pr-ci.md
+ab72159220c30513eb1ba8788d4d1a8e669d6d7b455ec13ad4a27c90c614fcef  ./common/skills/squad-handoff/references/leader-pr-ci.md
 bde7e38bbe1c13a48cc7d881eecedbd8e4291b8277ddbcc559f1f28ebab2ba49  ./common/skills/squad-handoff/references/leader-pr-link.md
-25607148b24d24251f6e48340c2418b8fa20c3dcd4551365f5a0daed803ebddc  ./common/skills/squad-handoff/references/leader-pr-merge.md
+838a9ad2333d64337131afcc663df3cf6f1bd74fcebdea632cf849fcef3806ab  ./common/skills/squad-handoff/references/leader-pr-merge.md
 517bbc56c021e3a8514fd29014187d0c8e72549e571361b04688626cffc09e7e  ./common/skills/squad-handoff/references/leader-principal-design.md
 8909ca9d0aff3f650914c286de87786f69259d03ec5c9c8289bfeaaa8e0343a8  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 3f99ecd9e5eef9a4ea227acb2646895ba25adb07c5fe78733d03b2710d0f94df  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -89,9 +89,9 @@ d1f714195816700039e9bed107b6db242519a6b301e9dff21bbcebe49429a504  ./common/skill
 b3b45bcb0bc4d95e0eca65002bca779131f03b30bee41da7721483b6e72e65f1  ./common/skills/squad-handoff/references/leader-principal.md
 3e47d75afc88502488128cf4dff904076fd5eea9ac2987aeb0fa41295c7ea15a  ./common/skills/squad-handoff/references/leader-repeat.md
 fad7a356f35d1cc085faf127b89adb8dfbad47a82cccd221e9b1e929fa124d92  ./common/skills/squad-handoff/references/leader-request.md
-b9d84fa9dd9910ac307c2808f3c27a6b05bd877389871b4e68dfb23610705e42  ./common/skills/squad-handoff/references/leader-review-reply.md
+d71727a60df5b5bb2beab137f3a9c6ecd1712a2da9493875638c4651c3a5dcc2  ./common/skills/squad-handoff/references/leader-review-reply.md
 9cdd72ff2d6819b62f4453bfe2d6e4ef3b08be6706abe2a84a1d92cddac05705  ./common/skills/squad-handoff/references/leader-review-request.md
-f1e2c3e1c45a0ff9e8b1900a96bde29851c0358139760160edd20865bdda083a  ./common/skills/squad-handoff/references/leader-review-stuck.md
+e00893e6d47cf1bc325e817b853d1aab8fc47e6d6233ec79365d6494fd4f987c  ./common/skills/squad-handoff/references/leader-review-stuck.md
 d619eaa49215380d56021a229ac243a469cecaf7d806fac367d296c230730f87  ./common/skills/squad-handoff/references/leader-run-cut.md
 f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skills/squad-handoff/references/leader-run-status.md
 d11dd099e02c328c567f4f8516145824d39c8eec43c51aa8ccd7ed858542910d  ./common/skills/squad-handoff/references/leader-run-stop.md
@@ -1311,7 +1311,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 7c6d1bac87169228057251b80bb5fac742ada3dc0d1f9697df470827ea4c1124  ./tests/add-78-criteria-check.py
 e6a3a01144b1cb8b86297b59f795c5b5b35ce4aaafc112c378a271d8af0fb88d  ./tests/add-78-criteria-table.tsv
 a6a37cb4964c9ba78ab60274f128624d1d6482c9619b00941f1036e7f1017461  ./tests/add-78-criteria-test.sh
-a51321f37e35e014266996934af71e1e1019305db65527ab3414aa35d85524c5  ./tests/agent-templates-test.sh
+32dcb1411b21484db4f51c3790bb8c5d69657a46292ad126a6e1bccb37976329  ./tests/agent-templates-test.sh
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh
@@ -1986,7 +1986,7 @@ d5c4500213e7f5649f4e547c00a66e1f088f7ce77bb38ec4e858944e168065ff  ./tests/squad-
 b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-review-next-arg-limit-test.sh
 e067f72d20c9acb6d329b5b2f73323c02f0ce3e4a645af53a0b6e03b9ae8a12b  ./tests/squad-review-next-check-test.sh
 10d6498b30b37bb7ac87c56d83835adbe5c809ce5f834aa2b4334c4e912d89a3  ./tests/squad-review-next-decide-body-test.sh
-8d12f7ffa5ee0015a613dbf1928316a858ecb40f6c38910dd6242614371c9753  ./tests/squad-review-next-decide-ci-monitor-test.sh
+a7609d0e322ed6fddeb148d2b79959fe27e7531113d0d36e35ee69aea49186bc  ./tests/squad-review-next-decide-ci-monitor-test.sh
 7a27d6087c06647be22d56be3ea624156287e1fa5e6f0a7600a503150fcc38c7  ./tests/squad-review-next-decide-ciwait-fail-test.sh
 1c569cc33cca365dc3ec6d892472118f055ebc3b044b85ba94ac735fc09bf86d  ./tests/squad-review-next-decide-ciwait-test.sh
 6065d4417a9f0242f620221dab7fb78f0fa77a57f97faf5d6b217c3015a5f65b  ./tests/squad-review-next-decide-control-kinds-test.sh

@@ -1058,11 +1058,11 @@ echo 'PASS templates: 短い道に重要のマークがあるときの理由の�
 ci_monitor_row=$(awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
 	inside && /^#/ {exit}
-	inside && /^\| `CI の見張り役を決められない` \|/ {count++; monitor_line = NR; row = $0}
+	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR; row = $0}
 	inside && /^\| `紐付け:`、CI、`コンフリクト:` の行 \|/ {ci_line = NR}
 	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1; print row}
 ' "$stuck_ref") || {
-	echo 'FAIL templates: 理由の表の「CI の見張り役を決められない」の行は CI の行より上に 1 つ置く' >&2
+	echo 'FAIL templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
 	exit 1
 }
 [[ $ci_monitor_row == *'`squad-pr-watch` の `ci`・`ci-now`・`ci-wait` を流さず'* &&
@@ -1070,7 +1070,7 @@ ci_monitor_row=$(awk '
 	echo 'FAIL templates: 見張り役を決められない場合は CI を確認せず、人間にセットアップの流し直しを頼む' >&2
 	exit 1
 }
-echo 'PASS templates: CI の見張り役を決められないときは、CI の行より上の専用の行で扱う'
+echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
 # 要件を決める役があるときは、同意の行がなければ `道: 短い` を書かない。ないときは、リーダーが 4 つの基準で決める。
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
