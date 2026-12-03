@@ -136,9 +136,20 @@ for command in ci conflicts; do
 	assert_jq -s 'all(.[]; .[0:3] != ["issue", "wakeup", "list"] and .[0:3] != ["issue", "wakeup", "create"] and .[0:3] != ["issue", "wakeup", "delete"])' "$test_dir/calls.jsonl"
 	[[ $(metadata_writes) == 0 ]]
 done
-no_repository_task
-(cd "$test_dir" && bash "$script" ci-wait-clear test-issue) >"$test_dir/output"
 echo 'PASS 登録: 作業先なしでは ci・conflicts が入口で終了 1 になり、規則の一覧を読まず、作らず消さない'
+
+no_repository_task
+jq '.metadata += {ci_wait_rule: "ci-wait-rule", ci_wait_head: "abcdef0123456789", ci_wait_since: 10000}' \
+	"$test_dir/task.json" >"$test_dir/changed.json"
+mv "$test_dir/changed.json" "$test_dir/task.json"
+wait_rule=$(ci_rule ci-wait-rule orchestrator once checks_finished true null)
+jq --argjson rule "$wait_rule" '. + [$rule + {instruction: "CI の待ちの規則で起きました。"}]' \
+	"$test_dir/rules.json" >"$test_dir/changed.json"
+mv "$test_dir/changed.json" "$test_dir/rules.json"
+check_output '' ci-wait-clear test-issue
+[[ $(deleted_ids) == ci-wait-rule && ! -s $test_dir/gh-calls.jsonl ]]
+assert_jq '.metadata | has("ci_wait_rule") or has("ci_wait_head") or has("ci_wait_since") | not' "$test_dir/task.json"
+echo 'PASS ci-wait-clear: 作業先なしでも待ちの規則だけを削除し、3 つの待ちの鍵を消す'
 
 # conflicts-check: 今の head と mergeable を読み、値と head の 1 行を必ず出す。
 # gh・sleep・date を差し替え、実際には待たない。gh は決めた順に応答を返し、最後の応答は繰り返す。

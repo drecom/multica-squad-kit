@@ -869,7 +869,7 @@ a53926705482f308ff7c6cf87e9082f118b9f8db888936ae852164ebd1e2b9f7  ./tests/squad-
 e46247d6197139fbe84cba85e0caad4238f00e46a9c440d5f7d29b2a186b138a  ./tests/squad-pr-watch-ci-wait-unreadable-test.sh
 b6cd3811b54b9435587906e2d55af283d33d6fa715235b85c99c6da7b4a9e3cd  ./tests/squad-pr-watch-link-retry-mark-test.sh
 262ce1f32911dfe8d90cf5d1b201dfae073e55c9116050f4dc6edd5341702f1e  ./tests/squad-pr-watch-link-retry-test.sh
-de83376abfaa18b4dab3943da11317ef499e9a7563d0f7a2ba127fe1717a79fd  ./tests/squad-pr-watch-register-test.sh
+e2bb1a89ae28c4fb74867ac0bc583b4e3b21a8cc8ee4e8b66febbb956fdcb87b  ./tests/squad-pr-watch-register-test.sh
 d03307c835395edd171720795d15cdb68cfefbadefe709474c4a1970bbf5dee1  ./tests/squad-pr-watch-unlinked-check-test.sh
 f9a7a6a410035e8dc3e42db5065cb5b1a8356265eb8b13a7ce725c669e1614b7  ./tests/squad-pr-watch-unlinked-concurrent-test.sh
 1dade5837512bc205fb4278d145e9316d47c4ca469029c4c9cc8a9e6a7fd47a0  ./tests/squad-pr-watch-unlinked-register-pre-release-test.sh
