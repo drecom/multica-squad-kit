@@ -57,7 +57,7 @@ cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/
 2a153109264b5e4852ae07b7f910df23caab2190011587651ad034f05554cf33  ./common/monitor/squad-pr-link
 10881d18f9f30807e7221ad1972e26a2376f2bc19f62e2781a909152861840c5  ./common/monitor/squad-pr-link-lib
 5d2ecc79a53474937129cd53764432712b679f61b71c42241c55cc1145c91fa6  ./common/monitor/squad-pr-watch
-65d6359550fbbebd96c8259ceb1e5613e780c20ac29a312a036fdf8a325d5db6  ./common/monitor/squad-preflight
+f7d34c7cfe379d85395543dd2c46eb6d40f9d4b422d0c7c7e32fe91c819c4e2f  ./common/monitor/squad-preflight
 60dce0778dc0a8d85f4d09bf97c112f096cc6ef5731ef6edd97b8b11efc41a25  ./common/monitor/squad-review-next
 8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
 637050a7e02f134fb23ee2bf1c0b475d4c5863d8e3777f238b2b1c247c6bf331  ./common/monitor/squad-run-cut
@@ -183,7 +183,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 6ef7a440933200a5e6fd437ba225c83da9dd743ff4d54e1351ac9d876def77af  ./lib/workspace.sh
-1f7442118ace7cffb7d4b030d74019054d99376ec391feb4e8860b0c471e55af  ./manual.md
+f765b71207360f6107ddf6e97c3150c67e71ad20018c61ad1813ee712ffc96a2  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -882,7 +882,7 @@ f9a7a6a410035e8dc3e42db5065cb5b1a8356265eb8b13a7ce725c669e1614b7  ./tests/squad-
 a61bd9ed8b77884497109e1db8617677c2a01bffe765aaf5b34241dd6483d91e  ./tests/squad-pr-watch-unlinked-register-test.sh
 98150fef08c7ba2298a4d5772c9f92fa16aceb68d8f7affbc96410ad3560cb4b  ./tests/squad-pr-watch-unlinked-test.sh
 25fa7dbe883e37779570301693203b6e1ba1e0d90a5585d25624c78123a704eb  ./tests/squad-pr-watch-url-test.sh
-ef51c5df87bca910626d2fc41de6ce55543d0e8278f8fc360e839fba455a7f60  ./tests/squad-preflight-test.sh
+9b9e0b92b7f5234b5d3873d77c8e0e9a62e2fc224fff9399ad5b5fe675ac219a  ./tests/squad-preflight-test.sh
 b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-review-next-arg-limit-test.sh
 e067f72d20c9acb6d329b5b2f73323c02f0ce3e4a645af53a0b6e03b9ae8a12b  ./tests/squad-review-next-check-test.sh
 10d6498b30b37bb7ac87c56d83835adbe5c809ce5f834aa2b4334c4e912d89a3  ./tests/squad-review-next-decide-body-test.sh
@@ -973,7 +973,7 @@ e45a4621e54abb773ee81a439afc0ba097ffcf13bf6d80b5941d98389f34e571  ./tests/vm-wsl
 3eb59398bcf631fc810a77156482bc58633e3b79299b5a735f8d75001ac6c48b  ./tests/webhook-gh.py
 ab3bc7237ea426a9f1d56d978004adec93d8cf0f32227692a6cbe8632ee5ed29  ./tests/webhooks-test.sh
 ba292bd01434b627bea7ed9676e400549cc2da69b4a433862347cc88e6b7d2fc  ./tests/workflow-rules-test.sh
-c0fa17ce744a51848e772bf1f3763449275f05b351a0cdb9a28cdab552711607  ./tests/workspace-test.sh
+e650f964ad95bfdc033ab7590c6a9cd4eedac3a75738847c5c71c275c887a6a0  ./tests/workspace-test.sh
 193dfc94eb18a0f28b7ac6e4456c3fefba9da60c7fbc21bd03b57ec30e164076  ./vm/guest/provision.sh
 c5e2f652e378cb98bf025ed45445b569ef6359820d1a061862d50d0a9a293ae3  ./vm/guest/record-server
 189b4dc2de09439bb1c8950dc7021065c9080278f84dd471fce2dda75dfc68fd  ./vm/guest/start-daemon

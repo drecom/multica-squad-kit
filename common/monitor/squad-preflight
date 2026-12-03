@@ -224,6 +224,102 @@ skill_hashes_match() {
 		| ($host | sort_by(.key)) == ($remote | sort_by(.key))' >/dev/null
 }
 
+# この実行の作業ディレクトリから、配られた共通スキルの写しを探して sha256 を読む。
+# 写しは Claude の .claude/skills か Codex の codex-home/skills のどちらか 1 つだけにある。
+# 見つけられないとき、写しにシンボリックリンクや普通のファイルでないものがあるときは found を false にする。
+read_delivered_copy() {
+	python3 -I - "$1" <<'PY'
+import hashlib
+import json
+import os
+import stat
+import sys
+
+
+def work_directory(agent_id):
+    try:
+        directory = os.getcwd()
+    except OSError:
+        return None
+    while True:
+        marker = os.path.join(directory, ".multica", "daemon_task_context.json")
+        if os.path.isfile(marker):
+            try:
+                with open(marker, "rb") as context:
+                    return directory if json.load(context).get("agent_id") == agent_id else None
+            except (OSError, ValueError, AttributeError):
+                return None
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return None
+        directory = parent
+
+
+def is_directory(path):
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_hashes(root, name):
+    hashes = {}
+    pending = [""]
+    while pending:
+        relative = pending.pop()
+        with os.scandir(os.path.join(root, relative)) as entries:
+            for entry in entries:
+                path = os.path.join(relative, entry.name)
+                mode = entry.stat(follow_symlinks=False).st_mode
+                if stat.S_ISDIR(mode):
+                    pending.append(path)
+                    continue
+                if not stat.S_ISREG(mode):
+                    return None
+                fd = os.open(os.path.join(root, path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as handle:
+                    if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                        return None
+                    hashes[name + "/" + path.replace(os.sep, "/")] = hashlib.sha256(handle.read()).hexdigest()
+    return hashes
+
+
+def read_copy(name):
+    directory = work_directory(os.environ.get("MULTICA_AGENT_ID", ""))
+    if directory is None:
+        return None
+    candidates = [path for path in (
+        os.path.join(directory, ".claude", "skills", name),
+        os.path.join(os.path.dirname(directory), "codex-home", "skills", name),
+    ) if is_directory(path)]
+    if len(candidates) != 1:
+        return None
+    try:
+        return read_hashes(candidates[0], name)
+    except OSError:
+        return None
+
+
+hashes = read_copy(sys.argv[1])
+print(json.dumps({"found": False} if hashes is None else {"found": True, "hashes": hashes}))
+PY
+}
+
+check_delivered_copy() {
+	local skill=$1 record=$2 copy
+	if ! copy=$(read_delivered_copy "$skill" 2>/dev/null) || ! jq -e '.found == true' >/dev/null 2>&1 <<<"$copy"; then
+		printf 'squad-preflight: この実行に配られた共通スキル %s を見つけられません。\n' "$skill" >&2
+		echo '直し方: 実行の作業ディレクトリの中で呼んだかを確認する。中で呼んでも出るときは、この出力を原本を変える人に知らせる。' >&2
+		return 1
+	fi
+	if ! printf '%s\n%s\n' "$record" "$copy" | jq -es --arg prefix "$skill/" '
+		(.[0].hashes | to_entries | map(select(.key | startswith($prefix))) | sort_by(.key)) == (.[1].hashes | to_entries | sort_by(.key))' >/dev/null 2>&1; then
+		printf 'squad-preflight: この実行に配られた共通スキル %s の中身が、このホストの見張りのバージョン %s のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。\n' "$skill" "$(jq -r '.version' <<<"$record")" >&2
+		echo '直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。' >&2
+		return 1
+	fi
+}
+
 check_skill() {
 	local skill=$1 id=$2 record=$3 details host_version skill_version reason
 	host_version=$(jq -r '.version' <<<"$record")
@@ -255,6 +351,7 @@ check_skill() {
 		printf '直し方: 共通スキルを更新できる人がセットアップを流している途中なら、終わってから役を動かし直す。流していなければ、更新できる人が %s でセットアップを流し直す。\n' "$host_version" >&2
 		return 1
 	fi
+	check_delivered_copy "$skill" "$record" || return 1
 	printf 'squad-preflight: 見張りと共通スキル %s のバージョンがそろっています（%s）。\n' "$skill" "$host_version"
 }
 

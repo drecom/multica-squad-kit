@@ -31,6 +31,28 @@ skill_version=v1.4.1
 skill_url="https://github.com/drecom/multica-squad-kit/tree/$skill_version/common/skills/squad-handoff"
 jq --arg url "$skill_url" '.[0] | .config.origin.source_url = $url | .files |= .[:2]' \
 	"$root/tests/fixtures/cli/skill-get.json" >"$test_dir/skill.json"
+# 実行に配られた写し。記録とサーバーの応答のハッシュは、この写しのファイルから作る。
+work_dir="$test_dir/work/workdir"
+copy_dir="$work_dir/.claude/skills/squad-handoff"
+sha256_of() { python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
+write_copy() {
+	rm -rf -- "$1"
+	mkdir -p "$1/references"
+	printf 'body\n' >"$1/SKILL.md"
+	printf 'human\n' >"$1/references/human-ops.md"
+	printf 'diff\n' >"$1/references/leader-design-diff.md"
+}
+write_marker() {
+	mkdir -p "$work_dir/.multica"
+	printf '{"managed_by":"multica-daemon-task","agent_id":"%s","issue_id":"fixture-issue"}\n' "$1" >"$work_dir/.multica/daemon_task_context.json"
+}
+write_copy "$copy_dir"
+write_marker fixture-agent
+jq --arg body "$(sha256_of "$copy_dir/SKILL.md")" --arg a "$(sha256_of "$copy_dir/references/human-ops.md")" \
+	--arg b "$(sha256_of "$copy_dir/references/leader-design-diff.md")" \
+	'.content_hash = $body | .files[0].content_hash = $a | .files[1].content_hash = $b' \
+	"$test_dir/skill.json" >"$test_dir/skill-copy.json"
+mv "$test_dir/skill-copy.json" "$test_dir/skill.json"
 jq --arg id "$skill_id" '.[0] | .skills[0] as $sample | .skills = [
 	($sample | .id = "other-skill" | .name = "unrelated"),
 	($sample | .id = $id | .name = "squad-handoff")]' \
@@ -107,6 +129,9 @@ agent_home="$test_dir/installed"
 mkdir -p "$agent_home/bin"
 host_cli_library
 cp "$agent_home/bin/squad-cli-lib" "$guard_bin/squad-cli-lib"
+
+# 作業ディレクトリの中で流す。写しは今のディレクトリから親へたどって探す。
+cd "$work_dir"
 
 run_preflight() {
 	local expected=$1 test_path=$2 status=0
@@ -340,6 +365,87 @@ for expression in \
 	assert_not_printed 'references/' "$body_hash" "$file_hash"
 done
 echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集まり、欄の欠落を照合する'
+
+# --- 実行に配られた写し ---
+cp "$test_dir/skill.json" "$skill_response"
+write_record "$skill_version"
+codex_home="$test_dir/work/codex-home"
+codex_copy="$codex_home/skills/squad-handoff"
+restore_copy() {
+	rm -rf -- "$work_dir/.claude" "$codex_home" "$test_dir/work/outside"
+	write_copy "$copy_dir"
+	write_marker fixture-agent
+}
+
+# 写しが Claude の置き場にあっても、Codex の置き場にあっても、記録と同じなら通る。作業ディレクトリの下から呼んでもよい。
+run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
+grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+[[ ! -s $test_dir/err ]]
+rm -rf -- "$work_dir/.claude"
+write_copy "$codex_copy"
+run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
+grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+[[ ! -s $test_dir/err ]]
+restore_copy
+mkdir -p "$work_dir/multica-squad-kit/lib"
+(cd "$work_dir/multica-squad-kit/lib" && run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue)
+[[ ! -s $test_dir/err ]]
+echo 'PASS preflight: 写しが Claude と Codex のどちらの置き場にあっても、記録と同じなら 0 で終わる'
+
+# サーバーの中身と記録が同じで、写しだけが違うとき、写しが合わない案内で止まる。
+for change in body file extra missing; do
+	restore_copy
+	case $change in
+	body) printf 'changed\n' >"$copy_dir/SKILL.md" ;;
+	file) printf 'changed\n' >"$copy_dir/references/human-ops.md" ;;
+	extra) printf 'extra\n' >"$copy_dir/references/extra.md" ;;
+	missing) rm -- "$copy_dir/references/leader-design-diff.md" ;;
+	esac
+	run_skill_failure
+	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの見張りのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
+直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。" ]]
+	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/' 'extra.md'
+	jq -se 'any(.[]; .[0] == "skill")' "$test_dir/calls.jsonl" >/dev/null
+done
+restore_copy
+echo 'PASS preflight: サーバーの中身が記録と同じで、写しのファイルが違う・多い・少ないと、写しが合わない案内で 1 で終わる'
+
+# 作業ディレクトリが見つからない、写しの候補が 1 つでない、写しにシンボリックリンクなどがあるとき、写しを見つけられない。
+assert_copy_not_found() {
+	run_skill_failure "$@"
+	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff を見つけられません。
+直し方: 実行の作業ディレクトリの中で呼んだかを確認する。中で呼んでも出るときは、この出力を原本を変える人に知らせる。" ]]
+	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/'
+}
+for scene in no-marker other-agent broken-marker both-candidates none-candidate link-replaces-file link-extra fifo-extra link-copy outside; do
+	restore_copy
+	case $scene in
+	no-marker) rm -- "$work_dir/.multica/daemon_task_context.json" ;;
+	other-agent) write_marker other-agent ;;
+	broken-marker) printf 'not json\n' >"$work_dir/.multica/daemon_task_context.json" ;;
+	both-candidates) write_copy "$codex_copy" ;;
+	none-candidate) rm -rf -- "$work_dir/.claude" ;;
+	link-replaces-file)
+		cp "$copy_dir/references/human-ops.md" "$test_dir/other/human-ops.md"
+		rm -- "$copy_dir/references/human-ops.md"
+		ln -s "$test_dir/other/human-ops.md" "$copy_dir/references/human-ops.md" ;;
+	link-extra) ln -s "$test_dir/other" "$copy_dir/references/linked" ;;
+	fifo-extra) mkfifo "$copy_dir/references/pipe" ;;
+	link-copy)
+		mv "$copy_dir" "$test_dir/work/real-copy"
+		ln -s "$test_dir/work/real-copy" "$copy_dir" ;;
+	outside) ;;
+	esac
+	if [[ $scene == outside ]]; then
+		(cd "$test_dir/other" && assert_copy_not_found)
+	else
+		assert_copy_not_found
+	fi
+	rm -rf -- "$test_dir/work/real-copy"
+done
+restore_copy
+run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
+echo 'PASS preflight: 作業ディレクトリの印がない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
 
 assert_origin_failure() {
 	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。

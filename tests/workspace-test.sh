@@ -265,9 +265,17 @@ write_pf_record() {
   done
  } >"$test_dir/pf-guard/kit-version"
 }
+# 実行に配られた写しは、キットのファイルと同じ中身で、作業ディレクトリの .claude/skills に置く。
+write_pf_work() {
+ rm -rf "$test_dir/pf-work"
+ mkdir -p "$test_dir/pf-work/.multica" "$test_dir/pf-work/.claude/skills"
+ printf '{"managed_by":"multica-daemon-task","agent_id":"fixture-agent"}\n' >"$test_dir/pf-work/.multica/daemon_task_context.json"
+ cp -R "$TEST_SKILL_DIR" "$test_dir/pf-work/.claude/skills/squad-handoff"
+}
 preflight() {
  write_pf_record "$1"
- PF_DIR=$test_dir PF_PATH=$PATH MULTICA_AGENT_ID=fixture-agent PATH="$test_dir/pf-guard:$test_dir/pf-tools" "$test_dir/pf-guard/squad-preflight" --skill squad-handoff >"$test_dir/pf-out" 2>&1 || { cat "$test_dir/pf-out" >&8; return 1; }
+ write_pf_work
+ (cd "$test_dir/pf-work" && PF_DIR=$test_dir PF_PATH=$PATH MULTICA_AGENT_ID=fixture-agent PATH="$test_dir/pf-guard:$test_dir/pf-tools" "$test_dir/pf-guard/squad-preflight" --skill squad-handoff >"$test_dir/pf-out" 2>&1) || { cat "$test_dir/pf-out" >&8; return 1; }
 }
 results_line() { grep -c "^$1"$'\t'"squad-check"$'\t'"$2"$'\t'"$3"$'\t'"[^"$'\t'"]*\$" "$TEST_DB/results"; }
 
