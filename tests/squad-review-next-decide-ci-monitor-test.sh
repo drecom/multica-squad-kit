@@ -31,12 +31,24 @@ reset
 set_ci_merge_roster
 jq -e 'all(.[]; .member_id != "ci-monitor")' "$test_dir/members.json" >/dev/null
 approved_round
-ci_line="CI ${sha}: 成功"
+ci_line="CI $(tr '[:lower:]' '[:upper:]' <<<"$sha"): 成功"
 printf '%s\n' "$ci_line" >"$test_dir/ciwait-out"
 run final-1
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$ci_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: スクワッドの外の見張り役で CI を待ち、ci-wait の行をそのままマージの依頼に添える'
+
+# head の照合のあとで push が入ると、ci-wait は別の head の結果を返す。
+for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認（待つ上限の 2 時間を超えた）'; do
+	reset
+	set_ci_merge_roster
+	approved_round
+	printf 'CI %s: %s\n' "$old" "$ci_state" >"$test_dir/ciwait-out"
+	run final-1
+	expect_leader "CI の結果の head（${old}）が照合した PR の head（${sha}）と違う"
+	expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1'
+done
+echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 
 # 指示が「置かない」なら、手でメンバーに足された見張り役も使わない。
 reset

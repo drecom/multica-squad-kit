@@ -1295,7 +1295,7 @@ ci_wait_record() {
 # マージの前の CI（見張り役がある構成）。見張りを入れて `squad-pr-watch ci-wait` を流し、行で分ける。
 # 進むなら、置き場所に合わせて CI_LEAD_LINE か CI_LINES に行を入れる。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
 ci_wait_step() {
-	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
+	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state ci_head
 	"$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
 	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} 2>/dev/null) || status=$?
 	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
@@ -1320,6 +1320,13 @@ ci_wait_step() {
 		;;
 	*) dfail "CI の待ちの行を読めない: ${line}" ;;
 	esac
+	# ここに進むのはマージの依頼に添える行だけ。CI が照合のあとに別の head を読んだら依頼を止める。
+	if [[ $line == 'CI '* ]]; then
+		ci_head=${line#CI }
+		ci_head=${ci_head%%:*}
+		jq -en --arg ci "$ci_head" --arg head "$MERGE_HEAD" '($ci | ascii_downcase) == ($head | ascii_downcase)' >/dev/null ||
+			stop_leader "CI の結果の head（${ci_head}）が照合した PR の head（${MERGE_HEAD}）と違う。PR の今の head を確認し直す"
+	fi
 }
 
 # マージの依頼の確認の 2〜5（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
