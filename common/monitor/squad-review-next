@@ -1587,6 +1587,7 @@ pick_role() {
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
 	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local ci_monitor ci_monitor_status=0
 	local -a ids=()
 	mkdir -p tmp
 	work=$(mktemp -d tmp/review-next-decide.XXXXXX) || dfail '作業のディレクトリを作れない'
@@ -1624,6 +1625,16 @@ decide() {
 	fi
 
 	[[ $action != merge ]] || qa_check "$task" "$roster" "$marked" "$res"
+	# 見張り役はスクワッドの外にいる。表の 2〜4 が使う CI の見張り役はリーダーの指示で決める。
+	ci_monitor=$(squad_cli_read_ci_monitor "$SQUAD") || ci_monitor_status=$?
+	case $ci_monitor_status in
+	0) ;;
+	3) stop_leader "$ci_monitor" ;;
+	*) dfail 'CI の見張り役を読めない' ;;
+	esac
+	roster=$(jq -c --arg id "$ci_monitor" '
+		if $id == "" then del(.roles["ci-monitor"]) else .roles["ci-monitor"] = {id: $id} end' <<<"$roster") \
+		|| dfail '名簿の CI の見張り役を置き換えられない'
 	pr_checks "$issue" "$round" "$action" "$kind" "$leader" "$roster" "$task" "$res"
 	commit=$(jq -r '.commit // empty' <<<"$res")
 	case $action in

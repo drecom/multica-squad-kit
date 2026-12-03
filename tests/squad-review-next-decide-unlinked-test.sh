@@ -44,7 +44,7 @@ run round-1
 expect_leader 'CI の見張りを入れられない'
 # マージの手順で見張りの役がいれば、その場の確認（ci-now）は流さず、見張りを入れて ci-wait で CI を待つ。
 reset
-set_roster orchestrator code-reviewer qa ci-monitor
+set_roster --ci-monitor orchestrator code-reviewer qa
 ok_round
 unlinked
 run round-1

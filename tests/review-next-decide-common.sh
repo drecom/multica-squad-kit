@@ -174,12 +174,19 @@ fixture label-list | jq '. as $base | [
 	$base + {id: "label-imp", name: "重要", resource_type: "issue"},
 	$base + {id: "label-dev", name: "開発", resource_type: "issue"}
 ]' >"$test_dir/labels.json"
-agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer ci-monitor)
-agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
+agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer)
+agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
-fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + .]' >"$test_dir/agents.base.json"
-set_roster() {
+fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
+set_roster() { # [--ci-monitor] メンバーの ID...。見張り役はリーダーの指示にだけ置く。
+	local instructions='CI の見張りは置かない。'
+	if [[ ${1-} == --ci-monitor ]]; then
+		instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
+		shift
+	fi
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
+	jq --arg instructions "$instructions" 'map(if .id == "orchestrator" then .instructions = $instructions else . end)' \
+		"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
 }
 set_designer_model() {
 	jq --arg model "$1" 'map(if .id == "designer" then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
@@ -267,7 +274,7 @@ reset() {
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
-	set_roster orchestrator "${agent_roles[@]}"
+	set_roster --ci-monitor orchestrator "${agent_roles[@]}"
 	set_issue_labels label-dev
 	n=0
 }
@@ -276,13 +283,13 @@ set_changed_files() { # ファイル名...
 	rm -f "${test_dir:?}/files-fail"
 	fixture gh-pr-files | jq --args '. as $base | [$ARGS.positional[] | $base + {filename: ., status: "modified"}]' -- "$@" >"$test_dir/files.json"
 }
-# マージの依頼まで進める構成。CI の見張り役がいない名簿にする（ある構成は set_ci_merge_roster）。
+# マージの依頼まで進める構成。見張り役は既定で置かない。
 set_merge_roster() {
-	set_roster orchestrator code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer
+	set_roster ${1+"$1"} orchestrator "${agent_roles[@]}"
 }
-# マージの依頼まで進める構成で、CI の見張り役がいる名簿にする。CI は squad-pr-watch ci-wait で待つ。
+# マージの依頼まで進める構成で、CI の見張り役を置く。CI は squad-pr-watch ci-wait で待つ。
 set_ci_merge_roster() {
-	set_roster orchestrator code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer ci-monitor
+	set_merge_roster --ci-monitor
 }
 run() { # 回の ID
 	status=0
