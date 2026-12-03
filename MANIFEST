@@ -42,6 +42,7 @@ eb9dba5ad568cb5fab5709113a77670941a0f1284df3eeb39399732e314b6e11  ./common/agent
 6107ea614be059d3a92bf67ad73a50a0e03dd3c0c334e46b94629eafbdf3568e  ./common/guard/gh
 b8a475b0195505a111faa460b9966acac8b9d47661b9780bb76899792dcf36a0  ./common/guard/git-credential
 47cf6b49c6527f70d7e0b0ad4c6eb318b893e90e561bc9bf2fe55900e8551f4f  ./common/guard/git-ssh
+77fd23ffd2fc95db05a0f4996d1b485d02c639296cd1b65637e930a342af52ad  ./common/guard/multica
 15799b1ff7222641e44809664065d2b1b583d3d066db424d6a73f0cf67005106  ./common/guard/pre-push
 b0d340d145f7fb575c71b6e2b9be94171da0b5a0bb1366d3f52d4c9041f57ed6  ./common/guard/pre-tool-use
 a7487c494142c06aa5fae66cdeec654bb56499530cc5376e346a698e37f37749  ./common/guard/session-end
@@ -111,7 +112,7 @@ ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-q
 b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
-3532b6f55c58ee1dc7d99dcad9b7a993b92dc0d84f5a54ff32fdcb7491d0fb12  ./docs/ci-scope-list.tsv
+467e95f0d1955337b740f92c21d203a216c0b145298c9035467ee35f144fa06d  ./docs/ci-scope-list.tsv
 2cb2a05dcebf15a671d493b21e0abc296dc505fe546a996fa980a017a801812e  ./docs/ci-scope.md
 59583d60a2e259a8721988d9edc42b200d5664515485b707638bcd2415d4b3a2  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
@@ -749,6 +750,7 @@ d20154ec662766fbfae4421b68a391a5635c5d917b41fe236af0449c96008cc9  ./tests/metric
 13065711c3fe594a47b438addeedd3dd64b149f284a6b9061c37bdd2b41d8c20  ./tests/metrics-collect-check.py
 d05d5cb2d1e4df4cfe808af12a97c1b7bd638eed6acf0530b11e91c456cfabca  ./tests/metrics-traces-check.py
 f8014ad9d68401e6a9ac46ce260a7e721f76aab2f659f97db355b4b191667d07  ./tests/multica-fixture.py
+d28ddf3f7927a4f5a14028c97873629c658be285cd8a1cf321362100b8262f52  ./tests/multica-guard-test.sh
 85313cbcfef9373a7b4484fa11ecdce8538d2c02a6d1c8eacc28d74a7439ec91  ./tests/pr-link-no-integration-test.sh
 654318a4474fc3b187faf87d4870b0c626bdec4af2f7b7603f501b5d9c8a9335  ./tests/pr-link-procedure-check.py
 c750525140ae1ec6e31dc51b43a88c9a47ec66d1532c3edc0cc39a2738d6a02c  ./tests/pr-link-procedure-table.tsv
@@ -959,7 +961,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 f56a90d9e00d7ea6106dbea59c241a9afc9637c8d36cb541c5f4c3950fe760aa  ./tests/test-runner-test.sh
-b74e5f786d2ded15101d8984e887bb4d98a13618fa894721072027226eed98e4  ./tests/test-weights
+f7fb4b82d2b0b9f18d7cec82d78a50f619949594f791ad27ef67ecf8d4be27e9  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py

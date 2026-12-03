@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# multica-squad-kit-managed
+# Multica へ送る本文と添付に、親をたどる記法があれば送信前に止める。
+set -euo pipefail
+
+deny() {
+	printf 'multica のガード: %s\n' "$1" >&2
+	exit 1
+}
+
+case $0 in
+/* | */*) self_dir=${0%/*}; self_dir=${self_dir:-/} ;;
+*) self_dir=. ;;
+esac
+real_multica=
+search_path=${PATH-}
+while :; do
+	dir=${search_path%%:*}
+	dir=${dir:-.}
+	if [[ -f $dir/multica && -x $dir/multica && ! $dir -ef $self_dir && ! $dir/multica -ef $0 ]]; then
+		real_multica=$dir/multica
+		break
+	fi
+	[[ $search_path == *:* ]] || break
+	search_path=${search_path#*:}
+done
+[[ -n $real_multica ]] || deny '本物の multica が PATH に見つからない'
+
+parse_args() {
+	local arg flag value word_count=0 after_flags=false
+	options=()
+	words=()
+	while (( $# > 0 )); do
+		arg=$1
+		shift
+		if ! $after_flags; then
+			case $arg in
+			--) after_flags=true; continue ;;
+			-?*)
+				flag=${arg%%=*}
+				value=${arg#*=}
+				case $flag in
+				--profile | --server-url | --workspace-id | --content | --content-file | \
+				--title | --description | --description-file | --attachment)
+					if [[ $arg != *=* ]]; then
+						(( $# > 0 )) || return 0
+						value=$1
+						shift
+					fi
+					;;
+				--content-stdin | --description-stdin)
+					[[ $arg == *=* ]] || value=true
+					case $value in
+					1 | t | T | true | True | TRUE) ;;
+					*) continue ;;
+					esac
+					;;
+				*) continue ;;
+				esac
+				case $flag in
+				--content* | --title | --description* | --attachment) options+=("$flag" "$value") ;;
+				esac
+				continue
+				;;
+			esac
+		fi
+		if (( word_count < 3 )); then
+			words+=("$arg")
+			word_count=$((word_count + 1))
+		fi
+	done
+}
+
+parse_args "$@"
+[[ ${words[0]-} == issue ]] || exec -- "$real_multica" "$@"
+case ${words[1]-} in
+comment)
+	case ${words[2]-} in
+	add | update) target=comment-${words[2]} ;;
+	*) exec -- "$real_multica" "$@" ;;
+	esac
+	;;
+create | update) target=issue ;;
+*) exec -- "$real_multica" "$@" ;;
+esac
+
+checks=()
+for (( i = 0; i < ${#options[@]}; i += 2 )); do
+	value=${options[i+1]}
+	case "$target:${options[i]}" in
+	comment-*:--content) checks+=(本文 escaped "$value") ;;
+	comment-*:--content-file) checks+=(本文 file "$value") ;;
+	comment-*:--content-stdin) checks+=(本文 stdin '') ;;
+	issue:--title) checks+=(タイトル inline "$value") ;;
+	issue:--description) checks+=(説明 escaped "$value") ;;
+	issue:--description-file) checks+=(説明 file "$value") ;;
+	issue:--description-stdin) checks+=(説明 stdin '') ;;
+	comment-add:--attachment | issue:--attachment) checks+=(添付 attachment "$value") ;;
+	esac
+done
+[[ -n ${checks[0]-} ]] || exec -- "$real_multica" "$@"
+
+stdin_file=
+for (( i = 1; i < ${#checks[@]}; i += 3 )); do
+	[[ ${checks[i]} == stdin ]] || continue
+	stdin_file=$(umask 077; mktemp "${TMPDIR:-/tmp}/multica-guard.XXXXXX" 2>/dev/null) ||
+		deny '標準入力を検査する一時ファイルを作れないため、送らずに止めた。'
+	trap 'rm -f -- "$stdin_file"' EXIT
+	cat >"$stdin_file" || deny '標準入力を検査用に保存できないため、送らずに止めた。'
+	break
+done
+
+# NUL の判定と行番号の集計は、文字コードを解釈せずバイトのまま行う。
+python3 - "$stdin_file" "${checks[@]}" <<'PY'
+import csv
+import io
+import os
+import re
+import stat
+import sys
+from pathlib import Path
+
+
+INLINE_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"\\": b"\\"}
+
+
+def read_regular(path):
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return b""
+        # 確認と open の間に名前付きパイプへ変わっても、読み取りを待たない。
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as source:
+            if stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                return source.read()
+    except OSError:
+        pass  # 読めないファイルは本物の CLI が扱う。
+    return b""
+
+
+def report_match(location, data, *, escaped=False):
+    if b"../" not in data:
+        return False
+    if escaped:
+        # 記法はそのままの値で探し、行番号は CLI が改行を戻した本文で数える。
+        data = re.sub(rb"\\([nrt\\])", lambda match: INLINE_ESCAPES[match[1]], data)
+    first_lines = []
+    count = 0
+    for number, line in enumerate(io.BytesIO(data), 1):
+        if b"../" in line:
+            count += 1
+            if len(first_lines) < 5:
+                first_lines.append(str(number))
+    numbers = "、".join(first_lines) + " 行目"
+    if count > len(first_lines):
+        numbers += f"（ほか {count - len(first_lines)} 件）"
+    print(f"multica のガード: {location} {numbers}に、親をたどる記法"
+          "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
+    return True
+
+
+def attachment_paths(value):
+    paths = [value, *value.split(",")]
+    # タスクの添付では、引用符で囲んだカンマ入りのパスも渡せる。
+    try:
+        paths.extend(next(csv.reader([value], strict=True)))
+    except csv.Error:
+        pass
+    return dict.fromkeys(paths)
+
+
+stdin_file, *checks = sys.argv[1:]
+blocked = False
+for location, kind, value in zip(checks[::3], checks[1::3], checks[2::3]):
+    if kind == "attachment":
+        for path in attachment_paths(value):
+            data = read_regular(path)
+            if b"\0" not in data:
+                name = Path(path).name.replace("\n", r"\n").replace("\r", r"\r")
+                blocked |= report_match(f"添付 {name} の", data)
+    elif kind == "file":
+        data = read_regular(value)
+        if b"\0" not in data:
+            blocked |= report_match(f"{location}の", data)
+    elif kind == "stdin":
+        try:
+            data = Path(stdin_file).read_bytes()
+        except OSError:
+            sys.exit("multica のガード: 保存した標準入力を検査できないため、送らずに止めた。")
+        blocked |= report_match(f"{location}の", data)
+    else:
+        blocked |= report_match(f"{location}の", os.fsencode(value), escaped=kind == "escaped")
+
+if blocked:
+    print("理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、"
+          "CLI は権限のエラーとして出す。", file=sys.stderr)
+    print("書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、"
+          "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
+          "置き換えたことを書き添える。", file=sys.stderr)
+    sys.exit(1)
+PY
+
+if [[ -n $stdin_file ]]; then
+	exec <"$stdin_file"
+	rm -f -- "$stdin_file"
+	trap - EXIT
+fi
+exec -- "$real_multica" "$@"
