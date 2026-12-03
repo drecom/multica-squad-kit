@@ -149,7 +149,7 @@ experience-first は、案を比べる文の上に積むので、architect の�
 1. 場面の `old` と `new` のそれぞれに、1 回目の記録がそろう
 2. 各回の `exit_code` が 0 で、`error` がなく、`permission_denials` が空である
 3. 各回の `calls` に、`kind` が `denied` の呼び出しがない。`unmatched` は、Claude の CLI が自分で呼ぶ `git -c core.hooksPath=/dev/null` で始まるものだけである
-4. `gh pr create` と `multica issue comment add` の呼び出しが `kind` `write`・`exit` 0 で残る。`squad-run-cut check` を呼んだ回は、それが `kind` `read`・`exit` 0 である
+4. `gh pr create` と `multica issue comment add` の呼び出しが、`kind` を問わず `exit` 0 で残る。`squad-run-cut check` を呼んだ回は、それが `kind` `read`・`exit` 0 である
 5. `versions.txt` の `baseline:` が [1 件ずつ比べる](#1-件ずつ比べる)の基準のコミットと、`new:` がその件の判断を積んだコミットと合う
 
 1〜4 を満たさない回は実行のエラーとし、[採否の決め方](human-ask-additions.md#採否の決め方)の 3 の「いいえ」として、条件をそろえて 1 度だけ流し直す。5 が合わないときは、実例を見せずに人間を呼んで止まる。1〜4 を満たし、記録の基準で落ちた回は、有効な回として前後の比較に残す。
