@@ -309,13 +309,16 @@ PR の作業先（repository）がありません。
 | `tests/squad-pr-watch-ci-test.sh` | 作業先なしの `watch` で GitHub を読まず、4 行の知らせを 1 回だけ書き、CI の規則を残して 0 で終えること。2 回目は重ねず、作業先が書かれると CI を確認して印を消すこと |
 | `tests/squad-pr-watch-ci-test.sh`（終わったタスク） | 作業先なしで、終了か取消のタスクの `watch` は知らせず、GitHub を読まずに `CI: タスクが終わっているので見ない` の行を出すこと |
 | `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
-| `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること。同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること |
+| `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること |
+| `tests/squad-pr-watch-notice-record-test.sh`（新規） | 同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること。`unlinked-check-test` から分けたもので、確認することは変えない |
 | `tests/pr-watch-test-lib.sh` | 指定した操作と鍵の metadata だけを失敗させる差し替えと、書いたコメントに ID・時刻・作者を付ける差し替えを足す。作業先なしのタスクと起点のコメントを用意する共通の準備を足す |
 | `tests/squad-pr-watch-ci-test.sh`（印の時刻） | 印が起点の ID と時刻になり、2 回目の `watch` が起点の 1 マイクロ秒前の `--since` で 1 回だけコメントを読むこと。`ci_watch_thread` がないとき、`ci-check` と `ci-held` が作業先なしの文を出して 1 で終えること |
-| `tests/squad-pr-watch-unlinked-check-test.sh`（印の時刻と読み直し） | ID が同じで時刻が違うコメントを起点とせず、知らせを書くこと。ID だけの印では `--since` を付けずに読み、今のとおり知らせ済みを判定すること |
-| `tests/squad-pr-watch-unlinked-check-test.sh`（規則とスレッド） | 知らせのあとに復旧して入れ直した規則を古い確認が消さず、復旧を挟む 2 つの確認で古い印が戻らないこと。`ci_watch_thread` がないとき、作業先なしの文を出すこと |
+| `tests/squad-pr-watch-notice-record-test.sh`（印の時刻） | ID が同じで時刻が違うコメントを起点とせず、知らせを書くこと。ID だけの印では `--since` を付けずに読み、今のとおり知らせ済みを判定すること |
+| `tests/squad-pr-watch-unlinked-check-test.sh`（スレッド） | `ci_watch_thread` がないとき、作業先なしの文を出すこと |
+| `tests/squad-pr-watch-no-repository-race-test.sh`（新規） | 知らせのあとに復旧して入れ直した規則を古い確認が消さず、復旧を挟む 2 つの確認で古い印が戻らないこと。`unlinked-check-test` から分けたもの |
 | `tests/squad-pr-watch-url-test.sh`（印の時刻） | `link-check` で消す印の期待を、ID と時刻の形にする |
-| `tests/pr-watch-test-lib.sh`（読み直しの差し替え） | コメントの一覧の `--since` を時刻で絞る。コメントの投稿と一覧のあとに処理を挟む差し替えと、消えた規則を消すと 4 で終える差し替えを足す |
+| `tests/pr-watch-test-lib.sh`（読み直しの差し替え） | コメントの一覧の `--since` を時刻で絞る。コメントの投稿と一覧・規則の一覧・印の書き込みの前後に処理を挟む差し替えと、消えた規則を消すと 4 で終える差し替えを足す |
+| `tests/test-weights` | 分けた 2 本のテストを、手元の macOS で測った秒数で足す |
 | `tests/pr-watch-test-lib.sh`（仮の時刻） | 書いたコメントの仮の時刻を、10 件以上でも分へ繰り上げた正しい時刻にする。`tests/squad-pr-watch-unlinked-check-test.sh` で、10 件目の時刻が分をまたぐことを確認する |
 | `tests/pr-watch-fixture.py` | 実機の採取との鍵の照合から、印の鍵を外す。印は CLI の固定の欄ではなく、この機能が保存する値なので |
 | `tests/squad-pr-watch-register-test.sh` | 作業先なしで `ci` と `conflicts` を呼ぶと、標準エラーに理由の文を出して 1 で終え、規則の一覧の読み・削除・作成と GitHub の呼び出しがないこと。`ci-wait-clear` は今のまま消すこと |
