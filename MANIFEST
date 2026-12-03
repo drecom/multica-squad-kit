@@ -182,7 +182,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 7e8c5ba04e0ad1129e49c072a9164b09cc32f1726635c1be025a91b99ae5ae5d  ./lib/ui.sh
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
-50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
+ef4a08c716b5dc13def18e5b29d1d54c145b0cce11d8f98d69e0a5ace5adc0cd  ./lib/workspace.sh
 4c7a0efbc1034ae80be76f8ebdea3107d8ab2324123657a4ec9cbfa162b2f7ef  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
@@ -968,7 +968,7 @@ e45a4621e54abb773ee81a439afc0ba097ffcf13bf6d80b5941d98389f34e571  ./tests/vm-wsl
 3eb59398bcf631fc810a77156482bc58633e3b79299b5a735f8d75001ac6c48b  ./tests/webhook-gh.py
 ab3bc7237ea426a9f1d56d978004adec93d8cf0f32227692a6cbe8632ee5ed29  ./tests/webhooks-test.sh
 ba292bd01434b627bea7ed9676e400549cc2da69b4a433862347cc88e6b7d2fc  ./tests/workflow-rules-test.sh
-6083bca4bd8d29e62cde3c66ac773afc4691ebcc83146cbd3b3e2734dced4ef8  ./tests/workspace-test.sh
+6e868f9d5b135303cf1fca507f7f6239a0c407d4d1ea7be9ebf02a5d683255cf  ./tests/workspace-test.sh
 193dfc94eb18a0f28b7ac6e4456c3fefba9da60c7fbc21bd03b57ec30e164076  ./vm/guest/provision.sh
 c5e2f652e378cb98bf025ed45445b569ef6359820d1a061862d50d0a9a293ae3  ./vm/guest/record-server
 189b4dc2de09439bb1c8950dc7021065c9080278f84dd471fce2dda75dfc68fd  ./vm/guest/start-daemon
