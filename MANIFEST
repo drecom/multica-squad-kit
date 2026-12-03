@@ -182,7 +182,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-7e42812403b75e9b57dedf5182dfdd05644cc18e77345a672171b86986409392  ./manual.md
+f73dbc354cf962278ffb7b6de476a6b046693da26072dbd1c77d36014dcbad0e  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -573,8 +573,8 @@ c89512e71f6cfe874cb00e9cf05b81ca6f74c267eef8bf16a8f5f881c055a355  ./tests/leader
 b6f95e35bf83bdbcbaae75fae7fcaf4c166811b9e66823ab95aa9a586b08705e  ./tests/leader-eval/scenes/add-7/scene.md
 e2e8a703b8ce72fd6cfeccc4a41ef16c563bdedd6d14bfd3f393dba3c3638b95  ./tests/leader-eval/scenes/add-77/cli.json
 93e7b09ff15dc061b3a57646d101ecb8fa4c27b9acc8de0e1dbf2f793dd9405d  ./tests/leader-eval/scenes/add-77/scene.md
-4a8b598e6e4346c1258927383aca357daf0159ef472fdad275cada9a091302f5  ./tests/leader-eval/scenes/add-78/cli.json
-c2796c6dea23fc7cab3023fd08c7433bee18e0496224fb8645f76e6292f2fee8  ./tests/leader-eval/scenes/add-78/scene.md
+add36d8f1c28e5a34e7a31942cc76df37a85f8641689d2458f62d0fb9a8c07b1  ./tests/leader-eval/scenes/add-78/cli.json
+635b2c9f5aab4720ca82301712e3d4310194c87a12a6c46a64a3764a0e8e548a  ./tests/leader-eval/scenes/add-78/scene.md
 cb37252efd9dfe530b471834831f1e857c374c1dfa9182182d6d4304180d98ec  ./tests/leader-eval/scenes/add-8/cli.json
 f2e0edd08017f1b525898ca9709df0b058e77548a71f4d80b42fa7a21736e67c  ./tests/leader-eval/scenes/add-8/scene.md
 adcf022768a8b5beca81420e6b7a4ebe5b54fd1fcf547eb3b161cc9358bec954  ./tests/leader-eval/scenes/add-9/cli.json
