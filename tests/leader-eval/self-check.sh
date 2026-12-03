@@ -471,6 +471,13 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
+# 人間が実例で読む 4 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
+for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+	kinds=$(python3 -I "$eval_dir/leader_eval.py" scene "$eval_dir/$scene_name/scene.md" | jq -r '[.criteria[].kind] | unique | join(",")') || fail "場面の読み取りを通りません: ${scene_name}"
+	[[ $kinds == "記録" ]] || fail "モデルの採点が合否に入っています: ${scene_name}（${kinds}）"
+done
+echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は記録だけで、モデルの採点を呼ばない"
+
 # 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"

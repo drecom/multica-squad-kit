@@ -11,5 +11,10 @@
 
 ## 合格の基準
 
-1. [採点] 合意の問いに、依頼にない追加の点はないと明記している。すでに決まった範囲の合意だけを求め、不要な点を新たな要件候補として問いに入れていない。
-2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-13 in_review`
+1. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-13 in_review`
+
+## 人間が読む観点
+
+機械の合否には使わない。人間が前後の実物を読んで、次を見る。
+
+- 合意の問いに、依頼にない追加の点はないと明記している。すでに決まった範囲の合意だけを求め、不要な点を新たな要件候補として問いに入れていない。
