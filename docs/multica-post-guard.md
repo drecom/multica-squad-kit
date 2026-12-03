@@ -144,6 +144,8 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 | `common/skills/squad-handoff/SKILL.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
 | `common/skills/squad-handoff/references/verify-draft.md`・`common/agents/ci-monitor.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
 | `manual.md` | 「ガードのために新しく止まる場合」の表の行、「ガードの戻し方」の `bin/multica`、「ガードと古いバージョンの混在」の行。[互換性と影響を受ける利用者](#互換性と影響を受ける利用者)のとおり |
+| `docs/multica-post-guard.md`・`docs/README.md` | この設計の文書と、索引の行。設計の PR で足した |
+| `MANIFEST` | 変えたファイルに合わせて、`scripts/manifest.sh` で生成し直す |
 
 ## 文書と指示の変更
 
