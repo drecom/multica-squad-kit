@@ -72,7 +72,8 @@ for invalid in foreign control shape no-repository bad-repository; do
 		status=0
 		(cd "$test_dir" && bash "$script" ci-wait test-issue orchestrator trigger-comment) >"$test_dir/output" 2>"$test_dir/error" || status=$?
 		case $invalid in
-		foreign | no-repository | bad-repository) expected='PR の URL が作業先と違う' ;;
+		foreign | bad-repository) expected='PR の URL が作業先と違う' ;;
+		no-repository) expected='metadata に repository（作業先）がない' ;;
 		*) expected='PR の URL が不正' ;;
 		esac
 		[[ $status == 1 && ! -s $test_dir/output && $(<"$test_dir/error") == "$expected" ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }

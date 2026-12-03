@@ -173,9 +173,12 @@ if value is not None and value != "":
         source = metadata.get("repository")
         valid_source = (isinstance(source, str) and repository_pattern.fullmatch(source)
                         and source.split("/")[1] not in (".", ".."))
-        if not valid_source or source.casefold() != "/".join(url.split("/")[3:5]).casefold():
+        if source is None or source == "":
+            state, reason = "no-repository", "metadata に repository（作業先）がない"
+            line = f"紐付け: 作業先なし pr: {url}"
+        elif not valid_source or source.casefold() != "/".join(url.split("/")[3:5]).casefold():
             state, reason = "foreign", "PR の URL が作業先と違う"
-            source = source if valid_source else ("なし" if source is None or source == "" else "不正")
+            source = source if valid_source else "不正"
             line = f"紐付け: 作業先と違う pr: {url} 作業先: {source}"
         else:
             state, reason, line = "valid", "", ""

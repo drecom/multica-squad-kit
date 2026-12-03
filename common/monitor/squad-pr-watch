@@ -135,7 +135,7 @@ link_check() {
 		return 0
 	fi
 	case $(jq -r .state <<<"$data") in
-	foreign | invalid) jq -r .line <<<"$data"; return 0 ;;
+	foreign | invalid | no-repository) jq -r .line <<<"$data"; return 0 ;;
 	esac
 	pr_url=$(jq -r '.url | if . == "" then "不明" else . end' <<<"$data")
 	if ! prs=$(squad_cli_read issue-pull-requests "$issue"); then
@@ -230,10 +230,21 @@ link_check() {
 	printf '%s\n' "$line"
 }
 
+# 作業先なしのとき、理由を標準エラーに出して 0 を返す。規則を入れる前に呼び、GitHub も規則の一覧も読まずに止める。
+no_repository_stop() {
+	local data
+	data=$(pr_url_data "$1" 2>/dev/null) || return 1
+	[[ $(jq -r .state <<<"$data") == no-repository ]] || return 1
+	jq -r .reason <<<"$data" >&2
+}
+
 conflicts() {
-	local issue=$1 leader=${2-} rules ids id instruction response
+	local issue=$1 leader=${2-} rules ids id instruction response task
 	local -a target=()
 	[[ -z $leader ]] || target=(--agent-id "$leader")
+	# 作業先がないタスクには、GitHub を読む規則を入れない。ほかの状態は今のまま入れる。
+	task=$(squad_cli_read issue-get "$issue")
+	if no_repository_stop "$task"; then return 1; fi
 	# CI など、ほかの条件の規則は残す。無効になった古い規則も消してから入れ直す。
 	rules=$(squad_cli_read issue-wakeups "$issue")
 	ids=$(jq -r '.[] | select(.condition.type == "pull_request" and .condition.event == "conflicts") | .id' <<<"$rules")
@@ -344,6 +355,9 @@ conflicts_check() {
 ci() {
 	local issue=$1 monitor=$2 trigger=$3 id rules paused old old_id instruction task thread status response
 	id=$monitor
+	# 作業先がないタスクには、規則を消さず、入れない。ほかの状態は今のまま入れる。
+	task=$(squad_cli_read issue-get "$issue")
+	if no_repository_stop "$task"; then return 1; fi
 	rules=$(squad_cli_read issue-wakeups "$issue" | jq --arg id "$id" '
 		[.[] | select(.agent_id == $id and .mode == "continuous"
 			and .condition.type == "pull_request" and .condition.event == "checks_finished")]')
@@ -357,7 +371,6 @@ ci() {
 		return 0
 	fi
 	# 規則を消して入れ直しても、タスクごとの同じ記録のスレッドに続ける。
-	task=$(squad_cli_read issue-get "$issue")
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -n $thread ]]; then
 		if multica issue comment list "$issue" --thread "$thread" --tail 0 --compact --output json >/dev/null; then
@@ -759,7 +772,7 @@ unlinked_check() {
 	esac
 	data=$(pr_url_data "$task")
 	case $(jq -r .state <<<"$data") in
-	foreign | invalid)
+	foreign | invalid | no-repository)
 		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。'
 		return 0 ;;
 	absent) echo 'metadata に pr_url がない' >&2; return 1 ;;
@@ -782,7 +795,7 @@ unlinked_check() {
 	'紐付け: 食い違い '*)
 		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" '紐付けの食い違いを検出しました。'
 		return 0 ;;
-	'紐付け: 作業先と違う '* | '紐付け: 不正な pr_url '*)
+	'紐付け: 作業先と違う '* | '紐付け: 作業先なし '* | '紐付け: 不正な pr_url '*)
 		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" 'PR の URL を確認できませんでした。'
 		return 0 ;;
 	esac
