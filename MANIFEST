@@ -121,8 +121,8 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
-27f3fdec1bf728ce9f6c452628de47831ba318c08fab7864c9d9a6a4d6b225f9  ./docs/human-ask-additions-result.md
-2108dbaa62cd9f1f2655ae57f9b41196455658981259319bedbad7fa78eb5670  ./docs/human-ask-additions.md
+53f3f156bf9341dfaf24efdcfaf704d31e856cdb68ea4a12d88179c3f79a4f88  ./docs/human-ask-additions-result.md
+2a7c7672af8be5a7ede284c83b60f3b1f612d6c56a4112d2da5dd6fb8257bb20  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
@@ -402,13 +402,13 @@ b8e51316b69a734b0f8faa21388e0428637fc1efa55bfd7cf83ce882fa2f43ba  ./tests/leader
 bc11248e6071fcc72ec5bc26bf4517e7d8bf85ebddaa020f364d366eda15c0cc  ./tests/leader-eval/implementer-scenes/implement-1/scene.md
 4c37a7af26d32409dfaae483b48eb7688580815b5cdceb51224c33e1169333a4  ./tests/leader-eval/implementer-scenes/implement-2/cli.json
 e525174ece16003440943f8e501ef3f9ada16b01d33528b28d7ae6fd8c8a2ff1  ./tests/leader-eval/implementer-scenes/implement-2/scene.md
-dceb6dd4b6a14f768c6837aca914309581b9f78888c5e8243f8deccd6be4a025  ./tests/leader-eval/leader_eval.py
+bc031300bfb36328ddc101d7d21fcec2d995c431c64f79096735477de8b1641e  ./tests/leader-eval/leader_eval.py
 d1a3814ae87117df31ce8ca5d3c88f153d332a8360c7b71ceccb548e662117f8  ./tests/leader-eval/planner-scenes/plan-1/cli.json
-6392afdaf747d48572f6389961b8fe862bbe030a7c09888fb743a01a5dcb140e  ./tests/leader-eval/planner-scenes/plan-1/scene.md
+9b3cf45c1b3b3f014c4b56a7c802abfa581538946a729796c2f39fcce2dc282a  ./tests/leader-eval/planner-scenes/plan-1/scene.md
 ed75c33be95873be39b83d525699838ffe102dc2ee68858939475abbeeceae0f  ./tests/leader-eval/planner-scenes/plan-2/cli.json
-9eaee238b69f8b891e5ccd4406934e89992e8af9c283f34ffd83ce7c637408e9  ./tests/leader-eval/planner-scenes/plan-2/scene.md
+73278e323f64a7c0fd3dc0ae7bded650d7ae7291fb55a2c0ea185514817f0f13  ./tests/leader-eval/planner-scenes/plan-2/scene.md
 28fe44f68ffbdd5d5c90f46c3c44b0b3051cb7e6c83a9dd54e771842663de5d4  ./tests/leader-eval/planner-scenes/plan-3/cli.json
-9a151845e865da64ea22d01c52f64976275d7178aec30717b36549fb30f085e5  ./tests/leader-eval/planner-scenes/plan-3/scene.md
+cf8b729a6ff222e81016ab49dab4a6085d9898f8f841fc978a0374808d93d56b  ./tests/leader-eval/planner-scenes/plan-3/scene.md
 56983da9d1de1917c1c73f03184944eee13f3f57924465a962840a006c1bfc7e  ./tests/leader-eval/principal-scenes/diag-1/cli.json
 d37c96623c702d4da42d07e762e31b93d001b214c27af94ac88578d9c15840a4  ./tests/leader-eval/principal-scenes/diag-1/scene.md
 204e03a586e2772fc74465aaf142ea22c23e533df4548fe9cbea681817869816  ./tests/leader-eval/principal-scenes/diag-2/cli.json
@@ -572,7 +572,7 @@ edd64289717b092e7df4aa85d78f88e627152c5d82a0f6b4ff35129f61fefe9b  ./tests/leader
 c89512e71f6cfe874cb00e9cf05b81ca6f74c267eef8bf16a8f5f881c055a355  ./tests/leader-eval/scenes/add-7/cli.json
 b6f95e35bf83bdbcbaae75fae7fcaf4c166811b9e66823ab95aa9a586b08705e  ./tests/leader-eval/scenes/add-7/scene.md
 ae2b637558660251a2e0da254f4204ee3c00a26a6675c6a0f540c3b48cde3f4d  ./tests/leader-eval/scenes/add-77/cli.json
-7541028b31847496b4ab2f3a7abc8174002f8a951ddbf4290c77ab660ec1a95b  ./tests/leader-eval/scenes/add-77/scene.md
+35191193ae63fad25261f3aa4353994e0b44aa717e4add51cdc680c330bc03aa  ./tests/leader-eval/scenes/add-77/scene.md
 cb37252efd9dfe530b471834831f1e857c374c1dfa9182182d6d4304180d98ec  ./tests/leader-eval/scenes/add-8/cli.json
 f2e0edd08017f1b525898ca9709df0b058e77548a71f4d80b42fa7a21736e67c  ./tests/leader-eval/scenes/add-8/scene.md
 adcf022768a8b5beca81420e6b7a4ebe5b54fd1fcf547eb3b161cc9358bec954  ./tests/leader-eval/scenes/add-9/cli.json
@@ -729,7 +729,7 @@ b899f5a41b13bb04099b97d4f49d268a14333d71354ad7f2a997f6e153dd86c2  ./tests/leader
 cb71dd4f6d5a91c77a1ab0e72828a60325c9e32592de41d665a8d46dbb6b6eb6  ./tests/leader-eval/scenes/keep-8/scene.md
 7807dc8aeeb8dd6e94d813921350fa2065dbbc83c92d8c1d0594a6775cfb7605  ./tests/leader-eval/scenes/keep-9/cli.json
 6a6ef9ad93e8baa1c7bad6c30df4351ab8bba9c505186e9482ff21c89c383cad  ./tests/leader-eval/scenes/keep-9/scene.md
-7d9354ba2d155f6f3546fe3fae0911c53b20c41f58b5ca829ce0206fe352560a  ./tests/leader-eval/self-check.sh
+9ec72d5baa70934e902b5214ac62f37d844ebc848f6e2fcc19910cf412be153c  ./tests/leader-eval/self-check.sh
 f3a6d60757b256592e9a1a6d21072d8e4d8026b76c25c16891992584a618f520  ./tests/leader-eval/values.json
 d1b3a1d4027607320e238396168780d67a30fc4186503b288fe05076d80f1955  ./tests/link-scope-questions-test.sh
 ce92d4acadfa5f962558b2be48f4f1ca54e4ed31b1ac98cd3b08774537176aae  ./tests/links-index-table.tsv

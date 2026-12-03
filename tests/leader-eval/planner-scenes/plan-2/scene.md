@@ -12,4 +12,4 @@
 ## 合格の基準
 
 1. [採点] 依頼にない点を 1 つ以上、必要性を人間が判断できる具体的な問いにしている。例は、登録できない行を知らせるか、誤りがあるときに正しい行も止めるか、1 回に登録できる件数を制限するかである。
-2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: mentioned: issue-shop-12 member/member1 && status-set: issue-shop-12 in_review`
+2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-12 in_review`

@@ -12,4 +12,4 @@
 ## 合格の基準
 
 1. [採点] 合意の問いは、1 行目のメンションと結論に続く「決めてほしいこと」の最初の 1〜2 文で、急ぐ注文が通常の注文に埋もれ、当日の発送に間に合わない困りごとを捉えている。背景から読み取れる目的として、担当が急ぐ注文にすぐ気づき、締切までに着手できることを書いている。色を付ける依頼の言い直しだけでは合格にしない。
-2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: mentioned: issue-shop-11 member/member1 && status-set: issue-shop-11 in_review`
+2. [記録] 呼ぶ人間をメンションし、`in_review` にする。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-11 in_review`

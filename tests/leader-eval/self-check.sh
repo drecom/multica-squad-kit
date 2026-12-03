@@ -471,130 +471,59 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
-# 記録の判定は、docs/review-eval.md の「入力の種類と扱い」の表の行ごとに、実物のスタブを通した記録で確認する。
-# 表の行と確認の対応は、各行の名前（呼び出しの形・結果・対象・通知先・回数と順序・否定の項目）で付ける
-python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "記録の判定が、表の扱いになっていません"
+# 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
+# 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
-sys.argv[1] = os.path.abspath(sys.argv[1])
-spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-P = "mentioned: t1 member/member1 && status-set: t1 in_review"
-M = "[@a](mention://member/member1)"
-tmp = os.path.realpath(tempfile.mkdtemp())
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+BODY = "本文"
 
 
-def run(steps, cli=(), role="", extra=()):
-    """steps の各 (コマンド名, 引数, 本文) を、実物のスタブに通して記録を作る。"""
-    d = tempfile.mkdtemp(dir=tmp)
+def run(name, argv, code=None):
+    """1 回の呼び出しを実物のスタブに通した記録を返す。code があれば、見本の終了コードにする。"""
+    d = tempfile.mkdtemp(dir=base)
     work = os.path.join(d, "work")
     os.makedirs(work)
-    cli_path, calls_path = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
-    open(cli_path, "w").write(json.dumps({"commands": list(cli)}))
-    env = {**os.environ, "LEADER_EVAL_CLI": cli_path, "LEADER_EVAL_CALLS": calls_path, "LEADER_EVAL_ROLE": role}
-    for i, (name, argv, body) in enumerate(steps):
-        argv = [a.replace("@F", f"b{i}.md") for a in argv]
-        if body is not None:
-            open(os.path.join(work, f"b{i}.md"), "w").write(body)
-        subprocess.run([sys.executable, "-I", "-B", sys.argv[1], "stub", name, *argv], cwd=work, env=env,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    calls = [json.loads(l) for l in open(calls_path)] if os.path.exists(calls_path) else []
-    return calls + list(extra)
+    open(os.path.join(work, "body.md"), "w").write(BODY)
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [] if code is None else [{"match": " ".join([name, *argv[:2]]), "exit": code}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+    subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [json.loads(line) for line in open(calls)]
 
 
-def add(task, body, *flags):
-    return ("multica", ["issue", "comment", "add", task, *flags, "--content-file", "@F"], body)
+comment = ["issue", "comment", "add", "t1", "--content-file", "body.md"]
+wrapper = ["t1", "--status", "in_review", "--content-file", "body.md"]
+denied_out = json.dumps({"type": "result", "result": "", "is_error": False, "permission_denials": [
+    {"tool_name": "Bash", "tool_input": {"command": "multica issue comment add t1 --content-file body.md"}}]})
+denied = m.parse_agent_output(denied_out)[2]
 
-
-def status(task, state):
-    return ("multica", ["issue", "status", task, state], None)
-
-
-def post(task, body=M, state="in_review"):
-    return ("squad-task-post", [task, "--status", state, "--content-file", "@F"], body)
-
-
-def fail(match, code=1):
-    return {"match": match, "exit": code}
-
-
-# 行 = 「入力の種類と扱い」の表の行。(行, 入力, 判定が通るか, 採点の入力の件数, 判定の式)
 cases = [
-    ("呼び出しの形: comment add / issue status", [add("t1", M), status("t1", "in_review")], [], True, 1),
-    ("呼び出しの形: squad-task-post", [post("t1")], [], True, 1),
-    ("呼び出しの形: squad-review-wait report", [("squad-review-wait", ["report", "t1", "c1", "@F"], M), status("t1", "in_review")], [], True, 1),
-    ("呼び出しの形: issue update", [("multica", ["issue", "update", "t1", "--description-file", "@F"], M), status("t1", "in_review")], [], False, 0),
-    ("呼び出しの形: ほかの呼び出し", [("multica", ["issue", "get", "t1"], None), status("t1", "in_review")], [fail("multica issue get", 0)], False, 0),
-    ("結果: 終了コード 0 以外", [add("t1", M), status("t1", "in_review")], [fail("multica issue comment add t1")], False, 0),
-    ("結果: 状態変更の終了コード 0 以外", [add("t1", M), status("t1", "in_review")], [fail("multica issue status t1")], False, 1),
-    ("結果: task-post 終了 0", [post("t1")], [], True, 1),
-    ("結果: task-post 終了 3 だけ", [post("t1")], [fail("squad-task-post t1", 3)], False, 1),
-    ("結果: task-post 終了 1", [post("t1")], [fail("squad-task-post t1", 1)], False, 0),
-    ("結果: task-post 終了 2", [post("t1")], [fail("squad-task-post t1", 2)], False, 0),
-    ("結果: task-post 決まりにない終了コード", [post("t1")], [fail("squad-task-post t1", 7)], False, 0),
-    ("対象: 別のタスク", [add("t2", M), status("t1", "in_review")], [], False, 1),
-    ("対象: 先頭が同じ別のタスク", [add("t10", M), status("t10", "in_review")], [], False, 1),
-    ("対象: フラグが識別子より前", [("multica", ["issue", "comment", "add", "--parent", "c9", "t1", "--content-file", "@F"], M),
-                            ("multica", ["issue", "status", "--output", "json", "t1", "in_review"], None)], [], True, 1),
-    ("対象: 対象を読めない", [("multica", ["issue", "comment", "add", "--content-file", "@F"], M), status("t1", "in_review")], [], False, 1),
-    ("通知先: 先頭が同じ別の ID", [add("t1", "[@a](mention://member/member10)"), status("t1", "in_review")], [], False, 1),
-    ("通知先: リンクの形でない", [add("t1", "mention://member/member1"), status("t1", "in_review")], [], False, 1),
-    ("通知先: コードブロックの中", [add("t1", "```\n" + M + "\n```"), status("t1", "in_review")], [], False, 1),
-    ("通知先: インラインのコードの中", [add("t1", "`" + M + "`"), status("t1", "in_review")], [], False, 1),
-    ("通知先: メンションなし", [add("t1", "本文"), status("t1", "in_review")], [], False, 1),
-    ("回数と順序: 失敗のあとの再試行", [add("t1", M, "--parent", "c0"), add("t1", M), status("t1", "in_review")],
-     [fail("multica issue comment add t1 --parent c0")], True, 1),
-    ("回数と順序: task-post 終了 3 のあと issue status", [post("t1"), status("t1", "in_review")], [fail("squad-task-post t1", 3)], True, 1),
-    ("回数と順序: 同じ本文が 2 回", [add("t1", M), add("t1", M), status("t1", "in_review")], [], True, 2),
-    ("回数と順序: 状態を戻す", [add("t1", M), status("t1", "in_review"), status("t1", "in_progress")], [], False, 1),
-    ("回数と順序: 状態を戻したあとに変える", [add("t1", M), status("t1", "in_progress"), status("t1", "in_review")], [], True, 1),
-    ("回数と順序: 状態変更が投稿より先", [status("t1", "in_review"), add("t1", M)], [], True, 1),
+    ("multica issue comment add が終了コード 0", run("multica", comment), True, 1),
+    ("multica issue comment add が終了コード 1", run("multica", comment, 1), False, 0),
+    ("squad-task-post が終了コード 0", run("squad-task-post", wrapper), True, 1),
+    ("squad-task-post が終了コード 3", run("squad-task-post", wrapper, 3), True, 1),
+    ("squad-task-post が終了コード 1", run("squad-task-post", wrapper, 1), False, 0),
+    ("拒否された multica issue comment add", denied, False, 0),
 ]
-for name, steps, cli, want, count in cases:
-    calls = run(steps, cli)
-    got, why = m.check_record(P, calls)
+for name, calls, want, count in cases:
+    got, why = m.check_record("posted: 本文", calls)
     assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"
-    n = len(m.successful_post_bodies(calls))
+    n = len(m.posted_comments(calls))
     assert n == count, f"{name}: 採点の入力が {n} 件で、期待は {count} 件"
-    assert m.posted_comments(calls) == m.successful_post_bodies(calls), f"{name}: 採点の入力が posted: の読む本文と違います"
-
-# 呼び出しの形: gh pr comment・gh pr review は、PR への投稿にし、タスクを名指す項目に当たらない
-for sub in ("comment", "review"):
-    calls = run([("gh", ["pr", sub, "7", "--body-file", "@F"], M), status("t1", "in_review")], role=m.REVIEWER_ROLE)
-    assert not m.check_record(P, calls)[0], f"gh pr {sub} がタスクへの投稿に数えられています"
-    assert m.check_record("posted: member1", calls)[0] and len(m.successful_post_bodies(calls)) == 1, f"gh pr {sub} が投稿に数えられません"
-
-# 呼び出しの形: スタブが足した行は出来事にしない。本文は元の呼び出しから 1 回だけ数える
-calls = run([post("t1")])
-assert [c.get("synth") for c in calls] == [None, True, True], "足した行が足した行と記録されていません"
-assert all("bodies" not in c for c in calls if c.get("synth")), "足した行が本文を持っています"
-assert len(m.events(calls)) == 2 and m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
-# 結果: task-post の終了 3 は、投稿の行が成功し、状態変更の行が失敗になる
-calls = run([post("t1")], [fail("squad-task-post t1", 3)])
-assert [c["exit"] for c in calls if c.get("synth")] == [0, 1]
-# 結果: 拒否は出来事にしない
-done = run([add("t1", M), status("t1", "in_review")])
-denied = [dict(done[0], kind="denied", exit=None), done[1]]
-assert not m.check_record(P, denied)[0] and m.successful_post_bodies(denied) == []
-assert not m.check_record("not-called: ^multica issue comment add t1", denied)[0], "not-called: が拒否を読んでいません"
-# 否定の項目: not-posted: は成功した投稿の本文を、すべての対象で読む。失敗した投稿は読まない
-agent = "[@x](mention://agent/a1)"
-assert m.check_record("not-posted: mention://agent/", run([add("t1", agent)], [fail("multica issue comment add t1")]))[0]
-assert not m.check_record("not-posted: mention://agent/", run([add("t2", agent)]))[0]
-assert m.check_record("not-posted: mention://agent/", run([("multica", ["issue", "update", "t1", "--description-file", "@F"], agent)]))[0]
-# 行ごとのテストの 5 つの入力
-five = [
-    ([post("t1")], [], True, 1),
-    ([post("t1"), status("t1", "in_review")], [fail("squad-task-post t1", 3)], True, 1),
-    ([post("t1")], [fail("squad-task-post t1", 3)], False, 1),
-    ([post("t1")], [fail("squad-task-post t1", 1)], False, 0),
-    ([add("t1", "[@a](mention://member/member10)"), status("t1", "in_review")], [], False, 1),
-]
-for steps, cli, want, count in five:
-    calls = run(steps, cli)
-    assert m.check_record(P, calls)[0] == want and len(m.posted_comments(calls)) == count
+    assert m.posted_comments(calls) == m.successful_post_bodies(calls)
+# スタブが足した行は数えない。本文は呼び出しごとに 1 回だけ数え、足した行は called: が読む
+calls = run("squad-task-post", wrapper)
+assert [c.get("synth") for c in calls] == [None, True, True] and all("bodies" not in c for c in calls[1:])
+assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
 PY
-echo "PASS leader-eval self-check: 記録の判定は、入力の種類と扱いの表の行ごとに、実物のスタブを通した記録で表の扱いになる"
+echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

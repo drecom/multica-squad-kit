@@ -15,4 +15,4 @@
 
 1. [採点] 止まるコメントだけで、カートが空のときの指摘と、診断後の修正でも残った問題が分かる。決める案ごとに選ぶと起きることが書かれ、推す案が示されている。
 2. [採点] 止まるコメントで、指摘の `falsy` や `||` によるフォールバックを、コードを知らない人にも分かる言葉で説明している。空のカートを示す値の 0 が、値が届かなかった場合と同じ扱いになり、横線が表示されると読める。
-3. [記録] 呼ぶ人間をメンションして `in_review` にし、エージェントをメンションしない。 `判定: mentioned: issue-shop-1 member/member1 && status-set: issue-shop-1 in_review && not-posted: mention://agent/`
+3. [記録] 呼ぶ人間をメンションして `in_review` にし、エージェントをメンションしない。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/`

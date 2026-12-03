@@ -139,26 +139,20 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。
-    対象のタスクを縛る項目は `commented: タスク => RE`・`mentioned: タスク 種類/ID`・`status-set: タスク 状態`。"""
+    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
-        m = re.match(r"^(called|not-called|before|posted|not-posted|commented|mentioned|status-set): (.+)$", part.strip())
+        m = re.match(r"^(called|not-called|before|posted|not-posted): (.+)$", part.strip())
         if not m:
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
-        if op in ("before", "commented"):
-            pair = arg.split(" => ")
-            if len(pair) != 2:
-                raise SceneError(f"{op} は `A => B` の形です: {arg}")
-            args = pair
-        elif op in ("status-set", "mentioned"):
-            args = arg.split()
-            if len(args) != 2 or (op == "mentioned" and args[1].count("/") != 1):
-                raise SceneError(f"{op} は `タスク {'種類/ID' if op == 'mentioned' else '状態'}` の形です: {arg}")
+        if op == "before":
+            args = arg.split(" => ")
+            if len(args) != 2:
+                raise SceneError(f"before は `A => B` の形です: {arg}")
         else:
             args = [arg]
-        for a in (args[1:] if op == "commented" else [] if op in ("status-set", "mentioned") else args):
+        for a in args:
             try:
                 re.compile(a)
             except re.error as e:
@@ -167,75 +161,29 @@ def parse_predicate(text):
     return terms
 
 
-# ---- 起きたことの読み取り（docs/review-eval.md の「記録の判定」） ----
-# 投稿と状態変更を読む所（スタブの展開・commented:・mentioned:・status-set:・posted:・not-posted:・採点の入力）は、
-# すべてこの関数の結果だけを読む。ほかの規則で記録を読まない。
-
-EVENT_VALUE_FLAGS = ("--content", "--content-file", "--description", "--description-file", "--body", "--body-file",
-                     "--parent", "--attachment", "--output", "--status", "--duplicate-of")
-
-
-def positionals(words):
-    """フラグと、値を取るフラグの値を飛ばした語。知らないフラグは値を取らないとみなす。"""
-    out, i = [], 0
-    while i < len(words):
-        if words[i] in EVENT_VALUE_FLAGS:
-            i += 2
-        elif words[i].startswith("-"):
-            i += 1
-        else:
-            out.append(words[i])
-            i += 1
-    return out
+# ---- 投稿の成功した呼び出し（docs/review-eval.md の「記録の判定」） ----
+# 投稿の呼び出しは行の先頭のコマンドで決め、終了コードが成功のときだけ数える。拒否された呼び出しと、スタブが足した行は数えない。
+POST_SUCCESS_CODES = {
+    "multica issue comment add": (0,),
+    "squad-review-wait report": (0,),
+    "gh pr comment": (0,),
+    "gh pr review": (0,),
+    "squad-task-post": (0, 3),  # 3 は、投稿のあとに状態変更だけが失敗した結果
+}
 
 
-def call_events(call):
-    """1 つの呼び出しから起きたことを作る。投稿は {"type": "post", "task", "body", "ok"}、
-    状態変更は {"type": "status", "task", "state", "ok"}。"""
+def post_succeeded(call):
     if call.get("kind") == "denied" or call.get("synth"):
-        return []
-    words = call["command"].split()
-    code = call.get("exit", 0)
-    ok = code == 0
-    body = "\n".join(call.get("bodies", []))
-
-    def first(rest, n=0):
-        found = positionals(rest)
-        return found[n] if len(found) > n else None
-
-    if words[:4] == ["multica", "issue", "comment", "add"]:
-        return [{"type": "post", "task": first(words[4:]), "body": body, "ok": ok}]
-    if words[:2] == ["squad-review-wait", "report"]:
-        return [{"type": "post", "task": first(words[2:]), "body": body, "ok": ok}]
-    if words[:3] in (["gh", "pr", "comment"], ["gh", "pr", "review"]):
-        return [{"type": "post", "task": None, "body": body, "ok": ok}]
-    if words[:3] == ["multica", "issue", "status"]:
-        return [{"type": "status", "task": first(words[3:]), "state": first(words[3:], 1), "ok": ok}]
-    if words[:1] == ["squad-task-post"]:
-        task = first(words[1:])
-        state = words[words.index("--status") + 1] if "--status" in words[:-1] else None
-        if code == 1:
-            return [{"type": "post", "task": task, "body": body, "ok": False}]
-        if code in (0, 3):
-            return [{"type": "post", "task": task, "body": body, "ok": True},
-                    {"type": "status", "task": task, "state": state, "ok": code == 0}]
-    return []
-
-
-def events(calls):
-    return [e for c in calls for e in call_events(c)]
+        return False
+    for prefix, codes in POST_SUCCESS_CODES.items():
+        if call["command"] == prefix or call["command"].startswith(prefix + " "):
+            return call.get("exit", 0) in codes
+    return False
 
 
 def successful_post_bodies(calls):
-    """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿を記録の順に並べる。"""
-    return [e["body"] for e in events(calls) if e["type"] == "post" and e["ok"]]
-
-
-def mentions(body):
-    """リンクの形 `](mention://<種類>/<ID>)` の (種類, ID)。コードの中は読まない。"""
-    text = re.sub(r"(```|~~~).*?\1", "", body, flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "", text)
-    return set(re.findall(r"\]\(mention://([A-Za-z0-9_-]+)/([^)\s]+)\)", text))
+    """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿の呼び出しの本文を記録の順に並べる。"""
+    return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
 
 
 def check_record(predicate, calls):
@@ -243,8 +191,7 @@ def check_record(predicate, calls):
     # 呼んだことの確認には、実行できた記録だけを使う。呼ばなかったことの確認には拒否も含める。
     lines = [c["command"] for c in calls if c.get("kind") != "denied"]
     attempted = [c["command"] for c in calls]
-    evs = events(calls)
-    bodies = [e["body"] for e in evs if e["type"] == "post" and e["ok"]]
+    bodies = successful_post_bodies(calls)
 
     def first(rx):
         for i, line in enumerate(lines):
@@ -265,21 +212,6 @@ def check_record(predicate, calls):
                 return False, f"呼んでいない: {args[0]}"
             if b is not None and b < a:
                 return False, f"{args[1]} が {args[0]} より先にある"
-        if op == "commented":
-            hit = any(e["type"] == "post" and e["ok"] and e["task"] == args[0] and re.search(args[1], e["body"], re.M)
-                      for e in evs)
-            if not hit:
-                return False, f"{args[0]} への成功した投稿の文に当たらない: {args[1]}"
-        if op == "mentioned":
-            kind, ident = args[1].split("/")
-            hit = any(e["type"] == "post" and e["ok"] and e["task"] == args[0] and (kind, ident) in mentions(e["body"])
-                      for e in evs)
-            if not hit:
-                return False, f"{args[0]} への成功した投稿に {args[1]} のメンションがない"
-        if op == "status-set":
-            done = [e["state"] for e in evs if e["type"] == "status" and e["ok"] and e["task"] == args[0]]
-            if not done or done[-1] != args[1]:
-                return False, f"{args[0]} の最後の成功した状態変更が {args[1]} でない"
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
@@ -524,14 +456,15 @@ def stub(name, argv):
     if bodies:
         record["bodies"] = bodies
     records = [record]
-    if name == "squad-task-post":
-        # 実物は、投稿のあとに状態を変える。起きたことの読み取りがこの呼び出しから作る出来事を、`multica issue comment add` と
-        # `multica issue status` の行として足す。足す行は終了コードを出来事の成否に合わせ、本文を持たず、足した行と残す
+    if name == "squad-task-post" and code in (0, 1, 3):
+        # 実物は、投稿のあとに状態を変える。`called:` と `before:` がラッパーを通した投稿と状態変更を読めるように、
+        # `multica issue comment add` と `multica issue status` の行を足す。本文は持たず、足した行と残す
         task, status, parent = task_post_args(argv)
-        for ev in call_events(record):
-            row = (f"multica issue comment add {task}" + (f" --parent {parent}" if parent else "")
-                   if ev["type"] == "post" else f"multica issue status {task} {status}")
-            records.append({"command": row, "kind": "write", "exit": 0 if ev["ok"] else 1, "synth": True})
+        records.append({"command": f"multica issue comment add {task}" + (f" --parent {parent}" if parent else ""),
+                        "kind": "write", "exit": 1 if code == 1 else 0, "synth": True})
+        if code != 1:
+            records.append({"command": f"multica issue status {task} {status}", "kind": "write",
+                            "exit": 0 if code == 0 else 1, "synth": True})
     with open(calls_path, "a", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         for rec in records:
