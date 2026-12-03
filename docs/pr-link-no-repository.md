@@ -267,11 +267,13 @@ PR の作業先（repository）がありません。
 | `common/monitor/squad-review-next` | `qa_check` で `pr_of` が失敗したら `link-check` を流し、作業先なしの行ならその行でリーダーを起こして止まる |
 | `common/monitor/squad-dependabot-merge` | `escalate` の作った回だけ、`repository` を書く関数を、ラベルのあと紐付けの前に呼ぶ。書けなかったときの 1 行 |
 | `common/monitor/squad-dependabot-merge`（変えない読み取り） | ラベルを付ける関数のラベル一覧の読み取りと、`link_pull_request` の作業先の照合（空か同じリポジトリのときだけ紐付ける）は今のまま残す。どちらも `repository` を書くかを決める読み取りではない |
+| `common/monitor/squad-dependabot-merge`（検索） | 既存のタスクを探す検索で、タイトルの接尾辞を変数に置く。照合する値と条件は変えない |
 | `common/monitor/squad-dependabot-merge`（既存の回） | 既存の回の `issue-get` の読み直し・起票元の確認・空のときに補う書き込みと、合わないときの 1 行を外す |
 | `common/skills/squad-handoff/references/leader-pr-link.md` | 判定の表に作業先なしの行を足し、表の下の段落を移す。食い違いの知らせで起きたときに、新しい知らせを足す |
 | `common/skills/squad-handoff/references/leader-pr-ci.md`・`leader-pr-merge.md`・`leader-run-stop.md` | 上の[リーダーの手順](#リーダーの手順)の表のとおり |
 | `common/skills/squad-handoff/references/leader-pr-merge.md`（規則の入れ直し） | ひな形のサイズの上限に収めるため、今の段落を、決まりを変えずに短く言い直す |
 | `common/agents/orchestrator.md`・`ci-monitor.md` | 同上 |
+| `docs/README.md` | 設計の一覧に、この文書の行を足す |
 | `docs/pr-link-retry.md`・`docs/review-next-step.md`・`docs/pr-link-no-integration.md` | 作業先と違う判定を書いた所に、作業先なしを分けたことを、この文書への案内で足す |
 | `CHANGELOG.md` | 公開済みの節の前に次のバージョンの変更として、作業先の記録と作業先なしの判定を 1 項目で足す |
 | `tests/` | 下の[テスト](#テスト)のとおり |
