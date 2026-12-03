@@ -370,6 +370,37 @@ for i in "${!table_file[@]}"; do
 	}
 done
 echo "PASS templates: 出し分けの表の & を含む行のすべてが、成り立つ構成と外れる構成を持つ"
+
+# 読む側: squad-cli-lib の squad_cli_read_ci_monitor。展開したリーダーの指示を agent-get の応答に入れる。
+(
+	source "$root/common/monitor/squad-cli-lib"
+	fixture="$root/tests/fixtures/cli/agent-get.json"
+	squad=$(jq -c '.[0][0] + {name: "DEMO-MEMBERA", leader_id: "agent-orchestrator", creator_id: "owner"}' \
+		"$root/tests/fixtures/cli/squad-list.json")
+	multica() {
+		case "$*" in
+		'agent get agent-orchestrator --output json')
+			jq --rawfile instructions "$test_dir/orchestrator.body" \
+				'.[0] + {id: "agent-orchestrator", owner_id: "owner", archived_at: null, instructions: $instructions}' "$fixture" ;;
+		'agent get agent-ci-monitor --output json')
+			[[ $scenario == all ]] || return 1
+			jq '.[0] + {id: "agent-ci-monitor", name: "demo-ci-monitor-membera", owner_id: "owner", archived_at: null}' "$fixture" ;;
+		*) return 1 ;;
+		esac
+	}
+	for scenario in all minimum; do
+		template_body "$test_dir/$scenario/orchestrator" >"$test_dir/orchestrator.body"
+		expected=''
+		[[ $scenario != all ]] || expected=agent-ci-monitor
+		actual=$(squad_cli_read_ci_monitor "$squad")
+		[[ $actual == "$expected" ]] || {
+			printf '失敗: %s の CI の見張り役は %s（期待: %s）\n' "$scenario" "$actual" "$expected" >&2
+			exit 1
+		}
+		echo "PASS templates: $scenario で展開したリーダーの指示から CI の見張り役の有無を読める"
+	done
+)
+
 # 原則・索引・人間の待ちは、役の構成によらず残る。
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator

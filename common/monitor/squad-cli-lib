@@ -622,6 +622,18 @@ squad_cli_contracts() {
           "path": "model",
           "class": "required",
           "nullable": false
+        },
+        {
+          "path": "instructions",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"string\""
+        },
+        {
+          "path": "owner_id",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"string\" and length > 0"
         }
       ],
       "samples": [
@@ -3078,4 +3090,90 @@ squad_cli_read_roster() {
 			'.[0] as $roles | .[1] as $agent | $roles | if has($role) then . else .[$role] = {id: $agent.id, model: $agent.model, name: $agent.name} end')
 	done <<<"$ids"
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
+}
+
+# リーダーの指示の行を照合し、CI の見張り役の ID（置かないときは空）を返す。
+squad_cli_ci_monitor_from_instructions() {
+	python3 -I -c '
+import json
+import re
+import sys
+
+def undecided(reason):
+    print(reason)
+    sys.exit(3)
+
+id_prefix = "CI の見張り（`squad-pr-watch ci` の ID）:"
+no_monitor = "CI の見張りは置かない。"
+value_prefix = "- ci-monitor の ID:"
+lines = json.load(sys.stdin)["instructions"].replace("\r\n", "\n").split("\n")
+choices = [line for line in lines if line.startswith(id_prefix) or line == no_monitor]
+if not choices:
+    undecided("リーダーの指示に行がない")
+if len(choices) > 1:
+    undecided("リーダーの指示の行が 2 つ以上")
+
+monitor = ""
+if choices[0] != no_monitor:
+    match = re.fullmatch(re.escape(id_prefix) + r" ([A-Za-z0-9-]+)", choices[0])
+    if not match:
+        undecided("ID の形が違う")
+    monitor = match[1]
+
+in_values = False
+for line in lines:
+    if line.startswith(("# ", "## ")):
+        in_values = line == "## このプロジェクトの値"
+    if in_values and line.startswith(value_prefix):
+        if not monitor or line != value_prefix + " " + monitor:
+            undecided("値の行と食い違う")
+
+if monitor:
+    print(monitor)
+'
+}
+
+# squad-list の 1 件から見張り役を読む。決められないときは理由を標準出力に出して 3、読み取りの失敗は標準エラーに出して 1 を返す。
+squad_cli_read_ci_monitor() {
+	local squad=$1 scope leader_id owner_id expected_name leader monitor_id monitor reason status
+	scope=$(jq -er '
+		select(all(.id, .name, .leader_id, .creator_id; type == "string" and length > 0))
+		| (.name | ascii_downcase | split("-")) as $keys
+		| select(($keys | length) == 2 and all($keys[]; length > 0))
+		| [.leader_id, .creator_id, ($keys | join("-ci-monitor-"))] | @tsv' <<<"$squad") || {
+		echo 'スクワッドの記録から、CI の見張り役を確認するための欄を読めない' >&2
+		return 1
+	}
+	IFS=$'\t' read -r leader_id owner_id expected_name <<<"$scope"
+	leader=$(squad_cli_read agent-get "$leader_id") || {
+		echo 'リーダーのエージェントの記録を読めない' >&2
+		return 1
+	}
+	if ! jq -e '.archived_at == null' <<<"$leader" >/dev/null; then
+		reason='リーダーがアーカイブ済み'
+	elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$leader" >/dev/null; then
+		reason='所有者が合わない'
+	elif monitor_id=$(squad_cli_ci_monitor_from_instructions <<<"$leader"); then
+		[[ -n $monitor_id ]] || return 0
+		monitor=$(squad_cli_read agent-get "$monitor_id") || {
+			echo 'CI の見張り役のエージェントの記録を読めない' >&2
+			return 1
+		}
+		if ! jq -e '.archived_at == null' <<<"$monitor" >/dev/null; then
+			reason='見張り役がアーカイブ済み'
+		elif ! jq -e --arg name "$expected_name" '.name | strings | ascii_downcase == $name' <<<"$monitor" >/dev/null; then
+			reason='見張り役の名前が合わない'
+		elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$monitor" >/dev/null; then
+			reason='所有者が合わない'
+		else
+			printf '%s\n' "$monitor_id"
+			return 0
+		fi
+	else
+		status=$?
+		((status == 3)) || return 1
+		reason=$monitor_id
+	fi
+	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	return 3
 }
