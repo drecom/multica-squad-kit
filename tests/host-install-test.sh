@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/host-install.XXXXXX")
-trap 'rm -rf -- "$test_dir"' EXIT
+trap 'if [[ $(uname -s) == Darwin ]]; then chmod -RN "$test_dir"; fi; rm -rf -- "$test_dir"' EXIT
 # 失敗させるコマンドごとに、PATH の先頭に置く失敗するスタブを作る。
 for name in chmod mv; do
 	mkdir -p "$test_dir/stubs-$name"
@@ -49,11 +49,13 @@ install 022 "$src" "$dst" no
 cmp "$src" "$dst"
 [[ $(mode_of "$dst") == 640 ]]
 dst=$test_dir/replace/keep-exec
-printf 'old\n' >"$dst"
-chmod 700 "$dst"
-install 0200 "$src" "$dst" yes
-cmp "$src" "$dst"
-[[ $(mode_of "$dst") == 700 ]]
+for mask in 022 0200 0100 0777; do
+	printf 'old\n' >"$dst"
+	chmod 700 "$dst"
+	install "$mask" "$src" "$dst" yes
+	cmp "$src" "$dst"
+	[[ $(mode_of "$dst") == 700 ]]
+done
 echo 'PASS host-install: すでにあるファイルの権限は、置き換える前と同じになる'
 
 # 親と違う所有グループ、およびファイル固有の ACL を持つ既存ファイルを更新する。
@@ -126,7 +128,7 @@ printf '#!/bin/bash\n' >"$exec_src"
 chmod 700 "$exec_src"
 case_number=0
 for source_file in "$src" "$exec_src"; do
-	for mask in 022 077 002 0200; do
+	for mask in 022 077 002 0200 0100 0777; do
 		for executable in no yes; do
 			case_number=$((case_number + 1))
 			dst=$test_dir/new/case-$case_number
@@ -134,8 +136,9 @@ for source_file in "$src" "$exec_src"; do
 			mkdir -p "$test_dir/new"
 			bash -c 'umask "$1"; cp "$2" "$3"; [[ $4 != yes || -x $3 ]] || chmod 755 "$3"' -- "$mask" "$source_file" "$expected" "$executable"
 			install "$mask" "$source_file" "$dst" "$executable"
-			cmp "$source_file" "$dst"
 			[[ $(mode_of "$dst") == "$(mode_of "$expected")" ]]
+			[[ -r $dst ]] || chmod u+r "$dst"
+			cmp "$source_file" "$dst"
 		done
 	done
 done
@@ -219,6 +222,109 @@ if [[ $(id -u) != 0 ]]; then
 	no_temporary "$test_dir/readonly"
 fi
 echo 'PASS host-install: 失敗したときは一時ファイルを残さず、置き場のファイルを変えない'
+
+if [[ $(uname -s) == Darwin && $(id -u) != 0 ]]; then
+	# ファイル固有の削除拒否は、配置や片付けのときに一時ファイルにも効く。
+	mkdir "$test_dir/deny-delete"
+	dst=$test_dir/deny-delete/file
+	printf 'old\n' >"$dst"
+	chmod +a 'group:everyone deny delete,writesecurity' "$dst"
+	expected_acl=$(ls -le "$dst" | tail -n +2)
+	result=0
+	install 022 "$src" "$dst" no 2>"$test_dir/err" || result=$?
+	[[ $result == 1 && $(cat "$dst") == old ]]
+	[[ $(ls -le "$dst" | tail -n +2) == "$expected_acl" ]]
+	no_temporary "$test_dir/deny-delete"
+	chmod -N "$dst"
+
+	# 新規配置は親の ACL を継承する。書き込みに失敗しても、開いた記述子で片付けられる。
+	mkdir "$test_dir/inherited-delete"
+	chmod +a 'group:everyone deny delete,file_inherit' "$test_dir/inherited-delete"
+	dst=$test_dir/inherited-delete/file
+	result=0
+	(ulimit -f 1; LC_ALL=C install 0777 "$test_dir/large-source" "$dst" no) 2>"$test_dir/err" || result=$?
+	[[ $result == 1 && ! -e $dst ]]
+	grep -q 'File too large' "$test_dir/err"
+	no_temporary "$test_dir/inherited-delete"
+
+	# 親が子の削除を拒むときは、一時ファイルを作る前に止まる。
+	mkdir "$test_dir/deny-delete-child"
+	chmod +a 'group:everyone deny delete_child' "$test_dir/deny-delete-child"
+	dst=$test_dir/deny-delete-child/file
+	result=0
+	install 022 "$src" "$dst" no 2>"$test_dir/err" || result=$?
+	[[ $result == 1 && ! -e $dst ]]
+	grep -q '置き場の ACL が子の削除を拒んでいます' "$test_dir/err"
+	no_temporary "$test_dir/deny-delete-child"
+	chmod -N "$test_dir/deny-delete-child"
+	echo 'PASS host-install: ファイルや親の ACL が削除を拒む場合に一時ファイルを残さない'
+fi
+
+case $(uname -s) in
+	Darwin)
+		mkdir "$test_dir/inherited-write"
+		dst=$test_dir/inherited-write/file
+		printf 'old\n' >"$dst"
+		chmod +a 'group:everyone deny write' "$dst"
+		chmod +a 'group:everyone allow write,append,file_inherit' "$test_dir/inherited-write"
+		python3 - "$root/lib/host-install.py" "$src" "$dst" <<'PY'
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+from unittest.mock import patch
+
+stage = runpy.run_path(sys.argv[1])
+src, dst = map(Path, sys.argv[2:])
+copy = stage["shutil"].copyfileobj
+
+
+def check_acl(source, staged):
+    [temporary] = dst.parent.glob(".host.*")
+    assert subprocess.check_output(["ls", "-le", temporary]).splitlines()[1:] == []
+    copy(source, staged)
+
+
+with patch.object(stage["shutil"], "copyfileobj", check_acl):
+    stage["install"](src, dst, dst.parent, "no")
+PY
+		cmp "$src" "$dst"
+		[[ $(ls -le "$dst" | tail -n +2) == ' 0: group:everyone deny write' ]]
+		no_temporary "$test_dir/inherited-write"
+		echo 'PASS host-install: 既存ファイルの更新用の一時ファイルは書く前から ACL を継承しない'
+		;;
+	Linux)
+		mkdir "$test_dir/unverified-acl"
+		dst=$test_dir/unverified-acl/file
+		printf 'old\n' >"$dst"
+		python3 - "$root/lib/host-install.py" "$src" "$dst" <<'PY'
+import errno
+from pathlib import Path
+import runpy
+import sys
+from unittest.mock import patch
+
+stage = runpy.run_path(sys.argv[1])
+src, dst = map(Path, sys.argv[2:])
+for expected in ("system.nfs4_acl", "POSIX ACL"):
+    def get_acl(fd, name):
+        if name == "system.nfs4_acl" and expected == name:
+            return b"nfs4"
+        raise OSError(errno.ENOTSUP, "unsupported")
+
+    with patch.object(stage["os"], "getxattr", get_acl):
+        try:
+            stage["install"](src, dst, dst.parent, "no")
+        except OSError as error:
+            assert expected in str(error)
+        else:
+            raise AssertionError("ACL を確認できない配置先を更新した")
+    assert dst.read_text() == "old\n"
+    assert not list(dst.parent.glob(".host.*"))
+PY
+		echo 'PASS host-install: NFSv4 ACL や確認できない ACL は作成前に止まる'
+		;;
+esac
 
 # シンボリックリンクは上書きしない。
 mkdir "$test_dir/link"
