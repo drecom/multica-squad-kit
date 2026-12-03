@@ -122,7 +122,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
 49c2adac99fa5464064304b1b03df5f89524d31e1d61927a541e5a459c8bf733  ./docs/human-ask-additions-result.md
-90a428446e82a30ad7e75ecf8fe6f31a5394a3fbda38c62a8464b288f7957ae4  ./docs/human-ask-additions.md
+61a1d010fe1927c14daa2759c8c73d2e96ee325c923be3adca87a3dad5255bc6  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
@@ -139,12 +139,12 @@ afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
-3821b6829bbf19abca710364eb0e2b3ac2e0f6084d446c46958276640550cb1d  ./docs/review-eval.md
+461207f9442e7ca165b9456fcde35cd531cf41982ca7699675e55039394b9a00  ./docs/review-eval.md
 b2dbc07e33d8e15a6863557666408ce56ed96d8e01e70bf4c40bb3e0b3f50787  ./docs/review-next-step.md
 0419750b4ecd90c55e54969e4f60029adacae2cf33adfef1401f5bf68b53dfc0  ./docs/review-rework.md
 a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
 a0284f5ba36d983fa584e974fa3d78a745842191c97948fb7dade28b0e24e13e  ./docs/rule-subtraction-result.md
-14576b84ddfb93bfba9f51bed11d0c391ecf3578f7988c3673328adfc147ddfa  ./docs/rule-subtraction.md
+f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-subtraction.md
 ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
