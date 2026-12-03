@@ -26,7 +26,11 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$TEST_DB/calls"
 command_key="$1 $2"
 [[ $command_key != 'skill files' ]] || command_key="$1 $2 $3"
-if [[ -f $TEST_DB/fail && $(cat "$TEST_DB/fail") == "$command_key" ]]; then echo 'intentional CLI failure' >&2; exit 77; fi
+if [[ -f $TEST_DB/fail && $(cat "$TEST_DB/fail") == "$command_key" ]]; then
+ # fail-edit: 失敗の前に、別の人が設定を直す（jq の式を skill.json に当てる）。
+ if [[ -f $TEST_DB/fail-edit ]]; then jq "$(cat "$TEST_DB/fail-edit")" "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"; fi
+ echo 'intentional CLI failure' >&2; exit 77
+fi
 # fail-second: 同じコマンドの 2 回目から失敗する（戻しの更新の失敗を作る）。
 if [[ -f $TEST_DB/fail-second && $(cat "$TEST_DB/fail-second") == "$command_key" ]]; then
  echo x >>"$TEST_DB/count-${command_key// /-}"
@@ -66,7 +70,14 @@ case $command_key in
  replace "$TEST_DB/labels.json"; echo '{}' ;;
 'skill list')
  if [[ -f $TEST_DB/bad-list ]]; then echo '{}'; elif [[ -f $TEST_DB/skill.json ]]; then jq '[{id:.id,name:.name}] + [{id:"unrelated-id",name:"personal-skill"}]' "$TEST_DB/skill.json"; else echo '[]'; fi ;;
-'skill get') [[ $3 == skill-a && $* == *--with-content* ]]; hashed "$TEST_DB/skill.json" ;;
+'skill get')
+ [[ $3 == skill-a && $* == *--with-content* ]]; hashed "$TEST_DB/skill.json"
+ # other-after-get: この読み取りを返したあとに、別のセットアップが新しいバージョンの更新を済ませる。
+ if [[ -f $TEST_DB/other-after-get ]]; then
+  rm "$TEST_DB/other-after-get"
+  jq --argjson config "$(cat "$TEST_DB/other-config")" '.config=$config' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; replace "$TEST_DB/skill.json"
+  refresh_state
+ fi ;;
 'user profile') echo '{"id":"actor"}' ;;
 'workspace member') jq -n --arg role "$(cat "$TEST_DB/role")" '[{id:"membership-row",user_id:"actor",role:$role,name:"Runner"},{id:"creator-row",user_id:"creator",role:"member",name:"Original Creator"}]' ;;
 'skill import')
@@ -392,3 +403,65 @@ jq -e '.config.origin.source_url|contains("/v2.0.0/")' "$TEST_DB/skill.json" >/d
 grep -q '取り込み元を戻していません' "$test_dir/err"
 ! grep -q '^updated' "$TEST_DB/results"
 echo 'PASS workspace: 前と新しいバージョンの中身が同じなら、取り直しの失敗でも取り込み元を新しいバージョンのまま残す'
+
+# 最初の読み取りのあと、更新の直前の読み直しまでに新しいバージョンの更新が済むと、更新せず、新しいので戻さなかったと記録する。
+new_case reread-newer; old_skill; echo admin >"$TEST_DB/role"
+jq '.config.origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v0.9.0/common/skills/squad-check"}' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
+jq -c '.config | .origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v2.0.0/common/skills/squad-check"}' "$TEST_DB/skill.json" >"$TEST_DB/other-config"
+: >"$TEST_DB/other-after-get"
+run
+[[ ! -e $TEST_DB/writes ]]
+jq -e '.config.origin.source_url|contains("/v2.0.0/")' "$TEST_DB/skill.json" >/dev/null
+[[ $(grep -c "" "$TEST_DB/results") == 1 && $(results_line newer v2.0.0 v1.0.0) == 1 ]]
+[[ $(grep -c '^skill get ' "$TEST_DB/calls") == 2 ]]
+echo 'PASS workspace: 最初の読み取りのあとに新しいバージョンの更新が済むと、読み直しで更新せず、新しいので戻さなかったと記録する'
+
+# 最初の読み取りのあとに、別のセットアップが同じ更新を済ませたときも、読み直しで変えなかったと記録し、更新しない。
+new_case reread-unchanged; old_skill; echo admin >"$TEST_DB/role"
+jq -c '.config | .origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v1.0.0/common/skills/squad-check"}' "$TEST_DB/skill.json" >"$TEST_DB/other-config"
+: >"$TEST_DB/other-after-get"
+run
+[[ ! -e $TEST_DB/writes ]]
+[[ $(grep -c "" "$TEST_DB/results") == 1 && $(results_line unchanged '' v1.0.0) == 0 && $(results_line unchanged v1.0.0 v1.0.0) == 1 ]]
+echo 'PASS workspace: 最初の読み取りのあとに同じ更新が済むと、読み直しで更新せず、変えなかったと記録する'
+
+# 戻すとき、取り込み元だけを前の値にする。失敗する前に別の人が直した設定の項目は、変えずに残す。
+new_case restore-origin-only; old_skill; echo admin >"$TEST_DB/role"
+jq '.config.origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v0.9.0/common/skills/squad-check"}' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
+jq -c '.config.origin' "$TEST_DB/skill.json" >"$TEST_DB/origin-before"
+echo 'skill refresh' >"$TEST_DB/fail"; echo '.config.keep="edited" | .config.added="by-admin"' >"$TEST_DB/fail-edit"
+deny
+[[ $(grep -c '^skill update$' "$TEST_DB/writes") == 2 ]]
+jq -e '.config.keep=="edited" and .config.added=="by-admin"' "$TEST_DB/skill.json" >/dev/null
+[[ $(jq -c '.config.origin' "$TEST_DB/skill.json") == "$(cat "$TEST_DB/origin-before")" ]]
+grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
+! grep -q '^updated' "$TEST_DB/results"
+echo 'PASS workspace: 戻すとき取り込み元だけを前の値にし、別の人が直した設定の項目は変えない'
+
+# 取り込み元がもとからなかったときは、戻すと取り込み元を外す。設定のほかの項目は変えない。
+new_case restore-no-origin; old_skill; echo admin >"$TEST_DB/role"
+jq 'del(.config.origin)' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
+echo 'skill refresh' >"$TEST_DB/fail"; echo '.config.keep="edited"' >"$TEST_DB/fail-edit"
+deny
+jq -e '.config.keep=="edited" and (.config|has("origin")|not)' "$TEST_DB/skill.json" >/dev/null
+grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
+echo 'PASS workspace: 取り込み元がもとからなければ、戻すと取り込み元を外し、ほかの設定の項目は変えない'
+
+# 取り込み元の type か source_url が自分の書いた値と違えば、戻さずに文を足す。
+# 書いた編集と、戻さなかったあとに残るはずの値を、1 組ずつ並べる。
+changed_cases=(
+ 'type|.config.origin.type="other"|.config.origin.type=="other"'
+ 'url|.config.origin.source_url="https://github.com/drecom/multica-squad-kit/tree/v3.0.0/common/skills/squad-check"|(.config.origin.source_url|contains("/v3.0.0/"))'
+)
+for changed in "${changed_cases[@]}"; do
+ IFS='|' read -r changed_name edit kept <<<"$changed"
+ new_case "restore-changed-$changed_name"; old_skill; echo admin >"$TEST_DB/role"
+ echo 'skill refresh' >"$TEST_DB/fail"; echo "$edit" >"$TEST_DB/fail-edit"
+ deny
+ [[ $(grep -c '^skill update$' "$TEST_DB/writes") == 1 ]]
+ jq -e "$kept" "$TEST_DB/skill.json" >/dev/null
+ grep -q '取り込み元を戻していません' "$test_dir/err"
+ ! grep -q '取り込み元を前の値に戻しました' "$test_dir/err"
+ ! grep -q '^updated' "$TEST_DB/results"
+done
+echo 'PASS workspace: 取り込み元の type か source_url が自分の書いた値と違えば、戻さずに「取り込み元を戻していません」を足す'

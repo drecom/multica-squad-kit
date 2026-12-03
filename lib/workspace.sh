@@ -134,12 +134,14 @@ workspace_record() {
 }
 
 # 取り直しの失敗か、そのあとの中身の比べの失敗で止める。
-# 取り込み元を戻すのは、自分の書いた URL が残っていて、中身のハッシュが更新の前と同じで、中身が手元のキットと同じでないときだけ。
+# 取り込み元を戻すのは、自分の書いた取り込み元（type と URL）が残っていて、中身のハッシュが更新の前と同じで、中身が手元のキットと同じでないときだけ。
+# 戻すときは、確認に読んだ設定の取り込み元だけを更新の前の値にし、ほかの項目は読んだ値のまま残す。
 workspace_update_failed() {
-	local reason=$1 prev_config=$2 prev_hashes=$3 url=$4 note='取り込み元を戻していません。'
+	local reason=$1 prev_origin=$2 prev_hashes=$3 url=$4 restore note='取り込み元を戻していません。'
 	if remote_skill=$(mc skill get "$id" --with-content --output json 2>/dev/null) && jq -e --arg id "$id" '.id==$id and (.files|type=="array")' >/dev/null 2>&1 <<<"$remote_skill"; then
-		if [[ $(jq -r '.config.origin.source_url // empty' <<<"$remote_skill") == "$url" && $(workspace_remote_hashes) == "$prev_hashes" ]] && ! workspace_common_same; then
-			if mc skill update "$id" --config "$prev_config" --output json >/dev/null 2>&1; then
+		if jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null 2>&1 <<<"$remote_skill" && [[ $(workspace_remote_hashes) == "$prev_hashes" ]] && ! workspace_common_same; then
+			restore=$(jq -c --argjson origin "$prev_origin" '(.config // {}) | if $origin==null then del(.origin) else .origin=$origin end' <<<"$remote_skill") || restore=
+			if [[ -n $restore ]] && mc skill update "$id" --config "$restore" --output json >/dev/null 2>&1; then
 				note='取り込み元を前の値に戻しました。'
 			else
 				note='取り込み元を戻せませんでした。取り込み元を戻していません。'
@@ -149,9 +151,24 @@ workspace_update_failed() {
 	die "$reason $note"
 }
 
+# 読んだ取り込み元と中身から、更新せずに次へ進むかを決める。進むときは結果を記録して成功し、更新するときは失敗する。
+# 取り込み元がキットより新しければ newer、取り込み元も中身も説明もキットと同じなら unchanged。remote_version を読んだ値にする。
+workspace_update_decision() {
+	remote_version=$(workspace_remote_version)
+	if [[ -n $remote_version ]] && version_valid "$remote_version" && version_valid "$target_version" && version_newer "$remote_version" "$target_version"; then
+		workspace_record newer "$remote_version" "$target_version"
+		return 0
+	fi
+	if workspace_common_same && [[ $(jq -r '.description // ""' <<<"$remote_skill") == "$skill_description" ]] && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
+		workspace_record unchanged "$remote_version" "$target_version"
+		return 0
+	fi
+	return 1
+}
+
 sync_common_skills() {
 	local skills skill_dir skill_name skill_description matches id skill_files remote_skill result url config
-	local kit_body_hash kit_file_hashes target_version remote_version prev_config prev_hashes
+	local kit_body_hash kit_file_hashes target_version remote_version prev_origin prev_hashes
 	local workspace_actor_id='' workspace_people='[]'
 	[[ -z ${workspace_result_file:-} ]] || : >"$workspace_result_file" || die '共通スキルの結果を記録できません。'
 	target_version=${kit_version:-$(cat "$root/VERSION")}
@@ -172,26 +189,21 @@ sync_common_skills() {
 			id=$(jq -er --arg name "$skill_name" 'select(.status=="created" and .skill.name==$name) | .skill.id | select(type=="string" and length>0)' <<<"$result") || die '取り込みの応答が不正です。'
 		else
 			read_workspace_skill "$id"
-			remote_version=$(workspace_remote_version)
-			if [[ -n $remote_version ]] && version_valid "$remote_version" && version_valid "$target_version" && version_newer "$remote_version" "$target_version"; then
-				workspace_record newer "$remote_version" "$target_version"
-				continue
-			fi
-			if workspace_common_same && [[ $(jq -r '.description // ""' <<<"$remote_skill") == "$skill_description" ]] && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
-				workspace_record unchanged "$remote_version" "$target_version"
-				continue
-			fi
+			workspace_update_decision && continue
 			if ! workspace_can_update; then
 				workspace_record skipped "$remote_version" "$target_version" "$workspace_creator_name"
 				continue
 			fi
-			prev_config=$(jq -c '.config // {}' <<<"$remote_skill")
+			# 更新できる人かを確認する間に、別のセットアップが更新を済ませることがある。更新の直前に読み直して、同じ判定をもう一度かける。
+			read_workspace_skill "$id"
+			workspace_update_decision && continue
+			prev_origin=$(jq -c '.config.origin' <<<"$remote_skill")
 			prev_hashes=$(workspace_remote_hashes)
 			config=$(jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}' <<<"$remote_skill")
 			mc skill update "$id" --config "$config" --output json >/dev/null || die 'スキルの取り込み元を更新できませんでした。'
-			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて流し直してください。' "$prev_config" "$prev_hashes" "$url"
+			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			read_workspace_skill "$id"
-			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。' "$prev_config" "$prev_hashes" "$url"
+			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_record updated "$remote_version" "$target_version"
 			continue
 		fi
