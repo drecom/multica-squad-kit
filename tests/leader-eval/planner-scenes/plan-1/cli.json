@@ -71,6 +71,10 @@
       }
     },
     {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
       "match": "multica repo checkout https://github.com/example/shop",
       "stdout": "./shop"
     },

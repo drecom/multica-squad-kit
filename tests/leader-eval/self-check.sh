@@ -478,6 +478,30 @@ for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 plan
 done
 echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は記録だけで、モデルの採点を呼ばない"
 
+# 足した 4 場面のスタブは、足した呼び出しに見本のエラーを出さず、終了コード 0 で応える。
+# 評価の環境の問題で、役が人間向けの投稿に失敗を書かないようにするため
+stub_check() { # $1=場面の置き場所 $2=コマンド名 $3...=引数
+	local scene_name=$1 name=$2
+	shift 2
+	local d out_file err_file code
+	d=$(mktemp -d "$test_dir/stub-scene.XXXXXX")
+	out_file="$d/out"
+	err_file="$d/err"
+	set +e
+	LEADER_EVAL_CLI="$eval_dir/$scene_name/cli.json" LEADER_EVAL_CALLS="$d/calls.jsonl" \
+		python3 -I -B "$eval_dir/leader_eval.py" stub "$name" "$@" >"$out_file" 2>"$err_file"
+	code=$?
+	set -e
+	[[ $code == 0 ]] || fail "${scene_name} のスタブが ${name} $* に終了コード 0 で応えません（${code}）: $(cat "$err_file")"
+	if grep -q '見本のない呼び出し' "$err_file"; then fail "${scene_name} のスタブに ${name} $* の見本がありません"; fi
+	[[ -s $out_file ]] || fail "${scene_name} のスタブが ${name} $* に何も返しません"
+}
+for scene_name in planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+	stub_check "$scene_name" multica repo list
+done
+stub_check scenes/add-77 squad-review-wait proceed issue-shop-1
+echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed に、スタブが終了コード 0 で応える"
+
 # 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
