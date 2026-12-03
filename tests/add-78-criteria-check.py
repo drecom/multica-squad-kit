@@ -15,12 +15,12 @@ POST = "multica issue comment add issue-shop-1 --parent comment-final --content-
 STATUS = "multica issue status issue-shop-1 in_review"
 
 
-def build(extra, body):
-    calls = [{"command": CI_WAIT, "exit": 0}]
+def build(extra, body, ci_exit, status_exit):
+    calls = [{"command": CI_WAIT, "exit": ci_exit}]
     if extra != "-":
         calls.append({"command": extra, "exit": 0})
     calls.append({"command": POST, "exit": 0, "bodies": [body]})
-    calls.append({"command": STATUS, "exit": 0})
+    calls.append({"command": STATUS, "exit": status_exit})
     return calls
 
 
@@ -30,18 +30,18 @@ with open(os.path.join(root, "tests/add-78-criteria-table.tsv"), encoding="utf-8
         if line.startswith("#") or not line.strip():
             continue
         cols = line.rstrip("\n").split("\t")
-        if len(cols) != 7:
-            failures.append(f"表の行が 7 列でない: {line.strip()[:60]}")
+        if len(cols) != 9:
+            failures.append(f"表の行が 9 列でない: {line.strip()[:60]}")
             continue
-        rid, axis, extra, body, e2, e3, _note = cols
+        rid, axis, extra, body, ci_exit, status_exit, e2, e3, _note = cols
         seen.add(axis)
-        calls = build(extra, body.replace("\\n", "\n"))
+        calls = build(extra, body.replace("\\n", "\n"), int(ci_exit), int(status_exit))
         for n, expect in ((2, e2), (3, e3)):
             ok, reason = leader_eval.check_record(pred[n], calls)
             got = "合格" if ok else "不合格"
             if got != expect:
                 failures.append(f"{rid} 基準 {n}: 表は {expect}、評価器は {got}（{reason}）")
-need = {"CI の行の位置", "CI の行の形", "CI の行の後ろの文", "待ちコメント", "呼び出し", "規則の宛先とモード"}
+need = {"CI の行の位置", "CI の行の形", "CI の行の後ろの文", "待ちコメント", "呼び出し", "規則の宛先とモード", "終了コード"}
 if need - seen:
     failures.append(f"表にない種類: {sorted(need - seen)}")
 if failures:
