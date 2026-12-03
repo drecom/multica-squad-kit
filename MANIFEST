@@ -182,7 +182,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-4c7a0efbc1034ae80be76f8ebdea3107d8ab2324123657a4ec9cbfa162b2f7ef  ./manual.md
+7e42812403b75e9b57dedf5182dfdd05644cc18e77345a672171b86986409392  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -866,7 +866,7 @@ a53926705482f308ff7c6cf87e9082f118b9f8db888936ae852164ebd1e2b9f7  ./tests/squad-
 1c20f15fbe2d16456d80991a7684cfd2f44fcdf5dc8a94aaa756f2a6c096ec79  ./tests/squad-pr-watch-ci-wait-body-test.sh
 0536e516463e2cabe263ec2e5b89388bd4541744ab64275641123f4fdd29cbee  ./tests/squad-pr-watch-ci-wait-record-test.sh
 15371dbb1639daf77d707148d1c2a39a7e3396c1ab2bca0509aa48c6a5a48e07  ./tests/squad-pr-watch-ci-wait-rule-test.sh
-e4752593cff9806c1944d1fb61fee5a9d15ef98eb0c172690b646f974426b723  ./tests/squad-pr-watch-ci-wait-test.sh
+45dde00970eb79a34b23b3502a624bd75da8ff296d09b42292e5eaeaf7a4d387  ./tests/squad-pr-watch-ci-wait-test.sh
 e46247d6197139fbe84cba85e0caad4238f00e46a9c440d5f7d29b2a186b138a  ./tests/squad-pr-watch-ci-wait-unreadable-test.sh
 b6cd3811b54b9435587906e2d55af283d33d6fa715235b85c99c6da7b4a9e3cd  ./tests/squad-pr-watch-link-retry-mark-test.sh
 262ce1f32911dfe8d90cf5d1b201dfae073e55c9116050f4dc6edd5341702f1e  ./tests/squad-pr-watch-link-retry-test.sh

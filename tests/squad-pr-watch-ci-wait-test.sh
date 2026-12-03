@@ -73,7 +73,7 @@ for conclusions in 'SKIPPED' 'NEUTRAL' 'SKIPPED NEUTRAL'; do
 		[[ ! -s $test_dir/wakeups.jsonl && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 	done
 done
-echo 'PASS ci-wait: すべて SKIPPED か NEUTRAL は成功にせず、チェックなしと同じ行で待たずに終え、規則と待ちの記録を作らない'
+echo 'PASS ci-wait: すべて SKIPPED か NEUTRAL は成功にせず、理由を括弧で添えたチェックなしの行で待たずに終え、規則と待ちの記録を作らない'
 
 # 失敗も実行中もなく、成功にも通るものにも数えない結論が残るときは、結論ごとの件数を添えて待たずに終える。
 while IFS='|' read -r conclusions expected; do
