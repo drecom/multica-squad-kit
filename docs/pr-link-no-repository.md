@@ -266,6 +266,7 @@ PR の作業先（repository）がありません。
 | `common/monitor/squad-pr-watch`（終わったタスク） | 作業先なしでも、終了か取消のタスクの `ci-check` の `watch` は知らせず、今と同じ `CI: タスクが終わっているので見ない` の行で 0 で終える |
 | `common/monitor/squad-review-next` | `qa_check` で `pr_of` が失敗したら `link-check` を流し、作業先なしの行ならその行でリーダーを起こして止まる |
 | `common/monitor/squad-dependabot-merge` | `escalate` の作った回だけ、`repository` を書く関数を、ラベルのあと紐付けの前に呼ぶ。書けなかったときの 1 行 |
+| `common/monitor/squad-dependabot-merge`（変えない読み取り） | ラベルを付ける関数のラベル一覧の読み取りと、`link_pull_request` の作業先の照合（空か同じリポジトリのときだけ紐付ける）は今のまま残す。どちらも `repository` を書くかを決める読み取りではない |
 | `common/monitor/squad-dependabot-merge`（既存の回） | 既存の回の `issue-get` の読み直し・起票元の確認・空のときに補う書き込みと、合わないときの 1 行を外す |
 | `common/skills/squad-handoff/references/leader-pr-link.md` | 判定の表に作業先なしの行を足し、表の下の段落を移す。食い違いの知らせで起きたときに、新しい知らせを足す |
 | `common/skills/squad-handoff/references/leader-pr-ci.md`・`leader-pr-merge.md`・`leader-run-stop.md` | 上の[リーダーの手順](#リーダーの手順)の表のとおり |
@@ -303,7 +304,7 @@ PR の作業先（repository）がありません。
 | `tests/dependabot-merge-escalate-test-lib.sh` | CLI の呼び出しを記録する。指定した鍵の `metadata set` だけを失敗させる |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 書き換えたリーダーの手順の行を、理由とともに足す |
 | `tests/leader-eval/scenes/` | 作業先なしの行で、次の 3 つの場面を足す。今の作業先と違うの場面（`作業先: example/shop`）は変えない |
-| `tests/leader-eval/leader_eval.py`・`self-check.sh` | 評価のスタブに、指定した書き込みが成功したあとだけ応答を切り替える置き方を足す。`self-check.sh` で、add-78 と add-80 の `link-check` が作業先を書く前は作業先なし、書いたあとは紐付いているを返すことを確認する |
+| `tests/leader-eval/leader_eval.py`・`self-check.sh` | 評価のスタブに、指定した書き込みが成功したあとだけ応答を切り替える置き方を足す（場面の採点は、書いたあとに `link-check` を流した順を直接は照合しない）。`self-check.sh` で、add-78 と add-80 の `link-check` が作業先を書く前は作業先なし、書いたあとは紐付いているを返すことを確認する |
 
 足すリーダーの評価の場面は次のとおりである。
 
