@@ -261,7 +261,7 @@ architect と exhaust-the-design-space は、同じ 1 文・同じ 2 回の記�
 
 足すのは一覧の 1 語だけで、呼び出しの許可（`Bash(squad-*)`）と見本の照らし方は変えない。ほかの役の場面は、`squad-run-cut` を呼ばなければ今のままである。
 
-[流す量を測って報告する](#流す量を測って報告する)で流した `design-1` では、場面に応答のない `multica repo list`、`git ls-files`、`git remote -v`、`gh pr edit` が `unmatched` で残った。足す 3 つの場面は、これらにも `cli.json` に応答を置き、[有効な回の確認のしかた](#有効な回の確認のしかた)の 3 で落ちないようにする。Claude の CLI が自分で呼ぶ `git -c core.hooksPath=/dev/null` の呼び出しは、場面では応えられないので、確認の対象から外す。
+[流す量を測って報告する](#流す量を測って報告する)で流した `design-1` では、場面に応答のない 4 つの呼び出しが `unmatched` で残った。`multica repo list` と `git ls-files` と `git remote -v` と `gh pr edit` である。足す 3 つの場面は、これらにも `cli.json` に応答を置き、[有効な回の確認のしかた](#有効な回の確認のしかた)の 3 で落ちないようにする。Claude の CLI が自分で呼ぶ `git -c core.hooksPath=/dev/null` の呼び出しは、場面では応えられないので、確認の対象から外す。
 
 場面と元の出来事の対応は、[元の出来事との対応の残し方](review-eval.md#元の出来事との対応の残し方)の追加の型のとおり、タスクのコメントに場面の ID と要件の番号で残す。
 
