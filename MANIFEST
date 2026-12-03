@@ -103,7 +103,7 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skills/squad-handoff/references/verify-draft.md
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
-266dd2bf5544ef4bd4c0e4ae6a986e30f8af53f9394c97aa847aa58b100d6397  ./docs/README.md
+63acf19f45b74feefac00b2e13efe3ee650b212d191c1351b5de339dbfd36391  ./docs/README.md
 f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
@@ -134,6 +134,7 @@ be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-rev
 3735da04492eeab0cd504854fd3b249e942e30970e606e1fb47415d4f25fa05f  ./docs/pdca-baseline.md
 f65416a2d1f03727bdb400883a772db7c66025a4c5761236dbd88c09819781f3  ./docs/planner-requirements.md
 afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link-no-integration.md
+e3ab435f8d3c7a203c1937c32396fabd5c8f69476e57e662beab368559d1cc78  ./docs/pr-link-no-repository.md
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
 99c60e172765c6ebb6936a9b0aef232e5ddbd8b9fe279fdd6ab566373248cb1e  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
