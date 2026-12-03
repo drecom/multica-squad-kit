@@ -282,6 +282,7 @@ PR のコメントには、流す前の判断の表へのリンクと、判断�
 | `tests/leader-eval/planner-scenes/plan-1/cli.json`、`plan-2/`、`plan-3/` の `cli.json` | `multica repo list` の応答に、場面の作業先を含む一覧を置く |
 | `tests/leader-eval/scenes/add-77/cli.json` | `squad-review-wait proceed` の応答を、場面のレビューの回に合わせて置く |
 | `docs/review-eval.md` | 場面を足す条件に、置ける役のリーダーと要件を決める役、場面のない役の比べ方、確認の場面の例外を足す。場面の形に `plan-<n>`・置き場所・合格の基準・人間が読む観点・記録の判定と対象外の節を、道具を確認するテストの表に `planner-scenes`・`--role planner`・要件を決める役・記録の判定の行を足す |
+| `docs/rule-subtraction.md` | 「足すかの決め方」の表のあとと「前後の数を比べる前の問い」の始めに、人間が読む観点の節がある追加の場面には表と問いを使わないと書く。表の行と 4 つの問いは変えない |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 
 ## 互換性と影響を受ける利用者
