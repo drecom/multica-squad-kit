@@ -120,6 +120,7 @@ gh 2.105.0 で、ヘルプでない `-h` を持つのは、`auth` のいくつ�
 - 引数のどれかが `--bundle-from-oci` か、`--bundle-from-oci=` で始まる
 - 引数のどれかが `--hostname` か、`--hostname=` で始まる
 - `GH_HOST` が空でなく、`github.com` でない
+- 通すときは、`GH_HOST` が未設定か空でも、本物の `gh` に `GH_HOST=github.com` を渡す。保存済みのホストを `gh` に選ばせず、証明の検証先を `github.com` に固定するため
 
 止める文は「gh attestation verify は、手元のファイルと github.com のほかは止めた」にする。フラグの型は読まないので、値の位置で当たっても止める。止めるほうに倒れるだけで、書き込みは起きない。キットの手順の `verify` は、手元のファイルと `github.com` だけを使うので、この条件で止まらない。
 
@@ -599,6 +600,7 @@ Codex のフックは `-c` の形で入れ、コマンドのルールは外し�
 | `tests/gh-test.sh` | `SQUAD_KIT_GH_CONFIG_DIR` があるとき、本物の `gh` に人の置き場が渡り、ないとき今と同じに動くこと |
 | `tests/gh-test.sh` | 許していないリポジトリを指す `gh attestation verify` が通り、仮の `gh` が元の引数を受けること。`gh attestation download` と 2 語目のない `gh attestation` が止まること |
 | `tests/gh-test.sh` | `oci://` の成果物か `--bundle-from-oci` か `--hostname` のある `verify` が止まり、仮の `gh` が何も受けないこと。`GH_HOST` が `github.com` でない `verify` も同じこと |
+| `tests/gh-test.sh` | `GH_HOST` が未設定・空・`github.com` の `verify` が通り、仮の `gh` が `GH_HOST=github.com` を受けること |
 | `tests/gh-test.sh` | `gh attestation --help` で仮の `gh` が `attestation --help` だけを受け、`gh attestation download --help` で `attestation --help` と `attestation download --help` だけを受けること |
 | `tests/gh-test.sh` | 親のヘルプに載らない 2 語目と `ALIAS COMMANDS` の節にだけ載る 2 語目で、仮の `gh` が 2 語目を一度も受けないこと。`--help` と `-h` のどちらでも、親のヘルプの出力が返ること |
 | `tests/gh-test.sh` | 2 語目を照合する親のヘルプを仮の `gh` が出せないとき、サブコマンドを確認できない文で止まり、仮の `gh` が 2 語目を受けないこと |

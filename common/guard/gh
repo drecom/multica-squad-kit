@@ -170,6 +170,23 @@ check_pr_merge() {
 	[[ $author == app/dependabot ]] || deny "Dependabot 以外の PR のマージは止めた"
 }
 
+# gh attestation verify: 証明を GitHub から読んで照合するだけで、書き込まない。
+# --repo と --owner は証明を探す先なので、許可の一覧は見ない。
+# 使う認証を github.com の gh のトークンに限るため、OCI の成果物と github.com 以外のホストは止める。
+# GH_HOST が未設定・空でも、gh が保存済みのホストを選ばないよう、本物の gh には GH_HOST=github.com を渡す。
+check_attestation_verify() {
+	local arg
+	[[ $sub == verify ]] || deny "gh attestation ${sub} は止めた。通すのは gh attestation verify だけ"
+	for arg in "$@"; do
+		case $arg in
+		oci://* | --bundle-from-oci | --bundle-from-oci=* | --hostname | --hostname=*)
+			deny "gh attestation verify は、手元のファイルと github.com のほかは止めた" ;;
+		esac
+	done
+	[[ -z ${GH_HOST:-} || $GH_HOST == github.com ]] || deny "gh attestation verify は、手元のファイルと github.com のほかは止めた"
+	export GH_HOST=github.com
+}
+
 # gh api: 書き込み（GET 以外）だけを見る。パスの repos/<OWNER>/<REPO> で判定し、リポジトリの外への書き込みは止める。
 check_api() {
 	local method='' has_field=false endpoint=${POSITIONAL[0]:-} index name value
@@ -246,6 +263,9 @@ api)
 	sub=''
 	parse_args "${@:2}"
 	check_api
+	;;
+attestation)
+	check_attestation_verify "$@"
 	;;
 auth)
 	# トークンを取り出すと、curl でガードを通らずに書き込めるので止める。認証を変える操作も止める。

@@ -22,6 +22,8 @@ dir=$GH_GUARD_TEST_DIR
 jq -cn --args '$ARGS.positional' -- "$@" >>"$dir/calls.jsonl"
 # 本物の gh が受け取った GH_CONFIG_DIR を、呼び出しごとに記録する。
 printf '%s\n' "${GH_CONFIG_DIR-unset}" >>"$dir/config-dirs"
+# 本物の gh が受け取った GH_HOST も、呼び出しごとに記録する。
+printf '%s\n' "${GH_HOST-unset}" >>"$dir/gh-hosts"
 if [[ ${*: -1} == --help ]]; then
 	case "$1 ${2:-}" in
 	'pr merge')
@@ -98,7 +100,7 @@ case "$1 ${2:-}" in
 	# 模倣している --jq と同じく、bot の作者だけを返す。
 	jq -r '.author | select(.is_bot == true) | .login' "$dir/pr.json"
 	;;
-'pr merge' | 'pr comment' | 'pr create' | 'api '*)
+'pr merge' | 'pr comment' | 'pr create' | 'api '* | 'attestation verify')
 	jq -cn --args '$ARGS.positional' -- "$@" >>"$dir/writes.jsonl"
 	echo 'mock success'
 	;;
@@ -111,6 +113,7 @@ reset_calls() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/writes.jsonl"
 	: >"$test_dir/config-dirs"
+	: >"$test_dir/gh-hosts"
 }
 
 allow() {
@@ -359,3 +362,55 @@ echo 'PASS 置き場: どちらもなければ、GH_CONFIG_DIR を設定せず�
 	only_dir "$empty_dir"
 )
 echo 'PASS 置き場: SQUAD_KIT_GH_CONFIG_DIR が空なら、ないときと同じに動く'
+
+# gh attestation verify: 書き込まない読み取りなので、許可の一覧にないリポジトリでも元の引数で通す。
+# 使う認証は github.com の gh のトークンに限り、本物の gh には GH_HOST=github.com を渡す。
+only_host() {
+	[[ -s $test_dir/gh-hosts ]] || return 1
+	[[ $(sort -u "$test_dir/gh-hosts") == "$1" ]]
+}
+(
+	unset_dirs
+	unset GH_HOST
+	allow attestation verify "$test_dir/SHA256SUMS" --repo drecom/multica-squad-kit \
+		--signer-workflow drecom/multica-squad-kit/.github/workflows/release.yml --cert-oidc-issuer https://token.actions.githubusercontent.com
+	allow attestation verify ./asset.tar.gz --owner other --repo other/repo
+	allow attestation verify ./asset.tar.gz
+)
+echo 'PASS attestation: 許可していないリポジトリを --repo に指す verify を、元の引数のまま本物に渡す'
+
+(
+	unset_dirs
+	for value in unset empty; do
+		if [[ $value == empty ]]; then export GH_HOST=''; else unset GH_HOST; fi
+		allow attestation verify ./asset.tar.gz --repo other/repo
+		only_host github.com
+	done
+	GH_HOST=github.com allow attestation verify ./asset.tar.gz --repo other/repo
+	only_host github.com
+)
+echo 'PASS attestation: GH_HOST が未設定・空・github.com の verify は、本物に GH_HOST=github.com を渡す'
+
+for host in example.com github.example.com GITHUB.COM ' ' 'github.com '; do
+	GH_HOST=$host block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' \
+		attestation verify ./asset.tar.gz --repo other/repo
+	[[ ! -s $test_dir/calls.jsonl ]]
+done
+echo 'PASS attestation: GH_HOST が github.com でない verify は止め、本物の gh を呼ばない'
+
+unset GH_HOST
+for arg in oci://ghcr.io/other/image --bundle-from-oci --bundle-from-oci=true --hostname --hostname=example.com; do
+	block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' \
+		attestation verify ./asset.tar.gz --repo other/repo "$arg"
+	[[ ! -s $test_dir/calls.jsonl ]]
+done
+block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify oci://ghcr.io/other/image --repo other/repo
+block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify ./asset.tar.gz --hostname example.com --repo other/repo
+echo 'PASS attestation: oci:// の成果物、--bundle-from-oci、--hostname（= の形も）のある verify は止め、本物の gh を呼ばない'
+
+block 'は止めた' attestation download ./asset.tar.gz --repo other/repo
+block 'は止めた' attestation download
+block 'は止めた' attestation
+block 'は止めた' attestation trusted-root
+[[ ! -s $test_dir/calls.jsonl ]]
+echo 'PASS attestation: verify 以外のサブコマンドと、2 語目のない attestation は止め、本物の gh を呼ばない'
