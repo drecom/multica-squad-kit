@@ -39,6 +39,32 @@ expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 未確
 expect_call_lacks pr-watch-calls ci-now
 echo 'PASS review-next-decide: CI が成功・チェックなし・待つ上限を超えたなら、その行を添えてマージの依頼を書く'
 
+# すべて SKIPPED か NEUTRAL のチェックなしも、チェックなしと同じに、待ちの記録を書かず、行をそのまま添えてマージの依頼を書く。
+reset
+ci_final_ok
+ciwait "CI ${sha}: チェックなし（すべて SKIPPED か NEUTRAL）"
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: チェックなし（すべて SKIPPED か NEUTRAL）" "${lines_all[@]}")" final-1
+expect_call_lacks pr-watch-calls ci-now
+echo 'PASS review-next-decide: CI がすべて SKIPPED か NEUTRAL のチェックなしなら、待ちの記録を書かず、その行を添えてマージの依頼を書く'
+
+# 判断が要る結果ありは、修正へ回さず、行をそのまま添えてマージの依頼を 1 回書く。待ちの記録は書かない。
+for line in "CI ${sha}: 判断が要る結果あり（CANCELLED 1 件）" "CI ${sha}: 判断が要る結果あり（CANCELLED 2 件、ACTION_REQUIRED 1 件、STALE 1 件、結論を読めない 1 件）"; do
+	reset
+	ci_final_ok
+	ciwait "$line"
+	run final-1
+	expect_status 0
+	expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$line" "${lines_all[@]}")" final-1
+	[[ $(posted_body) == *'マージの依頼: '* ]] || fail "マージの依頼を書いていない: $(posted_body)"
+	[[ $(posted_body) != *'マージの前の CI の待ち:'* ]] || fail "待ちの記録を書いている: $(posted_body)"
+	[[ $(grep -c '判断が要る結果あり' <<<"$(posted_body)") == 1 ]] || fail "判断が要る結果ありの行が 1 回でない: $(posted_body)"
+	[[ $(<"$test_dir/out") != *'修正'* ]] || fail "修正へ回している: $(<"$test_dir/out")"
+	expect_call_lacks pr-watch-calls ci-wait-clear
+	expect_call_has pr-watch-calls 'conflicts test-issue --leader orchestrator'
+done
+echo 'PASS review-next-decide: CI が判断が要る結果ありなら、修正へ回さず、その行を添えてマージの依頼を 1 回書く'
+
 # ---- 実行中と未確認は、CI の待ちの記録を書く。タスクの状態も規則の登録も変えない。
 reset
 ci_final_ok

@@ -1309,7 +1309,8 @@ ci_wait_step() {
 	esac
 	state=${line#*: }
 	case $state in
-	成功 | チェックなし | *'（待つ上限の 2 時間を超えた）') CI_LINES=$line ;;
+	# 判断が要る結果あり（… N 件）は、括弧の中を読まず、行の頭で分ける。修正へは回さず、行をそのまま添えてマージを頼む。
+	成功 | チェックなし* | 判断が要る結果あり* | *'（待つ上限の 2 時間を超えた）') CI_LINES=$line ;;
 	実行中 | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
 	失敗あり) stop_leader "$line" ;;
 	マージを依頼済み | 'PR がマージ済みか閉じている')
