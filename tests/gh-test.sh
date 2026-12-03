@@ -63,6 +63,7 @@ if [[ ${*: -1} == --help ]]; then
 			echo
 			echo 'INHERITED FLAGS'
 			echo '  --help[=true|false]   Show help for command'
+			echo
 			exit
 			;;
 		esac
@@ -474,12 +475,23 @@ for arg in oci://ghcr.io/other/image --bundle-from-oci --bundle-from-oci=true --
 	[[ ! -s $test_dir/calls.jsonl ]]
 done
 block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify oci://ghcr.io/other/image --repo other/repo
+[[ ! -s $test_dir/calls.jsonl ]]
 block 'gh attestation verify は、手元のファイルと github.com のほかは止めた' attestation verify ./asset.tar.gz --hostname example.com --repo other/repo
+[[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS attestation: oci:// の成果物、--bundle-from-oci、--hostname（= の形も）のある verify は止め、本物の gh を呼ばない'
 
+printf '%s\n' 'test artifact' >"$test_dir/artifact.txt"
+allow attestation verify "$test_dir/artifact.txt" --repo other/repo
+block 'ファイル URI を止めた' attestation verify "file://$test_dir/artifact.txt" --repo other/repo
+[[ ! -s $test_dir/calls.jsonl ]]
+echo 'PASS attestation: 通常のファイルパスは通し、ファイル URI は本物の gh を呼ぶ前に止める'
+
 block 'は止めた' attestation download ./asset.tar.gz --repo other/repo
+[[ ! -s $test_dir/calls.jsonl ]]
 block 'は止めた' attestation download
+[[ ! -s $test_dir/calls.jsonl ]]
 block 'は止めた' attestation
+[[ ! -s $test_dir/calls.jsonl ]]
 block 'は止めた' attestation trusted-root
 [[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS attestation: verify 以外のサブコマンドと、2 語目のない attestation は止め、本物の gh を呼ばない'
@@ -526,24 +538,24 @@ calls_are 'issue --help' 'issue list --help'
 echo 'PASS ヘルプ: 見出しが COMMANDS だけの節も、コマンドの節として読む'
 
 # 4-2: 親のヘルプに載らない 2 語目は、本物に一度も渡さず、親のヘルプを返す
+"$test_dir/bin/gh" pr --help >"$test_dir/parent-help"
 for flag in --help -h; do
 	help_ok pr nosuch "$flag"
 	calls_are 'pr --help'
-	grep -qF 'Parent help of pr (fake)' "$test_dir/output"
-	! grep -qF nosuch "$test_dir/calls.jsonl"
+	cmp "$test_dir/parent-help" "$test_dir/output"
 	help_ok pr ls 1 --body "$flag"
 	calls_are 'pr --help'
-	grep -qF 'Parent help of pr (fake)' "$test_dir/output"
+	cmp "$test_dir/parent-help" "$test_dir/output"
 done
 echo 'PASS ヘルプ: 親のヘルプに載らない 2 語目は、--help でも -h でも本物に渡さず、親のヘルプの出力を返す'
 
 # 4-3: ALIAS COMMANDS の節にだけ載る 2 語目は、本物に一度も渡さない
 for group in pr repo auth; do
+	"$test_dir/bin/gh" "$group" --help >"$test_dir/parent-help"
 	for flag in --help -h; do
 		help_ok "$group" aliasonly "$flag"
 		calls_are "$group --help"
-		grep -qF "Parent help of $group (fake)" "$test_dir/output"
-		! grep -qF aliasonly "$test_dir/calls.jsonl"
+		cmp "$test_dir/parent-help" "$test_dir/output"
 	done
 done
 echo 'PASS ヘルプ: ALIAS COMMANDS の節にだけ載る 2 語目は、--help でも -h でも本物に渡さない'
@@ -552,8 +564,9 @@ echo 'PASS ヘルプ: ALIAS COMMANDS の節にだけ載る 2 語目は、--help 
 touch "$test_dir/fail-parent"
 for flag in --help -h; do
 	block 'gh のサブコマンドを確認できないので止めた' pr comment "$flag"
+	calls_are 'pr --help'
 	block 'gh のサブコマンドを確認できないので止めた' pr nosuch "$flag"
-	! grep -qF -e comment -e nosuch "$test_dir/calls.jsonl"
+	calls_are 'pr --help'
 done
 rm "$test_dir/fail-parent"
 echo 'PASS ヘルプ: 親のヘルプを読めないときは、サブコマンドを確認できない文で止め、2 語目を本物に渡さない'
@@ -571,7 +584,7 @@ for value in --help -h; do
 done
 help_ok pr comment 1 --repo other/repo -- --help
 calls_are 'pr --help' 'pr comment --help'
-echo 'PASS ヘルプ: --body の値が --help か -h の gh pr comment は、許していないリポジトリでも pr comment --help だけを本物に渡す'
+echo 'PASS ヘルプ: --body の値が --help か -h の gh pr comment は、許していないリポジトリでも pr --help と pr comment --help だけを本物に渡す'
 
 # 6-1: -h が --hostname の auth は、今の判定が効く
 allow auth status -h github.com
@@ -603,6 +616,7 @@ echo 'PASS ヘルプ: gh api <エンドポイント> --help は api --help だ�
 for command in nosuch at extension alias; do
 	for flag in --help -h; do
 		block 'ガードが知らないコマンドなので止めた' "$command" "$flag"
+		[[ ! -s $test_dir/calls.jsonl ]]
 		block 'ガードが知らないコマンドなので止めた' "$command" list "$flag"
 		[[ ! -s $test_dir/calls.jsonl ]]
 	done

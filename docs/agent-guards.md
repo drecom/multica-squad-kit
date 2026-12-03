@@ -605,7 +605,7 @@ Codex のフックは `-c` の形で入れ、コマンドのルールは外し�
 | `tests/gh-test.sh` | 親のヘルプに載らない 2 語目と `ALIAS COMMANDS` の節にだけ載る 2 語目で、仮の `gh` が 2 語目を一度も受けないこと。`--help` と `-h` のどちらでも、親のヘルプの出力が返ること |
 | `tests/gh-test.sh` | 2 語目を照合する親のヘルプを仮の `gh` が出せないとき、サブコマンドを確認できない文で止まり、仮の `gh` が 2 語目を受けないこと |
 | `tests/gh-test.sh` | クローンの外で、`gh pr comment --help`・`gh pr create -h`・`gh api --help` が通り、仮の `gh` が[渡す形](#本物の-gh-に渡す形)だけを受けること |
-| `tests/gh-test.sh` | 許していないリポジトリを指し、`--body` の値が `--help` か `-h` の `gh pr comment` で、仮の `gh` が `pr comment --help` だけを受けること |
+| `tests/gh-test.sh` | 許していないリポジトリを指し、`--body` の値が `--help` か `-h` の `gh pr comment` で、仮の `gh` が `pr --help` と `pr comment --help` だけを受けること |
 | `tests/gh-test.sh` | `gh auth status -h github.com` が今と同じく元の引数で通り、`gh auth login -h github.com` が今と同じく止まること |
 | `tests/gh-test.sh` | `gh api <エンドポイント> --help` で仮の `gh` が `api --help` を受け、`gh repo deploy-key add --help` で `repo deploy-key --help` を受けること |
 | `tests/gh-test.sh` | 知らないコマンドと別名の `gh at` は、`--help` があっても止まり、仮の `gh` が何も受けないこと |
