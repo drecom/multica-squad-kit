@@ -255,8 +255,94 @@ check_api() {
 	fi
 }
 
+# ガードがコマンドごとの判定を持つ 1 語目。ヘルプを通すかは、この一覧のコマンドだけで決める。
+known_command() {
+	case $1 in
+	api | attestation | auth | browse | cache | completion | issue | label | pr | release | repo | ruleset | run | search | secret | status | variable | workflow) return 0 ;;
+	esac
+	return 1
+}
+
+# 本物の gh のヘルプを読む。
+read_help() {
+	GH_PAGER=cat PAGER=cat NO_COLOR=1 "$GH" "$@" --help
+}
+
+# 親のヘルプのコマンドの節（ALIAS COMMANDS は除く）に、$1 が組み込みのサブコマンドとして載るか。
+command_listed() {
+	local name=$1 text=$2 line in_commands=false
+	while IFS= read -r line; do
+		if [[ $line =~ ^([A-Z]+\ )*COMMANDS$ ]]; then
+			if [[ $line == 'ALIAS COMMANDS' ]]; then in_commands=false; else in_commands=true; fi
+			continue
+		fi
+		[[ -n $line ]] || { in_commands=false; continue; }
+		if $in_commands && [[ $line =~ ^[[:space:]]+([A-Za-z0-9_-]+): ]]; then
+			[[ ${BASH_REMATCH[1]} != "$name" ]] || return 0
+		fi
+	done <<<"$text"
+	return 1
+}
+
+# ヘルプの FLAGS と INHERITED FLAGS に、help でないフラグの短い名前としての -h があるか。
+h_is_flag() {
+	local line flags=false
+	while IFS= read -r line; do
+		case $line in
+		FLAGS | 'INHERITED FLAGS') flags=true; continue ;;
+		'') flags=false; continue ;;
+		esac
+		$flags || continue
+		if [[ $line =~ ^[[:space:]]+-h,[[:space:]]+--([[:alnum:]-]+) && ${BASH_REMATCH[1]} != help ]]; then
+			return 0
+		fi
+	done <<<"$1"
+	return 1
+}
+
+# 知っているコマンドの --help と -h を、元の引数を捨てて組み直したヘルプだけで呼ぶ。
+# -h が help でないフラグなら、呼ばずに戻り、コマンドごとの判定に回す。
+# 2 語目は、親のヘルプに組み込みのサブコマンドとして載るときだけ本物の gh に渡す。
+# 別名は --help を読まずに中身を動かすので、載らない 2 語目は一度も渡さない。
+dispatch_help() {
+	local mode=$1 text='' candidate=false matched=false
+	local help_args=("$group")
+	case $group in
+	api | browse | completion | status) ;;
+	*) [[ -z $sub || $sub == -* ]] || candidate=true ;;
+	esac
+	if $candidate; then
+		text=$(read_help "$group") || deny "gh のサブコマンドを確認できないので止めた"
+		if command_listed "$sub" "$text"; then
+			matched=true
+			help_args+=("$sub")
+		fi
+	fi
+	if [[ $mode == h ]] && ! { $candidate && ! $matched; }; then
+		text=$(read_help "${help_args[@]}") || deny "gh のフラグを確認できないので止めた"
+	fi
+	if [[ $mode == h ]] && h_is_flag "$text"; then
+		return 0
+	fi
+	if $candidate && ! $matched; then
+		printf '%s\n' "$text"
+		exit 0
+	fi
+	exec "$GH" "${help_args[@]}" --help
+}
+
 group=${1:-}
 sub=${2:-}
+if known_command "$group"; then
+	help_mode=''
+	for arg in "${@:2}"; do
+		case $arg in
+		--help) help_mode=help; break ;;
+		-h) help_mode=h ;;
+		esac
+	done
+	[[ -z $help_mode ]] || dispatch_help "$help_mode"
+fi
 case $group in
 "" | -h | --help | help | version | --version | status | search | browse | completion) ;;
 api)
