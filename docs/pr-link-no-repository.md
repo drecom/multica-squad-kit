@@ -269,6 +269,7 @@ PR の作業先（repository）がありません。
 | `common/monitor/squad-cli-lib` | `issue-get` の契約に、[読み取りの契約](#読み取りの契約)の 3 つを任意の項目として足す |
 | `common/monitor/squad-pr-watch` | `link-check`・`unlinked`・`unlinked-check` の分岐に新しい状態と行を足し、見張り役がないときの規則の指示の文に作業先なしの扱いを足す。知らせを書く関数と印の確認を共有し、`ci-check` の `watch` で知らせを書いて 0 で終え、`valid` のときに印を消す（`now` の `ci-now` も含む） |
 | `common/monitor/squad-pr-watch`（`ci`・`conflicts`） | 作業先なしなら、規則の一覧を読まず、消さず、入れずに 1 で終える |
+| `common/monitor/squad-pr-watch`（終わったタスク） | 作業先なしでも、終了か取消のタスクの `ci-check` の `watch` は知らせず、今と同じ `CI: タスクが終わっているので見ない` の行で 0 で終える |
 | `common/monitor/squad-review-next` | `qa_check` で `pr_of` が失敗したら `link-check` を流し、作業先なしの行ならその行でリーダーを起こして止まる |
 | `common/monitor/squad-dependabot-merge` | `escalate` の作った回と既存の回で、`repository` を確認して書く関数を、ラベルのあと紐付けの前に呼ぶ。既存の回の起票元の確認と、合わないとき・書けなかったときの 1 行 |
 | `common/skills/squad-handoff/references/leader-pr-link.md` | 判定の表に作業先なしの行を足し、表の下の段落を移す。食い違いの知らせで起きたときに、新しい知らせを足す |
@@ -288,6 +289,7 @@ PR の作業先（repository）がありません。
 | `tests/squad-pr-watch-link-retry-test.sh`・`squad-pr-watch-link-retry-mark-test.sh` | 変えない。`link-check` の分岐を変えるので、今の期待のまま通ることを確認する |
 | `tests/squad-pr-watch-ci-handoff-test.sh`・`squad-pr-watch-ci-wait-record-test.sh` | `no-repository` の場合の期待を新しい理由の文に分ける。`foreign` と `bad-repository` は今のまま |
 | `tests/squad-pr-watch-ci-test.sh` | 作業先なしの `watch` で GitHub を読まず、4 行の知らせを 1 回だけ書き、CI の規則を残して 0 で終えること。2 回目は重ねず、作業先が書かれると CI を確認して印を消すこと |
+| `tests/squad-pr-watch-ci-test.sh`（終わったタスク） | 作業先なしで、終了か取消のタスクの `watch` は知らせず、GitHub を読まずに `CI: タスクが終わっているので見ない` の行を出すこと |
 | `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
 | `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること。同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること |
 | `tests/pr-watch-test-lib.sh` | 指定した操作と鍵の metadata だけを失敗させる差し替えと、書いたコメントに ID・時刻・作者を付ける差し替えを足す。作業先なしのタスクと起点のコメントを用意する共通の準備を足す |
