@@ -284,6 +284,50 @@ for author in orchestrator monitor; do
 done
 echo 'PASS unlinked-check: 別の作者・スレッドの外・起点より前・作者の種類が違う同形のコメントは知らせ済みに数えず、リーダーか見張り役の知らせは数える'
 
+# 印の起点は ID と時刻の両方が合うコメントだけにする。ID が同じで時刻が違うコメントは起点とせず、知らせを書く。
+set_mark() {
+	jq --arg key "$no_repository_mark" --arg value "$1" '.metadata[$key] = $value' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+}
+comment_reads() { jq -s '[.[] | select(.[0:3] == ["issue","comment","list"])]' "$test_dir/calls.jsonl"; }
+# 対照: 時刻まで合う起点なら、起点より新しい知らせは知らせ済みに数え、重ねない。
+prepare_no_repository
+set_mark 'origin-0 2026-11-10T12:00:00Z'
+add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
+run_unlinked monitor >/dev/null
+[[ $(posted_count) == 0 ]]
+# ID が同じで時刻が違う印（起点より後・前のどちらでも）は起点とせず、知らせを 1 回書く。
+for mark_at in 2026-11-10T12:00:01Z 2026-11-10T11:59:59Z; do
+	prepare_no_repository
+	set_mark "origin-0 $mark_at"
+	add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
+	run_unlinked monitor >/dev/null
+	[[ $(posted_count) == 1 ]]
+	assert_mark_before_notice
+	assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "real 2026-11-10T12:30:00Z"' "$test_dir/task.json"
+done
+echo 'PASS unlinked-check: ID が同じで時刻が違うコメントは起点とせず、知らせを書く。時刻まで合う起点なら知らせ済みに数える'
+
+# ID だけの前の印は時刻がないので、--since を付けずに全部のコメントを読み、今のとおり ID で起点を探して判定する。
+prepare_no_repository
+set_mark origin-0
+add_comment real agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
+: >"$test_dir/calls.jsonl"
+run_unlinked monitor >/dev/null
+[[ $(posted_count) == 0 ]]
+assert_jq 'length == 1 and (.[0] | index("--since") == null)' <(comment_reads)
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+# 知らせがなければ、ID だけの印でも全部のコメントを読んで知らせを 1 回書き、印を ID と時刻の形に書き直す。
+prepare_no_repository
+set_mark origin-0
+: >"$test_dir/calls.jsonl"
+run_unlinked monitor >/dev/null
+[[ $(posted_count) == 1 ]]
+assert_jq 'length == 1 and (.[0] | index("--since") == null)' <(comment_reads)
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
+assert_mark_before_notice
+echo 'PASS unlinked-check: ID だけの前の印は --since なしで読み、今のとおり知らせ済みを判定して、ID と時刻の印へ書き直す'
+
 # 知らせ → 回復 → 作業先なし、の順では、印を消すので新しい知らせを書く。
 for recovery in unlinked-check ci-check link-check; do
 	prepare_no_repository
