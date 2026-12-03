@@ -274,8 +274,10 @@ PR の作業先（repository）がありません。
 | `common/monitor/squad-dependabot-merge` | `escalate` の作った回と既存の回で、`repository` を確認して書く関数を、ラベルのあと紐付けの前に呼ぶ。既存の回の起票元の確認と、合わないとき・書けなかったときの 1 行 |
 | `common/skills/squad-handoff/references/leader-pr-link.md` | 判定の表に作業先なしの行を足し、表の下の段落を移す。食い違いの知らせで起きたときに、新しい知らせを足す |
 | `common/skills/squad-handoff/references/leader-pr-ci.md`・`leader-pr-merge.md`・`leader-run-stop.md` | 上の[リーダーの手順](#リーダーの手順)の表のとおり |
+| `common/skills/squad-handoff/references/leader-pr-merge.md`（規則の入れ直し） | ひな形のサイズの上限に収めるため、今の段落を、決まりを変えずに短く言い直す |
 | `common/agents/orchestrator.md`・`ci-monitor.md` | 同上 |
 | `docs/pr-link-retry.md`・`docs/review-next-step.md`・`docs/pr-link-no-integration.md` | 作業先と違う判定を書いた所に、作業先なしを分けたことを、この文書への案内で足す |
+| `CHANGELOG.md` | 公開済みの節の前に次のバージョンの変更として、作業先の記録と作業先なしの判定を 1 項目で足す |
 | `tests/` | 下の[テスト](#テスト)のとおり |
 
 ## テスト
