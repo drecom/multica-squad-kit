@@ -3,6 +3,7 @@
 # tests/run.sh と CI には入れない。設計は docs/leader-principles.md の「評価」の節。
 # --role code-reviewer（コードレビュアーの見逃しの評価）の設計は docs/review-eval.md。
 # --role designer と implementer（足す文の評価）と、場面の files の @KIT:…@ の設計は docs/rule-subtraction.md の「評価の道具の変更」。
+# --role planner（要件を決める役の評価）の設計は docs/human-ask-additions.md の「道具に要件を決める役を足す」。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,7 +18,7 @@ usage() {
   --scenes IDS     流す場面の ID をコンマで区切る（既定: すべて）
   --runs N         1 場面あたりの回数（既定: 3）
   --runtime NAME   評価する役を流す CLI（claude か codex。既定: claude）
-  --role ROLE      orchestrator、principal、code-reviewer、designer、implementer のどれか（既定: orchestrator）。
+  --role ROLE      orchestrator、principal、code-reviewer、designer、implementer、planner のどれか（既定: orchestrator）。
                    principal は最上位の役（<runtime>-principal）を、principal-scenes の場面で流す。
                    今のバージョンとの比べはなく、新しい指示だけを流す。
                    code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で流して比べる。
@@ -25,7 +26,9 @@ usage() {
                    （common/agents/claude-implementer.md）を implementer-scenes の場面で、今と新しい指示で流して比べる。
                    2 つの役は、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点の役へ渡し、
                    runs.jsonl にも残す。
-                   code-reviewer、designer、implementer は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
+                   planner は要件を決める役（common/agents/planner.md）を planner-scenes の場面で、今と新しい指示で流して比べる。
+                   成果はタスクのコメントと本文だけなので、作業ディレクトリの差分は採点へ渡さない。
+                   code-reviewer、designer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
   --thinking LEVEL 流す役の思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
   --only WHICH     old か new だけを流す（既定: 両方）
   --old-skills S   base か new（既定: base）。new は、今のバージョンの指示の作業場所にも、
@@ -88,7 +91,7 @@ done
 case $runtime in claude | codex) ;; *) echo "--runtime は claude か codex です" >&2; exit 2 ;; esac
 case $only in '' | old | new) ;; *) echo "--only は old か new です" >&2; exit 2 ;; esac
 case $old_skills in base | new) ;; *) echo "--old-skills は base か new です" >&2; exit 2 ;; esac
-case $eval_role in orchestrator | principal | code-reviewer | designer | implementer) ;; *) echo "--role は orchestrator、principal、code-reviewer、designer、implementer のどれかです" >&2; exit 2 ;; esac
+case $eval_role in orchestrator | principal | code-reviewer | designer | implementer | planner) ;; *) echo "--role は orchestrator、principal、code-reviewer、designer、implementer、planner のどれかです" >&2; exit 2 ;; esac
 [[ -z $thinking || $thinking =~ ^[a-z]+$ ]] || { echo "--thinking は小文字の英字です（high、xhigh など）" >&2; exit 2; }
 if [[ $eval_role == principal ]]; then
 	# 最上位の役には今のバージョンがなく、リーダーの今の指示との共存の確認もない
@@ -98,7 +101,7 @@ if [[ $eval_role == principal ]]; then
 fi
 # 指示の新旧で比べる役。比べる軸を指示の新旧の 1 つに絞り、claude だけで流す
 compare_role=
-case $eval_role in code-reviewer | designer | implementer) compare_role=1 ;; esac
+case $eval_role in code-reviewer | designer | implementer | planner) compare_role=1 ;; esac
 if [[ -n $compare_role ]]; then
 	[[ $runtime == claude ]] || { echo "--role $eval_role は --runtime claude だけです" >&2; exit 2; }
 	[[ $old_skills == base ]] || { echo "--role $eval_role は --old-skills を使いません" >&2; exit 2; }
@@ -128,6 +131,7 @@ scene_dir() { # $1=場面の ID
 	elif [[ $eval_role == code-reviewer ]]; then echo "$here/reviewer-scenes/$1"
 	elif [[ $eval_role == designer ]]; then echo "$here/designer-scenes/$1"
 	elif [[ $eval_role == implementer ]]; then echo "$here/implementer-scenes/$1"
+	elif [[ $eval_role == planner ]]; then echo "$here/planner-scenes/$1"
 	elif [[ -d $here/scenes/$1 ]]; then echo "$here/scenes/$1"; else echo "$here/compat-scenes/$1"; fi
 }
 # 場面の一覧。ID の指定がなければ、scenes の下をすべて流す。--old-skills new のときは compat-scenes の下をすべて流す。
@@ -141,6 +145,7 @@ else
 	[[ $eval_role != code-reviewer ]] || default_dir=$here/reviewer-scenes
 	[[ $eval_role != designer ]] || default_dir=$here/designer-scenes
 	[[ $eval_role != implementer ]] || default_dir=$here/implementer-scenes
+	[[ $eval_role != planner ]] || default_dir=$here/planner-scenes
 	for dir in "$default_dir"/*/; do [[ -d $dir ]] && scene_list+=("$(basename "$dir")"); done
 fi
 ((${#scene_list[@]})) || { echo "流す場面がありません" >&2; exit 1; }
@@ -264,12 +269,13 @@ export runtimes
 prepare() { # $1=old|new
 	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" role values="$here/values.json" scene_cli=
 	# 流す役の指示のファイル名。リーダーの評価は orchestrator.md、コードレビュアーの評価は code-reviewer.md、
-	# 設計は designer.md、実装は claude-implementer.md
+	# 設計は designer.md、実装は claude-implementer.md、要件を決める役は planner.md
 	local agent_file=orchestrator.md
 	case $eval_role in
 	code-reviewer) agent_file=code-reviewer.md ;;
 	designer) agent_file=designer.md ;;
 	implementer) agent_file=claude-implementer.md ;;
+	planner) agent_file=planner.md ;;
 	esac
 	if [[ -n $scene ]]; then
 		dest="$dest/scenes/$scene"

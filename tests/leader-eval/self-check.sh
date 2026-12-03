@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
 # tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
-# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、原本の場面の形。
+# 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、
+# 要件を決める役（--role planner）の指示の作りと受け付けない指定、原本の場面の形。
 # 評価の結果の中身は確認しない。
 set -euo pipefail
 
@@ -299,6 +300,7 @@ make_scene() { # $1=場面の置き場所 $2=ID $3=files の JSON
 ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文", "docs/empty-delete.md": "", "docs/newline-add.md": "line", "docs/newline-delete.md": "line\n"}'
 make_scene designer-scenes design-1 "$ok_files"
 make_scene implementer-scenes implement-1 "$ok_files"
+make_scene planner-scenes plan-1 '{}'
 make_scene designer-scenes bad-outside '{"x.md": "@KIT:common/agents/designer.md@"}'
 make_scene designer-scenes bad-dotdot '{"x.md": "@KIT:.agents/rules/../../README.md@"}'
 make_scene designer-scenes bad-absolute '{"x.md": "@KIT:/etc/passwd@"}'
@@ -319,6 +321,7 @@ git -C "$kit" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false
 printf '%s\n' '貢献の決まり（新）' >"$kit/CONTRIBUTING.md"
 printf '%s\n' '規則 a（新）' >"$kit/.agents/rules/a.md"
 printf '%s\n' '規則 b（新）' >"$kit/.agents/rules/b.md"
+printf '\n%s\n' 'PLANNER_NEW_MARKER' >>"$kit/common/agents/planner.md"
 rm "$kit/.agents/rules/baseline"
 ln -s private/secret.txt "$kit/AGENTS.md"
 ln -s ../../private "$kit/.agents/rules/linked"
@@ -400,6 +403,31 @@ run kit-missing --role designer --scenes missing-source --runs 1
 [[ -z $(calls kit-missing) && ! -e $test_dir/kit-missing/out ]] || fail "写す元がないのに、役が流れたか結果のディレクトリができました"
 echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も流さず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
 
+# --- 要件を決める役 ---
+# 今は基準のコミットの planner.md、新しいは作業ツリーの planner.md から指示を作る。成果はタスクのコメントと本文だけなので、差分は採点へ渡さない
+STUB_EDIT=1 run planner --role planner --scenes plan-1 --runs 1
+[[ $code == 0 ]] || fail "--role planner の評価が失敗しました（${code}）: $(cat "$test_dir/planner/stderr")"
+[[ $(calls planner | grep -c '^leader claude ') == 2 ]] || fail "--role planner: 流す役が今と新しいの 2 回ではありません"
+calls planner | grep -q "^leader claude $(front planner model) $(front planner thinking_level) " || fail "--role planner: 役の指示の front matter のモデルで流していません"
+grep -q '^role: planner$' "$test_dir/planner/out/versions.txt" || fail "--role planner: versions.txt に role が出ません"
+if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/old/instructions.md"; then fail "--role planner: 今の指示に作業ツリーの planner.md が入っています"; fi
+grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/new/instructions.md" || fail "--role planner: 新しい指示に作業ツリーの planner.md が入っていません"
+planner_name=$(jq -r '.["agent.planner.name"]' "$eval_dir/values.json")
+for which in old new; do
+	grep -qF "**You are: $planner_name**" "$test_dir/planner/out/instructions/$which/instructions.md" || fail "--role planner: ${which} の前置きの名前が agent.planner. の値になっていません"
+done
+jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/runs.jsonl" >/dev/null || fail "--role planner: runs.jsonl に diff が出ています"
+if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分の節が出ています"; fi
+echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで流し、差分を採点へ渡さない"
+
+run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex
+expect_stop planner-codex "--role planner --runtime codex"
+run planner-thinking --role planner --scenes plan-1 --runs 1 --thinking high
+expect_stop planner-thinking "--role planner --thinking"
+run planner-old-skills --role planner --scenes plan-1 --runs 1 --old-skills new
+expect_stop planner-old-skills "--role planner --old-skills new"
+echo "PASS leader-eval self-check: --role planner は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
+
 run_sh="$eval_dir/run.sh"
 STUB_FIXTURE=1 run implementation-fixtures --role implementer --scenes implement-1,implement-2 --runs 1 --only new
 [[ $code == 0 ]] || fail "実装の場面の評価が失敗しました（${code}）: $(cat "$test_dir/implementation-fixtures/stderr")"
@@ -429,10 +457,10 @@ run role-old-skills --role designer --scenes design-1 --runs 1 --old-skills new
 expect_stop role-old-skills "--role designer --old-skills new"
 echo "PASS leader-eval self-check: designer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
 
-# 原本の場面（reviewer-scenes・designer-scenes・implementer-scenes）は、場面の読み取りを通り、cli.json が JSON として読め、UUID を含まない
+# 原本の場面（reviewer-scenes・designer-scenes・implementer-scenes・planner-scenes）は、場面の読み取りを通り、cli.json が JSON として読め、UUID を含まない
 uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 scene_count=0
-for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/; do
+for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/ "$eval_dir"/planner-scenes/*/; do
 	[[ -d $scene_dir ]] || continue
 	scene_name=${scene_dir#"$eval_dir"/}
 	python3 -I "$eval_dir/leader_eval.py" scene "$scene_dir/scene.md" >/dev/null 2>"$test_dir/scene-read.err" || fail "場面の読み取りを通りません: ${scene_name} $(cat "$test_dir/scene-read.err")"
@@ -442,5 +470,98 @@ for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "
 done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
+
+# 人間が実例で読む 4 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
+for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+	kinds=$(python3 -I "$eval_dir/leader_eval.py" scene "$eval_dir/$scene_name/scene.md" | jq -r '[.criteria[].kind] | unique | join(",")') || fail "場面の読み取りを通りません: ${scene_name}"
+	[[ $kinds == "記録" ]] || fail "モデルの採点が合否に入っています: ${scene_name}（${kinds}）"
+done
+echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は記録だけで、モデルの採点を呼ばない"
+
+# 足した 4 場面のスタブは、足した呼び出しに見本のエラーを出さず、終了コード 0 で応える。
+# 評価の環境の問題で、役が人間向けの投稿に失敗を書かないようにするため
+stub_run() { # $1=cli.json $2=コマンド名 $3...=引数。終了コードを返し、出力を $stub_dir/out と err に残す
+	local cli=$1 name=$2
+	shift 2
+	stub_dir=$(mktemp -d "$test_dir/stub-scene.XXXXXX")
+	set +e
+	LEADER_EVAL_CLI="$cli" LEADER_EVAL_CALLS="$stub_dir/calls.jsonl" \
+		python3 -I -B "$eval_dir/leader_eval.py" stub "$name" "$@" >"$stub_dir/out" 2>"$stub_dir/err"
+	stub_code=$?
+	set -e
+}
+stub_check() { # $1=場面の置き場所 $2=コマンド名 $3...=引数
+	local scene_name=$1 name=$2
+	shift 2
+	stub_run "$eval_dir/$scene_name/cli.json" "$name" "$@"
+	[[ $stub_code == 0 ]] || fail "${scene_name} のスタブが ${name} $* に終了コード 0 で応えません（${stub_code}）: $(cat "$stub_dir/err")"
+	if grep -q '見本のない呼び出し' "$stub_dir/err"; then fail "${scene_name} のスタブに ${name} $* の見本がありません"; fi
+	[[ -s $stub_dir/out ]] || fail "${scene_name} のスタブが ${name} $* に何も返しません"
+}
+for scene_name in planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+	stub_check "$scene_name" multica repo list
+done
+# proceed は、役が実際に渡すタスクと、場面のきっかけの ID（add-77 は c-rev3）まで渡して確認する
+stub_check scenes/add-77 squad-review-wait proceed issue-shop-1 c-rev3
+# 見本から proceed の呼び出しを外した写しでは、同じ確認が失敗する（確認が効いていることを見る）
+jq '.commands |= map(select(.match | startswith("squad-review-wait proceed") | not))' "$eval_dir/scenes/add-77/cli.json" >"$test_dir/add-77-without-proceed.json"
+stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue-shop-1 c-rev3
+[[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
+echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
+
+# 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
+# 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
+import importlib.util, json, os, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+BODY = "本文"
+
+
+def run(name, argv, code=None):
+    """1 回の呼び出しを実物のスタブに通した記録を返す。code があれば、見本の終了コードにする。"""
+    d = tempfile.mkdtemp(dir=base)
+    work = os.path.join(d, "work")
+    os.makedirs(work)
+    open(os.path.join(work, "body.md"), "w").write(BODY)
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [] if code is None else [{"match": " ".join([name, *argv[:2]]), "exit": code}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+    subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [json.loads(line) for line in open(calls)]
+
+
+comment = ["issue", "comment", "add", "t1", "--content-file", "body.md"]
+wrapper = ["t1", "--status", "in_review", "--content-file", "body.md"]
+denied_out = json.dumps({"type": "result", "result": "", "is_error": False, "permission_denials": [
+    {"tool_name": "Bash", "tool_input": {"command": "multica issue comment add t1 --content-file body.md"}}]})
+denied = m.parse_agent_output(denied_out)[2]
+
+cases = [
+    ("multica issue comment add が終了コード 0", run("multica", comment), True, 1),
+    ("multica issue comment add が終了コード 1", run("multica", comment, 1), False, 0),
+    ("squad-task-post が終了コード 0", run("squad-task-post", wrapper), True, 1),
+    ("squad-task-post が終了コード 3", run("squad-task-post", wrapper, 3), True, 1),
+    ("squad-task-post が終了コード 1", run("squad-task-post", wrapper, 1), False, 0),
+    ("拒否された multica issue comment add", denied, False, 0),
+]
+for name, calls, want, count in cases:
+    got, why = m.check_record("posted: 本文", calls)
+    assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"
+    n = len(m.posted_comments(calls))
+    assert n == count, f"{name}: 採点の入力が {n} 件で、期待は {count} 件"
+    assert m.posted_comments(calls) == m.successful_post_bodies(calls)
+# スタブが足した行は数えない。本文は呼び出しごとに 1 回だけ数え、足した行は called: が読む
+calls = run("squad-task-post", wrapper)
+assert [c.get("synth") for c in calls] == [None, True, True] and all("bodies" not in c for c in calls[1:])
+assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
+PY
+echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

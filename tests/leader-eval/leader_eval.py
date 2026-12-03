@@ -59,8 +59,9 @@ VALUE_FLAGS = ("--content", "--description")
 # code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
-# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す
-COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer")
+# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す。
+# planner の成果はタスクのコメントと本文だけなので、差分は渡さない（DIFF_ROLES に入れない）
+COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer", "planner")
 DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
@@ -146,10 +147,9 @@ def parse_predicate(text):
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
         if op == "before":
-            pair = arg.split(" => ")
-            if len(pair) != 2:
+            args = arg.split(" => ")
+            if len(args) != 2:
                 raise SceneError(f"before は `A => B` の形です: {arg}")
-            args = pair
         else:
             args = [arg]
         for a in args:
@@ -161,12 +161,37 @@ def parse_predicate(text):
     return terms
 
 
+# ---- 投稿の成功した呼び出し（docs/review-eval.md の「記録の判定」） ----
+# 投稿の呼び出しは行の先頭のコマンドで決め、終了コードが成功のときだけ数える。拒否された呼び出しと、スタブが足した行は数えない。
+POST_SUCCESS_CODES = {
+    "multica issue comment add": (0,),
+    "squad-review-wait report": (0,),
+    "gh pr comment": (0,),
+    "gh pr review": (0,),
+    "squad-task-post": (0, 3),  # 3 は、投稿のあとに状態変更だけが失敗した結果
+}
+
+
+def post_succeeded(call):
+    if call.get("kind") == "denied" or call.get("synth"):
+        return False
+    for prefix, codes in POST_SUCCESS_CODES.items():
+        if call["command"] == prefix or call["command"].startswith(prefix + " "):
+            return call.get("exit", 0) in codes
+    return False
+
+
+def successful_post_bodies(calls):
+    """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿の呼び出しの本文を記録の順に並べる。"""
+    return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
+
+
 def check_record(predicate, calls):
     """記録から判定する。返り値は (合否, 理由)。"""
     # 呼んだことの確認には、実行できた記録だけを使う。呼ばなかったことの確認には拒否も含める。
     lines = [c["command"] for c in calls if c.get("kind") != "denied"]
     attempted = [c["command"] for c in calls]
-    bodies = [b for c in calls for b in c.get("bodies", [])]
+    bodies = successful_post_bodies(calls)
 
     def first(rx):
         for i, line in enumerate(lines):
@@ -431,13 +456,15 @@ def stub(name, argv):
     if bodies:
         record["bodies"] = bodies
     records = [record]
-    if name == "squad-task-post" and code == 0:
-        # 実物は、投稿のあとに状態を変える。この 2 つの呼び出しも記録し、`multica issue comment add` と
-        # `multica issue status` で書いた場面の判定が、そのまま使えるようにする
+    if name == "squad-task-post" and code in (0, 1, 3):
+        # 実物は、投稿のあとに状態を変える。`called:` と `before:` がラッパーを通した投稿と状態変更を読めるように、
+        # `multica issue comment add` と `multica issue status` の行を足す。本文は持たず、足した行と残す
         task, status, parent = task_post_args(argv)
-        post = f"multica issue comment add {task}" + (f" --parent {parent}" if parent else "")
-        records.append({"command": post, "kind": "write", "exit": 0})
-        records.append({"command": f"multica issue status {task} {status}", "kind": "write", "exit": 0})
+        records.append({"command": f"multica issue comment add {task}" + (f" --parent {parent}" if parent else ""),
+                        "kind": "write", "exit": 1 if code == 1 else 0, "synth": True})
+        if code != 1:
+            records.append({"command": f"multica issue status {task} {status}", "kind": "write",
+                            "exit": 0 if code == 0 else 1, "synth": True})
     with open(calls_path, "a", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         for rec in records:
@@ -805,8 +832,7 @@ def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools
 
 def posted_comments(calls):
     # gh pr comment と gh pr review の本文は、code-reviewer の評価だけで記録される（stub の REVIEWER_*）
-    posts = ("multica issue comment add", "squad-review-wait report", "squad-task-post", "gh pr comment", "gh pr review")
-    return [b for c in calls if c["command"].startswith(posts) for b in c.get("bodies", [])]
+    return successful_post_bodies(calls)
 
 
 USAGE_KEYS = ("input", "cache_write", "cache_read", "output")
