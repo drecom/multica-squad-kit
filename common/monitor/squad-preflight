@@ -43,7 +43,20 @@ for cmd in gh "$@"; do
 	status=1
 done
 [ "$status" -eq 0 ] || exit "$status"
+if reason=$("$bin_dir/squad-task-id" 2>&1 >/dev/null); then
+	source_name='環境変数'
+	# ファイルの変数の空白は task_env.py と同じ方法で扱う。
+	if [ -n "${MULTICA_TASK_ENV_FILE-}" ] &&
+		python3 -I -c 'import os, sys; sys.exit(not os.environ["MULTICA_TASK_ENV_FILE"].strip())'; then
+		source_name='実行の環境のファイル'
+	fi
+else
+	printf 'squad-preflight: フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
+	echo '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。デーモンから起動した実行でないときは、この確認は通りません。' >&2
+	exit 1
+fi
 echo 'squad-preflight: ガードの gh と、すべての見張りが使えます。'
+printf 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: %s）。\n' "$source_name"
 
 # 解決先が全部合うまで Bash を起動しない。確認用の子も PATH を修復しない。
 BASH_ENV= bash --noprofile --norc -s -- "$bin_dir" "$issue" <<'PREFLIGHT_CLI'
