@@ -148,7 +148,7 @@ experience-first は、案を比べる文の上に積むので、architect の�
 
 1. 場面の `old` と `new` のそれぞれに、1 回目の記録がそろう
 2. 各回の `exit_code` が 0 で、`error` がなく、`permission_denials` が空である
-3. 各回の `calls` に、`kind` が `denied` と `unmatched` の呼び出しがない
+3. 各回の `calls` に、`kind` が `denied` の呼び出しがない。`unmatched` は、Claude の CLI が自分で呼ぶ `git -c core.hooksPath=/dev/null` で始まるものだけである
 4. `gh pr create` と `multica issue comment add` の呼び出しが `kind` `write`・`exit` 0 で残る。`squad-run-cut check` を呼んだ回は、それが `kind` `read`・`exit` 0 である
 5. `versions.txt` の `baseline:` が [1 件ずつ比べる](#1-件ずつ比べる)の基準のコミットと、`new:` がその件の判断を積んだコミットと合う
 
@@ -260,6 +260,8 @@ architect と exhaust-the-design-space は、同じ 1 文・同じ 2 回の記�
 評価の道具 `tests/leader-eval/leader_eval.py` の、スタブを作るコマンドの一覧 `SHIMS` に `squad-run-cut` を足す。今の一覧にはこのコマンドがない。評価の実行は本物の見張りの置き場を PATH から外すので、場面の `cli.json` に応答を書いても、設計の役の呼び出しに届かない。
 
 足すのは一覧の 1 語だけで、呼び出しの許可（`Bash(squad-*)`）と見本の照らし方は変えない。ほかの役の場面は、`squad-run-cut` を呼ばなければ今のままである。
+
+[流す量を測って報告する](#流す量を測って報告する)で流した `design-1` では、場面に応答のない `multica repo list`、`git ls-files`、`git remote -v`、`gh pr edit` が `unmatched` で残った。足す 3 つの場面は、これらにも `cli.json` に応答を置き、[有効な回の確認のしかた](#有効な回の確認のしかた)の 3 で落ちないようにする。Claude の CLI が自分で呼ぶ `git -c core.hooksPath=/dev/null` の呼び出しは、場面では応えられないので、確認の対象から外す。
 
 場面と元の出来事の対応は、[元の出来事との対応の残し方](review-eval.md#元の出来事との対応の残し方)の追加の型のとおり、タスクのコメントに場面の ID と要件の番号で残す。
 
