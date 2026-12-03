@@ -364,10 +364,11 @@ CLI の誤りの出力は、読み取りによって扱いを分ける。`squad 
 | `setup.sh` | 共通スキルの結果を完了の表示へ渡す作業用のファイルを `tmp/` に作り、後始末で消す |
 | `lib/project.sh` | 完了の表示に、共通スキルとホストの記録と見張りの塊を出す `project_version_completion` を足す。「次にすること」の先頭に、その `›` の行を出す |
 | `common/skills/squad-handoff/SKILL.md` | 「実行の始めの確認」の呼び方、役の指示より節の呼び方を優先する文、前のバージョンの使い方の行の読み替え |
+| `common/skills/squad-handoff/references/preflight-stop.md` | 「実行の始めの確認」にあったガードの説明と、タスクのない見張りの報告を移す。共通スキルの本体を大きさの上限に収めるため |
 | `common/agents/orchestrator.md` | 始めの確認で呼び方を写さず、共通スキルの節に従うとだけ書く |
 | `manual.md` | 「止まったときに見ること」の表の行と、この機能を入れたあとのバージョンへの戻し方。共通スキルを更新できる人は、同じワークスペースでセットアップを同時に流さない決まり |
 | `CHANGELOG.md` | `## 次のバージョン` に、流し直しの順と、共通スキルと同じバージョンで流し直すまでそのホストの役が止まることを書く。更新できる人が同時に流さないことも書く |
-| `tests/` | 下の[テスト](#テスト)のとおり。入口のテストのスタブ（`tests/setup-runtime-cli.py`・`tests/setup-runtimes-test-lib.sh`）、完了の表示の色の期待（`tests/completion-colors-test.sh`）、テストの重み（`tests/test-weights`）も合わせる |
+| `tests/` | 下の[テスト](#テスト)のとおり。入口のテストのスタブ（`tests/setup-runtime-cli.py`・`tests/setup-runtimes-test-lib.sh`）、完了の表示の色の期待（`tests/completion-colors-test.sh`）、テストの重み（`tests/test-weights`）、変えた決まりの行の記録（`tests/fixtures/base-size/rule-lines-changed.tsv`）も合わせる |
 
 ## テスト
 
