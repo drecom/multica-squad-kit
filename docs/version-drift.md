@@ -319,6 +319,7 @@ CLI の誤りの出力は、読み取りによって扱いを分ける。`squad 
 | `common/monitor/squad-cli-lib` | `skill-get` の約束を、中身のハッシュの欄も含めて足す。`agent-get` の約束に `skills` の `id`・`name` を任意の欄で足す |
 | `docs/agent-path.md` | 「確認の順」で、バージョンの比べをタスクの読み取りより前に置く。「直し方の案内」のバージョンの行に、記録か見張りに印がないときは中身を確認して別の名前に移してから流し直す案内を足す |
 | `tests/capture-cli-fixtures.py` | `skill get` の見本を採取できるようにする |
+| `tests/fixtures/cli/` | `skill-get.json` の見本を CLI 0.7.0 の実物から採り、`CAPTURE.json` と `README.md` に記録する |
 | `tests/squad-cli-lib-contract.py` | 任意の欄が入れ子の配列を持つとき、最小の形へ直す手順を、親の欄がない見本でも通るように直す |
 | `lib/host.sh` | `prepare_host` で印のある記録を消し、バージョンと共通スキルのハッシュを書く（印のない見張りを残したときは `incomplete` の形）。`host_list_targets` に記録を `version-record` の種類で足し、印のない記録とシンボリックリンクは止めずに残して結果を記録する |
 | `lib/workspace.sh` | 古いバージョンに戻さない判定、ハッシュでの中身の比べ、中身が古いまま残った自分の更新だけを戻す止まり方、完了の表示に渡す結果の記録。結果は 1 行に、結果・スキル・前のバージョン・後のバージョン・更新できる人の名前の 5 欄をタブで区切って書く |
