@@ -479,7 +479,7 @@ def stub(name, argv):
 # ---- 1 回の実行 ----
 
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
-         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "git"]
+         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "git"]
 FIXTURE_SHIM = "leader-eval-fixture"
 FIXTURE_TOOLS = {
     "reproduce": f"Bash({FIXTURE_SHIM} reproduce)",

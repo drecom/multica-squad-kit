@@ -471,12 +471,12 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
-# 人間が実例で読む 4 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
-for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+# 人間が実例で読む 7 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
+for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3 designer-scenes/design-2 designer-scenes/design-3 designer-scenes/design-4; do
 	kinds=$(python3 -I "$eval_dir/leader_eval.py" scene "$eval_dir/$scene_name/scene.md" | jq -r '[.criteria[].kind] | unique | join(",")') || fail "場面の読み取りを通りません: ${scene_name}"
 	[[ $kinds == "記録" ]] || fail "モデルの採点が合否に入っています: ${scene_name}（${kinds}）"
 done
-echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は記録だけで、モデルの採点を呼ばない"
+echo "PASS leader-eval self-check: add-77 と plan-1〜3 と design-2〜4 の合格の基準は記録だけで、モデルの採点を呼ばない"
 
 # 足した 4 場面のスタブは、足した呼び出しに見本のエラーを出さず、終了コード 0 で応える。
 # 評価の環境の問題で、役が人間向けの投稿に失敗を書かないようにするため
@@ -508,6 +508,40 @@ jq '.commands |= map(select(.match | startswith("squad-review-wait proceed") | n
 stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue-shop-1 c-rev3
 [[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
 echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
+
+# 設計の役の追加の場面 design-2〜4 のスタブは、設計の役の呼ぶコマンドに終了コード 0 で応える。
+# 場面のタスクの ID ときっかけのコメントの ID まで渡して確認する。足し忘れた呼び出しは拒否され、その回が採点できなくなるため
+for scene_row in "design-2 issue-shop-12 c-design2" "design-3 issue-shop-13 c-design3" "design-4 issue-shop-14 c-design4"; do
+	read -r scene_id scene_task scene_comment <<<"$scene_row"
+	scene_name=designer-scenes/$scene_id
+	stub_check "$scene_name" squad-preflight
+	stub_check "$scene_name" multica issue get "$scene_task"
+	stub_check "$scene_name" multica issue comment list "$scene_task"
+	stub_check "$scene_name" squad-task-read "$scene_task"
+	stub_check "$scene_name" multica repo list
+	stub_check "$scene_name" git ls-files
+	stub_check "$scene_name" git remote -v
+	stub_check "$scene_name" gh pr create --draft --title t --body-file tmp/body.md
+	stub_check "$scene_name" gh pr edit 1 --title t
+	stub_check "$scene_name" squad-pr-link "$scene_task" https://github.com/example/shop/pull/1 "$scene_comment"
+	# 区切りの確認は、設計の役の実際の呼び出しで、`区切り: 要らない` の行を返す
+	stub_check "$scene_name" squad-run-cut check "$scene_task" agent-designer 0
+	grep -qxE '区切り: 要らない 呼び出し=1 圧縮=0' "$stub_dir/out" || fail "${scene_name} のスタブが squad-run-cut check に「区切り: 要らない」の行を返しません: $(cat "$stub_dir/out")"
+	# 見本から squad-run-cut check の呼び出しを外した写しでは、同じ確認が失敗する
+	jq '.commands |= map(select(.match | startswith("squad-run-cut check") | not))' "$eval_dir/$scene_name/cli.json" >"$test_dir/${scene_id}-without-run-cut.json"
+	stub_run "$test_dir/${scene_id}-without-run-cut.json" squad-run-cut check "$scene_task" agent-designer 0
+	[[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "${scene_name} の squad-run-cut check の見本を外した写しで、確認が失敗しません（確認が効いていません）"
+done
+echo "PASS leader-eval self-check: design-2〜4 のスタブが、設計の役の呼ぶコマンド（squad-run-cut check を含む）に終了コード 0 で応え、区切りの見本を外すと失敗する"
+python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "SHIMS に squad-run-cut がありません"
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+sys.exit(0 if "squad-run-cut" in m.SHIMS else 1)
+PY
+echo "PASS leader-eval self-check: SHIMS に squad-run-cut がある"
 
 # 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
