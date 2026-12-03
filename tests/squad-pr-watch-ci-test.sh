@@ -143,12 +143,15 @@ assert_jq -s 'all(.[]; .[0:3] != ["issue","wakeup","delete"] and .[0:3] != ["iss
 assert_jq -s --arg body "$no_repository_body" 'length == 1 and .[0].body == ($body + "\n")
 	and (.[0].body | split("\n") | map(select(. != "")) | length == 4)
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
-assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
 assert_mark_before_notice
 # 次の CI の完了では知らせを重ねず、記録だけを返す。
+: >"$test_dir/calls.jsonl"
 output=$(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor)
 [[ $output == $'/note\n'"$no_repository_line" ]]
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
+assert_jq -s '[.[] | select(.[0:3] == ["issue","comment","list"])] |
+	length == 1 and .[0][-2:] == ["--since","2026-11-10T11:59:59.999999+00:00"]' "$test_dir/calls.jsonl"
 echo 'PASS ci-check: 作業先なしの見張りは、知らせを 1 回書いて /note と判定の行で終了コード 0 で終わり、GitHub を読まず CI の規則に触れない'
 
 # 作業先が書かれたあとは、CI を今までどおり確認し、印を消す。
@@ -164,7 +167,20 @@ jq 'del(.metadata.ci_watch_thread)' "$test_dir/task.json" >"$test_dir/updated.js
 mv "$test_dir/updated.json" "$test_dir/task.json"
 status=0
 (cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?
-[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && $(<"$test_dir/error") == *'metadata に ci_watch_thread がありません'* ]]
+[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && ! -s $test_dir/gh-calls.jsonl ]]
+[[ $(<"$test_dir/error") == "$no_repository_line"$'\n'"$no_repository_next" ]]
+status=0
+(cd "$test_dir" && bash "$script" ci-held test-issue handoff-comment) >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && ! -s $test_dir/gh-calls.jsonl ]]
+[[ $(<"$test_dir/error") == 'metadata に repository（作業先）がない' ]]
+set_repository
+check_held '' 2>"$test_dir/error"
+[[ ! -s $test_dir/error ]]
+jq '.metadata.pr_url = "https://example.com"' "$test_dir/task.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/task.json"
+check_held '' 2>"$test_dir/error"
+[[ ! -s $test_dir/error && ! -s $test_dir/gh-calls.jsonl ]]
+echo 'PASS ci-held: 記録のスレッドがなくても作業先なしは理由を出し、作業先なし以外は何もせずに終える'
 for done_status in done cancelled; do
 	no_repository_fixture
 	jq --arg value "$done_status" '.status_category = $value' "$test_dir/task.json" >"$test_dir/updated.json"

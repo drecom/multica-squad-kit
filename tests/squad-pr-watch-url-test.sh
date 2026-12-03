@@ -96,7 +96,7 @@ assert len(posts) == 1 and posts[0]['body'].startswith(f'PR の作業先（repos
 (work / 'posted.jsonl').write_text('')
 (work / 'comments.json').write_text('[]')
 value = json.loads((work / 'task.json').read_text())
-assert value['metadata']['pr_link_no_repository_notice'] == base_comment['id'], value
+assert value['metadata']['pr_link_no_repository_notice'] == base_comment['id'] + ' ' + base_comment['created_at'], value
 value['metadata'].pop('pr_link_no_repository_notice', None)
 (work / 'task.json').write_text(json.dumps(value))
 result = run('conflicts-check', 'test-issue')

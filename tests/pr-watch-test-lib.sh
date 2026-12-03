@@ -33,6 +33,13 @@ if [[ -f $dir/fail && "${1-} ${2-} ${3-}" == "$(<"$dir/fail")" ]]; then
 	exit 1
 fi
 emit() { stub emit "$@"; }
+run_hook() {
+	local hook="$dir/$1"
+	if [[ -f $hook ]]; then
+		mv "$hook" "$hook.used"
+		bash "$hook.used" >&2
+	fi
+}
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'squad list --output') emit squad-list "$dir/squads.json" ;;
@@ -69,6 +76,10 @@ case "${1-} ${2-} ${3-}" in
 	echo '{}'
 	;;
 'issue wakeup delete')
+	if [[ -f $dir/strict-wakeup-delete ]] && ! jq -e --arg id "$5" 'any(.[]; .id == $id)' "$dir/rules.json" >/dev/null; then
+		echo 'wakeup not found' >&2
+		exit 4
+	fi
 	jq --arg id "$5" '[.[] | select(.id != $id)]' "$dir/rules.json" >"$dir/rules-updated.json"
 	mv "$dir/rules-updated.json" "$dir/rules.json"
 	echo '{}'
@@ -104,17 +115,21 @@ case "${1-} ${2-} ${3-}" in
 	;;
 'issue comment list')
 	thread=''
+	since=''
 	compact=false
 	while (($#)); do
 		if [[ $1 == --thread ]]; then thread=$2; fi
+		if [[ $1 == --since ]]; then since=$2; fi
 		if [[ $1 == --compact ]]; then compact=true; fi
 		shift
 	done
-	jq --arg thread "$thread" --argjson compact "$compact" '[.[]
+	jq --arg thread "$thread" --arg since "$since" --argjson compact "$compact" '[.[]
 		| select($thread == "" or (.test_thread // "ci-thread") == $thread)
+		| select($since == "" or (.created_at | sub("Z$"; "+00:00")) > $since)
 		| del(.test_thread)
 		| if $compact then del(.source_task_id) else . end]' "$dir/comments.json" >"$dir/comments-response.json"
 	emit issue-comments "$dir/comments-response.json"
+	run_hook after-comment-list
 	;;
 'issue comment add')
 	comment_prototype=$dir/comment-prototype.json
@@ -136,6 +151,7 @@ case "${1-} ${2-} ${3-}" in
 				+ (if $author == "" then {} else {id: ("posted-\($count)"), parent_id: $parent, author_id: $author,
 				created_at: (("2027-01-01T00:00:50Z" | fromdateiso8601) + $count | todateiso8601)} end)]' "$dir/comments.json" >"$dir/updated.json"
 			mv "$dir/updated.json" "$dir/comments.json"
+			run_hook after-comment-add
 			echo '{}'
 			exit 0
 		fi

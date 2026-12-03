@@ -452,7 +452,7 @@ ci_check() {
 			esac
 			thread=$(jq -r '.metadata.ci_watch_thread | select(type == "string")' <<<"$task")
 			if [[ -z $thread ]]; then
-				echo 'metadata に ci_watch_thread がありません。CI の見張りを登録し直してください。' >&2
+				printf '%s\n%s\n' "$(jq -r .line <<<"$data")" "$NO_REPOSITORY_NEXT" >&2
 				return 1
 			fi
 			no_repository_notify "$issue" "$task" "$thread" "$id" "$monitor_id" "$(jq -r .line <<<"$data")"
@@ -596,15 +596,20 @@ ci_check() {
 }
 
 ci_held() {
-	local issue=$1 trigger=$2 task thread pr_url pr head short failures comments received body data
+	local issue=$1 trigger=$2 task thread pr_url pr head short failures comments received body data state
 	task=$(squad_cli_read issue-get "$issue")
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled) return 0 ;;
 	esac
+	data=$(pr_url_data "$task")
+	state=$(jq -r .state <<<"$data")
+	if [[ $state == no-repository ]]; then
+		jq -r .reason <<<"$data" >&2
+		return 1
+	fi
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	[[ -n $thread ]] || return 0
-	data=$(pr_url_data "$task")
-	if [[ $(jq -r .state <<<"$data") != valid ]]; then
+	if [[ $state != valid ]]; then
 		jq -r .reason <<<"$data" >&2
 		return 1
 	fi
@@ -634,20 +639,38 @@ ci_held() {
 	jq -r '.[]' <<<"$failures"
 }
 
-unlinked_clear() {
-	local issue=$1 rules ids id
+unlinked_rule_ids() {
+	local issue=$1 rules
 	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
-	ids=$(jq -r --arg mark "$UNLINKED_MARK" '.[] | select((.instruction | split("\n")[0]) == $mark) | .id' <<<"$rules") || return 1
+	jq -r --arg mark "$UNLINKED_MARK" '.[] | select((.instruction | split("\n")[0]) == $mark) | .id' <<<"$rules"
+}
+
+unlinked_delete_rules() {
+	local issue=$1 ids=$2 id status error
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
-		multica issue wakeup delete "$issue" "$id" --output json >/dev/null || return "$?"
+		if error=$(multica issue wakeup delete "$issue" "$id" --output json 2>&1 >/dev/null); then
+			continue
+		else
+			status=$?
+		fi
+		# 別の実行が先に同じ規則を消した場合は、その規則の後始末が済んでいる。
+		if ((status != 4)); then
+			printf '%s\n' "$error" >&2
+			return "$status"
+		fi
 	done <<<"$ids"
 }
 
+unlinked_clear() {
+	local issue=$1 ids
+	ids=$(unlinked_rule_ids "$issue") || return 1
+	unlinked_delete_rules "$issue" "$ids"
+}
 
 # 同時登録でも、作成日時と ID の同じ順で 1 つを残す。
 unlinked_deduplicate() {
-	local issue=$1 rules ordered ids id status survivor thread task current
+	local issue=$1 rules ordered ids survivor thread task current
 	while :; do
 		rules=$(squad_cli_read issue-wakeups "$issue") || return 1
 		ordered=$(jq --arg mark "$UNLINKED_MARK" '[.[] | select((.instruction | split("\n")[0]) == $mark)]
@@ -656,14 +679,7 @@ unlinked_deduplicate() {
 		[[ -n $survivor ]] || return 0
 		thread=$(jq -er '.[0].parent_comment_id | select(type == "string" and length > 0)' <<<"$ordered") || return 1
 		ids=$(jq -r '.[1:][] | .id' <<<"$ordered")
-		while IFS= read -r id; do
-			[[ -n $id ]] || continue
-			if multica issue wakeup delete "$issue" "$id" --output json >/dev/null; then :; else
-				status=$?
-				# 同時に同じ余分な規則を消した場合の 404 だけは、整理済みとする。
-				((status == 4)) || return "$status"
-			fi
-		done <<<"$ids"
+		unlinked_delete_rules "$issue" "$ids" || return "$?"
 		# 初期化の最後の書き込みではなく、残す規則の返信先に記録をそろえる。
 		task=$(squad_cli_read issue-get "$issue") || return 1
 		if [[ $(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task") != "$thread" ]]; then
@@ -758,7 +774,7 @@ unlinked_post() {
 	trap - EXIT
 }
 
-# 標準入力のコメントの一覧から、作業先なしの知らせを済ませたかと、いちばん新しいコメントの ID を返す。
+# 標準入力のコメントの一覧から、作業先なしの知らせを済ませたかと、いちばん新しいコメントの ID と作成時刻を返す。
 # 済みの条件は、印があり、その起点のコメントがあり、記録のスレッドに起点より新しい知らせがあること。
 # 知らせは、作者がリーダーか見張り役のエージェントで、先頭が見出しと判定の行である。
 no_repository_notice_data() {
@@ -767,7 +783,7 @@ import datetime
 import json
 import sys
 
-mark, thread, leader, monitor, head, line = sys.argv[1:7]
+mark, mark_at, thread, leader, monitor, head, line = sys.argv[1:]
 head_text = head + "\n" + line + "\n"
 writers = {item for item in (leader, monitor) if item}
 
@@ -785,8 +801,9 @@ newest, newest_stamp = "", None
 for comment in comments:
     value = stamp_of(comment)
     if value is not None and (newest_stamp is None or value >= newest_stamp):
-        newest, newest_stamp = comment.get("id", ""), value
-origin = next((c for c in comments if mark and c.get("id") == mark), None)
+        newest, newest_stamp = comment["id"] + " " + comment["created_at"], value
+origin = next((c for c in comments if mark and c["id"] == mark
+               and (not mark_at or c["created_at"] == mark_at)), None)
 origin_stamp = stamp_of(origin) if origin is not None else None
 notified = False
 if origin_stamp is not None:
@@ -802,21 +819,65 @@ print(json.dumps(dict(notified=notified, newest=newest)))
 ' "$@"
 }
 
+# --since は指定時刻を含まないため、起点が結果に残る時刻を返す。
+no_repository_notice_since() {
+	python3 -c '
+from datetime import datetime, timedelta
+import sys
+
+try:
+    origin = datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+    if origin.tzinfo is not None:
+        print((origin - timedelta(microseconds=1)).isoformat())
+except (ValueError, OverflowError):
+    pass
+' "$1"
+}
+
+no_repository_mark() {
+	jq -r --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata[$key] | strings' <<<"$1"
+}
+
 # 作業先なしの知らせを、重ねずに 1 回書く。印を先に書き、そのあとに知らせを書く。
 # 印を書けなくても知らせは書く（次の回に重なることがある）。知らせを書けなければ印だけが残り、次の回に書き直す。
 no_repository_notify() {
-	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6 comments data origin mark notice content
-	comments=$(squad_cli_read issue-comments "$issue")
-	mark=$(jq -r --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata[$key] | select(type == "string")' <<<"$task")
-	data=$(printf '%s\n' "$comments" | no_repository_notice_data "$mark" "$thread" "$leader" "$monitor" "$NO_REPOSITORY_HEADING" "$link_line")
-	if jq -e '.notified' <<<"$data" >/dev/null; then return 0; fi
-	notice=$(unlinked_notice "$leader" "$monitor")
-	origin=$(jq -r '.newest | if . == "" then empty else . end' <<<"$data")
-	if [[ -z $origin ]] || ! multica issue metadata set "$issue" --key "$NO_REPOSITORY_MARK_KEY" --value "$origin" --type string --output json >/dev/null 2>&1; then
-		echo "metadata に ${NO_REPOSITORY_MARK_KEY} を書けませんでした。知らせは書きます（次の確認で重なることがあります）。" >&2
+	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6
+	local comments='[]' data origin mark mark_id mark_at since='' notice content current current_data
+	mark=$(no_repository_mark "$task")
+	# 以前の印は ID だけなので、その場合は一覧から起点を探す。
+	read -r mark_id mark_at <<<"$mark"
+	if [[ -n $mark_at ]]; then since=$(no_repository_notice_since "$mark_at"); fi
+	if [[ -n $since ]]; then
+		comments=$(squad_cli_read issue-comments-for-notice "$issue" --since "$since")
 	fi
+	# 起点が削除され、それ以降のコメントもなければ、残っているコメントを起点にする。
+	if [[ $comments == '[]' ]]; then
+		comments=$(squad_cli_read issue-comments-for-notice "$issue")
+	fi
+	data=$(no_repository_notice_data "$mark_id" "$mark_at" "$thread" "$leader" "$monitor" "$NO_REPOSITORY_HEADING" "$link_line" <<<"$comments")
+	if jq -e '.notified' <<<"$data" >/dev/null; then return 0; fi
+	origin=$(jq -r '.newest' <<<"$data")
+	notice=$(unlinked_notice "$leader" "$monitor")
 	content=$(printf '%s\n%s\n%s\n' "$NO_REPOSITORY_HEADING" "$link_line" "$NO_REPOSITORY_NEXT"
 		if [[ -n $notice ]]; then printf '%s\n' "$notice"; fi)
+	# コメントを読んでいる間に復旧したか、別の確認が印を書いた場合は、古い判断を使わない。
+	current=$(squad_cli_read issue-get "$issue")
+	current_data=$(pr_url_data "$current")
+	[[ $(jq -r .line <<<"$current_data") == "$link_line" && $(no_repository_mark "$current") == "$mark" ]] || return 0
+	jq -e --arg thread "$thread" '.metadata.ci_watch_thread == $thread
+		and .status_category != "done" and .status_category != "cancelled"' <<<"$current" >/dev/null || return 0
+	if [[ -z $origin ]] || ! multica issue metadata set "$issue" --key "$NO_REPOSITORY_MARK_KEY" --value "$origin" --type string --output json >/dev/null 2>&1; then
+		echo "metadata に ${NO_REPOSITORY_MARK_KEY} を書けませんでした。知らせは書きます（次の確認で重なることがあります）。" >&2
+	else
+		# 読み直しと書き込みの間に作業先が入った場合も、自分が書いた印を残さない。
+		current=$(squad_cli_read issue-get "$issue")
+		[[ $(no_repository_mark "$current") == "$origin" ]] || return 0
+		current_data=$(pr_url_data "$current")
+		if [[ $(jq -r .state <<<"$current_data") == valid ]]; then
+			no_repository_mark_clear "$issue" "$current"
+			return 0
+		fi
+	fi
 	unlinked_post "$issue" "$thread" "$content"
 }
 
@@ -840,12 +901,18 @@ unlinked_stop() {
 
 # 判定の行を安全な形で知らせ、同じ知らせを重ねずに自分の規則を消す。
 unlinked_link_stop() {
-	local issue=$1 leader=$2 monitor=$3 task=$4 link_line=$5 title=$6 thread comments prefix notice content
+	local issue=$1 leader=$2 monitor=$3 task=$4 link_line=$5 title=$6 thread comments prefix notice content ids
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
-		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
+		if [[ $link_line == '紐付け: 作業先なし '* ]]; then
+			printf '%s\n%s\n' "$link_line" "$NO_REPOSITORY_NEXT" >&2
+		else
+			echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
+		fi
 		return 1
 	fi
+	# 知らせで起きたリーダーが規則を入れ直しても、ここで見つけた規則だけを消す。
+	ids=$(unlinked_rule_ids "$issue")
 	if [[ $link_line == '紐付け: 作業先なし '* ]]; then
 		no_repository_notify "$issue" "$task" "$thread" "$leader" "$monitor" "$link_line"
 	else
@@ -857,7 +924,7 @@ unlinked_link_stop() {
 			unlinked_post "$issue" "$thread" "$content"
 		fi
 	fi
-	unlinked_clear "$issue"
+	unlinked_delete_rules "$issue" "$ids"
 	ci_record "$link_line"
 }
 

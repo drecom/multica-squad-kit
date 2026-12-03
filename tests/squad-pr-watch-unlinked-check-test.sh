@@ -191,12 +191,58 @@ assert_jq -s --arg body "$no_repository_body" 'length == 1 and .[0].body == ($bo
 	and (.[0].body | contains("mention://member") | not) and (.[0].body | contains("pr_url") | not)
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
 assert_jq 'any(.[]; .id == "posted-10" and .created_at == "2027-01-01T00:01:00Z")' "$test_dir/comments.json"
-assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
 assert_mark_before_notice
 # 同じ状態の 2 回目は、知らせ済みとして重ねない。
 line=$(run_unlinked monitor)
 [[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
 echo 'PASS unlinked-check: 作業先なしは 4 行の知らせを、印を先に書いて 1 回だけ書き、GitHub を読まず、人間を呼ばない'
+
+prepare_no_repository
+update_task 'del(.metadata.ci_watch_thread)'
+status=0
+run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && ! -s $test_dir/gh-calls.jsonl ]]
+[[ $(<"$test_dir/error") == "$no_repository_line"$'\n'"$no_repository_next" ]]
+assert_jq 'map(.id) == ["mine","other"]' "$test_dir/rules.json"
+echo 'PASS unlinked-check: 記録のスレッドもないときは、作業先なしとリーダーの再確認の手順を出す'
+
+# 知らせの投稿が返る前に、知らせを受けたリーダーが復旧し、見張りを入れ直す。
+prepare_no_repository
+linked_urls
+touch "$test_dir/strict-wakeup-delete"
+cat >"$test_dir/after-comment-add" <<'SH'
+set -euo pipefail
+watch="$PR_WATCH_TEST_ROOT/common/monitor/squad-pr-watch"
+multica issue metadata set test-issue --key repository --value example/repo >/dev/null
+line=$(bash "$watch" link-check test-issue)
+[[ $line == '紐付け: 紐付いていない '* ]]
+bash "$watch" unlinked test-issue ci-thread monitor --leader orchestrator >/dev/null
+SH
+line=$(run_unlinked monitor)
+[[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
+assert_jq --slurpfile created "$test_dir/wakeup-prototype.json" 'map(.id) == ["other", $created[0].id]' "$test_dir/rules.json"
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+echo 'PASS unlinked-check: 知らせのあとに復旧して入れ直した規則を、古い確認は消さない'
+
+# 遅い確認へ古い一覧を返し、先に完了する確認の知らせと link-check の復旧を挟む。
+prepare_no_repository
+linked_urls
+cat >"$test_dir/after-comment-list" <<'SH'
+set -euo pipefail
+watch="$PR_WATCH_TEST_ROOT/common/monitor/squad-pr-watch"
+bash "$watch" unlinked-check test-issue orchestrator monitor >/dev/null
+multica issue metadata set test-issue --key repository --value example/repo >/dev/null
+bash "$watch" link-check test-issue >/dev/null
+SH
+line=$(run_unlinked monitor)
+[[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+update_task 'del(.metadata.repository)'
+run_unlinked monitor >/dev/null
+[[ $(posted_count) == 2 ]]
+echo 'PASS unlinked-check: 復旧を挟む二つの確認で古い印が戻らず、再び作業先がなくなると知らせる'
+rm "$test_dir/strict-wakeup-delete"
 
 # 見張り役がなければ、知らせは 3 行でメンションがない。
 prepare_no_repository
@@ -264,7 +310,7 @@ echo 'issue comment add' >"$test_dir/fail"
 status=0
 run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
 [[ $status == 1 && $(posted_count) == 0 ]]
-assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
 rm "$test_dir/fail"
 run_unlinked monitor >/dev/null
 [[ $(posted_count) == 1 ]]
