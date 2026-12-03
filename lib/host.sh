@@ -16,14 +16,38 @@ host_human_gh_dir() {
 	fi
 }
 
+# ファイルの権限（8 進数）。GNU の stat と BSD の stat の両方で読む。
+host_file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+
+# 一時ファイルへ原本を写し、権限を決める。すでにあるファイルは置き換える前の権限、新しいファイルは原本の権限から
+# umask を引いた権限（cp が新しいファイルを作るときと同じ）にして、実行するファイルに実行権限がなければ 755 にする。
+host_stage() {
+	local src=$1 dst=$2 executable=$3 temporary=$4 mode
+	if [[ -e $dst ]]; then
+		mode=$(host_file_mode "$dst") || return
+	else
+		mode=$(host_file_mode "$src") || return
+		mode=$(printf '%o' $((8#$mode & ~8#$(umask)))) || return
+	fi
+	cp "$src" "$temporary" || return
+	chmod "$mode" "$temporary" || return
+	[[ $executable != yes || -x $temporary ]] || chmod 755 "$temporary"
+}
+
+# 動いている役が、置き換え中のスクリプトを実行したまま読み進めても壊れないよう、同じ置き場の一時ファイルへ書いてから
+# mv -f で置き換える。開いている古いファイルは中身が変わらず、次に起動するものから新しい版を使う。
 host_install() {
-	local src=$1 dst=$2 executable=$3 dir
+	local src=$1 dst=$2 executable=$3 dir temporary
 	[[ ! -L $dst ]] || die "シンボリックリンクは上書きしません: $dst"
 	# 置き場がすでにあれば、dirname と mkdir を起こさない（macOS の CI は 1 回の起動が遅い）。
 	if [[ $dst == */* ]]; then dir=${dst%/*}; dir=${dir:-/}; else dir=.; fi
 	[[ -d $dir ]] || mkdir -p "$dir" || die "置き場を作れません: $dst"
 	if ! cmp -s "$src" "$dst"; then
-		cp "$src" "$dst" || die "ファイルを写せません: $dst"
+		temporary=$(mktemp "$dir/.host.XXXXXX") || die "一時ファイルを作れません: $dst"
+		if ! host_stage "$src" "$dst" "$executable" "$temporary" || ! mv -f "$temporary" "$dst"; then
+			rm -f -- "$temporary"
+			die "ファイルを写せません: $dst"
+		fi
 	fi
 	[[ $executable != yes || -x $dst ]] || chmod 755 "$dst" || die "実行権限を付けられません: $dst"
 }

@@ -169,7 +169,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 1e160f76a6cca7b4fbbe71af2c50cd7adc413e33ea3f8a41a631aedd01087d09  ./lib/codex-hooks.py
 2d1ddbe078e69260fa06aaf0af9169dd68aff118151dcebe615059714a3dd674  ./lib/extensions.py
 10cd0eaaddfd83b11ff48f1fd07d4fd3b029a93afd0504449017603559529589  ./lib/extensions.sh
-7ed13cafec6ee21945314b6d5fc2b9e812428dbdd61a4d994c865f3a4c2f011f  ./lib/host.sh
+9bcbb4f00a12bd6be8efe8e3a1264e69d912c0af9ba303e7b6e13be0730a46e1  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
 0d7d5e384d8b4b69e68cc248f0c2731846ba0f4bc487b7a293500bf3bdf30773  ./lib/project.sh
@@ -352,6 +352,7 @@ b86b9d6494dd0759420c54ebd1ed3bc580a0c657decaadd495b51f8902987e57  ./tests/host-c
 214f2c2fb24e7e7753b585f8e29e255bab486af71008d0a3b39eb4efc58a42ec  ./tests/host-daemon-fixture.sh
 b8f1a0b8d4cd162939d3cd513c6bd47db297605901d6e58c22d432996f38572c  ./tests/host-daemon-pre-release-test.sh
 2e3e76f36ee1f4d92b0e90037e03a5cfed4a488e3eec281de2d558c42cc959cc  ./tests/host-daemon-test.sh
+e8ab318ee4db6a5d46d9253f1c1cbcef3724a98251b643157e99583f1a24bfef  ./tests/host-install-test.sh
 ea5e70701bbc1bcde1ad7da377d04a6fc2bffb32ad7b8fb1a3527255cea9aaea  ./tests/host-order-1-test.sh
 8323a6f337bcc52e12bf4bb4ff0430754ca3de25501bda4bf9d91b4b8afaf10c  ./tests/host-order-10-test.sh
 8c251d4b2fa19c5af4de0af4777bda0112e8709d26c7ccd9e741dc1e66e3b704  ./tests/host-order-11-test.sh
@@ -951,7 +952,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 f56a90d9e00d7ea6106dbea59c241a9afc9637c8d36cb541c5f4c3950fe760aa  ./tests/test-runner-test.sh
-b1bb37fd15f6f63cc16c0d17ef3b64ccbc24406cd77fc0feeaaf9900a7b64977  ./tests/test-weights
+893866fd4381e3124597c1e25b14998362a0ea63608beac491908f3c52b1938d  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py
