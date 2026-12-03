@@ -106,7 +106,7 @@ d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skill
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
 83bde446cebdd3aa76c7437d39b5fc1cb0215061a38d81e9361241c542a0a1b1  ./docs/README.md
 f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
-72d6d3945f32431e8baeb6664009624ca0662f5dafd6f61361a0d40a380b6503  ./docs/agent-path.md
+bfd924bddbe2667a1bb3049754e30d249d004c825eb2fe9d68cc8d34d5a32aa9  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
 40c8eacd8ef7fc1b09e6004ae363ab63219f6e44ed17976d62d60b09c3616427  ./docs/agent-run-stops.md
 b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-settings.md
