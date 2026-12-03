@@ -290,12 +290,16 @@ PR の作業先（repository）がありません。
 | `tests/squad-pr-watch-ci-test.sh` | 作業先なしの `watch` で GitHub を読まず、4 行の知らせを 1 回だけ書き、CI の規則を残して 0 で終えること。2 回目は重ねず、作業先が書かれると CI を確認して印を消すこと |
 | `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
 | `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること。同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること |
+| `tests/pr-watch-test-lib.sh` | 指定した操作と鍵の metadata だけを失敗させる差し替えと、書いたコメントに ID・時刻・作者を付ける差し替えを足す。作業先なしのタスクと起点のコメントを用意する共通の準備を足す |
+| `tests/pr-watch-fixture.py` | 実機の採取との鍵の照合から、印の鍵を外す。印は CLI の固定の欄ではなく、この機能が保存する値なので |
 | `tests/squad-pr-watch-register-test.sh` | 作業先なしで `ci` と `conflicts` を呼ぶと、標準エラーに理由の文を出して 1 で終え、規則の一覧の読み・削除・作成と GitHub の呼び出しがないこと。`ci-wait-clear` は今のまま消すこと |
 | `tests/squad-review-next-decide-merge-check-test.sh` | QA の役がある構成のマージで作業先がないと、リーダーを起こすコメントに作業先なしの行が入り、GitHub を読まないこと |
 | `tests/squad-pr-watch-unlinked-register-test.sh` | 見張り役がないときの規則の指示に、作業先なしの行の扱いがあること |
 | `tests/squad-dependabot-merge-escalate-test.sh` | 作った回で `repository` が入り、続く `link-check` が紐付いているを返すこと。既存の回で、空なら補い、別の値なら変えず、起票元の確認に合わないタスク（作者・プロジェクト・タイトルの前置きが違う）には書かずに 1 行を出すこと |
 | `tests/squad-dependabot-merge-escalate-test.sh`（読む順） | 既存の回で、`issue-get` の読み直しのすぐ次の CLI の呼び出しが `metadata set` であること |
 | `tests/squad-dependabot-merge-escalate-failure-test.sh` | `repository` の書き込みだけを失敗させると、タスクが残って紐付けへ進まず、0 以外で終わり、標準エラーに 1 行が出ること。次の回で値が入ること |
+| `tests/squad-dependabot-merge-escalate-scope-test.sh` | 既存のタスクで紐付けない回に、`pr_url` を書かないことを確認する。作業先を補う `metadata set` は許す |
+| `tests/dependabot-merge-escalate-test-lib.sh` | CLI の呼び出しの順を記録し、`issue get` の応答に作者の 2 項目を入れる。指定した鍵の `metadata set` だけを失敗させる |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 書き換えたリーダーの手順の行を、理由とともに足す |
 | `tests/leader-eval/scenes/` | 作業先なしの行で、次の 3 つの場面を足す。今の作業先と違うの場面（`作業先: example/shop`）は変えない |
 
