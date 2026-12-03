@@ -111,7 +111,7 @@ for failing in cp chmod mv; do
 	[[ $(cat "$test_dir/fail-$failing/file") == old && $(mode_of "$test_dir/fail-$failing/file") == 644 ]]
 	no_temporary "$test_dir/fail-$failing"
 done
-# 置き場に書けないと、一時ファイルを作れない。root は書けてしまうので、root のときは確かめない。
+# 置き場に書けないと、一時ファイルを作れない。root は書けてしまうので、root のときは確認しない。
 if [[ $(id -u) != 0 ]]; then
 	mkdir "$test_dir/readonly"
 	printf 'old\n' >"$test_dir/readonly/file"
