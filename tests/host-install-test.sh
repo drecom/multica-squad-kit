@@ -217,9 +217,24 @@ if [[ $(id -u) != 0 ]]; then
 	install 022 "$src" "$test_dir/readonly/file" no 2>"$test_dir/err" || result=$?
 	chmod 755 "$test_dir/readonly"
 	[[ $result == 1 ]]
-	grep -q '一時ファイルを作れません' "$test_dir/err"
+	grep -Eq '一時ファイルを作れません|置き場で子を削除できません' "$test_dir/err"
 	[[ $(cat "$test_dir/readonly/file") == old ]]
 	no_temporary "$test_dir/readonly"
+
+	# 置き場の一覧を読めなくても、分かっている名前に新規配置と更新ができる。
+	mkdir "$test_dir/search-only"
+	dst=$test_dir/search-only/file
+	chmod 300 "$test_dir/search-only"
+	install 022 "$src" "$dst" yes
+	exec 3<"$dst"
+	printf 'next version\n' >"$test_dir/next"
+	install 022 "$test_dir/next" "$dst" yes
+	[[ $(cat <&3) == 'new version' && $(mode_of "$dst") == 755 ]]
+	exec 3<&-
+	cmp "$test_dir/next" "$dst"
+	chmod 700 "$test_dir/search-only"
+	no_temporary "$test_dir/search-only"
+	echo 'PASS host-install: モード 0300 の置き場で新規配置と更新ができる'
 fi
 echo 'PASS host-install: 失敗したときは一時ファイルを残さず、置き場のファイルを変えない'
 
@@ -249,50 +264,123 @@ if [[ $(uname -s) == Darwin && $(id -u) != 0 ]]; then
 
 	# 親が子の削除を拒むときは、一時ファイルを作る前に止まる。
 	mkdir "$test_dir/deny-delete-child"
+	printf 'old\n' >"$test_dir/deny-delete-child/existing"
+	chmod 640 "$test_dir/deny-delete-child/existing"
 	chmod +a 'group:everyone deny delete_child' "$test_dir/deny-delete-child"
 	dst=$test_dir/deny-delete-child/file
 	result=0
 	install 022 "$src" "$dst" no 2>"$test_dir/err" || result=$?
 	[[ $result == 1 && ! -e $dst ]]
-	grep -q '置き場の ACL が子の削除を拒んでいます' "$test_dir/err"
+	grep -q '置き場で子を削除できません' "$test_dir/err"
+	dst=$test_dir/deny-delete-child/existing
+	result=0
+	install 022 "$src" "$dst" no 2>"$test_dir/err" || result=$?
+	[[ $result == 1 && $(cat "$dst") == old && $(mode_of "$dst") == 640 ]]
+	grep -q '置き場で子を削除できません' "$test_dir/err"
 	no_temporary "$test_dir/deny-delete-child"
 	chmod -N "$test_dir/deny-delete-child"
+
+	mkdir "$test_dir/other-user-deny"
+	other_user=daemon
+	[[ $(id -un) != daemon ]] || other_user=nobody
+	chmod +a "user:$other_user deny delete_child" "$test_dir/other-user-deny"
+	dst=$test_dir/other-user-deny/file
+	install 022 "$src" "$dst" no
+	cmp "$src" "$dst"
+	install 022 "$test_dir/next" "$dst" no
+	cmp "$test_dir/next" "$dst"
+	no_temporary "$test_dir/other-user-deny"
+	echo 'PASS host-install: 別の利用者だけが子の削除を拒まれていても配置できる'
 	echo 'PASS host-install: ファイルや親の ACL が削除を拒む場合に一時ファイルを残さない'
 fi
 
-case $(uname -s) in
-	Darwin)
-		mkdir "$test_dir/inherited-write"
-		dst=$test_dir/inherited-write/file
-		printf 'old\n' >"$dst"
-		chmod +a 'group:everyone deny write' "$dst"
-		chmod +a 'group:everyone allow write,append,file_inherit' "$test_dir/inherited-write"
-		python3 - "$root/lib/host-install.py" "$src" "$dst" <<'PY'
+mkdir "$test_dir/stage-access"
+printf 'old\n' >"$test_dir/stage-access/file"
+python3 - "$root/lib/host-install.py" "$src" "$test_dir/stage-access/file" <<'PY'
+from contextlib import ExitStack
+import os
 from pathlib import Path
 import runpy
+import stat
+import struct
 import subprocess
 import sys
 from unittest.mock import patch
 
 stage = runpy.run_path(sys.argv[1])
 src, dst = map(Path, sys.argv[2:])
-copy = stage["shutil"].copyfileobj
+mac = stage["MacAccess"]() if sys.platform == "darwin" else None
+dst.chmod(0o666)
+if mac:
+    subprocess.run(["chmod", "+a", "group:everyone deny write,append", dst], check=True)
+    subprocess.run(["chmod", "+a", "group:everyone allow write,append,file_inherit", dst.parent], check=True)
+else:
+    # 任意の他の利用者だけを書き込み不可にし、数値モードだけなら書けるようにする。
+    other_uid = 65534 if os.geteuid() != 65534 else 65533
+    entries = [(1, 6, -1), (2, 0, other_uid), (4, 6, -1), (16, 6, -1), (32, 6, -1)]
+    data = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
+    os.setxattr(dst, stage["POSIX_ACL"], data)
+for gid in os.getgroups():
+    if gid != dst.stat().st_gid:
+        os.chown(dst, -1, gid)
+        break
 
 
-def check_acl(source, staged):
-    [temporary] = dst.parent.glob(".host.*")
-    assert subprocess.check_output(["ls", "-le", temporary]).splitlines()[1:] == []
-    copy(source, staged)
+def read_acl(path):
+    if mac:
+        with path.open("rb") as file:
+            return mac.acl_text(file.fileno())
+    return os.getxattr(path, stage["POSIX_ACL"])
 
 
-with patch.object(stage["shutil"], "copyfileobj", check_acl):
+original = dst.stat()
+expected_acl = read_acl(dst)
+observed = set()
+
+
+def observe(path):
+    info = path.stat()
+    if info.st_mode & 0o022:
+        assert (info.st_uid, info.st_gid) == (original.st_uid, original.st_gid)
+        assert read_acl(path) == expected_acl, "一時ファイルの書き込み制限が緩んだ"
+
+
+def watch(stack, module, method):
+    action = getattr(module, method)
+
+    def invoke(*args, **kwargs):
+        [temporary] = dst.parent.glob(".host.*")
+        if method == "copyfileobj":
+            assert stat.S_IMODE(temporary.stat().st_mode) == 0o600
+            if mac:
+                assert read_acl(temporary).splitlines()[1:] == []
+        observe(temporary)
+        result = action(*args, **kwargs)
+        observe(dst if method == "run" else temporary)
+        observed.add(method)
+        return result
+
+    stack.enter_context(patch.object(module, method, invoke))
+
+
+with dst.open("rb") as opened, ExitStack() as watches:
+    for module, method in [(stage["shutil"], "copyfileobj"), (os, "fchown"), (os, "fchmod"), (subprocess, "run")]:
+        watch(watches, module, method)
+    acl_method = "apply_acl" if mac else "setxattr"
+    watch(watches, stage["MacAccess"] if mac else os, acl_method)
     stage["install"](src, dst, dst.parent, "no")
+    assert opened.read() == b"old\n"
+
+assert {"copyfileobj", "fchmod", acl_method, "run"} <= observed
+if original.st_gid != dst.parent.stat().st_gid:
+    assert "fchown" in observed
+assert dst.read_bytes() == src.read_bytes()
+assert stat.S_IMODE(dst.stat().st_mode) == 0o666 and read_acl(dst) == expected_acl
+assert not list(dst.parent.glob(".host.*"))
 PY
-		cmp "$src" "$dst"
-		[[ $(ls -le "$dst" | tail -n +2) == ' 0: group:everyone deny write' ]]
-		no_temporary "$test_dir/inherited-write"
-		echo 'PASS host-install: 既存ファイルの更新用の一時ファイルは書く前から ACL を継承しない'
-		;;
+echo 'PASS host-install: 作成から所有者・ACL・モードの設定、配置まで書き込み制限を保つ'
+
+case $(uname -s) in
 	Linux)
 		mkdir "$test_dir/unverified-acl"
 		dst=$test_dir/unverified-acl/file

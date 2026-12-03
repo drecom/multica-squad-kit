@@ -29,6 +29,7 @@ class MacAccess:
         self.lib.acl_set_fd.argtypes = (integer, pointer)
         self.lib.acl_free.argtypes = (pointer,)
         self.lib.fcopyfile.argtypes = (integer, integer, pointer, ctypes.c_uint32)
+        self.lib.faccessat.argtypes = (integer, ctypes.c_char_p, integer, integer)
 
     @staticmethod
     def check(result):
@@ -57,13 +58,12 @@ class MacAccess:
             finally:
                 self.lib.acl_free(text)
 
-    def check_directory(self, directory_fd):
-        # 親が子の削除を拒むと、一時ファイル自身の ACL を外しても片付けられない。
-        for entry in self.acl_text(directory_fd).splitlines()[1:]:
-            flags, rights = entry.rsplit(b":", 2)[-2:]
-            flags = flags.split(b",")
-            if b"deny" in flags and b"only_inherit" not in flags and b"delete_child" in rights.split(b","):
-                raise OSError("置き場の ACL が子の削除を拒んでいます")
+    def check_directory(self, directory):
+        # AT_FDCWD、_RMFILE_OK、AT_EACCESS。実行者が子を削除できるか OS に確認する。
+        result = self.lib.faccessat(-2, os.fsencode(directory), 1 << 14, 0x10)
+        if result == -1:
+            error = ctypes.get_errno()
+            raise OSError(error, f"置き場で子を削除できません: {os.strerror(error)}")
 
     def open_private(self, path, flags):
         # open のあとに権限を狭めても、すでに開かれたファイル記述子は無効にできない。
@@ -89,18 +89,18 @@ class MacAccess:
 POSIX_ACL = "system.posix_acl_access"
 
 
-def linux_acl(fd):
+def linux_acl(path_or_fd):
     # POSIX ACL と異なる形式を安全に保てるか判断できなければ、作成前に止める。
     for name in ("system.nfs4_acl", "system.cifs_acl", "system.richacl"):
         try:
-            os.getxattr(fd, name)
+            os.getxattr(path_or_fd, name)
         except OSError as error:
             if error.errno not in (errno.ENODATA, errno.ENOTSUP):
                 raise
         else:
             raise OSError(f"アクセス ACL を引き継げません（{name}）")
     try:
-        return os.getxattr(fd, POSIX_ACL)
+        return os.getxattr(path_or_fd, POSIX_ACL)
     except OSError as error:
         if error.errno != errno.ENODATA:
             raise OSError("POSIX ACL の有無を確認できません") from error
@@ -121,23 +121,29 @@ def apply_linux_acl(fd, acl):
 def preserve_access(fd, previous, previous_fd, mac, acl):
     before = os.fstat(fd)
     owner = (previous.st_uid, previous.st_gid)
+    if before.st_uid != previous.st_uid:
+        # 所有者を切り替える前に、元の所有者が一時ファイルへ書ける状態を避ける。
+        os.fchmod(fd, 0)
     if (before.st_uid, before.st_gid) != owner:
         os.fchown(fd, *owner)
     mode = stat.S_IMODE(previous.st_mode)
     if mac is None:
         # 親の ACL が残ったまま、一時ファイルのマスクを広げない。
         apply_linux_acl(fd, acl)
-        os.fchmod(fd, mode)
     else:
-        os.fchmod(fd, mode)
+        # 拒否 ACL が効いていることを確認してから、モードを戻す。
+        acl = mac.acl_text(previous_fd)
         mac.apply_acl(fd, previous_fd)
+        if mac.acl_text(fd) != acl:
+            raise OSError("アクセス ACL を引き継げません")
+    os.fchmod(fd, mode)
     after = os.fstat(fd)
     if (after.st_uid, after.st_gid, stat.S_IMODE(after.st_mode)) != (*owner, mode):
         raise OSError("所有者・グループ・権限を引き継げません")
     if mac is None:
         acl_matches = linux_acl(fd) == acl
     else:
-        acl_matches = mac.acl_text(fd) == mac.acl_text(previous_fd)
+        acl_matches = mac.acl_text(fd) == acl
     if not acl_matches:
         raise OSError("アクセス ACL を引き継げません")
 
@@ -154,6 +160,7 @@ def cleanup(path, fd, mac):
             raise
         if mac is not None:
             # 後から開けない権限でも、作成時に開いた記述子から ACL を外せる。
+            os.fchmod(fd, 0)
             mac.apply_acl(fd)
         os.unlink(path)
 
@@ -176,8 +183,6 @@ def check_destination(path, previous):
 def install(src, dst, directory, executable):
     mac = MacAccess() if sys.platform == "darwin" else None
     with ExitStack() as files:
-        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-        files.callback(os.close, directory_fd)
         previous = previous_fd = acl = None
         try:
             previous_fd = os.open(dst, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -191,9 +196,9 @@ def install(src, dst, directory, executable):
             if os.geteuid() not in (0, previous.st_uid):
                 raise OSError("配置先の所有者を引き継げません")
         if mac is not None:
-            mac.check_directory(directory_fd)
+            mac.check_directory(directory)
         else:
-            acl = linux_acl(previous_fd if previous is not None else directory_fd)
+            acl = linux_acl(previous_fd if previous is not None else directory)
 
         source = files.enter_context(open(src, "rb"))
         # 新規配置では cp と同じように、作成時に OS が umask や親の ACL を適用する。
