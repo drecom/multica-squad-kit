@@ -622,12 +622,155 @@ squad_cli_contracts() {
           "path": "model",
           "class": "required",
           "nullable": false
+        },
+        {
+          "path": "skills",
+          "class": "optional",
+          "nullable": true
         }
       ],
+      "items": {
+        "path": [
+          "skills"
+        ],
+        "when": ".skills != null",
+        "fields": [
+          {
+            "path": "id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "name",
+            "class": "optional",
+            "nullable": true
+          }
+        ]
+      },
       "samples": [
         {
           "name": "element",
+          "scope": "response",
           "where": "true"
+        },
+        {
+          "name": "skills-absent",
+          "scope": "response",
+          "where": "has(\"skills\") | not",
+          "unavailable": "Multica は付いたスキルの一覧を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "id-absent",
+          "scope": "response",
+          "where": "any(.skills[]?; has(\"id\") | not)",
+          "unavailable": "Multica は付いたスキルの id を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "name-absent",
+          "scope": "response",
+          "where": "any(.skills[]?; has(\"name\") | not)",
+          "unavailable": "Multica は付いたスキルの name を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        }
+      ]
+    },
+    "skill-get": {
+      "command": [
+        "multica",
+        "skill",
+        "get",
+        "{skill}",
+        "--output",
+        "json"
+      ],
+      "shape": "object",
+      "fields": [
+        {
+          "path": "id",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "name",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "config.origin.type",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "config.origin.source_url",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "content_hash",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "files",
+          "class": "optional",
+          "nullable": true
+        }
+      ],
+      "items": {
+        "path": [
+          "files"
+        ],
+        "when": ".files != null",
+        "fields": [
+          {
+            "path": "path",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "content_hash",
+            "class": "optional",
+            "nullable": true
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "github-origin",
+          "scope": "response",
+          "where": ".config.origin.type == \"github\""
+        },
+        {
+          "name": "no-origin",
+          "scope": "response",
+          "where": "(.config.origin.type? // null) == null"
+        },
+        {
+          "name": "files-present",
+          "scope": "response",
+          "where": "(.files // []) | length > 0"
+        },
+        {
+          "name": "files-empty",
+          "scope": "response",
+          "where": "(.files // []) | length == 0"
+        },
+        {
+          "name": "files-absent",
+          "scope": "response",
+          "where": "has(\"files\") | not",
+          "unavailable": "Multica は補助ファイルの一覧を、ないときも空の配列で返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。"
+        },
+        {
+          "name": "content_hash-absent",
+          "scope": "response",
+          "where": "(has(\"content_hash\") | not) or any(.files[]?; has(\"content_hash\") | not)",
+          "unavailable": "Multica は本文と補助ファイルの content_hash を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "path-absent",
+          "scope": "response",
+          "where": "any(.files[]?; has(\"path\") | not)",
+          "unavailable": "Multica は補助ファイルの path を常に返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。"
         }
       ]
     },

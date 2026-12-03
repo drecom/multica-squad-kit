@@ -1,0 +1,301 @@
+[
+  {
+    "config": {
+      "origin": {
+        "owner": "drecom",
+        "path": "common/skills/squad-handoff",
+        "ref": "v1.4.0",
+        "repo": "multica-squad-kit",
+        "source_url": "https://github.com/drecom/multica-squad-kit/tree/v1.4.0/common/skills/squad-handoff",
+        "type": "github"
+      }
+    },
+    "content_hash": "9527d0349ff07e4ff26c3a77e4a6d236dcfe3a2f524ba0902b6733fdd5df9dd5",
+    "content_size": 15797,
+    "created_at": "2026-11-10T07:08:31Z",
+    "created_by": "fixture-skill-id-000023",
+    "description": "fixture",
+    "files": [
+      {
+        "content_hash": "e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000010",
+        "path": "references/human-ops.md",
+        "size": 6789,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "7c2e2bffeeff932c428830f0d47b7e46073e00d146bb67812a3f0f77a7eb0531",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000007",
+        "path": "references/leader-design-diff.md",
+        "size": 3070,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "8914aa1f5dbf9246a350c5943c6b42459ee5bd1b060677031347da3e85e5e3d1",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000013",
+        "path": "references/leader-dispatch.md",
+        "size": 10419,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "9a49ec39959e6582829600b5ffe823540b88ae18046d604b658a545cf2261114",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000028",
+        "path": "references/leader-fix-request.md",
+        "size": 10260,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "85587282b572416b6b5dc60eaceac6d7675299989a5085534d000d1e64e8df85",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000016",
+        "path": "references/leader-pr-ci.md",
+        "size": 12643,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "11fd3155668f13ac9fda9c01e6c85b62fa371d6dd86513f4368d5b6c0421f32c",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000002",
+        "path": "references/leader-principal-design.md",
+        "size": 16332,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "4875c502fd1cc2aa27ef148bc3482c877a98ca7c2f8e5c5c24a95d02c2a3f198",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000020",
+        "path": "references/leader-principal-diagnose.md",
+        "size": 5944,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "1c1fe0b1492c3d245c9a58f45965b40aecfbab0eba5b413fb6a731323e3e0b7a",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000004",
+        "path": "references/leader-principal-final.md",
+        "size": 14349,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "defcb73c53327f21bca16182034126e616326bf0febe501417b0d9905366514d",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000003",
+        "path": "references/leader-principal.md",
+        "size": 15274,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "c13110cebb70413d4c18603e9b611cd85e12ebd9d2a37e557b7d4a36fbb47902",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000006",
+        "path": "references/leader-principal-pick.md",
+        "size": 8994,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "1a3760784fe3287ef0b8edb2249dc96316ed26094a4fdd80dd03b66c472c5b8f",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000031",
+        "path": "references/leader-principal-reshow.md",
+        "size": 7525,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "936777620cf8f338343753fd1436fa2c82e3f540b448f3133871e7491a725486",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000009",
+        "path": "references/leader-pr-link.md",
+        "size": 7008,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "0d747622105ee42329fbb56fe6c86f7a0d91ea35320f6a1e93bd94b43643570e",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000019",
+        "path": "references/leader-pr-merge.md",
+        "size": 13188,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "925e3b5ea849421bc7f389a7caa237f898446c52a049966503944a4379d2bd89",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000025",
+        "path": "references/leader-repeat.md",
+        "size": 19583,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "d02745a026fae71cf4ea099ea7015f83c177f5b01d4721340eda62de33cb8fca",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000021",
+        "path": "references/leader-request.md",
+        "size": 12744,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "9274cdeea3edcc4bb4b2750331c1f997dca7a1d45e57e42fc8cb90d3937a9682",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000024",
+        "path": "references/leader-review-reply.md",
+        "size": 3828,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "6b21644f1fcd6582aad7bb8ee9a89ebc1ee7f7a2d566a857f6f5e61c14631a46",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000027",
+        "path": "references/leader-review-request.md",
+        "size": 4073,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "0d6fe714bb60b097b4a2a8866858338c967290e8d7f225353ee3c1229ce5dd4a",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000015",
+        "path": "references/leader-review-stuck.md",
+        "size": 3682,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "513e15d0eac3e9e0c98a866513ce535d675ba32ba20f2a97995b9097691e95b9",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000029",
+        "path": "references/leader-run-cut.md",
+        "size": 4267,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "7a19fb7d7a1508d07f433399c00618047cde3a18162b2d13985c77d52f63b6fa",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000011",
+        "path": "references/leader-run-status.md",
+        "size": 4697,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "88e878cac121a8d0c91f5484530bda84c53100f09a9dc56eda76d48536ec8bd1",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000033",
+        "path": "references/leader-run-stop.md",
+        "size": 6281,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "9480e2d2360e523e592751bba0fc0efa348d615e815c45486e73fe1c5b257184",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000005",
+        "path": "references/leader-run-wake.md",
+        "size": 2825,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "8f90823fbb7ff3320ce5efa4cde197b61d2c45e90f154aea6439acf8ced5da90",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000018",
+        "path": "references/missing-fill.md",
+        "size": 5104,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "23cc2f55db4084b99d2ec6fa64d2252ef19e514745ec1218e44b833b1fccfd75",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000026",
+        "path": "references/new-task.md",
+        "size": 2352,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "060998a8abc8f9c9100e4c11afb905322614a22da4b849684cb10b3dbccabd9c",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000022",
+        "path": "references/pr.md",
+        "size": 15076,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000017",
+        "path": "references/repo-target.md",
+        "size": 3767,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "2654637b371bbf8f0e53994f510df730cc6c77d4f6cf2c9c98f72a34c50d5199",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000030",
+        "path": "references/review-reply.md",
+        "size": 4806,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "77ceb35ddbb3520a7053b58a204f6da4b1340a2cb7de2dba89db48d4160dfb26",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000008",
+        "path": "references/run-cut.md",
+        "size": 4817,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      },
+      {
+        "content_hash": "3f91e3e8613df7240d8eb1cac9116181ef22e772bb6f3273a93302dc65eae439",
+        "created_at": "2026-12-01T05:07:30Z",
+        "id": "fixture-skill-id-000001",
+        "path": "references/writing-forms.md",
+        "size": 7112,
+        "skill_id": "fixture-skill-id-000012",
+        "updated_at": "2026-12-01T05:07:30Z"
+      }
+    ],
+    "id": "fixture-skill-id-000012",
+    "name": "squad-handoff",
+    "revision": 5,
+    "updated_at": "2026-12-01T05:07:30Z",
+    "workspace_id": "fixture-skill-id-000032"
+  },
+  {
+    "config": {},
+    "content_hash": "6063145a335b4caa841e93475644653c33f5501332d689c2ca5297a3b458b5ef",
+    "content_size": 14986,
+    "created_at": "2026-11-10T07:08:41Z",
+    "created_by": "fixture-skill-id-000023",
+    "description": "fixture",
+    "files": [],
+    "id": "fixture-skill-id-000014",
+    "name": "squadkit-verify",
+    "revision": 1,
+    "updated_at": "2026-11-20T03:44:19Z",
+    "workspace_id": "fixture-skill-id-000032"
+  }
+]

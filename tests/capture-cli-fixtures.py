@@ -157,6 +157,7 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
     pr_urls = {issue["metadata"]["pr_url"] for issue in issues if issue.get("metadata", {}).get("pr_url")}
     agents = set()
     squads = set()
+    skills = set()
     for name, entry in entries.items():
         if entry.get("capture") == "external":
             if read_samples is not None:
@@ -175,6 +176,9 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
             contexts = [{"agent": agent} for agent in sorted(agents)]
         elif "{squad}" in tokens:
             contexts = [{"squad": squad} for squad in sorted(squads)]
+        elif "{skill}" in tokens:
+            # エージェントに付いたスキル。agent-get の応答から選ぶので、agent-get より後に並べる。
+            contexts = [{"skill": skill} for skill in sorted(skills)]
         elif "{pr}" in tokens:
             contexts = [{"pr": url} for url in sorted(pr_urls)]
         elif "{metadata}" in tokens:
@@ -200,6 +204,8 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
                 agents.update(run["agent_id"] for run in response if run.get("agent_id"))
             elif name == "squad-list":
                 squads.update(squad["id"] for squad in response)
+            elif name == "agent-get":
+                skills.update(skill["id"] for skill in response.get("skills") or [] if skill.get("id"))
     return responses
 
 
