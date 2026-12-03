@@ -116,3 +116,56 @@ mv "$test_dir/updated.json" "$test_dir/task.json"
 run_unlinked >/dev/null
 [[ $(posted_count) == 2 ]]
 echo 'PASS 作業先なしの競合: 同じ欠落は 1 件だけ知らせ、link-check で復旧したあとの欠落は再通知する'
+
+# 別の確認がロックを持ったまま、待つ側だけを実行する。
+with_notice_lock_held() {
+	(cd "$test_dir" && python3 - "$HOME/.multica-agent/template/pr-watch-notice-locks/test-issue" bash "$script" "$@" <<'PY'
+import fcntl
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+path = Path(sys.argv[1])
+path.parent.mkdir(parents=True, exist_ok=True)
+with path.open("ab") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    env = dict(os.environ, PR_WATCH_NOTICE_LOCK_WAIT_SECONDS="1")
+    process = subprocess.Popen(sys.argv[2:], env=env, start_new_session=True)
+    try:
+        sys.exit(process.wait(timeout=45))
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        sys.exit("短くした待ち時間で確認が終わりませんでした")
+PY
+	)
+}
+
+no_repository_unlinked_fixture
+cp "$test_dir/rules.json" "$test_dir/rules-before-lock.json"
+for command in ci-check unlinked-check; do
+	status=0
+	with_notice_lock_held "$command" test-issue orchestrator monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
+	[[ $status == 1 && ! -s $test_dir/output ]]
+	printf '%s\n' '作業先なしの知らせを書く別の確認が 60 秒で終わりませんでした。知らせを書かずに終えます。' | cmp - "$test_dir/error"
+done
+[[ $(posted_count) == 0 && ! -s $test_dir/gh-calls.jsonl ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+assert_jq -s 'all(.[]; .[0:3] != ["issue","metadata","set"] and .[0:3] != ["issue","comment","add"]
+	and .[0:3] != ["issue","wakeup","delete"])' "$test_dir/calls.jsonl"
+cmp "$test_dir/rules-before-lock.json" "$test_dir/rules.json"
+echo 'PASS 作業先なしの競合: 待つ上限で CI とマージ待ちの確認が 1 行を出し、印・知らせ・規則に触れずに終える'
+
+set_repository
+jq --arg key "$no_repository_mark" '.metadata[$key] = "origin-0 2026-11-10T12:00:00Z"' \
+	"$test_dir/task.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/task.json"
+printf '{"pull_requests":[]}\n' >"$test_dir/pulls.json"
+with_notice_lock_held link-check test-issue >"$test_dir/output" 2>"$test_dir/error"
+printf '紐付け: 紐付いていない pr: %s\n' "$no_repository_pr" | cmp - "$test_dir/output"
+printf 'metadata の %s を消せませんでした。次の確認で消し直します。\n' "$no_repository_mark" | cmp - "$test_dir/error"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0 2026-11-10T12:00:00Z"' "$test_dir/task.json"
+assert_jq -s 'all(.[]; .[0:3] != ["issue","metadata","delete"])' "$test_dir/calls.jsonl"
+echo 'PASS 作業先なしの競合: 印を消すロックを待つ上限で、link-check は警告の 1 行を出して判定を返す'

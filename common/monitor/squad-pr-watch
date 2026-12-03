@@ -44,6 +44,7 @@ UNLINKED_LINK_INTERVAL=21600
 UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 NO_REPOSITORY_MARK_KEY=pr_link_no_repository_notice
+NO_REPOSITORY_MARK_CLEAR_WARNING="metadata の ${NO_REPOSITORY_MARK_KEY} を消せませんでした。次の確認で消し直します。"
 NO_REPOSITORY_HEADING='PR の作業先（repository）がありません。'
 NO_REPOSITORY_NEXT='リーダーが作業先を決めて記録し、紐付けを再確認します。決められない場合は人間に確認します。'
 
@@ -849,12 +850,32 @@ no_repository_lock_path() {
 }
 
 # 呼び出し元のサブシェルを抜けるまで保持する。ロックファイル自体は消さない。
+# 待つ上限に達したときだけ 2 を返す。
 no_repository_lock() {
 	local path=$1
 	umask 077
 	mkdir -p "${path%/*}" || return 1
 	exec 9>>"$path" || return 1
-	python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+	python3 -c '
+import fcntl
+import os
+import re
+import sys
+import time
+
+timeout = os.environ.get("PR_WATCH_NOTICE_LOCK_WAIT_SECONDS", "")
+seconds = min(int(timeout), 60) if re.fullmatch(r"[1-9][0-9]?", timeout) else 60
+deadline = time.monotonic() + seconds
+while time.monotonic() < deadline:
+    try:
+        fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        sys.exit(0)
+    except BlockingIOError:
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.05, remaining))
+sys.exit(2)
+'
 }
 
 no_repository_notice_matches() {
@@ -870,7 +891,12 @@ no_repository_notify() (
 	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6 ids=${7-}
 	local comments='[]' data origin mark mark_id mark_at since='' notice content current current_data written='' lock
 	lock=$(no_repository_lock_path "$task") || return 1
-	no_repository_lock "$lock" || return 1
+	no_repository_lock "$lock" || {
+		if [[ $? == 2 ]]; then
+			echo '作業先なしの知らせを書く別の確認が 60 秒で終わりませんでした。知らせを書かずに終えます。' >&2
+		fi
+		return 1
+	}
 	# 規則の一覧を読んだあとやロックを待ったあとに復旧済みなら、通知も規則の削除もしない。
 	current=$(squad_cli_read issue-get "$issue")
 	current_data=$(pr_url_data "$current")
@@ -927,7 +953,13 @@ no_repository_mark_clear() (
 	if [[ ! -e $lock ]]; then
 		jq -e --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata | has($key)' <<<"$task" >/dev/null || return 0
 	fi
-	no_repository_lock "$lock" || return 1
+	no_repository_lock "$lock" || {
+		if [[ $? == 2 ]]; then
+			echo "$NO_REPOSITORY_MARK_CLEAR_WARNING" >&2
+			return 0
+		fi
+		return 1
+	}
 	task=$(squad_cli_read issue-get "$issue")
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") == valid ]]; then
@@ -939,7 +971,7 @@ no_repository_mark_delete() {
 	local issue=$1 task=$2
 	jq -e --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata | has($key)' <<<"$task" >/dev/null || return 0
 	multica issue metadata delete "$issue" --key "$NO_REPOSITORY_MARK_KEY" --output json >/dev/null 2>&1 \
-		|| echo "metadata の ${NO_REPOSITORY_MARK_KEY} を消せませんでした。次の確認で消し直します。" >&2
+		|| echo "$NO_REPOSITORY_MARK_CLEAR_WARNING" >&2
 	return 0
 }
 
