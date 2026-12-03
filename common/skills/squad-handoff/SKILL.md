@@ -84,6 +84,8 @@ description: Multica のスクワッドでタスクを引き継ぐ、人間を�
 
 GitHub に書き込む、または `squad-` の見張りを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。タスクのある実行は `squad-preflight --skill squad-handoff <タスク>`、タスクのない実行は `squad-preflight --skill squad-handoff` を流す。名前だけで呼び、絶対パスでは呼ばない。どちらもしない実行では、この確認は流さない。
 
+役の指示に `squad-preflight <タスク>` などほかの呼び方が書かれていても、この節の呼び方で呼ぶ。
+
 終了コード 0 のときだけ、以降の処理へ進む。0 以外は、見つからないときの 127 も含め、次のとおりにして止まる。
 
 1. GitHub の読み取り・書き込みも、見張りの呼び出しも行わない
