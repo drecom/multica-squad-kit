@@ -132,3 +132,51 @@ mv "$test_dir/updated.json" "$test_dir/task.json"
 if (cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && $(<"$test_dir/error") == *'metadata に ci_watch_thread がありません'* ]]
 echo 'PASS ci-check: 記録のスレッドがなければ、投稿せずエラーにする'
+
+# 作業先なし: CI の規則は残し、GitHub を読まず、知らせを 1 回書いて終了コード 0 で終わる。
+no_repository_body=$(printf '%s\n%s\n%s\n%s\n' "$no_repository_heading" "$no_repository_line" "$no_repository_next" '[@Demo](mention://squad/test-squad)')
+no_repository_fixture
+output=$(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor)
+[[ $output == $'/note\n'"$no_repository_line" ]]
+[[ ! -s $test_dir/gh-calls.jsonl && ! -s $test_dir/wakeups.jsonl ]]
+assert_jq -s 'all(.[]; .[0:3] != ["issue","wakeup","delete"] and .[0:3] != ["issue","wakeup","create"])' "$test_dir/calls.jsonl"
+assert_jq -s --arg body "$no_repository_body" 'length == 1 and .[0].body == ($body + "\n")
+	and (.[0].body | split("\n") | map(select(. != "")) | length == 4)
+	and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+assert_mark_before_notice
+# 次の CI の完了では知らせを重ねず、記録だけを返す。
+output=$(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor)
+[[ $output == $'/note\n'"$no_repository_line" ]]
+assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
+echo 'PASS ci-check: 作業先なしの見張りは、知らせを 1 回書いて /note と判定の行で終了コード 0 で終わり、GitHub を読まず CI の規則に触れない'
+
+# 作業先が書かれたあとは、CI を今までどおり確認し、印を消す。
+set_repository
+check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+assert_jq -s 'length == 2 and (.[1].body | startswith("head: abcdef0\nCI の失敗を検出しました。\n"))' "$test_dir/posted.jsonl"
+echo 'PASS ci-check: 作業先が書かれると CI を確認し、印を消す'
+
+# 記録のスレッドがなければ、何も書かずエラーにする。終わったタスクは見ない。
+no_repository_fixture
+jq 'del(.metadata.ci_watch_thread)' "$test_dir/task.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/task.json"
+status=0
+(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && $(<"$test_dir/error") == *'metadata に ci_watch_thread がありません'* ]]
+for done_status in done cancelled; do
+	no_repository_fixture
+	jq --arg value "$done_status" '.status_category = $value' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	output=$(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor)
+	[[ $output == $'/note\nCI: タスクが終わっているので見ない' && ! -s $test_dir/posted.jsonl && ! -s $test_dir/gh-calls.jsonl ]]
+done
+echo 'PASS ci-check: 作業先なしで、記録のスレッドなしはエラー、終わったタスクは知らせない'
+
+# ci-now は作業先なしでも出力を変えず、知らせも印も書かない。
+no_repository_fixture
+output=$(cd "$test_dir" && bash "$script" ci-now test-issue orchestrator trigger-comment)
+[[ $output == "$no_repository_line" && ! -s $test_dir/posted.jsonl ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+echo 'PASS ci-now: 作業先なしの出力は判定の行のままで、知らせも印も書かない'

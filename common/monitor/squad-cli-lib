@@ -78,6 +78,16 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "creator_type",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "creator_id",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "labels",
           "class": "optional",
           "nullable": true
@@ -118,6 +128,11 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "metadata.pr_link_no_repository_notice",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "metadata.pr_link_tried_at",
           "class": "optional",
           "nullable": true
@@ -143,6 +158,21 @@ squad_cli_contracts() {
           "name": "metadata.pr_link_no_integration-present",
           "where": ".metadata | has(\"pr_link_no_integration\")",
           "unavailable": "連携なしへの切り替え後に書く metadata。導入前の採取にはないため、紐付けのテストで設定する。"
+        },
+        {
+          "name": "metadata.pr_link_no_repository_notice-present",
+          "where": ".metadata | has(\"pr_link_no_repository_notice\")",
+          "unavailable": "作業先なしの知らせの前に書く metadata。導入前の採取にはないため、知らせのテストで設定する。"
+        },
+        {
+          "name": "creator_type-absent",
+          "where": ". | has(\"creator_type\") | not",
+          "unavailable": "Multica は creator_type を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "creator_id-absent",
+          "where": ". | has(\"creator_id\") | not",
+          "unavailable": "Multica は creator_id を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
         },
         {
           "name": "metadata.pr_link_tried_at-present",

@@ -43,6 +43,9 @@ UNLINKED_INTERVAL=1h
 UNLINKED_LINK_INTERVAL=21600
 UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
+NO_REPOSITORY_MARK_KEY=pr_link_no_repository_notice
+NO_REPOSITORY_HEADING='PR の作業先（repository）がありません。'
+NO_REPOSITORY_NEXT='リーダーが作業先を決めて記録し、紐付けを再確認します。決められない場合は人間に確認します。'
 
 usage() {
 	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
@@ -136,6 +139,7 @@ link_check() {
 	fi
 	case $(jq -r .state <<<"$data") in
 	foreign | invalid | no-repository) jq -r .line <<<"$data"; return 0 ;;
+	valid) no_repository_mark_clear "$issue" "$task" ;;
 	esac
 	pr_url=$(jq -r '.url | if . == "" then "不明" else . end' <<<"$data")
 	if ! prs=$(squad_cli_read issue-pull-requests "$issue"); then
@@ -438,9 +442,27 @@ ci_check() {
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then
 		if [[ $mode == now ]]; then jq -r .line <<<"$data"; return 0; fi
+		if [[ $(jq -r .state <<<"$data") == no-repository ]]; then
+			# CI の規則は残す。作業先が書かれたあとの CI の完了から、今の見張りを続ける。
+			case $(jq -r '.status_category' <<<"$task") in
+			done | cancelled)
+				ci_record 'CI: タスクが終わっているので見ない'
+				return 0
+				;;
+			esac
+			thread=$(jq -r '.metadata.ci_watch_thread | select(type == "string")' <<<"$task")
+			if [[ -z $thread ]]; then
+				echo 'metadata に ci_watch_thread がありません。CI の見張りを登録し直してください。' >&2
+				return 1
+			fi
+			no_repository_notify "$issue" "$task" "$thread" "$id" "$monitor_id" "$(jq -r .line <<<"$data")"
+			ci_record "$(jq -r .line <<<"$data")"
+			return 0
+		fi
 		jq -r .reason <<<"$data" >&2
 		return 1
 	fi
+	no_repository_mark_clear "$issue" "$task"
 	pr_url=$(jq -r .url <<<"$data")
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
@@ -686,6 +708,7 @@ unlinked() {
 			cat <<'EOF'
 紐付け: 食い違い の行があれば、両方の PR を示して人間を呼び、どちらが正かを決めるまでマージしないよう頼んでください。タスクは in_review のままにしてください。
 紐付け: 作業先と違う、紐付け: 不正な pr_url の行があれば、その行だけを添えて人間を呼び、タスクの画面で metadata の pr_url か repository を直してもらってください。元の値は写さず、修正するまでマージしないよう頼み、タスクは in_review のままにしてください。
+紐付け: 作業先なし の行があれば、リーダーの手順の作業先なしの行のとおりに扱ってください。
 CI <SHA>: 失敗あり で始まり、保留でなければ、リーダーの「CI の失敗で起きたとき」と同じに扱ってください。
 コンフリクト: CONFLICTING で、知らせ: 書いた なら、リーダーの「起きたときの確認」に進んでください。
 それ以外は、行を /note の記録にして終えてください。
@@ -735,6 +758,77 @@ unlinked_post() {
 	trap - EXIT
 }
 
+# 標準入力のコメントの一覧から、作業先なしの知らせを済ませたかと、いちばん新しいコメントの ID を返す。
+# 済みの条件は、印があり、その起点のコメントがあり、記録のスレッドに起点より新しい知らせがあること。
+# 知らせは、作者がリーダーか見張り役のエージェントで、先頭が見出しと判定の行である。
+no_repository_notice_data() {
+	python3 -c '
+import datetime
+import json
+import sys
+
+mark, thread, leader, monitor, head, line = sys.argv[1:7]
+head_text = head + "\n" + line + "\n"
+writers = {item for item in (leader, monitor) if item}
+
+
+def stamp_of(comment):
+    try:
+        stamp = datetime.datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return None
+    return None if stamp.tzinfo is None else stamp.timestamp()
+
+
+comments = json.load(sys.stdin)
+newest, newest_stamp = "", None
+for comment in comments:
+    value = stamp_of(comment)
+    if value is not None and (newest_stamp is None or value >= newest_stamp):
+        newest, newest_stamp = comment.get("id", ""), value
+origin = next((c for c in comments if mark and c.get("id") == mark), None)
+origin_stamp = stamp_of(origin) if origin is not None else None
+notified = False
+if origin_stamp is not None:
+    for comment in comments:
+        content = comment.get("content")
+        value = stamp_of(comment)
+        if (comment.get("parent_id") == thread and value is not None and value > origin_stamp
+                and comment.get("author_type") == "agent" and comment.get("author_id") in writers
+                and isinstance(content, str) and content.startswith(head_text)):
+            notified = True
+            break
+print(json.dumps(dict(notified=notified, newest=newest)))
+' "$@"
+}
+
+# 作業先なしの知らせを、重ねずに 1 回書く。印を先に書き、そのあとに知らせを書く。
+# 印を書けなくても知らせは書く（次の回に重なることがある）。知らせを書けなければ印だけが残り、次の回に書き直す。
+no_repository_notify() {
+	local issue=$1 task=$2 thread=$3 leader=$4 monitor=$5 link_line=$6 comments data origin mark notice content
+	comments=$(squad_cli_read issue-comments "$issue")
+	mark=$(jq -r --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata[$key] | select(type == "string")' <<<"$task")
+	data=$(printf '%s\n' "$comments" | no_repository_notice_data "$mark" "$thread" "$leader" "$monitor" "$NO_REPOSITORY_HEADING" "$link_line")
+	if jq -e '.notified' <<<"$data" >/dev/null; then return 0; fi
+	notice=$(unlinked_notice "$leader" "$monitor")
+	origin=$(jq -r '.newest | if . == "" then empty else . end' <<<"$data")
+	if [[ -z $origin ]] || ! multica issue metadata set "$issue" --key "$NO_REPOSITORY_MARK_KEY" --value "$origin" --type string --output json >/dev/null 2>&1; then
+		echo "metadata に ${NO_REPOSITORY_MARK_KEY} を書けませんでした。知らせは書きます（次の確認で重なることがあります）。" >&2
+	fi
+	content=$(printf '%s\n%s\n%s\n' "$NO_REPOSITORY_HEADING" "$link_line" "$NO_REPOSITORY_NEXT"
+		if [[ -n $notice ]]; then printf '%s\n' "$notice"; fi)
+	unlinked_post "$issue" "$thread" "$content"
+}
+
+# 判定が valid のとき、metadata に印があれば消す。消せなくても続け、次の valid の回に消し直す。
+no_repository_mark_clear() {
+	local issue=$1 task=$2
+	jq -e --arg key "$NO_REPOSITORY_MARK_KEY" '.metadata | has($key)' <<<"$task" >/dev/null || return 0
+	multica issue metadata delete "$issue" --key "$NO_REPOSITORY_MARK_KEY" --output json >/dev/null 2>&1 \
+		|| echo "metadata の ${NO_REPOSITORY_MARK_KEY} を消せませんでした。次の確認で消し直します。" >&2
+	return 0
+}
+
 unlinked_seen() {
 	jq -e --arg prefix "$2" 'any(.[]; .author_type == "agent" and (.content | startswith($prefix)))' <<<"$1" >/dev/null
 }
@@ -752,12 +846,16 @@ unlinked_link_stop() {
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
 		return 1
 	fi
-	comments=$(squad_cli_read issue-comments "$issue")
-	prefix="$title"$'\n'"$link_line"$'\n'
-	if ! unlinked_seen "$comments" "$prefix"; then
-		notice=$(unlinked_notice "$leader" "$monitor")
-		content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi)
-		unlinked_post "$issue" "$thread" "$content"
+	if [[ $link_line == '紐付け: 作業先なし '* ]]; then
+		no_repository_notify "$issue" "$task" "$thread" "$leader" "$monitor" "$link_line"
+	else
+		comments=$(squad_cli_read issue-comments "$issue")
+		prefix="$title"$'\n'"$link_line"$'\n'
+		if ! unlinked_seen "$comments" "$prefix"; then
+			notice=$(unlinked_notice "$leader" "$monitor")
+			content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi)
+			unlinked_post "$issue" "$thread" "$content"
+		fi
 	fi
 	unlinked_clear "$issue"
 	ci_record "$link_line"
@@ -776,6 +874,7 @@ unlinked_check() {
 		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。'
 		return 0 ;;
 	absent) echo 'metadata に pr_url がない' >&2; return 1 ;;
+	valid) no_repository_mark_clear "$issue" "$task" ;;
 	esac
 	pr_url=$(jq -r .url <<<"$data")
 	if pr=$(squad_cli_read gh-pr-mergeable "$pr_url"); then

@@ -24,6 +24,7 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 	and (.[0].body | contains("紐付け: 作業先と違う、紐付け: 不正な pr_url"))
 	and (.[0].body | contains("タスクの画面で metadata の pr_url か repository を直してもらってください"))
 	and (.[0].body | contains("元の値は写さず"))
+	and (.[0].body | contains("紐付け: 作業先なし の行があれば、リーダーの手順の作業先なしの行のとおりに扱ってください。\n"))
 	and (.[0].body | contains("CI <SHA>: 失敗あり"))
 	and (.[0].body | contains("コンフリクト: CONFLICTING"))
 	and (.[0].body | contains("記録のスレッド: trigger-comment"))' "$test_dir/wakeups.jsonl"

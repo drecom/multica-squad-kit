@@ -168,3 +168,125 @@ line=$(run_unlinked)
 [[ $line == *'CI abcdef0: 失敗あり'* && $line == *'コンフリクト: MERGEABLE'* ]]
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
 echo 'PASS unlinked-check: 見張り役なしで片方が失敗しても取得済みの行を出し、回復後は CI を重ねない'
+
+# 作業先なし: 4 行の知らせを、印を先に書いてから 1 回だけ書き、GitHub を読まず、規則を消して終わる。
+no_repository_body=$(printf '%s\n%s\n%s\n%s' "$no_repository_heading" "$no_repository_line" "$no_repository_next" '[@Demo](mention://squad/test-squad)')
+prepare_no_repository() {
+	no_repository_fixture
+	fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [$base + {id:"mine",instruction:($mark + "\n確認")},
+		$base + {id:"other",instruction:"PR の CI が終わりました。"}]' >"$test_dir/rules.json"
+}
+posted_count() { jq -s 'length' "$test_dir/posted.jsonl"; }
+reset_unlinked
+prepare_no_repository
+line=$(run_unlinked monitor)
+[[ $line == $'/note\n'"$no_repository_line" ]]
+assert_mine_deleted
+[[ ! -s $test_dir/gh-calls.jsonl ]]
+assert_jq -s --arg body "$no_repository_body" 'length == 1 and .[0].body == ($body + "\n")
+	and (.[0].body | split("\n") | map(select(. != "")) | length == 4)
+	and (.[0].body | contains("mention://member") | not) and (.[0].body | contains("pr_url") | not)
+	and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+assert_mark_before_notice
+# 同じ状態の 2 回目は、知らせ済みとして重ねない。
+line=$(run_unlinked monitor)
+[[ $line == $'/note\n'"$no_repository_line" && $(posted_count) == 1 ]]
+echo 'PASS unlinked-check: 作業先なしは 4 行の知らせを、印を先に書いて 1 回だけ書き、GitHub を読まず、人間を呼ばない'
+
+# 見張り役がなければ、知らせは 3 行でメンションがない。
+prepare_no_repository
+line=$(run_unlinked)
+[[ $line == $'/note\n'"$no_repository_line" ]]
+assert_jq -s --arg body "$(printf '%s\n%s\n%s' "$no_repository_heading" "$no_repository_line" "$no_repository_next")" \
+	'length == 1 and .[0].body == ($body + "\n") and (.[0].body | contains("mention://") | not)' "$test_dir/posted.jsonl"
+echo 'PASS unlinked-check: 作業先なしで見張り役がなければ、メンションのない知らせを書く'
+
+# 同じ形の知らせでも、別の作者・記録のスレッドの外・起点より前・作者の種類が違うものは、知らせ済みに数えない。
+body=$(printf '%s\n%s\n%s\n' "$no_repository_heading" "$no_repository_line" "$no_repository_next")
+for case_name in other-author outside-thread before-origin member-author no-mark origin-missing; do
+	prepare_no_repository
+	jq --arg key "$no_repository_mark" '.metadata[$key] = "origin-0"' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	case $case_name in
+	other-author) add_comment fake agent someone-else ci-thread 2026-11-10T12:30:00Z "$body" ;;
+	outside-thread) add_comment fake agent orchestrator other-thread 2026-11-10T12:30:00Z "$body" ;;
+	before-origin) add_comment fake agent orchestrator ci-thread 2026-11-10T11:30:00Z "$body" ;;
+	member-author) add_comment fake member orchestrator ci-thread 2026-11-10T12:30:00Z "$body" ;;
+	no-mark) add_comment fake agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
+		jq --arg key "$no_repository_mark" 'del(.metadata[$key])' "$test_dir/task.json" >"$test_dir/updated.json"
+		mv "$test_dir/updated.json" "$test_dir/task.json" ;;
+	origin-missing) add_comment fake agent orchestrator ci-thread 2026-11-10T12:30:00Z "$body"
+		jq --arg key "$no_repository_mark" '.metadata[$key] = "deleted-comment"' "$test_dir/task.json" >"$test_dir/updated.json"
+		mv "$test_dir/updated.json" "$test_dir/task.json" ;;
+	esac
+	run_unlinked monitor >/dev/null
+	[[ $(posted_count) == 1 ]]
+done
+# 対照: リーダーが記録のスレッドに起点より新しく書いた同じ形のコメント（見張り役の書いたものを含む）は、知らせ済みに数える。
+for author in orchestrator monitor; do
+	prepare_no_repository
+	jq --arg key "$no_repository_mark" '.metadata[$key] = "origin-0"' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	add_comment real agent "$author" ci-thread 2026-11-10T12:30:00Z "$body"
+	run_unlinked monitor >/dev/null
+	[[ $(posted_count) == 0 ]]
+done
+echo 'PASS unlinked-check: 別の作者・スレッドの外・起点より前・作者の種類が違う同形のコメントは知らせ済みに数えず、リーダーか見張り役の知らせは数える'
+
+# 知らせ → 回復 → 作業先なし、の順では、印を消すので新しい知らせを書く。
+for recovery in unlinked-check ci-check link-check; do
+	prepare_no_repository
+	run_unlinked monitor >/dev/null
+	[[ $(posted_count) == 1 ]]
+	assert_jq --arg key "$no_repository_mark" '.metadata | has($key)' "$test_dir/task.json"
+	set_repository
+	case $recovery in
+	unlinked-check) run_unlinked monitor >/dev/null || true ;;
+	ci-check) printf ci-thread >"$test_dir/allowed-parent"; (cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >/dev/null || true ;;
+	link-check) (cd "$test_dir" && bash "$script" link-check test-issue) >/dev/null ;;
+	esac
+	assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+	jq 'del(.metadata.repository)' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	run_unlinked monitor >/dev/null
+	assert_jq -s 'map(select(.body | startswith("PR の作業先（repository）がありません。\n"))) | length == 2' "$test_dir/posted.jsonl"
+done
+echo 'PASS unlinked-check: 回復で印を消し、再び作業先がなくなると新しい知らせを書く'
+
+# 印を書いたあとに知らせを書けなかった回は、次の回に新しい知らせを書く。
+prepare_no_repository
+echo 'issue comment add' >"$test_dir/fail"
+status=0
+run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && $(posted_count) == 0 ]]
+assert_jq --arg key "$no_repository_mark" '.metadata[$key] == "origin-0"' "$test_dir/task.json"
+rm "$test_dir/fail"
+run_unlinked monitor >/dev/null
+[[ $(posted_count) == 1 ]]
+assert_mine_deleted
+echo 'PASS unlinked-check: 印だけが残った回の次は、新しい知らせを書く'
+
+# 印を書けなくても知らせは書き、標準エラーに 1 行を出す。
+prepare_no_repository
+echo "set $no_repository_mark" >"$test_dir/fail-metadata"
+status=0
+run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 0 && $(posted_count) == 1 && $(wc -l <"$test_dir/error") -eq 1 && $(<"$test_dir/error") == *"$no_repository_mark を書けませんでした"* ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+echo 'PASS unlinked-check: 印を書けなくても知らせを書き、標準エラーに 1 行を出す'
+
+# 有効になったときに印を消せなくても続け、標準エラーに 1 行を出して、次の有効な回に消し直す。
+prepare_no_repository
+run_unlinked monitor >/dev/null
+set_repository
+echo "delete $no_repository_mark" >"$test_dir/fail-metadata"
+status=0
+(cd "$test_dir" && bash "$script" link-check test-issue) >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 0 && -s $test_dir/output && $(wc -l <"$test_dir/error") -eq 1 && $(<"$test_dir/error") == *"$no_repository_mark を消せませんでした"* ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key)' "$test_dir/task.json"
+rm "$test_dir/fail-metadata"
+(cd "$test_dir" && bash "$script" link-check test-issue) >/dev/null 2>"$test_dir/error"
+[[ ! -s $test_dir/error ]]
+assert_jq --arg key "$no_repository_mark" '.metadata | has($key) | not' "$test_dir/task.json"
+echo 'PASS unlinked-check: 印を消せなくても続け、次の有効な回に消し直す'

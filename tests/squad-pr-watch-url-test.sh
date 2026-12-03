@@ -82,10 +82,23 @@ for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment'), ('unli
     result = run(*args)
     assert result.returncode == 0 and result.stdout.strip() == line and not result.stderr, result
     forbidden_io()
-for args in [('ci-check', 'test-issue', 'orchestrator', 'monitor'), ('ci-held', 'test-issue', 'handoff-comment')]:
-    result = run(*args)
-    assert result.returncode == 1 and result.stderr.strip() == reason and not result.stdout, result
-    forbidden_io()
+result = run('ci-held', 'test-issue', 'handoff-comment')
+assert result.returncode == 1 and result.stderr.strip() == reason and not result.stdout, result
+forbidden_io()
+# ci-check の見張りは、GitHub を読まず、知らせを 1 件書いて終了コード 0 で終わる。
+base_comment = json.loads((work / 'comment-prototype.json').read_text())
+(work / 'comments.json').write_text(json.dumps([base_comment]))
+result = run('ci-check', 'test-issue', 'orchestrator', 'monitor')
+assert result.returncode == 0 and result.stdout == f'/note\n{line}\n' and not result.stderr, result
+assert not (work / 'gh-calls.jsonl').read_text() and not (work / 'wakeups.jsonl').read_text()
+posts = json.loads(subprocess.run(['jq', '-s', '.', str(work / 'posted.jsonl')], text=True, capture_output=True).stdout)
+assert len(posts) == 1 and posts[0]['body'].startswith(f'PR の作業先（repository）がありません。\n{line}\n'), posts
+(work / 'posted.jsonl').write_text('')
+(work / 'comments.json').write_text('[]')
+value = json.loads((work / 'task.json').read_text())
+assert value['metadata']['pr_link_no_repository_notice'] == base_comment['id'], value
+value['metadata'].pop('pr_link_no_repository_notice', None)
+(work / 'task.json').write_text(json.dumps(value))
 result = run('conflicts-check', 'test-issue')
 assert result.returncode == 0 and result.stdout.strip() == f'コンフリクト: 未確認 head: 不明 理由: {reason}', result
 forbidden_io()
@@ -166,6 +179,13 @@ for value in foreign invalid no-repository; do
 		| if $value == "no-repository" then del(.metadata.repository) else . end' "$test_dir/task.json" >"$test_dir/changed.json"
 	mv "$test_dir/changed.json" "$test_dir/task.json"
 	fixture issue-wakeups | jq '[. + {id:"mine",instruction:"紐付いていない PR のマージ待ちの見張りで起きました。"}]' >"$test_dir/rules.json"
+	title='PR の URL を確認できませんでした。'
+	if [[ $value == no-repository ]]; then
+		# 作業先なしは、印と知らせで重ねを防ぐ。起点にするコメントと、書いたコメントの作者を用意する。
+		title='PR の作業先（repository）がありません。'
+		jq -n --slurpfile base "$test_dir/comment-prototype.json" '[$base[0]]' >"$test_dir/comments.json"
+		printf orchestrator >"$test_dir/posted-comment-author"
+	fi
 	# 規則を消せなくても、次の実行では知らせを重ねない。
 	echo 'issue wakeup delete' >"$test_dir/fail"
 	status=0
@@ -173,7 +193,7 @@ for value in foreign invalid no-repository; do
 	[[ $status == 1 && ! -s $test_dir/gh-calls.jsonl ]]
 	rm "$test_dir/fail"
 	(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor) >"$test_dir/output"
-	assert_jq -s 'length == 1 and (.[0].body | startswith("PR の URL を確認できませんでした。\n紐付け: "))
+	assert_jq -s --arg title "$title" 'length == 1 and (.[0].body | startswith($title + "\n紐付け: "))
 		and (.[0].body | contains("mention://squad/test-squad")) and (.[0].body | contains("INJECTED") | not)' "$test_dir/posted.jsonl"
 	assert_jq 'length == 0' "$test_dir/rules.json"
 	[[ ! -s $test_dir/gh-calls.jsonl ]]
