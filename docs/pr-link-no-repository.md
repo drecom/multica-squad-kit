@@ -267,7 +267,7 @@ PR の作業先（repository）がありません。
 | --- | --- |
 | `common/monitor/squad-pr-link-lib` | `pr_url_data` に `no-repository` の状態、判定の行、理由の文を足す |
 | `common/monitor/squad-cli-lib` | `issue-get` の契約に、[読み取りの契約](#読み取りの契約)の 3 つを任意の項目として足す |
-| `common/monitor/squad-pr-watch` | `link-check`・`unlinked`・`unlinked-check` の分岐に新しい状態と行を足し、見張り役がないときの規則の指示の文に作業先なしの扱いを足す。知らせを書く関数と印の確認を共有し、`ci-check` の `watch` で知らせを書いて 0 で終え、`valid` のときに印を消す |
+| `common/monitor/squad-pr-watch` | `link-check`・`unlinked`・`unlinked-check` の分岐に新しい状態と行を足し、見張り役がないときの規則の指示の文に作業先なしの扱いを足す。知らせを書く関数と印の確認を共有し、`ci-check` の `watch` で知らせを書いて 0 で終え、`valid` のときに印を消す（`now` の `ci-now` も含む） |
 | `common/monitor/squad-pr-watch`（`ci`・`conflicts`） | 作業先なしなら、規則の一覧を読まず、消さず、入れずに 1 で終える |
 | `common/monitor/squad-review-next` | `qa_check` で `pr_of` が失敗したら `link-check` を流し、作業先なしの行ならその行でリーダーを起こして止まる |
 | `common/monitor/squad-dependabot-merge` | `escalate` の作った回と既存の回で、`repository` を確認して書く関数を、ラベルのあと紐付けの前に呼ぶ。既存の回の起票元の確認と、合わないとき・書けなかったときの 1 行 |
