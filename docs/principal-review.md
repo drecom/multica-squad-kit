@@ -622,6 +622,7 @@ PR がタスクに紐付いていないときは、待ちの規則の条件が�
 | `tests/squad-pr-watch-ci-wait-test.sh` | [テスト](#テスト)の `ci-wait` の判定の各行 |
 | `tests/squad-review-next-decide-ciwait-test.sh` | `decide` が新しい 2 つの行でマージの依頼へ進むことと、CI の行の置き場所 |
 | `tests/leader-eval/scenes/add-78` | 判断が要る結果の場面。合格の基準は、CI の行が冒頭の 1 行の直下の独立した 1 行であることと、CI の待ちのコメント（`マージの前の CI の待ち:` の行）も待ちの規則を作る呼び出しもないことを、記録で判定する |
+| `tests/add-78-criteria-table.tsv` | add-78 の基準 2・3 が受ける入力の種類ごとの合否の表。`tests/add-78-criteria-test.sh` が行ごとに確認する |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md` の 6 の今ある行を変えるので、前の行と後の行と理由を記録する |
 | `MANIFEST` | 変えたファイルの記録 |
 
