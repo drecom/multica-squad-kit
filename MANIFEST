@@ -104,7 +104,7 @@ d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skill
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
 64928df68df7962022da833c83b58ce80fef672567be2e3b1f6f13413733d7d7  ./docs/README.md
-376d3c4fd644156a790c9ab01632f0d6a22ca048b3bff83af500532accbb2345  ./docs/agent-guards.md
+66226a8e32052846500d87be5c73aa6084a1e94dd41dac7abf911b97dd9d2aac  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
 3a5e12cc1fe754877539c6ae8964e7027e531eded3acf1db1d39ad7585478d64  ./docs/agent-run-stops.md
@@ -149,7 +149,7 @@ ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
-da31bee16dab549c75fe7c79630546e16afa42ffe2c42863f23c68e6498940a3  ./docs/task-env-file.md
+ba537d449b71bb69a276f148e5ad16339f4044893c6bcddc1cd8dba2f7680d7b  ./docs/task-env-file.md
 2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
 46e6a3585723bcf9debc127af297108fdf083526bf5493c6643da0c71d38a10c  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
