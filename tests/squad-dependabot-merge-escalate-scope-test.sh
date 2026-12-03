@@ -52,7 +52,7 @@ for repository in absent same other; do
    jq -e '.pr_url=="https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null
   else
    [[ ! -s $test_dir/curl-calls.jsonl ]]
-   jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"])' "$test_dir/multica-calls.jsonl" >/dev/null
+   jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"] or .[5] != "pr_url")' "$test_dir/multica-calls.jsonl" >/dev/null
    if [[ $repository == other ]]; then grep -F '紐付けられませんでした' "$test_dir/error" >/dev/null; else [[ ! -s $test_dir/error ]]; fi
   fi
  done

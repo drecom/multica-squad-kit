@@ -60,3 +60,27 @@ run_escalate 'TEST-9000 exists'
 jq -se '[.[] | select(.[0:2] == ["issue","create"])] | length == 1' "$test_dir/multica-calls.jsonl" >/dev/null
 jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
 echo 'PASS escalate: ラベル付与の失敗後も新規作成せず、同じタスクにラベルを補う'
+
+escalate_fixture
+printf 'repository\n' >"$test_dir/fail-metadata-set"
+for attempt in created exists; do
+	if bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+	[[ ! -s $test_dir/output && -f $test_dir/created.json && ! -s $test_dir/curl-calls.jsonl ]]
+	[[ $(<"$test_dir/error") == 'タスク TEST-9000 の metadata に repository を書けませんでした。再実行すると同じタスクに補います。' ]]
+	jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
+	jq -e 'has("repository") == false and has("pr_url") == false' "$test_dir/metadata.json" >/dev/null
+done
+rm "$test_dir/fail-metadata-set"
+run_escalate 'TEST-9000 exists'
+jq -se 'map(select(.[0:2] == ["issue","create"])) | length == 1' "$test_dir/multica-calls.jsonl" >/dev/null
+jq -e '.repository == "example/template" and .pr_url == "https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null
+echo 'PASS escalate: 作業先を書けなければ紐付けの前に止まり、再実行で同じタスクに補う'
+
+escalate_fixture
+existing_escalation
+printf 'issue get\n' >"$test_dir/multica-fail"
+if bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+[[ ! -s $test_dir/output && ! -s $test_dir/curl-calls.jsonl ]]
+grep -qF 'Multica mock failure' "$test_dir/error"
+jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"])' "$test_dir/multica-calls.jsonl" >/dev/null
+echo 'PASS escalate: 既存のタスクを読み直せなければ書き込まずに止まる'
