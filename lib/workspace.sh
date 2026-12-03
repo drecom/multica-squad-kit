@@ -79,11 +79,11 @@ workspace_local_files() {
 
 workspace_can_update() {
 	workspace_actor
-	local creator creator_name
+	local creator
 	creator=$(jq -r '.created_by // empty' <<<"$remote_skill")
 	if [[ $creator == "$workspace_actor_id" ]] || jq -e --arg id "$workspace_actor_id" 'any(.[]; .user_id==$id and (.role=="owner" or .role=="admin"))' >/dev/null <<<"$workspace_people"; then return 0; fi
-	creator_name=$(jq -r --arg id "$creator" '[.[] | select(.user_id==$id) | .name][0] // "最初に取り込んだ人"' <<<"$workspace_people")
-	ui_notice warn "$skill_name" "更新を飛ばしました。更新できる人: ワークスペースのオーナー・管理者、${creator_name}" || ui_warning "更新を飛ばしました: ${skill_name}。更新できる人: ワークスペースのオーナー・管理者、${creator_name}。"
+	workspace_creator_name=$(jq -r --arg id "$creator" '[.[] | select(.user_id==$id) | .name][0] // "最初に取り込んだ人"' <<<"$workspace_people")
+	ui_notice warn "$skill_name" "更新を飛ばしました。更新できる人: ワークスペースのオーナー・管理者、${workspace_creator_name}" || ui_warning "更新を飛ばしました: ${skill_name}。更新できる人: ワークスペースのオーナー・管理者、${workspace_creator_name}。"
 	return 1
 }
 
@@ -126,10 +126,11 @@ workspace_remote_version() {
 }
 
 # 完了の表示に渡す結果を、workspace_result_file（呼ぶ側が決める）に 1 行ずつ足す。
-# 形: <結果>\t<スキル>\t<前のバージョン>\t<後のバージョン>。結果は updated / skipped / newer / unchanged。
+# 形: <結果>\t<スキル>\t<前のバージョン>\t<後のバージョン>\t<更新できる人の名前>。結果は updated / skipped / newer / unchanged。
+# 名前は skipped のときだけ入る。読む側は、空の欄を詰めないよう区切りを \037 に替えて読む（project_version_completion）。
 workspace_record() {
 	[[ -n ${workspace_result_file:-} ]] || return 0
-	printf '%s\t%s\t%s\t%s\n' "$1" "$skill_name" "${2-}" "${3-}" >>"$workspace_result_file" || die '共通スキルの結果を記録できません。'
+	printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$skill_name" "${2-}" "${3-}" "${4-}" >>"$workspace_result_file" || die '共通スキルの結果を記録できません。'
 }
 
 # 取り直しの失敗か、そのあとの中身の比べの失敗で止める。
@@ -181,7 +182,7 @@ sync_common_skills() {
 				continue
 			fi
 			if ! workspace_can_update; then
-				workspace_record skipped "$remote_version" "$target_version"
+				workspace_record skipped "$remote_version" "$target_version" "$workspace_creator_name"
 				continue
 			fi
 			prev_config=$(jq -c '.config // {}' <<<"$remote_skill")

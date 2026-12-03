@@ -28,8 +28,11 @@ setup_issue_rows='[
   {"identifier":"ISSUE-4","title":"記録を読めない下書き","action":"existing","permission":"unread"}
 ]'
 setup_issue_failures='[{"title":"三つ目","reason":"起票できません。"}]'
+workspace_result_file=$HOME/workspace-result
+host_version_record_kept=yes
 project_completion
 DRIVER
+printf 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\n' >"$test_dir/workspace-result"
 run_pty() { env -i PATH="$PATH" HOME="$test_dir" "$@" bash "$root/tests/draw-terminal.sh" out "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/driver" "$root"; tr -d '\r' <"$test_dir/out" >"$test_dir/screen"; }
 paint() { printf '\033[%sm%s\033[0m' "$1" "$2"; }
 success=38\;5\;28 warning=1\;38\;5\;166 error=1\;38\;5\;196 done=1\;38\;5\;30 grey=38\;5\;244 active=38\;5\;32 strong=1
@@ -47,6 +50,9 @@ grep -qxF "  $(paint $grey ·) $(paint $grey 'ISSUE-2  C:\work の設定')" "$te
 grep -qxF "  $(paint $warning '!') ISSUE-3  記録がない下書き  $(paint $grey '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）')" "$test_dir/screen"
 grep -qxF "  $(paint $warning '!') ISSUE-4  記録を読めない下書き  $(paint $grey '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）')" "$test_dir/screen"
 grep -qxF "  $(paint $error ✖) 三つ目  $(paint $grey 起票できません。)" "$test_dir/screen"
+grep -qxF "  $(paint $warning '!') 共通スキル squad-handoff  $(paint $grey 'v1.4.0 から v1.5.0 に更新しました')" "$test_dir/screen"
+grep -qxF "  $(paint $warning '!') ホストのバージョンの記録  $(paint $grey 'セットアップが書いたものではないので置き換えていません')" "$test_dir/screen"
+grep -qxF "  $(paint $active ›) ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。" "$test_dir/screen"
 grep -qxF "  $(paint $active ›) 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claude')" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CODEX_HOME=/tmp/agent-home/codex codex login')" "$test_dir/screen"
@@ -75,6 +81,9 @@ cat >"$test_dir/expected" <<'EXPECTED'
   ✔ ラベル 開発
   ! エージェント demo-verify  定義と一致しません。
 
+  ! 共通スキル squad-handoff  v1.4.0 から v1.5.0 に更新しました
+  ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません
+
   example/one    ✔ トリガー  ✔ 登録  ✔ 配信 200
   example/two    ✔ トリガー  ✔ 登録  ! 配信  Webhook の配信の記録がありません。
   example/three  ✔ トリガー  · 登録  ✖ 配信 500  理由です。
@@ -85,6 +94,8 @@ cat >"$test_dir/expected" <<'EXPECTED'
   ! ISSUE-4  記録を読めない下書き  許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）
   ✖ 三つ目  起票できません。
 
+  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。
+  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
   › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。
   › ひな形の記入は skeleton/ の案内を参照してください。
   › Dependabot のイベントフィルターや登録を飛ばした場合の手順は、manual.md の「人間が行う Webhook の登録」を参照してください。

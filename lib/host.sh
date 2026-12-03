@@ -647,6 +647,7 @@ host_record_write() {
 
 prepare_host() {
 	local file real_gh_dir record kept_watchers=() watcher
+	host_kept_watchers=''
 	host_paths
 	check_runtime_tools || die '選んだランタイムを導入してから流し直してください。'
 	# 置き場を作る前に全件を確認する。書けない置き先が一つでもあれば、既存のファイルや権限を変えない。
@@ -701,6 +702,7 @@ prepare_host() {
 		# 印のない既存の見張りは置き換えない。残した名前を、記録の incomplete の形に書く。
 		if [[ -e $agent_home/bin/$watcher ]] && ! grep -qx '# multica-squad-kit-managed' "$agent_home/bin/$watcher"; then
 			kept_watchers+=("$watcher")
+			host_kept_watchers+="${host_kept_watchers:+ }$watcher"
 		fi
 		if [[ $watcher == squad-cli-lib ]]; then
 			host_cli_library

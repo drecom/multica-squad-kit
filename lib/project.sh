@@ -269,7 +269,7 @@ prepare_project() (
 # 完了の表示（docs/screens.md の「完了の表示」）。標準出力に、すべての項目をマークで並べる。
 # 件数は実際に成功した create だけで、再実行の既存利用は数えない。行のない塊は、前の空行ごと出さない。
 project_completion() {
-	local summary=${workspace_name:-$workspace_id} command
+	local summary=${workspace_name:-$workspace_id} command step
 	[[ $created_agents == 0 ]] || summary+="  +${created_agents} エージェント"
 	[[ $created_squads == 0 ]] || summary+="  +${created_squads} スクワッド"
 	[[ $created_autopilots == 0 ]] || summary+="  +${created_autopilots} オートパイロット"
@@ -279,9 +279,13 @@ project_completion() {
 	ui_paint out default "$summary"
 	printf '\n'
 	project_installation_completion
+	project_version_completion
 	project_webhook_completion
 	project_issue_completion
 	printf '\n'
+	while IFS= read -r step; do
+		[[ -z $step ]] || project_next_step "$step"
+	done <<<"$project_version_steps"
 	project_next_step '表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
 	project_next_step 'ひな形の記入は skeleton/ の案内を参照してください。'
 	if dependabot_webhook_active; then
@@ -294,6 +298,59 @@ project_completion() {
 	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。'
 	if uses_runtime claude; then printf -v command 'CLAUDE_CONFIG_DIR=%q claude' "$agent_home/claude"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 	if uses_runtime codex; then printf -v command 'CODEX_HOME=%q codex login' "$agent_home/codex"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
+}
+
+# バージョンの食い違いの結果（docs/version-drift.md の「完了の表示」）。
+# 共通スキルを更新した・飛ばした・新しいので戻さなかった結果と、置き換えなかったホストの記録と見張りだけを、見出しのない塊に出す。
+# 人がすることは、塊に出さず project_version_steps（1 行ずつ）に集め、project_completion が「次にすること」の先頭に出す。
+project_version_steps=
+project_version_completion() {
+	local result skill from to creator name text step lines='' steps=''
+	project_version_steps=
+	if [[ -n ${workspace_result_file:-} && -s $workspace_result_file ]]; then
+		# 前のバージョンが空でも欄がずれないよう、タブを空白でない区切りに替えて読む。
+		while IFS=$'\037' read -r result skill from to creator; do
+			case $result in
+			updated)
+				text="${from:+$from から }$to に更新しました"
+				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。" ;;
+			skipped)
+				text="更新できる人でないので${from:+ $from のままです}"
+				[[ -n $from ]] || text='更新できる人でないので更新していません'
+				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。" ;;
+			newer)
+				text="このキットより新しい $from のままにしました"
+				step="このホストで、$from のキットでセットアップを流し直してください。それまで、このホストの役は実行の始めで止まります。" ;;
+			*) continue ;;
+			esac
+			lines+="${skill}"$'\037'"${text}"$'\n'
+			steps+="${step}"$'\n'
+		done < <(tr '\t' '\037' <"$workspace_result_file")
+	fi
+	if [[ ${host_version_record_kept:-no} == yes ]]; then
+		lines+="__record__"$'\037'"セットアップが書いたものではないので置き換えていません"$'\n'
+		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+	fi
+	for name in ${host_kept_watchers:-}; do
+		lines+="__watcher__ ${name}"$'\037'"セットアップが置いたものではない ${name} を置き換えていません"$'\n'
+		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+	done
+	[[ -n $lines ]] || return 0
+	printf '\n'
+	while IFS=$'\037' read -r name text; do
+		[[ -n $name ]] || continue
+		printf '  '
+		case $name in
+		__record__) ui_mark out warn 'ホストのバージョンの記録' "$text" ;;
+		__watcher__\ *) ui_mark out warn 'ホストの見張り' "$text" ;;
+		*) ui_mark out warn "共通スキル $name" "$text" ;;
+		esac
+	done <<<"$lines"
+	# 同じ行は 1 回だけ出す。
+	while IFS= read -r step; do
+		[[ -n $step ]] || continue
+		[[ $'\n'$project_version_steps == *$'\n'"$step"$'\n'* ]] || project_version_steps+="$step"$'\n'
+	done <<<"$steps"
 }
 
 # 次にすること 1 行。青の › を付ける。

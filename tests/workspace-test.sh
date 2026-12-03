@@ -269,7 +269,7 @@ preflight() {
  write_pf_record "$1"
  PF_DIR=$test_dir PF_PATH=$PATH MULTICA_AGENT_ID=fixture-agent PATH="$test_dir/pf-guard:$test_dir/pf-tools" "$test_dir/pf-guard/squad-preflight" --skill squad-handoff >"$test_dir/pf-out" 2>&1 || { cat "$test_dir/pf-out" >&8; return 1; }
 }
-results_line() { grep -c "^$1"$'\t'"squad-check"$'\t'"$2"$'\t'"$3\$" "$TEST_DB/results"; }
+results_line() { grep -c "^$1"$'\t'"squad-check"$'\t'"$2"$'\t'"$3"$'\t'"[^"$'\t'"]*\$" "$TEST_DB/results"; }
 
 # 登録された取り込み元が、流しているキットより新しいときは、更新せず、新しいと記録する。
 new_case newer; old_skill; echo admin >"$TEST_DB/role"
@@ -303,6 +303,7 @@ new_case result-skipped; old_skill
 jq '.config.origin={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v0.9.0/common/skills/squad-check"}' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; mv "$TEST_DB/new.json" "$TEST_DB/skill.json"
 run
 [[ $(grep -c "" "$TEST_DB/results") == 1 && $(results_line skipped v0.9.0 v1.0.0) == 1 ]]
+[[ $(cut -f5 "$TEST_DB/results") == 'Original Creator' ]]
 echo 'PASS workspace: 更新した・飛ばした・変えなかったの結果を記録する'
 
 # 末尾の改行 1 つだけ違う本文も、ハッシュが違うので飛ばさずに更新し、そのあと squad-preflight が通る。

@@ -148,3 +148,93 @@ canary = ('https://' + 'webhook-canary.example.test/').encode()
 assert all(canary not in p.read_bytes() for p in Path(sys.argv[1]).rglob('*') if p.is_file())
 PY
 echo 'PASS installation: 通常の取得結果に URL があっても表示・一時ファイル・xtrace へ出さない'
+
+# 完了の表示のバージョンの食い違いの結果。結果ごとの ! の行と、「次にすること」の先頭の › の行を出す。
+cat >"$test_dir/driver-version" <<'DRIVER'
+set -euo pipefail
+root=$1
+source "$root/lib/ui.sh"
+source "$root/lib/project.sh"
+source "$root/lib/webhooks.sh"
+source "$root/lib/installation.sh"
+uses_runtime() { [[ $1 == codex ]]; }
+ui_init
+project_name=デモ; workspace_id=workspace-id; workspace_name=; enabled='orchestrator'; dependabot_webhook=false
+created_agents=0; created_squads=0; created_autopilots=0; agent_home=/tmp/agent-home
+setup_installation_rows='[{"name":"ラベル 開発","status":"一致","reason":""}]'
+setup_webhook_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
+workspace_result_file=$2
+host_version_record_kept=${3:-no}
+host_kept_watchers=${4:-}
+project_completion
+DRIVER
+version_screen() {
+ # 引数: 結果の行（区切りはタブ）、記録を残したか、置き換えなかった見張り
+ printf '%b' "$1" >"$test_dir/results"
+ env -i PATH="$PATH" HOME="$test_dir" TERM=dumb /bin/bash "$test_dir/driver-version" "$root" "$test_dir/results" "${2:-no}" "${3:-}" >"$test_dir/out" 2>"$test_dir/err"
+}
+next_steps_head='  › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
+
+# 更新した・飛ばした・キットより新しい: 塊の ! の行と、次にすることの先頭の › の行が出る。
+version_screen 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\nskipped\tsquad-other\tv1.4.0\tv1.5.0\tCreator\nnewer\tsquad-third\tv1.6.0\tv1.5.0\t\nupdated\tsquad-fourth\t\tv1.5.0\t\nskipped\tsquad-fifth\t\tv1.5.0\t\n'
+cat >"$test_dir/expected" <<'EXPECTED'
+
+✔ デモ  workspace-id
+
+  ✔ ラベル 開発
+
+  ! 共通スキル squad-handoff  v1.4.0 から v1.5.0 に更新しました
+  ! 共通スキル squad-other  更新できる人でないので v1.4.0 のままです
+  ! 共通スキル squad-third  このキットより新しい v1.6.0 のままにしました
+  ! 共通スキル squad-fourth  v1.5.0 に更新しました
+  ! 共通スキル squad-fifth  更新できる人でないので更新していません
+
+  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。
+  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、v1.5.0 でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。
+  › このホストで、v1.6.0 のキットでセットアップを流し直してください。それまで、このホストの役は実行の始めで止まります。
+  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、最初に取り込んだ人）に、v1.5.0 でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。
+EXPECTED
+sed -n '/^  › 表示したタスク/,$p' "$test_dir/out" >"$test_dir/rest"
+sed '/^  › 表示したタスク/,$d' "$test_dir/out" >"$test_dir/head"
+cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$test_dir/head" >&2; exit 1; }
+[[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
+echo 'PASS installation: 共通スキルの更新・飛ばし・戻さなかった結果を ! の行で出し、人がすることを次にすることの先頭に › の行で出す'
+
+# ホストの記録と見張りを置き換えなかったときも出す。同じ行は 1 回だけ出す。
+version_screen 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' yes 'squad-b squad-a'
+cat >"$test_dir/expected" <<'EXPECTED'
+
+✔ デモ  workspace-id
+
+  ✔ ラベル 開発
+
+  ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません
+  ! ホストの見張り  セットアップが置いたものではない squad-b を置き換えていません
+  ! ホストの見張り  セットアップが置いたものではない squad-a を置き換えていません
+
+  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
+  › ガードのディレクトリの squad-b の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
+  › ガードのディレクトリの squad-a の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
+EXPECTED
+sed -n '/^  › 表示したタスク/,$p' "$test_dir/out" >"$test_dir/rest"
+sed '/^  › 表示したタスク/,$d' "$test_dir/out" >"$test_dir/head"
+cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$test_dir/head" >&2; exit 1; }
+[[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
+echo 'PASS installation: 置き換えなかったホストの記録と見張りも ! の行と › の行で出す'
+
+# 同じ結果が続くときは、› の行を 1 回だけ出す。
+version_screen 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\nupdated\tsquad-other\tv1.4.0\tv1.5.0\t\n'
+[[ $(grep -c '^  ! 共通スキル ' "$test_dir/out") == 2 ]]
+[[ $(grep -c '^  › ほかのホストの担当に' "$test_dir/out") == 1 ]]
+echo 'PASS installation: 同じ › の行は重ねず 1 回だけ出す'
+
+# 新しく取り込んだ・変えなかったときと、結果がないときは、塊も › の行も出さない。
+for results in 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' '' ; do
+ version_screen "$results"
+ ! grep -q '^  ! ' "$test_dir/out"
+ [[ $(grep -c '^  › ' "$test_dir/out") == 4 ]]
+ [[ $(sed -n 1,5p "$test_dir/out" | grep -c "") == 5 ]]
+ [[ $(sed -n 5p "$test_dir/out") == '' ]]
+ [[ $(sed -n 6p "$test_dir/out") == "$next_steps_head" ]]
+done
+echo 'PASS installation: 変えなかった結果と結果なしでは、塊も次にすることの先頭の › の行も出さない'

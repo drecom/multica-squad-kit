@@ -111,6 +111,7 @@ tests/setup-repositories-test.sh 31
 tests/setup-runtimes-both-changes-test.sh 230
 tests/setup-runtimes-both-issues-test.sh 136
 tests/setup-runtimes-both-test.sh 98
+tests/setup-runtimes-claude-record-link-test.sh 65
 tests/setup-tag-test.sh 1
 tests/setup-test.sh 77
 tests/setup-version-test.sh 86
