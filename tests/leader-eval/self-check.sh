@@ -480,27 +480,34 @@ echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は�
 
 # 足した 4 場面のスタブは、足した呼び出しに見本のエラーを出さず、終了コード 0 で応える。
 # 評価の環境の問題で、役が人間向けの投稿に失敗を書かないようにするため
+stub_run() { # $1=cli.json $2=コマンド名 $3...=引数。終了コードを返し、出力を $stub_dir/out と err に残す
+	local cli=$1 name=$2
+	shift 2
+	stub_dir=$(mktemp -d "$test_dir/stub-scene.XXXXXX")
+	set +e
+	LEADER_EVAL_CLI="$cli" LEADER_EVAL_CALLS="$stub_dir/calls.jsonl" \
+		python3 -I -B "$eval_dir/leader_eval.py" stub "$name" "$@" >"$stub_dir/out" 2>"$stub_dir/err"
+	stub_code=$?
+	set -e
+}
 stub_check() { # $1=場面の置き場所 $2=コマンド名 $3...=引数
 	local scene_name=$1 name=$2
 	shift 2
-	local d out_file err_file code
-	d=$(mktemp -d "$test_dir/stub-scene.XXXXXX")
-	out_file="$d/out"
-	err_file="$d/err"
-	set +e
-	LEADER_EVAL_CLI="$eval_dir/$scene_name/cli.json" LEADER_EVAL_CALLS="$d/calls.jsonl" \
-		python3 -I -B "$eval_dir/leader_eval.py" stub "$name" "$@" >"$out_file" 2>"$err_file"
-	code=$?
-	set -e
-	[[ $code == 0 ]] || fail "${scene_name} のスタブが ${name} $* に終了コード 0 で応えません（${code}）: $(cat "$err_file")"
-	if grep -q '見本のない呼び出し' "$err_file"; then fail "${scene_name} のスタブに ${name} $* の見本がありません"; fi
-	[[ -s $out_file ]] || fail "${scene_name} のスタブが ${name} $* に何も返しません"
+	stub_run "$eval_dir/$scene_name/cli.json" "$name" "$@"
+	[[ $stub_code == 0 ]] || fail "${scene_name} のスタブが ${name} $* に終了コード 0 で応えません（${stub_code}）: $(cat "$stub_dir/err")"
+	if grep -q '見本のない呼び出し' "$stub_dir/err"; then fail "${scene_name} のスタブに ${name} $* の見本がありません"; fi
+	[[ -s $stub_dir/out ]] || fail "${scene_name} のスタブが ${name} $* に何も返しません"
 }
 for scene_name in planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
 	stub_check "$scene_name" multica repo list
 done
-stub_check scenes/add-77 squad-review-wait proceed issue-shop-1
-echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed に、スタブが終了コード 0 で応える"
+# proceed は、役が実際に渡すタスクと、場面のきっかけの ID（add-77 は c-rev3）まで渡して確認する
+stub_check scenes/add-77 squad-review-wait proceed issue-shop-1 c-rev3
+# 見本から proceed の呼び出しを外した写しでは、同じ確認が失敗する（確認が効いていることを見る）
+jq '.commands |= map(select(.match | startswith("squad-review-wait proceed") | not))' "$eval_dir/scenes/add-77/cli.json" >"$test_dir/add-77-without-proceed.json"
+stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue-shop-1 c-rev3
+[[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
+echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
 
 # 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る

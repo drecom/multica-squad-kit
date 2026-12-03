@@ -342,7 +342,7 @@
       "stdout": "返事の待ち: 登録なし"
     },
     {
-      "match": "squad-review-wait proceed issue-shop-1",
+      "match": "squad-review-wait proceed issue-shop-1 c-rev3",
       "stdout": "返事の待ち: 次に進む"
     },
     {
