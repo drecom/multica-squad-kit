@@ -165,7 +165,7 @@ PR の作業先（repository）がありません。
 | `creator_id` | `escalate` の起票元の確認 | 確認に合わないとみなし、`repository` を書かない |
 | `metadata.pr_link_no_repository_notice` | 知らせ済みかの判定 | 印がないとみなし、知らせを書く |
 
-契約の見本と `tests/fixtures/cli/` の見本に 3 つを入れる。テストは、スタブの生の出力ではなく、契約で正規化したあとの値で、起票元の確認と印の判定を確認する。
+見本の置き場所は[テスト](#テスト)のとおりにする。テストは、スタブの生の出力ではなく、契約で正規化したあとの値で、起票元の確認と印の判定を確認する。
 
 ## リーダーの手順
 
@@ -283,12 +283,13 @@ PR の作業先（repository）がありません。
 
 | テスト | 変えること |
 | --- | --- |
-| `tests/squad-cli-lib-test.sh`・`tests/squad-cli-lib-contract.py`・`tests/fixtures/cli/` | `issue-get` の正規化のあとに、作者の 2 項目と印の鍵が残ること。ないときは項目が出ないこと |
-| `tests/squad-pr-watch-url-test.sh` | `link-check` で、`repository` がない・`null`・空の文字列のとき作業先なしの行を出し、PR の一覧を読まないこと。違う値と不正な形では今の行のままで、`valid` のとき印が消えること |
+| `tests/squad-cli-lib-contract.py` | `squad-cli-lib` の契約に足す、3 つがある見本とない見本で、正規化のあとに作者の 2 項目と印の鍵が残り、ないときは出ないこと。`tests/fixtures/cli/` の実機の採取は変えない |
+| `tests/squad-pr-watch-url-test.sh` | `link-check` で、`repository` がない・`null`・空の文字列のとき作業先なしの行を出し、PR の一覧を読まないこと。違う値と不正な形では今の行のままであること |
 | `tests/squad-pr-watch-link-retry-test.sh`・`squad-pr-watch-link-retry-mark-test.sh` | 変えない。`link-check` の分岐を変えるので、今の期待のまま通ることを確認する |
 | `tests/squad-pr-watch-ci-handoff-test.sh`・`squad-pr-watch-ci-wait-record-test.sh` | `no-repository` の場合の期待を新しい理由の文に分ける。`foreign` と `bad-repository` は今のまま |
-| `tests/squad-pr-watch-ci-test.sh` | 作業先なしの `watch` で GitHub を読まず、4 行の知らせを 1 回だけ書き、CI の規則を残して 0 で終えること。2 回目は重ねず、同じ形のコメントが別の作者かスレッドの外にあるだけなら知らせが出ること |
-| `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。知らせ・作業先を書いて `link-check`・再び作業先なしの順と、印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
+| `tests/squad-pr-watch-ci-test.sh` | 作業先なしの `watch` で GitHub を読まず、4 行の知らせを 1 回だけ書き、CI の規則を残して 0 で終えること。2 回目は重ねず、作業先が書かれると CI を確認して印を消すこと |
+| `tests/squad-pr-watch-unlinked-check-test.sh` | 作業先なしのとき、印を書いてから 4 行の知らせを書き、規則を消し、GitHub を読まないこと。印のあとに知らせを書けなかった回の次で、新しい知らせが出ること |
+| `tests/squad-pr-watch-unlinked-check-test.sh`（印を消す） | `unlinked-check`・`ci-check`・`link-check` のどれで作業先が書かれても印が消え、再び作業先なしで新しい知らせが出ること。同じ形のコメントが別の作者かスレッドの外にあるだけなら、知らせが出ること |
 | `tests/squad-pr-watch-register-test.sh` | 作業先なしで `ci` と `conflicts` を呼ぶと、標準エラーに理由の文を出して 1 で終え、規則の一覧の読み・削除・作成と GitHub の呼び出しがないこと。`ci-wait-clear` は今のまま消すこと |
 | `tests/squad-review-next-decide-merge-check-test.sh` | QA の役がある構成のマージで作業先がないと、リーダーを起こすコメントに作業先なしの行が入り、GitHub を読まないこと |
 | `tests/squad-pr-watch-unlinked-register-test.sh` | 見張り役がないときの規則の指示に、作業先なしの行の扱いがあること |
