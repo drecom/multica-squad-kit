@@ -286,10 +286,11 @@ Stop がファイルを読み直すのは、CLI の呼び出しのあとの 1 �
 | `tests/guard-hook-test.sh`・`tests/run-stops-test.sh`・`tests/host-test.sh` | [テスト](#テスト)の確認を足す。`tests/guard-hook-test.sh` は、仮の `multica` に `issue timeline` の答えを足す |
 | `tests/squad-preflight-test.sh`・`tests/squad-run-cut-test.sh` | [テスト](#テスト)の確認を足し、[今のテストで変える所](#今のテストで変える所)を変える |
 | `tests/host-order-body.sh` | 流し直してそろうかを見るガードの一覧（`shell_split.py` を含む 5 本）に、`task_env.py` を足す |
-| `tests/fixtures/host-update-order.tsv` | `task_env.py` には `shell_split.py` と、`squad-task-id` には `squad-run-cut` と同じ種類の、更新が途中で止まる行を足す。先頭の説明の「共有のガード 5 本」を 6 本に直す |
+| `tests/fixtures/host-update-order.tsv` | `task_env.py` には `shell_split.py` と、`squad-task-id` には `squad-run-cut` と同じ種類の、更新が途中で止まる行を足す。先頭の説明の「共有のガード 5 本」を 6 本に、「17 本の監視のスクリプト」を 18 本に直す |
 | `tests/test-weights` | 新しいテストの行を足す |
 | `MANIFEST` | `bash scripts/manifest.sh` で作り直す |
 | `docs/agent-guards.md`・`docs/agent-run-stops.md`・`docs/usage-reduction.md` | 実行の ID の読み方と、Stop の確認・許容時間・入力と信頼の表を、この文書に合わせる。この文書と同じコミットで変えた |
+| `manual.md`・`docs/agent-guards.md` | `manual.md` の「ガードのために新しく止まる場合」の表と、`docs/agent-guards.md` の「文書と指示の変更」の表に、`task_env.py` の行を足す |
 | `docs/README.md` | 索引に、この文書の行を足す。この文書と同じコミットで足した |
 
 役のひな形と、セットアップの登録は変えない。`VERSION` と `CHANGELOG.md` は、バージョンを上げる PR で書く。
