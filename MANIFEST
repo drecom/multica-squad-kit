@@ -103,11 +103,11 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skills/squad-handoff/references/verify-draft.md
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
-266dd2bf5544ef4bd4c0e4ae6a986e30f8af53f9394c97aa847aa58b100d6397  ./docs/README.md
-f31be4d18001e7b37cfdcf93a4923027ca9f3a2eb3048f1551e6c539731bdbbf  ./docs/agent-guards.md
+64928df68df7962022da833c83b58ce80fef672567be2e3b1f6f13413733d7d7  ./docs/README.md
+96f6e1c860eb00e633d7c4d27199c67d1320cc0bbfe9add9a57c1c9a1a9b570e  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
-40c8eacd8ef7fc1b09e6004ae363ab63219f6e44ed17976d62d60b09c3616427  ./docs/agent-run-stops.md
+3a5e12cc1fe754877539c6ae8964e7027e531eded3acf1db1d39ad7585478d64  ./docs/agent-run-stops.md
 b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-settings.md
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
@@ -149,6 +149,7 @@ ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
+74a2f46e73ed6bd7557ec6be083cf1d05c5b22b03ec9af59df9fd7ae3931b24b  ./docs/task-env-file.md
 2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
 46e6a3585723bcf9debc127af297108fdf083526bf5493c6643da0c71d38a10c  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
@@ -156,7 +157,7 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 6a309741cde06346d1c813809f82297417f830105c0508f4825cd9ab43155578  ./docs/time-breakdown.md
 52d47d178650dd8a49264f31260898772be79ab19095d75327529edf4946bc5a  ./docs/undecided.md
 97b9f89335eba98208dd3b45953d03ebe7c084ade8638a8104adddef513868b1  ./docs/usage-answer.md
-f456b5e2eb04cccce298731d214316e7b17398798521161b6f3065b45fb3e673  ./docs/usage-reduction.md
+f6c039e57ae7001126fe673137ce569ca11d45f09e4ea00e253fea49bc675b15  ./docs/usage-reduction.md
 db2f83613647315bec027d44330673d6155260bf4707ca702997e746857e2b39  ./docs/verify-draft.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
