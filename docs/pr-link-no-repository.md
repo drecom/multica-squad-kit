@@ -359,7 +359,7 @@ PR の作業先（repository）がありません。
 | `tests/squad-dependabot-merge-escalate-test.sh`（既存の回） | 既存の回で、`repository` がない・`null`・空の文字列・別の値のどれでも、`issue-get` と `repository` の `metadata set` を呼ばず、値が変わらないこと。空のタスクでは、続く `link-check` が作業先なしを返すこと |
 | `tests/squad-dependabot-merge-escalate-failure-test.sh` | `repository` の書き込みだけを失敗させると、タスクが残って紐付けへ進まず、0 以外で終わり、標準エラーに 1 行が出ること。次の回は `repository` を書かずに紐付け、`link-check` が作業先なしを返すこと |
 | `tests/squad-dependabot-merge-escalate-scope-test.sh` | 既存のタスクで紐付けない回に、`pr_url` も `repository` も書かないことを確認する |
-| `tests/dependabot-merge-escalate-test-lib.sh` | CLI の呼び出しを記録する。指定した鍵の `metadata set` だけを失敗させる |
+| `tests/dependabot-merge-escalate-test-lib.sh` | CLI の呼び出しを記録する。指定した鍵の `metadata set` だけを失敗させ、既存のタスクの見本の題名を作った回と同じ `Dependabot の PR を確認する: <題>（<リポジトリ>#<番号>）` の形にする |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 書き換えたリーダーの手順の行を、理由とともに足す |
 | `tests/leader-eval/scenes/` | 作業先なしの行で、次の 3 つの場面を足す。今の作業先と違うの場面（`作業先: example/shop`）は変えない |
 | `tests/leader-eval/leader_eval.py`・`self-check.sh` | 評価のスタブに、指定した書き込みが成功したあとだけ応答を切り替える置き方を足す（場面の採点は、書いたあとに `link-check` を流した順を直接は照合しない）。`self-check.sh` で、add-78 と add-80 の `link-check` が作業先を書く前は作業先なし、書いたあとは紐付いているを返すことを確認する |
