@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Multica のエージェントの実行で、実行を終える前に、タスクへ最後のコメントを書いたかを確認するフック（Stop）。
+"""Multica のエージェントの実行で、最後のコメントか no_action を確認するフック（Stop）。
 
 Claude Code と Codex が、標準入力に JSON で Stop の入力を渡す。同じスクリプトを両方の役で使う。
-  1. multica agent tasks で自分の実行（id が MULTICA_TASK_ID）を探し、タスクの ID と始めの時刻を読む
-  2. タスクのない実行（チャットなど）は、何もせずに終わらせる
+  1. 同じ置き場の task_env.py で実行の ID を読む。人の実行は通し、実行の外や確認できない状態では続けさせる
+  2. multica agent tasks で自分の実行を探す。running であれば、その実行のタスクの ID と始めの時刻を使う
   3. multica issue comment list で始めの時刻より後のコメントを読み、書いた実行が自分のものを探す
-  4. 入力にバックグラウンドの処理と定期実行の一覧があれば（Claude Code）、それが空かも見る
-  5. どちらかが足りなければ、標準出力に {"decision": "block", "reason": ...} を書いて終了コード 0 で終わり、実行を続けさせる
+     なければ、multica issue timeline から自分の実行の最新の判定を読み、no_action かを見る
+  4. ファイルで ID を読んだときは、CLI の最後の呼び出しのあとに同じ ID か確認する。タスクのない実行（チャットなど）は通す
+  5. 入力にバックグラウンドの処理と定期実行の一覧があれば（Claude Code）、それが空かも見る
+  6. 確認できなければ {"decision": "block", "reason": ...} を標準出力に書き、終了コード 0 で実行を続けさせる
+
+no_action で通したときは、状態の置き場の stop-no-action.log に時刻と実行の ID を足す。
 
 CLI の失敗・入力や出力の読み違い・実行が見つからないことは、確認できなかったとして続けさせる。
 続けさせるのは、同じセッションで連続 3 回までにする。4 回目は終わらせ、標準エラーに警告を書く。回数は、セッションの ID ごとに
@@ -15,15 +19,16 @@ CLI の失敗・入力や出力の読み違い・実行が見つからないこ�
 回数のファイルは、数字だけの 1 行のときだけ読み、ほかは 0 回として数え直す。回数を書けないときは、上限を守れないので終わらせる。
 
 `multica issue wakeup checkin` で終える実行は、見分けない。コメントがないので、上限の 3 回まで続けさせる（設計の「決まっていないこと」の決まるまでの扱い）。
-Codex の入力にはバックグラウンドの一覧がないので、Codex の役ではコメントだけを見る。
-
-MULTICA_TASK_ID がない実行（人が端末で使う Claude Code など）は、何もせずに通す。
+Codex の入力にはバックグラウンドの一覧がないので、コメントか no_action を見る。
 """
+import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 
@@ -99,14 +104,13 @@ def find_run(task_id, agent_id):
         raise Unconfirmed("実行の一覧の形が想定と違い、自分の実行を探せませんでした")
     for run in runs:
         if isinstance(run, dict) and run.get("id") == task_id:
+            if run.get("status") != "running":
+                raise Unconfirmed("実行の ID の実行が動いていないため、最後のコメントを確認できませんでした")
             return run
     raise Unconfirmed("実行の一覧に、この実行（%s）がありませんでした" % task_id)
 
 
-def wrote_final_comment(task_id, issue_id, started_at):
-    start = parse_time(started_at)
-    if start is None:
-        raise Unconfirmed("実行の始めの時刻を読めず、コメントを照合できませんでした")
+def wrote_final_comment(task_id, issue_id, started_at, start):
     comments = run_cli(["issue", "comment", "list", issue_id, "--since", started_at, "--output", "json"],
                        "タスクのコメントを")
     if isinstance(comments, dict):
@@ -120,6 +124,69 @@ def wrote_final_comment(task_id, issue_id, started_at):
         if created is not None and created > start:
             return True
     return False
+
+
+def recorded_no_action(task_id, agent_id, issue_id, started_at, start):
+    activities = run_cli(["issue", "timeline", issue_id, "--action", "squad_leader_evaluated",
+                          "--since", started_at, "--output", "json"], "リーダーの判定の記録を")
+    if not isinstance(activities, list):
+        raise Unconfirmed("タイムラインの形が想定と違い、リーダーの判定の記録を確認できませんでした")
+    latest = start
+    outcome = None
+    for activity in activities:
+        if not isinstance(activity, dict) or (
+            activity.get("action") != "squad_leader_evaluated"
+            or activity.get("actor_type") != "agent"
+            or activity.get("actor_id") != agent_id
+        ):
+            continue
+        details = activity.get("details")
+        if not isinstance(details, dict) or details.get("task_id") != task_id:
+            continue
+        created = parse_time(activity.get("created_at"))
+        if created is not None and created > latest:
+            latest = created
+            outcome = details.get("outcome")
+    return outcome == "no_action"
+
+
+def completion(task_id, agent_id):
+    run = find_run(task_id, agent_id)
+    issue_id = run.get("issue_id")
+    if not isinstance(issue_id, str) or not issue_id:
+        return "chat"
+    started_at = run.get("started_at")
+    start = parse_time(started_at)
+    if start is None:
+        raise Unconfirmed("実行の始めの時刻を読めず、コメントを照合できませんでした")
+    if wrote_final_comment(task_id, issue_id, started_at, start):
+        return "comment"
+    if recorded_no_action(task_id, agent_id, issue_id, started_at, start):
+        return "no_action"
+    raise Unconfirmed("この実行は、まだタスクに最後のコメントを書いていません")
+
+
+def load_task_env():
+    try:
+        spec = importlib.util.spec_from_file_location("task_env", os.path.join(HERE, "task_env.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        raise Unconfirmed("実行の ID を読めず、実行の終わりを確認できませんでした") from None
+
+
+def read_task_id(module):
+    try:
+        state, task_id, _ = module.resolve()
+        if state == module.TASK:
+            return task_id
+        outside = state == module.OUTSIDE
+    except Exception:
+        outside = False
+    if outside:
+        raise Unconfirmed("実行の外で、実行の終わりを確認できず、続けさせます")
+    raise Unconfirmed("実行の ID を読めず、実行の終わりを確認できませんでした")
 
 
 def pending_items(stop_input):
@@ -136,7 +203,7 @@ def session_key(stop_input, task_id):
     session = stop_input.get("session_id") if isinstance(stop_input, dict) else None
     if isinstance(session, str) and SESSION_RE.match(session) and session not in (".", ".."):
         return session
-    return "task-" + re.sub(r"[^A-Za-z0-9._-]", "_", task_id)[:120]
+    return "task-" + (task_id or "unconfirmed")[:120]
 
 
 def state_dir():
@@ -185,9 +252,32 @@ def clear_count(path):
         pass
 
 
+def log_no_action(task_id):
+    directory = state_dir()
+    old_umask = os.umask(0o077)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        fd = os.open(os.path.join(directory, "stop-no-action.log"), flags, 0o600)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
+                raise OSError("記録のファイルの種類か持ち主が違う")
+            if stat.S_IMODE(info.st_mode) != 0o600:
+                os.fchmod(fd, 0o600)
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            os.write(fd, f"{stamp} {task_id}\n".encode("ascii"))
+        finally:
+            os.close(fd)
+    except OSError:
+        sys.stderr.write(f"{MARK}: no_action で通しましたが、記録を書けませんでした。\n")
+    finally:
+        os.umask(old_umask)
+
+
 def main():
-    task_id = os.environ.get("MULTICA_TASK_ID", "")
-    if not task_id:
+    from_file = bool(os.environ.get("MULTICA_TASK_ENV_FILE", "").strip())
+    if not from_file and not os.environ.get("MULTICA_TASK_ID", "").strip():
         return 0
 
     problems = []
@@ -201,19 +291,27 @@ def main():
         stop_input = None
         problems.append("Stop の入力を JSON として読めず、バックグラウンドの処理を確認できませんでした")
 
-    path = count_path(session_key(stop_input, task_id))
-
+    task_id = None
+    result = None
     try:
-        run = find_run(task_id, os.environ.get("MULTICA_AGENT_ID", ""))
-        issue_id = run.get("issue_id")
-        if not isinstance(issue_id, str) or not issue_id:
-            # タスクのない実行（チャットなど）は、そのまま終わらせる
-            clear_count(path)
-            return 0
-        if not wrote_final_comment(task_id, issue_id, run.get("started_at")):
-            problems.append("この実行は、まだタスクに最後のコメントを書いていません")
+        module = load_task_env()
+        task_id = read_task_id(module)
+        result = completion(task_id, os.environ.get("MULTICA_AGENT_ID", ""))
     except Unconfirmed as e:
         problems.append(str(e))
+
+    path = count_path(session_key(stop_input, task_id))
+    same_task = True
+    if from_file and task_id is not None:
+        try:
+            same_task = read_task_id(module) == task_id
+        except Unconfirmed:
+            same_task = False
+        if not same_task:
+            problems.append("実行の ID が確認の途中で替わったため、実行の終わりを確認できませんでした")
+    if result == "chat" and same_task:
+        clear_count(path)
+        return 0
 
     pending = pending_items(stop_input)
     if pending:
@@ -221,6 +319,8 @@ def main():
 
     if not problems:
         clear_count(path)
+        if result == "no_action":
+            log_no_action(task_id)
         return 0
 
     count = read_count(path)
