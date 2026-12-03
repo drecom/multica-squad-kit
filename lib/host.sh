@@ -539,7 +539,8 @@ host_check_target() {
 	dir=${dir:-/}
 	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから流し直してください。"
 	[[ -d $dir && -x $dir ]] || die "$parent_error"
-	# 記録は、リンクの先も印のない中身も読まずに「置き換えない」と結果を残して先へ進む。
+	# 記録がリンクならたどらず、通常のファイルなら 1 行目の管理の印だけを確認する。
+	# リンクと印のない記録は中身を使わず、「置き換えない」と結果を残して先へ進む。
 	if [[ $kind == version-record ]] && host_record_foreign "$dst"; then
 		host_version_record_kept=yes
 		return 0
