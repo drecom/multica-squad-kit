@@ -203,7 +203,8 @@ if part == 'multica':
     assert original[1]['id'] in lines[1]
     print('PASS contract: ケースの鍵、全要素の検証、複数の欠落の診断')
 
-    # 作業先なしの知らせの印と作者の 2 項目は、正規化のあとも残る。値がなければ、キーも作らない。
+    # 作業先なしの知らせの印は正規化のあとも残り、作者の欄は落とす。
+    assert {'creator_type', 'creator_id'}.isdisjoint(field['path'] for field in entries['issue-get']['fields'])
     base_task = copy.deepcopy(json.loads((fixtures / 'issue-get.json').read_text())[0])
     base_task['metadata'].pop('pr_link_no_repository_notice', None)
     given = copy.deepcopy(base_task)
@@ -211,13 +212,10 @@ if part == 'multica':
     given['creator_type'], given['creator_id'] = 'agent', 'fixture-creator'
     kept_task = success('issue-get', given)
     assert kept_task['metadata']['pr_link_no_repository_notice'] == 'fixture-origin-comment', kept_task
-    assert (kept_task['creator_type'], kept_task['creator_id']) == ('agent', 'fixture-creator'), kept_task
-    missing_task = copy.deepcopy(base_task)
-    del missing_task['creator_type'], missing_task['creator_id']
-    dropped_task = success('issue-get', missing_task)
+    assert 'creator_type' not in kept_task and 'creator_id' not in kept_task, kept_task
+    dropped_task = success('issue-get', base_task)
     assert 'pr_link_no_repository_notice' not in dropped_task['metadata'], dropped_task
-    assert 'creator_type' not in dropped_task and 'creator_id' not in dropped_task, dropped_task
-    print('PASS issue-get: 作業先なしの知らせの印と作者の 2 項目が、正規化のあとも残り、なければ作らない')
+    print('PASS issue-get: 作業先なしの知らせの印は、ある場合だけ残り、作者の 2 項目は正規化で落とす')
 
     # CLI を stub に替えて、読み取り・追加オプション・バージョン・失敗時の境界を通す。
     bin_dir = work / 'bin'

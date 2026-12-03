@@ -10,7 +10,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/squad-pr-link-lib"
 source "$(dirname "${BASH_SOURCE[0]}")/squad-cli-lib"
 
 RUN_SECONDS=14400
-ESCALATION_TITLE_PREFIX='Dependabot の PR を確認する:'
 
 usage() {
 	echo '使い方: squad-dependabot-merge <OWNER/REPO> <プロジェクト ID> list --base <ブランチ名> | advance <PR> --base <ブランチ名> --reviewed-head <SHA> --run-deadline <epoch> [--retry] | escalate <PR> <本文のファイル> --assignee <名前>' >&2
@@ -378,29 +377,11 @@ escalation_label() {
 	fi
 }
 
-# 既存のタスクだけを読み直す。読み取りと書き込みの間に別の CLI 呼び出しを挟まない。
+# 作った回だけ、ラベルのあとに作業先を書く。
 escalation_repository() {
-	local id=$1 identifier=$2 suffix=${3-} task action
-	if [[ -n $suffix ]]; then
-		task=$(squad_cli_read issue-get "$id") || return 1
-		action=$(jq -er --arg project "$PROJECT" --arg agent "${MULTICA_AGENT_ID-}" \
-			--arg prefix "$ESCALATION_TITLE_PREFIX " --arg suffix "$suffix" '
-			(.title | strings // "") as $title
-			| if .metadata.repository != null and .metadata.repository != "" then "keep"
-			  elif .project_id == $project and .creator_type == "agent"
-			    and $agent != "" and .creator_id == $agent
-			    and ($title | startswith($prefix) and endswith($suffix)) then "write"
-			  else "mismatch" end' <<<"$task") || return 1
-		case $action in
-		keep) return 0 ;;
-		mismatch)
-			printf 'タスク %s は escalate が作ったものと確認できないため、repository を書きませんでした。\n' "$identifier" >&2
-			return 0
-			;;
-		esac
-	fi
+	local id=$1 identifier=$2
 	if ! multica issue metadata set "$id" --key repository --value "$REPO" --type string >/dev/null 2>&1; then
-		printf 'タスク %s の metadata に repository を書けませんでした。再実行すると同じタスクに補います。\n' "$identifier" >&2
+		printf 'タスク %s の metadata に repository を書けませんでした。スクワッドに渡すと、作業先なしでリーダーが作業先を決めます。\n' "$identifier" >&2
 		return 1
 	fi
 }
@@ -462,7 +443,6 @@ escalate() {
 		id=$(jq -er '.[0].id | select(type == "string" and length > 0)' <<<"$matches")
 		identifier=$(jq -er '.[0].identifier | select(type == "string" and length > 0)' <<<"$matches")
 		escalation_label "$id" "$label"
-		escalation_repository "$id" "$identifier" "$suffix"
 		link_pull_request "$id" "$identifier" "https://github.com/${REPO}/pull/${number}"
 		printf '%s exists\n' "$identifier"
 		return
@@ -487,7 +467,7 @@ escalate() {
 		printf '[@%s](mention://member/%s)\n\nPR: https://github.com/%s/pull/%s\n\n' "$member_name" "$member_id" "$REPO" "$number"
 		cat "$source"
 	} >"$body"
-	issue=$(squad_cli_read issue-create "$ESCALATION_TITLE_PREFIX ${title}${suffix}" "$body" \
+	issue=$(squad_cli_read issue-create "Dependabot の PR を確認する: ${title}（${REPO}#${number}）" "$body" \
 		--project "$project" --assignee-id "$member_id" --status in_review)
 	id=$(jq -er '.id | select(type == "string" and length > 0)' <<<"$issue")
 	identifier=$(jq -er '.identifier | select(type == "string" and length > 0)' <<<"$issue")

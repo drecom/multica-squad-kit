@@ -42,10 +42,9 @@ case "$1 $2" in
 'issue create')
 	cat "$(value --description-file)" >"$dir/created-body.md"
 	jq --slurpfile base "$dir/create-prototype.json" -n --arg title "$(value --title)" --arg project "$(value --project)" \
-		--arg assignee "$(value --assignee-id)" --arg status "$(value --status)" --arg agent "${MULTICA_AGENT_ID-}" '$base[0] + {
+		--arg assignee "$(value --assignee-id)" --arg status "$(value --status)" '$base[0] + {
 		id:"issue-a", identifier:"TEST-9000", title:$title,
-		project_id:$project, assignee_id:$assignee, assignee_type:"member", status:$status,
-		creator_type:"agent", creator_id:$agent
+		project_id:$project, assignee_id:$assignee, assignee_type:"member", status:$status
 	}' >"$dir/created.json"
 	jq --slurpfile created "$dir/created.json" '. + $created[0]' "$dir/issue-prototype.json" >"$dir/issue.json"
 	jq --slurpfile base "$dir/search-prototype.json" --argjson issue "$(<"$dir/created.json")" -n '$base[0].issues[0] as $item | $base[0] + {issues:[$item + {id:$issue.id,identifier:$issue.identifier,title:$issue.title,project_id:$issue.project_id,assignee_id:$issue.assignee_id,assignee_type:$issue.assignee_type,status:$issue.status}]}'  >"$dir/search.json"
@@ -97,7 +96,6 @@ printf '%s' "$(<"$dir/curl-status")"
 EOF
 chmod +x "$test_dir/bin/curl"
 export MULTICA_TOKEN=mat_test-token MULTICA_SERVER_URL=https://multica.example.test/ MULTICA_WORKSPACE_ID=workspace-a
-export MULTICA_AGENT_ID=agent-a
 
 cat >"$test_dir/escalation.md" <<'EOF'
 理由: 必須 CI の失敗
@@ -142,11 +140,16 @@ no_issue_writes() {
 		and .[0:2] != ["issue","status"] and .[0:2] != ["issue","update"])' "$test_dir/multica-calls.jsonl" >/dev/null
 }
 
+assert_existing_repository_untouched() {
+	jq -se 'all(.[]; .[0:2] != ["issue","get"]
+		and (.[0:3] != ["issue","metadata","set"] or .[5] != "repository"))' "$test_dir/multica-calls.jsonl" >/dev/null
+}
+
 existing_escalation() {
 	local title='Dependabot の PR を確認する: Bump #1（example/template#1）'
 	cli_fixture issue-search | jq --arg title "$title" '.issues[0] as $base | .issues=[$base + {
 		id:"issue-a",identifier:"TEST-9000",project_id:"project-a",title:$title}]' >"$test_dir/search.json"
-	jq --arg title "$title" '. + {id:"issue-a",identifier:"TEST-9000",project_id:"project-a",
-		title:$title,creator_type:"agent",creator_id:"agent-a"}' "$test_dir/issue-prototype.json" >"$test_dir/issue.json"
+	jq --arg title "$title" '. + {id:"issue-a",identifier:"TEST-9000",project_id:"project-a",title:$title}' \
+		"$test_dir/issue-prototype.json" >"$test_dir/issue.json"
 	cli_fixture issue-labels | jq '[. + {id:"label-a"}]' >"$test_dir/issue-labels.json"
 }
