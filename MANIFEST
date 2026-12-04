@@ -53,7 +53,7 @@ a327b42886371b574fb2c0d5435dc324be46936eef3e80336eb75b8b722e59c6  ./common/guard
 9bfb4b4be0da76782e72c6440e715c16422124639fb452a9da75b9be5d0e855a  ./common/guard/task_env.py
 cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/start-daemon
 8d7089db252c5cc09c3ae6aea590e3d1a1370450f4fb7f3f9e99fa4290542fff  ./common/labels
-84fdbbe8fc561a56ee4b6539e1fddb6765610935648c4455e5a3edf86df7ed25  ./common/monitor/squad-cli-lib
+f92654bc1dbee6c555da7b880bf144d64b497e57a3acdfb96bf194d15bb4c425  ./common/monitor/squad-cli-lib
 076bf3d905ae309b1e1f5c99c93695c2b0bb25630f2dffaa1630a3657230c006  ./common/monitor/squad-dependabot-merge
 8f187cb0ff2e26d5e2f4d4acab7c8314f6107908c3c9af15366ab601c4ea52a8  ./common/monitor/squad-dispatch-pick
 2a153109264b5e4852ae07b7f910df23caab2190011587651ad034f05554cf33  ./common/monitor/squad-pr-link
@@ -854,7 +854,7 @@ ae066d4b0c090b7fc258c3148945fde730f3261ee083db94c0289de66b1b02d2  ./tests/shell-
 7634e6f9ddf7c2ddf8dacd903b85de4d4765307da8740280a77684e2af6c540e  ./tests/squad-cli-lib-body-table-test.sh
 c4b098847391dd0a566509e0f8f5a6d7d29a59b26bc60cc77cf1ed1ace051805  ./tests/squad-cli-lib-check-runs-test.sh
 e872fe669fbc052602ee31ee4d92a5a97d4f600a9071caefeec0a6b0666de839  ./tests/squad-cli-lib-ci-monitor-test.sh
-ac26a02f73e00d6afad5b009e94eb2b12149b5a17365dc42195db192be2e9703  ./tests/squad-cli-lib-contract.py
+93175c96af1e5960a1fa969f045df352441c072117e31ddeee700ee1f9c788e0  ./tests/squad-cli-lib-contract.py
 a9e7687726021b6a505b81ad96e6d23021e61248142c93285c30f5a4e5e13622  ./tests/squad-cli-lib-control-test.sh
 49b0bbc9308d0937b406c2688bc11bea89edd24bb7be416b9756839679067f48  ./tests/squad-cli-lib-fence-test.sh
 abce74f707a9082a17839cc96ad824d1a1831f39d1c862002db81e90219e37fb  ./tests/squad-cli-lib-gh-test.sh

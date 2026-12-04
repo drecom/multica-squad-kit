@@ -2126,6 +2126,9 @@ squad_cli_read() {
 	local name=$1 entry token raw status
 	local -a command=()
 	shift
+	# 更新の途中で、古いバージョンの呼び出し元（squad-review-wait）が新しいライブラリを読んでも止まらないよう、
+	# 旧名の知らせの読み取りを、同じ約束の issue-comments に解決する。
+	[[ $name == issue-comments-for-notice ]] && name=issue-comments
 	# 約束の項目（1 行目）と、そのコマンド（2 行目以降）を、1 回の jq でまとめて取り出す。
 	{
 		IFS= read -r entry
