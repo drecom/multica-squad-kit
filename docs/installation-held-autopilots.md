@@ -142,7 +142,7 @@
 
 | ファイル | 変えること |
 | --- | --- |
-| `lib/autopilots.sh` | `prepare_autopilots` が、`autopilots.json` の定義ごとに `shared_title` を足す（[保持にする条件](#保持にする条件)の決め方のとおり） |
+| `lib/autopilots.sh` | `prepare_autopilots` が、`autopilots.json` の定義ごとに `shared_title` を足す（[保持にする条件](#保持にする条件)の決め方のとおり）。展開した定義と `shared_title` の数が合わないときは、取り違えて対応づけないよう `オートパイロットの定義の数が合いません。` で止める |
 | `lib/installation.sh` | `installation_autopilots` が、読めたあと比べる前に[保持にする条件](#保持にする条件)を見て保持の行を足し、`project_installation_completion` は保持の行を `ui_mark out keep` で出す。`installation_agent_list` は `owner_id` を足した一覧を標準入力で渡し、スクワッドの一覧と詳細は保持の候補が出たときだけ読んで使い回す |
 | `manual.md` | 「完了の表示」に保持の `·` と灰の `保持（別の担当: …）` を足す。「導入の確認」に、[保持にする条件](#保持にする条件)の 5 つを満たす担当は保持とし起票しないことを足す |
 | `docs/screens.md` | 「完了の表示」の例と表に、保持の行を足す（この PR で変える） |
@@ -152,6 +152,7 @@
 | `tests/installation-fixture.py` | 別のメンバーの役のエージェント（例 `demo-dependabot-merger-member2`）と持ち主、そのメンバーのスクワッド（例 `DEMO-MEMBER2`）と作った人を足せるようにする。見分け方の規則ごとに合わない入力と、`autopilot get` と `squad get` だけが違う題や名前を返す入力も足せるようにする |
 | `tests/setup-runtime-cli.py` | シナリオに `get-override.json` があるとき、`autopilot get` と `squad get` の応答だけをコマンドごとに書き換える。一覧は変えず、上の fixture の「get だけが違う」入力に使う |
 | `tests/completion-colors-test.sh` | 下の[テスト](#テスト)のとおり |
+| `tests/autopilot-targets-test.sh` | 定義を比べる前に `shared_title` を除く。見出しの値の違いで `shared_title` が `true` と `false` になるケースを足す |
 | `MANIFEST` | 変えたファイルのハッシュを、`scripts/manifest.sh` で生成し直す |
 
 ## テスト
