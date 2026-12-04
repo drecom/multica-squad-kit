@@ -915,12 +915,19 @@ expect_stop_pass '既存の記録に 1 行を足す' "$input"
 [[ $(wc -l <"$no_action_log" | tr -d ' ') == 2 ]]
 python3 -c 'import os, stat, sys; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o600' "$no_action_log"
 expect_stop_block 'no_action でもバックグラウンドが残る' '{"session_id":"s1","background_tasks":[{"id":"b1"}]}' 'background_tasks'
+[[ ! -e $no_action_log ]]
 expect_stop_block 'no_action でも定期実行が残る' '{"session_id":"s1","scheduled_tasks":[{"id":"j1"}]}' 'scheduled_tasks'
 [[ ! -e $no_action_log ]]
 
-# 結果は返却順に依らず、作成時刻を比べる。
-jq -c '[.[0] | .created_at="2026-11-26T09:05:00Z" | .details.outcome="dispatch"] + .' "$timeline_file" >"$test_dir/newer-outcome"
-cp "$test_dir/newer-outcome" "$timeline_file"
+# 作成時刻を比べ、同じ時刻なら CLI の返却順に沿って最後の判定を使う。
+jq -nc --argjson event "$leader_event" '[$event, ($event | .details.outcome="dispatch")]' >"$timeline_file"
+expect_stop_block '同じ時刻の後の判定が no_action 以外' "$input" '最後のコメント'
+[[ ! -e $no_action_log ]]
+jq -nc --argjson event "$leader_event" '[($event | .details.outcome="dispatch"), $event]' >"$timeline_file"
+expect_stop_pass '同じ時刻の後の判定が no_action' "$input"
+[[ $(wc -l <"$no_action_log" | tr -d ' ') == 1 ]]
+jq -nc --argjson event "$leader_event" \
+	'[($event | .created_at="2026-11-26T09:05:00Z" | .details.outcome="dispatch"), $event]' >"$timeline_file"
 expect_stop_block 'より新しい判定が no_action 以外' "$input" '最後のコメント'
 for filter in '.actor_id="other-agent"' '.actor_type="member"' '.action="status_changed"' \
 	'.details.task_id="other-run"' '.created_at="2026-11-26T09:00:00Z"' '.created_at="invalid"' '.details=null'; do

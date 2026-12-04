@@ -53,6 +53,26 @@ def _env_value(environ, name):
     return value.strip()
 
 
+class _AmbiguousKey(ValueError):
+    """JSON のオブジェクトに同じ名前か大文字・小文字だけが違う名前がある。"""
+
+
+def _unique_object(pairs):
+    obj = {}
+    folded_keys = set()
+    for key, value in pairs:
+        folded = key.casefold()
+        if folded in folded_keys:
+            raise _AmbiguousKey()
+        folded_keys.add(folded)
+        obj[key] = value
+    return obj
+
+
+def _reject_constant(_):
+    raise ValueError(REASON_NOT_JSON)
+
+
 def _read_file(path):
     """ファイルを読み、(active, ID) を返す。読めなければ ValueError に理由の語句を入れて投げる。"""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -93,19 +113,26 @@ def _read_file(path):
     finally:
         os.close(fd)
     try:
-        obj = json.loads(raw.decode("utf-8"))
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    except _AmbiguousKey:
+        raise ValueError(REASON_BAD_SHAPE)
     except (ValueError, RecursionError):
         raise ValueError(REASON_NOT_JSON)
     del raw
     if not isinstance(obj, dict):
         raise ValueError(REASON_BAD_SHAPE)
+    # CLI は最上位の active と env の大文字・小文字を区別しない。
+    if any(key.casefold() in ("active", "env") for key in obj.keys() - {"active", "env"}):
+        raise ValueError(REASON_BAD_SHAPE)
     active = obj.get("active")
     if not isinstance(active, bool):
         raise ValueError(REASON_BAD_SHAPE)
+    env = obj.get("env", {})
+    if not isinstance(env, dict) or any(not isinstance(value, str) for value in env.values()):
+        raise ValueError(REASON_BAD_SHAPE)
     if not active:
         return False, None
-    env = obj.get("env")
-    if not isinstance(env, dict):
+    if "env" not in obj:
         raise ValueError(REASON_BAD_SHAPE)
     task_id = env.get(ENV_ID)
     if not is_task_id(task_id):

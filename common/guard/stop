@@ -144,7 +144,8 @@ def recorded_no_action(task_id, agent_id, issue_id, started_at, start):
         if not isinstance(details, dict) or details.get("task_id") != task_id:
             continue
         created = parse_time(activity.get("created_at"))
-        if created is not None and created > latest:
+        # CLI は古い順に返す。同じ時刻では後の記録を使う。
+        if created is not None and created > start and created >= latest:
             latest = created
             outcome = details.get("outcome")
     return outcome == "no_action"

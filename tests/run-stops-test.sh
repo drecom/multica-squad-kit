@@ -744,6 +744,7 @@ cp "$start_hook" "$end_hook" "$hook" "$bad_hooks/"
 	jq -nc --arg token "$task_env_token" '{active:false,env:{MULTICA_TOKEN:$token}}' >"$test_dir/inactive"
 	printf 'not json\n' >"$test_dir/invalid"
 	printf '{"active":1}\n' >"$test_dir/wrong-shape"
+	printf '{"active":true,"env":{"MULTICA_TASK_ID":"file-run","MULTICA_TOKEN":"%s"},"unused":NaN}\n' "$task_env_token" >"$test_dir/nonstandard-json"
 )
 ln -s "$task_env" "$test_dir/task-env-link"
 mkfifo "$test_dir/task-env-fifo"
@@ -751,7 +752,7 @@ for mode in 620 602 000; do
 	cp "$task_env" "$test_dir/task-env-$mode"
 	chmod "$mode" "$test_dir/task-env-$mode"
 done
-bad_paths=("$test_dir/missing" "$test_dir/inactive" "$test_dir/invalid" "$test_dir/wrong-shape"
+bad_paths=("$test_dir/missing" "$test_dir/inactive" "$test_dir/invalid" "$test_dir/wrong-shape" "$test_dir/nonstandard-json"
 	"$test_dir/task-env-link" "$test_dir/task-env-fifo" "$test_dir/task-env-620" "$test_dir/task-env-602")
 if [[ $(id -u) != 0 ]]; then
 	bad_paths+=("$test_dir/task-env-000" /etc/passwd)

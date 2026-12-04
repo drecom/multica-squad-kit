@@ -47,9 +47,9 @@ b8a475b0195505a111faa460b9966acac8b9d47661b9780bb76899792dcf36a0  ./common/guard
 aa1959796b1382a243d7a8e2b32747ff653bef79113368fbac9c7b5b2dc151e1  ./common/guard/session-end
 a327b42886371b574fb2c0d5435dc324be46936eef3e80336eb75b8b722e59c6  ./common/guard/session-start
 8dbf530ddd795806efa14cffae1d6d1080e161affebd39af8137972271c62b46  ./common/guard/shell_split.py
-bb3876b96f62de217a6e0bcec996a3669455495ce3cccd8e7e83af7572c532ae  ./common/guard/stop
+621de21b15f19c2b058b3f0a294a9f12e81e5592bf96e04550006cf119b54e19  ./common/guard/stop
 1ba620e8bda781944e9b76e1553e5b0ce7b89c3503972361d5697363f1b826e4  ./common/guard/stop-failure
-e58045f64e00e78dc727ad623daaa9edcad47d9ac139b65abdf7a96be51140af  ./common/guard/task_env.py
+9bfb4b4be0da76782e72c6440e715c16422124639fb452a9da75b9be5d0e855a  ./common/guard/task_env.py
 cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/start-daemon
 8d7089db252c5cc09c3ae6aea590e3d1a1370450f4fb7f3f9e99fa4290542fff  ./common/labels
 4306b31e91db86537df97a2e43123c45cb51baddf328901a59b7d65adf387ee8  ./common/monitor/squad-cli-lib
@@ -349,7 +349,7 @@ ecd6f37c326cf97ab4c60f934a3168f56fd6923862d4a1de6831dbe7e96d3e23  ./tests/fixtur
 842a80a28bb169035e2774c2f2af84db74770ea91684b60012c51bf35ef2b2f4  ./tests/guard-backend.sh
 4f90c6eaf3861a432556fd0c38f9afb57908b7e2d1b09d8a10a1f8dc06a9b749  ./tests/guard-check-test.sh
 068bb298b54752d51c36d4d84a6c35fe78a39fced4a78424607472d819a7bced  ./tests/guard-git-test.sh
-a87db817cf508d549aa64ef12fcb1671a91c5c30a73c32db82639546a43e129a  ./tests/guard-hook-test.sh
+012a7941ffb9715ce025585c240ddec89fecfd2a4c741943273d3933c6f2b77e  ./tests/guard-hook-test.sh
 17c12e4c35e78141cc8666d7fe7a189dbcc29093b51a6c2808b4f9e41305fa8d  ./tests/host-config-pre-release-test.sh
 b86b9d6494dd0759420c54ebd1ed3bc580a0c657decaadd495b51f8902987e57  ./tests/host-config-test.sh
 214f2c2fb24e7e7753b585f8e29e255bab486af71008d0a3b39eb4efc58a42ec  ./tests/host-daemon-fixture.sh
@@ -814,7 +814,7 @@ d3f9be8b854fe68a4c82885437788ace2be2db1955dd811619f30ed129965368  ./tests/review
 493b5e9fc451bfbc88d55aeff970440a288f0bf630e7e852ac2692e316b72867  ./tests/role-choices-test.sh
 9293024a575dc3b06c477d6398fed1d9eea8b7c6ea19179e5ec372b18adb55cd  ./tests/run-hook.sh
 7ae1567444287ecb2ce4f17caf80aecd44df0e48f83eb05b12f5c99a60c20ab1  ./tests/run-one.sh
-a0b9a64832aad0330f631e06c63e6e28deac354151101c4259cd1fdabd71644a  ./tests/run-stops-test.sh
+7ef3cc9844433521de9f06889ec7a2dc1e966cf3082fcf704601d8fe6d3e7fc3  ./tests/run-stops-test.sh
 c2795034dc1249fc7a2346ce1344cd5d670d4b6747b96238e176ab2a7127339f  ./tests/run.sh
 4e51836fae6c5da79162f52652e21cebad610a92ba6f3ad8536ca10c946f3503  ./tests/runtime-selection-test.sh
 507155d5f4c4741579206d59d13b4756794db91a775c7426b958f71d8ef6c8c3  ./tests/setup-extension-test.sh
@@ -949,7 +949,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 99e07b03447d60fa15bec274b9ff2737b8b434ed1f34de93cc7e5b3cfb2d7813  ./tests/stdin-tty-run.py
 43a8d515163034681827209e5750e475f14bfe09bd9d52da1fc2eb3fb11b4c8b  ./tests/stop-session.py
 0cd263795936bc192b58fdd92b8cd1fc242e48a7de499d6e46c38c07019ca3e1  ./tests/style-test.sh
-53899c732b93eca5e0e66af2dd4da20982f694003fabb035673ce6c8363b1ba5  ./tests/task-env-test.sh
+70f3cf0013a31869871681a8f32af7e3596047b472f15f5aed86ed0f17a1b351  ./tests/task-env-test.sh
 4f8bdb857f9381c51509618b486310b6f448a5df12c425f4c87c8b19de155b53  ./tests/terminal-stub-fixture.sh
 02780be78af1fe401053d462b0b9ecc108dfed3c0b1efd387af2cd491bae6b8a  ./tests/terminal-stub.sh
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh

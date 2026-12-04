@@ -99,6 +99,9 @@ expect_refuse '人の実行（空の変数）' '人の実行' MULTICA_TASK_ID= M
 write_env_file "$files/inactive.json" false file-id-2
 expect_refuse '実行の外' '実行の外' "MULTICA_TASK_ENV_FILE=$files/inactive.json"
 expect_refuse '実行の外では環境変数を読まない' '実行の外' "MULTICA_TASK_ENV_FILE=$files/inactive.json" MULTICA_TASK_ID=env-id-1
+printf '{"active":false}\n' >"$files/cleared.json"
+chmod 600 "$files/cleared.json"
+expect_refuse 'デーモンがクリアしたファイル' '実行の外' "MULTICA_TASK_ENV_FILE=$files/cleared.json"
 
 # 3. 空白だけの MULTICA_TASK_ENV_FILE は、ないものとして扱う。
 expect_task '空白だけのファイル指定と環境変数' env-id-1 'MULTICA_TASK_ENV_FILE=   ' MULTICA_TASK_ID=env-id-1
@@ -131,6 +134,28 @@ expect_refuse 'active がない' '形が違う' "MULTICA_TASK_ENV_FILE=$files/no
 printf '{"active": true}\n' >"$files/no-env.json"
 chmod 600 "$files/no-env.json"
 expect_refuse 'env がない' '形が違う' "MULTICA_TASK_ENV_FILE=$files/no-env.json"
+invalid_path="$files/invalid.json"
+(umask 077 && touch "$invalid_path")
+for constant in NaN Infinity -Infinity; do
+	printf '{"active":true,"env":{"MULTICA_TASK_ID":"id-1","MULTICA_TOKEN":"%s"},"unused":%s}\n' "$token" "$constant" >"$invalid_path"
+	expect_refuse "使わない欄に $constant" 'JSON でない' "MULTICA_TASK_ENV_FILE=$invalid_path" MULTICA_TASK_ID=env-id-1
+done
+for value in null false 42 '[]' '{}'; do
+	printf '{"active":true,"env":{"MULTICA_TASK_ID":"id-1","MULTICA_TOKEN":"%s","MULTICA_TASK_SLOT":%s}}\n' "$token" "$value" >"$invalid_path"
+	expect_refuse "env に文字列以外の値 $value" '形が違う' "MULTICA_TASK_ENV_FILE=$invalid_path" MULTICA_TASK_ID=env-id-1
+done
+for fields in '"active":true,"active":true' '"ACTIVE":false,"active":true'; do
+	printf '{%s,"env":{"MULTICA_TASK_ID":"id-1","MULTICA_TOKEN":"%s"}}\n' "$fields" "$token" >"$invalid_path"
+	expect_refuse 'active の名前が重なる' '形が違う' "MULTICA_TASK_ENV_FILE=$invalid_path" MULTICA_TASK_ID=env-id-1
+done
+for key in MULTICA_TASK_ID multica_task_id; do
+	printf '{"active":true,"env":{"MULTICA_TASK_ID":"id-1","%s":"id-2","MULTICA_TOKEN":"%s"}}\n' "$key" "$token" >"$invalid_path"
+	expect_refuse 'env の中で名前が重なる' '形が違う' "MULTICA_TASK_ENV_FILE=$invalid_path" MULTICA_TASK_ID=env-id-1
+done
+printf '{"active":false,"Env":{"MULTICA_TOKEN":"%s"}}\n' "$token" >"$invalid_path"
+expect_refuse 'env が大文字・小文字違い' '形が違う' "MULTICA_TASK_ENV_FILE=$invalid_path" MULTICA_TASK_ID=env-id-1
+printf '{"active":false,"env":[]}\n' >"$invalid_path"
+expect_refuse 'active が偽でも env があればオブジェクト' '形が違う' "MULTICA_TASK_ENV_FILE=$invalid_path"
 for bad_id in '' '..' '.' 'a/b' 'a b' ' file-id-1 ' "$(printf 'x%.0s' $(seq 1 129))"; do
 	write_env_file "$files/bad-id.json" true "$bad_id"
 	expect_refuse "ファイルの ID の形が違う（${bad_id:0:12}）" 'ID の形でない' "MULTICA_TASK_ENV_FILE=$files/bad-id.json"
