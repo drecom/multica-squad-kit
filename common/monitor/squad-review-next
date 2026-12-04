@@ -25,6 +25,9 @@
 #     状態も変えずに `マージの前の CI の待ち:` の記録（同じ回と同じ head で 1 回だけ）を書いて 0 で終わる。
 #     `<起きた規則>` は、CI の待ちの規則で起きたあとの流し直しで、ci-wait に渡す。
 #     CI を待っているタスク（metadata に ci_wait_head）が頼み直し・修正・最終レビュー・人間の呼び出しへ移るときは、書く前に ci-wait-clear を流す。
+#     ⚠️ の `設計への指摘: あり` は、修正と最終レビューの依頼を止めない（❌ の あり と、短い道の あり は今のとおり止まる）。
+#     マージの依頼の前に、認めたレビューと最終レビューのすべての回から、設計の役の扱いが決まっていない ⚠️ の あり を集める。
+#     リーダーの `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回していない指摘と扱いを待つ指摘を分け、あれば書かずに止まる。
 #     リーダーに任せるときは、何も書かずに `次の依頼を決められません: <理由>` を出して 3 で終わる。
 #
 #   squad-review-next check <本文のファイル>
@@ -615,7 +618,8 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"]]
+# 設計への指摘: あり で止まるのは、⚠️ 以外の結果（❌）と、短い道の結果。⚠️ だけの あり は止めず、マージの依頼の前のまとめ（design_rollup）で扱う。
+flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"] and (short_path or entry["result"]["mark"] != "warn")]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
@@ -663,7 +667,7 @@ def final_pending(round_of):
             return f"返事の結果が読めない: {name}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
-        if result["design"]:
+        if result["design"] and result["mark"] != "warn":
             return f"設計への指摘: あり（{name}）"
         if result["mark"] == "ng":
             return f"❌ の結果がある（{name}）"
@@ -763,8 +767,58 @@ def reading(pairs):
     return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
 
 
+DESIGN_BUNDLE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
+
+
+def design_rollup():
+    """マージの依頼の前に、設計の役の扱いが決まっていない ⚠️ の設計への指摘を見る。あれば、その理由で止まる。
+
+    集めるのは、認めた回のうち種類がレビューか最終レビューのすべての回の返事。collect は後の回で同じ役に頼むと前の回の返事を外すので使わない。
+    リーダー（スクワッドのリーダーで、作者の種類がエージェント）の `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回したか・扱いが決まったかを分ける。"""
+    leader_id = roster.get("leader")
+    requested, done = None, None
+    for comment in comments:
+        if leader_id is None or comment.get("author_type") != "agent" or comment.get("author_id") != leader_id:
+            continue
+        for line in lines_of(comment):
+            found = DESIGN_BUNDLE.fullmatch(line)
+            if not found:
+                continue
+            at = order[id(comment)]
+            if found.group(1) == "依頼":
+                requested = at if requested is None or at > requested else requested
+            else:
+                done = at if done is None or at > done else done
+    pending, waiting, seen = [], [], set()
+    for round_of in comments:
+        info = rounds.get(round_of.get("id")) or {}
+        if not info.get("ok") or info.get("kind") not in ("review", "final"):
+            continue
+        if info["kind"] == "final" and not (finals.get(round_of.get("id")) or {}).get("ok"):
+            continue
+        for role_id in waited(round_of):
+            reply = latest_reply(round_of, role_id)
+            if reply is None or reply.get("id") in seen:
+                continue
+            result = parse_result(reply, round_of.get("id"))
+            if result is None or not matches(result, round_of) or result["mark"] != "warn" or not result["design"]:
+                continue
+            seen.add(reply.get("id"))
+            at = order[id(reply)]
+            if requested is None or at > requested:
+                pending.append(key_of.get(role_id, role_id))
+            elif done is None or done < requested:
+                waiting.append(key_of.get(role_id, role_id))
+    if pending:
+        names = list(dict.fromkeys(pending))
+        stop(f"設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: {'、'.join(names)}）")
+    if waiting:
+        stop("設計への指摘のまとめの扱いを待つ")
+
+
 def merge(final_round):
     """マージの依頼へ進む。最終レビューの回があれば、その返事が確認したコミットと結論の行も添える。"""
+    design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
     for entry in results:
         keys.append(key_of.get(entry["id"], entry["id"]))
