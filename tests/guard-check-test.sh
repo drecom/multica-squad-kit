@@ -22,12 +22,24 @@ sed '/^# multica-squad-kit-managed$/d' "$root/common/guard/pre-push" >"$test_dir
 reset_guards() {
  cp "$test_dir/shared-gh" "$TEMPLATE_AGENT_HOME/bin/gh"
  cp "$test_dir/shared-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
- chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
+ cp "$root/common/guard/multica" "$TEMPLATE_AGENT_HOME/bin/multica"
+ chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" "$TEMPLATE_AGENT_HOME/bin/multica"
  : >"$TEST_GUARD_CALLS"
 }
+# 管理マークのある、前のバージョンの起動ファイル。更新では、ひな形の内容に置き換わる。
+old_shell_file() {
+ local file=$1 label=$2 content escaped_bin=${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin
+ content=$(cat "$root/common/shell/$file")
+ content=${content//"{{AGENT_BIN_DIR}}"/"$escaped_bin"}
+ content=${content//"{{ALLOWED_REPOS_FILE}}"/"$test_dir/old-allowed"}
+ printf '# %s\n%s\n' "$label" "$content"
+}
+write_old_shell() {
+ old_shell_file .zshenv 'old shell' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
+ old_shell_file env.sh 'old bash' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+}
 printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
-printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
-printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+write_old_shell
 printf 'example/neighbor\n' >"$TEMPLATE_AGENT_HOME/allowed-repos"
 cat >"$test_dir/driver" <<'DRIVER'
 set -euo pipefail
@@ -43,8 +55,8 @@ deny() {
  cp "$TEMPLATE_AGENT_HOME/allowed-repos" "$test_dir/shared-before"
  if run; then echo 'unexpected success'; exit 1; fi
  [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
- [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv") == 'old shell' ]]
- [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh") == 'old bash' ]]
+ [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv") == "$(old_shell_file .zshenv 'old shell')" ]]
+ [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh") == "$(old_shell_file env.sh 'old bash')" ]]
  cmp "$test_dir/shared-before" "$TEMPLATE_AGENT_HOME/allowed-repos"
  [[ -z $(find "$test_dir/package/tmp" -maxdepth 1 -name 'guard-check.*' -print) ]]
  grep -q '従来の許可とシェル起動ファイルを保って停止' "$test_dir/err"
@@ -183,8 +195,7 @@ for file in .zshenv env.sh; do
  head -n 2 "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
 done
 printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
-printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
-printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+write_old_shell
 reset_guards
 deny
 grep -q '通常の gh がガードを選びません' "$test_dir/err"
@@ -196,14 +207,119 @@ cp "$root/common/shell/.zshenv" "$root/common/shell/env.sh" "$test_dir/package/c
 # 成功した実行が書き換えた許可と起動ファイルを、従来の内容へ戻す。
 restore_old() {
  printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
- printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
- printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+ write_old_shell
 }
 restore_old
 reset_guards
+mv "$TEMPLATE_AGENT_HOME/bin/multica" "$test_dir/multica-saved"
+deny
+grep -q '通常の multica がガードを選びません' "$test_dir/err"
+[[ ! -s $TEST_GUARD_CALLS ]]
+mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
+echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
+
+# 名前がガードに解決していても、変数を替えない起動ファイルでは止まる。
+for file in .zshenv env.sh; do
+ reset_guards
+ sed '/^[[:space:]]*export MULTICA_CLI_PATH=/d' "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
+ deny
+ if [[ $file == .zshenv ]]; then
+  grep -q '^MULTICA_CLI_PATH が投稿ガードに替わらない' "$test_dir/err"
+ else
+  grep -q '^Claude の実行の順で MULTICA_CLI_PATH が投稿ガードに替わらない' "$test_dir/err"
+ fi
+ [[ ! -s $TEST_GUARD_CALLS ]]
+ cp "$root/common/shell/$file" "$test_dir/package/common/shell/$file"
+done
+echo 'PASS guard-check: 名前だけが投稿ガードに解決すると、既存の許可とシェル起動ファイルを保って止まる'
+
 run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'
+
+# マークのない起動ファイル、シンボリックリンク、ディレクトリは、使わずに、役の登録の前で止まる。
+# 起動順で動かして確認することはしない（3 つの起動順は tests/multica-guard-test.sh が見る）。
+kept_dir=$TEMPLATE_AGENT_HOME/template/shell/project-a
+stop_case() {
+ local label=$1 file=$2 shape=$3 other before_other
+ other=env.sh
+ [[ $file == env.sh ]] && other=.zshenv
+ reset_guards
+ restore_old
+ rm -rf "$kept_dir/$file"
+ case $shape in
+ unmarked) printf '# 人の設定\nexport HUMAN_SETTING=1\n' >"$kept_dir/$file" ;;
+ marked-symlink) old_shell_file "$file" 'link target' >"$test_dir/link-target"; ln -s "$test_dir/link-target" "$kept_dir/$file" ;;
+ dangling-symlink) ln -s "$test_dir/no-such-target" "$kept_dir/$file" ;;
+ directory) mkdir "$kept_dir/$file" ;;
+ esac
+ before_other=$(cat "$kept_dir/$other")
+ cp "$TEMPLATE_AGENT_HOME/allowed-repos" "$test_dir/shared-before"
+ : >"$TEST_GUARD_CALLS"
+ if run; then echo "FAIL ${label}: 止まるはずの起動ファイルで通った" >&2; exit 1; fi
+ grep -qF "マークのない既存の起動ファイルがあります: $kept_dir/$file" "$test_dir/err" || { echo "FAIL ${label}: 止まる文がない" >&2; cat "$test_dir/err" >&2; exit 1; }
+ grep -q '何も書き換えていません' "$test_dir/err"
+ grep -q '別の名前に移してから流し直してください' "$test_dir/err"
+ ! grep -q '実際の起動順' "$test_dir/err"
+ # 役の登録の前（ガードの確認の通信より前）で止まり、2 つのファイルと許可を変えない。
+ [[ ! -s $TEST_GUARD_CALLS ]]
+ [[ $(cat "$kept_dir/$other") == "$before_other" ]]
+ [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+ cmp "$test_dir/shared-before" "$TEMPLATE_AGENT_HOME/allowed-repos"
+ case $shape in
+ unmarked) [[ $(cat "$kept_dir/$file") == $'# 人の設定\nexport HUMAN_SETTING=1' ]] ;;
+ marked-symlink) [[ -L $kept_dir/$file && $(readlink "$kept_dir/$file") == "$test_dir/link-target" ]] ;;
+ dangling-symlink) [[ -L $kept_dir/$file && ! -e $kept_dir/$file ]] ;;
+ directory) [[ -d $kept_dir/$file && ! -L $kept_dir/$file ]] ;;
+ esac
+ rm -rf "$kept_dir/$file"
+ restore_old
+}
+for file in .zshenv env.sh; do
+ for shape in unmarked marked-symlink dangling-symlink directory; do
+  stop_case "$file $shape" "$file" "$shape"
+ done
+done
+echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、役の登録の前で止まり、2 つのファイルと許可を変えず、移して流し直す案内を出す'
+
+# 管理マークのある前のバージョンの内容は、ひな形に置き換わり、確認を通る。
+reset_guards
+restore_old
+run
+for file in .zshenv env.sh; do
+ grep -qx '# multica-squad-kit-managed' "$kept_dir/$file"
+ ! grep -q '^# old' "$kept_dir/$file"
+done
+restore_old
+echo 'PASS guard-check: 管理マークのある前のバージョンの起動ファイルは、ひな形の内容に置き換わり、確認を通る'
+
+# 確認のコマンドが 0 で終わっても、最後の行を出さなければ止まる。
+# 子プロセスの確認は、export しない起動ファイルを止めることで見る。
+reset_guards
+restore_old
+# 確認のコマンドの最後の行を出さない形の host.sh で流す（確認のコマンドは、その行がなくても 0 で終わる）。
+mkdir -p "$test_dir/no-last-line/lib"
+cp "$root"/lib/*.sh "$test_dir/no-last-line/lib/"
+sed 's|^echo "\$guard_check_done"$|: # last line removed|' "$root/lib/host.sh" >"$test_dir/no-last-line/lib/host.sh"
+! cmp -s "$root/lib/host.sh" "$test_dir/no-last-line/lib/host.sh"
+if /bin/bash "$test_dir/driver" "$test_dir/no-last-line" "$test_dir/package" >"$test_dir/out" 2>"$test_dir/err"; then echo 'FAIL: 最後の行を出さない確認が通った' >&2; exit 1; fi
+grep -q '最後の行を出さずに終わりました' "$test_dir/err"
+[[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+[[ $(cat "$kept_dir/.zshenv") == "$(old_shell_file .zshenv 'old shell')" ]]
+[[ $(cat "$kept_dir/env.sh") == "$(old_shell_file env.sh 'old bash')" ]]
+echo 'PASS guard-check: 確認のコマンドが最後の行を出さずに終わると、0 で終わっていても止まり、従来の許可と起動ファイルを保つ'
+
+# 子プロセスにも、元の CLI の保存先が渡ることを見る。export を外した起動ファイルでは止まる。
+# （MULTICA_CLI_PATH はデーモンが export 済みで渡すので、保存先の変数で見る。）
+for file in .zshenv env.sh; do
+ reset_guards
+ restore_old
+ sed 's/^\([[:space:]]*\)export SQUAD_KIT_MULTICA_CLI=/\1SQUAD_KIT_MULTICA_CLI=/' "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
+ deny
+ grep -q '元の CLI が残りません' "$test_dir/err"
+ cp "$root/common/shell/$file" "$test_dir/package/common/shell/$file"
+done
+echo 'PASS guard-check: 子プロセスに投稿ガードと元の CLI が渡らない起動ファイルのひな形では止まる'
 
 for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
  reset_guards
