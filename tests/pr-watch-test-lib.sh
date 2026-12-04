@@ -33,20 +33,10 @@ if [[ -f $dir/fail && "${1-} ${2-} ${3-}" == "$(<"$dir/fail")" ]]; then
 	exit 1
 fi
 emit() { stub emit "$@"; }
-run_hook() {
-	local hook="$dir/$1"
-	if [[ -f $hook ]]; then
-		mv "$hook" "$hook.used"
-		bash "$hook.used" >&2
-	fi
-}
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'squad list --output') emit squad-list "$dir/squads.json" ;;
-'issue get test-issue')
-	emit issue-get "$dir/task.json"
-	if [[ -n ${PR_WATCH_CALLER-} ]]; then run_hook "after-issue-get-$PR_WATCH_CALLER"; fi
-	;;
+'issue get test-issue') emit issue-get "$dir/task.json" ;;
 'issue pull-requests test-issue') cat "$dir/pulls.json" ;;
 'agent list --output') cat "$dir/agents.json" ;;
 "agent get $3")
@@ -54,11 +44,7 @@ case "${1-} ${2-} ${3-}" in
  emit agent-get "$dir/agent-response.json" ;;
 'issue runs test-issue') emit issue-runs "$dir/runs.json" ;;
 'squad member list') emit squad-member-list "$dir/members.json" ;;
-'issue wakeup list')
-	run_hook before-wakeup-list
-	emit issue-wakeups "$dir/rules.json"
-	run_hook after-wakeup-list
-	;;
+'issue wakeup list') emit issue-wakeups "$dir/rules.json" ;;
 'issue metadata set' | 'issue metadata delete')
 	operation=$3
 	shift 4
@@ -67,12 +53,6 @@ case "${1-} ${2-} ${3-}" in
 		case $1 in --key) key=$2 ;; --value) value=$2 ;; --type) type=$2 ;; esac
 		shift 2
 	done
-	# 指定した操作とキーの metadata だけを失敗させる（fail-metadata に「set キー」の形で書く）。
-	if [[ -f $dir/fail-metadata && "$operation $key" == "$(<"$dir/fail-metadata")" ]]; then
-		echo 'CLI mock failure' >&2
-		exit 1
-	fi
-	if [[ $operation == set && $key == pr_link_no_repository_notice ]]; then run_hook before-notice-mark; fi
 	if [[ $operation == delete ]]; then
 		jq --arg key "$key" 'del(.metadata[$key])' "$dir/task.json" >"$dir/metadata-updated.json"
 	elif [[ $type == number ]]; then
@@ -84,10 +64,6 @@ case "${1-} ${2-} ${3-}" in
 	echo '{}'
 	;;
 'issue wakeup delete')
-	if [[ -f $dir/strict-wakeup-delete ]] && ! jq -e --arg id "$5" 'any(.[]; .id == $id)' "$dir/rules.json" >/dev/null; then
-		echo 'wakeup not found' >&2
-		exit 4
-	fi
 	jq --arg id "$5" '[.[] | select(.id != $id)]' "$dir/rules.json" >"$dir/rules-updated.json"
 	mv "$dir/rules-updated.json" "$dir/rules.json"
 	echo '{}'
@@ -123,24 +99,19 @@ case "${1-} ${2-} ${3-}" in
 	;;
 'issue comment list')
 	thread=''
-	since=''
 	compact=false
 	while (($#)); do
 		if [[ $1 == --thread ]]; then thread=$2; fi
-		if [[ $1 == --since ]]; then since=$2; fi
 		if [[ $1 == --compact ]]; then compact=true; fi
 		shift
 	done
-	jq --arg thread "$thread" --arg since "$since" --argjson compact "$compact" '[.[]
+	jq --arg thread "$thread" --argjson compact "$compact" '[.[]
 		| select($thread == "" or (.test_thread // "ci-thread") == $thread)
-		| select($since == "" or (.created_at | sub("Z$"; "+00:00")) > $since)
 		| del(.test_thread)
 		| if $compact then del(.source_task_id) else . end]' "$dir/comments.json" >"$dir/comments-response.json"
 	emit issue-comments "$dir/comments-response.json"
-	run_hook after-comment-list
 	;;
 'issue comment add')
-	comment_prototype=$dir/comment-prototype.json
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	parent=$(jq -r 'index("--parent") as $i | if $i == null then "" else .[$i+1] end' <<<"$args")
 	if [[ $parent != "$(<"$dir/allowed-parent")" ]]; then
@@ -150,16 +121,8 @@ case "${1-} ${2-} ${3-}" in
 	while (($#)); do
 		if [[ $1 == --content-file ]]; then
 			jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$2" >>"$dir/posted.jsonl"
-			# posted-comment-author があるときだけ、書いたコメントに固有の ID・時刻・親・作者を付ける。
-			author=
-			if [[ -f $dir/posted-comment-author ]]; then author=$(<"$dir/posted-comment-author"); fi
-			count=$(jq length "$dir/comments.json")
-			jq --slurpfile base "$comment_prototype" --rawfile body "$2" --arg parent "$parent" --arg author "$author" --argjson count "$count" \
-				'. + [$base[0] + {author_type: "agent", content: $body, test_thread: $parent}
-				+ (if $author == "" then {} else {id: ("posted-\($count)"), parent_id: $parent, author_id: $author,
-				created_at: (("2027-01-01T00:00:50Z" | fromdateiso8601) + $count | todateiso8601)} end)]' "$dir/comments.json" >"$dir/updated.json"
+			jq --slurpfile base "$dir/comment-prototype.json" --rawfile body "$2" --arg parent "$parent" '. + [$base[0] + {author_type: "agent", content: $body, test_thread: $parent}]' "$dir/comments.json" >"$dir/updated.json"
 			mv "$dir/updated.json" "$dir/comments.json"
-			run_hook after-comment-add
 			echo '{}'
 			exit 0
 		fi
@@ -224,7 +187,7 @@ reset_fixture() {
 	printf '[]' >"$test_dir/members.json"
 	printf 'ci-thread' >"$test_dir/allowed-parent"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
-	rm -f "$test_dir/fail-metadata" "$test_dir/posted-comment-author" "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url"
+	rm -f "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url"
 	jq '.[0]' "$root/tests/fixtures/cli/issue-pull-requests.json" >"$test_dir/pulls.json"
 	fixture gh-pr-mergeable | jq '.state = "OPEN" | .headRefOid = "abcdef0123456789" | .mergeable = "MERGEABLE"' >"$test_dir/mergeable.json"
 	fixture squad-list | jq '[. + {id:"test-squad",name:"Demo",leader_id:"orchestrator",archived_at:null}]' >"$test_dir/squads.json"
@@ -260,42 +223,4 @@ check_held() {
 hold_fixture() {
 	jq --slurpfile base "$test_dir/comment-prototype.json" -n --arg content $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）\n' \
 		'[$base[0] + {author_type: "agent", content: $content}]' >"$test_dir/comments.json"
-}
-
-# 作業先なしの知らせの検査に使う共通の準備。
-no_repository_mark=pr_link_no_repository_notice
-no_repository_heading='PR の作業先（repository）がありません。'
-no_repository_next='リーダーが作業先を決めて記録し、紐付けを再確認します。決められない場合は人間に確認します。'
-no_repository_pr=https://github.com/example/repo/pull/67
-no_repository_line="紐付け: 作業先なし pr: $no_repository_pr"
-# 作業先のないタスクと、起点にするコメント 1 件を用意する。書いたコメントには固有の ID・時刻・作者（リーダー）が付く。
-no_repository_fixture() {
-	reset_fixture
-	jq 'del(.metadata.repository) | .status = "in_review"' "$test_dir/task.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/task.json"
-	jq -n --slurpfile base "$test_dir/comment-prototype.json" '[$base[0] + {id:"origin-0",created_at:"2026-11-10T12:00:00Z",parent_id:null}]' >"$test_dir/comments.json"
-	printf orchestrator >"$test_dir/posted-comment-author"
-}
-no_repository_unlinked_fixture() {
-	no_repository_fixture
-	local mark='紐付いていない PR のマージ待ちの見張りで起きました。'
-	fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [$base + {id:"mine",instruction:($mark + "\n確認")},
-		$base + {id:"other",instruction:"PR の CI が終わりました。"}]' >"$test_dir/rules.json"
-}
-posted_count() { jq -s 'length' "$test_dir/posted.jsonl"; }
-set_repository() {
-	jq '.metadata.repository = "example/repo"' "$test_dir/task.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/task.json"
-}
-add_comment() { # <ID> <作者の種類> <作者の ID> <親> <時刻> <本文>
-	jq --slurpfile base "$test_dir/comment-prototype.json" --arg id "$1" --arg type "$2" --arg author "$3" --arg parent "$4" --arg at "$5" --arg body "$6" \
-		'. + [$base[0] + {id:$id,author_type:$type,author_id:$author,parent_id:$parent,created_at:$at,content:$body}]' "$test_dir/comments.json" >"$test_dir/updated.json"
-	mv "$test_dir/updated.json" "$test_dir/comments.json"
-}
-# 印を書く呼び出しが、知らせを書く呼び出しより先であることを確認する。
-assert_mark_before_notice() {
-	assert_jq -s '[.[] | .[0:3]] as $c
-		| ($c | map(. == ["issue","metadata","set"]) | index(true)) as $mark
-		| ($c | map(. == ["issue","comment","add"]) | index(true)) as $notice
-		| $mark != null and $notice != null and $mark < $notice' "$test_dir/calls.jsonl"
 }

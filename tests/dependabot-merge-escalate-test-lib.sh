@@ -12,7 +12,7 @@ stub_args=("$@")
 args=("$@")
 stub() { recorded=1; python3 "$DEPENDABOT_MERGE_TEST_ROOT/tests/cli-stub.py" multica "$dir" multica multica-calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 if [[ ${1-} == version ]]; then
-	python3 "$DEPENDABOT_MERGE_TEST_ROOT/tests/cli-stub.py" multica "$dir" multica multica-calls.jsonl record -- "$@"
+	python3 "$DEPENDABOT_MERGE_TEST_ROOT/tests/cli-stub.py" multica "$dir" multica - record -- "$@"
 	echo 'multica fixture-version'; exit 0
 fi
 recorded=
@@ -46,27 +46,17 @@ case "$1 $2" in
 		id:"issue-a", identifier:"TEST-9000", title:$title,
 		project_id:$project, assignee_id:$assignee, assignee_type:"member", status:$status
 	}' >"$dir/created.json"
-	jq --slurpfile created "$dir/created.json" '. + $created[0]' "$dir/issue-prototype.json" >"$dir/issue.json"
 	jq --slurpfile base "$dir/search-prototype.json" --argjson issue "$(<"$dir/created.json")" -n '$base[0].issues[0] as $item | $base[0] + {issues:[$item + {id:$issue.id,identifier:$issue.identifier,title:$issue.title,project_id:$issue.project_id,assignee_id:$issue.assignee_id,assignee_type:$issue.assignee_type,status:$issue.status}]}'  >"$dir/search.json"
 	cp "$dir/metadata-prototype.json" "$dir/metadata.json"
 	if [[ -f $dir/create-response.json ]]; then emit issue-create "$dir/create-response.json"; else emit issue-create "$dir/created.json"; fi
-	;;
-'issue get')
-	[[ $3 == issue-a && $(value --output) == json ]]
-	jq --slurpfile metadata "$dir/metadata.json" '.metadata = $metadata[0]' "$dir/issue.json" >"$dir/issue-response.json"
-	emit issue-get "$dir/issue-response.json"
 	;;
 'issue metadata')
 	case $3 in
 	list) [[ $(value --output) == json ]]; emit issue-metadata "$dir/metadata.json" ;;
 	set)
 		[[ $(value --type) == string ]]
-		key=$(value --key)
-		if [[ -f $dir/fail-metadata-set && $key == "$(<"$dir/fail-metadata-set")" ]]; then
-			echo 'Multica mock failure' >&2
-			exit 1
-		fi
-		jq --arg key "$key" --arg value "$(value --value)" '.[$key] = $value' "$dir/metadata.json" >"$dir/metadata.next"
+		[[ ! -f $dir/fail-metadata-set ]] || exit 1
+		jq --arg key "$(value --key)" --arg value "$(value --value)" '.[$key] = $value' "$dir/metadata.json" >"$dir/metadata.next"
 		mv "$dir/metadata.next" "$dir/metadata.json"
 		;;
 	*) exit 1 ;;
@@ -112,8 +102,6 @@ escalate_fixture() {
 	: >"$test_dir/description-files"
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/create-response.json"
 	cli_fixture issue-create >"$test_dir/create-prototype.json"
-	cli_fixture issue-get >"$test_dir/issue-prototype.json"
-	rm -f "$test_dir/issue.json"
 	cli_fixture issue-search >"$test_dir/search-prototype.json"
 	cli_fixture label-list >"$test_dir/label-prototype.json"
 	cli_fixture issue-search | jq '.issues=[]' >"$test_dir/search.json"
@@ -140,16 +128,8 @@ no_issue_writes() {
 		and .[0:2] != ["issue","status"] and .[0:2] != ["issue","update"])' "$test_dir/multica-calls.jsonl" >/dev/null
 }
 
-assert_existing_repository_untouched() {
-	jq -se 'all(.[]; .[0:2] != ["issue","get"]
-		and (.[0:3] != ["issue","metadata","set"] or .[5] != "repository"))' "$test_dir/multica-calls.jsonl" >/dev/null
-}
-
 existing_escalation() {
-	local title='Dependabot の PR を確認する: Bump #1（example/template#1）'
-	cli_fixture issue-search | jq --arg title "$title" '.issues[0] as $base | .issues=[$base + {
-		id:"issue-a",identifier:"TEST-9000",project_id:"project-a",title:$title}]' >"$test_dir/search.json"
-	jq --arg title "$title" '. + {id:"issue-a",identifier:"TEST-9000",project_id:"project-a",title:$title}' \
-		"$test_dir/issue-prototype.json" >"$test_dir/issue.json"
-	cli_fixture issue-labels | jq '[. + {id:"label-a"}]' >"$test_dir/issue-labels.json"
+ cli_fixture issue-search | jq '.issues[0] as $base | .issues=[$base + {
+  id:"issue-a",identifier:"TEST-9000",project_id:"project-a",title:"確認（example/template#1）"}]' >"$test_dir/search.json"
+ cli_fixture issue-labels | jq '[. + {id:"label-a"}]' >"$test_dir/issue-labels.json"
 }

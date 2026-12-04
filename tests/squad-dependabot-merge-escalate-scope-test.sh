@@ -47,7 +47,6 @@ for repository in absent same other; do
   mv "$test_dir/next.json" "$test_dir/metadata.json"
   bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"
   [[ $(<"$test_dir/output") == 'TEST-9000 exists' ]]
-  assert_existing_repository_untouched
   if [[ $repository != other && $linked == absent ]]; then
    [[ $(jq -s length "$test_dir/curl-calls.jsonl") == 1 && ! -s $test_dir/error ]]
    jq -e '.pr_url=="https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null

@@ -144,8 +144,7 @@ for invalid in absent null empty foreign control shape no-repository bad-reposit
 	[[ $status != 0 && ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && ! -s $test_dir/gh-calls.jsonl ]]
 	case $invalid in
 	absent | null | empty) expected='metadata に pr_url がない' ;;
-	foreign | bad-repository) expected='PR の URL が作業先と違う' ;;
-	no-repository) expected='metadata に repository（作業先）がない' ;;
+	foreign | no-repository | bad-repository) expected='PR の URL が作業先と違う' ;;
 	*) expected='PR の URL が不正' ;;
 	esac
 	[[ $(<"$test_dir/error") == "$expected" ]]

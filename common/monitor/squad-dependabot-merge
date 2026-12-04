@@ -377,15 +377,6 @@ escalation_label() {
 	fi
 }
 
-# 作った回だけ、ラベルのあとに作業先を書く。
-escalation_repository() {
-	local id=$1 identifier=$2
-	if ! multica issue metadata set "$id" --key repository --value "$REPO" --type string >/dev/null 2>&1; then
-		printf 'タスク %s の metadata に repository を書けませんでした。同じ PR で escalate を再実行して紐付けてください。そのあとスクワッドに渡し、リーダーに作業先の確認を依頼してください。\n' "$identifier" >&2
-		return 1
-	fi
-}
-
 # Dependabot の PR は題・ブランチ・本文に識別子を入れられず、自動では紐付かないので API で紐付ける。
 # 紐付けたら metadata の pr_url に残し、人間が外した紐付けを次の回で戻さない。
 # API と待ち、トークンの扱いは共有の関数に任せる。
@@ -423,11 +414,10 @@ link_pull_request() {
 escalate() {
 	(($# == 4)) || usage
 	local number=$1 source=$2 assignee=$4 search matches issue label member member_id member_name pr title body id identifier
-	local project=$PROJECT search_limit=1000 labels members suffix
+	local project=$PROJECT search_limit=1000 labels members
 	[[ $number =~ ^[1-9][0-9]*$ && $3 == --assignee && -n $assignee && -f $source && -r $source && -s $source ]] || usage
-	suffix="（${REPO}#${number}）"
 	search=$(squad_cli_read issue-search "$REPO#$number" --limit "$search_limit")
-	matches=$(jq -ce --arg suffix "$suffix" --arg project "$project" '
+	matches=$(jq -ce --arg suffix "（${REPO}#${number}）" --arg project "$project" '
 		if (.issues | type) != "array" then error("タスクの検索結果を確認できません")
 		else [.issues[] | select(.project_id == $project and (.title | endswith($suffix)))] | sort_by(.created_at, .id) end' <<<"$search")
 	# 検索は本文・コメントにも当たる。上限まで埋まったとき、存在しないとは言わない。
@@ -474,7 +464,6 @@ escalate() {
 	escalation_label "$id" "$label"
 	rm -f "$body"
 	trap - EXIT
-	escalation_repository "$id" "$identifier"
 	link_pull_request "$id" "$identifier" "https://github.com/${REPO}/pull/${number}"
 	printf '%s created\n' "$identifier"
 }

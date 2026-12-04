@@ -57,12 +57,11 @@ def validate(work, name, value):
                         candidate["statusCheckRollup"] = [check for check in checks
                                                          if check.get("__typename") != "StatusContext"]
                 if name == "issue-get":
-                    # ci_wait_* と pr_link_no_repository_notice は CLI の固定欄でなく、この機能が保存する値。
+                    # ci_wait_* は CLI の固定欄でなく、この機能が保存する値。
                     # 導入前の見本にはないので、宣言済みのアプリケーションの鍵だけを分ける。
                     candidate = dict(candidate)
                     candidate["metadata"] = {key: value for key, value in item.get("metadata", {}).items()
-                                             if key not in ("ci_wait_head", "ci_wait_since", "ci_wait_rule",
-                                                         "pr_link_no_repository_notice")}
+                                             if key not in ("ci_wait_head", "ci_wait_since", "ci_wait_rule")}
                 assert keys_exist(original, candidate), "見本にない鍵があります"
                 if schema["shape"] == "array":
                     helper["assert_case_keys"](original, candidate, schema["items"]["fields"], allow_missing)

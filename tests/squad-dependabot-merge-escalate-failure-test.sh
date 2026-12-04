@@ -60,24 +60,3 @@ run_escalate 'TEST-9000 exists'
 jq -se '[.[] | select(.[0:2] == ["issue","create"])] | length == 1' "$test_dir/multica-calls.jsonl" >/dev/null
 jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
 echo 'PASS escalate: ラベル付与の失敗後も新規作成せず、同じタスクにラベルを補う'
-
-escalate_fixture
-printf 'repository\n' >"$test_dir/fail-metadata-set"
-if bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
-[[ ! -s $test_dir/output && -f $test_dir/created.json && ! -s $test_dir/curl-calls.jsonl ]]
-printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。同じ PR で escalate を再実行して紐付けてください。そのあとスクワッドに渡し、リーダーに作業先の確認を依頼してください。' \
-	| cmp - "$test_dir/error"
-jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
-jq -e 'has("repository") == false and has("pr_url") == false' "$test_dir/metadata.json" >/dev/null
-
-# 次の回も作業先の書き込みを失敗させる設定のまま、紐付けまで進むことを見る。
-: >"$test_dir/multica-calls.jsonl"
-printf 'issue get\n' >"$test_dir/multica-fail"
-run_escalate 'TEST-9000 exists'
-no_issue_writes
-assert_existing_repository_untouched
-[[ $(jq -s length "$test_dir/curl-calls.jsonl") == 1 ]]
-jq -e 'has("repository") == false and .pr_url == "https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null
-rm "$test_dir/multica-fail"
-[[ $(bash "$root/common/monitor/squad-pr-watch" link-check issue-a) == '紐付け: 作業先なし pr: https://github.com/example/template/pull/1' ]]
-echo 'PASS escalate: 作業先の書き込みに失敗すると紐付けの前に止まり、次の回は作業先なしのまま紐付ける'

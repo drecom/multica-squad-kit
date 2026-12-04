@@ -54,55 +54,13 @@ for url in invalid:
     forbidden_io()
 print('PASS URL: URL の形、資格情報・ポート、制御文字を一覧の読み取り前に拒み、元の値を出さない')
 
-for repository, expected in [('example/other', 'example/other'), ('bad\nINJECTED', '不正'), ('example/..', '不正')]:
+for repository, expected in [('example/other', 'example/other'), (None, 'なし'), ('', 'なし'),
+                             ('bad\nINJECTED', '不正'), ('example/..', '不正')]:
     task(pr, repository)
     result = run('link-check', 'test-issue')
     assert result.returncode == 0 and result.stdout.strip() == f'紐付け: 作業先と違う pr: {pr} 作業先: {expected}', result
     forbidden_io()
-print('PASS URL: 作業先の不一致・不正で止まり、安全な値だけを書く')
-
-# 作業先の欠落（ない・null・空の文字列）は、作業先と違うから分け、同じ行を GitHub を読まずに出す。
-for repository in (None, '', 'null'):
-    task(pr, None if repository is None else ('' if repository == '' else 'x'))
-    value = json.loads((work / 'task.json').read_text())
-    if repository == 'null':
-        value['metadata']['repository'] = None
-    (work / 'task.json').write_text(json.dumps(value))
-    result = run('link-check', 'test-issue')
-    assert result.returncode == 0 and result.stdout.strip() == f'紐付け: 作業先なし pr: {pr}', result
-    assert '作業先と違う' not in result.stdout + result.stderr, result
-    forbidden_io()
-print('PASS URL: 作業先の欠落は作業先なしの行で止まり、作業先と違うと分ける')
-
-# link-check 以外のコマンドも、作業先なしでは同じ行と理由を出し、GitHub を読まず書き込まない。
-line = f'紐付け: 作業先なし pr: {pr}'
-reason = 'metadata に repository（作業先）がない'
-task(pr, None)
-for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment'), ('unlinked', 'test-issue', 'trigger-comment')]:
-    result = run(*args)
-    assert result.returncode == 0 and result.stdout.strip() == line and not result.stderr, result
-    forbidden_io()
-result = run('ci-held', 'test-issue', 'handoff-comment')
-assert result.returncode == 1 and result.stderr.strip() == reason and not result.stdout, result
-forbidden_io()
-# ci-check の見張りは、GitHub を読まず、知らせを 1 件書いて終了コード 0 で終わる。
-base_comment = json.loads((work / 'comment-prototype.json').read_text())
-(work / 'comments.json').write_text(json.dumps([base_comment]))
-result = run('ci-check', 'test-issue', 'orchestrator', 'monitor')
-assert result.returncode == 0 and result.stdout == f'/note\n{line}\n' and not result.stderr, result
-assert not (work / 'gh-calls.jsonl').read_text() and not (work / 'wakeups.jsonl').read_text()
-posts = json.loads(subprocess.run(['jq', '-s', '.', str(work / 'posted.jsonl')], text=True, capture_output=True).stdout)
-assert len(posts) == 1 and posts[0]['body'].startswith(f'PR の作業先（repository）がありません。\n{line}\n'), posts
-(work / 'posted.jsonl').write_text('')
-(work / 'comments.json').write_text('[]')
-value = json.loads((work / 'task.json').read_text())
-assert value['metadata']['pr_link_no_repository_notice'] == base_comment['id'] + ' ' + base_comment['created_at'], value
-value['metadata'].pop('pr_link_no_repository_notice', None)
-(work / 'task.json').write_text(json.dumps(value))
-result = run('conflicts-check', 'test-issue')
-assert result.returncode == 0 and result.stdout.strip() == f'コンフリクト: 未確認 head: 不明 理由: {reason}', result
-forbidden_io()
-print('PASS URL: 作業先なしでは ci-now・unlinked・ci-check・ci-held・conflicts-check が同じ行か理由を出し、GitHub を読まない')
+print('PASS URL: 作業先の不一致・欠落・不正で止まり、安全な値だけを書く')
 
 for url in ('https://github.com/other/repo/pull/67', pr + '\nINJECTED'):
     task(pr)
@@ -168,24 +126,12 @@ print('PASS URL: ci-now・ci-check・conflicts-check・unlinked-check の読み�
 PY
 
 # マージ待ちに入力が変わっても GitHub は読まず、安全な知らせを 1 回書いて規則を消す。
-for value in foreign invalid no-repository; do
+for value in foreign invalid; do
 	reset_fixture
-	case $value in
-	foreign) url=https://github.com/other/repo/pull/67 ;;
-	invalid) url=$'https://github.com/example/repo/pull/67\nINJECTED' ;;
-	*) url=https://github.com/example/repo/pull/67 ;;
-	esac
-	jq --arg url "$url" --arg value "$value" '.status="in_review" | .metadata.pr_url=$url
-		| if $value == "no-repository" then del(.metadata.repository) else . end' "$test_dir/task.json" >"$test_dir/changed.json"
+	if [[ $value == foreign ]]; then url=https://github.com/other/repo/pull/67; else url=$'https://github.com/example/repo/pull/67\nINJECTED'; fi
+	jq --arg url "$url" '.status="in_review" | .metadata.pr_url=$url' "$test_dir/task.json" >"$test_dir/changed.json"
 	mv "$test_dir/changed.json" "$test_dir/task.json"
 	fixture issue-wakeups | jq '[. + {id:"mine",instruction:"紐付いていない PR のマージ待ちの見張りで起きました。"}]' >"$test_dir/rules.json"
-	title='PR の URL を確認できませんでした。'
-	if [[ $value == no-repository ]]; then
-		# 作業先なしは、印と知らせで重ねを防ぐ。起点にするコメントと、書いたコメントの作者を用意する。
-		title='PR の作業先（repository）がありません。'
-		jq -n --slurpfile base "$test_dir/comment-prototype.json" '[$base[0]]' >"$test_dir/comments.json"
-		printf orchestrator >"$test_dir/posted-comment-author"
-	fi
 	# 規則を消せなくても、次の実行では知らせを重ねない。
 	echo 'issue wakeup delete' >"$test_dir/fail"
 	status=0
@@ -193,7 +139,7 @@ for value in foreign invalid no-repository; do
 	[[ $status == 1 && ! -s $test_dir/gh-calls.jsonl ]]
 	rm "$test_dir/fail"
 	(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor) >"$test_dir/output"
-	assert_jq -s --arg title "$title" 'length == 1 and (.[0].body | startswith($title + "\n紐付け: "))
+	assert_jq -s 'length == 1 and (.[0].body | startswith("PR の URL を確認できませんでした。\n紐付け: "))
 		and (.[0].body | contains("mention://squad/test-squad")) and (.[0].body | contains("INJECTED") | not)' "$test_dir/posted.jsonl"
 	assert_jq 'length == 0' "$test_dir/rules.json"
 	[[ ! -s $test_dir/gh-calls.jsonl ]]

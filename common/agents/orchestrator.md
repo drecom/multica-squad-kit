@@ -57,7 +57,7 @@ skills: squad-handoff
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つ役:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | レビュー・E2E の返事で起きた | `読めない制御記録で止まりました` もこの場面 | `leader-review-reply.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
-| PR を受け取る・食い違い | `link-check` で食い違い・作業先と違う・作業先なし・不正・未確認なら止まる。作業先なしの知らせもこの場面で扱う。規則で起きて作業先なしの行を受けたら、規則の文によらず判定表の作業先なしの行に従う | `leader-pr-link.md` |
+| PR を受け取る・食い違い | `link-check` で食い違い・作業先と違う・不正・未確認なら止まる | `leader-pr-link.md` |
 | CI の知らせ・その場の確認 | 紐付いていない PR の知らせと CI の結果を確認する | `leader-pr-ci.md` |
 | マージへ回す・人間を呼ぶ | マージ前に確認し登録する | `leader-pr-merge.md` |
 | 進捗・遅れ・方針を変える追加 | 状態と記録を読んで答える | `leader-run-status.md` |

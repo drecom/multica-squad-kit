@@ -22,17 +22,8 @@ jq -se 'length == 1 and (.[0] | index("https://multica.example.test/api/issues/i
 	and index("{\"url\":\"https://github.com/example/template/pull/1\"}") != null
 	and index("X-Workspace-ID: workspace-a") != null and all(.[]; contains("mat_test-token") | not))' "$test_dir/curl-calls.jsonl" >/dev/null
 [[ $(<"$test_dir/curl-config") == 'header = "Authorization: Bearer mat_test-token"' ]]
-jq -e '.pr_url == "https://github.com/example/template/pull/1" and .repository == "example/template"' "$test_dir/metadata.json" >/dev/null
-jq -se '(map(.[0:2] == ["issue","create"]) | index(true)) as $created
-	| (map(.[0:3] == ["issue","label","add"]) | index(true)) as $labeled
-	| (map(.[0:3] == ["issue","metadata","set"] and .[5] == "repository") | index(true)) as $written
-	| $created != null and $labeled != null and $written != null and $created < $labeled and $labeled < $written
-	and all(.[$created + 1:$written][]; .[0:2] != ["issue","get"])' "$test_dir/multica-calls.jsonl" >/dev/null
-cli_fixture issue-pull-requests | jq '.pull_requests[0].html_url = "https://github.com/example/template/pull/1"' >"$test_dir/pulls.json"
-[[ $(bash "$root/common/monitor/squad-pr-watch" link-check issue-a) == '紐付け: 紐付いている pr: https://github.com/example/template/pull/1' ]]
+jq -e '.pr_url == "https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null
 echo 'PASS escalate: 作ったタスクに PR を API で紐付け、トークンは引数に出さず、metadata の pr_url に残す'
-echo 'PASS escalate: 作ったタスクに作業先を書き、link-check が紐付いていると判定する'
-echo 'PASS escalate: 作成から作業先の書き込みまではラベルを付け、issue-get を呼ばない'
 
 : >"$test_dir/multica-calls.jsonl"
 run_escalate 'TEST-9000 exists'
@@ -45,36 +36,6 @@ no_issue_writes
 [[ $(wc -l <"$test_dir/curl-calls.jsonl") -eq 1 ]]
 echo 'PASS escalate: 再実行・閉じたタスク・タイトルが変わった タスクも重複作成しない'
 echo 'PASS escalate: 紐付け済みのタスクは、人間が外した紐付けも戻さない'
-
-for repository in absent null empty same other invalid; do
-	escalate_fixture
-	existing_escalation
-	case $repository in
-	absent) initial='{}' ;;
-	null) initial='{"repository":null}' ;;
-	empty) initial='{"repository":""}' ;;
-	same) initial='{"repository":"example/template"}' ;;
-	other) initial='{"repository":"other/service"}' ;;
-	invalid) initial='{"repository":"invalid"}' ;;
-	esac
-	jq --argjson initial "$initial" '. + $initial | .pr_url = "https://github.com/example/template/pull/1"' \
-		"$test_dir/metadata-prototype.json" >"$test_dir/before.json"
-	cp "$test_dir/before.json" "$test_dir/metadata.json"
-	bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"
-	[[ $(<"$test_dir/output") == 'TEST-9000 exists' && ! -s $test_dir/curl-calls.jsonl ]]
-	no_issue_writes
-	assert_existing_repository_untouched
-	cmp "$test_dir/before.json" "$test_dir/metadata.json"
-	case $repository in
-	absent | null | empty)
-		[[ ! -s $test_dir/error ]]
-		[[ $(bash "$root/common/monitor/squad-pr-watch" link-check issue-a) == '紐付け: 作業先なし pr: https://github.com/example/template/pull/1' ]]
-		;;
-	same) [[ ! -s $test_dir/error ]] ;;
-	other | invalid) grep -qF '紐付けられませんでした' "$test_dir/error" ;;
-	esac
-done
-echo 'PASS escalate: 既存の回は issue-get と作業先の書き込みを呼ばず、空のタスクは link-check で作業先なしになる'
 
 for failure in status env metadata; do
 	escalate_fixture
@@ -115,7 +76,7 @@ for scene in no-match api listed api-write-fails listed-write-fails; do
 	if [[ $scene == listed* ]]; then
 		printf '{"pull_requests":[{"html_url":"https://github.com/example/template/pull/1"}]}\n' >"$test_dir/pulls.json"
 	fi
-	if [[ $scene == *write-fails ]]; then printf 'pr_url\n' >"$test_dir/fail-metadata-set"; fi
+	if [[ $scene == *write-fails ]]; then touch "$test_dir/fail-metadata-set"; fi
 	bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error"
 	[[ $(<"$test_dir/output") == 'TEST-9000 created' && $(wc -l <"$test_dir/curl-calls.jsonl") -eq 1 ]]
 	case $scene in
