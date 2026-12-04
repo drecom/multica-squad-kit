@@ -33,14 +33,15 @@ installation_agents() {
 		skills=$(cat "$project_work/$role.skills")
 		current=$(mc agent get "$id" --output json 2>/dev/null | jq -ce 'select(.id|type=="string" and length>0) | {id,name,owner_id,model,thinking_level,runtime_id,max_concurrent_tasks,permission_mode,invocation_targets,skills}' 2>/dev/null) || { current='{}'; reason='CLI の読み直しに失敗しました。'; }
 		matched=no
-		if jq -e --argjson desired "$desired" --arg owner "$host_owner_id" --arg skills "$skills" --argjson list "$installation_agent_list" '
+		if printf '%s\n%s\n' "$installation_agent_list" "$current" | jq -se --argjson desired "$desired" --arg owner "$host_owner_id" --arg skills "$skills" '
+			.[0] as $list | .[1] |
 			([ $list[] | select(.name==$desired.name) ]|length)==1 and any($list[]; .id==$desired.id and .name==$desired.name) and
 			.id==$desired.id and .name==$desired.name and .owner_id==$owner and
 			.model==$desired.model and .thinking_level==$desired.thinking_level and .runtime_id==$desired.runtime_id and
 			.max_concurrent_tasks==$desired.max_concurrent_tasks and .permission_mode=="public_to" and
 			([.invocation_targets[]?.target_type]|sort)==["workspace"] and
 			([.skills[]?.id]|sort|join(","))==$skills
-		' >/dev/null 2>&1 <<<"$current"; then matched=yes; fi
+		' >/dev/null 2>&1; then matched=yes; fi
 		installation_result "エージェント $name" "$matched" "$reason"
 	done
 }
@@ -106,7 +107,7 @@ installation_squad_creator_of() {
 # 信頼はエージェントの持ち主（自分か member_ids の人）と、スクワッドを作った人の一致に置く。
 # 同じ担当の確認は、1 回の導入の確認の中で 1 回だけにする。
 installation_other_member_agent() {
-	local entry name owner rest role key known candidate=no cached
+	local entry name owner rest role key known matched_name='' cached
 	installation_other_name=''
 	[[ $installation_agents_read == yes ]] || return 1
 	cached=$(jq -r --arg id "$1" 'if has($id) then .[$id] else "?" end' <<<"$installation_other_cache")
@@ -115,30 +116,33 @@ installation_other_member_agent() {
 		installation_other_name=$cached
 		return 0
 	fi
-	entry=$(jq -r --arg id "$1" '[.[]|select(.id==$id)] | select(length==1) | .[0] | [.name, (.owner_id|if type=="string" then . else "" end)] | join("\u001f")' <<<"$installation_agent_list")
-	IFS=$'\037' read -r name owner <<<"$entry"
-	if [[ $name == "$project_key-"?*-?* && -n $owner ]]; then
+	entry=$(jq -c --arg id "$1" --arg owner "$host_owner_id" --argjson people "$member_ids" '
+		map(select(.id==$id)) | select(length==1) | .[0] |
+		select((.name|test("[[:cntrl:]]")|not) and (.owner_id|type=="string" and length>0)) |
+		select(.owner_id as $actual | $actual==$owner or ($people|index($actual))!=null)
+	' <<<"$installation_agent_list")
+	# シェルに渡す前に制御文字を除外し、名前の末尾まで照合する。
+	name=$(jq -r '.name' <<<"$entry")
+	if [[ $name == "$project_key-"?*-?* ]]; then
+		owner=$(jq -r '.owner_id' <<<"$entry")
 		rest=${name#"$project_key-"}
 		key=${rest##*-}
 		role=${rest%-*}
-		# 役は、原本と拡張の役の 1 つと完全に同じものだけにする。
-		for known in $template_roles; do [[ $known != "$role" ]] || candidate=yes; done
-		if [[ $candidate == yes ]] && valid_key "$key" && [[ $key != "$member_key" ]]; then
-			candidate=no
-			if [[ $owner == "$host_owner_id" ]] || jq -e --arg owner "$owner" 'index($owner)!=null' >/dev/null <<<"$member_ids"; then
+		if valid_key "$key" && [[ $key != "$member_key" ]]; then
+			# 役は、原本と拡張の役の 1 つと完全に同じものだけにする。
+			for known in $template_roles; do
+				[[ $known == "$role" ]] || continue
 				installation_squad_creator_of "$key"
-				[[ $installation_squad_creator != "$owner" ]] || candidate=yes
-			fi
-		else
-			candidate=no
+				if [[ $installation_squad_creator == "$owner" ]]; then
+					matched_name=$name
+				fi
+				break
+			done
 		fi
-	else
-		candidate=no
 	fi
-	[[ $candidate == yes ]] || name=''
-	installation_other_cache=$(jq -c --arg id "$1" --arg name "$name" '.+{($id):$name}' <<<"$installation_other_cache")
-	[[ -n $name ]] || return 1
-	installation_other_name=$name
+	installation_other_cache=$(jq -c --arg id "$1" --arg name "$matched_name" '.+{($id):$name}' <<<"$installation_other_cache")
+	[[ -n $matched_name ]] || return 1
+	installation_other_name=$matched_name
 }
 
 installation_autopilots() {

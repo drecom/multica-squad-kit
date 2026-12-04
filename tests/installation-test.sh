@@ -69,6 +69,19 @@ cmp "$test_dir/before" "$TEST_DB/db.json"
 ! jq -es 'any(.[]; .[1]=="create" or .[1]=="update" or index("--show-secrets")!=null)' "$TEST_DB/calls.jsonl" >/dev/null
 echo 'PASS installation: 定義と一致する 5 群を読み直して一致を表示し、変更も起票もしない'
 
+new_case large-agent-list
+edit '.agents += [range(1200) as $i | ($i|tostring) as $n |
+ {id:("10000000-0000-4000-8000-"+("000000000000"+$n)[-12:]),
+  name:("unrelated-workspace-agent-"+$n),owner_id:"unrelated-workspace-member-owner-000"}]'
+source "$root/tests/arg-limit-lib.sh"
+install_arg_limit_jq "$test_dir/arg-limit-bin" "$test_dir/rejected-calls"
+PATH="$test_dir/arg-limit-bin:$PATH" run
+assert_no_rejected_calls
+[[ $(grep -c '^  ✔ エージェント ' "$test_dir/out") == 4 ]]
+absent '^  ! '
+jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: エージェント一覧が Linux の引数の上限を超えても、定義との一致を確認して起票しない'
+
 new_case duplicates
 edit '.skills += [(.skills[0]|.id="duplicate-skill")] | .labels += [{id:"duplicate-label",name:"開発"}] |
  .agents += [(.agents[1]|.id="duplicate-agent")] | .autopilots += [(.autopilots[0]|.id="duplicate-pilot")]'
@@ -229,6 +242,11 @@ new_case held-duplicate-agent
 edit '.agents += [(.agents[] | select(.id=="agent-other-member") | .name="demo-dependabot-merger-member3")] | .autopilots[0].assignee_id="agent-other-member"'
 run
 expect_compared
+new_case held-agent-name-control
+edit '.autopilots[0].assignee_id="agent-other-member" | (.agents[]|select(.id=="agent-other-member")|.name) += "\n"'
+run
+expect_compared
+[[ $(calls_of '["squad","list"]') == 0 ]]
 new_case held-agent-list
 edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s\n' 'agent list' >"$TEST_DB/fail-read"
