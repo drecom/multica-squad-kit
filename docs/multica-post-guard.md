@@ -227,7 +227,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 | `tests/squad-review-wait-report-failure-test.sh` | `report` の道の行の番号のケースを足す。[テスト](#テスト)のとおり |
 | `common/skills/squad-handoff/SKILL.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
 | `common/skills/squad-handoff/references/verify-draft.md`・`common/agents/ci-monitor.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
-| `manual.md` | 「ガードのために新しく止まる場合」の表の行、「ガードの戻し方」の `bin/multica`、「ガードと古いバージョンの混在」の行と、「既存のガードの確認」の起動ファイルを保持する文。[互換性と影響を受ける利用者](#互換性と影響を受ける利用者)のとおり |
+| `manual.md` | 「ガードのために新しく止まる場合」と「ガードと古いバージョンの混在」の表の行、「ガードの戻し方」の導入の文と `bin/multica` は、[互換性と影響を受ける利用者](#互換性と影響を受ける利用者)のとおり。マークのないファイルを保持する文（「既存のガードの確認」「セットアップが管理するマーク」・共有ホストの行）は、[起動ファイルの置き方](#起動ファイルの置き方)のとおり起動ファイルを除く |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 共通スキルで書き換えた 2 行を、理由を添えて載せる |
 | `docs/multica-post-guard.md`・`docs/README.md` | この設計の文書と、索引の行。設計の PR で足した |
 | `docs/agent-path.md` | マークのない既存の `env.sh` を残す扱いの文を、止まる扱いに直す。設計の PR で直した |
