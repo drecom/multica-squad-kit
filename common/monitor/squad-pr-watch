@@ -36,6 +36,8 @@
 #     終了・紐付けを先に確認し、CI とコンフリクト、食い違いを重複なく知らせる。
 #   squad-pr-watch ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>]
 #     CI が成功するまで、2 時間を上限に、リーダーを起こす 1 回きりの規則で待つ。
+#     --expect-checks は、どこにあっても受ける。base を取り込んだ直後の head で、チェックが 0 件のとき「チェックなし」で終えず、
+#     「実行中（チェックの登録を待つ）」で待つ。待つ head は metadata の ci_wait_expect に残し、付けずに流した次の確認も同じに待つ。
 #   squad-pr-watch ci-wait-clear <タスク>
 #     待ちの規則と metadata を消す。
 set -euo pipefail
@@ -49,7 +51,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> | base-only <タスク> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> | base-only <タスク> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks] | ci-wait-clear <タスク>' >&2
 	exit 2
 }
 
@@ -1096,7 +1098,7 @@ ci_wait_clear() {
 	local issue=$1 task=${2:-} key
 	[[ -n $task ]] || task=$(squad_cli_read issue-get "$issue") || return 1
 	ci_wait_delete_rules "$issue" "$task" || return 1
-	for key in ci_wait_rule ci_wait_head ci_wait_since; do
+	for key in ci_wait_rule ci_wait_head ci_wait_since ci_wait_expect; do
 		if jq -e --arg key "$key" '.metadata | has($key)' <<<"$task" >/dev/null; then
 			multica issue metadata delete "$issue" --key "$key" --output json >/dev/null || return 1
 		fi
@@ -1126,8 +1128,8 @@ ci_wait_finish() {
 
 ci_wait() {
 	local issue=$1 leader=$2 trigger=$3 fired=${4:-} task head since now pass pr_url pr new_head checks failures state comments requested
-	local instruction response rule remaining key data attention
-	local limit=7200 interval=1800
+	local instruction response rule remaining key data attention expect_head registering
+	local limit=7200 interval=1800 expect=${5:-0}
 	task=$(squad_cli_read issue-get "$issue") || return 1
 	# 削除の直前に起動が決まっていた規則も、今の規則と違えば何もせず終える。
 	if [[ -n $fired ]] && ! jq -e --arg fired "$fired" '
@@ -1144,6 +1146,8 @@ ci_wait() {
 	fi
 	head=$(jq -r '.metadata.ci_wait_head | select(. != null)' <<<"$task")
 	since=$(jq -r '.metadata.ci_wait_since | select(. != null)' <<<"$task")
+	# 値が文字列でなければ読まない。今の head と同じときだけ、チェックの登録を待つ印になる。
+	expect_head=$(jq -r '.metadata.ci_wait_expect | select(type == "string")' <<<"$task")
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
 		ci_wait_clear "$issue" "$task" || return 1
@@ -1166,7 +1170,7 @@ ci_wait() {
 	# 登録の直前に終わった CI は条件で起きないため、登録後にも必ず読む。
 	for pass in 1 2; do
 		now=$(date +%s)
-		state=未確認 new_head= failures='[]'
+		state=未確認 new_head= failures='[]' registering=
 		if [[ -n $pr_url ]] && pr=$(squad_cli_read gh-pr-checks "$pr_url" 2>/dev/null); then
 			new_head=$(jq -r '.headRefOid' <<<"$pr")
 			case $(jq -r '.state' <<<"$pr") in
@@ -1178,7 +1182,10 @@ ci_wait() {
 			if [[ -n $new_head && $(jq -r '.state' <<<"$pr") == OPEN ]]; then
 				checks=$(jq '.statusCheckRollup' <<<"$pr")
 				failures=$(ci_failures "$checks")
-				if [[ $(jq length <<<"$checks") == 0 ]]; then state=チェックなし
+				if [[ $(jq length <<<"$checks") == 0 ]]; then
+					# 取り込んだ直後の head は、チェックの登録が遅れて 0 件に見えることがある。印のある head だけ、登録を待つ。
+					if [[ $expect == 1 || (-n $expect_head && $expect_head == "$new_head") ]]; then state=実行中 registering=1
+					else state=チェックなし; fi
 				elif [[ $(jq length <<<"$failures") != 0 ]]; then state=失敗あり
 				elif jq -e 'any(.[];
 					if .__typename == "CheckRun" then .status != "COMPLETED"
@@ -1203,7 +1210,7 @@ ci_wait() {
 		if [[ -n $head ]]; then
 			requested=$(squad_cli_control merge_requested "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" null "$head") || return 1
 			case $requested in
-			yes) state=マージを依頼済み ;;
+			yes) state=マージを依頼済み registering= ;;
 			'blocked '*)
 				printf '%s\n' "${requested#blocked }" >&2
 				return 1
@@ -1222,11 +1229,16 @@ ci_wait() {
 			return $?
 		fi
 		if ((pass == 1)); then ci_wait_delete_rules "$issue" "$task" || return 1; fi
+		if [[ -n $registering ]]; then
+			multica issue metadata set "$issue" --key ci_wait_expect --value "$head" --type string --output json >/dev/null || return 1
+			expect_head=$head
+			task=$(jq --arg head "$head" '.metadata.ci_wait_expect = $head' <<<"$task")
+		fi
 		multica issue metadata set "$issue" --key ci_wait_head --value "$head" --type string --output json >/dev/null || return 1
 		multica issue metadata set "$issue" --key ci_wait_since --value "$since" --type number --output json >/dev/null || return 1
 		task=$(jq --arg head "$head" --argjson since "$since" '.metadata += {ci_wait_head:$head, ci_wait_since:$since}' <<<"$task")
 		if ((pass == 2)); then
-			ci_wait_line "$head" "$state"
+			ci_wait_line "$head" "${state}${registering:+（チェックの登録を待つ）}"
 			return 0
 		fi
 		((remaining <= interval)) || remaining=$interval
@@ -1249,9 +1261,19 @@ ci_wait() {
 	done
 }
 
-# conflicts と unlinked は、どこにあっても --leader <ID> を受ける。ほかの引数の数え方は変えない。
+# conflicts と unlinked は、どこにあっても --leader <ID> を受ける。ci-wait は、どこにあっても --expect-checks を受ける。
+# ほかの引数の数え方は変えない。
 command=${1:-}
 leader_arg=''
+expect_checks=0
+if [[ $command == ci-wait ]]; then
+	shift
+	positional=()
+	for argument in "$@"; do
+		if [[ $argument == --expect-checks ]]; then expect_checks=1; else positional+=("$argument"); fi
+	done
+	set -- "$command" ${positional[@]+"${positional[@]}"}
+fi
 if [[ $command == conflicts || $command == unlinked ]]; then
 	shift
 	positional=()
@@ -1326,7 +1348,7 @@ unlinked-check)
 ci-wait)
 	(($# == 4 || $# == 5)) || usage
 	require_commands jq python3 multica
-	ci_wait "$2" "$3" "$4" "${5:-}"
+	ci_wait "$2" "$3" "$4" "${5:-}" "$expect_checks"
 	;;
 ci-wait-clear)
 	(($# == 2)) || usage

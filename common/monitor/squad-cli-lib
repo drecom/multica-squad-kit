@@ -104,6 +104,11 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "metadata.ci_wait_expect",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "metadata.ci_watch_thread",
           "class": "optional",
           "nullable": true
@@ -176,6 +181,11 @@ squad_cli_contracts() {
         {
           "name": "metadata.ci_wait_rule-present",
           "where": ".metadata | has(\"ci_wait_rule\")",
+          "unavailable": "CI 待ちが作るアプリケーションの metadata。導入前の採取にはないため、契約で宣言した欄を待ちのテストで設定する。"
+        },
+        {
+          "name": "metadata.ci_wait_expect-present",
+          "where": ".metadata | has(\"ci_wait_expect\")",
           "unavailable": "CI 待ちが作るアプリケーションの metadata。導入前の採取にはないため、契約で宣言した欄を待ちのテストで設定する。"
         },
         {

@@ -61,7 +61,7 @@ def validate(work, name, value):
                     # 導入前の見本にはないので、宣言済みのアプリケーションの鍵だけを分ける。
                     candidate = dict(candidate)
                     candidate["metadata"] = {key: value for key, value in item.get("metadata", {}).items()
-                                             if key not in ("ci_wait_head", "ci_wait_since", "ci_wait_rule")}
+                                             if key not in ("ci_wait_head", "ci_wait_since", "ci_wait_rule", "ci_wait_expect")}
                 assert keys_exist(original, candidate), "見本にない鍵があります"
                 if schema["shape"] == "array":
                     helper["assert_case_keys"](original, candidate, schema["items"]["fields"], allow_missing)

@@ -51,12 +51,12 @@ b698fe8cf43625e7802ffad195f5eea9a167a7852e443bc4e6f75314aa832e62  ./common/guard
 6414c24a933e41d793317ad790bf94de3527b2cffb9b683c36423322e6486db7  ./common/guard/stop-failure
 cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/start-daemon
 8d7089db252c5cc09c3ae6aea590e3d1a1370450f4fb7f3f9e99fa4290542fff  ./common/labels
-589f3f99265d8be546588adcbb2bbd35e7362123e9e36214f64cd444e89d40b3  ./common/monitor/squad-cli-lib
+dca230372fe55c93ff0c7971ec13b478668620463fda130c782fd56b0145849d  ./common/monitor/squad-cli-lib
 cbd6058502734cc5c5e80b0d327cfbad5a3ddc36c59722b067293866dd3c3179  ./common/monitor/squad-dependabot-merge
 8f187cb0ff2e26d5e2f4d4acab7c8314f6107908c3c9af15366ab601c4ea52a8  ./common/monitor/squad-dispatch-pick
 2a153109264b5e4852ae07b7f910df23caab2190011587651ad034f05554cf33  ./common/monitor/squad-pr-link
 10881d18f9f30807e7221ad1972e26a2376f2bc19f62e2781a909152861840c5  ./common/monitor/squad-pr-link-lib
-43a2e3f8bb501771f3a153bbe1d9b403da799e335d1b8fd8922a3297cda5a119  ./common/monitor/squad-pr-watch
+8c0016c7be8b19a22bb968c2c273b042c96f09db1b38075cf7d4d736ff7df856  ./common/monitor/squad-pr-watch
 a42bc9f4e0cab7a342bdd980e845b816354c3787152f1cd6c2b80b592d1d56ea  ./common/monitor/squad-preflight
 9ceeaad06b2af869af93534db8d69159b4f9d19b6807f0655eeb4ca5593b6354  ./common/monitor/squad-review-next
 8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
@@ -755,8 +755,8 @@ f8014ad9d68401e6a9ac46ce260a7e721f76aab2f659f97db355b4b191667d07  ./tests/multic
 85313cbcfef9373a7b4484fa11ecdce8538d2c02a6d1c8eacc28d74a7439ec91  ./tests/pr-link-no-integration-test.sh
 654318a4474fc3b187faf87d4870b0c626bdec4af2f7b7603f501b5d9c8a9335  ./tests/pr-link-procedure-check.py
 c750525140ae1ec6e31dc51b43a88c9a47ec66d1532c3edc0cc39a2738d6a02c  ./tests/pr-link-procedure-table.tsv
-dc25895fd5677a8e06601ee32d44ccb93025e9097869f3b44f9d27f9ac95aa14  ./tests/pr-watch-ci-wait-lib.sh
-55b9576a609ce28779d3885049d0d16000e1df737bfd0594c76fb0a8d4131037  ./tests/pr-watch-fixture.py
+50a6a3acd492c11850b44fa70885f66eb1d36f481af8f0a3a4142f1b4c5252cb  ./tests/pr-watch-ci-wait-lib.sh
+1b15470863d48639692b1b17d622119495db8b24bb250a262457f1048f8e1deb  ./tests/pr-watch-fixture.py
 b94fda55b4a579bc7b9e1b95eeb6a5da922b83641b5e5bb195b81bc12a05fd11  ./tests/pr-watch-link-retry-fixture.sh
 1bcb66aaa8b25e52d9a3164658c0ca2465a9940f3e6af4f7994594823c4f5b52  ./tests/pr-watch-test-lib.sh
 5a1e26a157c41cc1e8cfb3c0458c80fbf3174f183d0ad0d723f5605d8191f984  ./tests/pre-push-test.sh
@@ -874,6 +874,7 @@ d5a76d2a5b4b70248320e59f8860e1d18c7c15773aabbc2b2442c497bb146e58  ./tests/squad-
 a53926705482f308ff7c6cf87e9082f118b9f8db888936ae852164ebd1e2b9f7  ./tests/squad-pr-watch-ci-now-test.sh
 99a423227f20e26202f30a2cca7884db991d39ab234f02f6efaee12eb69aecd3  ./tests/squad-pr-watch-ci-test.sh
 1c20f15fbe2d16456d80991a7684cfd2f44fcdf5dc8a94aaa756f2a6c096ec79  ./tests/squad-pr-watch-ci-wait-body-test.sh
+767dd055f600894bf7a8d8056f5446664024067f32b9a97fc02893d3e876e829  ./tests/squad-pr-watch-ci-wait-expect-test.sh
 0536e516463e2cabe263ec2e5b89388bd4541744ab64275641123f4fdd29cbee  ./tests/squad-pr-watch-ci-wait-record-test.sh
 15371dbb1639daf77d707148d1c2a39a7e3396c1ab2bca0509aa48c6a5a48e07  ./tests/squad-pr-watch-ci-wait-rule-test.sh
 45dde00970eb79a34b23b3502a624bd75da8ff296d09b42292e5eaeaf7a4d387  ./tests/squad-pr-watch-ci-wait-test.sh
@@ -964,7 +965,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 f56a90d9e00d7ea6106dbea59c241a9afc9637c8d36cb541c5f4c3950fe760aa  ./tests/test-runner-test.sh
-2f72865850c6f860ac47631c7abbedc396f39daebe2890f83a0992ea59fae6b2  ./tests/test-weights
+ca42e1dd6eb8af6aaf8e02befff08d15b47115f5bb19255eec4fa7d796faa68d  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py

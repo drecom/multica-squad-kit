@@ -149,6 +149,7 @@ tests/squad-pr-watch-ci-handoff-test.sh 94
 tests/squad-pr-watch-ci-now-test.sh 41
 tests/squad-pr-watch-ci-test.sh 89
 tests/squad-pr-watch-ci-wait-body-test.sh 31
+tests/squad-pr-watch-ci-wait-expect-test.sh 45
 tests/squad-pr-watch-ci-wait-record-test.sh 101
 tests/squad-pr-watch-ci-wait-rule-test.sh 35
 tests/squad-pr-watch-ci-wait-test.sh 84
