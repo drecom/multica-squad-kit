@@ -14,6 +14,8 @@
 #   squad-pr-watch conflicts-check <タスク>
 #     今の head と mergeable を読み、「コンフリクト: <値> head: <SHA>」の 1 行を必ず標準出力に出す。
 #     値は MERGEABLE・CONFLICTING・未確認のどれか。読めないときも「未確認」で、0 で終わる。
+#   squad-pr-watch update-branch <タスク>
+#     マージの依頼前の BEHIND の PR に base を取り込み、「取り込み:」の行を出す。呼び出しの時間切れは 180 秒以上にする。
 #   squad-pr-watch base-only <タスク> <照合先の値>...
 #     今の head が base の取り込みだけで変わったかを読み、「head の取り込み:」の行を出す。
 #   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント>
@@ -47,7 +49,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | base-only <タスク> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> | base-only <タスク> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
 	exit 2
 }
 
@@ -341,6 +343,113 @@ conflicts_check() {
 		sleep "$wait"
 	done
 	conflicts_check_line 未確認 "$head" "mergeable が ${limit} 秒たっても UNKNOWN"
+}
+
+update_branch_line() {
+	printf '取り込み: %s head: %s\n' "$1" "$2"
+}
+
+update_branch_wait() {
+	local deadline=$1 interval=$2 now remaining
+	now=$(date +%s) || return 1
+	remaining=$((deadline - now))
+	((remaining > 0)) || return 1
+	if ((remaining < interval)); then interval=$remaining; fi
+	sleep "$interval"
+}
+
+update_branch_requested() {
+	local issue=$1 head=$2 squads leaders comments
+	squads=$(squad_cli_read squad-list) || return 1
+	# 担当は役に変わることがある。タスクのコメントを、今のリーダーと制御記録で照合する。
+	leaders=$(jq -ce '
+		[.[] | select(.archived_at == null) | .leader_id | strings | select(length > 0)]
+		| select(length > 0)' <<<"$squads") || return 1
+	comments=$(squad_cli_read issue-comments "$issue") || return 1
+	squad_cli_control merge_requested "$comments" "$leaders" null "$head"
+}
+
+update_branch() {
+	local issue=$1 task data pr_url pr state author merge_state head=不明 new_head requested deadline reason error
+	if ! task=$(squad_cli_read issue-get "$issue") || ! data=$(pr_url_data "$task") \
+		|| ! pr_url=$(jq -er 'select(.state == "valid") | .url' <<<"$data"); then
+		update_branch_line 未確認 "$head"
+		return 0
+	fi
+
+	deadline=$(($(date +%s) + 60))
+	while :; do
+		if ! pr=$(squad_cli_read gh-pr-branch-state "$pr_url") \
+			|| ! new_head=$(jq -er '.headRefOid | select(test("^[0-9a-fA-F]{40}$"))' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		head=$new_head
+		state=$(jq -r '.state' <<<"$pr")
+		case $state in
+		MERGED | CLOSED) update_branch_line '書かない（PR がマージ済みか閉じている）' "$head"; return 0 ;;
+		OPEN) ;;
+		*) update_branch_line 未確認 "$head"; return 0 ;;
+		esac
+		if ! requested=$(update_branch_requested "$issue" "$head"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		case $requested in
+		yes) update_branch_line '書かない（マージを依頼済み）' "$head"; return 0 ;;
+		no) ;;
+		*) update_branch_line 未確認 "$head"; return 0 ;;
+		esac
+		if ! author=$(jq -er '.author.login | strings | select(length > 0)' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		if [[ $author == app/dependabot ]]; then
+			update_branch_line 'しない（Dependabot の PR）' "$head"
+			return 0
+		fi
+		if ! merge_state=$(jq -er '.mergeStateStatus | strings | select(test("^[A-Z][A-Z_]*$"))' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		case $merge_state in
+		BEHIND) break ;;
+		UNKNOWN)
+			if ! update_branch_wait "$deadline" 10; then
+				update_branch_line 未確認 "$head"
+				return 0
+			fi
+			;;
+		*) update_branch_line "不要（${merge_state}）" "$head"; return 0 ;;
+		esac
+	done
+
+	# gh の既定のマージで取り込む。標準出力は捨て、失敗のときだけ標準エラーの先頭行を使う。
+	if error=$(gh pr update-branch "$pr_url" 2>&1 >/dev/null); then
+		deadline=$(($(date +%s) + 60))
+		while :; do
+			if pr=$(squad_cli_read gh-pr-branch-state "$pr_url") \
+				&& new_head=$(jq -er '.headRefOid | select(test("^[0-9a-fA-F]{40}$"))' <<<"$pr") \
+				&& [[ $new_head != "$head" ]]; then
+				printf '取り込み: 取り込んだ head: %s 前の head: %s\n' "$new_head" "$head"
+				return 0
+			fi
+			update_branch_wait "$deadline" 5 || break
+		done
+		update_branch_line '失敗（60 秒たっても head が変わらない）' "$head"
+	else
+		deadline=$(($(date +%s) + 30))
+		while :; do
+			if pr=$(squad_cli_read gh-pr-mergeable "$pr_url") \
+				&& [[ $(jq -r '.mergeable' <<<"$pr") == CONFLICTING ]]; then
+				update_branch_line '失敗（コンフリクト）' "$head"
+				return 0
+			fi
+			update_branch_wait "$deadline" 10 || break
+		done
+		reason=$(jq -Rrs 'split("\n")[0][:100] | sub("\r$"; "")' <<<"$error")
+		update_branch_line "失敗（${reason:-gh pr update-branch が失敗}）" "$head"
+	fi
 }
 
 base_only_mismatch() {
@@ -1172,6 +1281,11 @@ conflicts)
 conflicts-check)
 	(($# == 2)) || usage
 	conflicts_check "$2"
+	;;
+update-branch)
+	(($# == 2)) || usage
+	require_commands jq python3 multica gh
+	update_branch "$2"
 	;;
 base-only)
 	(($# >= 3)) || usage

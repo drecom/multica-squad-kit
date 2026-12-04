@@ -161,6 +161,7 @@ tests/squad-pr-watch-unlinked-concurrent-test.sh 22
 tests/squad-pr-watch-unlinked-register-pre-release-test.sh 2
 tests/squad-pr-watch-unlinked-register-test.sh 20
 tests/squad-pr-watch-unlinked-test.sh 11
+tests/squad-pr-watch-update-branch-test.sh 30
 tests/squad-pr-watch-url-test.sh 16
 tests/squad-preflight-test.sh 14
 tests/squad-review-next-arg-limit-test.sh 63
