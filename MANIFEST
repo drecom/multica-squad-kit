@@ -128,7 +128,7 @@ c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruc
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
 76045dcb10ba246b569c09e63234b5701b13a2843ec9608d692da18734a12c52  ./docs/leader-principles.md
 af9094e84dfc2c3a63e3058727f540cdccea06de0ee123e9c808d6796a94f407  ./docs/merge-request-reading.md
-2e9f904c37ea9f237a4e63f19af2c7faa6476bf924bacd6b19f333434882776a  ./docs/merge-update-branch.md
+f5e3ed57c07fad94df497eacee5e3160c332554a1836f60608b0e6afefa4ddb8  ./docs/merge-update-branch.md
 e2d80f9e9049b53245c5265503293d6f96cb907dfea50f078cbbd4762a7f6605  ./docs/metrics.md
 be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-review-paths.md
 8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927  ./docs/pdca-baseline-result.md
@@ -141,7 +141,7 @@ a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedu
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 461207f9442e7ca165b9456fcde35cd531cf41982ca7699675e55039394b9a00  ./docs/review-eval.md
-bf7eca2dc3b313e638a88efb5c85754fd29fd0304d6c3a67cca7ef8b2b991bc6  ./docs/review-next-step.md
+6a1cefdff011f8bac537960d6f6d6da7ddda7c9ddac53fdbe047e4afd8c60645  ./docs/review-next-step.md
 0419750b4ecd90c55e54969e4f60029adacae2cf33adfef1401f5bf68b53dfc0  ./docs/review-rework.md
 a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
 a0284f5ba36d983fa584e974fa3d78a745842191c97948fb7dade28b0e24e13e  ./docs/rule-subtraction-result.md
