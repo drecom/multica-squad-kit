@@ -3331,7 +3331,7 @@ SQUADCLICOMMENTLEAFPY
 #   read_range: 手で書く依頼の読む範囲の行が、種類に合う定数と同じか。標準入力は {body, qa, ranges}。squad_cli_read_range_check が使う。
 #   scope: 依頼の読む範囲の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。標準入力は {comments, leaders, ranges}。squad_cli_scope が使う。
 #   notice <スクワッドの ID> <候補の ID>...: 読めない候補ごとの知らせ済みと、信頼できる名乗りの ID の列とその作成時刻（ナノ秒）。
-#   check_notice <スクワッドの ID> <知らせの ID>: 知らせを確認し、同じタスクのコメントから読む対象を返す。
+#   check_notice <スクワッドの ID> <知らせの ID>: 知らせを確認し、候補の今の数えない行と保存した結果を、同じタスクのコメントから出し直す。前の形の知らせは解消済みを出す。
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
 import calendar
 import json
@@ -3355,6 +3355,8 @@ READY = "返事がそろいました"
 UNREADABLE_NOTICE = "読めない制御記録:"
 UNREADABLE_NOMINATION = "読めない制御記録の知らせ:"
 UNREADABLE_STOP = "読めない制御記録で止まりました"
+NOTICE_STOP = "数えない行があります"
+NOTICE_LINE = "数えない行:"
 SAVED_RESULT = "保存した結果:"
 UNASSIGNED_RESULT = re.compile(RESULT + r" 未定（読めない依頼 (\S+)）")
 MAX_HOPS = 10
@@ -3745,7 +3747,7 @@ def latest_round():
 
 
 def notice_problems(r):
-    """知らせる対象（round と record）の数えない行。前の形の知らせの確認が使う。"""
+    """知らせる対象（round と record）の数えない行。check_notice が、知らせの候補の今の行を出すのに使う。"""
     return [entry for entry in uncounted_list(r) if entry["kind"] != "info"]
 
 
@@ -3771,7 +3773,8 @@ def results_by_execution():
 
 
 def read_notice(i, squad_id, results):
-    """知らせ済みの判定と notice が共通で使う。((候補の ID, 結果の ID), 理由)。"""
+    """知らせ済みの判定と notice が共通で使う。((候補の ID, 結果の ID)、前の形なら (None, None)), 理由)。
+    条件は docs/comment-line-reading.md の「入力と信頼の表」の前の知らせの 6 つ。前の形の知らせは、1・2 と 1 行目だけを見て解消済みに当てる。"""
     if i not in parsed:
         return None, "知らせが同じタスクのコメントにない"
     if not report_author(i):
@@ -3779,34 +3782,30 @@ def read_notice(i, squad_id, results):
     info = parsed[i]
     if is_result(i):
         return None, "返事の回: の行がある"
-    headline = re.fullmatch(
-        r"\[@[^\]\n]*\]\(mention://squad/" + re.escape(squad_id) + r"\) "
-        + UNREADABLE_STOP + r"（(\S+) [0-9]+ 行目: .+）。", info["first_line"]
-    )
+    mention = r"\[@[^\]\n]*\]\(mention://squad/" + re.escape(squad_id) + r"\) "
+    if re.match(mention + UNREADABLE_STOP, info["first_line"]):
+        return (None, None), ""
+    headline = re.match(mention + NOTICE_STOP, info["first_line"])
     if not headline:
-        return None, "1 行目が知らせるスクワッドと止まった理由の形でない"
-    ids = [line for line in info["placed"] if line.startswith(UNREADABLE_NOTICE)]
-    saved_ids = [line for line in info["placed"] if line.startswith(SAVED_RESULT)]
-    if len(ids) != 1 or len(saved_ids) != 1:
-        return None, "読めない制御記録: と保存した結果: の行が列 0 に 1 つずつない"
-    record = re.fullmatch(UNREADABLE_NOTICE + r" (\S+) [0-9]+ 行目: .+", ids[0])
-    saved = re.fullmatch(SAVED_RESULT + r" (\S+)", saved_ids[0])
-    if not record or record.group(1) != headline.group(1):
-        return None, "読めない制御記録: の ID が 1 行目と合わない"
-    cand = record.group(1)
+        return None, "1 行目が知らせるスクワッドと数えない行があることの形でない"
+    lines = [line for line in info["placed"] if line.startswith(NOTICE_LINE)]
+    saved_lines = [line for line in info["placed"] if line.startswith(SAVED_RESULT)]
+    if not lines or len(saved_lines) != 1:
+        return None, "数えない行: の行が 1 つ以上と保存した結果: の行が 1 つ、列 0 にない"
+    targets = {m.group(1) if m else None for m in (re.fullmatch(NOTICE_LINE + r" (\S+) [0-9]+ 行目: .+", line) for line in lines)}
+    saved = re.fullmatch(SAVED_RESULT + r" (\S+)", saved_lines[0])
+    if len(targets) != 1 or None in targets or not saved:
+        return None, "数えない行: の行が同じ候補を指す形でない"
+    cand = targets.pop()
     candidate_exists = cand in parsed
     if candidate_exists and pos[cand] >= pos[i]:
         return None, "候補が知らせより前に書かれていない"
     execution_results = results.get(info["source_task_id"], [])
-    if not saved or execution_results != [saved.group(1)]:
+    if execution_results != [saved.group(1)]:
         return None, "保存した結果を実行に結び付けられない"
-    result = execution_results[0]
-    if not is_own_result(result, i, cand if candidate_exists else None):
+    if not is_own_result(saved.group(1), i, None):
         return None, "保存した結果: の作者か時刻が知らせの条件に合わない"
-    # 一覧から消えた候補の時刻は比べず、検証した結果か返信先に跡があるかを見る。
-    if not candidate_exists and cand not in (unassigned_result(result), info["parent_id"], parsed[result]["parent_id"]):
-        return None, "候補がない"
-    return (cand, result), ""
+    return (cand, saved.group(1)), ""
 
 
 if mode == "analyze":
@@ -3982,7 +3981,7 @@ elif mode == "notice":
     results = results_by_execution()
     notified = set()
     for j in sequence:
-        if UNREADABLE_STOP in parsed[j]["first_line"]:
+        if NOTICE_STOP in parsed[j]["first_line"]:
             record, _ = read_notice(j, squad_id, results)
             if record and record[0] in parsed:
                 notified.add(record[0])
@@ -4007,19 +4006,14 @@ elif mode == "check_notice":
         print(f"知らせ: 確認できない（{reason}）")
         sys.exit(3)
     cand, saved = record
-    problem = next((p for p in notice_problems(latest_round()) if p["id"] == cand), None)
-    if problem is None:
+    lines = [p for p in notice_problems(latest_round()) if p["id"] == cand] if cand else []
+    if not lines:
         print("知らせ: 解消済み")
         sys.exit(0)
     print("知らせ: 確認した")
-    print(f"{UNREADABLE_NOTICE} {problem['id']} {problem['line']} 行目: {problem['reason']}")
+    for problem in lines:
+        print(f"{NOTICE_LINE} {problem['id']} {problem['line']} 行目: {problem['reason']}")
     print(f"{SAVED_RESULT} {saved}")
-    others = [
-        i for i in sorted(sequence, key=time_and_id)
-        if i != saved and pos[i] > pos[cand] and parsed[i]["agent"] and unassigned_result(i) == cand
-    ]
-    if others:
-        print("ほかの保存した結果: " + " ".join(others))
 else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
