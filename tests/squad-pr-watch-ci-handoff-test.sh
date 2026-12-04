@@ -71,6 +71,31 @@ for fixture in old-run other-author no-mention new-run other-squad old-report-na
 done
 echo 'PASS 引き継ぎの対応: 別の run・別の作者・別のスクワッド・途中の記録・前の行名のレビュー報告では作業中の保留を解除しない'
 
+# 引き継ぎの欄が使える値でない（欠けた・null・空文字列・空白だけの）ときは、どの run とも結び付けない。
+# run が動いている間は保留し、終わったあとは保留しない。run の ID と欄の両方が空文字列でも結び付けない。
+for shape in absent null empty blank empty-both; do
+	for status in running completed; do
+		reset_fixture
+		run_id=fixer-run
+		[[ $shape == empty-both ]] && run_id=''
+		fixture issue-runs direct | jq --arg id "$run_id" --arg status "$status" '. as $base | [$base + {"id": $id, "agent_id": "fixer", "status": $status}]' >"$test_dir/runs.json"
+		jq --slurpfile base "$test_dir/comment-prototype.json" -n --arg shape "$shape" '[$base[0] + {author_type: "agent", author_id: "fixer",
+			source_task_id: "fixer-run", content: "[@demo-orchestrator-test](mention://agent/orchestrator) 引き継ぎます"}]
+			| if $shape == "absent" then del(.[0].source_task_id)
+			  elif $shape == "null" then .[0].source_task_id = null
+			  elif ($shape == "empty" or $shape == "empty-both") then .[0].source_task_id = ""
+			  else .[0].source_task_id = "  " end' >"$test_dir/comments.json"
+		if [[ $status == running ]]; then
+			check_ci $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）'
+			[[ ! -s $test_dir/posted.jsonl ]]
+		else
+			check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
+			assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\n"))' "$test_dir/posted.jsonl"
+		fi
+	done
+done
+echo 'PASS 引き継ぎの欄: 欠けた・null・空文字列・空白だけの欄は run と結び付けず、動いている間は保留し、終わったあとは保留しない'
+
 # 古い head の取得記録では、今の head の失敗を抑止しない。
 reset_fixture
 hold_fixture

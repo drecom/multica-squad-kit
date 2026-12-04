@@ -311,3 +311,14 @@ reset_calls
 build_comments $both decide:orch:d1:100 >"$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 返事を待つ役でない役の決める記録を、15 分の判定に使わない'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ判定になる。
+reset_calls
+build_comments $both decide:a:d1:90 >"$test_dir/comments.json"
+jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
+with_field=$(REVIEW_WAIT_TEST_NOW=$((now + 870)) bash "$script" status test-issue)
+jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status "$with_field"
+[[ $with_field == '返事の待ち: 返事がそろっていて、まだ次へ回していない' ]] || { printf '欄のあるときの出力が想定と違う: %s\n' "$with_field" >&2; exit 1; }
+echo 'PASS status: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定を返す'

@@ -258,9 +258,16 @@ else:
     result = read('issue-get', 'task')
     assert result.returncode == 19 and result.stdout == ''
     assert read('unknown-reading').returncode == 1
+    # 更新の途中で古いバージョンの呼び出し元が使う旧名は、issue-comments と同じ約束で読む（欄のないコメントでも止まらない）。
+    (work / 'command-fail').unlink(missing_ok=True)
+    (work / 'response.json').write_text(json.dumps([{'id': 'c1', 'author_type': 'agent', 'author_id': 'a1', 'content': 'x', 'created_at': '2026-12-01T00:00:00Z', 'parent_id': None}]))
+    by_name = read('issue-comments', 'task')
+    by_old_name = read('issue-comments-for-notice', 'task')
+    assert by_name.returncode == 0 and by_old_name.returncode == 0, (by_name.stderr, by_old_name.stderr)
+    assert by_name.stdout == by_old_name.stdout and by_name.stdout != '', (by_name.stdout, by_old_name.stdout)
     print('PASS CLI: 引数・バージョン・正常な省略・JSON の出力指定・失敗の伝播')
 
-    (work / 'command-fail').unlink()
+    (work / 'command-fail').unlink(missing_ok=True)
     (work / 'version-fail').unlink()
     # issue-list は、マークと offset を位置引数で受け、約束の固定の引数（--limit 100・--sort created_at --direction asc・--output json）で読む。
     (work / 'response.json').write_text(json.dumps(json.loads((fixtures / 'issue-list.json').read_text())[0]))

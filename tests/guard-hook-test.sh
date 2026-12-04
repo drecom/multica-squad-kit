@@ -671,6 +671,11 @@ expect_count s1 1
 # 別の実行が書いたコメントは数えない
 set_comments '[{"source_task_id":"other-run","created_at":"2026-11-26T09:05:00Z"},{"created_at":"2026-11-26T09:05:00Z"}]'
 expect_stop_block '別の実行のコメント' "$input"
+# 欄が null・空文字列・空白だけのコメントも、欄のないコメントと同じに、自分の実行のコメントと数えない
+for value in null '""' '"  "'; do
+	set_comments '[{"source_task_id":'"$value"',"created_at":"2026-11-26T09:05:00Z"}]'
+	expect_stop_block "欄が使えない値のコメント（${value}）" "$input"
+done
 # 始めの時刻より前、同じ時刻、読めない時刻のコメントは数えない
 set_comments '[{"source_task_id":"run-1","created_at":"2026-11-26T08:59:59Z"},{"source_task_id":"run-1","created_at":"2026-11-26T09:00:00.000Z"},{"source_task_id":"run-1","created_at":"yesterday"},{"source_task_id":"run-1"}]'
 expect_stop_block '数えないコメント' "$input"
