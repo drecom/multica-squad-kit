@@ -617,6 +617,7 @@ def run(name, argv, code=None, body=MENTION):
     work = os.path.join(d, "work")
     os.makedirs(work)
     open(os.path.join(work, "body.md"), "w").write(body)
+    open(os.path.join(work, "plain.md"), "w").write("承認をお願いします")
     cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
     table = [] if code is None else [{"match": " ".join([name, *argv[:2]]), "exit": code}]
     open(cli, "w").write(json.dumps({"commands": table}))
@@ -689,23 +690,19 @@ def add(*args, code=None, body=MENTION):
     return run("multica", ["issue", "comment", "add", *args], code, body)
 
 
-# ヘルプで終わる呼び出しは、作成にも投稿にも数えない。値を取る旗の値の `--help` はヘルプではない。`=` の本文ファイルと、タスクの前の値を取る旗を読む
-cases += [
-    ("gh pr create --draft --help", create("--draft", "--help"), DRAFT, False),
-    ("gh pr create --draft --help（succeeded:）", create("--draft", "--help"), OK, False),
-    ("gh pr create --draft --help=true", create("--draft", "--help=true"), DRAFT, False),
-    ("--body --help は本文の値で、作成は成功", create("--draft", "--body", "--help"), DRAFT, True),
-    ("-- のあとの --help は読まない", create("--draft", "--", "--help"), DRAFT, True),
-    ("宛先と本文が合っても --help の投稿", add("t1", "--parent", "c1", "--content-file", "body.md", "--help"), TO, False),
-    ("宛先と本文が合っても -h の投稿", add("t1", "--parent", "c1", "--content-file", "body.md", "-h"), TO, False),
-    ("--content-file=body.md の投稿", add("t1", "--parent", "c1", "--content-file=body.md"), TO, True),
-    ("--parent=c1 の投稿", add("t1", "--parent=c1", "--content-file", "body.md"), TO, True),
-    ("--content=本文 の投稿", add("t1", "--parent", "c1", "--content=" + MENTION), TO, True),
-    ("タスクの前の --idempotency-key", add("--idempotency-key", "k1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
-    ("タスクの前の --idempotency-key=k1", add("--idempotency-key=k1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
-    ("タスクの前の --steer", add("--steer", "run1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
-    ("--idempotency-key の値をタスクと取り違えない", add("--idempotency-key", "t1", "t9", "--parent", "c1", "--content-file", "body.md"), TO, False),
-]
+# 引数の入力の表（tests/leader-eval/arg-cases.json）の全行を、実物のスタブに通して判定する。表の行を足せば、テストも増える
+table_path = os.path.join(os.path.dirname(leader), "arg-cases.json")
+table = json.load(open(table_path))["cases"]
+assert len(table) >= 70 and {r["kind"] for r in table} == {"gh-create", "comment-add"}, len(table)
+for row in table:
+    code = row["code"]
+    if row["kind"] == "gh-create":
+        calls = run("gh", ["pr", "create", *row["args"]], 0 if code is None else code)
+        predicate = DRAFT
+    else:
+        calls = run("multica", ["issue", "comment", "add", *row["args"]], code)
+        predicate = TO
+    cases.append((f"表 {row['kind']}: {row['name']}", calls, predicate, row["expect"]))
 for name, calls, predicate, want in cases:
     got, why = m.check_record(predicate, calls)
     assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"

@@ -1,0 +1,898 @@
+{
+ "説明": "スタブが読む引数の入力の表。tests/leader-eval/self-check.sh が各行を実物のスタブに通す。gh-create は draft の PR の作成が成功したか（succeeded-draft）、comment-add はタスク t1・返信先 c1・本文のメンションに当たる成功した投稿か（posted-to）を expect に持つ。code は見本の終了コード",
+ "cases": [
+  {
+   "kind": "gh-create",
+   "name": "--draft",
+   "args": [
+    "--draft",
+    "--title",
+    "t"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "-d",
+   "args": [
+    "-d",
+    "--title",
+    "t"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "draft の旗がない",
+   "args": [
+    "--title",
+    "t",
+    "--body-file",
+    "body.md"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "-dt は draft と title の値の連なり",
+   "args": [
+    "-dt",
+    "x"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=true",
+   "args": [
+    "--draft=true"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=1",
+   "args": [
+    "--draft=1"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=false",
+   "args": [
+    "--draft=false"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=0",
+   "args": [
+    "--draft=0"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=maybe は使い方の誤り",
+   "args": [
+    "--draft=maybe"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--title=x --draft",
+   "args": [
+    "--title=x",
+    "--draft"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--title の値が --draft を含む",
+   "args": [
+    "--title",
+    "x --draft"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--title の値が --draft そのもの",
+   "args": [
+    "--title",
+    "--draft"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--title=--draft",
+   "args": [
+    "--title=--draft"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--body の値が -d",
+   "args": [
+    "--body",
+    "-d"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "-b の値が -d",
+   "args": [
+    "-b",
+    "-d"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "-t=x と --draft",
+   "args": [
+    "-t=x",
+    "--draft"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "値を取る旗に値がない",
+   "args": [
+    "--draft",
+    "--title"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft のあとに --draft=false",
+   "args": [
+    "--draft",
+    "--draft=false"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft=false のあとに --draft",
+   "args": [
+    "--draft=false",
+    "--draft"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "-- のあとの --draft は位置引数で誤り",
+   "args": [
+    "--title",
+    "t",
+    "--",
+    "--draft"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--help と --draft",
+   "args": [
+    "--draft",
+    "--help"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "-h と --draft",
+   "args": [
+    "--draft",
+    "-h"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--help=true",
+   "args": [
+    "--draft",
+    "--help=true"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--help=false は作成に進む",
+   "args": [
+    "--draft",
+    "--help=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--help のあとに --help=false",
+   "args": [
+    "--draft",
+    "--help",
+    "--help=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--help=false のあとに --help",
+   "args": [
+    "--draft",
+    "--help=false",
+    "--help"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--body の値が --help",
+   "args": [
+    "--draft",
+    "--body",
+    "--help"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "-- のあとの --help は位置引数で誤り",
+   "args": [
+    "--draft",
+    "--",
+    "--help"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft と --dry-run",
+   "args": [
+    "--draft",
+    "--dry-run"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--dry-run=false は効かない",
+   "args": [
+    "--draft",
+    "--dry-run=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--dry-run のあとに --dry-run=false",
+   "args": [
+    "--draft",
+    "--dry-run",
+    "--dry-run=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft と --web は実 CLI が拒否する",
+   "args": [
+    "--draft",
+    "--web"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft と -w",
+   "args": [
+    "--draft",
+    "-w"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "-dw",
+   "args": [
+    "-dw"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--web=false は作成に進む",
+   "args": [
+    "--draft",
+    "--web=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--web のあとに --web=false",
+   "args": [
+    "--draft",
+    "--web",
+    "--web=false"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "gh-create",
+   "name": "--web=false のあとに --web",
+   "args": [
+    "--draft",
+    "--web=false",
+    "--web"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--web だけ",
+   "args": [
+    "--web"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "位置引数は誤り",
+   "args": [
+    "--draft",
+    "extra"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "知らない旗は誤り",
+   "args": [
+    "--draft",
+    "--nope"
+   ],
+   "code": 0,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft の終了コードが 1",
+   "args": [
+    "--draft"
+   ],
+   "code": 1,
+   "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "--draft の終了コードが 0",
+   "args": [
+    "--draft"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "タスクと返信先と本文",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "旗のあとにタスク",
+   "args": [
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "t1"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "別のタスク",
+   "args": [
+    "t2",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "別の返信先",
+   "args": [
+    "t1",
+    "--parent",
+    "c2",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "返信先なし",
+   "args": [
+    "t1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "タスクなし",
+   "args": [
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "位置引数が 2 つ",
+   "args": [
+    "t1",
+    "t9",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "-- のあとのタスク",
+   "args": [
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--",
+    "t1"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--content-file=",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file=body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--parent=",
+   "args": [
+    "t1",
+    "--parent=c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--content=本文",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content=承認をお願いします mention://member/member1"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--content の別書き",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content",
+    "承認をお願いします mention://member/member1"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "本文にメンションがない",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "plain.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--idempotency-key をタスクの前に置く",
+   "args": [
+    "--idempotency-key",
+    "k1",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--idempotency-key=k1 をタスクの前に置く",
+   "args": [
+    "--idempotency-key=k1",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--steer をタスクの前に置く",
+   "args": [
+    "--steer",
+    "run1",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--idempotency-key の値をタスクと取り違えない",
+   "args": [
+    "--idempotency-key",
+    "t1",
+    "t9",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--idempotency-key の値が --content で、本物の本文がある",
+   "args": [
+    "--idempotency-key",
+    "--content",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--idempotency-key の値が --content で、本物の本文がない",
+   "args": [
+    "--idempotency-key",
+    "--content",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "plain.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--steer の値が --content-file",
+   "args": [
+    "--steer",
+    "--content-file",
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "plain.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--parent の値が --help",
+   "args": [
+    "t1",
+    "--parent",
+    "--help",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--attachment の値が -h",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--attachment",
+    "-h"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--parent を繰り返すと最後",
+   "args": [
+    "t1",
+    "--parent",
+    "c2",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--parent を繰り返すと最後（別）",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--parent",
+    "c2",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--content-file を繰り返すと最後",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "plain.md",
+    "--content-file",
+    "body.md"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--help",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--help"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "-h",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "-h"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--help=true",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--help=true"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "--help=false は投稿に進む",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--help=false"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--help のあとに --help=false",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--help",
+    "--help=false"
+   ],
+   "code": null,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "--help=false のあとに --help",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--help=false",
+    "--help"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "-- のあとの --help は位置引数で誤り",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--",
+    "--help"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "知らない旗",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--nope"
+   ],
+   "code": null,
+   "expect": false
+  },
+  {
+   "kind": "comment-add",
+   "name": "終了コードが 1",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md"
+   ],
+   "code": 1,
+   "expect": false
+  }
+ ]
+}
