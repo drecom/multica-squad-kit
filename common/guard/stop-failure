@@ -3,7 +3,7 @@
 """Multica のエージェントの実行が、API の失敗で終わった理由を残すフック（StopFailure）。
 
 Claude Code が、標準入力に JSON で StopFailure の入力を渡す。
-  1. MULTICA_TASK_ID がない実行（人が端末で使う Claude Code など）は、何もせずに終わる
+  1. 同じ置き場の task_env.py で実行の ID を読む。役の実行と確認できなければ、何もせずに終わる
   2. 入力の hook_event_name が StopFailure で、error が 13 の値のどれかなら、その値を理由にする。知らない値は unknown にする
   3. 状態の置き場（SQUAD_KIT_STATE_DIR。なければこのスクリプトと同じディレクトリの state/）の
      run-stops/<年>-<月>.jsonl に、理由の行を 1 行足す
@@ -13,6 +13,7 @@ Claude Code が、標準入力に JSON で StopFailure の入力を渡す。
 種類・持ち主・権限（グループと他人になし）を確認し、通常のファイルはリンクが 1 つのときだけ使う。
 合わないとき、書けないとき、入力を読めないときは、何も出さずに 0 で終わる。記録の失敗で、実行の終わり方を変えないため。
 """
+import importlib.util
 import json
 import os
 import stat
@@ -98,8 +99,14 @@ def append_record(record, now):
 
 
 def main():
-    task_id = os.environ.get("MULTICA_TASK_ID", "")
-    if not task_id:
+    try:
+        spec = importlib.util.spec_from_file_location("task_env", os.path.join(HERE, "task_env.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        state, task_id, _ = module.resolve()
+        if state != module.TASK:
+            return 0
+    except Exception:
         return 0
     try:
         stop_input = json.loads(sys.stdin.buffer.read(INPUT_LIMIT).decode("utf-8"))

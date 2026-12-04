@@ -4,13 +4,13 @@
 
 手数の上限で終わった実行を SessionEnd のフックが見分けるとき、今回の実行で足された行だけを見るために使う
 （設計は docs/agent-run-stops.md「SessionEnd での手数の上限の見分け」）。Claude Code が、標準入力に JSON で入力を渡す。
-  1. MULTICA_TASK_ID がない実行（人が端末で使う Claude Code など）は、何もせずに終わる
+  1. 同じ置き場の task_env.py で実行の ID を読む。役の実行と確認できなければ、何もせずに終わる
   2. 入力の hook_event_name が SessionStart かを見る。source が compact なら、作業を続けさせ、報告のときに返し方に従わせる文を JSON で出し、記録は書かない
   3. 記録を書くときは、session_id が UUID の形かを見る
   4. transcript_path の実体が、CLAUDE_CONFIG_DIR の projects の下にあり、名前が <session_id>.jsonl の通常のファイルかを見る
      （ファイルがまだないときは、長さを 0 とする）
   5. 状態の置き場（SQUAD_KIT_STATE_DIR。なければこのスクリプトと同じディレクトリの state/）の
-     run-stops/start/<session_id> に、MULTICA_TASK_ID と、そのときのファイルの長さをバイトの数で、空白で区切った 1 行に書く。
+     run-stops/start/<session_id> に、実行の ID と、そのときのファイルの長さをバイトの数で、空白で区切った 1 行に書く。
      同じディレクトリの一時ファイルに書いてから名前を替え、書きかけを読ませない。7 日より古い始めの長さのファイルは消す
 
 置き場は権限 700、ファイルは 600 にする。状態の置き場とその下は、シンボリックリンクをたどらずに開く。
@@ -18,6 +18,7 @@
 合わないとき、書けないとき、入力を読めないときは、何も出さずに 0 で終わる。
 記録の失敗で、実行の始まり方を変えないため。
 """
+import importlib.util
 import json
 import os
 import re
@@ -174,8 +175,14 @@ def write_start(session_id, task_id, length):
 
 
 def main():
-    task_id = os.environ.get("MULTICA_TASK_ID", "")
-    if not task_id or re.search(r"\s", task_id):
+    try:
+        spec = importlib.util.spec_from_file_location("task_env", os.path.join(HERE, "task_env.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        state, task_id, _ = module.resolve()
+        if state != module.TASK:
+            return 0
+    except Exception:
         return 0
     try:
         start_input = json.loads(sys.stdin.buffer.read(INPUT_LIMIT).decode("utf-8"))
