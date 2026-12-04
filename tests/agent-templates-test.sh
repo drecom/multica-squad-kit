@@ -1208,6 +1208,30 @@ for dir in "$test_dir/"*/; do
 done
 echo 'PASS templates: squad.md の人間を待つところが、要件の合意・マージ・致命的な問題を挙げる'
 
+# 人間を待つところの 4 か所の一覧（squad.md、リーダーの原則、manual.md、セットアップの質問の説明）が、要件の合意・マージ・致命的な問題で一致する。
+awk '/^### 人間を待つところ$/ {inside=1; next} inside && /^### / {exit} inside {print}' "$root/manual.md" >"$test_dir/wait-manual"
+grep -m1 '^1\. \*\*人間が決めるところとガードを越えない\*\*' "$root/docs/leader-principles.md" >"$test_dir/wait-principle"
+sed -n "s/.*question_begin 'スクワッドに入れる人間' '\([^']*\)'.*/\1/p" "$root/lib/questions.sh" >"$test_dir/wait-question"
+[[ -s $test_dir/wait-manual && -s $test_dir/wait-principle && $(wc -l <"$test_dir/wait-question") -eq 1 ]]
+for list in wait-manual wait-principle wait-question; do
+	grep -q '要件の合意' "$test_dir/$list"
+	grep -q 'マージ' "$test_dir/$list"
+	grep -q '致命的な問題' "$test_dir/$list"
+	absent -qE '設計の承認|設計とフェーズの承認を人間' "$test_dir/$list"
+done
+awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/all/squad" >"$test_dir/wait-squad"
+grep -m1 '^1\. \*\*人間が決めるところとガードを越えない\*\*' "$test_dir/all/orchestrator" >"$test_dir/wait-orch"
+grep -m1 '^7\. \*\*再発は最上位の役が診断する\*\*' "$test_dir/all/orchestrator" >>"$test_dir/wait-orch"
+[[ -s $test_dir/wait-squad && $(wc -l <"$test_dir/wait-orch") -eq 2 ]]
+for list in wait-squad wait-orch; do
+	grep -q '要件の合意' "$test_dir/$list"
+	grep -q 'マージ' "$test_dir/$list"
+	grep -q '致命的な問題' "$test_dir/$list"
+	absent -qE '設計の承認|設計とフェーズの承認を人間' "$test_dir/$list"
+done
+grep -qxF "> $(cat "$test_dir/wait-question")" "$root/manual.md"
+echo 'PASS templates: 人間を待つところの 4 か所の一覧が、要件の合意・マージ・致命的な問題で一致する'
+
 # 設計の役が返す記録の行。読む側は、`直したあとの返し先:` と `重要のマーク:` を読む leader-principal.md の手順。
 grep -qF '重要のマーク:' "$test_dir/all/designer"
 echo 'PASS templates: 設計の役の指示が、重要のマークの記録の行を読む'
