@@ -423,3 +423,32 @@ for appear in .zshenv env.sh; do
  done
 done
 echo 'PASS guard-check: 再確認の時点でマークのない起動ファイルが現れると、最初の書き込みの前に止まり、許可も起動ファイルも書き換わらない'
+
+# 書き込みの途中（許可のファイルを書いた直後）で管理外のファイルが現れても、上書きせずに止まり、適用済みの許可と戻し方を示す。
+cat >"$test_dir/driver-midwrite" <<'DRIVER'
+set -euo pipefail
+source_root=$1
+root=$2
+die() { echo "$*" >&2; exit 1; }
+source "$source_root/lib/ui.sh"
+source "$source_root/lib/host.sh"
+eval "orig_$(declare -f host_write)"
+host_write() {
+	local dst=$1
+	orig_host_write "$@"
+	[[ $dst != "$allowed_repos_file" ]] || printf '# appeared\n' >"$project_shell_dir/$APPEAR_FILE"
+}
+prepare_project_host project-a example/one example/two example/third
+DRIVER
+for appear in .zshenv env.sh; do
+ reset_guards
+ shell_dir=$TEMPLATE_AGENT_HOME/template/shell/project-a
+ rm -f "$shell_dir/.zshenv" "$shell_dir/env.sh"
+ printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
+ if APPEAR_FILE=$appear /bin/bash "$test_dir/driver-midwrite" "$root" "$test_dir/package" >"$test_dir/out" 2>"$test_dir/err"; then echo 'unexpected success'; exit 1; fi
+ [[ $(cat "$shell_dir/$appear") == '# appeared' ]]
+ grep -qF 'すでに新しい内容に更新されています' "$test_dir/err"
+ grep -qF 'example/old' "$test_dir/err"
+ [[ -z $(find "$shell_dir" -name '.host.*' -print) ]]
+done
+echo 'PASS guard-check: 書き込みの途中で管理外の起動ファイルが現れると、上書きせずに止まり、適用済みの許可と戻し方を示す'

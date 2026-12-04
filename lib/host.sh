@@ -723,8 +723,28 @@ prepare_project_host() {
 		content=$(cat "$root/common/shell/$file") || die 'シェルのひな形を読めませんでした。'
 		content=${content//"$needle"/"$escaped"}
 		content=${content//"$bin_needle"/"$escaped_bin"}
-		host_write "$project_shell_dir/$file" "$content"
+		host_place_startup "$project_shell_dir/$file" "$content" "$previous"
 	done
+}
+
+# 起動ファイルは、既存のファイルを上書きしない操作で置く。一時ファイルへ書き、先が無いときだけハードリンクで置く。
+# 管理のマークのある古いファイルは、マークを確認して外してから置く。管理外のものが先に現れたら、置かずに止める。
+host_place_startup() {
+	local dst=$1 content=$2 previous=$3 temporary
+	if [[ -f $dst && ! -L $dst ]] && [[ $(cat "$dst") == "$content" ]]; then return; fi
+	temporary=$(mktemp "${dst%/*}/.host.XXXXXX") || die "一時ファイルを作れません: $dst"
+	if ! printf '%s\n' "$content" >"$temporary"; then
+		rm -f -- "$temporary"
+		die "ファイルを書けません: $dst"
+	fi
+	if [[ -f $dst && ! -L $dst ]] && grep -qx '# multica-squad-kit-managed' "$dst"; then
+		rm -f -- "$dst" || { rm -f -- "$temporary"; die "古い管理ファイルを外せません: $dst"; }
+	fi
+	if ! ln -- "$temporary" "$dst" 2>/dev/null; then
+		rm -f -- "$temporary"
+		host_startup_file_error "$dst" "書き込みの途中で現れたため、置いていません。許可のファイル（${allowed_repos_file}）は、すでに新しい内容に更新されています。元に戻すときは、その許可のファイルを前の内容（${previous:-なし}）に書き戻してください。そのまま続けるときは、${dst} を別の名前に移してセットアップを流し直してください。"
+	fi
+	rm -f -- "$temporary"
 }
 
 # 役の gh の認証の分離を確認できないときに止める。変数の名前だけを出し、値は出さない。
