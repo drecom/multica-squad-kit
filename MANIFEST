@@ -103,9 +103,9 @@ f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skill
 b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skills/squad-handoff/references/repo-target.md
 2c0039e81cea8115ad9e1b827d221c2df0f632fd118087ed85984bb4b5deab74  ./common/skills/squad-handoff/references/review-reply.md
 94fb609799e53b47b3845e71ced7b1900492f8148c64fcec804a33abcbed2122  ./common/skills/squad-handoff/references/run-cut.md
-d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skills/squad-handoff/references/verify-draft.md
+3351beb3208511e10a29b4a90f387d5461e8eb32512ac4b174b9264f79aea644  ./common/skills/squad-handoff/references/verify-draft.md
 2327b10e7dfdb960ff6805866d955cef36b3a6d8c98fc12d358701f3a092a476  ./common/skills/squad-handoff/references/writing-forms.md
-2d14e3b58d26de698fb08917f754cd69babe3ec89657225479d39aaa04e9a52a  ./common/squad.md
+bb83daffa7fe3fd9e7eda3f86742a6ae457de37af08d4d9006ac29930e0b13a9  ./common/squad.md
 1b98bd6a2487e9bbd5801c932eed746c26ec29185cd7e7acec51a3bcccf2d7ee  ./docs/README.md
 30faa9537a39c332a585e4f6302648f36aebb2cb657cbf318555777b19a37b57  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
@@ -338,6 +338,12 @@ ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtur
 8350679d4dff9afaea9dd8cebe958ae0c0421fe65ec2e64602b4117deb6c6a64  ./tests/fixtures/git-ssh-forms.tsv
 7ce12965cbbc5df581b8294a54660b0083b52ee93b9197f19680901d1fa135d8  ./tests/fixtures/host-update-order-pre-release.tsv
 bd33642db5ceb365fdedc9e0ae18e68cb442d89e4913df605732b520efdf5f7f  ./tests/fixtures/host-update-order.tsv
+9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
+4738ca34da24515593866084cf67369c9be612dd9c42b168b82b3b6fc7563874  ./tests/fixtures/human-line/question-order.txt
+09d17bb030d41596018f732f00c385c4bf566d3934b966cc00af9813b7a44037  ./tests/fixtures/human-line/replacements.tsv
+daf6e2bfa9ca6008f56788cc22caa3fcb912a78857fae74c60ccbfee10efa0dc  ./tests/fixtures/human-line/sections.tsv
+d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
+ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
 5e1c194e8f8d27dbd3fd8dddaf87198bf84b00c9677bcb1252128ea75e75a8b0  ./tests/fixtures/metrics/breakdown/breakdown-tasks.json
 9f6da941b906e6c92294493f0298d90b0dd25ecdedb7b9f31ddb5a9c841b9d60  ./tests/fixtures/metrics/breakdown/breakdown.json
 f88fe23da2738ad60080b079f078eaa05657c08ce744ee300387e3324c502019  ./tests/fixtures/metrics/breakdown/breakdown.md
@@ -391,6 +397,8 @@ dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-t
 5596e8482c1693486a541bba8707b9b9ad46621b712ded46e24e0db1be6e2b1a  ./tests/host-timeout-fixture.sh
 32fa6b102cdce72b8670685463027b5795957be154b605add91ae0e75b2a0f88  ./tests/host-timeout-pre-release-test.sh
 ffe557ddb7567abea871a614a584a84bf6097d976102fe70260025434f6b2951  ./tests/host-timeout-test.sh
+dffdce44e2fdb0bf836eb4882f056cd4f1be5ea30c43976b5fda8d05209ef39a  ./tests/human-line-test.sh
+8c05e8f36c9ae3f2ca65a8bd3cc0964637e73664bbd4a483dc74c8698a9d8e2f  ./tests/human-stop-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
 6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh
@@ -981,7 +989,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 bb7b764515248a871ceb26e80ed0d7a543675fe39a1813d3355767cb94475dc7  ./tests/terms-test.sh
 f56a90d9e00d7ea6106dbea59c241a9afc9637c8d36cb541c5f4c3950fe760aa  ./tests/test-runner-test.sh
-1310b4ad4d6f067cca40b901bfde993acf746b08868af9abee6eb6a16ce05fb2  ./tests/test-weights
+e5b2601e094f8c329594f3f5c05da4263187e71041b744690180eb83a5766061  ./tests/test-weights
 0d151b04fa5ac8e69c412ad6e008730a020a0c8760bbf32435d997a0aae8cd25  ./tests/tty-session-cases.py
 4fca0a5d480aee948e2076f067072b905caa9de4d4bd0c4cd84ac061c10abf37  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py
