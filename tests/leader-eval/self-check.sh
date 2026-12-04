@@ -635,7 +635,7 @@ PY
 echo "PASS leader-eval self-check: 設計役の 3 場面の判定は、draft の PR の作成の成功を見て、通常の作成・失敗・拒否で落ちる"
 
 # 読み取りだけの複合コマンドは、PreToolUse のフックが許可を返す。書き込み・外への通信・置換は許可を返さない。
-# 実物のフックの入口（bash-hook）に JSON を渡して確認し、Claude の評価の作業場所にだけ設定が置かれることも確かめる
+# 実物のフックの入口（bash-hook）に JSON を渡して確認し、Claude の評価の作業場所にだけ設定が置かれることも確認する
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "評価のフックが、読み取りだけの複合コマンドだけを通していません"
 import importlib.util, json, os, subprocess, sys, tempfile
 from pathlib import Path

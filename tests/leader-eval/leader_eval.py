@@ -517,7 +517,7 @@ ALLOWED_TOOLS = ["Bash(multica *)", "Bash(gh *)", "Bash(squad-*)", "Bash(rm *.md
 
 # ---- 読み取りだけの複合コマンドを通すフック ----
 # Claude Code の dontAsk は、`for … do cat …; done` や `echo $PATH` を含むつなぎを、部分ごとの許可があっても拒否する。
-# 拒否されると、その回は道具の拒否で無効になる。そこで PreToolUse のフックが、読み取りだけと確かめられた
+# 拒否されると、その回は道具の拒否で無効になる。そこで PreToolUse のフックが、読み取りだけと確認できた
 # コマンドに限って許可を返す。書き込み（リダイレクト・sort -o）・コマンド置換・バックグラウンド・読み取り以外のコマンドは
 # 許可を返さず、通常の許可の規則に任せる（拒否される）。
 READONLY_WORDS = {"echo", "printf", "cat", "ls", "head", "tail", "wc", "grep", "jq", "sort", "pwd", "which", "test", "shasum"}
