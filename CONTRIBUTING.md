@@ -478,7 +478,7 @@ flowchart TD
 
 発行済みのタグは動かさない。修正は新しいタグで配る。
 
-### 版の決め方と知らせ
+### バージョンの決め方と知らせ
 
 バージョンの番号は、導入済みのプロジェクトで役の判断・手順・登録が変わるか、導入する人が流し直し以外の作業を求められるかで決める。含める範囲は、公開の時点の `origin/main` の先頭までで、SHA で固定しない。変更の知らせは、バージョンを上げる PR で、`CHANGELOG.md` のそのバージョンの節にそろえる。
 
@@ -688,7 +688,7 @@ gh api repos/drecom/multica-squad-kit/automated-security-fixes --jq '.enabled'
 
 あわせて、Insights → Dependency graph → Dependabot に `.github/dependabot.yml` の `github-actions` が並び、最後の確認の時刻にエラーがないことを見る。
 
-SHA で固定したアクションには、Dependabot の警告もセキュリティの更新も出ない。原本には、固定したアクションと、画像を描くための Pillow の依存がある。Dependabot の対象はアクションだけなので、警告の一覧は 0 件のままでよい。固定したアクションの脆弱性は、`Scan` の `action-advisories` が見つける（[Actions の守りの検出を確かめる](#actions-の守りの検出を確かめる)）。
+SHA で固定したアクションには、Dependabot の警告もセキュリティの更新も出ない。原本には、固定したアクションと、画像を描くための Pillow の依存がある。Dependabot の対象はアクションだけなので、警告の一覧は 0 件のままでよい。固定したアクションの脆弱性は、`Scan` の `action-advisories` が見つける（[Actions の守りの検出を確認する](#actions-の守りの検出を確認する)）。
 
 依存を足すか外す PR では、[依存の監査](#依存の監査)の対象（`tests/audit-targets.tsv`）と手順も直す。
 
@@ -710,9 +710,9 @@ gh api 'repos/drecom/multica-squad-kit/code-scanning/analyses?ref=refs/heads/mai
 gh run list --repo drecom/multica-squad-kit --workflow scan.yml --event schedule --limit 1 --json event,conclusion --jq '.[] | [.event, .conclusion] | @tsv'
 ```
 
-検出が動くことは、[Actions の守りの検出を確かめる](#actions-の守りの検出を確かめる)で確認する。
+検出が動くことは、[Actions の守りの検出を確認する](#actions-の守りの検出を確認する)で確認する。
 
-### Actions の守りの検出を確かめる
+### Actions の守りの検出を確認する
 
 SHA で固定したアクションは、Dependabot の警告の対象にならない。警告を作るのは、セマンティック バージョニングで参照するアクションだけだからである。そこで、`Scan` の `action-advisories` が、`# vX.Y.Z` の注記をバージョンとして使い、GitHub Advisory Database を引く。
 

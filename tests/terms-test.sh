@@ -48,14 +48,6 @@ allow '文の区切りの段落、普段の使い方、一段下げる、深さ�
 allow 'GitHub の issue と sub-issue と `issue` と https://github.com/example/example/issues/1 は残す。\n'
 allow 'After PRs merge, move the issue to Done と、`multica issue get` と、multica issue get の実行。\n'
 allow '設計の@HAN@を出す。\n'
-allow '### @HAN@の決め方と知らせ\n'
-allow '### Actions の守りの検出を@KAKU@る\n[検出を見る](#actions-の守りの検出を@KAKU@る)へ。\n'
-echo 'PASS terms: 設計が決めた見出しの行と、その見出しへのリンクは止めない'
-
-deny '### @HAN@の決め方と知らせ\n配る@HAN@を決める。\n' 2 '「@HAN@」は「バージョン」にする'
-deny '### Actions の守りの検出を@KAKU@る\n動作を@KAKU@る。\n' 2 '「@KAKU@」は確認にする（文に合わなければ検証か照合）'
-echo 'PASS terms: 見出しと同じ行以外の置き換える語は止める'
-
 echo 'PASS terms: 残す語（文の区切り・ふだん・一つ下・入れ子の深さ・GitHub の issue・sub-issue・コード・URL・外から受け取る値・設計の識別の値）は止めない'
 
 deny '配る@HAN@を決める。\n' 1 '「@HAN@」は「バージョン」にする'

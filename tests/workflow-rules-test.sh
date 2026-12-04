@@ -300,3 +300,33 @@ else:
     raise AssertionError('追加した .yaml の固定していない uses を通した')
 print('PASS workflow-rules: 理由のある認証の例外を通し、決まりを破る写しを拒む')
 PY
+
+# 保護の限りの 1 文が、手順書の「main と Actions の保護」にそのままあることを確認する。
+python3 -I - "$root/CONTRIBUTING.md" <<'PY'
+import sys
+from pathlib import Path
+
+sentence = '> この保護は、管理者の権限を持つエージェントなら ruleset ごと外せるので、誤った push と、外からの指示による直接の push を止めるだけである。'
+heading = '### main と Actions の保護'
+
+
+def protection_section(lines):
+    """Return the lines under the heading up to the next heading of the same or a higher level."""
+    if heading not in lines:
+        return []
+    result = []
+    for line in lines[lines.index(heading) + 1:]:
+        if line.startswith('## ') or line.startswith('### '):
+            break
+        result.append(line)
+    return result
+
+
+lines = Path(sys.argv[1]).read_text(encoding='utf-8').splitlines()
+if sentence not in protection_section(lines):
+    raise AssertionError('CONTRIBUTING.md の「main と Actions の保護」に、保護の限りの 1 文がない')
+without = [line for line in lines if line != sentence]
+if sentence in protection_section(without):
+    raise AssertionError('1 文を消した写しでも、保護の限りの確認を通した')
+print('PASS workflow-rules: 保護の限りの 1 文が「main と Actions の保護」にあり、消すと確認が落ちる')
+PY
