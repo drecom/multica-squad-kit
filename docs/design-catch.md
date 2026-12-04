@@ -340,8 +340,9 @@ ux-reviewer に頼むかは、リーダーが設計の差分を読んで決め�
 | `common/skills/squad-handoff/references/leader-principal-final.md` | 「security-reviewer への依頼」と「2 つの役の結果の扱い」を、設計の見直しについて[結果の扱い](#結果の扱い)の形にする。最終レビューの `設計への指摘: あり` を ❌ に限る |
 | `common/skills/squad-handoff/references/leader-request.md` | 設計の役がない構成の設計の見直しで、共通 2 のときだけ security-reviewer に頼むと読める文を、`leader-principal-design.md` の重要のタスクの設計の見直しの役に従う文にする |
 | `common/skills/squad-handoff/references/leader-review-stuck.md` | 止まる理由の表の `設計への指摘: あり` の行を ❌ に限り、⚠️ のまとめの行を足す。[リーダーが回す依頼](#リーダーが回す依頼)と[設計の役の返し方](#設計の役の返し方)の扱いを書く |
-| `common/monitor/squad-review-next` | [decide の読み分け](#decide-の読み分け)と[マージの依頼の前のまとめ](#マージの依頼の前のまとめ)のとおりに直す |
+| `common/monitor/squad-review-next` | [decide の読み分け](#decide-の読み分け)と[マージの依頼の前のまとめ](#マージの依頼の前のまとめ)のとおりに直す。止めないのは ⚠️ の `あり` だけで、✅ など ⚠️ 以外のマークの `あり` は今のとおり止める |
 | `tests/` の関係するテスト | 下の[テスト](#テスト)のとおり足す |
+| `tests/leader-eval/scenes/add-28`、`add-29`、`add-30` の `scene.md` と `cli.json` | 最終レビューが ⚠️ で `あり` の場面の止まる理由を、マージの前のまとめの理由にそろえる。リーダーが置く `依頼` と `済み` の行も、[リーダーが回す依頼](#リーダーが回す依頼)のとおりにする |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 共通スキルの今ある行を変えるので、前の行と後の行と理由を記録する |
 | `tests/agent-templates-test.sh` | 展開した設計の役の指示の大きさの上限を、12KB から最上位の役と同じ 16KB（16,384 バイト）にする。ほかの役は 12KB のまま |
 | `docs/reread-followups.md` | 「フェーズの一覧と実装の一覧」の、設計の役の指示の上限を 12KB とする文を 16KB に合わせる |
