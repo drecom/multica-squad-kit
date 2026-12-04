@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# multica-squad-kit-managed
+# Multica へ送る本文と添付に、親をたどる記法があれば送信前に止める。
+set -euo pipefail
+
+deny() {
+	printf 'multica のガード: %s\n' "$1" >&2
+	exit 1
+}
+
+case $0 in
+/* | */*) self_dir=${0%/*}; self_dir=${self_dir:-/} ;;
+*) self_dir=. ;;
+esac
+real_multica=${SQUAD_KIT_MULTICA_CLI-}
+if [[ -f $real_multica && -x $real_multica && ! $real_multica -ef $0 ]]; then
+	# スラッシュがない相対パスも、PATH から選び直さずに実行する。
+	[[ $real_multica == */* ]] || real_multica=./$real_multica
+else
+	real_multica=
+	search_path=${PATH-}
+	while :; do
+		dir=${search_path%%:*}
+		dir=${dir:-.}
+		if [[ -f $dir/multica && -x $dir/multica && ! $dir -ef $self_dir && ! $dir/multica -ef $0 ]]; then
+			real_multica=$dir/multica
+			break
+		fi
+		[[ $search_path == *:* ]] || break
+		search_path=${search_path#*:}
+	done
+fi
+[[ -n $real_multica ]] || deny '本物の multica が PATH に見つからない'
+
+parse_args() {
+	local arg flag value word_count=0 after_flags=false path_done=false
+	options=()
+	words=()
+	while (( $# > 0 )); do
+		arg=$1
+		shift
+		if ! $after_flags; then
+			case $arg in
+			--) after_flags=true; continue ;;
+			-?*)
+				flag=${arg%%=*}
+				value=${arg#*=}
+				case $flag in
+				--profile | --server-url | --workspace-id | --content | --content-file | \
+				--title | --description | --description-file | --attachment | \
+				--old | --new | --old-file | --new-file)
+					if [[ $arg != *=* ]]; then
+						(( $# > 0 )) || return 0
+						value=$1
+						shift
+					fi
+					;;
+				--content-stdin | --description-stdin)
+					[[ $arg == *=* ]] || value=true
+					case $value in
+					1 | t | T | true | True | TRUE) ;;
+					*) continue ;;
+					esac
+					;;
+				--debug | --help | -h | -v | --version | --steer-active | --allow-external-file) continue ;;
+				*)
+					# CLI は知らない値付きフラグの値を、サブコマンドの特定でも飛ばす。
+					# 特定のあとは、次がフラグでなければ値とみなす。
+					if [[ $arg != *=* && ( $flag == --* || ${#flag} -eq 2 ) ]] && (( $# > 0 )); then
+						if ! $path_done || [[ $1 != -* ]]; then
+							shift
+						fi
+					fi
+					continue
+					;;
+				esac
+				case $flag in
+				--content* | --title | --description* | --attachment | --old | --new | --old-file | --new-file)
+					options+=("$flag" "$value") ;;
+				esac
+				continue
+				;;
+			esac
+		fi
+		if (( word_count < 3 )); then
+			words+=("$arg")
+			word_count=$((word_count + 1))
+			if [[ ${words[0]} != issue ]]; then
+				path_done=true
+			elif (( word_count == 2 )) && [[ $arg != comment ]]; then
+				path_done=true
+			elif (( word_count == 3 )); then
+				path_done=true
+			fi
+		fi
+	done
+}
+
+parse_args "$@"
+[[ ${words[0]-} == issue ]] || exec -- "$real_multica" "$@"
+case ${words[1]-} in
+comment)
+	case ${words[2]-} in
+	add | update) target=comment-${words[2]} ;;
+	*) exec -- "$real_multica" "$@" ;;
+	esac
+	;;
+create | update) target=issue ;;
+edit-description) target=edit-description ;;
+*) exec -- "$real_multica" "$@" ;;
+esac
+
+checks=()
+for (( i = 0; i < ${#options[@]}; i += 2 )); do
+	value=${options[i+1]}
+	case "$target:${options[i]}" in
+	comment-*:--content) checks+=(本文 inline "$value") ;;
+	comment-*:--content-file) checks+=(本文 file "$value") ;;
+	comment-*:--content-stdin) checks+=(本文 stdin '') ;;
+	issue:--title) checks+=(タイトル inline "$value") ;;
+	issue:--description) checks+=(説明 inline "$value") ;;
+	issue:--description-file) checks+=(説明 file "$value") ;;
+	issue:--description-stdin) checks+=(説明 stdin '') ;;
+	comment-add:--attachment | issue:--attachment) checks+=(添付 attachment "$value") ;;
+	edit-description:--old) checks+=(置き換える前の文 inline "$value") ;;
+	edit-description:--new) checks+=(置き換えたあとの文 inline "$value") ;;
+	edit-description:--old-file) checks+=(置き換える前の文 file "$value") ;;
+	edit-description:--new-file) checks+=(置き換えたあとの文 file "$value") ;;
+	esac
+done
+[[ -n ${checks[0]-} ]] || exec -- "$real_multica" "$@"
+
+stdin_file=
+for (( i = 1; i < ${#checks[@]}; i += 3 )); do
+	[[ ${checks[i]} == stdin ]] || continue
+	stdin_file=$(umask 077; mktemp "${TMPDIR:-/tmp}/multica-guard.XXXXXX" 2>/dev/null) ||
+		deny '標準入力を検査する一時ファイルを作れないため、送らずに止めた。'
+	trap 'rm -f -- "$stdin_file"' EXIT
+	break
+done
+
+# NUL の判定と行番号の集計は、文字コードを解釈せずバイトのまま行う。
+scan_inputs() {
+	python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
+import io
+import os
+import stat
+import sys
+from pathlib import Path
+
+NEEDLE = b"../"
+CHUNK_SIZE = 256 * 1024
+OVERLAP = len(NEEDLE) - 1
+
+
+def scan(source, *, replay=None, skip_binary=False):
+    first_lines = []
+    count = 0
+    line = 1
+    last_match = 0
+    tail = b""
+    while chunk := source.read(CHUNK_SIZE):
+        if skip_binary and b"\0" in chunk:
+            return [], 0
+        if replay is not None:
+            replay.write(chunk)
+        data = tail + chunk
+        offset = 0
+        match_line = line
+        while (match := data.find(NEEDLE, offset)) != -1:
+            match_line += data.count(b"\n", offset, match)
+            if match_line != last_match:
+                last_match = match_line
+                count += 1
+                if len(first_lines) < 5:
+                    first_lines.append(str(match_line))
+            # 同じ行の残りの記法は数えない。
+            newline = data.find(b"\n", match + len(NEEDLE))
+            if newline == -1:
+                break
+            offset = newline + 1
+            match_line += 1
+        # 記法の途中で塊が終わった場合に備え、末尾の 2 バイトを次の塊で使う。
+        tail = data[-OVERLAP:]
+        line += data.count(b"\n", 0, len(data) - len(tail))
+    return first_lines, count
+
+
+def scan_regular(path):
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return [], 0
+        # 確認と open の間に名前付きパイプへ変わっても、読み取りを待たない。
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as source:
+            if stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                return scan(source, skip_binary=True)
+    except OSError:
+        pass  # 読めないファイルは本物の CLI が扱う。
+    return [], 0
+
+
+def report_match(location, first_lines, count):
+    numbers = "、".join(first_lines) + " 行目"
+    if count > len(first_lines):
+        numbers += f"（ほか {count - len(first_lines)} 件）"
+    print(f"multica のガード: {location} {numbers}に、親をたどる記法"
+          "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
+
+
+stdin_file, *checks = sys.argv[1:]
+stdin_matches = None
+blocked = False
+old_blocked = False
+attachment_number = 0
+for label, kind, value in zip(checks[::3], checks[1::3], checks[2::3]):
+    location = f"{label}の"
+    if kind in ("file", "attachment"):
+        first_lines, count = scan_regular(value)
+        if kind == "attachment":
+            attachment_number += 1
+            if count:
+                name = Path(value).name.replace("\n", r"\n").replace("\r", r"\r")
+                location = f"添付 {attachment_number} 件目 {name} の"
+    elif kind == "stdin":
+        if stdin_matches is None:
+            try:
+                with os.fdopen(3, "rb") as source, open(stdin_file, "wb") as replay:
+                    stdin_matches = scan(source, replay=replay)
+            except OSError:
+                sys.exit("multica のガード: 標準入力を検査用に保存できないため、送らずに止めた。")
+        first_lines, count = stdin_matches
+    else:
+        first_lines, count = scan(io.BytesIO(os.fsencode(value)))
+    if count:
+        report_match(location, first_lines, count)
+        blocked = True
+        old_blocked |= label == "置き換える前の文"
+
+if blocked:
+    print("理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、"
+          "CLI は権限のエラーとして出す。", file=sys.stderr)
+    print("書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、"
+          "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
+          "置き換えたことを書き添える。", file=sys.stderr)
+    if old_blocked:
+        print("置き換える前の文の記法は外せないので、`issue get` で最新の説明と description_revision を取り、"
+              "記法のない説明の全体を `issue update` の `--description-file` と `--description-base-revision` で送り直す。",
+              file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+if [[ -n $stdin_file ]]; then
+	scan_inputs 3<&0
+else
+	scan_inputs
+fi
+
+if [[ -n $stdin_file ]]; then
+	exec <"$stdin_file"
+	rm -f -- "$stdin_file"
+	trap - EXIT
+fi
+exec -- "$real_multica" "$@"
