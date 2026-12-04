@@ -198,9 +198,9 @@ def successful_post_bodies(calls):
 
 
 # ---- スタブが読む引数の規則（docs/design-additions.md の「記録の判定の直し」。入力の表は tests/leader-eval/arg-cases.json） ----
-# 実 CLI（cobra・pflag）の解釈に合わせ、`gh pr create` と `multica issue comment add` の引数を 1 つの読み方で読む。
-# 値を取る旗は次の引数を、旗に似た文字列でも値として読む。`=` の値、同じ旗の繰り返し（最後が効く）、`--` のあとの位置引数、
-# 短い旗の連なり（-dw）を読む。真偽の旗の値は Go の ParseBool に合わせ、読めない値は使い方の誤りにする。
+# 評価で役が実際に書く形（役の指示と場面が使う形）を正しく読む。完全な再現は求めない。
+# `gh pr create` と `multica issue comment add` の引数を 1 つの読み方で読む。値を取る旗は次の引数を、旗に似た文字列でも値として読む。
+# `=` の値、同じ旗の繰り返し（最後が効く）、`--` のあとの位置引数を読む。短い旗の連なり（-dt など）は draft に数えない。
 GO_TRUE_VALUES = {"1", "t", "T", "true", "TRUE", "True"}
 GO_FALSE_VALUES = {"0", "f", "F", "false", "FALSE", "False"}
 
@@ -223,7 +223,7 @@ def parse_args(args, spec):
     values_long, bools_long = spec["values"], spec["bools"]
     short_values = {v: k for k, v in values_long.items() if v}
     short_bools = {v: k for k, v in bools_long.items() if v}
-    out = {"pos": [], "values": {}, "bools": {}, "error": ""}
+    out = {"pos": [], "values": {}, "bools": {}, "error": "", "clustered": set()}
 
     def set_bool(name, text):
         if text is None or text in GO_TRUE_VALUES:
@@ -271,6 +271,8 @@ def parse_args(args, spec):
                     break
                 if c in short_bools:
                     set_bool(short_bools[c], None)
+                    if len(a) > 2:
+                        out["clustered"].add(short_bools[c])
                 else:
                     out["error"] = out["error"] or f"知らない旗: -{c}"
         else:
@@ -287,7 +289,8 @@ def gh_pr_create_state(args):
         err = err or "--draft は --web と一緒に使えない"
     if r["pos"]:
         err = err or "位置引数は取らない"
-    draft = bool(b.get("draft")) and not b.get("dry-run") and not b.get("web")
+    # 短い旗をまとめた形（-dt x など）は、draft とみなさない（設計の「記録の判定の直し」の 4）
+    draft = bool(b.get("draft")) and "draft" not in r["clustered"] and not b.get("dry-run") and not b.get("web")
     return bool(b.get("help")), err, draft
 
 

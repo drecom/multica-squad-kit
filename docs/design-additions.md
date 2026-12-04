@@ -297,7 +297,7 @@ figure-it-out は、有効な前後の 1 組がそろわず評価不能だった
 - スタブは、呼び出しごとに、コマンドの名前と引数の並び `argv` をつながずに残す。今の `command` の行も残し、今の項目はその行を読む
 - `succeeded:` と投稿の成功は、記録に `exit` があることを必須にし、`exit` のない記録は数えない。成功とする値は、`succeeded:` は 0、投稿は[記録の判定](review-eval.md#記録の判定)の正本に従う
 - ヘルプを表示して終わる呼び出し（`--help`、`multica` は `-h` も。値を取る旗の値と `--` のあとは読まない）は、作成にも投稿にも数えない
-- スタブの引数の読み方は、本物の CLI（cobra）に合わせ、`gh pr create` と `multica issue comment add` で 1 つの読み方を共有する。入力の種類と扱いは `tests/leader-eval/arg-cases.json` の表にあり、`self-check.sh` が全行を実物のスタブに通す（種類を足すときは行を足す）
+- スタブの引数の読み方は、役の指示と場面が使う形を正しく読むことと、この設計の決まりと実装・表が一致することを基準にする（本物の CLI の完全な再現は求めない）。`gh pr create` と `multica issue comment add` は 1 つの読み方を共有する。入力の種類と扱いは `tests/leader-eval/arg-cases.json` の表にあり、`self-check.sh` が全行を実物のスタブに通す（種類を足すときは行を足す）
 - 値を取る旗は、次の語が旗に見えても値として読む。同じ旗の繰り返しは、最後が効く（`--help --help=false` は、ヘルプではない）
 - `gh pr create` の `--draft` と `--web` の併用は、本物が拒否するので、成功に数えない。知らない旗と位置の引数の過不足は、使い方の誤りとして終了コード 1 で記録する
 - 投稿の記録には、宛先のタスク `task` と返信先 `parent` を残す。`multica issue comment add` は最初の位置の引数と `--parent` の値から、`squad-task-post` は今の引数の読み方から取る

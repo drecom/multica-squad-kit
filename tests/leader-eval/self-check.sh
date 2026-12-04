@@ -693,7 +693,7 @@ def add(*args, code=None, body=MENTION):
 # 引数の入力の表（tests/leader-eval/arg-cases.json）の全行を、実物のスタブに通して判定する。表の行を足せば、テストも増える
 table_path = os.path.join(os.path.dirname(leader), "arg-cases.json")
 table = json.load(open(table_path))["cases"]
-assert len(table) >= 70 and {r["kind"] for r in table} == {"gh-create", "comment-add"}, len(table)
+assert len(table) >= 78 and {r["kind"] for r in table} == {"gh-create", "comment-add"}, len(table)
 for row in table:
     code = row["code"]
     if row["kind"] == "gh-create":

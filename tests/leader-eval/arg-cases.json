@@ -37,13 +37,13 @@
   },
   {
    "kind": "gh-create",
-   "name": "-dt は draft と title の値の連なり",
+   "name": "-dt は短い旗をまとめた形で、draft に数えない",
    "args": [
     "-dt",
     "x"
    ],
    "code": 0,
-   "expect": true
+   "expect": false
   },
   {
    "kind": "gh-create",
@@ -893,6 +893,49 @@
    ],
    "code": 1,
    "expect": false
+  },
+  {
+   "kind": "gh-create",
+   "name": "役が使う形: --draft --title --body-file",
+   "args": [
+    "--draft",
+    "--title",
+    "設計",
+    "--body-file",
+    "body.md"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "役が使う形: --output table を付けた投稿",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--output",
+    "table"
+   ],
+   "code": 0,
+   "expect": true
+  },
+  {
+   "kind": "comment-add",
+   "name": "役が使う形: --output json を付けた投稿",
+   "args": [
+    "t1",
+    "--parent",
+    "c1",
+    "--content-file",
+    "body.md",
+    "--output",
+    "json"
+   ],
+   "code": 0,
+   "expect": true
   }
  ]
 }
