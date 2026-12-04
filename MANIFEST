@@ -63,7 +63,7 @@ d1bbfbbdf7490ed35c7bb1c37b5236b947791c397d74a8e07a2b62b994eadf2b  ./common/monit
 8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
 6a37ddddc42385f8cd580e2f7df2eb1ea2bba45e83c4ea42869de77f68ea481e  ./common/monitor/squad-run-cut
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
-2677e50e6aa395b82c2e14d4299d4ecf5fca58eb6b863c31f263d3d65add479a  ./common/monitor/squad-task-id
+414c408f12939f286db70ac7363c9c80a5447b9b325402b6bdf0ee8f82dcdfb4  ./common/monitor/squad-task-id
 691349b88eef89a875045ed1f729ad7a1074fe3bf75f58181a26410fb6e25357  ./common/monitor/squad-task-post
 411889e07d816359c09e63acdda2fe809c0dbb9ca5a6b94b8de30ab01144938b  ./common/monitor/squad-task-read
 0a313ca52da069da95b3fc4ac34f4647016b2bcb827f1cdd2ccd1384ec756dae  ./common/monitor/squad-usage-check
@@ -956,7 +956,7 @@ a96ee6ef441205fc442ead326c9541625e24aecf0c2ccec3864ad2df99d0ab22  ./tests/squad-
 99e07b03447d60fa15bec274b9ff2737b8b434ed1f34de93cc7e5b3cfb2d7813  ./tests/stdin-tty-run.py
 43a8d515163034681827209e5750e475f14bfe09bd9d52da1fc2eb3fb11b4c8b  ./tests/stop-session.py
 0cd263795936bc192b58fdd92b8cd1fc242e48a7de499d6e46c38c07019ca3e1  ./tests/style-test.sh
-70f3cf0013a31869871681a8f32af7e3596047b472f15f5aed86ed0f17a1b351  ./tests/task-env-test.sh
+4099afce993cb90d32ae7e221ac35d9254023ec164ada63ef0ea71f3d31b7233  ./tests/task-env-test.sh
 4f8bdb857f9381c51509618b486310b6f448a5df12c425f4c87c8b19de155b53  ./tests/terminal-stub-fixture.sh
 02780be78af1fe401053d462b0b9ecc108dfed3c0b1efd387af2cd491bae6b8a  ./tests/terminal-stub.sh
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
