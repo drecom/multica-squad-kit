@@ -106,7 +106,7 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 683ab2a0a415f0702da91d49ade4d9dd43c3cd60ec0fdfc010efa64dbf5b6d33  ./common/skills/squad-handoff/references/verify-draft.md
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
-36435f33b8593517de6549d275b11b9c371f7e8583bff2b593cb051e81769374  ./docs/README.md
+6879084d0c08a32fb8161f9bc481b7a754206b9bc2c1f6d5055d2a3bf0db6205  ./docs/README.md
 30faa9537a39c332a585e4f6302648f36aebb2cb657cbf318555777b19a37b57  ./docs/agent-guards.md
 39fbdf20222d737fbf4da919c3da3ed8c8f7777ca894c63335f9e57f75305271  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
@@ -118,6 +118,7 @@ e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopil
 2cb2a05dcebf15a671d493b21e0abc296dc505fe546a996fa980a017a801812e  ./docs/ci-scope.md
 59583d60a2e259a8721988d9edc42b200d5664515485b707638bcd2415d4b3a2  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
+30cfbaeef7284ca419e32ba9c62850083060e76a351123de46a28334b8abe4a8  ./docs/comment-source-task.md
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
