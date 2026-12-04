@@ -147,6 +147,7 @@
 | `CHANGELOG.md` | 次のバージョンの変更として 1 項目を足す。導入の確認が別のメンバーの担当のオートパイロットを保持として扱い、起票しないことを書き、この文書へリンクする |
 | `tests/installation-test.sh` | 下の[テスト](#テスト)のとおり |
 | `tests/installation-fixture.py` | 別のメンバーの役のエージェント（例 `demo-dependabot-merger-member2`）と持ち主、そのメンバーのスクワッド（例 `DEMO-MEMBER2`）と作った人を足せるようにする。見分け方の規則ごとに合わない入力と、`autopilot get` と `squad get` だけが違う題や名前を返す入力も足せるようにする |
+| `tests/setup-runtime-cli.py` | シナリオに `get-override.json` があるとき、`autopilot get` と `squad get` の応答だけをコマンドごとに書き換える。一覧は変えず、上の fixture の「get だけが違う」入力に使う |
 | `tests/completion-colors-test.sh` | 下の[テスト](#テスト)のとおり |
 | `MANIFEST` | 変えたファイルのハッシュを、`scripts/manifest.sh` で生成し直す |
 
