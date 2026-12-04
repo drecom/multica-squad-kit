@@ -877,21 +877,21 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer と設計の役は 12KB 以内に収める。
-for role in security-reviewer designer; do
+# security-reviewer は 12KB 以内に収める。
+for role in security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
 	done
 done
-# 最上位の役だけ 16384 にする。診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。ほかの役は 12288 のまま。
-for role in claude-principal codex-principal; do
+# 最上位の役と設計の役は 16384 にする。最上位の役は診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。設計の役は出す前の確認の節（前提・規則の当たる範囲・食い違いの照合と前提の表）を指示に置くため、測った最大 13798 に余裕を見た。ほかの役は 12288 のまま。
+for role in claude-principal codex-principal designer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 16384 ]]
 	done
 done
-echo 'PASS templates: security-reviewer と設計の役は 12KB 以内、最上位の役は 16KB 以内に収まる'
+echo 'PASS templates: security-reviewer は 12KB 以内、最上位の役と設計の役は 16KB 以内に収まる'
 
 # 区切りの行: Claude の実装・修正の役はすべての構成で、設計の役は Claude の構成で持ち、Codex の実装・修正の役は持たない。
 cut_ref='references/run-cut.md'
@@ -1421,6 +1421,17 @@ for role in code-reviewer ux-reviewer security-reviewer performance-reviewer cla
 	grep -qE '`references/pr\.md`.*「指摘の基準」' "$test_dir/all/$role"
 done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
+
+# 設計の役: 出す前に確認する 3 つと、前提の表の列を、役の指示が持つ。
+for scenario in all no-planner; do
+	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/designer")
+	grep -qF '| 前提 |' <<<"$confirm_section"
+	grep -qF '| 規則の当たる範囲 |' <<<"$confirm_section"
+	grep -qF '| 食い違いの照合 |' <<<"$confirm_section"
+	grep -qxF '| 前提 | 確認した方法 | 結果 |' <<<"$confirm_section"
+	grep -qF '`確認していない`' <<<"$confirm_section"
+done
+echo 'PASS templates: 設計の役の指示に、出す前の確認の 3 つと前提の表の列がある'
 
 # 検証が未実行の結果の行。共通スキルの節が置き、common/monitor/squad-review-next の decide が読む。役のひな形は写さない。
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
