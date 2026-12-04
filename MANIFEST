@@ -401,7 +401,7 @@ e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/instal
 dc8ec4f1a52405ee7583073e6410e79cb3c16abdfb216644d432e9915c5fbbad  ./tests/install-pre-release-test.sh
 bca861c5b812360d204adaf11db9745e90af784feeaeade6e148f9b876b7f060  ./tests/install-test.sh
 285c4c0b2c1bfe37a57ac268e61808f7808cc4f92523c939a355d5a3923c79bd  ./tests/installation-fixture.py
-37cdc201c1425ea4113f19654a0f0a3272fd1ac50dde3bf97dac248d8c5508f5  ./tests/installation-test.sh
+6ed7933f7039f86b0fdc2ce5b2b7f4136a0ea2c6927a6bcbbe259706bd9d3a7f  ./tests/installation-test.sh
 1d81c7f78b6fc666848f6c5bf86f9a3bb2aee65b22101bab492fd77a0d1a6101  ./tests/leader-eval/arg-cases.json
 3fc32b83b4f836b57da1d5ff07e93c30e7058bd6cc4b44aafe236a945d22d526  ./tests/leader-eval/compat-scenes/compat-1/cli.json
 6a5e34490d671cfb79e7fe4281a21fb1c21c3462a2b6faf85fe78ecb0dbc52a1  ./tests/leader-eval/compat-scenes/compat-1/scene.md

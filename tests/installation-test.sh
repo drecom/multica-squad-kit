@@ -23,6 +23,7 @@ source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
 source "$root/lib/installation.sh"
+source "$root/lib/autopilots.sh"
 server_url=https://example.test; workspace_id=workspace-a
 project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
 squad_id=squad-a; squad_name=DEMO-OWNER
@@ -31,6 +32,18 @@ enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
 setup_installation_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
+# TEST_EXPAND があるときは、固定の定義の代わりに、その見出しの定義を prepare_autopilots で展開して導入の確認に渡す。
+if [[ -n ${TEST_EXPAND:-} ]]; then
+	template_roles='dependabot-merger'
+	mkdir -p "$TEST_DB/kit/common"
+	cp "$TEST_EXPAND" "$TEST_DB/kit/common/autopilots.md"
+	root=$TEST_DB/kit; autopilots_known_source=$root/common/autopilots.md
+	enabled='dependabot-merger'
+	selected_repositories='[{"repository":"example/one"}]'
+	printf '%s\n' '{"project_key":"demo","project_name":"Demo","member_key":"owner","project_id":"project-a","agent.dependabot-merger.name":"demo-dependabot-merger-owner"}' >"$project_work/values.json"
+	prepare_autopilots
+	root=$TEST_PACKAGE
+fi
 verify_project_installation
 project_installation_completion
 project_issue_completion
@@ -240,6 +253,41 @@ edit_definitions '.[0] |= del(.shared_title)'
 run
 expect_compared
 echo 'PASS installation: 題の共通が決まっていない定義は、保持にせず比べる'
+
+# 拡張の定義を prepare_autopilots で展開し、生成した定義をそのまま導入の確認に渡す。波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る。
+cat >"$test_dir/expand-autopilots.md" <<'EXPAND'
+# オートパイロット
+
+## Braced {{{project_key}}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.dependabot-merger.name}}
+- 実行: `run_only`
+- スケジュール: `0 1 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+
+## Per member {{member_key}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.dependabot-merger.name}}
+- 実行: `run_only`
+- スケジュール: `0 2 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+EXPAND
+new_case expanded-titles
+edit '.autopilots=[range(2) as $i | {id:("expanded-"+($i|tostring)), title:(["Braced {demo} example/one","Per member owner example/one"][$i]), description:"別のメンバーの指示", project_id:"project-a", status:"active", assignee_type:"agent", assignee_id:"agent-other-member", execution_mode:"run_only"}] | .triggers={"expanded-0":[{id:"t0",kind:"schedule",enabled:true,cron_expression:"0 1 * * 1",timezone:"Asia/Tokyo"}],"expanded-1":[{id:"t1",kind:"schedule",enabled:true,cron_expression:"0 2 * * 1",timezone:"Asia/Tokyo"}]}'
+TEST_EXPAND="$test_dir/expand-autopilots.md" run
+grep -qxF "  · オートパイロット Braced {demo} example/one  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
+grep -qxF "  ! オートパイロット Per member owner example/one  定義と一致しません。" "$test_dir/out"
+absent '^  ! オートパイロット Braced'
+jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ($t|index("オートパイロット Per member owner example/one"))!=null and ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per member owner example/one"]))' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 拡張を展開した定義を導入の確認に渡すと、波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る'
 
 # 保持の条件に合わないものは、保持にならず、今の理由の文のまま要確認になる。
 new_case held-other-project
