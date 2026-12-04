@@ -138,7 +138,7 @@
       "--repo",
       "actions/checkout",
       "--json",
-      "state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable"
+      "state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository"
     ],
     "gh-pr-commits": [
       "gh",
@@ -150,6 +150,22 @@
       "gh",
       "api",
       "repos/actions/checkout/pulls/2599"
+    ],
+    "gh-compare-position": [
+      [
+        "gh",
+        "api",
+        "repos/octocat/Hello-World/compare/553c2077f0edc3d5dc5d17262f6aa498e69d6f8e...762941318ee16e59dabbacb1b4049eec22f0d303",
+        "--jq",
+        "({status,merge_base_commit:{sha:.merge_base_commit.sha},commits:[.commits[]|{sha}],files:[.files[]|{filename,status,previous_filename,patch}]})"
+      ],
+      [
+        "gh",
+        "api",
+        "repos/octocat/Hello-World/compare/553c2077f0edc3d5dc5d17262f6aa498e69d6f8e...553c2077f0edc3d5dc5d17262f6aa498e69d6f8e",
+        "--jq",
+        "({status,merge_base_commit:{sha:.merge_base_commit.sha},commits:[.commits[]|{sha}],files:[.files[]|{filename,status,previous_filename,patch}]})"
+      ]
     ]
   },
   "coverage": {
@@ -327,6 +343,16 @@
         "name": "element",
         "count": 1
       }
+    ],
+    "gh-compare-position": [
+      {
+        "name": "ahead",
+        "count": 1
+      },
+      {
+        "name": "identical",
+        "count": 1
+      }
     ]
   },
   "additional_captures": [
@@ -357,6 +383,14 @@
       "version": "gh version 2.105.0 (2026-11-17)",
       "entries": [
         "gh-pr-commit-count"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "gh version 2.105.0 (2026-11-17)",
+      "entries": [
+        "gh-pr-branch-state",
+        "gh-compare-position"
       ]
     }
   ]

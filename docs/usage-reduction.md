@@ -310,7 +310,7 @@ START_WAIT=30
 squad-run-cut check <タスク> <自分のエージェントの ID> <圧縮の回数>
 ```
 
-- スクリプトは、環境変数 `MULTICA_TASK_ID`（今の実行の ID）で `multica issue run-messages` を読み、`tool_use` の数を呼び出しの数とする
+- スクリプトは、`squad-task-id` で読んだ今の実行の ID（[実行の ID の読み方](task-env-file.md#実行の-id-の読み方)）で `multica issue run-messages` を読み、`tool_use` の数を呼び出しの数とする
 - 出力は `区切り: <要る | 要らない> 呼び出し=<数> 圧縮=<数>` の 1 行で、終了コード 0 にする
 - 実行の ID がないか、メッセージを読めないときは、呼び出しを数えずに圧縮の数だけで決め、`呼び出し=未確認` と出す
 - 値のファイルの値を正の整数で読めないときは、終了コード 1 にする。このとき役は区切らずに作業を続け、最後の引き継ぎに `check` の出力を書く
@@ -374,7 +374,7 @@ squad-run-cut resume <タスク> <区切りのコメントの ID> <自分のエ�
 ```
 
 1. 区切りのコメントを読めないか、作者が自分のエージェントでないか `区切り:` の行がなければ、終了コード 1 で止まる。このとき役は続けず、通常の引き継ぎでリーダーへ返す
-2. 自分の実行の見張りの起こしを作る。`multica issue wakeup create <タスク> --kind event --event task.failed,task.cancelled --task-id <MULTICA_TASK_ID> --agent-id <リーダーの ID> --instruction-file <ファイル>` で、指示は `区切りの続きの確認: <区切りのコメントの ID>` の 1 行にする
+2. 自分の実行の見張りの起こしを作る。`multica issue wakeup create <タスク> --kind event --event task.failed,task.cancelled --task-id <squad-task-id で読んだ実行の ID> --agent-id <リーダーの ID> --instruction-file <ファイル>` で、指示は `区切りの続きの確認: <区切りのコメントの ID>` の 1 行にする
 3. 2 を作れたら、`post` が作ったリーダーの見張りを消す。消す起こしは、下の段落のとおりに選ぶ
 4. 出力は `続き: <区切りのコメントの ID>` の 1 行で、終了コード 0 にする。2 を作れなければ、終了コード 3 で止まり、役は通常の引き継ぎでリーダーへ返す
 
@@ -930,7 +930,7 @@ high にした理由は、原則の判断に考える量を回すためだった
 | 同上 | 最上位の役の `description`・`role`・本文の始めが、短い道を除くと書く |
 | `tests/role-choices-test.sh` | 最上位の役の選択肢の説明が、短い道を除くと書く |
 | `tests/project-runtimes-test.sh`、`tests/project-runtimes-first-test.sh`、`tests/setup-runtimes-test-lib.sh` を使うテスト | 流し直しで、2 つの役の登録の思考の深さが medium になる |
-| `tests/squad-run-cut-test.sh`（新しく足す） | `check`: `MULTICA_TASK_ID` の実行の `tool_use` を数え、呼び出しと圧縮のどちらかが値に届くと `要る` になる。値のファイルを変えると判定が変わり、記録を読めなければ `呼び出し=未確認` になる |
+| `tests/squad-run-cut-test.sh`（新しく足す） | `check`: 今の実行の `tool_use` を数え、呼び出しと圧縮のどちらかが値に届くと `要る` になる。値のファイルを変えると判定が変わり、記録を読めなければ `呼び出し=未確認` になる |
 | 同上 | `post`: 行の欠けで終了 2、上限の回数で終了 4、起こしの失敗で終了 3 になる。数え始めは、自分へのメンションのある最も新しいコメントからになる |
 | 同上 | `post`: 見張りの起こしを続きの起こしより先に作り、区切りのコメントを数え始めのスレッドに書く |
 | 同上 | `check` と `post` は値のファイルの誤りで、`post` はコメントの読み書きの失敗で終了 1 になり、起こしを作らない。4 つの使い方の誤りは終了 2 になり、CLI を呼ばない |

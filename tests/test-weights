@@ -119,6 +119,7 @@ tests/setup-version-test.sh 86
 tests/shell-test.sh 0
 tests/squad-cli-lib-body-table-test.sh 30
 tests/squad-cli-lib-check-runs-test.sh 101
+tests/squad-cli-lib-ci-monitor-test.sh 25
 tests/squad-cli-lib-control-test.sh 10
 tests/squad-cli-lib-fence-test.sh 3
 tests/squad-cli-lib-gh-test.sh 95
@@ -146,6 +147,7 @@ tests/squad-pr-link-test.sh 34
 tests/squad-pr-watch-base-only-test.sh 30
 tests/squad-pr-watch-ci-arg-limit-test.sh 17
 tests/squad-pr-watch-ci-handoff-test.sh 94
+tests/squad-pr-watch-ci-monitor-test.sh 107
 tests/squad-pr-watch-ci-now-test.sh 41
 tests/squad-pr-watch-ci-test.sh 89
 tests/squad-pr-watch-ci-wait-body-test.sh 31
@@ -168,6 +170,7 @@ tests/squad-preflight-test.sh 14
 tests/squad-review-next-arg-limit-test.sh 63
 tests/squad-review-next-check-test.sh 3
 tests/squad-review-next-decide-body-test.sh 57
+tests/squad-review-next-decide-ci-monitor-test.sh 15
 tests/squad-review-next-decide-ciwait-fail-test.sh 50
 tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
@@ -233,6 +236,7 @@ tests/squad-usage-wait-proceed-test.sh 114
 tests/squad-usage-wait-records-test.sh 99
 tests/squad-usage-wait-test.sh 150
 tests/style-test.sh 6
+tests/task-env-test.sh 7
 tests/terminal-test.sh 0
 tests/terms-test.sh 3
 tests/test-runner-test.sh 47

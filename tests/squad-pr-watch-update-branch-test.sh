@@ -10,7 +10,8 @@ if [[ ${BASH_ENV:-} != "$root/tests/run-hook.sh" ]]; then unset BASH_ENV; fi
 old_head=d1a058a24c2d8d66aeaa738a1823ad6fb0871e6a
 new_head=a${old_head:1}
 url=https://github.com/example/repo/pull/67
-export UPDATE_BRANCH_TEST_URL=$url
+export UPDATE_BRANCH_TEST_URL=$url UPDATE_BRANCH_OLD_HEAD=$old_head
+endpoint=repos/example/repo/pulls/67/update-branch
 
 cat >"$test_dir/bin/date" <<'EOF'
 #!/usr/bin/env bash
@@ -22,6 +23,7 @@ cat >"$test_dir/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$PR_WATCH_TEST_DIR
+printf 'wait:%s\n' "$(grep -cF '"comment","list"' "$dir/calls.jsonl" || true)" >>"$dir/comment-checks"
 printf '%s\n' "$1" >>"$dir/sleeps"
 printf '%s\n' "$(( $(<"$dir/clock") + $1 ))" >"$dir/clock"
 EOF
@@ -35,7 +37,7 @@ emit() { python3 "$stub" pr-watch "$dir" gh gh-calls.jsonl emit "$@"; }
 url=$UPDATE_BRANCH_TEST_URL
 case "$*" in
 '--version') echo 'gh fixture-version' ;;
-"pr view $url --json state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable")
+"pr view $url --json state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository")
 	if [[ -f $dir/branch-later.json ]] && (( $(<"$dir/clock") >= $(<"$dir/branch-at") )); then
 		mv "$dir/branch-later.json" "$dir/branch-state.json"
 	fi
@@ -47,8 +49,9 @@ case "$*" in
 	fi
 	emit gh-pr-mergeable "$dir/mergeable.json" -- "$@"
 	;;
-"pr update-branch $url")
+"api --method PUT repos/example/repo/pulls/67/update-branch -f expected_head_sha=$UPDATE_BRANCH_OLD_HEAD")
 	record "$@"
+	printf 'put:%s\n' "$(grep -cF '"comment","list"' "$dir/calls.jsonl" || true)" >>"$dir/comment-checks"
 	printf '%s\n' '標準出力は結果の行に含めない'
 	if [[ -f $dir/update-error ]]; then cat "$dir/update-error" >&2; exit 1; fi
 	;;
@@ -59,13 +62,14 @@ chmod +x "$test_dir/bin/gh" "$test_dir/bin/date" "$test_dir/bin/sleep"
 
 reset_fixture
 fixture gh-pr-branch-state | jq --arg head "$old_head" \
-	'. + {author:{login:"reviewed-author",is_bot:false},headRefOid:$head,mergeStateStatus:"BEHIND"}' \
+	'. + {author:{login:"reviewed-author",is_bot:false},headRefOid:$head,mergeStateStatus:"BEHIND",headRepository:(.headRepository + {nameWithOwner:"example/repo"})}' \
 	>"$test_dir/behind.json"
 
 prepare() {
 	: >"$test_dir/gh-calls.jsonl"
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/sleeps"
+	: >"$test_dir/comment-checks"
 	printf '0\n' >"$test_dir/clock"
 	printf '[]\n' >"$test_dir/comments.json"
 	rm -f "$test_dir/branch-later.json" "$test_dir/mergeable-later.json" "$test_dir/update-error"
@@ -75,9 +79,11 @@ prepare() {
 
 check_update() {
 	local expected=$1 count=$2
-	check_output "$expected" update-branch test-issue
-	assert_jq -s --arg url "$url" --argjson count "$count" '
-		[.[] | select(.[0:2] == ["pr","update-branch"])] == [range($count) | ["pr","update-branch",$url]]' "$test_dir/gh-calls.jsonl"
+	shift 2
+	check_output "$expected" update-branch test-issue "$url" "$old_head" "$@"
+	assert_jq -s --arg endpoint "$endpoint" --arg head "$old_head" --argjson count "$count" '
+		[.[] | select(.[0:3] == ["api","--method","PUT"])] ==
+			[range($count) | ["api","--method","PUT",$endpoint,"-f",("expected_head_sha="+$head)]]' "$test_dir/gh-calls.jsonl"
 	assert_jq -s 'all(.[]; .[0:2] == ["issue","get"] or .[0:3] == ["issue","comment","list"] or .[0:2] == ["squad","list"])' "$test_dir/calls.jsonl"
 }
 
@@ -122,19 +128,31 @@ check_update "取り込み: 失敗（60 秒たっても head が変わらない�
 echo 'PASS update-branch: 成功しても 60 秒で head が変わらなければ失敗'
 
 prepare
+cp "$test_dir/task.json" "$test_dir/squad-task.json"
 jq '.assignee_type = "agent" | .assignee_id = "implementer"' "$test_dir/task.json" >"$test_dir/agent-task.json"
 mv "$test_dir/agent-task.json" "$test_dir/task.json"
 jq -s --arg body "マージの依頼: $old_head" \
 	'[.[0] + {author_id:"orchestrator",author_type:"agent",content:$body}]' \
 	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
-check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0
+check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
+mv "$test_dir/squad-task.json" "$test_dir/task.json"
 echo 'PASS update-branch: 担当が役でも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
+
+prepare
+jq '. += [ (.[0] | .id="second-squad" | .leader_id="other-leader") ]' "$test_dir/squads.json" >"$test_dir/two-squads.json"
+mv "$test_dir/two-squads.json" "$test_dir/squads.json"
+jq -s --arg body "マージの依頼: $old_head" \
+	'[.[0] + {author_id:"other-leader",author_type:"agent",content:$body}]' \
+	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
+jq '.mergeStateStatus = "CLEAN"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+check_update "取り込み: 不要（CLEAN） head: $old_head" 0
+echo 'PASS update-branch: 別のスクワッドのリーダーが書いた行は依頼済みと読まない'
 
 prepare
 jq '.state = "CLOSED"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
 check_update "取り込み: 書かない（PR がマージ済みか閉じている） head: $old_head" 0
 prepare
-fixture gh-pr-branch-state | jq '.mergeStateStatus = "BEHIND"' >"$test_dir/branch-state.json"
+jq '.author.login = "app/dependabot"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
 check_update "取り込み: しない（Dependabot の PR） head: $old_head" 0
 echo 'PASS update-branch: 閉じた PR と Dependabot の PR は取り込まない'
 
@@ -146,5 +164,51 @@ echo 'PASS update-branch: 作者を読めない PR は取り込まない'
 prepare
 touch "$test_dir/allow-missing-fields"
 jq 'del(.headRefOid)' "$test_dir/behind.json" >"$test_dir/branch-state.json"
-check_update '取り込み: 未確認 head: 不明' 0
+check_update "取り込み: 未確認 head: $old_head" 0
 echo 'PASS update-branch: head を読めない PR は取り込まない'
+
+prepare
+jq --arg head "$new_head" '.headRefOid = $head' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+check_update "取り込み: やり直す（head が変わった） head: $new_head" 0
+prepare
+jq '.mergeStateStatus = "UNKNOWN"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+jq --arg head "$new_head" '.headRefOid = $head' "$test_dir/behind.json" >"$test_dir/branch-later.json"
+echo 10 >"$test_dir/branch-at"
+check_update "取り込み: やり直す（head が変わった） head: $new_head" 0
+prepare
+echo 'head changed' >"$test_dir/update-error"
+jq --arg head "$new_head" '.headRefOid = $head | .mergeable = "CONFLICTING"' "$test_dir/mergeable.json" >"$test_dir/new-mergeable.json"
+mv "$test_dir/new-mergeable.json" "$test_dir/mergeable.json"
+check_update "取り込み: やり直す（head が変わった） head: $new_head" 1
+echo 'PASS update-branch: 最初の読み取り、UNKNOWN の待ち、失敗後の head の変化を見分ける'
+
+prepare
+jq '.headRepository.nameWithOwner = "example/fork"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+check_update "取り込み: しない（fork の PR） head: $old_head" 0
+jq '.headRepository = null' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+check_update "取り込み: 未確認 head: $old_head" 0
+echo 'PASS update-branch: fork と head のリポジトリを読めない PR は取り込まない'
+
+prepare
+check_update "取り込み: 書かない（終わった規則で起きた） head: $old_head" 0 --rule stale-rule
+[[ ! -s $test_dir/gh-calls.jsonl ]]
+echo 'PASS update-branch: 終わった規則では PR を読まない'
+
+prepare
+jq '.mergeStateStatus = "UNKNOWN"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+cp "$test_dir/behind.json" "$test_dir/branch-later.json"
+echo 30 >"$test_dir/branch-at"
+echo 'missing permission' >"$test_dir/update-error"
+check_update "取り込み: 失敗（missing permission） head: $old_head" 1
+assert_jq -s '[.[] | select(.[0:3] == ["issue","comment","list"])] | length == 2' "$test_dir/calls.jsonl"
+[[ $(head -4 "$test_dir/comment-checks") == $'wait:1\nwait:1\nwait:1\nput:2' ]]
+echo 'PASS update-branch: UNKNOWN を待つ間はコメントを読まず、更新直前に読み直す'
+
+prepare
+jq '.metadata.pr_url = "https://github.com/wrong/repo/pull/2"' "$test_dir/task.json" >"$test_dir/other-task.json"
+mv "$test_dir/other-task.json" "$test_dir/task.json"
+jq '.mergeStateStatus = "CLEAN"' "$test_dir/behind.json" >"$test_dir/branch-state.json"
+check_update "取り込み: 不要（CLEAN） head: $old_head" 0
+check_output "取り込み: 失敗（作業先の PR でない） head: $old_head" \
+	update-branch test-issue https://github.com/wrong/repo/pull/2 "$old_head"
+echo 'PASS update-branch: 引数の PR を使い、作業先と違う URL を拒む'

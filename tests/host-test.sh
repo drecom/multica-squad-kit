@@ -18,7 +18,7 @@ for file in "$root/common/monitor/"squad-*; do
 done
 cmp "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh"
 cmp "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
-for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  cmp "$root/common/guard/$file" "$TEMPLATE_AGENT_HOME/guard/$file"
  [[ -x $TEMPLATE_AGENT_HOME/guard/$file ]]
 done
@@ -327,7 +327,7 @@ cmp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 echo 'PASS host: 流し直すと管理マークのある古い入口を原本に更新し、実行権限を付ける'
 
 # 新しいガードと分割の部品は、配置先が原本と一致しなければ、役の登録の前に止めて対処を案内する。
-for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
  cp "$target" "$test_dir/guard-original"
  # マークのない既存のファイル（人のファイル）は、上書きせず止める。

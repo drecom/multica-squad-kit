@@ -24,7 +24,7 @@ assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\nCI の失�
 	and (.[0].body | contains("mention://") | not) and (.[0].body | contains("- CI / test\n- external\n"))
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "trigger-comment")' "$test_dir/posted.jsonl"
 [[ $(metadata_writes) == 0 && ! -s $test_dir/wakeups.jsonl ]]
-assert_jq -s 'all(.[]; .[0:2] != ["squad","list"])' "$test_dir/calls.jsonl"
+assert_jq -s 'map(select(.[0:2] == ["squad","list"])) | length == 1' "$test_dir/calls.jsonl"
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み' monitor
 check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 check_held ''
@@ -36,6 +36,14 @@ check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み'
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
 echo 'PASS ci-now: ci-check が先に知らせた失敗も重ねない'
+
+reset_fixture
+full_head=abcdef0123456789abcdef0123456789abcdef01
+jq --arg head "$full_head" '.headRefOid=$head | .statusCheckRollup=[]' "$test_dir/pr.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/pr.json"
+check_now "$(printf '/note\nCI %s: チェックなし' "$full_head")" --full-head
+check_now $'/note\nCI abcdef0: チェックなし'
+echo 'PASS ci-now: マージ前の照合には取得した完全な SHA、従来の呼び方には短い SHA を出す'
 
 # 過去の記録先があっても今回の返信先だけを許可し、既存の見張りは保つ。
 for monitor in present absent; do

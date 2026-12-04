@@ -176,6 +176,12 @@ for name, entry in entries.items():
 print('PASS contract:', json.dumps(counts))
 
 if part == 'multica':
+    agent = json.loads((fixtures / 'agent-get.json').read_text())[0]
+    normalized_agent = success('agent-get', agent)
+    for field in ('instructions', 'owner_id'):
+        assert normalized_agent[field] == agent[field], field
+    print('PASS contract: agent-get の instructions と owner_id は実物の見本と合う')
+
     # 実物から削った最小形は許し、手書きの鍵の追加と必須欄の削除は拒否する。
     entry = entries['issue-runs']
     original = json.loads((fixtures / 'issue-runs.json').read_text())[0]
@@ -427,7 +433,7 @@ cat "$CLI_LIB_TEST_DIR/response.json"
     result = gh_read('gh-pr-branch-state', pr_url)
     assert result.returncode == 0 and json.loads(result.stdout) == success('gh-pr-branch-state', pr), result
     assert json.loads((work / 'gh-call.json').read_text()) == [
-        'pr', 'view', pr_url, '--json', 'state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable']
+        'pr', 'view', pr_url, '--json', 'state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository']
     print('PASS gh-pr-branch-state: PR の URL から状態と base・head の先端を読む')
 
     commits = json.loads((fixtures / 'gh-pr-commits.json').read_text())[0]
@@ -438,6 +444,16 @@ cat "$CLI_LIB_TEST_DIR/response.json"
     assert result.returncode == 0 and json.loads(result.stdout) == expected_commits * 2, result
     assert json.loads((work / 'gh-call.json').read_text()) == ['api', endpoint, '--paginate']
     print('PASS gh-pr-commits: ページを連結し、コミットと親の SHA を順番どおりに返す')
+
+    position = json.loads((fixtures / 'gh-compare-position.json').read_text())[0]
+    endpoint = 'repos/example/public/compare/aaa...bbb'
+    (work / 'response.json').write_text(json.dumps(position))
+    result = gh_read('gh-compare-position', endpoint)
+    assert result.returncode == 0 and json.loads(result.stdout) == position, result
+    position['files'] = [dict(position['files'][0], patch=42)]
+    (work / 'response.json').write_text(json.dumps(position))
+    assert gh_read('gh-compare-position', endpoint).returncode == 1
+    print('PASS gh-compare-position: 分かれ目、コミット、ファイルの patch を検証する')
 
     # テキストの応答は JSON の見本採取を通さない。差分本文と行末の空白を保つ。
     endpoint = 'repos/example/public/compare/aaa...bbb'

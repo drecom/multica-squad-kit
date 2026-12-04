@@ -1,0 +1,50 @@
+#!/bin/sh
+# multica-squad-kit-managed
+# 実行の ID を、フックと同じ読み方で 1 行だけ出す。読み方はガードの置き場の task_env.py にあり、設計は docs/task-env-file.md。
+# 役の実行のときは、標準出力に実行の ID を出して 0 で終わる。人の実行・実行の外・確認できないときは、標準エラーに状態と理由の 1 行を出して 1 で終わる。
+# 引数があるときは使い方を出して 2 で終わる。task_env.py を読み込めないときは、確認できない状態として 1 で終わる。
+set -eu
+
+if [ "$#" -ne 0 ]; then
+	echo '使い方: squad-task-id' >&2
+	exit 2
+fi
+
+bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+unreadable() {
+	echo 'squad-task-id: 実行の ID を確認できません（部品を読み込めない）。' >&2
+	exit 1
+}
+command -v python3 >/dev/null 2>&1 || unreadable
+
+# 環境変数の PYTHONPATH などを読まず、置き場の相対の位置から部品を読み込む。-B で、ガードの置き場にバイトコードのキャッシュを残さない。
+exec python3 -I -B -c '
+import importlib.util
+import sys
+
+
+def unreadable():
+    sys.stderr.write("squad-task-id: 実行の ID を確認できません（部品を読み込めない）。\n")
+    sys.exit(1)
+
+
+try:
+    spec = importlib.util.spec_from_file_location("task_env", sys.argv[1])
+    if spec is None or spec.loader is None:
+        unreadable()
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    state, task_id, reason = module.resolve()
+except Exception:
+    unreadable()
+if state == module.TASK:
+    sys.stdout.write(task_id + "\n")
+    sys.exit(0)
+if state == module.HUMAN:
+    sys.stderr.write("squad-task-id: 人の実行です（MULTICA_TASK_ID も MULTICA_TASK_ENV_FILE もありません）。\n")
+elif state == module.OUTSIDE:
+    sys.stderr.write("squad-task-id: 実行の外です（実行の環境のファイルの active が偽です）。\n")
+else:
+    sys.stderr.write("squad-task-id: 実行の ID を確認できません（%s）。\n" % reason)
+sys.exit(1)
+' "$bin_dir/../guard/task_env.py"

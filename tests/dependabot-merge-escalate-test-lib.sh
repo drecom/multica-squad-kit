@@ -50,13 +50,23 @@ case "$1 $2" in
 	cp "$dir/metadata-prototype.json" "$dir/metadata.json"
 	if [[ -f $dir/create-response.json ]]; then emit issue-create "$dir/create-response.json"; else emit issue-create "$dir/created.json"; fi
 	;;
+'issue get')
+	[[ $3 == issue-a && $(value --output) == json ]]
+	jq --slurpfile task "$dir/created.json" --slurpfile metadata "$dir/metadata.json" \
+		'. + $task[0] + {metadata:$metadata[0]}' "$dir/issue-prototype.json" >"$dir/issue-response.json"
+	emit issue-get "$dir/issue-response.json"
+	;;
 'issue metadata')
 	case $3 in
 	list) [[ $(value --output) == json ]]; emit issue-metadata "$dir/metadata.json" ;;
 	set)
 		[[ $(value --type) == string ]]
-		[[ ! -f $dir/fail-metadata-set ]] || exit 1
-		jq --arg key "$(value --key)" --arg value "$(value --value)" '.[$key] = $value' "$dir/metadata.json" >"$dir/metadata.next"
+		key=$(value --key)
+		if [[ -f $dir/fail-metadata-set && $key == "$(<"$dir/fail-metadata-set")" ]]; then
+			echo 'Multica mock failure' >&2
+			exit 1
+		fi
+		jq --arg key "$key" --arg value "$(value --value)" '.[$key] = $value' "$dir/metadata.json" >"$dir/metadata.next"
 		mv "$dir/metadata.next" "$dir/metadata.json"
 		;;
 	*) exit 1 ;;
@@ -102,6 +112,7 @@ escalate_fixture() {
 	: >"$test_dir/description-files"
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/create-response.json"
 	cli_fixture issue-create >"$test_dir/create-prototype.json"
+	cli_fixture issue-get >"$test_dir/issue-prototype.json"
 	cli_fixture issue-search >"$test_dir/search-prototype.json"
 	cli_fixture label-list >"$test_dir/label-prototype.json"
 	cli_fixture issue-search | jq '.issues=[]' >"$test_dir/search.json"

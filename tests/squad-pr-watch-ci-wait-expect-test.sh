@@ -6,10 +6,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-ci-wait-lib.sh"
+# チェックが未確認のときに独立して読む head も、GitHub と同じ完全な SHA にする。
+head=abcdef0123456789abcdef0123456789abcdef01
 
 fail() { echo "失敗: ${0##*/} の $1 行目の確認" >&2; exit 1; }
 waiting_line="CI $head: 実行中（チェックの登録を待つ）"
-other_head=123456789abcdef0123456789abcdef0123456789
+other_head=123456789abcdef0123456789abcdef012345678
 set_expect() { # metadata の ci_wait_expect に JSON の値を書く
 	jq --argjson value "$1" '.metadata.ci_wait_expect = $value' "$test_dir/task.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/task.json"
@@ -105,7 +107,7 @@ wait_output "CI $head: 実行中（待つ上限の 2 時間を超えた）" old-
 assert_no_wait "$LINENO"
 echo 'PASS ci-wait: チェックの登録を待つのは 2 時間まで。上限を超えたら実行中の上限の行で終え、規則と記録を残さない'
 
-# チェックが 1 件以上あるときは、フラグも印も効かず、今の判定のとおりにする。印は待ちを終えるときに消える。
+# チェックが 1 件以上なら今の判定を使い、待ちが続く間は印を保つ。
 wait_fixture
 old_wait
 status_pr SUCCESS
@@ -125,8 +127,35 @@ jq '.statusCheckRollup[0].status="IN_PROGRESS" | .statusCheckRollup[0].conclusio
 mv "$test_dir/updated.json" "$test_dir/pr.json"
 wait_output "CI $head: 実行中" old-wait --expect-checks
 assert_jq -s 'length==1' "$test_dir/wakeups.jsonl"
-assert_jq '.metadata | has("ci_wait_expect") | not' "$test_dir/task.json"
-echo 'PASS ci-wait --expect-checks: チェックが 1 件以上なら今の判定のとおり。成功・失敗は印を消して終え、実行中は印を書かない'
+assert_waiting
+: >"$test_dir/wakeups.jsonl"
+status_pr none
+wait_output "$waiting_line"
+assert_waiting
+echo 'PASS ci-wait --expect-checks: 実行中に印を書き、次の実行のチェックが 0 件でも待つ'
+
+# チェックの取得に失敗しても、head の読み取りができれば同じ head に印を残す。
+mv "$test_dir/bin/gh" "$test_dir/bin/checks-fixture"
+cat >"$test_dir/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ ${*: -2} == '--json headRefOid' ]]; then
+	jq '{headRefOid}' "$PR_WATCH_TEST_DIR/pr.json"
+	exit 0
+fi
+exec "$(dirname "$0")/checks-fixture" "$@"
+EOF
+chmod +x "$test_dir/bin/gh"
+wait_fixture
+touch "$test_dir/fail-gh"
+wait_output "CI $head: 未確認" --expect-checks
+assert_waiting
+rm "$test_dir/fail-gh"
+: >"$test_dir/wakeups.jsonl"
+status_pr none
+wait_output "$waiting_line"
+assert_waiting
+mv "$test_dir/bin/checks-fixture" "$test_dir/bin/gh"
+echo 'PASS ci-wait --expect-checks: 最初にチェックを読めなくても印を書き、次の実行のチェックが 0 件でも待つ'
 
 # 規則を作った直後の再読で、登録されたチェックを拾ったら、印も一緒に消す。
 for status in SUCCESS none; do
@@ -157,16 +186,28 @@ wait_output "CI $head: マージを依頼済み" old-wait --expect-checks
 assert_no_wait "$LINENO"
 echo 'PASS ci-wait --expect-checks: 同じ head にマージの依頼があれば依頼済みで終え、待たない'
 
-# PR を読めないときは、フラグがあっても印を書かず、今のとおり未確認で待つ。
+# チェックも追加の head 読み取りも失敗しても、照合済みの head を残す。
 wait_fixture
 touch "$test_dir/fail-gh"
-wait_output "CI: 未確認" --expect-checks
-assert_jq '.metadata | has("ci_wait_expect") | not' "$test_dir/task.json"
-echo 'PASS ci-wait --expect-checks: PR を読めないときは印を書かず、今のとおり未確認で待つ'
+wait_output "CI $head: 未確認" "--expect-checks=$head"
+assert_waiting
+rm "$test_dir/fail-gh"
+: >"$test_dir/wakeups.jsonl"
+status_pr none
+wait_output "$waiting_line"
+assert_waiting
+echo 'PASS ci-wait --expect-checks: PR を読めない回を挟んでも、引数で指定した head の登録を待つ'
+
+# 読み取った head が引数と異なれば、依頼済みや成功の判定に使わず、待ちの記録に書かない。
+wait_fixture
+status_pr SUCCESS
+wait_output "CI $head: 未確認" "--expect-checks=$other_head"
+assert_no_wait "$LINENO"
+echo 'PASS ci-wait --expect-checks: 別の head の結果では待ちの記録を作らず、読み取った head を返す'
 
 # 引数が足りないときは、フラグだけでは使い方を出して 2 で終わる。
 wait_fixture
 code=0
 (cd "$test_dir" && bash "$script" ci-wait test-issue orchestrator --expect-checks 2>"$test_dir/usage-err") || code=$?
-[[ $code == 2 && $(<"$test_dir/usage-err") == *'[--expect-checks]'* ]] || fail "$LINENO"
+[[ $code == 2 && $(<"$test_dir/usage-err") == *'[--expect-checks[=<head>]]'* ]] || fail "$LINENO"
 echo 'PASS ci-wait --expect-checks: フラグは引数の数に数えない'

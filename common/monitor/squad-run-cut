@@ -37,14 +37,19 @@ value_ok() {
 check() {
 	[[ $# == 3 && -n $1 && -n $2 && $3 =~ ^[0-9]+$ ]] || usage
 	value_ok || exit 1
-	local task=$1 compactions=$3 messages calls=未確認 verdict=要らない
+	local task=$1 compactions=$3 run_id checked_id messages calls=未確認 verdict=要らない
 	# 実行の ID がないか、記録を読めないときは、呼び出しを数えず、圧縮の数だけで決める。
-	if [[ -n ${MULTICA_TASK_ID-} ]] \
-		&& messages=$(multica issue run-messages "$MULTICA_TASK_ID" --issue "$task" --output json 2>/dev/null) \
-		&& calls=$(jq -er 'if type == "array" then [.[] | select(.type == "tool_use")] | length else error("array") end' <<<"$messages" 2>/dev/null); then
-		:
-	else
-		calls=未確認
+	if run_id=$("$here/squad-task-id" 2>/dev/null); then
+		messages=$(multica issue run-messages "$run_id" --issue "$task" --output json 2>/dev/null) || messages=
+		checked_id=$run_id
+		# ファイルの変数の空白は task_env.py と同じ方法で扱う。
+		if [[ -n ${MULTICA_TASK_ENV_FILE-} ]] &&
+			python3 -I -c 'import os, sys; sys.exit(not os.environ["MULTICA_TASK_ENV_FILE"].strip())'; then
+			checked_id=$("$here/squad-task-id" 2>/dev/null) || checked_id=
+		fi
+		if [[ -n $messages && $checked_id == "$run_id" ]]; then
+			calls=$(jq -er 'if type == "array" then [.[] | select(.type == "tool_use")] | length else error("array") end' <<<"$messages" 2>/dev/null) || calls=未確認
+		fi
 	fi
 	if ((compactions >= COMPACTIONS)); then verdict=要る; fi
 	if [[ $calls != 未確認 ]] && ((calls >= CALLS)); then verdict=要る; fi
@@ -124,7 +129,7 @@ post() {
 # 続きの実行の始めに流す。見張りを自分の実行に付け替える。
 resume() {
 	[[ $# == 4 && -n $1 && -n $2 && -n $3 && -n $4 ]] || usage
-	local task=$1 cut=$2 self=$3 leader=$4 comments instruction ids id
+	local task=$1 cut=$2 self=$3 leader=$4 comments run_id instruction ids id
 	comments=$(squad_cli_read issue-comments "$task") || { echo 'タスクのコメントを読めません' >&2; exit 1; }
 	if ! jq -e --arg id "$cut" --arg self "$self" '
 		type == "array" and any(.[]; .id == $id and .author_type == "agent" and .author_id == $self
@@ -132,8 +137,8 @@ resume() {
 		echo "区切りのコメントを確認できません（コメント: ${cut}）。作者が自分でないか、区切りの行がありません" >&2
 		exit 1
 	fi
-	if [[ -z ${MULTICA_TASK_ID-} ]]; then
-		echo '実行の ID（MULTICA_TASK_ID）がないため、見張りを作れません' >&2
+	if ! run_id=$("$here/squad-task-id" 2>/dev/null); then
+		echo '実行の ID を読めないため、見張りを作れません' >&2
 		exit 3
 	fi
 	mkdir -p tmp
@@ -141,7 +146,7 @@ resume() {
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	printf '区切りの続きの確認: %s\n' "$cut" >"$instruction"
 	if ! squad_cli_read issue-wakeup-create "$task" "$instruction" --kind event --event task.failed,task.cancelled \
-		--task-id "$MULTICA_TASK_ID" --agent-id "$leader" | jq -e .id >/dev/null; then
+		--task-id "$run_id" --agent-id "$leader" | jq -e .id >/dev/null; then
 		echo "実行の見張りの起こしを作れません（区切りのコメント: ${cut}）" >&2
 		exit 3
 	fi

@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 source "$root/tests/pr-watch-test-lib.sh"
+export MULTICA_AGENT_ID=orchestrator
 
 # 名前の置換で役を推測せず、引数の ID を規則にそのまま渡す。
 reset_fixture
@@ -336,16 +337,18 @@ mv "$test_dir/updated.json" "$test_dir/squads.json"
 jq '.assignee_type = null | .assignee_id = null' "$test_dir/task.json" >"$test_dir/updated.json"
 mv "$test_dir/updated.json" "$test_dir/task.json"
 check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
-assert_jq -s 'length == 1 and (.[0].body | contains("[@Demo](mention://squad/test-squad)"))
+assert_jq -s 'length == 1 and (.[0].body | contains("[@Demo-Test](mention://squad/test-squad)"))
  and (.[0].body | contains("mention://agent/") | not)' "$test_dir/posted.jsonl"
 echo 'PASS 通知先: 有効なスクワッドをリーダーの ID で選び、担当なしでも同じ通知先にする'
 
 for count in 0 2; do
  reset_fixture
+ jq '.assignee_type = null | .assignee_id = null' "$test_dir/task.json" >"$test_dir/task.updated"
+ mv "$test_dir/task.updated" "$test_dir/task.json"
  jq --argjson count "$count" '.[0] as $base | if $count == 0 then [] else . + [$base + {id:"second"}] end' \
   "$test_dir/squads.json" >"$test_dir/updated.json"
  mv "$test_dir/updated.json" "$test_dir/squads.json"
- check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた' 2>"$test_dir/error"
+ check_ci "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の見張り役を決められない（スクワッドを 1 件に決められない: %s 件）' "$count")" 2>"$test_dir/error"
  assert_jq -s 'length == 1 and (.[0].body | contains("[@demo-orchestrator-test](mention://agent/orchestrator)"))
   and (.[0].body | contains("mention://squad/") | not)' "$test_dir/posted.jsonl"
  [[ $(<"$test_dir/error") == *"${count} 件"* ]]
@@ -362,7 +365,7 @@ assert_jq -s 'all(.[] | select(.[0:3] == ["issue","comment","list"]);
  index("--full") != null and index("--compact") == null)' "$test_dir/calls.jsonl"
 echo 'PASS 条件付き: 正常な省略を受け入れ、ci-check と ci-held は compact を使わない'
 
-for defect in task-status task-category comment-source run-kind run-trigger wakeup-instruction wakeup-event agent-name check-name check-workflow check-conclusion context-name squad-name; do
+for defect in task-status task-category comment-source run-kind run-trigger wakeup-instruction wakeup-event check-name check-workflow check-conclusion context-name; do
  reset_fixture
  touch "$test_dir/allow-missing-fields"
  action=ci-check
@@ -383,14 +386,12 @@ for defect in task-status task-category comment-source run-kind run-trigger wake
   source=rules; reading=issue-wakeups; field=instruction
   [[ $defect != wakeup-event ]] || field=condition.event
   filter="map(del(.$field))"; action=conflicts; args=(test-issue) ;;
- agent-name) source=agents; reading=agent-get; field=name; filter='map(del(.name))' ;;
  check-name|check-workflow|check-conclusion)
   source=pr; reading=gh-pr-checks; field=name
   [[ $defect != check-workflow ]] || field=workflowName
   [[ $defect != check-conclusion ]] || field=conclusion
   filter="del(.statusCheckRollup[0].$field)" ;;
  context-name) source=pr; reading=gh-pr-checks; field=context; filter='del(.statusCheckRollup[1].context)' ;;
- squad-name) source=squads; reading=squad-list; field=name; filter='map(del(.name))' ;;
  esac
  jq "$filter" "$test_dir/$source.json" >"$test_dir/updated.json"
  mv "$test_dir/updated.json" "$test_dir/$source.json"
@@ -413,14 +414,12 @@ if (cd "$test_dir" && bash "$script" conflicts test-issue) >"$test_dir/output" 2
 assert_jq -s 'length == 1' "$test_dir/wakeups.jsonl"
 echo 'PASS contract: wakeup の応答に id がなければ失敗し、登録を重ねない'
 
-for failure in squad gh; do
- reset_fixture
- if [[ $failure == squad ]]; then printf 'squad list --output' >"$test_dir/fail"; else touch "$test_dir/fail-gh"; fi
- if (cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
- [[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl ]]
- [[ $(<"$test_dir/error") == *'mock failure'* ]]
-done
-echo 'PASS CLI 失敗: スクワッドと GitHub の読み取り失敗で、通知先の代替や成功の応答を返さない'
+reset_fixture
+touch "$test_dir/fail-gh"
+if (cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+[[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl ]]
+[[ $(<"$test_dir/error") == *'mock failure'* ]]
+echo 'PASS CLI 失敗: GitHub の読み取り失敗で、通知や成功の応答を返さない'
 
 reset_fixture
 fixture issue-wakeups | jq '[. + {condition:{type:"pull_request",event:"conflicts",invented_field:true}}]' >"$test_dir/invented.json"

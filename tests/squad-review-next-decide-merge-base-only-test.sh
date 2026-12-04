@@ -6,7 +6,7 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 conf_old="コンフリクト: MERGEABLE head: $old"
-match_line="head の取り込み: base の取り込みだけ（確認したコミット $sha から 1 回、PR の差分は同じ）"
+match_line="head の取り込み: base の取り込みだけ（確認したコミット $sha から 1 回、PR の差分は同じ） PR: $pr_url head: $old"
 
 # head を取り込み後の値にし、コンフリクトの行も同じ head で返す。
 imported_head() {
@@ -32,7 +32,7 @@ imported_head
 printf '%s\n' "$match_line" >"$test_dir/baseonly-out"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$old" '最終レビューなし（短い道）' "$match_line" "$conf_old" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-expect_calls pr-watch-calls $'link-check test-issue round-1\nbase-only test-issue '"$sha"$'\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
+expect_calls pr-watch-calls $'link-check test-issue round-1\nbase-only test-issue '"$pr_url $old $sha"$'\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
 echo 'PASS review-next-decide: 短い道は、base の取り込みだけで変わった head を一致と読み、行を最終レビューなしの行のあと、コンフリクトの行の前に添える'
 
 # ---- 通常の道。最終レビューの確認したコミットと違っても、base の取り込みだけなら一致として、依頼に行を添える。
@@ -42,7 +42,7 @@ imported_head
 printf '%s\n' "$match_line" >"$test_dir/baseonly-out"
 run final-1
 expect_merge_posted "$(merge_body final-1 "$old" "$match_line" "$conf_old" '✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" final-1
-expect_call_has pr-watch-calls "base-only test-issue $sha"
+expect_call_has pr-watch-calls "base-only test-issue $pr_url $old $sha"
 # 照合先が短い SHA でも、書かれた値をそのまま渡す。
 reset
 final_ok
@@ -51,7 +51,7 @@ imported_head
 printf '%s\n' "$match_line" >"$test_dir/baseonly-out"
 run final-1
 expect_status 0
-expect_call_has pr-watch-calls "base-only test-issue ${sha:0:7}"
+expect_call_has pr-watch-calls "base-only test-issue $pr_url $old ${sha:0:7}"
 echo 'PASS review-next-decide: 通常の道は、最終レビューの確認したコミットを照合先にして、base の取り込みだけで変わった head を一致と読む'
 
 # ---- 一致するときは、照合を流さず、行を添えない。
@@ -148,3 +148,14 @@ printf 'head の取り込み: 一致しない（PR の差分が違う）\n' >"$t
 run round-1
 expect_leader '一致しない（PR の差分が違う）'
 echo 'PASS review-next-decide: 照合の結果は保存せず、流すたびに読み直す'
+
+reset
+final_ok
+imported_head
+printf '%s\n' "${match_line/$pr_url/https://github.com/demo/project/pull/8}" >"$test_dir/baseonly-out.1"
+printf '%s\n' "$match_line" >"$test_dir/baseonly-out"
+run final-1
+expect_status 0
+[[ $(grep -c '^link-check ' "$test_dir/pr-watch-calls") == 2 ]] || fail '別の PR の一致をそのまま使った'
+[[ $(posted_body) == *"$match_line"* ]] || fail '確認した PR の照合の行がない'
+echo 'PASS review-next-decide: 一致の行の PR が違えば、確認 1 から照合を流し直す'
