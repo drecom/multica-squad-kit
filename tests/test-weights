@@ -174,6 +174,8 @@ tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
 tests/squad-review-next-decide-control-resume-test.sh 30
 tests/squad-review-next-decide-control-test.sh 185
+tests/squad-review-next-decide-design-defer-test.sh 40
+tests/squad-review-next-decide-design-retained-test.sh 60
 tests/squad-review-next-decide-final-done-test.sh 48
 tests/squad-review-next-decide-final-scope-test.sh 42
 tests/squad-review-next-decide-final-test.sh 78
