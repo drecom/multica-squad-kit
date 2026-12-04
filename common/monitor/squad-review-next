@@ -1186,10 +1186,31 @@ role_mention() {
 	jq -er --arg key "$2" '.roles[$key] | select(. != null) | "[@\(.name)](mention://agent/\(.id))"' <<<"$1"
 }
 
+# 規則の登録やその場の確認で照合し直した結果も、専用の復旧へ渡す。
+stop_for_ci_monitor_error() {
+	local status=$1 out=$2
+	if [[ $status == 3 && $out == 'CI の見張り役を決められない（'*'）' && $out != *$'\n'* ]]; then
+		stop_leader "$out"
+	fi
+	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の見張り役を読めない' ]]; then
+		dfail 'CI の見張り役を読めない'
+	fi
+}
+
+register_ci() {
+	local issue=$1 watcher=$2 round=$3 leader=$4 status=0 out
+	out=$("$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" --leader "$leader" 2>"$work/pr-watch.err") || status=$?
+	if ((status != 0)); then
+		stop_for_ci_monitor_error "$status" "$out"
+		stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+	fi
+}
+
 # CI のその場の確認。止まる値が出たら、書かずに終了 3 にする。出た `CI ` の行を CI_LINES に集める。
 ci_now() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 status=0 out line
-	out=$("$script_dir/squad-pr-watch" ci-now "$issue" "$leader" "$round" ${watcher:+"$watcher"} 2>/dev/null) || status=$?
+	out=$("$script_dir/squad-pr-watch" ci-now "$issue" "$leader" "$round" ${watcher:+"$watcher"} 2>"$work/pr-watch.err") || status=$?
+	if ((status != 0)); then stop_for_ci_monitor_error "$status" "$out"; fi
 	while IFS= read -r line; do
 		case $line in
 		'' | /note) continue ;;
@@ -1256,7 +1277,7 @@ pr_checks() {
 	[[ $LINKED == false ]] || return 0
 
 	if [[ -n $watcher ]]; then
-		"$watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+		register_ci "$issue" "$watcher" "$round" "$leader"
 	fi
 	ci_now "$issue" "$round" "$leader" "$watcher"
 	out=$("$watch" conflicts-check "$issue" 2>/dev/null) || true
@@ -1293,10 +1314,10 @@ ci_wait_record() {
 }
 
 # マージの前の CI（見張り役がある構成）。見張りを入れて `squad-pr-watch ci-wait` を流し、行で分ける。
-# 進むなら、行を CI_LINES に決めて返す。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
+# 進むなら、置き場所に合わせて CI_LEAD_LINE か CI_LINES に行を入れる。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
 ci_wait_step() {
-	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
-	"$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state ci_head
+	register_ci "$issue" "$watcher" "$round" "$leader"
 	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} 2>/dev/null) || status=$?
 	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
 	line=$(grep -m1 '^CI[ :]' <<<"$out" || true)
@@ -1309,7 +1330,9 @@ ci_wait_step() {
 	esac
 	state=${line#*: }
 	case $state in
-	成功 | チェックなし | *'（待つ上限の 2 時間を超えた）') CI_LINES=$line ;;
+	# 判断が要る結果あり（… N 件）は、括弧の中を読まず、行の頭で分ける。修正へは回さず、行をそのまま添えてマージを頼む。
+	成功 | チェックなし*) CI_LINES=$line ;;
+	判断が要る結果あり* | *'（待つ上限の 2 時間を超えた）') CI_LEAD_LINE=$line ;;
 	実行中 | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
 	失敗あり) stop_leader "$line" ;;
 	マージを依頼済み | 'PR がマージ済みか閉じている')
@@ -1318,13 +1341,20 @@ ci_wait_step() {
 		;;
 	*) dfail "CI の待ちの行を読めない: ${line}" ;;
 	esac
+	# ここに進むのはマージの依頼に添える行だけ。CI が照合のあとに別の head を読んだら依頼を止める。
+	if [[ $line == 'CI '* ]]; then
+		ci_head=${line#CI }
+		ci_head=${ci_head%%:*}
+		jq -en --arg ci "$ci_head" --arg head "$MERGE_HEAD" '($ci | ascii_downcase) == ($head | ascii_downcase)' >/dev/null ||
+			stop_leader "CI の結果の head（${ci_head}）が照合した PR の head（${MERGE_HEAD}）と違う。PR の今の head を確認し直す"
+	fi
 }
 
 # マージの依頼の確認の 2〜5（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
-# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
+# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
 merge_checks() {
 	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" pr out line status=0 same repo number watcher
-	CI_LINES='' WATCH_LINE='' WATCH_FAILED=false
+	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false
 	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
 
 	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
@@ -1367,8 +1397,9 @@ merge_checks() {
 	"$watch" conflicts "$issue" --leader "$leader" >/dev/null 2>&1 || stop_leader 'コンフリクトの規則を入れ直せない（squad-pr-watch conflicts が 0 以外で終わった）'
 	if [[ $LINKED == false ]]; then
 		status=0
-		out=$("$watch" unlinked "$issue" "$round" ${watcher:+"$watcher"} --leader "$leader" 2>/dev/null) || status=$?
+		out=$("$watch" unlinked "$issue" "$round" ${watcher:+"$watcher"} --leader "$leader" 2>"$work/pr-watch.err") || status=$?
 		if ((status != 0)); then
+			stop_for_ci_monitor_error "$status" "$out"
 			WATCH_FAILED=true
 		else
 			line=$(grep -m1 '^紐付け:' <<<"$out" || true)
@@ -1442,6 +1473,7 @@ write_merge_body() {
 	local body=$1 round=$2 res=$3 work=$4 note=$5 marked=$6 form=${7:-full}
 	{
 		printf '[@%s](mention://member/%s) レビューと確認が済みました。PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
 		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短い道）\n'
@@ -1584,6 +1616,7 @@ pick_role() {
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
 	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local ci_monitor ci_monitor_status=0
 	local -a ids=()
 	mkdir -p tmp
 	work=$(mktemp -d tmp/review-next-decide.XXXXXX) || dfail '作業のディレクトリを作れない'
@@ -1621,6 +1654,16 @@ decide() {
 	fi
 
 	[[ $action != merge ]] || qa_check "$task" "$roster" "$marked" "$res"
+	# 見張り役はスクワッドの外にいる。表の 2〜4 が使う CI の見張り役はリーダーの指示で決める。
+	ci_monitor=$(squad_cli_read_ci_monitor "$SQUAD") || ci_monitor_status=$?
+	case $ci_monitor_status in
+	0) ;;
+	3) stop_leader "$ci_monitor" ;;
+	*) dfail 'CI の見張り役を読めない' ;;
+	esac
+	roster=$(jq -c --arg id "$ci_monitor" '
+		if $id == "" then del(.roles["ci-monitor"]) else .roles["ci-monitor"] = {id: $id} end' <<<"$roster") \
+		|| dfail '名簿の CI の見張り役を置き換えられない'
 	pr_checks "$issue" "$round" "$action" "$kind" "$leader" "$roster" "$task" "$res"
 	commit=$(jq -r '.commit // empty' <<<"$res")
 	case $action in

@@ -700,6 +700,89 @@ expect_record '始めに記録があった実行'
 if [[ -e $(start_file "$sid") ]]; then fail '終わりで始めの長さのファイルを消すはず'; fi
 echo 'PASS SessionStart と SessionEnd: 始めに記録があった実行でも、足された上限の添付を記録する'
 
+# 3 つのフックが、実行の環境のファイルから読んだ ID で記録する。
+run_file_hook() {
+	hook_rc=0
+	env -i PATH="$PATH" HOME="$home" ${task_id:+MULTICA_TASK_ID="$task_id"} MULTICA_AGENT_ID="$agent_id" \
+		MULTICA_TASK_ENV_FILE="$task_env_file" CLAUDE_CONFIG_DIR="$config" SQUAD_KIT_STATE_DIR="$state" \
+		"$1" <<<"$2" >"$test_dir/out" 2>"$test_dir/err" || hook_rc=$?
+}
+
+fresh
+task_env="$test_dir/task-env.json"
+task_env_id=file-run
+task_env_token='fake-run-stops-task-env-token'
+(umask 077 && jq -nc --arg id "$task_env_id" --arg token "$task_env_token" \
+	'{active:true,env:{MULTICA_TASK_ID:$id,MULTICA_TOKEN:$token}}' >"$task_env")
+task_env_file=$task_env
+task_id=
+line_user "$sid" >"$transcript"
+run_file_hook "$start_hook" "$(start_input "$sid" "$transcript")"
+expect_silent_pass 'ファイルの ID で始めの長さを記録する'
+[[ $(cat "$(start_file "$sid")") == "$task_env_id $(file_size "$transcript")" ]]
+if grep -rqF "$task_env_token" "$state"; then fail 'SessionStart がファイルのトークンを記録した'; fi
+line_max "$sid" 5 >>"$transcript"
+run_file_hook "$end_hook" "$(end_input "$sid" "$transcript")"
+expect_silent_pass 'ファイルの ID で手数の上限を記録する'
+record_lines | jq -es --arg task "$task_env_id" 'length == 1 and .[0].task == $task and .[0].reason == "max_turns"' >/dev/null
+[[ ! -e $(start_file "$sid") ]]
+if grep -rqF "$task_env_token" "$state"; then fail 'SessionEnd がファイルのトークンを記録した'; fi
+
+fresh
+run_file_hook "$hook" "$(input rate_limit "$sid")"
+expect_silent_pass 'ファイルの ID で API の失敗を記録する'
+record_lines | jq -e --arg task "$task_env_id" '.task == $task and .reason == "rate_limit"' >/dev/null
+if grep -rqF "$task_env_token" "$state"; then fail 'StopFailure がファイルのトークンを記録した'; fi
+echo 'PASS 記録のフック: 実行の環境のファイルから読んだ ID で記録する'
+
+# ファイルや部品を読めないとき、環境変数に戻らず何も書かない。
+bad_hooks="$test_dir/guard-without-task-env"
+mkdir "$bad_hooks"
+cp "$start_hook" "$end_hook" "$hook" "$bad_hooks/"
+(
+	umask 077
+	jq -nc --arg token "$task_env_token" '{active:false,env:{MULTICA_TOKEN:$token}}' >"$test_dir/inactive"
+	printf 'not json\n' >"$test_dir/invalid"
+	printf '{"active":1}\n' >"$test_dir/wrong-shape"
+	printf '{"active":true,"env":{"MULTICA_TASK_ID":"file-run","MULTICA_TOKEN":"%s"},"unused":NaN}\n' "$task_env_token" >"$test_dir/nonstandard-json"
+)
+ln -s "$task_env" "$test_dir/task-env-link"
+mkfifo "$test_dir/task-env-fifo"
+for mode in 620 602 000; do
+	cp "$task_env" "$test_dir/task-env-$mode"
+	chmod "$mode" "$test_dir/task-env-$mode"
+done
+bad_paths=("$test_dir/missing" "$test_dir/inactive" "$test_dir/invalid" "$test_dir/wrong-shape" "$test_dir/nonstandard-json"
+	"$test_dir/task-env-link" "$test_dir/task-env-fifo" "$test_dir/task-env-620" "$test_dir/task-env-602")
+if [[ $(id -u) != 0 ]]; then
+	bad_paths+=("$test_dir/task-env-000" /etc/passwd)
+fi
+
+expect_no_hook_record() {
+	local case_start=$1 case_end=$2 case_failure=$3
+	fresh
+	line_max "$sid" 5 >"$transcript"
+	run_file_hook "$case_start" "$(start_input "$sid" "$transcript")"
+	expect_silent_pass 'SessionStart は ID を確認できない'
+	[[ ! -e $state ]]
+	run_file_hook "$case_failure" "$(input rate_limit "$sid")"
+	expect_silent_pass 'StopFailure は ID を確認できない'
+	[[ ! -e $state ]]
+	set_start "$sid" 0
+	run_file_hook "$case_end" "$(end_input "$sid" "$transcript")"
+	expect_no_record 'SessionEnd は ID を確認できない'
+	[[ $(cat "$(start_file "$sid")") == 'task-1 0' ]]
+}
+
+task_id=task-1
+for task_env_file in "${bad_paths[@]}"; do
+	expect_no_hook_record "$start_hook" "$end_hook" "$hook"
+done
+task_env_file=$task_env
+expect_no_hook_record "$bad_hooks/session-start" "$bad_hooks/session-end" "$bad_hooks/stop-failure"
+task_env_file=
+echo 'PASS 記録のフック: 実行の外か ID を確認できないときは何も記録しない'
+
 # 状態の置き場そのものがリンクなら、3 つのフックともリンク先に触れない。
 fresh
 line_max "$sid" 5 >"$transcript"
@@ -770,7 +853,14 @@ for ((i = 1; i <= 10; i++)); do
 done
 run_concurrent "$end_hook" end
 jq -se 'length == 10 and (map(.session) | unique | length == 10) and all(.[]; .reason == "max_turns")' \
-	"$state"/run-stops/*.jsonl >/dev/null || fail 'SessionEnd: 異なる実行の記録が 10 行必要'
+	"$state"/run-stops/*.jsonl >/dev/null || {
+		record_lines | jq -sc '{
+			lines: length,
+			unique_sessions: (map(.session) | unique | length),
+			reasons: (map(.reason) | group_by(.) | map({reason: .[0], count: length}))
+		}' >&2 || :
+		fail 'SessionEnd: 異なる実行の記録が 10 行必要'
+	}
 
 fresh
 run_concurrent "$hook" failure

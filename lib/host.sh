@@ -16,6 +16,8 @@ host_human_gh_dir() {
 	fi
 }
 
+# 動いている役が、置き換え中のスクリプトを実行したまま読み進めても壊れないよう、同じ置き場の一時ファイルへ書いてから
+# mv -f で置き換える。開いている古いファイルは中身が変わらず、次に起動するものから新しいバージョンを使う。
 host_install() {
 	local src=$1 dst=$2 executable=$3 dir
 	[[ ! -L $dst ]] || die "シンボリックリンクは上書きしません: $dst"
@@ -23,9 +25,11 @@ host_install() {
 	if [[ $dst == */* ]]; then dir=${dst%/*}; dir=${dir:-/}; else dir=.; fi
 	[[ -d $dir ]] || mkdir -p "$dir" || die "置き場を作れません: $dst"
 	if ! cmp -s "$src" "$dst"; then
-		cp "$src" "$dst" || die "ファイルを写せません: $dst"
+		python3 "${BASH_SOURCE[0]%/*}/host-install.py" "$src" "$dst" "$dir" "$executable" ||
+			die "ファイルを写せません: $dst"
+	elif [[ $executable == yes && ! -x $dst ]]; then
+		chmod 755 "$dst" || die "実行権限を付けられません: $dst"
 	fi
-	[[ $executable != yes || -x $dst ]] || chmod 755 "$dst" || die "実行権限を付けられません: $dst"
 }
 
 # 役のフックが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
@@ -507,7 +511,7 @@ PY
 host_list_targets() {
 	local file name
 	host_target_kind=() host_target_dst=()
-	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
 		host_target_kind+=(guard)
 		host_target_dst+=("$agent_home/guard/$name")
 	done
@@ -616,6 +620,7 @@ prepare_host() {
 	host_guard_file "$root/common/guard/session-start" "$agent_home/guard/session-start"
 	host_guard_file "$root/common/guard/session-end" "$agent_home/guard/session-end"
 	host_guard_file "$root/common/guard/shell_split.py" "$agent_home/guard/shell_split.py"
+	host_guard_file "$root/common/guard/task_env.py" "$agent_home/guard/task_env.py"
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes

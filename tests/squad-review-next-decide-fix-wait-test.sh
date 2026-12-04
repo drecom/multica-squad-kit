@@ -103,11 +103,11 @@ expect_failure 'CI の待ちの規則を消せない'
 expect_no_calls status-calls
 # 呼ぶ人間を決められなければ書かない。
 human_setup
-cp "$test_dir/squads.json" "$test_dir/squads.orig"
-jq 'map(.creator_id = "nobody")' "$test_dir/squads.orig" >"$test_dir/squads.json"
+cp "$test_dir/human-members.json" "$test_dir/human-members.orig"
+printf '[]\n' >"$test_dir/human-members.json"
 run round-1
 expect_failure '呼ぶ人間の名前を読めない'
-mv "$test_dir/squads.orig" "$test_dir/squads.json"
+mv "$test_dir/human-members.orig" "$test_dir/human-members.json"
 # コメントを書けなかったら、状態は変えない。
 human_setup
 touch "$test_dir/post-fail"
