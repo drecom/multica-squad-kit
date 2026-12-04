@@ -767,9 +767,14 @@ def reading(pairs):
         total = max(declared, len(items) + dropped)
         extra = declared - len(items) - dropped
         if origin and origin[0]:
-            changed = origin[0][1] if isinstance(origin[0], tuple) else set()
-            fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) not in changed]
-            total -= len(items) - len(fresh)
+            named, unread = (origin[0][1], origin[0][2]) if isinstance(origin[0], tuple) else (None, 0)
+            if named is None:
+                fresh = [text for text in items if (name, finding_key(text)) not in seen]
+                total -= len(items) - len(fresh)
+            else:
+                # 回した指摘だけを数える。元の結果の件数や「ほか N 件」は使わない。
+                fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) in named]
+                total, extra = len(fresh) + unread, unread
             items = fresh
             if total <= 0:
                 continue
@@ -801,7 +806,7 @@ ITEM_NO = re.compile(r"結果の ([0-9]+) 番")
 
 def _items_of(entry):
     """依頼の行のコメントの、指摘ごとの行（`- 指摘 <番号>: <役> <結果のコメントへのリンク>（結果の <N> 番）`）から、番号 → [(結果の返事の ID, 結果での指摘の本文の鍵 か None)] を作る。
-    鍵は、結果の中の N 番の指摘の本文（通し番号を除く）。「結果の N 番」がなければ None で、その結果の指摘すべてを指す。"""
+    鍵は、結果の中の N 番の指摘の本文（通し番号を除く）。「結果の N 番」がなければ None で、その結果を丸ごと指す。"""
     mapping = {}
     for line in entry.get("placed") or []:
         found = ITEM_LINE.match(line)
@@ -815,14 +820,14 @@ def _items_of(entry):
 
 
 def finding_in(reply_id, number):
-    """結果の返事の中の、通し番号が number の指摘の本文の鍵。読めなければ None（その結果の指摘すべてを指す）。"""
+    """結果の返事の中の、通し番号が number の指摘の本文の鍵。照合できなければ ("?", number)（その 1 件だけを指し、本文は読めない）。"""
     reply = by_id.get(reply_id)
     listed = finding_list(reply) if reply is not None else None
     for text in (listed[1] if listed else []):
         found = re.match(r"([0-9]+)[.．]", text)
         if found and found.group(1) == number:
             return finding_key(text)
-    return None
+    return ("?", number)
 
 
 reply_ids = [reply.get("id") for replies in replies_of.values() for reply in replies]
@@ -852,6 +857,8 @@ def design_rollup():
     designer_id = (roles.get("designer") or {}).get("id")
     asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
     verdict = {}
+    turned = {(reply_id, key) for _, entry in asked for refs in entry.values() for reply_id, key in refs}
+    asked_any = bool(turned)
     for index, (at, entry) in enumerate(asked):
         until = asked[index + 1][0] if index + 1 < len(asked) else None
         for handling in judge.get("handlings") or []:
@@ -885,10 +892,20 @@ def design_rollup():
             elif done is None or done <= requested:
                 waiting.append(key_of.get(role_id, role_id))  # 完了は、依頼より後のコメントだけを採る。同じコメントなら扱いを待つ
             else:
-                # 設計を変えて直した指摘は、残さない。扱いは元の指摘ごとに結び付ける（key が None の行は、その結果の指摘すべて）。
-                changed = {key for (rid, key), treatment in verdict.items() if rid == reply.get("id") and treatment == "設計を変える"}
-                if None not in changed:
-                    kept.append((result, reply, (True, changed)))
+                # 残す単位は、依頼の行で回した指摘。回していない指摘は載せず、設計を変えて直した指摘も載せない。
+                # 依頼に指摘ごとの行がなければ、結果を丸ごと載せる。
+                refs = [key for rid, key in turned if rid == reply.get("id")]
+                if not asked_any:
+                    kept.append((result, reply, (True, None, 0)))
+                elif refs and None in refs:
+                    if verdict.get((reply.get("id"), None)) != "設計を変える":
+                        kept.append((result, reply, (True, None, 0)))
+                elif refs:
+                    live = [key for key in refs if verdict.get((reply.get("id"), key)) != "設計を変える"]
+                    named = {key for key in live if not isinstance(key, tuple)}
+                    unread = sum(1 for key in live if isinstance(key, tuple))
+                    if named or unread:
+                        kept.append((result, reply, (True, named, unread)))
     if pending:
         names = list(dict.fromkeys(pending))
         stop(f"設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: {'、'.join(names)}）")

@@ -212,6 +212,42 @@ body=$(posted_body)
 [[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "設計の役でない扱いの行を読んだ: $body"
 echo 'PASS review-next-decide-retained: 設計の役でない作者の扱いの行は読まない'
 
+# ---- 回していない指摘は載せない。結果に設計の指摘とコードの指摘があり、設計の 1 件だけを回して `変えない` のとき、載るのは回した 1 件だけ。
+reset
+no_principal
+base_round
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
+result round-1 qa ✅ "$sha" なし
+add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1):1")"
+add bundle-handled designer '設計への指摘の扱い: 1 変えない'
+add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
+second_round
+all_ok round-2 "$sha2" code-reviewer qa
+run round-2
+expect_merged
+body=$(posted_body)
+[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "回していない指摘を数えた: $body"
+[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "回していない指摘が載った: $body"
+echo 'PASS review-next-decide-retained: 回していない指摘は、マージの依頼に載せない'
+
+# ---- 要約にない番号の指摘。一覧の件数を超える番号を `設計を変える`、1 番を `変えない` のとき、`変えない` の 1 件が載る。
+reset
+no_principal
+base_round
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
+result round-1 qa ✅ "$sha" なし
+add bundle-request orchestrator "$(request_body 2 "$(reply_id code-reviewer round-1):1" "$(reply_id code-reviewer round-1):11")"
+add bundle-handled designer $'設計への指摘の扱い: 1 変えない\n設計への指摘の扱い: 2 設計を変える'
+add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
+second_round
+all_ok round-2 "$sha2" code-reviewer qa
+run round-2
+expect_merged
+body=$(posted_body)
+[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "変えない 1 件が数えられない: $body"
+[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "変えない の指摘が載らないか、設計を変えた指摘が載った: $body"
+echo 'PASS review-next-decide-retained: 要約にない番号の指摘があっても、変えない の 1 件が載る'
+
 # ---- 規模。返事の数だけ全コメントを読み直さず、コメントと回の数に比例して伸びる。
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-60}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-60000}
