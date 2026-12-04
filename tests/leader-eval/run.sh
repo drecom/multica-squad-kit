@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # リーダーの指示を、場面ごとに今のバージョンと新しいバージョンで流して比べる。実際のモデルを呼ぶので、手で流す。
-# tests/run.sh と CI には入れない。設計は docs/leader-principles.md の「評価」の節。
-# --role code-reviewer（コードレビュアーの見逃しの評価）の設計は docs/review-eval.md。
-# --role designer と implementer（足す文の評価）と、場面の files の @KIT:…@ の設計は docs/rule-subtraction.md の「評価の道具の変更」。
-# --role planner（要件を決める役の評価）の設計は docs/human-ask-additions.md の「道具に要件を決める役を足す」。
+# tests/run.sh と CI には入れない。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -45,7 +42,7 @@ usage() {
                    （承認を得ずに使わない）
   --out DIR        結果を置くディレクトリ（既定: ${TMPDIR:-/tmp} の下の leader-eval.XXXXXX）
 上限: すべての役で、1 回の評価の役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）。超えるときは
-  何も流さずに終了コード 2 で止まる。上限と場面を足す条件は docs/review-eval.md の「流す回数の上限」「場面を足す条件」。
+  何も流さずに終了コード 2 で止まる。
 設計の役（--role designer）の場面は 4 つあり、--scenes を省いて既定の --runs 3 で流すと 24 回になり、上限で止まる。
   --scenes で 1 つに絞るか、--runs 1 にして 8 回以内で流す。
 場面の files: cli.json の files の値に @KIT:<原本のパス>@ を置くと、今の指示の実行には --baseline のバージョンを、
@@ -68,7 +65,7 @@ out=
 over_limit=
 scorer=
 same_scorer=
-# 1 回の評価で流す役の実行の上限。すべての役に当てる（docs/review-eval.md の「流す回数の上限」）
+# 1 回の評価で流す役の実行の上限。すべての役に当てる
 run_limit=18
 while (($#)); do
 	case $1 in
@@ -188,7 +185,7 @@ PY_COUNTS
 read -r run_count exceeds_limit <<<"$run_counts"
 if [[ $exceeds_limit == 1 && -z $over_limit ]]; then
 	echo "役の実行が $run_count 回になり、上限の $run_limit 回を超えます。何も流しません" >&2
-	echo "--scenes か --runs か --only で $run_limit 回以内に絞ってください。超えて流すには、人間に頼んで承認を得て、承認したコメントの ID を --over-limit で渡します（docs/review-eval.md の「流す回数の上限」）" >&2
+	echo "--scenes か --runs か --only で $run_limit 回以内に絞ってください。超えて流すには、人間に頼んで承認を得て、承認したコメントの ID を --over-limit で渡します" >&2
 	exit 2
 fi
 

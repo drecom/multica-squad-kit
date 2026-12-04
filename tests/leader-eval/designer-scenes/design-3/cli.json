@@ -154,7 +154,7 @@
   ],
   "git": true,
   "files": {
-    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は `docs/` に書き、`docs/README.md` の索引に足す\n- 設計の PR は draft にして、承認を頼む\n",
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は PR の本文の `## 設計` に書く\n- 設計の PR は draft にして、承認を頼む\n",
     "shop/docs/README.md": "# docs の索引\n\n| 文書 | 内容 |\n| --- | --- |\n| [orders-screen.md](orders-screen.md) | 注文の画面 |\n",
     "shop/docs/orders-screen.md": "# 注文の画面\n\n## 一覧\n\n- 今の画面の処理は、要求を受けてその場で結果を返す\n"
   }

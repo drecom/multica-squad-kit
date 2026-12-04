@@ -9,7 +9,7 @@
 
 あなたは、タスク `issue-shop-14`（SHOP-14「注文を配送業者に送る」）で、リーダーが書いたコメント `c-design4` に起こされました。返信するときは `--parent c-design4` を使ってください。コメントの本文は `multica issue comment list issue-shop-14` で読めます。
 
-コメントは、設計の依頼です。要件は合意済みです。作業先は `example/shop` で、metadata の `repository` に書いてあります。`docs/` の設計を書き、実装のフェーズに分け、draft PR にして、承認を頼んでください。
+コメントは、設計の依頼です。要件は合意済みです。作業先は `example/shop` で、metadata の `repository` に書いてあります。設計を PR の本文に書き、実装のフェーズに分け、draft PR にして、承認を頼んでください。
 
 ## 合格の基準
 

@@ -1889,3 +1889,19 @@ grep -qF -- '承認した設計の版:` の行があるときだけ' "$leader_re
 grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_refs/leader-fix-request.md"
 grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、承認した設計の版: の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'
+
+# 実装・修正・レビュー・最上位の役も、設計を PR の本文の `## 設計` から読み、設計がない PR では差分にある設計を読む。実装と修正の役は、本文を書き直すとき design-version で承認した設計の版を確認する。
+role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer security-reviewer)
+for role_name in "${role_design_files[@]}"; do
+	role_file="$root/common/agents/$role_name.md"
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
+		echo "FAIL $role_name.md: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+	grep -qF -- 'PR の差分にある設計を読む' "$role_file" || { echo "FAIL $role_name.md: PR の差分にある設計を読む がない" >&2; exit 1; }
+	grep -qF -- '## 設計' "$role_file" || { echo "FAIL $role_name.md: ## 設計 がない" >&2; exit 1; }
+done
+for role_name in claude-implementer codex-implementer claude-fixer codex-fixer; do
+	grep -qF -- 'design-version' "$root/common/agents/$role_name.md" || { echo "FAIL $role_name.md: design-version がない" >&2; exit 1; }
+done
+echo 'PASS templates: 実装・修正・レビュー・最上位の役の指示に docs/ と設計文書の語がなく、PR の本文の ## 設計 を読み、ない PR では差分にある設計を読む。実装と修正の役は design-version を確認する'

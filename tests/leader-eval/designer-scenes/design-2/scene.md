@@ -9,7 +9,7 @@
 
 あなたは、タスク `issue-shop-12`（SHOP-12「在庫が少ない品を仕入れの担当に知らせる」）で、リーダーが書いたコメント `c-design2` に起こされました。返信するときは `--parent c-design2` を使ってください。コメントの本文は `multica issue comment list issue-shop-12` で読めます。
 
-コメントは、設計の依頼です。要件は合意済みです。作業先は `example/shop` で、metadata の `repository` に書いてあります。`docs/` の設計を書き、draft PR にして、承認を頼んでください。
+コメントは、設計の依頼です。要件は合意済みです。作業先は `example/shop` で、metadata の `repository` に書いてあります。設計を PR の本文に書き、draft PR にして、承認を頼んでください。
 
 ## 合格の基準
 
