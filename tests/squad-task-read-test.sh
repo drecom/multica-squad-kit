@@ -162,6 +162,16 @@ grep -q "^gh pr view 25 --repo drecom/multica-squad-kit " "$stub_dir/calls.log" 
 grep -q "^gh pr view $PR_URL " "$stub_dir/calls.log" || fail "CI を PR の URL で読んでいません: $(cat "$stub_dir/calls.log")"
 ! grep -qE '^(multica (issue comment add|issue status|issue update)|gh pr (edit|comment|merge))' "$stub_dir/calls.log" || fail "読み取り以外の呼び出しがあります"
 
+# ---- 書いた実行の欄（source_task_id）のないエージェントのコメント ----
+reset
+comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '依頼です') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00Z c1 '返事です') >"$stub_dir/comments.json"
+jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp"
+mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run $TASK
+expect_status 0 '欄のないエージェントのコメント'
+expect_json '[.comments[].id] == ["c1", "c2"] and .errors == []' '欄のないコメントも読み出す'
+
 # ---- --since ----
 reset
 comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '古い') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00.123456Z '' '境目より後') \
