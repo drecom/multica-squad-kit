@@ -151,7 +151,7 @@
 
 | テスト | 確認すること |
 | --- | --- |
-| `tests/squad-review-next-decide-fix-rework-test.sh` | リーダーの行があれば、止まらずに修正の依頼を書く。リーダー以外の役の行とメンバーの行、囲み・HTML のコメント・引用・字下げ・項目の中の行、閉じない囲みや制御文字のある本文の行では、リーダーを起こして止まる |
+| `tests/squad-review-next-decide-fix-rework-test.sh` | リーダーの行があれば、止まらずに修正の依頼を書き、制御文字が別の行にあるだけでも止まらない。リーダー以外の役の行とメンバーの行、囲み・HTML のコメント・引用・字下げ・項目・閉じない囲みの中の行、制御文字のある行では、リーダーを起こして止まる |
 | `tests/squad-cli-lib-control-test.sh` | リーダーのエージェントが数える行に書いた行で、`rework_reviewed` が `true` になる。行がない・リーダー以外の役の行・メンバーの行・囲みの中の行・数えない位置の行・リーダーの ID を渡さない呼び出しでは `false` になる |
 | `tests/squad-review-next-decide-rework-record-test.sh`・`tests/squad-review-next-decide-rework-record-merge-test.sh` | 下の表の場面と、[処理の数](#処理の数で確認する)と、[規模の場面](#想定規模で-1-回測る) |
 
