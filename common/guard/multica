@@ -113,71 +113,104 @@ for (( i = 1; i < ${#checks[@]}; i += 3 )); do
 	stdin_file=$(umask 077; mktemp "${TMPDIR:-/tmp}/multica-guard.XXXXXX" 2>/dev/null) ||
 		deny '標準入力を検査する一時ファイルを作れないため、送らずに止めた。'
 	trap 'rm -f -- "$stdin_file"' EXIT
-	cat >"$stdin_file" || deny '標準入力を検査用に保存できないため、送らずに止めた。'
 	break
 done
 
 # NUL の判定と行番号の集計は、文字コードを解釈せずバイトのまま行う。
-python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
+scan_inputs() {
+	python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
 import io
 import os
 import stat
 import sys
 from pathlib import Path
 
+NEEDLE = b"../"
+CHUNK_SIZE = 256 * 1024
+OVERLAP = len(NEEDLE) - 1
 
-def read_regular(path):
+
+def scan(source, *, replay=None, skip_binary=False):
+    first_lines = []
+    count = 0
+    line = 1
+    last_match = 0
+    tail = b""
+    while chunk := source.read(CHUNK_SIZE):
+        if skip_binary and b"\0" in chunk:
+            return [], 0
+        if replay is not None:
+            replay.write(chunk)
+        data = tail + chunk
+        offset = 0
+        match_line = line
+        while (match := data.find(NEEDLE, offset)) != -1:
+            match_line += data.count(b"\n", offset, match)
+            if match_line != last_match:
+                last_match = match_line
+                count += 1
+                if len(first_lines) < 5:
+                    first_lines.append(str(match_line))
+            # 同じ行の残りの記法は数えない。
+            newline = data.find(b"\n", match + len(NEEDLE))
+            if newline == -1:
+                break
+            offset = newline + 1
+            match_line += 1
+        # 記法の途中で塊が終わった場合に備え、末尾の 2 バイトを次の塊で使う。
+        tail = data[-OVERLAP:]
+        line += data.count(b"\n", 0, len(data) - len(tail))
+    return first_lines, count
+
+
+def scan_regular(path):
     try:
         if not stat.S_ISREG(os.stat(path).st_mode):
-            return b""
+            return [], 0
         # 確認と open の間に名前付きパイプへ変わっても、読み取りを待たない。
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as source:
             if stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                return source.read()
+                return scan(source, skip_binary=True)
     except OSError:
         pass  # 読めないファイルは本物の CLI が扱う。
-    return b""
+    return [], 0
 
 
-def report_match(location, data):
-    if b"../" not in data:
-        return False
-    first_lines = []
-    count = 0
-    for number, line in enumerate(io.BytesIO(data), 1):
-        if b"../" in line:
-            count += 1
-            if len(first_lines) < 5:
-                first_lines.append(str(number))
+def report_match(location, first_lines, count):
     numbers = "、".join(first_lines) + " 行目"
     if count > len(first_lines):
         numbers += f"（ほか {count - len(first_lines)} 件）"
     print(f"multica のガード: {location} {numbers}に、親をたどる記法"
           "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
-    return True
 
 
 stdin_file, *checks = sys.argv[1:]
+stdin_matches = None
 blocked = False
 old_blocked = False
+attachment_number = 0
 for label, kind, value in zip(checks[::3], checks[1::3], checks[2::3]):
     location = f"{label}の"
     if kind in ("file", "attachment"):
-        data = read_regular(value)
-        if b"\0" in data:
-            continue
+        first_lines, count = scan_regular(value)
         if kind == "attachment":
-            name = Path(value).name.replace("\n", r"\n").replace("\r", r"\r")
-            location = f"添付 {name} の"
+            attachment_number += 1
+            if count:
+                name = Path(value).name.replace("\n", r"\n").replace("\r", r"\r")
+                location = f"添付 {attachment_number} 件目 {name} の"
     elif kind == "stdin":
-        try:
-            data = Path(stdin_file).read_bytes()
-        except OSError:
-            sys.exit("multica のガード: 保存した標準入力を検査できないため、送らずに止めた。")
+        if stdin_matches is None:
+            try:
+                with os.fdopen(3, "rb") as source, open(stdin_file, "wb") as replay:
+                    stdin_matches = scan(source, replay=replay)
+            except OSError:
+                sys.exit("multica のガード: 標準入力を検査用に保存できないため、送らずに止めた。")
+        first_lines, count = stdin_matches
     else:
-        data = os.fsencode(value)
-    if report_match(location, data):
+        first_lines, count = scan(io.BytesIO(os.fsencode(value)))
+    if count:
+        report_match(location, first_lines, count)
         blocked = True
         old_blocked |= label == "置き換える前の文"
 
@@ -192,6 +225,13 @@ if blocked:
               file=sys.stderr)
     sys.exit(1)
 PY
+}
+
+if [[ -n $stdin_file ]]; then
+	scan_inputs 3<&0
+else
+	scan_inputs
+fi
 
 if [[ -n $stdin_file ]]; then
 	exec <"$stdin_file"

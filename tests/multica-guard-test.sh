@@ -77,7 +77,7 @@ for action in create update; do
 	assert_block '説明の 1 行目に' /dev/null "${issue_args[@]}" --title safe --description="$literal_body"
 	assert_block '説明の 3 行目に' /dev/null "${issue_args[@]}" --title safe --description-file "$test_dir/body"
 	assert_block '説明の 3 行目に' "$test_dir/body" "${issue_args[@]}" --title safe --description-stdin
-	assert_block '添付 body の 3 行目に' /dev/null "${issue_args[@]}" --title safe \
+	assert_block '添付 2 件目 body の 3 行目に' /dev/null "${issue_args[@]}" --title safe \
 		--attachment "$test_dir/allowed" --attachment "$test_dir/body"
 done
 echo 'PASS multica guard: タスクの作成と更新で、タイトル・説明・添付を検査する'
@@ -96,10 +96,12 @@ fi
 assert_pass /dev/null issue edit-description 123 --old-file "$test_dir/allowed" --new ''
 echo 'PASS multica guard: 説明の部分更新で置き換え前後の文を検査し、前の文で止めた場合に全体更新を案内する'
 
-assert_block '添付 body の 3 行目に' /dev/null issue comment add 123 \
-	--content safe --attachment "$test_dir/allowed" --attachment="$test_dir/body"
+mkdir "$test_dir/other"
+cp "$test_dir/allowed" "$test_dir/other/body"
+assert_block '添付 2 件目 body の 3 行目に' /dev/null issue comment add 123 \
+	--content safe --attachment "$test_dir/other/body" --attachment="$test_dir/body"
 cp "$test_dir/body" "$test_dir/body,copy"
-assert_block '添付 body,copy の 3 行目に' /dev/null issue comment add 123 \
+assert_block '添付 1 件目 body,copy の 3 行目に' /dev/null issue comment add 123 \
 	--attachment "$test_dir/body,copy"
 cp "$test_dir/allowed" "$test_dir/allowed,body"
 (
@@ -114,7 +116,7 @@ echo 'PASS multica guard: 添付を 1 フラグ 1 パスとして、カンマを
 for sample in 'docs/../README.md' '.../docs/README.md'; do
 	printf '\377%s\n' "$sample" >"$test_dir/non-utf8"
 	assert_block '本文の 1 行目に' /dev/null issue comment add 123 --content "$sample"
-	assert_block '添付 non-utf8 の 1 行目に' /dev/null issue comment add 123 \
+	assert_block '添付 1 件目 non-utf8 の 1 行目に' /dev/null issue comment add 123 \
 		--content safe --attachment="$test_dir/non-utf8"
 done
 echo 'PASS multica guard: 途中の記法も点 3 つの形も、本文と添付で送信前に止める'
@@ -122,9 +124,28 @@ echo 'PASS multica guard: 途中の記法も点 3 つの形も、本文と添付
 printf '%s\n' "$unsafe $unsafe" "$unsafe" "$unsafe" "$unsafe" "$unsafe" "$unsafe" "$unsafe" >"$test_dir/many-lines"
 assert_block '本文の 1、2、3、4、5 行目（ほか 2 件）に' /dev/null issue comment add 123 \
 	--content-file "$test_dir/many-lines" --attachment "$test_dir/body"
-grep -Fq '添付 body の 3 行目に' "$test_dir/err"
+grep -Fq '添付 1 件目 body の 3 行目に' "$test_dir/err"
 [[ $(grep -c '^理由:' "$test_dir/err") == 1 && $(grep -c '^書き直し方:' "$test_dir/err") == 1 ]]
 echo 'PASS multica guard: 送り先ごとに最初の 5 行を出し、残りは件数で示す'
+
+python3 - "$test_dir" <<'PY'
+from pathlib import Path
+import sys
+
+directory = Path(sys.argv[1])
+chunk = 256 * 1024
+# 記法が塊の境目にかかり、同じ行に次の塊でも記法が現れる。
+body = b"\n\n" + b"a" * (chunk - 3) + b"../" + b"a" * chunk + b"../\n../"
+(directory / "chunked").write_bytes(body)
+(directory / "chunked-binary").write_bytes(body + b"\0")
+(directory / "chunked-allowed").write_bytes(b"a" * (chunk - 2) + b"\n\n\0\xff\n")
+PY
+assert_block '本文の 3、4 行目に' "$test_dir/chunked" issue comment add 123 --content-stdin
+assert_block '添付 1 件目 chunked の 3、4 行目に' /dev/null issue comment add 123 \
+	--attachment "$test_dir/chunked"
+assert_pass "$test_dir/chunked-allowed" issue comment add 123 --content-stdin \
+	--attachment "$test_dir/chunked-binary"
+echo 'PASS multica guard: 塊をまたぐ記法と行を数え、あとに NUL があるファイルは通す'
 
 assert_pass "$test_dir/allowed-stdin" --profile development issue comment add 123 --content-stdin \
 	--attachment "$test_dir/allowed" --attachment "$test_dir/binary.png"
@@ -163,9 +184,12 @@ chmod +x "$test_dir/python-bin/python3"
 (
 	cd "$test_dir/worktree"
 	export PATH="$test_dir/python-bin:$PATH" PYTHONPATH="$PWD"
+	assert_pass "$test_dir/body" issue list --content "$unsafe" --content-stdin
+	[[ ! -e $test_dir/python-isolated ]]
 	assert_block '本文の 3 行目に' /dev/null issue comment add 123 --content-file "$test_dir/body"
 	[[ -f $test_dir/python-isolated ]]
 )
+echo 'PASS multica guard: 対象でないコマンドは Python を起こさない'
 echo 'PASS multica guard: Python の探索先に作業ディレクトリが入らない'
 
 status=0

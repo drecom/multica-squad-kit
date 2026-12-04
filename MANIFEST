@@ -42,7 +42,7 @@ eb9dba5ad568cb5fab5709113a77670941a0f1284df3eeb39399732e314b6e11  ./common/agent
 6107ea614be059d3a92bf67ad73a50a0e03dd3c0c334e46b94629eafbdf3568e  ./common/guard/gh
 b8a475b0195505a111faa460b9966acac8b9d47661b9780bb76899792dcf36a0  ./common/guard/git-credential
 47cf6b49c6527f70d7e0b0ad4c6eb318b893e90e561bc9bf2fe55900e8551f4f  ./common/guard/git-ssh
-0b13e149ed1aa0636e52eecd93b44f90302cf3eac414764453cf05403ca27b9a  ./common/guard/multica
+d1a35b6871cede9fea5dd8190d0ed01c6c17df97dcf926ce6cc44366bfa77f33  ./common/guard/multica
 15799b1ff7222641e44809664065d2b1b583d3d066db424d6a73f0cf67005106  ./common/guard/pre-push
 b0d340d145f7fb575c71b6e2b9be94171da0b5a0bb1366d3f52d4c9041f57ed6  ./common/guard/pre-tool-use
 a7487c494142c06aa5fae66cdeec654bb56499530cc5376e346a698e37f37749  ./common/guard/session-end
@@ -130,7 +130,7 @@ c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruc
 76045dcb10ba246b569c09e63234b5701b13a2843ec9608d692da18734a12c52  ./docs/leader-principles.md
 af9094e84dfc2c3a63e3058727f540cdccea06de0ee123e9c808d6796a94f407  ./docs/merge-request-reading.md
 e2d80f9e9049b53245c5265503293d6f96cb907dfea50f078cbbd4762a7f6605  ./docs/metrics.md
-7c2970e72261d37968d55b91b51338b63400333d9e32e7ec632c8f37fb386cfb  ./docs/multica-post-guard.md
+925cb8793069fafa706c808ce7434af627c536bbb170ff57458c3e9fe5908ada  ./docs/multica-post-guard.md
 be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-review-paths.md
 8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927  ./docs/pdca-baseline-result.md
 3735da04492eeab0cd504854fd3b249e942e30970e606e1fb47415d4f25fa05f  ./docs/pdca-baseline.md
@@ -750,7 +750,7 @@ d20154ec662766fbfae4421b68a391a5635c5d917b41fe236af0449c96008cc9  ./tests/metric
 13065711c3fe594a47b438addeedd3dd64b149f284a6b9061c37bdd2b41d8c20  ./tests/metrics-collect-check.py
 d05d5cb2d1e4df4cfe808af12a97c1b7bd638eed6acf0530b11e91c456cfabca  ./tests/metrics-traces-check.py
 f8014ad9d68401e6a9ac46ce260a7e721f76aab2f659f97db355b4b191667d07  ./tests/multica-fixture.py
-51126f3577c8183c37759951429c03d575fc6830d2ccbe24f31bffcb04653218  ./tests/multica-guard-test.sh
+ce23e84fed8e10fd6ceb4748220d2cf184b4c82d16ee892e714bd127f9f501e4  ./tests/multica-guard-test.sh
 85313cbcfef9373a7b4484fa11ecdce8538d2c02a6d1c8eacc28d74a7439ec91  ./tests/pr-link-no-integration-test.sh
 654318a4474fc3b187faf87d4870b0c626bdec4af2f7b7603f501b5d9c8a9335  ./tests/pr-link-procedure-check.py
 c750525140ae1ec6e31dc51b43a88c9a47ec66d1532c3edc0cc39a2738d6a02c  ./tests/pr-link-procedure-table.tsv
