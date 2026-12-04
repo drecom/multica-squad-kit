@@ -738,6 +738,11 @@ def finding_list(reply):
     return int(found.group(1)), items, dropped
 
 
+def finding_key(text):
+    """指摘の同一性は、役と本文で決める。行頭の通し番号（`1.`）は除くので、番号が繰り上がっても同じ指摘になる。"""
+    return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
+
+
 def reading(pairs):
     """組の結果と最終レビューの結果（結果, 返事のコメント）から、残した指摘の件数と行、前からある不具合の件数と行を作る。"""
     count, rows, shown, omitted, pre_total, pre_parts, dropped_any = 0, [], 0, 0, 0, [], False
@@ -745,8 +750,9 @@ def reading(pairs):
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])
         # 再確認のあとも残る設計への指摘（origin が真）は、元の結果のコメントを添える。最新の結果にある同じ指摘は、重ねて数えない。
-        tail = f"（元の結果: {reply.get('id')}）" if origin and origin[0] else ""
-        found = PRE_COUNT.search(result["line"])
+        kept_one = bool(origin and origin[0])  # origin[0] は True か (True, 設計を変えた指摘の鍵の集合)
+        tail = f"（元の結果: [{reply.get('id')}](#comment-{reply.get('id')})）" if kept_one else ""
+        found = None if kept_one else PRE_COUNT.search(result["line"])  # 前からある不具合は、最新の組と最終レビューだけから数える
         if found and int(found.group(1)):
             pre_total += int(found.group(1))
             pre_parts.append(f"{name} {int(found.group(1))} 件")
@@ -761,12 +767,13 @@ def reading(pairs):
         total = max(declared, len(items) + dropped)
         extra = declared - len(items) - dropped
         if origin and origin[0]:
-            fresh = [text for text in items if (name, text) not in seen]
+            changed = origin[0][1] if isinstance(origin[0], tuple) else set()
+            fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) not in changed]
             total -= len(items) - len(fresh)
             items = fresh
             if total <= 0:
                 continue
-        seen.update((name, text) for text in items)
+        seen.update((name, finding_key(text)) for text in items)
         dropped_any = dropped_any or dropped > 0
         count += total
         for text in items:
@@ -788,6 +795,40 @@ def reading(pairs):
 DESIGN_BUNDLE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
 # 共有の判定（judge.json の bundles）が認めた、設計への指摘のまとめの行を持つコメントの ID → 行の種類の集合。
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
+ITEM_LINE = re.compile(r"[-*][ \t]+指摘 ([0-9]+):")
+ITEM_NO = re.compile(r"結果の ([0-9]+) 番")
+
+
+def _items_of(entry):
+    """依頼の行のコメントの、指摘ごとの行（`- 指摘 <番号>: <役> <結果のコメントへのリンク>（結果の <N> 番）`）から、番号 → [(結果の返事の ID, 結果での指摘の本文の鍵 か None)] を作る。
+    鍵は、結果の中の N 番の指摘の本文（通し番号を除く）。「結果の N 番」がなければ None で、その結果の指摘すべてを指す。"""
+    mapping = {}
+    for line in entry.get("placed") or []:
+        found = ITEM_LINE.match(line)
+        if not found:
+            continue
+        which = ITEM_NO.search(line)
+        for reply_id in reply_ids:
+            if re.search(r"(?<![0-9A-Za-z_])" + re.escape(reply_id) + r"(?![0-9A-Za-z_])", line):
+                mapping.setdefault(found.group(1), []).append((reply_id, finding_in(reply_id, which.group(1)) if which else None))
+    return mapping
+
+
+def finding_in(reply_id, number):
+    """結果の返事の中の、通し番号が number の指摘の本文の鍵。読めなければ None（その結果の指摘すべてを指す）。"""
+    reply = by_id.get(reply_id)
+    listed = finding_list(reply) if reply is not None else None
+    for text in (listed[1] if listed else []):
+        found = re.match(r"([0-9]+)[.．]", text)
+        if found and found.group(1) == number:
+            return finding_key(text)
+    return None
+
+
+reply_ids = [reply.get("id") for replies in replies_of.values() for reply in replies]
+bundle_items = {entry["id"]: _items_of(entry) for entry in judge.get("bundles") or [] if "依頼" in entry["kinds"]}
+
+
 
 
 def design_rollup():
@@ -807,6 +848,22 @@ def design_rollup():
             requested = at if requested is None or at > requested else requested
         if "済み" in kind_of:
             done = at if done is None or at > done else done
+    # 設計の役の扱い。依頼の行ごとに、指摘の番号を結果のコメントに結び付け、その依頼より後の設計の役の扱いを当てる。
+    designer_id = (roles.get("designer") or {}).get("id")
+    asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
+    verdict = {}
+    for index, (at, entry) in enumerate(asked):
+        until = asked[index + 1][0] if index + 1 < len(asked) else None
+        for handling in judge.get("handlings") or []:
+            handled = by_id.get(handling["id"])
+            if handled is None or designer_id is None or handling.get("author") != designer_id:
+                continue
+            when = order[id(handled)]
+            if when <= at or (until is not None and when >= until):
+                continue
+            for number, treatment in handling["items"]:
+                for reply_id, key in entry.get(number, []):
+                    verdict[(reply_id, key)] = treatment
     pending, waiting, seen, kept = [], [], set(), []
     for round_of in comments:
         info = rounds.get(round_of.get("id")) or {}
@@ -825,10 +882,13 @@ def design_rollup():
             at = order[id(reply)]
             if requested is None or at > requested:
                 pending.append(key_of.get(role_id, role_id))
-            elif done is None or done < requested:
-                waiting.append(key_of.get(role_id, role_id))
+            elif done is None or done <= requested:
+                waiting.append(key_of.get(role_id, role_id))  # 完了は、依頼より後のコメントだけを採る。同じコメントなら扱いを待つ
             else:
-                kept.append((result, reply, True))
+                # 設計を変えて直した指摘は、残さない。扱いは元の指摘ごとに結び付ける（key が None の行は、その結果の指摘すべて）。
+                changed = {key for (rid, key), treatment in verdict.items() if rid == reply.get("id") and treatment == "設計を変える"}
+                if None not in changed:
+                    kept.append((result, reply, (True, changed)))
     if pending:
         names = list(dict.fromkeys(pending))
         stop(f"設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: {'、'.join(names)}）")
