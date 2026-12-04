@@ -1870,3 +1870,22 @@ grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/c
 grep -qF -- "sed -n '/^## 設計\$/,\$p'" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
+
+# リーダーの参照も、設計の置き場所に docs/ を指さない。設計の版の照合は `承認した設計の版:` の行があるタスクだけで、設計の版は design-version で読む。
+leader_refs="$root/common/skills/squad-handoff/references"
+for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-pr-ci leader-fix-request leader-principal-diagnose; do
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$leader_refs/$leader_name.md"; then
+		echo "FAIL $leader_name.md: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+done
+for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-principal-diagnose; do
+	grep -qF -- '承認した設計の版:' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: 承認した設計の版: の行がない" >&2; exit 1; }
+done
+for leader_name in leader-request leader-principal-design leader-design-diff; do
+	grep -qF -- 'design-version' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: design-version がない" >&2; exit 1; }
+done
+grep -qF -- '承認した設計の版:` の行があるときだけ' "$leader_refs/leader-design-diff.md"
+grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_refs/leader-fix-request.md"
+grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
+echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、承認した設計の版: の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'

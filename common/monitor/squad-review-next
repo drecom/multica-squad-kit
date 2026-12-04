@@ -1455,7 +1455,7 @@ depth_line() {
 	*) state=注意あり ;;
 	esac
 	if [[ $marked == true ]]; then
-		depth='PR の概要と設計文書まで' label=重要のタスク
+		depth='PR の概要と本文の設計まで' label=重要のタスク
 	else
 		label=重要でない
 		if [[ $state != 注意なし ]] || ((findings >= 1 || pre >= 1)); then
