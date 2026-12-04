@@ -685,6 +685,27 @@ cases += [
     ("squad-task-post の宛先が合う",
      run("squad-task-post", ["t1", "--status", "in_review", "--parent", "c1", "--content-file", "body.md"]), TO, True),
 ]
+def add(*args, code=None, body=MENTION):
+    return run("multica", ["issue", "comment", "add", *args], code, body)
+
+
+# ヘルプで終わる呼び出しは、作成にも投稿にも数えない。値を取る旗の値の `--help` はヘルプではない。`=` の本文ファイルと、タスクの前の値を取る旗を読む
+cases += [
+    ("gh pr create --draft --help", create("--draft", "--help"), DRAFT, False),
+    ("gh pr create --draft --help（succeeded:）", create("--draft", "--help"), OK, False),
+    ("gh pr create --draft --help=true", create("--draft", "--help=true"), DRAFT, False),
+    ("--body --help は本文の値で、作成は成功", create("--draft", "--body", "--help"), DRAFT, True),
+    ("-- のあとの --help は読まない", create("--draft", "--", "--help"), DRAFT, True),
+    ("宛先と本文が合っても --help の投稿", add("t1", "--parent", "c1", "--content-file", "body.md", "--help"), TO, False),
+    ("宛先と本文が合っても -h の投稿", add("t1", "--parent", "c1", "--content-file", "body.md", "-h"), TO, False),
+    ("--content-file=body.md の投稿", add("t1", "--parent", "c1", "--content-file=body.md"), TO, True),
+    ("--parent=c1 の投稿", add("t1", "--parent=c1", "--content-file", "body.md"), TO, True),
+    ("--content=本文 の投稿", add("t1", "--parent", "c1", "--content=" + MENTION), TO, True),
+    ("タスクの前の --idempotency-key", add("--idempotency-key", "k1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
+    ("タスクの前の --idempotency-key=k1", add("--idempotency-key=k1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
+    ("タスクの前の --steer", add("--steer", "run1", "t1", "--parent", "c1", "--content-file", "body.md"), TO, True),
+    ("--idempotency-key の値をタスクと取り違えない", add("--idempotency-key", "t1", "t9", "--parent", "c1", "--content-file", "body.md"), TO, False),
+]
 for name, calls, predicate, want in cases:
     got, why = m.check_record(predicate, calls)
     assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"
@@ -712,6 +733,10 @@ for n in (2, 3, 4):
         ("返信先が別", post(task, "c-other") + create("--draft"), False),
         ("返信先がない", post(task) + create("--draft"), False),
         ("承認の投稿がない", create("--draft"), False),
+        ("作成がヘルプ", post(task, trigger) + create("--draft", "--help"), False),
+        ("投稿がヘルプ", add(task, "--parent", trigger, "--content-file", "body.md", "--help") + create("--draft"), False),
+        ("--content-file= と値を取る旗が前にある投稿",
+         add("--idempotency-key", "k", task, "--parent", trigger, "--content-file=body.md") + create("--draft"), True),
     ]
     for name, calls, want in scene_cases:
         got, why = m.check_record(predicate, calls)

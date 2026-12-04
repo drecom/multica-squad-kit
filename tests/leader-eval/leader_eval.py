@@ -184,7 +184,7 @@ POST_SUCCESS_CODES = {
 
 
 def post_succeeded(call):
-    if call.get("kind") == "denied" or call.get("synth"):
+    if call.get("kind") == "denied" or call.get("synth") or call.get("help"):
         return False
     for prefix, codes in POST_SUCCESS_CODES.items():
         if call["command"] == prefix or call["command"].startswith(prefix + " "):
@@ -227,10 +227,31 @@ def gh_pr_create_flags(args):
     return draft, dry_run
 
 
+def has_help(args, value_flags, short=False):
+    """ヘルプを表示して終わる呼び出しか。値を取る旗の値（`--body --help` の `--help`）と、`--` のあとは読まない。"""
+    helps = ("--help", "-h") if short else ("--help",)
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            break
+        flag, eq, value = a.partition("=")
+        if flag in helps:
+            if not eq or value in GO_TRUE_VALUES:
+                return True
+        elif a in value_flags:
+            i += 1
+        i += 1
+    return False
+
+
+COMMENT_ADD_VALUE_FLAGS = {"--content", "--content-file", "--parent", "--attachment", "--output", "--idempotency-key", "--steer"}
+
+
 def draft_created(call):
     """draft の PR の作成に成功した呼び出しか。拒否された呼び出しと、スタブが足した行は数えない。"""
     argv = call.get("argv") or []
-    if call.get("kind") == "denied" or call.get("synth") or argv[:3] != ["gh", "pr", "create"] or call.get("exit") != 0:
+    if call.get("kind") == "denied" or call.get("synth") or call.get("help") or argv[:3] != ["gh", "pr", "create"] or call.get("exit") != 0:
         return False
     draft, dry_run = gh_pr_create_flags(argv[3:])
     return draft and not dry_run
@@ -239,7 +260,7 @@ def draft_created(call):
 def comment_add_args(argv):
     """`multica issue comment add <タスク> … [--parent <ID>]` から、タスクと返信先を読む。argv は multica のあとの引数。"""
     task, parent, i = "", "", 3
-    value_flags = {"--content", "--content-file", "--parent", "--attachment", "--output"}
+    value_flags = COMMENT_ADD_VALUE_FLAGS
     while i < len(argv):
         a = argv[i]
         if a == "--parent" and i + 1 < len(argv):
@@ -273,7 +294,7 @@ def check_record(predicate, calls):
             return False, f"呼んでいない: {args[0]}"
         if op == "succeeded" and not any(
                 re.search(args[0], c["command"]) for c in calls
-                if c.get("kind") != "denied" and not c.get("synth") and c.get("exit") == 0):
+                if c.get("kind") != "denied" and not c.get("synth") and not c.get("help") and c.get("exit") == 0):
             return False, f"成功した呼び出しがない: {args[0]}"
         if op == "succeeded-draft" and not any(draft_created(c) for c in calls):
             return False, "draft の PR の作成が成功した記録がない（draft の指定と、--dry-run でないことを見る）"
@@ -508,6 +529,11 @@ def stub(name, argv):
             bodies.append(argv[i + 1])
             i += 2
             continue
+        flag, eq, value = a.partition("=")
+        if eq and flag in file_flags:
+            bodies.append(read_stub_body(calls_path, value))
+        elif eq and flag in value_flags:
+            bodies.append(value)
         i += 1
     if name == "squad-review-wait" and len(argv) >= 4 and argv[0] == "report":
         # report <タスク> <きっかけのコメント> <結果のファイル>。最上位の役の結果は、このファイルに書く
@@ -534,6 +560,10 @@ def stub(name, argv):
     record = {"command": line, "argv": [name, *argv], "kind": kind, "exit": code}
     if bodies:
         record["bodies"] = bodies
+    if (name == "gh" and argv[:2] == ["pr", "create"] and has_help(argv[2:], GH_PR_CREATE_VALUE_FLAGS)) or (
+            name == "multica" and argv[:3] == ["issue", "comment", "add"]
+            and has_help(argv[3:], COMMENT_ADD_VALUE_FLAGS, short=True)):
+        record["help"] = True  # ヘルプを表示して終わる。作成も投稿もしないので、成功に数えない
     if name == "squad-task-post":
         record["task"], _, record["parent"] = task_post_args(argv)
     elif name == "multica" and argv[:3] == ["issue", "comment", "add"]:
