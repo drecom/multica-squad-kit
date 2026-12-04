@@ -397,4 +397,22 @@ jq '. + {project_name:"Demo"}' "$project_work/values.json" >"$project_work/value
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false)) and ([.[]|select(.title|startswith("Per project Demo "))]|length==2 and all(.[]; .shared_title==true))' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義は題が共通でなく、project_name だけなら共通'
+
+# 波括弧で囲んだ共通の値（{{{project_name}}}）も、差し込みと同じ読み方で共通の題になる。同じ回のメンバーごとの題は共通にならない。
+cat >>"$root/common/autopilots.md" <<'BRACED'
+
+## Braced {{{project_name}}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.usage-monitor.name}}
+- 実行: `run_only`
+- スケジュール: `0 4 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+BRACED
+prepare_autopilots
+jq -e '([.[]|select(.title|startswith("Braced {Demo} "))]|length==2 and all(.[]; .shared_title==true)) and ([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false))' "$project_work/autopilots.json" >/dev/null
+echo 'PASS autopilot-targets: 波括弧付きの共通の題は共通、同じ回のメンバーごとの題は共通でない'
 )

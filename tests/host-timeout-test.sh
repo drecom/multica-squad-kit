@@ -116,7 +116,10 @@ stage_stop() {
 mkdir -p "$stage_dir"
 printf '# multica-squad-kit-managed\n' >"$test_dir/stage-managed"
 ln -s "$test_dir/stage-managed" "$stage_dir/.zshenv"
-stage_stop 'シンボリックリンクは上書きしません'
+stage_stop 'シンボリックリンクは、リンク先にマークがあっても使いません'
+rm "$stage_dir/.zshenv"
+printf '# 人の設定\n' >"$stage_dir/.zshenv"
+stage_stop 'マークのない既存の起動ファイルがあります'
 rm "$stage_dir/.zshenv"
 chmod 555 "$stage_dir"
 stage_stop '置き場がないか、書けません'
@@ -167,7 +170,7 @@ echo 'PASS host: env.sh が PATH を戻さなければ Claude の順で通信前
 
 # ガード以外に gh がない PATH でも、ほかのホストの本物を探しに行かない。
 mkdir "$test_dir/no-gh-bin"
-for tool in tr cat; do ln -s "$(command -v "$tool")" "$test_dir/no-gh-bin/$tool"; done
+for tool in tr cat grep; do ln -s "$(command -v "$tool")" "$test_dir/no-gh-bin/$tool"; done
 for id in project-a project-new; do
  : >"$TEST_GUARD_CALLS"
  if PATH="$TEMPLATE_AGENT_HOME/bin:$test_dir/no-gh-bin" /bin/bash "$test_dir/project.sh" "$root" "$id" example/changed >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
