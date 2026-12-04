@@ -377,6 +377,14 @@ escalation_label() {
 	fi
 }
 
+escalation_repository() {
+	local id=$1 identifier=$2
+	if ! multica issue metadata set "$id" --key repository --value "$REPO" --type string >/dev/null 2>&1; then
+		printf 'タスク %s の metadata に repository を書けませんでした。metadata の repository に %s を書いてください。PR の紐付けは、同じ PR で escalate を流し直すと補います。\n' "$identifier" "$REPO" >&2
+		return 1
+	fi
+}
+
 # Dependabot の PR は題・ブランチ・本文に識別子を入れられず、自動では紐付かないので API で紐付ける。
 # 紐付けたら metadata の pr_url に残し、人間が外した紐付けを次の回で戻さない。
 # API と待ち、トークンの扱いは共有の関数に任せる。
@@ -462,6 +470,7 @@ escalate() {
 	id=$(jq -er '.id | select(type == "string" and length > 0)' <<<"$issue")
 	identifier=$(jq -er '.identifier | select(type == "string" and length > 0)' <<<"$issue")
 	escalation_label "$id" "$label"
+	escalation_repository "$id" "$identifier"
 	rm -f "$body"
 	trap - EXIT
 	link_pull_request "$id" "$identifier" "https://github.com/${REPO}/pull/${number}"

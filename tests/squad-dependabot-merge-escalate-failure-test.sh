@@ -60,3 +60,22 @@ run_escalate 'TEST-9000 exists'
 jq -se '[.[] | select(.[0:2] == ["issue","create"])] | length == 1' "$test_dir/multica-calls.jsonl" >/dev/null
 jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
 echo 'PASS escalate: ラベル付与の失敗後も新規作成せず、同じタスクにラベルを補う'
+
+escalate_fixture
+printf 'repository\n' >"$test_dir/fail-metadata-set"
+status=0
+bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && ! -s $test_dir/output && -f $test_dir/created.json && ! -s $test_dir/curl-calls.jsonl ]]
+printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。metadata の repository に example/template を書いてください。PR の紐付けは、同じ PR で escalate を流し直すと補います。' \
+	| cmp - "$test_dir/error"
+jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
+jq -e 'has("repository") == false and has("pr_url") == false' "$test_dir/metadata.json" >/dev/null
+while IFS= read -r file; do [[ ! -e $file ]]; done <"$test_dir/description-files"
+echo 'PASS escalate: 作業先に書けなければ、タスクを残し、案内を 1 行出して紐付け前に失敗する'
+
+: >"$test_dir/multica-calls.jsonl"
+run_escalate 'TEST-9000 exists'
+no_issue_writes
+jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"] or .[5] != "repository")' "$test_dir/multica-calls.jsonl" >/dev/null
+jq -e 'has("repository") == false and .pr_url == "https://github.com/example/template/pull/1"' "$test_dir/metadata.json" >/dev/null
+echo 'PASS escalate: 次の回は作業先を書かず、残したタスクに PR の紐付けを補う'
