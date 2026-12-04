@@ -143,6 +143,7 @@ tests/squad-dependabot-merge-list-test.sh 74
 tests/squad-dispatch-pick-pre-release-test.sh 0
 tests/squad-dispatch-pick-test.sh 41
 tests/squad-pr-link-test.sh 34
+tests/squad-pr-watch-base-only-test.sh 30
 tests/squad-pr-watch-ci-arg-limit-test.sh 17
 tests/squad-pr-watch-ci-handoff-test.sh 94
 tests/squad-pr-watch-ci-now-test.sh 41

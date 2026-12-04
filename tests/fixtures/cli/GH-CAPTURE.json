@@ -145,6 +145,11 @@
       "api",
       "repos/actions/checkout/pulls/2599/commits?per_page=100",
       "--paginate"
+    ],
+    "gh-pr-commit-count": [
+      "gh",
+      "api",
+      "repos/actions/checkout/pulls/2599"
     ]
   },
   "coverage": {
@@ -316,6 +321,12 @@
         "name": "element",
         "count": 1
       }
+    ],
+    "gh-pr-commit-count": [
+      {
+        "name": "element",
+        "count": 1
+      }
     ]
   },
   "additional_captures": [
@@ -339,6 +350,13 @@
       "entries": [
         "gh-pr-branch-state",
         "gh-pr-commits"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "gh version 2.105.0 (2026-11-17)",
+      "entries": [
+        "gh-pr-commit-count"
       ]
     }
   ]

@@ -14,6 +14,8 @@
 #   squad-pr-watch conflicts-check <タスク>
 #     今の head と mergeable を読み、「コンフリクト: <値> head: <SHA>」の 1 行を必ず標準出力に出す。
 #     値は MERGEABLE・CONFLICTING・未確認のどれか。読めないときも「未確認」で、0 で終わる。
+#   squad-pr-watch base-only <タスク> <照合先の値>...
+#     今の head が base の取り込みだけで変わったかを読み、「head の取り込み:」の行を出す。
 #   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント>
 #     CI が終わるたびに見張り役を起こす規則を作る。有効な規則があれば何もしない。
 #   squad-pr-watch ci-check <タスク> <リーダーの ID> <見張り役の ID>
@@ -45,7 +47,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | base-only <タスク> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
 	exit 2
 }
 
@@ -339,6 +341,136 @@ conflicts_check() {
 		sleep "$wait"
 	done
 	conflicts_check_line 未確認 "$head" "mergeable が ${limit} 秒たっても UNKNOWN"
+}
+
+base_only_mismatch() {
+	printf 'head の取り込み: 一致しない（%s）\n' "$1"
+}
+
+# 第 1 の親をたどり、照合先の完全な SHA と、base に含まれるか確認する第 2 の親を返す。
+base_only_walk() {
+	python3 -c '
+import json
+import re
+import sys
+
+def sha(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value)
+
+def walk(commits, head, targets):
+    parents_by_commit = {}
+    for commit in commits:
+        oid = commit["sha"]
+        parents = [parent["sha"] for parent in commit["parents"]]
+        if not sha(oid) or oid in parents_by_commit or not all(map(sha, parents)):
+            sys.exit(1)
+        parents_by_commit[oid] = parents
+
+    base_parents = []
+    visited = set()
+    while head not in visited:
+        if all(head.startswith(target) for target in targets):
+            if not base_parents:
+                sys.exit(1)
+            return {"reviewed": head, "base_parents": base_parents}
+        parents = parents_by_commit.get(head)
+        if parents is None:
+            break
+        if len(parents) != 2:
+            return {"reason": "取り込みでないコミットがある"}
+        visited.add(head)
+        head, base_parent = parents
+        base_parents.append(base_parent)
+    return {"reason": "照合先にたどり着かない"}
+
+head, *targets = sys.argv[1:]
+print(json.dumps(walk(json.load(sys.stdin), head, [target.lower() for target in targets])))
+' "$@"
+}
+
+base_only() {
+	local issue=$1 target task data pr_url repo number pr head base commits total count size path reason
+	local reviewed parents parent ancestry status sha diff normalized index=0
+	local -a diffs=()
+	shift
+	for target in "$@"; do
+		[[ $target =~ ^[0-9a-fA-F]{7,40}$ ]] || return 1
+	done
+	task=$(squad_cli_read issue-get "$issue") || return 1
+	data=$(pr_url_data "$task") || return 1
+	pr_url=$(jq -er 'select(.state == "valid") | .url' <<<"$data") || return 1
+	repo=${pr_url#https://github.com/}
+	repo=${repo%/pull/*}
+	number=${pr_url##*/}
+	pr=$(squad_cli_read gh-pr-branch-state "$pr_url") || return 1
+	head=$(jq -er '.headRefOid' <<<"$pr") || return 1
+	base=$(jq -er '.baseRefOid' <<<"$pr") || return 1
+	[[ $head =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$ ]] || return 1
+
+	commits=$(squad_cli_read gh-pr-commits "repos/$repo/pulls/$number/commits?per_page=100") || return 1
+	size=$(jq -er 'length' <<<"$commits") || return 1
+	count=$size
+	if ((size == 250)); then
+		# 一覧は 250 件までしか返さないので、上限に達した場合だけ PR の総数を読む。
+		total=$(squad_cli_read gh-pr-commit-count "repos/$repo/pulls/$number") || return 1
+		count=$(jq -er '.commits' <<<"$total") || return 1
+		[[ $count =~ ^[1-9][0-9]*$ ]] || return 1
+		if ((${#count} > 3)); then
+			base_only_mismatch 'コミットが多すぎる'
+			return 0
+		fi
+		((count >= size)) || return 1
+	fi
+	if ((count > 250)); then
+		base_only_mismatch 'コミットが多すぎる'
+		return 0
+	fi
+
+	path=$(base_only_walk "$head" "$@" <<<"$commits") || return 1
+	reason=$(jq -r '.reason // empty' <<<"$path") || return 1
+	if [[ -n $reason ]]; then
+		base_only_mismatch "$reason"
+		return 0
+	fi
+	reviewed=$(jq -er '.reviewed' <<<"$path") || return 1
+	parents=$(jq -er '.base_parents[]' <<<"$path") || return 1
+	count=0
+	while IFS= read -r parent; do
+		if [[ $parent != "$base" ]]; then
+			ancestry=$(squad_cli_read gh-compare "repos/$repo/compare/$parent...$base?per_page=1") || return 1
+			status=$(jq -er '.status' <<<"$ancestry") || return 1
+			case $status in
+			ahead | identical) ;;
+			behind | diverged) base_only_mismatch '取り込みでないコミットがある'; return 0 ;;
+			*) return 1 ;;
+			esac
+		fi
+		count=$((count + 1))
+	done <<<"$parents"
+
+	for sha in "$reviewed" "$head"; do
+		if ! diff=$(squad_cli_read gh-compare-diff "repos/$repo/compare/$base...$sha" 2>/dev/null); then
+			base_only_mismatch '差分を読めない'
+			return 0
+		fi
+		if normalized=$(squad_cli_normalize_diff "$diff"); then
+			diffs[index]=$normalized
+			index=$((index + 1))
+		else
+			status=$?
+			if ((status == 2)); then
+				base_only_mismatch 'バイナリの差分がある'
+			else
+				base_only_mismatch '差分を読めない'
+			fi
+			return 0
+		fi
+	done
+	if [[ ${diffs[0]} != "${diffs[1]}" ]]; then
+		base_only_mismatch 'PR の差分が違う'
+		return 0
+	fi
+	printf 'head の取り込み: base の取り込みだけ（確認したコミット %s から %s 回、PR の差分は同じ）\n' "$reviewed" "$count"
 }
 
 ci() {
@@ -1040,6 +1172,12 @@ conflicts)
 conflicts-check)
 	(($# == 2)) || usage
 	conflicts_check "$2"
+	;;
+base-only)
+	(($# >= 3)) || usage
+	require_commands jq python3 multica gh
+	shift
+	base_only "$@"
 	;;
 ci)
 	(($# == 4)) || usage

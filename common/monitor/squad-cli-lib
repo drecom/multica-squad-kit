@@ -1554,6 +1554,29 @@ squad_cli_contracts() {
         "kind": "array"
       }
     },
+    "gh-pr-commit-count": {
+      "command": [
+        "gh",
+        "api",
+        "{endpoint}"
+      ],
+      "shape": "object",
+      "capture": "external",
+      "fields": [
+        {
+          "path": "commits",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"number\" and . >= 0 and . == floor"
+        }
+      ],
+      "samples": [
+        {
+          "name": "element",
+          "where": "true"
+        }
+      ]
+    },
     "gh-commit": {
       "command": [
         "gh",
