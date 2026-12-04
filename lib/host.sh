@@ -502,6 +502,7 @@ PY
 }
 
 # 更新で置くファイルの一覧。種類は guard（マークのない既存のファイルは止める）、exec（gh と pre-push。マークのない既存のファイルは実行できれば使う）、shared（マークのない既存のファイルは使う）、
+# preflight（マークのない squad-preflight は止める）、
 # codex-config（Codex の設定。マークのない既存の設定は使う）、claude-settings（共有の settings.json。マークを持たず、置き場へ一時ファイルを作って差し替える）。
 # 置く前の確認（host_check_targets）が、使うランタイムに応じてこの一覧を読む。
 host_list_targets() {
@@ -514,7 +515,11 @@ host_list_targets() {
 	host_target_kind+=(exec exec shared)
 	host_target_dst+=("$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$agent_home/start-daemon")
 	for file in "$root/common/monitor/"squad-*; do
-		host_target_kind+=(shared)
+		if [[ ${file##*/} == squad-preflight ]]; then
+			host_target_kind+=(preflight)
+		else
+			host_target_kind+=(shared)
+		fi
 		host_target_dst+=("$agent_home/bin/${file##*/}")
 	done
 	# バージョンの記録は見張りと別の種類にする。シンボリックリンクと印のない既存のファイルでも止めず、置き換えない結果を残す。
@@ -569,6 +574,7 @@ host_check_target() {
 	else
 		case $kind in
 		guard) die "ガードのファイルが原本と一致しません: ${dst}。何も書き換えていません。マークのない既存のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
+		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
 		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。" ;;
 		esac
 	fi

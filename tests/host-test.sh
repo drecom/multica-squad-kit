@@ -439,26 +439,43 @@ run
 ! grep -qF 'バージョンの記録' "$test_dir/err"
 echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
 
-# 印のない見張りを残したときは、バージョンを書かず、incomplete と残した見張りの名前を書く。
-for watcher in squad-preflight squad-cli-lib; do
- printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
- cp "$TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/watcher-original"
- set_mode running
- agent_env
- run
- cmp "$test_dir/watcher-original" "$TEMPLATE_AGENT_HOME/bin/$watcher"
- [[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  %s' "$watcher")" ]]
- grep -qF "マークのない既存のファイルをそのまま使います: $TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/err"
- rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"
- run
- cmp "$root/common/monitor/squad-preflight" "$TEMPLATE_AGENT_HOME/bin/squad-preflight"
- [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-done
-# 2 つ残すと、両方の名前を書く。
-for watcher in squad-preflight squad-pr-link; do printf '#!/bin/bash\nexit 0\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"; done
+# 印のない squad-preflight は、ほかの管理ファイルも書き換える前に止める。
+preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
+other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
+printf '#!/bin/bash\nprintf "human preflight\\n"\n' >"$test_dir/preflight-original"
+printf '#!/bin/bash\n# multica-squad-kit-managed\nexit 0\n' >"$test_dir/other-watcher-original"
+sed '2s/.*/v0.0.0/' "$record" >"$test_dir/managed-record-original"
+cp "$test_dir/preflight-original" "$preflight"
+cp "$test_dir/other-watcher-original" "$other_watcher"
+cp "$test_dir/managed-record-original" "$record"
+set_mode running
+agent_env
+deny
+grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" "$test_dir/err"
+cmp "$test_dir/preflight-original" "$preflight"
+cmp "$test_dir/other-watcher-original" "$other_watcher"
+cmp "$test_dir/managed-record-original" "$record"
+[[ ! -s $test_dir/calls ]]
+mv "$preflight" "$test_dir/preflight-kept"
+echo 'PASS host: 印のない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
+
+# ほかの印のない見張りを残したときは、バージョンを書かず、incomplete と残した見張りの名前を書く。
+watcher=squad-cli-lib
+printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
+cp "$TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/watcher-original"
 run
-[[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  squad-pr-link\nkept  squad-preflight')" ]]
-for watcher in squad-preflight squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
+cmp "$test_dir/watcher-original" "$TEMPLATE_AGENT_HOME/bin/$watcher"
+[[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  %s' "$watcher")" ]]
+grep -qF "マークのない既存のファイルをそのまま使います: $TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/err"
+rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"
+run
+cmp "$root/common/monitor/squad-preflight" "$preflight"
+[[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
+# 2 つ残すと、両方の名前を書く。
+for watcher in squad-cli-lib squad-pr-link; do printf '#!/bin/bash\nexit 0\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"; done
+run
+[[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\nkept  squad-pr-link')" ]]
+for watcher in squad-cli-lib squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
 run
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
 echo 'PASS host: 印のない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
