@@ -158,7 +158,6 @@ squad|security-reviewer
 squad|performance-reviewer
 squad|dependabot-merger
 squad|claude-principal codex-principal
-squad|code-reviewer
 squad|dependabot-merger
 squad|orchestrator
 autopilots|security-reviewer
@@ -1139,6 +1138,51 @@ for dir in "$test_dir/"*/; do
 	grep -qF '人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き' <<<"$wait_section"
 done
 echo 'PASS templates: 人間を待つところが、人間を呼んで止まるどの場面も squad-task-post で結果を書く文を持つ'
+
+# 致命的な問題の参照（fatal.md）。3 つの種類、外へ出る変更の範囲の 5 つの対象、止まる 3 つの時機、止まるときの行を持ち、共通スキルの索引から読める。
+fatal_ref="$root/common/skills/squad-handoff/references/fatal.md"
+handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
+fatal_section() { awk -v h="## $1" '$0 == h {inside=1; next} inside && /^## / {exit} inside {print}' "$fatal_ref"; }
+fatal_section '3 つの種類' >"$test_dir/fatal-kinds"
+for kind in ① ② ③; do
+	[[ $(grep -c "^| $kind | " "$test_dir/fatal-kinds") -eq 1 ]]
+done
+[[ $(grep -cE '^\| [①②③] \| ' "$test_dir/fatal-kinds") -eq 3 ]]
+for name in 要件 外へ出る変更 進められない; do
+	grep -q "^| [①②③] | $name | " "$test_dir/fatal-kinds"
+done
+fatal_section '外へ出る変更の範囲' >"$test_dir/fatal-scope"
+[[ $(grep -cE '^\| ' "$test_dir/fatal-scope") -eq 7 ]]
+for target in '外部のサービス・本番のデータ・外部の利用者の I/F' 秘密 'GitHub・Multica・クラウドの権限' 'リポジトリの中の権限とガードの定義' 'プロジェクトのルールが人間の承認を求める操作'; do
+	grep -qF "| $target | " "$test_dir/fatal-scope"
+done
+[[ $(grep -cE '^\| .+ \| .+ \| .+ \|$' "$test_dir/fatal-scope") -eq 7 ]]
+fatal_section '止まる時機' >"$test_dir/fatal-timing"
+[[ $(grep -c '^- ' "$test_dir/fatal-timing") -eq 3 ]]
+grep -q '^- 要件か設計に ② の変更があるとき.*設計の確認が通ったあと.*リーダーが止まる' "$test_dir/fatal-timing"
+grep -q '^- 実装やレビューの途中で見つけた役は.*`致命的な問題:` の行' "$test_dir/fatal-timing"
+grep -q '^- .*外への害がすでに起きているとき.*見つけた役がすぐに人間を呼んで止まる' "$test_dir/fatal-timing"
+fatal_section '止まり方' >"$test_dir/fatal-stop"
+grep -qxF '致命的な問題: <要件 | 外へ出る変更 | 進められない>。<止まった理由を 1 文>' "$test_dir/fatal-stop"
+grep -qF '`in_review`' "$test_dir/fatal-stop"
+grep -qF '| 致命的な問題で止まるかを決める | `fatal.md` |' "$handoff_skill"
+absent -qxF '## 呼ぶ人間' "$handoff_skill"
+grep -qxF '## 呼ぶ人間' "$root/common/skills/squad-handoff/references/human-ops.md"
+echo 'PASS templates: fatal.md が 3 つの種類・② の範囲の 5 つの対象・3 つの時機・止まるときの行を持ち、共通スキルの索引が指す'
+
+# squad.md の「人間を待つところ」は、要件の合意・マージ・致命的な問題だけを人間を待つところにする（Dependabot の別扱いは該当する構成だけ）。
+for dir in "$test_dir/"*/; do
+	[[ -f $dir/squad ]] || continue
+	awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/squad" >"$test_dir/squad-wait"
+	grep -qxF -- '- 要件の合意' "$test_dir/squad-wait"
+	grep -q '^- マージ' "$test_dir/squad-wait"
+	grep -q '^- 致命的な問題.*references/fatal.md' "$test_dir/squad-wait"
+	absent -qE '設計の承認|同じ指摘が 2 回続けて|修正の依頼' "$test_dir/squad-wait"
+	if [[ $dir == "$test_dir/all/" ]]; then
+		grep -q '^- 上に記した .* の週次の条件を満たすマージだけは別扱いとする' "$test_dir/squad-wait"
+	fi
+done
+echo 'PASS templates: squad.md の人間を待つところが、要件の合意・マージ・致命的な問題を挙げる'
 
 # 設計の役が返す記録の行。読む側は、`直したあとの返し先:` と `重要のマーク:` を読む leader-principal.md の手順。
 grep -qF '直したあとの返し先: スクワッド' "$test_dir/all/designer"
