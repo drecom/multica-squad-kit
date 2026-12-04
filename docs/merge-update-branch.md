@@ -234,7 +234,7 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/monitor/squad-cli-lib` | 読む契約を 4 つ足す（PR の状態・作者・head・base の先端・`mergeStateStatus`・`mergeable`／PR のコミットと親の一覧／PR のコミットの総数／3 点の比較の差分の文字）。総数はコミットの一覧が 250 件に達したときだけ読み、正規化とバイナリの判定は共有の関数にする |
+| `common/monitor/squad-cli-lib` | 読む契約を 4 つ足す（PR の状態・作者・head・base の先端・`mergeStateStatus`・`mergeable`／PR のコミットと親の一覧／PR のコミットの総数／3 点の比較の差分の文字）。総数は一覧が 250 件に達したときだけ読み、応答の検証は差分の文字も受け、正規化とバイナリの判定は共有の関数にする |
 | `common/monitor/squad-dependabot-merge` | 差分の正規化を共有の関数に置き換え、出すハッシュは変えない。正規化とバイナリの判定の理由のコメントは、共有の関数へ移す |
 | `tests/squad-cli-lib-contract.py` | 足す 4 つの契約を検証する |
 | `tests/fixtures/cli/` | PR の状態と、PR のコミットと親と、PR のコミットの総数の契約の見本を足し、`GH-CAPTURE.json` に採取元と範囲を足す |
