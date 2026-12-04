@@ -172,7 +172,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/guard/multica` | [判定の順](#判定の順)・[本物の multica に渡す形](#本物の-multica-に渡す形)・[止めたときの出力](#止めたときの出力)のとおりの新しいガードで、bash 3.2 で動かす。[収めるための実装の方針](#収めるための実装の方針)に従う |
+| `common/guard/multica` | [判定の順](#判定の順)・[本物の multica に渡す形](#本物の-multica-に渡す形)・[止めたときの出力](#止めたときの出力)のとおりの新しいガードで、bash 3.2 で動かす。[収めるための実装の方針](#収めるための実装の方針)に従い、同じ名前の添付を見分けるため、添付の場所は `添付 <指定順> 件目 <ファイル名>` と出す |
 | `common/shell/env.sh`・`common/shell/.zshenv` | [変数の替え方](#変数の替え方)のとおり、`MULTICA_CLI_PATH` をガードに替える |
 | `lib/host.sh` | [置き方](#置き方)のとおり、`bin/multica` を、置くファイルの一覧（`host_list_targets`）に種類 `guard` で載せ、`host_guard_file` で置く。ガードの確認（`host_check_guards`）では、役のシェルで `command -v multica` がガードに解決し、起動ファイルを読んだあと `MULTICA_CLI_PATH` がガードに替わることも見る |
 | `tests/multica-guard-test.sh` | 新しいテスト。[テスト](#テスト)のとおり |
