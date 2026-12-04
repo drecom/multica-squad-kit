@@ -29,7 +29,7 @@ d45f99d46683c001dc0e05eb5f53470f18325e2069dc7b555feadbe0083c41f9  ./common/agent
 781648c5d4ece86ba6b8e527a96f7ef4af69e4ed7c9cb5b73fdc7bc36c450ae2  ./common/agents/codex-implementer.md
 2a16fcdb1cc9d9cffcbb43da6f66949c10f8de124aac7cc546d015be5ee85f21  ./common/agents/codex-principal.md
 6e0ad92a77c6a6f1855210eb30dc484f387e51ea0a7c8703d19c7dd76cc7b885  ./common/agents/dependabot-merger.md
-791b815da0a7170859eb77021819a2bcf040b6224f5174a9978b6e9b934fbd04  ./common/agents/designer.md
+1822b04b886cc0a9dba02d8b69e94111a50a9b92a7ddd40b7b0a40d0e8e07565  ./common/agents/designer.md
 57c7f189bb812128857ba5e6b6ff1711735bf0418d16275ab549e60458775d04  ./common/agents/orchestrator.md
 f4ea3cc61ae62034152246d9f3aa28d4fb5fcfbafa2613883cd510b27aea693a  ./common/agents/performance-reviewer.md
 ac408b9a35a9b179a06a2fc8560e0eeeb8566a62a72c5d2d5ca39df879df024f  ./common/agents/planner.md
@@ -118,7 +118,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
-eb5f6bdb5480a0d1783854e0785e76dfe3cb79a01b105b83b42d2c2893504e39  ./docs/design-additions-result.md
+41d2332351b46034c28f7a7bbae7ef01114fa0c9856473a128bd818abf87387c  ./docs/design-additions-result.md
 7597c7785d4b79298aea2d96a632c30293a61a4f5b93dd5c608d26289acc8c40  ./docs/design-additions.md
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
@@ -210,7 +210,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 88afd6738ff794ccb8087a9b811d0eca85e866c5c6115576800895e11af07857  ./skeleton/README.md
 18454e4d0424a4c4e9474140fc9d5b0b3854a1b4f59d10258cd85c9ffb044da6  ./skeleton/project.md
 86d88f085a22c1879850188758a47bce16efb46c8ed45507a9bc2056bb09be58  ./skeleton/verify-repository.md
-e08cc8c9128b1e6e052b73fb1c3ab7b5e8ed08a6f74c57ec231460c37de935c0  ./tests/agent-templates-test.sh
+3c91276acb84164f07856d1ff435428e9eef9ef89f1786e97f53461b275adc4a  ./tests/agent-templates-test.sh
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh

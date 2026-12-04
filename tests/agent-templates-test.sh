@@ -877,11 +877,18 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer と設計の役は 12KB 以内に収める。
-for role in security-reviewer designer; do
+# security-reviewer は 12KB 以内に収める。
+for role in security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
+	done
+done
+# 設計の役だけ 14336 にする。設計の進め方に足す 4 件の文を入れるため、測った最大 12991 に余裕を見た。4 件とも足さないと決まったら 12288 に戻す。
+for role in designer; do
+	for dir in "$test_dir/"*/; do
+		[[ -f $dir/$role ]] || continue
+		[[ $(wc -c <"$dir/$role") -le 14336 ]]
 	done
 done
 # 最上位の役だけ 16384 にする。診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。ほかの役は 12288 のまま。
@@ -891,7 +898,7 @@ for role in claude-principal codex-principal; do
 		[[ $(wc -c <"$dir/$role") -le 16384 ]]
 	done
 done
-echo 'PASS templates: security-reviewer と設計の役は 12KB 以内、最上位の役は 16KB 以内に収まる'
+echo 'PASS templates: security-reviewer は 12KB 以内、設計の役は 14KB 以内、最上位の役は 16KB 以内に収まる'
 
 # 区切りの行: Claude の実装・修正の役はすべての構成で、設計の役は Claude の構成で持ち、Codex の実装・修正の役は持たない。
 cut_ref='references/run-cut.md'
