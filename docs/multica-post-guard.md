@@ -222,6 +222,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 | `tests/test-weights`・`docs/ci-scope-list.tsv` | 新しいテストの行 |
 | セットアップが置くファイルを並べるテスト（`tests/host-test.sh` など） | `bin/multica` を、`guard/` のスクリプトと同じく確認する。[テスト](#テスト)のとおり |
 | `tests/guard-check-test.sh` | 役のシェルの `multica` がガードに解決しないとき、または `MULTICA_CLI_PATH` がガードに替わらないとき、ガードの確認で止まるケースを足す。起動ファイルのケースは[テスト](#テスト)のとおり |
+| `tests/host-order-body.sh`・`tests/fixtures/host-update-order.tsv`・`tests/host-timeout-test.sh`・`tests/project-select-test.sh` | マークのない起動ファイルを残すケースを、[起動ファイルの置き方](#起動ファイルの置き方)のとおり止まるケースに替える。ほかのケースが置く起動ファイルは、マークのある形にする |
 | `common/monitor/squad-review-wait` | `report` の道で、役のファイルを先に調べる。[行の番号](#行の番号)のとおり |
 | `tests/squad-review-wait-report-failure-test.sh` | `report` の道の行の番号のケースを足す。[テスト](#テスト)のとおり |
 | `common/skills/squad-handoff/SKILL.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
