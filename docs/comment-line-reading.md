@@ -522,6 +522,7 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `tests/` | 下の[テスト](#テスト)のとおり |
 | `tests/leader-eval/` | `数えない行があります` の知らせで起きた場面と、手で書く修正の依頼と `道:` の行で `check --record` を流す場面を足す |
 | `docs/review-next-step.md` | 制御記録の読み方・数える行・候補と数えない行・認める回・知らせ・一度だけ書く・status と proceed・返事の組を、この文書の決まりにする |
+| `docs/decide-record-read.md`、`docs/merge-request-reading.md`、`docs/review-rework.md`、`docs/usage-reduction.md` | 読める本文を指す文と表を、数える行を指す形に替える。`squad_cli_control body` の確認は、書く本文の固定の行がすべて数える行かを見る |
 | `CHANGELOG.md`、`MANIFEST` | 上の[変更の知らせ](#変更の知らせ)を足す。`bash scripts/manifest.sh` で作り直す |
 
 ## テスト
