@@ -351,7 +351,8 @@ done
 echo 'PASS finals: 最上位の役でない役、待つ役が 2 つ、コミットの違い、前の回の欠落・不適、作者の不適は、理由つきで認めない'
 
 # ---- マージの依頼の確認。ci-wait が使う。リーダーの書いた前の回: のない依頼は読み、役の結果や引用などは読まない。
-merged() { squad_cli_control merge_requested "$(<"$file")" "${2:-[\"L\"]}" null "$1"; }
+# 印の -- は、実行の一覧を読み終えて着手した記録がなかった呼び方。印がなければ、着手の確認が要る数えない制御記録は pending <ID> を出す。
+merged() { squad_cli_control merge_requested "$(<"$file")" "${2:-[\"L\"]}" null "$1" -- 2>/dev/null; }
 base
 [[ $(merged "$sha") == no ]] || { echo "失敗: 241 行目の確認" >&2; exit 1; }
 agent m1 L "マージの依頼: $sha"
@@ -390,6 +391,21 @@ for unread in $'> マージの依頼: SHA' $'  マージの依頼: SHA' $'```\n�
 	[[ $(merged "$sha") == no ]] || { echo "数えない行だけで依頼済みと読んだ: $(merged "$sha")" >&2; exit 1; }
 done
 echo 'PASS merge_requested: 数える依頼があれば、同じ head の数えない行があっても順序によらず読み、数えない行だけでは読まない'
+
+# 着手の確認が要る数えない制御記録（回の後ろ・前の回: が回に当たり、行頭が数えない）がある間は、印なしで pending <ID> を出し、
+# 印の -- のあとに着手した記録の ID を渡せば依頼済みと読む。数える依頼があれば pending にせず、印も要らない。
+raw() { squad_cli_control merge_requested "$(<"$file")" '["L"]' null "$sha" "$@" 2>"$file.err"; }
+base
+agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
+[[ $(raw) == "pending pm" && ! -s $file.err ]] || { echo "pending を出さない: $(raw)" >&2; exit 1; }
+[[ $(raw -- pm) == yes ]] || { echo "着手した記録の ID を渡しても読まない: $(raw -- pm)" >&2; exit 1; }
+[[ $(raw -- other) == no ]] || { echo "着手していない記録で依頼済みと読んだ: $(raw -- other)" >&2; exit 1; }
+grep -qx '数えない行: pm 2 行目: .*' "$file.err" || { echo "数えない行を標準エラーに出さない: $(<"$file.err")" >&2; exit 1; }
+base
+agent m1 L "マージの依頼: $sha"
+agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
+[[ $(raw) == yes ]] || { echo "数える依頼があるのに pending にした: $(raw)" >&2; exit 1; }
+echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があれば印なしで読む'
 
 # ---- 読めない候補の名乗りと知らせ（notice）。引用・字下げ・囲みの中の行は、名乗りにも知らせにも読まない。
 # 候補 c（回より後のコメント）、役 qa の結果 s1（候補より後）、名乗りと知らせは、結果のあとに同じ作者が書く。

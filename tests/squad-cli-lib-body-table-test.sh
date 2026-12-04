@@ -62,12 +62,12 @@ merge_expect() { # 期待 本文 [decider] → yes か no
 }
 check_merge() { # 期待 説明 本文 行番号（種類の行がマージの依頼）
 	local expect=$1 label=$2 json=$3 number=$4 out
-	out=$(squad_cli_control merge_requested "$(comments "$json")" '["L"]' '["P"]' "$head")
+	out=$(squad_cli_control merge_requested "$(comments "$json")" '["L"]' '["P"]' "$head" -- 2>/dev/null)
 	[[ $out == "$(merge_expect "$expect" "$json")" ]] || fail "merge_requested（${label}）: $(merge_expect "$expect" "$json") のはずが: $out" "$json"
 }
 check_merge_by_decider() { # 期待 説明 本文 行番号（種類の行がマージの依頼。作者は決める役。squad-pr-watch ci-wait の呼び方）
 	local expect=$1 label=$2 json=$3 number=$4 out
-	out=$(squad_cli_control merge_requested "$(comments "$json" qa "$final_text")" '["L"]' null "$head")
+	out=$(squad_cli_control merge_requested "$(comments "$json" qa "$final_text")" '["L"]' null "$head" -- 2>/dev/null)
 	[[ $out == "$(merge_expect "$expect" "$json" decider)" ]] || fail "merge_requested（決める役）（${label}）: $(merge_expect "$expect" "$json" decider) のはずが: $out" "$json"
 }
 

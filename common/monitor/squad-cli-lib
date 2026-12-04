@@ -3338,9 +3338,10 @@ SQUADCLICOMMENTLEAFPY
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
 #   description_lines: タスクの本文の数える行 [[行番号, 本文]...]。標準入力は {description}（squad_cli_description_lines が使う）。
-#   merge_requested <head>: その head のマージの依頼があれば yes、なければ no。
+#   merge_requested <head> [-- <ID>...]: その head のマージの依頼があれば yes、なければ no。着手した数えない制御記録（実行の一覧が要る）があるときは、先に pending <ID>... を出す。数えない行は標準エラーに出す。
 #   state [<きっかけのコメントの ID>]: 最新の認める回の状態と、数えない固定の行の一覧 uncounted（{id, line, reason, kind}。kind は round・record・info）。
 #     標準入力に description があれば、タスクの本文の行も uncounted に入れる（id は description、kind は info）。認める回がなく uncounted が空なら何も出さない。
+#   second_line_counted <行の頭>: 2 行目が数える行で、その行が行の頭で始まるコメントの ID の配列。
 #   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。
 #   check: 投稿前の本文が回の行を満たすか。標準入力は {body}。
 #   read_range: 手で書く依頼の読む範囲の行が、種類に合う定数と同じか。標準入力は {body, qa, ranges}。squad_cli_read_range_check が使う。
@@ -3856,14 +3857,37 @@ elif mode == "description_lines":
     # タスクの本文を 1 つの文書として読み、数える行 [[行番号, 本文]...] を出す。標準入力は {description}。
     emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])
 elif mode == "merge_requested":
+    # args = [head, (実行の一覧を読んだ印の --, 依頼で起きた実行があるコメントの ID...)]。
+    # 数える `マージの依頼: <head>` を、リーダーか決める実行の役が書いていれば yes。数えない制御記録（docs/comment-line-reading.md の「着手した制御記録」）は、
+    # 着手していれば yes と数える。着手の確認に実行の一覧が要るときは、実行の一覧を読む前に `pending <ID>...` を出し、読んだあとに印つきで呼び直す。
     want = "マージの依頼: " + args[0]
+    run_ids = set(args[2:])
+    answer = "no"
     for i in sequence:
         if not parsed[i]["agent"] or is_result(i) or want not in parsed[i]["placed"]:
             continue
         if parsed[i]["author"] in leaders or control(i)["kind"] == "merge":
-            print("yes")
+            answer = "yes"
+            break
+    r = latest_round()
+    if answer == "no" and r is not None:
+        decider = decide_role(r)[0] if decide_role(r) else None
+        unread = [
+            j for j in sequence
+            if parsed[j]["agent"] and control_line_numbers(j, r, decider)
+            and (want in parsed[j]["placed"] or any(text == want for _, _, text, _ in parsed[j]["uncounted"]))
+        ]
+        if any(mentions_outside_code(contents[j]) or j in run_ids for j in unread):
+            answer = "yes"
+        elif unread and len(args) < 2:
+            print("pending " + " ".join(unread))
             sys.exit(0)
-    print("no")
+    for entry in uncounted_list(r):
+        print(f"{NOTICE_LINE} {entry['id']} {entry['line']} 行目: {entry['reason']}", file=sys.stderr)
+    print(answer)
+elif mode == "second_line_counted":
+    # args = [行の頭]。2 行目が数える行で、その行が指定の頭で始まるコメントの ID の配列を出す（squad-pr-watch の役の結果の見分け）。
+    emit([i for i in sequence if dict(zip(parsed[i]["numbers"], parsed[i]["placed"])).get(2, "").startswith(args[0])])
 elif mode == "body":
     # 書く前の本文の確認。args = [本文]。固定の行がすべて数える行で、種類を示す行と前の回: の行があれば ok、そうでなければ理由を出す。
     placed, _, uncounted, _ = parse(args[0])
@@ -4120,6 +4144,29 @@ squad_cli_control() {
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
 		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+# squad_cli_merge_requested <タスク> <コメントの JSON> <リーダーの ID の JSON 配列> <head>
+# その head のマージの依頼があれば yes、なければ no を出す。数えない制御記録があるときだけ、タスクの実行の一覧を読み、依頼で起きた実行のあるコメントを着手したとして渡して読み直す。
+# 実行の一覧を読めなければ 1。数えない行は標準エラーに出す。
+squad_cli_merge_requested() {
+	local issue=$1 comments=$2 leaders=$3 head=$4 out runs started
+	out=$(squad_cli_control merge_requested "$comments" "$leaders" null "$head") || return 1
+	if [[ $out == "pending "* ]]; then
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		started=$(jq -r --arg ids "${out#pending }" '
+			([.[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])]) as $hit
+			| ($ids | split(" "))[] | select(. as $id | $hit | index($id) != null)' <<<"$runs") || return 1
+		# shellcheck disable=SC2086
+		out=$(squad_cli_control merge_requested "$comments" "$leaders" null "$head" -- $started) || return 1
+	fi
+	printf '%s\n' "$out"
+}
+
+# squad_cli_second_line_counted <コメントの JSON> <行の頭>
+# 2 行目が数える行で、その行が行の頭で始まるコメントの ID の JSON 配列を出す。
+squad_cli_second_line_counted() {
+	squad_cli_control second_line_counted "$1" '[]' null "$2"
 }
 
 # squad_cli_description_lines <タスクの本文>
