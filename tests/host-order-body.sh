@@ -46,18 +46,6 @@ check_project_row() {
  local dst="$TEMPLATE_AGENT_HOME/$path"
  local fifo="$test_dir/project-fifo"
  chmod 750 "$TEMPLATE_AGENT_HOME/guard/gh-empty"
- if [[ $condition == preserve ]]; then
-  printf '%s\n' '# 人の zsh 設定' >"$shell_dir/.zshenv"
-  printf '%s\n' '# 人の bash 設定' >"$shell_dir/env.sh"
-  set_parent_mode "$dst" 555
-  expected=$(snapshot_home)
-  printf '%s\n' example/old >"$allowed"
-  TEST_LIMIT=15 run project || result=$?
-  before=$(snapshot_home)
-  restore_parent_mode
-  [[ $result == 0 && $before == "$expected" && ! -s $test_dir/calls ]] || { echo "人の起動ファイルを保持できない行: $id ($result)" >&2; exit 1; }
-  return
- fi
  expected=$(snapshot_home)
  printf '%s\n' example/old >"$allowed"
  printf '%s\n' '# multica-squad-kit-managed' '# stale' >"$shell_dir/.zshenv"
@@ -66,6 +54,8 @@ check_project_row() {
   200 | 100 | 000) set_parent_mode "$dst" "$condition" ;;
   special) rm "$dst"; mkfifo "$dst" ;;
   special-link) rm -f "$dst" "$fifo"; mkfifo "$fifo"; ln -s "$fifo" "$dst" ;;
+  # マークのない起動ファイルは、使わずに止まる（移してから流し直す）。
+  unmarked) printf '%s\n' '# 人の設定' >"$dst" ;;
   *) echo "表の条件が不明です: $condition" >&2; exit 1 ;;
  esac
  before=$(snapshot_home)
@@ -76,7 +66,7 @@ check_project_row() {
  grep -qF -- "$expected_message" "$test_dir/err" || { echo "表示が違う行: $id" >&2; exit 1; }
  grep -qF '何も書き換えていません' "$test_dir/err"
  [[ ! -s $test_dir/calls ]]
- if [[ $condition == special* ]]; then rm "$dst"; fi
+ if [[ $condition == special* || $condition == unmarked ]]; then rm "$dst"; fi
  TEST_LIMIT=15 run project
  [[ $(snapshot_home) == "$expected" ]] || { echo "流し直してもそろわない行: $id" >&2; exit 1; }
  TEST_LIMIT=15 run project

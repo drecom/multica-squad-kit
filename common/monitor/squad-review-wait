@@ -621,12 +621,46 @@ notify_unreadable() {
 	return 1
 }
 
+check_report_file() {
+	# 前に /note を足したり返事の回を除いたりする前に、元のファイルの行を数える。
+	python3 -I - "$1" <<'PY'
+import sys
+
+path = sys.argv[1]
+first_lines = []
+count = 0
+try:
+    with open(path, "rb") as source:
+        for number, line in enumerate(source, 1):
+            if b"../" in line:
+                count += 1
+                if len(first_lines) < 5:
+                    first_lines.append(str(number))
+except OSError:
+    sys.exit(f"結果のファイルが読めない: {path}")
+
+if count:
+    numbers = "、".join(first_lines) + " 行目"
+    if count > len(first_lines):
+        numbers += f"（ほか {count - len(first_lines)} 件）"
+    print(f"multica のガード: 本文の {numbers}に、親をたどる記法"
+          "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
+    print("理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、"
+          "CLI は権限のエラーとして出す。", file=sys.stderr)
+    print("書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、"
+          "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
+          "置き換えたことを書き添える。", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 report() {
 	local issue=$1 parent=$2 file=$3 round round_id attempt status comments peers_waited=false unread squad saved value attached
 	[[ -r $file ]] || {
 		echo "結果のファイルが読めない: ${file}" >&2
 		exit 1
 	}
+	check_report_file "$file" || return 1
 	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
