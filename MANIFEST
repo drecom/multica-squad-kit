@@ -104,7 +104,7 @@ d7fc248b3bf2eb14bf3561a1b5ef0500e254441e4ef7669d247ede1f65f02e58  ./common/skill
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
 9181bc09cbb1e6dd656470dec810887216568c4cbfda801da33816bfb522ec5d  ./docs/README.md
-a4d5674922ce85304c74ab1abc1988eff3582f57765c20da49c05d36514969fb  ./docs/agent-guards.md
+0ea41d75feaf84a75a3710f2695afe972caea1f8dd03793b6c3989a560609187  ./docs/agent-guards.md
 c380ac8fd57091fa1d1ad80ff9724cba6667a7199b440a40b4be9b0e25f83623  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
 40c8eacd8ef7fc1b09e6004ae363ab63219f6e44ed17976d62d60b09c3616427  ./docs/agent-run-stops.md
@@ -128,7 +128,7 @@ c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruc
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
 76045dcb10ba246b569c09e63234b5701b13a2843ec9608d692da18734a12c52  ./docs/leader-principles.md
 af9094e84dfc2c3a63e3058727f540cdccea06de0ee123e9c808d6796a94f407  ./docs/merge-request-reading.md
-ee72be6a6fb711ec47be689e19a32e686d121adfbfb6a2b965c3fbef4f0d7342  ./docs/merge-update-branch.md
+be8322d0c792a4601370666fee591a6e4296e7c68d936bbd98769ac0cfc618b3  ./docs/merge-update-branch.md
 e2d80f9e9049b53245c5265503293d6f96cb907dfea50f078cbbd4762a7f6605  ./docs/metrics.md
 be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-review-paths.md
 8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927  ./docs/pdca-baseline-result.md
@@ -136,15 +136,15 @@ be6583a833ae9de320cae9c5a513090bb4443fd3f1b2f613b4f74dfeb7301caa  ./docs/own-rev
 f65416a2d1f03727bdb400883a772db7c66025a4c5761236dbd88c09819781f3  ./docs/planner-requirements.md
 afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link-no-integration.md
 198251e836dbb9faee11bab0215658a6cdcfcb4000762662eb84b8861cd85e83  ./docs/pr-link-retry.md
-50a3dda2faca0c4be84c3558ae677288a2b99b10129b764b923da0a479d84f8b  ./docs/principal-review.md
+82fe04afbf767727b888df07101912b06982fb5ad78b07427429842d07461ba6  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 461207f9442e7ca165b9456fcde35cd531cf41982ca7699675e55039394b9a00  ./docs/review-eval.md
-6a1cefdff011f8bac537960d6f6d6da7ddda7c9ddac53fdbe047e4afd8c60645  ./docs/review-next-step.md
+b841b895f4ccce953857ba252c63a77d9a1da5cc0951bc30fa85f3740640032b  ./docs/review-next-step.md
 0419750b4ecd90c55e54969e4f60029adacae2cf33adfef1401f5bf68b53dfc0  ./docs/review-rework.md
-a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
-a0284f5ba36d983fa584e974fa3d78a745842191c97948fb7dade28b0e24e13e  ./docs/rule-subtraction-result.md
+acc880c95529aa482f8fc5c1aebf219b294cc841d84f17024c1418209005f050  ./docs/rule-mechanism-map.md
+5b588363fa77bbaa8aa2837f4a3a45deb6e4721ff7f40ff0625862f4cb23166b  ./docs/rule-subtraction-result.md
 f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-subtraction.md
 ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
@@ -157,7 +157,7 @@ a4d3849372b7046641e497320eab69ddbeead2186fbab44b542070fc997a3021  ./docs/test-tr
 6a309741cde06346d1c813809f82297417f830105c0508f4825cd9ab43155578  ./docs/time-breakdown.md
 52d47d178650dd8a49264f31260898772be79ab19095d75327529edf4946bc5a  ./docs/undecided.md
 97b9f89335eba98208dd3b45953d03ebe7c084ade8638a8104adddef513868b1  ./docs/usage-answer.md
-24ade832ca8dadd61a3da04fc6323c8ca9d000f59ec8dbfe0c854c0068f9205c  ./docs/usage-reduction.md
+1339bf2de488ba242362247444edacd056781a6d86831bcbe0265fcbeda9af27  ./docs/usage-reduction.md
 db2f83613647315bec027d44330673d6155260bf4707ca702997e746857e2b39  ./docs/verify-draft.md
 b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh

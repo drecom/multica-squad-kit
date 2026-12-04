@@ -128,6 +128,17 @@ OCI のレジストリでは Docker などに保存した認証を使う。`gith
 
 通すときは `GH_HOST=github.com` を本物の `gh` に渡し、GitHub API の認証先を固定する。通信先を制限する環境では、署名検証用の信頼情報を `gh` が取得する `tuf-repo.github.com` などへの通信も許可する。[GitHub CLI 2.105.0 の取得先の定義](https://github.com/cli/cli/blob/v2.105.0/pkg/cmd/attestation/verification/tuf.go#L18)
 
+### base の取り込みの書き込み先を照らす
+
+PR の Update branch の書き込みは、PR の head のリポジトリに届く。fork の PR では、URL や API のパスにある base のリポジトリと、書き込み先が違う。そのため、次の 2 つの書き込みでは、書き込み先の head のリポジトリも許可の一覧と照らす。
+
+- `gh pr update-branch`
+- `gh api` の、`repos/<OWNER>/<REPO>/pulls/<番号>/update-branch` への GET でない呼び出し
+
+ガードは、今の base のリポジトリの照合のあとに、本物の `gh` で PR の head のリポジトリ（`headRepository` と `headRepositoryOwner`）を読む。一覧になければ止める。読めないとき、空のとき（fork が消えたとき）も止める。
+
+PR のマージで作者を読むのと同じ形で、書き込みの前に 1 回だけ読む。決めた理由は、[マージの依頼の前に、BEHIND の PR を base に追いつかせる](merge-update-branch.md#書き込み先のリポジトリ)にある。
+
 ## 認証を許すリポジトリに絞る環境変数
 
 `gh` と git は、役の環境変数から認証の置き場を決める。役の custom_env に次の変数を足し、本物の `gh` と git が人の認証を直接は読まないようにする。custom_env は、Codex の役のシェルのコマンドにも渡ることを実機で確認した。

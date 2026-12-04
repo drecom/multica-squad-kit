@@ -383,6 +383,8 @@ CI を読めないあいだも、成功を確認していないので待ち続�
 
 `--expect-checks` を付けたときと、metadata の `ci_wait_expect` が今の head のときは、1 の行を `実行中（チェックの登録を待つ）` にする。
 
+`--expect-checks` を付けて待ちを続けるときは、行によらず `ci_wait_expect` に今の head を書く。`実行中` や `未確認` で待った次の回に 0 件を読んでも、待ちを終えないためである。
+
 チェックの種類は、`CheckRun` の結論と `StatusContext` の状態から、次のとおりに分ける。
 
 | 種類 | `CheckRun` | `StatusContext` |

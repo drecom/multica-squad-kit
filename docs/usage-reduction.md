@@ -644,7 +644,7 @@ squad-task-post <タスク> --status <状態> --content-file <ファイル> [--p
 
 `leader-review-request.md` も、依頼の前の `link-check` の文を足すと、上限との差が 100 バイトほどになる。このあと足す文は、ほかの参照に置く。
 
-`leader-pr-merge.md` も、上限との差が小さい。「マージ待ちの定期確認で起きたとき」の節は `leader-run-wake.md` に置く（[merge-update-branch.md](merge-update-branch.md#リーダーの参照の大きさ)）。このあと足す文は、ほかの参照に置く。
+`leader-pr-merge.md` も、上限との差が小さい。「マージ待ちの定期確認で起きたとき」の節は `leader-run-wake.md` に置き、`decide` が止まったときに流し直す文は `leader-review-stuck.md` に置く（[merge-update-branch.md](merge-update-branch.md#リーダーの参照の大きさ)）。このあと足す文は、ほかの参照に置く。
 
 ### リーダーの指示の大きさ
 
