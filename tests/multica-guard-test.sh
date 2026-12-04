@@ -10,10 +10,12 @@ cp "$root/common/guard/multica" "$test_dir/guard-bin/multica"
 export MULTICA_GUARD_TEST_DIR="$test_dir"
 export TMPDIR="$test_dir/stdin-tmp"
 export PATH="$test_dir/guard-bin:$test_dir/real-bin:$PATH"
+unset SQUAD_KIT_MULTICA_CLI
 
 cat >"$test_dir/real-bin/multica" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$0" >"$MULTICA_GUARD_TEST_DIR/real-cli"
 printf '%s\0' "$@" >"$MULTICA_GUARD_TEST_DIR/real-args"
 cat >"$MULTICA_GUARD_TEST_DIR/real-stdin"
 EOF
@@ -191,6 +193,72 @@ chmod +x "$test_dir/python-bin/python3"
 )
 echo 'PASS multica guard: 対象でないコマンドは Python を起こさない'
 echo 'PASS multica guard: Python の探索先に作業ディレクトリが入らない'
+
+guard="$test_dir/guard-bin/multica"
+path_cli="$test_dir/real-bin/multica"
+ln -s "$guard" "$test_dir/guard-link"
+for saved in "$test_dir/missing" "$test_dir/real-bin" "$test_dir/allowed" "$test_dir/guard-link"; do
+	SQUAD_KIT_MULTICA_CLI="$saved" assert_pass /dev/null issue list
+	[[ $(cat "$test_dir/real-cli") == "$path_cli" ]]
+done
+echo 'PASS multica guard: 保存した CLI が使えないかガード自身のときは PATH から選ぶ'
+
+shell_dir="$test_dir/project shell"
+daemon_cli="$test_dir/daemon tools/multica"
+mkdir -p "$shell_dir" "${daemon_cli%/*}"
+cp "$path_cli" "$daemon_cli"
+for file in .zshenv env.sh; do
+	sed -e "s|{{ALLOWED_REPOS_FILE}}|$test_dir/repos|g" \
+		-e "s|{{AGENT_BIN_DIR}}|$test_dir/guard-bin|g" "$root/common/shell/$file" >"$shell_dir/$file"
+done
+
+runtime_post() {
+	local mode=$1 expected_path=$2 expected_saved=$3
+	shift 3
+	local shell=/bin/zsh startup='' post='
+		[[ $MULTICA_CLI_PATH == "$1" && ${SQUAD_KIT_MULTICA_CLI-} == "$2" ]] || exit 99
+		shift 2
+		"$MULTICA_CLI_PATH" "$@"
+	'
+	case $mode in
+	claude)
+		# 起動ファイルのあとにスナップショットを戻し、env.sh を読んでから実行する。
+		startup='export MULTICA_CLI_PATH="$MULTICA_GUARD_TEST_DAEMON_CLI"
+			. "$CLAUDE_ENV_FILE" && . "$CLAUDE_ENV_FILE" || exit 99
+		'
+		;;
+	codex-bash) shell=/bin/bash ;;
+	esac
+	MULTICA_CLI_PATH="$daemon_cli" MULTICA_GUARD_TEST_DAEMON_CLI="$daemon_cli" \
+		CLAUDE_ENV_FILE="$shell_dir/env.sh" ZDOTDIR="$shell_dir" BASH_ENV="$shell_dir/env.sh" \
+		"$shell" -c "$startup$post" -- "$expected_path" "$expected_saved" "$@" \
+		</dev/null >"$test_dir/out" 2>"$test_dir/err"
+}
+
+for mode in claude codex-zsh codex-bash; do
+	rm -f -- "$test_dir/real-args"
+	status=0
+	runtime_post "$mode" "$guard" "$daemon_cli" issue comment add 123 --content "$unsafe" || status=$?
+	[[ $status == 1 && ! -e $test_dir/real-args ]]
+	grep -Fq '本文の 1 行目に' "$test_dir/err"
+	safe_args=(issue comment add 123 --content 'safe comment')
+	runtime_post "$mode" "$guard" "$daemon_cli" "${safe_args[@]}"
+	[[ $(cat "$test_dir/real-cli") == "$daemon_cli" ]]
+	printf '%s\0' "${safe_args[@]}" >"$test_dir/expected-args"
+	cmp "$test_dir/expected-args" "$test_dir/real-args"
+done
+echo 'PASS multica guard: Claude と Codex の起動順で、記法を止め、安全な引数はデーモンの CLI に渡す'
+
+mv "$guard" "$test_dir/held-guard"
+for mode in claude codex-zsh codex-bash; do
+	rm -f -- "$test_dir/real-args"
+	runtime_post "$mode" "$daemon_cli" '' issue comment add 123 --content "$unsafe"
+	[[ $(cat "$test_dir/real-cli") == "$daemon_cli" ]]
+	printf '%s\0' issue comment add 123 --content "$unsafe" >"$test_dir/expected-args"
+	cmp "$test_dir/expected-args" "$test_dir/real-args"
+done
+mv "$test_dir/held-guard" "$guard"
+echo 'PASS multica guard: ガードがないときは変数を替えず、元の CLI にそのまま渡す'
 
 status=0
 PATH="$test_dir/guard-bin:/usr/bin:/bin" multica issue list >"$test_dir/out" 2>"$test_dir/err" || status=$?

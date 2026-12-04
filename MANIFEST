@@ -42,7 +42,7 @@ eb9dba5ad568cb5fab5709113a77670941a0f1284df3eeb39399732e314b6e11  ./common/agent
 6107ea614be059d3a92bf67ad73a50a0e03dd3c0c334e46b94629eafbdf3568e  ./common/guard/gh
 b8a475b0195505a111faa460b9966acac8b9d47661b9780bb76899792dcf36a0  ./common/guard/git-credential
 47cf6b49c6527f70d7e0b0ad4c6eb318b893e90e561bc9bf2fe55900e8551f4f  ./common/guard/git-ssh
-d1a35b6871cede9fea5dd8190d0ed01c6c17df97dcf926ce6cc44366bfa77f33  ./common/guard/multica
+84a7bd68400712cb37d0b463c67a2f741beac5fc137bbb8c52d6f97f49b3333e  ./common/guard/multica
 15799b1ff7222641e44809664065d2b1b583d3d066db424d6a73f0cf67005106  ./common/guard/pre-push
 b0d340d145f7fb575c71b6e2b9be94171da0b5a0bb1366d3f52d4c9041f57ed6  ./common/guard/pre-tool-use
 a7487c494142c06aa5fae66cdeec654bb56499530cc5376e346a698e37f37749  ./common/guard/session-end
@@ -70,8 +70,8 @@ d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monit
 3d6fd26a2ba05859edcf8af5fd449cb9358eaf4a4edca2d2f5587ef81b50a316  ./common/monitor/squad-usage-read
 fac2e72f734a7821ea3121010292836c9cf5478e94f934f9ab211752517cc2c9  ./common/monitor/squad-usage-wait
 cc7e2b098853815ec3fd36f6bd58048da8fba0550f41b3051fdc5d6cfb5e4026  ./common/setup-issues.json
-4b643dd888c194280ce6d64343d32facab12d5b98d9e6d0c0a0877a061bf89e4  ./common/shell/.zshenv
-4b643dd888c194280ce6d64343d32facab12d5b98d9e6d0c0a0877a061bf89e4  ./common/shell/env.sh
+a7f54ca469523306b396ac0689ebd4aa15459b87e8c57c2a1e9c91610553b523  ./common/shell/.zshenv
+a7f54ca469523306b396ac0689ebd4aa15459b87e8c57c2a1e9c91610553b523  ./common/shell/env.sh
 c0f7fe326de195d952ec93fcaf6ad8f2ba1a7050f81cdf80d0b7cfa03f6c902d  ./common/skills/squad-handoff/SKILL.md
 e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845  ./common/skills/squad-handoff/references/human-ops.md
 78d360bc5678d9a10369cd500224ac82742011aa32be35c7c293246aba85f590  ./common/skills/squad-handoff/references/leader-design-diff.md
@@ -750,7 +750,7 @@ d20154ec662766fbfae4421b68a391a5635c5d917b41fe236af0449c96008cc9  ./tests/metric
 13065711c3fe594a47b438addeedd3dd64b149f284a6b9061c37bdd2b41d8c20  ./tests/metrics-collect-check.py
 d05d5cb2d1e4df4cfe808af12a97c1b7bd638eed6acf0530b11e91c456cfabca  ./tests/metrics-traces-check.py
 f8014ad9d68401e6a9ac46ce260a7e721f76aab2f659f97db355b4b191667d07  ./tests/multica-fixture.py
-ce23e84fed8e10fd6ceb4748220d2cf184b4c82d16ee892e714bd127f9f501e4  ./tests/multica-guard-test.sh
+9cde8a0d37073591153c9e807d2ca8d97309a24a8de4ae22d1267b9a382beb87  ./tests/multica-guard-test.sh
 85313cbcfef9373a7b4484fa11ecdce8538d2c02a6d1c8eacc28d74a7439ec91  ./tests/pr-link-no-integration-test.sh
 654318a4474fc3b187faf87d4870b0c626bdec4af2f7b7603f501b5d9c8a9335  ./tests/pr-link-procedure-check.py
 c750525140ae1ec6e31dc51b43a88c9a47ec66d1532c3edc0cc39a2738d6a02c  ./tests/pr-link-procedure-table.tsv

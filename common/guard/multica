@@ -12,18 +12,24 @@ case $0 in
 /* | */*) self_dir=${0%/*}; self_dir=${self_dir:-/} ;;
 *) self_dir=. ;;
 esac
-real_multica=
-search_path=${PATH-}
-while :; do
-	dir=${search_path%%:*}
-	dir=${dir:-.}
-	if [[ -f $dir/multica && -x $dir/multica && ! $dir -ef $self_dir && ! $dir/multica -ef $0 ]]; then
-		real_multica=$dir/multica
-		break
-	fi
-	[[ $search_path == *:* ]] || break
-	search_path=${search_path#*:}
-done
+real_multica=${SQUAD_KIT_MULTICA_CLI-}
+if [[ -f $real_multica && -x $real_multica && ! $real_multica -ef $0 ]]; then
+	# スラッシュがない相対パスも、PATH から選び直さずに実行する。
+	[[ $real_multica == */* ]] || real_multica=./$real_multica
+else
+	real_multica=
+	search_path=${PATH-}
+	while :; do
+		dir=${search_path%%:*}
+		dir=${dir:-.}
+		if [[ -f $dir/multica && -x $dir/multica && ! $dir -ef $self_dir && ! $dir/multica -ef $0 ]]; then
+			real_multica=$dir/multica
+			break
+		fi
+		[[ $search_path == *:* ]] || break
+		search_path=${search_path#*:}
+	done
+fi
 [[ -n $real_multica ]] || deny '本物の multica が PATH に見つからない'
 
 parse_args() {
