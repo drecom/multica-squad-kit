@@ -126,7 +126,7 @@ ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-st
 49c2adac99fa5464064304b1b03df5f89524d31e1d61927a541e5a459c8bf733  ./docs/human-ask-additions-result.md
 61a1d010fe1927c14daa2759c8c73d2e96ee325c923be3adca87a3dad5255bc6  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
-95a110e82bd1c9b4181474837167ae5905f840286c1cec31c0da05c120beda3c  ./docs/installation-held-autopilots.md
+c8b84fbc0952d7e85edc01931124b3bcbd49dae06dba1614fae723a5c2867a96  ./docs/installation-held-autopilots.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
 76045dcb10ba246b569c09e63234b5701b13a2843ec9608d692da18734a12c52  ./docs/leader-principles.md
@@ -149,7 +149,7 @@ d31dfecc6ebaa5491fb077e8ea6b74043cccadeb3ec2cbde7d613fe46c6ee780  ./docs/review-
 a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
 a0284f5ba36d983fa584e974fa3d78a745842191c97948fb7dade28b0e24e13e  ./docs/rule-subtraction-result.md
 f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-subtraction.md
-db1bf4e1f8e2886a89e2964d3f64fd3a01423e2ab211a8b462366b5ade80a228  ./docs/screens.md
+e589ebc753954884e87bb5cdf5af7794ed295e1ded6acd148e2eede7b2f4b2a8  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
