@@ -293,9 +293,8 @@ squad_cli_contracts() {
           },
           {
             "path": "source_task_id",
-            "class": "conditional",
-            "nullable": false,
-            "when": ".author_type == \"agent\" or .author_type == \"system\""
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -2149,13 +2148,8 @@ squad_cli_read() {
 			fi
 		done
 		fi
-	# report と notice は、source_task_id が欠けた知らせを信頼の判定で除く。ほかの読み取りは元の約束を使う。
 	} < <(squad_cli_contracts | jq -rc --arg name "$name" '
-		if $name == "issue-comments-for-notice" then
-			.entries["issue-comments"]
-			| (.items.fields[] | select(.path == "source_task_id")) |= (.class = "optional" | del(.when))
-		else .entries[$name]
-		end | select(. != null) | ., .command[]')
+		.entries[$name] | select(. != null) | ., .command[]')
 	for token in "$@"; do
 		case $token in
 		--compact|--compact=*|--output|--output=*|--json|--json=*)
