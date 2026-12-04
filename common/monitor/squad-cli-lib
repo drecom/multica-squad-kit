@@ -3889,6 +3889,27 @@ elif mode == "check":
         print("本文: 読める")
         sys.exit(0)
     sys.exit(1)
+elif mode == "check_record":
+    # `返事を待つ役:` の行のない、固定の行のあるコメントの確認（squad-review-next check --record の入口だけが使う）。標準入力は {body}。
+    # 固定の行がすべて数える位置にあり、`返事を待つ役:` の行がなく、`修正の依頼:` と `道:` が表の形でちょうど 1 つ、`マージの依頼:` が `マージの依頼: <head>` であること。
+    placed, _, uncounted, _ = parse(data["body"])
+    fixes = [line for line in placed if line.startswith("修正の依頼:")]
+    paths = [line for line in placed if line.startswith("道:")]
+    merges = [line for line in placed if line.startswith("マージの依頼:")]
+    if uncounted:
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
+    elif round_line(placed) is not None:
+        print("返事を待つ役: の行がある。check を流す")
+    elif len(fixes) > 1 or any(not re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in fixes):
+        print("修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）")
+    elif len(paths) > 1 or any(line not in ("道: 短い", "道: 通常") for line in paths):
+        print("道: の行の形が違う。置く行: 道: 短い か 道: 通常（ちょうど 1 つ）")
+    elif any(not re.fullmatch(r"マージの依頼: \S.*", line) for line in merges):
+        print("マージの依頼: の行の形が違う。置く行: マージの依頼: <head>")
+    else:
+        print("本文: 読める")
+        sys.exit(0)
+    sys.exit(1)
 elif mode == "read_range":
     # 手で書く依頼の `読む範囲:` の行を確認する（squad-review-next check の入口だけが使う）。標準入力は {body, qa, ranges}。
     # 種類は `見直しの種類:` の行から決める。行がなければ、修正・マージ・使用率・CI の待ちを除いてレビューとする。ほかの種類は確認しない。
@@ -4079,7 +4100,7 @@ SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 # squad_cli_control <モード> <コメントの JSON> <リーダーの ID の JSON 配列> <最上位の役の ID の JSON 配列か null> [<モードの引数>...]
 # squad_cli_control check_report <きっかけのコメント> < <本文のファイル>。投稿前の report の本文を確認する。
-# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。check_counted は、数えない位置の固定の行も理由つきで止める（手で書く依頼の確認用。`diagnose` は check を使う）。
+# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。check_record は、`返事を待つ役:` の行のない固定の行のあるコメントを確認する（`squad-review-next check --record`）。check_counted は、数えない位置の固定の行も理由つきで止める（手で書く依頼の確認用。`diagnose` は check を使う）。
 squad_cli_control() {
 	if [[ $1 == check_report ]]; then
 		# 引数は <きっかけのコメント>。
@@ -4088,6 +4109,10 @@ squad_cli_control() {
 	fi
 	if [[ $1 == check || $1 == check_counted ]]; then
 		jq -Rs --argjson strict "$([[ $1 == check_counted ]] && echo true || echo false)" '{body: ., strict: $strict}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
+		return
+	fi
+	if [[ $1 == check_record ]]; then
+		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_record
 		return
 	fi
 	local mode=$1 comments=$2 leaders=$3 principals=$4

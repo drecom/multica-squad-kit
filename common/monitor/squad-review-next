@@ -28,11 +28,18 @@
 #     リーダーに任せるときは、何も書かずに `次の依頼を決められません: <理由>` を出して 3 で終わる。
 #
 #   squad-review-next check <本文のファイル>
-#     リーダーが手で書く、`返事を待つ役:` の行のある依頼を、投稿の前に確認する（docs/review-next-step.md の「手で書く依頼の確認」）。
-#     待つ仕組みと同じ部品で本文を読み、回として読めるかを返す。作者もコメントの並びも見ず、何も書かない。種類ごとの行の置き方は見ない。
-#     0 は読めて回の行がそろう（標準出力に `本文: 読める`）。1 は読めないか回の行が足りない（標準出力に `<行> 行目: <理由>`、
+#     リーダーが手で書く、`返事を待つ役:` の行のある依頼を、投稿の前に確認する（docs/comment-line-reading.md の「手で書く依頼の確認」）。
+#     待つ仕組みと同じ部品で本文を読み、回として読めるかと、読む範囲の行が合うかと、固定の行が数えない位置にないかを返す。
+#     作者もコメントの並びも見ず、何も書かない。種類ごとの行の置き方は見ない。
+#     0 は読めて回の行がそろう（標準出力に `本文: 読める`）。1 は読めないか回の行が足りない（標準出力に `<行> 行目: <理由>（<固定の行の頭>）`、
 #     または `返事を待つ役: の行がない`・`返事を待つ役: にエージェントのメンションがない`・`返事の回: の行がある`）。
 #     2 は使い方の誤りか、ファイルを読めない（標準エラーに理由）。
+#
+#   squad-review-next check --record <本文のファイル>
+#     `返事を待つ役:` の行がなく、固定の行のあるコメント（修正の依頼・マージの依頼・手戻りの見直し・設計の変更・道・使用率の待ち・マージの前の CI の待ち）を、
+#     投稿の前に確認する。固定の行が数えない位置になく、`返事を待つ役:` の行がなく、`修正の依頼: <N> 回目`・`道: 短い か 道: 通常`（どちらも、あればちょうど 1 つ）・
+#     `マージの依頼: <head>` の形であれば、0 で `本文: 読める` を出す。読めなければ 1 で、標準出力に `<行> 行目: <理由>（<固定の行の頭>）` か、
+#     `返事を待つ役: の行がある。check を流す`・行の形の誤りを出す。名簿は読まず、何も書かない。2 は check と同じ。
 #
 #   squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル>
 #       --times <N> --failure <同じ誤り | 同じ部品> <対象> [--failure …]
@@ -959,7 +966,7 @@ done
 usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>]' >&2
-	echo '        squad-review-next check <本文のファイル>' >&2
+	echo '        squad-review-next check [--record] <本文のファイル>' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ部品> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>] [--human-design]' >&2
 	exit 2
 }
@@ -1976,12 +1983,18 @@ diagnose() {
 # 1 は読めないか、回の行が足りないか、読む範囲の行が合わない（標準出力に `<行> 行目: <理由>`・足りない行・置く行か消す行）。
 # 2 は使い方の誤りか、ファイルか名簿を読めない（標準エラーに理由）。
 check_body() {
-	local file=$1 code=0 out leader squad roster qa
+	local file=$1 mode=${2:-} code=0 out leader squad roster qa
 	if [[ ! -f $file || ! -r $file ]]; then
 		echo "本文のファイルを読めません: ${file}" >&2
 		exit 2
 	fi
-	out=$(squad_cli_control check <"$file") || code=$?
+	if [[ $mode == record ]]; then
+		# 返事を待つ役: の行のないコメント。読む範囲の行は要らないので、名簿は読まない。
+		out=$(squad_cli_control check_record <"$file") || code=$?
+		printf '%s\n' "$out"
+		exit "$code"
+	fi
+	out=$(squad_cli_control check_counted <"$file") || code=$?
 	if ((code != 0)); then
 		printf '%s\n' "$out"
 		exit "$code"
@@ -2014,8 +2027,12 @@ decide)
 	decide "$2" "$3"
 	;;
 check)
-	(($# == 2)) || usage
-	check_body "$2"
+	if (($# == 3)) && [[ $2 == --record ]]; then
+		check_body "$3" record
+	else
+		(($# == 2)) || usage
+		check_body "$2"
+	fi
 	;;
 diagnose)
 	(($# >= 6)) || usage

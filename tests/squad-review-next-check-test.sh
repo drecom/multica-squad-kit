@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-check-test.sh で実行する。
-# squad-review-next check が、設計（docs/review-next-step.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
+# squad-review-next check と check --record が、設計（docs/comment-line-reading.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
 # 回の行に誤りがある本文、読む範囲の行が合わない本文、引数とファイルと名簿の誤り、check を通った本文を回として読む status と report を見る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,7 +40,7 @@ expect_check() { # 期待する終了コード 期待する出力 説明 本文�
 # 回の行に誤りがある本文は終了 1。
 expect_check 1 '返事を待つ役: にエージェントのメンションがない' '人間のメンション' '"返事を待つ役: [@someone](mention://member/m1)"'
 expect_check 1 '返事の回: の行がある' '結果の印の行' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round')"
-expect_check 1 '返事を待つ役: の行がない' '制御の行の字下げ' '"確認するコミット: abc\n  返事を待つ役: [@qa](mention://agent/qa)"'
+expect_check 1 '2 行目: 行頭の空白か書式文字（返事を待つ役:）' '制御の行の字下げ' '"確認するコミット: abc\n  返事を待つ役: [@qa](mention://agent/qa)"'
 echo 'PASS review-next check: 待つ役にエージェントのメンションがない本文、返事の回: の行がある本文、回の行を字下げした本文は終了 1'
 
 # 依頼の種類の行がなくても、回の行がそろえば終了 0。
@@ -74,7 +74,7 @@ for entry in "${kind_lines[@]}"; do
 	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $line" "$label: 行がない" "$(jq -Rs . <<<"$base")"
 	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 文が違う" "$(jq -Rs . <<<"$base"$'\n読む範囲: 全部読む')"
 	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 2 つある" "$(jq -Rs . <<<"$base"$'\n'"$line"$'\n'"$line")"
-	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $line" "$label: 囲みの中の行は数えない" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
+	expect_check 1 "5 行目: 囲み（読む範囲:）" "$label: 囲みの中の行は数えず、行と理由を出す" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
 	expect_check 0 '本文: 読める' "$label: 行が 1 つ" "$(jq -Rs . <<<"$base"$'\n'"$line")"
 	# 別の種類の定数は合わない。
 	for other in REVIEW FINAL DESIGN REQUIREMENTS; do
@@ -151,3 +151,83 @@ assert_jq -s 'length >= 1 and (.[0].body | contains("返事の回: round"))' "$t
 	|| fail "report が回の返事として書かなかった: $(<"$test_dir/posted.jsonl") $(<"$test_dir/error")"
 assert_jq -s 'all(.[]; .body | contains("読めない制御記録") | not)' "$test_dir/posted.jsonl" || fail 'report が読めない候補の知らせを書いた'
 echo 'PASS review-next check: check を通った本文を投稿すると、status と report が回と読む'
+
+# 固定の行が数えない位置にあれば、check も check --record も、行・理由・固定の行の頭を出して終了 1 にする。本文の文字は写さない。
+# 修正の依頼と道: を含む、手で書くすべての種類の固定の行を、囲み・引用・項目・字下げ・HTML の位置に置いて確認する。
+run_record() { # 本文のファイル
+	code=0
+	reset_calls
+	out=$(env -u MULTICA_AGENT_ID bash "$next" check --record "$1" 2>"$test_dir/check-err") || code=$?
+	err=$(<"$test_dir/check-err")
+	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl && ! -s $test_dir/calls.jsonl ]] || fail 'check --record は何も書かず、名簿も読んではいけない'
+}
+expect_record() { # 期待する終了コード 期待する出力 説明 本文
+	printf '%s\n' "$4" >"$body_file"
+	run_record "$body_file"
+	[[ $code == "$1" && $out == "$2" && -z $err ]] \
+		|| fail "（$3）check --record は終了 $1・「$2」を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"$'\n'"本文: $4"
+}
+# 行ごとに、列 0 の行は通り、数えない位置に置くと、check --record も check も同じ行・理由・頭で拒む。
+record_lines=(
+	'修正の依頼|修正の依頼: 1 回目'
+	'マージの依頼|マージの依頼: abc1234'
+	'手戻りの見直し|手戻りの見直し: 要る'
+	'設計の変更|設計の変更: 実装を始めたあと'
+	'道|道: 短い'
+	'使用率の待ち|使用率の待ち: 5 時間'
+	'マージの前の CI の待ち|マージの前の CI の待ち: abc1234'
+)
+for entry in "${record_lines[@]}"; do
+	IFS='|' read -r label line <<<"$entry"
+	head=${line%%:*}:
+	expect_record 0 '本文: 読める' "$label: 列 0" "$line"
+	# 位置ごとの本文と、期待する行番号と理由。
+	cases=(
+		"2|囲み|"$'```\n'"$line"$'\n```'
+		"1|引用|> $line"
+		"1|項目|- $line"
+		"1|字下げ|    $line"
+		"1|行頭の空白か書式文字|  $line"
+		"2|項目|"$'- 項目\n'"$line"
+		"2|HTML|"$'<div>\n'"$line"$'\n</div>'
+	)
+	for entry2 in "${cases[@]}"; do
+		IFS='|' read -r number reason text <<<"$entry2"
+		# 複数行の本文は read が 1 行目で切るので、ここでは本文を区切りの文字で渡し直す。
+		text=${entry2#*|*|}
+		expected="${number} 行目: ${reason}（${head}）"
+		printf '%s\n' "$text" >"$body_file"
+		run_record "$body_file"
+		[[ $code == 1 && $out == "$expected" && -z $err ]] || fail "（${label}: ${reason}）check --record は終了 1・「${expected}」を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"$'\n'"本文: $text"
+		# 本文の文字は写さない。
+		rest=${line#"$head"}
+		[[ $out != *"${rest# }"* ]] || fail "（${label}: ${reason}）本文の文字を写している: $out"
+		# 返事を待つ役: の行のある依頼は、check も同じ理由・頭で拒む（段落の続きにならないよう空行を挟む）。
+		printf '%s\n\n%s\n' "$role_line" "$text" >"$body_file"
+		run_check "$body_file"
+		[[ $code == 1 && $out == "$((number + 2)) 行目: ${reason}（${head}）" && -z $err ]] \
+			|| fail "（${label}: ${reason}）check は「$((number + 2)) 行目: ${reason}（${head}）」で終了 1 を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"
+	done
+done
+echo 'PASS review-next check と check --record: 修正の依頼・マージの依頼・手戻りの見直し・設計の変更・道・使用率の待ち・CI の待ちの固定の行が、囲み・引用・項目・字下げ・HTML の位置にあれば、行・理由・固定の行の頭を出して終了 1'
+
+# check --record は、返事を待つ役: の行があれば check を流すよう終了 1 にし、修正の依頼・道・マージの依頼の形を見る。
+expect_record 1 '返事を待つ役: の行がある。check を流す' '返事を待つ役: の行がある' "$role_line"$'\n修正の依頼: 1 回目'
+expect_record 1 '修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）' '修正の依頼の形' '修正の依頼: 指摘 1'
+expect_record 1 '修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）' '修正の依頼が 2 つ' $'修正の依頼: 1 回目\n修正の依頼: 2 回目'
+expect_record 0 '本文: 読める' '修正の依頼: 2 回目' $'修正の依頼: 2 回目\n前の回: round-1'
+expect_record 1 '道: の行の形が違う。置く行: 道: 短い か 道: 通常（ちょうど 1 つ）' '道の形' '道: 長い'
+expect_record 1 '道: の行の形が違う。置く行: 道: 短い か 道: 通常（ちょうど 1 つ）' '道が 2 つ' $'道: 短い\n道: 通常'
+expect_record 0 '本文: 読める' '道: 通常' '道: 通常'
+expect_record 1 'マージの依頼: の行の形が違う。置く行: マージの依頼: <head>' 'マージの依頼の head がない' 'マージの依頼:'
+expect_record 0 '本文: 読める' 'マージの依頼: head' $'マージの依頼: abc1234\n前の回: round-1'
+# 読めないファイルは check と同じ終了 2。
+run_record "$test_dir/none.md"
+[[ $code == 2 && -z $out && $err == *'本文のファイルを読めません'* ]] || fail "check --record が存在しないファイルで終了 2 でない: $code $out $err"
+code=0
+bash "$next" check --record >"$test_dir/out" 2>"$test_dir/err" || code=$?
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "check --record の引数なしで終了 2 でない: $code"
+code=0
+bash "$next" check --record "$body_file" "$body_file" >"$test_dir/out" 2>"$test_dir/err" || code=$?
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "check --record の引数が多いとき終了 2 でない: $code"
+echo 'PASS review-next check --record: 返事を待つ役: の行があれば終了 1、修正の依頼・道・マージの依頼の形を見て、引数とファイルの誤りは終了 2'

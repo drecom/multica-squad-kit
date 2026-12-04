@@ -108,6 +108,21 @@ body_table "マージの依頼: $head" r1 check_merge
 body_table "マージの依頼: $head" r1 check_merge_by_decider
 body_table '返事を待つ役: [@qa](mention://agent/qa)' r1 check_request
 [[ $rows -eq 88 ]] || { echo "表の行が 88 でない: $rows" >&2; exit 1; }
+# 返事を待つ役: の行のないコメント（修正の依頼・道）は、check --record の入口（check_record）で、同じ表の行の数えない行を同じ行番号と理由で読む。
+# 数える行のうち、同じ固定の行が 2 つある本文は、ちょうど 1 つの形に合わないので終了 1 になる。それ以外の数える本文は読める。
+check_record_request() { # 期待 説明 本文 行番号
+	local out status=0
+	case $1 in
+	control)
+		out=$(jq -j . <<<"$3" | squad_cli_control check_record) || status=$?
+		[[ ($status == 0 && $out == '本文: 読める') || ($status == 1 && $out == *'の行の形が違う'*) ]] || fail "check_record（$2）: 数える本文の出力が違う: ${status} ${out}" "$3"
+		;;
+	uncounted:* | mixed:*) check_mode=check_record check_body 1 "$4 行目: ${1#*:}（*）" "$2" "$3" ;;
+	esac
+}
+body_table '修正の依頼: 1 回目' r1 check_record_request
+body_table '道: 短い' r1 check_record_request
+[[ $body_table_count -eq $rows ]] || { echo "check_record の表の行が $rows でない: $body_table_count" >&2; exit 1; }
 
 check_body 1 '返事を待つ役: の行がない' '待つ役の行なし' '"確認するコミット: abc"'
 check_body 1 '返事を待つ役: にエージェントのメンションがない' '役名だけ' '"返事を待つ役: qa"'
