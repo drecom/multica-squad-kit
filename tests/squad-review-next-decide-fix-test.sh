@@ -51,14 +51,14 @@ result round-1 qa ❌ "$sha" なし
 run round-1
 expect_leader "$second_reason"
 expect_no_calls pick-calls
-# 3 つあるときは、手戻りの見直しか続行の確認の理由で止まる。
+# 3 つあるときは、手戻りの見直しの理由で止まる。
 reset
 base_round
 for i in 1 2 3; do add "fix-$i" orchestrator "修正の依頼: $i 回目"$'\n'"前の回: older-$i"; done
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_leader '修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）'
+expect_leader '修正の依頼が 3 回に達している（手戻りの見直し）'
 [[ $(<"$test_dir/out") != *'（共通 4）'* ]] || fail "古い理由の行のまま: $(<"$test_dir/out")"
 [[ $(<"$test_dir/out") != *"$second_reason"* ]] || fail "3 回の理由に 2 回目からの理由が混ざった: $(<"$test_dir/out")"
 expect_no_calls pick-calls

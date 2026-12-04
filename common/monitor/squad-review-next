@@ -625,7 +625,7 @@ failed =[entry for entry in results if entry["result"]["mark"] == "ng"]
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
-        stop("修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）")
+        stop("修正の依頼が 3 回に達している（手戻りの見直し）")
     texts = [task.get("description") or ""] + [comment.get("content") or "" for comment in comments]
     all_lines = [line for text in texts for line in text.splitlines()]
     if any(line.startswith("設計の変更: 実装を始めたあと") for line in all_lines) and not marked and not rework_reviewed:
@@ -674,7 +674,8 @@ CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 LIST_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
-MAX_ITEMS, MAX_ITEM_CHARS = 10, 200
+MAX_ITEM_CHARS = 200
+DISPOSITION_KINDS = ("要件の外", "基準と食い違う", "直すと悪くなる")
 
 
 def tidy(text, mentions=True):
@@ -724,13 +725,61 @@ def finding_list(reply):
             dropped += 1
             continue
         if text:
-            items.append(text if len(text) <= MAX_ITEM_CHARS else text[:MAX_ITEM_CHARS] + "…")
+            items.append(text)
     return int(found.group(1)), items, dropped
+
+
+def disposition_problem(item):
+    """項目の `扱い: 直さない（<種類>: <理由>）` を照らす。当たった条件を返し、照らせれば None。
+    項目の始めから扱いの閉じ括弧 `）` までが MAX_ITEM_CHARS を超えるときも当たる。"""
+    marker = "。扱い: "
+    at = item.find(marker)
+    if at < 0:
+        return "扱いがない"
+    start = at + len(marker)
+    kind = next((name for name in DISPOSITION_KINDS if item.startswith(f"直さない（{name}:", start)), None)
+    if kind is None:
+        return "扱いが 直さない（要件の外: か 基準と食い違う: か 直すと悪くなる: で始まらない"
+    depth = 0
+    for index in range(start + len("直さない"), len(item)):
+        if item[index] == "（":
+            depth += 1
+        elif item[index] == "）":
+            depth -= 1
+            if depth == 0:
+                if index + 1 > MAX_ITEM_CHARS:
+                    return f"扱いの閉じ括弧までが {MAX_ITEM_CHARS} 字を超える"
+                return None
+    return "扱いの括弧が閉じない"
+
+
+def disposition_check(pairs):
+    """⚠️ の結果の `指摘の一覧:` を、マージの依頼の前に照らす。当たった (役, 条件) の並びを返す。docs/severity-autonomy.md の「直さない扱いを確認する」。"""
+    found = []
+    for result, reply in pairs:
+        if result["mark"] != "warn":
+            continue
+        name = safe_name(result["name"])
+        listed = finding_list(reply)
+        if listed is None:
+            found.append((name, "指摘の一覧がない、2 回以上ある、件数が読めない"))
+            continue
+        declared, items, dropped = listed
+        if dropped:
+            found.append((name, "囲みか < で始まる項目があり、捨てた項目がある"))
+        if declared != len(items) + dropped:
+            found.append((name, f"件数 {declared} 件と項目の数 {len(items) + dropped} が合わない"))
+        for item in items:
+            problem = disposition_problem(item)
+            if problem:
+                found.append((name, problem))
+                break
+    return found
 
 
 def reading(pairs):
     """組の結果と最終レビューの結果（結果, 返事のコメント）から、残した指摘の件数と行、前からある不具合の件数と行を作る。"""
-    count, rows, shown, omitted, pre_total, pre_parts, dropped_any = 0, [], 0, 0, 0, [], False
+    count, rows, pre_total, pre_parts = 0, [], 0, []
     for result, reply in pairs:
         name = safe_name(result["name"])
         found = PRE_COUNT.search(result["line"])
@@ -739,26 +788,10 @@ def reading(pairs):
             pre_parts.append(f"{name} {int(found.group(1))} 件")
         if result["mark"] != "warn":
             continue
-        listed = finding_list(reply)
-        if listed is None:
-            count += 1
-            rows.append(f"- {name}: 指摘の行を読めない。結果を読む")
-            continue
-        declared, items, dropped = listed
-        dropped_any = dropped_any or dropped > 0
-        count += max(declared, len(items) + dropped)
+        _, items, _ = finding_list(reply)  # merge が disposition_check を通してから呼ぶので、読める
+        count += len(items)
         for text in items:
-            if shown < MAX_ITEMS:
-                rows.append(f"- {name} {text}")
-                shown += 1
-            else:
-                omitted += 1
-        if declared > len(items) + dropped:
-            rows.append(f"- {name}: ほか {declared - len(items) - dropped} 件は結果を読む")
-    if dropped_any:
-        rows.append(f"- {DROPPED}")
-    if omitted:
-        rows.append(f"- ほか {omitted} 件は各役の結果を読む")
+            rows.append(f"- {name} {text if len(text) <= MAX_ITEM_CHARS else text[:MAX_ITEM_CHARS] + '…'}")
     pre_line = f"前からある不具合: {pre_total} 件" + (f"（{'、'.join(pre_parts)}）" if pre_total else "")
     return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
 
@@ -778,6 +811,9 @@ def merge(final_round):
             keys.append(key_of.get(role_id, role_id))
             lines.append(result["line"])
             pairs.append((result, reply))
+    problems = disposition_check(pairs)
+    if problems:
+        stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, **reading(pairs)})
 
 

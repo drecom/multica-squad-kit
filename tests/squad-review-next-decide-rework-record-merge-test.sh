@@ -65,7 +65,10 @@ for i in range(count - len(comments)):
 holders = [c for c in comments if marker in c['content']]
 assert len(holders) == 1 and len(comments) == count
 base = sum(len(c['content'].replace(marker, '').encode('utf-8')) for c in comments)
-item = long_line(max(minimum - base, 3))
+# decide は、扱いを照らせない項目で止まる。長い 1 行は、行頭の記号なら扱いの前に、そうでなければ影響の側に置き、扱いは 200 字の内に収める。
+prefix = '1. 推奨: x。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: '
+long = long_line(max(minimum - base - len(prefix), 3))
+item = long + prefix if scene in ('quote', 'bullet', 'number', 'space') else prefix + long
 holders[0]['content'] = holders[0]['content'].replace(marker, item)
 size = sum(len(c['content'].encode('utf-8')) for c in comments)
 assert size >= minimum
