@@ -2353,6 +2353,7 @@ read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
 import bisect
 import re
 import string
+import unicodedata
 
 
 def normalize_line_endings(text):
@@ -2740,6 +2741,43 @@ CONTAINER_REASONS = {"quote": "引用", "item": "項目", "footnote": "脚注"}
 ITEM_MARKER = re.compile(r"([-+*]|([0-9]{1,9})[.)])(?= |\Z)")
 FOOTNOTE_START = re.compile(r"\[\^[^\s\]]+\]:")
 FOOTNOTE_WIDTH = 4
+TABLE_DELIMITER_CELL = re.compile(r"[ \t]*:?-+:?[ \t]*\Z")
+
+
+def table_cells(text):
+    """表の行を、エスケープしていない縦線で分けた欄にする。前後の縦線は欄にしない（GitHub の表）。"""
+    row = text.strip(" \t")
+    cells = []
+    current = []
+    index = 0
+    while index < len(row):
+        char = row[index]
+        if char == "\\" and index + 1 < len(row):
+            current.append(row[index:index + 2])
+            index += 2
+            continue
+        if char == "|":
+            cells.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    cells.append("".join(current))
+    if row.startswith("|"):
+        cells = cells[1:]
+    if row.endswith("|") and not row.endswith("\\|") and cells:
+        cells = cells[:-1]
+    return cells
+
+
+def table_delimiter_count(text):
+    """区切りの行なら欄の数、そうでなければ None。縦線がない行は setext の下線と同じ形なので、区切りにしない。"""
+    if "|" not in text:
+        return None
+    cells = table_cells(text)
+    if not cells or not all(TABLE_DELIMITER_CELL.match(cell) for cell in cells):
+        return None
+    return len(cells)
 
 
 def expand_tabs(line):
@@ -2768,11 +2806,14 @@ def skip_spaces(line, pos):
 class BlockParser:
     """付録 A の開いたブロックを 1 行ずつ合わせ、元の行ごとに (最も外の入れ物の理由か None, 葉の種類) を返す。"""
 
-    def __init__(self, raw_lines, footnote):
+    def __init__(self, raw_lines, footnote, table=False, math=False):
         self.lines = [expand_tabs(line.replace("\x00", "�")) for line in raw_lines]
         self.footnote = footnote
+        self.table = table
+        self.math = math
         self.kinds = ["blank"] * len(self.lines)
         self.outers = [None] * len(self.lines)
+        self.states = [((), None)] * len(self.lines)
         self.content = [""] * len(self.lines)
         self.paragraphs = []
         self.stack = []
@@ -2814,6 +2855,8 @@ class BlockParser:
             fence = fence_open(line[at:])
             if fence:
                 return ("fence", fence)
+        if self.math and char == "$" and line.startswith("$$", at):
+            return ("math",)
         if char == "<":
             end = html_block_end_marker(line[at:], para_open)
             if end is not None:
@@ -2885,7 +2928,20 @@ class BlockParser:
                     tip["closed"] = True
                     self.finish_tip()
                 return pos
-            if tip["t"] == "html":
+            if tip["t"] == "math":
+                self.kinds[index] = "math"
+                if line[pos:].rstrip(" ") == "$$":
+                    self.tip = None
+                return pos
+            if tip["t"] == "table":
+                if blank:
+                    self.finish_tip()
+                elif self.detect(line, at, False, False) is not None:
+                    self.finish_tip()
+                else:
+                    self.kinds[index] = "table"
+                    return pos
+            elif tip["t"] == "html":
                 if not (blank and tip["end"] is BLANK_LINE):
                     self.kinds[index] = "html"
                     if tip["end"] is not BLANK_LINE and tip["end"].search(line, pos):
@@ -2940,6 +2996,10 @@ class BlockParser:
             else:
                 if kind == "fence":
                     self.tip = {"t": "fence", "mark": start[1], "lines": [index], "closed": False}
+                elif kind == "math":
+                    self.kinds[index] = "math"
+                    if "$$" not in line[at + 2:]:
+                        self.tip = {"t": "math"}
                 elif kind == "html":
                     self.kinds[index] = "html"
                     if start[1] is BLANK_LINE or not start[1].search(line, at):
@@ -2955,6 +3015,8 @@ class BlockParser:
             at = skip_spaces(line, pos)
         if at >= len(line):
             return pos
+        if container_para and self.table and at - pos < 4 and self.table_start(tip, index, line[at:]):
+            return pos
         if para_open:
             tip["end"] = index + 1
         else:
@@ -2962,11 +3024,25 @@ class BlockParser:
             self.tip = {"t": "para", "start": index, "end": index + 1}
         return pos
 
+    def table_start(self, tip, index, delimiter):
+        """段落の最後の行が見出しの行で、この行が同じ欄の数の区切りの行なら、表を始める。見出しの前の行は段落に残す。"""
+        if tip["end"] != index:
+            return False
+        count = table_delimiter_count(delimiter)
+        if count is None or len(table_cells(self.content[index - 1])) != count:
+            return False
+        tip["end"] = index - 1
+        self.finish_tip()
+        self.kinds[index - 1] = self.kinds[index] = "table"
+        self.tip = {"t": "table"}
+        return True
+
     def run(self):
         for index, line in enumerate(self.lines):
             pos = self.line(index, line)
             self.content[index] = line[pos:]
             self.outers[index] = self.outer()
+            self.states[index] = (tuple(container["t"] for container in self.stack), self.tip["t"] if self.tip else None)
             if skip_spaces(line, pos) < len(line):
                 for container in self.stack:
                     container["child"] = True
@@ -2993,6 +3069,189 @@ def inline_line_reasons(raw_lines, footnote=False):
     for start, end in parser.paragraphs:
         reasons[start:end] = paragraph_inline_reasons(parser.content[start:end])
     return reasons
+
+# 重ねる読み方（docs/comment-line-reading.md の「重ねる読み方」「数えない理由」）。
+READING_GROUPS = ("note", "table", "footnote", "math", "front", "separators")
+NOTE_LINE = re.compile(r"/note(?:[ \t]+|\Z)")
+LINE_SEPARATORS = re.compile("[\u2028\u2029\u0085]")
+FRONT_MARKS = ("---", "+++")
+CONTROL_LINE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")
+NOTE_REASON = "/note の後ろの書き方"
+OVERLAP_REASON = "拡張の重なり"
+LEAF_REASONS = {
+    "indented_code": "字下げ",
+    "fence": "囲み",
+    "unclosed_fence": "閉じない囲み",
+    "html": "HTML",
+    "atx": "見出し",
+    "setext_underline": "見出し",
+    "reference": "リンクの定義",
+    "table": "表",
+    "math": "数式",
+    "front": "前付け",
+}
+
+
+def front_close(lines):
+    """先頭の行が `---` か `+++` で、あとに同じ行があれば、閉じる行の位置を返す。なければ None。"""
+    if not lines:
+        return None
+    mark = lines[0].rstrip(" \t")
+    if mark not in FRONT_MARKS:
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].rstrip(" \t") == mark:
+            return index
+    return None
+
+
+def note_document(lines):
+    """1 行目の `/note` と後ろの空白を除いた行の並び。残りが空なら 1 行目ごと除く。`/note` で始まらなければ lines のまま。"""
+    found = NOTE_LINE.match(lines[0]) if lines else None
+    if not found:
+        return lines
+    rest = lines[0][found.end():]
+    return ([rest] if rest.strip(" \t") else []) + lines[1:]
+
+
+def reading_groups(lines):
+    """解析する群を表の順に返す。"""
+    body = "\n".join(lines)
+    groups = []
+    note = bool(lines) and NOTE_LINE.match(lines[0]) is not None
+    if note:
+        groups.append("note")
+    if "|" in body:
+        groups.append("table")
+    if "[^" in body:
+        groups.append("footnote")
+    if "$$" in body:
+        groups.append("math")
+    if front_close(lines) is not None or (note and front_close(note_document(lines)) is not None):
+        groups.append("front")
+    if LINE_SEPARATORS.search(body):
+        groups.append("separators")
+    return groups
+
+
+def reading_plan(groups):
+    """解析する読み方（効かせる群の組）の一覧と、k が 4 以上のときの基本の読み方の一覧を返す。"""
+    order = {group: index for index, group in enumerate(READING_GROUPS)}
+    if len(groups) <= 3:
+        readings = [()]
+        for group in groups:
+            readings += [tuple(sorted(set(reading) | {group}, key=order.get)) for reading in readings]
+        return readings, []
+    bases = [()] + ([("note",)] if "note" in groups else [])
+    readings = list(bases)
+    for base in bases:
+        for group in groups:
+            if group != "note":
+                readings.append(tuple(sorted(set(base) | {group}, key=order.get)))
+    return readings, bases
+
+
+def text_line_reason(text, inline):
+    """段落と setext の見出しの文の行を数えない理由。数える行なら None（数える行の 2 から 4）。"""
+    if inline:
+        return inline
+    if text[0] in " \t\u00a0\u3000" or unicodedata.category(text[0]) == "Cf":
+        return "行頭の空白か書式文字"
+    if CONTROL_LINE.search(text):
+        return "制御文字"
+    return None
+
+
+def read_comment(lines, groups):
+    """groups の群を効かせた読み方で、元の行ごとに (数える, 理由か None, 解析の状態) を返す。"""
+    cells = []
+    for origin, line in enumerate(lines):
+        parts = LINE_SEPARATORS.split(line) if "separators" in groups else [line]
+        cells += [(origin, part) for part in parts]
+    if "note" in groups and cells:
+        origin, text = cells[0]
+        found = NOTE_LINE.match(text)
+        if found:
+            rest = text[found.end():]
+            cells[0:1] = [(origin, rest)] if rest.strip(" \t") else []
+    marked = []
+    close = front_close([text for _, text in cells]) if "front" in groups else None
+    if close is not None:
+        marked = [(origin, False, "前付け", ((), "front")) for origin, _ in cells[:close + 1]]
+        cells = cells[close + 1:]
+    parser = BlockParser([text for _, text in cells], "footnote" in groups, "table" in groups, "math" in groups)
+    kinds = parser.run()
+    inline = [None] * len(cells)
+    for start, end in parser.paragraphs:
+        inline[start:end] = paragraph_inline_reasons(parser.content[start:end])
+    for index, (origin, text) in enumerate(cells):
+        outer, kind = kinds[index]
+        if kind == "blank":
+            reason = None
+        elif outer:
+            reason = outer
+        elif kind in ("paragraph", "setext"):
+            reason = text_line_reason(text, inline[index])
+            if reason is None:
+                marked.append((origin, True, None, (parser.states[index], kind)))
+                continue
+        else:
+            reason = LEAF_REASONS.get(kind)
+        marked.append((origin, False, reason, (parser.states[index], kind)))
+    found = [[] for _ in lines]
+    for origin, counted, reason, state in marked:
+        found[origin].append((counted, reason, state))
+    return [
+        (items[0][0], items[0][1], tuple(item[2] for item in items)) if items else (False, None, ("note",))
+        for items in found
+    ]
+
+
+def first_divergence(base, other, start):
+    """start 行目より後で、解析の状態が初めて分かれる行の位置。分かれなければ None。"""
+    for index in range(start, len(base)):
+        if base[index][2] != other[index][2]:
+            return index
+    return None
+
+
+def count_lines(text):
+    """本文の元の行ごとに (数える, 数えない理由か None) を返す。位置は split_comment_lines と同じ。
+    理由が None の数えない行は、空行・区切りの線・段落でない行である。"""
+    lines = split_comment_lines(text)
+    groups = reading_groups(lines)
+    note = "note" in groups
+    readings, bases = reading_plan(groups)
+    results = {reading: read_comment(lines, set(reading)) for reading in readings}
+    order = {group: index for index, group in enumerate(READING_GROUPS)}
+    cut = len(lines)
+    for base in bases:
+        for reading in readings:
+            if len(reading) == len(base) + 1 and set(base) < set(reading) and set(reading) - set(base) != {"note"}:
+                found = first_divergence(results[base], results[reading], 1 if note and not base else 0)
+                if found is not None:
+                    cut = min(cut, found)
+    verdicts = []
+    for index in range(len(lines)):
+        judged = [reading for reading in readings if not (note and index == 0) or "note" in reading]
+        rank = lambda reading: (
+            len(reading) - (1 if note and index == 0 else 0),
+            [order[group] for group in reading],
+        )
+        refused = sorted((reading for reading in judged if not results[reading][index][0]), key=rank)
+        if not refused:
+            verdicts.append((False, OVERLAP_REASON) if index >= cut else (True, None))
+            continue
+        reason = None
+        for reading in refused:
+            if reading == ("note",) and index > 0 and results[()][index][0]:
+                reason = NOTE_REASON
+            else:
+                reason = results[reading][index][1]
+            if reason is not None:
+                break
+        verdicts.append((False, reason))
+    return verdicts
 SQUADCLICOMMENTLEAFPY
 
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
