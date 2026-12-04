@@ -2350,6 +2350,7 @@ squad_cli_squad_for_round() {
 
 # コメントの行と、入れ物（引用・項目・脚注）と葉のブロック（CommonMark 0.31.2 の付録 A）。
 read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
+import bisect
 import re
 import string
 
@@ -2533,6 +2534,208 @@ def reference_line_count(lines, start, end):
     return text.count("\n", 0, offset)
 
 
+INLINE_SPECIAL = re.compile(r"[\\`<\[\]]")
+INLINE_BACKTICKS = re.compile(r"`+")
+INLINE_SPACE = r"[ \t\n]"
+INLINE_OPEN_TAG = re.compile(
+    rf"<{HTML_TAG_NAME}(?:{INLINE_SPACE}+{HTML_ATTR_NAME}(?:{INLINE_SPACE}*={INLINE_SPACE}*{HTML_ATTR_VALUE})?)*"
+    rf"{INLINE_SPACE}*/?>",
+    re.ASCII,
+)
+INLINE_CLOSE_TAG = re.compile(rf"</{HTML_TAG_NAME}{INLINE_SPACE}*>", re.ASCII)
+INLINE_DECLARATION = re.compile(r"<![A-Za-z]")
+INLINE_AUTOLINK = re.compile(
+    r"<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*"
+    r"|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>",
+    re.ASCII,
+)
+INLINE_REASONS = {"code": "コード", "html": "HTML", "title": "リンクの題"}
+
+
+def inline_html_end(text, pos, dead):
+    """pos の `<` から始まる生の HTML の直後（CommonMark 6.6）。なければ None。
+    閉じない種類は、1 度探して無ければ後ろの開始も無いので、dead に覚えて探し直さない。"""
+    if text.startswith("<!--", pos):
+        if text.startswith(">", pos + 4):
+            return pos + 5
+        if text.startswith("->", pos + 4):
+            return pos + 6
+        marker, skip, key = "-->", pos + 4, "comment"
+    elif text.startswith("<?", pos):
+        marker, skip, key = "?>", pos + 2, "instruction"
+    elif text.startswith("<![CDATA[", pos):
+        marker, skip, key = "]]>", pos + 9, "cdata"
+    elif INLINE_DECLARATION.match(text, pos):
+        marker, skip, key = ">", pos + 3, "declaration"
+    else:
+        found = INLINE_OPEN_TAG.match(text, pos) or INLINE_CLOSE_TAG.match(text, pos)
+        return found.end() if found else None
+    if key in dead:
+        return None
+    index = text.find(marker, skip)
+    if index < 0:
+        dead.add(key)
+        return None
+    return index + len(marker)
+
+
+INLINE_DESTINATION_TOKEN = re.compile(r"\\[!-/:-@\[-`{-~]|[()]")
+INLINE_DESTINATION_STOP = re.compile(r"[\x00-\x20\x7f]")
+
+
+class DestinationScan:
+    """括弧を数えるリンク先（山括弧なし）の終わりを、開始の位置ごとに探し直さず対数の時間で返す。
+    `[a](` を並べても、開始のたびに本文の終わりまで走らない。link_destination_end と同じ結果を返す。"""
+
+    def __init__(self, text):
+        self.text = text
+        self.stops = [found.start() for found in INLINE_DESTINATION_STOP.finditer(text)]
+        self.parens = []
+        self.balance = []
+        self.occurrences = {}
+        level = 0
+        for found in INLINE_DESTINATION_TOKEN.finditer(text):
+            if found.end() - found.start() == 1:
+                level += 1 if found[0] == "(" else -1
+                self.occurrences.setdefault(level, []).append(len(self.parens))
+                self.parens.append(found.start())
+                self.balance.append(level)
+
+    def level_before(self, pos):
+        index = bisect.bisect_left(self.parens, pos)
+        return self.balance[index - 1] if index else 0
+
+    def end(self, start):
+        base = self.level_before(start)
+        stop = len(self.text)
+        index = bisect.bisect_left(self.stops, start)
+        if index < len(self.stops):
+            stop = self.stops[index]
+        closers = self.occurrences.get(base - 1, [])
+        first = bisect.bisect_left(self.parens, start)
+        index = bisect.bisect_left(closers, first)
+        if index < len(closers) and self.parens[closers[index]] < stop:
+            stop = self.parens[closers[index]]
+        elif self.level_before(stop) != base:
+            return None
+        return stop if stop > start else None
+
+
+def inline_link_end(text, close, scan):
+    """`]` の位置 close から始まるインラインのリンクの (題の始め, 題の終わり, リンクの直後)。題がなければ題は None。リンクでなければ None。"""
+    pos = close + 1
+    if not text.startswith("(", pos):
+        return None
+    pos = LINK_GAP.match(text, pos + 1).end()
+    if text.startswith(")", pos):
+        return None, None, pos + 1
+    destination = link_destination_end(text, pos) if text.startswith("<", pos) else scan.end(pos)
+    if destination is None:
+        return None
+    pos = LINK_GAP.match(text, destination).end()
+    if pos > destination:
+        title = link_title_end(text, pos)
+        if title is not None:
+            after = LINK_GAP.match(text, title).end()
+            if text.startswith(")", after):
+                return pos, title, after + 1
+    if text.startswith(")", pos):
+        return None, None, pos + 1
+    return None
+
+
+def inline_ranges(text):
+    """段落の文から、行をまたぐ範囲 (始め, 終わり, 理由) を左から順に返す。
+    CommonMark 6 章のコードのスパン・自動リンク・生の HTML を先に決め、リンクの題はその外で付録 A のとおり探す。"""
+    ranges = []
+    runs = None
+    dead = set()
+    brackets = []
+    scan = None
+    pos = 0
+    escaped = -1
+    while True:
+        found = INLINE_SPECIAL.search(text, pos)
+        if found is None:
+            return ranges
+        pos = found.start()
+        char = text[pos]
+        if char == "\\":
+            if pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+                escaped = pos + 1
+                pos += 2
+            else:
+                pos += 1
+        elif char == "`":
+            opening = INLINE_BACKTICKS.match(text, pos).end()
+            if runs is None:
+                runs = {}
+                for run in INLINE_BACKTICKS.finditer(text):
+                    runs.setdefault(run.end() - run.start(), []).append(run.start())
+            starts = runs[opening - pos]
+            index = bisect.bisect_left(starts, opening)
+            if index < len(starts):
+                end = starts[index] + (opening - pos)
+                if "\n" in text[pos:end]:
+                    ranges.append((pos, end, "code"))
+                pos = end
+            else:
+                pos = opening
+        elif char == "<":
+            end = None
+            autolink = INLINE_AUTOLINK.match(text, pos)
+            if autolink:
+                end = autolink.end()
+            else:
+                end = inline_html_end(text, pos, dead)
+                if end is not None and "\n" in text[pos:end]:
+                    ranges.append((pos, end, "html"))
+            pos = pos + 1 if end is None else end
+        elif char == "[":
+            image = pos > 0 and text[pos - 1] == "!" and escaped != pos - 1
+            brackets.append([image, True])
+            pos += 1
+        else:
+            pos += 1
+            if not brackets:
+                continue
+            image, active = brackets.pop()
+            if not active:
+                continue
+            if scan is None:
+                scan = DestinationScan(text)
+            link = inline_link_end(text, pos - 1, scan)
+            if link is None:
+                continue
+            title_start, title_end, pos = link
+            if title_start is not None and "\n" in text[title_start:title_end]:
+                ranges.append((title_start, title_end, "title"))
+            if not image:
+                for bracket in brackets:
+                    if not bracket[0]:
+                        bracket[1] = False
+
+
+def paragraph_inline_reasons(contents):
+    """段落の行（入れ物の記号を除いた文）ごとに、行頭がある範囲の理由か None を返す。"""
+    texts = [content.lstrip(" \t") for content in contents]
+    text = "\n".join(texts)
+    reasons = [None] * len(texts)
+    ranges = inline_ranges(text)
+    if not ranges:
+        return reasons
+    starts = [item[0] for item in ranges]
+    offset = 0
+    for number, line in enumerate(texts):
+        if number:
+            index = bisect.bisect_left(starts, offset) - 1
+            if index >= 0 and ranges[index][0] < offset < ranges[index][1]:
+                reasons[number] = INLINE_REASONS[ranges[index][2]]
+        offset += len(line) + 1
+    return reasons
+
+
 CONTAINER_REASONS = {"quote": "引用", "item": "項目", "footnote": "脚注"}
 ITEM_MARKER = re.compile(r"([-+*]|([0-9]{1,9})[.)])(?= |\Z)")
 FOOTNOTE_START = re.compile(r"\[\^[^\s\]]+\]:")
@@ -2571,6 +2774,7 @@ class BlockParser:
         self.kinds = ["blank"] * len(self.lines)
         self.outers = [None] * len(self.lines)
         self.content = [""] * len(self.lines)
+        self.paragraphs = []
         self.stack = []
         self.tip = None
 
@@ -2586,6 +2790,8 @@ class BlockParser:
             text = start + reference_line_count(self.content, start, end)
             self.kinds[start:text] = ["reference"] * (text - start)
             self.kinds[text:end] = ["setext" if setext else "paragraph"] * (end - text)
+            if text < end:
+                self.paragraphs.append((text, end))
         elif tip["t"] == "fence":
             for index in tip["lines"]:
                 self.kinds[index] = "fence" if tip["closed"] else "unclosed_fence"
@@ -2776,6 +2982,17 @@ def block_line_kinds(raw_lines, footnote=False):
 def leaf_line_kinds(raw_lines, footnote=False):
     """入れ物を問わず、元の行ごとの葉の種類を返す。"""
     return [kind for _, kind in block_line_kinds(raw_lines, footnote)]
+
+
+def inline_line_reasons(raw_lines, footnote=False):
+    """元の行ごとに、行頭が段落の中の範囲（コードのスパン・生の HTML・リンクの題）に入る理由か None を返す。
+    段落と setext の見出しの文の行だけが対象で、位置は split_comment_lines と同じ。"""
+    parser = BlockParser(raw_lines, footnote)
+    parser.run()
+    reasons = [None] * len(raw_lines)
+    for start, end in parser.paragraphs:
+        reasons[start:end] = paragraph_inline_reasons(parser.content[start:end])
+    return reasons
 SQUADCLICOMMENTLEAFPY
 
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。

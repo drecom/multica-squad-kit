@@ -159,5 +159,100 @@ for footnote in (False, True):
         kinds = block_line_kinds(split_comment_lines(body), footnote)
         assert len(kinds) == len(split_comment_lines(body)), body
 print("PASS count: どんな本文でも例外を出さず、行ごとに種類を返す")
+def check_inline(label, body, expected, footnote=False):
+    actual = inline_line_reasons(split_comment_lines(body), footnote)
+    if actual != expected:
+        raise AssertionError(f"{label}: {actual!r} != {expected!r}\n本文: {body!r}")
+
+
+N = None
+check_inline("行をまたぐコードのスパン", "a `b\nc` d\ne", [N, "コード", N])
+check_inline("バッククォートの数が同じ連なりで閉じる", "``a ` b\nc`` d\ne", [N, "コード", N])
+check_inline("数の違う連なりでは閉じず、閉じなければ文字どおり", "`a\nb``\nc", [N, N, N])
+check_inline("閉じないコードは別の段落を巻き込まない", "`a\nb\n\nc `d\ne` f", [N, N, N, N, "コード"])
+check_inline("バックスラッシュで逃がしたバッククォートは開かない", "\\`a\nb`\nc", [N, N, N])
+check_inline("コードの中のバックスラッシュは読まない", "`a\\` b\nc`", [N, N])
+check_inline("3 本の連なりの先頭を逃がすと 2 本で開く", "\\```a\nb``\nc", [N, "コード", N])
+check_inline("コードの中の角括弧と山括弧は範囲を作らない", "`[a\n<b` c\nd", [N, "コード", N])
+check_inline("3 行にわたるコード", "`a\nb\nc` d", [N, "コード", "コード"])
+check_inline("1 行で閉じるコードは何もしない", "`a` `b`\nc", [N, N])
+
+check_inline("行をまたぐ開きタグ", "<a href=x\nclass=y>t\nu", [N, "HTML", N])
+check_inline("属性の値が引用符で行をまたぐ", "<a b=\"1\n2\">t\nu", [N, "HTML", N])
+check_inline("閉じタグの `>` が行頭なら引用の開始で、タグは続かない", "x </a\n  >y\nz", [N, N, N])
+check_inline("行をまたぐコメント", "x <!-- a\nb -->y\nz", [N, "HTML", N])
+check_inline("コメントの特別な短い形", "x <!-->y\nz <!--->w\nv", [N, N, N])
+check_inline("処理命令", "x <?a\nb?>c\nd", [N, "HTML", N])
+check_inline("宣言", "x <!A b\nc>d\ne", [N, "HTML", N])
+check_inline("CDATA", "x <![CDATA[a\nb]]>c\nd", [N, "HTML", N])
+check_inline("閉じないコメントは文字どおり", "x <!-- a\nb\nc", [N, N, N])
+check_inline("タグにならない山括弧", "<a b='\nc\n<1>\nd", [N, N, N, N])
+check_inline("行をまたがない HTML は範囲を作らない", "<a b> c\nd", [N, N])
+check_inline("自動リンクは範囲を作らず、中のバッククォートも読まない", "<http://a`b>\nc` d\ne", [N, N, N])
+check_inline("自動リンクの中に似た形があっても HTML ではない", "<http://a\nb>\nc", [N, N, N])
+check_inline("メールの自動リンク", "<a@b.c> `d\ne` f", [N, "コード"])
+
+check_inline("リンクの題が行をまたぐ", "[a](/u \"b\nc\")\nd", [N, "リンクの題", N])
+check_inline("単引用符の題", "[a](/u 'b\nc')\nd", [N, "リンクの題", N])
+check_inline("括弧の題", "[a](/u (b\nc))\nd", [N, "リンクの題", N])
+check_inline("画像の題", "![a](/u \"b\nc\")\nd", [N, "リンクの題", N])
+check_inline("題の前に改行があってもよい", "[a](/u\n\"b\nc\")\nd", [N, N, "リンクの題", N])
+check_inline("題の中の逃がした引用符", "[a](/u \"b\\\"\nc\")\nd", [N, "リンクの題", N])
+check_inline("山括弧のリンク先", "[a](<u v> \"b\nc\")\nd", [N, "リンクの題", N])
+check_inline("題のあとに閉じ括弧がなければリンクではない", "[a](/u \"b\nc\" x)\nd", [N, N, N])
+check_inline("リンク先だけのリンクは題を持たない", "[a](/u\nb)\nc", [N, N, N])
+check_inline("リンクの本文が行をまたいでも題でなければ範囲ではない", "[a\nb](/u)\nc", [N, N, N])
+check_inline("参照のリンクの題は読まない", "[a][b]\n[b]: /u \"x\ny\"\nz", [N, N, N, N])
+check_inline("リンクの中のリンクは外側を無効にする", "[a [b](/u) c](/v \"t\nu\")\nd", [N, N, N])
+check_inline("画像の中のリンクは外側の画像を無効にしない", "![a [b](/u) c](/v \"t\nu\")\nd", [N, "リンクの題", N])
+check_inline("リンクの本文の中のコードが先に決まる", "[a `](/u \"b\nc\")` d\ne", [N, "コード", N])
+check_inline("逃がした開き括弧はリンクにならない", "\\[a](/u \"b\nc\")\nd", [N, N, N])
+check_inline("逃がした感嘆符は画像にならず、リンクになる", "\\![a](/u \"b\nc\")\nd", [N, "リンクの題", N])
+check_inline("リンクの題の中のバッククォートは読まない", "[a](/u \"`b\nc\") `d\ne` f", [N, "リンクの題", "コード"])
+
+check_inline("最も左の範囲が勝つ: コードが先", "`a <b\nc` d>\ne", [N, "コード", N])
+check_inline("最も左の範囲が勝つ: HTML が先", "<a b='`\nc'> d` e\nf", [N, "HTML", N])
+check_inline("題はコードと HTML の外だけで探す", "`[a](/u \"b\n\")` c\nd", [N, "コード", N])
+
+check_inline("setext の文の行", "a `b\nc`\n---\nd", [N, "コード", N, N])
+check_inline("段落ごとに数える", "a `b\n\nc` d\n\ne `f\ng` h", [N, N, N, N, N, "コード"])
+check_inline("引用の中の段落の続き", "> a `b\n> c` d\n> e", [N, "コード", N])
+check_inline("項目の中の怠惰な続き", "- a `b\nc` d", [N, "コード"])
+check_inline("囲みの中は段落ではない", "```\na `b\nc` d\n```", [N, N, N, N])
+check_inline("HTML ブロックの中は段落ではない", "<div>\na `b\nc` d", [N, N, N])
+check_inline("参照の定義の行は段落の文ではない", "[a]: /u \"b\nc\"\nd `e\nf` g", [N, N, N, "コード"])
+check_inline("脚注の中の段落", "[^1]: a `b\n    c` d", [N, "コード"], footnote=True)
+check_inline("文頭の空白は無視して先頭の文字で判定", "a `b\n  c` d", [N, "コード"])
+print("PASS count: 行をまたぐコードのスパン・HTML・リンクの題を、行頭ごとに区別する")
+
+import time
+for body in [
+    "`" * 1 + "a\n" * 5000,
+    "".join("`" * (i % 50 + 1) + " x\n" for i in range(5000)),
+    "<a" + " b" * 20000,
+    "<!--" + "x\n" * 20000,
+    "[" * 20000 + "](" + "x\n" * 100,
+    "[a](/u \"" + "b\n" * 20000,
+    "<a b=\"" + "c\n" * 20000,
+    "[a](" * 20000 + "\n",
+    "[a](u \"b\" " * 20000,
+]:
+    started = time.monotonic()
+    lines = split_comment_lines(body)
+    assert len(inline_line_reasons(lines)) == len(lines)
+    assert time.monotonic() - started < 5, body[:20]
+for footnote in (False, True):
+    for body in ["", "\n", "`", "``\n`", "<", "<!--", "[", "](", "[a](", "[a](/u \"", "![", "\\", ">\x00 `a\n b`", "- `a\n\n  `\n"]:
+        assert len(inline_line_reasons(split_comment_lines(body), footnote)) == len(split_comment_lines(body)), body
+import random
+generator = random.Random(238)
+for _ in range(3000):
+    text = "".join(generator.choice("()()\\ \n<a>\"x") for _ in range(generator.randint(0, 24)))
+    scan = DestinationScan(text)
+    for start in range(len(text) + 1):
+        if (start and text[start - 1] == "\\") or text.startswith("<", start):
+            continue
+        assert scan.end(start) == link_destination_end(text, start), (text, start)
+print("PASS count: 範囲の読み取りは例外を出さず、長い本文でも線形の時間で終わる")
 PY
 )"
