@@ -22,7 +22,8 @@ sed '/^# multica-squad-kit-managed$/d' "$root/common/guard/pre-push" >"$test_dir
 reset_guards() {
  cp "$test_dir/shared-gh" "$TEMPLATE_AGENT_HOME/bin/gh"
  cp "$test_dir/shared-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
- chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
+ cp "$root/common/guard/multica" "$TEMPLATE_AGENT_HOME/bin/multica"
+ chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" "$TEMPLATE_AGENT_HOME/bin/multica"
  : >"$TEST_GUARD_CALLS"
 }
 printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
@@ -201,6 +202,13 @@ restore_old() {
 }
 restore_old
 reset_guards
+mv "$TEMPLATE_AGENT_HOME/bin/multica" "$test_dir/multica-saved"
+deny
+grep -q '通常の multica がガードを選びません' "$test_dir/err"
+[[ ! -s $TEST_GUARD_CALLS ]]
+mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
+echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
+
 run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'

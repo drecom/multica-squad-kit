@@ -515,6 +515,8 @@ host_list_targets() {
 		host_target_kind+=(guard)
 		host_target_dst+=("$agent_home/guard/$name")
 	done
+	host_target_kind+=(guard)
+	host_target_dst+=("$agent_home/bin/multica")
 	host_target_kind+=(exec exec shared)
 	host_target_dst+=("$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$agent_home/start-daemon")
 	for file in "$root/common/monitor/"squad-*; do
@@ -620,6 +622,7 @@ prepare_host() {
 	host_guard_file "$root/common/guard/session-start" "$agent_home/guard/session-start"
 	host_guard_file "$root/common/guard/session-end" "$agent_home/guard/session-end"
 	host_guard_file "$root/common/guard/shell_split.py" "$agent_home/guard/shell_split.py"
+	host_guard_file "$root/common/guard/multica" "$agent_home/bin/multica"
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes
@@ -769,9 +772,13 @@ host_check_guards() (
 	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$probe/repository" init -q --template="$probe/empty-template" || die 'push のガードを確認する作業場所を作れませんでした。'
 	cat >"$probe/check.sh" <<'CHECK' || die 'ガードの確認のコマンドを書けませんでした。'
 set -euo pipefail
-guard=$1; hook=$2; repo=$3; temporary=$4; mode=$5
+guard=$1; hook=$2; repo=$3; temporary=$4; mode=$5; multica_guard=$7
 if [[ $(command -v gh) != "$guard" ]]; then
  echo 'Claude の実行の順で gh がガードを選びません。ひな形の env.sh の PATH を確認してください。' >&2
+ exit 1
+fi
+if [[ $(command -v multica) != "$multica_guard" ]]; then
+ echo 'Claude の実行の順で multica がガードを選びません。ひな形の env.sh の PATH を確認してください。' >&2
  exit 1
 fi
 # 同じ選択先でも、空の許可なら両ガードが拒否しなければならない。
@@ -838,10 +845,18 @@ CHECK
 		# zsh では .zshenv と env.sh を別々の手順で確認する。
 		for shell in /bin/zsh /bin/bash; do
 			for mode in allow deny; do
-				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '[[ $(command -v gh) == "$1" ]]' -- "$agent_home/bin/gh"); then
-					die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）"
+				if (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '
+					[[ $(command -v gh) == "$1" ]] || exit 1
+					[[ $(command -v multica) == "$2" ]] || exit 2
+				' -- "$agent_home/bin/gh" "$agent_home/bin/multica"); then
+					:
+				else
+					case $? in
+					2) die "通常の multica がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
+					*) die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
+					esac
 				fi
-				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c 'export PATH="$6" && . "$BASH_ENV" && . "$4/check.sh"' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path"); then
+				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c 'export PATH="$6" && . "$BASH_ENV" && . "$4/check.sh"' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path" "$agent_home/bin/multica"); then
 					die "選択したリポジトリの許可と分離を確認できませんでした: ${repo}（${shell}、${mode}）"
 				fi
 			done
