@@ -1051,7 +1051,7 @@ grep -qF '有効なレビューと E2E の役が 1 つ以上ある' <<<"$road_it
 grep -qF '表の 2 の行' <<<"$road_item5"
 grep -qF '短い道にしない' <<<"$road_item5"
 # 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 4・5 の行）にする。
-# 通常の道だけの文は、最上位の役を主語にするか、設計の承認し直しの場面（短い道に設計の承認はない）にある。表そのものの行は上で照合した。
+# 通常の道だけの文は、最上位の役を主語にするか、設計をやり直す場面（短い道に設計の確認はない）にある。表そのものの行は上で照合した。
 sentence_files=("$root"/docs/*.md "$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
 	awk -v file="$f" '
@@ -1414,13 +1414,36 @@ for dir in "$test_dir/"*/; do
 	absent -qF '手戻りが設計と要件の食い違いを表すリスク' "$file"
 done
 # 最上位の役の参照が持つ記録の行。読む側は、leader-principal.md と leader-fix-request.md の手順で、`見直しの種類:` と `手戻りの見直し:` は common/monitor/squad-review-next と squad-cli-lib も読む。
-for phrase in '見直しの種類:' '重要のマーク:' '手戻りの見直し:' '修正の続行の確認:' '修正の依頼:'; do
+for phrase in '見直しの種類:' '重要のマーク:' '手戻りの見直し:' '修正の依頼:'; do
 	grep -qF -- "$phrase" "$refs/leader-principal.md"
 done
 for ref in leader-principal-design leader-principal-final leader-principal-reshow; do
 	grep -qF -- '設計を用意した人:' "$refs/$ref.md"
 done
-grep -qF '修正の続行の確認:' "$refs/leader-fix-request.md"
+grep -qF 'leader-repeat.md` の「続く失敗の扱い」' "$refs/leader-fix-request.md"
+# 続く失敗の扱いは人間を呼ばない。外した語は、参照にも役の指示にも戻さない。
+for f in "$refs"/leader-*.md "$root"/common/agents/orchestrator.md; do
+	absent -qF '修正の続行の確認:' "$f"
+	absent -qF '同じ部品の確認:' "$f"
+	absent -qF '最上位の役に頼み直さず、人間を呼ぶ' "$f"
+	absent -qF '設計の承認し直し' "$f"
+done
+for h in '### 続く失敗の扱い' '診断' '手戻りの見直し' '設計のやり直し' '致命的な問題'; do
+	grep -qF -- "$h" "$refs/leader-repeat.md"
+done
+# 品質を先にする 1 文（成功の条件 6-1）は、リーダーの指示と「手戻りの見直し」にある。
+quality_sentence='推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める'
+grep -qF -- "$quality_sentence" "$refs/leader-principal.md"
+for dir in "$test_dir/"*/; do
+	[[ -f $dir/orchestrator ]] || continue
+	grep -qF -- "$quality_sentence" "$dir/orchestrator"
+done
+# 直さない扱いを照らせない回は、同じコミットでその役に結果を頼み直す行が理由の表にある。
+grep -qF '`直さない扱いを照らせない`' "$refs/leader-review-stuck.md"
+grep -qF '同じコミットでその役に結果を頼み直す' "$refs/leader-review-stuck.md"
+# 最上位の役は、直さない理由が 3 つの種類に合うかを最終レビューで確認する。
+grep -qF '要件の外' "$refs/leader-principal-final.md"
+grep -qF '直すと悪くなる' "$refs/leader-principal-final.md"
 # `見る範囲:` の行は、common/monitor/squad-review-next が最終レビューの依頼に書いて頼み直しのときに読み、最上位の役が読む差分を決める。名前も値の形も 1 行で守る。
 grep -qxF '見る範囲: <PR の差分全体 | <前の SHA>..<今の SHA>>' "$refs/leader-principal-final.md"
 # 流れと振り分けの参照は、共通 4 を使わない。
@@ -1573,7 +1596,7 @@ diag_flow_phrases=(
 	'### 診断の検証待ち'
 	'`診断の依頼: <N> 回目。失敗: <同じ誤り \| 同じ部品> <対象>`'
 	'`数え直し: 同じ誤り <対象>。理由: 直った（<確認したこと>）`'
-	'`数え直し: 同じ誤りのすべて。理由: <人間の再開 \| 設計の承認し直し>`'
+	'`数え直し: 同じ誤りのすべて。理由: <人間の再開 \| 設計のやり直し>`'
 	'`診断の数え直し: 人間の再開`'
 	'同じ誤り: <対象> <N> 回目'
 )
