@@ -2348,6 +2348,268 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
+# コメントの行と文書直下の葉（CommonMark 0.31.2 の付録 A）。
+read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
+import re
+import string
+
+
+def normalize_line_endings(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split_comment_lines(text):
+    """元の文字を保って実際の行を返す。末尾の LF だけで次の行は作らない。"""
+    return normalize_line_endings(text).removesuffix("\n").split("\n") if text else []
+
+
+def indent_of(text):
+    """行頭の空白の桁数。タブは次の 4 の倍数の桁まで進める（CommonMark と同じ）。"""
+    column = 0
+    for char in text:
+        if char == " ":
+            column += 1
+        elif char == "\t":
+            column += 4 - column % 4
+        else:
+            break
+    return column
+
+
+def fence_run(text):
+    """行頭の囲みの文字、長さ、残りを返す。"""
+    rest = text.lstrip(" \t")
+    char = rest[:1]
+    if char not in ("`", "~"):
+        return "", 0, rest
+    run = len(rest) - len(rest.lstrip(char))
+    return char, run, rest[run:]
+
+
+def fence_open(text):
+    """囲みのコードの開始なら (文字, 長さ)、そうでなければ None（CommonMark 4.5）。"""
+    if indent_of(text) >= 4:
+        return None
+    char, run, info = fence_run(text)
+    if run < 3 or (char == "`" and "`" in info):
+        return None
+    return char, run
+
+
+def fence_closes(text, fence):
+    """同じ文字で開始以上の長さ、字下げは 0〜3、後ろは空白とタブだけ。"""
+    if indent_of(text) >= 4:
+        return False
+    char, run, tail = fence_run(text)
+    return char == fence[0] and run >= fence[1] and tail.strip(" \t") == ""
+
+
+HTML_RAW_TAGS = r"pre|script|style|textarea"
+HTML_RAW_END = re.compile(rf"</(?:{HTML_RAW_TAGS})>", re.IGNORECASE | re.ASCII)
+HTML_MARKED_BLOCKS = (
+    (re.compile(rf"<(?:{HTML_RAW_TAGS})(?=[ \t>]|\Z)", re.IGNORECASE | re.ASCII), HTML_RAW_END),
+    (re.compile(r"<!--"), re.compile(r"-->")),
+    (re.compile(r"<\?"), re.compile(r"\?>")),
+    (re.compile(r"<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"<!\[CDATA\["), re.compile(r"\]\]>")),
+)
+HTML_BLOCK_NAMES = (
+    "address article aside base basefont blockquote body caption center col colgroup dd details dialog "
+    "dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header "
+    "hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param search "
+    "section summary table tbody td tfoot th thead title tr track ul"
+)
+HTML_BLOCK_TAG = re.compile(
+    rf"</?(?:{'|'.join(HTML_BLOCK_NAMES.split())})(?=[ \t>]|/>|\Z)", re.IGNORECASE | re.ASCII
+)
+HTML_TAG_NAME = r"[A-Za-z][A-Za-z0-9-]*"
+HTML_ATTR_NAME = r"[A-Za-z_:][A-Za-z0-9_.:-]*"
+HTML_ATTR_VALUE = r"""(?:"[^"]*"|'[^']*'|[^ \t\n"'=<>`]+)"""
+HTML_OPEN_TAG = rf"<{HTML_TAG_NAME}(?:[ \t]+{HTML_ATTR_NAME}(?:[ \t]*=[ \t]*{HTML_ATTR_VALUE})?)*[ \t]*/?>"
+HTML_CLOSE_TAG = rf"</{HTML_TAG_NAME}[ \t]*>"
+HTML_COMPLETE_TAG = re.compile(
+    rf"(?:<(?!(?:{HTML_RAW_TAGS})(?=[ \t>]|/>)){HTML_OPEN_TAG[1:]}|{HTML_CLOSE_TAG})[ \t]*\Z",
+    re.IGNORECASE | re.ASCII,
+)
+BLANK_LINE = re.compile(r"[ \t]*\Z")
+ATX_HEADING = re.compile(r"#{1,6}(?=[ \t]|\Z)")
+SETEXT_UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*\Z")
+THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*\Z")
+
+
+def html_block_end_marker(text, paragraph_open):
+    """開始した HTML の終了条件を返す。該当しなければ None（CommonMark 4.6）。"""
+    if not text.startswith("<"):
+        return None
+    for opening, closing in HTML_MARKED_BLOCKS:
+        if opening.match(text):
+            return closing
+    if HTML_BLOCK_TAG.match(text) or (not paragraph_open and HTML_COMPLETE_TAG.match(text)):
+        return BLANK_LINE
+    return None
+
+
+REFERENCE_LABEL = re.compile(r"[ \t]*\[((?:\\[\\\[\]]|[^\[\]\\]|\\(?![\\\[\]])){1,999})\]:")
+LINK_GAP = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+REFERENCE_LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
+
+
+def link_destination_end(text, start):
+    """6.3 のリンク先の直後。リンク先がなければ None。"""
+    angle = text.startswith("<", start)
+    pos = start + int(angle)
+    depth = 0
+    while pos < len(text):
+        char = text[pos]
+        if char == "\\" and pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+            pos += 2
+            continue
+        if angle:
+            if char == ">":
+                return pos + 1
+            if char in "<\n":
+                return None
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        elif ord(char) <= 32 or char == "\x7f":
+            break
+        pos += 1
+    if not angle and depth == 0 and pos > start:
+        return pos
+    return None
+
+
+def link_title_end(text, start):
+    """6.3 の題の直後。空行で区切った段落を受け取る。"""
+    opener = text[start:start + 1]
+    if opener not in ('"', "'", "("):
+        return None
+    closer = ")" if opener == "(" else opener
+    pos = start + 1
+    while pos < len(text):
+        char = text[pos]
+        if char == "\\" and pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+            pos += 2
+            continue
+        if char == closer:
+            return pos + 1
+        if opener == "(" and char == "(":
+            break
+        pos += 1
+    return None
+
+
+def reference_definition_end(text, start):
+    """段落の先頭にある参照の定義の直後。定義がなければ None（CommonMark 4.7）。"""
+    label = REFERENCE_LABEL.match(text, start)
+    if label is None or len(label[1]) > 999 or not label[1].strip():
+        return None
+    destination = link_destination_end(text, LINK_GAP.match(text, label.end()).end())
+    if destination is None:
+        return None
+    title_start = LINK_GAP.match(text, destination).end()
+    if title_start > destination:
+        title = link_title_end(text, title_start)
+        if title is not None and (end := REFERENCE_LINE_END.match(text, title)):
+            return end.end()
+    end = REFERENCE_LINE_END.match(text, destination)
+    return end.end() if end else None
+
+
+def reference_line_count(lines, start, end):
+    if not lines[start].lstrip(" \t").startswith("["):
+        return 0
+    text = "".join(line + "\n" for line in lines[start:end])
+    offset = 0
+    while offset < len(text):
+        following = reference_definition_end(text, offset)
+        if following is None:
+            break
+        offset = following
+    return text.count("\n", 0, offset)
+
+
+def leaf_line_kinds(raw_lines):
+    """文書直下の葉を読み、元の行ごとの種類を返す。位置は split_comment_lines と同じ。"""
+    lines = [line.replace("\x00", "\ufffd") for line in raw_lines]
+    kinds = ["blank"] * len(lines)
+    paragraph = None
+
+    def close_paragraph(end, setext=False):
+        start = paragraph + reference_line_count(lines, paragraph, end)
+        kinds[paragraph:start] = ["reference"] * (start - paragraph)
+        kinds[start:end] = ["setext" if setext else "paragraph"] * (end - start)
+        return start < end
+
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if BLANK_LINE.fullmatch(line):
+            if paragraph is not None:
+                close_paragraph(index)
+                paragraph = None
+            index += 1
+            continue
+
+        indented = indent_of(line) >= 4
+        text = line.lstrip(" \t")
+        if paragraph is not None and not indented and SETEXT_UNDERLINE.fullmatch(text):
+            has_text = close_paragraph(index, setext=True)
+            paragraph = None
+            if has_text:
+                kinds[index] = "setext_underline"
+                index += 1
+                continue
+
+        end = index + 1
+        fence = fence_open(line) if not indented else None
+        html_end = html_block_end_marker(text, paragraph is not None) if not indented else None
+        if fence:
+            while end < len(lines) and not fence_closes(lines[end], fence):
+                end += 1
+            kind = "unclosed_fence" if end == len(lines) else "fence"
+            end = min(end + 1, len(lines))
+        elif html_end is not None:
+            if html_end is BLANK_LINE:
+                while end < len(lines) and not BLANK_LINE.fullmatch(lines[end]):
+                    end += 1
+            else:
+                while end < len(lines) and not html_end.search(lines[end - 1]):
+                    end += 1
+            kind = "html"
+        elif not indented and ATX_HEADING.match(text):
+            kind = "atx"
+        elif not indented and THEMATIC_BREAK.fullmatch(text):
+            kind = "thematic_break"
+        elif indented and paragraph is None:
+            kind = "indented_code"
+            scan = end
+            while scan < len(lines):
+                if not BLANK_LINE.fullmatch(lines[scan]):
+                    if indent_of(lines[scan]) < 4:
+                        break
+                    end = scan + 1
+                scan += 1
+        else:
+            if paragraph is None:
+                paragraph = index
+            index += 1
+            continue
+
+        if paragraph is not None:
+            close_paragraph(index)
+            paragraph = None
+        kinds[index:end] = [kind] * (end - index)
+        index = end
+    if paragraph is not None:
+        close_paragraph(len(lines))
+    return kinds
+SQUADCLICOMMENTLEAFPY
+
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
@@ -2408,48 +2670,6 @@ def stamp(text):
     return value
 
 
-def indent_of(text):
-    """行頭の空白の桁数。タブは次の 4 の倍数の桁まで進める（CommonMark と同じ）。"""
-    column = 0
-    for char in text:
-        if char == " ":
-            column += 1
-        elif char == "\t":
-            column += 4 - column % 4
-        else:
-            break
-    return column
-
-
-def fence_run(text):
-    """字下げを除いた行頭の、囲みの文字（` か ~）の並び。(文字, 長さ, 残り) を返す。囲みの文字で始まらなければ長さは 0。"""
-    rest = text.lstrip(" \t")
-    char = rest[:1]
-    if char not in ("`", "~"):
-        return "", 0, rest
-    run = len(rest) - len(rest.lstrip(char))
-    return char, run, rest[run:]
-
-
-def fence_open(text):
-    """囲みのコード（CommonMark の 4.5）の開始なら (文字, 長さ)、そうでなければ None。
-    字下げは 0〜3 個、長さは 3 個以上。バッククォートの囲みは、同じ行の後ろにバッククォートを含められない。"""
-    if indent_of(text) >= 4:
-        return None
-    char, run, info = fence_run(text)
-    if run < 3 or (char == "`" and "`" in info):
-        return None
-    return char, run
-
-
-def fence_closes(text, fence):
-    """開いている囲み (文字, 長さ) を閉じる行か。同じ文字で開始以上の長さ、字下げは 0〜3 個、後ろは空白とタブだけ。"""
-    if indent_of(text) >= 4:
-        return False
-    char, run, tail = fence_run(text)
-    return char == fence[0] and run >= fence[1] and tail.strip(" \t") == ""
-
-
 CONTROL_CHAR = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 ITEM_MARK = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t]|\Z)")
 
@@ -2492,7 +2712,7 @@ def parse(content):
     """本文を、docs/review-next-step.md の「読める本文」の順に読む。
     (置き方を満たす行 placed, 囲みや項目を問わない全部の行 every, 行に分ける前の本文 norm, (行番号, 読めない理由) か None) を返す。
     読めない本文の placed は空。every は、結果の行（返事の回:）の判定のために、読めなくても全部の行を入れる。"""
-    norm = content.replace("\r\n", "\n").replace("\r", "\n")
+    norm = normalize_line_endings(content)
     control_char = CONTROL_CHAR.search(norm)
     error = (norm.count("\n", 0, control_char.start()) + 1, "制御文字") if control_char else None
     lines = norm.split("\n")
@@ -3121,6 +3341,7 @@ else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
 SQUADCLICONTROLPY
+SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 # squad_cli_control <モード> <コメントの JSON> <リーダーの ID の JSON 配列> <最上位の役の ID の JSON 配列か null> [<モードの引数>...]
 # squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。

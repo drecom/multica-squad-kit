@@ -120,6 +120,7 @@ tests/shell-test.sh 0
 tests/squad-cli-lib-body-table-test.sh 30
 tests/squad-cli-lib-check-runs-test.sh 101
 tests/squad-cli-lib-control-test.sh 10
+tests/squad-cli-lib-count-test.sh 1
 tests/squad-cli-lib-fence-test.sh 3
 tests/squad-cli-lib-gh-test.sh 95
 tests/squad-cli-lib-test.sh 71
