@@ -686,6 +686,32 @@ grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/aut
 if grep -q '^## ' "$test_dir/minimum/autopilots"; then exit 1; fi
 echo 'PASS templates: 見張りはスクワッド外でホストの引数を使い、省略時はオートパイロットも消える'
 
+# 非ゼロ終了の報告で、ホストの 2 つの出力を同じ返信に渡す契約を確認する。
+(
+	reply_step=$(awk '/^## 結果の出し方$/ {inside=1; next}
+		inside && /^## / {exit}
+		inside && /`--parent`/ {print}' "$test_dir/all/ci-monitor")
+	cd "$root"
+	source "$root/tests/pr-watch-test-lib.sh"
+	reset_fixture
+	jq '.status = "in_review" | del(.metadata.ci_watch_thread)' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	jq 'map(if .id == "monitor" then .owner_id = "other" else . end)' "$test_dir/agents.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/agents.json"
+	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
+	status=0
+	(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" unlinked-check test-issue orchestrator monitor) \
+		>"$test_dir/output" 2>"$test_dir/error" || status=$?
+	reason=$(<"$test_dir/output")
+	[[ $status == 1 && $reason == 'CI の見張り役を決められない（所有者が合わない）' ]]
+	grep -qxF 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' "$test_dir/error"
+	[[ ! -s $test_dir/posted.jsonl ]]
+	for token in '終了コード' '標準出力' '標準エラー' "${reason%%（*}" 'CI の見張り役を読めない' --content-file; do
+		grep -qF -- "$token" <<<"$reply_step"
+	done
+)
+echo 'PASS templates: 所有者不一致と返信先欠落の両方を見張り役の非ゼロ終了の報告に渡す'
+
 # 読む側: セットアップ（setup.sh と lib/workspace.sh）が common/labels を読み、lib/host.sh が common/codex/config.toml のマークの行を読む。
 awk -F'|' '!/^#/ && NF {if(NF!=3 || $2 !~ /^#[0-9a-f]+$/ || length($2)!=7 || seen[$1]++) exit 1; count++} END {if(count!=5) exit 1}' "$root/common/labels"
 for label in 開発 運用 検証 指示の改善 重要; do grep -q "^$label|" "$root/common/labels"; done
