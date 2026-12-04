@@ -60,7 +60,7 @@ cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/
 d1bbfbbdf7490ed35c7bb1c37b5236b947791c397d74a8e07a2b62b994eadf2b  ./common/monitor/squad-pr-watch
 a42bc9f4e0cab7a342bdd980e845b816354c3787152f1cd6c2b80b592d1d56ea  ./common/monitor/squad-preflight
 9ceeaad06b2af869af93534db8d69159b4f9d19b6807f0655eeb4ca5593b6354  ./common/monitor/squad-review-next
-8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
+3ad6090d21c5d3bde14d89085e8f280b2d37f4d611cc8424d4c0b2a4f95675e2  ./common/monitor/squad-review-wait
 637050a7e02f134fb23ee2bf1c0b475d4c5863d8e3777f238b2b1c247c6bf331  ./common/monitor/squad-run-cut
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
 691349b88eef89a875045ed1f729ad7a1074fe3bf75f58181a26410fb6e25357  ./common/monitor/squad-task-post
@@ -924,7 +924,7 @@ b12f7c0306f9d468cd09496d9226b665f4de2aab00d8278f25afa700b198c639  ./tests/squad-
 35a8a8a217d9ead1b3981ad1bf80fa7eb8a3bde42296796e601e568f3f84c8ef  ./tests/squad-review-wait-body-test.sh
 45ec3fc28e44e9ede97f223c6e49393a47865db0a7e21b81463dcfb9e33fc904  ./tests/squad-review-wait-contract-test.sh
 1a8cac02bb4173d9baf5b3b645a035498604f63e064bd3fcbd7b758a716a6aa2  ./tests/squad-review-wait-notice-test.sh
-1c3f791e9de1f6f98f5cf5c0125275f111ec1db06092215eebf89fcf0b09b5af  ./tests/squad-review-wait-report-failure-test.sh
+d2d8a98a64b21ef5e70fea27cd6b50e54c538cb265f520f477581e0502bb67ce  ./tests/squad-review-wait-report-failure-test.sh
 e0858f223464e5fd67d8c31641edefab99f78e186dfd8fcdb6349fd79f4e1c10  ./tests/squad-review-wait-report-notice-pre-release-test.sh
 8ac9e8c613a0f0807042bca7cdadcc92fd22951828a686d0cbf2a93d370458f0  ./tests/squad-review-wait-report-notice-test.sh
 c57a5702e653bc79bb4190b25b2c6c80b13d6f71779a180cea8bc9532e64d831  ./tests/squad-review-wait-report-pre-release-test.sh
