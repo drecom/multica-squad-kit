@@ -523,6 +523,9 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `tests/leader-eval/` | `数えない行があります` の知らせで起きた場面と、手で書く修正の依頼と `道:` の行で `check --record` を流す場面を足す |
 | `docs/review-next-step.md` | 制御記録の読み方・数える行・候補と数えない行・認める回・知らせ・一度だけ書く・status と proceed・返事の組を、この文書の決まりにする |
 | `docs/decide-record-read.md`、`docs/merge-request-reading.md`、`docs/review-rework.md`、`docs/usage-reduction.md` | 読める本文を指す文と表を、数える行を指す形に替える。`squad_cli_control body` の確認は、書く本文の固定の行がすべて数える行かを見る |
+| `docs/review-next-step.md`（対象にしないもの） | 「投稿のときの本文の確認と、読めない依頼をリーダーが自動で直すこと。読む決まりを緩めることもしない」を消す。この設計が投稿の前の `check` と `check --record` を対象に入れ、読む決まりを数える行に替えるため |
+| `docs/review-next-step.md`（テスト） | 3 つのスクリプトを代表の行で確認する行を消す。読み方の表の全行を通す `tests/squad-cli-lib-body-table-test.sh` に替えるため |
+| `docs/usage-answer.md` | 数える行の決まりの対象を、`decide` とリーダーが書く人間を呼ぶコメントの固定の行と書く。人間の答えは行で読まず、答えの記録の行と取り消しの行だけを読むと書く |
 | `CHANGELOG.md`、`MANIFEST` | 上の[変更の知らせ](#変更の知らせ)を足す。`bash scripts/manifest.sh` で作り直す |
 
 ## テスト
