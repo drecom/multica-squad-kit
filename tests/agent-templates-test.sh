@@ -640,6 +640,30 @@ done
 grep -qF 'squad-task-read <タスク>' "$leader_refs/leader-run-wake.md"
 echo 'PASS templates: リーダーの指示と参照が、始めの確認に squad-task-read、人間を呼んで止まる所に squad-task-post を使う'
 
+# 人間を呼ぶ場面の置き換え: PR の紐付け・CI・マージの前の確認は、食い違いを PR を作った役へ戻し、直らないときは続く失敗の扱いに従い、止まるのは致命的な問題だけにする。
+for removed in '両方を示して人間を呼び' '作業先を示して人間を呼ぶ' '理由の行だけを添えて人間を呼び' '3 回目は頼まず、行を添えて人間を呼ぶ'; do
+	for ref in leader-pr-link.md leader-pr-ci.md leader-pr-merge.md; do
+		! grep -qF -- "$removed" "$leader_refs/$ref"
+	done
+done
+for phrase in 'PR を作った役へ戻し' '`squad-pr-link` で直してもらう' '`leader-repeat.md` の「続く失敗の扱い」に従う' '致命的な問題（進められない）で止まり'; do
+	grep -qF -- "$phrase" "$pr_link_ref"
+done
+grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_ci_ref"
+grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_merge_ref"
+# 手で書くマージの依頼の 3 の項目は、指摘の一覧を review-reply.md の書き方と照らし、合わなければ依頼を書かず「直さない扱いを照らせない」の行に従う。
+merge_item3='3. ⚠️ の `指摘の一覧:` は `- <役> <番号>. <重大度>: <場所>。扱い: <扱い>。影響: <影響>` で 1 件ずつ写す。写す前に `review-reply.md` の書き方と照らす。合わなければ依頼を書かず、[理由の表](leader-review-stuck.md#decide-が決められないときの理由)の `直さない扱いを照らせない` の行に従う'
+grep -qxF -- "$merge_item3" "$pr_merge_ref"
+# 人間を呼ぶ行は、致命的な問題かマージの依頼のどちらかの語を持つ（フェーズ 14 の検査と同じ条件）。
+for ref in leader-pr-link.md leader-pr-ci.md; do
+	while IFS= read -r line; do
+		grep -qE '致命的な問題|fatal\.md|要件の合意|マージの依頼|マージを頼む' <<<"$line"
+	done < <(grep -F '人間を呼' "$leader_refs/$ref")
+done
+# 取り消した実行は戻せないので、実行の停止は人間が決める。
+grep -qF '取り消した実行は戻せないので、致命的な問題（外へ出る変更）と同じに、人間が決める。' "$leader_refs/leader-run-stop.md"
+echo 'PASS templates: PR の紐付け・CI・マージの前の確認が、食い違いを PR を作った役へ戻し、直らないときは続く失敗の扱いに従い、手で書くマージの依頼の 3 の項目と実行の停止が設計のとおりである'
+
 # 読む側: リーダーが leader-pr-ci.md の手順どおりに、common/monitor/squad-pr-watch の ci-now・conflicts-check と、common/monitor/squad-pr-link の `紐付け:` の判定を読む。
 now_section=$(awk '/^## 紐付いていない PR のその場の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
 for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>]' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
