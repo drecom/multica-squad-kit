@@ -79,7 +79,7 @@ e8cfa63c24c340ad0840c3a9acc9d12f62791431877a0654164621d020bca845  ./common/skill
 e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skills/squad-handoff/references/leader-dispatch.md
 3ec82272248ce438b489dd36c4f45231b9230f7a5c9f7710d9a9693a1cc8270a  ./common/skills/squad-handoff/references/leader-fix-request.md
 a59deb40312e6d33c99888b977dd16faab94a44d6e63f2a6141efce2357b1e15  ./common/skills/squad-handoff/references/leader-pr-ci.md
-abc1f1661381fd1c2dfe032d3d1637c451688aee5ece16ae0bf354e391312903  ./common/skills/squad-handoff/references/leader-pr-link.md
+f98308f27305a7310e371406eed503f4d8abc771f95e209a3cd234c6e6bf4e80  ./common/skills/squad-handoff/references/leader-pr-link.md
 914d16d7011b3dbc897445c1cfbe43637fdf187fccc44feab2fa337945ee89ac  ./common/skills/squad-handoff/references/leader-pr-merge.md
 5ee4642024273a1cad4a465c51c5c91d8ce6af5b2b10f8e0cb88738ea426b0b0  ./common/skills/squad-handoff/references/leader-principal-design.md
 8909ca9d0aff3f650914c286de87786f69259d03ec5c9c8289bfeaaa8e0343a8  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
@@ -91,7 +91,7 @@ e5c6d47b8b3e8890129daea431bd6563ca8965b4eb35e1f45e58205451b524c6  ./common/skill
 1dcfb4346f16a2ebd6a8b62646984d1a7fec1c4dc997822a8d8701fc72fae465  ./common/skills/squad-handoff/references/leader-request.md
 d71727a60df5b5bb2beab137f3a9c6ecd1712a2da9493875638c4651c3a5dcc2  ./common/skills/squad-handoff/references/leader-review-reply.md
 9cdd72ff2d6819b62f4453bfe2d6e4ef3b08be6706abe2a84a1d92cddac05705  ./common/skills/squad-handoff/references/leader-review-request.md
-880d25477631c99524d9d3b0a36d1f874778cf71dddc5d6a67750ad22a6ff33d  ./common/skills/squad-handoff/references/leader-review-stuck.md
+27ad20f9af62f7afce8aac721b3d59243388e5ec71ffff1f4cc44d6adaa54089  ./common/skills/squad-handoff/references/leader-review-stuck.md
 d619eaa49215380d56021a229ac243a469cecaf7d806fac367d296c230730f87  ./common/skills/squad-handoff/references/leader-run-cut.md
 f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skills/squad-handoff/references/leader-run-status.md
 d11dd099e02c328c567f4f8516145824d39c8eec43c51aa8ccd7ed858542910d  ./common/skills/squad-handoff/references/leader-run-stop.md
