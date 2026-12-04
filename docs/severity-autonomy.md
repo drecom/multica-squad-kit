@@ -139,6 +139,8 @@
 - 項目のどれかで、項目の始めから扱いの閉じ括弧 `）` までが 200 字を超える
 - 囲みの行か `<` で始まる項目があり、捨てた項目がある。捨てた項目は扱いを照らせないため
 
+止まるときの理由の行は `直さない扱いを照らせない` にし、当たった役と条件を括弧で添える。`leader-review-stuck.md` の理由の表に、この理由の行を足す。することの欄には、上の 5 つの条件と、同じコミットでその役に結果を頼み直すことを書く。
+
 最上位の役の最終レビューは、直さない理由が種類に合うかも見る。合わない理由は、それ自体を必須の指摘にする。基準は、この節の 3 つの種類である。
 
 再確認の結果は、前の回の `扱い: 直さない` の推奨を書き直して持ち越す。持ち越さないと、マージの依頼に残す指摘が消えるためである。
@@ -155,6 +157,14 @@
 1 行が 200 字を超えたときに末尾を切る決まりは変えない。`decide` が扱いの閉じ括弧までを 200 字以内と確認するので、切れるのは影響の側だけになる。
 
 10 行までで終える決まりはやめ、⚠️ の項目をすべて写す。直さない推奨のすべてに理由を添えるためである。[直さずに残した指摘](merge-request-reading.md#直さずに残した指摘)の節を、この 2 つに合わせて直す。
+
+`decide` を通らずにリーダーが手で書く依頼も、同じ形にする。`leader-pr-merge.md` の「手で書くマージの依頼の行」の 3 の項目を、次の文に替える。
+
+```text
+3. ⚠️ の `指摘の一覧:` は `- <役> <番号>. <重大度>: <場所>。扱い: <扱い>。影響: <影響>` で 1 件ずつ写す。写す前に `decide` と同じ確認をする。[理由の表](leader-review-stuck.md#decide-が決められないときの理由)の `直さない扱いを照らせない` の条件に当たれば、依頼を書かず、その行のとおりにする
+```
+
+手で書く依頼の扱いは、リーダーが写す前に照らす。今の 3 の項目の「一覧がなければ 1 件と数え、読めないと書く」は消す。一覧がない結果は `decide` では止まるので、手で書くときも依頼に進めない。
 
 ## 再確認を直した差分に絞る
 
@@ -397,7 +407,7 @@
 
 | 入力（誰が書いた何か） | 読むところ | 信頼する条件 | 合わないとき |
 | --- | --- | --- | --- |
-| ⚠️ の結果の `指摘の一覧:` の `扱い:`（頼まれた役が書く。タスクには誰でも書ける） | `decide` がマージの依頼へ進むか | 組の結果として認めた返事で、作者・返事の回・確認したコミットが合う | マージの依頼を書かず、リーダーへ止まる。リーダーは同じコミットで頼み直す |
+| ⚠️ の結果の `指摘の一覧:` の `扱い:`（頼まれた役が書く。タスクには誰でも書ける） | `decide` と、リーダーが手で書く依頼が、マージの依頼へ進むか | 組の結果として認めた返事で、作者・返事の回・確認したコミットが合う | マージの依頼を書かず、リーダーへ止まる。リーダーは同じコミットで頼み直す |
 | 設計の確認の結果（頼まれた役が書く） | リーダーが `設計の確認: 通った` を書くか | 作者がその回に頼んだ役で、回と確認したコミットが設計の head と合う | 行を書かず、頼み直す |
 | `設計の確認: 通った` の行（リーダーが書く。誰でも似た行を書ける） | 実装の役が始めるか | 作者がリーダーのエージェントの ID で、設計の役の最新の返事より後 | 始めずにスクワッドへ返す |
 | 再確認の依頼の `見る範囲:` の行（誰でも書ける） | 役が読む量を絞るか | `squad-review-wait scope` が終了コード 0 を返す | 行に従わず、PR の全体を読む |
@@ -428,8 +438,8 @@
 | `common/skills/squad-handoff/references/verify-draft.md` | 「設計の承認や PR を求めない」の語を替える |
 | `common/skills/squad-handoff/references/leader-request.md`、`leader-principal-design.md`、`leader-principal-reshow.md` | 設計の承認を設計の確認に替える。短い道の 2 つの節は、語の置き換えのほかは変えない |
 | `common/skills/squad-handoff/references/leader-principal.md`、`leader-principal-final.md`、`leader-principal-diagnose.md`、`leader-principal-pick.md` | 修正の依頼の数え方の表、品質を先にする 1 文、人間の承認の行を設計の確認に替える |
-| `common/skills/squad-handoff/references/leader-repeat.md`、`leader-fix-request.md`、`leader-review-request.md`、`leader-review-stuck.md` | 続く失敗の扱いと、`修正の続行の確認:` の行をやめること。数え直しの理由を `設計のやり直し` にする |
-| `common/skills/squad-handoff/references/leader-pr-link.md`・`leader-pr-ci.md`・`leader-pr-merge.md`・`leader-dispatch.md`・`leader-run-status.md`・`leader-run-stop.md`・`leader-design-diff.md` | 人間を呼ぶ文を、移し先の表の扱いにする。マージの前の確認と規則の入れ直しは、語の置き換えのほかは変えない |
+| `common/skills/squad-handoff/references/leader-repeat.md`、`leader-fix-request.md`、`leader-review-request.md`、`leader-review-stuck.md` | 続く失敗の扱いと、`修正の続行の確認:` の行をやめること。数え直しの理由を `設計のやり直し` にし、理由の表に `直さない扱いを照らせない` の行を足す |
+| `common/skills/squad-handoff/references/leader-pr-link.md`・`leader-pr-ci.md`・`leader-pr-merge.md`・`leader-dispatch.md`・`leader-run-status.md`・`leader-run-stop.md`・`leader-design-diff.md` | 人間を呼ぶ文を、移し先の表の扱いにする。マージの前の確認と規則の入れ直しは、語の置き換えと[手で書く依頼の 3 の項目](#マージの依頼に残る形)のほかは変えない |
 | `common/monitor/squad-review-next` | `decide` の直さない扱いの確認と止まる文、⚠️ の項目の 10 件までの決まりをやめること、`request` の `見る範囲:` |
 | `common/monitor/squad-review-wait` | 失敗か取り消しの返事を 1 回だけ頼み直す。`scope` で `見る範囲:` を照らす |
 | `common/monitor/squad-pr-watch` | 紐付けの失敗の案内を、PR を作った役へ戻す文にする |
@@ -484,6 +494,7 @@
 - `decide` が、扱いの閉じ括弧までが 200 字を超える項目と、捨てた項目があるときに止まる
 - `decide` が、扱いのそろった ⚠️ の結果から、今のマージの依頼を書き、11 件目からの項目も理由つきで写す
 - `decide` の 4 回目の止まる文が、新しい文になる
+- `tests/agent-templates-test.sh` が、`leader-pr-merge.md` の手で書く依頼の 3 の項目が新しい写す形と確認の文であることと、理由の表の `直さない扱いを照らせない` の行を確認する
 - `request` が、再確認の回に `見る範囲:` を置き、前の回のコミットが祖先でないときは置かない
 - `scope` が、`見る範囲:` のコミットが回と合わないとき 0 以外を返す
 - `squad-review-wait` が、失敗か取り消しの返事を 1 回だけ頼み直す
@@ -507,7 +518,7 @@
 
 節は、見出しから次の同じ深さか浅い見出しの前までにする。固定する値は、今の main の文の sha256 にする。
 
-短い道とマージの節にも、`設計の承認` の語がある。fixture には、この設計が許す語の置き換えを節ごとに書く。テストは置き換えを戻した文の sha256 を照らすので、許した置き換えのほかの変更があれば落ちる。
+短い道とマージの節にも、`設計の承認` の語がある。fixture には、この設計が許す置き換えを節ごとに書く。マージの節では、語の置き換えに加え、手で書く依頼の 3 の項目の行を今の文から新しい文へ置き換えることを許す。テストは置き換えを戻した文の sha256 を照らすので、許した置き換えのほかの変更があれば落ちる。
 
 Dependabot とリリースは、`git diff origin/main...HEAD -- common/autopilots.md common/agents/dependabot-merger.md common/monitor/squad-dependabot-merge scripts/release.sh` が何も出さないことで確認する。
 
