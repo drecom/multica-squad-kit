@@ -28,12 +28,16 @@ roster += [dict(member_id='actor', member_type='member', role='member'),
            dict(member_id='manual-agent', member_type='agent', role='専門家')]
 agents.append(dict(id='manual-agent', name='personal-expert', owner_id='someone-else'))
 # 別のメンバーの役の担当と、その見分け方の規則ごとに合わない担当。どれも名簿には入れない。
+# 持ち主 member-b は、自分のスクワッドの人間に入れた別の人（回答の member_ids）。
+roster.append(dict(member_id='member-b', member_type='member', role='member'))
 agents += [dict(id=id_, name=name, owner_id=owner) for id_, name, owner in [
-    ('agent-other-member', 'demo-dependabot-merger-member2', 'someone-else'),
-    ('agent-other-project', 'other-dependabot-merger-member2', 'someone-else'),
-    ('agent-same-key', 'demo-designer-owner', 'someone-else'),
-    ('agent-bad-key', 'demo-dependabot-merger-Member2', 'someone-else'),
-    ('agent-unknown-role', 'demo-unknown-member2', 'someone-else')]]
+    ('agent-other-member', 'demo-dependabot-merger-member2', 'member-b'),
+    ('agent-other-project', 'other-dependabot-merger-member2', 'member-b'),
+    ('agent-same-key', 'demo-designer-owner', 'member-b'),
+    ('agent-bad-key', 'demo-dependabot-merger-Member2', 'member-b'),
+    ('agent-unknown-role', 'demo-unknown-member2', 'member-b'),
+    ('agent-space-role', 'demo-usage-monitor dependabot-merger-member2', 'member-b'),
+    ('agent-self-other-key', 'demo-dependabot-merger-member3', 'actor')]]
 definitions, pilots, triggers = [], [], {}
 for id_, kind in [('scheduled', 'schedule'), ('event-only', 'webhook')]:
     title, instructions = '検証用 ' + id_, 'オートパイロットの指示 ' + id_
@@ -48,7 +52,11 @@ for id_, kind in [('scheduled', 'schedule'), ('event-only', 'webhook')]:
 db.update(agents=agents, roster=roster, autopilots=pilots, triggers=triggers,
           runtimes=['codex'], running=True,
           squads=[dict(id='squad-a', name='DEMO-OWNER', creator_id='actor',
-                       leader_id='agent-orchestrator', instructions='スクワッドの指示')])
+                       leader_id='agent-orchestrator', instructions='スクワッドの指示'),
+                  dict(id='squad-b', name='DEMO-MEMBER2', creator_id='member-b',
+                       leader_id='agent-other-leader', instructions=''),
+                  dict(id='squad-c', name='DEMO-MEMBER3', creator_id='actor',
+                       leader_id='agent-other-leader', instructions='')])
 db['labels'].append(dict(id='development', name='開発'))
 path.write_text(json.dumps(db, ensure_ascii=False))
 (work / 'records.json').write_text(json.dumps(records))

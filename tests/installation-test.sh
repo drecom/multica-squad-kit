@@ -26,7 +26,7 @@ source "$root/lib/installation.sh"
 server_url=https://example.test; workspace_id=workspace-a
 project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
 squad_id=squad-a; squad_name=DEMO-OWNER
-member_ids='["actor"]'; runtimes='["codex"]'; codex_runtime_id=runtime-codex
+member_ids='["actor","member-b"]'; runtimes='["codex"]'; codex_runtime_id=runtime-codex
 enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
@@ -47,10 +47,17 @@ new_case() {
 edit() { jq "$1" "$TEST_DB/db.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/db.json"; }
 edit_definitions() { jq "$1" "$TEST_DB/work/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/work/autopilots.json"; }
 run() { /bin/bash "$test_dir/driver" >"$test_dir/out" 2>"$test_dir/err"; }
+# `set -e` の下の `! grep` は、見つけても終了しない。見つけたら明示的に失敗させる。
+absent() {
+ if grep -q "$@" "$test_dir/out"; then printf '出てはならない行がある: %s\n' "$*" >&2; grep "$@" "$test_dir/out" >&2 || true; exit 1; fi
+}
+# CLI の呼び出しの記録から、指定した先頭の引数で始まる呼び出しの数を数える。
+calls_of() { jq -s --argjson prefix "$1" '[.[]|select(.[0:($prefix|length)]==$prefix)]|length' "$TEST_DB/calls.jsonl"; }
+HELD_ROW="  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）"
 # 定義と同じ題のオートパイロットが、今のとおり比べられて要確認になり、保持の行が出ないこと。
 expect_compared() {
  grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
- ! grep -q '^  · オートパイロット' "$test_dir/out"
+ absent '^  · オートパイロット'
  jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson|index("オートパイロット 検証用 scheduled"))!=null' "$TEST_DB/db.json" >/dev/null
 }
 new_case matches
@@ -122,18 +129,52 @@ echo 'PASS installation: オートパイロットの指示・有効・スケジ�
 new_case held
 edit '.autopilots[0].assignee_id="agent-other-member"'
 run
-grep -qxF "  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
-! grep -q '^  ! ' "$test_dir/out"
+grep -qxF "$HELD_ROW" "$test_dir/out"
+absent '^  ! '
 [[ $(grep -c '^  ✔ ' "$test_dir/out") == 13 ]]
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
 # 保持のときは、定義と違う状態・指示・スケジュールも比べない。
 new_case held-differs
 edit '.autopilots[0] += {assignee_id:"agent-other-member",status:"paused",description:"別のメンバーの指示"} | .triggers.scheduled[0].cron_expression="0 0 * * *"'
 run
-grep -qxF "  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
-! grep -q '^  ! ' "$test_dir/out"
+grep -qxF "$HELD_ROW" "$test_dir/out"
+absent '^  ! '
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 別のメンバーの役が担当するオートパイロットを保持の行にし、定義と比べず、起票しない'
+
+# スクワッドの名簿は読まない。名簿を読めなくても、名簿にない役の担当は保持になる。読み取りは一覧 1 回と、候補のスクワッドごとの詳細 1 回。
+new_case held-roster-unread
+edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].assignee_id="agent-other-member"'
+run
+[[ $(grep -c '^  · オートパイロット .*  保持（別の担当: demo-dependabot-merger-member2）$' "$test_dir/out") == 2 ]]
+absent '^  ! '
+[[ $(calls_of '["squad","list"]') == 1 ]]
+[[ $(calls_of '["squad","get","squad-b"]') == 1 ]]
+[[ $(calls_of '["squad","member","list","squad-b"]') == 0 ]]
+[[ $(calls_of '["agent","list"]') == 1 ]]
+new_case held-roster-denied
+edit '.autopilots[0].assignee_id="agent-other-member"'
+printf '%s\n' 'squad member list' >"$TEST_DB/fail-read"
+run
+grep -qxF "$HELD_ROW" "$test_dir/out"
+echo 'PASS installation: 名簿にない役の担当も保持にする。名簿は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
+
+# 同じ人が 2 つのメンバーのキーで導入したとき、そのキーのスクワッドも自分が作っていれば保持にする。
+new_case held-self-other-key
+edit '.autopilots[0].assignee_id="agent-self-other-key"'
+run
+grep -qxF "  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member3）" "$test_dir/out"
+absent '^  ! '
+new_case held-self-other-key-creator
+edit '.autopilots[0].assignee_id="agent-self-other-key" | .squads |= map(if .id=="squad-c" then .creator_id="member-b" else . end)'
+run
+expect_compared
+# スクワッドの名前は、大文字小文字を除いて同じなら当たる。
+new_case held-squad-case
+edit '.autopilots[0].assignee_id="agent-other-member" | .squads |= map(if .id=="squad-b" then .name="Demo-Member2" else . end)'
+run
+grep -qxF "$HELD_ROW" "$test_dir/out"
+echo 'PASS installation: 持ち主が自分のときも、そのキーのスクワッドを自分が作っていれば保持にする'
 
 # 保持のほかが一致だけのとき、前に起票した開いたタスクは、完了の表示に並ばない。
 new_case held-after-issue
@@ -143,8 +184,8 @@ jq -e '.issues|length==1 and .[0].status=="todo"' "$TEST_DB/db.json" >/dev/null
 edit '.autopilots[1].description="オートパイロットの指示 event-only" | .autopilots[0].assignee_id="agent-other-member"'
 run
 grep -q '^  · オートパイロット 検証用 scheduled  保持' "$test_dir/out"
-! grep -q '^  ! ' "$test_dir/out"
-! grep -q '^  [·+] TEST-' "$test_dir/out"
+absent '^  ! '
+absent '^  [·+] TEST-'
 jq -e '.issues|length==1 and .[0].status=="todo"' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 保持だけがあり要確認がないとき、前に起票した開いたタスクを完了の表示に並べない'
 
@@ -153,7 +194,7 @@ new_case own-drift
 edit '.autopilots[0].description="old"'
 run
 grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
-! grep -q '保持' "$test_dir/out"
+absent '保持'
 jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson)==["オートパイロット 検証用 scheduled"]' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 自分の役が担当するオートパイロットの差は、今のとおり要確認にして起票する'
 
@@ -178,7 +219,7 @@ new_case held-missing-agent
 edit '.autopilots[0].assignee_id="agent-missing"'
 run
 expect_compared
-for agent in agent-other-project agent-same-key agent-bad-key agent-unknown-role; do
+for agent in agent-other-project agent-same-key agent-bad-key agent-unknown-role agent-space-role; do
  new_case "held-$agent"
  edit ".autopilots[0].assignee_id=\"$agent\""
  run
@@ -193,8 +234,54 @@ edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s\n' 'agent list' >"$TEST_DB/fail-read"
 run
 grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
-! grep -q '^  · オートパイロット' "$test_dir/out"
-echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・一覧を読めないときは、保持にせず要確認にする'
+absent '^  · オートパイロット'
+for failure in 'squad list' 'squad get'; do
+ new_case "held-${failure// /-}"
+ edit '.autopilots[0].assignee_id="agent-other-member"'
+ printf '%s\n' "$failure" >"$TEST_DB/fail-read"
+ run
+ expect_compared
+done
+new_case held-squad-list-shape
+edit '.autopilots[0].assignee_id="agent-other-member"'
+printf '%s\n' 'squad list' >"$TEST_DB/bad-read"
+run
+expect_compared
+echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・空白を含む役・一覧や詳細を読めないときは、保持にせず要確認にする'
+
+# 持ち主とスクワッドを作った人の確認に合わないものは、保持にならない。
+new_case held-owner-outside
+edit '.autopilots[0].assignee_id="agent-other-member" | .agents |= map(if .id=="agent-other-member" then .owner_id="stranger" else . end) | .squads |= map(if .id=="squad-b" then .creator_id="stranger" else . end)'
+run
+expect_compared
+new_case held-squad-missing
+edit '.autopilots[0].assignee_id="agent-other-member" | .squads |= map(select(.id!="squad-b"))'
+run
+expect_compared
+new_case held-squad-creator
+edit '.autopilots[0].assignee_id="agent-other-member" | .squads |= map(if .id=="squad-b" then .creator_id="actor" else . end)'
+run
+expect_compared
+new_case held-squad-duplicate
+edit '.autopilots[0].assignee_id="agent-other-member" | .squads += [{id:"squad-b2",name:"demo-member2",creator_id:"member-b",leader_id:"x",instructions:""}]'
+run
+expect_compared
+for patch in '{"id":"squad-other"}' '{"name":"DEMO-RENAMED"}' '{"creator_id":"actor"}'; do
+ new_case "held-squad-reread-${patch//[^a-z]/}"
+ edit '.autopilots[0].assignee_id="agent-other-member"'
+ printf '{"squad get squad-b":%s}' "$patch" >"$TEST_DB/get-override.json"
+ run
+ expect_compared
+done
+echo 'PASS installation: 持ち主が入れていない人・スクワッドがない・作った人が違う・読み直したスクワッドが違うときは、保持にせず要確認にする'
+
+# 一覧の題は定義と同じで、読み直した題だけが違うときは、保持にせず比べて起票する。
+new_case held-title-reread
+edit '.autopilots[0].assignee_id="agent-other-member"'
+printf '%s' '{"autopilot get scheduled":{"title":"改名された題"}}' >"$TEST_DB/get-override.json"
+run
+expect_compared
+echo 'PASS installation: 読み直した題だけが違うオートパイロットは、保持にせず要確認にして起票する'
 
 # 保持と要確認が同じ回にあるとき、起票の対象は要確認の名前だけになる。
 new_case held-and-drift
