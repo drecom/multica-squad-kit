@@ -470,7 +470,7 @@
 | `common/skills/squad-handoff/references/leader-request.md`、`leader-principal-design.md`、`leader-principal-reshow.md` | 設計の承認を設計の確認に替える。短い道の 2 つの節は、語の置き換えのほかは変えない |
 | `common/skills/squad-handoff/references/leader-principal.md`、`leader-principal-final.md`、`leader-principal-diagnose.md`、`leader-principal-pick.md` | 修正の依頼の数え方の表、品質を先にする 1 文、人間の承認の行を設計の確認に替える |
 | `common/skills/squad-handoff/references/leader-repeat.md`、`leader-fix-request.md`、`leader-review-request.md`、`leader-review-stuck.md` | 続く失敗の扱いにし、`修正の続行の確認:` と `自動の依頼の確認:` の行・人間を呼ぶ確認の順の段落・診断を使わないときの段落・重なる案内の文を除く。数え直しの理由を `設計のやり直し` にし、理由の表に `直さない扱いを照らせない` の行を足す |
-| `common/skills/squad-handoff/references/leader-pr-link.md`・`leader-pr-ci.md`・`leader-pr-merge.md`・`leader-dispatch.md`・`leader-run-status.md`・`leader-run-stop.md`・`leader-design-diff.md` | 人間を呼ぶ文を、移し先の表の扱いにする。マージの前の確認と規則の入れ直しは、語の置き換えと[手で書く依頼の 3 の項目](#マージの依頼に残る形)のほかは変えない |
+| `common/skills/squad-handoff/references/leader-pr-link.md`・`leader-pr-ci.md`・`leader-pr-merge.md`・`leader-dispatch.md`・`leader-run-status.md`・`leader-run-stop.md`・`leader-design-diff.md` | 人間を呼ぶ文を、移し先の表の扱いにする。マージの前の確認と規則の入れ直しは、語の置き換えと[手で書く依頼の 3 の項目](#マージの依頼に残る形)と、上限に収めるためマージ待ちの定期確認の節の理由の文を 1 つ除くほかは変えない |
 | `common/monitor/squad-review-next` | `decide` の直さない扱いの確認と止まる文、⚠️ の項目の 10 件までの決まりをやめること、`request` の `見る範囲:` |
 | `common/monitor/squad-review-wait` | 失敗か取り消しの返事を 1 回だけ頼み直す。`scope` で `見る範囲:` を照らす |
 | `common/monitor/squad-pr-watch` | 紐付けの失敗の案内を、PR を作った役へ戻す文にする |
