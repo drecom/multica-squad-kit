@@ -242,19 +242,19 @@ reset
 agent r1 L "$edited_round"
 agent saved qa $'/note\n診断の結果\n返事の回: 未定（読めない依頼 r1）'
 agent saved-unreadable qa $'/note\n```\n診断の結果\n返事の回: 未定（読めない依頼 r1）'
-agent nomination cr $'/note\n読めない制御記録の知らせ: r1 squad'
-agent notice cr $'[@squad](mention://squad/squad) 返事がそろいました。\n読めない制御記録: r1 2 行目: 行頭の空白\n保存した結果: saved'
+agent nomination cr $'/note\n数えない行の知らせ: r1 squad'
+agent notice cr $'[@squad](mention://squad/squad) 数えない行があります（r1、1 行）。\n数えない行: r1 2 行目: 行頭の空白\n保存した結果: saved'
 # 返した役は、数える `返事の回: r1` の行を持つコメントを書いた役だけ。囲みの中にしか結果がないコメントや、未定の結果は返事に数えない。
 state | jq -e '.id == "r1" and .returned == [] and .ready_ids == [] and .ready == false' >/dev/null
-agent regular qa $'/note\n読めない制御記録: 調べた行\n読めない制御記録の知らせ: r1 squad\n返事の回: r1'
+agent regular qa $'/note\n数えない行: 調べた行\n数えない行の知らせ: r1 squad\n返事の回: r1'
 agent regular-notice L '返事がそろいました。'
 state | jq -e '.returned == ["qa"] and .ready_ids == ["regular-notice"] and .ready == true' >/dev/null
 echo 'PASS state: 直した回で、回に付けずに保存した結果・名乗り・読めない知らせを数えず、通常の返事と知らせを数える'
 
 reset
 agent r1 L "$edited_round"
-agent example qa $'/note\n```\n読めない制御記録の知らせ: r1 squad\n返事の回: 未定（読めない依頼 r1）\n```'
-agent example-notice cr $'返事がそろいました。\n```\n読めない制御記録: r1 2 行目: 行頭の空白\n```'
+agent example qa $'/note\n```\n数えない行の知らせ: r1 squad\n返事の回: 未定（読めない依頼 r1）\n```'
+agent example-notice cr $'返事がそろいました。\n```\n数えない行: r1 2 行目: 行頭の空白\n```'
 state | jq -e '.returned == [] and .ready_ids == ["example-notice"]' >/dev/null
 echo 'PASS state: 囲みの中の例は、回に付けずに保存した結果や名乗りや読めない知らせの目印にしない'
 
@@ -394,7 +394,7 @@ echo 'PASS merge_requested: 数える依頼があれば、同じ head の数え�
 # ---- 読めない候補の名乗りと知らせ（notice）。引用・字下げ・囲みの中の行は、名乗りにも知らせにも読まない。
 # 候補 c（回より後のコメント）、役 qa の結果 s1（候補より後）、名乗りと知らせは、結果のあとに同じ作者が書く。
 notice_state() { # 候補の ID
-	squad_cli_control notice "$(<"$file")" '["L"]' null sq "$1"
+	squad_cli_control notice "$(<"$file")" '["L"]' null sq "" "$1"
 }
 notice_base() {
 	reset
@@ -402,39 +402,76 @@ notice_base() {
 	agent c L $'返事を待つ役: '"$(mention qa)"$'\n  字下げ'
 	agent s1 qa $'/note\nresult\n返事の回: 未定（読めない依頼 c）'
 }
-claim_text=$'/note\n読めない制御記録の知らせ: c sq'
+claim_text=$'/note\n数えない行の知らせ: c sq'
 notice_text=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n数えない行: c 2 行目: 行頭の空白\n保存した結果: s1'
 notice_base
-agent k qa "$claim_text"
+agent k qa "$claim_text" run-s1
 agent n qa "$notice_text" run-s1
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[true,["k"]]' ]] || { echo "名乗りと知らせを読まない: $(notice_state c)" >&2; exit 1; }
 for case in quote nested fence indent first-line leader; do
 	notice_base
 	case $case in
-	quote) claim=$'/note\n> 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n> 数えない行: c 2 行目: x\n> 保存した結果: s1' ;;
-	nested) claim=$'/note\n- 読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n- 数えない行: c 2 行目: x\n- 保存した結果: s1' ;;
-	fence) claim=$'/note\n```\n読めない制御記録の知らせ: c sq\n```'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n```\n数えない行: c 2 行目: x\n保存した結果: s1\n```' ;;
-	indent) claim=$'/note\n  読めない制御記録の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n  数えない行: c 2 行目: x\n  保存した結果: s1' ;;
-	first-line) claim=$'前置き\n読めない制御記録の知らせ: c sq'; notice=$'前置き\n数えない行: c 2 行目: x\n保存した結果: s1' ;;
-	leader) claim=$'/note\n読めない制御記録の知らせ: c sq'; notice="$notice_text" ;;
+	quote) claim=$'/note\n> 数えない行の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n> 数えない行: c 2 行目: x\n> 保存した結果: s1' ;;
+	nested) claim=$'/note\n- 数えない行の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n- 数えない行: c 2 行目: x\n- 保存した結果: s1' ;;
+	fence) claim=$'/note\n```\n数えない行の知らせ: c sq\n```'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n```\n数えない行: c 2 行目: x\n保存した結果: s1\n```' ;;
+	indent) claim=$'/note\n  数えない行の知らせ: c sq'; notice=$'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n  数えない行: c 2 行目: x\n  保存した結果: s1' ;;
+	first-line) claim=$'前置き\n数えない行の知らせ: c sq'; notice=$'前置き\n数えない行: c 2 行目: x\n保存した結果: s1' ;;
+	leader) claim=$'/note\n数えない行の知らせ: c sq'; notice="$notice_text" ;;
 	esac
 	if [[ $case == leader ]]; then
-		agent k L "$claim"
+		agent k L "$claim" run-s1
 		agent n L "$notice" run-s1
 	else
-		agent k qa "$claim"
+		agent k qa "$claim" run-s1
 		agent n qa "$notice" run-s1
 	fi
 	[[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,[]]' ]] || { echo "名乗りか知らせとして読んだ: $case: $(notice_state c)" >&2; exit 1; }
 done
 # 結果を書いていない作者・結果が名乗りより後・知らせの保存した結果が別の作者のものなら、数えない。
 notice_base
-agent k cr "$claim_text"
+agent k cr "$claim_text" run-cr
 agent n cr "$notice_text" run-s1
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,[]]' ]] || { echo "結果のない作者の名乗りと知らせを数えた: $(notice_state c)" >&2; exit 1; }
 notice_base
-agent k qa "$claim_text"
+agent k qa "$claim_text" run-s1
 agent s2 qa $'/note\nresult\n返事の回: r1'
 agent n cr $'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n数えない行: c 2 行目: x\n保存した結果: s2' run-s2
 [[ $(notice_state c | jq -c '.c | [.notified, .claims]') == '[false,["k"]]' ]] || { echo "別の作者の結果を指す知らせを数えた: $(notice_state c)" >&2; exit 1; }
 echo 'PASS notice: 引用・入れ子・囲み・字下げ・1 行目違いの行と、リーダーや結果のない作者の名乗りと知らせは数えず、結果を書いた作者のものだけを数える'
+
+# 知らせ済みは、候補の今の数えない行をすべて載せた知らせだけ。一部の行だけの知らせは、知らせ済みにしない。
+reset
+agent r1 L $'返事を待つ役: '"$(mention qa)"
+agent c L $'見直しの種類: 診断\n  返事を待つ役: '"$(mention qa)"$'\n> 返事を待つ役: '"$(mention qa)"
+agent s1 qa $'/note\nresult\n返事の回: r1'
+[[ $(notice_state c | jq -r '[.c.rows[].line] | join(",")') == 2,3 ]] || { echo "候補の行が 2 つになる: $(notice_state c)" >&2; exit 1; }
+agent n1 qa $'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n数えない行: c 2 行目: x\n保存した結果: s1' run-s1
+[[ $(notice_state c | jq -r '.c.notified') == false ]] || { echo "一部の行だけの知らせを知らせ済みにした" >&2; exit 1; }
+agent n2 qa $'[@s](mention://squad/sq) 数えない行があります（c、2 行）。\n数えない行: c 2 行目: 行頭の空白か書式文字\n数えない行: c 3 行目: 引用\n保存した結果: s1' run-s1
+[[ $(notice_state c | jq -r ".c.notified") == true ]] || { echo "全部の行を載せた知らせを知らせ済みにしない: $(notice_state c)" >&2; exit 1; }
+echo 'PASS notice: 候補の今の数えない行を全部載せた知らせだけを、知らせ済みにする'
+
+# report_target: P を結果を付ける回の表に当てる。
+target() { squad_cli_control report_target "$(<"$file")" '["L"]' null "$1" "$2" | jq -c '[.case, (.rows | length)]'; }
+reset
+agent r1 L $'返事を待つ役: '"$(mention qa)"
+agent r2 L $'返事を待つ役: '"$(mention qa)"
+agent bad L $'見直しの種類: 診断\n  返事を待つ役: '"$(mention qa)"
+agent info human-x $'  返事を待つ役: x'
+[[ $(target r2 qa) == '["latest",0]' && $(target r1 qa) == '["earlier",0]' ]] || { echo "latest と earlier: $(target r2 qa) $(target r1 qa)" >&2; exit 1; }
+[[ $(target r2 cr) == '["none",0]' ]] || { echo "この役がない回は none: $(target r2 cr)" >&2; exit 1; }
+[[ $(target bad qa) == '["unreadable",0]' ]] || { echo "数えない round の行は unreadable: $(target bad qa)" >&2; exit 1; }
+[[ $(target info qa) == '["none",1]' && $(target missing qa) == '["none",0]' ]] || { echo "上に当たらなければ none: $(target info qa) $(target missing qa)" >&2; exit 1; }
+echo 'PASS report_target: 数える最新の回・前の回・数えない round の行・当たらない P を、結果を付ける回の表の行に当てる'
+
+# check_report: 足す返事の回: が数える行で、結果の頭ごとに数える行があれば ok。閉じない囲みは行と理由を出して終了 1。
+check_report() { printf '%s' "$1" | squad_cli_control check_report r1; }
+[[ $(check_report $'/note\n結果\n\n返事の回: r1\n') == ok ]] || { echo "ok になる本文" >&2; exit 1; }
+[[ $(check_report $'/note\n確認したコミット: abc\n> 確認したコミット: def\n\n返事の回: r1\n') == ok ]] || { echo "正式な行と引用の両方がある結果の頭は ok" >&2; exit 1; }
+status=0
+out=$(check_report $'/note\n結果\n```\nfoo\n\n返事の回: r1\n') || status=$?
+[[ $status == 1 && $out == *閉じない囲み* ]] || { echo "閉じない囲みは終了 1: $status $out" >&2; exit 1; }
+status=0
+out=$(check_report $'/note\n  確認したコミット: abc\n\n返事の回: r1\n') || status=$?
+[[ $status == 1 && $out == *'2 行目'* ]] || { echo "数える行のない結果の頭は終了 1: $status $out" >&2; exit 1; }
+echo 'PASS check_report: 足す返事の回: と結果の頭が数える行なら ok、閉じない囲みや数える行のない結果の頭は行と理由を出して終了 1'

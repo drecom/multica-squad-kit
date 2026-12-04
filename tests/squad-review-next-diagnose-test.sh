@@ -350,7 +350,8 @@ run_report() {
 # 診断の依頼を書き、その本文を回 diagnosis にして、最上位の役の report を流す。
 write_and_report() { # diagnose の引数
 	prepare
-	printf '%s\n' "$hard_evidence" >"$evidence_file"
+	# 根拠の難しい書き方は上の check と status で確認した。ここでは、数えない行のない根拠で report の流れを確認する。
+	printf '%s\n' '役の結果: 検証が通らなかった' '次の実行でも同じ誤りだった' >"$evidence_file"
 	run_diag "$@"
 	expect_code 0 'report の前の依頼'
 	round_body=$(posted_body)
@@ -392,7 +393,7 @@ write_and_report --times 2 --failure 同じ誤り 検証
 report_code=$code
 [[ $report_code == 0 ]] || fail "report が終了 ${report_code}: $(<"$test_dir/error")"
 assert_jq -s 'length == 3
-	and .[0].body == "/note\nqa result\n返事の回: diagnosis\n"
+	and .[0].body == "/note\nqa result\n\n返事の回: diagnosis\n"
 	and (.[0].args | index("--parent") as $i | .[$i + 1]) == "diagnosis"
 	and (.[1].body | startswith("/note\n返事の待ち: 次の依頼を決めます"))
 	and (.[2].body | startswith("[@") and contains("mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 診断の回はリーダーが扱う"))

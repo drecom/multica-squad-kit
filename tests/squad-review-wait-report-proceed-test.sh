@@ -24,10 +24,10 @@ for read_at in 2 3; do
 		json) printf 'invalid json' >"$test_dir/comments.$read_at.json" ;;
 		round) jq '.[0].content = null' "$test_dir/comments.json" >"$test_dir/comments.$read_at.json" ;;
 		esac
-		if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+		if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 		[[ -s $test_dir/error && ! -s $test_dir/output && $(list_count) == "$read_at" && -z $(decide_calls) && -z $(slept) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 		if [[ $failure == cli ]]; then [[ $(<"$test_dir/error") == 'CLI mock comment list failure' ]]; fi
-		assert_jq -s --argjson n "$((read_at - 1))" 'length == $n and .[0].body == "/note\nqa result\n返事の回: round\n"' "$test_dir/posted.jsonl"
+		assert_jq -s --argjson n "$((read_at - 1))" 'length == $n and .[0].body == "/note\nqa result\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 		echo "PASS report: 読み直し ${read_at} 回目の ${failure} 失敗を返し、結果を再投稿せず、決めない"
 	done
 done
@@ -36,9 +36,9 @@ done
 reset_calls
 build_comments $both >"$test_dir/comments.json"
 echo 2 >"$test_dir/fail-add-at"
-if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ $(<"$test_dir/error") == 'CLI mock comment add failure' && ! -s $test_dir/output && $(list_count) == 2 && -z $(decide_calls) && -z $(slept) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 1 and .[0].body == "/note\nqa result\n返事の回: round\n"' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 1 and .[0].body == "/note\nqa result\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "comment", "add"])] | length == 2' "$test_dir/calls.jsonl"
 echo 'PASS report: 決める記録の投稿の失敗を返し、再投稿せず、決めない'
 
@@ -49,7 +49,7 @@ build_comments $both $own_record >"$test_dir/comments.json"
 echo 3 >"$test_dir/decide-status"
 printf '次の依頼を決められません: テスト\n' >"$test_dir/decide-out"
 echo 3 >"$test_dir/fail-add-at"
-if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ $(<"$test_dir/error") == 'CLI mock comment add failure' && ! -s $test_dir/output && $(decide_calls) == 'decide test-issue round' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2' "$test_dir/posted.jsonl"
 echo 'PASS report: 知らせの投稿の失敗を返し、再投稿しない'

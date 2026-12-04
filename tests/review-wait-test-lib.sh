@@ -122,6 +122,8 @@ export REVIEW_WAIT_TEST_NOW=1792947600
 
 a=agent-a
 b=agent-b
+# report は、役が自分の ID で流す。
+export MULTICA_AGENT_ID=$b
 mark='レビューと E2E の返事の待ちの見張りで起きました。'
 fixture agent-get | jq --arg a "$a" --arg b "$b" '. as $base | [
 	$base + {id: $a, name: "demo-code-reviewer-test", archived_at: null},
@@ -243,17 +245,18 @@ with_json() {
 
 # 結果（返事の回: の行がある /note）のコメントを足した一覧を出す。引数は「ID 作者の ID 回からの秒」。標準入力が一覧。
 with_result() {
-	with_raw "$1" "$2" agent "$3" "$(printf '/note\nresult\n返事の回: round\n')"
+	with_raw "$1" "$2" agent "$3" "$(printf '/note\nresult\n返事の回: %s\n' "${result_value:-round}")"
 }
 
-# 読めない候補の名乗りのコメントを足した一覧を出す。引数は「ID 作者の ID 回からの秒 候補の ID スクワッドの ID [結果の ID]」。標準入力が一覧。
-# 名乗りは、同じ作者の結果が候補と名乗りの間にあるときだけ数える。結果は名乗りの 1 秒前に足す。結果の ID の既定は zres-<名乗りの ID>で、候補と同じ秒でも並びが候補の後になるよう、辞書順の後ろにする。
+# 数えない行の候補の名乗りのコメントを足した一覧を出す。引数は「ID 作者の ID 回からの秒 候補の ID スクワッドの ID [結果の ID]」。標準入力が一覧。
+# 名乗りは、同じ実行の結果が名乗りより前にあるときだけ数える。結果は名乗りの 1 秒前に足す。結果の ID の既定は zres-<名乗りの ID>で、候補と同じ秒でも並びが候補の後になるよう、辞書順の後ろにする。
 # 結果を足さない名乗り（結果を書いていない作者の名乗り）は with_claim_only で足す。
 with_claim() {
-	with_result "${6:-zres-$1}" "$2" "$(($3 - 1))" | with_claim_only "$1" "$2" "$3" "$4" "$5"
+	with_result "${6:-zres-$1}" "$2" "$(($3 - 1))" | with_claim_only "$1" "$2" "$3" "$4" "$5" "run-${6:-zres-$1}"
 }
+# 名乗りは、結果と同じ実行で書く（第 6 引数が実行の ID。省くと名乗り自身の実行になり、結果と結び付かない）。
 with_claim_only() {
-	with_raw "$1" "$2" agent "$3" "$(printf '/note\n読めない制御記録の知らせ: %s %s\n' "$4" "$5")"
+	with_raw "$1" "$2" agent "$3" "$(printf '/note\n数えない行の知らせ: %s %s\n' "$4" "$5")" "${6:-run-$1}"
 }
 
 # 読めない候補が 1 つのとき、名乗りを書いたあとの読み直し（3 回目の一覧の取得）で自分の名乗りが見えるよう、comments.3.json を作る。
