@@ -853,7 +853,14 @@ for ((i = 1; i <= 10; i++)); do
 done
 run_concurrent "$end_hook" end
 jq -se 'length == 10 and (map(.session) | unique | length == 10) and all(.[]; .reason == "max_turns")' \
-	"$state"/run-stops/*.jsonl >/dev/null || fail 'SessionEnd: 異なる実行の記録が 10 行必要'
+	"$state"/run-stops/*.jsonl >/dev/null || {
+		record_lines | jq -sc '{
+			lines: length,
+			unique_sessions: (map(.session) | unique | length),
+			reasons: (map(.reason) | group_by(.) | map({reason: .[0], count: length}))
+		}' >&2 || :
+		fail 'SessionEnd: 異なる実行の記録が 10 行必要'
+	}
 
 fresh
 run_concurrent "$hook" failure
