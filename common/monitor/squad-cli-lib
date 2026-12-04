@@ -3252,6 +3252,71 @@ def count_lines(text):
                 break
         verdicts.append((False, reason))
     return verdicts
+
+FIXED_LINE_HEADS = (
+    # 回と依頼
+    "返事を待つ役:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
+    # 制御記録
+    "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
+    # 記録と結果
+    "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
+    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:",
+    # 知らせと名乗り（前の形の読めない制御記録を含む）
+    "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
+)
+CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
+
+
+def head_text(text):
+    """行頭から空白・タブ・書式文字（Cf）・入れ物の記号（`>`・項目の記号・`#`・`|`・脚注の名前）を除いた残り。"""
+    pos, size = 0, len(text)
+    while pos < size:
+        char = text[pos]
+        if char.isspace() or unicodedata.category(char) == "Cf":
+            pos += 1
+            continue
+        found = CONTAINER_MARK.match(text, pos)
+        if not found:
+            break
+        pos = found.end()
+    return text[pos:]
+
+
+def fixed_head(text):
+    """head_text の先頭に当たる固定の行の頭か None。"""
+    return next((head for head in FIXED_LINE_HEADS if text.startswith(head)), None)
+
+
+def read_lines(content):
+    """本文を、(数える行の [(行番号, 本文)], 数えない行のうち固定の行の頭を持つもの [(行番号, 理由, 頭を除いた本文, 頭)]) にする。
+    数える行は、1 行目の `/note` を除き、行末の空白とタブを落とした本文で、空になる行を含まない。
+    本文のどこにも固定の行の頭がなければ、解析せずに 2 つとも空で返す。"""
+    if not any(head in content for head in FIXED_LINE_HEADS):
+        return [], []
+    lines = split_comment_lines(content)
+    counted, uncounted = [], []
+    for index, ((ok, reason), text) in enumerate(zip(count_lines(content), lines)):
+        if ok:
+            if index == 0:
+                found = NOTE_LINE.match(text)
+                if found:
+                    text = text[found.end():]
+            text = text.rstrip(" \t")
+            if text:
+                counted.append((index + 1, text))
+        elif reason is not None:
+            if index == 0:
+                found = NOTE_LINE.match(text)
+                if found:
+                    text = text[found.end():]
+            for part in LINE_SEPARATORS.split(text):
+                shown = head_text(part)
+                head = fixed_head(shown)
+                if head is not None:
+                    uncounted.append((index + 1, reason, shown, head))
+                    break
+    return counted, uncounted
 SQUADCLICOMMENTLEAFPY
 
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
@@ -3259,8 +3324,9 @@ SQUADCLICOMMENTLEAFPY
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
 #   merge_requested <head>: その head のマージの依頼があれば yes、なければ no。
-#   state: 最新の認める回の状態と、読めない候補の一覧。どちらもなければ何も出さない。
-#   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。途中の回の候補が読めなければ 3。
+#   state [<きっかけのコメントの ID>]: 最新の認める回の状態と、数えない固定の行の一覧 uncounted（{id, line, reason, kind}。kind は round・record・info）。
+#     標準入力に description があれば、タスクの本文の行も uncounted に入れる（id は description、kind は info）。認める回がなく uncounted が空なら何も出さない。
+#   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。
 #   check: 投稿前の本文が回の行を満たすか。標準入力は {body}。
 #   read_range: 手で書く依頼の読む範囲の行が、種類に合う定数と同じか。標準入力は {body, qa, ranges}。squad_cli_read_range_check が使う。
 #   scope: 依頼の読む範囲の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。標準入力は {comments, leaders, ranges}。squad_cli_scope が使う。
@@ -3314,86 +3380,22 @@ def stamp(text):
     return value
 
 
-CONTROL_CHAR = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-ITEM_MARK = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t]|\Z)")
-
-
-def blank_start(char):
-    """行頭に置くと字下げや入れ物になる文字。空白（str.isspace）と、U+200B・U+FEFF などの書式文字（Cf）。"""
-    return char.isspace() or unicodedata.category(char) == "Cf"
-
-
-def fence_mark(text):
-    """行頭が、囲みの記号（` か ~ の 3 つ以上の並び）か。"""
-    return text[:1] in ("`", "~") and len(text) - len(text.lstrip(text[0])) >= 3
-
-
-def classify(line):
-    """囲みの外の行を、docs/review-next-step.md の「読める本文」の表で分ける。(読めない理由か None, 開いた囲みか None, 置き方を満たす行か)。"""
-    if line == "":
-        return None, None, False
-    if blank_start(line[0]):
-        return "行頭の空白", None, False
-    if fence_mark(line):
-        fence = fence_open(line)
-        if fence is None:
-            return "囲みにならない囲みの記号", None, False
-        return None, fence, False
-    if line[0] == ">":
-        return "引用", None, False
-    if line[0] == "<":
-        return "HTML", None, False
-    found = ITEM_MARK.match(line)
-    if found:
-        content = line[found.end():][1:]
-        if content == "" or content[0].isspace() or content[0] in "<>" or fence_mark(content) or ITEM_MARK.match(content):
-            return "項目の中身", None, False
-        return None, None, False
-    return None, None, True
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
+CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
+LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
+FINAL_KIND = "見直しの種類: 最終レビュー"
 
 
 def parse(content):
-    """本文を、docs/review-next-step.md の「読める本文」の順に読む。
-    (置き方を満たす行 placed, 囲みや項目を問わない全部の行 every, 行に分ける前の本文 norm, (行番号, 読めない理由) か None) を返す。
-    読めない本文の placed は空。every は、結果の行（返事の回:）の判定のために、読めなくても全部の行を入れる。"""
-    norm = normalize_line_endings(content)
-    control_char = CONTROL_CHAR.search(norm)
-    error = (norm.count("\n", 0, control_char.start()) + 1, "制御文字") if control_char else None
-    lines = norm.split("\n")
-    first = 1
-    if lines[0] == "/note":
-        lines = lines[1:]
-        first = 2
-    elif lines[0].startswith("/note "):
-        lines[0] = lines[0][6:]
-        if error is None and fence_mark(lines[0]):
-            error = (1, "/note の後ろの囲みの記号")
-    placed, every, fence, fence_line = [], [], None, None
-    for number, text in enumerate(lines, first):
-        line = text.rstrip(" \t")
-        every.append(line)
-        if error is not None:
-            continue
-        if fence is not None:
-            if fence_closes(line, fence):
-                fence = None
-            continue
-        reason, fence, keep = classify(line)
-        if reason:
-            error = (number, reason)
-        if fence is not None:
-            fence_line = number
-        if keep:
-            placed.append(line)
-    if error is None and fence is not None:
-        error = (fence_line, "閉じない囲み")
-    return ([] if error else placed), every, norm, error
+    """本文を数える行で読む。(数える行の本文の一覧 placed, 行番号の一覧, 数えない固定の行 [(行番号, 理由, 頭を除いた本文, 頭)], 1 行目) を返す。
+    固定の行の頭を含まない本文は、解析せずに空の一覧を返す。"""
+    counted, uncounted = read_lines(content or "")
+    return [text for _, text in counted], [number for number, _ in counted], uncounted, normalize_line_endings(content or "").split("\n")[0]
 
 
 parsed = {}
 for comment in comments:
-    placed, every, norm, error = parse(comment.get("content") or "")
-    number, reason = error if error else (None, None)
+    placed, numbers, uncounted, first_line = parse(comment.get("content") or "")
     source_task_id = comment.get("source_task_id")
     parsed[comment["id"]] = {
         "agent": comment.get("author_type") == "agent",
@@ -3401,12 +3403,10 @@ for comment in comments:
         "parent_id": comment.get("parent_id"),
         "source_task_id": source_task_id if isinstance(source_task_id, str) and source_task_id.strip() else None,
         "placed": placed,
-        "every": every,
-        "norm": norm,
-        "line": number,
-        "reason": reason,
+        "numbers": numbers,
+        "uncounted": uncounted,
         "ns": stamp(comment.get("created_at")),
-        "first_line": norm.split("\n")[0],
+        "first_line": first_line,
     }
 order = sorted(range(len(comments)), key=lambda k: (parsed[comments[k]["id"]]["ns"], k))
 sequence = [comments[k]["id"] for k in order]
@@ -3425,22 +3425,17 @@ def has(i, prefix):
 
 
 def has_result_line(lines):
-    # 結果の行は囲みの中でも読む。囲みを閉じない結果で、結果でないものとして扱われないようにするため。
     return any(line.startswith(RESULT) for line in lines)
 
 
 def is_result(i):
-    return has_result_line(parsed[i]["every"])
+    """結果か。数える `返事の回:` の行がある。囲みや引用の中の行は結果にしない。"""
+    return has_result_line(parsed[i]["placed"])
 
 
 def unassigned_result(i):
     """回を付けずに保存した結果なら、指す候補の ID を返す。"""
-    info = parsed[i]
-    lines = info["placed"]
-    if info["reason"] is not None:
-        # 結果の本文が読めなくても、report が末尾に足した結果の行は読む。
-        lines = [next((line for line in reversed(info["every"]) if line), "")]
-    return next((m.group(1) for m in map(UNASSIGNED_RESULT.fullmatch, lines) if m), None)
+    return next((m.group(1) for m in map(UNASSIGNED_RESULT.fullmatch, parsed[i]["placed"]) if m), None)
 
 
 def is_unreadable_report(i):
@@ -3632,33 +3627,77 @@ def emit(value):
     print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
-def candidate(j, needles):
-    """判定に関わる候補か。エージェントのコメントで、`返事の回:` を含まず、前処理の 1 のあとの本文が needles のどれかを含む。"""
-    norm = parsed[j]["norm"]
-    return parsed[j]["agent"] and RESULT not in norm and any(word in norm for word in needles)
-
-
-def unreadable(needles, after=None, only=None):
-    """読めない候補の ID。after があればそのコメントより後、only があればそのコメントだけ。"""
-    return {
-        j for j in (sequence if only is None else only)
-        if parsed[j]["reason"] is not None and (after is None or pos[j] > pos[after]) and candidate(j, needles)
-    }
-
-
 def time_and_id(i):
     return parsed[i]["ns"], i
 
 
-def blocked_text(i):
-    if i is None:
-        return None
-    info = parsed[i]
-    return f"制御記録を読めない（{i}: {info['line']} 行目: {info['reason']}）"
+def uncounted_list(r, trigger=None, description=None):
+    """数えない固定の行の一覧 [{id, line, reason, kind}]。時刻・ID・行の順で、タスクの本文の行（id は description）が先。
+    kind は、判定に関わるかで決める。round と record はリーダーを起こし、info は起こさない。
+    r は数える最新の回の ID か None。trigger は report に渡されたきっかけのコメントの ID。"""
+    decider = decide_role(r)[0] if r is not None and decide_role(r) else None
+    chain = set(chain_of(r)) if r is not None else set()
+    found = []
 
+    def counted_heads(j):
+        return {fixed_head(line) for line in parsed[j]["placed"]} - {None}
 
-def first_blocked(ids):
-    return blocked_text(min(ids, key=time_and_id, default=None))
+    def classify(j, line, text, head, counted, has_control_lines):
+        info = parsed[j]
+        if is_result(j):
+            return "info"
+        leader = info["agent"] and info["author"] in leaders
+        agent = info["agent"]
+        kinds = set()
+        # 最新の回: リーダーが書いた `返事を待つ役:`。数える最新の回より後か、きっかけのコメント。
+        if head == ROUND and leader and (r is None or pos[j] > pos[r] or j == trigger):
+            kinds.add("round")
+        # 回の中の依頼の行: 数える `返事を待つ役:` を持つリーダーのコメントで、同じ頭の数える行がないとき。数える `診断の依頼:` の回は除く。
+        if head in REQUEST_HEADS and leader and ROUND in counted and head not in counted and "診断の依頼:" not in counted:
+            kinds.add("round")
+        # decide が前の回: でたどる回: 途中のコメントの `返事を待つ役:`。
+        if head == ROUND and j in chain and head not in counted:
+            kinds.add("record")
+        # 着手した制御記録の行
+        if has_control_lines:
+            kinds.add("record")
+        # 決める記録と proceed の記録: 判定する回より後のエージェントのコメント。
+        if agent and r is not None and pos[j] > pos[r] and text.startswith((DECIDE, CLAIM)):
+            kinds.add("record")
+        # 同じコミットの最終レビューの回、ci-wait の依頼済み
+        if agent and (text.startswith(FINAL_KIND) or head == "マージの依頼:"):
+            kinds.add("record")
+        # リーダーの記録: タスクのどこにあっても。
+        if leader and head in LEADER_RECORD_HEADS:
+            kinds.add("record")
+        return "round" if "round" in kinds else "record" if "record" in kinds else "info"
+
+    for j in sequence:
+        info = parsed[j]
+        if not info["uncounted"]:
+            continue
+        counted = counted_heads(j)
+        # 数えない制御記録: 作者がリーダーか R の決める実行の役で、R より後に書かれ、数える `返事の回:` がなく、
+        # 種類を示す行と `前の回: R` の行が数える行か数えない固定の行としてあり、そのうち 1 つ以上が数えない行。
+        control_lines = set()
+        if r is not None and not is_result(j) and pos[j] > pos[r] and info["agent"] and (info["author"] in leaders or info["author"] == decider):
+            counted_texts = info["placed"]
+            uncounted_texts = [(n, text) for n, _, text, _ in info["uncounted"]]
+            is_kind = lambda text: text.startswith(CONTROL_HEADS) or text.startswith(FINAL_KIND)
+            is_prev = lambda text: text == "前の回: " + r
+            both = any(is_kind(t) for t in counted_texts) or any(is_kind(t) for _, t in uncounted_texts)
+            both = both and (any(is_prev(t) for t in counted_texts) or any(is_prev(t) for _, t in uncounted_texts))
+            if both:
+                control_lines = {n for n, t in uncounted_texts if is_kind(t) or is_prev(t)}
+        for number, reason, text, head in info["uncounted"]:
+            found.append((info["ns"], j, number, {
+                "id": j, "line": number, "reason": reason,
+                "kind": classify(j, number, text, head, counted, number in control_lines),
+            }))
+    if description:
+        for number, reason, _, _ in read_lines(description)[1]:
+            found.append((-1, "description", number, {"id": "description", "line": number, "reason": reason, "kind": "info"}))
+    return [entry for *_, entry in sorted(found, key=lambda item: item[:3])]
 
 
 def chain_of(i):
@@ -3679,16 +3718,9 @@ def latest_round():
     return found[-1] if found else None
 
 
-def unreadable_problems(r):
-    bad_rounds = unreadable([ROUND], r)
-    bad_records = unreadable([DECIDE, CLAIM], r)
-    if r is not None:
-        bad_records |= unreadable([PREV + " " + r])
-    return [
-        {"id": i, "line": parsed[i]["line"], "reason": parsed[i]["reason"],
-         "kind": "round" if i in bad_rounds else "record"}
-        for i in sorted(bad_rounds | bad_records, key=time_and_id)
-    ]
+def notice_problems(r):
+    """知らせる対象（round と record）の数えない行。前の形の知らせの確認が使う。"""
+    return [entry for entry in uncounted_list(r) if entry["kind"] != "info"]
 
 
 def report_author(i):
@@ -3719,8 +3751,8 @@ def read_notice(i, squad_id, results):
     if not report_author(i):
         return None, "作者がリーダー以外のエージェントでない"
     info = parsed[i]
-    if info["reason"] is not None or is_result(i):
-        return None, "本文を読めないか、返事の回: の行がある"
+    if is_result(i):
+        return None, "返事の回: の行がある"
     headline = re.fullmatch(
         r"\[@[^\]\n]*\]\(mention://squad/" + re.escape(squad_id) + r"\) "
         + UNREADABLE_STOP + r"（(\S+) [0-9]+ 行目: .+）。", info["first_line"]
@@ -3751,24 +3783,6 @@ def read_notice(i, squad_id, results):
     return (cand, result), ""
 
 
-def blocked_round(r):
-    """decide が回 r を判定するときの候補。たどる途中の回、制御記録、決める記録と proceed の記録。"""
-    return first_blocked(unreadable([ROUND], only=chain_of(r))
-                         | unreadable([PREV + " " + r])
-                         | unreadable([DECIDE, CLAIM], r))
-
-
-def blocked_final(r):
-    """同じコミットの最終レビューの回の候補。確認するコミット: が r と同じか、取り出せないものだけ。"""
-    want = field(r, "確認するコミット:") if r in parsed else None
-    for j in sorted(unreadable(["見直しの種類: 最終レビュー"]), key=time_and_id):
-        info = parsed[j]
-        commits = re.findall(r"^確認するコミット: *(\S+)", info["norm"], re.M)
-        if not commits or want is None or want in commits:
-            return blocked_text(j)
-    return None
-
-
 if mode == "analyze":
     rounds, controls, finals = {}, [], {}
     rework_reviewed = False
@@ -3795,16 +3809,9 @@ if mode == "analyze":
         "rounds": rounds, "controls": controls, "finals": finals,
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
-        "blocked": blocked_round(target) if target in parsed else None,
-        "blocked_final": blocked_final(target) if target in parsed else None,
     })
 elif mode == "merge_requested":
     want = "マージの依頼: " + args[0]
-    # 読めない候補は、読める依頼と同じ head にあっても優先する。依頼済みと読まず、理由を返す。
-    held = first_blocked(unreadable([want]))
-    if held:
-        print("blocked " + held)
-        sys.exit(0)
     for i in sequence:
         if not parsed[i]["agent"] or is_result(i) or want not in parsed[i]["placed"]:
             continue
@@ -3813,24 +3820,25 @@ elif mode == "merge_requested":
             sys.exit(0)
     print("no")
 elif mode == "body":
-    # 書く前の本文の確認。args = [本文]。読めて、種類を示す行と前の回: の行が置き方を満たせば ok、そうでなければ読めない理由を出す。
-    placed, _, _, error = parse(args[0])
-    if error:
-        print(error[1])
+    # 書く前の本文の確認。args = [本文]。固定の行がすべて数える行で、種類を示す行と前の回: の行があれば ok、そうでなければ理由を出す。
+    placed, _, uncounted, _ = parse(args[0])
+    if uncounted:
+        print(uncounted[0][1])
     elif not any(line.startswith(KINDS) for line in placed) or not any(line.startswith(PREV) for line in placed):
         print("種類を示す行か前の回: の行が、行の置き方を満たさない")
     else:
         print("ok")
 elif mode == "check":
-    placed, every, _, error = parse(data["body"])
+    placed, _, uncounted, _ = parse(data["body"])
     line = round_line(placed)
-    if error:
-        print(f"{error[0]} 行目: {error[1]}")
+    if data.get("strict") and uncounted:
+        # 数えない位置の固定の行は、行と理由と固定の行の頭を出す（本文の文字は写さない）。`diagnose` は根拠を囲みに入れるので、この確認を使わない。
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif line is None:
         print("返事を待つ役: の行がない")
     elif not mentioned_agents(line):
         print("返事を待つ役: にエージェントのメンションがない")
-    elif has_result_line(every):
+    elif has_result_line(placed):
         print("返事の回: の行がある")
     else:
         print("本文: 読める")
@@ -3839,7 +3847,7 @@ elif mode == "check":
 elif mode == "read_range":
     # 手で書く依頼の `読む範囲:` の行を確認する（squad-review-next check の入口だけが使う）。標準入力は {body, qa, ranges}。
     # 種類は `見直しの種類:` の行から決める。行がなければ、修正・マージ・使用率・CI の待ちを除いてレビューとする。ほかの種類は確認しない。
-    placed, every, _, error = parse(data["body"])
+    placed, _, _, _ = parse(data["body"])
     ranges = data["ranges"]
     value = next((line[len("見直しの種類:"):].strip() for line in placed if line.startswith("見直しの種類:")), None)
     if value is None:
@@ -3881,8 +3889,6 @@ elif mode == "scope":
     reason = None
     if request not in parsed:
         reason = "依頼がない"
-    elif parsed[request]["reason"]:
-        reason = "読めない"
     elif not recognize(request)[0]:
         reason = "認める回でない"
     elif role not in waited(request):
@@ -3905,14 +3911,10 @@ elif mode == "squad_author":
         author = parsed[i]["author"]
         if not author or author in leaders:
             break
-        if parsed[i]["reason"] and candidate(i, [ROUND]):
-            print(blocked_text(i))
-            sys.exit(3)
     print(author or "")
 elif mode == "state":
     r = latest_round()
-    problems = unreadable_problems(r)
-    held = blocked_text(problems[0]["id"]) if problems else None
+    problems = uncounted_list(r, args[0] if args else None, data.get("description"))
     if r is not None:
         roles = sorted(set(waited(r)))
         after = [j for j in sequence if pos[j] > pos[r]]
@@ -3930,11 +3932,10 @@ elif mode == "state":
             "decide_ts": records[0][0] / 1e9 if records else None,
             "next_ids": sort(j for j in agents if control(j)["kind"] and control(j)["prev"] == r),
             "ready": bool(ready_ids),
-            "blocked": held,
-            "unreadable": problems,
+            "uncounted": problems,
         })
-    elif held:
-        emit({"blocked": held, "unreadable": problems})
+    elif problems:
+        emit({"uncounted": problems})
 elif mode == "notice":
     # 読めない候補ごとの、知らせ済みか（notified）と、信頼できる名乗りの ID の列（claims。時刻と ID の順）と、その作成時刻（claim_ns）。
     # args = [知らせるスクワッドの ID, 候補の ID...]。条件は docs/review-next-step.md の「入力と信頼の表」の知らせと名乗りの条件。
@@ -3968,7 +3969,7 @@ elif mode == "check_notice":
         print(f"知らせ: 確認できない（{reason}）")
         sys.exit(3)
     cand, saved = record
-    problem = next((p for p in unreadable_problems(latest_round()) if p["id"] == cand), None)
+    problem = next((p for p in notice_problems(latest_round()) if p["id"] == cand), None)
     if problem is None:
         print("知らせ: 解消済み")
         sys.exit(0)
@@ -3988,10 +3989,10 @@ SQUADCLICONTROLPY
 SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 # squad_cli_control <モード> <コメントの JSON> <リーダーの ID の JSON 配列> <最上位の役の ID の JSON 配列か null> [<モードの引数>...]
-# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。
+# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。check_counted は、数えない位置の固定の行も理由つきで止める（手で書く依頼の確認用。`diagnose` は check を使う）。
 squad_cli_control() {
-	if [[ $1 == check ]]; then
-		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
+	if [[ $1 == check || $1 == check_counted ]]; then
+		jq -Rs --argjson strict "$([[ $1 == check_counted ]] && echo true || echo false)" '{body: ., strict: $strict}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
 		return
 	fi
 	local mode=$1 comments=$2 leaders=$3 principals=$4

@@ -6,9 +6,9 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-merge-note-lib.sh"
 
-# 整えたあとも本文が読めなくなったときは、注意の行を読めない旨に替えて 1 回だけ確認し直す。
-note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: 読めない（写すと読めない本文になる）"
-echo 'PASS review-next-decide: 写すと本文が読めなくなるときは、注意の行を読めない旨に替えて書く'
+# 写した行が引用の形になっても、固定の行がすべて数える行なら、本文は書ける。注意の行を読めない旨に替えるのは、整えたあとも数えない位置に固定の行が残るときだけ（その確認は decide を切り替えるフェーズで確認する）。
+note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を流し直す'
+echo 'PASS review-next-decide: 写した行が引用の形でも、固定の行が数える行なら、注意をそのまま写して書く'
 
 # PR の本文を読めないときも、依頼は書く。
 reset

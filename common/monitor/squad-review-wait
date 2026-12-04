@@ -128,7 +128,8 @@ latest_round() {
 	local comments leaders
 	comments=$(cat) || return 1
 	leaders=$(leaders_json) || return 1
-	squad_cli_control state "$comments" "$leaders" null
+	# 認める回がないときの state は、数えない行の一覧 uncounted だけを返す。呼ぶ側は回がないものとして扱う（一覧を出す動きは、status・proceed・scope を切り替えるフェーズで足す）。
+	squad_cli_control state "$comments" "$leaders" null | jq -c 'select(.id != null)'
 }
 
 # latest_round の出力から、読めない候補の理由を出す。なければ何も出さない。

@@ -57,8 +57,8 @@ rework_case '記録の行がない' false L agent '見直しを待つ'
 rework_case 'リーダー以外の役の行' false qa agent '手戻りの見直し: 続ける'
 rework_case 'リーダーと同じ ID のメンバーの行' false L member '手戻りの見直し: 続ける'
 rework_case '囲みの中の行' false L agent $'```\n手戻りの見直し: 続ける\n```'
-rework_case '閉じない囲みで読めない本文の行' false L agent $'手戻りの見直し: 続ける\n```'
-rework_case '制御文字で読めない本文の行' false L agent $'手戻りの見直し: 続ける\n\033'
+rework_case '閉じない囲みの前の行は数える' true L agent $'手戻りの見直し: 続ける\n```'
+rework_case '制御文字の行の前の行は数える' true L agent $'手戻りの見直し: 続ける\n\033'
 reset
 agent x L '手戻りの見直し: 続ける'
 squad_cli_control analyze "$(<"$file")" '[]' '["P"]' | jq -e '.rework_reviewed == false' >/dev/null
@@ -244,7 +244,8 @@ agent saved qa $'/note\n診断の結果\n返事の回: 未定（読めない依�
 agent saved-unreadable qa $'/note\n```\n診断の結果\n返事の回: 未定（読めない依頼 r1）'
 agent nomination cr $'/note\n読めない制御記録の知らせ: r1 squad'
 agent notice cr $'[@squad](mention://squad/squad) 返事がそろいました。\n読めない制御記録: r1 2 行目: 行頭の空白\n保存した結果: saved'
-state | jq -e '.id == "r1" and .returned == [] and .ready_ids == [] and .ready == false' >/dev/null
+# 囲みの中にしか結果がないコメントは、数える結果ではなく、ふつうのコメントである（返事の組を結果に絞るのは、status を切り替えるフェーズ）。
+state | jq -e '.id == "r1" and .returned == ["qa"] and .ready_ids == [] and .ready == false' >/dev/null
 agent regular qa $'/note\n読めない制御記録: 調べた行\n読めない制御記録の知らせ: r1 squad\n返事の回: r1'
 agent regular-notice L '返事がそろいました。'
 state | jq -e '.returned == ["qa"] and .ready_ids == ["regular-notice"] and .ready == true' >/dev/null
@@ -259,32 +260,36 @@ echo 'PASS state: 囲みの中の例は、回に付けずに保存した結果�
 
 base
 agent record L $'/note\r\n修正の依頼: 直す\r> 前の回: r1'
-agent z-round qa $'返事を待つ役: '"$(mention qa)"$'\n  字下げ'
-agent a-round L $'返事を待つ役: '"$(mention qa)"$'\n前の回: r1\n<div>'
+agent quoted-round L $'> 返事を待つ役: '"$(mention qa)"
 agent other-record L '> 前の回: 別の回'
 add human H member '> 返事を待つ役: qa'
 agent result qa $'返事の回: r1\n> 返事を待つ役: qa'
-# 時刻が同じ 2 件を ID の逆順で渡し、回と記録の両方の条件に当たる候補も 1 件にする。
-jq '.[4].created_at = .[3].created_at' "$file" >"$file.new"
+# 時刻が同じ 2 件を ID の逆順で渡し、時刻と ID の順で出ることを見る。
+jq '.[3].created_at = .[2].created_at' "$file" >"$file.new"
 mv "$file.new" "$file"
 state | jq -e '
-	.id == "r1"
-	and .blocked == "制御記録を読めない（record: 3 行目: 引用）"
-	and .unreadable == [
+	.id == "r1" and has("blocked") == false and has("unreadable") == false
+	and .uncounted == [
+		{id: "quoted-round", line: 1, reason: "引用", kind: "round"},
 		{id: "record", line: 3, reason: "引用", kind: "record"},
-		{id: "a-round", line: 3, reason: "HTML", kind: "round"},
-		{id: "z-round", line: 2, reason: "行頭の空白", kind: "round"}
+		{id: "other-record", line: 1, reason: "引用", kind: "info"},
+		{id: "human", line: 1, reason: "引用", kind: "info"},
+		{id: "result", line: 2, reason: "引用", kind: "info"}
 	]' >/dev/null
-echo 'PASS state: 候補を重ねず時刻と ID の順で返し、先頭の候補を blocked に使う'
+echo 'PASS state: 数えない行を、時刻と ID の順に、判定に関わるかの種類（round・record・info）をつけて返し、止まらない'
+
+# 数える最新の回に、数えない行が 1 つあっても、回は読む（数えない行は理由つきで返すだけ）。
+base
+agent a-round L $'返事を待つ役: '"$(mention qa)"$'\n前の回: r1\n<div>'
+state | jq -e '.id == "a-round" and has("blocked") == false and .uncounted == []' >/dev/null
+echo 'PASS state: 回の中の数えない行が固定の行の頭を持たなければ、回を読み、数えない行を返さない'
 
 reset
 agent record qa $'/note\n> 返事の待ち: 次の依頼を決めます'
-state | jq -e '
-	.id == null and .blocked == "制御記録を読めない（record: 2 行目: 引用）"
-	and .unreadable == [{id: "record", line: 2, reason: "引用", kind: "record"}]' >/dev/null
+state | jq -e '.id == null and has("blocked") == false and .uncounted == [{id: "record", line: 2, reason: "引用", kind: "info"}]' >/dev/null
 agent round L $'/note\n> 返事を待つ役: '"$(mention qa)"
-state | jq -e '.id == null and [.unreadable[].kind] == ["record", "round"]' >/dev/null
-echo 'PASS state: 認める回がなくても読めない候補を返す'
+state | jq -e '.id == null and [.uncounted[].kind] == ["info", "round"]' >/dev/null
+echo 'PASS state: 認める回がなくても、数えない行を返す'
 
 # 2 つのスクワッドを用意し、囲みの中の行が正しい宛先より先に出ても、そちらへたどらないことを見る。
 (
@@ -305,13 +310,16 @@ echo 'PASS state: 認める回がなくても読めない候補を返す'
 		out=$(squad_cli_squad_for_round "$(<"$file")" "$id" 2>"$test_dir/squad-error") || status=$?
 		[[ $status == 2 && -z $out && $(<"$test_dir/squad-error") == '知らせるスクワッドを決められません:'* ]]
 	done
+	# 引用に続く行は引用の続きで数えない。たどった先に数える `前の回:` がなければ、止まらずに決められないと返す。
 	agent unreadable qa $'返事を待つ役: '"$(mention qa)"$'\n> 引用\n前の回: other'
 	agent through-unreadable qa '前の回: unreadable'
-	status=0
-	out=$(squad_cli_squad_for_round "$(<"$file")" through-unreadable 2>"$test_dir/squad-error") || status=$?
-	[[ $status == 3 && $out == '制御記録を読めない（unreadable: 2 行目: 引用）' && ! -s $test_dir/squad-error ]]
+	for id in unreadable through-unreadable; do
+		status=0
+		out=$(squad_cli_squad_for_round "$(<"$file")" "$id" 2>"$test_dir/squad-error") || status=$?
+		[[ $status == 2 && -z $out && $(<"$test_dir/squad-error") == '知らせるスクワッドを決められません:'* ]]
+	done
 )
-echo 'PASS squad: 読める本文の囲みの外の列 0 にある前の回だけをたどる'
+echo 'PASS squad: 数える行の列 0 にある前の回だけをたどり、数えない前の回は、止まらずに決められないと返す'
 
 # ---- 最終レビューの回と結果を認める条件。
 final_body() { # 作者の追加行ではなく、本文の既定。引数で行を差し替える
@@ -359,24 +367,29 @@ for case in fence result nonleader unknown-round; do
 	esac
 	[[ $(merged "$sha") == no ]] || { echo "マージの依頼と読んだ: $case" >&2; exit 1; }
 done
-# 引用の本文は読めない候補になり、マージの依頼を読めたとも読めなかったとも言わず、止める。
+# 引用の本文は数えない行で、依頼済みと読まない。止めない。
 base
 agent m L $'> マージの依頼: '"$sha"$'\n> 前の回: r1'
-[[ $(merged "$sha") == "blocked "* ]] || { echo "引用のマージの依頼で止めない: $(merged "$sha")" >&2; exit 1; }
+[[ $(merged "$sha") == no ]] || { echo "引用のマージの依頼を読んだ: $(merged "$sha")" >&2; exit 1; }
 base
 agent m qa "マージの依頼: $sha"$'\n前の回: r1'
 [[ $(merged "$sha") == yes ]] || { echo "決める実行の役のマージの依頼を読まない" >&2; exit 1; }
-echo 'PASS merge_requested: 囲み・結果・ほかの役・存在しない回の依頼は読まず、引用は読めない候補として止め、決める実行の役の制御記録は読む'
-# 読める依頼と、同じ head の読めない候補が同時にあるときは、順序と作者によらず、読めない候補を優先して理由で止める（依頼済みと読まない）。
+echo 'PASS merge_requested: 囲み・結果・ほかの役・存在しない回・引用の依頼は読まず、止まらず、決める実行の役の制御記録は読む'
+# 数える依頼と、同じ head の数えない行が同時にあっても、順序と作者によらず、数える依頼を読む。数えない行だけでは読まない。
 for order in before after; do
 	for unread in $'> マージの依頼: SHA' $'  マージの依頼: SHA' $'マージの依頼: SHA\n<div>' $'マージの依頼: SHA\n```\n閉じない'; do
 		base
 		body=${unread//SHA/$sha}
 		if [[ $order == before ]]; then agent bad L "$body"; agent m1 L "マージの依頼: $sha"; else agent m1 L "マージの依頼: $sha"; agent bad L "$body"; fi
-		[[ $(merged "$sha") == "blocked 制御記録を読めない（bad: "* ]] || { echo "読める依頼と読めない候補が同時にあるのに止めない（${order}）: $(merged "$sha")" >&2; exit 1; }
+		[[ $(merged "$sha") == yes ]] || { echo "数える依頼があるのに読まない（${order}）: $(merged "$sha")" >&2; exit 1; }
 	done
 done
-echo 'PASS merge_requested: 読める依頼と同じ head の読めない候補が同時にあるときは、順序によらず、読めない候補を優先して止める'
+for unread in $'> マージの依頼: SHA' $'  マージの依頼: SHA' $'```\nマージの依頼: SHA'; do
+	base
+	agent bad L "${unread//SHA/$sha}"
+	[[ $(merged "$sha") == no ]] || { echo "数えない行だけで依頼済みと読んだ: $(merged "$sha")" >&2; exit 1; }
+done
+echo 'PASS merge_requested: 数える依頼があれば、同じ head の数えない行があっても順序によらず読み、数えない行だけでは読まない'
 
 # ---- 読めない候補の名乗りと知らせ（notice）。引用・字下げ・囲みの中の行は、名乗りにも知らせにも読まない。
 # 候補 c（回より後のコメント）、役 qa の結果 s1（候補より後）、名乗りと知らせは、結果のあとに同じ作者が書く。

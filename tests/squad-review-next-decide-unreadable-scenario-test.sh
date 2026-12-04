@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unreadable-scenario-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# squad-review-next decide が、読めない候補をどの場面で止め、どの場面で候補にしないかを確認する。
-# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。
+# squad-review-next decide が、数えない行を含むコメントがあっても、どの場面でも止まらず、数える行だけで次の依頼を決めるかを確認する。
+# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。数えない行を標準エラーに出す動きと、decide が書く依頼の件数は、decide を切り替えるフェーズで確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
@@ -10,6 +10,10 @@ final_ok() { # 最終レビューまで済んだ状態にする。回は final-1
 	ok_round
 	final_round final-1 "$sha" round-1
 	result final-1 claude-principal ✅ "$sha" なし
+}
+not_stopped() { # 止めず、理由つきの終了 3 にしない
+	expect_status 0
+	[[ $(<"$test_dir/out") != *'制御記録を読めない'* && $(<"$test_dir/out") != *'書く本文を読めない'* ]] || fail "止めている: $(<"$test_dir/out")"
 }
 wrote_once() { # 次の依頼を 1 回だけ書いた
 	expect_status 0
@@ -48,7 +52,7 @@ for body in $'> 前の回: round-1' $'  前の回: round-1' $'<div>\n前の回: 
 done
 echo 'PASS review-next-decide: メンバーのコメントと役の結果（返事の回: あり）の読めない書き方は、候補にせず、次の依頼を 1 回だけ書く'
 
-# 表 2 の行 4: 前の回: でたどる途中の回のコメントが読めない。何も書かず、理由つきで終了 3。
+# 表 2 の行 4: 前の回: でたどる途中の回のコメントに引用の行がある。固定の行の頭を持たない引用の行は数えない行の一覧にも入らず、止まらない。
 reset
 base_round
 jq 'map(if .id == "round-1" then .content += "\n> 引用の行" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
@@ -59,7 +63,7 @@ add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つ役: $(menti
 result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 run round-2
-expect_leader '制御記録を読めない（round-1: 5 行目: 引用）'
+not_stopped
 
 reset
 base_round
@@ -67,31 +71,31 @@ add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
 add round-2 qa $'返事を待つ役: '"$(mentions qa)"$'\n> 引用の行\n前の回: round-1'
 add round-3 qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mentions qa)"$'\n前の回: round-2'
 run round-3
-expect_leader '制御記録を読めない（round-2: 2 行目: 引用）'
-echo 'PASS review-next-decide: 前の回: でたどる途中の回のコメントが読めなければ、何も書かず理由つきで終了 3 になる'
+# 引用の行の次の前の回: は、引用の続きとして数えない。回からリーダーの回をたどれず、今のとおり何も書かず失敗する（数えない行を標準エラーに出す動きは decide を切り替えるフェーズで確認する）。
+expect_failure 'スクワッドを決められない'
+echo 'PASS review-next-decide: 前の回: でたどる途中の回のコメントの引用の行は止めず、引用の続きの前の回: は数えないのでたどれず失敗する'
 
-# 表 2 の行 5: 同じコミットで見直しの種類: 最終レビューを含む読めない候補がある。最終レビューもマージも頼まず、理由つきで終了 3。
+# 表 2 の行 5: 同じコミットで見直しの種類: 最終レビューを引用した行がある。数えない行なので最終レビューの依頼とは読まず、止まらない。
 reset
 ok_round
 add final-quote orchestrator $'> 見直しの種類: 最終レビュー\n> 確認するコミット: '"$sha"
 run round-1
-expect_leader '制御記録を読めない（final-quote: 1 行目: 引用）'
+not_stopped
 reset
 final_ok
 add final-quote orchestrator $'> 見直しの種類: 最終レビュー\n> 確認するコミット: '"$sha"
 run final-1
-expect_leader '制御記録を読めない（final-quote: 1 行目: 引用）'
-expect_no_calls pr-watch-calls
-echo 'PASS review-next-decide: 同じコミットの最終レビューを含む読めない候補があれば、最終レビューもマージも頼まず理由つきで終了 3 になる'
+not_stopped
+echo 'PASS review-next-decide: 同じコミットの最終レビューを引用した行があっても、止まらない'
 
-# 表 2 の行 6: 写す紐付けの失敗: の段落に、字下げの行か < で始まる行がある。何も書かず、書く本文を読めない理由で終了 3。
+# 表 2 の行 6: 写す紐付けの失敗: の段落に、字下げの行か < で始まる行がある。固定の行の頭を持たない行なので、書く本文は書ける。
 for case_ in 'indent:行頭の空白:  字下げした行' 'html:HTML:<b>タグの行'; do
-	IFS=: read -r _ reason line <<<"$case_"
+	IFS=: read -r _ _ line <<<"$case_"
 	reset
 	final_ok
 	printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	jq --arg line "$line" 'map(if .id == "pr-made" then .content = "PR を作りました https://github.com/demo/project/pull/7\n\n紐付けの失敗: PR をタスクに紐付けられなかった。\n" + $line else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
 	run final-1
-	expect_leader "書く本文を読めない（${reason}）"
+	not_stopped
 done
-echo 'PASS review-next-decide: 写す紐付けの失敗: の段落の字下げの行と < の行は、何も書かず、書く本文を読めない理由で終了 3 になる'
+echo 'PASS review-next-decide: 写す紐付けの失敗: の段落の字下げの行と < の行があっても、止まらず書く'

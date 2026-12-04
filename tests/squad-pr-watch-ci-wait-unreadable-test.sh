@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-pr-watch-ci-wait-unreadable-test.sh で実行する。
-# squad-pr-watch ci-wait が、読める依頼と読めない候補が同じ head に同時にあるとき、読めない候補を優先することを確認する。
-# 設計は docs/review-next-step.md の「候補と読めないときの扱い」の表と、「本文の読み方のテスト」の表 2 の ci-wait の行。
-# 依頼済みと読まず、マージの依頼も書かず、待ちの規則と metadata を残したまま、理由を標準エラーに出して終了 1 になる。
+# squad-pr-watch ci-wait が、数える依頼と数えない候補が同じ head に同時にあるとき、数える依頼を読んで依頼済みと読むことを確認する。
+# 設計は docs/comment-line-reading.md の「読み方の表」と「着手した制御記録」。数えない候補は、順序と作者によらず、依頼済みの判定を止めない。
+# 数えない行を標準エラーに出す動きは、ci-wait を切り替えるフェーズで確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-ci-wait-lib.sh"
 
-# 読める依頼（リーダーが書いた `マージの依頼: <head>`）に、同じ head を含む 2 つ目のコメント merge-2 を足す。
-# order は、読めない候補が読める依頼の前（before）か後（after）か。
+# 数える依頼（リーダーが書いた `マージの依頼: <head>`）に、同じ head を含む 2 つ目のコメント merge-2 を足す。
+# order は、数えない候補が数える依頼の前（before）か後（after）か。
 with_second() { # 本文の JSON 文字列 作者 前後
 	local json=$1 author=$2 order=$3
 	requested_chain_json orchestrator agent 2026-01-01T00:02:00Z "$(jq -nc --arg head "$head" '"マージの依頼: " + $head')"
@@ -20,7 +20,7 @@ with_second() { # 本文の JSON 文字列 作者 前後
 	mv "$test_dir/updated.json" "$test_dir/comments.json"
 }
 
-# 読める依頼だけなら、依頼済みと読む。比べる基準になる。
+# 数える依頼だけなら、依頼済みと読む。比べる基準になる。
 wait_fixture
 old_wait
 requested_chain_json orchestrator agent 2026-01-01T00:02:00Z "$(jq -nc --arg head "$head" '"マージの依頼: " + $head')"
@@ -33,7 +33,7 @@ for author in orchestrator principal; do
 			wait_fixture
 			old_wait
 			with_second "$(jq -nc --arg body "$body" --arg head "$head" '$body | gsub("{H}"; $head) | gsub("\\\\n"; "\n")')" "$author" "$order"
-			wait_blocked "制御記録を読めない（merge-2: $number 行目: ${reason}）" || { printf '（%s・%s・%s）の確認で失敗\n' "$author" "$order" "$reason" >&2; exit 1; }
+			{ wait_output "CI $head: マージを依頼済み" && assert_cleared; } || { printf '（%s・%s・%s・%s 行目）の確認で失敗\n' "$author" "$order" "$reason" "$number" >&2; exit 1; }
 		done <<'ROWS'
 1	引用	> マージの依頼: {H}
 1	行頭の空白	  マージの依頼: {H}
@@ -42,4 +42,4 @@ for author in orchestrator principal; do
 ROWS
 	done
 done
-echo 'PASS ci-wait: 読める依頼と読めない候補が同じ head にあるとき、依頼済みと読まず、何も書かず規則と記録を残して終了 1 で止まる'
+echo 'PASS ci-wait: 数える依頼と数えない候補が同じ head にあるとき、順序と作者によらず、数える依頼で依頼済みと読む'

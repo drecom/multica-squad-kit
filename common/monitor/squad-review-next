@@ -1074,17 +1074,13 @@ def fail(message):
 
 if previous:
     info = parsed.get(previous)
-    if info is None or info["reason"]:
+    if info is None:
         fail("前の回の列挙の行を読めない")
     lines = [line for line in info["placed"] if line.startswith("列挙を頼む部品:")]
     review_rounds = [line for line in info["placed"] if line.startswith("レビューの回:")]
     if form != "final" and review_rounds in (["レビューの回: 初回"], ["レビューの回: 再確認"]):
         lines = review_rounds + lines
 else:
-    for key in sequence:
-        info = parsed[key]
-        if info["reason"] and any(mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")):
-            fail("コメントの本文を読めない: " + key + "（" + info["reason"] + "）")
     fixes = [
         i for i, key in enumerate(sequence)
         if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])

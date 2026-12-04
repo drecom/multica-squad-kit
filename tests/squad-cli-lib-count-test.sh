@@ -440,3 +440,34 @@ for body in [
 print("PASS count: どんな本文でも例外を出さず、読み方は 12 通りまでで、長い本文でも終わる")
 PY
 )"
+
+# 13-2: 見張りの 3 つの実行ファイルが、コメントの行の頭として比べる文字列は、すべて固定の行の頭の一覧に入っている。
+# 実行ファイルの `field(…, "X:")`・`has_line(…, "X:")`・`startswith("X:")` の引数を拾い、`道:`・`未実行:`・`マージの前の CI の待ち:`・`確認したコミット:` などは必ず含める。
+# 一覧にない頭は、数える行として読まれず、読み手が黙って落とす。
+python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$(cat <<'PY'
+import re, sys
+
+root = sys.argv[1]
+scripts = ("squad-review-next", "squad-review-wait", "squad-pr-watch")
+call = re.compile(r'(?:field|has_line|startswith)\(([^()]*)\)')
+literal = re.compile(r'["\']([^"\'\s:$\\{}<>/]+:)')
+# コメントの行の頭ではない比べ方。理由を添える。
+excluded = {
+    "役:": "squad-review-pick の出力の行で、コメントではない",
+    "区切り:": "squad-run-cut の記録の行で、本文の読み方を通らない",
+}
+found = {}
+for name in scripts:
+    text = open(f"{root}/common/monitor/{name}", encoding="utf-8").read()
+    for found_call in call.finditer(text):
+        for head in literal.findall(found_call.group(1)):
+            found.setdefault(head, set()).add(name)
+required = {"道:", "未実行:", "マージの前の CI の待ち:", "確認したコミット:", "確認するコミット:", "修正の依頼:", "マージの依頼:", "返事の回:", "返事の待ち:"}
+missing = sorted(h for h in (set(found) | required) if h not in excluded and h not in FIXED_LINE_HEADS)
+assert not missing, f"固定の行の頭の一覧にない: {missing}（見つけた場所: { {h: sorted(found.get(h, [])) for h in missing} }）"
+assert len(found) >= 8, f"比べる頭を拾えていない: {sorted(found)}"
+for head in FIXED_LINE_HEADS:
+    assert head.endswith(":") and head == head.strip(), head
+print(f"PASS count: 3 つの実行ファイルが比べる行の頭 {len(found)} 個と必須の頭が、固定の行の頭の一覧に入っている")
+PY
+)" "$root"
