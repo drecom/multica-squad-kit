@@ -229,7 +229,7 @@ prepare_project() (
 		progress=$((progress+1))
 		ui_phase_active || printf 'エージェントの設定 %s/%s: %s\n' "$progress" "$agent_total" "$name" >&2
 	done
-	# 役の custom_env と引数を書き終えてから、共有の settings.json のフックを書く（docs/agent-guards.md の「更新の順序」）。
+	# 役の custom_env と引数を書き終えてから、共有の settings.json のフックを書く。
 	if uses_runtime claude; then host_claude_settings write; fi
 	ui_phase_done_counted "$agent_total"
 	progress=0
@@ -266,7 +266,7 @@ prepare_project() (
 	[[ $(jq length <<<"$setup_issue_failures") == 0 ]]
 )
 
-# 完了の表示（docs/screens.md の「完了の表示」）。標準出力に、すべての項目をマークで並べる。
+# 完了の表示。標準出力に、すべての項目をマークで並べる。
 # 件数は実際に成功した create だけで、再実行の既存利用は数えない。行のない塊は、前の空行ごと出さない。
 project_completion() {
 	local summary=${workspace_name:-$workspace_id} command

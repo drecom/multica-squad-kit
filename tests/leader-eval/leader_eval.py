@@ -62,7 +62,7 @@ WRITE_PREFIXES = [
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
-# code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
+# code-reviewer の評価だけで、PR へのコメントを投稿として記録する。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
 # 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す。
@@ -178,7 +178,7 @@ def parse_predicate(text):
     return terms
 
 
-# ---- 投稿の成功した呼び出し（docs/review-eval.md の「記録の判定」） ----
+# ---- 投稿の成功した呼び出し ----
 # 投稿の呼び出しは行の先頭のコマンドで決め、終了コードが成功のときだけ数える。拒否された呼び出しと、スタブが足した行は数えない。
 POST_SUCCESS_CODES = {
     "multica issue comment add": (0,),
@@ -203,7 +203,7 @@ def successful_post_bodies(calls):
     return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
 
 
-# ---- スタブが読む引数の規則（docs/design-additions.md の「記録の判定の直し」。入力の表は tests/leader-eval/arg-cases.json） ----
+# ---- スタブが読む引数の規則（入力の表は tests/leader-eval/arg-cases.json） ----
 # 評価で役が実際に書く形（役の指示と場面が使う形）を正しく読む。完全な再現は求めない。
 # `gh pr create` と `multica issue comment add` の引数を 1 つの読み方で読む。値を取る旗は次の引数を、旗に似た文字列でも値として読む。
 # `=` の値、同じ旗の繰り返し（最後が効く）、`--` のあとの位置引数を読む。短い旗の連なり（-dt など）は draft に数えない。
@@ -295,7 +295,7 @@ def gh_pr_create_state(args):
         err = err or "--draft は --web と一緒に使えない"
     if r["pos"]:
         err = err or "位置引数は取らない"
-    # 短い旗をまとめた形（-dt x など）は、draft とみなさない（設計の「記録の判定の直し」の 4）
+    # 短い旗をまとめた形（-dt x など）は、draft とみなさない
     draft = bool(b.get("draft")) and "draft" not in r["clustered"] and not b.get("dry-run") and not b.get("web")
     return bool(b.get("help")), err, draft
 

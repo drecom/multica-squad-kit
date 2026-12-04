@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-body-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# squad-review-next decide が、設計（docs/review-next-step.md）の「本文の読み方のテスト」の表 1 のうち、代表の 10 行（tests/review-body-table.tsv の 4 列目が `代表` の行）を、共通の部品と同じ結果で読むかを確認する。全 61 行の読み方は tests/squad-cli-lib-body-table-test.sh が守る（docs/test-trim.md）。
+# squad-review-next decide が、本文の読み方の表 1 のうち、代表の 10 行（tests/review-body-table.tsv の 4 列目が `代表` の行）を、共通の部品と同じ結果で読むかを確認する。全 61 行の読み方は tests/squad-cli-lib-body-table-test.sh が守る。
 # 入力は、回 round-1 のあとにリーダーが書いたコメント 1 件。読める制御記録なら書き済み、読めて制御記録でないなら次の依頼を 1 回書き、読めないなら何も書かずに理由つきで終了 3 になる。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"

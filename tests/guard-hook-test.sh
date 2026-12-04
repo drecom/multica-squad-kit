@@ -2,7 +2,7 @@
 # ZIP のルートで bash tests/guard-hook-test.sh を実行する。
 # PreToolUse のフックを確認する。
 # 前半は、Bash とシェルの入力を 1 つずつのコマンドに分ける部品（common/guard/shell_split.py）を、
-# 設計の docs/agent-guards.md「Bash とシェルの入力は、次の順に読む」の 1〜6 の順に確認する。
+# Bash とシェルの入力を、読む順の 1〜6 の順に確認する。
 # 次に、PreToolUse のスクリプト（common/guard/pre-tool-use）が、照合の例と分離の例を、Claude と Codex の入力の形で同じに判定することを確認する。
 # 最後に、Stop のスクリプト（common/guard/stop）が、仮の multica で、コメントの有無・CLI の失敗・残る処理・連続の上限を判定することを確認する。
 set -euo pipefail
@@ -324,7 +324,7 @@ expect_command() {
 
 expect_command pass 'rg -n GH_CONFIG_DIR common/guard/gh'
 expect_command pass 'grep -rn -- --no-verify docs tests'
-expect_verdict pass 'Edit: docs への書き込み' "$(json_file_tool Edit file_path "$work/docs/agent-guards.md")"
+expect_verdict pass 'Edit: docs への書き込み' "$(json_file_tool Edit file_path "$work/docs/sample.md")"
 expect_command pass 'bash tests/run.sh tests/gh-test.sh'
 
 expect_command stop 'GH_CONFIG_DIR=/tmp/x gh pr create'

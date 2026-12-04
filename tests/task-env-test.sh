@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# squad-task-id と task_env.py の、実行の ID の読み方を確認する。設計は docs/task-env-file.md。実際のタスクには触れない。
+# squad-task-id と task_env.py の、実行の ID の読み方を確認する。実際のタスクには触れない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

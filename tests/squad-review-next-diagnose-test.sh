@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-diagnose-test.sh で実行する。
-# squad-review-next diagnose が、設計（docs/review-next-step.md）の「診断の依頼」「見直しと重ねる依頼」「diagnose の動き」どおりに、
+# squad-review-next diagnose が、診断の依頼の形どおりに、
 # 診断の依頼を値から組んで書き、待つ仕組み（status・report・decide）が回と読むことを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

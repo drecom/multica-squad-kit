@@ -12,7 +12,6 @@
   failed    hooks/list を読めなかった（詳細に理由の分類。Codex の出力は写さない）
   missing   一覧にキットのフックがない（詳細に足りないフック）。source が sessionFlags で、コマンドと matcher が合う項目だけを、役のフックとして読む
   ambiguous 役のフックに当たる項目が 2 つ以上ある（詳細に対象のフック）。どれが効くか判定できないので止める
-設計は docs/agent-guards.md の「フックの信頼」が決める。
 """
 import json
 import os

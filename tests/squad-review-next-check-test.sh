@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-check-test.sh で実行する。
-# squad-review-next check が、設計（docs/review-next-step.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
+# squad-review-next check が、手で書く依頼の確認の表どおりに、投稿の前の本文を読むかを確認する。
 # 回の行に誤りがある本文、読む範囲の行が合わない本文、引数とファイルと名簿の誤り、check を通った本文を回として読む status と report を見る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

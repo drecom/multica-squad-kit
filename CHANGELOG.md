@@ -2,7 +2,8 @@
 
 次のバージョンで変わること。
 
-- 新しく作った Dependabot の確認タスクに作業先を記録する。作業先を書けなかったときは、タスクを残したまま終了コード 1 で終える。[設計と失敗時の扱い](docs/pr-link-no-repository.md)
+- タスクごとの設計の置き場所は、`docs/` ではなく PR の本文の `## 設計` になる。導入先の `AGENTS.md` の「設計の入口」が、タスクごとの設計を書く場所として `docs/` を指していれば、その説明を消し、システムの設計の正本だけを書く。
+- 新しく作った Dependabot の確認タスクに作業先を記録する。作業先を書けなかったときは、タスクを残したまま終了コード 1 で終える。[設計と失敗時の扱い](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/pr-link-no-repository.md)
 
 ## v1.4.0
 
@@ -19,7 +20,7 @@ v1.3.0 に更新するときは、次の順でセットアップを流し直す�
 1. 拡張を使うプロジェクトは、拡張の `kit-version` を `v1.3.0` にする
 2. Claude を使う導入先は、Claude Code を 2.1.322 以上にする
 3. 流す端末とデーモンを起動する端末から、`GH_TOKEN` などの GitHub のトークンの変数を外す
-4. 役に自分で付けた引数と変数のうち、流し直しで外れるものの値だけを、`multica agent get` と `multica agent env get` で読んで控える。外れるものは、[docs/agent-quality.md の互換性と影響を受ける利用者](docs/agent-quality.md#互換性と影響を受ける利用者)にある
+4. 役に自分で付けた引数と変数のうち、流し直しで外れるものの値だけを、`multica agent get` と `multica agent env get` で読んで控える。外れるものは、[docs/agent-quality.md の互換性と影響を受ける利用者](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/agent-quality.md#互換性と影響を受ける利用者)にある
 5. 動いているタスクがないときに、同じホストのすべてのプロジェクトを v1.3.0 で流し直す
 
 変わることは次のとおり。
@@ -34,7 +35,7 @@ v1.3.0 に更新するときは、次の順でセットアップを流し直す�
 
 `SQUAD_KIT_STATE_DIR` のパスの最後の部分がシンボリックリンクだと、止まった理由は記録されない。直し方は、[手数の上限と止まった理由の記録](manual.md#手数の上限と止まった理由の記録)にある。
 
-流し直す前から読めない制御記録が残るタスクでは、流し直しのあとの最初の返事で 1 回だけ知らせ直す。条件は、[docs/review-next-step.md の互換性と影響を受ける利用者](docs/review-next-step.md#互換性と影響を受ける利用者)にある。
+流し直す前から読めない制御記録が残るタスクでは、流し直しのあとの最初の返事で 1 回だけ知らせ直す。条件は、[docs/review-next-step.md の互換性と影響を受ける利用者](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/review-next-step.md#互換性と影響を受ける利用者)にある。
 
 見張りが状態を保存できなかったときは、実行の記録が示した ID のタスクだけを閉じる。閉じてよいタスクは、[ログインの見張りのタスク](manual.md#ログインの見張りのタスク)にある。
 
@@ -42,7 +43,7 @@ v1.3.0 に更新するときは、次の順でセットアップを流し直す�
 
 同じホストで古いバージョンを流すと、役の `gh` が未認証になり、Codex の役のフックが飛ばされる。入れ替わるものは、[ガードと古いバージョンの混在](manual.md#ガードと古いバージョンの混在)と[手数の上限とログインの見張りと古いバージョンの混在](manual.md#手数の上限とログインの見張りと古いバージョンの混在)にある。
 
-前のバージョンに戻すときは、先に `kit-version` を戻す先にそろえてから流し直し、残るものを手で消す。手順は、[ガードの戻し方](manual.md#ガードの戻し方)と[手数の上限とログインの見張りの戻し方](manual.md#手数の上限とログインの見張りの戻し方)、[docs/agent-quality.md の戻し方](docs/agent-quality.md#戻し方)にある。
+前のバージョンに戻すときは、先に `kit-version` を戻す先にそろえてから流し直し、残るものを手で消す。手順は、[ガードの戻し方](manual.md#ガードの戻し方)と[手数の上限とログインの見張りの戻し方](manual.md#手数の上限とログインの見張りの戻し方)、[docs/agent-quality.md の戻し方](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/agent-quality.md#戻し方)にある。
 
 ## v1.2.1
 
@@ -79,7 +80,7 @@ v1.2.0 に更新するときは、次の順でセットアップを流し直す�
 
 流し直しが、新しく止まる場合がある。表示と直し方は、[設定のために新しく止まる場合](manual.md#設定のために新しく止まる場合)にある。
 
-デフォルトブランチの名前によっては、2 つの定期の処理が毎週止まる。条件と直し方は、[docs/default-branch.md の互換性と影響を受ける利用者](docs/default-branch.md#互換性と影響を受ける利用者)にある。
+デフォルトブランチの名前によっては、2 つの定期の処理が毎週止まる。条件と直し方は、[docs/default-branch.md の互換性と影響を受ける利用者](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/default-branch.md#互換性と影響を受ける利用者)にある。
 
 新しい `squad-preflight` だけが届いたホストでは、役が GitHub への書き込みの前に止まる。直し方は、[止まったときに見ること](manual.md#止まったときに見ること)にある。
 
@@ -87,7 +88,7 @@ Claude を使う導入先では、`settings.json` のキットのキーに人が
 
 同じホストで古いバージョンを流すと、`config.toml` の 2 つのキーが消える。入れ替わるものは、[同じバージョンにそろえる](manual.md#同じバージョンにそろえる)にある。
 
-前のバージョンに戻すときは、先に拡張の `kit-version` を戻す先にそろえ、戻す先が受け付けない [`autopilot-targets.json`](docs/autopilot-targets.md#互換性) を外す。そのあと前のバージョンで流し直す手順は、[流し直したあとの戻し方](manual.md#流し直したあとの戻し方)にある。
+前のバージョンに戻すときは、先に拡張の `kit-version` を戻す先にそろえ、戻す先が受け付けない [`autopilot-targets.json`](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/autopilot-targets.md#互換性) を外す。そのあと前のバージョンで流し直す手順は、[流し直したあとの戻し方](manual.md#流し直したあとの戻し方)にある。
 
 ## v1.1.0
 

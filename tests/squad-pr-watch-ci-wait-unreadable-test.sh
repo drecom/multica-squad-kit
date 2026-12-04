@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-pr-watch-ci-wait-unreadable-test.sh で実行する。
 # squad-pr-watch ci-wait が、読める依頼と読めない候補が同じ head に同時にあるとき、読めない候補を優先することを確認する。
-# 設計は docs/review-next-step.md の「候補と読めないときの扱い」の表と、「本文の読み方のテスト」の表 2 の ci-wait の行。
 # 依頼済みと読まず、マージの依頼も書かず、待ちの規則と metadata を残したまま、理由を標準エラーに出して終了 1 になる。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

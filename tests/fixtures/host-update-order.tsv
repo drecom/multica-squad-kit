@@ -1,5 +1,5 @@
 # prepare_host（更新）が書くものと、止める確認の表。列は ID・Codex の設定の状態・止める条件・止めるときの表示の一部・止めたあとに残るものをタブで区切る。
-# 規則: docs/agent-guards.md の「更新の順序」の 1 のとおり、書き換える前に判定できる確認をすべて流す。
+# 規則: 書き換える前に、判定できる確認をすべて流す。
 # どれかが合わなければ、$agent_home の下のファイル（ガードのスクリプト・gh と pre-push・start-daemon・Codex の設定と信頼・共有の settings.json・監視のスクリプト）は 1 つも変わらない。
 # Codex の設定の状態: managed はマークのある設定、new はまだない設定、unmarked は人の設定（信頼なし）、unmarked-trusted は信頼の行を足した人の設定。
 # 止める条件: hooks:<モード> は tests/codex-hooks-stub.py のモード、env:<名前> は端末の認証の環境変数、gh-empty-file は空の gh の置き場のファイル、disable-all-hooks は共有の settings.json、

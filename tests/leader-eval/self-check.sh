@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
-# tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
+# tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す。
 # 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、
 # 要件を決める役（--role planner）の指示の作りと受け付けない指定、原本の場面の形。
 # 評価の結果の中身は確認しない。
@@ -543,7 +543,7 @@ sys.exit(0 if "squad-run-cut" in m.SHIMS else 1)
 PY
 echo "PASS leader-eval self-check: SHIMS に squad-run-cut がある"
 
-# 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
+# 記録の判定は、6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
@@ -598,7 +598,7 @@ assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
 PY
 echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
 
-# 記録の判定の直し（docs/design-additions.md の「記録の判定の直し」と「テスト」の表）。
+# 記録の判定の直し。
 # `succeeded-draft:` と `posted-to:` を、実物のスタブを通した記録で 9 つの入力ごとに確認する。終了コードのない記録だけは直接作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" "$eval_dir/designer-scenes" <<'PY' || fail "draft の PR の作成と投稿の宛先の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile

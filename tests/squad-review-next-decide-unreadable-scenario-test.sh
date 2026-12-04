@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unreadable-scenario-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide が、読めない候補をどの場面で止め、どの場面で候補にしないかを確認する。
-# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。
+# 本文の読み方そのものは squad-review-next-decide-body-*-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 

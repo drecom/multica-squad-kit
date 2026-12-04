@@ -2,7 +2,7 @@
 # multica-squad-kit-managed
 # セットアップが、実物の見本の VERSION の先頭行を埋める。
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
-# 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない（docs/review-next-step.md の「読む範囲の行」）。
+# 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない。
 # request・decide・diagnose・check が同じ定数を使う。QA を待つ依頼（修正・E2E だけ・レビューと E2E の併頼）には置かない。
 SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
@@ -2243,7 +2243,7 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
-# 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
+# 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う。
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
@@ -2360,7 +2360,7 @@ def fence_mark(text):
 
 
 def classify(line):
-    """囲みの外の行を、docs/review-next-step.md の「読める本文」の表で分ける。(読めない理由か None, 開いた囲みか None, 置き方を満たす行か)。"""
+    """囲みの外の行を分ける。(読めない理由か None, 開いた囲みか None, 置き方を満たす行か)。"""
     if line == "":
         return None, None, False
     if blank_start(line[0]):
@@ -2384,7 +2384,7 @@ def classify(line):
 
 
 def parse(content):
-    """本文を、docs/review-next-step.md の「読める本文」の順に読む。
+    """本文を読む。
     (置き方を満たす行 placed, 囲みや項目を問わない全部の行 every, 行に分ける前の本文 norm, (行番号, 読めない理由) か None) を返す。
     読めない本文の placed は空。every は、結果の行（返事の回:）の判定のために、読めなくても全部の行を入れる。"""
     norm = content.replace("\r\n", "\n").replace("\r", "\n")
@@ -2906,7 +2906,7 @@ elif mode == "scope":
         return kind
 
     # 依頼の `読む範囲:` の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。読むだけで、何も書かない。
-    # 4 つの確認を順に見て、最初に当たらなかったものの理由を出す。docs/review-next-step.md の「読む範囲の行に従うかの確認」。
+    # 4 つの確認を順に見て、最初に当たらなかったものの理由を出す。
     request, role = args
     ranges = data["ranges"]
     reason = None
@@ -2968,7 +2968,7 @@ elif mode == "state":
         emit({"blocked": held, "unreadable": problems})
 elif mode == "notice":
     # 読めない候補ごとの、知らせ済みか（notified）と、信頼できる名乗りの ID の列（claims。時刻と ID の順）と、その作成時刻（claim_ns）。
-    # args = [知らせるスクワッドの ID, 候補の ID...]。条件は docs/review-next-step.md の「入力と信頼の表」の知らせと名乗りの条件。
+    # args = [知らせるスクワッドの ID, 候補の ID...]。
     squad_id, wanted = args[0], args[1:]
     claim_line = re.compile(UNREADABLE_NOMINATION + r" (\S+) (\S+)")
     results = results_by_execution()

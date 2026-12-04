@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/release.sh の動きのうち、検証で止まるケース（docs/release.md の「確認すること」の 1 の gh のバージョン、ルートでないところに置いたコピー、2〜9）を確認する。9 は、配布物のそろった下書きと公開済みで 9 を省くことも含む。
+# scripts/release.sh の動きのうち、検証で止まるケースを確認する。9 は、配布物のそろった下書きと公開済みで 9 を省くことも含む。
 # 準備と補助は tests/release-test-lib.sh、承認・拒否とタグと Release が揃った状態からの続きは tests/release-test.sh、失敗と流し直しは tests/release-failure-test.sh にある。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

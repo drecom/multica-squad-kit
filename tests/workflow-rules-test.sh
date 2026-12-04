@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# docs/supply-chain.md のワークフローの決まりを、YAML のパーサを使わず行で読む。
+# ワークフローの決まり（CONTRIBUTING.md の「Actions の守りの検出を確認する」）を、YAML のパーサを使わず行で読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -91,7 +91,7 @@ def check(directory):
     require(sorted(needs) == sorted(name for name in job_names(lines) if name != 'checks-passed'),
             'checks-passed: needs がほかの全ジョブと違う')
     require("          RESULTS: ${{ join(needs.*.result, ' ') }}" in summary, 'checks-passed: 結果を受け取っていない')
-    # docs/ci-scope.md の「PR の CI の構成」: macOS と Ubuntu の仕事があり、どの仕事にも 15 分以下の時間の上限が 1 つある。450 秒の上限の延長と流し直しはない。
+    # PR の CI の構成: macOS と Ubuntu の仕事があり、どの仕事にも 15 分以下の時間の上限が 1 つある。450 秒の上限の延長と流し直しはない。
     text = '\n'.join(lines)
     scripts = section(lines, 'scripts:', 2)
     matrix = '\n'.join(section(section(scripts, 'strategy:', 4), 'matrix:', 6))

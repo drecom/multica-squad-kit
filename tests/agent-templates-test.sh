@@ -907,7 +907,7 @@ done
 echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
 # バグの再現のテスト: 実装の役 2 つの節が、見出し・置き場所・記録の行の形・同じバイト列を保ち、対象外の役に無い。節の説明の文は固定の文字列で確認しない。
-# 記録の行の頭 `再現のテスト:` は、docs/bug-repro-test.md の「働いた跡」の pattern `(?m)^- 再現のテスト:` が読む側である。
+# 記録の行の頭 `再現のテスト:` は、働いた跡の pattern `(?m)^- 再現のテスト:` が読む側である。
 repro_heading='## バグの再現のテスト'
 for role in claude-implementer codex-implementer; do
 	file=$root/common/agents/$role.md
@@ -1636,7 +1636,7 @@ absent -qF '監査の結果: <依存の名前>' "$test_dir/audit-pilot"
 echo 'PASS templates: 監査する役の指示と週次の指示に、4 つの結果と 2 つの行の形があり、行の形は役の指示だけに置く'
 
 # 読む側: Git が読む取得・手元の確認のコマンド、見張りに渡す --base、監査と Dependabot の結果の行。
-# 承認された docs/default-branch.md の取得失敗の分類と、停止時・空配列時の返答も確認する。
+# 取得失敗の分類と、停止時・空配列時の返答も確認する。
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
 	for role in security-reviewer dependabot-merger; do
@@ -1827,7 +1827,7 @@ grep -qF -- '指摘の一覧:' <<<"$manual_section"
 grep -qF -- '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの手順に、手で書くマージの依頼の 4 行の名前が行頭の形で 1 回ずつあり、指摘を要約の指摘の一覧から写すと書いてある'
 
-# 設計の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（docs/undecided.md の「働いた跡」: kind comment、pattern `マージの前に決めること:`、author_type agent）。
+# 設計の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（kind comment、pattern `マージの前に決めること:`、author_type agent）。
 undecided_skill="$root/common/skills/squad-handoff/references/pr.md"
 undecided_heading='### 設計の決まっていないこと'
 [[ $(grep -cxF -- "$undecided_heading" "$undecided_skill") == 1 ]]
