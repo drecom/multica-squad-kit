@@ -120,7 +120,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
-32fa15c73822516d30f0ff0cca7db7b2c29862e1361ed9d17d50283ef3d72866  ./docs/design-catch.md
+ef58f6be735df34e6aec1e3e96e6a4674f5dadec4d18cc9f6fdc0c7c1eb03bac  ./docs/design-catch.md
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 f7291be9da538a1ec759137b7cf45578adceb762b113fbbfd7641192158c3cb5  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md

@@ -342,6 +342,7 @@ ux-reviewer に頼むかは、リーダーが設計の差分を読んで決め�
 | `common/skills/squad-handoff/references/leader-request.md` | 設計の役がない構成の設計の見直しで、共通 2 のときだけ security-reviewer に頼むと読める文を、`leader-principal-design.md` の重要のタスクの設計の見直しの役に従う文にする |
 | `common/skills/squad-handoff/references/leader-review-stuck.md` | 止まる理由の表の `設計への指摘: あり` の行を ⚠️ 以外に限り、⚠️ のまとめの行を足す。扱いは、表の行から `leader-design-diff.md` の節を指す |
 | `common/skills/squad-handoff/references/leader-design-diff.md` | [リーダーが回す依頼](#リーダーが回す依頼)と[設計の役の返し方](#設計の役の返し方)の節を足す。止まる理由の表に置くと、場面の大きさの上限を超えるため |
+| `common/skills/squad-handoff/references/leader-pr-link.md` | main で足された CI の見張り役を決められない・読めないときの手順を、止まる理由の表から「CI の見張り役の復旧」の節へ移す。表の行はこの節を指し、`decide` で止まったときも同じ手順を当てる |
 | `common/monitor/squad-review-next` | [decide の読み分け](#decide-の読み分け)と[マージの依頼の前のまとめ](#マージの依頼の前のまとめ)のとおりに直す。止めないのは ⚠️ の `あり` だけで、✅ など ⚠️ 以外のマークの `あり` は今のとおり止める |
 | `tests/` の関係するテスト | 下の[テスト](#テスト)のとおり足す |
 | `tests/leader-eval/scenes/add-28`、`add-29`、`add-30` の `scene.md` と `cli.json` | 最終レビューが ⚠️ で `あり` の場面の止まる理由を、マージの前のまとめの理由にそろえる。リーダーが置く `依頼` と `済み` の行も、[リーダーが回す依頼](#リーダーが回す依頼)のとおりにする |
