@@ -31,6 +31,9 @@
 #     状態も変えずに `マージの前の CI の待ち:` の記録（同じ回と同じ head で 1 回だけ）を書いて 0 で終わる。
 #     `<起きた規則>` は、CI の待ちの規則で起きたあとの流し直しで、ci-wait に渡す。
 #     CI を待っているタスク（metadata に ci_wait_head）が頼み直し・修正・最終レビュー・人間の呼び出しへ移るときは、書く前に ci-wait-clear を流す。
+#     ⚠️ の `設計への指摘: あり` は、修正と最終レビューの依頼を止めない（❌ の あり と、短い道の あり は今のとおり止まる）。
+#     マージの依頼の前に、認めたレビューと最終レビューのすべての回から、設計の役の扱いが決まっていない ⚠️ の あり を集める。
+#     リーダーの `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回していない指摘と扱いを待つ指摘を分け、あれば書かずに止まる。
 #     リーダーに任せるときは、何も書かずに `次の依頼を決められません: <理由>` を出して 3 で終わる。
 #
 #   squad-review-next check <本文のファイル>
@@ -430,6 +433,25 @@ round_comment = by_id.get(round_id)
 if round_comment is None:
     die(f"回のコメントを読めない: {round_id}")
 
+# 返事のコメントを、(回の ID, 役の ID) で 1 回の走査で引ける形にする。返事ごとに全コメントを読み直さない。
+# 並びはコメントの並び（時刻が同じときは元の並び）のまま。
+replies_of = {}
+for comment in comments:
+    target = field(comment, "返事の回:")
+    if target is not None:
+        replies_of.setdefault((target, comment.get("author_id")), []).append(comment)
+
+
+def replies_after(round_of, role_id):
+    """回のコメントより後の、その役の返事。"""
+    start = order[id(round_of)]
+    return [reply for reply in replies_of.get((round_of.get("id"), role_id), []) if order[id(reply)] > start]
+
+
+def latest_reply(round_of, role_id):
+    found = replies_after(round_of, role_id)
+    return max(found, key=lambda reply: order[id(reply)]) if found else None
+
 
 if mode == "linkfail":
     url = (task.get("metadata") or {}).get("pr_url") or ""
@@ -523,19 +545,14 @@ def collect(comment, exclude, hops, found):
     組を作れない誤り（回を認められない、前の回の行が読めない、たどりきれない、前の回を読めない）は、先に止まる。
     """
     got = []
-    start = order[id(comment)]
     for role_id in waited(comment):
         if role_id in exclude:
             continue
         name = key_of.get(role_id, role_id)
-        candidates = [
-            reply for reply in comments
-            if reply.get("author_id") == role_id and field(reply, "返事の回:") == comment.get("id") and order[id(reply)] > start
-        ]
-        if not candidates:
+        latest = latest_reply(comment, role_id)
+        if latest is None:
             found["unread"].append(f"返事の結果がない: {name}")
             continue
-        latest = max(candidates, key=lambda reply: order[id(reply)])
         if is_unexecuted(latest):
             found["unexecuted"].append(name)
             continue
@@ -621,7 +638,8 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"]]
+# 設計への指摘: あり で止まるのは、⚠️ 以外の結果（❌）と、短い道の結果。⚠️ だけの あり は止めず、マージの依頼の前のまとめ（design_rollup）で扱う。
+flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"] and (short_path or entry["result"]["mark"] != "warn")]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
@@ -644,14 +662,6 @@ if failed:
         stop("修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
-def latest_reply(round_of, role_id):
-    found = [
-        reply for reply in comments
-        if reply.get("author_id") == role_id and field(reply, "返事の回:") == round_of.get("id") and order[id(reply)] > order[id(round_of)]
-    ]
-    return max(found, key=lambda reply: order[id(reply)]) if found else None
-
-
 def final_pending(round_of):
     """最終レビューの回が済んでいなければ、その理由を返す。済んでいれば None。依頼があるだけでは済みにしない。"""
     ids = waited(round_of)
@@ -669,7 +679,7 @@ def final_pending(round_of):
             return f"返事の結果が読めない: {name}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
-        if result["design"]:
+        if result["design"] and result["mark"] != "warn":
             return f"設計への指摘: あり（{name}）"
         if result["mark"] == "ng":
             return f"❌ の結果がある（{name}）"
@@ -734,12 +744,21 @@ def finding_list(reply):
     return int(found.group(1)), items, dropped
 
 
+def finding_key(text):
+    """指摘の同一性は、役と本文で決める。行頭の通し番号（`1.`）は除くので、番号が繰り上がっても同じ指摘になる。"""
+    return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
+
+
 def reading(pairs):
     """組の結果と最終レビューの結果（結果, 返事のコメント）から、残した指摘の件数と行、前からある不具合の件数と行を作る。"""
     count, rows, shown, omitted, pre_total, pre_parts, dropped_any = 0, [], 0, 0, 0, [], False
-    for result, reply in pairs:
+    seen = set()
+    for result, reply, *origin in pairs:
         name = safe_name(result["name"])
-        found = PRE_COUNT.search(result["line"])
+        # 再確認のあとも残る設計への指摘（origin が真）は、元の結果のコメントを添える。最新の結果にある同じ指摘は、重ねて数えない。
+        kept_one = bool(origin and origin[0])  # origin[0] は True か (True, 設計を変えた指摘の鍵の集合)
+        tail = f"（元の結果: [{reply.get('id')}](#comment-{reply.get('id')})）" if kept_one else ""
+        found = None if kept_one else PRE_COUNT.search(result["line"])  # 前からある不具合は、最新の組と最終レビューだけから数える
         if found and int(found.group(1)):
             pre_total += int(found.group(1))
             pre_parts.append(f"{name} {int(found.group(1))} 件")
@@ -748,19 +767,34 @@ def reading(pairs):
         listed = finding_list(reply)
         if listed is None:
             count += 1
-            rows.append(f"- {name}: 指摘の行を読めない。結果を読む")
+            rows.append(f"- {name}: 指摘の行を読めない。結果を読む{tail}")
             continue
         declared, items, dropped = listed
+        total = max(declared, len(items) + dropped)
+        extra = declared - len(items) - dropped
+        if origin and origin[0]:
+            named, unread = (origin[0][1], origin[0][2]) if isinstance(origin[0], tuple) else (None, 0)
+            if named is None:
+                fresh = [text for text in items if (name, finding_key(text)) not in seen]
+                total -= len(items) - len(fresh)
+            else:
+                # 回した指摘だけを数える。元の結果の件数や「ほか N 件」は使わない。
+                fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) in named]
+                total, extra = len(fresh) + unread, unread
+            items = fresh
+            if total <= 0:
+                continue
+        seen.update((name, finding_key(text)) for text in items)
         dropped_any = dropped_any or dropped > 0
-        count += max(declared, len(items) + dropped)
+        count += total
         for text in items:
             if shown < MAX_ITEMS:
-                rows.append(f"- {name} {text}")
+                rows.append(f"- {name} {text}{tail}")
                 shown += 1
             else:
                 omitted += 1
-        if declared > len(items) + dropped:
-            rows.append(f"- {name}: ほか {declared - len(items) - dropped} 件は結果を読む")
+        if extra > 0:
+            rows.append(f"- {name}: ほか {extra} 件は結果を読む{tail}")
     if dropped_any:
         rows.append(f"- {DROPPED}")
     if omitted:
@@ -769,8 +803,126 @@ def reading(pairs):
     return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
 
 
+DESIGN_BUNDLE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
+# 共有の判定（judge.json の bundles）が認めた、設計への指摘のまとめの行を持つコメントの ID → 行の種類の集合。
+bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
+ITEM_LINE = re.compile(r"[-*][ \t]+指摘 ([0-9]+):")
+ITEM_NO = re.compile(r"結果の ([0-9]+) 番")
+
+
+def _items_of(entry):
+    """依頼の行のコメントの、指摘ごとの行（`- 指摘 <番号>: <役> <結果のコメントへのリンク>（結果の <N> 番）`）から、番号 → [(結果の返事の ID, 結果での指摘の本文の鍵 か None)] を作る。
+    鍵は、結果の中の N 番の指摘の本文（通し番号を除く）。「結果の N 番」がなければ None で、その結果を丸ごと指す。"""
+    mapping = {}
+    for line in entry.get("placed") or []:
+        found = ITEM_LINE.match(line)
+        if not found:
+            continue
+        which = ITEM_NO.search(line)
+        for reply_id in reply_ids:
+            if re.search(r"(?<![0-9A-Za-z_])" + re.escape(reply_id) + r"(?![0-9A-Za-z_])", line):
+                mapping.setdefault(found.group(1), []).append((reply_id, finding_in(reply_id, which.group(1)) if which else None))
+    return mapping
+
+
+def finding_in(reply_id, number):
+    """結果の返事の中の、通し番号が number の指摘の本文の鍵。照合できなければ ("?", number)（その 1 件だけを指し、本文は読めない）。"""
+    reply = by_id.get(reply_id)
+    listed = finding_list(reply) if reply is not None else None
+    for text in (listed[1] if listed else []):
+        found = re.match(r"([0-9]+)[.．]", text)
+        if found and found.group(1) == number:
+            return finding_key(text)
+    return ("?", number)
+
+
+reply_ids = [reply.get("id") for replies in replies_of.values() for reply in replies]
+bundle_items = {entry["id"]: _items_of(entry) for entry in judge.get("bundles") or [] if "依頼" in entry["kinds"]}
+
+
+
+
+def design_rollup():
+    """マージの依頼の前に、設計の役の扱いが決まっていない ⚠️ の設計への指摘を見る。あれば、その理由で止まる。
+
+    集めるのは、認めた回のうち種類がレビューか最終レビューのすべての回の返事。collect は後の回で同じ役に頼むと前の回の返事を外すので使わない。
+    リーダー（スクワッドのリーダーで、作者の種類がエージェント）の `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回したか・扱いが決まったかを分ける。"""
+    leader_id = roster.get("leader")
+    requested, done = None, None
+    # 回したか・済みかの行は、ほかの制御記録と同じ本文の判定（共有の判定が認めた行: 囲み・引用・字下げの外）で読む。
+    for comment in comments:
+        kind_of = bundles.get(comment.get("id"))
+        if leader_id is None or kind_of is None or comment.get("author_type") != "agent" or comment.get("author_id") != leader_id:
+            continue
+        at = order[id(comment)]
+        if "依頼" in kind_of:
+            requested = at if requested is None or at > requested else requested
+        if "済み" in kind_of:
+            done = at if done is None or at > done else done
+    # 設計の役の扱い。依頼の行ごとに、指摘の番号を結果のコメントに結び付け、その依頼より後の設計の役の扱いを当てる。
+    designer_id = (roles.get("designer") or {}).get("id")
+    asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
+    verdict = {}
+    turned = {(reply_id, key) for _, entry in asked for refs in entry.values() for reply_id, key in refs}
+    asked_any = bool(turned)
+    for index, (at, entry) in enumerate(asked):
+        until = asked[index + 1][0] if index + 1 < len(asked) else None
+        for handling in judge.get("handlings") or []:
+            handled = by_id.get(handling["id"])
+            if handled is None or designer_id is None or handling.get("author") != designer_id:
+                continue
+            when = order[id(handled)]
+            if when <= at or (until is not None and when >= until):
+                continue
+            for number, treatment in handling["items"]:
+                for reply_id, key in entry.get(number, []):
+                    verdict[(reply_id, key)] = treatment
+    pending, waiting, seen, kept = [], [], set(), []
+    for round_of in comments:
+        info = rounds.get(round_of.get("id")) or {}
+        if not info.get("ok") or info.get("kind") not in ("review", "final"):
+            continue
+        if info["kind"] == "final" and not (finals.get(round_of.get("id")) or {}).get("ok"):
+            continue
+        for role_id in waited(round_of):
+            reply = latest_reply(round_of, role_id)
+            if reply is None or reply.get("id") in seen:
+                continue
+            result = parse_result(reply, round_of.get("id"))
+            if result is None or not matches(result, round_of) or result["mark"] != "warn" or not result["design"]:
+                continue
+            seen.add(reply.get("id"))
+            at = order[id(reply)]
+            if requested is None or at > requested:
+                pending.append(key_of.get(role_id, role_id))
+            elif done is None or done <= requested:
+                waiting.append(key_of.get(role_id, role_id))  # 完了は、依頼より後のコメントだけを採る。同じコメントなら扱いを待つ
+            else:
+                # 残す単位は、依頼の行で回した指摘。回していない指摘は載せず、設計を変えて直した指摘も載せない。
+                # 依頼に指摘ごとの行がなければ、結果を丸ごと載せる。
+                refs = [key for rid, key in turned if rid == reply.get("id")]
+                if not asked_any:
+                    kept.append((result, reply, (True, None, 0)))
+                elif refs and None in refs:
+                    if verdict.get((reply.get("id"), None)) != "設計を変える":
+                        kept.append((result, reply, (True, None, 0)))
+                elif refs:
+                    live = [key for key in refs if verdict.get((reply.get("id"), key)) != "設計を変える"]
+                    named = {key for key in live if not isinstance(key, tuple)}
+                    unread = sum(1 for key in live if isinstance(key, tuple))
+                    if named or unread:
+                        kept.append((result, reply, (True, named, unread)))
+    if pending:
+        names = list(dict.fromkeys(pending))
+        stop(f"設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: {'、'.join(names)}）")
+    if waiting:
+        stop("設計への指摘のまとめの扱いを待つ")
+    return kept
+
+
 def merge(final_round):
     """マージの依頼へ進む。最終レビューの回があれば、その返事が確認したコミットと結論の行も添える。"""
+    kept = design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
     for entry in results:
         keys.append(key_of.get(entry["id"], entry["id"]))
@@ -784,6 +936,9 @@ def merge(final_round):
             keys.append(key_of.get(role_id, role_id))
             lines.append(result["line"])
             pairs.append((result, reply))
+    # 設計の役が `変えない` と決めた指摘は、同じ役が後の回で ✅ を返しても、元の結果から載せる。最新の結果にある指摘は重ねない。
+    shown = {id(reply) for _, reply in pairs}
+    pairs += [entry for entry in kept if id(entry[1]) not in shown]
     emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, **reading(pairs)})
 
 

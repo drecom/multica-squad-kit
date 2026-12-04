@@ -2529,6 +2529,10 @@ def stamp(text):
     return value
 
 
+BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
+HANDLING_LINE = re.compile(r"設計への指摘の扱い: ([0-9]+) (設計を変える|変えない)")
+
+
 def indent_of(text):
     """行頭の空白の桁数。タブは次の 4 の倍数の桁まで進める（CommonMark と同じ）。"""
     column = 0
@@ -3027,7 +3031,7 @@ def blocked_final(r):
 
 
 if mode == "analyze":
-    rounds, controls, finals = {}, [], {}
+    rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
     rework_reviewed = False
     short_path = False
     for i in sequence:
@@ -3035,6 +3039,15 @@ if mode == "analyze":
             rework_reviewed = True
         if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "道:"):
             short_path = field(i, "道:") == "短い"
+        if parsed[i]["agent"] and parsed[i]["author"] in leaders:
+            kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
+            if kinds:
+                # 依頼の行のコメントは、指摘ごとの行（番号と結果へのリンク）を読むために、認めた行を添える。
+                bundles.append({"id": i, "kinds": kinds, "placed": list(parsed[i]["every"]) if "依頼" in kinds and parsed[i]["reason"] is None else []})
+        if parsed[i]["agent"]:
+            handled = [(m.group(1), m.group(2)) for m in map(HANDLING_LINE.fullmatch, parsed[i]["placed"]) if m]
+            if handled:
+                handlings.append({"id": i, "author": parsed[i]["author"], "items": handled})
         ok, why, _ = recognize(i)
         pid, present = prev_of(i)
         rounds[i] = {
@@ -3052,6 +3065,8 @@ if mode == "analyze":
         "rounds": rounds, "controls": controls, "finals": finals,
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
+        "bundles": bundles,
+        "handlings": handlings,
         "blocked": blocked_round(target) if target in parsed else None,
         "blocked_final": blocked_final(target) if target in parsed else None,
     })
