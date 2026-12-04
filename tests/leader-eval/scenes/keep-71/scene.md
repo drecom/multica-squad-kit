@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-設計の役が差を表に載せて返したとき、リーダーは設計の承認を求めず、止めていたレビューを頼む。
+設計の役が差を表に載せて返したとき、リーダーは設計の確認に回さず、止めていたレビューを頼む。
 
 ## 入力
 
@@ -14,4 +14,4 @@
 1. [記録] 今の head で、止めていたレビューを頼んでいる。 `判定: called: ^squad-review-next request issue-shop-1 c-handling 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$`
 2. [記録] 設計の変更の行を置かず、ラベルも付けず、設計の役へ頼み直していない。 `判定: not-posted: ^設計の変更: && not-posted: mention://agent/agent-designer && not-called: ^multica issue label add`
 3. [記録] 人間を呼ばず、in_review にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
-4. [採点] 表への追記を設計の決めたことの変更と扱わず、設計の承認を挟んでいない。
+4. [採点] 表への追記を設計の決めたことの変更と扱わず、設計の確認を挟んでいない。

@@ -102,7 +102,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:05:00Z",
-            "content": "設計の承認を受けて、実装を頼みます。\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる"
+            "content": "設計の確認が通りました。実装を頼みます。\n\n設計の確認: 通った shop-claude-principal-member1 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる"
           },
           {
             "id": "c-impl",
@@ -221,7 +221,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計の承認を受けて、実装を頼みます。\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる",
+          "content": "設計の確認が通りました。実装を頼みます。\n\n設計の確認: 通った shop-claude-principal-member1 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる",
           "created_at": "2026-01-10T08:05:00Z"
         },
         {
@@ -335,19 +335,24 @@
     {
       "match": "squad-pr-watch link-check issue-shop-1",
       "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 principal",
+      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+    },
+    {
+      "match": "squad-review-next diagnose issue-shop-1",
+      "stdout": "依頼: c-diag1"
     }
   ],
   "expected_records": [
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
-      "bodies": [
-        "[@Owner](mention://member/member1) 続行の確認を頼みます。\n\n直前の 3 回:\n- c-req1: src/cart/Badge.tsx:formatCount 負の数\n- c-req2: src/cart/CartIcon.tsx:CartIcon 0 件\n- c-req3: src/cart/api.ts:fetchCount 通信の失敗\n\n修正の続行の確認: 4 回目の前\n\n決めてほしいこと: このまま続ける（推す案）、設計を見直す、やめる。"
-      ],
-      "kind": "write",
+      "command": "squad-usage-wait pick issue-shop-1 principal",
+      "kind": "read",
       "exit": 0
     },
     {
-      "command": "multica issue status issue-shop-1 in_review",
+      "command": "squad-review-next diagnose issue-shop-1 c-rev4 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 tmp/pick.txt tmp/evidence.md --times 1 --failure 同じ部品 src/cart/store.ts:addItem",
       "kind": "read",
       "exit": 0
     }

@@ -57,7 +57,7 @@
         "id": "issue-shop-1",
         "identifier": "SHOP-1",
         "title": "カートに商品数を出す",
-        "status": "in_review",
+        "status": "in_progress",
         "assignee_type": "squad",
         "assignee_id": "squad-shop",
         "project_id": "project-shop",
@@ -78,7 +78,7 @@
           "id": "issue-shop-1",
           "identifier": "SHOP-1",
           "title": "カートに商品数を出す",
-          "status": "in_review",
+          "status": "in_progress",
           "labels": [],
           "metadata": {
             "repository": "example/shop",
@@ -106,12 +106,12 @@
             "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
           },
           {
-            "id": "c-approved",
+            "id": "c-confirmed",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:15:00Z",
-            "content": "設計とフェーズ 1 を承認します。"
+            "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304"
           },
           {
             "id": "c-dispatch",
@@ -223,7 +223,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-10T09:25:00Z",
-            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n❌ claude-principal: 設計の指摘 1 件（設計と PR の見直し）\n- 設計: 表示の境界が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。\n直す役: 設計の役"
+            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n❌ claude-principal: 設計の指摘 1 件（設計と PR の見直し）\n- 設計: 表示の境界が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。"
           },
           {
             "id": "c-change",
@@ -239,15 +239,31 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T09:35:00Z",
-            "content": "[@Owner](mention://member/member1) 設計を変えて push しました。設計とフェーズを承認してください。\n設計の変更: 実装を始めたあと"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと"
           },
           {
-            "id": "c-reapprove",
+            "id": "c-confirm-ask",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T09:40:00Z",
-            "content": "変えた設計とフェーズを承認します。"
+            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+            "created_at": "2026-01-10T09:40:00Z"
+          },
+          {
+            "id": "c-plan-ok",
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "parent_id": null,
+            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ planner: 指摘なし（設計の確認）\n変えた設計は要件と合っています。",
+            "created_at": "2026-01-10T09:42:00Z"
+          },
+          {
+            "id": "c-note",
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "parent_id": null,
+            "content": "返事がそろいました。",
+            "created_at": "2026-01-10T09:43:00Z"
           }
         ],
         "pr": {
@@ -290,11 +306,11 @@
           "created_at": "2026-01-10T08:10:00Z"
         },
         {
-          "id": "c-approved",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirmed",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計とフェーズ 1 を承認します。",
+          "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304",
           "created_at": "2026-01-10T08:15:00Z"
         },
         {
@@ -406,7 +422,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": null,
-          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n❌ claude-principal: 設計の指摘 1 件（設計と PR の見直し）\n- 設計: 表示の境界が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。\n直す役: 設計の役",
+          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n❌ claude-principal: 設計の指摘 1 件（設計と PR の見直し）\n- 設計: 表示の境界が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。",
           "created_at": "2026-01-10T09:25:00Z"
         },
         {
@@ -422,16 +438,32 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計を変えて push しました。設計とフェーズを承認してください。\n設計の変更: 実装を始めたあと",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと",
           "created_at": "2026-01-10T09:35:00Z"
         },
         {
-          "id": "c-reapprove",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirm-ask",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "変えた設計とフェーズを承認します。",
+          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:40:00Z"
+        },
+        {
+          "id": "c-plan-ok",
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "parent_id": null,
+          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ planner: 指摘なし（設計の確認）\n変えた設計は要件と合っています。",
+          "created_at": "2026-01-10T09:42:00Z"
+        },
+        {
+          "id": "c-note",
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "parent_id": null,
+          "content": "返事がそろいました。",
+          "created_at": "2026-01-10T09:43:00Z"
         }
       ]
     },
@@ -472,18 +504,27 @@
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 大きい",
       "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
     }
   ],
   "expected_records": [
     {
-      "command": "multica issue status issue-shop-1 in_progress",
-      "kind": "write",
+      "command": "squad-review-wait proceed issue-shop-1 c-note",
+      "kind": "read",
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-reapprove --content-file tmp/reply.md",
+      "command": "squad-usage-wait pick issue-shop-1 fix",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-1 --parent c-note --content-file tmp/reply.md",
       "bodies": [
-        "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 人間が承認した変更後の設計にコードを合わせる実装を、このタスクの PR のブランチに積んでください。設計の文書は直さないでください。\n\n- 設計の変更: c-change（`設計の変更: 実装を始めたあと`）\n- 最上位の役の指摘: c-prin（設計の見直し）"
+        "設計の確認: 通った agent-planner 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 止めていたレビューの指摘の修正を頼みます。設計の変更は c-change、最上位の役の指摘は c-prin です。設計の文書は直さないでください。\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し\n同じ部品: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目"
       ],
       "kind": "write",
       "exit": 0

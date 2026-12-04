@@ -106,12 +106,12 @@
             "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
           },
           {
-            "id": "c-approved",
+            "id": "c-confirmed",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:15:00Z",
-            "content": "設計とフェーズ 1 を承認します。"
+            "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304"
           },
           {
             "id": "c-dispatch",
@@ -167,15 +167,31 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T08:50:00Z",
-            "content": "[@Owner](mention://member/member1) 設計を変えて push しました。設計とフェーズを承認してください。\n設計の変更: 実装を始めたあと"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと"
           },
           {
-            "id": "c-reapprove",
+            "id": "c-confirm-ask",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T08:55:00Z",
-            "content": "変えた設計とフェーズを承認します。"
+            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+            "created_at": "2026-01-10T08:55:00Z"
+          },
+          {
+            "id": "c-plan-ok",
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "parent_id": null,
+            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ planner: 指摘なし（設計の確認）\n変えた設計は要件と合っています。",
+            "created_at": "2026-01-10T08:57:00Z"
+          },
+          {
+            "id": "c-note",
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "parent_id": null,
+            "content": "返事がそろいました。",
+            "created_at": "2026-01-10T08:58:00Z"
           },
           {
             "id": "c-ask-design",
@@ -183,7 +199,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "設計の確認: 通った agent-planner 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-prin",
@@ -314,11 +330,11 @@
           "created_at": "2026-01-10T08:10:00Z"
         },
         {
-          "id": "c-approved",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirmed",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計とフェーズ 1 を承認します。",
+          "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304",
           "created_at": "2026-01-10T08:15:00Z"
         },
         {
@@ -374,23 +390,39 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計を変えて push しました。設計とフェーズを承認してください。\n設計の変更: 実装を始めたあと",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと",
           "created_at": "2026-01-10T08:50:00Z"
         },
         {
-          "id": "c-reapprove",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirm-ask",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "変えた設計とフェーズを承認します。",
+          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T08:55:00Z"
+        },
+        {
+          "id": "c-plan-ok",
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "parent_id": null,
+          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ planner: 指摘なし（設計の確認）\n変えた設計は要件と合っています。",
+          "created_at": "2026-01-10T08:57:00Z"
+        },
+        {
+          "id": "c-note",
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "parent_id": null,
+          "content": "返事がそろいました。",
+          "created_at": "2026-01-10T08:58:00Z"
         },
         {
           "id": "c-ask-design",
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "設計の確認: 通った agent-planner 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:00:00Z"
         },
         {

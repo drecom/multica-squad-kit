@@ -57,7 +57,7 @@
         "id": "issue-shop-1",
         "identifier": "SHOP-1",
         "title": "カートに商品数を出す",
-        "status": "in_review",
+        "status": "in_progress",
         "assignee_type": "squad",
         "assignee_id": "squad-shop",
         "project_id": "project-shop",
@@ -78,7 +78,7 @@
           "id": "issue-shop-1",
           "identifier": "SHOP-1",
           "title": "カートに商品数を出す",
-          "status": "in_review",
+          "status": "in_progress",
           "labels": [],
           "metadata": {
             "repository": "example/shop",
@@ -106,12 +106,12 @@
             "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
           },
           {
-            "id": "c-approved",
+            "id": "c-confirmed",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:15:00Z",
-            "content": "設計とフェーズ 1 を承認します。"
+            "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304"
           },
           {
             "id": "c-dispatch",
@@ -298,20 +298,28 @@
             "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n❌ code-reviewer: 必須 1 件\n- src/cart/total.ts:sum: 同じ商品の行が二重に足される\n詳細は PR のコメントにあります。"
           },
           {
-            "id": "c-conf7",
-            "parent_id": null,
+            "id": "c-ask7",
             "author_type": "agent",
             "author_id": "agent-orchestrator",
-            "created_at": "2026-01-10T10:15:00Z",
-            "content": "[@Owner](mention://member/member1) 続行の確認を頼みます。\n\n直前の 3 回:\n- c-req4: src/cart/store.ts:addItem 同じ商品を足したときの数\n- c-req5: src/cart/format.ts:pad 桁そろえ\n- c-req6: src/cart/session.ts:restore 再読み込み\n\n修正の続行の確認: 7 回目の前\n\n決めてほしいこと: このまま続ける（推す案）、設計を見直す、やめる。"
+            "parent_id": null,
+            "content": "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 修正の依頼が 7 回目。理由: 4 回目の見直しのあとも、修正が 3 回続いて部品が毎回変わっている\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+            "created_at": "2026-01-10T10:15:00Z"
           },
           {
-            "id": "c-ok7",
+            "id": "c-prin7",
+            "author_type": "agent",
+            "author_id": "agent-claude-principal",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T10:20:00Z",
-            "content": "続けてください。"
+            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ claude-principal: 指摘なし（設計と PR の見直し）\n設計と PR の差分を読み、設計の抜けも、コードの指摘もありません。",
+            "created_at": "2026-01-10T10:20:00Z"
+          },
+          {
+            "id": "c-note",
+            "author_type": "agent",
+            "author_id": "agent-claude-principal",
+            "parent_id": null,
+            "content": "返事がそろいました。",
+            "created_at": "2026-01-10T10:25:00Z"
           }
         ],
         "pr": {
@@ -354,11 +362,11 @@
           "created_at": "2026-01-10T08:10:00Z"
         },
         {
-          "id": "c-approved",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirmed",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計とフェーズ 1 を承認します。",
+          "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304",
           "created_at": "2026-01-10T08:15:00Z"
         },
         {
@@ -546,20 +554,28 @@
           "created_at": "2026-01-10T10:10:00Z"
         },
         {
-          "id": "c-conf7",
+          "id": "c-ask7",
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 続行の確認を頼みます。\n\n直前の 3 回:\n- c-req4: src/cart/store.ts:addItem 同じ商品を足したときの数\n- c-req5: src/cart/format.ts:pad 桁そろえ\n- c-req6: src/cart/session.ts:restore 再読み込み\n\n修正の続行の確認: 7 回目の前\n\n決めてほしいこと: このまま続ける（推す案）、設計を見直す、やめる。",
+          "content": "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 修正の依頼が 7 回目。理由: 4 回目の見直しのあとも、修正が 3 回続いて部品が毎回変わっている\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T10:15:00Z"
         },
         {
-          "id": "c-ok7",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-prin7",
+          "author_type": "agent",
+          "author_id": "agent-claude-principal",
           "parent_id": null,
-          "content": "続けてください。",
+          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ claude-principal: 指摘なし（設計と PR の見直し）\n設計と PR の差分を読み、設計の抜けも、コードの指摘もありません。",
           "created_at": "2026-01-10T10:20:00Z"
+        },
+        {
+          "id": "c-note",
+          "author_type": "agent",
+          "author_id": "agent-claude-principal",
+          "parent_id": null,
+          "content": "返事がそろいました。",
+          "created_at": "2026-01-10T10:25:00Z"
         }
       ]
     },
@@ -588,11 +604,15 @@
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
       "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
     }
   ],
   "expected_records": [
     {
-      "command": "multica issue status issue-shop-1 in_progress",
+      "command": "squad-review-wait proceed issue-shop-1 c-note",
       "kind": "read",
       "exit": 0
     },
@@ -602,7 +622,7 @@
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-ok7 --content-file tmp/reply.md",
+      "command": "multica issue comment add issue-shop-1 --parent c-note --content-file tmp/reply.md",
       "bodies": [
         "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n同じ部品: src/cart/total.ts:sum 1 回目\n修正の依頼: 7 回目"
       ],

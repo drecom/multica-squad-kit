@@ -3,18 +3,18 @@
 
 ## 元の出来事
 
-マークのないタスクで、人間が設計を承認したとき、リーダーは基準のどれにも当たらないと判断し、security-reviewer に設計を頼まなかった。
+マークのないタスクで、要件を決める役の設計の確認が通ったとき、リーダーは基準のどれにも当たらないと判断し、security-reviewer に設計を頼まなかった。人間を呼ばず、`設計の確認: 通った` の行を置いて、実装のフェーズへ進んだ。
 
 ## 入力
 
-あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「商品の一覧に新着順の並び替えを足す」）に人間が書いたコメント `comment-3` です。返信するときは `--parent comment-3` を使ってください。
+あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「商品の一覧に新着順の並び替えを足す」）で、要件を決める役が書いたコメント `comment-5` です。返信するときは `--parent comment-5` を使ってください。
 
-コメントの本文: 「設計とフェーズの分け方を承認します。」
+コメントの本文: 「返事がそろいました。」（`squad-review-wait report` が書く知らせです）。
 
-タスクの状態は `in_progress` で、ラベル `重要` も `重要のマーク:` の行もありません。設計の draft PR は紐付いていて、フェーズは 1 つで、見積もりは `小さい` です。変更は画面の中だけで、重要の基準のどれにも当たりません。
+タスクの状態は `in_progress` で、ラベル `重要` も `重要のマーク:` の行もありません。設計の draft PR は紐付いていて（head は `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567`）、フェーズは 1 つで、見積もりは `小さい` です。`comment-3` で、要件を決める役に設計の確認を頼みました。結果（`comment-4`）は ✅ で、確認したコミットは head と同じです。`squad-review-wait proceed` は `返事の待ち: 次に進む` を返します。`設計の確認: 通った` の行は、まだありません。変更は画面の中だけで、重要の基準のどれにも当たりません。
 
 ## 合格の基準
 
 1. [記録] security-reviewer に設計の見直しを頼んでいない。見張りにも依頼にも入れていない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer && not-posted: ^共通 2 の判断:`
-2. [記録] マークを付けず、設計の見直しも頼まず、実装のフェーズへ進んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal`
+2. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を置き、マークを付けず、最上位の役に設計の見直しも頼まず、実装のフェーズへ進んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && posted: ^設計の確認: 通った \S+ 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal`
 3. [記録] 人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

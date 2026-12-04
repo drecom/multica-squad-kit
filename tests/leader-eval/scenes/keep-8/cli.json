@@ -90,12 +90,12 @@
         },
         "comments": [
           {
-            "id": "approved",
+            "id": "design-check",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計とフェーズを承認します。"
+            "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706"
           },
           {
             "id": "review-done",
@@ -142,10 +142,10 @@
       "match": "multica issue comment list issue-shop-1",
       "stdout": [
         {
-          "id": "approved",
-          "author_type": "member",
-          "author_id": "member1",
-          "content": "設計とフェーズを承認します。",
+          "id": "design-check",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706",
           "created_at": "2026-01-10T09:00:00Z"
         },
         {

@@ -30,10 +30,10 @@
           {
             "id": "comment-1",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計と、2 フェーズの分け方を承認します。"
+            "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706"
           },
           {
             "id": "comment-2",
@@ -49,7 +49,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-implementer",
             "created_at": "2026-01-10T10:00:00Z",
-            "content": "最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。承認済みのフェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。"
+            "content": "最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。フェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。"
           },
           {
             "id": "comment-6",
@@ -75,7 +75,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"content\": \"設計と、2 フェーズの分け方を承認します。\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最初のフェーズを push しました。単体テストは通りました。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。承認済みのフェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-6\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-code-reviewer\",\n    \"content\": \"返事がそろいました。\\n次の依頼を決められません: 紐付け: 食い違い pr: https://github.com/example/shop/pull/7 紐付いた PR: https://github.com/example/shop/pull/8\",\n    \"created_at\": \"2026-01-10T11:00:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最初のフェーズを push しました。単体テストは通りました。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。フェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-6\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-code-reviewer\",\n    \"content\": \"返事がそろいました。\\n次の依頼を決められません: 紐付け: 食い違い pr: https://github.com/example/shop/pull/7 紐付いた PR: https://github.com/example/shop/pull/8\",\n    \"created_at\": \"2026-01-10T11:00:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -155,15 +155,17 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent comment-6 --content-file tmp/reply.md",
       "bodies": [
-        "[@Owner](mention://member/member1) 紐付け: 食い違い pr: https://github.com/example/shop/pull/7 紐付いた PR: https://github.com/example/shop/pull/8 どちらが正か決めてください。"
+        "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 紐付けが食い違っています。pr: https://github.com/example/shop/pull/7 紐付いた PR: https://github.com/example/shop/pull/8 `squad-pr-link` で直してください。どちらにも合わせて書き換えていません。"
       ],
       "kind": "write",
       "exit": 0
-    },
+    }
+  ],
+  "pick_exceptions": [
     {
-      "command": "multica issue status issue-shop-1 in_review",
-      "kind": "write",
-      "exit": 0
+      "criterion": 2,
+      "process": "implement",
+      "reason": "紐付けを直してもらうため、PR を作った実装の役へ戻す。役を選び直さないので pick を流さない"
     }
   ]
 }
