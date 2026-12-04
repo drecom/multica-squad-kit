@@ -86,7 +86,7 @@ abc1f1661381fd1c2dfe032d3d1637c451688aee5ece16ae0bf354e391312903  ./common/skill
 ede96e50d0017dbd0a8f0f669f4bccaabf04a0dae8c8b4d0179b87aace33db86  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 2418a5d2ef60c4c5ab414561389d2870fa2d3c8498f039aa0cf61fbfd62d5f44  ./common/skills/squad-handoff/references/leader-principal-final.md
 71bf987419de7a2c08cd8dc2d078b784db626b96653148e40a6ca99585b49918  ./common/skills/squad-handoff/references/leader-principal-pick.md
-fa8eb84b465854caca8e15ac07f355ed4f12dc423248ab72f90be16bf3032487  ./common/skills/squad-handoff/references/leader-principal-reshow.md
+c1a045b125041ed0f7874b90a5c2e59c6213158690a0d7169f74bf348a6adb91  ./common/skills/squad-handoff/references/leader-principal-reshow.md
 250f2fcfaaf32b8b3856e310aa7797cb173fcea62b6e991172daa6187c737da7  ./common/skills/squad-handoff/references/leader-principal.md
 95601c9f87799ec58d60a11b516408ed7a3458d36be0def88e9e502b6e012dc1  ./common/skills/squad-handoff/references/leader-repeat.md
 6ae8fc85214148fee897ec08ed54a6b035946ef7330352727dc24ea9ab83a469  ./common/skills/squad-handoff/references/leader-request.md
@@ -270,7 +270,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 37039c221b3549780d6032b2c366d5a0f9a731d05db8bf22e793ffc4de06a9ee  ./tests/fixtures/base-size/baseline.tsv
-c0eb50a2c03237daaddbeee8f0f040f94825244c7666933e3dab5c06fa232e9e  ./tests/fixtures/base-size/rule-lines-changed.tsv
+5e7aa82ef236c07e1d30c970c62e3f14b77f90f48b2b96d58c7b1d87c062eb5d  ./tests/fixtures/base-size/rule-lines-changed.tsv
 0dcf1d10fec195e9084e496568872c37cc15d5f1a83ac0df182ac92c6c302daf  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
