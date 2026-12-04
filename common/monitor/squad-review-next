@@ -346,14 +346,14 @@ def die(message):
 
 
 def lines_of(comment):
-    result = []
-    for line in (comment.get("content") or "").splitlines():
-        line = line.rstrip()
-        if line == "/note":
-            line = ""
-        elif line.startswith("/note "):
-            line = line[6:].strip()
-        result.append(line)
+    """数える行だけ（docs/comment-line-reading.md の「数える行の読み手」）。squad_cli_control analyze の lines を、行番号の抜けに空行を挟んで返す。
+    囲み・引用・項目・HTML などの中の行は入らない。抜けは、空行か数えない行があったことを示し、段落や一覧の終わりに使う。"""
+    result, last = [], 0
+    for number, text in (judge.get("lines") or {}).get(comment.get("id"), []):
+        if result and number > last + 1:
+            result.append("")
+        result.append(text)
+        last = number
     return result
 
 
@@ -366,6 +366,27 @@ def field(comment, prefix):
 
 def has_line(comment, prefix):
     return any(line.startswith(prefix) for line in lines_of(comment))
+
+
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
+def tidy(text, mentions=True):
+    """写す文を整える。docs/merge-request-reading.md の「写す文の整え方」の 1・2・5。指摘の行の `<番号>.` は残す。4 は行の並びを見る finding_list が行う。
+    mentions を False にすると、5（メンションのリンクの置き換え）をしない。囲みとコメントを見分けるときは、置き換える前の文を読む。"""
+    text = CONTROL.sub("", text.replace("\t", " "))
+    pos = 0
+    while pos < len(text):  # 末尾全体を写さず、位置で進める。行の長さに比例する時間で終える
+        if text[pos].isspace() or text[pos] == ">":
+            pos += 1
+        else:
+            found = LEAD.match(text, pos)
+            if not found:
+                break
+            pos = found.end()
+    text = text[pos:]
+    if not mentions:
+        return text.strip()
+    return unlink_mentions(text.strip())
 
 
 roster = load("roster.json")
@@ -432,17 +453,30 @@ if mode == "linkfail":
         out({"paragraph": None, "integration": False})
     first = min(found, key=lambda comment: order[id(comment)])
     paragraph = []
-    for line in (first.get("content") or "").splitlines():
+    for line in lines_of(first):
         if not paragraph:
             if line.startswith("紐付けの失敗:"):
-                paragraph.append(line.rstrip())
-        elif line.strip():
-            paragraph.append(line.rstrip())
+                paragraph.append(line)
+        elif line:
+            paragraph.append(line)
         else:
             break
     if not paragraph:
         out({"paragraph": None, "integration": False})
-    out({"paragraph": "\n".join(paragraph), "integration": len(paragraph) > 1 and "GitHub 連携" in paragraph[1]})
+    integration = len(paragraph) > 1 and "GitHub 連携" in paragraph[1]
+    # 写す前に整える。2 行目からは、行頭の記号を外してメンションのリンクを外し、固定の行の頭を持つ行は前の行へつなぐ。
+    # 写した行が、書く本文の中で固定の行として読まれないようにする。
+    heads = tuple(judge.get("fixed_heads") or ())
+    tidied = [paragraph[0]]
+    for line in paragraph[1:]:
+        text = tidy(line)
+        if not text:
+            continue
+        if text.startswith(heads):
+            tidied[-1] += " " + text
+        else:
+            tidied.append(text)
+    out({"paragraph": "\n".join(tidied), "integration": integration})
 
 kind = None
 
@@ -475,7 +509,7 @@ UNEXECUTED = "未実行: 検証スキルが未記入"
 
 
 def is_unexecuted(comment):
-    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
+    """検証スキルが未記入で検証を飛ばした結果か。数える行（囲みと引用の中の行は数えない）の行末の空白を除いた行が、決まった行と一致するとき。"""
     return any(line == UNEXECUTED for line in lines_of(comment))
 
 
@@ -626,8 +660,8 @@ if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
         stop("修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）")
-    texts = [task.get("description") or ""] + [comment.get("content") or "" for comment in comments]
-    all_lines = [line for text in texts for line in text.splitlines()]
+    # タスクの本文も 1 つの文書として読み、数える行だけを見る（囲み・引用・箇条書きの中の行は数えない）。
+    all_lines = [text for _, text in load("description-lines.json")] + [line for comment in comments for line in lines_of(comment)]
     if any(line.startswith("設計の変更: 実装を始めたあと") for line in all_lines) and not marked and not rework_reviewed:
         stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）")
     if marked:
@@ -670,30 +704,9 @@ def final_pending(round_of):
     return None
 
 
-CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 LIST_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
 MAX_ITEMS, MAX_ITEM_CHARS = 10, 200
-
-
-def tidy(text, mentions=True):
-    """写す文を整える。docs/merge-request-reading.md の「写す文の整え方」の 1・2・5。指摘の行の `<番号>.` は残す。4 は行の並びを見る finding_list が行う。
-    mentions を False にすると、5（メンションのリンクの置き換え）をしない。囲みとコメントを見分けるときは、置き換える前の文を読む。"""
-    text = CONTROL.sub("", text.replace("\t", " "))
-    pos = 0
-    while pos < len(text):  # 末尾全体を写さず、位置で進める。行の長さに比例する時間で終える
-        if text[pos].isspace() or text[pos] == ">":
-            pos += 1
-        else:
-            found = LEAD.match(text, pos)
-            if not found:
-                break
-            pos = found.end()
-    text = text[pos:]
-    if not mentions:
-        return text.strip()
-    return unlink_mentions(text.strip())
 
 
 def safe_name(name):
@@ -704,15 +717,17 @@ def safe_name(name):
 def finding_list(reply):
     """返事のコメントの `指摘の一覧:` を (件数, 項目の並び, 捨てた項目の数) で返す。1 つでなく、件数が 1 以上の数でなければ None。
     コードの囲みの行と囲みの中、`<` で始まる項目は、「写す文の整え方」の 4 のとおり捨てる。"""
-    rows = lines_of(reply)
-    heads = [index for index, row in enumerate(rows) if row.startswith("指摘の一覧:")]
-    if len(heads) != 1:
+    counted = [(number, text) for number, text in (judge.get("lines") or {}).get(reply.get("id"), []) if text.startswith("指摘の一覧:")]
+    if len(counted) != 1:
         return None
-    found = LIST_HEAD.fullmatch(rows[heads[0]])
+    number, head = counted[0]
+    found = LIST_HEAD.fullmatch(head)
     if not found or int(found.group(1)) == 0:
         return None
+    # 項目の行は数えない位置にあるので、数える頭の行の次から全行の並びを読む。
     items, dropped, state = [], 0, None
-    for row in rows[heads[0] + 1:]:
+    for row in (judge.get("raw") or {}).get(reply.get("id"), [])[number:]:
+        row = row.rstrip()
         if not re.match(r"-[ \t]", row):
             break
         touched, state = markup_step(tidy(row[2:], False), state)
@@ -1125,6 +1140,9 @@ request() {
 		names+="${names:+、}${id}"
 	done < <(jq -r '.[]' <<<"$selected")
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
+	# 数えない行は、依頼を書くことを止めずに標準エラーへ出す。
+	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
+		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
 	# 見張りを先に入れる。見張りが入らなければ、依頼を書かない。
 	local -a ids=()
@@ -1273,10 +1291,11 @@ ci_wait_record() {
 	squad_cli_control analyze "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	# 記録と数えるのは、共有の判定が認めた制御記録（種類が CI の待ちの記録で、この回を指すもの）だけにする。
-	if jq -e --arg round "$round" --arg prefix "$prefix" --slurpfile judge "$work/judge.json" '
-		[$judge[0].controls[] | select(.kind == "ci" and .prev == $round) | .id] as $ids
-		| any(.[]; (.id as $id | $ids | index($id) != null)
-			and (((.content // "") | split("\n")) | any(.[]; startswith($prefix))))' <<<"$comments" >/dev/null; then
+	# 本文を行に分けて比べず、認めた制御記録の数える行（判定の lines）だけで照合する。
+	if jq -e --arg round "$round" --arg prefix "$prefix" '
+		. as $judge
+		| [.controls[] | select(.kind == "ci" and .prev == $round) | .id] as $ids
+		| any($ids[]; . as $id | any(($judge.lines[$id] // [])[]; .[1] | startswith($prefix)))' "$work/judge.json" >/dev/null; then
 		echo '次の依頼: CI の待ち（記録は書き済み）'
 		exit 0
 	fi
@@ -1499,6 +1518,9 @@ post_request() {
 	if [[ $read_why != ok ]]; then
 		rm -f -- "$body"
 		[[ $cleanup != unwatch ]] || "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
+		if [[ $read_why =~ ^[0-9]+\ 行目: ]]; then
+			stop_leader "書く本文の行を数えられない（${read_why}）"
+		fi
 		stop_leader "書く本文を読めない（${read_why}）"
 	fi
 	id=$(squad_cli_read issue-comment-add "$issue" "$round" "$body" | jq -r .id) || status=$?
@@ -1577,6 +1599,19 @@ pick_role() {
 	esac
 }
 
+# 数えない制御記録（回 R の judge.json の control_records）のどれかが、着手したものか。着手した制御記録は、書き済みと数える。
+# 実行の一覧は、数えない制御記録があるときだけ読む。読めなければ、何も書かずに失敗する。
+# 着手したのは、実行の一覧に trigger_comment_id か delivered_comment_ids がそのコメントの ID の実行があるか、
+# コードと囲みと HTML の外にメンションのリンクがあるとき。依頼を引用しただけのコメントは着手したと数えない。
+started_record() {
+	local issue=$1 work=$2 runs
+	[[ $(jq '(.control_records // []) | length' "$work/judge.json") != 0 ]] || return 1
+	runs=$(squad_cli_read issue-runs "$issue") || dfail 'タスクの実行の一覧を読めない'
+	jq -e --argjson runs "$runs" '
+		[$runs[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
+		| any(.control_records[]; .mention or (.id as $id | $hit | index($id) != null))' "$work/judge.json" >/dev/null
+}
+
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
 	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
@@ -1587,6 +1622,8 @@ decide() {
 	squad_cli_read issue-comments "$issue" >"$work/comments.json" || dfail 'コメントを読めない'
 	task=$(squad_cli_read issue-get "$issue") || dfail 'タスクを読めない'
 	printf '%s' "$task" >"$work/task.json"
+	# タスクの本文は 1 つの文書として読み、数える行だけを決めの入力にする。
+	squad_cli_description_lines "$(jq -r '.description // ""' <<<"$task")" >"$work/description-lines.json" || dfail 'タスクの本文を読めない'
 	# スクワッドは、回を書いた役から `前の回:` をたどって決める。タスクの担当は使わない（担当がスクワッドとは限らないため）。
 	jq -e --arg round "$round" 'any(.[]; .id == $round)' "$work/comments.json" >/dev/null || dfail '返事の組を読めない（回のコメントがない）'
 	SQUAD=$(squad_cli_squad_for_round "$(<"$work/comments.json")" "$round") || squad_status=$?
@@ -1603,7 +1640,9 @@ decide() {
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
 		stop_leader "回を認められない（$(jq -r --arg round "$round" '.rounds[$round].reason // "回のコメントでない"' "$work/judge.json")）"
 	fi
-	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null; then
+	# 数えない行は、判定を止めずに標準エラーへ出す。標準出力と終了コードの意味は変えない。
+	jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' "$work/judge.json" >&2 || dfail '数えない行を読めない'
+	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null || started_record "$issue" "$work"; then
 		echo '次の依頼: 書き済み'
 		return 0
 	fi

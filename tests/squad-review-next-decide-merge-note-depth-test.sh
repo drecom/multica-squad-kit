@@ -85,10 +85,10 @@ merge_depth=$(depth_line 'このコメントと PR の注意' 重要でない �
 merge_findings=$'直さずに残した指摘: 3 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。影響: 値がずれる\n- demo-code-reviewer-test 2. 軽微: b.js。影響: 文言が古い\n- demo-qa-test: 指摘の行を読めない。結果を読む'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
-# 一覧の件数が項目より多い。2 回ある、件数が 0・数字でないときも、読めない旨の 1 件にする。
+# 一覧の件数が項目より多い。数える行の頭が 2 回ある（項目の直後の頭は項目の続きで数えないので、空行で区切る）、件数が 0・数字でないときも、読めない旨の 1 件にする。
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 $'指摘の一覧: 3 件\n- 1. 推奨: a.js:3。影響: 値がずれる'
-result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 2 件\n- 1. 推奨: x\n指摘の一覧: 1 件\n- 1. 推奨: y'
+result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 2 件\n- 1. 推奨: x\n\n指摘の一覧: 1 件\n- 1. 推奨: y'
 merge_depth=$(depth_line 'このコメントと PR の注意' 重要でない 注意なし 4 0)
 merge_findings=$'直さずに残した指摘: 4 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。影響: 値がずれる\n- demo-code-reviewer-test: ほか 2 件は結果を読む\n- demo-qa-test: 指摘の行を読めない。結果を読む'
 run round-1

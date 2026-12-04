@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unreadable-scenario-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide が、数えない行を含むコメントがあっても、どの場面でも止まらず、数える行だけで次の依頼を決めるかを確認する。
-# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。数えない行を標準エラーに出す動きと、decide が書く依頼の件数は、decide を切り替えるフェーズで確認する。
+# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。数えない行を標準エラーに出す動きと、着手した制御記録の数え方は squad-review-next-decide-started-record-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
@@ -71,7 +71,7 @@ add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
 add round-2 qa $'返事を待つ役: '"$(mentions qa)"$'\n> 引用の行\n前の回: round-1'
 add round-3 qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mentions qa)"$'\n前の回: round-2'
 run round-3
-# 引用の行の次の前の回: は、引用の続きとして数えない。回からリーダーの回をたどれず、今のとおり何も書かず失敗する（数えない行を標準エラーに出す動きは decide を切り替えるフェーズで確認する）。
+# 引用の行の次の前の回: は、引用の続きとして数えない。回からリーダーの回をたどれず、今のとおり何も書かず失敗する（数えない行を標準エラーに出す動きは squad-review-next-decide-started-record-test.sh で確認する）。
 expect_failure 'スクワッドを決められない'
 echo 'PASS review-next-decide: 前の回: でたどる途中の回のコメントの引用の行は止めず、引用の続きの前の回: は数えないのでたどれず失敗する'
 

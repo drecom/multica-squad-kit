@@ -60,6 +60,24 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_leader "$design_stop"
 expect_no_calls pick-calls
+# タスクの本文は 1 つの文書として読み、数える行だけを見る。囲み・引用の中の 設計の変更: は記録にしないので、止まらず修正を頼む。
+for desc in $'```text\n設計の変更: 実装を始めたあと\n```' $'> 設計の変更: 実装を始めたあと'; do
+	reset
+	base_round
+	jq --arg d "$desc" '.description = $d' "$test_dir/issue.json" >"$test_dir/issue.new" && mv "$test_dir/issue.new" "$test_dir/issue.json"
+	result round-1 code-reviewer ❌ "$sha" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	expect_posted 修正 "$(fix_body claude-fixer 1 code-reviewer)"
+done
+# 数える行の 設計の変更: が本文にあれば、止まる。
+reset
+base_round
+jq '.description = "説明\n設計の変更: 実装を始めたあと"' "$test_dir/issue.json" >"$test_dir/issue.new" && mv "$test_dir/issue.new" "$test_dir/issue.json"
+result round-1 code-reviewer ❌ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_leader "$design_stop"
 # 重要のマーク: の行だけがあり、マークがないときも、止まる。
 reset
 base_round

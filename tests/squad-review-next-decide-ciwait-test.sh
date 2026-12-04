@@ -92,6 +92,13 @@ add ci-wait-1 orchestrator "$(printf '````\n```\nマージの前の CI の待ち
 ciwait "CI ${sha}: 実行中"
 run final-1
 expect_posted 'CI の待ち' "$(printf 'マージの前の CI の待ち: CI %s: 実行中\n前の回: final-1\n' "$sha")" final-1
+# 認めた記録の囲みの中に同じ行があっても、数える行でないので書き済みにしない（数える行の head が違えば、書く）。
+reset
+ci_final_ok
+add ci-wait-1 orchestrator "$(printf 'マージの前の CI の待ち: CI %s: 実行中\n前の回: final-1\n\n```\nマージの前の CI の待ち: CI %s: 実行中\n```' "$old" "$sha")" final-1
+ciwait "CI ${sha}: 実行中"
+run final-1
+expect_posted 'CI の待ち' "$(printf 'マージの前の CI の待ち: CI %s: 実行中\n前の回: final-1\n' "$sha")" final-1
 # 回が違う記録、head が違う記録があれば、書く。
 reset
 ci_final_ok

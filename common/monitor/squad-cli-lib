@@ -73,6 +73,11 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "description",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "project_id",
           "class": "optional",
           "nullable": true
@@ -181,6 +186,15 @@ squad_cli_contracts() {
           "name": "title-absent",
           "where": ". | has(\"title\") | not",
           "unavailable": "Multica は title を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "description-present",
+          "where": ". | has(\"description\")"
+        },
+        {
+          "name": "description-absent",
+          "where": ". | has(\"description\") | not",
+          "unavailable": "Multica は description を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
         },
         {
           "name": "labels-absent",
@@ -3323,6 +3337,7 @@ SQUADCLICOMMENTLEAFPY
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
+#   description_lines: タスクの本文の数える行 [[行番号, 本文]...]。標準入力は {description}（squad_cli_description_lines が使う）。
 #   merge_requested <head>: その head のマージの依頼があれば yes、なければ no。
 #   state [<きっかけのコメントの ID>]: 最新の認める回の状態と、数えない固定の行の一覧 uncounted（{id, line, reason, kind}。kind は round・record・info）。
 #     標準入力に description があれば、タスクの本文の行も uncounted に入れる（id は description、kind は info）。認める回がなく uncounted が空なら何も出さない。
@@ -3820,11 +3835,26 @@ if mode == "analyze":
             ok, why = final_check(i)
             finals[i] = {"ok": ok, "reason": why, "commit": field(i, "確認するコミット:")}
     target = args[0] if args else None
+    # decide が数える行で読むための出力。lines は固定の行の頭を含むコメントの数える行 [[行番号, 本文]...]、
+    # raw は数える `指摘の一覧:` の行を持つコメントの全行（項目の行は数えない位置にあるので、頭の行番号から読み出す）。
+    lines = {i: [[n, text] for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"])] for i in sequence if parsed[i]["placed"]}
+    raw = {i: split_comment_lines(contents[i]) for i in lines if has(i, "指摘の一覧:")}
+    # 着手の判定に使う、対象の回 R の数えない制御記録。mention は、コードと囲みと HTML の外にメンションのリンクがあるか。
+    records = []
+    if target is not None and target in parsed:
+        decider = decide_role(target)[0] if decide_role(target) else None
+        records = [{"id": j, "mention": mentions_outside_code(contents[j])} for j in sequence if control_line_numbers(j, target, decider)]
     emit({
         "rounds": rounds, "controls": controls, "finals": finals,
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
+        "lines": lines, "raw": raw, "control_records": records,
+        "uncounted": uncounted_list(latest_round()),
+        "fixed_heads": list(FIXED_LINE_HEADS),
     })
+elif mode == "description_lines":
+    # タスクの本文を 1 つの文書として読み、数える行 [[行番号, 本文]...] を出す。標準入力は {description}。
+    emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])
 elif mode == "merge_requested":
     want = "マージの依頼: " + args[0]
     for i in sequence:
@@ -3838,7 +3868,7 @@ elif mode == "body":
     # 書く前の本文の確認。args = [本文]。固定の行がすべて数える行で、種類を示す行と前の回: の行があれば ok、そうでなければ理由を出す。
     placed, _, uncounted, _ = parse(args[0])
     if uncounted:
-        print(uncounted[0][1])
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}")
     elif not any(line.startswith(KINDS) for line in placed) or not any(line.startswith(PREV) for line in placed):
         print("種類を示す行か前の回: の行が、行の置き方を満たさない")
     else:
@@ -4065,6 +4095,12 @@ squad_cli_control() {
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
 		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+# squad_cli_description_lines <タスクの本文>
+# タスクの本文を 1 つの文書として読み、数える行の JSON [[行番号, 本文]...] を出す。
+squad_cli_description_lines() {
+	jq -Rsc '{description: .}' <<<"$1" | python3 -I -c "$SQUAD_CLI_CONTROL_PY" description_lines
 }
 
 # squad_cli_state <タスク> <コメントの JSON> <リーダーの ID の JSON 配列>

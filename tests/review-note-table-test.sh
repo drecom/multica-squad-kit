@@ -14,6 +14,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 root = Path(sys.argv[1])
@@ -66,8 +67,21 @@ def run_note(body):
     return output.getvalue().rstrip("\n")
 
 
+def read_judge(reply):
+    """返事を、本物の行の読み手（squad_cli_control analyze）に通し、数える行と全行の並びを judge にする。"""
+    comment = {"id": "reply", "author_id": "qa", "author_type": "agent", "content": reply["content"],
+               "created_at": "2026-11-10T12:00:01Z", "parent_id": None, "source_task_id": "run-reply"}
+    analyzed = subprocess.run(
+        ["bash", "-c", 'source "$1/common/monitor/squad-cli-lib" && squad_cli_control analyze "$2" \'["L"]\' null',
+         "bash", str(root), json.dumps([comment])],
+        check=True, capture_output=True, text=True)
+    result = json.loads(analyzed.stdout)
+    return {"lines": result.get("lines") or {}, "raw": result.get("raw") or {}}
+
+
 def run_list(lines):
-    reply = {"content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    reply = {"id": "reply", "content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    list_namespace["judge"] = read_judge(reply)
     listed = list_namespace["finding_list"](reply)
     assert listed is not None, "finding_list が None を返した"
     _, items, dropped = listed
