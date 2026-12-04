@@ -1421,6 +1421,9 @@ for ref in leader-principal-design leader-principal-final leader-principal-resho
 	grep -qF -- '設計を用意した人:' "$refs/$ref.md"
 done
 grep -qF 'leader-repeat.md` の「続く失敗の扱い」' "$refs/leader-fix-request.md"
+# 自動の依頼の回した指摘を読めない回は、止まらず数えずに修正を頼み、次に読めた回から数える。
+grep -qF '次に回した指摘を読めた回から数える' "$refs/leader-fix-request.md"
+absent -qF '設計の文書の定めがない' "$refs/leader-fix-request.md"
 # 続く失敗の扱いは人間を呼ばない。外した語は、参照にも役の指示にも戻さない。
 for f in "$refs"/leader-*.md "$root"/common/agents/orchestrator.md; do
 	absent -qF '修正の続行の確認:' "$f"

@@ -78,7 +78,7 @@ d6b355ad2e105548e9011ada2d66c7b3ea4e4a06c323bde495fef433913455a9  ./common/skill
 dbe81d252e491aa8e29c0ea56dc86f78c91f6f83f0044e9876b0c4ba10aef5fb  ./common/skills/squad-handoff/references/human-ops.md
 78d360bc5678d9a10369cd500224ac82742011aa32be35c7c293246aba85f590  ./common/skills/squad-handoff/references/leader-design-diff.md
 e018e950228d450361259dbc7c8de1bf1164ce0373ec00804bd2e1759c7355f0  ./common/skills/squad-handoff/references/leader-dispatch.md
-e0c130b1074b63d27b112628346033ff9cda5ef22ed9e40ffaf12f767cc12614  ./common/skills/squad-handoff/references/leader-fix-request.md
+0abc02c1b85731b133fb5b02e7c97f8ed91153a9d93cfb4c585a9bfd0f9ca9fe  ./common/skills/squad-handoff/references/leader-fix-request.md
 a59deb40312e6d33c99888b977dd16faab94a44d6e63f2a6141efce2357b1e15  ./common/skills/squad-handoff/references/leader-pr-ci.md
 abc1f1661381fd1c2dfe032d3d1637c451688aee5ece16ae0bf354e391312903  ./common/skills/squad-handoff/references/leader-pr-link.md
 914d16d7011b3dbc897445c1cfbe43637fdf187fccc44feab2fa337945ee89ac  ./common/skills/squad-handoff/references/leader-pr-merge.md
@@ -218,7 +218,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 7c6d1bac87169228057251b80bb5fac742ada3dc0d1f9697df470827ea4c1124  ./tests/add-78-criteria-check.py
 e6a3a01144b1cb8b86297b59f795c5b5b35ce4aaafc112c378a271d8af0fb88d  ./tests/add-78-criteria-table.tsv
 a6a37cb4964c9ba78ab60274f128624d1d6482c9619b00941f1036e7f1017461  ./tests/add-78-criteria-test.sh
-c6ca22b4a058a6f999249fa9ec7a2dd5e8a4700328207aab9f056dda643d7ac2  ./tests/agent-templates-test.sh
+6a33849e093e2174d2fb9d060283e1d86620190653b8c7c2b8c248eb71b2606e  ./tests/agent-templates-test.sh
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh
@@ -270,7 +270,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 37039c221b3549780d6032b2c366d5a0f9a731d05db8bf22e793ffc4de06a9ee  ./tests/fixtures/base-size/baseline.tsv
-5e7aa82ef236c07e1d30c970c62e3f14b77f90f48b2b96d58c7b1d87c062eb5d  ./tests/fixtures/base-size/rule-lines-changed.tsv
+3c51219e87706afeed48c9edaae9b9446f0a715f61521a579161febe270da51d  ./tests/fixtures/base-size/rule-lines-changed.tsv
 0dcf1d10fec195e9084e496568872c37cc15d5f1a83ac0df182ac92c6c302daf  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
