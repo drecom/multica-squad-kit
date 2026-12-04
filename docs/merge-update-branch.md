@@ -206,6 +206,22 @@ CI の待ちの記録の形は変えない。待ちの記録は `前の回:` と
 
 仕組みの案として、`BEHIND` の PR へのマージの依頼のコメントを止めるガードを考えた。ガードは `gh` の書き込みを見るもので、Multica のコメントの書き込みは通らない。コメントのたびに GitHub を読むと、GitHub が読めないときにすべてのコメントが止まる。取り込みと照合はコマンドが行い、手順に残すのは、手で回すときにそのコマンドを流すことだけである。
 
+### リーダーの参照の大きさ
+
+`leader-pr-merge.md` は、場面の上限の 13,215 バイトとの差が 21 バイトで、[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足すと超える。決まりを消して収めることはしない。
+
+そこで、「マージ待ちの定期確認で起きたとき」の節を、文を変えずに `leader-run-wake.md` へ移す。規則で起きたリーダーは、場面の表の「PR があり、ほかのきっかけ」に当たる。この場面が読むのは `leader-pr-ci.md` と `leader-run-wake.md` なので、移すと読む場面と置き場所がそろう。
+
+移す節の中の参照は、移す先からたどれるようファイル名を付ける。
+
+| 今の参照 | 移したあと |
+| --- | --- |
+| `紐付け: 食い違い` は次の節 | `leader-pr-link.md` の「PR の紐付けの確認」の判定表 |
+| 作業先と違う・不正な `pr_url` は上の判定 | 同じ判定表と、`leader-pr-merge.md` の「人間を呼ぶコメントに添える行」 |
+| 「起きたときの確認」 | `leader-pr-ci.md` の「起きたときの確認」 |
+
+移す先の場面は、今 15,165 バイトで上限は 19,504 バイトである。節の約 1,050 バイトを足しても収まる。マージへ回す場面は約 860 バイト空き、足す手順と行が収まる。
+
 ### Dependabot の PR
 
 Dependabot の PR は、取り込まない。週次の確認の `squad-dependabot-merge` は、`BEHIND` の PR に `@dependabot rebase` を書いて追いつかせ、自分でマージする。
@@ -244,11 +260,13 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 | `tests/review-next-decide-common.sh` | `decide` のテストの共通のスタブに、足す `squad-pr-watch` のサブコマンドを足す |
 | `tests/squad-review-next-decide-merge-test.sh` | 4 のあとに head を読み直すので、紐付いたマージの依頼で head を読む回数の期待を 2 回にする |
 | `tests/test-weights` | 足すテストの重みを登録する |
-| `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md` で足した行と書き直した行を、前の行との対応と理由を添えて載せる |
+| `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md` と `leader-run-wake.md` で足した行と書き直した行を、前の行との対応と理由を添えて載せる |
+| `tests/agent-templates-test.sh` | 「マージ待ちの定期確認で起きたとき」の節を読むファイルを、`leader-run-wake.md` に替える |
 | `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足す。`ci-wait` に `--expect-checks` と `ci_wait_expect` を足す |
 | `common/monitor/squad-review-next` | マージの前の確認の 2 で `base-only` を流し、4 で `update-branch` を流して head を読み直す。依頼に 2 つの行を足す |
-| `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにし、場面の上限に収まるよう決まりを変えずに文を縮める。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱う |
-| `docs/usage-reduction.md` | [head の照合の表](usage-reduction.md#head-の照合の表)の軸と列に、base の取り込みだけで変わった head を足す（この PR） |
+| `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにし、決まりを変えずに文を縮める。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱う |
+| `common/skills/squad-handoff/references/leader-run-wake.md` | [リーダーの参照の大きさ](#リーダーの参照の大きさ)のとおり、`leader-pr-merge.md` から「マージ待ちの定期確認で起きたとき」の節を移す |
+| `docs/usage-reduction.md` | [head の照合の表](usage-reduction.md#head-の照合の表)の軸と列に、base の取り込みだけで変わった head を足す。[大きさの上限](usage-reduction.md#大きさの上限)に、`leader-pr-merge.md` の節を移したことを足す（この PR） |
 | `docs/review-next-step.md` | [マージの依頼](review-next-step.md#マージの依頼)の確認の表と図、[マージの前の CI](review-next-step.md#マージの前の-ci) と [CI の待ちの規則で起きたとき](review-next-step.md#ci-の待ちの規則で起きたとき)の段落、[マージを頼むコメント](review-next-step.md#マージを頼むコメント)の行の順に、取り込みを足す。[report の流れ](review-next-step.md#report-の流れ)の時間の見積もりと、[残る危うさ](review-next-step.md#残る危うさ)の時間の文に、取り込みを足す（この PR） |
 | `docs/principal-review.md` | `ci-wait` の行の表と判定の決まりに、[取り込んだ直後の CI](#取り込んだ直後の-ci) の行を足す（この PR） |
 | `docs/README.md` | この文書の 1 行を足す（この PR） |
@@ -318,3 +336,6 @@ base の変更が PR の変更と意味の上で食い違うことは、差分�
 | コンフリクトの失敗を `gh` の文言で見分ける | 文言は `gh` のバージョンと GitHub の応答で変わる |
 | Dependabot の PR も取り込む | Dependabot がリベースしなくなり、週次の確認の追いつかせ方と食い違う |
 | `BEHIND` のまま依頼し、依頼に Update branch を押すよう書く | 人間が押したあとの CI の待ちと、マージのし直しが残る |
+| `leader-pr-merge.md` の文を削って場面の上限に収める | 決まりを消す・弱める削除が要る。規則は削らないと合意している |
+| 場面の上限を上げる | 毎回読む文を半分にする、`usage-reduction.md` の目的に反する |
+| この設計で足す手順と行を減らす | 手で書くマージの依頼が `decide` と食い違い、`BEHIND` のまま人間へ届く |
