@@ -325,7 +325,7 @@ ux-reviewer に頼むかは、リーダーが設計の差分を読んで決め�
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/skills/squad-handoff/references/pr.md` | 「PR にレビューやテストの結果を書く」のマークの表の後に「指摘の基準」の節を足す。結果の書く順の 5 に、必須の指摘の `害:` と `道筋:` の行を足す |
+| `common/skills/squad-handoff/references/pr.md` | 「PR にレビューやテストの結果を書く」のマークの表の後に「指摘の基準」の節を足し、続く結果の書く順の段落の前に「結果を書く順」の見出しを置く。結果の書く順の 5 に、必須の指摘の `害:` と `道筋:` の行を足す |
 | `common/skills/squad-handoff/references/review-reply.md` | `設計への指摘:` の段落に、⚠️ の `あり` はコードの修正を止めず、あとでまとめて回ることを足す |
 | `common/agents/code-reviewer.md` | 「指摘の基準」を指す文を足す。「設計の見直しを頼まれたとき」の節を足し、[役ごとに見るところ](#役ごとに見るところ)の観点を書く |
 | `common/agents/ux-reviewer.md` | 同上。設計の見直しの節は、ux-reviewer の観点を書く |
