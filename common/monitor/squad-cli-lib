@@ -2225,7 +2225,7 @@ PY
 	python3 -c "$program" "$name" "$entry" "$version" "$mode"
 }
 
-# 文脈は残し、blob の ID と hunk の行番号だけを除く。バイナリを含む場合は 2 を返す。
+# 文脈は残し、rebase で変わる blob の ID と hunk の行番号だけを除く。バイナリを含む場合は 2 を返す。
 squad_cli_normalize_diff() {
 	local diff=$1 binary_lines
 	# バイナリは本文が差分に含まれず、blob の ID も消すので、内容が変わっても同じハッシュになる。
