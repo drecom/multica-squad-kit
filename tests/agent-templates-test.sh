@@ -1185,9 +1185,8 @@ done
 echo 'PASS templates: squad.md の人間を待つところが、要件の合意・マージ・致命的な問題を挙げる'
 
 # 設計の役が返す記録の行。読む側は、`直したあとの返し先:` と `重要のマーク:` を読む leader-principal.md の手順。
-grep -qF '直したあとの返し先: スクワッド' "$test_dir/all/designer"
 grep -qF '重要のマーク:' "$test_dir/all/designer"
-echo 'PASS templates: 設計の役の指示が、見せ直しの返し先と重要のマークの記録の行を読む'
+echo 'PASS templates: 設計の役の指示が、重要のマークの記録の行を読む'
 
 # セットアップが起票した記入のタスクの metadata（squad_kit_task）を、役が探すマークにする。
 sed -n '/^## 記入が足りずに止まるとき$/,$p' "$root/common/skills/squad-handoff/references/missing-fill.md" >"$test_dir/unfilled-stop"
@@ -2052,3 +2051,41 @@ for role in fixers:
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
 echo 'PASS templates: レビューの役 5 つ・最上位の役 2 つの指示に、基準の参照・品質を先にする 1 文・踏む人と害の 1 文・見る範囲・移し先の待ちがあり、修正の役 2 つが必須と扱い: 直すを直し、表を読む文と移し先の待ちが替わっている'
+
+# 設計の確認と方針の選択（成功の条件 10-1・8-1 のうちフェーズ 8 の分）。設計の役・要件を決める役・実装の役 2 つ。
+python3 -I - "$test_dir/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
+import re
+import sys
+
+d, pr = sys.argv[1], sys.argv[2]
+REMOVED = ["設計の承認", "設計は必ず人間の承認を得てから", "承認された設計", "承認済みの設計", "承認し直", "設計が承認され", "フェーズの承認", "承認された実装", "承認されたフェーズ", "承認された最新", "人間が設計とフェーズを承認"]
+
+
+def read(role):
+    return open("%s/%s" % (d, role), encoding="utf-8").read()
+
+
+for role in ("designer", "planner", "claude-implementer", "codex-implementer"):
+    t = read(role)
+    for w in REMOVED:
+        assert w not in t, (role, w)
+des = read("designer")
+assert "スクワッドへ返して設計の確認を受ける" in des and "利用者に見える選択" in des and "利用者に見えない選択は、設計の役が決め、設計文書の検討した案に理由を残す" in des
+assert "要件の合意のあと、設計の確認を頼む" in des and "案ごとの良い点・悪い点と推す案" in des
+for line in des.splitlines():
+    if "人間を呼" in line:
+        assert any(w in line for w in ("致命的な問題", "fatal.md", "要件の合意", "マージの依頼", "マージを頼む")), line
+assert "「呼ぶ人間」" not in des.replace("`references/human-ops.md` の「呼ぶ人間」", "")  # 呼ぶ人間の参照先は human-ops.md
+assert "人間を待たない" in des
+plan = read("planner")
+assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認の役として" in plan
+for role in ("claude-implementer", "codex-implementer"):
+    t = read(role)
+    assert "設計の役の最新の返事より後に、リーダー（エージェント）が書いた `設計の確認: 通った` の行があるか。なければ着手しない" in t, role
+    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, role
+    assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, role
+    assert "`references/fatal.md` の ③" in t, role
+prt = open(pr, encoding="utf-8").read()
+assert "設計の役がスクワッドへ返すコメントでも、この段落を残す" in prt and "設計の役が自分で人間に承認を頼む" not in prt
+DESIGNCONFIRM
+echo 'PASS templates: 設計の役・要件を決める役・実装の役 2 つの指示が、設計の確認・方針の選択・始める条件を持ち、消す語を持たない'
