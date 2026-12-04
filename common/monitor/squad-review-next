@@ -1337,6 +1337,9 @@ ci_wait_step() {
 		exit 0
 		;;
 	esac
+	# ci-wait が読み終えた規則は、成功・失敗・待ちの結果にかかわらず、この実行が使い終えている。流し直しでは起動時の規則 ID を渡さない。
+	# 渡すと、この実行が消した規則を取り込みと ci-wait が「終わった規則」と読んで止まる。起動時から失効していた規則は、上の呼び出しがすでに止めている。
+	FIRED=''
 	if ! merge_ci_head_matches "$line" "$MERGE_HEAD"; then return 0; fi
 	state=${line#*: }
 	case $state in

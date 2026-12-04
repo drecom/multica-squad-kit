@@ -278,6 +278,23 @@ expect_leader "確認の間に head が変わった（$new から ${sha}）"
 restart_count 2
 echo 'PASS review-next-decide: 取り込み前の head の CI 成功では依頼せず、流し直して新しい head の CI を確認する'
 
+# CI 待ちの規則で起きて、CI の成功を読んだ直後に head が変わったとき。ci-wait が規則を消すので、流し直しでは起動時の規則 ID を渡さず、新しい head の CI を読み直す。
+reset
+ci_final_ok
+printf '%s\n' "$merged" >"$test_dir/updatebranch-out.1"
+printf '取り込み: 不要（CLEAN） head: %s\n' "$new" >"$test_dir/updatebranch-out.2"
+head_moves
+ciwait "CI $sha: 成功"
+printf 'CI %s: 成功\n' "$new" >"$test_dir/ciwait-out.2"
+printf '%s\n' "$conf_new" >"$test_dir/conf-out.3"
+run final-1 fired-rule
+expect_status 0
+[[ $(<"$test_dir/out") != *終わった規則* ]] || fail "流し直しが終わった規則で止まった: $(<"$test_dir/out")"
+expect_merge_posted "$(merge_body final-1 "$new" "$match_line" "$conf_new" "CI ${new}: 成功" "${lines_all[@]}")" final-1
+[[ $(grep -c -- '--rule fired-rule' "$test_dir/update-calls") == 1 ]] || fail "起動時の規則 ID を渡すのは 1 回目の取り込みだけのはず: $(<"$test_dir/update-calls")"
+[[ $(grep -c '^ci-wait test-issue orchestrator final-1 fired-rule' "$test_dir/pr-watch-calls") == 1 ]] || fail "起動時の規則 ID を ci-wait に渡すのは 1 回目だけのはず: $(<"$test_dir/pr-watch-calls")"
+echo 'PASS review-next-decide: CI 待ちの規則を使い終えたあとの流し直しは、規則 ID を渡さず、新しい head の CI を読み直す'
+
 reset
 ci_final_ok
 update_out "$merged"
