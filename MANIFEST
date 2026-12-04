@@ -118,7 +118,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 985fdb59c1e89be53c6ae4d7709af8b0e5f239d4ce0025f7b59cd056b8021e18  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
-68cf0478b3f3391043b4dc050d8be3d7888738a40f05d0e69ae5fab49863378b  ./docs/design-catch.md
+535333223335489fd3d39948ad4d53458e995f0b4d3964a2aefd12df68bd9383  ./docs/design-catch.md
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 f7291be9da538a1ec759137b7cf45578adceb762b113fbbfd7641192158c3cb5  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
@@ -139,7 +139,7 @@ afbba627598b27ffd594219f7536d82e9562b420d8e1a85d83107784d5e219fe  ./docs/pr-link
 f09c66c5bf5a0c34838dc09b15726ab57ab57345a1796e019692e2a77fe40110  ./docs/principal-review.md
 a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedure-review.md
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
-b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
+cc0cb8253bfcae63fe1decf94e85513d8f16a6c7c9bc2834ded811c1aee6efdc  ./docs/reread-followups.md
 461207f9442e7ca165b9456fcde35cd531cf41982ca7699675e55039394b9a00  ./docs/review-eval.md
 ec2c64315e6d15d65adb9f425d3576273a8fc6f8d7678f989e6815e290ababb1  ./docs/review-next-step.md
 0419750b4ecd90c55e54969e4f60029adacae2cf33adfef1401f5bf68b53dfc0  ./docs/review-rework.md
