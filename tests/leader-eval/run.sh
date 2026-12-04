@@ -46,6 +46,8 @@ usage() {
   --out DIR        結果を置くディレクトリ（既定: ${TMPDIR:-/tmp} の下の leader-eval.XXXXXX）
 上限: すべての役で、1 回の評価の役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）。超えるときは
   何も流さずに終了コード 2 で止まる。上限と場面を足す条件は docs/review-eval.md の「流す回数の上限」「場面を足す条件」。
+設計の役（--role designer）の場面は 4 つあり、--scenes を省いて既定の --runs 3 で流すと 24 回になり、上限で止まる。
+  --scenes で 1 つに絞るか、--runs 1 にして 8 回以内で流す。
 場面の files: cli.json の files の値に @KIT:<原本のパス>@ を置くと、今の指示の実行には --baseline のバージョンを、
   新しい指示の実行には作業ツリーのバージョンを写す。パスは .agents/rules/ の下・CONTRIBUTING.md・STYLE.md・AGENTS.md に限り、
   ほかは何も流さずに終了コード 2 で止まる。
