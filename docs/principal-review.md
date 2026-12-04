@@ -191,6 +191,8 @@ flowchart TD
 
 基準の共通 2 に当たるタスクでは、security-reviewer にも同じ依頼で設計の見直しを頼む。security の ❌ を直した設計は、security にだけ 1 回見せ直す。決まりは、[review-rework.md の安全の仕組みに触れる設計の見直し](review-rework.md#安全の仕組みに触れる設計の見直し)にある。
 
+重要のタスクの設計の見直しに頼む役は、[design-catch.md](design-catch.md#重要のタスクの設計の見直しに足す役) で決める。
+
 設計の役を置かない構成では人間が直す。その頼み方と見せ直しは [leader-principal-reshow.md の見せ直し](../common/skills/squad-handoff/references/leader-principal-reshow.md#見せ直し)にある。
 
 ### 設計の承認より後に重要のマークが付いたとき
