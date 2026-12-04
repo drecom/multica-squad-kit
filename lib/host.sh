@@ -753,7 +753,7 @@ host_real_gh_dir() {
 host_check_guards() (
 	umask 077
 	local content=$1 probe file escaped escaped_bin needle='{{ALLOWED_REPOS_FILE}}' bin_needle='{{AGENT_BIN_DIR}}' repo shell mode allowed shell_content
-	local real_gh_dir='' probe_path probe_multica
+	local real_gh_dir='' probe_path probe_multica escaped_effective
 	[[ -x $agent_home/bin/gh && -x $agent_home/git-hooks/pre-push ]] || die '使うガードに実行権限がありません。表示した gh と pre-push の置き場と権限を管理者に確認してもらってください。'
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	# 認証の分離は、prepare_host が書き換える前に確認する。ここだけを流すときは、ここで確認する。
@@ -885,20 +885,70 @@ CHECK
 		# 作る間の一覧が動いているときは、1 件ごとに出さず、手順の値にまとめる。
 		ui_phase_active || printf '許可の確認: %s（gh と pre-push、bash と zsh）: 成功\n' "$repo" >&2 || die 'ガードの確認の結果を表示できませんでした。'
 	done <<<"$1"
-	# マークのない既存の起動ファイルは、書き替えずに使う。役が実際に使うそのファイルで、
-	# 投稿ガードへの切り替えと元の CLI の保持を確認する。
+	# マークのない既存の起動ファイルは、書き替えずに使う。更新したあとに役が使う 2 つのファイル
+	# （保つファイルと、これから書くファイル）を一時領域にそろえ、実際の 3 つの起動順を、
+	# 子プロセスの環境まで含めて動かす。1 つでも満たさない、または確認できなければ止める。
+	kept_names=''
 	for file in .zshenv env.sh; do
 		kept=$project_shell_dir/$file
 		[[ -e $kept || -L $kept ]] || continue
 		[[ -f $kept ]] && grep -qx '# multica-squad-kit-managed' "$kept" && continue
-		shell=/bin/zsh
-		[[ $file == .zshenv ]] || shell=/bin/bash
-		if ! (cd "$probe/repository" && PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" SQUAD_KIT_MULTICA_CLI= ZDOTDIR="$project_shell_dir" BASH_ENV="$project_shell_dir/env.sh" "$shell" -c '
-			[[ $(command -v multica) == "$1" && ${MULTICA_CLI_PATH-} == "$1" && ${SQUAD_KIT_MULTICA_CLI-} == "$2" ]]
-		' -- "$agent_home/bin/multica" "$probe_multica"); then
-			die "マークのない既存の起動ファイルが、投稿ガードへの切り替えか元の CLI の保持をしません。ファイルは書き替えていません。ひな形（common/shell/${file}）の MULTICA_CLI_PATH を替える部分を足してから、流し直してください: ${kept}（${shell}）"
-		fi
+		kept_names+=${kept_names:+、}$kept
 	done
+	[[ -n $kept_names ]] || exit 0
+	mkdir "$probe/effective" "$probe/no-zdotdir" || die '保つ起動ファイルの確認の作業場所を作れませんでした。'
+	for file in .zshenv env.sh; do
+		kept=$project_shell_dir/$file
+		if [[ -e $kept || -L $kept ]] && ! { [[ -f $kept ]] && grep -qx '# multica-squad-kit-managed' "$kept"; }; then
+			shell_content=$(cat "$kept") || die "保つ起動ファイルを読めませんでした: $kept"
+			# 保つファイルが置き場の絶対パスで別のファイルを読む場合も、更新後の一時領域を読ませる。
+			shell_content=${shell_content//"$project_shell_dir"/"$probe/effective"}
+			# 一重引用符を含む置き場の、エスケープした書き方も読み替える。
+			escaped=${project_shell_dir//\'/\'\\\'\'}
+			escaped_effective=${probe//\'/\'\\\'\'}/effective
+			shell_content=${shell_content//"$escaped"/"$escaped_effective"}
+		else
+			shell_content=$(cat "$root/common/shell/$file") || die '起動ファイルのひな形を読めませんでした。'
+			escaped=${probe//\'/\'\\\'\'}/allowed
+			shell_content=${shell_content//"$needle"/"$escaped"}
+			shell_content=${shell_content//"$bin_needle"/"$escaped_bin"}
+		fi
+		printf '%s\n' "$shell_content" >"$probe/effective/$file" || die '保つ起動ファイルの確認用の写しを書けませんでした。'
+	done
+	# 起動のたびに、元の CLI の保存先は未設定にし、PATH はガードを含まない値にする。
+	# 確認は、その場のシェルと、子プロセスの両方で見る（export 忘れを見つけるため）。
+	cat >"$probe/launch.sh" <<'LAUNCH' || die '起動順の確認のコマンドを書けませんでした。'
+[[ $(command -v multica) == "$1" ]] || exit 2
+[[ ${MULTICA_CLI_PATH-} == "$1" && ${SQUAD_KIT_MULTICA_CLI-} == "$2" ]] || exit 3
+child=$(/bin/sh -c 'printf "%s\n%s\n%s" "$(command -v multica)" "${MULTICA_CLI_PATH-}" "${SQUAD_KIT_MULTICA_CLI-}"')
+[[ $child == "$1"$'\n'"$1"$'\n'"$2" ]] || exit 4
+LAUNCH
+	path_failed='' variable_failed='' unknown_failed=''
+	for order in claude-zsh codex-zsh codex-bash; do
+		status=0
+		case $order in
+		claude-zsh)
+			name='Claude（スナップショットのあとの zsh）'
+			(cd "$probe/repository" && env -i HOME="$probe" PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" ZDOTDIR="$probe/no-zdotdir" /bin/zsh -c '. "$3"; . "$4"' -- "$agent_home/bin/multica" "$probe_multica" "$probe/effective/env.sh" "$probe/launch.sh") >/dev/null 2>&1 || status=$? ;;
+		codex-zsh)
+			name='Codex（zsh）'
+			(cd "$probe/repository" && env -i HOME="$probe" PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" ZDOTDIR="$probe/effective" /bin/zsh -c '. "$3"' -- "$agent_home/bin/multica" "$probe_multica" "$probe/launch.sh") >/dev/null 2>&1 || status=$? ;;
+		codex-bash)
+			name='Codex（bash）'
+			(cd "$probe/repository" && env -i HOME="$probe" PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" BASH_ENV="$probe/effective/env.sh" /bin/bash -c '. "$3"' -- "$agent_home/bin/multica" "$probe_multica" "$probe/launch.sh") >/dev/null 2>&1 || status=$? ;;
+		esac
+		case $status in
+		0) ;;
+		2) path_failed+=${path_failed:+、}$name ;;
+		3 | 4) variable_failed+=${variable_failed:+、}$name ;;
+		*) unknown_failed+=${unknown_failed:+、}$name ;;
+		esac
+	done
+	message=''
+	[[ -z $path_failed ]] || message+="名前で呼ぶ multica が投稿ガードを選びません（${path_failed}）。シェル起動ファイルの PATH を確認し、ひな形（common/shell/env.sh）の PATH を先頭に置く部分を足してください。"
+	[[ -z $variable_failed ]] || message+="MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が SQUAD_KIT_MULTICA_CLI に残りません（${variable_failed}）。ひな形（common/shell/env.sh）の、SQUAD_KIT_MULTICA_CLI と MULTICA_CLI_PATH を export で替える部分を足してください。"
+	[[ -z $unknown_failed ]] || message+="起動順を動かして確認できませんでした（${unknown_failed}）。起動ファイルが読み込みで止まっていないか確認してください。"
+	[[ -z $message ]] || die "マークのない既存の起動ファイルが、実際の起動順で投稿ガードへの切り替えを満たしません。ファイルは書き替えていません。${message}対象: ${kept_names}"
 )
 
 host_write() {
