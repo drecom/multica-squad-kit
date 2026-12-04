@@ -543,6 +543,7 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `tests/squad-review-wait-report-notice-test.sh` ほか `report` と `notice` のテスト | 結果が P に付き、候補ごとに知らせが 1 つ出る。`notice` が ID・行・理由を出し、前の形の知らせを解消済みとする |
 | `tests/squad-review-wait-status-test.sh`・`tests/squad-review-wait-scope-test.sh`・`tests/squad-pr-watch-ci-wait-body-test.sh` | 数えない行があっても止まらず、標準エラーに行が出る |
 | 固定の行の頭の定数のテスト（`tests/squad-cli-lib-count-test.sh` に置く） | 3 つのスクリプトが行頭で比べる文字列が、すべて定数の一覧にある |
+| `tests/squad-review-next-decide-unexecuted-test.sh` | 囲みの中の `未実行: 検証スキルが未記入` の行では未実行の結果にならず、数える行にあれば今のとおり未実行の結果になる |
 | `tests/squad-review-next-decide-fix-rework-test.sh` | 制御文字が別の行にあるだけの本文では、リーダーの `手戻りの見直し:` の行を数え、止まらない。閉じない囲みの中の行と制御文字のある行では、今のとおり止まる |
 | `tests/squad-review-next-decide-body-test.sh`・`tests/squad-review-wait-body-test.sh`・`tests/squad-pr-watch-ci-wait-body-test.sh` | 代表の行の期待を、読み方の表の決まりで書き直した値で通る |
 | `tests/squad-review-next-decide-rework-record-test.sh` | 想定規模の変数を付けて 1 回流し、`測定:` の行を出す |
