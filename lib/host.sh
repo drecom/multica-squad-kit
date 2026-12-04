@@ -885,6 +885,20 @@ CHECK
 		# 作る間の一覧が動いているときは、1 件ごとに出さず、手順の値にまとめる。
 		ui_phase_active || printf '許可の確認: %s（gh と pre-push、bash と zsh）: 成功\n' "$repo" >&2 || die 'ガードの確認の結果を表示できませんでした。'
 	done <<<"$1"
+	# マークのない既存の起動ファイルは、書き替えずに使う。役が実際に使うそのファイルで、
+	# 投稿ガードへの切り替えと元の CLI の保持を確認する。
+	for file in .zshenv env.sh; do
+		kept=$project_shell_dir/$file
+		[[ -e $kept || -L $kept ]] || continue
+		[[ -f $kept ]] && grep -qx '# multica-squad-kit-managed' "$kept" && continue
+		shell=/bin/zsh
+		[[ $file == .zshenv ]] || shell=/bin/bash
+		if ! (cd "$probe/repository" && PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" SQUAD_KIT_MULTICA_CLI= ZDOTDIR="$project_shell_dir" BASH_ENV="$project_shell_dir/env.sh" "$shell" -c '
+			[[ $(command -v multica) == "$1" && ${MULTICA_CLI_PATH-} == "$1" && ${SQUAD_KIT_MULTICA_CLI-} == "$2" ]]
+		' -- "$agent_home/bin/multica" "$probe_multica"); then
+			die "マークのない既存の起動ファイルが、投稿ガードへの切り替えか元の CLI の保持をしません。ファイルは書き替えていません。ひな形（common/shell/${file}）の MULTICA_CLI_PATH を替える部分を足してから、流し直してください: ${kept}（${shell}）"
+		fi
+	done
 )
 
 host_write() {

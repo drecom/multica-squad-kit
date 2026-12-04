@@ -33,7 +33,7 @@ fi
 [[ -n $real_multica ]] || deny '本物の multica が PATH に見つからない'
 
 parse_args() {
-	local arg flag value word_count=0 after_flags=false
+	local arg flag value word_count=0 after_flags=false path_done=false
 	options=()
 	words=()
 	while (( $# > 0 )); do
@@ -62,7 +62,17 @@ parse_args() {
 					*) continue ;;
 					esac
 					;;
-				*) continue ;;
+				--debug | --help | -h | -v | --version | --steer-active | --allow-external-file) continue ;;
+				*)
+					# CLI は知らない値付きフラグの値を、サブコマンドの特定でも飛ばす。
+					# 特定のあとは、次がフラグでなければ値とみなす。
+					if [[ $arg != *=* && ( $flag == --* || ${#flag} -eq 2 ) ]] && (( $# > 0 )); then
+						if ! $path_done || [[ $1 != -* ]]; then
+							shift
+						fi
+					fi
+					continue
+					;;
 				esac
 				case $flag in
 				--content* | --title | --description* | --attachment | --old | --new | --old-file | --new-file)
@@ -75,6 +85,13 @@ parse_args() {
 		if (( word_count < 3 )); then
 			words+=("$arg")
 			word_count=$((word_count + 1))
+			if [[ ${words[0]} != issue ]]; then
+				path_done=true
+			elif (( word_count == 2 )) && [[ $arg != comment ]]; then
+				path_done=true
+			elif (( word_count == 3 )); then
+				path_done=true
+			fi
 		fi
 	done
 }
@@ -227,7 +244,8 @@ if blocked:
           "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
           "置き換えたことを書き添える。", file=sys.stderr)
     if old_blocked:
-        print("置き換える前の文の記法は外せないので、記法のない説明の全体を --description-file で送り直す。",
+        print("置き換える前の文の記法は外せないので、`issue get` で最新の説明と description_revision を取り、"
+              "記法のない説明の全体を `issue update` の `--description-file` と `--description-base-revision` で送り直す。",
               file=sys.stderr)
     sys.exit(1)
 PY

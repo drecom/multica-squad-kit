@@ -71,6 +71,19 @@ assert_block '本文の 1 行目に' /dev/null --profile issue --server-url=http
 assert_block '本文の 1 行目に' /dev/null --profile=development issue comment add 123 --content "$unsafe"
 echo 'PASS multica guard: コメントの追加と更新で、本文を渡す 3 つの形を検査する'
 
+# CLI は、サブコマンドの前に置いた知らない値付きフラグの値も飛ばして、コマンドを選ぶ。
+assert_block '本文の 1 行目に' /dev/null issue --output json comment add 123 --content "$unsafe"
+assert_block '本文の 1 行目に' /dev/null --output json issue comment update 123 --content "$unsafe"
+assert_block '本文の 1 行目に' /dev/null issue comment --output json add 123 --content "$unsafe"
+assert_block '本文の 1 行目に' /dev/null --debug issue comment add 123 --content "$unsafe"
+assert_block 'タイトルの 1 行目に' /dev/null issue --output json create --title "$unsafe"
+assert_block '説明の 1 行目に' /dev/null issue --output json update 123 --description "$unsafe"
+assert_block '置き換える前の文の 1 行目に' /dev/null issue --output json edit-description 123 --old "$unsafe" --new safe
+assert_block '本文の 1 行目に' /dev/null issue comment add 123 --parent 456 --output json --content "$unsafe"
+assert_block '本文の 1 行目に' /dev/null issue comment add 123 --steer-active --content "$unsafe"
+assert_pass /dev/null issue --output json comment add 123 --content safe
+echo 'PASS multica guard: サブコマンドより前の値付きフラグを飛ばして、対象のコマンドを選ぶ'
+
 for action in create update; do
 	issue_args=(issue "$action")
 	if [[ $action == update ]]; then issue_args+=(123); fi
@@ -84,7 +97,7 @@ for action in create update; do
 done
 echo 'PASS multica guard: タスクの作成と更新で、タイトル・説明・添付を検査する'
 
-old_advice='置き換える前の文の記法は外せないので、記法のない説明の全体を --description-file で送り直す。'
+old_advice='置き換える前の文の記法は外せないので、`issue get` で最新の説明と description_revision を取り、記法のない説明の全体を `issue update` の `--description-file` と `--description-base-revision` で送り直す。'
 assert_block '置き換える前の文の 1 行目に' /dev/null issue edit-description 123 --old="$literal_body" --new safe
 [[ $(tail -n 1 "$test_dir/err") == "$old_advice" ]]
 assert_block '置き換える前の文の 3 行目に' /dev/null issue edit-description 123 --old-file "$test_dir/body" --new safe

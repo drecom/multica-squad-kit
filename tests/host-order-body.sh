@@ -47,8 +47,13 @@ check_project_row() {
  local fifo="$test_dir/project-fifo"
  chmod 750 "$TEMPLATE_AGENT_HOME/guard/gh-empty"
  if [[ $condition == preserve ]]; then
-  printf '%s\n' '# 人の zsh 設定' >"$shell_dir/.zshenv"
-  printf '%s\n' '# 人の bash 設定' >"$shell_dir/env.sh"
+  # 人が保つ起動ファイルは、管理マークがなくても、投稿ガードへの切り替えを自分で書いている。
+  for kept in .zshenv env.sh; do
+   content=$(grep -v '^# multica-squad-kit-managed$' "$root/common/shell/$kept")
+   content=${content//"{{AGENT_BIN_DIR}}"/"${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin"}
+   content=${content//"{{ALLOWED_REPOS_FILE}}"/"$allowed"}
+   printf '%s\n%s\n' "# 人の設定（$kept）" "$content" >"$shell_dir/$kept"
+  done
   set_parent_mode "$dst" 555
   expected=$(snapshot_home)
   printf '%s\n' example/old >"$allowed"

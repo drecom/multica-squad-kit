@@ -26,9 +26,20 @@ reset_guards() {
  chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" "$TEMPLATE_AGENT_HOME/bin/multica"
  : >"$TEST_GUARD_CALLS"
 }
+# 管理マークのない既存の起動ファイル。投稿ガードへの切り替えは、利用者が自分で書いたものとする。
+old_shell_file() {
+ local file=$1 label=$2 content escaped_bin=${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin
+ content=$(grep -v '^# multica-squad-kit-managed$' "$root/common/shell/$file")
+ content=${content//"{{AGENT_BIN_DIR}}"/"$escaped_bin"}
+ content=${content//"{{ALLOWED_REPOS_FILE}}"/"$test_dir/old-allowed"}
+ printf '# %s\n%s\n' "$label" "$content"
+}
+write_old_shell() {
+ old_shell_file .zshenv 'old shell' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
+ old_shell_file env.sh 'old bash' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+}
 printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
-printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
-printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+write_old_shell
 printf 'example/neighbor\n' >"$TEMPLATE_AGENT_HOME/allowed-repos"
 cat >"$test_dir/driver" <<'DRIVER'
 set -euo pipefail
@@ -44,8 +55,8 @@ deny() {
  cp "$TEMPLATE_AGENT_HOME/allowed-repos" "$test_dir/shared-before"
  if run; then echo 'unexpected success'; exit 1; fi
  [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
- [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv") == 'old shell' ]]
- [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh") == 'old bash' ]]
+ [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv") == "$(old_shell_file .zshenv 'old shell')" ]]
+ [[ $(cat "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh") == "$(old_shell_file env.sh 'old bash')" ]]
  cmp "$test_dir/shared-before" "$TEMPLATE_AGENT_HOME/allowed-repos"
  [[ -z $(find "$test_dir/package/tmp" -maxdepth 1 -name 'guard-check.*' -print) ]]
  grep -q '従来の許可とシェル起動ファイルを保って停止' "$test_dir/err"
@@ -184,8 +195,7 @@ for file in .zshenv env.sh; do
  head -n 2 "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
 done
 printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
-printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
-printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+write_old_shell
 reset_guards
 deny
 grep -q '通常の gh がガードを選びません' "$test_dir/err"
@@ -197,8 +207,7 @@ cp "$root/common/shell/.zshenv" "$root/common/shell/env.sh" "$test_dir/package/c
 # 成功した実行が書き換えた許可と起動ファイルを、従来の内容へ戻す。
 restore_old() {
  printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
- printf 'old shell\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
- printf 'old bash\n' >"$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh"
+ write_old_shell
 }
 restore_old
 reset_guards
@@ -227,6 +236,23 @@ echo 'PASS guard-check: 名前だけが投稿ガードに解決すると、既�
 run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'
+
+# 管理マークのない既存の起動ファイルが MULTICA_CLI_PATH を替えないときは、ひな形が正常でも止まる。
+for file in .zshenv env.sh; do
+ reset_guards
+ restore_old
+ { printf '# old\n'; grep -v -e '^# multica-squad-kit-managed$' -e 'MULTICA_CLI_PATH=' "$root/common/shell/$file" |
+  sed -e "s|'{{AGENT_BIN_DIR}}'|'/nonexistent'|g" -e "s|{{ALLOWED_REPOS_FILE}}|$test_dir/old-allowed|"; } >"$TEMPLATE_AGENT_HOME/template/shell/project-a/$file"
+ cp "$TEMPLATE_AGENT_HOME/template/shell/project-a/$file" "$test_dir/kept-before"
+ printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
+ if run; then echo 'unexpected success' >&2; exit 1; fi
+ grep -q '^マークのない既存の起動ファイルが、投稿ガードへの切り替えか元の CLI の保持をしません' "$test_dir/err"
+ grep -qF "$TEMPLATE_AGENT_HOME/template/shell/project-a/$file" "$test_dir/err"
+ cmp "$test_dir/kept-before" "$TEMPLATE_AGENT_HOME/template/shell/project-a/$file"
+ [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+done
+restore_old
+echo 'PASS guard-check: ひな形が正常でも、保持するマークのない起動ファイルが投稿ガードへ切り替えないときは、書き替えずに反映の前で止まる'
 
 for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
  reset_guards
