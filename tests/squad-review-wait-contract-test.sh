@@ -21,9 +21,18 @@ fixture issue-runs direct | jq --arg a "$a" --arg time "$(jq -nr --argjson ts "$
 check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
 echo 'PASS contract: 人間のコメント・直接開始の実行の正常な省略と null の error を受け入れる'
 
+# source_task_id は任意の欄なので、エージェントのコメントになくても、status は欄のあるときと同じ結果を返す。
+reset_calls
+round_comments
+jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
+jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/no-source.json"
+cp "$test_dir/no-source.json" "$test_dir/comments.json"
+check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+echo 'PASS contract: エージェントのコメントに source_task_id がなくても、status が欄のあるときと同じ結果を返す'
+
 cp "$test_dir/agents.json" "$test_dir/agents.base.json"
 cp "$test_dir/rules.json" "$test_dir/rules.base.json"
-for defect in comments-time comments-source runs-kind agent-name wakeup-instruction comment-id wakeup-id; do
+for defect in comments-time runs-kind agent-name wakeup-instruction comment-id wakeup-id; do
 	reset_calls
 	round_comments
 	run_fixture "$a" running "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
@@ -33,7 +42,6 @@ for defect in comments-time comments-source runs-kind agent-name wakeup-instruct
 	touch "$test_dir/allow-missing-fields"
 	case $defect in
 	comments-time) reading=issue-comments; field=created_at; action=status; source_file=comments; filter='map(del(.created_at))' ;;
-	comments-source) reading=issue-comments; field=source_task_id; action=status; source_file=comments; filter='map(del(.source_task_id))' ;;
 	runs-kind) reading=issue-runs; field=kind; action=status; source_file=runs; filter='map(del(.kind))' ;;
 	agent-name) reading=agent-get; field=name; action=watch; source_file=agents; filter='map(del(.name))' ;;
 	wakeup-instruction) reading=issue-wakeups; field=instruction; action=unwatch; source_file=rules; filter='map(del(.instruction))' ;;

@@ -736,4 +736,29 @@ run state $TASK
 expect_status 1 'state 値のファイルの誤り'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が起こしを触っています"
 
+# ---- 書いた実行の欄（source_task_id）のない区切りのコメント ----
+cp common/monitor/squad-run-cut-values "$monitor/"
+strip_field() { jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp" && mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"; }
+reset
+roster_fixture
+comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
+echo '[]' >"$stub_dir/runs.json"
+run state $TASK
+with_field=$out
+strip_field
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run state $TASK
+expect_status 0 'state 欄のない区切り'
+[[ $out == "$with_field" && $out == "区切り: $IMPL 待ち c1" ]] || fail "欄のない区切りで state の結果が変わりました: $out（欄あり: $with_field）"
+reset
+resume_fixture
+strip_field
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run resume $TASK c1 $SELF $LEADER
+expect_status 0 'resume 欄のない区切り'
+[[ $out == '続き: c1' ]] || fail "欄のない区切りで resume の出力が変わりました: $out"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
+grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
+echo 'PASS run-cut: source_task_id のない区切りのコメントでも、state と resume は欄のあるときと同じ結果を返す'
+
 echo 'squad-run-cut-test: ok'

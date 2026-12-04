@@ -105,7 +105,7 @@ usage() {
 # タスクのコメントを、古い順の JSON の配列で出す。各コメントに、時刻の数値（ts）を足す。
 # 回の始まりからの経過は秒で足りるが、同じ秒の前後を取り違えないよう、小数も読む。
 comments_of() {
-	squad_cli_read "${2:-issue-comments}" "$1" | jq '
+	squad_cli_read issue-comments "$1" | jq '
 		def ts: . as $t
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
 			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
@@ -381,7 +381,7 @@ wait_within_deadline() {
 settle() {
 	local issue=$1 parent=$2 round_id=$3 comments round missing
 	# 条件として呼ばれる関数内では set -e が効かないため、失敗を明示的に返す。
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	# 認める回が入れ替わっていても、読めない候補が残っていれば知らせへ移る。
 	[[ $(jq '(.unreadable // []) | length' <<<"${round:-null}") == 0 ]] || return 4
@@ -399,7 +399,7 @@ settle() {
 			return 0
 		fi
 		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK") || return 1
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+		comments=$(comments_of "$issue") || return 1
 		round=$(latest_round <<<"$comments") || return 1
 		[[ $(jq '(.unreadable // []) | length' <<<"${round:-null}") == 0 ]] || return 4
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
@@ -470,7 +470,7 @@ notice_squad() {
 # 起こした知らせを、report と同じスクワッドの決め方と信頼の条件で確認する。
 check_notice() {
 	local issue=$1 trigger=$2 comments leaders round round_id squad squad_id
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	leaders=$(leaders_json) || return 1
 	round=$(squad_cli_control state "$comments" "$leaders" null) || return 1
 	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
@@ -531,7 +531,7 @@ notify_unreadable() {
 	local attempt line reason role_id rolename='' chosen selected='{}' waiting rechecked=false takeover=false
 	local -a want=()
 	squad_id=$(jq -r .id <<<"$squad") || return 1
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	unread=$(jq -c '.unreadable // []' <<<"${round:-null}") || return 1
 	leaders=$(leaders_json) || return 1
@@ -557,7 +557,7 @@ notify_unreadable() {
 		if ! wait_within_deadline; then
 			((attempt == 1)) || break
 		fi
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+		comments=$(comments_of "$issue") || return 1
 		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${want[@]}") || return 1
 		pending=$(remaining_unreadable "$comments" "$leaders" "$state" "$pending") || return 1
 		[[ $pending != '[]' ]] || return 0
@@ -610,7 +610,7 @@ notify_unreadable() {
 		while IFS= read -r id; do
 			want+=("$id")
 		done <<<"$ids"
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+		comments=$(comments_of "$issue") || return 1
 		state=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "${want[@]}") || return 1
 		pending=$(remaining_unreadable "$comments" "$leaders" "$state" "$pending") || return 1
 		[[ $pending != '[]' ]] || return 0
@@ -661,7 +661,7 @@ report() {
 		exit 1
 	}
 	check_report_file "$file" || return 1
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	round=$(latest_round <<<"$comments") || return 1
 	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
 	unread=$(jq -c '.unreadable // []' <<<"${round:-null}") || return 1
@@ -716,7 +716,7 @@ report() {
 		3) ;;
 		4)
 			# 結果を書いたあとに、読めない候補が増えた。結果は回に付けて保存済みなので、候補ごとに知らせる。
-			comments=$(comments_of "$issue" issue-comments-for-notice) || {
+			comments=$(comments_of "$issue") || {
 				echo "結果は保存済みです（${saved}）。${HANDOFF_GUIDE}" >&2
 				return 1
 			}

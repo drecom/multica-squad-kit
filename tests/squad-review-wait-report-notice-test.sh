@@ -158,6 +158,20 @@ expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行�
 expect_no_decide
 echo 'PASS report: 実行 ID のない前の知らせを知らせ済みと数えず、新しい知らせを書く'
 
+# 前の知らせの実行 ID が null・空文字列・空白だけでも、欠けたときと同じに、知らせ済みと数えず新しい知らせを書く。
+for value in null '""' '"  "'; do
+	reset_calls
+	build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" | with_result earlier-result agent-a 11 |
+		with_raw earlier-notice agent-a agent 12 "$(notice_body diagnosis 6 行頭の空白)" run-earlier-result |
+		jq --argjson value "$value" 'map(if .id == "earlier-notice" then .source_task_id = $value else . end)' >"$test_dir/comments.json"
+	claim_visible_at_3 diagnosis
+	run_report
+	expect_exit 0
+	expect_notice_posts '未定（読めない依頼 diagnosis）' diagnosis 6 '行頭の空白'
+	expect_no_decide
+done
+echo 'PASS report: 前の知らせの実行 ID が null・空文字列・空白だけでも、知らせ済みと数えず、止まらずに新しい知らせを書く'
+
 # 8-3: 回を付けずに保存した結果は、候補にも回にもならない。知らせがまだなら、候補は元のコメント 1 つで、知らせも 1 つ。
 reset_calls
 build_comments | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" |

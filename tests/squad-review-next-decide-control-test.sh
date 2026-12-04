@@ -80,3 +80,29 @@ add post qa $'修正の依頼: 直してください\n前の回: round-1'
 run round-1
 written
 echo 'PASS review-next-decide: 決める記録より前の決める実行の役のコメントは書き済みにせず、あとのものは書き済みにする'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ結果になる。
+for kind in 書き済み 次の依頼; do
+	reset
+	ok_round
+	if [[ $kind == 書き済み ]]; then
+		add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
+		add post qa $'修正の依頼: 直してください\n前の回: round-1'
+	fi
+	run round-1
+	status_with=$status
+	out_with=$(<"$test_dir/out")
+	reset
+	ok_round
+	if [[ $kind == 書き済み ]]; then
+		add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
+		add post qa $'修正の依頼: 直してください\n前の回: round-1'
+	fi
+	jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+	jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null || fail '欄を消せていません'
+	run round-1
+	[[ $status == "$status_with" ]] || fail "終了コードが欄のあるときと違う（$kind）: $status と $status_with"
+	[[ $(<"$test_dir/out") == "$out_with" ]] || fail "出力が欄のあるときと違う（$kind）: $(<"$test_dir/out")"
+	if [[ $kind == 書き済み ]]; then written; else not_written; fi
+done
+echo 'PASS review-next-decide: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定になる'

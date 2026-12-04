@@ -547,6 +547,7 @@ ci_check() {
 	fi
 	# 取得記録は起点への返信なので、別のスレッドや解決済みの記録も含めて重複を防ぐ。
 	# source_task_id で、run が終わる前に投稿された引き継ぎを対応付ける。
+	# 欄が使える値（空白だけでない文字列）で、run の ID と同じときだけ結び付ける。欠けた・null・空の欄は、どの run とも結び付けない。
 	comments=$(squad_cli_read issue-comments "$issue")
 	if ci_handled "$comments" "$short"; then
 		ci_record "CI ${short}: 失敗は知らせ済み" "$recovery"
@@ -564,7 +565,7 @@ ci_check() {
 		--argjson handoffs "$handoffs" --arg report $'/note\n確認したコミット:' '.[0] as $runs | .[1] as $comments | [$runs[] | . as $run
 		| select(.agent_id != null and .agent_id != $id and .agent_id != $monitor
 			and .status != "completed" and .status != "failed" and .status != "cancelled")
-		| select(any($comments[]; $run.id != null and .source_task_id == $run.id
+		| select(any($comments[]; (.source_task_id | type == "string" and test("\\S")) and .source_task_id == $run.id
 			and .author_type == "agent" and .author_id == $run.agent_id
 			and (.content | . as $content | startswith($report) or any($handoffs[]; . as $handoff | $content | contains($handoff)))) | not)
 		| .agent_id] | unique | .[]')
