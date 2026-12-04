@@ -94,8 +94,8 @@ chain_comments() { # 前の回をたどる回数 [リーダーが書いた回の
 		+ [range(0; $hops) as $k
 			| round("d\($k)"; $a; 10 * $k + 5; "/note\n返事の待ち: 次の依頼を決めます"),
 			round("r\($k + 1)"; $a; 10 * $k + 10; "コミットが合わず頼み直す役: qa\n前の回: r\($k)\n" + waited)]
-		+ [$comment[0] + {id: "x1", author_type: "agent", author_id: $a, created_at: (($ts + 5) | todateiso8601), content: "result"},
-			$comment[0] + {id: "x2", author_type: "agent", author_id: $b, created_at: (($ts + 6) | todateiso8601), content: "result"}]'
+		+ [$comment[0] + {id: "x1", author_type: "agent", author_id: $a, created_at: (($ts + 5) | todateiso8601), content: ("result\n返事の回: r\($hops)")},
+			$comment[0] + {id: "x2", author_type: "agent", author_id: $b, created_at: (($ts + 6) | todateiso8601), content: ("result\n返事の回: r\($hops)")}]'
 }
 for hops in 1 10; do
 	reset_calls

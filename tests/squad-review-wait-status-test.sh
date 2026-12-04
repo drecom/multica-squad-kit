@@ -112,15 +112,15 @@ after=$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')
 	run_fixture "$b" running "$((round_ts + 1))"
 } | jq -s '.' >"$test_dir/runs.json"
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg time "$after" '. + [
-	$comment[0] + {id: "added-1", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result"}
+	$comment[0] + {id: "added-1", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result\n返事の回: round"}
 ]' "$test_dir/comments.json" >"$test_dir/partial.json"
 cp "$test_dir/partial.json" "$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 回から 61 分たっても返っていない役がいます\n- demo-qa-test: running'
 echo 'PASS status: 返した役の失敗を除き、未返答の役だけを記録'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$after" '. + [
-	$comment[0] + {id: "added-2", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result"},
-	$comment[0] + {id: "added-3", author_type: "agent", author_id: $b, created_at: $time, content: "/note\nqa result"}
+	$comment[0] + {id: "added-2", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result\n返事の回: round"},
+	$comment[0] + {id: "added-3", author_type: "agent", author_id: $b, created_at: $time, content: "/note\nqa result\n返事の回: round"}
 ]' "$test_dir/comments.json" >"$test_dir/returned.json"
 cp "$test_dir/returned.json" "$test_dir/comments.json"
 check_status $'返事の待ち: 返事がそろっていて、まだ次へ回していない'
@@ -140,8 +140,10 @@ with_raw saved "$a" agent 5 $'/note\n以前の結果\n返事の回: 未定（読
 	| with_claim_only nomination "$a" 6 round squad-test \
 	| with_raw notice "$a" agent 7 $'[@squad](mention://squad/squad-test) 返事がそろいました。\n読めない制御記録: round 3 行目: 行頭の空白\n保存した結果: saved' \
 	>"$test_dir/edited-round.json"
-jq '.[0].content += "\n  字下げ"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
-check_status_blocked '制御記録を読めない（round: 3 行目: 行頭の空白）'
+jq '.[0].content += "\n  読む範囲: 全部読む"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
+# 数えない行があっても回は止まらない。判定は数える行で続け、数えない行は標準エラーに出す。
+output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
+[[ $output == $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 
 cp "$test_dir/edited-round.json" "$test_dir/comments.json"
 printf '[]' >"$test_dir/runs.json"
@@ -190,8 +192,8 @@ check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: 実�
 echo 'PASS status: 上限用の起床でも失敗・取り消しは人間へ'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')" '. + [
- $comment[0] + {id: "added-5", author_type:"agent", author_id:$a, created_at:$time, content:"result"},
- $comment[0] + {id: "added-6", author_type:"agent", author_id:$b, created_at:$time, content:"result"},
+ $comment[0] + {id: "added-5", author_type:"agent", author_id:$a, created_at:$time, content:"result\n返事の回: round"},
+ $comment[0] + {id: "added-6", author_type:"agent", author_id:$b, created_at:$time, content:"result\n返事の回: round"},
  $comment[0] + {id: "added-7", author_type:"agent", author_id:"orchestrator", created_at:$time, content:"返事がそろいました。"}]' \
 	"$test_dir/comments.json" >"$test_dir/ready.json"
 cp "$test_dir/ready.json" "$test_dir/comments.json"
@@ -284,12 +286,12 @@ for spec in "${noise[@]}"; do
 done
 echo 'PASS status: 結果・人間・種類のない前の回:・囲みだけでは、次へ回し済みにしない'
 
-# 引用は読めない書き方で、この回を指す候補になる。何も書かず、理由を標準エラーに出して終了 1 になる。次へ回し済みとも、拾い直しとも返さない。
+# 引用は数えない行になる。判定は数える行で続け、理由を標準エラーに出す。引用だけでは、次へ回し済みにしない。
 reset_calls
 build_comments $both decide:a:d1:90 \
 	| with_raw nq orchestrator agent 95 "$(printf '> 修正の依頼: 直してください\n> 前の回: round')" >"$test_dir/comments.json"
-REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_blocked '制御記録を読めない（nq: 1 行目: 引用）'
-echo 'PASS status: この回を指す引用の候補は、何も書かず理由を標準エラーに出して終了 1 になる'
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: nq 1 行目: 引用'
+echo 'PASS status: この回を指す引用は数えず、理由を標準エラーに出して判定を続ける'
 
 # 作者がリーダーでも決める実行の役でもない回の形のコメントや、人間のコメントは、最新の回にしない。
 reset_calls
@@ -299,15 +301,43 @@ build_comments $both decide:a:d1:90 \
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 作者の違う回の形のコメントを、最新の回として読まない'
 
-# 認める最新の回より後に、返事を待つ役の行を引用した（読めない）候補があれば、古い回に戻らず、何も書かずに終了 1 になる。
+# 認める最新の回より後に、返事を待つ役の行を引用した候補があっても、数えない行として理由を出し、古い回のまま判定を続ける。
 reset_calls
 build_comments $both decide:a:d1:90 \
 	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
-REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_blocked '制御記録を読めない（q1: 1 行目: 引用）'
-echo 'PASS status: 最新の回より後の、返事を待つ役の行を引用した候補は、古い回に戻らず終了 1 になる'
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: q1 1 行目: 引用'
+echo 'PASS status: 最新の回より後の、返事を待つ役の行を引用した候補は数えず、理由を標準エラーに出す'
 
 # 返事を待つ役でない役の決める記録は、15 分の判定に使わない。記録がないのと同じに、すぐ拾い直しに回す。
 reset_calls
 build_comments $both decide:orch:d1:100 >"$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 返事を待つ役でない役の決める記録を、15 分の判定に使わない'
+
+# 着手した制御記録: 引用で書かれた次の依頼（数えない行を含む制御記録）は、実行が始まったか、メンションが外にあるときだけ次へ回し済みにする。
+# 着手がなければ、数えない行の理由を標準エラーに出して、そのまま判定を続ける。
+quoted_next=$'> 修正の依頼: 直してください\n> 前の回: round'
+reset_calls
+printf '[]' >"$test_dir/runs.json"
+build_comments $both decide:a:d1:90 | with_raw uc orchestrator agent 95 "$quoted_next" >"$test_dir/comments.json"
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: uc 1 行目: 引用'
+echo 'PASS status: 着手のない数えない制御記録は、次へ回し済みにしない'
+
+run_fixture "$a" running "$((round_ts + 96))" | jq -s 'map(. + {trigger_comment_id: "uc"})' >"$test_dir/runs.json"
+check_status_noted $'/note\n返事の待ち: 次へ回し済みなので何もしない' '数えない行: uc 1 行目: 引用'
+echo 'PASS status: 実行の trigger_comment_id に当たる数えない制御記録は、次へ回し済みにする'
+
+run_fixture "$a" running "$((round_ts + 96))" | jq -s 'map(. + {trigger_comment_id: "other", delivered_comment_ids: ["uc"]})' >"$test_dir/runs.json"
+check_status_noted $'/note\n返事の待ち: 次へ回し済みなので何もしない' '数えない行: uc 1 行目: 引用'
+echo 'PASS status: 実行の delivered_comment_ids に当たる数えない制御記録は、次へ回し済みにする'
+
+printf '[]' >"$test_dir/runs.json"
+build_comments $both decide:a:d1:90 \
+	| with_raw uc orchestrator agent 95 "$(printf '> 修正の依頼: 直してください\n> 前の回: round\n[@review](mention://agent/%s) お願いします' "$a")" >"$test_dir/comments.json"
+check_status_noted $'/note\n返事の待ち: 次へ回し済みなので何もしない' '数えない行: uc 1 行目: 引用'
+echo 'PASS status: コードの外にメンションのある数えない制御記録は、次へ回し済みにする'
+
+build_comments $both decide:a:d1:90 \
+	| with_raw uc orchestrator agent 95 "$(printf '> 修正の依頼: 直してください\n> 前の回: round\n`[@review](mention://agent/%s)` と書く' "$a")" >"$test_dir/comments.json"
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: uc 1 行目: 引用'
+echo 'PASS status: コードの中だけのメンションは、着手と数えない'

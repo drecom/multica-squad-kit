@@ -153,6 +153,7 @@ reset_calls() {
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/sleeps.log"
 	echo 0 >"$test_dir/list-count"
+	[[ -f $test_dir/runs.json ]] || printf '[]' >"$test_dir/runs.json"
 	rm -f "$test_dir"/comments.[0-9]*.json
 	rm -f "$test_dir/fail-list-at" "$test_dir/fail-add-at"
 	rm -f "$test_dir/decide-calls" "$test_dir/decide-posted-at" "$test_dir/decide-err" "$test_dir/decide-out" "$test_dir/decide-status"
@@ -190,13 +191,12 @@ check_status() {
 	}
 }
 
-# status が、読めない候補で何も出さず、何も書かず、理由を標準エラーに出して終了 1 になる。
-check_status_blocked() { # 標準エラーに含まれる理由
-	local output code=0
-	output=$(bash "$script" status test-issue 2>"$test_dir/status-err") || code=$?
-	[[ $code == 1 ]] || { printf '終了コード 1 を期待したが %s（出力: %s）\n' "$code" "$output" >&2; exit 1; }
-	[[ -z $output ]] || { printf '何も出してはいけない: %s\n' "$output" >&2; exit 1; }
-	[[ $(<"$test_dir/status-err") == *"$1"* ]] || { printf '標準エラーに「%s」がない: %s\n' "$1" "$(<"$test_dir/status-err")" >&2; exit 1; }
+# status が、判定を出し、何も書かず、数えない行を標準エラーに出す。引数は期待する出力と、標準エラーに含まれる文字列。
+check_status_noted() {
+	local output
+	output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
+	[[ $output == "$1" ]] || { printf '期待した出力:\n%s\n実際の出力:\n%s\n' "$1" "$output" >&2; exit 1; }
+	[[ $(<"$test_dir/status-err") == *"$2"* ]] || { printf '標準エラーに「%s」がない: %s\n' "$2" "$(<"$test_dir/status-err")" >&2; exit 1; }
 	[[ ! -s $test_dir/posted.jsonl ]] || { printf 'コメントを書いてはいけない: %s\n' "$(<"$test_dir/posted.jsonl")" >&2; exit 1; }
 }
 
@@ -212,12 +212,12 @@ build_comments() {
 		IFS=: read -r kind who id sec <<<"$spec"
 		case $who in a) who=$a ;; b) who=$b ;; orch) who=orchestrator ;; esac
 		case $kind in
-		result) content=$'/note\nresult' ;;
-		plain-result) content='result' ;;
+		result) content=$'/note\nresult\n返事の回: round' ;;
+		plain-result) content=$'result\n返事の回: round' ;;
 		ready) content='返事がそろいました。' ;;
 		claim) content=$'/note\n返事の待ち: この回を次へ回します' ;;
 		decide) content=$'/note\n返事の待ち: 次の依頼を決めます' ;;
-		next) content=$'修正の依頼: 直してください\n前の回: round' ;;
+		next) content=$'/note\n修正の依頼: 直してください\n前の回: round' ;;
 		esac
 		out=$(jq --slurpfile comment "$test_dir/comment-prototype.json" --arg who "$who" --arg id "$id" --arg content "$content" \
 			--arg time "$(jq -nr --argjson ts "$((round_ts + sec))" '$ts | todateiso8601')" \

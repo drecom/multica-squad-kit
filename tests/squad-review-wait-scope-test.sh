@@ -114,11 +114,9 @@ echo 'PASS scope: check が案内した行を置いた手書きの依頼は、�
 reset_calls
 put_round "$wait_line"$'\n'"観点: qa（テスト）"$'\n'"$review"
 run_scope 1 "$(refuse '依頼がない')" "$a" missing
-put_round "$wait_line"$'\n'"観点: qa（テスト）"$'\n'"$review"$'\n 字下げの行'
-run_scope 1 "$(refuse '読めない')" "$a" round
 build_comments | with_json control-char orchestrator agent 60 "$(jq -n --arg body "$wait_line"$'\n観点: qa（テスト）\n'"$review" '$body + "\u0001"')" >"$test_dir/comments.json"
-run_scope 1 "$(refuse '読めない')" "$a" control-char
-echo 'PASS scope: 依頼のコメントがないと依頼がない、行頭の空白などで読めないと読めない'
+run_scope 1 "$(refuse '数えない行 3 行目: 制御文字')" "$a" control-char
+echo 'PASS scope: 依頼のコメントがないと依頼がなく、読む範囲の行が制御文字などで数えない行なら、その行と理由で従わない'
 
 # 認める回でない: 作者がリーダーでもなく、決める記録もない。
 build_comments | with_raw by-role "$a" agent 60 "$wait_line"$'\n観点: qa（テスト）\n'"$review" >"$test_dir/comments.json"
@@ -144,11 +142,18 @@ echo 'PASS scope: 返事を待つ役にいない役は従わない'
 put_round "$wait_line"$'\n観点: qa（テスト）'
 run_scope 1 "$(refuse '行がない')" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n- '"$review"
-run_scope 1 "$(refuse '行がない')" "$a" round
+run_scope 1 "$(refuse '数えない行 3 行目: 項目')" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n> '"$review"
-run_scope 1 "$(refuse '読めない')" "$a" round
+run_scope 1 "$(refuse '数えない行 3 行目: 引用')" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n```\n'"$review"$'\n```'
-run_scope 1 "$(refuse '行がない')" "$a" round
+run_scope 1 "$(refuse '数えない行 4 行目: 囲み')" "$a" round
+put_round "$wait_line"$'\n観点: qa（テスト）\n```\n'"$review"
+run_scope 1 "$(refuse '数えない行 4 行目: 閉じない囲み')" "$a" round
+# 数える行の `読む範囲:` が 1 つあれば、ほかの数えない行（字下げ・引用）があっても従う。数えない行は読む範囲の判定を止めない。
+put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"$'\n> 読む範囲: 全部読む'
+run_scope 0 "$follow" "$a" round
+put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"$'\n 字下げの行'
+run_scope 0 "$follow" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"$'\n'"$review"
 run_scope 1 "$(refuse '行が 2 つ以上ある')" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"$'\n'"$final"
@@ -172,7 +177,7 @@ run_scope 1 "$(refuse '行の文が違う')" "$a" round
 # 修正の依頼など、読む範囲の行を置かない種類は、レビューとして扱わない。
 put_round "$wait_line"$'\n修正の依頼: 1 回目\n'"$review"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
-echo 'PASS scope: 行がない・2 つ以上・文が違う・種類に合わない定数は、理由つきで従わない。囲みと項目の中の行は数えず、引用は読めない'
+echo 'PASS scope: 行がない・2 つ以上・文が違う・種類に合わない定数は、理由つきで従わない。囲み・項目・引用の中の行は数えない行として従わない。数える行が 1 つあれば、ほかの数えない行があっても従う'
 
 # 使い方の誤りと、コメントを読めないときは 2。標準エラーに理由を出し、標準出力は空。
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"

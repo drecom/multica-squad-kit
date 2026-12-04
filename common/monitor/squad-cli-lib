@@ -3394,7 +3394,9 @@ def parse(content):
 
 
 parsed = {}
+contents = {}
 for comment in comments:
+    contents[comment["id"]] = comment.get("content") or ""
     placed, numbers, uncounted, first_line = parse(comment.get("content") or "")
     source_task_id = comment.get("source_task_id")
     parsed[comment["id"]] = {
@@ -3631,6 +3633,41 @@ def time_and_id(i):
     return parsed[i]["ns"], i
 
 
+def control_line_numbers(j, r, decider=None):
+    """数えない制御記録（docs/comment-line-reading.md の「着手した制御記録」）の、数えない固定の行の番号の集合。なければ空。
+    作者がリーダーか R の決める実行の役で、R より後に書かれ、数える `返事の回:` がなく、
+    種類を示す行と `前の回: R` の行が数える行か数えない固定の行としてあり、そのうち 1 つ以上が数えない行。"""
+    info = parsed[j]
+    if r is None or is_result(j) or pos[j] <= pos[r] or not info["agent"] or not (info["author"] in leaders or info["author"] == decider):
+        return set()
+    counted_texts = info["placed"]
+    uncounted_texts = [(n, text) for n, _, text, _ in info["uncounted"]]
+    is_kind = lambda text: text.startswith(CONTROL_HEADS) or text.startswith(FINAL_KIND)
+    is_prev = lambda text: text == "前の回: " + r
+    both = any(is_kind(t) for t in counted_texts) or any(is_kind(t) for _, t in uncounted_texts)
+    both = both and (any(is_prev(t) for t in counted_texts) or any(is_prev(t) for _, t in uncounted_texts))
+    return {n for n, t in uncounted_texts if is_kind(t) or is_prev(t)} if both else set()
+
+
+MENTION_LINK = re.compile(r"\[[^\]\n]*\]\(mention://(?:agent|member|squad)/[^)\s]+\)")
+CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
+NOT_OUTSIDE = ("字下げ", "囲み", "閉じない囲み", "HTML", "コード")
+
+
+def mentions_outside_code(content):
+    """どれかの読み方で、コードのスパンと囲みと HTML の外に、エージェント・メンバー・スクワッドのメンションのリンクがあるか。"""
+    lines = split_comment_lines(content)
+    if "mention://" not in content:
+        return False
+    groups = reading_groups(lines)
+    readings, _ = reading_plan(groups)
+    for reading in readings:
+        for text, (_, reason, _) in zip(lines, read_comment(lines, set(reading))):
+            if reason not in NOT_OUTSIDE and MENTION_LINK.search(CODE_SPAN.sub("", text)):
+                return True
+    return False
+
+
 def uncounted_list(r, trigger=None, description=None):
     """数えない固定の行の一覧 [{id, line, reason, kind}]。時刻・ID・行の順で、タスクの本文の行（id は description）が先。
     kind は、判定に関わるかで決める。round と record はリーダーを起こし、info は起こさない。
@@ -3677,18 +3714,7 @@ def uncounted_list(r, trigger=None, description=None):
         if not info["uncounted"]:
             continue
         counted = counted_heads(j)
-        # 数えない制御記録: 作者がリーダーか R の決める実行の役で、R より後に書かれ、数える `返事の回:` がなく、
-        # 種類を示す行と `前の回: R` の行が数える行か数えない固定の行としてあり、そのうち 1 つ以上が数えない行。
-        control_lines = set()
-        if r is not None and not is_result(j) and pos[j] > pos[r] and info["agent"] and (info["author"] in leaders or info["author"] == decider):
-            counted_texts = info["placed"]
-            uncounted_texts = [(n, text) for n, _, text, _ in info["uncounted"]]
-            is_kind = lambda text: text.startswith(CONTROL_HEADS) or text.startswith(FINAL_KIND)
-            is_prev = lambda text: text == "前の回: " + r
-            both = any(is_kind(t) for t in counted_texts) or any(is_kind(t) for _, t in uncounted_texts)
-            both = both and (any(is_prev(t) for t in counted_texts) or any(is_prev(t) for _, t in uncounted_texts))
-            if both:
-                control_lines = {n for n, t in uncounted_texts if is_kind(t) or is_prev(t)}
+        control_lines = control_line_numbers(j, r, decider)
         for number, reason, text, head in info["uncounted"]:
             found.append((info["ns"], j, number, {
                 "id": j, "line": number, "reason": reason,
@@ -3895,7 +3921,10 @@ elif mode == "scope":
         reason = "待つ役にいない"
     else:
         lines = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
-        if not lines:
+        hidden = next((entry for entry in parsed[request]["uncounted"] if entry[3] == "読む範囲:"), None)
+        if not lines and hidden:
+            reason = f"数えない行 {hidden[0]} 行目: {hidden[1]}"
+        elif not lines:
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
@@ -3913,25 +3942,34 @@ elif mode == "squad_author":
             break
     print(author or "")
 elif mode == "state":
+    # args = [きっかけのコメントの ID（なければ空）, 実行の一覧で依頼として起きた実行があるコメントの ID...]
     r = latest_round()
-    problems = uncounted_list(r, args[0] if args else None, data.get("description"))
+    problems = uncounted_list(r, args[0] if args and args[0] else None, data.get("description"))
     if r is not None:
         roles = sorted(set(waited(r)))
         after = [j for j in sequence if pos[j] > pos[r]]
         agents = [j for j in after if parsed[j]["agent"]]
         replies = [j for j in agents if not is_unreadable_report(j)]
+        # 返した役は、この回の数える `返事の回: <回の ID>` の結果を書いた役。決める記録・知らせ・次の依頼は数えない。
+        results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
         records = sorted((parsed[j]["ns"], j) for j in agents if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE))
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
         ready_ids = sort(j for j in replies if READY in parsed[j]["first_line"])
+        # 数えない制御記録は、起きた実行があるか、メンションのリンクがあれば、着手したとして次の依頼に数える。
+        decider = decide_role(r)[0] if decide_role(r) else None
+        controls = [j for j in agents if control_line_numbers(j, r, decider)]
+        run_ids = set(args[1:])
+        started = [j for j in controls if j in run_ids or mentions_outside_code(contents[j])]
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
-            "returned": sorted({parsed[j]["author"] for j in replies if parsed[j]["author"] in roles}),
+            "returned": sorted({parsed[j]["author"] for j in results if parsed[j]["author"] in roles}),
             "ready_ids": ready_ids,
             "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM)),
             "decide_ids": [j for _, j in records],
             "decide_ts": records[0][0] / 1e9 if records else None,
-            "next_ids": sort(j for j in agents if control(j)["kind"] and control(j)["prev"] == r),
+            "next_ids": sort({j for j in agents if control(j)["kind"] and control(j)["prev"] == r} | set(started)),
             "ready": bool(ready_ids),
+            "control_records": controls,
             "uncounted": problems,
         })
     elif problems:
@@ -4000,6 +4038,24 @@ squad_cli_control() {
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
 		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+# squad_cli_state <タスク> <コメントの JSON> <リーダーの ID の JSON 配列>
+# 最新の認める回の状態（squad_cli_control state）を出す。回がなく数えない行もなければ何も出さない。
+# 数えない制御記録（state の control_records）があるときだけ、タスクの実行の一覧を読み、依頼で起きた実行のあるコメントを着手したとして渡して読み直す。
+# 実行の一覧を読めなければ 1。
+squad_cli_state() {
+	local issue=$1 comments=$2 leaders=$3 state runs started
+	state=$(squad_cli_control state "$comments" "$leaders" null) || return 1
+	if [[ -n $state && $(jq '(.control_records // []) | length' <<<"$state") != 0 ]]; then
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		started=$(jq -r --argjson ids "$(jq -c .control_records <<<"$state")" '
+			[.[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
+			| $ids[] | select(. as $id | $hit | index($id) != null)' <<<"$runs") || return 1
+		# shellcheck disable=SC2086
+		state=$(squad_cli_control state "$comments" "$leaders" null '' $started) || return 1
+	fi
+	[[ -z $state ]] || printf '%s\n' "$state"
 }
 
 # squad_cli_read_range_check <QA の ID の JSON 配列> < <本文のファイル>

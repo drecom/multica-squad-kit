@@ -122,19 +122,23 @@ comments_of() {
 # decide_ids は、回より後の、回の返事を待つ役が書いた決める記録のコメントの ID を、同じ順に並べたもの。decide_ts は、そのうち最も早いものの時刻（なければ null）。
 # next_ids は、回より後の、この回を指す制御記録のコメントの ID を、同じ順に並べたもの。`前の回:` の行があるだけのコメントは入らない。
 # ready は、ready_ids が空でないこと。claim_ids と decide_ids も、行の置き方と結果でない条件を満たすものだけが入る。
-# blocked は、判定に関わる候補（最新の回より後の `返事を待つ役:` を含むエージェントのコメントと、この回を指す `前の回:`・決める記録・次へ回す記録のコメント）が読めないときの理由で、読めるときは null。
-# 認める回が 1 つもなく、候補が読めないときは、{"blocked": "<理由>"} だけを出す。呼ぶ側は、先に blocked を見る。
 latest_round() {
 	local comments leaders
 	comments=$(cat) || return 1
 	leaders=$(leaders_json) || return 1
-	# 認める回がないときの state は、数えない行の一覧 uncounted だけを返す。呼ぶ側は回がないものとして扱う（一覧を出す動きは、status・proceed・scope を切り替えるフェーズで足す）。
+	# 認める回がないときの state は、数えない行の一覧 uncounted だけを返す。呼ぶ側は回がないものとして扱う。
 	squad_cli_control state "$comments" "$leaders" null | jq -c 'select(.id != null)'
 }
 
-# latest_round の出力から、読めない候補の理由を出す。なければ何も出さない。
-blocked_of() {
-	jq -r '.blocked // empty' <<<"$1"
+# status と proceed が使う。数える行と着手した制御記録で最新の回を読み、回があれば JSON を出す（なければ何も出さない）。
+# 数えない行は、quiet でなければ `数えない行: <ID> <行> 行目: <理由>` で標準エラーに出す。数えない行があっても止まらない。
+current_round() {
+	local issue=$1 comments=$2 quiet=${3-} leaders state
+	leaders=$(leaders_json) || return 1
+	state=$(squad_cli_state "$issue" "$comments" "$leaders") || return 1
+	[[ -n $state ]] || return 0
+	[[ -n $quiet ]] || jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"$state" >&2 || return 1
+	jq -c 'select(.id != null)' <<<"$state"
 }
 
 # 待つ役のうち、返していない役の UUID を 1 行ずつ出す。
@@ -218,14 +222,9 @@ deciding() {
 }
 
 wait_status() {
-	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false now started name blocked
+	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false now started name
 	comments=$(comments_of "$issue") || return 1
-	round=$(latest_round <<<"$comments") || return 1
-	blocked=$(blocked_of "$round") || return 1
-	if [[ -n $blocked ]]; then
-		printf '%s\n' "$blocked" >&2
-		return 1
-	fi
+	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
 		printf '/note\n返事の待ち: 回がないので何もしない\n'
 		return 0
@@ -714,14 +713,9 @@ report() {
 # コメントの並びは Multica が決めるので、ほぼ同時に動く実行どうしでも、進むのは必ず 1 つになる。
 # 実行の種類を問わず、最も早い記録の実行だけが次へ進む。
 proceed() {
-	local issue=$1 trigger=$2 comments round again own first attempt blocked
+	local issue=$1 trigger=$2 comments round again own first attempt
 	comments=$(comments_of "$issue") || return 1
-	round=$(latest_round <<<"$comments") || return 1
-	blocked=$(blocked_of "$round") || return 1
-	if [[ -n $blocked ]]; then
-		printf '%s\n' "$blocked" >&2
-		return 1
-	fi
+	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
 		printf '/note\n返事の待ち: 回がないので何もしない\n'
 		return 0
@@ -748,12 +742,7 @@ proceed() {
 	for attempt in 1 2; do
 		sleep "$REVIEW_WAIT_RECHECK_SECONDS"
 		comments=$(comments_of "$issue") || return 1
-		again=$(latest_round <<<"$comments") || return 1
-		blocked=$(blocked_of "$again") || return 1
-		if [[ -n $blocked ]]; then
-			printf '%s\n' "$blocked" >&2
-			return 1
-		fi
+		again=$(current_round "$issue" "$comments" quiet) || return 1
 		if [[ -z $again || $(jq -r .id <<<"$again") != "$(jq -r .id <<<"$round")" ]]; then
 			printf '/note\n返事の待ち: 新しい回があるので何もしない\n'
 			return 0

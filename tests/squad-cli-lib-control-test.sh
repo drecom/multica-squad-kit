@@ -244,8 +244,8 @@ agent saved qa $'/note\n診断の結果\n返事の回: 未定（読めない依�
 agent saved-unreadable qa $'/note\n```\n診断の結果\n返事の回: 未定（読めない依頼 r1）'
 agent nomination cr $'/note\n読めない制御記録の知らせ: r1 squad'
 agent notice cr $'[@squad](mention://squad/squad) 返事がそろいました。\n読めない制御記録: r1 2 行目: 行頭の空白\n保存した結果: saved'
-# 囲みの中にしか結果がないコメントは、数える結果ではなく、ふつうのコメントである（返事の組を結果に絞るのは、status を切り替えるフェーズ）。
-state | jq -e '.id == "r1" and .returned == ["qa"] and .ready_ids == [] and .ready == false' >/dev/null
+# 返した役は、数える `返事の回: r1` の行を持つコメントを書いた役だけ。囲みの中にしか結果がないコメントや、未定の結果は返事に数えない。
+state | jq -e '.id == "r1" and .returned == [] and .ready_ids == [] and .ready == false' >/dev/null
 agent regular qa $'/note\n読めない制御記録: 調べた行\n読めない制御記録の知らせ: r1 squad\n返事の回: r1'
 agent regular-notice L '返事がそろいました。'
 state | jq -e '.returned == ["qa"] and .ready_ids == ["regular-notice"] and .ready == true' >/dev/null
@@ -255,7 +255,7 @@ reset
 agent r1 L "$edited_round"
 agent example qa $'/note\n```\n読めない制御記録の知らせ: r1 squad\n返事の回: 未定（読めない依頼 r1）\n```'
 agent example-notice cr $'返事がそろいました。\n```\n読めない制御記録: r1 2 行目: 行頭の空白\n```'
-state | jq -e '.returned == ["cr", "qa"] and .ready_ids == ["example-notice"]' >/dev/null
+state | jq -e '.returned == [] and .ready_ids == ["example-notice"]' >/dev/null
 echo 'PASS state: 囲みの中の例は、回に付けずに保存した結果や名乗りや読めない知らせの目印にしない'
 
 base

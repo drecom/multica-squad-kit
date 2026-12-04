@@ -192,13 +192,22 @@ for at in "$now" $((now + 870)); do
 done
 echo 'PASS proceed: 次の依頼が書かれた回は、何も書かずに回ごと済み'
 
-# proceed: 引用は読めない書き方で、回を指す候補になる。回ごと済みにも次に進むにもせず、理由を出して終了 1 になり、何も書かない。
+# proceed: 引用の次の依頼は数えない行。着手がなければ、理由を標準エラーに出して、記録を書いて次に進む。
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 | with_raw n-q orchestrator agent 8 $'> 修正の依頼: 直してください\n> 前の回: round' >"$test_dir/comments.1.json"
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:posted-2:91 | with_raw n-q orchestrator agent 8 $'> 修正の依頼: 直してください\n> 前の回: round' >"$test_dir/comments.json"
-if bash "$script" proceed test-issue watch-trigger >"$test_dir/output" 2>"$test_dir/error"; then echo "引用の候補で止まらなかった: $(<"$test_dir/output")" >&2; exit 1; fi
-[[ $(<"$test_dir/error") == *'制御記録を読めない（n-q: 1 行目: 引用）'* && ! -s $test_dir/posted.jsonl && $(deleted_rules) == 0 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認: $(<"$test_dir/error")" >&2; exit 1; }
-echo 'PASS proceed: 引用の前の回: は読めない候補で、何も書かずに終了 1 になる'
+output=$(bash "$script" proceed test-issue watch-trigger 2>"$test_dir/error")
+[[ $output == '返事の待ち: 次に進む' && $(<"$test_dir/error") == *'数えない行: n-q 1 行目: 引用'* && $(deleted_rules) == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認: $(<"$test_dir/error")" >&2; exit 1; }
+echo 'PASS proceed: 着手のない引用の前の回: は数えず、理由を標準エラーに出して次に進む'
+
+# proceed: 引用の次の依頼でも、その実行が始まっていれば、次へ回し済み。何も書かず、回ごと済み。
+reset_calls
+run_fixture "$a" running "$((round_ts + 9))" | jq -s 'map(. + {trigger_comment_id: "n-q"})' >"$test_dir/runs.json"
+build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 | with_raw n-q orchestrator agent 8 $'> 修正の依頼: 直してください\n> 前の回: round' >"$test_dir/comments.json"
+output=$(bash "$script" proceed test-issue watch-trigger 2>"$test_dir/error")
+[[ $output == $'/note\n返事の待ち: 回ごと済み' && ! -s $test_dir/posted.jsonl && $(deleted_rules) == 0 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認: $output" >&2; exit 1; }
+printf '[]' >"$test_dir/runs.json"
+echo 'PASS proceed: 実行が始まった数えない制御記録は、次へ回し済みで回ごと済み'
 
 # proceed: 制御記録でない `前の回:`（役の結果、人間のコメント、種類の行のないコメント）では、回ごと済みにせず次に進む。
 for spec in "r|$a|agent|/note"$'\n'"返事の回: round"$'\n'"前の回: round" \
