@@ -289,6 +289,41 @@ absent '^  ! オートパイロット Braced'
 jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ($t|index("オートパイロット Per member owner example/one"))!=null and ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per member owner example/one"]))' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 拡張を展開した定義を導入の確認に渡すと、波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る'
 
+# 題にプロジェクトの ID だけを使う拡張の定義は、同じプロジェクトの全員に同じ題で渡るので保持になる。同じ見出しにメンバーのキーも入れると、メンバーごとの題なので要確認になる。
+cat >"$test_dir/expand-project-id.md" <<'EXPAND'
+# オートパイロット
+
+## Per project {{project_id}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.dependabot-merger.name}}
+- 実行: `run_only`
+- スケジュール: `0 1 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+
+## Per project member {{project_id}} {{member_key}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.dependabot-merger.name}}
+- 実行: `run_only`
+- スケジュール: `0 2 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+EXPAND
+new_case expanded-project-id
+edit '.autopilots=[range(2) as $i | {id:("project-id-"+($i|tostring)), title:(["Per project project-a example/one","Per project member project-a owner example/one"][$i]), description:"別のメンバーの指示", project_id:"project-a", status:"active", assignee_type:"agent", assignee_id:"agent-other-member", execution_mode:"run_only"}] | .triggers={"project-id-0":[{id:"t0",kind:"schedule",enabled:true,cron_expression:"0 1 * * 1",timezone:"Asia/Tokyo"}],"project-id-1":[{id:"t1",kind:"schedule",enabled:true,cron_expression:"0 2 * * 1",timezone:"Asia/Tokyo"}]}'
+TEST_EXPAND="$test_dir/expand-project-id.md" run
+grep -qxF "  · オートパイロット Per project project-a example/one  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
+grep -qxF "  ! オートパイロット Per project member project-a owner example/one  定義と一致しません。" "$test_dir/out"
+absent '^  ! オートパイロット Per project project-a'
+jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per project member project-a owner example/one"]))' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 題にプロジェクトの ID だけを使う拡張の定義は保持になり、メンバーのキーも入れると要確認になって起票に入る'
+
 # 保持の条件に合わないものは、保持にならず、今の理由の文のまま要確認になる。
 new_case held-other-project
 edit '.autopilots[0] += {assignee_id:"agent-other-member",project_id:"project-b"}'

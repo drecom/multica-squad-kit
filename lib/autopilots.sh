@@ -45,7 +45,7 @@ autopilot_templates() {
 		if .code then error("閉じていない指示のコードブロック") else
 			.sections + (if .current==null then [] else [.current] end) |
 			# 題がメンバーの間で共通かは、差し込む前の見出しで決める。キーの読み方は template_apply と同じ。
-			map(.+{text:(.lines|join("\n"))}|.+{shared:((.scope // "") == "repository" and ([.lines[0] | scan("\\{\\{(?<key>[A-Za-z0-9_.-]+)\\}\\}") | .[0]] | all(.[]; . == "project_key" or . == "project_name" or . == "repository")))}|del(.lines))
+			map(.+{text:(.lines|join("\n"))}|.+{shared:((.scope // "") == "repository" and ([.lines[0] | scan("\\{\\{(?<key>[A-Za-z0-9_.-]+)\\}\\}") | .[0]] | all(.[]; . == "project_key" or . == "project_name" or . == "project_id" or . == "repository")))}|del(.lines))
 		end' "$1"
 }
 

@@ -171,7 +171,7 @@ b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
 4351f40bdbf5439c51d39137f960d49a9574e6d862a7a86a7ae53ef0dd74847b  ./lib/autopilot-targets.sh
-01f937f776950d99a87e8b8a0f0a7b29c5a776f5266321c42c03fc07ab350f1e  ./lib/autopilots.sh
+8592ff550740725b4cf34bdfb449b776ebf487e82db2a214eaa7a6caa1dbfece  ./lib/autopilots.sh
 2b5206c4fb3ba6d5d125ded9c472b6107103ca3bb9304313c93fd86713de1256  ./lib/check.sh
 833e6d591ac67ca1b7e459f8e21efff237e9460c454cadcfd9ca7e0c8a8e5031  ./lib/clock.sh
 0dc2c64aee3da59bdabbe373e1322ac507196e512429114f573acd84903627b9  ./lib/codex-check.py
@@ -401,7 +401,7 @@ e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/instal
 dc8ec4f1a52405ee7583073e6410e79cb3c16abdfb216644d432e9915c5fbbad  ./tests/install-pre-release-test.sh
 bca861c5b812360d204adaf11db9745e90af784feeaeade6e148f9b876b7f060  ./tests/install-test.sh
 285c4c0b2c1bfe37a57ac268e61808f7808cc4f92523c939a355d5a3923c79bd  ./tests/installation-fixture.py
-6ed7933f7039f86b0fdc2ce5b2b7f4136a0ea2c6927a6bcbbe259706bd9d3a7f  ./tests/installation-test.sh
+a435780ca5ad4ca9ab95f8e08a70ca1319c67a0fd470ab63115dae24e2713a97  ./tests/installation-test.sh
 1d81c7f78b6fc666848f6c5bf86f9a3bb2aee65b22101bab492fd77a0d1a6101  ./tests/leader-eval/arg-cases.json
 3fc32b83b4f836b57da1d5ff07e93c30e7058bd6cc4b44aafe236a945d22d526  ./tests/leader-eval/compat-scenes/compat-1/cli.json
 6a5e34490d671cfb79e7fe4281a21fb1c21c3462a2b6faf85fe78ecb0dbc52a1  ./tests/leader-eval/compat-scenes/compat-1/scene.md
