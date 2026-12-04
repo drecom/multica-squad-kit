@@ -90,6 +90,10 @@ for form in 'trigger-comment --leader leader-x' '--leader leader-x trigger-comme
 		and (.[0].body | contains("squad-pr-watch unlinked-check test-issue leader-x\n"))' "$test_dir/wakeups.jsonl"
 done
 reset_fixture
+jq 'map(if .id == "orchestrator" then .id = "leader-x" else . end)' "$test_dir/agents.json" >"$test_dir/agents.updated"
+mv "$test_dir/agents.updated" "$test_dir/agents.json"
+jq 'map(.leader_id = "leader-x")' "$test_dir/squads.json" >"$test_dir/squads.updated"
+mv "$test_dir/squads.updated" "$test_dir/squads.json"
 MULTICA_AGENT_ID=role-agent bash -c 'cd "$1" && bash "$2" unlinked test-issue trigger-comment monitor --leader leader-x' _ "$test_dir" "$script" >"$test_dir/output"
 assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] == "monitor")
 	and (.[0].body | contains("squad-pr-watch unlinked-check test-issue leader-x monitor\n"))

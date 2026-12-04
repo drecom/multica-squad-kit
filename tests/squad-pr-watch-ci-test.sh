@@ -29,7 +29,7 @@ for status in none completed failed cancelled; do
 		+ if $status == "none" then [] else [$base[0] + {agent_id: "fixer", status: $status}] end' >"$test_dir/runs.json"
 	check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
 	assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\nCI の失敗を検出しました。\n"))
-		and (.[0].body | contains("[@Demo](mention://squad/test-squad)"))
+		and (.[0].body | contains("[@Demo-Test](mention://squad/test-squad)"))
 		and (.[0].body | contains("mention://agent/") | not)
 		and (.[0].body | contains("- CI / test\n- external\n"))
 		and (.[0].body | contains("cancelled") | not)

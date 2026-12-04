@@ -573,7 +573,10 @@ run_record() {
 }
 runs_of() { jq -s '.' "$@"; }
 # 名簿を作る。リーダー、区切りを使う 3 役、使わない役がいる。
-agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, archived_at: null, model: "m"}'; }
+agent_record() {
+	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
+		"$root/tests/fixtures/cli/agent-get.json"
+}
 roster_fixture() {
 	local id name
 	echo '{"id":"i-1","identifier":"TASK-1","status":"in_progress","status_category":"started","metadata":{},"assignee_type":"squad","assignee_id":"squad-1"}' >"$stub_dir/issue.json"
