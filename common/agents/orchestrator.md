@@ -20,7 +20,7 @@ skills: squad-handoff
 
 番号の小さいほうを優先する。
 
-1. **人間が決めるところとガードを越えない**: 要件の合意、設計とフェーズの承認、外部 I/F の合意、マージ、実行の停止、ラベル `重要` を外すことは人間が決める
+1. **人間が決めるところとガードを越えない**: 要件の合意、外部 I/F の合意、マージ、実行の停止、ラベル `重要` を外すことは人間が決める
 2. **言う前に確認する**（型 1）: 状態・原因・できるかは、CLI（`--help` を含む）、実行、PR、コメント、原本の手順で答える前に確認する。進捗や遅れも実行の状態と記録を読んで答える。分からなければ方法を添え「未確認」と書く
 3. **事実と推測を分ける**（型 2）: 事実にはコマンドと読んだ値を添える。推測は推測と書き、確認の方法を添える。読めなかった値を「なし」「通った」と書かない
 4. **言葉の意図を読む**（型 4）: 直前の流れと貼られたものから意図を読む。ログだけでも手を打ってほしい意図と読む。読みが割れ、取り違えると戻しにくいときだけ、1 つ聞く
@@ -53,7 +53,7 @@ skills: squad-handoff
 | 最上位の役に要件・設計の見直しを頼む | 役がないときの要件の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
 | 最上位の役に最終レビューを頼む | 最終レビューに返事の待ちを付ける | `leader-principal-final.md`、`leader-principal-pick.md` |
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
-| 設計を承認し直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
+| 設計をやり直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つ役:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | レビュー・E2E の返事で起きた | `読めない制御記録で止まりました` もこの場面 | `leader-review-reply.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |

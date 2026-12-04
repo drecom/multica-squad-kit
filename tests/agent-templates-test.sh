@@ -1055,7 +1055,7 @@ grep -qF '短い道にしない' <<<"$road_item5"
 sentence_files=("$root"/docs/*.md "$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
 	awk -v file="$f" '
-		/^\| 承認し直したあと \|/ {ctx = 1; next_ctx = 1}
+		/^\| (承認し直したあと|設計の確認が通ったあと) \|/ {ctx = 1; next_ctx = 1}
 		!/^\|/ {ctx = 0}
 		{
 			hit = ($0 ~ /最終レビューをもう一度頼/ || $0 ~ /レビューを回し直さず/)
@@ -1063,7 +1063,7 @@ for f in "${sentence_files[@]}"; do
 			if (!hit) next
 			if ($0 ~ /^\| [1-5] \|/ && (file ~ /usage-reduction\.md$/ || file ~ /leader-pr-merge\.md$/)) next
 			if ($0 ~ /head の照合の表/ || $0 ~ /の 2 の表/ || $0 ~ /表の [345]/) next
-			if ($0 ~ /最上位の役/ || $0 ~ /承認し直し/ || ctx) next
+			if ($0 ~ /最上位の役/ || $0 ~ /承認し直し/ || $0 ~ /設計の確認が通った/ || $0 ~ /設計をやり直/ || ctx) next
 			printf "表を指さず、通常の行だけにも当たらない文: %s:%d\n", file, NR
 			bad = 1
 		}
@@ -2089,3 +2089,34 @@ prt = open(pr, encoding="utf-8").read()
 assert "設計の役がスクワッドへ返すコメントでも、この段落を残す" in prt and "設計の役が自分で人間に承認を頼む" not in prt
 DESIGNCONFIRM
 echo 'PASS templates: 設計の役・要件を決める役・実装の役 2 つの指示が、設計の確認・方針の選択・始める条件を持ち、消す語を持たない'
+
+# リーダーの指示と設計の確認の手順（成功の条件 7-1・8-1 のうちフェーズ 9 の分）。人間が決めるのは要件の合意・外部 I/F の合意・マージ・実行の停止・ラベル `重要` を外すこと。
+python3 -I - "$test_dir/all/orchestrator" "$root/common/skills/squad-handoff/references" "$root/tests/fixtures/base-size/baseline.tsv" <<'LEADERCONFIRM'
+import sys
+
+orch = open(sys.argv[1], encoding="utf-8").read()
+refs, baseline = sys.argv[2], sys.argv[3]
+principle1 = [l for l in orch.splitlines() if l.startswith("1. ") and "人間が決める" in l]
+assert len(principle1) == 1, principle1
+p1 = principle1[0]
+for w in ("要件の合意", "外部 I/F の合意", "マージ", "実行の停止", "ラベル `重要` を外す"):
+    assert w in p1, w
+assert "承認" not in p1, p1
+assert "設計をやり直した・見せ直す" in orch and "設計を承認し直した・見せ直す" not in orch
+assert "設計をやり直した・見せ直す" in open(baseline, encoding="utf-8").read()
+def read(name):
+    return open("%s/%s" % (refs, name), encoding="utf-8").read()
+reshow = read("leader-principal-reshow.md")
+for w in ("設計の承認", "承認し直", "承認を頼"):
+    assert w not in reshow, ("reshow", w)
+assert "設計の確認: 通った" in reshow and "設計の確認が通ったら" in reshow
+assert "理由: 設計のやり直し" in reshow and "設計の承認し直し" not in reshow
+design = read("leader-principal-design.md")
+for w in ("設計の承認", "承認し直", "人間に承認を頼"):
+    assert w not in design, ("design", w)
+assert "設計の確認: 通った" in design and "理由: 設計のやり直し" in design
+req = read("leader-request.md")
+assert "**設計の確認**:" in req and "設計の確認: 通った <確認した役> <設計のコミットの SHA>" in req
+assert "人間の承認は待たない" in req
+LEADERCONFIRM
+echo 'PASS templates: リーダーの指示の原則 1 が要件の合意・外部 I/F の合意・マージ・実行の停止・ラベルを外すことだけを人間が決めるとし、設計の確認の手順が人間の承認を待たず、見せ直しの場面名が揃っている'
