@@ -214,10 +214,32 @@ echo 'PASS installation: 自分の役が担当するオートパイロットの�
 # 範囲が member の定義は、担当が別のメンバーの役でも比べる。
 new_case held-member-scope
 edit '.autopilots[0].assignee_id="agent-other-member"'
-edit_definitions '.[0].scope="member"'
+edit_definitions '.[0] += {scope:"member",shared_title:false}'
 run
 expect_compared
 echo 'PASS installation: 範囲が member の定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+
+# 範囲が repository でも、題にメンバーの値を入れた拡張の定義は、題が共通でないので比べる。題が共通なら保持する。
+new_case held-member-title
+edit '.autopilots[0].assignee_id="agent-other-member"'
+edit_definitions '.[0] += {scope:"repository",shared_title:false}'
+run
+expect_compared
+echo 'PASS installation: 範囲が repository でも題がメンバーごとに変わる定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+new_case held-shared-title
+edit '.autopilots[0].assignee_id="agent-other-member"'
+edit_definitions '.[0] += {scope:"repository",shared_title:true}'
+run
+grep -qxF "$HELD_ROW" "$test_dir/out"
+absent '^  ! オートパイロット 検証用 scheduled'
+jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 範囲が repository で題が共通の拡張の定義は、担当が別のメンバーの役なら保持の行になり、起票しない'
+new_case held-no-shared-field
+edit '.autopilots[0].assignee_id="agent-other-member"'
+edit_definitions '.[0] |= del(.shared_title)'
+run
+expect_compared
+echo 'PASS installation: 題の共通が決まっていない定義は、保持にせず比べる'
 
 # 保持の条件に合わないものは、保持にならず、今の理由の文のまま要確認になる。
 new_case held-other-project

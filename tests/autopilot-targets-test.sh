@@ -266,8 +266,11 @@ legacy_expansion() {
 }
 legacy_expansion
 prepare_autopilots
-cmp "$project_work/legacy.json" "$project_work/autopilots.json"
+jq 'map(del(.shared_title))' "$project_work/autopilots.json" >"$project_work/without-shared.json"
+cmp "$project_work/legacy.json" "$project_work/without-shared.json"
 echo 'PASS autopilot-targets: 拡張がなければ、名前・指示・スケジュールが変更前の展開と一致する'
+jq -e 'all(.[]; has("shared_title")) and ([.[]|select(.scope=="repository")|.shared_title]|all) and ([.[]|select(.scope=="member")|.shared_title]|any|not)' "$project_work/autopilots.json" >/dev/null
+echo 'PASS autopilot-targets: 範囲が repository の原本の定義は題が共通、member の定義は共通でない'
 
 exp_ext=$test_dir/exp-extension
 mkdir -p "$exp_ext"
@@ -291,7 +294,8 @@ python3 "$kit/lib/extensions.py" "$kit" "$exp_ext" "$test_dir/no-targets"
 root=$test_dir/no-targets
 legacy_expansion
 prepare_autopilots
-cmp "$project_work/legacy.json" "$project_work/autopilots.json"
+jq 'map(del(.shared_title))' "$project_work/autopilots.json" >"$project_work/without-shared.json"
+cmp "$project_work/legacy.json" "$project_work/without-shared.json"
 jq -e 'length==7 and ([.[]|select(.scope=="member")]|length)==1' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 設定のない拡張も、追加の定義を含めて変更前の展開と一致する'
 
@@ -363,4 +367,34 @@ MEMBER
 prepare_autopilots
 jq -e '[.[]|select(.title=="Member check owner")]|length==1 and .[0].repository==null and .[0].instructions=="example/wiki\n"' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 見出し前の文は展開せず、member の指示には最初のリポジトリを使う'
+
+# 見出しにメンバーの値を入れた repository の定義は、題が共通でない。project_key・project_name・repository だけなら共通。
+cat >>"$root/common/autopilots.md" <<'SHARED'
+
+## Per member {{member_key}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.usage-monitor.name}}
+- 実行: `run_only`
+- スケジュール: `0 2 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+
+## Per project {{project_name}} {{repository}}
+
+- 範囲: `repository`
+- 担当: {{agent.usage-monitor.name}}
+- 実行: `run_only`
+- スケジュール: `0 3 * * 1`（Asia/Tokyo）
+
+```text
+{{repository}}
+```
+SHARED
+jq '. + {project_name:"Demo"}' "$project_work/values.json" >"$project_work/values.new" && mv "$project_work/values.new" "$project_work/values.json"
+prepare_autopilots
+jq -e '([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false)) and ([.[]|select(.title|startswith("Per project Demo "))]|length==2 and all(.[]; .shared_title==true))' "$project_work/autopilots.json" >/dev/null
+echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義は題が共通でなく、project_name だけなら共通'
 )

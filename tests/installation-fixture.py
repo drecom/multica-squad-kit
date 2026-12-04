@@ -42,7 +42,7 @@ definitions, pilots, triggers = [], [], {}
 for id_, kind in [('scheduled', 'schedule'), ('event-only', 'webhook')]:
     title, instructions = '検証用 ' + id_, 'オートパイロットの指示 ' + id_
     desired = dict(title=title, instructions=instructions, agent=records['dependabot-merger']['name'],
-                   mode='run_only', trigger=kind, cron='0 10 * * 2', timezone='Asia/Tokyo', scope='repository')
+                   mode='run_only', trigger=kind, cron='0 10 * * 2', timezone='Asia/Tokyo', scope='repository', shared_title=True)
     definitions.append(desired)
     pilots.append(dict(id=id_, title=title, description=instructions, project_id='project-a',
                        status='active', assignee_type='agent', assignee_id='agent-dependabot-merger',

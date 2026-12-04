@@ -146,19 +146,19 @@ installation_other_member_agent() {
 }
 
 installation_autopilots() {
-	local list desired title id assignee current matched reason list_reason='' held scope installation_other_name
+	local list desired title id assignee current matched reason list_reason='' held shared installation_other_name
 	list=$(mc autopilot list --output json 2>/dev/null | jq -ce '.autopilots | select(type=="array") | map({id,title})' 2>/dev/null) || { list='[]'; list_reason='CLI の読み直しに失敗しました。'; }
 	while IFS= read -r desired; do
 		reason=$list_reason
-		IFS=$'\037' read -r title scope <<<"$(jq -r '[.title, (.scope // "")] | join("\u001f")' <<<"$desired")"
+		IFS=$'\037' read -r title shared <<<"$(jq -r '[.title, (.shared_title // false | tostring)] | join("\u001f")' <<<"$desired")"
 		id=$(jq -r --arg title "$title" '[.[]|select(.title==$title)] | if length==1 then .[0].id else empty end' <<<"$list")
 		matched=no
 		if [[ -n $id ]]; then
 			# Webhook の認証情報は通常の取得結果からも除いてから受け取る。
 			current=$(mc autopilot get "$id" --output json 2>/dev/null | jq -ce 'select(.autopilot.id|type=="string" and length>0) | {autopilot:(.autopilot|{id,title,status,project_id,assignee_type,assignee_id,execution_mode,description}),triggers:[.triggers[]|{kind,enabled,cron_expression,timezone}]}' 2>/dev/null) || { current='{}'; reason='CLI の読み直しに失敗しました。'; }
-			# 別のメンバーの役が担当する、範囲がリポジトリの定義は、こちらからは直せないので比べずに保持とする。
+			# 別のメンバーの役が担当する、題がメンバーの間で共通の定義は、こちらからは直せないので比べずに保持とする。
 			# 読み直した ID と題が、一覧と定義と同じことも確認する。
-			held=$(printf '%s\n' "$current" | jq -r --arg id "$id" --arg title "$title" --arg project "$project_id" --arg scope "$scope" 'select(.autopilot.id==$id and .autopilot.title==$title and .autopilot.project_id==$project and .autopilot.assignee_type=="agent" and $scope=="repository") | .autopilot.assignee_id' 2>/dev/null) || held=''
+			held=$(printf '%s\n' "$current" | jq -r --arg id "$id" --arg title "$title" --arg project "$project_id" --arg shared "$shared" 'select(.autopilot.id==$id and .autopilot.title==$title and .autopilot.project_id==$project and .autopilot.assignee_type=="agent" and $shared=="true") | .autopilot.assignee_id' 2>/dev/null) || held=''
 			if [[ -n $held ]] && installation_other_member_agent "$held"; then
 				installation_kept "オートパイロット $title" "保持（別の担当: ${installation_other_name}）"
 				continue
