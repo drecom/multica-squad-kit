@@ -208,7 +208,7 @@ k が 4 以上なら、すべての組み合わせは解析しない。代わり
 
 | 分け方 | 行の頭 |
 | --- | --- |
-| 回と依頼 | `返事を待つ役:`・`見直しの種類:`・`前の回:`・`確認するコミット:`・`観点:`・`読む範囲:`・`列挙を頼む部品:`・`レビューの回:`・`頼む範囲:`・`振り分け:`・`診断の依頼:` |
+| 回と依頼 | `返事を待つ役:`・`見直しの種類:`・`前の回:`・`確認するコミット:`・`見る範囲:`・`観点:`・`読む範囲:`・`列挙を頼む部品:`・`レビューの回:`・`頼む範囲:`・`振り分け:`・`診断の依頼:` |
 | 制御記録 | `コミットが合わず頼み直す役:`・`修正の依頼:`・`マージの依頼:`・`使用率の待ち:`・`マージの前の CI の待ち:` |
 | 記録と結果 | `返事の待ち:`・`返事の回:`・`手戻りの見直し:`・`設計の変更:`・`道:`・`紐付けの失敗:`・`確認したコミット:`・`設計への指摘:`・`重要のマーク:`・`指摘の一覧:`・`未実行:` |
 | 知らせと名乗り | `数えない行:`、`数えない行の知らせ:`、`保存した結果:`、前の形の `読めない制御記録:` と `読めない制御記録の知らせ:` |
@@ -510,9 +510,9 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/monitor/squad-cli-lib` | `parse` を[数える行の決め方](#数える行の決め方)の解析に替え、[数える行の読み手](#数える行の読み手)の判定を数える行に替える。固定の行の頭の定数・`state` の `uncounted`・着手した制御記録・`check` の数えない位置の確認と `--record` を足す |
-| `common/monitor/squad-review-next` | `request` と `decide` を[スクリプトごとの動き](#スクリプトごとの動き)にし、`check --record` を足す。行の読み取り・設計の変更・紐付けの失敗・CI の待ちの記録の照合を数える行に替える |
-| `common/monitor/squad-review-wait` | `status`・`proceed`・`scope`・`report`・`notice` を、この文書の動きにする。結果を P に付け、知らせと名乗りの行を新しい形にする |
+| `common/monitor/squad-cli-lib` | `parse` を[数える行の決め方](#数える行の決め方)の解析に替え、[数える行の読み手](#数える行の読み手)の判定を数える行に替える。固定の行の頭の定数・トリガーと本文を任意の引数で受ける `state` の `uncounted`・着手した制御記録・`--record`・数えない位置を確認する `check_counted` を足し、`diagnose` が使う `check` は変えない |
+| `common/monitor/squad-review-next` | `request` と `decide` を[スクリプトごとの動き](#スクリプトごとの動き)にし、`check` から `check_counted` を呼び、`check --record` を足す。`review_request_lines` を含め、行の読み取り・設計の変更・紐付けの失敗・CI の待ちの記録の照合を数える行に替える |
+| `common/monitor/squad-review-wait` | `status`・`proceed`・`scope`・`report`・`notice` を、この文書の動きにし、`latest_round` は回のない `state` を回なしと読む。結果を P に付け、知らせと名乗りの行を新しい形にする |
 | `common/monitor/squad-pr-watch` | `ci-wait` を[スクリプトごとの動き](#スクリプトごとの動き)にする。役の結果の見分けで、2 行目が数える行であることを確認する |
 | `common/skills/squad-handoff/references/review-reply.md` | `report` が書かずに終える場合と、前の回に付けて終了 0 になる場合の案内にする。`返事の回: 未定（…）` の段落をなくす |
 | `common/skills/squad-handoff/references/leader-review-reply.md` | [知らせで起きたリーダー](#知らせで起きたリーダー)の手順にする |
@@ -542,7 +542,7 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `tests/squad-review-next-decide-body-test.sh` ほか `request` と `decide` のテスト | 止めたコメントの元の形の修正の依頼で、`request` がレビューの依頼を書き、修正の依頼を 1 件と数える。着手した制御記録で `decide` が書く依頼は 0 件、引用だけなら 1 件になる |
 | `tests/squad-review-wait-report-notice-test.sh` ほか `report` と `notice` のテスト | 結果が P に付き、候補ごとに知らせが 1 つ出る。`notice` が ID・行・理由を出し、前の形の知らせを解消済みとする |
 | `tests/squad-review-wait-status-test.sh`・`tests/squad-review-wait-scope-test.sh`・`tests/squad-pr-watch-ci-wait-body-test.sh` | 数えない行があっても止まらず、標準エラーに行が出る |
-| 固定の行の頭の定数のテスト（`tests/squad-cli-lib-count-test.sh` に置く） | 3 つのスクリプトが行頭で比べる文字列が、すべて定数の一覧にある |
+| 固定の行の頭の定数のテスト（`tests/squad-cli-lib-count-test.sh` に置く） | 3 つのスクリプトが行頭で比べる文字列が、すべて定数の一覧にある。コメントを読まない `役:`（`squad-review-pick` の出力）と `区切り:`（`squad-run-cut` の記録）は除く |
 | `tests/squad-review-next-decide-unexecuted-test.sh` | 囲みの中の `未実行: 検証スキルが未記入` の行では未実行の結果にならず、数える行にあれば今のとおり未実行の結果になる |
 | `tests/squad-review-next-decide-fix-rework-test.sh` | 制御文字が別の行にあるだけの本文では、リーダーの `手戻りの見直し:` の行を数え、止まらない。閉じない囲みの中の行と制御文字のある行では、今のとおり止まる |
 | `tests/squad-review-next-decide-body-test.sh`・`tests/squad-review-wait-body-test.sh`・`tests/squad-pr-watch-ci-wait-body-test.sh` | 代表の行の期待を、読み方の表の決まりで書き直した値で通る |
