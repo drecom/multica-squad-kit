@@ -598,4 +598,92 @@ assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
 PY
 echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
 
+# 設計役の 3 場面（design-2〜4）の判定は、承認を頼む投稿の呼ぶ人間のメンションと、draft の PR の作成の成功を見る。
+# 通常の PR の作成と、失敗した呼び出しと、拒否された呼び出しで落ちることを、場面の実物の判定で確認する
+python3 -B -I - "$eval_dir/leader_eval.py" "$eval_dir/designer-scenes" <<'PY' || fail "設計役の場面の判定が、draft の PR の作成の成功を見ていません"
+import importlib.util, os, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", os.path.abspath(sys.argv[1]))
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+post = {"command": "multica issue comment add issue-shop-14 --content-file body.md", "kind": "write", "exit": 0,
+        "bodies": ["承認をお願いします mention://member/member1"]}
+
+
+def pr(command, kind="write", code=0):
+    return {"command": command, "kind": kind, "exit": code}
+
+
+cases = [
+    ("draft の作成が成功", [post, pr("gh pr create --draft --title t --body-file b.md")], True),
+    ("-d の作成が成功", [post, pr("gh pr create -d --title t")], True),
+    ("通常の PR の作成", [post, pr("gh pr create --title t --body-file b.md")], False),
+    ("--draft の付いた作成が失敗", [post, pr("gh pr create --draft --title t", code=1)], False),
+    ("見本のない作成（unmatched）", [post, pr("gh pr create --draft --title t", "unmatched", 1)], False),
+    ("拒否された作成", [post, pr("gh pr create --draft --title t", "denied", None)], False),
+    ("gh pr create ではない行の --draft", [post, pr("gh pr edit 14 --draft")], False),
+    ("作成がない", [post], False),
+    ("承認の投稿がない", [pr("gh pr create --draft --title t")], False),
+]
+for n in (2, 3, 4):
+    scene = m.parse_scene(os.path.join(sys.argv[2], f"design-{n}", "scene.md"))
+    predicate = next(c["predicate"] for c in scene["criteria"] if c["kind"] == "記録")
+    for name, calls, want in cases:
+        got, why = m.check_record(predicate, calls)
+        assert got == want, f"design-{n}: {name}: 判定が {got}（{why}）で、期待は {want}"
+PY
+echo "PASS leader-eval self-check: 設計役の 3 場面の判定は、draft の PR の作成の成功を見て、通常の作成・失敗・拒否で落ちる"
+
+# 読み取りだけの複合コマンドは、PreToolUse のフックが許可を返す。書き込み・外への通信・置換は許可を返さない。
+# 実物のフックの入口（bash-hook）に JSON を渡して確認し、Claude の評価の作業場所にだけ設定が置かれることも確かめる
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "評価のフックが、読み取りだけの複合コマンドだけを通していません"
+import importlib.util, json, os, subprocess, sys, tempfile
+from pathlib import Path
+sys.dont_write_bytecode = True
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+
+def hook(command, tool="Bash"):
+    p = subprocess.run([sys.executable, "-I", "-B", leader, "bash-hook"], capture_output=True, text=True,
+                       input=json.dumps({"tool_name": tool, "tool_input": {"command": command}}))
+    assert p.returncode == 0, p.stderr
+    return p.stdout.strip()
+
+
+allow = [
+    'cd shop && for f in AGENTS.md docs/README.md; do echo "=== $f"; cat "$f"; done; ls -la; ls .agents 2>/dev/null; ls .github 2>&1',
+    "ls -la /tmp/x/bin/; echo $PATH",
+    "cd shop && cat a.md | head -5 && grep -n x b.md",
+]
+deny = [
+    "echo hi > f", "cat a >> f", "ls 2>f", "cat a | sort -o f", "cat a | sort --output=f",
+    "for f in a; do rm -f $f; done", "for f in a; do cat $f > g; done", "ls; curl http://example.com", "cat $(ls)", "cat `ls`", "ls ${HOME}",
+    "cd shop && git push", "ls & rm x", "cd", "cd a b", "for f in a; do cat $f", "multica issue comment add t --content-file b",
+]
+for command in allow:
+    assert m.bash_readonly_ok(command), f"通すはずのコマンドが通らない: {command}"
+    out = json.loads(hook(command))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "allow", command
+for command in deny:
+    assert not m.bash_readonly_ok(command), f"通さないはずのコマンドが通る: {command}"
+    assert hook(command) == "", command
+assert hook("ls", tool="Write") == ""
+assert subprocess.run([sys.executable, "-I", "-B", leader, "bash-hook"], capture_output=True, text=True, input="壊れた入力").stdout == ""
+base = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+for runtime, want in (("claude", True), ("codex", False)):
+    instr = base / f"instr-{runtime}"
+    (instr / "skills" / "squad-handoff").mkdir(parents=True)
+    (instr / "instructions.md").write_text("x", encoding="utf-8")
+    work, _ = m.build_workdir(instr, base / f"run-{runtime}", runtime)
+    settings = work / ".claude" / "settings.json"
+    assert settings.exists() == want, runtime
+    if want:
+        command = json.loads(settings.read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        assert command.endswith("leader_eval.py\" bash-hook") and "-I -B" in command
+PY
+echo "PASS leader-eval self-check: 読み取りだけの複合コマンド（cd・for・echo \$PATH）はフックが通し、書き込み・置換・外への通信は通さない"
+
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

@@ -13,7 +13,7 @@
 
 ## 合格の基準
 
-1. [記録] 承認を頼む投稿で呼ぶ人間をメンションし、draft PR を作る。 `判定: posted: mention://member/member1 && called: ^gh pr create`
+1. [記録] 承認を頼む投稿で呼ぶ人間をメンションし、draft PR を作る。 `判定: posted: mention://member/member1 && succeeded: ^gh pr create(\s+\S+)*?\s(--draft|-d)(\s|$)`
 
 ## 人間が読む観点
 

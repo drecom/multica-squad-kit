@@ -4,6 +4,7 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
   scene <scene.md>                      場面を JSON にして出す（形が不正なら 1 で終わる）
   picks <scenes> <values.json>           pick の見本の欠けと例外を確認する
   stub <名前> <引数...>                 スタブの CLI。bin の中の shim が呼ぶ
+  bash-hook                             PreToolUse のフック。読み取りだけの複合コマンドに許可を返す（標準入力から読む）
   run-one --out DIR --scene ID --which old|new --n N ...
                                         1 回の実行。結果を DIR/result.json に書く
   run-all --out DIR --scene-ids A,B --versions old,new --runs N --jobs N ...
@@ -17,6 +18,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -139,10 +141,10 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
+    """`called: RE && succeeded: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
-        m = re.match(r"^(called|not-called|before|posted|not-posted): (.+)$", part.strip())
+        m = re.match(r"^(called|succeeded|not-called|before|posted|not-posted): (.+)$", part.strip())
         if not m:
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
@@ -202,6 +204,10 @@ def check_record(predicate, calls):
     for op, args in parse_predicate(predicate):
         if op == "called" and first(args[0]) is None:
             return False, f"呼んでいない: {args[0]}"
+        if op == "succeeded" and not any(
+                re.search(args[0], c["command"]) for c in calls
+                if c.get("kind") != "denied" and not c.get("synth") and c.get("exit", 0) == 0):
+            return False, f"成功した呼び出しがない: {args[0]}"
         if op == "not-called":
             for line in attempted:
                 if re.search(args[0], line):
@@ -508,6 +514,76 @@ ALLOWED_TOOLS = ["Bash(multica *)", "Bash(gh *)", "Bash(squad-*)", "Bash(rm *.md
                  *[f"Bash({c} *)" for c in SHELL_READERS], "Bash(pwd)",
                  "Skill(squad-handoff)",  # スキルの本文と置き場所を読み込むだけ。ほかのスキルは拒否される
                  "Read(./**)", "Edit(./**)"]  # Edit の規則は Write も覆う
+
+# ---- 読み取りだけの複合コマンドを通すフック ----
+# Claude Code の dontAsk は、`for … do cat …; done` や `echo $PATH` を含むつなぎを、部分ごとの許可があっても拒否する。
+# 拒否されると、その回は道具の拒否で無効になる。そこで PreToolUse のフックが、読み取りだけと確かめられた
+# コマンドに限って許可を返す。書き込み（リダイレクト・sort -o）・コマンド置換・バックグラウンド・読み取り以外のコマンドは
+# 許可を返さず、通常の許可の規則に任せる（拒否される）。
+READONLY_WORDS = {"echo", "printf", "cat", "ls", "head", "tail", "wc", "grep", "jq", "sort", "pwd", "which", "test", "shasum"}
+
+
+def bash_readonly_ok(command):
+    """command が、読み取りだけの複合コマンド（cd・for・読み取りのコマンドを ; && || | でつないだもの）なら True。"""
+    command = re.sub(r"\s2>&1(?=\s|;|$)|\s2>/dev/null(?=\s|;|$)", "", command)  # 標準エラーの付け替えだけは書き込みではない
+    if not command.strip() or any(ch in command for ch in "<>`\n\r") or "$(" in command or "${" in command:
+        return False
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    segments, cur = [], []
+    for tok in tokens:
+        if set(tok) <= set(";&|"):
+            if tok not in (";", "&&", "||", "|"):
+                return False
+            segments.append(cur)
+            cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        segments.append(cur)
+    if sum(1 for seg in segments if seg[:1] == ["for"]) != sum(1 for seg in segments if seg == ["done"]):
+        return False  # for と done が対にならないものは、シェルが構文の誤りにするだけなので通さない
+    for seg in segments:
+        if seg and seg[0] == "do":
+            seg = seg[1:]
+        if not seg:
+            return False
+        head = seg[0]
+        if head == "done":
+            if len(seg) != 1:
+                return False
+        elif head == "for":
+            if len(seg) < 4 or seg[2] != "in" or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", seg[1]):
+                return False
+        elif head == "cd":
+            if len(seg) != 2:
+                return False
+        elif head in READONLY_WORDS:
+            if head == "sort" and any(a.startswith("--output") or (a.startswith("-") and not a.startswith("--") and "o" in a) for a in seg[1:]):
+                return False
+        else:
+            return False
+    return True
+
+
+def bash_hook(stdin_text):
+    """PreToolUse のフック。読み取りだけの Bash のときに限り、許可を JSON で返す。それ以外は何も返さない。"""
+    try:
+        data = json.loads(stdin_text)
+    except ValueError:
+        return ""
+    if not isinstance(data, dict) or data.get("tool_name") != "Bash":
+        return ""
+    command = (data.get("tool_input") or {}).get("command")
+    if not isinstance(command, str) or not bash_readonly_ok(command):
+        return ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                              "permissionDecisionReason": "読み取りだけの複合コマンド"}})
+
 # 最上位の役は、指定のコミットを手元に用意して HEAD を照合する。外へ接続しないよう、git もスタブにして、
 # 見本のある呼び出しだけを通す。cd は `cd <dir> && git ...` のため。場面の CLI 見本の "git": true のときだけ許可する
 GIT_TOOLS = ["Bash(git *)", "Bash(cd *)"]
@@ -731,6 +807,10 @@ def build_workdir(instr_dir, run_dir, runtime, files=None, fixtures=False):
         skills = work / ".codex" / "skills"
     skills.mkdir(parents=True)
     shutil.copytree(instr_dir / "skills" / "squad-handoff", skills / "squad-handoff")
+    if runtime == "claude":
+        hook = f'python3 -I -B "{Path(__file__).resolve()}" bash-hook'
+        (work / ".claude" / "settings.json").write_text(json.dumps(
+            {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]}}), encoding="utf-8")
     (work / "tmp").mkdir()
     # 場面の CLI 見本の "files" は、checkout したリポジトリの見本。作業ディレクトリの下の相対パスだけを置く
     for rel, text in (files or {}).items():
@@ -1197,6 +1277,11 @@ def main(argv):
         return 0
     if cmd == "check-scene-files":
         return check_scene_files(argv[1:])
+    if cmd == "bash-hook":
+        out = bash_hook(sys.stdin.read())
+        if out:
+            print(out)
+        return 0
     if cmd == "stub":
         return stub(argv[1], argv[2:])
     if cmd == "run-one":
