@@ -481,8 +481,8 @@
 | `docs/merge-request-reading.md` | 「直さずに残した指摘」の 10 行までの決まりをやめ、扱いが影響の前にあることを書く |
 | `docs/review-rework.md`、`docs/principal-review.md`、`docs/review-next-step.md` | 変えた決まりの節に、この設計へのリンクを置く |
 | `docs/leader-principles.md` | 原則 1・7 と場面の一覧の表の、人間を呼ぶ文と承認の文を新しい扱いに合わせる |
-| `tests/human-stop-test.sh`、`tests/fixtures/human-stop/removed.tsv` | 新しく足す。[消す文と確認の方法](#消す文と確認の方法)のとおり |
-| `tests/human-line-test.sh`、`tests/fixtures/human-line/` | 新しく足す。[変えない手順を確認する](#変えない手順を確認する)のとおり |
+| `tests/human-stop-test.sh`、`tests/fixtures/human-stop/removed.tsv` | 新しく足す。[消す文と確認の方法](#消す文と確認の方法)のとおりで、新しい指示にも現れる語は古い行の長い形にし、否定の `人間を呼ばない` は 2 の対象から除く |
+| `tests/human-line-test.sh`、`tests/fixtures/human-line/` | 新しく足す。[変えない手順を確認する](#変えない手順を確認する)のとおりで、マージの節の人間を呼ぶ文を移し先の扱いにした置き換えも許す |
 | `tests/` のほか | 文言を固定したテスト、`decide` と `request` と `scope` のテスト、リーダーの評価の場面を直し、致命的な問題・設計の確認・続く失敗の場面を足す |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | 共通スキルの本体と参照の規則の行を変えるフェーズごとに、そのフェーズで変えた行の前と後と理由を足す |
 | `tests/fixtures/base-size/baseline.tsv` | 名前を替えた場面の行を、新しい名前にする |
