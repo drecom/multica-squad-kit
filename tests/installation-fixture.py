@@ -27,11 +27,18 @@ roster += [dict(member_id='actor', member_type='member', role='member'),
            dict(member_id='manual-member', member_type='member', role='専門家'),
            dict(member_id='manual-agent', member_type='agent', role='専門家')]
 agents.append(dict(id='manual-agent', name='personal-expert', owner_id='someone-else'))
+# 別のメンバーの役の担当と、その見分け方の規則ごとに合わない担当。どれも名簿には入れない。
+agents += [dict(id=id_, name=name, owner_id=owner) for id_, name, owner in [
+    ('agent-other-member', 'demo-dependabot-merger-member2', 'someone-else'),
+    ('agent-other-project', 'other-dependabot-merger-member2', 'someone-else'),
+    ('agent-same-key', 'demo-designer-owner', 'someone-else'),
+    ('agent-bad-key', 'demo-dependabot-merger-Member2', 'someone-else'),
+    ('agent-unknown-role', 'demo-unknown-member2', 'someone-else')]]
 definitions, pilots, triggers = [], [], {}
 for id_, kind in [('scheduled', 'schedule'), ('event-only', 'webhook')]:
     title, instructions = '検証用 ' + id_, 'オートパイロットの指示 ' + id_
     desired = dict(title=title, instructions=instructions, agent=records['dependabot-merger']['name'],
-                   mode='run_only', trigger=kind, cron='0 10 * * 2', timezone='Asia/Tokyo')
+                   mode='run_only', trigger=kind, cron='0 10 * * 2', timezone='Asia/Tokyo', scope='repository')
     definitions.append(desired)
     pilots.append(dict(id=id_, title=title, description=instructions, project_id='project-a',
                        status='active', assignee_type='agent', assignee_id='agent-dependabot-merger',

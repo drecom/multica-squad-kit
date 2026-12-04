@@ -70,8 +70,29 @@ installation_squad() {
 	installation_result "スクワッド $squad_name" "$matched" "$reason"
 }
 
+# 保持の行を足す。比べず、起票の対象（状態が要確認の行）にも入れない。
+installation_kept() {
+	setup_installation_rows=$(jq -c --arg name "$1" --arg reason "$2" '.+[{name:$name,status:"保持",reason:$reason}]' <<<"$setup_installation_rows")
+}
+
+# 担当のエージェントの ID が、同じプロジェクトに導入された別のメンバーの役なら、その名前を出す。
+# 名前は「プロジェクトのキー-役-メンバーのキー」で、メンバーのキーだけが自分と違うものに限る。
+# エージェントの一覧を読めないとき、ID が 1 件だけ当たらないとき、形が合わないときは何も出さず、偽を返す。
+installation_other_member_agent() {
+	local name rest role key
+	[[ $installation_agents_read == yes ]] || return 1
+	name=$(jq -r --arg id "$1" '[.[]|select(.id==$id)] | if length==1 then .[0].name else empty end' <<<"$installation_agent_list")
+	[[ $name == "$project_key-"?*-?* ]] || return 1
+	rest=${name#"$project_key-"}
+	key=${rest##*-}
+	role=${rest%-*}
+	valid_key "$key" && [[ $key != "$member_key" ]] || return 1
+	[[ " $template_roles " == *" $role "* ]] || return 1
+	printf '%s' "$name"
+}
+
 installation_autopilots() {
-	local list desired title id assignee current matched reason list_reason=''
+	local list desired title id assignee current matched reason list_reason='' held other
 	list=$(mc autopilot list --output json 2>/dev/null | jq -ce '.autopilots | select(type=="array") | map({id,title})' 2>/dev/null) || { list='[]'; list_reason='CLI の読み直しに失敗しました。'; }
 	while IFS= read -r desired; do
 		reason=$list_reason
@@ -82,6 +103,12 @@ installation_autopilots() {
 			assignee=$(jq -r --arg name "$(jq -r '.agent' <<<"$desired")" '[.[]|select(.name==$name)|.id] | if length==1 then .[0] else empty end' <<<"$records")
 			# Webhook の認証情報は通常の取得結果からも除いてから受け取る。
 			current=$(mc autopilot get "$id" --output json 2>/dev/null | jq -ce 'select(.autopilot.id|type=="string" and length>0) | {autopilot:(.autopilot|{id,title,status,project_id,assignee_type,assignee_id,execution_mode,description}),triggers:[.triggers[]|{kind,enabled,cron_expression,timezone}]}' 2>/dev/null) || { current='{}'; reason='CLI の読み直しに失敗しました。'; }
+			# 別のメンバーの役が担当する、範囲がリポジトリの定義は、こちらからは直せないので比べずに保持とする。
+			held=$(printf '%s\n' "$current" | jq -r --arg id "$id" --arg project "$project_id" --arg scope "$(jq -r '.scope // ""' <<<"$desired")" 'select(.autopilot.id==$id and .autopilot.project_id==$project and .autopilot.assignee_type=="agent" and $scope=="repository") | .autopilot.assignee_id' 2>/dev/null) || held=''
+			if [[ -n $held ]] && other=$(installation_other_member_agent "$held"); then
+				installation_kept "オートパイロット $title" "保持（別の担当: ${other}）"
+				continue
+			fi
 			if printf '%s\n%s\n' "$desired" "$current" | jq -se --arg id "$id" --arg project "$project_id" --arg assignee "$assignee" '
 				.[0] as $desired | .[1] | .autopilot as $current | $current.id==$id and $current.title==$desired.title and ($current.status=="active" or $current.status=="paused") and
 				$current.project_id==$project and $current.assignee_type=="agent" and $current.assignee_id==$assignee and
@@ -127,6 +154,10 @@ project_installation_completion() {
 	printf '\n'
 	while IFS=$'\t' read -r name status reason; do
 		printf '  '
-		if [[ $status == 要確認 ]]; then ui_mark out warn "$name" "$reason"; else ui_mark out ok "$name"; fi
+		case $status in
+			要確認) ui_mark out warn "$name" "$reason" ;;
+			保持) ui_mark out keep "$name" "$reason" ;;
+			*) ui_mark out ok "$name" ;;
+		esac
 	done < <(jq -r '.[] | [.name,.status,.reason] | @tsv' <<<"$setup_installation_rows")
 }

@@ -18,6 +18,7 @@ cd "$root"
 die() { printf '%s\n' "$*" >&2; exit 1; }
 source "$root/lib/ui.sh"
 source "$root/lib/check.sh"
+source "$root/lib/questions.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
@@ -44,7 +45,14 @@ new_case() {
  : >"$test_dir/out"; : >"$test_dir/err"
 }
 edit() { jq "$1" "$TEST_DB/db.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/db.json"; }
+edit_definitions() { jq "$1" "$TEST_DB/work/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/work/autopilots.json"; }
 run() { /bin/bash "$test_dir/driver" >"$test_dir/out" 2>"$test_dir/err"; }
+# 定義と同じ題のオートパイロットが、今のとおり比べられて要確認になり、保持の行が出ないこと。
+expect_compared() {
+ grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
+ ! grep -q '^  · オートパイロット' "$test_dir/out"
+ jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson|index("オートパイロット 検証用 scheduled"))!=null' "$TEST_DB/db.json" >/dev/null
+}
 new_case matches
 cp "$TEST_DB/db.json" "$test_dir/before"
 run
@@ -109,6 +117,93 @@ for change in '.triggers.scheduled[0].cron_expression="0 0 * * *"' '.triggers.sc
  [[ $(grep -c '^  ! ' "$test_dir/out") == 1 ]]
 done
 echo 'PASS installation: オートパイロットの指示・有効・スケジュール・時間帯と Webhook だけの拡張を確認する'
+
+# 別のメンバーの役が担当するオートパイロットは、比べずに保持の行にし、起票しない。
+new_case held
+edit '.autopilots[0].assignee_id="agent-other-member"'
+run
+grep -qxF "  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
+! grep -q '^  ! ' "$test_dir/out"
+[[ $(grep -c '^  ✔ ' "$test_dir/out") == 13 ]]
+jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
+# 保持のときは、定義と違う状態・指示・スケジュールも比べない。
+new_case held-differs
+edit '.autopilots[0] += {assignee_id:"agent-other-member",status:"paused",description:"別のメンバーの指示"} | .triggers.scheduled[0].cron_expression="0 0 * * *"'
+run
+grep -qxF "  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）" "$test_dir/out"
+! grep -q '^  ! ' "$test_dir/out"
+jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 別のメンバーの役が担当するオートパイロットを保持の行にし、定義と比べず、起票しない'
+
+# 保持のほかが一致だけのとき、前に起票した開いたタスクは、完了の表示に並ばない。
+new_case held-after-issue
+edit '.autopilots[1].description="old"'
+run
+jq -e '.issues|length==1 and .[0].status=="todo"' "$TEST_DB/db.json" >/dev/null
+edit '.autopilots[1].description="オートパイロットの指示 event-only" | .autopilots[0].assignee_id="agent-other-member"'
+run
+grep -q '^  · オートパイロット 検証用 scheduled  保持' "$test_dir/out"
+! grep -q '^  ! ' "$test_dir/out"
+! grep -q '^  [·+] TEST-' "$test_dir/out"
+jq -e '.issues|length==1 and .[0].status=="todo"' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 保持だけがあり要確認がないとき、前に起票した開いたタスクを完了の表示に並べない'
+
+# 自分の役が担当するオートパイロットは、今のとおり比べる。
+new_case own-drift
+edit '.autopilots[0].description="old"'
+run
+grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
+! grep -q '保持' "$test_dir/out"
+jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson)==["オートパイロット 検証用 scheduled"]' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 自分の役が担当するオートパイロットの差は、今のとおり要確認にして起票する'
+
+# 範囲が member の定義は、担当が別のメンバーの役でも比べる。
+new_case held-member-scope
+edit '.autopilots[0].assignee_id="agent-other-member"'
+edit_definitions '.[0].scope="member"'
+run
+expect_compared
+echo 'PASS installation: 範囲が member の定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+
+# 保持の条件に合わないものは、保持にならず、今の理由の文のまま要確認になる。
+new_case held-other-project
+edit '.autopilots[0] += {assignee_id:"agent-other-member",project_id:"project-b"}'
+run
+expect_compared
+new_case held-human
+edit '.autopilots[0] += {assignee_type:"member",assignee_id:"actor"}'
+run
+expect_compared
+new_case held-missing-agent
+edit '.autopilots[0].assignee_id="agent-missing"'
+run
+expect_compared
+for agent in agent-other-project agent-same-key agent-bad-key agent-unknown-role; do
+ new_case "held-$agent"
+ edit ".autopilots[0].assignee_id=\"$agent\""
+ run
+ expect_compared
+done
+new_case held-duplicate-agent
+edit '.agents += [(.agents[] | select(.id=="agent-other-member") | .name="demo-dependabot-merger-member3")] | .autopilots[0].assignee_id="agent-other-member"'
+run
+expect_compared
+new_case held-agent-list
+edit '.autopilots[0].assignee_id="agent-other-member"'
+printf '%s\n' 'agent list' >"$TEST_DB/fail-read"
+run
+grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
+! grep -q '^  · オートパイロット' "$test_dir/out"
+echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・一覧を読めないときは、保持にせず要確認にする'
+
+# 保持と要確認が同じ回にあるとき、起票の対象は要確認の名前だけになる。
+new_case held-and-drift
+edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].description="old"'
+run
+grep -q '^  · オートパイロット 検証用 scheduled  保持' "$test_dir/out"
+grep -qxF "  ! オートパイロット 検証用 event-only  定義と一致しません。" "$test_dir/out"
+jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson)==["オートパイロット 検証用 event-only"] and (.[0].description|contains("検証用 scheduled")|not)' "$TEST_DB/db.json" >/dev/null
+echo 'PASS installation: 保持と要確認が同じ回にあるとき、起票の対象に要確認の名前だけを入れる'
 
 for failure in 'skill list' 'agent list' 'agent get' 'squad get' 'squad member list' 'autopilot list' 'autopilot get' 'runtime list'; do
  new_case "read-${failure// /-}"
