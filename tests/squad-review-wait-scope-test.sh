@@ -51,15 +51,71 @@ for n in "${!kinds[@]}"; do
 done
 echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つ役が従う'
 
+# 再確認の依頼を、初回の回（round）→ 修正の依頼（fix1）→ 再確認（rr1）→ 修正の依頼（fix2）→ 再確認（rr2）の順に置く。
+# 引数は「再確認の rr1 の見る範囲の行」と「rr2 の見る範囲の行」。行は、依頼の本文にそのまま置く。
+sha1=aaaaaaa1111
+sha2=bbbbbbb2222
+sha3=ccccccc3333
+put_rereviews() {
+	local range1=$1 range2=$2 sentence1=${3-$rereview} base
+	put_round "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha1"
+	base=$wait_line$'\n観点: qa（テスト）\nレビューの回: 再確認\n確認するコミット: '
+	with_raw fix1 orchestrator agent 30 $'修正の依頼: 1 回目\n前の回: round' <"$test_dir/comments.json" \
+		| with_raw rr1 orchestrator agent 60 "$base$sha2"$'\n'"$range1"$'\n'"$sentence1" \
+		| with_raw fix2 orchestrator agent 90 $'修正の依頼: 2 回目\n前の回: rr1' \
+		| with_raw rr2 orchestrator agent 120 "$base$sha3"$'\n'"$range2"$'\n'"$rereview" >"$test_dir/comments.next.json"
+	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+}
+
 # 再確認の依頼の定数は、レビューの回だけが認める。ほかの回の種類は、行の文が違うとして従わない。
-put_round "$wait_line"$'\n観点: qa（テスト）\nレビューの回: 再確認\n見る範囲: 1111111..2222222\n'"$rereview"
+put_round "$wait_line"$'\n観点: qa（テスト）\nレビューの回: 再確認\n'"$rereview"
 run_scope 0 "$follow" "$a" round
-run_scope 0 "$follow" "$b" round
 for kind in '見直しの種類: 最終レビュー' '見直しの種類: 設計の見直し' '見直しの種類: 要件の見直し' '見直しの種類: 診断'; do
 	put_round "$wait_line"$'\n'"$kind"$'\n'"$rereview"
 	run_scope 1 "$(refuse '行の文が違う')" "$a" round
 done
-echo 'PASS scope: レビューの回は再確認の定数を認め、ほかの回の種類は認めない'
+# 古い REVIEW の文（承認された最新のコメント）は、定数の一覧になく、従わない。
+put_round "$wait_line"$'\n観点: qa（テスト）\n'"${review/設計の確認が通った最新の設計の役のコメント/承認された最新のコメント}"
+run_scope 1 "$(refuse '行の文が違う')" "$a" round
+echo 'PASS scope: レビューの回は再確認の定数を認め、ほかの回の種類は認めない。古いレビューの文は従わない'
+
+# 再確認の見る範囲の 2 つのコミットが、その回の前の回と今の回のコミットと合うときだけ従う。前の回は、依頼より前の最新の修正の依頼の前の回: が指す回。
+put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+for request in rr1 rr2; do
+	run_scope 0 "$follow" "$a" "$request"
+	run_scope 0 "$follow" "$b" "$request"
+done
+upper=$(printf '%s..%s' "$sha1" "$sha2" | tr a-f A-F)
+put_rereviews "見る範囲: $upper" "見る範囲: $sha2..$sha3"
+run_scope 0 "$follow" "$a" rr1
+mismatch='見る範囲のコミットが回と合わない'
+put_rereviews "見る範囲: $sha2..$sha2" "見る範囲: $sha1..$sha3"
+run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+run_scope 1 "$(refuse "$mismatch")" "$a" rr2
+put_rereviews "見る範囲: $sha1..$sha3" "見る範囲: $sha2..$sha2"
+run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+run_scope 1 "$(refuse "$mismatch")" "$a" rr2
+for line in "見る範囲: $sha1" "見る範囲: $sha1...$sha2" "見る範囲: PR の差分全体" "見る範囲: abc..def"; do
+	put_rereviews "$line" "見る範囲: $sha2..$sha3"
+	run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+done
+put_rereviews "見る範囲: $sha1..$sha2"$'\n'"見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+run_scope 1 "$(refuse '見る範囲の行が 2 つ以上ある')" "$a" rr1
+# 前の回が読めないか、修正の依頼がない回は、範囲を絞れない。範囲の行がない再確認の依頼（頼み直し）は、PR の全体を読む定数で従う。
+put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+jq 'map(if .id == "fix1" then .content = "修正の依頼: 1 回目\n前の回: なし" else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
+mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+jq 'map(select(.id != "fix1"))' "$test_dir/comments.json" >"$test_dir/comments.next.json"
+mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+put_round "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha1"$'\n見る範囲: '"$sha1..$sha2"$'\n'"$rereview"
+run_scope 1 "$(refuse "$mismatch")" "$a" round
+put_rereviews '' "見る範囲: $sha2..$sha3" "$review"
+jq 'map(if .id == "rr1" then .content |= gsub("\n\n"; "\n") else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
+mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+run_scope 0 "$follow" "$a" rr1
+echo 'PASS scope: 再確認の見る範囲は、前の回と今の回のコミットに合うときだけ従い、合わない・形が違う・2 つある・前の回がないときは従わない'
 
 # 設計の見直しの回は、設計の見直しの定数と、診断と重ねる設計と PR の見直しの定数のどちらも認める。
 for kind in '設計の見直し' '設計と PR の見直し'; do

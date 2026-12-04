@@ -1102,8 +1102,6 @@ shared = {}
 with contextlib.redirect_stdout(io.StringIO()):
     exec(source, shared)
 parsed, sequence = shared["parsed"], shared["sequence"]
-leaders, control, is_result = shared["leaders"], shared["control"], shared["is_result"]
-field = shared["field"]
 
 def fail(message):
     print(message, file=sys.stderr)
@@ -1124,25 +1122,14 @@ else:
         info = parsed[key]
         if info["reason"] and any(mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")):
             fail("コメントの本文を読めない: " + key + "（" + info["reason"] + "）")
-    fixes = [
-        i for i, key in enumerate(sequence)
-        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
-        and parsed[key]["agent"] and not is_result(key)
-        and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
-    ]
+    fixes = [sequence.index(key) for key in shared["authorized_fixes"]()]
     has_authorized_fix = bool(fixes)
     lines = ["レビューの回: 再確認" if has_authorized_fix else "レビューの回: 初回"]
     previous_commit = None
     if fixes:
         latest = fixes[-1]
         # 再確認で絞る前の回は、最新の修正の依頼の `前の回:` が指すレビューの回。回として読めなければ絞らない。
-        round_id, _ = shared["prev_of"](sequence[latest])
-        if round_id in parsed and not is_result(round_id) and shared["round_kind"](round_id) == "review":
-            found_commit = field(round_id, "確認するコミット:")
-            if re.fullmatch(r"[0-9a-fA-F]{7,64}", found_commit or "") and any(
-                line.startswith("返事を待つ役:") for line in parsed[round_id]["placed"]
-            ):
-                previous_commit = found_commit
+        previous_commit = shared["reviewed_commit"](sequence[latest])
         reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
         if not reviewed:
             for line in parsed[sequence[latest]]["placed"]:
