@@ -2,7 +2,6 @@
 """文書の書き直しの前後で、4 つの要素の集合が一致するかを、ファイルごとに比べる。
 
 要素は、コードブロックの中身・図（mermaid）・インラインコードの語・数値・リンク先である。
-決まりと出力は docs/doc-style.md の「照合のコマンド」に従う。
 --base は比べる前のコミットで、省略できない。--head を省略すると作業ツリーと比べる。
 ファイルを省略すると、前と後で違う対象の文書をすべて比べる。
 終了コードは、差がなければ 0、差があれば 1、コミットやパスの誤りは 2 とする。
@@ -41,7 +40,7 @@ EXTERNAL_RE = re.compile(r'^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)')
 
 
 def is_target(path):
-    return path in ENTRANCE or path == 'STYLE.md' or (path.startswith('docs/') and path.endswith('.md'))
+    return path in ENTRANCE or path == 'STYLE.md'
 
 
 def normalize_block(lines):
