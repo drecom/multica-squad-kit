@@ -172,7 +172,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 2d1ddbe078e69260fa06aaf0af9169dd68aff118151dcebe615059714a3dd674  ./lib/extensions.py
 10cd0eaaddfd83b11ff48f1fd07d4fd3b029a93afd0504449017603559529589  ./lib/extensions.sh
 6712a653991017791892458cb3ad1600e882d470b0a9f490777ae30a33a5c7bd  ./lib/host-install.py
-454ac837d5b2c8116e1ff4fa898a9be9ccbb3f5a0fd8529c0a56cfa1835fdb84  ./lib/host.sh
+e8e0b9d1c23e30dee71d126de665b5d73272b7b5ae1437b5c367ef0d51a733f4  ./lib/host.sh
 23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
 0d7d5e384d8b4b69e68cc248f0c2731846ba0f4bc487b7a293500bf3bdf30773  ./lib/project.sh
@@ -333,7 +333,7 @@ dbb62029d95e8f85b01008d88dcff6a7d5fce368188e140c4fc7b570fbf8a109  ./tests/fixtur
 ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtures/codex-hooks-paths.tsv
 8350679d4dff9afaea9dd8cebe958ae0c0421fe65ec2e64602b4117deb6c6a64  ./tests/fixtures/git-ssh-forms.tsv
 7ce12965cbbc5df581b8294a54660b0083b52ee93b9197f19680901d1fa135d8  ./tests/fixtures/host-update-order-pre-release.tsv
-0397e2a604e48aef2a48deb87284b576e7f00f68b13b670d2116386b970e408f  ./tests/fixtures/host-update-order.tsv
+19cb4797f0737610f697e56c70704d2abc0d7f4bf61b7ce50c751af6c3f80d0d  ./tests/fixtures/host-update-order.tsv
 5e1c194e8f8d27dbd3fd8dddaf87198bf84b00c9677bcb1252128ea75e75a8b0  ./tests/fixtures/metrics/breakdown/breakdown-tasks.json
 9f6da941b906e6c92294493f0298d90b0dd25ecdedb7b9f31ddb5a9c841b9d60  ./tests/fixtures/metrics/breakdown/breakdown.json
 f88fe23da2738ad60080b079f078eaa05657c08ce744ee300387e3324c502019  ./tests/fixtures/metrics/breakdown/breakdown.md
@@ -350,7 +350,7 @@ ecd6f37c326cf97ab4c60f934a3168f56fd6923862d4a1de6831dbe7e96d3e23  ./tests/fixtur
 941bedae10cb90cd9865ff3cb98b4c9d5ff26c027104c990fc6b75136ad96224  ./tests/gh-fixture.py
 b4e217a5cb580d708c0afd0d2f19cbe8f6da569aff9ac55fa5430a7139f10683  ./tests/gh-test.sh
 842a80a28bb169035e2774c2f2af84db74770ea91684b60012c51bf35ef2b2f4  ./tests/guard-backend.sh
-26958585064e89c8e81b9991ab1d5386bf3defca63cd2365876cfcaf8e6b8a18  ./tests/guard-check-test.sh
+3b3c896e34952b62097e90744e908eed67e72419b7aea465bf7c13f6dd02e583  ./tests/guard-check-test.sh
 068bb298b54752d51c36d4d84a6c35fe78a39fced4a78424607472d819a7bced  ./tests/guard-git-test.sh
 860892118f29640c780b4b3a20403658ecfb23e2d5261f18880b0ba626f12ac3  ./tests/guard-hook-test.sh
 17c12e4c35e78141cc8666d7fe7a189dbcc29093b51a6c2808b4f9e41305fa8d  ./tests/host-config-pre-release-test.sh
@@ -374,7 +374,7 @@ b1cc0caae297839ec0c5a6e9f0f6f26910614cfb3a0d9cd446523485d24ca2a0  ./tests/host-o
 d8aacffbdf39f46a0130f37a507498e5565b5d64e2e6db8945029fa6de7336e7  ./tests/host-order-7-test.sh
 d792060ef4f6f0edebd1df11543eab0f80a687b507629aed633558f68f244e0d  ./tests/host-order-8-test.sh
 2309c3d67e154832a8e7b38c19266dbd04fe4a63dff2302849f9ad64c4290755  ./tests/host-order-9-test.sh
-e6b9a741784296a27f8511a2a350e302b61efa49275c03819adbdf00616684dc  ./tests/host-order-body.sh
+eb9b8fcb8abef762880e39ebb41d31288afbc1c3c42ab08ad10e9eb5384af2be  ./tests/host-order-body.sh
 d78f1ad0e3ab2bd66e20989c4f5061f280442195b89ad17b6694659401b65da7  ./tests/host-order-setup-fixture.sh
 a80bf263f821dfbc7a821078bc0ebcb24773a4ed67107ef61f69aeb6f5c8054f  ./tests/host-order-setup-gh-empty-readable-test.sh
 d55d841e5b1941e108ac2cc38044b455bffeba1d2271de2bc4f405d20ecbf291  ./tests/host-order-setup-gh-empty-unreadable-test.sh
@@ -386,7 +386,7 @@ dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-t
 f22407824deb0d763704f36741696618f70a2ab053800c5f52b3cc6fc7141e26  ./tests/host-test.sh
 5596e8482c1693486a541bba8707b9b9ad46621b712ded46e24e0db1be6e2b1a  ./tests/host-timeout-fixture.sh
 32fa6b102cdce72b8670685463027b5795957be154b605add91ae0e75b2a0f88  ./tests/host-timeout-pre-release-test.sh
-ffe557ddb7567abea871a614a584a84bf6097d976102fe70260025434f6b2951  ./tests/host-timeout-test.sh
+451f71a59df2a9ae0ab7e79a4f2a9b335e86bb13165b416fb815e27be8f36545  ./tests/host-timeout-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
 6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh
@@ -790,7 +790,7 @@ aba54c521f05181a3032789041827eb1c8bb86baa70a578531d88da4598f6d1a  ./tests/projec
 a50540b3627887fc91ae45d3040ccba3d354eeb0b3b7ac97ffa7e0ac27c2f91a  ./tests/project-runtimes-hook-path-test.sh
 f64b7d9e33e3dc4250542d3cd7d25ff3d90ec7a9e2bfb9078924a75900ca82c5  ./tests/project-runtimes-rerun-test.sh
 bc1b147b483025cfa957c6c79ad675fc92c7e4ae9de22fbfd785fec135ff2693  ./tests/project-runtimes-test.sh
-c4f3bbd65b2ac2d1ca40eb00176b86cad17cb6d5977e2820b74285629d966e05  ./tests/project-select-test.sh
+83054210190cb6cb9de92aa9008aa28c00431eb40fa6124fa5389c000a9badac  ./tests/project-select-test.sh
 0e7f1f8698028c4875fa06eb78e6e43ae0e057dbb33ac2c2d50ef22f826c34b7  ./tests/project-test-lib.sh
 5a6e6016e455b9837aaa4a2f9eb2beb31b865302d416a52421a8270dff432d14  ./tests/questions-fold-test.sh
 e9d8bd7d65c7bfc221444d7d800751949bfffa156d934d5c44d8fe199ecc9c38  ./tests/questions-ui-pre-release-test.sh

@@ -26,10 +26,10 @@ reset_guards() {
  chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" "$TEMPLATE_AGENT_HOME/bin/multica"
  : >"$TEST_GUARD_CALLS"
 }
-# 管理マークのない既存の起動ファイル。投稿ガードへの切り替えは、利用者が自分で書いたものとする。
+# 管理マークのある、前のバージョンの起動ファイル。更新では、ひな形の内容に置き換わる。
 old_shell_file() {
  local file=$1 label=$2 content escaped_bin=${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin
- content=$(grep -v '^# multica-squad-kit-managed$' "$root/common/shell/$file")
+ content=$(cat "$root/common/shell/$file")
  content=${content//"{{AGENT_BIN_DIR}}"/"$escaped_bin"}
  content=${content//"{{ALLOWED_REPOS_FILE}}"/"$test_dir/old-allowed"}
  printf '# %s\n%s\n' "$label" "$content"
@@ -237,92 +237,89 @@ run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'
 
-# 管理マークのない既存の起動ファイルは、実際の 3 つの起動順（Claude: スナップショット後の zsh、
-# Codex: zsh、Codex: bash）で、子プロセスの環境まで動かして確認する。
-# 3 つがすべて満たすときだけ通し、1 つでも満たさなければ、満たさない起動順を示して止める。
+# マークのない起動ファイル、シンボリックリンク、ディレクトリは、使わずに、役の登録の前で止まる。
+# 起動順で動かして確認することはしない（3 つの起動順は tests/multica-guard-test.sh が見る）。
 kept_dir=$TEMPLATE_AGENT_HOME/template/shell/project-a
-# 保つファイルの形。good はひな形と同じ切り替え、ほかは 1 か所だけ壊す。
-variant() {
- local file=$1 kind=$2
- old_shell_file "$file" "kept $kind" | case $kind in
- good) cat ;;
- no-switch) grep -v 'MULTICA_CLI_PATH=' ;;
- zsh-broken) sed 's/^if \[ -n "${MULTICA_CLI_PATH-}" \]/if [ -n "${BASH_VERSION-}" ] \&\& [ -n "${MULTICA_CLI_PATH-}" ]/' ;;
- bash-broken) sed 's/^if \[ -n "${MULTICA_CLI_PATH-}" \]/if [ -n "${ZSH_VERSION-}" ] \&\& [ -n "${MULTICA_CLI_PATH-}" ]/' ;;
- no-export) sed 's/export SQUAD_KIT_MULTICA_CLI=/SQUAD_KIT_MULTICA_CLI=/' ;;
- no-path) sed '/^case \$PATH in/,/^esac/d' ;;
- esac
-}
-# 管理マークのある、切り替えのない古い内容（更新で置き換わる）。
-managed_old() {
- local file=$1 escaped_bin=${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin content
- content=$(grep -v 'MULTICA_CLI_PATH=' "$root/common/shell/$file")
- content=${content//"{{AGENT_BIN_DIR}}"/"$escaped_bin"}
- printf '%s\n' "${content//"{{ALLOWED_REPOS_FILE}}"/"$test_dir/old-allowed"}"
-}
-claude_name='Claude（スナップショットのあとの zsh）'
-codex_zsh_name='Codex（zsh）'
-codex_bash_name='Codex（bash）'
-# expect: ok、または失敗する起動順（c=Claude、z=Codex zsh、b=Codex bash）と、案内の種類（path か variable）
-kept_case() {
- local label=$1 file=$2 kind=$3 expect=$4 advice=${5-} other order name
+stop_case() {
+ local label=$1 file=$2 shape=$3 other before_other
  other=env.sh
  [[ $file == env.sh ]] && other=.zshenv
  reset_guards
  restore_old
- variant "$file" "$kind" >"$kept_dir/$file"
- rm -f "$kept_dir/$other"
- printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
- cp "$kept_dir/$file" "$test_dir/kept-before"
- if [[ $expect == ok ]]; then
-  run || { echo "FAIL ${label}: 通るはずの起動ファイルで止まった" >&2; cat "$test_dir/err" >&2; exit 1; }
-  restore_old
-  return
- fi
- if run; then echo "FAIL ${label}: 通らないはずの起動ファイルが通った" >&2; exit 1; fi
- grep -q '^マークのない既存の起動ファイルが、実際の起動順で投稿ガードへの切り替えを満たしません' "$test_dir/err" || { echo "FAIL ${label}: 止まる文がない" >&2; cat "$test_dir/err" >&2; exit 1; }
- grep -qF "$kept_dir/$file" "$test_dir/err"
- for order in c z b; do
-  case $order in c) name=$claude_name ;; z) name=$codex_zsh_name ;; b) name=$codex_bash_name ;; esac
-  if [[ $expect == *$order* ]]; then
-   grep -qF "$name" "$test_dir/err" || { echo "FAIL ${label}: 満たさない起動順 ${name} を示さない" >&2; cat "$test_dir/err" >&2; exit 1; }
-  else
-   ! grep -qF "$name" "$test_dir/err" || { echo "FAIL ${label}: 満たす起動順 ${name} まで示した" >&2; exit 1; }
-  fi
- done
- case $advice in
- path) grep -q 'PATH を確認し' "$test_dir/err"; ! grep -q 'export で替える部分' "$test_dir/err" ;;
- variable) grep -q 'export で替える部分' "$test_dir/err"; ! grep -q 'PATH を確認し' "$test_dir/err" ;;
+ rm -rf "$kept_dir/$file"
+ case $shape in
+ unmarked) printf '# 人の設定\nexport HUMAN_SETTING=1\n' >"$kept_dir/$file" ;;
+ marked-symlink) old_shell_file "$file" 'link target' >"$test_dir/link-target"; ln -s "$test_dir/link-target" "$kept_dir/$file" ;;
+ dangling-symlink) ln -s "$test_dir/no-such-target" "$kept_dir/$file" ;;
+ directory) mkdir "$kept_dir/$file" ;;
  esac
- cmp "$test_dir/kept-before" "$kept_dir/$file"
+ before_other=$(cat "$kept_dir/$other")
+ cp "$TEMPLATE_AGENT_HOME/allowed-repos" "$test_dir/shared-before"
+ : >"$TEST_GUARD_CALLS"
+ if run; then echo "FAIL ${label}: 止まるはずの起動ファイルで通った" >&2; exit 1; fi
+ grep -qF "マークのない既存の起動ファイルがあります: $kept_dir/$file" "$test_dir/err" || { echo "FAIL ${label}: 止まる文がない" >&2; cat "$test_dir/err" >&2; exit 1; }
+ grep -q '何も書き換えていません' "$test_dir/err"
+ grep -q '別の名前に移してから流し直してください' "$test_dir/err"
+ ! grep -q '実際の起動順' "$test_dir/err"
+ # 役の登録の前（ガードの確認の通信より前）で止まり、2 つのファイルと許可を変えない。
+ [[ ! -s $TEST_GUARD_CALLS ]]
+ [[ $(cat "$kept_dir/$other") == "$before_other" ]]
  [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+ cmp "$test_dir/shared-before" "$TEMPLATE_AGENT_HOME/allowed-repos"
+ case $shape in
+ unmarked) [[ $(cat "$kept_dir/$file") == $'# 人の設定\nexport HUMAN_SETTING=1' ]] ;;
+ marked-symlink) [[ -L $kept_dir/$file && $(readlink "$kept_dir/$file") == "$test_dir/link-target" ]] ;;
+ dangling-symlink) [[ -L $kept_dir/$file && ! -e $kept_dir/$file ]] ;;
+ directory) [[ -d $kept_dir/$file && ! -L $kept_dir/$file ]] ;;
+ esac
+ rm -rf "$kept_dir/$file"
+ restore_old
 }
-# 通る（3 つの起動順がすべて満たす）
-kept_case 'zshenv good' .zshenv good ok
-kept_case 'env.sh good' env.sh good ok
-# 通らない: .zshenv は Codex の zsh だけで動く
-kept_case 'zshenv no-switch' .zshenv no-switch z variable
-kept_case 'zshenv no-export' .zshenv no-export z variable
-kept_case 'zshenv no-path' .zshenv no-path z path
-# 通らない: env.sh は Claude の zsh と Codex の bash で動く
-kept_case 'env.sh no-switch' env.sh no-switch cb variable
-kept_case 'env.sh no-export' env.sh no-export cb variable
-kept_case 'env.sh no-path' env.sh no-path cb path
-# 起動順ごとに 1 つだけ満たさない（bash では通るが zsh で切り替えない、その逆）
-kept_case 'env.sh zsh-broken' env.sh zsh-broken c variable
-kept_case 'env.sh bash-broken' env.sh bash-broken b variable
-# 保つ .zshenv が、更新で置き換わる env.sh を読む構成は、更新後の内容で確認して通る。
+for file in .zshenv env.sh; do
+ for shape in unmarked marked-symlink dangling-symlink directory; do
+  stop_case "$file $shape" "$file" "$shape"
+ done
+done
+echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、役の登録の前で止まり、2 つのファイルと許可を変えず、移して流し直す案内を出す'
+
+# 管理マークのある前のバージョンの内容は、ひな形に置き換わり、確認を通る。
 reset_guards
 restore_old
-escaped_dir=${kept_dir//\'/\'\\\'\'}
-printf '# 人の設定\n. '"'"'%s/env.sh'"'"'\n' "$escaped_dir" >"$kept_dir/.zshenv"
-managed_old env.sh >"$kept_dir/env.sh"
-printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
-run || { echo 'FAIL: 保つ .zshenv が更新前の env.sh を読む構成で止まった' >&2; cat "$test_dir/err" >&2; exit 1; }
-grep -qx '# multica-squad-kit-managed' "$kept_dir/env.sh"
-grep -q 'export MULTICA_CLI_PATH=' "$kept_dir/env.sh"
+run
+for file in .zshenv env.sh; do
+ grep -qx '# multica-squad-kit-managed' "$kept_dir/$file"
+ ! grep -q '^# old' "$kept_dir/$file"
+done
 restore_old
-echo 'PASS guard-check: 保持する起動ファイルは、3 つの起動順（Claude の zsh、Codex の zsh、Codex の bash）をすべて満たすときだけ通り、満たさない起動順と足す設定を示して止まる'
+echo 'PASS guard-check: 管理マークのある前のバージョンの起動ファイルは、ひな形の内容に置き換わり、確認を通る'
+
+# 確認のコマンドが 0 で終わっても、最後の行を出さなければ止まる。
+# 子プロセスの確認は、export しない起動ファイルを止めることで見る。
+reset_guards
+restore_old
+# 確認のコマンドの最後の行を出さない形の host.sh で流す（確認のコマンドは、その行がなくても 0 で終わる）。
+mkdir -p "$test_dir/no-last-line/lib"
+cp "$root"/lib/*.sh "$test_dir/no-last-line/lib/"
+sed 's|^echo "\$guard_check_done"$|: # last line removed|' "$root/lib/host.sh" >"$test_dir/no-last-line/lib/host.sh"
+! cmp -s "$root/lib/host.sh" "$test_dir/no-last-line/lib/host.sh"
+if /bin/bash "$test_dir/driver" "$test_dir/no-last-line" "$test_dir/package" >"$test_dir/out" 2>"$test_dir/err"; then echo 'FAIL: 最後の行を出さない確認が通った' >&2; exit 1; fi
+grep -q '最後の行を出さずに終わりました' "$test_dir/err"
+[[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+[[ $(cat "$kept_dir/.zshenv") == "$(old_shell_file .zshenv 'old shell')" ]]
+[[ $(cat "$kept_dir/env.sh") == "$(old_shell_file env.sh 'old bash')" ]]
+echo 'PASS guard-check: 確認のコマンドが最後の行を出さずに終わると、0 で終わっていても止まり、従来の許可と起動ファイルを保つ'
+
+# 子プロセスにも、元の CLI の保存先が渡ることを見る。export を外した起動ファイルでは止まる。
+# （MULTICA_CLI_PATH はデーモンが export 済みで渡すので、保存先の変数で見る。）
+for file in .zshenv env.sh; do
+ reset_guards
+ restore_old
+ sed 's/^\([[:space:]]*\)export SQUAD_KIT_MULTICA_CLI=/\1SQUAD_KIT_MULTICA_CLI=/' "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
+ deny
+ grep -q '元の CLI が残りません' "$test_dir/err"
+ cp "$root/common/shell/$file" "$test_dir/package/common/shell/$file"
+done
+echo 'PASS guard-check: 子プロセスに投稿ガードと元の CLI が渡らない起動ファイルのひな形では止まる'
 
 for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
  reset_guards

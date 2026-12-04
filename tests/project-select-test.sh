@@ -40,9 +40,8 @@ for kind in new existing new-neighbor list-failure list-invalid project-missing 
  reset_db
  mkdir -p "$TEMPLATE_AGENT_HOME/allowed-repos.d" "$TEMPLATE_AGENT_HOME/template/shell/project-a"
  printf 'example/previous\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
- # 保つ起動ファイルは、管理マークがなくても、投稿ガードへの切り替えを自分で書いている。
- { printf 'preserve shell\n'; grep -v '^# multica-squad-kit-managed$' "$root/common/shell/.zshenv" |
-   python3 -c 'import sys; print(sys.stdin.read().replace("{{AGENT_BIN_DIR}}", sys.argv[1].replace("\x27", "\x27\\\x27\x27") + "/bin").replace("{{ALLOWED_REPOS_FILE}}", sys.argv[2]), end="")' "$TEMPLATE_AGENT_HOME" "$test_dir/old-allowed"; } >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
+ # 起動ファイルは管理マーク付きの古い形。質問後に止まるときは書き換えない。
+ { printf '# 古い形\n'; python3 -c 'import sys; print(sys.stdin.read().replace("{{AGENT_BIN_DIR}}", sys.argv[1].replace("\x27", "\x27\\\x27\x27") + "/bin").replace("{{ALLOWED_REPOS_FILE}}", sys.argv[2]), end="")' "$TEMPLATE_AGENT_HOME" "$test_dir/old-allowed" <"$root/common/shell/.zshenv"; } >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
  cp "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a" "$test_dir/allowed-before"
  cp "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv" "$test_dir/shell-before"
  if [[ $kind != new ]]; then

@@ -269,7 +269,8 @@ project-100-template-shell-project-order-env.sh	project	project:100:template/she
 project-000-template-shell-project-order-env.sh	project	project:000:template/shell/project-order/env.sh	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 project-special-template-shell-project-order-env.sh	project	project:special:template/shell/project-order/env.sh	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
 project-special-link-template-shell-project-order-env.sh	project	project:special-link:template/shell/project-order/env.sh	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
-project-preserve-shell	project	project:preserve:template/shell/project-order/.zshenv		人の起動ファイルと親の権限を保ち、許可一覧を更新する
+project-unmarked-template-shell-project-order-.zshenv	project	project:unmarked:template/shell/project-order/.zshenv	マークのない既存の起動ファイルがあります	何も変わらない（直して流し直すとそろう）
+project-unmarked-template-shell-project-order-env.sh	project	project:unmarked:template/shell/project-order/env.sh	マークのない既存の起動ファイルがあります	何も変わらない（直して流し直すとそろう）
 setup-shell-parent-readonly	setup	shell-parent-readonly	置き場がないか、書けません	共有・プロジェクト・役を変えずに止まり、親の権限を直すと全件がそろう
 setup-gh-empty-unreadable	setup	gh-empty-unreadable	空の gh の置き場を読めませんでした	共有・プロジェクト・役を変えずに止まり、読み取れるようにすると全件がそろう
 setup-gh-empty-readable	setup	gh-empty-readable		列挙できる空の置き場は通り、全件がそろう
