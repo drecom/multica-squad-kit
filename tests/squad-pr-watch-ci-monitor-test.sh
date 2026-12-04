@@ -134,3 +134,62 @@ for situation in conflict link; do
 	[[ ! -s $test_dir/wakeups.jsonl ]]
 done
 echo 'PASS unlinked-check: 紐付け、CI、コンフリクトの知らせに復旧の理由を足し、同じ知らせを重ねない'
+
+# 通知に必要な metadata がないときも、照合の結果と元のエラーの両方を残す。
+for situation in unreadable mismatch missing-squad; do
+	for missing in pr_url ci_watch_thread link-notice-thread; do
+		reset_fixture
+		change task '.status = "in_review"'
+		printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
+		monitor=monitor
+		case $situation in
+		unreadable)
+			printf 'agent get monitor' >"$test_dir/fail"
+			expected='CI の見張り役を読めない' ;;
+		mismatch) monitor=fixer; expected=$reason ;;
+		missing-squad)
+			change squads '[]'
+			expected='CI の見張り役を決められない（担当のスクワッドがアーカイブ済み）' ;;
+		esac
+		case $missing in
+		pr_url)
+			change task 'del(.metadata.pr_url)'
+			error='metadata に pr_url がない' ;;
+		ci_watch_thread | link-notice-thread)
+			change task 'del(.metadata.ci_watch_thread)'
+			error='metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。'
+			if [[ $missing == link-notice-thread ]]; then
+				change task '.metadata.pr_url = "https://github.com/other/repo/pull/67"'
+			fi ;;
+		esac
+		status=0
+		(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator "$monitor") >"$test_dir/output" 2>"$test_dir/error" || status=$?
+		[[ $status == 1 && $(<"$test_dir/output") == "$expected" ]]
+		grep -qxF "$error" "$test_dir/error"
+		[[ ! -s $test_dir/posted.jsonl ]]
+	done
+done
+echo 'PASS unlinked-check: URL または通知の返信先が欠けても、取得失敗・照合不成立・一覧欠落の理由を出す'
+
+# 宛先を取得できないときは、メンションを付けずに元の返信先へ一度だけ記録する。
+for action in ci-check unlinked-check; do
+	reset_fixture
+	change task '.status = "in_review"'
+	change squads '[]'
+	change mergeable '.mergeable = "CONFLICTING"'
+	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
+	printf 'agent get fixer' >"$test_dir/fail"
+	expected_posts=1
+	if [[ $action == unlinked-check ]]; then expected_posts=2; fi
+	for attempt in 1 2; do
+		(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" "$action" test-issue fixer monitor) >"$test_dir/output" 2>"$test_dir/error"
+		grep -qFx 'CI の見張り役を決められない（担当のスクワッドがアーカイブ済み）' "$test_dir/output"
+		if [[ $attempt == 1 ]]; then grep -qFx 'CI abcdef0: 失敗を記録した' "$test_dir/output"; fi
+	done
+	assert_jq -s --argjson count "$expected_posts" 'length == $count
+		and (.[0].body | contains("CI の失敗を検出しました。"))
+		and all(.[]; (.body | contains("セットアップの流し直し"))
+			and (.body | contains("mention://") | not)
+			and (.args | index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
+done
+echo 'PASS ci-check と unlinked-check: リーダーを読めなくても、メンションを付けずに失敗と復旧理由を記録する'

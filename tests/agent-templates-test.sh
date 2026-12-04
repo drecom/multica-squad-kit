@@ -596,6 +596,8 @@ if grep -qF 'squad-pr-watch conflicts-check' <<<"$rearm_section"; then exit 1; f
 before_conflicts=${rearm_section%%squad-pr-watch conflicts <タスク>*}
 before_unlinked=${rearm_section%%squad-pr-watch unlinked <タスク>*}
 ((${#before_conflicts} < ${#before_unlinked}))
+recovery_stop=$(grep -F 'CI の見張り役を読めない' <<<"$rearm_section")
+[[ $recovery_stop == *'終了 3'*'終了 1'*'(leader-pr-link.md#ci-の見張り役の復旧)'* ]]
 state_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## PR の状態を書く' "$state_skill"
 state_section=$(awk '/^## PR の状態を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_skill")

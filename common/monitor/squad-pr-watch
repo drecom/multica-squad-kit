@@ -610,8 +610,10 @@ ci_check() {
 	trap - EXIT
 	if [[ $mode == now ]]; then
 		ci_record "CI ${short}: 失敗あり"
-	else
+	elif [[ -n $notice ]]; then
 		ci_record "CI ${short}: 失敗をリーダーに知らせた" "$recovery"
+	else
+		ci_record "CI ${short}: 失敗を記録した" "$recovery"
 	fi
 }
 
@@ -755,7 +757,7 @@ PY
 	trap - EXIT
 }
 
-# スクワッドが決まらなければリーダー本人へ知らせる。復旧中は名前が読めなくても宛先の ID を使う。
+# スクワッドが決まらなければリーダー本人へ知らせる。復旧中に宛先を読めなければメンションを付けずに記録する。
 watch_notice() {
 	local leader=$1 recovery=$2 target status=0 agent name
 	if target=$(squad_cli_squad_for_leader "$leader"); then
@@ -763,13 +765,12 @@ watch_notice() {
 	else
 		status=$?
 		[[ $status == 2 || -n $recovery ]] || return "$status"
-		if agent=$(squad_cli_read agent-get "$leader"); then
-			name=$(jq -r '.name' <<<"$agent") || return 1
-		else
-			[[ -n $recovery ]] || return 1
-			name=リーダー
+		if agent=$(squad_cli_read agent-get "$leader") &&
+			name=$(jq -er --arg leader "$leader" 'select(.id == $leader) | .name' <<<"$agent"); then
+			printf '[@%s](mention://agent/%s)\n' "$name" "$leader"
+		elif [[ -z $recovery ]]; then
+			return 1
 		fi
-		printf '[@%s](mention://agent/%s)\n' "$name" "$leader"
 	fi
 }
 
@@ -798,6 +799,7 @@ unlinked_link_stop() {
 	local issue=$1 leader=$2 watcher=$3 task=$4 link_line=$5 title=$6 recovery=$7 thread comments prefix notice='' content
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
 		return 1
 	fi
@@ -831,7 +833,10 @@ unlinked_check() {
 	foreign | invalid)
 		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。' "$recovery"
 		return 0 ;;
-	absent) echo 'metadata に pr_url がない' >&2; return 1 ;;
+	absent)
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
+		echo 'metadata に pr_url がない' >&2
+		return 1 ;;
 	esac
 	pr_url=$(jq -r .url <<<"$data")
 	if pr=$(squad_cli_read gh-pr-mergeable "$pr_url"); then
@@ -857,6 +862,7 @@ unlinked_check() {
 	esac
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
 		return 1
 	fi
