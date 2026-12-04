@@ -242,6 +242,7 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 | `tests/pr-watch-fixture.py` | `ci_wait_expect` を、ほかの CI の待ちの鍵と同じく、導入前の見本にない鍵として分ける |
 | `tests/pr-watch-ci-wait-lib.sh` | 待ちを離れたことの確認で、`ci_wait_expect` が消えたことも見る |
 | `tests/review-next-decide-common.sh` | `decide` のテストの共通のスタブに、足す `squad-pr-watch` のサブコマンドを足す |
+| `tests/squad-review-next-decide-merge-test.sh` | 4 のあとに head を読み直すので、紐付いたマージの依頼で head を読む回数の期待を 2 回にする |
 | `tests/test-weights` | 足すテストの重みを登録する |
 | `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足す。`ci-wait` に `--expect-checks` と `ci_wait_expect` を足す |
 | `common/monitor/squad-review-next` | マージの前の確認の 2 で `base-only` を流し、4 で `update-branch` を流して head を読み直す。依頼に 2 つの行を足す |
