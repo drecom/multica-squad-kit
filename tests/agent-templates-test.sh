@@ -1433,6 +1433,13 @@ for scenario in all no-planner; do
 done
 echo 'PASS templates: 設計の役の指示に、出す前の確認の 3 つと前提の表の列がある'
 
+# 重要のタスクの設計の見直し: コードレビューと UX レビューの役の指示が節を持ち、リーダーの手順が画面や文言の判断の行を行頭の形で持つ。
+for role in code-reviewer ux-reviewer; do
+	grep -qxF '## 設計の見直しを頼まれたとき' "$test_dir/all/$role"
+done
+grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
+echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
+
 # 検証が未実行の結果の行。共通スキルの節が置き、common/monitor/squad-review-next の decide が読む。役のひな形は写さない。
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
