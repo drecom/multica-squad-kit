@@ -135,7 +135,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/guard/multica` | 新しいガード。[判定の順](#判定の順)、[本物の multica に渡す形](#本物の-multica-に渡す形)、[止めたときの出力](#止めたときの出力)のとおりで、bash 3.2 で動かす |
+| `common/guard/multica` | [判定の順](#判定の順)・[本物の multica に渡す形](#本物の-multica-に渡す形)・[止めたときの出力](#止めたときの出力)のとおりの新しいガードで、bash 3.2 で動かす。`--attachment` の値は、引用符で囲んだカンマ入りのパス（CSV の形）として分けた各部分も調べる |
 | `lib/host.sh` | [置き方](#置き方)のとおり、`bin/multica` を、置くファイルの一覧（`host_list_targets`）に種類 `guard` で載せ、`host_guard_file` で置く。ガードの確認（`host_check_guards`）では、役のシェルで `command -v multica` がガードに解決することも見る |
 | `tests/multica-guard-test.sh` | 新しいテスト。[テスト](#テスト)のとおり |
 | `tests/test-weights`・`docs/ci-scope-list.tsv` | 新しいテストの行 |
@@ -146,6 +146,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 | `common/skills/squad-handoff/SKILL.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
 | `common/skills/squad-handoff/references/verify-draft.md`・`common/agents/ci-monitor.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
 | `manual.md` | 「ガードのために新しく止まる場合」の表の行、「ガードの戻し方」の `bin/multica`、「ガードと古いバージョンの混在」の行。[互換性と影響を受ける利用者](#互換性と影響を受ける利用者)のとおり |
+| `tests/fixtures/base-size/rule-lines-changed.tsv` | 共通スキルで書き換えた 2 行を、理由を添えて載せる |
 | `docs/multica-post-guard.md`・`docs/README.md` | この設計の文書と、索引の行。設計の PR で足した |
 | `MANIFEST` | 変えたファイルに合わせて、`scripts/manifest.sh` で生成し直す |
 
