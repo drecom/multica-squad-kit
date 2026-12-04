@@ -41,7 +41,8 @@ parse_args() {
 				value=${arg#*=}
 				case $flag in
 				--profile | --server-url | --workspace-id | --content | --content-file | \
-				--title | --description | --description-file | --attachment)
+				--title | --description | --description-file | --attachment | \
+				--old | --new | --old-file | --new-file)
 					if [[ $arg != *=* ]]; then
 						(( $# > 0 )) || return 0
 						value=$1
@@ -58,7 +59,8 @@ parse_args() {
 				*) continue ;;
 				esac
 				case $flag in
-				--content* | --title | --description* | --attachment) options+=("$flag" "$value") ;;
+				--content* | --title | --description* | --attachment | --old | --new | --old-file | --new-file)
+					options+=("$flag" "$value") ;;
 				esac
 				continue
 				;;
@@ -81,6 +83,7 @@ comment)
 	esac
 	;;
 create | update) target=issue ;;
+edit-description) target=edit-description ;;
 *) exec -- "$real_multica" "$@" ;;
 esac
 
@@ -88,14 +91,18 @@ checks=()
 for (( i = 0; i < ${#options[@]}; i += 2 )); do
 	value=${options[i+1]}
 	case "$target:${options[i]}" in
-	comment-*:--content) checks+=(本文 escaped "$value") ;;
+	comment-*:--content) checks+=(本文 inline "$value") ;;
 	comment-*:--content-file) checks+=(本文 file "$value") ;;
 	comment-*:--content-stdin) checks+=(本文 stdin '') ;;
 	issue:--title) checks+=(タイトル inline "$value") ;;
-	issue:--description) checks+=(説明 escaped "$value") ;;
+	issue:--description) checks+=(説明 inline "$value") ;;
 	issue:--description-file) checks+=(説明 file "$value") ;;
 	issue:--description-stdin) checks+=(説明 stdin '') ;;
 	comment-add:--attachment | issue:--attachment) checks+=(添付 attachment "$value") ;;
+	edit-description:--old) checks+=(置き換える前の文 inline "$value") ;;
+	edit-description:--new) checks+=(置き換えたあとの文 inline "$value") ;;
+	edit-description:--old-file) checks+=(置き換える前の文 file "$value") ;;
+	edit-description:--new-file) checks+=(置き換えたあとの文 file "$value") ;;
 	esac
 done
 [[ -n ${checks[0]-} ]] || exec -- "$real_multica" "$@"
@@ -111,17 +118,12 @@ for (( i = 1; i < ${#checks[@]}; i += 3 )); do
 done
 
 # NUL の判定と行番号の集計は、文字コードを解釈せずバイトのまま行う。
-python3 - "$stdin_file" "${checks[@]}" <<'PY'
-import csv
+python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
 import io
 import os
-import re
 import stat
 import sys
 from pathlib import Path
-
-
-INLINE_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"\\": b"\\"}
 
 
 def read_regular(path):
@@ -138,12 +140,9 @@ def read_regular(path):
     return b""
 
 
-def report_match(location, data, *, escaped=False):
+def report_match(location, data):
     if b"../" not in data:
         return False
-    if escaped:
-        # 記法はそのままの値で探し、行番号は CLI が改行を戻した本文で数える。
-        data = re.sub(rb"\\([nrt\\])", lambda match: INLINE_ESCAPES[match[1]], data)
     first_lines = []
     count = 0
     for number, line in enumerate(io.BytesIO(data), 1):
@@ -159,37 +158,28 @@ def report_match(location, data, *, escaped=False):
     return True
 
 
-def attachment_paths(value):
-    paths = [value, *value.split(",")]
-    # タスクの添付では、引用符で囲んだカンマ入りのパスも渡せる。
-    try:
-        paths.extend(next(csv.reader([value], strict=True)))
-    except csv.Error:
-        pass
-    return dict.fromkeys(paths)
-
-
 stdin_file, *checks = sys.argv[1:]
 blocked = False
-for location, kind, value in zip(checks[::3], checks[1::3], checks[2::3]):
-    if kind == "attachment":
-        for path in attachment_paths(value):
-            data = read_regular(path)
-            if b"\0" not in data:
-                name = Path(path).name.replace("\n", r"\n").replace("\r", r"\r")
-                blocked |= report_match(f"添付 {name} の", data)
-    elif kind == "file":
+old_blocked = False
+for label, kind, value in zip(checks[::3], checks[1::3], checks[2::3]):
+    location = f"{label}の"
+    if kind in ("file", "attachment"):
         data = read_regular(value)
-        if b"\0" not in data:
-            blocked |= report_match(f"{location}の", data)
+        if b"\0" in data:
+            continue
+        if kind == "attachment":
+            name = Path(value).name.replace("\n", r"\n").replace("\r", r"\r")
+            location = f"添付 {name} の"
     elif kind == "stdin":
         try:
             data = Path(stdin_file).read_bytes()
         except OSError:
             sys.exit("multica のガード: 保存した標準入力を検査できないため、送らずに止めた。")
-        blocked |= report_match(f"{location}の", data)
     else:
-        blocked |= report_match(f"{location}の", os.fsencode(value), escaped=kind == "escaped")
+        data = os.fsencode(value)
+    if report_match(location, data):
+        blocked = True
+        old_blocked |= label == "置き換える前の文"
 
 if blocked:
     print("理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、"
@@ -197,6 +187,9 @@ if blocked:
     print("書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、"
           "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
           "置き換えたことを書き添える。", file=sys.stderr)
+    if old_blocked:
+        print("置き換える前の文の記法は外せないので、記法のない説明の全体を --description-file で送り直す。",
+              file=sys.stderr)
     sys.exit(1)
 PY
 

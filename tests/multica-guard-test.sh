@@ -20,7 +20,7 @@ EOF
 chmod +x "$test_dir/guard-bin/multica" "$test_dir/real-bin/multica"
 
 unsafe='../private-secret.txt'
-escaped_body='1 行目\n2 行目\n'"$unsafe"
+literal_body='1 行目\n2 行目\n'"$unsafe"
 printf '1 行目\n2 行目\n%s\n' "$unsafe" >"$test_dir/body"
 printf 'https://example.invalid/projects/list\nreviewer/image.png\n./setup.sh\n' >"$test_dir/allowed"
 printf 'https://example.invalid/projects/list\nreviewer/image.png\n\000\377\n\n' >"$test_dir/allowed-stdin"
@@ -60,7 +60,7 @@ assert_pass() {
 
 for action in add update; do
 	assert_block '本文の 3 行目に' /dev/null issue comment "$action" 123 --content "$(cat "$test_dir/body")"
-	assert_block '本文の 3 行目に' /dev/null issue comment "$action" 123 --content="$escaped_body"
+	assert_block '本文の 1 行目に' /dev/null issue comment "$action" 123 --content="$literal_body"
 	assert_block '本文の 3 行目に' /dev/null issue comment "$action" 123 --content-file="$test_dir/body"
 	assert_block '本文の 3 行目に' "$test_dir/body" issue comment "$action" 123 --content-stdin=true
 done
@@ -74,21 +74,43 @@ for action in create update; do
 	if [[ $action == update ]]; then issue_args+=(123); fi
 	assert_block 'タイトルの 1 行目に' /dev/null "${issue_args[@]}" --title "$unsafe"
 	assert_block '説明の 1 行目に' /dev/null "${issue_args[@]}" --title safe --description="$unsafe"
-	assert_block '説明の 3 行目に' /dev/null "${issue_args[@]}" --title safe --description="$escaped_body"
+	assert_block '説明の 1 行目に' /dev/null "${issue_args[@]}" --title safe --description="$literal_body"
 	assert_block '説明の 3 行目に' /dev/null "${issue_args[@]}" --title safe --description-file "$test_dir/body"
 	assert_block '説明の 3 行目に' "$test_dir/body" "${issue_args[@]}" --title safe --description-stdin
 	assert_block '添付 body の 3 行目に' /dev/null "${issue_args[@]}" --title safe \
-		--attachment "$test_dir/allowed,$test_dir/body"
+		--attachment "$test_dir/allowed" --attachment "$test_dir/body"
 done
 echo 'PASS multica guard: タスクの作成と更新で、タイトル・説明・添付を検査する'
+
+old_advice='置き換える前の文の記法は外せないので、記法のない説明の全体を --description-file で送り直す。'
+assert_block '置き換える前の文の 1 行目に' /dev/null issue edit-description 123 --old="$literal_body" --new safe
+[[ $(tail -n 1 "$test_dir/err") == "$old_advice" ]]
+assert_block '置き換える前の文の 3 行目に' /dev/null issue edit-description 123 --old-file "$test_dir/body" --new safe
+[[ $(tail -n 1 "$test_dir/err") == "$old_advice" ]]
+assert_block '置き換えたあとの文の 1 行目に' /dev/null issue edit-description 123 --old safe --new="$literal_body"
+assert_block '置き換えたあとの文の 3 行目に' /dev/null issue edit-description 123 --old safe --new-file="$test_dir/body"
+if grep -Fq "$old_advice" "$test_dir/err"; then
+	echo 'FAIL multica guard: 置き換え後の文に、置き換え前の文向けの案内が出た' >&2
+	exit 1
+fi
+assert_pass /dev/null issue edit-description 123 --old-file "$test_dir/allowed" --new ''
+echo 'PASS multica guard: 説明の部分更新で置き換え前後の文を検査し、前の文で止めた場合に全体更新を案内する'
 
 assert_block '添付 body の 3 行目に' /dev/null issue comment add 123 \
 	--content safe --attachment "$test_dir/allowed" --attachment="$test_dir/body"
 cp "$test_dir/body" "$test_dir/body,copy"
 assert_block '添付 body,copy の 3 行目に' /dev/null issue comment add 123 \
 	--attachment "$test_dir/body,copy"
-assert_block '添付 body,copy の 3 行目に' /dev/null issue update 123 \
-	--attachment "$test_dir/allowed,\"$test_dir/body,copy\""
+cp "$test_dir/allowed" "$test_dir/allowed,body"
+(
+	cd "$test_dir"
+	# 送らない body に記法があっても、実際の添付は allowed,body の 1 ファイルである。
+	assert_pass /dev/null issue comment add 123 --content safe --attachment allowed --attachment 'allowed,body'
+	assert_pass /dev/null issue create --title safe --attachment 'allowed,body'
+	assert_pass /dev/null issue update 123 --attachment 'allowed,body'
+)
+echo 'PASS multica guard: 添付を 1 フラグ 1 パスとして、カンマを含むファイル名を検査する'
+
 for sample in 'docs/../README.md' '.../docs/README.md'; do
 	printf '\377%s\n' "$sample" >"$test_dir/non-utf8"
 	assert_block '本文の 1 行目に' /dev/null issue comment add 123 --content "$sample"
@@ -117,6 +139,34 @@ assert_pass /dev/null issue create --title safe --property "Note=$unsafe"
 assert_pass "$test_dir/body" issue list --content "$unsafe" --content-stdin
 assert_pass "$test_dir/body" daemon start
 echo 'PASS multica guard: 通す場合はすべての引数と標準入力をそのまま渡す'
+
+mkdir "$test_dir/python-bin" "$test_dir/worktree"
+MULTICA_GUARD_TEST_PYTHON=$(command -v python3)
+export MULTICA_GUARD_TEST_PYTHON
+cat >"$test_dir/python-bin/python3" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == -I ]]
+# ガードと同じ起動オプション・作業ディレクトリでモジュールの探索先を調べる。
+"$MULTICA_GUARD_TEST_PYTHON" "$1" - <<'PY'
+import os
+import sys
+
+assert sys.flags.isolated
+assert "" not in sys.path
+assert os.getcwd() not in map(os.path.realpath, sys.path)
+PY
+: >"$MULTICA_GUARD_TEST_DIR/python-isolated"
+exec "$MULTICA_GUARD_TEST_PYTHON" "$@"
+EOF
+chmod +x "$test_dir/python-bin/python3"
+(
+	cd "$test_dir/worktree"
+	export PATH="$test_dir/python-bin:$PATH" PYTHONPATH="$PWD"
+	assert_block '本文の 3 行目に' /dev/null issue comment add 123 --content-file "$test_dir/body"
+	[[ -f $test_dir/python-isolated ]]
+)
+echo 'PASS multica guard: Python の探索先に作業ディレクトリが入らない'
 
 status=0
 PATH="$test_dir/guard-bin:/usr/bin:/bin" multica issue list >"$test_dir/out" 2>"$test_dir/err" || status=$?
