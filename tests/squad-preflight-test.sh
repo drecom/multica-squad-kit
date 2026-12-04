@@ -158,9 +158,10 @@ grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分�
 
 assert_task_env_failure() {
 	[[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
+	[[ $(wc -l <"$test_dir/err") -eq 2 ]]
 	grep -qF 'squad-preflight: フックが、この実行を役の実行と見分けられません' "$test_dir/err"
 	grep -qF "$1" "$test_dir/err"
-	grep -qF '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。' "$test_dir/err"
+	grep -qxF '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。デーモンから起動した実行でないときは、この確認は通りません。' "$test_dir/err"
 	assert_no_run_values 'fake-preflight-env-token' "$test_dir/err"
 	if [[ -e $test_dir/state ]]; then
 		assert_no_run_values 'fake-preflight-env-token' "$test_dir/state"
@@ -177,6 +178,16 @@ assert_task_env_failure '形が違う'
 PREFLIGHT_ENV_FILE="$test_dir/inactive-task-env.json" run_preflight 1 "$guard_bin:$test_dir/tools"
 assert_task_env_failure '実行の外'
 echo 'PASS preflight: ファイルの ID を読めば読み方を出し、読めなければ CLI の前に理由と直し方を出す'
+
+mv "$test_dir/guard/task_env.py" "$test_dir/task_env.py"
+run_preflight 1 "$guard_bin:$test_dir/tools"
+[[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
+diff -u - "$test_dir/err" <<'EXPECTED'
+squad-preflight: 配布した部品 task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（squad-task-id: 実行の ID を確認できません（部品を読み込めない）。）。
+直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、部品を置き直してください。
+EXPECTED
+mv "$test_dir/task_env.py" "$test_dir/guard/task_env.py"
+echo 'PASS preflight: 配布部品がなければ、部品名とセットアップの流し直しを案内する'
 
 for name in squad-list issue-comments issue-runs issue-wakeups; do echo '[]' >"$test_dir/responses/$name.json"; done
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue

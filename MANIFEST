@@ -58,7 +58,7 @@ cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/
 2a153109264b5e4852ae07b7f910df23caab2190011587651ad034f05554cf33  ./common/monitor/squad-pr-link
 10881d18f9f30807e7221ad1972e26a2376f2bc19f62e2781a909152861840c5  ./common/monitor/squad-pr-link-lib
 5d2ecc79a53474937129cd53764432712b679f61b71c42241c55cc1145c91fa6  ./common/monitor/squad-pr-watch
-658fbd2657f0b99d40ad677c2f708b8673568dd36e29f24389e177036165108d  ./common/monitor/squad-preflight
+3d26ebad98aa3f7068d4a8b5af26a670935646d8e6616540db43a7f33c307ccf  ./common/monitor/squad-preflight
 60dce0778dc0a8d85f4d09bf97c112f096cc6ef5731ef6edd97b8b11efc41a25  ./common/monitor/squad-review-next
 8dd19348c89bab2ed6b221725dfc484c3651217670dde1a8a1358547dba53c16  ./common/monitor/squad-review-wait
 6a37ddddc42385f8cd580e2f7df2eb1ea2bba45e83c4ea42869de77f68ea481e  ./common/monitor/squad-run-cut
@@ -151,7 +151,7 @@ ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
-2461addf86741baf81c8b1938d89777ce19465a2bb2e11ce8fc85bbccca9ae65  ./docs/task-env-file.md
+3860d8c2a230494fcb67704c28ad4632da50926cf659b13084427e70d60f30df  ./docs/task-env-file.md
 2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
 46e6a3585723bcf9debc127af297108fdf083526bf5493c6643da0c71d38a10c  ./docs/terminal-tests.md
 ad7fc17baf5c69af0a61ab73485dd503ffb578e529481e6808d20d8378c2fc89  ./docs/terms.md
@@ -878,7 +878,7 @@ f9a7a6a410035e8dc3e42db5065cb5b1a8356265eb8b13a7ce725c669e1614b7  ./tests/squad-
 a61bd9ed8b77884497109e1db8617677c2a01bffe765aaf5b34241dd6483d91e  ./tests/squad-pr-watch-unlinked-register-test.sh
 98150fef08c7ba2298a4d5772c9f92fa16aceb68d8f7affbc96410ad3560cb4b  ./tests/squad-pr-watch-unlinked-test.sh
 25fa7dbe883e37779570301693203b6e1ba1e0d90a5585d25624c78123a704eb  ./tests/squad-pr-watch-url-test.sh
-f4047f7e9f579a6cfb0e91d1473318351f10eeec265e876fea042d4ce69ed16e  ./tests/squad-preflight-test.sh
+d5c4500213e7f5649f4e547c00a66e1f088f7ce77bb38ec4e858944e168065ff  ./tests/squad-preflight-test.sh
 b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-review-next-arg-limit-test.sh
 e067f72d20c9acb6d329b5b2f73323c02f0ce3e4a645af53a0b6e03b9ae8a12b  ./tests/squad-review-next-check-test.sh
 10d6498b30b37bb7ac87c56d83835adbe5c809ce5f834aa2b4334c4e912d89a3  ./tests/squad-review-next-decide-body-test.sh
