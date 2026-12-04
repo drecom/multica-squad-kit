@@ -116,7 +116,7 @@ e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopil
 2cb2a05dcebf15a671d493b21e0abc296dc505fe546a996fa980a017a801812e  ./docs/ci-scope.md
 59583d60a2e259a8721988d9edc42b200d5664515485b707638bcd2415d4b3a2  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
-7c732f8aa4fcfa534d6481403d78b7833fa3bd7a11f3dd80bccd87df9d64974e  ./docs/comment-line-reading.md
+f53823beb4a27670131887d2c4b6f40f7a5f74e4c4aaef613ea510abe6819daf  ./docs/comment-line-reading.md
 674251240ea58e27da6b4fbbf59a3883440a85aaaca22d125123ae6a18263aa1  ./docs/decide-record-read.md
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
@@ -142,7 +142,7 @@ a58a91809ea09df148c193b451ff8955d8b9c9a7b702cace304633e1673c4b43  ./docs/procedu
 3201971c96340c56dcc657305f4cc26ac49eedb52d87f22704234122ee77cecf  ./docs/release.md
 b78f3a4174e911c8006606327b7a5a2786726810f1e4efc8abd8c0b7259d671d  ./docs/reread-followups.md
 461207f9442e7ca165b9456fcde35cd531cf41982ca7699675e55039394b9a00  ./docs/review-eval.md
-87abf9bb1951fa29a6fe4a7e12501c9f6b9a322066246fbff33114f015859b54  ./docs/review-next-step.md
+79644ff841163accedc92c68477cd8eddf2675ced88b31f32b6785c45ebcb1eb  ./docs/review-next-step.md
 a31abc149da391b41180fee9dcb5e7fcf6957318744f5d54d52e76de136ef983  ./docs/review-rework.md
 a11912c8d4191ed4a8a33c02c079dc8861dc21ae8fce11ea3e6f954b45cc74a1  ./docs/rule-mechanism-map.md
 a0284f5ba36d983fa584e974fa3d78a745842191c97948fb7dade28b0e24e13e  ./docs/rule-subtraction-result.md
