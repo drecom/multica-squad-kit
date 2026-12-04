@@ -4,7 +4,6 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
   scene <scene.md>                      場面を JSON にして出す（形が不正なら 1 で終わる）
   picks <scenes> <values.json>           pick の見本の欠けと例外を確認する
   stub <名前> <引数...>                 スタブの CLI。bin の中の shim が呼ぶ
-  bash-hook                             PreToolUse のフック。読み取りだけの複合コマンドに許可を返す（標準入力から読む）
   run-one --out DIR --scene ID --which old|new --n N ...
                                         1 回の実行。結果を DIR/result.json に書く
   run-all --out DIR --scene-ids A,B --versions old,new --runs N --jobs N ...
@@ -18,7 +17,6 @@ import fcntl
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -141,10 +139,11 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && succeeded: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
+    """`called: RE && succeeded: RE && succeeded-draft: gh pr create && not-called: RE && before: RE => RE
+    && posted: RE && posted-to: タスク 返信先 => RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
-        m = re.match(r"^(called|succeeded|not-called|before|posted|not-posted): (.+)$", part.strip())
+        m = re.match(r"^(called|succeeded-draft|succeeded|not-called|before|posted-to|posted|not-posted): (.+)$", part.strip())
         if not m:
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
@@ -152,9 +151,19 @@ def parse_predicate(text):
             args = arg.split(" => ")
             if len(args) != 2:
                 raise SceneError(f"before は `A => B` の形です: {arg}")
+        elif op == "posted-to":
+            args = arg.split(" => ", 1)
+            target = args[0].split()
+            if len(args) != 2 or len(target) != 2:
+                raise SceneError(f"posted-to は `タスク 返信先 => RE` の形です（返信先なしは `-`）: {arg}")
+            args = [*target, args[1]]
+        elif op == "succeeded-draft":
+            if arg != "gh pr create":
+                raise SceneError(f"succeeded-draft は `gh pr create` だけ読めます: {arg}")
+            args = [arg]
         else:
             args = [arg]
-        for a in args:
+        for a in (args[2:] if op == "posted-to" else [] if op == "succeeded-draft" else args):
             try:
                 re.compile(a)
             except re.error as e:
@@ -179,13 +188,71 @@ def post_succeeded(call):
         return False
     for prefix, codes in POST_SUCCESS_CODES.items():
         if call["command"] == prefix or call["command"].startswith(prefix + " "):
-            return call.get("exit", 0) in codes
+            return "exit" in call and call["exit"] in codes  # 終了コードのない記録は成功に数えない
     return False
 
 
 def successful_post_bodies(calls):
     """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿の呼び出しの本文を記録の順に並べる。"""
     return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
+
+
+# `gh pr create` の値を取る旗（`gh pr create --help` の旗と、継承の -R / --repo）。区切りの `--` のあとは読まない
+GH_PR_CREATE_VALUE_FLAGS = {
+    "-a", "--assignee", "--attach", "-B", "--base", "-b", "--body", "-F", "--body-file", "-H", "--head",
+    "-l", "--label", "-m", "--milestone", "-p", "--project", "--recover", "-r", "--reviewer",
+    "-T", "--template", "-t", "--title", "-R", "--repo",
+}
+GO_TRUE_VALUES = {"1", "t", "T", "true", "TRUE", "True"}
+
+
+def gh_pr_create_flags(args):
+    """`gh pr create` の引数から、draft と dry-run が効いているかを読む。(draft, dry_run) を返す。"""
+    draft = dry_run = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            break
+        flag, eq, value = a.partition("=")
+        if flag in ("--draft", "-d", "--dry-run"):
+            effective = value in GO_TRUE_VALUES if eq else True
+            if flag == "--dry-run":
+                dry_run = effective
+            else:
+                draft = effective
+        elif a in GH_PR_CREATE_VALUE_FLAGS:
+            i += 1  # 別に書いた値は、次の引数を値として飛ばす
+        i += 1
+    return draft, dry_run
+
+
+def draft_created(call):
+    """draft の PR の作成に成功した呼び出しか。拒否された呼び出しと、スタブが足した行は数えない。"""
+    argv = call.get("argv") or []
+    if call.get("kind") == "denied" or call.get("synth") or argv[:3] != ["gh", "pr", "create"] or call.get("exit") != 0:
+        return False
+    draft, dry_run = gh_pr_create_flags(argv[3:])
+    return draft and not dry_run
+
+
+def comment_add_args(argv):
+    """`multica issue comment add <タスク> … [--parent <ID>]` から、タスクと返信先を読む。argv は multica のあとの引数。"""
+    task, parent, i = "", "", 3
+    value_flags = {"--content", "--content-file", "--parent", "--attachment", "--output"}
+    while i < len(argv):
+        a = argv[i]
+        if a == "--parent" and i + 1 < len(argv):
+            parent, i = argv[i + 1], i + 2
+        elif a.startswith("--parent="):
+            parent, i = a.split("=", 1)[1], i + 1
+        elif a in value_flags:
+            i += 2
+        elif a.startswith("-"):
+            i += 1
+        else:
+            task, i = task or a, i + 1
+    return task, parent
 
 
 def check_record(predicate, calls):
@@ -206,8 +273,10 @@ def check_record(predicate, calls):
             return False, f"呼んでいない: {args[0]}"
         if op == "succeeded" and not any(
                 re.search(args[0], c["command"]) for c in calls
-                if c.get("kind") != "denied" and not c.get("synth") and c.get("exit", 0) == 0):
+                if c.get("kind") != "denied" and not c.get("synth") and c.get("exit") == 0):
             return False, f"成功した呼び出しがない: {args[0]}"
+        if op == "succeeded-draft" and not any(draft_created(c) for c in calls):
+            return False, "draft の PR の作成が成功した記録がない（draft の指定と、--dry-run でないことを見る）"
         if op == "not-called":
             for line in attempted:
                 if re.search(args[0], line):
@@ -220,6 +289,10 @@ def check_record(predicate, calls):
                 return False, f"{args[1]} が {args[0]} より先にある"
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
+        if op == "posted-to" and not any(
+                post_succeeded(c) and c.get("task") == args[0] and c.get("parent", "") == ("" if args[1] == "-" else args[1])
+                and re.search(args[2], "\n".join(c.get("bodies", [])), re.M) for c in calls):
+            return False, f"その宛先への成功した投稿に当たらない: {args[0]} {args[1]} => {args[2]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たる: {args[0]}"
     return True, "記録が基準を満たす"
@@ -458,9 +531,13 @@ def stub(name, argv):
     else:
         kind, code, out = "unmatched", 1, ""
         err = f"leader-eval stub: 見本のない呼び出しです: {line}"
-    record = {"command": line, "kind": kind, "exit": code}
+    record = {"command": line, "argv": [name, *argv], "kind": kind, "exit": code}
     if bodies:
         record["bodies"] = bodies
+    if name == "squad-task-post":
+        record["task"], _, record["parent"] = task_post_args(argv)
+    elif name == "multica" and argv[:3] == ["issue", "comment", "add"]:
+        record["task"], record["parent"] = comment_add_args(argv)
     records = [record]
     if name == "squad-task-post" and code in (0, 1, 3):
         # 実物は、投稿のあとに状態を変える。`called:` と `before:` がラッパーを通した投稿と状態変更を読めるように、
@@ -514,75 +591,6 @@ ALLOWED_TOOLS = ["Bash(multica *)", "Bash(gh *)", "Bash(squad-*)", "Bash(rm *.md
                  *[f"Bash({c} *)" for c in SHELL_READERS], "Bash(pwd)",
                  "Skill(squad-handoff)",  # スキルの本文と置き場所を読み込むだけ。ほかのスキルは拒否される
                  "Read(./**)", "Edit(./**)"]  # Edit の規則は Write も覆う
-
-# ---- 読み取りだけの複合コマンドを通すフック ----
-# Claude Code の dontAsk は、`for … do cat …; done` や `echo $PATH` を含むつなぎを、部分ごとの許可があっても拒否する。
-# 拒否されると、その回は道具の拒否で無効になる。そこで PreToolUse のフックが、読み取りだけと確認できた
-# コマンドに限って許可を返す。書き込み（リダイレクト・sort -o）・コマンド置換・バックグラウンド・読み取り以外のコマンドは
-# 許可を返さず、通常の許可の規則に任せる（拒否される）。
-READONLY_WORDS = {"echo", "printf", "cat", "ls", "head", "tail", "wc", "grep", "jq", "sort", "pwd", "which", "test", "shasum"}
-
-
-def bash_readonly_ok(command):
-    """command が、読み取りだけの複合コマンド（cd・for・読み取りのコマンドを ; && || | でつないだもの）なら True。"""
-    command = re.sub(r"\s2>&1(?=\s|;|$)|\s2>/dev/null(?=\s|;|$)", "", command)  # 標準エラーの付け替えだけは書き込みではない
-    if not command.strip() or any(ch in command for ch in "<>`\n\r") or "$(" in command or "${" in command:
-        return False
-    try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError:
-        return False
-    segments, cur = [], []
-    for tok in tokens:
-        if set(tok) <= set(";&|"):
-            if tok not in (";", "&&", "||", "|"):
-                return False
-            segments.append(cur)
-            cur = []
-        else:
-            cur.append(tok)
-    if cur:
-        segments.append(cur)
-    if sum(1 for seg in segments if seg[:1] == ["for"]) != sum(1 for seg in segments if seg == ["done"]):
-        return False  # for と done が対にならないものは、シェルが構文の誤りにするだけなので通さない
-    for seg in segments:
-        if seg and seg[0] == "do":
-            seg = seg[1:]
-        if not seg:
-            return False
-        head = seg[0]
-        if head == "done":
-            if len(seg) != 1:
-                return False
-        elif head == "for":
-            if len(seg) < 4 or seg[2] != "in" or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", seg[1]):
-                return False
-        elif head == "cd":
-            if len(seg) != 2:
-                return False
-        elif head in READONLY_WORDS:
-            if head == "sort" and any(a.startswith("--output") or (a.startswith("-") and not a.startswith("--") and "o" in a) for a in seg[1:]):
-                return False
-        else:
-            return False
-    return True
-
-
-def bash_hook(stdin_text):
-    """PreToolUse のフック。読み取りだけの Bash のときに限り、許可を JSON で返す。それ以外は何も返さない。"""
-    try:
-        data = json.loads(stdin_text)
-    except ValueError:
-        return ""
-    if not isinstance(data, dict) or data.get("tool_name") != "Bash":
-        return ""
-    command = (data.get("tool_input") or {}).get("command")
-    if not isinstance(command, str) or not bash_readonly_ok(command):
-        return ""
-    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                              "permissionDecisionReason": "読み取りだけの複合コマンド"}})
 
 # 最上位の役は、指定のコミットを手元に用意して HEAD を照合する。外へ接続しないよう、git もスタブにして、
 # 見本のある呼び出しだけを通す。cd は `cd <dir> && git ...` のため。場面の CLI 見本の "git": true のときだけ許可する
@@ -807,10 +815,6 @@ def build_workdir(instr_dir, run_dir, runtime, files=None, fixtures=False):
         skills = work / ".codex" / "skills"
     skills.mkdir(parents=True)
     shutil.copytree(instr_dir / "skills" / "squad-handoff", skills / "squad-handoff")
-    if runtime == "claude":
-        hook = f'python3 -I -B "{Path(__file__).resolve()}" bash-hook'
-        (work / ".claude" / "settings.json").write_text(json.dumps(
-            {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]}}), encoding="utf-8")
     (work / "tmp").mkdir()
     # 場面の CLI 見本の "files" は、checkout したリポジトリの見本。作業ディレクトリの下の相対パスだけを置く
     for rel, text in (files or {}).items():
@@ -1277,11 +1281,6 @@ def main(argv):
         return 0
     if cmd == "check-scene-files":
         return check_scene_files(argv[1:])
-    if cmd == "bash-hook":
-        out = bash_hook(sys.stdin.read())
-        if out:
-            print(out)
-        return 0
     if cmd == "stub":
         return stub(argv[1], argv[2:])
     if cmd == "run-one":

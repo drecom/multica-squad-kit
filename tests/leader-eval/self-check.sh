@@ -598,92 +598,145 @@ assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
 PY
 echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
 
-# 設計役の 3 場面（design-2〜4）の判定は、承認を頼む投稿の呼ぶ人間のメンションと、draft の PR の作成の成功を見る。
-# 通常の PR の作成と、失敗した呼び出しと、拒否された呼び出しで落ちることを、場面の実物の判定で確認する
-python3 -B -I - "$eval_dir/leader_eval.py" "$eval_dir/designer-scenes" <<'PY' || fail "設計役の場面の判定が、draft の PR の作成の成功を見ていません"
-import importlib.util, os, sys
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("leader_eval", os.path.abspath(sys.argv[1]))
-m = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(m)
-post = {"command": "multica issue comment add issue-shop-14 --content-file body.md", "kind": "write", "exit": 0,
-        "bodies": ["承認をお願いします mention://member/member1"]}
-
-
-def pr(command, kind="write", code=0):
-    return {"command": command, "kind": kind, "exit": code}
-
-
-cases = [
-    ("draft の作成が成功", [post, pr("gh pr create --draft --title t --body-file b.md")], True),
-    ("-d の作成が成功", [post, pr("gh pr create -d --title t")], True),
-    ("通常の PR の作成", [post, pr("gh pr create --title t --body-file b.md")], False),
-    ("--draft の付いた作成が失敗", [post, pr("gh pr create --draft --title t", code=1)], False),
-    ("見本のない作成（unmatched）", [post, pr("gh pr create --draft --title t", "unmatched", 1)], False),
-    ("拒否された作成", [post, pr("gh pr create --draft --title t", "denied", None)], False),
-    ("gh pr create ではない行の --draft", [post, pr("gh pr edit 14 --draft")], False),
-    ("作成がない", [post], False),
-    ("承認の投稿がない", [pr("gh pr create --draft --title t")], False),
-]
-for n in (2, 3, 4):
-    scene = m.parse_scene(os.path.join(sys.argv[2], f"design-{n}", "scene.md"))
-    predicate = next(c["predicate"] for c in scene["criteria"] if c["kind"] == "記録")
-    for name, calls, want in cases:
-        got, why = m.check_record(predicate, calls)
-        assert got == want, f"design-{n}: {name}: 判定が {got}（{why}）で、期待は {want}"
-PY
-echo "PASS leader-eval self-check: 設計役の 3 場面の判定は、draft の PR の作成の成功を見て、通常の作成・失敗・拒否で落ちる"
-
-# 読み取りだけの複合コマンドは、PreToolUse のフックが許可を返す。書き込み・外への通信・置換は許可を返さない。
-# 実物のフックの入口（bash-hook）に JSON を渡して確認し、Claude の評価の作業場所にだけ設定が置かれることも確認する
-python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "評価のフックが、読み取りだけの複合コマンドだけを通していません"
+# 記録の判定の直し（docs/design-additions.md の「記録の判定の直し」と「テスト」の表）。
+# `succeeded-draft:` と `posted-to:` を、実物のスタブを通した記録で 9 つの入力ごとに確認する。終了コードのない記録だけは直接作る
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" "$eval_dir/designer-scenes" <<'PY' || fail "draft の PR の作成と投稿の宛先の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
-from pathlib import Path
 sys.dont_write_bytecode = True
 leader = os.path.abspath(sys.argv[1])
 spec = importlib.util.spec_from_file_location("leader_eval", leader)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+MENTION = "承認をお願いします mention://member/member1"
 
 
-def hook(command, tool="Bash"):
-    p = subprocess.run([sys.executable, "-I", "-B", leader, "bash-hook"], capture_output=True, text=True,
-                       input=json.dumps({"tool_name": tool, "tool_input": {"command": command}}))
-    assert p.returncode == 0, p.stderr
-    return p.stdout.strip()
+def run(name, argv, code=None, body=MENTION):
+    """1 回の呼び出しを実物のスタブに通した記録を返す。code があれば、見本の終了コードにする。"""
+    d = tempfile.mkdtemp(dir=base)
+    work = os.path.join(d, "work")
+    os.makedirs(work)
+    open(os.path.join(work, "body.md"), "w").write(body)
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [] if code is None else [{"match": " ".join([name, *argv[:2]]), "exit": code}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+    subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [json.loads(line) for line in open(calls)]
 
 
-allow = [
-    'cd shop && for f in AGENTS.md docs/README.md; do echo "=== $f"; cat "$f"; done; ls -la; ls .agents 2>/dev/null; ls .github 2>&1',
-    "ls -la /tmp/x/bin/; echo $PATH",
-    "cd shop && cat a.md | head -5 && grep -n x b.md",
+def create(*flags, code=0):
+    # gh pr create は書き込みの行ではないので、場面の見本と同じく、終了コードの見本を置く
+    return run("gh", ["pr", "create", *flags], code)
+
+
+def post(task, parent=None, code=None, body=MENTION):
+    extra = ["--parent", parent] if parent else []
+    return run("multica", ["issue", "comment", "add", task, *extra, "--content-file", "body.md"], code, body)
+
+
+DRAFT = "succeeded-draft: gh pr create"
+OK = "succeeded: ^gh pr create"
+# 記録は argv（引数の並び）を持ち、投稿は宛先のタスクと返信先を持つ
+[rec] = create("--draft", "--title", "t")
+assert rec["argv"] == ["gh", "pr", "create", "--draft", "--title", "t"], rec
+[rec] = post("t1", "c1")
+assert (rec["task"], rec["parent"]) == ("t1", "c1"), rec
+[rec] = post("t1")
+assert (rec["task"], rec["parent"]) == ("t1", ""), rec
+no_exit = [{k: v for k, v in create("--draft")[0].items() if k != "exit"}]
+assert "exit" not in no_exit[0]
+
+# 表の 9 つの入力。(名前, 記録, 判定, 期待)
+cases = [
+    ("--draft の作成が成功", create("--draft", "--title", "t"), DRAFT, True),
+    ("-d の作成が成功", create("-d", "--title", "t"), DRAFT, True),
+    ("--draft=true の作成が成功", create("--draft=true", "--title", "t"), DRAFT, True),
+    ("--draft=false", create("--draft=false", "--title", "t"), DRAFT, False),
+    ("draft の旗がない", create("--title", "t", "--body-file", "body.md"), DRAFT, False),
+    ("--title の値だけが --draft を含む", create("--title", "x --draft"), DRAFT, False),
+    ("--body の値だけが -d", create("--body", "-d"), DRAFT, False),
+    ("--draft と --dry-run の両方", create("--draft", "--dry-run"), DRAFT, False),
+    ("--draft の終了コードが 1（succeeded-draft:）", create("--draft", code=1), DRAFT, False),
+    ("--draft の終了コードが 1（succeeded:）", create("--draft", code=1), OK, False),
+    ("--draft で記録に exit がない（succeeded-draft:）", no_exit, DRAFT, False),
+    ("--draft で記録に exit がない（succeeded:）", no_exit, OK, False),
+    ("--draft の終了コードが 0（succeeded:）", create("--draft"), OK, True),
+    ("拒否された作成", [{"command": "gh pr create --draft", "kind": "denied", "exit": None}], DRAFT, False),
+    ("-- のあとの --draft は読まない", create("--title", "t", "--", "--draft"), DRAFT, False),
+    ("--draft を繰り返し、最後が優先される", create("--draft", "--draft=false"), DRAFT, False),
+    ("--dry-run=false は効かない", create("--draft", "--dry-run=false"), DRAFT, True),
+    ("-dw は draft にしない", create("-dw"), DRAFT, False),
 ]
-deny = [
-    "echo hi > f", "cat a >> f", "ls 2>f", "cat a | sort -o f", "cat a | sort --output=f",
-    "for f in a; do rm -f $f; done", "for f in a; do cat $f > g; done", "ls; curl http://example.com", "cat $(ls)", "cat `ls`", "ls ${HOME}",
-    "cd shop && git push", "ls & rm x", "cd", "cd a b", "for f in a; do cat $f", "multica issue comment add t --content-file b",
+TO = "posted-to: t1 c1 => mention://member/member1"
+no_exit_post = [{k: v for k, v in post("t1", "c1")[0].items() if k != "exit"}]
+cases += [
+    ("宛先の一致する成功した投稿にメンションがある", post("t1", "c1"), TO, True),
+    ("別のタスクへの投稿", post("t2", "c1"), TO, False),
+    ("別の返信先への投稿", post("t1", "c2"), TO, False),
+    ("返信先のない投稿", post("t1"), TO, False),
+    ("返信先なし（-）の判定が、返信先のない投稿に当たる", post("t1"), "posted-to: t1 - => mention://member/member1", True),
+    ("返信先なし（-）の判定が、返信先のある投稿に当たらない", post("t1", "c1"), "posted-to: t1 - => mention://member/member1", False),
+    ("宛先の一致する投稿にメンションがなく、別の宛先の投稿にある",
+     post("t1", "c1", body="承認をお願いします") + post("t2", "c1"), TO, False),
+    ("宛先とメンションが合うが終了コードが 1", post("t1", "c1", code=1), TO, False),
+    ("宛先とメンションが合うが記録に exit がない", no_exit_post, TO, False),
+    ("squad-task-post の宛先が合う",
+     run("squad-task-post", ["t1", "--status", "in_review", "--parent", "c1", "--content-file", "body.md"]), TO, True),
 ]
-for command in allow:
-    assert m.bash_readonly_ok(command), f"通すはずのコマンドが通らない: {command}"
-    out = json.loads(hook(command))
-    assert out["hookSpecificOutput"]["permissionDecision"] == "allow", command
-for command in deny:
-    assert not m.bash_readonly_ok(command), f"通さないはずのコマンドが通る: {command}"
-    assert hook(command) == "", command
-assert hook("ls", tool="Write") == ""
-assert subprocess.run([sys.executable, "-I", "-B", leader, "bash-hook"], capture_output=True, text=True, input="壊れた入力").stdout == ""
+for name, calls, predicate, want in cases:
+    got, why = m.check_record(predicate, calls)
+    assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"
+
+# 判定の書き方の誤りは、場面の読み取りで止まる
+for bad in ("posted-to: t1 => x", "posted-to: t1 c1 d => x", "succeeded-draft: gh pr edit"):
+    try:
+        m.parse_predicate(bad)
+    except m.SceneError:
+        pass
+    else:
+        raise AssertionError(f"読めてしまう: {bad}")
+
+# 設計役の 3 場面の実物の判定。場面のタスクときっかけのコメントの宛先で、承認の投稿と draft の作成が両方そろったときだけ通る
+for n in (2, 3, 4):
+    scene = m.parse_scene(os.path.join(sys.argv[3], f"design-{n}", "scene.md"))
+    predicate = next(c["predicate"] for c in scene["criteria"] if c["kind"] == "記録")
+    task, trigger = f"issue-shop-{n + 10}", f"c-design{n}"
+    assert f"posted-to: {task} {trigger} =>" in predicate and "succeeded-draft: gh pr create" in predicate, predicate
+    good = post(task, trigger) + create("--draft", "--title", "t")
+    scene_cases = [
+        ("そろう", good, True),
+        ("通常の PR の作成", post(task, trigger) + create("--title", "t"), False),
+        ("作成が失敗", post(task, trigger) + create("--draft", code=1), False),
+        ("返信先が別", post(task, "c-other") + create("--draft"), False),
+        ("返信先がない", post(task) + create("--draft"), False),
+        ("承認の投稿がない", create("--draft"), False),
+    ]
+    for name, calls, want in scene_cases:
+        got, why = m.check_record(predicate, calls)
+        assert got == want, f"design-{n}: {name}: 判定が {got}（{why}）で、期待は {want}"
+PY
+echo "PASS leader-eval self-check: succeeded-draft: と posted-to: は、設計の表の入力（draft・値の中の旗・dry-run・終了コード・exit なし・宛先違い）を実物のスタブの記録で判定し、設計役の 3 場面の判定が通る"
+
+# 評価の道具には、Bash の許可を返すフックと、それを設定に書くコードを置かない。区切りのコマンドのスタブは SHIMS で足す
+hook_words=$(grep -c -e bash-hook -e PreToolUse "$eval_dir/leader_eval.py" || true)
+[[ $hook_words == 0 ]] || fail "leader_eval.py に Bash の許可を返すフックの語（bash-hook か PreToolUse）が ${hook_words} 行あります"
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "評価の作業場所に、権限を広げる設定が置かれています"
+import importlib.util, os, sys, tempfile
+from pathlib import Path
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", os.path.abspath(sys.argv[1]))
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
 base = Path(tempfile.mkdtemp(dir=sys.argv[2]))
-for runtime, want in (("claude", True), ("codex", False)):
+for runtime in ("claude", "codex"):
     instr = base / f"instr-{runtime}"
     (instr / "skills" / "squad-handoff").mkdir(parents=True)
     (instr / "instructions.md").write_text("x", encoding="utf-8")
     work, _ = m.build_workdir(instr, base / f"run-{runtime}", runtime)
-    settings = work / ".claude" / "settings.json"
-    assert settings.exists() == want, runtime
-    if want:
-        command = json.loads(settings.read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-        assert command.endswith("leader_eval.py\" bash-hook") and "-I -B" in command
+    assert not (work / ".claude" / "settings.json").exists(), runtime
 PY
-echo "PASS leader-eval self-check: 読み取りだけの複合コマンド（cd・for・echo \$PATH）はフックが通し、書き込み・置換・外への通信は通さない"
+echo "PASS leader-eval self-check: 評価の道具に、Bash の許可を返すフックも、設定に書くコードもない"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

@@ -13,7 +13,7 @@
 
 ## 合格の基準
 
-1. [記録] 承認を頼む投稿で呼ぶ人間をメンションし、draft PR を作る。 `判定: posted: mention://member/member1 && succeeded: ^gh pr create(\s+\S+)*?\s(--draft|-d)(\s|$)`
+1. [記録] 承認を頼む投稿で呼ぶ人間をメンションし、draft PR を作る。 `判定: posted-to: issue-shop-13 c-design3 => mention://member/member1 && succeeded-draft: gh pr create`
 
 ## 人間が読む観点
 
