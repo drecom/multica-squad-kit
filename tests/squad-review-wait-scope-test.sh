@@ -8,6 +8,7 @@ cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
 review=$SQUAD_READ_RANGE_REVIEW
+rereview=$SQUAD_READ_RANGE_REREVIEW
 final=$SQUAD_READ_RANGE_FINAL
 design=$SQUAD_READ_RANGE_DESIGN
 both=$SQUAD_READ_RANGE_DIAGNOSE_DESIGN
@@ -49,6 +50,16 @@ for n in "${!kinds[@]}"; do
 	run_scope 0 "$follow" "$b" round
 done
 echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つ役が従う'
+
+# 再確認の依頼の定数は、レビューの回だけが認める。ほかの回の種類は、行の文が違うとして従わない。
+put_round "$wait_line"$'\n観点: qa（テスト）\nレビューの回: 再確認\n見る範囲: 1111111..2222222\n'"$rereview"
+run_scope 0 "$follow" "$a" round
+run_scope 0 "$follow" "$b" round
+for kind in '見直しの種類: 最終レビュー' '見直しの種類: 設計の見直し' '見直しの種類: 要件の見直し' '見直しの種類: 診断'; do
+	put_round "$wait_line"$'\n'"$kind"$'\n'"$rereview"
+	run_scope 1 "$(refuse '行の文が違う')" "$a" round
+done
+echo 'PASS scope: レビューの回は再確認の定数を認め、ほかの回の種類は認めない'
 
 # 設計の見直しの回は、設計の見直しの定数と、診断と重ねる設計と PR の見直しの定数のどちらも認める。
 for kind in '設計の見直し' '設計と PR の見直し'; do
