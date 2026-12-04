@@ -15,3 +15,8 @@ else
 	echo 'SKIP syntax: pwsh がないため wsl.ps1 の構文を飛ばします'
 fi
 echo 'PASS syntax'
+if [[ -d docs ]] && [[ -n $(find docs -type f -print -quit) ]]; then
+	find docs -type f | sort | while IFS= read -r file; do echo "FAIL docs: $file" >&2; done
+	exit 1
+fi
+echo 'PASS docs'
