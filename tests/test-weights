@@ -155,6 +155,7 @@ tests/squad-pr-watch-ci-wait-record-test.sh 101
 tests/squad-pr-watch-ci-wait-rule-test.sh 35
 tests/squad-pr-watch-ci-wait-test.sh 84
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
+tests/squad-pr-watch-design-version-test.sh 6
 tests/squad-pr-watch-link-retry-mark-test.sh 69
 tests/squad-pr-watch-link-retry-test.sh 105
 tests/squad-pr-watch-register-test.sh 58

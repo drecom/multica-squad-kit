@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# squad-pr-watch design-version が、PR の本文の「## 設計」の節から決まる版を出し、読めないときは 1 で終わることを確認する。
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+source "$root/tests/pr-watch-test-lib.sh"
+reset_fixture
+
+# gh は PR の本文を返すだけにする。本文は $test_dir/body.json（{"body": ...}）から読む。
+cat >"$test_dir/bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -f $PR_WATCH_TEST_DIR/fail-gh ]] && { echo 'gh mock failure' >&2; exit 1; }
+[[ "${1-} ${2-} ${3-} ${4-} ${5-}" == "pr view 67 --repo example/repo" ]] || { echo "Unexpected mock call: $*" >&2; exit 1; }
+cat "$PR_WATCH_TEST_DIR/body.json"
+GH
+chmod +x "$test_dir/bin/gh"
+
+allowed="$test_dir/allowed-repos"
+printf 'example/repo\n' >"$allowed"
+export SQUAD_KIT_ALLOWED_REPOS="$allowed"
+export MULTICA_AGENT_ID=orchestrator
+
+body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
+version() { env -u BASH_ENV bash "$script" design-version test-issue; }
+
+section=$'## 設計\n\n### 決めたこと\n\n設計の中身。\n\n### 変更の一覧\n\n| ファイル | 変えること |\n| --- | --- |\n| a | b |\n'
+head=$'## 概要\n\n前置き。\n\n'
+
+# 同じ節からは同じ版が出て、1 行の `設計の版: <12 桁>` で 0 で終わる。
+body "${head}${section}"
+first=$(version)
+[[ $first =~ ^設計の版:\ [0-9a-f]{12}$ ]] || { echo "FAIL 版の形: $first" >&2; exit 1; }
+body "${head}${section}"
+[[ $(version) == "$first" ]] || { echo 'FAIL 同じ節から違う版が出た' >&2; exit 1; }
+# 節の前のテンプレートの部分を変えても、版は変わらない。
+body $'## 概要\n\n別の前置き。\n\n'"${section}"
+[[ $(version) == "$first" ]] || { echo 'FAIL 節の前の変更で版が変わった' >&2; exit 1; }
+echo 'PASS design-version: 同じ節からは同じ版が出る'
+
+# 節の中身を変えると、違う版が出る。
+body "${head}${section/設計の中身。/設計の中身を変えた。}"
+changed=$(version)
+[[ $changed != "$first" ]] || { echo 'FAIL 節を変えても版が同じ' >&2; exit 1; }
+# 変更の一覧より前の見出しを変えても版が変わる。
+body "${head}${section/決めたこと/決めたことの見出し}"
+[[ $(version) != "$first" ]] || { echo 'FAIL 見出しを変えても版が同じ' >&2; exit 1; }
+echo 'PASS design-version: 節を変えると違う版が出る'
+
+# 変更の一覧だけの変更、CRLF、行末の空白、末尾の空行は、同じ版になる。
+body "${head}${section/| a | b |/| c | d | e |}"
+[[ $(version) == "$first" ]] || { echo 'FAIL 変更の一覧の変更で版が変わった' >&2; exit 1; }
+body "${head}${section}"$'\n\n\n'
+[[ $(version) == "$first" ]] || { echo 'FAIL 末尾の空行で版が変わった' >&2; exit 1; }
+body "$(printf '%s' "${head}${section}" | sed 's/$/\r/')"
+[[ $(version) == "$first" ]] || { echo 'FAIL CRLF で版が変わった' >&2; exit 1; }
+body "$(printf '%s' "${head}${section}" | sed 's/$/  /')"
+[[ $(version) == "$first" ]] || { echo 'FAIL 行末の空白で版が変わった' >&2; exit 1; }
+echo 'PASS design-version: 変更の一覧だけの変更と CRLF・行末の空白・末尾の空行は同じ版になる'
+
+# 変更の一覧がなければ次の `## ` の見出しの前まで、どちらもなければ本文の終わりまでを取る。
+noindex=$'## 設計\n\n決めたこと。\n'
+body "${head}${noindex}"$'\n## 注意\n\n別の節。\n'
+with_next=$(version)
+body "${head}${noindex}"$'\n## 注意\n\n別の節を書き換えた。\n'
+[[ $(version) == "$with_next" ]] || { echo 'FAIL 次の ## の見出しのあとで版が変わった' >&2; exit 1; }
+body "${head}${noindex}"
+[[ $(version) == "$with_next" ]] || { echo 'FAIL 本文の終わりまで取る版が違う' >&2; exit 1; }
+echo 'PASS design-version: 変更の一覧がなければ次の見出しか本文の終わりまでを取る'
+
+# 読めないときは、理由を添えた 1 行を標準出力に出して 1 で終わる。
+expect_unreadable() {
+	local reason=$1 out status=0
+	out=$(version) || status=$?
+	if ((status != 1)) || [[ $out != "設計の版: 読めない（${reason}"* ]] || (($(wc -l <<<"$out") != 1)); then
+		printf 'FAIL 読めないときの扱い（%s）: 終了コード %s、出力 %s\n' "$reason" "$status" "$out" >&2
+		exit 1
+	fi
+}
+
+body "${head}設計がない本文。"$'\n'
+expect_unreadable '本文に ## 設計 の行がない'
+
+body "${head}${section}"
+touch "$test_dir/fail-gh"
+expect_unreadable 'PR の本文を読めない'
+rm -f "$test_dir/fail-gh"
+
+printf 'other/repo\n' >"$allowed"
+expect_unreadable 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
+printf 'example/repo\n' >"$allowed"
+
+original=$(cat "$test_dir/task.json")
+jq '.metadata.repository = "example/other"' <<<"$original" >"$test_dir/task.json"
+expect_unreadable 'PR の URL が作業先と違う'
+jq 'del(.metadata.pr_url)' <<<"$original" >"$test_dir/task.json"
+expect_unreadable 'metadata に pr_url がない'
+printf '%s' "$original" >"$test_dir/task.json"
+echo 'PASS design-version: pr_url なし・リポジトリの食い違い・一覧にない・gh の失敗・節なしは 1 で終わる'
