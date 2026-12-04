@@ -520,7 +520,7 @@ PY
 host_list_targets() {
 	local file name
 	host_target_kind=() host_target_dst=()
-	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+	for name in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
 		host_target_kind+=(guard)
 		host_target_dst+=("$agent_home/guard/$name")
 	done
@@ -647,6 +647,7 @@ prepare_host() {
 	host_guard_file "$root/common/guard/session-end" "$agent_home/guard/session-end"
 	host_guard_file "$root/common/guard/shell_split.py" "$agent_home/guard/shell_split.py"
 	host_guard_file "$root/common/guard/multica" "$agent_home/bin/multica"
+	host_guard_file "$root/common/guard/task_env.py" "$agent_home/guard/task_env.py"
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes
@@ -702,6 +703,12 @@ prepare_project_host() {
 	if [[ ${project_host_recheck:-no} == yes ]]; then
 		project_repositories_recheck
 	fi
+	# 確認から今までに現れたファイルも、最初の書き込みの前に止める。途中まで更新した状態を作らない。
+	for file in .zshenv env.sh; do
+		if [[ -e $project_shell_dir/$file || -L $project_shell_dir/$file ]] && ! { [[ ! -L $project_shell_dir/$file && -f $project_shell_dir/$file ]] && grep -qx '# multica-squad-kit-managed' "$project_shell_dir/$file"; }; then
+			host_startup_file_error "$project_shell_dir/$file"
+		fi
+	done
 	(umask 077; mkdir -p "$agent_home/allowed-repos.d" "$project_shell_dir") || die 'プロジェクト用のホストの置き場を作れませんでした。'
 	host_write "$allowed_repos_file" "$content"
 	if [[ -n $removed ]]; then
@@ -716,10 +723,6 @@ prepare_project_host() {
 		content=$(cat "$root/common/shell/$file") || die 'シェルのひな形を読めませんでした。'
 		content=${content//"$needle"/"$escaped"}
 		content=${content//"$bin_needle"/"$escaped_bin"}
-		# 置く前の確認のあとに現れたものも、使わずに止める。
-		if [[ -e $project_shell_dir/$file || -L $project_shell_dir/$file ]] && ! { [[ ! -L $project_shell_dir/$file && -f $project_shell_dir/$file ]] && grep -qx '# multica-squad-kit-managed' "$project_shell_dir/$file"; }; then
-			host_startup_file_error "$project_shell_dir/$file"
-		fi
 		host_write "$project_shell_dir/$file" "$content"
 	done
 }

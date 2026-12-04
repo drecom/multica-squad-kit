@@ -80,7 +80,7 @@ expect_status 0
 expect_call_lacks pr-watch-calls ci-held
 # マージの手順で、見張りの役がいるときも、保留した失敗を読み、あれば止まる。止まるときは、CI の待ちも規則の登録もしない。
 reset
-set_roster orchestrator code-reviewer qa ci-monitor
+set_roster --ci-monitor orchestrator code-reviewer qa
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 run round-1

@@ -40,8 +40,10 @@ case "${1-} ${2-} ${3-}" in
 'issue pull-requests test-issue') cat "$dir/pulls.json" ;;
 'agent list --output') cat "$dir/agents.json" ;;
 "agent get $3")
- jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
- emit agent-get "$dir/agent-response.json" ;;
+ response=$(mktemp "$dir/agent-response.XXXXXX")
+ jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$response"
+ emit agent-get "$response"
+ rm -f "$response" ;;
 'issue runs test-issue') emit issue-runs "$dir/runs.json" ;;
 'squad member list') emit squad-member-list "$dir/members.json" ;;
 'issue wakeup list') emit issue-wakeups "$dir/rules.json" ;;
@@ -168,9 +170,9 @@ fi
 EOF
 chmod +x "$test_dir/bin/multica" "$test_dir/bin/gh"
 
-fixture agent-get | jq '. as $base | [
- $base + {id:"orchestrator",name:"demo-orchestrator-test"},
- $base + {id:"monitor",name:"demo-ci-monitor-test"},
+fixture agent-get | jq --arg instructions 'CI の見張り（`squad-pr-watch ci` の ID）: monitor' '. as $base | [
+ $base + {id:"orchestrator",name:"demo-orchestrator-test",owner_id:"owner",instructions:$instructions},
+ $base + {id:"monitor",name:"demo-ci-monitor-test",owner_id:"owner"},
  $base + {id:"fixer",name:"demo-codex-fixer-test"},
  $base + {id:"implementer",name:"demo-codex-implementer-test"}
 ]' >"$test_dir/agents.base.json"
@@ -190,7 +192,7 @@ reset_fixture() {
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url"
 	jq '.[0]' "$root/tests/fixtures/cli/issue-pull-requests.json" >"$test_dir/pulls.json"
 	fixture gh-pr-mergeable | jq '.state = "OPEN" | .headRefOid = "abcdef0123456789" | .mergeable = "MERGEABLE"' >"$test_dir/mergeable.json"
-	fixture squad-list | jq '[. + {id:"test-squad",name:"Demo",leader_id:"orchestrator",archived_at:null}]' >"$test_dir/squads.json"
+	fixture squad-list | jq '[. + {id:"test-squad",name:"Demo-Test",leader_id:"orchestrator",creator_id:"owner",archived_at:null}]' >"$test_dir/squads.json"
 	jq '[.[] | select(.metadata | has("repository") and has("pr_url"))] | first' "$root/tests/fixtures/cli/issue-get.json" | jq '. + {id:"test-issue",status:"in_progress",status_category:"in_progress",assignee_type:"squad",assignee_id:"test-squad",metadata:(.metadata + {repository:"example/repo",pr_url:"https://github.com/example/repo/pull/67",ci_watch_thread:"ci-thread"})}' >"$test_dir/task.json"
 	fixture gh-pr-checks | jq '. as $pr | .statusCheckRollup[0] as $check |
 		$pr + {state:"OPEN",headRefOid:"abcdef0123456789",statusCheckRollup:[

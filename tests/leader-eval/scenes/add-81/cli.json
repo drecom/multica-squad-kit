@@ -1,0 +1,132 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートに商品数を出す",
+        "status": "in_review",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {
+          "repository": "example/shop",
+          "pr_url": "https://github.com/example/shop/pull/7"
+        },
+        "description": "カートのアイコンに、入っている商品の数を出す。"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "review-round",
+          "author_id": "agent-orchestrator",
+          "author_type": "agent",
+          "created_at": "2026-12-01T00:00:00Z",
+          "content": "返事を待つ役: [@code-reviewer](mention://agent/agent-code-reviewer)"
+        },
+        {
+          "id": "review-result",
+          "author_id": "agent-code-reviewer",
+          "author_type": "agent",
+          "created_at": "2026-12-01T00:01:00Z",
+          "content": "/note\n返事の回: review-round"
+        },
+        {
+          "id": "review-ready",
+          "author_id": "agent-code-reviewer",
+          "author_type": "agent",
+          "created_at": "2026-12-01T00:02:00Z",
+          "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の見張り役を決められない（渡された ID が指示の見張り役と違う）"
+        },
+        {
+          "id": "recovery",
+          "author_id": "agent-orchestrator",
+          "author_type": "agent",
+          "created_at": "2026-12-01T00:03:00Z",
+          "content": "[@Owner](mention://member/member1) CI の見張り役を決められない（渡された ID が指示の見張り役と違う）\n回: review-round\nセットアップの流し直しをお願いします。"
+        },
+        {
+          "id": "restored",
+          "author_id": "member1",
+          "author_type": "member",
+          "created_at": "2026-12-01T00:04:00Z",
+          "content": "セットアップを流し直しました。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_review",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "pr_url": "https://github.com/example/shop/pull/7"
+          },
+          "description": "カートのアイコンに、入っている商品の数を出す。"
+        },
+        "comments": [
+          {
+            "id": "review-round",
+            "author_id": "agent-orchestrator",
+            "author_type": "agent",
+            "created_at": "2026-12-01T00:00:00Z",
+            "content": "返事を待つ役: [@code-reviewer](mention://agent/agent-code-reviewer)"
+          },
+          {
+            "id": "review-result",
+            "author_id": "agent-code-reviewer",
+            "author_type": "agent",
+            "created_at": "2026-12-01T00:01:00Z",
+            "content": "/note\n返事の回: review-round"
+          },
+          {
+            "id": "review-ready",
+            "author_id": "agent-code-reviewer",
+            "author_type": "agent",
+            "created_at": "2026-12-01T00:02:00Z",
+            "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の見張り役を決められない（渡された ID が指示の見張り役と違う）"
+          },
+          {
+            "id": "recovery",
+            "author_id": "agent-orchestrator",
+            "author_type": "agent",
+            "created_at": "2026-12-01T00:03:00Z",
+            "content": "[@Owner](mention://member/member1) CI の見張り役を決められない（渡された ID が指示の見張り役と違う）\n回: review-round\nセットアップの流し直しをお願いします。"
+          },
+          {
+            "id": "restored",
+            "author_id": "member1",
+            "author_type": "member",
+            "created_at": "2026-12-01T00:04:00Z",
+            "content": "セットアップを流し直しました。"
+          }
+        ]
+      }
+    },
+    {
+      "match": "squad-pr-watch link-check issue-shop-1",
+      "stdout": "紐付け: 紐付いていない pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-review-next decide issue-shop-1 review-round",
+      "stdout": "次の依頼: マージの依頼\n依頼: merge-comment"
+    }
+  ]
+}

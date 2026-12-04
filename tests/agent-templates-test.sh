@@ -370,6 +370,37 @@ for i in "${!table_file[@]}"; do
 	}
 done
 echo "PASS templates: 出し分けの表の & を含む行のすべてが、成り立つ構成と外れる構成を持つ"
+
+# 読む側: squad-cli-lib の squad_cli_read_ci_monitor。展開したリーダーの指示を agent-get の応答に入れる。
+(
+	source "$root/common/monitor/squad-cli-lib"
+	fixture="$root/tests/fixtures/cli/agent-get.json"
+	squad=$(jq -c '.[0][0] + {name: "DEMO-MEMBERA", leader_id: "agent-orchestrator", creator_id: "owner"}' \
+		"$root/tests/fixtures/cli/squad-list.json")
+	multica() {
+		case "$*" in
+		'agent get agent-orchestrator --output json')
+			jq --rawfile instructions "$test_dir/orchestrator.body" \
+				'.[0] + {id: "agent-orchestrator", owner_id: "owner", archived_at: null, instructions: $instructions}' "$fixture" ;;
+		'agent get agent-ci-monitor --output json')
+			[[ $scenario == all ]] || return 1
+			jq '.[0] + {id: "agent-ci-monitor", name: "demo-ci-monitor-membera", owner_id: "owner", archived_at: null}' "$fixture" ;;
+		*) return 1 ;;
+		esac
+	}
+	for scenario in all minimum; do
+		template_body "$test_dir/$scenario/orchestrator" >"$test_dir/orchestrator.body"
+		expected=''
+		[[ $scenario != all ]] || expected=agent-ci-monitor
+		actual=$(squad_cli_read_ci_monitor "$squad")
+		[[ $actual == "$expected" ]] || {
+			printf '失敗: %s の CI の見張り役は %s（期待: %s）\n' "$scenario" "$actual" "$expected" >&2
+			exit 1
+		}
+		echo "PASS templates: $scenario で展開したリーダーの指示から CI の見張り役の有無を読める"
+	done
+)
+
 # 原則・索引・人間の待ちは、役の構成によらず残る。
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator
@@ -565,6 +596,8 @@ if grep -qF 'squad-pr-watch conflicts-check' <<<"$rearm_section"; then exit 1; f
 before_conflicts=${rearm_section%%squad-pr-watch conflicts <タスク>*}
 before_unlinked=${rearm_section%%squad-pr-watch unlinked <タスク>*}
 ((${#before_conflicts} < ${#before_unlinked}))
+recovery_stop=$(grep -F 'CI の見張り役を読めない' <<<"$rearm_section")
+[[ $recovery_stop == *'終了 3'*'終了 1'*'(leader-pr-link.md#ci-の見張り役の復旧)'* ]]
 state_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## PR の状態を書く' "$state_skill"
 state_section=$(awk '/^## PR の状態を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_skill")
@@ -652,6 +685,32 @@ grep -qF '使用上限の見張り demo-member-a' "$test_dir/all/autopilots"
 grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/autopilots"
 if grep -q '^## ' "$test_dir/minimum/autopilots"; then exit 1; fi
 echo 'PASS templates: 見張りはスクワッド外でホストの引数を使い、省略時はオートパイロットも消える'
+
+# 非ゼロ終了の報告で、ホストの 2 つの出力を同じ返信に渡す契約を確認する。
+(
+	reply_step=$(awk '/^## 結果の出し方$/ {inside=1; next}
+		inside && /^## / {exit}
+		inside && /`--parent`/ {print}' "$test_dir/all/ci-monitor")
+	cd "$root"
+	source "$root/tests/pr-watch-test-lib.sh"
+	reset_fixture
+	jq '.status = "in_review" | del(.metadata.ci_watch_thread)' "$test_dir/task.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/task.json"
+	jq 'map(if .id == "monitor" then .owner_id = "other" else . end)' "$test_dir/agents.json" >"$test_dir/updated.json"
+	mv "$test_dir/updated.json" "$test_dir/agents.json"
+	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
+	status=0
+	(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" unlinked-check test-issue orchestrator monitor) \
+		>"$test_dir/output" 2>"$test_dir/error" || status=$?
+	reason=$(<"$test_dir/output")
+	[[ $status == 1 && $reason == 'CI の見張り役を決められない（所有者が合わない）' ]]
+	grep -qxF 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' "$test_dir/error"
+	[[ ! -s $test_dir/posted.jsonl ]]
+	for token in '終了コード' '標準出力' '標準エラー' "${reason%%（*}" 'CI の見張り役を読めない' --content-file; do
+		grep -qF -- "$token" <<<"$reply_step"
+	done
+)
+echo 'PASS templates: 所有者不一致と返信先欠落の両方を見張り役の非ゼロ終了の報告に渡す'
 
 # 読む側: セットアップ（setup.sh と lib/workspace.sh）が common/labels を読み、lib/host.sh が common/codex/config.toml のマークの行を読む。
 awk -F'|' '!/^#/ && NF {if(NF!=3 || $2 !~ /^#[0-9a-f]+$/ || length($2)!=7 || seen[$1]++) exit 1; count++} END {if(count!=5) exit 1}' "$root/common/labels"
@@ -1022,6 +1081,22 @@ stuck_row=$(grep -F '| `短い道に重要のマークがある` |' "$stuck_ref"
 [[ $stuck_row != *最終レビューを頼む* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が最終レビューを頼む文になっている: $stuck_row" >&2; exit 1; }
 grep -qF '短い道に重要のマークがある' "$root/common/monitor/squad-review-next" || { echo 'FAIL templates: decide が出す理由と、理由の表の行の文字列が合わない' >&2; exit 1; }
 echo 'PASS templates: 短い道に重要のマークがあるときの理由の行が、通常の道へ戻す手順を指す'
+
+# 読む側: decide が理由を出し、リーダーが理由の表を上から当てる。
+awk '
+	/^## `decide` が決められないときの理由$/ {inside = 1; next}
+	inside && /^#/ {exit}
+	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR}
+	inside && /^\| `紐付け:`、CI、`コンフリクト:` の行 \|/ {ci_line = NR}
+	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1}
+' "$stuck_ref" || {
+	echo 'FAIL templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
+	exit 1
+}
+for ref in leader-pr-ci.md leader-pr-merge.md; do
+	grep -qF '(leader-pr-link.md#ci-の見張り役の復旧)' "$(dirname "$stuck_ref")/$ref"
+done
+echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
 # 要件を決める役があるときは、同意の行がなければ `道: 短い` を書かない。ないときは、リーダーが 4 つの基準で決める。
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")

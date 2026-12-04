@@ -24,7 +24,7 @@ ok_round
 unlinked
 run round-1
 expect_status 0
-expect_call_has pr-watch-calls 'ci test-issue ci-monitor round-1'
+expect_call_has pr-watch-calls 'ci test-issue ci-monitor round-1 --leader orchestrator'
 expect_call_has pr-watch-calls 'ci-now test-issue orchestrator round-1 ci-monitor'
 # 見張りの役がいなければ、見張りの役の ID は付けない。
 reset
@@ -44,19 +44,43 @@ run round-1
 expect_leader 'CI の見張りを入れられない'
 # マージの手順で見張りの役がいれば、その場の確認（ci-now）は流さず、見張りを入れて ci-wait で CI を待つ。
 reset
-set_roster orchestrator code-reviewer qa ci-monitor
+set_roster --ci-monitor orchestrator code-reviewer qa
 ok_round
 unlinked
 run round-1
 expect_status 0
 expect_call_has pr-watch-calls 'ci-held test-issue round-1'
-expect_call_has pr-watch-calls 'ci test-issue ci-monitor round-1'
+expect_call_has pr-watch-calls 'ci test-issue ci-monitor round-1 --leader orchestrator'
 expect_call_has pr-watch-calls 'ci-wait test-issue orchestrator round-1'
 expect_call_lacks pr-watch-calls ci-now
 # 紐付いていない PR のマージ待ちは、見張りの役の ID を付けて登録する。付けないと、見張りの役を使わずリーダーを 1 時間おきに起こす規則になる。
 expect_call_has pr-watch-calls 'unlinked test-issue round-1 ci-monitor --leader orchestrator'
 expect_call_lacks pr-watch-calls 'unlinked test-issue round-1 --leader'
 [[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "CI が成功なのに、マージの依頼を書いていない: $(<"$test_dir/out")"
+
+# decide の照合から各入口までに見張り役が変われば、専用の理由を引き継いで止まる。
+reason='CI の見張り役を決められない（渡された ID が指示の見張り役と違う）'
+for entry in ci unlinked cinow; do
+	reset
+	if [[ $entry != cinow ]]; then set_roster --ci-monitor orchestrator code-reviewer qa; fi
+	ok_round
+	unlinked
+	printf '%s\n' "$reason" >"$test_dir/$entry-out"
+	echo 3 >"$test_dir/$entry-status"
+	run round-1
+	expect_leader "$reason"
+	[[ $(<"$test_dir/out") == "次の依頼を決められません: $reason" ]]
+done
+reset
+set_roster --ci-monitor orchestrator code-reviewer qa
+ok_round
+unlinked
+echo 'CI の見張り役を読めない' >"$test_dir/ci-err"
+echo 1 >"$test_dir/ci-status"
+run round-1
+expect_failure 'CI の見張り役を読めない'
+expect_nothing_written
+echo 'PASS review-next-decide: 入口で再照合に合わないか取得に失敗したときは、復旧の理由を返して止まる'
 # その場の確認が止まる値。
 reset
 ok_round

@@ -176,6 +176,12 @@ for name, entry in entries.items():
 print('PASS contract:', json.dumps(counts))
 
 if part == 'multica':
+    agent = json.loads((fixtures / 'agent-get.json').read_text())[0]
+    normalized_agent = success('agent-get', agent)
+    for field in ('instructions', 'owner_id'):
+        assert normalized_agent[field] == agent[field], field
+    print('PASS contract: agent-get の instructions と owner_id は実物の見本と合う')
+
     # 実物から削った最小形は許し、手書きの鍵の追加と必須欄の削除は拒否する。
     entry = entries['issue-runs']
     original = json.loads((fixtures / 'issue-runs.json').read_text())[0]

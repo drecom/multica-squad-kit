@@ -395,3 +395,31 @@ export GH_CONFIG_DIR=$saved_config
 grep -q '人の gh の置き場が見つかりません' "$test_dir/err"
 grep -q 'gh auth login' "$test_dir/err"
 echo 'PASS guard-check: 人の gh の置き場がなければ、gh auth login を案内して止まる'
+
+# 再確認の時点で、マークのない起動ファイルが現れても、最初の書き込みの前に止まり、何も書き換わらない。
+cp "$root/common/shell/.zshenv" "$root/common/shell/env.sh" "$test_dir/package/common/shell/"
+cat >"$test_dir/driver-recheck" <<'DRIVER'
+set -euo pipefail
+source_root=$1
+root=$2
+die() { echo "$*" >&2; exit 1; }
+source "$source_root/lib/ui.sh"
+source "$source_root/lib/host.sh"
+project_host_recheck=yes
+project_repositories_recheck() { printf '# appeared\n' >"$project_shell_dir/$APPEAR_FILE"; }
+prepare_project_host project-a example/one example/two example/third
+DRIVER
+for appear in .zshenv env.sh; do
+ reset_guards
+ shell_dir=$TEMPLATE_AGENT_HOME/template/shell/project-a
+ rm -f "$shell_dir/.zshenv" "$shell_dir/env.sh"
+ printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
+ if APPEAR_FILE=$appear /bin/bash "$test_dir/driver-recheck" "$root" "$test_dir/package" >"$test_dir/out" 2>"$test_dir/err"; then echo 'unexpected success'; exit 1; fi
+ grep -qF "マークのない既存の起動ファイルがあります: $shell_dir/$appear" "$test_dir/err"
+ [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
+ [[ $(cat "$shell_dir/$appear") == '# appeared' ]]
+ for other in .zshenv env.sh; do
+  [[ $other == "$appear" ]] || [[ ! -e $shell_dir/$other ]]
+ done
+done
+echo 'PASS guard-check: 再確認の時点でマークのない起動ファイルが現れると、最初の書き込みの前に止まり、許可も起動ファイルも書き換わらない'
