@@ -244,9 +244,10 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 | `tests/review-next-decide-common.sh` | `decide` のテストの共通のスタブに、足す `squad-pr-watch` のサブコマンドを足す |
 | `tests/squad-review-next-decide-merge-test.sh` | 4 のあとに head を読み直すので、紐付いたマージの依頼で head を読む回数の期待を 2 回にする |
 | `tests/test-weights` | 足すテストの重みを登録する |
+| `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md` で足した行と書き直した行を、前の行との対応と理由を添えて載せる |
 | `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足す。`ci-wait` に `--expect-checks` と `ci_wait_expect` を足す |
 | `common/monitor/squad-review-next` | マージの前の確認の 2 で `base-only` を流し、4 で `update-branch` を流して head を読み直す。依頼に 2 つの行を足す |
-| `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにする。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱う |
+| `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにし、場面の上限に収まるよう決まりを変えずに文を縮める。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱う |
 | `docs/usage-reduction.md` | [head の照合の表](usage-reduction.md#head-の照合の表)の軸と列に、base の取り込みだけで変わった head を足す（この PR） |
 | `docs/review-next-step.md` | [マージの依頼](review-next-step.md#マージの依頼)の確認の表と図、[マージの前の CI](review-next-step.md#マージの前の-ci) と [CI の待ちの規則で起きたとき](review-next-step.md#ci-の待ちの規則で起きたとき)の段落、[マージを頼むコメント](review-next-step.md#マージを頼むコメント)の行の順に、取り込みを足す。[report の流れ](review-next-step.md#report-の流れ)の時間の見積もりと、[残る危うさ](review-next-step.md#残る危うさ)の時間の文に、取り込みを足す（この PR） |
 | `docs/principal-review.md` | `ci-wait` の行の表と判定の決まりに、[取り込んだ直後の CI](#取り込んだ直後の-ci) の行を足す（この PR） |
