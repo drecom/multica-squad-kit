@@ -17,8 +17,8 @@ unreadable() {
 }
 command -v python3 >/dev/null 2>&1 || unreadable
 
-# 環境変数の PYTHONPATH などを読まず、置き場の相対の位置から部品を読み込む。
-exec python3 -I -c '
+# 環境変数の PYTHONPATH などを読まず、置き場の相対の位置から部品を読み込む。-B で、ガードの置き場にバイトコードのキャッシュを残さない。
+exec python3 -I -B -c '
 import importlib.util
 import sys
 

@@ -44,6 +44,12 @@ with open(out, "wb") as o, open(err, "wb") as e:
     except subprocess.TimeoutExpired:
         sys.exit(124)
 PY
+	# どの状態でも、ガードの置き場にバイトコードのキャッシュを残さない（残ると task_env.py を更新しても古い方が読まれる恐れがある）。
+	if [[ -e $agent_home/guard/__pycache__ ]]; then
+		echo "ガードの置き場に __pycache__ が残った: $*" >&2
+		ls -A "$agent_home/guard/__pycache__" >&2
+		exit 1
+	fi
 	# どの場合でも、ファイルの MULTICA_TOKEN は出力に出ない。
 	if grep -qF -- "$token" "$test_dir/out" "$test_dir/err"; then
 		echo "トークンが出力に出た: $*" >&2
