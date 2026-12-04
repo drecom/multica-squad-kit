@@ -89,7 +89,9 @@ Claude の役の実行が API の失敗か手数の上限で終わったとき�
 | 最後まで動いた | Stop | 記録しない |
 | Codex の失敗 | なし | 記録しない。[Codex の止まった理由](#codex-の止まった理由)のとおりに読む |
 
-StopFailure・SessionStart・SessionEnd の 3 つのフックは、今の PreToolUse と Stop と同じく扱う。共有の `settings.json` にキットの項目として書く。スクリプトはガードの置き場に写す。`MULTICA_TASK_ID` がない実行では、何もせずに終わる。
+StopFailure・SessionStart・SessionEnd の 3 つのフックは、今の PreToolUse と Stop と同じく扱う。共有の `settings.json` にキットの項目として書く。スクリプトはガードの置き場に写す。
+
+役の実行と見分けられない実行では、何もせずに終わる。実行の ID は、環境変数 `MULTICA_TASK_ID` か `MULTICA_TASK_ENV_FILE` のファイルから読む（[使い回すプロセスでも、フックと見張りが役の実行を見分ける](task-env-file.md)）。
 
 3 つのフックの項目には、`timeout` を 10 秒で書く。SessionEnd の時間切れの既定は 1.5 秒と短く、遅いディスクで記録が切れうるためである。規模と許容時間は、`agent-guards.md` の[想定する規模と許容時間](agent-guards.md#想定する規模と許容時間)に置く。
 
@@ -100,7 +102,7 @@ StopFailure・SessionStart・SessionEnd の 3 つのフックは、今の PreToo
 | 欄 | 値 |
 | --- | --- |
 | `time` | 記録した時刻（UTC） |
-| `task` | `MULTICA_TASK_ID` |
+| `task` | [読んだ実行の ID](task-env-file.md#実行の-id-の読み方) |
 | `agent` | `MULTICA_AGENT_ID`。ないときは空 |
 | `session` | 入力の `session_id` |
 | `reason` | 下の表の値 |
@@ -136,13 +138,13 @@ SessionStart のフックは、次のとおりに始めの長さを残す。
 
 1. 入力の `hook_event_name` が `SessionStart` で、`session_id` が UUID の形かを見る
 2. `transcript_path` を、下の SessionEnd の手順 2 と同じく確認する。ファイルがまだないときは、長さを 0 とする
-3. 状態の置き場の `run-stops/start/<session_id>` に、`MULTICA_TASK_ID` と、そのときのファイルの長さをバイトの数で、空白で区切った 1 行に書く。同じディレクトリの一時ファイルに書いてから名前を替え、書きかけを読ませない
+3. 状態の置き場の `run-stops/start/<session_id>` に、読んだ実行の ID と、そのときのファイルの長さをバイトの数で、空白で区切った 1 行に書く。同じディレクトリの一時ファイルに書いてから名前を替え、書きかけを読ませない
 
 SessionEnd のフックは、次のとおりに見分ける。
 
 1. 入力の `hook_event_name` が `SessionEnd` で、`session_id` が UUID の形かを見る
 2. `transcript_path` の実体が、`CLAUDE_CONFIG_DIR` の `projects` の下にあり、名前が `<session_id>.jsonl` の通常のファイルかを見る
-3. `run-stops/start/<session_id>` から、タスクと始めの長さを読む。タスクが今の `MULTICA_TASK_ID` と同じで、長さが数のときだけ使う
+3. `run-stops/start/<session_id>` から、タスクと始めの長さを読む。タスクが今読んだ実行の ID と同じで、長さが数のときだけ使う
 4. ファイルの末尾の 64 KiB から、`uuid` の欄を持つ最後の行を探す
 5. その行の始まりが、始めの長さより後ろにあるかを見る
 6. その行が添付の型 `max_turns_reached` で、`sessionId` が入力の `session_id` と同じかを見る
@@ -388,9 +390,9 @@ Codex に同じものがある項目は、このホストの Codex で確認し�
 | StopFailure の入力の `last_assistant_message`（モデルの出力で、作業先の内容に動かされうる） | 読まない | なし | 記録に写さない |
 | SessionStart と SessionEnd の入力の `session_id`・`transcript_path`（Claude Code が書く。指す先は役とその子プロセスも書ける） | 始めの長さと、手数の上限の見分け | `session_id` が UUID の形で、実体が設定ディレクトリの `projects` の下の `<session_id>.jsonl` の通常のファイル | 読まずに 0 で終わり、書かず記録しない |
 | 状態の置き場と、その下のディレクトリとファイル（フック・役・その子プロセスが置ける） | 記録と始めの長さを書く先 | 置き場のパスの最後の部分と、その下の各部分が、リンクでなく自分の持ち物で、グループと他人に権限がない。ファイルは通常のファイルでリンクの数が 1 | 読まず書かずに 0 で終わる |
-| 始めの長さのファイル（フック・役・その子プロセスが書ける） | 今回の実行で足された行の範囲 | 入力と同じ `session_id` の名前の、自分の持ち物で権限 600 の通常のファイルにある。タスクが今の `MULTICA_TASK_ID` と同じで、長さを数として読める | 記録しない |
+| 始めの長さのファイル（フック・役・その子プロセスが書ける） | 今回の実行で足された行の範囲 | 入力と同じ `session_id` の名前の、自分の持ち物で権限 600 の通常のファイルにある。タスクが今読んだ実行の ID と同じで、長さを数として読める | 記録しない |
 | 実行の記録の末尾の行（Claude Code・役・その子プロセスが書ける） | 手数の上限の見分け | `uuid` を持つ最後の行が始めの長さより後ろにあり、`max_turns_reached` の添付で、`sessionId` が入力と同じで、10 分以内 | 記録しない |
-| `MULTICA_TASK_ID`・`MULTICA_AGENT_ID`（デーモンが渡す。役の子プロセスも変えられる） | 記録の欄 | あれば写す | `MULTICA_TASK_ID` がなければ何もしない |
+| 実行の ID（環境変数 `MULTICA_TASK_ID` か、`MULTICA_TASK_ENV_FILE` のファイル。デーモンが渡す。ファイルは役の子プロセスも変えられる）・`MULTICA_AGENT_ID`（デーモンが渡す） | 記録の欄 | [使い回すプロセスの入力と信頼の表](task-env-file.md#入力と信頼の表)の条件で、役の実行と読めたときだけ写す | 役の実行と読めなければ、何もしない |
 | `claude --version` の出力（Claude Code が書く） | 最低のバージョンの確認 | 先頭をバージョンとして読め、最低以上 | セットアップは止まる。見張りは確認失敗の行にする |
 | `claude auth status --json` の出力（`CLAUDE_CONFIG_DIR` の資格から Claude Code が書く。メールアドレスと組織を含む） | ログインの見張り | 終了コード 0 で 2 つの欄を JSON として読めるか、終了コード 1 で `loggedIn` が false。ok に戻るのは、同じ実行で使用量を読めたときだけ | 確認失敗の行にする。出力は写さない |
 | `codex login status` の終了コードと出力（`CODEX_HOME` の資格から Codex が返す） | ログインの見張り | 0 はローカルの状態だけを示す。戻ったとするのは同じ実行で使用量を読めたとき | 1 と `Not logged in` は error、ほかは確認失敗にする。出力は写さない |
@@ -504,14 +506,14 @@ custom_env と設定は、役の次の実行から効く。デーモンを起動
 | テスト | 確認すること |
 | --- | --- |
 | 足す `tests/run-stops-test.sh` | StopFailure の入力の 13 の値と知らない値で、記録の行の欄と `reason` が表のとおりで、`last_assistant_message` を含まないこと |
-| 足す `tests/run-stops-test.sh` | `MULTICA_TASK_ID` がない、置き場に書けない、入力が壊れているときは、記録せずに 0 で終わること |
+| 足す `tests/run-stops-test.sh` | `MULTICA_TASK_ID` も `MULTICA_TASK_ENV_FILE` もない、置き場に書けない、入力が壊れているときは、記録せずに 0 で終わること |
 | 足す `tests/run-stops-test.sh` | SessionEnd で、最後の `uuid` の行が上限の添付の記録だけを `max_turns` で記録すること |
 | 足す `tests/run-stops-test.sh` | 上限の添付のあとに `user` の行がある記録、`sessionId` の違う記録、古い時刻の記録を記録しないこと |
 | 足す `tests/run-stops-test.sh` | SessionStart が始めの長さを書き、ファイルがないときは 0 を書くこと。UUID の形でない `session_id` では何も書かないこと |
 | 足す `tests/run-stops-test.sh` | 上限の添付が始めの長さより前にあり、そのあとに `uuid` の行がない記録を記録しないこと。始めの長さがない記録も記録しないこと |
 | 足す `tests/run-stops-test.sh` | SessionEnd が始めの長さのファイルを消し、SessionStart が 7 日より古いものを消すこと |
 | 足す `tests/run-stops-test.sh` | 置き場の外・名前の違い・シンボリックリンクの記録を読まないこと |
-| 足す `tests/run-stops-test.sh` | 始めの長さのファイルのタスクが今の `MULTICA_TASK_ID` と違うとき、記録しないこと |
+| 足す `tests/run-stops-test.sh` | 始めの長さのファイルのタスクが今読んだ実行の ID と違うとき、記録しないこと |
 | 足す `tests/run-stops-test.sh` | `run-stops` かその中が、シンボリックリンク・通常でないファイル・グループか他人に権限のあるものなら、読まず書かずに 0 で終わること |
 | 足す `tests/run-stops-test.sh` | 状態の置き場がシンボリックリンクのときと、月のファイルがハードリンクのときに、リンクの先を変えずに 0 で終わること |
 | 足す `tests/run-stops-test.sh` | 記録のディレクトリがないところから 10 個のフックを同時に動かすと、10 行がすべて残ること |
