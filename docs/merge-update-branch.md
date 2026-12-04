@@ -410,14 +410,20 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 | `tests/pr-watch-ci-wait-lib.sh` | 待ちを離れたことの確認で、`ci_wait_expect` が消えたことも見る |
 | `tests/review-next-decide-common.sh` | `decide` のテストの共通のスタブに、足す `squad-pr-watch` のサブコマンドを足す |
 | `tests/squad-review-next-decide-merge-test.sh` | 4 のあとと依頼の直前に head を読み直すので、紐付いたマージの依頼で head を読む回数の期待を直す |
+| `tests/squad-pr-watch-ci-now-test.sh` | `--full-head` で完全な SHA を出し、付けない呼び方では今のとおり短い SHA を出すことを確認する |
+| `tests/squad-review-next-decide-ci-monitor-test.sh` | CI の SHA が照合した head と違うとき、1 から 1 回だけ流し直し、`確認の間に head が変わった` で止まる期待に直す |
+| `tests/squad-review-next-decide-merge-conflict-test.sh` | `ci-now` のスタブが出す CI の行を、完全な SHA に直す |
+| `tests/squad-review-next-decide-unlinked-test.sh` | `ci-now` のスタブが出す CI の行を、完全な SHA に直す |
+| `tests/pr-link-no-integration-test.sh` | `ci-now` のスタブが出す CI の行を、完全な SHA に直す |
 | `tests/test-weights` | 足すテストの重みを登録する |
 | `tests/fixtures/base-size/rule-lines-changed.tsv` | `leader-pr-merge.md`・`leader-run-wake.md`・`leader-review-stuck.md` で足した行と書き直した行を、前の行との対応と理由を添えて載せる |
-| `tests/agent-templates-test.sh` | 「マージ待ちの定期確認で起きたとき」の節を読むファイルを、`leader-run-wake.md` に替える。「コンフリクトの状態の確認」の 3 の行き先と、理由の表の 1 行目の取り込みの行を確認する |
-| `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足す。`ci-wait` に `--expect-checks` と `ci_wait_expect` を足す |
+| `tests/agent-templates-test.sh` | 「マージ待ちの定期確認で起きたとき」の節を読むファイルを、`leader-run-wake.md` に替える。「コンフリクトの状態の確認」の 3 の行き先と、理由の表の `紐付け:` の行の取り込みの行を確認する |
+| `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足し、`update-branch` は依頼済みを読むリーダーを `--leader` で受ける。`ci-wait` に `--expect-checks[=<head>]` と `ci_wait_expect`、`ci-now` に完全な SHA を出す `--full-head` を足す |
 | `common/monitor/squad-review-next` | マージの前の確認の 2 で `base-only`、4 で `update-branch` を流し、確認した PR と head を渡して比べる。4 のあとと依頼の直前に head を読み直し、依頼に 2 つの行と見張り役がない構成の文を足す |
 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにし、決まりを変えずに文を縮める。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱い、[確認した PR と head を足したあと](#確認した-pr-と-head-を足したあと)の文を移す |
+| `common/skills/squad-handoff/references/leader-pr-merge.md`（続き） | 5 で CI の SHA を、7 で依頼の直前に読んだ head を照らす。main の #54 で足した見張り役の復旧の案内を残し、上限に収まるよう文を縮める |
 | `common/skills/squad-handoff/references/leader-run-wake.md` | [リーダーの参照の大きさ](#リーダーの参照の大きさ)のとおり、`leader-pr-merge.md` から「マージ待ちの定期確認で起きたとき」の節を移す |
-| `common/skills/squad-handoff/references/leader-review-stuck.md` | 理由の表の 1 行目に、`取り込み:` の行と `確認の間に head が変わった` を足し、1 から流し直す文と、失敗の行の行き先を置く |
+| `common/skills/squad-handoff/references/leader-review-stuck.md` | 理由の表の `紐付け:` の行に、`取り込み:` の行と `確認の間に head が変わった` を足し、1 から流し直す文と、失敗の行の行き先を置く |
 | `docs/usage-reduction.md` | [head の照合の表](usage-reduction.md#head-の照合の表)の軸と列に、base の取り込みだけで変わった head を足す。[大きさの上限](usage-reduction.md#大きさの上限)に、`leader-pr-merge.md` の節を移したことを足す（この PR） |
 | `docs/review-next-step.md` | [マージの依頼](review-next-step.md#マージの依頼)の確認の表と図、[マージの前の CI](review-next-step.md#マージの前の-ci) と [CI の待ちの規則で起きたとき](review-next-step.md#ci-の待ちの規則で起きたとき)の段落、[マージを頼むコメント](review-next-step.md#マージを頼むコメント)の行の順に、取り込みを足す。[report の流れ](review-next-step.md#report-の流れ)の時間の見積もりと、[残る危うさ](review-next-step.md#残る危うさ)の時間の文に、取り込みを足す（この PR） |
 | `docs/principal-review.md` | `ci-wait` の行の表と判定の決まりに、[取り込んだ直後の CI](#取り込んだ直後の-ci) の行と印の書き方を足す（この PR） |
