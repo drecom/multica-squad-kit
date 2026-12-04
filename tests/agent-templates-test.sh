@@ -1798,7 +1798,8 @@ grep -qE -- '^- `[^`]+`: ' <<<"$(grep -xF -A1 -- '前からある不具合:' <<<
 reply_section=$(awk '/^## レビューと E2E の返事を返す$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/review-reply.md")
 list_head=$(grep -m1 -oE '`指摘の一覧: <N> 件`' <<<"$reply_section")
 [[ -n $list_head ]]
-grep -qF -- '`- <番号>. <重大度>: <場所>。影響: <影響>`' <<<"$reply_section"
+grep -qF -- '`- <番号>. <重大度>: <場所>。扱い: <扱い>。影響: <影響>`' <<<"$reply_section"
+absent -qF -- '10 件までにする' <<<"$reply_section"
 python3 -I - "$decide_script" "$sample_mark" "$list_head" <<'READPY'
 import re
 import sys
@@ -1853,7 +1854,88 @@ for line in parent_lines[start + 1:]:
     body.append(line)
 assert body.count("| 決まっていないこと | 今決めない理由 | 決める人 | いつまでに | 決まるまでの扱い |") == 1
 assert body.count("- マージの前に決めること: <決まっていないこと>。決まるまでは<決まるまでの扱い>") == 1
-for value in ("設計の承認", "マージの前", "マージのあと"):
+for value in ("要件の合意", "マージの前", "マージのあと"):
     assert any(value in line for line in body), value
 UNDECIDEDPY
 echo 'PASS templates: 共通スキルに、設計文書の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+
+# 重大度の基準と推奨の扱い（docs/severity-autonomy.md の「必須と推奨の基準」「推奨の扱いを決める」）。
+# 読む側: 重大度を付ける役。成功の条件 1-1（基準の節）・2-1（実績の 6 件）・3-1（扱いの文と、採否を人間に聞く文がないこと）・10-2（決まっていないことの期限）。
+# 重大度を付ける役の指示から基準の節を参照する文の検査は、その指示を直すフェーズで足す。
+python3 -I - "$refs/pr.md" <<'SEVERITYPY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read().split("\n")
+
+
+def section(heading):
+    assert text.count(heading) == 1, heading
+    start = text.index(heading)
+    depth = len(heading) - len(heading.lstrip("#"))
+    body = []
+    for line in text[start + 1:]:
+        if re.match(r"#{1,%d} " % depth, line):
+            break
+        body.append(line)
+    return body
+
+
+def rows(body, header_start):
+    for i, line in enumerate(body):
+        if line.startswith(header_start):
+            out = []
+            for row in body[i + 2:]:
+                if not row.startswith("|"):
+                    break
+                out.append([c.strip() for c in row.strip("|").split("|")])
+            return out
+    raise AssertionError(header_start)
+
+
+# 1-1: 基準の節が、結果の節の中に 1 つあり、必須と推奨の行と、基準の書き方を持つ。
+result = section("## PR にレビューやテストの結果を書く")
+assert "### 必須と推奨の基準" in result
+basis = section("### 必須と推奨の基準")
+joined = "\n".join(basis)
+kinds = rows(basis, "| 重大度 | 当てはまるもの |")
+assert [k[0] for k in kinds] == ["必須", "必須", "必須", "推奨"], kinds
+assert "迷ったら必須に倒す" in joined
+assert "照らす基準を名前で示せないものは推奨にする" in joined
+assert "`基準: <照らす基準>`" in joined
+
+# 2-1: 実績の 6 件が、設計の表どおりに必須 4 件と推奨 2 件に分かれる。
+expected = [
+    ("文書に従って v1.1.0 を選ぶと失敗する", "文書や案内に従うと失敗する", "必須"),
+    ("コントラストが 2.98:1", "設計の 3:1", "必須"),
+    ("E2E の設計文書に 4 つの確認がない", "この PR が書いた文書と動作の食い違い", "必須"),
+    ("戻し方の段落が誤り、画面の名前が設計と違う", "文書と動作の食い違いと、設計", "必須"),
+    ("毎秒およそ 1,500 回の親の参照", "なし。性能の予算がない", "推奨"),
+    ("同じ式を最大 8 回照合する", "なし。決まった基準がない", "推奨"),
+]
+actual = [tuple(r) for r in rows(basis, "| 指摘 | 照らす基準 | 重大度 |")]
+assert actual == expected, actual
+
+# 3-1: 扱いの書き方・3 つの種類・マークの決め方がある。採否を人間に聞く文がない。
+disposition = section("### 推奨の扱い")
+disposition = disposition[:[i for i, l in enumerate(disposition) if l.startswith("本文の観点や細部は")][0]]  # 節の後ろの承認の操作の文は、推奨の扱いの外
+body = "\n".join(disposition)
+for needle in ("`扱い: 直す`", "`扱い: 直さない（<種類>: <理由>）`", "`要件の外`", "`基準と食い違う`", "`直すと悪くなる`",
+               "コスト・時間・差分の大きさ・あとで直すは、直さない理由にしない",
+               "必須か `扱い: 直す` の推奨が 1 件でもあれば ❌ にし"):
+    assert needle in body, needle
+for line in disposition:
+    if "人間" in line:
+        assert "置かない" in line, line  # 人間に採否を聞く手順は置かない
+assert not re.search(r"(採否|採用|却下)[^。\n]*(聞|確認|頼)", "\n".join(l for l in disposition if "置かない" not in l)), body
+
+# 10-2: 決まっていないことの期限が要件の合意で、書き先が「決めてほしいこと」になる。承認を頼むコメントを書き先にしない。
+undecided = section("### 設計文書の決まっていないこと")
+undecided_text = "\n".join(undecided)
+deadlines = {r[0]: r for r in rows(undecided, "| いつまでに | 書き先 |")}
+assert set(deadlines) == {"要件の合意", "マージの前", "マージのあと"}, set(deadlines)
+assert "設計の役がスクワッドへ返すコメントの「決めてほしいこと」" in deadlines["要件の合意"][1]
+assert "`要件の合意`・`マージの前`・`マージのあと（<時機>）`" in undecided_text
+assert "設計の承認" not in undecided_text and "承認を頼" not in undecided_text
+SEVERITYPY
+echo 'PASS templates: pr.md に必須と推奨の基準・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
