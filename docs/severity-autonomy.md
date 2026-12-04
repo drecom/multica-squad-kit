@@ -476,10 +476,11 @@
 | `common/monitor/squad-pr-watch` | 紐付けの失敗の案内を、PR を作った役へ戻す文にする |
 | `common/monitor/squad-cli-lib` | `SQUAD_READ_RANGE_REREVIEW` を足し、`scope` の一覧に入れる。`SQUAD_READ_RANGE_REVIEW` の表を読むコメントの文を替える |
 | `lib/questions.sh` | 呼ぶ人間の説明（544 行目）を、要件の合意・マージ・致命的な問題で呼ばれる人にする。質問と回答ファイルの項目は変えない |
-| `manual.md` | 「タスクが進む流れ」の図の設計の承認を設計の確認にし、「人間を待つところ」を書き直す。呼ぶ人間の説明（586 行目）を `lib/questions.sh` と同じ文にする |
+| `manual.md` | 「タスクが進む流れ」の図の設計の承認を設計の確認にし、「人間を待つところ」を書き直す。呼ぶ人間の説明（586 行目）を `lib/questions.sh` と同じ文にし、ほかの人間を呼ぶ文と承認の文も新しい扱いに合わせる |
 | `CONTRIBUTING.md` | 69 行目の「設計の承認を頼むタスクのコメント」を、「スクワッドへ返すタスクのコメント」にする |
 | `docs/merge-request-reading.md` | 「直さずに残した指摘」の 10 行までの決まりをやめ、扱いが影響の前にあることを書く |
 | `docs/review-rework.md`、`docs/principal-review.md`、`docs/review-next-step.md` | 変えた決まりの節に、この設計へのリンクを置く |
+| `docs/leader-principles.md` | 原則 1・7 と場面の一覧の表の、人間を呼ぶ文と承認の文を新しい扱いに合わせる |
 | `tests/human-stop-test.sh`、`tests/fixtures/human-stop/removed.tsv` | 新しく足す。[消す文と確認の方法](#消す文と確認の方法)のとおり |
 | `tests/human-line-test.sh`、`tests/fixtures/human-line/` | 新しく足す。[変えない手順を確認する](#変えない手順を確認する)のとおり |
 | `tests/` のほか | 文言を固定したテスト、`decide` と `request` と `scope` のテスト、リーダーの評価の場面を直し、致命的な問題・設計の確認・続く失敗の場面を足す |
