@@ -32,19 +32,28 @@ host_install() {
 	fi
 }
 
-# 役のフックが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
+host_guard_file_error() {
+	local dst=$1 reason=$2 before=${3-} label=ガード feature=役のフック
+	if [[ $dst == "$agent_home/bin/multica" ]]; then
+		label=投稿ガード
+		feature=投稿ガード
+	fi
+	die "${label}のファイルが原本と一致しません: ${dst}。${before}${reason}が残っていると、${feature}が動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+}
+
+# 役のフックと投稿ガードが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
 # 原本と内容が違うファイルが残るときは、人のファイルを上書きせず、役の登録の前に止めて対処を案内する。
 host_guard_file() {
 	local src=$1 dst=$2
 	# マークのない既存のファイルは、「そのまま使います」の警告を出さず、ここで止める。
 	if [[ -e $dst ]] && ! grep -qx '# multica-squad-kit-managed' "$dst"; then
-		die "ガードのファイルが原本と一致しません: ${dst}。マークのない既存のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+		host_guard_file_error "$dst" 'マークのない既存のファイル'
 	fi
 	host_shared_file "$src" "$dst" yes
 	if [[ -f $dst && -x $dst ]] && cmp -s "$src" "$dst"; then
 		return
 	fi
-	die "ガードのファイルが原本と一致しません: ${dst}。マークのない既存のファイル、または原本と違う内容のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+	host_guard_file_error "$dst" 'マークのない既存のファイル、または原本と違う内容のファイル'
 }
 
 host_shared_file() {
@@ -565,7 +574,7 @@ host_check_target() {
 		fi
 	else
 		case $kind in
-		guard) die "ガードのファイルが原本と一致しません: ${dst}。何も書き換えていません。マークのない既存のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
+		guard) host_guard_file_error "$dst" 'マークのない既存のファイル' '何も書き換えていません。' ;;
 		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。" ;;
 		esac
 	fi
@@ -744,7 +753,7 @@ host_real_gh_dir() {
 host_check_guards() (
 	umask 077
 	local content=$1 probe file escaped escaped_bin needle='{{ALLOWED_REPOS_FILE}}' bin_needle='{{AGENT_BIN_DIR}}' repo shell mode allowed shell_content
-	local real_gh_dir='' probe_path
+	local real_gh_dir='' probe_path probe_multica
 	[[ -x $agent_home/bin/gh && -x $agent_home/git-hooks/pre-push ]] || die '使うガードに実行権限がありません。表示した gh と pre-push の置き場と権限を管理者に確認してもらってください。'
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	# 認証の分離は、prepare_host が書き換える前に確認する。ここだけを流すときは、ここで確認する。
@@ -753,6 +762,9 @@ host_check_guards() (
 	mkdir -p "$root/tmp" || die 'ガードの確認の作業場所を作れませんでした。'
 	probe=$(mktemp -d "$root/tmp/guard-check.XXXXXX") || die 'ガードの確認の作業場所を作れませんでした。'
 	trap 'rm -rf -- "$probe"' EXIT
+	probe_multica="$probe/real-multica"
+	# デーモンの CLI のパスをまねる。確認では投稿ガードも、このファイルも実行しない。
+	ln -s /bin/sh "$probe_multica" || die '確認用の CLI のパスを作れませんでした。'
 	printf '%s\n' "$content" >"$probe/allowed" || die '確認用の許可ファイルを書けませんでした。'
 	: >"$probe/empty-allowed" || die '確認用の空の許可ファイルを書けませんでした。'
 	escaped_bin=${agent_home//\'/\'\\\'\'}/bin
@@ -779,6 +791,10 @@ if [[ $(command -v gh) != "$guard" ]]; then
 fi
 if [[ $(command -v multica) != "$multica_guard" ]]; then
  echo 'Claude の実行の順で multica がガードを選びません。ひな形の env.sh の PATH を確認してください。' >&2
+ exit 1
+fi
+if [[ ${MULTICA_CLI_PATH-} != "$multica_guard" || ${SQUAD_KIT_MULTICA_CLI-} != "$8" ]]; then
+ echo 'Claude の実行の順で MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。ひな形の env.sh を確認してください。' >&2
  exit 1
 fi
 # 同じ選択先でも、空の許可なら両ガードが拒否しなければならない。
@@ -845,18 +861,23 @@ CHECK
 		# zsh では .zshenv と env.sh を別々の手順で確認する。
 		for shell in /bin/zsh /bin/bash; do
 			for mode in allow deny; do
-				if (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '
+				if (cd "$probe/repository" && PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" SQUAD_KIT_MULTICA_CLI= ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '
 					[[ $(command -v gh) == "$1" ]] || exit 1
 					[[ $(command -v multica) == "$2" ]] || exit 2
-				' -- "$agent_home/bin/gh" "$agent_home/bin/multica"); then
+					[[ ${MULTICA_CLI_PATH-} == "$2" && ${SQUAD_KIT_MULTICA_CLI-} == "$3" ]] || exit 3
+				' -- "$agent_home/bin/gh" "$agent_home/bin/multica" "$probe_multica"); then
 					:
 				else
 					case $? in
 					2) die "通常の multica がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
+					3) die "MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。シェル起動ファイルを確認してください: ${repo}（${shell}、${mode}）" ;;
 					*) die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
 					esac
 				fi
-				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c 'export PATH="$6" && . "$BASH_ENV" && . "$4/check.sh"' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path" "$agent_home/bin/multica"); then
+				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c '
+					export PATH="$6" MULTICA_CLI_PATH="$8" SQUAD_KIT_MULTICA_CLI=
+					. "$BASH_ENV" && . "$4/check.sh"
+				' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path" "$agent_home/bin/multica" "$probe_multica"); then
 					die "選択したリポジトリの許可と分離を確認できませんでした: ${repo}（${shell}、${mode}）"
 				fi
 			done

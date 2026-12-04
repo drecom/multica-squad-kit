@@ -387,7 +387,7 @@ if run; then
  echo 'マークのない bin/multica があるのに、セットアップが続行した' >&2
  exit 1
 fi
-grep -qF "ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
 grep -qF '何も書き換えていません' "$test_dir/err"
 cmp "$multica_guard" "$test_dir/multica-unmarked"
 cmp "$sentinel" "$test_dir/sentinel-old"
@@ -418,7 +418,7 @@ echo 'PASS host: 管理マークのある古い bin/multica を原本に戻し�
  set_mode stopped
  deny
  grep -qxF '# unexpected content after install' "$multica_guard"
- grep -qF "ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+ grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
  grep -qF '原本と違う内容のファイル' "$test_dir/err"
  [[ ! -s $test_dir/calls ]]
 )

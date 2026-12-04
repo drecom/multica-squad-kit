@@ -209,6 +209,21 @@ grep -q '通常の multica がガードを選びません' "$test_dir/err"
 mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
 echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
 
+# 名前がガードに解決していても、変数を替えない起動ファイルでは止まる。
+for file in .zshenv env.sh; do
+ reset_guards
+ sed '/^[[:space:]]*export MULTICA_CLI_PATH=/d' "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
+ deny
+ if [[ $file == .zshenv ]]; then
+  grep -q '^MULTICA_CLI_PATH が投稿ガードに替わらない' "$test_dir/err"
+ else
+  grep -q '^Claude の実行の順で MULTICA_CLI_PATH が投稿ガードに替わらない' "$test_dir/err"
+ fi
+ [[ ! -s $TEST_GUARD_CALLS ]]
+ cp "$root/common/shell/$file" "$test_dir/package/common/shell/$file"
+done
+echo 'PASS guard-check: 名前だけが投稿ガードに解決すると、既存の許可とシェル起動ファイルを保って止まる'
+
 run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'
