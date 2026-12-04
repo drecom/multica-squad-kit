@@ -32,9 +32,12 @@ EOF
 cat >"$test_dir/monitor/squad-pr-watch" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
-printf '%s\n' "$*" >>"$dir/pr-watch-calls"
 cmd=${1:-}
-count=$(grep -c "^$cmd " "$dir/pr-watch-calls" || true)
+# update-branch は、今の decide のテストが持つ pr-watch-calls の並びを変えないよう、別の記録 update-calls に残す。
+log=pr-watch-calls
+[[ $cmd != update-branch ]] || log=update-calls
+printf '%s\n' "$*" >>"$dir/$log"
+count=$(grep -c "^$cmd " "$dir/$log" || true)
 file_of() { if [[ -f $dir/$1.$count ]]; then echo "$dir/$1.$count"; else echo "$dir/$1"; fi; }
 out_of() { local f; f=$(file_of "$1"); [[ ! -f $f ]] || cat "$f"; }
 status_of() { local f; f=$(file_of "$1"); if [[ -f $f ]]; then cat "$f"; else echo 0; fi; }
@@ -44,6 +47,7 @@ ci-held) out_of held-out; exit "$(status_of held-status)" ;;
 ci) exit "$(status_of ci-status)" ;;
 ci-now) out_of cinow-out; exit "$(status_of cinow-status)" ;;
 conflicts-check) out_of conf-out; exit "$(status_of conf-status)" ;;
+update-branch) out_of updatebranch-out; exit "$(status_of updatebranch-status)" ;;
 base-only) out_of baseonly-out; exit "$(status_of baseonly-status)" ;;
 ci-wait) out_of ciwait-out; exit "$(status_of ciwait-status)" ;;
 ci-wait-clear) exit "$(status_of clear-status)" ;;
@@ -147,8 +151,12 @@ elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} =
 	stub emit gh-dependabot-pr "$dir/pr.json"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project && ${*: -1} == headRefOid ]]; then
 	echo "$*" >>"$dir/head-calls"
-	[[ ! -f $dir/head-fail ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
-	stub emit gh-pr-head "$dir/head.json"
+	# head.json.N と head-fail.N があれば、N 回目の読み取りにはそれを返す（取り込みで head が変わる場面）。
+	head_n=$(wc -l <"$dir/head-calls" | tr -d ' ')
+	[[ ! -f $dir/head-fail && ! -f $dir/head-fail.$head_n ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+	head_file="$dir/head.json.$head_n"
+	[[ -f $head_file ]] || head_file="$dir/head.json"
+	stub emit gh-pr-head "$head_file"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project && ${*: -1} == body ]]; then
 	echo "$*" >>"$dir/body-calls"
 	[[ ! -f $dir/body-fail ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
@@ -238,6 +246,7 @@ reset() {
 	: >"$test_dir/watch-calls"
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/pr-watch-calls"
+	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
 	: >"$test_dir/status-calls"
 	: >"$test_dir/compare-calls"
@@ -250,10 +259,12 @@ reset() {
 	rm -f "${test_dir:?}"/link-out* "${test_dir:?}"/link-status* "${test_dir:?}"/held-out* "${test_dir:?}"/held-status* "${test_dir:?}"/ci-status*
 	rm -f "${test_dir:?}"/cinow-out* "${test_dir:?}"/cinow-status* "${test_dir:?}"/conf-out* "${test_dir:?}"/conf-status* "${test_dir:?}"/clear-status*
 	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status* "${test_dir:?}"/baseonly-out* "${test_dir:?}"/baseonly-status*
+	rm -f "${test_dir:?}"/updatebranch-out* "${test_dir:?}"/updatebranch-status* "${test_dir:?}"/head.json.* "${test_dir:?}"/head-fail.*
 	echo 0 >"$test_dir/watch-status"
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"
 	printf 'CI %s: 成功\n' "$sha" >"$test_dir/ciwait-out"
+	printf '取り込み: 不要（CLEAN） head: %s\n' "$sha" >"$test_dir/updatebranch-out"
 	printf '{"headRefOid": "%s"}\n' "$sha" >"$test_dir/head.json"
 	merge_note='マージの前に人間がすること: なし'
 	merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'

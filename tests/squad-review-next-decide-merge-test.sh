@@ -21,7 +21,7 @@ final_ok
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")" final-1
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
-expect_calls head-calls 'pr view 7 --repo demo/project --json headRefOid'
+expect_calls head-calls $'pr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid'
 echo 'PASS review-next-decide: 紐付いているマージの依頼は、head とコンフリクトを確認し、CI を読まず、コンフリクトの規則を入れてから書く'
 
 # ---- 紐付いていないとき。その場の CI を読み、unlinked を入れ、紐付けの案内と見張りの行を添える。

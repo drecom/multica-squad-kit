@@ -187,6 +187,7 @@ tests/squad-review-next-decide-merge-note-depth-test.sh 64
 tests/squad-review-next-decide-merge-note-test.sh 69
 tests/squad-review-next-decide-merge-short-test.sh 43
 tests/squad-review-next-decide-merge-test.sh 33
+tests/squad-review-next-decide-merge-update-test.sh 70
 tests/squad-review-next-decide-pr-test.sh 61
 tests/squad-review-next-decide-recognize-test.sh 104
 tests/squad-review-next-decide-requirement-test.sh 39

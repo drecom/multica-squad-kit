@@ -21,7 +21,11 @@
 #     同じ回に書いた依頼があれば、`次の依頼: 書き済み` を出して書かない。
 #     head が照合先（短い道は組の確認するコミット、通常の道は最終レビューの確認したコミット）と違うときは、`squad-pr-watch base-only` を流し、base の取り込みだけで
 #     変わったと読めれば一致として進み、その行（`head の取り込み:`）を依頼に写す。読めないときと一致しないときは、理由を添えて止まる。
-#     マージの依頼は、PR の紐付け・head の照合・コンフリクト・CI の確認のあと、マージ待ちの規則（conflicts と、紐付いていないときの unlinked）を
+#     コンフリクトの確認のあと、CI の前に、`squad-pr-watch update-branch` で PR を base に追いつかせる（docs/merge-update-branch.md）。
+#     取り込んだとき、または取り込みのあとに読み直した head が変わっていたときは、新しい head で head の照合とコンフリクトの確認をやり直し、
+#     CI の見張り役がいれば `ci-wait` に `--expect-checks` を付ける。取り込みは同じ実行の中で繰り返さない。
+#     `取り込み: 書かない（…）` は何も書かずに終え、`取り込み: 失敗（…）` は理由を添えて止まる。行が出ないときと 0 以外で終わったときは未確認として進む。
+#     マージの依頼は、PR の紐付け・head の照合・コンフリクト・取り込み・CI の確認のあと、マージ待ちの規則（conflicts と、紐付いていないときの unlinked）を
 #     登録し、人間を呼ぶコメントを書いてタスクを in_review にする。
 #     CI の見張り役がいる構成は、`squad-pr-watch ci-wait` で CI を待つ。実行中・未確認なら、マージを頼まず、人間も呼ばず、
 #     状態も変えずに `マージの前の CI の待ち:` の記録（同じ回と同じ head で 1 回だけ）を書いて 0 で終わる。
@@ -1299,7 +1303,7 @@ ci_wait_record() {
 ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
 	"$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
-	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} 2>/dev/null) || status=$?
+	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} ${EXPECT_CHECKS:+--expect-checks} 2>/dev/null) || status=$?
 	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
 	line=$(grep -m1 '^CI[ :]' <<<"$out" || true)
 	[[ -n $line ]] || dfail 'CI の待ちの行を読めない（squad-pr-watch ci-wait）'
@@ -1314,7 +1318,7 @@ ci_wait_step() {
 	# 判断が要る結果あり（… N 件）は、括弧の中を読まず、行の頭で分ける。修正へは回さず、行をそのまま添えてマージを頼む。
 	成功 | チェックなし*) CI_LINES=$line ;;
 	判断が要る結果あり* | *'（待つ上限の 2 時間を超えた）') CI_LEAD_LINE=$line ;;
-	実行中 | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
+	実行中 | '実行中（チェックの登録を待つ）' | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
 	失敗あり) stop_leader "$line" ;;
 	マージを依頼済み | 'PR がマージ済みか閉じている')
 		printf '次の依頼: 書かない（%s）\n' "$line"
@@ -1352,18 +1356,20 @@ base_only_check() {
 	stop_leader "${stop}（head の取り込み: 一致しない（${reason}））"
 }
 
-# マージの依頼の確認の 2〜5（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
-# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
-merge_checks() {
-	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" pr out line status=0 same repo number watcher
-	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false BASE_ONLY_LINE=''
-	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
-
-	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
+# PR の今の head を読み、MERGE_HEAD に入れる。PR は、タスクの pr_url の正規形から決める。
+read_merge_head() {
+	local pr
 	[[ $PR_URL =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]] || dfail "PR の正規形を読めない: ${PR_URL}"
-	repo=${BASH_REMATCH[1]} number=${BASH_REMATCH[2]}
-	pr=$(squad_cli_read gh-pr-head "$number" "$repo" 2>/dev/null) || dfail 'PR の今の head を読めない'
-	MERGE_HEAD=$(jq -er '.headRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$pr") || dfail 'PR の今の head を読めない（headRefOid が 40 桁の SHA でない）'
+	pr=$(squad_cli_read gh-pr-head "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" 2>/dev/null) || return 1
+	MERGE_HEAD=$(jq -er '.headRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$pr") || return 2
+}
+
+# マージの依頼の確認の 2 と 3（head の照合とコンフリクト）。取り込んだあとに、新しい head で流し直すので、MERGE_HEAD を決めてから呼ぶ。
+# 止まる値が出たら、書かずに終了 3 にする。進めたら、CONF_LINE と BASE_ONLY_LINE を決める。
+head_checks() {
+	local issue=$1 res=$2 roster=$3 out same
+	BASE_ONLY_LINE=''
+	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
 	if [[ $(jq -r '.short_path' <<<"$res") == true ]]; then
 		same=$(jq -rn --arg head "$MERGE_HEAD" --arg commit "$(jq -r '.commit' <<<"$res")" '$head | ascii_downcase == ($commit | ascii_downcase)')
 		if [[ $same != true ]]; then
@@ -1380,14 +1386,71 @@ merge_checks() {
 	fi
 
 	# 3: コンフリクト。CONFLICTING は止まり、行が出ないときは未確認にする。
-	out=$("$watch" conflicts-check "$issue" 2>/dev/null) || true
+	out=$("$script_dir/squad-pr-watch" conflicts-check "$issue" 2>/dev/null) || true
 	CONF_LINE=$(grep -m1 '^コンフリクト:' <<<"$out" || true)
 	case $CONF_LINE in
 	'コンフリクト: CONFLICTING'*) stop_leader "$CONF_LINE" ;;
 	esac
 	[[ -n $CONF_LINE ]] || CONF_LINE="コンフリクト: 未確認 head: ${MERGE_HEAD} 理由: 判定の行が出なかった"
+}
 
-	# 4: CI。保留した失敗は、見張り役があるか紐付いていないときに読む。ただし、CI を待っているタスクと、見張り役がある構成の最終レビューの回は、
+# マージの依頼の確認の 4（base の取り込み。docs/merge-update-branch.md の「取り込むコマンド」と「取り込みのあとの head」）。
+# `squad-pr-watch update-branch` の `取り込み:` の行で分け、書かない行と失敗の行は、書くか止まるかして終える。
+# 進めるときは、UPDATE_LINE（依頼に添える行。添えない行なら空）を決める。head が変わったとき（取り込んだ行、または読み直した head が違う）は、
+# 新しい head で 2 と 3 を流し直し、EXPECT_CHECKS=true にする。取り込みは、同じ実行の中で繰り返さない。
+update_branch_step() {
+	local issue=$1 res=$2 roster=$3 watcher=$4 old=$MERGE_HEAD out line status=0 changed=false
+	UPDATE_LINE='' EXPECT_CHECKS=''
+	out=$("$script_dir/squad-pr-watch" update-branch "$issue" 2>/dev/null) || status=$?
+	# 行が出ないときと 0 以外で終わったときは、未確認と同じに扱う。読めないだけで依頼を止めると、取り込みの要らない PR まで止まるため。
+	line=$(grep -m1 '^取り込み:' <<<"$out" || true)
+	((status == 0)) || line=''
+	case $line in
+	'取り込み: 書かない（'*)
+		printf '次の依頼: 書かない（%s）\n' "$line"
+		exit 0
+		;;
+	'取り込み: 失敗（'*) stop_leader "$line" ;;
+	esac
+	# 止まる行でなければ、head を読み直す。取り込みが成功したあとで止まると、head は変わったのに行が出ないことがあるため。
+	read_merge_head || stop_leader '取り込みのあとの head を読めない'
+	[[ $MERGE_HEAD == "$old" ]] || changed=true
+	case $line in
+	'取り込み: 取り込んだ '*)
+		changed=true
+		[[ -n $watcher ]] || UPDATE_LINE=$line
+		;;
+	'取り込み: 不要（'*) ;;
+	'取り込み: 未確認 '* | '取り込み: しない（Dependabot の PR） '*) UPDATE_LINE=$line ;;
+	*) UPDATE_LINE="取り込み: 未確認 head: ${MERGE_HEAD}" ;;
+	esac
+	if [[ $changed == true ]]; then
+		EXPECT_CHECKS=true
+		head_checks "$issue" "$res" "$roster"
+	fi
+}
+
+# マージの依頼の確認の 2〜6（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
+# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、UPDATE_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
+merge_checks() {
+	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" out line status=0 watcher
+	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false BASE_ONLY_LINE='' UPDATE_LINE='' EXPECT_CHECKS=''
+	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
+
+	# 2 と 3: head の照合とコンフリクト。
+	status=0
+	read_merge_head || status=$?
+	case $status in
+	0) ;;
+	1) dfail 'PR の今の head を読めない' ;;
+	*) dfail 'PR の今の head を読めない（headRefOid が 40 桁の SHA でない）' ;;
+	esac
+	head_checks "$issue" "$res" "$roster"
+
+	# 4: base の取り込み。取り込んだら、新しい head で 2 と 3 を流し直す。
+	update_branch_step "$issue" "$res" "$roster" "$watcher"
+
+	# 5: CI。保留した失敗は、見張り役があるか紐付いていないときに読む。ただし、CI を待っているタスクと、見張り役がある構成の最終レビューの回は、
 	# ci-wait が CI を読むので読まない。見張り役があれば ci-wait で待ち、なければ、紐付いていないときだけその場で読み、紐付いているときは読まない。
 	if [[ -n $watcher || $LINKED == false ]] && [[ -z $(jq -r '.metadata.ci_wait_head // empty' <<<"$task") ]] && ! [[ -n $watcher && $kind == final ]]; then
 		status=0
@@ -1401,7 +1464,7 @@ merge_checks() {
 		ci_now "$issue" "$round" "$leader" ''
 	fi
 
-	# 5: 規則の登録。conflicts が失敗したら止まる。unlinked は、紐付け: の行なら止まり、0 以外の終了なら見張りなしで進む。
+	# 6: 規則の登録。conflicts が失敗したら止まる。unlinked は、紐付け: の行なら止まり、0 以外の終了なら見張りなしで進む。
 	"$watch" conflicts "$issue" --leader "$leader" >/dev/null 2>&1 || stop_leader 'コンフリクトの規則を入れ直せない（squad-pr-watch conflicts が 0 以外で終わった）'
 	if [[ $LINKED == false ]]; then
 		status=0
@@ -1486,6 +1549,7 @@ write_merge_body() {
 		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短い道）\n'
 		[[ -z ${BASE_ONLY_LINE:-} ]] || printf '%s\n' "$BASE_ONLY_LINE"
 		printf '%s\n' "$CONF_LINE"
+		[[ -z ${UPDATE_LINE:-} ]] || printf '%s\n' "$UPDATE_LINE"
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
 		depth_line "$marked" "$note" "$(jq -r .findings_count <<<"$res")" "$(jq -r .pre_total <<<"$res")"
 		printf '%s\n' "$note"
