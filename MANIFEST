@@ -119,7 +119,7 @@ b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-m
 5e2a86f6e2a46391d106f27386a5af76471ce03e017b0834085d62bf19360bb7  ./docs/default-branch.md
 5df0c0d13bd9cc333da78f3ffe6336dd43751018e2e3193d097b199724eb4bac  ./docs/dependency-audit.md
 41d2332351b46034c28f7a7bbae7ef01114fa0c9856473a128bd818abf87387c  ./docs/design-additions-result.md
-7597c7785d4b79298aea2d96a632c30293a61a4f5b93dd5c608d26289acc8c40  ./docs/design-additions.md
+454ab483d618e581d8ac7e5249ffb8902b9b89b439aaf0dfd86d81e86e3fee4d  ./docs/design-additions.md
 8a9b51f4797788b37d74c5f39e3486d06499d288044fe9ea668b1e0f4e53165d  ./docs/doc-style.md
 8f1d133571dbef35b5283c2f3b4c15e3d9b4b9bee1e32a1ebe70e78c267ee1d7  ./docs/flow-and-index.md
 ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-start-daemon.md
