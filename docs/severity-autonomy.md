@@ -276,7 +276,7 @@
 テストは、次の 2 つを確認する。
 
 1. 語が、`common/agents`・`common/skills`・`common/squad.md`・`common/monitor`・`manual.md`・`CONTRIBUTING.md`・`lib/questions.sh` のどれにもない。`common/monitor/squad-cli-lib` は、`SQUAD_READ_RANGE_` で始まる行だけを見る
-2. `leader-repeat.md`・`leader-fix-request.md`・`leader-pr-link.md`・`designer.md` と、`leader-pr-merge.md` の「コンフリクトの状態の確認」で、`人間を呼` を含む行が、`致命的な問題`・`fatal.md`・`要件の合意`・`マージの依頼` のどれかも含む
+2. `leader-repeat.md`・`leader-fix-request.md`・`leader-pr-link.md`・`leader-pr-ci.md`・`designer.md` と、`leader-pr-merge.md` の「コンフリクトの状態の確認」で、`人間を呼` を含む行が、許す語のどれかも含む。許す語は `致命的な問題`・`fatal.md`・`要件の合意`・`マージの依頼`・`マージを頼む` にする
 
 2 は、固定の語にない言い回しで人間を呼ぶ文が残るのを防ぐ。紐付けの失敗の案内は、今の `tests/squad-pr-watch-unlinked-test.sh` で確認する。
 
