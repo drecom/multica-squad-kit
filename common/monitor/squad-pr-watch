@@ -14,7 +14,7 @@
 #   squad-pr-watch conflicts-check <タスク>
 #     今の head と mergeable を読み、「コンフリクト: <値> head: <SHA>」の 1 行を必ず標準出力に出す。
 #     値は MERGEABLE・CONFLICTING・未確認のどれか。読めないときも「未確認」で、0 で終わる。
-#   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント>
+#   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>]
 #     CI が終わるたびに見張り役を起こす規則を作る。有効な規則があれば何もしない。
 #   squad-pr-watch ci-check <タスク> <リーダーの ID> <見張り役の ID>
 #     今の head で確定した CI の失敗があれば、ほかの役の作業中と区切りの途中は保留し、それ以外は一度だけ知らせる。
@@ -45,7 +45,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
 	exit 2
 }
 
@@ -341,12 +341,40 @@ conflicts_check() {
 	conflicts_check_line 未確認 "$head" "mergeable が ${limit} 秒たっても UNKNOWN"
 }
 
+# 引数の ID は、担当とリーダーから決めたスクワッドの指示に合うときだけ使う。
+check_ci_monitor() {
+	local task=$1 leader=$2 monitor=$3 scope configured status=0 reason
+	scope=$(squad_cli_squad_for_task "$task" "$leader") || status=$?
+	case $status in
+	0) ;;
+	3) printf 'CI の見張り役を決められない（%s）\n' "$scope"; return 3 ;;
+	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	esac
+	configured=$(squad_cli_read_ci_monitor "$scope") || status=$?
+	case $status in
+	0) ;;
+	3) printf '%s\n' "$configured"; return 3 ;;
+	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	esac
+	if [[ -z $configured ]]; then
+		reason='見張り役を置かない構成'
+	elif [[ $monitor != "$configured" ]]; then
+		reason='渡された ID が指示の見張り役と違う'
+	else
+		return 0
+	fi
+	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	return 3
+}
+
 ci() {
-	local issue=$1 monitor=$2 trigger=$3 id rules paused old old_id instruction task thread status response
+	local issue=$1 monitor=$2 trigger=$3 leader=${4:-${MULTICA_AGENT_ID:-}} id rules paused old old_id instruction task thread status response
+	task=$(squad_cli_read issue-get "$issue") || { echo 'CI の見張り役を読めない' >&2; return 1; }
+	check_ci_monitor "$task" "$leader" "$monitor" || return "$?"
 	id=$monitor
 	rules=$(squad_cli_read issue-wakeups "$issue" | jq --arg id "$id" '
 		[.[] | select(.agent_id == $id and .mode == "continuous"
-			and .condition.type == "pull_request" and .condition.event == "checks_finished")]')
+			and .condition.type == "pull_request" and .condition.event == "checks_finished")]') || return 1
 	# 暴走の防止で止まった規則は、作り直して解除しない。
 	paused=$(jq -r '[.[] | select(.paused_reason == "loop" or .paused_reason == "rate") | .paused_reason] | unique | join(", ")' <<<"$rules")
 	if [[ -n $paused ]]; then
@@ -357,7 +385,6 @@ ci() {
 		return 0
 	fi
 	# 規則を消して入れ直しても、タスクごとの同じ記録のスレッドに続ける。
-	task=$(squad_cli_read issue-get "$issue")
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -n $thread ]]; then
 		if multica issue comment list "$issue" --thread "$thread" --tail 0 --compact --output json >/dev/null; then
@@ -397,6 +424,13 @@ EOF
 
 ci_record() {
 	printf '/note\n%s\n' "$1"
+	if [[ -n ${2-} ]]; then printf '%s\n' "$2"; fi
+}
+
+ci_recovery_notice() {
+	if [[ -n $1 ]]; then
+		printf '%s\n%s\n' "$1" 'セットアップの流し直しをお願いします。'
+	fi
 }
 
 # ci-check と ci-held は同じ結論を失敗として扱う。
@@ -431,12 +465,27 @@ ci_handled() {
 }
 
 ci_check() {
-	local issue=$1 id=$2 monitor_id=$3 orchestrator task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice target selection_status
-	local mode=${4:-watch} trigger=${5-} data
-	task=$(squad_cli_read issue-get "$issue")
+	local issue=$1 id=$2 monitor_id=$3 task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice
+	local mode=${4:-watch} trigger=${5-} data recovery='' monitor_status=0
+	if ! task=$(squad_cli_read issue-get "$issue"); then
+		if [[ $mode == watch || -n $monitor_id ]]; then echo 'CI の見張り役を読めない' >&2; fi
+		return 1
+	fi
+	if [[ $mode == watch || -n $monitor_id ]]; then
+		recovery=$(check_ci_monitor "$task" "$id" "$monitor_id") || monitor_status=$?
+		if ((monitor_status != 0)); then
+			if [[ $mode == now ]]; then
+				[[ -z $recovery ]] || printf '%s\n' "$recovery"
+				return "$monitor_status"
+			fi
+			[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+			monitor_id=${MULTICA_AGENT_ID:-}
+		fi
+	fi
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then
 		if [[ $mode == now ]]; then jq -r .line <<<"$data"; return 0; fi
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		jq -r .reason <<<"$data" >&2
 		return 1
 	fi
@@ -447,6 +496,7 @@ ci_check() {
 			thread=$trigger
 			multica issue metadata set "$issue" --key ci_watch_thread --value "$thread" --output json >/dev/null
 		else
+			if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 			echo 'metadata に ci_watch_thread がありません。CI の見張りを登録し直してください。' >&2
 			return 1
 		fi
@@ -455,22 +505,25 @@ ci_check() {
 	if [[ $mode == now ]]; then thread=$trigger; fi
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
-		ci_record 'CI: タスクが終わっているので見ない'
+		ci_record 'CI: タスクが終わっているので見ない' "$recovery"
 		return 0
 		;;
 	esac
-	pr=$(squad_cli_read gh-pr-checks "$pr_url")
+	if ! pr=$(squad_cli_read gh-pr-checks "$pr_url"); then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
+		return 1
+	fi
 	head=$(jq -er '.headRefOid | select(length > 0)' <<<"$pr")
 	short=${head:0:7}
 	case $(jq -r .state <<<"$pr") in
 	MERGED | CLOSED)
-		ci_record "CI ${short}: PR がマージ済みか閉じているので見ない"
+		ci_record "CI ${short}: PR がマージ済みか閉じているので見ない" "$recovery"
 		return 0
 		;;
 	esac
 	checks=$(jq '.statusCheckRollup' <<<"$pr")
 	if [[ $(jq length <<<"$checks") == 0 ]]; then
-		ci_record "CI ${short}: チェックなし"
+		ci_record "CI ${short}: チェックなし" "$recovery"
 		return 0
 	fi
 	# 失敗が確定した時点で wakeup は発火する。同じ head の失敗では発火し直さないため、
@@ -481,9 +534,9 @@ ci_check() {
 			if .__typename == "CheckRun" then .status != "COMPLETED"
 			elif .__typename == "StatusContext" then (.state != "SUCCESS" and .state != "FAILURE" and .state != "ERROR")
 			else true end)' <<<"$checks" >/dev/null; then
-			ci_record "CI ${short}: 失敗なし（実行中のチェックあり）"
+			ci_record "CI ${short}: 失敗なし（実行中のチェックあり）" "$recovery"
 		else
-			ci_record "CI ${short}: 失敗なし"
+			ci_record "CI ${short}: 失敗なし" "$recovery"
 		fi
 		return 0
 	fi
@@ -491,12 +544,8 @@ ci_check() {
 	# source_task_id で、run が終わる前に投稿された引き継ぎを対応付ける。
 	comments=$(squad_cli_read issue-comments "$issue")
 	if ci_handled "$comments" "$short"; then
-		ci_record "CI ${short}: 失敗は知らせ済み"
+		ci_record "CI ${short}: 失敗は知らせ済み" "$recovery"
 		return 0
-	fi
-	if [[ $mode == watch ]]; then
-		agent=$(squad_cli_read agent-get "$id")
-		orchestrator=$(jq -r '.name' <<<"$agent")
 	fi
 	runs=$(squad_cli_read issue-runs "$issue")
 	# 引き継ぎ後も run は短時間 running のまま残る。引き継ぎ済みの run では
@@ -521,7 +570,7 @@ ci_check() {
 			name=$(jq -r '.name' <<<"$agent")
 			names+="${names:+、}${name}"
 		done <<<"$active"
-		ci_record "CI ${short}: 失敗あり（${names} の作業中なので保留）"
+		ci_record "CI ${short}: 失敗あり（${names} の作業中なので保留）" "$recovery"
 		return 0
 	fi
 	# 区切りから続きの実行が終わるまでは、動いている実行がなくても作業中として扱う。
@@ -537,20 +586,13 @@ ci_check() {
 				name=$(jq -r '.name' <<<"$agent")
 				names+="${names:+、}${name}"
 			done <<<"$active"
-			ci_record "CI ${short}: 失敗あり（${names} の区切りの途中なので保留）"
+			ci_record "CI ${short}: 失敗あり（${names} の区切りの途中なので保留）" "$recovery"
 			return 0
 		fi
 	fi
 	notice=''
 	if [[ $mode == watch ]]; then
-		# 欄の検証と通信の失敗は通知にすり替えない。候補が 0 件・複数のときだけ、エージェントのメンションへ戻す。
-		if target=$(squad_cli_squad_for_leader "$id"); then
-			notice=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$target")
-		else
-			selection_status=$?
-			((selection_status == 2)) || return "$selection_status"
-			notice="[@${orchestrator}](mention://agent/${id})"
-		fi
+		notice=$(watch_notice "$id" "$recovery")
 	fi
 	mkdir -p tmp
 	body=$(mktemp tmp/pr-watch-ci-result.XXXXXX)
@@ -558,6 +600,7 @@ ci_check() {
 	{
 		printf 'head: %s\nCI の失敗を検出しました。\n' "$short"
 		if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+		ci_recovery_notice "$recovery"
 		printf '\nPR: %s\n\n失敗したチェック:\n' "$pr_url"
 		jq -r '.[] | "- " + .' <<<"$failures"
 	} >"$body"
@@ -568,7 +611,7 @@ ci_check() {
 	if [[ $mode == now ]]; then
 		ci_record "CI ${short}: 失敗あり"
 	else
-		ci_record "CI ${short}: 失敗をリーダーに知らせた"
+		ci_record "CI ${short}: 失敗をリーダーに知らせた" "$recovery"
 	fi
 }
 
@@ -661,9 +704,13 @@ unlinked() {
 		echo 'MULTICA_AGENT_ID がなく、--leader もありません。呼び出したリーダーを決められません。' >&2
 		return 1
 	fi
-	task=$(squad_cli_read issue-get "$issue")
+	if ! task=$(squad_cli_read issue-get "$issue"); then
+		if [[ -n $monitor ]]; then echo 'CI の見張り役を読めない' >&2; fi
+		return 1
+	fi
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then jq -r .line <<<"$data"; return 0; fi
+	if [[ -n $monitor ]]; then check_ci_monitor "$task" "$leader" "$monitor" || return "$?"; fi
 	unlinked_clear "$issue"
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
@@ -708,17 +755,20 @@ PY
 	trap - EXIT
 }
 
-# 見張り役がない場合は、自分をもう一度起こさない。通知先の選び方は ci-check とそろえる。
-unlinked_notice() {
-	local leader=$1 monitor=$2 target status agent name
-	[[ -n $monitor ]] || return 0
+# スクワッドが決まらなければリーダー本人へ知らせる。復旧中は名前が読めなくても宛先の ID を使う。
+watch_notice() {
+	local leader=$1 recovery=$2 target status=0 agent name
 	if target=$(squad_cli_squad_for_leader "$leader"); then
 		jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$target"
 	else
 		status=$?
-		((status == 2)) || return "$status"
-		agent=$(squad_cli_read agent-get "$leader") || return 1
-		name=$(jq -r '.name' <<<"$agent") || return 1
+		[[ $status == 2 || -n $recovery ]] || return "$status"
+		if agent=$(squad_cli_read agent-get "$leader"); then
+			name=$(jq -r '.name' <<<"$agent") || return 1
+		else
+			[[ -n $recovery ]] || return 1
+			name=リーダー
+		fi
 		printf '[@%s](mention://agent/%s)\n' "$name" "$leader"
 	fi
 }
@@ -740,12 +790,12 @@ unlinked_seen() {
 
 unlinked_stop() {
 	unlinked_clear "$1"
-	ci_record "止めた: $2"
+	ci_record "止めた: $2" "${3-}"
 }
 
 # 判定の行を安全な形で知らせ、同じ知らせを重ねずに自分の規則を消す。
 unlinked_link_stop() {
-	local issue=$1 leader=$2 monitor=$3 task=$4 link_line=$5 title=$6 thread comments prefix notice content
+	local issue=$1 leader=$2 watcher=$3 task=$4 link_line=$5 title=$6 recovery=$7 thread comments prefix notice='' content
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
@@ -754,48 +804,55 @@ unlinked_link_stop() {
 	comments=$(squad_cli_read issue-comments "$issue")
 	prefix="$title"$'\n'"$link_line"$'\n'
 	if ! unlinked_seen "$comments" "$prefix"; then
-		notice=$(unlinked_notice "$leader" "$monitor")
-		content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi)
+		if [[ -n $watcher ]]; then notice=$(watch_notice "$leader" "$recovery"); fi
+		content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+			ci_recovery_notice "$recovery")
 		unlinked_post "$issue" "$thread" "$content"
 	fi
 	unlinked_clear "$issue"
-	ci_record "$link_line"
+	ci_record "$link_line" "$recovery"
 }
 
 unlinked_check() {
 	local issue=$1 leader=$2 monitor=${3-} task pr_url pr thread link_line comments prefix notice content conflict_line head short result data
-	local status=0 ci_line
+	local status=0 ci_line recovery=''
 	task=$(squad_cli_read issue-get "$issue")
+	# この照合の結果は紐付けとコンフリクトの知らせに使う。CI は ci-check でも照合する。
+	if [[ -n $monitor ]]; then
+		recovery=$(check_ci_monitor "$task" "$leader" "$monitor") || {
+			[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+		}
+	fi
 	case $(jq -r '.status_category' <<<"$task") in
-	done | cancelled) unlinked_stop "$issue" 'タスクが終わっている'; return 0 ;;
+	done | cancelled) unlinked_stop "$issue" 'タスクが終わっている' "$recovery"; return 0 ;;
 	esac
 	data=$(pr_url_data "$task")
 	case $(jq -r .state <<<"$data") in
 	foreign | invalid)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。' "$recovery"
 		return 0 ;;
 	absent) echo 'metadata に pr_url がない' >&2; return 1 ;;
 	esac
 	pr_url=$(jq -r .url <<<"$data")
 	if pr=$(squad_cli_read gh-pr-mergeable "$pr_url"); then
 		case $(jq -r '.state' <<<"$pr") in
-		MERGED | CLOSED) unlinked_stop "$issue" 'PR がマージ済みか閉じている'; return 0 ;;
+		MERGED | CLOSED) unlinked_stop "$issue" 'PR がマージ済みか閉じている' "$recovery"; return 0 ;;
 		esac
 	else
 		status=$?
 	fi
 	if [[ $(jq -r '.status' <<<"$task") != in_review ]]; then
-		unlinked_stop "$issue" 'マージ待ちから外れている'
+		unlinked_stop "$issue" 'マージ待ちから外れている' "$recovery"
 		return 0
 	fi
 	link_line=$(link_check "$issue" "$UNLINKED_LINK_INTERVAL" "$(jq -r '.metadata.ci_watch_thread | select(type == "string")' <<<"$task")")
 	case $link_line in
-	'紐付け: 紐付いている '*) unlinked_stop "$issue" 'PR がタスクに紐付いた'; return 0 ;;
+	'紐付け: 紐付いている '*) unlinked_stop "$issue" 'PR がタスクに紐付いた' "$recovery"; return 0 ;;
 	'紐付け: 食い違い '*)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" '紐付けの食い違いを検出しました。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" '紐付けの食い違いを検出しました。' "$recovery"
 		return 0 ;;
 	'紐付け: 作業先と違う '* | '紐付け: 不正な pr_url '*)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" 'PR の URL を確認できませんでした。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" 'PR の URL を確認できませんでした。' "$recovery"
 		return 0 ;;
 	esac
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
@@ -812,6 +869,9 @@ unlinked_check() {
 		if ci_line=$(bash "$PR_WATCH_SCRIPT" ci-now "$issue" "$leader" "$thread"); then :; else status=$?; fi
 	fi
 	if [[ -n $ci_line ]]; then printf '%s\n' "$ci_line" | sed '1{/^\/note$/d;}'; fi
+	if [[ -n $recovery && $'\n'"${ci_line}"$'\n' != *$'\n'"${recovery}"$'\n'* ]]; then
+		printf '%s\n' "$recovery"
+	fi
 	if conflict_line=$(conflicts_check "$issue" 1); then
 		result=なし
 		if [[ $conflict_line == 'コンフリクト: CONFLICTING head: '* ]]; then
@@ -823,8 +883,10 @@ unlinked_check() {
 			if unlinked_seen "$comments" "$prefix"; then
 				result=知らせ済み
 			else
-				notice=$(unlinked_notice "$leader" "$monitor")
+				notice=''
+				if [[ -n $monitor ]]; then notice=$(watch_notice "$leader" "$recovery"); fi
 				content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+					ci_recovery_notice "$recovery"
 					printf '\nPR: %s\n%s\n' "$pr_url" "$conflict_line")
 				unlinked_post "$issue" "$thread" "$content"
 				result=書いた
@@ -1008,10 +1070,10 @@ ci_wait() {
 	done
 }
 
-# conflicts と unlinked は、どこにあっても --leader <ID> を受ける。ほかの引数の数え方は変えない。
+# ci・conflicts・unlinked は、どこにあっても --leader <ID> を受ける。
 command=${1:-}
 leader_arg=''
-if [[ $command == conflicts || $command == unlinked ]]; then
+if [[ $command == ci || $command == conflicts || $command == unlinked ]]; then
 	shift
 	positional=()
 	while (($#)); do
@@ -1044,7 +1106,7 @@ conflicts-check)
 ci)
 	(($# == 4)) || usage
 	require_commands jq python3 multica
-	ci "$2" "$3" "$4"
+	ci "$2" "$3" "$4" "$leader_arg"
 	;;
 ci-check)
 	(($# == 4)) || usage

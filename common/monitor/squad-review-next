@@ -1186,10 +1186,31 @@ role_mention() {
 	jq -er --arg key "$2" '.roles[$key] | select(. != null) | "[@\(.name)](mention://agent/\(.id))"' <<<"$1"
 }
 
+# 規則の登録やその場の確認で照合し直した結果も、専用の復旧へ渡す。
+stop_for_ci_monitor_error() {
+	local status=$1 out=$2
+	if [[ $status == 3 && $out == 'CI の見張り役を決められない（'*'）' && $out != *$'\n'* ]]; then
+		stop_leader "$out"
+	fi
+	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の見張り役を読めない' ]]; then
+		dfail 'CI の見張り役を読めない'
+	fi
+}
+
+register_ci() {
+	local issue=$1 watcher=$2 round=$3 leader=$4 status=0 out
+	out=$("$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" --leader "$leader" 2>"$work/pr-watch.err") || status=$?
+	if ((status != 0)); then
+		stop_for_ci_monitor_error "$status" "$out"
+		stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+	fi
+}
+
 # CI のその場の確認。止まる値が出たら、書かずに終了 3 にする。出た `CI ` の行を CI_LINES に集める。
 ci_now() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 status=0 out line
-	out=$("$script_dir/squad-pr-watch" ci-now "$issue" "$leader" "$round" ${watcher:+"$watcher"} 2>/dev/null) || status=$?
+	out=$("$script_dir/squad-pr-watch" ci-now "$issue" "$leader" "$round" ${watcher:+"$watcher"} 2>"$work/pr-watch.err") || status=$?
+	if ((status != 0)); then stop_for_ci_monitor_error "$status" "$out"; fi
 	while IFS= read -r line; do
 		case $line in
 		'' | /note) continue ;;
@@ -1256,7 +1277,7 @@ pr_checks() {
 	[[ $LINKED == false ]] || return 0
 
 	if [[ -n $watcher ]]; then
-		"$watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+		register_ci "$issue" "$watcher" "$round" "$leader"
 	fi
 	ci_now "$issue" "$round" "$leader" "$watcher"
 	out=$("$watch" conflicts-check "$issue" 2>/dev/null) || true
@@ -1296,7 +1317,7 @@ ci_wait_record() {
 # 進むなら、置き場所に合わせて CI_LEAD_LINE か CI_LINES に行を入れる。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
 ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state ci_head
-	"$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" >/dev/null 2>&1 || stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+	register_ci "$issue" "$watcher" "$round" "$leader"
 	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} 2>/dev/null) || status=$?
 	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
 	line=$(grep -m1 '^CI[ :]' <<<"$out" || true)
@@ -1376,8 +1397,9 @@ merge_checks() {
 	"$watch" conflicts "$issue" --leader "$leader" >/dev/null 2>&1 || stop_leader 'コンフリクトの規則を入れ直せない（squad-pr-watch conflicts が 0 以外で終わった）'
 	if [[ $LINKED == false ]]; then
 		status=0
-		out=$("$watch" unlinked "$issue" "$round" ${watcher:+"$watcher"} --leader "$leader" 2>/dev/null) || status=$?
+		out=$("$watch" unlinked "$issue" "$round" ${watcher:+"$watcher"} --leader "$leader" 2>"$work/pr-watch.err") || status=$?
 		if ((status != 0)); then
+			stop_for_ci_monitor_error "$status" "$out"
 			WATCH_FAILED=true
 		else
 			line=$(grep -m1 '^紐付け:' <<<"$out" || true)

@@ -2186,6 +2186,32 @@ squad_cli_squad_for_leader() {
 	jq '.[0]' <<<"$matches"
 }
 
+# PR の見張りの入口では、担当のスクワッドとリーダーを照合する。担当がスクワッドでなければ、リーダーから一意に決める。
+# 決まらなければ標準出力に理由を出して 3、読み取りの失敗は 1 を返す。
+squad_cli_squad_for_task() {
+	local task=$1 leader=$2 assignment squads result reason
+	assignment=$(jq -c '{assignee_type, assignee_id}' <<<"$task") || return 1
+	squads=$(squad_cli_read squad-list) || return 1
+	result=$(jq -c --argjson assignment "$assignment" --arg leader "$leader" '
+		map(select(.archived_at == null))
+		| if $assignment.assignee_type == "squad" then
+			map(select(.id == $assignment.assignee_id))
+			| if length != 1 then {reason: "担当のスクワッドがアーカイブ済み"}
+			  elif .[0].leader_id != $leader then {reason: "担当のスクワッドのリーダーと違う"}
+			  else {squad: .[0]} end
+		  else
+			map(select(.leader_id == $leader))
+			| if length == 1 then {squad: .[0]}
+			  else {reason: "スクワッドを 1 件に決められない: \(length) 件"} end
+		  end' <<<"$squads") || return 1
+	reason=$(jq -r '.reason // empty' <<<"$result") || return 1
+	if [[ -n $reason ]]; then
+		printf '%s\n' "$reason"
+		return 3
+	fi
+	jq -ce .squad <<<"$result"
+}
+
 # 回を書いたコメントから、知らせるスクワッドを JSON で出す。
 # 回を書いたエージェントがリーダーのスクワッドがあれば、それを使う。なければ、次の依頼のように役が書いた回なので、
 # 読める本文の囲みの外にある `前の回:` をたどって（同じタスクのコメントだけ。10 回まで）、リーダーが書いた回のスクワッドを使う。

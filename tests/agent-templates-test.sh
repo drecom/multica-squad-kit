@@ -1055,21 +1055,19 @@ grep -qF '短い道に重要のマークがある' "$root/common/monitor/squad-r
 echo 'PASS templates: 短い道に重要のマークがあるときの理由の行が、通常の道へ戻す手順を指す'
 
 # 読む側: decide が理由を出し、リーダーが理由の表を上から当てる。
-ci_monitor_row=$(awk '
+awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
 	inside && /^#/ {exit}
-	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR; row = $0}
+	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR}
 	inside && /^\| `紐付け:`、CI、`コンフリクト:` の行 \|/ {ci_line = NR}
-	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1; print row}
-' "$stuck_ref") || {
+	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1}
+' "$stuck_ref" || {
 	echo 'FAIL templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
 	exit 1
 }
-[[ $ci_monitor_row == *'`squad-pr-watch` の `ci`・`ci-now`・`ci-wait` を流さず'* &&
-	$ci_monitor_row == *'人間にセットアップの流し直しを頼む'* ]] || {
-	echo 'FAIL templates: 見張り役を決められない場合は CI を確認せず、人間にセットアップの流し直しを頼む' >&2
-	exit 1
-}
+for ref in leader-pr-ci.md leader-pr-merge.md; do
+	grep -qF '(leader-pr-link.md#ci-の見張り役の復旧)' "$(dirname "$stuck_ref")/$ref"
+done
 echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
 # 要件を決める役があるときは、同意の行がなければ `道: 短い` を書かない。ないときは、リーダーが 4 つの基準で決める。

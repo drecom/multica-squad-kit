@@ -41,7 +41,7 @@ status_of() { local f; f=$(file_of "$1"); if [[ -f $f ]]; then cat "$f"; else ec
 case $cmd in
 link-check) out_of link-out; exit "$(status_of link-status)" ;;
 ci-held) out_of held-out; exit "$(status_of held-status)" ;;
-ci) exit "$(status_of ci-status)" ;;
+ci) out_of ci-out; out_of ci-err >&2; exit "$(status_of ci-status)" ;;
 ci-now) out_of cinow-out; exit "$(status_of cinow-status)" ;;
 conflicts-check) out_of conf-out; exit "$(status_of conf-status)" ;;
 ci-wait) out_of ciwait-out; exit "$(status_of ciwait-status)" ;;
@@ -254,6 +254,7 @@ reset() {
 	: >"$test_dir/files-fail"
 	rm -f "${test_dir:?}"/conflicts-out* "${test_dir:?}"/conflicts-status* "${test_dir:?}"/unlinked-out* "${test_dir:?}"/unlinked-status*
 	rm -f "${test_dir:?}"/link-out* "${test_dir:?}"/link-status* "${test_dir:?}"/held-out* "${test_dir:?}"/held-status* "${test_dir:?}"/ci-status*
+	rm -f "${test_dir:?}"/ci-out* "${test_dir:?}"/ci-err*
 	rm -f "${test_dir:?}"/cinow-out* "${test_dir:?}"/cinow-status* "${test_dir:?}"/conf-out* "${test_dir:?}"/conf-status* "${test_dir:?}"/clear-status*
 	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status*
 	echo 0 >"$test_dir/watch-status"

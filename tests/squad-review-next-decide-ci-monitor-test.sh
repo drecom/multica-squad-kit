@@ -34,7 +34,7 @@ approved_round
 ci_line="CI $(tr '[:lower:]' '[:upper:]' <<<"$sha"): 成功"
 printf '%s\n' "$ci_line" >"$test_dir/ciwait-out"
 run final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
+expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$ci_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: スクワッドの外の見張り役で CI を待ち、ci-wait の行をそのままマージの依頼に添える'
 
@@ -46,7 +46,7 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 	printf 'CI %s: %s\n' "$old" "$ci_state" >"$test_dir/ciwait-out"
 	run final-1
 	expect_leader "CI の結果の head（${old}）が照合した PR の head（${sha}）と違う"
-	expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1'
+	expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1'
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 
@@ -112,6 +112,6 @@ mv "$test_dir/agents.valid" "$test_dir/agents.json"
 rm -f "$test_dir/report-author"
 : >"$test_dir/posted.jsonl"
 run final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
+expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 成功" "${results[@]}")" final-1
 echo 'PASS review-next-decide: 取得失敗の理由を report が知らせ、同じ回で照合できてからマージの依頼に進む'

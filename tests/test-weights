@@ -146,6 +146,7 @@ tests/squad-dispatch-pick-test.sh 41
 tests/squad-pr-link-test.sh 34
 tests/squad-pr-watch-ci-arg-limit-test.sh 17
 tests/squad-pr-watch-ci-handoff-test.sh 94
+tests/squad-pr-watch-ci-monitor-test.sh 107
 tests/squad-pr-watch-ci-now-test.sh 41
 tests/squad-pr-watch-ci-test.sh 89
 tests/squad-pr-watch-ci-wait-body-test.sh 31
