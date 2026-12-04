@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 原本のルートで bash tests/run-stops-test.sh を実行する。
-# 役の実行の止まった理由を残すフックを確認する（設計は docs/agent-run-stops.md「止まった理由の記録」）。
+# 役の実行の止まった理由を残すフックを確認する。
 # StopFailure のスクリプト（common/guard/stop-failure）が、入力の 13 の値と知らない値を表の理由で記録し、
 # モデルの出力を写さず、記録できないときは何もせずに 0 で終わることを確認する。
 # SessionStart と SessionEnd のスクリプト（common/guard/session-start・session-end）が、始めの長さを残し、
@@ -261,8 +261,8 @@ if [[ $(cat "$(start_file "$sid")") != "task-1 $(file_size "$transcript")" ]]; t
 if [[ -n $(record_paths) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
 echo 'PASS SessionStart: 始めの長さをバイトの数で書き（ファイルがなければ 0）、置き場は 700、ファイルは 600 になる'
 
-# 圧縮で渡す文は、設計の文書の囲みと 1 文字も違わず、作業を続けさせる。スキルの呼び直しも、
-# 報告の催促も、返し先と報告の型の指示もしない（設計は docs/agent-quality.md「圧縮のあとに足す文」）。
+# 圧縮で渡す文は、common/guard/session-start の COMPACT_CONTEXT を正本にし、作業を続けさせる。スキルの呼び直しも、
+# 報告の催促も、返し先と報告の型の指示もしない。
 fresh
 set_start "$sid" 7
 printf '圧縮後の記録\n' >"$transcript"
@@ -271,36 +271,6 @@ run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
 jq -se 'length == 1 and (.[0] | keys == ["hookSpecificOutput"] and
 	(.hookSpecificOutput | keys == ["additionalContext", "hookEventName"] and .hookEventName == "SessionStart"))' "$test_dir/out" >/dev/null ||
 	fail 'compact の出力は SessionStart の additionalContext だけのはず'
-# 設計の文書の「圧縮のあとに足す文」の囲みの中身と、フックの出力の additionalContext を、
-# 末尾の改行も含めて 1 バイトも違わず比べる（シェルの $(...) は末尾の改行を落とすので使わない）。
-python3 -I - "$root/docs/agent-quality.md" "$test_dir/out" <<'PY_COMPACT_EQUAL' || fail '圧縮のあとの文が設計の文書の囲みと 1 文字も違わない形でない'
-import json
-import sys
-
-lines = open(sys.argv[1], encoding="utf-8", newline="").read().split("\n")
-in_section = in_fence = False
-body = []
-for line in lines:
-    if not in_section:
-        in_section = line == "### 圧縮のあとに足す文"
-    elif not in_fence:
-        if line.startswith("#"):
-            break
-        in_fence = line == "```text"
-    elif line == "```":
-        break
-    else:
-        body.append(line)
-else:
-    sys.exit("囲みの終わりがない")
-if not body:
-    sys.exit("設計の文書の「圧縮のあとに足す文」の囲みが読めない")
-design = "\n".join(body)
-out = json.loads(open(sys.argv[2], encoding="utf-8", newline="").read())
-actual = out["hookSpecificOutput"]["additionalContext"]
-if actual != design:
-    sys.exit("違う: 設計 %r / フック %r" % (design, actual))
-PY_COMPACT_EQUAL
 compact_context=$(jq -sr '.[0].hookSpecificOutput.additionalContext' "$test_dir/out")
 printf '%s' "$compact_context" | python3 -c '
 import re, sys
@@ -331,7 +301,7 @@ task_id=
 run_session "$start_hook" "$(start_input "$sid" "$transcript" compact)"
 expect_silent_pass 'MULTICA_TASK_ID がない compact'
 task_id=task-1
-echo 'PASS SessionStart: compact のときだけ、設計の文書と同じ文（作業を続けさせ、スキルの呼び直しも報告の催促もしない）を出し、始めの長さを書き換えない'
+echo 'PASS SessionStart: compact のときだけ、作業を続けさせる文（スキルの呼び直しも報告の催促もしない）を出し、始めの長さを書き換えない'
 
 # --- 7. SessionStart は、信頼できない入力では何も書かない ---
 

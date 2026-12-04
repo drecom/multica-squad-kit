@@ -1053,7 +1053,7 @@ grep -qF '表の 2 の行' <<<"$road_item5"
 grep -qF '短い道にしない' <<<"$road_item5"
 # 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 4・5 の行）にする。
 # 通常の道だけの文は、最上位の役を主語にするか、設計の承認し直しの場面（短い道に設計の承認はない）にある。表そのものの行は上で照合した。
-sentence_files=("$root"/docs/*.md "$refs"/leader-*.md)
+sentence_files=("$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
 	awk -v file="$f" '
 		/^\| 承認し直したあと \|/ {ctx = 1; next_ctx = 1}
@@ -1062,7 +1062,7 @@ for f in "${sentence_files[@]}"; do
 			hit = ($0 ~ /最終レビューをもう一度頼/ || $0 ~ /レビューを回し直さず/)
 			if (!hit && $0 ~ /頼み直す/ && $0 ~ /(^|[^_A-Za-z])head([^_A-Za-z]|$)/) hit = 1
 			if (!hit) next
-			if ($0 ~ /^\| [1-5] \|/ && (file ~ /usage-reduction\.md$/ || file ~ /leader-pr-merge\.md$/)) next
+			if ($0 ~ /^\| [1-5] \|/ && file ~ /leader-pr-merge\.md$/) next
 			if ($0 ~ /head の照合の表/ || $0 ~ /の 2 の表/ || $0 ~ /表の [345]/) next
 			if ($0 ~ /最上位の役/ || $0 ~ /承認し直し/ || ctx) next
 			printf "表を指さず、通常の行だけにも当たらない文: %s:%d\n", file, NR
@@ -1402,13 +1402,11 @@ done
 grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
-# 設計の文書 docs/principal-review.md が指す参照の見出し。
-grep -qF 'planner-requirements.md#役を置かない構成の要件の見直し' "$root/docs/principal-review.md"
 # 作業先を決める指示は、metadata を読む古い言い方に戻さない。
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
 	absent -qF '振り分け前に metadata' "$test_dir/$scenario/orchestrator"
 done
-echo 'PASS templates: 設計の文書が指す参照の見出しがあり、リーダーは振り分け前に metadata を読む古い指示を持たない'
+echo 'PASS templates: リーダーは振り分け前に metadata を読む古い指示を持たない'
 
 # レビューと E2E の返事: 返事を書く役は report で返し、設計への指摘の行を持つ。次の依頼は common/monitor/squad-review-next の decide が書き、リーダーは決められないときだけ起きる。
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"

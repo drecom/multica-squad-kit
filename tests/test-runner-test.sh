@@ -408,37 +408,13 @@ for file in tests/test-runner-test.sh tests/pre-release-test.sh tests/workflow-r
 done
 echo 'PASS runner: 一覧で外してはならないテストを指定すると、流さず 2 で終わる'
 
-# 本物の一覧は、仕分けで移すテストだけを all に置き、macos は決めた 2 つの glob を持つ。
+# 本物の一覧（tests/pre-release-tests）の macos は、決めた 2 つの glob だけを持つ。
 (
 	cd "$root"
-	source tests/pre-release-list.sh
-	load_pre_release_tests
-	# awk の文字列の比較をロケールに依存させず、仕分けの「移す」を照合する。
-	moved_names=$(LC_ALL=C awk -F '\t' '$2 == "移す" { print "tests/" $1 "-test.sh" }' docs/ci-scope-list.tsv)
-	moved=()
-	while IFS= read -r file; do
-		[[ -n $file ]] || continue
-		moved+=("$file")
-	done <<<"$moved_names"
-	for file in ${pre_release_all[@]+"${pre_release_all[@]}"}; do
-		if [[ $file != tests/*-pre-release-test.sh ]] &&
-			! has_pre_release_file "$file" ${moved[@]+"${moved[@]}"}; then
-			printf 'all に移す対象でないテストがあります: %s\n' "$file" >&2
-			exit 1
-		fi
-	done
-	# 元のファイルごと移したテストと、分割して移したテストのどれも all にある。
-	shopt -s nullglob
-	for file in ${moved[@]+"${moved[@]}"} tests/*-pre-release-test.sh; do
-		if ! has_pre_release_file "$file" ${pre_release_all[@]+"${pre_release_all[@]}"}; then
-			printf '移すテストが all にありません: %s\n' "$file" >&2
-			exit 1
-		fi
-	done
 	macos_globs=$(LC_ALL=C awk '{sub(/#.*/, "")} $1 == "macos" {print $2}' tests/pre-release-tests | LC_ALL=C sort)
 	[[ $macos_globs == $'tests/pr-link-no-integration-test.sh\ntests/squad-*-test.sh' ]]
 )
-echo 'PASS runner: 実際の一覧の all は移すテストだけ、macos は指定の 2 つの glob'
+echo 'PASS runner: 実際の一覧の macos は指定の 2 つの glob'
 
 # 重みの一覧の誤りは、テストを流さず 2 で終わる。
 for bad in 'tests/a-test.sh' 'tests/a-test.sh abc' 'tests/a-test.sh -5' 'tests/a-test.sh 1.5' 'tests/a-test.sh 1 2' 'tests/a-test.sh 1234567890' $'tests/a-test.sh 5\ntests/a-test.sh 6'; do
