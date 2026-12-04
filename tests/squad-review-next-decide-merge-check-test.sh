@@ -139,6 +139,30 @@ printf '設計の版: 読めない（本文に ## 設計 の行がない）\n' >
 run final-1
 expect_leader '設計の版を読めない'
 expect_nothing_written
+# 設計の版のあとに、空白か全角の括弧で補足が続く行も、照合に使う。
+for note in ' （前は d968af39c762。設計を変えた）' '（前は d968af39c762）' ' 補足'; do
+	for pair in 'match:設計の版: 0123456789ab:0' 'differ:設計の版: ffffffffffff:3'; do
+		reset
+		final_ok
+		add dv-approved orchestrator $'設計を承認しました。\n承認した設計の版: 0123456789ab'"$note" ""
+		printf '%s\n' "${pair#*:}" | sed -E 's/:[0-9]$//' >"$test_dir/dv-out"
+		echo 0 >"$test_dir/dv-status"
+		run final-1
+		expect_status "${pair##*:}"
+		[[ ${pair%%:*} == match ]] || expect_leader '承認した設計の版（0123456789ab）と違う'
+	done
+done
+# 設計の版の形でない値は読めない扱いにする（13 桁、大文字、桁が足りない、設計の版のあとに補足でない文字が続く）。
+for bad in '0123456789abc' '0123456789AB' '0123456789a' '0123456789abx'; do
+	reset
+	final_ok
+	add dv-approved orchestrator $'承認した設計の版: '"$bad" ""
+	printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
+	echo 0 >"$test_dir/dv-status"
+	run final-1
+	expect_leader '承認した設計の版の行を読めない'
+	expect_nothing_written
+done
 # 承認した設計の版の行がなければ、照合せず、今までどおり進む。
 reset
 final_ok

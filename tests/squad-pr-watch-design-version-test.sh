@@ -110,6 +110,60 @@ touch "$test_dir/fail-gh"
 expect_unreadable 'PR の本文を読めない'
 rm -f "$test_dir/fail-gh"
 
+# ---- 本文の切り出しの入力の種類の表。design-version（python）と pr.md の awk を、同じ本文で同じ規則に照らす。
+# | 種類 | 本文 | 期待 |
+# | 入れ子の囲み（外 4 つ、中に 3 つと見出し） | 囲みの例のあとに本物の節 | 本物の節から切る。例の見出しは境界にしない |
+# | 閉じが短い囲み（外 4 つ、3 つの行） | 3 つの行では閉じない | 外が閉じるまで節の一部にしない |
+# | 別の文字の囲み（外 ```、中に ~~~） | ~~~ の行では閉じない | 外が閉じるまで続く |
+# | 字下げ 4 つ以上の記号 | 囲みでなく、普通の行 | 囲みを始めない |
+# | CRLF | 同じ本文の改行だけが違う | LF と同じ設計の版、同じ切り出し |
+pr_awk=$(grep -o "awk '.*' \`\`" "$root/common/skills/squad-handoff/references/pr.md" | sed -E "s/^awk '(.*)' \`\`$/\1/")
+[[ -n $pr_awk ]] || { echo 'FAIL pr.md の awk を読めない' >&2; exit 1; }
+awk_cut() { printf '%s' "$1" | awk "$pr_awk"; }
+f4='````'
+f3='```'
+real=$'## 設計\n\n本物の設計。\n\n### 変更の一覧\n\n| a | b |\n'
+kinds_head=$'## 概要\n\n前置き。\n\n'
+check_kind() { # 名前 本文 期待する切り出しの先頭の行 期待する設計の版を出す本文
+	local name=$1 text=$2 first=$3 same=$4 got
+	got=$(awk_cut "$text" | head -1)
+	[[ $got == "$first" ]] || { echo "FAIL ${name}: awk の切り出しの先頭が違う: ${got}" >&2; exit 1; }
+	body "$text"
+	got=$(version)
+	body "$same"
+	[[ $got == "$(version)" ]] || { echo "FAIL ${name}: 設計の版が期待の本文と違う" >&2; exit 1; }
+}
+nested=$f4$'markdown\n## 注意\n'"$f3"$'\n## 設計\n'"$f3"$'\n'"$f4"$'\n'
+check_kind '入れ子の囲み' "${kinds_head}${nested}${real}" '## 設計' "${kinds_head}${real}"
+# 外の囲みの中の 3 つの記号と見出しは、節の途中でも境界にならない。
+inner_section=$'## 設計\n\n前半。\n\n'"$f4"$'text\n'"$f3"$'\n## 注意\n'"$f3"$'\n'"$f4"$'\n\n後半。\n'
+check_kind '節の中の入れ子の囲み' "${kinds_head}${inner_section}" '## 設計' "${kinds_head}${inner_section}"
+body "${kinds_head}${inner_section}"
+a=$(version)
+body "${kinds_head}${inner_section/後半。/後半を変えた。}"
+[[ $(version) != "$a" ]] || { echo 'FAIL 入れ子の囲みのあとの設計を変えても設計の版が同じ' >&2; exit 1; }
+short_close=$f4$'\n'"$f3"$'\n## 注意\n'"$f4"$'\n'
+check_kind '閉じが短い囲み' "${kinds_head}${short_close}${real}" '## 設計' "${kinds_head}${real}"
+tilde_in_backtick=$f3$'\n~~~\n## 注意\n'"$f3"$'\n'
+check_kind '別の文字の囲み' "${kinds_head}${tilde_in_backtick}${real}" '## 設計' "${kinds_head}${real}"
+indented=$'    ```\n'
+check_kind '字下げ 4 つの記号は囲みでない' "${kinds_head}${indented}${real}" '## 設計' "${kinds_head}${indented}${real}"
+body "${kinds_head}${indented}"$'## 設計\n\n中身。\n'
+[[ $(version) =~ ^設計の版:\ [0-9a-f]{12}$ ]] || { echo 'FAIL 字下げ 4 つの記号のあとの節を読めない' >&2; exit 1; }
+# CRLF は LF と同じ切り出しと設計の版になる。
+lf="${kinds_head}${nested}${real}"
+crlf=${lf//$'\n'/$'\r\n'}
+[[ $(awk_cut "$crlf") == "$(awk_cut "$lf")" ]] || { echo 'FAIL CRLF の切り出しが LF と違う' >&2; exit 1; }
+[[ -n $(awk_cut "$crlf") ]] || { echo 'FAIL CRLF の本文で切り出しが空' >&2; exit 1; }
+body "$lf"
+a=$(version)
+body "$crlf"
+[[ $(version) == "$a" ]] || { echo 'FAIL CRLF の設計の版が LF と違う' >&2; exit 1; }
+# 節がなければ、awk は何も出さない。
+[[ -z $(awk_cut "${kinds_head}${nested}") ]] || { echo 'FAIL 囲みの中だけの ## 設計 を切り出した' >&2; exit 1; }
+echo 'PASS design-version: 入れ子の囲み・閉じが短い囲み・別の文字の囲み・字下げ・CRLF の表のとおり、設計の版の計算と pr.md の awk が同じ規則で切る'
+
+
 printf 'other/repo\n' >"$allowed"
 expect_unreadable 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
 printf 'example/repo\n' >"$allowed"

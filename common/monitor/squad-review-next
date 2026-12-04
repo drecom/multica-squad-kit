@@ -1529,10 +1529,12 @@ merge_checks() {
 	# 2b: 設計の版。リーダーが記録した `承認した設計の版:` の行があるタスクだけ、PR の本文の今の設計の版と照合する。行がなければ照合しない。
 	approved=$(jq -r --arg leader "$leader" '
 		[.[] | select(.author_type == "agent" and .author_id == $leader)
-			| {at: .created_at, line: ((.content // "") | split("\n") | map(select(test("^承認した設計の版: [0-9a-f]{12}[ \t\r]*$"))) | last // empty)}
+			| {at: .created_at, line: ((.content // "") | split("\n") | map(select(startswith("承認した設計の版:"))) | last // empty)}
 			| select(.line != null)] | sort_by(.at) | last | .line // empty' "$work/comments.json" 2>/dev/null) || stop_leader '承認した設計の版を、タスクのコメントから読めない'
 	if [[ -n $approved ]]; then
-		approved=$(sed -E 's/^承認した設計の版: ([0-9a-f]{12}).*/\1/' <<<"$approved")
+		# 設計の版（12 桁の 16 進）のあとは、行末か、空白か全角の括弧で始まる補足だけを許す。ほかは読めない扱いにする。
+		[[ $approved =~ ^承認した設計の版:\ ([0-9a-f]{12})($|[[:space:]]|　|（) ]] || stop_leader "承認した設計の版の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
+		approved=${BASH_REMATCH[1]}
 		status=0
 		out=$("$watch" design-version "$issue" 2>/dev/null) || status=$?
 		line=$(grep -m1 '^設計の版:' <<<"$out" || true)

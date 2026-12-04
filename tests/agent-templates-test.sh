@@ -1905,7 +1905,7 @@ done
 grep -qF -- '## 設計' "$root/common/agents/designer.md"
 grep -qF -- '設計の版:' "$root/common/agents/designer.md"
 grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
-grep -qF -- "awk '/^(~~~|[\`][\`][\`])/{f=!f} !f&&/^## 設計\$/{p=1} p'" "$root/common/skills/squad-handoff/references/pr.md"
+grep -qF -- "awk '{sub(/[ \\t\\r]+\$/,\"\")} {s=\$0;sub(/^ +/,\"\",s)" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
 
