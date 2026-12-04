@@ -85,7 +85,10 @@ issue_fixture() {
 		 assignee_type: "squad", assignee_id: "squad-1"}' >"$stub_dir/issue.json"
 }
 
-agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, archived_at: null, model: "m"}'; }
+agent_record() {
+	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
+		"$root/tests/fixtures/cli/agent-get.json"
+}
 roster_fixture() { # squad-run-cut state が読む名簿。
 	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-membera\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
 	local pair id

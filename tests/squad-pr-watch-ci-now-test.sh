@@ -24,7 +24,7 @@ assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\nCI の失�
 	and (.[0].body | contains("mention://") | not) and (.[0].body | contains("- CI / test\n- external\n"))
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "trigger-comment")' "$test_dir/posted.jsonl"
 [[ $(metadata_writes) == 0 && ! -s $test_dir/wakeups.jsonl ]]
-assert_jq -s 'all(.[]; .[0:2] != ["squad","list"])' "$test_dir/calls.jsonl"
+assert_jq -s 'map(select(.[0:2] == ["squad","list"])) | length == 1' "$test_dir/calls.jsonl"
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み' monitor
 check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 check_held ''
