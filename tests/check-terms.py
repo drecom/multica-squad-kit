@@ -45,7 +45,17 @@ DAN_ALLOWED = re.compile(
 JAPANESE = "[" + cp(0x3040) + "-" + cp(0x30FF) + cp(0x3400) + "-" + cp(0x4DBF) + cp(0x4E00) + "-" + cp(0x9FFF) + "]"
 JA_CHAR = re.compile(JAPANESE)
 # 残すもの。設計の中身から決まる識別の値は、配るもののバージョンとは別の意味で「設計の」に続けて使う
-HAN_ALLOWED = re.compile("設計" + NO + HAN)
+# 残すもの。設計が見出しの行を決めて移した節の名前と、その見出しへのリンクの文字。見出しの語は、本文では置き換える
+HEADING_ALLOWED = re.compile(
+    "|".join(
+        [
+            HAN + cp(0x306E, 0x6C7A, 0x3081, 0x65B9) + "と" + cp(0x77E5, 0x3089, 0x305B),
+            "Actions " + NO + cp(0x5B88, 0x308A) + NO + cp(0x691C, 0x51FA) + "を" + TASHIKAME + "る",
+            "actions-" + NO + cp(0x5B88, 0x308A) + NO + cp(0x691C, 0x51FA) + "を" + TASHIKAME + "る",
+        ]
+    )
+)
+HAN_ALLOWED = re.compile("設計" + NO + HAN + "|" + HEADING_ALLOWED.pattern)
 # 英語の語の検査から除くもの。外から受け取る値は、日本語の文の中でも英語のまま書く
 ISSUE_EXTERNAL = ("After PRs merge, move the issue to",)
 ISSUE_EXCLUDED = re.compile(
@@ -89,6 +99,7 @@ def check_text(path, text):
     errors = []
     for number, line in enumerate(text.splitlines(), 1):
         plain = HAN_ALLOWED.sub("", line)
+        line = HEADING_ALLOWED.sub("", line)
         for pattern, reason in SIMPLE:
             if re.search(pattern, plain):
                 errors.append(f"{path}:{number}: {reason}")
