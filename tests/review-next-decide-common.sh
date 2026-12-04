@@ -44,6 +44,7 @@ ci-held) out_of held-out; exit "$(status_of held-status)" ;;
 ci) exit "$(status_of ci-status)" ;;
 ci-now) out_of cinow-out; exit "$(status_of cinow-status)" ;;
 conflicts-check) out_of conf-out; exit "$(status_of conf-status)" ;;
+base-only) out_of baseonly-out; exit "$(status_of baseonly-status)" ;;
 ci-wait) out_of ciwait-out; exit "$(status_of ciwait-status)" ;;
 ci-wait-clear) exit "$(status_of clear-status)" ;;
 conflicts) out_of conflicts-out; exit "$(status_of conflicts-status)" ;;
@@ -248,7 +249,7 @@ reset() {
 	rm -f "${test_dir:?}"/conflicts-out* "${test_dir:?}"/conflicts-status* "${test_dir:?}"/unlinked-out* "${test_dir:?}"/unlinked-status*
 	rm -f "${test_dir:?}"/link-out* "${test_dir:?}"/link-status* "${test_dir:?}"/held-out* "${test_dir:?}"/held-status* "${test_dir:?}"/ci-status*
 	rm -f "${test_dir:?}"/cinow-out* "${test_dir:?}"/cinow-status* "${test_dir:?}"/conf-out* "${test_dir:?}"/conf-status* "${test_dir:?}"/clear-status*
-	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status*
+	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status* "${test_dir:?}"/baseonly-out* "${test_dir:?}"/baseonly-status*
 	echo 0 >"$test_dir/watch-status"
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"

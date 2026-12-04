@@ -19,6 +19,8 @@
 #     回の返事の組から次の依頼を決めて書く（docs/review-next-step.md の「次の依頼の決め方」）。
 #     行き先は、頼み直し・修正・最終レビュー・使用率の待ち・人間の確認のどれか。標準出力に `次の依頼:` の行と `依頼:` の行を出す。
 #     同じ回に書いた依頼があれば、`次の依頼: 書き済み` を出して書かない。
+#     head が照合先（短い道は組の確認するコミット、通常の道は最終レビューの確認したコミット）と違うときは、`squad-pr-watch base-only` を流し、base の取り込みだけで
+#     変わったと読めれば一致として進み、その行（`head の取り込み:`）を依頼に写す。読めないときと一致しないときは、理由を添えて止まる。
 #     マージの依頼は、PR の紐付け・head の照合・コンフリクト・CI の確認のあと、マージ待ちの規則（conflicts と、紐付いていないときの unlinked）を
 #     登録し、人間を呼ぶコメントを書いてタスクを in_review にする。
 #     CI の見張り役がいる構成は、`squad-pr-watch ci-wait` で CI を待つ。実行中・未確認なら、マージを頼まず、人間も呼ばず、
@@ -1322,11 +1324,39 @@ ci_wait_step() {
 	esac
 }
 
+# head が照合先と違うときに、base の取り込みだけで変わったかを読む（docs/merge-update-branch.md の「照合するコマンド」）。
+# 引数は、タスク、照合先の値（空白区切り）、一致しないときに止まる文。
+# `squad-pr-watch base-only` が 0 で終わり、「head の取り込み: base の取り込みだけ（」で始まる行を出したときだけ、一致と読んで BASE_ONLY_LINE に行を入れて戻る。
+# それ以外は、止まる文に理由を添えて終了 3 にする。理由は、`一致しない（<理由>）` の行ならその理由、行が出ない・0 以外で終わる・照合先がないときは `読めない`。
+# 行は照合の結果を人間に見せるためだけにして、一致の判断はこの関数の中で行の頭を見て行う。依頼に添えた行は、あとのどの確認も読まない。
+base_only_check() {
+	local issue=$1 targets=$2 stop=$3 out line status=0 reason=読めない
+	local -a values=()
+	read -r -a values <<<"$targets"
+	if ((${#values[@]} > 0)); then
+		out=$("$script_dir/squad-pr-watch" base-only "$issue" "${values[@]}" 2>/dev/null) || status=$?
+		line=$(grep -m1 '^head の取り込み:' <<<"$out" || true)
+		if ((status == 0)); then
+			case $line in
+			'head の取り込み: base の取り込みだけ（'*)
+				BASE_ONLY_LINE=$line
+				return 0
+				;;
+			'head の取り込み: 一致しない（'*'）')
+				reason=${line#head の取り込み: 一致しない（}
+				reason=${reason%）}
+				;;
+			esac
+		fi
+	fi
+	stop_leader "${stop}（head の取り込み: 一致しない（${reason}））"
+}
+
 # マージの依頼の確認の 2〜5（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
 # 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
 merge_checks() {
 	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" pr out line status=0 same repo number watcher
-	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false
+	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false BASE_ONLY_LINE=''
 	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
 
 	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
@@ -1336,11 +1366,17 @@ merge_checks() {
 	MERGE_HEAD=$(jq -er '.headRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$pr") || dfail 'PR の今の head を読めない（headRefOid が 40 桁の SHA でない）'
 	if [[ $(jq -r '.short_path' <<<"$res") == true ]]; then
 		same=$(jq -rn --arg head "$MERGE_HEAD" --arg commit "$(jq -r '.commit' <<<"$res")" '$head | ascii_downcase == ($commit | ascii_downcase)')
-		[[ $same == true ]] || stop_leader "PR の今の head（${MERGE_HEAD}）が組の確認するコミット（$(jq -r '.commit' <<<"$res")）と違う。今の head でレビューと E2E を頼み直す"
+		if [[ $same != true ]]; then
+			base_only_check "$issue" "$(jq -r '.commit' <<<"$res")" \
+				"PR の今の head（${MERGE_HEAD}）が組の確認するコミット（$(jq -r '.commit' <<<"$res")）と違う。今の head でレビューと E2E を頼み直す"
+		fi
 	elif jq -e '.roles["claude-principal"] or .roles["codex-principal"]' <<<"$roster" >/dev/null; then
 		same=$(jq -rn --arg head "$MERGE_HEAD" --argjson confirmed "$(jq -c '.confirmed' <<<"$res")" \
 			'($confirmed | length) > 0 and all($confirmed[]; . as $token | ($head | ascii_downcase) | startswith($token | ascii_downcase))')
-		[[ $same == true ]] || stop_leader "PR の今の head（${MERGE_HEAD}）が最終レビューの確認したコミット（$(jq -r '.confirmed | join("、")' <<<"$res")）と違う。今の head で最終レビューを頼み直す"
+		if [[ $same != true ]]; then
+			base_only_check "$issue" "$(jq -r '.confirmed | join(" ")' <<<"$res")" \
+				"PR の今の head（${MERGE_HEAD}）が最終レビューの確認したコミット（$(jq -r '.confirmed | join("、")' <<<"$res")）と違う。今の head で最終レビューを頼み直す"
+		fi
 	fi
 
 	# 3: コンフリクト。CONFLICTING は止まり、行が出ないときは未確認にする。
@@ -1448,6 +1484,7 @@ write_merge_body() {
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
 		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短い道）\n'
+		[[ -z ${BASE_ONLY_LINE:-} ]] || printf '%s\n' "$BASE_ONLY_LINE"
 		printf '%s\n' "$CONF_LINE"
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
 		depth_line "$marked" "$note" "$(jq -r .findings_count <<<"$res")" "$(jq -r .pre_total <<<"$res")"
