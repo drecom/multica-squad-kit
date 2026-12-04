@@ -936,17 +936,12 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer は 12KB 以内に収める。
-for role in security-reviewer; do
+# security-reviewer と設計の役は 12KB 以内に収める。
+for role in security-reviewer designer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
 	done
-done
-# 設計の役だけ 14336 にする。設計を PR の本文の `## 設計` に書く決まり（節の順の参照、設計の版の行、戻し方）を指示に置くため、測った最大 13116 に余裕を見た。
-for dir in "$test_dir/"*/; do
-	[[ -f $dir/designer ]] || continue
-	[[ $(wc -c <"$dir/designer") -le 14336 ]]
 done
 # 最上位の役だけ 16384 にする。診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。ほかの役は 12288 のまま。
 for role in claude-principal codex-principal; do
@@ -1871,7 +1866,7 @@ for design_file in "${design_files[@]}"; do
 done
 grep -qF -- '## 設計' "$root/common/agents/designer.md"
 grep -qF -- '設計の版:' "$root/common/agents/designer.md"
-grep -qF -- 'squad-pr-watch design-version' "$root/common/agents/designer.md"
+grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
 grep -qF -- "sed -n '/^## 設計\$/,\$p'" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
