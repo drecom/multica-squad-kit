@@ -3,10 +3,16 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/common/monitor/squad-cli-lib"
 
-# 文書直下の葉を確認する。見張りの判定への接続は別のフェーズで行う。
+# 文書直下の葉と、引用・項目・脚注の入れ物を確認する。見張りの判定への接続は別のフェーズで行う。
 python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$(cat <<'PY'
 def check(label, body, expected):
     actual = leaf_line_kinds(split_comment_lines(body))
+    if actual != expected:
+        raise AssertionError(f"{label}: {actual!r} != {expected!r}\n本文: {body!r}")
+
+
+def check_blocks(label, body, expected, footnote=False):
+    actual = block_line_kinds(split_comment_lines(body), footnote)
     if actual != expected:
         raise AssertionError(f"{label}: {actual!r} != {expected!r}\n本文: {body!r}")
 
@@ -72,5 +78,86 @@ check("題が行末まで閉じないときはリンク先で終わる", f'[a]: 
 check("参照の定義は段落を遮らない", f"文\n[a]: /u\n{marker}", ["paragraph"] * 3)
 check("題の行に続く余分な文字", f'[a]: /u "題" 残り\n{marker}', ["paragraph"] * 2)
 print("PASS count: 段落先頭の参照の定義を、リンク先と題の行まで区別する")
+quote, item, note = "引用", "項目", "脚注"
+para = (None, "paragraph")
+blank = (None, "blank")
+check_blocks("怠惰な続きは項目と引用の中", f"- a\n{marker}\n\n> a\n{marker}", [
+    (item, "paragraph"), (item, "paragraph"), blank, (quote, "paragraph"), (quote, "paragraph"),
+])
+check_blocks("空行で入れ物が閉じる", f"- a\n\n{marker}\n\n> a\n\n{marker}", [
+    (item, "paragraph"), blank, para, blank, (quote, "paragraph"), blank, para,
+])
+check_blocks("入れ子の項目は空行のあとの列 0 で閉じる", f"- a\n  - b\n\n{marker}", [
+    (item, "paragraph"), (item, "paragraph"), blank, para,
+])
+check_blocks("入れ子の項目の怠惰な続き", f"- a\n  - b\n{marker}\n\n{marker}", [
+    (item, "paragraph"), (item, "paragraph"), (item, "paragraph"), blank, para,
+])
+check_blocks("入れ物の外の列 0 の行は数える", f"> a\n\n{marker}\n- a\n\n{marker}", [
+    (quote, "paragraph"), blank, para, (item, "paragraph"), blank, para,
+])
+check_blocks("引用の中の項目と、項目の中の引用", f"> - a\n> {marker}\n{marker}\n\n- > a\n{marker}\n\n{marker}", [
+    (quote, "paragraph"), (quote, "paragraph"), (quote, "paragraph"), blank,
+    (item, "paragraph"), (item, "paragraph"), blank, para,
+])
+check_blocks("引用の中の setext は引用の理由、引用の外の下線は区切り線", f"> a\n> ---\n{marker}\n\n> a\n---\n{marker}", [
+    (quote, "setext"), (quote, "setext_underline"), para, blank, (quote, "paragraph"), (None, "thematic_break"), para,
+])
+check_blocks("空の項目と空行", f"-\n\n{marker}\n\n-\n  {marker}\n\n{marker}", [
+    blank, blank, para, blank, blank, (item, "paragraph"), blank, para,
+])
+check_blocks("項目の中の字下げのコードのあとの列 0 は外の行", f"- a\n\n      {marker}\n{marker}", [
+    (item, "paragraph"), blank, (item, "indented_code"), para,
+])
+print("PASS count: 引用と項目、怠惰な続き、入れ子、空行での閉じ方")
+
+check_blocks("引用の中の囲みは外の行で閉じ、閉じない理由を残す", f"> ```\n{marker}\n\n> ```\n> {marker}\n> ```\n{marker}", [
+    (quote, "unclosed_fence"), para, blank, (quote, "fence"), (quote, "fence"), (quote, "fence"), para,
+])
+check_blocks("項目の中の囲みは空行をまたぎ、字下げで続く", f"- ```\n  {marker}\n\n  x\n  ```\n{marker}", [
+    (item, "fence"), (item, "fence"), (item, "fence"), (item, "fence"), (item, "fence"), para,
+])
+check_blocks("引用の中の HTML は引用の空行で閉じる", f"> <div>\n> {marker}\n>\n> {marker}\n{marker}", [
+    (quote, "html"), (quote, "html"), blank, (quote, "paragraph"), (quote, "paragraph"),
+])
+check_blocks("引用の中の参照の定義", f"> [a]: /u\n> {marker}", [(quote, "reference"), (quote, "paragraph")])
+check_blocks("項目の中の区切り線のあとは外の行", f"- a\n  ***\n{marker}", [
+    (item, "paragraph"), (item, "thematic_break"), para,
+])
+print("PASS count: 入れ物の中の囲み、HTML、参照の定義、区切り線")
+
+check_blocks("段落を遮る項目は、空でなく 1 から始まるものだけ", f"文\n2. a\n-\n1. a\n{marker}", [
+    (None, "setext"), (None, "setext"), (None, "setext_underline"), (item, "paragraph"), (item, "paragraph"),
+])
+check_blocks("引用の怠惰な続きは字下げが 4 以上でも段落", f"> a\n    {marker}\n{marker}", [
+    (quote, "paragraph"), (quote, "paragraph"), (quote, "paragraph"),
+])
+check_blocks("タブの後ろの字下げ", f">\ta\n>\t\t{marker}\n\t{marker}", [
+    (quote, "paragraph"), (quote, "paragraph"), (quote, "paragraph"),
+])
+check_blocks("記号だけの引用の行は空行", f">\n>\n{marker}", [blank, blank, para])
+print("PASS count: 項目の開始が段落を遮る条件、字下げとタブ")
+
+check_blocks("脚注を読まないときは参照の定義と段落", f"[^1]: a\n{marker}\n\n{marker}", [
+    (None, "reference"), para, blank, para,
+])
+check_blocks("脚注を読むと怠惰な続きまで脚注の中", f"[^1]: a\n{marker}\n\n{marker}", [
+    (note, "paragraph"), (note, "paragraph"), blank, para,
+], footnote=True)
+check_blocks("脚注の続きは 4 桁の字下げ", f"[^1]: a\n\n    b\n{marker}\n\n{marker}", [
+    (note, "paragraph"), blank, (note, "paragraph"), (note, "paragraph"), blank, para,
+], footnote=True)
+check_blocks("脚注の中の項目の理由は外の脚注", f"[^1]: - a\n{marker}\n\n{marker}", [
+    (note, "paragraph"), (note, "paragraph"), blank, para,
+], footnote=True)
+check_blocks("段落を遮る脚注", f"文\n[^1]: a\n\n{marker}", [para, (note, "paragraph"), blank, para], footnote=True)
+print("PASS count: 脚注を読むときと読まないとき")
+
+check("葉だけの射影は入れ物を問わない", f"> a\n- b\n\n{marker}", ["paragraph", "paragraph", "blank", "paragraph"])
+for footnote in (False, True):
+    for body in ["", "\n", ">", "-", "> > >", "- - -\n  - -", "[^a]:", "[^a]: > - ```\n", "```\n> a", ">\x00 a\x00"]:
+        kinds = block_line_kinds(split_comment_lines(body), footnote)
+        assert len(kinds) == len(split_comment_lines(body)), body
+print("PASS count: どんな本文でも例外を出さず、行ごとに種類を返す")
 PY
 )"

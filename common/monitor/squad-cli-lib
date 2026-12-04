@@ -2348,7 +2348,7 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
-# コメントの行と文書直下の葉（CommonMark 0.31.2 の付録 A）。
+# コメントの行と、入れ物（引用・項目・脚注）と葉のブロック（CommonMark 0.31.2 の付録 A）。
 read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
 import re
 import string
@@ -2533,81 +2533,249 @@ def reference_line_count(lines, start, end):
     return text.count("\n", 0, offset)
 
 
-def leaf_line_kinds(raw_lines):
-    """文書直下の葉を読み、元の行ごとの種類を返す。位置は split_comment_lines と同じ。"""
-    lines = [line.replace("\x00", "\ufffd") for line in raw_lines]
-    kinds = ["blank"] * len(lines)
-    paragraph = None
+CONTAINER_REASONS = {"quote": "引用", "item": "項目", "footnote": "脚注"}
+ITEM_MARKER = re.compile(r"([-+*]|([0-9]{1,9})[.)])(?= |\Z)")
+FOOTNOTE_START = re.compile(r"\[\^[^\s\]]+\]:")
+FOOTNOTE_WIDTH = 4
 
-    def close_paragraph(end, setext=False):
-        start = paragraph + reference_line_count(lines, paragraph, end)
-        kinds[paragraph:start] = ["reference"] * (start - paragraph)
-        kinds[start:end] = ["setext" if setext else "paragraph"] * (end - start)
-        return start < end
 
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        if BLANK_LINE.fullmatch(line):
-            if paragraph is not None:
-                close_paragraph(index)
-                paragraph = None
-            index += 1
-            continue
-
-        indented = indent_of(line) >= 4
-        text = line.lstrip(" \t")
-        if paragraph is not None and not indented and SETEXT_UNDERLINE.fullmatch(text):
-            has_text = close_paragraph(index, setext=True)
-            paragraph = None
-            if has_text:
-                kinds[index] = "setext_underline"
-                index += 1
-                continue
-
-        end = index + 1
-        fence = fence_open(line) if not indented else None
-        html_end = html_block_end_marker(text, paragraph is not None) if not indented else None
-        if fence:
-            while end < len(lines) and not fence_closes(lines[end], fence):
-                end += 1
-            kind = "unclosed_fence" if end == len(lines) else "fence"
-            end = min(end + 1, len(lines))
-        elif html_end is not None:
-            if html_end is BLANK_LINE:
-                while end < len(lines) and not BLANK_LINE.fullmatch(lines[end]):
-                    end += 1
-            else:
-                while end < len(lines) and not html_end.search(lines[end - 1]):
-                    end += 1
-            kind = "html"
-        elif not indented and ATX_HEADING.match(text):
-            kind = "atx"
-        elif not indented and THEMATIC_BREAK.fullmatch(text):
-            kind = "thematic_break"
-        elif indented and paragraph is None:
-            kind = "indented_code"
-            scan = end
-            while scan < len(lines):
-                if not BLANK_LINE.fullmatch(lines[scan]):
-                    if indent_of(lines[scan]) < 4:
-                        break
-                    end = scan + 1
-                scan += 1
+def expand_tabs(line):
+    """タブを 4 の倍数の列までの空白にする。入れ物の記号のあとのタブも、CommonMark と同じ列に揃う。"""
+    if "\t" not in line:
+        return line
+    out = []
+    column = 0
+    for char in line:
+        if char == "\t":
+            width = 4 - column % 4
+            out.append(" " * width)
+            column += width
         else:
-            if paragraph is None:
-                paragraph = index
-            index += 1
-            continue
+            out.append(char)
+            column += 1
+    return "".join(out)
 
-        if paragraph is not None:
-            close_paragraph(index)
-            paragraph = None
-        kinds[index:end] = [kind] * (end - index)
-        index = end
-    if paragraph is not None:
-        close_paragraph(len(lines))
-    return kinds
+
+def skip_spaces(line, pos):
+    while pos < len(line) and line[pos] == " ":
+        pos += 1
+    return pos
+
+
+class BlockParser:
+    """付録 A の開いたブロックを 1 行ずつ合わせ、元の行ごとに (最も外の入れ物の理由か None, 葉の種類) を返す。"""
+
+    def __init__(self, raw_lines, footnote):
+        self.lines = [expand_tabs(line.replace("\x00", "�")) for line in raw_lines]
+        self.footnote = footnote
+        self.kinds = ["blank"] * len(self.lines)
+        self.outers = [None] * len(self.lines)
+        self.content = [""] * len(self.lines)
+        self.stack = []
+        self.tip = None
+
+    def outer(self):
+        return CONTAINER_REASONS[self.stack[0]["t"]] if self.stack else None
+
+    def finish_tip(self, setext=False):
+        tip, self.tip = self.tip, None
+        if tip is None:
+            return
+        if tip["t"] == "para":
+            start, end = tip["start"], tip["end"]
+            text = start + reference_line_count(self.content, start, end)
+            self.kinds[start:text] = ["reference"] * (text - start)
+            self.kinds[text:end] = ["setext" if setext else "paragraph"] * (end - text)
+        elif tip["t"] == "fence":
+            for index in tip["lines"]:
+                self.kinds[index] = "fence" if tip["closed"] else "unclosed_fence"
+
+    def close_unmatched(self, matched):
+        if len(self.stack) > matched:
+            self.finish_tip()
+            del self.stack[matched:]
+
+    def detect(self, line, at, container_para, para_open):
+        """at から始まる新しいブロックの開始を返す。なければ None（CommonMark 4.1 から 5.2 の開始の条件）。"""
+        if at - self.pos >= 4:
+            return None if para_open else ("code",)
+        char = line[at]
+        if char == ">":
+            return ("quote",)
+        if char == "#" and ATX_HEADING.match(line, at):
+            return ("atx",)
+        if char in "`~":
+            fence = fence_open(line[at:])
+            if fence:
+                return ("fence", fence)
+        if char == "<":
+            end = html_block_end_marker(line[at:], para_open)
+            if end is not None:
+                return ("html", end)
+        if container_para and char in "=-" and SETEXT_UNDERLINE.fullmatch(line, at):
+            return ("setext",)
+        if char in "-*_" and THEMATIC_BREAK.fullmatch(line, at):
+            return ("thematic_break",)
+        item = ITEM_MARKER.match(line, at) if char in "-+*0123456789" else None
+        if item:
+            empty = skip_spaces(line, item.end()) >= len(line)
+            if not container_para or not (empty or (item[2] and int(item[2]) != 1)):
+                return ("item", item)
+        if self.footnote and char == "[":
+            note = FOOTNOTE_START.match(line, at)
+            if note:
+                return ("footnote", note)
+        return None
+
+    def match_containers(self, line):
+        """開いている入れ物の記号を外から順に合わせ、合わせた数と次の位置を返す。"""
+        pos = matched = 0
+        for container in self.stack:
+            at = skip_spaces(line, pos)
+            if container["t"] == "quote":
+                if at - pos > 3 or at >= len(line) or line[at] != ">":
+                    break
+                pos = at + 1
+                if line.startswith(" ", pos):
+                    pos += 1
+            elif at >= len(line):
+                if not container["child"]:
+                    break
+            elif at - pos >= container["width"]:
+                pos += container["width"]
+            else:
+                break
+            matched += 1
+        return matched, pos
+
+    def open_container(self, line, at, start):
+        """項目か脚注の記号を読み、入れ物を足して記号の後ろの位置を返す。"""
+        found = start[1]
+        after = found.end()
+        spaces = skip_spaces(line, after) - after
+        if after + spaces >= len(line):
+            consumed = 0
+        else:
+            consumed = spaces if spaces < 5 else 1
+        if start[0] == "item":
+            width = at - self.pos + (after - at) + max(consumed, 1)
+            self.stack.append({"t": "item", "width": width, "child": False})
+        else:
+            self.stack.append({"t": "footnote", "width": FOOTNOTE_WIDTH, "child": False})
+        return after + consumed
+
+    def line(self, index, line):
+        """1 行を読み、入れ物の記号を除いた後の位置を返す。"""
+        matched, pos = self.match_containers(line)
+        self.pos = pos
+        all_matched = matched == len(self.stack)
+        at = skip_spaces(line, pos)
+        blank = at >= len(line)
+        tip = self.tip
+        if tip is not None and all_matched:
+            if tip["t"] == "fence":
+                tip["lines"].append(index)
+                if fence_closes(line[pos:], tip["mark"]):
+                    tip["closed"] = True
+                    self.finish_tip()
+                return pos
+            if tip["t"] == "html":
+                if not (blank and tip["end"] is BLANK_LINE):
+                    self.kinds[index] = "html"
+                    if tip["end"] is not BLANK_LINE and tip["end"].search(line, pos):
+                        self.tip = None
+                    return pos
+                self.tip = None
+            elif tip["t"] == "code":
+                if blank:
+                    tip["pending"].append(index)
+                    return pos
+                if at - pos >= 4:
+                    for number in tip["pending"] + [index]:
+                        self.kinds[number] = "indented_code"
+                    tip["pending"] = []
+                    return pos
+                self.tip = None
+            elif blank:
+                self.finish_tip()
+        if blank:
+            self.close_unmatched(matched)
+            return pos
+
+        tip = self.tip
+        para_open = tip is not None and tip["t"] == "para"
+        container_para = para_open and all_matched
+        while at < len(line):
+            start = self.detect(line, at, container_para, para_open)
+            if start is not None and start[0] == "setext":
+                text = tip["start"] + reference_line_count(self.content, tip["start"], index)
+                if text == index:
+                    self.finish_tip()
+                    tip, para_open, container_para = None, False, False
+                    continue
+                self.finish_tip(setext=True)
+                self.kinds[index] = "setext_underline"
+                return pos
+            if start is None:
+                break
+            self.close_unmatched(matched)
+            for container in self.stack:
+                container["child"] = True
+            self.finish_tip()
+            tip, para_open, container_para = None, False, False
+            kind = start[0]
+            if kind == "quote":
+                self.stack.append({"t": "quote", "child": False})
+                pos = at + 1
+                if line.startswith(" ", pos):
+                    pos += 1
+            elif kind in ("item", "footnote"):
+                pos = self.open_container(line, at, start)
+            else:
+                if kind == "fence":
+                    self.tip = {"t": "fence", "mark": start[1], "lines": [index], "closed": False}
+                elif kind == "html":
+                    self.kinds[index] = "html"
+                    if start[1] is BLANK_LINE or not start[1].search(line, at):
+                        self.tip = {"t": "html", "end": start[1]}
+                elif kind == "code":
+                    self.kinds[index] = "indented_code"
+                    self.tip = {"t": "code", "pending": []}
+                else:
+                    self.kinds[index] = kind
+                return at
+            matched = len(self.stack)
+            self.pos = pos
+            at = skip_spaces(line, pos)
+        if at >= len(line):
+            return pos
+        if para_open:
+            tip["end"] = index + 1
+        else:
+            self.close_unmatched(matched)
+            self.tip = {"t": "para", "start": index, "end": index + 1}
+        return pos
+
+    def run(self):
+        for index, line in enumerate(self.lines):
+            pos = self.line(index, line)
+            self.content[index] = line[pos:]
+            self.outers[index] = self.outer()
+            if skip_spaces(line, pos) < len(line):
+                for container in self.stack:
+                    container["child"] = True
+        self.finish_tip()
+        return [(None if kind == "blank" else outer, kind) for outer, kind in zip(self.outers, self.kinds)]
+
+
+def block_line_kinds(raw_lines, footnote=False):
+    """元の行ごとに (最も外の入れ物の理由か None, 葉の種類) を返す。位置は split_comment_lines と同じ。"""
+    return BlockParser(raw_lines, footnote).run()
+
+
+def leaf_line_kinds(raw_lines, footnote=False):
+    """入れ物を問わず、元の行ごとの葉の種類を返す。"""
+    return [kind for _, kind in block_line_kinds(raw_lines, footnote)]
 SQUADCLICOMMENTLEAFPY
 
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
