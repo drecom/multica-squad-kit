@@ -234,17 +234,19 @@ Dependabot の PR は、取り込まない。週次の確認の `squad-dependabo
 
 | ファイル | 変えること |
 | --- | --- |
-| `common/monitor/squad-cli-lib` | 読む契約を 4 つ足す（PR の状態・作者・head・base の先端・`mergeStateStatus`・`mergeable`／PR のコミットと親の一覧／PR のコミットの総数／3 点の比較の差分の文字）。総数は一覧が 250 件に達したときだけ読み、応答の検証は差分の文字も受け、正規化とバイナリの判定は共有の関数にする |
+| `common/monitor/squad-cli-lib` | 読む契約を 4 つ足す（PR の状態・作者・head・base の先端・`mergeStateStatus`・`mergeable`／PR のコミットと親の一覧／PR のコミットの総数／3 点の比較の差分の文字）。タスクの契約に `metadata.ci_wait_expect` を足し、総数は一覧が 250 件のときだけ読み、検証は差分の文字も受け、正規化とバイナリの判定は共有の関数にする |
 | `common/monitor/squad-dependabot-merge` | 差分の正規化を共有の関数に置き換え、出すハッシュは変えない。正規化とバイナリの判定の理由のコメントは、共有の関数へ移す |
 | `tests/squad-cli-lib-contract.py` | 足す 4 つの契約を検証する |
 | `tests/fixtures/cli/` | PR の状態と、PR のコミットと親と、PR のコミットの総数の契約の見本を足し、`GH-CAPTURE.json` に採取元と範囲を足す |
 | `tests/capture-cli-fixtures.py` | 見本を JSON で採らない契約（3 点の比較の差分の文字）を、採取から外せるようにする |
+| `tests/pr-watch-fixture.py` | `ci_wait_expect` を、ほかの CI の待ちの鍵と同じく、導入前の見本にない鍵として分ける |
+| `tests/pr-watch-ci-wait-lib.sh` | 待ちを離れたことの確認で、`ci_wait_expect` が消えたことも見る |
 | `tests/test-weights` | 足すテストの重みを登録する |
 | `common/monitor/squad-pr-watch` | `update-branch` と `base-only` を足す。`ci-wait` に `--expect-checks` と `ci_wait_expect` を足す |
 | `common/monitor/squad-review-next` | マージの前の確認の 2 で `base-only` を流し、4 で `update-branch` を流して head を読み直す。依頼に 2 つの行を足す |
 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 確認の順に 4 を足し、head の照合の表を `usage-reduction.md` と同じにする。[手で書くマージの依頼](#手で書くマージの依頼)の手順と行を足し、`取り込み: 失敗（コンフリクト）` を `CONFLICTING` と同じに扱う |
 | `docs/usage-reduction.md` | [head の照合の表](usage-reduction.md#head-の照合の表)の軸と列に、base の取り込みだけで変わった head を足す（この PR） |
-| `docs/review-next-step.md` | [マージの依頼](review-next-step.md#マージの依頼)の確認の表と図、[マージを頼むコメント](review-next-step.md#マージを頼むコメント)の行の順に、取り込みを足す。[report の流れ](review-next-step.md#report-の流れ)の時間の見積もりと、[残る危うさ](review-next-step.md#残る危うさ)の時間の文に、取り込みを足す（この PR） |
+| `docs/review-next-step.md` | [マージの依頼](review-next-step.md#マージの依頼)の確認の表と図、[マージの前の CI](review-next-step.md#マージの前の-ci) と [CI の待ちの規則で起きたとき](review-next-step.md#ci-の待ちの規則で起きたとき)の段落、[マージを頼むコメント](review-next-step.md#マージを頼むコメント)の行の順に、取り込みを足す。[report の流れ](review-next-step.md#report-の流れ)の時間の見積もりと、[残る危うさ](review-next-step.md#残る危うさ)の時間の文に、取り込みを足す（この PR） |
 | `docs/principal-review.md` | `ci-wait` の行の表と判定の決まりに、[取り込んだ直後の CI](#取り込んだ直後の-ci) の行を足す（この PR） |
 | `docs/README.md` | この文書の 1 行を足す（この PR） |
 | `MANIFEST` | 作り直す |
