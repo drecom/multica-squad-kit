@@ -335,11 +335,13 @@ ux-reviewer に頼むかは、リーダーが設計の差分を読んで決め�
 | `common/agents/designer.md` | 「出す前の確認」と「まとめた設計への指摘を受けたとき」の節を足す |
 | `common/agents/claude-fixer.md`、`common/agents/codex-fixer.md` | ⚠️ の設計への指摘はコードで直さない文を足す |
 | `common/agents/orchestrator.md` | 設計の見直しに頼む役の説明が、ひな形の中にあれば合わせる |
-| `common/skills/squad-handoff/references/leader-principal-design.md` | 「設計の見直し」と「設計の役がない構成の設計の見直し」を、[頼む役と依頼の形](#頼む役と依頼の形)と[画面や文言の判断](#画面や文言の判断)のとおりに直す。security-reviewer を共通 2 のタスクに限る文は、設計と PR の見直しだけに当てる |
+| `common/skills/squad-handoff/references/leader-principal-design.md` | 「設計の見直し」と「設計の役がない構成の設計の見直し」を、[頼む役と依頼の形](#頼む役と依頼の形)と[画面や文言の判断](#画面や文言の判断)のとおりに直す。security-reviewer を共通 2 のタスクに限る文は、設計と PR の見直しだけに当て、最終レビューの `設計への指摘: あり` の表の行と段落を ❌ に限り、⚠️ はまとめを指す |
+| `common/skills/squad-handoff/references/leader-principal-pick.md` | 最終レビューの回でリーダーが起きるときを、⚠️ 以外の `設計への指摘: あり` と、マージの前のまとめで止まったときにする |
 | `common/skills/squad-handoff/references/leader-principal.md` | 「重要のマークの記録」の、`共通 2` がない記録では security-reviewer に頼まない文を、設計と PR の見直しだけに当てる。重要のタスクの設計の見直しには、記録の基準によらず頼むと書く |
 | `common/skills/squad-handoff/references/leader-principal-final.md` | 「security-reviewer への依頼」と「2 つの役の結果の扱い」を、設計の見直しについて[結果の扱い](#結果の扱い)の形にする。最終レビューの `設計への指摘: あり` を ❌ に限る |
 | `common/skills/squad-handoff/references/leader-request.md` | 設計の役がない構成の設計の見直しで、共通 2 のときだけ security-reviewer に頼むと読める文を、`leader-principal-design.md` の重要のタスクの設計の見直しの役に従う文にする |
-| `common/skills/squad-handoff/references/leader-review-stuck.md` | 止まる理由の表の `設計への指摘: あり` の行を ❌ に限り、⚠️ のまとめの行を足す。[リーダーが回す依頼](#リーダーが回す依頼)と[設計の役の返し方](#設計の役の返し方)の扱いを書く |
+| `common/skills/squad-handoff/references/leader-review-stuck.md` | 止まる理由の表の `設計への指摘: あり` の行を ⚠️ 以外に限り、⚠️ のまとめの行を足す。扱いは、表の行から `leader-design-diff.md` の節を指す |
+| `common/skills/squad-handoff/references/leader-design-diff.md` | [リーダーが回す依頼](#リーダーが回す依頼)と[設計の役の返し方](#設計の役の返し方)の節を足す。止まる理由の表に置くと、場面の大きさの上限を超えるため |
 | `common/monitor/squad-review-next` | [decide の読み分け](#decide-の読み分け)と[マージの依頼の前のまとめ](#マージの依頼の前のまとめ)のとおりに直す。止めないのは ⚠️ の `あり` だけで、✅ など ⚠️ 以外のマークの `あり` は今のとおり止める |
 | `tests/` の関係するテスト | 下の[テスト](#テスト)のとおり足す |
 | `tests/leader-eval/scenes/add-28`、`add-29`、`add-30` の `scene.md` と `cli.json` | 最終レビューが ⚠️ で `あり` の場面の止まる理由を、マージの前のまとめの理由にそろえる。リーダーが置く `依頼` と `済み` の行も、[リーダーが回す依頼](#リーダーが回す依頼)のとおりにする |
