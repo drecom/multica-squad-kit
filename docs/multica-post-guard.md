@@ -140,6 +140,7 @@ multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つ�
 | `tests/multica-guard-test.sh` | 新しいテスト。[テスト](#テスト)のとおり |
 | `tests/test-weights`・`docs/ci-scope-list.tsv` | 新しいテストの行 |
 | セットアップが置くファイルを並べるテスト（`tests/host-test.sh` など） | `bin/multica` を、`guard/` のスクリプトと同じく確認する。[テスト](#テスト)のとおり |
+| `tests/guard-check-test.sh` | 役のシェルの `multica` がガードに解決しないと、ガードの確認で止まるケースを足す |
 | `common/monitor/squad-review-wait` | `report` の道で、役のファイルを先に調べる。[行の番号](#行の番号)のとおり |
 | `tests/squad-review-wait-report-failure-test.sh` | `report` の道の行の番号のケースを足す。[テスト](#テスト)のとおり |
 | `common/skills/squad-handoff/SKILL.md` | [文書と指示の変更](#文書と指示の変更)のとおり |
