@@ -68,6 +68,30 @@ body "${head}${noindex}"
 [[ $(version) == "$with_next" ]] || { echo 'FAIL 本文の終わりまで取る設計の版が違う' >&2; exit 1; }
 echo 'PASS design-version: 変更の一覧がなければ次の見出しか本文の終わりまでを取る'
 
+# コードの囲みの中の `## ` や `### 変更の一覧` は節の境界にしない。設計の版は囲みの外の設計だけで決まる。
+fence='```'
+example="${fence}markdown"$'\n## 注意\n\n### 変更の一覧\n\n## 設計\n\n例の中身。\n'"${fence}"$'\n'
+fenced_section=$'## 設計\n\n### 決めたこと\n\n前半。\n\n'"${example}"$'\n例より後ろの設計。\n\n### 変更の一覧\n\n| a | b |\n'
+body "${head}${fenced_section}"
+fenced=$(version)
+body "${head}${fenced_section/例より後ろの設計。/例より後ろの設計を変えた。}"
+[[ $(version) != "$fenced" ]] || { echo 'FAIL 囲みの中の見出しより後ろの設計を変えても設計の版が同じ' >&2; exit 1; }
+# 囲みの中の見出しを変えても、囲みの外の設計の一部なので設計の版は変わる。境界で切れていれば、前半の変更だけが設計の版に出る。
+body "${head}${fenced_section/前半。/前半を変えた。}"
+[[ $(version) != "$fenced" ]] || { echo 'FAIL 前半を変えても設計の版が同じ' >&2; exit 1; }
+# 囲みの外の次の ## 見出しより後ろは設計の版に入らない。
+body "${head}${fenced_section}"$'\n## 注意\n\n別の節。\n'
+[[ $(version) == "$fenced" ]] || { echo 'FAIL 囲みの外の次の見出しより後ろで設計の版が変わった' >&2; exit 1; }
+# 囲みの中にだけ `## 設計` があり、外にないときは、節がないものとして 1 で終わる。
+body "${head}${example}"
+status=0
+out=$(version) || status=$?
+[[ $status == 1 && $out == '設計の版: 読めない（本文に ## 設計 の行がない'* ]] || { echo "FAIL 囲みの中だけの ## 設計: $status $out" >&2; exit 1; }
+# 囲みの中に `## 設計` を置いた例のあとに本物の `## 設計` がある本文は、本物の節から設計の版を決める。
+body "${head}${example}"$'\n'"${section}"
+[[ $(version) == "$first" ]] || { echo 'FAIL 囲みの中の ## 設計 の例が、本物の節の設計の版を変えた' >&2; exit 1; }
+echo 'PASS design-version: コードの囲みの中の見出しは節の境界にしない'
+
 # 読めないときは、理由を添えた 1 行を標準出力に出して 1 で終わる。
 expect_unreadable() {
 	local reason=$1 out status=0

@@ -1112,11 +1112,30 @@ import json
 import sys
 
 lines = [x.rstrip() for x in json.load(sys.stdin)["body"].replace("\r\n", "\n").split("\n")]
-if "## 設計" not in lines:
+# 見出しは、コードの囲み（``` か ~~~）の外にある行だけを数える。
+fence = ""
+outside = []
+for line in lines:
+    stripped = line.lstrip(" ")
+    if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+        mark = stripped[:3]
+        run = len(stripped) - len(stripped.lstrip(mark[0]))
+        if not fence:
+            fence = mark[0] * run
+            outside.append(False)
+            continue
+        if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+            fence = ""
+            outside.append(False)
+            continue
+    outside.append(not fence)
+start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
+if start is None:
     sys.exit(3)
 section = []
-for line in lines[lines.index("## 設計"):]:
-    if section and (line == "### 変更の一覧" or line.startswith("## ")):
+for i in range(start, len(lines)):
+    line = lines[i]
+    if section and outside[i] and (line == "### 変更の一覧" or line.startswith("## ")):
         break
     section.append(line)
 while section and section[-1] == "":

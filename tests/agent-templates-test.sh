@@ -936,21 +936,21 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer と設計の役は 12KB 以内に収める。
-for role in security-reviewer designer; do
+# security-reviewer は 12KB 以内に収める。
+for role in security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
 	done
 done
-# 最上位の役だけ 16384 にする。診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。ほかの役は 12288 のまま。
-for role in claude-principal codex-principal; do
+# 最上位の役と設計の役は 16384 にする。最上位の役は診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。設計の役は出す前の確認の節（前提・規則の当たる範囲・食い違いの照合と前提の表）を指示に置くため、測った最大 13798 に余裕を見た。ほかの役は 12288 のまま。
+for role in claude-principal codex-principal designer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 16384 ]]
 	done
 done
-echo 'PASS templates: security-reviewer と設計の役は 12KB 以内、最上位の役は 16KB 以内に収まる'
+echo 'PASS templates: security-reviewer は 12KB 以内、最上位の役と設計の役は 16KB 以内に収まる'
 
 # 区切りの行: Claude の実装・修正の役はすべての構成で、設計の役は Claude の構成で持ち、Codex の実装・修正の役は持たない。
 cut_ref='references/run-cut.md'
@@ -1484,6 +1484,44 @@ assert '`前の回: <レビューと E2E の回のコメントの ID>`' in princ
 PY_RESULT
 echo 'PASS templates: 通常の結果のマーク・記録の並びと最終レビューの前の回の形を保つ'
 
+# 読む側: レビューの 4 役と最上位の 2 役、および review-reply.md が同じ節を参照する。
+# PR の結果を読む人間が、必須の指摘の害と道筋を行ごとに確認する。
+criteria_section=$(awk '/^### 指摘の基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
+grep -qE '^害: <.+>。<.+>$' <<<"$criteria_section"
+grep -qE '^道筋: <.+>$' <<<"$criteria_section"
+grep -qF '[指摘の基準](pr.md#指摘の基準)' "$reply_skill"
+for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
+	grep -qE '`references/pr\.md`.*「指摘の基準」' "$test_dir/all/$role"
+done
+echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
+
+# 設計の役: 出す前に確認する 3 つと、前提の表の列を、役の指示が持つ。
+for scenario in all no-planner; do
+	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/designer")
+	grep -qF '| 前提 |' <<<"$confirm_section"
+	grep -qF '| 規則の当たる範囲 |' <<<"$confirm_section"
+	grep -qF '| 食い違いの照合 |' <<<"$confirm_section"
+	grep -qxF '| 前提 | 確認した方法 | 結果 |' <<<"$confirm_section"
+	grep -qF '`確認していない`' <<<"$confirm_section"
+done
+echo 'PASS templates: 設計の役の指示に、出す前の確認の 3 つと前提の表の列がある'
+
+# 重要のタスクの設計の見直し: コードレビューと UX レビューの役の指示が節を持ち、リーダーの手順が画面や文言の判断の行を行頭の形で持つ。
+for role in code-reviewer ux-reviewer; do
+	grep -qxF '## 設計の見直しを頼まれたとき' "$test_dir/all/$role"
+done
+grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
+echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
+
+# ⚠️ の設計への指摘のまとめ: リーダーの手順が依頼と済みの行を、設計の役の指示と手順が扱いの行を、行頭の形で持つ。decide はこの行を読む。
+for scenario in all no-planner; do
+	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$test_dir/$scenario/designer"
+done
+grep -qxF '設計への指摘のまとめ: 依頼 <件数> 件' "$refs/leader-design-diff.md"
+grep -qxF '設計への指摘のまとめ: 済み <件数> 件' "$refs/leader-design-diff.md"
+grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$refs/leader-design-diff.md"
+echo 'PASS templates: リーダーの手順に設計への指摘のまとめの依頼と済みの行があり、設計の役の指示に設計への指摘の扱いの行がある'
+
 # 検証が未実行の結果の行。共通スキルの節が置き、common/monitor/squad-review-next の decide が読む。役のひな形は写さない。
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
@@ -1867,7 +1905,7 @@ done
 grep -qF -- '## 設計' "$root/common/agents/designer.md"
 grep -qF -- '設計の版:' "$root/common/agents/designer.md"
 grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
-grep -qF -- "sed -n '/^## 設計\$/,\$p'" "$root/common/skills/squad-handoff/references/pr.md"
+grep -qF -- "awk '/^(~~~|[\`][\`][\`])/{f=!f} !f&&/^## 設計\$/{p=1} p'" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
 

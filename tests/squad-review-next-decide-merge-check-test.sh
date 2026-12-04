@@ -108,3 +108,42 @@ run final-1
 expect_failure 'コメントの投稿に失敗した'
 expect_no_calls status-calls
 echo 'PASS review-next-decide: 書けないときはタスクの状態を変えない'
+
+# ---- 設計の版の照合。リーダーが記録した承認した設計の版の行があるタスクだけ、PR の本文の今の設計の版と照合する。
+dv_approved() { add dv-approved orchestrator $'設計を承認しました。\n承認した設計の版: 0123456789ab' ""; }
+reset
+final_ok
+dv_approved
+printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
+run final-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "設計の版が一致しても依頼が書かれない: $(<"$test_dir/out")"
+reset
+final_ok
+dv_approved
+printf '設計の版: ffffffffffff\n' >"$test_dir/dv-out"
+run final-1
+expect_leader '承認した設計の版（0123456789ab）と違う'
+expect_nothing_written
+reset
+final_ok
+dv_approved
+echo 1 >"$test_dir/dv-status"
+run final-1
+expect_leader '設計の版を読めない'
+expect_nothing_written
+reset
+final_ok
+dv_approved
+printf '設計の版: 読めない（本文に ## 設計 の行がない）\n' >"$test_dir/dv-out"
+run final-1
+expect_leader '設計の版を読めない'
+expect_nothing_written
+# 承認した設計の版の行がなければ、照合せず、今までどおり進む。
+reset
+final_ok
+echo 1 >"$test_dir/dv-status"
+run final-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "行がなくても依頼が書かれない: $(<"$test_dir/out")"
+echo 'PASS review-next-decide: 承認した設計の版の行があれば、PR の本文の今の設計の版と照合し、違うか読めなければ書かない。行がなければ照合しない'
