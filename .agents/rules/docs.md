@@ -11,7 +11,7 @@ paths:
 
 ## 正本と読み手
 
-文書の入口と読み手は [README.md の次に読むもの](../../README.md#次に読むもの)を参照します。導入・更新の手順は `manual.md`、拡張の契約は `EXTENSIONS.md`、変更の進め方は `CONTRIBUTING.md`、設計と理由は `docs/` に置きます。
+文書の入口と読み手は [README.md の次に読むもの](../../README.md#次に読むもの)を参照します。導入・更新の手順は `manual.md`、拡張の契約は `EXTENSIONS.md`、変更の進め方は `CONTRIBUTING.md` に置きます。設計と理由は PR の本文の `## 設計` に書き、リポジトリには残しません。
 
 `common/` は配布する役・共通スキルなどの原本で、`skeleton/` は導入先で記入するひな形です。このリポジトリだけの指示はルートの `AGENTS.md` と `.agents/rules/` に置き、配布用ひな形へ混ぜません。ひな形を変えるときは [skeleton/README.md](../../skeleton/README.md)、役の形式を変えるときは [common/agents/FORMAT](../../common/agents/FORMAT) を読みます。
 
