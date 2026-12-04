@@ -936,12 +936,17 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer と設計の役は 12KB 以内に収める。
-for role in security-reviewer designer; do
+# security-reviewer は 12KB 以内に収める。
+for role in security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
 	done
+done
+# 設計の役だけ 14336 にする。設計を PR の本文の `## 設計` に書く決まり（節の順の参照、設計の版の行、戻し方）を指示に置くため、測った最大 13116 に余裕を見た。
+for dir in "$test_dir/"*/; do
+	[[ -f $dir/designer ]] || continue
+	[[ $(wc -c <"$dir/designer") -le 14336 ]]
 done
 # 最上位の役だけ 16384 にする。診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。ほかの役は 12288 のまま。
 for role in claude-principal codex-principal; do
@@ -1827,9 +1832,9 @@ grep -qF -- '指摘の一覧:' <<<"$manual_section"
 grep -qF -- '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの手順に、手で書くマージの依頼の 4 行の名前が行頭の形で 1 回ずつあり、指摘を要約の指摘の一覧から写すと書いてある'
 
-# 設計文書の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（docs/undecided.md の「働いた跡」: kind comment、pattern `マージの前に決めること:`、author_type agent）。
+# 設計の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（docs/undecided.md の「働いた跡」: kind comment、pattern `マージの前に決めること:`、author_type agent）。
 undecided_skill="$root/common/skills/squad-handoff/references/pr.md"
-undecided_heading='### 設計文書の決まっていないこと'
+undecided_heading='### 設計の決まっていないこと'
 [[ $(grep -cxF -- "$undecided_heading" "$undecided_skill") == 1 ]]
 python3 -I - "$undecided_skill" "$undecided_heading" <<'UNDECIDEDPY'
 import re
@@ -1854,4 +1859,19 @@ assert body.count("- マージの前に決めること: <決まっていない�
 for value in ("設計の承認", "マージの前", "マージのあと"):
     assert any(value in line for line in body), value
 UNDECIDEDPY
-echo 'PASS templates: 共通スキルに、設計文書の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+
+# 設計は PR の本文の `## 設計` に書く。設計の役の指示と、共通スキルの設計の置き場所を決める参照に、リポジトリの文書（docs/）を設計の書き先にする語が残らない。
+design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
+for design_file in "${design_files[@]}"; do
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$design_file"; then
+		echo "FAIL ${design_file#"$root"/}: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+done
+grep -qF -- '## 設計' "$root/common/agents/designer.md"
+grep -qF -- '設計の版:' "$root/common/agents/designer.md"
+grep -qF -- 'squad-pr-watch design-version' "$root/common/agents/designer.md"
+grep -qF -- "sed -n '/^## 設計\$/,\$p'" "$root/common/skills/squad-handoff/references/pr.md"
+grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
+echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
