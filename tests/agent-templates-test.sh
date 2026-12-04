@@ -1411,6 +1411,17 @@ assert '`前の回: <レビューと E2E の回のコメントの ID>`' in princ
 PY_RESULT
 echo 'PASS templates: 通常の結果のマーク・記録の並びと最終レビューの前の回の形を保つ'
 
+# 読む側: レビューの 4 役と最上位の 2 役、および review-reply.md が同じ節を参照する。
+# PR の結果を読む人間が、必須の指摘の害と道筋を行ごとに確認する。
+criteria_section=$(awk '/^### 指摘の基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
+grep -qE '^害: <.+>。<.+>$' <<<"$criteria_section"
+grep -qE '^道筋: <.+>$' <<<"$criteria_section"
+grep -qF '[指摘の基準](pr.md#指摘の基準)' "$reply_skill"
+for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
+	grep -qE '`references/pr\.md`.*「指摘の基準」' "$test_dir/all/$role"
+done
+echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
+
 # 検証が未実行の結果の行。共通スキルの節が置き、common/monitor/squad-review-next の decide が読む。役のひな形は写さない。
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
