@@ -8,8 +8,8 @@
 | --- | --- |
 | `CI の見張り役を決められない`・`CI の見張り役を読めない` | [CI の見張り役の復旧](leader-pr-link.md#ci-の見張り役の復旧)に従う |
 | `紐付け:`、CI、`コンフリクト:`、`取り込み:` の行と、`確認の間に head が変わった` | [leader-pr-link.md](leader-pr-link.md)・[leader-pr-ci.md](leader-pr-ci.md)・[leader-pr-merge.md](leader-pr-merge.md) の手順で扱い、確認を 1 から流し直す。`取り込み: 失敗（…）` は「コンフリクトの状態の確認」の 5 に従う。依頼も同じ手順で書く |
-| `設計の見直しの回はリーダーが扱う` | 結果の `設計への指摘:` の行と指摘を読み、[leader-principal-design.md](leader-principal-design.md) と [leader-principal-final.md](leader-principal-final.md) の手順で、設計の役への直しの依頼か、人間への承認の依頼を扱う。設計の役がない構成では、人間への直しの依頼を扱う |
-| `診断の回はリーダーが扱う` | 結果の `診断:` と `直す役:` の行を読み、[leader-principal-diagnose.md](leader-principal-diagnose.md) の「診断」の手順で、修正の役・設計の役への依頼か、人間への報告を扱う。設計の役がない構成では、設計の役への依頼は人間への直しの依頼にする |
+| `設計の見直しの回はリーダーが扱う` | 結果の `設計への指摘:` の行と指摘を読み、[leader-principal-design.md](leader-principal-design.md) と [leader-principal-final.md](leader-principal-final.md) の手順で、設計の役への直しの依頼か、人間への承認の依頼を扱う |
+| `診断の回はリーダーが扱う` | 結果の `診断:` と `直す役:` の行を読み、[leader-principal-diagnose.md](leader-principal-diagnose.md) の「診断」の手順で、修正の役・設計の役への依頼か、人間への報告を扱う |
 | `検証スキルが未記入で未実行` | マークによらず依頼は書かれていない。`references/missing-fill.md` の「リーダーが報告を受けたとき」に従い、記入のタスクを探し直してから役へ頼み直すか、人間を呼ぶ |
 | `修正の依頼が 2 回目から` | 修正は 1 回目だけ自動で頼む。この回の ❌ を読み、[leader-fix-request.md](leader-fix-request.md) の「修正の依頼の前に確認する順」で確認して、今の手順で修正の依頼を書くか、人間を呼ぶ |
 | `設計への指摘: あり（<役の名前>）` | ⚠️ 以外のマークの結果か短い道のタスク。`道: 短い` は [leader-request.md](leader-request.md) の「通常の道へ戻す」に従う。ほかは、コードの修正より先に `leader-design-diff.md` の「リーダーが回す依頼」で回す |

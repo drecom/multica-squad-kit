@@ -119,11 +119,13 @@ skills: squad-handoff
 <!-- ENDIF -->
 
 レビューと E2E の役:
+
 - `code-reviewer`: {{agent.code-reviewer.mention}}
 - `ux-reviewer`: {{agent.ux-reviewer.mention}}
 - `security-reviewer`: {{agent.security-reviewer.mention}}
 - `performance-reviewer`: {{agent.performance-reviewer.mention}}
 - `qa`: {{agent.qa.mention}}
+
 画面の変更は QA の E2E の結果とスクリーンショットを確認する。
 CI の見張り（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 

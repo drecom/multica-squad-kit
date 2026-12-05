@@ -579,12 +579,12 @@ echo 'PASS templates: リーダーの指示と参照が、始めの確認に squ
 
 # 読む側: リーダーが leader-pr-ci.md の手順どおりに、common/monitor/squad-pr-watch の ci-now・conflicts-check と、common/monitor/squad-pr-link の `紐付け:` の判定を読む。
 now_section=$(awk '/^## 紐付いていない PR のその場の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
-for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>]' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
+for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID>' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
 	grep -qF "$phrase" <<<"$now_section"
 done
 ci_section=$(awk '/^## CI$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
 grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
-grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> [<見張り役の ID>]' <<<"$rearm_section"
+grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <見張り役の ID>' <<<"$rearm_section"
 
 # 「マージ待ちの定期確認で起きたとき」は、規則で起きたリーダーが読む場面に合わせ、leader-run-wake.md にある。
 periodic_section=$(awk '/^## マージ待ちの定期確認で起きたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-run-wake.md")
@@ -971,12 +971,6 @@ absent -qF 'leader-principal-final.md' <<<"$merge_step2"
 # 最上位の役の参照は、表を持たず、確認の 2 の表を指す 1 文だけを持つ。
 absent -qE '^\| (通常|短い|[1-5]) \|' "$refs/leader-principal-final.md"
 grep -qF '`leader-pr-merge.md` の「マージの前の確認」の 2 の表のとおりにする' "$refs/leader-principal-final.md"
-# 役がない構成は短い道にしない。道の記録の確認の 5 つ目が、表の 2 の行を指す。
-road_record=$(awk '/^### 道の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
-road_item5=$(grep -E '^5\. ' <<<"$road_record")
-grep -qF '有効なレビューと E2E の役が 1 つ以上ある' <<<"$road_item5"
-grep -qF '表の 2 の行' <<<"$road_item5"
-grep -qF '短い道にしない' <<<"$road_item5"
 # 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 4・5 の行）にする。
 # 通常の道だけの文は、最上位の役を主語にするか、設計の承認し直しの場面（短い道に設計の承認はない）にある。表そのものの行は上で照合した。
 sentence_files=("$refs"/leader-*.md)
@@ -1040,8 +1034,7 @@ grep -qF '1 つでも当たらないか、当たるかを決められなけれ�
 for n in 1 2 3 4; do
 	grep -qE "^$n\. " <<<"$criteria"
 done
-grep -qF '要件を決める役がないときは、リーダーが同じ基準で決める' <<<"$consent"
-echo 'PASS templates: 要件を決める役がないとき、リーダーが 4 つの基準で道を決める'
+echo 'PASS templates: 小さいタスクの基準は 4 つで、1 つでも当たらないか決められなければ通常の道にする'
 
 # 実装の役が `設計の判断: 要る` を返したら、リーダーは `道: 通常` を書いて設計の役へ戻す。
 back=$(awk '/^### 通常の道へ戻す$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
@@ -1160,13 +1153,12 @@ def section(name, start, end=None):
     tail = text.split(start, 1)[1]
     return tail.split(end, 1)[0] if end else tail
 
-# 7 種類のうち、構成や頼み直しで別の節を読むものは、その節も確認する。
+# 6 種類のうち、構成や頼み直しで別の節を読むものは、その節も確認する。
 for name, start, end, count in (
-    ("leader-principal-design", "**要件の見直し**", "**設計の見直し**", 1),
-    ("leader-principal-design", "**設計の見直し**", "**手戻りの見直しと重なるとき**", 2),
+    ("leader-principal-design", "**設計の見直し**", "**手戻りの見直しと重なるとき**", 1),
     ("leader-principal-final", "## security-reviewer への依頼", "## 2 つの役の結果の扱い", 1),
     ("leader-principal-final", "## 見る範囲", None, 1),
-    ("leader-principal-reshow", "## 見せ直し", None, 2),
+    ("leader-principal-reshow", "## 見せ直し", None, 1),
     ("leader-review-request", "## 確認したコミットの照合", "## 手で書く依頼の確認", 1),
     ("leader-principal-pick", "## 返事の待ち方", "## 最上位の役の選び方", 2),
 ):
@@ -1181,7 +1173,7 @@ zip_request = section("leader-review-request", "ZIP では本文を手で書く"
 assert zip_request.index("(#手で書く依頼の確認)") < zip_request.index("squad-review-wait watch")
 
 assert "squad-review-next diagnose" in section("leader-principal-diagnose", "## 診断を頼む")
-combined = section("leader-principal-design", "**手戻りの見直しと重なるとき**", "**設計の役がない構成の設計の直し**")
+combined = section("leader-principal-design", "**手戻りの見直しと重なるとき**", "## 重要のタスクの設計の見直しの役")
 for arg in ("squad-review-next diagnose", "--with-design-review rework", "--with-design-review mark"):
     assert arg in combined, arg
 notice = section("leader-review-reply", "## 返事で起きたとき")
@@ -1326,7 +1318,7 @@ for phrase in '見直しの種類:' '重要のマーク:' '手戻りの見直し
 	grep -qF -- "$phrase" "$refs/leader-principal.md"
 done
 for ref in leader-principal-design leader-principal-final leader-principal-reshow; do
-	grep -qF -- '設計を用意した人:' "$refs/$ref.md"
+	absent -qF -- '設計を用意した人:' "$refs/$ref.md"
 done
 grep -qF '修正の続行の確認:' "$refs/leader-fix-request.md"
 # `見る範囲:` の行は、common/monitor/squad-review-next が最終レビューの依頼に書いて頼み直しのときに読み、最上位の役が読む差分を決める。名前も値の形も 1 行で守る。
@@ -1347,10 +1339,11 @@ for heading in 'security-reviewer への依頼' '2 つの役の結果の扱い';
 	grep -qxF "## $heading" "$refs/leader-principal-final.md"
 done
 grep -qxF '## 見せ直し' "$refs/leader-principal-reshow.md"
-for phrase in '共通 2 の判断: <当たる | 当たらない>。理由: <1 文>' '入力と信頼の表の確認: 頼む' '直したあとの返し先: スクワッド'; do
+for phrase in '共通 2 の判断: <当たる | 当たらない>。理由: <1 文>' '直したあとの返し先: スクワッド'; do
 	grep -qF -- "$phrase" "$refs/leader-principal-final.md"
 done
 grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
+absent -qF -- '入力と信頼の表の確認' "$refs/leader-principal-final.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
 # 作業先を決める指示は、metadata を読む古い言い方に戻さない。
@@ -1542,7 +1535,7 @@ absent -rqE '^(同じ失敗|往復): ' "$root/common"
 absent -rqF -- '同じ失敗: <種類>' "$root/common"
 absent -rqF -- '往復: <役の名前>' "$root/common"
 diag_principal_phrases=(
-	'見直しの種類: <設計の見直し | 設計と PR の見直し | 最終レビュー | 要件の見直し | 診断>'
+	'見直しの種類: <設計の見直し | 設計と PR の見直し | 最終レビュー | 診断>'
 	'`次の依頼を決められません: 診断の回はリーダーが扱う`'
 )
 for phrase in "${diag_principal_phrases[@]}"; do
@@ -1757,11 +1750,11 @@ done
 stop_section=$(awk '/^## 実行を止める$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-run-stop.md")
 grep -qF 'gh pr view <正規形> --json headRefOid,headRefName' <<<"$stop_section"
 absent -qF 'gh pr view <PR の URL>' <<<"$stop_section"
-# 読む側: common/monitor/squad-usage-wait が、工程の引数 implement を読む。leader-principal-design.md の実装の役の選び方が渡す。
-grep -qF 'squad-usage-wait pick <タスク> implement' "$refs/leader-principal-design.md"
+# 読む側: common/monitor/squad-usage-wait が、工程の引数 implement を読む。leader-request.md の実装の役の選び方が渡す。
+grep -qF 'squad-usage-wait pick <タスク> implement' "$refs/leader-request.md"
 # 読む側: 週次の依存の監査（common/autopilots.md）が、重複の判定に multica issue search を ID と別名のそれぞれで実行する。
 grep -qF 'multica issue search <ID> --include-closed --output json' "$test_dir/all/autopilots"
-# 読む側: leader-run-status.md の `multica issue cancel-task` 等は Multica の CLI が、leader-principal.md の `jq -j .description | shasum -a 256` は jq と shasum が読む。
+# 読む側: leader-run-status.md の `multica issue cancel-task` 等は Multica の CLI が読む。
 # コマンドの名前（サブコマンド）は、表にないものを綴りの誤りとして落とし、引数やパイプの形は表の形で始まるものを要る。説明文は固定しない。表と理由は tests/command-forms-table.tsv にあり、表の行ごとに参照を 1 か所だけ変えた写しで落ちる・通るを照合する。
 command_forms_check="$root/tests/command-forms-check.py"
 python3 "$command_forms_check" check "$root/tests/command-forms-table.tsv" "$root" >/dev/null
@@ -1863,10 +1856,10 @@ for leader_name in leader-request leader-principal-design leader-design-diff lea
 		exit 1
 	fi
 done
-for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-principal-diagnose; do
+for leader_name in leader-request leader-design-diff leader-pr-merge leader-principal-diagnose; do
 	grep -qF -- '承認した設計の版:' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: 承認した設計の版: の行がない" >&2; exit 1; }
 done
-for leader_name in leader-request leader-principal-design leader-design-diff; do
+for leader_name in leader-request leader-design-diff; do
 	grep -qF -- 'design-version' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: design-version がない" >&2; exit 1; }
 done
 grep -qF -- '承認した設計の版:` の行があるときだけ' "$leader_refs/leader-design-diff.md"
