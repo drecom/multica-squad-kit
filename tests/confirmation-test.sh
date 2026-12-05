@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
-# 一覧の取得は既存の CLI スタブを使う。保存・登録はしない。
 cat >"$test_dir/plan.sh" <<'DRIVER'
 set -euo pipefail
 root=$1
@@ -84,7 +83,6 @@ cp "$test_dir/roster-before" "$TEST_ROSTER_FILE"
 /bin/bash "$test_dir/plan.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"
 echo 'PASS confirmation: 人間の所属を読めなければ新規と決めず、一覧・保存・登録の前に止まる'
 
-# 色は種類・マーク・名前・補足・件数の範囲を照合する。
 source "$root/tests/terminal-stub-fixture.sh"
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/color-out" "$test_dir/color-err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/plan.sh" "$root"
 esc=$'\033'
@@ -106,7 +104,6 @@ for mode in no-color dumb; do
 done
 echo 'PASS confirmation: NO_COLOR と dumb でも同じ一覧と記号を出し、制御文字を付けない'
 
-# yes だけを受け付ける。no と Enter は今の文・終了コード1で中止する。
 for answer in no ''; do
  printf '%s\n' "$answer" >"$test_dir/input"
  if /bin/bash "$test_dir/plan.sh" "$root" confirm <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; else [[ $? == 1 ]]; fi
@@ -124,7 +121,6 @@ grep -qxF accepted "$test_dir/out"
 [[ ! -e $TEMPLATE_STATE_ROOT ]]
 echo 'PASS confirmation: yes/no/Enter の動きと終了コードを保ち、聞き直しても一覧と問いを繰り返さない'
 
-# 端末では誤った入力と理由だけを消す。問いと一覧は一度だけ残る。
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" screen "$test_dir/retry.out" "$test_dir/retry.raw" --ui "$draw_root/lib/ui.sh" --stdin "$test_dir/input" -- /bin/bash "$test_dir/plan.sh" "$root" confirm
 tr -d '\r' <"$test_dir/retry.out" | grep -qxF accepted
 python3 -I - "$root/tests/ansi-to-png.py" "$test_dir/retry.raw" <<'PY'

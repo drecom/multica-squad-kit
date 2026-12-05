@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 非公開の語は一覧ファイルで受け取る。内容とファイル名をログに出さない。
 set -euo pipefail
 if [[ ${1:-} == --public ]]; then
     shift

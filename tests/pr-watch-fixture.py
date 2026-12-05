@@ -1,8 +1,3 @@
-"""pr-watch のスタブ。実物から作ったケースの鍵を、返す前に確認する。
-
-補助（tests/cli-stub.py）から関数 run を読み込む。スクリプトとしても使える。
-"""
-
 import json
 import os
 import runpy
@@ -43,7 +38,6 @@ def validate(work, name, value):
             try:
                 candidate = item
                 if name == "gh-pr-checks":
-                    # StatusContext は約束で「見本なし」。その形だけは宣言済みの鍵で確認する。
                     checks = item.get("statusCheckRollup", [])
                     fields = schema["items"]["fields"]
                     for check in checks:
@@ -57,8 +51,6 @@ def validate(work, name, value):
                         candidate["statusCheckRollup"] = [check for check in checks
                                                          if check.get("__typename") != "StatusContext"]
                 if name == "issue-get":
-                    # ci_wait_* は CLI の固定欄でなく、この機能が保存する値。
-                    # 導入前の見本にはないので、宣言済みのアプリケーションの鍵だけを分ける。
                     candidate = dict(candidate)
                     candidate["metadata"] = {key: value for key, value in item.get("metadata", {}).items()
                                              if key not in ("ci_wait_head", "ci_wait_since", "ci_wait_rule", "ci_wait_expect")}

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# autopilot-targets.json の対象の設定で、登録の流し直しを本体で行う。拡張の読み込みと setup.sh の確認は autopilot-targets-test.sh、Webhook と導入の確認は autopilot-targets-webhook-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 
-# 5-1、5-2、5-5、6-1: 選択は変えず、対象の設定だけを変えて登録を流し直す。
 (
 source "$root/tests/project-followup-test-lib.sh"
 export TEST_REPOSITORIES='["example/wiki","example/app"]' TEST_EXCLUDED='[]'
@@ -26,7 +24,6 @@ cat >"$phase3_extension/autopilots.md" <<'DEFINITION'
 ```
 DEFINITION
 
-# 拡張の確認と本体の展開・同期を通す。CLI は既存の DB のスタブを使う。
 phase3_targets() {
  local selection=$1 prepared=$test_dir/prepared-$1
  python3 - "$phase3_extension" "$selection" <<'CONFIG'
@@ -64,7 +61,6 @@ mkdir -p "$test_dir/before-triggers"
 cp "$TEST_DB/"triggers-*.json "$test_dir/before-triggers/"
 wiki_titles=$(jq -c '[.[]|select(.title|endswith(" example/wiki"))|.title]|sort' "$TEST_DB/autopilots.json")
 
-# 5-1: Wiki は選んだまま対象から外し、3 つの登録だけを一時停止する。
 phase3_targets app
 : >"$TEST_DB/calls"
 run
@@ -78,7 +74,6 @@ jq -es '([.[]|select(.[0]=="autopilot" and .[1]=="update")]|length)==3 and all(.
 phase3_triggers_unchanged
 echo 'PASS autopilot-targets: 選んだまま対象から外した Wiki の登録を止めて名前を表示し、ID・指示・トリガーを残して削除しない'
 
-# 5-2: 対象の app を重ねて作らず、同じ設定の 2 回目は書き込みがない。
 cp "$TEST_DB/autopilots.json" "$test_dir/after-targets"
 : >"$TEST_DB/calls"
 run
@@ -87,7 +82,6 @@ cmp "$test_dir/after-targets" "$TEST_DB/autopilots.json"
 phase3_triggers_unchanged
 echo 'PASS autopilot-targets: app の登録を重ねず、同じ対象の設定をもう一度流すと作成も変更も 0 件になる'
 
-# 5-5: 対象に戻すと指示とスケジュールを合わせるが、一時停止は再開しない。
 python3 - "$phase3_extension/autopilots.md" <<'SCHEDULE'
 import sys
 from pathlib import Path
@@ -105,7 +99,6 @@ done < <(jq -r '.[]|select(.title|startswith("DAST の結果の確認 "))|.id' "
 jq -es 'all(.[]; .[1]!="create" and .[1]!="delete" and index("--status")==null)' "$TEST_DB/calls" >/dev/null
 echo 'PASS autopilot-targets: Wiki を対象に戻すと、同じ ID の一時停止を保ち、指示とスケジュールだけを合わせる'
 
-# 6-1: 別の担当・別のプロジェクト・利用者の登録と、人間が止めた状態を保つ。
 restore_completed unfiltered
 cp "$test_dir/prepared-app/common/autopilots.md" "$TEST_PACKAGE/common/"
 cp "$test_dir/prepared-app/extension-autopilot-targets.json" "$TEST_PACKAGE/"
@@ -123,7 +116,6 @@ phase3_triggers_unchanged
 ! grep -q '保持しました' "$test_dir/err"
 echo 'PASS autopilot-targets: 別の担当・別プロジェクト・利用者の登録と、人間が止めた対象内外の登録は変えず、保持の表示を出さない'
 
-# 管理する役のエージェントでも、定義の今の担当と違えば止めない。
 jq 'map(if .assignee_id=="foreign-agent" then .assignee_id="agent-dependabot-merger" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 cp "$TEST_DB/autopilots.json" "$test_dir/protected"

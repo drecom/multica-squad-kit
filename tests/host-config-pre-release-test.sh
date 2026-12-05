@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# hooks/list が応答しないとき、設定や出力を残さずに止まる。
 set -euo pipefail
 source "$(dirname "$0")/host-test-lib.sh"
 

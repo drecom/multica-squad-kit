@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""毎回読む文の大きさと、分ける前の本文の行が残っていることを確認する。
+import collections
+import re
+import sys
+from pathlib import Path
+
+
+DESCRIPTION = """毎回読む文の大きさと、分ける前の本文の行が残っていることを確認する。
 
 使い方: base-size-check.py (size|lines|normalize) <原本の根> <フィクスチャのディレクトリ>
 
@@ -14,10 +20,6 @@ normalize: 根の SKILL.md と references/*.md を整えた行を 1 行ずつ出
 
 失敗は標準エラーに FAIL の行で出し、終了コード 1 で終わる。
 """
-import collections
-import re
-import sys
-from pathlib import Path
 
 SKILL = Path('common/skills/squad-handoff/SKILL.md')
 REFS = Path('common/skills/squad-handoff/references')
@@ -26,7 +28,6 @@ TREATMENTS = ('適用', '対象外')
 
 
 def normalize(text):
-    """本文の行を整える。空の行・コードの囲みの行・表の区切りの行を除き、見出しの `#` と行末の空白を落とす。"""
     out = []
     for raw in text.split('\n'):
         line = raw.rstrip()
@@ -60,7 +61,6 @@ def read_tsv(path):
 
 
 def scene_table(root):
-    """orchestrator の「場面と手順」の表の行を、(場面, 読む参照の一覧) で返す。"""
     text = (root / AGENTS / 'orchestrator.md').read_text().split('\n')
     start = text.index('## 場面と手順')
     rows = []
@@ -134,7 +134,6 @@ def check_size(root, fixture):
 
 def check_lines(root, fixture):
     fails = []
-    # フィクスチャの行は、作るときに整えてある。読むときは空の行だけを除く。
     before = collections.Counter(
         l for l in (fixture / 'rule-lines.txt').read_text().split('\n') if l)
     after = collections.Counter(after_lines(root))
@@ -157,7 +156,6 @@ def check_lines(root, fixture):
             fails.append(f'FAIL {where}: 写した行が分ける前にない: {new}')
         else:
             rows.append((no, old, new))
-    # 前の行ごとに数を比べる。足した行（前にない行）は数えない。
     deleted = {old for _, old, _ in rows if old}
     copied = {new for _, old, new in rows if not old}
     for line, count in before.items():
@@ -176,7 +174,7 @@ def check_lines(root, fixture):
 
 def main(argv):
     if len(argv) != 4 or argv[1] not in ('size', 'lines', 'normalize'):
-        print(__doc__, file=sys.stderr)
+        print(DESCRIPTION, file=sys.stderr)
         return 2
     mode, root, fixture = argv[1], Path(argv[2]), Path(argv[3])
     if mode == 'normalize':

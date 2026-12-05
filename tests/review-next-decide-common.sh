@@ -1,6 +1,3 @@
-# squad-review-next-decide-*-test.sh が読み込む共通の準備（スタブ・見本・補助）。単独では実行しない。
-# squad-review-wait・squad-pr-watch・squad-usage-wait を差し替え、multica と gh は見本で照合する偽の CLI にする。
-# 実際のタスク・PR・エージェントには書き込まない。
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
@@ -15,11 +12,9 @@ fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
 cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
-# 返事の待ちの見張りの代わり。受けた引数を記録し、決めた終了コードを返す。
 cat >"$test_dir/monitor/squad-review-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
@@ -27,13 +22,10 @@ printf '%s\n' "$*" >>"$dir/watch-calls"
 exit "$(<"$dir/watch-status")"
 EOF
 
-# PR の見張りの代わり。サブコマンドごとに、受けた引数を記録し、決めた出力と終了コードを返す。
-# 出力は <名前>-out、終了コードは <名前>-status。同じサブコマンドの n 回目は <名前>-out.n があればそちらを使う。
 cat >"$test_dir/monitor/squad-pr-watch" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
 cmd=${1:-}
-# update-branch は、今の decide のテストが持つ pr-watch-calls の並びを変えないよう、別の記録 update-calls に残す。
 log=pr-watch-calls
 [[ $cmd != update-branch ]] || log=update-calls
 printf '%s\n' "$*" >>"$dir/$log"
@@ -61,7 +53,6 @@ unlinked) out_of unlinked-out; exit "$(status_of unlinked-status)" ;;
 esac
 EOF
 
-# 使用率の待ちの代わり。
 cat >"$test_dir/monitor/squad-usage-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
@@ -80,7 +71,6 @@ stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" review-wait "$dir" m
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'issue get test-issue')
-	# ci_wait_head は CLI の固定欄でなく、この機能が保存する値。見本の鍵は外した写しで検査し、本物の値はそのまま返す。
 	jq 'del(.metadata.ci_wait_head)' "$dir/issue.json" >"$dir/issue-checked.json"
 	stub emit issue-get "$dir/issue-checked.json" >/dev/null
 	cat "$dir/issue.json" ;;
@@ -90,7 +80,6 @@ case "${1-} ${2-} ${3-}" in
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
 'issue comment list')
 	[[ ! -f $dir/comments-fail ]] || { echo 'CLI mock comment list failure' >&2; exit 1; }
-	# comments.later.json があれば、2 回目の読み取りからはそれを返す（読み取りの間にコメントが見えるようになる場合）。
 	echo x >>"$dir/comment-reads"
 	if [[ -f $dir/comments.later.json && $(wc -l <"$dir/comment-reads") -ge 2 ]]; then
 		stub emit issue-comments "$dir/comments.later.json"
@@ -111,7 +100,6 @@ case "${1-} ${2-} ${3-}" in
 	file=$(jq -er 'index("--content-file") as $i | .[$i+1]' <<<"$args")
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
 	posted_id=posted-comment
-	# report-author があれば、投稿をその役が書いたコメントとして一覧に足す（実際の report が書いて読み直す流れを試すとき）。
 	if [[ -f $dir/report-author ]]; then
 		count=$(jq -s length "$dir/posted.jsonl")
 		posted_id="posted-$count"
@@ -155,7 +143,6 @@ elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} =
 	stub emit gh-dependabot-pr "$dir/pr.json"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project && ${*: -1} == headRefOid ]]; then
 	echo "$*" >>"$dir/head-calls"
-	# head.json.N と head-fail.N があれば、N 回目の読み取りにはそれを返す（取り込みで head が変わる場面）。
 	head_n=$(wc -l <"$dir/head-calls" | tr -d ' ')
 	[[ ! -f $dir/head-fail && ! -f $dir/head-fail.$head_n ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
 	head_file="$dir/head.json.$head_n"
@@ -177,7 +164,6 @@ sha=0123456789abcdef0123456789abcdef01234567
 old=fedcba9876543210fedcba9876543210fedcba98
 pr_url=https://github.com/demo/project/pull/7
 
-# --- 見本。エージェントの名前は <プロジェクトのキー>-<役>-<メンバーのキー> で、スクワッドの名前は DEMO-TEST。
 jq '.[2] + {assignee_type: "squad", assignee_id: "squad-test"}
 	| .metadata += {pr_url: "https://github.com/demo/project/pull/7", repository: "demo/project"}' \
 	"$root/tests/fixtures/cli/issue-get.json" >"$test_dir/issue.base.json"
@@ -191,7 +177,7 @@ agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa
 agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
 fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
-set_roster() { # [--ci-monitor] メンバーの ID...。見張り役はリーダーの指示にだけ置く。
+set_roster() {
 	local instructions='CI の見張りは置かない。'
 	if [[ ${1-} == --ci-monitor ]]; then
 		instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
@@ -204,17 +190,16 @@ set_roster() { # [--ci-monitor] メンバーの ID...。見張り役はリーダ
 set_designer_model() {
 	jq --arg model "$1" 'map(if .id == "designer" then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
 }
-set_issue_labels() { # ラベルの ID...
+set_issue_labels() {
 	fixture issue-labels | jq --args '. as $base | [$ARGS.positional[] | $base + {id: .}]' -- "$@" >"$test_dir/issue-labels.json"
 }
-set_metadata() { # 鍵 値
+set_metadata() {
 	jq --arg key "$1" --arg value "$2" '.metadata[$key] = $value' "$test_dir/issue.json" >"$test_dir/issue.new" && mv "$test_dir/issue.new" "$test_dir/issue.json"
 }
 
-# コメントの見本と、時刻を進めるカウンタ。
 comment_base=$(fixture issue-comments agent)
 n=0
-add_json() { # ID 書いた役 本文の JSON 文字列（NUL や単独の CR を含められる） [返信先]
+add_json() {
 	n=$((n + 1))
 	jq --argjson base "$comment_base" --arg id "$1" --arg author "$2" --argjson content "$3" --arg parent "${4-round-0}" \
 		--arg at "$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))" \
@@ -222,28 +207,26 @@ add_json() { # ID 書いた役 本文の JSON 文字列（NUL や単独の CR �
 		"$test_dir/comments.json" >"$test_dir/comments.new"
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 }
-add() { # ID 書いた役 本文 [返信先]
+add() {
 	add_json "$1" "$2" "$(jq -n --arg content "$3" '$content')" "${4-round-0}"
 }
 mention() { printf '[@demo-%s-test](mention://agent/%s)' "$1" "$1"; }
 mentions() { local out='' role; for role; do out+="${out:+ }$(mention "$role")"; done; printf '%s' "$out"; }
-review_round() { # 回の ID コミット 役...
+review_round() {
 	local id=$1 commit=$2
 	shift 2
 	add "$id" orchestrator "確認するコミット: ${commit}"$'\n'"返事を待つ役: $(mentions "$@")"$'\n'"観点: $*（テスト）"$'\n'"対象の PR: ${pr_url}"
 }
 nl=$'\n'
-result() { # 回の ID 役 マーク コミット 設計への指摘 [マークの行の結論] [指摘の一覧などの続きの行]
-	# 役の指示どおりの順: report が足す /note と返事の回、確認したコミット、マークの行、設計への指摘、指摘の一覧
+result() {
 	add "res-$2-$n" "$2" $'/note\n返事の回: '"$1"$'\n確認したコミット: '"$4"$'\n'"$3 demo-$2-test: ${6-結果}"$'\n設計への指摘: '"$5${7:+$nl$7}"
 }
-all_ok() { # 回の ID コミット 役...
+all_ok() {
 	local round=$1 commit=$2 role
 	shift 2
 	for role; do result "$round" "$role" ✅ "$commit" なし; done
 }
-# 最終レビューの回は、レビューの回を指す。指す回がまだなければ、同じコミットのレビューの回をリーダーが書いたものとして足す。
-final_round() { # 回の ID コミット 前の回 [範囲]
+final_round() {
 	jq -e --arg id "$3" 'any(.[]; .id == $id)' "$test_dir/comments.json" >/dev/null || review_round "$3" "$2" code-reviewer qa
 	add "$1" orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $2"$'\n'"見る範囲: ${4-PR の差分全体}"$'\n'"返事を待つ役: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
 }
@@ -294,20 +277,17 @@ reset() {
 	set_issue_labels label-dev
 	n=0
 }
-# 変えたファイルを決める。決めなければ、読めない扱いになり、観点はすべて選ばれる。
-set_changed_files() { # ファイル名...
+set_changed_files() {
 	rm -f "${test_dir:?}/files-fail"
 	fixture gh-pr-files | jq --args '. as $base | [$ARGS.positional[] | $base + {filename: ., status: "modified"}]' -- "$@" >"$test_dir/files.json"
 }
-# マージの依頼まで進める構成。見張り役は既定で置かない。
 set_merge_roster() {
 	set_roster ${1+"$1"} orchestrator "${agent_roles[@]}"
 }
-# マージの依頼まで進める構成で、CI の見張り役を置く。CI は squad-pr-watch ci-wait で待つ。
 set_ci_merge_roster() {
 	set_merge_roster --ci-monitor
 }
-run() { # 回の ID
+run() {
 	status=0
 	(cd "$test_dir" && bash monitor/squad-review-next decide test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
 }
@@ -319,20 +299,18 @@ expect_nothing_written() {
 	[[ ! -s $test_dir/status-calls ]] || fail "状態を変えてはいけない: $(<"$test_dir/status-calls")"
 	[[ ! -s $test_dir/watch-calls ]] || fail "見張りを入れてはいけない: $(<"$test_dir/watch-calls")"
 }
-# リーダーに任せる。何も書かず、状態も変えず、理由を出して 3 で終わる。
-expect_leader() { # 理由に含まれる文字列
+expect_leader() {
 	expect_status 3
 	[[ $(<"$test_dir/out") == '次の依頼を決められません: '*"$1"* ]] || fail "理由に「$1」がない: $(<"$test_dir/out")"
 	[[ $(wc -l <"$test_dir/out") -eq 1 ]] || fail "出力が 1 行でない: $(<"$test_dir/out")"
 	expect_nothing_written
 }
-# 書けずに失敗する。終了コード 1 で、標準エラーに理由を出す。
-expect_failure() { # 標準エラーに含まれる文字列
+expect_failure() {
 	expect_status 1
 	[[ $(<"$test_dir/err") == *'次の依頼を書けません: '*"$1"* ]] || fail "標準エラーに「$1」がない: $(<"$test_dir/err")"
 	[[ ! -s $test_dir/posted.jsonl ]] || fail "コメントを書いてはいけない: $(<"$test_dir/posted.jsonl")"
 }
-expect_posted() { # 種類 本文 [返信先]
+expect_posted() {
 	expect_status 0
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
 	jq -e --arg parent "${3-round-1}" '.args[0:3] == ["issue", "comment", "add"] and .args[3] == "test-issue" and (.args | index("--parent") as $i | .[$i + 1]) == $parent' "$test_dir/posted.jsonl" >/dev/null \
@@ -342,43 +320,37 @@ expect_posted() { # 種類 本文 [返信先]
 	[[ $actual == "$2" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$2" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
 	[[ $(<"$test_dir/out") == $'次の依頼: '"$1"$'\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 }
-expect_calls() { # ファイル 期待する内容
+expect_calls() {
 	[[ $(<"$test_dir/$1") == "$2" ]] || fail "$1 が違う。期待: $2 実際: $(<"$test_dir/$1")"
 }
-expect_no_calls() { # ファイル
+expect_no_calls() {
 	[[ ! -s $test_dir/$1 ]] || fail "$1 に記録があってはいけない: $(<"$test_dir/$1")"
 }
-expect_call_has() { # ファイル 行
+expect_call_has() {
 	grep -qxF -- "$2" "$test_dir/$1" || fail "$1 に「$2」がない: $(<"$test_dir/$1")"
 }
-expect_call_lacks() { # ファイル 行の始まり
+expect_call_lacks() {
 	if grep -q -- "^$2" "$test_dir/$1"; then fail "$1 に「$2」があってはいけない: $(<"$test_dir/$1")"; fi
 }
-# 返事の組を 1 つ作る。回 round-1 で、code-reviewer と qa に頼む。
 base_round() {
 	add pr-made orchestrator "PR を作りました ${pr_url}" ""
 	review_round round-1 "$sha" code-reviewer qa
 }
-ok_round() { # 回 round-1 に、全員が ✅ で返る。最上位の役の選びは claude-principal にしておく
+ok_round() {
 	base_round
 	all_ok round-1 "$sha" code-reviewer qa
 	set_principal_pick claude-principal
 }
-# 最終レビューの依頼の読む範囲の行。スクリプトの定数と同じ文を、制御行の最後に 1 回置く。
 read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-final_request_body() { # 範囲 [役]
+final_request_body() {
 	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
-# PR の本文を決める。gh pr view --json body の応答の body になる。
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
-# マージの依頼の本文の見本。行 3 以降（確認の行）は、引数で渡す。
-# 読む深さ（merge_depth）は、コンフリクトと CI の行のあとに置く。続けて、マージの前に人間がすること（merge_note。複数の行は改行で続ける）、直さずに残した指摘（merge_findings。複数の行は改行で続ける）、
-# 前からある不具合（merge_pre）を、最初の結果の行（✅・⚠️・❌）の前に置く。
 merge_note='マージの前に人間がすること: なし'
 merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
 merge_findings='直さずに残した指摘: 0 件'
 merge_pre='前からある不具合: 0 件'
-merge_body() { # 前の回 head 行...
+merge_body() {
 	local round=$1 head=$2 line placed=false
 	shift 2
 	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
@@ -394,8 +366,7 @@ merge_body() { # 前の回 head 行...
 		printf '%s\n' "$line"
 	done
 }
-# マージの依頼を書き、タスクを in_review にした。
-expect_merge_posted() { # 本文 [返信先]
+expect_merge_posted() {
 	expect_status 0
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
 	local actual

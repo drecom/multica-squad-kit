@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# テストと共通のスタブで、公開の 5 場面を流し、問いまでと答え以降の端末の出力を保存する。
-# PNG の描画は別の補助が担当する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 usage() {
@@ -31,7 +29,6 @@ output_dir=$(cd "${args[1]}" && pwd)
 test_dir=$(mktemp -d "$root/tmp/release-screens.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 source "$root/tests/release-test-lib.sh"
-# 同じ入力で流し直したとき、コミットの日時が画面の SHA を変えないようにする。
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
 printf 'y\n' >"$test_dir/answer"
 awk '$0 == "## v1.0.0" {found=1; next} found && /^## / {exit} found {print}' "$root/CHANGELOG.md" >"$test_dir/notes"
@@ -51,7 +48,6 @@ for scene in 1 2 3 4 5; do
 	4) export GH_ATTEST_FAIL=SHA256SUMS GH_ATTEST_FAIL_WITH=nobundle ;;
 	5) export NO_COLOR=1 ;;
 	esac
-	# D: 実物の端末で問いの全文と答えを同期し、時計だけを止める。
 	printf 'expect 公開しますか [y/N]: \nsend y\n' >"$case_dir/scene-script"
 	status=0
 	(cd "$work" && env -u BASH_ENV PATH="$test_dir/bin:$PATH" TMPDIR="$case_dir/tmp" TERM=xterm-256color \

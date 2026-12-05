@@ -4,23 +4,18 @@ source "$(dirname "$0")/setup-fixture.sh"
 cp "$root/tests/clock-stub.sh" "$test_dir/package/lib/clock.sh"
 manifest
 export TEMPLATE_STATE_ROOT="$test_dir/ui-state"
-# すべて確認の no まで読み取りのみ。実サービスへは呼び出さない。
 happy() { printf '1\nShop\n\n1,2\n\n\n1\n\n\nno\n' >"$test_dir/input"; }
 happy
 deny
 no_state
-# 答えた質問は 1 行に縮み、題は 9 問で最も長い題の幅にそろう。開いた質問は ●○ で進みを示す。
 for entry in '? ワークスペース  ●○○○○○○○○' '? プロジェクト  ●●○○○○○○○' '? プロジェクトの区別  ●●●○○○○○○' '? リポジトリ  ●●●●○○○○○' '? メンバーの区別  ●●●●●○○○○' '? スクワッドに入れる人間  ●●●●●●○○○' '? 使うランタイム  ●●●●●●●○○' '? 外す役  ●●●●●●●●○' '? Dependabot の PR の Webhook  ●●●●●●●●●'; do grep -qxF "$entry" "$test_dir/err"; done
 for entry in '✔ ワークスペース               Workspace A' '✔ プロジェクト                 Shop  新しく作る' '✔ プロジェクトの区別           shop' '✔ リポジトリ                   example/one  example/two' '✔ メンバーの区別               owner' '✔ スクワッドに入れる人間       Member A' '✔ 使うランタイム               Claude Code  Codex' '✔ 外す役                       何も外さない' '✔ Dependabot の PR の Webhook  使わない'; do grep -qxF "$entry" "$test_dir/err"; done
 [[ $(grep -c '^? ' "$test_dir/err") == 11 ]]
 [[ $(grep -c '^✔ ' "$test_dir/err") == 9 ]]
 [[ $(grep -c '^› ' "$test_dir/err") == 11 ]]
-# 出さない文字。質問の見出し・例・既定値・入力の行は残さない。
 ! grep -qE '^質問 \(|^例:|^既定値:|^入力 |入力 \[' "$test_dir/err"
-# 入力が端末でないときは書き換えない。上へ戻る制御と、以降を消す制御を出さない。
 [[ -s $test_dir/err ]]
 ! grep -aqE $'\033\\[[0-9]*(A|J)' "$test_dir/err"
-# 画面に出る順は、題・入力・縮めた答えの繰り返しになる。
 awk '/^\? / {print "?"} /^› / {print "›"} /^✔ / {print "✔"}' "$test_dir/err" | tr -d '\n' >"$test_dir/question-order"
 [[ $(cat "$test_dir/question-order") == "?›$(printf '?›✔%.0s' 1 2 3 4 5 6 7 8 9)?›" ]]
 [[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 17 ]]
@@ -32,12 +27,10 @@ grep -qxF '    + shop-verify' "$test_dir/err"
 grep -qxF '    + 使用上限の見張り shop-owner' "$test_dir/err"
 grep -qxF '    + Dependabot の PR の週次の確認 shop example/two' "$test_dir/err"
 grep -qxF '    + Member A' "$test_dir/err"
-# Webhook は既定で使わず、最後の確認にもそう出す。
 awk '/^\? Dependabot の PR の Webhook/ {show=1} /^  エージェント$/ {show=0} show {print}' "$test_dir/err" >"$test_dir/webhook-question"
 grep -qxF '› 1 ' "$test_dir/webhook-question"
 grep -qxF '    1  使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）' "$test_dir/webhook-question"
 ! grep -qF 'Dependabot の PR の Webhook:' "$test_dir/err"
-# 説明に、人の目印との違いと、使う場所がある。
 grep -qF '人の目印とは別です' "$test_dir/err"
 grep -qF 'ホストと AI の利用枠' "$test_dir/err"
 grep -qF '選んだものだけに push と PR' "$test_dir/err"
@@ -59,12 +52,9 @@ grep -qF 'ほかに変わること: Webhook を使うかを聞かず、GitHub �
 ! grep -qF '選べない役:' "$test_dir/role-question"
 ! grep -qE '^  shop-(orchestrator|codex-fixer)-owner（' "$test_dir/err"
 echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえ、リーダーを先に示し、外せる役と二つの実装・修正の組を分ける'
-# ファイルへ出した画面には色の制御文字がない。端末なら種類ごとの色が付き、制御文字を除くと同じ文字になる。
 esc=$'\033'
 ! grep -qF "$esc" "$test_dir/err"
 source "$root/tests/terminal-stub-fixture.sh"
-# 色と折り返しは実際の表示関数に固定の質問・予定データを渡す。
-# CLI、配布物の検査、予定の計算を色ごとに繰り返さない。
 cat >"$test_dir/display.sh" <<'DRIVER'
 set -euo pipefail
 root=$1
@@ -102,8 +92,6 @@ DRIVER
 printf '\nx\n1\nShop\n\n0\n' >"$test_dir/display-input"
 pty_setup() { env -u NO_COLOR "$@" bash "$root/tests/draw-terminal.sh" err "$test_dir/pty-out" "$test_dir/pty-err" --ui "$draw_root/lib/ui.sh" --stdin "$test_dir/display-input" -- /bin/bash "$test_dir/display.sh" "$root"; }
 pty_setup TERM=xterm-256color
-# 端末の選択肢は 100 桁に収まり、続く行も元の説明の開始列から始まる。
-# ファイル出力との照合で、6 番と 12 番を含む説明の文字が欠けないことも確認する。
 python3 - "$test_dir/role-question" "$test_dir/pty-err" <<'PY'
 import re
 import sys
@@ -142,16 +130,12 @@ PY
 echo 'PASS wrap: 長い選択肢は端末の幅に収まり、説明の文字と継続行の字下げを保つ'
 grep -qF "$esc[1;38;5;32m? ワークスペース$esc[0m  $esc[38;5;32m●$esc[0m$esc[38;5;244m○$esc[0m" "$test_dir/pty-err"
 grep -qF "$esc[38;5;32m●$esc[0m$esc[38;5;32m●$esc[0m$esc[38;5;244m○$esc[0m" "$test_dir/pty-err"
-# 説明と例は、字下げ 2 の灰の行。例は例の値だけ。
 grep -qF "$esc[38;5;244m  エージェントのチームを作る置き場です。自分が入っているものから選びます。$esc[0m" "$test_dir/pty-err"
 grep -qF "$esc[38;5;244m  1（一覧の番号）$esc[0m" "$test_dir/pty-err"
-# 選択肢は字下げ 4 で、番号は太字の紫。
 grep -qF "    $esc[1;38;5;98m1$esc[0m  Workspace A" "$test_dir/pty-err"
-# 入力の行は青の › と空白。既定値は灰で続く。
 grep -qF "$esc[38;5;32m›$esc[0m $esc[38;5;244mshop$esc[0m " "$test_dir/pty-err"
 grep -qF "$esc[1;38;5;196m✖$esc[0m 1つ以上の番号を、表示された候補から半角数字で選んでください。空のままでは進めません。" "$test_dir/pty-err"
 ! grep -qF 'エラー: 1つ以上の番号を' "$test_dir/pty-err"
-# 縮めた答えは緑の ✔、補足は灰。
 grep -qF "$esc[38;5;28m✔$esc[0m ワークスペース               Workspace A" "$test_dir/pty-err"
 grep -qF "Shop  $esc[38;5;244m新しく作る$esc[0m" "$test_dir/pty-err"
 pty_setup TERM=xterm-256color NO_COLOR=
@@ -159,7 +143,6 @@ pty_setup TERM=xterm-256color NO_COLOR=
 grep -qF '✖ 1つ以上の番号を' "$test_dir/pty-err"
 pty_setup TERM=dumb
 ! grep -qF "$esc" "$test_dir/pty-err"
-# 色を付けない画面は、文字だけで題・入力・エラーを見分けられる。
 grep -qE '^\? ワークスペース  ●' "$test_dir/pty-err"
 grep -qE '^› ' "$test_dir/pty-err"
 grep -qE '^✖ ' "$test_dir/pty-err"
@@ -247,7 +230,6 @@ unset TEST_SQUADS_FILE TEST_AGENTS_FILE TEST_SKILLS_FILE TEST_AUTOPILOTS_FILE TE
 
 printf 'http://wrong.example.test\nhttps://offline.example.test\nhttps://okay.example.test\n1\n1\nsecure\n1\nowner\n0\n1\n0\n\nno\n' >"$test_dir/input"
 TEST_SERVER='(not set)' TEST_UNREACHABLE_URL=https://offline.example.test deny; no_state
-# 入力を受け付けないときは、題を出し直さず、理由と入力の行だけをもう一度出す。
 [[ $(grep -c '^? サーバーの URL  ○○○○○○○○○$' "$test_dir/err") == 1 ]]
 [[ $(grep -c '^✖ ' "$test_dir/err") == 2 ]]
 grep -qxF '✔ サーバーの URL               https://okay.example.test' "$test_dir/err"
@@ -271,7 +253,6 @@ grep -qF '一覧の番号を' "$test_dir/err"
 grep -qF '少なくとも一系統を残してください' "$test_dir/err"
 grep -qF '  オートパイロット: 週 1 回の依存ライブラリの脆弱性チェック shop example/one' "$test_dir/err"
 grep -qF '  オートパイロット: 使用上限の見張り shop-owner' "$test_dir/err"
-# 最後の確認に、外した役を作る予定が残らない。
 awk '/^  エージェント$/ {show=1} show {print}' "$test_dir/err" >"$test_dir/summary"
 grep -qxF '  役' "$test_dir/summary"
 grep -qxF '    - security-reviewer  shop-security-reviewer-owner  週 1 回の依存ライブラリの脆弱性チェック shop example/one  返事を待つ役の一覧から外れる' "$test_dir/summary"
@@ -287,7 +268,6 @@ printf '1\nShop\nshop\n1\nowner\n0\n1\n1 2 3 5 6 7 8 9 10 11 12\nno\n' >"$test_d
 deny; no_state
 [[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 5 ]]
 ! grep -qxF '  オートパイロット' "$test_dir/err"
-# Dependabot の役を外したら、Webhook は番号の見出しだけで聞かず、確認にも出さない。
 grep -qxF '· Dependabot の PR の Webhook  Dependabot の役を外したので聞きません。' "$test_dir/err"
 [[ $(grep -c 'Dependabot の PR の Webhook' "$test_dir/err") == 1 ]]
 echo 'PASS display: 最小の3役とオートパイロット0件の構成も、外した分を予定に含めず表示する'
@@ -313,7 +293,6 @@ echo 'PASS questions: プロジェクト名とメールから有効な既定を�
 unset TEST_PROFILE_FILE
 
 
-# 候補が一つでも自動では選ばない。入力終了まで質問1にとどまる。
 export TEST_WORKSPACES_FILE="$test_dir/single-workspace.json"
 echo '[{"id":"ws-a","name":"Only workspace"}]' >"$TEST_WORKSPACES_FILE"
 printf '\n' >"$test_dir/input"
@@ -328,7 +307,6 @@ grep -qxF '› ' "$test_dir/err"
 unset TEST_WORKSPACES_FILE
 echo 'PASS questions: 候補が一つでもCLIの設定だけでは選ばず、Enter のみでは後続の取得・保存へ進まない'
 
-# 最後に保存と再実行も確認する。以降は「状態なし」の検査はしない。
 printf '2\nShop\nshop\n1\nowner\n0\n1\n0\n\nyes\n' >"$test_dir/input"
 run
 cp "$TEMPLATE_STATE_ROOT/ws-b/shop.json" "$test_dir/saved-before"

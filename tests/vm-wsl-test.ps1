@@ -79,7 +79,6 @@ function Stop-Process {
 }
 function Read-Host { param([string]$Prompt) $script:Prompt = $Prompt; return $script:Answer }
 
-# ホストが WSLENV でトークンを共有していても、どの wsl.exe にも渡さず、呼び出し元の環境は保つ。
 $env:WSLENV = 'GH_TOKEN/u'
 $env:GH_TOKEN = 'review-sentinel'
 Invoke-SquadWslVm -Action create

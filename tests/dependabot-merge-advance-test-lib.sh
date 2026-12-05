@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# advance と escalate のテストが読み込む、待ちの時計と PR の状態を進める補助。単独では実行しない。
-# advance の待ちは、実時間を進めず、時計と次の CI / PR の状態だけを進める。
 cat >"$test_dir/bin/date" <<'EOF'
 #!/usr/bin/env bash
 [[ $* == +%s ]] || exit 1
@@ -77,7 +75,6 @@ commit_time() {
 	mv "$test_dir/edit.json" "$test_dir/$1.json"
 }
 
-# 依頼で実際に保存したハッシュを、新しい head の差分と比較する。
 rebase_fixture() {
 	advance_fixture
 	edit_pr '.mergeStateStatus = "BEHIND"'

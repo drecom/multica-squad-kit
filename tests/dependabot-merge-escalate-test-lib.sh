@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# escalate の分割テストが読むスタブと fixture。単独では実行しない。
 source "$root/tests/dependabot-merge-test-lib.sh"
 source "$root/tests/dependabot-merge-advance-test-lib.sh"
 
-# escalate の Multica も差し替え、作成した状態を次の呼び出しに引き継ぐ。
 cat >"$test_dir/bin/multica" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -85,7 +83,6 @@ esac
 EOF
 chmod +x "$test_dir/bin/multica"
 
-# PR の紐付けの API も差し替え、引数と標準入力の設定を残す。
 cat >"$test_dir/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail

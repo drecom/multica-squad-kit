@@ -102,7 +102,6 @@ for original in sorted((kit / agents).glob('*.md')):
         assert (work / 'comment-types' / agents / original.name).read_bytes() == original.read_bytes(), original.name
 print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 5 つの役の指示の末尾に足され、ほかの役は変わらない')
 PY
-# 前の拡張を外したときも、停止対象を原本とは別に引き継ぐ。
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -111,7 +110,6 @@ source "$root/lib/ui.sh"
 source "$root/lib/questions.sh"
 source "$root/lib/render.sh"
 source "$root/lib/extensions.sh"
-# 新しい clone と同じく tmp がない原本から、拡張なしを選ぶ。
 mkdir "$test_dir/fresh-clone"
 cp -R "$root/common" "$root/skeleton" "$root/VERSION" "$test_dir/fresh-clone/"
 root=$test_dir/fresh-clone
@@ -132,7 +130,6 @@ jq -e '.roles==[] and .autopilots==""' "$extension_inventory" >/dev/null
 SH
 echo 'PASS extensions: tmp のない原本で拡張なしを選んでも、消した役とオートパイロットを停止・切り離しの管理対象に残す'
 
-# 以前の拡張が原本の役と同名のキーを使っていたとき、外しても原本の役を登録から消さず、登録の前に止める。
 for stale in claude-principal codex-principal; do
 	stale_out=$test_dir/stale-${stale}.out
 	if /bin/bash -s -- "$root" "$test_dir" "$stale" >"$stale_out" 2>&1 <<'SH'
@@ -157,7 +154,6 @@ SH
 	grep -q "以前の拡張の役のキー「${stale}」が原本の役と同じです" "$stale_out"
 	! grep -q '登録対象から外れた役' "$stale_out"
 done
-# 原本の役と衝突しない以前の拡張のキーは、外れた役として扱う。
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -203,7 +199,6 @@ for variant in missing unknown mixed; do
 done
 echo 'PASS extensions: Webhook の明示を受け取り、指定漏れ・未知の種類・スケジュールの混在を拒否する'
 
-# 不正な行が reduce の蓄積を消し、正常な共通定義を失ったまま成功しない。
 autopilot_sections "$root/common/autopilots.md" >"$test_dir/common.json"
 jq -e 'length==3' "$test_dir/common.json" >/dev/null
 for variant in no-backticks trailing-space; do

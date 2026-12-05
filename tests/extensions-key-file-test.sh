@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# 拡張の文書の「鍵を渡す」の手順を、表（tests/extensions-key-file-table.tsv）の行ごとに bash か zsh で流し、
-# 鍵のファイルの権限と、最後の行まで流したあとに鍵が残らないことを確認する。
-# multica と jq は固定の JSON を返す関数に置き換え、実際の鍵や環境変数は使わない。
-# 手順は、人間が 1 行ずつ貼るのと同じく、シェルの -c に -e を付けずに流す。TMPDIR は検証の領域の中に向ける。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"

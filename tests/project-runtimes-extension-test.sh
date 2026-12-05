@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# 選んでいないランタイムの固定モデルを拡張が求めたときに止める。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
 
 make_extension
 
-# 拡張の固定モデルは、オンラインIDがあっても選んでいないランタイムでは使わない。
 mkdir -p "$test_dir/extension/agents"
 for selected in claude codex; do
  reset_db

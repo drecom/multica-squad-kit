@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/review-note-table-test.sh で実行する。
-# マージの依頼に写す注意の入力の種類（コードの囲み・HTML コメント・その組み合わせ・見出しの位置・注意の節が複数）を、
-# 注意の入力の種類と写し方の表の全行（tests/review-note-table.tsv。この表が正本）で確認する。
-# 表の行ごとに 1 件を確認し、結果の行に表の場所を書く。
-# 注意の写し方（common/monitor/squad-review-next の NOTE_PY）と、返事の指摘の一覧の読み方（同じ DECIDE_PY の finding_list）に、同じ入力を通す。
-# 見張りを実行せず、heredoc の処理だけを取り出して流す（削除前の tests/own-review-paths-test.sh が使っていた取り出し方と同じ）。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 python3 -I - "$root" <<'PY'
@@ -34,7 +28,6 @@ def extract(variable, marker):
 markup = extract("MARKUP_PY", "MARKUPPY")
 note_code = compile(markup + "\n" + extract("NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
-# finding_list が使う定義だけを DECIDE_PY から取り出す（残りは、タスクのファイルを読む処理）。
 needed_defs = {"lines_of", "tidy", "finding_list"}
 needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
 tree = ast.parse(extract("DECIDE_PY", "DECIDEPY"))
@@ -55,7 +48,7 @@ def run_note(body):
     output = io.StringIO()
     previous = sys.stdin
     try:
-        sys.stdin = io.StringIO(body + "\n")  # decide は printf '%s\n' で渡す
+        sys.stdin = io.StringIO(body + "\n")
         with contextlib.redirect_stdout(output):
             try:
                 exec(note_code, {})
@@ -67,7 +60,6 @@ def run_note(body):
 
 
 def read_judge(reply):
-    """返事を、本物の行の読み手（squad_cli_control analyze）に通し、数える行と全行の並びを judge にする。"""
     comment = {"id": "reply", "author_id": "qa", "author_type": "agent", "content": reply["content"],
                "created_at": "2026-11-10T12:00:01Z", "parent_id": None, "source_task_id": "run-reply"}
     analyzed = subprocess.run(
@@ -122,9 +114,6 @@ for number, kind, label, text, note_expect, list_expect in rows:
     else:
         print(f"PASS review-note-table: {number} {label}（表: {TABLE}）")
 
-# 表にない書き方を、包みと見本の位置と本物の注意の中身の組み合わせで確認する（設計: 「「なし」と書く条件」）。
-# 見本の `## 注意` と本物の `## 注意` で、注意の見出しの形の行が 2 つになる本文は、包み方が何でも「なし」の行を出さない。
-# 包みは、見分ける規則が読み違えるものを含む（HTML ブロックの開始・宣言・記号つきの囲みの閉じ・字下げ）。
 UNREADABLE = "マージの前に人間がすること: 読めない（PR の本文に注意の見出しの形の行が "
 NONE_LINE = "マージの前に人間がすること: なし"
 
@@ -179,11 +168,9 @@ for wrap_name, wrap in wrappers.items():
                     failures.append(f"FAIL review-note-table: 組み合わせで「なし」になった: {label}\n  本文: {text!r}")
                 elif got.startswith(UNREADABLE) and not got.endswith(" 個ある）"):
                     failures.append(f"FAIL review-note-table: 数の行の形が違う: {label}\n  実際: {got!r}")
-# 見出しの形の行が 1 つだけのときは、「なし」の節を「なし」と書く。
 for text in ("## 注意\nなし", "## 概要\n変更\n## 注意\nなし。\n## 確認\n確認した", "<div>\n## 注意\nなし\n## 確認\nOK\n</div>"):
     if run_note(text) != NONE_LINE:
         failures.append(f"FAIL review-note-table: 見出しの形の行が 1 つの本文が「なし」にならない: {text!r}")
-# 「なし」だけの節で、見出しの形の行が 2 つ以上なら、数を行に書く。
 for count in (2, 3, 5):
     text = "```\n" + "\n".join(["## 注意"] * (count - 1)) + "\n```\n## 注意\nなし"
     expected = UNREADABLE + f"{count} 個ある）"

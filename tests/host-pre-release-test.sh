@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 端末の標準入力を受け継ぐ場合に Claude へ端末を渡さない。
 set -euo pipefail
 source "$(dirname "$0")/host-test-lib.sh"
 

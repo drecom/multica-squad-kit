@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/gh-test.sh を実行する。
-# 本物の gh は呼ばず、マージの許可と拒否、元の引数の受け渡しを確認する。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,13 +18,9 @@ cat >"$test_dir/bin/gh" <<'EOF'
 set -euo pipefail
 dir=$GH_GUARD_TEST_DIR
 jq -cn --args '$ARGS.positional' -- "$@" >>"$dir/calls.jsonl"
-# 本物の gh が受け取った GH_CONFIG_DIR を、呼び出しごとに記録する。
 printf '%s\n' "${GH_CONFIG_DIR-unset}" >>"$dir/config-dirs"
-# 本物の gh が受け取った GH_HOST も、呼び出しごとに記録する。
 printf '%s\n' "${GH_HOST-unset}" >>"$dir/gh-hosts"
 if [[ ${*: -1} == --help ]]; then
-	# コマンド 1 語と --help の呼び出しは、サブコマンドを持つコマンドなら親のヘルプを出す。
-	# 親のヘルプには、組み込みのコマンドの節と、人が足した別名の ALIAS COMMANDS の節がある。
 	if [[ $# == 2 ]]; then
 		case $1 in
 		api | status) ;;
@@ -37,7 +31,6 @@ if [[ ${*: -1} == --help ]]; then
 			echo 'USAGE'
 			echo "  gh $1 <command> [flags]"
 			echo
-			# GitHub の issue の親のヘルプは、見出しが COMMANDS だけの節を出す。
 			if [[ $1 == issue ]]; then echo 'COMMANDS'; else echo 'GENERAL COMMANDS'; fi
 			case $1 in
 			pr) printf '  %s\n' 'create:        Create a pull request' 'list:          List pull requests' ;;
@@ -68,7 +61,6 @@ if [[ ${*: -1} == --help ]]; then
 			;;
 		esac
 	fi
-	# コマンドと 2 語目と --help の呼び出しは、フラグの型を出す。
 	[[ ! -f $dir/fail-two-word || $# != 3 ]] || exit 1
 	case "$1 ${2:-}" in
 	'--help ') echo 'Top-level help (fake)' ;;
@@ -126,7 +118,6 @@ FLAGS
       --input file            Request body
       --hostname string       Host
 HELP
-		# gh 2.104.0 以降は bool を --name[=true|false] の形で出し、それ以前は素の名前で出す。
 		if [[ -f $dir/bool-brackets ]]; then
 			cat <<'HELP'
   -i, --include[=true|false]              Include HTTP response headers
@@ -167,7 +158,6 @@ case "$1 ${2:-}" in
 	;;
 'pr view')
 	[[ ! -f $dir/fail-author ]] || exit 1
-	# 模倣している --jq と同じく、bot の作者だけを返す。
 	jq -r '.author | select(.is_bot == true) | .login' "$dir/pr.json"
 	;;
 'pr merge' | 'pr comment' | 'pr create' | 'api '* | 'attestation verify' | 'auth status')
@@ -296,8 +286,6 @@ block 'フラグの型が分からない' pr comment 367 --attach shot.png
 rm "$test_dir/no-attach"
 echo 'PASS attach: 古い gh のヘルプでは拒否し、本物に書き込まない'
 
-# gh 2.104.0 以降の help の形（--name[=true|false]）でも、bool として読み、値を取るフラグの判定は変えない。
-# どちらの形でも、素の bool・値を取るフラグ・= 形式・短いフラグの連結が同じ結果になることを確認する。
 for form in plain brackets; do
 	if [[ $form == brackets ]]; then touch "$test_dir/bool-brackets"; else rm -f "$test_dir/bool-brackets"; fi
 	allow api --include --silent --paginate repos/example/template/issues/367/comments
@@ -315,8 +303,6 @@ for form in plain brackets; do
 done
 rm -f "$test_dir/bool-brackets"
 
-# ランタイムが本物の gh を先に置いた PATH を渡しても、通常のシェルから拒否する。
-# ガードを絶対パスで呼ぶテストだけでは、この抜け道を見つけられない。
 guard_bin="$test_dir/agent's home/bin"
 shell_dir="$test_dir/project shell"
 mkdir -p "$guard_bin" "$shell_dir"
@@ -348,8 +334,6 @@ for shell in /bin/bash /bin/zsh; do
 done
 echo 'PASS PATH: 本物の gh が先でも bash・zsh の起動時にガードが先になり、許可先だけを本物へ渡す'
 
-# Claude Code は起動ファイルのあとに snapshot の PATH を書き戻し、
-# CLAUDE_ENV_FILE の中身をコマンドの直前へ && でつなぐ。
 runtime_path="$test_dir/bin:$guard_bin:$PATH"
 printf 'export PATH=%q\n' "$runtime_path" >"$test_dir/claude-snapshot.sh"
 snapshot_command=$(printf 'source %q' "$test_dir/claude-snapshot.sh")
@@ -387,7 +371,6 @@ for shell in /bin/bash /bin/zsh; do
 	echo "PASS Claude PATH ($shell): 許可先への書き込みを本物に 1 回だけ渡す"
 done
 
-# SQUAD_KIT_GH_CONFIG_DIR があるときだけ、本物の gh（リポジトリの判定・help・末尾の実行のすべて）に人の置き場を渡す。
 human_dir="$test_dir/human-gh"
 empty_dir="$test_dir/gh-empty"
 unset_dirs() { unset GH_CONFIG_DIR SQUAD_KIT_GH_CONFIG_DIR; }
@@ -433,8 +416,6 @@ echo 'PASS 置き場: どちらもなければ、GH_CONFIG_DIR を設定せず�
 )
 echo 'PASS 置き場: SQUAD_KIT_GH_CONFIG_DIR が空なら、ないときと同じに動く'
 
-# gh attestation verify: 書き込まない読み取りなので、許可の一覧にないリポジトリでも元の引数で通す。
-# 使う認証は github.com の gh のトークンに限り、本物の gh には GH_HOST=github.com を渡す。
 only_host() {
 	[[ -s $test_dir/gh-hosts ]] || return 1
 	[[ $(sort -u "$test_dir/gh-hosts") == "$1" ]]
@@ -506,12 +487,9 @@ block 'は止めた' attestation trusted-root
 [[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS attestation: verify 以外のサブコマンドと、2 語目のない attestation は止め、本物の gh を呼ばない'
 
-# ヘルプ: 知っているコマンドの --help と -h は、元の引数を捨てて組み直した形だけを本物に渡す。
-# calls_are は、呼び出し順と引数の区切りを保って JSON 配列を比べる。
 calls_are() {
 	printf '%s\n' "$@" | jq -es --slurpfile actual "$test_dir/calls.jsonl" '. == $actual' >/dev/null
 }
-# help_ok は、ガードが 0 で終わり、書き込みの記録も標準エラーもないことを見る。
 help_ok() {
 	reset_calls
 	bash "$guard" "$@" >"$test_dir/output" 2>"$test_dir/error"
@@ -519,14 +497,12 @@ help_ok() {
 }
 unset GH_HOST
 
-# 3-1
 help_ok attestation --help
 calls_are '["attestation","--help"]'
 help_ok attestation download --help
 calls_are '["attestation","--help"]' '["attestation","download","--help"]'
 echo 'PASS ヘルプ: gh attestation --help と gh attestation download --help は、組み直したヘルプの呼び出しだけを本物に渡す'
 
-# 4-1: クローンの外でも通る
 touch "$test_dir/no-repo"
 help_ok pr comment --help
 calls_are '["pr","--help"]' '["pr","comment","--help"]'
@@ -547,7 +523,6 @@ help_ok issue list --help
 calls_are '["issue","--help"]' '["issue","list","--help"]'
 echo 'PASS ヘルプ: 見出しが COMMANDS だけの節も、コマンドの節として読む'
 
-# 4-2: 親のヘルプに載らない 2 語目は、本物に一度も渡さず、親のヘルプを返す
 "$test_dir/bin/gh" pr --help >"$test_dir/parent-help"
 for flag in --help -h; do
 	help_ok pr nosuch "$flag"
@@ -559,7 +534,6 @@ for flag in --help -h; do
 done
 echo 'PASS ヘルプ: 親のヘルプに載らない 2 語目は、--help でも -h でも本物に渡さず、親のヘルプの出力を返す'
 
-# 4-3: ALIAS COMMANDS の節にだけ載る 2 語目は、本物に一度も渡さない
 for group in pr repo auth; do
 	"$test_dir/bin/gh" "$group" --help >"$test_dir/parent-help"
 	for flag in --help -h; do
@@ -570,7 +544,6 @@ for group in pr repo auth; do
 done
 echo 'PASS ヘルプ: ALIAS COMMANDS の節にだけ載る 2 語目は、--help でも -h でも本物に渡さない'
 
-# 4-4: 2 語目を照合する親のヘルプが出せないときは止める
 touch "$test_dir/fail-parent"
 for flag in --help -h; do
 	block 'gh のサブコマンドを確認できないので止めた' pr comment "$flag"
@@ -581,7 +554,6 @@ done
 rm "$test_dir/fail-parent"
 echo 'PASS ヘルプ: 親のヘルプを読めないときは、サブコマンドを確認できない文で止め、2 語目を本物に渡さない'
 
-# 5-1: --body の値が --help か -h でも、許していないリポジトリのコメントは書かれない
 for value in --help -h; do
 	help_ok pr comment 1 --repo other/repo --body "$value"
 	if [[ $value == -h ]]; then
@@ -596,14 +568,12 @@ help_ok pr comment 1 --repo other/repo -- --help
 calls_are '["pr","--help"]' '["pr","comment","--help"]'
 echo 'PASS ヘルプ: --body の値が --help か -h の gh pr comment は、許していないリポジトリでも pr --help と pr comment --help だけを本物に渡す'
 
-# 6-1: -h が --hostname の auth は、今の判定が効く
 allow auth status -h github.com
 block 'gh auth login は止めた' auth login -h github.com
 block 'gh auth login は止めた' auth login --help=true -h github.com
 ! grep -qF login "$test_dir/writes.jsonl"
 echo 'PASS ヘルプ: gh auth status -h github.com は元の引数で通り、gh auth login -h github.com は止める'
 
-# 6-2: -h で読むヘルプが出せないときは止める
 touch "$test_dir/fail-two-word"
 block 'gh のフラグを確認できないので止めた' auth status -h github.com
 block 'gh のフラグを確認できないので止めた' pr create -h
@@ -611,7 +581,6 @@ block 'gh のフラグを確認できないので止めた' pr create -h
 rm "$test_dir/fail-two-word"
 echo 'PASS ヘルプ: -h で読む 2 語のヘルプを出せないときは、フラグを確認できない文で止める'
 
-# 7-1: 入れ子のサブコマンドは親のヘルプになる
 help_ok api repos/example/template/issues --help
 calls_are '["api","--help"]'
 help_ok api repos/other/repo/issues -X POST -f title=x --help
@@ -622,7 +591,6 @@ help_ok repo deploy-key add -h
 calls_are '["repo","--help"]' '["repo","deploy-key","--help"]' '["repo","deploy-key","--help"]'
 echo 'PASS ヘルプ: gh api <エンドポイント> --help は api --help だけ、gh repo deploy-key add --help は repo --help と repo deploy-key --help だけを本物に渡す'
 
-# 8-1: 知らないコマンドと別名は、--help があっても止める
 for command in nosuch at extension alias; do
 	for flag in --help -h; do
 		block 'ガードが知らないコマンドなので止めた' "$command" "$flag"
@@ -633,7 +601,6 @@ for command in nosuch at extension alias; do
 done
 echo 'PASS ヘルプ: 知らないコマンドと別名の gh at は、--help でも -h でも止め、本物の gh を呼ばない'
 
-# --help=true は一致しないので、今の判定に回る。--help と help は今のとおり通る。
 block 'への gh pr comment は止めた' pr comment 1 --repo other/repo --body x --help=true
 help_ok --help
 calls_are '["--help"]'

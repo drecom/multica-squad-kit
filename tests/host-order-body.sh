@@ -1,5 +1,3 @@
-# 更新が書くものと止める確認の表（既定は tests/fixtures/host-update-order.tsv）の本体。source の引数で分片（k/N）と、既定以外の表を指定する。
-# 表の行を N に分けて流す。1 本が 450 秒の上限に収まるようにするため。
 source "${BASH_SOURCE[0]%/*}/host-test-lib.sh"
 shard=${1:?}
 shard_index=${shard%/*} shard_count=${shard#*/}
@@ -7,7 +5,6 @@ order_table="$root/tests/fixtures/${2:-host-update-order.tsv}"
 settings=$TEMPLATE_AGENT_HOME/claude/settings.json
 set_mode stopped
 run
-# マークのある設定を、人の設定（信頼なし）に替えて、足す信頼の行を読み、信頼が合う人の設定を作る。
 config=$TEMPLATE_AGENT_HOME/codex/config.toml
 pre_key='/<session-flags>/config.toml:pre_tool_use:0:0'
 unmarked_keys=$'allow_login_shell = false\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false'
@@ -17,9 +14,6 @@ set_mode running
 agent_env
 deny
 { printf '%s\n' "$unmarked_keys"; grep -E '^\[hooks\.state\.|^trusted_hash' "$test_dir/err"; } >"$test_dir/unmarked-trusted"
-# 更新が書くものと止める確認の表（tests/fixtures/host-update-order.tsv）。行ごとに、止めたあとの $agent_home の全ファイルが止める前と同じことを確認する。
-# 書き換わる行（none）が実際に書き換えることも確認し、止めた行の「変わらない」が書く手順を流さなかっただけの結果でないようにする。
-# 内容だけでなく、種類・権限・リンク先と、ディレクトリの有無と権限も比べる。
 snapshot_home() {
  python3 "$root/tests/host-order-snapshot.py" "$TEMPLATE_AGENT_HOME" "${blocked_dir:-}"
 }
@@ -54,7 +48,6 @@ check_project_row() {
   200 | 100 | 000) set_parent_mode "$dst" "$condition" ;;
   special) rm "$dst"; mkfifo "$dst" ;;
   special-link) rm -f "$dst" "$fifo"; mkfifo "$fifo"; ln -s "$fifo" "$dst" ;;
-  # マークのない起動ファイルは、使わずに止まる（移してから流し直す）。
   unmarked) printf '%s\n' '# 人の設定' >"$dst" ;;
   *) echo "表の条件が不明です: $condition" >&2; exit 1 ;;
  esac
@@ -89,10 +82,8 @@ cp -R "$TEMPLATE_AGENT_HOME" "$test_dir/installed-home"
 while IFS=$'\t' read -r id state refusal message remain; do
  [[ -n $id && $id != '#'* && $state != setup ]] || continue
  row_no=$((row_no + 1))
- # この test が受け持つ行だけを流す（残りは、ほかの分片の test が流す）。
  (( row_no % shard_count + 1 == shard_index )) || continue
  order_rows=$((order_rows + 1))
- # 入れたあとの状態から、管理するファイルを古くして、書けば変わる形にする。
  echo ok >"$test_dir/codex-hooks"
  chmod -R u+rwx "$TEMPLATE_AGENT_HOME" 2>/dev/null || true
  rm -rf "$TEMPLATE_AGENT_HOME"
@@ -117,7 +108,6 @@ while IFS=$'\t' read -r id state refusal message remain; do
 enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  new) rm -f "$config" ;;
  unmarked) printf '%s\n' "$unmarked_keys" >"$config" ;;
- # 止めた役のフックの鍵に enabled = false を、見出しの書き方を変えて置く。案内は書き方でなく、読んだ設定の値で分ける。
  unmarked-off-spaced) printf '%s\n[ hooks . state . "%s" ]\nenabled = false\n' "$unmarked_keys" "$pre_key" >"$config" ;;
  unmarked-off-indent) printf '%s\n  [hooks.state."%s"]\n  enabled = false\n' "$unmarked_keys" "$pre_key" >"$config" ;;
  unmarked-off-dotted) printf '%s\n[hooks]\nstate."%s".enabled = false\n' "$unmarked_keys" "$pre_key" >"$config" ;;
@@ -127,7 +117,6 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  unmarked-trusted) sed 's/trusted_hash = "sha256:[0-9a-f]*"/trusted_hash = "sha256:old"/' "$test_dir/unmarked-trusted" >"$config" ;;
  *) echo "表の状態が不明です: $state" >&2; exit 1 ;;
  esac
- # 空の置き場の権限は、止めた行で変わらないことを見るため、既定の 700 と違う値にしておく。
  chmod 750 "$TEMPLATE_AGENT_HOME/guard/gh-empty"
  target='' fixed=no
  case $refusal in
@@ -140,7 +129,6 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  case $refusal in
  guard:*) printf '# 人のファイル\n' >"$target" ;;
  guard-link:* | link:*)
-  # 設定のリンクは、リンク先が管理済みの設定でも止まることを見る。
   cp "$target" "$test_dir/link-target" 2>/dev/null || echo ok >"$test_dir/link-target"
   rm -f "$target"; ln -s "$test_dir/link-target" "$target" ;;
  readonly:*) chmod 444 "$target" ;;
@@ -183,7 +171,6 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
   [[ $state != new || ! -e $config ]] || { echo "設定を作った行: $id" >&2; exit 1; }
  fi
  if [[ $fixed == yes ]]; then
-  # 原因を直して流し直すと全件がそろい、もう一度流しても何も変わらない。
   case $refusal in
   parent-*:*) restore_parent_mode ;;
   login-shell) cp "$test_dir/unmarked-trusted" "$config" ;;
@@ -213,6 +200,5 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
  fi
 done <"$order_table"
 echo ok >"$test_dir/codex-hooks"
-# 分片ごとの test で全行を流したことは、行数の合計で確認できるよう、この test の行数が選んだ表と分片からの計算と合うことを見る。
 [[ $order_rows == $(awk -F '\t' -v k="$shard_index" -v n="$shard_count" 'NF && !/^#/ && $2!="setup" && (++row % n) + 1 == k {count++} END {print count+0}' "$order_table") ]]
 echo "PASS host: 更新の表（${shard}）の ${order_rows} 行で、書き換える前に判定できる確認が合わなければ、ガード・Codex の設定と信頼・settings.json を含む全ファイルを書き換えずに止まる"

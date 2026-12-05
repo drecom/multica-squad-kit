@@ -1,5 +1,3 @@
-"""見本を元にしたケースの鍵を確認する。見張りのテストからも使う。"""
-
 import json
 import subprocess
 

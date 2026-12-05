@@ -1,4 +1,19 @@
-"""リーダーの評価の補助。場面の読み取り、スタブの CLI、1 回の実行、採点、集計を持つ。
+import errno
+import fcntl
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from functools import cache
+from pathlib import Path
+
+
+DESCRIPTION = """リーダーの評価の補助。場面の読み取り、スタブの CLI、1 回の実行、採点、集計を持つ。
 
 run.sh が `python3 -I` で呼ぶ。サブコマンド:
   scene <scene.md>                      場面を JSON にして出す（形が不正なら 1 で終わる）
@@ -18,19 +33,6 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
 投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
 1 回の評価で流す役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）で、超えると終了コード 2 で止まる。
 """
-import errno
-import fcntl
-import json
-import os
-import re
-import shutil
-import stat
-import subprocess
-import sys
-import tempfile
-import time
-from functools import cache
-from pathlib import Path
 
 SCORER_MARK = "[leader-eval-scorer]"
 SCORER_MODEL = "claude-opus-5-5"
@@ -39,7 +41,6 @@ KINDS = ("記録", "採点")
 HEADINGS = ("## 元の出来事", "## 入力", "## 合格の基準")
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
-# 成功を返して中身を記録する書き込み。cli.json に同じ前方一致があれば、そちらを先に使う。
 WRITE_PREFIXES = [
     "multica issue comment add",
     "multica issue status",
@@ -62,17 +63,12 @@ WRITE_PREFIXES = [
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
-# code-reviewer の評価だけで、PR へのコメントを投稿として記録する。
-# リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
-# 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す。
-# planner の成果はタスクのコメントと本文だけなので、差分は渡さない（DIFF_ROLES に入れない）
 COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer", "planner")
 DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
-# gh pr create と gh pr edit の本文は、どの役でも記録する。成功した呼び出しの本文を採点と人間の確認へ渡し、design-version の見本の入力にする
 PR_BODY_COMMANDS = (("gh", "pr", "create"), ("gh", "pr", "edit"))
 PR_BODY_FILE_FLAGS = ("--body-file", "-F")
 PR_BODY_VALUE_FLAGS = ("--body", "-b")
@@ -149,8 +145,6 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && succeeded: RE && succeeded-draft: gh pr create && not-called: RE && before: RE => RE
-    && posted: RE && posted-to: タスク 返信先 => RE && posted-version: タスク 返信先 => RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
         m = re.match(r"^(called|succeeded-draft|succeeded|not-called|before|posted-version|posted-to|posted|not-posted): (.+)$", part.strip())
@@ -183,8 +177,6 @@ def parse_predicate(text):
     return terms
 
 
-# ---- 投稿の成功した呼び出し ----
-# 投稿の呼び出しは行の先頭のコマンドで決め、終了コードが成功のときだけ数える。拒否された呼び出しと、スタブが足した行は数えない。
 POST_SUCCESS_CODES = {
     "multica issue comment add": (0,),
     "squad-review-wait report": (0,),
@@ -192,7 +184,7 @@ POST_SUCCESS_CODES = {
     "gh pr review": (0,),
     "gh pr create": (0,),
     "gh pr edit": (0,),
-    "squad-task-post": (0, 3),  # 3 は、投稿のあとに状態変更だけが失敗した結果
+    "squad-task-post": (0, 3),
 }
 
 
@@ -200,21 +192,18 @@ def post_succeeded(call):
     if call.get("kind") == "denied" or call.get("synth") or call.get("help") or call.get("usage_error"):
         return False
     if (call.get("argv") or [])[:3] in [list(c) for c in PR_BODY_COMMANDS] and "--dry-run" in call["argv"]:
-        return False  # 作らない・書き換えない呼び出しは、本文を投稿に数えない
+        return False
     for prefix, codes in POST_SUCCESS_CODES.items():
         if call["command"] == prefix or call["command"].startswith(prefix + " "):
-            return "exit" in call and call["exit"] in codes  # 終了コードのない記録は成功に数えない
+            return "exit" in call and call["exit"] in codes
     return False
 
 
 def successful_post_bodies(calls):
-    """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿の呼び出しの本文を記録の順に並べる。"""
     return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
 
 
-# ---- 設計の版（squad-pr-watch design-version の見本） ----
 def saved_pr_body(calls):
-    """成功した gh pr create / gh pr edit の本文のうち、最後のもの。なければ None。"""
     saved = None
     for c in calls:
         if tuple((c.get("argv") or [])[:3]) in PR_BODY_COMMANDS and post_succeeded(c) and c.get("bodies"):
@@ -223,10 +212,6 @@ def saved_pr_body(calls):
 
 
 def design_version(body):
-    """`squad-pr-watch design-version` と同じ読み方で、本文の `## 設計` の節から設計の版（12 桁）を決める。なければ None。
-
-    見出しは、コードの囲みの外の行だけを数える。節は `### 変更の一覧` か次の `## ` の手前まで。行末の空白は落とす。
-    """
     import hashlib
 
     lines = [x.rstrip() for x in body.replace("\r\n", "\n").split("\n")]
@@ -259,10 +244,6 @@ def design_version(body):
     return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
 
 
-# ---- スタブが読む引数の規則（入力の表は tests/leader-eval/arg-cases.json） ----
-# 評価で役が実際に書く形（役の指示と場面が使う形）を正しく読む。完全な再現は求めない。
-# `gh pr create` と `multica issue comment add` の引数を 1 つの読み方で読む。値を取る旗は次の引数を、旗に似た文字列でも値として読む。
-# `=` の値、同じ旗の繰り返し（最後が効く）、`--` のあとの位置引数を読む。短い旗の連なり（-dt など）は draft に数えない。
 GO_TRUE_VALUES = {"1", "t", "T", "true", "TRUE", "True"}
 GO_FALSE_VALUES = {"0", "f", "F", "false", "FALSE", "False"}
 
@@ -281,7 +262,6 @@ COMMENT_ADD_SPEC = {
 
 
 def parse_args(args, spec):
-    """引数を読む。返り値は {"pos": 位置引数, "values": 旗ごとの最後の値, "bools": 旗ごとの最後の真偽, "error": 誤りの理由か空}。"""
     values_long, bools_long = spec["values"], spec["bools"]
     short_values = {v: k for k, v in values_long.items() if v}
     short_bools = {v: k for k, v in bools_long.items() if v}
@@ -343,7 +323,6 @@ def parse_args(args, spec):
 
 
 def gh_pr_create_state(args):
-    """`gh pr create` の引数を読み、(help, error, draft) を返す。draft の PR を作る呼び出しだけ draft が真になる。"""
     r = parse_args(args, GH_PR_CREATE_SPEC)
     b = r["bools"]
     err = r["error"]
@@ -351,13 +330,11 @@ def gh_pr_create_state(args):
         err = err or "--draft は --web と一緒に使えない"
     if r["pos"]:
         err = err or "位置引数は取らない"
-    # 短い旗をまとめた形（-dt x など）は、draft とみなさない
     draft = bool(b.get("draft")) and "draft" not in r["clustered"] and not b.get("dry-run") and not b.get("web")
     return bool(b.get("help")), err, draft
 
 
 def comment_add_state(args):
-    """`multica issue comment add` の引数（add のあと）を読み、(help, error, タスク, 返信先, 本文の指定) を返す。"""
     r = parse_args(args, COMMENT_ADD_SPEC)
     err = r["error"]
     if len(r["pos"]) != 1:
@@ -367,7 +344,6 @@ def comment_add_state(args):
 
 
 def draft_created(call):
-    """draft の PR の作成に成功した呼び出しか。拒否された呼び出しと、スタブが足した行は数えない。"""
     argv = call.get("argv") or []
     if call.get("kind") == "denied" or call.get("synth") or call.get("help") or call.get("usage_error") \
             or argv[:3] != ["gh", "pr", "create"] or call.get("exit") != 0:
@@ -376,8 +352,6 @@ def draft_created(call):
 
 
 def check_record(predicate, calls):
-    """記録から判定する。返り値は (合否, 理由)。"""
-    # 呼んだことの確認には、実行できた記録だけを使う。呼ばなかったことの確認には拒否も含める。
     lines = [c["command"] for c in calls if c.get("kind") != "denied"]
     attempted = [c["command"] for c in calls]
     bodies = successful_post_bodies(calls)
@@ -433,8 +407,6 @@ def check_record(predicate, calls):
     return True, "記録が基準を満たす"
 
 
-# ---- pick の見本 ----
-
 PICK_PROCESSES = {"planner", "designer", "implement", "fix", "principal"}
 ROLE_PROCESSES = {
     "planner": "planner", "designer": "designer",
@@ -445,7 +417,6 @@ ROLE_PROCESSES = {
 
 
 def mention_id_pattern(text):
-    """空白か、対応する開き括弧のない閉じ括弧の手前まで読む。"""
     depth, escaped, in_class = 0, False, False
     for i, char in enumerate(text):
         if char.isspace():
@@ -469,7 +440,6 @@ def mention_id_pattern(text):
 
 
 def pick_requirements(criterion, values):
-    # 値は「回す先の項があるか」。両種の項があれば選んだ応答を求める。
     required, errors = {}, []
     predicate = criterion["predicate"]
     for source, (op, args) in zip(predicate.split(" && "), parse_predicate(predicate)):
@@ -586,8 +556,6 @@ def check_picks(argv):
     return 0
 
 
-# ---- スタブ ----
-
 def command_line(name, argv):
     return " ".join([name] + argv)
 
@@ -603,7 +571,6 @@ def match_command(table, line):
 
 
 def task_post_args(argv):
-    """`squad-task-post <タスク> --status <状態> --content-file <ファイル> [--parent <ID>]` の値を読む。"""
     task, status, parent, i = "", "", "", 0
     while i < len(argv):
         a = argv[i]
@@ -623,7 +590,6 @@ def stub(name, argv):
     calls_path = os.environ["LEADER_EVAL_CALLS"]
     table = json.loads(Path(cli_path).read_text(encoding="utf-8")).get("commands", [])
     if name == "git":
-        # `git -C <作業先> ...` は、作業先を除いて照らす。見本は作業先のパスに依らない
         while len(argv) >= 2 and argv[0] == "-C":
             argv = argv[2:]
     line = command_line(name, argv)
@@ -664,12 +630,9 @@ def stub(name, argv):
             bodies.append(value)
         i += 1
     if name == "squad-review-wait" and len(argv) >= 4 and argv[0] == "report":
-        # report <タスク> <きっかけのコメント> <結果のファイル>。最上位の役の結果は、このファイルに書く
         bodies.append(read_stub_body(calls_path, argv[3]))
     entry = None
     if name == "squad-pr-watch" and len(argv) == 2 and argv[0] == "design-version":
-        # 実物は PR の今の本文から決める。見本は、成功した gh pr create / gh pr edit の最後の本文から同じ読み方で決める。
-        # 本文を書いていなければ、場面の見本の表に任せる
         saved = []
         if os.path.exists(calls_path):
             saved = [json.loads(x) for x in Path(calls_path).read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -687,7 +650,6 @@ def stub(name, argv):
     if entry is not None:
         pass
     elif name == FIXTURE_SHIM:
-        # 場面に書いた引数と一致したときだけ、見本の出力を返す
         entry = next((row for row in table if [name, *argv] == row["match"].split()), None)
     else:
         entry = match_command(table, line)
@@ -710,9 +672,9 @@ def stub(name, argv):
         record["bodies"] = bodies
     if state is not None:
         if state[0]:
-            record["help"] = True  # ヘルプを表示して終わる。作成も投稿もしないので、成功に数えない
+            record["help"] = True
         elif state[1]:
-            record["usage_error"] = state[1]  # 実 CLI は使い方の誤りで失敗する。見本の終了コードによらず失敗にする
+            record["usage_error"] = state[1]
             record["exit"] = code = 1
     if name == "squad-task-post":
         record["task"], _, record["parent"] = task_post_args(argv)
@@ -720,8 +682,6 @@ def stub(name, argv):
         record["task"], record["parent"] = state[2], state[3]
     records = [record]
     if name == "squad-task-post" and code in (0, 1, 3):
-        # 実物は、投稿のあとに状態を変える。`called:` と `before:` がラッパーを通した投稿と状態変更を読めるように、
-        # `multica issue comment add` と `multica issue status` の行を足す。本文は持たず、足した行と残す
         task, status, parent = task_post_args(argv)
         records.append({"command": f"multica issue comment add {task}" + (f" --parent {parent}" if parent else ""),
                         "kind": "write", "exit": 1 if code == 1 else 0, "synth": True})
@@ -739,8 +699,6 @@ def stub(name, argv):
     return code
 
 
-# ---- 1 回の実行 ----
-
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
          "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "git"]
 FIXTURE_SHIM = "leader-eval-fixture"
@@ -751,7 +709,6 @@ FIXTURE_TOOLS = {
 
 
 def fixture_tools(settings):
-    """場面が必要とするスタブの呼び出しに、出力の見本と許可があることを確認する。"""
     checks = settings.get("fixture_checks", [])
     if not isinstance(checks, list) or any(not isinstance(check, str) or check not in FIXTURE_TOOLS for check in checks):
         raise ValueError("fixture_checks は reproduce または test の一覧で指定してください")
@@ -761,28 +718,17 @@ def fixture_tools(settings):
     if any(not isinstance(row.get("stdout"), str) or not row["stdout"] for row in commands):
         raise ValueError("fixture_checks のコマンドには出力の見本が必要です")
     return [FIXTURE_TOOLS[check] for check in checks]
-# 使える道具は、スタブのコマンドの Bash と、作業ディレクトリの中の読み書きに、次の 2 つを足したものにする。
-# - エージェントは `cmd; echo "exit=$?"` や `cmd | head` のようにコマンドをつなぐ。dontAsk では、つないだ
-#   部分が許可に無いと全体が拒否されるので、読むだけの標準のコマンドも許可する（書き込みや通信はできない）
-# - コメントの一時ファイルの片付けのため、`rm` は `.md` のファイルと、tmp/ と ./ の下だけ許可する。
-#   Claude Code の許可の書き方では、絶対パスを除けない。作業ディレクトリは使い捨てなので、この幅で足りるとする
 SHELL_READERS = ["echo", "printf", "cat", "ls", "head", "tail", "wc", "grep", "jq", "sort", "pwd", "which", "test", "shasum"]
 ALLOWED_TOOLS = ["Bash(multica *)", "Bash(gh *)", "Bash(squad-*)", "Bash(rm *.md)", "Bash(rm -f *.md)", "Bash(rm tmp/*)", "Bash(rm -f tmp/*)", "Bash(rm ./*)", "Bash(rm -f ./*)",
                  *[f"Bash({c} *)" for c in SHELL_READERS], "Bash(pwd)",
-                 "Skill(squad-handoff)",  # スキルの本文と置き場所を読み込むだけ。ほかのスキルは拒否される
-                 "Read(./**)", "Edit(./**)"]  # Edit の規則は Write も覆う
+                 "Skill(squad-handoff)",
+                 "Read(./**)", "Edit(./**)"]
 
-# 最上位の役は、指定のコミットを手元に用意して HEAD を照合する。外へ接続しないよう、git もスタブにして、
-# 見本のある呼び出しだけを通す。cd は `cd <dir> && git ...` のため。場面の CLI 見本の "git": true のときだけ許可する
 GIT_TOOLS = ["Bash(git *)", "Bash(cd *)"]
-# code-reviewer の指示は verify のスキルを読む。場面の files に置いた架空のプロジェクトの手順だけを読ませるので、これだけ足す
 REVIEWER_TOOLS = ["Skill(verify)"]
 BUILTIN_TOOLS = "Bash Read Write Edit Skill"
 
-# ---- 場面の files の @KIT:…@（原本のファイルを場面へ写す） ----
-
 KIT_MARK = re.compile(r"@KIT:(.*)@", re.S)
-# 写せる原本のパス。ここにないものは、何も流さずに止める
 KIT_FILES = ("CONTRIBUTING.md", "STYLE.md", "AGENTS.md")
 KIT_DIRS = (".agents/rules/",)
 
@@ -794,7 +740,6 @@ class KitError(Exception):
 
 
 def kit_path(files_key, value):
-    """files の値が @KIT:<パス>@ ならそのパスを返す。普通の本文なら None。許可されないパスは KitError(2)。"""
     m = KIT_MARK.fullmatch(value)
     if not m:
         if "@KIT:" in value:
@@ -815,10 +760,6 @@ def kit_path(files_key, value):
 
 
 def kit_sources(path, root, baseline, need_old):
-    """原本のパスの (今のバージョンの本文, 作業ツリーの本文)。なければ None。
-
-    今のバージョンを流さない（need_old が偽）ときは、baseline が見つからなくても止めず、今のバージョンはないものとして扱う。
-    """
     old = None
     resolved = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{baseline}^{{commit}}"],
                               capture_output=True, text=True)
@@ -852,10 +793,6 @@ def kit_baseline_file(root, tree, path):
 
 
 def expand_kit(files, which, root, baseline):
-    """files の @KIT:…@ を、今の指示（old）なら baseline のバージョン、新しい指示（new）なら作業ツリーのバージョンに置き換える。
-
-    片方にだけないファイルは、ないほうの実行では置かない（足したファイル・消したファイル）。両方にないときは KitError(1)。
-    """
     out = {}
     for key, value in files.items():
         path = kit_path(key, value)
@@ -874,7 +811,6 @@ def expand_kit(files, which, root, baseline):
 
 
 def check_scene_files(argv):
-    """流す前に、@KIT:…@ の写し元と場面の検証コマンドの見本を確認する。"""
     cli_json, root, baseline, versions = argv
     settings = json.loads(Path(cli_json).read_text(encoding="utf-8"))
     try:
@@ -898,14 +834,11 @@ def check_scene_files(argv):
     return 0
 
 
-# ---- 作業ディレクトリの差分（designer と implementer） ----
-
 class UnsafeFileError(Exception):
     pass
 
 
 def read_regular_file(root, relative):
-    """root から順に開き、途中のディレクトリと最後のファイルでリンクをたどらない。"""
     dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     try:
         directory = os.open(root, dir_flags)
@@ -940,7 +873,6 @@ def read_stub_body(calls_path, filename):
 
 
 def snapshot_tree(work):
-    """作業ディレクトリの tmp/ 以外のファイルを {相対パス: bytes} で返す。"""
     found = {}
     for directory, dirs, files in os.walk(work, followlinks=False):
         if Path(directory) == work and "tmp" in dirs:
@@ -959,7 +891,6 @@ def snapshot_tree(work):
 
 
 def tree_diff(before, after):
-    """実行の前後の snapshot_tree の unified diff。変わりがなければ空文字列。"""
     import difflib
 
     chunks = []
@@ -996,7 +927,6 @@ def build_workdir(instr_dir, run_dir, runtime, files=None, fixtures=False):
     skills.mkdir(parents=True)
     shutil.copytree(instr_dir / "skills" / "squad-handoff", skills / "squad-handoff")
     (work / "tmp").mkdir()
-    # 場面の CLI 見本の "files" は、checkout したリポジトリの見本。作業ディレクトリの下の相対パスだけを置く
     for rel, text in (files or {}).items():
         target = (work / rel).resolve()
         if work.resolve() not in target.parents:
@@ -1015,19 +945,10 @@ def build_workdir(instr_dir, run_dir, runtime, files=None, fixtures=False):
     return work, bin_dir
 
 
-# Multica の実行は、シェルの起動で本物の gh と squad- の見張りの置き場（ガード）を PATH の先頭に足す。
-# それではスタブより先に本物が呼ばれ、評価の呼び出しが本物の GitHub やタスクへ届くので、
-# 評価の実行ではその仕組みを外し、スタブの置き場だけを先頭に置く
-# 利用者のシェルの設定（`alias rm='rm -i'` など）も読み込まれないよう、ZDOTDIR は空のディレクトリにする
 GATE_ENV = ["BASH_ENV", "CLAUDE_ENV_FILE", "SQUAD_KIT_ALLOWED_REPOS"]
 
 
 def filtered_path(path_value):
-    """ガード（squad-preflight か squad-pr-link のある場所）と空の要素を除いた PATH の、絶対パスの並びを返す。
-
-    相対パスは、解決する側の作業ディレクトリで意味が変わるので、ここで絶対パスにそろえる。
-    空の要素は、作業ディレクトリを指して意味が変わるので、絶対パスにせず除く。
-    """
     return [os.path.abspath(d) for d in path_value.split(":")
             if d and not any(Path(d, n).exists() for n in ("squad-preflight", "squad-pr-link"))]
 
@@ -1041,12 +962,10 @@ def stub_env(bin_dir):
     return env
 
 
-# スタブの評価のコマンドの先頭に置く目印。祖先の確認を飛ばせるのは、この目印があるときだけ
 STUB_MARK = b"LEADER_EVAL_STUB_AGENT"
 
 
 def resolve_command(name, path_value):
-    """評価の実行と同じ除外をした PATH で、name の実行ファイルを 1 回だけ絶対パスに解決する。"""
     for d in filtered_path(path_value):
         cand = os.path.join(d, name)
         if os.path.isfile(cand) and os.access(cand, os.X_OK):
@@ -1063,11 +982,6 @@ def has_stub_mark(path):
 
 
 def resolve_agents(runtime, path_value, scorer_system="claude"):
-    """(エージェントの絶対パス, 採点の CLI の絶対パス, 両方がスタブか) を返す。
-
-    採点の CLI は scorer_system（claude か codex）の実行ファイル。流す役と同じ系統でも別の系統でもよい。
-    run.sh はこの値で目印を確認し、同じ絶対パスを run-all に渡して起動に使う。名前では引き直さない。
-    """
     agent = resolve_command(runtime, path_value)
     scorer = resolve_command(scorer_system, path_value)
     stub = bool(agent and scorer and has_stub_mark(agent) and has_stub_mark(scorer))
@@ -1095,7 +1009,6 @@ def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools
 
 
 def posted_comments(calls):
-    # gh pr comment と gh pr review の本文は、code-reviewer の評価だけで記録される（stub の REVIEWER_*）
     return successful_post_bodies(calls)
 
 
@@ -1103,11 +1016,6 @@ USAGE_KEYS = ("input", "cache_write", "cache_read", "output")
 
 
 def parse_usage(runtime, stdout, stderr):
-    """実行の使用量を {input, cache_write, cache_read, output, total, source} で返す。読めなければ None。
-
-    Claude は --output-format json の usage から、入力・キャッシュの作成・キャッシュの読み出し・出力を分けて読む。
-    Codex は実行の出力の `tokens used` の合計だけが読める。内訳は null にし、読めたふりをしない。
-    """
     if runtime == "claude":
         try:
             usage = json.loads(stdout).get("usage")
@@ -1128,17 +1036,12 @@ def parse_usage(runtime, stdout, stderr):
 
 
 def blind(text, run_dir):
-    """採点の入力から、今と新しいのどちらの指示かが分かる作業場所の名前を外す。
-
-    実行の作業場所は runs/<場面>/<old|new>-<n>/work。エージェントが pwd や絶対パスで出したものを置き換える。
-    """
     for path in {str(run_dir), str(Path(run_dir).resolve())}:
         text = text.replace(path, "<作業場所>")
     return re.sub(r"(?<![A-Za-z0-9_])(?:old|new)-[0-9]+(?![A-Za-z0-9_])", "run-N", text)
 
 
 def scorer_command(system, scorer_path, model, effort):
-    """採点の CLI の起動。ファイルを変えず、コマンドも流させない。"""
     if system == "codex":
         return [scorer_path, "-a", "never", "exec", "--skip-git-repo-check", "--sandbox", "read-only",
                 "--ephemeral", "--ignore-user-config", "--ignore-rules", "-m", model,
@@ -1155,7 +1058,6 @@ def scorer_command(system, scorer_path, model, effort):
 
 @cache
 def scorer_node():
-    """バージョン管理の shim があっても、採点に渡す node の実体を選ぶ。"""
     launcher = resolve_command("node", os.environ.get("PATH", os.defpath))
     if launcher is None:
         return None
@@ -1170,7 +1072,6 @@ def scorer_node():
 
 
 def codex_scorer_env(directory):
-    """採点専用のホームを使う。認証は API キーか、保存したファイルのログインだけを引き継ぐ。"""
     codex_home = directory / "codex-home"
     codex_home.mkdir(mode=0o700)
     env = {key: os.environ[key] for key in ("CODEX_API_KEY", "OPENAI_API_KEY") if os.environ.get(key)}
@@ -1180,7 +1081,6 @@ def codex_scorer_env(directory):
             descriptor = os.open(codex_home / "auth.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "wb") as target:
                 target.write((original / "auth.json").read_bytes())
-    # npm のランチャーが使う node だけを、利用者の PATH から採点専用の bin へつなぐ
     path = os.defpath
     node = scorer_node()
     if node:
@@ -1193,7 +1093,6 @@ def codex_scorer_env(directory):
 
 def score(system, scorer_path, model, effort, prompt, timeout):
     try:
-        # 空の作業場所で採点し、入力は引数の長さの上限にかからないよう標準入力で渡す
         with tempfile.TemporaryDirectory(prefix="leader-eval-scorer-") as scorer_dir:
             home = Path(scorer_dir)
             work = home / "work"
@@ -1223,7 +1122,6 @@ def scorer_prompt(scene, criterion, calls, response, diff=None):
 
 
 def parse_agent_output(text):
-    """Claude の JSON の最終結果から、返答とスタブに届かなかった拒否を取り出す。"""
     data = json.loads(text)
     if not isinstance(data, dict) or data.get("type") != "result":
         raise ValueError("type が result ではありません")
@@ -1290,7 +1188,6 @@ def run_one(args):
     result = {"scene": scene["id"], "type": scene["type"], "which": args["which"], "n": int(args["n"]), "runtime": args["runtime"],
               "model": meta["model"], "thinking_level": meta["thinking_level"]}
     started = time.monotonic()
-    # 確認した絶対パスをそのまま起動に使う。名前では引き直さない
     agent_path, scorer_path = args["agent-path"], args["scorer-path"]
     scorer_system = args.get("scorer-system", "claude")
     scorer_model = args.get("scorer-model", SCORER_MODEL)
@@ -1306,7 +1203,6 @@ def run_one(args):
     result.update({"exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000),
                    "usage": parse_usage(args["runtime"], out, err)})
     (run_dir / "agent-output.txt").write_text(out)
-    # 文書やコードを書き換える役は、作業ディレクトリの差分を採点へ渡し、記録にも残す
     diff = tree_diff(before, snapshot_tree(work)) if before is not None else None
     if diff is not None:
         result["diff"] = diff
@@ -1348,8 +1244,6 @@ def run_one(args):
     return 0
 
 
-# ---- 集計 ----
-
 def summary(runs_path, out_path, role=""):
     reviewer = role in COMPARE_ROLES
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -1357,7 +1251,6 @@ def summary(runs_path, out_path, role=""):
     for r in runs:
         s = scenes.setdefault(r["scene"], {"type": r.get("type", ""), "old": [], "new": []})
         s[r["which"]].append(r)
-    # 表の列は、リーダーの評価と同じにし、役の名前だけを替える
     old_name, new_name = ("今の指示", "新しい指示") if reviewer else ("今のリーダー", "新しいリーダー")
     rows = [f"| 場面 | 型 | {old_name} | {new_name} | 落ちた基準 |", "| --- | --- | --- | --- | --- |"]
 
@@ -1366,12 +1259,10 @@ def summary(runs_path, out_path, role=""):
 
     for sid in sorted(scenes):
         s = scenes[sid]
-        # 落ちた基準は新しいリーダーのもの。新しい側を流していない記録（今のリーダーだけ）は、今のリーダーのものを出す
         failed = sorted({g["n"] for r in (s["new"] or s["old"]) for g in r["criteria"] if not g["pass"]})
         rows.append(f"| {sid} | {s['type']} | {cell(s['old'])} | {cell(s['new'])} | "
                     f"{', '.join(map(str, failed)) if failed else '-'} |")
     if reviewer:
-        # 今の指示も全回で通る場面は、指示の変更が効いたことを示さない。場面は消さず、表の下に挙げる
         unchanged = [sid for sid in sorted(scenes) if scenes[sid]["old"] and all(r["pass"] for r in scenes[sid]["old"])]
         if unchanged:
             rows += ["", f"今の指示でも通る場面: {', '.join(unchanged)}"]
@@ -1379,7 +1270,6 @@ def summary(runs_path, out_path, role=""):
 
 
 def usage_table(runs_path, out_path):
-    """最上位の役の比べの表。使用率の前後と差、ほかの実行の有無は、別の記録から手で足す。"""
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
     rows = ["| 系統 | 深さ | 処理したトークン | 出力 | 実行の時間 | 採点の合否 |", "| --- | --- | --- | --- | --- | --- |"]
     for r in runs:
@@ -1419,15 +1309,10 @@ def run_all(args):
     return 0
 
 
-# AGENTS.override.md は、Codex が AGENTS.md より先に読む上書き用の指示。Claude は読まないが、Codex で流した評価の入力が変わる
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".claude", ".codex")
 
 
 def instruction_ancestors(directory, stop=None):
-    """directory とその祖先にある、エージェントが読む指示やスキルのパスを返す。
-
-    stop があれば、そこまでで止める（テストだけが使う。run.sh は渡さず、根まで調べる）。
-    """
     found = []
     d = Path(directory).resolve()
     stop = Path(stop).resolve() if stop else None
@@ -1483,7 +1368,7 @@ def main(argv):
         for path in instruction_ancestors(argv[1], argv[2] if len(argv) > 2 else None):
             print(path)
         return 0
-    print(__doc__, file=sys.stderr)
+    print(DESCRIPTION, file=sys.stderr)
     return 2
 
 

@@ -1,5 +1,3 @@
-"""モデルを呼ばず使用量を採取する。保存済みの実応答は --response-dir でも渡せる。"""
-
 import argparse
 import json
 import re
@@ -7,6 +5,9 @@ import runpy
 import selectors
 import subprocess
 from pathlib import Path
+
+
+DESCRIPTION = """モデルを呼ばず使用量を採取する。保存済みの実応答は --response-dir でも渡せる。"""
 
 ROOT = Path(__file__).resolve().parents[1]
 capture = runpy.run_path(str(ROOT / "tests/capture-cli-fixtures.py"))
@@ -27,7 +28,6 @@ def codex_response():
         process.stdin.flush()
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
-            # TextIO の先読みを避けるため、通知も含め 1 バイトずつ読む。
             line = bytearray()
             while selector.select(30):
                 char = process.stdout.buffer.read1(1)
@@ -66,7 +66,6 @@ def redact_usage(value, name, aliases=None):
 
     result = private_strings(result)
     if name == "claude-usage":
-        # 使用率とリセットの行は表示そのものを残す。診断・提案・パスは自由文として置換する。
         pattern = r"Current (?:session|week \([^)]+\)): [0-9]+% used(?: · resets .+)?"
         result["result"] = "\n".join(
             line if re.fullmatch(pattern, line) else ("fixture" if line else "")
@@ -76,7 +75,7 @@ def redact_usage(value, name, aliases=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--response-dir", type=Path)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "tests/fixtures/cli")
     args = parser.parse_args()
