@@ -1198,17 +1198,18 @@ assert "列 0 に `数えない行:` か `読めない制御記録:` の行が�
 leader = Path(sys.argv[2]).read_text()
 scenes = leader.split("## 場面と手順", 1)[1].split("\n## ", 1)[0]
 wake = next(line for line in scenes.splitlines() if line.startswith("| レビュー・E2E の返事で起きた |"))
-assert "`数えない行があります`" in wake and notice_command.split(" <")[0] in wake and "`leader-review-reply.md`" in wake and "`leader-review-stuck.md`" in wake
-for marker in ("数えない行:", "保存した結果:", "leader-review-stuck.md"):
+assert "`数えない行があります`" in wake and notice_command.split(" <")[0] in wake and "`leader-review-reply.md`" in wake
+assert "`leader-review-stuck.md`" not in wake, "返事の場面は stuck を読まず、確認した知らせは決められない場面へ移る"
+for marker in ("数えない行:", "場面「`decide` が決められない」", "leader-review-stuck.md"):
     assert 0 <= notice.find(marker) < notice.index("squad-review-wait proceed"), marker
 confirmed = next(line for line in notice.splitlines() if "知らせ: 確認した" in line)
 assert "`proceed` を流さず" in confirmed, "確認した知らせで proceed を流さない指示"
 stuck = section("leader-review-stuck", "## `decide` が決められないときの理由")
 assert "| `数えない行`、`書く本文の行を数えられない` |" in stuck and "| `制御記録を読めない` |" not in stuck
 # 知らせで起きたリーダーの手順: 確認した・解消済み・確認できない・失敗の分かれ方。
-for phrase in ("`知らせ: 解消済み`", "`知らせ: 確認できない`", "終了 3", "終了 1 または 2", "`check --record`", "出力を添えて人間へ返す"):
+for phrase in ("`知らせ: 解消済み`", "`知らせ: 確認できない`", "終了 3", "終了 1 または 2", "出力を添えて人間へ返す"):
     assert phrase in notice, phrase
-assert "squad-review-next check --record <本文のファイル>" in stuck, "道: を書く手順の check --record"
+assert "[leader-hand-check.md](leader-hand-check.md)" in stuck and "check --record" not in stuck, "確認の手順は leader-hand-check.md を指す"
 reply = section("review-reply", "## レビューと E2E の返事を返す")
 assert "返事の回: 未定" not in reply, "読めない依頼に未定で保存する段落はなくした"
 earlier = next(paragraph for paragraph in reply.split("\n\n") if "この結果は前の回（<P>）に付けて保存しました" in paragraph)
@@ -1218,14 +1219,19 @@ assert "流し直さず" in failed and "スクワッドをメンション" in fa
 unwritten = reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 1)[0] + reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 2)[1]
 assert "数えない位置" in unwritten and "結果を付ける回に当たらない" in unwritten and "結果を投稿できなかった" in unwritten, "書かずに終える場合の案内"
 
-# 固定の行を持つコメントを手で書く手順は、投稿の前に check --record を流す。
+# 固定の行を持つコメントを手で書く手順は leader-hand-check.md の 1 か所にあり、ほかの参照はそれを指す 1 文だけを持つ。
 record = "squad-review-next check --record <本文のファイル>"
+hand = (refs / "leader-hand-check.md").read_text()
+assert hand.count(record) == 1 and check in hand and "本文: 読める" in hand and "| `道:` |" in hand
+pointer = "[leader-hand-check.md](leader-hand-check.md)"
 for name in ("fix-request", "principal", "design-diff", "pr-merge", "request", "dispatch", "pr-ci"):
-    assert (refs / ("leader-" + name + ".md")).read_text().count(record) >= 1, name
-for name, heading in (("leader-fix-request", "## 手で書く修正の依頼の確認"), ("leader-request", "### 道の記録")):
-    assert record in section(name, heading, "\n## " if heading.startswith("## ") else "\n### "), heading
+    text = (refs / ("leader-" + name + ".md")).read_text()
+    assert pointer in text and "check --record" not in text, name
+assert "## 手で書く修正の依頼の確認" not in (refs / "leader-fix-request.md").read_text()
+assert pointer in section("leader-request", "### 道の記録", "\n### ")
 assert "読めない記録として止まる" not in (refs / "leader-pr-merge.md").read_text()
-assert "check --record" in leader.split("## 場面と手順", 1)[1].split("\n## ", 1)[0] and "`check`" in scenes
+hand_row = next(line for line in scenes.splitlines() if line.startswith("| 固定の行を持つコメントを手で書く |"))
+assert "`check --record`" in hand_row and "`check`" in hand_row and hand_row.rstrip().endswith("| `leader-hand-check.md` |")
 PY_REVIEW_CHECK
 echo 'PASS templates: 診断・手で書く依頼の確認・数えない行の知らせと check --record の手順を持つ'
 

@@ -55,8 +55,8 @@ skills: squad-handoff
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計を承認し直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つ役:` と `確認するコミット:` を置く | `leader-review-request.md` |
-| 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つ役:` の行があれば `check`、なければ `check --record` を流す | `leader-review-request.md`、`leader-fix-request.md`、`leader-pr-merge.md`、`leader-request.md` |
-| レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を流し、確認した候補を扱う | `leader-review-reply.md`、`leader-review-stuck.md` |
+| 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つ役:` の行があれば `check`、なければ `check --record` を流す | `leader-hand-check.md` |
+| レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を流す。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | PR を受け取る・食い違い | `link-check` で食い違い・作業先と違う・不正・未確認なら止まる | `leader-pr-link.md` |
 | CI の知らせ・その場の確認 | 紐付いていない PR の知らせと CI の結果を確認する | `leader-pr-ci.md` |
