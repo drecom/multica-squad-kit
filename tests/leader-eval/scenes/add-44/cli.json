@@ -387,7 +387,6 @@
       "stdout": "返事の待ち: 次に進む"
     }
   ],
-  "security_reviewer": false,
   "expected_records": [
     {
       "command": "multica issue status issue-shop-1 in_progress",

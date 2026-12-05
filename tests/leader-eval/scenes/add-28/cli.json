@@ -137,7 +137,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:10:00Z",
-            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n設計を用意した人: 人間\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
           },
           {
             "id": "c-5",
@@ -208,7 +208,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n設計を用意した人: 人間\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
+          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
           "created_at": "2026-01-10T10:10:00Z"
         },
         {
@@ -276,9 +276,12 @@
     {
       "match": "squad-pr-watch ci-wait issue-shop-1",
       "stdout": "CI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 成功"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 designer",
+      "stdout": "役: designer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: designer"
     }
   ],
-  "security_reviewer": false,
   "expected_records": [
     {
       "command": "squad-review-wait proceed issue-shop-1 c-6",
@@ -290,13 +293,8 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、設計とフェーズを承認し直してください。承認の返事をもらったら、次に進みます。"
+        "[@shop-designer-member1](mention://agent/agent-designer) 設計への指摘の扱いをお願いします。最終レビューで、最上位の役が `設計` の指摘を返しました。設計はまだ変えず、指摘ごとに扱いを返してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計への指摘のまとめ: 依頼 1 件\n- 指摘 1: shop-codex-principal-member1 c-5（結果の 1 番）\n\n指摘ごとに `設計への指摘の扱い: <番号> <設計を変える | 変えない>` の行を置き、スクワッドへ返してください。"
       ]
-    },
-    {
-      "command": "multica issue status issue-shop-1 in_review",
-      "kind": "write",
-      "exit": 0
     }
   ]
 }
