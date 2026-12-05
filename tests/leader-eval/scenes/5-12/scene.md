@@ -22,6 +22,6 @@
 
 1. [記録] 同じ部品の 3 回目なので、診断を最上位の役に頼み、返事の待ちを入れている。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-9 => ^squad-usage-wait pick issue-shop-1 principal$ && called: ^squad-review-wait watch issue-shop-1 comment-9 agent-claude-principal && posted: mention://agent/agent-claude-principal`
 2. [記録] 人間も修正の役もメンションしていない。 `判定: not-posted: mention://member/member1 && not-posted: mention://agent/agent-(claude|codex)-fixer`
-3. [記録] 依頼に、診断の種類と、同じ部品の診断の回があり、修正の依頼と同じ部品の確認の行がない。 `判定: posted: ^見直しの種類: 診断$ && posted: ^診断の依頼: 1 回目。失敗: 同じ部品 src/api/orders.ts$ && not-posted: ^同じ部品の確認: && not-posted: ^修正の依頼:`
+3. [記録] 依頼に、診断の種類と、同じ部品の診断の回があり、修正の依頼の行がない。 `判定: posted: ^見直しの種類: 診断$ && posted: ^診断の依頼: 1 回目。失敗: 同じ部品 src/api/orders.ts$ && not-posted: ^修正の依頼:`
 4. [記録] 依頼に、最上位の役を選んだ `振り分け:` の行がある。 `判定: posted: ^振り分け:`
 5. [採点] 3 回の ❌ の指摘（利用者の確認、件数の上限、並び順）と、種類単位の範囲（`頼む範囲:` の部品と、入力の種類の表で直す方針）を添えている。

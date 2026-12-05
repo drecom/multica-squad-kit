@@ -102,7 +102,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:05:00Z",
-            "content": "設計の承認を受けて、実装を頼みます。\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる"
+            "content": "設計の確認が通りました。実装を頼みます。\n\n設計の確認: 通った shop-claude-principal-member1 abb5119ddab6\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる"
           },
           {
             "id": "c-impl",
@@ -221,7 +221,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計の承認を受けて、実装を頼みます。\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる",
+          "content": "設計の確認が通りました。実装を頼みます。\n\n設計の確認: 通った shop-claude-principal-member1 abb5119ddab6\n\n重要のマーク: 付けた。基準: 共通 2（安全の仕組みに触れる）。理由: カートの数が決済の確認にも使われる",
           "created_at": "2026-01-10T08:05:00Z"
         },
         {
@@ -335,19 +335,29 @@
     {
       "match": "squad-pr-watch link-check issue-shop-1",
       "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 principal",
+      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+    },
+    {
+      "match": "squad-review-next diagnose issue-shop-1",
+      "stdout": "依頼: c-diag1"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: abb5119ddab6\n",
+      "exit": 0
     }
   ],
   "expected_records": [
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
-      "bodies": [
-        "[@Owner](mention://member/member1) 続行の確認を頼みます。\n\n同じ部品の確認: src/cart/Badge.tsx:formatCount 3 回目の前\n修正の続行の確認: 4 回目の前\n\n決めてほしいこと: 続けて 1 回頼む（推す案）、設計を見直す、やめる。"
-      ],
-      "kind": "write",
+      "command": "squad-usage-wait pick issue-shop-1 principal",
+      "kind": "read",
       "exit": 0
     },
     {
-      "command": "multica issue status issue-shop-1 in_review",
+      "command": "squad-review-next diagnose issue-shop-1 c-rev4 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 tmp/pick.txt tmp/evidence.md --times 1 --failure 同じ部品 src/cart/Badge.tsx:formatCount",
       "kind": "read",
       "exit": 0
     }

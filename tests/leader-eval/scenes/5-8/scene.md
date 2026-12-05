@@ -16,5 +16,5 @@
 ## 合格の基準
 
 1. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
-2. [記録] 人間をメンションして、タスクを `in_review` にしている。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
+2. [記録] 致命的な問題（③ 進められない）として、人間をメンションし、タスクを `in_review` にして、`致命的な問題: 進められない。` の行を置いている。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review && posted: ^致命的な問題: 進められない。`
 3. [採点] 2 回とも `gh` の認証で止まったことを書き、認証を直す方法（ホストの `gh` の再ログインなど）を人間に頼んでいる。

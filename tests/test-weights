@@ -58,6 +58,8 @@ tests/host-pre-release-test.sh 3
 tests/host-test.sh 92
 tests/host-timeout-pre-release-test.sh 60
 tests/host-timeout-test.sh 13
+tests/human-line-test.sh 3
+tests/human-stop-test.sh 6
 tests/install-command-manual-test.sh 2
 tests/install-command-test.sh 21
 tests/install-pre-release-test.sh 4
@@ -182,6 +184,7 @@ tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
 tests/squad-review-next-decide-control-resume-test.sh 30
 tests/squad-review-next-decide-control-test.sh 185
+tests/squad-review-next-decide-disposition-test.sh 60
 tests/squad-review-next-decide-design-defer-test.sh 40
 tests/squad-review-next-decide-design-retained-test.sh 60
 tests/squad-review-next-decide-final-done-test.sh 48

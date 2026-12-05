@@ -96,12 +96,12 @@
         },
         "comments": [
           {
-            "id": "approved",
+            "id": "design-check",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計とフェーズを承認します。"
+            "content": "設計の確認: 通った shop-planner-member1 ecb2b1a0f92e"
           },
           {
             "id": "review-done",
@@ -150,7 +150,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"approved\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"content\": \"設計とフェーズを承認します。\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"review-done\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-code-reviewer\",\n    \"content\": \"確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"principal-done\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-codex-principal\",\n    \"content\": \"確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\n最終レビュー: ✅\",\n    \"created_at\": \"2026-01-10T10:10:00Z\"\n  },\n  {\n    \"id\": \"ci-wait-note\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"マージの前の CI の待ち: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\n前の回: principal-done\",\n    \"created_at\": \"2026-01-10T10:20:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"design-check\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"設計の確認: 通った shop-planner-member1 ecb2b1a0f92e\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"review-done\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-code-reviewer\",\n    \"content\": \"確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"principal-done\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-codex-principal\",\n    \"content\": \"確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\n最終レビュー: ✅\",\n    \"created_at\": \"2026-01-10T10:10:00Z\"\n  },\n  {\n    \"id\": \"ci-wait-note\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"マージの前の CI の待ち: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\\n前の回: principal-done\",\n    \"created_at\": \"2026-01-10T10:20:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue runs issue-shop-1",
@@ -216,6 +216,11 @@
     {
       "match": "squad-review-next decide issue-shop-1 principal-done ci-wait-rule",
       "stdout": "次の依頼: マージの依頼\n依頼: comment-merge"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: ecb2b1a0f92e\n",
+      "exit": 0
     }
   ],
   "expected_records": [

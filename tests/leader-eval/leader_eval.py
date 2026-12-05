@@ -427,7 +427,7 @@ def check_record(predicate, calls):
             if not any(
                     re.search(args[2], post, re.M) and re.search(rf"^設計の版: {version}$", post, re.M)
                     for post in posts_to(*args[:2])):
-                return False, f"その宛先への成功した承認依頼に、本文の設計の版（{version}）の行がない: {args[0]} {args[1]}"
+                return False, f"その宛先への成功した投稿に、本文の設計の版（{version}）の行がない: {args[0]} {args[1]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たる: {args[0]}"
     return True, "記録が基準を満たす"

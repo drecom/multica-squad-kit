@@ -38,9 +38,9 @@ for state in failed cancelled; do
 		run_fixture "$a" completed "$round_ts"
 		run_fixture "$b" "$state" "$round_ts" '利用上限'
 	} | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 人間を呼ぶ"$'\n'"- demo-qa-test: ${state}（利用上限）"
+	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
 done
-echo 'PASS status: 同じ秒に始まった 2 役のうち、返した役を除いて失敗・取り消しの役だけを人間へ'
+echo 'PASS status: 同じ秒に始まった 2 役のうち、返した役を除いて失敗・取り消しの役だけを頼み直す'
 
 # 返した役がいても、同じ秒の前の回の失敗では人間を呼ばない。
 {
