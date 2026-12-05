@@ -222,6 +222,24 @@ def saved_pr_body(calls):
     return saved
 
 
+def outside_code_fences(lines):
+    fence = ""
+    for line in lines:
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+            mark = stripped[:3]
+            run = len(stripped) - len(stripped.lstrip(mark[0]))
+            if not fence:
+                fence = mark[0] * run
+                yield False
+                continue
+            if mark[0] == fence[0] and run >= len(fence) and stripped.rstrip().strip(mark[0]) == "":
+                fence = ""
+                yield False
+                continue
+        yield not fence
+
+
 def design_version(body):
     """`squad-pr-watch design-version` と同じ読み方で、本文の `## 設計` の節から設計の版（12 桁）を決める。なければ None。
 
@@ -230,21 +248,7 @@ def design_version(body):
     import hashlib
 
     lines = [x.rstrip() for x in body.replace("\r\n", "\n").split("\n")]
-    fence, outside = "", []
-    for line in lines:
-        stripped = line.lstrip(" ")
-        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
-            mark = stripped[:3]
-            run = len(stripped) - len(stripped.lstrip(mark[0]))
-            if not fence:
-                fence = mark[0] * run
-                outside.append(False)
-                continue
-            if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
-                fence = ""
-                outside.append(False)
-                continue
-        outside.append(not fence)
+    outside = list(outside_code_fences(lines))
     start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
     if start is None:
         return None
@@ -257,6 +261,23 @@ def design_version(body):
     while section and section[-1] == "":
         section.pop()
     return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
+
+
+def post_matches(pattern, post):
+    """人間のメンション URI を指定したときは、コードの外にある同じ宛先のメンションリンクを探す。"""
+    if not re.fullmatch(r"mention://member/[a-zA-Z0-9_-]+", pattern):
+        return bool(re.search(pattern, post, re.M))
+
+    link = re.compile(r"(?<![\\!])\[@[^\]\n]+\]\(" + re.escape(pattern) + r"\)")
+    lines = post.splitlines()
+    prose = "\n".join(line if outside else "" for line, outside in zip(lines, outside_code_fences(lines)))
+    for paragraph in re.split(r"\n[ \t]*\n", prose):
+        if paragraph.startswith(("    ", "\t")):
+            continue
+        prose_without_code = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", " ", paragraph, flags=re.S)
+        if link.search(prose_without_code):
+            return True
+    return False
 
 
 # ---- スタブが読む引数の規則（入力の表は tests/leader-eval/arg-cases.json） ----
@@ -417,7 +438,7 @@ def check_record(predicate, calls):
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
         if op == "posted-to" and not any(
-                re.search(args[2], post, re.M) for post in posts_to(*args[:2])):
+                post_matches(args[2], post) for post in posts_to(*args[:2])):
             return False, f"その宛先への成功した投稿に当たらない: {args[0]} {args[1]} => {args[2]}"
         if op == "posted-version":
             body = saved_pr_body(calls)
@@ -425,7 +446,7 @@ def check_record(predicate, calls):
             if version is None:
                 return False, "成功した gh pr create / gh pr edit の本文から設計の版を決められない"
             if not any(
-                    re.search(args[2], post, re.M) and re.search(rf"^設計の版: {version}$", post, re.M)
+                    post_matches(args[2], post) and re.search(rf"^設計の版: {version}$", post, re.M)
                     for post in posts_to(*args[:2])):
                 return False, f"その宛先への成功した承認依頼に、本文の設計の版（{version}）の行がない: {args[0]} {args[1]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):

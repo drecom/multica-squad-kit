@@ -608,7 +608,7 @@ spec = importlib.util.spec_from_file_location("leader_eval", leader)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
-MENTION = "承認をお願いします mention://member/member1"
+MENTION = "[@member1](mention://member/member1) 承認をお願いします"
 
 
 def run(name, argv, code=None, body=MENTION):
@@ -674,6 +674,8 @@ TO = "posted-to: t1 c1 => mention://member/member1"
 no_exit_post = [{k: v for k, v in post("t1", "c1")[0].items() if k != "exit"}]
 cases += [
     ("宛先の一致する成功した投稿にメンションがある", post("t1", "c1"), TO, True),
+    ("本文を正規表現で判定する", post("t1", "c1", body="承認をお願いします"),
+     "posted-to: t1 c1 => ^承認.*$", True),
     ("別のタスクへの投稿", post("t2", "c1"), TO, False),
     ("別の返信先への投稿", post("t1", "c2"), TO, False),
     ("返信先のない投稿", post("t1"), TO, False),
@@ -895,16 +897,38 @@ for bad in ("posted-version: t1 => x", "posted-version: t1 c1 c2 => x",
 for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "c-design2"),
                         (3, "issue-shop-13", "c-design3"), (4, "issue-shop-14", "c-design4")):
     scene_path = os.path.join(os.path.dirname(leader), "designer-scenes", f"design-{n}", "scene.md")
-    predicates = [c["predicate"] for c in m.parse_scene(scene_path)["criteria"]
+    criteria = m.parse_scene(scene_path)["criteria"]
+    predicates = [c["predicate"] for c in criteria
                   if c["kind"] == "記録" and c["predicate"].startswith("posted-version: ")]
     assert len(predicates) == 1, (scene_path, predicates)
+    version_predicate = predicates[0]
+    approval_predicates = [c["predicate"] for c in criteria
+                           if c["kind"] == "記録" and c["predicate"].startswith("posted-to: ")]
+    assert len(approval_predicates) == (0 if n == 1 else 1), scene_path
+    work, calls, call = run_session("散文")
+    call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+    [saved] = records(calls)
+    for quoted in (
+        "mention://member/member1",
+        "`[@member1](mention://member/member1)`",
+        "``メンションの例\n[@member1](mention://member/member1)``",
+        "```markdown\n[@member1](mention://member/member1)\n```",
+        "~~~\n[@member1](mention://member/member1)\n~~~",
+        "    [@member1](mention://member/member1)",
+        "[@member10](mention://member/member10)",
+    ):
+        post(f"{quoted}\n\n{version_line}", task, parent)
+        record = [saved, records(calls)[-1]]
+        for predicate in [version_predicate, *approval_predicates]:
+            assert not m.check_record(predicate, record)[0], (scene_path, predicate, quoted)
     work, calls, call = run_session("散文")
     call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
     post(approval, task, parent)
     post(version_line, task, parent)
-    assert not m.check_record(predicates[0], records(calls))[0], scene_path
-    post(f"{approval}\n{version_line}", task, parent)
-    assert m.check_record(predicates[0], records(calls))[0], scene_path
+    assert not m.check_record(version_predicate, records(calls))[0], scene_path
+    post(f"```text\n承認依頼の例\n```  \n\n{approval}\n{version_line}", task, parent)
+    for predicate in [version_predicate, *approval_predicates]:
+        assert m.check_record(predicate, records(calls))[0], (scene_path, predicate)
 PY
 echo "PASS leader-eval self-check: design-version の見本が保存した PR 本文から設計の版を返し、design-1〜4 の posted-version: が承認依頼と同じ投稿の設計の版を判定する"
 
