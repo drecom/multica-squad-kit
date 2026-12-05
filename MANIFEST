@@ -15,7 +15,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 c9174c32ac79bbd9b4888fb883253134c57c30b56b50a216c3464fb9c98f8d58  ./AGENTS.md
 2bf6ef415aff8bada38ce66a3b5238838442010785018f5dd043d76ad3dfc450  ./CHANGELOG.md
-ae24ec581fd97984472fa4bbbfd0ba982abe29594387efdf1d1227cbad9ccbc0  ./CONTRIBUTING.md
+b0cf6110510782a28e66eccdc7013f60177e781880f7ff91d80698a7f56e2e81  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
 d80bf6ad6e44c35369ae91eae8f2768494ce66bb63b55a76468d507e65a74fcd  ./STYLE.md
@@ -160,7 +160,7 @@ f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-su
 e589ebc753954884e87bb5cdf5af7794ed295e1ded6acd148e2eede7b2f4b2a8  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
-a8d3d62c04ec5279945ec4e6c78245b2ce885c6165354f1bbf42662d57dd4ea3  ./docs/supply-chain.md
+daa6eeb1bc86c0129b043fc1ce3496e54dec0d5b436b301de570fde7a86abbbc  ./docs/supply-chain.md
 3860d8c2a230494fcb67704c28ad4632da50926cf659b13084427e70d60f30df  ./docs/task-env-file.md
 2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
 46e6a3585723bcf9debc127af297108fdf083526bf5493c6643da0c71d38a10c  ./docs/terminal-tests.md
@@ -791,8 +791,8 @@ b94fda55b4a579bc7b9e1b95eeb6a5da922b83641b5e5bb195b81bc12a05fd11  ./tests/pr-wat
 21d68f663619db07250e113b190adb81c14c89f3fce9965d4f5be5c5e9a77105  ./tests/pre-release-test.sh
 c987fcca411c64658f31fb5c73db43506fe30f6fe420c5793634eedf566300a1  ./tests/pre-release-tests
 1fa546dfd50f632042cd2b6c9fea45088e1161575a516a8c15d5c0c15a399166  ./tests/pre-release.sh
-fe2e5e7efc6fa31524c183bb0b6befad926cb2da7f8fe57c0409b5e2478f4c93  ./tests/private-terms-pr-test.sh
-e167557904eef4fefe5f812f2aa7c31e825e78bd44cb8cf8fc9b6cb023d4021a  ./tests/private-terms-pr.sh
+75aee5b30fad8cc8c0af05f54d930d763709414c5de9bb805bc74cacf479d344  ./tests/private-terms-pr-test.sh
+8e9e8bb8a5461537a892ae74d2c27ed0123ae19d0f1194dfb711131253fbc9af  ./tests/private-terms-pr.sh
 32bdfe52ae6a0e5949e26846ad289256ea94603c7d697af78dfb978e61d3b971  ./tests/project-changes-test.sh
 3b2d26602bc1783be9c0b4b9c444b0b7e3ffaa7bc02d8b07bf2b8a284c686c64  ./tests/project-create-agent-repair-test.sh
 c47cdb285c3fa382541246007815dfac2204d26162fb8cf9e208001dc98f6432  ./tests/project-create-env-limits-fixture.sh

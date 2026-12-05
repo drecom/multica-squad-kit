@@ -31,7 +31,7 @@ case "${1:-}" in
         printf '%s\n' "$FORBIDDEN_TERMS" > "$scratch/terms"
         unset FORBIDDEN_TERMS
         git init -q --bare "$scratch/repo"
-        git --git-dir="$scratch/repo" fetch -q --no-tags --depth=1 \
+        git --git-dir="$scratch/repo" fetch -q --no-auto-maintenance --no-tags --depth=1 \
             "https://github.com/$GITHUB_REPOSITORY.git" "+refs/pull/$CANDIDATE_PR/head:refs/heads/candidate"
         actual=$(git --git-dir="$scratch/repo" rev-parse refs/heads/candidate)
         [[ "$actual" == "$CANDIDATE_SHA" ]] || exit 0

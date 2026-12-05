@@ -51,7 +51,8 @@ cat > "$scratch/bin/git" <<'FAKE'
 set -euo pipefail
 if [[ "${2:-}" == fetch ]]; then
     [[ ! ${FORBIDDEN_TERMS+x} ]]
-    exec "$REAL_GIT" "$1" fetch -q --no-tags --depth=1 "file://$CANDIDATE_REPO" "${@: -1}"
+    [[ "${4:-}" == --no-auto-maintenance ]]
+    exec "$REAL_GIT" "$1" fetch -q --no-auto-maintenance --no-tags --depth=1 "file://$CANDIDATE_REPO" "${@: -1}"
 fi
 exec "$REAL_GIT" "$@"
 FAKE
