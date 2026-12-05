@@ -14,7 +14,7 @@ e0b0d5c6cac3ed750a2d1b08a5bf532b6858b351705bc97103b66be14c94194c  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
 cae45619345d0162c9493ce81ddb256871779d1a79a36403d37f25b1b1780c90  ./CHANGELOG.md
-ab050b85b7c25305e4385b4747cc082bf71455a21032b36fb9e4eff948beff17  ./CONTRIBUTING.md
+cb64f05debc39545df51a8d3088f2a30c9a16cb1c6c93fe9b52ea0687c3d1200  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 e07c255c42fc2d270d2ab10d5cfa7b0275d439829369a312ade4393a3b7d0dde  ./README.md
 29b2e31edeea0c113ed72bd22a255ef5677f4a4b3cd7dacfb00f3f3abc07d8e8  ./STYLE.md
@@ -142,6 +142,7 @@ a97c308a2137903013f686ad34a0658d1fb6cfb166bcb31902372b2b64718e73  ./scripts/ci-i
 5566e5a00942008ed9149b7da820dee1ad8b487454f44871ffeab82ca9a9d750  ./scripts/doc-compare.py
 98d319ec7d38620af7c68cda660e42129373a8cf2ee0928b113b6fee36836272  ./scripts/feature-trial.json
 63566bd12762f3275fc6432dea58a9beade26eddc54eb21cd4b6296fb70bdfc8  ./scripts/feature-trial.py
+411d34f4f3a96b1386f9560828eff8f269893e34c34d7e5e6c191efb9d76a01e  ./scripts/improve.py
 8aec2e31be726d88fa432295c65bfb18acdf5dfc7bb66673c0a353d1cbece628  ./scripts/manifest.sh
 0c6f19b207a381e0027b0f3a5739baa119c4b9523c7047ecd7d6f6aeeb098088  ./scripts/metrics-plan.json
 c950a32a24ce4cc2e03dc27161ee211e151bfc9508fbf62aa4c81fdfcad5f1a9  ./scripts/metrics.py
@@ -182,7 +183,7 @@ a45d1322e85b50c7c56f4c020f273bc7b5dfe9bff7e300ed2344c3c563682a5c  ./tests/check-
 8df7e3dd3668613a56637dcdc4e8345e127c7445aa621e54e193eff480d31431  ./tests/check-content.sh
 e60d63cecb3ba854c7adf44aca04868657a592c884b9b3319489d45e796ab369  ./tests/check-terms.py
 8823ce17c2ac6a559cbf342af0b0b28ec47a471b1b9ba3a75f10a4e37d50652a  ./tests/cli-fixture-lib.py
-3522c848fc03000de4a002afff98c5f8e0cf6941a79e09a758355ffa796e4426  ./tests/cli-stub.py
+3cbc06b92207a03a0ef37642fe18755decc04788175f17000d6bee725ef0e3ed  ./tests/cli-stub.py
 a1fdad4709b96eaf291e362acb0752f8cd1c78d10e784211ff77f58828164d66  ./tests/clock-stub.sh
 52a347e979c65198f0a4488973c48387f844aa1111c65564c015db05271732c1  ./tests/clock-test.sh
 78e1f4d76193ff8548681ab81156dd2dfa194f9b132b66831860f7a5dfc1fbae  ./tests/codex-check-test.sh
@@ -294,6 +295,11 @@ c3d308f97969798d1353d8ab056a83ad73135bf975e4e3689abe63a45b972d99  ./tests/fixtur
 fb1705d635674b2d003e3e00e10a070156b1ba0a1f5824ec1a4cc510fbc3460b  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
+81a68574027caf2f612f81746ac5374e6442b8ebd9125431ac058b10386200ca  ./tests/fixtures/improve/baseline/pdca-baseline-result.md
+23f7e0f6592d0937c7d4192995a863708acdbb5ed90edfefaff377a8e7d8d011  ./tests/fixtures/improve/baseline/pdca-baseline-task-index.tsv
+a93d6671f09e8c0a337a3cb70b4e1918ab8c5e9ae198af9f520a3faff2213206  ./tests/fixtures/improve/baseline/rule-mechanism-map.md
+c4e0fb7d8f7a3b19c8865e2232defe30e4cc177471982988b543549a698e4395  ./tests/fixtures/improve/harness-expected.json
+6fb153fde12791554bacbd44c74c9325ad24202f23d5c2d1b0aec6742694eecf  ./tests/fixtures/improve/records-valid.tsv
 5e1c194e8f8d27dbd3fd8dddaf87198bf84b00c9677bcb1252128ea75e75a8b0  ./tests/fixtures/metrics/breakdown/breakdown-tasks.json
 9f6da941b906e6c92294493f0298d90b0dd25ecdedb7b9f31ddb5a9c841b9d60  ./tests/fixtures/metrics/breakdown/breakdown.json
 f88fe23da2738ad60080b079f078eaa05657c08ce744ee300387e3324c502019  ./tests/fixtures/metrics/breakdown/breakdown.md
@@ -353,6 +359,8 @@ e51eed504e3cc3d69d609cfa205dd82cca7531a32047b94d37d6b7cda30db1d4  ./tests/host-t
 451f71a59df2a9ae0ab7e79a4f2a9b335e86bb13165b416fb815e27be8f36545  ./tests/host-timeout-test.sh
 d770d4eb04c3e6b8968850280907373a15c2c29283c832803d58688af86248f1  ./tests/human-line-test.sh
 8c05e8f36c9ae3f2ca65a8bd3cc0964637e73664bbd4a483dc74c8698a9d8e2f  ./tests/human-stop-test.sh
+d042ced764bb2a4c342225affb98b9d3f155c392c54d1bac2272212b02a90f92  ./tests/improve-cli-fixture.py
+067ae08b9ee0f9a13e179fbdb29baf3a2cb8758c42cfda6c9742f5f4f6316fb2  ./tests/improve-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
 6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh
@@ -969,7 +977,7 @@ c51f200bdb1cca9acff897b4d7d9871fd7e1fa2fcbdae8d4ea2d074b13ce7e9e  ./tests/task-e
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 5813577ad15dfb7e1e1347797d51b2668c292cb76a083d557c18e7dd1d5a40ed  ./tests/terms-test.sh
 33bb6c54b9c80ad5b472bcd459c7464aeaad6a2489f6f3430e183287ee81f7e2  ./tests/test-runner-test.sh
-9fa848cbe4ad16b693f53e3d4ee29ce0de506e8ea307e0bfab251ea2b87b49bc  ./tests/test-weights
+66151b261c1502019079cf350716984416bb9f6ed21ff61b2de736156b5e2cad  ./tests/test-weights
 88307a8c10f20043fbc938942edce227bf8d791ab72d2273d4590754a5e9f2b9  ./tests/tty-session-cases.py
 3c3eb75573997d1612a6f6d9f1985fdbd492fd5ff64367f6d5577f995dd4b8ca  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py
