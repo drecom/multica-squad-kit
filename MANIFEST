@@ -13,7 +13,7 @@ e0b0d5c6cac3ed750a2d1b08a5bf532b6858b351705bc97103b66be14c94194c  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
-2a5d818622c23cf5204ec705b98e72b56299723b109814de7682283aaa1183c7  ./CHANGELOG.md
+0f52f9c60222667598314829b305e19e4768fc8133853740fdeb60a4de07e4aa  ./CHANGELOG.md
 cb64f05debc39545df51a8d3088f2a30c9a16cb1c6c93fe9b52ea0687c3d1200  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 e07c255c42fc2d270d2ab10d5cfa7b0275d439829369a312ade4393a3b7d0dde  ./README.md
@@ -833,7 +833,7 @@ a6c5bb9c0b064cc3d59d1c27500f66d22f5ba52839afa1dbbdcde6d532f82fe5  ./tests/setup-
 aa03f77f85dc73a75048a50267d331ce66338f2d54745c758e7d5d309a7fdddd  ./tests/setup-runtimes-both-issues-test.sh
 bebfff3bc6b1fda21b88f36dfcd50878711c0609ccc205d7643f80d524f331a7  ./tests/setup-runtimes-both-test.sh
 722ed09584b85f4178d9a2aab96dc2fea54b4f13c29212b08791f06443b39e1c  ./tests/setup-runtimes-claude-record-link-test.sh
-f9eff383b9b54238443226793e73a3a95b506c74e9fa5d7b9723843e922c64c0  ./tests/setup-runtimes-test-lib.sh
+829a5e3456d6cfe9ea10ede8a1fdc5b72fadbd3a4f20c1206b65ca3d20c3fda8  ./tests/setup-runtimes-test-lib.sh
 6b6369063bad32faa4ed17590f2078773e7db36fc09ff67eeed02109a1a997f4  ./tests/setup-tag-test.sh
 e21574a9e6bf9dd12e207a5a5f472661de040ceb6e112bc4eedcd9bfa3658f9c  ./tests/setup-test.sh
 988a7f34189829bf2801c6177c00ffff55ae472c7f8fa0783978dcd52cf13764  ./tests/setup-version-cache-check.sh
