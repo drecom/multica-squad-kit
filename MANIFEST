@@ -134,7 +134,7 @@ f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.
 ce60be92c25a2fa4c20e6543ce659b4f4e2122987c2bc9f2cbaacbdc048ffce8  ./lib/workspace.sh
 ef23a13db16cade1252a6e6d31bc28f344d2b2d696c7f1fc82a11625a199f296  ./manual.md
 20659078f1ad5b99181d2742fd9c54f9463b270638efc9066a386bc3218bf7e7  ./scripts/build-assets.sh
-4b778c69d1f8a6011980cfb0f2a6d5e34f32d78f3d3e0a931e3481e0c18dfd45  ./scripts/check-comments.py
+2b4dd7fdccba7c2e82d0e8d7fa6a0e212e2b59d6661f4a3652c79bf872756bbe  ./scripts/check-comments.py
 a52c97d436526a70135f7595e7122756925e90176d24f8a810084a4319d40372  ./scripts/check-links.py
 71f5735e7a8226cd5340bf6bd0bef6d5ef92e27b4eb2b39ca1d954e53e337f92  ./scripts/check-style.py
 fd24e52e64ecccc5ded020e1d53a60dde85b8084c07c93961cc2e0504dcdef55  ./scripts/check.sh
@@ -192,7 +192,7 @@ bf8a770230895644191fa8594b3748aabffee830352ed462484b4747af1c7dc9  ./tests/codex-
 c0b1a9668fe2f737a3fc4c597dfe59cd133460df2f2092c5ebf99e03616f9fc1  ./tests/codex-hooks-test.sh
 cc597b11362381bdd1f192ae9434103c200d37cf1a0b3f04b75a163c1896b349  ./tests/command-forms-check.py
 2848727529a32a9a9d224b4876af59662eadd2fdba35d0cfcdd1a351f443ee2d  ./tests/command-forms-table.tsv
-b04d1701465eaeb9dc659d74bfb99878ee5a3b20b56c99c0eeb1a9000763b88b  ./tests/comments-test.sh
+b7ab50ef21e75afcb303fb34642172df02dc7ce9a1953a8d9ce76733246d336c  ./tests/comments-test.sh
 e34a65b2e9353740fb1255b051ed82f3995ee28351110f0f172b1e9c9683028b  ./tests/completion-colors-test.sh
 78f1d9f0f5663ca46bd9035f90c31a70cec5f169c970d16601ef322f46ea508b  ./tests/confirmation-test.sh
 1367bc9ede3d94529b4197cd1afd31ab20a93ba37522cf4c544369691f2cc223  ./tests/content-test.sh
@@ -955,7 +955,7 @@ c51f200bdb1cca9acff897b4d7d9871fd7e1fa2fcbdae8d4ea2d074b13ce7e9e  ./tests/task-e
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 5813577ad15dfb7e1e1347797d51b2668c292cb76a083d557c18e7dd1d5a40ed  ./tests/terms-test.sh
 33bb6c54b9c80ad5b472bcd459c7464aeaad6a2489f6f3430e183287ee81f7e2  ./tests/test-runner-test.sh
-0af536e68bf99bdc66ec0e22be2416f9a2969a7bdaa90fd5c19642bcc7b2a17c  ./tests/test-weights
+7f817b5f8e276ccdf490c9bef41a9b903e75b43deadceba7e21525f36874973a  ./tests/test-weights
 88307a8c10f20043fbc938942edce227bf8d791ab72d2273d4590754a5e9f2b9  ./tests/tty-session-cases.py
 3c3eb75573997d1612a6f6d9f1985fdbd492fd5ff64367f6d5577f995dd4b8ca  ./tests/tty-session.py
 3e9e683ab3a2775d4f92aba2e8c84f8aa66cf7066ec328f9603728ded54ad6c6  ./tests/ui-contrast.py

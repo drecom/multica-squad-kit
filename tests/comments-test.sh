@@ -159,6 +159,118 @@ deny tests/fixtures/a.py 'x = 1\n# 説明\n' 2 '# 説明'
 deny tests/other/a.yml '# 説明\n' 1 '# 説明'
 echo 'PASS comments: skeleton/ と tests/fixtures/ のコード以外のファイルは対象外で、tests/fixtures/ のコードは対象になる'
 
+deny sh/a.sh '#!/usr/bin/env bash\n# 説明\necho a\n' 2 '# 説明'
+deny sh/a.sh '#!/bin/sh\necho a # 説明\n' 2 '# 説明'
+deny sh/a.sh '#!/bin/sh\nx() { # 説明\n:; }\n' 2 '# 説明'
+deny sh/a.sh '#!/bin/sh\nif true; then\n\t# 説明\n\t:\nfi\n' 3 '# 説明'
+deny sh/a.sh '#!/bin/sh\nx=$(echo a) # 説明\n' 2 '# 説明'
+deny sh/a.sh '#!/bin/sh\necho a\n#!/bin/sh\n' 3 '#!/bin/sh'
+deny sh/a.sh '#!/bin/sh\necho "a" # "説明"\n' 2 '# "説明"'
+deny bin/tool '#!/bin/bash\n# 説明\n' 2 '# 説明'
+deny bin/tool '#!/usr/bin/env zsh\n# 説明\n' 2 '# 説明'
+deny common/shell/lib '# 説明\nx=1\n' 1 '# 説明'
+deny sh/a.sh '#!/bin/sh\n# shellcheck disable=SC2086 説明\n' 2 '# shellcheck disable=SC2086 説明'
+deny sh/a.sh '#!/bin/sh\necho a # shellcheck disable=SC2086 説明\n' 2 '# shellcheck disable=SC2086 説明'
+deny sh/a.sh '#!/bin/sh\n# shellcheck disable=SC2086 # 説明\n' 2 '# shellcheck disable=SC2086 # 説明'
+deny sh/a.sh '#!/bin/sh\n# multica-squad-kit-managed 説明\n' 2 '# multica-squad-kit-managed 説明'
+deny sh/a.sh '#!/bin/sh\n<!-- IF x -->\n# 説明\n' 3 '# 説明'
+ok sh/a.sh '#!/bin/sh\necho "# 説明" '"'"'# 説明'"'"' a\\#b\n'
+ok sh/a.sh '#!/bin/sh\necho $# ${#x} ${x#a} ${x##*/} a#b "$#" $((1+2))\n'
+ok sh/a.sh '#!/bin/sh\nx="a\n# 引用の中"\ny='"'"'a\n# これも'"'"'\n'
+ok sh/a.sh '#!/bin/sh\nif [[ $line =~ ^[[:space:]]*(#|$) ]]; then continue; fi\n'
+ok sh/a.sh '#!/bin/sh\ncase "$x" in\n\ta) : ;;\nesac\necho $(case a in a) echo b;; esac)\n'
+ok sh/a.sh '#!/bin/sh\nx=$(cat <<'"'"'EOF'"'"'\nabc\nEOF\n)\n'
+ok sh/a.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho a # shellcheck disable=SC2086\n# shellcheck source=lib/a.sh\n. ./lib/a.sh\n'
+ok sh/a.sh '#!/bin/sh\nx=1\n'
+ok bin/tool '#!/bin/bash\necho a\n'
+ok bin/data '# 説明\n'
+ok sh/a.sh '# SPDX-License-Identifier: MIT\n# Copyright 2026 Example\necho a\n'
+deny sh/a.sh '#!/bin/sh\necho a # multica-squad-kit-managed\n' 2 '# multica-squad-kit-managed'
+ok sh/a.sh '#!/bin/sh\n# multica-squad-kit-managed\necho a\n'
+echo 'PASS comments: シェルのコメントが落ち、引用符・$#・${#x}・単語の途中の #・=~ の右辺の中は通る。シバンで判定したファイルも対象になる'
+
+deny ps/a.ps1 '# 説明\n$a = 1\n' 1 '# 説明'
+deny ps/a.ps1 '$a = 1 # 説明\n' 1 '# 説明'
+deny ps/a.ps1 '$a = 1\n<# 説明 #>\n' 2 '<# 説明 #>'
+deny ps/a.ps1 '$a = 1\n<#\n説明\n#>\n$b = 2\n' 2 '<#'
+deny ps/a.ps1 '$a = 1 <# 説明 #> + 2\n' 1 '<# 説明 #>'
+deny ps/a.ps1 'Write-Host a#b\n' 1 '#b'
+deny ps/a.ps1 '$h = @"\n# 本文\n"@\n# 説明\n' 4 '# 説明'
+deny ps/a.ps1 "\$a = 'x' # 説明\n" 1 '# 説明'
+ok ps/a.ps1 'Write-Host "# 説明" '"'"'# 説明'"'"'\n'
+ok ps/a.ps1 '$h = @'"'"'\n# 本文\n<# これも本文 #>\n'"'"'@\n'
+ok ps/a.ps1 '$h = @"\n# 本文\n"@\n'
+ok ps/a.ps1 'Write-Host "a`"# b"\n'
+ok ps/a.ps1 '$a = [regex]'"'"'(\\\\*)"'"'"'\n'
+ok ps/a.ps1 '# SPDX-License-Identifier: MIT\n$a = 1\n'
+deny ps/a.ps1 '$a = 1 # PSScriptAnalyzer-disable\n' 1 '# PSScriptAnalyzer-disable'
+ok ps/a.ps1 '$a = 1\n'
+ok ps/a.ps1 '\xef\xbb\xbf$a = 1\n'
+deny ps/a.ps1 '\xef\xbb\xbf# 説明\n' 1 '# 説明'
+echo 'PASS comments: PowerShell のコメントとブロックコメントが落ち、文字列とヒアストリングの中は通る'
+
+deny hd/a.sh '#!/bin/sh\ncat <<EOF\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<-EOF\n\t# 説明\n\tEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1  # 説明\nPY\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\npython <<'"'"'EOF'"'"'\ndef f():\n    """説明"""\nEOF\n' 4 '"""説明"""'
+deny hd/a.sh '#!/bin/sh\nbash <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\nsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\npwsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\npwsh <<'"'"'EOF'"'"'\n<# 説明 #>\nEOF\n' 3 '<# 説明 #>'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n#!/bin/sh\n# 説明\nEOF\n' 4 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n#!/usr/bin/env python3\nx = 1  # 説明\nEOF\n' 4 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat >out.sh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat >out.py <<'"'"'EOF'"'"'\nx = 1  # 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat >out.ps1 <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'SH'"'"'\n# 説明\nSH\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'PY'"'"'\nx = 1  # 説明\nPY\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'PS1'"'"'\n# 説明\nPS1\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"' >out.md\n# 説明\nEOF\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 6 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n# 説明\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n# 説明\n' 5 '# 説明'
+deny hd/a.sh '#!/bin/sh\nzsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\nsource /dev/stdin <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\n. /dev/stdin <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat >out.bash <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat >out.zsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'BASH'"'"'\n# 説明\nBASH\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'ZSH'"'"'\n# 説明\nZSH\n' 3 '# 説明'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'MY_SH'"'"'\n# 説明\nMY_SH\n' 3 '# 説明'
+ok hd/a.sh '#!/bin/sh\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"' >out.json\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat >out.txt <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat >out.tsv <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat >out.yml <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat >out.yaml <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat >out.toml <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'MD'"'"'\n# 見出し\nMD\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'DATA'"'"'\n# 説明\nDATA\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'TEXT'"'"'\n# 説明\nTEXT\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'TXT'"'"'\n# 説明\nTXT\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\nx\nEOF\n'
+ok hd/a.sh '#!/bin/sh\npython3 - <<'"'"'EOF'"'"'\ns = "# 文字列"\nEOF\n'
+deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'EOF'"'"' >out.md\n# 見出し\nEOF\n' 3 '# 見出し'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n#!/bin/sh\necho "# 文字列"\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat <<EOF\necho $# ${#x}\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat <<A <<B\nx\nA\ny\nB\n'
+deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"' >out.md\n# 見出し\nPY\n' 3 '# 見出し'
+deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n"閉じない\nEOF\n' 2 '読めない本文'
+deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'EOF'"'"'\nx = "閉じない\nEOF\n' 2 '読めない本文'
+deny hd/a.sh '#!/bin/sh\ncat <<A <<B\nx = "閉じない\nA\ny\nB\n' 2 '読めない本文'
+ok hd/a.sh '#!/bin/sh\ncat >out.md <<'"'"'EOF'"'"'\n"閉じない\nEOF\n'
+ok hd/a.sh '#!/bin/sh\ncat <<'"'"'MD'"'"'\n```\n閉じない\nMD\n'
+deny hd/a.sh '#!/bin/sh\necho "閉じない\n' 2 '読めないファイル'
+echo 'PASS comments: ヒアドキュメントは、実行する先、シバン、出力先の拡張子、区切りの語、既定の順に見分け、コードの本文のコメントは落ち、データの本文は通る。読めない本文は落ちる'
+
+deny tests/fixtures/ci-install/generate.sh '#!/bin/sh\n# 説明\n' 2 '# 説明'
+deny tests/fixtures/ci-install/generate.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3 '# 説明'
+ok tests/fixtures/ci-install/generate.sh '#!/bin/sh\necho a\n'
+ok tests/fixtures/ci-install/generate.sh '#!/bin/sh\necho "# 説明"\ncat >o.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\n'
+ok tests/fixtures/ci-install/out.txt '# 説明\n'
+echo 'PASS comments: tests/fixtures/ci-install/generate.sh は対象で、その中の文字列とデータのヒアドキュメントは通る'
+
 put multi/a.py 'x = 1  # 説明\n'
 put multi/b.md '<!-- 説明 -->\n'
 rc=0
@@ -205,3 +317,110 @@ out=$(run 2>"$test_dir/err") || rc=$?
 [ "$rc" -eq 0 ] || fail "追跡中のファイルが通らない（${rc}）"
 [ "$out" = 'PASS comments' ] || fail 'PASS の出力でない'
 echo 'PASS comments: 引数なしは追跡中のファイルだけを検査し、パスの指定はその範囲に絞る'
+
+sandbox=$(new_sandbox)
+commit_all() {
+	git -C "$sandbox" add -A
+	git -C "$sandbox" -c user.name=t -c user.email=t@example.com commit -q -m "$1"
+}
+same_run() {
+	same_rc=0
+	python3 "$sandbox/scripts/check-comments.py" same "$@" >"$test_dir/same-out" 2>"$test_dir/same-err" || same_rc=$?
+}
+same_equal() {
+	same_run "$@"
+	[ "$same_rc" -eq 0 ] || fail "同じはずの差が出た（${same_rc}）: $*"
+	[ ! -s "$test_dir/same-out" ] || fail "同じはずなのに差を出した: $*"
+}
+same_differ() {
+	local needle=$1
+	shift
+	same_run "$@"
+	[ "$same_rc" -eq 1 ] || fail "差があるのに終了コードが 1 でない（${same_rc}）: ${needle}"
+	grep -qxF -- "$needle" "$test_dir/same-out" || fail "差の行がない: $needle"
+}
+put base.sh '#!/bin/sh\n# 説明\necho a # 説明\n\n# 説明\nx=1\n'
+put base.py '"""説明"""\n\n\ndef f():\n    """説明"""\n    return 1  # 説明\n'
+put base.ps1 '$a = 1 # 説明\n<# 説明 #>\n$b = 2\n'
+put base.yml 'a: 1 # 説明\n# 説明\n\nb: 2\n'
+put base.md '# 題\n\n<!-- 説明 -->\n'
+put exc.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho $a\n'
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1  # 説明\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
+commit_all base
+base_commit=$(git -C "$sandbox" rev-parse HEAD)
+same_equal "$base_commit"
+put base.sh '#!/bin/sh\necho a\nx=1\n'
+put base.py 'def f():\n    return 1\n'
+put base.ps1 '$a = 1\n$b = 2\n'
+put base.yml 'a: 1\n\nb: 2\n'
+put base.md '# 題\n'
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
+same_equal "$base_commit"
+same_equal "$base_commit" "$sandbox/base.sh" "$sandbox/base.py"
+echo 'PASS comments: same は、例外でないコメントだけを消した変更を同じと読み、終了コード 0 で何も出さない'
+
+put base.sh '#!/bin/sh\necho b\nx=1\n'
+same_differ '-echo a' "$base_commit"
+same_differ '+echo b' "$base_commit"
+put base.sh '#!/bin/sh\necho a\nx=1\n'
+put base.py 'def f():\n    return 2\n'
+same_differ '-  return 1' "$base_commit"
+put base.py 'def f():\n    return 1\n'
+put base.ps1 '$a = 1\n$b = 3\n'
+same_differ '-$b = 2' "$base_commit"
+put base.ps1 '$a = 1\n$b = 2\n'
+put base.yml 'a: 1\nb: 2\n'
+same_differ '-' "$base_commit"
+put base.yml 'a: 1\n\nb: 2\n'
+put exc.sh '#!/bin/sh\necho $a\n'
+same_differ '-# shellcheck disable=SC2086' "$base_commit"
+put exc.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho $a\n'
+put exc.sh 'echo $a\n# shellcheck disable=SC2086\n'
+same_differ '-#!/bin/sh' "$base_commit"
+put exc.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho $a\n'
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 2\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
+same_differ '-x = 1' "$base_commit"
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
+same_differ '-# 見出し' "$base_commit"
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'MD'"'"'\n# 見出し\nMD\n'
+same_differ '+# 見出し' "$base_commit"
+put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
+put new.sh '#!/bin/sh\necho new\n'
+git -C "$sandbox" add new.sh
+same_differ '+echo new' "$base_commit"
+git -C "$sandbox" rm -q --cached -f new.sh
+rm -f "$sandbox/new.sh"
+rm -f "$sandbox/base.sh"
+same_differ '-echo a' "$base_commit"
+put base.sh '#!/bin/sh\necho a\nx=1\n'
+put base.sh '#!/bin/sh\necho a\n\nx=1\n'
+same_equal "$base_commit" "$sandbox/base.py"
+put base.md '# 別の題\n'
+same_equal "$base_commit" "$sandbox/base.md"
+same_equal "$base_commit"
+echo 'PASS comments: same は、コードの変更、例外の行の削除、データのヒアドキュメントの本文の変更、ファイルの有無を差として diff に出し、終了コード 1 にする'
+
+same_run "$base_commit" "$sandbox/base.py"
+[ "$same_rc" -eq 0 ] || fail "パスを絞った same が通らない（${same_rc}）"
+put base.py 'def f():\n    return 3\n'
+same_run "$base_commit" "$sandbox/base.sh"
+[ "$same_rc" -eq 0 ] || fail "ほかのファイルの変更を差にした（${same_rc}）"
+same_run "$base_commit" "$sandbox/base.py"
+[ "$same_rc" -eq 1 ] || fail "パスを絞った same が差を見落とした（${same_rc}）"
+put base.py 'def f():\n    return 1\n'
+same_run no-such-commit
+[ "$same_rc" -eq 2 ] || fail "ないコミットで終了コードが 2 でない（${same_rc}）"
+grep -qF 'no-such-commit' "$test_dir/same-err" || fail 'ないコミットの名前を出していない'
+same_run
+[ "$same_rc" -eq 2 ] || fail "BASE なしで終了コードが 2 でない（${same_rc}）"
+same_run --bad
+[ "$same_rc" -eq 2 ] || fail "不正な引数で終了コードが 2 でない（${same_rc}）"
+same_run "$base_commit" /etc/hosts
+[ "$same_rc" -eq 2 ] || fail "リポジトリの外のパスで終了コードが 2 でない（${same_rc}）"
+put unreadable.sh '#!/bin/sh\necho "閉じない\n'
+git -C "$sandbox" add unreadable.sh
+same_run "$base_commit" "$sandbox/unreadable.sh"
+[ "$same_rc" -eq 1 ] || fail "読めないファイルで終了コードが 1 でない（${same_rc}）"
+grep -qxF 'FAIL comments: unreadable.sh: 読めないファイル' "$test_dir/same-err" || fail '読めないファイルを出していない'
+echo 'PASS comments: same はパスで範囲を絞り、ないコミット・引数の不足・リポジトリの外のパスは終了コード 2、読めないファイルは終了コード 1'
