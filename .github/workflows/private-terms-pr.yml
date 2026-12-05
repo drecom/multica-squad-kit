@@ -1,0 +1,52 @@
+name: Private terms PR
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  private-terms:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/check.yml' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: private-terms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Identify the current PR head
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash tests/private-terms-pr.sh select
+      - name: Check Git objects without checking out the PR
+        id: scan
+        if: steps.candidate.outputs.sha != ''
+        env:
+          CANDIDATE_PR: ${{ steps.candidate.outputs.pr }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+        run: bash tests/private-terms-pr.sh scan
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: "!cancelled() && steps.scan.outputs.state != ''"
+        id: app
+        with:
+          client-id: ${{ vars.PRIVATE_TERMS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PRIVATE_TERMS_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Publish the result on the inspected SHA
+        if: "!cancelled() && steps.scan.outputs.state != '' && steps.app.outcome == 'success'"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          SCAN_STATE: ${{ steps.scan.outputs.state }}
+        run: bash tests/private-terms-pr.sh publish

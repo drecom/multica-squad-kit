@@ -64,10 +64,13 @@ def check(directory):
                          reason.startswith('# 認証情報を残す理由:') and
                          reason.removeprefix('# 認証情報を残す理由:').strip()),
                         f'{path.name}: 認証情報を残す理由がない')
-        require(not any(re.match(r'^\s*(pull_request_target|workflow_run):', line) for line in lines),
-                f'{path.name}: 特権のきっかけを使っている')
+        privileged_events = [line.strip() for line in lines
+                             if re.match(r'^\s*(pull_request_target|workflow_run):', line)]
+        allowed_events = ['workflow_run:'] if path.name == 'private-terms-pr.yml' else []
+        require(privileged_events == allowed_events, f'{path.name}: 特権のきっかけが違う')
         secrets = sum('secrets.' in line for line in lines)
-        require(not secrets or path.name == 'private-terms.yml', f'{path.name}: 秘密の参照が専用のワークフローの外にある')
+        require(not secrets or path.name in ('private-terms.yml', 'private-terms-pr.yml'),
+                f'{path.name}: 秘密の参照が専用のワークフローの外にある')
         guarded = 0
         for job in job_names(lines):
             body = section(lines, job + ':', 2)
@@ -136,6 +139,34 @@ def check(directory):
     require('          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}' in lines, 'private-terms: 一覧の Secret を渡していない')
     require('          SQUAD_KIT_FORBIDDEN_FILE="$PWD/tmp/forbidden.txt" bash tests/check-content.sh' in lines,
             'private-terms: 一覧を使う検査を呼んでいない')
+
+    lines = (directory / 'private-terms-pr.yml').read_text(encoding='utf-8').splitlines()
+    require(section(lines, 'on:', 0) == [
+        '  workflow_run:', '    workflows: [Checks]', '    types: [completed]',
+    ], 'private-terms-pr: きっかけが違う')
+    require(section(lines, 'permissions:', 0) == ['  contents: read', '  pull-requests: read'],
+            'private-terms-pr: 権限が違う')
+    require(job_names(lines) == ['private-terms'] and '    environment: private-terms' in lines,
+            'private-terms-pr: 保護するジョブが違う')
+    require(section(lines, 'if: >-', 4) == [
+        "      github.ref == 'refs/heads/main' &&",
+        "      github.event.workflow_run.event == 'pull_request' &&",
+        "      github.event.workflow_run.path == '.github/workflows/check.yml' &&",
+        "      github.event.workflow_run.conclusion == 'success'",
+    ], 'private-terms-pr: 実行条件が違う')
+    require(section(action_body(lines, 'actions/checkout'), 'with:', 8) == [
+        '          ref: ${{ github.sha }}', '          persist-credentials: false',
+    ], 'private-terms-pr: checkout が main のコミットを参照していない')
+    require(not any(re.search(r'cache|artifact', line, re.I) for line in lines if 'uses:' in line),
+            'private-terms-pr: PR が作れるキャッシュか成果物を使っている')
+    require('          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}' in lines and
+            '        run: bash tests/private-terms-pr.sh scan' in lines,
+            'private-terms-pr: 検査を呼んでいない')
+    require(section(action_body(lines, 'actions/create-github-app-token'), 'with:', 8) == [
+        '          client-id: ${{ vars.PRIVATE_TERMS_APP_CLIENT_ID }}',
+        '          private-key: ${{ secrets.PRIVATE_TERMS_APP_PRIVATE_KEY }}',
+        '          permission-statuses: write',
+    ], 'private-terms-pr: 専用の発行元が違う')
 
     lines = (directory / 'scan.yml').read_text(encoding='utf-8').splitlines()
     events = section(lines, 'on:', 0)
@@ -263,6 +294,11 @@ mutate('missing-schedule', 'private-terms.yml', "  schedule:\n    - cron: '17 3 
 mutate('missing-dispatch', 'private-terms.yml', '  workflow_dispatch:\n', '', 'きっかけが違う')
 mutate('pr-target', 'check.yml', '  pull_request:', '  pull_request_target:', '特権のきっかけ')
 mutate('workflow-run', 'release-assets.yml', '  workflow_dispatch:', '  workflow_run:', '特権のきっかけ')
+mutate('private-pr-target', 'private-terms-pr.yml', '  workflow_run:', '  pull_request_target:', '特権のきっかけ')
+mutate('private-checkout-head', 'private-terms-pr.yml', 'ref: ${{ github.sha }}',
+       'ref: ${{ github.event.workflow_run.head_sha }}', 'checkout が main')
+mutate('private-pr-write', 'private-terms-pr.yml', 'contents: read', 'contents: write', '権限が違う')
+mutate('private-pr-wrong-event', 'private-terms-pr.yml', 'types: [completed]', 'types: [requested]', 'きっかけが違う')
 mutate('non-public', 'check.yml', 'bash tests/check-content.sh --public', 'bash tests/check-content.sh', '公開の検査を呼んでいない')
 
 mutate('scan-missing-pr', 'scan.yml', '  pull_request:\n', '', 'scan: きっかけが違う')
