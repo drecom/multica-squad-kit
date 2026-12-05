@@ -25,6 +25,21 @@ paths:
 
 セットアップの表示・色・マークと、色を付けない出力の扱いは [画面に出す文](../../CONTRIBUTING.md#画面に出す文)に従います。色の制御文字を直接書かず、`lib/ui.sh` を使います。
 
+## コメントを書かない
+
+原本のコードにコメントを書きません。説明は名前と構造で伝え、文書に書くものは文書へ置きます。守らないと誤りになる制約は、型・テスト・lint・名前で守ります。例外は、消すとプログラムやツールの動作が変わる行で、次の表の型だけです。`scripts/check-comments.py` が、対象のファイルの例外でないコメントを `FAIL comments:` で止めます。`skeleton/` と `tests/fixtures/` のコードの拡張子でないファイルは対象の外です。
+
+| 型 | 形 | 例外にする場所 | 読む側 |
+| --- | --- | --- | --- |
+| シバン | 1 行目の `#!` | 対象のすべて | OS |
+| lint の抑止 | `# shellcheck <指示>`、`# noqa`・`# noqa: <コード>`、`# type: ignore`、`<!-- markdownlint-<指示> -->` | 対象のすべて | shellcheck、Python の lint、markdownlint |
+| ひな形の条件の行 | 行全体が `<!-- IF <条件> -->`・`<!-- ELSE -->`・`<!-- ENDIF -->` | `common/squad.md`・`common/autopilots.md`・`common/agents/*.md` の、コードの囲みの外だけ | `lib/render.sh` の `template_filter` |
+| 管理のマーク | 行全体が `# multica-squad-kit-managed` | 対象のすべて | セットアップの管理の判定 |
+| Actions のピンのバージョン | `uses: OWNER/REPO[/PATH]@<40 桁の SHA> # vX.Y.Z` の行末 | `.github/` の YAML | `tests/check-action-advisories.py`、Dependabot |
+| ライセンスの表記 | `SPDX-License-Identifier:` か `Copyright` で始まるコメント | 対象のすべて | 人と配布の決まり |
+
+抑止のあとに続けた説明（`# shellcheck disable=SC2086 # 引数は空白で分ける` の後ろ）は例外ではありません。型を足すときは、`scripts/check-comments.py` の一覧と `tests/comments-test.sh` の通る例を同じ変更で足します。前からあるコメントは、この決まりのためだけには消しません。
+
 ## 変更時の確認
 
 役や条件の変更では、有効・無効の役と利用するランタイムの組み合わせ、差し込みの不足、再実行時の既存設定への影響を確認します。外部 CLI の応答を変えるときは、対応するテストのスタブも実際の契約と合わせます。

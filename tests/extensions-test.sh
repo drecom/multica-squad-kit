@@ -81,6 +81,26 @@ for reserved in ('claude-principal', 'codex-principal'):
 deny('replace-monitor')
 (ext / 'monitor/squad-pr-watch').unlink()
 print('PASS extensions: バージョンの違いは配置前に止め、指示・役・見張りの置き換えを拒否する')
+
+comment_roles = ('claude-implementer', 'codex-implementer', 'claude-fixer', 'codex-fixer', 'code-reviewer')
+comment_ext = work / 'comment-extension'
+(comment_ext / 'instructions').mkdir(parents=True)
+(comment_ext / 'kit-version').write_text((kit / 'VERSION').read_text())
+comment_types = '## 残すコメントの型\n\n- `# pylint: disable=<コード>`: 導入先の lint が読む\n'
+(comment_ext / 'instructions/comments.md').write_text(comment_types)
+(comment_ext / 'additions.json').write_text(json.dumps({role: {'instructions_file': 'instructions/comments.md'} for role in comment_roles}))
+module.materialize(kit, comment_ext, work / 'comment-types')
+agents = Path('common/agents')
+for role in comment_roles:
+    original = (kit / agents / (role + '.md')).read_text()
+    added = (work / 'comment-types' / agents / (role + '.md')).read_text()
+    assert '拡張の指示の `## 残すコメントの型` の節にある型' in original, role
+    assert '\n## 残すコメントの型\n' not in original, role
+    assert added == original + '\n' + comment_types + '\n', role
+for original in sorted((kit / agents).glob('*.md')):
+    if original.stem not in comment_roles:
+        assert (work / 'comment-types' / agents / original.name).read_bytes() == original.read_bytes(), original.name
+print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 5 つの役の指示の末尾に足され、ほかの役は変わらない')
 PY
 # 前の拡張を外したときも、停止対象を原本とは別に引き継ぐ。
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
