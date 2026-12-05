@@ -14,7 +14,7 @@ e0b0d5c6cac3ed750a2d1b08a5bf532b6858b351705bc97103b66be14c94194c  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
 cae45619345d0162c9493ce81ddb256871779d1a79a36403d37f25b1b1780c90  ./CHANGELOG.md
-e0104de275007e8ea31e473c07cc8921fdae726f3dc1f771a5d94065ddef4122  ./CONTRIBUTING.md
+2d23f84a45e8a2ac49c848d6d1ed947ae5d1c8e515ad0e72b5c93903af7dbd87  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 e07c255c42fc2d270d2ab10d5cfa7b0275d439829369a312ade4393a3b7d0dde  ./README.md
 29b2e31edeea0c113ed72bd22a255ef5677f4a4b3cd7dacfb00f3f3abc07d8e8  ./STYLE.md
@@ -142,7 +142,7 @@ a97c308a2137903013f686ad34a0658d1fb6cfb166bcb31902372b2b64718e73  ./scripts/ci-i
 5566e5a00942008ed9149b7da820dee1ad8b487454f44871ffeab82ca9a9d750  ./scripts/doc-compare.py
 98d319ec7d38620af7c68cda660e42129373a8cf2ee0928b113b6fee36836272  ./scripts/feature-trial.json
 63566bd12762f3275fc6432dea58a9beade26eddc54eb21cd4b6296fb70bdfc8  ./scripts/feature-trial.py
-0c9bf05aa2d7731315c202b970b736419f1aeb742f5f3c86bb2155f4dcdc9c23  ./scripts/improve.py
+167fd1d2a904753bd525549dd0cc2dfda8f8a197a1ea0a7a6e465ee6462e5086  ./scripts/improve.py
 8aec2e31be726d88fa432295c65bfb18acdf5dfc7bb66673c0a353d1cbece628  ./scripts/manifest.sh
 0c6f19b207a381e0027b0f3a5739baa119c4b9523c7047ecd7d6f6aeeb098088  ./scripts/metrics-plan.json
 c950a32a24ce4cc2e03dc27161ee211e151bfc9508fbf62aa4c81fdfcad5f1a9  ./scripts/metrics.py
@@ -359,8 +359,8 @@ e51eed504e3cc3d69d609cfa205dd82cca7531a32047b94d37d6b7cda30db1d4  ./tests/host-t
 451f71a59df2a9ae0ab7e79a4f2a9b335e86bb13165b416fb815e27be8f36545  ./tests/host-timeout-test.sh
 d770d4eb04c3e6b8968850280907373a15c2c29283c832803d58688af86248f1  ./tests/human-line-test.sh
 8c05e8f36c9ae3f2ca65a8bd3cc0964637e73664bbd4a483dc74c8698a9d8e2f  ./tests/human-stop-test.sh
-6c5c4e3dc1f38a297893305509ffefd3ea4315c968d1e859e90aeb86777f45e0  ./tests/improve-cli-fixture.py
-c9d0d463c758351ac6f9de6bc69c4604f0440f1807e44b826e38b69e810d4e32  ./tests/improve-test.sh
+d042ced764bb2a4c342225affb98b9d3f155c392c54d1bac2272212b02a90f92  ./tests/improve-cli-fixture.py
+9a547cf71a5c0b0196fc62db79f7be9b7f989c157f1b80133bc03920acaa5a59  ./tests/improve-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
 6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh

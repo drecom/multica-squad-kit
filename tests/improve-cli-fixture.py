@@ -108,7 +108,9 @@ def list_runs(world, agent, args):
 
 
 def list_issues(world, args):
-    wanted = {"project_id": option(args, "--project"), "status": option(args, "--status")}
+    wanted = {"project_id": option(args, "--project")}
+    if "--status" in args:
+        wanted["status"] = option(args, "--status")
     since, until = option(args, "--updated-since"), option(args, "--updated-until")
     if (since is None) != (until is None):
         fail("--updated-since と --updated-until は組で渡してください", 2)
@@ -232,10 +234,12 @@ def run(work, action, *spec):
         file, *args = spec
         world = json.loads(Path(file).read_text(encoding="utf-8"))
         refuse(world, "gh")
-        if args[:2] != ["pr", "list"] or option(args, "--repo") != world["repository"]:
+        if args[:2] != ["pr", "view"] or not args[2].isdigit() or args[3:] != [
+                "--repo", world["repository"], "--json", "number,title,state"]:
             fail(f"想定していない gh の呼び出し: {' '.join(args)}", 2)
-        word = option(args, "--search")
-        found = [pull for pull in world.get("pulls", []) if word in pull["title"]]
-        print(json.dumps(found[:int(option(args, "--limit"))], ensure_ascii=False))
+        found = next((pull for pull in world.get("pulls", []) if pull["number"] == int(args[2])), None)
+        if found is None:
+            fail("PR がありません")
+        print(json.dumps(found, ensure_ascii=False))
     else:
         raise ValueError(f"unknown improve fixture action: {action}")

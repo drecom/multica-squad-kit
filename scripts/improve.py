@@ -120,6 +120,7 @@ UNKNOWN_REASON = "不明"
 RESULT_MINIMUM = 5
 CLASS_JUDGEMENT_LINE = re.compile(r"類の判定:[ \t]*(\S+)(?:[ \t].*)?")
 DRIFT_CLASS = "検証の手順を、コードの変更に合わせて直さなかった"
+DRIFT_KIND = "検証の手順のずれ"
 DRIFT_SOURCES = ("AGENTS.md", "CONTRIBUTING.md")
 DRIFT_COMMAND = re.compile(r"\b(?:bash|python3)[ \t]+(?:-[A-Za-z]+[ \t]+)*([^\s`'\"|;&<>()$*?{}\[\]~,、。]++)(?![*?{\[$~])")
 
@@ -505,12 +506,14 @@ def marked(task, name, value):
     return found is True if value == "true" else found == value
 
 
-def list_tasks(project, statuses, metadata=None):
+def list_tasks(project, statuses=(None,), metadata=None):
     tasks = {}
     for status in statuses:
         offset = 0
         while True:
-            arguments = ["issue", "list", "--project", project, "--status", status]
+            arguments = ["issue", "list", "--project", project]
+            if status is not None:
+                arguments += ["--status", status]
             if metadata is not None:
                 arguments += ["--metadata", f"{metadata[0]}={metadata[1]}"]
             page = cli_json([*arguments, "--limit", str(PAGE_SIZE), "--offset", str(offset)])
@@ -544,10 +547,14 @@ def last_pass(rows, now):
     return {"last_pass": last, "stopped": last is None or hours_between(last, now) > STOP_HOURS}
 
 
+def check_store(task, project, watcher):
+    if (task.get("project_id") != project or task.get("title") != STORE_TITLE
+            or not marked(task, "improve_store", "true") or task.get("creator_id") != watcher):
+        raise ValueError("記録のタスクのプロジェクト・タイトル・improve_store=true・作り手を確認してください")
+
+
 def logs(project, store, watcher, sweep_agent, out, now=None):
-    task = cli_json(["issue", "get", store])
-    if task.get("project_id") != project or (task.get("metadata") or {}).get("improve_store") is not True:
-        raise ValueError("記録のタスクが、このプロジェクトの improve_store=true のタスクではありません")
+    check_store(cli_json(["issue", "get", store]), project, watcher)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     skipped = []
@@ -592,7 +599,7 @@ def read_times(rows):
 
 
 def event_time(event_kind, task, own, times):
-    return own if event_kind == STOP_KIND or task not in times else times[task]
+    return own if event_kind in (STOP_KIND, DRIFT_KIND) or task not in times else times[task]
 
 
 def window_start(at):
@@ -742,9 +749,12 @@ def memo(function):
 def count_events(rows, times, closed, start, at):
     counts, names, events, seen = {}, {}, {}, set()
     for kind, fields in rows:
-        if kind != "出来事" or fields in seen:
+        if kind != "出来事":
             continue
-        seen.add(fields)
+        identity = drift_event_identity(fields) if fields[3] == DRIFT_KIND else fields
+        if identity in seen:
+            continue
+        seen.add(identity)
         when = event_time(fields[3], fields[7], fields[8], times)
         if start <= when <= at and when > closed.get(fields[1], ""):
             counts[fields[1]] = counts.get(fields[1], 0) + 1
@@ -837,6 +847,8 @@ def classify(watcher, sweep, at):
     for kind, fields in sweep_rows:
         if kind not in ("出来事", "数えない"):
             continue
+        if kind == "出来事" and fields[3] == DRIFT_KIND:
+            continue
         origin = fields[6] if kind == "出来事" else fields[3]
         if fields[0] != "掃除":
             problems.append(f"{origin}: 掃除の行の書いたものが 掃除 ではありません")
@@ -877,7 +889,7 @@ def drift_pairs(repository, files):
             if (not path or path.startswith(("-", "/")) or ".." in path.split("/")
                     or not ("/" in path or path.endswith((".sh", ".py")))):
                 continue
-            if (name, path) not in pairs:
+            if (path, name) not in pairs:
                 pairs.append((path, name))
     return [pair for pair in pairs if not (Path(repository) / pair[0]).exists()]
 
@@ -888,6 +900,14 @@ def read_skill(skill):
         raise ValueError("検証のスキルを読めませんでした")
     files = [file["content"] for file in data.get("files") or [] if isinstance(file.get("content"), str)]
     return "スキル " + data["name"], "\n".join([data["content"], *files])
+
+
+def drift_source(path, name):
+    return f"{name} の {path}"
+
+
+def drift_event_identity(fields):
+    return fields[7], fields[6]
 
 
 def drift(repository, skill, sweep_id, previous, sweep, at, out):
@@ -907,8 +927,8 @@ def drift(repository, skill, sweep_id, previous, sweep, at, out):
         rows.append(("ずれ", (sweep_id, path, name)))
         if (path, name) not in before:
             added += 1
-            rows.append(("出来事", ("掃除", class_key(DRIFT_CLASS), DRIFT_CLASS, "検証の手順のずれ", "検証",
-                                  f"{path} が {name} に書かれているが、リポジトリにない", f"{name} の {path}",
+            rows.append(("出来事", ("掃除", class_key(DRIFT_CLASS), DRIFT_CLASS, DRIFT_KIND, "検証",
+                                  f"{path} が {name} に書かれているが、リポジトリにない", drift_source(path, name),
                                   sweep_id, at)))
     for kind, fields in rows:
         check_row(kind, fields)
@@ -1103,18 +1123,6 @@ def write_state(state, data):
     os.replace(temporary, path)
 
 
-def find_store(project):
-    found = []
-    for status in TASK_STATUSES:
-        page = cli_json(["issue", "list", "--project", project, "--status", status,
-                         "--metadata", "improve_store=true", "--limit", str(PAGE_SIZE)])
-        found += [task for task in page["issues"] if task.get("project_id") == project
-                  and (task.get("metadata") or {}).get("improve_store") is True and task.get("title") == STORE_TITLE]
-    if len(found) > 1:
-        raise ValueError("記録のタスクが 2 件以上あります。1 件にしてください")
-    return found[0] if found else None
-
-
 def download_baseline(task, scratch):
     comments = cli_json(["issue", "comment", "list", task, "--full"])
     folder = Path(tempfile.mkdtemp(dir=scratch))
@@ -1138,25 +1146,34 @@ def seed_from(baseline_task, scratch, log):
 def start(args, state, scratch):
     log = state / LOG_FILE
     data = read_state(state)
+    if data is not None and (data["watcher"] != args.watcher or (args.store is not None and data["store"] != args.store)):
+        raise ValueError("保存した記録のタスクまたは見張りの ID が設定と違います")
     if log.exists():
         if data is None:
             raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録のタスクの写しから立て直してください")
         return data, read_log(log), False
     staged = Path(scratch) / LOG_FILE
     if data is None:
-        task = find_store(args.project)
-        if task is None:
+        if args.store is None:
+            if any(task.get("title") == STORE_TITLE and task.get("creator_id") == args.watcher
+                   for task in list_tasks(args.project, metadata=("improve_store", "true"))):
+                raise ValueError("既存の記録のタスクを --store で指定してください")
             seed_from(args.baseline_task, scratch, staged)
             created = cli_json(["issue", "create", "--project", args.project, "--status", "backlog", "--title", STORE_TITLE])
-            cli(["issue", "metadata", "set", created["id"], "--key", "improve_store", "--value", "true"])
             task = cli_json(["issue", "get", created["id"]])
+            if task.get("creator_id") != args.watcher:
+                raise ValueError("記録のタスクの作り手が --watcher の ID と違います")
+            cli(["issue", "metadata", "set", created["id"], "--key", "improve_store", "--value", "true"])
+            store = created["id"]
             rebuilt = False
         else:
+            store = args.store
             rebuilt = True
-        data = {"store": task["id"], "watcher": task["creator_id"], "copy_time": None, "copy_rows": 0, "read": []}
+        data = {"store": store, "watcher": args.watcher, "copy_time": None, "copy_rows": 0, "read": []}
     else:
         rebuilt = True
     if rebuilt:
+        check_store(cli_json(["issue", "get", data["store"]]), args.project, args.watcher)
         copies, _, _ = collect_copies(data["store"], data["watcher"], None, scratch)
         unique = list(dict.fromkeys(copies))
         if unique:
@@ -1378,7 +1395,9 @@ def read_failed_runs(project, squad, roster, start, end, pass_number, rows, home
 
 
 def read_sweeps(project, sweep_agent, rows, data, scratch):
-    sources = {fields[6] for kind, fields in rows if kind == "出来事" and fields[0] == "掃除"}
+    drift_seen = {drift_event_identity(fields) for kind, fields in rows
+                  if kind == "出来事" and fields[3] == DRIFT_KIND}
+    sources = {fields[6] for kind, fields in rows if kind == "出来事" and fields[0] == "掃除" and fields[3] != DRIFT_KIND}
     sources |= {fields[3] for kind, fields in rows if kind == "数えない" and fields[0] == "掃除"}
     pending = {}
     for kind, fields in rows:
@@ -1387,6 +1406,7 @@ def read_sweeps(project, sweep_agent, rows, data, scratch):
     read = set(data.get("read") or [])
     new_rows, skipped, ignored, classified = [], [], 0, 0
     for task in list_sweep_tasks(project):
+        sweep_id = task["identifier"]
         comments = cli_json(["issue", "comment", "list", task["id"], "--full"])
         for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
             if comment.get("author_id") != sweep_agent:
@@ -1408,8 +1428,18 @@ def read_sweeps(project, sweep_agent, rows, data, scratch):
                     skipped.append({**where, "reason": str(error)})
                     continue
                 read.add(attachment["id"])
+                gaps = {drift_source(fields[1], fields[2]) for kind, fields in found
+                        if kind == "ずれ" and fields[0] == sweep_id}
                 for kind, fields in found:
                     if kind not in ("出来事", "数えない"):
+                        continue
+                    if kind == "出来事" and fields[3] == DRIFT_KIND:
+                        identity = drift_event_identity(fields)
+                        if fields[2] != DRIFT_CLASS or identity[0] != sweep_id or identity[1] not in gaps:
+                            ignored += 1
+                        elif identity not in drift_seen:
+                            drift_seen.add(identity)
+                            new_rows.append((kind, fields))
                         continue
                     origin = fields[6] if kind == "出来事" else fields[3]
                     target = pending.get(origin)
@@ -1491,16 +1521,6 @@ def recall_search(project, words):
     return sorted(found.values(), key=lambda item: task_order(item["task"]))
 
 
-def recall_pull_requests(words):
-    found = {}
-    for word in words:
-        for pull in gh_json(["pr", "list", "--repo", REPOSITORY, "--state", "all", "--search", word,
-                             "--json", "number,title,state", "--limit", str(SEARCH_LIMIT)]):
-            found.setdefault(pull["number"], {"number": pull["number"], "title": one_line(pull.get("title") or ""),
-                                              "state": pull["state"]})
-    return [found[number] for number in sorted(found)]
-
-
 def recall(project, key, rows, at, name=None):
     if name is None:
         names = [fields[2] for kind, fields in rows if kind == "出来事" and fields[1] == key]
@@ -1510,15 +1530,25 @@ def recall(project, key, rows, at, name=None):
     words = search_words(name)
     result = {"key": key, "name": name, "closed": [], "origins": [], "origin_pull_requests": [], "found": [],
               "pull_requests": [], "unreadable": []}
+    result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
     for label, field, read in (
             ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key)),
-            ("手当ての言葉を含むタスク", "found", lambda: recall_search(project, words)),
-            ("原本の PR", "pull_requests", lambda: recall_pull_requests(words))):
+            ("手当ての言葉を含むタスク", "found", lambda: recall_search(project, words))):
         try:
             result[field] = read()
         except READ_ERRORS:
             result["unreadable"].append(label)
-    result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
+    numbers = set(result["origin_pull_requests"])
+    for task in result["closed"]:
+        numbers.update(task["pull_requests"])
+    for number in sorted(numbers)[:SEARCH_LIMIT]:
+        try:
+            pull = gh_json(["pr", "view", str(number), "--repo", REPOSITORY, "--json", "number,title,state"])
+            result["pull_requests"].append({"number": pull["number"], "title": one_line(pull.get("title") or ""),
+                                            "state": pull["state"]})
+        except READ_ERRORS:
+            if "原本の PR" not in result["unreadable"]:
+                result["unreadable"].append("原本の PR")
     return result
 
 
@@ -1563,30 +1593,33 @@ def task_body(entry, events, start, at, read_count, tried, found):
     return "\n".join(lines)
 
 
-def find_partials(project, watcher):
+def find_partials(tasks, watcher, squad):
     found = {}
-    for task in list_tasks(project, ("backlog",)):
-        if (task.get("creator_id") == watcher and not task.get("assignee_id")
-                and (task.get("title") or "").startswith(IMPROVE_PREFIX)):
-            keys = CLASS_LINE.findall(task.get("description") or "")
-            if len(keys) == 1:
-                found[task["identifier"]] = (keys[0], task["id"])
+    for task in tasks:
+        if (task["status"] != "backlog" or task.get("creator_id") != watcher
+                or not (task.get("title") or "").startswith(IMPROVE_PREFIX)):
+            continue
+        keys = CLASS_LINE.findall(task.get("description") or "")
+        if len(keys) != 1:
+            continue
+        key = keys[0]
+        assignee = task.get("assignee_id")
+        if assignee is None or (assignee == squad and marked(task, "improve_class", key)
+                                and marked(task, "improve_auto", "true") and marked(task, "repository", REPOSITORY)):
+            found[task["identifier"]] = (key, task)
     return found
 
 
-def improve_tasks(project, keys):
-    found = {}
-    for task in list_tasks(project, TASK_STATUSES, ("improve_auto", "true")):
-        found[task["id"]] = task
-    for key in keys:
-        for task in list_tasks(project, TASK_STATUSES, ("improve_class", key)):
-            found[task["id"]] = task
+def improve_tasks(tasks, keys, partials):
     entries = []
-    for task in found.values():
-        if TASK_IDENTIFIER.fullmatch(task["identifier"]) is None:
+    for task in tasks:
+        if (task["identifier"] in partials or task["status"] not in TASK_STATUSES
+                or TASK_IDENTIFIER.fullmatch(task["identifier"]) is None):
             continue
         meta = task.get("metadata") or {}
         key = meta.get("improve_class")
+        if meta.get("improve_auto") is not True and (not isinstance(key, str) or key not in keys):
+            continue
         entry = {"identifier": task["identifier"], "status": task["status"],
                  "class": key if isinstance(key, str) and CLASS_KEY.fullmatch(key) else NO_CLASS,
                  "auto": meta.get("improve_auto") is True}
@@ -1599,9 +1632,11 @@ def improve_tasks(project, keys):
 def finish_task(task, key, squad):
     for name, value, kind in (("improve_class", key, "string"), ("improve_auto", "true", "bool"),
                               ("repository", REPOSITORY, "string")):
-        cli(["issue", "metadata", "set", task, "--key", name, "--value", value, "--type", kind])
-    cli(["issue", "assign", task, "--to-id", squad, "--no-start"])
-    cli(["issue", "status", task, "todo"])
+        if not marked(task, name, value):
+            cli(["issue", "metadata", "set", task["id"], "--key", name, "--value", value, "--type", kind])
+    if task.get("assignee_id") != squad:
+        cli(["issue", "assign", task["id"], "--to-id", squad, "--no-start"])
+    cli(["issue", "status", task["id"], "todo"])
 
 
 def sweep_attempts(project, sweep_agent, scratch):
@@ -1616,10 +1651,11 @@ def improve_step(args, data, state, scratch, rows, now, number):
     log = state / LOG_FILE
     start = window_start(now)
     raw, _, _ = count_events(rows, read_times(rows), {}, start, now)
-    keys = sorted(key for key, count in raw.items() if count >= 2)
+    keys = {key for key, count in raw.items() if count >= 2}
     if keys:
-        partials = find_partials(args.project, data["watcher"])
-        tasks = [task for task in improve_tasks(args.project, keys) if task["identifier"] not in partials]
+        snapshot = list_tasks(args.project)
+        partials = find_partials(snapshot, data["watcher"], args.squad)
+        tasks = improve_tasks(snapshot, keys, partials)
     else:
         partials, tasks = {}, []
     by_key = {}
@@ -1656,10 +1692,10 @@ def improve_step(args, data, state, scratch, rows, now, number):
                 body = Path(scratch) / "body.md"
                 body.write_text(task_body(entry, events.get(key, []), start, now, read_count, tried(key), found),
                                 encoding="utf-8")
-                created = cli_json(["issue", "create", "--project", args.project, "--status", "backlog",
-                                    "--title", IMPROVE_PREFIX + entry["name"], "--description-file", str(body),
-                                    "--allow-external-file"])
-                identifier, task = created["identifier"], created["id"]
+                task = cli_json(["issue", "create", "--project", args.project, "--status", "backlog",
+                                 "--title", IMPROVE_PREFIX + entry["name"], "--description-file", str(body),
+                                 "--allow-external-file"])
+                identifier = task["identifier"]
             finish_task(task, key, args.squad)
         except READ_ERRORS as error:
             if identifier is not None and identifier not in recorded:
@@ -1749,6 +1785,8 @@ def main():
     watcher_parser.add_argument("--project", required=True, type=uuid_argument)
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
+    watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="見張りを動かすアカウントの ID")
+    watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で流すので実行の権限は要らない）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")

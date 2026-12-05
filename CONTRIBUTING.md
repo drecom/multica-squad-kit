@@ -978,7 +978,7 @@ Claude で流した結果は、Codex の最上位の役の frontmatter のモデ
 | --- | --- | --- |
 | 動かすもの | `scripts/improve.py watch`（LLM は使わない） | オートパイロット |
 | 時機 | 10 分ごと（launchd か cron） | 週 1 回、水曜 10 時（Asia/Tokyo） |
-| すること | 出来事を記録し、同じ類の 2 回目で改善のタスクを作る | 未分類を類に分け、結果と割合を報告する |
+| すること | 出来事を記録し、同じ類の 2 回目で改善のタスクを作る | 未分類を類に分け、検証の手順のずれと、結果と割合を報告する |
 | 作るもの | 改善のタスクと記録のタスク | 掃除の実行のタスクの報告と添付だけ |
 
 見張りと数える処理は `scripts/improve.py` にある。セットアップは読まず、導入先に置かない。判断の記録は見張りのホストの状態のディレクトリが正で、記録のタスクと掃除の添付に写しを置く。
@@ -990,19 +990,23 @@ Claude で流した結果は、Codex の最上位の役の frontmatter のモデ
 ```bash
 python3 scripts/improve.py watch --project <プロジェクトの ID> --squad <スクワッドの ID> \
   --state <状態のディレクトリ> --sweep-agent <要件を決める役の ID> \
+  --watcher <見張りのアカウントの ID> --store <記録のタスクの ID> \
+  --baseline-task <基準値のタスクの ID> \
   --usage-read <原本の checkout>/common/monitor/squad-usage-read
 ```
 
 - 見張りは 1 台のホストにだけ登録する。2 台に登録すると、同じ類を 2 回作りうる
 - 使用率の読み取りは `bash` で流すので、実行の権限は要らない。`jq`、`claude`、`codex` が launchd か cron の `PATH` にあるようにする
 - 1 回のパスは、状態のディレクトリのロックを取ってから進む。前のパスが終わっていなければ、何もせずに終わる
-- 最初のパスだけ `--baseline-task <基準値の添付があるタスクの ID>` を足す。記録のタスクが作られ、フェーズ 1 の基準値が記録に入る
+- `--baseline-task` には「フェーズ 1 の基準値」の 3 ファイルがそろうタスクの ID を渡す。記録を作るときと、写しがない状態から立て直すときに使う
 
-登録の順は次のとおりである。見張りのアカウントの ID は、記録のタスクの作り手から読む。
+登録の順は次のとおりである。見張りのアカウントと記録のタスクの ID は、登録の設定に保存する。
 
-1. 見張りを登録し、最初のパスを流す。記録のタスクがタイトル `改善のループの記録` で作られる
-2. `multica issue get <記録のタスクの ID> --output json` の `creator_id` が、見張りのアカウントの ID になる
-3. 掃除のオートパイロットを、次の節の指示で登録する。指示には、プロジェクト・記録のタスク・見張りのアカウント・要件を決める役・基準値のタスクの ID を書く
+1. ホストの `multica auth status` でアカウントを確認する。`multica workspace member list --output json` で同じメールアドレスの `user_id` を調べ、`--watcher` に指定する
+2. 最初のパスだけ `--store` を省いて流す。`multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で新しい記録を探す
+3. 記録のタイトル・プロジェクト・`creator_id`・`improve_store=true` を確認する。確認した ID を `--store` に指定して見張りを登録する
+4. 掃除のオートパイロットを次の節の指示で登録する。プロジェクト・記録のタスク・見張りのアカウント・要件を決める役・基準値のタスク・検証のスキルの ID を書く
+5. 検証のスキルの ID は `multica skill list --output json` で確認する
 
 ### 掃除のオートパイロットを登録する
 
@@ -1018,15 +1022,16 @@ python3 scripts/improve.py watch --project <プロジェクトの ID> --squad <�
 drecom/multica-squad-kit の改善のループの掃除をする。コードは変えない。
 
 最初に、この実行のタスクの metadata に repository=drecom/multica-squad-kit と improve_log=true を書く。書けなければ始めず失敗を返す。
+今回のタスクの識別子と UTC の作成時刻を記録する。同じタスクで流し直すときも同じ値を使う。
 
 1. multica repo checkout https://github.com/drecom/multica-squad-kit で用意し、CONTRIBUTING.md の「改善のループ」を読む
 2. python3 scripts/improve.py logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <見張りのアカウントの ID> --sweep-agent <自分の役の ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「見張りが止まっている」と書く
-3. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は新しい improve-log.tsv に書く。python3 scripts/improve.py classify --watcher tmp/improve/watcher.tsv --sweep <分類を足した写し> --at <今の時刻> で足りない行がないことを確認する
-4. 改善のタスクの一覧を JSON にして、results を流す。--planner には自分の役の ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にする
-5. python3 scripts/metrics.py collect でプロジェクトのスナップショットを取り、窓の中の読んだタスクについて metrics.py count を流す。人間の呼び出しが 4 回以上、または返事待ちが経過時間の半分以上のタスクを、測った値として報告に書く
-6. python3 scripts/improve.py hits --sweep <掃除の記録> で 2 つの割合を出す。python3 scripts/improve.py harness --commit HEAD でハーネスの量を数える
-7. 報告に、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけ、測った値を書く。あわせて CONTRIBUTING.md の「ハーネスの量」の 5 つの値を表で書く。基準値の SHA-256 が合うことと、基準値のタスク <基準値のタスクの ID> の添付を使うことも確認する
-8. improve-log.tsv を添付し、呼ぶ人間をメンションして in_review にする。done にしない
+3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意し、python3 scripts/improve.py drift --skill <検証のスキルの ID> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を流す。初回は --previous を省く
+4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。python3 scripts/improve.py classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
+5. 改善のタスクの一覧を JSON にして、results を流す。--planner には自分の役の ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
+6. 「掃除で測る値」の手順で測定する。python3 scripts/improve.py hits --sweep <過去の写しと今回の記録を合わせたもの> で 2 つの割合を出す。ハーネスの量は「ハーネスの量」の手順で数える
+7. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけ、測った値を書く。あわせて「ハーネスの量」の 5 つの値を表で書く。基準値のタスク <基準値のタスクの ID> の添付を使い、3 ファイルの SHA-256 が合うことを確認する
+8. tmp/improve/improve-log.tsv を添付し、呼ぶ人間をメンションして in_review にする。done にしない
 
 途中で止まったときも、止まった手順と理由を同じ形で報告し、in_review で人間を呼ぶ。改善のタスクは作らない。
 ```
@@ -1043,6 +1048,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 | 差し戻し | ❌ と ⚠️ の指摘の一覧、`修正の依頼:` の行 | `未分類` |
 | 人間の訂正と好み | 承認・マージ・質問への答えでない人間のコメント | `未分類` |
 | 照合で直したもの | 直したものが「なし」でない `見直し:` の行 | `未分類` |
+| 検証の手順のずれ | 掃除が `drift` で拾った新しいずれ | 機械。1 つ |
 | 測った値 | 人間の呼び出しが 4 回以上、返事待ちが経過時間の半分以上 | 掃除が `scripts/metrics.py` で拾う |
 
 `overloaded`・`server_error`・`billing_error` と認証の誤りは、外の障害なので数えない。`未分類` の行は、出どころ・タスク・種類だけを持ち、コメントの本文を写さない。
@@ -1076,7 +1082,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 | 同じキーの閉じた改善のタスク | タスクのコメントと PR |
 | その類の出どころのタスク | 窓の中と基準値の出来事の出どころ |
 | 手当ての言葉を含むタスク | `multica issue search`（閉じたものを含む） |
-| 原本の PR と履歴 | `gh pr list --state all --search` |
+| 原本の PR | 出どころと、閉じた改善のタスクから得た原本の PR 番号を `gh pr view` で読む |
 
 `前に試した:` の行には、結果が `外れ` の同じキーのタスクを書く。なければ `なし` と書く。読めない範囲があれば `確認できない:<範囲>` と書く。
 
@@ -1121,9 +1127,33 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 `results` に渡す一覧は、`{"tasks": [...]}` の JSON である。各タスクに `identifier`・`status`・`class`（類のキー）・`auto`・`created_at`・`closed_at`・`comments` を持たせる。
 
+### 掃除で測る値
+
+窓に入るかは、`watcher.tsv` の `読んだ` の基準時刻で決める。同じタスクに複数の行があれば最も古い基準時刻を使う。窓は今回の作成時刻から 28 日前までで、両端を含む。
+
+1. `python3 scripts/metrics.py collect --project <プロジェクトの ID> --output tmp/improve/metrics.json --marks` でスナップショットを取る
+2. 窓に入る `読んだ` のタスク識別子で `issues` を絞る。そのタスクの `id` を持つ `comments`・`runs`・`transitions` を残し、ほかの欄はそのままで `tmp/improve/metrics-window.json` に保存する
+3. 同じ写しに、次の 2 つを流す。測定する人間が複数いれば `--human` を繰り返す
+
+   ```bash
+   python3 scripts/metrics.py count tmp/improve/metrics-window.json \
+     --cutoff "$sweep_at" --truncate "$sweep_at" --project-key "$project_key" \
+     --member-key "$member_key" --human "$human_id" --output tmp/improve/count
+   python3 scripts/metrics.py breakdown tmp/improve/metrics-window.json \
+     --cutoff "$sweep_at" --project-key "$project_key" --member-key "$member_key" \
+     --output tmp/improve/breakdown
+   ```
+
+   `sweep_at` は今回の作成時刻とする。役の名前 `<project_key>-<役>-<member_key>` の両端から、2 つのキーを取る。`human_id` には、呼び出しを数える人間の `user_id` を渡す。
+
+4. タスクごとの `human_calls` が 4 回以上のものを `tmp/improve/count/metrics.json` で探す。`breakdown-tasks.json` から `allocation_seconds.wait_human` が `elapsed_seconds` の半分以上のものも探す
+5. 両方の結果をタスクの識別子で合わせて報告する。内訳を測れなかったものは報告に明記する
+
 ### ハーネスの量
 
 `python3 scripts/improve.py harness --commit <コミット>` が、4 つのまとまりのファイルの数と行数と、役の数を出す。数え方は、すべてのファイルの `wc -l` である。
+
+初回は `--commit` に基準の `7d539fcc43625b4b273ba89be0a3c4c1608de1d5` と、この変更の PR の `mergeCommit.oid` を 1 回ずつ渡す。両方の SHA と値を報告に並べる。次回からは掃除で読んだ原本の HEAD を測る。
 
 | まとまり | 数えるもの |
 | --- | --- |
@@ -1144,7 +1174,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 ### フェーズ 1 の基準値
 
-フェーズ 1 の基準値と対応の一覧は、タスクのコメントの添付にある。リポジトリには、ファイルの名前と SHA-256 だけを書く。
+この機能を追加した PR のタイトル末尾に、タスクの識別子がある。そのタスクの修正 1 回目の引き継ぎコメントに 3 ファイルをそろえてある。タスクの ID を `--baseline-task` に指定する。
 
 | ファイル | SHA-256 |
 | --- | --- |
@@ -1168,7 +1198,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 | show-me-your-work | 「判断の記録」と 2 つの写し | 機械。基準値を `seed` に通し、`select` の数が基準に合うか |
 | hillclimb | 1 つの改善のタスクに手当てを 1 つ、上限 3 件 | 機械。1 つの類の前後の率が `results` で出るか |
 | build-the-lever | 見張りと `improve.py` | 機械。基準の 893 件と再発 832 が同じ数になるか |
-| maintain-verification-skill | 入れるかは決まっていない | 比べられない |
+| maintain-verification-skill | 週次の掃除の `drift` と見張り | 機械。合成の手順で新しいずれを数え、同じずれを重ねず、2 件で起票するか |
 | automate-me | 単独では入れない | reflect と correct に含める |
 
 ## manual の流れと役の指示をそろえる
