@@ -51,6 +51,34 @@ expect_status 1
 [[ ! -s $test_dir/posted.jsonl ]] || fail "実行の記録を読めないのに書いた: $(<"$test_dir/posted.jsonl")"
 echo 'PASS review-next-decide: 数えない制御記録は、実行の記録に起動か届けたコメントとして残っていれば書き済みにし、なければ次の依頼を書き、読めなければ書かず終了 1 になる'
 
+# 実行の一覧が 500 件・156 KB を超えても、引数の上限にかからず照合できる。着手したコメントが末尾にあれば書き済み、なければ次の依頼を書く。
+big_runs() { # 末尾の起動のコメント
+	jq -n --argjson base "$run_item" --arg last "$1" '[range(500) | $base + {agent_id: "claude-fixer", status: "completed", trigger_comment_id: "filler-\(.)", delivered_comment_ids: [range(8) | "pad-\(.)-" + ("x" * 36)]}] + [$base + {agent_id: "claude-fixer", status: "running", trigger_comment_id: $last, delivered_comment_ids: []}]' >"$test_dir/runs.json"
+	[[ $(wc -c <"$test_dir/runs.json") -gt 160000 ]] || fail "実行の一覧が 156 KB を超えていない"
+}
+reset
+ok_round
+add uncounted-next orchestrator "$fence"
+big_runs uncounted-next
+run round-1
+written
+reset
+ok_round
+add uncounted-next orchestrator "$fence"
+big_runs other
+run round-1
+requested
+# 照合そのものが失敗したときは、着手なしと区別し、書かずに終了 1 で止まる。
+reset
+ok_round
+add uncounted-next orchestrator "$fence"
+printf '"壊れた一覧"' >"$test_dir/runs.json"
+run round-1
+expect_status 1
+[[ ! -s $test_dir/posted.jsonl ]] || fail "照合に失敗したのに書いた: $(<"$test_dir/posted.jsonl")"
+echo 'PASS review-next-decide: 500 件・156 KB を超える実行の一覧でも、着手したコメントを照合できる'
+
+
 # 囲みの外にメンションのある数えない制御記録は、メンションが届くので書き済みにする。囲みの中のメンションと引用だけの記録は、書き済みにしない。
 quoted_mention="> $(mention claude-fixer) 修正の依頼: 1 回目"
 for body in \
@@ -65,7 +93,9 @@ done
 for body in \
 	$'```\n'"$(mention claude-fixer)"$'\n修正の依頼: 1 回目\n前の回: round-1\n```' \
 	$'> 修正の依頼: 1 回目\n> 前の回: round-1' \
-	"$quoted_mention"$'\n> 前の回: round-1'; do
+	"$quoted_mention"$'\n> 前の回: round-1' \
+	$'> ```\n> '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1\n> ```' \
+	$'> 修正の依頼: 1 回目\n> 前の回: round-1\n>\n>     '"$(mention claude-fixer)"; do
 	reset
 	ok_round
 	add quote-next orchestrator "$body"

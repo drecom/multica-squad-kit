@@ -1611,12 +1611,16 @@ pick_role() {
 # 着手したのは、実行の一覧に trigger_comment_id か delivered_comment_ids がそのコメントの ID の実行があるか、
 # コードと囲みと HTML の外にメンションのリンクがあるとき。依頼を引用しただけのコメントは着手したと数えない。
 started_record() {
-	local issue=$1 work=$2 runs
+	local issue=$1 work=$2 status=0
 	[[ $(jq '(.control_records // []) | length' "$work/judge.json") != 0 ]] || return 1
-	runs=$(squad_cli_read issue-runs "$issue") || dfail 'タスクの実行の一覧を読めない'
-	jq -e --argjson runs "$runs" '
-		[$runs[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
-		| any(.control_records[]; .mention or (.id as $id | $hit | index($id) != null))' "$work/judge.json" >/dev/null
+	# 実行の一覧は長くなるので、引数でなくファイルで渡す。
+	squad_cli_read issue-runs "$issue" >"$work/runs.json" || dfail 'タスクの実行の一覧を読めない'
+	jq -e --slurpfile runs "$work/runs.json" '
+		[$runs[0][] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
+		| any(.control_records[]; .mention or (.id as $id | $hit | index($id) != null))' "$work/judge.json" >/dev/null || status=$?
+	# 1 は着手なし。ほかは照合の失敗で、着手なしと区別して書かずに止める。
+	[[ $status == 0 || $status == 1 ]] || dfail "実行の一覧を照合できない（jq が ${status} で終わった）"
+	return "$status"
 }
 
 decide() {

@@ -51,14 +51,14 @@ b698fe8cf43625e7802ffad195f5eea9a167a7852e443bc4e6f75314aa832e62  ./common/guard
 6414c24a933e41d793317ad790bf94de3527b2cffb9b683c36423322e6486db7  ./common/guard/stop-failure
 cbfb45a119121c0449fe4bf6569ed7e9dacb7a618550575db7c2feaa873802e1  ./common/host/start-daemon
 8d7089db252c5cc09c3ae6aea590e3d1a1370450f4fb7f3f9e99fa4290542fff  ./common/labels
-7620940bab4266671b69fd6fe5beef914454bbf150f02928bb3ef69273752c04  ./common/monitor/squad-cli-lib
+34f89cf65a8e70957e12c357336ba9c3b4ce5654d551259fa3769e8dade97ad2  ./common/monitor/squad-cli-lib
 04256bedf3b1fa278cd2308e6e5338ff92a799b3e7fecf15d215c5a47c6e326c  ./common/monitor/squad-dependabot-merge
 8f187cb0ff2e26d5e2f4d4acab7c8314f6107908c3c9af15366ab601c4ea52a8  ./common/monitor/squad-dispatch-pick
 2a153109264b5e4852ae07b7f910df23caab2190011587651ad034f05554cf33  ./common/monitor/squad-pr-link
 10881d18f9f30807e7221ad1972e26a2376f2bc19f62e2781a909152861840c5  ./common/monitor/squad-pr-link-lib
 d66ec5507f3ff002a6ef0ac10086f48797204c23a98f795a18d75b6937f7d153  ./common/monitor/squad-pr-watch
-3105710247a4a7d31fa4b23552f9503e8e8626600b548a678cfd6292ae80a45d  ./common/monitor/squad-preflight
-53a84da0f3deb48749c88bfca91ff8cd446e9e23b955a593c0b5b38b9784e6e3  ./common/monitor/squad-review-next
+72e4ab3b9b4124e2b42b9c8001fc69c17cad29789c49311668b45c09778c36bf  ./common/monitor/squad-preflight
+e157d4d760c456614da62940feb2fcb966ff8527b4684fdeb7ed6c8e622a2863  ./common/monitor/squad-review-next
 7c4ca34fffeb2daa383d3e6cdebdb373765a238a44d72961b14e8ba896f6c8a4  ./common/monitor/squad-review-wait
 637050a7e02f134fb23ee2bf1c0b475d4c5863d8e3777f238b2b1c247c6bf331  ./common/monitor/squad-run-cut
 d01f8b949abb8359dd72254134adeb4c24d8bc9772d0868865718aeb1345d3c5  ./common/monitor/squad-run-cut-values
@@ -879,7 +879,7 @@ a53926705482f308ff7c6cf87e9082f118b9f8db888936ae852164ebd1e2b9f7  ./tests/squad-
 158892eccbcbb8fbff6405b3dd93c1ee713036d9620bed671610124ac0d2710e  ./tests/squad-pr-watch-ci-wait-body-test.sh
 5af678d143ec482ab011a4146ea7a531d1448f41e66845201e0f65c7cbc0f053  ./tests/squad-pr-watch-ci-wait-record-test.sh
 15371dbb1639daf77d707148d1c2a39a7e3396c1ab2bca0509aa48c6a5a48e07  ./tests/squad-pr-watch-ci-wait-rule-test.sh
-0f13204f4079373623af55b1a2bbe16dc1cb63912108649b19daf610bb282dea  ./tests/squad-pr-watch-ci-wait-started-record-test.sh
+d272dabb548c8b51b58ab39f92b6026a2b676a0561019060447e1a13e761f410  ./tests/squad-pr-watch-ci-wait-started-record-test.sh
 71b97369187c1abd5504dbabb3b054cf7e33c5acbbddef986874dc863ccbbd42  ./tests/squad-pr-watch-ci-wait-test.sh
 80726f49711bc2dc982746bd45a724564a117f8208e910a5b855ce4a2ccba6ac  ./tests/squad-pr-watch-ci-wait-unreadable-test.sh
 b6cd3811b54b9435587906e2d55af283d33d6fa715235b85c99c6da7b4a9e3cd  ./tests/squad-pr-watch-link-retry-mark-test.sh
@@ -891,7 +891,7 @@ f9a7a6a410035e8dc3e42db5065cb5b1a8356265eb8b13a7ce725c669e1614b7  ./tests/squad-
 a61bd9ed8b77884497109e1db8617677c2a01bffe765aaf5b34241dd6483d91e  ./tests/squad-pr-watch-unlinked-register-test.sh
 98150fef08c7ba2298a4d5772c9f92fa16aceb68d8f7affbc96410ad3560cb4b  ./tests/squad-pr-watch-unlinked-test.sh
 25fa7dbe883e37779570301693203b6e1ba1e0d90a5585d25624c78123a704eb  ./tests/squad-pr-watch-url-test.sh
-71889e9e4101df81c4defb33b0354a1c0edb8e8016174d50b029e355399e5c02  ./tests/squad-preflight-test.sh
+00175fb38c416171e9386b4542e95ce981494afd87b14953529b28724ec62bdc  ./tests/squad-preflight-test.sh
 b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-review-next-arg-limit-test.sh
 3c42c7e9702618c63fc526b365b6357002e1716e274b7e9923b74fcf458c48e5  ./tests/squad-review-next-check-test.sh
 5e04405559ba1028fea70688bf2d7fa689f9c91d3e92466760cacdc4bce1eea9  ./tests/squad-review-next-decide-body-test.sh
@@ -920,7 +920,7 @@ c30af744bb2f897be7b9de5f7ba2384844db156c60d05de7ca8b0172579108d3  ./tests/squad-
 1cd0a518700954d2604ce64c5d1fde2cd1a715320911449c2e751ee9d9d5c7d1  ./tests/squad-review-next-decide-rework-record-merge-test.sh
 a1905e79ac130af7604eda453c89f6123a247053952a5c4b611cd5263b42d40f  ./tests/squad-review-next-decide-rework-record-test.sh
 6eefca4c65c11153655edde501751caf49830f7ea471032921d783864054c7d1  ./tests/squad-review-next-decide-route-test.sh
-d69d2d7adc6e8627d96a45bc3f452f3c0b8274d1ab59fdbbf27e575502729220  ./tests/squad-review-next-decide-started-record-test.sh
+b96d2a0737b0709fb0ef5824d0f44d974025a8b5a8740427a92456bdfb39ae26  ./tests/squad-review-next-decide-started-record-test.sh
 6d3d82e2da46e563493182bab3581bca08e4599ecdeb3a8cada83d92ce28edb7  ./tests/squad-review-next-decide-unexecuted-test.sh
 0a518120b2611f929816a80fff2397c8d88a24e22632c0fc49940dbf99a2f8d7  ./tests/squad-review-next-decide-unlinked-test.sh
 d559328b2d1b1da90340732c2c886ad8d59376efeb364427b7ab3988cee76a95  ./tests/squad-review-next-decide-unreadable-scenario-test.sh

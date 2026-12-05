@@ -65,7 +65,8 @@ requested 囲みの外のメンション
 for body in \
 	$'```\n'"$mention"$'\nマージの依頼: '"$head"$'\n前の回: final-1\n```' \
 	$'> マージの依頼: '"$head"$'\n> 前の回: final-1' \
-	$'> '"$mention"$' マージの依頼: '"$head"$'\n> 前の回: final-1'; do
+	$'> '"$mention"$' マージの依頼: '"$head"$'\n> 前の回: final-1' \
+	$'> ```\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1\n> ```'; do
 	run_wait principal "$body"
 	go
 	waiting 引用と囲みの中のメンション

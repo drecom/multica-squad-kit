@@ -62,7 +62,6 @@ echo 'squad-preflight: ガードの gh と、すべての見張りが使えま�
 BASH_ENV= bash --noprofile --norc -s -- "$bin_dir" "$issue" "$skill_names" "$required_skill" squad-preflight "$@" <<'PREFLIGHT_CLI'
 set -euo pipefail
 bin_dir=$1
-source "$bin_dir/squad-cli-lib"
 issue=$2
 skill_names=$3
 required_skill=$4
@@ -381,6 +380,16 @@ check_skills() {
 		check_skill "$skill" "$id" "$record" || return 1
 	done
 }
+
+# セットアップが置き換えなかった（印のない）squad-cli-lib は読み込まない。記録の incomplete から、対象の名前と退避の案内を出す。
+if [[ -z $(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-cli-lib" 2>/dev/null) ]]; then
+	record=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null) || record='{"error":"unreadable"}'
+	check_host_record "$record" || exit 1
+	echo 'squad-preflight: squad-cli-lib は、セットアップが置いたものではありません。' >&2
+	echo '直し方: このホストの担当が、ガードのディレクトリの squad-cli-lib の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。' >&2
+	exit 1
+fi
+source "$bin_dir/squad-cli-lib"
 
 check_reading squad-list
 check_reading agent-get "$MULTICA_AGENT_ID"
