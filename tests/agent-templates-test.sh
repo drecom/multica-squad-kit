@@ -318,9 +318,9 @@ EOF
 				fi ;;
 			ux-reviewer|qa)
 				if grep -q '^model: gpt-' "$test_dir/filtered"; then
-					grep -qF '実行の中の `view_image` で読む' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示に view_image の呼び出しがありません' >&2; exit 1; }
-				elif grep -qF 'view_image' "$test_dir/$scenario/$role"; then
-					printf '%s\n' 'Codex でないモデルの指示に view_image が出ています' >&2
+					grep -qF '`screen-check.md` の「スクショを読むとき（役のモデルが Codex のとき）」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示にスクショを読む行がありません' >&2; exit 1; }
+				elif grep -qF 'スクショを読むとき' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Codex でないモデルの指示にスクショを読む行が出ています' >&2
 					exit 1
 				fi ;;
 		esac
@@ -710,6 +710,9 @@ review_common_ref="$root/common/skills/squad-handoff/references/review-common.md
 code_reviewer_ref="$root/common/skills/squad-handoff/references/role-code-reviewer.md"
 security_reviewer_ref="$root/common/skills/squad-handoff/references/role-security-reviewer.md"
 performance_reviewer_ref="$root/common/skills/squad-handoff/references/role-performance-reviewer.md"
+ux_reviewer_ref="$root/common/skills/squad-handoff/references/role-ux-reviewer.md"
+qa_ref="$root/common/skills/squad-handoff/references/role-qa.md"
+screen_check_ref="$root/common/skills/squad-handoff/references/screen-check.md"
 view="$test_dir/view"
 for scenario_dir in "$test_dir"/*/; do
 	scenario=$(basename "$scenario_dir")
@@ -723,6 +726,8 @@ for scenario_dir in "$test_dir"/*/; do
 		code-reviewer) cat "$code_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		security-reviewer) cat "$security_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		performance-reviewer) cat "$performance_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		ux-reviewer) cat "$ux_reviewer_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		qa) cat "$qa_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		esac
@@ -2015,13 +2020,15 @@ fixers = ["claude-fixer", "codex-fixer"]
 def read(role):
     text = open("%s/%s.md" % (agents, role), encoding="utf-8").read()
     refs = "%s/../skills/squad-handoff/references" % agents
-    own = {"claude-principal": "role-principal.md", "codex-principal": "role-principal.md", "code-reviewer": "role-code-reviewer.md", "security-reviewer": "role-security-reviewer.md", "performance-reviewer": "role-performance-reviewer.md"}
+    own = {"claude-principal": "role-principal.md", "codex-principal": "role-principal.md", "code-reviewer": "role-code-reviewer.md", "security-reviewer": "role-security-reviewer.md", "performance-reviewer": "role-performance-reviewer.md", "ux-reviewer": "role-ux-reviewer.md", "qa": "role-qa.md"}
     if role in own:
         text += open("%s/%s" % (refs, own[role]), encoding="utf-8").read()
         common = open("%s/review-common.md" % refs, encoding="utf-8").read()
         if role == "security-reviewer":
             common = re.sub(r"## 重大度の決め方\n.*?(?=\n## )", "", common, flags=re.S)
         text += common
+    if role in ("ux-reviewer", "qa"):
+        text += open("%s/screen-check.md" % refs, encoding="utf-8").read()
     return text
 
 
