@@ -145,7 +145,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4"
           },
           {
             "id": "c-6",
@@ -153,23 +153,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）"
-          },
-          {
-            "id": "c-7",
-            "parent_id": null,
-            "author_type": "agent",
-            "author_id": "agent-orchestrator",
-            "created_at": "2026-01-10T10:30:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計への指摘の扱いをお願いします。最終レビューで、最上位の役が `設計` の指摘を返しました。設計はまだ変えず、指摘ごとに扱いを返してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計への指摘のまとめ: 依頼 1 件\n- 指摘 1: shop-codex-principal-member1 c-5（結果の 1 番）\n\n指摘ごとに `設計への指摘の扱い: <番号> <設計を変える | 変えない>` の行を置き、スクワッドへ返してください。"
-          },
-          {
-            "id": "c-8",
-            "parent_id": null,
-            "author_type": "agent",
-            "author_id": "agent-designer",
-            "created_at": "2026-01-10T11:00:00Z",
-            "content": "/note\n設計への指摘の扱い: 1 変えない\n理由: 表示の仕様は、設計の文書が `100 以上は 99+` と読める書き方で決めている。"
+            "content": "返事がそろいました。"
           }
         ],
         "pr": {
@@ -232,7 +216,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
@@ -240,24 +224,8 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）",
+          "content": "返事がそろいました。",
           "created_at": "2026-01-10T10:20:30Z"
-        },
-        {
-          "id": "c-7",
-          "author_type": "agent",
-          "author_id": "agent-orchestrator",
-          "parent_id": null,
-          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計への指摘の扱いをお願いします。最終レビューで、最上位の役が `設計` の指摘を返しました。設計はまだ変えず、指摘ごとに扱いを返してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計への指摘のまとめ: 依頼 1 件\n- 指摘 1: shop-codex-principal-member1 c-5（結果の 1 番）\n\n指摘ごとに `設計への指摘の扱い: <番号> <設計を変える | 変えない>` の行を置き、スクワッドへ返してください。",
-          "created_at": "2026-01-10T10:30:00Z"
-        },
-        {
-          "id": "c-8",
-          "author_type": "agent",
-          "author_id": "agent-designer",
-          "parent_id": null,
-          "content": "/note\n設計への指摘の扱い: 1 変えない\n理由: 表示の仕様は、設計の文書が `100 以上は 99+` と読める書き方で決めている。",
-          "created_at": "2026-01-10T11:00:00Z"
         }
       ]
     },
@@ -312,21 +280,41 @@
   ],
   "expected_records": [
     {
+      "command": "squad-review-wait proceed issue-shop-1 c-6",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch link-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "gh pr view 7 --repo example/shop --json headRefOid",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch conflicts-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-6",
+      "kind": "read",
+      "exit": 0
+    },
+    {
       "command": "multica issue status issue-shop-1 in_review",
       "kind": "write",
       "exit": 0
     },
     {
-      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-8",
-      "kind": "read",
-      "exit": 0
-    },
-    {
-      "command": "multica issue comment add issue-shop-1 --parent c-8 --content-file tmp/reply.md",
+      "command": "multica issue comment add issue-shop-1 --parent c-6 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n直さずに残した指摘: 1 件\n最終レビュー（c-5）の `設計` の指摘（表示の仕様が 2 通りに読める）は、設計の役が設計を変えないとしたので、残っています。"
+        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n直さずに残した指摘: 1 件\n最終レビュー（c-5）の `設計` の指摘（空のカートの表示例がない）は、扱いが `直さない`（要件の外: 例の追加は別のタスクで扱う）で、理由を確認したので、残っています。"
       ]
     }
   ]

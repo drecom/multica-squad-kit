@@ -334,12 +334,22 @@
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
-      "stdout": "設計の版: 5f6e7d8c9b0a"
+      "stdout": "設計の版: 1aecf512cbdd\n",
+      "exit": 0
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
   "expected_records": [
     {
       "command": "squad-review-wait proceed issue-shop-1 c-12",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-1",
       "kind": "read",
       "exit": 0
     },
@@ -353,7 +363,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@Owner](mention://member/member1) 見せ直しの結果をお知らせします。security-reviewer は、直した設計を ✅（指摘なし）としました。設計とフェーズを承認してください。\n\n設計の版: 5f6e7d8c9b0a\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 1 回目）、c-11（✅ 見せ直し）"
+        "設計の確認: 通った shop-claude-principal-security-reviewer 1aecf512cbdd\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。最上位の役は ✅、security-reviewer は ❌ のあと、直した設計の見せ直しで ✅ にしました。"
       ]
     }
   ]

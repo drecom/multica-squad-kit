@@ -365,12 +365,22 @@
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
-      "stdout": "設計の版: 5f6e7d8c9b0a"
+      "stdout": "設計の版: 1aecf512cbdd\n",
+      "exit": 0
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
   "expected_records": [
     {
       "command": "squad-review-wait proceed issue-shop-1 c-14",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-1",
       "kind": "read",
       "exit": 0
     },
@@ -385,11 +395,11 @@
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-12 --content-file tmp/reply.md",
+      "command": "multica issue comment add issue-shop-1 --parent c-14 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-claude-principal-member1 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った shop-claude-principal-security-reviewer 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]
