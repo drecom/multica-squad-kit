@@ -35,13 +35,6 @@ ci-monitor|orchestrator
 ci-monitor|orchestrator
 claude-fixer|orchestrator
 claude-implementer|orchestrator
-claude-principal|!planner
-claude-principal|!designer
-claude-principal|planner
-claude-principal|!planner
-claude-principal|!planner
-claude-principal|!security-reviewer
-claude-principal|!planner
 claude-principal|orchestrator
 code-reviewer|runtime-codex & codex-implementer
 code-reviewer|runtime-codex & !codex-implementer
@@ -49,13 +42,6 @@ code-reviewer|!runtime-codex
 code-reviewer|orchestrator
 codex-fixer|orchestrator
 codex-implementer|orchestrator
-codex-principal|!planner
-codex-principal|!designer
-codex-principal|planner
-codex-principal|!planner
-codex-principal|!planner
-codex-principal|!security-reviewer
-codex-principal|!planner
 codex-principal|orchestrator
 dependabot-merger|runtime-codex
 dependabot-merger|!runtime-codex
@@ -63,20 +49,11 @@ dependabot-merger|orchestrator
 designer|runtime-claude
 designer|!runtime-claude
 designer|runtime-claude
-designer|planner
-designer|!planner
 designer|orchestrator
-designer|planner
 orchestrator|runtime-claude
 orchestrator|!runtime-claude
 orchestrator|claude-principal codex-principal
 orchestrator|!claude-principal codex-principal
-orchestrator|planner
-orchestrator|!planner
-orchestrator|designer
-orchestrator|!designer
-orchestrator|!designer & claude-principal codex-principal
-orchestrator|!designer & !claude-principal codex-principal
 orchestrator|claude-implementer & codex-implementer
 orchestrator|claude-implementer & !codex-implementer
 orchestrator|!claude-implementer
@@ -88,32 +65,12 @@ orchestrator|claude-principal codex-principal
 orchestrator|claude-principal codex-principal & claude-principal
 orchestrator|claude-principal codex-principal & codex-principal
 orchestrator|!claude-principal codex-principal
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa & code-reviewer
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa & ux-reviewer
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa & security-reviewer
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa & performance-reviewer
-orchestrator|code-reviewer ux-reviewer security-reviewer performance-reviewer qa & qa
-orchestrator|!code-reviewer ux-reviewer security-reviewer performance-reviewer qa
-orchestrator|qa
-orchestrator|ci-monitor
-orchestrator|!ci-monitor
-orchestrator|planner
-orchestrator|designer
 orchestrator|claude-implementer
 orchestrator|codex-implementer
 orchestrator|claude-fixer
 orchestrator|codex-fixer
 orchestrator|claude-principal
 orchestrator|codex-principal
-orchestrator|code-reviewer
-orchestrator|ux-reviewer
-orchestrator|security-reviewer
-orchestrator|performance-reviewer
-orchestrator|qa
-orchestrator|ci-monitor
-orchestrator|usage-monitor
-orchestrator|dependabot-merger
 performance-reviewer|runtime-codex & codex-implementer
 performance-reviewer|runtime-codex & !codex-implementer
 performance-reviewer|!runtime-codex
@@ -143,33 +100,18 @@ ux-reviewer|runtime-codex & !codex-implementer
 ux-reviewer|!runtime-codex
 ux-reviewer|orchestrator
 squad|orchestrator
-squad|!planner & claude-principal codex-principal
-squad|!designer & claude-principal codex-principal & security-reviewer
-squad|!designer & claude-principal codex-principal & !security-reviewer
 squad|claude-implementer
 squad|codex-implementer
 squad|orchestrator & claude-principal
 squad|orchestrator & codex-principal
-squad|code-reviewer
-squad|qa ux-reviewer security-reviewer performance-reviewer
-squad|qa
-squad|ux-reviewer
-squad|security-reviewer
-squad|performance-reviewer
-squad|dependabot-merger
 squad|claude-principal codex-principal
-squad|code-reviewer
-squad|dependabot-merger
 squad|orchestrator
-autopilots|security-reviewer
-autopilots|dependabot-merger
-autopilots|usage-monitor
-autopilots|usage-monitor & runtime-codex
-autopilots|usage-monitor & !runtime-codex
-autopilots|usage-monitor & runtime-claude
-autopilots|usage-monitor & runtime-claude & runtime-codex
-autopilots|usage-monitor & runtime-claude & !runtime-codex
-autopilots|usage-monitor & !runtime-claude
+autopilots|runtime-codex
+autopilots|!runtime-codex
+autopilots|runtime-claude
+autopilots|runtime-claude & runtime-codex
+autopilots|runtime-claude & !runtime-codex
+autopilots|!runtime-claude
 BRANCH_TABLE
 # 形の照合: ひな形のマークを読み、塊ごとに条件を出す（list）。または塊の直下の行を、塊の番号を持つ 1 行に替える（mark）。
 branch_scan() {
@@ -265,19 +207,14 @@ check_branches() {
 		if cond_holds "${table_cond[$i]}"; then table_yes[$i]=$((${table_yes[$i]} + 1)); else table_no[$i]=$((${table_no[$i]} + 1)); fi
 	done
 }
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	enabled=" $roles "
 	runtimes='["claude","codex"]'
 	case $scenario in
-	no-planner) enabled=${enabled/ planner / } ;;
-	no-designer) enabled=${enabled/ designer / } ;;
-	no-planning) enabled=${enabled/ planner / }; enabled=${enabled/ designer / } ;;
 	claude-only) enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / } ;;
 	codex-only) enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / } ;;
 	runtime-claude-only) enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / } ;;
 	runtime-codex-only) enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / } ;;
-	no-reviews) for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do enabled=${enabled/ $role / }; done ;;
-	minimum) enabled=' orchestrator codex-implementer codex-fixer ' ;;
 	esac
 	case $scenario in runtime-claude-only) runtimes='["claude"]' ;; runtime-codex-only) runtimes='["codex"]' ;; esac
 	mkdir "$test_dir/$scenario"
@@ -353,15 +290,7 @@ EOF
 	check_branches
 	echo "PASS templates: $scenario の有効な役だけが残り、値を文字列のまま差し込み、出し分けた塊が表の条件に合う"
 done
-# 10 構成で成り立たないか外れない入れ子の枝のための補助の構成。a〜e は確認せず、その枝を持つ squad だけを展開して、出し分けの表を照合する。
-scenario=no-designer-no-security
-enabled=" $roles "
-enabled=${enabled/ designer / }; enabled=${enabled/ security-reviewer / }
-runtimes='["claude","codex"]'
-mkdir "$test_dir/$scenario"
-render "$enabled" "$test_dir/all-values" "$root/common/squad.md" >"$test_dir/$scenario/squad"
-check_branches
-# & を含む行は、条件が成り立つ構成と外れる構成を、補助の構成を含めて 1 つ以上ずつ通す。
+# & を含む行は、条件が成り立つ構成と外れる構成を 1 つ以上ずつ通す。
 for i in "${!table_file[@]}"; do
 	[[ ${table_cond[$i]} == *' & '* ]] || continue
 	[[ ${table_yes[$i]} -ge 1 && ${table_no[$i]} -ge 1 ]] || {
@@ -388,7 +317,7 @@ echo "PASS templates: 出し分けの表の & を含む行のすべてが、成�
 		*) return 1 ;;
 		esac
 	}
-	for scenario in all minimum; do
+	for scenario in all; do
 		template_body "$test_dir/$scenario/orchestrator" >"$test_dir/orchestrator.body"
 		expected=''
 		[[ $scenario != all ]] || expected=agent-ci-monitor
@@ -547,7 +476,7 @@ done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
 
 # 要件を決める役は、Claude を使う構成では Fable 5.2、Codex だけでは GPT-6.2 Astra で、どの構成でも high にする。
-for scenario in all no-designer claude-only codex-only no-reviews runtime-claude-only; do
+for scenario in all claude-only codex-only runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]
 	[[ $(template_field "$test_dir/$scenario/planner" thinking_level) == high ]]
 done
@@ -556,7 +485,7 @@ done
 echo 'PASS templates: 要件を決める役は Claude を使う構成で Fable 5.2、Codex だけで GPT-6.2 Astra の high にする'
 
 # 設計の役は、Claude を使う構成では Opus 5.5、Codex だけでは GPT-6.2 Sol で、どの構成でも high にする。
-for scenario in all no-planner claude-only codex-only no-reviews runtime-claude-only; do
+for scenario in all claude-only codex-only runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
 	[[ $(template_field "$test_dir/$scenario/designer" thinking_level) == high ]]
 done
@@ -691,8 +620,7 @@ for token in USAGE_CHECK_PROJECT project-a USAGE_CHECK_MEMBER member-a; do
 done
 grep -qF '使用上限の見張り demo-member-a' "$test_dir/all/autopilots"
 grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/autopilots"
-if grep -q '^## ' "$test_dir/minimum/autopilots"; then exit 1; fi
-echo 'PASS templates: 見張りはスクワッド外でホストの引数を使い、省略時はオートパイロットも消える'
+echo 'PASS templates: 見張りはスクワッド外でホストの引数を使う'
 
 # 非ゼロ終了の報告で、ホストの 2 つの出力を同じ返信に渡す契約を確認する。
 (
@@ -753,7 +681,7 @@ done
 grep -qF '最終レビューは、マークによらず短い道のタスクを除くすべてのタスクで人間のマージの前に頼む' "$root/manual.md"
 absent -qF '最終レビューは、マークによらずすべてのタスクで' "$root/manual.md"
 echo 'PASS templates: 最上位の役の説明・役・本文の始めと manual.md が、最終レビューを短い道のタスクを除くと書く'
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	[[ ! -f $test_dir/$scenario/claude-principal ]] || grep -qx 'model: claude-fable-5-2' "$test_dir/$scenario/claude-principal"
 	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.2-astra' "$test_dir/$scenario/codex-principal"
 	for role in claude-principal codex-principal; do
@@ -783,18 +711,6 @@ done
 [[ -f $test_dir/runtime-claude-only/claude-principal && -f $test_dir/runtime-codex-only/codex-principal && -f $test_dir/all/claude-principal && -f $test_dir/all/codex-principal ]]
 echo 'PASS templates: 最上位の役は、系統ごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わない系統には置かない'
 
-# 要件を決める役がない構成の最上位の役が、見直さないときに返す 3 行。squad-review-wait report がこの順で読む。
-for scenario in no-planner no-planning; do
-	for role in claude-principal codex-principal; do
-		file="$test_dir/$scenario/$role"
-		[[ -f $file ]] || continue
-		awk '/^確認したコミット: なし（/ {print; getline; print; getline; print}' "$file" >"$test_dir/not-reviewed"
-		printf '%s\n' '確認したコミット: なし（<見直さなかった理由>）' '❌ <自分のエージェントの名前>: 要件を見直していない' '設計への指摘: なし' >"$test_dir/not-reviewed-expected"
-		cmp "$test_dir/not-reviewed-expected" "$test_dir/not-reviewed"
-	done
-done
-echo 'PASS templates: 要件を決める役がない構成の最上位の役は、見直さないときの 3 行を report が読む順で持つ'
-
 # 読む側: 役の指示（orchestrator と最上位の役）と common/monitor/squad-review-next が、leader-principal.md・leader-principal-pick.md・leader-dispatch.md の見出しを名前で指す。
 # 最上位の役の参照の見出しと、リーダーの重要の基準の見出し。
 refs="$root/common/skills/squad-handoff/references"
@@ -804,7 +720,7 @@ done
 for heading in 最上位の役を呼ぶところ 返事の待ち方 最上位の役の選び方; do
 	grep -qxF "## $heading" "$refs/leader-principal-pick.md"
 done
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	grep -qxF '## 重要の基準' "$test_dir/$scenario/orchestrator"
 done
 for role in claude-principal codex-principal; do
@@ -846,7 +762,7 @@ echo 'PASS templates: 差し込んだ値のマーク・記法・改行・引用�
 skill="$root/common/skills/squad-handoff/SKILL.md"
 pr_skill="$root/common/skills/squad-handoff/references/pr.md"
 reply_skill="$root/common/skills/squad-handoff/references/review-reply.md"
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	for role in designer claude-implementer codex-implementer; do
 		file="$test_dir/$scenario/$role"
 		[[ -f $file ]] || continue
@@ -1438,7 +1354,7 @@ grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
 # 作業先を決める指示は、metadata を読む古い言い方に戻さない。
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	absent -qF '振り分け前に metadata' "$test_dir/$scenario/orchestrator"
 done
 echo 'PASS templates: リーダーは振り分け前に metadata を読む古い指示を持たない'
@@ -1531,7 +1447,7 @@ done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
 
 # 設計の役: 出す前に確認する 3 つと、前提の表の列を、役の指示が持つ。
-for scenario in all no-planner; do
+for scenario in all; do
 	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/designer")
 	grep -qF '| 前提 |' <<<"$confirm_section"
 	grep -qF '| 規則の当たる範囲 |' <<<"$confirm_section"
@@ -1549,7 +1465,7 @@ grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 
 echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
 
 # ⚠️ の設計への指摘のまとめ: リーダーの手順が依頼と済みの行を、設計の役の指示と手順が扱いの行を、行頭の形で持つ。decide はこの行を読む。
-for scenario in all no-planner; do
+for scenario in all; do
 	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$test_dir/$scenario/designer"
 done
 grep -qxF '設計への指摘のまとめ: 依頼 <件数> 件' "$refs/leader-design-diff.md"
@@ -1569,7 +1485,7 @@ done
 echo 'PASS templates: 未記入の報告を返す節が未実行の行を持ち、役のひな形は写さない'
 
 # 成功の条件の表の見出しと、確認の結果の記録の行。表は設計の役が置き、読む側は、表を読む実装・修正の役とレビューの役の指示（claude-implementer・codex-implementer・claude-fixer・codex-fixer・各レビューの役）と leader-principal.md。確認の結果の行は、リーダーが SKILL.md の「成功の条件の表」の手順で読む。
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	if [[ -f $test_dir/$scenario/designer ]]; then
 		file="$test_dir/$scenario/designer"
 		for phrase in '### 成功の条件と確認の方法' '| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |'; do
@@ -1710,7 +1626,7 @@ echo 'PASS templates: 監査する役の指示と週次の指示に、4 つの�
 
 # 読む側: Git が読む取得・手元の確認のコマンド、見張りに渡す --base、監査と Dependabot の結果の行。
 # 取得失敗の分類と、停止時・空配列時の返答も確認する。
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
 	for role in security-reviewer dependabot-merger; do
 		[[ -f $test_dir/$scenario/$role ]] || continue
@@ -1799,7 +1715,7 @@ done
 echo 'PASS templates: 役の指示は、使わない項目名を持たない'
 
 # 消した語句が戻らないことの確認。構成による出し分けは出し分けの表が確認するので、ここでは構成によらず消した語句だけを見る。
-for scenario in all no-designer claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
+for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
 	absent -qF '質問は 1 つずつ' "$test_dir/$scenario/planner"
 done
 for dir in "$test_dir/"*/; do
@@ -1831,11 +1747,6 @@ absent -qF -- '120 秒以上' <<<"$answer_row"
 echo 'PASS templates: 消した語句や指示が、役の指示と参照に戻っていない'
 
 # 機械やほかのファイルが読む、コマンドの名前と引数の形。読む側は、コマンドを実行する役と、引数を読むホストのスクリプトである。
-# 読む側: 要件を決める役がない構成の最上位の役が実行する `multica issue children`（sub-issue の metadata を読む）。
-for role in claude-principal codex-principal; do
-	grep -qF 'multica issue children <タスク>' "$test_dir/no-planner/$role"
-	grep -qF 'metadata の `repository`' "$test_dir/no-planner/$role"
-done
 # 読む側: 修正の役が実行する git。`--diff-filter=U` と `origin/main...HEAD` は解消の範囲を、`--remerge-diff` はマージの確認を読む。
 for role in claude-fixer codex-fixer; do
 	grep -qF 'git diff --name-only --diff-filter=U' "$test_dir/all/$role"
