@@ -60,7 +60,12 @@ put_rereviews() {
 	local range1=$1 range2=$2 sentence1=${3-$rereview} base
 	put_round "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha1"
 	base=$wait_line$'\n観点: qa（テスト）\nレビューの回: 再確認\n確認するコミット: '
-	with_raw fix1 orchestrator agent 30 $'修正の依頼: 1 回目\n前の回: round' <"$test_dir/comments.json" \
+	# 前の回の結果は、待つ役ごとに回と確認するコミットを付けて置く。結果のない役は、絞った範囲に従わない。
+	with_raw res0a "$a" agent 10 $'/note\n返事の回: round\n確認したコミット: '"$sha1" <"$test_dir/comments.json" \
+		| { if [[ ${no_result_b-} == 1 ]]; then cat; else with_raw res0b "$b" agent 11 $'/note\n返事の回: round\n確認したコミット: '"$sha1"; fi; } \
+		| with_raw fix1 orchestrator agent 30 $'修正の依頼: 1 回目\n前の回: round' \
+		| with_raw res1a "$a" agent 70 $'/note\n返事の回: rr1\n確認したコミット: '"$sha2" \
+		| with_raw res1b "$b" agent 71 $'/note\n返事の回: rr1\n確認したコミット: '"$sha2" \
 		| with_raw rr1 orchestrator agent 60 "$base$sha2"$'\n'"$range1"$'\n'"$sentence1" \
 		| with_raw fix2 orchestrator agent 90 $'修正の依頼: 2 回目\n前の回: rr1' \
 		| with_raw rr2 orchestrator agent 120 "$base$sha3"$'\n'"$range2"$'\n'"$rereview" >"$test_dir/comments.next.json"
@@ -115,6 +120,15 @@ put_rereviews '' "見る範囲: $sha2..$sha3" "$review"
 jq 'map(if .id == "rr1" then .content |= gsub("\n\n"; "\n") else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow" "$a" rr1
+# 前の回に結果のない役（新しく呼ぶ役）は、絞った範囲に従わない。結果のある役は従う。
+no_result_b=1
+put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+run_scope 0 "$follow" "$a" rr1
+run_scope 1 "$(refuse '見る範囲の前の回に、その役の結果がない')" "$b" rr1
+run_scope 0 "$follow" "$b" rr2
+no_result_b=
+put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+echo 'PASS scope: 前の回の結果がない役は、絞った範囲に従わない'
 echo 'PASS scope: 再確認の見る範囲は、前の回と今の回のコミットに合うときだけ従い、合わない・形が違う・2 つある・前の回がないときは従わない'
 
 # 設計の見直しの回は、設計の見直しの定数と、診断と重ねる設計と PR の見直しの定数のどちらも認める。

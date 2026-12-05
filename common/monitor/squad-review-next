@@ -749,6 +749,9 @@ def disposition_problem(item):
             if depth == 0:
                 if index + 1 > MAX_ITEM_CHARS:
                     return f"扱いの閉じ括弧までが {MAX_ITEM_CHARS} 字を超える"
+                reason = item[start + len(f"直さない（{kind}:"):index]
+                if not reason.strip():
+                    return "直さない扱いを照らせない（理由が空）"
                 return None
     return "扱いの括弧が閉じない"
 
@@ -1126,10 +1129,12 @@ else:
     has_authorized_fix = bool(fixes)
     lines = ["レビューの回: 再確認" if has_authorized_fix else "レビューの回: 初回"]
     previous_commit = None
+    reviewed_by = []
     if fixes:
         latest = fixes[-1]
         # 再確認で絞る前の回は、最新の修正の依頼の `前の回:` が指すレビューの回。回として読めなければ絞らない。
         previous_commit = shared["reviewed_commit"](sequence[latest])
+        reviewed_by = shared["reviewed_roles"](sequence[latest])
         reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
         if not reviewed:
             for line in parsed[sequence[latest]]["placed"]:
@@ -1139,7 +1144,7 @@ else:
                 if found is None:
                     fail("頼む範囲: の行の形が違う")
                 lines.append("列挙を頼む部品: " + found[1])
-print(json.dumps({"lines": lines, "previous": previous_commit}, ensure_ascii=False))
+print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by}, ensure_ascii=False))
 ' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
 }
 
@@ -1168,6 +1173,14 @@ request() {
 	# 再確認は、前の回のコミットが確認するコミットの祖先のときだけ、直した差分に絞る。
 	local previous range_lines=''
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
+	# 前の回の結果を照合できない役（新しく呼ぶ役）が 1 つでもいれば、絞らず PR の全体を渡す。
+	if [[ -n $previous ]]; then
+		local reviewed_by unmatched
+		reviewed_by=$(jq -c '.reviewed_by // []' <<<"$request_lines")
+		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$selected" --argjson reviewed "$reviewed_by" \
+			'[$selected[] | $roster.roles[.].id | select(. as $id | $reviewed | index($id) | not)] | length')
+		[[ $unmatched == 0 ]] || previous=
+	fi
 	request_lines=$(jq -c .lines <<<"$request_lines")
 	if [[ -n $previous ]]; then
 		local repo compare cmp_status

@@ -1549,15 +1549,17 @@ echo 'PASS templates: 返事の役は report と設計への指摘の行で返�
 # 人間の設計にも入力と信頼の表が要る、の 4 つを同じ項目の中で検査する。文全体ではなく、意味を担う短い句を見る。
 # 意味を削れば落ち、言い回しや助詞の手直しでは落ちない。人間が直す・security-reviewer だけに見せ直すは、設計の役がある構成の
 # 同じ句と区別するため、「設計の役を置かない構成」の文の中だけで見る。表の句は、ほかの文にもあるため、「人間の設計にも」の文の中だけで見る。
-manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
-[[ $(grep -cF -- '- 共通 2 の設計の見直し:' "$root/manual.md") -eq 1 ]]
+manual_line=$(grep -F -- '- 共通 2 の設計の見直し（設計の役を置かない構成）:' "$root/manual.md")
+[[ $(grep -cF -- '- 共通 2 の設計の見直し（設計の役を置かない構成）:' "$root/manual.md") -eq 1 ]]
+# 設計の役を置く構成の行は、見せ直しの ❌ を設計の役へ回すと書く。
+grep -F -- '- 共通 2 の設計の見直し（設計の役を置く構成）:' "$root/manual.md" | grep -qF '設計の役に直しを頼む'
 # manual_sentence <行> <始まりの句>: 始まりの句から最初の「。」までを出す。始まりの句がなければ何も出さない。
 manual_sentence() {
 	local rest=${1#*"$2"}
 	[[ $rest != "$1" ]] || return 0
 	printf '%s%s\n' "$2" "${rest%%。*}"
 }
-manual_no_designer=$(manual_sentence "$manual_line" '設計の役を置かない構成')
+manual_no_designer=$(manual_sentence "$manual_line" 'security の ❌')
 manual_human_design=$(manual_sentence "$manual_line" '人間の設計にも')
 manual_check() { # $1=見る範囲の名前 $2=範囲の本文 $3..=意味を担う句
 	local scope=$1 text=$2 phrase

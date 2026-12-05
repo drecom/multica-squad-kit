@@ -172,10 +172,13 @@ echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の�
 # 再確認の見る範囲。修正の依頼の `前の回:` が指すレビューの回のコミットから、確認するコミットまでを置く。祖先でないとき・回が読めないときは置かない。
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
 add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
+# 前の回に結果を返した役だけが、絞った範囲に従える。結果の行は、返事の回と確認したコミットを持つ。
+add_review_result() { add_comment review-result 2026-11-10T12:02:00Z $'/note\n返事の回: review\n確認したコミット: '"$prev_sha" code-reviewer; }
 add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
 for state in ahead identical; do
 	reset
 	add_review_round
+	add_review_result
 	add_fix_round
 	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
 	run
@@ -185,18 +188,26 @@ done
 # 列挙の行と並ぶときは、列挙の行のあとに置く。
 reset
 add_review_round
+add_review_result
 add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（部品）'
 run
 expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
-# E2E を待つ役を含む依頼にも見る範囲を置く。読む範囲の行は、これまでどおり置かない。
+# 前の回に呼んでいない役（ここでは qa）を含む依頼は、絞らず、見る範囲を置かない。読む範囲の行も置かない。
 reset
 add_review_round
+add_review_result
 add_fix_round
 set_files web/run.tsx
 run
 expect_status 0
-[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^見る範囲: ') == 1 ]] || fail 'qa を含む再確認に見る範囲がない'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^見る範囲: ') == 0 ]] || fail '前の回にいない qa を含む再確認に見る範囲がある'
 [[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail 'qa を含む依頼に読む範囲の行がある'
+# 前の回に結果を返していない役には、絞った範囲を置かず、PR の全体を見る。
+reset
+add_review_round
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
 # 祖先でない（diverged・behind）、比べられないときは、見る範囲も再確認の読む範囲も置かず、PR の全体を見る。
 for state in diverged behind; do
 	reset

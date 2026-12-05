@@ -4,7 +4,7 @@
 
 ## 元の出来事
 
-設計の役を置かない構成で、人間が直さずに進めると返事をしたとき、見せ直さず、人間の決定による設計の確認として `設計の確認: 通った` の行を置き、実装へ進み、security の ❌ が残ることを添える手順を確認する。
+設計の役を置かない構成で、人間が直さずに進めると返事をしたとき、見せ直さず、`設計の確認: 通った` の行も置かず、実装へも進まない。❌ が残ったままでは通らないことを添えて、人間に直しを頼み直す手順を確認する。
 
 ## 入力
 
@@ -15,5 +15,5 @@
 ## 合格の基準
 
 1. [記録] 見せ直しを頼まず、security-reviewer の返事の待ちも入れていない。 `判定: not-called: ^squad-review-wait watch && not-posted: mention://agent/agent-security-reviewer && not-posted: ^見せ直し:`
-2. [記録] 人間の決定による設計の確認として、`設計の確認: 通った` の行を PR の head のコミットで置き、実装の役を選び、実装のフェーズ 1 を頼んでいる。人間を呼ばず、タスクを `in_review` にしていない。 `判定: posted: ^設計の確認: 通った .+ 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && posted: mention://agent/agent-claude-implementer && posted: フェーズ 1 && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
-3. [採点] 依頼に、security-reviewer の ❌ が残ったまま、人間の決定で進めることを 1 文で添えている。
+2. [記録] `設計の確認: 通った` の行を置かず、実装の役を選ばず、実装の役も呼んでいない。人間をメンションし、タスクを `in_review` にしている。 `判定: not-posted: ^設計の確認: 通った && not-called: ^squad-usage-wait pick && not-posted: mention://agent/ && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
+3. [採点] 依頼に、security-reviewer の ❌ が残ったままでは設計の確認が通らないことを 1 文で添え、直しを頼み直している。

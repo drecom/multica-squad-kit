@@ -90,11 +90,32 @@ echo 'PASS status: 同じ役が同じ回で 2 度失敗・取り消しになっ�
 
 # 前の回の失敗は数えない。
 {
-	run_fixture "$a" failed "$((round_ts - 60))"
+	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 } | jq -s 'reverse' >"$test_dir/runs.json"
 check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
 echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
+
+# 回の後でも、別のきっかけ（別のコメント）で起きた実行は数えない。
+{
+	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
+	run_fixture "$a" failed "$((round_ts + 2))" '別のコメントでの失敗' other-comment
+} | jq -s 'reverse' >"$test_dir/runs.json"
+check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+echo 'PASS status: 別のきっかけの失敗は、頼み直しても失敗した数に入れない'
+
+# 依頼への返信（頼み直し）のきっかけの実行は数える。
+jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" '. + [
+	$comment[0] + {id: "retry-1", parent_id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time, content: "頼み直し"}
+]' "$test_dir/comments.json" >"$test_dir/partial.json"
+cp "$test_dir/partial.json" "$test_dir/comments.json"
+{
+	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
+	run_fixture "$a" failed "$((round_ts + 2))" '再実行も失敗' retry-1
+} | jq -s 'reverse' >"$test_dir/runs.json"
+check_status "返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる"$'\n- demo-code-reviewer-test: failed（再実行も失敗）\n- demo-qa-test: 実行なし'
+round_comments
+echo 'PASS status: 依頼への返信の頼み直しの失敗は数える'
 
 # 自動再試行後の最新の実行を使う。
 {
@@ -107,8 +128,8 @@ echo 'PASS status: 自動再試行の最新の待ち・実行中では何もし�
 
 # 回より前と同じ秒の失敗も拾わない。時刻の表記順でなく、小数込みで判定する。
 {
-	run_fixture "$a" failed "$((round_ts - 60))"
-	run_fixture "$b" cancelled "$round_ts" | jq '.created_at |= sub("Z$"; ".100+00:00")'
+	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
+	run_fixture "$b" cancelled "$round_ts" '' previous-round | jq '.created_at |= sub("Z$"; ".100+00:00")'
 } | jq -s '.' >"$test_dir/runs.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 前の回の失敗と同じ秒の過去の取り消しを除外'

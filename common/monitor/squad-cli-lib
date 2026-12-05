@@ -2681,6 +2681,26 @@ def reviewed_commit(fix):
     return None
 
 
+def reviewed_roles(fix):
+    """修正の依頼 fix の `前の回:` が指す回で、`確認するコミット:` に一致する結果を返した役の ID。再確認で絞ってよい役に使う。新しく呼ぶ役は入らない。"""
+    round_id, _ = prev_of(fix)
+    commit = reviewed_commit(fix)
+    if not round_id or not commit:
+        return []
+    found = []
+    for role in waited(round_id):
+        for key in sequence:
+            if not is_result(key) or parsed[key]["author"] != role or parsed[key]["reason"]:
+                continue
+            if field(key, RESULT) != round_id:
+                continue
+            seen = (field(key, "確認したコミット:") or "").lower()
+            if len(seen) >= 7 and (seen.startswith(commit.lower()) or commit.lower().startswith(seen)):
+                found.append(role)
+                break
+    return found
+
+
 def emit(value):
     print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
@@ -2960,6 +2980,8 @@ elif mode == "scope":
                 now = field(request, "確認するコミット:")
                 if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
                     reason = "見る範囲のコミットが回と合わない"
+                elif role not in reviewed_roles(fixes[-1]):
+                    reason = "見る範囲の前の回に、その役の結果がない"
     if reason:
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
