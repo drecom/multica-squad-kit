@@ -43,7 +43,7 @@ PR の Checks は、入力だけで結果が決まるテストだけを流す。
 | 保証しないこと | 代わりに確認する所 |
 | --- | --- |
 | 本物の端末、本物の時計、プロセスの時機に依る動作 | 出す前の確認 |
-| 非公開の語が混じらないこと | main の `Private terms`。PR の `content` は語の一覧を読まない |
+| 非公開の語が混じらないこと | 同じリポジトリ内の PR は `Private terms PR`、main は `Private terms` が確認する |
 | 見張りの一族が macOS の bash 3.2 で通ること | 出す前の確認 |
 | 移したテストが Ubuntu で通ること | なし |
 | VM の実機と外部のサービスでの動作 | `CONTRIBUTING.md` の「バージョンを出す前に VM で確認する」 |
@@ -51,7 +51,7 @@ PR の Checks は、入力だけで結果が決まるテストだけを流す。
 
 ## 入力と信頼の表
 
-PR の作者が書ける入力は、PR の CI の検査で形を確認し、最後は人間がマージで判断する。秘密の語の一覧だけは、main の実行でしか読めない。
+PR の作者が書ける入力は、PR の CI の検査で形を確認し、最後は人間がマージで判断する。秘密の語の一覧は、main のコードで動く混入検査だけが読む。
 
 | 入力（誰が書いた何か） | 読むところ | 信頼する条件 | 合わないとき |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ PR の作者が書ける入力は、PR の CI の検査で形を確認し、最�
 | `release-assets.yml`（PR の作者） | `scripts/release.sh` がタグを指定して起こす `workflow_dispatch` の実行 | `tests/release-workflow-test.sh` が、checkout ごとに `persist-credentials: false` であることを確認する。理由のコメントがあっても `true` は認めない | テストが落ち、`checks-passed` が通らない |
 | 移すテストの一覧 `tests/pre-release-tests`（PR の作者） | PR の CI の `tests/run.sh`、手元の `tests/pre-release.sh` | 1 語目が `all` か `macos` で、glob が `tests/` で始まり、ファイルに当たる。`macos` の行は見張りの一族の 2 つの glob だけで、`all` の行は `-pre-release-test.sh` か[仕分けの一覧](ci-scope-list.tsv)の移すのファイルだけ | 読み込みで終了 2 になり、テストを流さない。中身の決まりに合わなければ `tests/test-runner-test.sh` が落ちる |
 | 重みの一覧 `tests/test-weights`（PR の作者） | `tests/run.sh` のシャードの分け方 | 条件を置かない。重みはシャードの分け方だけを変え、全シャードで流すファイルは変えない | 一覧にないファイルは 30 秒として扱う。ないファイルの行は終了 2 で止まる |
-| 秘密の語の一覧（管理者の人間が Environment `private-terms` の Secret に書く） | main の `Private terms` の実行 | 実行の ref が main である。PR の `content` は一覧を読まない | PR とほかのブランチの実行は、ジョブが始まらない |
+| 秘密の語の一覧（管理者の人間が Environment `private-terms` の Secret に書く） | main の `Private terms` と、main のコードで動く `Private terms PR` | 実行の ref が main である。PR の `content` は一覧を読まない | PR のブランチで動く実行は一覧を読めない |
 
 PR の作者は、一覧とそれを確認するテストを同じ PR で変えられる。そのため、一覧とワークフローの差分は、人間がマージの前に読む。権限と秘密の扱いの詳細は、[supply-chain.md](supply-chain.md) に書く。
 
