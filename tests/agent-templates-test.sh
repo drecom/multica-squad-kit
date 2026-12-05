@@ -1194,21 +1194,40 @@ notice = section("leader-review-reply", "## 返事で起きたとき")
 notice_command = "squad-review-wait notice <タスク> <きっかけのコメント>"
 assert 0 <= notice.find(notice_command) < notice.index("squad-review-wait proceed")
 notice_entry = next(line for line in notice.splitlines() if notice_command in line)
-assert "列 0 に `読めない制御記録:` の行があれば" in notice_entry
+assert "列 0 に `数えない行:` か `読めない制御記録:` の行があれば" in notice_entry
 leader = Path(sys.argv[2]).read_text()
 scenes = leader.split("## 場面と手順", 1)[1].split("\n## ", 1)[0]
 wake = next(line for line in scenes.splitlines() if line.startswith("| レビュー・E2E の返事で起きた |"))
-assert "`読めない制御記録で止まりました`" in wake and "`leader-review-reply.md`" in wake
-for marker in ("読めない制御記録:", "保存した結果:", "leader-review-stuck.md"):
+assert "`数えない行があります`" in wake and notice_command.split(" <")[0] in wake and "`leader-review-reply.md`" in wake and "`leader-review-stuck.md`" in wake
+for marker in ("数えない行:", "保存した結果:", "leader-review-stuck.md"):
     assert 0 <= notice.find(marker) < notice.index("squad-review-wait proceed"), marker
 confirmed = next(line for line in notice.splitlines() if "知らせ: 確認した" in line)
 assert "`proceed` を流さず" in confirmed, "確認した知らせで proceed を流さない指示"
-assert "| `制御記録を読めない` |" in section("leader-review-stuck", "## `decide` が決められないときの理由")
+stuck = section("leader-review-stuck", "## `decide` が決められないときの理由")
+assert "| `数えない行`、`書く本文の行を数えられない` |" in stuck and "| `制御記録を読めない` |" not in stuck
+# 知らせで起きたリーダーの手順: 確認した・解消済み・確認できない・失敗の分かれ方。
+for phrase in ("`知らせ: 解消済み`", "`知らせ: 確認できない`", "終了 3", "終了 1 または 2", "`check --record`", "出力を添えて人間へ返す"):
+    assert phrase in notice, phrase
+assert "squad-review-next check --record <本文のファイル>" in stuck, "道: を書く手順の check --record"
 reply = section("review-reply", "## レビューと E2E の返事を返す")
-saved = next(paragraph for paragraph in reply.split("\n\n") if "返事の回: 未定（読めない依頼 <ID>）" in paragraph)
-assert "手で `/note` を書き直さない" in saved, "保存した結果を書き直さない指示"
+assert "返事の回: 未定" not in reply, "読めない依頼に未定で保存する段落はなくした"
+earlier = next(paragraph for paragraph in reply.split("\n\n") if "この結果は前の回（<P>）に付けて保存しました" in paragraph)
+assert "終了 0" in earlier and "次の依頼を自分で書かず" in earlier, "前の回に付けて終了 0 のときの案内"
+failed = next(paragraph for paragraph in reply.split("\n\n") if "数えない行の知らせを書けませんでした（結果は保存済み: <ID>）" in paragraph)
+assert "流し直さず" in failed and "スクワッドをメンション" in failed, "知らせを書けないときの案内"
+unwritten = reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 1)[0] + reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 2)[1]
+assert "数えない位置" in unwritten and "結果を付ける回に当たらない" in unwritten and "結果を投稿できなかった" in unwritten, "書かずに終える場合の案内"
+
+# 固定の行を持つコメントを手で書く手順は、投稿の前に check --record を流す。
+record = "squad-review-next check --record <本文のファイル>"
+for name in ("fix-request", "principal", "design-diff", "pr-merge", "request", "dispatch", "pr-ci"):
+    assert (refs / ("leader-" + name + ".md")).read_text().count(record) >= 1, name
+for name, heading in (("leader-fix-request", "## 手で書く修正の依頼の確認"), ("leader-request", "### 道の記録")):
+    assert record in section(name, heading, "\n## " if heading.startswith("## ") else "\n### "), heading
+assert "読めない記録として止まる" not in (refs / "leader-pr-merge.md").read_text()
+assert "check --record" in leader.split("## 場面と手順", 1)[1].split("\n## ", 1)[0] and "`check`" in scenes
 PY_REVIEW_CHECK
-echo 'PASS templates: 診断・手で書く依頼の確認・読めない制御記録の知らせの固定の行を持つ'
+echo 'PASS templates: 診断・手で書く依頼の確認・数えない行の知らせと check --record の手順を持つ'
 
 # 読む範囲の行: 定数は squad-cli-lib にだけある。リーダーが手で書く依頼の手順は、定数の文を持たず、check が出す行を置くと書く。返事の役の手順は、定数の文を写して持つ。
 python3 - "$refs" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-review-next" <<'PY_READ_RANGE'
