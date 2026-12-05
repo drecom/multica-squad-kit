@@ -1,0 +1,27 @@
+yaml-plain-trailing	y/a.yml	a: 1 # 説明\n	deny:1	a: 1\n
+yaml-plain-midquote	y/a.yml	value: image:"tag # 説明\n	deny:1	value: image:"tag\n
+yaml-quoted-after	y/a.yml	a: "x" # 説明\n	deny:1	a: "x"\n
+yaml-double-quoted-hash	y/a.yml	a: "x # y"\nb: 1\n	ok	a: "x"\nb: 1\n
+yaml-single-quoted-hash	y/a.yml	a: 'it''s # y'\nb: 1\n	ok	a: 'its'\nb: 1\n
+yaml-flow-quoted-hash	y/a.yml	a: ["x # y", 'z']\n	ok	a: ["x", 'z']\n
+yaml-folded	y/a.yml	a: >\n  x\n  # y\nb: 1\n	ok	a: >\n  x\nb: 1\n
+yaml-literal-after	y/a.yml	a: |\n  x\n# 説明\nb: 1\n	deny:3	a: |\n  x\nb: 1\n
+yaml-literal-indent-indicator	y/a.yml	a: |2\n    # y\nb: 1\n	ok	a: |2\n    y\nb: 1\n
+yaml-seq-literal	y/a.yml	- |\n  # y\n	ok	- |\n  y\n
+yaml-seq-key-literal	y/a.yml	- key: |\n    # y\n	ok	- key: |\n    y\n
+yaml-nested-seq-literal	y/a.yml	- - |2\n    # y\n	ok	- - |2\n    y\n
+yaml-nested-seq-after	y/a.yml	- - |2\n    x\n  # 説明\n	deny:3	- - |2\n    x\n
+heredoc-md-redirect-spaced	h/a.sh	#!/bin/sh\ncat > out.md <<'EOF'\n# 見出し\nEOF\n	ok	#!/bin/sh\ncat > out.md <<'EOF'\nEOF\n
+heredoc-md-redirect-before-nospace	h/a.sh	#!/bin/sh\ncat>out.md <<'EOF'\n# 見出し\nEOF\n	ok	#!/bin/sh\ncat>out.md <<'EOF'\nEOF\n
+heredoc-md-redirect-after-nospace	h/a.sh	#!/bin/sh\ncat <<'EOF'>out.md\n# 見出し\nEOF\n	ok	#!/bin/sh\ncat <<'EOF'>out.md\nEOF\n
+heredoc-md-redirect-both-nospace	h/a.sh	#!/bin/sh\ncat<<'EOF'>out.md\n# 見出し\nEOF\n	ok	#!/bin/sh\ncat<<'EOF'>out.md\nEOF\n
+heredoc-md-append	h/a.sh	#!/bin/sh\ncat >>out.md <<'EOF'\n# 見出し\nEOF\n	ok	#!/bin/sh\ncat >>out.md <<'EOF'\nEOF\n
+heredoc-md-command-prefix	h/a.sh	#!/bin/sh\ncommand cat >out.md <<'EOF'\n# 見出し\nEOF\n	ok	#!/bin/sh\ncommand cat >out.md <<'EOF'\nEOF\n
+heredoc-stderr-redirect-ignored	h/a.sh	#!/bin/sh\ncat 2>err.md <<'EOF'\n# 説明\nEOF\n	deny:3	#!/bin/sh\ncat 2>err.md <<'EOF'\nEOF\n
+heredoc-no-redirect	h/a.sh	#!/bin/sh\ncat <<'EOF'\n# 説明\nEOF\n	deny:3	#!/bin/sh\ncat <<'EOF'\nEOF\n
+heredoc-python-plain	h/a.sh	#!/bin/sh\npython3 - <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\npython3 - <<'EOF'\nx = 1\nEOF\n
+heredoc-python-command-prefix	h/a.sh	#!/bin/sh\ncommand python3 - <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\ncommand python3 - <<'EOF'\nx = 1\nEOF\n
+heredoc-python-env-prefix	h/a.sh	#!/bin/sh\nenv python3 - <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\nenv python3 - <<'EOF'\nx = 1\nEOF\n
+heredoc-python-env-assignment	h/a.sh	#!/bin/sh\nenv -i A=1 python3 - <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\nenv -i A=1 python3 - <<'EOF'\nx = 1\nEOF\n
+heredoc-python-to-md	h/a.sh	#!/bin/sh\npython3 - >out.md <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\npython3 - >out.md <<'EOF'\nx = 1\nEOF\n
+heredoc-python-redirect-nospace	h/a.sh	#!/bin/sh\npython3 -<<'EOF'>out.md\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\npython3 -<<'EOF'>out.md\nx = 1\nEOF\n

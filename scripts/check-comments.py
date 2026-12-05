@@ -53,10 +53,10 @@ HEREDOC_DELIMITER_SUFFIXES = (
     ('PY', 'python'), ('SH', 'shell'), ('BASH', 'shell'), ('ZSH', 'shell'), ('PS1', 'powershell'),
     ('MD', 'data'), ('DATA', 'data'), ('TEXT', 'data'), ('TXT', 'data'),
 )
-SHELL_WORD = re.compile(r'''(?:[^\s'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+''', re.DOTALL)
 ASSIGNMENT_WORD = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
-OUTPUT_REDIRECT = re.compile(r'(?:1)?>>?(.*)', re.DOTALL)
-HEREDOC_OPERATOR_WORD = re.compile(r'<<-?')
+SHELL_OPERATOR = re.compile(r'[0-9]*(?:>>?|<<<|<<-?|<)&?|&>>?')
+SHELL_TOKEN = re.compile(r'''[0-9]*(?:>>?|<<<|<<-?|<)&?|&>>?|(?:[^\s'"\\<>]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+''', re.DOTALL)
+SHELL_COMMAND_WRAPPERS = frozenset({'command', 'env', 'exec', 'nohup'})
 SHELL_COMMAND_PREFIXES = frozenset({'if', 'then', 'elif', 'else', 'while', 'until', 'do', '{', '!', 'time'})
 UNREADABLE_BODY = '読めない本文'
 UNREADABLE_FILE = '読めないファイル'
@@ -197,7 +197,8 @@ def trailing_comment(line, kind, quote):
             if kind == 'yaml' and separated:
                 prefix = YAML_NODE_PROPERTIES.sub('', prefix).rstrip()
             after_indicator = prefix.endswith(('-', '?')) and separated and (len(prefix) == 1 or prefix[-2].isspace())
-            if kind == 'toml' or not prefix or prefix[-1] in '[{,:' or after_indicator:
+            value_start = prefix[-1] in '[{,' or (prefix[-1] == ':' and (separated or kind == 'toml' or prefix[-2:-1] in ('"', "'")))
+            if kind == 'toml' or not prefix or value_start or after_indicator:
                 quote = char
                 index += 1
                 continue
@@ -229,7 +230,8 @@ def config_comments(path, kind, text):
             if kind == 'yaml' and not was_quoted and quote is None:
                 header = YAML_BLOCK_HEADER.fullmatch(line[indent:column])
                 if header:
-                    block_parent = indent + (len(header['sequence']) if header['key'] else 0)
+                    sequence = header['sequence']
+                    block_parent = indent + (len(sequence) if header['key'] else sequence.rfind('-') if sequence else 0)
                     indicator = header['indent'].strip('-+')
                     block_indent = block_parent + int(indicator) if indicator else None
         else:
@@ -336,28 +338,34 @@ class PendingHeredoc:
 
 
 def command_words(raw):
-    words = SHELL_WORD.findall(raw)
     command = None
     output = None
+    tokens = SHELL_TOKEN.findall(raw)
     index = 0
-    while index < len(words):
-        word = words[index]
+    wrapped = False
+    while index < len(tokens):
+        token = tokens[index]
         index += 1
-        if HEREDOC_OPERATOR_WORD.match(word):
-            if HEREDOC_OPERATOR_WORD.fullmatch(word):
-                index += 1
+        if SHELL_OPERATOR.fullmatch(token):
+            if index >= len(tokens):
+                break
+            target = tokens[index]
+            index += 1
+            descriptor = token.rstrip('>&<-')
+            if token.endswith('>') or token.endswith('>>'):
+                if descriptor in ('', '1', '&') and not target.startswith('&'):
+                    output = target
             continue
-        redirect = OUTPUT_REDIRECT.fullmatch(word)
-        if redirect:
-            target = redirect[1]
-            if not target and index < len(words):
-                target = words[index]
-                index += 1
-            if not target.startswith('&'):
-                output = target
+        if command is not None:
             continue
-        if command is None and word not in SHELL_COMMAND_PREFIXES and not ASSIGNMENT_WORD.match(word):
-            command = word
+        if wrapped and token.startswith('-'):
+            continue
+        if token in SHELL_COMMAND_PREFIXES or ASSIGNMENT_WORD.match(token):
+            continue
+        if token in SHELL_COMMAND_WRAPPERS:
+            wrapped = True
+            continue
+        command = token
     return command, output
 
 

@@ -479,3 +479,54 @@ if grep -qF 'fixture-outside-marker' "$test_dir/same-out" "$test_dir/same-err"; 
 	fail 'same の出力にチェックアウト外の本文がある'
 fi
 echo 'PASS comments: same はパスで範囲を絞り、ないコミット・引数の不足・リポジトリの外のパスは終了コード 2、読めないファイルは終了コード 1'
+
+table=tests/fixtures/comments/kinds.tsv
+sandbox=$(new_sandbox)
+row_fail() {
+	fail "${table}:$1 ($2): $3"
+}
+row_path() {
+	printf 'rows/%s/%s' "$1" "$(basename "$2")"
+}
+while IFS=$'\t' read -r id path content expect edited; do
+	number=$((${number:-0} + 1))
+	file=$(row_path "$id" "$path")
+	put "$file" "$content"
+	rc=0
+	run "$sandbox/$file" >"$test_dir/out" 2>"$test_dir/err" || rc=$?
+	case "$expect" in
+		ok)
+			[ "$rc" -eq 0 ] || row_fail "$number" "$id" "通るはずが落ちた（${rc}）"
+			;;
+		deny:*)
+			[ "$rc" -eq 1 ] || row_fail "$number" "$id" "落ちるはずが終了コード ${rc}"
+			grep -qxF "FAIL comments: $file:${expect#deny:}: 例外に当たらないコメント" "$test_dir/err" || row_fail "$number" "$id" '場所か内容が違う'
+			;;
+		*)
+			row_fail "$number" "$id" "期待の書き方が違う: $expect"
+			;;
+	esac
+done <"$root/$table"
+echo "PASS comments: 表（${table}）の行ごとに、YAML の値とヒアドキュメントの出力先の判定が期待どおり"
+
+git -C "$sandbox" add -A
+git -C "$sandbox" -c user.name=t -c user.email=t@example.com commit -q -m rows
+rows_base=$(git -C "$sandbox" rev-parse HEAD)
+number=0
+while IFS=$'\t' read -r id path content expect edited; do
+	number=$((number + 1))
+	file=$(row_path "$id" "$path")
+	put "$file" "$edited"
+	rc=0
+	python3 "$sandbox/scripts/check-comments.py" same "$rows_base" "$sandbox/$file" >"$test_dir/same-out" 2>"$test_dir/same-err" || rc=$?
+	case "$expect" in
+		ok)
+			[ "$rc" -eq 1 ] || row_fail "$number" "$id" "same が本文の変更を差にしなかった（${rc}）"
+			;;
+		deny:*)
+			[ "$rc" -eq 0 ] || row_fail "$number" "$id" "same がコメントだけの削除を差にした（${rc}）"
+			[ ! -s "$test_dir/same-out" ] || row_fail "$number" "$id" 'same が差を出した'
+			;;
+	esac
+done <"$root/$table"
+echo "PASS comments: 同じ表の行で、same はコメントだけの削除を同じと読み、通るはずの本文の変更を差にする"
