@@ -50,6 +50,14 @@ for cmd in gh "$@"; do
 		&& [ -z "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/$cmd" 2>/dev/null)" ]; then
 		continue
 	fi
+	# ほかの見張りも、印がなく実行権限もないものは、セットアップが置き換えず残したもの。ファイル名と退避の手順を出す。
+	if [ "$cmd" != gh ] && [ "$cmd" != squad-cli-lib ] && [ -f "$bin_dir/$cmd" ] && [ ! -x "$bin_dir/$cmd" ] \
+		&& [ -z "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/$cmd" 2>/dev/null)" ]; then
+		printf 'squad-preflight: このホストの見張り %s は、セットアップが置いたものではなく、実行権限もありません。\n' "$cmd" >&2
+		printf '直し方: セットアップはこの見張りを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。\n' "$cmd" >&2
+		status=1
+		continue
+	fi
 	actual=$(command -v "$cmd") || actual='見つからない'
 	if [ "$actual" = "$bin_dir/$cmd" ]; then continue; fi
 	printf 'squad-preflight: %s が使えません。実際の解決先: %s（期待: %s/%s）\n' \

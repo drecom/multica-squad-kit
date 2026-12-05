@@ -383,6 +383,19 @@ grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前�
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
 echo 'PASS preflight: 印のない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
+
+# 印のない・実行権限のない見張りは、squad-usage-lib を含むどれでも、ファイル名と退避の手順を出して止まる。
+for cmd in "${monitors[@]}"; do
+	[[ $cmd != squad-cli-lib ]] || continue
+	printf 'human file\n' >"$guard_bin/$cmd"
+	chmod -x "$guard_bin/$cmd"
+	run_preflight 1 "$guard_bin:$test_dir/tools"
+	grep -qF "このホストの見張り $cmd は、セットアップが置いたものではなく、実行権限もありません" "$test_dir/err"
+	grep -qF "ガードのディレクトリの $cmd の中身を確認し、要らなければ別の名前に移して" "$test_dir/err"
+	cp "$test_dir/stub" "$guard_bin/$cmd"
+	chmod +x "$guard_bin/$cmd"
+done
+echo 'PASS preflight: 印のない・実行権限のない見張りは、どれでもファイル名と退避の手順を出して止まる'
 echo 'PASS preflight: incomplete は一覧にある見張りだけを出し、有効な名前がなければ記録の形の誤りで止まる'
 
 body_hash=$(jq -r '.content_hash' "$test_dir/skill.json")
