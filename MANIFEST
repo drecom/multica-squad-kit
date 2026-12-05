@@ -109,7 +109,6 @@ da8d1cbfcc7175c98ac57386b00a84c5ff96c67fce85ea6718bd9bcb9ca9ae66  ./common/skill
 dfd6a60db920d6715dc03f4cf1d245549eea6eddb2b49cc76062312981fa2971  ./common/skills/squad-handoff/references/verify-draft.md
 2327b10e7dfdb960ff6805866d955cef36b3a6d8c98fc12d358701f3a092a476  ./common/skills/squad-handoff/references/writing-forms.md
 802a832f9bb210010e11e8e57ac16784de7ba7e5cc98c62292cd2b9a1135da27  ./common/squad.md
-020469e46bd9a79f016188f85fc8aa7096904bfaa237914d4e3e5929c90db878  ./docs/severity-autonomy.md
 da92a49186b65af7ab90f6b7267196e6cd76aa8c2b05ccc028c6bbf2cddb04f2  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
 4351f40bdbf5439c51d39137f960d49a9574e6d862a7a86a7ae53ef0dd74847b  ./lib/autopilot-targets.sh
