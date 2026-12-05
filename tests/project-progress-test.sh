@@ -21,8 +21,8 @@ echo 'PASS project-progress: 作る間の一覧は手順の行を順に出し、
 
 # 手順の途中で止まると、その手順を ✖ にして、扱っていた名前を添え、同じ理由のエラーで止まる。
 reset_db
-TEST_STEPS=yes TEST_FAIL_STEP=yes TEST_EXCLUDED='["not-a-role"]' deny || true
-grep -qF '外す役の指定が不正です。' "$test_dir/err"
+TEST_STEPS=yes TEST_FAIL_STEP=yes TEST_RUNTIMES='[]' deny || true
+grep -qF '実装の系統を一つ以上選んでください。' "$test_dir/err"
 grep -qE '^  ✖ プロジェクトとリポジトリ  ' "$test_dir/err"
 [[ $(grep -c '✖' "$test_dir/err") == 1 ]]
 echo 'PASS project-progress: 手順の途中で止まると ✖ を 1 度だけ出し、同じ理由のエラーで止まる'

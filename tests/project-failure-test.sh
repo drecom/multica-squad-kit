@@ -32,13 +32,13 @@ assert_no_final
 echo 'PASS project: エージェント作成の失敗を成功扱いにせず、後続へ進まない'
 
 reset_db
-export TEST_EXCLUDED='["planner","designer","claude-implementer","claude-fixer","code-reviewer","ux-reviewer","security-reviewer","performance-reviewer","qa","ci-monitor","usage-monitor","dependabot-merger"]' TEST_ROLE_COUNT=5
+export TEST_DISABLED='planner designer claude-implementer claude-fixer code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger' TEST_ROLE_COUNT=5
 run
 [[ $(find "$TEST_DB/agents" -name 'agent-demo-*.json' | wc -l | tr -d ' ') == 5 ]]
 ! jq -es 'any(.[]|select(.name|startswith("demo-")); .instructions|contains("demo-planner-owner"))' "$TEST_DB"/agents/*.json >/dev/null
 grep -qF 'エージェント 5/5（ID の準備' "$test_dir/err"
 grep -qF 'エージェントの公開 5/5' "$test_dir/err"
-echo 'PASS project: 最小構成では有効な5役だけを作り、外した役への参照がない'
+echo 'PASS project: 拡張で消した役を除く有効な5役だけを作り、消した役への参照がない'
 jq '.owner_id="another"' "$TEST_DB/agents/agent-demo-codex-fixer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-fixer-owner.json"
 : >"$TEST_DB/calls"
 deny
@@ -61,17 +61,13 @@ deny
 assert_no_final
 echo 'PASS project: 同名のスクワッドが別の所有者なら指示や割り当てを変えない'
 reset_db
-TEST_EXCLUDED='["unknown-role"]' deny
-[[ ! -e $TEMPLATE_AGENT_HOME/allowed-repos.d/project-a ]]
-echo 'PASS project: 未知の役を外す指定は書き込みより前に拒否する'
-
-reset_db
-export TEST_EXCLUDED='["codex-implementer","codex-fixer"]' TEST_ROLE_COUNT=15
+unset TEST_DISABLED
+export TEST_RUNTIMES='["claude"]' TEST_ROLE_COUNT=14
 run
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer; do
  jq -e '.model=="claude-sonnet-5-5" and .runtime_id=="runtime-claude"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
-echo 'PASS project: Codex系統を外すとマークの評価後のモデルと Claude ランタイムでレビューを登録する'
+echo 'PASS project: Claude だけを選ぶと、マークの評価後のモデルと Claude ランタイムでレビューを登録する'
 
 reset_db
 cp "$TEST_PACKAGE/skeleton/verify-repository.md" "$test_dir/checks-before"

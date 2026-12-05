@@ -8,7 +8,7 @@ source "$root/tests/project-test-lib.sh"
 make_completed
 
 # 同じエージェントを両方から片方へ移し、以前のランタイムの環境を残さない。
-export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17
+export TEST_ROLE_COUNT=17
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
 cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"

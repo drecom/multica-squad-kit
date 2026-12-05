@@ -20,7 +20,6 @@ runtimes='["claude","codex"]'
 repositories='[{"repository":"example/one"},{"repository":"example/two"}]'
 link_repositories='["example/three"]'
 member_ids='["member-a","member-b"]'
-excluded_roles='[]'
 if [[ ${2:-} == confirm ]]; then
  confirmation_plan() { cat "$TEST_PLAN"; }
  confirm_answers

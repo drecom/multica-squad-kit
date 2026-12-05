@@ -7,7 +7,7 @@ manifest
 # 5-1、5-2、5-5、6-1: 選択は変えず、対象の設定だけを変えて登録を流し直す。
 (
 source "$root/tests/project-followup-test-lib.sh"
-export TEST_REPOSITORIES='["example/wiki","example/app"]' TEST_EXCLUDED='[]'
+export TEST_REPOSITORIES='["example/wiki","example/app"]'
 phase3_extension=$test_dir/extension
 mkdir -p "$phase3_extension"
 cp "$root/VERSION" "$phase3_extension/kit-version"

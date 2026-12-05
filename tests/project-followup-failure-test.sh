@@ -37,13 +37,13 @@ echo 'PASS followup: 作成後のトリガー追加で失敗しても、再実�
 echo 'PASS followup: 不正なオートパイロット一覧を未作成と扱わず、重ねて作らない'
 
 reset_db
-export TEST_EXCLUDED='["planner","designer","claude-implementer","claude-fixer","code-reviewer","ux-reviewer","security-reviewer","performance-reviewer","qa","ci-monitor","usage-monitor","dependabot-merger"]'
+export TEST_DISABLED='planner designer claude-implementer claude-fixer code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 run
 jq -e 'length==9 and any(.[]; .member_id=="agent-codex-implementer")' "$TEST_DB/roster.json" >/dev/null
 [[ $(jq length "$TEST_DB/autopilots.json") == 0 ]]
 grep -qF 'この役の Webhook の登録は不要' "$test_dir/out"
 echo 'PASS followup: 最小構成は3役と選んだ人間で、外した役のオートパイロットを作らない'
-export TEST_EXCLUDED='[]'
+unset TEST_DISABLED
 reset_db
 jq '.creator_id="another"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"
 deny; no_writes
@@ -51,11 +51,11 @@ echo 'PASS followup: スクワッドの所有者が変わったときは設定�
 
 restore_completed one
 jq 'map(if .assignee_id=="agent-security-reviewer" then .assignee_id="agent-planner" | .description="old" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
-export TEST_EXCLUDED='["planner"]'
+export TEST_DISABLED='planner'
 run
 jq -e 'any(.[]; .assignee_id=="agent-security-reviewer" and .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
 echo 'PASS followup: 共有の現在の担当が外した自分の役でも、自分のものと照合して有効な担当へ直す'
-export TEST_EXCLUDED='[]'
+unset TEST_DISABLED
 jq 'map(.description="old")' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 TEST_FAIL='autopilot update' deny
 run
@@ -68,16 +68,16 @@ jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev
 echo 'PASS followup: オートパイロットとスケジュールの更新失敗を返し、再実行で ID を保って直す'
 
 jq '.+[{id:"manual-a",title:"Manual demo",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-usage-monitor",description:"Keep"}]' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
-export TEST_EXCLUDED='["security-reviewer","usage-monitor","dependabot-merger"]'
+export TEST_DISABLED='security-reviewer usage-monitor dependabot-merger'
 TEST_FAIL='autopilot update' deny
 run
 jq -e 'length==4 and any(.[]; .id=="manual-a" and .description=="Keep") and all(.[]|select(.id!="manual-a"); .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
 echo 'PASS followup: 外した役の停止失敗を返し、再実行でも定義にない手動のオートパイロットを残す'
 
-export TEST_EXCLUDED='[]'
+unset TEST_DISABLED
 restore_completed one
 jq 'map(if .id=="agent-security-reviewer" then .owner_id="another" else . end)' "$TEST_DB/agents.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents.json"
-export TEST_EXCLUDED='["security-reviewer"]'
+export TEST_DISABLED='security-reviewer'
 run
 jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
 jq -e 'any(.[]; .assignee_id=="agent-security-reviewer")' "$TEST_DB/autopilots.json" >/dev/null

@@ -98,14 +98,14 @@ host_owner_id=actor
 squad_id=squad-a
 people='[{"user_id":"actor","name":"Owner"},{"user_id":"person-b","name":"Reader"}]'
 member_ids='["actor","person-b"]'
-excluded_roles=${TEST_EXCLUDED:-[]}
+disabled_roles=${TEST_DISABLED-}
 repo_names=${TEST_REPOSITORIES:-'["example/project"]'}
 selected_repositories=$(jq 'map({repository:.})' <<<"$repo_names")
 repositories=$(jq 'map(.+{url:("https://github.com/"+.repository)})' <<<"$selected_repositories")
 resolve_link_repositories
 # エージェントの指示はこの試験の入力。同じ構成の準備だけを再利用する。
 # 試験対象の squad/autopilots の展開と DB の読み書きは毎回本体を通す。
-fixture_key=$(printf '%s\n' "$excluded_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
+fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
 fixture=$TEST_FIXTURES/$fixture_key
 if [[ ! -d $fixture ]]; then
 mkdir -p "$fixture"
@@ -113,7 +113,7 @@ saved_work=$project_work
 project_work=$fixture
 records='{}'; enabled=''
 for role in $template_roles; do
- if ! jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles"; then
+ if [[ " $disabled_roles " != *" $role "* ]]; then
   enabled+=" $role"
   records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$records")
  fi
