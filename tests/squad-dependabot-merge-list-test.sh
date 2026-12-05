@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-list-test.sh。
-# この部分は、list の引数・分類・CI の判定・API の失敗・引数のリポジトリを確認する（大きな値は squad-dependabot-merge-list-large-test.sh）。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。list の分類・CI・差分の読み取りを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -13,7 +10,6 @@ reject_list() {
 	shift
 	bash "$script" example/template project-a list "$@" >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == "$expected" && ! -s $test_dir/output && -s $test_dir/error ]]
-	# 引数の拒否は API の前、照合の失敗は PR の読み取りとすべての書き込みの前に止まる。
 	if [[ $expected == 2 ]]; then
 		jq -se 'length == 0' "$test_dir/calls.jsonl" >/dev/null
 	else
@@ -79,12 +75,10 @@ assert_output '. == []'
 jq -se 'length == 2' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS list: PR なしは空配列、ルールとチェックは取得しない'
 
-# 分類する PR は後のページにも置く。人間・別 bot・閉じた PR は除外。
 add_pr 3 dependabot/go_modules/api/example "$(metadata patch)"
 add_pr 1 dependabot/npm_and_yarn/e2e/example "$(metadata major)"
 add_pr 2 dependabot/github_actions/example "$(metadata minor)"
 printf '[{"number":100,"state":"open","user":{"type":"User","login":"dependabot[bot]"}},{"number":101,"state":"open","user":{"type":"Bot","login":"other[bot]"}},{"number":102,"state":"closed","user":{"type":"Bot","login":"dependabot[bot]"}}]\n' >>"$test_dir/pulls.json"
-# チェックと status の 2 ページ目を読む（後の成功で失敗を隠さない）。
 printf '{"check_runs":[{"id":2,"name":"optional","app":{"id":15368},"status":"completed","conclusion":"failure"}]}\n' >>"$test_dir/checks.json"
 printf '[{"id":2,"context":"optional","state":"failure"}]\n' >>"$test_dir/statuses.json"
 run_list
@@ -229,7 +223,6 @@ jq -se '. == [["api","repos/another/service","--jq","with_entries(select(.key ==
 [[ ! -s $test_dir/error ]]
 echo 'PASS 引数のリポジトリ: 固定値ではなく、受け取った対象へ問い合わせる'
 
-# 任意の integration_id を補うと、別 App の成功で通ってしまうので、存在を両方確認する。
 for app in absent specified; do
  reset_fixture
  add_pr 1 dependabot/go_modules/api/example "$(metadata patch)"

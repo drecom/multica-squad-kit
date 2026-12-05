@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-advance-request-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。advance のマージ・引数の検査と、ハッシュのない rebase を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -112,7 +110,6 @@ done
 echo 'PASS advance: CI・実行全体の上限後でもマージ可能なら merged、未完了なら上限ごとの結果'
 
 advance_fixture
-# ハッシュがないときは同じバージョンの rebase も再確認する。
 add_pr 2 dependabot/go_modules/api/example "$(metadata patch)"
 head2=$(printf '%040d' 2)
 edit_pr ".headRefOid = \"$head2\""
@@ -121,7 +118,6 @@ no_writes
 reviewed=$head2
 run_advance merged
 jq -se --arg head "$head2" 'any(.[]; .[0:2] == ["pr","merge"] and .[-1] == $head)' "$test_dir/calls.jsonl" >/dev/null
-# 同じ更新の種類の中で新しいバージョンになった場合も、取り違えない。
 add_pr 3 dependabot/go_modules/api/example "$(metadata patch | sed 's/1.2.3/1.2.4/')"
 head3=$(printf '%040d' 3)
 edit_pr ".headRefOid = \"$head3\""

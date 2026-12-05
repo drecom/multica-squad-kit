@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# リーダーの指示の行と、リーダー・見張り役の検証を agent-get のスタブで確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-dispatch-pick-test.sh で実行する。
-# 通常の読み取りは本体を使い、CLI だけを差し替える。故障の再現だけ読み取りを差し替える。
 set -euo pipefail
 source "$(dirname "$0")/dispatch-pick-fixture.sh"
 
@@ -46,7 +44,6 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 done
 echo 'PASS 読み取り本体: CLI だけを差し替え、本体の usage-read と usage-lib から振り分ける'
 
-# CLI が表示しない小数の比較と出力破損・異常終了は、読み取りを差し替えて試験する。
 mock_usage_read
 
 fixtures
@@ -93,7 +90,6 @@ for failure in exit claude_error codex_error both_error invalid_json multiple_js
 	bad_time) change '.read_at = "読めない"'; reason='使用率を読んだ時刻を読めなかった' ;;
 	bad_shape) change '.claude.week = "不正"'; reason='Claude: 使用率・リセット時刻・利用可否を読めなかった' ;;
 	esac
-	# 旧い小さい値（U+5C0F U+3055 U+306A）は `小さい` と扱わず、大きいに入る。
 	old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'
 	for size in 小さい 大きい 未知 "$old_small" ''; do
 		chosen=claude
@@ -109,8 +105,6 @@ for failure in exit claude_error codex_error both_error invalid_json multiple_js
 done
 echo 'PASS 読めない: 終了 1・片側/両側 error・不正 JSON・古い時刻・不正な形、代わりの決まりと理由'
 
-# 読む欄が 1 つ欠けても、ほかの欄で補わず、その側を読めないとして代わりの決まりに回す。
-# 欄が読めずに null になった側を、使用率 0% や利用可として振り分けると、使えない側へ回してしまう。
 for field in claude.week.used_percent claude.week.resets_at claude.session.used_percent codex.week.used_percent codex.week.resets_at codex.allowed read_at; do
 	fixtures
 	change "del(.${field})"
@@ -147,7 +141,6 @@ assert_line 'Claude は 5 時間の枠が 80% 以上'
 echo 'PASS 部分的な読み取り: 30 分ちょうどは有効、読めた側が使用上限なら代わりの決まりより優先して除く'
 
 
-# 最上位の役は、実装・修正と同じ除外の閾値を使い、見積もりを取らない。
 fixtures
 run_pick 0 claude-principal principal
 assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
@@ -171,7 +164,6 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 		run_pick 0 "$chosen-principal" principal
 	fi
 done
-# 読めないときは、読めた側が除外でなければその側、どちらも読めなければ Codex を選ぶ。
 for failure in exit claude_error codex_error both_error invalid_json stale bad_time bad_shape; do
 	fixtures
 	case "$failure" in
@@ -197,7 +189,6 @@ for failure in exit claude_error codex_error both_error invalid_json stale bad_t
 	done
 	if grep -q 'mock-private-diagnostic' "$test_dir/out" "$test_dir/err"; then exit 1; fi
 done
-# 読めた側が使用上限なら、読めない側を選ぶ（実装・修正と同じ）。
 fixtures
 change '.claude = {error: "claude が見つからない"} | .codex.allowed = false'
 run_pick 0 claude-principal principal
@@ -252,10 +243,7 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 done
 echo 'PASS 最終レビュー: 優先する系統だけが上限なら理由を添えて同じ系統へ回し、両方が上限なら終了コード 2'
 
-# --allow-near: 片方が空いているとき、引数の有無で出力を変えない。
-# 両方が上限に近いときだけ、上限に達していない系統（100% 未満で利用可）から選ぶ。
 reason_near='両方の系統が上限に近いので、人間の答えで選んだ'
-# 出力を指定のファイルに書く。引数はそのまま渡し、終了コードを返す。
 pick_to() {
 	local out=$1 status=0
 	shift
@@ -273,10 +261,8 @@ for free in claude_only codex_only both_free; do
 	both_free) role=claude ;;
 	esac
 	for kind_args in 'implement 大きい' 'implement 小さい' fix principal 'principal Claude' 'principal Codex'; do
-		# 引数は空白で分ける。
 		set -- $kind_args
 		kind=$1
-		# 最終レビューは、両方が空いているときだけ、実装と違う系統を優先する。
 		want=$role
 		if [[ "$free" == both_free ]]; then
 			case "$kind_args" in
@@ -293,7 +279,6 @@ for free in claude_only codex_only both_free; do
 		[[ $(head -n 1 "$test_dir/out") == "役: $want-$suffix" ]] || { echo "FAIL: 選んだ役: $kind_args $free" >&2; cat "$test_dir/out" >&2; exit 1; }
 	done
 done
-# 両方が上限に近いとき、達していない系統を選ぶ。両方が残れば今の順（使ってよい量との差が大きい方、同じなら Claude）。
 for near in both_near_codex_more_margin both_near_claude_more_margin both_near_tie claude_week_reached claude_session_reached codex_week_reached codex_unavailable; do
 	fixtures
 	case "$near" in
@@ -305,7 +290,6 @@ for near in both_near_codex_more_margin both_near_claude_more_margin both_near_t
 	codex_week_reached) change '.claude.week.used_percent = 85 | .codex.week.used_percent = 100'; want=claude ;;
 	codex_unavailable) change '.claude.week.used_percent = 85 | .codex.allowed = false'; want=claude ;;
 	esac
-	# 引数がなければ、今のとおり両方を除いて終了 2 になる。
 	run_pick 2 なし implement 大きい
 	run_pick 0 "$want-implementer" implement 大きい --allow-near
 	assert_line "$reason_near"
@@ -315,7 +299,6 @@ for near in both_near_codex_more_margin both_near_claude_more_margin both_near_t
 	run_pick 0 "$want-principal" principal --allow-near
 	assert_line "$reason_near"
 done
-# 最終レビューは、両方が残れば実装と違う系統を優先し、片方だけが達しているなら残る系統にする。
 fixtures
 change '.claude.week.used_percent = 85 | .codex.week.used_percent = 85'
 run_pick 0 codex-principal principal Claude --allow-near
@@ -324,7 +307,6 @@ change '.codex.week.used_percent = 100'
 run_pick 0 claude-principal principal Claude --allow-near
 change '.claude.week.used_percent = 100 | .codex.week.used_percent = 85'
 run_pick 0 codex-principal principal Codex --allow-near
-# 両方が達しているときは、引数があっても終了 2 で、選ばない。
 for reached in both_week claude_session_codex_unavailable; do
 	fixtures
 	case "$reached" in
@@ -343,7 +325,6 @@ echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が�
 
 for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude'; do
 	status=0
-	# ここだけは意図的に引数を空白で分ける。
 	PATH="$test_dir/bin" /bin/bash "$script" $args >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ "$status" == 1 && ! -s "$test_dir/out" && -s "$test_dir/err" ]]
 done

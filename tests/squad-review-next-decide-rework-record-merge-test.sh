@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-rework-record-merge-test.sh で実行する。
-# この部分は、マージの依頼へ進む経路で、長い本文を読んでも共有の判定の起動が増えないことを確認する。
-# 記録を読む場面と、decide が共有の判定を重複して起こさないことを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-rework-record-lib.sh"
 
-# ---- マージの依頼へ進む経路。⚠️ の要約の長い 1 項目と、PR の本文の長い 1 行を、2 つの場面で通す。
-# 長い 1 行の中身は、閉じたコードスパン（`a`）の繰り返し、長さの違う閉じていない逆引用符の並び、行頭の長い記号列（引用・箇条書き・番号・空白）にする。
-# 囲みとコメントを見分ける走査が、行の長さに比例して終わるかを測る。
 body_chars=65536
-make_merge_scale() { # 場面（closed | unclosed | quote | bullet | number | space | bracket）
+make_merge_scale() {
 	"$REWORK_RECORD_REAL_PYTHON" -I - "$test_dir" "$1" "$scale_comments" "$scale_bytes" "$body_chars" <<'PY'
 import json
 from pathlib import Path
@@ -25,13 +19,10 @@ marker = '@@ITEM@@'
 def long_line(length):
     marks = {'quote': '>', 'bullet': '- ', 'number': '1) ', 'space': ' ', 'bracket': '['}
     if scene in marks:
-        # 行頭の記号だけが長く続く 1 行。外す処理が、記号を 1 つ外すたびに残りを写すと 2 乗で伸びる。
-        text = marks[scene] * ((length - 1) // len(marks[scene]))  # 末尾に文字を残し、前後の空白を削る処理で長さが変わらないようにする
+        text = marks[scene] * ((length - 1) // len(marks[scene]))
     elif scene == 'closed':
-        # 空白で区切り、コードスパンを 1 つずつ閉じる。区切らないと、隣り合う逆引用符が 2 個の並びになり、全体が 1 つのスパンに読まれる。
         text = '`a` ' * (length // 4)
     else:
-        # 同じ長さの並びは 1 度しか出さないので、どの逆引用符も閉じない。
         parts, size, run = [], 0, 1
         while size + 1 + run <= length:
             parts.append('a' + '`' * run)

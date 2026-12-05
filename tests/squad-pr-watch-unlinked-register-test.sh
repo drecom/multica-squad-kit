@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# マージ待ちの定期確認の登録と、以前の規則だけを消すことを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -54,7 +53,6 @@ for command in unlinked unlinked-check; do
 done
 echo 'PASS unlinked: 両方のコマンドは引数の不足・過剰を終了コード2で返す'
 
-# 重複の整理に読む作成日時は、見本にある必須欄として確認する。
 assert_jq '.entries["issue-wakeups"].items.fields | any(.[]; .path == "created_at" and .class == "required" and .nullable == false)' "$test_dir/contracts.json"
 for value in absent null; do
 	reset_fixture
@@ -67,7 +65,6 @@ for value in absent null; do
 done
 echo 'PASS unlinked: 作成日時が欠けた一覧では、規則を変えずに失敗を返す'
 
-# 記録先は実物にある必須欄から読み、欄の欠落をきっかけのコメントで補わない。
 assert_jq '.entries["issue-wakeups"].items.fields | any(.[]; .path == "parent_comment_id" and .class == "required" and .nullable == true)' "$test_dir/contracts.json"
 reset_fixture
 touch "$test_dir/allow-missing-fields"
@@ -79,8 +76,6 @@ grep -q 'parent_comment_id' "$test_dir/error"
 assert_jq 'map(.id) == ["old"]' "$test_dir/rules.json"
 echo 'PASS unlinked: 規則の返信先の欄が欠けた一覧では、規則と記録先を変更しない'
 
-# --leader <ID> は、MULTICA_AGENT_ID の代わりにリーダーを決める。役の実行から呼ぶときは、環境の ID が役のものになるため。
-# 引数のどこにあっても受ける。見張り役を渡したときは、見張り役を起こし、リーダーは unlinked-check に渡す。
 for form in 'trigger-comment --leader leader-x' '--leader leader-x trigger-comment'; do
 	reset_fixture
 	# shellcheck disable=SC2086
@@ -104,7 +99,6 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 	and (.[0].body | contains("unlinked-check test-issue leader-x\n"))' "$test_dir/wakeups.jsonl"
 echo 'PASS unlinked: --leader でリーダーを決め、環境の ID に頼らない。見張り役があれば見張り役を起こす'
 
-# --leader も MULTICA_AGENT_ID もなければ失敗し、規則を作らない。--leader に値がなければ使い方のエラー。
 reset_fixture
 status=0
 (cd "$test_dir" && env -u MULTICA_AGENT_ID bash "$script" unlinked test-issue trigger-comment monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?

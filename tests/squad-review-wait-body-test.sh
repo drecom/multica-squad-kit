@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-wait-body-test.sh で実行する。
-# squad-review-wait の status と proceed が、tests/review-body-table.tsv の代表の 10 行を、共通の部品と同じ結果で読むかを確認する。表の全行は tests/squad-cli-lib-body-table-test.sh で確認する。
-# 入力は、回 round のあとにリーダーが書いたコメント 1 件。数える行も数えない行も、止まらない（数えない行を標準エラーに出す動きは、status・proceed・scope を切り替えるフェーズで確認する）。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -11,12 +8,12 @@ source "$root/tests/review-body-table.sh"
 round_ts=$((now - 120))
 both='result:a:r1:5 result:b:r2:6'
 
-expect_not_blocked() { # 説明 終了コード 標準エラー 本文
+expect_not_blocked() {
 	[[ $2 == 0 ]] || { printf '（%s）終了コード 0 を期待したが %s（標準エラー: %s）\n本文: %s\n' "$1" "$2" "$3" "$4" >&2; exit 1; }
 	[[ $3 != *'制御記録を読めない'* ]] || { printf '（%s）止まってはいけない: %s\n' "$1" "$3" >&2; exit 1; }
 }
 
-check_status_row() { # 期待 説明 本文の JSON 文字列 行番号
+check_status_row() {
 	local expect=$1 label=$2 json=$3 number=$4 out code=0
 	reset_calls
 	build_comments $both decide:a:d1:90 | with_json x orchestrator agent 95 "$json" >"$test_dir/comments.json"
@@ -24,8 +21,7 @@ check_status_row() { # 期待 説明 本文の JSON 文字列 行番号
 	expect_not_blocked "status: $label" "$code" "$(<"$test_dir/err")" "$json"
 }
 
-# proceed は、知らせを書く前の読み取り（comments.1.json）と、書いたあとの読み取り（comments.json）の 2 回で同じ候補を読む。
-check_proceed_row() { # 期待 説明 本文の JSON 文字列 行番号
+check_proceed_row() {
 	local expect=$1 label=$2 json=$3 number=$4 out code=0
 	reset_calls
 	build_comments $both ready:orch:k1:7 | with_json x orchestrator agent 8 "$json" >"$test_dir/comments.1.json"

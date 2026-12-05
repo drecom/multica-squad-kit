@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-ciwait-fail-test.sh で実行する。
-# この部分は、CI の失敗・書かない行・ci-wait に渡す規則・保留した失敗の読み方を確認する。
-# squad-review-next decide のマージの前の CI の待ち（見張り役がある構成の ci-wait の行の分け方・CI の待ちの記録・起きた規則の受け渡し）を確認する。準備は tests/review-next-decide-common.sh にある。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 conf_line="コンフリクト: MERGEABLE head: $sha"
 lines_all=('✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')
-ci_final_ok() { # 見張り役がある構成で、最終レビューまで済んだ状態にする。回は final-1
+ci_final_ok() {
 	set_ci_merge_roster
 	ok_round
 	final_round final-1 "$sha" round-1
@@ -15,7 +12,6 @@ ci_final_ok() { # 見張り役がある構成で、最終レビューまで済�
 }
 ciwait() { printf '%s\n' "$@" >"$test_dir/ciwait-out"; }
 
-# ---- 失敗あり、書かない行、読めない出力。
 reset
 ci_final_ok
 ciwait "CI ${sha}: 失敗あり" lint
@@ -55,7 +51,6 @@ expect_leader 'CI の見張りを入れられない'
 expect_call_lacks pr-watch-calls ci-wait
 echo 'PASS review-next-decide: 失敗ありはリーダーに任せ、書かない行は何も書かず、読めない出力は失敗にする'
 
-# ---- 起きた規則は、ci-wait の最後の引数に渡す。
 reset
 ci_final_ok
 run final-1 rule-9
@@ -67,7 +62,6 @@ run final-1
 expect_call_has pr-watch-calls 'ci-wait test-issue orchestrator final-1'
 echo 'PASS review-next-decide: 第 3 引数の起きた規則を、ci-wait の最後の引数に渡す'
 
-# ---- 保留した失敗を読む条件。見張り役があっても、最終レビューの回と、CI を待っているタスクでは読まない。
 reset
 set_roster --ci-monitor orchestrator code-reviewer qa
 ok_round

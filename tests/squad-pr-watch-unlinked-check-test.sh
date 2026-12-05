@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 定期確認の停止条件、通知先、重複の防止、一覧を読めないときの継続を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -7,7 +6,6 @@ source "$root/tests/pr-watch-test-lib.sh"
 pr=https://github.com/example/repo/pull/67
 other=https://github.com/example/repo/pull/68
 mark='紐付いていない PR のマージ待ちの見張りで起きました。'
-# 要素の実物は未採取なので、宣言された必須欄だけをケースに使う。
 assert_jq '.entries["issue-pull-requests"].items.fields == [{path:"html_url",class:"required",nullable:false}]' "$test_dir/contracts.json"
 update_task() {
 	jq "$1" "$test_dir/task.json" >"$test_dir/updated.json"
@@ -136,7 +134,6 @@ run_unlinked monitor >"$test_dir/output" 2>"$test_dir/error" || status=$?
 [[ $status == 1 && ! -s $test_dir/posted.jsonl ]]
 echo 'PASS unlinked-check: CI・コンフリクトのCLI失敗は非0で返し、確認できたという行に置き換えない'
 
-# 見張り役がない部分失敗でも、取得済みの行を扱ってからエラーを記録する。
 reset_unlinked
 (cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" unlinked test-issue trigger-comment) >"$test_dir/register-output"
 assert_jq -s 'length == 1 and (.[0].body | contains("0 以外で終わったときも、取得できた行を下の指示のとおり扱ってから"))
@@ -144,7 +141,6 @@ assert_jq -s 'length == 1 and (.[0].body | contains("0 以外で終わったと�
 for initial in read failed; do
 	reset_unlinked
 	touch "$test_dir/fail-conflicts"
-	# 終了判定の読み取りから失敗しても、取得できる CI は確認する。
 	if [[ $initial == failed ]]; then touch "$test_dir/mergeable-read"; fi
 	status=0
 	run_unlinked >"$test_dir/output" 2>"$test_dir/error" || status=$?

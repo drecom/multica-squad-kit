@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-control-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# この部分は、制御記録でないもの・引用・回より前・決める記録より前のコメントを確認する。
-# squad-review-next decide の判定のうち、制御記録（書き済みとするか）を確認する。
-# 認める回と最終レビューの認め方は squad-review-next-decide-recognize-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
-written() { # 何も書かず、書き済みを出す
+written() {
 	expect_status 0
 	[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "書き済みを出していない: $(<"$test_dir/out")"
 	expect_nothing_written
 }
-not_written() { # 書き済みにせず、次の依頼を 1 回書く
+not_written() {
 	expect_status 0
 	[[ $(<"$test_dir/out") != '次の依頼: 書き済み' ]] || fail "書き済みにしている"
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "次の依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
 }
 
-# ---- 制御記録でないものは、書き済みにしない。回を指していても、種類の行があっても、同じ。
-control_case() { # 説明 作者 本文
+control_case() {
 	reset
 	ok_round
 	add next "$2" "$3"
@@ -41,7 +36,6 @@ control_case '決める実行の役でもリーダーでもないエージェン
 control_case '存在しない回を指す' orchestrator $'修正の依頼: 直してください\n前の回: round-99'
 echo 'PASS review-next-decide: 前の回: だけ・囲み（字下げ 4 個の終了風の行を含む）・結果・人間・ほかの役・存在しない回を指すコメントは、書き済みにしない'
 
-# 引用は数えない行なので、書き済みにしない。止めず、次の依頼を 1 回書く（数えない行を標準エラーに出す動きは decide を切り替えるフェーズで確認する）。
 for author in orchestrator qa; do
 	reset
 	ok_round
@@ -51,7 +45,6 @@ for author in orchestrator qa; do
 done
 echo 'PASS review-next-decide: 引用の中の前の回: と種類の行は、数えない行なので書き済みにせず、止めずに次の依頼を書く'
 
-# 回より前に書かれたコメントは、制御記録でない。
 reset
 base_round
 add early orchestrator $'修正の依頼: 直してください\n前の回: round-1'
@@ -62,7 +55,6 @@ run round-1
 not_written
 echo 'PASS review-next-decide: 回より前に書かれたコメントは、書き済みにしない'
 
-# 決める記録より前に書いた決める実行の役のコメントは、制御記録でない。決める記録のあとのものは制御記録。
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
@@ -81,7 +73,6 @@ run round-1
 written
 echo 'PASS review-next-decide: 決める記録より前の決める実行の役のコメントは書き済みにせず、あとのものは書き済みにする'
 
-# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ結果になる。
 for kind in 書き済み 次の依頼; do
 	reset
 	ok_round

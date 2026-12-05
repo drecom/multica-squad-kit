@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-wait-contract-test.sh で実行する。
-# CLI を差し替え、実際のタスク・規則・エージェントには書き込まない。応答の欠落・スクワッドの選択・同時の記録を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -10,7 +8,6 @@ source "$root/tests/review-wait-test-lib.sh"
 round_ts=$((now - 120))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 
-# 正常な省略: 人間のコメントに source_task_id、直接開始の実行に trigger_comment_id がない。
 reset_calls
 round_comments
 fixture issue-comments member >"$test_dir/member.json"
@@ -21,7 +18,6 @@ fixture issue-runs direct | jq --arg a "$a" --arg time "$(jq -nr --argjson ts "$
 check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
 echo 'PASS contract: 人間のコメント・直接開始の実行の正常な省略と null の error を受け入れる'
 
-# source_task_id は任意の欄なので、エージェントのコメントになくても、status は欄のあるときと同じ結果を返す。
 reset_calls
 round_comments
 jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
@@ -38,7 +34,6 @@ for defect in comments-time runs-kind agent-name wakeup-instruction comment-id w
 	run_fixture "$a" running "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/rules.base.json" "$test_dir/rules.json"
-	# 欠落時の失敗を調べるケースだけ、必須の鍵の削除を許す。
 	touch "$test_dir/allow-missing-fields"
 	case $defect in
 	comments-time) reading=issue-comments; field=created_at; action=status; source_file=comments; filter='map(del(.created_at))' ;;
@@ -74,7 +69,6 @@ done
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 cp "$test_dir/rules.base.json" "$test_dir/rules.json"
 
-# archived_at が null でないエージェントは、欄がある場合に無効として扱い、前の見張りを消さない。
 reset_calls
 round_comments
 jq --arg a "$a" 'map(if .id == $a then .archived_at = "2026-01-01T00:00:00Z" else . end)' "$test_dir/agents.base.json" >"$test_dir/agents.json"
@@ -85,8 +79,6 @@ assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length =
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 echo 'PASS watch: archived_at のあるエージェントは無効として、前の見張りを消さず登録もしない'
 
-# 決められなくて知らせを書くとき、返した役の名前が読めなくても、ID に置き換えて知らせを投稿しない。
-# 結果と決める記録は投稿済みなので、2 件のままにする。
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
@@ -100,7 +92,6 @@ if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/outp
 [[ $(<"$test_dir/error") == *'agent-get の name'* ]]
 echo 'PASS contract: 返した役の名前の欠落を隠さず、結果を再投稿しない'
 
-# 回の役をリーダーとするスクワッドを選び、報告する役の実行の種類は問わない。
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 reset_calls
 jq '. + [.[0] + {id:"archived-squad",archived_at:"2026-01-01T00:00:00Z"}, .[0] + {id:"other-squad",leader_id:"other-leader"}]' \
@@ -114,7 +105,6 @@ assert_jq -s 'length == 3 and (.[2].body | startswith("[@demo-squad](mention://s
  and (.[2].body | contains("mention://agent/") | not)' "$test_dir/posted.jsonl"
 echo 'PASS report: 回を書いたリーダーの有効なスクワッドだけをメンションし、エージェントのメンションを含まない'
 
-# スクワッドを決められなければ、結果を /note で投稿する前に止める。
 for selection in none archived other-leader duplicate missing-name cli; do
 	reset_calls
 	build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.json"
@@ -131,7 +121,6 @@ for selection in none archived other-leader duplicate missing-name cli; do
 	if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 	[[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && -z $(slept) ]]
 	case $selection in
-	# 有効なスクワッドのリーダーが書いていない回は認める回でないので、回がないときと同じに止まる。
 	none|archived|other-leader) [[ $(<"$test_dir/error") == *'返事を待つ役の登録がありません'* && $(<"$test_dir/error") == *'orchestrator'* ]] ;;
 	duplicate) [[ $(<"$test_dir/error") == *'2 件'* && $(<"$test_dir/error") == *'orchestrator'* ]] ;;
 	missing-name) [[ $(<"$test_dir/error") == *'squad-list の name'* ]] ;;
@@ -141,7 +130,6 @@ for selection in none archived other-leader duplicate missing-name cli; do
 	echo "PASS report: スクワッドの $selection では結果を投稿せずに失敗する"
 done
 
-# 記録があれば、返事の有無にかかわらず status は次へ回し済みを返す。
 reset_calls
 build_comments claim:orch:claimed:10 >"$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 次へ回し済みなので何もしない'
@@ -149,7 +137,6 @@ build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 claim:orch:claimed:10
 check_status $'/note\n返事の待ち: 次へ回し済みなので何もしない' --timeout
 echo 'PASS status: 記録がある回は、返事・知らせ・上限の有無を問わず次へ回し済み'
 
-# 同じタスクに別の実行として 2 回呼ぶ。最初の記録の実行だけが進む。
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 claim:orch:posted-1:8 >"$test_dir/comments.json"
@@ -159,7 +146,6 @@ second_output=$(MULTICA_TASK_ID=second-run bash "$script" proceed test-issue k1)
 [[ $(posted_claim_count) == 1 && $(slept) == 20 && $(deleted_rules) == 2 ]]
 echo 'PASS proceed: 異なる実行で 2 回呼んでも、進むのは最初の記録の実行だけ'
 
-# 自分の記録が初回に見えなければ、他の記録が見えてももう 1 回待つ。
 for winner in own other; do
 	reset_calls
 	build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"
@@ -177,7 +163,6 @@ for winner in own other; do
 	echo "PASS proceed: 自分の記録を 2 回目で読めたら、最も早い $winner の記録だけが進む"
 done
 
-# 2 回目の読み直しでも、新しい回の確認と取得失敗の伝播を行う。
 for change in round cli; do
 	reset_calls
 	build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"

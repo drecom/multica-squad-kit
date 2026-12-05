@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# decide がスクワッドの名簿よりリーダーの指示を使って CI の見張り役を決めることを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
-# CI の呼び出し時点で、マージの依頼がまだ書かれていないことを確認する。
 mv "$test_dir/monitor/squad-pr-watch" "$test_dir/monitor/squad-pr-watch-stub"
 cat >"$test_dir/monitor/squad-pr-watch" <<'STUB'
 #!/usr/bin/env bash
@@ -26,7 +24,6 @@ approved_round() {
 	result final-1 claude-principal ✅ "$sha" なし
 }
 
-# セットアップと同じ構成では、見張り役がスクワッドの外にいても CI を待つ。
 reset
 set_ci_merge_roster
 jq -e 'all(.[]; .member_id != "ci-monitor")' "$test_dir/members.json" >/dev/null
@@ -38,7 +35,6 @@ expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check tes
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$ci_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: スクワッドの外の見張り役で CI を待ち、ci-wait の行をそのままマージの依頼に添える'
 
-# head の照合のあとで push が入ると、ci-wait は別の head の結果を返す。
 for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認（待つ上限の 2 時間を超えた）'; do
 	reset
 	set_ci_merge_roster
@@ -51,7 +47,6 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 
-# 指示が「置かない」なら、手でメンバーに足された見張り役も使わない。
 reset
 set_roster orchestrator "${agent_roles[@]}" ci-monitor
 approved_round
@@ -60,7 +55,6 @@ expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check tes
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: 指示が「置かない」なら、見張り役が名簿にあっても ci と ci-wait を流さない'
 
-# 見張り役を決められない場合も読み取りが失敗した場合も、紐付けの確認より前に止まる。
 change_agents() {
 	jq "$1" "$test_dir/agents.json" >"$test_dir/agents.new"
 	mv "$test_dir/agents.new" "$test_dir/agents.json"
@@ -90,7 +84,6 @@ done <<'CASES'
 CASES
 echo 'PASS review-next-decide: 見張り役を照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
 
-# 実際の report が終了 1 の理由を知らせ、取得が復旧した同じ回だけでマージの依頼へ進める。
 cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
 reset
 set_ci_merge_roster
@@ -108,7 +101,6 @@ jq -se 'length == 3
 expect_no_calls pr-watch-calls
 expect_no_calls status-calls
 
-# 結果と知らせは残し、次の実行の投稿だけを検査する。
 mv "$test_dir/agents.valid" "$test_dir/agents.json"
 rm -f "$test_dir/report-author"
 : >"$test_dir/posted.jsonl"

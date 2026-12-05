@@ -1,27 +1,23 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-unreadable-scenario-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# squad-review-next decide が、数えない行を含むコメントがあっても、どの場面でも止まらず、数える行だけで次の依頼を決めるかを確認する。
-# 本文の読み方は squad-review-next-decide-body-test.sh が確認する。数えない行を標準エラーに出す動きと、着手した制御記録の数え方は squad-review-next-decide-started-record-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
-final_ok() { # 最終レビューまで済んだ状態にする。回は final-1
+final_ok() {
 	set_merge_roster
 	ok_round
 	final_round final-1 "$sha" round-1
 	result final-1 claude-principal ✅ "$sha" なし
 }
-not_stopped() { # 止めず、理由つきの終了 3 にしない
+not_stopped() {
 	expect_status 0
 	[[ $(<"$test_dir/out") != *'制御記録を読めない'* && $(<"$test_dir/out") != *'書く本文を読めない'* ]] || fail "止めている: $(<"$test_dir/out")"
 }
-wrote_once() { # 次の依頼を 1 回だけ書いた
+wrote_once() {
 	expect_status 0
 	[[ $(<"$test_dir/out") != '次の依頼: 書き済み' ]] || fail "書き済みにしている"
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "次の依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
 }
 
-# 表 2 の行 2: 別の回を指す読めない候補だけがある。候補にせず、次の依頼を 1 回だけ書く。
 for author in orchestrator qa; do
 	reset
 	ok_round
@@ -32,7 +28,6 @@ for author in orchestrator qa; do
 done
 echo 'PASS review-next-decide: 別の回を指す読めない候補は、候補にせず、次の依頼を 1 回だけ書く'
 
-# 表 2 の行 3: メンバーのコメントか役の結果に、読めない書き方の前の回: R がある。候補にせず、次の依頼を 1 回だけ書く。
 reset
 ok_round
 add member human-1 $'> 修正の依頼: 直してください\n> 前の回: round-1'
@@ -52,7 +47,6 @@ for body in $'> 前の回: round-1' $'  前の回: round-1' $'<div>\n前の回: 
 done
 echo 'PASS review-next-decide: メンバーのコメントと役の結果（返事の回: あり）の読めない書き方は、候補にせず、次の依頼を 1 回だけ書く'
 
-# 表 2 の行 4: 前の回: でたどる途中の回のコメントに引用の行がある。固定の行の頭を持たない引用の行は数えない行の一覧にも入らず、止まらない。
 reset
 base_round
 jq 'map(if .id == "round-1" then .content += "\n> 引用の行" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
@@ -71,11 +65,9 @@ add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
 add round-2 qa $'返事を待つ役: '"$(mentions qa)"$'\n> 引用の行\n前の回: round-1'
 add round-3 qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mentions qa)"$'\n前の回: round-2'
 run round-3
-# 引用の行の次の前の回: は、引用の続きとして数えない。回からリーダーの回をたどれず、今のとおり何も書かず失敗する（数えない行を標準エラーに出す動きは squad-review-next-decide-started-record-test.sh で確認する）。
 expect_failure 'スクワッドを決められない'
 echo 'PASS review-next-decide: 前の回: でたどる途中の回のコメントの引用の行は止めず、引用の続きの前の回: は数えないのでたどれず失敗する'
 
-# 表 2 の行 5: 同じコミットで見直しの種類: 最終レビューを引用した行がある。数えない行なので最終レビューの依頼とは読まず、止まらない。
 reset
 ok_round
 add final-quote orchestrator $'> 見直しの種類: 最終レビュー\n> 確認するコミット: '"$sha"
@@ -88,7 +80,6 @@ run final-1
 not_stopped
 echo 'PASS review-next-decide: 同じコミットの最終レビューを引用した行があっても、止まらない'
 
-# 表 2 の行 6: 写す紐付けの失敗: の段落に、字下げの行か < で始まる行がある。固定の行の頭を持たない行なので、書く本文は書ける。
 for case_ in 'indent:行頭の空白:  字下げした行' 'html:HTML:<b>タグの行'; do
 	IFS=: read -r _ _ line <<<"$case_"
 	reset

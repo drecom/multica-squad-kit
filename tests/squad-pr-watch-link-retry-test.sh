@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# マークのある PR の紐付け直しと、読み直した一覧による判定を確認する。
 set -euo pipefail
 source "$(dirname "$0")/pr-watch-link-retry-fixture.sh"
 
@@ -119,7 +118,6 @@ pending_remains
 api_once
 echo 'PASS link-retry: すでに紐付いたマークも消し、削除の失敗では出力と終了コードを変えない'
 
-# 一度紐付いた記録のある PR は、マークが残り、人間が紐付けを外しても試み直さない。
 for kind in record-deletion-failed retry-deletion-failed; do
 	reset_retry
 	if [[ $kind == record-deletion-failed ]]; then
@@ -133,7 +131,6 @@ for kind in record-deletion-failed retry-deletion-failed; do
 	pending_remains
 	rm -f "$test_dir/fail"
 	calls_before=$(jq -s 'length' "$test_dir/curl-calls.jsonl")
-	# 人間がタスクの画面で紐付けを外す。
 	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
 	check_retry "紐付け: 紐付いていない pr: $pr"
 	[[ $(jq -s 'length' "$test_dir/curl-calls.jsonl") == "$calls_before" ]]
@@ -142,7 +139,6 @@ for kind in record-deletion-failed retry-deletion-failed; do
 done
 echo 'PASS link-retry: 一度紐付いた記録があれば、マークが残り紐付けが外されても API を呼ばず記録を書かず、マークを消し直す'
 
-# すでに紐付いていてマークがあり、コメントを読めないときは、記録を書かず、マークだけを消す。
 reset_retry
 after_urls "$pr"
 cp "$test_dir/pulls-after.json" "$test_dir/pulls.json"
@@ -169,7 +165,6 @@ for failure in comments post; do
 		assert_jq -s 'all(.[]; .[0:3] != ["issue","metadata","delete"] and .[0:3] != ["issue","metadata","set"])' "$test_dir/calls.jsonl"
 	else
 		api_once
-		# 投稿が断られても出力と終了コードは変わらず、記録がないので、5 分の中でも次の呼び出しが API を呼ぶ。
 		[[ $(jq length "$test_dir/comments.json") == 0 ]]
 		rm -f "$test_dir/fail-post"
 		check_retry "紐付け: 紐付いていない pr: $pr"
@@ -179,7 +174,6 @@ for failure in comments post; do
 done
 echo 'PASS link-retry: コメントを読めなければ API を呼ばず、投稿が失敗しても出力を変えず、次の呼び出しで試み直す'
 
-# 起動したコメントのある実行が根のコメントを断られても、出力と終了コードを変えず、次の呼び出しは API を呼ぶ。
 reset_retry
 check_output "紐付け: 紐付いていない pr: $pr" link-check test-issue
 [[ $(jq -s 'length' "$test_dir/curl-calls.jsonl") == 1 && ! -s $test_dir/posted.jsonl ]]
@@ -188,7 +182,6 @@ check_output "紐付け: 紐付いていない pr: $pr" link-check test-issue
 [[ $(jq -s 'length' "$test_dir/curl-calls.jsonl") == 2 && ! -s $test_dir/posted.jsonl ]]
 echo 'PASS link-retry: 根のコメントを断る実行でも出力を変えず、5 分の中でも次の呼び出しが API を呼ぶ'
 
-# マージ待ちの見張りでは、最後の記録から 6 時間がたっているときだけ試み直す。
 reset_retry
 rm -f "$test_dir/trigger-comment"
 update_task '.status = "in_review"'
@@ -236,7 +229,6 @@ def reset():
     (work / "api-status").write_text("404")
 
 def run(linked=False, trigger="trigger-1", started=True):
-    # started は起動したコメントのある実行。その実行は、そのコメント（引数に渡さないときは trigger-1）への返信だけを投稿できる。
     if started:
         (work / "trigger-comment").write_text("trigger-1" if trigger is None else trigger)
     else:
@@ -265,18 +257,15 @@ assert read("comments.json")[0]["parent_id"] == "trigger-1"
 body_path = work / posted[0]["args"][posted[0]["args"].index("--content-file") + 1]
 assert body_path.parent == work / "tmp" and not body_path.exists()
 assert "pr_link_record" not in read("task.json")["metadata"]
-# 5 分の中は、同じスレッドでも別のコメントでも試みない。
 run()
 run(trigger="trigger-2")
 assert len(rows("curl-calls.jsonl")) == len(rows("posted.jsonl")) == 1
-# 本文の時刻ではなくコメントの作成時刻で判定し、5 分を過ぎたら、起動したコメントへの返信を足す。
 comments = read("comments.json")
 comments[0]["content"] = comments[0]["content"].split(" 時刻:")[0] + " 時刻: 2099-01-01T00:00:00Z\n"
 write("comments.json", [aged(comments[0])])
 run(trigger="trigger-2")
 assert len(rows("curl-calls.jsonl")) == len(rows("posted.jsonl")) == 2
 assert read("comments.json")[-1]["parent_id"] == "trigger-2"
-# 最新の返信が一覧の先頭でも、その作成時刻で間隔を判定する。
 write("comments.json", list(reversed(read("comments.json"))))
 run(trigger="trigger-3")
 assert len(rows("curl-calls.jsonl")) == len(rows("posted.jsonl")) == 2
@@ -301,7 +290,6 @@ for kind in ("member", "system", "first-line", "second-line", "other-pr", "other
         value["content"] = value["content"].replace(pr, other)
     write("comments.json", [value])
     run()
-    # 検証できない記録は間隔に数えず、検証できた記録は、どのスレッドのものでも数える。
     expected = 0 if kind == "other-thread-trusted" else 1
     assert len(rows("curl-calls.jsonl")) == expected, kind
     assert len(rows("posted.jsonl")) == expected, kind
@@ -315,7 +303,6 @@ run(trigger=None, started=True)
 assert len(rows("curl-calls.jsonl")) == 0
 reset()
 run(trigger=None, started=True)
-# 根のコメントを断られても、出力と終了コードは変えず、次の呼び出しは 5 分の中でも API を呼ぶ。
 assert len(rows("curl-calls.jsonl")) == 1 and rows("posted.jsonl") == []
 run(trigger=None, started=True)
 assert len(rows("curl-calls.jsonl")) == 2 and rows("posted.jsonl") == []
@@ -332,7 +319,6 @@ deletion = next(i for i,c in enumerate(calls) if c[:3] == ["issue", "metadata", 
 assert posting < deletion
 print("PASS link-record: 投稿が失敗しても、判定と終了コードを保ち、マークを消す")
 
-# 紐付いていてマークがあり、検証できる「紐付いた」「紐付いていた」の記録があれば、どのスレッドのものでも、記録を書かずマークだけを消す。
 for result in ("紐付いた", "紐付いていた"):
     reset()
     task = read("task.json")
@@ -370,7 +356,6 @@ for age, expected in ((datetime.timedelta(hours=6, minutes=1), 1), (datetime.tim
     assert len([r for r in rows("posted.jsonl") if r["body"].startswith("/note\n紐付けの試み直し:")]) == expected, age
 print("PASS link-record: マージ待ちの見張りは 6 時間を過ぎたときだけ API を 1 回呼び、6 時間の中では呼ばない")
 
-# 人間が書いた行は間隔に数えない。
 reset()
 unlinked_task()
 write("comments.json", [comment(author="member", created=now.isoformat())])
@@ -378,7 +363,6 @@ run_unlinked()
 assert len(rows("curl-calls.jsonl")) == 1
 print("PASS link-record: 人間が書いた試み直しの行は、マージ待ちの見張りの間隔に数えない")
 
-# 試み直しで紐付くと、見張りの規則を消し、止めた記録を標準出力に出す。
 reset()
 unlinked_task()
 write("comments.json", [comment(created=(now - datetime.timedelta(hours=7)).isoformat())])
