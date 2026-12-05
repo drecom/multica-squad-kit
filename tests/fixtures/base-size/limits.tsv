@@ -1,6 +1,6 @@
 skill	SKILL.md	8000	適用	
-role	claude-principal	20000	対象外	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	codex-principal	20000	対象外	毎回読む文を分けるまで対象外にする。分けたら適用に替える
+role	claude-principal	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
+role	codex-principal	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
 role	codex-fixer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
 role	claude-fixer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
 role	codex-implementer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える

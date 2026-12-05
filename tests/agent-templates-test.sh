@@ -703,6 +703,20 @@ grep -qx 'allow_login_shell = false' "$root/common/codex/config.toml"
 if grep -Eq 'mcp_config:|max_concurrent_tasks: [2-9]|^skills:.*e2e-test|github-link' "$root/common/agents/"*.md "$root/common/autopilots.md"; then exit 1; fi
 echo 'PASS templates: 5 ラベルとマーク付き Codex 設定を持ち、固有の接続やメモリの上限を含めない'
 
+principal_ref="$root/common/skills/squad-handoff/references/role-principal.md"
+view="$test_dir/view"
+for scenario_dir in "$test_dir"/*/; do
+	scenario=$(basename "$scenario_dir")
+	[[ $scenario == view ]] && continue
+	mkdir -p "$view/$scenario"
+	for rendered in "$scenario_dir"*; do
+		[[ -f $rendered ]] || continue
+		cp "$rendered" "$view/$scenario/$(basename "$rendered")"
+		case $(basename "$rendered") in
+		claude-principal | codex-principal) cat "$principal_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		esac
+	done
+done
 principal_model() { awk -F': ' -v key="$2" '$1==key {print $2}' "$root/common/agents/$1.md"; }
 test "$(principal_model claude-principal model)" = claude-fable-5-2
 test "$(principal_model codex-principal model)" = gpt-6.2-astra
@@ -710,11 +724,12 @@ for role in claude-principal codex-principal; do
 	test "$(principal_model "$role" thinking_level)" = xhigh
 	test "$(principal_model "$role" skills)" = 'squad-handoff, verify'
 	[[ $(principal_model "$role" role) == 最上位のレビュー* ]]
-	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$root/common/agents/$role.md"
+	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$principal_ref"
+	grep -qF '`role-principal.md` の「結果の出し方」' "$root/common/agents/$role.md"
 	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|security-reviewer|designer'; then exit 1; fi
 	grep -qF '`重要`' "$root/common/agents/$role.md"
 	grep -qF '診断:' "$root/common/agents/$role.md"
-	grep -qF '直す役:' "$root/common/agents/$role.md"
+	grep -qF '直す役:' "$principal_ref"
 	grep -qF '  - 診断:' "$root/common/agents/$role.md"
 	absent -qF 'ラベル `重要` があるタスクだけで呼ばれます' "$root/common/agents/$role.md"
 	[[ $(principal_model "$role" description) == 短い道を除くすべてのタスクの最終レビューと* ]]
@@ -735,34 +750,40 @@ for scenario in all no-planner no-designer no-planning claude-only codex-only no
 		grep -qx 'thinking_level: xhigh' "$file"
 		grep -q '^description:.*診断' "$file"
 		grep -q '^role:.*診断' "$file"
-		grep -qxF '診断: <直せる | 人間の判断が要る>' "$file"
-		grep -qxF '直す役: <修正の役 | 設計の役 | なし>' "$file"
-		diag_line=$(grep -nxF '診断: <直せる | 人間の判断が要る>' "$file" | head -1 | cut -d: -f1)
-		sed -n "$((diag_line - 4)),$((diag_line + 1))p" "$file" >"$test_dir/diag-lines"
-		printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直す役: <修正の役 | 設計の役 | なし>' >"$test_dir/diag-want"
-		cmp "$test_dir/diag-lines" "$test_dir/diag-want" || { echo "診断の行の順が違う: $role" >&2; exit 1; }
-		range_section=$(awk '/^## 受け取ったら最初に確認すること$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file")
-		for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の SHA>`'; do
-			grep -qF -- "$phrase" <<<"$range_section"
-		done
+		grep -qF '`role-principal.md` の「診断で返すこと」' "$file"
+		grep -qF '`role-principal.md` の「受け取ったら最初に確認すること」' "$file"
+		if [[ -f $test_dir/$scenario/planner ]]; then
+			absent -qF '「受け取ったら最初に確認すること（要件の役がいないとき）」' "$file"
+			absent -qF '「結果の出し方（要件の役がいないとき）」' "$file"
+		else
+			grep -qF '`role-principal.md` の「受け取ったら最初に確認すること（要件の役がいないとき）」' "$file"
+			grep -qF '`role-principal.md` の「結果の出し方（要件の役がいないとき）」' "$file"
+		fi
+		if [[ -f $test_dir/$scenario/security-reviewer ]]; then
+			absent -qF '「受け取ったら最初に確認すること（セキュリティの役がいないとき）」' "$file"
+		else
+			grep -qF '`role-principal.md` の「受け取ったら最初に確認すること（セキュリティの役がいないとき）」' "$file"
+		fi
 		duty_section=$(awk '/^## 担当すること・しないこと$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file")
 		grep -qF -- '`見る範囲:`' <<<"$duty_section"
 	done
+done
+diag_line=$(grep -nxF '診断: <直せる | 人間の判断が要る>' "$principal_ref" | head -1 | cut -d: -f1)
+sed -n "$((diag_line - 4)),$((diag_line + 1))p" "$principal_ref" >"$test_dir/diag-lines"
+printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直す役: <修正の役 | 設計の役 | なし>' >"$test_dir/diag-want"
+cmp "$test_dir/diag-lines" "$test_dir/diag-want" || { echo "診断の行の順が違う: role-principal.md" >&2; exit 1; }
+range_section=$(awk '/^## 受け取ったら最初に確認すること$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$principal_ref")
+for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の SHA>`'; do
+	grep -qF -- "$phrase" <<<"$range_section"
 done
 [[ ! -f $test_dir/runtime-claude-only/codex-principal && ! -f $test_dir/runtime-codex-only/claude-principal ]]
 [[ -f $test_dir/runtime-claude-only/claude-principal && -f $test_dir/runtime-codex-only/codex-principal && -f $test_dir/all/claude-principal && -f $test_dir/all/codex-principal ]]
 echo 'PASS templates: 最上位の役は、系統ごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わない系統には置かない'
 
-for scenario in no-planner no-planning; do
-	for role in claude-principal codex-principal; do
-		file="$test_dir/$scenario/$role"
-		[[ -f $file ]] || continue
-		awk '/^確認したコミット: なし（/ {print; getline; print; getline; print}' "$file" >"$test_dir/not-reviewed"
-		printf '%s\n' '確認したコミット: なし（<見直さなかった理由>）' '❌ <自分のエージェントの名前>: 要件を見直していない' '設計への指摘: なし' >"$test_dir/not-reviewed-expected"
-		cmp "$test_dir/not-reviewed-expected" "$test_dir/not-reviewed"
-	done
-done
-echo 'PASS templates: 要件を決める役がない構成の最上位の役は、見直さないときの 3 行を report が読む順で持つ'
+awk '/^確認したコミット: なし（/ {print; getline; print; getline; print}' "$principal_ref" >"$test_dir/not-reviewed"
+printf '%s\n' '確認したコミット: なし（<見直さなかった理由>）' '❌ <自分のエージェントの名前>: 要件を見直していない' '設計への指摘: なし' >"$test_dir/not-reviewed-expected"
+cmp "$test_dir/not-reviewed-expected" "$test_dir/not-reviewed"
+echo 'PASS templates: 最上位の役の参照は、見直さないときの 3 行を report が読む順で持つ'
 
 refs="$root/common/skills/squad-handoff/references"
 for heading in 判断する時機 重要のマークの記録 修正の依頼の数え方; do
@@ -1431,13 +1452,14 @@ echo 'PASS templates: リーダーは振り分け前に metadata を読む古い
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
 refs_skill="$root/common/skills/squad-handoff/references"
 grep -qF -- '設計への指摘: <あり | なし>' "$refs_skill/review-reply.md"
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
+for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
 	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$test_dir/all/$role"
-done
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
 	grep -qF '`設計への指摘: あり`' "$test_dir/all/$role"
 	grep -qF '`設計への指摘: なし`' "$test_dir/all/$role"
 done
+grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$principal_ref"
+grep -qF '`設計への指摘: あり`' "$principal_ref"
+grep -qF '`設計への指摘: なし`' "$principal_ref"
 grep -qF -- '`squad-review-next decide`' "$refs/leader-review-reply.md"
 grep -qF '`--leader <ID>`' "$refs/leader-pr-merge.md"
 grep -qF 'squad-usage-wait pick <タスク> planner' "$refs/leader-request.md"
@@ -1473,7 +1495,7 @@ absent -F -- '直さずに進める' <<<"$manual_line"
 manual_check '「人間の設計にも」の文' "$manual_human_design" '入力と信頼の表'
 echo 'PASS templates: manual.md の「共通 2 の設計の見直し」に、設計の役がない構成で人間が直して security-reviewer だけに 1 回見せ直す句、返事の書き方、人間の設計にも入力と信頼の表が要る句がある'
 
-python3 - "$refs_skill/pr.md" "$refs_skill/review-reply.md" "$refs/leader-principal-final.md" "$test_dir/all" <<'PY_RESULT'
+python3 - "$refs_skill/pr.md" "$refs_skill/review-reply.md" "$refs/leader-principal-final.md" "$view/all" <<'PY_RESULT'
 import re
 import sys
 from pathlib import Path
@@ -1504,7 +1526,7 @@ grep -qE '^害: <.+>。<.+>$' <<<"$criteria_section"
 grep -qE '^道筋: <.+>$' <<<"$criteria_section"
 grep -qF '[必須と推奨の基準](pr.md#必須と推奨の基準)' "$reply_skill"
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
-	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$test_dir/all/$role"
+	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$view/all/$role"
 done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
 
@@ -1773,10 +1795,8 @@ answer_row=$(grep -F -- '| 待つ、進める | `squad-usage-wait answer' "$refs
 absent -qF -- '120 秒以上' <<<"$answer_row"
 echo 'PASS templates: 消した語句や指示が、役の指示と参照に戻っていない'
 
-for role in claude-principal codex-principal; do
-	grep -qF 'multica issue children <タスク>' "$test_dir/no-planner/$role"
-	grep -qF 'metadata の `repository`' "$test_dir/no-planner/$role"
-done
+grep -qF 'multica issue children <タスク>' "$principal_ref"
+grep -qF 'metadata の `repository`' "$principal_ref"
 grep -qF 'git diff --name-only --diff-filter=U' "$refs/role-fixer.md"
 grep -qF 'git diff --name-only origin/main...HEAD' "$refs/role-fixer.md"
 grep -qF 'git show --remerge-diff <マージのコミット>' "$refs/role-fixer.md"
@@ -1973,7 +1993,10 @@ fixers = ["claude-fixer", "codex-fixer"]
 
 
 def read(role):
-    return open("%s/%s.md" % (agents, role), encoding="utf-8").read()
+    text = open("%s/%s.md" % (agents, role), encoding="utf-8").read()
+    if role in principals:
+        text += open("%s/../skills/squad-handoff/references/role-principal.md" % agents, encoding="utf-8").read()
+    return text
 
 
 for role in reviewers + principals:
