@@ -45,8 +45,9 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 	approved_round
 	printf 'CI %s: %s\n' "$old" "$ci_state" >"$test_dir/ciwait-out"
 	run final-1
-	expect_leader "CI の結果の head（${old}）が照合した PR の head（${sha}）と違う"
-	expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1'
+	expect_leader "確認の間に head が変わった（${sha} から ${old}）"
+	expected_attempt=$'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1'
+	expect_calls pr-watch-calls "$expected_attempt"$'\n'"$expected_attempt"
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 

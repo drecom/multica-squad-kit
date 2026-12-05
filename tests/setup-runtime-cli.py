@@ -270,6 +270,13 @@ elif event == ('issue', 'status'):
 else:
     raise AssertionError(f'Unexpected CLI call: {args}')
 
+# `get-override.json` は、「コマンド ID」ごとに、読み直しの応答だけを書き換える。一覧は変えない。
+overrides = scenario / 'get-override.json'
+if overrides.exists() and event in (('squad', 'get'), ('autopilot', 'get')):
+    patch = json.loads(overrides.read_text()).get(' '.join(args[:3]))
+    if patch:
+        (result['autopilot'] if event[0] == 'autopilot' else result).update(patch)
+
 # 読み取りだけの呼び出しでは、大きな DB の保存を繰り返さない。
 # Webhook のパイプでは別の CLI が同じ DB を読む。変更時も途中の JSON を見せない。
 if db != before:

@@ -129,6 +129,43 @@
       "repos/actions/checkout",
       "--jq",
       "with_entries(select(.key == \"default_branch\"))"
+    ],
+    "gh-pr-branch-state": [
+      "gh",
+      "pr",
+      "view",
+      "2599",
+      "--repo",
+      "actions/checkout",
+      "--json",
+      "state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository"
+    ],
+    "gh-pr-commits": [
+      "gh",
+      "api",
+      "repos/actions/checkout/pulls/2599/commits?per_page=100",
+      "--paginate"
+    ],
+    "gh-pr-commit-count": [
+      "gh",
+      "api",
+      "repos/actions/checkout/pulls/2599"
+    ],
+    "gh-compare-position": [
+      [
+        "gh",
+        "api",
+        "repos/octocat/Hello-World/compare/553c2077f0edc3d5dc5d17262f6aa498e69d6f8e...762941318ee16e59dabbacb1b4049eec22f0d303",
+        "--jq",
+        "({status,merge_base_commit:{sha:.merge_base_commit.sha},commits:[.commits[]|{sha}],files:[.files[]|{filename,status,previous_filename,patch}]})"
+      ],
+      [
+        "gh",
+        "api",
+        "repos/octocat/Hello-World/compare/553c2077f0edc3d5dc5d17262f6aa498e69d6f8e...553c2077f0edc3d5dc5d17262f6aa498e69d6f8e",
+        "--jq",
+        "({status,merge_base_commit:{sha:.merge_base_commit.sha},commits:[.commits[]|{sha}],files:[.files[]|{filename,status,previous_filename,patch}]})"
+      ]
     ]
   },
   "coverage": {
@@ -283,6 +320,39 @@
         "name": "element",
         "count": 1
       }
+    ],
+    "gh-pr-branch-state": [
+      {
+        "name": "dependabot",
+        "count": 1
+      },
+      {
+        "name": "author-null",
+        "count": 0,
+        "unavailable": "公開元では親が null の形を取れなかった。GitHub の GraphQL では author は null 可である。"
+      }
+    ],
+    "gh-pr-commits": [
+      {
+        "name": "element",
+        "count": 1
+      }
+    ],
+    "gh-pr-commit-count": [
+      {
+        "name": "element",
+        "count": 1
+      }
+    ],
+    "gh-compare-position": [
+      {
+        "name": "ahead",
+        "count": 1
+      },
+      {
+        "name": "identical",
+        "count": 1
+      }
     ]
   },
   "additional_captures": [
@@ -298,6 +368,29 @@
       "version": "gh version 2.105.0 (2026-11-17)",
       "entries": [
         "gh-pr-body"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "gh version 2.105.0 (2026-11-17)",
+      "entries": [
+        "gh-pr-branch-state",
+        "gh-pr-commits"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "gh version 2.105.0 (2026-11-17)",
+      "entries": [
+        "gh-pr-commit-count"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "gh version 2.105.0 (2026-11-17)",
+      "entries": [
+        "gh-pr-branch-state",
+        "gh-compare-position"
       ]
     }
   ]

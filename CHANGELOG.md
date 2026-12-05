@@ -5,6 +5,7 @@
 - タスクごとの設計の置き場所は、`docs/` ではなく PR の本文の `## 設計` になる。導入先の `AGENTS.md` の「設計の入口」が、タスクごとの設計を書く場所として `docs/` を指していれば、その説明を消し、システムの設計の正本だけを書く。
 - 設計を `docs/` に置いたまま進めている PR（#55、#57、#61）は、この変更のあと `docs/` の確認で止まる。持ち主が、設計を PR の本文の `## 設計` に移し、`docs/` のファイルを消す。
 - 新しく作った Dependabot の確認タスクに作業先を記録する。作業先を書けなかったときは、タスクを残したまま終了コード 1 で終える。[設計と失敗時の扱い](https://github.com/drecom/multica-squad-kit/blob/157044193d2b30ec052f11937f482983a27c9e3b/docs/pr-link-no-repository.md)
+- 導入の確認が、同じプロジェクトで別のメンバーの役が担当するオートパイロットを、比べずに保持として扱い、`installation-check` を起票しない。完了の表示には `·` と `保持（別の担当: …）` の行で出る。流し直しても、登録は変わらない。[設計](https://github.com/drecom/multica-squad-kit/blob/e164a97e49aa0d406a70818f503df4d0a2ceddb5/docs/installation-held-autopilots.md)
 - 書いた実行の欄（`source_task_id`）がないエージェントやシステムのコメントがあるタスクでも、コメントを読む処理（`squad-usage-wait answer`・`squad-preflight` など）が止まらない。`ci-check` は、欄のない引き継ぎを書いた実行が終わるまで、CI の失敗の知らせを保留する。[設計](https://github.com/drecom/multica-squad-kit/blob/a165ae8c157f79221004261e69a071abeac04941/docs/comment-source-task.md)
 
 ## v1.4.0
