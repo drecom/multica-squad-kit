@@ -133,7 +133,7 @@ def is_credentials_reason(comment):
     path = PurePosixPath(comment.path)
     if not comment.path.startswith('.github/workflows/') or path.suffix not in ('.yml', '.yaml') or path.name == 'release-assets.yml':
         return False
-    return (comment.source.strip() == comment.text and CREDENTIALS_REASON.fullmatch(comment.text) is not None
+    return (comment.source.strip() == comment.text.rstrip() and CREDENTIALS_REASON.fullmatch(comment.text.rstrip()) is not None
             and CREDENTIALS_KEPT.fullmatch(comment.following) is not None)
 
 

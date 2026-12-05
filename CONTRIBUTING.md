@@ -126,7 +126,7 @@ flowchart TD
 
 ## 役の指示の索引を書く
 
-役の指示（`common/agents/*.md`）は、入口と索引にする。毎回読む文が決まりを足すたびに増えないよう、場面でだけ使う本文は、共通スキル squad-handoff の `references/` の参照に置く。大きさの上限は `tests/fixtures/base-size/limits.tsv` が持ち、`tests/base-size-check.py` が見る。
+役の指示（`common/agents/*.md`）は、入口と索引にする。毎回読む文が決まりを足すたびに増えないよう、場面でだけ使う本文は、原本の 13 役では共通スキル squad-handoff の `references/` の参照に置く。共通スキルを持たない見張りの 3 役と拡張の独自の役には当てない。大きさの上限は `tests/fixtures/base-size/limits.tsv` が持ち、`tests/base-size-check.py` が見る。
 
 - 役の指示に残す節は 7 つで、順は [`common/agents/FORMAT`](common/agents/FORMAT) に従う
   - 前付け、見出しと前書き
