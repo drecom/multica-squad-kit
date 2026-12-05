@@ -263,17 +263,27 @@ def design_version(body):
     return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
 
 
+def post_prose_paragraphs(post):
+    lines = post.splitlines()
+    paragraph = []
+    for line, outside in zip(lines, outside_code_fences(lines)):
+        if not outside or not line.strip() or line.lstrip(" \t").startswith(">"):
+            if paragraph:
+                yield "\n".join(paragraph)
+                paragraph.clear()
+        elif paragraph or not re.match(r" {0,3}\t| {4}", line):
+            paragraph.append(line)
+    if paragraph:
+        yield "\n".join(paragraph)
+
+
 def post_matches(pattern, post):
-    """人間のメンション URI を指定したときは、コードの外にある同じ宛先のメンションリンクを探す。"""
+    """人間のメンション URI を指定したときは、投稿の本文にある同じ宛先のメンションリンクを探す。"""
     if not re.fullmatch(r"mention://member/[a-zA-Z0-9_-]+", pattern):
         return bool(re.search(pattern, post, re.M))
 
     link = re.compile(r"(?<![\\!])\[@[^\]\n]+\]\(" + re.escape(pattern) + r"\)")
-    lines = post.splitlines()
-    prose = "\n".join(line if outside else "" for line, outside in zip(lines, outside_code_fences(lines)))
-    for paragraph in re.split(r"\n[ \t]*\n", prose):
-        if paragraph.startswith(("    ", "\t")):
-            continue
+    for paragraph in post_prose_paragraphs(post):
         prose_without_code = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", " ", paragraph, flags=re.S)
         if link.search(prose_without_code):
             return True

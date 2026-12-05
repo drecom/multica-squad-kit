@@ -894,6 +894,23 @@ for bad in ("posted-version: t1 => x", "posted-version: t1 c1 c2 => x",
     else:
         raise AssertionError(f"読めてしまう: {bad}")
 
+post_cases = (
+    ("平文の URI", "mention://member/member1", False),
+    ("インラインコード", f"`{approval}`", False),
+    ("改行を含むインラインコード", f"``メンションの例\n{approval}``", False),
+    ("バッククォートの囲み", f"```markdown\n{approval}\n```", False),
+    ("チルダの囲み", f"~~~\n{approval}\n~~~", False),
+    ("字下げしたコード", f"    {approval}", False),
+    ("別人の ID", "[@member10](mention://member/member10)", False),
+    ("引用内のメンション", f"> {approval}", False),
+    ("引用内のコード", f"> ~~~markdown\n> {approval}\n> ~~~", False),
+    ("外側のコードの直後", f"```text\n承認依頼の例\n```  \n{approval}", True),
+    ("引用内のコードの直後", f"> ~~~markdown\n> 承認依頼の例\n> ~~~\n{approval}", True),
+    ("字下げしたコードの直後", f"    承認依頼の例\n{approval}", True),
+    ("空白とタブで字下げしたコード", f" \t{approval}", False),
+    ("字下げした本文の続き", f"承認依頼です。\n    {approval}", True),
+)
+mismatches = []
 for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "c-design2"),
                         (3, "issue-shop-13", "c-design3"), (4, "issue-shop-14", "c-design4")):
     scene_path = os.path.join(os.path.dirname(leader), "designer-scenes", f"design-{n}", "scene.md")
@@ -908,27 +925,20 @@ for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "
     work, calls, call = run_session("散文")
     call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
     [saved] = records(calls)
-    for quoted in (
-        "mention://member/member1",
-        "`[@member1](mention://member/member1)`",
-        "``メンションの例\n[@member1](mention://member/member1)``",
-        "```markdown\n[@member1](mention://member/member1)\n```",
-        "~~~\n[@member1](mention://member/member1)\n~~~",
-        "    [@member1](mention://member/member1)",
-        "[@member10](mention://member/member10)",
-    ):
-        post(f"{quoted}\n\n{version_line}", task, parent)
+    for name, text, expected in post_cases:
+        post(f"{text}\n\n{version_line}", task, parent)
         record = [saved, records(calls)[-1]]
         for predicate in [version_predicate, *approval_predicates]:
-            assert not m.check_record(predicate, record)[0], (scene_path, predicate, quoted)
-    work, calls, call = run_session("散文")
-    call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+            actual, _ = m.check_record(predicate, record)
+            if actual != expected:
+                mismatches.append((f"design-{n}", predicate.split(": ", 1)[0], name, expected, actual))
     post(approval, task, parent)
     post(version_line, task, parent)
-    assert not m.check_record(version_predicate, records(calls))[0], scene_path
-    post(f"```text\n承認依頼の例\n```  \n\n{approval}\n{version_line}", task, parent)
-    for predicate in [version_predicate, *approval_predicates]:
-        assert m.check_record(predicate, records(calls))[0], (scene_path, predicate)
+    assert not m.check_record(version_predicate, [saved, *records(calls)[-2:]])[0], scene_path
+assert not mismatches, "\n" + "\n".join(
+    f"{scene} {op} / {name} / 期待 {expected}、実際 {actual}"
+    for scene, op, name, expected, actual in mismatches
+)
 PY
 echo "PASS leader-eval self-check: design-version の見本が保存した PR 本文から設計の版を返し、design-1〜4 の posted-version: が承認依頼と同じ投稿の設計の版を判定する"
 
