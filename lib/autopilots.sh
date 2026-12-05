@@ -1,4 +1,3 @@
-# 指示の Markdown の節を読む。コードブロックの中の見出しはメタデータにしない。
 autopilot_sections() {
 	jq -Rs '
 		reduce (split("\n")[]) as $line ({sections:[],current:null,code:false};
@@ -27,7 +26,6 @@ autopilot_sections() {
 		then . else error("オートパイロットの定義が不正") end' "$1"
 }
 
-# 差し込み前の節を保つ。指示のコードブロックの見出しは節を分けない。
 autopilot_templates() {
 	jq -Rs '
 		reduce (split("\n")[]) as $line ({sections:[],current:null,code:false};
@@ -44,7 +42,6 @@ autopilot_templates() {
 			end) |
 		if .code then error("閉じていない指示のコードブロック") else
 			.sections + (if .current==null then [] else [.current] end) |
-			# 題がメンバーの間で共通かは、差し込む前の見出しで決める。キーの読み方は template_apply と同じ。
 			map(.+{text:(.lines|join("\n"))}|.+{shared:((.scope // "") == "repository" and ([.lines[0] | scan("\\{\\{(?<key>[A-Za-z0-9_.-]+)\\}\\}") | .[0]] | all(.[]; . == "project_key" or . == "project_name" or . == "project_id" or . == "repository")))}|del(.lines))
 		end' "$1"
 }
@@ -64,7 +61,6 @@ prepare_autopilots() {
 		while IFS= read -r section; do
 			if [[ $(jq -r '.scope' <<<"$section") == member && $first != yes ]]; then continue; fi
 			name=$(jq -r '.name' <<<"$section")
-			# 絞り込みと値の差し込みは範囲が repository の定義だけに使う。原本の member の定義は設定で外せない。
 			scope=$(jq -r '.scope // ""' <<<"$section")
 			[[ $scope == repository ]] || name=''
 			if [[ -n $name ]] && jq -e --arg name "$name" --arg repo "$repo" 'has($name) and (.[$name]|has($repo)|not)' >/dev/null <<<"$targets"; then continue; fi
@@ -83,7 +79,6 @@ prepare_autopilots() {
 	done < <(jq -r '.[].repository' <<<"$selected_repositories")
 	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効な役ではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
-	# 選択から外したリポジトリと、外した役を見つけるため元の名前の規則も読む。
 	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
 	definitions=$(autopilot_sections "$project_work/autopilots.all") || die '元のオートパイロットの定義を読めませんでした。'
 	printf '[]\n' >"$project_work/autopilots.known"
@@ -96,7 +91,6 @@ prepare_autopilots() {
 			jq -jr '.title' <<<"$section" >"$project_work/autopilot.title"
 		fi
 		title=$(template_apply "$project_work/values.json" "$project_work/autopilot.title") || die 'オートパイロットの名前を展開できませんでした。'
-		# prefix の末尾の空白は残す。コマンド置換で末尾の改行だけを除く。
 		jq --arg role "$role" --arg title "$title" --arg scope "$(jq -r '.scope' <<<"$section")" '.+[{role:$role,title:$title,scope:$scope}]' "$project_work/autopilots.known" >"$project_work/known.new"
 		mv "$project_work/known.new" "$project_work/autopilots.known"
 	done < <(jq -c 'reduce .[] as $item ([]; if any(.[]; .title==$item.title) then . else .+[$item] end) | .[]' <<<"$definitions")
@@ -120,7 +114,6 @@ sync_project_autopilots() {
 		assignee=$(jq -er --arg name "$(jq -r '.agent' <<<"$record")" '[.[]|select(.name==$name)] | select(length==1) | .[0].id' <<<"$records") || die '担当の実 ID がありません。'
 		project_named "$list" title "$title"
 		current=$(jq -c '.[0] // empty' <<<"$matches")
-		# 同名でも他プロジェクト・他の人の担当へは書き込まない。
 		if [[ -n $current ]]; then
 			if ! autopilot_owned "$current" "$managed"; then
 				ui_notice warn "$title" '保持しました（別の担当またはプロジェクト）' || printf 'オートパイロットを保持しました（別の担当またはプロジェクト）: %s\n' "$title" >&2
@@ -142,7 +135,6 @@ sync_project_autopilots() {
 		elif ! { printf '%s\n' "$current"; printf '%s' "$instructions" | jq -Rs .; } | jq -se --arg mode "$mode" --arg assignee "$assignee" '.[0] as $current | .[1] as $instructions | $current | .description==$instructions and .execution_mode==$mode and .assignee_id==$assignee' >/dev/null; then
 			mc autopilot update "$id" --description "$instructions" --mode "$mode" --project "$project_id" --agent "$assignee" --output json >/dev/null || die "オートパイロットを更新できませんでした: $title"
 		fi
-		# Webhook だけの拡張にスケジュールを足さない。既存の URL と設定は保つ。
 		if [[ $(jq -r '.trigger // "schedule"' <<<"$record") == webhook ]]; then
 			triggers=$(mc autopilot trigger-list "$id" --output json) || die 'オートパイロットのトリガーを読めませんでした。'
 			jq -e '.triggers | type=="array" and all(.[]; (.id|type=="string" and length>0) and (.kind|type=="string"))' >/dev/null <<<"$triggers" || die 'トリガーの応答が不正です。'
@@ -154,10 +146,8 @@ sync_project_autopilots() {
 			fi
 			continue
 		fi
-		# 作成後にも読む。作成に成功してトリガー追加で失敗した回を再実行できる。
 		triggers=$(mc autopilot trigger-list "$id" --output json) || die 'オートパイロットのスケジュールを読めませんでした。'
 		schedule=$(jq -ec '.triggers | select(type=="array" and all(.[]; (.id|type=="string" and length>0))) | map(select(.kind=="schedule"))' <<<"$triggers") || die 'スケジュールの応答が不正です。'
-		# 先頭のスケジュールを合わせ、ほかの手動のトリガーは保つ。
 		if [[ $(jq length <<<"$schedule") == 0 ]]; then
 			mc autopilot trigger-add "$id" --kind schedule --cron "$cron" --timezone "$timezone" --output json >/dev/null || die 'スケジュールを追加できませんでした。'
 		elif ! jq -e --arg cron "$cron" --arg timezone "$timezone" '.[0].cron_expression==$cron and .[0].timezone==$timezone' >/dev/null <<<"$schedule"; then
@@ -202,7 +192,6 @@ sync_project_autopilots() {
 	ui_phase_done_counted "$auto_total"
 }
 
-# $1 は担当を調べるオートパイロット、$2 は役ごとのエージェントの記録。指示を含み大きいので、引数でなく標準入力で渡す。
 autopilot_owned() {
 	printf '%s\n%s\n' "$2" "$1" | jq -se --arg project "$project_id" '. as [$managed,$current] | $current | .project_id==$project and .assignee_type=="agent" and (.assignee_id as $id | any($managed[]; .id==$id))' >/dev/null
 }

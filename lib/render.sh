@@ -1,4 +1,3 @@
-# 条件を先に取り除き、差し込みは元の文字列に一度だけ行う。
 template_roles='orchestrator planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 
 template_filter() {
@@ -28,7 +27,6 @@ template_filter() {
 	' "$2"
 }
 
-# values は JSON オブジェクト。改行や引用符も値として扱い、挿入後に再解釈しない。
 template_apply() {
 	jq -njr --slurpfile values "$1" --rawfile text "$2" '
 		"\\{\\{(?<key>[A-Za-z0-9_.-]+)\\}\\}" as $pattern |
@@ -39,7 +37,6 @@ template_apply() {
 		end'
 }
 
-# 同梱ひな形の front matter は一行のスカラーだけを使う。
 template_field() {
 	awk -v key="$2" '
 		NR==1 {if($0!="---") exit 1; inside=1; next}

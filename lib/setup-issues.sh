@@ -1,8 +1,3 @@
-# 起票の土台。条件の判定と担当 ID の解決、完了の表示は呼び出す側が行う。
-# ensure_setup_issue 種類 対象のJSON配列 担当ID [OWNER/REPO]
-# 成功時は {id,identifier,title,action,targets} の配列を返し、失敗時は 1 を返す。
-# 一時ファイルを CLI の作業ディレクトリ内に置くため、原本へ cd して使う。
-
 setup_issue_error() { printf '%s\n' "$*" >&2; return 1; }
 
 setup_issue_description() {
@@ -12,7 +7,6 @@ setup_issue_description() {
 	' <<<"$1"
 }
 
-# has_more や total が古いサーバーで不正確でも、空のページまで読む。
 setup_issue_list() {
 	local kind=$1 page count offset=0 issues='[]'
 	local -a filter=()
@@ -32,7 +26,6 @@ setup_issue_list() {
 	printf '%s\n' "$issues"
 }
 
-# 取り下げ・完了を開き直さない。backlog は途中停止した起票の残りを仕上げる。
 setup_issue_finish() {
 	local issue=$1 label_id=$2 final_status=$3 repository=$4 id status
 	id=$(jq -r '.id' <<<"$issue")
@@ -49,8 +42,6 @@ setup_issue_finish() {
 	fi
 }
 
-# 既存の下書きタスクの許可の記録を読み、true・false・"unread" のいずれかを JSON で返す。
-# 完了・取り下げ済みのタスクは、流す対象ではないので確認しない。
 setup_issue_permission_found() {
 	local id comments
 	case $(jq -r '.status_category // .status' <<<"$1") in
@@ -82,7 +73,6 @@ ensure_setup_issue() (
 	manual_url="https://github.com/drecom/multica-squad-kit/blob/${kit_version:-$(cat "$root/VERSION")}/manual.md"
 	title=$(jq -r --arg repository "$repository" '.title | split("{{repository}}") | join($repository)' <<<"$definition") || return 1
 	issues=$(setup_issue_list "$kind") || return 1
-	# targets は metadata の文字列。壊れたマークを「未起票」として扱わない。
 	issues=$(jq -ce --arg kind "$kind" 'map(select(.metadata.squad_kit_task==$kind) |
 		.metadata.squad_kit_targets as $raw |
 		(if ($raw|type)=="string" then ($raw|fromjson) else error("対象のマークが不正") end) as $targets |
@@ -91,7 +81,6 @@ ensure_setup_issue() (
 	' <<<"$issues") || { setup_issue_error '起票済みのタスクの対象のマークが不正です。'; return 1; }
 	covered=$(jq -c '[.[].kit_targets[]]|unique' <<<"$issues")
 	missing=$(jq -c --argjson covered "$covered" '.-$covered' <<<"$targets")
-	# ラベルを解決してから、作成・採用や途中停止した起票の仕上げへ進む。
 	result=$(mc label list --resource-type issue --output json) || { setup_issue_error 'タスクのラベルを読めませんでした。'; return 1; }
 	label_id=$(jq -er --arg name "$(jq -r '.label' <<<"$definition")" '[.[] | select(.name==$name)] | select(length==1) | .[0].id | select(type=="string" and length>0)' <<<"$result") || { setup_issue_error 'タスクのラベルを一つに決められません。'; return 1; }
 	while IFS= read -r issue; do
@@ -113,19 +102,16 @@ ensure_setup_issue() (
 	trap 'rm -rf -- "$work"' EXIT
 	if [[ -z $issue ]]; then
 		setup_issue_description "$definition" "$repository" "$manual_url" "$missing" >"$work/description" || return 1
-		# タイトルでの CLI の重複検出は使わず、上で読んだ対象のマークで判定する。
 		issue=$(mc issue create --title "$title" --description-file "$work/description" --project "$project_id" --assignee-id "$assignee" --status backlog --allow-duplicate --output json) || { setup_issue_error 'タスクを作れませんでした。'; return 1; }
 		action=created
 	fi
 	id=$(jq -er 'select((.identifier|type=="string" and length>0) and (.status|type=="string")) | .id | select(type=="string" and length>0)' <<<"$issue") || { setup_issue_error 'タスク作成・採用の応答が不正です。'; return 1; }
-	# task のマークを最後に書き、マークを途中まで書いたタスクも次回タイトルで採用する。
 	stored_targets=$(jq -ce --argjson missing "$missing" '
 		(.metadata.squad_kit_targets // "[]" | fromjson) as $stored |
 		if ($stored|type=="array" and all(.[]; type=="string" and length>0)) then ($stored+$missing|unique) else error("対象のマークが不正") end
 	' <<<"$issue") || { setup_issue_error '採用するタスクの対象のマークが不正です。'; return 1; }
 	additional=$(jq -c --argjson missing "$missing" '$missing-(.metadata.squad_kit_targets // "[]" | fromjson)' <<<"$issue") || return 1
 	if [[ $action == existing && $(jq length <<<"$additional") != 0 ]] && jq -e '.body|contains("{{targets}}")' >/dev/null <<<"$definition"; then
-		# 本文を先に仕上げてから対象のマークを書く。更新後に止まった再実行では追記を重ねない。
 		result=$(mc issue get "$id" --output json) || { setup_issue_error '採用するタスクの本文を読めませんでした。'; return 1; }
 		jq -e --arg id "$id" '.id==$id and (.description==null or (.description|type=="string"))' >/dev/null <<<"$result" || { setup_issue_error '採用するタスクの本文の応答が不正です。'; return 1; }
 		setup_issue_description "$definition" "$repository" "$manual_url" "$additional" >"$work/addition" || return 1
@@ -139,7 +125,6 @@ ensure_setup_issue() (
 		mc issue metadata set "$id" --key repository --value "$repository" --type string >/dev/null || { setup_issue_error 'タスクのリポジトリのマークを書けませんでした。'; return 1; }
 	fi
 	mc issue metadata set "$id" --key squad_kit_task --value "$kind" --type string >/dev/null || { setup_issue_error 'タスクの種類のマークを書けませんでした。'; return 1; }
-	# 採用した完了・取り下げ済みのタスクも開き直さない。
 	issue=$(jq -c --arg repository "$repository" '.metadata.repository=$repository' <<<"$issue") || return 1
 	setup_issue_finish "$issue" "$label_id" "$final_status" "$repository" || { setup_issue_error 'タスクのラベル・状態を書けませんでした。'; return 1; }
 	if [[ $action == created ]] && jq -e '.permission_record == true' >/dev/null <<<"$definition"; then

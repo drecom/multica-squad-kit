@@ -515,4 +515,6 @@ new_case ui
 gh_out=garbage run_install --verify "$version" "$assets"
 grep -q '^エラー: ' "$case_dir/err"
 ! grep -q $'\033' "$case_dir/err"
+cd "$root"
+! grep -nE '(declare|local|typeset) +-[a-zA-Z]*A' install.sh setup.sh lib/*.sh scripts/*.sh vm/lima.sh vm/guest/provision.sh vm/guest/verify.sh vm/guest/start-daemon vm/guest/record-server
 echo 'PASS install: gh のバージョン・証明・チェックサム・一覧・--verify・引数・バージョンの省略・標準入力からの実行・取得・展開・setup.sh の流し・片付けを、スタブの gh と一時の置き場で検証した。表示の部品は lib/ui.sh と揃っている'

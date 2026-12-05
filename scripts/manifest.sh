@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# git の管理領域と一時ファイル、Python の実行で生まれる __pycache__ と *.pyc（.gitignore と同じ）を除き、配布する原本のハッシュを作る。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tmp

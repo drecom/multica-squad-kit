@@ -1,5 +1,3 @@
-"""同じディレクトリでホストの配置ファイルを準備してから置き換える。"""
-
 from contextlib import ExitStack, contextmanager
 import ctypes
 import errno
@@ -59,15 +57,12 @@ class MacAccess:
                 self.lib.acl_free(text)
 
     def check_directory(self, directory):
-        # AT_FDCWD、_RMFILE_OK、AT_EACCESS。実行者が子を削除できるか OS に確認する。
         result = self.lib.faccessat(-2, os.fsencode(directory), 1 << 14, 0x10)
         if result == -1:
             error = ctypes.get_errno()
             raise OSError(error, f"置き場で子を削除できません: {os.strerror(error)}")
 
     def open_private(self, path, flags):
-        # open のあとに権限を狭めても、すでに開かれたファイル記述子は無効にできない。
-        # FILESEC_MODE (4) と FILESEC_ACL (5) を作成時にまとめて渡す。
         attributes = self.check(self.lib.filesec_init())
         try:
             mode = ctypes.c_uint16(0o600)
@@ -79,7 +74,7 @@ class MacAccess:
             self.lib.filesec_free(attributes)
 
     def copy_xattrs(self, source_fd, staged_fd):
-        self.check(self.lib.fcopyfile(source_fd, staged_fd, None, 4))  # COPYFILE_XATTR
+        self.check(self.lib.fcopyfile(source_fd, staged_fd, None, 4))
 
     def apply_acl(self, staged_fd, previous_fd=None):
         with self.acl(previous_fd) as value:
@@ -90,7 +85,6 @@ POSIX_ACL = "system.posix_acl_access"
 
 
 def linux_acl(path_or_fd):
-    # POSIX ACL と異なる形式を安全に保てるか判断できなければ、作成前に止める。
     for name in ("system.nfs4_acl", "system.cifs_acl", "system.richacl"):
         try:
             os.getxattr(path_or_fd, name)
@@ -122,16 +116,13 @@ def preserve_access(fd, previous, previous_fd, mac, acl):
     before = os.fstat(fd)
     owner = (previous.st_uid, previous.st_gid)
     if before.st_uid != previous.st_uid:
-        # 所有者を切り替える前に、元の所有者が一時ファイルへ書ける状態を避ける。
         os.fchmod(fd, 0)
     if (before.st_uid, before.st_gid) != owner:
         os.fchown(fd, *owner)
     mode = stat.S_IMODE(previous.st_mode)
     if mac is None:
-        # 親の ACL が残ったまま、一時ファイルのマスクを広げない。
         apply_linux_acl(fd, acl)
     else:
-        # 拒否 ACL が効いていることを確認してから、モードを戻す。
         acl = mac.acl_text(previous_fd)
         mac.apply_acl(fd, previous_fd)
         if mac.acl_text(fd) != acl:
@@ -154,12 +145,10 @@ def cleanup(path, fd, mac):
     except PermissionError:
         installer = os.geteuid()
         if os.fstat(fd).st_uid != installer:
-            # sticky bit のある置き場では、一時ファイルの所有者が削除できる。
             os.fchown(fd, installer, -1)
         elif mac is None:
             raise
         if mac is not None:
-            # 後から開けない権限でも、作成時に開いた記述子から ACL を外せる。
             os.fchmod(fd, 0)
             mac.apply_acl(fd)
         os.unlink(path)
@@ -201,7 +190,6 @@ def install(src, dst, directory, executable):
             acl = linux_acl(previous_fd if previous is not None else directory)
 
         source = files.enter_context(open(src, "rb"))
-        # 新規配置では cp と同じように、作成時に OS が umask や親の ACL を適用する。
         source_mode = os.fstat(source.fileno()).st_mode & (0o1777 if mac else 0o777)
         temporary = os.path.join(directory, ".host." + secrets.token_hex(12))
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
@@ -220,7 +208,6 @@ def install(src, dst, directory, executable):
                 inherited = mac is not None and mac.acl_text(staged_fd).splitlines()[1:]
                 if initial.st_uid != os.geteuid() or initial.st_mode & 0o077 or inherited:
                     raise OSError("一時ファイルへのアクセスを制限できません")
-            # 作成時の記述子から書くので、結果のモードに書き込み権限がなくても配置できる。
             with os.fdopen(os.dup(staged_fd), "wb") as staged:
                 shutil.copyfileobj(source, staged)
             if mac is not None:
