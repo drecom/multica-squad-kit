@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量を確認する。
+# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -20,7 +20,7 @@ expect_error() {
 	"$@" >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ $status -eq 1 ]] || fail "$label: 終了コードが 1 ではありません（${status}）"
 	[[ ! -s $test_dir/out ]] || fail "$label: 標準出力に出ています"
-	grep -qF -- "$expected" "$test_dir/err" || fail "$label: 「$expected」がありません: $(cat "$test_dir/err")"
+	grep -qF -- "$expected" "$test_dir/err" || fail "$label: 「${expected}」がありません: $(cat "$test_dir/err")"
 	grep -q '^エラー: ' "$test_dir/err" || fail "$label: エラー: で始まっていません"
 }
 
@@ -244,6 +244,238 @@ got = json.load(sys.stdin)
 assert got["total"] == {"files": 0, "lines": 0} and got["roles"] == 0, got
 assert all(group == {"files": 0, "lines": 0} for group in got["groups"].values()), got
 '
+
+write_checksums() {
+	python3 - "$1" "$2" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+names = ("pdca-baseline-result.md", "pdca-baseline-task-index.tsv", "rule-mechanism-map.md")
+Path(sys.argv[2]).write_text("".join(
+    f"{hashlib.sha256((folder / name).read_bytes()).hexdigest()}  {name}\n" for name in names), encoding="utf-8")
+PY
+}
+
+echo "== 基準値（seed）"
+seed_dir=$test_dir/seed
+mkdir -p "$seed_dir"
+cp "$fixtures"/baseline/* "$seed_dir/"
+write_checksums "$seed_dir" "$test_dir/checksums.txt"
+python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt" >"$test_dir/seed.json"
+python3 - "$root" "$test_dir/seed.json" "$test_dir/seed.tsv" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+got = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+rows = improve.read_log(sys.argv[3])
+cutoff = "2026-11-30T12:24:37Z"
+events = [fields for kind, fields in rows if kind == "出来事"]
+assert [kind for kind, _ in rows] == ["読んだ"] * 3 + ["出来事"] * 7, rows
+assert [fields for kind, fields in rows if kind == "読んだ"] == [
+    ("1", "DEMO-1", cutoff), ("1", "DEMO-2", cutoff), ("1", "DEMO-3", cutoff)]
+assert [fields[6] for fields in events] == [
+    "DEMO-1 の 1 #11", "DEMO-1 の 2 #11", "DEMO-2 の 1", "DEMO-3 の 1 #12",
+    "DEMO-3 の 2a #12", "DEMO-3 の 2b #12", "解決できない:R09-1"], events
+assert [fields[7] for fields in events] == [
+    "DEMO-1", "DEMO-1", "DEMO-2", "DEMO-3", "DEMO-3", "DEMO-3", "解決できない:R09"], events
+assert all(fields[0] == "seed" and fields[8] == cutoff for fields in events)
+name = "設計の変更の一覧に、変えるファイルと箇所を漏れなく書かなかった"
+assert events[0][1] == events[2][1] == improve.class_key(name) and events[0][2] == name
+assert len({fields[1] for fields in events}) == 4
+assert got == {"events": 7, "read": 3, "unresolved": [improve.format_row("出来事", events[-1])]}, got
+PY
+before=$(cat "$test_dir/seed.tsv")
+expect_error "seed の二度流し" "済んでいます" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt"
+[[ $(cat "$test_dir/seed.tsv") == "$before" ]] || fail "二度目の seed が記録を変えました"
+printf '範囲\t1\t2026-11-01T00:00:00Z\t2026-11-30T12:24:37Z\t0\t0\n' >"$test_dir/prior.tsv"
+python3 "$improve" seed --source "$seed_dir" --log "$test_dir/prior.tsv" --checksums "$test_dir/checksums.txt" >/dev/null
+[[ $(head -n 1 "$test_dir/prior.tsv" | cut -f1) == 範囲 && $(wc -l <"$test_dir/prior.tsv") -eq 11 ]] || fail "既にある行の後ろに足していません"
+
+for name in pdca-baseline-result.md pdca-baseline-task-index.tsv rule-mechanism-map.md; do
+	bad=$test_dir/bad-$name
+	mkdir -p "$bad"
+	cp "$seed_dir"/* "$bad/"
+	printf '\n' >>"$bad/$name"
+	expect_error "SHA-256 の不一致: $name" "${name}（SHA-256 が合いません）" python3 "$improve" seed --source "$bad" --log "$bad.tsv" --checksums "$test_dir/checksums.txt"
+	[[ ! -e $bad.tsv ]] || fail "SHA-256 が合わないのに記録を作りました: $name"
+done
+expect_error "実物の SHA-256 との不一致" "SHA-256 が合いません" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/real.tsv"
+[[ ! -e $test_dir/real.tsv ]] || fail "実物の SHA-256 に合わないのに記録を作りました"
+missing=$test_dir/missing
+mkdir -p "$missing"
+cp "$seed_dir"/* "$missing/"
+rm "$missing/rule-mechanism-map.md"
+expect_error "ファイルがない" "rule-mechanism-map.md（ファイルがありません）" python3 "$improve" seed --source "$missing" --log "$missing.tsv" --checksums "$test_dir/checksums.txt"
+head -n 2 "$test_dir/checksums.txt" >"$test_dir/short-checksums.txt"
+expect_error "SHA-256 の一覧に足りない" "3 つのファイルと合いません" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$test_dir/short-checksums.txt"
+expect_error "SHA-256 の一覧の形" "SHA-256 の一覧は" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$fixtures/baseline/rule-mechanism-map.md"
+
+broken_case() {
+	local label=$1 expected=$2 file=$3 old=$4 new=$5
+	local folder=$test_dir/broken-$label
+	mkdir -p "$folder"
+	cp "$seed_dir"/* "$folder/"
+	python3 - "$folder/$file" "$old" "$new" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+assert sys.argv[2] in text
+path.write_text(text.replace(sys.argv[2], sys.argv[3], 1), encoding="utf-8")
+PY
+	write_checksums "$folder" "$folder.sums"
+	expect_error "$label" "$expected" python3 "$improve" seed --source "$folder" --log "$folder.tsv" --checksums "$folder.sums"
+	[[ ! -e $folder.tsv ]] || fail "$label: 途中までの記録が残っています"
+}
+broken_case 番号の重複 "同じ番号" pdca-baseline-result.md '| R01-2 |' '| R01-1 |'
+broken_case 出どころの形 "出どころは" pdca-baseline-result.md '| #12 |' '| PR12 |'
+broken_case 類が空 "類の名前" pdca-baseline-result.md '| 使用上限に達して実行が止まった |' '|  |'
+broken_case 一覧の節がない "の節がありません" pdca-baseline-result.md '## 起きたことの一覧' '## 別の節'
+broken_case 対応の一覧の重複 "対応の一覧" pdca-baseline-task-index.tsv 'R02	DEMO-2' 'R01	DEMO-2'
+broken_case 対応の一覧の識別子 "対応の一覧" pdca-baseline-task-index.tsv 'DEMO-2' 'demo'
+
+echo "== 写しを集める（logs）"
+logs_dir=$test_dir/logs
+mkdir -p "$logs_dir/bin" "$logs_dir/comments" "$logs_dir/attachments" "$logs_dir/issues"
+cat >"$logs_dir/bin/multica" <<'MOCK'
+#!/bin/bash
+set -euo pipefail
+dir=$IMPROVE_TEST_DIR
+stub_args=("$@")
+stub() { python3 "$IMPROVE_TEST_ROOT/tests/cli-stub.py" improve "$dir" multica calls.jsonl "$@" -- "${stub_args[@]}"; }
+case "$1 $2" in
+	"issue get")
+		[[ $# -eq 5 && $4 == --output && $5 == json ]]
+		stub emit-json "$dir/issues/$3.json" issue-get ;;
+	"issue list")
+		[[ $3 == --project && $5 == --status && $7 == --metadata && $8 == improve_log=true && $9 == --limit && ${10} == 100 && ${11} == --offset && ${13} == --output && ${14} == json ]]
+		page=$dir/issue-list-$6-${12}.json
+		[[ -f $page ]] || page=$dir/issue-list-empty.json
+		stub emit-json "$page" issue-list ;;
+	"issue comment")
+		[[ $3 == list && $# -eq 7 && $5 == --full && $6 == --output && $7 == json ]]
+		stub emit-json "$dir/comments/$4.json" comment-list ;;
+	"attachment download")
+		[[ $# -eq 5 && $4 == -o ]]
+		stub download "$dir/attachments/$3" "$5" ;;
+	*) echo "想定していない multica の呼び出し: $*" >&2; exit 2 ;;
+esac
+MOCK
+chmod +x "$logs_dir/bin/multica"
+python3 - "$logs_dir" "$fixtures/records-valid.tsv" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+work, valid = Path(sys.argv[1]), Path(sys.argv[2])
+lines = valid.read_text(encoding="utf-8").splitlines(keepends=True)
+sweep = [line for line in lines if line.split("\t")[0] in ("出来事", "数えない", "ずれ", "類の判定", "結果")]
+judgment = next(line for line in lines if line.startswith("判定\t"))
+uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
+project, store, watcher, sweeper, stranger, other = (uid(n) for n in (1, 2, 3, 4, 5, 6))
+task1, task2, task3 = uid(0x11), uid(0x12), uid(0x13)
+files = {
+    "a1": "".join(lines),
+    "a2": "".join(lines),
+    "a3": "".join(lines) + "出来事\t足りない行\n",
+    "a4": lines[0],
+    "a5": "".join(sweep),
+    "a6": "".join(sweep),
+    "a7": "".join(sweep) + judgment,
+    "a8": sweep[0].rstrip("\n") + "\t" + sweep[1],
+}
+attachment = {name: uid(0xa0 + number) for number, name in enumerate(files, start=1)}
+for name, text in files.items():
+    (work / "attachments" / attachment[name]).write_text(text, encoding="utf-8")
+count = iter(range(1, 100))
+
+
+def comment(author, *named):
+    number = next(count)
+    return {"id": uid(0xc00 + number), "author_id": author, "author_type": "agent",
+            "created_at": f"2026-12-01T00:00:{number:02d}Z",
+            "attachments": [{"id": attachment.get(name, uid(0xb00 + number)), "filename": filename}
+                            for name, filename in named]}
+
+
+def save(path, body):
+    (work / path).write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+
+
+log = "improve-log.tsv"
+save(f"issues/{store}.json", {"id": store, "project_id": project, "metadata": {"improve_store": True}})
+save(f"issues/{other}.json", {"id": other, "project_id": project, "metadata": {"improve_store": False}})
+save(f"comments/{store}.json", [
+    comment(stranger, ("a2", log)),
+    comment(watcher, ("a1", log)),
+    comment(watcher, ("a3", log)),
+    comment(watcher, ("none", "notes.txt")),
+    comment(watcher, ("a4", log)),
+])
+task = lambda ident, created, owner, flag: {
+    "id": ident, "project_id": owner, "created_at": created, "metadata": {"improve_log": flag}}
+save("issue-list-empty.json", {"issues": [], "has_more": False})
+save("issue-list-in_review-0.json", {"issues": [task(task1, "2026-12-01T00:00:00Z", project, True)], "has_more": True})
+save("issue-list-in_review-1.json", {"issues": [task(task3, "2026-12-03T00:00:00Z", uid(0x99), True)], "has_more": False})
+save("issue-list-done-0.json", {"issues": [task(task2, "2026-12-02T00:00:00Z", project, True)], "has_more": False})
+save(f"comments/{task1}.json", [comment(sweeper, ("a5", log)), comment(stranger, ("a6", log))])
+save(f"comments/{task2}.json", [comment(sweeper, ("a7", log)), comment(sweeper, ("a8", log))])
+save("ids.json", {"attachments": attachment, "project": project, "store": store, "watcher": watcher,
+                  "sweeper": sweeper, "other": other, "tasks": [task1, task2, task3]})
+PY
+ids=$logs_dir/ids.json
+id() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$ids" "$1"; }
+run_logs() {
+	env IMPROVE_TEST_DIR="$logs_dir" IMPROVE_TEST_ROOT="$root" PATH="$logs_dir/bin:$PATH" \
+		python3 "$improve" logs --project "$(id project)" --store "${store_id:-$(id store)}" --watcher "$(id watcher)" --sweep-agent "$(id sweeper)" --out "$logs_dir/out"
+}
+run_logs >"$logs_dir/logs.json"
+python3 - "$root" "$logs_dir" "$fixtures/records-valid.tsv" <<'PY'
+import json
+import os
+import sys
+from pathlib import Path
+
+work, valid = Path(sys.argv[2]), Path(sys.argv[3]).read_text(encoding="utf-8")
+ids = json.loads((work / "ids.json").read_text(encoding="utf-8"))
+attachment = ids["attachments"]
+got = json.loads((work / "logs.json").read_text(encoding="utf-8"))
+sweep_kinds = ("出来事", "数えない", "ずれ", "類の判定", "結果")
+valid_lines = valid.splitlines(keepends=True)
+assert (work / "out" / "watcher.tsv").read_text(encoding="utf-8") == valid + valid_lines[0]
+assert (work / "out" / "sweep.tsv").read_text(encoding="utf-8") == "".join(
+    line for line in valid_lines if line.split("\t")[0] in sweep_kinds)
+assert got["watcher"] == {"file": str(work / "out" / "watcher.tsv"), "attachments": 2, "rows": 16}, got
+assert got["sweep"] == {"file": str(work / "out" / "sweep.tsv"), "attachments": 1, "rows": 7}, got
+assert sorted(os.listdir(work / "out")) == ["sweep.tsv", "watcher.tsv"]
+assert all(os.stat(work / "out" / name).st_mode & 0o777 == 0o600 for name in os.listdir(work / "out"))
+skipped = {item["attachment"]: item for item in got["skipped"]}
+assert set(skipped) == {attachment[name] for name in ("a2", "a3", "a6", "a7", "a8")}, got["skipped"]
+assert "書き手" in skipped[attachment["a2"]]["reason"] and "書き手" in skipped[attachment["a6"]]["reason"]
+assert "欄が要ります" in skipped[attachment["a3"]]["reason"]
+assert "足りない行" not in json.dumps(got, ensure_ascii=False)
+assert "置けない行の種類" in skipped[attachment["a7"]]["reason"]
+assert "欄が要ります" in skipped[attachment["a8"]]["reason"] and skipped[attachment["a8"]]["task"] == ids["tasks"][1]
+calls = [json.loads(line) for line in (work / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+downloaded = [call[2] for call in calls if call[:2] == ["attachment", "download"]]
+assert downloaded == [attachment[name] for name in ("a1", "a3", "a4", "a5", "a7", "a8")], downloaded
+queried = sorted({call[call.index("--status") + 1] for call in calls if call[:2] == ["issue", "list"]})
+assert queried == sorted(["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"]), queried
+listed = [call[3] for call in calls if call[:3] == ["issue", "comment", "list"]]
+assert listed == [ids["store"], ids["tasks"][0], ids["tasks"][1]], listed
+PY
+store_id=$(id other) expect_error "記録のタスクでない" "improve_store=true" run_logs
+status=0
+python3 "$improve" logs --project x --store x --watcher x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
+[[ $status -eq 2 ]] && grep -qF "UUID" "$test_dir/err" || fail "ID の形: UUID の指定を断っていません（${status}）"
+[[ ! -e $logs_dir/none ]] || fail "ID の形が不正なのに出力先を作りました"
 
 echo "== cli-stub の種類"
 python3 - "$root" <<'PY'
