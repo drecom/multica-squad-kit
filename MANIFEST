@@ -756,8 +756,8 @@ c4f02340ada1ed77d1fb3efd39ca901ab755715337e5ce8d3d1a10496c478408  ./tests/pr-wat
 a2b60e939c77b5bf7a0633765520aa6ea8ba968fb31b5821e44c5175ed445e0e  ./tests/pre-release-tests
 ba1934ed08410c1a51f5022ac331b0ba389f4bab5234aa70caf280743c843d23  ./tests/pre-release.sh
 13f2b6936e4ba6f49197275b68ca512631d2fcfb9df0c91ef861e5ce40eef0aa  ./tests/preflight-transition-test.sh
-fe2e5e7efc6fa31524c183bb0b6befad926cb2da7f8fe57c0409b5e2478f4c93  ./tests/private-terms-pr-test.sh
-e167557904eef4fefe5f812f2aa7c31e825e78bd44cb8cf8fc9b6cb023d4021a  ./tests/private-terms-pr.sh
+75aee5b30fad8cc8c0af05f54d930d763709414c5de9bb805bc74cacf479d344  ./tests/private-terms-pr-test.sh
+8e9e8bb8a5461537a892ae74d2c27ed0123ae19d0f1194dfb711131253fbc9af  ./tests/private-terms-pr.sh
 6f6dce11064a86424a20d564461ca68060338febd788f48f82060ef804d519eb  ./tests/project-changes-test.sh
 ba7793f410d5026a6537b357cbc33127188d81703682af1aaaa01c200b405d78  ./tests/project-create-agent-repair-test.sh
 2044e0d4923750975caff4ca3101520ad2fce383f4011bcfbce535ce2b6591a7  ./tests/project-create-env-limits-fixture.sh
