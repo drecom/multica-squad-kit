@@ -1,0 +1,102 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "feat/cart-badge",
+            "pr_url": "https://github.com/example/shop/pull/7"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T09:00:00Z",
+            "content": "[@shop-claude-implementer](mention://agent/agent-claude-implementer) 短い道で実装を頼みます。\n\n道: 短い"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-10T10:00:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を止めました。\n\n設計の判断: 要る（バッジを出す場所を、カートのアイコンの中か外かで決める必要がある）"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/7",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "9c4b7a2e18d05f36a4b7c9d2e1f08a6b5c4d3e2f",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": "{\n  \"id\": \"issue-shop-1\",\n  \"identifier\": \"SHOP-1\",\n  \"title\": \"カートに商品数を出す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"feat/cart-badge\",\n    \"pr_url\": \"https://github.com/example/shop/pull/7\"\n  },\n  \"description\": \"カートのアイコンに、入っている商品の数を出す。\"\n}"
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "comment-1",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-10T09:00:00Z",
+          "content": "[@shop-claude-implementer](mention://agent/agent-claude-implementer) 短い道で実装を頼みます。\n\n道: 短い"
+        },
+        {
+          "id": "comment-2",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "created_at": "2026-01-10T10:00:00Z",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を止めました。\n\n設計の判断: 要る（バッジを出す場所を、カートのアイコンの中か外かで決める必要がある）"
+        }
+      ]
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "multica issue label list issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "squad-pr-watch link-check issue-shop-1",
+      "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 designer",
+      "stdout": "役: designer\n振り分け: Codex。Claude 週 20%、Codex 週 30%。工程: designer"
+    },
+    {
+      "match": "squad-review-next check --record",
+      "stdout": "本文: 読める"
+    }
+  ]
+}

@@ -27,7 +27,7 @@
             "author_type": "member",
             "author_id": "member2",
             "created_at": "2026-01-11T12:02:00Z",
-            "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（unknown-request 4 行目: 行頭の空白）。\n読めない制御記録: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
+            "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（unknown-request、1 行）。\n数えない行: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
           }
         ],
         "pr": null,
@@ -61,7 +61,7 @@
           "author_type": "member",
           "author_id": "member2",
           "created_at": "2026-01-11T12:02:00Z",
-          "content": "[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（unknown-request 4 行目: 行頭の空白）。\n読めない制御記録: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
+          "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（unknown-request、1 行）。\n数えない行: unknown-request 4 行目: 行頭の空白\n保存した結果: unknown-result"
         }
       ]
     },

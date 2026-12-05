@@ -59,7 +59,7 @@ for defect in comments-time runs-kind agent-name wakeup-instruction comment-id w
 	case $action in
 	status|unwatch) bash "$script" "$action" test-issue >"$test_dir/output" 2>"$test_dir/error" || status=$? ;;
 	watch) bash "$script" watch test-issue trigger-comment "$a" >"$test_dir/output" 2>"$test_dir/error" || status=$? ;;
-	report) bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$? ;;
+	report) bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$? ;;
 	esac
 	[[ $status == 1 && ! -s $test_dir/output ]]
 	[[ $(<"$test_dir/error") == *"CLI の出力に欄がありません: $reading の $field"* ]]
@@ -95,7 +95,7 @@ echo 3 >"$test_dir/decide-status"
 jq --arg a "$a" 'map(if .id == $a then del(.name) else . end)' "$test_dir/agents.json" >"$test_dir/defect.json"
 cp "$test_dir/defect.json" "$test_dir/agents.json"
 touch "$test_dir/allow-missing-fields"
-if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/output && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 2 ]]
 [[ $(<"$test_dir/error") == *'agent-get の name'* ]]
 echo 'PASS contract: 返した役の名前の欠落を隠さず、結果を再投稿しない'
@@ -109,7 +109,7 @@ build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 build_comments result:a:r1:5 result:b:r2:6 decide:a:posted-2:90 >"$test_dir/comments.json"
 echo 3 >"$test_dir/decide-status"
-MULTICA_AGENT_ID="$a" MULTICA_TASK_ID=member-run bash "$script" report test-issue trigger "$test_dir/result.md"
+MULTICA_AGENT_ID="$a" MULTICA_TASK_ID=member-run bash "$script" report test-issue round "$test_dir/result.md"
 assert_jq -s 'length == 3 and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n"))
  and (.[2].body | contains("mention://agent/") | not)' "$test_dir/posted.jsonl"
 echo 'PASS report: 回を書いたリーダーの有効なスクワッドだけをメンションし、エージェントのメンションを含まない'
@@ -128,7 +128,7 @@ for selection in none archived other-leader duplicate missing-name cli; do
 		jq 'map(del(.name))' "$test_dir/squads.base.json" >"$test_dir/squads.json" ;;
 	cli) printf 'squad list --output' >"$test_dir/fail" ;;
 	esac
-	if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+	if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 	[[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && -z $(slept) ]]
 	case $selection in
 	# 有効なスクワッドのリーダーが書いていない回は認める回でないので、回がないときと同じに止まる。

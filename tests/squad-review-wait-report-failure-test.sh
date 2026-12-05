@@ -43,7 +43,7 @@ for failure in stderr empty long exit3; do
 	long) printf '次の依頼を書けません: %s\n' "$(printf 'あ%.0s' $(seq 1 400))" >"$test_dir/decide-err"; expect="$(printf 'あ%.0s' $(seq 1 300))…" ;;
 	exit3) echo 3 >"$test_dir/decide-status"; printf '別の出力\n' >"$test_dir/decide-out"; expect='squad-review-next decide が 3 で終わった' ;;
 	esac
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue round "$test_dir/result.md"
 	jq -s -e --arg reason "$expect" '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n")' "$test_dir/posted.jsonl" >/dev/null
 done
 echo 'PASS report: 決める実行が失敗したときは、標準エラーの最後の行か終了コードを理由にして知らせる'
@@ -66,7 +66,7 @@ for shape in japanese mixed invalid; do
 		build_comments $both $own_record >"$test_dir/comments.json"
 		echo 1 >"$test_dir/decide-status"
 		cp "$test_dir/decide-err.src" "$test_dir/decide-err"
-		LC_ALL=$locale bash "$script" report test-issue trigger "$test_dir/result.md"
+		LC_ALL=$locale bash "$script" report test-issue round "$test_dir/result.md"
 		jq -s -j '.[2].body' "$test_dir/posted.jsonl" >"$test_dir/body.$shape.$locale"
 		# 不正な UTF-8 を含まず、理由の行が期待の文字列で始まる。
 		python3 -I -c 'import sys
@@ -87,14 +87,14 @@ build_comments $both >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 build_comments $both $own_record >"$test_dir/comments.json"
 printf '次の依頼: 修正\n' >"$test_dir/decide-out"
-bash "$script" report test-issue trigger "$test_dir/result.md"
+bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(posted_ready_count) == 0 && $(jq -s length "$test_dir/posted.jsonl") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS report: 決めて書けたときは知らせを書かない'
 
 # 回がなければ投稿せずエラー。
 reset_calls
 printf '[]' >"$test_dir/comments.json"
-if bash "$script" report test-issue trigger "$test_dir/result.md" 2>"$test_dir/error"; then exit 1; fi
+if bash "$script" report test-issue round "$test_dir/result.md" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/posted.jsonl && -z $(slept) && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS report: 回がなければ投稿しない'
 
@@ -111,8 +111,8 @@ chain_comments() { # 前の回をたどる回数 [リーダーが書いた回の
 		+ [range(0; $hops) as $k
 			| round("d\($k)"; $a; 10 * $k + 5; "/note\n返事の待ち: 次の依頼を決めます"),
 			round("r\($k + 1)"; $a; 10 * $k + 10; "コミットが合わず頼み直す役: qa\n前の回: r\($k)\n" + waited)]
-		+ [$comment[0] + {id: "x1", author_type: "agent", author_id: $a, created_at: (($ts + 5) | todateiso8601), content: "result"},
-			$comment[0] + {id: "x2", author_type: "agent", author_id: $b, created_at: (($ts + 6) | todateiso8601), content: "result"}]'
+		+ [$comment[0] + {id: "x1", author_type: "agent", author_id: $a, created_at: (($ts + 5) | todateiso8601), content: ("result\n返事の回: r\($hops)")},
+			$comment[0] + {id: "x2", author_type: "agent", author_id: $b, created_at: (($ts + 6) | todateiso8601), content: ("result\n返事の回: r\($hops)")}]'
 }
 for hops in 1 10; do
 	reset_calls
@@ -125,7 +125,7 @@ for hops in 1 10; do
 	cp "$test_dir/comments.json" "$test_dir/comments.1.json"
 	cp "$test_dir/comments.json" "$test_dir/comments.2.json"
 	mv "$test_dir/comments.tmp" "$test_dir/comments.json"
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue "r$hops" "$test_dir/result.md"
 	jq -s -e --arg round "r$hops" '.[0].body | endswith("返事の回: " + $round + "\n")' "$test_dir/posted.jsonl" >/dev/null
 	jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n")' "$test_dir/posted.jsonl" >/dev/null
 done
@@ -134,11 +134,11 @@ echo 'PASS report: 役が書いた回は、前の回を 10 回までたどり、
 # 前者は、たどれる最後の回（r10）が最新の回になる。どちらも認めない回に結果を紐付けず、知らせる先も決めない。
 reset_calls
 chain_comments 3 not-a-leader >"$test_dir/comments.json"
-if bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
+if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/output && $(<"$test_dir/error") == '返事を待つ役の登録がありません'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ ! -s $test_dir/posted.jsonl && -z $(slept) && -z $(decide_calls) && $(list_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 reset_calls
 chain_comments 11 >"$test_dir/comments.json"
-bash "$script" report test-issue trigger "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || true
+bash "$script" report test-issue r10 "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || true
 jq -s -e '.[0].body | endswith("返事の回: r10\n")' "$test_dir/posted.jsonl" >/dev/null
 echo 'PASS report: 前の回を 10 回たどってもリーダーの回に着かない回は認めず、結果を紐付けない'

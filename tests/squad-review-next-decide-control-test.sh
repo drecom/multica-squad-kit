@@ -41,15 +41,15 @@ control_case '決める実行の役でもリーダーでもないエージェン
 control_case '存在しない回を指す' orchestrator $'修正の依頼: 直してください\n前の回: round-99'
 echo 'PASS review-next-decide: 前の回: だけ・囲み（字下げ 4 個の終了風の行を含む）・結果・人間・ほかの役・存在しない回を指すコメントは、書き済みにしない'
 
-# 引用は読めない書き方で、この回を指す候補になる。書き済みにも次の依頼にもせず、何も書かずに理由つきで終了 3 になる。
+# 引用は数えない行なので、書き済みにしない。止めず、次の依頼を 1 回書く（数えない行を標準エラーに出す動きは decide を切り替えるフェーズで確認する）。
 for author in orchestrator qa; do
 	reset
 	ok_round
 	add next "$author" $'> 修正の依頼: 直してください\n> 前の回: round-1'
 	run round-1
-	expect_leader '制御記録を読めない（next: 1 行目: 引用）'
+	not_written
 done
-echo 'PASS review-next-decide: 引用の中の前の回: と種類の行は、読めない候補として何も書かずに終了 3 になる'
+echo 'PASS review-next-decide: 引用の中の前の回: と種類の行は、数えない行なので書き済みにせず、止めずに次の依頼を書く'
 
 # 回より前に書かれたコメントは、制御記録でない。
 reset

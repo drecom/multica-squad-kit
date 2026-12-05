@@ -377,7 +377,7 @@ update_branch_requested() {
 			| select(length == 1) | .[0]' <<<"$squads") || return 1
 	fi
 	comments=$(squad_cli_read issue-comments "$issue") || return 1
-	squad_cli_control merge_requested "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" null "$head"
+	squad_cli_merge_requested "$issue" "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$head"
 }
 
 checked_pr_url() {
@@ -986,14 +986,16 @@ ci_check() {
 	squad=$(jq -r 'select(.assignee_type == "squad") | .assignee_id | select(. != null)' <<<"$task")
 	handoffs=$(jq -cn --arg agent "mention://agent/${id})" --arg squad "$squad" \
 		'[$agent] + if $squad != "" then ["mention://squad/" + $squad + ")"] else [] end')
+	# 役の結果は、先頭の 2 行が `/note` と `確認したコミット:` で、その 2 行目が数える行のコメント。
+	counted_reports=$(squad_cli_second_line_counted "$comments" '確認したコミット:')
 	# コメントの全件は大きくなるので、引数でなく標準入力で渡す（実行の一覧、コメントの全件の順）。
 	active=$(printf '%s\n%s\n' "$runs" "$comments" | jq -rs --arg id "$id" --arg monitor "$monitor_id" \
-		--argjson handoffs "$handoffs" --arg report $'/note\n確認したコミット:' '.[0] as $runs | .[1] as $comments | [$runs[] | . as $run
+		--argjson handoffs "$handoffs" --argjson counted "$counted_reports" --arg report $'/note\n確認したコミット:' '.[0] as $runs | .[1] as $comments | [$runs[] | . as $run
 		| select(.agent_id != null and .agent_id != $id and .agent_id != $monitor
 			and .status != "completed" and .status != "failed" and .status != "cancelled")
 		| select(any($comments[]; (.source_task_id | type == "string" and test("\\S")) and .source_task_id == $run.id
 			and .author_type == "agent" and .author_id == $run.agent_id
-			and (.content | . as $content | startswith($report) or any($handoffs[]; . as $handoff | $content | contains($handoff)))) | not)
+			and (. as $comment | .content | . as $content | (startswith($report) and ($counted | index($comment.id) != null)) or any($handoffs[]; . as $handoff | $content | contains($handoff)))) | not)
 		| .agent_id] | unique | .[]')
 	if [[ -n $active ]]; then
 		names=''
@@ -1481,16 +1483,11 @@ ci_wait() {
 		comments=$(squad_cli_read issue-comments "$issue") || return 1
 		# リーダーのコメントと、`decide` が書くマージの依頼の制御記録を探す。制御記録の判定は squad-cli-lib にあり、
 		# `前の回:` の行だけを持つ引用や役の結果、決める実行の役でもリーダーでもない作者のコメントは、依頼済みと読まない。
-		# 依頼を含む候補が読めないときは、依頼済みと読まず、依頼も書かない。待ちの規則と metadata を残したまま、理由を出して終える。
+		# 数えない制御記録は、実行の一覧に起動か届けたコメントとして残っているか、囲みの外にメンションがあれば、着手したものとして依頼済みと読む。
+		# 実行の一覧を読めないときは、依頼済みと読まず、待ちの規則と metadata を残したまま、終了 1 で止まる。
 		if [[ -n $head ]]; then
-			requested=$(squad_cli_control merge_requested "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" null "$head") || return 1
-			case $requested in
-			yes) state=マージを依頼済み registering= ;;
-			'blocked '*)
-				printf '%s\n' "${requested#blocked }" >&2
-				return 1
-				;;
-			esac
+			requested=$(squad_cli_merge_requested "$issue" "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$head") || return 1
+			[[ $requested != yes ]] || { state=マージを依頼済み; registering=; }
 		fi
 		case $state in
 		成功 | チェックなし* | 判断が要る結果あり* | 失敗あり | マージを依頼済み)

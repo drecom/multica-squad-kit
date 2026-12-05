@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-pr-watch-ci-wait-body-test.sh で実行する。
-# squad-pr-watch ci-wait が、本文の読み方の表 1 のうち、代表の 10 行（tests/review-body-table.tsv の 4 列目が `代表` の行）を、共通の部品と同じ結果で読むかを確認する。全 61 行の読み方は tests/squad-cli-lib-body-table-test.sh が守る。
+# squad-pr-watch ci-wait が、tests/review-body-table.tsv の代表の 10 行を、共通の部品と同じ結果で読むかを確認する。表の全行は tests/squad-cli-lib-body-table-test.sh で確認する。
 # 入力は、principal が最終レビューの回 final-1 のあとに書いたコメント 1 件。種類の行は「マージの依頼: <head>」。
-#   control = 依頼済みと読み、待ちを解除する。notcontrol = 依頼済みと読まず、実行中として待つ。
-#   unreadable = 依頼済みと読まず、何も書かず、規則と待ちの記録を残し、理由を標準エラーに出して終了 1 になる。
+#   control・mixed = 数えるマージの依頼があり、依頼済みと読んで待ちを解除する。
+#   uncounted = 数えないので依頼済みと読まず（実行の一覧に起きた実行がない）、実行中として待つ。止まらず、数えない行を標準エラーに出し、標準出力は変えない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -16,19 +16,18 @@ check_ci_wait_row() { # 期待 説明 本文の JSON 文字列 行番号
 	old_wait
 	requested_chain_json principal agent 2026-01-01T00:02:00Z "$json"
 	case $expect in
-	control)
-		wait_output "CI $head: マージを依頼済み"
+	control | mixed:*)
+		wait_output "CI $head: マージを依頼済み" 2>/dev/null
 		assert_cleared ;;
-	notcontrol)
-		wait_output "CI $head: 実行中"
+	uncounted:*)
+		wait_output "CI $head: 実行中" 2>"$test_dir/wait-err"
+		grep -q '^数えない行: merge-1 [0-9]* 行目: ' "$test_dir/wait-err" || { printf '（%s）数えない行を標準エラーに出していない: %s\n' "$label" "$(<"$test_dir/wait-err")" >&2; exit 1; }
 		assert_jq '.metadata.ci_wait_head == "'"$head"'" and (.metadata | has("ci_wait_since") and has("ci_wait_rule"))' "$test_dir/task.json"
 		[[ ! -s $test_dir/posted.jsonl ]] || { printf '（%s）コメントを書いてはいけない\n' "$label" >&2; exit 1; } ;;
-	unreadable:*)
-		wait_blocked "制御記録を読めない（merge-1: $number 行目: ${expect#unreadable:}）" || { printf '（%s）の確認で失敗: %s\n' "$label" "$json" >&2; exit 1; } ;;
 	esac
 }
 
 body_table "マージの依頼: $head" final-1 check_ci_wait_row representative
 rows=$body_table_count
 [[ $rows -eq 10 ]] || { echo "代表の行が 10 でない: $rows" >&2; exit 1; }
-echo "PASS ci-wait: 本文の読み方の表の代表の ${rows} 行で、制御記録だけを依頼済みと読み、読めない候補は何も書かず規則と記録を残して終了 1 で止まる"
+echo "PASS ci-wait: 本文の読み方の表の代表の ${rows} 行で、数える制御記録だけを依頼済みと読み、数えない候補は実行中として待ち、数えない行を標準エラーに出す"

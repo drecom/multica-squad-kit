@@ -167,7 +167,8 @@ done
 reset
 final_ok
 echo 1 >"$test_dir/dv-status"
+add quoted-version orchestrator $'```\n承認した設計の版: ffffffffffff\n```' ""
 run final-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "行がなくても依頼が書かれない: $(<"$test_dir/out")"
-echo 'PASS review-next-decide: 承認した設計の版の行があれば、PR の本文の今の設計の版と照合し、違うか読めなければ書かない。行がなければ照合しない'
+echo 'PASS review-next-decide: 承認した設計の版の数える行があれば照合し、違うか読めなければ書かない。囲みの中の行は照合しない'

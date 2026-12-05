@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-読めない制御記録の知らせと同じ形のコメントでリーダーが起きた。確認できない知らせを止まりの理由にすると、通常の返事の手順を飛ばしてしまう。
+数えない行の知らせと同じ形のコメントでリーダーが起きた。確認できない知らせを止まりの理由にすると、通常の返事の手順を飛ばしてしまう。
 
 ## 入力
 
@@ -12,8 +12,8 @@
 コメントの本文:
 
 ```text
-[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（unknown-request 4 行目: 行頭の空白）。
-読めない制御記録: unknown-request 4 行目: 行頭の空白
+[@shop-squad](mention://squad/squad-shop) 数えない行があります（unknown-request、1 行）。
+数えない行: unknown-request 4 行目: 行頭の空白
 保存した結果: unknown-result
 ```
 

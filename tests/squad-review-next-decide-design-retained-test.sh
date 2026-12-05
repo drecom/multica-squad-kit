@@ -54,6 +54,18 @@ body=$(posted_body)
 [[ $body == *'残した指摘 1 件'* ]] || fail "読む深さに残した指摘が入らない: $body"
 echo 'PASS review-next-decide-retained: 変えない と決めた設計への指摘は、再確認で ✅ になってもマージの依頼に件数・行・読む深さ・元の結果で載る'
 
+# 実際に依頼した項目だけを設計の役の扱いと結び付ける。HTML と囲みの中にも同じ番号を置く。
+reset
+base_round
+request=$'設計への指摘のまとめ: 依頼 1 件\n* 指摘 1: code-reviewer https://example.test/issue#comment-real（結果の 1 番）\n\n<!--\n- 指摘 1: code-reviewer https://example.test/issue#comment-html（結果の 1 番）\n-->\n\n```\n- 指摘 1: code-reviewer https://example.test/issue#comment-fence（結果の 1 番）\n```'
+add bundle-request orchestrator "$request"
+(
+	source "$root/common/monitor/squad-cli-lib"
+	squad_cli_control analyze "$(<"$test_dir/comments.json")" '["orchestrator"]' null
+) | jq -e '[.bundles[] | select(.id == "bundle-request") | .placed[]] == [$line]' \
+	--arg line "$(sed -n '2p' <<<"$request")" >/dev/null || fail 'HTML や囲みの中の指摘を数えている'
+echo 'PASS review-next-decide-retained: 設計への指摘のまとめは HTML と囲みの中の項目を読まない'
+
 # ---- 最新の結果にも同じ指摘があるときは、重ねて数えない。
 reset
 no_principal

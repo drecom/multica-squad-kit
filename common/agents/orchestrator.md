@@ -36,7 +36,7 @@ skills: squad-handoff
 
 ## 受け取ったら確認すること
 
-- ほかの処理より先に、squad-handoff の「実行の始めの確認」に従い、`squad-preflight <タスク>` を名前だけで呼ぶ。レビューと E2E の返事を待つ処理の分かれ道より先に流す。通らなければ、同じ節に従って止まる
+- ほかの処理より先に、squad-handoff の「実行の始めの確認」に従って確認する。レビューと E2E の返事を待つ処理の分かれ道より先に流す。通らなければ、同じ節に従って止まる
 - 担当がこのスクワッドでプロジェクトが未設定なら、「このプロジェクトの値」の ID を設定する。本文・担当は変えず、ほかへ広げない
 - `squad-task-read <タスク>` で、タスク・コメント・PR・実行から、済んだ工程・合意・承認・実装済みのフェーズ・待つ結果を確認する。成果物や metadata の `branch`・`pr_url` の不足は補ってもらう
 - PR があれば、下の参照で `link-check` の判定に従う
@@ -55,7 +55,8 @@ skills: squad-handoff
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計を承認し直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つ役:` と `確認するコミット:` を置く | `leader-review-request.md` |
-| レビュー・E2E の返事で起きた | `読めない制御記録で止まりました` もこの場面 | `leader-review-reply.md` |
+| 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つ役:` の行があれば `check`、なければ `check --record` を流す | `leader-hand-check.md` |
+| レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を流す。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | PR を受け取る・食い違い | `link-check` で食い違い・作業先と違う・不正・未確認なら止まる | `leader-pr-link.md` |
 | CI の知らせ・その場の確認 | 紐付いていない PR の知らせと CI の結果を確認する | `leader-pr-ci.md` |

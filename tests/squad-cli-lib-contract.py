@@ -157,7 +157,7 @@ for name, entry in entries.items():
         for prefix, item, fields in scopes(response, entry):
             for field in fields:
                 path = field['path'].split('.')
-                if not active(item, field) and get(item, path) is not missing:
+                if not active(item, field) and get(minimal, prefix + path) is not missing:
                     mutate(minimal, prefix + path, delete=True)
         check_case(response, minimal, entry)
         normalized = success(name, minimal)

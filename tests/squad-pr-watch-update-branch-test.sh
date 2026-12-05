@@ -72,6 +72,7 @@ prepare() {
 	: >"$test_dir/comment-checks"
 	printf '0\n' >"$test_dir/clock"
 	printf '[]\n' >"$test_dir/comments.json"
+	printf '[]\n' >"$test_dir/runs.json"
 	rm -f "$test_dir/branch-later.json" "$test_dir/mergeable-later.json" "$test_dir/update-error"
 	cp "$test_dir/behind.json" "$test_dir/branch-state.json"
 	jq '{state,headRefOid,mergeable}' "$test_dir/behind.json" >"$test_dir/mergeable.json"
@@ -84,7 +85,7 @@ check_update() {
 	assert_jq -s --arg endpoint "$endpoint" --arg head "$old_head" --argjson count "$count" '
 		[.[] | select(.[0:3] == ["api","--method","PUT"])] ==
 			[range($count) | ["api","--method","PUT",$endpoint,"-f",("expected_head_sha="+$head)]]' "$test_dir/gh-calls.jsonl"
-	assert_jq -s 'all(.[]; .[0:2] == ["issue","get"] or .[0:3] == ["issue","comment","list"] or .[0:2] == ["squad","list"])' "$test_dir/calls.jsonl"
+	assert_jq -s 'all(.[]; .[0:2] == ["issue","get"] or .[0:3] == ["issue","comment","list"] or .[0:2] == ["issue","runs"] or .[0:2] == ["squad","list"])' "$test_dir/calls.jsonl"
 }
 
 prepare
@@ -137,6 +138,26 @@ jq -s --arg body "マージの依頼: $old_head" \
 check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 mv "$test_dir/squad-task.json" "$test_dir/task.json"
 echo 'PASS update-branch: 担当が役でも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
+
+prepare
+jq -s --arg head "$old_head" '
+	def comment($id; $time; $text):
+		.[0] + {id:$id, author_type:"agent", author_id:"orchestrator", created_at:$time, content:$text};
+	[comment("final-1"; "2026-01-01T00:00:00Z";
+		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つ役: [@p](mention://agent/principal)"),
+	 comment("merge-1"; "2026-01-01T00:02:00Z";
+		"> マージの依頼: " + $head + "\n> 前の回: final-1")]' \
+	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
+cp "$test_dir/comments.json" "$test_dir/merge-comments.json"
+jq --arg head "$new_head" '.headRefOid = $head' "$test_dir/behind.json" >"$test_dir/branch-later.json"
+printf '5\n' >"$test_dir/branch-at"
+check_update "取り込み: 取り込んだ head: $new_head 前の head: $old_head" 1 --leader orchestrator
+assert_jq -s 'any(.[]; .[0:2] == ["issue","runs"])' "$test_dir/calls.jsonl"
+prepare
+cp "$test_dir/merge-comments.json" "$test_dir/comments.json"
+fixture issue-runs comment | jq '[. + {trigger_comment_id:"merge-1",delivered_comment_ids:[]}]' >"$test_dir/runs.json"
+check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
+echo 'PASS update-branch: 引用だけのマージの依頼は、実行の一覧で着手を確認してから依頼済みとする'
 
 prepare
 jq '. += [ (.[0] | .id="second-squad" | .leader_id="other-leader") ]' "$test_dir/squads.json" >"$test_dir/two-squads.json"

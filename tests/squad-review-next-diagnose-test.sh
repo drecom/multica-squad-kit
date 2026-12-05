@@ -350,7 +350,8 @@ run_report() {
 # 診断の依頼を書き、その本文を回 diagnosis にして、最上位の役の report を流す。
 write_and_report() { # diagnose の引数
 	prepare
-	printf '%s\n' "$hard_evidence" >"$evidence_file"
+	# 根拠の難しい書き方は上の check と status で確認した。ここでは、数えない行のない根拠で report の流れを確認する。
+	printf '%s\n' '役の結果: 検証が通らなかった' '次の実行でも同じ誤りだった' >"$evidence_file"
 	run_diag "$@"
 	expect_code 0 'report の前の依頼'
 	round_body=$(posted_body)
@@ -376,9 +377,9 @@ after=$(tail -n +"$((fence_line + 1))" <<<"$body_text" | sed '$d')
 while IFS= read -r line; do
 	[[ $line == '  '* ]] || fail "根拠の行が字下げされていない: ${line}"
 done <<<"$after"
-# 組んだ本文を、待つ仕組みと同じ部品で読む。
+# 組んだ本文を、待つ仕組みと同じ部品で読む。手で書く依頼の check（数えない位置を止める）は使わない。diagnose は数えない位置の確認を足さない（設計の「手で書く依頼の確認」）。
 printf '%s\n' "$body_text" >"$test_dir/hard-body.md"
-check_out=$(bash "$next" check "$test_dir/hard-body.md") || fail "check が読めない: ${check_out}"
+check_out=$(bash -c 'source "$1"; squad_cli_control check <"$2"' -- "$root/common/monitor/squad-cli-lib" "$test_dir/hard-body.md") || fail "check が読めない: ${check_out}"
 [[ $check_out == '本文: 読める' ]] || fail "check の出力が違う: ${check_out}"
 # status は、回を 1 つ読み、返っていない役を待つ。回が結果や候補と読まれて壊れていない。
 reset_calls
@@ -392,7 +393,7 @@ write_and_report --times 2 --failure 同じ誤り 検証
 report_code=$code
 [[ $report_code == 0 ]] || fail "report が終了 ${report_code}: $(<"$test_dir/error")"
 assert_jq -s 'length == 3
-	and .[0].body == "/note\nqa result\n返事の回: diagnosis\n"
+	and .[0].body == "/note\nqa result\n\n返事の回: diagnosis\n"
 	and (.[0].args | index("--parent") as $i | .[$i + 1]) == "diagnosis"
 	and (.[1].body | startswith("/note\n返事の待ち: 次の依頼を決めます"))
 	and (.[2].body | startswith("[@") and contains("mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 診断の回はリーダーが扱う"))
