@@ -66,6 +66,8 @@ STOP_KIND = "実行の停止"
 SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if reason != "外の障害")
 SWEEP_CLASS_SUFFIX = "なかった"
 
+RESULT_MINIMUM = 5
+CLASS_JUDGEMENT_LINE = re.compile(r"類の判定:[ \t]*(\S+)(?:[ \t].*)?")
 DRIFT_CLASS = "検証の手順を、コードの変更に合わせて直さなかった"
 DRIFT_SOURCES = ("AGENTS.md", "CONTRIBUTING.md")
 DRIFT_COMMAND = re.compile(r"\b(?:bash|python3)[ \t]+(?:-[A-Za-z]+[ \t]+)*([^\s`'\"|;&<>()$*?{}\[\]~,、。]++)(?![*?{\[$~])")
@@ -793,6 +795,121 @@ def drift(repository, skill, sweep_id, previous, sweep, at, out):
     return {"gaps": len(gaps), "added": added, "rows": [format_row(kind, fields) for kind, fields in rows]}
 
 
+def read_improve_tasks(path):
+    tasks = read_snapshot(path)
+    for task in tasks:
+        label = task["identifier"]
+        created = task.get("created_at")
+        if created is not None:
+            try:
+                check_time(created)
+            except (TypeError, ValueError):
+                raise ValueError(f"タスクの一覧の {label}: created_at が時刻の形ではありません") from None
+        comments = task.get("comments", [])
+        if not isinstance(comments, list):
+            raise ValueError(f"タスクの一覧の {label}: comments が配列ではありません")
+        for comment in comments:
+            if (not isinstance(comment, dict) or not isinstance(comment.get("id"), str)
+                    or not isinstance(comment.get("author_type"), str)
+                    or not isinstance(comment.get("author_id"), str) or not isinstance(comment.get("content"), str)):
+                raise ValueError(f"タスクの一覧の {label}: comments の要素に id・author_type・author_id・content が要ります")
+    return tasks
+
+
+def class_judgement(task, planner):
+    found = None
+    for comment in task.get("comments", []):
+        if comment["author_type"] != "member" and comment["author_id"] != planner:
+            continue
+        for line in comment["content"].splitlines():
+            matched = CLASS_JUDGEMENT_LINE.fullmatch(line.strip())
+            if matched:
+                found = (matched.group(1) if matched.group(1) in ("正しい", "誤検出") else "未判定", comment["id"])
+    return found or ("未判定", "-")
+
+
+def window_rate(hit_tasks, read, start, end):
+    members = {task for task, when in read.items() if start <= parse_time(when) < end}
+    return len(members & hit_tasks), len(members)
+
+
+def ratio_text(hits, total):
+    return "-" if total == 0 else format((Decimal(hits) / Decimal(total)).quantize(Decimal("0.0001")), "f")
+
+
+def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
+    watcher_rows, sweep_rows = load_logs(watcher, sweep)
+    rows = watcher_rows + sweep_rows
+    read = read_times(rows)
+    tasks = read_improve_tasks(snapshot)
+    hit_tasks = {}
+    for kind, fields in rows:
+        if kind == "出来事":
+            hit_tasks.setdefault(fields[1], set()).add(fields[7])
+    judged, evaluated = {}, {}
+    for kind, fields in sweep_rows:
+        if kind == "類の判定":
+            judged[fields[2]] = fields[3]
+        elif kind == "結果":
+            evaluated[(fields[1], fields[2])] = fields
+    now = parse_time(at)
+    output, report = [], []
+    for task in sorted(tasks, key=lambda item: task_order(item["identifier"])):
+        identifier, key = task["identifier"], task["class"]
+        verdict, comment = class_judgement(task, planner)
+        entry = {"task": identifier, "class": key, "judgement": verdict}
+        if judged.get(identifier) != verdict:
+            output.append(("類の判定", (sweep_id, key, identifier, verdict, comment)))
+        if verdict == "正しい" and task["status"] == "done":
+            created, closed = task.get("created_at"), task["closed_at"]
+            if created is None:
+                raise ValueError(f"タスクの一覧の {identifier}: 手当てを見るには created_at が要ります")
+            created_at, closed_at = parse_time(created), parse_time(closed)
+            span = timedelta(days=WINDOW_DAYS)
+            before = window_rate(hit_tasks.get(key, set()), read, created_at - span, created_at)
+            after = window_rate(hit_tasks.get(key, set()), read, closed_at, closed_at + span)
+            if now < closed_at + span or before[1] < RESULT_MINIMUM or after[1] < RESULT_MINIMUM:
+                outcome = "まだ"
+            else:
+                outcome = "当たり" if after[0] * before[1] < before[0] * after[1] else "外れ"
+            numbers = (ratio_text(*before), str(before[1]), ratio_text(*after), str(after[1]))
+            entry["result"] = outcome
+            entry["before"], entry["after"] = list(before), list(after)
+            prior = evaluated.get((key, identifier))
+            if prior is None or prior[3:7] != numbers or prior[7] not in (outcome, "保留"):
+                output.append(("結果", (sweep_id, key, identifier, *numbers, outcome, "")))
+        report.append(entry)
+    for kind, fields in output:
+        check_row(kind, fields)
+    if out is not None:
+        append_rows(out, output)
+    return {"at": at, "sweep": sweep_id, "tasks": report, "rows": [format_row(kind, fields) for kind, fields in output]}
+
+
+def rate(numerator, denominator):
+    return None if denominator == 0 else round(numerator / denominator, 4)
+
+
+def hits(sweep):
+    _, sweep_rows = load_logs(os.devnull, sweep)
+    judged, evaluated = {}, {}
+    for kind, fields in sweep_rows:
+        if kind == "類の判定":
+            judged[fields[2]] = fields[3]
+        elif kind == "結果":
+            evaluated[fields[2]] = fields
+    counted = {name: sum(value == name for value in judged.values()) for name in CLASS_VERDICTS}
+    verdicts = {}
+    for fields in evaluated.values():
+        verdict = "保留" if fields[7] in ("当たり", "外れ") and not fields[8] else fields[7]
+        verdicts[verdict] = verdicts.get(verdict, 0) + 1
+    hit, miss = verdicts.get("当たり", 0), verdicts.get("外れ", 0)
+    return {"class": {"correct": counted["正しい"], "false_alarm": counted["誤検出"], "undetermined": counted["未判定"],
+                      "rate": rate(counted["正しい"], counted["正しい"] + counted["誤検出"])},
+            "treatment": {"hit": hit, "miss": miss, "not_yet": verdicts.get("まだ", 0),
+                          "pending": verdicts.get("保留", 0), "rate": rate(hit, hit + miss)}}
+
+
 def uuid_argument(value):
     if UUID.fullmatch(value) is None:
         raise argparse.ArgumentTypeError("ID は小文字の UUID にしてください")
@@ -850,6 +967,16 @@ def main():
     drifter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前のずれを読む）")
     drifter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     drifter.add_argument("--out", type=Path, help="出した行を足す先")
+    resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、手当ての前後の率を出す")
+    resulter.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
+    resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
+    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決める役のエージェントの ID")
+    resulter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
+    resulter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
+    resulter.add_argument("--out", type=Path, help="出した行を足す先")
+    hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、手当てが効いた割合を数える")
+    hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
     args = parser.parse_args()
     try:
         if args.command == "key":
@@ -868,6 +995,11 @@ def main():
         elif args.command == "drift":
             result = drift(args.repository, args.skill, args.sweep_id, args.previous, args.sweep, args.at, args.out)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "results":
+            result = results(args.watcher, args.sweep, args.snapshot, args.planner, args.sweep_id, args.at, args.out)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "hits":
+            print(json.dumps(hits(args.sweep), ensure_ascii=False, sort_keys=True, indent=2))
         else:
             print(json.dumps(harness(args.repository, args.commit), ensure_ascii=False, sort_keys=True, indent=2))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

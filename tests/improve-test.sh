@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs、類の選び方 select、分類の検証 classify、検証の手順のずれ drift を確認する。
+# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs、類の選び方 select、分類の検証 classify、検証の手順のずれ drift、類の正誤と手当ての効果 results と hits を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -1003,6 +1003,189 @@ from pathlib import Path
 
 calls = [json.loads(line) for line in (Path(sys.argv[1]) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
 assert calls and all(call[:2] == ["skill", "get"] for call in calls), calls
+PY
+
+echo "== 類の正誤と手当ての効果（results、hits）"
+python3 - "$root" "$test_dir" <<'PY'
+import json
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2]) / "results"
+work.mkdir()
+AT = "2026-12-05T00:00:00Z"
+PLANNER, OTHER, MEMBER = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+LABELS = {}
+
+
+def key(label):
+    name = f"{label} を、しなかった"
+    LABELS[improve.class_key(name)] = name
+    return improve.class_key(name)
+
+
+def day(base, days):
+    from datetime import datetime, timedelta
+    return (datetime.strptime(base, "%Y-%m-%dT%H:%M:%SZ") + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def history(label, before, after, created, closed, size=6):
+    k = key(label)
+    rows = []
+    for index in range(size):
+        task = f"{label}-前-{index}"
+        rows.append(("読んだ", ("1", task, day(created, -(index + 1)))))
+        if index < before:
+            rows.append(("出来事", ("見張り", k, LABELS[k], "差し戻し", "実装", "起きた", f"c-{task}", task, "2026-01-01T00:00:00Z")))
+    for index in range(size):
+        task = f"{label}-後-{index}"
+        rows.append(("読んだ", ("1", task, day(closed, index + 1))))
+        if index < after:
+            rows.append(("出来事", ("見張り", k, LABELS[k], "差し戻し", "実装", "起きた", f"c-{task}", task, "2026-01-01T00:00:00Z")))
+    return rows
+
+
+def comment(identifier, author_id, author_type, content):
+    return {"id": identifier, "author_id": author_id, "author_type": author_type, "content": content}
+
+
+def task(identifier, label, status, created, closed, comments):
+    return {"identifier": identifier, "status": status, "class": key(label), "auto": True, "closed_at": closed,
+            "created_at": created, "comments": comments}
+
+
+def tsv(path, rows):
+    improve.write_copy(path, rows)
+
+
+def run(case, tasks, watcher, sweep=(), out=False, at=AT):
+    case.mkdir(exist_ok=True)
+    tsv(case / "watcher.tsv", watcher)
+    if not (case / "sweep.tsv").exists():
+        tsv(case / "sweep.tsv", sweep)
+    (case / "tasks.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+    return improve.results(case / "watcher.tsv", case / "sweep.tsv", case / "tasks.json", PLANNER, "S-1", at,
+                           case / "sweep.tsv" if out else None)
+
+
+ok = lambda text: [comment("k-1", PLANNER, "agent", text)]
+watcher = (history("甲", 3, 1, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z")
+           + history("乙", 1, 2, "2026-06-01T00:00:00Z", "2026-06-20T00:00:00Z")
+           + history("戊", 3, 0, "2026-11-25T00:00:00Z", "2026-11-30T00:00:00Z")
+           + history("己", 2, 0, "2026-08-01T00:00:00Z", "2026-08-20T00:00:00Z", size=3))
+tasks = [
+    task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい")),
+    task("IMP-2", "乙", "done", "2026-06-01T00:00:00Z", "2026-06-20T00:00:00Z", ok("類の判定: 正しい 手当てが効かなかった")),
+    task("IMP-3", "丙", "cancelled", "2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z",
+         [comment("k-2", MEMBER, "member", "類の判定: 誤検出 偶然の一致")]),
+    task("IMP-4", "丁", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
+         [comment("k-3", OTHER, "agent", "類の判定: 正しい")]),
+    task("IMP-5", "戊", "done", "2026-11-25T00:00:00Z", "2026-11-30T00:00:00Z", ok("類の判定: 正しい")),
+    task("IMP-6", "己", "done", "2026-08-01T00:00:00Z", "2026-08-20T00:00:00Z", ok("類の判定: 正しい")),
+    task("IMP-7", "庚", "in_progress", "2026-12-01T00:00:00Z", None, ok("類の判定: 正しい")),
+]
+case = work / "main"
+first = run(case, tasks, watcher, out=True)
+by = {item["task"]: item for item in first["tasks"]}
+assert [by[name]["judgement"] for name in sorted(by)] == ["正しい", "正しい", "誤検出", "未判定", "正しい", "正しい", "正しい"], by
+assert by["IMP-1"]["result"] == "当たり" and by["IMP-1"]["before"] == [3, 6] and by["IMP-1"]["after"] == [1, 6], by["IMP-1"]
+assert by["IMP-2"]["result"] == "外れ", by["IMP-2"]
+assert by["IMP-5"]["result"] == "まだ" and by["IMP-6"]["result"] == "まだ", (by["IMP-5"], by["IMP-6"])
+assert "result" not in by["IMP-3"] and "result" not in by["IMP-4"] and "result" not in by["IMP-7"]
+rows = improve.read_log(case / "sweep.tsv")
+done = {fields[2]: fields for kind, fields in rows if kind == "結果"}
+assert done["IMP-1"][3:] == ("0.5000", "6", "0.1667", "6", "当たり", ""), done["IMP-1"]
+print("8-1 hillclimb: 1 つの類の前後の率が results で出る（前 0.5000、後 0.1667、当たり）")
+
+# 同じ記録から流し直すと、同じ率が出て、新しい行は足さない。
+again = run(case, tasks, watcher, out=True)
+assert again["rows"] == [] and again["tasks"] == first["tasks"], again
+tsv(work / "plain-watcher.tsv", watcher)
+clean = work / "clean"
+one = run(clean, tasks, watcher)
+two = run(clean, tasks, watcher)
+assert one == two and len(one["rows"]) == 11, one
+
+# 境界をまたぐ実行は、タスクの基準時刻で前か後に分ける。出来事の時刻は見ない。
+edge = history("辛", 0, 0, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", size=5)
+edge = [row for row in edge if row[1][1] != "辛-後-4"]
+edge += [("読んだ", ("1", "辛-境", "2026-10-20T00:00:00Z")), ("読んだ", ("1", "辛-外", "2026-11-17T00:00:00Z")),
+         ("出来事", ("見張り", key("辛"), LABELS[key("辛")], "差し戻し", "実装", "起きた", "c-1", "辛-境", "2026-01-01T00:00:00Z")),
+         ("出来事", ("見張り", key("辛"), LABELS[key("辛")], "差し戻し", "実装", "起きた", "c-2", "辛-外", "2026-10-25T00:00:00Z"))]
+edge_task = [task("IMP-9", "辛", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
+got = run(work / "edge", edge_task, edge)["tasks"][0]
+assert got["before"] == [0, 5] and got["after"] == [1, 5], got
+
+# 分母が 0 の窓は率を出さず、まだにする。
+void = [task("IMP-8", "壬", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
+void_case = work / "void"
+got = run(void_case, void, [])["tasks"][0]
+assert got["result"] == "まだ" and got["before"] == [0, 0] and got["after"] == [0, 0], got
+assert improve.read_log(void_case / "sweep.tsv") == [] and run(void_case, void, [], out=True)["rows"][1].split("\t")[4:8] == ["-", "0", "-", "0"]
+
+# 最新の類の判定が効く。要件を決める役でもメンバーでもない書き手の行は読まない。
+flip = [task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
+             [comment("k-1", PLANNER, "agent", "類の判定: 正しい"), comment("k-4", OTHER, "agent", "類の判定: 誤検出"),
+              comment("k-5", MEMBER, "member", "手当てを見た\n類の判定: 誤検出 やはり違う")])]
+assert run(work / "flip", flip, watcher)["tasks"][0]["judgement"] == "誤検出"
+flip[0]["comments"] = [comment("k-1", PLANNER, "agent", "類の判定: 保留")]
+assert run(work / "odd", flip, watcher)["tasks"][0]["judgement"] == "未判定"
+
+# 7-2 hits: 誤検出で取り下げたタスクも、類の割合の分母に入る。外れと未判定は別に数える。
+sweep_path = case / "sweep.tsv"
+extra = [("結果", ("S-2", *done["IMP-1"][1:3], *done["IMP-1"][3:8], "手当てを入れて、再発が減った"))]
+improve.append_rows(sweep_path, extra)
+total = improve.hits(sweep_path)
+assert total["class"] == {"correct": 5, "false_alarm": 1, "undetermined": 1, "rate": 0.8333}, total
+print("7-2 hits:", json.dumps(total, ensure_ascii=False, sort_keys=True))
+# 7-3 hits: 説明のない当たりと外れは保留に数える。説明のある当たりは数える。
+assert total["treatment"] == {"hit": 1, "miss": 0, "not_yet": 2, "pending": 1, "rate": 1.0}, total
+miss_note = [("結果", ("S-3", *done["IMP-2"][1:3], *done["IMP-2"][3:8], "別の原因で増えた"))]
+improve.append_rows(sweep_path, miss_note)
+assert improve.hits(sweep_path)["treatment"] == {"hit": 1, "miss": 1, "not_yet": 2, "pending": 0, "rate": 0.5}
+held = [("結果", ("S-4", *done["IMP-2"][1:3], *done["IMP-2"][3:7], "保留", ""))]
+improve.append_rows(sweep_path, held)
+assert improve.hits(sweep_path)["treatment"] == {"hit": 1, "miss": 0, "not_yet": 2, "pending": 1, "rate": 1.0}
+# 保留にした行は、同じ数字なら results が当たりや外れで上書きしない。
+assert run(case, tasks, watcher, out=True)["rows"] == []
+# 行がなければ割合は出さない。
+empty = work / "empty.tsv"
+tsv(empty, [])
+assert improve.hits(empty) == {"class": {"correct": 0, "false_alarm": 0, "undetermined": 0, "rate": None},
+                               "treatment": {"hit": 0, "miss": 0, "not_yet": 0, "pending": 0, "rate": None}}
+
+# 作った行の形が崩れたら止まる。
+bad = [dict(tasks[0], comments="x")]
+(work / "bad.json").write_text(json.dumps({"tasks": bad}), encoding="utf-8")
+try:
+    improve.results(case / "watcher.tsv", case / "sweep.tsv", work / "bad.json", PLANNER, "S-1", AT, None)
+except ValueError as error:
+    assert "comments" in str(error)
+else:
+    raise AssertionError("コメントの形が違うのに止まりませんでした")
+no_created = [dict(tasks[0])]
+del no_created[0]["created_at"]
+(work / "no-created.json").write_text(json.dumps({"tasks": no_created}), encoding="utf-8")
+try:
+    improve.results(case / "watcher.tsv", empty, work / "no-created.json", PLANNER, "S-1", AT, None)
+except ValueError as error:
+    assert "created_at" in str(error)
+else:
+    raise AssertionError("created_at がないのに止まりませんでした")
+
+# 手元のコマンドとして流す。
+result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "hits", "--sweep", str(sweep_path)],
+                        capture_output=True, text=True)
+assert result.returncode == 0 and json.loads(result.stdout)["class"]["correct"] == 5, result
+result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "results", "--watcher", str(case / "watcher.tsv"),
+                         "--snapshot", str(case / "tasks.json"), "--planner", PLANNER, "--sweep-id", "S-9", "--at", AT],
+                        capture_output=True, text=True)
+assert result.returncode == 0 and len(json.loads(result.stdout)["tasks"]) == 7, result
 PY
 
 echo "== cli-stub の種類"
