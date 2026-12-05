@@ -64,7 +64,7 @@ skills: squad-handoff, verify
 <!-- ELSE -->
 | 依頼に `入力と信頼の表の確認: 頼む` の行がある | `role-principal.md` の「受け取ったら最初に確認すること（セキュリティの役がいないとき）」 |
 <!-- ENDIF -->
-| 結果を出す・引き継ぐ | `role-principal.md` の「結果の出し方」 |
+| 結果を出す・引き継ぐ | `role-principal.md` の「結果の出し方」、`review-common.md` の「重大度の決め方」「結果の出し方」 |
 <!-- IF planner -->
 <!-- ELSE -->
 | 要件の見直しの結果を返す・見直さずに返す | `role-principal.md` の「結果の出し方（要件の役がいないとき）」 |

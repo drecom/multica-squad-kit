@@ -311,9 +311,9 @@ EOF
 				fi ;;
 			security-reviewer)
 				if grep -q '^model: claude-' "$test_dir/filtered"; then
-					grep -qF '`/security-review` は `origin/HEAD...`' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しがありません' >&2; exit 1; }
-				elif grep -qF '/security-review' "$test_dir/$scenario/$role"; then
-					printf '%s\n' 'Claude でないモデルの指示に /security-review が出ています' >&2
+					grep -qF '`role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しの行がありません' >&2; exit 1; }
+				elif grep -qF '組み込みのセキュリティレビューを呼ぶとき' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Claude でないモデルの指示に /security-review の呼び出しの行が出ています' >&2
 					exit 1
 				fi ;;
 			ux-reviewer|qa)
@@ -706,6 +706,10 @@ echo 'PASS templates: 5 ラベルとマーク付き Codex 設定を持ち、固�
 principal_ref="$root/common/skills/squad-handoff/references/role-principal.md"
 designer_ref="$root/common/skills/squad-handoff/references/role-designer.md"
 planner_ref="$root/common/skills/squad-handoff/references/role-planner.md"
+review_common_ref="$root/common/skills/squad-handoff/references/review-common.md"
+code_reviewer_ref="$root/common/skills/squad-handoff/references/role-code-reviewer.md"
+security_reviewer_ref="$root/common/skills/squad-handoff/references/role-security-reviewer.md"
+performance_reviewer_ref="$root/common/skills/squad-handoff/references/role-performance-reviewer.md"
 view="$test_dir/view"
 for scenario_dir in "$test_dir"/*/; do
 	scenario=$(basename "$scenario_dir")
@@ -715,7 +719,10 @@ for scenario_dir in "$test_dir"/*/; do
 		[[ -f $rendered ]] || continue
 		cp "$rendered" "$view/$scenario/$(basename "$rendered")"
 		case $(basename "$rendered") in
-		claude-principal | codex-principal) cat "$principal_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		claude-principal | codex-principal) cat "$principal_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		code-reviewer) cat "$code_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		security-reviewer) cat "$security_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		performance-reviewer) cat "$performance_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		esac
@@ -728,7 +735,7 @@ for role in claude-principal codex-principal; do
 	test "$(principal_model "$role" thinking_level)" = xhigh
 	test "$(principal_model "$role" skills)" = 'squad-handoff, verify'
 	[[ $(principal_model "$role" role) == 最上位のレビュー* ]]
-	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$principal_ref"
+	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$review_common_ref"
 	grep -qF '`role-principal.md` の「結果の出し方」' "$root/common/agents/$role.md"
 	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|security-reviewer|designer'; then exit 1; fi
 	grep -qF '`重要`' "$root/common/agents/$role.md"
@@ -1457,11 +1464,11 @@ handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
 refs_skill="$root/common/skills/squad-handoff/references"
 grep -qF -- '設計への指摘: <あり | なし>' "$refs_skill/review-reply.md"
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
-	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$test_dir/all/$role"
-	grep -qF '`設計への指摘: あり`' "$test_dir/all/$role"
-	grep -qF '`設計への指摘: なし`' "$test_dir/all/$role"
+	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$view/all/$role"
+	grep -qF '`設計への指摘: あり`' "$view/all/$role"
+	grep -qF '`設計への指摘: なし`' "$view/all/$role"
 done
-grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$principal_ref"
+grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$review_common_ref"
 grep -qF '`設計への指摘: あり`' "$principal_ref"
 grep -qF '`設計への指摘: なし`' "$principal_ref"
 grep -qF -- '`squad-review-next decide`' "$refs/leader-review-reply.md"
@@ -1545,10 +1552,17 @@ done
 echo 'PASS templates: 設計の役の指示に、出す前の確認の 3 つと前提の表の列がある'
 
 for role in code-reviewer ux-reviewer; do
-	grep -qxF '## 設計の見直しを頼まれたとき' "$test_dir/all/$role"
+	grep -qxF '## 設計の見直しを頼まれたとき' "$view/all/$role"
 done
 grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
 echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
+
+grep -qxF '| 差分のコメントを見る・重大度を決める | `role-code-reviewer.md` の「コメントの指摘」 |' "$root/common/agents/code-reviewer.md"
+grep -qxF '## コメントの指摘' "$code_reviewer_ref"
+grep -qF '例外に当たらなければ、その段落を基準にした必須として挙げ' "$code_reviewer_ref"
+grep -qxF '## コメントを書かない' "$refs_skill/work-check.md"
+absent -qF '例外でないコメントを指摘する' "$root/common/agents/code-reviewer.md"
+echo 'PASS templates: コードレビューの役の索引にコメントの指摘の行があり、参照の節が work-check.md の例外に当たらないコメントを必須で挙げると書く'
 
 for scenario in all no-planner; do
 	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
@@ -1668,7 +1682,7 @@ fi
 grep -qF "claude-principal qa" "$test_dir/verify-err"
 echo 'PASS templates: 本文が検証のスキルに従うと書く役と、そのオートパイロットの担当の役は、skills に verify を持ち、外した写しでは役のキーを出して失敗する'
 
-audit_role=$test_dir/all/security-reviewer
+audit_role=$security_reviewer_ref
 awk '/^## 依存の監査を頼まれたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$audit_role" >"$test_dir/audit-section"
 [[ -s $test_dir/audit-section ]]
 for phrase in \
@@ -1987,6 +2001,8 @@ echo 'PASS templates: pr.md に必須と推奨の基準・踏む人と害の節�
 python3 -I - "$root/common/agents" <<'SEVERITYROLES'
 import sys
 
+import re
+
 agents = sys.argv[1]
 SENT1 = "指摘は、踏む人と害を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
 SENT2 = "推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める"
@@ -1998,8 +2014,14 @@ fixers = ["claude-fixer", "codex-fixer"]
 
 def read(role):
     text = open("%s/%s.md" % (agents, role), encoding="utf-8").read()
-    if role in principals:
-        text += open("%s/../skills/squad-handoff/references/role-principal.md" % agents, encoding="utf-8").read()
+    refs = "%s/../skills/squad-handoff/references" % agents
+    own = {"claude-principal": "role-principal.md", "codex-principal": "role-principal.md", "code-reviewer": "role-code-reviewer.md", "security-reviewer": "role-security-reviewer.md", "performance-reviewer": "role-performance-reviewer.md"}
+    if role in own:
+        text += open("%s/%s" % (refs, own[role]), encoding="utf-8").read()
+        common = open("%s/review-common.md" % refs, encoding="utf-8").read()
+        if role == "security-reviewer":
+            common = re.sub(r"## 重大度の決め方\n.*?(?=\n## )", "", common, flags=re.S)
+        text += common
     return text
 
 
@@ -2158,6 +2180,9 @@ for role_name in "${role_design_files[@]}"; do
 		role_file=$test_dir/role-design-file
 	elif [[ $role_name == *-fixer ]]; then
 		cat "$role_file" "$leader_refs/role-fixer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
+	elif [[ $role_name == code-reviewer || $role_name == security-reviewer ]]; then
+		cat "$role_file" "$leader_refs/role-$role_name.md" >"$test_dir/role-design-file"
 		role_file=$test_dir/role-design-file
 	fi
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
