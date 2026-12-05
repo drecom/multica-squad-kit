@@ -90,26 +90,22 @@ no_state
 echo 'PASS runtimes: セットアップ全体でも、古い Claude Code では保存も登録もせずに止まる'
 
 # 質問と保存の試験。登録とホストは setup-fixture で差し替える。
-printf '1\n1\ndemo\n1\nmembera\n0\n2\n3\n0\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n0\n2\n\nyes\n' >"$test_dir/input"
 run
 saved="$TEMPLATE_STATE_ROOT/ws-a/demo.json"
 jq -e '.schema==1 and .runtimes==["claude"] and .excluded_roles==[]' "$saved" >/dev/null
-grep -qF '少なくとも一系統' "$test_dir/err"
-grep -qF 'Codex の実装・修正:' "$test_dir/err"
-grep -qF '使うランタイムにないため外れます' "$test_dir/err"
 [[ $(grep -c '^    + demo-.*-membera$' "$test_dir/err") == 14 ]]
-printf '1\n1\ndemo\n1\nmembera\n0\n3\n4\n0\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n0\n3\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["codex"] and .excluded_roles==[]' "$saved" >/dev/null
-grep -qF '少なくとも一系統' "$test_dir/err"
-echo 'PASS runtimes: 残る系統の除外は聞き直し、ない系統の除外を説明し、自分で選んだ除外だけを保存する'
+echo 'PASS runtimes: 外す役は聞かず空の一覧を保存する'
 
 source "$root/lib/answers.sh"
 jq 'del(.runtimes)' "$saved" >"$test_dir/legacy.json"
 load_answers "$test_dir/legacy.json" >"$test_dir/loaded.json"
 jq -e '.schema==1 and .runtimes==["claude","codex"]' "$test_dir/loaded.json" >/dev/null
 cp "$test_dir/legacy.json" "$saved"
-printf '1\n\n\n\n\n\n\n0\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["claude","codex"] and .excluded_roles==[]' "$saved" >/dev/null
 for value in '[]' 'null' '"claude"' '["other"]' '["claude","claude"]'; do

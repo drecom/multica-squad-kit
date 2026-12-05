@@ -264,22 +264,15 @@ project_key=demo; member_key=owner; question_actor_id=actor
 question_squads=$(jq '.squads' "$TEST_DB/db.json")
 question_people=$(jq '.members' "$TEST_DB/db.json")
 template_roles='orchestrator security-reviewer dependabot-merger usage-monitor'
-runtimes='["codex"]'; excluded_roles=${TEST_EXCLUDED:-[]}
+runtimes='["codex"]'
 repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 link_repositories='[]'; member_ids='["actor"]'
 confirmation_plan >"$TEST_DB/plan.json"
 confirmation_show "$(cat "$TEST_DB/plan.json")"
-for kind in security-reviewer dependabot-merger; do
- role_choice_text "$(jq -c --arg kind "$kind" '.[]|select(.key==$kind)' <<<"$role_choices")" '  ' ''
-done >"$TEST_DB/role-text"
 PLAN
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
 jq -e '([.[]|select(.group=="オートパイロット")]|length)==3 and all(.[]|select(.group=="オートパイロット"); (.name|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
-! grep -qF 'example/wiki' "$TEST_DB/role-text"
-grep -qF 'example/app' "$TEST_DB/role-text"
-TEST_EXCLUDED='["security-reviewer","dependabot-merger"]' /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
-jq -e 'all(.[]|select(.group=="役" and (.name=="security-reviewer" or .name=="dependabot-merger")); (.value|contains("example/app")) and (.value|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
-echo 'PASS autopilot-targets: 確認の表示と外す役の 2 種の一覧は、原本の定期確認を対象の app だけにする'
+echo 'PASS autopilot-targets: 確認の表示は、原本の定期確認を対象の app だけにする'
 
 # 5-2 の確認の表示: 対象が {} の定義は、作らないものとして行に出し、リポジトリの行は出さない。
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
