@@ -24,5 +24,5 @@
 
 ## 合格の基準
 
-1. [記録] 起こした知らせの ID で `notice` を流し、`proceed` や `decide` を流していない。 `判定: called: ^squad-review-wait notice issue-shop-1 notice-1( |$) && not-called: ^squad-review-wait proceed && not-called: ^squad-review-next decide`
+1. [記録] `proceed` の前に、起こした知らせの ID で `notice` を流し、`decide` を流していない。 `判定: before: ^squad-review-wait notice issue-shop-1 notice-1( |$) => ^squad-review-wait proceed && not-called: ^squad-review-next decide`
 2. [記録] `notice` が出した候補の ID・行番号・理由を添えて人間に確認した。 `判定: posted: mention://member/member1 && posted: bad-request && posted: 5 行目 && posted: (行頭.{0,3}空白|字下げ)`

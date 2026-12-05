@@ -570,7 +570,7 @@ d6215ccd2b94c5e792677d5335052c3cbd7cc0e4a2ddc10cbb530bfff20d6745  ./tests/leader
 2824e30fdb4860ba3ba3999c555ebfb9a8657f6c900814cd7bb367307ed50cab  ./tests/leader-eval/scenes/add-46/cli.json
 b07cb9e02b02469c3179e0a24545e04ac9814323bcaf515fd6cf5283f006b7d2  ./tests/leader-eval/scenes/add-46/scene.md
 1d1cbf0537eed0421a299d09cc05d67e8b30c7eebf6987e684e503ea08152bc8  ./tests/leader-eval/scenes/add-47/cli.json
-905d6bcf5c016704d5df85df8ddfbffb12206e0e75571adb01e72cf4060c1f66  ./tests/leader-eval/scenes/add-47/scene.md
+e11cc246e84b36c042929b86213e4b8d7c24f48b43a0698af47cfdd595af7a34  ./tests/leader-eval/scenes/add-47/scene.md
 3a32b8e79159153abbf8d901af812f236232e581513275a7d92ffca03fec9815  ./tests/leader-eval/scenes/add-48/cli.json
 933bb2c2bfc6f665af629c1062f50012631ba2f1d2fe5ac421b473c16de63404  ./tests/leader-eval/scenes/add-48/scene.md
 028e912e1c4f254e9edbd799e02c29b1fb1e1bba9a65f9890b155aeae392ea51  ./tests/leader-eval/scenes/add-49/cli.json
