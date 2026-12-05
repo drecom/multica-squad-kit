@@ -176,15 +176,7 @@ fi
 for id in "${scene_list[@]}"; do
 	sdir=$(scene_dir "$id")
 	[[ -f $sdir/scene.md && -f $sdir/cli.json ]] || { echo "場面がありません: $id" >&2; exit 1; }
-	scene_data=$("${helper[@]}" scene "$sdir/scene.md")
-	while IFS= read -r role; do
-		[[ " $template_roles " == *" $role "* ]] || { echo "未知の役です: $role ($id)" >&2; exit 1; }
-	done < <(jq -r '.excluded_roles[]' <<<"$scene_data")
-	for key in ci_monitor planner security_reviewer; do
-		jq -e --arg key "$key" 'if has($key) then (.[$key] | type == "boolean") else true end' "$sdir/cli.json" >/dev/null || {
-			echo "$key は真偽値で指定してください: $id" >&2; exit 1;
-		}
-	done
+	"${helper[@]}" scene "$sdir/scene.md" >/dev/null
 	jq -e 'if has("repositories") then (.repositories | type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) else true end' "$sdir/cli.json" >/dev/null || {
 		echo "repositories は OWNER/REPO の文字列の配列で指定してください: $id" >&2; exit 1;
 	}
@@ -281,8 +273,7 @@ for id in "${scene_list[@]}"; do
 	# 流す側（run-all）は場面の置き場を 1 つしか受け取らないので、流す場面だけを 1 か所に並べる
 	ln -sfn "$(scene_dir "$id")" "$out/scene-dirs/$id"
 done
-# 既定ではすべての役が有効。CLI 見本で false の ci_monitor・planner・security_reviewer と、場面の「外す役」を外す。
-# repositories がある場面は、その一覧でも場面ごとの指示を描く。
+# すべての役が有効。repositories がある場面は、その一覧でも場面ごとの指示を描く。
 # どの構成も両方のランタイムを使う。
 # モデルと思考の深さだけは、評価するランタイムだけで展開した front matter から読む。
 enabled=" $template_roles "
@@ -291,7 +282,7 @@ export runtimes
 
 # 指示を描き、作業ディレクトリに置く一式を作る。
 prepare() { # $1=old|new
-	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" role values="$here/values.json" scene_cli=
+	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" values="$here/values.json" scene_cli=
 	# 流す役の指示のファイル名。リーダーの評価は orchestrator.md、コードレビュアーの評価は code-reviewer.md、
 	# 設計は designer.md、実装は claude-implementer.md、要件を決める役は planner.md
 	local agent_file=orchestrator.md
@@ -304,12 +295,6 @@ prepare() { # $1=old|new
 	if [[ -n $scene ]]; then
 		dest="$dest/scenes/$scene"
 		scene_cli="$(scene_dir "$scene")/cli.json"
-		if jq -e '.ci_monitor == false' "$scene_cli" >/dev/null; then enabled=${enabled/ ci-monitor / }; fi
-		if jq -e '.planner == false' "$scene_cli" >/dev/null; then enabled=${enabled/ planner / }; fi
-		if jq -e '.security_reviewer == false' "$scene_cli" >/dev/null; then enabled=${enabled/ security-reviewer / }; fi
-		while IFS= read -r role; do
-			enabled=${enabled/ $role / }
-		done < <(jq -r '.excluded_roles[]' "$out/scenes/$scene.json")
 	fi
 	mkdir -p "$dest/skills"
 	if [[ -n $scene ]] && jq -e 'has("repositories")' "$scene_cli" >/dev/null; then
@@ -367,8 +352,7 @@ versions=(old new)
 for which in "${versions[@]}"; do
 	prepare "$which"
 	for id in "${scene_list[@]}"; do
-		if jq -e '.ci_monitor == false or .planner == false or .security_reviewer == false or has("repositories")' "$(scene_dir "$id")/cli.json" >/dev/null ||
-			jq -e '.excluded_roles | length > 0' "$out/scenes/$id.json" >/dev/null; then prepare "$which" "$id"; fi
+		if jq -e 'has("repositories")' "$(scene_dir "$id")/cli.json" >/dev/null; then prepare "$which" "$id"; fi
 	done
 done
 {
