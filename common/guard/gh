@@ -174,6 +174,16 @@ check_pr_merge() {
 	[[ $author == app/dependabot ]] || deny "Dependabot 以外の PR のマージは止めた"
 }
 
+# base の取り込みは PR の head のリポジトリへ書く。base の許可だけでは通さない。
+check_update_branch_head() {
+	local head_repo
+	head_repo=$("$GH" pr view "$@" --json headRepository,headRepositoryOwner --jq '.headRepository.nameWithOwner // empty') \
+		|| deny "PR の head のリポジトリを読めないので取り込みを止めた"
+	[[ $head_repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+		|| deny "PR の head のリポジトリを読めないので取り込みを止めた"
+	check_repo "$head_repo" 'PR の base の取り込み'
+}
+
 # gh attestation verify: 証明を GitHub から読んで照合するだけで、書き込まない。
 # --repo と --owner は証明を探す先なので、許可の一覧は見ない。
 # gh が URI をローカルパスへ変換すると PreToolUse の照合とずれるため、ファイル URI は止める。
@@ -200,6 +210,7 @@ check_attestation_verify() {
 check_api() {
 	local method='' has_field=false endpoint=${POSITIONAL[0]:-} index name value
 	local query='' has_input=false query_seen=false host=${GH_HOST:-github.com}
+	local path update_repo update_number
 	[[ ${#POSITIONAL[@]} == 1 ]] || deny "gh api の endpoint を一意に判定できないので止めた"
 	for ((index=0; index<${#OPTIONS[@]}; index+=2)); do
 		name=${OPTIONS[index]}; value=${OPTIONS[index+1]}
@@ -262,6 +273,17 @@ check_api() {
 	else
 		deny "リポジトリの外への書き込み（gh api ${method} ${endpoint}）は止めた"
 	fi
+	path=${endpoint%%\?*}
+	while [[ $path == */ ]]; do path=${path%/}; done
+	case $path in
+	*/update-branch)
+		[[ $path =~ ^repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pulls/([0-9]+)/update-branch$ ]] \
+			|| deny "取り込む PR の API のパスを判定できないので止めた"
+		update_repo=${BASH_REMATCH[1]}
+		update_number=${BASH_REMATCH[2]}
+		check_update_branch_head "$update_number" --repo "$update_repo"
+		;;
+	esac
 }
 
 # ガードがコマンドごとの判定を持つ 1 語目。ヘルプを通すかは、この一覧のコマンドだけで決める。
@@ -401,6 +423,10 @@ issue | pr | release | label | secret | variable | workflow | run | cache | rule
 		fi
 		if [[ $group == pr && $sub == merge ]]; then
 			check_pr_merge "$(target_repo)"
+		fi
+		if [[ $group == pr && $sub == update-branch ]]; then
+			[[ ${#POSITIONAL[@]} -le 1 ]] || deny "取り込む PR を一意に判定できないので止めた"
+			check_update_branch_head ${POSITIONAL[@]+"${POSITIONAL[@]}"} --repo "$(target_repo)"
 		fi
 		;;
 	esac

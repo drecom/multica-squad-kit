@@ -6,6 +6,22 @@ cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
 reset_fixture
+# 紐付けの試み直しのマークは見本の鍵にないので、見本の検証にはマークを除いたタスクを渡し、本物のタスクを返す包み。
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-base"
+cat >"$test_dir/bin/multica" <<'WRAP'
+#!/usr/bin/env bash
+set -euo pipefail
+dir=$PR_WATCH_TEST_DIR
+if [[ "${1-} ${2-} ${3-}" == 'issue get test-issue' ]]; then
+	jq 'del(.metadata.pr_link_pending)' "$dir/task.json" >"$dir/task-base.json"
+	python3 "$PR_WATCH_TEST_ROOT/tests/cli-stub.py" pr-watch "$dir" multica calls.jsonl \
+		emit issue-get "$dir/task-base.json" -- "$@" >/dev/null
+	cat "$dir/task.json"
+	exit 0
+fi
+exec "$(dirname "$0")/multica-base" "$@"
+WRAP
+chmod +x "$test_dir/bin/multica"
 python3 - "$test_dir" "$script" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
@@ -83,6 +99,33 @@ for url in ('https://github.com/other/repo/pull/67', pr + '\nINJECTED'):
     assert result.returncode == 0 and result.stdout.startswith('コンフリクト: 未確認 head: 不明 理由: PR の URL が'), result
     forbidden_io()
 print('PASS URL: 正常な link-check のあとでも ci-now・unlinked・ci-check・ci-held・conflicts-check は読み直した値で GitHub を読まず書き込まない')
+# 書いた実行の欄（source_task_id）のないエージェントの記録でも、欄のあるときと同じ行を返し、同じようにマークを消す。
+prototype = json.loads((work / 'comment-prototype.json').read_text())
+assert 'source_task_id' in prototype
+record = dict(prototype, author_type='agent', parent_id=None, created_at='2099-01-01T00:00:00Z',
+              content=f'/note\n紐付けの試み直し: 紐付いた pr: {pr} 時刻: 2099-01-01T00:00:00Z\n')
+outcomes = []
+for keep in (True, False):
+    task(pr)
+    value = json.loads((work / 'task.json').read_text())
+    value['metadata']['pr_link_pending'] = pr
+    (work / 'task.json').write_text(json.dumps(value))
+    (work / 'pulls.json').write_text(json.dumps({'pull_requests': [{'html_url': pr}]}))
+    comment = dict(record)
+    if not keep:
+        del comment['source_task_id']
+    (work / 'comments.json').write_text(json.dumps([comment]))
+    (work / 'calls.jsonl').write_text('')
+    result = run('link-check', 'test-issue')
+    assert result.returncode == 0 and result.stdout.startswith('紐付け: 紐付いている '), result
+    assert 'pr_link_pending' not in json.loads((work / 'task.json').read_text())['metadata']
+    assert any(json.loads(l)[:2] == ['issue', 'comments'] or json.loads(l)[:3] == ['issue', 'comment', 'list']
+               for l in (work / 'calls.jsonl').read_text().splitlines()), '記録の読み取りを通っていません'
+    forbidden_io()
+    outcomes.append(result.stdout)
+assert outcomes[0] == outcomes[1], outcomes
+(work / 'comments.json').write_text('[]')
+print('PASS URL: source_task_id のないエージェントの記録があっても、link-check は欄のあるときと同じ行を返し、マークを消す')
 
 # 一覧の URL にも同じ正規化と制御文字の拒否を当てる。
 task(pr)

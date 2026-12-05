@@ -47,6 +47,22 @@ run_answer implement 待つ ans1
 expect_none
 echo 'PASS usage-wait answer: 上限に近いとき、答えのコメントへの返信に記録の行を書き、マークを置く。期限は pick と同じ再開の時刻'
 
+# 範囲のタスクのコメントに、実行を特定できないエージェント・システムのコメント（source_task_id がない）があっても、読み飛ばさず記録を書く。最後の動きの時刻が空のタスクも読む。
+answer_setup near 7200
+touch "$test_dir/apply-writes"
+set_all task-a:DEMO-1:$now task-b:DEMO-2:none
+for task in task-a task-b; do
+	add_task_comment "comments-$task.json" agent other-agent "$task-agent" $((answer_t - 100)) '調べました'
+	fixture issue-comments system | jq --slurpfile c "$test_dir/comments-$task.json" '$c[0] + [. + {id: "'"$task"'-system"}]' >"$test_dir/comments.tmp"
+	jq 'map(del(.source_task_id))' "$test_dir/comments.tmp" >"$test_dir/comments-$task.json"
+	assert_jq 'length == 2 and all(.[]; has("source_task_id") | not)' "$test_dir/comments-$task.json"
+done
+run_answer planner 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 7200)))"
+[[ $(posted_count) == 1 && $(metadata_count) == 1 ]]
+echo 'PASS usage-wait answer: 範囲のタスクに source_task_id のないエージェント・システムのコメントがあっても、記録を書く'
+
 # 空きが戻っていて、効いている記録もなければ、記録しない。
 answer_setup free
 run_answer planner 待つ ans1

@@ -213,3 +213,21 @@ for spec in "r|$a|agent|/note"$'\n'"返事の回: round"$'\n'"前の回: round" 
 	[[ $output == '返事の待ち: 次に進む' ]] || { echo "回ごと済みにした: $id → $output" >&2; exit 1; }
 done
 echo 'PASS proceed: 結果・人間・種類のない前の回: だけでは、回ごと済みにしない'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、proceed は欄のあるときと同じ結果を返す。
+strip_field() { jq 'map(del(.source_task_id))'; }
+outputs=()
+for strip in no yes; do
+	reset_calls
+	if [[ $strip == yes ]]; then filter=strip_field; else filter=cat; fi
+	build_comments result:a:r1:5 result:b:r2:6 | $filter >"$test_dir/comments.1.json"
+	build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:posted-2:91 | $filter >"$test_dir/comments.json"
+	if [[ $strip == yes ]]; then
+		jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null || { echo '欄を消せていません' >&2; exit 1; }
+	else
+		jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null || { echo '見本に欄がありません' >&2; exit 1; }
+	fi
+	outputs+=("$(bash "$script" proceed test-issue watch-trigger)")
+done
+[[ ${outputs[0]} == "${outputs[1]}" && ${outputs[1]} == '返事の待ち: 次に進む' ]] || { echo "欄のないコメントで結果が変わった: ${outputs[*]}" >&2; exit 1; }
+echo 'PASS proceed: source_task_id のないエージェントのコメントでも、欄のあるときと同じ結果を返す'

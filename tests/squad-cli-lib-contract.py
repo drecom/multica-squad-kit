@@ -90,7 +90,7 @@ def failure(name, response, field):
 for name, entry in entries.items():
     # gh-check-runs は 1 つで全体の 3 割ほどを使うので、別のファイルに分ける。
     owner = 'multica' if entry['command'][0] == 'multica' else 'check-runs' if name == 'gh-check-runs' else 'gh'
-    if owner != part:
+    if owner != part or entry.get('capture') == 'manual':
         continue
     responses = json.loads((fixtures / f'{name}.json').read_text())
     _, coverage, absent = capture['select_samples'](responses, entry)
@@ -258,9 +258,16 @@ else:
     result = read('issue-get', 'task')
     assert result.returncode == 19 and result.stdout == ''
     assert read('unknown-reading').returncode == 1
+    # 更新の途中で古いバージョンの呼び出し元が使う旧名は、issue-comments と同じ約束で読む（欄のないコメントでも止まらない）。
+    (work / 'command-fail').unlink(missing_ok=True)
+    (work / 'response.json').write_text(json.dumps([{'id': 'c1', 'author_type': 'agent', 'author_id': 'a1', 'content': 'x', 'created_at': '2026-12-01T00:00:00Z', 'parent_id': None}]))
+    by_name = read('issue-comments', 'task')
+    by_old_name = read('issue-comments-for-notice', 'task')
+    assert by_name.returncode == 0 and by_old_name.returncode == 0, (by_name.stderr, by_old_name.stderr)
+    assert by_name.stdout == by_old_name.stdout and by_name.stdout != '', (by_name.stdout, by_old_name.stdout)
     print('PASS CLI: 引数・バージョン・正常な省略・JSON の出力指定・失敗の伝播')
 
-    (work / 'command-fail').unlink()
+    (work / 'command-fail').unlink(missing_ok=True)
     (work / 'version-fail').unlink()
     # issue-list は、マークと offset を位置引数で受け、約束の固定の引数（--limit 100・--sort created_at --direction asc・--output json）で読む。
     (work / 'response.json').write_text(json.dumps(json.loads((fixtures / 'issue-list.json').read_text())[0]))
@@ -425,6 +432,52 @@ cat "$CLI_LIB_TEST_DIR/response.json"
     result = gh_read('gh-compare', 'repos/example/public/compare/aaa...bbb?per_page=1')
     assert result.returncode == 1 and 'HTTP 404' in result.stderr, result.stderr
     print('PASS gh-file・gh-compare: ファイルのない読み取りは終了 1 と標準エラーの HTTP 404 で見分けられる')
+    (work / 'not-found').unlink()
+
+    pr = json.loads((fixtures / 'gh-pr-branch-state.json').read_text())[0]
+    (work / 'response.json').write_text(json.dumps(pr))
+    pr_url = 'https://github.com/example/public/pull/1'
+    result = gh_read('gh-pr-branch-state', pr_url)
+    assert result.returncode == 0 and json.loads(result.stdout) == success('gh-pr-branch-state', pr), result
+    assert json.loads((work / 'gh-call.json').read_text()) == [
+        'pr', 'view', pr_url, '--json', 'state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository']
+    print('PASS gh-pr-branch-state: PR の URL から状態と base・head の先端を読む')
+
+    commits = json.loads((fixtures / 'gh-pr-commits.json').read_text())[0]
+    (work / 'response.json').write_text(json.dumps(commits) + '\n' + json.dumps(commits) + '\n')
+    endpoint = 'repos/example/public/pulls/1/commits?per_page=100'
+    result = gh_read('gh-pr-commits', endpoint)
+    expected_commits = [{'sha': item['sha'], 'parents': [{'sha': parent['sha']} for parent in item['parents']]} for item in commits]
+    assert result.returncode == 0 and json.loads(result.stdout) == expected_commits * 2, result
+    assert json.loads((work / 'gh-call.json').read_text()) == ['api', endpoint, '--paginate']
+    print('PASS gh-pr-commits: ページを連結し、コミットと親の SHA を順番どおりに返す')
+
+    position = json.loads((fixtures / 'gh-compare-position.json').read_text())[0]
+    endpoint = 'repos/example/public/compare/aaa...bbb'
+    (work / 'response.json').write_text(json.dumps(position))
+    result = gh_read('gh-compare-position', endpoint)
+    assert result.returncode == 0 and json.loads(result.stdout) == position, result
+    position['files'] = [dict(position['files'][0], patch=42)]
+    (work / 'response.json').write_text(json.dumps(position))
+    assert gh_read('gh-compare-position', endpoint).returncode == 1
+    print('PASS gh-compare-position: 分かれ目、コミット、ファイルの patch を検証する')
+
+    # テキストの応答は JSON の見本採取を通さない。差分本文と行末の空白を保つ。
+    endpoint = 'repos/example/public/compare/aaa...bbb'
+    diff = ('diff --git a/example.txt b/example.txt\n'
+            'index 1111111..2222222 100644\n'
+            '--- a/example.txt\n+++ b/example.txt\n@@ -1,2 +1,2 @@ heading\n'
+            ' context \n-old\n+new\n')
+    (work / 'response.json').write_text(diff)
+    result = gh_read('gh-compare-diff', endpoint)
+    assert result.returncode == 0 and result.stdout == diff, result
+    assert json.loads((work / 'gh-call.json').read_text()) == [
+        'api', endpoint, '-H', 'Accept: application/vnd.github.diff']
+    for invalid in ('', '{"message":"Unavailable"}\n'):
+        (work / 'response.json').write_text(invalid)
+        result = gh_read('gh-compare-diff', endpoint)
+        assert result.returncode == 1 and result.stdout == '' and 'gh-compare-diff' in result.stderr, result
+    print('PASS gh-compare-diff: 差分本文を保ち、空と差分以外の応答を拒む')
 
     # 実物にない非 null の secondary は、同じ枠の型を持つ primary の値から作る。
     entry = entries['codex-rate-limits']

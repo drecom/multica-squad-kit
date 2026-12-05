@@ -477,7 +477,7 @@
 | S68 | `common/skills/squad-handoff/references/leader-pr-merge.md` | マージの前の確認（decide が流すマージの前の確認） | `common/monitor/squad-review-next`、`common/monitor/squad-pr-watch` |
 | S69 | `common/skills/squad-handoff/references/leader-pr-merge.md` | コンフリクトの状態の確認 | `common/monitor/squad-pr-watch` |
 | S70 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 規則の入れ直し | `common/monitor/squad-pr-watch` |
-| S71 | `common/skills/squad-handoff/references/leader-pr-merge.md` | マージ待ちの定期確認で起きたとき | `common/monitor/squad-pr-watch` |
+| S71 | `common/skills/squad-handoff/references/leader-run-wake.md` | マージ待ちの定期確認で起きたとき | `common/monitor/squad-pr-watch` |
 | S72 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 人間を呼ぶコメントに添える行 | `common/monitor/squad-pr-watch` |
 | S73 | `common/skills/squad-handoff/references/leader-principal-design.md` | 要件の見直しと設計の見直し（要件の見直し） | `common/monitor/squad-review-next`、`common/monitor/squad-review-wait` |
 | S74 | `common/skills/squad-handoff/references/leader-principal-design.md` | 要件の見直しと設計の見直し（設計の見直し） | `common/monitor/squad-review-next`、`common/monitor/squad-review-wait` |

@@ -4,6 +4,7 @@
 
 - 新しく作った Dependabot の確認タスクに作業先を記録する。作業先を書けなかったときは、タスクを残したまま終了コード 1 で終える。[設計と失敗時の扱い](docs/pr-link-no-repository.md)
 - 導入の確認が、同じプロジェクトで別のメンバーの役が担当するオートパイロットを、比べずに保持として扱い、`installation-check` を起票しない。完了の表示には `·` と `保持（別の担当: …）` の行で出る。流し直しても、登録は変わらない。[設計](docs/installation-held-autopilots.md)
+- 書いた実行の欄（`source_task_id`）がないエージェントやシステムのコメントがあるタスクでも、コメントを読む処理（`squad-usage-wait answer`・`squad-preflight` など）が止まらない。`ci-check` は、欄のない引き継ぎを書いた実行が終わるまで、CI の失敗の知らせを保留する。[設計](docs/comment-source-task.md)
 
 ## v1.4.0
 

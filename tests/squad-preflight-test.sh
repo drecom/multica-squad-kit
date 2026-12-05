@@ -195,14 +195,13 @@ run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
 reset_responses
 echo 'PASS preflight: 空の一覧は確認できないことを知らせ、失敗にしない'
 
-for pair in squad-list:id agent-get:name issue-get:metadata issue-comments:source_task_id issue-runs:trigger_comment_id issue-wakeups:condition.type; do
+for pair in squad-list:id agent-get:name issue-get:metadata issue-runs:trigger_comment_id issue-wakeups:condition.type; do
 	reset_responses
 	name=${pair%%:*}; field=${pair#*:}
 	case $name in
 	 squad-list) expression='map(del(.id))' ;;
 	 agent-get) expression='del(.name)' ;;
 	 issue-get) expression='del(.metadata)' ;;
-	 issue-comments) expression='map(if .author_type=="agent" then del(.source_task_id) else . end)' ;;
 	 issue-runs) expression='map(if .kind=="comment" then del(.trigger_comment_id) else . end)' ;;
 	 issue-wakeups) expression='map(if .condition!=null then del(.condition.type) else . end)' ;;
 	esac
@@ -214,7 +213,17 @@ for pair in squad-list:id agent-get:name issue-get:metadata issue-comments:sourc
 	grep -qF "$(head -n 1 "$test_dir/version")" "$test_dir/err"
 done
 reset_responses
-echo 'PASS preflight: 6種類の必須・条件付きの欠落で、欄名・CLIのバージョンを出して終了1'
+echo 'PASS preflight: 5種類の必須・条件付きの欠落で、欄名・CLIのバージョンを出して終了1'
+
+# source_task_id は任意の欄なので、エージェントとシステムのコメントになくても止まらない。
+jq 'map(del(.source_task_id))' "$test_dir/responses/issue-comments.json" >"$test_dir/changed.json"
+jq -e 'map(.author_type) | index("agent") != null and index("system") != null' "$test_dir/changed.json" >/dev/null
+mv "$test_dir/changed.json" "$test_dir/responses/issue-comments.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ $(wc -l <"$test_dir/out") -eq 8 && ! -s $test_dir/err ]]
+grep -qxF 'squad-preflight: issue-comments の欄を確認しました。' "$test_dir/out"
+reset_responses
+echo 'PASS preflight: エージェントとシステムのコメントに source_task_id がなくても、終了 0 になる'
 
 echo 'multica fixture-upgrade' >"$test_dir/version"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
