@@ -141,6 +141,12 @@ ok .github/workflows/a.yml "jobs:\n  j:\n    steps:\n      - uses: actions/check
 ok .github/workflows/a.yml "      uses: actions/checkout@$sha # v4.1.1\n"
 ok .github/dependabot.yaml "      - uses: a/b@$sha # v0.0.1\n"
 deny .github/workflows/a.yml "      - uses: actions/checkout@$sha # v4\n" 1
+ok .github/workflows/a.yml '          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true\n'
+deny .github/workflows/a.yml '          # 認証情報を残す理由:\n          persist-credentials: true\n' 1
+deny .github/workflows/a.yml '          # 認証情報を残す理由: 確認用の例外\n          with:\n          persist-credentials: true\n' 1
+deny .github/workflows/a.yml '          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: false\n' 1
+deny .github/workflows/a.yml '          # 説明\n          persist-credentials: true\n' 1
+deny .github/workflows/release-assets.yml '          # 認証情報を残す理由: 確認用の例外\n          persist-credentials: true\n' 1
 deny .github/workflows/a.yml "      - uses: actions/checkout@$sha # v4.1.1 説明\n" 1
 deny .github/workflows/a.yml "      - uses: actions/checkout@$sha # 説明\n" 1
 deny .github/workflows/a.yml '      - uses: actions/checkout@v4 # v4.1.1\n' 1

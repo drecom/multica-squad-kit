@@ -77,6 +77,8 @@ MARKDOWNLINT_DIRECTIVE = re.compile(r'<!--\s*markdownlint-[a-z-]+(?:\s+[A-Za-z0-
 MANAGED_MARK = '# multica-squad-kit-managed'
 ACTIONS_PIN_PREFIX = re.compile(r'\s*(?:-\s+)?uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-fA-F]{40} ')
 ACTIONS_PIN_VERSION = re.compile(r'# v[0-9]+\.[0-9]+\.[0-9]+')
+CREDENTIALS_REASON = re.compile(r'# 認証情報を残す理由:\s*\S.*')
+CREDENTIALS_KEPT = re.compile(r'\s*persist-credentials:\s*true\s*')
 LICENSE_NOTICE = re.compile(r'(?:#|<!--)\s*(?:SPDX-License-Identifier:|Copyright)')
 
 TRIPLE_QUOTES = ('"""', "'''")
@@ -91,6 +93,7 @@ class Comment:
     source: str
     first: bool = False
     docstring: bool = False
+    following: str = ''
 
 
 class Unreadable(Exception):
@@ -126,6 +129,14 @@ def is_actions_pin_version(comment):
     return ACTIONS_PIN_VERSION.fullmatch(comment.text) is not None and ACTIONS_PIN_PREFIX.fullmatch(comment.source[:comment.column]) is not None
 
 
+def is_credentials_reason(comment):
+    path = PurePosixPath(comment.path)
+    if not comment.path.startswith('.github/workflows/') or path.suffix not in ('.yml', '.yaml') or path.name == 'release-assets.yml':
+        return False
+    return (comment.source.strip() == comment.text and CREDENTIALS_REASON.fullmatch(comment.text) is not None
+            and CREDENTIALS_KEPT.fullmatch(comment.following) is not None)
+
+
 def is_license_notice(comment):
     return LICENSE_NOTICE.match(comment.text) is not None
 
@@ -136,6 +147,7 @@ EXCEPTIONS = (
     ('ひな形の条件の行', is_template_condition),
     ('管理のマーク', is_managed_mark),
     ('Actions のピンのバージョン', is_actions_pin_version),
+    ('認証情報を残す理由', is_credentials_reason),
     ('ライセンスの表記', is_license_notice),
 )
 
@@ -213,7 +225,8 @@ def config_comments(path, kind, text):
     quote = None
     block_parent = None
     block_indent = None
-    for number, line in enumerate(text.split('\n'), 1):
+    lines = text.split('\n')
+    for number, line in enumerate(lines, 1):
         stripped = line.lstrip(' ')
         indent = len(line) - len(stripped)
         if block_parent is not None:
@@ -238,7 +251,8 @@ def config_comments(path, kind, text):
             stripped = line.lstrip()
             column = len(line) - len(stripped) if stripped.startswith('#') else None
         if column is not None:
-            found.append(Comment(path, number, column, line[column:], line, first=number == 1))
+            following = lines[number] if kind == 'yaml' and number < len(lines) else ''
+            found.append(Comment(path, number, column, line[column:], line, first=number == 1, following=following))
     return found
 
 
