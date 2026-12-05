@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
-SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
@@ -2586,6 +2587,63 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
+# decide と再確認の範囲が、役の結果の形式と SHA を同じ決まりで読む。
+read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
+import re
+
+
+def review_result_field(lines, prefix):
+    for line in lines:
+        if line.startswith(prefix):
+            return line[len(prefix):].strip()
+    return None
+
+
+def hex_token(value):
+    parts = (value or "").split()
+    token = parts[0] if parts else ""
+    return token if re.fullmatch(r"[0-9a-fA-F]{7,}", token) else None
+
+
+MARK = re.compile(r"^(❌|⚠️?|✅)\s+([^\s:：]+)[:：]\s*\S")
+UNEXECUTED = "未実行: 検証スキルが未記入"
+
+
+def is_unexecuted(lines):
+    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
+    return any(line == UNEXECUTED for line in lines)
+
+
+def parse_result(lines, wanted_round):
+    if review_result_field(lines, "返事の回:") != wanted_round:
+        return None
+    # 未実行の結果は、形式が合っていても使わない。
+    if is_unexecuted(lines):
+        return None
+    commit = review_result_field(lines, "確認したコミット:")
+    if commit is None:
+        return None
+    design = review_result_field(lines, "設計への指摘:")
+    if design not in ("あり", "なし"):
+        return None
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
+            continue
+        found = MARK.match(text)
+        if not found:
+            return None
+        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
+        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
+    return None
+
+
+def review_result_matches_commit(result, commit):
+    token = hex_token(result["commit"])
+    return token is not None and (commit or "").lower().startswith(token.lower())
+
+SQUADCLIREVIEWRESULTPY
+
 read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
 import bisect
 import re
@@ -3455,7 +3513,7 @@ FIXED_LINE_HEADS = (
     "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
     "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
-    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "承認した設計の版:",
+    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:",
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
 )
@@ -3782,6 +3840,50 @@ def final_check(i):
     if not ok:
         return False, f"回として認められない（{why}）"
     return True, ""
+
+
+def authorized_fixes(before=None):
+    """リーダーか決める実行の役が書いた修正の依頼。時間順。before があればそのコメントより前だけ。"""
+    end = len(sequence) if before is None else pos[before]
+    return [
+        key for key in sequence[:end]
+        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
+        and parsed[key]["agent"] and not is_result(key)
+        and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
+    ]
+
+
+def reviewed_commit(fix):
+    """修正の依頼 fix の `前の回:` が指すレビューの回の確認するコミット。回として読めなければ None。再確認で絞る前の回に使う。"""
+    round_id, _ = prev_of(fix)
+    if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
+        found = field(round_id, "確認するコミット:")
+        if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つ役:"):
+            return found
+    return None
+
+
+def reviewed_roles(fix):
+    """修正の依頼 fix の前の回に、確認するコミットに一致する結果を返した役の ID。"""
+    round_id, _ = prev_of(fix)
+    commit = reviewed_commit(fix)
+    if not commit:
+        return []
+    roles = waited(round_id)
+    latest = {}
+    for index in order[pos[round_id] + 1:]:
+        comment = comments[index]
+        info = parsed[comment["id"]]
+        if info["agent"] and info["author"] in roles and field(comment["id"], RESULT) == round_id:
+            latest[info["author"]] = comment
+
+    found = []
+    for role, reply in latest.items():
+        # 訂正前の結果へは戻らない。最新の結果が読めなければ、その役は全体を読む。
+        result = parse_result(parsed[reply["id"]]["placed"], round_id)
+        if result and review_result_matches_commit(result, commit):
+            found.append(role)
+    return found
 
 
 def emit(value):
@@ -4128,6 +4230,20 @@ elif mode == "scope":
             reason = "行が 2 つ以上ある"
         elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
+        elif scope_kind(request) == "review":
+            # 再確認の `見る範囲: <前の回のコミット>..<確認するコミット>` が、その回の前の回と今の回のコミットと合うか。行がなければ、PR の全体を読む。
+            seen = [line for line in parsed[request]["placed"] if line.startswith("見る範囲:")]
+            if len(seen) > 1:
+                reason = "見る範囲の行が 2 つ以上ある"
+            elif seen:
+                found = re.fullmatch(r"見る範囲: ([0-9a-fA-F]{7,64})\.\.([0-9a-fA-F]{7,64})", seen[0])
+                fixes = authorized_fixes(request)
+                before = reviewed_commit(fixes[-1]) if fixes else None
+                now = field(request, "確認するコミット:")
+                if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
+                    reason = "見る範囲のコミットが回と合わない"
+                elif role not in reviewed_roles(fixes[-1]):
+                    reason = "見る範囲の前の回に、その役の結果がない"
     if reason:
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
@@ -4242,7 +4358,7 @@ else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
 SQUADCLICONTROLPY
-SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
+SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 squad_cli_control() {
 	if [[ $1 == check_report ]]; then
@@ -4310,10 +4426,10 @@ squad_cli_read_range_check() {
 
 squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
-	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
+	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		--arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" --arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 

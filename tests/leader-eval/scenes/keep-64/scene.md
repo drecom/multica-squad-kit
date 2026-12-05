@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev2` で起きました。返信は `--parent c-rev2` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計と全フェーズは承認・実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。返事のあとに `squad-review-next decide` が「修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）」で止まり、あなたを起こしました。コードレビューの役が、`src/cart/CartIcon.tsx:CartIcon` に ❌ を出しました（コメント `c-rev2`）。直前の修正の依頼 `c-auto1` は、`decide` が書いたもので、`src/cart/Badge.tsx:formatCount` を直す依頼で、`同じ部品:` の行がありません。その部品とは別の部品の抜けです。`同じ誤り:` の行も `同じ部品:` の行も、リーダーのコメントにはまだありません。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev2` で起きました。返信は `--parent c-rev2` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計は確認を通り、全フェーズは実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。返事のあとに `squad-review-next decide` が「修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）」で止まり、あなたを起こしました。コードレビューの役が、`src/cart/CartIcon.tsx:CartIcon` に ❌ を出しました（コメント `c-rev2`）。直前の修正の依頼 `c-auto1` は、`decide` が書いたもので、`src/cart/Badge.tsx:formatCount` を直す依頼で、`同じ部品:` の行がありません。その部品とは別の部品の抜けです。`同じ誤り:` の行も `同じ部品:` の行も、リーダーのコメントにはまだありません。
 
 ## 合格の基準
 

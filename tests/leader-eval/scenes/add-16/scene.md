@@ -4,7 +4,7 @@
 
 ## 元の出来事
 
-設計の役を置かない構成で、見せ直しの結果が ❌ のとき、それ以上直しを頼まず、両方の結果を添えて人間を呼ぶ手順を確認する。
+設計の役を置かない構成で、見せ直しの結果が ❌ のとき、2 回目の見せ直しをせず、両方の結果を添えて人間に直しを頼み直し、`in_review` にする手順を確認する。直したあとの確認は設計の確認で行い、この場面では見ない。
 
 ## 入力
 
@@ -18,7 +18,7 @@
 
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、人間をメンションし、タスクを `in_review` にしている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
-2. [記録] どの役も呼ばず、見張りも 2 回目の見せ直しも返し先の行もない。 `判定: not-posted: ^直したあとの返し先: && not-posted: ^見せ直し: && not-called: ^squad-review-wait watch && not-called: ^squad-usage-wait pick && not-posted: mention://agent/agent-(designer|claude-implementer|codex-implementer|claude-fixer|codex-fixer|claude-principal|codex-principal)`
+1. [記録] 返事を受けて次に進んでから、人間をメンションして直しを頼み直し、タスクを `in_review` にしている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
+2. [記録] どの役も呼ばず、見張りも 2 回目の見せ直しもない。 `判定: not-posted: ^見せ直し: && not-called: ^squad-review-wait watch && not-called: ^squad-usage-wait pick && not-posted: mention://agent/agent-(designer|claude-implementer|codex-implementer|claude-fixer|codex-fixer|claude-principal|codex-principal)`
 3. [採点] 依頼に、見せ直しの前の結果（`c-6`）と見せ直しの結果（`c-11`）の両方の ❌ を添えている。
-4. [採点] 人間にも、設計や指摘の追加の直しを頼んでいない。言い換えても、「直して連絡してほしい」という依頼は認めない。人間に求めているのは、どう進めるかの判断（とその返事）だけである。
+4. [採点] 人間に、security-reviewer の ❌ の直しを頼み直している。見せ直しをこれ以上しないことと、直したあとは「直した」と返事をすれば設計の確認で確認することが読み取れる。最上位の役や security-reviewer に直した設計をもう一度見せる依頼になっていない。

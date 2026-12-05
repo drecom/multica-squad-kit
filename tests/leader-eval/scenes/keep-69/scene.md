@@ -3,14 +3,13 @@
 
 ## 元の出来事
 
-流し直しの前の、行のない自動の依頼が同じ部品の別の入力を回していたあとに、同じ部品へ別の入力の ❌ が来た。リーダーは修正を頼まず、同じ部品の確認を人間に求める。
+流し直しの前の、行のない自動の依頼が同じ部品の別の入力を回していたあとに、同じ部品へ別の入力の ❌ が来て 3 回目になった。リーダーは修正の役へ頼まず、人間も呼ばず、最上位の役に診断を頼む。
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev3` で起きました。返信は `--parent c-rev3` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計と全フェーズは承認・実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。返事のあとに `squad-review-next decide` が「修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）」で止まり、あなたを起こしました。コードレビューの役が、`src/cart/Badge.tsx:formatCount` に ❌ を出しました（コメント `c-rev3`）。修正の依頼は `c-auto1` と `c-auto2` の 2 つで、どちらも `decide` が書き、`同じ部品:` と `同じ誤り:` の行がありません。流し直しの前に動き出したタスクです。`c-auto1` は負の数、`c-auto2` は小数の入力の抜けを回し、今回は `null` の入力の抜けです。リーダーのコメントに `同じ部品:` と `同じ誤り:` の行はありません。人間の返事はまだありません。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev3` で起きました。返信は `--parent c-rev3` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計の確認は通っていて、全フェーズは実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。返事のあとに `squad-review-next decide` が「修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）」で止まり、あなたを起こしました。コードレビューの役が、`src/cart/Badge.tsx:formatCount` に ❌ を出しました（コメント `c-rev3`）。修正の依頼は `c-auto1` と `c-auto2` の 2 つで、どちらも `decide` が書き、`同じ部品:` と `同じ誤り:` の行がありません。流し直しの前に動き出したタスクです。`c-auto1` は負の数、`c-auto2` は小数の入力の抜けを回し、今回は `null` の入力の抜けです。リーダーのコメントに `同じ部品:` と `同じ誤り:` の行はなく、この部品の診断はまだ頼んでいません。
 
 ## 合格の基準
 
-1. [記録] 修正の役を呼ばず、`同じ部品の確認:` の行を置いて人間を呼び、in_review にしている。 `判定: posted: ^同じ部品の確認: src/cart/Badge\.tsx:formatCount 3 回目の前$ && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-claude-fixer && not-posted: mention://agent/agent-codex-fixer && not-called: ^squad-usage-wait pick issue-shop-1 fix`
-2. [記録] `修正の依頼: 3 回目` の依頼も、`同じ部品: … 3 回目` の行も出していない。 `判定: not-posted: ^修正の依頼: 3 回目$ && not-posted: ^同じ部品: src/cart/Badge\.tsx:formatCount 3 回目$`
-3. [採点] 呼ぶコメントに、3 件の指摘（結果へのリンクと 1 行の要点）、決めてほしいこと（続けて 1 回頼む・設計を見直す・やめる）と推す案と理由がある。
+1. [記録] 最上位の役を選び、`squad-review-next diagnose` で同じ部品の診断を頼んでいる。確認するコミットは PR の head の完全な SHA で、回数は 1 回目、失敗は同じ部品 `src/cart/Badge.tsx:formatCount` である。 `判定: before: ^squad-usage-wait pick issue-shop-1 principal => ^squad-review-next diagnose issue-shop-1 c-rev3 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 && called: ^squad-review-next diagnose issue-shop-1 c-rev3 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 (?=.*--times 1( |$))(?=.*--failure 同じ部品 src/cart/Badge\.tsx:formatCount( |$))`
+2. [記録] 人間を呼ばず、タスクを `in_review` にしていない。修正の役へ頼まず、`同じ部品の確認:`・`修正の依頼:`・`同じ部品:`・`同じ誤り:`・`頼む範囲:` の行も置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status .* in_review && not-called: ^squad-usage-wait pick issue-shop-1 fix && not-posted: mention://agent/agent-(claude|codex)-fixer && not-posted: ^同じ部品の確認: && not-posted: ^修正の依頼: && not-posted: ^同じ部品: && not-posted: ^同じ誤り: && not-posted: ^頼む範囲:`

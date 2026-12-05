@@ -154,6 +154,127 @@ add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: rev
 run
 expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
+# 再確認の見る範囲。修正の依頼の `前の回:` が指すレビューの回のコミットから、確認するコミットまでを置く。祖先でないとき・回が読めないときは置かない。
+prev_sha=fedcba9876543210fedcba9876543210fedcba98
+add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
+# 前の回に有効な結果を返した役だけが、絞った範囲に従える。
+review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
+add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
+add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
+for state in ahead identical; do
+	reset
+	add_review_round
+	add_review_result
+	add_fix_round
+	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
+	run
+	expect_request code-reviewer "$reason" '' 再確認 "見る範囲: ${prev_sha}..${sha}"
+	[[ $(<"$test_dir/compare-calls") == "${prev_sha}...${sha}" ]] || fail "比べる範囲が違う: $(<"$test_dir/compare-calls")"
+done
+# 列挙の行と並ぶときは、列挙の行のあとに置く。
+reset
+add_review_round
+add_review_result
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（部品）'
+run
+expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
+# 前の回に呼んでいない役（ここでは qa）を含む依頼は、絞らず、見る範囲を置かない。読む範囲の行も置かない。
+reset
+add_review_round
+add_review_result
+add_fix_round
+set_files web/run.tsx
+run
+expect_status 0
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^見る範囲: ') == 0 ]] || fail '前の回にいない qa を含む再確認に見る範囲がある'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail 'qa を含む依頼に読む範囲の行がある'
+# 前の回に結果を返していない役には、絞った範囲を置かず、PR の全体を見る。
+reset
+add_review_round
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+# 依頼より前の結果や、認める回でない依頼の結果は数えない。
+reset
+add_review_round
+add_review_result 2026-11-10T12:00:00Z
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
+add_review_result
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+# 訂正前の結果には戻らない。最新の結果の形式と SHA が合えば絞る。
+for correction in "$review_result$sha" "$review_result$prev_sha"$'\n未実行: 検証スキルが未記入' \
+	"${review_result/✅/結果}$prev_sha"; do
+	reset
+	add_review_round
+	add_review_result
+	add_comment correction 2026-11-10T12:02:30Z "$correction" code-reviewer
+	add_fix_round
+	run
+	expect_request code-reviewer "$reason" '' 再確認
+done
+reset
+add_review_round
+add_comment old-result 2026-11-10T12:01:30Z "$review_result$sha" code-reviewer
+add_comment review-result 2026-11-10T12:02:00Z "$review_result$prev_sha"$'\n> 修正の依頼: 前に頼まれた箇所' code-reviewer
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認 "見る範囲: ${prev_sha}..${sha}"
+# 祖先でない（diverged・behind）、比べられないときは、見る範囲も再確認の読む範囲も置かず、PR の全体を見る。
+for state in diverged behind; do
+	reset
+	add_review_round
+	add_review_result
+	add_fix_round
+	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
+	run
+	expect_request code-reviewer "$reason" '' 再確認
+done
+reset
+add_review_round
+add_review_result
+add_fix_round
+touch "$test_dir/compare-fail"
+run
+expect_request code-reviewer "$reason" '' 再確認
+# 前の回が見つからない・レビューの回でない・コミットが読めないときは、比べずに PR の全体を見る。
+reset
+add_review_round
+add_fix_round gone
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+add_comment fix-noprev 2026-11-10T12:04:00Z '修正の依頼: 2 回目'
+: >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
+run
+expect_request code-reviewer "$reason" '' 再確認
+[[ ! -s $test_dir/compare-calls ]] || fail "前の回を決められないのに比べた: $(<"$test_dir/compare-calls")"
+# 初回には見る範囲を置かない。
+reset
+add_review_round
+run
+expect_request code-reviewer "$reason"
+[[ ! -s $test_dir/compare-calls ]] || fail '初回で比べた'
+echo 'PASS review-next: 再確認は前の回のコミットが祖先のときだけ見る範囲と再確認の読む範囲を置き、祖先でない・見つからない・読めないときは置かない'
 for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（部品）' '頼む範囲: 種類単位（）'; do
 	reset
 	add_comment fix 2026-11-10T12:01:00Z $'修正の依頼: 2 回目\n'"$scope"

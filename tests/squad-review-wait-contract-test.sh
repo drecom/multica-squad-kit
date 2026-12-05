@@ -15,7 +15,8 @@ jq --slurpfile member "$test_dir/member.json" '. + $member' "$test_dir/comments.
 cp "$test_dir/mixed.json" "$test_dir/comments.json"
 fixture issue-runs direct | jq --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" \
 	'.agent_id = $a | .created_at = $time | .status = "failed" | .error = null | .delivered_comment_ids = []' | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+# 直接開始の実行は依頼に結び付かないので数えず、待ちになる。
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS contract: 人間のコメント・直接開始の実行の正常な省略と null の error を受け入れる'
 
 reset_calls
@@ -23,7 +24,7 @@ round_comments
 jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
 jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/no-source.json"
 cp "$test_dir/no-source.json" "$test_dir/comments.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS contract: エージェントのコメントに source_task_id がなくても、status が欄のあるときと同じ結果を返す'
 
 cp "$test_dir/agents.json" "$test_dir/agents.base.json"

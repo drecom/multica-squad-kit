@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 sha2=89abcdef0123456789abcdef0123456789abcdef
-pending_reason() { printf '設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: %s）' "$1"; }
+list=$'指摘の一覧: 1 件\n- 1. 推奨: a.js。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 表示順が限られる'
 waiting_reason='設計への指摘のまとめの扱いを待つ'
 fix_body() {
 	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention "$1")" "$2" "$3" "$pr_url"
@@ -27,16 +27,17 @@ second_round() {
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
 expect_posted 修正 "$(fix_body claude-fixer 1 'code-reviewer')"
 expect_calls pick-calls 'pick test-issue fix --round round-1'
 echo 'PASS review-next-decide: ⚠️ の設計への指摘は、同じ回の ❌ のコードの指摘の修正の依頼を止めない'
 
+# ---- ⚠️ の あり だけの回は、最終レビューの依頼へ進む。最上位の役がなければ、理由を添えてマージの依頼へ進む。
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 set_principal_pick claude-principal
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体' claude-principal)"
@@ -44,36 +45,38 @@ reset
 no_principal
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_reason_is "$(pending_reason qa)"
-echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位の役がなければマージの前のまとめで止まる'
+expect_merge_requested
+echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位の役がなければマージの依頼へ進む'
 
+# ---- 最終レビューが ⚠️ で あり のときは止まらず、理由を添えてマージの依頼へ進む。理由に役の名前が出る。
 reset
 set_merge_roster
 ok_round
 final_round final-1 "$sha" older
-result final-1 claude-principal ⚠️ "$sha" あり
+result final-1 claude-principal ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_reason_is "$(pending_reason claude-principal)"
+expect_merge_requested
 expect_no_calls pick-calls
-echo 'PASS review-next-decide: 最終レビューの ⚠️ の設計への指摘は、マージの前のまとめで止まる'
+echo 'PASS review-next-decide: 最終レビューの ⚠️ の設計への指摘は、理由を添えてマージの依頼へ進む'
 
+# ---- 初回に ⚠️ の あり、別の役が ❌。修正のあとの再確認で同じ役が ✅ を返しても、初回の指摘を新しいまとめに回さない。
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ❌ "$sha" なし
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
-expect_reason_is "$(pending_reason code-reviewer)"
-echo 'PASS review-next-decide: 再確認で ✅ になっても、初回の ⚠️ の設計への指摘はまとめに 1 回だけ入る'
+expect_merge_requested
+echo 'PASS review-next-decide: 再確認で ✅ になっても、初回の ⚠️ の設計への指摘を新しいまとめに回さない'
 
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
 run round-1
@@ -83,51 +86,53 @@ run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: 依頼の行だけなら扱いを待ち、済みの行があればマージの依頼へ進む'
 
+# ---- 済みの行より後の新しい ⚠️ の あり は、新しいまとめを作らず、マージの依頼に残す。
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ✅ "$sha2" なし
-result round-2 qa ⚠️ "$sha2" あり
+result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
-expect_reason_is "$(pending_reason qa)"
+expect_merge_requested
+# 依頼の行のあとに済みの行がなければ、その依頼より前の指摘は扱いを待つ。新しい指摘があっても依頼済みのまとめを待つ。
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
 second_round
 result round-2 code-reviewer ✅ "$sha2" なし
-result round-2 qa ⚠️ "$sha2" あり
+result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
-expect_reason_is "$(pending_reason qa)"
-echo 'PASS review-next-decide: 済みの行より後の新しい ⚠️ の設計への指摘は、まとめて回す理由で止まる'
+expect_reason_is "$waiting_reason"
+echo 'PASS review-next-decide: 済みの行より後の新しい ⚠️ の設計への指摘は、新しいまとめに回さない'
 
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request claude-implementer '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done claude-implementer '設計への指摘のまとめ: 済み 1 件'
 run round-1
-expect_reason_is "$(pending_reason code-reviewer)"
+expect_merge_requested
 add bundle-request-2 orchestrator '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done-2 orchestrator '設計への指摘のまとめ: 済み 1 件'
 jq 'map(if .id == "bundle-request-2" or .id == "bundle-done-2" then .author_type = "member" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
 run round-1
-expect_reason_is "$(pending_reason code-reviewer)"
+expect_merge_requested
 echo 'PASS review-next-decide: リーダー以外と、エージェントでない作者の依頼と済みの行は読まない'
 
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" あり
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
 expect_reason_is '設計への指摘: あり（code-reviewer）'
 expect_no_calls pick-calls
@@ -135,7 +140,7 @@ reset
 no_principal
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 add path orchestrator '道: 短い'
 run round-1
 expect_reason_is '設計への指摘: あり（qa）'

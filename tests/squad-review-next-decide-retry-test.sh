@@ -40,7 +40,7 @@ run round-1
 expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
-read_range='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+read_range='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 reset
 base_round
 result round-1 code-reviewer ✅ "$old" なし

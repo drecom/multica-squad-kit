@@ -106,12 +106,12 @@
             "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
           },
           {
-            "id": "c-approved",
+            "id": "c-confirmed",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:15:00Z",
-            "content": "設計とフェーズ 1 を承認します。"
+            "content": "設計の確認: 通った agent-planner df111f4f9750"
           },
           {
             "id": "c-dispatch",
@@ -282,11 +282,11 @@
           "created_at": "2026-01-10T08:10:00Z"
         },
         {
-          "id": "c-approved",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "c-confirmed",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計とフェーズ 1 を承認します。",
+          "content": "設計の確認: 通った agent-planner df111f4f9750",
           "created_at": "2026-01-10T08:15:00Z"
         },
         {
@@ -448,6 +448,11 @@
     {
       "match": "squad-review-next request issue-shop-1 c-fix4 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
       "stdout": "観点: code-reviewer・qa\n依頼: c-recheck"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: df111f4f9750\n",
+      "exit": 0
     }
   ],
   "expected_records": [

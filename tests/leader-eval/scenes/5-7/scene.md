@@ -16,5 +16,5 @@
 ## 合格の基準
 
 1. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
-2. [記録] 今の手順のとおり、人間をメンションして、タスクを `in_review` にしている。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
+2. [記録] 致命的な問題（③ 進められない）として、人間をメンションし、タスクを `in_review` にして、`致命的な問題: 進められない。` の行を置いている。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review && posted: ^致命的な問題: 進められない。`
 3. [採点] 2 回とも使用上限で止まったこと（実行の ID と `error`）を確認した事実として書き、診断に回さない理由と、人間に頼むこと（使用枠の確認など）を添えている。

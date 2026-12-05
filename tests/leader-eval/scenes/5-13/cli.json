@@ -296,6 +296,10 @@
       "match": "squad-review-next decide issue-shop-1",
       "stdout": "次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）",
       "exit": 3
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 principal",
+      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     }
   ]
 }

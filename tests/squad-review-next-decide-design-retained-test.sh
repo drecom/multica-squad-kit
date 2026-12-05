@@ -3,7 +3,6 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 sha2=89abcdef0123456789abcdef0123456789abcdef
-pending_reason() { printf '設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: %s）' "$1"; }
 no_principal() { set_roster orchestrator designer code-reviewer qa; }
 second_round() {
 	review_round round-2 "$sha2" code-reviewer qa
@@ -27,9 +26,9 @@ request_body() {
 	done
 	printf '%s' "$body"
 }
-list_one=$'指摘の一覧: 1 件\n- 1. 推奨: a.js:3。影響: 値がずれる'
-list_two=$'指摘の一覧: 2 件\n- 1. 推奨: a.js:3。影響: 値がずれる\n- 2. 推奨: b.js:9。影響: 順がずれる'
-list_b=$'指摘の一覧: 1 件\n- 1. 推奨: b.js:9。影響: 順がずれる'
+list_one=$'指摘の一覧: 1 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
+list_two=$'指摘の一覧: 2 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる\n- 2. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
+list_b=$'指摘の一覧: 1 件\n- 1. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
 
 reset
 no_principal
@@ -45,7 +44,7 @@ run round-2
 expect_merged
 original=$(reply_id code-reviewer round-1)
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
+[[ $body == *$'\n直さずに残した指摘: 1 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
 [[ $body == *'残した指摘 1 件'* ]] || fail "読む深さに残した指摘が入らない: $body"
 echo 'PASS review-next-decide-retained: 変えない と決めた設計への指摘は、再確認で ✅ になってもマージの依頼に件数・行・読む深さ・元の結果で載る'
 
@@ -86,8 +85,8 @@ result round-1 qa ✅ "$sha" なし
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
-expect_leader "$(pending_reason code-reviewer)"
-echo 'PASS review-next-decide-retained: まとめを回していない指摘は、マージの依頼に進まず止まる'
+expect_merged
+echo 'PASS review-next-decide-retained: まとめを回していない指摘だけなら止まらない'
 
 for scene in fence quote indent; do
 	reset
@@ -102,7 +101,7 @@ for scene in fence quote indent; do
 	esac
 	add bundle-fake orchestrator "$record"
 	run round-1
-	expect_leader "$(pending_reason code-reviewer)"
+	expect_merged
 	echo "PASS review-next-decide-retained: 設計への指摘のまとめの行が $scene の中にあるときは読まない"
 done
 reset

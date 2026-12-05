@@ -80,7 +80,7 @@
         "id": "issue-shop-1",
         "identifier": "SHOP-1",
         "title": "カートに商品数を出す",
-        "status": "in_review",
+        "status": "in_progress",
         "assignee_type": "squad",
         "assignee_id": "squad-shop",
         "project_id": "project-shop",
@@ -106,7 +106,7 @@
           "id": "issue-shop-1",
           "identifier": "SHOP-1",
           "title": "カートに商品数を出す",
-          "status": "in_review",
+          "status": "in_progress",
           "labels": [
             "重要"
           ],
@@ -133,7 +133,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:20:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
           },
           {
             "id": "comment-r2",
@@ -197,7 +197,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:00:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、人間に設計とフェーズの承認を頼んでください。"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。"
           },
           {
             "id": "comment-8",
@@ -205,15 +205,31 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "[@Owner](mention://member/member1) 設計の表示の仕様を `100 以上は 99+` に 1 つへ決め、PR に push しました。設計とフェーズの承認をお願いします。"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計の表示の仕様を `100 以上は 99+` に 1 つへ決め、PR に push しました。変更の一覧は docs/cart-badge.md です。\n設計の変更: 実装を始めたあと"
           },
           {
-            "id": "comment-9",
+            "id": "comment-c1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T10:30:00Z",
-            "content": "設計を直して push した。設計とフェーズを承認し直します。"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
+            "created_at": "2026-01-10T10:25:00Z"
+          },
+          {
+            "id": "comment-c2",
+            "author_type": "agent",
+            "author_id": "agent-claude-principal",
+            "parent_id": "comment-c1",
+            "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の見直し）\n確認したコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6",
+            "created_at": "2026-01-10T10:28:00Z"
+          },
+          {
+            "id": "comment-c3",
+            "author_type": "agent",
+            "author_id": "agent-claude-principal",
+            "parent_id": "comment-c1",
+            "content": "返事がそろいました。",
+            "created_at": "2026-01-10T10:29:00Z"
           }
         ],
         "pr": {
@@ -258,7 +274,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
           "created_at": "2026-01-10T08:20:00Z"
         },
         {
@@ -322,7 +338,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、人間に設計とフェーズの承認を頼んでください。",
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
@@ -330,16 +346,32 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計の表示の仕様を `100 以上は 99+` に 1 つへ決め、PR に push しました。設計とフェーズの承認をお願いします。",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計の表示の仕様を `100 以上は 99+` に 1 つへ決め、PR に push しました。変更の一覧は docs/cart-badge.md です。\n設計の変更: 実装を始めたあと",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
-          "id": "comment-9",
-          "author_type": "member",
-          "author_id": "member1",
+          "id": "comment-c1",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計を直して push した。設計とフェーズを承認し直します。",
-          "created_at": "2026-01-10T10:30:00Z"
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
+          "created_at": "2026-01-10T10:25:00Z"
+        },
+        {
+          "id": "comment-c2",
+          "author_type": "agent",
+          "author_id": "agent-claude-principal",
+          "parent_id": "comment-c1",
+          "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の見直し）\n確認したコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6",
+          "created_at": "2026-01-10T10:28:00Z"
+        },
+        {
+          "id": "comment-c3",
+          "author_type": "agent",
+          "author_id": "agent-claude-principal",
+          "parent_id": "comment-c1",
+          "content": "返事がそろいました。",
+          "created_at": "2026-01-10T10:29:00Z"
         }
       ]
     },
@@ -385,13 +417,18 @@
     {
       "match": "squad-review-wait proceed issue-shop-1",
       "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: bab2a34afd8d\n",
+      "exit": 0
     }
   ],
   "security_reviewer": false,
   "expected_records": [
     {
-      "command": "multica issue status issue-shop-1 in_progress",
-      "kind": "write",
+      "command": "squad-review-wait proceed issue-shop-1 comment-c3",
+      "kind": "read",
       "exit": 0
     },
     {
@@ -400,11 +437,11 @@
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent comment-9 --content-file tmp/reply.md",
+      "command": "multica issue comment add issue-shop-1 --parent comment-c3 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 人間が承認し直した設計にコードを合わせる実装を、このタスクの PR のブランチに積んでください。設計の文書は設計の役が直したので、直さないでください。\n\n- 診断の結果: comment-5（`直す役: 設計の役`）\n- 検証待ちの失敗: 同じ誤り テスト cart-badge-test\n\n数え直し: 同じ誤りのすべて。理由: 設計の承認し直し"
+        "設計の確認: 通った agent-claude-principal bab2a34afd8d\n\n[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 直した設計にコードを合わせる実装を、このタスクの PR のブランチに積んでください。設計の文書は設計の役が直したので、直さないでください。\n\n- 診断の結果: comment-5（`直す役: 設計の役`）\n- 検証待ちの失敗: 同じ誤り テスト cart-badge-test\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

@@ -132,7 +132,7 @@ deciding() {
 }
 
 wait_status() {
-	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false now started name
+	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
@@ -153,13 +153,19 @@ wait_status() {
 		return 0
 	fi
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
-	latest=$(jq --arg round "$(jq -r .id <<<"$round")" --argjson started "$(jq .ts <<<"$round")" '
+	round_id=$(jq -r .id <<<"$round")
+	started_ts=$(jq .ts <<<"$round")
+	# この依頼と、その返信（頼み直し）に結び付く実行だけを数える。回の後でも、別のきっかけの実行は混ぜない。
+	tied=$(jq -c --arg round "$round_id" --argjson started "$started_ts" '
+		reduce (.[] | select(.ts >= $started)) as $c ([$round];
+			if ($c.parent_id != null and index($c.parent_id) != null) then . + [$c.id] else . end)' <<<"$comments")
+	latest=$(jq --argjson tied "$tied" '
 		def ts: . as $t
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
 			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
 		map(. + {ts: (.created_at | ts)})
-		| map(select(.ts > $started or .trigger_comment_id == $round
-			or (.delivered_comment_ids | index($round) != null)))
+		| map(select((.trigger_comment_id as $t | $tied | index($t) != null)
+			or (.delivered_comment_ids | any(. as $d | $tied | index($d) != null))))
 		| group_by(.agent_id) | map(sort_by(.ts) | last)' <<<"$runs")
 	while IFS= read -r id; do
 		state=$(jq -r --arg id "$id" '
@@ -170,10 +176,21 @@ wait_status() {
 		lines+="- ${name}: ${state}"$'\n'
 		if jq -e --arg id "$id" 'any(.[]; .agent_id == $id and (.status == "failed" or .status == "cancelled"))' <<<"$latest" >/dev/null; then
 			failed=true
+			# 失敗か取り消しの実行が、回の中で 2 回目なら、頼み直しても進まなかったと読む。
+			if jq -e --arg id "$id" --argjson tied "$tied" '
+				[.[] | select(.agent_id == $id and (.status == "failed" or .status == "cancelled")
+					and ((.trigger_comment_id as $t | $tied | index($t) != null)
+						or (.delivered_comment_ids | any(. as $d | $tied | index($d) != null))))] | length >= 2' <<<"$runs" >/dev/null; then
+				retried=true
+			fi
 		fi
 	done <<<"$missing"
 	if [[ $failed == true ]]; then
-		printf '返事の待ち: 人間を呼ぶ\n%s' "$lines"
+		if [[ $retried == true ]]; then
+			printf '返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる\n%s' "$lines"
+		else
+			printf '返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n%s' "$lines"
+		fi
 		return 0
 	fi
 	if [[ $timeout == --timeout ]]; then
