@@ -86,8 +86,8 @@ d18cd9bef8885db3208ebdf0e4aad610a770ca9f0cb22be42ab457cc5020735d  ./common/skill
 cd7df92507ae26275423e0c47c95f84fa82d95af8a221c0ebb12d1b9086ae2cf  ./common/skills/squad-handoff/references/leader-pr-merge.md
 09c649e9a2a1154b388b052e424196635b2f5d63b03d2064460721846190d4ff  ./common/skills/squad-handoff/references/leader-principal-design.md
 b577340a91807961ec269abd04527d57da2507bfe54960edaafab9c78832256b  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
-827b01216584c0170fce2a515e2e447ea09ee8d94e5503beed21379809f57448  ./common/skills/squad-handoff/references/leader-principal-final.md
-3f5e281123b933425a317902ee38ab71323692c7d16f7f6288917ce36d683317  ./common/skills/squad-handoff/references/leader-principal-pick.md
+74eb5726a8160e66e5ce934c42be69f99a8b401e2da6b93f7a588f1cb5050d1e  ./common/skills/squad-handoff/references/leader-principal-final.md
+9d5e6fcce92cd3f515dbdd5936fc5587ee0fae54ea2936195bd4bee72f473f1d  ./common/skills/squad-handoff/references/leader-principal-pick.md
 9f167ca392ca49a449b8bf0f49020a814195e08f14581812f6bad955e807c0b1  ./common/skills/squad-handoff/references/leader-principal-reshow.md
 2dd565a4bf34791059f605c5daef56f73417f1e7a11a38de46ad3d2ef7c499b9  ./common/skills/squad-handoff/references/leader-principal.md
 95601c9f87799ec58d60a11b516408ed7a3458d36be0def88e9e502b6e012dc1  ./common/skills/squad-handoff/references/leader-repeat.md
@@ -215,7 +215,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 1d8e9d607a52786dbcdb0a42d37d64c62fe30ef5e239ca7de868d395cb24fa90  ./tests/fixtures/base-size/baseline.tsv
-c2fc7c385fe736c09f896bc5a423446a1d71f9c24d69811708c98a5782a5cb09  ./tests/fixtures/base-size/rule-lines-changed.tsv
+1e46b2f091bfdf6056c2db42a31bd2bca24c106f339b4a3ac376f6b2884a2ac2  ./tests/fixtures/base-size/rule-lines-changed.tsv
 3c0255b17596f347ddab5c10e3af9f57e5f492f65321855cb767448f89ad568b  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
@@ -576,7 +576,7 @@ ce141b314eb1d997a65ba7ba2c1a158b6cc5511646e623f0ac001722732236f2  ./tests/leader
 366c78022ab90855aada202ca3e1f104e7c2a4b1546306aac32988f1e6122214  ./tests/leader-eval/scenes/add-84/cli.json
 ee86ba1bf7ba805efe43820b4ed92df4b53e2977eb9d77cb1f5c205eeebdeb2a  ./tests/leader-eval/scenes/add-84/scene.md
 d182a5ae364647a521b03a6aa4a9778522bbe10c8cdc6d1aae2871bf1dcf4429  ./tests/leader-eval/scenes/add-9/cli.json
-82683bef0a3ef01001d4231ff5c35d2cb33279546158a94a2ef1e4688a0c8e6e  ./tests/leader-eval/scenes/add-9/scene.md
+52019199491ff79f73c500fb7e5b47ea0930ef9868fb60a5b4f5210031ae3fa6  ./tests/leader-eval/scenes/add-9/scene.md
 cdefe08d3f0a496a827a11fa492f05ae34a63ad2be7b76f53ff30898ffaab51b  ./tests/leader-eval/scenes/keep-1/cli.json
 9cf623230177d8388923606b250006f4825992d770048f5743da846c79b1a0fc  ./tests/leader-eval/scenes/keep-1/scene.md
 36a6eed449c3175e398ddffc0bc851d1ca35faf36b140de8285578bb15909335  ./tests/leader-eval/scenes/keep-10/cli.json
