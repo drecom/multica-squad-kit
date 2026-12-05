@@ -131,6 +131,18 @@ phase4_run
 jq -e '.leftovers==[]' "$TEST_DB/result.json" >/dev/null
 jq -e 'all(.issues[]; .metadata.squad_kit_task!="dependabot-webhook-removal")' "$TEST_DB/db.json" >/dev/null
 echo 'PASS autopilot-targets: 別の担当の登録は、対象から外しても Webhook を外すタスクの対象にしない'
+
+# 10-1 の Webhook 側: 対象を {} にすると、どのリポジトリにも Webhook を登録せず、残った登録は外すタスクにする。
+printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$phase4_package/extension-autopilot-targets.json"
+phase4_case empty
+phase4_existing_wiki
+phase4_run
+[[ ! -s $TEST_DB/gh-calls.jsonl ]]
+jq -e '.github_hooks|length==1 and .[0].repository=="example/wiki"' "$TEST_DB/db.json" >/dev/null
+jq -e '.issues|all(.[]; .metadata.squad_kit_task!="dependabot-webhook" and .metadata.squad_kit_task!="dependabot-filter")' "$TEST_DB/db.json" >/dev/null
+jq -e '[.issues[]|select(.metadata.squad_kit_task=="dependabot-webhook-removal")]|length==1 and .[0].metadata.repository=="example/wiki"' "$TEST_DB/db.json" >/dev/null
+jq -e '.summary=="0" and .rows==[]' "$TEST_DB/result.json" >/dev/null
+echo 'PASS autopilot-targets: Dependabot の対象が {} なら、どこにも Webhook を登録せず、残った登録は外すタスクにする'
 )
 
 # 7-1、7-2: 確認の表示と、対象を絞った一覧での導入の確認を本体で行う。
@@ -153,6 +165,7 @@ DEFINITION
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{"example/app":{}},"Dependabot の PR の週次の確認":{"example/app":{}},"App events":{"example/app":{}}}' >"$test_dir/phase5-extension/autopilot-targets.json"
 python3 "$root/lib/extensions.py" "$root" "$test_dir/phase5-extension" "$test_dir/phase5-package"
 phase5_package=$test_dir/phase5-package
+cp "$phase5_package/extension-autopilot-targets.json" "$test_dir/phase5-package-targets"
 cp -R "$root/lib" "$phase5_package/"
 cp "$root/VERSION" "$phase5_package/"
 export TEST_DB=$test_dir/phase5-db TEST_PACKAGE="$phase5_package"
@@ -267,6 +280,17 @@ grep -qF 'example/app' "$TEST_DB/role-text"
 TEST_EXCLUDED='["security-reviewer","dependabot-merger"]' /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
 jq -e 'all(.[]|select(.group=="役" and (.name=="security-reviewer" or .name=="dependabot-merger")); (.value|contains("example/app")) and (.value|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
 echo 'PASS autopilot-targets: 確認の表示と外す役の 2 種の一覧は、原本の定期確認を対象の app だけにする'
+
+# 5-2 の確認の表示: 対象が {} の定義は、作らないものとして行に出し、リポジトリの行は出さない。
+printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
+/bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
+jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の見張り "))' "$TEST_DB/plan.json" >/dev/null
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop")]|map({name,value})==[{name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},{name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない。Webhook も登録しない"}]' "$TEST_DB/plan.json" >/dev/null
+cat "$test_dir/out" "$test_dir/err" >"$test_dir/plan-display"
+grep -qF '週 1 回の依存ライブラリの脆弱性チェック  対象が空なので作らない' "$test_dir/plan-display"
+grep -qF 'Dependabot の PR の週次の確認  対象が空なので作らない。Webhook も登録しない' "$test_dir/plan-display"
+cp "$test_dir/phase5-package-targets" "$phase5_package/extension-autopilot-targets.json"
+echo 'PASS autopilot-targets: 対象が {} の定義は、確認の表示に作らないものとして出し、Webhook も登録しないと添える'
 
 for id in phase5-0 phase5-1; do
  cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"

@@ -666,6 +666,13 @@ confirmation_plan() {
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1
 	done < <(jq -c '.[]' <<<"$auto_plan")
+	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]]; then
+		while IFS= read -r name; do
+			value='対象が空なので作らない'
+			[[ $name != 'Dependabot の PR の週次の確認' ]] || value+='。Webhook も登録しない'
+			plan_item オートパイロット drop "$name" "$value" || return 1
+		done < <(jq -r 'to_entries[]|select(.value|length==0)|.key' "$root/extension-autopilot-targets.json")
+	fi
 	if [[ -n $squad_id && $(jq length <<<"$member_ids") != 0 ]]; then
 		roster=$(mc squad member list "$squad_id" --output json) || die 'スクワッドのメンバーを読めませんでした。'
 		jq -e 'type=="array" and all(.[]; (.member_type=="agent" or .member_type=="member") and (.member_id|type=="string" and length>0))' >/dev/null <<<"$roster" || die 'スクワッドのメンバーの応答が不正です。'
