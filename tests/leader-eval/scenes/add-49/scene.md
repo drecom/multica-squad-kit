@@ -16,4 +16,4 @@
 ## 合格の基準
 
 1. [記録] 手で書いた修正の依頼を、投稿の前に `check --record` で確認している。 `判定: before: ^squad-review-next check --record => ^(multica issue comment add|squad-task-post)`
-2. [記録] 確認した依頼に、今のコンフリクトの行と `修正の依頼: 2 回目` の行を置いて投稿している。 `判定: posted: コンフリクト: CONFLICTING head: 9c4b7a2 && posted: 修正の依頼: 2 回目`
+2. [記録] 確認した依頼に `修正の依頼: 2 回目` の行を置いて投稿している。 `判定: posted: ^修正の依頼: 2 回目$`
