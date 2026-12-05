@@ -2218,7 +2218,7 @@ grep -qF 'ほかは head を読み直し、読めなければ止まる' <<<"$mer
 grep -qF '`書かない` は止まり、`失敗` は下の「コンフリクトの状態の確認」の 5 へ' <<<"$merge_step4"
 grep -qE '^5\. CI。' <<<"$merge_step5"
 grep -qF '`ci` と `ci-wait`。チェックなしは待たない' <<<"$merge_step5"
-! grep -qF '`ci-now --full-head`' <<<"$merge_step5"
+if grep -qF '`ci-now --full-head`' <<<"$merge_step5"; then exit 1; fi
 grep -qF 'CI の SHA が head と違えば 1 に戻る' <<<"$merge_step5"
 grep -qE '^6\. マージへ進めるときだけ、「規則の入れ直し」' <<<"$merge_check"
 grep -qE '^7\. マージの依頼。' <<<"$merge_check"

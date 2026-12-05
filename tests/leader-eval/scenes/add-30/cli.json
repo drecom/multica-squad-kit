@@ -125,11 +125,27 @@
           },
           {
             "id": "c-3",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
+            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3a",
             "author_type": "agent",
             "author_id": "agent-code-reviewer",
-            "created_at": "2026-01-10T10:00:00Z",
-            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。"
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3b",
+            "author_type": "agent",
+            "author_id": "agent-qa",
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
           },
           {
             "id": "c-4",
@@ -198,9 +214,25 @@
         {
           "id": "c-3",
           "author_type": "agent",
-          "author_id": "agent-code-reviewer",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。",
+          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3a",
+          "author_type": "agent",
+          "author_id": "agent-code-reviewer",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3b",
+          "author_type": "agent",
+          "author_id": "agent-qa",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {

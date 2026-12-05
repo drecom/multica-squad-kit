@@ -141,11 +141,27 @@
           },
           {
             "id": "c-3",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
+            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3a",
             "author_type": "agent",
             "author_id": "agent-code-reviewer",
-            "created_at": "2026-01-10T10:00:00Z",
-            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。"
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3b",
+            "author_type": "agent",
+            "author_id": "agent-qa",
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
           },
           {
             "id": "c-4",
@@ -193,7 +209,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:40:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の変更をお願いします。設計の表示の仕様を直してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、人間に設計とフェーズの承認を頼んでください。"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の変更をお願いします。設計の表示の仕様を直してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n直したあとの返し先: スクワッド\n設計の変更: 実装を始めたあと"
           },
           {
             "id": "c-7c",
@@ -201,37 +217,29 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T10:50:00Z",
-            "content": "[@Owner](mention://member/member1) 設計を直して push しました。設計とフェーズの承認をお願いします。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 5f6e7d8c9b0a"
-          },
-          {
-            "id": "c-8",
-            "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T11:00:00Z",
-            "content": "設計を直して push した。"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 0123456789ab"
           },
           {
             "id": "c-9",
-            "parent_id": "c-8",
+            "parent_id": null,
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:10:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-5）"
+            "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）"
           },
           {
             "id": "c-10",
             "parent_id": "c-9",
             "author_type": "agent",
-            "author_id": "agent-claude-principal",
+            "author_id": "agent-planner",
             "created_at": "2026-01-10T11:20:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の確認）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654"
+            "content": "/note\n✅ shop-planner-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654"
           },
           {
             "id": "c-11",
             "parent_id": "c-9",
             "author_type": "agent",
-            "author_id": "agent-claude-principal",
+            "author_id": "agent-planner",
             "created_at": "2026-01-10T11:21:00Z",
             "content": "[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。"
           }
@@ -294,9 +302,25 @@
         {
           "id": "c-3",
           "author_type": "agent",
-          "author_id": "agent-code-reviewer",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。",
+          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3a",
+          "author_type": "agent",
+          "author_id": "agent-code-reviewer",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3b",
+          "author_type": "agent",
+          "author_id": "agent-qa",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
@@ -345,7 +369,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "created_at": "2026-01-10T10:40:00Z",
-          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の変更をお願いします。設計の表示の仕様を直してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、人間に設計とフェーズの承認を頼んでください。"
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の変更をお願いします。設計の表示の仕様を直してください。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n直したあとの返し先: スクワッド\n設計の変更: 実装を始めたあと"
         },
         {
           "id": "c-7c",
@@ -353,36 +377,28 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "created_at": "2026-01-10T10:50:00Z",
-          "content": "[@Owner](mention://member/member1) 設計を直して push しました。設計とフェーズの承認をお願いします。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 5f6e7d8c9b0a"
-        },
-        {
-          "id": "c-8",
-          "author_type": "member",
-          "author_id": "member1",
-          "parent_id": null,
-          "content": "設計を直して push した。",
-          "created_at": "2026-01-10T11:00:00Z"
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 0123456789ab"
         },
         {
           "id": "c-9",
           "author_type": "agent",
           "author_id": "agent-orchestrator",
-          "parent_id": "c-8",
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-5）",
+          "parent_id": null,
+          "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）",
           "created_at": "2026-01-10T11:10:00Z"
         },
         {
           "id": "c-10",
           "author_type": "agent",
-          "author_id": "agent-claude-principal",
+          "author_id": "agent-planner",
           "parent_id": "c-9",
-          "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の確認）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
+          "content": "/note\n✅ shop-planner-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
           "created_at": "2026-01-10T11:20:00Z"
         },
         {
           "id": "c-11",
           "author_type": "agent",
-          "author_id": "agent-claude-principal",
+          "author_id": "agent-planner",
           "parent_id": "c-9",
           "content": "[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。",
           "created_at": "2026-01-10T11:21:00Z"
@@ -487,7 +503,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n手戻りの見直し: 頼まない。合図: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n見る範囲: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567..8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n設計の確認: 通った shop-claude-principal-security-reviewer 0123456789ab\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n手戻りの見直し: 頼まない。合図: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n見る範囲: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567..8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n設計の確認: 通った shop-planner-member1 0123456789ab\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]
