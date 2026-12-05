@@ -212,7 +212,7 @@ a93ec953ed91e0bb6a4bef26cbdea74e62c0b75145b277678b648b7adcb00ac5  ./tests/extens
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 abaca9d5a7838dbb0da8b01b831308d2a08928e72b03496b9b30a77658ba1573  ./tests/fixtures/base-size/baseline.tsv
-51688a50c593d41c443e19f43748c69b7ce631f8d93061a46374d20647f64cfa  ./tests/fixtures/base-size/rule-lines-changed.tsv
+8aa12ccb6aa32905a97131758e8a61e64369e94acffc49be42d5000ff04d5598  ./tests/fixtures/base-size/rule-lines-changed.tsv
 3c0255b17596f347ddab5c10e3af9f57e5f492f65321855cb767448f89ad568b  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
