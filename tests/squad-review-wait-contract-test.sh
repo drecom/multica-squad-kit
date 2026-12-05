@@ -28,7 +28,7 @@ round_comments
 jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
 jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/no-source.json"
 cp "$test_dir/no-source.json" "$test_dir/comments.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS contract: エージェントのコメントに source_task_id がなくても、status が欄のあるときと同じ結果を返す'
 
 cp "$test_dir/agents.json" "$test_dir/agents.base.json"

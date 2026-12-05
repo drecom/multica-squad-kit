@@ -902,7 +902,7 @@ c9ce962c5fdba98fd8840a17d34b6992882314e007056f6d620997b62a731e0f  ./tests/squad-
 4f862425af537fd1a556fed024d30d692cfd6934053920610bae251350778449  ./tests/squad-review-next-decide-final-scope-test.sh
 6ce38097922f6637f7e3637a66dc02e4a70c179ce45e34d854e018e8526f193e  ./tests/squad-review-next-decide-final-test.sh
 e452c8a67a3dbc10c7767f2483b4b20c21af2b6d9fed34edca873804a0153f4d  ./tests/squad-review-next-decide-fix-rework-test.sh
-212a6e84b7d6ac5f2998b33bbc3a62d637b45fc30ee567b215ec8c86d8726c20  ./tests/squad-review-next-decide-fix-test.sh
+9f42176a4c0aafcf0c15e58d6ccb7f4190026525f5671a061f106c01f882760d  ./tests/squad-review-next-decide-fix-test.sh
 a102b47a43f6062aee3fc4583772d8cc631ddd544751d994c8abcf68f3d8b7a7  ./tests/squad-review-next-decide-fix-wait-test.sh
 36744eb57a13c6bcfee3d10b927f0feb15453cae8736e1a9533b2dc36be144a3  ./tests/squad-review-next-decide-merge-base-only-test.sh
 75b73703ce657dde7a9f94630523413d0cf4eea9558d995895383ce5c2d192f2  ./tests/squad-review-next-decide-merge-check-test.sh
@@ -916,7 +916,7 @@ c39cd3946dfb732f2eefe5d4306be42fbcee4cba5251b8304e8cb22dcc4094b8  ./tests/squad-
 982e63dcff7ab48eff641cb4c1d5c7c364c97ff849000bff3596bce4091355c2  ./tests/squad-review-next-decide-pr-test.sh
 af1d37f24f530c9df5fe5486cedb79d305ca51cbbbab068d7843526a300bd0a1  ./tests/squad-review-next-decide-recognize-test.sh
 1fd70e2e8f24fb8e04cc94c4213c2dec5f5969568cc293132cb345dc09566e9d  ./tests/squad-review-next-decide-requirement-test.sh
-f941e3d0dfe23a4984ebb775d14e944dea94a39e1ba4961dc660e309b849bca5  ./tests/squad-review-next-decide-retry-test.sh
+293050def847bcb0960dceb4f820d7593abab27b09e72ea87b358c5aac04696d  ./tests/squad-review-next-decide-retry-test.sh
 bdb64362dadf8cdaeae0e58bbde48d8a121198d6346f692a87b7926cefd85796  ./tests/squad-review-next-decide-rework-record-merge-test.sh
 a1905e79ac130af7604eda453c89f6123a247053952a5c4b611cd5263b42d40f  ./tests/squad-review-next-decide-rework-record-test.sh
 6eefca4c65c11153655edde501751caf49830f7ea471032921d783864054c7d1  ./tests/squad-review-next-decide-route-test.sh
@@ -929,7 +929,7 @@ faad9ec4db8cf5263825dba68be8467930ea132692f4da569b32206a1a35ab57  ./tests/squad-
 ad79903d95febf250ee12a54c474d249be9165f1a71332a8c1927d75d8533467  ./tests/squad-review-next-request-test.sh
 b12f7c0306f9d468cd09496d9226b665f4de2aab00d8278f25afa700b198c639  ./tests/squad-review-next-test.sh
 3705d0bc40157f79f92e9e39bedcf500d4a2518fe41cefdb253f2e2cdc4b7aa5  ./tests/squad-review-wait-body-test.sh
-9f4882834b51c6b7c7a62d0aaf3c74348a3f5a57ea02ae3094390df8c2037067  ./tests/squad-review-wait-contract-test.sh
+9e72f7daa1dd4c14463bf156aea3280db5cea2ec1ee36d1d514cf570d44367cd  ./tests/squad-review-wait-contract-test.sh
 3395bf055019822832694a0c95ba4f70a00ed59988663c48f4db9849987f78c2  ./tests/squad-review-wait-notice-test.sh
 71c17669a7dfdc7ea24d14c1fc9cc1d6e5a24a223c12dc71581adb7270ec0af3  ./tests/squad-review-wait-report-failure-test.sh
 e304da516b7ff8b7a3ae29dd100f009968d13edf86ae974a28878cc569207bd0  ./tests/squad-review-wait-report-notice-pre-release-test.sh
