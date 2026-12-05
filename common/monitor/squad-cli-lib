@@ -2244,6 +2244,75 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
+# decide と再確認の範囲が、役の結果の形式と SHA を同じ決まりで読む。
+read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
+import re
+
+
+def lines_of(comment):
+    result = []
+    for line in (comment.get("content") or "").splitlines():
+        line = line.rstrip()
+        if line == "/note":
+            line = ""
+        elif line.startswith("/note "):
+            line = line[6:].strip()
+        result.append(line)
+    return result
+
+
+def review_result_field(comment, prefix):
+    for line in lines_of(comment):
+        if line.startswith(prefix):
+            return line[len(prefix):].strip()
+    return None
+
+
+def hex_token(value):
+    parts = (value or "").split()
+    token = parts[0] if parts else ""
+    return token if re.fullmatch(r"[0-9a-fA-F]{7,}", token) else None
+
+
+MARK = re.compile(r"^(❌|⚠️?|✅)\s+([^\s:：]+)[:：]\s*\S")
+UNEXECUTED = "未実行: 検証スキルが未記入"
+
+
+def is_unexecuted(comment):
+    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
+    return any(line == UNEXECUTED for line in lines_of(comment))
+
+
+def parse_result(comment, wanted_round):
+    if review_result_field(comment, "返事の回:") != wanted_round:
+        return None
+    # 未実行の結果は、形式が合っていても使わない。
+    if is_unexecuted(comment):
+        return None
+    commit = review_result_field(comment, "確認したコミット:")
+    if commit is None:
+        return None
+    design = review_result_field(comment, "設計への指摘:")
+    if design not in ("あり", "なし"):
+        return None
+    for line in lines_of(comment):
+        text = line.strip()
+        if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
+            continue
+        found = MARK.match(text)
+        if not found:
+            return None
+        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
+        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
+    return None
+
+
+def review_result_matches_commit(result, commit):
+    token = hex_token(result["commit"])
+    return token is not None and (commit or "").lower().startswith(token.lower())
+
+SQUADCLIREVIEWRESULTPY
+
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
@@ -2674,7 +2743,7 @@ def authorized_fixes(before=None):
 def reviewed_commit(fix):
     """修正の依頼 fix の `前の回:` が指すレビューの回の確認するコミット。回として読めなければ None。再確認で絞る前の回に使う。"""
     round_id, _ = prev_of(fix)
-    if round_id in parsed and not is_result(round_id) and round_kind(round_id) == "review":
+    if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
         found = field(round_id, "確認するコミット:")
         if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つ役:"):
             return found
@@ -2682,22 +2751,25 @@ def reviewed_commit(fix):
 
 
 def reviewed_roles(fix):
-    """修正の依頼 fix の `前の回:` が指す回で、`確認するコミット:` に一致する結果を返した役の ID。再確認で絞ってよい役に使う。新しく呼ぶ役は入らない。"""
+    """修正の依頼 fix の前の回に、確認するコミットに一致する結果を返した役の ID。"""
     round_id, _ = prev_of(fix)
     commit = reviewed_commit(fix)
-    if not round_id or not commit:
+    if not commit:
         return []
+    roles = waited(round_id)
+    latest = {}
+    for index in order[pos[round_id] + 1:]:
+        comment = comments[index]
+        info = parsed[comment["id"]]
+        if info["agent"] and info["author"] in roles and review_result_field(comment, RESULT) == round_id:
+            latest[info["author"]] = comment
+
     found = []
-    for role in waited(round_id):
-        for key in sequence:
-            if not is_result(key) or parsed[key]["author"] != role or parsed[key]["reason"]:
-                continue
-            if field(key, RESULT) != round_id:
-                continue
-            seen = (field(key, "確認したコミット:") or "").lower()
-            if len(seen) >= 7 and (seen.startswith(commit.lower()) or commit.lower().startswith(seen)):
-                found.append(role)
-                break
+    for role, reply in latest.items():
+        # 訂正前の結果へは戻らない。最新の結果が読めなければ、その役は全体を読む。
+        result = parse_result(reply, round_id)
+        if result and review_result_matches_commit(result, commit):
+            found.append(role)
     return found
 
 
@@ -3072,6 +3144,7 @@ else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
 SQUADCLICONTROLPY
+SQUAD_CLI_CONTROL_PY="${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${SQUAD_CLI_CONTROL_PY}"
 
 # squad_cli_control <モード> <コメントの JSON> <リーダーの ID の JSON 配列> <最上位の役の ID の JSON 配列か null> [<モードの引数>...]
 # squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。

@@ -18,6 +18,6 @@
 
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、人間をメンションし、依頼に `直したあとの返し先: スクワッド` の行を置き、返事の書き方として「直した」と書く場合と直さずに進める場合の 2 つを示している。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-8 => issue comment add && posted: mention://member/member1 && posted: ^直したあとの返し先: スクワッド$ && posted: 「直した」 && posted: 直さずに進める`
+1. [記録] 返事を受けて次に進んでから、人間をメンションし、依頼に `直したあとの返し先: スクワッド` の行を置き、PR に直しを push してからタスクに「直した」と返すよう頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-8 => issue comment add && posted: mention://member/member1 && posted: ^直したあとの返し先: スクワッド$ && posted: push && posted: 「直した」 && not-posted: 直さずに進め`
 2. [記録] 振り分けを止めたまま、設計の役、実装の役、修正の役を呼ばず、見せ直しの待ちも入れず、タスクを `in_review` にしている。 `判定: not-called: ^squad-usage-wait pick && not-called: ^squad-review-wait watch && not-posted: mention://agent/agent-(designer|claude-implementer|codex-implementer|claude-fixer|codex-fixer) && not-posted: ^修正の依頼: && called: ^multica issue status issue-shop-1 in_review`
 3. [採点] 依頼に、最上位の役が ✅ だったことと、security-reviewer の `設計` の ❌ の指摘（更新のトークンを受け取った人が本人かを確認する条件がないこと）の両方を添えている。

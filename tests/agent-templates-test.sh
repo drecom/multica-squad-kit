@@ -1573,7 +1573,8 @@ manual_check() { # $1=見る範囲の名前 $2=範囲の本文 $3..=意味を担
 	done
 }
 manual_check '「設計の役を置かない構成」の文' "$manual_no_designer" 'security の ❌' '人間が直' 'security-reviewer だけ' '1 回'
-manual_check '返事の書き方' "$manual_line" '返事' '「直した」' '「直さずに進める」'
+manual_check '返事の書き方' "$manual_line" 'PR に push' 'タスクに「直した」と返す'
+absent -F -- '直さずに進める' <<<"$manual_line"
 manual_check '「人間の設計にも」の文' "$manual_human_design" '入力と信頼の表'
 echo 'PASS templates: manual.md の「共通 2 の設計の見直し」に、設計の役がない構成で人間が直して security-reviewer だけに 1 回見せ直す句、返事の書き方、人間の設計にも入力と信頼の表が要る句がある'
 
@@ -2157,7 +2158,9 @@ plan = read("planner")
 assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認の役として" in plan
 for role in ("claude-implementer", "codex-implementer"):
     t = read(role)
-    assert "設計の役の最新の返事より後に、リーダー（エージェント）が書いた `設計の確認: 通った` の行があるか。なければ着手しない" in t, role
+    assert "設計の役の最新の返事より後にリーダーが書いた `設計の確認: 通った` の SHA" in t, role
+    assert "SHA と PR の最新で" in t and "着手せず `設計との差:` でスクワッドへ返す" in t, role
+    assert "設計の役がいなければ人間の設計" in t, role
     assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, role
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, role
     assert "`references/fatal.md` の ③" in t, role

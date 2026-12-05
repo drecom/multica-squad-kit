@@ -17,12 +17,13 @@ import re
 import sys
 
 root = Path(sys.argv[1])
-source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
+review_next = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
+cli_lib = (root / "common/monitor/squad-cli-lib").read_text(encoding="utf-8")
 doc = (root / "docs/merge-request-reading.md").read_text(encoding="utf-8")
 TABLE = "tests/review-note-table.tsv、docs/merge-request-reading.md の「注意の入力の種類と写し方」の表"
 
 
-def extract(variable, marker):
+def extract(source, variable, marker):
     match = re.search(
         rf"^read -r -d '' {variable} <<'{marker}' \|\| true\n(.*?)^{marker}$",
         source, re.MULTILINE | re.DOTALL,
@@ -31,13 +32,14 @@ def extract(variable, marker):
     return match[1]
 
 
-markup = extract("MARKUP_PY", "MARKUPPY")
-note_code = compile(markup + "\n" + extract("NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
+markup = extract(review_next, "MARKUP_PY", "MARKUPPY")
+review_result = extract(cli_lib, "SQUAD_CLI_REVIEW_RESULT_PY", "SQUADCLIREVIEWRESULTPY")
+note_code = compile(markup + "\n" + extract(review_next, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
 # finding_list が使う定義だけを DECIDE_PY から取り出す（残りは、タスクのファイルを読む処理）。
-needed_defs = {"lines_of", "tidy", "finding_list"}
+needed_defs = {"tidy", "finding_list"}
 needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
-tree = ast.parse(extract("DECIDE_PY", "DECIDEPY"))
+tree = ast.parse(extract(review_next, "DECIDE_PY", "DECIDEPY"))
 picked = []
 for node in tree.body:
     if isinstance(node, ast.FunctionDef) and node.name in needed_defs:
@@ -48,6 +50,7 @@ names = {node.name for node in picked if isinstance(node, ast.FunctionDef)}
 assert names == needed_defs, f"DECIDE_PY から取り出せない定義: {needed_defs - names}"
 list_namespace = {}
 exec(compile(markup, "squad-review-next:MARKUP_PY", "exec"), list_namespace)
+exec(compile(review_result, "squad-cli-lib:SQUAD_CLI_REVIEW_RESULT_PY", "exec"), list_namespace)
 exec(compile(ast.Module(body=picked, type_ignores=[]), "squad-review-next:DECIDE_PY", "exec"), list_namespace)
 
 

@@ -172,8 +172,9 @@ echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の�
 # 再確認の見る範囲。修正の依頼の `前の回:` が指すレビューの回のコミットから、確認するコミットまでを置く。祖先でないとき・回が読めないときは置かない。
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
 add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
-# 前の回に結果を返した役だけが、絞った範囲に従える。結果の行は、返事の回と確認したコミットを持つ。
-add_review_result() { add_comment review-result 2026-11-10T12:02:00Z $'/note\n返事の回: review\n確認したコミット: '"$prev_sha" code-reviewer; }
+# 前の回に有効な結果を返した役だけが、絞った範囲に従える。
+review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
+add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
 add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
 for state in ahead identical; do
 	reset
@@ -208,10 +209,42 @@ add_review_round
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
+# 依頼より前の結果や、認める回でない依頼の結果は数えない。
+reset
+add_review_round
+add_review_result 2026-11-10T12:00:00Z
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
+add_review_result
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+# 訂正前の結果には戻らない。最新の結果の形式と SHA が合えば絞る。
+for correction in "$review_result$sha" "$review_result$prev_sha"$'\n未実行: 検証スキルが未記入' \
+	"${review_result/✅/結果}$prev_sha"; do
+	reset
+	add_review_round
+	add_review_result
+	add_comment correction 2026-11-10T12:02:30Z "$correction" code-reviewer
+	add_fix_round
+	run
+	expect_request code-reviewer "$reason" '' 再確認
+done
+reset
+add_review_round
+add_comment old-result 2026-11-10T12:01:30Z "$review_result$sha" code-reviewer
+add_comment review-result 2026-11-10T12:02:00Z "$review_result$prev_sha"$'\n> 修正の依頼: 前に頼まれた箇所' code-reviewer
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認 "見る範囲: ${prev_sha}..${sha}"
 # 祖先でない（diverged・behind）、比べられないときは、見る範囲も再確認の読む範囲も置かず、PR の全体を見る。
 for state in diverged behind; do
 	reset
 	add_review_round
+	add_review_result
 	add_fix_round
 	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
 	run
@@ -219,6 +252,7 @@ for state in diverged behind; do
 done
 reset
 add_review_round
+add_review_result
 add_fix_round
 touch "$test_dir/compare-fail"
 run

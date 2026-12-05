@@ -345,23 +345,7 @@ def die(message):
     sys.exit(1)
 
 
-def lines_of(comment):
-    result = []
-    for line in (comment.get("content") or "").splitlines():
-        line = line.rstrip()
-        if line == "/note":
-            line = ""
-        elif line.startswith("/note "):
-            line = line[6:].strip()
-        result.append(line)
-    return result
-
-
-def field(comment, prefix):
-    for line in lines_of(comment):
-        if line.startswith(prefix):
-            return line[len(prefix):].strip()
-    return None
+field = review_result_field
 
 
 def has_line(comment, prefix):
@@ -464,45 +448,6 @@ def waited(comment):
     return list((rounds.get(comment.get("id")) or {}).get("waited", []))
 
 
-def hex_token(value):
-    parts = (value or "").split()
-    token = parts[0] if parts else ""
-    return token if re.fullmatch(r"[0-9a-fA-F]{7,}", token) else None
-
-
-MARK = re.compile(r"^(❌|⚠️?|✅)\s+([^\s:：]+)[:：]\s*\S")
-UNEXECUTED = "未実行: 検証スキルが未記入"
-
-
-def is_unexecuted(comment):
-    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
-    return any(line == UNEXECUTED for line in lines_of(comment))
-
-
-def parse_result(comment, wanted_round):
-    if field(comment, "返事の回:") != wanted_round:
-        return None
-    # 未実行の結果は、読める行がそろっていても読めない結果と同じに扱う。未実行の理由で止まるのは collect の後。
-    if is_unexecuted(comment):
-        return None
-    commit = field(comment, "確認したコミット:")
-    if commit is None:
-        return None
-    design = field(comment, "設計への指摘:")
-    if design not in ("あり", "なし"):
-        return None
-    for line in lines_of(comment):
-        text = line.strip()
-        if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
-            continue
-        found = MARK.match(text)
-        if not found:
-            return None
-        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
-        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
-    return None
-
-
 class Unread(Exception):
     pass
 
@@ -586,8 +531,7 @@ if found["unread"]:
 
 
 def matches(result, round_of):
-    token = hex_token(result["commit"])
-    return token is not None and (field(round_of, "確認するコミット:") or "").lower().startswith(token.lower())
+    return review_result_matches_commit(result, field(round_of, "確認するコミット:"))
 
 
 principal_ids = [roles[key]["id"] for key in ("claude-principal", "codex-principal") if key in roles]
@@ -966,11 +910,12 @@ else:
             print(f"- 続きは PR の本文の注意を読む（残り {len(lines) - len(shown)} 行）")
 NOTEPY
 
-# 囲みとコメントを見分ける部品を、2 つの処理の先頭に足す。
-DECIDE_PY="${MARKUP_PY}"$'\n'"${DECIDE_PY}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
+
+# 囲みとコメントを見分ける部品と、結果を読む部品を使う。
+DECIDE_PY="${MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${MARKUP_PY}"$'\n'"${NOTE_PY}"
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 for cmd in jq python3 multica gh; do
@@ -1123,7 +1068,9 @@ if previous:
 else:
     for key in sequence:
         info = parsed[key]
-        if info["reason"] and any(mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")):
+        if info["reason"] and not shared["is_result"](key) and any(
+            mark in info["norm"] for mark in ("修正の依頼:", "返事を待つ役:")
+        ):
             fail("コメントの本文を読めない: " + key + "（" + info["reason"] + "）")
     fixes = [sequence.index(key) for key in shared["authorized_fixes"]()]
     has_authorized_fix = bool(fixes)
