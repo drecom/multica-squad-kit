@@ -387,11 +387,12 @@ for dir in "$test_dir/"*/; do
 	[[ -f $file ]] || continue
 	[[ $(wc -c <"$file") -le 12288 ]]
 	awk '/^## 判断の優先の原則$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/principles"
+	sed -n '/^## 判断の優先の原則の 2〜6$/,$p' "$root/common/skills/squad-handoff/references/leader-principles.md" >>"$test_dir/principles"
 	[[ $(grep -cE '^[1-7]\. \*\*' "$test_dir/principles") -eq 7 ]]
 	absent -qF '往復' "$test_dir/principles"
 	absent -qF '同じ失敗' "$test_dir/principles"
 	awk '/^## / {print}' "$file" >"$test_dir/headings"
-	printf '%s\n' '## 判断の優先の原則' '## 受け取ったら確認すること' '## 場面と手順' '## 重要の基準' '## このスクワッドの役' '## 人間を待つところ' '## このプロジェクトの値' >"$test_dir/want-headings"
+	printf '%s\n' '## 判断の優先の原則' '## 場面と手順' '## このスクワッドの役' '## 人間を待つところ' '## このプロジェクトの値' >"$test_dir/want-headings"
 	cmp "$test_dir/headings" "$test_dir/want-headings"
 	awk '/^## 場面と手順$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/index"
 	for ref in $(grep -oE 'leader-[a-z-]+\.md' "$test_dir/index" | sort -u); do
@@ -473,7 +474,7 @@ grep -qF -- '`squad-preflight --skill squad-handoff <タスク>`' "$test_dir/pre
 grep -qF -- '`squad-preflight --skill squad-handoff`' "$test_dir/preflight"
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	first_check=$(awk '/^## 受け取ったら確認すること$/ {inside=1; next} inside && /^- / {print; exit}' "$dir/orchestrator")
+	first_check=$(awk '/^## 受け取ったら確認すること$/ {inside=1; next} inside && /^- / {print; exit}' "$root/common/skills/squad-handoff/references/leader-receive.md")
 	[[ $first_check == *'squad-handoff の「実行の始めの確認」'* ]]
 	[[ $first_check != *'squad-preflight'* ]]
 	for role in ci-monitor dependabot-merger usage-monitor; do
@@ -594,7 +595,7 @@ echo 'PASS templates: 返事を待つ回の前と人間を呼ぶ前の参照が�
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	grep -qF 'squad-task-read <タスク>' "$dir/orchestrator"
+	grep -qF 'squad-task-read <タスク>' "$root/common/skills/squad-handoff/references/leader-receive.md"
 	grep -qF 'squad-task-post <タスク> --status in_review --content-file <ファイル>' "$dir/orchestrator"
 	! grep -qE 'multica issue (get|comment list)' "$dir/orchestrator"
 done
@@ -770,9 +771,7 @@ done
 for heading in 最上位の役を呼ぶところ 返事の待ち方 最上位の役の選び方; do
 	grep -qxF "## $heading" "$refs/leader-principal-pick.md"
 done
-for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
-	grep -qxF '## 重要の基準' "$test_dir/$scenario/orchestrator"
-done
+grep -qxF '## 重要の基準' "$refs/leader-principal.md"
 for role in claude-principal codex-principal; do
 	grep -qF -- "- \`$role\`:" "$test_dir/all/orchestrator"
 done
@@ -1407,13 +1406,10 @@ done
 for h in '### 続く失敗の扱い' '診断' '手戻りの見直し' '設計のやり直し' '致命的な問題'; do
 	grep -qF -- "$h" "$refs/leader-repeat.md"
 done
-# 品質を先にする 1 文（成功の条件 6-1）は、リーダーの指示と「手戻りの見直し」にある。
+# 品質を先にする 1 文（成功の条件 6-1）は、「判断の優先の原則の 2〜6」と「手戻りの見直し」にある。
 quality_sentence='推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める'
 grep -qF -- "$quality_sentence" "$refs/leader-principal.md"
-for dir in "$test_dir/"*/; do
-	[[ -f $dir/orchestrator ]] || continue
-	grep -qF -- "$quality_sentence" "$dir/orchestrator"
-done
+grep -qF -- "$quality_sentence" "$refs/leader-principles.md"
 # 直さない扱いを照らせない回は、同じコミットでその役に結果を頼み直す行が理由の表にある。
 grep -qF '`直さない扱いを照らせない`' "$refs/leader-review-stuck.md"
 grep -qF '同じコミットでその役に結果を頼み直す' "$refs/leader-review-stuck.md"
