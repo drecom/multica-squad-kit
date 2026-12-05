@@ -1010,16 +1010,21 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
             span = timedelta(days=WINDOW_DAYS)
             before = window_rate(hit_tasks.get(key, set()), read, created_at - span, created_at)
             after = window_rate(hit_tasks.get(key, set()), read, closed_at, closed_at + span)
+            reason = ""
             if now < closed_at + span or before[1] < RESULT_MINIMUM or after[1] < RESULT_MINIMUM:
                 outcome = "まだ"
+            elif before[0] == 0:
+                outcome, reason = "保留", "比較できない: 手当ての前に再発が 0 件で、前後を比べられない"
             else:
                 outcome = "当たり" if after[0] * before[1] < before[0] * after[1] else "外れ"
             numbers = (ratio_text(*before), str(before[1]), ratio_text(*after), str(after[1]))
-            entry["result"] = outcome
+            entry["result"] = "比較できない" if reason else outcome
+            if reason:
+                entry["reason"] = reason
             entry["before"], entry["after"] = list(before), list(after)
             prior = evaluated.get((key, identifier))
             if prior is None or prior[3:7] != numbers or prior[7] not in (outcome, "保留"):
-                output.append(("結果", (sweep_id, key, identifier, *numbers, outcome, "")))
+                output.append(("結果", (sweep_id, key, identifier, *numbers, outcome, reason)))
         report.append(entry)
     for kind, fields in output:
         check_row(kind, fields)

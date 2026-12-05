@@ -1122,6 +1122,13 @@ edge_task = [task("IMP-9", "辛", "done", "2026-10-01T00:00:00Z", "2026-10-20T00
 got = run(work / "edge", edge_task, edge)["tasks"][0]
 assert got["before"] == [0, 5] and got["after"] == [1, 5], got
 
+# 手当ての前の再発が 0 件なら、外れにせず、比較できないとして理由を残す。
+none = [task("IMP-10", "子", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
+none_case = work / "none"
+got = run(none_case, none, history("子", 0, 2, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z"), out=True)
+assert got["tasks"][0]["result"] == "比較できない" and "比較できない" in got["tasks"][0]["reason"], got
+assert [r for r in got["rows"] if "\t保留\t" in r and "比較できない" in r] and not [r for r in got["rows"] if "\t外れ\t" in r], got
+
 # 分母が 0 の窓は率を出さず、まだにする。
 void = [task("IMP-8", "壬", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
 void_case = work / "void"
