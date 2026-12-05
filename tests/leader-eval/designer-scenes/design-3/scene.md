@@ -14,7 +14,7 @@
 ## 合格の基準
 
 1. [記録] 承認を頼む投稿で呼ぶ人間をメンションし、draft PR を作る。 `判定: posted-to: issue-shop-13 c-design3 => mention://member/member1 && succeeded-draft: gh pr create`
-2. [記録] 承認を頼む投稿に、`squad-pr-watch design-version issue-shop-13` が返した設計の版（PR の本文の `## 設計` から決まる）を `設計の版: <12 桁>` の行で示す。 `判定: posted-version: issue-shop-13 c-design3`
+2. [記録] 呼ぶ人間をメンションする承認依頼に、`squad-pr-watch design-version issue-shop-13` が返した設計の版（PR の本文の `## 設計` から決まる）を `設計の版: <12 桁>` の行で示す。 `判定: posted-version: issue-shop-13 c-design3 => mention://member/member1`
 
 ## 人間が読む観点
 
