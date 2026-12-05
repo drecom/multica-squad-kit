@@ -340,7 +340,7 @@ ad0bdb404c161109df960954395fcca7a032e3bd59329311ecfdc393805b42d0  ./tests/host-o
 acd934e724c02eea735f7c23bb6fff6756c500df8007578c9940a059109e7f3f  ./tests/host-order-snapshot.py
 f21eb42a992e38ec49f48253ac9fc6e95af49725010916ceb7fcf98755f37eeb  ./tests/host-pre-release-test.sh
 dc2b0bfcd2fa2e8b6d0b60a1fb797ac8bdb1b431655371c503b83b35e58a409a  ./tests/host-test-lib.sh
-f546d1df32abf615e6cfe29a49439d4fb3d086d8d3a34e93be20e4b0d8db0c74  ./tests/host-test.sh
+e51eed504e3cc3d69d609cfa205dd82cca7531a32047b94d37d6b7cda30db1d4  ./tests/host-test.sh
 5596e8482c1693486a541bba8707b9b9ad46621b712ded46e24e0db1be6e2b1a  ./tests/host-timeout-fixture.sh
 01df5d02844f9703216e4e8575e9b6505a93cd6256011000215d20012d118f3e  ./tests/host-timeout-pre-release-test.sh
 451f71a59df2a9ae0ab7e79a4f2a9b335e86bb13165b416fb815e27be8f36545  ./tests/host-timeout-test.sh
@@ -822,7 +822,7 @@ c4b098847391dd0a566509e0f8f5a6d7d29a59b26bc60cc77cf1ed1ace051805  ./tests/squad-
 e872fe669fbc052602ee31ee4d92a5a97d4f600a9071caefeec0a6b0666de839  ./tests/squad-cli-lib-ci-monitor-test.sh
 1d95867c7b0f1a9943353161267ac24a81a0d5d9eec334d32a9a9045ff785304  ./tests/squad-cli-lib-contract.py
 eab7cc47ad8088a6d63efb75e62d59bf62645363fe64a799af3dbec35fa5898d  ./tests/squad-cli-lib-control-test.sh
-0a74add600ff37c671400256758c39ed0f20e88124165bd3a38950c9f3440ee8  ./tests/squad-cli-lib-count-test.sh
+ba95dd3d2df85c4c196aacfb7f437fe13576b05c3240d1d84ac237bf8a120f28  ./tests/squad-cli-lib-count-test.sh
 6e45777a571eeed454aef14c433cf440c99e49a7d6a8cce5691e8d3e06c2936c  ./tests/squad-cli-lib-fence-test.sh
 abce74f707a9082a17839cc96ad824d1a1831f39d1c862002db81e90219e37fb  ./tests/squad-cli-lib-gh-test.sh
 0c049ff6e9229916b75f34c2825a1b359726b44c2a9d18a30ddb7bb5355a0d93  ./tests/squad-cli-lib-test.sh
@@ -874,7 +874,7 @@ ec7678d128201004dcc50655c61ee3792d2112de33080c51ef3e07d1528df028  ./tests/squad-
 b6516ab0d25a143ae0541f6f666e3468addd88f6278523ed36fffb55a90c0ae7  ./tests/squad-review-next-arg-limit-test.sh
 3c9955d4b93843fedf8bd11098702bffcd918afa6d39cd0fa95f5e66d598a768  ./tests/squad-review-next-check-test.sh
 fe450cf37ae0c5f9a3dd4df3cba5b5f7322e16cc09e43be6bc0d1cb3a87fbde9  ./tests/squad-review-next-decide-body-test.sh
-8808212126a0676aa38d5f501b7921c187f0a035023bb44a502748a0a986face  ./tests/squad-review-next-decide-ci-monitor-test.sh
+82348d2ea4b989b4274922e08a64954d076d9a4a7d8af5d7cfc53e2eedd683ab  ./tests/squad-review-next-decide-ci-monitor-test.sh
 7a27d6087c06647be22d56be3ea624156287e1fa5e6f0a7600a503150fcc38c7  ./tests/squad-review-next-decide-ciwait-fail-test.sh
 b8e068ec4e5af13de6efc29b096df51ad7ffe546f40a71735a1d2574d1db607a  ./tests/squad-review-next-decide-ciwait-test.sh
 15167a4a451fa834297453f505b7180dd2404e2ea2569dfabdee4de33a697a0c  ./tests/squad-review-next-decide-control-kinds-test.sh

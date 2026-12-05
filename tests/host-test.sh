@@ -441,13 +441,15 @@ cp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 # バージョンの記録は、すべての見張りを置いたあとに、ガードのディレクトリへ書く。
 record=$TEMPLATE_AGENT_HOME/bin/kit-version
 run
-[[ -f $record && ! -L $record && ! -x $record && $(stat -f '%Lp' "$record" 2>/dev/null || stat -c '%a' "$record") == 644 ]]
+[[ -f $record && ! -L $record && ! -x $record ]]
 python3 - "$record" "$root" <<'PY'
 import hashlib
 import pathlib
+import stat
 import sys
 
 record, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+assert stat.S_IMODE(record.stat().st_mode) == 0o644
 lines = record.read_text().split("\n")
 assert lines.pop() == "", lines
 skills = root / "common" / "skills"

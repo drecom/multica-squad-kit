@@ -100,7 +100,7 @@ cp "$test_dir/agents.json" "$test_dir/agents.valid"
 change_agents 'map(select(.id != "ci-monitor"))'
 echo claude-principal >"$test_dir/report-author"
 printf '確認したコミット: %s\n✅ demo-claude-principal-test: 結果\n設計への指摘: なし\n' "$sha" >"$test_dir/principal-result.md"
-(cd "$test_dir" && bash monitor/squad-review-wait report test-issue trigger principal-result.md)
+(cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash monitor/squad-review-wait report test-issue final-1 principal-result.md)
 jq -se 'length == 3
 	and (.[0].body | contains("\n返事の回: final-1\n"))
 	and (.[2].body | split("\n")[1] == "次の依頼を決められません: CI の見張り役を読めない")

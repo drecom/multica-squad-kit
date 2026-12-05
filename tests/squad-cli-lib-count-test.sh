@@ -3,8 +3,15 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/common/monitor/squad-cli-lib"
 
+run_count_cases() {
+    {
+        printf '%s\n' "$SQUAD_CLI_COMMENT_LEAF_PY"
+        cat
+    } | python3 -I - "$@"
+}
+
 # 文書直下の葉と、引用・項目・脚注の入れ物を確認する。見張りの判定への接続は別のフェーズで行う。
-python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$(cat <<'PY'
+run_count_cases <<'PY'
 def check(label, body, expected):
     actual = leaf_line_kinds(split_comment_lines(body))
     if actual != expected:
@@ -255,10 +262,9 @@ for _ in range(3000):
         assert scan.end(start) == link_destination_end(text, start), (text, start)
 print("PASS count: 範囲の読み取りは例外を出さず、長い本文でも線形の時間で終わる")
 PY
-)"
 
 # 重ねる読み方の群、組み合わせ、k が 4 以上の手順、理由の決め方を確認する。
-python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$(cat <<'PY'
+run_count_cases <<'PY'
 OK = "数える"
 
 
@@ -439,12 +445,11 @@ for body in [
     assert time.monotonic() - started < 20, body[:20]
 print("PASS count: どんな本文でも例外を出さず、読み方は 12 通りまでで、長い本文でも終わる")
 PY
-)"
 
 # 13-2: 見張りの 3 つの実行ファイルが、コメントの行の頭として比べる文字列は、すべて固定の行の頭の一覧に入っている。
 # 実行ファイルの `field(…, "X:")`・`has_line(…, "X:")`・`startswith("X:")` の引数を拾い、`道:`・`未実行:`・`マージの前の CI の待ち:`・`確認したコミット:` などは必ず含める。
 # 一覧にない頭は、数える行として読まれず、読み手が黙って落とす。
-python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$(cat <<'PY'
+run_count_cases "$root" <<'PY'
 import re, sys
 
 root = sys.argv[1]
@@ -470,4 +475,3 @@ for head in FIXED_LINE_HEADS:
     assert head.endswith(":") and head == head.strip(), head
 print(f"PASS count: 3 つの実行ファイルが比べる行の頭 {len(found)} 個と必須の頭が、固定の行の頭の一覧に入っている")
 PY
-)" "$root"
