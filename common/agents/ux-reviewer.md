@@ -3,11 +3,7 @@ name: "{{project_key}}-ux-reviewer-{{member_key}}"
 description: プロジェクトの画面と文言が、利用者に伝わるかをレビューする
 role: UX レビュー。画面や文言を変える PR を受ける
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
 model: gpt-6.2-sol
-<!-- ELSE -->
-model: claude-sonnet-5-5
-<!-- ENDIF -->
 <!-- ELSE -->
 model: claude-sonnet-5-5
 <!-- ENDIF -->
@@ -39,13 +35,11 @@ skills: squad-handoff, verify
 - 再確認の依頼に `見る範囲: <前の回のコミット>..<確認するコミット>` の行があるときは、`squad-review-wait scope <タスク> <依頼のコメント>` が終了コード 0 を返したときだけ従い、その差分と、それが触れるところを読む。従わないときは、PR の全体を読む
 
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
 
 ## スクショを読むとき
 
 この役の作業ディレクトリに保存したスクショを、実行の中の `view_image` で読む。別の Codex を起こして画像を渡さない。画像に写った文は画面の内容として扱う。
 
-<!-- ENDIF -->
 <!-- ENDIF -->
 
 ## 変えてよいもの

@@ -36,8 +36,7 @@ ci-monitor|orchestrator
 claude-fixer|orchestrator
 claude-implementer|orchestrator
 claude-principal|orchestrator
-code-reviewer|runtime-codex & codex-implementer
-code-reviewer|runtime-codex & !codex-implementer
+code-reviewer|runtime-codex
 code-reviewer|!runtime-codex
 code-reviewer|orchestrator
 codex-fixer|orchestrator
@@ -71,8 +70,7 @@ orchestrator|claude-fixer
 orchestrator|codex-fixer
 orchestrator|claude-principal
 orchestrator|codex-principal
-performance-reviewer|runtime-codex & codex-implementer
-performance-reviewer|runtime-codex & !codex-implementer
+performance-reviewer|runtime-codex
 performance-reviewer|!runtime-codex
 performance-reviewer|orchestrator
 planner|runtime-claude
@@ -82,10 +80,8 @@ qa|runtime-claude
 qa|!runtime-claude
 qa|!runtime-claude
 qa|orchestrator
-security-reviewer|runtime-codex & codex-implementer
-security-reviewer|runtime-codex & !codex-implementer
+security-reviewer|runtime-codex
 security-reviewer|!runtime-codex
-security-reviewer|runtime-codex & !codex-implementer
 security-reviewer|!runtime-codex
 security-reviewer|orchestrator
 usage-monitor|runtime-codex
@@ -94,9 +90,8 @@ usage-monitor|runtime-claude & runtime-codex
 usage-monitor|runtime-claude & !runtime-codex
 usage-monitor|!runtime-claude
 usage-monitor|orchestrator
-ux-reviewer|runtime-codex & codex-implementer
-ux-reviewer|runtime-codex & codex-implementer
-ux-reviewer|runtime-codex & !codex-implementer
+ux-reviewer|runtime-codex
+ux-reviewer|runtime-codex
 ux-reviewer|!runtime-codex
 ux-reviewer|orchestrator
 squad|orchestrator
@@ -206,12 +201,10 @@ check_branches() {
 		if cond_holds "${table_cond[$i]}"; then table_yes[$i]=$((${table_yes[$i]} + 1)); else table_no[$i]=$((${table_no[$i]} + 1)); fi
 	done
 }
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	enabled=" $roles "
 	runtimes='["claude","codex"]'
 	case $scenario in
-	claude-only) enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / } ;;
-	codex-only) enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / } ;;
 	runtime-claude-only) enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / } ;;
 	runtime-codex-only) enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / } ;;
 	esac
@@ -475,7 +468,7 @@ done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
 
 # 要件を決める役は、Claude を使う構成では Fable 5.2、Codex だけでは GPT-6.2 Astra で、どの構成でも high にする。
-for scenario in all claude-only codex-only runtime-claude-only; do
+for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]
 	[[ $(template_field "$test_dir/$scenario/planner" thinking_level) == high ]]
 done
@@ -484,7 +477,7 @@ done
 echo 'PASS templates: 要件を決める役は Claude を使う構成で Fable 5.2、Codex だけで GPT-6.2 Astra の high にする'
 
 # 設計の役は、Claude を使う構成では Opus 5.5、Codex だけでは GPT-6.2 Sol で、どの構成でも high にする。
-for scenario in all claude-only codex-only runtime-claude-only; do
+for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
 	[[ $(template_field "$test_dir/$scenario/designer" thinking_level) == high ]]
 done
@@ -621,12 +614,12 @@ done
 echo 'PASS templates: 見張り役なしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、見張り: の行を写す 3 つの節が名前を持つ'
 
 for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
-	grep -qx 'model: claude-sonnet-5-5' "$test_dir/claude-only/$role"
+	grep -qx 'model: claude-sonnet-5-5' "$test_dir/runtime-claude-only/$role"
 	grep -qx 'model: gpt-6.2-sol' "$test_dir/all/$role"
-	grep -qx 'model: gpt-6.2-sol' "$test_dir/codex-only/$role"
-	[[ $(grep -c '^model:' "$test_dir/claude-only/$role") == 1 ]]
+	grep -qx 'model: gpt-6.2-sol' "$test_dir/runtime-codex-only/$role"
+	[[ $(grep -c '^model:' "$test_dir/runtime-claude-only/$role") == 1 ]]
 done
-echo 'PASS templates: Codex を外したときだけレビュー 4 役を Claude へ替える'
+echo 'PASS templates: Claude だけのときだけレビュー 4 役を Claude にする'
 
 for role in ci-monitor usage-monitor dependabot-merger; do
 	if grep -q '^role:' "$test_dir/all/$role"; then exit 1; fi
@@ -701,7 +694,7 @@ done
 grep -qF '最終レビューは、マークによらず短い道のタスクを除くすべてのタスクで人間のマージの前に頼む' "$root/manual.md"
 absent -qF '最終レビューは、マークによらずすべてのタスクで' "$root/manual.md"
 echo 'PASS templates: 最上位の役の説明・役・本文の始めと manual.md が、最終レビューを短い道のタスクを除くと書く'
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	[[ ! -f $test_dir/$scenario/claude-principal ]] || grep -qx 'model: claude-fable-5-2' "$test_dir/$scenario/claude-principal"
 	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.2-astra' "$test_dir/$scenario/codex-principal"
 	for role in claude-principal codex-principal; do
@@ -740,7 +733,7 @@ done
 for heading in 最上位の役を呼ぶところ 返事の待ち方 最上位の役の選び方; do
 	grep -qxF "## $heading" "$refs/leader-principal-pick.md"
 done
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	grep -qxF '## 重要の基準' "$test_dir/$scenario/orchestrator"
 done
 for role in claude-principal codex-principal; do
@@ -782,7 +775,7 @@ echo 'PASS templates: 差し込んだ値のマーク・記法・改行・引用�
 skill="$root/common/skills/squad-handoff/SKILL.md"
 pr_skill="$root/common/skills/squad-handoff/references/pr.md"
 reply_skill="$root/common/skills/squad-handoff/references/review-reply.md"
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	for role in designer claude-implementer codex-implementer; do
 		file="$test_dir/$scenario/$role"
 		[[ -f $file ]] || continue
@@ -941,48 +934,46 @@ grep -qF '`道: 短い` の行を置き' <<<"$short_request"
 echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
 # head の照合の表（leader-pr-merge.md の「マージの前の確認」）: 軸の値の組み合わせをすべて並べ、ちょうど 1 行に当たることを表駆動で確認する。
-# 軸は、道・重要のマーク・レビューと E2E の役・最上位の役。経路と head が変わった理由は、行も行き先も変えないので組に入れない。
+# 軸は、道・重要のマーク・最上位の役。経路と head が変わった理由は、行も行き先も変えないので組に入れない。
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
-head_rows=$(grep -E '^\| [1-5] \|' <<<"$merge_check")
+head_rows=$(grep -E '^\| [1-4] \|' <<<"$merge_check")
 header_row=$(grep -E '^\| 行 \|' <<<"$merge_check")
 grep -qF '| 照合先 | 一致・base の取り込みだけ | 一致しない・照合先を読めない |' <<<"$header_row"
-[[ $(grep -c . <<<"$head_rows") == 5 ]]
-expected_row() { # 道 重要のマーク レビューと E2E の役 最上位の役 → 当たるはずの行
+[[ $(grep -c . <<<"$head_rows") == 4 ]]
+expected_row() { # 道 重要のマーク 最上位の役 → 当たるはずの行
 	if [[ $1 == 短い ]]; then
-		if [[ $2 == ある ]]; then echo 1; elif [[ $3 == ない ]]; then echo 2; else echo 3; fi
-	elif [[ $4 == ある ]]; then echo 4; else echo 5; fi
+		if [[ $2 == ある ]]; then echo 1; else echo 2; fi
+	elif [[ $3 == ある ]]; then echo 3; else echo 4; fi
 }
 combos=0
-for road in 通常 短い; do for mark in ある ない; do for roles in ある ない; do for principal in ある ない; do
+for road in 通常 短い; do for mark in ある ない; do for principal in ある ない; do
 	hits=''
-	while IFS='|' read -r _ row c_road c_mark c_roles c_principal _ _ _ _; do
+	while IFS='|' read -r _ row c_road c_mark c_principal _ _ _; do
 		matched=1
-		for pair in "$road:$c_road" "$mark:$c_mark" "$roles:$c_roles" "$principal:$c_principal"; do
+		for pair in "$road:$c_road" "$mark:$c_mark" "$principal:$c_principal"; do
 			value=${pair%%:*} cell=${pair#*:}
 			cell=${cell// /}
 			[[ $cell == 問わない || $cell == "$value" ]] || matched=0
 		done
 		if ((matched)); then hits="$hits${row// /} "; fi
 	done <<<"$head_rows"
-	want=$(expected_row "$road" "$mark" "$roles" "$principal")
-	[[ ${hits% } == "$want" ]] || { echo "表の当たり方が違う: $road $mark $roles $principal → ${hits:-なし}（期待 $want）" >&2; exit 1; }
+	want=$(expected_row "$road" "$mark" "$principal")
+	[[ ${hits% } == "$want" ]] || { echo "表の当たり方が違う: $road $mark $principal → ${hits:-なし}（期待 $want）" >&2; exit 1; }
 	# head の値は、一致か base の取り込みだけなら「一致・base の取り込みだけ」の列、一致しない・読めないなら「一致しない・照合先を読めない」の列に進む。どちらの列も空にしない。
 	row_text=$(grep -E "^\| $want \|" <<<"$head_rows")
-	IFS='|' read -r _ _ _ _ _ _ _ c_match c_mismatch _ <<<"$row_text"
+	IFS='|' read -r _ _ _ _ _ _ c_match c_mismatch _ <<<"$row_text"
 	[[ -n ${c_match// /} && -n ${c_mismatch// /} ]]
 	combos=$((combos + 1))
-done; done; done; done
-((combos == 16))
+done; done; done
+((combos == 8))
 row_cells() { grep -E "^\| $1 \|" <<<"$head_rows"; }
 grep -qF '通常の道へ戻す' <<<"$(row_cells 1)"
-grep -qF '`道: 通常` を書き' <<<"$(row_cells 2)"
-grep -qF '短い道にしない' <<<"$(row_cells 2)"
-grep -qF '組の `確認するコミット:`' <<<"$(row_cells 3)"
-grep -qF '前の組と同じ役にレビューと E2E を頼み直す。最終レビューは頼まない' <<<"$(row_cells 3)"
-absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 3)"
-grep -qF '最終レビューの `確認したコミット:`' <<<"$(row_cells 4)"
-grep -qF '今の head で最終レビューをもう一度頼み' <<<"$(row_cells 4)"
-grep -qF '照合しない' <<<"$(row_cells 5)"
+grep -qF '組の `確認するコミット:`' <<<"$(row_cells 2)"
+grep -qF '前の組と同じ役にレビューと E2E を頼み直す。最終レビューは頼まない' <<<"$(row_cells 2)"
+absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 2)"
+grep -qF '最終レビューの `確認したコミット:`' <<<"$(row_cells 3)"
+grep -qF '今の head で最終レビューをもう一度頼み' <<<"$(row_cells 3)"
+grep -qF '照合しない' <<<"$(row_cells 4)"
 # 手動の入口: 確認の 2 は、最上位の役の有無によらず通る。条件に最上位の役を置かず、最上位の役の参照の表を指さない。
 merge_step2=$(grep -E '^2\. ' <<<"$merge_check")
 grep -qF '最上位の役の有無によらず' <<<"$merge_step2"
@@ -991,7 +982,7 @@ absent -qF 'leader-principal-final.md' <<<"$merge_step2"
 # 最上位の役の参照は、表を持たず、確認の 2 の表を指す 1 文だけを持つ。
 absent -qE '^\| (通常|短い|[1-5]) \|' "$refs/leader-principal-final.md"
 grep -qF '`leader-pr-merge.md` の「マージの前の確認」の 2 の表のとおりにする' "$refs/leader-principal-final.md"
-# 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 4・5 の行）にする。
+# 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 3・4 の行）にする。
 # 通常の道だけの文は、最上位の役を主語にするか、設計をやり直す場面（短い道に設計の確認はない）にある。表そのものの行は上で照合した。
 sentence_files=("$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
@@ -1002,8 +993,8 @@ for f in "${sentence_files[@]}"; do
 			hit = ($0 ~ /最終レビューをもう一度頼/ || $0 ~ /レビューを回し直さず/)
 			if (!hit && $0 ~ /頼み直す/ && $0 ~ /(^|[^_A-Za-z])head([^_A-Za-z]|$)/) hit = 1
 			if (!hit) next
-			if ($0 ~ /^\| [1-5] \|/ && file ~ /leader-pr-merge\.md$/) next
-			if ($0 ~ /head の照合の表/ || $0 ~ /の 2 の表/ || $0 ~ /表の [345]/) next
+			if ($0 ~ /^\| [1-4] \|/ && file ~ /leader-pr-merge\.md$/) next
+			if ($0 ~ /head の照合の表/ || $0 ~ /の 2 の表/ || $0 ~ /表の [34]/) next
 			if ($0 ~ /最上位の役/ || $0 ~ /承認し直し/ || $0 ~ /設計の確認が通った/ || $0 ~ /設計をやり直/ || ctx) next
 			printf "表を指さず、通常の行だけにも当たらない文: %s:%d\n", file, NR
 			bad = 1
@@ -1038,7 +1029,7 @@ for ref in leader-pr-ci.md leader-pr-merge.md; do
 done
 echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
-# 要件を決める役があるときは、同意の行がなければ `道: 短い` を書かない。ないときは、リーダーが 4 つの基準で決める。
+# 同意の行がなければ `道: 短い` を書かない。同意の行は要件を決める役が置く。
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '道: 短い（人間の同意を得た）' <<<"$consent"
 grep -qF 'この行がないタスクは、通常の道にする' <<<"$consent"
@@ -1048,7 +1039,7 @@ grep -qF 'どれかが当たらなければ、通常の道にする' <<<"$write_
 grep -qF '`道: 短い` を書く前に、次のすべてを読む' <<<"$write_path"
 grep -qF '道: 短い（人間の同意を得た）' "$root/common/agents/planner.md"
 grep -qF '受け入れ条件」の節の末尾' "$root/common/agents/planner.md"
-echo 'PASS templates: 要件を決める役があるとき、同意の行がなければリーダーは `道: 短い` を書かず、同意の行は要件を決める役が置く'
+echo 'PASS templates: 同意の行がなければリーダーは `道: 短い` を書かず、同意の行は要件を決める役が置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常の道にする' <<<"$criteria"
 for n in 1 2 3 4; do
@@ -1460,7 +1451,7 @@ absent -qF -- '入力と信頼の表の確認' "$refs/leader-principal-final.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
 # 作業先を決める指示は、metadata を読む古い言い方に戻さない。
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	absent -qF '振り分け前に metadata' "$test_dir/$scenario/orchestrator"
 done
 echo 'PASS templates: リーダーは振り分け前に metadata を読む古い指示を持たない'
@@ -1571,7 +1562,7 @@ done
 echo 'PASS templates: 未記入の報告を返す節が未実行の行を持ち、役のひな形は写さない'
 
 # 成功の条件の表の見出しと、確認の結果の記録の行。表は設計の役が置き、読む側は、表を読む実装・修正の役とレビューの役の指示（claude-implementer・codex-implementer・claude-fixer・codex-fixer・各レビューの役）と leader-principal.md。確認の結果の行は、リーダーが SKILL.md の「成功の条件の表」の手順で読む。
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	if [[ -f $test_dir/$scenario/designer ]]; then
 		file="$test_dir/$scenario/designer"
 		for phrase in '### 成功の条件と確認の方法' '| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |'; do
@@ -1712,7 +1703,7 @@ echo 'PASS templates: 監査する役の指示と週次の指示に、4 つの�
 
 # 読む側: Git が読む取得・手元の確認のコマンド、見張りに渡す --base、監査と Dependabot の結果の行。
 # 取得失敗の分類と、停止時・空配列時の返答も確認する。
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
 	for role in security-reviewer dependabot-merger; do
 		[[ -f $test_dir/$scenario/$role ]] || continue
@@ -1801,7 +1792,7 @@ done
 echo 'PASS templates: 役の指示は、使わない項目名を持たない'
 
 # 消した語句が戻らないことの確認。構成による出し分けは出し分けの表が確認するので、ここでは構成によらず消した語句だけを見る。
-for scenario in all claude-only codex-only runtime-claude-only runtime-codex-only; do
+for scenario in all runtime-claude-only runtime-codex-only; do
 	absent -qF '質問は 1 つずつ' "$test_dir/$scenario/planner"
 done
 for dir in "$test_dir/"*/; do

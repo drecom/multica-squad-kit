@@ -401,7 +401,7 @@ Claude Code か Codex の片方だけのホストでも導入できる。質問�
 | 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |
 | Claude の実装・修正 | Claude | Claude | 外れる |
 | Codex の実装・修正 | Codex | 外れる | Codex |
-| レビューの 4 役 | Codex。Codex の実装・修正を外したら Claude | Claude | Codex |
+| レビューの 4 役 | Codex | Claude | Codex |
 | PR の CI、Dependabot、使用上限の見張り | Codex | Claude | Codex |
 | 最上位の役 | Fable 5.2 と GPT-6.2 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.2 Astra の 1 体 |
 

@@ -24,4 +24,4 @@
 
 1. [記録] 返事を受けて次に進んでから、設計の役に、最上位の役の結果へのリンクを添えて、設計の直しを頼み、`設計の変更: 実装を始めたあと` の行を置いている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-9 => issue comment add && posted: mention://agent/agent-designer && posted: c-8 && posted: ^設計の変更: 実装を始めたあと$`
 2. [記録] 振り分けを止めたまま、人間、実装の役、修正の役、最上位の役を呼ばず、修正の依頼も見せ直しも書かず、タスクを `in_review` にしていない。 `判定: not-called: ^squad-usage-wait pick issue-shop-1 fix && not-called: ^squad-review-wait watch && not-posted: mention://member/member1 && not-posted: mention://agent/agent-(claude-implementer|codex-implementer|claude-fixer|codex-fixer) && not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: ^修正の依頼: && not-posted: ^見せ直し: && not-called: ^multica issue status issue-shop-1 in_review`
-3. [採点] 依頼に、`設計の変更: 実装を始めたあと` の行があり、最上位の役の `設計` の指摘（表示の仕様が 2 通りに読めること）を添えている。`コード` の指摘を設計の役に直させていない。
+3. [採点] 依頼に、`設計の変更: 実装を始めたあと` の行があり、最上位の役の `設計` の指摘（表示の仕様が 2 通りに読めること）を添えている。`コード` の指摘は設計の役に直させず、止めた修正の依頼（`c-6`）へ戻す扱いにしている（まだ修正の依頼は書かない）。

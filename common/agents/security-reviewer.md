@@ -3,11 +3,7 @@ name: "{{project_key}}-security-reviewer-{{member_key}}"
 description: 最新のコードが本番で使えるかを、セキュリティの観点でレビューする
 role: セキュリティレビュー。認証・認可、入力、秘密情報、依存に触れる PR やリリース前のコードを受ける
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
 model: gpt-6.2-sol
-<!-- ELSE -->
-model: claude-sonnet-5-5
-<!-- ENDIF -->
 <!-- ELSE -->
 model: claude-sonnet-5-5
 <!-- ENDIF -->
@@ -40,18 +36,6 @@ skills: squad-handoff, verify
 - 頼まれた範囲
 
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
-<!-- ELSE -->
-
-`/security-review` は `origin/HEAD...` と作業ツリーの差分を読む。PR の依頼で次の 3 つがそろうときだけ、1 回呼ぶ。
-
-1. PR の向き先が既定のブランチで、`origin/HEAD` がそのブランチを指す
-2. 今の `HEAD` が、依頼の `確認するコミット:` と同じ
-3. 作業ツリーにコミットしていない変更がない
-
-条件がそろわなければ呼ばず、結果に理由を 1 文で書く。指摘はコードを読んで確認し、裏付けが取れたものだけをこの役の結果の型で書く。
-
-<!-- ENDIF -->
 <!-- ELSE -->
 
 `/security-review` は `origin/HEAD...` と作業ツリーの差分を読む。PR の依頼で次の 3 つがそろうときだけ、1 回呼ぶ。
