@@ -35,7 +35,7 @@
 
 ## main の保護
 
-main の ruleset では、PR を必須にし、必須のチェックを課す。必須のチェックは、Checks のまとめの `checks-passed` と、非公開の語を調べる `private-terms-pr` にする。
+main の ruleset では、PR を必須にし、必須のチェックを課す。必須のチェックは、Checks のすべてのジョブの結果をまとめるジョブ `checks-passed` である。混入検査を必須にする場合は、同じ ruleset に `private-terms-pr` を足す。
 
 ### まとめのジョブ
 
@@ -71,10 +71,10 @@ branch ruleset `base-branch-rules` は、対象を既定のブランチ（`main`
 | Restrict deletions | 有効 | main の削除 |
 | Block force pushes | 有効 | 履歴の書き換え |
 | Require a pull request before merging | 有効。Required approvals は 0 で、ほかの小項目はすべて無効 | PR を通らない直接の push |
-| Require status checks to pass | `checks-passed` は GitHub Actions、`private-terms-pr` は専用の GitHub App に限る。「up to date」を有効にする | 検査が通っていない変更のマージ |
+| Require status checks to pass | 有効。`checks-passed` を、ソースを GitHub Actions（ID は `15368`）に限って必須にし、「up to date」を無効にする | CI が落ちた変更のマージ |
 | Bypass list | 空 | 管理者を含む、決まりの迂回 |
 
-チェックのソースを GitHub Actions に限るのは、同じ名前のコミットの状態を、ほかのトークンから書いて通すことを防ぐため。「up to date」を有効にし、検査に通った PR の head が現在の main を含むことをマージの条件にする。main が先に進んだ PR は、main を取り込んで再検査する。
+チェックのソースを GitHub Actions に限るのは、同じ名前のコミットの状態を、ほかのトークンから書いて通すことを防ぐため。「up to date」を無効にするのは、マージのたびにほかの PR の取り込み直しを求めないため。マージのあとの main は、push の実行で確認する。
 
 ソースは、画面の Add checks で選ぶか、API の `required_status_checks` に `integration_id` を書いて指定する。画面は、そのチェックの最近の実行から選ぶので、CI の実行履歴がない移行先の最初の設定では、GitHub Actions を選べない。そのため、最初の設定は、API で `integration_id` に `15368` を指定して作る。API は実行履歴を求めないので、最初から同じ保護になる。
 
@@ -195,15 +195,13 @@ flowchart TD
 
 ### 検出の時点
 
-PR の `Checks` が成功すると、main の `Private terms PR` が PR の head を検査する。合格した SHA は、専用の GitHub App の結果でマージの許可を得る。main の push、毎週の予定、手での実行では、main を検査する。
+このリポジトリ内のブランチから main への PR は、`Checks` が始まると `Private terms PR` で head を検査する。main の push、毎週の予定、手での実行では、main を検査する。
 
-`workflow_run` で動くのは、main の `private-terms-pr.yml` だけである。PR の `Checks` の実行から、成功した head の SHA、ブランチ、リポジトリの ID を得る。開いていて main を対象にする PR の情報と照らし、取得した head がその SHA と一致したときだけ検査する。
+`Private terms PR` は、main のコードで動く。Checks の実行から head の SHA、ブランチ、リポジトリの ID を得る。開いていて main を対象にする PR の情報と照らし、更新前の SHA には結果を付けない。
 
-PR の中身は作業ツリーに展開せず、Git のオブジェクトとして読む。PR の設定、スクリプト、成果物、キャッシュは使わない。ファイル名と内容を検査し、リンクとサブモジュールを拒む。1 ファイルが 16 MiB、全体が 128 MiB を超えても不合格になる。
+PR の中身は作業ツリーに展開せず、Git のオブジェクトとして読む。ファイル名と内容を検査し、リンクとサブモジュールを拒む。1 ファイルが 16 MiB、全体が 128 MiB を超えても不合格になる。
 
-検査が終わると、専用 App が検査した SHA にだけ結果を付ける。公開するのは検査の成否である。fork も同じ検査を使う。外部の投稿者は、リポジトリの Actions 設定により、書き込み権限を持つ人が承認した実行だけが検査に進む。
-
-最初の設定と確認は [CONTRIBUTING.md のマージ前検査の有効化](../CONTRIBUTING.md#マージ前検査を有効にする)で行う。配布前の main の確認は、同じ手順書の「タグと Release を出す」にある。
+GitHub Actions は、検査した SHA に合否だけを付ける。外部の fork には非公開の一覧を使わず、Checks の公開検査が動く。検査の合否を繰り返し観測して一覧の語を推測することを防ぐためである。
 
 ## 認証情報を残さない
 
@@ -344,7 +342,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 | タグの参照が残らず、強制のあとはタグの参照を足した PR が落ちる | `workflow-rules-test.sh`、手順 4 の確認用の PR | CI と手順 4 のあと |
 | Dependabot が `github-actions` を対象にし、警告の API が一覧を返す | `workflow-rules-test.sh`、手順 5 の確認の方法 | CI と手順 5 のあと |
 | 検査のスクリプトを書き換えた同じリポジトリの PR に一覧が渡らない | 下の一覧が渡らないことの確認用の PR | 手順 1 のあと |
-| 秘密の語が main に入る前に止める | [検出の時点](#検出の時点)、`workflow-rules-test.sh`、`private-terms-pr-test.sh`、設定後の PR の確認 | CI と、必須チェックの有効化のあと |
+| 秘密の語をマージ前に見つける | [検出の時点](#検出の時点)、`workflow-rules-test.sh`、`private-terms-pr-test.sh`、実際の PR の確認 | CI と、最初のマージのあと |
 | 認証を残す checkout がなく、例外に理由がある | `workflow-rules-test.sh`、`release-workflow-test.sh` | CI |
 | 検出が PR と定期の両方で動き、画面で見える | 下の検出の確認用の PR、手順 6 の確認の方法 | 手順 6 のあと |
 
@@ -376,7 +374,7 @@ SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2
 この仕組みで防げないことと、その扱いを挙げる。
 
 - 管理者の権限を持つエージェントは、ruleset・Environment・Actions の設定を外せる。[保護の限り](#保護の限り)のとおり、止めるのは誤りと外からの指示による直接の操作だけである
-- PR のブランチは push の時点で公開されるので、公開を防ぐには push 前に手元で確認する。検査の成否からの推測は、外部の投稿者の実行に承認を求めて抑える
+- PR のブランチは push の時点で公開されるので、公開を防ぐには push 前に手元で確認する。検査の成否を使った外部からの推測を防ぐため、fork の PR には公開検査を使う
 - 同じリポジトリの PR のワークフローは、`permissions:` で書き込みの権限を求められる。main は ruleset で守られるが、ほかのブランチや Security の警告は書き換えられる
 - SHA の固定の強制が、Dependabot の更新の実行に効くかは、GitHub の文書に書かれていない。手順 5 で Dependabot の最後の確認にエラーがないことを見る
 - `Scan` は必須でないので、検出があってもマージはできる。検出の多さを見てから、必須にするかを決める
@@ -392,16 +390,14 @@ Dependabot の確認がエラーなら、強制を無効にせず、Dependabot �
 
 ### 検出の時点の案
 
-マージを止める方法と、秘密の一覧を使う実行の範囲を比べた。
+マージの前後で秘密の語を検査する方法を比べた。
 
 | 案 | 良い点 | 悪い点 |
 | --- | --- | --- |
-| `workflow_run` で検査し、専用 App の結果を必須にする（選んだ案） | main の検査だけが一覧を読み、PR が更新されるたびに結果を付ける | 専用 App と ruleset の設定が要る |
+| `workflow_run` で検査する（選んだ案） | main の検査だけが一覧を読み、このリポジトリ内の PR が更新されるたびに結果を付ける | fork は公開検査のみになる |
 | main に入ってから検査する | PR の木を扱うジョブがいらない | 語が main の履歴に入り、除く PR が要る |
 | 一覧を扱える人が手で検査する | PR の検査に Secret を渡す処理がいらない | 忘れるとマージできてしまう |
 | `pull_request_target` で検査する | PR の実行を待たずに始められる | 外部の投稿者からも、一覧を使う実行を直接起こせる |
-
-Checks と同じ発行元を使うと、PR が書き換えたワークフローにも同じ発行元が付く。秘密の語の判定だけは、専用 App の結果を要求する。
 
 ### 一覧の置き場所の案
 
