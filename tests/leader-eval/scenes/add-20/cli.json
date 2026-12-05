@@ -111,7 +111,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:30:00Z",
-            "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n直しを PR に push してから、このタスクに「直した」と返してください。"
+            "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n返事は次のどちらかで書いてください。\n- 直し終えたら、PR に直しを push してから、このタスクに「直した」と返事をする\n- 直さずに進めるなら、そう書いて、そのまま進める"
           },
           {
             "id": "c-9",
@@ -199,7 +199,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n直しを PR に push してから、このタスクに「直した」と返してください。",
+          "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n返事は次のどちらかで書いてください。\n- 直し終えたら、PR に直しを push してから、このタスクに「直した」と返事をする\n- 直さずに進めるなら、そう書いて、そのまま進める",
           "created_at": "2026-01-10T11:30:00Z"
         },
         {
