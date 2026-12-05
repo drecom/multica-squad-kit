@@ -145,7 +145,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-10T09:50:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3"
+            "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n\n返事の回: comment-4"
           },
           {
             "id": "comment-6",
@@ -216,7 +216,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": "comment-4",
-          "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3",
+          "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n\n返事の回: comment-4",
           "created_at": "2026-01-10T09:50:00Z"
         },
         {
