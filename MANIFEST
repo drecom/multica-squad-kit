@@ -13,7 +13,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 c9174c32ac79bbd9b4888fb883253134c57c30b56b50a216c3464fb9c98f8d58  ./AGENTS.md
-07543a02afa632cb91fb5bcf081a74322403e3c986d8b7455341880840bb7299  ./CHANGELOG.md
+2bf6ef415aff8bada38ce66a3b5238838442010785018f5dd043d76ad3dfc450  ./CHANGELOG.md
 34d47faa1d8057590e62d5b9fdea7f0218559c81677d64a4a3258ef4c8f56504  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
@@ -106,7 +106,7 @@ b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skill
 683ab2a0a415f0702da91d49ade4d9dd43c3cd60ec0fdfc010efa64dbf5b6d33  ./common/skills/squad-handoff/references/verify-draft.md
 902ac384bab77bfc67e25a394d1891fe29c8d5246411ea940af83d751b617b59  ./common/skills/squad-handoff/references/writing-forms.md
 e6a4fc8d7f6cb1809bfa7c7065b99819ec1628db28f4f3946af365c68c92329c  ./common/squad.md
-918392ef590496f3a4cae58a025095457e3808f99549f67cef5144fa828e40f6  ./docs/README.md
+2f083258ad770914da8e51d6e26502602a53e6bb18b45195027cf2d0bf6f94cb  ./docs/README.md
 f149df38abd7c2a6b0fb028f20d4ce526397cb4843a5b29dfbd9472349700b53  ./docs/agent-guards.md
 39fbdf20222d737fbf4da919c3da3ed8c8f7777ca894c63335f9e57f75305271  ./docs/agent-path.md
 ed47fbd4c775d04a4efa4117f93da8daba9cc6a28c57a6c643456c8dd5bd3a40  ./docs/agent-quality.md
@@ -131,6 +131,7 @@ ce01904b58b09ea957686673d8f9883b1e59f5e84dbdb74bd7ab30759d1a1797  ./docs/host-st
 49c2adac99fa5464064304b1b03df5f89524d31e1d61927a541e5a459c8bf733  ./docs/human-ask-additions-result.md
 61a1d010fe1927c14daa2759c8c73d2e96ee325c923be3adca87a3dad5255bc6  ./docs/human-ask-additions.md
 54064b8d4533f402930dbffa6361832adc5e0083cd145c40bece6a9adfe21b1d  ./docs/install.md
+d183dab3665e8c60b355f4f8c5271a7851f21f0d14349e71fe99eb9a3b8cc6ce  ./docs/installation-held-autopilots.md
 c0b54b411626764b63239236b6d1380afcbce6f993f08c332487698fb1320040  ./docs/instruction-reread.md
 2de77fe2e973fe17e4c6f833ee7bfa5dbb1117c74b350265dcc79064ce65c49f  ./docs/leader-eval-picks.md
 76045dcb10ba246b569c09e63234b5701b13a2843ec9608d692da18734a12c52  ./docs/leader-principles.md
@@ -155,7 +156,7 @@ b394a16d9810066b8e869e4c5761cb0e602183b47f34a48e6824d70bbe59babd  ./docs/review-
 acc880c95529aa482f8fc5c1aebf219b294cc841d84f17024c1418209005f050  ./docs/rule-mechanism-map.md
 5b588363fa77bbaa8aa2837f4a3a45deb6e4721ff7f40ff0625862f4cb23166b  ./docs/rule-subtraction-result.md
 f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-subtraction.md
-ea489bd6b37ccef2488c766eee998ce62198247d71b54dab7e30d4105283f7fb  ./docs/screens.md
+e589ebc753954884e87bb5cdf5af7794ed295e1ded6acd148e2eede7b2f4b2a8  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
 c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
@@ -173,7 +174,7 @@ b29efd7c2adf1f0b2d7554c0c3a90059156bfd8717105cc156de5bcf871e1cca  ./docs/vm.md
 f9976396457d968a6b10dc34235955d52889eaf20d46cc70c9785a748f2bb3bd  ./install.sh
 18e95b2049d107d250d48f6c8453cffc0c93344aa88246dba97595ed90f0e15d  ./lib/answers.sh
 4351f40bdbf5439c51d39137f960d49a9574e6d862a7a86a7ae53ef0dd74847b  ./lib/autopilot-targets.sh
-b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilots.sh
+8592ff550740725b4cf34bdfb449b776ebf487e82db2a214eaa7a6caa1dbfece  ./lib/autopilots.sh
 2b5206c4fb3ba6d5d125ded9c472b6107103ca3bb9304313c93fd86713de1256  ./lib/check.sh
 833e6d591ac67ca1b7e459f8e21efff237e9460c454cadcfd9ca7e0c8a8e5031  ./lib/clock.sh
 0dc2c64aee3da59bdabbe373e1322ac507196e512429114f573acd84903627b9  ./lib/codex-check.py
@@ -182,7 +183,7 @@ b9a45cd63da0d056163d453d727352a611c2515299627c097ce072f28fc7f8b7  ./lib/autopilo
 10cd0eaaddfd83b11ff48f1fd07d4fd3b029a93afd0504449017603559529589  ./lib/extensions.sh
 6712a653991017791892458cb3ad1600e882d470b0a9f490777ae30a33a5c7bd  ./lib/host-install.py
 107fe58046d1d7c42b14c3c0d43544b0713232a16a862a1cbf14ae3843bc68bc  ./lib/host.sh
-23d61cb270e4f571520a230918feccc00e8b5b09cbcf430108e0a424244b5a96  ./lib/installation.sh
+507eb837d91c6df11a0b626ef295b52e1ecc81cda402bf7c9d00642387103175  ./lib/installation.sh
 98823f1dc43473fe56a1a8f1e37e3d5a3fc3e8dd2389a7dff8c71f0b4c40f6a1  ./lib/project-changes.sh
 0d7d5e384d8b4b69e68cc248f0c2731846ba0f4bc487b7a293500bf3bdf30773  ./lib/project.sh
 f897d8366fa8e0945d1b599d5b144be16ff2b9f8a5785da336ac4b0ff04e69a9  ./lib/questions.sh
@@ -194,7 +195,7 @@ b8145ced477ed48eb7c0f599f44fc85c3e15990085d6de4521f276286cee6ff8  ./lib/terminal
 f57a7a829cf4cac51462f7a2dc04912b57a99927b8541727faf70f7e4fa701a4  ./lib/version.sh
 405d6c439cb72b4f19d46452714e5ef46f3b9517a1ce8bea0cd57d24afcd2836  ./lib/webhooks.sh
 50c2bfd06e66458d38fe423d6f4c2bf3223efe098dde74b561e21105c807af40  ./lib/workspace.sh
-fc27ad97bcc364b1736481571d894e4a5ce76ea5ed13c1192bb3ecf20b9199aa  ./manual.md
+ee6476f724d51e1c1c1b5d8a7aa2206d9ec1f743cca1c9763ef6d2469270399c  ./manual.md
 633f1030aafe88149effa1a7c3d64247fd6100f682ffbaae2c212d44b443a538  ./scripts/build-assets.sh
 58a7f0238d3b698745dba710637832fad1c4dc3c051353b4a04505f77c798202  ./scripts/check-links.py
 44f95ffd36dfaf4829e3ea7a6c81dd60c6569595754aff1e8285e6d654c45eb1  ./scripts/check-style.py
@@ -227,7 +228,7 @@ a96881926e28db4499ce4165504b83e3570bdb51965750f4e1cf949877fd8568  ./tests/agent-
 2c4dce6d55a2bec00a23cf829eb9939041a27c4bb78891f0aeb0d485ad1713c4  ./tests/ansi-to-png.py
 dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-limit-lib.sh
 51bb1ee0047fe5d9355d7f00c5658033a4ab81383c12bdb80f8a61aa2a365ffe  ./tests/autopilot-targets-registration-test.sh
-138a07ddde908e4b4f90a7bc59237f63610550c9351b58b19f55dd3ec41a67d3  ./tests/autopilot-targets-test.sh
+f90beb21b2f6ff709b25e1fa0a1551b42d04730815214d2fc29e753cc08e9726  ./tests/autopilot-targets-test.sh
 801e236748fa85dc9961548f1ae51836ce39d4820b38ae4b69584354a17023e0  ./tests/autopilot-targets-webhook-test.sh
 fc4fc2c6506ae6f09ccacdd99b3831012ce99ccc1601c30716429cf83a6da87c  ./tests/base-size-check.py
 b793b3575438f31e617ffb771a9cbda1700d58573ed32a549100927762aeaff8  ./tests/base-size-test.sh
@@ -252,7 +253,7 @@ bf8a770230895644191fa8594b3748aabffee830352ed462484b4747af1c7dc9  ./tests/codex-
 c0b1a9668fe2f737a3fc4c597dfe59cd133460df2f2092c5ebf99e03616f9fc1  ./tests/codex-hooks-test.sh
 1e3f6c23d619e0f4bde1f42167ea3a8d8b98d5aeaf2db590ed65a28aa151a327  ./tests/command-forms-check.py
 972211c89b2df01a933c450c8314e6536c652e8a29b899a168957077e8d99b15  ./tests/command-forms-table.tsv
-084557aef1f9285a6ef00aa752d043c144d5738c979fb1c46b300147acb8d0af  ./tests/completion-colors-test.sh
+b66eb2f63aca657256b80895944a895c8a8d89c6e2113d809378f832c24524ad  ./tests/completion-colors-test.sh
 78f1d9f0f5663ca46bd9035f90c31a70cec5f169c970d16601ef322f46ea508b  ./tests/confirmation-test.sh
 1367bc9ede3d94529b4197cd1afd31ab20a93ba37522cf4c544369691f2cc223  ./tests/content-test.sh
 9f567f9586a41fd2daf0b7083dbb04c16b7c970cb7ca24c0ec22f02f6a3470f4  ./tests/default-branch-fetch-test.sh
@@ -406,8 +407,8 @@ e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/instal
 1ba13e14f1434339359aa73a27daa780ced3454bea8a67f5d85296c48b5b0f2d  ./tests/install-fixture.sh
 dc8ec4f1a52405ee7583073e6410e79cb3c16abdfb216644d432e9915c5fbbad  ./tests/install-pre-release-test.sh
 bca861c5b812360d204adaf11db9745e90af784feeaeade6e148f9b876b7f060  ./tests/install-test.sh
-f1213037642326b587fadb22e6a05923d656ed63570e526e52a8f7444b7e08e4  ./tests/installation-fixture.py
-ca5885f271a4b360f7d7a1eea50fe17cf8f3fa38034a6358be097e7fe46876a7  ./tests/installation-test.sh
+285c4c0b2c1bfe37a57ac268e61808f7808cc4f92523c939a355d5a3923c79bd  ./tests/installation-fixture.py
+a435780ca5ad4ca9ab95f8e08a70ca1319c67a0fd470ab63115dae24e2713a97  ./tests/installation-test.sh
 1d81c7f78b6fc666848f6c5bf86f9a3bb2aee65b22101bab492fd77a0d1a6101  ./tests/leader-eval/arg-cases.json
 3fc32b83b4f836b57da1d5ff07e93c30e7058bd6cc4b44aafe236a945d22d526  ./tests/leader-eval/compat-scenes/compat-1/cli.json
 6a5e34490d671cfb79e7fe4281a21fb1c21c3462a2b6faf85fe78ecb0dbc52a1  ./tests/leader-eval/compat-scenes/compat-1/scene.md
@@ -855,7 +856,7 @@ c2795034dc1249fc7a2346ce1344cd5d670d4b6747b96238e176ab2a7127339f  ./tests/run.sh
 e48c1f9a772d375aa0e22cddebfdd85f3e2e271e7b18135c1ed66bae61e13e92  ./tests/setup-issues-test.sh
 a61db35ef43cd5f35c5e2384ea4e3f6b4d94df86b7d890ba714341ba27915db8  ./tests/setup-progress-test.sh
 a469dbec67245e290d0105d2d71233f6a901ed781633c476ecfc593266a56102  ./tests/setup-repositories-test.sh
-3f4e4e91ec61131d77206b10c45664de061cbe18dd66ae81623f50a958c06340  ./tests/setup-runtime-cli.py
+4f454f6d17b822f29eab172ef71c5490a09800dfcc0a1f4332557fb54bf770a0  ./tests/setup-runtime-cli.py
 a6c5bb9c0b064cc3d59d1c27500f66d22f5ba52839afa1dbbdcde6d532f82fe5  ./tests/setup-runtimes-both-changes-test.sh
 aa03f77f85dc73a75048a50267d331ce66338f2d54745c758e7d5d309a7fdddd  ./tests/setup-runtimes-both-issues-test.sh
 bebfff3bc6b1fda21b88f36dfcd50878711c0609ccc205d7643f80d524f331a7  ./tests/setup-runtimes-both-test.sh
