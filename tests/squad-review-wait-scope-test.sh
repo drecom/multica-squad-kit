@@ -201,3 +201,14 @@ rm -f "$test_dir/fail"
 [[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl ]]
 run_scope 0 "$follow" "$a" round
 echo 'PASS scope: 引数の誤り・自分の ID がないとき・コメントを読めないときは終了 2 で、何も書かない'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ判定になる。
+reset_calls
+put_round "$wait_line"$'\n'"${kinds[0]}"$'\n'"${sentences[0]}"
+jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
+jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.next.json" && mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null
+run_scope 0 "$follow" "$a" round
+run_scope 0 "$follow" "$b" round
+run_scope 1 "$(refuse '依頼がない')" "$a" missing
+echo 'PASS scope: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定を返す'

@@ -85,7 +85,10 @@ issue_fixture() {
 		 assignee_type: "squad", assignee_id: "squad-1"}' >"$stub_dir/issue.json"
 }
 
-agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, archived_at: null, model: "m"}'; }
+agent_record() {
+	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
+		"$root/tests/fixtures/cli/agent-get.json"
+}
 roster_fixture() { # squad-run-cut state が読む名簿。
 	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-membera\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
 	local pair id
@@ -158,6 +161,16 @@ expect_json '.cuts == [] and .errors == []' '区切りも読めない欄もな�
 grep -q "^gh pr view 25 --repo drecom/multica-squad-kit " "$stub_dir/calls.log" || fail "PR の番号とリポジトリで読んでいません: $(cat "$stub_dir/calls.log")"
 grep -q "^gh pr view $PR_URL " "$stub_dir/calls.log" || fail "CI を PR の URL で読んでいません: $(cat "$stub_dir/calls.log")"
 ! grep -qE '^(multica (issue comment add|issue status|issue update)|gh pr (edit|comment|merge))' "$stub_dir/calls.log" || fail "読み取り以外の呼び出しがあります"
+
+# ---- 書いた実行の欄（source_task_id）のないエージェントのコメント ----
+reset
+comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '依頼です') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00Z c1 '返事です') >"$stub_dir/comments.json"
+jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp"
+mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run $TASK
+expect_status 0 '欄のないエージェントのコメント'
+expect_json '[.comments[].id] == ["c1", "c2"] and .errors == []' '欄のないコメントも読み出す'
 
 # ---- --since ----
 reset

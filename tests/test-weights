@@ -7,6 +7,7 @@
 # project-create は b340a1b の試行 1。
 # host-order の通常 14 本は 2f1bbe5 の CI（Checks の試行 1、macOS）の ==== PASS の秒数。ほかの macOS の PR 対象は e37f8bf の CI（macOS 4 シャード）の実測。
 # macOS で流さない見張りの一族と、移したテストは前の値のまま。
+tests/add-78-criteria-test.sh 0
 tests/agent-templates-test.sh 33
 tests/autopilot-targets-registration-test.sh 38
 tests/autopilot-targets-test.sh 33
@@ -33,6 +34,7 @@ tests/host-config-pre-release-test.sh 4
 tests/host-config-test.sh 122
 tests/host-daemon-pre-release-test.sh 11
 tests/host-daemon-test.sh 31
+tests/host-install-test.sh 2
 tests/host-order-1-test.sh 88
 tests/host-order-10-test.sh 77
 tests/host-order-11-test.sh 90
@@ -64,6 +66,7 @@ tests/installation-test.sh 68
 tests/link-scope-questions-test.sh 13
 tests/links-test.sh 5
 tests/manual-test.sh 18
+tests/multica-guard-test.sh 12
 tests/pr-link-no-integration-test.sh 35
 tests/pre-push-test.sh 1
 tests/pre-release-test.sh 0
@@ -119,6 +122,7 @@ tests/setup-version-test.sh 86
 tests/shell-test.sh 0
 tests/squad-cli-lib-body-table-test.sh 30
 tests/squad-cli-lib-check-runs-test.sh 101
+tests/squad-cli-lib-ci-monitor-test.sh 25
 tests/squad-cli-lib-control-test.sh 10
 tests/squad-cli-lib-count-test.sh 1
 tests/squad-cli-lib-fence-test.sh 3
@@ -144,11 +148,14 @@ tests/squad-dependabot-merge-list-test.sh 74
 tests/squad-dispatch-pick-pre-release-test.sh 0
 tests/squad-dispatch-pick-test.sh 41
 tests/squad-pr-link-test.sh 34
+tests/squad-pr-watch-base-only-test.sh 30
 tests/squad-pr-watch-ci-arg-limit-test.sh 17
 tests/squad-pr-watch-ci-handoff-test.sh 94
+tests/squad-pr-watch-ci-monitor-test.sh 107
 tests/squad-pr-watch-ci-now-test.sh 41
 tests/squad-pr-watch-ci-test.sh 89
 tests/squad-pr-watch-ci-wait-body-test.sh 31
+tests/squad-pr-watch-ci-wait-expect-test.sh 45
 tests/squad-pr-watch-ci-wait-record-test.sh 101
 tests/squad-pr-watch-ci-wait-rule-test.sh 35
 tests/squad-pr-watch-ci-wait-started-record-test.sh 30
@@ -162,22 +169,27 @@ tests/squad-pr-watch-unlinked-concurrent-test.sh 22
 tests/squad-pr-watch-unlinked-register-pre-release-test.sh 2
 tests/squad-pr-watch-unlinked-register-test.sh 20
 tests/squad-pr-watch-unlinked-test.sh 11
+tests/squad-pr-watch-update-branch-test.sh 30
 tests/squad-pr-watch-url-test.sh 16
 tests/squad-preflight-test.sh 14
 tests/squad-review-next-arg-limit-test.sh 63
 tests/squad-review-next-check-test.sh 3
 tests/squad-review-next-decide-body-test.sh 57
+tests/squad-review-next-decide-ci-monitor-test.sh 15
 tests/squad-review-next-decide-ciwait-fail-test.sh 50
 tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
 tests/squad-review-next-decide-control-resume-test.sh 30
 tests/squad-review-next-decide-control-test.sh 185
+tests/squad-review-next-decide-design-defer-test.sh 40
+tests/squad-review-next-decide-design-retained-test.sh 60
 tests/squad-review-next-decide-final-done-test.sh 48
 tests/squad-review-next-decide-final-scope-test.sh 42
 tests/squad-review-next-decide-final-test.sh 78
 tests/squad-review-next-decide-fix-rework-test.sh 94
 tests/squad-review-next-decide-fix-test.sh 93
 tests/squad-review-next-decide-fix-wait-test.sh 65
+tests/squad-review-next-decide-merge-base-only-test.sh 70
 tests/squad-review-next-decide-merge-check-test.sh 78
 tests/squad-review-next-decide-merge-conflict-test.sh 92
 tests/squad-review-next-decide-merge-note-body-test.sh 44
@@ -185,6 +197,7 @@ tests/squad-review-next-decide-merge-note-depth-test.sh 64
 tests/squad-review-next-decide-merge-note-test.sh 69
 tests/squad-review-next-decide-merge-short-test.sh 43
 tests/squad-review-next-decide-merge-test.sh 33
+tests/squad-review-next-decide-merge-update-test.sh 70
 tests/squad-review-next-decide-pr-test.sh 61
 tests/squad-review-next-decide-recognize-test.sh 104
 tests/squad-review-next-decide-requirement-test.sh 39
@@ -231,6 +244,7 @@ tests/squad-usage-wait-proceed-test.sh 114
 tests/squad-usage-wait-records-test.sh 99
 tests/squad-usage-wait-test.sh 150
 tests/style-test.sh 6
+tests/task-env-test.sh 7
 tests/terminal-test.sh 0
 tests/terms-test.sh 3
 tests/test-runner-test.sh 47

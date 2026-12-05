@@ -14,12 +14,16 @@
 #   squad-pr-watch conflicts-check <タスク>
 #     今の head と mergeable を読み、「コンフリクト: <値> head: <SHA>」の 1 行を必ず標準出力に出す。
 #     値は MERGEABLE・CONFLICTING・未確認のどれか。読めないときも「未確認」で、0 で終わる。
-#   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント>
+#   squad-pr-watch update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>]
+#     マージの依頼前の BEHIND の PR に base を取り込み、「取り込み:」の行を出す。呼び出しの時間切れは 180 秒以上にする。
+#   squad-pr-watch base-only <タスク> <PR の URL> <head> <照合先の値>...
+#     今の head が base の取り込みだけで変わったかを読み、「head の取り込み:」の行を出す。
+#   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>]
 #     CI が終わるたびに見張り役を起こす規則を作る。有効な規則があれば何もしない。
 #   squad-pr-watch ci-check <タスク> <リーダーの ID> <見張り役の ID>
 #     今の head で確定した CI の失敗があれば、ほかの役の作業中と区切りの途中は保留し、それ以外は一度だけ知らせる。
 #     0 で終わるときは、記録のスレッドに残す /note と 1 行を標準出力に出す。
-#   squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>]
+#   squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] [--full-head]
 #     同じ判定をその場で行い、メンションなしで知らせる。見張り役は省ける。
 #     記録のスレッドがなければ、きっかけのコメントを metadata に書いて使う。
 #   squad-pr-watch ci-held <タスク> <きっかけのコメント>
@@ -32,6 +36,9 @@
 #     終了・紐付けを先に確認し、CI とコンフリクト、食い違いを重複なく知らせる。
 #   squad-pr-watch ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>]
 #     CI が成功するまで、2 時間を上限に、リーダーを起こす 1 回きりの規則で待つ。
+#     --expect-checks は、どこにあっても受ける。base を取り込んだ直後の head で、チェックが 0 件のとき「チェックなし」で終えず、
+#     「実行中（チェックの登録を待つ）」で待つ。待つ head は metadata の ci_wait_expect に残し、付けずに流した次の確認も同じに待つ。
+#     --expect-checks=<head> は、CI を読めない回も照合済みの head を待ちに残し、違う head の判定で待ちを終えない。
 #   squad-pr-watch ci-wait-clear <タスク>
 #     待ちの規則と metadata を消す。
 set -euo pipefail
@@ -45,7 +52,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | ci <タスク> <見張り役の ID> <きっかけのコメント> | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク>' >&2
 	exit 2
 }
 
@@ -341,12 +348,457 @@ conflicts_check() {
 	conflicts_check_line 未確認 "$head" "mergeable が ${limit} 秒たっても UNKNOWN"
 }
 
+update_branch_line() {
+	printf '取り込み: %s head: %s\n' "$1" "$2"
+}
+
+update_branch_wait() {
+	local deadline=$1 interval=$2 now remaining
+	now=$(date +%s) || return 1
+	remaining=$((deadline - now))
+	((remaining > 0)) || return 1
+	if ((remaining < interval)); then interval=$remaining; fi
+	sleep "$interval"
+}
+
+update_branch_requested() {
+	local issue=$1 head=$2 task=$3 leader=$4 squads comments
+	if [[ -z $leader ]]; then
+		squads=$(squad_cli_read squad-list) || return 1
+		leader=$(jq -er --argjson task "$task" --arg caller "${MULTICA_AGENT_ID-}" '
+			[.[] | select(.archived_at == null)
+			| select(if $task.assignee_type == "squad" then .id == $task.assignee_id else .leader_id == $caller end)
+			| .leader_id | strings | select(length > 0)]
+			| select(length == 1) | .[0]' <<<"$squads") || return 1
+	fi
+	comments=$(squad_cli_read issue-comments "$issue") || return 1
+	squad_cli_merge_requested "$issue" "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$head"
+}
+
+checked_pr_url() {
+	local task=$1 url=$2 data
+	data=$(pr_url_data "$(jq -c --arg url "$url" '{metadata:{repository:.metadata.repository,pr_url:$url}}' <<<"$task")") || return 1
+	jq -er 'select(.state == "valid") | .url' <<<"$data"
+}
+
+ci_wait_rule_matches() {
+	jq -e --arg fired "$2" '
+		.metadata | has("ci_wait_head") and .ci_wait_since != null and .ci_wait_rule == $fired' <<<"$1" >/dev/null
+}
+
+pr_branch_head() {
+	jq -er '.headRefOid | strings | ascii_downcase | select(test("^[0-9a-f]{40}$"))' <<<"$1"
+}
+
+update_branch() {
+	local issue=$1 url=$2 head=$3 rule=$4 leader=$5 task pr_url repo number pr state author merge_state new_head requested deadline reason error head_repo
+	local waited=false check_request=true
+	head=$(tr 'A-F' 'a-f' <<<"$head")
+	[[ $head =~ ^[0-9a-f]{40}$ ]] || return 2
+	if ! task=$(squad_cli_read issue-get "$issue"); then
+		update_branch_line 未確認 "$head"
+		return 0
+	fi
+	if ! pr_url=$(checked_pr_url "$task" "$url"); then
+		update_branch_line '失敗（作業先の PR でない）' "$head"
+		return 0
+	fi
+	if [[ -n $rule ]] && ! ci_wait_rule_matches "$task" "$rule"; then
+		update_branch_line '書かない（終わった規則で起きた）' "$head"
+		return 0
+	fi
+	repo=${pr_url#https://github.com/}
+	repo=${repo%/pull/*}
+	number=${pr_url##*/}
+
+	deadline=$(($(date +%s) + 60))
+	while :; do
+		if ! pr=$(squad_cli_read gh-pr-branch-state "$pr_url") \
+			|| ! new_head=$(pr_branch_head "$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		if [[ $new_head != "$head" ]]; then
+			update_branch_line 'やり直す（head が変わった）' "$new_head"
+			return 0
+		fi
+		state=$(jq -r '.state' <<<"$pr")
+		case $state in
+		MERGED | CLOSED) update_branch_line '書かない（PR がマージ済みか閉じている）' "$head"; return 0 ;;
+		OPEN) ;;
+		*) update_branch_line 未確認 "$head"; return 0 ;;
+		esac
+		if [[ $check_request == true ]]; then
+			requested=$(update_branch_requested "$issue" "$head" "$task" "$leader") || requested=未確認
+			case $requested in
+			yes) update_branch_line '書かない（マージを依頼済み）' "$head"; return 0 ;;
+			no) ;;
+			*) update_branch_line 未確認 "$head"; return 0 ;;
+			esac
+			check_request=false
+		fi
+		if ! author=$(jq -er '.author.login | strings | select(length > 0)' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		if [[ $author == app/dependabot ]]; then
+			update_branch_line 'しない（Dependabot の PR）' "$head"
+			return 0
+		fi
+		if ! head_repo=$(jq -er '.headRepository.nameWithOwner | strings | select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		if ! jq -en --arg head "$head_repo" --arg base "$repo" '($head | ascii_downcase) == ($base | ascii_downcase)' >/dev/null; then
+			update_branch_line 'しない（fork の PR）' "$head"
+			return 0
+		fi
+		if ! merge_state=$(jq -er '.mergeStateStatus | strings | select(test("^[A-Z][A-Z_]*$"))' <<<"$pr"); then
+			update_branch_line 未確認 "$head"
+			return 0
+		fi
+		case $merge_state in
+		BEHIND) break ;;
+		UNKNOWN)
+			if ! update_branch_wait "$deadline" 10; then
+				update_branch_line 未確認 "$head"
+				return 0
+			fi
+			waited=true
+			;;
+		*) update_branch_line "不要（${merge_state}）" "$head"; return 0 ;;
+		esac
+	done
+
+	if [[ $waited == true ]]; then
+		if [[ -n $rule ]] && { ! task=$(squad_cli_read issue-get "$issue") || ! ci_wait_rule_matches "$task" "$rule"; }; then
+			update_branch_line '書かない（終わった規則で起きた）' "$head"
+			return 0
+		fi
+		requested=$(update_branch_requested "$issue" "$head" "$task" "$leader") || requested=未確認
+		case $requested in
+		yes) update_branch_line '書かない（マージを依頼済み）' "$head"; return 0 ;;
+		no) ;;
+		*) update_branch_line 未確認 "$head"; return 0 ;;
+		esac
+	fi
+	# 確認した head にだけ base をマージする。失敗のときだけ標準エラーの先頭行を使う。
+	if error=$(gh api --method PUT "repos/$repo/pulls/$number/update-branch" -f "expected_head_sha=$head" 2>&1 >/dev/null); then
+		deadline=$(($(date +%s) + 60))
+		while :; do
+			if pr=$(squad_cli_read gh-pr-branch-state "$pr_url") \
+				&& new_head=$(pr_branch_head "$pr") \
+				&& [[ $new_head != "$head" ]]; then
+				printf '取り込み: 取り込んだ head: %s 前の head: %s\n' "$new_head" "$head"
+				return 0
+			fi
+			update_branch_wait "$deadline" 5 || break
+		done
+		update_branch_line '失敗（60 秒たっても head が変わらない）' "$head"
+	else
+		deadline=$(($(date +%s) + 30))
+		while :; do
+			if pr=$(squad_cli_read gh-pr-mergeable "$pr_url") && new_head=$(pr_branch_head "$pr"); then
+				if [[ $new_head != "$head" ]]; then
+					update_branch_line 'やり直す（head が変わった）' "$new_head"
+					return 0
+				fi
+				if [[ $(jq -r '.mergeable' <<<"$pr") == CONFLICTING ]]; then
+					update_branch_line '失敗（コンフリクト）' "$head"
+					return 0
+				fi
+			fi
+			update_branch_wait "$deadline" 10 || break
+		done
+		reason=$(jq -Rrs 'split("\n")[0][:100] | sub("\r$"; "")' <<<"$error")
+		update_branch_line "失敗（${reason:-gh pr update-branch が失敗}）" "$head"
+	fi
+}
+
+base_only_mismatch() {
+	printf 'head の取り込み: 一致しない（%s）\n' "$1"
+}
+
+# 第 1 の親をたどり、照合先の完全な SHA と、base に含まれるか確認する第 2 の親を返す。
+base_only_walk() {
+	python3 -c '
+import json
+import re
+import sys
+
+def sha(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value)
+
+def walk(commits, head, targets):
+    parents_by_commit = {}
+    for commit in commits:
+        oid = commit["sha"]
+        parents = [parent["sha"] for parent in commit["parents"]]
+        if not sha(oid) or oid in parents_by_commit or not all(map(sha, parents)):
+            sys.exit(1)
+        parents_by_commit[oid] = parents
+
+    base_parents = []
+    visited = set()
+    while head not in visited:
+        if all(head.startswith(target) for target in targets):
+            if not base_parents:
+                sys.exit(1)
+            return {"reviewed": head, "base_parents": base_parents}
+        parents = parents_by_commit.get(head)
+        if parents is None:
+            break
+        if len(parents) != 2:
+            return {"reason": "取り込みでないコミットがある"}
+        visited.add(head)
+        head, base_parent = parents
+        base_parents.append(base_parent)
+    return {"reason": "照合先にたどり着かない"}
+
+head, *targets = sys.argv[1:]
+print(json.dumps(walk(json.load(sys.stdin), head, [target.lower() for target in targets])))
+' "$@"
+}
+
+# 正規化で外した古い側の行番号を、base の進んだ分で読み替える。
+base_only_positions() {
+	python3 -c '
+import ast
+import json
+import re
+import sys
+
+header = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@")
+
+def path(value):
+    value = value.split("\t", 1)[0]
+    if value.startswith(chr(34)):
+        value = ast.literal_eval(value)
+        if value.startswith(("a/", "b/")):
+            value = re.sub(r"[\x80-\xff]+", lambda m: m[0].encode("latin1").decode("utf-8", "surrogateescape"), value)
+    return value[2:] if value.startswith(("a/", "b/")) else None
+
+def positions(lines):
+    hunks = []
+    for line in lines:
+        if not line.startswith("@@"):
+            continue
+        matched = header.match(line)
+        if not matched:
+            raise ValueError()
+        start, old, new = matched.groups()
+        hunks.append((int(start), int(old or 1), int(new or 1)))
+    return hunks
+
+def by_file(diff):
+    for block in re.split(r"(?m)^diff --git ", diff)[1:]:
+        title, *lines = block.splitlines()
+        body_start = next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines))
+        names = {path(line[4:]) for line in lines[:body_start] if line.startswith(("--- ", "+++ "))}
+        names.discard(None)
+        if not names:
+            # 行のない変更も、名前を変えた base のファイルと照らす。
+            match = re.fullmatch(r"(a/.*) (b/.*)", title)
+            if match and match[1][2:] == match[2][2:]:
+                names.add(path(match[1]))
+            else:
+                for line in lines[:body_start]:
+                    if line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+                        value = line.split(" ", 2)[2]
+                        names.add(path("a/" + value) if not value.startswith(chr(34)) else ast.literal_eval(value))
+        yield names, positions(lines[body_start:])
+
+def compare(before, after, files):
+    patches = {}
+    for item in files:
+        patches[item["filename"]] = item
+        if item.get("previous_filename"):
+            patches[item["previous_filename"]] = item
+    for (names, old), (new_names, new) in zip(by_file(before), by_file(after), strict=True):
+        if names != new_names or len(old) != len(new) or (not names and files):
+            return 2
+        base = []
+        for name in names:
+            if name not in patches:
+                continue
+            item = patches[name]
+            if item["status"] == "renamed" or not isinstance(item.get("patch"), str):
+                return 2
+            changed = positions(item["patch"].splitlines())
+            if not changed or base:
+                return 2
+            base = changed
+        for (start, old_count, _), (expected, _, _) in zip(old, new, strict=True):
+            first = start + (old_count == 0)
+            shift = 0
+            for base_start, base_old, base_new in base:
+                base_first = base_start + (base_old == 0)
+                if base_first + base_old <= first and (base_old or base_first != first or old_count):
+                    shift += base_new - base_old
+                elif base_first < first + max(old_count, 1):
+                    return 2
+            if start + shift != expected:
+                return 1
+    return 0
+
+try:
+    before, after, advance = sys.stdin.read().split(chr(0))
+    files = json.loads(advance)["files"]
+    sys.exit(compare(before, after, files) if len(files) < 300 else 2)
+except (KeyError, TypeError, ValueError, SyntaxError, UnicodeError):
+    sys.exit(2)
+'
+}
+
+base_only() {
+	local issue=$1 url=$2 expected=$3 target task pr_url repo number pr head base commits total count size walk reason
+	local reviewed parents parent ancestry status sha diff normalized index=0 comparison old_base new_base advance='{"commits":[],"files":[]}'
+	local -a diffs=() raw=() merge_bases=()
+	shift 3
+	for target in "$@"; do
+		[[ $target =~ ^[0-9a-fA-F]{7,40}$ ]] || return 1
+	done
+	task=$(squad_cli_read issue-get "$issue") || return 1
+	pr_url=$(checked_pr_url "$task" "$url") || return 1
+	repo=${pr_url#https://github.com/}
+	repo=${repo%/pull/*}
+	number=${pr_url##*/}
+	pr=$(squad_cli_read gh-pr-branch-state "$pr_url") || return 1
+	head=$(pr_branch_head "$pr") || return 1
+	expected=$(tr 'A-F' 'a-f' <<<"$expected")
+	[[ $expected =~ ^[0-9a-f]{40}$ ]] || return 2
+	if [[ $head != "$expected" ]]; then
+		printf 'head の取り込み: やり直す（head が変わった） head: %s\n' "$head"
+		return 0
+	fi
+	base=$(jq -er '.baseRefOid | ascii_downcase' <<<"$pr") || return 1
+	[[ $head =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$ ]] || return 1
+
+	commits=$(squad_cli_read gh-pr-commits "repos/$repo/pulls/$number/commits?per_page=100") || return 1
+	size=$(jq -er 'length' <<<"$commits") || return 1
+	count=$size
+	if ((size == 250)); then
+		# 一覧は 250 件までしか返さないので、上限に達した場合だけ PR の総数を読む。
+		total=$(squad_cli_read gh-pr-commit-count "repos/$repo/pulls/$number") || return 1
+		count=$(jq -er '.commits' <<<"$total") || return 1
+		[[ $count =~ ^[1-9][0-9]*$ ]] || return 1
+		if ((${#count} > 3)); then
+			base_only_mismatch 'コミットが多すぎる'
+			return 0
+		fi
+		((count >= size)) || return 1
+	fi
+	if ((count > 250)); then
+		base_only_mismatch 'コミットが多すぎる'
+		return 0
+	fi
+
+	walk=$(base_only_walk "$head" "$@" <<<"$commits") || return 1
+	reason=$(jq -r '.reason // empty' <<<"$walk") || return 1
+	if [[ -n $reason ]]; then
+		base_only_mismatch "$reason"
+		return 0
+	fi
+	reviewed=$(jq -er '.reviewed' <<<"$walk") || return 1
+	parents=$(jq -er '.base_parents[]' <<<"$walk") || return 1
+
+	for sha in "$reviewed" "$head"; do
+		if ! diff=$(squad_cli_read gh-compare-diff "repos/$repo/compare/$base...$sha" 2>/dev/null); then
+			base_only_mismatch '差分を読めない'
+			return 0
+		fi
+		if normalized=$(squad_cli_normalize_diff "$diff"); then
+			diffs[index]=$normalized
+			raw[index]=$diff
+			index=$((index + 1))
+		else
+			status=$?
+			if ((status == 2)); then
+				base_only_mismatch 'バイナリの差分がある'
+			else
+				base_only_mismatch '差分を読めない'
+			fi
+			return 0
+		fi
+	done
+	if [[ ${diffs[0]} != "${diffs[1]}" ]]; then
+		base_only_mismatch 'PR の差分が違う'
+		return 0
+	fi
+	for sha in "$reviewed" "$head"; do
+		if ! comparison=$(squad_cli_read gh-compare-position "repos/$repo/compare/$base...$sha?per_page=1") \
+			|| ! old_base=$(jq -er '.merge_base_commit.sha | strings | select(test("^[0-9a-f]{40}$"))' <<<"$comparison"); then
+			base_only_mismatch '差分を読めない'
+			return 0
+		fi
+		merge_bases+=("$old_base")
+	done
+	old_base=${merge_bases[0]} new_base=${merge_bases[1]}
+	if [[ $old_base != "$new_base" ]]; then
+		if ! advance=$(squad_cli_read gh-compare-position "repos/$repo/compare/$old_base...$new_base") \
+			|| ! jq -e '.status == "ahead"' <<<"$advance" >/dev/null; then
+			base_only_mismatch '差分を読めない'
+			return 0
+		fi
+	fi
+	count=0
+	while IFS= read -r parent; do
+		if [[ $parent != "$base" && $parent != "$old_base" && $parent != "$new_base" ]] \
+			&& ! jq -e --arg parent "$parent" 'any(.commits[]; .sha == $parent)' <<<"$advance" >/dev/null; then
+			ancestry=$(squad_cli_read gh-compare "repos/$repo/compare/$parent...$base?per_page=1") || return 1
+			status=$(jq -er '.status' <<<"$ancestry") || return 1
+			case $status in
+			ahead | identical) ;;
+			behind | diverged) base_only_mismatch '取り込みでないコミットがある'; return 0 ;;
+			*) return 1 ;;
+			esac
+		fi
+		count=$((count + 1))
+	done <<<"$parents"
+	status=0
+	printf '%s\0%s\0%s' "${raw[0]}" "${raw[1]}" "$advance" | base_only_positions || status=$?
+	case $status in
+	0) ;;
+	1) base_only_mismatch '変更の位置が違う'; return 0 ;;
+	*) base_only_mismatch '差分を読めない'; return 0 ;;
+	esac
+	printf 'head の取り込み: base の取り込みだけ（確認したコミット %s から %s 回、PR の差分は同じ） PR: %s head: %s\n' "$reviewed" "$count" "$pr_url" "$head"
+}
+
+# 引数の ID は、担当とリーダーから決めたスクワッドの指示に合うときだけ使う。
+check_ci_monitor() {
+	local task=$1 leader=$2 monitor=$3 scope configured status=0 reason
+	scope=$(squad_cli_squad_for_task "$task" "$leader") || status=$?
+	case $status in
+	0) ;;
+	3) printf 'CI の見張り役を決められない（%s）\n' "$scope"; return 3 ;;
+	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	esac
+	configured=$(squad_cli_read_ci_monitor "$scope") || status=$?
+	case $status in
+	0) ;;
+	3) printf '%s\n' "$configured"; return 3 ;;
+	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	esac
+	if [[ -z $configured ]]; then
+		reason='見張り役を置かない構成'
+	elif [[ $monitor != "$configured" ]]; then
+		reason='渡された ID が指示の見張り役と違う'
+	else
+		return 0
+	fi
+	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	return 3
+}
+
 ci() {
-	local issue=$1 monitor=$2 trigger=$3 id rules paused old old_id instruction task thread status response
+	local issue=$1 monitor=$2 trigger=$3 leader=${4:-${MULTICA_AGENT_ID:-}} id rules paused old old_id instruction task thread status response
+	task=$(squad_cli_read issue-get "$issue") || { echo 'CI の見張り役を読めない' >&2; return 1; }
+	check_ci_monitor "$task" "$leader" "$monitor" || return "$?"
 	id=$monitor
 	rules=$(squad_cli_read issue-wakeups "$issue" | jq --arg id "$id" '
 		[.[] | select(.agent_id == $id and .mode == "continuous"
-			and .condition.type == "pull_request" and .condition.event == "checks_finished")]')
+			and .condition.type == "pull_request" and .condition.event == "checks_finished")]') || return 1
 	# 暴走の防止で止まった規則は、作り直して解除しない。
 	paused=$(jq -r '[.[] | select(.paused_reason == "loop" or .paused_reason == "rate") | .paused_reason] | unique | join(", ")' <<<"$rules")
 	if [[ -n $paused ]]; then
@@ -357,7 +809,6 @@ ci() {
 		return 0
 	fi
 	# 規則を消して入れ直しても、タスクごとの同じ記録のスレッドに続ける。
-	task=$(squad_cli_read issue-get "$issue")
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -n $thread ]]; then
 		if multica issue comment list "$issue" --thread "$thread" --tail 0 --compact --output json >/dev/null; then
@@ -397,6 +848,13 @@ EOF
 
 ci_record() {
 	printf '/note\n%s\n' "$1"
+	if [[ -n ${2-} ]]; then printf '%s\n' "$2"; fi
+}
+
+ci_recovery_notice() {
+	if [[ -n $1 ]]; then
+		printf '%s\n%s\n' "$1" 'セットアップの流し直しをお願いします。'
+	fi
 }
 
 # ci-check と ci-held は同じ結論を失敗として扱う。
@@ -409,6 +867,18 @@ ci_failures() {
 		  else .context end] | unique' <<<"$1"
 }
 
+# 判断が要るチェックを、結論ごとの件数にして返す。なければ空にする。失敗・実行中を除いたあとの checks を渡す。
+# CANCELLED・ACTION_REQUIRED・STALE と、結論が空か表にない値のチェックが当たる。StatusContext は数えない。
+ci_attention() {
+	jq -r '[.[]
+		| select(.__typename == "CheckRun" and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))
+		| if (.conclusion | IN("CANCELLED", "ACTION_REQUIRED", "STALE")) then .conclusion else "結論を読めない" end] as $found
+		| ["CANCELLED", "ACTION_REQUIRED", "STALE", "結論を読めない"]
+		| map(. as $name | {name: $name, count: ($found | map(select(. == $name)) | length)}
+			| select(.count > 0) | "\(.name) \(.count) 件")
+		| join("、")' <<<"$1"
+}
+
 ci_handled() {
 	jq -e --arg prefix "head: ${2}"$'\nCI の失敗を検出しました。' \
 		--arg received "/note"$'\n'"CI ${2}: 保留した失敗を" '
@@ -419,12 +889,27 @@ ci_handled() {
 }
 
 ci_check() {
-	local issue=$1 id=$2 monitor_id=$3 orchestrator task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice target selection_status
-	local mode=${4:-watch} trigger=${5-} data
-	task=$(squad_cli_read issue-get "$issue")
+	local issue=$1 id=$2 monitor_id=$3 task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice
+	local mode=${4:-watch} trigger=${5-} full_head=${6:-0} data recovery='' monitor_status=0 display_head
+	if ! task=$(squad_cli_read issue-get "$issue"); then
+		if [[ $mode == watch || -n $monitor_id ]]; then echo 'CI の見張り役を読めない' >&2; fi
+		return 1
+	fi
+	if [[ $mode == watch || -n $monitor_id ]]; then
+		recovery=$(check_ci_monitor "$task" "$id" "$monitor_id") || monitor_status=$?
+		if ((monitor_status != 0)); then
+			if [[ $mode == now ]]; then
+				[[ -z $recovery ]] || printf '%s\n' "$recovery"
+				return "$monitor_status"
+			fi
+			[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+			monitor_id=${MULTICA_AGENT_ID:-}
+		fi
+	fi
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then
 		if [[ $mode == now ]]; then jq -r .line <<<"$data"; return 0; fi
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		jq -r .reason <<<"$data" >&2
 		return 1
 	fi
@@ -435,6 +920,7 @@ ci_check() {
 			thread=$trigger
 			multica issue metadata set "$issue" --key ci_watch_thread --value "$thread" --output json >/dev/null
 		else
+			if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 			echo 'metadata に ci_watch_thread がありません。CI の見張りを登録し直してください。' >&2
 			return 1
 		fi
@@ -443,22 +929,27 @@ ci_check() {
 	if [[ $mode == now ]]; then thread=$trigger; fi
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
-		ci_record 'CI: タスクが終わっているので見ない'
+		ci_record 'CI: タスクが終わっているので見ない' "$recovery"
 		return 0
 		;;
 	esac
-	pr=$(squad_cli_read gh-pr-checks "$pr_url")
+	if ! pr=$(squad_cli_read gh-pr-checks "$pr_url"); then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
+		return 1
+	fi
 	head=$(jq -er '.headRefOid | select(length > 0)' <<<"$pr")
 	short=${head:0:7}
+	display_head=$short
+	[[ $full_head != 1 ]] || display_head=$head
 	case $(jq -r .state <<<"$pr") in
 	MERGED | CLOSED)
-		ci_record "CI ${short}: PR がマージ済みか閉じているので見ない"
+		ci_record "CI ${display_head}: PR がマージ済みか閉じているので見ない" "$recovery"
 		return 0
 		;;
 	esac
 	checks=$(jq '.statusCheckRollup' <<<"$pr")
 	if [[ $(jq length <<<"$checks") == 0 ]]; then
-		ci_record "CI ${short}: チェックなし"
+		ci_record "CI ${display_head}: チェックなし" "$recovery"
 		return 0
 	fi
 	# 失敗が確定した時点で wakeup は発火する。同じ head の失敗では発火し直さないため、
@@ -469,22 +960,19 @@ ci_check() {
 			if .__typename == "CheckRun" then .status != "COMPLETED"
 			elif .__typename == "StatusContext" then (.state != "SUCCESS" and .state != "FAILURE" and .state != "ERROR")
 			else true end)' <<<"$checks" >/dev/null; then
-			ci_record "CI ${short}: 失敗なし（実行中のチェックあり）"
+			ci_record "CI ${display_head}: 失敗なし（実行中のチェックあり）" "$recovery"
 		else
-			ci_record "CI ${short}: 失敗なし"
+			ci_record "CI ${display_head}: 失敗なし" "$recovery"
 		fi
 		return 0
 	fi
 	# 取得記録は起点への返信なので、別のスレッドや解決済みの記録も含めて重複を防ぐ。
 	# source_task_id で、run が終わる前に投稿された引き継ぎを対応付ける。
+	# 欄が使える値（空白だけでない文字列）で、run の ID と同じときだけ結び付ける。欠けた・null・空の欄は、どの run とも結び付けない。
 	comments=$(squad_cli_read issue-comments "$issue")
 	if ci_handled "$comments" "$short"; then
-		ci_record "CI ${short}: 失敗は知らせ済み"
+		ci_record "CI ${display_head}: 失敗は知らせ済み" "$recovery"
 		return 0
-	fi
-	if [[ $mode == watch ]]; then
-		agent=$(squad_cli_read agent-get "$id")
-		orchestrator=$(jq -r '.name' <<<"$agent")
 	fi
 	runs=$(squad_cli_read issue-runs "$issue")
 	# 引き継ぎ後も run は短時間 running のまま残る。引き継ぎ済みの run では
@@ -500,7 +988,7 @@ ci_check() {
 		--argjson handoffs "$handoffs" --argjson counted "$counted_reports" --arg report $'/note\n確認したコミット:' '.[0] as $runs | .[1] as $comments | [$runs[] | . as $run
 		| select(.agent_id != null and .agent_id != $id and .agent_id != $monitor
 			and .status != "completed" and .status != "failed" and .status != "cancelled")
-		| select(any($comments[]; $run.id != null and .source_task_id == $run.id
+		| select(any($comments[]; (.source_task_id | type == "string" and test("\\S")) and .source_task_id == $run.id
 			and .author_type == "agent" and .author_id == $run.agent_id
 			and (. as $comment | .content | . as $content | (startswith($report) and ($counted | index($comment.id) != null)) or any($handoffs[]; . as $handoff | $content | contains($handoff)))) | not)
 		| .agent_id] | unique | .[]')
@@ -511,7 +999,7 @@ ci_check() {
 			name=$(jq -r '.name' <<<"$agent")
 			names+="${names:+、}${name}"
 		done <<<"$active"
-		ci_record "CI ${short}: 失敗あり（${names} の作業中なので保留）"
+		ci_record "CI ${display_head}: 失敗あり（${names} の作業中なので保留）" "$recovery"
 		return 0
 	fi
 	# 区切りから続きの実行が終わるまでは、動いている実行がなくても作業中として扱う。
@@ -527,20 +1015,13 @@ ci_check() {
 				name=$(jq -r '.name' <<<"$agent")
 				names+="${names:+、}${name}"
 			done <<<"$active"
-			ci_record "CI ${short}: 失敗あり（${names} の区切りの途中なので保留）"
+			ci_record "CI ${display_head}: 失敗あり（${names} の区切りの途中なので保留）" "$recovery"
 			return 0
 		fi
 	fi
 	notice=''
 	if [[ $mode == watch ]]; then
-		# 欄の検証と通信の失敗は通知にすり替えない。候補が 0 件・複数のときだけ、エージェントのメンションへ戻す。
-		if target=$(squad_cli_squad_for_leader "$id"); then
-			notice=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$target")
-		else
-			selection_status=$?
-			((selection_status == 2)) || return "$selection_status"
-			notice="[@${orchestrator}](mention://agent/${id})"
-		fi
+		notice=$(watch_notice "$id" "$recovery")
 	fi
 	mkdir -p tmp
 	body=$(mktemp tmp/pr-watch-ci-result.XXXXXX)
@@ -548,6 +1029,7 @@ ci_check() {
 	{
 		printf 'head: %s\nCI の失敗を検出しました。\n' "$short"
 		if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+		ci_recovery_notice "$recovery"
 		printf '\nPR: %s\n\n失敗したチェック:\n' "$pr_url"
 		jq -r '.[] | "- " + .' <<<"$failures"
 	} >"$body"
@@ -556,9 +1038,11 @@ ci_check() {
 	rm -f "$body"
 	trap - EXIT
 	if [[ $mode == now ]]; then
-		ci_record "CI ${short}: 失敗あり"
+		ci_record "CI ${display_head}: 失敗あり"
+	elif [[ -n $notice ]]; then
+		ci_record "CI ${display_head}: 失敗をリーダーに知らせた" "$recovery"
 	else
-		ci_record "CI ${short}: 失敗をリーダーに知らせた"
+		ci_record "CI ${display_head}: 失敗を記録した" "$recovery"
 	fi
 }
 
@@ -651,9 +1135,13 @@ unlinked() {
 		echo 'MULTICA_AGENT_ID がなく、--leader もありません。呼び出したリーダーを決められません。' >&2
 		return 1
 	fi
-	task=$(squad_cli_read issue-get "$issue")
+	if ! task=$(squad_cli_read issue-get "$issue"); then
+		if [[ -n $monitor ]]; then echo 'CI の見張り役を読めない' >&2; fi
+		return 1
+	fi
 	data=$(pr_url_data "$task")
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then jq -r .line <<<"$data"; return 0; fi
+	if [[ -n $monitor ]]; then check_ci_monitor "$task" "$leader" "$monitor" || return "$?"; fi
 	unlinked_clear "$issue"
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
@@ -698,18 +1186,20 @@ PY
 	trap - EXIT
 }
 
-# 見張り役がない場合は、自分をもう一度起こさない。通知先の選び方は ci-check とそろえる。
-unlinked_notice() {
-	local leader=$1 monitor=$2 target status agent name
-	[[ -n $monitor ]] || return 0
+# スクワッドが決まらなければリーダー本人へ知らせる。復旧中に宛先を読めなければメンションを付けずに記録する。
+watch_notice() {
+	local leader=$1 recovery=$2 target status=0 agent name
 	if target=$(squad_cli_squad_for_leader "$leader"); then
 		jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$target"
 	else
 		status=$?
-		((status == 2)) || return "$status"
-		agent=$(squad_cli_read agent-get "$leader") || return 1
-		name=$(jq -r '.name' <<<"$agent") || return 1
-		printf '[@%s](mention://agent/%s)\n' "$name" "$leader"
+		[[ $status == 2 || -n $recovery ]] || return "$status"
+		if agent=$(squad_cli_read agent-get "$leader") &&
+			name=$(jq -er --arg leader "$leader" 'select(.id == $leader) | .name' <<<"$agent"); then
+			printf '[@%s](mention://agent/%s)\n' "$name" "$leader"
+		elif [[ -z $recovery ]]; then
+			return 1
+		fi
 	fi
 }
 
@@ -730,66 +1220,78 @@ unlinked_seen() {
 
 unlinked_stop() {
 	unlinked_clear "$1"
-	ci_record "止めた: $2"
+	ci_record "止めた: $2" "${3-}"
 }
 
 # 判定の行を安全な形で知らせ、同じ知らせを重ねずに自分の規則を消す。
 unlinked_link_stop() {
-	local issue=$1 leader=$2 monitor=$3 task=$4 link_line=$5 title=$6 thread comments prefix notice content
+	local issue=$1 leader=$2 watcher=$3 task=$4 link_line=$5 title=$6 recovery=$7 thread comments prefix notice='' content
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
 		return 1
 	fi
 	comments=$(squad_cli_read issue-comments "$issue")
 	prefix="$title"$'\n'"$link_line"$'\n'
 	if ! unlinked_seen "$comments" "$prefix"; then
-		notice=$(unlinked_notice "$leader" "$monitor")
-		content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi)
+		if [[ -n $watcher ]]; then notice=$(watch_notice "$leader" "$recovery"); fi
+		content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+			ci_recovery_notice "$recovery")
 		unlinked_post "$issue" "$thread" "$content"
 	fi
 	unlinked_clear "$issue"
-	ci_record "$link_line"
+	ci_record "$link_line" "$recovery"
 }
 
 unlinked_check() {
 	local issue=$1 leader=$2 monitor=${3-} task pr_url pr thread link_line comments prefix notice content conflict_line head short result data
-	local status=0 ci_line
+	local status=0 ci_line recovery=''
 	task=$(squad_cli_read issue-get "$issue")
+	# この照合の結果は紐付けとコンフリクトの知らせに使う。CI は ci-check でも照合する。
+	if [[ -n $monitor ]]; then
+		recovery=$(check_ci_monitor "$task" "$leader" "$monitor") || {
+			[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+		}
+	fi
 	case $(jq -r '.status_category' <<<"$task") in
-	done | cancelled) unlinked_stop "$issue" 'タスクが終わっている'; return 0 ;;
+	done | cancelled) unlinked_stop "$issue" 'タスクが終わっている' "$recovery"; return 0 ;;
 	esac
 	data=$(pr_url_data "$task")
 	case $(jq -r .state <<<"$data") in
 	foreign | invalid)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$(jq -r .line <<<"$data")" 'PR の URL を確認できませんでした。' "$recovery"
 		return 0 ;;
-	absent) echo 'metadata に pr_url がない' >&2; return 1 ;;
+	absent)
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
+		echo 'metadata に pr_url がない' >&2
+		return 1 ;;
 	esac
 	pr_url=$(jq -r .url <<<"$data")
 	if pr=$(squad_cli_read gh-pr-mergeable "$pr_url"); then
 		case $(jq -r '.state' <<<"$pr") in
-		MERGED | CLOSED) unlinked_stop "$issue" 'PR がマージ済みか閉じている'; return 0 ;;
+		MERGED | CLOSED) unlinked_stop "$issue" 'PR がマージ済みか閉じている' "$recovery"; return 0 ;;
 		esac
 	else
 		status=$?
 	fi
 	if [[ $(jq -r '.status' <<<"$task") != in_review ]]; then
-		unlinked_stop "$issue" 'マージ待ちから外れている'
+		unlinked_stop "$issue" 'マージ待ちから外れている' "$recovery"
 		return 0
 	fi
 	link_line=$(link_check "$issue" "$UNLINKED_LINK_INTERVAL" "$(jq -r '.metadata.ci_watch_thread | select(type == "string")' <<<"$task")")
 	case $link_line in
-	'紐付け: 紐付いている '*) unlinked_stop "$issue" 'PR がタスクに紐付いた'; return 0 ;;
+	'紐付け: 紐付いている '*) unlinked_stop "$issue" 'PR がタスクに紐付いた' "$recovery"; return 0 ;;
 	'紐付け: 食い違い '*)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" '紐付けの食い違いを検出しました。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" '紐付けの食い違いを検出しました。' "$recovery"
 		return 0 ;;
 	'紐付け: 作業先と違う '* | '紐付け: 不正な pr_url '*)
-		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" 'PR の URL を確認できませんでした。'
+		unlinked_link_stop "$issue" "$leader" "$monitor" "$task" "$link_line" 'PR の URL を確認できませんでした。' "$recovery"
 		return 0 ;;
 	esac
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -z $thread ]]; then
+		if [[ -n $recovery ]]; then printf '%s\n' "$recovery"; fi
 		echo 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' >&2
 		return 1
 	fi
@@ -802,6 +1304,9 @@ unlinked_check() {
 		if ci_line=$(bash "$PR_WATCH_SCRIPT" ci-now "$issue" "$leader" "$thread"); then :; else status=$?; fi
 	fi
 	if [[ -n $ci_line ]]; then printf '%s\n' "$ci_line" | sed '1{/^\/note$/d;}'; fi
+	if [[ -n $recovery && $'\n'"${ci_line}"$'\n' != *$'\n'"${recovery}"$'\n'* ]]; then
+		printf '%s\n' "$recovery"
+	fi
 	if conflict_line=$(conflicts_check "$issue" 1); then
 		result=なし
 		if [[ $conflict_line == 'コンフリクト: CONFLICTING head: '* ]]; then
@@ -813,8 +1318,10 @@ unlinked_check() {
 			if unlinked_seen "$comments" "$prefix"; then
 				result=知らせ済み
 			else
-				notice=$(unlinked_notice "$leader" "$monitor")
+				notice=''
+				if [[ -n $monitor ]]; then notice=$(watch_notice "$leader" "$recovery"); fi
 				content=$(printf '%s' "$prefix"; if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
+					ci_recovery_notice "$recovery"
 					printf '\nPR: %s\n%s\n' "$pr_url" "$conflict_line")
 				unlinked_post "$issue" "$thread" "$content"
 				result=書いた
@@ -845,7 +1352,7 @@ ci_wait_clear() {
 	local issue=$1 task=${2:-} key
 	[[ -n $task ]] || task=$(squad_cli_read issue-get "$issue") || return 1
 	ci_wait_delete_rules "$issue" "$task" || return 1
-	for key in ci_wait_rule ci_wait_head ci_wait_since; do
+	for key in ci_wait_rule ci_wait_head ci_wait_since ci_wait_expect; do
 		if jq -e --arg key "$key" '.metadata | has($key)' <<<"$task" >/dev/null; then
 			multica issue metadata delete "$issue" --key "$key" --output json >/dev/null || return 1
 		fi
@@ -875,12 +1382,11 @@ ci_wait_finish() {
 
 ci_wait() {
 	local issue=$1 leader=$2 trigger=$3 fired=${4:-} task head since now pass pr_url pr new_head checks failures state comments requested
-	local instruction response rule remaining key data
-	local limit=7200 interval=1800
+	local instruction response rule remaining key data attention expect_head registering
+	local limit=7200 interval=1800 expect=${5:-0} expected=${6-}
 	task=$(squad_cli_read issue-get "$issue") || return 1
 	# 削除の直前に起動が決まっていた規則も、今の規則と違えば何もせず終える。
-	if [[ -n $fired ]] && ! jq -e --arg fired "$fired" '
-		.metadata | has("ci_wait_head") and .ci_wait_since != null and .ci_wait_rule == $fired' <<<"$task" >/dev/null; then
+	if [[ -n $fired ]] && ! ci_wait_rule_matches "$task" "$fired"; then
 		echo 'CI 待ち: 終わった規則で起きた'
 		return 0
 	fi
@@ -893,6 +1399,8 @@ ci_wait() {
 	fi
 	head=$(jq -r '.metadata.ci_wait_head | select(. != null)' <<<"$task")
 	since=$(jq -r '.metadata.ci_wait_since | select(. != null)' <<<"$task")
+	# 値が文字列でなければ読まない。今の head と同じときだけ、チェックの登録を待つ印になる。
+	expect_head=$(jq -r '.metadata.ci_wait_expect | select(type == "string")' <<<"$task")
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
 		ci_wait_clear "$issue" "$task" || return 1
@@ -915,9 +1423,16 @@ ci_wait() {
 	# 登録の直前に終わった CI は条件で起きないため、登録後にも必ず読む。
 	for pass in 1 2; do
 		now=$(date +%s)
-		state=未確認 new_head= failures='[]'
+		state=未確認 new_head= failures='[]' registering=
 		if [[ -n $pr_url ]] && pr=$(squad_cli_read gh-pr-checks "$pr_url" 2>/dev/null); then
 			new_head=$(jq -r '.headRefOid' <<<"$pr")
+			if [[ -n $expected && -n $new_head ]]; then
+				if [[ $(tr 'A-F' 'a-f' <<<"$new_head") != "$expected" ]]; then
+					ci_wait_line "$new_head" 未確認
+					return 0
+				fi
+				new_head=$expected
+			fi
 			case $(jq -r '.state' <<<"$pr") in
 			MERGED | CLOSED)
 				ci_wait_finish "$issue" "$task" "$trigger" '[]' "$new_head" 'PR がマージ済みか閉じている' '[]'
@@ -927,18 +1442,36 @@ ci_wait() {
 			if [[ -n $new_head && $(jq -r '.state' <<<"$pr") == OPEN ]]; then
 				checks=$(jq '.statusCheckRollup' <<<"$pr")
 				failures=$(ci_failures "$checks")
-				if [[ $(jq length <<<"$checks") == 0 ]]; then state=チェックなし
+				if [[ $(jq length <<<"$checks") == 0 ]]; then
+					# 取り込んだ直後の head は、チェックの登録が遅れて 0 件に見えることがある。印のある head だけ、登録を待つ。
+					if [[ $expect == 1 || (-n $expect_head && $expect_head == "$new_head") ]]; then state=実行中 registering=1
+					else state=チェックなし; fi
 				elif [[ $(jq length <<<"$failures") != 0 ]]; then state=失敗あり
 				elif jq -e 'any(.[];
 					if .__typename == "CheckRun" then .status != "COMPLETED"
 					elif .__typename == "StatusContext" then (.state != "SUCCESS" and .state != "FAILURE" and .state != "ERROR")
 					else true end)' <<<"$checks" >/dev/null; then state=実行中
-				elif jq -e 'all(.[];
-					if .__typename == "CheckRun" then .status == "COMPLETED" and .conclusion == "SUCCESS"
-					elif .__typename == "StatusContext" then .state == "SUCCESS"
-					else false end)' <<<"$checks" >/dev/null; then state=成功
-				else state=未確認; fi
+				else
+					# 失敗も実行中もないので、残るのは成功・通るもの（SKIPPED・NEUTRAL）・判断が要る結果だけになる。
+					# 判断が要る結果は、成功にも失敗にも数えず、待たずに行を添えた依頼で人間へ渡す。
+					attention=$(ci_attention "$checks")
+					if [[ -n $attention ]]; then state="判断が要る結果あり（${attention}）"
+					elif jq -e 'any(.[]; .conclusion == "SUCCESS" or .state == "SUCCESS")' <<<"$checks" >/dev/null; then state=成功
+					else state='チェックなし（すべて SKIPPED か NEUTRAL）'; fi
+				fi
 			fi
+		fi
+		if [[ -z $new_head && -n $expected ]]; then
+			new_head=$expected
+		elif [[ $expect == 1 && -z $new_head && $pr_url =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]]; then
+			# チェックが読めないときも、その head に登録待ちの印を残す。
+			if pr=$(squad_cli_read gh-pr-head "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" 2>/dev/null); then
+				new_head=$(pr_branch_head "$pr") || new_head=
+			fi
+		fi
+		if [[ $expect == 1 && -z $new_head ]]; then
+			echo 'チェックの登録を待つ head を読めません。' >&2
+			return 1
 		fi
 		if [[ -n $new_head && $new_head != "$head" ]]; then head=$new_head; since=$now; fi
 		[[ -n $since ]] || since=$now
@@ -949,10 +1482,10 @@ ci_wait() {
 		# 実行の一覧を読めないときは、依頼済みと読まず、待ちの規則と metadata を残したまま、終了 1 で止まる。
 		if [[ -n $head ]]; then
 			requested=$(squad_cli_merge_requested "$issue" "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$head") || return 1
-			[[ $requested != yes ]] || state=マージを依頼済み
+			[[ $requested != yes ]] || { state=マージを依頼済み; registering=; }
 		fi
 		case $state in
-		成功 | チェックなし | 失敗あり | マージを依頼済み)
+		成功 | チェックなし* | 判断が要る結果あり* | 失敗あり | マージを依頼済み)
 			ci_wait_finish "$issue" "$task" "$trigger" "$comments" "$head" "$state" "$failures"
 			return $?
 			;;
@@ -963,11 +1496,16 @@ ci_wait() {
 			return $?
 		fi
 		if ((pass == 1)); then ci_wait_delete_rules "$issue" "$task" || return 1; fi
+		if [[ $expect == 1 && -n $new_head && $head != "$expect_head" ]]; then
+			multica issue metadata set "$issue" --key ci_wait_expect --value "$head" --type string --output json >/dev/null || return 1
+			expect_head=$head
+			task=$(jq --arg head "$head" '.metadata.ci_wait_expect = $head' <<<"$task")
+		fi
 		multica issue metadata set "$issue" --key ci_wait_head --value "$head" --type string --output json >/dev/null || return 1
 		multica issue metadata set "$issue" --key ci_wait_since --value "$since" --type number --output json >/dev/null || return 1
 		task=$(jq --arg head "$head" --argjson since "$since" '.metadata += {ci_wait_head:$head, ci_wait_since:$since}' <<<"$task")
 		if ((pass == 2)); then
-			ci_wait_line "$head" "$state"
+			ci_wait_line "$head" "${state}${registering:+（チェックの登録を待つ）}"
 			return 0
 		fi
 		((remaining <= interval)) || remaining=$interval
@@ -990,10 +1528,29 @@ ci_wait() {
 	done
 }
 
-# conflicts と unlinked は、どこにあっても --leader <ID> を受ける。ほかの引数の数え方は変えない。
+# ci・conflicts・unlinked は、どこにあっても --leader <ID> を受ける。ci-wait は、どこにあっても --expect-checks を受ける。
+# ほかの引数の数え方は変えない。
 command=${1:-}
 leader_arg=''
-if [[ $command == conflicts || $command == unlinked ]]; then
+expect_checks=0
+expect_checks_head=''
+if [[ $command == ci-wait ]]; then
+	shift
+	positional=()
+	for argument in "$@"; do
+		case $argument in
+		--expect-checks) expect_checks=1 ;;
+		--expect-checks=*)
+			expect_checks_head=$(tr 'A-F' 'a-f' <<<"${argument#*=}")
+			[[ $expect_checks_head =~ ^[0-9a-f]{40}$ ]] || usage
+			expect_checks=1
+			;;
+		*) positional+=("$argument") ;;
+		esac
+	done
+	set -- "$command" ${positional[@]+"${positional[@]}"}
+fi
+if [[ $command == ci || $command == conflicts || $command == unlinked ]]; then
 	shift
 	positional=()
 	while (($#)); do
@@ -1023,10 +1580,33 @@ conflicts-check)
 	(($# == 2)) || usage
 	conflicts_check "$2"
 	;;
+update-branch)
+	(( $# >= 4 )) || usage
+	update_args=("$2" "$3" "$4")
+	shift 4
+	update_rule=''
+	while (($#)); do
+		[[ -n ${2-} ]] || usage
+		case $1 in
+		--rule) [[ -z $update_rule ]] || usage; update_rule=$2 ;;
+		--leader) [[ -z $leader_arg ]] || usage; leader_arg=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	require_commands jq python3 multica gh
+	update_branch "${update_args[@]}" "$update_rule" "$leader_arg"
+	;;
+base-only)
+	(($# >= 5)) || usage
+	require_commands jq python3 multica gh
+	shift
+	base_only "$@"
+	;;
 ci)
 	(($# == 4)) || usage
 	require_commands jq python3 multica
-	ci "$2" "$3" "$4"
+	ci "$2" "$3" "$4" "$leader_arg"
 	;;
 ci-check)
 	(($# == 4)) || usage
@@ -1034,9 +1614,14 @@ ci-check)
 	ci_check "$2" "$3" "$4"
 	;;
 ci-now)
+	full_ci_head=0
+	if [[ ${!#} == --full-head ]]; then
+		full_ci_head=1
+		set -- "${@:1:$(($# - 1))}"
+	fi
 	(($# == 4 || $# == 5)) || usage
 	require_commands jq python3 multica gh
-	ci_check "$2" "$3" "${5-}" now "$4"
+	ci_check "$2" "$3" "${5-}" now "$4" "$full_ci_head"
 	;;
 ci-held)
 	(($# == 3)) || usage
@@ -1056,7 +1641,7 @@ unlinked-check)
 ci-wait)
 	(($# == 4 || $# == 5)) || usage
 	require_commands jq python3 multica
-	ci_wait "$2" "$3" "$4" "${5:-}"
+	ci_wait "$2" "$3" "$4" "${5:-}" "$expect_checks" "$expect_checks_head"
 	;;
 ci-wait-clear)
 	(($# == 2)) || usage

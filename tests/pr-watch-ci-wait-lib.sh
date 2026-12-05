@@ -38,7 +38,7 @@ status_pr() {
 }
 wait_output() { check_output "$1" ci-wait test-issue orchestrator trigger-comment "${@:2}"; }
 assert_cleared() {
-	assert_jq '.metadata | has("ci_wait_head") or has("ci_wait_since") or has("ci_wait_rule") | not' "$test_dir/task.json"
+	assert_jq '.metadata | has("ci_wait_head") or has("ci_wait_since") or has("ci_wait_rule") or has("ci_wait_expect") | not' "$test_dir/task.json"
 	assert_jq '[.[] | select(.instruction | startswith("CI の待ちの規則で起きました。"))] | length==0' "$test_dir/rules.json"
 	assert_jq '.metadata.ci_watch_thread=="ci-thread"' "$test_dir/task.json"
 }

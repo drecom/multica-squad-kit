@@ -131,6 +131,17 @@ for id in trigger saved; do
 done
 echo 'PASS notice: 通知か結果の実行 ID がなければ終了 3'
 
+# 欄が null・空文字列・空白だけでも、欠けたときと同じに、結果を実行に結び付けず終了 3 にする。
+for value in null '""' '"  "'; do
+	for id in trigger saved; do
+		jq --arg id "$id" --argjson value "$value" 'map(if .id == $id then .source_task_id = $value else . end)' \
+			"$test_dir/notice-base.json" >"$test_dir/comments.json"
+		run_notice 3 test-issue trigger
+		check_output "$execution_error"
+	done
+done
+echo 'PASS notice: 通知か結果の実行 ID が null・空文字列・空白だけでも、欠けたときと同じ終了 3'
+
 reject_notice() { # 1 つの条件を外す jq の式
 	reset_calls
 	jq "$1" "$test_dir/notice-base.json" >"$test_dir/comments.json"

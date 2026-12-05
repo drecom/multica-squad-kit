@@ -90,6 +90,16 @@ for entry in "${kind_lines[@]}"; do
 	expect_check 0 '本文: 読める' "$label: QA だけを待つ依頼に行がない" "$(jq -Rs . <<<"$qa_only")"
 	expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' "$label: QA だけを待つ依頼に行がある" "$(jq -Rs . <<<"$qa_only"$'\n'"$line")"
 done
+# 重要のタスクの設計の見直しは、3 役（最上位の役・code-reviewer・security-reviewer）か、画面や文言の判断が当たるときの 4 役（ux-reviewer を足す）を 1 つの依頼で待つ。どちらも check を通り、読む範囲の行は 1 つだけを認める。
+design_request_base=$'確認するコミット: abc\n見直しの種類: 設計の見直し\n画面や文言の判断: 当たらない。理由: 画面にも利用者向けの文言にも触れない'
+design_roles_3="返事を待つ役: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
+design_roles_4="$design_roles_3 [@ux](mention://agent/ux)"
+for roles in "$design_roles_3" "$design_roles_4"; do
+	expect_check 0 '本文: 読める' "設計の見直しを 3 役か 4 役に頼む本文" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
+	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $SQUAD_READ_RANGE_DESIGN" "設計の見直しを 3 役か 4 役に頼む本文に読む範囲の行がない" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles")"
+done
+echo 'PASS review-next check: 3 役と 4 役に頼む設計の見直しの依頼の本文は終了 0 で、読む範囲の行がなければ終了 1'
+
 # 修正の依頼・マージの依頼・診断のように、読む範囲の行を置かない種類は確認しない。
 expect_check 0 '本文: 読める' '修正の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n修正の依頼: 指摘 1')"
 expect_check 0 '本文: 読める' '診断の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n見直しの種類: 診断')"

@@ -172,3 +172,18 @@ run_report bad-record
 expect_exit 1
 [[ ! -s $test_dir/posted.jsonl && -z $(slept) ]] || { printf '知らせる先が決まらなければ何も書かない: %s\n' "$(<"$test_dir/posted.jsonl")" >&2; exit 1; }
 echo 'PASS report: 知らせるスクワッドは、担当がスクワッドならそのスクワッド、そうでなければ P から決め、決まらなければ何も書かず終了 1 になる'
+
+# 書いた実行が不明な知らせは、候補と結果が合っていても知らせ済みと数えない。
+for value in null '""' '"  "'; do
+	reset_calls
+	notice_var bad-record a-result "${bad_line}:${reason}"
+	printf '[]\n' | with_raw bad-record orchestrator agent 10 "$bad_body" |
+		with_result a-result "$a" 11 | with_raw a-notice "$a" agent 12 "$notice_value" run-a-result |
+		jq --argjson value "$value" 'map(if .id == "a-notice" then .source_task_id = $value else . end)' >"$test_dir/comments.json"
+	nominated_at_3 bad-record bad-record
+	run_report bad-record
+	expect_exit 0
+	expect_notice_posts bad-record bad-record "${bad_line}:${reason}"
+	expect_no_decide
+done
+echo 'PASS report: 前の知らせの実行 ID が null・空文字列・空白だけでも、止まらずに新しい知らせを書く'

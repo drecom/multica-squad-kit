@@ -265,3 +265,26 @@ status=0
 [[ $status == 1 ]] || fail "回のスクワッドを決められないのに失敗しない: $status"
 [[ $(wakeup_count) == 0 ]] || fail "起こしを置いてはいけない"
 echo 'PASS usage-wait: --round で呼ぶと、起こしの指示に回のコメントと decide の流し直しを書く'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、pick は欄のあるときと同じ起こしを置く。
+instructions=()
+for strip in no yes; do
+	reset
+	set_roster claude-implementer
+	usage 90 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
+	add_comment agent orchestrator round-7 $((now - 600)) '観点: qa（テスト）'
+	if [[ $strip == yes ]]; then
+		jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.tmp" && mv "$test_dir/comments.tmp" "$test_dir/comments.json"
+		jq -e 'all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null || fail '欄を消せていません'
+	else
+		jq -e 'all(.[]; has("source_task_id"))' "$test_dir/comments.json" >/dev/null || fail '見本に欄がありません'
+	fi
+	cp "$test_dir/issue-member.json" "$test_dir/issue.current.json"
+	status=0
+	(cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue implement 小さい --round round-7) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	expect_status 3
+	[[ $(wakeup_count) == 1 ]] || fail "起こしが 1 件でない（欄を消した: $strip）"
+	instructions+=("$(jq -r '.instruction' "$test_dir/wakeups.jsonl")")
+done
+[[ ${instructions[0]} == "${instructions[1]}" ]] || fail "欄のないコメントで起こしの指示が変わった: ${instructions[1]}"
+echo 'PASS usage-wait: source_task_id のないエージェントのコメントでも、pick は欄のあるときと同じ起こしを置く'

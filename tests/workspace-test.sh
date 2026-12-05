@@ -256,8 +256,9 @@ echo 'PASS extension skill: 手元から本文・追加・変更・削除を合�
 
 # --- バージョンのずれ: 古いバージョンに戻さない・ハッシュで比べる・失敗したときの戻し ---
 # 同じスタブの応答を、squad-preflight に読ませる。共通スキルは squad-handoff の名前で見せ、記録はキットのファイルのハッシュで作る。
-mkdir -p "$test_dir/pf-guard" "$test_dir/pf-tools"
+mkdir -p "$test_dir/pf-guard" "$test_dir/pf-tools" "$test_dir/guard"
 cp "$code_root"/common/monitor/squad-* "$test_dir/pf-guard/"
+cp "$code_root/common/guard/task_env.py" "$test_dir/guard/"
 printf '#!/bin/sh\nexit 0\n' >"$test_dir/pf-guard/gh"
 chmod +x "$test_dir/pf-guard/"*
 for cmd in bash dirname cat jq python3 sed; do ln -s "$(command -v "$cmd")" "$test_dir/pf-tools/$cmd"; done
@@ -296,7 +297,8 @@ write_pf_work() {
 preflight() {
  write_pf_record "$1"
  write_pf_work
- (cd "$test_dir/pf-work" && PF_DIR=$test_dir PF_PATH=$PATH MULTICA_AGENT_ID=fixture-agent PATH="$test_dir/pf-guard:$test_dir/pf-tools" "$test_dir/pf-guard/squad-preflight" --skill squad-handoff >"$test_dir/pf-out" 2>&1) || { cat "$test_dir/pf-out" >&8; return 1; }
+ (cd "$test_dir/pf-work" && PF_DIR=$test_dir PF_PATH=$PATH MULTICA_AGENT_ID=fixture-agent MULTICA_TASK_ID=fixture-run MULTICA_TASK_ENV_FILE= \
+  PATH="$test_dir/pf-guard:$test_dir/pf-tools" "$test_dir/pf-guard/squad-preflight" --skill squad-handoff >"$test_dir/pf-out" 2>&1) || { cat "$test_dir/pf-out" >&8; return 1; }
 }
 results_line() { grep -c "^$1"$'\t'"squad-check"$'\t'"$2"$'\t'"$3"$'\t'"[^"$'\t'"]*\$" "$TEST_DB/results"; }
 

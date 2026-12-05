@@ -349,7 +349,7 @@
 | S68 | `common/skills/squad-handoff/references/leader-pr-merge.md` | マージの前の確認（decide が流すマージの前の確認） | 5 | 文で残す | `decide` が流す確認の結果の扱いが、人間を呼ぶかを変える | - |
 | S69 | `common/skills/squad-handoff/references/leader-pr-merge.md` | コンフリクトの状態の確認 | 5 | 文で残す | コンフリクトの状態の確認が、修正の役へ頼むかを変える | - |
 | S70 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 規則の入れ直し | 5 | 文で残す | 規則の入れ直しが、見張りの条件を変える | - |
-| S71 | `common/skills/squad-handoff/references/leader-pr-merge.md` | マージ待ちの定期確認で起きたとき | 5 | 文で残す | マージ待ちの定期確認で起きたときの扱いを決める | - |
+| S71 | `common/skills/squad-handoff/references/leader-run-wake.md` | マージ待ちの定期確認で起きたとき | 5 | 文で残す | マージ待ちの定期確認で起きたときの扱いを決める | - |
 | S72 | `common/skills/squad-handoff/references/leader-pr-merge.md` | 人間を呼ぶコメントに添える行 | 5 | 文で残す | 人間を呼ぶコメントに添える行が、人間が確認できる値を決める | - |
 | S73 | `common/skills/squad-handoff/references/leader-principal-design.md` | 要件の見直しと設計の見直し（要件の見直し） | 5 | 文で残す | 要件の見直しを頼む時機と本文の置き方を決める | - |
 | S74 | `common/skills/squad-handoff/references/leader-principal-design.md` | 要件の見直しと設計の見直し（設計の見直し） | 5 | 文で残す | 設計の見直しを頼む時機と本文の置き方を決める | - |

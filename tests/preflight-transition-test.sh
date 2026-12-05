@@ -14,9 +14,10 @@ old_usage='使い方: squad-preflight [<タスク>]'
 rerun='このホストで、動いているタスクがないときにセットアップを流し直してください'
 grep -F "\`$old_usage\` の行があれば" "$test_dir/section" | grep -qF "$rerun"
 
-mkdir "$test_dir/old" "$test_dir/current"
+mkdir "$test_dir/old" "$test_dir/current" "$test_dir/guard"
 cp "$root/tests/fixtures/preflight/squad-preflight-v1.4.0" "$test_dir/old/squad-preflight"
 cp "$root"/common/monitor/squad-* "$test_dir/current/"
+cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 # 今のバージョンは引数を受け付け、後続の CLI 確認に達する。ID を空にし、外部 CLI は呼ばせない。
 touch "$test_dir/current/gh"
 chmod +x "$test_dir/old/squad-preflight" "$test_dir/current/"*
@@ -37,7 +38,8 @@ while IFS=' ' read -r command option skill_name task; do
 	grep -qxF "$old_usage" "$test_dir/old-output"
 
 	status=0
-	PATH="$test_dir/current:$PATH" MULTICA_AGENT_ID= "$command" "${args[@]}" >"$test_dir/current-output" 2>&1 || status=$?
+	PATH="$test_dir/current:$PATH" MULTICA_AGENT_ID= MULTICA_TASK_ID=fixture-run MULTICA_TASK_ENV_FILE= \
+		"$command" "${args[@]}" >"$test_dir/current-output" 2>&1 || status=$?
 	[[ $status == 1 ]]
 	grep -qF 'MULTICA_AGENT_ID がないため agent-get を確認できません' "$test_dir/current-output"
 	if grep -qxF "$old_usage" "$test_dir/current-output"; then

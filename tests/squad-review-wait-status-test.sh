@@ -341,3 +341,14 @@ build_comments $both decide:a:d1:90 \
 	| with_raw uc orchestrator agent 95 "$(printf '> 修正の依頼: 直してください\n> 前の回: round\n`[@review](mention://agent/%s)` と書く' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: uc 1 行目: 引用'
 echo 'PASS status: コードの中だけのメンションは、着手と数えない'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ判定になる。
+reset_calls
+build_comments $both decide:a:d1:90 >"$test_dir/comments.json"
+jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
+with_field=$(REVIEW_WAIT_TEST_NOW=$((now + 870)) bash "$script" status test-issue)
+jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null
+REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status "$with_field"
+[[ $with_field == '返事の待ち: 返事がそろっていて、まだ次へ回していない' ]] || { printf '欄のあるときの出力が想定と違う: %s\n' "$with_field" >&2; exit 1; }
+echo 'PASS status: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定を返す'

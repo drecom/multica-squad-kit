@@ -17,8 +17,10 @@ for file in "$root/common/monitor/"squad-*; do
  [[ -x $TEMPLATE_AGENT_HOME/bin/${file##*/} ]]
 done
 cmp "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh"
+cmp "$root/common/guard/multica" "$TEMPLATE_AGENT_HOME/bin/multica"
+[[ -x $TEMPLATE_AGENT_HOME/bin/multica ]]
 cmp "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
-for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  cmp "$root/common/guard/$file" "$TEMPLATE_AGENT_HOME/guard/$file"
  [[ -x $TEMPLATE_AGENT_HOME/guard/$file ]]
 done
@@ -327,7 +329,7 @@ cmp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 echo 'PASS host: 流し直すと管理マークのある古い入口を原本に更新し、実行権限を付ける'
 
 # 新しいガードと分割の部品は、配置先が原本と一致しなければ、役の登録の前に止めて対処を案内する。
-for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py; do
+for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
  cp "$target" "$test_dir/guard-original"
  # マークのない既存のファイル（人のファイル）は、上書きせず止める。
@@ -371,6 +373,59 @@ for file in stop-failure session-start session-end; do
  cmp "$root/common/guard/git-credential" "$sentinel"
 done
 echo 'PASS host: 記録の 3 つのスクリプトのどれかがマークのない既存のファイルなら、ほかのガードを書き換える前に止まる'
+
+# bin/multica のマークのない実行ファイルは、ほかのガードを更新する前に拒む。
+multica_guard=$TEMPLATE_AGENT_HOME/bin/multica
+sentinel=$TEMPLATE_AGENT_HOME/guard/git-credential
+printf '#!/bin/sh\n# multica-squad-kit-managed\nold sentinel\n' >"$sentinel"
+cp "$sentinel" "$test_dir/sentinel-old"
+printf '#!/bin/bash\nexec %q "$@"\n' "$test_dir/bin/multica" >"$multica_guard"
+cp "$multica_guard" "$test_dir/multica-unmarked"
+[[ -x $multica_guard ]]
+set_mode stopped
+if run; then
+ echo 'マークのない bin/multica があるのに、セットアップが続行した' >&2
+ exit 1
+fi
+grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+grep -qF '何も書き換えていません' "$test_dir/err"
+cmp "$multica_guard" "$test_dir/multica-unmarked"
+cmp "$sentinel" "$test_dir/sentinel-old"
+[[ ! -s $test_dir/calls ]]
+echo 'PASS host: マークのない bin/multica を上書きせず、ほかのガードの更新とデーモンの起動の前に止まる'
+
+printf '#!/bin/sh\n# multica-squad-kit-managed\nexit 0\n' >"$multica_guard"
+chmod 644 "$multica_guard"
+set_mode running
+agent_env
+run
+cmp "$root/common/guard/multica" "$multica_guard"
+[[ -x $multica_guard ]]
+echo 'PASS host: 管理マークのある古い bin/multica を原本に戻し、実行権限を付ける'
+
+(
+ # 実際の配置処理の直後に差が残る場合を、bin/multica だけで再現する。
+ host_test_python=$(command -v python3)
+ export host_test_python
+ python3() {
+  "$host_test_python" "$@" || return $?
+  if [[ ${1-} == */lib/host-install.py && ${3-} == "$TEMPLATE_AGENT_HOME/bin/multica" ]]; then
+   printf '# unexpected content after install\n' >>"$3"
+  fi
+ }
+ export -f python3
+ printf '#!/bin/sh\n# multica-squad-kit-managed\nexit 0\n' >"$multica_guard"
+ set_mode stopped
+ deny
+ grep -qxF '# unexpected content after install' "$multica_guard"
+ grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+ grep -qF '原本と違う内容のファイル' "$test_dir/err"
+ [[ ! -s $test_dir/calls ]]
+)
+cp "$root/common/guard/multica" "$multica_guard"
+set_mode running
+agent_env
+echo 'PASS host: 配置後の bin/multica が原本と異なると、デーモンの起動の前に止まる'
 
 printf '#!/bin/bash\nprintf "manual entry\\n"\n' >"$TEMPLATE_AGENT_HOME/start-daemon"
 chmod 644 "$TEMPLATE_AGENT_HOME/start-daemon"

@@ -203,7 +203,7 @@ watch_dir=$test_dir
 	final_round final-1 "$sha" round-1
 	result final-1 claude-principal ✅ "$sha" なし
 	printf '%s\n' "$kept_line" >"$test_dir/link-out"
-	printf 'CI %s: 成功\n' "${sha:0:7}" >"$test_dir/cinow-out"
+	printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 	run final-1
 	expect_status 0
 	body=$(posted_body)

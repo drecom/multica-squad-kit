@@ -106,7 +106,7 @@ usage() {
 # タスクのコメントを、古い順の JSON の配列で出す。各コメントに、時刻の数値（ts）を足す。
 # 回の始まりからの経過は秒で足りるが、同じ秒の前後を取り違えないよう、小数も読む。
 comments_of() {
-	squad_cli_read "${2:-issue-comments}" "$1" | jq '
+	squad_cli_read issue-comments "$1" | jq '
 		def ts: . as $t
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
 			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
@@ -386,7 +386,7 @@ settle() {
 		comments=$PREREAD_COMMENTS
 		PREREAD_COMMENTS=''
 	else
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+		comments=$(comments_of "$issue") || return 1
 	fi
 	round=$(latest_round <<<"$comments") || return 1
 	[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
@@ -398,7 +398,7 @@ settle() {
 			return 0
 		fi
 		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK") || return 1
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+		comments=$(comments_of "$issue") || return 1
 		round=$(latest_round <<<"$comments") || return 1
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	fi
@@ -464,7 +464,7 @@ notice_squad() {
 # 起こした知らせを、report と同じスクワッドの決め方と信頼の条件で確認する。
 check_notice() {
 	local issue=$1 trigger=$2 comments leaders round round_id squad squad_id
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	leaders=$(leaders_json) || return 1
 	round=$(squad_cli_control state "$comments" "$leaders" null) || return 1
 	round_id=$(jq -r '.id // empty' <<<"$round") || return 1
@@ -517,7 +517,7 @@ notify_candidates() {
 	local issue=$1 parent=$2 saved=$3 comments leaders state ids id squad squad_id notice pending claim own='{}' selected='{}' chosen
 	local attempt role_id rolename waiting rechecked=false takeover=false
 	PREREAD_COMMENTS=''
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 2
+	comments=$(comments_of "$issue") || return 2
 	leaders=$(leaders_json) || return 2
 	state=$(squad_cli_control state "$comments" "$leaders" null "$parent") || return 2
 	# 数えない行は、種類によらず、ID・行・理由を標準エラーに出す。知らせを書くのは、round と record の候補だけ。
@@ -541,7 +541,7 @@ notify_candidates() {
 		if ! wait_within_deadline; then
 			((attempt == 1)) || break
 		fi
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 2
+		comments=$(comments_of "$issue") || return 2
 		notice=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "$parent" $(jq -r '.[]' <<<"$pending")) || return 2
 		pending=$(still_pending "$notice" "$pending") || return 2
 		[[ $pending != '[]' ]] || return 0
@@ -577,7 +577,7 @@ notify_candidates() {
 			takeover=true
 			[[ $rechecked == false ]] || continue
 		fi
-		comments=$(comments_of "$issue" issue-comments-for-notice) || return 2
+		comments=$(comments_of "$issue") || return 2
 		notice=$(squad_cli_control notice "$comments" "$leaders" null "$squad_id" "$parent" $(jq -r '.[]' <<<"$pending")) || return 2
 		pending=$(still_pending "$notice" "$pending") || return 2
 		[[ $pending != '[]' ]] || return 0
@@ -585,6 +585,39 @@ notify_candidates() {
 	done
 	printf '名乗りが読み直しで見えません。知らせは書いていません: 候補 %s\n' "$(jq -r 'join(" ")' <<<"$pending")" >&2
 	return 1
+}
+
+check_report_file() {
+	# 前に /note を足したり返事の回を除いたりする前に、元のファイルの行を数える。
+	python3 -I - "$1" <<'PY'
+import sys
+
+path = sys.argv[1]
+first_lines = []
+count = 0
+try:
+    with open(path, "rb") as source:
+        for number, line in enumerate(source, 1):
+            if b"../" in line:
+                count += 1
+                if len(first_lines) < 5:
+                    first_lines.append(str(number))
+except OSError:
+    sys.exit(f"結果のファイルが読めない: {path}")
+
+if count:
+    numbers = "、".join(first_lines) + " 行目"
+    if count > len(first_lines):
+        numbers += f"（ほか {count - len(first_lines)} 件）"
+    print(f"multica のガード: 本文の {numbers}に、親をたどる記法"
+          "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
+    print("理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、"
+          "CLI は権限のエラーとして出す。", file=sys.stderr)
+    print("書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、"
+          "省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、"
+          "置き換えたことを書き添える。", file=sys.stderr)
+    sys.exit(1)
+PY
 }
 
 # 結果を書いたあとの、決める流れ。P が数える最新の回のときだけ呼ぶ。コメントを読み直し、全員が返していれば決める記録を書き、decide を流す。
@@ -625,6 +658,7 @@ report() {
 		echo 'MULTICA_AGENT_ID がない。結果は投稿していません。' >&2
 		return 1
 	}
+	check_report_file "$file" || return 1
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-report.XXXXXX) || return 1
 	report_with_body "$1" "$2" "$3" "$body" || status=$?
@@ -642,7 +676,7 @@ report_with_body() {
 		return 1
 	fi
 	# 4: P を、結果を付ける回の表に当てる。
-	comments=$(comments_of "$issue" issue-comments-for-notice) || return 1
+	comments=$(comments_of "$issue") || return 1
 	leaders=$(leaders_json) || return 1
 	target=$(squad_cli_control report_target "$comments" "$leaders" null "$parent" "$role") || return 1
 	kind=$(jq -r .case <<<"$target") || return 1

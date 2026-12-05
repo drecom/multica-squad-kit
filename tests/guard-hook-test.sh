@@ -414,6 +414,47 @@ extra_env=()
 task_id=task-1
 echo 'PASS MULTICA_TASK_ID がないとき: 何もせずに通す。読めない入力と分けられない入力は、ある実行で止める'
 
+# 実行の環境のファイルは読まず、パスが渡れば今の照合を行う。task_env.py は置いていない。
+task_id=
+task_env="$test_dir/task-env.json"
+task_env_token='fake-pre-tool-use-task-env-token'
+task_env_state="$test_dir/pre-tool-use-state"
+blocked_input=$(json_file_tool Write file_path "$work/.mcp.json")
+good_input=$(json_file_tool Write file_path "$work/notes.md")
+extra_env=($'MULTICA_TASK_ENV_FILE= \t')
+expect_verdict pass '実行の環境のファイルのパスが空白だけ' "$blocked_input"
+(umask 077 && jq -nc --arg token "$task_env_token" \
+	'{active:true,env:{MULTICA_TASK_ID:"fixture-run",MULTICA_TOKEN:$token}}' >"$task_env")
+extra_env=("MULTICA_TASK_ENV_FILE=$task_env" "SQUAD_KIT_STATE_DIR=$task_env_state")
+expect_verdict pass '実行の環境のファイルが active でも通常の操作を通す' "$good_input"
+[[ ! -s $test_dir/hook-out && ! -s $test_dir/err ]]
+(umask 077 && jq -nc --arg token "$task_env_token" '{active:false,env:{MULTICA_TOKEN:$token}}' >"$test_dir/inactive")
+printf 'not json\n' >"$test_dir/invalid"
+printf '{"active":1}\n' >"$test_dir/wrong-shape"
+ln -s "$task_env" "$test_dir/task-env-link"
+mkfifo "$test_dir/task-env-fifo"
+for mode in 620 602 000; do
+	cp "$task_env" "$test_dir/task-env-$mode"
+	chmod "$mode" "$test_dir/task-env-$mode"
+done
+task_env_paths=("$task_env" "$test_dir/missing" "$test_dir/inactive" "$test_dir/invalid" "$test_dir/wrong-shape" "$test_dir/task-env-link"
+	"$test_dir/task-env-fifo" "$test_dir/task-env-620" "$test_dir/task-env-602" "$test_dir/task-env-000")
+if [[ $(id -u) != 0 ]]; then
+	task_env_paths+=(/etc/passwd)
+fi
+for path in "${task_env_paths[@]}"; do
+	extra_env=("MULTICA_TASK_ENV_FILE=$path" "SQUAD_KIT_STATE_DIR=$task_env_state")
+	expect_verdict stop "${path##*/}" "$blocked_input"
+	if grep -qF "$task_env_token" "$test_dir/hook-out" "$test_dir/err"; then
+		echo 'FAIL PreToolUse: ファイルのトークンを出力した' >&2
+		exit 1
+	fi
+done
+[[ ! -e $task_env_state ]]
+extra_env=()
+task_id=task-1
+echo 'PASS PreToolUse: 実行の環境のファイルの中身や種類によらず照合する'
+
 # --- 10. 認証の分離 ---
 # 仮のトークンの変数がある場合と、空の置き場に仮のファイルがある場合のそれぞれで、同じ例を 3 つの入力の形で判定する。
 
@@ -511,9 +552,16 @@ stop_bin="$test_dir/stop-bin"
 stop_state="$test_dir/stop-state"
 mkdir -p "$stop_bin"
 # 仮の multica。実行の一覧（agent tasks）とタスクのコメントの一覧（comment list）の出力と終了コードを、環境変数で決める。呼ばれた引数は FAKE_LOG に残す。
+# タイムライン（issue timeline）の出力と終了コードも、環境変数で決める。
 cat >"$stop_bin/multica" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG"
+if [[ -n ${FAKE_ENV_LOG:-} ]]; then
+	env >>"$FAKE_ENV_LOG"
+fi
+if [[ "$1 $2" == "${FAKE_CHANGE_AT:-}" ]]; then
+	cat "$FAKE_NEW_ENV_FILE" >"$MULTICA_TASK_ENV_FILE"
+fi
 case "$1 $2" in
 'agent tasks')
 	[[ -f ${FAKE_TASKS_FILE:-} ]] && cat "$FAKE_TASKS_FILE"
@@ -523,6 +571,10 @@ case "$1 $2" in
 	[[ -f ${FAKE_COMMENTS_FILE:-} ]] && cat "$FAKE_COMMENTS_FILE"
 	exit "${FAKE_COMMENTS_RC:-0}"
 	;;
+'issue timeline')
+	if [[ -f ${FAKE_TIMELINE_FILE:-} ]]; then cat "$FAKE_TIMELINE_FILE"; else printf '[]\n'; fi
+	exit "${FAKE_TIMELINE_RC:-0}"
+	;;
 esac
 exit 64
 FAKE
@@ -531,11 +583,11 @@ chmod +x "$stop_bin/multica"
 stop_task=run-1
 stop_started='2026-11-26T09:00:00Z'
 fake_log="$test_dir/fake.log"
-set_run() { # 実行の一覧（issue_id を渡す。空なら null）
+set_run() { # 実行の一覧（issue_id を渡す。空なら null）。第 2 引数は status。
 	local issue=$1
-	jq -n --arg id "$stop_task" --arg issue "$issue" --arg started "$stop_started" \
-		'[{id: "other-run", issue_id: "issue-x", started_at: "2026-11-26T08:00:00Z"},
-		  {id: $id, issue_id: (if $issue == "" then null else $issue end), started_at: $started, created_at: $started}]' >"$test_dir/tasks.json"
+	jq -n --arg id "$stop_task" --arg issue "$issue" --arg started "$stop_started" --arg status "${2-running}" \
+		'[{id: "other-run", issue_id: "issue-x", status: "running", started_at: "2026-11-26T08:00:00Z"},
+		  {id: $id, issue_id: (if $issue == "" then null else $issue end), status: $status, started_at: $started, created_at: $started}]' >"$test_dir/tasks.json"
 }
 set_comments() { # コメントの一覧（JSON をそのまま渡す）
 	printf '%s' "$1" >"$test_dir/comments.json"
@@ -619,6 +671,11 @@ expect_count s1 1
 # 別の実行が書いたコメントは数えない
 set_comments '[{"source_task_id":"other-run","created_at":"2026-11-26T09:05:00Z"},{"created_at":"2026-11-26T09:05:00Z"}]'
 expect_stop_block '別の実行のコメント' "$input"
+# 欄が null・空文字列・空白だけのコメントも、欄のないコメントと同じに、自分の実行のコメントと数えない
+for value in null '""' '"  "'; do
+	set_comments '[{"source_task_id":'"$value"',"created_at":"2026-11-26T09:05:00Z"}]'
+	expect_stop_block "欄が使えない値のコメント（${value}）" "$input"
+done
 # 始めの時刻より前、同じ時刻、読めない時刻のコメントは数えない
 set_comments '[{"source_task_id":"run-1","created_at":"2026-11-26T08:59:59Z"},{"source_task_id":"run-1","created_at":"2026-11-26T09:00:00.000Z"},{"source_task_id":"run-1","created_at":"yesterday"},{"source_task_id":"run-1"}]'
 expect_stop_block '数えないコメント' "$input"
@@ -647,7 +704,7 @@ expect_stop_block 'comment list が JSON でない' "$input" 'JSON ではなく'
 set_comments "$own_comment"
 jq -n '[{id: "other-run", issue_id: "issue-x", started_at: "2026-11-26T08:00:00Z"}]' >"$test_dir/tasks.json"
 expect_stop_block '自分の実行が一覧にない' "$input" 'この実行'
-jq -n '[{id: "run-1", issue_id: "issue-1"}]' >"$test_dir/tasks.json"
+jq -n '[{id: "run-1", issue_id: "issue-1", status: "running"}]' >"$test_dir/tasks.json"
 expect_stop_block '始めの時刻がない' "$input" '始めの時刻'
 set_run issue-1
 stop_env=(MULTICA_AGENT_ID=)
@@ -759,5 +816,155 @@ stop_env=("SQUAD_KIT_STATE_DIR=$test_dir/not-a-dir/state")
 run_stop "$input"
 if [[ $stop_rc -ne 0 || -s $test_dir/stop-out ]] || ! grep -q '^Stop のガード: 回数を書けない' "$test_dir/stop-err"; then stop_fail '回数を書けないときは終わらせるはず'; fi
 echo 'PASS Stop: 回数のファイルが数字だけの 1 行でなければ数え直し、書けないときは終わらせる'
+
+# 実行の環境のファイルだけで実行を探す。仮の CLI に渡すのは元の環境である。
+reset_stop
+stop_task_env="$test_dir/stop-task-env.json"
+stop_token='fake-stop-task-env-token'
+write_stop_task_env() {
+	(umask 077 && jq -nc --arg id "$1" --arg token "$stop_token" \
+		'{active:true,env:{MULTICA_TASK_ID:$id,MULTICA_TOKEN:$token}}' >"$2")
+}
+write_stop_task_env "$stop_task" "$stop_task_env"
+task_id=
+fake_env_log="$test_dir/fake-env.log"
+expect_no_stop_token() {
+	if grep -qF "$stop_token" "$test_dir/stop-out" "$test_dir/stop-err" "$fake_log" "$fake_env_log" ||
+		{ [[ -d $stop_state ]] && grep -rqF "$stop_token" "$stop_state"; }; then
+		stop_fail 'ファイルのトークンが出力・記録・CLI に出た'
+	fi
+}
+stop_env=("MULTICA_TASK_ENV_FILE=$stop_task_env" "FAKE_ENV_LOG=$fake_env_log")
+set_comments "$own_comment"
+expect_stop_pass 'ファイルの ID のコメントで通す' "$input"
+[[ $(cat "$fake_log") == "$(printf '%s\n' 'agent tasks agent-1 --output json' "issue comment list issue-1 --since $stop_started --output json")" ]]
+[[ $(grep -cFx "MULTICA_TASK_ENV_FILE=$stop_task_env" "$fake_env_log") == 2 ]]
+expect_no_stop_token
+[[ ! -e $stop_state && ! -s $test_dir/stop-err ]]
+echo 'PASS Stop: ファイルの ID を使い、元の環境を CLI に渡す。コメントがあればタイムラインは読まない'
+
+# 読めないファイル、異常なファイル、実行の外、部品が無い場合も連続の上限は同じ。
+expect_unconfirmed_limit() {
+	local label=$1 reason=$2 key=$3 payload=$4 count
+	rm -rf "$stop_state"
+	for count in 1 2 3; do
+		expect_stop_block_counting "$label ($count 回目)" "$payload" "$reason"
+		expect_count "$key" "$count"
+		[[ ! -s $fake_log ]]
+	done
+	expect_stop_pass "$label (4 回目)" "$payload"
+	grep -q '上限' "$test_dir/stop-err"
+	grep -qF "$reason" "$test_dir/stop-err"
+	expect_count "$key" none
+	[[ ! -s $fake_log ]]
+}
+
+task_id=$stop_task
+unreadable_paths=("$test_dir/missing" "$test_dir/invalid" "$test_dir/wrong-shape"
+	"$test_dir/task-env-link" "$test_dir/task-env-fifo" "$test_dir/task-env-620" "$test_dir/task-env-602")
+if [[ $(id -u) != 0 ]]; then
+	unreadable_paths+=("$test_dir/task-env-000" /etc/passwd)
+fi
+for path in "${unreadable_paths[@]}"; do
+	stop_env=("MULTICA_TASK_ENV_FILE=$path")
+	expect_unconfirmed_limit "${path##*/}" '実行の ID を読めず' s1 "$input"
+done
+stop_env=("MULTICA_TASK_ENV_FILE=$test_dir/inactive")
+expect_unconfirmed_limit '実行の外' '実行の外で、実行の終わりを確認できず' task-unconfirmed '{}'
+saved_stop_hook=$stop_hook
+stop_hook="$hook_dir/stop"
+cp "$saved_stop_hook" "$stop_hook"
+stop_env=()
+expect_unconfirmed_limit 'task_env.py がない' '実行の ID を読めず' s1 "$input"
+stop_hook=$saved_stop_hook
+echo 'PASS Stop: ファイルや部品を読めないときも、3 回続けさせて 4 回目に終える'
+
+timeline_file="$test_dir/timeline.json"
+leader_event='{"type":"activity","action":"squad_leader_evaluated","actor_type":"agent","actor_id":"agent-1","created_at":"2026-11-26T09:04:00Z","details":{"task_id":"run-1","outcome":"no_action"}}'
+printf '[%s]\n' "$leader_event" >"$timeline_file"
+no_action_log="$stop_state/stop-no-action.log"
+
+# 実行の状態が running でなければコメントもタイムラインも使わない。
+reset_stop
+set_comments "$own_comment"
+set_run issue-1 completed
+for mode in env file; do
+	stop_env=("FAKE_TIMELINE_FILE=$timeline_file")
+	task_id=$stop_task
+	if [[ $mode == file ]]; then
+		task_id=
+		stop_env+=("MULTICA_TASK_ENV_FILE=$stop_task_env")
+	fi
+	expect_stop_block "終了済みの実行 ($mode)" "$input" '実行の ID の実行が動いていない'
+	[[ $(cat "$fake_log") == 'agent tasks agent-1 --output json' && ! -e $no_action_log ]]
+done
+echo 'PASS Stop: 環境変数でもファイルでも、running の実行だけを使う'
+
+# タイムラインは一致した実行とエージェントの最新の記録だけを使う。
+reset_stop
+task_id=
+stop_env=("MULTICA_TASK_ENV_FILE=$stop_task_env" "FAKE_ENV_LOG=$fake_env_log" "FAKE_TIMELINE_FILE=$timeline_file")
+: >"$fake_env_log"
+expect_stop_pass 'no_action で通す' "$input"
+grep -qxF "issue timeline issue-1 --action squad_leader_evaluated --since $stop_started --output json" "$fake_log"
+[[ $(wc -l <"$no_action_log" | tr -d ' ') == 1 ]]
+grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z run-1$' "$no_action_log"
+[[ $(grep -cFx "MULTICA_TASK_ENV_FILE=$stop_task_env" "$fake_env_log") == 3 ]]
+expect_no_stop_token
+set_comments "$own_comment"
+expect_stop_pass 'コメントを優先する' "$input"
+[[ $(wc -l <"$fake_log" | tr -d ' ') == 2 && $(wc -l <"$no_action_log" | tr -d ' ') == 1 ]]
+set_comments '[]'
+chmod 640 "$no_action_log"
+expect_stop_pass '既存の記録に 1 行を足す' "$input"
+[[ $(wc -l <"$no_action_log" | tr -d ' ') == 2 ]]
+python3 -c 'import os, stat, sys; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o600' "$no_action_log"
+expect_stop_block 'no_action でもバックグラウンドが残る' '{"session_id":"s1","background_tasks":[{"id":"b1"}]}' 'background_tasks'
+[[ ! -e $no_action_log ]]
+expect_stop_block 'no_action でも定期実行が残る' '{"session_id":"s1","scheduled_tasks":[{"id":"j1"}]}' 'scheduled_tasks'
+[[ ! -e $no_action_log ]]
+
+# 作成時刻を比べ、同じ時刻なら CLI の返却順に沿って最後の判定を使う。
+jq -nc --argjson event "$leader_event" '[$event, ($event | .details.outcome="dispatch")]' >"$timeline_file"
+expect_stop_block '同じ時刻の後の判定が no_action 以外' "$input" '最後のコメント'
+[[ ! -e $no_action_log ]]
+jq -nc --argjson event "$leader_event" '[($event | .details.outcome="dispatch"), $event]' >"$timeline_file"
+expect_stop_pass '同じ時刻の後の判定が no_action' "$input"
+[[ $(wc -l <"$no_action_log" | tr -d ' ') == 1 ]]
+jq -nc --argjson event "$leader_event" \
+	'[($event | .created_at="2026-11-26T09:05:00Z" | .details.outcome="dispatch"), $event]' >"$timeline_file"
+expect_stop_block 'より新しい判定が no_action 以外' "$input" '最後のコメント'
+for filter in '.actor_id="other-agent"' '.actor_type="member"' '.action="status_changed"' \
+	'.details.task_id="other-run"' '.created_at="2026-11-26T09:00:00Z"' '.created_at="invalid"' '.details=null'; do
+	jq -nc --argjson event "$leader_event" "[(\$event | $filter)]" >"$timeline_file"
+	expect_stop_block "使えない判定: $filter" "$input" '最後のコメント'
+done
+printf 'not json\n' >"$timeline_file"
+expect_stop_block 'タイムラインが JSON でない' "$input" 'JSON ではなく'
+printf '{}\n' >"$timeline_file"
+expect_stop_block 'タイムラインが配列でない' "$input" 'タイムラインの形'
+stop_env+=(FAKE_TIMELINE_RC=1)
+expect_stop_block 'タイムラインの CLI が失敗' "$input" 'CLI が失敗'
+[[ ! -e $no_action_log ]]
+echo 'PASS Stop: 最新の一致する no_action で通す。残る処理や読めない記録があれば続けさせる'
+
+# コメントを見つけたあとも、no_action を見つけたあとも、最後の CLI 呼び出しのあとに読み直す。
+reset_stop
+task_id=
+write_stop_task_env other-run "$test_dir/next-task-env.json"
+set_comments "$own_comment"
+for next_env in "$test_dir/next-task-env.json" "$test_dir/inactive"; do
+	write_stop_task_env "$stop_task" "$stop_task_env"
+	stop_env=("MULTICA_TASK_ENV_FILE=$stop_task_env" "FAKE_CHANGE_AT=issue comment" "FAKE_NEW_ENV_FILE=$next_env")
+	expect_stop_block 'コメントを読んだあとで実行の情報が変更された' "$input" '実行の ID が確認の途中で替わった'
+done
+write_stop_task_env "$stop_task" "$stop_task_env"
+set_comments '[]'
+printf '[%s]\n' "$leader_event" >"$timeline_file"
+stop_env=("MULTICA_TASK_ENV_FILE=$stop_task_env" "FAKE_TIMELINE_FILE=$timeline_file"
+	"FAKE_CHANGE_AT=issue timeline" "FAKE_NEW_ENV_FILE=$test_dir/next-task-env.json")
+expect_stop_block 'no_action を読んだあとで ID が変更された' "$input" '実行の ID が確認の途中で替わった'
+[[ ! -e $no_action_log ]]
+echo 'PASS Stop: 最後の CLI 呼び出しのあとに実行の ID を確認する'
 
 echo 'PASS guard-hook: PreToolUse と Stop のスクリプトの確認'

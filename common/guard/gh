@@ -33,9 +33,13 @@ if [[ -n ${SQUAD_KIT_GH_CONFIG_DIR:-} ]]; then
 	export GH_CONFIG_DIR=$SQUAD_KIT_GH_CONFIG_DIR
 fi
 
-deny() {
-	echo "gh のガード: $1。ワークスペースに紐付いたリポジトリ（$(tr '\n' ' ' <"$ALLOWED_FILE" 2>/dev/null)）にだけ書き込める" >&2
+deny_command() {
+	printf 'gh のガード: %s\n' "$1" >&2
 	exit 1
+}
+
+deny() {
+	deny_command "$1。ワークスペースに紐付いたリポジトリ（$(tr '\n' ' ' <"$ALLOWED_FILE" 2>/dev/null)）にだけ書き込める"
 }
 
 allowed() {
@@ -170,10 +174,43 @@ check_pr_merge() {
 	[[ $author == app/dependabot ]] || deny "Dependabot 以外の PR のマージは止めた"
 }
 
+# base の取り込みは PR の head のリポジトリへ書く。base の許可だけでは通さない。
+check_update_branch_head() {
+	local head_repo
+	head_repo=$("$GH" pr view "$@" --json headRepository,headRepositoryOwner --jq '.headRepository.nameWithOwner // empty') \
+		|| deny "PR の head のリポジトリを読めないので取り込みを止めた"
+	[[ $head_repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+		|| deny "PR の head のリポジトリを読めないので取り込みを止めた"
+	check_repo "$head_repo" 'PR の base の取り込み'
+}
+
+# gh attestation verify: 証明を GitHub から読んで照合するだけで、書き込まない。
+# --repo と --owner は証明を探す先なので、許可の一覧は見ない。
+# gh が URI をローカルパスへ変換すると PreToolUse の照合とずれるため、ファイル URI は止める。
+# 使う認証を github.com の gh のトークンに限るため、OCI の成果物と github.com 以外のホストは止める。
+# GH_HOST が未設定・空でも、gh が保存済みのホストを選ばないよう、本物の gh には GH_HOST=github.com を渡す。
+check_attestation_verify() {
+	local arg
+	[[ $sub == verify ]] || deny_command "gh attestation ${sub} は止めた。通すのは gh attestation verify だけ"
+	for arg in "$@"; do
+		case $arg in
+		file://*)
+			deny_command "gh attestation verify は、ファイル URI を止めた。通常のファイルパスを使う" ;;
+		oci://* | --bundle-from-oci | --bundle-from-oci=*)
+			deny_command "gh attestation verify は、OCI の参照を止めた。通常のファイルパスを使う" ;;
+		--hostname | --hostname=*)
+			deny_command "gh attestation verify の認証先は github.com に固定するため、--hostname は使えない" ;;
+		esac
+	done
+	[[ -z ${GH_HOST:-} || $GH_HOST == github.com ]] || deny_command "gh attestation verify の GH_HOST は空か github.com にする"
+	export GH_HOST=github.com
+}
+
 # gh api: 書き込み（GET 以外）だけを見る。パスの repos/<OWNER>/<REPO> で判定し、リポジトリの外への書き込みは止める。
 check_api() {
 	local method='' has_field=false endpoint=${POSITIONAL[0]:-} index name value
 	local query='' has_input=false query_seen=false host=${GH_HOST:-github.com}
+	local path update_repo update_number
 	[[ ${#POSITIONAL[@]} == 1 ]] || deny "gh api の endpoint を一意に判定できないので止めた"
 	for ((index=0; index<${#OPTIONS[@]}; index+=2)); do
 		name=${OPTIONS[index]}; value=${OPTIONS[index+1]}
@@ -236,16 +273,118 @@ check_api() {
 	else
 		deny "リポジトリの外への書き込み（gh api ${method} ${endpoint}）は止めた"
 	fi
+	path=${endpoint%%\?*}
+	while [[ $path == */ ]]; do path=${path%/}; done
+	case $path in
+	*/update-branch)
+		[[ $path =~ ^repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pulls/([0-9]+)/update-branch$ ]] \
+			|| deny "取り込む PR の API のパスを判定できないので止めた"
+		update_repo=${BASH_REMATCH[1]}
+		update_number=${BASH_REMATCH[2]}
+		check_update_branch_head "$update_number" --repo "$update_repo"
+		;;
+	esac
+}
+
+# ガードがコマンドごとの判定を持つ 1 語目。ヘルプを通すかは、この一覧のコマンドだけで決める。
+known_command() {
+	case $1 in
+	api | attestation | auth | browse | cache | completion | issue | label | pr | release | repo | ruleset | run | search | secret | status | variable | workflow) return 0 ;;
+	esac
+	return 1
+}
+
+# 本物の gh のヘルプを読む。
+read_help() {
+	GH_PAGER=cat PAGER=cat NO_COLOR=1 "$GH" "$@" --help
+}
+
+# 親のヘルプのコマンドの節（ALIAS COMMANDS は除く）に、$1 が組み込みのサブコマンドとして載るか。
+command_listed() {
+	local name=$1 text=$2 line in_commands=false
+	while IFS= read -r line; do
+		if [[ $line =~ ^([A-Z]+\ )*COMMANDS$ ]]; then
+			if [[ $line == 'ALIAS COMMANDS' ]]; then in_commands=false; else in_commands=true; fi
+			continue
+		fi
+		[[ -n $line ]] || { in_commands=false; continue; }
+		if $in_commands && [[ $line =~ ^[[:space:]]+([A-Za-z0-9_-]+): ]]; then
+			[[ ${BASH_REMATCH[1]} != "$name" ]] || return 0
+		fi
+	done <<<"$text"
+	return 1
+}
+
+# ヘルプの FLAGS と INHERITED FLAGS に、help でないフラグの短い名前としての -h があるか。
+h_is_flag() {
+	local line flags=false
+	while IFS= read -r line; do
+		case $line in
+		FLAGS | 'INHERITED FLAGS') flags=true; continue ;;
+		'') flags=false; continue ;;
+		esac
+		$flags || continue
+		if [[ $line =~ ^[[:space:]]+-h,[[:space:]]+--([[:alnum:]-]+) && ${BASH_REMATCH[1]} != help ]]; then
+			return 0
+		fi
+	done <<<"$1"
+	return 1
+}
+
+# 知っているコマンドの --help と -h を、元の引数を捨てて組み直したヘルプだけで呼ぶ。
+# -h が help でないフラグなら、呼ばずに戻り、コマンドごとの判定に回す。
+# 2 語目は、親のヘルプに組み込みのサブコマンドとして載るときだけ本物の gh に渡す。
+# 別名は --help を読まずに中身を動かすので、載らない 2 語目は一度も渡さない。
+dispatch_help() {
+	local mode=$1 text='' candidate=false matched=false
+	local help_args=("$group")
+	case $group in
+	api | browse | completion | status) ;;
+	*) [[ -z $sub || $sub == -* ]] || candidate=true ;;
+	esac
+	if $candidate; then
+		# コマンド置換で出力末尾の改行が落ちないよう、末尾に印を足してから外す。
+		text=$(read_help "$group" && printf '.') || deny "gh のサブコマンドを確認できないので止めた"
+		text=${text%.}
+		if command_listed "$sub" "$text"; then
+			matched=true
+			help_args+=("$sub")
+		fi
+	fi
+	if [[ $mode == h ]] && ! { $candidate && ! $matched; }; then
+		text=$(read_help "${help_args[@]}") || deny "gh のフラグを確認できないので止めた"
+	fi
+	if [[ $mode == h ]] && h_is_flag "$text"; then
+		return 0
+	fi
+	if $candidate && ! $matched; then
+		printf '%s' "$text"
+		exit 0
+	fi
+	exec "$GH" "${help_args[@]}" --help
 }
 
 group=${1:-}
 sub=${2:-}
+if known_command "$group"; then
+	help_mode=''
+	for arg in "${@:2}"; do
+		case $arg in
+		--help) help_mode=help; break ;;
+		-h) help_mode=h ;;
+		esac
+	done
+	[[ -z $help_mode ]] || dispatch_help "$help_mode"
+fi
 case $group in
 "" | -h | --help | help | version | --version | status | search | browse | completion) ;;
 api)
 	sub=''
 	parse_args "${@:2}"
 	check_api
+	;;
+attestation)
+	check_attestation_verify "$@"
 	;;
 auth)
 	# トークンを取り出すと、curl でガードを通らずに書き込めるので止める。認証を変える操作も止める。
@@ -284,6 +423,10 @@ issue | pr | release | label | secret | variable | workflow | run | cache | rule
 		fi
 		if [[ $group == pr && $sub == merge ]]; then
 			check_pr_merge "$(target_repo)"
+		fi
+		if [[ $group == pr && $sub == update-branch ]]; then
+			[[ ${#POSITIONAL[@]} -le 1 ]] || deny "取り込む PR を一意に判定できないので止めた"
+			check_update_branch_head ${POSITIONAL[@]+"${POSITIONAL[@]}"} --repo "$(target_repo)"
 		fi
 		;;
 	esac

@@ -32,18 +32,26 @@ EOF
 cat >"$test_dir/monitor/squad-pr-watch" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
-printf '%s\n' "$*" >>"$dir/pr-watch-calls"
 cmd=${1:-}
-count=$(grep -c "^$cmd " "$dir/pr-watch-calls" || true)
+# update-branch は、今の decide のテストが持つ pr-watch-calls の並びを変えないよう、別の記録 update-calls に残す。
+log=pr-watch-calls
+[[ $cmd != update-branch ]] || log=update-calls
+printf '%s\n' "$*" >>"$dir/$log"
+count=$(grep -c "^$cmd " "$dir/$log" || true)
 file_of() { if [[ -f $dir/$1.$count ]]; then echo "$dir/$1.$count"; else echo "$dir/$1"; fi; }
 out_of() { local f; f=$(file_of "$1"); [[ ! -f $f ]] || cat "$f"; }
 status_of() { local f; f=$(file_of "$1"); if [[ -f $f ]]; then cat "$f"; else echo 0; fi; }
 case $cmd in
 link-check) out_of link-out; exit "$(status_of link-status)" ;;
 ci-held) out_of held-out; exit "$(status_of held-status)" ;;
-ci) exit "$(status_of ci-status)" ;;
+ci) out_of ci-out; out_of ci-err >&2; exit "$(status_of ci-status)" ;;
 ci-now) out_of cinow-out; exit "$(status_of cinow-status)" ;;
 conflicts-check) out_of conf-out; exit "$(status_of conf-status)" ;;
+update-branch)
+	path=$(file_of updatebranch-out)
+	if [[ -f $path ]]; then cat "$path"; else printf '取り込み: 不要（CLEAN） head: %s\n' "$4"; fi
+	exit "$(status_of updatebranch-status)" ;;
+base-only) out_of baseonly-out; exit "$(status_of baseonly-status)" ;;
 ci-wait) out_of ciwait-out; exit "$(status_of ciwait-status)" ;;
 ci-wait-clear) exit "$(status_of clear-status)" ;;
 conflicts) out_of conflicts-out; exit "$(status_of conflicts-status)" ;;
@@ -146,8 +154,12 @@ elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} =
 	stub emit gh-dependabot-pr "$dir/pr.json"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project && ${*: -1} == headRefOid ]]; then
 	echo "$*" >>"$dir/head-calls"
-	[[ ! -f $dir/head-fail ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
-	stub emit gh-pr-head "$dir/head.json"
+	# head.json.N と head-fail.N があれば、N 回目の読み取りにはそれを返す（取り込みで head が変わる場面）。
+	head_n=$(wc -l <"$dir/head-calls" | tr -d ' ')
+	[[ ! -f $dir/head-fail && ! -f $dir/head-fail.$head_n ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+	head_file="$dir/head.json.$head_n"
+	[[ -f $head_file ]] || head_file="$dir/head.json"
+	stub emit gh-pr-head "$head_file"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project && ${*: -1} == body ]]; then
 	echo "$*" >>"$dir/body-calls"
 	[[ ! -f $dir/body-fail ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
@@ -174,12 +186,19 @@ fixture label-list | jq '. as $base | [
 	$base + {id: "label-imp", name: "重要", resource_type: "issue"},
 	$base + {id: "label-dev", name: "開発", resource_type: "issue"}
 ]' >"$test_dir/labels.json"
-agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer ci-monitor)
-agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
+agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer)
+agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
-fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + .]' >"$test_dir/agents.base.json"
-set_roster() {
+fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
+set_roster() { # [--ci-monitor] メンバーの ID...。見張り役はリーダーの指示にだけ置く。
+	local instructions='CI の見張りは置かない。'
+	if [[ ${1-} == --ci-monitor ]]; then
+		instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
+		shift
+	fi
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
+	jq --arg instructions "$instructions" 'map(if .id == "orchestrator" then .instructions = $instructions else . end)' \
+		"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
 }
 set_designer_model() {
 	jq --arg model "$1" 'map(if .id == "designer" then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
@@ -237,6 +256,7 @@ reset() {
 	: >"$test_dir/watch-calls"
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/pr-watch-calls"
+	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
 	: >"$test_dir/status-calls"
 	: >"$test_dir/compare-calls"
@@ -247,8 +267,10 @@ reset() {
 	: >"$test_dir/files-fail"
 	rm -f "${test_dir:?}"/conflicts-out* "${test_dir:?}"/conflicts-status* "${test_dir:?}"/unlinked-out* "${test_dir:?}"/unlinked-status*
 	rm -f "${test_dir:?}"/link-out* "${test_dir:?}"/link-status* "${test_dir:?}"/held-out* "${test_dir:?}"/held-status* "${test_dir:?}"/ci-status*
+	rm -f "${test_dir:?}"/ci-out* "${test_dir:?}"/ci-err*
 	rm -f "${test_dir:?}"/cinow-out* "${test_dir:?}"/cinow-status* "${test_dir:?}"/conf-out* "${test_dir:?}"/conf-status* "${test_dir:?}"/clear-status*
-	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status*
+	rm -f "${test_dir:?}"/ciwait-out* "${test_dir:?}"/ciwait-status* "${test_dir:?}"/baseonly-out* "${test_dir:?}"/baseonly-status*
+	rm -f "${test_dir:?}"/updatebranch-out* "${test_dir:?}"/updatebranch-status* "${test_dir:?}"/head.json.* "${test_dir:?}"/head-fail.*
 	echo 0 >"$test_dir/watch-status"
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"
@@ -267,7 +289,7 @@ reset() {
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
-	set_roster orchestrator "${agent_roles[@]}"
+	set_roster --ci-monitor orchestrator "${agent_roles[@]}"
 	set_issue_labels label-dev
 	n=0
 }
@@ -276,13 +298,13 @@ set_changed_files() { # ファイル名...
 	rm -f "${test_dir:?}/files-fail"
 	fixture gh-pr-files | jq --args '. as $base | [$ARGS.positional[] | $base + {filename: ., status: "modified"}]' -- "$@" >"$test_dir/files.json"
 }
-# マージの依頼まで進める構成。CI の見張り役がいない名簿にする（ある構成は set_ci_merge_roster）。
+# マージの依頼まで進める構成。見張り役は既定で置かない。
 set_merge_roster() {
-	set_roster orchestrator code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer
+	set_roster ${1+"$1"} orchestrator "${agent_roles[@]}"
 }
-# マージの依頼まで進める構成で、CI の見張り役がいる名簿にする。CI は squad-pr-watch ci-wait で待つ。
+# マージの依頼まで進める構成で、CI の見張り役を置く。CI は squad-pr-watch ci-wait で待つ。
 set_ci_merge_roster() {
-	set_roster orchestrator code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer ci-monitor
+	set_merge_roster --ci-monitor
 }
 run() { # 回の ID
 	status=0

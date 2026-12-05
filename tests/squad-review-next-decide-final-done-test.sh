@@ -44,7 +44,7 @@ not_done '❌ の結果がある'
 reset
 ok_round
 final_round final-1 "$sha" older
-result final-1 claude-principal ✅ "$sha" あり
+result final-1 claude-principal ❌ "$sha" あり
 not_done '設計への指摘: あり'
 reset
 ok_round

@@ -182,6 +182,8 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
     squads = set()
     skills = set()
     for name, entry in entries.items():
+        if entry.get("capture") == "manual":
+            continue
         if entry.get("capture") == "external":
             if read_samples is not None:
                 path = read_samples / f"{name}.json"
@@ -245,6 +247,8 @@ def main():
     coverage = {}
     missing = []
     for name, entry in entries.items():
+        if entry.get("capture") == "manual":
+            continue
         selected, coverage[name], absent = select_samples(responses[name], entry)
         fixtures[name] = selected
         missing.extend(f"{name}: {shape}" for shape in absent)

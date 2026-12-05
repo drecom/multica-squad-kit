@@ -10,10 +10,12 @@ export RUN_CUT_TEST_DIR=$test_dir
 stub_dir=$test_dir/stub
 monitor=$test_dir/monitor
 work=$test_dir/work
-mkdir -p "$test_dir/bin" "$stub_dir" "$monitor" "$work"
+mkdir -p "$test_dir/bin" "$test_dir/guard" "$stub_dir" "$monitor" "$work"
 
 # 値のファイルを書き換えて確認するので、スクリプトと値を、テストの場所へ写す。
 cp common/monitor/squad-run-cut common/monitor/squad-cli-lib common/monitor/squad-run-cut-values "$monitor/"
+cp common/monitor/squad-task-id "$monitor/"
+cp common/guard/task_env.py "$test_dir/guard/"
 script=$monitor/squad-run-cut
 
 cat >"$test_dir/bin/multica" <<'MOCK'
@@ -21,6 +23,9 @@ cat >"$test_dir/bin/multica" <<'MOCK'
 set -euo pipefail
 dir=$RUN_CUT_TEST_DIR/stub
 printf '%s\n' "$*" >>"$dir/calls.log"
+if [[ -n ${MULTICA_TASK_ENV_FILE-} && $(env) == *fake-run-cut-env-token* ]]; then
+	touch "$dir/token-in-cli-env"
+fi
 next() { # 呼んだ回数を数える。第 1 引数は種類。
 	local n=0
 	[[ -f $dir/count-$1 ]] && n=$(<"$dir/count-$1")
@@ -32,6 +37,7 @@ flag() { [[ -f $dir/$1 ]]; }
 case "${1-} ${2-} ${3-}" in
 "issue run-messages"*)
 	flag run-messages-fail && exit 1
+	if flag next-task-env.json; then mv "$dir/next-task-env.json" "$MULTICA_TASK_ENV_FILE"; fi
 	cat "$dir/run-messages.json" ;;
 "issue comment list")
 	flag comment-list-fail && exit 1
@@ -98,7 +104,10 @@ reset() { # スタブの状態と値のファイルを初めに戻す。
 # 終了コードと標準出力・標準エラーを残して、スクリプトを呼ぶ。
 run() {
 	status=0
-	(cd "$work" && MULTICA_AGENT_ID=${CALLER-} MULTICA_TASK_ID=${RUN_ID-run-1} "$script" "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	(cd "$work" && env -u MULTICA_TOKEN MULTICA_AGENT_ID="${CALLER-}" \
+		MULTICA_TASK_ID="${RUN_ID-run-1}" MULTICA_TASK_ENV_FILE="${RUN_ENV_FILE-}" \
+		SQUAD_KIT_STATE_DIR="$test_dir/state" "$script" "$@") \
+		>"$test_dir/out" 2>"$test_dir/err" || status=$?
 	out=$(<"$test_dir/out")
 	err=$(<"$test_dir/err")
 }
@@ -110,6 +119,18 @@ expect_out() {
 }
 calls() { cat "$stub_dir/calls.log"; }
 no_calls() { [[ ! -s $stub_dir/calls.log ]] || fail "$1: CLI を呼んでいます: $(calls)"; }
+
+write_task_env() {
+	(umask 077 && jq -nc --arg id "$1" \
+		'{active:true,env:{MULTICA_TASK_ID:$id,MULTICA_TOKEN:"fake-run-cut-env-token"}}' >"$2")
+}
+expect_no_file_token() {
+	if [[ -e $stub_dir/token-in-cli-env ]] ||
+		grep -qF 'fake-run-cut-env-token' "$test_dir/out" "$test_dir/err" "$stub_dir/calls.log" "$@" ||
+		{ [[ -e $test_dir/state ]] && grep -rqF 'fake-run-cut-env-token' "$test_dir/state"; }; then
+		fail '仮のトークンが出力・状態の置き場・CLI に出た'
+	fi
+}
 
 # tool_use を n 個と、数えてはいけない種類を混ぜた記録を作る。
 messages() {
@@ -182,13 +203,13 @@ expect_out '区切り: 要る' 'check COMPACTIONS を 1 にした'
 # 実行の ID がない・記録を読めないときは、呼び出しを未確認にし、圧縮の数だけで決める。
 reset
 status=0
-(cd "$work" && env -u MULTICA_TASK_ID "$script" check $TASK $SELF 3) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+(cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" check $TASK $SELF 3) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 out=$(<"$test_dir/out")
 expect_status 0 'check 実行の ID なし'
 [[ $out == '区切り: 要る 呼び出し=未確認 圧縮=3' ]] || fail "実行の ID なしの出力が違います: $out"
 [[ ! -s $stub_dir/calls.log ]] || fail "実行の ID がないのに run-messages を呼んでいます"
 status=0
-(cd "$work" && env -u MULTICA_TASK_ID "$script" check $TASK $SELF 0) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+(cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" check $TASK $SELF 0) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 out=$(<"$test_dir/out")
 [[ $out == '区切り: 要らない 呼び出し=未確認 圧縮=0' ]] || fail "実行の ID なしで圧縮 0 の出力が違います: $out"
 
@@ -204,6 +225,49 @@ expect_out '区切り: 要る 呼び出し=未確認 圧縮=3' 'check 記録が 
 echo '{"type":"tool_use"}' >"$stub_dir/run-messages.json"
 run check $TASK $SELF 0
 expect_out '呼び出し=未確認' 'check 記録が配列でない'
+
+# ファイルだけが渡ったときも ID を使う。CLI の途中で替われば圧縮の数だけで決める。
+reset
+task_env_file="$test_dir/task-env.json"
+inactive_task_env="$test_dir/inactive-task-env.json"
+write_task_env file-run "$task_env_file"
+(umask 077 && printf '%s\n' '{"active":false}' >"$inactive_task_env")
+messages 100 >"$stub_dir/run-messages.json"
+RUN_ID= RUN_ENV_FILE="$task_env_file" run check "$TASK" "$SELF" 0
+expect_status 0 'check ファイルの ID'
+expect_out '区切り: 要る 呼び出し=100 圧縮=0' 'check ファイルの ID'
+grep -qx "issue run-messages file-run --issue $TASK --output json" "$stub_dir/calls.log"
+expect_no_file_token
+
+write_task_env next-run "$stub_dir/next-task-env.json"
+RUN_ID= RUN_ENV_FILE="$task_env_file" run check "$TASK" "$SELF" 0
+expect_status 0 'check の途中で ID が替わる'
+expect_out '区切り: 要らない 呼び出し=未確認 圧縮=0' 'check の途中で ID が替わる'
+expect_no_file_token
+write_task_env file-run "$task_env_file"
+cp "$inactive_task_env" "$stub_dir/next-task-env.json"
+RUN_ID= RUN_ENV_FILE="$task_env_file" run check "$TASK" "$SELF" 3
+expect_status 0 'check の途中で active が偽になる'
+expect_out '区切り: 要る 呼び出し=未確認 圧縮=3' 'check の途中で active が偽になる'
+expect_no_file_token
+
+(umask 077
+	printf '%s\n' 'not json' >"$test_dir/invalid-task-env.json"
+	printf '%s\n' '{"active":1}' >"$test_dir/wrong-shape.json")
+write_task_env file-run "$test_dir/unreadable-task-env.json"
+chmod 000 "$test_dir/unreadable-task-env.json"
+unconfirmed_files=("$test_dir/missing-task-env.json" "$test_dir/invalid-task-env.json" "$test_dir/wrong-shape.json" "$inactive_task_env")
+if [[ $(id -u) != 0 ]]; then
+	unconfirmed_files+=("$test_dir/unreadable-task-env.json")
+fi
+for task_env in "${unconfirmed_files[@]}"; do
+	: >"$stub_dir/calls.log"
+	RUN_ID=old-run RUN_ENV_FILE="$task_env" run check "$TASK" "$SELF" 0
+	expect_status 0 'check ファイルの ID を読めない'
+	expect_out '区切り: 要らない 呼び出し=未確認 圧縮=0' 'check ファイルの ID を読めない'
+	no_calls 'check ファイルの ID を読めない'
+done
+echo 'PASS run-cut: ファイルの ID を使い、読めない場合や途中で替わった場合は呼び出しが未確認'
 
 # 4 つのサブコマンドの使い方の誤りは 2 で止まり、CLI を呼ばない。正しい呼び出し（state <タスク> など）は含めない。
 reset
@@ -454,9 +518,27 @@ expect_status 3 'resume 見張りを作れない'
 reset
 resume_fixture
 status=0
-(cd "$work" && env -u MULTICA_TASK_ID "$script" resume $TASK c1 $SELF $LEADER) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+(cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" resume $TASK c1 $SELF $LEADER) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 3 'resume 実行の ID がない'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID がないのに起こしを触っています: $(calls)"
+
+reset
+resume_fixture
+write_task_env file-run "$task_env_file"
+RUN_ID= RUN_ENV_FILE="$task_env_file" run resume "$TASK" c1 "$SELF" "$LEADER"
+expect_status 0 'resume ファイルの ID'
+expect_out '続き: c1' 'resume ファイルの ID'
+grep -Eq '^issue wakeup create .*--task-id file-run( |$)' "$stub_dir/calls.log"
+expect_no_file_token "$stub_dir/wake-1.txt"
+
+for task_env in "${unconfirmed_files[@]}"; do
+	: >"$stub_dir/calls.log"
+	RUN_ID=old-run RUN_ENV_FILE="$task_env" run resume "$TASK" c1 "$SELF" "$LEADER"
+	expect_status 3 'resume ファイルの ID を読めない'
+	[[ $err == '実行の ID を読めないため、見張りを作れません' ]]
+	! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID を読めないのに起こしを触っています: $(calls)"
+done
+echo 'PASS run-cut: ファイルの ID で見張りを作り、読めないときは終了 3'
 
 # 区切りのコメントが、ない・自分のものでない・区切りの行がない・読めないときは 1 で止まり、起こしを触らない。
 reset
@@ -491,7 +573,10 @@ run_record() {
 }
 runs_of() { jq -s '.' "$@"; }
 # 名簿を作る。リーダー、区切りを使う 3 役、使わない役がいる。
-agent_record() { jq -n --arg id "$1" --arg name "$2" '{id: $id, name: $name, archived_at: null, model: "m"}'; }
+agent_record() {
+	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
+		"$root/tests/fixtures/cli/agent-get.json"
+}
 roster_fixture() {
 	local id name
 	echo '{"id":"i-1","identifier":"TASK-1","status":"in_progress","status_category":"started","metadata":{},"assignee_type":"squad","assignee_id":"squad-1"}' >"$stub_dir/issue.json"
@@ -650,5 +735,30 @@ sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=abc/' "$monitor/squad-run-cut-values"
 run state $TASK
 expect_status 1 'state 値のファイルの誤り'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が起こしを触っています"
+
+# ---- 書いた実行の欄（source_task_id）のない区切りのコメント ----
+cp common/monitor/squad-run-cut-values "$monitor/"
+strip_field() { jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp" && mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"; }
+reset
+roster_fixture
+comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
+echo '[]' >"$stub_dir/runs.json"
+run state $TASK
+with_field=$out
+strip_field
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run state $TASK
+expect_status 0 'state 欄のない区切り'
+[[ $out == "$with_field" && $out == "区切り: $IMPL 待ち c1" ]] || fail "欄のない区切りで state の結果が変わりました: $out（欄あり: $with_field）"
+reset
+resume_fixture
+strip_field
+jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/null || fail '欄を消せていません'
+run resume $TASK c1 $SELF $LEADER
+expect_status 0 'resume 欄のない区切り'
+[[ $out == '続き: c1' ]] || fail "欄のない区切りで resume の出力が変わりました: $out"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
+grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
+echo 'PASS run-cut: source_task_id のない区切りのコメントでも、state と resume は欄のあるときと同じ結果を返す'
 
 echo 'squad-run-cut-test: ok'

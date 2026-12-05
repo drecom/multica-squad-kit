@@ -16,6 +16,7 @@ SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、�
 # when と samples.where は、その要素を入力とする jq の式。
 # samples.unavailable は、採取できない形の理由。通常の欠落と分けて知らせる。
 # samples.keep_items は、items.path の配列を、選んだ要素だけにして見本を小さくする。ほかの鍵は実物のまま残す。
+# capture が manual の応答は、JSON の見本を採取せずテストで直接渡す。
 squad_cli_contracts() {
 	cat <<'SQUAD_CLI_CONTRACTS'
 {
@@ -108,6 +109,11 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "metadata.ci_wait_expect",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "metadata.ci_watch_thread",
           "class": "optional",
           "nullable": true
@@ -180,6 +186,11 @@ squad_cli_contracts() {
         {
           "name": "metadata.ci_wait_rule-present",
           "where": ".metadata | has(\"ci_wait_rule\")",
+          "unavailable": "CI 待ちが作るアプリケーションの metadata。導入前の採取にはないため、契約で宣言した欄を待ちのテストで設定する。"
+        },
+        {
+          "name": "metadata.ci_wait_expect-present",
+          "where": ".metadata | has(\"ci_wait_expect\")",
           "unavailable": "CI 待ちが作るアプリケーションの metadata。導入前の採取にはないため、契約で宣言した欄を待ちのテストで設定する。"
         },
         {
@@ -307,9 +318,8 @@ squad_cli_contracts() {
           },
           {
             "path": "source_task_id",
-            "class": "conditional",
-            "nullable": false,
-            "when": ".author_type == \"agent\" or .author_type == \"system\""
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -641,6 +651,18 @@ squad_cli_contracts() {
           "path": "skills",
           "class": "optional",
           "nullable": true
+        },
+        {
+          "path": "instructions",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"string\""
+        },
+        {
+          "path": "owner_id",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"string\" and length > 0"
         }
       ],
       "items": {
@@ -1603,6 +1625,147 @@ squad_cli_contracts() {
         }
       ]
     },
+    "gh-pr-branch-state": {
+      "command": [
+        "gh",
+        "pr",
+        "view",
+        "{pr}",
+        "--json",
+        "state,author,headRefOid,baseRefOid,mergeStateStatus,mergeable,headRepository"
+      ],
+      "shape": "object",
+      "capture": "external",
+      "fields": [
+        {
+          "path": "state",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "author",
+          "class": "required",
+          "nullable": true
+        },
+        {
+          "path": "author.login",
+          "class": "conditional",
+          "nullable": false,
+          "when": ".author != null"
+        },
+        {
+          "path": "headRefOid",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "baseRefOid",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "mergeStateStatus",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "mergeable",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "headRepository",
+          "class": "required",
+          "nullable": true
+        },
+        {
+          "path": "headRepository.nameWithOwner",
+          "class": "conditional",
+          "nullable": false,
+          "when": ".headRepository != null"
+        }
+      ],
+      "samples": [
+        {
+          "name": "dependabot",
+          "where": ".author.login == \"app/dependabot\""
+        },
+        {
+          "name": "author-null",
+          "where": ".author == null",
+          "unavailable": "公開元では親が null の形を取れなかった。GitHub の GraphQL では author は null 可である。"
+        }
+      ]
+    },
+    "gh-pr-commits": {
+      "command": [
+        "gh",
+        "api",
+        "{endpoint}",
+        "--paginate"
+      ],
+      "shape": "array",
+      "capture": "external",
+      "samples": [
+        {
+          "name": "element",
+          "where": "true"
+        }
+      ],
+      "items": {
+        "path": [],
+        "fields": [
+          {
+            "path": "sha",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "parents",
+            "class": "required",
+            "nullable": false
+          }
+        ],
+        "items": {
+          "path": [
+            "parents"
+          ],
+          "fields": [
+            {
+              "path": "sha",
+              "class": "required",
+              "nullable": false
+            }
+          ]
+        }
+      },
+      "pagination": {
+        "kind": "array"
+      }
+    },
+    "gh-pr-commit-count": {
+      "command": [
+        "gh",
+        "api",
+        "{endpoint}"
+      ],
+      "shape": "object",
+      "capture": "external",
+      "fields": [
+        {
+          "path": "commits",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"number\" and . >= 0 and . == floor"
+        }
+      ],
+      "samples": [
+        {
+          "name": "element",
+          "where": "true"
+        }
+      ]
+    },
     "gh-commit": {
       "command": [
         "gh",
@@ -1765,6 +1928,64 @@ squad_cli_contracts() {
           "nullable": false
         }
       ]
+    },
+    "gh-compare-position": {
+      "command": [
+        "gh",
+        "api",
+        "{endpoint}",
+        "--jq",
+        "({status,merge_base_commit:{sha:.merge_base_commit.sha},commits:[.commits[]|{sha}],files:[.files[]|{filename,status,previous_filename,patch}]})"
+      ],
+      "shape": "object",
+      "capture": "external",
+      "fields": [
+        {
+          "path": "status",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "merge_base_commit.sha",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"string\" and test(\"^[0-9a-f]{40}$\")"
+        },
+        {
+          "path": "commits",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"array\" and all(.[]; .sha | type == \"string\" and test(\"^[0-9a-f]{40}$\"))"
+        },
+        {
+          "path": "files",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"array\" and all(.[]; (.filename | type == \"string\") and (.status | type == \"string\") and (.previous_filename | type == \"string\" or . == null) and (.patch | type == \"string\" or . == null))"
+        }
+      ],
+      "samples": [
+        {
+          "name": "ahead",
+          "where": ".status == \"ahead\" and any(.files[]; .patch != null)"
+        },
+        {
+          "name": "identical",
+          "where": ".status == \"identical\""
+        }
+      ]
+    },
+    "gh-compare-diff": {
+      "command": [
+        "gh",
+        "api",
+        "{endpoint}",
+        "-H",
+        "Accept: application/vnd.github.diff"
+      ],
+      "shape": "diff",
+      "capture": "manual",
+      "samples": []
     },
     "gh-check-runs": {
       "command": [
@@ -2074,7 +2295,7 @@ squad_cli_contracts() {
 SQUAD_CLI_CONTRACTS
 }
 
-# JSON の応答を検証・整形する。第 2 引数は、テストなどで固定する CLI のバージョン。
+# CLI の応答を検証・整形する。第 2 引数は、テストなどで固定する CLI のバージョン。
 # 入力の検証がすべて済むまで標準出力には何も返さない。
 squad_cli_normalize() {
 	local name=$1 entry
@@ -2089,7 +2310,7 @@ squad_cli_normalize() {
 	fi
 }
 
-# 取り出した約束の項目で、標準入力の JSON を検証・整形する。
+# 取り出した約束の項目で、標準入力の応答を検証・整形する。
 # 第 3 引数のバージョンを省くと、欄が欠けて失敗するメッセージを作るときだけ、実物の CLI から読む。
 squad_cli_check_entry() {
 	local name=$1 entry=$2 version=${3-} mode=fixed program
@@ -2192,6 +2413,12 @@ def normalize(value, schema, index, prefix=""):
     return result
 
 try:
+    if entry["shape"] == "diff":
+        diff = sys.stdin.buffer.read()
+        if not diff.startswith(b"diff --git "):
+            raise ValueError("Git の差分ではありません")
+        sys.stdout.buffer.write(diff)
+        sys.exit(0)
     decoder = json.JSONDecoder()
     text = sys.stdin.read().strip()
     pages = []
@@ -2233,6 +2460,16 @@ PY
 	python3 -c "$program" "$name" "$entry" "$version" "$mode"
 }
 
+# 文脈は残し、rebase で変わる blob の ID と hunk の行番号だけを除く。バイナリを含む場合は 2 を返す。
+squad_cli_normalize_diff() {
+	local diff=$1 binary_lines
+	# バイナリは本文が差分に含まれず、blob の ID も消すので、内容が変わっても同じハッシュになる。
+	# grep -q は最初の一致で終わり、後ろが大きいと printf が SIGPIPE で落ちて pipefail が効くため、-c で最後まで読む。
+	binary_lines=$(printf '%s\n' "$diff" | grep -Ec '^(Binary files .* differ|GIT binary patch)$' || true)
+	((binary_lines == 0)) || return 2
+	printf '%s\n' "$diff" | sed -E '/^index /d; s/^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@/@@/' || return 1
+}
+
 # Codex: app-server の account/rateLimits/read を呼び、応答の .result を 1 行の JSON で出す。
 # モデルを呼ばないので、使用量を消費しない。
 # app-server は stdin が閉じると終わるので、応答が来るか 30 秒たつまで、stdin を開けたまま待つ。
@@ -2272,6 +2509,9 @@ squad_cli_read() {
 	local name=$1 entry token raw status
 	local -a command=()
 	shift
+	# 更新の途中で、古いバージョンの呼び出し元（squad-review-wait）が新しいライブラリを読んでも止まらないよう、
+	# 旧名の知らせの読み取りを、同じ約束の issue-comments に解決する。
+	[[ $name == issue-comments-for-notice ]] && name=issue-comments
 	# 約束の項目（1 行目）と、そのコマンド（2 行目以降）を、1 回の jq でまとめて取り出す。
 	{
 		IFS= read -r entry
@@ -2294,13 +2534,8 @@ squad_cli_read() {
 			fi
 		done
 		fi
-	# report と notice は、source_task_id が欠けた知らせを信頼の判定で除く。ほかの読み取りは元の約束を使う。
 	} < <(squad_cli_contracts | jq -rc --arg name "$name" '
-		if $name == "issue-comments-for-notice" then
-			.entries["issue-comments"]
-			| (.items.fields[] | select(.path == "source_task_id")) |= (.class = "optional" | del(.when))
-		else .entries[$name]
-		end | select(. != null) | ., .command[]')
+		.entries[$name] | select(. != null) | ., .command[]')
 	for token in "$@"; do
 		case $token in
 		--compact|--compact=*|--output|--output=*|--json|--json=*)
@@ -2329,6 +2564,32 @@ squad_cli_squad_for_leader() {
 		return 2
 	fi
 	jq '.[0]' <<<"$matches"
+}
+
+# PR の見張りの入口では、担当のスクワッドとリーダーを照合する。担当がスクワッドでなければ、リーダーから一意に決める。
+# 決まらなければ標準出力に理由を出して 3、読み取りの失敗は 1 を返す。
+squad_cli_squad_for_task() {
+	local task=$1 leader=$2 assignment squads result reason
+	assignment=$(jq -c '{assignee_type, assignee_id}' <<<"$task") || return 1
+	squads=$(squad_cli_read squad-list) || return 1
+	result=$(jq -c --argjson assignment "$assignment" --arg leader "$leader" '
+		map(select(.archived_at == null))
+		| if $assignment.assignee_type == "squad" then
+			map(select(.id == $assignment.assignee_id))
+			| if length != 1 then {reason: "担当のスクワッドがアーカイブ済み"}
+			  elif .[0].leader_id != $leader then {reason: "担当のスクワッドのリーダーと違う"}
+			  else {squad: .[0]} end
+		  else
+			map(select(.leader_id == $leader))
+			| if length == 1 then {squad: .[0]}
+			  else {reason: "スクワッドを 1 件に決められない: \(length) 件"} end
+		  end' <<<"$squads") || return 1
+	reason=$(jq -r '.reason // empty' <<<"$result") || return 1
+	if [[ -n $reason ]]; then
+		printf '%s\n' "$reason"
+		return 3
+	fi
+	jq -ce .squad <<<"$result"
 }
 
 # 回を書いたコメントから、知らせるスクワッドを JSON で出す。
@@ -3276,6 +3537,7 @@ FIXED_LINE_HEADS = (
     # 記録と結果
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:",
+    "設計への指摘のまとめ:", "設計への指摘の扱い:",
     # 知らせと名乗り（前の形の読めない制御記録を含む）
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
 )
@@ -3403,6 +3665,9 @@ REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:
 CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
 FINAL_KIND = "見直しの種類: 最終レビュー"
+
+BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
+HANDLING_LINE = re.compile(r"設計への指摘の扱い: ([0-9]+) (設計を変える|変えない)")
 
 
 def parse(content):
@@ -3818,7 +4083,7 @@ def read_notice(i, squad_id, results):
 
 
 if mode == "analyze":
-    rounds, controls, finals = {}, [], {}
+    rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
     rework_reviewed = False
     short_path = False
     for i in sequence:
@@ -3826,6 +4091,22 @@ if mode == "analyze":
             rework_reviewed = True
         if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "道:"):
             short_path = field(i, "道:") == "短い"
+        if parsed[i]["agent"] and parsed[i]["author"] in leaders:
+            kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
+            if kinds:
+                # 依頼の項目の行を添える。コードや HTML の中に書いた項目は拾わない。
+                items = []
+                if "依頼" in kinds:
+                    body = note_document(split_comment_lines(contents[i]))
+                    items = [
+                        line.rstrip(" \t") for line, (container, leaf) in zip(body, block_line_kinds(body))
+                        if (container, leaf) == ("項目", "paragraph") and re.match(r"[-*][ \t]+指摘 ", line)
+                    ]
+                bundles.append({"id": i, "kinds": kinds, "placed": items})
+        if parsed[i]["agent"]:
+            handled = [(m.group(1), m.group(2)) for m in map(HANDLING_LINE.fullmatch, parsed[i]["placed"]) if m]
+            if handled:
+                handlings.append({"id": i, "author": parsed[i]["author"], "items": handled})
         ok, why, _ = recognize(i)
         pid, present = prev_of(i)
         rounds[i] = {
@@ -3855,6 +4136,8 @@ if mode == "analyze":
         "lines": lines, "raw": raw, "control_records": records,
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
+        "bundles": bundles,
+        "handlings": handlings,
     })
 elif mode == "description_lines":
     # タスクの本文を 1 つの文書として読み、数える行 [[行番号, 本文]...] を出す。標準入力は {description}。
@@ -4281,4 +4564,90 @@ squad_cli_read_roster() {
 			'.[0] as $roles | .[1] as $agent | $roles | if has($role) then . else .[$role] = {id: $agent.id, model: $agent.model, name: $agent.name} end')
 	done <<<"$ids"
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
+}
+
+# リーダーの指示の行を照合し、CI の見張り役の ID（置かないときは空）を返す。
+squad_cli_ci_monitor_from_instructions() {
+	python3 -I -c '
+import json
+import re
+import sys
+
+def undecided(reason):
+    print(reason)
+    sys.exit(3)
+
+id_prefix = "CI の見張り（`squad-pr-watch ci` の ID）:"
+no_monitor = "CI の見張りは置かない。"
+value_prefix = "- ci-monitor の ID:"
+lines = json.load(sys.stdin)["instructions"].replace("\r\n", "\n").split("\n")
+choices = [line for line in lines if line.startswith(id_prefix) or line == no_monitor]
+if not choices:
+    undecided("リーダーの指示に行がない")
+if len(choices) > 1:
+    undecided("リーダーの指示の行が 2 つ以上")
+
+monitor = ""
+if choices[0] != no_monitor:
+    match = re.fullmatch(re.escape(id_prefix) + r" ([A-Za-z0-9-]+)", choices[0])
+    if not match:
+        undecided("ID の形が違う")
+    monitor = match[1]
+
+in_values = False
+for line in lines:
+    if line.startswith(("# ", "## ")):
+        in_values = line == "## このプロジェクトの値"
+    if in_values and line.startswith(value_prefix):
+        if not monitor or line != value_prefix + " " + monitor:
+            undecided("値の行と食い違う")
+
+if monitor:
+    print(monitor)
+'
+}
+
+# squad-list の 1 件から見張り役を読む。決められないときは理由を標準出力に出して 3、読み取りの失敗は標準エラーに出して 1 を返す。
+squad_cli_read_ci_monitor() {
+	local squad=$1 scope leader_id owner_id expected_name leader monitor_id monitor reason status
+	scope=$(jq -er '
+		select(all(.id, .name, .leader_id, .creator_id; type == "string" and length > 0))
+		| (.name | ascii_downcase | split("-")) as $keys
+		| select(($keys | length) == 2 and all($keys[]; length > 0))
+		| [.leader_id, .creator_id, ($keys | join("-ci-monitor-"))] | @tsv' <<<"$squad") || {
+		echo 'スクワッドの記録から、CI の見張り役を確認するための欄を読めない' >&2
+		return 1
+	}
+	IFS=$'\t' read -r leader_id owner_id expected_name <<<"$scope"
+	leader=$(squad_cli_read agent-get "$leader_id") || {
+		echo 'リーダーのエージェントの記録を読めない' >&2
+		return 1
+	}
+	if ! jq -e '.archived_at == null' <<<"$leader" >/dev/null; then
+		reason='リーダーがアーカイブ済み'
+	elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$leader" >/dev/null; then
+		reason='所有者が合わない'
+	elif monitor_id=$(squad_cli_ci_monitor_from_instructions <<<"$leader"); then
+		[[ -n $monitor_id ]] || return 0
+		monitor=$(squad_cli_read agent-get "$monitor_id") || {
+			echo 'CI の見張り役のエージェントの記録を読めない' >&2
+			return 1
+		}
+		if ! jq -e '.archived_at == null' <<<"$monitor" >/dev/null; then
+			reason='見張り役がアーカイブ済み'
+		elif ! jq -e --arg name "$expected_name" '.name | strings | ascii_downcase == $name' <<<"$monitor" >/dev/null; then
+			reason='見張り役の名前が合わない'
+		elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$monitor" >/dev/null; then
+			reason='所有者が合わない'
+		else
+			printf '%s\n' "$monitor_id"
+			return 0
+		fi
+	else
+		status=$?
+		((status == 3)) || return 1
+		reason=$monitor_id
+	fi
+	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	return 3
 }

@@ -19,7 +19,7 @@ uses_runtime() { return 0; }
 ui_init
 project_name=デモ; workspace_name=ワークスペース; enabled='orchestrator dependabot-merger'; dependabot_webhook=true
 created_agents=1; created_squads=1; created_autopilots=2; agent_home=/tmp/agent-home
-setup_installation_rows='[{"name":"ラベル 開発","status":"一致","reason":""},{"name":"エージェント demo-verify","status":"要確認","reason":"定義と一致しません。"}]'
+setup_installation_rows='[{"name":"ラベル 開発","status":"一致","reason":""},{"name":"エージェント demo-verify","status":"要確認","reason":"定義と一致しません。"},{"name":"オートパイロット 週次の確認","status":"保持","reason":"保持（別の担当: demo-dependabot-merger-member2）"}]'
 setup_webhook_rows='[{"repository":"example/one","trigger":"作成","registration":"作成","delivery":"成功（HTTP 200）","reason":""},{"repository":"example/two","trigger":"既存","registration":"既存","delivery":"記録なし","reason":"Webhook の配信の記録がありません。"},{"repository":"example/three","trigger":"既存","registration":"飛ばした","delivery":"失敗（HTTP 500）","reason":"理由です。"}]'
 setup_issue_rows='[
   {"identifier":"ISSUE-1","title":"一つ目","action":"created"},
@@ -42,6 +42,7 @@ run_pty TERM=xterm-256color
 grep -qxF "$(paint $done '✔ デモ')  $(paint $grey 'ワークスペース  +1 エージェント  +1 スクワッド  +2 オートパイロット')" "$test_dir/screen"
 grep -qxF "  $(paint $success ✔) ラベル 開発" "$test_dir/screen"
 grep -qxF "  $(paint $warning '!') エージェント demo-verify  $(paint $grey '定義と一致しません。')" "$test_dir/screen"
+grep -qxF "  $(paint $grey ·) $(paint $grey 'オートパイロット 週次の確認')  $(paint $grey '保持（別の担当: demo-dependabot-merger-member2）')" "$test_dir/screen"
 grep -qxF "  example/one    $(paint $success ✔) トリガー  $(paint $success ✔) 登録  $(paint $success ✔) 配信 $(paint $grey 200)" "$test_dir/screen"
 grep -qxF "  example/two    $(paint $success ✔) トリガー  $(paint $success ✔) 登録  $(paint $warning '!') 配信  $(paint $grey 'Webhook の配信の記録がありません。')" "$test_dir/screen"
 grep -qxF "  example/three  $(paint $success ✔) トリガー  $(paint $grey ·) 登録  $(paint $error ✖) 配信 $(paint $grey 500)  $(paint $grey 理由です。)" "$test_dir/screen"
@@ -56,7 +57,7 @@ grep -qxF "  $(paint $active ›) ほかのホストの担当に、動いてい�
 grep -qxF "  $(paint $active ›) 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claude')" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CODEX_HOME=/tmp/agent-home/codex codex login')" "$test_dir/screen"
-echo 'PASS completion color: 端末ではマーク・見出し・案内の記号・コマンドに種類の色が付き、補足と理由は灰、本文は既定の色のまま'
+echo 'PASS completion color: 端末ではマーク・見出し・案内の記号・コマンドに種類の色が付き、補足と理由と保持の行は灰、本文は既定の色のまま'
 
 # 色を付けない条件では、制御文字を出さず、文字は同じ。
 cp "$test_dir/screen" "$test_dir/screen-color"
@@ -80,6 +81,7 @@ cat >"$test_dir/expected" <<'EXPECTED'
 
   ✔ ラベル 開発
   ! エージェント demo-verify  定義と一致しません。
+  · オートパイロット 週次の確認  保持（別の担当: demo-dependabot-merger-member2）
 
   ! 共通スキル squad-handoff  v1.4.0 から v1.5.0 に更新しました
   ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません

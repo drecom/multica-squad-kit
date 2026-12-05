@@ -13,6 +13,23 @@ round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 both='result:a:r1:5 result:b:r2:6'
 own_record='decide:a:posted-2:90'
 
+# 送る本文を組むと行番号が変わり、返事の回の行は落ちる。どちらも元のファイルの 3 行目として止める。
+cat >"$test_dir/expected-error" <<'EOF'
+multica のガード: 本文の 3 行目に、親をたどる記法（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。
+理由: 接続先の WAF が、パスをたどる攻撃に見えるこの記法を含む要求を止め、CLI は権限のエラーとして出す。
+書き直し方: 記法を外して送り直す。リポジトリのパスはルートから、省略した URL のパスは先頭から書く。直せない出力は、記法を言葉に置き換え、置き換えたことを書き添える。
+EOF
+for line in '検証の出力: docs/../README.md' '返事の回: docs/../README.md'; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.json"
+	printf '%s\n' '確認したコミット: example' '確認したこと:' "$line" >"$test_dir/blocked.md"
+	status=0
+	bash "$script" report test-issue trigger "$test_dir/blocked.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+	[[ $status == 1 && ! -s $test_dir/output && ! -s $test_dir/calls.jsonl ]]
+	cmp "$test_dir/expected-error" "$test_dir/error"
+done
+echo 'PASS report: 投稿を止め、元のファイルの 3 行目とガードと同じ理由・書き直し方を出す'
+
 # 決める実行が失敗したとき（終了コード 1 など）は、標準エラーの最後の行を理由にする。空なら終了コードを書く。長い理由は 300 字で切る。
 for failure in stderr empty long exit3; do
 	reset_calls
