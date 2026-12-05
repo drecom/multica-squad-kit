@@ -1,51 +1,5 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# PR のコンフリクトと CI の結果を、タスクの wakeup で拾う。
-# 人間に回すたびに 1 回きりの規則を入れ直し、すでにあるコンフリクトも次の確認で拾う。
-#
-#   squad-pr-watch link-check <タスク> [<きっかけのコメント>]
-#     metadata の pr_url と紐付いた PR の一覧を比べ、紐付けの状態を 1 行で出す。
-#     紐付け直しのマーク（pr_link_pending）があるときだけ、紐付けを試み直し、タスクに記録を書く。
-#     記録は、きっかけのコメントへの返信にする。きっかけを渡さないときだけ、根のコメントにする。
-#     マークがなければ書き込まない。読めないときも「未確認」の行を出し、0 で終わる。
-#   squad-pr-watch conflicts <タスク> [--leader <リーダーの ID>]
-#     古いコンフリクトの規則を消し、呼び出した orchestrator 自身を起こす規則を作る。
-#     --leader を渡すと、その ID のリーダーを起こす。役の実行（squad-review-next decide）から呼ぶときに使う。
-#   squad-pr-watch conflicts-check <タスク>
-#     今の head と mergeable を読み、「コンフリクト: <値> head: <SHA>」の 1 行を必ず標準出力に出す。
-#     値は MERGEABLE・CONFLICTING・未確認のどれか。読めないときも「未確認」で、0 で終わる。
-#   squad-pr-watch update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>]
-#     マージの依頼前の BEHIND の PR に base を取り込み、「取り込み:」の行を出す。呼び出しの時間切れは 180 秒以上にする。
-#   squad-pr-watch base-only <タスク> <PR の URL> <head> <照合先の値>...
-#     今の head が base の取り込みだけで変わったかを読み、「head の取り込み:」の行を出す。
-#   squad-pr-watch ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>]
-#     CI が終わるたびに見張り役を起こす規則を作る。有効な規則があれば何もしない。
-#   squad-pr-watch ci-check <タスク> <リーダーの ID> <見張り役の ID>
-#     今の head で確定した CI の失敗があれば、ほかの役の作業中と区切りの途中は保留し、それ以外は一度だけ知らせる。
-#     0 で終わるときは、記録のスレッドに残す /note と 1 行を標準出力に出す。
-#   squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] [--full-head]
-#     同じ判定をその場で行い、メンションなしで知らせる。見張り役は省ける。
-#     記録のスレッドがなければ、きっかけのコメントを metadata に書いて使う。
-#   squad-pr-watch ci-held <タスク> <きっかけのコメント>
-#     今の head の未処理の失敗を一度だけ出し、引き継ぎで受けた記録をきっかけへの返信に残す。
-#   squad-pr-watch unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>]
-#     紐付いていない PR のマージ待ちを、1 時間おき・72 時間まで確認する規則を登録する。
-#     リーダーの ID は、省くと MULTICA_AGENT_ID から読む。unlinked-check に渡す ID と、見張り役がないときの起こす宛先になる。
-#     見張り役を渡したときは、今のとおり見張り役を起こす。
-#   squad-pr-watch unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>]
-#     終了・紐付けを先に確認し、CI とコンフリクト、食い違いを重複なく知らせる。
-#   squad-pr-watch ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>]
-#     CI が成功するまで、2 時間を上限に、リーダーを起こす 1 回きりの規則で待つ。
-#     --expect-checks は、どこにあっても受ける。base を取り込んだ直後の head で、チェックが 0 件のとき「チェックなし」で終えず、
-#     「実行中（チェックの登録を待つ）」で待つ。待つ head は metadata の ci_wait_expect に残し、付けずに流した次の確認も同じに待つ。
-#     --expect-checks=<head> は、CI を読めない回も照合済みの head を待ちに残し、違う head の判定で待ちを終えない。
-#   squad-pr-watch ci-wait-clear <タスク>
-#     待ちの規則と metadata を消す。
-#   squad-pr-watch design-version <タスク>
-#     metadata の pr_url の PR の本文から、最初の「## 設計」の行から「### 変更の一覧」の行か次の「## 」の見出しの前までを取る。
-#     CRLF を LF にし、各行の末尾の空白と末尾の空行を消した中身の sha256 の先頭 12 桁を、「設計の版: <値>」の 1 行で出して 0 で終わる。
-#     metadata に pr_url がない、PR のリポジトリが metadata の repository と違うか許可の一覧にない、gh の失敗、本文に「## 設計」の行がないときは、
-#     「設計の版: 読めない（<理由>）」を出して 1 で終わる。許可の一覧は、SQUAD_KIT_ALLOWED_REPOS、未設定ならホストの既定のファイルから読む。
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-link-lib"
@@ -72,7 +26,6 @@ require_commands() {
 }
 
 
-# コメントの一覧は標準入力で受け、間隔に数える記録と、一度紐付いたかを検証する。記録はどのスレッドのものも数える。
 link_record_data() {
 	python3 -c '
 import datetime
@@ -120,7 +73,6 @@ print(json.dumps(dict(linked=linked,
 ' "$@"
 }
 
-# 投稿に失敗しても呼び出し元の判定は変えない。parent が空のときだけ根のコメントになる。
 link_record_post() (
 	local issue=$1 parent=$2 result=$3 pr_url=$4 body
 	mkdir -p tmp || return 1
@@ -131,7 +83,6 @@ link_record_post() (
 	squad_cli_read issue-comment-add "$issue" "$parent" "$body" >/dev/null || return 1
 )
 
-# 第 2 引数は試み直しの間隔（省略時は 5 分）、第 3 引数は記録の返信先。
 link_check() {
 	local issue=$1 interval=${2:-300} parent=${3-} cmd task data pr_url prs line
 	local comments info='' result='' now pending=0 mark=0 kind tried='' retry=0
@@ -161,10 +112,8 @@ link_check() {
 	jq -e '.metadata | has("pr_link_pending")' <<<"$task" >/dev/null && mark=1
 	if [[ $line == '紐付け: 紐付いていない '* ]]; then
 		jq -e '.pending_matches' <<<"$data" >/dev/null && pending=1
-		# 記録は、新しい PR で待つかと、切り替え途中の同じ PR の印の復旧にだけ使う。
 		if [[ -z $kind && -n $project ]] && ((pending)) && pr_link_record_matches "$project" "$pr_url"; then
 			kind='記録した'
-			# 書けなければ、その回は連携なしと扱うだけにして、次の回に戻し直す。知らせは投稿しない。
 			multica issue metadata set "$issue" --key pr_link_no_integration --value "$kind $pr_url" --type string >/dev/null 2>&1 || :
 		fi
 		if [[ -n $kind ]]; then tried=$(jq -r '.tried_at // empty' <<<"$data"); fi
@@ -185,7 +134,6 @@ link_check() {
 			multica issue metadata delete "$issue" --key pr_link_pending >/dev/null 2>&1 || :
 		elif ! jq -e '.recent' <<<"$info" >/dev/null; then
 			if pr_link_check_api_env; then
-				# API を呼ぶ前に間隔の跡を残す。書けない回は呼ばない。
 				if [[ -z $kind ]] || multica issue metadata set "$issue" --key pr_link_tried_at \
 					--value "$(date -u +%Y-%m-%dT%H:%M:%SZ) $pr_url" --type string >/dev/null 2>&1; then
 					retry=1
@@ -207,7 +155,6 @@ link_check() {
 	fi
 
 	if ((retry)); then
-		# 応答よりも、呼び出し後に読み直した一覧を優先する。
 		if ! prs=$(squad_cli_read issue-pull-requests "$issue"); then
 			line="紐付け: 未確認 pr: $pr_url 理由: 紐付いた PR の一覧を読めない（CLI の失敗か欄の不正）"
 		else
@@ -230,7 +177,6 @@ link_check() {
 	'紐付け: 紐付いている '*)
 		pr_link_record_remove "$project" "$pr_url"
 		if ((mark)); then multica issue metadata delete "$issue" --key pr_link_pending >/dev/null 2>&1 || :; fi
-		# 印は、どちらの種類でも、紐付いたと判定した回に消す。知らせは読まず、消さない。
 		if [[ -n $kind ]]; then
 			multica issue metadata delete "$issue" --key pr_link_no_integration >/dev/null 2>&1 || :
 		fi
@@ -246,7 +192,6 @@ conflicts() {
 	local issue=$1 leader=${2-} rules ids id instruction response
 	local -a target=()
 	[[ -z $leader ]] || target=(--agent-id "$leader")
-	# CI など、ほかの条件の規則は残す。無効になった古い規則も消してから入れ直す。
 	rules=$(squad_cli_read issue-wakeups "$issue")
 	ids=$(jq -r '.[] | select(.condition.type == "pull_request" and .condition.event == "conflicts") | .id' <<<"$rules")
 	while IFS= read -r id; do
@@ -254,10 +199,8 @@ conflicts() {
 		multica issue wakeup delete "$issue" "$id" --output json >/dev/null
 	done <<<"$ids"
 
-	# 作業ディレクトリの tmp/ に置く。Multica は登録時に本文を読み込むので、登録後は消せる。
 	mkdir -p tmp
 	instruction=$(mktemp tmp/pr-watch-conflicts.XXXXXX)
-	# EXIT の時点では関数の local が消えていることがあるので、パスはここで埋め込む。
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	cat >"$instruction" <<'EOF'
 PR のコンフリクトの見張りで起きました。
@@ -265,15 +208,12 @@ PR のコンフリクトの見張りで起きました。
 マージ待ちで、レビューと E2E の返事を待つ回の途中でなければ、リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください。選んだ役にタスクの metadata の pr_url を書いて、main とのコンフリクトの解消を頼み、タスクを in_progress にしてください。
 そうでなければ、何もせずに終えてください。作業中のコンフリクトは、次にマージに回すときに入れ直す見張りが拾います。
 EOF
-	# --agent-id を省くと、呼び出した orchestrator 自身を起こす。--leader を渡したときは、その ID を起こす。既定の mode は once。
 	response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --until-pr conflicts ${target[@]+"${target[@]}"})
 	jq '{id}' <<<"$response"
 	rm -f "$instruction"
 	trap - EXIT
 }
 
-# 結果は、どの場合も標準出力の 1 行にする。値は MERGEABLE・CONFLICTING・未確認のどれか。
-# 「なし」の語は使わない。読み違えを防ぐため、失敗でも終了コード 0 で終える。
 conflicts_check_line() {
 	local value=$1 head=$2 reason=${3:-}
 	printf 'コンフリクト: %s head: %s' "$value" "$head"
@@ -285,9 +225,7 @@ conflicts_check_line() {
 
 conflicts_check() {
 	local issue=$1 cmd task pr_url pr head new state mergeable start now remain wait data
-	# 間隔を空けた確認では通信・欄の検証の失敗を非0で返す。既存の呼び方は0のままにする。
 	local strict=${2:-0}
-	# mergeable は push の直後に UNKNOWN になりやすい。10 秒おきに、最初の読み取りから 60 秒まで読み直す。
 	local interval=10 limit=60
 	head=不明
 	for cmd in jq python3 multica gh; do
@@ -312,7 +250,6 @@ conflicts_check() {
 	pr_url=$(jq -r .url <<<"$data")
 	start=$(date +%s)
 	while :; do
-		# 共通の応答契約で読む。state・headRefOid・mergeable のどれかが欠けた応答は、「未確認」にする。
 		if ! pr=$(squad_cli_read gh-pr-mergeable "$pr_url") \
 			|| ! new=$(jq -r '.headRefOid' <<<"$pr") || [[ -z $new ]]; then
 			conflicts_check_line 未確認 "$head" 'PR を読めない（gh の失敗か必須欄の欠落）'
@@ -338,7 +275,6 @@ conflicts_check() {
 			return 0
 			;;
 		esac
-		# 新しい読み取りは、60 秒までしか始めない。待ちは、残り時間を超えない。
 		now=$(date +%s)
 		remain=$((limit - (now - start)))
 		if ((remain <= 0)); then
@@ -487,7 +423,6 @@ update_branch() {
 		*) update_branch_line 未確認 "$head"; return 0 ;;
 		esac
 	fi
-	# 確認した head にだけ base をマージする。失敗のときだけ標準エラーの先頭行を使う。
 	if error=$(gh api --method PUT "repos/$repo/pulls/$number/update-branch" -f "expected_head_sha=$head" 2>&1 >/dev/null); then
 		deadline=$(($(date +%s) + 60))
 		while :; do
@@ -524,7 +459,6 @@ base_only_mismatch() {
 	printf 'head の取り込み: 一致しない（%s）\n' "$1"
 }
 
-# 第 1 の親をたどり、照合先の完全な SHA と、base に含まれるか確認する第 2 の親を返す。
 base_only_walk() {
 	python3 -c '
 import json
@@ -565,7 +499,6 @@ print(json.dumps(walk(json.load(sys.stdin), head, [target.lower() for target in 
 ' "$@"
 }
 
-# 正規化で外した古い側の行番号を、base の進んだ分で読み替える。
 base_only_positions() {
 	python3 -c '
 import ast
@@ -602,7 +535,6 @@ def by_file(diff):
         names = {path(line[4:]) for line in lines[:body_start] if line.startswith(("--- ", "+++ "))}
         names.discard(None)
         if not names:
-            # 行のない変更も、名前を変えた base のファイルと照らす。
             match = re.fullmatch(r"(a/.*) (b/.*)", title)
             if match and match[1][2:] == match[2][2:]:
                 names.add(path(match[1]))
@@ -683,7 +615,6 @@ base_only() {
 	size=$(jq -er 'length' <<<"$commits") || return 1
 	count=$size
 	if ((size == 250)); then
-		# 一覧は 250 件までしか返さないので、上限に達した場合だけ PR の総数を読む。
 		total=$(squad_cli_read gh-pr-commit-count "repos/$repo/pulls/$number") || return 1
 		count=$(jq -er '.commits' <<<"$total") || return 1
 		[[ $count =~ ^[1-9][0-9]*$ ]] || return 1
@@ -770,7 +701,6 @@ base_only() {
 	printf 'head の取り込み: base の取り込みだけ（確認したコミット %s から %s 回、PR の差分は同じ） PR: %s head: %s\n' "$reviewed" "$count" "$pr_url" "$head"
 }
 
-# 引数の ID は、担当とリーダーから決めたスクワッドの指示に合うときだけ使う。
 check_ci_monitor() {
 	local task=$1 leader=$2 monitor=$3 scope configured status=0 reason
 	scope=$(squad_cli_squad_for_task "$task" "$leader") || status=$?
@@ -804,7 +734,6 @@ ci() {
 	rules=$(squad_cli_read issue-wakeups "$issue" | jq --arg id "$id" '
 		[.[] | select(.agent_id == $id and .mode == "continuous"
 			and .condition.type == "pull_request" and .condition.event == "checks_finished")]') || return 1
-	# 暴走の防止で止まった規則は、作り直して解除しない。
 	paused=$(jq -r '[.[] | select(.paused_reason == "loop" or .paused_reason == "rate") | .paused_reason] | unique | join(", ")' <<<"$rules")
 	if [[ -n $paused ]]; then
 		echo "CI の見張りが止まっています（${paused}）。次に人間を呼ぶコメントに添えてください。"
@@ -813,24 +742,20 @@ ci() {
 	if jq -e 'any(.[]; .enabled == true)' <<<"$rules" >/dev/null; then
 		return 0
 	fi
-	# 規則を消して入れ直しても、タスクごとの同じ記録のスレッドに続ける。
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
 	if [[ -n $thread ]]; then
 		if multica issue comment list "$issue" --thread "$thread" --tail 0 --compact --output json >/dev/null; then
 			:
 		else
 			status=$?
-			# CLI の終了コード 4 は 404。それ以外は記録先も規則も変えず、エラーを返す。
 			((status == 4)) || return "$status"
 			thread=
 		fi
 	fi
 	if [[ -z $thread ]]; then
-		# コメントで起きた実行は、きっかけへの返信しか書けない。根のコメントは作らない。
 		thread=$trigger
 		multica issue metadata set "$issue" --key ci_watch_thread --value "$thread" --output json >/dev/null
 	fi
-	# max_fires に達した規則など、有効でなくなった古い規則は入れ直す。
 	old=$(jq -r '.[].id' <<<"$rules")
 	while IFS= read -r old_id; do
 		[[ -n $old_id ]] || continue
@@ -862,7 +787,6 @@ ci_recovery_notice() {
 	fi
 }
 
-# ci-check と ci-held は同じ結論を失敗として扱う。
 ci_failures() {
 	jq '[.[]
 		| select((.__typename == "CheckRun" and .status == "COMPLETED" and (.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "STARTUP_FAILURE"))
@@ -872,8 +796,6 @@ ci_failures() {
 		  else .context end] | unique' <<<"$1"
 }
 
-# 判断が要るチェックを、結論ごとの件数にして返す。なければ空にする。失敗・実行中を除いたあとの checks を渡す。
-# CANCELLED・ACTION_REQUIRED・STALE と、結論が空か表にない値のチェックが当たる。StatusContext は数えない。
 ci_attention() {
 	jq -r '[.[]
 		| select(.__typename == "CheckRun" and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))
@@ -930,7 +852,6 @@ ci_check() {
 			return 1
 		fi
 	fi
-	# その場の通知は今回のきっかけへ返信し、既存の見張りの記録先は保つ。
 	if [[ $mode == now ]]; then thread=$trigger; fi
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
@@ -957,8 +878,6 @@ ci_check() {
 		ci_record "CI ${display_head}: チェックなし" "$recovery"
 		return 0
 	fi
-	# 失敗が確定した時点で wakeup は発火する。同じ head の失敗では発火し直さないため、
-	# ほかのチェックの終了は待たない。CANCELLED は失敗に数えない。
 	failures=$(ci_failures "$checks")
 	if [[ $(jq length <<<"$failures") == 0 ]]; then
 		if jq -e 'any(.[];
@@ -971,24 +890,16 @@ ci_check() {
 		fi
 		return 0
 	fi
-	# 取得記録は起点への返信なので、別のスレッドや解決済みの記録も含めて重複を防ぐ。
-	# source_task_id で、run が終わる前に投稿された引き継ぎを対応付ける。
-	# 欄が使える値（空白だけでない文字列）で、run の ID と同じときだけ結び付ける。欠けた・null・空の欄は、どの run とも結び付けない。
 	comments=$(squad_cli_read issue-comments "$issue")
 	if ci_handled "$comments" "$short"; then
 		ci_record "CI ${display_head}: 失敗は知らせ済み" "$recovery"
 		return 0
 	fi
 	runs=$(squad_cli_read issue-runs "$issue")
-	# 引き継ぎ後も run は短時間 running のまま残る。引き継ぎ済みの run では
-	# 保留しない。取得の確認より後に確定した失敗も、通常の通知で拾えるようにする。
-	# 引き継ぎは、担当のスクワッドへのメンション（今の形式）か、リーダーへのエージェントのメンション。
 	squad=$(jq -r 'select(.assignee_type == "squad") | .assignee_id | select(. != null)' <<<"$task")
 	handoffs=$(jq -cn --arg agent "mention://agent/${id})" --arg squad "$squad" \
 		'[$agent] + if $squad != "" then ["mention://squad/" + $squad + ")"] else [] end')
-	# 役の結果は、先頭の 2 行が `/note` と `確認したコミット:` で、その 2 行目が数える行のコメント。
 	counted_reports=$(squad_cli_second_line_counted "$comments" '確認したコミット:')
-	# コメントの全件は大きくなるので、引数でなく標準入力で渡す（実行の一覧、コメントの全件の順）。
 	active=$(printf '%s\n%s\n' "$runs" "$comments" | jq -rs --arg id "$id" --arg monitor "$monitor_id" \
 		--argjson handoffs "$handoffs" --argjson counted "$counted_reports" --arg report $'/note\n確認したコミット:' '.[0] as $runs | .[1] as $comments | [$runs[] | . as $run
 		| select(.agent_id != null and .agent_id != $id and .agent_id != $monitor
@@ -1007,9 +918,6 @@ ci_check() {
 		ci_record "CI ${display_head}: 失敗あり（${names} の作業中なので保留）" "$recovery"
 		return 0
 	fi
-	# 区切りから続きの実行が終わるまでは、動いている実行がなくても作業中として扱う。
-	# 区切りのコメントがなければ状態を読む必要がないので、名簿などは読まない。
-	# 状態を読めないまま通知すると、同じブランチへ 2 つの役が push するので、失敗は通知にすり替えない。
 	if jq -e 'any(.[]; .author_type == "agent" and (.content | test("(^|\n)区切り:")))' <<<"$comments" >/dev/null; then
 		cuts=$(MULTICA_AGENT_ID=$id bash "${PR_WATCH_SCRIPT%/*}/squad-run-cut" state "$issue") || return "$?"
 		active=$(LC_ALL=C awk '$1 == "区切り:" && ($3 == "待ち" || $3 == "動いている") { print $2 }' <<<"$cuts")
@@ -1038,7 +946,6 @@ ci_check() {
 		printf '\nPR: %s\n\n失敗したチェック:\n' "$pr_url"
 		jq -r '.[] | "- " + .' <<<"$failures"
 	} >"$body"
-	# Actions の URL は書かず、PR とチェックの名前で知らせる。
 	multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
 	rm -f "$body"
 	trap - EXIT
@@ -1077,8 +984,6 @@ ci_held() {
 	if ci_handled "$comments" "$short"; then
 		return 0
 	fi
-	# 見張り役の保留コメントより先に引き継ぎが届くことがある。
-	# 保留の投稿を待たず、GitHub で確定した今の head の失敗を拾う。
 	received="CI ${short}: 保留した失敗をリーダーが引き継ぎで受けた"
 	mkdir -p tmp
 	body=$(mktemp tmp/pr-watch-ci-held.XXXXXX)
@@ -1101,7 +1006,6 @@ unlinked_clear() {
 }
 
 
-# 同時登録でも、作成日時と ID の同じ順で 1 つを残す。
 unlinked_deduplicate() {
 	local issue=$1 rules ordered ids id status survivor thread task current
 	while :; do
@@ -1116,16 +1020,13 @@ unlinked_deduplicate() {
 			[[ -n $id ]] || continue
 			if multica issue wakeup delete "$issue" "$id" --output json >/dev/null; then :; else
 				status=$?
-				# 同時に同じ余分な規則を消した場合の 404 だけは、整理済みとする。
 				((status == 4)) || return "$status"
 			fi
 		done <<<"$ids"
-		# 初期化の最後の書き込みではなく、残す規則の返信先に記録をそろえる。
 		task=$(squad_cli_read issue-get "$issue") || return 1
 		if [[ $(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task") != "$thread" ]]; then
 			multica issue metadata set "$issue" --key ci_watch_thread --value "$thread" --output json >/dev/null || return "$?"
 		fi
-		# 別の登録が規則を入れ直した場合、消された規則の記録先を残さない。
 		rules=$(squad_cli_read issue-wakeups "$issue") || return 1
 		current=$(jq -r --arg mark "$UNLINKED_MARK" '[.[] | select((.instruction | split("\n")[0]) == $mark)]
 			| sort_by(.created_at, .id) | .[0].id // empty' <<<"$rules") || return 1
@@ -1175,7 +1076,6 @@ EOF
 		fi
 		printf '記録のスレッド: %s（0 以外で終わったときの返信先）\n' "$thread"
 	} >"$instruction"
-	# 表示は登録直前からの期限を分単位で出す。実際の終了はサーバーの expires-in が決める。
 	expires=$(python3 - "$UNLINKED_LIMIT_HOURS" <<'PY'
 from datetime import datetime, timedelta, timezone
 import sys
@@ -1191,7 +1091,6 @@ PY
 	trap - EXIT
 }
 
-# スクワッドが決まらなければリーダー本人へ知らせる。復旧中に宛先を読めなければメンションを付けずに記録する。
 watch_notice() {
 	local leader=$1 recovery=$2 target status=0 agent name
 	if target=$(squad_cli_squad_for_leader "$leader"); then
@@ -1228,7 +1127,6 @@ unlinked_stop() {
 	ci_record "止めた: $2" "${3-}"
 }
 
-# 判定の行を安全な形で知らせ、同じ知らせを重ねずに自分の規則を消す。
 unlinked_link_stop() {
 	local issue=$1 leader=$2 watcher=$3 task=$4 link_line=$5 title=$6 recovery=$7 thread comments prefix notice='' content
 	thread=$(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task")
@@ -1253,7 +1151,6 @@ unlinked_check() {
 	local issue=$1 leader=$2 monitor=${3-} task pr_url pr thread link_line comments prefix notice content conflict_line head short result data
 	local status=0 ci_line recovery=''
 	task=$(squad_cli_read issue-get "$issue")
-	# この照合の結果は紐付けとコンフリクトの知らせに使う。CI は ci-check でも照合する。
 	if [[ -n $monitor ]]; then
 		recovery=$(check_ci_monitor "$task" "$leader" "$monitor") || {
 			[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
@@ -1302,7 +1199,6 @@ unlinked_check() {
 	fi
 	printf '/note\n'
 	if [[ $link_line == '紐付け: 未確認 '* ]]; then printf '%s\n' "$link_line"; fi
-	# 別プロセスで実行し、失敗を捕まえる条件式が ci_check の errexit を無効にしないようにする。
 	if [[ -n $monitor ]]; then
 		if ci_line=$(bash "$PR_WATCH_SCRIPT" ci-check "$issue" "$leader" "$monitor"); then :; else status=$?; fi
 	else
@@ -1339,7 +1235,6 @@ unlinked_check() {
 	return "$status"
 }
 
-# 継続的な CI 見張りやコンフリクトの規則は残し、待ち専用の規則だけを消す。
 ci_wait_delete_rules() {
 	local issue=$1 task=$2 rules ids id
 	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
@@ -1390,7 +1285,6 @@ ci_wait() {
 	local instruction response rule remaining key data attention expect_head registering
 	local limit=7200 interval=1800 expect=${5:-0} expected=${6-}
 	task=$(squad_cli_read issue-get "$issue") || return 1
-	# 削除の直前に起動が決まっていた規則も、今の規則と違えば何もせず終える。
 	if [[ -n $fired ]] && ! ci_wait_rule_matches "$task" "$fired"; then
 		echo 'CI 待ち: 終わった規則で起きた'
 		return 0
@@ -1404,7 +1298,6 @@ ci_wait() {
 	fi
 	head=$(jq -r '.metadata.ci_wait_head | select(. != null)' <<<"$task")
 	since=$(jq -r '.metadata.ci_wait_since | select(. != null)' <<<"$task")
-	# 値が文字列でなければ読まない。今の head と同じときだけ、チェックの登録を待つ印になる。
 	expect_head=$(jq -r '.metadata.ci_wait_expect | select(type == "string")' <<<"$task")
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled)
@@ -1413,19 +1306,16 @@ ci_wait() {
 		return 0
 		;;
 	esac
-	# GitHub を読む前に検証し、規則を作ったあとの読み直しにも同じ正規形を使う。
 	data=$(pr_url_data "$task") || return 1
 	case $(jq -r .state <<<"$data") in
 	valid) pr_url=$(jq -r .url <<<"$data") ;;
 	absent) pr_url= ;;
 	*)
-		# 残した規則が 30 分後に起きて同じ理由で人間を呼ばないよう、待ちを消してから終える。
 		ci_wait_clear "$issue" "$task" >/dev/null || true
 		jq -r .reason <<<"$data" >&2
 		return 1
 		;;
 	esac
-	# 登録の直前に終わった CI は条件で起きないため、登録後にも必ず読む。
 	for pass in 1 2; do
 		now=$(date +%s)
 		state=未確認 new_head= failures='[]' registering=
@@ -1448,7 +1338,6 @@ ci_wait() {
 				checks=$(jq '.statusCheckRollup' <<<"$pr")
 				failures=$(ci_failures "$checks")
 				if [[ $(jq length <<<"$checks") == 0 ]]; then
-					# 取り込んだ直後の head は、チェックの登録が遅れて 0 件に見えることがある。印のある head だけ、登録を待つ。
 					if [[ $expect == 1 || (-n $expect_head && $expect_head == "$new_head") ]]; then state=実行中 registering=1
 					else state=チェックなし; fi
 				elif [[ $(jq length <<<"$failures") != 0 ]]; then state=失敗あり
@@ -1457,8 +1346,6 @@ ci_wait() {
 					elif .__typename == "StatusContext" then (.state != "SUCCESS" and .state != "FAILURE" and .state != "ERROR")
 					else true end)' <<<"$checks" >/dev/null; then state=実行中
 				else
-					# 失敗も実行中もないので、残るのは成功・通るもの（SKIPPED・NEUTRAL）・判断が要る結果だけになる。
-					# 判断が要る結果は、成功にも失敗にも数えず、待たずに行を添えた依頼で人間へ渡す。
 					attention=$(ci_attention "$checks")
 					if [[ -n $attention ]]; then state="判断が要る結果あり（${attention}）"
 					elif jq -e 'any(.[]; .conclusion == "SUCCESS" or .state == "SUCCESS")' <<<"$checks" >/dev/null; then state=成功
@@ -1469,7 +1356,6 @@ ci_wait() {
 		if [[ -z $new_head && -n $expected ]]; then
 			new_head=$expected
 		elif [[ $expect == 1 && -z $new_head && $pr_url =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]]; then
-			# チェックが読めないときも、その head に登録待ちの印を残す。
 			if pr=$(squad_cli_read gh-pr-head "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" 2>/dev/null); then
 				new_head=$(pr_branch_head "$pr") || new_head=
 			fi
@@ -1481,10 +1367,6 @@ ci_wait() {
 		if [[ -n $new_head && $new_head != "$head" ]]; then head=$new_head; since=$now; fi
 		[[ -n $since ]] || since=$now
 		comments=$(squad_cli_read issue-comments "$issue") || return 1
-		# リーダーのコメントと、`decide` が書くマージの依頼の制御記録を探す。制御記録の判定は squad-cli-lib にあり、
-		# `前の回:` の行だけを持つ引用や役の結果、決める実行の役でもリーダーでもない作者のコメントは、依頼済みと読まない。
-		# 数えない制御記録は、実行の一覧に起動か届けたコメントとして残っているか、囲みの外にメンションがあれば、着手したものとして依頼済みと読む。
-		# 実行の一覧を読めないときは、依頼済みと読まず、待ちの規則と metadata を残したまま、終了 1 で止まる。
 		if [[ -n $head ]]; then
 			requested=$(squad_cli_merge_requested "$issue" "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$head") || return 1
 			[[ $requested != yes ]] || { state=マージを依頼済み; registering=; }
@@ -1533,7 +1415,6 @@ ci_wait() {
 	done
 }
 
-# 設計の版。承認した中身と、あとで実装が照らす中身が同じかを、値で確認する。
 design_version_stop() {
 	printf '設計の版: 読めない（%s）\n' "$1"
 	return 1
@@ -1564,7 +1445,6 @@ import json
 import sys
 
 lines = [x.rstrip() for x in json.load(sys.stdin)["body"].replace("\r\n", "\n").split("\n")]
-# 見出しは、コードの囲み（``` か ~~~）の外にある行だけを数える。
 fence = ""
 outside = []
 for line in lines:
@@ -1597,8 +1477,6 @@ print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
 	printf '設計の版: %s\n' "$version"
 }
 
-# ci・conflicts・unlinked は、どこにあっても --leader <ID> を受ける。ci-wait は、どこにあっても --expect-checks を受ける。
-# ほかの引数の数え方は変えない。
 command=${1:-}
 leader_arg=''
 expect_checks=0

@@ -1,82 +1,15 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# レビューと E2E の依頼を、変えたファイルの場所から選んだ観点で書く（macOS・Linux 用）。
-#
-#   squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>
-#     PR で変えたファイルを、ファイルの場所と観点の対応に当てて観点を選ぶ。
-#     `squad-review-wait watch` を流してから、依頼のコメントをきっかけのコメントへの返信で書く。
-#     コメントの ID を `依頼:` の行で、選んだ観点を `観点:` の行で出す。
-#
-# 観点の選び方
-#   マーク「重要」があるタスクは、有効な観点をすべて頼む。
-#   マークのないタスクは、変えたファイルごとに、プロジェクトの対応（作業先の .agents/review-paths を PR の base から読む）に
-#   当たる行の役だけを使い、当たらなければ原本の既定の対応を使う。次のどれかなら、有効な観点をすべて頼む。
-#     対応に当たらないファイルがある・対応を読めない・変えたファイルの一覧を読めない、または切れている・
-#     選んだ観点と有効な観点の重なりが空になる。
-#   有効な観点は、名簿にあるレビューと E2E の役（code-reviewer・ux-reviewer・security-reviewer・performance-reviewer・qa）。
-#
-#   squad-review-next decide <タスク> <回のコメント> [<起きた規則>]
-#     回の返事の組から次の依頼を決めて書く。
-#     行き先は、頼み直し・修正・最終レビュー・使用率の待ち・人間の確認のどれか。標準出力に `次の依頼:` の行と `依頼:` の行を出す。
-#     同じ回に書いた依頼があれば、`次の依頼: 書き済み` を出して書かない。
-#     head が照合先（短い道は組の確認するコミット、通常の道は最終レビューの確認したコミット）と違うときは、`squad-pr-watch base-only` を流し、base の取り込みだけで
-#     変わったと読めれば一致として進み、その行（`head の取り込み:`）を依頼に写す。読めないときと一致しないときは、理由を添えて止まる。
-#     コンフリクトの確認のあと、CI の前に、`squad-pr-watch update-branch` で PR を base に追いつかせる。
-#     取り込んだとき、または取り込みのあとに読み直した head が変わっていたときは、新しい head で head の照合とコンフリクトの確認をやり直し、
-#     CI の見張り役がいれば `ci-wait` に `--expect-checks` を付ける。取り込みは同じ実行の中で繰り返さない。
-#     `取り込み: 書かない（…）` は何も書かずに終え、`取り込み: 失敗（…）` は理由を添えて止まる。行が出ないときと 0 以外で終わったときは未確認として進む。
-#     マージの依頼は、PR の紐付け・head の照合・コンフリクト・取り込み・CI の確認のあと、マージ待ちの規則（conflicts と、紐付いていないときの unlinked）を
-#     登録し、人間を呼ぶコメントを書いてタスクを in_review にする。
-#     CI の見張り役がいる構成は、`squad-pr-watch ci-wait` で CI を待つ。実行中・未確認なら、マージを頼まず、人間も呼ばず、
-#     状態も変えずに `マージの前の CI の待ち:` の記録（同じ回と同じ head で 1 回だけ）を書いて 0 で終わる。
-#     `<起きた規則>` は、CI の待ちの規則で起きたあとの流し直しで、ci-wait に渡す。
-#     CI を待っているタスク（metadata に ci_wait_head）が頼み直し・修正・最終レビュー・人間の呼び出しへ移るときは、書く前に ci-wait-clear を流す。
-#     ⚠️ の `設計への指摘: あり` は、修正と最終レビューの依頼を止めない（❌ の あり と、短い道の あり は今のとおり止まる）。
-#     マージの依頼の前に、認めたレビューと最終レビューのすべての回から、設計の役の扱いが決まっていない ⚠️ の あり を集める。
-#     リーダーの `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回していない指摘と扱いを待つ指摘を分け、あれば書かずに止まる。
-#     リーダーに任せるときは、何も書かずに `次の依頼を決められません: <理由>` を出して 3 で終わる。
-#
-#   squad-review-next check <本文のファイル>
-#     リーダーが手で書く、`返事を待つ役:` の行のある依頼を、投稿の前に確認する。
-#     待つ仕組みと同じ部品で本文を読み、回として読めるかと、読む範囲の行が合うかと、固定の行が数えない位置にないかを返す。
-#     作者もコメントの並びも見ず、何も書かない。種類ごとの行の置き方は見ない。
-#     0 は読めて回の行がそろう（標準出力に `本文: 読める`）。1 は読めないか回の行が足りない（標準出力に `<行> 行目: <理由>（<固定の行の頭>）`、
-#     または `返事を待つ役: の行がない`・`返事を待つ役: にエージェントのメンションがない`・`返事の回: の行がある`）。
-#     2 は使い方の誤りか、ファイルを読めない（標準エラーに理由）。
-#
-#   squad-review-next check --record <本文のファイル>
-#     `返事を待つ役:` の行がなく、固定の行のあるコメント（修正の依頼・マージの依頼・手戻りの見直し・設計の変更・道・使用率の待ち・マージの前の CI の待ち）を、
-#     投稿の前に確認する。固定の行が数えない位置になく、`返事を待つ役:` の行がなく、`修正の依頼: <N> 回目`・`道: 短い か 道: 通常`（どちらも、あればちょうど 1 つ）・
-#     `マージの依頼: <head>` の形であれば、0 で `本文: 読める` を出す。読めなければ 1 で、標準出力に `<行> 行目: <理由>（<固定の行の頭>）` か、
-#     `返事を待つ役: の行がある。check を流す`・行の形の誤りを出す。名簿は読まず、何も書かない。2 は check と同じ。
-#
-#   squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル>
-#       --times <N> --failure <同じ誤り | 同じ部品> <対象> [--failure …]
-#       [--with-design-review rework <理由> | --with-design-review mark <基準> <理由>] [--human-design]
-#     診断の依頼を、リーダーが渡した値から書く。制御の行は値から組んで列 0 に置き、
-#     続いた失敗の根拠は、行ごとに空白 2 つで字下げして、バッククォートの囲みに入れる。
-#     値（対象・理由・基準）は、1 行で空でなく、空白から始まらず、制御文字と `返事の回:` と `mention://` を含まないものだけ使う。
-#     根拠の中の `mention://` は `mention-disabled://` に替えて写し、投稿の前に、本文全体の `mention://` が返事を待つ役のリンク 1 つだけと数えられなければ書かない（終了 1）。
-#     組んだ本文を待つ仕組みと同じ部品で読んで照合し、`squad-review-wait watch` を流してから、きっかけのコメントへの返信で書く。
-#     `依頼: <コメントの ID>` を出す。投稿に失敗したら見張りを外す。
-#     終了コード: 0 が書いた、1 が書けない（名簿にない役・読めないファイル・見張りと投稿の失敗など）、2 が使い方か値の誤り（何も書かない）。
-#
-# request と decide と diagnose は、失敗したときは、依頼を書かずに標準エラーへ要約を出して 1（diagnose の使い方の誤りは 2）で終わる。
 set -euo pipefail
 
-# GitHub の PR のファイルの一覧の上限。この件数に達したら、一覧が切れているものとして扱う。
 FILES_LIMIT=3000
-# decide の第 3 引数（CI の待ちの規則で起きたときの、その規則の ID）。
 FIRED=''
 PATHS_FILE='.agents/review-paths'
 ROLES=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa)
 
-# 原本の既定の対応。プロジェクトの対応と同じ書き方で、1 型 1 行にする。
 read -r -d '' DEFAULT_PATHS <<'DEFAULTS' || true
-# 文書
 *.md code-reviewer
 docs/ code-reviewer
-# 画面
 *.tsx code-reviewer,ux-reviewer,qa
 *.jsx code-reviewer,ux-reviewer,qa
 *.vue code-reviewer,ux-reviewer,qa
@@ -84,11 +17,9 @@ docs/ code-reviewer
 *.css code-reviewer,ux-reviewer,qa
 *.scss code-reviewer,ux-reviewer,qa
 *.html code-reviewer,ux-reviewer,qa
-# 認証と権限
 **/auth/** code-reviewer,security-reviewer
 **/*auth* code-reviewer,security-reviewer
 **/*permission* code-reviewer,security-reviewer
-# 配布と依存
 .github/workflows/ code-reviewer,security-reviewer
 Dockerfile code-reviewer,security-reviewer
 package.json code-reviewer,security-reviewer
@@ -104,16 +35,13 @@ pyproject.toml code-reviewer,security-reviewer
 poetry.lock code-reviewer,security-reviewer
 Cargo.toml code-reviewer,security-reviewer
 Cargo.lock code-reviewer,security-reviewer
-# データベース
 **/migrations/** code-reviewer,performance-reviewer,security-reviewer
 *.sql code-reviewer,performance-reviewer,security-reviewer
-# テスト
 **/test/** code-reviewer
 **/tests/** code-reviewer
 *_test.* code-reviewer
 *.test.* code-reviewer
 *.spec.* code-reviewer
-# ソース
 *.sh code-reviewer
 *.py code-reviewer
 *.go code-reviewer
@@ -131,8 +59,6 @@ Cargo.lock code-reviewer,security-reviewer
 *.h code-reviewer
 DEFAULTS
 
-# 対応と変えたファイルから、頼む観点を選ぶ。標準入力の JSON（defaults・project・files・roles・valid）を読み、
-# {mode: select|all, roles, reason} を出す。対応の形の誤りは mode が all で、reason に誤りを書く。
 read -r -d '' MATCH_PY <<'MATCHPY' || true
 import json
 import re
@@ -166,7 +92,6 @@ def compile_pattern(pattern):
     body = "".join(out)
     if pattern.endswith("/"):
         body += ".+"
-    # / を含まない型は、どの深さのファイル名にも当たる。
     if "/" not in pattern:
         body = "(?:.*/)?" + body
     return re.compile(body)
@@ -240,8 +165,6 @@ total = project_count + default_count
 result("select", roles, f"変えたファイル {total} 件が対応に当たった（プロジェクト {project_count} 件・既定 {default_count} 件）")
 MATCHPY
 
-# マージの依頼に写す文（PR の本文の注意と、役の返事の指摘の一覧）から、コードの囲みと HTML コメントを見分ける部品。
-# 注意の入力の種類と写し方の表（tests/review-note-table.tsv）の規則を持つ。DECIDE_PY と NOTE_PY の先頭に足して使う。
 read -r -d '' MARKUP_PY <<'MARKUPPY' || true
 import bisect
 import re
@@ -252,14 +175,10 @@ DROPPED = "（コードの囲みや HTML は PR の本文の注意を読む）"
 
 
 def fence_closes(line, fence):
-    """開いた囲みを閉じる行か。開きと同じ文字が、開きの長さ以上で並び、あとは空白だけ。"""
     return re.fullmatch(re.escape(fence[0]) + "{" + str(len(fence)) + ",}[ ]*", line) is not None
 
 
 def comment_start(text, pos, index):
-    """pos 以降で、コードスパンとバックスラッシュの外にある最初の `<!--` の位置。なければ -1。
-    行の長さに比例する時間で終える。次に見る記号まで正規表現で飛び、閉じる逆引用符は、同じ長さの並びを行ごとに 1 回だけ集めた index から引く。
-    index は同じ行の呼び出しで使い回す空のリストで、最初に逆引用符を見たときに中身を作る。"""
     while True:
         found = SPECIAL.search(text, pos)
         if not found:
@@ -282,10 +201,6 @@ def comment_start(text, pos, index):
 
 
 def markup_step(text, state):
-    """整えた 1 行を、状態 state から読む。(囲みやコメントに触れた行か, 次の状態) を返す。
-    state は、囲みやコメントの外なら None、コメントの中なら "comment"、囲みの中なら開きの記号（``` や ~~~）。
-    触れた行は、開く行・中の行・閉じる行・同じ行で開いて閉じる行で、見える文字が残っていても捨てる行にする。
-    囲みの中ではコメントの記号を、コメントの中では囲みの記号を見ない。"""
     if state not in (None, "comment"):
         return True, (None if fence_closes(text, state) else state)
     if state is None:
@@ -310,8 +225,6 @@ MENTION_HEAD = re.compile(r"\]\(mention://", re.IGNORECASE)
 
 
 def unlink_mentions(text):
-    """メンションのリンク [名前](mention://…) を名前だけにし、残る mention:// は mention: // に直す。
-    ]( の位置から前へ戻って開きを探すので、[ が長く続く行でも行の長さに比例する時間で終える。"""
     out, pos, end = [], 0, -1
     for head in MENTION_HEAD.finditer(text):
         if head.start() < pos:
@@ -332,11 +245,6 @@ def unlink_mentions(text):
 
 MARKUPPY
 
-# decide の判定の中核。標準出力に JSON を 1 行だけ出す。
-#   python3 -I -c "$DECIDE_PY" lineage <ディレクトリ>   実装した系統: {"lineage": "Claude"|"Codex"|null}
-#   python3 -I -c "$DECIDE_PY" analyze <ディレクトリ>   行き先: {"action": leader|retry|fix|final|merge, ...}
-# ディレクトリの comments.json、task.json、roster.json、judge.json（squad_cli_control analyze の出力）、runs.json、params.json を読む。
-# 読めない値（回のコメントがない、時刻が読めない）は、標準エラーに理由を出して終了 1 にする。
 read -r -d '' DECIDE_PY <<'DECIDEPY' || true
 import json
 import re
@@ -362,8 +270,6 @@ def die(message):
 
 
 def lines_of(comment):
-    """squad_cli_control analyze の数える行を、行番号の抜けに空行を挟んで返す。
-    囲み・引用・項目・HTML などの中の行は入らない。抜けは、空行か数えない行があったことを示し、段落や一覧の終わりに使う。"""
     result, last = [], 0
     for number, text in (judge.get("lines") or {}).get(comment.get("id"), []):
         if result and number > last + 1:
@@ -387,11 +293,9 @@ def has_line(comment, prefix):
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
 def tidy(text, mentions=True):
-    """写す文を整える。指摘の行の `<番号>.` は残す。
-    mentions を False にすると、メンションのリンクの置き換えをしない。囲みとコメントを見分けるときは、置き換える前の文を読む。"""
     text = CONTROL.sub("", text.replace("\t", " "))
     pos = 0
-    while pos < len(text):  # 末尾全体を写さず、位置で進める。行の長さに比例する時間で終える
+    while pos < len(text):
         if text[pos].isspace() or text[pos] == ">":
             pos += 1
         else:
@@ -461,8 +365,6 @@ round_comment = by_id.get(round_id)
 if round_comment is None:
     die(f"回のコメントを読めない: {round_id}")
 
-# 返事のコメントを、(回の ID, 役の ID) で 1 回の走査で引ける形にする。返事ごとに全コメントを読み直さない。
-# 並びはコメントの並び（時刻が同じときは元の並び）のまま。
 replies_of = {}
 for comment in comments:
     target = field(comment, "返事の回:")
@@ -471,7 +373,6 @@ for comment in comments:
 
 
 def replies_after(round_of, role_id):
-    """回のコメントより後の、その役の返事。"""
     start = order[id(round_of)]
     return [reply for reply in replies_of.get((round_of.get("id"), role_id), []) if order[id(reply)] > start]
 
@@ -499,8 +400,6 @@ if mode == "linkfail":
     if not paragraph:
         out({"paragraph": None, "integration": False})
     integration = len(paragraph) > 1 and "GitHub 連携" in paragraph[1]
-    # 写す前に整える。2 行目からは、行頭の記号を外してメンションのリンクを外し、固定の行の頭を持つ行は前の行へつなぐ。
-    # 写した行が、書く本文の中で固定の行として読まれないようにする。
     heads = tuple(judge.get("fixed_heads") or ())
     tidied = [paragraph[0]]
     for line in paragraph[1:]:
@@ -544,14 +443,12 @@ UNEXECUTED = "未実行: 検証スキルが未記入"
 
 
 def is_unexecuted(comment):
-    """検証スキルが未記入で検証を飛ばした結果か。数える行（囲みと引用の中の行は数えない）の行末の空白を除いた行が、決まった行と一致するとき。"""
     return any(line == UNEXECUTED for line in lines_of(comment))
 
 
 def parse_result(comment, wanted_round):
     if field(comment, "返事の回:") != wanted_round:
         return None
-    # 未実行の結果は、読める行がそろっていても読めない結果と同じに扱う。未実行の理由で止まるのは collect の後。
     if is_unexecuted(comment):
         return None
     commit = field(comment, "確認したコミット:")
@@ -581,10 +478,6 @@ class Unrecognized(Exception):
 
 
 def collect(comment, exclude, hops, found):
-    """組の結果を、前の回までたどって集める。未実行の結果と読めない結果は、止めずに found に溜める。
-
-    組を作れない誤り（回を認められない、前の回の行が読めない、たどりきれない、前の回を読めない）は、先に止まる。
-    """
     got = []
     for role_id in waited(comment):
         if role_id in exclude:
@@ -642,7 +535,6 @@ try:
     results = collect(round_comment, set(), 0, found)
 except (Unread, Unrecognized) as error:
     stop(str(error), True)
-# 未実行の結果が 1 つでもあれば、読めない結果があっても、未実行の理由で止まる。次に、読めない結果は組の順で最初のものの理由で止まる。
 if found["unexecuted"]:
     stop(f"検証スキルが未記入で未実行（{'、'.join(found['unexecuted'])}）", True)
 if found["unread"]:
@@ -679,7 +571,6 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-# 設計への指摘: あり で止まるのは、⚠️ 以外の結果（❌）と、短い道の結果。⚠️ だけの あり は止めず、マージの依頼の前のまとめ（design_rollup）で扱う。
 flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"] and (short_path or entry["result"]["mark"] != "warn")]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
@@ -691,7 +582,6 @@ if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
         stop("修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）")
-    # タスクの本文も 1 つの文書として読み、数える行だけを見る（囲み・引用・箇条書きの中の行は数えない）。
     all_lines = [text for _, text in load("description-lines.json")] + [line for comment in comments for line in lines_of(comment)]
     if any(line.startswith("設計の変更: 実装を始めたあと") for line in all_lines) and not marked and not rework_reviewed:
         stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）")
@@ -704,7 +594,6 @@ if failed:
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
 def final_pending(round_of):
-    """最終レビューの回が済んでいなければ、その理由を返す。済んでいれば None。依頼があるだけでは済みにしない。"""
     ids = waited(round_of)
     if not ids:
         return "返事を待つ役の行がない"
@@ -733,13 +622,10 @@ MAX_ITEMS, MAX_ITEM_CHARS = 10, 200
 
 
 def safe_name(name):
-    """マークの行の役の名前を、`- <役> ` の直後に置けるようにする。行頭が項目や囲みや HTML の記号に読まれないようにする。"""
     return re.sub(r"^[<>`~#*+-]+", "", tidy(name)) or "役"
 
 
 def finding_list(reply):
-    """返事のコメントの `指摘の一覧:` を (件数, 項目の並び, 捨てた項目の数) で返す。1 つでなく、件数が 1 以上の数でなければ None。
-    コードの囲みの行と囲みの中、`<` で始まる項目は捨てる。"""
     counted = [(number, text) for number, text in (judge.get("lines") or {}).get(reply.get("id"), []) if text.startswith("指摘の一覧:")]
     if len(counted) != 1:
         return None
@@ -747,7 +633,6 @@ def finding_list(reply):
     found = LIST_HEAD.fullmatch(head)
     if not found or int(found.group(1)) == 0:
         return None
-    # 項目の行は数えない位置にあるので、数える頭の行の次から全行の並びを読む。
     items, dropped, state = [], 0, None
     for row in (judge.get("raw") or {}).get(reply.get("id"), [])[number:]:
         row = row.rstrip()
@@ -767,20 +652,17 @@ def finding_list(reply):
 
 
 def finding_key(text):
-    """指摘の同一性は、役と本文で決める。行頭の通し番号（`1.`）は除くので、番号が繰り上がっても同じ指摘になる。"""
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
 
 
 def reading(pairs):
-    """組の結果と最終レビューの結果（結果, 返事のコメント）から、残した指摘の件数と行、前からある不具合の件数と行を作る。"""
     count, rows, shown, omitted, pre_total, pre_parts, dropped_any = 0, [], 0, 0, 0, [], False
     seen = set()
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])
-        # 再確認のあとも残る設計への指摘（origin が真）は、元の結果のコメントを添える。最新の結果にある同じ指摘は、重ねて数えない。
-        kept_one = bool(origin and origin[0])  # origin[0] は True か (True, 設計を変えた指摘の鍵の集合)
+        kept_one = bool(origin and origin[0])
         tail = f"（元の結果: [{reply.get('id')}](#comment-{reply.get('id')})）" if kept_one else ""
-        found = None if kept_one else PRE_COUNT.search(result["line"])  # 前からある不具合は、最新の組と最終レビューだけから数える
+        found = None if kept_one else PRE_COUNT.search(result["line"])
         if found and int(found.group(1)):
             pre_total += int(found.group(1))
             pre_parts.append(f"{name} {int(found.group(1))} 件")
@@ -800,7 +682,6 @@ def reading(pairs):
                 fresh = [text for text in items if (name, finding_key(text)) not in seen]
                 total -= len(items) - len(fresh)
             else:
-                # 回した指摘だけを数える。元の結果の件数や「ほか N 件」は使わない。
                 fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) in named]
                 total, extra = len(fresh) + unread, unread
             items = fresh
@@ -826,15 +707,12 @@ def reading(pairs):
 
 
 DESIGN_BUNDLE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
-# 共有の判定（judge.json の bundles）が認めた、設計への指摘のまとめの行を持つコメントの ID → 行の種類の集合。
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
 ITEM_LINE = re.compile(r"[-*][ \t]+指摘 ([0-9]+):")
 ITEM_NO = re.compile(r"結果の ([0-9]+) 番")
 
 
 def _items_of(entry):
-    """依頼の行のコメントの、指摘ごとの行（`- 指摘 <番号>: <役> <結果のコメントへのリンク>（結果の <N> 番）`）から、番号 → [(結果の返事の ID, 結果での指摘の本文の鍵 か None)] を作る。
-    鍵は、結果の中の N 番の指摘の本文（通し番号を除く）。「結果の N 番」がなければ None で、その結果を丸ごと指す。"""
     mapping = {}
     for line in entry.get("placed") or []:
         found = ITEM_LINE.match(line)
@@ -848,7 +726,6 @@ def _items_of(entry):
 
 
 def finding_in(reply_id, number):
-    """結果の返事の中の、通し番号が number の指摘の本文の鍵。照合できなければ ("?", number)（その 1 件だけを指し、本文は読めない）。"""
     reply = by_id.get(reply_id)
     listed = finding_list(reply) if reply is not None else None
     for text in (listed[1] if listed else []):
@@ -865,13 +742,8 @@ bundle_items = {entry["id"]: _items_of(entry) for entry in judge.get("bundles") 
 
 
 def design_rollup():
-    """マージの依頼の前に、設計の役の扱いが決まっていない ⚠️ の設計への指摘を見る。あれば、その理由で止まる。
-
-    集めるのは、認めた回のうち種類がレビューか最終レビューのすべての回の返事。collect は後の回で同じ役に頼むと前の回の返事を外すので使わない。
-    リーダー（スクワッドのリーダーで、作者の種類がエージェント）の `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回したか・扱いが決まったかを分ける。"""
     leader_id = roster.get("leader")
     requested, done = None, None
-    # 回したか・済みかの行は、ほかの制御記録と同じ本文の判定（共有の判定が認めた行: 囲み・引用・字下げの外）で読む。
     for comment in comments:
         kind_of = bundles.get(comment.get("id"))
         if leader_id is None or kind_of is None or comment.get("author_type") != "agent" or comment.get("author_id") != leader_id:
@@ -881,7 +753,6 @@ def design_rollup():
             requested = at if requested is None or at > requested else requested
         if "済み" in kind_of:
             done = at if done is None or at > done else done
-    # 設計の役の扱い。依頼の行ごとに、指摘の番号を結果のコメントに結び付け、その依頼より後の設計の役の扱いを当てる。
     designer_id = (roles.get("designer") or {}).get("id")
     asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
     verdict = {}
@@ -918,10 +789,8 @@ def design_rollup():
             if requested is None or at > requested:
                 pending.append(key_of.get(role_id, role_id))
             elif done is None or done <= requested:
-                waiting.append(key_of.get(role_id, role_id))  # 完了は、依頼より後のコメントだけを採る。同じコメントなら扱いを待つ
+                waiting.append(key_of.get(role_id, role_id))
             else:
-                # 残す単位は、依頼の行で回した指摘。回していない指摘は載せず、設計を変えて直した指摘も載せない。
-                # 依頼に指摘ごとの行がなければ、結果を丸ごと載せる。
                 refs = [key for rid, key in turned if rid == reply.get("id")]
                 if not asked_any:
                     kept.append((result, reply, (True, None, 0)))
@@ -943,7 +812,6 @@ def design_rollup():
 
 
 def merge(final_round):
-    """マージの依頼へ進む。最終レビューの回があれば、その返事が確認したコミットと結論の行も添える。"""
     kept = design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
     for entry in results:
@@ -958,7 +826,6 @@ def merge(final_round):
             keys.append(key_of.get(role_id, role_id))
             lines.append(result["line"])
             pairs.append((result, reply))
-    # 設計の役が `変えない` と決めた指摘は、同じ役が後の回で ✅ を返しても、元の結果から載せる。最新の結果にある指摘は重ねない。
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
     emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, **reading(pairs)})
@@ -981,7 +848,6 @@ if same_commit:
         merge(max(same_commit, key=lambda comment: order[id(comment)]))
     stop(f"同じコミットの最終レビューが済んでいない: {pending}")
 
-# 前の最終レビュー。最後に返事があった最終レビューの結果が読めるときだけ、その確認したコミットを使う。読めなければ、古い結果へは戻らない。
 latest = None
 for comment in comments:
     if not (finals.get(comment.get("id")) or {}).get("ok"):
@@ -998,8 +864,6 @@ if latest is not None:
 emit({"action": "final", "commit": commit, "previous": previous_commit})
 DECIDEPY
 
-# マージの依頼の `マージの前に人間がすること:` の行を、PR の本文（標準入力）の `## 注意` の節から作る。
-# マージの前に人間がすることの行を書く。標準出力に、書く行をそのまま出す（1 行目が見出しの行）。
 read -r -d '' NOTE_PY <<'NOTEPY' || true
 import re
 import sys
@@ -1011,8 +875,6 @@ BULLET = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=\s|\Z)")
 
 
 def section(body):
-    """見出しの行から次の `##` の見出しの前まで。見出しがなければ None。
-    コードの囲みと HTML コメントを本文の先頭から追い、どちらにも入っていない行の見出しだけを節の開始と終了に使う。"""
     found = None
     result = []
     state = None
@@ -1031,7 +893,6 @@ def section(body):
 
 
 def strip_marks(line):
-    """行頭の空白、`>`、箇条書きの記号を、なくなるまで外す。長い行でも、行の長さに比例する時間で終える。"""
     pos = 0
     while pos < len(line):
         if line[pos].isspace():
@@ -1047,9 +908,6 @@ def strip_marks(line):
 
 
 def heading_shaped(body):
-    """注意の見出しの形の行の数。本文のすべての行を、囲み・コメント・HTML ブロックの中も含めて数える。
-    各行を整える 1 と 2（制御文字を除き、タブを空白にし、行頭の記号を外す）で整え、`#` の並び、空白、`注意` の順で始まり、
-    あとが空白と `#` だけの行を 1 つと数える。"""
     return sum(
         re.fullmatch(r"#+[ ]*注意[ #]*", strip_marks(CONTROL.sub("", line.replace("\t", " ")))) is not None
         for line in body.splitlines()
@@ -1057,7 +915,6 @@ def heading_shaped(body):
 
 
 def shape(raw_lines):
-    """整えた行の並びと、捨てた行があったかを返す。"""
     kept, dropped, state = [], False, None
     for raw in raw_lines:
         line = strip_marks(CONTROL.sub("", raw.replace("\t", " ")))
@@ -1085,7 +942,6 @@ lines = shape(raw)
 if not lines:
     print(HEAD + "読めない（PR の本文の注意が空）")
 elif lines in (["なし"], ["なし。"]):
-    # 「なし」と書く条件は、ここ 1 か所に置く。見出しの形の行が本文に 1 つだけのときに限る。
     count = heading_shaped(body)
     if count == 1:
         print(HEAD + "なし")
@@ -1110,7 +966,6 @@ else:
             print(f"- 続きは PR の本文の注意を読む（残り {len(lines) - len(shown)} 行）")
 NOTEPY
 
-# 囲みとコメントを見分ける部品を、2 つの処理の先頭に足す。
 DECIDE_PY="${MARKUP_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${MARKUP_PY}"$'\n'"${NOTE_PY}"
 
@@ -1137,8 +992,6 @@ fail() {
 	exit 1
 }
 
-# タスクの metadata から、PR の URL と作業先を読む。作業先と PR のリポジトリが合わなければ失敗する。
-# {url, repo, number} を出す。
 pr_of() {
 	jq -ce '
 		.metadata as $m
@@ -1155,8 +1008,6 @@ pr_of() {
 		  end' <<<"$1"
 }
 
-# プロジェクトの対応を読む。base のブランチの内容だけを読み、PR の中の書き換えでレビューを減らせないようにする。
-# 読めたら内容を出して 0、base にないときは 4、読めないときは理由を標準エラーに出して 1 を返す。
 read_project_paths() {
 	local repo=$1 number=$2 pr base file err endpoint status=0
 	pr=$(squad_cli_read gh-dependabot-pr "$number" "$repo" 2>/dev/null) || { echo 'PR の base のブランチを読めない' >&2; return 1; }
@@ -1180,12 +1031,10 @@ read_project_paths() {
 	fi
 }
 
-# マーク「重要」があるかを true か false で出す。
 is_marked() {
 	local labels label_list
 	labels=$(squad_cli_read issue-labels "$1") || return 1
 	label_list=$(squad_cli_read label-list) || return 1
-	# ラベルの一覧は大きくなるので、引数でなく標準入力で渡す（タスクのラベル、ワークスペースのラベルの順）。
 	printf '%s\n%s\n' "$labels" "$label_list" | jq -rs \
 		'.[0] as $labels | .[1] as $all | any($all[]; .name == "重要" and .resource_type == "issue" and (.id as $id | any($labels[]; .id == $id)))'
 }
@@ -1194,14 +1043,10 @@ all_reason() {
 	printf '対応を読めないため、有効な観点をすべて頼む: %s' "$1"
 }
 
-# 名簿から、有効な観点（レビューと E2E の役）のキーを、ROLES の順に JSON の配列で出す。
 valid_of() {
 	jq -c --argjson order "$(printf '%s\n' "${ROLES[@]}" | jq -R . | jq -sc .)" '.roles as $r | [$order[] | select($r[.] != null)]' <<<"$1"
 }
 
-# 変えたファイルの場所から、頼む観点を選ぶ（観点の選び方）。
-# 引数は、PR（pr_of の JSON）、有効な観点の配列、マーク（true か false）。
-# SELECT_MODE（select か all）、SELECTED（役のキーの JSON 配列）、SELECT_REASON を決める。選べなければ SELECT_ERROR を決めて 1 を返す。
 select_roles() {
 	local pr=$1 valid=$2 marked=$3 repo number files project out status=0 found
 	repo=$(jq -r .repo <<<"$pr") number=$(jq -r .number <<<"$pr")
@@ -1222,7 +1067,6 @@ select_roles() {
 		if ((status != 0)); then
 			SELECT_REASON=$(all_reason "$(<"$PWD/tmp/review-next-reason.$$")")
 		else
-			# 変更ファイルの一覧と利用者の文書は大きくなるので、引数でなく標準入力で渡す（一覧、文書の順）。
 			out=$({ printf '%s\n' "$files"; printf '%s' "$project" | jq -Rs .; } | jq -s --arg defaults "$DEFAULT_PATHS" --argjson found "$found" --argjson valid "$valid" \
 				'.[0] as $files | .[1] as $project | {defaults: $defaults, project: (if $found == 1 then $project else null end), files: $files, valid: $valid}' | python3 -I -c "$MATCH_PY") \
 				|| { rm -f -- "$PWD/tmp/review-next-reason.$$"; SELECT_ERROR='対応の照合に失敗した'; return 1; }
@@ -1232,8 +1076,6 @@ select_roles() {
 	fi
 }
 
-# 共通の読み方で、依頼に添えるレビューの回と列挙の行を作る。
-# 回を渡したときは頼み直しとして、その回にある行を写す。
 review_request_lines() {
 	local comments=$1 leader=$2 round=${3-} form=${4-}
 	jq -c --arg leader "$leader" '{comments: ., leaders: [$leader], principals: null}' <<<"$comments" | python3 -I -c '
@@ -1308,11 +1150,9 @@ request() {
 		names+="${names:+、}${id}"
 	done < <(jq -r '.[]' <<<"$selected")
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
-	# 数えない行は、依頼を書くことを止めずに標準エラーへ出す。
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
-	# 見張りを先に入れる。見張りが入らなければ、依頼を書かない。
 	local -a ids=()
 	while IFS= read -r id; do
 		ids+=("$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster")")
@@ -1331,20 +1171,16 @@ request() {
 	status=0
 	line=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
 	rm -f -- "$body"
-	# 見張りを入れたあとで投稿に失敗したら、起こす先のない見張りを残さない。
 	((status == 0)) || { "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true; fail 'コメントの投稿に失敗した'; }
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
 }
-
-# decide
 
 dfail() {
 	echo "次の依頼を書けません: $*" >&2
 	exit 1
 }
 
-# 理由は、コマンド置換の中（id=$(post_request …) など）で呼ばれても失われないよう、最初の標準出力（fd 4）へ出す。
 exec 4>&1
 stop_leader() {
 	local reason=${1//$'\n'/ }
@@ -1352,7 +1188,6 @@ stop_leader() {
 	exit 3
 }
 
-# 判定に関わる候補が読めないときは、何も書かずに終了 3 にする。
 stop_if_blocked() {
 	local reason
 	reason=$(jq -r '.blocked // empty' "$1") || dfail '制御記録の判定を読めない'
@@ -1363,12 +1198,10 @@ decide_py() {
 	python3 -I -c "$DECIDE_PY" "$1" "$2"
 }
 
-# 役のキーから、メンションのリンクを出す。
 role_mention() {
 	jq -er --arg key "$2" '.roles[$key] | select(. != null) | "[@\(.name)](mention://agent/\(.id))"' <<<"$1"
 }
 
-# 規則の登録やその場の確認で照合し直した結果も、専用の復旧へ渡す。
 stop_for_ci_monitor_error() {
 	local status=$1 out=$2
 	if [[ $status == 3 && $out == 'CI の見張り役を決められない（'*'）' && $out != *$'\n'* ]]; then
@@ -1388,7 +1221,6 @@ register_ci() {
 	fi
 }
 
-# CI のその場の確認。止まる値が出たら、書かずに終了 3 にする。出た `CI ` の行を CI_LINES に集める。
 ci_now() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 expected=${5:-} status=0 out line
 	out=$("$script_dir/squad-pr-watch" ci-now "$issue" "$leader" "$round" ${watcher:+"$watcher"} ${expected:+--full-head} 2>"$work/pr-watch.err") || status=$?
@@ -1411,8 +1243,6 @@ ci_now() {
 	((status == 0)) || stop_leader 'CI のその場の確認が 0 以外で終わった（squad-pr-watch ci-now）'
 }
 
-# 表の 2〜4。止まる値が出たら、書かずに終了 3 にする。
-# 進めたら、LINKED（true か false）と PR_URL（link-check の pr: の値）を決める。
 pr_checks() {
 	local issue=$1 round=$2 dest=$3 kind=$4 leader=$5 roster=$6 task=$7 res=$8
 	local watch="$script_dir/squad-pr-watch" watcher attempt status line out url held reason
@@ -1472,18 +1302,13 @@ pr_checks() {
 	esac
 }
 
-# CI の待ちの記録を書く。同じ回と同じ head の記録があれば書かない。どちらも標準出力に結果を出して 0 で終える。
 ci_wait_record() {
 	local issue=$1 round=$2 line=$3 comments prefix body id
 	prefix="マージの前の CI の待ち: ${line%%: *}: "
 	comments=$(squad_cli_read issue-comments "$issue") || dfail 'コメントを読めない'
-	# 読み直したコメントで、共有の判定をやり直す。実行の初めの判定は、そのあとに見えるようになった記録を知らないため。
-	# leader と principals は decide のもの（呼び出しの中で見える）。
 	printf '%s' "$comments" >"$work/comments.json"
 	squad_cli_control analyze "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
-	# 記録と数えるのは、共有の判定が認めた制御記録（種類が CI の待ちの記録で、この回を指すもの）だけにする。
-	# 本文を行に分けて比べず、認めた制御記録の数える行（判定の lines）だけで照合する。
 	if jq -e --arg round "$round" --arg prefix "$prefix" '
 		. as $judge
 		| [.controls[] | select(.kind == "ci" and .prev == $round) | .id] as $ids
@@ -1499,8 +1324,6 @@ ci_wait_record() {
 	exit 0
 }
 
-# マージの前の CI（見張り役がある構成）。見張りを入れて `squad-pr-watch ci-wait` を流し、行で分ける。
-# 進むなら、置き場所に合わせて CI_LEAD_LINE か CI_LINES に行を入れる。待つときと書かないときは、書くか何も書かずに終える。止まる値は、書かずに終了 3 にする。
 ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
 	register_ci "$issue" "$watcher" "$round" "$leader"
@@ -1514,13 +1337,10 @@ ci_wait_step() {
 		exit 0
 		;;
 	esac
-	# ci-wait が読み終えた規則は、成功・失敗・待ちの結果にかかわらず、この実行が使い終えている。流し直しでは起動時の規則 ID を渡さない。
-	# 渡すと、この実行が消した規則を取り込みと ci-wait が「終わった規則」と読んで止まる。起動時から失効していた規則は、上の呼び出しがすでに止めている。
 	FIRED=''
 	if ! merge_ci_head_matches "$line" "$MERGE_HEAD"; then return 0; fi
 	state=${line#*: }
 	case $state in
-	# 判断が要る結果あり（… N 件）は、括弧の中を読まず、行の頭で分ける。修正へは回さず、行をそのまま添えてマージを頼む。
 	成功 | チェックなし*) CI_LINES=$line ;;
 	判断が要る結果あり* | *'（待つ上限の 2 時間を超えた）') CI_LEAD_LINE=$line ;;
 	実行中 | '実行中（チェックの登録を待つ）' | 未確認) ci_wait_record "$issue" "$round" "$line" ;;
@@ -1547,18 +1367,12 @@ merge_ci_head_matches() {
 	local line=$1 expected=$2 ci_head
 	ci_head=${line#CI }
 	ci_head=${ci_head%%:*}
-	# SHA を読めない待ちの行は今のとおり待つ。依頼に添える行は SHA が必要。
 	if [[ $line == 'CI: 未確認' || $line == 'CI 不明: 未確認' ]]; then return 0; fi
 	if same_merge_head "$expected" "$ci_head"; then return 0; fi
 	merge_retry "$expected" "$ci_head"
 	return 1
 }
 
-# head が照合先と違うときに、base の取り込みだけで変わったかを読む。
-# 引数は、タスク、照合先の値（空白区切り）、一致しないときに止まる文。
-# `squad-pr-watch base-only` が 0 で終わり、「head の取り込み: base の取り込みだけ（」で始まる行を出したときだけ、一致と読んで BASE_ONLY_LINE に行を入れて戻る。
-# それ以外は、止まる文に理由を添えて終了 3 にする。理由は、`一致しない（<理由>）` の行ならその理由、行が出ない・0 以外で終わる・照合先がないときは `読めない`。
-# 行は照合の結果を人間に見せるためだけにして、一致の判断はこの関数の中で行の頭を見て行う。依頼に添えた行は、あとのどの確認も読まない。
 base_only_check() {
 	local issue=$1 targets=$2 stop=$3 out line status=0 reason=読めない observed pr
 	local -a values=()
@@ -1593,7 +1407,6 @@ base_only_check() {
 	stop_leader "${stop}（head の取り込み: 一致しない（${reason}））"
 }
 
-# PR の今の head を読み、MERGE_HEAD に入れる。PR は、タスクの pr_url の正規形から決める。
 read_merge_head() {
 	local pr
 	[[ $PR_URL =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]] || dfail "PR の正規形を読めない: ${PR_URL}"
@@ -1601,12 +1414,9 @@ read_merge_head() {
 	MERGE_HEAD=$(jq -er '.headRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$pr") || return 2
 }
 
-# マージの依頼の確認の 2 と 3（head の照合とコンフリクト）。取り込んだあとに、新しい head で流し直すので、MERGE_HEAD を決めてから呼ぶ。
-# 止まる値が出たら、書かずに終了 3 にする。進めたら、CONF_LINE と BASE_ONLY_LINE を決める。
 head_checks() {
 	local issue=$1 res=$2 roster=$3 out same
 	BASE_ONLY_LINE=''
-	# 2: PR の今の head。短い道では組のコミット、それ以外は最上位の役があれば最終レビューの確認したコミットと照合する。
 	if [[ $(jq -r '.short_path' <<<"$res") == true ]]; then
 		same=$(jq -rn --arg head "$MERGE_HEAD" --arg commit "$(jq -r '.commit' <<<"$res")" '$head | ascii_downcase == ($commit | ascii_downcase)')
 		if [[ $same != true ]]; then
@@ -1623,7 +1433,6 @@ head_checks() {
 	fi
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
 
-	# 3: コンフリクト。CONFLICTING は止まり、行が出ないときは未確認にする。
 	out=$("$script_dir/squad-pr-watch" conflicts-check "$issue" 2>/dev/null) || true
 	CONF_LINE=$(grep -m1 '^コンフリクト:' <<<"$out" || true)
 	case $CONF_LINE in
@@ -1632,16 +1441,13 @@ head_checks() {
 	[[ -n $CONF_LINE ]] || CONF_LINE="コンフリクト: 未確認 head: ${MERGE_HEAD} 理由: 判定の行が出なかった"
 }
 
-# マージの依頼の確認の 2b（設計の版）。引数は、タスク、リーダーのエージェントの ID。
 design_version_check() {
 	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status
-	# リーダーが記録した `承認した設計の版:` の数える行があるときだけ、PR の本文の今の設計の版と照合する。
 	approved=$(jq -r --arg leader "$leader" --slurpfile judge "$work/judge.json" '
 		[.[] | select(.author_type == "agent" and .author_id == $leader)
 			| {at: .created_at, line: (($judge[0].lines[.id] // []) | map(.[1] | select(startswith("承認した設計の版:"))) | last // empty)}
 			| select(.line != null)] | sort_by(.at) | last | .line // empty' "$work/comments.json" 2>/dev/null) || stop_leader '承認した設計の版を、タスクのコメントから読めない'
 	if [[ -n $approved ]]; then
-		# 設計の版（12 桁の 16 進）のあとは、行末か、空白か全角の括弧で始まる補足だけを許す。ほかは読めない扱いにする。
 		[[ $approved =~ ^承認した設計の版:\ ([0-9a-f]{12})($|[[:space:]]|　|（) ]] || stop_leader "承認した設計の版の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
 		approved=${BASH_REMATCH[1]}
 		status=0
@@ -1652,15 +1458,10 @@ design_version_check() {
 	fi
 }
 
-# マージの依頼の確認の 4（base の取り込み。取り込むコマンドと取り込みのあとの head）。
-# `squad-pr-watch update-branch` の `取り込み:` の行で分け、書かない行と失敗の行は、書くか止まるかして終える。
-# 進めるときは、UPDATE_LINE（依頼に添える行。添えない行なら空）を決める。head が変わったとき（取り込んだ行、または読み直した head が違う）は、
-# 新しい head で 2 と 3 を流し直し、EXPECT_CHECKS=true にする。取り込みは、同じ実行の中で繰り返さない。
 update_branch_step() {
 	local issue=$1 res=$2 roster=$3 watcher=$4 leader=$5 old=$MERGE_HEAD out line observed status=0 changed=false
 	UPDATE_LINE='' EXPECT_CHECKS='' UPDATED_WITHOUT_WATCHER=''
 	out=$("$script_dir/squad-pr-watch" update-branch "$issue" "$PR_URL" "$old" ${FIRED:+--rule "$FIRED"} --leader "$leader" 2>/dev/null) || status=$?
-	# 行が出ないときと 0 以外で終わったときは、未確認と同じに扱う。読めないだけで依頼を止めると、取り込みの要らない PR まで止まるため。
 	line=$(grep -m1 '^取り込み:' <<<"$out" || true)
 	((status == 0)) || line=''
 	if [[ -n $line ]]; then
@@ -1677,7 +1478,6 @@ update_branch_step() {
 		;;
 	'取り込み: 失敗（'*) stop_leader "$line" ;;
 	esac
-	# 止まる行でなければ、head を読み直す。取り込みが成功したあとで止まると、head は変わったのに行が出ないことがあるため。
 	read_merge_head || stop_leader '取り込みのあとの head を読めない'
 	same_merge_head "$MERGE_HEAD" "$old" || changed=true
 	case $line in
@@ -1693,7 +1493,6 @@ update_branch_step() {
 		MERGE_UPDATED_PR=$PR_URL MERGE_UPDATED_HEAD=$MERGE_HEAD MERGE_UPDATE_LINE=$UPDATE_LINE
 		head_checks "$issue" "$res" "$roster"
 	fi
-	# 1 に戻って取り込みが不要になっても、取り込んだ PR と head では登録を待つ。
 	if [[ $PR_URL == "$MERGE_UPDATED_PR" ]] && same_merge_head "$MERGE_HEAD" "$MERGE_UPDATED_HEAD"; then
 		EXPECT_CHECKS=$MERGE_HEAD
 		if [[ -z $watcher ]]; then
@@ -1703,14 +1502,11 @@ update_branch_step() {
 	fi
 }
 
-# マージの依頼の確認の 2〜6。止まる値が出たら、書かずに終了 3 にする。
-# 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、UPDATE_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
 merge_checks() {
 	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" out line status=0 watcher
 	CI_LEAD_LINE='' CI_LINES='' WATCH_LINE='' WATCH_FAILED=false BASE_ONLY_LINE='' UPDATE_LINE='' EXPECT_CHECKS='' UPDATED_WITHOUT_WATCHER=''
 	watcher=$(jq -r '.roles["ci-monitor"].id // empty' <<<"$roster")
 
-	# 2 と 3: head の照合とコンフリクト。
 	status=0
 	read_merge_head || status=$?
 	case $status in
@@ -1722,12 +1518,9 @@ merge_checks() {
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
 	design_version_check "$issue" "$leader"
 
-	# 4: base の取り込み。取り込んだら、新しい head で 2 と 3 を流し直す。
 	update_branch_step "$issue" "$res" "$roster" "$watcher" "$leader"
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
 
-	# 5: CI。保留した失敗は、見張り役があるか紐付いていないときに読む。ただし、CI を待っているタスクと、見張り役がある構成の最終レビューの回は、
-	# ci-wait が CI を読むので読まない。見張り役があれば ci-wait で待ち、なければ、紐付いていないときだけその場で読み、紐付いているときは読まない。
 	if [[ -n $watcher || $LINKED == false ]] && [[ -z $(jq -r '.metadata.ci_wait_head // empty' <<<"$task") ]] && ! [[ -n $watcher && $kind == final ]]; then
 		status=0
 		out=$("$watch" ci-held "$issue" "$round" 2>/dev/null) || status=$?
@@ -1741,7 +1534,6 @@ merge_checks() {
 	fi
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
 
-	# 6: 規則の登録。conflicts が失敗したら止まる。unlinked は、紐付け: の行なら止まり、0 以外の終了なら見張りなしで進む。
 	"$watch" conflicts "$issue" --leader "$leader" >/dev/null 2>&1 || stop_leader 'コンフリクトの規則を入れ直せない（squad-pr-watch conflicts が 0 以外で終わった）'
 	if [[ $LINKED == false ]]; then
 		status=0
@@ -1758,7 +1550,6 @@ merge_checks() {
 	fi
 }
 
-# QA の役があり、観点の選び方で QA が選ばれる変更なのに、組に QA の結果がないときは、書かずに終了 3 にする。
 qa_check() {
 	local task=$1 roster=$2 marked=$3 res=$4 pr valid
 	jq -e '.roles.qa' <<<"$roster" >/dev/null || return 0
@@ -1769,7 +1560,6 @@ qa_check() {
 	jq -e 'any(.keys[]; . == "qa")' <<<"$res" >/dev/null || stop_leader 'QA が選ばれる変更なのに、組に QA の結果がない。画面に触れる変更を E2E なしで人間へ回さない'
 }
 
-# 紐付けの失敗の段落と、連携の案内を書く。引数は、作業のディレクトリ。
 print_linkfail() {
 	local linkfail paragraph
 	linkfail=$(decide_py linkfail "$1") || dfail '紐付けの失敗の段落を読めない'
@@ -1781,8 +1571,6 @@ print_linkfail() {
 	fi
 }
 
-# PR の本文を 1 回だけ読み、マージの前に人間がすることの行（1 行目が見出しの行）を出す。読めないときは、読めない旨の行にする。
-# PR は、マージの依頼の確認の 2 で head を読んだのと同じ正規形の PR にする。
 pr_note() {
 	local repo number pr text
 	[[ $PR_URL =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]] || dfail "PR の正規形を読めない: ${PR_URL}"
@@ -1794,7 +1582,6 @@ pr_note() {
 	fi
 }
 
-# 読む深さの行を出す。引数は、重要のラベル（true か false）、マージの前に人間がすることの行（1 行目）、残した指摘の件数、前からある不具合の件数。
 depth_line() {
 	local marked=$1 note=$2 findings=$3 pre=$4 state depth label
 	case ${note#マージの前に人間がすること: } in
@@ -1815,8 +1602,6 @@ depth_line() {
 	printf '読む深さ: %s（%s。%s、残した指摘 %s 件、前からある不具合 %s 件）\n' "$depth" "$label" "$state" "$findings" "$pre"
 }
 
-# マージを頼むコメントの本文を、ファイルに書く。引数は、本文のファイル、前の回、結果、作業のディレクトリ、マージの前に人間がすることの行、重要のラベル（true か false）、
-# 指摘の行を件数の行だけにするか（short か full）。
 write_merge_body() {
 	local body=$1 round=$2 res=$3 work=$4 note=$5 marked=$6 form=${7:-full}
 	local intro='' check_note detail
@@ -1864,7 +1649,6 @@ write_merge_body() {
 	} >"$body"
 }
 
-# マージを頼むコメントを書き、タスクを in_review にする。
 merge_request() {
 	local issue=$1 round=$2 res=$3 work=$4 marked=$5 body id note read_why checked=$MERGE_HEAD
 	human_of_squad
@@ -1872,7 +1656,6 @@ merge_request() {
 	mkdir -p tmp
 	body=$(mktemp tmp/squad-review-merge.XXXXXX) || dfail '本文のファイルを作れない'
 	write_merge_body "$body" "$round" "$res" "$work" "$note" "$marked"
-	# 写した行で本文が読めなくなったときは、注意の行を読めない旨に、指摘の行を件数の行だけに替えて、1 回だけ確認し直す。確認は post_request が流し、読めなければ何も書かない。
 	read_why=$(squad_cli_control body '[]' '[]' null "$(<"$body")") || dfail '書く本文を確認できない'
 	if [[ $read_why != ok ]]; then
 		write_merge_body "$body" "$round" "$res" "$work" 'マージの前に人間がすること: 読めない（写すと読めない本文になる）' "$marked" short
@@ -1886,25 +1669,20 @@ merge_request() {
 		merge_retry "$checked" "$MERGE_HEAD"
 		return 0
 	fi
-	# 大文字小文字だけが違うときは、照合した表記で書く。
 	MERGE_HEAD=$checked
 	id=$(post_request "$issue" "$round" "$body")
 	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
 	printf '次の依頼: マージの依頼\n依頼: %s\n' "$id"
 }
 
-# CI を待っているタスクは、待ちを離れる前に規則を消す。
 leave_ci_wait() {
 	local issue=$1 task=$2
 	[[ -n $(jq -r '.metadata.ci_wait_head // empty' <<<"$task") ]] || return 0
 	"$script_dir/squad-pr-watch" ci-wait-clear "$issue" >/dev/null 2>&1 || dfail 'CI の待ちの規則を消せない（squad-pr-watch ci-wait-clear が失敗した）'
 }
 
-# 依頼を投稿する。本文のファイルを渡し、コメントの ID を出す。
-# 4 つ目の引数が unwatch のときは、先に見張りを入れてあるので、投稿に失敗したら見張りを消してから失敗する。
 post_request() {
 	local issue=$1 round=$2 body=$3 cleanup=${4-} id status=0 read_why
-	# 書く前に、書く本文を制御記録と同じ部品で読む。読めないときは何も書かない。
 	read_why=$(squad_cli_control body '[]' '[]' null "$(<"$body")") || dfail '書く本文を確認できない'
 	if [[ $read_why != ok ]]; then
 		rm -f -- "$body"
@@ -1923,7 +1701,6 @@ post_request() {
 	printf '%s\n' "$id"
 }
 
-# 呼ぶ人間を、回から決めたスクワッド（SQUAD）の creator_id で読む。HUMAN_ID と HUMAN_NAME を決める。
 human_of_squad() {
 	local members
 	HUMAN_ID=$(jq -r '.creator_id // empty' <<<"$SQUAD")
@@ -1933,7 +1710,6 @@ human_of_squad() {
 	[[ -n $HUMAN_NAME ]] || dfail '呼ぶ人間の名前を読めない'
 }
 
-# 使用率の待ちが 24 時間を超えたとき、3 つの答え（待つ・進める・利用枠を足した）を示す人間を呼ぶコメントを書いてタスクを in_review にする。
 human_call() {
 	local issue=$1 round=$2 wait_line=$3 task=$4 work=$5 creator name body id
 	human_of_squad
@@ -1958,8 +1734,6 @@ human_call() {
 	printf '次の依頼: 人間の確認\n依頼: %s\n' "$id"
 }
 
-# squad-usage-wait pick を流し、結果で分ける。
-# 選べたら 0 を返して PICK_ROLE と PICK_LINE を決める。待つときと 24 時間を超えたときは、書いて終える。
 pick_role() {
 	local issue=$1 round=$2 process=$3 lineage=$4 task=$5 work=$6 out status=0 wait_line body id
 	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${lineage:+"$lineage"} --round "$round" 2>/dev/null) || status=$?
@@ -1990,19 +1764,13 @@ pick_role() {
 	esac
 }
 
-# 数えない制御記録（回 R の judge.json の control_records）のどれかが、着手したものか。着手した制御記録は、書き済みと数える。
-# 実行の一覧は、数えない制御記録があるときだけ読む。読めなければ、何も書かずに失敗する。
-# 着手したのは、実行の一覧に trigger_comment_id か delivered_comment_ids がそのコメントの ID の実行があるか、
-# コードと囲みと HTML の外にメンションのリンクがあるとき。依頼を引用しただけのコメントは着手したと数えない。
 started_record() {
 	local issue=$1 work=$2 status=0
 	[[ $(jq '(.control_records // []) | length' "$work/judge.json") != 0 ]] || return 1
-	# 実行の一覧は長くなるので、引数でなくファイルで渡す。
 	squad_cli_read issue-runs "$issue" >"$work/runs.json" || dfail 'タスクの実行の一覧を読めない'
 	jq -e --slurpfile runs "$work/runs.json" '
 		[$runs[0][] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
 		| any(.control_records[]; .mention or (.id as $id | $hit | index($id) != null))' "$work/judge.json" >/dev/null || status=$?
-	# 1 は着手なし。ほかは照合の失敗で、着手なしと区別して書かずに止める。
 	[[ $status == 0 || $status == 1 ]] || dfail "実行の一覧を照合できない（jq が ${status} で終わった）"
 	return "$status"
 }
@@ -2020,9 +1788,7 @@ decide() {
 	squad_cli_read issue-comments "$issue" >"$work/comments.json" || dfail 'コメントを読めない'
 	task=$(squad_cli_read issue-get "$issue") || dfail 'タスクを読めない'
 	printf '%s' "$task" >"$work/task.json"
-	# タスクの本文は 1 つの文書として読み、数える行だけを決めの入力にする。
 	squad_cli_description_lines "$(jq -r '.description // ""' <<<"$task")" >"$work/description-lines.json" || dfail 'タスクの本文を読めない'
-	# スクワッドは、回を書いた役から `前の回:` をたどって決める。タスクの担当は使わない（担当がスクワッドとは限らないため）。
 	jq -e --arg round "$round" 'any(.[]; .id == $round)' "$work/comments.json" >/dev/null || dfail '返事の組を読めない（回のコメントがない）'
 	SQUAD=$(squad_cli_squad_for_round "$(<"$work/comments.json")" "$round") || squad_status=$?
 	[[ $squad_status != 3 ]] || stop_leader "$SQUAD"
@@ -2031,14 +1797,12 @@ decide() {
 	printf '%s' "$roster" >"$work/roster.json"
 	leader=$(jq -r '.leader // empty' <<<"$roster")
 	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
-	# 制御記録と回の判定は、squad-cli-lib の共有の判定で行う（squad-review-wait・squad-pr-watch と同じ入力に同じ結果を返す）。
 	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位の役を名簿から読めない'
 	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
 		stop_leader "回を認められない（$(jq -r --arg round "$round" '.rounds[$round].reason // "回のコメントでない"' "$work/judge.json")）"
 	fi
-	# 数えない行は、判定を止めずに標準エラーへ出す。標準出力と終了コードの意味は変えない。
 	jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' "$work/judge.json" >&2 || dfail '数えない行を読めない'
 	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null || started_record "$issue" "$work"; then
 		echo '次の依頼: 書き済み'
@@ -2054,7 +1818,6 @@ decide() {
 	fi
 
 	[[ $action != merge ]] || qa_check "$task" "$roster" "$marked" "$res"
-	# 見張り役はスクワッドの外にいる。表の 2〜4 が使う CI の見張り役はリーダーの指示で決める。
 	ci_monitor=$(squad_cli_read_ci_monitor "$SQUAD") || ci_monitor_status=$?
 	case $ci_monitor_status in
 	0) ;;
@@ -2175,10 +1938,6 @@ decide() {
 	esac
 }
 
-# diagnose
-
-# 診断の依頼の値の検査と、本文の組み立て。設定の JSON を標準入力で受け、validate は役のキーを、render は本文を標準出力に出す。
-# 終了 2 は値・ファイルの中身の誤り、1 はファイルを読めない。理由は標準エラーに出す。
 read -r -d '' DIAGNOSE_PY <<'DIAGNOSEPY' || true
 import json
 import re
@@ -2268,7 +2027,6 @@ if mode == "validate":
     print(role)
     sys.exit(0)
 
-# 根拠に写したメンションのリンクは、通知しない形に替えて写す（どこを指していたかは読める）。
 evidence = MENTION_LINK.sub("mention-disabled://", evidence)
 lines = evidence.split("\n")
 if lines and lines[-1] == "":
@@ -2292,19 +2050,17 @@ if cfg["human_design"]:
 head.append(cfg["read_range"] if design is None else cfg["read_range_design"])
 body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + line for line in lines] + [fence]
 text = "\n".join(body) + "\n"
-# 投稿の直前に、本文全体（囲みの中も）で効くメンションを数える。待つ役のリンクだけでなければ、何も書かない。
 links = re.findall(r"mention://[^\s)]*", text, re.IGNORECASE)
 if links != ["mention://agent/" + cfg["id"]]:
     unreadable("組んだ本文のメンションのリンクが、返事を待つ役のリンク 1 つだけでない（" + str(len(links)) + " 件）")
 sys.stdout.write(text)
 DIAGNOSEPY
 
-dgfail() { # 理由。書けない（終了 1）
+dgfail() {
 	echo "診断の依頼を書けません: $*" >&2
 	exit 1
 }
 
-# diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> <オプション>...
 diagnose() {
 	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' human=false cfg role roster mention id body status=0 expect_kind out
 	local -a failures=()
@@ -2349,10 +2105,8 @@ diagnose() {
 	cfg=$(jq -cn --arg commit "$commit" --arg pick "$pick" --arg evidence "$evidence" --arg times "$times" \
 		--argjson design "$design" --argjson human "$human" --argjson failures "$(printf '%s\n' ${failures[@]+"${failures[@]}"} | jq -sc 'map(select(. != null))')" \
 		'{commit: $commit, pick: $pick, evidence: $evidence, times: $times, failures: $failures, design: $design, human_design: $human}')
-	# 値・ファイルの誤りは、名簿やコメントを読む前に止める（何も書かない）。
 	role=$(python3 -I -c "$DIAGNOSE_PY" validate <<<"$cfg") || exit $?
 
-	# 最上位の役のキーでない値は、pick の出力の誤りとして、名簿を読む前に終了 2 で止める。
 	if [[ $role != claude-principal && $role != codex-principal ]]; then
 		echo "pick の役: が最上位の役のキーでない（${role}）" >&2
 		exit 2
@@ -2367,7 +2121,6 @@ diagnose() {
 	body=$(mktemp tmp/squad-review-diagnose.XXXXXX) || dgfail '本文のファイルを作れない'
 	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || { status=$?; rm -f -- "$body"; exit "$status"; }
 
-	# 書く前に、待つ仕組みと同じ部品で読む。回として読めて、見直しの種類が置き方を満たさなければ書かない。
 	status=0
 	out=$(squad_cli_control check <"$body") || status=$?
 	if ((status != 0)); then
@@ -2390,10 +2143,6 @@ diagnose() {
 	printf '依頼: %s\n' "$out"
 }
 
-# 手で書く依頼の本文が、待つ仕組みに回と読まれるかと、読む範囲の行が合うかを、投稿の前に確認する。作者もコメントの並びも見ない。
-# 0 は読めて、回の行と読む範囲の行がそろう（標準出力に `本文: 読める`）。
-# 1 は読めないか、回の行が足りないか、読む範囲の行が合わない（標準出力に `<行> 行目: <理由>`・足りない行・置く行か消す行）。
-# 2 は使い方の誤りか、ファイルか名簿を読めない（標準エラーに理由）。
 check_body() {
 	local file=$1 mode=${2:-} code=0 out leader squad roster qa
 	if [[ ! -f $file || ! -r $file ]]; then
@@ -2401,7 +2150,6 @@ check_body() {
 		exit 2
 	fi
 	if [[ $mode == record ]]; then
-		# 返事を待つ役: の行のないコメント。読む範囲の行は要らないので、名簿は読まない。
 		out=$(squad_cli_control check_record <"$file") || code=$?
 		printf '%s\n' "$out"
 		exit "$code"
@@ -2411,7 +2159,6 @@ check_body() {
 		printf '%s\n' "$out"
 		exit "$code"
 	fi
-	# 読む範囲の行は、QA を待つかで要るかが変わる。QA は、呼び出したリーダーのスクワッドの名簿で見分ける。
 	leader=${MULTICA_AGENT_ID:-}
 	if [[ -z $leader ]]; then
 		echo 'MULTICA_AGENT_ID がないため、スクワッドの名簿を読めません' >&2

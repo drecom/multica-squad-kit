@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# リーダーが毎回読む、タスク・コメントの差分・PR・CI・実行・区切りの途中を、1 つの JSON で出す。
-# 使い方: squad-task-read <タスク> [--since <RFC3339>]
-# 終了コード: 0 は JSON を出した、1 はタスクかコメントを読めない、2 は使い方の誤り。
-# PR・CI・実行・区切りを読めないときは、その欄を null にして errors に理由を足し、終了コード 0 にする。
 set -euo pipefail
 here=$(dirname "${BASH_SOURCE[0]}")
 source "$here/squad-cli-lib"
@@ -13,7 +9,6 @@ usage() {
 	exit 2
 }
 
-# RFC3339 の時刻（Z か時差つき）を、[エポック秒, 小数 9 桁の文字列] にする jq の定義。配列は先頭から比べるので、小数の秒も順序に入る。
 ts_def='
 def ts:
 	(capture("\\.(?<f>[0-9]+)").f // "0") as $f
@@ -50,7 +45,6 @@ errors='[]'
 err_file=$(mktemp "${TMPDIR:-/tmp}/squad-task-read.XXXXXX")
 trap 'rm -f -- "$err_file"' EXIT
 
-# 読めなかった欄を errors に足す。理由は、読み取りが標準エラーに出した 1 行目にする。
 add_error() {
 	local field=$1 reason
 	reason=$(head -n 1 "$err_file" 2>/dev/null || true)
@@ -72,7 +66,6 @@ task_json=$(jq -c '{
 comments_json_file=$(mktemp "${TMPDIR:-/tmp}/squad-task-read-comments.XXXXXX")
 runs_json_file=$(mktemp "${TMPDIR:-/tmp}/squad-task-read-runs.XXXXXX")
 trap 'rm -f -- "$err_file" "$comments_json_file" "$runs_json_file"' EXIT
-# コメントや実行の一覧は大きくなるので、引数ではなくファイルと標準入力で渡す（引数の長さの上限を避ける）。
 jq -c --arg since "$since" "$ts_def"'
 	(if $since == "" then null else ($since | ts) end) as $from
 	| [.[] | select($from == null or (.created_at | ts) > $from)
@@ -93,7 +86,6 @@ if [[ -n $pr_url ]]; then
 			add_error pr
 		fi
 		if raw=$(squad_cli_read gh-pr-checks "$pr_url" 2>"$err_file"); then
-			# StatusContext は、state をそのまま status と conclusion に入れる。
 			ci_json=$(jq -c '{head_sha: .headRefOid, checks: [.statusCheckRollup[]
 				| if .__typename == "CheckRun" then {name, status, conclusion}
 				  else {name: .context, status: .state, conclusion: .state} end]}' <<<"$raw") \
@@ -118,7 +110,6 @@ else
 	add_error runs
 fi
 
-# 区切りの途中の決め方は squad-run-cut state の 1 か所にあるので、その出力の行を配列にする。
 cuts_json=null
 if raw=$("$here/squad-run-cut" state "$task" 2>"$err_file"); then
 	cuts_json=$(jq -Rc --slurp '[split("\n")[] | select(startswith("区切り: ")) | ltrimstr("区切り: ") | split(" ")

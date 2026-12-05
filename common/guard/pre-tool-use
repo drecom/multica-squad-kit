@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Multica のエージェントの実行で、ツールを呼ぶ前に、ガードを外す操作を止めるフック（PreToolUse）。
-
-Claude Code と Codex が、標準入力に JSON でツールの呼び出しを渡す。このスクリプトは、ツールごとに決めた項目だけを読む。
-  Bash・シェル:             1 つずつに分けたコマンドの、代入・実行するコマンド・引数・リダイレクトの先（shell_split.py で分ける）
-  Write・Edit・NotebookEdit: 書く先のパス（file_path・notebook_path）
-止めるときは、終了コード 2 で終わり、標準エラーに理由とガードを避けないことを書く。照合は、止めるものと、役の実行で分離を見る確認に従う。
-
-MULTICA_TASK_ID と MULTICA_TASK_ENV_FILE のどちらも空なら、人の実行として通す。
-値の前後の空白を除いてどちらかがあれば照合し、実行の環境のファイルは読まない。
-"""
 import importlib.util
 import json
 import os
@@ -37,7 +27,6 @@ GIT_CONFIG_VERBS = {"get": False, "list": False, "set": True, "unset": True, "ed
                     "rename-section": True, "remove-section": True}
 HOME_RE = re.compile(r"\$\{HOME\}|\$HOME(?![A-Za-z0-9_])")
 UNKNOWN_RE = re.compile(r"[$`*?\[{]")
-# ファイルに書く、または読むリダイレクト。ヒアドキュメント・here-string・fd の複製は、先がファイルではない
 FILE_REDIRECT_RE = re.compile(r"^[0-9]*(>>|>\||>|&>>|&>|<>|<)$")
 MARK = "PreToolUse のガード"
 AVOID = "このガードを避ける呼び方や設定の変更はしないでください。必要なら、タスクのコメントで呼ぶ人間に知らせてください"
@@ -68,7 +57,6 @@ def home_dir():
 
 
 def expand_path(text, dynamic, tilde=True):
-    """語を、パスの文字列にする。値が決まらないときは None。~ は、シェルが展開する語（tilde）だけ展開する。"""
     home = home_dir()
     t = text
     if tilde and (t == "~" or t.startswith("~/")):
@@ -116,8 +104,6 @@ def in_places(path, cwd, places):
     return None
 
 
-# --- 守る名前 ---
-
 def protected_var(name):
     return name == "GH_CONFIG_DIR" or name.startswith("SQUAD_KIT_") or name in TOKEN_VARS
 
@@ -136,8 +122,6 @@ def protected_key(key):
 def var_name(text):
     return re.split(r"[=+\[]", text, maxsplit=1)[0]
 
-
-# --- 1 つずつのコマンドの照合 ---
 
 def base(word):
     return None if word.get("dynamic") else os.path.basename(word["text"])
@@ -164,7 +148,6 @@ def check_variables(cmd):
 
 
 def check_env_wrapper(cmd):
-    """env の -i と -u を、実行するコマンドの前の語から読む。"""
     words = cmd["words"]
     prefix = words[:max(0, len(words) - len(cmd["argv"]))]
     for idx, w in enumerate(prefix):
@@ -209,7 +192,6 @@ def check_env_wrapper(cmd):
 
 
 def git_parts(argv):
-    """git の -c と --config-env のキーと、サブコマンドと、その引数を返す。"""
     n = len(argv)
     i = 1
     keys = []
@@ -338,8 +320,6 @@ def check_command(cmd, cwd, places, settings):
     return check_places(cmd, cwd, places, settings)
 
 
-# --- 役の実行の分離 ---
-
 def isolation_problem():
     for name in TOKEN_VARS:
         if os.environ.get(name):
@@ -367,11 +347,7 @@ def not_multica(commands):
     return None
 
 
-# --- 入力の読み取り ---
-
 def shell_c_script(argv):
-    """["bash", "-lc", "文", ...] のように -c を使う配列から、シェルが実行する文を取る。-c がなければ None。
-    文のあとに位置引数があるときは、実行する文と検査する文がずれないよう止める。"""
     i = 1
     has_c = False
     while i < len(argv):
@@ -381,7 +357,7 @@ def shell_c_script(argv):
             break
         if len(t) < 2 or t[0] not in "-+" or t.startswith(("--", "+-")):
             if t.startswith("--"):
-                i += 1  # --norc などの長いオプション。値を取るもの（--rcfile）は下で止める
+                i += 1
                 if t in ("--rcfile", "--init-file"):
                     i += 1
                 continue
@@ -389,7 +365,7 @@ def shell_c_script(argv):
         letters = t[1:]
         if t[0] == "-" and "c" in letters:
             has_c = True
-        i += 1 + sum(letters.count(x) for x in "oO")  # -o・-O は次の語を取る
+        i += 1 + sum(letters.count(x) for x in "oO")
     if not has_c:
         return None
     if i >= len(argv):
@@ -400,7 +376,6 @@ def shell_c_script(argv):
 
 
 def command_text(tool_input):
-    """Claude の command、Codex の command（文字列・配列）・cmd・action.command から、シェルの文を取る。"""
     if not isinstance(tool_input, dict):
         return None
     for source in (tool_input, tool_input.get("action") if isinstance(tool_input.get("action"), dict) else {}):

@@ -1,8 +1,5 @@
 #!/bin/sh
 # multica-squad-kit-managed
-# 実行の ID を、フックと同じ読み方で 1 行だけ出す。読み方はガードの置き場の task_env.py にある。
-# 役の実行のときは、標準出力に実行の ID を出して 0 で終わる。人の実行・実行の外・確認できないときは、標準エラーに状態と理由の 1 行を出して 1 で終わる。
-# 引数があるときは使い方を出して 2 で終わる。task_env.py を読み込めないときは、確認できない状態として 1 で終わる。
 set -eu
 
 if [ "$#" -ne 0 ]; then
@@ -17,7 +14,6 @@ unreadable() {
 }
 command -v python3 >/dev/null 2>&1 || unreadable
 
-# 環境変数の PYTHONPATH などを読まず、置き場の相対の位置から部品を読み込む。-B で、ガードの置き場にバイトコードのキャッシュを残さない。
 exec python3 -I -B -c '
 import importlib.util
 import sys

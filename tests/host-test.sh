@@ -772,3 +772,6 @@ assert "ログインしてください" not in actual and "CLI failure" not in a
 PY
  echo 'PASS host: 一覧を書き換える端末でも、手順の失敗のあとにエラーと固定の診断を出す'
 )
+daemon_start_command() { grep -o 'env -i [^|]*multica daemon start' "$1"; }
+[[ -n $(daemon_start_command "$root/lib/host.sh") && $(daemon_start_command "$root/lib/host.sh") == "$(daemon_start_command "$root/common/host/start-daemon")" ]]
+echo 'PASS host: 起動の入口とセットアップが、デーモンを同じ環境で起動する'

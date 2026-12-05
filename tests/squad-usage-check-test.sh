@@ -1022,3 +1022,5 @@ one=$(count_unconfirmed_jq 1)
 many=$(count_unconfirmed_jq 500)
 [[ $one == "$many" && $one == 1 ]]
 echo 'PASS 観測が確定しない実行: 処理済みの行が 1 行でも 500 行でも、jq の起動は同じ数（1 回）'
+[[ -n $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") && $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") == "$(sed -n 's/^claude_min_version=//p' "$script")" ]]
+echo 'PASS 最低のバージョン: 使用率の確認と lib/check.sh の Claude Code の最低のバージョンが同じ値'
