@@ -13,13 +13,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-# The measured process gets a small environment, so the test's own values come from a file.
 TRIAL = json.loads((Path(__file__).parent / "trial.json").read_text())
 args = sys.argv[1:]
 assert args[:3] == ["-p", "--output-format", "json"]
 assert args[-2] == "--"
 assert "MULTICA_TASK_ID" not in os.environ and "MULTICA_TOKEN" not in os.environ
-# The launcher's credentials and unrelated variables do not reach the measured process.
 for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "TRIAL_LAUNCHER_SECRET"):
     assert name not in os.environ, name
 assert os.environ["PATH"] and os.environ["HOME"]
@@ -27,10 +25,8 @@ cwd = Path.cwd()
 review = "--allowedTools" in args
 assert review != ("--restricted" in args)
 if review:
-    # The review reads the pinned base and the one embedded commit.
     def git(*command):
         return subprocess.check_output([TRIAL["TRIAL_REAL_GIT"], *command], text=True).strip()
-    # Through PATH, Git is limited to review reads inside the clone.
     def through_path(*command):
         return subprocess.run(["git", *command], capture_output=True, text=True)
     assert through_path("diff", "--name-only", "origin/HEAD...HEAD").returncode == 0
@@ -44,7 +40,6 @@ if review:
         ("diff", "-Oorder", "HEAD"),
         ("config", "--list"),
         ("symbolic-ref", "HEAD"),
-        # Options that take a file are not allowed, so no input outside the clone is read.
         ("blame", "--contents", "/etc/hosts", "HEAD", "--", "file"),
         ("blame", "-S", "/etc/hosts", "HEAD", "--", "file"),
         ("blame", "--ignore-revs-file=/etc/hosts", "HEAD", "--", "file"),
@@ -93,8 +88,6 @@ PY
 chmod +x "$trial/bin/claude"
 TRIAL_REAL_GIT=$(command -v git)
 export PATH="$trial/bin:$PATH"
-# CI uses a shallow checkout. Build a disposable source revision with the
-# candidate flags and the installed kit's subagent instruction.
 repo=$trial/repo
 mkdir -p "$repo/lib" "$repo/scripts"
 cp "$root/scripts/feature-trial.py" "$repo/scripts/"
@@ -173,7 +166,6 @@ for i, (row, call) in enumerate(zip(report["runs"], calls, strict=True)):
     managed_args = args[args.index("--permission-mode") + 2:-2]
     wanted = expected_args[:]
     if job_index > 2:
-        # Reviews use the settings that remain after the other trials.
         for flag in ("--agents", "--advisor"):
             start = wanted.index(flag)
             del wanted[start:start + 2]
@@ -217,8 +209,6 @@ test ! -s "$trial/bad-result"
 grep -q 'モデルごとのトークン数を読めません' "$trial/bad-error"
 printf '%s\n' 'PASS feature-trial: 欠けたトークン数を0として扱わない'
 
-# The pinned candidate is available in a full checkout. Keep this comparison
-# independent of the synthetic source used above for shallow CI checkouts.
 pinned=$(jq -er .revision "$root/scripts/feature-trial.json")
 if [[ $(git -C "$root" rev-parse --show-toplevel 2>/dev/null || :) == "$root" ]] &&
    git -C "$root" cat-file -e "$pinned^{commit}" 2>/dev/null; then

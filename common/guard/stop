@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Multica のエージェントの実行で、最後のコメントか no_action を確認するフック（Stop）。
-
-Claude Code と Codex が、標準入力に JSON で Stop の入力を渡す。同じスクリプトを両方の役で使う。
-  1. 同じ置き場の task_env.py で実行の ID を読む。人の実行は通し、実行の外や確認できない状態では続けさせる
-  2. multica agent tasks で自分の実行を探す。running であれば、その実行のタスクの ID と始めの時刻を使う
-  3. multica issue comment list で始めの時刻より後のコメントを読み、書いた実行が自分のものを探す
-     なければ、multica issue timeline から自分の実行の最新の判定を読み、no_action かを見る
-  4. ファイルで ID を読んだときは、CLI の最後の呼び出しのあとに同じ ID か確認する。タスクのない実行（チャットなど）は通す
-  5. 入力にバックグラウンドの処理と定期実行の一覧があれば（Claude Code）、それが空かも見る
-  6. 確認できなければ {"decision": "block", "reason": ...} を標準出力に書き、終了コード 0 で実行を続けさせる
-
-no_action で通したときは、状態の置き場の stop-no-action.log に時刻と実行の ID を足す。
-
-CLI の失敗・入力や出力の読み違い・実行が見つからないことは、確認できなかったとして続けさせる。
-続けさせるのは、同じセッションで連続 3 回までにする。4 回目は終わらせ、標準エラーに警告を書く。回数は、セッションの ID ごとに
-状態の置き場（SQUAD_KIT_STATE_DIR。なければこのスクリプトと同じディレクトリの state/）のファイルに書き、確認が通れば消す。
-回数のファイルは、数字だけの 1 行のときだけ読み、ほかは 0 回として数え直す。回数を書けないときは、上限を守れないので終わらせる。
-
-`multica issue wakeup checkin` で終える実行は、見分けない。コメントがないので、上限の 3 回まで続けさせる。
-Codex の入力にはバックグラウンドの一覧がないので、コメントか no_action を見る。
-"""
 import importlib.util
 import json
 import os
@@ -39,16 +18,14 @@ MARK = "Stop のガード"
 SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 COUNT_RE = re.compile(r"^[0-9]{1,9}\n?$")
 TIME_RE = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[Tt ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?(Z|z|[+-]\d\d:?\d\d)$")
-# Claude Code の Stop の入力にある、バックグラウンドの処理と定期実行の一覧のキー。名前は実機で確認していないので、語で広く拾う
 PENDING_KEY_RE = re.compile(r"background|scheduled|cron|bg_|pending_task", re.IGNORECASE)
 
 
 class Unconfirmed(Exception):
-    """確認できなかった。理由を、続けさせる文に書く。"""
+    pass
 
 
 def parse_time(text):
-    """RFC 3339 の時刻を、(UTC の秒, 小数部の桁をそろえた文字列) にする。読めなければ None。"""
     if not isinstance(text, str):
         return None
     m = TIME_RE.match(text.strip())
@@ -64,7 +41,6 @@ def parse_time(text):
         offset = (int(digits[:2]) * 60 + int(digits[2:])) * 60
         if zone[0] == "-":
             offset = -offset
-    # 1970-01-01 からの日数（暦の計算で、標準ライブラリのバージョンによる違いを避ける）
     y = year - (1 if month <= 2 else 0)
     era = y // 400
     yoe = y - era * 400
@@ -144,7 +120,6 @@ def recorded_no_action(task_id, agent_id, issue_id, started_at, start):
         if not isinstance(details, dict) or details.get("task_id") != task_id:
             continue
         created = parse_time(activity.get("created_at"))
-        # CLI は古い順に返す。同じ時刻では後の記録を使う。
         if created is not None and created > start and created >= latest:
             latest = created
             outcome = details.get("outcome")
@@ -191,7 +166,6 @@ def read_task_id(module):
 
 
 def pending_items(stop_input):
-    """入力のバックグラウンドの処理と定期実行の一覧のうち、残っているものの名前を返す。"""
     names = []
     if isinstance(stop_input, dict):
         for key, value in stop_input.items():

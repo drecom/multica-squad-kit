@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/vm-lima.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 host_os=$(uname -s)
@@ -74,7 +73,6 @@ elif action == 'shell':
             sys.exit('intentional verify failure')
     elif guest[:2] == ['bash', '-lc']:
         assert len(guest) == 3
-        # 動いているタスクの判定は、本物の bash と jq でゲスト側のスクリプトを流して確認する。
         script = guest[2]
         if state.get('cli_missing'):
             script = 'command() { if [[ $* == "-v multica" ]]; then return 1; fi; builtin command "$@"; };\n' + script
@@ -99,7 +97,6 @@ print(status if isinstance(status, str) else json.dumps(status))
 sys.exit(state.get('status_code', 0))
 PY
 if [[ $host_os != Darwin ]]; then
- # Linux の CI だけ plutil もスタブにする。Mac は標準の plutil で全ケースを流す。
  printf '#!%s\n' "$(command -v python3)" >"$test_dir/bin/plutil"
  cat >>"$test_dir/bin/plutil" <<'PY'
 import json

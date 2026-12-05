@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# 使う人として実行: bash verify.sh lima|wsl
-# テストでは SQUAD_VM_ROOT で /proc・/mnt などの読む先を差し替える。
 set -euo pipefail
 die() { printf 'verify: %s\n' "$*" >&2; exit 1; }
 [[ $# == 1 && ( $1 == lima || $1 == wsl ) ]] || die '対象の lima または wsl を渡してください。'
@@ -17,7 +15,6 @@ check() {
 	if "$@"; then passed=yes; printf 'PASS verify: %s\n' "$label"; else passed=no; printf 'FAIL verify: %s\n' "$label" >&2; failed=1; fi
 }
 absent() { [[ ! -e $1 && ! -L $1 ]]; }
-# WSL は初回起動で /mnt/c を作る。automount を切ったあとも、空のディレクトリは残る。
 absent_or_empty_directory() {
 	[[ ! -e $1 && ! -L $1 ]] && return 0
 	[[ -d $1 && ! -L $1 ]] || return 1
@@ -71,8 +68,6 @@ daemon_environment() {
 	observed=$(ps eww -o command= -p "$pid") || return 1
 	[[ " $observed " == *" CODEX_HOME=$HOME/.multica-agent/codex "* && " $observed " == *" PATH=$HOME/.multica-agent/bin:"* ]]
 }
-# record-server を 1 回流し、記録をデーモンの接続先と照合する。
-# 最初の記録の前に VM を止めても、接続先が残るようにするため。
 server_recorded() {
 	local login_path status expected
 	"$BASH" "$guest_root/usr/local/lib/multica-squad-vm/record-server" || return 1
@@ -90,14 +85,12 @@ else
 	printf 'FAIL verify: Docker が rootless で動いていません。hello-world は飛ばします。\n' >&2
 	failed=1
 fi
-# Docker を使ったあとにも閉じ込めが保たれていることを確認する。
 isolation
 check 'デーモンの unit が有効' systemctl is-enabled --quiet multica-squad-daemon.service
 check '接続先を記録する timer が有効' systemctl is-enabled --quiet multica-squad-record-server.timer
 check '使う人の linger が有効' has_linger
 if [[ -f $HOME/.multica-agent/bin/gh ]]; then
 	check '起動中のデーモンの環境がセットアップと同じ' daemon_environment
-	# 環境が違うデーモンは記録の元にならないので、環境が合ったときだけ確認する。
 	if [[ $passed == yes ]]; then
 		check '記録した接続先が起動中のデーモンと同じ' server_recorded
 	fi

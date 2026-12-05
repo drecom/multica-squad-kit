@@ -1,5 +1,3 @@
-# 設定のリポジトリは、セットアップで選んだものに限る。紐付けだけのリポジトリは選んだものに入れない。
-# 書き誤りで定期確認が作られないまま気づかれないことを避けるため、登録の前に誤りをすべて表示して止まる。
 check_autopilot_targets() {
 	local targets=$root/extension-autopilot-targets.json problems
 	[[ -f $targets ]] || return 0

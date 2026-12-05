@@ -1,4 +1,3 @@
-# プロジェクトとエージェントの設定を終えてから、スクワッドを設定する。
 prepare_project() (
 	umask 077
 	local project_id=$1
@@ -25,7 +24,6 @@ prepare_project() (
 	' <<<"$repositories") || die '選択したリポジトリの一覧が不正です。'
 	resolve_link_repositories
 	while IFS= read -r selected_repo; do allowed_repo_names[${#allowed_repo_names[@]}]=$selected_repo; done < <(jq -r '.[]' <<<"$allowed_repository_names")
-	# プロジェクト作成のリポジトリには、選択した一覧の先頭を使う。
 	repository_url=$(jq -r '.[0].url' <<<"$selected_repositories")
 	repository=$(jq -r '.[0].repository' <<<"$selected_repositories")
 	mkdir -p "$root/tmp"
@@ -33,7 +31,6 @@ prepare_project() (
 	trap 'rm -rf -- "$project_work"' EXIT
 	enabled=''
 	jq -e --arg known " $template_roles " 'type=="array" and all(.[]; . as $role | type=="string" and ($known|contains(" "+$role+" ")))' >/dev/null <<<"$excluded_roles" || die '外す役の指定が不正です。'
-	# 登録する系統だけに反映する。保存済みの回答には自分で外した役だけを残す。
 	for role in claude codex; do
 		if ! uses_runtime "$role"; then
 			excluded_roles=$(jq -c --arg runtime "$role" '.+[$runtime+"-implementer",$runtime+"-fixer",$runtime+"-principal"]|unique' <<<"$excluded_roles")
@@ -60,7 +57,6 @@ prepare_project() (
 	values=$(jq -n --arg project_name "$project_name" --arg project_key "$project_key" --arg member_key "$member_key" --arg member_name "$member_name" --arg repository "$repository" --arg owner_mention "$owner_mention" '{project_name:$project_name,project_key:$project_key,member_key:$member_key,member_name:$member_name,repository:$repository,owner_mention:$owner_mention}')
 	project_repository_values
 	printf '%s\n' "$values" >"$project_work/values.json"
-	# 質問で選んだ ID を使う。許可を書く直前に、今も同じ名前と ID であることを確認する。
 	if [[ -z $project_id ]]; then
 		recheck_selected_project "$project_id"
 		template_apply "$project_work/values.json" "$root/skeleton/project.md" >"$project_work/description" || die 'プロジェクトの説明を展開できませんでした。'
@@ -83,7 +79,6 @@ prepare_project() (
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
 	ui_phase_done "$project_name$summary_repos"
 	ui_phase_start 4
-	# 条件の評価とモデルの確定は初期化用レコードを作る前に済ませる。
 	for role in $enabled; do
 		ui_phase_subject "$role"
 		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "役のマークが不正です: $role"
@@ -114,7 +109,6 @@ prepare_project() (
 	agent_total=$(jq length <<<"$records")
 	ui_phase_progress 0 "$agent_total"
 	ui_phase_active || printf 'エージェント %s 件の既存設定を確認しています。\n' "$agent_total" >&2
-	# 既存の所有者の衝突も、新規作成より先に調べる。
 	for role in $enabled; do
 		IFS=$'\t' read -r name model <<<"$(jq -r --arg role "$role" '.[$role] | [.name,.model] | @tsv' <<<"$records")"
 		project_named "$result" name "$name"
@@ -172,7 +166,6 @@ prepare_project() (
 	ui_phase_progress 0 "$agent_total"
 	progress=0
 	ui_phase_active || printf 'エージェント %s 件の指示を展開・検証しています。\n' "$agent_total" >&2
-	# 全役を完成させ、検証が一つでも失敗したら本指示もスキルも公開設定も書かない。
 	for role in $enabled; do
 		project_role "$role"
 		ui_phase_progress "$progress" "$agent_total" "$name"
@@ -196,7 +189,6 @@ prepare_project() (
 	ui_phase_start 7
 	ui_phase_progress 0 "$agent_total"
 	ui_phase_active || printf 'エージェントの設定 0/%s\n' "$agent_total" >&2
-	# 先に全役の環境・本指示・割り当てを完成させ、公開は最後のループにする。
 	for role in $enabled; do
 		project_role "$role"
 		ui_phase_progress "$progress" "$agent_total" "$name"
@@ -204,7 +196,6 @@ prepare_project() (
 		custom_args=$(project_desired_args "$model" <<<"$(jq -c '.custom_args // []' <<<"$current")") || die "追加の引数を確認できませんでした: $name"
 		result=$(mc agent env get "$id" --output json) || die '環境変数を読めませんでした。'
 		jq -e '(.custom_env // {}) | type=="object" and all(.[]; type=="string")' >/dev/null <<<"$result" || die '環境変数の応答が不正です。'
-		# 手数の上限・コマンドの時間切れ・圧縮の窓の既定は、人が上げた値（キットの値より大きい正の整数）を残す。Claude のモデルでなくなった役は $desired[0] に無いので、人が上げた値も外れる。
 		jq --slurpfile desired "$project_work/$role.env" '
 			(.custom_env // {}) as $cur | $desired[0] as $d |
 			($cur | del(.SQUAD_KIT_GH_DEPENDABOT_MERGE,.CLAUDE_CONFIG_DIR,.ENABLE_CLAUDEAI_MCP_SERVERS,
@@ -229,7 +220,6 @@ prepare_project() (
 		progress=$((progress+1))
 		ui_phase_active || printf 'エージェントの設定 %s/%s: %s\n' "$progress" "$agent_total" "$name" >&2
 	done
-	# 役の custom_env と引数を書き終えてから、共有の settings.json のフックを書く。
 	if uses_runtime claude; then host_claude_settings write; fi
 	ui_phase_done_counted "$agent_total"
 	progress=0
@@ -266,8 +256,6 @@ prepare_project() (
 	[[ $(jq length <<<"$setup_issue_failures") == 0 ]]
 )
 
-# 完了の表示。標準出力に、すべての項目をマークで並べる。
-# 件数は実際に成功した create だけで、再実行の既存利用は数えない。行のない塊は、前の空行ごと出さない。
 project_completion() {
 	local summary=${workspace_name:-$workspace_id} command step
 	[[ $created_agents == 0 ]] || summary+="  +${created_agents} エージェント"
@@ -300,15 +288,11 @@ project_completion() {
 	if uses_runtime codex; then printf -v command 'CODEX_HOME=%q codex login' "$agent_home/codex"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 }
 
-# バージョンの結果は注意があるときだけ表示し、流し直しの案内は「次にすること」の先頭に置く。
-# 共通スキルを更新した・飛ばした・新しいので戻さなかった結果と、置き換えなかったホストの記録と見張りだけを、見出しのない塊に出す。
-# 人がすることは、塊に出さず project_version_steps（1 行ずつ）に集め、project_completion が「次にすること」の先頭に出す。
 project_version_steps=
 project_version_completion() {
 	local result skill from to creator name text step lines='' steps=''
 	project_version_steps=
 	if [[ -n ${workspace_result_file:-} && -s $workspace_result_file ]]; then
-		# 前のバージョンが空でも欄がずれないよう、タブを空白でない区切りに替えて読む。
 		while IFS=$'\037' read -r result skill from to creator; do
 			case $result in
 			updated)
@@ -349,21 +333,18 @@ project_version_completion() {
 		*) ui_mark out warn "共通スキル $name" "$text" ;;
 		esac
 	done <<<"$lines"
-	# 同じ行は 1 回だけ出す。
 	while IFS= read -r step; do
 		[[ -n $step ]] || continue
 		[[ $'\n'$project_version_steps == *$'\n'"$step"$'\n'* ]] || project_version_steps+="$step"$'\n'
 	done <<<"$steps"
 }
 
-# 次にすること 1 行。青の › を付ける。
 project_next_step() {
 	printf '  '
 	ui_paint out active '›'
 	printf ' %s\n' "$1"
 }
 
-# 登録を終えてから、人間に残る作業を対象のプロジェクトへ起票する。
 prepare_project_issues() {
 	local repo targets webhook_repositories='[]'
 	if dependabot_webhook_active; then
@@ -382,10 +363,8 @@ prepare_project_issues() {
 	prepare_project_change_issues
 }
 
-# 1 件の失敗では止めず、完了の表示のために結果と理由をためる。
 queue_project_issue() {
 	local kind=$1 targets=$2 assignee=$3 repo=${4:-} result reason
-	# 失敗の理由はタスクと完了の表示に入るので、色を付けずに受け取り、マークの「エラー:」も外す。
 	if result=$(ui_color_err=no; ensure_setup_issue "$kind" "$targets" "$assignee" "$repo" 2>"$project_work/issue-error"); then
 		setup_issue_rows=$(jq -c --argjson rows "$result" '.+$rows' <<<"$setup_issue_rows")
 	else
@@ -406,7 +385,6 @@ project_issue_completion() {
 	local row task
 	[[ $(jq length <<<"${setup_issue_rows:-[]}") != 0 || $(jq length <<<"${setup_issue_failures:-[]}") != 0 ]] || return 0
 	printf '\n'
-	# タイトルに \ やタブがあっても元の文字のまま出すため、行ごとに JSON から取り出す。
 	while IFS= read -r row; do
 		printf '  '
 		task="$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
@@ -426,7 +404,6 @@ project_issue_completion() {
 	done < <(jq -c '.[]' <<<"${setup_issue_failures:-[]}")
 }
 
-# 質問中・ホスト準備中に変わりうるため、許可ファイルを書く直前に全件を確認し直す。
 project_repositories_recheck() {
 	local latest_projects eligible_repos blocked_repos line
 	resolve_link_repositories
@@ -439,7 +416,6 @@ project_repositories_recheck() {
 	fi
 }
 
-# 一覧を文字列として一度だけ差し込む。セットアップは記入欄を補わない。
 project_repository_values() {
 	local repo
 	: >"$project_work/repository-checks"
@@ -456,7 +432,6 @@ project_repository_values() {
 		repository_checks:($checks|sub("\n+$";""))}' <<<"$values") || die 'リポジトリの一覧を指示の値にできませんでした。'
 }
 
-# 新規作成で付いた先頭も読み直し、足りない選択だけを追加する。外した紐付けは消さない。
 project_resources() {
 	local resources bound entry url repo
 	resources=$(mc project resource list "$project_id" --output json) || die 'プロジェクトのリポジトリを読めませんでした。'
@@ -538,7 +513,6 @@ project_desired_env() {
 project_skills() {
 	local skills dir skill_name skill_base result skill_id wanted key target skill_source
 	skills=$(mc skill list --output json) || die 'スキルを取得できませんでした。'
-	# 作る前に、共通スキルの不足と名前の重複もまとめて検証する。
 	for role in $enabled; do
 		wanted='[]'
 		while IFS= read -r key; do
@@ -587,7 +561,6 @@ project_skills() {
 	done
 }
 
-# Claude の役は、拡張の MCP がなければ空の {} にする。Multica が --strict-mcp-config を付け、作業ディレクトリの .mcp.json を読まなくなる。
 project_mcp() {
 	local fallback=null
 	[[ $2 == claude-* ]] && fallback='{}'

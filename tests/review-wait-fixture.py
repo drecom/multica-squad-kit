@@ -1,8 +1,3 @@
-"""review-wait の CLI stub。実物の見本を元にし、出力前に鍵を検査する。
-
-補助（tests/cli-stub.py）から関数 run を読み込む。スクリプトとしても使える。
-"""
-
 import json
 import os
 import runpy
@@ -67,7 +62,6 @@ def run(work, action, name, rest=None):
         try:
             value = json.loads(text)
         except json.JSONDecodeError:
-            # 故障ケースの壊れた JSON は、そのまま本体へ渡す。
             print(text)
         else:
             emit(work, name, value)

@@ -1,4 +1,3 @@
-# デーモンの入口をスタブの CLI で確認するための準備。
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/host-daemon-test.XXXXXX")
@@ -18,7 +17,6 @@ delay_response() {
 import pathlib, sys, time
 base = pathlib.Path(sys.argv[1])
 time.sleep(float((base / 'slow-delay').read_text()))
-# 応答が最後まで続いたマーク。期限で止められた呼び出しは、ここに届かない。
 with (base / 'slow-finished').open('a') as finished:
     finished.write(sys.argv[2] + '\n')
 if sys.argv[2] == 'daemon status --output json':
@@ -87,7 +85,6 @@ cat >"$test_dir/bin/sleep" <<'STUB'
 base=$(cd "${0%/*}/.." && pwd)
 printf '%s\n' "$*" >>"$base/sleeps"
 STUB
-# 見張りの待ち（/bin/sleep "$remaining"）の代わりに置き、渡された秒数を控えてから、その秒数だけ本当に待つ。
 cat >"$test_dir/bin/watch-sleep" <<'STUB'
 #!/bin/bash
 base=$(cd "${0%/*}/.." && pwd)
@@ -106,9 +103,7 @@ export TEMPLATE_DAEMON_ID_FILE=$test_dir/daemon.id TEMPLATE_DAEMON_ATTEMPTS=2 TE
 export VSCODE_TEST_MARKER=must-not-be-inherited MULTICA_WORKSPACE_ID=must-not-be-inherited
 export PATH="$test_dir/bin:$PATH"
 unset MULTICA_SERVER_URL GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-# 原本の外へコピーして実行し、起動まで進んだあとの確認対象も控える。
 cp "$root/common/host/start-daemon" "$test_dir/away/start-daemon"
-# コピーの見張りの待ち（/bin/sleep）だけを、渡された秒数を控える補助に替える（秒数の式には触れない）。替える行が 1 行だけでなければ、原本の形が変わったので失敗にする。
 sed -i.orig 's#/bin/sleep #"$TEST_DAEMON_DIR/bin/watch-sleep" #' "$test_dir/away/start-daemon"
 [[ $(grep -c 'bin/watch-sleep"' "$test_dir/away/start-daemon") -eq 1 && $(grep -c '/bin/sleep' "$test_dir/away/start-daemon") -eq 0 ]]
 rm -f "$test_dir/away/start-daemon.orig"
@@ -130,7 +125,6 @@ run() {
  else
   return "$result"
  fi
- # 読み取りとデーモンの停止・起動以外の CLI は、どの経路でも呼ばない。
  if grep -Ev '^(daemon autostart status --output json|user profile get --output json|daemon status --output json|runtime list --output json|daemon stop|daemon start)$' "$test_dir/calls"; then return 98; fi
  return "$result"
 }
@@ -141,8 +135,6 @@ deny() {
  grep -q '^エラー:' "$test_dir/err"
  [[ ! -s $test_dir/calls ]]
 }
-# 見張りに頼んだ待ちが、すべて期限（秒）に収まることを確認する。待ちは期限までの残りの整数秒（1 以上、期限以下）で、
-# 負荷では変わらない。期限を超えて待たせる不具合（残りに秒を足すなど）は、期限を超える秒数になって失敗する。
 watch_sleeps_within() {
  local deadline=$1
  [[ -s $test_dir/watch-sleeps ]] || return 1
@@ -176,7 +168,6 @@ rows = []
 for p in sorted(base.rglob('*')):
     if not p.is_file():
         continue
-    # 権限・大きさ・更新の時刻はすべてのファイルで控える。中身は、読めるファイルだけ控える。
     st = p.stat()
     digest = hashlib.sha256(p.read_bytes()).hexdigest() if os.access(p, os.R_OK) else None
     rows.append((str(p.relative_to(base)), oct(st.st_mode & 0o7777), st.st_size, st.st_mtime_ns, digest))

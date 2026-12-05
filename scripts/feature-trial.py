@@ -1,5 +1,3 @@
-"""Compare Claude feature token totals in fresh checkouts of a fixed revision."""
-
 import argparse
 import json
 import os
@@ -11,18 +9,16 @@ import subprocess
 import sys
 import tempfile
 
+DESCRIPTION = """Compare Claude feature token totals in fresh checkouts of a fixed revision."""
 ROOT = Path(__file__).resolve().parent.parent
 TRIALS = ROOT / "scripts/feature-trial.json"
 FEATURES = {
     "subagents": ("--agents", None),
     "todo": (None, "CLAUDE_CODE_ENABLE_TODO_TOOLS"),
     "advisor": ("--advisor", "CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL"),
-    # The review skills are not switched by a flag. The prompt differs, and the
-    # settings are the ones the kit keeps after the other trials.
     "review": (None, None),
 }
 REMOVED_FEATURES = ("subagents", "todo", "advisor")
-# A review reads the change with git. Everything else stays read-only.
 REVIEW_TOOLS = ",".join(f"Bash(git {command})" for command in (
     "diff *", "log *", "show *", "status *", "merge-base *", "rev-parse *",
     "ls-files *", "branch", "branch --show-current", "branch --list",
@@ -49,8 +45,6 @@ def run_command(command, failure, **options):
 
 
 def project_settings(repo, role, model):
-    # Ask the pinned setup implementation for the settings, even if a trial
-    # led to removing a feature from the current version of the kit.
     output = run_command(
         [
             "bash", "--noprofile", "--norc", "-c",
@@ -68,8 +62,6 @@ def project_settings(repo, role, model):
     )
     args_line, env_lines = output.split("\n", 1)
     args = json.loads(args_line)
-    # These affect Claude's run. The Multica wrapper paths and Git credentials
-    # belong to the deployed project and are not part of the isolated trial.
     env = {
         key: value for key, value in json.loads(env_lines).items()
         if key.startswith("CLAUDE_CODE_") or key in {
@@ -142,7 +134,6 @@ def found(output, pattern):
 
 
 def embed_defect(checkout, revision, files):
-    """Commit one defect on a branch whose upstream and origin/HEAD are the base."""
     git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Trial",
            "-c", "user.email=trial@example.invalid"]
     for command, failure in (
@@ -163,10 +154,6 @@ def embed_defect(checkout, revision, files):
                 "試しの追跡先を決められません", cwd=checkout)
 
 
-# The measured process gets only these variables. Launcher credentials such as
-# ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN are not
-# passed on, so the login in the trial-only configuration directory is the
-# only authentication that can be used.
 TRIAL_ENV_KEYS = (
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR", "TZ",
     "LANG", "LC_ALL", "LC_CTYPE",
@@ -174,10 +161,6 @@ TRIAL_ENV_KEYS = (
     "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
 )
 
-# `git` for the measured process. It runs the real Git only for the read
-# commands of a review, with revisions and repository-relative paths. Options
-# are limited to plain flags, and a path outside the clone is refused, because
-# `git diff` compares files outside the work tree when it gets such paths.
 GIT_WRAPPER = r'''#!{python} -I
 import os
 import re
@@ -213,7 +196,6 @@ for arg in args[1:]:
     if arg == "--":
         continue
     if arg.startswith("-"):
-        # Only listed flags. No option takes a value that names a file.
         if arg not in allowed and not any(re.fullmatch(pattern, arg) for pattern in PATTERNS):
             refuse("使えない引数です")
         continue
@@ -293,7 +275,7 @@ def run_trial(options, config, jobs):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--config-dir", type=lambda path: Path(path).expanduser().resolve(), required=True,
                         help="an authenticated Claude configuration directory reserved for the trial")
     config = json.loads(TRIALS.read_text(encoding="utf-8"))

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# host_install が、一時ファイルへ書いてから mv -f で置き換えることを確認する。開いている古いファイルは変わらず、権限は cp で上書きしたときと同じである。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/host-install.XXXXXX")
 trap 'if [[ $(uname -s) == Darwin ]]; then chmod -RN "$test_dir"; fi; rm -rf -- "$test_dir"' EXIT
-# 失敗させるコマンドごとに、PATH の先頭に置く失敗するスタブを作る。
 for name in chmod mv; do
 	mkdir -p "$test_dir/stubs-$name"
 	printf '#!/bin/bash\nexit 1\n' >"$test_dir/stubs-$name/$name"
@@ -15,7 +13,6 @@ done
 mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 inode_of() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
 group_of() { stat -c %g "$1" 2>/dev/null || stat -f %g "$1"; }
-# 第 1 引数の umask で host_install を流す。残りの引数は host_install の引数（原本・置き場・実行するか）である。
 install() {
 	local mask=$1
 	shift
@@ -27,7 +24,6 @@ src=$test_dir/src
 printf 'new version\n' >"$src"
 chmod 644 "$src"
 
-# 1・2: 置き換える前に開いていたファイルの中身は変わらず、置き換えたファイルは原本と同じになる。
 dst=$test_dir/replace/file
 mkdir "$test_dir/replace"
 printf 'old version that is longer than the new one\n' >"$dst"
@@ -41,7 +37,6 @@ cmp "$src" "$dst"
 no_temporary "$test_dir/replace"
 echo 'PASS host-install: 置き換えのあと、開いていた古いファイルは変わらず、置き換えたファイルは原本と同じになる'
 
-# 3: すでにあるファイルの権限は、置き換える前と同じになる。実行するファイルは、実行権限のある権限も保つ。
 dst=$test_dir/replace/keep
 printf 'old\n' >"$dst"
 chmod 640 "$dst"
@@ -58,7 +53,6 @@ for mask in 022 0200 0100 0777; do
 done
 echo 'PASS host-install: すでにあるファイルの権限は、置き換える前と同じになる'
 
-# 親と違う所有グループ、およびファイル固有の ACL を持つ既存ファイルを更新する。
 dst=$test_dir/replace/keep-access
 printf 'old\n' >"$dst"
 chmod 640 "$dst"
@@ -92,7 +86,6 @@ import os
 import struct
 import sys
 
-# Linux の ACL は、所有者・名前付き利用者・所有グループ・マスク・その他の順に置く。
 entries = [(1, 6, -1), (2, 4, 65534), (4, 4, -1), (16, 4, -1), (32, 0, -1)]
 acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
 os.setxattr(sys.argv[1], "system.posix_acl_access", acl)
@@ -112,7 +105,6 @@ esac
 cmp "$src" "$dst"
 echo 'PASS host-install: 置き換え前の所有グループと ACL を保つ'
 
-# 4: 実行するファイルに実行権限がなければ、置いたあとに 755 になる。
 dst=$test_dir/replace/make-exec
 printf 'old\n' >"$dst"
 chmod 644 "$dst"
@@ -122,7 +114,6 @@ cmp "$src" "$dst"
 no_temporary "$test_dir/replace"
 echo 'PASS host-install: 実行権限のないファイルは、置いたあとに 755 になる'
 
-# 5: 新しく置くファイルの権限は、変更の前（cp で新しく作る）と同じになる。原本の権限と umask の組み合わせごとに、cp の結果と比べる。
 exec_src=$test_dir/exec-src
 printf '#!/bin/bash\n' >"$exec_src"
 chmod 700 "$exec_src"
@@ -152,7 +143,6 @@ import os
 import struct
 import sys
 
-# 親の ACL で、名前付き利用者に読み取りを許し、マスクとその他の権限を制限する。
 entries = [(1, 7, -1), (2, 4, 65534), (4, 5, -1), (16, 4, -1), (32, 0, -1)]
 acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
 os.setxattr(sys.argv[1], "system.posix_acl_default", acl)
@@ -175,7 +165,6 @@ PY
 	echo 'PASS host-install: 新規配置は親のデフォルト ACL を保つ'
 fi
 
-# 6: 中身が原本と同じファイルは置き換えない。実行権限だけは、今と同じく足す。
 dst=$test_dir/replace/same
 cp "$src" "$dst"
 chmod 600 "$dst"
@@ -187,7 +176,6 @@ install 022 "$src" "$dst" yes
 no_temporary "$test_dir/replace"
 echo 'PASS host-install: 中身が原本と同じファイルは置き換えない'
 
-# 7: 一時ファイルの作成・書き込み・権限の設定・置き換えのどれが失敗しても、一時ファイルを残さず、置き場のファイルを変えない。
 for failing in chmod mv; do
 	mkdir "$test_dir/fail-$failing"
 	printf 'old\n' >"$test_dir/fail-$failing/file"
@@ -208,7 +196,6 @@ result=0
 grep -q 'ファイルを写せません' "$test_dir/err"
 [[ $(cat "$test_dir/fail-write/file") == old ]]
 no_temporary "$test_dir/fail-write"
-# 置き場に書けないと、一時ファイルを作れない。root は書けてしまうので、root のときは確認しない。
 if [[ $(id -u) != 0 ]]; then
 	mkdir "$test_dir/readonly"
 	printf 'old\n' >"$test_dir/readonly/file"
@@ -221,7 +208,6 @@ if [[ $(id -u) != 0 ]]; then
 	[[ $(cat "$test_dir/readonly/file") == old ]]
 	no_temporary "$test_dir/readonly"
 
-	# 置き場の一覧を読めなくても、分かっている名前に新規配置と更新ができる。
 	mkdir "$test_dir/search-only"
 	dst=$test_dir/search-only/file
 	chmod 300 "$test_dir/search-only"
@@ -239,7 +225,6 @@ fi
 echo 'PASS host-install: 失敗したときは一時ファイルを残さず、置き場のファイルを変えない'
 
 if [[ $(uname -s) == Darwin && $(id -u) != 0 ]]; then
-	# ファイル固有の削除拒否は、配置や片付けのときに一時ファイルにも効く。
 	mkdir "$test_dir/deny-delete"
 	dst=$test_dir/deny-delete/file
 	printf 'old\n' >"$dst"
@@ -252,7 +237,6 @@ if [[ $(uname -s) == Darwin && $(id -u) != 0 ]]; then
 	no_temporary "$test_dir/deny-delete"
 	chmod -N "$dst"
 
-	# 新規配置は親の ACL を継承する。書き込みに失敗しても、開いた記述子で片付けられる。
 	mkdir "$test_dir/inherited-delete"
 	chmod +a 'group:everyone deny delete,file_inherit' "$test_dir/inherited-delete"
 	dst=$test_dir/inherited-delete/file
@@ -262,7 +246,6 @@ if [[ $(uname -s) == Darwin && $(id -u) != 0 ]]; then
 	grep -q 'File too large' "$test_dir/err"
 	no_temporary "$test_dir/inherited-delete"
 
-	# 親が子の削除を拒むときは、一時ファイルを作る前に止まる。
 	mkdir "$test_dir/deny-delete-child"
 	printf 'old\n' >"$test_dir/deny-delete-child/existing"
 	chmod 640 "$test_dir/deny-delete-child/existing"
@@ -315,7 +298,6 @@ if mac:
     subprocess.run(["chmod", "+a", "group:everyone deny write,append", dst], check=True)
     subprocess.run(["chmod", "+a", "group:everyone allow write,append,file_inherit", dst.parent], check=True)
 else:
-    # 任意の他の利用者だけを書き込み不可にし、数値モードだけなら書けるようにする。
     other_uid = 65534 if os.geteuid() != 65534 else 65533
     entries = [(1, 6, -1), (2, 0, other_uid), (4, 6, -1), (16, 6, -1), (32, 6, -1)]
     data = struct.pack("<I", 2) + b"".join(struct.pack("<HHi", *entry) for entry in entries)
@@ -414,7 +396,6 @@ PY
 		;;
 esac
 
-# シンボリックリンクは上書きしない。
 mkdir "$test_dir/link"
 printf 'target\n' >"$test_dir/link/target"
 ln -s target "$test_dir/link/file"

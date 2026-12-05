@@ -1,11 +1,9 @@
-# 共有ホストの準備。テストでは置き場と CLI・ps を差し替える。
 host_paths() {
 	agent_home=${TEMPLATE_AGENT_HOME:-$HOME/.multica-agent}
 	daemon_id_file=${TEMPLATE_DAEMON_ID_FILE:-$HOME/.multica/daemon.id}
 	[[ $agent_home == /* && $agent_home != *$'\n'* ]] || die 'ホストの置き場は改行のない絶対パスにしてください。'
 }
 
-# 人の gh の置き場。gh 自身が使う順（GH_CONFIG_DIR、XDG_CONFIG_HOME の下、ホームの .config）と同じにする。
 host_human_gh_dir() {
 	if [[ -n ${GH_CONFIG_DIR:-} ]]; then
 		printf '%s\n' "$GH_CONFIG_DIR"
@@ -16,12 +14,9 @@ host_human_gh_dir() {
 	fi
 }
 
-# 動いている役が、置き換え中のスクリプトを実行したまま読み進めても壊れないよう、同じ置き場の一時ファイルへ書いてから
-# mv -f で置き換える。開いている古いファイルは中身が変わらず、次に起動するものから新しいバージョンを使う。
 host_install() {
 	local src=$1 dst=$2 executable=$3 dir
 	[[ ! -L $dst ]] || die "シンボリックリンクは上書きしません: $dst"
-	# 置き場がすでにあれば、dirname と mkdir を起こさない（macOS の CI は 1 回の起動が遅い）。
 	if [[ $dst == */* ]]; then dir=${dst%/*}; dir=${dir:-/}; else dir=.; fi
 	[[ -d $dir ]] || mkdir -p "$dir" || die "置き場を作れません: $dst"
 	if ! cmp -s "$src" "$dst"; then
@@ -41,11 +36,8 @@ host_guard_file_error() {
 	die "${label}のファイルが原本と一致しません: ${dst}。${before}${reason}が残っていると、${feature}が動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
 }
 
-# 役のフックと投稿ガードが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
-# 原本と内容が違うファイルが残るときは、人のファイルを上書きせず、役の登録の前に止めて対処を案内する。
 host_guard_file() {
 	local src=$1 dst=$2
-	# マークのない既存のファイルは、「そのまま使います」の警告を出さず、ここで止める。
 	if [[ -e $dst ]] && ! grep -qx '# multica-squad-kit-managed' "$dst"; then
 		host_guard_file_error "$dst" 'マークのない既存のファイル'
 	fi
@@ -65,7 +57,6 @@ host_shared_file() {
 	host_install "$src" "$dst" "$executable"
 }
 
-# 見本を採取したバージョンを、配布するライブラリ自身に持たせる。
 host_cli_library() (
 	local generated version quoted content result=0 fixture_root=${kit_root:-$root}
 	mkdir -p "$root/tmp" || die 'CLI のライブラリの作業場所を作れませんでした。'
@@ -79,7 +70,6 @@ host_cli_library() (
 	return "$result"
 )
 
-# 手順「ホストを準備」の値。ガードのパスを、ホームの下なら ~ で縮めて 2 つの空白で並べる。
 host_gate_summary() {
 	local path tilde='~' summary='' paths
 	[[ -n ${agent_home:-} ]] || return 0
@@ -92,7 +82,6 @@ host_gate_summary() {
 	printf '%s' "$summary"
 }
 
-# 最初の JSON の値と終了コードで、ログイン切れと確認そのものの失敗を分ける。
 host_check_claude_auth() {
 	local work state diagnosis result=0
 	mkdir -p "$root/tmp" || die 'ログインの確認の作業場所を作れませんでした。'
@@ -151,14 +140,12 @@ PY
 		die "エージェント用の Claude にログインしてください: CLAUDE_CONFIG_DIR=$agent_home/claude claude"
 		;;
 	esac
-	# CLI の文字列は表示せず、固定の診断だけをエラーに続ける。
 	ui_phase_fail
 	ui_error "エージェント用の Claude のログインを確認できませんでした。ログインが切れているとは限りません。端末から CLAUDE_CONFIG_DIR=$agent_home/claude claude auth status を流して、ログインの状態を確認してから流し直してください。問い合わせるときは、下の診断の行だけを添えてください。"
 	printf '%s\n' "${diagnosis#*$'\n'}" >&2
 	exit 1
 }
 
-# マークのない人の Codex の設定に、キットが足す 2 つのキーがないときは、警告して先へ進む。
 host_codex_unmarked_keys() {
 	local config=$1 missing
 	grep -qx '# multica-squad-kit-managed' "$config" && return 0
@@ -183,7 +170,6 @@ PY
 	ui_notice warn "$config" "マークのない設定に、更新の確認と利用状況の送信を切るキーがありません: $missing" || ui_warning "マークのない設定に、更新の確認と利用状況の送信を切るキーがありません（${missing}）: $config"
 }
 
-# 設定を TOML として読み、止めた役のフックの鍵に enabled = false があるかを返す（0 はある）。見出しの書き方（空白・字下げ・ドット付きのキー）に依存しない。設定がない、読めて鍵がない、のときだけ 1。読めない設定は編集の案内を出す側（0）に倒す。何も書かない。
 host_codex_hook_disabled_in() {
 	[[ -f $1 ]] || return 1
 	python3 - "$1" "$2" <<'PY'
@@ -209,7 +195,6 @@ sys.exit(1)
 PY
 }
 
-# Codex の設定のトップレベルの allow_login_shell が真偽値の false かを読む。ログインシェルでは別の起動ファイルが効くため、確認した環境とそろえる。何も書かない。
 host_codex_login_shell_off() {
 	python3 - "$1" <<'PY'
 import sys
@@ -224,13 +209,9 @@ sys.exit(0 if config.get("allow_login_shell") is False else 1)
 PY
 }
 
-# 役に渡すフックの信頼と有効を、書き換える前に確認する。何も書かない。値は、役と同じ引数で起こした app-server の hooks/list から読む。
-# 読めない・フックが足りない・一意に決まらない・無効か有効と判定できない・マークのない人の設定に信頼がない、のどれでも止まる。
-# 止まらないときは、設定に書く信頼の行を codex_trust に残す（host_codex_write が書く）。
 host_codex_check() {
 	local config=$agent_home/codex/config.toml existing='' result status detail trust disabled names lines
 	codex_trust=
-	# 置き先は事前確認済み。通常の実体ファイルだけを読み、人の設定ならそのまま照合する。
 	if [[ -f $config && ! -L $config ]] && ! grep -qx '# multica-squad-kit-managed' "$config"; then existing=$config; fi
 	if ! result=$(python3 "${kit_root:-$root}/lib/codex-hooks.py" "$agent_home/codex" "$agent_home/guard" "${codex_check_seconds:-30}" ${existing:+"$existing"}); then
 		die 'Codex のフックの信頼の値を読む処理を実行できませんでした。python3 を確認して流し直してください。何も書き換えていません。'
@@ -249,7 +230,6 @@ host_codex_check() {
 	ambiguous) die "Codex が返したフックの一覧に、キットのフックに当たる項目が 2 つ以上あります（${detail}）。どれが効くか判定できないので、何も書いていません。codex --version で Codex が新しいことを確認し、同じコマンドのフックを設定している所がないか確認してから、セットアップを流し直してください。" ;;
 	*) die "Codex の hooks/list を読めませんでした。信頼の値を読めないので、何も書いていません。時間切れ、応答の誤り、Codex が古いことのどれかが考えられます。codex --version で Codex が新しいことを確認してから、セットアップを流し直してください。Codex の出力は秘密値を含みうるので表示しません。" ;;
 	esac
-	# 信頼の値はフックを無効にしても変わらない。有効は、役のフックの項目の enabled で見る。
 	names=$(jq -r 'map("\(.hook)（\(.key)）") | join("、")' <<<"$disabled") || die 'Codex のフックの有効を読めませんでした。'
 	if [[ -n $names ]]; then
 		if host_codex_hook_disabled_in "$config" "$disabled"; then
@@ -261,14 +241,12 @@ host_codex_check() {
 		die "Codex の役のフックは、信頼の記録がないと飛ばされ、PreToolUse と Stop が動きません。マークのない設定 $config に、次の行を足してからセットアップを流し直してください。何も書き換えていません。キットの設定に替えるときは、そのファイルを退避してから流し直してください。
 $trust"
 	fi
-	# 保つ人の設定は、書いたあとには直せない。ログインシェルの値も、ガードを書く前にここで読む。
 	if [[ -n $existing ]] && ! host_codex_login_shell_off "$existing"; then
 		die "Codex の設定で allow_login_shell = false を確認できません: ${existing}。設定が正しい TOML で、トップレベルの値が真偽値の false か確認してから流し直してください。何も書き換えていません。既存の設定は上書きしません。"
 	fi
 	codex_trust=$trust
 }
 
-# 確認したあとに、Codex の設定を書く。マークのある設定と、まだない設定は、ひな形に信頼を埋めて書く。マークのない人の設定は上書きしない。
 host_codex_config() {
 	local config=$agent_home/codex/config.toml
 	if [[ -e $config ]] && ! grep -qx '# multica-squad-kit-managed' "$config"; then
@@ -289,9 +267,6 @@ host_codex_template() (
 	host_shared_file "$generated" "$agent_home/codex/config.toml" no
 )
 
-# 設定を Codex の厳しい検証にかける。知らないキーなどで 0 以外なら止まる。
-# 古い Codex（引数を知らない）と時間切れは、確認できなかったと警告して先へ進む。
-# 時間切れの停止の手順は lib/codex-check.py が持つ。拡張を使うと root が lib を持たない作業場所へ付け替わるので、原本の kit_root から呼ぶ。停止を確認できなければ、固定の診断で止まる。
 host_codex_validate() {
 	local config=$agent_home/codex/config.toml result status detail
 	if ! result=$(python3 "${kit_root:-$root}/lib/codex-check.py" "$agent_home/codex" "${codex_check_seconds:-30}" "${codex_grace_seconds:-5}" "${codex_confirm_seconds:-5}"); then
@@ -310,10 +285,6 @@ host_codex_validate() {
 	esac
 }
 
-# JSON には管理マークを付けず、キットが持つキーと項目だけを合わせる。
-# フックは、コマンドのパスがキットの置き場（guard）の中にある項目だけをキットの項目として合わせる。
-# 引数が check のときは、書き換える前の確認だけを流し、何も書かない。write のときは、確認をして書く。
-# 共有の settings.json のフックは、役の custom_env より先に入ると既存の役を止めるので、write は役の設定のあとに呼ぶ。
 host_claude_settings() {
 	local mode=${1:-write} settings=$agent_home/claude/settings.json guard=$agent_home/guard human_gh message
 	human_gh=$(host_human_gh_dir) || die '人の gh の置き場を決められませんでした。'
@@ -350,7 +321,6 @@ write = sys.argv[4] == "write"
 home = os.path.normpath(os.environ.get("HOME") or "/")
 
 def deny_read(path, directory):
-    # 絶対パスは // で始める。ディレクトリは中のファイルまで含める。
     return "Read(/" + path + ("/**" if directory else "") + ")"
 
 owned_deny = (
@@ -368,10 +338,8 @@ hook_groups = {
     },
     "Stop": {"hooks": [{"type": "command", "command": shlex.quote(guard + "/stop")}]},
 }
-# 止まった理由を記録する 3 つのフック。SessionEnd の時間切れの既定は 1.5 秒と短く、遅いディスクで記録が切れうるので、10 秒を書く。
 for event, script in (("StopFailure", "stop-failure"), ("SessionStart", "session-start"), ("SessionEnd", "session-end")):
     hook_groups[event] = {"hooks": [{"type": "command", "command": shlex.quote(guard + "/" + script), "timeout": 10}]}
-# キーをやめるときはここへ移す。項目を足すキーは、キットの項目だけを消す。
 retired_keys = ()
 retired_items = {}
 
@@ -422,7 +390,6 @@ try:
     if not isinstance(original, dict):
         raise ValueError("最上位をオブジェクトに直してください。")
     config = copy.deepcopy(original)
-    # 書き換える前に、合わせる入れ物の形をすべて確認する。
     for key in owned_items:
         container(config, (key,), dict)
     container(config, ("permissions",), dict)
@@ -461,7 +428,6 @@ try:
     for item in owned_deny:
         if item not in deny:
             deny.append(item)
-    # 人のフックは残し、キットの置き場のスクリプトを指す項目だけを、キットの値の 1 つに合わせる。
     for event, desired in hook_groups.items():
         groups = config.setdefault("hooks", {}).setdefault(event, [])
         kept = []
@@ -514,10 +480,6 @@ PY
 	fi
 }
 
-# 更新で置くファイルの一覧。種類は guard（マークのない既存のファイルは止める）、exec（gh と pre-push。マークのない既存のファイルは実行できれば使う）、shared（マークのない既存のファイルは使う）、
-# preflight（マークのない squad-preflight は止める）、
-# codex-config（Codex の設定。マークのない既存の設定は使う）、claude-settings（共有の settings.json。マークを持たず、置き場へ一時ファイルを作って差し替える）。
-# 置く前の確認（host_check_targets）が、使うランタイムに応じてこの一覧を読む。
 host_list_targets() {
 	local file name
 	host_target_kind=() host_target_dst=()
@@ -537,7 +499,6 @@ host_list_targets() {
 		fi
 		host_target_dst+=("$agent_home/bin/${file##*/}")
 	done
-	# バージョンの記録は見張りと別の種類にする。シンボリックリンクと印のない既存のファイルでも止めず、置き換えない結果を残す。
 	host_target_kind+=(version-record)
 	host_target_dst+=("$agent_home/bin/kit-version")
 	if uses_runtime codex; then
@@ -550,8 +511,6 @@ host_list_targets() {
 	fi
 }
 
-# 管理のマークのない起動ファイルと、シンボリックリンクと、通常のファイルでないものは使わずに止まる。
-# 人のファイルでは、投稿ガードへの切り替えの道を決められないため。
 host_startup_file_error() {
 	local dst=$1 detail=${2-}
 	die "マークのない既存の起動ファイルがあります: ${dst}。何も書き換えていません。${detail}
@@ -559,8 +518,6 @@ host_startup_file_error() {
 移したファイルにキットの外で足した設定があれば、その設定は役のシェルに効かなくなります。"
 }
 
-# 置き先を読む前に、親の権限とファイルの種類を調べる。新しい置き場は最も近い既存の親で調べる。
-# 直接書く管理ファイルは自身にも書き込みが要る。設定・許可・起動ファイルの差し替えは親に一時ファイルを作る。
 host_check_target() {
 	local kind=$1 dst=$2 dir parent_error
 	dir=${dst%/*}
@@ -568,8 +525,6 @@ host_check_target() {
 	dir=${dir:-/}
 	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから流し直してください。"
 	[[ -d $dir && -x $dir ]] || die "$parent_error"
-	# 記録がリンクならたどらず、通常のファイルなら 1 行目の管理の印だけを確認する。
-	# リンクと印のない記録は中身を使わず、「置き換えない」と結果を残して先へ進む。
 	if [[ $kind == version-record ]] && host_record_foreign "$dst"; then
 		host_version_record_kept=yes
 		return 0
@@ -619,7 +574,6 @@ host_check_targets() {
 	done
 }
 
-# 許可と起動ファイルも、読む前に同じ規則で調べる。
 host_check_project_targets() {
 	local id=$1
 	[[ $id =~ ^[A-Za-z0-9_-]+$ ]] || die 'プロジェクト ID が不正です。'
@@ -631,15 +585,12 @@ host_check_project_targets() {
 	host_check_target shell-startup "$project_shell_dir/env.sh"
 }
 
-# バージョンの記録のうち、セットアップが書いたものではないもの（シンボリックリンク、1 行目に印のない普通のファイル）。
 host_record_foreign() {
 	[[ -L $1 ]] && return 0
 	[[ -f $1 ]] || return 1
 	! head -n 1 -- "$1" | grep -aFxq '# multica-squad-kit-managed'
 }
 
-# 見張りを置く前に、印のある記録を消す。途中で止まったセットアップが、古いバージョンの記録を残さないようにするため。
-# セットアップが書いたものではない記録は、消さず、書かず、置き換えなかった結果を残す。
 host_record_remove() {
 	local record=$1
 	host_version_record_kept=no
@@ -650,8 +601,6 @@ host_record_remove() {
 	[[ ! -e $record ]] || rm -f -- "$record" || die "バージョンの記録を消せません: $record"
 }
 
-# 記録の本文。置き換えなかった見張りがあれば、バージョンの代わりに incomplete と、その名前を書く。
-# 共通スキルのハッシュは、common/skills の下のファイルを、スキルの名前から始まるパスで、バイト順に並べる。取り直しのあとに中身を比べるファイル（workspace_local_files）と同じ範囲にする。
 host_record_content() {
 	local -a kept=("$@") files=()
 	local file name hash
@@ -668,7 +617,6 @@ host_record_content() {
 	(cd "$root/common/skills" && shasum -a 256 -- "${files[@]}")
 }
 
-# すべての見張りを置いたあとに、記録を書く。実行の権限は付けない。
 host_record_write() {
 	local record=$1 content
 	shift
@@ -686,10 +634,8 @@ prepare_host() {
 	host_kept_watchers=''
 	host_paths
 	check_runtime_tools || die '選んだランタイムを導入してから流し直してください。'
-	# 置き場を作る前に全件を確認する。書けない置き先が一つでもあれば、既存のファイルや権限を変えない。
 	host_check_targets
 	(umask 077; mkdir -p "$agent_home/claude" "$agent_home/codex" "$agent_home/bin" "$agent_home/git-hooks" "$agent_home/guard/gh-empty") || die 'ホストの置き場を作れませんでした。'
-	# 書き換える前に、前もって判定できる確認をすべて流す。どれかが合わなければ、ガード・設定・許可・起動ファイルのどれも書かずに止まる。
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	host_check_isolation "$real_gh_dir"
 	host_isolation_checked=yes
@@ -701,13 +647,9 @@ prepare_host() {
 		host_codex_check
 		CODEX_HOME="$agent_home/codex" codex login status >/dev/null 2>&1 || die "エージェント用の Codex にログインしてください: CODEX_HOME=$agent_home/codex codex login"
 	fi
-	# ここから書く。役の GH_CONFIG_DIR に渡す空の置き場は、ファイルがあると認証が成り立つので、権限を絞る。
 	chmod 700 "$agent_home/guard/gh-empty" || die '空の gh の置き場の権限を設定できませんでした。'
-	# どれかを置き換える前に、印のある記録を消す。止まったセットアップに、古いバージョンの記録を残さない。
 	record=$agent_home/bin/kit-version
 	host_record_remove "$record"
-	# ガードのスクリプトと、Codex の信頼。共有の settings.json のフックか役の引数が指すまで、役の動作を変えない。
-	# フックのスクリプトと、PreToolUse が読む分割の部品は、settings.json のフックがこの置き場を指す。
 	host_guard_file "$root/common/guard/git-credential" "$agent_home/guard/git-credential"
 	host_guard_file "$root/common/guard/git-ssh" "$agent_home/guard/git-ssh"
 	host_guard_file "$root/common/guard/pre-tool-use" "$agent_home/guard/pre-tool-use"
@@ -721,14 +663,12 @@ prepare_host() {
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes
-	# 作る間の一覧が動いているときは、ガードのパスを手順の値に出す（host_gate_summary）。
 	ui_phase_active || printf '使用する gh のガード: %s\n使用する git push のガード: %s\n' "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" >&2
 	[[ -f $agent_home/bin/gh && -x $agent_home/bin/gh && -f $agent_home/git-hooks/pre-push && -x $agent_home/git-hooks/pre-push ]] || die '既存のガードを利用できません。表示したファイルの実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。'
 	if uses_runtime codex; then
 		host_codex_config
 		ui_phase_active || printf '使用する Codex の設定: %s\n' "$agent_home/codex/config.toml" >&2
 		[[ -r $agent_home/codex/config.toml ]] || die 'Codex の設定を利用できません。表示したファイルの読み取り権限を管理者に確認してもらい、流し直してください。既存の設定は上書きしません。'
-		# 保つ人の設定は書く前に読んだ。ここは、ひな形から書いた設定を確認する。
 		if ! host_codex_login_shell_off "$agent_home/codex/config.toml"; then
 			die 'Codex の設定で allow_login_shell = false を確認できません。表示した設定が正しい TOML で、トップレベルの値が真偽値の false か管理者に確認してもらってください。既存の設定は上書きしません。'
 		fi
@@ -737,7 +677,6 @@ prepare_host() {
 	fi
 	for file in "$root/common/monitor/"squad-*; do
 		watcher=${file##*/}
-		# 印のない既存の見張りは置き換えない。残した名前を、記録の incomplete の形に書く。
 		if [[ -e $agent_home/bin/$watcher ]] && ! grep -qx '# multica-squad-kit-managed' "$agent_home/bin/$watcher"; then
 			kept_watchers+=("$watcher")
 			host_kept_watchers+="${host_kept_watchers:+ }$watcher"
@@ -752,12 +691,10 @@ prepare_host() {
 	prepare_daemon
 }
 
-# プロジェクトを作るか見つけた直後、エージェント登録前に呼ぶ。
 prepare_project_host() {
 	[[ $# -ge 2 ]] || die 'prepare_project_host にはプロジェクト ID と、一つ以上の OWNER/REPO を渡してください。'
 	local id=$1 repo file content='' previous='' removed='' escaped escaped_bin needle='{{ALLOWED_REPOS_FILE}}' bin_needle='{{AGENT_BIN_DIR}}'
 	shift
-	# 全件を確認してから置き場を作る。ファイルは選択順で一行に一つとする。
 	for repo in "$@"; do
 		repo=$(printf '%s' "$repo" | LC_ALL=C tr '[:upper:]' '[:lower:]')
 		[[ $repo =~ ^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$ && ${repo#*/} != . && ${repo#*/} != .. ]] || die 'リポジトリは OWNER/REPO の形で渡してください。'
@@ -772,11 +709,7 @@ prepare_project_host() {
 			if [[ $'\n'$content$'\n' != *$'\n'"$repo"$'\n'* ]]; then removed+=${removed:+$'\n'}$repo; fi
 		done <<<"$previous"
 	fi
-	# 既存のガードも含め、全選択を確認してから実際の許可を書き替える。
-	# 確認用の起動ファイルは同じひな形から作り、専用の一時許可を指す。
 	host_check_guards "$content" || die 'ガードの確認に失敗しました。従来の許可とシェル起動ファイルを保って停止します。'
-	# プロジェクト登録から呼ぶ場合は、通信中の紐付け変更も最後に確認する。
-	# local のマークは prepare_project が付け、ホスト単体の準備では呼ばない。
 	if [[ ${project_host_recheck:-no} == yes ]]; then
 		project_repositories_recheck
 	fi
@@ -787,7 +720,6 @@ prepare_project_host() {
 			ui_notice drop "$repo" "許すリポジトリから外しました" || printf '許すリポジトリから外しました: %s\n' "$repo" >&2
 		done <<<"$removed"
 	fi
-	# 一重引用符のあるパスも、一重引用符を閉じてエスケープしてから再開する。
 	escaped=${allowed_repos_file//\'/\'\\\'\'}
 	escaped_bin=${agent_home//\'/\'\\\'\'}/bin
 	for file in .zshenv env.sh; do
@@ -798,8 +730,6 @@ prepare_project_host() {
 	done
 }
 
-# 役の gh の認証の分離を確認できないときに止める。変数の名前だけを出し、値は出さない。
-# 引数は、ガードの外にある本物の gh の置き場。
 host_check_isolation() {
 	local real_gh_dir=$1 name set_names='' human_gh empty entries status_output status
 	for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
@@ -812,19 +742,16 @@ host_check_isolation() {
 	[[ -d $empty ]] || die "空の gh の置き場がありません: ${empty}。セットアップを流し直してください。"
 	[[ -r $empty && -x $empty ]] && entries=$(cd "$empty" && find . -mindepth 1 -maxdepth 1 -print) || die "空の gh の置き場を読めませんでした: ${empty}。この置き場の読み取りと探索の権限を確認してから流し直してください。何も変更していません。"
 	[[ -z $entries ]] || die "空の gh の置き場にファイルがあります: ${empty}（$(printf '%s' "$entries" | tr '\n' ' ')）。中のファイルを消してから、セットアップを流し直してください。何も変更していません。"
-	# 役と同じ空の置き場で、本物の gh が未認証を返すかを見る。
 	status=0
 	status_output=$(env -u GH_HOST -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN GH_CONFIG_DIR="$empty" GH_PROMPT_DISABLED=1 "$real_gh_dir/gh" auth status 2>&1) || status=$?
 	if [[ $status == 0 ]]; then
 		die "空の gh の置き場でも、本物の gh（${real_gh_dir}/gh）が認証されています。gh auth status の表示から認証の置き場（環境変数、キーチェーン、設定ファイルなど）を探して外し、セットアップを流し直してください。何も変更していません。表示: $(printf '%s' "$status_output" | tr '\n' ' ')"
 	fi
-	# 未認証の終了は、終了コード 1 と「not logged」の表示で見分ける。実行できない・異常終了などは未認証と確認できないので止める。
 	if [[ $status != 1 ]] || ! grep -qi 'not logged' <<<"$status_output"; then
 		die "空の gh の置き場で、本物の gh が未認証かを確認できませんでした。確認した gh: ${real_gh_dir}/gh。gh auth status の終了コード: ${status}。gh の表示: $(printf '%s' "$status_output" | tr '\n' ' ')。上の gh の実行権限と導入を確認し、セットアップを流し直してください。何も変更していません。"
 	fi
 }
 
-# ガードの外の PATH にある本物の gh の置き場を返す。ガードの置き場（$agent_home/bin）はまだなくてもよい。
 host_real_gh_dir() {
 	local guard_dir dir candidate path_dirs
 	guard_dir=$(cd "$agent_home/bin" 2>/dev/null && pwd) || guard_dir=$agent_home/bin
@@ -845,14 +772,12 @@ host_check_guards() (
 	local real_gh_dir='' probe_path probe_multica check_output guard_check_done='guard-check: 最後まで通りました'
 	[[ -x $agent_home/bin/gh && -x $agent_home/git-hooks/pre-push ]] || die '使うガードに実行権限がありません。表示した gh と pre-push の置き場と権限を管理者に確認してもらってください。'
 	real_gh_dir=$(host_real_gh_dir) || exit 1
-	# 認証の分離は、prepare_host が書き換える前に確認する。ここだけを流すときは、ここで確認する。
 	[[ ${host_isolation_checked:-no} == yes ]] || host_check_isolation "$real_gh_dir"
 	probe_path="$real_gh_dir:$PATH"
 	mkdir -p "$root/tmp" || die 'ガードの確認の作業場所を作れませんでした。'
 	probe=$(mktemp -d "$root/tmp/guard-check.XXXXXX") || die 'ガードの確認の作業場所を作れませんでした。'
 	trap 'rm -rf -- "$probe"' EXIT
 	probe_multica="$probe/real-multica"
-	# デーモンの CLI のパスをまねる。確認では投稿ガードも、このファイルも実行しない。
 	ln -s /bin/sh "$probe_multica" || die '確認用の CLI のパスを作れませんでした。'
 	printf '%s\n' "$content" >"$probe/allowed" || die '確認用の許可ファイルを書けませんでした。'
 	: >"$probe/empty-allowed" || die '確認用の空の許可ファイルを書けませんでした。'
@@ -886,16 +811,11 @@ if [[ ${MULTICA_CLI_PATH-} != "$multica_guard" || ${SQUAD_KIT_MULTICA_CLI-} != "
  echo 'Claude の実行の順で MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。ひな形の env.sh を確認してください。' >&2
  exit 1
 fi
-# 子プロセスにも同じ値が渡ることを見る（export 忘れを見つけるため）。
 child=$(/bin/sh -c 'printf "%s\n%s\n%s" "$(command -v multica)" "${MULTICA_CLI_PATH-}" "${SQUAD_KIT_MULTICA_CLI-}"')
 if [[ $child != "$multica_guard"$'\n'"$multica_guard"$'\n'"$8" ]]; then
  echo 'Claude の実行の順で、子プロセスの multica と MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。ひな形の env.sh が export で替えているか確認してください。' >&2
  exit 1
 fi
-# 同じ選択先でも、空の許可なら両ガードが拒否しなければならない。
-# GitHub の422などの失敗や、ガード自体の実行失敗は「ガードで拒否した」と扱わない。
-# 拒否の頭は新しい頭だけを受け付ける。標準出力が空で、標準エラーに行があるのに新しい頭で
-# 始まる行がないときだけ、頭が違うガード（前のバージョンか、マークのないもの）として分ける。
 if [[ $mode == deny ]]; then
  blocked=yes
  if response=$(gh api --include --method POST "repos/$repo/git/refs" --raw-field ref=invalid 2>"$temporary/gh-deny-error"); then
@@ -930,9 +850,6 @@ if [[ $mode == deny ]]; then
  echo "$guard_check_done"
  exit 0
 fi
-# GitHub が必ず拒否する ref と、必須の sha を欠く要求で、書き込みの
-# ガードを通過して GitHub の入力検証まで届くことを確認する。何も作らない。
-# 正しい ref・sha に置き換えてはならない（manual.md の根拠を参照）。
 if response=$(gh api --include --method POST "repos/$repo/git/refs" --raw-field ref=invalid 2>"$temporary/gh-error"); then
  echo 'gh の確認が想定外に成功しました。ガードと gh の設定を管理者に確認してもらってください。' >&2
  exit 1
@@ -944,7 +861,6 @@ if [[ $code != 422 && $code != 409 ]] || ! awk '/^\{/ {body=1} body {print}' <<<
  echo '表示した gh がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか、gh auth status と GitHub の権限・接続先を確認してください。既存のガードを直す場合は、同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従って流し直してください。' >&2
  exit 1
 fi
-# リモートへの git push はせず、実際の hook に新規更新行を渡す。
 if ! printf 'refs/heads/template-permission-check 1111111111111111111111111111111111111111 refs/heads/template-permission-check 0000000000000000000000000000000000000000\n' | "$hook" origin "https://github.com/$repo.git"; then
  printf 'pre-push が選択先を拒否しました: %s\n' "$repo" >&2
  echo '表示した pre-push がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか確認してください。同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従ってから流し直してください。' >&2
@@ -953,9 +869,7 @@ fi
 echo "$guard_check_done"
 CHECK
 	while IFS= read -r repo; do
-		# 作る間の一覧には、確認しているリポジトリを添える（止まったときの ✖ にも付く）。
 		ui_phase_progress 0 0 "$repo"
-		# zsh では .zshenv と env.sh を別々の手順で確認する。
 		for shell in /bin/zsh /bin/bash; do
 			for mode in allow deny; do
 				if (cd "$probe/repository" && env -u SQUAD_KIT_MULTICA_CLI PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '
@@ -973,10 +887,8 @@ CHECK
 					*) die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
 					esac
 				fi
-				# 確認のコマンドは、0 で終わるだけでは通さない。最後の行まで出したときだけ通す。
 				check_output=$probe/check-output
 				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c '
-					# デーモンは元の CLI の保存先を渡さない。未設定から始め、子プロセスまで渡るかを見る。
 					export PATH="$6" MULTICA_CLI_PATH="$8"
 					unset SQUAD_KIT_MULTICA_CLI
 					. "$BASH_ENV" && . "$4/check.sh"
@@ -986,7 +898,6 @@ CHECK
 				[[ $(tail -n 1 "$check_output" 2>/dev/null) == "$guard_check_done" ]] || die "ガードの確認のコマンドが、最後の行を出さずに終わりました。確認を最後まで通っていないため、止めます: ${repo}（${shell}、${mode}）"
 			done
 		done
-		# 作る間の一覧が動いているときは、1 件ごとに出さず、手順の値にまとめる。
 		ui_phase_active || printf '許可の確認: %s（gh と pre-push、bash と zsh）: 成功\n' "$repo" >&2 || die 'ガードの確認の結果を表示できませんでした。'
 	done <<<"$1"
 )
@@ -1048,7 +959,6 @@ prepare_daemon() {
 	read_host_runtimes
 	if [[ -n $daemon_pid ]]; then
 		if host_runtimes_online && daemon_has_agent_env; then return; fi
-		# 止める直前に読み直す。取得不能やタスク数不明は安全とみなさない。
 		read_daemon_status
 		active=$(jq -er '[.active_task_count,.running_task_count,.resource_wait_task_count] | map(select(.!=null)) | select(length>0 and all(.[]; type=="number" and .>=0 and floor==.)) | max' <<<"$daemon_status") || die '実行中のタスク数が不明なため、デーモンを止めません。'
 		[[ $active == 0 ]] || die '起動し直す必要がありますが、実行中のタスクがあります。終わってから流し直してください。'
@@ -1056,7 +966,6 @@ prepare_daemon() {
 	elif [[ -n $claude_runtime_id || -n $codex_runtime_id ]]; then
 		die 'CLI 以外のデーモンが動いています。止めてから流し直してください。'
 	fi
-	# IDE 等の環境を引き継がず、ホストの共有設定で一つのデーモンを起動する。
 	env -i HOME="$HOME" USER="${USER:-}" SHELL=/bin/zsh PATH="$agent_home/bin:$PATH" CODEX_HOME="$agent_home/codex" MULTICA_SERVER_URL="$server_url" multica daemon start || die 'デーモンを起動できませんでした。'
 	for ((i=0; i<30; i++)); do
 		read_daemon_status

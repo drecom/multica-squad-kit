@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""人間が読む文書の書き方のうち、機械で判定できる決まりを検査する。
-
-引数がなければ、対象の文書のうち scripts/style-exempt.txt にないものをすべて検査する。
-ファイルを引数に渡すと、一覧にあっても検査する。
-終了コードは、違反がなければ 0、違反があれば 1、引数や一覧の誤りは 2 とする。
-"""
 from bisect import bisect_right
 import re
 import sys
@@ -13,8 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXEMPT = ROOT / 'scripts' / 'style-exempt.txt'
 ENTRANCE = ['README.md', 'manual.md', 'CONTRIBUTING.md', 'EXTENSIONS.md', 'skeleton/README.md']
-CODE = ''  # インラインコードの代わりに置く 1 字
-HIDDEN = '\ue001'  # 非表示の位置。末尾空白を調べてから取り除く
+CODE = ''
+HIDDEN = '\ue001'
 
 JA = 'ぁ-ゖァ-ヺー々㐀-䶿一-鿿'
 ALNUM = f'A-Za-z0-9{CODE}'
@@ -38,7 +32,6 @@ LABELS = {'こちら', 'ここ', 'リンク'}
 
 
 def mask_context(text):
-    """出現順に文脈を決め、コメントとコードスパンだけを隠す。フェンスは検査へ残す。"""
     lines = text.split('\n')
     starts, contents, depths = [], [], []
     offset = 0
@@ -109,7 +102,6 @@ def mask_context(text):
 
 
 def to_text(masked):
-    """インラインコードを置き換えた文字列から、表示される文字列とリンクの先・文字を取り出す。"""
     links = []
 
     def link(match):
@@ -143,12 +135,10 @@ def split_sentences(text):
 
 
 def length(sentence):
-    """文の字数。半角の空白と、文の終わりの「。」「？」「！」は数えない。"""
     return len(re.sub('[。？！]$', '', sentence.rstrip()).replace(' ', ''))
 
 
 def check_unit(kind, number, raw, report):
-    """段落・項目・表のセル・見出し・引用の 1 つを検査する。"""
     masked = raw
     text, links = to_text(masked)
     text = text.strip()
@@ -197,18 +187,17 @@ def check_unit(kind, number, raw, report):
 
 
 def check_file(path):
-    """違反を (行, 節, 決まり) の並びで返す。"""
     violations = []
 
     def report(number, section, rule):
         violations.append((number, section, rule))
 
     lines = mask_context(path.read_text(encoding='utf-8')).split('\n')
-    buffer = None  # [kind, 開始行, [行の文字列]]
-    fence = None  # (記号, 長さ, 言語, 引用の中か)
-    stack = []  # 箇条書きの字下げ
-    last_heading = None  # (行, 階層)
-    heading_open = False  # 見出しの直後で、まだ本文が来ていない
+    buffer = None
+    fence = None
+    stack = []
+    last_heading = None
+    heading_open = False
     h1_count = 0
     first_content = None
 
@@ -225,7 +214,7 @@ def check_file(path):
     for index, line in enumerate(lines):
         number = index + 1
         if fence and fence[3] and not QUOTE_RE.match(line):
-            fence = None  # 引用が終わると、中のコードブロックも終わる
+            fence = None
         if fence:
             content = QUOTE_RE.sub('', line) if fence[3] else line
             stripped = content.strip()
@@ -333,7 +322,6 @@ def targets():
 
 
 def read_exempt(candidates):
-    """対象外の一覧を読む。誤りは (行, 内容) の並びで返す。"""
     if not EXEMPT.is_file():
         return set(), []
     errors, paths, previous = [], [], None

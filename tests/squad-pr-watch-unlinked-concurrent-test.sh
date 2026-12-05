@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 別の作業ディレクトリの 2 実行が重なっても、定期確認を 1 規則にする。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -41,7 +40,6 @@ with (work / 'rules.lock').open('a') as lock:
         prototype = json.loads((work / 'wakeup-prototype.json').read_text())
         prototype['id'] = 'rule-z' if caller == 'first' else 'rule-a'
         prototype['instruction'] = instruction
-        # 日時と ID のどちらを優先したかを、両方のケースで確認する。
         prototype['created_at'] = ('2026-01-01T00:00:00Z' if caller == 'first' or
                                    os.environ['PR_WATCH_SAME_TIME'] == '1' else '2026-01-02T00:00:00Z')
         stored = json.loads((work / "race-rule-prototype.json").read_text())
@@ -69,10 +67,8 @@ with (work / 'rules.lock').open('a') as lock:
         raise AssertionError(args)
 if action == 'list':
     if first:
-        # 両方が同じ登録前の一覧を読む。
         barrier('listed')
     else:
-        # 両方の作成が終わった一覧を、両方が取得してから削除へ進む。
         barrier('created')
         with (work / 'rules.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -81,7 +77,6 @@ if action == 'list':
 elif args[:2] == ['issue', 'get'] and first_read:
     barrier('read')
 elif initializing:
-    # ci_watch_thread の初期化を A、B の順に行い、両方の書き込み後に作成させる。
     barrier('initialized')
 print(json.dumps(response))
 raise SystemExit(status)
@@ -125,7 +120,6 @@ for same in 0 1; do
 		printf '残った規則の返信先: %s\nmetadata の記録先: %s\n' "$parent" "$thread" >&2
 		exit 1
 	fi
-	# 残った規則の返信先だけを許可し、実際の確認から通知できることを確認する。
 	printf '%s' "$parent" >"$test_dir/allowed-parent"
 	jq '.status="in_review" | .status_category="in_progress"' "$test_dir/task.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/task.json"

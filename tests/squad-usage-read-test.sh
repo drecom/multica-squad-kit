@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-usage-read-test.sh で実行する。
-# CLI は偽物にして、実際のモデル・アカウント・Multica を呼ばない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -40,12 +38,10 @@ echo 'PASS reset: 分の有無・時間帯・今日と明日・年越し・不�
 [[ $(TZ=Asia/Tokyo usage_epoch_format "$now" '%m/%d %H:%M') == '10/27 09:00' ]]
 echo 'PASS time zone: ホストの UTC と Asia/Tokyo の表示は同じ秒数を表す'
 
-# PATH を閉じ、コマンド欠落のテストでも実物へ抜けないようにする。
 mkdir -p "$test_dir/bin"
 for cmd in python3 bash sed mktemp cat rm grep seq head dirname mkdir; do
 	ln -s "$(command -v "$cmd")" "$test_dir/bin/$cmd"
 done
-# jq は、Linux の引数の上限を超える呼び出しを拒む包みにする。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 cat >"$test_dir/bin/date" <<'MOCK'
 #!/bin/bash
@@ -111,7 +107,6 @@ fixtures() {
 }
 run_read() {
 	local status=0
-	# source の位置が作業ディレクトリに依存しないことも確認する。
 	(cd "$test_dir"; PATH="$test_dir/bin" USAGE_CHECK_STATE="$test_dir/state.json" /bin/bash "$script") \
 		>"$test_dir/out.json" 2>"$test_dir/err" || status=$?
 	if [[ "$status" != "$1" ]]; then
@@ -192,8 +187,6 @@ done
 echo 'PASS Codex error: 無応答・エラー応答・週の枠なしでも Claude は返す'
 
 fixtures
-# 応答は契約の欄だけに絞られるので、枠の数（200 件）と枠の名前の長さ（1,000 バイト）で 140,000 バイトを超える大きさにする。
-# 枠 1 件ごとに欄の検証が走るので、件数を増やすとテストが遅くなる。
 jq -c '.result.rateLimitsByLimitId += ([range(200) | {key: ("limit-\(.)-" + ("x" * 1000)), value: {
 	primary: {windowDurationMins: 300, usedPercent: 10, resetsAt: 1900000000},
 	secondary: {windowDurationMins: 10080, usedPercent: 20, resetsAt: 1900000000}}}] | from_entries)' \
@@ -242,7 +235,6 @@ run_read 1
 jq -e '.claude.error != null and .codex.error == "codex がエラー応答を返した"' "$test_dir/out.json" >/dev/null
 echo 'PASS unavailable: コマンド欠落と両側の失敗を JSON にする'
 
-# 診断の出所や形式にかかわらず、模擬秘密値を stdout/stderr に出さない。
 secret='mock-private-token-DO-NOT-PRINT'
 for failure in claude_exit claude_error claude_no_rows claude_reset claude_parse codex_error codex_parse; do
 	fixtures

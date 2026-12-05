@@ -1,4 +1,3 @@
-# ワークスペース共通のラベルとスキル。プロジェクトや割り当ては扱わない。
 prepare_workspace() (
 	local workspace_work
 	mkdir -p "$root/tmp" || die '作業用の置き場を作れませんでした。'
@@ -31,7 +30,6 @@ sync_workspace_labels() {
 	done < <(awk '!/^[[:space:]]*($|#)/' "$root/common/labels")
 }
 
-# 同梱する共通スキルの front matter は一行の name / description を使う。
 workspace_skill_field() {
 	awk -v key="$2" '
 		NR==1 && $0=="---" {inside=1; next}
@@ -40,7 +38,6 @@ workspace_skill_field() {
 	' "$1"
 }
 
-# 読めて形が合うときだけ成功する。失敗のときは、呼ぶ側が止め方を決める。
 workspace_read_skill() {
 	remote_skill=$(mc skill get "$1" --with-content --output json) || return 1
 	jq -e --arg id "$1" --arg name "$skill_name" '
@@ -73,7 +70,6 @@ workspace_actor() {
 	jq -e 'type=="array" and all(.[]; (.user_id|type=="string") and (.role|type=="string") and (.name|type=="string"))' >/dev/null <<<"$workspace_people" || die 'ワークスペースのメンバーの応答が不正です。'
 }
 
-# 本文と補助ファイルを読み、取り込みの欠落も検出する。
 workspace_local_files() {
 	skill_description=$(workspace_skill_field "$skill_dir/SKILL.md" description)
 	skill_files='[]'
@@ -95,7 +91,6 @@ workspace_can_update() {
 	return 1
 }
 
-# 手元のキットのファイルの sha256。skill get の content_hash と files[].content_hash と比べる。末尾の改行も含める。
 workspace_file_hash() { shasum -a 256 <"$1" | awk '{print $1}'; }
 
 workspace_local_description() {
@@ -113,7 +108,6 @@ workspace_kit_hashes() {
 	done < <(find "$skill_dir" -type f -print0)
 }
 
-# 本文と補助ファイルのハッシュが、手元のキットのファイルとすべて同じときだけ成功する（squad-preflight と同じ条件）。
 workspace_common_same() {
 	printf '%s\n%s\n' "$remote_skill" "$kit_file_hashes" | jq -se --arg body "$kit_body_hash" '
 		.[0] as $remote | .[1] as $files |
@@ -122,12 +116,10 @@ workspace_common_same() {
 	' >/dev/null
 }
 
-# 本文と補助ファイルのハッシュだけを、更新の前後で同じかを比べる値にする。
 workspace_remote_hashes() {
 	jq -c '{body:.content_hash, files:(.files|map({path,content_hash})|sort_by(.path))}' <<<"$remote_skill"
 }
 
-# 登録された取り込み元がこのスキルの原本のタグの URL のときだけ、そのバージョンを返す。
 workspace_remote_version() {
 	jq -r --arg name "$skill_name" '
 		.config.origin as $origin |
@@ -137,17 +129,11 @@ workspace_remote_version() {
 	' <<<"$remote_skill" 2>/dev/null || true
 }
 
-# 完了の表示に渡す結果を、workspace_result_file（呼ぶ側が決める）に 1 行ずつ足す。
-# 形: <結果>\t<スキル>\t<前のバージョン>\t<後のバージョン>\t<更新できる人の名前>。結果は updated / skipped / described / newer / unchanged。
-# 名前は skipped と described のときだけ入る。読む側は、空の欄を詰めないよう区切りを \037 に替えて読む（project_version_completion）。
 workspace_record() {
 	[[ -n ${workspace_result_file:-} ]] || return 0
 	printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$skill_name" "${2-}" "${3-}" "${4-}" >>"$workspace_result_file" || die '共通スキルの結果を記録できません。'
 }
 
-# 取り直しの失敗か、そのあとの中身の比べの失敗で止める。
-# 取り込み元を戻すのは、自分の書いた取り込み元（type と URL）が残っていて、中身のハッシュが更新の前と同じで、中身が手元のキットと同じでないときだけ。
-# 戻すときは、確認に読んだ設定の取り込み元だけを更新の前の値にし、ほかの項目は読んだ値のまま残す。
 workspace_update_failed() {
 	local reason=$1 prev_origin=$2 prev_hashes=$3 url=$4 restore note='取り込み元を戻していません。'
 	if remote_skill=$(mc skill get "$id" --with-content --output json 2>/dev/null) && jq -e --arg id "$id" '.id==$id and (.files|type=="array")' >/dev/null 2>&1 <<<"$remote_skill"; then
@@ -163,8 +149,6 @@ workspace_update_failed() {
 	die "$reason $note"
 }
 
-# 読んだ取り込み元と中身から、更新せずに次へ進むかを決める。進むときは結果を記録して成功し、更新するときは失敗する。
-# 取り込み元がキットより新しければ newer、取り込み元も中身も説明もキットと同じなら unchanged。remote_version を読んだ値にする。
 workspace_update_decision() {
 	remote_version=$(workspace_remote_version)
 	if [[ -n $remote_version ]] && version_valid "$remote_version" && version_valid "$target_version" && version_newer "$remote_version" "$target_version"; then
@@ -203,7 +187,6 @@ sync_common_skills() {
 			read_workspace_skill "$id"
 			workspace_update_decision && continue
 			if ! workspace_can_update; then
-				# 取り込み元も中身も同じで、説明欄だけが違うときは、役は止まらないので別の結果にする。
 				if workspace_common_same && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
 					workspace_record described "$remote_version" "$target_version" "$workspace_creator_name"
 				else
@@ -211,7 +194,6 @@ sync_common_skills() {
 				fi
 				continue
 			fi
-			# 更新できる人かを確認する間に、別のセットアップが更新を済ませることがある。更新の直前に読み直して、同じ判定をもう一度かける。
 			read_workspace_skill "$id"
 			workspace_update_decision && continue
 			prev_origin=$(jq -c '.config.origin' <<<"$remote_skill")
@@ -229,7 +211,6 @@ sync_common_skills() {
 	done
 }
 
-# 拡張のスキルは手元のファイルで更新する。取り込み直さず ID を保つ。
 sync_local_project_skill() {
 	local skill_dir=$1 skill_name=$2 id=$3 skill_description skill_files remote_skill file path file_id
 	local workspace_actor_id='' workspace_people='[]'

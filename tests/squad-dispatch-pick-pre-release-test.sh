@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 読み取りが遅い場合と時間切れの場合のプロセスの扱いを確認する。
 set -euo pipefail
 source "$(dirname "$0")/dispatch-pick-fixture.sh"
 

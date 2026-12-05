@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 数えない行のある候補があり、決める記録が読み直しで見えないとき、待ちが期限（60 秒から取り置き 10 秒を引いた時刻）を超えないことを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
 printf '/note\nqa result\n' >"$test_dir/result.md"

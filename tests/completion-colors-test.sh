@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/completion-colors-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 esc=$'\033'
@@ -37,7 +36,6 @@ run_pty() { env -i PATH="$PATH" HOME="$test_dir" "$@" bash "$root/tests/draw-ter
 paint() { printf '\033[%sm%s\033[0m' "$1" "$2"; }
 success=38\;5\;28 warning=1\;38\;5\;166 error=1\;38\;5\;196 done=1\;38\;5\;30 grey=38\;5\;244 active=38\;5\;32 strong=1
 
-# 端末の標準出力では、マーク・見出し・案内の記号・コマンドに種類の色が付き、本文は既定の色のまま。
 run_pty TERM=xterm-256color
 grep -qxF "$(paint $done '✔ デモ')  $(paint $grey 'ワークスペース  +1 エージェント  +1 スクワッド  +2 オートパイロット')" "$test_dir/screen"
 grep -qxF "  $(paint $success ✔) ラベル 開発" "$test_dir/screen"
@@ -59,7 +57,6 @@ grep -qxF "      $(paint $strong 'CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claud
 grep -qxF "      $(paint $strong 'CODEX_HOME=/tmp/agent-home/codex codex login')" "$test_dir/screen"
 echo 'PASS completion color: 端末ではマーク・見出し・案内の記号・コマンドに種類の色が付き、補足と理由と保持の行は灰、本文は既定の色のまま'
 
-# 色を付けない条件では、制御文字を出さず、文字は同じ。
 cp "$test_dir/screen" "$test_dir/screen-color"
 sed "s/$esc\[[0-9;]*m//g" "$test_dir/screen-color" >"$test_dir/screen-stripped"
 for env_args in 'TERM=xterm-256color NO_COLOR=1' 'TERM=dumb' 'TERM='; do
@@ -74,7 +71,6 @@ cmp -s "$test_dir/out" "$test_dir/screen-stripped"
 grep -qxF '  example/three  ✔ トリガー  · 登録  ✖ 配信 500  理由です。' "$test_dir/out"
 echo 'PASS completion color: ファイル・NO_COLOR・dumb・TERM 空では制御文字がなく、色を除いた文字と同じ'
 
-# 画面の形: 見出し、字下げ、塊の区切り、案内。古い表示（件数の文、見出しの行、結果の語、「記録なし」）は出さない。
 cat >"$test_dir/expected" <<'EXPECTED'
 
 ✔ デモ  ワークスペース  +1 エージェント  +1 スクワッド  +2 オートパイロット
@@ -110,7 +106,6 @@ cmp -s "$test_dir/out" "$test_dir/expected" || { diff "$test_dir/expected" "$tes
 ! grep -rqF 'ui_result' "$root/lib" "$root/setup.sh" "$root/scripts"
 echo 'PASS completion screen: 全項目をマークで並べ、塊を空行で区切り、古い表示と「記録なし」を出さない'
 
-# 行のない塊は、前の空行ごと出さない。残っている前回の Webhook のトリガーは、警告のマークの行で出す。
 cat >"$test_dir/driver-empty" <<'DRIVER'
 set -euo pipefail
 root=$1

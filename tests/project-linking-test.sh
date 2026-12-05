@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/project-linking-test.sh で実行する。
-# 他プロジェクトのタスクの紐付け
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
 make_extension
 
-# 他プロジェクトの GitHub の issue の紐付けを許し、コード作業の対象は増やさない。
 reset_db
 export TEST_REPOSITORIES='[{"url":"https://github.com/example/project","repository":"example/project"}]'
 export TEST_REGISTERED_REPOSITORIES='[{"url":"https://github.com/example/project"},{"url":"git@github.com:EXAMPLE/LINKED.git"}]'
@@ -33,7 +30,6 @@ if SQUAD_KIT_ALLOWED_REPOS="$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a" "$TE
 cmp "$test_dir/other-before" "$TEST_DB/projects/other.json"
 echo 'PASS linking: 別プロジェクトの既存の GitHub の issue のコメントと Assignees を許し、登録・指示のコード作業先・検証の節を増やさず、再実行で設定を保つ'
 
-# 既存許可を変更する直前にも登録を読み直す。失敗したら前の許可を残す。
 rm "$TEST_DB/repo-read"
 TEST_REPO_REMOVED=yes deny
 cmp "$test_dir/allowed" "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"

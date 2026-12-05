@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# 原本のルートで bash tests/run-stops-test.sh を実行する。
-# 役の実行の止まった理由を残すフックを確認する。
-# StopFailure のスクリプト（common/guard/stop-failure）が、入力の 13 の値と知らない値を表の理由で記録し、
-# モデルの出力を写さず、記録できないときは何もせずに 0 で終わることを確認する。
-# SessionStart と SessionEnd のスクリプト（common/guard/session-start・session-end）が、始めの長さを残し、
-# 手数の上限で終わった実行だけを max_turns で記録することを確認する。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,7 +18,6 @@ fail() {
 	printf '  終了コード: %s\n  標準出力: %s\n  標準エラー: %s\n' "$hook_rc" "$(cat "$test_dir/out")" "$(cat "$test_dir/err")" >&2
 	exit 1
 }
-# StopFailure のスクリプトを流す。引数: 入力の JSON。task_id と agent_id が空でなければ環境変数で渡す。
 task_id=task-1
 agent_id=agent-1
 run_hook() {
@@ -32,10 +25,9 @@ run_hook() {
 	env -i PATH="$PATH" HOME="$home" ${task_id:+MULTICA_TASK_ID="$task_id"} ${agent_id:+MULTICA_AGENT_ID="$agent_id"} \
 		SQUAD_KIT_STATE_DIR="$state" "$hook" <<<"$1" >"$test_dir/out" 2>"$test_dir/err" || hook_rc=$?
 }
-expect_silent_pass() { # ラベル
+expect_silent_pass() {
 	if [[ $hook_rc -ne 0 || -s $test_dir/out || -s $test_dir/err ]]; then fail "何も出さずに 0 で終わるはず（$1）"; fi
 }
-# 記録はフックが選んだ月のファイルから読む。
 record_paths() {
 	local path
 	for path in "$state"/run-stops/*.jsonl; do
@@ -57,7 +49,6 @@ expect_record_permissions() {
 	done < <(record_paths)
 }
 
-# 前もって置く見本は、実行中に UTC の月が替わってもフックが見つけられる形にする。
 read -r current_month next_month < <(python3 - <<'PYMONTH'
 from datetime import datetime, timezone
 
@@ -76,19 +67,17 @@ expect_empty_month_files() {
 		[[ ! -s $path ]] || fail "$1"
 	done < <(fixture_month_paths)
 }
-input() { # error の値（空なら欄なし） session_id
+input() {
 	jq -cn --arg e "$1" --arg s "$2" '{hook_event_name: "StopFailure", session_id: $s, error: $e,
 		last_assistant_message: "SECRET-MODEL-OUTPUT /work/private/repo"} | if $e == "" then del(.error) else . end'
 }
-perm() { # ファイル 権限（stat の形式の差を吸収する）
+perm() {
 	local mode
 	mode=$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")
 	printf '%s' "$mode"
 }
 
-uuid=$(printf '%08x-%04x-%04x-%04x-%012x' 1 2 3 4 5) # 混入の検査に UUID の形を直書きしない
-
-# --- 1. 13 の値は、そのまま理由になる ---
+uuid=$(printf '%08x-%04x-%04x-%04x-%012x' 1 2 3 4 5)
 
 known=(authentication_failed oauth_org_not_allowed account_on_hold verification_required cloud_credential_error
 	rate_limit billing_error overloaded server_error invalid_request model_not_found max_output_tokens unknown)
@@ -107,8 +96,6 @@ for value in "${known[@]}"; do
 done
 echo 'PASS StopFailure: 13 の値が、理由とその他の欄の表のとおりに記録される'
 
-# --- 2. 知らない値と欄のない入力は unknown になる ---
-
 for bad in made_up_reason RATE_LIMIT 'rate_limit ' ../etc; do
 	rm -rf -- "$state"
 	run_hook "$(input "$bad" "$uuid")"
@@ -125,8 +112,6 @@ expect_silent_pass 'error が文字列でない'
 if ! record_lines | jq -e '.reason == "unknown"' >/dev/null; then fail 'error が文字列でなければ unknown のはず'; fi
 echo 'PASS StopFailure: 知らない値・欄のない入力・文字列でない値は unknown で記録される'
 
-# --- 3. モデルの出力と入力の余分な欄は写さない ---
-
 rm -rf -- "$state"
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass 'モデルの出力'
@@ -137,8 +122,6 @@ expect_silent_pass 'session_id が文字列でない'
 if ! record_lines | jq -e '.session == ""' >/dev/null; then fail '文字列でない session_id は空にするはず'; fi
 echo 'PASS StopFailure: last_assistant_message を写さず、文字列でない session_id は空で記録する'
 
-# --- 4. 置き場と記録の権限、追記 ---
-
 rm -rf -- "$state"
 run_hook "$(input rate_limit "$uuid")"
 run_hook "$(input overloaded "$uuid")"
@@ -148,8 +131,6 @@ if [[ $(record_lines | wc -l | tr -d ' ') -ne 2 ]] || [[ $(record_lines | jq -r 
 fi
 expect_record_permissions
 echo 'PASS StopFailure: 記録は順に足され、置き場は 700、ファイルは 600 になる'
-
-# --- 5. 記録しない場合は、何も出さずに 0 で終わる ---
 
 rm -rf -- "$state"
 task_id=
@@ -175,12 +156,10 @@ run_hook "$(input rate_limit "$uuid" | jq -c '.hook_event_name = "Stop"')"
 expect_silent_pass '別のフックの入力'
 if [[ -e $state ]]; then fail '記録しない入力では、何も作らないはず'; fi
 
-# 置き場が通常のファイルで、作れない
 rm -rf -- "$state"
 : >"$state"
 run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass '置き場を作れない'
-# 記録のファイルの場所がシンボリックリンクなら、たどらない
 rm -rf -- "$state"
 mkdir -p "$state/run-stops"
 : >"$test_dir/elsewhere"
@@ -192,30 +171,27 @@ expect_silent_pass '記録のファイルがシンボリックリンク'
 if [[ -s $test_dir/elsewhere ]]; then fail 'シンボリックリンクの先に書いた'; fi
 echo 'PASS StopFailure: タスクなし・壊れた入力・別のフック・書けない置き場では、何も出さずに 0 で終わる'
 
-# --- SessionStart と SessionEnd ---
-
 config="$test_dir/config"
 proj="$config/projects/-work-repo"
 sid=$(printf '%08x-%04x-%04x-%04x-%012x' 6 7 8 9 10)
 other_sid=$(printf '%08x-%04x-%04x-%04x-%012x' 11 12 13 14 15)
 transcript="$proj/$sid.jsonl"
 
-# SessionStart か SessionEnd のスクリプトを流す。引数: スクリプト 入力の JSON
 run_session() {
 	hook_rc=0
 	env -i PATH="$PATH" HOME="$home" ${task_id:+MULTICA_TASK_ID="$task_id"} ${agent_id:+MULTICA_AGENT_ID="$agent_id"} \
 		CLAUDE_CONFIG_DIR="$config" SQUAD_KIT_STATE_DIR="$state" "$1" <<<"$2" >"$test_dir/out" 2>"$test_dir/err" || hook_rc=$?
 }
-start_input() { # session_id transcript_path [source]
+start_input() {
 	jq -cn --arg s "$1" --arg p "$2" --arg source "${3:-startup}" \
 		'{hook_event_name: "SessionStart", session_id: $s, transcript_path: $p, source: $source}'
 }
-end_input() { # session_id transcript_path
+end_input() {
 	jq -cn --arg s "$1" --arg p "$2" '{hook_event_name: "SessionEnd", session_id: $s, transcript_path: $p, reason: "other"}'
 }
 stamp() { jq -nr --argjson ago "$1" 'now - $ago | strftime("%Y-%m-%dT%H:%M:%S.000Z")'; }
 line_user() { jq -cn --arg s "$1" --arg t "$(stamp 5)" '{type: "user", uuid: "line-user", sessionId: $s, timestamp: $t}'; }
-line_max() { # session_id 何秒前か [添付の型]
+line_max() {
 	jq -cn --arg s "$1" --arg t "$(stamp "$2")" --arg a "${3:-max_turns_reached}" \
 		'{type: "attachment", attachment: {type: $a, maxTurns: 1, turnCount: 1}, uuid: "line-max", sessionId: $s, timestamp: $t}'
 }
@@ -225,16 +201,16 @@ fresh() {
 	rm -rf -- "${state:?}" "${config:?}"
 	mkdir -p "$proj"
 }
-set_start() { # session_id 長さ [タスク]
+set_start() {
 	mkdir -p -m 700 "$state" "$state/run-stops" "$state/run-stops/start"
 	(umask 077 && printf '%s %s\n' "${3-task-1}" "$2" >"$(start_file "$1")")
 }
 file_size() { wc -c <"$1" | tr -d ' '; }
-expect_no_record() { # ラベル
+expect_no_record() {
 	expect_silent_pass "$1"
 	if [[ -n $(record_paths) ]]; then fail "$1: 記録しないはず: $(record_lines)"; fi
 }
-expect_record() { # ラベル
+expect_record() {
 	expect_silent_pass "$1"
 	if [[ $(record_lines | wc -l | tr -d ' ') -ne 1 ]]; then fail "$1: 記録が 1 行のはず"; fi
 	if ! record_lines | jq -e --arg s "$sid" '
@@ -244,8 +220,6 @@ expect_record() { # ラベル
 		fail "$1: 記録の欄が表のとおりではない: $(record_lines)"
 	fi
 }
-
-# --- 6. SessionStart は、記録の長さを残す ---
 
 fresh
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
@@ -261,8 +235,6 @@ if [[ $(cat "$(start_file "$sid")") != "task-1 $(file_size "$transcript")" ]]; t
 if [[ -n $(record_paths) ]]; then fail 'SessionStart は理由の記録に書かないはず'; fi
 echo 'PASS SessionStart: 始めの長さをバイトの数で書き（ファイルがなければ 0）、置き場は 700、ファイルは 600 になる'
 
-# 圧縮で渡す文は、common/guard/session-start の COMPACT_CONTEXT を正本にし、作業を続けさせる。スキルの呼び直しも、
-# 報告の催促も、返し先と報告の型の指示もしない。
 fresh
 set_start "$sid" 7
 printf '圧縮後の記録\n' >"$transcript"
@@ -303,8 +275,6 @@ expect_silent_pass 'MULTICA_TASK_ID がない compact'
 task_id=task-1
 echo 'PASS SessionStart: compact のときだけ、作業を続けさせる文（スキルの呼び直しも報告の催促もしない）を出し、始めの長さを書き換えない'
 
-# --- 7. SessionStart は、信頼できない入力では何も書かない ---
-
 fresh
 mkdir -p "$test_dir/outside"
 : >"$test_dir/outside/$sid.jsonl"
@@ -343,8 +313,6 @@ run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 expect_silent_pass '置き場を作れない'
 echo 'PASS SessionStart: UUID の形でない・置き場の外・名前の違い・シンボリックリンク・通常でないファイル・タスクなし・書けない置き場では、何も出さず何も書かずに 0 で終わる'
 
-# --- 8. SessionStart は、7 日より古い始めの長さのファイルだけを消す ---
-
 fresh
 old_sid=$(printf '%08x-%04x-%04x-%04x-%012x' 21 22 23 24 25)
 recent_sid=$(printf '%08x-%04x-%04x-%04x-%012x' 31 32 33 34 35)
@@ -371,9 +339,6 @@ if [[ ! -e $(start_file not-a-uuid) ]]; then fail 'UUID の形でない名前は
 if [[ ! -L $(start_file "$link_sid") || ! -e $test_dir/link-target ]]; then fail 'シンボリックリンクは、消さず、たどらないはず'; fi
 echo 'PASS SessionStart: 7 日より古い始めの長さのファイルだけを消す'
 
-# --- 9. SessionEnd は、今回の実行で足された上限の添付だけを max_turns で記録する ---
-
-# 始めから動いた実行の後ろに、上限の添付と、uuid のない行が続く
 fresh
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 { line_user "$sid"; line_max "$sid" 5; line_admin "$sid"; } >"$transcript"
@@ -382,7 +347,6 @@ expect_record '上限で終わった実行'
 if [[ -e $(start_file "$sid") ]]; then fail 'SessionEnd は始めの長さのファイルを消すはず'; fi
 expect_record_permissions
 
-# 上限の添付が、始めの長さの位置から始まる
 fresh
 line_user "$sid" >"$transcript"
 user_size=$(file_size "$transcript")
@@ -390,7 +354,6 @@ line_max "$sid" 5 >>"$transcript"
 set_start "$sid" "$user_size"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '添付が始めの長さの位置から始まる'
-# 1 バイト後ろから始まる長さなら、その行は前の実行のもの
 fresh
 line_user "$sid" >"$transcript"
 line_max "$sid" 5 >>"$transcript"
@@ -398,14 +361,12 @@ set_start "$sid" "$((user_size + 1))"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '添付が始めの長さより前に始まる'
 
-# 上限の添付のあとに user の行がある（再開して最後まで動いた）
 fresh
 line_max "$sid" 5 >"$transcript"
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 line_user "$sid" >>"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '上限の添付のあとに user の行がある'
-# 再開してすぐ終わり、新しい uuid の行がない
 fresh
 { line_user "$sid"; line_max "$sid" 5; line_admin "$sid"; } >"$transcript"
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
@@ -413,7 +374,6 @@ line_admin "$sid" >>"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '再開して新しい uuid の行がない'
 if [[ -e $(start_file "$sid") ]]; then fail '記録しなくても、始めの長さのファイルは消すはず'; fi
-# 別のセッションの添付、古い時刻、別の型の添付、添付でない行、欄のない行
 for case in "別のセッションの添付|$(line_max "$other_sid" 5)" \
 	"30 分前の添付|$(line_max "$sid" 1800)" \
 	"型が違う添付|$(line_max "$sid" 5 environment)" \
@@ -427,7 +387,6 @@ for case in "別のセッションの添付|$(line_max "$other_sid" 5)" \
 	run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 	expect_no_record "$label"
 done
-# 始めの長さがない、数として読めない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
@@ -442,8 +401,6 @@ for bad in abc -1 '' '1 2' 12345678901234567; do
 done
 echo 'PASS SessionEnd: 始めの長さ以降の最後の uuid の行が、今のセッションの上限の添付のときだけ max_turns を記録する'
 
-# --- 10. SessionEnd は、末尾の 64 KiB の窓でも行の位置を正しく読む ---
-
 fresh
 filler=$(line_user "$sid")
 for ((i = 0; i < 1500; i++)); do printf '%s\n' "$filler"; done >"$transcript"
@@ -452,28 +409,23 @@ set_start "$sid" "$(file_size "$transcript")"
 line_max "$sid" 5 >>"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '64 KiB より大きい記録の末尾の添付'
-# 添付のあとに、窓より長い uuid のある行が続くとき（最後の uuid の行は添付でなく、窓にも収まらない）
 fresh
 set_start "$sid" 0
 { line_max "$sid" 5; jq -cn --arg pad "$(head -c 80000 /dev/zero | tr '\0' x)" '{type: "user", uuid: "line-long", pad: $pad}'; } >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '添付のあとに長い uuid の行がある'
-# 1 行が窓より長いとき、完全な行がなく記録しない
 fresh
 set_start "$sid" 0
 jq -cn --arg s "$sid" --arg t "$(stamp 5)" --arg pad "$(head -c 80000 /dev/zero | tr '\0' x)" \
 	'{type: "attachment", attachment: {type: "max_turns_reached"}, uuid: "line-max", sessionId: $s, timestamp: $t, pad: $pad}' >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '1 行が窓より長い'
-# 終わりの改行がない書きかけの行
 fresh
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 { line_user "$sid"; line_max "$sid" 5; printf '{"type":"last-pro'; } >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '終わりが書きかけの行'
 echo 'PASS SessionEnd: 64 KiB より大きい記録でも末尾から読み、窓に収まらない行は記録しない'
-
-# --- 11. SessionEnd は、置き場の外・名前の違い・シンボリックリンクの記録を読まず、記録しない場合は何も出さずに 0 で終わる ---
 
 fresh
 mkdir -p "$test_dir/outside"
@@ -516,17 +468,14 @@ run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record 'MULTICA_TASK_ID がない'
 task_id=task-1
 if [[ ! -e $(start_file "$sid") ]]; then fail 'MULTICA_TASK_ID がなければ、何も消さないはず'; fi
-# 同じ記録と始めの長さで、正しい入力なら記録する（上の入力が原因で記録しなかったことを確認する）
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '正しい入力'
-# 理由の記録の置き場に書けない
 rm -rf -- "${state:?}"
 set_start "$sid" 0
 chmod 500 "$state/run-stops"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 chmod 700 "$state/run-stops"
 expect_silent_pass '理由の記録の置き場に書けない'
-# 理由の記録のファイルの場所がシンボリックリンクなら、たどらない
 rm -rf -- "${state:?}"
 set_start "$sid" 0
 : >"$test_dir/elsewhere"
@@ -538,9 +487,6 @@ expect_silent_pass '理由の記録のファイルがシンボリックリンク
 if [[ -s $test_dir/elsewhere ]]; then fail 'シンボリックリンクの先に書いた'; fi
 echo 'PASS SessionEnd: 置き場の外・名前の違い・シンボリックリンク・壊れた入力・書けない置き場では、何も出さずに 0 で終わる'
 
-# --- 11b. 置き場と記録の種類・持ち主・権限、タスクの違い、窓の始めが行の始まりのとき ---
-
-# SessionEnd: 始めの長さのファイルのタスクが違えば、使わず、記録しない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 set_start "$sid" 0 task-other
@@ -549,7 +495,6 @@ expect_no_record '始めの長さのファイルのタスクが違う'
 set_start "$sid" 0
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '同じ記録で、タスクが合えば記録する'
-# SessionEnd: 始めの長さの置き場かファイルの権限が 700・600 より広いなら、使わない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 set_start "$sid" 0
@@ -560,7 +505,6 @@ chmod 700 "$state/run-stops/start"
 chmod 644 "$(start_file "$sid")"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '始めの長さのファイルの権限が広い'
-# SessionEnd: 始めの長さの置き場やファイルがシンボリックリンクなら、たどらない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 mkdir -p -m 700 "$test_dir/real-start" "$state/run-stops"
@@ -574,7 +518,6 @@ ln -s "$test_dir/real-start/$sid" "$(start_file "$sid")"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_no_record '始めの長さのファイルがシンボリックリンク'
 rm -rf -- "$test_dir/real-start"
-# SessionEnd: 理由の記録の置き場がシンボリックリンクなら、たどらない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 mkdir -p "$test_dir/elsewhere-dir" "$state"
@@ -584,7 +527,6 @@ run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_silent_pass '理由の記録の置き場がシンボリックリンク'
 if [[ -n $(ls -A "$test_dir/elsewhere-dir") ]]; then fail 'シンボリックリンクの先に書いた'; fi
 rm -rf -- "$test_dir/elsewhere-dir"
-# SessionEnd: 理由の記録の置き場やファイルの権限が広いなら、足さない
 fresh
 { line_user "$sid"; line_max "$sid" 5; } >"$transcript"
 set_start "$sid" 0
@@ -600,7 +542,6 @@ set_start "$sid" 0
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_silent_pass '理由の記録のファイルの権限が広い'
 expect_empty_month_files '権限が広い記録のファイルには足さないはず'
-# StopFailure: 置き場とファイルの権限が広いなら足さない。置き場がシンボリックリンクならたどらない
 rm -rf -- "${state:?}"
 mkdir -p "$state/run-stops"
 chmod 700 "$state"
@@ -623,7 +564,6 @@ run_hook "$(input rate_limit "$uuid")"
 expect_silent_pass 'StopFailure: 置き場がシンボリックリンク'
 if [[ -n $(ls -A "$test_dir/elsewhere-dir") ]]; then fail 'StopFailure: シンボリックリンクの先に書いた'; fi
 rm -rf -- "$test_dir/elsewhere-dir"
-# SessionStart: 始めの長さのファイルの場所がシンボリックリンクなら、たどらず残す
 fresh
 mkdir -p -m 700 "$state" "$state/run-stops" "$state/run-stops/start"
 printf 'keep\n' >"$test_dir/link-target"
@@ -633,7 +573,6 @@ expect_silent_pass 'SessionStart: ファイルの場所がシンボリックリ�
 if [[ $(cat "$test_dir/link-target") != keep ]]; then fail 'シンボリックリンクの先を書き換えた'; fi
 if [[ ! -L $(start_file "$sid") ]]; then fail 'シンボリックリンクは残すはず'; fi
 if [[ -n $(find "$state/run-stops/start" -name '.tmp-*') ]]; then fail '一時ファイルが残った'; fi
-# SessionStart: 置き場がシンボリックリンク、権限が広いなら、書かない
 fresh
 mkdir -p -m 700 "$state" "$state/run-stops" "$test_dir/elsewhere-dir"
 ln -s "$test_dir/elsewhere-dir" "$state/run-stops/start"
@@ -646,7 +585,6 @@ mkdir -m 755 "$state/run-stops/start"
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 expect_silent_pass 'SessionStart: 置き場の権限が広い'
 if [[ -e $(start_file "$sid") ]]; then fail 'SessionStart: 権限が広い置き場には書かないはず'; fi
-# 窓の始めがちょうど行の始まりのとき、その行を捨てない
 fresh
 filler=$(line_user "$sid")
 for ((i = 0; i < 1500; i++)); do printf '%s\n' "$filler"; done >"$transcript"
@@ -659,8 +597,6 @@ run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '窓の始めが行の始まり'
 echo 'PASS 置き場と記録の種類・持ち主・権限、タスクの違い、窓の始めが行の始まりのとき'
 
-# --- 12. SessionStart から SessionEnd まで ---
-
 fresh
 line_user "$sid" >"$transcript"
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
@@ -670,7 +606,6 @@ expect_record '始めに記録があった実行'
 if [[ -e $(start_file "$sid") ]]; then fail '終わりで始めの長さのファイルを消すはず'; fi
 echo 'PASS SessionStart と SessionEnd: 始めに記録があった実行でも、足された上限の添付を記録する'
 
-# 3 つのフックが、実行の環境のファイルから読んだ ID で記録する。
 run_file_hook() {
 	hook_rc=0
 	env -i PATH="$PATH" HOME="$home" ${task_id:+MULTICA_TASK_ID="$task_id"} MULTICA_AGENT_ID="$agent_id" \
@@ -705,7 +640,6 @@ record_lines | jq -e --arg task "$task_env_id" '.task == $task and .reason == "r
 if grep -rqF "$task_env_token" "$state"; then fail 'StopFailure がファイルのトークンを記録した'; fi
 echo 'PASS 記録のフック: 実行の環境のファイルから読んだ ID で記録する'
 
-# ファイルや部品を読めないとき、環境変数に戻らず何も書かない。
 bad_hooks="$test_dir/guard-without-task-env"
 mkdir "$bad_hooks"
 cp "$start_hook" "$end_hook" "$hook" "$bad_hooks/"
@@ -753,7 +687,6 @@ expect_no_hook_record "$bad_hooks/session-start" "$bad_hooks/session-end" "$bad_
 task_env_file=
 echo 'PASS 記録のフック: 実行の外か ID を確認できないときは何も記録しない'
 
-# 状態の置き場そのものがリンクなら、3 つのフックともリンク先に触れない。
 fresh
 line_max "$sid" 5 >"$transcript"
 set_start "$sid" 0
@@ -773,7 +706,6 @@ expect_no_record 'StopFailure: 状態の置き場がシンボリックリンク'
 state=$state_path
 echo 'PASS 3 つのフックは、状態の置き場がシンボリックリンクならリンク先を変えない'
 
-# 月のファイルがハードリンクなら、両方の記録処理が追記しない。
 fresh
 line_max "$sid" 5 >"$transcript"
 set_start "$sid" 0
@@ -789,7 +721,6 @@ expect_silent_pass 'StopFailure: 月のファイルがハードリンク'
 [[ $(cat "$test_dir/hardlink-target") == keep ]] || fail 'StopFailure がハードリンクに追記した'
 echo 'PASS SessionEnd と StopFailure は、月のファイルがハードリンクなら追記しない'
 
-# フックを 10 個起動してから待つ。入出力のファイルは実行ごとに分ける。
 run_concurrent() {
 	local script=$1 phase=$2 i pid rc=0
 	local pids=()

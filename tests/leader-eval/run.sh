@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# リーダーの指示を、場面ごとに今のバージョンと新しいバージョンで流して比べる。実際のモデルを呼ぶので、手で流す。
-# tests/run.sh と CI には入れない。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -9,7 +7,7 @@ here="$root/tests/leader-eval"
 source "$root/lib/render.sh"
 
 usage() {
-	cat <<'USAGE'
+	cat <<'USAGEDATA'
 使い方: bash tests/leader-eval/run.sh [オプション]
   --baseline REF   今のバージョンにする git の参照（既定: origin/main）
   --scenes IDS     流す場面の ID をコンマで区切る（既定: すべて）
@@ -73,7 +71,7 @@ usage() {
   今の指示も全回で通る場面は、summary.md の表の下に「今の指示でも通る場面」として挙げる。
   型が 追加 の場面は、人間が読む観点の節がなければ数で決め、節があれば人間が前後の実例を読んで決める。
   summary.md の表の列は、場面・型・今の指示・新しい指示・落ちた基準。runs.jsonl に 1 回ごとの結果を残す。
-USAGE
+USAGEDATA
 }
 
 baseline=origin/main
@@ -90,7 +88,6 @@ out=
 over_limit=
 scorer=
 same_scorer=
-# 1 回の評価で流す役の実行の上限。すべての役に当てる
 run_limit=18
 while (($#)); do
 	case $1 in
@@ -118,12 +115,10 @@ case $old_skills in base | new) ;; *) echo "--old-skills は base か new です
 case $eval_role in orchestrator | principal | code-reviewer | designer | implementer | planner) ;; *) echo "--role は orchestrator、principal、code-reviewer、designer、implementer、planner のどれかです" >&2; exit 2 ;; esac
 [[ -z $thinking || $thinking =~ ^[a-z]+$ ]] || { echo "--thinking は小文字の英字です（high、xhigh など）" >&2; exit 2; }
 if [[ $eval_role == principal ]]; then
-	# 最上位の役には今のバージョンがなく、リーダーの今の指示との共存の確認もない
 	[[ -z $only || $only == new ]] || { echo "--role principal は --only new だけです" >&2; exit 2; }
 	[[ $old_skills == base ]] || { echo "--role principal は --old-skills を使いません" >&2; exit 2; }
 	only=new
 fi
-# 指示の新旧で比べる役。比べる軸を指示の新旧の 1 つに絞り、claude だけで流す
 compare_role=
 case $eval_role in code-reviewer | designer | implementer | planner) compare_role=1 ;; esac
 if [[ -n $compare_role ]]; then
@@ -132,7 +127,6 @@ if [[ -n $compare_role ]]; then
 	[[ -z $thinking ]] || { echo "--role $eval_role は --thinking を使いません（指示の front matter の値で流します）" >&2; exit 2; }
 fi
 [[ -z $over_limit || $over_limit =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--over-limit には承認したコメントの ID を渡します" >&2; exit 2; }
-# 採点の系統は、流す役と別の系統が既定。同じ系統にするのは、人間が承認したコメントの ID を --same-scorer で渡したときだけ
 case $scorer in '' | claude | codex) ;; *) echo "--scorer は claude か codex です" >&2; exit 2 ;; esac
 [[ -z $same_scorer || $same_scorer =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--same-scorer には承認したコメントの ID を渡します" >&2; exit 2; }
 if [[ -z $scorer ]]; then
@@ -147,10 +141,7 @@ fi
 [[ $runs =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ && $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--runs、--jobs、--timeout は正の整数です" >&2; exit 2; }
 helper=("python3" "-I" "-B" "$here/leader_eval.py")
 
-# 入力の値の検査は、結果のディレクトリの作成や祖先の確認より前に行う。値が不正なときは、置き場所に関わらず、
-# どの環境でも同じ理由で止める。
-# 場面のディレクトリ。scenes になければ compat-scenes（今の指示との共存の確認）を使う。ID は 2 つの置き場で重ならない。
-scene_dir() { # $1=場面の ID
+scene_dir() {
 	if [[ $eval_role == principal ]]; then echo "$here/principal-scenes/$1"
 	elif [[ $eval_role == code-reviewer ]]; then echo "$here/reviewer-scenes/$1"
 	elif [[ $eval_role == designer ]]; then echo "$here/designer-scenes/$1"
@@ -158,7 +149,6 @@ scene_dir() { # $1=場面の ID
 	elif [[ $eval_role == planner ]]; then echo "$here/planner-scenes/$1"
 	elif [[ -d $here/scenes/$1 ]]; then echo "$here/scenes/$1"; else echo "$here/compat-scenes/$1"; fi
 }
-# 場面の一覧。ID の指定がなければ、scenes の下をすべて流す。--old-skills new のときは compat-scenes の下をすべて流す。
 scene_list=()
 if [[ -n $scene_ids ]]; then
 	IFS=, read -r -a scene_list <<<"$scene_ids"
@@ -188,17 +178,13 @@ for id in "${scene_list[@]}"; do
 	jq -e 'if has("repositories") then (.repositories | type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) else true end' "$sdir/cli.json" >/dev/null || {
 		echo "repositories は OWNER/REPO の文字列の配列で指定してください: $id" >&2; exit 1;
 	}
-	# 原本の写し元と、場面が必要とする検証コマンドの見本を流す前に確認する
 	kit_versions=old,new
 	[[ -z $only ]] || kit_versions=$only
 	"${helper[@]}" check-scene-files "$sdir/cli.json" "$root" "$baseline" "$kit_versions" || exit $?
 done
 
-# 役の実行の回数（場面の数 × --runs × 流す指示の数）。すべての役で、上限を超えるとき、何も流さずに止める。
-# 本物のモデルを呼ぶ前、結果のディレクトリを作る前に数える。上限を超えて流すのは、人間が承認したときだけ
 version_count=2
 [[ -z $only ]] || version_count=1
-# シェルの整数の桁あふれで上限をすり抜けないよう、計算と比較は Python の整数で行う。
 run_counts=$(python3 -I -B - "${#scene_list[@]}" "$runs" "$version_count" "$run_limit" <<'PY_COUNTS'
 import sys
 sys.set_int_max_str_digits(0)
@@ -214,26 +200,17 @@ if [[ $exceeds_limit == 1 && -z $over_limit ]]; then
 	exit 2
 fi
 
-# 結果の置き場所は、リポジトリの外の一時ディレクトリにする。リポジトリの根の AGENTS.md や、Multica の作業ディレクトリの
-# CLAUDE.md と .claude/skills を、評価のリーダーが祖先として読むと、評価の入力が置き場所で変わるため。
 if [[ -z $out ]]; then
 	out=$(mktemp -d "${TMPDIR:-/tmp}/leader-eval.XXXXXX")
 fi
 mkdir -p "$out"
-# エージェントが pwd で見るパスと、許可を照らすパスをそろえるため、シンボリックリンクを解く
 out=$(cd "$out" && pwd -P)
-# 評価で起動するコマンドは、ここで 1 回だけ絶対パスに解決し、同じ値を目印の確認と起動（run-all）の両方に使う。
-# 解決は、評価の実行と同じ除外をした PATH で行う（leader_eval.py の resolve_agents）。名前では引き直さない
-# プロセス置換を read で読むと、python3 が 3 行を出す前に終わったとき、何も出さずに止まる。いったん変数に受ける
 agent_info=$(python3 -I -B "$here/leader_eval.py" agent-paths "$runtime" "$scorer") || { echo "評価のコマンドの解決（agent-paths）が失敗しました" >&2; exit 1; }
 {
 	IFS= read -r agent_path
 	IFS= read -r scorer_path
 	IFS= read -r agent_kind
 } <<<"$agent_info" || { echo "評価のコマンドの解決（agent-paths）の出力が 3 行ではありません: $agent_info" >&2; exit 1; }
-# 祖先に指示やスキルがあれば、どの場面も流さずに終わる。テストのスタブの claude は祖先を読まないので、
-# 環境変数 LEADER_EVAL_SKIP_ANCESTOR_CHECK=1 で飛ばせる。ただし、解決した評価のコマンドと採点のコマンドの
-# 先頭に目印（LEADER_EVAL_STUB_AGENT）があるスタブのときだけ。呼び出し元から継承しても、本物の CLI では確認を外せない
 skip_ancestor_check=
 if [[ ${LEADER_EVAL_SKIP_ANCESTOR_CHECK:-} == 1 && $agent_kind == stub ]]; then
 	skip_ancestor_check=1
@@ -249,7 +226,6 @@ if [[ -z $skip_ancestor_check ]]; then
 	fi
 fi
 [[ -n $agent_path && -n $scorer_path ]] || { echo "評価のコマンド（${runtime} と採点の ${scorer}）が PATH にありません" >&2; exit 1; }
-# 採点のモデルと思考の深さ。codex は、作業ツリーの Codex の最上位の役の front matter の値にする
 if [[ $scorer == claude ]]; then
 	scorer_model=claude-opus-5-5
 	scorer_effort=high
@@ -261,8 +237,6 @@ fi
 mkdir -p "$out/scenes" "$out/scene-dirs"
 for id in "${scene_list[@]}"; do
 	if [[ $eval_role == principal ]]; then
-		# 最上位の役の場面は、流す系統の役（<runtime>-principal）を指す。場面の @PRINCIPAL_ID@・@PRINCIPAL_NAME@・
-		# @PRINCIPAL_MENTION@ を、values.json のその役の値に置き換えた写しを流す
 		rm -rf "$out/scene-dirs/$id"
 		mkdir -p "$out/scene-dirs/$id"
 		for file in scene.md cli.json; do
@@ -278,22 +252,14 @@ for id in "${scene_list[@]}"; do
 		continue
 	fi
 	"${helper[@]}" scene "$(scene_dir "$id")/scene.md" >"$out/scenes/$id.json"
-	# 流す側（run-all）は場面の置き場を 1 つしか受け取らないので、流す場面だけを 1 か所に並べる
 	ln -sfn "$(scene_dir "$id")" "$out/scene-dirs/$id"
 done
-# 既定ではすべての役が有効。CLI 見本で false の ci_monitor・planner・security_reviewer と、場面の「外す役」を外す。
-# repositories がある場面は、その一覧でも場面ごとの指示を描く。
-# どの構成も両方のランタイムを使う。
-# モデルと思考の深さだけは、評価するランタイムだけで展開した front matter から読む。
 enabled=" $template_roles "
 runtimes='["claude","codex"]'
 export runtimes
 
-# 指示を描き、作業ディレクトリに置く一式を作る。
-prepare() { # $1=old|new
+prepare() {
 	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" role values="$here/values.json" scene_cli=
-	# 流す役の指示のファイル名。リーダーの評価は orchestrator.md、コードレビュアーの評価は code-reviewer.md、
-	# 設計は designer.md、実装は claude-implementer.md、要件を決める役は planner.md
 	local agent_file=orchestrator.md
 	case $eval_role in
 	code-reviewer) agent_file=code-reviewer.md ;;
@@ -321,11 +287,9 @@ prepare() { # $1=old|new
 		source_file="$dest/${agent_file%.md}.template.md"
 		git -C "$root" show "$baseline:common/agents/$agent_file" >"$source_file"
 		if [[ $old_skills == new ]]; then
-			# 今の指示のリーダーが、新しい squad-handoff を読む組み合わせ（共存の確認）
 			mkdir -p "$dest/skills/squad-handoff"
 			cp -R "$root/common/skills/squad-handoff/." "$dest/skills/squad-handoff/"
 		else
-			# パイプにすると、macOS の tar が先に終わり、git archive が SIGPIPE で落ちることがあるので、ファイルに書いてから展開する。
 			git -C "$root" archive --format=tar -o "$dest/skills.tar" "$baseline" common/skills/squad-handoff
 			tar -xf "$dest/skills.tar" -C "$dest/skills" --strip-components=2
 			rm -f "$dest/skills.tar"
@@ -343,12 +307,10 @@ prepare() { # $1=old|new
 		'{model: $model, thinking_level: $thinking} | if .model == "" or .thinking_level == "" then error("model と thinking_level が読めません") else . end' >"$dest/meta.json"
 	template_body "$dest/filtered.md" >"$dest/body.md"
 	template_filter "$enabled" "$here/runtime-brief.md" >"$dest/brief.md"
-	# 前置きの Agent Identity は、流す役のものにする
 	if [[ $eval_role == principal ]]; then
 		sed "s/{{agent\.orchestrator\./{{agent.$runtime-principal./g" "$dest/brief.md" >"$dest/brief.principal.md"
 		mv "$dest/brief.principal.md" "$dest/brief.md"
 	elif [[ -n $compare_role ]]; then
-		# 前置きの役のキー。実装は claude-implementer、ほかは役の名前と同じ
 		brief_key=$eval_role
 		[[ $eval_role != implementer ]] || brief_key=claude-implementer
 		sed "s/{{agent\.orchestrator\./{{agent.$brief_key./g" "$dest/brief.md" >"$dest/brief.role.md"
@@ -381,7 +343,6 @@ done
 	echo "scorer: $scorer $scorer_model $scorer_effort"
 	[[ -z $same_scorer ]] || echo "same-scorer: $same_scorer"
 	if [[ -n $compare_role ]]; then
-		# 新旧で front matter のモデルが違うときに、並べて読めるようにする
 		for which in "${versions[@]}"; do
 			echo "model $which: $(jq -r '.model + " " + .thinking_level' "$out/instructions/$which/meta.json")"
 		done
@@ -398,7 +359,6 @@ versions_csv=$(IFS=,; echo "${versions[*]}")
 	--scorer-system "$scorer" --scorer-model "$scorer_model" --scorer-effort "$scorer_effort" \
 	--root "$root" --baseline "$baseline"
 "${helper[@]}" summary "$out/runs.jsonl" "$out/summary.md" "$eval_role"
-# 基準のコミット・採点の系統・回数を、毎回、結果の先頭に残す。承認を得て上限を超えたことと、同じ系統で採点したことは、その下に足す
 summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点の系統: ${scorer}。回数: 役の実行 $run_count 回（上限 $run_limit 回）")
 if [[ -n $over_limit && $exceeds_limit == 1 ]]; then
 	summary_head+=("上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")

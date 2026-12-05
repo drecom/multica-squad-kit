@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-merge-note-depth-test.sh で実行する。
-# この部分は、本文を読めないとき・読む深さ・残した指摘・前からある不具合を確認する。
-# squad-review-next decide のマージの依頼に書く注意・読む深さ・残した指摘・前からある不具合を確認する。準備は tests/review-next-decide-common.sh にある。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-merge-note-lib.sh"
 
-# 写した行が引用の形になっても、固定の行がすべて数える行なら、本文は書ける。注意の行を読めない旨に替えるのは、整えたあとも数えない位置に固定の行が残るときだけ（その確認は decide を切り替えるフェーズで確認する）。
 note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を流し直す'
 echo 'PASS review-next-decide: 写した行が引用の形でも、固定の行が数える行なら、注意をそのまま写して書く'
 
-# PR の本文を読めないときも、依頼は書く。
 reset
 set_roster orchestrator code-reviewer qa
 ok_round
@@ -21,7 +16,6 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 echo 'PASS review-next-decide: PR の本文を読めないときも、読めない旨の行を添えてマージの依頼を書く'
 
-# PR の本文は、確認がすべて通ったあとに読む。止まるときは読まない。
 reset
 final_ok
 printf 'コンフリクト: CONFLICTING head: %s\n' "$sha" >"$test_dir/conf-out"
@@ -30,8 +24,6 @@ expect_leader 'コンフリクト: CONFLICTING'
 expect_no_calls body-calls
 echo 'PASS review-next-decide: 確認で止まるときは、PR の本文を読まない'
 
-# ---- 読む深さ・直さずに残した指摘・前からある不具合。組の結果の要約から読み、役の結果の前に置く。
-# 組を 1 つ作る。code-reviewer と qa に頼み、最上位の役はいない。結果は、呼んだあとに result で足す。
 two_roles_round() {
 	reset
 	set_roster orchestrator code-reviewer qa
@@ -39,10 +31,9 @@ two_roles_round() {
 }
 # ⚠️ の項目は、扱いを影響の前に置く。扱いは `decide` が照らす（tests/squad-review-next-decide-disposition-test.sh）。
 skip='。扱い: 直さない（要件の外: 別のタスクで扱う）。影響:'
-depth_line() { # 深さ 重要か 注意 指摘の件数 前からある不具合の件数
+depth_line() {
 	printf '読む深さ: %s（%s。%s、残した指摘 %s 件、前からある不具合 %s 件）' "$1" "$2" "$3" "$4" "$5"
 }
-# 3-1: 深さは 3 つとも出る。重要のマークが先に当たり、次に注意・指摘・前からある不具合のどれかがあるとき、なければコメントだけ。
 two_roles_round
 all_ok round-1 "$sha" code-reviewer qa
 merge_depth=$(depth_line このコメントだけ 重要でない 注意なし 0 0)
@@ -69,7 +60,6 @@ all_ok round-1 "$sha" code-reviewer qa
 merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意なし 0 0)
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
-# 重要のマークは、注意や指摘や前からある不具合がなくても先に当たる。注意があれば、その状態も深さの行に出る。
 two_roles_round
 set_issue_labels label-imp
 set_pr_body $'## 注意\n\n評価を流し直す'
@@ -123,7 +113,6 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-
 [[ ${long_item:0:200} == *'扱い: 直さない（要件の外: 別のタスクで扱う）'* ]] || fail "切った行に扱いの全体が残っていない"
 echo 'PASS review-next-decide: ⚠️ の要約の指摘を扱いまで 1 件 1 行で書き、11 件以上もすべて写し、長い項目は 200 字で切って扱いを残す'
 
-# 3-3: PR とタスクの分け方。PR のコメントに指摘の全文があり、タスクの要約には一覧と件数だけがある。2 役の指摘と前からある不具合の合計をマージの依頼に出し、PR のコメントは読まない。
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし '推奨 1 件、前からある不具合 2 件。マージは止めない' $'指摘の一覧: 1 件\n- 1. 推奨: a.js:3'"$skip"$' 値がずれる\n成果物: PR のコメント '"$pr_url"$'#issuecomment-1\n前からある不具合: 2 件'
 result round-1 qa ⚠️ "$sha" なし '推奨 1 件、前からある不具合 1 件。マージは止めない' $'指摘の一覧: 1 件\n- 1. 推奨: 画面 b'"$skip"' 文言が古い'
@@ -137,7 +126,6 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-
 if grep -q 'comments' "$test_dir/calls-gh.jsonl"; then fail "gh で PR のコメントを読んでいる: $(<"$test_dir/calls-gh.jsonl")"; fi
 echo 'PASS review-next-decide: PR とタスクの分け方でも、タスクの要約から 2 役の指摘と前からある不具合の合計を書き、PR のコメントは読まない'
 
-# 3-4: 組の外のコメントは数えない。頼まれていない役、前の回の返事、違うコミットの確認は、一覧も件数も出ない。
 two_roles_round
 add stray-ux ux-reviewer $'/note\n返事の回: round-1\n確認したコミット: '"$sha"$'\n⚠️ demo-ux-reviewer-test: 前からある不具合 5 件\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 推奨: 無関係 A\n- 2. 推奨: 無関係 B'
 result older-1 qa ⚠️ "$sha" なし '前からある不具合 4 件' $'指摘の一覧: 1 件\n- 1. 推奨: 前の回'
@@ -149,7 +137,6 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 echo 'PASS review-next-decide: 頼まれていない役・前の回・違うコミットの一覧と件数は、読む深さにも指摘にも前からある不具合にも出ない'
 
-# 4-2: 前からある不具合は、組の結果と最終レビューの結果から足す。役ごとの内訳を括弧で出し、件数のない結果は 0 件にする。
 reset
 set_merge_roster
 base_round
@@ -164,7 +151,6 @@ run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 前からある不具合 1 件' '✅ demo-code-reviewer-test: 前からある不具合 2 件' '✅ demo-qa-test: 結果')" final-1
 echo 'PASS review-next-decide: 前からある不具合は、組の結果と最終レビューの結果から足し、役ごとの内訳を出し、件数のない結果は 0 件にする'
 
-# 6-2: 写した指摘にメンションのリンクがあっても、エージェントへのメンションは生まれない。呼ぶ人間のリンクだけが残る。
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件
 - 1. 推奨: [@Agent](mention://agent/agent-9) に聞く${skip} x

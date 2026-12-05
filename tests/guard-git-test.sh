@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/guard-git-test.sh を実行する。
-# git の認証情報のヘルパーと SSH のコマンドを、本物の GitHub へ送信せずに確認する。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,8 +14,6 @@ human_dir="$test_dir/human-gh"
 mkdir -p "$test_dir/bin" "$test_dir/guard-bin" "$human_dir"
 unset GH_CONFIG_DIR SQUAD_KIT_GH_CONFIG_DIR GH_HOST
 
-# ガードの gh（マークがある）と本物の gh の差し替えを、別々の PATH の置き場に置く。
-# ヘルパーは、マークのある gh を飛ばして本物を呼ぶ。
 cat >"$test_dir/guard-bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # multica-squad-kit-managed
@@ -32,7 +28,6 @@ printf '%s\n' "${GH_CONFIG_DIR-unset}" >>"$GUARD_GIT_TEST_DIR/gh-config-dirs"
 cat >"$GUARD_GIT_TEST_DIR/gh-stdin"
 printf 'username=fixture\npassword=fixture-token\n'
 EOF
-# ssh の差し替え。渡された引数を記録するだけで、接続しない。
 cat >"$test_dir/bin/ssh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -50,14 +45,11 @@ reset_calls() {
 	: >"$test_dir/ssh-calls"
 }
 
-# git-remote-https という名前の親のもとで、ヘルパーを呼ぶ。
-# exec -a で argv[0] を git-remote-https にした bash の子として、ヘルパーを動かす。
 as_remote_https() {
 	local action=$1 input=$2
 	printf '%s' "$input" | (exec -a git-remote-https bash -c 'bash "$1" "$2"; exit $?' git-remote-https "$helper" "$action") \
 		>"$test_dir/out" 2>"$test_dir/err"
 }
-# 親に git-remote-https がない（git credential fill を呼ぶ役の端末と同じ）形で、ヘルパーを呼ぶ。
 as_other_parent() {
 	local action=$1 input=$2
 	printf '%s' "$input" | bash "$helper" "$action" >"$test_dir/out" 2>"$test_dir/err"
@@ -72,8 +64,6 @@ silent() {
 	[[ ! -s $test_dir/out && ! -s $test_dir/err ]]
 	[[ ! -s $test_dir/gh-calls && ! -s $test_dir/guard-gh-calls ]]
 }
-
-# --- 認証情報のヘルパー ---
 
 reset_calls
 export SQUAD_KIT_GH_CONFIG_DIR=$human_dir
@@ -149,8 +139,6 @@ echo 'PASS ヘルパー: 許すリポジトリのファイルに載っていな�
 reset_calls
 as_remote_https get "$(query)"
 answers
-# ガードの gh だけが PATH にあるとき、本物がないので何も返さない。
-# 手元にある本物の gh を拾わないよう、PATH はガードの gh と、ヘルパーが使う道具だけにする。
 mkdir -p "$test_dir/tools"
 for tool in bash cat grep head ps; do
 	ln -s "$(command -v "$tool")" "$test_dir/tools/$tool"
@@ -160,8 +148,6 @@ reset_calls
 silent
 echo 'PASS ヘルパー: 本物の gh がなければ、ガードの gh を呼ばずに何も返さない'
 
-# 実際の git が、ヘルパーを git-remote-https の下で呼ぶことを確認する。
-# ネットワークは使わず、接続の前に認証情報を問い合わせる環境がないので、プロセスの親子の形だけを確認する。
 cat >"$test_dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 cat >/dev/null
@@ -170,7 +156,6 @@ EOF
 chmod +x "$test_dir/bin/gh"
 cat >"$test_dir/ancestors" <<'EOF'
 #!/usr/bin/env bash
-# 親をたどり、実行ファイルの先頭の語を記録する。
 pid=$PPID
 while [[ $pid =~ ^[0-9]+$ ]] && (( pid > 1 )); do
 	args=$(ps -o args= -p "$pid" 2>/dev/null || true)
@@ -182,7 +167,6 @@ exit 0
 EOF
 chmod +x "$test_dir/ancestors"
 : >"$test_dir/ancestors.log"
-# 接続先は、手元でつながらない TEST-NET のアドレス。接続の失敗は無視し、ヘルパーが呼ばれたかだけを見る。
 GIT_CONFIG_COUNT=3 \
 	GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
 	GIT_CONFIG_KEY_1=credential.https://github.com.useHttpPath GIT_CONFIG_VALUE_1=true \
@@ -196,8 +180,6 @@ if [[ -s $test_dir/ancestors.log ]]; then
 else
 	echo 'SKIP ヘルパー: この環境の git は、接続の前にヘルパーを呼ばなかったので、親の名前の確認を飛ばした'
 fi
-
-# --- SSH のコマンド ---
 
 ssh_allow() {
 	reset_calls
@@ -228,7 +210,6 @@ ssh_undecided() {
 	grep -q '^git push のガード: SSH のコマンドを判定できないので止めた' "$test_dir/err"
 	grep -qF 'LFS' "$test_dir/err"
 	grep -qF '許可の一覧の問題ではありません' "$test_dir/err"
-	# 許可先の一覧を示す語句と push の宛先の文は、出た時点で明示的に失敗させる（`! grep` は set -e で止まらない）。
 	local phrase
 	for phrase in '紐付いた' 'ワークスペース' 'にだけ SSH で push できる' 'への SSH の push' "$(head -n 1 "$SQUAD_KIT_ALLOWED_REPOS" 2>/dev/null)"; do
 		[[ -n $phrase ]] || continue
@@ -239,8 +220,6 @@ ssh_undecided() {
 	done
 }
 
-# 受ける形の表（tests/fixtures/git-ssh-forms.tsv）を入力にして、1 行ごとに扱いを確認する。
-# 扱いは pass（本物の ssh に元の引数のまま渡す）か block:<文>（自分の文で止めて ssh を呼ばない）。
 forms_file="$root/tests/fixtures/git-ssh-forms.tsv"
 form_count=0
 trap 'echo "表の行 ${form_id:-?}（${form_desc:-}）が、表の扱いのとおりにならなかった" >&2' ERR
@@ -269,7 +248,6 @@ ssh_block 'example/template への SSH の push は止めた' git@github.com "gi
 printf '%s\n' example/template >"$SQUAD_KIT_ALLOWED_REPOS"
 echo 'PASS ssh: 許すリポジトリのファイルに載っていない・空・読めないときは、push を止める'
 
-# 実際の git の push が、ssh のコマンドに送る引数の形を確認する。ssh のコマンドの差し替えが、受け取った引数を記録する。
 if command -v git >/dev/null; then
 	reset_calls
 	cat >"$test_dir/record-ssh" <<'EOF'
@@ -295,13 +273,10 @@ EOF
 			esac
 		done
 	)
-	# 許すリポジトリの 2 つの URL の形は、ssh の差し替えまで届く。許していないものは届かない。
-	# git が種類を調べる -G などの呼び出しは数えず、receive-pack の呼び出しだけを見る。
 	jq -se '[.[] | select(.[-1] | test("receive-pack"))] | length == 2 and all(.[]; .[-1] | test("^git-receive-pack .(/)?example/template.git.$"))' "$test_dir/ssh-calls" >/dev/null
 	echo 'PASS ssh: 実際の git の push で、2 つの URL の形のうち、許していないものを自分の文で止め、許すものを ssh に渡す'
 fi
 
-# host 名に receive-pack を含み、ポートも付く URL の読み取りで、git が種類を調べる -G を、ガードが止めない。
 if command -v git >/dev/null; then
 	reset_calls
 	(
@@ -314,8 +289,6 @@ if command -v git >/dev/null; then
 	echo 'PASS ssh: 実際の git の ls-remote で、host 名に receive-pack とポートがあっても、止めずに本物の ssh に渡す'
 fi
 
-# 置き場に空白と単引用符があっても、役の環境の credential.helper と core.sshCommand を、git が起動できる。
-# project_desired_env が出す値を、そのまま git に渡す。外へは接続せず、仮のヘルパーと ssh の差し替えを呼ぶ。
 if command -v git >/dev/null; then
 	odd_home="$test_dir/it's a home"
 	mkdir -p "$odd_home/guard"

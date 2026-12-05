@@ -11,7 +11,6 @@ function Assert-SquadWindows {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Windows の PowerShell で実行してください。' }
 }
 
-# PowerShell 5.1 の native 引数渡しでも、空白・引用符・末尾の \ を保つ。
 function ConvertTo-SquadNativeArgument {
     param([string]$Value)
     $escaped = [regex]::Replace($Value.Replace("`r`n", "`n"), '(\\*)"', '$1$1\"')
@@ -28,7 +27,6 @@ function Invoke-SquadWsl {
     $info.RedirectStandardOutput = $true
     $info.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $info.EnvironmentVariables['WSL_UTF8'] = '1'
-    # WSLENV に挙がったホストの変数（トークンなど）を、ゲストへ渡さない。
     $info.EnvironmentVariables.Remove('WSLENV')
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $info
@@ -93,7 +91,6 @@ function Start-SquadKeeper {
     $previousWslenv = $env:WSLENV
     try {
         $env:WSL_UTF8 = '1'
-        # 常駐する sleep が WSLENV のホストの変数を持たないよう、子に渡す間だけ外す。
         $env:WSLENV = $null
         $keeper = Start-Process -FilePath $script:SquadWslPath -ArgumentList $arguments -WindowStyle Hidden -PassThru
     } finally {
@@ -221,7 +218,6 @@ function Invoke-SquadWslVm {
     }
 }
 
-# ドットで読み込むテストでは、関数の定義だけを行う。
 if ($MyInvocation.InvocationName -ne '.') {
     try { Invoke-SquadWslVm @PSBoundParameters } catch { Write-Error $_; exit 1 }
 }

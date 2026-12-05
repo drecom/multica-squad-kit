@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 既存の Claude の手数の上限と時間切れの既定を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"

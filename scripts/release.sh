@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
-# バージョンを上げる PR のマージのあとに、VERSION のバージョンの注釈付きのタグと Release を出す。
-# 下書きの Release を作り、発行のワークフローに配布物を作らせ、検証してから公開する。
-# bash 3.2 で動かす。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/ui.sh
 source lib/ui.sh
 ui_init
 
-# 配布物の検証は、使う人の入口（install.sh）と同じ値で行う。
 attest_repo=drecom/multica-squad-kit
 attest_signer_workflow=$attest_repo/.github/workflows/release-assets.yml
 required_gh=2.102.0
 workflow_file=release-assets.yml
-# 起こしたワークフローの実行を探す回数と間隔（秒）。間隔は、テストで 0 にするために環境変数で変えられる。
 run_find_tries=10
 run_find_interval=${RELEASE_RUN_FIND_INTERVAL:-3}
-# 待つ間のゲージを読む間隔と、書き換えないときに経過の行を足す間隔（秒）。テストで短くするために環境変数で変えられる。
 progress_interval=${RELEASE_PROGRESS_INTERVAL:-5}
 watch_tick_interval=${RELEASE_WATCH_TICK_INTERVAL:-30}
 ui_steps_wait_interval=$watch_tick_interval
@@ -28,14 +22,12 @@ usage() {
 下書きの Release を作り、配布物を作らせて検証してから、公開する。
 USAGE
 }
-# 手順の一覧の中で動いている手順があるあいだは yes。止まるときに、その手順を ✖ にしてから案内を出す。
 step_running=no
 stop() {
 	fail_step
 	ui_error "$*"
 	exit 1
 }
-# 下書きの URL の次の行に、公開のあとのタグの名前の URL を足す。案内の文は変えない。
 tag_url() {
 	printf 'https://github.com/%s/releases/tag/%s' "$repo" "$version"
 }
@@ -44,26 +36,21 @@ stop_with_draft_url() {
 	printf '      → %s\n' "$(tag_url)" >&2
 	exit 1
 }
-# fail_step [値]: 動いている手順を ✖ にする。続けて画面に出す前に呼ぶ（書き換えを止め、カーソルを一覧の下に置くため）。
 fail_step() {
 	[[ $step_running == yes ]] || return 0
 	step_running=no
 	ui_step_fail "${1-}"
 }
-# show_failure <コマンドの 1 行> <受けたファイル>: 灰の「$ コマンド」の行と、受けた中身をそのまま標準エラー出力に出す。
-# 外のコマンドの出力とスクリプトの行の境目はコマンドの行で示し、区切りの文字の行は出さない。
 show_failure() {
 	ui_line err default "\$ $1"
 	cat "$2" >&2
 	if [[ -s $2 && -n $(tail -c 1 "$2") ]]; then printf '\n' >&2; fi
 }
-# command_failed <値> <コマンドの 1 行> <受けたファイル> <案内>: 手順を ✖ にし、コマンドの行と中身を出して、案内で止まる。
 command_failed() {
 	fail_step "$1"
 	show_failure "$2" "$3"
 	stop "$4"
 }
-# duration <秒>: 48s、1m12s の形。
 duration() {
 	if [[ $1 -lt 60 ]]; then printf '%ds' "$1"
 	else printf '%dm%ds' "$(($1 / 60))" "$(($1 % 60))"; fi
@@ -87,7 +74,6 @@ case $# in
 	;;
 esac
 
-# ver_ge <a.b.c> <x.y.z>: 数として順に比べ、a.b.c が x.y.z 以上なら 0。
 ver_ge() {
 	local IFS=.
 	set -- $1 $2
@@ -102,19 +88,15 @@ ver_ge() {
 	((10#$3 >= 10#$6))
 }
 
-# 確認の一覧。止まるときの出力を変えないよう、結果の行はためておき、
-# 端末の判定を通ったあとの確認で出す。1 行は「結果の語<タブ>項目の名前<タブ>読んだ値」。
 check_rows=
 add_check() {
 	check_rows="${check_rows}$1"$'\t'"$2"$'\t'"$3"$'\n'
 }
 
-# 1: 道具と置き場所
 tools='git gh tar shasum diff cmp'
 for tool in $tools; do
 	command -v "$tool" >/dev/null || stop "$tool がありません。"
 done
-# gh のバージョンは、install.sh の必要な gh のバージョンと同じ。読めないときも、古いときと同じに扱う。
 gh_output=$(gh --version 2>/dev/null </dev/null) || gh_output=
 gh_first=${gh_output%%$'\n'*}
 gh_re='^gh version ([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})'
@@ -129,7 +111,6 @@ root=$(pwd -P)
 top=$(git rev-parse --show-toplevel 2>/dev/null) || stop '原本のリポジトリのルートで流してください。'
 [[ $(cd "$top" && pwd -P) == "$root" ]] || stop '原本のリポジトリのルートで流してください。'
 
-# 2: GitHub のリポジトリ（OWNER/REPO）。insteadOf の書き換えを受けないよう、設定の値を読む。
 origin_url=$(git config --get remote.origin.url) || stop '`origin` がありません。'
 repo=
 case $origin_url in
@@ -140,26 +121,21 @@ esac
 repo=${repo%.git}
 [[ $repo =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || stop "\`origin\` が GitHub のリポジトリではありません: $origin_url"
 
-# 3: ブランチ。止まるときは手元の状態を変えず、流すコマンドを添える。
 branch=$(git symbolic-ref --quiet --short HEAD) || branch=
 [[ $branch == main ]] || stop '今のブランチが main ではありません。`git switch main` と `git pull --ff-only origin main` をしてから流してください。'
 add_check 成功 場所 "$repo  $branch"
 
-# 4: 追跡しているファイルの未コミットの変更。追跡していないファイルは公開する中身に入らない。
 [[ -z $(git status --porcelain --untracked-files=no) ]] || stop '未コミットの変更があります。コミットするか戻してから流してください。'
 add_check 成功 未コミットの変更 なし
 
-# 5: origin の main と手元の main の一致。origin/main だけを更新し、タグは取ってこない。
 git fetch --quiet --no-tags origin main || stop 'origin の main を取ってこれません。'
 [[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] || stop '手元の main が origin/main と一致しません。未公開のコミットがあるか、origin/main に遅れています。`git pull --ff-only origin main` をしても合わないときは、PR でマージしてから流してください。'
 commit=$(git rev-parse HEAD)
 add_check 一致 'origin/main' "${commit:0:12}"
 
-# 6: VERSION の形。タグの名前を決めるため、まず手元の main の先頭から読む。
 version=$(git show "$commit:VERSION" 2>/dev/null | tr -d '\n') || version=
 [[ $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || stop "VERSION が vX.Y.Z の形ではありません: ${version:-（空）}"
 
-# 一時の置き場。macOS の mktemp -d は TMPDIR を見ないので、名前の型を渡して、TMPDIR の下に作らせる。
 work_tmp=$(mktemp -d "${TMPDIR:-/tmp}/release.XXXXXX") || stop '一時の置き場を作れません。'
 watch_pid=
 stop_watch() {
@@ -183,13 +159,6 @@ trap 'exit 143' TERM
 tar_name=multica-squad-kit-$version.tar.gz
 bundle_name=multica-squad-kit-$version.sigstore.json
 
-# read_release: Release の一覧から、そのバージョンのものを読み、次を決める。
-#   release: none | draft | published
-#   release_url: Release の URL
-#   asset_status: （下書きのとき）empty | complete | bad
-#   asset_names: 下書きの配布物の名前（bad のときの表示用）
-#   id_tar, id_install, id_sums, id_bundle: complete のときの配布物の ID
-# releases/tags/<バージョン> は下書きを返さないので、一覧から探す。
 read_release() {
 	local filter out line tab kind re_r re_a name id count_r=0 count_a=0
 	local c_tar=0 c_install=0 c_sums=0 c_bundle=0 extra=0
@@ -253,7 +222,6 @@ read_release() {
 	fi
 }
 
-# タグと Release の状態: 手元と origin のタグを読み、表ですることを決める。--tags では取ってこない。
 local_tag=$(git rev-parse --verify --quiet "refs/tags/$version") || local_tag=
 remote_out=$(git ls-remote origin "refs/tags/$version") || stop 'origin のタグを読めません。'
 remote_tag=$(printf '%s\n' "$remote_out" | awk -v ref="refs/tags/$version" '$2 == ref && !found {print $1; found = 1}')
@@ -276,8 +244,6 @@ if [[ -z $local_tag && $release != none ]]; then
 	fi
 	stop "$version のタグはありませんが、Release があります: $release_url"
 fi
-# することと、タグを付けるコミット: タグがなければ main の先頭、あればそのタグが指すコミット。
-#   tag: タグから / draft: 下書きの作成から / workflow: 配布物の作成から / verify: 配布物の検証から / published: 何もしない
 if [[ -n $local_tag ]]; then
 	commit=$(git rev-parse "refs/tags/$version^{commit}")
 	case $release in
@@ -295,21 +261,17 @@ else
 	action=tag
 fi
 
-# 6〜8: タグを付けるコミットの VERSION と CHANGELOG.md を検証し、Release の本文を作る。
 commit_version=$(git show "$commit:VERSION" 2>/dev/null | tr -d '\n') || commit_version=
 [[ $commit_version == "$version" ]] || stop "$version のタグが指すコミットの VERSION（${commit_version:-空}）が、タグの名前と違います。"
 
-# 7: CHANGELOG.md の先頭のバージョン
 changelog=$(git show "$commit:CHANGELOG.md" 2>/dev/null) || stop 'CHANGELOG.md を読めません。'
 top_version=$(printf '%s\n' "$changelog" | awk '!found && /^## / {print $2; found = 1}')
 [[ $top_version == "$version" ]] || stop "VERSION（${version}）と CHANGELOG.md の先頭のバージョン（${top_version:-なし}）が違います。"
 
-# 8: そのバージョンの節。次の ## の見出しの前までで、前後の空行を除いたものが Release の本文になる。
 notes=$(printf '%s\n' "$changelog" | awk -v heading="## $version" '$0 == heading && !done {found = 1; next} found && /^## / {found = 0; done = 1} found')
 [[ -n $(printf '%s' "$notes" | tr -d '[:space:]') ]] || stop "CHANGELOG.md の $version の節が空です。"
 notes=$(printf '%s\n' "$notes" | awk 'NF {if (started) for (; blank > 0; blank--) print ""; started = 1; blank = 0; print; next} started {blank++}')
 add_check 一致 バージョン "VERSION ${commit_version}  CHANGELOG.md ${top_version}"
-# タグと Release の行。値は、手元のタグ、origin のタグ、Release の順に読む。
 if [[ -z $local_tag ]]; then
 	add_check 新規 'タグと Release' '手元 なし  origin なし  Release なし'
 else
@@ -321,8 +283,6 @@ else
 	add_check 既存 'タグと Release' "手元 あり  origin あり（同じ）  Release $release_text"
 fi
 
-# 9: これから配布物を作らせる状態だけ、タグを付けるコミットを発行と同じ道で検証する。
-# そろった下書きは公開の前の検証に任せ、公開済みでは行わない。
 case $action in
 tag | draft | workflow)
 	printf 'タグを付ける前に、配布物を作って確認します（検証の 9）。\n'
@@ -336,13 +296,11 @@ tag | draft | workflow)
 	;;
 esac
 
-# 公開済みのバージョンは、検証を済ませてから、何もせずに成功で終わる。端末でなくても終わる。
 if [[ $action == published ]]; then
 	printf '%s のタグと Release は、すでに出してあります: %s\n' "$version" "$release_url"
 	exit 0
 fi
 
-# 確認: 確認の一覧、本文、要約を標準出力に出し、問いを標準エラー出力に出して、標準入力の答えを読む。
 [[ -t 0 ]] || stop '標準入力が端末でないため、確認を求められません。端末から流してください。'
 while IFS=$'\t' read -r check_word check_name check_value; do
 	printf '  '
@@ -360,7 +318,6 @@ ui_line out default "$repo"
 printf '  '
 ui_paint out default "${commit:0:12}"
 printf '  %s\n\n' "$(git log -1 --format=%s "$commit")"
-# すること: 公開の手順の表のうち、することから決まる手順だけを、1 から振り直して並べる。
 case $action in
 tag) step_first=1 ;;
 draft) step_first=2 ;;
@@ -375,7 +332,6 @@ step_names=(
 	'Release を公開する'
 )
 remaining_steps=("${step_names[@]:$((step_first - 1))}")
-# 確認の前は、端末でも切らずに順に出す。承認のあとの書き換えは、問いを覚えてから始める。
 release_live_out=$ui_live_out
 ui_live_out=no
 ui_steps_begin out 2 "${remaining_steps[@]}"
@@ -389,8 +345,6 @@ read -r answer || :
 if [[ $ui_live_out == yes && $ui_live_err == yes ]]; then
 	ui_steps_tail $'\n'"公開しますか [y/N]: $answer"$'\n'
 fi
-# 確認で並べた手順を、同じ名前で、その場で進める。<表の番号> は公開の手順の表の番号で、
-# 確認の一覧の番号（step_first から数え直したもの）に直して渡す。
 begin_step() {
 	ui_step_start "$(($1 - step_first + 1))"
 	step_running=yes
@@ -400,8 +354,6 @@ end_step() {
 	ui_step_done "${1-}"
 }
 
-# read_gauge: 実行のジョブのステップのうち、終わったものの数と全体の数を gauge_done と gauge_total に置く。
-# 読めないときや、ステップがまだないときは、1 を返す。
 read_gauge() {
 	local out
 	out=$(gh run view "$run_id" --repo "$repo" --json jobs --jq '[.jobs[].steps[]?] | "\(map(select(.status == "completed")) | length)\t\(length)"' 2>/dev/null </dev/null) || return 1
@@ -410,10 +362,6 @@ read_gauge() {
 	[[ $gauge_done =~ ^[0-9]+$ && $gauge_total =~ ^[0-9]+$ && $gauge_total -gt 0 ]]
 }
 
-# gh run watch を裏で流し（出力はファイルへ。端末には書かない）、終わるまで、この親のループが 0.1 秒ごとに
-# 動いている手順の行のスピナーを回し、ゲージと経過の時間を更新する。端末へ描くのは、この親だけ。
-# ゲージは書き換えるときだけ読む（書き換えないときは gh を余分に呼ばない）。読めなければ前の割合のまま。
-# 成否は gh run watch の終了コードだけで決める。出力はファイルに受けて、画面に出さない。
 watch_workflow() {
 	local status=0 elapsed last_elapsed=-1 last_gauge
 	clock_now
@@ -444,8 +392,6 @@ watch_workflow() {
 	return "$status"
 }
 
-# find_run <起こした時刻>: 起こした時刻のあとに作られた、workflow_dispatch の実行で、headBranch がバージョンのものを探す。
-# 起こしてから一覧に出るまで間があるので、決まった回数だけ間を空けて読み直す。見つかった実行を run_id と run_url に置く。
 find_run() {
 	local since=$1 try=0 out filter count
 	filter=".[] | select(.event == \"workflow_dispatch\" and .headBranch == \"$version\" and .createdAt >= \"$since\") | \"\\(.databaseId)\\t\\(.url)\""
@@ -469,7 +415,6 @@ find_run() {
 	stop "起こした $workflow_file の実行が、一覧に見つかりません。下書きは残してあります。GitHub の Actions の画面で実行を確認してください。動いているなら終わってから、配布物が載っていなければ、流し直してください。"
 }
 
-# 確認中の項目。取得中は空にし、2〜5 の確認を始めるときだけ置く。
 verify_name=
 verify_value=
 begin_verify() { verify_name=$1 verify_value=$2; }
@@ -479,13 +424,11 @@ fail_verify() {
 	verify_name= verify_value=
 }
 
-# verify_stop <理由>: 公開の前の検証で止まる。公開せず、下書きと配布物は残す。
 verify_stop() {
 	fail_verify
 	stop "$1 公開しません。下書きと配布物は残してあります。配布物の差し替えのおそれがあるので、人が確認するまで流し直さないでください。"
 }
 
-# attest <ファイル> <束>: install.sh の --verify と同じ 4 つの指定をそろえて、証明の束を検証する。
 attest() {
 	local file=$1 bundle=$2 result
 	result=$(gh attestation verify "$file" \
@@ -501,37 +444,31 @@ attest() {
 	}
 }
 
-# download_asset <ID> <名前> <置き場>: 下書きの配布物を、ID から取ってくる。下書きの配布物は、タグの名前からは取れない。
 download_asset() {
 	local id=$1 name=$2 dir=$3
 	gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$id" >"$dir/$name" 2>"$work_tmp/gh-err" </dev/null || verify_stop "配布物を取得できませんでした: $name"
 	[[ -f $dir/$name && ! -L $dir/$name ]] || verify_stop "配布物を取得できませんでした: $name"
 }
 
-# verify_row: 通った確認の行を、4 の手順の続きの行に足す。名前は一番長いものにそろえる。
 verify_row() {
 	ui_step_line ok "$(ui_pad 19 "$verify_name")" "$verify_value"
 	verify_name= verify_value=
 }
 
-# 公開の前の検証。
 verify_draft() {
 	local vdir=$work_tmp/verify assets tag_install sums_line sums_count line re actual
 	assets=$vdir/assets
 	tag_install=$vdir/tag-install.sh
 	mkdir -p "$assets" "$vdir/archive" "$vdir/expected" || stop '検証用の置き場を作れません。'
-	# 1: 一覧で読み直した ID で、4 つを新しい置き場へ取ってくる。
 	read_release
 	[[ $release == draft && $asset_status == complete ]] || stop "$version の下書きの Release に、配布物が 4 つそろっていません（今: ${asset_names:-なし}）。公開しません。下書きは残してあります。"
 	download_asset "$id_tar" "$tar_name" "$assets"
 	download_asset "$id_install" install.sh "$assets"
 	download_asset "$id_sums" SHA256SUMS "$assets"
 	download_asset "$id_bundle" "$bundle_name" "$assets"
-	# 2: タグの install.sh で、使う人の入口と同じ検証（証明、チェックサム、一覧）を流す。
 	begin_verify 'タグの install.sh' '証明  チェックサム  tar.gz の中の一覧'
 	git ls-tree "$version" -- install.sh | grep -Eq '^100(644|755) blob ' || verify_stop 'タグの install.sh が、通常のファイルではありません。'
 	git show "$version:install.sh" >"$tag_install" || verify_stop 'タグの install.sh を読めません。'
-	# install.sh の文は導入する人に向けたものなので、画面に出さない。失敗したときだけ、そのまま出す。
 	install_command=(bash "$tag_install" --verify "$version" "$assets")
 	if ! "${install_command[@]}" >"$work_tmp/install-output" 2>&1 </dev/null; then
 		fail_verify
@@ -540,7 +477,6 @@ verify_draft() {
 		verify_stop "タグの install.sh の --verify が通りませんでした。"
 	fi
 	verify_row
-	# 3: 配布物の install.sh の証明、SHA256SUMS の行、タグの install.sh との一致。
 	begin_verify '配布物の install.sh' '証明  SHA256SUMS の行  タグの install.sh'
 	attest "$assets/install.sh" "$assets/$bundle_name"
 	sums_count=0
@@ -557,7 +493,6 @@ verify_draft() {
 	[[ $sums_line == "$actual" ]] || verify_stop "install.sh のチェックサムが、SHA256SUMS と違います。"
 	cmp -s "$assets/install.sh" "$tag_install" || verify_stop "配布物の install.sh が、タグの install.sh と違います。"
 	verify_row
-	# 4: 配布物を展開したものと、git archive を展開したものを比べる。
 	begin_verify '配布物の中身' "git archive $version"
 	tar -xzf "$assets/$tar_name" -C "$vdir/archive" || verify_stop '配布物を展開できません。'
 	git archive --format=tar --prefix="multica-squad-kit-$version/" -o "$vdir/expected.tar" "$version" || verify_stop 'タグの中身を取り出せません。'
@@ -569,15 +504,12 @@ verify_draft() {
 		verify_stop '配布物の中身が、git archive で取り出したタグの中身と違います。'
 	}
 	verify_row
-	# 5: 証明の束で、3 つの証明を検証する。
 	begin_verify 証明 '配布物  SHA256SUMS'
 	attest "$assets/$tar_name" "$assets/$bundle_name"
 	attest "$assets/SHA256SUMS" "$assets/$bundle_name"
 	verify_row
 }
 
-# 確認するところから続けたときは、この実行でワークフローを起こしていないので、成功した実行のうち最も新しいものを探す。
-# 読めない、または見つからないときは、止まらずに、見つからないことを返す。
 find_past_run() {
 	local filter out
 	filter=".[] | select(.event == \"workflow_dispatch\" and .headBranch == \"$version\" and .conclusion == \"success\") | .url"
@@ -585,9 +517,7 @@ find_past_run() {
 	printf '%s' "${out%%$'\n'*}"
 }
 
-# 公開: 確認で出したコミットを明示してタグを作る。--force は付けない。
 printf '%s\n' "$notes" >"$work_tmp/notes"
-# 1: タグを作り、push する。push の出力は画面に出さない。失敗したときは、この実行で作った手元のタグを消す。
 if [[ $action == tag ]]; then
 	begin_step 1
 	git tag -a "$version" -m "$version" "$commit" || stop 'タグを作れませんでした。'
@@ -598,7 +528,6 @@ if [[ $action == tag ]]; then
 	fi
 	end_step "$version  ${commit:0:12}"
 fi
-# 2: 下書きの Release を作る。標準出力は URL として読み、標準エラー出力は失敗したときだけ画面に出す。
 if [[ $action == tag || $action == draft ]]; then
 	begin_step 2
 	create_command=(gh release create "$version" --repo "$repo" --draft --verify-tag --title "$version" --notes-file "$work_tmp/notes")
@@ -610,12 +539,10 @@ if [[ $action == tag || $action == draft ]]; then
 		fi
 		command_failed '' "${create_command[*]}" "$work_tmp/create-error" "$create_message"
 	fi
-	# 灰の下書きの URL は今だけのもの。矢印の先が、公開のあとの URL。
 	if [[ -n $url ]]; then ui_step_line - '' "$url"; fi
 	ui_step_line - "→ $(tag_url)"
 	end_step
 fi
-# 3: 配布物を作らせ、終わるまで待つ。
 if [[ $action != verify ]]; then
 	begin_step 3
 	clock_now
@@ -631,18 +558,15 @@ if [[ $action != verify ]]; then
 	clock_now
 	end_step "$(duration "$((clock_value - workflow_started))")"
 fi
-# 4: 配布物を検証する。
 begin_step 4
 verify_draft
 end_step
-# 5: 公開する。
 begin_step 5
 edit_command=(gh release edit "$version" --repo "$repo" --draft=false)
 if ! url=$("${edit_command[@]}" 2>"$work_tmp/edit-error" </dev/null); then
 	command_failed '' "${edit_command[*]}" "$work_tmp/edit-error" 'Release の公開に失敗しました。下書きは残してあります。同じコマンドを流し直すと、配布物を検証し直して公開します。'
 fi
 end_step
-# 終わりの表示。
 [[ $action != verify ]] || run_url=$(find_past_run)
 printf '\n'
 ui_complete out "$version" "${url:-https://github.com/$repo/releases/tag/$version}"

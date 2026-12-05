@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-wait-status-test.sh で実行する。
-# CLI を差し替え、実際のタスク・規則・エージェントには書き込まない。watch・unwatch と status の判定を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -27,12 +25,10 @@ assert_jq -s --arg mark "$mark" 'length == 3 and all(.[];
 	and (.instruction | contains("squad-review-wait status test-issue")))
 	and (.[0:2] | all(.[]; .instruction | contains("--timeout") | not))
 	and (.[2].instruction | contains("status test-issue --timeout"))' "$test_dir/instructions.jsonl"
-# 時刻の規則に実際に渡したコマンドで、上限時の判定を検証する。
 timeout_option=''
 if [[ $(jq -rs '.[-1].instruction' "$test_dir/instructions.jsonl") == *'status test-issue --timeout'* ]]; then
 	timeout_option=--timeout
 fi
-# 指示ファイルは登録中だけ存在し、終了後は残らない。
 while IFS= read -r path; do [[ ! -e $path ]]; done < <(jq -r .path "$test_dir/instructions.jsonl")
 echo 'PASS watch: 古い規則だけを削除、役ごとの once と上限 1 個、返信先と指示ファイルの片付け'
 
@@ -117,7 +113,6 @@ check_status "返事の待ち: 頼み直しても失敗しました。致命的�
 round_comments
 echo 'PASS status: 依頼への返信の頼み直しの失敗は数える'
 
-# 自動再試行後の最新の実行を使う。
 {
 	run_fixture "$a" failed "$((round_ts + 1))"
 	run_fixture "$a" queued "$((round_ts + 2))"
@@ -126,7 +121,6 @@ echo 'PASS status: 依頼への返信の頼み直しの失敗は数える'
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 自動再試行の最新の待ち・実行中では何もしない'
 
-# 回より前と同じ秒の失敗も拾わない。時刻の表記順でなく、小数込みで判定する。
 {
 	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$b" cancelled "$round_ts" '' previous-round | jq '.created_at |= sub("Z$"; ".100+00:00")'
@@ -170,7 +164,6 @@ cp "$test_dir/ready.json" "$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 全員が返して記録がなければ、知らせの有無を問わず proceed へ進む'
 
-# 認める回と同じ ID の依頼が読めなかったころに書いたコメントを残す。
 reset_calls
 round_ts=$((now - 120))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
@@ -180,7 +173,6 @@ with_raw saved "$a" agent 5 $'/note\n以前の結果\n返事の回: 未定（読
 	| with_raw notice "$a" agent 7 $'[@squad](mention://squad/squad-test) 返事がそろいました。\n読めない制御記録: round 3 行目: 行頭の空白\n保存した結果: saved' \
 	>"$test_dir/edited-round.json"
 jq '.[0].content += "\n  読む範囲: 全部読む"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
-# 数えない行があっても回は止まらない。判定は数える行で続け、数えない行は標準エラーに出す。
 printf '[]' >"$test_dir/runs.json"
 output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
 [[ $output == $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
@@ -198,7 +190,6 @@ cp "$test_dir/edited-round.json" "$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 依頼をその場で直した回は、回に付けずに保存した結果・名乗り・読めない知らせを数えず、新しい返事を待つ'
 
-# CLI が秒までの時刻を返しても、当該コメントで始まった実行は拾う。
 round_ts=$((now - 120))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
@@ -208,17 +199,14 @@ for state in failed cancelled; do
 done
 echo 'PASS status: 依頼と同じ秒に始まった当該実行の失敗・取り消しを検出'
 
-# 同じ秒でも、前の回の実行は混ぜない。
 run_fixture "$a" failed "$round_ts" | jq -s 'map(. + {trigger_comment_id: "previous-round"})' >"$test_dir/runs.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 同じ秒の前の回の実行を除外'
 
-# 実行中に依頼が届いた場合も、delivered_comment_ids で回を特定する。
 run_fixture "$a" failed "$((round_ts - 1))" | jq -s 'map(. + {trigger_comment_id: "previous-round", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
 check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
 echo 'PASS status: 実行中に届いた依頼コメントとの対応も使用'
 
-# 登録の 10 秒後に依頼コメントを書き、登録から 60 分で 1 回だけ起きる。
 round_ts=$((now - 3590))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
@@ -249,7 +237,6 @@ if bash "$script" status test-issue >"$test_dir/output" 2>"$test_dir/error"; the
 rm "$test_dir/fail"
 echo 'PASS status: CLI 失敗では誤った判定を出さずエラー'
 
-# 決める記録のある回の判定。回は 2 役とも返し済み。記録は回の 90 秒後で、今の 30 秒前。
 round_ts=$((now - 120))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 both='result:a:r1:5 result:b:r2:6'
@@ -264,20 +251,17 @@ REVIEW_WAIT_DECIDE_MINUTES=1 REVIEW_WAIT_TEST_NOW=$((now + 30)) check_status '�
 [[ ! -s $test_dir/posted.jsonl && $(list_count) == 5 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS status: 決める記録から 15 分たつまでは待ち、15 分で拾い直しに回す（分は REVIEW_WAIT_DECIDE_MINUTES）'
 
-# 決める記録が複数あっても、いちばん新しい記録でなく、いちばん早い記録の時刻で測る。
 reset_calls
 build_comments $both decide:b:d2:100 decide:a:d1:60 >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 839)) check_status $'/note\n返事の待ち: スクリプトが次の依頼を決めている'
 REVIEW_WAIT_TEST_NOW=$((now + 840)) check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 決める記録が複数あれば、いちばん早い記録の時刻で測る'
 
-# 決める記録がなければ、そろっていても拾い直しに回す。
 reset_calls
 build_comments $both >"$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 決める記録がなければ、そろった回は拾い直しに回す'
 
-# `前の回:` で回を指すコメント（次の依頼）か次へ回す記録があれば、決める記録の経過によらず次へ回し済み。
 for later in next:orch:n1:95 claim:orch:c1:95; do
 	reset_calls
 	build_comments $both decide:a:d1:90 "$later" >"$test_dir/comments.json"
@@ -289,7 +273,6 @@ build_comments $both next:orch:n1:95 >"$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 次へ回し済みなので何もしない'
 echo 'PASS status: 前の回で回を指すコメントがあれば、次へ回し済み'
 
-# 別の回を指す `前の回:` は、この回の次へ回し済みにしない。
 reset_calls
 build_comments $both decide:a:d1:90 >"$test_dir/comments.json"
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 95))" '$ts | todateiso8601')" \
@@ -299,14 +282,11 @@ mv "$test_dir/comments.tmp" "$test_dir/comments.json"
 check_status $'/note\n返事の待ち: スクリプトが次の依頼を決めている'
 echo 'PASS status: 別の回を指す前の回では、この回を次へ回し済みにしない'
 
-# 返っていない役がいるときは、決める記録があっても待ちの判定は変えない（実行の状態で決める）。
 reset_calls
 build_comments result:a:r1:5 decide:a:d1:90 >"$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 返っていない役がいれば、決める記録があっても実行の状態で判定する'
 
-# 制御記録でない `前の回:` は、次へ回し済みにしない。引用、役の結果、人間のコメント、種類の行のないコメントは、
-# 決める記録から 15 分たったあとも拾い直しに回す。
 noise=(
 	"nr $a agent 95 $(printf '/note\n返事の回: round\n修正の依頼: 直してください\n前の回: round')"
 	"nh human-1 member 95 $(printf '修正の依頼: 直してください\n前の回: round')"
@@ -326,14 +306,12 @@ for spec in "${noise[@]}"; do
 done
 echo 'PASS status: 結果・人間・種類のない前の回:・囲みだけでは、次へ回し済みにしない'
 
-# 引用は数えない行になる。判定は数える行で続け、理由を標準エラーに出す。引用だけでは、次へ回し済みにしない。
 reset_calls
 build_comments $both decide:a:d1:90 \
 	| with_raw nq orchestrator agent 95 "$(printf '> 修正の依頼: 直してください\n> 前の回: round')" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: nq 1 行目: 引用'
 echo 'PASS status: この回を指す引用は数えず、理由を標準エラーに出して判定を続ける'
 
-# 作者がリーダーでも決める実行の役でもない回の形のコメントや、人間のコメントは、最新の回にしない。
 reset_calls
 build_comments $both decide:a:d1:90 \
 	| with_raw q2 "$a" agent 101 "$(printf '返事を待つ役: [@review](mention://agent/%s)\n観点: qa（テスト）' "$a")" \
@@ -341,21 +319,17 @@ build_comments $both decide:a:d1:90 \
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 作者の違う回の形のコメントを、最新の回として読まない'
 
-# 認める最新の回より後に、返事を待つ役の行を引用した候補があっても、数えない行として理由を出し、古い回のまま判定を続ける。
 reset_calls
 build_comments $both decide:a:d1:90 \
 	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: q1 1 行目: 引用'
 echo 'PASS status: 最新の回より後の、返事を待つ役の行を引用した候補は数えず、理由を標準エラーに出す'
 
-# 返事を待つ役でない役の決める記録は、15 分の判定に使わない。記録がないのと同じに、すぐ拾い直しに回す。
 reset_calls
 build_comments $both decide:orch:d1:100 >"$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 返事を待つ役でない役の決める記録を、15 分の判定に使わない'
 
-# 着手した制御記録: 引用で書かれた次の依頼（数えない行を含む制御記録）は、実行が始まったか、メンションが外にあるときだけ次へ回し済みにする。
-# 着手がなければ、数えない行の理由を標準エラーに出して、そのまま判定を続ける。
 quoted_next=$'> 修正の依頼: 直してください\n> 前の回: round'
 reset_calls
 printf '[]' >"$test_dir/runs.json"
@@ -382,7 +356,6 @@ build_comments $both decide:a:d1:90 \
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: uc 1 行目: 引用'
 echo 'PASS status: コードの中だけのメンションは、着手と数えない'
 
-# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ判定になる。
 reset_calls
 build_comments $both decide:a:d1:90 >"$test_dir/comments.json"
 jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null

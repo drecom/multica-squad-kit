@@ -1,4 +1,3 @@
-# 実行前からある検証スキルの、コードブロック外のリポジトリの節だけを読む。
 project_verify_repositories() {
 	jq -c 'reduce (.content|split("\n")[]) as $line ({code:false,repositories:[]};
 		if ($line|test("^(```|~~~)")) then .code=(.code|not)
@@ -7,7 +6,6 @@ project_verify_repositories() {
 		| .repositories | unique' <<<"$1"
 }
 
-# 共通スキルを読み直し、原本にそろっていないときだけ、更新を頼む担当 ID を返す。
 project_handoff_update_assignee() (
 	local skills matches id remote_skill skill_files skill_description
 	local skill_name=squad-handoff skill_dir="$root/common/skills/squad-handoff" url
@@ -35,7 +33,6 @@ prepare_project_change_issues() {
 	if [[ $(jq length <<<"${setup_removed_targets:-[]}") != 0 ]]; then
 		queue_project_issue removed-roles "$setup_removed_targets" "$host_owner_id"
 	fi
-	# null は、この実行で検証スキルをひな形から作った場合。増減を起票しない。
 	if [[ ${project_previous_repositories:-null} != null ]]; then
 		selected=$(jq -c '[.[].repository]|unique' <<<"$selected_repositories")
 		changes=$(jq -nc --argjson before "$project_previous_repositories" --argjson after "$selected" '

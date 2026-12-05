@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# 紐付けの判定を、実物の空の一覧と、見本なしとして宣言した要素の欄で確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 
-# 要素はまだ採取できていないため、約束で宣言した html_url だけをテストに使う。
 assert_jq '.entries["issue-pull-requests"].items.fields == [{path:"html_url",class:"required",nullable:false}]' "$test_dir/contracts.json"
 mv "$test_dir/bin/multica" "$test_dir/bin/multica-base"
 cat >"$test_dir/bin/multica" <<'EOF'
@@ -103,7 +101,6 @@ echo 'PASS link-check: タスクを読めないときも未確認を出す'
 
 for args in 'link-check' 'link-check test-issue trigger extra'; do
 	status=0
-	# 引数の不足と過剰は、使い方と終了コード 2 を返す。
 	# shellcheck disable=SC2086
 	bash "$script" $args >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == 2 && ! -s $test_dir/output ]]

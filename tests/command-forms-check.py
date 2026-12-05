@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""役の参照（common/skills/squad-handoff/references/）が持つ、コマンド形の契約を検査する。
+import os
+import re
+import sys
+
+
+DESCRIPTION = """役の参照（common/skills/squad-handoff/references/）が持つ、コマンド形の契約を検査する。
 
 使い方:
   command-forms-check.py check <表の TSV> <リポジトリの根>
@@ -16,16 +21,12 @@
 
 表の列は tests/command-forms-table.tsv の先頭のコメントにある。
 """
-import os
-import re
-import sys
 
 SPAN = re.compile(r"`([^`\n]*)`")
 TABLE_NAME = "tests/command-forms-table.tsv"
 
 
 def split(text):
-    """行ごとに (枠の中か, 行) を返す。枠は ``` で始まる行から次の ``` の行まで。"""
     out, inside = [], False
     for line in text.split("\n"):
         if line.lstrip().startswith("```"):
@@ -45,7 +46,6 @@ def spans(text):
 
 
 def starts(span, form):
-    """語の切れ目まで合う。`multica issue run` は `multica issue runs` で始まらない。"""
     return span == form or span.startswith(form + " ")
 
 
@@ -66,7 +66,6 @@ def load(table_path):
 
 
 def check(text, rows):
-    """満たさない理由の一覧。rows は、この参照の行だけ。空なら満たす。"""
     errors = []
     found = spans(text)
     names = [r["form"] for r in rows if r["kind"] == "名前"]
@@ -82,7 +81,6 @@ def check(text, rows):
 
 
 def mutate(text, row, index):
-    """行の形で始まるコマンドの index 番目（0 始まり）だけを変えた写し。説明文の行は、バッククォートの外をすべて言い換える。"""
     lines = split(text)
     if row["kind"] == "説明文":
         out = []
@@ -149,7 +147,7 @@ def main(argv):
             return 1
         print(f"表 {rows} 行、写し {cases} 件" if argv[1] == "table" else f"表 {rows} 行")
         return 0
-    print(__doc__, file=sys.stderr)
+    print(DESCRIPTION, file=sys.stderr)
     return 2
 
 

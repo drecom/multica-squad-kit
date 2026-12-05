@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# すでにあるタグと Release の不整合、各手順の失敗・流し直し、中断と片付けを確認する。
-# 承認・拒否と再開は release-test.sh、確認で止まるケースは release-check-test.sh、公開前の確認と画面は release-display-test.sh。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/release-assertions.sh"
 
-# 手元だけにタグがある: 公開されていないと出し、消すコマンドを添えて止まる。
 make_case tag-local-only
 git -C "$work" tag -a v1.6.0 -m v1.6.0
 expect_stop_keep 'origin にはありません'
 grep -qF 'git tag -d v1.6.0' "$case_dir/err"
 
-# origin だけにタグがある: 取ってくるコマンドを添えて止まり、タグを手元に持ち込まない。
 make_case tag-origin-only
 tag_here
 git -C "$work" tag -d v1.6.0 >/dev/null
@@ -19,7 +15,6 @@ expect_stop_keep '手元にはありません'
 grep -qF 'git fetch origin tag v1.6.0' "$case_dir/err"
 [[ -z $(git -C "$work" tag) ]]
 
-# 手元と origin のタグが違う
 make_case tag-differs
 tag_here
 git -C "$work" tag -d v1.6.0 >/dev/null
@@ -27,13 +22,11 @@ git -C "$work" tag -a v1.6.0 -m 'another tag'
 [[ $(git -C "$work" rev-parse v1.6.0) != "$(git -C "$bare" rev-parse v1.6.0)" ]]
 expect_stop_keep 'タグが違います'
 
-# 注釈付きでないタグ（origin にも同じものがあっても止まる）
 make_case tag-lightweight
 git -C "$work" tag v1.6.0
 git -C "$work" push -q origin refs/tags/v1.6.0
 expect_stop_keep '注釈付きではありません'
 
-# タグのない Release: 下書きでも公開済みでも止まる。
 make_case release-without-tag
 add_release true
 expect_stop_keep 'Release があります'
@@ -46,14 +39,12 @@ expect_stop_keep 'Release があります'
 no_tag
 ! grep -qF '→ ' "$case_dir/err"
 
-# 同じタグの Release が 2 つある
 make_case release-twice
 tag_here
 add_release true
 add_release false
 expect_stop_keep 'Release が GitHub に 2 件あります'
 
-# Release の一覧を読めない: 理由を出して止まる。タグがあっても、ないときも。
 make_case list-fails
 GH_LIST_FAIL=1 expect_stop 'GitHub から読めません'
 grep -qF 'Bad credentials' "$case_dir/err"
@@ -61,7 +52,6 @@ make_case list-fails-with-tag
 tag_here
 GH_LIST_FAIL=1 expect_stop_keep 'GitHub から読めません'
 
-# 6〜8 は、タグが指すコミットで検証する。main がそのあとで直っていても、タグの中身が悪ければ止まる。
 make_case tag-commit-version
 printf 'v1.5.9\n' >"$work/VERSION"
 commit_work 'Other version'
@@ -77,7 +67,6 @@ changelog_default >"$work/CHANGELOG.md"
 commit_work 'Fill the section'
 expect_stop_keep '節が空です'
 
-# 公開済みのときも、タグが指すコミットで 6〜8 を検証してから 0 で終わる。悪ければ、端末でなくても 1 で止まる。
 make_case published-tag-commit-version
 printf 'v1.5.9\n' >"$work/VERSION"
 commit_work 'Other version'
@@ -115,7 +104,6 @@ run_release_notty
 [[ $rc == 1 ]]
 [[ $(snapshot) == "$before" ]]
 grep -qF '節が空です' "$case_dir/err"
-# main が先に進んでいても、タグの中身が正しければ、公開済みとして 0 で終わる。
 make_case published-after-main-moves
 tag_here
 add_release false
@@ -128,7 +116,6 @@ no_write
 [[ $(snapshot) == "$before" ]]
 grep -qF 'すでに出してあります' "$case_dir/out"
 
-# push が失敗する: 手元のタグが消え、Release を作らずに 1 で終わる。
 make_case push-fails
 printf '#!/bin/sh\nexit 1\n' >"$bare/hooks/pre-receive"
 chmod +x "$bare/hooks/pre-receive"
@@ -141,7 +128,6 @@ grep -qF '手元のタグを消したので、流し直せます' "$case_dir/err
 expect_command_output 'git push origin refs/tags/v1.6.0' "$GH_STATE/git-push.log"
 grep -qxF '  ✖ タグを作って push する' "$case_dir/out"
 
-# 下書きの作成が失敗する: タグは残り、1 で終わる。流し直すと、タグを変えずに下書きの作成から続ける。
 make_case release-fails
 GH_CREATE_FAIL=1 run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
@@ -159,7 +145,6 @@ run_release "$test_dir/answer-y"
 [[ $(<"$case_dir/gh.notes") == "$notes_expected" ]]
 expect_steps 2
 [[ $(draft_flag) == false ]]
-# タグがあるときの失敗は、タグを push したとは言わず、同じコマンドで流し直せると出す。
 make_case release-fails-tag-exists
 tag_here
 tag_sha=$(git -C "$work" rev-parse v1.6.0)
@@ -169,7 +154,6 @@ GH_CREATE_FAIL=1 run_release "$test_dir/answer-y"
 grep -qF '下書きの Release の作成に失敗しました。同じコマンドを流し直すと、下書きの作成から続けます。' "$case_dir/err"
 ! grep -qF 'タグは push しましたが' "$case_dir/err"
 
-# ワークフローを起こせない: 下書きが残り、1 で終わる。流し直すと、下書きの作成を飛ばして、配布物を作らせ直す。
 make_case workflow-fails
 GH_WORKFLOW_FAIL=1 run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
@@ -188,7 +172,6 @@ log_lacks '^release create'
 expect_steps 3
 [[ $(draft_flag) == false ]]
 
-# 起こした実行が、一覧に出るまで間がある: 決まった回数のうちは読み直して、見つかれば続ける。
 make_case runs-delayed
 RELEASE_CLOCK_TIMES=1,2,3,5,5 GH_RUNS_DELAY=3 RELEASE_RUN_FIND_INTERVAL=1 RELEASE_WATCH_TICK_INTERVAL=1 run_release "$test_dir/answer-y"
 [[ $rc == 0 ]]
@@ -206,11 +189,10 @@ def seconds(text):
 ticks = re.findall(r'^  … 発行のワークフローに配布物を作らせ、終わるまで待つ  (\S+)$', output, re.M)
 assert ticks
 elapsed = seconds(re.search(r'^  ✔ 発行のワークフローに配布物を作らせ、終わるまで待つ  (\S+)$', output, re.M)[1])
-assert elapsed == 5  # 実行の一覧を探す 3 秒と、見張りの 2 秒を含む。
+assert elapsed == 5
 assert list(map(seconds,ticks)) == [3,5]
 PY
 no_leftover
-# 実行が見つからない: 決まった回数（10 回）で止まり、watch も release edit も呼ばない。
 make_case runs-not-found
 GH_RUNS_MODE=none run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
@@ -219,20 +201,17 @@ grep -qF '一覧に見つかりません' "$case_dir/err"
 log_lacks '^run watch'
 log_lacks '^release edit'
 [[ $(draft_flag) == true ]]
-# 条件に合う実行が 2 つ: どれか決められないので止まる。
 make_case runs-duplicate
 GH_RUNS_MODE=dup run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
 grep -qF 'どれか決められません' "$case_dir/err"
 log_lacks '^run watch'
 log_lacks '^release edit'
-# 実行の一覧を読めない
 make_case runs-list-fails
 GH_RUNS_MODE=fail run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
 grep -qF '実行の一覧を読めません' "$case_dir/err"
 log_lacks '^release edit'
-# 実行が失敗する: 実行の URL を出し、検証も release edit もしない。配布物がないので、流し直すと配布物を作らせ直す。
 make_case workflow-run-fails
 GH_WATCH_FAIL=1 run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
@@ -245,7 +224,6 @@ start = output.index('$ gh run watch 4242 --repo example/kit --exit-status\n')
 assert start < output.index('JOBS\n') < output.index("X Run Release assets (4242) completed with 'failure'")
 assert output.index("X Run Release assets (4242) completed with 'failure'") < output.index('intentional run failure\n') < output.index('エラー:')
 PY
-# 失敗した手順は ✖ になり、灰の値に実行の URL が付く。
 grep -qxF "  ✖ 発行のワークフローに配布物を作らせ、終わるまで待つ  $run_url" "$case_dir/out"
 no_download
 log_lacks '^release edit'
@@ -256,7 +234,6 @@ run_release "$test_dir/answer-y"
 log_lacks '^release create'
 [[ $(draft_flag) == false ]]
 
-# 中断すると、裏で待つ見張りも止まり、一時の置き場が残らない。
 make_case workflow-interrupt
 tag_here
 add_release true

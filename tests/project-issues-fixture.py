@@ -1,4 +1,3 @@
-"""Current common skill and labels for the offline follow-up issue tests."""
 import json
 import re
 import sys

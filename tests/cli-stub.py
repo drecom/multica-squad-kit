@@ -1,15 +1,3 @@
-"""テストの gh・multica・claude・codex・curl のスタブが 1 回の呼び出しで使う補助。
-
-使い方: cli-stub.py 種類 作業先 コマンド 記録先 操作 [名前 [ファイルまたは値]] -- スタブの引数...
-
-呼び出しの記録と、見本を重ねて返す処理を、1 つの python3 で済ませる。
-- 記録先が - でなければ、作業先のその名前のファイルへ、引数の JSON の配列を 1 行で足す
-- 操作が record なら、ここまで。それ以外は、種類の見本のファイルの関数 run で見本を返す
-  種類: gh（gh-fixture.py）、multica（multica-fixture.py）、pr-watch（pr-watch-fixture.py）、
-  review-wait（review-wait-fixture.py）、usage（usage-fixture.py。claude・codex の使用量）、none（見本なし）
-  metrics（metrics-cli-fixture.py。指標の収集）
-"""
-
 import json
 import runpy
 import sys

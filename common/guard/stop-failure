@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Multica のエージェントの実行が、API の失敗で終わった理由を残すフック（StopFailure）。
-
-Claude Code が、標準入力に JSON で StopFailure の入力を渡す。
-  1. 同じ置き場の task_env.py で実行の ID を読む。役の実行と確認できなければ、何もせずに終わる
-  2. 入力の hook_event_name が StopFailure で、error が 13 の値のどれかなら、その値を理由にする。知らない値は unknown にする
-  3. 状態の置き場（SQUAD_KIT_STATE_DIR。なければこのスクリプトと同じディレクトリの state/）の
-     run-stops/<年>-<月>.jsonl に、理由の行を 1 行足す
-
-入力の last_assistant_message は、モデルの出力で作業先の内容を含みうるので、読まず、記録にも写さない。
-置き場は権限 700、ファイルは 600 にし、1 行を 1 回の書き込みで足す。状態の置き場とその下は、シンボリックリンクをたどらずに開く。
-種類・持ち主・権限（グループと他人になし）を確認し、通常のファイルはリンクが 1 つのときだけ使う。
-合わないとき、書けないとき、入力を読めないときは、何も出さずに 0 で終わる。記録の失敗で、実行の終わり方を変えないため。
-"""
 import importlib.util
 import json
 import os
@@ -24,7 +11,6 @@ sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 INPUT_LIMIT = 8 * 1024 * 1024
-# StopFailure の error の値。これ以外は unknown にする
 KNOWN_REASONS = frozenset((
     "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required",
     "cloud_credential_error", "rate_limit", "billing_error", "overloaded", "server_error",
@@ -37,7 +23,6 @@ def state_dir():
 
 
 def open_state_dir(create):
-    # 親より上ではリンクを許す。末尾の / と /. は最後の名前を開く前に除く。
     path = state_dir().rstrip("/") or "/"
     while path.endswith("/."):
         path = path[:-2].rstrip("/") or "/"
@@ -47,8 +32,6 @@ def open_state_dir(create):
 
 
 def open_checked_dir(parent_fd, name, create):
-    """parent_fd を起点に、シンボリックリンクをたどらずにディレクトリを開く。ないときは create なら権限 700 で作る。
-    ディレクトリで、このフックを動かす利用者の持ち物で、グループと他人に権限がないときだけ使い、合わなければ OSError にする。"""
     flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(name, flags, dir_fd=parent_fd)
@@ -76,7 +59,6 @@ def check_owned(info, kind):
 
 
 def append_record(record, now):
-    """run-stops/<年>-<月>.jsonl に、1 行を 1 回の書き込みで足す。置き場かファイルが合わなければ OSError にする。"""
     old_umask = os.umask(0o077)
     try:
         state_fd = open_state_dir(True)

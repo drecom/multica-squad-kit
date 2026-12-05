@@ -7,7 +7,6 @@ printf '%s\n' '[{"url":"https://github.com/example/one"},{"url":"https://github.
 printf 'https://example.test\n1\n1\nshop\n1 3\nmember1\n1 2\n1\n5 7\n\nno\n' >"$test_dir/input"
 TEST_SERVER='(not set)' deny
 no_state
-# 実際の質問画面を取り、手で書いた各質問の節に説明と例があることを照合する。
 check_manual() {
  jq -nr --rawfile screen "$test_dir/err" --rawfile document "$1" '
   ($screen|split("\n")) as $lines |
@@ -63,7 +62,6 @@ if check_manual "$test_dir/no-change.md" >"$test_dir/out" 2>"$test_dir/check-err
 grep -q '外れるものの表示が表と違う: 5' "$test_dir/check-error"
 echo 'PASS manual: 画面の12役の一緒に外れるもの（エージェント・オートパイロット・見張り・ほかに変わること）を表の同じ行と照合する'
 
-# 入れ直しの案内には、配置ファイルと対象プロジェクトの回答の片付けが必要。
 python3 - "$root" <<'PY'
 import sys
 from pathlib import Path
@@ -84,7 +82,6 @@ cp "$TEMPLATE_STATE_ROOT/ws-a/other.json" "$test_dir/other-answer"
 deny
 grep -qF '保存済みの答えが不正です。内容を確認してください。' "$test_dir/err"
 ! grep -q 'TEST-project-prepared' "$test_dir/out"
-# 手順どおり、対象の回答だけを片付けて質問に答え直す。
 rm "$TEMPLATE_STATE_ROOT/ws-a/demo.json"
 run
 grep -q 'TEST-project-prepared' "$test_dir/out"

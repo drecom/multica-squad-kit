@@ -1,10 +1,6 @@
-# squad-review-next-decide-rework-record*-test.sh が読み込む共通の準備（python3 の包み・共有の判定のソース・補助）。単独では実行しない。
-# review-next-decide-common.sh を読み込んだあとで読み込む。
-# 包みを置く前の Python を使う。共有の判定のソースは、改行も含めてそのまま比較する。
 export REWORK_RECORD_REAL_PYTHON
 REWORK_RECORD_REAL_PYTHON=$(command -v python3)
 printf '%s\0' "$SQUAD_CLI_CONTROL_PY" >"$test_dir/control-source"
-# 注意を整える処理（NOTE_PY）のソースは、スクリプトの定義を同じ読み方で取り出して、-c に渡る文と同じにする。
 extract_py() { sed -n "/^read -r -d '' $1 <</,/^$2\$/p" "$test_dir/monitor/squad-review-next"; }
 note_source=$(
 	eval "$(extract_py MARKUP_PY MARKUPPY)"
@@ -31,13 +27,11 @@ for arg in "$@"; do
 		want_program=1
 	fi
 done
-# 共有の判定は 1、注意を整える処理は 2、それ以外は 0 と記録する。
 if [[ $program == "$control_source" ]]; then
 	shared=1
 elif [[ $program == "$note_source" ]]; then
 	shared=2
 fi
-# 引数がソースそのものでも、記録は起動ごとに 1 行にする。
 mode=${mode//\\/\\\\}
 mode=${mode//$'\t'/\\t}
 mode=${mode//$'\n'/\\n}
@@ -47,7 +41,6 @@ export LC_NUMERIC=C
 TIMEFORMAT=%R
 timing="$dir/python-time.$$"
 status=0
-# 子の標準エラーは元の出力先に返し、time の秒だけを別に読む。
 { time "$REWORK_RECORD_REAL_PYTHON" "$@" 2>&3; } 3>&2 2>"$timing" || status=$?
 printf '%s\t%s\t%s\n' "$shared" "$mode" "$(<"$timing")" >>"$dir/python-times"
 rm -f "$timing"
@@ -55,7 +48,6 @@ exit "$status"
 WRAP
 chmod +x "$test_dir/bin/python3"
 
-# 引数にソースを持つ起動を、プログラムとしての起動と区別できることも確認する。
 : >"$test_dir/python-calls"
 python3 -I -c 'pass' "$SQUAD_CLI_CONTROL_PY"
 awk -F '\t' '$1 == 0 && $2 == 1 {found++} END {exit(found != 1)}' "$test_dir/python-calls" \
@@ -78,7 +70,5 @@ expect_record_stop() {
 	[[ $(<"$test_dir/out") == "次の依頼を決められません: $design_stop" ]] || fail '止まる理由の行が変わった'
 	expect_no_calls pick-calls
 }
-# 既存の見本を種にし、件数をちょうど指定値、本文を指定バイト数以上にする。
-# 判定を止めない正式な記録は 1 つだけで、見本の行は囲み・引用・項目・HTML の中に置く。
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-20}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-20000}

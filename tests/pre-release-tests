@@ -1,4 +1,3 @@
-# 端末・時計・時機に依るテスト
 all tests/install-command-test.sh
 all tests/release-test.sh
 all tests/release-check-test.sh
@@ -23,6 +22,5 @@ all tests/squad-review-wait-report-unreadable-pre-release-test.sh
 all tests/host-order-3-pre-release-test.sh
 all tests/squad-usage-check-pre-release-test.sh
 
-# macOS の PR の CI で流さない見張りの一族
 macos tests/squad-*-test.sh
 macos tests/pr-link-no-integration-test.sh

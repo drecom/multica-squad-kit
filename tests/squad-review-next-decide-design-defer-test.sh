@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-design-defer-test.sh で実行する。
-# squad-review-next decide の ⚠️ の設計への指摘の読み分けと、マージの依頼の前のまとめ（依頼と済みの状態）を確認する。準備は tests/review-next-decide-common.sh にある。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 sha2=89abcdef0123456789abcdef0123456789abcdef
 list=$'指摘の一覧: 1 件\n- 1. 推奨: a.js。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 表示順が限られる'
 waiting_reason='設計への指摘のまとめの扱いを待つ'
-fix_body() { # 役 回数 指摘
+fix_body() {
 	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention "$1")" "$2" "$3" "$pr_url"
 }
-# 理由が、この文字列そのものであること（含むだけにしない）。
 expect_reason_is() {
 	expect_leader "$1"
 	[[ $(<"$test_dir/out") == "次の依頼を決められません: $1" ]] || fail "理由が違う: $(<"$test_dir/out")"
@@ -20,16 +17,13 @@ expect_merge_requested() {
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
 	[[ $(posted_body) == *$'\nマージの依頼: '* ]] || fail "マージの依頼の本文でない: $(posted_body)"
 }
-# 最上位の役のない構成。組の結果の次が、マージの前のまとめになる。
 no_principal() { set_roster orchestrator code-reviewer qa; }
-# 回 round-2（確認するコミットは sha2）を、前の回 round-1 を指して足す。
 second_round() {
 	review_round round-2 "$sha2" code-reviewer qa
 	jq 'map(if .id == "round-2" then .content += "\n前の回: round-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha2" >"$test_dir/conf-out"
 }
 
-# ---- ⚠️ の あり は止めない。同じ回に ❌ のコードの指摘があれば、修正の依頼へ進む。
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
@@ -79,7 +73,6 @@ run round-2
 expect_merge_requested
 echo 'PASS review-next-decide: 再確認で ✅ になっても、初回の ⚠️ の設計への指摘を新しいまとめに回さない'
 
-# ---- 依頼の行だけなら扱いを待つ。済みの行を足せばマージの依頼へ進む。
 reset
 no_principal
 base_round
@@ -120,7 +113,6 @@ run round-2
 expect_reason_is "$waiting_reason"
 echo 'PASS review-next-decide: 済みの行より後の新しい ⚠️ の設計への指摘は、新しいまとめに回さない'
 
-# ---- リーダー以外が書いた行と、作者の種類がエージェントでない行は読まない。
 reset
 no_principal
 base_round
@@ -137,7 +129,6 @@ run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: リーダー以外と、エージェントでない作者の依頼と済みの行は読まない'
 
-# ---- ❌ で あり は、今のとおり修正の依頼より先に止まる。同じ回の ⚠️ の あり は理由に出さない。
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" あり
@@ -145,7 +136,6 @@ result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
 expect_reason_is '設計への指摘: あり（code-reviewer）'
 expect_no_calls pick-calls
-# 短い道では、⚠️ の あり でも止まる。
 reset
 no_principal
 base_round

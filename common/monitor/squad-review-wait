@@ -1,84 +1,16 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# 並行で頼んだレビューと E2E の結果を集め、そろったとき、役の実行の失敗・取り消し、待つ上限で orchestrator を起こす。
-# 結果のたびに orchestrator が起きると、まだそろっていない回は何もせずに終わり、利用枠だけを使うため。
-#
-# 「回」は、`返事を待つ役:` の行（引用や囲みの外）を持つ、認める回の最新のコメント。作者はリーダーか、決める実行の役。待つ役は、その行のメンションの UUID。
-# 「返した」は、その役のエージェントが回より後に書いたコメントがあること。
-#
-#   squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>...
-#     回のコメントを書く前に、役ごとの失敗・取り消しと、待つ上限の wakeup を入れる。
-#     宛先を省くと、呼び出した実行（リーダー）を起こす。役の実行から呼ぶときは、リーダーの ID を渡す。
-#   squad-review-wait unwatch <タスク>
-#     そのタスクの返事の待ちの wakeup を消す。CI とコンフリクトの規則は残す。
-#   squad-review-wait status <タスク> [--timeout]
-#     最新の回を調べ、何もしない・拾い直す・記録する・失敗した役を頼み直す・致命的な問題で止まるの判定と、返っていない役の実行の状態を出す。
-#     返事を待つ役の実行が失敗か取り消しなら、回の中で 1 回目は `返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す`、同じ役の 2 回目は
-#     `返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる` を出す。頼み直しは新しい回を書かず、同じ回の中の依頼で行う（数えるのは回の中の実行のため）。
-#     上限用の wakeup は --timeout を付け、コメントからの経過を待たずに未返答の役と状態を記録する。
-#     全員が返していて記録のない回は、知らせの有無を問わず proceed へ進む。
-#     ただし、この回を `前の回:` で指す制御記録（種類の行と `前の回:` が同じコメントにある、リーダーか決める実行の役の記録）があれば
-#     次へ回し済み。引用・役の結果・人間のコメントの `前の回:` は数えない。決める記録（返事の待ち: 次の依頼を決めます）が
-#     あって制御記録がなければ、記録から 15 分未満は待ち、15 分以上は proceed へ進む。
-#   squad-review-wait proceed <タスク> <きっかけのコメント>
-#     どの実行も、次の工程に進む前に通す。決める記録は自分の記録と数えない。回を次へ回す記録を書き、同じ回の記録のうち、
-#     いちばん早いものを書いた実行だけに `次に進む` を返し、回の見張りを消す。すでに記録があれば `回ごと済み`、
-#     自分の記録は最大 2 回読み直し、見えなければ ID を添えて失敗する。知らせがなければ、拾い直しの知らせも書く。
-#   squad-review-wait notice <タスク> <きっかけのコメント>
-#     数えない行の知らせ（`数えない行があります`）を確認する。0 は確認したか解消済み、3 は確認できない、1 は読み取り失敗、2 は使い方の誤り。
-#     確認したときは、タスクのコメントから候補の今の `数えない行:` と保存した結果を出す。候補の行が今の一覧になければ解消済み。
-#     前の形の知らせ（`読めない制御記録で止まりました`）も解消済みを出す。
-#   squad-review-wait scope <タスク> <依頼のコメント>
-#     役が、依頼の `読む範囲:` の行に従ってよいかを確認する。読むだけで、コメントも見張りの登録も書かない。自分の ID は MULTICA_AGENT_ID から取る。
-#     依頼が読めて、認める回で、自分が返事を待つ役にいて、行がちょうど 1 つで回の種類の定数と同じときだけ、`読む範囲: 従う` を出して 0。
-#     そうでなければ `読む範囲: 従わない（<理由>）` を出して 1。使い方の誤りと、コメントを読めないときは 2（標準エラーに理由）。
-#   squad-review-wait report <タスク> <親のコメント> <結果のファイル>
-#     役が結果を書くときに使う。結果は `/note` で始めて書き、末尾に `返事の回: <親のコメントの ID>` を足す。誰も起こさない。
-#     自分の ID は MULTICA_AGENT_ID から取る。結果は、役を起こした依頼（親のコメント。以下 P）に付けて 1 回だけ書く。
-#     書く前に、足す `返事の回:` の行と、結果の頭（確認したコミット:・設計への指摘:・重要のマーク:・指摘の一覧:）が数える行になることを確認する。
-#     ならなければ、行と理由を標準エラーに出し、書かずに終了 1。
-#       - P が数える回で、この役が `返事を待つ役:` にいる: 結果を書く。P が数える最新の回なら、下の流れで次の依頼に進む。
-#         P がそれより前の回なら、次の依頼は決めず、案内を標準エラーに出して終了 0。
-#       - P が数える回でなく、`round` の `返事を待つ役:` の行を持つ: 結果を書き、P の知らせを書く。次の依頼は決めない。
-#       - 上のどれでもない: 書かず、返事を待つ役の登録がない案内で終了 1。P に数えない行があれば、その行も標準エラーに出す。
-#     結果を書いたあと、数えない行（round か record の行）を持つコメント（候補）ごとに、知らせを 1 つ書く。知らせは候補の本文を写さない。
-#       - 名乗り: 知らせ済みでない候補ごとに `数えない行の知らせ: <候補の ID> <スクワッドの ID>` の名乗りを書き、期限の中で待って読み直す（最大 2 回）。
-#         知らせ済みは、知らせの条件を満たし、候補の今の行をすべて載せた知らせがあること。名乗りがあるだけでは知らせ済みにしない。
-#         名乗りと知らせは、リーダーでないエージェントが、同じ実行で結果（返事の回: の行があるコメント）を 1 つだけ書いたあとに書いたものだけを数える。
-#         自分の名乗りより 60 秒（REVIEW_WAIT_CLAIM_SECONDS）より前の名乗りは飛ばす。残った名乗りのうち最も早いものの役だけが知らせを書く。
-#         別の役が選ばれたときは、期限の中で待つたびに読み直し、すべての知らせが読めたら終える。待てなくなったら、知らせがない候補だけ引き継いで書く（重なってもよい）。
-#         自分の名乗りが読み直しで見えない候補は知らせず、標準エラーに示して終了 1。
-#       - 知らせるスクワッド: タスクの担当がスクワッドならそのスクワッド。そうでなければ P か数える最新の回から決める。決まらなければ知らせず終了 1。
-#       - 知らせを書けなかったときも、結果を書いたあとの流れを終えてから終了 1（スクワッドをメンションして返す）。
-#     P が数える最新の回のときは、そのあと全員が返したかを読み直す。全員が返していれば、決める記録（`返事の待ち: 次の依頼を決めます`）を書く。
-#     読み直しで最も早い記録が自分のものなら、`squad-review-next decide` を流す。
-#     決まらない・失敗したときは、`返事がそろいました` に理由の行（`次の依頼を決められません: <理由>`）を足して、スクワッドのリーダーを起こす。
-#     返していない役がいれば、少し待ってからもう 1 回だけ読み直す。
-#     待ちは、実行の開始から 60 秒（REVIEW_WAIT_DEADLINE_SECONDS）の 1 つの期限を分け合う。期限から投稿の取り置き 10 秒を引いた時刻までしか待たず、
-#     1 回の待ちは REVIEW_WAIT_RECHECK_SECONDS（20 秒）と、その時刻までの残りの短い方にする。
-#     結果の返事の組は、数える `返事の回:` がその回の ID と同じ結果だけ。P に付けた結果は、P のほかの回の完了には数えない。
-#
-# 親のコメントは、その実行のきっかけのコメント（ふつうは回のコメント）。Multica は、コメントで起きた実行に、
-# きっかけのコメントへの返信しか書かせないため。
 set -euo pipefail
 
-# 待つ上限（分）。レビューの役の実行は 90 パーセンタイルで 10 分以下、同時実行の上限による待ちは最大 15 分なので、その倍をとる。
 REVIEW_WAIT_LIMIT_MINUTES=${REVIEW_WAIT_LIMIT_MINUTES:-60}
 
-# report と proceed が、同じ回の返事を読み直す前に待つ 1 回の秒数の上限。ほぼ同時に返した役の結果は、書いた直後の読み直しには
-# 見えないことがある。report の返事の待ちは 2 回まで、proceed は最大 2 回、この秒数まで待って読み直す。
 REVIEW_WAIT_RECHECK_SECONDS=${REVIEW_WAIT_RECHECK_SECONDS:-20}
 
-# report が、実行の開始から知らせを書き終えるまでの上限（秒）。返事の待ちと知らせの待ちが、この 1 つの期限を分け合う。
-# 期限から投稿の取り置きを引いた時刻までしか待たず、名乗りと知らせの投稿に取り置きの時間を残す。
 REVIEW_WAIT_DEADLINE_SECONDS=${REVIEW_WAIT_DEADLINE_SECONDS:-60}
 REVIEW_WAIT_HOLDBACK_SECONDS=10
 
-# 知らせを書く役を選ぶとき、自分の名乗りより前のこの秒数以内に書かれた名乗りだけを生きているものと数える（コメントの作成時刻で比べる）。
-# これより前の名乗りは、名乗った実行の期限が過ぎているので、知らせがなければ止まったものと見て飛ばす。
 REVIEW_WAIT_CLAIM_SECONDS=60
 
-# 決める記録から、スクリプトが次の依頼を決めている間として待つ分数。decide の最長（6 分ほど）より十分に長くする。
 REVIEW_WAIT_DECIDE_MINUTES=${REVIEW_WAIT_DECIDE_MINUTES:-15}
 
 ROUND_MARK='返事を待つ役:'
@@ -105,8 +37,6 @@ usage() {
 	exit 2
 }
 
-# タスクのコメントを、古い順の JSON の配列で出す。各コメントに、時刻の数値（ts）を足す。
-# 回の始まりからの経過は秒で足りるが、同じ秒の前後を取り違えないよう、小数も読む。
 comments_of() {
 	squad_cli_read issue-comments "$1" | jq '
 		def ts: . as $t
@@ -115,26 +45,13 @@ comments_of() {
 		map(. + {ts: (.created_at | ts)}) | sort_by(.ts)'
 }
 
-# 最新の回を JSON で出す: {id, author_id, ts, waiting: [UUID...], returned: [UUID...], ready_ids: [ID...], claim_ids: [ID...],
-# decide_ids: [ID...], decide_ts, next_ids: [ID...], ready}。回がなければ何も出さない。
-# 回は、squad-cli-lib の判定で認める、エージェントのコメントだけ。
-# 返事を待つ役の行を引用した結果や、リーダーでも決める実行の役でもない作者のコメントは、回と読まない。
-# リーダーは、有効なスクワッドのリーダーの全員。回のスクワッドは、あとで squad_for_round が決める。
-# ready_ids は、回より後の、そろった知らせのコメントの ID を、時刻の早い順（同じ時刻なら ID の順）に並べたもの。
-# claim_ids は、回より後の、次へ回す記録のコメントの ID を、同じ順に並べたもの。
-# decide_ids は、回より後の、回の返事を待つ役が書いた決める記録のコメントの ID を、同じ順に並べたもの。decide_ts は、そのうち最も早いものの時刻（なければ null）。
-# next_ids は、回より後の、この回を指す制御記録のコメントの ID を、同じ順に並べたもの。`前の回:` の行があるだけのコメントは入らない。
-# ready は、ready_ids が空でないこと。claim_ids と decide_ids も、行の置き方と結果でない条件を満たすものだけが入る。
 latest_round() {
 	local comments leaders
 	comments=$(cat) || return 1
 	leaders=$(leaders_json) || return 1
-	# 認める回がないときの state は、数えない行の一覧 uncounted だけを返す。呼ぶ側は回がないものとして扱う。
 	squad_cli_control state "$comments" "$leaders" null | jq -c 'select(.id != null)'
 }
 
-# status と proceed が使う。数える行と着手した制御記録で最新の回を読み、回があれば JSON を出す（なければ何も出さない）。
-# 数えない行は、quiet でなければ `数えない行: <ID> <行> 行目: <理由>` で標準エラーに出す。数えない行があっても止まらない。
 current_round() {
 	local issue=$1 comments=$2 quiet=${3-} leaders state
 	leaders=$(leaders_json) || return 1
@@ -144,7 +61,6 @@ current_round() {
 	jq -c 'select(.id != null)' <<<"$state"
 }
 
-# 待つ役のうち、返していない役の UUID を 1 行ずつ出す。
 missing_of() {
 	jq -r '.waiting - .returned | .[]' <<<"$1"
 }
@@ -153,7 +69,6 @@ agent_name() {
 	squad_cli_read agent-get "$1" | jq -r '.name'
 }
 
-# 引数の ID が有効なエージェントかを、前の見張りを消す前に確認する。
 check_agent() {
 	squad_cli_read agent-get "$1" | jq -e --arg id "$1" '
 		.id == $id and .archived_at == null' >/dev/null
@@ -162,7 +77,6 @@ check_agent() {
 unwatch() {
 	local issue=$1 rules ids id
 	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
-	# 有効かどうかを問わず、見張りのマークで始まる規則だけを消す。
 	ids=$(jq -r --arg mark "$WATCH_MARK" '.[] | select(.instruction | startswith($mark)) | .id' <<<"$rules")
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
@@ -180,7 +94,6 @@ watch() {
 		shift 2
 	fi
 	(($# > 0)) || return 2
-	# ID の誤りでは前の見張りを失わないよう、消す前に全員を確認する。
 	for id in "$@"; do
 		check_agent "$id" || return 1
 		ids+="${id}"$'\n'
@@ -188,21 +101,17 @@ watch() {
 	unwatch "$issue"
 	mkdir -p tmp
 	instruction=$(mktemp tmp/review-wait-watch.XXXXXX)
-	# EXIT の時点で local が消えていても片付けられるよう、パスを埋め込む。
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	{
 		printf '%s\n' "$WATCH_MARK"
 		printf '`squad-review-wait status %s` を実行し、あなたの指示の「返事の待ちの見張りで起きたとき」に従ってください。\n' "$issue"
 	} >"$instruction"
-	# --agent-id を省くと、呼び出した orchestrator 自身を起こす。mode は once、期限の扱いは end。
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --event task.failed,task.cancelled --filter-agent-id "$id" \
 			--expires-in "${REVIEW_WAIT_LIMIT_MINUTES}m" --parent "$parent" ${target[@]+"${target[@]}"}) || return 1
 		jq '{id}' <<<"$response"
 	done <<<"$ids"
-	# 上限で役の数だけ起きないよう、時刻の規則は 1 つだけにする。
-	# 登録からコメントまでの時間差で空振りしないよう、上限用の判定を指示する。
 	{
 		printf '%s\n' "$WATCH_MARK"
 		printf '`squad-review-wait status %s --timeout` を実行し、あなたの指示の「返事の待ちの見張りで起きたとき」に従ってください。\n' "$issue"
@@ -214,8 +123,6 @@ watch() {
 	trap - EXIT
 }
 
-# 決める記録があり、記録から REVIEW_WAIT_DECIDE_MINUTES 分たっていなければ 0 を返す。
-# 記録がない、または 15 分以上たっていれば 1 を返す。次へ回す記録と `前の回:` のコメントの確認は、呼ぶ側で先にする。
 deciding() {
 	local at now
 	at=$(jq -r '.decide_ts // empty | floor' <<<"$1") || return 1
@@ -233,7 +140,6 @@ wait_status() {
 		return 0
 	fi
 	missing=$(missing_of "$round")
-	# 次の依頼を書き済み（`前の回:` でこの回を指すコメントがある）か、次へ回す記録があれば、何もしない。
 	if [[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") != 0 ]]; then
 		printf '/note\n返事の待ち: 次へ回し済みなので何もしない\n'
 		return 0
@@ -249,8 +155,6 @@ wait_status() {
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
 	round_id=$(jq -r .id <<<"$round")
 	started_ts=$(jq .ts <<<"$round")
-	# CLI の時刻は秒までの場合がある。回と対応する実行は、同じ秒でも拾う。
-	# 実行中に届いた依頼は delivered_comment_ids にある。
 	# この依頼と、その返信（頼み直し）に結び付く実行だけを数える。回の後でも、別のきっかけの実行は混ぜない。
 	tied=$(jq -c --arg round "$round_id" --argjson started "$started_ts" '
 		reduce (.[] | select(.ts >= $started)) as $c ([$round];
@@ -302,8 +206,6 @@ wait_status() {
 	fi
 }
 
-# 回の返事がそろったことを知らせるコメントを書き、そのコメントの ID を出す。headline は知らせの 1 行目。
-# reason があるときは、2 行目に `次の依頼を決められません: <理由>` を置く。
 post_ready() {
 	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} id roster='' body status=0 name reason_line=''
 	while read -r id; do
@@ -319,7 +221,6 @@ post_ready() {
 	return "$status"
 }
 
-# 記録のコメント（`/note` と 1 行）を書き、そのコメントの ID を出す。
 post_note() {
 	local issue=$1 parent=$2 line=$3 body status=0
 	mkdir -p tmp || return 1
@@ -330,26 +231,19 @@ post_note() {
 	return "$status"
 }
 
-# 回を次へ回す記録のコメントを書き、そのコメントの ID を出す。
 post_claim() {
 	post_note "$1" "$2" "$CLAIM_MARK"
 }
 
-# 回を書いたコメントから、知らせるスクワッドを JSON で出す。決め方は squad-cli-lib の squad_cli_squad_for_round にある。
-# 決められなければ 2 を返す。
 squad_for_round() {
 	squad_cli_squad_for_round "$1" "$2"
 }
 
-# 理由を 1 行にして、長ければ 300 字で切る。bash の ${#text} と ${text:0:300} はロケールが C だとバイト単位になり、
-# 文字の途中で切って不正な UTF-8 を作るので、文字（コードポイント）単位で切る jq に任せる。不正な UTF-8 は jq が U+FFFD にする。
 one_line() {
 	local text=${1//$'\n'/ }
 	printf '%s' "$text" | jq -Rrj 'if length <= 300 then . else .[0:300] + "…" end'
 }
 
-# 次の依頼を決めるスクリプトを流す。決められないとき（終了コード 3）と失敗したときは、理由を 2 行目に置いた知らせを書き、
-# リーダーを起こす。決めて書けたときは、スクリプトが書いたので何もしない。
 run_decide() {
 	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason
 	mkdir -p tmp || return 1
@@ -374,7 +268,6 @@ run_decide() {
 	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason"
 }
 
-# 決まらない知らせを書き、リーダーを起こす。2 行目に `次の依頼を決められません: <理由>` を置く。
 post_stop_notice() {
 	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 squad headline
 	reason=$(one_line "$reason")
@@ -383,8 +276,6 @@ post_stop_notice() {
 	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" >/dev/null || return 1
 }
 
-# report の期限の中で 1 回待つ。待つ秒数は、REVIEW_WAIT_RECHECK_SECONDS と、待ちをやめる時刻（期限から取り置きを引いた時刻）までの
-# 残りの短い方。時刻は、実行の開始からの経過秒（bash の SECONDS）で数える。残りが 0 以下なら待たず、1 を返す。
 wait_within_deadline() {
 	local remaining wait=$REVIEW_WAIT_RECHECK_SECONDS
 	remaining=$((REVIEW_WAIT_DEADLINE_SECONDS - REVIEW_WAIT_HOLDBACK_SECONDS - SECONDS))
@@ -393,14 +284,8 @@ wait_within_deadline() {
 	sleep "$wait"
 }
 
-# 結果を書いたあとの後始末をする。コメントを読み直し、全員が返していれば、決める記録を書いて読み直す。
-# 自分の記録が最も早いときだけ、次の依頼を決めるスクリプトを流す。
-# 0: 済んだ、1: 取得・JSON 処理・投稿に失敗した、2: 返していない役がいる、3: 自分の記録が読み直しで見えない。
-# DECIDE_OWN は、すでに書いた自分の決める記録の ID（なければ空）。呼び出しをまたいで保つ。
 settle() {
 	local issue=$1 parent=$2 round_id=$3 comments round missing
-	# 条件として呼ばれる関数内では set -e が効かないため、失敗を明示的に返す。
-	# notify_candidates が何も書かずに読んだ一覧があれば、それを最初の読み直しにする。
 	if [[ -n ${PREREAD_COMMENTS:-} ]]; then
 		comments=$PREREAD_COMMENTS
 		PREREAD_COMMENTS=''
@@ -412,7 +297,6 @@ settle() {
 	missing=$(missing_of "$round") || return 1
 	[[ -z $missing ]] || return 2
 	if [[ -z $DECIDE_OWN ]]; then
-		# 次の依頼や次へ回す記録、決める記録、知らせがすでにあれば、ほかの実行が扱っている。
 		if [[ $(jq '(.next_ids | length) + (.claim_ids | length) + (.decide_ids | length) + (.ready_ids | length)' <<<"$round") != 0 ]]; then
 			return 0
 		fi
@@ -422,7 +306,6 @@ settle() {
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	fi
 	jq -e --arg own "$DECIDE_OWN" '.decide_ids | index($own) != null' <<<"$round" >/dev/null || return 3
-	# 次へ回し済みの回では流さない。最も早い決める記録でなければ、ほかの実行に任せる。
 	if [[ $(jq '(.next_ids | length) + (.claim_ids | length)' <<<"$round") != 0 ]]; then
 		return 0
 	fi
@@ -430,8 +313,6 @@ settle() {
 	run_decide "$issue" "$parent" "$round" "$comments"
 }
 
-# 役の結果の本文の完成形を、out のファイルに組む。1 行目の `/note`、結果のファイルから列 0 の `返事の回:` の行を除いたもの、`返事の回: <value>` の順。
-# 先頭が /note でなければ足す。ファイルで渡して改行を保つ。役が書いた `返事の回:` の行は除き、スクリプトが値を足す。
 build_result_body() {
 	local file=$1 value=$2 out=$3
 	if [[ $(head -n 1 "$file") == /note* ]]; then
@@ -444,14 +325,10 @@ build_result_body() {
 	printf '\n%s %s\n' "$RESULT_MARK" "$value" >>"$out"
 }
 
-# 有効なスクワッドのリーダーの ID を、JSON の配列で出す。
 leaders_json() {
 	squad_cli_read squad-list | jq -c '[.[] | select(.archived_at == null) | .leader_id] | unique'
 }
 
-# 数えない行を知らせるスクワッドを、JSON で出す。タスクの担当がアーカイブされていないスクワッドならそのスクワッド。
-# そうでなければ、P と数える最新の回（どちらも空でもよい）の順に squad_for_round で決める。決められなければ理由を標準エラーに出して 1 を返す。
-# 候補のコメントからは決めない。
 notice_squad() {
 	local issue=$1 comments=$2 task squads squad_id squad id tried=false
 	shift 2
@@ -480,7 +357,6 @@ notice_squad() {
 	return 1
 }
 
-# 起こした知らせを、report と同じスクワッドの決め方と信頼の条件で確認する。
 check_notice() {
 	local issue=$1 trigger=$2 comments leaders round round_id squad squad_id
 	comments=$(comments_of "$issue") || return 1
@@ -492,7 +368,6 @@ check_notice() {
 	squad_cli_control check_notice "$comments" "$leaders" null "$squad_id" "$trigger"
 }
 
-# 依頼の読む範囲の行に従ってよいかを、待つ仕組みと同じ部品（parse・recognize・waited・round_kind）で判定する。何も書かない。
 scope() {
 	local issue=$1 request=$2 role=${MULTICA_AGENT_ID:-} comments leaders
 	[[ -n $role ]] || { echo 'MULTICA_AGENT_ID がない' >&2; return 2; }
@@ -501,8 +376,6 @@ scope() {
 	squad_cli_scope "$comments" "$leaders" "$request" "$role"
 }
 
-# 数えない行の知らせを候補 1 つ分書く。squad は知らせるスクワッドの JSON、saved は結果のコメントの ID、cand は候補の ID、
-# rows は候補の今の行の JSON 配列（{line, reason}）、rolename は report を流した役の名前。知らせには候補の本文の文字を写さない。
 post_notice() {
 	local issue=$1 parent=$2 squad=$3 saved=$4 cand=$5 rows=$6 rolename=$7 mention body status=0
 	mention=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
@@ -520,18 +393,10 @@ post_notice() {
 	return "$status"
 }
 
-# 知らせ済みでない候補を、notice の出力（state）と候補の ID の JSON 配列から絞る。今の行がなくなった候補（直った・消えた）と、今の行をすべて載せた知らせがある候補は除く。
 still_pending() {
 	jq -c --argjson ids "$2" '. as $state | [$ids[] | select($state[.] != null and ($state[.].rows | length) > 0 and ($state[.].notified | not))]' <<<"$1"
 }
 
-# 候補（round か record の数えない行を持つコメント）ごとに、`数えない行の知らせ: <候補の ID> <スクワッドの ID>` の名乗りを書き、
-# 生きている名乗りのうち最も早い役だけが知らせを書く。生きている名乗りは、信頼の条件を満たし、自分の名乗りより前の
-# REVIEW_WAIT_CLAIM_SECONDS 秒以内に書かれたもの。時刻はコメントの作成時刻で比べる。
-# 読み直しのたびに、今の行がなくなった候補と知らせ済みの候補を除く。自分の名乗りは、report の期限の中で待って最大 2 回読み直す。
-# 別の役の名乗りが選ばれた候補は、待つたびに知らせを読み直す。待てなくなったら、残った候補だけ引き継いで書く。
-# saved は、結果を書いたコメントの ID。知らせるスクワッドを決められないときは、理由を標準エラーに出して 1 を返す。
-# 0: 知らせが要る候補が残っていない、1: 取得・投稿に失敗した、知らせるスクワッドを決められない、または自分の名乗りが読み直しで見えない候補が残った。
 notify_candidates() {
 	local issue=$1 parent=$2 saved=$3 comments leaders state ids id squad squad_id notice pending claim own='{}' selected='{}' chosen
 	local attempt role_id rolename waiting rechecked=false takeover=false
@@ -539,7 +404,6 @@ notify_candidates() {
 	comments=$(comments_of "$issue") || return 2
 	leaders=$(leaders_json) || return 2
 	state=$(squad_cli_control state "$comments" "$leaders" null "$parent") || return 2
-	# 数えない行は、種類によらず、ID・行・理由を標準エラーに出す。知らせを書くのは、round と record の候補だけ。
 	jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"${state:-null}" >&2 || return 2
 	ids=$(jq -c '[.uncounted[]? | select(.kind != "info" and .id != "description") | .id] | reduce .[] as $id ([]; if index($id) == null then . + [$id] else . end)' <<<"${state:-null}") || return 1
 	[[ $ids != '[]' ]] || { PREREAD_COMMENTS=$comments; return 0; }
@@ -556,7 +420,6 @@ notify_candidates() {
 		own=$(jq -c --arg id "$id" --arg claim "$claim" '. + {($id): $claim}' <<<"$own") || return 1
 	done
 	for attempt in 1 2; do
-		# 1 回目は、待てなくても読み直す。2 回目は、期限の中で待てなければ読み直さない。
 		if ! wait_within_deadline; then
 			((attempt == 1)) || break
 		fi
@@ -568,12 +431,10 @@ notify_candidates() {
 			break
 		fi
 	done
-	# 名乗りが読めない候補も、ほかの役の知らせを待つ候補と同じ一覧で読み直す。
 	while :; do
 		waiting=false
 		for id in $(jq -r '.[]' <<<"$pending"); do
 			claim=$(jq -r --arg id "$id" '.[$id]' <<<"$own") || return 1
-			# 自分の名乗りを確認して選んだ役は、その後の読み直しでも保持する。
 			chosen=$(jq -r --arg id "$id" '.[$id] // empty' <<<"$selected") || return 1
 			if [[ -z $chosen ]]; then
 				chosen=$(jq -r --arg id "$id" --arg claim "$claim" --argjson window "$((REVIEW_WAIT_CLAIM_SECONDS * 1000000000))" '
@@ -591,7 +452,6 @@ notify_candidates() {
 		done
 		[[ $pending != '[]' ]] || return 0
 		[[ $waiting == true ]] || break
-		# 初めから待てないときも 1 回読み直す。2 回目以降は最後に読んだ一覧で引き継ぐ。
 		if ! wait_within_deadline; then
 			takeover=true
 			[[ $rechecked == false ]] || continue
@@ -607,7 +467,6 @@ notify_candidates() {
 }
 
 check_report_file() {
-	# 前に /note を足したり返事の回を除いたりする前に、元のファイルの行を数える。
 	python3 -I - "$1" <<'PY'
 import sys
 
@@ -639,9 +498,6 @@ if count:
 PY
 }
 
-# 結果を書いたあとの、決める流れ。P が数える最新の回のときだけ呼ぶ。コメントを読み直し、全員が返していれば決める記録を書き、decide を流す。
-# まだ返していない役がいれば、相手の結果が読めるようになるのを少し待って、もう 1 回だけ読み直す。
-# 決める記録を書いたあと、それが読み直しで見えなければ、待って読み直す（合わせて 3 回まで読む）。
 settle_flow() {
 	local issue=$1 parent=$2 round_id=$3 attempt status peers_waited=false
 	DECIDE_OWN=''
@@ -659,7 +515,6 @@ settle_flow() {
 		3) ;;
 		*) return "$status" ;;
 		esac
-		# 待てなければ待たずに読み直す。返事の待ちの回数と順は変えない。
 		((attempt == 3)) || wait_within_deadline || true
 	done
 	[[ $status != 2 ]] || return 0
@@ -685,16 +540,13 @@ report() {
 	return "$status"
 }
 
-# report の本体。body は、完成形の本文を組むファイル。
 report_with_body() {
 	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind saved notice_failed=0 status=0 latest
-	# 1〜3: 本文の完成形を組み、書き方を確認する。投稿前に、足す `返事の回:` の行と結果の頭が数える行であることを見る。
 	build_result_body "$file" "$parent" "$body" || return 1
 	if ! problem=$(squad_cli_control check_report "$parent" <"$body"); then
 		echo "結果は投稿していません。投稿する本文（先頭に /note を足し、返事の回: の行を除いた結果）の ${problem}" >&2
 		return 1
 	fi
-	# 4: P を、結果を付ける回の表に当てる。
 	comments=$(comments_of "$issue") || return 1
 	leaders=$(leaders_json) || return 1
 	target=$(squad_cli_control report_target "$comments" "$leaders" null "$parent" "$role") || return 1
@@ -704,18 +556,14 @@ report_with_body() {
 		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
 		return 1
 	fi
-	# 知らせる先が決まらないまま、次の依頼を決める回の結果だけを /note で残さない。
 	if [[ $kind == latest ]]; then
 		squad_for_round "$comments" "$parent" >/dev/null || return 1
 	fi
-	# 5: 完成形を 1 回だけ投稿する。
 	saved=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || {
 		echo "結果を投稿できませんでした。${HANDOFF_GUIDE}" >&2
 		return 1
 	}
-	# 6〜8: 候補ごとに名乗りと知らせを書く。書けなくても、結果を書いたあとの流れを終えてから終了 1 にする。
 	notify_candidates "$issue" "$parent" "$saved" || {
-		# 2 は、コメントを取得・解析できなかった。結果は保存済みなので、決める流れには進まない。
 		(($? != 2)) || return 1
 		notice_failed=1
 		echo "数えない行の知らせを書けませんでした（結果は保存済み: ${saved}）。${HANDOFF_GUIDE}" >&2
@@ -727,7 +575,6 @@ report_with_body() {
 		printf 'この結果は前の回（%s）に付けて保存しました。最新の回%sの返事ではないので、次の依頼は決めていません。\n' "$parent" "${latest:+（${latest}）}" >&2
 		;;
 	*)
-		# 9: P が数える最新の回なら、今の流れに戻る。
 		settle_flow "$issue" "$parent" "$parent" || status=$?
 		;;
 	esac
@@ -735,9 +582,6 @@ report_with_body() {
 	return "$notice_failed"
 }
 
-# 次の工程に進んでよいかを決める。進めるのは、同じ回の次へ回す記録のうち、いちばん早いものを書いた実行だけにする。
-# コメントの並びは Multica が決めるので、ほぼ同時に動く実行どうしでも、進むのは必ず 1 つになる。
-# 実行の種類を問わず、最も早い記録の実行だけが次へ進む。
 proceed() {
 	local issue=$1 trigger=$2 comments round again own first attempt
 	comments=$(comments_of "$issue") || return 1
@@ -754,17 +598,14 @@ proceed() {
 		printf '/note\n返事の待ち: 回ごと済み\n'
 		return 0
 	fi
-	# 知らせがなくても、決める記録から 15 分たっていなければ、スクリプトが次の依頼を決めている。割り込まない。
 	if [[ $(jq -r .ready <<<"$round") != true ]] && deciding "$round"; then
 		printf '/note\n返事の待ち: スクリプトが次の依頼を決めている\n'
 		return 0
 	fi
-	# 知らせがなければ、拾い直しの知らせを書く。メンションは付けない（自分のコメントでは自分は起きないため）。
 	if [[ $(jq -r .ready <<<"$round") != true ]]; then
 		post_ready "$issue" "$trigger" "$round" "${READY_MARK}（見張りで拾い直しました）。" >/dev/null
 	fi
 	own=$(post_claim "$issue" "$trigger")
-	# どの実行も同じ並びを見て、最も早い記録を選ぶ。自分の記録は最大 2 回読み直す。
 	for attempt in 1 2; do
 		sleep "$REVIEW_WAIT_RECHECK_SECONDS"
 		comments=$(comments_of "$issue") || return 1

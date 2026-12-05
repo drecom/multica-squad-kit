@@ -1,8 +1,6 @@
-# プロジェクトとエージェントの実 ID を使い、スクワッドとオートパイロットを設定する。
 complete_project() {
 	local squad_current roster agents managed role file id name wanted current person matches
 	squad_member_count=${squad_member_count:-0}
-	# 指示とオートパイロットの定義は、書き込みより先にすべて展開して確認する。
 	template_filter "$enabled" "$root/common/squad.md" >"$project_work/squad.filtered" || die 'スクワッドの役のマークが不正です。'
 	template_apply "$project_work/values.json" "$project_work/squad.filtered" >"$project_work/squad.instructions" || die 'スクワッドの指示を展開できませんでした。'
 	prepare_autopilots
@@ -13,7 +11,6 @@ complete_project() {
 	agents=$(mc agent list --output json) || die '外した役のエージェントを取得できませんでした。'
 	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string"))' >/dev/null <<<"$agents" || die 'エージェント一覧の応答が不正です。'
 	jq -e 'type=="array" and all(.[]; type=="string" and length>0)' >/dev/null <<<"$member_ids" || die '選んだ人間の ID が不正です。'
-	# 削除の対象を、既知の役の完成名・所有者・実 ID に限定する。
 	managed='{}'
 	for role in $template_roles; do
 		name=$project_key-$role-$member_key
@@ -29,7 +26,6 @@ complete_project() {
 	if ! jq -e --rawfile instructions "$project_work/squad.instructions" --arg leader "$(jq -r '.orchestrator.id' <<<"$records")" '.leader_id==$leader and (.instructions // "")==($instructions|sub("\n+$";""))' >/dev/null <<<"$squad_current"; then
 		mc squad update "$squad_id" --leader "$(jq -r '.orchestrator.id' <<<"$records")" --instructions "$(cat "$project_work/squad.instructions")" --output json >/dev/null || die 'スクワッドの指示を反映できませんでした。'
 	fi
-	# 更新によりリーダーが自動追加される場合があるので、現在の一覧を読み直す。
 	roster=$(mc squad member list "$squad_id" --output json) || die '更新後のメンバーを読めませんでした。'
 	jq -e 'type=="array" and all(.[]; (.member_type=="agent" or .member_type=="member") and (.member_id|type=="string" and length>0))' >/dev/null <<<"$roster" || die '更新後のメンバーの応答が不正です。'
 	for role in $enabled; do

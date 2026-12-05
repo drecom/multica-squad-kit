@@ -1,11 +1,12 @@
-"""公開 GitHub の読み取りを、約束で検証して見本へ取り込む。書き込みは呼ばない。"""
-
 import argparse
 import json
 import os
 import runpy
 import subprocess
 from pathlib import Path
+
+
+DESCRIPTION = """公開 GitHub の読み取りを、約束で検証して見本へ取り込む。書き込みは呼ばない。"""
 
 root = Path(__file__).resolve().parents[1]
 capture = runpy.run_path(str(root / "tests/capture-cli-fixtures.py"))
@@ -46,7 +47,7 @@ def redact(value, aliases, path=()):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--response-dir", type=Path)
     parser.add_argument("--output-dir", type=Path, default=root / "tests/fixtures/cli")
@@ -56,10 +57,8 @@ def main():
     version = subprocess.check_output(["gh", "--version"], text=True).splitlines()[0]
     selected, coverage = {}, {}
     for name, entry in entries.items():
-        # 外部で採取する約束には Codex も含まれる。この採取は gh の読み取りだけを扱う。
         if entry.get("capture") != "external" or entry["command"][0] != "gh":
             continue
-        # 形ごとに別の公開元が要るときは、読み取りのコマンドを並べて、応答を合わせて選ぶ。
         sources = commands[name] if commands[name] and isinstance(commands[name][0], list) else [commands[name]]
         responses = []
         for index, command in enumerate(sources):

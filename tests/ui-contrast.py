@@ -1,8 +1,3 @@
-"""ui_spec の各色が、黒と白の背景のどちらに対してもコントラスト比 3.5 以上かを確認する。
-
-使い方: ui-contrast.py <manual.md>。標準入力から「種類 太字 色番号」の行を読む。
-manual.md の「表示の色とマーク」の表に、同じ番号と色コードがあることも確認する。
-"""
 import sys
 
 MINIMUM = 3.5
@@ -10,7 +5,6 @@ LEVELS = (0, 95, 135, 175, 215, 255)
 
 
 def rgb(number):
-    # xterm の 256 色。16〜231 は 6x6x6 の立方体、232〜255 は灰の階調。
     if 16 <= number <= 231:
         n = number - 16
         return LEVELS[n // 36], LEVELS[n // 6 % 6], LEVELS[n % 6]

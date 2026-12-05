@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""共通スキルの「PR を作る・実装を積む」にある、PR の紐付け手順の契約を検査する。
+import re
+import sys
+
+
+DESCRIPTION = """共通スキルの「PR を作る・実装を積む」にある、PR の紐付け手順の契約を検査する。
 
 使い方:
   pr-link-procedure-check.py check <手順のファイル>
@@ -21,8 +25,6 @@
   - 終了コード: ASCII の数字だけでできた語
   - 鍵: 上のどれでもないもの。綴りに制限を置かない。数字・大文字・ハイフン・前後の文字や空白があっても鍵とみなし、pr_url と branch のどちらでもなければ落とす
 """
-import re
-import sys
 
 KEYS = ("pr_url", "branch")
 EXIT_CODES = {"0", "3"}
@@ -45,7 +47,6 @@ def kind_of(span):
 
 
 def split(text):
-    """行ごとに (枠の中か, 行) を返す。枠は ``` で始まる行から次の ``` の行まで。"""
     out, inside = [], False
     for line in text.split("\n"):
         if line.lstrip().startswith("```"):
@@ -57,7 +58,6 @@ def split(text):
 
 
 def spans(text):
-    """枠の外にある、バッククォートで囲んだ語を (種類, 語) で出現順に返す。"""
     found = []
     for inside, line in split(text):
         if not inside:
@@ -66,7 +66,6 @@ def spans(text):
 
 
 def check(text):
-    """満たさない理由の一覧。空なら満たす。"""
     errors = []
     if CALL not in text:
         errors.append(f"呼び方 `{CALL}` がない")
@@ -98,10 +97,8 @@ def template(tmpl, original):
 
 
 def mutate(text, kind, tmpl, index):
-    """kind の index 番目（0 始まり）だけを変えた写し。説明文と記録の行は 1 つしかないので index を見ない。"""
     lines = split(text)
     if kind == "説明文":
-        # 枠の外の、バッククォートの外の文字をすべて言い換える。語は変えない。
         words = lambda line: SPAN.sub(lambda m: "\0" + m.group(0) + "\0", line)
         out = []
         for inside, line in lines:
@@ -168,7 +165,7 @@ def main(argv):
             return 1
         print(f"表 {rows} 行、写し {cases} 件")
         return 0
-    print(__doc__, file=sys.stderr)
+    print(DESCRIPTION, file=sys.stderr)
     return 2
 
 

@@ -1,4 +1,3 @@
-# 選んだ setup の行を、既存のプロジェクトを用意してから流す。
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 setup_order_snapshot() { "$python" "$root/tests/host-order-snapshot.py" "$TEMPLATE_AGENT_HOME" "${1:-}"; }
@@ -10,7 +9,6 @@ check_setup_order() {
  local allowed="$TEMPLATE_AGENT_HOME/allowed-repos.d/projects-1"
  local guard="$TEMPLATE_AGENT_HOME/guard/pre-tool-use"
  local answers="$TEMPLATE_STATE_ROOT/ws-a/demo.json"
- # 初回の答えは、プロジェクトを作る前に保存される。2 行目以降は前の行の流し直しで保存した ID が入っていた。
  if [[ $setup_order_case != setup-shell-parent-readonly ]]; then
   jq --slurpfile db "$scenario_dir/first-db.json" '.project_id = $db[0].projects[0].id' "$answers" >"$scenario_dir/existing-answer"
   mv "$scenario_dir/existing-answer" "$answers"

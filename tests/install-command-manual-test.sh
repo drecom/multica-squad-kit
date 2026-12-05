@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# README の手動の導入手順を bash と zsh で確認する。
 set -euo pipefail
 source "$(dirname "$0")/install-command-fixture.sh"
 
 new_case manual
-# 手動の手順: 同じシェルで順に流すと、取り直しがなく、1 行のコマンドと同じ検証をして、同じ setup.sh が同じ引数で流れる。
 manual_ext="$test_dir/manual-ext.sh"
 sed '$ s|$| --extension /ext/dir|' "$test_dir/manual.sh" >"$manual_ext"
 for shell in "${shells[@]}"; do
@@ -17,7 +15,6 @@ for shell in "${shells[@]}"; do
 	grep -qxF "$asset: OK" "$case_dir/out" || fail "$shell: 手動の手順のチェックサムの照合が通っていません"
 	grep -q " multica-squad-kit-$version/\$" "$case_dir/out" || fail "$shell: 一覧を出していません"
 	grep -qF 'exit 0' "$case_dir/out" || fail "$shell: 展開した setup.sh を読んでいません"
-	# 1 行のコマンドと同じ setup.sh が、同じ引数と同じ場所から流れる。
 	[[ $(<"$case_dir/setup.log") == $'args:\n'"pwd:$case_dir" ]] || fail "$shell: 1 行のコマンドと setup.sh の流れ方が違います"
 	[[ -s $case_dir/err ]] && fail "$shell: 標準エラー出力に出ています: $(<"$case_dir/err")"
 	run_script "$shell" e "$manual_ext"
@@ -26,7 +23,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS manual: bash と zsh で、手動の手順は取り直さず、1 行のコマンドと同じ検証をして、同じ setup.sh を同じ引数で流す'
 
-# 手動の手順は、検証が通らなければそこで止まり、展開も実行もしない。
 for shell in "${shells[@]}"; do
 	GH_FAIL_ON=SHA256SUMS run_script "$shell" e "$test_dir/manual.sh"
 	[[ $rc != 0 ]] || fail "$shell: SHA256SUMS の証明が通らないのに手動の手順が通りました"

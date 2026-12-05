@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# project-*-test.sh が読み込む共通の準備（スタブ・ドライバー・補助関数）。単独では実行しない。
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/project-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
-# 人の gh の置き場。役の SQUAD_KIT_GH_CONFIG_DIR に渡る値を、手元の環境から切り離す。
 export GH_CONFIG_DIR="$test_dir/human-gh"
 mkdir -p "$GH_CONFIG_DIR"
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-# Codex の役の引数の期待値。スタブと各テストの jq が同じ定義を使う。$g はガードの置き場。
 export HOOK_ARGS_DEF='def sq: "\u0027" + gsub("\u0027"; "\u0027\\\u0027\u0027") + "\u0027"; def codex_args($g): ["-c","allow_login_shell=false","-c","features.shell_snapshot=false","-c","project_doc_max_bytes=65536","-c","hooks.PreToolUse=[{matcher=\"^(Bash|shell|exec_command|local_shell)$\",hooks=[{type=\"command\",command=" + (($g+"/pre-tool-use")|sq|tojson) + "}]}]","-c","hooks.Stop=[{hooks=[{type=\"command\",command=" + (($g+"/stop")|sq|tojson) + "}]}]"];'
-# Claude の役の引数の期待値。定義の JSON は各テストで原本から読む。
 export CLAUDE_ARGS_DEF='def claude_args: ["--append-subagent-system-prompt","あなたはサブエージェントです。Multica のタスクにコメントもメンションもせず、タスクの状態も変えないでください。結果は、最後の返答として親のエージェントに返してください。"];'
 mkdir -p "$test_dir/bin" "$test_dir/package"
 cp "$root/VERSION" "$test_dir/package/VERSION"
@@ -69,7 +64,6 @@ case "$event" in
 'agent list') jq -s . "$TEST_DB"/agents/*.json ;;
 'agent get') cat "$TEST_DB/agents/$3.json" ;;
 'agent create')
-	# ID の準備の前に、前の手順が終わっている（作る間の一覧では手順の ✔ の行、一覧の外では「エージェント 0/N（ID の準備）」の文）。
 	if [[ ${TEST_STEPS:-no} == yes ]]; then grep -qF '  ✔ プロジェクトとリポジトリ' "${TEST_DB%/*}/err"; else grep -qF "エージェント 0/${TEST_ROLE_COUNT}（ID の準備）" "${TEST_DB%/*}/err"; fi
  [[ -f $TEMPLATE_AGENT_HOME/allowed-repos.d/project-a ]]
  jq -ne --argjson selected "$TEST_SELECTED_REPOSITORIES" --argjson expected "${TEST_EXPECTED_ALLOWED:-null}" --rawfile allowed "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a" '($expected // ($selected|map(.repository|ascii_downcase))|unique|sort)==($allowed|split("\n")|map(select(length>0))|unique|sort)' >/dev/null
@@ -93,12 +87,10 @@ case "$event" in
 'agent update')
  id=$3
  if [[ " $* " == *' --instructions '* ]]; then
-  # 全有効役とスクワッドの実 ID が、この時点ですでに存在する。
   [[ $(find "$TEST_DB/agents" -name 'agent-demo-*.json' | wc -l | tr -d ' ') == "$TEST_ROLE_COUNT" ]]
   [[ -f $TEST_DB/squad.json ]]
   jq --arg instructions "$(option --instructions "$@")" --arg description "$(option --description "$@")" --arg model "$(option --model "$@")" --arg runtime "$(option --runtime-id "$@")" --arg thinking "$(option --thinking-level "$@")" --argjson max "$(option --max-concurrent-tasks "$@")" --argjson mcp "$(option --mcp-config "$@")" --argjson args "$(option --custom-args "$@")" '.+{instructions:$instructions,description:$description,model:$model,runtime_id:$runtime,thinking_level:$thinking,max_concurrent_tasks:$max,mcp_config:$mcp,custom_args:$args}' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
  else
-  # 最初の公開の前に、全役の本指示とスキルの反映が終わっている。
   jq -es 'all(.[] | select(.name|startswith("demo-")); (.instructions|contains("このプロジェクトの値")))' "$TEST_DB"/agents/*.json >/dev/null
   jq '.+{permission_mode:"public_to",invocation_targets:[{target_type:"workspace"}]}' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
  fi
@@ -144,7 +136,6 @@ case "$event" in
 *) printf 'Unexpected call: %s\n' "$*" >&2; exit 90 ;;
 esac
 STUB
-# glob の空集合は既知の空 JSON ファイルで避ける。
 chmod +x "$test_dir/bin/multica"
 cp "$root/tests/guard-backend.sh" "$test_dir/bin/gh"
 chmod +x "$test_dir/bin/gh"
@@ -162,7 +153,6 @@ source "$root/lib/host.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/project-changes.sh"
-# エージェント登録の試験ではスクワッドの設定を差し替え、呼び出す順序を確認する。
 complete_project() { echo "followup after agents"; }
 prepare_project_issues() { :; }
 prepare_project_webhooks() { :; }
@@ -185,12 +175,10 @@ codex_runtime_id=runtime-codex
 runtimes=${TEST_RUNTIMES:-[\"claude\",\"codex\"]}
 agent_home=$TEMPLATE_AGENT_HOME
 excluded_roles=$TEST_EXCLUDED
-# 質問で選んだ ID を渡す。本体の登録前の確認とは別に、質問時点のデータから選ぶ。
 projects=$(jq -s . "$TEST_DB"/projects/*.json)
 project_named "$projects" title "$project_name"
 selected_project_id=$(jq -r '.[0].id // empty' <<<"$matches")
 if [[ ${TEST_RECHECK:-no} == yes ]]; then
- # 選択時には全件が候補だった。その後の別セットアップによる変更を再現する。
  projects=$(read_list プロジェクト project list)
  repository_choices "$repositories" "$projects" project-a
  [[ $(jq length <<<"$eligible_repos") == $(jq length <<<"$repositories") ]]
@@ -200,7 +188,6 @@ if [[ -n ${TEST_EXTENSION_DIR:-} ]]; then
  choose_extension <<<"$TEST_EXTENSION_DIR"
 fi
 if [[ ${TEST_STEPS:-no} == yes ]]; then
- # setup.sh と同じ 13 手順の一覧を、書き換えない出力で動かす。
  ui_init
  ui_steps_begin err 2 "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "Webhook" "導入の確認" "タスクの起票"
  ui_steps_notice_file=$(mktemp "$TEST_DB/notice.XXXXXX")
@@ -210,7 +197,6 @@ if [[ ${TEST_STEPS:-no} == yes ]]; then
  dependabot_webhook_active() { return 1; }
 fi
 if [[ ${TEST_COMPLETE:-no} == yes ]]; then
- # 初回のランタイム別の登録では、名簿・オートパイロット・導入の確認・完了の表示も本体を通す。
  source "$root/lib/squad.sh"
  source "$root/lib/autopilots.sh"
  source "$root/lib/installation.sh"
@@ -243,7 +229,6 @@ deny() { if run; then echo 'unexpected success'; exit 1; fi; [[ -s $test_dir/err
 assert_no_final() {
  ! jq -es 'any(.[]; .[0:2]==["agent","update"] or .[0:3]==["agent","skills","set"] or .[0:2]==["skill","import"])' "$TEST_DB/calls" >/dev/null
 }
-# 初回の登録を終えた全17役の状態を、あとの試験の出発点として控える。
 make_completed() {
  reset_db
  run
@@ -251,7 +236,6 @@ make_completed() {
  cp -R "$TEST_DB" "$test_dir/completed/db"
  cp -R "$TEMPLATE_AGENT_HOME" "$test_dir/completed/host"
 }
-# 拡張のディレクトリ（QA の追記だけを持つ）を作る。
 make_extension() {
  mkdir -p "$test_dir/extension/instructions"
  cp "$root/VERSION" "$test_dir/extension/kit-version"

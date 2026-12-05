@@ -65,7 +65,6 @@ saved="$test_dir/state/ws-a/demo.json"
 jq -e '.workspace_id=="ws-a" and .project_id=="project-a" and .repositories[0].repository=="example/two" and .repositories[0].url=="git@github.com:example/two.git" and .member_ids==["member-a","member-b"] and .excluded_roles==["claude-fixer","claude-implementer","planner"] and .dependabot_webhook==false' "$saved" >/dev/null
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$saved") == 600 ]]
 grep -q 'TEST-project-prepared' "$test_dir/out"
-# 作る間の進みは、書き換えない出力では終わった手順の行だけが順に出る（一覧の外の表示の文は出ない）。
 grep -qF '✔ ホストを準備' "$test_dir/err"
 grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 ! grep -qF -e '答えを保存しました。' -e 'ホストを準備しています。' -e 'プロジェクトの設定を始めます' "$test_dir/err"
@@ -78,7 +77,6 @@ printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: ワークスペースだけは番号で選び、残りは保存した既定と最後の確認で同じ答えに収まる'
-# 設計の役を外した答え（最上位の役は外せない）を、移し替えなしに流し直せる。
 jq '.excluded_roles=["designer"]' "$test_dir/previous" >"$saved"
 cp "$saved" "$test_dir/designer-excluded"
 printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
@@ -166,7 +164,6 @@ if bash "$test_dir/package/setup.sh" --project ignored >"$test_dir/out" 2>"$test
 grep -q '質問に答えて' "$test_dir/err"
 echo 'PASS setup: 引数での値の指定は受け付けない'
 
-# Linux と WSL 2 も、同じ回答で新規導入と再実行を通す。
 unset TEST_REPOS_FILE
 for kernel in 6.8.0-generic 6.6.87.2-microsoft-standard-WSL2; do
  export TEST_OS=Linux TEST_KERNEL="$kernel" TEMPLATE_STATE_ROOT="$test_dir/linux-$kernel"

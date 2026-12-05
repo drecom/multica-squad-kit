@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/setup-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/package/lib" "$test_dir/bin"
@@ -12,7 +11,6 @@ cp "$root/setup.sh" "$test_dir/package/setup.sh"
 cp "$root/lib/"*.sh "$test_dir/package/lib/"
 cp "$root/lib/extensions.py" "$test_dir/package/lib/"
 cp -R "$root/common" "$root/skeleton" "$test_dir/package/"
-# 質問の試験ではホストを触らない。ホストの実装は host-test.sh で検証する。
 printf 'prepare_host() { :; }\nhost_check_project_targets() { :; }\nhost_gate_summary() { :; }\n' >"$test_dir/package/lib/host.sh"
 printf 'prepare_workspace() { :; }\n' >"$test_dir/package/lib/workspace.sh"
 printf 'prepare_project() { echo TEST-project-prepared; }\n' >"$test_dir/package/lib/project.sh"
@@ -27,7 +25,6 @@ fi
 STUB
 cat >"$test_dir/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-# 更新の知らせが読む最新のバージョンだけ答える。ほかの呼び出しは、ガードの外へ出さない。
 if [[ $* == 'api repos/drecom/multica-squad-kit/releases/latest --jq .tag_name' ]]; then
  printf '%s\n' "$*" >>"${TEST_GH_CALLS:-/dev/null}"
  [[ ${TEST_LATEST_FAIL:-no} != yes ]] || { echo 'gh: network error' >&2; exit 1; }
@@ -67,11 +64,9 @@ case "$*" in
 *) printf 'unexpected write or CLI call: %s\n' "$*" >&2; exit 90 ;;
 esac
 STUB
-# 質問はコマンドの有無だけを見る。実際のランタイムは起動しない。
 for tool in claude codex; do
  printf '#!/bin/bash\nexit 99\n' >"$test_dir/bin/$tool"
 done
-# Claude Code は最低のバージョンの確認で `--version` だけ読まれる。
 printf '#!/bin/bash\n[[ $* != --version ]] || { echo "${TEST_CLAUDE_VERSION-2.1.322 (Claude Code)}"; exit 0; }\nexit 99\n' >"$test_dir/bin/claude"
 chmod +x "$test_dir/bin/"*
 cat >"$test_dir/bin/mv" <<'STUB'
@@ -82,9 +77,7 @@ STUB
 chmod +x "$test_dir/bin/mv"
 export PATH="$test_dir/bin:$PATH" TEST_CALLS="$test_dir/calls"
 export TEMPLATE_STATE_ROOT="$test_dir/state"
-# 導入済みのバージョンの記録を、本物のホストへ書かない。
 export TEMPLATE_AGENT_HOME="$test_dir/host-home" TEST_PACKAGE_VERSION="$test_dir/package/VERSION"
-# 開発者のホストの BASH_ENV が、子の bash の PATH の先頭へ本物のガードを足し、スタブの gh より先に選ばれるのを防ぐ。
 unset BASH_ENV MULTICA_SERVER_URL MULTICA_WORKSPACE_ID
 manifest() {
  (cd "$test_dir/package"; while IFS= read -r file; do shasum -a 256 "$file"; done < <(find . -type f ! -name MANIFEST | LC_ALL=C sort)) >"$test_dir/manifest"

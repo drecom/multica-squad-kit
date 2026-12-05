@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/setup-issues-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin"
@@ -42,7 +41,6 @@ if event == "issue list":
     offset = int(option("--offset", "0"))
     if (db / "repeat-page").exists():
         offset = 0
-    # 小さなページで最後まで読むことを試す。total/has_more は旧サーバー相当。
     page = issues[offset:offset + 2]
     print(json.dumps({"issues": page, "has_more": False, "total": len(page)}))
     sys.exit()
@@ -94,7 +92,6 @@ else:
         print(json.dumps((json.loads(store.read_text()) if store.exists() else {}).get(issue_id, [])))
         sys.exit()
     elif event == "issue status":
-        # todo への変更は、マークとラベルを付けてから。
         assert issue["metadata"]["squad_kit_task"]
         assert isinstance(json.loads(issue["metadata"]["squad_kit_targets"]), list)
         assert issue["labels"]
@@ -306,7 +303,6 @@ for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:squad_
  echo "$failure" >"$TEST_DB/fail"
  deny removed-roles '["役 A"]' actor
  rm "$TEST_DB/fail"
- # 作成した本文への人間の追記も残す。
  jq '.[0].description += "\n人間が追記したメモ"' "$TEST_DB/issues.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/issues.json"
  cp "$TEST_DB/issues.json" "$test_dir/adopt-before.json"

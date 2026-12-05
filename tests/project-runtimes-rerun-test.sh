@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/project-runtimes-rerun-test.sh で実行する。
-# この部分は、前の世代の Codex のモデルと、思考の深さと、Claude Code だけへ移した登録の流し直しを確認する。
-# ランタイムの選び直しと拡張の固定モデル
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -9,10 +6,8 @@ source "$root/tests/project-test-lib.sh"
 make_completed
 make_extension
 
-# 前の世代の Codex のモデルで登録済みの役は、流し直しで同じ格の新しい ID に替わる。Claude のモデルと思考の深さは替わらない。
 agent_snapshot() { for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do jq -c '[.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
 old_codex_models() {
- # Codex の役のモデルを、同じ格の前の世代の ID にする。最上位の格は codex-principal と planner である。
  for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do
   jq -e '.model|startswith("gpt-")' "$f" >/dev/null || continue
   jq '.model=(if (.name=="demo-codex-principal-owner" or .name=="demo-planner-owner") then "gpt-6-astra" else "gpt-6.1-sol" end)' "$f" >"$TEST_DB/new"
@@ -25,7 +20,6 @@ for selected in both codex; do
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
  if [[ $selected == codex ]]; then
-  # 完了した見本は両方の構成の登録なので、先に Codex だけへ移してから前の世代の ID に戻す。
   export TEST_RUNTIMES='["codex"]'
   run
  else
@@ -37,7 +31,6 @@ for selected in both codex; do
  : >"$TEST_DB/calls"
  run
  after=$(agent_snapshot)
- # 前の世代の ID の行を新しい ID に読み替えると、流す前と同じになる（Claude のモデルと思考の深さは変わらない）。
  [[ $(sed 's/gpt-6\.1-sol/gpt-6.2-sol/; s/gpt-6-astra/gpt-6.2-astra/' <<<"$before") == "$after" ]]
  ! grep -q 'gpt-6\.1-sol\|gpt-6-astra' <<<"$after"
  while IFS= read -r line; do
@@ -51,7 +44,6 @@ for selected in both codex; do
 done
 unset TEST_RUNTIMES
 
-# 思考の深さが high で登録済みの Claude のリーダーと修正の役は、流し直しで medium になり、Codex の役の思考の深さは変わらない。
 export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
@@ -70,7 +62,6 @@ jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/d
 ! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
 echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正の役が、流し直しで medium になり、Codex の役と QA は変わらない'
 
-# Claude Code だけへ移した登録を流し直しても、エージェントは更新されず、どの役も Claude の決まった ID のままである。
 export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"

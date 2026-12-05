@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""実行の ID を読む部品。フックと見張りが、役の実行かを同じ読み方で決めるために使う。
-
-環境変数 MULTICA_TASK_ENV_FILE があればそのファイルだけを読み、
-なければ環境変数 MULTICA_TASK_ID を読む。結果は次の 4 つの状態のどれかになる。
-
-  human        人の実行。MULTICA_TASK_ENV_FILE も MULTICA_TASK_ID もない。ID はなし
-  task         役の実行。ID はその値
-  outside      実行の外。ファイルを読め、active が偽である。ID はなし
-  unconfirmed  確認できない。上のどれにも当たらない。ID はなし
-
-どの状態でも、理由は決まった語句だけにする。ファイルの中身、JSON の読み違いの位置、例外の文は返さない。
-ファイルの MULTICA_TOKEN とほかの値は、取り出さない。取り出すのは active と、active が真のときの env の MULTICA_TASK_ID だけである。
-"""
 import errno
 import json
 import os
@@ -28,7 +15,6 @@ TASK = "task"
 OUTSIDE = "outside"
 UNCONFIRMED = "unconfirmed"
 
-# 理由の語句。ここにない文は返さない。
 REASON_MISSING = "ファイルがない"
 REASON_UNREADABLE = "読めない"
 REASON_NOT_REGULAR = "通常のファイルでない"
@@ -37,12 +23,10 @@ REASON_NOT_JSON = "JSON でない"
 REASON_BAD_SHAPE = "形が違う"
 REASON_BAD_ID = "ID の形でない"
 
-# 英数字・.・_・- の 1〜128 字。. と .. は除く。ID は記録の欄とファイルの名前に入るので、形をそろえて読む。
 _ID_RE = re.compile(r"\A[A-Za-z0-9._-]{1,128}\Z")
 
 
 def is_task_id(value):
-    """実行の ID の形かを返す。"""
     return isinstance(value, str) and value not in (".", "..") and _ID_RE.match(value) is not None
 
 
@@ -54,7 +38,7 @@ def _env_value(environ, name):
 
 
 class _AmbiguousKey(ValueError):
-    """JSON のオブジェクトに同じ名前か大文字・小文字だけが違う名前がある。"""
+    pass
 
 
 def _unique_object(pairs):
@@ -74,7 +58,6 @@ def _reject_constant(_):
 
 
 def _read_file(path):
-    """ファイルを読み、(active, ID) を返す。読めなければ ValueError に理由の語句を入れて投げる。"""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
         fd = os.open(path, flags)
@@ -83,7 +66,6 @@ def _read_file(path):
     except NotADirectoryError:
         raise ValueError(REASON_MISSING)
     except OSError as e:
-        # O_NOFOLLOW でパスの最後がリンクのとき、OS は ELOOP（macOS は一部 EMLINK）を返す。
         if e.errno in (errno.ELOOP, getattr(errno, "EMLINK", -1)):
             raise ValueError(REASON_NOT_REGULAR)
         raise ValueError(REASON_UNREADABLE)
@@ -121,7 +103,6 @@ def _read_file(path):
     del raw
     if not isinstance(obj, dict):
         raise ValueError(REASON_BAD_SHAPE)
-    # CLI は最上位の active と env の大文字・小文字を区別しない。
     if any(key.casefold() in ("active", "env") for key in obj.keys() - {"active", "env"}):
         raise ValueError(REASON_BAD_SHAPE)
     active = obj.get("active")
@@ -137,13 +118,11 @@ def _read_file(path):
     task_id = env.get(ENV_ID)
     if not is_task_id(task_id):
         raise ValueError(REASON_BAD_ID)
-    # 読んだオブジェクトは、2 つの値を取り出したら捨てる。トークンを持ち続けない。
     del obj, env
     return True, task_id
 
 
 def resolve(environ=None):
-    """(状態, 実行の ID, 理由) を返す。ID は役の実行のときだけ、理由は確認できないときだけ入る。"""
     if environ is None:
         environ = os.environ
     path = _env_value(environ, ENV_FILE)

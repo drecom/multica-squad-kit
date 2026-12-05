@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-advance-ci-change-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。advance の待ち中の PR の変化と、API・コメントの失敗を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -37,7 +35,6 @@ for branch in dependabot/go_modules/api/example dependabot/npm_and_yarn/e2e/exam
 		advance_fixture
 		edit_pr ".headRefName = \"$branch\""
 		add_pr 2 "$branch" "$(metadata patch)"
-		# 名前とバージョンは同じでも、未確認の依存差分と通常コードを加えた head。
 		jq '. + {files:[{filename:"api/go.sum",patch:"+unreviewed checksum"},
 			{filename:"viewer/auth.go",patch:"-validateToken()"}]}' "$test_dir/$head2.json" >"$test_dir/edit.json"
 		mv "$test_dir/edit.json" "$test_dir/$head2.json"
@@ -69,7 +66,6 @@ for initial_kind in patch minor; do
 		fi
 		run_advance changed
 		if [[ $timing == waiting ]]; then [[ $(<"$test_dir/now") == 200010 ]]; fi
-		# changed を受けた呼び出し側が再取得し、メジャーとして人間に回せる。
 		run_list
 		assert_output '[.[] | select(.number == 1)] | length == 1 and .[0].update_type == "major"'
 		no_writes

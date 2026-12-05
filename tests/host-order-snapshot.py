@@ -1,4 +1,3 @@
-"""Hash host file types, permissions, contents, and symlink targets."""
 import hashlib
 import os
 import stat

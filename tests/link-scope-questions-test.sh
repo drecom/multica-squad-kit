@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 質問の入口から実際の拡張を読み、確認前に紐付け先を照合する。
 source "$(dirname "$0")/setup-fixture.sh"
 cp "$root/lib/extensions.py" "$test_dir/package/lib/extensions.py"
 mkdir -p "$test_dir/extension"

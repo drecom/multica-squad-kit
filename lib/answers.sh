@@ -1,7 +1,5 @@
-# テストでは保存先だけを一時ディレクトリへ向ける。質問の省略には使わない。
 state_root=${TEMPLATE_STATE_ROOT:-$HOME/.multica-agent/template/answers}
 
-# 表記が異なっても、同じ GitHub リポジトリとして比較する。
 repository_filter='
 def repository_name:
 	if type!="string" then error("リポジトリの URL が文字列ではありません") else ascii_downcase end |
@@ -14,7 +12,6 @@ def repository_name:
 	then . else error("OWNER/REPO の形ではありません") end;
 '
 
-# 紐付け先はコード作業先と分け、ワークスペースの登録だけを確認する。
 resolve_link_repositories() {
 	local requested='[]' registered
 	if [[ -f $root/extension-link-repositories.json ]]; then
@@ -30,12 +27,10 @@ resolve_link_repositories() {
 		registered=$(jq -ce "$repository_filter"'[.[]|.url|repository_name]|unique' <<<"$registered") || die '登録済みのリポジトリの URL が不正です。'
 		jq -e --argjson registered "$registered" 'all(.[]; . as $repo | $registered|index($repo)!=null)' >/dev/null <<<"$requested" || die '紐付け専用のリポジトリは、選んだワークスペースに登録済みのものだけ指定できます。'
 	fi
-	# コード作業先は選んだ範囲のまま。追加分だけを別の範囲として指示に渡す。
 	link_repositories=$(jq -nc --argjson requested "$requested" --argjson repos "$repositories" '$requested-($repos|map(.repository|ascii_downcase))')
 	allowed_repository_names=$(jq -nc --argjson repos "$repositories" --argjson links "$link_repositories" '($repos|map(.repository|ascii_downcase))+$links|reduce .[] as $repo ([]; if index($repo)==null then .+[$repo] else . end)')
 }
 
-# 質問時と登録直前で同じ除外を使う。自分自身は実際の ID で除く。
 repository_choices() {
 	local registered=$1 projects_list=$2 self_id=$3 owners='{}' project other_id title resources names
 	while IFS= read -r project; do
@@ -53,7 +48,6 @@ repository_choices() {
 	blocked_repos=$(jq -c --argjson owners "$owners" '[.[] | select($owners[.repository]!=null) | .+{projects:$owners[.repository]}]' <<<"$registered")
 }
 
-# 回答はリポジトリの一覧を持つ一つの形式で保存する。
 load_answers() {
 	jq -e "$repository_filter"'
 		if type=="object" and (has("runtimes")|not) then .runtimes=["claude","codex"] else . end |
@@ -82,7 +76,6 @@ load_answers() {
 	' "$1"
 }
 
-# 保存した中で最後に確認した答えを既定にする。質問中の試行は記録しない。
 latest_answers() {
 	local server=${1:-} workspace=${2:-} project=${3:-} candidate latest='' raw
 	for candidate in "$state_root/"*/*.json; do

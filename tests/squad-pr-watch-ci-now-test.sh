@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# ci-now のその場の判定、メンションなしの知らせ、記録のスレッドの作成を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -15,7 +14,6 @@ update_task() {
 	mv "$test_dir/updated.json" "$test_dir/task.json"
 }
 
-# 渡した見張り役とリーダーは作業中の役から除き、知らせはメンションなしで書く。
 reset_fixture
 jq --slurpfile base "$test_dir/run-prototype.json" -n '[$base[0] + {agent_id:"orchestrator",status:"running"},
 	$base[0] + {agent_id:"monitor",status:"running"}]' >"$test_dir/runs.json"
@@ -45,7 +43,6 @@ check_now "$(printf '/note\nCI %s: チェックなし' "$full_head")" --full-hea
 check_now $'/note\nCI abcdef0: チェックなし'
 echo 'PASS ci-now: マージ前の照合には取得した完全な SHA、従来の呼び方には短い SHA を出す'
 
-# 過去の記録先があっても今回の返信先だけを許可し、既存の見張りは保つ。
 for monitor in present absent; do
 	reset_fixture
 	fixture issue-wakeups | jq '[. + {parent_comment_id:"ci-thread"}]' >"$test_dir/rules.json"
@@ -61,13 +58,11 @@ for monitor in present absent; do
 	assert_jq '.metadata.ci_watch_thread == "ci-thread"' "$test_dir/task.json"
 	[[ $(metadata_writes) == 0 && ! -s $test_dir/wakeups.jsonl ]]
 	cmp "$test_dir/rules-before.json" "$test_dir/rules.json"
-	# 別のきっかけでも、今回の通知を全スレッドから見つけて重ねない。
 	printf 'another-trigger' >"$test_dir/allowed-parent"
 	check_output $'/note\nCI abcdef0: 失敗は知らせ済み' ci-now test-issue orchestrator another-trigger
 	check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 	check_held ''
 	assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
-	# 次の head の通知は、既存の見張りの返信先へ引き続き投稿できる。
 	jq '.headRefOid="1234567890abcdef"' "$test_dir/pr.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/pr.json"
 	check_ci $'/note\nCI 1234567: 失敗をリーダーに知らせた'
@@ -77,7 +72,6 @@ for monitor in present absent; do
 done
 echo 'PASS ci-now: 見張り役あり・なしでも今回のきっかけへ通知し、既存の返信先と全スレッドの重複防止を保つ'
 
-# スレッドの欠落・null・空文字では、きっかけを保存して同じ記録先を使い続ける。
 for value in absent null empty; do
 	reset_fixture
 	case $value in
@@ -97,7 +91,6 @@ for value in absent null empty; do
 done
 echo 'PASS ci-now: 見張り役と記録のスレッドがなくても、きっかけを保存し、リーダーだけを除いて確認する'
 
-# 見張り役を渡さなければ、その役も作業中として扱う。ほかの役の保留も共通の判定を通す。
 for role in monitor fixer; do
 	reset_fixture
 	jq --slurpfile base "$test_dir/run-prototype.json" -n --arg role "$role" '[$base[0] + {agent_id:$role,status:"running"}]' >"$test_dir/runs.json"
@@ -112,7 +105,6 @@ check_held $'CI / test\nexternal'
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み' monitor
 echo 'PASS ci-now: 作業中の役は保留し、ci-held が引き継いだあとは知らせ済みとして扱う'
 
-# 失敗のない結果と終了済みの判定は、同じ入力の ci-check と出力が一致する。
 for value in done cancelled merged closed no-checks success pending cancelled-check; do
 	reset_fixture
 	case $value in
