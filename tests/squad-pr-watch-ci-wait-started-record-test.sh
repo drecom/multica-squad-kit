@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-pr-watch-ci-wait-started-record-test.sh で実行する。
 # squad-pr-watch ci-wait が、数えない制御記録を着手したものとして依頼済みと数えること、数えない行を標準エラーに出すこと、止まらないことを確認する。
-# 条件は docs/comment-line-reading.md の「着手した制御記録」と「スクリプトごとの動き」。役の結果の見分けで 2 行目が数える行であることも確認する。
+# 役の結果の見分けで 2 行目が数える行であることも確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # バージョンを上げる PR のマージのあとに、VERSION のバージョンの注釈付きのタグと Release を出す。
 # 下書きの Release を作り、発行のワークフローに配布物を作らせ、検証してから公開する。
-# 設計は docs/release.md。bash 3.2 で動かす。
+# bash 3.2 で動かす。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/ui.sh
 source lib/ui.sh
 ui_init
 
-# 配布物の検証は、使う人の入口（install.sh）と同じ値で行う。docs/install.md の「検証の方法」。
+# 配布物の検証は、使う人の入口（install.sh）と同じ値で行う。
 attest_repo=drecom/multica-squad-kit
 attest_signer_workflow=$attest_repo/.github/workflows/release-assets.yml
 required_gh=2.102.0
@@ -102,7 +102,7 @@ ver_ge() {
 	((10#$3 >= 10#$6))
 }
 
-# 確認の一覧（docs/release.md の「確認の一覧」）。止まるときの出力を変えないよう、結果の行はためておき、
+# 確認の一覧。止まるときの出力を変えないよう、結果の行はためておき、
 # 端末の判定を通ったあとの確認で出す。1 行は「結果の語<タブ>項目の名前<タブ>読んだ値」。
 check_rows=
 add_check() {
@@ -114,7 +114,7 @@ tools='git gh tar shasum diff cmp'
 for tool in $tools; do
 	command -v "$tool" >/dev/null || stop "$tool がありません。"
 done
-# gh のバージョンは、docs/install.md の「必要な gh のバージョン」と同じ。読めないときも、古いときと同じに扱う。
+# gh のバージョンは、install.sh の必要な gh のバージョンと同じ。読めないときも、古いときと同じに扱う。
 gh_output=$(gh --version 2>/dev/null </dev/null) || gh_output=
 gh_first=${gh_output%%$'\n'*}
 gh_re='^gh version ([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})'
@@ -253,7 +253,7 @@ read_release() {
 	fi
 }
 
-# タグと Release の状態: 手元と origin のタグを読み、表（docs/release.md）ですることを決める。--tags では取ってこない。
+# タグと Release の状態: 手元と origin のタグを読み、表ですることを決める。--tags では取ってこない。
 local_tag=$(git rev-parse --verify --quiet "refs/tags/$version") || local_tag=
 remote_out=$(git ls-remote origin "refs/tags/$version") || stop 'origin のタグを読めません。'
 remote_tag=$(printf '%s\n' "$remote_out" | awk -v ref="refs/tags/$version" '$2 == ref && !found {print $1; found = 1}')
@@ -360,7 +360,7 @@ ui_line out default "$repo"
 printf '  '
 ui_paint out default "${commit:0:12}"
 printf '  %s\n\n' "$(git log -1 --format=%s "$commit")"
-# すること: 公開の手順の表（docs/release.md の「公開」）のうち、することから決まる手順だけを、1 から振り直して並べる。
+# すること: 公開の手順の表のうち、することから決まる手順だけを、1 から振り直して並べる。
 case $action in
 tag) step_first=1 ;;
 draft) step_first=2 ;;
@@ -389,7 +389,7 @@ read -r answer || :
 if [[ $ui_live_out == yes && $ui_live_err == yes ]]; then
 	ui_steps_tail $'\n'"公開しますか [y/N]: $answer"$'\n'
 fi
-# 確認で並べた手順を、同じ名前で、その場で進める。<表の番号> は docs/release.md の「公開」の表の番号で、
+# 確認で並べた手順を、同じ名前で、その場で進める。<表の番号> は公開の手順の表の番号で、
 # 確認の一覧の番号（step_first から数え直したもの）に直して渡す。
 begin_step() {
 	ui_step_start "$(($1 - step_first + 1))"
@@ -485,7 +485,7 @@ verify_stop() {
 	stop "$1 公開しません。下書きと配布物は残してあります。配布物の差し替えのおそれがあるので、人が確認するまで流し直さないでください。"
 }
 
-# attest <ファイル> <束>: docs/install.md の「検証の方法」の 4 つの指定をそろえて、証明の束を検証する。
+# attest <ファイル> <束>: install.sh の --verify と同じ 4 つの指定をそろえて、証明の束を検証する。
 attest() {
 	local file=$1 bundle=$2 result
 	result=$(gh attestation verify "$file" \
@@ -514,7 +514,7 @@ verify_row() {
 	verify_name= verify_value=
 }
 
-# 公開の前の検証（docs/release.md の「公開の前の検証」）。
+# 公開の前の検証。
 verify_draft() {
 	local vdir=$work_tmp/verify assets tag_install sums_line sums_count line re actual
 	assets=$vdir/assets
@@ -642,7 +642,7 @@ if ! url=$("${edit_command[@]}" 2>"$work_tmp/edit-error" </dev/null); then
 	command_failed '' "${edit_command[*]}" "$work_tmp/edit-error" 'Release の公開に失敗しました。下書きは残してあります。同じコマンドを流し直すと、配布物を検証し直して公開します。'
 fi
 end_step
-# 終わりの表示（docs/release.md の「終わりの表示」）。
+# 終わりの表示。
 [[ $action != verify ]] || run_url=$(find_past_run)
 printf '\n'
 ui_complete out "$version" "${url:-https://github.com/$repo/releases/tag/$version}"

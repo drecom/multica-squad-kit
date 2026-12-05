@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-cli-lib-control-test.sh で実行する。
 # squad-cli-lib の制御記録・認める回・最終レビューの判定（squad_cli_control）を、入力を直接渡して確認する。
-# squad-review-next・squad-review-wait・squad-pr-watch は、同じ判定を呼ぶ。条件は docs/review-next-step.md の「制御記録の読み方」にある。
+# squad-review-next・squad-review-wait・squad-pr-watch は、同じ判定を呼ぶ。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

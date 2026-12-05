@@ -128,7 +128,7 @@ cp "$test_dir/allowed" "$test_dir/allowed,body"
 )
 echo 'PASS multica guard: 添付を 1 フラグ 1 パスとして、カンマを含むファイル名を検査する'
 
-for sample in 'docs/../README.md' '.../docs/README.md'; do
+for sample in 'docs/../README.md' '.../docs/sample.md'; do
 	printf '\377%s\n' "$sample" >"$test_dir/non-utf8"
 	assert_block '本文の 1 行目に' /dev/null issue comment add 123 --content "$sample"
 	assert_block '添付 1 件目 non-utf8 の 1 行目に' /dev/null issue comment add 123 \

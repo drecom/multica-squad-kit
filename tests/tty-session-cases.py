@@ -423,7 +423,7 @@ assert finish(proc, case)[0] == b'\x1e' + b'x' * 32 + b':0\x1f'
 print('PASS tty-session T21/T24/T25: WINCH、未知の台本を起動前に拒否、異なる nonce は出力', flush=True)
 
 
-# 「スタックの書き出し」（docs/ci-timeouts.md）の状態の表を、「何もしない」と「起きない」を除くセルごとに確認する。
+# 「スタックの書き出し」の状態の表を、「何もしない」と「起きない」を除くセルごとに確認する。
 # 失敗は、open・os.rename・os.unlink・faulthandler.register の差し替えで起こす。ケースごとに fork し、登録と環境を持ち越さない。
 # 見るのは、操作のあとに自分へ送った SIGUSR2 で止まらないこと、操作のあとに開いた別のファイルへ書かれないこと、
 # 残る名前、書き先がいつも開いたままのファイルであること、fork の子のスタックが親の PID のファイルに入らないことである。

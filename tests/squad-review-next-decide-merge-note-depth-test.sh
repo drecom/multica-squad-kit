@@ -63,7 +63,7 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-
 two_roles_round
 set_issue_labels label-imp
 all_ok round-1 "$sha" code-reviewer qa
-merge_depth=$(depth_line 'PR の概要と設計文書まで' 重要のタスク 注意なし 0 0)
+merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意なし 0 0)
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 # 重要のマークは、注意や指摘や前からある不具合がなくても先に当たる。注意があれば、その状態も深さの行に出る。
@@ -71,7 +71,7 @@ two_roles_round
 set_issue_labels label-imp
 set_pr_body $'## 注意\n\n評価を流し直す'
 all_ok round-1 "$sha" code-reviewer qa
-merge_depth=$(depth_line 'PR の概要と設計文書まで' 重要のタスク 注意あり 0 0)
+merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意あり 0 0)
 merge_note='マージの前に人間がすること: 評価を流し直す'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"

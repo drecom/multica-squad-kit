@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-pr-watch-ci-wait-unreadable-test.sh で実行する。
 # squad-pr-watch ci-wait が、数える依頼と数えない候補が同じ head に同時にあるとき、数える依頼を読んで依頼済みと読むことを確認する。
-# 設計は docs/comment-line-reading.md の「読み方の表」と「着手した制御記録」。数えない候補は、順序と作者によらず、依頼済みの判定を止めない。
+# 数えない候補は、順序と作者によらず、依頼済みの判定を止めない。
 # 数えない行を標準エラーに出す動きと着手した制御記録は tests/squad-pr-watch-ci-wait-started-record-test.sh が確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

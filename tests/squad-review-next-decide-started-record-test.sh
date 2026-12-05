@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-started-record-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # この部分は、数えない制御記録を、着手したものとして書き済みと数えること、数えない行を標準エラーへ出すこと、書く本文に数えない行を作らないことを確認する。
-# 条件は docs/comment-line-reading.md の「着手した制御記録」と「スクリプトごとの動き」にある。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 run_item=$(fixture issue-runs)

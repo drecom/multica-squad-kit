@@ -2,7 +2,7 @@
 # ZIP のルートから bash tests/squad-usage-wait-jq-fail-test.sh で実行する。
 # squad-usage-wait の中の jq が 1 回失敗したとき、0 回の繰り返しや空の値として読み流さず、終了 1 で止まり、そのあとの書き込みをしないことを確認する。
 # 失敗は、tests/arg-limit-lib.sh の jq の包みに、環境変数 JQ_FAIL_ON（引数を空白でつないだ文字列に当てる glob）で入れる。
-# 対象は、docs/usage-answer.md の「jq への渡し方」の、繰り返しの切り出しと配列の読み取り。共通の準備は tests/squad-usage-wait-test-lib.sh。
+# 対象は、jq への渡し方のうち、繰り返しの切り出しと配列の読み取り。共通の準備は tests/squad-usage-wait-test-lib.sh。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/squad-usage-wait-test-lib.sh"

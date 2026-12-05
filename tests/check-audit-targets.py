@@ -1,4 +1,4 @@
-"""Check that declared dependencies match the targets table in docs/dependency-audit.md."""
+"""Check that declared dependencies match the targets table in tests/audit-targets.tsv."""
 import os
 from pathlib import Path
 import re
@@ -51,20 +51,13 @@ def packages(root):
 
 
 def listed(root):
-    path = root / 'docs' / 'dependency-audit.md'
-    require(path.is_file(), 'docs/dependency-audit.md がありません')
-    lines = path.read_text(encoding='utf-8').splitlines()
-    require('## 監査の対象' in lines, '「監査の対象」の節がありません')
+    path = root / 'tests' / 'audit-targets.tsv'
+    require(path.is_file(), 'tests/audit-targets.tsv がありません')
     names = set()
-    for line in lines[lines.index('## 監査の対象') + 1:]:
-        if line.startswith('## '):
-            break
-        if not line.startswith('|'):
-            continue
-        match = re.match(r'\|\s*`([^`]+)`\s*\|', line)
-        if match:
-            names.add(match[1].lower())
-    require(names, '「監査の対象」の表に依存がありません')
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            names.add(line.split('\t')[0].lower())
+    require(names, '監査の対象の表に依存がありません')
     return names
 
 
@@ -95,7 +88,7 @@ def main():
         return 2
     problems = [f'不足: {name}（宣言にあるが、正本の表にない）' for name in sorted(declared - table)]
     problems += [f'余り: {name}（正本の表にあるが、宣言にない）' for name in sorted(table - declared)]
-    problems += [f'未対応の宣言: {path}（読み方と正本の節を足してください）' for path in unknown_declarations(root)]
+    problems += [f'未対応の宣言: {path}（読み方を足してください）' for path in unknown_declarations(root)]
     if problems:
         print(f'FAIL audit-targets: 食い違い {len(problems)} 件')
         print('\n'.join(problems))

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # 数える最新の回に返したあとで、数えない行のある候補が見つかったとき、report が結果を回に付け、候補に知らせを書いてから、今の流れに戻ることを確認する。
-# 場面は docs/comment-line-reading.md の「report の流れ」の 6〜9 と、結果を付ける回の表。
 set -euo pipefail
 source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
 printf '/note\nqa result\n' >"$test_dir/result.md"

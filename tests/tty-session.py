@@ -44,7 +44,7 @@ def point_stack(new):
 def register_stack():
     """時間切れの記録のため、SIGUSR2 を受けたら、自分の PID の名前のファイルへスタックを書くよう登録する。
 
-    SQUAD_KIT_TEST_STACK_DIR（tests/run-one.sh が渡す）があるときだけ動く。手順は docs/ci-timeouts.md の「スタックの書き出し」。
+    SQUAD_KIT_TEST_STACK_DIR（tests/run-one.sh が渡す）があるときだけ動く。
     1. /dev/null を持ち、書き先を /dev/null へ替える。fork の子は、これで親のファイルから離れる
     2. `registering-<PID>` を開き、先頭に印（PID・親・グループ・セッション）を書く
     3. 書き先をそのファイルへ替える
@@ -219,7 +219,7 @@ def wrapper(master, slave, status_r, status_w, control_r, control_w, targets, co
                     os.dup2(source, target)
                 os.dup2(held_w, HOLD_FD, inheritable=True)
                 # スタックの書き先と /dev/null も、ここで閉じる。C は登録せず PID の名前がないので、SIGUSR2 は送られない。
-                # exec で登録も消えるので、この閉じ方は書き先の条件の例外にする（docs/ci-timeouts.md の「スタックの書き出し」）。
+                # exec で登録も消えるので、この閉じ方は書き先の条件の例外にする。
                 for name in os.listdir('/dev/fd'):
                     fd = int(name)
                     if fd > 2 and fd not in (HOLD_FD, exec_w):

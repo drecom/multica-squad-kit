@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-cli-lib-fence-test.sh で実行する。
 # squad-cli-lib の本文の読み取りが、囲みのコード（CommonMark 0.31.2 の 4.5）の規則に沿って行を数えるかを、規則ごとの表で確認する。
-# 設計は docs/comment-line-reading.md の「読み方の表」にある。囲んだ行と閉じない囲みの後ろは数えず、止まらない。囲みの終了の条件は CommonMark に合わせる。
-# 設計の表そのもの（88 行）は squad-cli-lib-body-table-test.sh が通す。このファイルは、そのうち囲みの規則を 1 つずつ、規則の名前つきで確認する補助の表である。
+# 囲んだ行と閉じない囲みの後ろは数えず、止まらない。囲みの終了の条件は CommonMark に合わせる。
+# review-body-table.tsv の全行は squad-cli-lib-body-table-test.sh が通す。このファイルは囲みの規則を 1 つずつ、規則の名前つきで確認する。
 # 表の 1 行は、囲みの行を並べた本文の後ろに、制御記録の 2 行（修正の依頼・前の回）を置き、その 2 行が数える行として読まれるか（読む）、数えない行になるか（読まない:<最初に数えない行の理由>）を期待する。
-# 箇条書きの中の囲みは、設計の表の行（項目の中身）で squad-cli-lib-body-table-test.sh が確認する。
+# 箇条書きの中の囲みは、review-body-table.tsv の行で squad-cli-lib-body-table-test.sh が確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

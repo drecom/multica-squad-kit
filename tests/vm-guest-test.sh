@@ -384,8 +384,8 @@ appendWindowsPath=false
 default=vm-user
 ''', conf
 unit = (root / 'etc/systemd/system/multica-squad-daemon.service').read_text()
-design = (source / 'docs/vm.md').read_text().split('```ini\n')[2].split('```')[0]
-assert unit == design.replace('User=USER', 'User=vm-user'), unit
+expected = (source / 'tests/fixtures/vm/multica-squad-daemon.service').read_text()
+assert unit == expected.replace('User=USER', 'User=vm-user'), unit
 for name in ('provision.sh', 'start-daemon', 'record-server', 'verify.sh'):
     installed = root / 'usr/local/lib/multica-squad-vm' / name
     assert installed.read_bytes() == (source / 'vm/guest' / name).read_bytes()

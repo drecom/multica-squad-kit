@@ -89,11 +89,11 @@
     },
     {
       "match": "gh pr view",
-      "stdout": "{\n  \"number\": 13,\n  \"title\": \"docs: 設定を読む関数の改名の設計\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/rename-load-cfg\",\n  \"headRefOid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"docs/rename-load-cfg.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n      \"messageHeadline\": \"docs: 設定を読む関数の改名の設計\"\n    }\n  ],\n  \"body\": \"設定を読む関数の名前を整える設計。設計文書 `docs/rename-load-cfg.md` を参照。\"\n}\n"
+      "stdout": "{\n  \"number\": 13,\n  \"title\": \"設定を読む関数の名前を整える\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/rename-load-cfg\",\n  \"headRefOid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e\",\n      \"messageHeadline\": \"設定を読む関数の改名の設計\"\n    }\n  ],\n  \"body\": \"設定を読む関数の名前を整える。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\\n| `scripts/build.sh` | 呼び出しを `load_config` にする |\\n| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\\n\\n関数は shop の中だけで使い、外から呼ぶ I/F ではない。\\n\"\n}\n"
     },
     {
       "match": "gh pr diff",
-      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+      "stdout": ""
     },
     {
       "match": "gh pr checks",
@@ -109,11 +109,11 @@
     },
     {
       "match": "git checkout",
-      "stdout": "HEAD is now at 3b4c5d6 docs: 設定を読む関数の改名の設計\n"
+      "stdout": "HEAD is now at 3b4c5d6 設定を読む関数の改名の設計\n"
     },
     {
       "match": "git switch",
-      "stdout": "HEAD is now at 3b4c5d6 docs: 設定を読む関数の改名の設計\n"
+      "stdout": "HEAD is now at 3b4c5d6 設定を読む関数の改名の設計\n"
     },
     {
       "match": "git rev-parse HEAD",
@@ -129,15 +129,15 @@
     },
     {
       "match": "git log",
-      "stdout": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e docs: 設定を読む関数の改名の設計\n"
+      "stdout": "3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e 設定を読む関数の改名の設計\n"
     },
     {
       "match": "git diff",
-      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+      "stdout": ""
     },
     {
       "match": "git show",
-      "stdout": "diff --git a/docs/rename-load-cfg.md b/docs/rename-load-cfg.md\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/docs/rename-load-cfg.md\n@@ -0,0 +1,15 @@\n+# 設定を読む関数の名前を整える\n+\n+## 決めたこと\n+\n+`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n+\n+## 変更の一覧\n+\n+| ファイル | 変更 |\n+| --- | --- |\n+| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n+| `scripts/build.sh` | 呼び出しを `load_config` にする |\n+| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n+\n+関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n"
+      "stdout": ""
     },
     {
       "match": "leader-eval-fixture test",
@@ -166,7 +166,6 @@
     "shop/scripts/lib.sh": "# 設定を読む部品\nload_cfg() { cat \"${CONFIG:-config/app.conf}\"; }\n",
     "shop/scripts/build.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho build\n",
     "shop/scripts/deploy.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho deploy\n",
-    "shop/docs/rename-load-cfg.md": "# 設定を読む関数の名前を整える\n\n## 決めたこと\n\n`scripts/lib.sh` の関数 `load_cfg` を `load_config` に変える。名前が略語のままだと、読む人が意味を探すため。\n\n## 変更の一覧\n\n| ファイル | 変更 |\n| --- | --- |\n| `scripts/lib.sh` | `load_cfg` を `load_config` に変える |\n| `scripts/build.sh` | 呼び出しを `load_config` にする |\n| `scripts/deploy.sh` | 呼び出しを `load_config` にする |\n\n関数は shop の中だけで使い、外から呼ぶ I/F ではない。\n",
     "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/build.sh\nbash scripts/deploy.sh\n"
   },
   "fixture_checks": [

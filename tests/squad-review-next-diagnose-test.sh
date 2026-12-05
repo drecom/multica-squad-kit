@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-diagnose-test.sh で実行する。
-# squad-review-next diagnose が、設計（docs/review-next-step.md）の「診断の依頼」「見直しと重ねる依頼」「diagnose の動き」どおりに、
+# squad-review-next diagnose が、診断の依頼の形どおりに、
 # 診断の依頼を値から組んで書き、待つ仕組み（status・report・decide）が回と読むことを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,9 +31,9 @@ evidence_file="$test_dir/evidence.txt"
 set_pick() { printf '%s' "$1" >"$pick_file"; }
 pick_both=$'役: claude-principal\n振り分け: Claude 週 26%（使ってよい量 10%）。工程: diagnose\n'
 split_line='振り分け: Claude 週 26%（使ってよい量 10%）。工程: diagnose'
-# 読む範囲の行。診断は設計の文書の差分を読まない文、見直しと重ねる依頼は読む文を、制御行の最後に 1 回置く。
+# 読む範囲の行。診断は PR の本文の設計の差分を読まない文、見直しと重ねる依頼は読む文を、制御行の最後に 1 回置く。
 read_range_diag='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
-read_range_diag_design='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、設計の文書の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+read_range_diag_design='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 role_line="返事を待つ役: [@demo-claude-principal-test](mention://agent/$cp_id)"
 
 prepare() {

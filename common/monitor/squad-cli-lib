@@ -2,14 +2,14 @@
 # multica-squad-kit-managed
 # セットアップが、実物の見本の VERSION の先頭行を埋める。
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
-# 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない（docs/review-next-step.md の「読む範囲の行」）。
+# 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない。
 # request・decide・diagnose・check が同じ定数を使う。QA を待つ依頼（修正・E2E だけ・レビューと E2E の併頼）には置かない。
 SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、設計の文書と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、設計の文書の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 
 # CLI の欄の約束。検証・整形の関数は、このデータを読み込んで使う。
 # fields は応答全体、items.fields は items.path の配列の各要素に当たる。
@@ -3345,7 +3345,7 @@ def inline_line_reasons(raw_lines, footnote=False):
         reasons[start:end] = paragraph_inline_reasons(parser.content[start:end])
     return reasons
 
-# 重ねる読み方（docs/comment-line-reading.md の「重ねる読み方」「数えない理由」）。
+# Markdown の拡張を組み合わせて読み、数えない位置と理由を決める。
 READING_GROUPS = ("note", "table", "footnote", "math", "front", "separators")
 NOTE_LINE = re.compile(r"/note(?:[ \t]+|\Z)")
 LINE_SEPARATORS = re.compile("[\u2028\u2029\u0085]")
@@ -3536,7 +3536,7 @@ FIXED_LINE_HEADS = (
     "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     # 記録と結果
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
-    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:",
+    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:",
     # 知らせと名乗り（前の形の読めない制御記録を含む）
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
@@ -3595,7 +3595,7 @@ def read_lines(content):
     return counted, uncounted
 SQUADCLICOMMENTLEAFPY
 
-# 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う（docs/review-next-step.md の「制御記録の読み方」）。
+# 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う。
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
@@ -3906,7 +3906,7 @@ def time_and_id(i):
 
 
 def control_line_numbers(j, r, decider=None):
-    """数えない制御記録（docs/comment-line-reading.md の「着手した制御記録」）の、数えない固定の行の番号の集合。なければ空。
+    """数えない制御記録の、数えない固定の行の番号の集合。なければ空。
     作者がリーダーか R の決める実行の役で、R より後に書かれ、数える `返事の回:` がなく、
     種類を示す行と `前の回: R` の行が数える行か数えない固定の行としてあり、そのうち 1 つ以上が数えない行。"""
     info = parsed[j]
@@ -4047,7 +4047,8 @@ def results_by_execution():
 
 def read_notice(i, squad_id, results):
     """知らせ済みの判定と notice が共通で使う。((候補の ID, 結果の ID, 載せた行の集合 {(行, 理由)})、前の形なら (None, None, None)), 理由)。
-    条件は docs/comment-line-reading.md の「入力と信頼の表」の前の知らせの 6 つ。前の形の知らせは、1・2 と 1 行目だけを見て解消済みに当てる。"""
+    作者、結果でないこと、宛先、候補の指し方、候補の時刻、結果との結び付きを確認する。
+    前の形の知らせは、作者、結果でないこと、1 行目を確認して解消済みとする。"""
     if i not in parsed:
         return None, "知らせが同じタスクのコメントにない"
     if not report_author(i):
@@ -4144,7 +4145,7 @@ elif mode == "description_lines":
     emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])
 elif mode == "merge_requested":
     # args = [head, (実行の一覧を読んだ印の --, 依頼で起きた実行があるコメントの ID...)]。
-    # 数える `マージの依頼: <head>` を、リーダーか決める実行の役が書いていれば yes。数えない制御記録（docs/comment-line-reading.md の「着手した制御記録」）は、
+    # 数える `マージの依頼: <head>` を、リーダーか決める実行の役が書いていれば yes。数えない制御記録は、
     # 着手していれば yes と数える。着手の確認に実行の一覧が要るときは、実行の一覧を読む前に `pending <ID>...` を出し、読んだあとに印つきで呼び直す。
     want = "マージの依頼: " + args[0]
     run_ids = set(args[2:])
@@ -4259,7 +4260,7 @@ elif mode == "scope":
         return kind
 
     # 依頼の `読む範囲:` の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。読むだけで、何も書かない。
-    # 4 つの確認を順に見て、最初に当たらなかったものの理由を出す。docs/review-next-step.md の「読む範囲の行に従うかの確認」。
+    # 4 つの確認を順に見て、最初に当たらなかったものの理由を出す。
     request, role = args
     ranges = data["ranges"]
     reason = None
@@ -4325,7 +4326,7 @@ elif mode == "state":
         emit({"uncounted": problems})
 elif mode == "notice":
     # 候補ごとの、今の数えない行（rows）と、知らせ済みか（notified）と、信頼できる名乗りの ID の列（claims。時刻と ID の順）と、その作成時刻（claim_ns）。
-    # args = [知らせるスクワッドの ID, きっかけのコメントの ID（なければ空）, 候補の ID...]。条件は docs/comment-line-reading.md の「入力と信頼の表」の知らせと名乗りの条件。
+    # args = [知らせるスクワッドの ID, きっかけのコメントの ID（なければ空）, 候補の ID...]。
     # 知らせ済みは、知らせの条件を満たし、候補の今の行をすべて載せた知らせがあること。名乗りがあるだけでは知らせ済みにしない。
     squad_id, trigger, wanted = args[0], args[1] or None, args[2:]
     claim_line = re.compile(NOMINATION + r" (\S+) (\S+)")

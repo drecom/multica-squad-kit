@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-recognize-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide の判定のうち、認める回と最終レビューの認め方を確認する。
-# 条件は docs/review-next-step.md の「認める回」「最終レビューの回と結果を認める条件」にある。制御記録は squad-review-next-decide-control-test.sh。
+# 制御記録は squad-review-next-decide-control-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset

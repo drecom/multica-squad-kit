@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-cli-lib-body-table-test.sh で実行する。
-# squad-cli-lib の本文の読み方を、設計（docs/review-next-step.md）の「本文の読み方のテスト」の表 1 の全行（tests/review-body-table.tsv）で確認する。
+# squad-cli-lib の本文の読み方を、本文の読み方の表 1 の全行（tests/review-body-table.tsv）で確認する。
 # 表の入力を analyze・merge_requested・state・check に通し、読めないときは同じ行番号と理由を返すことを見る。
 # コマンドの引数の違う呼び方も、全行で流す。作者が決める役（リーダーでない）の merge_requested と、最上位の役の一覧が null の state である。
-# 読む側の各スクリプトが同じ入力で同じ結果を返すかは、表の代表の行で、squad-review-next-decide-body-test.sh、squad-review-wait-body-test.sh、squad-pr-watch-ci-wait-body-test.sh が確認する（docs/test-trim.md の「代表の行」）。
+# 読む側の各スクリプトが同じ入力で同じ結果を返すかは、表の代表の行で、squad-review-next-decide-body-test.sh、squad-review-wait-body-test.sh、squad-pr-watch-ci-wait-body-test.sh が確認する。
 # 代表の行の組（control 1、notcontrol 1、読めない理由 8 種それぞれ 1、NUL と単独の CR を含む行）もここで確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

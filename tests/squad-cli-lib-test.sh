@@ -10,7 +10,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
 python3 - "$test_dir" multica <"$root/tests/squad-cli-lib-contract.py"
 
 # 数えない行の一覧（state の uncounted）。人間のコメント・役の結果・字下げの依頼の 3 件とも、ID・行・理由・種類が出る。
-# 種類は、リーダーの回の行なら round、数えない制御記録の行なら record、それ以外の固定の行なら info（判定の元は docs/comment-line-reading.md の「数えない行の種類」）。数えない行がなくても state は uncounted を返し、回がなければ .id がない。
+# 種類は、リーダーの回の行なら round、数えない制御記録の行なら record、それ以外の固定の行なら info。数えない行がなくても state は uncounted を返し、回がなければ .id がない。
 source "$root/common/monitor/squad-cli-lib"
 comments=$(jq -n '[
 	{id: "h1", author_id: "U", author_type: "member", content: "```\n返事の回: r1\n```", created_at: "2026-11-10T12:00:01Z", source_task_id: "s"},

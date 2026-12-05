@@ -270,23 +270,16 @@ assert figures(with_code["other_review_roles"]["security-reviewer"]) == (1, 1, 1
 assert figures(with_code["processes"]["code_review"]) == (1, 1, 1, 0)
 print("PASS metrics-breakdown: 初回と 2 回目以降の指摘と修正が分かれ、役ごとの重なりが別の役と別の工程の根拠で数えられる")
 
-# The rounds and the process total: which columns add up is decided by the tables in the design document.
+# The rounds and the process total: which columns add up is decided by the two TSV tables below.
 # The tests take those tables as their input, one test for each row, so a column or a case that is added to
 # a table without a test fails here.
-DOC = ROOT / "docs" / "time-breakdown.md"
-COLUMN_TABLE = "「回の行と工程の合計」の表"
-CASE_TABLE = "「回の行と工程の合計」の節の場合の表"
+COLUMN_TABLE = "tests/fixtures/metrics/breakdown/column-table.tsv"
+CASE_TABLE = "tests/fixtures/metrics/breakdown/case-table.tsv"
 
 
-def doc_rows(first_cells):
-    lines = DOC.read_text().splitlines()
-    start = next(index for index, line in enumerate(lines) if line.startswith(first_cells))
-    rows = []
-    for line in lines[start + 2:]:
-        if not line.startswith("|"):
-            break
-        rows.append([cell.strip().strip("`") for cell in line.strip().strip("|").split(" | ")])
-    return rows
+def table_rows(path):
+    lines = (ROOT / path).read_text().splitlines()
+    return [line.split("\t") for line in lines if line and not line.startswith("#")]
 
 
 def pick(row, key):
@@ -328,8 +321,8 @@ rounded = [(f"{group} の {process}", rows["findings"]["processes"][process])
 observed = rounded + list(cases.items())
 assert len(rounded) == 18 and all("rounds" in row for _, row in observed)
 
-column_rows = doc_rows("| 列 | 出力のキー |")
-case_rows = doc_rows("| 場合 | 通ったタスク |")
+column_rows = table_rows(COLUMN_TABLE)
+case_rows = table_rows(CASE_TABLE)
 assert [row[1] for row in column_rows] == [
     "task_count", "results", "with_findings", "without_findings", "unreadable", "led_to_fix", "overlapping",
     "only_fix_requests", "finding_counts.blocking", "finding_counts.non_blocking",

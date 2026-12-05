@@ -25,7 +25,7 @@
         {
           "member_id": "fixture-id-000039",
           "member_type": "agent",
-          "role": "設計。要件が合意されたタスクを受け、docs/ の変更を draft PR にする"
+          "role": "設計。要件が合意されたタスクを受け、設計を PR の本文に書いた draft PR にする"
         }
       ],
       "name": "SQUADKIT-MEMBER1",

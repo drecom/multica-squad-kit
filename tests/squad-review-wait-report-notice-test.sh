@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # 数えない行のある依頼（字下げした返事を待つ役: など）に役が返したとき、report が結果を P に付けて、候補ごとの名乗りと知らせを書くことを確認する。
-# 場面は docs/comment-line-reading.md の「結果を付ける回」「知らせの形」「名乗りと待ちの期限」「入力と信頼の表」と場面のテスト。
 set -euo pipefail
 source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
 

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """人間が読む文書の書き方のうち、機械で判定できる決まりを検査する。
 
-決まりと数え方は docs/doc-style.md の「検査」に従う。
 引数がなければ、対象の文書のうち scripts/style-exempt.txt にないものをすべて検査する。
 ファイルを引数に渡すと、一覧にあっても検査する。
 終了コードは、違反がなければ 0、違反があれば 1、引数や一覧の誤りは 2 とする。
@@ -328,7 +327,6 @@ def check_file(path):
 
 def targets():
     found = [p for p in ENTRANCE if (ROOT / p).is_file()]
-    found += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'docs').rglob('*.md'))
     if (ROOT / 'STYLE.md').is_file():
         found.append('STYLE.md')
     return found

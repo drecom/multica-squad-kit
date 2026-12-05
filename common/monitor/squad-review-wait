@@ -115,7 +115,7 @@ comments_of() {
 
 # 最新の回を JSON で出す: {id, author_id, ts, waiting: [UUID...], returned: [UUID...], ready_ids: [ID...], claim_ids: [ID...],
 # decide_ids: [ID...], decide_ts, next_ids: [ID...], ready}。回がなければ何も出さない。
-# 回は、squad-cli-lib の判定（docs/review-next-step.md の「認める回」）で認める、エージェントのコメントだけ。
+# 回は、squad-cli-lib の判定で認める、エージェントのコメントだけ。
 # 返事を待つ役の行を引用した結果や、リーダーでも決める実行の役でもない作者のコメントは、回と読まない。
 # リーダーは、有効なスクワッドのリーダーの全員。回のスクワッドは、あとで squad_for_round が決める。
 # ready_ids は、回より後の、そろった知らせのコメントの ID を、時刻の早い順（同じ時刻なら ID の順）に並べたもの。

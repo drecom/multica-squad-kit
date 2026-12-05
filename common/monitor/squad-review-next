@@ -7,7 +7,7 @@
 #     `squad-review-wait watch` を流してから、依頼のコメントをきっかけのコメントへの返信で書く。
 #     コメントの ID を `依頼:` の行で、選んだ観点を `観点:` の行で出す。
 #
-# 観点の選び方（docs/review-next-step.md の「観点の選び方」）
+# 観点の選び方
 #   マーク「重要」があるタスクは、有効な観点をすべて頼む。
 #   マークのないタスクは、変えたファイルごとに、プロジェクトの対応（作業先の .agents/review-paths を PR の base から読む）に
 #   当たる行の役だけを使い、当たらなければ原本の既定の対応を使う。次のどれかなら、有効な観点をすべて頼む。
@@ -16,12 +16,12 @@
 #   有効な観点は、名簿にあるレビューと E2E の役（code-reviewer・ux-reviewer・security-reviewer・performance-reviewer・qa）。
 #
 #   squad-review-next decide <タスク> <回のコメント> [<起きた規則>]
-#     回の返事の組から次の依頼を決めて書く（docs/review-next-step.md の「次の依頼の決め方」）。
+#     回の返事の組から次の依頼を決めて書く。
 #     行き先は、頼み直し・修正・最終レビュー・使用率の待ち・人間の確認のどれか。標準出力に `次の依頼:` の行と `依頼:` の行を出す。
 #     同じ回に書いた依頼があれば、`次の依頼: 書き済み` を出して書かない。
 #     head が照合先（短い道は組の確認するコミット、通常の道は最終レビューの確認したコミット）と違うときは、`squad-pr-watch base-only` を流し、base の取り込みだけで
 #     変わったと読めれば一致として進み、その行（`head の取り込み:`）を依頼に写す。読めないときと一致しないときは、理由を添えて止まる。
-#     コンフリクトの確認のあと、CI の前に、`squad-pr-watch update-branch` で PR を base に追いつかせる（docs/merge-update-branch.md）。
+#     コンフリクトの確認のあと、CI の前に、`squad-pr-watch update-branch` で PR を base に追いつかせる。
 #     取り込んだとき、または取り込みのあとに読み直した head が変わっていたときは、新しい head で head の照合とコンフリクトの確認をやり直し、
 #     CI の見張り役がいれば `ci-wait` に `--expect-checks` を付ける。取り込みは同じ実行の中で繰り返さない。
 #     `取り込み: 書かない（…）` は何も書かずに終え、`取り込み: 失敗（…）` は理由を添えて止まる。行が出ないときと 0 以外で終わったときは未確認として進む。
@@ -37,7 +37,7 @@
 #     リーダーに任せるときは、何も書かずに `次の依頼を決められません: <理由>` を出して 3 で終わる。
 #
 #   squad-review-next check <本文のファイル>
-#     リーダーが手で書く、`返事を待つ役:` の行のある依頼を、投稿の前に確認する（docs/comment-line-reading.md の「手で書く依頼の確認」）。
+#     リーダーが手で書く、`返事を待つ役:` の行のある依頼を、投稿の前に確認する。
 #     待つ仕組みと同じ部品で本文を読み、回として読めるかと、読む範囲の行が合うかと、固定の行が数えない位置にないかを返す。
 #     作者もコメントの並びも見ず、何も書かない。種類ごとの行の置き方は見ない。
 #     0 は読めて回の行がそろう（標準出力に `本文: 読める`）。1 は読めないか回の行が足りない（標準出力に `<行> 行目: <理由>（<固定の行の頭>）`、
@@ -53,7 +53,7 @@
 #   squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル>
 #       --times <N> --failure <同じ誤り | 同じ部品> <対象> [--failure …]
 #       [--with-design-review rework <理由> | --with-design-review mark <基準> <理由>] [--human-design]
-#     診断の依頼を、リーダーが渡した値から書く（docs/review-next-step.md の「診断の依頼」）。制御の行は値から組んで列 0 に置き、
+#     診断の依頼を、リーダーが渡した値から書く。制御の行は値から組んで列 0 に置き、
 #     続いた失敗の根拠は、行ごとに空白 2 つで字下げして、バッククォートの囲みに入れる。
 #     値（対象・理由・基準）は、1 行で空でなく、空白から始まらず、制御文字と `返事の回:` と `mention://` を含まないものだけ使う。
 #     根拠の中の `mention://` は `mention-disabled://` に替えて写し、投稿の前に、本文全体の `mention://` が返事を待つ役のリンク 1 つだけと数えられなければ書かない（終了 1）。
@@ -241,7 +241,7 @@ result("select", roles, f"変えたファイル {total} 件が対応に当たっ
 MATCHPY
 
 # マージの依頼に写す文（PR の本文の注意と、役の返事の指摘の一覧）から、コードの囲みと HTML コメントを見分ける部品。
-# docs/merge-request-reading.md の「注意の入力の種類と写し方」の表の規則を持つ。DECIDE_PY と NOTE_PY の先頭に足して使う。
+# 注意の入力の種類と写し方の表（tests/review-note-table.tsv）の規則を持つ。DECIDE_PY と NOTE_PY の先頭に足して使う。
 read -r -d '' MARKUP_PY <<'MARKUPPY' || true
 import bisect
 import re
@@ -362,7 +362,7 @@ def die(message):
 
 
 def lines_of(comment):
-    """数える行だけ（docs/comment-line-reading.md の「数える行の読み手」）。squad_cli_control analyze の lines を、行番号の抜けに空行を挟んで返す。
+    """squad_cli_control analyze の数える行を、行番号の抜けに空行を挟んで返す。
     囲み・引用・項目・HTML などの中の行は入らない。抜けは、空行か数えない行があったことを示し、段落や一覧の終わりに使う。"""
     result, last = [], 0
     for number, text in (judge.get("lines") or {}).get(comment.get("id"), []):
@@ -387,8 +387,8 @@ def has_line(comment, prefix):
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
 def tidy(text, mentions=True):
-    """写す文を整える。docs/merge-request-reading.md の「写す文の整え方」の 1・2・5。指摘の行の `<番号>.` は残す。4 は行の並びを見る finding_list が行う。
-    mentions を False にすると、5（メンションのリンクの置き換え）をしない。囲みとコメントを見分けるときは、置き換える前の文を読む。"""
+    """写す文を整える。指摘の行の `<番号>.` は残す。
+    mentions を False にすると、メンションのリンクの置き換えをしない。囲みとコメントを見分けるときは、置き換える前の文を読む。"""
     text = CONTROL.sub("", text.replace("\t", " "))
     pos = 0
     while pos < len(text):  # 末尾全体を写さず、位置で進める。行の長さに比例する時間で終える
@@ -739,7 +739,7 @@ def safe_name(name):
 
 def finding_list(reply):
     """返事のコメントの `指摘の一覧:` を (件数, 項目の並び, 捨てた項目の数) で返す。1 つでなく、件数が 1 以上の数でなければ None。
-    コードの囲みの行と囲みの中、`<` で始まる項目は、「写す文の整え方」の 4 のとおり捨てる。"""
+    コードの囲みの行と囲みの中、`<` で始まる項目は捨てる。"""
     counted = [(number, text) for number, text in (judge.get("lines") or {}).get(reply.get("id"), []) if text.startswith("指摘の一覧:")]
     if len(counted) != 1:
         return None
@@ -999,7 +999,7 @@ emit({"action": "final", "commit": commit, "previous": previous_commit})
 DECIDEPY
 
 # マージの依頼の `マージの前に人間がすること:` の行を、PR の本文（標準入力）の `## 注意` の節から作る。
-# docs/merge-request-reading.md の「マージの前に人間がすること」と「写す文の整え方」。標準出力に、書く行をそのまま出す（1 行目が見出しの行）。
+# マージの前に人間がすることの行を書く。標準出力に、書く行をそのまま出す（1 行目が見出しの行）。
 read -r -d '' NOTE_PY <<'NOTEPY' || true
 import re
 import sys
@@ -1352,7 +1352,7 @@ stop_leader() {
 	exit 3
 }
 
-# 判定に関わる候補が読めないときは、何も書かずに終了 3 にする（docs/review-next-step.md の「候補と読めないときの扱い」）。
+# 判定に関わる候補が読めないときは、何も書かずに終了 3 にする。
 stop_if_blocked() {
 	local reason
 	reason=$(jq -r '.blocked // empty' "$1") || dfail '制御記録の判定を読めない'
@@ -1554,7 +1554,7 @@ merge_ci_head_matches() {
 	return 1
 }
 
-# head が照合先と違うときに、base の取り込みだけで変わったかを読む（docs/merge-update-branch.md の「照合するコマンド」）。
+# head が照合先と違うときに、base の取り込みだけで変わったかを読む。
 # 引数は、タスク、照合先の値（空白区切り）、一致しないときに止まる文。
 # `squad-pr-watch base-only` が 0 で終わり、「head の取り込み: base の取り込みだけ（」で始まる行を出したときだけ、一致と読んで BASE_ONLY_LINE に行を入れて戻る。
 # それ以外は、止まる文に理由を添えて終了 3 にする。理由は、`一致しない（<理由>）` の行ならその理由、行が出ない・0 以外で終わる・照合先がないときは `読めない`。
@@ -1632,7 +1632,27 @@ head_checks() {
 	[[ -n $CONF_LINE ]] || CONF_LINE="コンフリクト: 未確認 head: ${MERGE_HEAD} 理由: 判定の行が出なかった"
 }
 
-# マージの依頼の確認の 4（base の取り込み。docs/merge-update-branch.md の「取り込むコマンド」と「取り込みのあとの head」）。
+# マージの依頼の確認の 2b（設計の版）。引数は、タスク、リーダーのエージェントの ID。
+design_version_check() {
+	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status
+	# リーダーが記録した `承認した設計の版:` の数える行があるときだけ、PR の本文の今の設計の版と照合する。
+	approved=$(jq -r --arg leader "$leader" --slurpfile judge "$work/judge.json" '
+		[.[] | select(.author_type == "agent" and .author_id == $leader)
+			| {at: .created_at, line: (($judge[0].lines[.id] // []) | map(.[1] | select(startswith("承認した設計の版:"))) | last // empty)}
+			| select(.line != null)] | sort_by(.at) | last | .line // empty' "$work/comments.json" 2>/dev/null) || stop_leader '承認した設計の版を、タスクのコメントから読めない'
+	if [[ -n $approved ]]; then
+		# 設計の版（12 桁の 16 進）のあとは、行末か、空白か全角の括弧で始まる補足だけを許す。ほかは読めない扱いにする。
+		[[ $approved =~ ^承認した設計の版:\ ([0-9a-f]{12})($|[[:space:]]|　|（) ]] || stop_leader "承認した設計の版の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
+		approved=${BASH_REMATCH[1]}
+		status=0
+		out=$("$watch" design-version "$issue" 2>/dev/null) || status=$?
+		line=$(grep -m1 '^設計の版:' <<<"$out" || true)
+		((status == 0)) && [[ $line =~ ^設計の版:\ ([0-9a-f]{12})$ ]] || stop_leader "設計の版を読めない（${line:-出力に設計の版の行がない}）。マージを頼まず、設計の版を確認する"
+		[[ ${BASH_REMATCH[1]} == "$approved" ]] || stop_leader "PR の本文の設計の版（${BASH_REMATCH[1]}）が承認した設計の版（${approved}）と違う。マージを頼まず、設計との差として回す"
+	fi
+}
+
+# マージの依頼の確認の 4（base の取り込み。取り込むコマンドと取り込みのあとの head）。
 # `squad-pr-watch update-branch` の `取り込み:` の行で分け、書かない行と失敗の行は、書くか止まるかして終える。
 # 進めるときは、UPDATE_LINE（依頼に添える行。添えない行なら空）を決める。head が変わったとき（取り込んだ行、または読み直した head が違う）は、
 # 新しい head で 2 と 3 を流し直し、EXPECT_CHECKS=true にする。取り込みは、同じ実行の中で繰り返さない。
@@ -1683,7 +1703,7 @@ update_branch_step() {
 	fi
 }
 
-# マージの依頼の確認の 2〜6（docs/review-next-step.md の「マージの依頼」）。止まる値が出たら、書かずに終了 3 にする。
+# マージの依頼の確認の 2〜6。止まる値が出たら、書かずに終了 3 にする。
 # 進めたら、MERGE_HEAD（PR の今の head）、CONF_LINE、UPDATE_LINE、CI_LEAD_LINE、CI_LINES、WATCH_LINE、WATCH_FAILED を決める。LINKED と PR_URL は、呼ぶ前に決めてある。
 merge_checks() {
 	local issue=$1 round=$2 leader=$3 roster=$4 res=$5 task=$6 kind=$7 watch="$script_dir/squad-pr-watch" out line status=0 watcher
@@ -1700,6 +1720,7 @@ merge_checks() {
 	esac
 	head_checks "$issue" "$res" "$roster"
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
+	design_version_check "$issue" "$leader"
 
 	# 4: base の取り込み。取り込んだら、新しい head で 2 と 3 を流し直す。
 	update_branch_step "$issue" "$res" "$roster" "$watcher" "$leader"
@@ -1773,7 +1794,7 @@ pr_note() {
 	fi
 }
 
-# 読む深さの行を出す。docs/merge-request-reading.md の「読む深さ」。引数は、重要のラベル（true か false）、マージの前に人間がすることの行（1 行目）、残した指摘の件数、前からある不具合の件数。
+# 読む深さの行を出す。引数は、重要のラベル（true か false）、マージの前に人間がすることの行（1 行目）、残した指摘の件数、前からある不具合の件数。
 depth_line() {
 	local marked=$1 note=$2 findings=$3 pre=$4 state depth label
 	case ${note#マージの前に人間がすること: } in
@@ -1782,7 +1803,7 @@ depth_line() {
 	*) state=注意あり ;;
 	esac
 	if [[ $marked == true ]]; then
-		depth='PR の概要と設計文書まで' label=重要のタスク
+		depth='PR の概要と本文の設計まで' label=重要のタスク
 	else
 		label=重要でない
 		if [[ $state != 注意なし ]] || ((findings >= 1 || pre >= 1)); then

@@ -551,7 +551,7 @@ host_list_targets() {
 }
 
 # 管理のマークのない起動ファイルと、シンボリックリンクと、通常のファイルでないものは使わずに止まる。
-# 人のファイルでは、投稿ガードへの切り替えの道を決められないため（docs/multica-post-guard.md の「起動ファイルの置き方」）。
+# 人のファイルでは、投稿ガードへの切り替えの道を決められないため。
 host_startup_file_error() {
 	local dst=$1 detail=${2-}
 	die "マークのない既存の起動ファイルがあります: ${dst}。何も書き換えていません。${detail}
@@ -689,7 +689,7 @@ prepare_host() {
 	# 置き場を作る前に全件を確認する。書けない置き先が一つでもあれば、既存のファイルや権限を変えない。
 	host_check_targets
 	(umask 077; mkdir -p "$agent_home/claude" "$agent_home/codex" "$agent_home/bin" "$agent_home/git-hooks" "$agent_home/guard/gh-empty") || die 'ホストの置き場を作れませんでした。'
-	# 書き換える前に、前もって判定できる確認をすべて流す（docs/agent-guards.md の「更新の順序」の 1）。どれかが合わなければ、ガード・設定・許可・起動ファイルのどれも書かずに止まる。
+	# 書き換える前に、前もって判定できる確認をすべて流す。どれかが合わなければ、ガード・設定・許可・起動ファイルのどれも書かずに止まる。
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	host_check_isolation "$real_gh_dir"
 	host_isolation_checked=yes

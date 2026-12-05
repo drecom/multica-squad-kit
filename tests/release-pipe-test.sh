@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 読み手が早く終わるパイプを、大きな古い節で検出する。設計は docs/terminal-tests.md。
+# 読み手が早く終わるパイプを、大きな古い節で検出する。
 set -euo pipefail
 # Broken pipe の文を、ホストの表示言語によらず照合する。
 export LC_ALL=C

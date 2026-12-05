@@ -915,7 +915,7 @@ done
 echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
 # バグの再現のテスト: 実装の役 2 つの節が、見出し・置き場所・記録の行の形・同じバイト列を保ち、対象外の役に無い。節の説明の文は固定の文字列で確認しない。
-# 記録の行の頭 `再現のテスト:` は、docs/bug-repro-test.md の「働いた跡」の pattern `(?m)^- 再現のテスト:` が読む側である。
+# 記録の行の頭 `再現のテスト:` は、働いた跡の pattern `(?m)^- 再現のテスト:` が読む側である。
 repro_heading='## バグの再現のテスト'
 for role in claude-implementer codex-implementer; do
 	file=$root/common/agents/$role.md
@@ -1063,7 +1063,7 @@ grep -qF '表の 2 の行' <<<"$road_item5"
 grep -qF '短い道にしない' <<<"$road_item5"
 # 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 4・5 の行）にする。
 # 通常の道だけの文は、最上位の役を主語にするか、設計の承認し直しの場面（短い道に設計の承認はない）にある。表そのものの行は上で照合した。
-sentence_files=("$root"/docs/*.md "$refs"/leader-*.md)
+sentence_files=("$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
 	awk -v file="$f" '
 		/^\| 承認し直したあと \|/ {ctx = 1; next_ctx = 1}
@@ -1072,7 +1072,7 @@ for f in "${sentence_files[@]}"; do
 			hit = ($0 ~ /最終レビューをもう一度頼/ || $0 ~ /レビューを回し直さず/)
 			if (!hit && $0 ~ /頼み直す/ && $0 ~ /(^|[^_A-Za-z])head([^_A-Za-z]|$)/) hit = 1
 			if (!hit) next
-			if ($0 ~ /^\| [1-5] \|/ && (file ~ /usage-reduction\.md$/ || file ~ /leader-pr-merge\.md$/)) next
+			if ($0 ~ /^\| [1-5] \|/ && file ~ /leader-pr-merge\.md$/) next
 			if ($0 ~ /head の照合の表/ || $0 ~ /の 2 の表/ || $0 ~ /表の [345]/) next
 			if ($0 ~ /最上位の役/ || $0 ~ /承認し直し/ || ctx) next
 			printf "表を指さず、通常の行だけにも当たらない文: %s:%d\n", file, NR
@@ -1437,13 +1437,11 @@ done
 grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
-# 設計の文書 docs/principal-review.md が指す参照の見出し。
-grep -qF 'planner-requirements.md#役を置かない構成の要件の見直し' "$root/docs/principal-review.md"
 # 作業先を決める指示は、metadata を読む古い言い方に戻さない。
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
 	absent -qF '振り分け前に metadata' "$test_dir/$scenario/orchestrator"
 done
-echo 'PASS templates: 設計の文書が指す参照の見出しがあり、リーダーは振り分け前に metadata を読む古い指示を持たない'
+echo 'PASS templates: リーダーは振り分け前に metadata を読む古い指示を持たない'
 
 # レビューと E2E の返事: 返事を書く役は report で返し、設計への指摘の行を持つ。次の依頼は common/monitor/squad-review-next の decide が書き、リーダーは決められないときだけ起きる。
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
@@ -1711,7 +1709,7 @@ absent -qF '監査の結果: <依存の名前>' "$test_dir/audit-pilot"
 echo 'PASS templates: 監査する役の指示と週次の指示に、4 つの結果と 2 つの行の形があり、行の形は役の指示だけに置く'
 
 # 読む側: Git が読む取得・手元の確認のコマンド、見張りに渡す --base、監査と Dependabot の結果の行。
-# 承認された docs/default-branch.md の取得失敗の分類と、停止時・空配列時の返答も確認する。
+# 取得失敗の分類と、停止時・空配列時の返答も確認する。
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
 	for role in security-reviewer dependabot-merger; do
@@ -1902,9 +1900,9 @@ grep -qF -- '指摘の一覧:' <<<"$manual_section"
 grep -qF -- '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの手順に、手で書くマージの依頼の 4 行の名前が行頭の形で 1 回ずつあり、指摘を要約の指摘の一覧から写すと書いてある'
 
-# 設計文書の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（docs/undecided.md の「働いた跡」: kind comment、pattern `マージの前に決めること:`、author_type agent）。
+# 設計の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（kind comment、pattern `マージの前に決めること:`、author_type agent）。
 undecided_skill="$root/common/skills/squad-handoff/references/pr.md"
-undecided_heading='### 設計文書の決まっていないこと'
+undecided_heading='### 設計の決まっていないこと'
 [[ $(grep -cxF -- "$undecided_heading" "$undecided_skill") == 1 ]]
 python3 -I - "$undecided_skill" "$undecided_heading" <<'UNDECIDEDPY'
 import re
@@ -1929,9 +1927,60 @@ assert body.count("- マージの前に決めること: <決まっていない�
 for value in ("設計の承認", "マージの前", "マージのあと"):
     assert any(value in line for line in body), value
 UNDECIDEDPY
-echo 'PASS templates: 共通スキルに、設計文書の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
-# 読む側: 手で書くマージの依頼にも、decide と同じコマンドを同じ順に流す手順がある（docs/merge-update-branch.md の「手で書くマージの依頼」）。
+# 設計は PR の本文の `## 設計` に書く。設計の役の指示と、共通スキルの設計の置き場所を決める参照に、リポジトリの文書（docs/）を設計の書き先にする語が残らない。
+design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
+for design_file in "${design_files[@]}"; do
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$design_file"; then
+		echo "FAIL ${design_file#"$root"/}: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+done
+grep -qF -- '## 設計' "$root/common/agents/designer.md"
+grep -qF -- '設計の版:' "$root/common/agents/designer.md"
+grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
+grep -qF -- "awk '{sub(/[ \\t\\r]+\$/,\"\")} {s=\$0;sub(/^ +/,\"\",s)" "$root/common/skills/squad-handoff/references/pr.md"
+grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
+echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
+
+# リーダーの参照も、設計の置き場所に docs/ を指さない。設計の版の照合は `承認した設計の版:` の行があるタスクだけで、設計の版は design-version で読む。
+leader_refs="$root/common/skills/squad-handoff/references"
+for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-pr-ci leader-fix-request leader-principal-diagnose; do
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$leader_refs/$leader_name.md"; then
+		echo "FAIL $leader_name.md: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+done
+for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-principal-diagnose; do
+	grep -qF -- '承認した設計の版:' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: 承認した設計の版: の行がない" >&2; exit 1; }
+done
+for leader_name in leader-request leader-principal-design leader-design-diff; do
+	grep -qF -- 'design-version' "$leader_refs/$leader_name.md" || { echo "FAIL $leader_name.md: design-version がない" >&2; exit 1; }
+done
+grep -qF -- '承認した設計の版:` の行があるときだけ' "$leader_refs/leader-design-diff.md"
+grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_refs/leader-fix-request.md"
+grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
+echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、承認した設計の版: の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'
+
+# 実装・修正・レビュー・最上位の役も、設計を PR の本文の `## 設計` から読み、設計がない PR では差分にある設計を読む。実装と修正の役は、本文を書き直すとき design-version で承認した設計の版を確認する。
+role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer security-reviewer)
+for role_name in "${role_design_files[@]}"; do
+	role_file="$root/common/agents/$role_name.md"
+	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
+		echo "FAIL $role_name.md: docs/ か設計文書の語が残っている" >&2
+		exit 1
+	fi
+	grep -qF -- 'PR の差分にある設計を読む' "$role_file" || { echo "FAIL $role_name.md: PR の差分にある設計を読む がない" >&2; exit 1; }
+	grep -qF -- '## 設計' "$role_file" || { echo "FAIL $role_name.md: ## 設計 がない" >&2; exit 1; }
+done
+for role_name in claude-implementer codex-implementer claude-fixer codex-fixer; do
+	grep -qF -- 'design-version' "$root/common/agents/$role_name.md" || { echo "FAIL $role_name.md: design-version がない" >&2; exit 1; }
+done
+echo 'PASS templates: 実装・修正・レビュー・最上位の役の指示に docs/ と設計文書の語がなく、PR の本文の ## 設計 を読み、ない PR では差分にある設計を読む。実装と修正の役は design-version を確認する'
+
+
+# 読む側: 手で書くマージの依頼にも、decide と同じコマンドを同じ順に流す手順がある（「手で書くマージの依頼」）。
 # 確認の 4 が base の取り込み、head が変われば 2 と 3 を流し直して --expect-checks を付ける。base-only の行は一致と読む。2 つの行の置き場所は、decide が書く依頼と同じ。
 merge_step4=$(grep -E '^4\. ' <<<"$merge_check" | head -1)
 merge_step5=$(grep -E '^5\. ' <<<"$merge_check" | head -1)

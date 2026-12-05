@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unreadable-scenario-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide が、数えない行を含むコメントがあっても、どの場面でも止まらず、数える行だけで次の依頼を決めるかを確認する。
-# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の decide の行。本文の読み方そのものは squad-review-next-decide-body-*-test.sh。数えない行を標準エラーに出す動きと、着手した制御記録の数え方は squad-review-next-decide-started-record-test.sh。
+# 本文の読み方は squad-review-next-decide-body-test.sh が確認する。数えない行を標準エラーに出す動きと、着手した制御記録の数え方は squad-review-next-decide-started-record-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 

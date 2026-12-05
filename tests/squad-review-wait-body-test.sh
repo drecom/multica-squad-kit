@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-wait-body-test.sh で実行する。
-# squad-review-wait の status と proceed が、設計（docs/comment-line-reading.md）の「読み方の表」のうち、代表の 10 行（tests/review-body-table.tsv の 4 列目が `代表` の行）を、共通の部品と同じ結果で読むかを確認する。全 88 行の読み方は tests/squad-cli-lib-body-table-test.sh が守る（docs/test-trim.md）。
+# squad-review-wait の status と proceed が、tests/review-body-table.tsv の代表の 10 行を、共通の部品と同じ結果で読むかを確認する。表の全行は tests/squad-cli-lib-body-table-test.sh で確認する。
 # 入力は、回 round のあとにリーダーが書いたコメント 1 件。数える行も数えない行も、止まらない（数えない行を標準エラーに出す動きは、status・proceed・scope を切り替えるフェーズで確認する）。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
