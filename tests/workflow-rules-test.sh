@@ -142,7 +142,7 @@ def check(directory):
 
     lines = (directory / 'private-terms-pr.yml').read_text(encoding='utf-8').splitlines()
     require(section(lines, 'on:', 0) == [
-        '  workflow_run:', '    workflows: [Checks]', '    types: [completed]',
+        '  workflow_run:', '    workflows: [Checks]', '    types: [in_progress]',
     ], 'private-terms-pr: きっかけが違う')
     require(section(lines, 'permissions:', 0) == ['  contents: read', '  pull-requests: read'],
             'private-terms-pr: 権限が違う')
@@ -152,7 +152,7 @@ def check(directory):
         "      github.ref == 'refs/heads/main' &&",
         "      github.event.workflow_run.event == 'pull_request' &&",
         "      github.event.workflow_run.path == '.github/workflows/check.yml' &&",
-        "      github.event.workflow_run.conclusion == 'success'",
+        "      github.event.workflow_run.head_repository.id == github.event.repository.id",
     ], 'private-terms-pr: 実行条件が違う')
     require(section(action_body(lines, 'actions/checkout'), 'with:', 8) == [
         '          ref: ${{ github.sha }}', '          persist-credentials: false',
@@ -162,11 +162,15 @@ def check(directory):
     require('          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}' in lines and
             '        run: bash tests/private-terms-pr.sh scan' in lines,
             'private-terms-pr: 検査を呼んでいない')
-    require(section(action_body(lines, 'actions/create-github-app-token'), 'with:', 8) == [
-        '          client-id: ${{ vars.PRIVATE_TERMS_APP_CLIENT_ID }}',
-        '          private-key: ${{ secrets.PRIVATE_TERMS_APP_PRIVATE_KEY }}',
-        '          permission-statuses: write',
-    ], 'private-terms-pr: 専用の発行元が違う')
+    require(section(section(lines, 'private-terms:', 2), 'permissions:', 4) == [
+        '      contents: read', '      pull-requests: read', '      statuses: write',
+    ], 'private-terms-pr: 発行の権限が違う')
+    require([line.strip() for line in lines if 'secrets.' in line] == [
+        'FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}',
+    ], 'private-terms-pr: 一覧以外の Secret を使っている')
+    require('          GH_TOKEN: ${{ github.token }}' in lines and
+            '        run: bash tests/private-terms-pr.sh publish' in lines,
+            'private-terms-pr: GitHub Actions で結果を登録していない')
 
     lines = (directory / 'scan.yml').read_text(encoding='utf-8').splitlines()
     events = section(lines, 'on:', 0)
@@ -298,7 +302,10 @@ mutate('private-pr-target', 'private-terms-pr.yml', '  workflow_run:', '  pull_r
 mutate('private-checkout-head', 'private-terms-pr.yml', 'ref: ${{ github.sha }}',
        'ref: ${{ github.event.workflow_run.head_sha }}', 'checkout が main')
 mutate('private-pr-write', 'private-terms-pr.yml', 'contents: read', 'contents: write', '権限が違う')
-mutate('private-pr-wrong-event', 'private-terms-pr.yml', 'types: [completed]', 'types: [requested]', 'きっかけが違う')
+mutate('private-pr-wrong-event', 'private-terms-pr.yml', 'types: [in_progress]', 'types: [completed]', 'きっかけが違う')
+mutate('private-pr-fork', 'private-terms-pr.yml',
+       'github.event.workflow_run.head_repository.id == github.event.repository.id',
+       'true', '実行条件が違う')
 mutate('non-public', 'check.yml', 'bash tests/check-content.sh --public', 'bash tests/check-content.sh', '公開の検査を呼んでいない')
 
 mutate('scan-missing-pr', 'scan.yml', '  pull_request:\n', '', 'scan: きっかけが違う')

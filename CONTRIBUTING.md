@@ -529,7 +529,7 @@ CI は同じ生成をして、コミットした `MANIFEST` と照合する。Gi
 
 PR の CI は、一覧を受け取らず、公開の検査だけを流す。公開の検査は UUID の混入とシンボリックリンクを調べ、秘密の語は見ない。fork の PR も同じ公開の検査を流す。
 
-秘密の語は、PR の Checks が通ったあとに `Private terms PR` が検査する。main を取り込んだ PR の最新の結果が合格するとマージできる。main の push、毎週の予定、手での実行では `Private terms` が main を検査する。
+このリポジトリ内のブランチから main への PR は、Checks が始まると `Private terms PR` で検査する。検査結果は PR の `private-terms-pr` に表示する。main の push、毎週の予定、手での実行では `Private terms` が main を検査する。
 
 一覧は一時ファイルに渡し、値や検出した行を表示しない。一覧が空のときは失敗する。
 
@@ -823,18 +823,7 @@ gh api "$R" --jq '.rules[] | select(.type == "required_status_checks") | .parame
 
 2. 次の PR で、Checks が終わる前の `gh pr view <PR> --json mergeStateStatus` が `BLOCKED` になり、終わって通ったあとは承認なしでマージできる
 
-#### マージ前検査を有効にする
-
-管理者は、`Private terms PR` が main に入ったあと、専用 App と必須チェックを設定する。設定が終わるまでは、前の手順で作った ruleset が動く。
-
-1. 組織に非公開の GitHub App を作り、Commit statuses を Read and write に設定する。Webhook を無効にし、このリポジトリだけにインストールする
-2. App の Client ID を Environment `private-terms` の変数 `PRIVATE_TERMS_APP_CLIENT_ID` に入れる。生成した鍵は同じ Environment の Secret `PRIVATE_TERMS_APP_PRIVATE_KEY` に入れる
-3. Settings → Actions → General で、fork の実行に `Require approval for all external contributors` を設定する
-4. 確認用の PR で Checks を通し、検査した head の `private-terms-pr` を専用 App が発行することを確認する。GitHub の実行ログと PR のチェック欄で確認する
-5. `base-branch-rules` の必須チェックに `private-terms-pr` を加え、発行元に専用 App を選ぶ。`Require branches to be up to date before merging` も有効にする
-6. 確認用の一覧と PR で、混入ありの場合と修正後を比べる。失敗中や head の更新直後はマージできず、最新の SHA に二つの合格が付けばマージできることを確認する
-
-本番の一覧を変えたときは、作業中の PR の Checks を流し直す。古い一覧で付いた合格が残るため、新しい検査の結果を確認してからマージする。
+マージ前の混入検査を必須にする場合は、このリポジトリ内の確認用 PR で `private-terms-pr` が表示されてから、同じ ruleset の必須チェックに加える。発行元は `checks-passed` と同じ GitHub Actions を選ぶ。この設定を足すと、fork の PR は合格を受け取るために、このリポジトリ内のブランチから出し直す必要がある。
 
 #### 4. SHA の固定を強制する
 

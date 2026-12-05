@@ -4,7 +4,7 @@ set -euo pipefail
 
 case "${1:-}" in
     select)
-        # Query live PR metadata. workflow_run.pull_requests can be empty for forks.
+        # Query live PR metadata instead of relying on a possibly obsolete PR association.
         sha=$(jq -er '.workflow_run.head_sha | select(test("^[0-9a-f]{40}$"))' "$GITHUB_EVENT_PATH")
         head_id=$(jq -er '.workflow_run.head_repository.id | numbers' "$GITHUB_EVENT_PATH")
         head_branch=$(jq -er '.workflow_run.head_branch | strings' "$GITHUB_EVENT_PATH")
