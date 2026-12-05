@@ -18,6 +18,7 @@ tests/clock-test.sh 1
 tests/codex-check-test.sh 0
 tests/codex-hooks-pre-release-test.sh 1
 tests/codex-hooks-test.sh 5
+tests/comments-test.sh 14
 tests/completion-colors-test.sh 2
 tests/confirmation-test.sh 10
 tests/content-test.sh 2
