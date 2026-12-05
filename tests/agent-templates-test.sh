@@ -842,24 +842,14 @@ for heading in 'PR を作る・実装を積む' 'PR の本文の置き場所と�
 	grep -qx "#\{2,3\} $heading" "$pr_skill"
 done
 grep -qx '## レビューと E2E の返事を返す' "$reply_skill"
-grep -qF 'codex exec --sandbox read-only --ephemeral' "$test_dir/all/codex-fixer"
+grep -qF 'codex exec --sandbox read-only --ephemeral' "$refs/work-check.md"
+grep -qF -- '- 見直し役のモデル: gpt-6.2-sol' "$test_dir/all/codex-fixer"
 absent -qF 'Agent ツールで' "$test_dir/all/codex-fixer"
+absent -qF 'Agent ツールで' "$refs/role-fixer.md"
 echo 'PASS templates: 共通スキルが役の指示の参照する見出しを持ち、Codex の修正の役は codex exec で見直す'
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	for role in claude-fixer codex-fixer; do
-		file=$dir/$role
-		[[ -f $file ]] || continue
-		awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
-		for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
-			grep -qF -- "$phrase" "$test_dir/design-check"
-		done
-		awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-result"
-		for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
-			grep -qxF "  $line" "$test_dir/design-result"
-		done
-	done
 	file=$dir/designer
 	[[ -f $file ]] || continue
 	awk '/^## 設計との差を受けたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-handling"
@@ -869,9 +859,11 @@ awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {
 for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
 	grep -qF -- "$phrase" "$test_dir/design-check"
 done
-awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/role-implementer.md" >"$test_dir/design-result"
-for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
-	grep -qxF "  $line" "$test_dir/design-result"
+for role_ref in role-implementer.md role-fixer.md; do
+	awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/$role_ref" >"$test_dir/design-result"
+	for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
+		grep -qxF "  $line" "$test_dir/design-result"
+	done
 done
 echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
@@ -919,8 +911,8 @@ cut_ref='references/run-cut.md'
 for dir in "$test_dir/"*/; do
 	[[ ! -f $dir/claude-implementer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-implementer"
 	[[ ! -f $dir/codex-implementer ]] || absent -F -- 'run-cut.md' "$dir/codex-implementer"
-	[[ ! -f $dir/claude-fixer ]] || grep -qF -- "$cut_ref" "$dir/claude-fixer"
-	[[ ! -f $dir/codex-fixer ]] || absent -F -- "$cut_ref" "$dir/codex-fixer"
+	[[ ! -f $dir/claude-fixer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-fixer"
+	[[ ! -f $dir/codex-fixer ]] || absent -F -- 'run-cut.md' "$dir/codex-fixer"
 done
 grep -qF -- "$cut_ref" "$test_dir/all/designer"
 [[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- "$cut_ref" "$test_dir/runtime-codex-only/designer"
@@ -1557,18 +1549,11 @@ for scenario in all no-planner no-designer no-planning claude-only codex-only no
 			grep -qF -- "$phrase" "$file"
 		done
 	fi
-	for role in claude-fixer codex-fixer; do
-		[[ -f $test_dir/$scenario/$role ]] || continue
-		file="$test_dir/$scenario/$role"
-		for phrase in '### 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし'; do
-			grep -qF -- "$phrase" "$file"
-		done
-		grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$file"
-	done
 done
 for phrase in '## 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし' '成功の条件の確認: <フェーズ N>'; do
 	grep -qF -- "$phrase" "$refs/work-check.md"
 done
+grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$refs/work-check.md"
 echo 'PASS templates: 設計の役の成功の条件の表の見出しと、実装・修正の役の確認の結果の記録の行がある'
 
 refs="$root/common/skills/squad-handoff/references"
@@ -1646,7 +1631,7 @@ if missing:
 PY_VERIFY
 python3 -I "$test_dir/verify-assignment.py" "$root/common/agents" "$root/common/autopilots.md"
 cp -R "$root/common/agents" "$test_dir/agents-without-verify"
-for role in claude-fixer qa; do
+for role in claude-principal qa; do
 	sed -i.bak 's/^skills: squad-handoff, verify$/skills: squad-handoff/' "$test_dir/agents-without-verify/$role.md"
 done
 rm -f "$test_dir/agents-without-verify/"*.bak
@@ -1654,7 +1639,7 @@ if python3 -I "$test_dir/verify-assignment.py" "$test_dir/agents-without-verify"
 	echo "verify を外した写しで、割り当ての確認が失敗していません" >&2
 	exit 1
 fi
-grep -qF "claude-fixer qa" "$test_dir/verify-err"
+grep -qF "claude-principal qa" "$test_dir/verify-err"
 echo 'PASS templates: 本文が検証のスキルに従うと書く役と、そのオートパイロットの担当の役は、skills に verify を持ち、外した写しでは役のキーを出して失敗する'
 
 audit_role=$test_dir/all/security-reviewer
@@ -1792,11 +1777,9 @@ for role in claude-principal codex-principal; do
 	grep -qF 'multica issue children <タスク>' "$test_dir/no-planner/$role"
 	grep -qF 'metadata の `repository`' "$test_dir/no-planner/$role"
 done
-for role in claude-fixer codex-fixer; do
-	grep -qF 'git diff --name-only --diff-filter=U' "$test_dir/all/$role"
-	grep -qF 'git diff --name-only origin/main...HEAD' "$test_dir/all/$role"
-	grep -qF 'git show --remerge-diff <マージのコミット>' "$test_dir/all/$role"
-done
+grep -qF 'git diff --name-only --diff-filter=U' "$refs/role-fixer.md"
+grep -qF 'git diff --name-only origin/main...HEAD' "$refs/role-fixer.md"
+grep -qF 'git show --remerge-diff <マージのコミット>' "$refs/role-fixer.md"
 stop_section=$(awk '/^## 実行を止める$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-run-stop.md")
 grep -qF 'gh pr view <正規形> --json headRefOid,headRefName' <<<"$stop_section"
 absent -qF 'gh pr view <PR の URL>' <<<"$stop_section"
@@ -2018,8 +2001,9 @@ for role in ("ux-reviewer", "qa"):
 for role in fixers:
     t = read(role)
     assert "必須と `扱い: 直す` の推奨を直す。`扱い: 直さない` の推奨は直さない" in t, (role, "直す扱い")
-    assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t, (role, "表を読む文")
-    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, (role, "表を読む文")
+    work_check = open("%s/../skills/squad-handoff/references/work-check.md" % agents, encoding="utf-8").read()
+    assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t + work_check, (role, "表を読む文")
+    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in work_check, (role, "表を読む文")
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, (role, "人間に確認する")
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
@@ -2145,6 +2129,9 @@ for role_name in "${role_design_files[@]}"; do
 	if [[ $role_name == *-implementer ]]; then
 		cat "$role_file" "$leader_refs/role-implementer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
 		role_file=$test_dir/role-design-file
+	elif [[ $role_name == *-fixer ]]; then
+		cat "$role_file" "$leader_refs/role-fixer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
 	fi
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
 		echo "FAIL $role_name.md: docs/ か設計文書の語が残っている" >&2
@@ -2155,9 +2142,7 @@ for role_name in "${role_design_files[@]}"; do
 	fi
 	grep -qF -- '## 設計' "$role_file" || { echo "FAIL $role_name.md: ## 設計 がない" >&2; exit 1; }
 done
-for role_name in claude-fixer codex-fixer; do
-	grep -qF -- 'design-version' "$root/common/agents/$role_name.md" || { echo "FAIL $role_name.md: design-version がない" >&2; exit 1; }
-done
+grep -qF -- 'design-version' "$leader_refs/role-fixer.md" || { echo "FAIL role-fixer.md: design-version がない" >&2; exit 1; }
 grep -qF -- 'design-version' "$leader_refs/role-implementer.md" || { echo "FAIL role-implementer.md: design-version がない" >&2; exit 1; }
 echo 'PASS templates: 実装・修正・レビュー・最上位の役の指示に docs/ と設計文書の語がなく、PR の本文の ## 設計 を読み、ない PR では差分にある設計を読む。実装と修正の役は design-version を確認する'
 

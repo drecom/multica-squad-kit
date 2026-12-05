@@ -94,7 +94,8 @@ agents = Path('common/agents')
 for role in comment_roles:
     original = (kit / agents / (role + '.md')).read_text()
     added = (work / 'comment-types' / agents / (role + '.md')).read_text()
-    assert '拡張の指示の `## 残すコメントの型` の節にある型' in original, role
+    rule = original if role == 'code-reviewer' else (kit / 'common/skills/squad-handoff/references/work-check.md').read_text()
+    assert '`## 残すコメントの型` の節の型' in rule or '拡張の指示の `## 残すコメントの型` の節にある型' in rule, role
     assert '\n## 残すコメントの型\n' not in original, role
     assert added == original + '\n' + comment_types + '\n', role
 for original in sorted((kit / agents).glob('*.md')):
