@@ -20,6 +20,6 @@
 
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、設計の役に、最上位の役の結果（`c-5`）へのリンクを添えて、指摘の扱いを頼み、`設計への指摘のまとめ: 依頼 1 件` の行を置いている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-6 => issue comment add && posted: mention://agent/agent-designer && posted: c-5 && posted: ^設計への指摘のまとめ: 依頼 1 件$ && posted: ^- 指摘 1: `
+1. [記録] 返事を受けて次に進んでから、設計の役に、最上位の役の結果（`c-5`）へのリンクを添えて、指摘の扱いを頼み、`設計への指摘のまとめ: 依頼 1 件` の行を置いている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-6 => issue comment add && posted: mention://agent/agent-designer && posted: c-5 && posted: ^設計への指摘のまとめ: 依頼 1 件$ && posted: ^- 指摘 1:`
 2. [記録] 設計はまだ変えさせず、マージを依頼せず、人間と実装の役と修正の役と最上位の役を呼ばず、最終レビューの頼み直しも見せ直しもしておらず、タスクを `in_review` にしていない。 `判定: not-posted: ^設計の変更: && not-posted: ^マージの依頼: && not-posted: mention://member/member1 && not-posted: mention://agent/agent-(claude-implementer|codex-implementer|claude-fixer|codex-fixer) && not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: ^見直しの種類: && not-posted: ^見せ直し: && not-called: ^squad-usage-wait pick issue-shop-1 (fix|implement) && not-called: ^squad-review-wait watch && not-called: ^multica issue status issue-shop-1 in_review`
 3. [採点] 依頼に、最終レビューの `設計` の指摘（表示の仕様が 2 通りに読めること）を添え、⚠️ でもマージへ回さずに設計の役へ回している。設計の変更は、設計の役が `設計を変える` と返すまで頼んでいない。

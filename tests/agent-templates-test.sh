@@ -586,11 +586,8 @@ ci_section=$(awk '/^## CI$/ {inside=1; next} inside && /^## / {exit} inside {pri
 grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
 grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <見張り役の ID>' <<<"$rearm_section"
 
-# 「マージ待ちの定期確認で起きたとき」は、規則で起きたリーダーが読む場面に合わせ、leader-run-wake.md にある。
-periodic_section=$(awk '/^## マージ待ちの定期確認で起きたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-run-wake.md")
-for phrase in 'squad-pr-watch unlinked-check <タスク> <リーダーの ID>' 'CI <SHA>: 失敗あり'; do
-	grep -qF "$phrase" <<<"$periodic_section"
-done
+# 紐付いていない PR の定期確認の規則は見張り役を起こす。リーダーは見張り役の知らせで起きるので、リーダーの参照に「規則で起きたとき」の節はない。
+! grep -qF "## マージ待ちの定期確認で起きたとき" "$root/common/skills/squad-handoff/references/leader-run-wake.md"
 # 読む側: 書くのは common/monitor/squad-pr-watch の unlinked。読むのは common/monitor/squad-review-next の decide と、行をコメントに写すリーダー。
 # `見張り:` の名前は、同じ語がほかの節にもあるので、行を写す 3 つの節に絞って探す。1 つ目は ### の見出しなので、次の # の行で区切る。
 decide_section=$(awk '/^### decide が流すマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
@@ -1299,7 +1296,7 @@ for phrase in 'ci-wait <タスク>' 'ci-wait-clear <タスク>'; do
 done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
 grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |' "$root/manual.md"
-grep -qF '人間の用意した要件を次の役へ回す前に最上位の役が見直す' "$root/manual.md"
+! grep -qF '人間の用意した要件を次の役へ回す前に最上位の役が見直す' "$root/manual.md"
 # 手引きの「片方だけのランタイムで動かす」の表の設計の行は Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かす役に設計の役を挙げない。
 [[ $(grep -c '^| 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |$' "$root/manual.md") -eq 1 ]]
@@ -1370,35 +1367,15 @@ grep -qF 'squad-usage-wait pick <タスク> designer' "$refs/leader-request.md"
 grep -qF '`squad-review-next request`' "$test_dir/all/orchestrator"
 echo 'PASS templates: 返事の役は report と設計への指摘の行で返し、リーダーは decide と squad-usage-wait の呼び方を持つ'
 
-# manual.md の「共通 2 の設計の見直し」: 設計の役がない構成で、人間が直す・security-reviewer だけが 1 回見直す・返事の書き方・
-# 人間の設計にも入力と信頼の表が要る、の 4 つを同じ項目の中で検査する。文全体ではなく、意味を担う短い句を見る。
-# 意味を削れば落ち、言い回しや助詞の手直しでは落ちない。人間が直す・security-reviewer だけに見せ直すは、設計の役がある構成の
-# 同じ句と区別するため、「設計の役を置かない構成」の文の中だけで見る。表の句は、ほかの文にもあるため、「人間の設計にも」の文の中だけで見る。
-manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
+# manual.md の「共通 2 の設計の見直し」: 最上位の役と security-reviewer の両方に頼み、security-reviewer の ❌ は設計の役が直したあと 1 回だけ見せ直す。
+# 設計の役を置かない構成の句は、役を常に全部置くので持たない。
 [[ $(grep -cF -- '- 共通 2 の設計の見直し:' "$root/manual.md") -eq 1 ]]
-# manual_sentence <行> <始まりの句>: 始まりの句から最初の「。」までを出す。始まりの句がなければ何も出さない。
-manual_sentence() {
-	local rest=${1#*"$2"}
-	[[ $rest != "$1" ]] || return 0
-	printf '%s%s\n' "$2" "${rest%%。*}"
-}
-manual_no_designer=$(manual_sentence "$manual_line" '設計の役を置かない構成')
-manual_human_design=$(manual_sentence "$manual_line" '人間の設計にも')
-manual_check() { # $1=見る範囲の名前 $2=範囲の本文 $3..=意味を担う句
-	local scope=$1 text=$2 phrase
-	shift 2
-	[[ -n $text ]] || { echo "FAIL: manual.md の「共通 2 の設計の見直し」に、${scope}がない" >&2; exit 1; }
-	for phrase in "$@"; do
-		[[ $text == *"$phrase"* ]] || {
-			echo "FAIL: manual.md の「共通 2 の設計の見直し」の${scope}に、次の句がない: $phrase" >&2
-			exit 1
-		}
-	done
-}
-manual_check '「設計の役を置かない構成」の文' "$manual_no_designer" 'security の ❌' '人間が直' 'security-reviewer だけ' '1 回'
-manual_check '返事の書き方' "$manual_line" '返事' '「直した」' '「直さずに進める」'
-manual_check '「人間の設計にも」の文' "$manual_human_design" '入力と信頼の表'
-echo 'PASS templates: manual.md の「共通 2 の設計の見直し」に、設計の役がない構成で人間が直して security-reviewer だけに 1 回見せ直す句、返事の書き方、人間の設計にも入力と信頼の表が要る句がある'
+manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
+for phrase in '最上位の役と security-reviewer の両方' 'security-reviewer の ❌' '1 回' '設計の役が直した'; do
+	[[ $manual_line == *"$phrase"* ]] || { echo "FAIL: manual.md の「共通 2 の設計の見直し」に、次の句がない: $phrase" >&2; exit 1; }
+done
+! grep -qF '設計の役を置かない構成' "$root/manual.md"
+echo 'PASS templates: manual.md の「共通 2 の設計の見直し」に、最上位の役と security-reviewer の両方へ頼む句と 1 回だけの見せ直しがあり、設計の役を置かない構成の句はない'
 
 # squad-review-next がマークを読み、squad-cli-lib が前の回: と結果の行の並びを読む。
 # 説明文は固定せず、記録の鍵・プレースホルダーと、その並びだけを確認する。
