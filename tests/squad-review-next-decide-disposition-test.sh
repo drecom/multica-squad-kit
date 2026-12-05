@@ -44,6 +44,55 @@ expect_posted 修正 "$(printf '%s PR の ❌ の指摘を直してください�
 expect_no_calls status-calls
 echo 'PASS review-next-decide: 扱い: 直す を含む ❌ の結果は、修正の依頼を書き、マージの依頼を書かない'
 
+# 設計への指摘を含んでも、すべて理由つきで直さない ⚠️ はマージの依頼に残す。
+design_item="1. 推奨: docs/cart.md${skip} 表示の説明が長い"
+design_list=$'指摘の一覧: 1 件\n- '"$design_item"
+two_roles_round
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$design_list"
+result round-1 qa ✅ "$sha" なし
+merge_depth=$(depth_line 1)
+merge_findings=$'直さずに残した指摘: 1 件\n- demo-code-reviewer-test '"$design_item"
+run round-1
+expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
+
+# 短い道では、設計への指摘があれば従来どおり通常の道へ戻す。
+two_roles_round
+add path orchestrator '道: 短い'
+result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$design_list"
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_leader '設計への指摘: あり（code-reviewer）'
+expect_nothing_written
+
+# 最終レビューの返事を直接受けたときも、通常レビューから済んだ最終レビューを読むときも同じ。
+for trigger in final-1 round-1; do
+	reset
+	set_merge_roster
+	ok_round
+	previous=round-1
+	[[ $trigger == final-1 ]] || previous=older
+	final_round final-1 "$sha" "$previous"
+	result final-1 claude-principal ⚠️ "$sha" あり 結果 "$design_list"
+	merge_depth=$(depth_line 1)
+	merge_findings=$'直さずに残した指摘: 1 件\n- demo-claude-principal-test '"$design_item"
+	run "$trigger"
+	closing='⚠️ demo-claude-principal-test: 結果'
+	if [[ $trigger == final-1 ]]; then
+		expect_merge_posted "$(merge_body "$trigger" "$sha" "$conf_line" "$closing" "${plain_lines[@]}")" "$trigger"
+	else
+		expect_merge_posted "$(merge_body "$trigger" "$sha" "$conf_line" "${plain_lines[@]}" "$closing")" "$trigger"
+	fi
+done
+reset
+set_merge_roster
+ok_round
+final_round final-1 "$sha" older
+result final-1 claude-principal ⚠️ "$sha" あり 結果 $'指摘の一覧: 1 件\n- 1. 推奨: docs/cart.md。扱い: 直さない（要件の外: ）。影響: 表示の説明が長い'
+run round-1
+expect_leader '直さない扱いを照らせない（demo-claude-principal-test:'
+expect_nothing_written
+echo 'PASS review-next-decide: 設計への指摘がある ⚠️ も、扱いを確認できたときだけマージの依頼に残る'
+
 # 3 つの種類のどれでも、直さない扱いは理由ごとマージの依頼の「直さずに残した指摘」に残る。
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件

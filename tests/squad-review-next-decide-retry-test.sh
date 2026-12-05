@@ -142,11 +142,12 @@ echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、�
 
 # ---- 設計への指摘: あり は、PR の確認のあとでリーダーに任せる。
 reset
+set_roster orchestrator code-reviewer qa
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり
 run round-1
-expect_leader '設計への指摘: あり（qa）'
+expect_leader '直さない扱いを照らせない（demo-qa-test: 指摘の一覧がない'
 expect_call_has pr-watch-calls 'link-check test-issue round-1'
 # 設計への指摘: あり が ❌ と同じ回にあっても、修正より先にリーダーに任せる。
 reset
@@ -159,7 +160,7 @@ expect_no_calls pick-calls
 # 紐付けの判定は設計への指摘より先なので、紐付けが止まる値ならその理由で止まる。
 reset
 base_round
-result round-1 code-reviewer ✅ "$sha" あり
+result round-1 code-reviewer ❌ "$sha" あり
 result round-1 qa ✅ "$sha" なし
 echo '紐付け: 別のタスクに紐付いている pr: https://github.com/demo/project/pull/7' >"$test_dir/link-out"
 run round-1

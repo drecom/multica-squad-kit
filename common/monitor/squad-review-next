@@ -559,7 +559,10 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"]]
+flagged = [
+    key_of.get(entry["id"], entry["id"]) for entry in results
+    if entry["result"]["design"] and (judge["short_path"] or entry["result"]["mark"] == "ng")
+]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
@@ -607,9 +610,9 @@ def final_pending(round_of):
             return f"返事の結果が読めない: {name}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
-        if result["design"]:
-            return f"設計への指摘: あり（{name}）"
         if result["mark"] == "ng":
+            if result["design"]:
+                return f"設計への指摘: あり（{name}）"
             return f"❌ の結果がある（{name}）"
     return None
 

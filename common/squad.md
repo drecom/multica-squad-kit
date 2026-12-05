@@ -70,10 +70,9 @@
 
 - 要件の合意
 - マージ。CI の判断が要る結果を見て、マージするかを決めることを含む
-- 致命的な問題。種類と止まり方は squad-handoff の `references/fatal.md` に従う。使用枠の残る系統に回せないときは「進められない」に当たる
-<!-- IF claude-principal codex-principal -->
-- 最上位の役の使用枠が、使うランタイムのすべてで上限の近くのとき。これも「進められない」に当たる
-<!-- ENDIF -->
+- 致命的な問題。種類と止まり方は squad-handoff の `references/fatal.md` に従う
+
+使用率で `pick` が終了 3 を返したら、自動で待ち、起こしから再開する。待ちが通算 24 時間を超える見込みで終了 4 になったときは、致命的な問題（進められない）として人間を呼ぶ。
 <!-- IF dependabot-merger -->
 - 上に記した {{agent.dependabot-merger.name}} の週次の条件を満たすマージだけは別扱いとする
 <!-- ENDIF -->
