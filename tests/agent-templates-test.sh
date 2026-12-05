@@ -836,9 +836,8 @@ absent -qF '紐付け済みとして飛ばす' "$test_dir/pr-link-procedure"
 absent -qF 'PR とタスクは、タスクの画面で URL を指定して紐付ける' "$test_dir/pr-link-procedure"
 echo "PASS templates: 全構成で PR 作成直後に squad-pr-link を呼び、手順のバッククォートの語を種類ごとに見て、紐付けの失敗の記録の行と metadata の鍵（pr_url と branch）を保つ（$(<"$test_dir/pr-link-table.out")）"
 
-for heading in 本文の書き方 引き継ぐとき; do
-	grep -qx "#\{2,3\} $heading" "$skill"
-done
+grep -qx '#\{2,3\} 本文の書き方' "$root/common/skills/squad-handoff/references/comment.md"
+grep -qx '#\{2,3\} 引き継ぐとき' "$root/common/skills/squad-handoff/references/handoff.md"
 for heading in 'PR を作る・実装を積む' 'PR の本文の置き場所と順序' 'PR にレビューやテストの結果を書く'; do
 	grep -qx "#\{2,3\} $heading" "$pr_skill"
 done
@@ -1741,7 +1740,7 @@ for phrase in \
 done
 echo 'PASS templates: 共通スキルの照合の節に、読むコマンド 6 つと照合の行の形がある'
 
-type_skill="$root/common/skills/squad-handoff/SKILL.md"
+type_skill="$root/common/skills/squad-handoff/references/comment.md"
 for phrase in '## コメントと本文の型' '### 共通の項目名' '### タスクの本文'; do
 	grep -qxF -- "$phrase" "$root/common/skills/squad-handoff/references/writing-forms.md"
 done
@@ -2109,7 +2108,7 @@ LEADERCONFIRM
 echo 'PASS templates: リーダーの指示の原則 1 が要件の合意・外部 I/F の合意・マージ・実行の停止・ラベルを外すことだけを人間が決めるとし、設計の確認の手順が人間の承認を待たず、見せ直しの場面名が揃っている'
 echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
-design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
+design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/comment.md" "$root/common/skills/squad-handoff/references/handoff.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
 for design_file in "${design_files[@]}"; do
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$design_file"; then
 		echo "FAIL ${design_file#"$root"/}: docs/ か設計文書の語が残っている" >&2

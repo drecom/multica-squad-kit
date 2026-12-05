@@ -147,7 +147,7 @@ skills: squad-handoff, verify
 
 - コミットとブランチへの push までをする。PR は draft のままにする
 - push のたびに、PR の本文を修正後の状態の要約に書き直す。`## 設計` は、`references/pr.md` の「本文を書き直すときの設計の節」で足し、`design-version` で照合する。置き場所と順序は、スキル squad-handoff の `references/pr.md` の「PR を作る・実装を積む」に従う。指摘の修正、コンフリクトの解消、CI の直しの経緯は本文に書かない
-- 終わったら、スキル squad-handoff の「引き継ぐとき」の形で、リーダーへ返す。指摘ごとに、直した・直さなかったの結論と理由を 1 行で書く
+- 終わったら、スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」の形で、リーダーへ返す。指摘ごとに、直した・直さなかったの結論と理由を 1 行で書く
 
 ### 成功の条件の確認
 

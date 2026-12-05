@@ -72,7 +72,7 @@ grow() { python3 -c 'import sys; open(sys.argv[1], "a").write("あ" * int(sys.ar
 d="$test_dir/skill-over"
 copy_root "$d"
 check size "$d" "$d/fixture"
-apply_limit "$d" skill SKILL.md
+grow "$d/common/skills/squad-handoff/SKILL.md" 1000
 expect_fail '共通スキルの本体が上限を超える' size "$d" 'FAIL skill SKILL.md: 共通スキルの本体が'
 grep -qF '上限 8000 を超えた。上限は、' "$test_dir/err" || { echo 'FAIL base-size: 上限と守る値を出していない' >&2; cat "$test_dir/err" >&2; exit 1; }
 grep -qF '直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-size: 直し方を出していない' >&2; exit 1; }
@@ -80,6 +80,7 @@ grep -qF '直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-s
 d="$test_dir/role-over"
 copy_root "$d"
 apply_limit "$d" role planner
+grow "$d/common/agents/planner.md" 3000
 expect_fail '役の指示が上限を超える' size "$d" 'FAIL role planner: 毎回読む文が'
 grep -qE 'FAIL role planner: 毎回読む文が [0-9]+ バイトで、上限 20000 を超えた。上限は、' "$test_dir/err" || { echo 'FAIL base-size: 役の上限の値が違う' >&2; cat "$test_dir/err" >&2; exit 1; }
 grep -qF '「場面と読む所」に 1 行を足して直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-size: 役の直し方を出していない' >&2; exit 1; }
@@ -222,10 +223,10 @@ echo 'PASS base-size: 役の指示から行が消えると役と行を添えて�
 
 d="$test_dir/line-lost"
 copy_root "$d"
-lost=$(sed -n '/^- 事実: /p' "$d/common/skills/squad-handoff/SKILL.md" | head -n 1)
+lost=$(sed -n '/^- 事実: /p' "$d/$refs_dir/comment.md" | head -n 1)
 test -n "$lost"
-grep -vxF -- "$lost" "$d/common/skills/squad-handoff/SKILL.md" >"$d/skill.new"
-mv "$d/skill.new" "$d/common/skills/squad-handoff/SKILL.md"
+grep -vxF -- "$lost" "$d/$refs_dir/comment.md" >"$d/skill.new"
+mv "$d/skill.new" "$d/$refs_dir/comment.md"
 expect_fail '本文の行が消える' lines "$d" '減ったが、変えた行の一覧にない'
 grep -qF -- "$lost" "$test_dir/err" || { echo 'FAIL base-size: 消えた行を出していない' >&2; exit 1; }
 
@@ -278,13 +279,13 @@ printf '%s\t存在しない後の行\t理由\n' "$lost" >>"$d.3/fixture/rule-lin
 expect_fail '後の行が見つからない' lines "$d.3" '後の行が分けたあとにない'
 echo 'PASS base-size: 消えた行、数が減った行と増えた行、理由のない行、後の行のない行は、行を添えて落ちる'
 
-skill="$root/common/skills/squad-handoff/SKILL.md"
+skill="$root/common/skills/squad-handoff/references/comment.md"
 for rule in '約 300 行を超えるファイルは' '同じファイルを、1 回の実行の中で読み直さない' '`multica` の出力は、`--compact`、`--summary`、`jq` で絞る'; do
-	n=$(cat "$skill" "$root"/common/skills/squad-handoff/references/*.md "$root"/common/agents/*.md | grep -cF -- "$rule" || true)
+	n=$(cat "$root"/common/skills/squad-handoff/SKILL.md "$root"/common/skills/squad-handoff/references/*.md "$root"/common/agents/*.md | grep -cF -- "$rule" || true)
 	[[ $n == 1 ]] || { echo "FAIL base-size: 読み方の決まりが ${n} か所にある（1 か所だけのはず）: $rule" >&2; exit 1; }
-	grep -qF -- "$rule" "$skill" || { echo "FAIL base-size: 読み方の決まりが共通スキルの本体にない: $rule" >&2; exit 1; }
+	grep -qF -- "$rule" "$skill" || { echo "FAIL base-size: 読み方の決まりが共通スキルの comment.md にない: $rule" >&2; exit 1; }
 done
-[[ $(grep -c '^## 読み方$' "$skill") == 1 ]] || { echo 'FAIL base-size: 共通スキルの本体の「読み方」の節が 1 つでない' >&2; exit 1; }
+[[ $(grep -c '^## 読み方$' "$skill") == 1 ]] || { echo 'FAIL base-size: 共通スキルの comment.md の「読み方」の節が 1 つでない' >&2; exit 1; }
 for f in "$root"/common/agents/*.md; do
 	name=$(basename "$f" .md)
 	case $name in
