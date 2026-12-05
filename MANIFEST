@@ -167,7 +167,7 @@ dfbb19bc0056d40e3259c72c68024a744c89987fbb8a18fdd593f6bbd9b8391b  ./tests/arg-li
 6af112429d5764e78d8ca37ab32fb7ac1d038567c7a7e5d1a8eeef0162c5a334  ./tests/audit-targets.tsv
 01f56f10c9c483c39d5ae15b586216962680000cc13baa374fa74980b4ec2f44  ./tests/autopilot-targets-registration-test.sh
 c148632477c9f7a44421a121b6c1c1d955c2d700199a0252c9041ff3b560f2d6  ./tests/autopilot-targets-test.sh
-a46f278271e2be0b8e99afc91ec97e39c6575132ae847a33250936c4097ce98b  ./tests/autopilot-targets-webhook-test.sh
+827969a9f1cbd70a3a2430bea0eb31273d4a782686f65608c1c854a4bbeaafc7  ./tests/autopilot-targets-webhook-test.sh
 fc4fc2c6506ae6f09ccacdd99b3831012ce99ccc1601c30716429cf83a6da87c  ./tests/base-size-check.py
 486c4bb143c412e8a1fc44db170696e575f61004815f7e6d4f248a50089f9554  ./tests/base-size-test.sh
 417ae943b966666a63f23302caf72accdcbb71d8e4ad0c3be2d6927f2d2d9cbc  ./tests/build-assets-test.sh
@@ -350,7 +350,7 @@ e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/instal
 1ba13e14f1434339359aa73a27daa780ced3454bea8a67f5d85296c48b5b0f2d  ./tests/install-fixture.sh
 dc8ec4f1a52405ee7583073e6410e79cb3c16abdfb216644d432e9915c5fbbad  ./tests/install-pre-release-test.sh
 bca861c5b812360d204adaf11db9745e90af784feeaeade6e148f9b876b7f060  ./tests/install-test.sh
-285c4c0b2c1bfe37a57ac268e61808f7808cc4f92523c939a355d5a3923c79bd  ./tests/installation-fixture.py
+f3c29f6fc779afaefdbc6dffd7e977e158c23b18291cd4de72433d372d385222  ./tests/installation-fixture.py
 9598b07e6ccd88f51dc2ed5a36dc87cea4b53704192c34ccb471e88d6e3a8fd1  ./tests/installation-test.sh
 1d81c7f78b6fc666848f6c5bf86f9a3bb2aee65b22101bab492fd77a0d1a6101  ./tests/leader-eval/arg-cases.json
 3fc32b83b4f836b57da1d5ff07e93c30e7058bd6cc4b44aafe236a945d22d526  ./tests/leader-eval/compat-scenes/compat-1/cli.json
@@ -703,11 +703,11 @@ acbb3d48813f00d041c93249d3c351b40ad0656bed96407fbe8d5645b4463060  ./tests/projec
 f4274f18d031f026b5cd3f910aa1f48ded6714646eaeed06625ca2097c22efb9  ./tests/project-environment-test.sh
 2bc955be3acc4de17ba7fc030f4499ead32e87f7748bbcff52cd929e4a3fa21a  ./tests/project-failure-render-cache-check.sh
 e90a5edb6b1b0b97bcb8cb5e220f789d1148904978bf0b20f8d37e0541f5ef96  ./tests/project-failure-render-cache.sh
-bbf868e0815fb026547e2c565b297ba0d0eca52802d7233b28fc29700eb3db7a  ./tests/project-failure-test.sh
-3fed1a64bc5d11fb0f5337689ab09a3b93d4b5c008a4d0c3293c6fa514509bab  ./tests/project-followup-failure-test.sh
-529af133d7c736c4298ff1a960cfbf72ad9f264705e39dce8047750659982895  ./tests/project-followup-repositories-test.sh
-2eefb937193e691f42f4079eccd2d758312ed62333887cfde5bf56c920d367a7  ./tests/project-followup-test-lib.sh
-d61352593f4d0820ab64887796a235943df60c138303e60c45af9fd7e7dba90e  ./tests/project-followup-test.sh
+ebe0341eb48e910c5fb37352a96d526a2eeda9c026de9dbc8abb326e2c0658ee  ./tests/project-failure-test.sh
+1b12d7eda97253f74953803008b1e246fa48f51b9919516ab369524cb3c67738  ./tests/project-followup-failure-test.sh
+467c5b4137f69759f9ac2d26136b0f08f01d6ea93e0ebfa3f505ca55c00a19fc  ./tests/project-followup-repositories-test.sh
+cedfda7861038dc7469602d04ef670f637ea5dd093f6d246be309f3d860c576a  ./tests/project-followup-test-lib.sh
+634772f237b3b94b2320d26373a764567735b72e95692e6a4e311c4c47e67967  ./tests/project-followup-test.sh
 0ae54f9dd1b5916d1d5af8aaf670eb1700f0a4f7b43041dd5f0d123663eca7cd  ./tests/project-followup-webhook-test.sh
 e2c2da5c20cc0a7ef5d2f04015270a5d7beaf188c6b9bfba94ead57341272480  ./tests/project-issues-fixture.py
 61dd43a9dec068f0aad9450e708398a683fcada37878dfb106596f160eae43b8  ./tests/project-issues-test.sh

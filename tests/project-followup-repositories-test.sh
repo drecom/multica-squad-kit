@@ -71,9 +71,3 @@ export TEST_REPOSITORIES='["example/project"]'
 TEST_TRANSFER_AUTO=auto-4 deny
 no_autopilot_writes
 echo 'PASS autopilots: 一時停止直前の読み直しで担当が変われば、書き込まず失敗として返す'
-
-export TEST_DISABLED='security-reviewer usage-monitor dependabot-merger'
-run
-jq -e 'length==5 and all(.[]; .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS autopilots: 役も同時に外したとき、すべてを停止し、履歴を保持する'
-

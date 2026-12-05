@@ -111,14 +111,16 @@ if [[ ! -d $fixture ]]; then
 mkdir -p "$fixture"
 saved_work=$project_work
 project_work=$fixture
-records='{}'; enabled=''
+records='{}'; enabled=''; value_records='{}'
 for role in $template_roles; do
+ # 拡張で外した役もエージェントは残るので、指示の値には全部の役を入れる。
+ value_records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$value_records")
  if [[ " $disabled_roles " != *" $role "* ]]; then
   enabled+=" $role"
   records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$records")
  fi
 done
-jq -n --argjson records "$records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
+jq -n --argjson records "$value_records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
  reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id | .["agent."+$r.key+".mention"]=("[@Role](mention://agent/"+$r.value.id+")"))' >"$project_work/values.json"
 for role in $enabled; do
  template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/filter"

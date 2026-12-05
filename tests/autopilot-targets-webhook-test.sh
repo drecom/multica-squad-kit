@@ -184,11 +184,11 @@ source "$root/lib/autopilots.sh"
 die() { echo "$*" >&2; exit 1; }
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
 selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
 prepare_autopilots
-jq -e 'length==2 and all(.[]; .repository=="example/app")' "$project_work/autopilots.json" >/dev/null
+jq -e 'length==4 and all(.[]; .repository==null or .repository=="example/app")' "$project_work/autopilots.json" >/dev/null
 )
 python3 - "$TEST_DB" <<'STATE'
 import json
@@ -235,7 +235,7 @@ squad_id=squad-a; squad_name=DEMO-OWNER
 member_ids='["actor"]'; runtimes='["codex"]'; codex_runtime_id=runtime-codex
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
 setup_installation_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
 verify_project_installation
 project_installation_completion
@@ -245,7 +245,7 @@ DRIVER
 phase5_run() { /bin/bash "$test_dir/phase5-driver" >"$test_dir/out" 2>"$test_dir/err"; }
 phase5_edit() { jq "$1" "$TEST_DB/db.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/db.json"; }
 phase5_run
-jq -e 'all(.[]; .status=="一致") and ([.[]|select(.name|startswith("オートパイロット "))]|length)==2 and all(.[]; (.name|contains("example/wiki")|not))' "$TEST_DB/installation-rows.json" >/dev/null
+jq -e 'all(.[]; .status=="一致") and ([.[]|select(.name|startswith("オートパイロット "))]|length)==4 and all(.[]; (.name|contains("example/wiki")|not))' "$TEST_DB/installation-rows.json" >/dev/null
 jq -e '.issues==[]' "$TEST_DB/db.json" >/dev/null
 ! jq -es 'any(.[]; .[0:3]==["autopilot","get","outside-wiki"])' "$TEST_DB/calls.jsonl" >/dev/null
 echo 'PASS autopilot-targets: 対象を絞って全 5 群の導入の確認が通り、外した Wiki の登録は確認も起票もしない'
