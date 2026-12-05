@@ -30,9 +30,9 @@ expect_call_lacks pr-watch-calls 'conflicts test-issue'
 reset
 final_ok
 unlinked
-printf 'CI %s: 失敗あり（lint）\n' "${sha:0:7}" >"$test_dir/cinow-out"
+printf 'CI %s: 失敗あり（lint）\n' "$sha" >"$test_dir/cinow-out"
 run final-1
-expect_leader "CI ${sha:0:7}: 失敗あり（lint）"
+expect_leader "CI ${sha}: 失敗あり（lint）"
 expect_call_lacks pr-watch-calls 'conflicts test-issue'
 reset
 final_ok
@@ -69,7 +69,7 @@ resume_after_conflict() { # 構成（principal|plain） 紐付け（linked|unlin
 		round=round-1
 	fi
 	[[ $link == linked ]] || unlinked
-	[[ $link == linked ]] || printf 'CI %s: 成功\n' "${sha:0:7}" >"$test_dir/cinow-out"
+	[[ $link == linked ]] || printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 	printf 'コンフリクト: CONFLICTING head: %s\n' "$sha" >"$test_dir/conf-out"
 	run "$round"
 	expect_leader 'コンフリクト: CONFLICTING'

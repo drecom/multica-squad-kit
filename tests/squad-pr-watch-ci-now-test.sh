@@ -37,6 +37,14 @@ check_now $'/note\nCI abcdef0: 失敗は知らせ済み'
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
 echo 'PASS ci-now: ci-check が先に知らせた失敗も重ねない'
 
+reset_fixture
+full_head=abcdef0123456789abcdef0123456789abcdef01
+jq --arg head "$full_head" '.headRefOid=$head | .statusCheckRollup=[]' "$test_dir/pr.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/pr.json"
+check_now "$(printf '/note\nCI %s: チェックなし' "$full_head")" --full-head
+check_now $'/note\nCI abcdef0: チェックなし'
+echo 'PASS ci-now: マージ前の照合には取得した完全な SHA、従来の呼び方には短い SHA を出す'
+
 # 過去の記録先があっても今回の返信先だけを許可し、既存の見張りは保つ。
 for monitor in present absent; do
 	reset_fixture

@@ -650,7 +650,8 @@ ci_section=$(awk '/^## CI$/ {inside=1; next} inside && /^## / {exit} inside {pri
 grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
 grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> [<見張り役の ID>]' <<<"$rearm_section"
 
-periodic_section=$(awk '/^## マージ待ちの定期確認で起きたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_merge_ref")
+# 「マージ待ちの定期確認で起きたとき」は、規則で起きたリーダーが読む場面に合わせ、leader-run-wake.md にある。
+periodic_section=$(awk '/^## マージ待ちの定期確認で起きたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-run-wake.md")
 for phrase in 'squad-pr-watch unlinked-check <タスク> <リーダーの ID>' 'CI <SHA>: 失敗あり'; do
 	grep -qF "$phrase" <<<"$periodic_section"
 done
@@ -1000,6 +1001,8 @@ echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位�
 # 軸は、道・重要のマーク・レビューと E2E の役・最上位の役。経路と head が変わった理由は、行も行き先も変えないので組に入れない。
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
 head_rows=$(grep -E '^\| [1-5] \|' <<<"$merge_check")
+header_row=$(grep -E '^\| 行 \|' <<<"$merge_check")
+grep -qF '| 照合先 | 一致・base の取り込みだけ | 一致しない・照合先を読めない |' <<<"$header_row"
 [[ $(grep -c . <<<"$head_rows") == 5 ]]
 expected_row() { # 道 重要のマーク レビューと E2E の役 最上位の役 → 当たるはずの行
 	if [[ $1 == 短い ]]; then
@@ -1020,7 +1023,7 @@ for road in 通常 短い; do for mark in ある ない; do for roles in ある 
 	done <<<"$head_rows"
 	want=$(expected_row "$road" "$mark" "$roles" "$principal")
 	[[ ${hits% } == "$want" ]] || { echo "表の当たり方が違う: $road $mark $roles $principal → ${hits:-なし}（期待 $want）" >&2; exit 1; }
-	# head の 3 つの値は、一致なら「一致」の列、一致しない・読めないなら「一致しない・読めない」の列に進む。どちらの列も空にしない。
+	# head の値は、一致か base の取り込みだけなら「一致・base の取り込みだけ」の列、一致しない・読めないなら「一致しない・照合先を読めない」の列に進む。どちらの列も空にしない。
 	row_text=$(grep -E "^\| $want \|" <<<"$head_rows")
 	IFS='|' read -r _ _ _ _ _ _ _ c_match c_mismatch _ <<<"$row_text"
 	[[ -n ${c_match// /} && -n ${c_mismatch// /} ]]
@@ -1087,7 +1090,7 @@ awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
 	inside && /^#/ {exit}
 	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR}
-	inside && /^\| `紐付け:`、CI、`コンフリクト:` の行 \|/ {ci_line = NR}
+	inside && /^\| `紐付け:`、CI、`コンフリクト:`、`取り込み:`/ {ci_line = NR}
 	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1}
 ' "$stuck_ref" || {
 	echo 'FAIL templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
@@ -1895,3 +1898,46 @@ for value in ("設計の承認", "マージの前", "マージのあと"):
     assert any(value in line for line in body), value
 UNDECIDEDPY
 echo 'PASS templates: 共通スキルに、設計文書の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+
+# 読む側: 手で書くマージの依頼にも、decide と同じコマンドを同じ順に流す手順がある（docs/merge-update-branch.md の「手で書くマージの依頼」）。
+# 確認の 4 が base の取り込み、head が変われば 2 と 3 を流し直して --expect-checks を付ける。base-only の行は一致と読む。2 つの行の置き場所は、decide が書く依頼と同じ。
+merge_step4=$(grep -E '^4\. ' <<<"$merge_check" | head -1)
+merge_step5=$(grep -E '^5\. ' <<<"$merge_check" | head -1)
+grep -qF 'base の取り込み' <<<"$merge_step4"
+grep -qF 'squad-pr-watch update-branch <タスク> <pr:> <head>' <<<"$merge_step4"
+grep -qF '行の head（`取り込んだ` は前の head）が違うか `やり直す` なら 1 に戻る' <<<"$merge_step4"
+grep -qF '`取り込んだ` か head が変わっていれば 2 と 3 を流し直し' <<<"$merge_step4"
+grep -qF '`--expect-checks=<head>`' <<<"$merge_step4"
+grep -qF 'ほかは head を読み直し、読めなければ止まる' <<<"$merge_step4"
+grep -qF '`書かない` は止まり、`失敗` は下の「コンフリクトの状態の確認」の 5 へ' <<<"$merge_step4"
+grep -qE '^5\. CI。' <<<"$merge_step5"
+grep -qF '`ci-now --full-head`' <<<"$merge_step5"
+grep -qF 'CI の SHA が head と違えば 1 に戻る' <<<"$merge_step5"
+grep -qE '^6\. マージへ進めるときだけ、「規則の入れ直し」' <<<"$merge_check"
+grep -qE '^7\. マージの依頼。' <<<"$merge_check"
+# 4 の位置: 3（コンフリクト）のあと、5（CI）の前。
+[[ $(grep -E '^[1-7]\. ' <<<"$merge_check" | head -7 | cut -c1 | tr -d '\n') == 1234567 ]]
+# 照合の読み方: head が照合先と違えば base-only を流し、base の取り込みだけなら一致と読む。ほかは一致しない側に倒す。
+merge_reading=$(grep -E '^2\. head が照合先と違えば' "$refs/leader-pr-merge.md")
+[[ $(grep -c . <<<"$merge_reading") == 1 ]]
+grep -qF 'squad-pr-watch base-only <タスク> <pr:> <head> <照合先の値>...' <<<"$merge_reading"
+grep -qF '一致の行の PR・head が違うか `やり直す` なら 1 に戻る' <<<"$merge_reading"
+grep -qF '`head の取り込み: base の取り込みだけ（…）` は一致とし、依頼に写す' <<<"$merge_reading"
+grep -qF 'ほかの行や照合先を読めないときは不一致' <<<"$merge_reading"
+# 取り込み: 失敗（コンフリクト）は CONFLICTING と同じ、ほかの失敗は修正へ回さず人間を呼ぶ。
+conflict_section=$(awk '/^## コンフリクトの状態の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
+conflict_item3=$(grep -E '^3\. ' <<<"$conflict_section")
+grep -qF '取り込みの前は 4、後は 5' <<<"$conflict_item3"
+stuck_update=$(grep -F '`取り込み:` の行と、`確認の間に head が変わった`' "$refs/leader-review-stuck.md")
+grep -qF '確認を 1 から流し直す' <<<"$stuck_update"
+grep -qF '「コンフリクトの状態の確認」の 5 に従う' <<<"$stuck_update"
+conflict_item5=$(grep -E '^5\. ' <<<"$conflict_section")
+grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに' <<<"$conflict_item5"
+grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに 1 と 2 で扱う' <<<"$conflict_item5"
+grep -qF 'コンフリクトの解消を頼み' <<<"$conflict_section"
+grep -qF '修正へ回さず' <<<"$conflict_item5"
+grep -qF '人間を呼ぶ' <<<"$conflict_item5"
+# 行の置き場所: head の取り込み: は短い道の行とコンフリクトの行の間、取り込み: は（不要を除いて）コンフリクトの行の直後。
+grep -qF '`head の取り込み:` の行は短い道の行とコンフリクトの行の間' <<<"$manual_section"
+grep -qF '`取り込み:` の行（`未確認`・`しない（…）`、見張りがなければ `取り込んだ`）はコンフリクトの行の直後' <<<"$manual_section"
+echo 'PASS templates: 手で書くマージの依頼にも、base の取り込み（4）、head が変わったときの 2 と 3 の流し直しと --expect-checks、base-only の照合、取り込み: 失敗の扱い、2 つの行の置き場所がある'

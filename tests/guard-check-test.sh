@@ -395,3 +395,44 @@ export GH_CONFIG_DIR=$saved_config
 grep -q '人の gh の置き場が見つかりません' "$test_dir/err"
 grep -q 'gh auth login' "$test_dir/err"
 echo 'PASS guard-check: 人の gh の置き場がなければ、gh auth login を案内して止まる'
+
+reset_guards
+mkdir -p "$test_dir/update-backend"
+cat >"$test_dir/update-backend/gh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+	'pr update-branch --help'|'api --help')
+		printf '%s\n' FLAGS '  -X, --method string   Method' '  -f, --raw-field string   Value' ;;
+	'pr view '*headRepository*)
+		if [[ ${TEST_HEAD_REPO:-} == unreadable ]]; then exit 1; fi
+		printf '%s\n' "${TEST_HEAD_REPO:-}" ;;
+	*) printf '%s\n' "$*" >>"$TEST_GUARD_CALLS" ;;
+esac
+EOF
+chmod +x "$test_dir/update-backend/gh"
+printf '%s\n' example/one example/two >"$test_dir/update-allowed"
+guard_update() {
+	PATH="$test_dir/update-backend:$PATH" SQUAD_KIT_ALLOWED_REPOS="$test_dir/update-allowed" \
+		"$TEMPLATE_AGENT_HOME/bin/gh" "$@"
+}
+try_update() {
+	case $1 in
+		pr) guard_update pr update-branch https://github.com/example/one/pull/7 ;;
+		api) guard_update api --method PUT 'repos/example/one/pulls/7/update-branch?x=y' -f expected_head_sha=abc ;;
+	esac
+}
+for route in pr api; do
+	for head_repo in example/outside unreadable ''; do
+		: >"$TEST_GUARD_CALLS"
+		if TEST_HEAD_REPO="$head_repo" try_update "$route" >"$test_dir/out" 2>"$test_dir/err"; then
+			echo 'FAIL guard-check: head のリポジトリを照合できない取り込みを通した' >&2
+			exit 1
+		fi
+		[[ ! -s $TEST_GUARD_CALLS ]]
+		grep -qF 'gh のガード:' "$test_dir/err"
+	done
+	TEST_HEAD_REPO=example/two try_update "$route"
+	[[ $(wc -l <"$TEST_GUARD_CALLS" | tr -d ' ') == 1 ]]
+done
+echo 'PASS guard-check: PR と API の取り込みは head のリポジトリも許可の一覧で照合する'

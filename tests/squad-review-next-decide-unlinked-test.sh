@@ -159,7 +159,7 @@ expect_call_has pr-watch-calls 'link-check test-issue final-1'
 # 404 のまま紐付かないときは、今と同じく、紐付けの依頼の行と紐付けの失敗の段落がある。
 retry_merge_setup
 unlinked
-printf 'CI %s: 成功\n' "${sha:0:7}" >"$test_dir/cinow-out"
+printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 run final-1
 expect_status 0
 body=$(posted_body)
@@ -172,7 +172,7 @@ echo 'PASS review-next-decide: 試み直しで紐付いたマージの依頼に�
 plain_lines=$(posted_body | grep -E '^(コンフリクト|CI )')
 retry_merge_setup
 printf '紐付け: 紐付いていない pr: %s 連携: なし\n' "$pr_url" >"$test_dir/link-out"
-printf 'CI %s: 成功\n' "${sha:0:7}" >"$test_dir/cinow-out"
+printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 run final-1
 expect_status 0
 body=$(posted_body)
