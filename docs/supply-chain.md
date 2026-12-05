@@ -35,7 +35,7 @@
 
 ## main の保護
 
-main の ruleset では、PR を必須にし、必須のチェックを課す。必須のチェックは、Checks のすべてのジョブの結果をまとめるジョブ `checks-passed` の 1 つだけにする。
+main の ruleset では、PR を必須にし、必須のチェックを課す。必須のチェックは、Checks のまとめの `checks-passed` と、非公開の語を調べる `private-terms-pr` にする。
 
 ### まとめのジョブ
 
@@ -60,7 +60,7 @@ main の ruleset では、PR を必須にし、必須のチェックを課す。
           done
 ```
 
-`scripts` のジョブの名前は、OS とシャードの組で決まる。シャードの数を変えるたびに ruleset を直さずに済むよう、必須にするのはこのジョブだけにする。ワークフローの決まりのテストが、`needs` にほかのすべてのジョブがあることを確認する。ジョブを足して `needs` に入れ忘れると、テストが落ちる。
+`scripts` のジョブの名前は、OS とシャードの組で決まる。シャードの数を変えるたびに ruleset を直さずに済むよう、Checks の中ではこのジョブを必須にする。ワークフローの決まりのテストが、`needs` にほかのすべてのジョブがあることを確認する。ジョブを足して `needs` に入れ忘れると、テストが落ちる。
 
 ### ruleset の中身
 
@@ -71,10 +71,10 @@ branch ruleset `base-branch-rules` は、対象を既定のブランチ（`main`
 | Restrict deletions | 有効 | main の削除 |
 | Block force pushes | 有効 | 履歴の書き換え |
 | Require a pull request before merging | 有効。Required approvals は 0 で、ほかの小項目はすべて無効 | PR を通らない直接の push |
-| Require status checks to pass | 有効。`checks-passed` を、ソースを GitHub Actions（ID は `15368`）に限って必須にし、「up to date」を無効にする | CI が落ちた変更のマージ |
+| Require status checks to pass | `checks-passed` は GitHub Actions、`private-terms-pr` は専用の GitHub App に限る。「up to date」を有効にする | 検査が通っていない変更のマージ |
 | Bypass list | 空 | 管理者を含む、決まりの迂回 |
 
-チェックのソースを GitHub Actions に限るのは、同じ名前のコミットの状態を、ほかのトークンから書いて通すことを防ぐため。「up to date」を無効にするのは、マージのたびにほかの PR の取り込み直しを求めないため。マージのあとの main は、push の実行で確認する。
+チェックのソースを GitHub Actions に限るのは、同じ名前のコミットの状態を、ほかのトークンから書いて通すことを防ぐため。「up to date」を有効にし、検査に通った PR の head が現在の main を含むことをマージの条件にする。main が先に進んだ PR は、main を取り込んで再検査する。
 
 ソースは、画面の Add checks で選ぶか、API の `required_status_checks` に `integration_id` を書いて指定する。画面は、そのチェックの最近の実行から選ぶので、CI の実行履歴がない移行先の最初の設定では、GitHub Actions を選べない。そのため、最初の設定は、API で `integration_id` に `15368` を指定して作る。API は実行履歴を求めないので、最初から同じ保護になる。
 
@@ -195,11 +195,15 @@ flowchart TD
 
 ### 検出の時点
 
-秘密の語は、マージの直後に、main への push の実行で見つける。マージの前に見つけるには、PR の head の木を、Secret を使える実行で読むことになり、一覧を main のコードにだけ渡す分離を崩すため（[検出の時点の案](#検出の時点の案)）。
+PR の `Checks` が成功すると、main の `Private terms PR` が PR の head を検査する。合格した SHA は、専用の GitHub App の結果でマージの許可を得る。main の push、毎週の予定、手での実行では、main を検査する。
 
-語が main に入ったら、`Private terms` の実行が失敗し、GitHub が失敗を知らせる。見つけた人は、語を除く PR を作ってマージする。main の履歴には語が残るが、push した時点で同じブランチは公開されているので、マージの前に見つけても公開は防げない。
+`workflow_run` で動くのは、main の `private-terms-pr.yml` だけである。PR の `Checks` の実行から、成功した head の SHA、ブランチ、リポジトリの ID を得る。開いていて main を対象にする PR の情報と照らし、取得した head がその SHA と一致したときだけ検査する。
 
-配布物に語を入れないため、`CONTRIBUTING.md` の「タグと Release を出す」の手順は、発行の前に main の最後の `Private terms` の実行が成功していることの確認を含む。
+PR の中身は作業ツリーに展開せず、Git のオブジェクトとして読む。PR の設定、スクリプト、成果物、キャッシュは使わない。ファイル名と内容を検査し、リンクとサブモジュールを拒む。1 ファイルが 16 MiB、全体が 128 MiB を超えても不合格になる。
+
+検査が終わると、専用 App が検査した SHA にだけ結果を付ける。公開するのは検査の成否である。fork も同じ検査を使う。外部の投稿者は、リポジトリの Actions 設定により、書き込み権限を持つ人が承認した実行だけが検査に進む。
+
+最初の設定と確認は [CONTRIBUTING.md のマージ前検査の有効化](../CONTRIBUTING.md#マージ前検査を有効にする)で行う。配布前の main の確認は、同じ手順書の「タグと Release を出す」にある。
 
 ## 認証情報を残さない
 
@@ -321,9 +325,9 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 - `release-assets.yml` のほかで、すべての `uses:` が `@<40 桁の SHA> # vX.Y.Z` の形である
 - `release-assets.yml` のほかで、`actions/checkout` の数と `persist-credentials: false` の数が合う。例外は、理由のコメントのすぐ下の `persist-credentials: true` だけを通す
 - `checks-passed` が `if: always()` を持ち、`needs` が `check.yml` のほかのすべてのジョブと一致する
-- `secrets.` を参照するのは `private-terms.yml` だけで、そのジョブは `environment: private-terms` を持つ
+- `secrets.` を参照するのは 2 つの混入検査だけで、そのジョブは `environment: private-terms` を持つ
 - `private-terms.yml` のきっかけが、main への push、`schedule`、`workflow_dispatch` だけである
-- どのワークフローも `pull_request_target` と `workflow_run` を使わない
+- `workflow_run` は `private-terms-pr.yml` だけで使う。どのワークフローも `pull_request_target` を使わない
 - `check.yml` の `content` が `--public` で流す
 - `dependabot.yml` が `github-actions` を対象にする
 - `scan.yml` の `codeql` と `action-advisories` が、PR・main への push・`schedule` で動き、`action-advisories` の SARIF を `if: always()` で登録する
@@ -340,7 +344,7 @@ ruleset は、空の最初のコミットを push したあと、最初のマー
 | タグの参照が残らず、強制のあとはタグの参照を足した PR が落ちる | `workflow-rules-test.sh`、手順 4 の確認用の PR | CI と手順 4 のあと |
 | Dependabot が `github-actions` を対象にし、警告の API が一覧を返す | `workflow-rules-test.sh`、手順 5 の確認の方法 | CI と手順 5 のあと |
 | 検査のスクリプトを書き換えた同じリポジトリの PR に一覧が渡らない | 下の一覧が渡らないことの確認用の PR | 手順 1 のあと |
-| 秘密の語をマージの直後に見つける | [検出の時点](#検出の時点)、`workflow-rules-test.sh` のきっかけの確認、main の `Private terms` の実行 | CI と、最初のマージのあと |
+| 秘密の語が main に入る前に止める | [検出の時点](#検出の時点)、`workflow-rules-test.sh`、`private-terms-pr-test.sh`、設定後の PR の確認 | CI と、必須チェックの有効化のあと |
 | 認証を残す checkout がなく、例外に理由がある | `workflow-rules-test.sh`、`release-workflow-test.sh` | CI |
 | 検出が PR と定期の両方で動き、画面で見える | 下の検出の確認用の PR、手順 6 の確認の方法 | 手順 6 のあと |
 
@@ -372,7 +376,7 @@ SHA は、手順の前に `gh api repos/actions/download-artifact/commits/v4.1.2
 この仕組みで防げないことと、その扱いを挙げる。
 
 - 管理者の権限を持つエージェントは、ruleset・Environment・Actions の設定を外せる。[保護の限り](#保護の限り)のとおり、止めるのは誤りと外からの指示による直接の操作だけである
-- 秘密の語は、main の履歴に入ってから見つかる。見つけるまでに `release.sh` で発行すると、配布物に入る
+- PR のブランチは push の時点で公開されるので、公開を防ぐには push 前に手元で確認する。検査の成否からの推測は、外部の投稿者の実行に承認を求めて抑える
 - 同じリポジトリの PR のワークフローは、`permissions:` で書き込みの権限を求められる。main は ruleset で守られるが、ほかのブランチや Security の警告は書き換えられる
 - SHA の固定の強制が、Dependabot の更新の実行に効くかは、GitHub の文書に書かれていない。手順 5 で Dependabot の最後の確認にエラーがないことを見る
 - `Scan` は必須でないので、検出があってもマージはできる。検出の多さを見てから、必須にするかを決める
@@ -388,17 +392,16 @@ Dependabot の確認がエラーなら、強制を無効にせず、Dependabot �
 
 ### 検出の時点の案
 
-マージの前と後のどこで秘密の語を見つけるかを比べた。
+マージを止める方法と、秘密の一覧を使う実行の範囲を比べた。
 
 | 案 | 良い点 | 悪い点 |
 | --- | --- | --- |
-| マージの直後に、main の push の実行で見つける（選んだ案） | Secret を使う実行は、main のコードだけを読む。特権のきっかけがいらない | 語は main の履歴に入る。語を除く PR が要る |
-| マージの前に、`pull_request_target` で main の検査を PR の head の木にかける | 語が main に入らない | 信頼できない木を、Secret のある実行で取り出す。CodeQL の信頼できない checkout の警告になる |
-| マージの前に、管理者が手元で一覧を使って流す | Secret を CI に置かない | 人の手順に頼り、忘れると見つからない。エージェントの PR は手元で流せない |
+| `workflow_run` で検査し、専用 App の結果を必須にする（選んだ案） | main の検査だけが一覧を読み、PR が更新されるたびに結果を付ける | 専用 App と ruleset の設定が要る |
+| main に入ってから検査する | PR の木を扱うジョブがいらない | 語が main の履歴に入り、除く PR が要る |
+| 一覧を扱える人が手で検査する | PR の検査に Secret を渡す処理がいらない | 忘れるとマージできてしまう |
+| `pull_request_target` で検査する | PR の実行を待たずに始められる | 外部の投稿者からも、一覧を使う実行を直接起こせる |
 
-`pull_request_target` は、ワークフローの定義を base から読むので、検査のコードは main のものになる。それでも、Secret のある実行に PR の head の木を取り出す点は変わらない。検査が中身を読むだけでも、PR が足したファイルの名前やリンクが、検査のスクリプトの動きを変える余地が残る。マージの前に見つけても、push したブランチはすでに公開されているので、公開を防ぐ効果は小さい。
-
-fork の PR は承認なしで流れ、通るか落ちるかで語を当てる試しに使える。
+Checks と同じ発行元を使うと、PR が書き換えたワークフローにも同じ発行元が付く。秘密の語の判定だけは、専用 App の結果を要求する。
 
 ### 一覧の置き場所の案
 

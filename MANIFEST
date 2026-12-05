@@ -7,6 +7,7 @@ ef710669628292c491d28663c5dc77e4aa4bf96933a058d1c172fd478de65457  ./.agents/rule
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
 76a391ccf00533094e95d1b0a9d6654c1a58b294bacf1ad6017339dfe13aa130  ./.github/pull_request_template.md
 c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/workflows/check.yml
+25fa488fbd1aecf3d51a556b82fd5c3a54c764cbb2e33af3de244b59fd5b22b1  ./.github/workflows/private-terms-pr.yml
 752d794e4f743c4f713def62c4bea75af747856c96ddf4c6f83caf3aefb0c495  ./.github/workflows/private-terms.yml
 84c6d113ac418d9812edad92f27dfe8af5a645de6e5bf5914af361ffca807aeb  ./.github/workflows/release-assets.yml
 3305f31e0e3cefea5f9587a985e4e6f8a04a7e09af9def2879ed03771903260e  ./.github/workflows/scan.yml
@@ -14,7 +15,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 c9174c32ac79bbd9b4888fb883253134c57c30b56b50a216c3464fb9c98f8d58  ./AGENTS.md
 2bf6ef415aff8bada38ce66a3b5238838442010785018f5dd043d76ad3dfc450  ./CHANGELOG.md
-34d47faa1d8057590e62d5b9fdea7f0218559c81677d64a4a3258ef4c8f56504  ./CONTRIBUTING.md
+ae24ec581fd97984472fa4bbbfd0ba982abe29594387efdf1d1227cbad9ccbc0  ./CONTRIBUTING.md
 35b6fce60988f9b9a34c897a147fc2304550a86189154497fd665bc8009dfc8e  ./EXTENSIONS.md
 fe5f90bd9764d74926dfbd24831c3773ff7cdc9d271a9d7aca56edd0e97079e8  ./README.md
 d80bf6ad6e44c35369ae91eae8f2768494ce66bb63b55a76468d507e65a74fcd  ./STYLE.md
@@ -115,7 +116,7 @@ b90248e4936184229e295ea2ca8c6e0e77d21dd2f1f1bdb701b46bc50f6a4ef7  ./docs/agent-s
 e1053a8614b8876ec371c43684db9c0ab2a90ad31fe7699dcac0272127ca81e0  ./docs/autopilot-targets.md
 345e824a373fcf5a1f3f7b1254fb1ef340bce2cc436c77aa29122f72cbd29244  ./docs/bug-repro-test.md
 467e95f0d1955337b740f92c21d203a216c0b145298c9035467ee35f144fa06d  ./docs/ci-scope-list.tsv
-2cb2a05dcebf15a671d493b21e0abc296dc505fe546a996fa980a017a801812e  ./docs/ci-scope.md
+b6ddc9856d646a4367c6b964a9bc3d7958f7d28f6c360a91801878e91b522d20  ./docs/ci-scope.md
 59583d60a2e259a8721988d9edc42b200d5664515485b707638bcd2415d4b3a2  ./docs/ci-timeouts.md
 b77b3b0ea23e013eb3c31d778c4c062aa36c3facdc3a6ae77a35dc32ee400dce  ./docs/codex-models.md
 5eafdb90ef6bd2f7d362e66dc882aa37c69650db5049b45330902f205303d2ae  ./docs/comment-source-task.md
@@ -159,7 +160,7 @@ f755f47109ddb112824a42e735a8ef28960bbd0236c5b98bb9a560910db06e21  ./docs/rule-su
 e589ebc753954884e87bb5cdf5af7794ed295e1ded6acd148e2eede7b2f4b2a8  ./docs/screens.md
 532250eb72bfbc789cb82f2cf527bcdeb21dfbdb38bfc1184b75e62a23373030  ./docs/setup-completion.md
 0d3ca9fdfa17b18bff9bee77f06a78b1d55c17a30ce11edb3042a4efc2ef5766  ./docs/specialist-additions.md
-c72540f95476d383fa562dcedca1bd4e4abd97b4798cdf8cb5fb4243a726c72b  ./docs/supply-chain.md
+a8d3d62c04ec5279945ec4e6c78245b2ce885c6165354f1bbf42662d57dd4ea3  ./docs/supply-chain.md
 3860d8c2a230494fcb67704c28ad4632da50926cf659b13084427e70d60f30df  ./docs/task-env-file.md
 2273a16828ada08d9fe10e41a24e2b73798fc181c4abc2d0c9bbfb1ac1470d50  ./docs/terminal-tests-map.md
 46e6a3585723bcf9debc127af297108fdf083526bf5493c6643da0c71d38a10c  ./docs/terminal-tests.md
@@ -239,7 +240,7 @@ ccde29d02099f9264828dfd0487d78c3adfac4303a3025cdd9709e68da2d0b15  ./tests/captur
 c8a083d46d9d7358cb8f9195d27c3f41b3977192cd40c7229b1fb60e3e23a264  ./tests/capture-usage-fixtures.py
 8dc2366708385b653a8129d26a85d082dfcf184e3baf04b036179a2a84369a3b  ./tests/check-action-advisories.py
 5abbcd156fa9d48cbe0bf34247b0b4441cfc9e54d3077a7b0e7a645833467e7d  ./tests/check-audit-targets.py
-a45d1322e85b50c7c56f4c020f273bc7b5dfe9bff7e300ed2344c3c563682a5c  ./tests/check-content.py
+4b147188d354e36640de30b2869d87105fd78cf298c1731d3667656754a50965  ./tests/check-content.py
 8df7e3dd3668613a56637dcdc4e8345e127c7445aa621e54e193eff480d31431  ./tests/check-content.sh
 d7a1cf28a40b9bd94cf5896aa080206642a3e9b4682294e8a7995a0e2f916ae0  ./tests/check-terms.py
 8823ce17c2ac6a559cbf342af0b0b28ec47a471b1b9ba3a75f10a4e37d50652a  ./tests/cli-fixture-lib.py
@@ -790,6 +791,8 @@ b94fda55b4a579bc7b9e1b95eeb6a5da922b83641b5e5bb195b81bc12a05fd11  ./tests/pr-wat
 21d68f663619db07250e113b190adb81c14c89f3fce9965d4f5be5c5e9a77105  ./tests/pre-release-test.sh
 c987fcca411c64658f31fb5c73db43506fe30f6fe420c5793634eedf566300a1  ./tests/pre-release-tests
 1fa546dfd50f632042cd2b6c9fea45088e1161575a516a8c15d5c0c15a399166  ./tests/pre-release.sh
+fe2e5e7efc6fa31524c183bb0b6befad926cb2da7f8fe57c0409b5e2478f4c93  ./tests/private-terms-pr-test.sh
+e167557904eef4fefe5f812f2aa7c31e825e78bd44cb8cf8fc9b6cb023d4021a  ./tests/private-terms-pr.sh
 32bdfe52ae6a0e5949e26846ad289256ea94603c7d697af78dfb978e61d3b971  ./tests/project-changes-test.sh
 3b2d26602bc1783be9c0b4b9c444b0b7e3ffaa7bc02d8b07bf2b8a284c686c64  ./tests/project-create-agent-repair-test.sh
 c47cdb285c3fa382541246007815dfac2204d26162fb8cf9e208001dc98f6432  ./tests/project-create-env-limits-fixture.sh
@@ -1013,7 +1016,7 @@ e45a4621e54abb773ee81a439afc0ba097ffcf13bf6d80b5941d98389f34e571  ./tests/vm-wsl
 45cfa8b10d7ae240677ae76844ce23d11f41b8b9bf974e7659c702ea6fdf9736  ./tests/vm-wsl-test.sh
 3eb59398bcf631fc810a77156482bc58633e3b79299b5a735f8d75001ac6c48b  ./tests/webhook-gh.py
 ab3bc7237ea426a9f1d56d978004adec93d8cf0f32227692a6cbe8632ee5ed29  ./tests/webhooks-test.sh
-ba292bd01434b627bea7ed9676e400549cc2da69b4a433862347cc88e6b7d2fc  ./tests/workflow-rules-test.sh
+9b5f14ff399cd0444cb3d8109a082bc25c17d2b33bde32dc86a581f1ac21d50b  ./tests/workflow-rules-test.sh
 6083bca4bd8d29e62cde3c66ac773afc4691ebcc83146cbd3b3e2734dced4ef8  ./tests/workspace-test.sh
 193dfc94eb18a0f28b7ac6e4456c3fefba9da60c7fbc21bd03b57ec30e164076  ./vm/guest/provision.sh
 c5e2f652e378cb98bf025ed45445b569ef6359820d1a061862d50d0a9a293ae3  ./vm/guest/record-server

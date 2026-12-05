@@ -262,7 +262,7 @@ PR の CI が保証することとしないことは、次の 2 つの表のと�
 | 保証しないこと | 代わりに確認する所 |
 | --- | --- |
 | 本物の端末、本物の時計、プロセスの時機に依る動作 | [出す前にテストを流す](#出す前にテストを流す) |
-| 非公開の語が混じらないこと | main の `Private terms`。PR の `content` は語の一覧を読まない |
+| 非公開の語が混じらないこと | マージ前の `Private terms PR` と main の `Private terms` |
 | 見張りの一族が macOS の bash 3.2 で通ること | [出す前にテストを流す](#出す前にテストを流す) |
 | 移したテストが Ubuntu で通ること | なし |
 | VM の実機と外部のサービスでの動作 | [バージョンを出す前に VM で確認する](#バージョンを出す前に-vm-で確認する) |
@@ -337,7 +337,9 @@ CI は同じ生成をして、コミットした `MANIFEST` と照合する。Gi
 
 PR の CI は、一覧を受け取らず、公開の検査だけを流す。公開の検査は UUID の混入とシンボリックリンクを調べ、秘密の語は見ない。fork の PR も同じ公開の検査を流す。
 
-秘密の語は、マージの直後の main で、`Private terms` が検出する。毎週と手での実行でも、main の今の中身を検査できる。一覧は一時ファイルへ渡し、値や検出した行を表示しない。一覧が空のときは失敗する。
+秘密の語は、PR の Checks が通ったあとに `Private terms PR` が検査する。main を取り込んだ PR の最新の結果が合格するとマージできる。main の push、毎週の予定、手での実行では `Private terms` が main を検査する。
+
+一覧は一時ファイルに渡し、値や検出した行を表示しない。一覧が空のときは失敗する。
 
 秘密の語が見つかったら、その語を除く PR を作ってマージする。語は main の履歴に入ってから見つかるので、発行の前には最後の検査の成功を確認する。
 
@@ -576,6 +578,19 @@ gh api "$R" --jq '.rules[] | select(.type == "required_status_checks") | .parame
     通ってしまったら、空のコミットが main に残る。害はないので残し、手順 3 をやり直す。
 
 2. 次の PR で、Checks が終わる前の `gh pr view <PR> --json mergeStateStatus` が `BLOCKED` になり、終わって通ったあとは承認なしでマージできる
+
+#### マージ前検査を有効にする
+
+管理者は、`Private terms PR` が main に入ったあと、専用 App と必須チェックを設定する。設定が終わるまでは、前の手順で作った ruleset が動く。
+
+1. 組織に非公開の GitHub App を作り、Commit statuses を Read and write に設定する。Webhook を無効にし、このリポジトリだけにインストールする
+2. App の Client ID を Environment `private-terms` の変数 `PRIVATE_TERMS_APP_CLIENT_ID` に入れる。生成した鍵は同じ Environment の Secret `PRIVATE_TERMS_APP_PRIVATE_KEY` に入れる
+3. Settings → Actions → General で、fork の実行に `Require approval for all external contributors` を設定する
+4. 確認用の PR で Checks を通し、検査した head の `private-terms-pr` を専用 App が発行することを確認する。GitHub の実行ログと PR のチェック欄で確認する
+5. `base-branch-rules` の必須チェックに `private-terms-pr` を加え、発行元に専用 App を選ぶ。`Require branches to be up to date before merging` も有効にする
+6. 確認用の一覧と PR で、混入ありの場合と修正後を比べる。失敗中や head の更新直後はマージできず、最新の SHA に二つの合格が付けばマージできることを確認する
+
+本番の一覧を変えたときは、作業中の PR の Checks を流し直す。古い一覧で付いた合格が残るため、新しい検査の結果を確認してからマージする。
 
 #### 4. SHA の固定を強制する
 
