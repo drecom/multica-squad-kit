@@ -5,23 +5,7 @@
 ## 流れ
 
 <!-- IF orchestrator -->
-- {{agent.orchestrator.name}} がリーダーとして進める。外した役を代行せず、次の有効な役へ直接回す。不足している要件や設計は人間に補ってもらう
-<!-- ENDIF -->
-<!-- IF planner -->
-<!-- ELSE -->
-<!-- IF claude-principal codex-principal -->
-- 要件を決める役は置かない。人間が用意した要件は、次の役へ回す前に最上位の役が見直す。指摘は人間が直し、直した要件は見直し直さない
-<!-- ENDIF -->
-<!-- ENDIF -->
-<!-- IF designer -->
-<!-- ELSE -->
-<!-- IF claude-principal codex-principal -->
-<!-- IF security-reviewer -->
-- 設計の役は置かない。人間が用意した設計は、実装の役へ回す前に最上位の役が見直し、人間が指摘を直して承認する。安全の仕組みに触れる設計で {{agent.security-reviewer.name}} の ❌ を人間が直したときだけ、{{agent.security-reviewer.name}} が 1 回見直す。最上位の役は、直した設計を見直し直さない
-<!-- ELSE -->
-- 設計の役は置かない。人間が用意した設計は、実装の役へ回す前に最上位の役が見直し、人間が指摘を直して承認する。直した設計は見直し直さない
-<!-- ENDIF -->
-<!-- ENDIF -->
+- {{agent.orchestrator.name}} がリーダーとして進める。不足している要件や設計は人間に補ってもらう
 <!-- ENDIF -->
 - 承認された設計のフェーズを 1 つずつ頼む。全部のフェーズが積まれてからレビューへ回す。バグは再現手順と期待する動作を確認し、不足は起票者へ返す
 - 新しいコードとバグの修正は実装の役、レビューの指摘・main とのコンフリクト・CI の失敗は修正の役へ回す。設計変更や新機能が必要として戻った仕事は実装の役へ回す
@@ -39,27 +23,13 @@
 - Codex の最上位: {{agent.codex-principal.name}}
 <!-- ENDIF -->
 <!-- ENDIF -->
-<!-- IF code-reviewer -->
 - まず {{agent.code-reviewer.name}} がレビューし、修正の役が直す
-<!-- ENDIF -->
-<!-- IF qa ux-reviewer security-reviewer performance-reviewer -->
-- 次のうち変更に合う有効な観点だけを並行で頼み、指摘を修正の役へ回す。全員の返事をそろえてから判断する
-<!-- ENDIF -->
-<!-- IF qa -->
+- 次のうち変更に合う観点だけを並行で頼み、指摘を修正の役へ回す。全員の返事をそろえてから判断する
 - E2E: {{agent.qa.name}}
-<!-- ENDIF -->
-<!-- IF ux-reviewer -->
 - UX: {{agent.ux-reviewer.name}}。画面に触れない変更では頼まない
-<!-- ENDIF -->
-<!-- IF security-reviewer -->
 - セキュリティ: {{agent.security-reviewer.name}}
-<!-- ENDIF -->
-<!-- IF performance-reviewer -->
 - パフォーマンス: {{agent.performance-reviewer.name}}
-<!-- ENDIF -->
-<!-- IF dependabot-merger -->
 - Dependabot の週次の確認はスクワッドの外の {{agent.dependabot-merger.name}} が行う。条件はオートパイロットの指示に従う
-<!-- ENDIF -->
 
 ## ブランチと PR
 
@@ -75,14 +45,10 @@
 - 要件の合意と設計の承認
 - プロジェクトが人間との合意を必要とする外部インターフェースの変更
 - 要件や設計だけでは方針を決められないとき
-<!-- IF code-reviewer -->
 - 差し戻しで修正の依頼が続き、squad-handoff の `references/leader-principal.md` の「修正の依頼の数え方」で止まる回になったとき
-<!-- ENDIF -->
 - 同じ指摘が 2 回続けて差し戻されたとき
 - マージ
-<!-- IF dependabot-merger -->
 - 上に記した {{agent.dependabot-merger.name}} の週次の条件を満たすマージだけは別扱いとする
-<!-- ENDIF -->
 
 人間を待つときは squad-handoff に従って止まり、それ以上エージェントを呼ばない。状態と担当の決まりも squad-handoff に従う。
 

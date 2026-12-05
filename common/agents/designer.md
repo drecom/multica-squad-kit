@@ -27,11 +27,7 @@ skills: squad-handoff
 ## 受け取ったら最初に確認すること
 
 - リポジトリで作業するときは、squad-handoff の `references/repo-target.md` の「タスクの作業先を決める」に従う。metadata の `repository` がないか一覧にないときは、作業を始めずリーダーに返す。そのリポジトリを checkout し、そこで `AGENTS.md` と作業別のルールを読む
-<!-- IF planner -->
 - タスクの要件と受け入れ条件。足りなければ、リーダーに返し、{{agent.planner.name}} に補ってもらう
-<!-- ELSE -->
-- タスクの要件と受け入れ条件。足りなければ、リーダーに返し、人間に補ってもらう。要件を推測して設計に進まない
-<!-- ENDIF -->
 - 作業先のリポジトリの `AGENTS.md` と、そこから案内される関係する設計を読み、今の設計と、それを選んだ理由
 - 作業別のルール（`.agents/rules/`）のうち、設計に効くもの
 
@@ -164,8 +160,6 @@ skills: squad-handoff
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
 <!-- ENDIF -->
-<!-- IF planner -->
 - 要件を決める役の名前: {{agent.planner.name}}
 - 要件を決める役の ID: {{agent.planner.id}}
 - 要件を決める役のメンションのリンク: {{agent.planner.mention}}
-<!-- ENDIF -->
