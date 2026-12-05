@@ -63,8 +63,6 @@ skills: squad-handoff, verify
 
 ## このプロジェクトの値
 
-## このプロジェクトの値
-
 - プロジェクト名: {{project_name}}
 - プロジェクト ID: {{project_id}}
 - プロジェクトのリポジトリの一覧: {{repositories}}
@@ -76,4 +74,3 @@ skills: squad-handoff, verify
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
 <!-- ENDIF -->
-

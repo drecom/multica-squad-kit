@@ -1,18 +1,18 @@
 skill	SKILL.md	8000	適用	
-role	claude-principal	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	codex-principal	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	codex-fixer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	claude-fixer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	codex-implementer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	claude-implementer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	orchestrator	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	designer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	security-reviewer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	code-reviewer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	qa	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	ux-reviewer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	performance-reviewer	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
-role	planner	20000	適用	毎回読む文を分けるまで対象外にする。分けたら適用に替える
+role	claude-principal	20000	適用	
+role	codex-principal	20000	適用	
+role	codex-fixer	20000	適用	
+role	claude-fixer	20000	適用	
+role	codex-implementer	20000	適用	
+role	claude-implementer	20000	適用	
+role	orchestrator	20000	適用	
+role	designer	20000	適用	
+role	security-reviewer	20000	適用	
+role	code-reviewer	20000	適用	
+role	qa	20000	適用	
+role	ux-reviewer	20000	適用	
+role	performance-reviewer	20000	適用	
+role	planner	20000	適用	
 role	dependabot-merger	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
 role	ci-monitor	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
 role	usage-monitor	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
