@@ -115,14 +115,23 @@ expect_fail '役の索引の場面が上限を超える' size "$d" 'FAIL scene p
 
 d="$test_dir/scene-preface"
 copy_root "$d"
-add_index "$d/common/agents/planner.md" 'どの場面でも `leader-run-stop.md` を読む。' '`fatal.md`'
+cp "$d/$refs_dir/leader-run-stop.md" "$d/$refs_dir/preface-only.md"
+add_index "$d/common/agents/planner.md" 'どの場面でも `preface-only.md` を読む。' '`fatal.md`'
 check size "$d" "$d/fixture"
-grow "$d/$refs_dir/leader-run-stop.md" 20000
+grow "$d/$refs_dir/preface-only.md" 20000
 expect_fail '表の前の文が名指す参照が、表の行の和に足される' size "$d" 'FAIL scene planner テスト場面: 1 つの場面で読む量が'
 copy_root "$d.2"
 add_index "$d.2/common/agents/planner.md" '' '`fatal.md`'
-grow "$d.2/$refs_dir/leader-run-stop.md" 20000
-check size "$d.2" "$d.2/fixture" 2>&1 | grep -qF 'planner テスト場面' && { echo 'FAIL base-size: 表の前の文がないのに、ほかの参照が足されている' >&2; exit 1; }
+cp "$d.2/$refs_dir/leader-run-stop.md" "$d.2/$refs_dir/preface-only.md"
+grow "$d.2/$refs_dir/preface-only.md" 20000
+if ! check size "$d.2" "$d.2/fixture" >"$test_dir/out" 2>"$test_dir/err"; then
+	cat "$test_dir/err" >&2
+	exit 1
+fi
+if grep -qF 'planner テスト場面' "$test_dir/out" "$test_dir/err"; then
+	echo 'FAIL base-size: 表の前の文がないのに、ほかの参照が足されている' >&2
+	exit 1
+fi
 
 d="$test_dir/scene-ref-missing"
 copy_root "$d"

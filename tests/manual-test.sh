@@ -24,7 +24,6 @@ check_manual() {
   if ($roles|length)!=12 then error("12役の画面を取得できませんでした") else . end |
   (($doc|split("#### 外す役\n"))[1] // "" | split("\n### ")[0] | split("\n")) as $role_lines |
   [$roles[] | . as $role | select(any($role_lines[]; startswith("| "+$role.number+" | "+$role.role+" | ") and contains($role.purpose))|not) | "担当の説明がない: "+.role] as $missing_roles |
-  # 画面の役ごとの見出し（エージェント・オートパイロット・見張り・ほかに変わること）を、表の同じ行と照らす。
   ([(($screen|split("\n? 外す役  "))[1] // "" | split("\n? ")[0] | split("外せる役:\n")[1] // "" | split("\n"))[] | select(test("^    [1-9][0-9]*  ") or test("^ +(エージェント|オートパイロット|見張り|ほかに変わること): "))] |
    reduce .[] as $line ([]; if ($line|test("^    [1-9]")) then .+[{number:($line|capture("^    (?<n>[0-9]+)  ").n),details:{}}]
      else .[-1].details[$line|capture("^ +(?<k>[^:]+): (?<v>.*)$").k] = ($line|capture("^ +(?<k>[^:]+): (?<v>.*)$").v) end)) as $blocks |

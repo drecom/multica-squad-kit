@@ -607,5 +607,10 @@ calls_are '["--help"]'
 help_ok help
 calls_are '["help"]'
 echo 'PASS ヘルプ: --help=true は今の判定に回り、1 語目の --help は元の引数で通る'
-! grep -nE '(declare|local|typeset) +-[a-zA-Z]*A' "$root/common/guard/gh" "$root/common/guard/git-credential" "$root/common/monitor/squad-dependabot-merge"
+if grep -nE '(declare|local|typeset) +-[a-zA-Z]*A' "$root/common/guard/gh" "$root/common/guard/git-credential" "$root/common/monitor/squad-dependabot-merge"; then
+	echo 'FAIL bash 3.2: gh、git-credential、squad-dependabot-merge に連想配列がある' >&2
+	exit 1
+else
+	[[ $? == 1 ]] || exit 1
+fi
 echo 'PASS bash 3.2: gh・git-credential・squad-dependabot-merge は連想配列を使わない'

@@ -4,11 +4,14 @@ import bisect
 import difflib
 import fnmatch
 import io
+import os
 import re
+import stat
 import subprocess
 import sys
 import tokenize
 import dataclasses
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -54,8 +57,12 @@ SHELL_WORD = re.compile(r'''(?:[^\s'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+''', re.
 ASSIGNMENT_WORD = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
 OUTPUT_REDIRECT = re.compile(r'(?:1)?>>?(.*)', re.DOTALL)
 HEREDOC_OPERATOR_WORD = re.compile(r'<<-?')
+SHELL_COMMAND_PREFIXES = frozenset({'if', 'then', 'elif', 'else', 'while', 'until', 'do', '{', '!', 'time'})
 UNREADABLE_BODY = '読めない本文'
 UNREADABLE_FILE = '読めないファイル'
+UNSAFE_PATH = '安全に読めないパス'
+YAML_BLOCK_HEADER = re.compile(r'(?P<sequence>(?:- +)*)(?:(?P<key>.+?):[ \t]+)?(?:[!&]\S+[ \t]+)*[|>](?P<indent>[1-9][-+]?|[-+][1-9]?|)[ \t]*')
+YAML_NODE_PROPERTIES = re.compile(r'(?:^|(?<=\s))(?:[!&]\S+[ \t]+)*[!&]\S+$')
 FENCE_OPEN = re.compile(r'^[ \t>]*(`{3,}|~{3,})(.*)$')
 BACKTICK_RUN = re.compile(r'`+')
 BLANK_LINE = re.compile(r'\n[ \t>]*\n')
@@ -155,8 +162,7 @@ def python_comments(path, text):
     return found
 
 
-def trailing_comment(line, kind, triple):
-    quote = triple
+def trailing_comment(line, kind, quote):
     index = 0
     length = len(line)
     while index < length:
@@ -185,29 +191,52 @@ def trailing_comment(line, kind, triple):
             quote = line[index:index + 3]
             index += 3
             continue
-        if char in '"\'' and (kind == 'toml' or index == 0 or line[index - 1] in ' \t[{,'):
-            quote = char
-            index += 1
-            continue
+        if char in '"\'':
+            prefix = line[:index].rstrip()
+            separated = len(prefix) < index
+            if kind == 'yaml' and separated:
+                prefix = YAML_NODE_PROPERTIES.sub('', prefix).rstrip()
+            after_indicator = prefix.endswith(('-', '?')) and separated and (len(prefix) == 1 or prefix[-2].isspace())
+            if kind == 'toml' or not prefix or prefix[-1] in '[{,:' or after_indicator:
+                quote = char
+                index += 1
+                continue
         if char == '#' and (kind == 'toml' or index == 0 or line[index - 1] in ' \t'):
             return index, None
         index += 1
-    return None, quote if quote in TRIPLE_QUOTES else None
+    return None, quote if kind == 'yaml' or quote in TRIPLE_QUOTES else None
 
 
 def config_comments(path, kind, text):
     found = []
-    triple = None
+    quote = None
+    block_parent = None
+    block_indent = None
     for number, line in enumerate(text.split('\n'), 1):
-        stripped = line.lstrip()
-        if triple is None and stripped.startswith('#'):
-            column = len(line) - len(stripped)
-            found.append(Comment(path, number, column, line[column:], line, first=number == 1))
-            continue
+        stripped = line.lstrip(' ')
+        indent = len(line) - len(stripped)
+        if block_parent is not None:
+            if not stripped:
+                continue
+            if block_indent is None and indent > block_parent:
+                block_indent = indent
+            if block_indent is not None and indent >= block_indent:
+                continue
+            block_parent = block_indent = None
         if kind in ('yaml', 'toml'):
-            column, triple = trailing_comment(line, kind, triple)
-            if column is not None:
-                found.append(Comment(path, number, column, line[column:], line, first=number == 1))
+            was_quoted = quote is not None
+            column, quote = trailing_comment(line, kind, quote)
+            if kind == 'yaml' and not was_quoted and quote is None:
+                header = YAML_BLOCK_HEADER.fullmatch(line[indent:column])
+                if header:
+                    block_parent = indent + (len(header['sequence']) if header['key'] else 0)
+                    indicator = header['indent'].strip('-+')
+                    block_indent = block_parent + int(indicator) if indicator else None
+        else:
+            stripped = line.lstrip()
+            column = len(line) - len(stripped) if stripped.startswith('#') else None
+        if column is not None:
+            found.append(Comment(path, number, column, line[column:], line, first=number == 1))
     return found
 
 
@@ -327,7 +356,7 @@ def command_words(raw):
             if not target.startswith('&'):
                 output = target
             continue
-        if command is None and not ASSIGNMENT_WORD.match(word):
+        if command is None and word not in SHELL_COMMAND_PREFIXES and not ASSIGNMENT_WORD.match(word):
             command = word
     return command, output
 
@@ -611,6 +640,7 @@ def lex_shell(path, text):
                 stack.pop()
                 previous = 'x'
             else:
+                end_command(index)
                 previous = ')'
             index += 1
             continue
@@ -717,9 +747,32 @@ def lex_powershell(path, text):
     return Lexed(comments, literal_lines, [])
 
 
-def read_head(file):
-    with file.open('rb') as handle:
-        return first_line(handle.read(256))
+@contextmanager
+def checkout_entry(name):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    parts = PurePosixPath(name).parts
+    if '..' in parts or PurePosixPath(name).is_absolute():
+        raise ValueError(name)
+    descriptor = os.open(ROOT, flags | os.O_DIRECTORY)
+    try:
+        for index, part in enumerate(parts):
+            entry_flags = flags | os.O_DIRECTORY if index < len(parts) - 1 else flags
+            child = os.open(part, entry_flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        yield descriptor
+    finally:
+        os.close(descriptor)
+
+
+def read_checkout(name, scan_all=False):
+    with checkout_entry(name) as descriptor:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError(name)
+        with os.fdopen(os.dup(descriptor), 'rb') as handle:
+            head = handle.read(256)
+            kind = classify(name, lambda: first_line(head))
+            return kind, head + handle.read() if kind is not None or scan_all else None
 
 
 def first_line(data):
@@ -786,18 +839,19 @@ def collect(path, kind, text):
     return config_comments(path, kind, text)
 
 
-def check_file(path, file):
-    kind = classify(path, lambda: read_head(file))
-    if kind is None:
-        return []
+def check_file(path, kind, data):
     try:
-        text = file.read_text(encoding='utf-8')
+        text = data.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
         comments = collect(path, kind, text)
     except Unreadable as failure:
         return [(failure.line, 0, UNREADABLE_FILE)]
     except (UnicodeDecodeError, SyntaxError, tokenize.TokenError):
         return [(1, 0, UNREADABLE_FILE)]
-    return [(c.line, c.column, c.text.split('\n')[0]) for c in comments if not is_exception(c)]
+    return [
+        (c.line, c.column, UNREADABLE_BODY if c.text == UNREADABLE_BODY else
+         'docstring' if c.docstring else '例外に当たらないコメント')
+        for c in comments if not is_exception(c)
+    ]
 
 
 def comment_span(starts, comment):
@@ -942,17 +996,23 @@ def resolve_targets(arguments):
         return tracked_files(['.']), None
     targets = []
     for argument in arguments:
-        file = Path(argument).resolve()
         try:
-            relative = file.relative_to(ROOT).as_posix()
+            relative = relative_path(argument)
         except ValueError:
             return None, f'{argument}: リポジトリの外のパス'
-        if file.is_file():
+        try:
+            with checkout_entry(relative) as descriptor:
+                mode = os.fstat(descriptor).st_mode
+        except FileNotFoundError:
+            return None, f'{argument}: パスがない'
+        except OSError:
+            return None, f'{relative}: {UNSAFE_PATH}'
+        if stat.S_ISREG(mode):
             targets.append(relative)
-        elif file.is_dir():
+        elif stat.S_ISDIR(mode):
             targets.extend(tracked_files([relative]))
         else:
-            return None, f'{argument}: パスがない'
+            return None, f'{relative}: {UNSAFE_PATH}'
     return targets, None
 
 
@@ -960,13 +1020,27 @@ def run_git(arguments):
     return subprocess.run(['git', *arguments], cwd=ROOT, capture_output=True)
 
 
+def relative_path(argument):
+    return Path(os.path.abspath(argument)).relative_to(ROOT).as_posix()
+
+
 def same_pathspecs(arguments):
     specs = []
     for argument in arguments:
         try:
-            specs.append(Path(argument).resolve().relative_to(ROOT).as_posix())
+            name = relative_path(argument)
         except ValueError:
             return None, f'{argument}: リポジトリの外のパス'
+        try:
+            with checkout_entry(name) as descriptor:
+                mode = os.fstat(descriptor).st_mode
+                if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    return None, f'{name}: {UNSAFE_PATH}'
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return None, f'{name}: {UNSAFE_PATH}'
+        specs.append(name)
     return specs, None
 
 
@@ -1003,17 +1077,20 @@ def same(arguments):
     for name in sorted(names):
         shown = run_git(['show', f'{base}:{name}'])
         old = shown.stdout if shown.returncode == 0 else None
-        file = ROOT / name
-        new = file.read_bytes() if file.is_file() else None
-        kinds = [
-            classify(name, lambda data=data: first_line(data[:256]))
-            for data in (old, new) if data is not None
-        ]
-        if all(kind is None for kind in kinds) or 'markdown' in kinds:
+        old_kind = classify(name, lambda: first_line(old[:256])) if old is not None else None
+        try:
+            new_kind, new = read_checkout(name, scan_all=old_kind is not None)
+        except FileNotFoundError:
+            new_kind, new = None, None
+        except (OSError, ValueError):
+            print(f'FAIL comments: {name}:1: {UNSAFE_PATH}', file=sys.stderr)
+            differing = True
+            continue
+        if (old_kind is None and new_kind is None) or 'markdown' in (old_kind, new_kind):
             continue
         try:
-            before = side_text(name, classify(name, lambda: first_line(old[:256])) if old is not None else None, old)
-            after = side_text(name, classify(name, lambda: first_line(new[:256])) if new is not None else None, new)
+            before = side_text(name, old_kind, old)
+            after = side_text(name, new_kind, new)
         except (Unreadable, UnicodeDecodeError, SyntaxError, tokenize.TokenError):
             print(f'FAIL comments: {name}: {UNREADABLE_FILE}', file=sys.stderr)
             differing = True
@@ -1033,19 +1110,24 @@ def main(arguments):
         return 2
     try:
         targets, error = resolve_targets(arguments)
-    except (OSError, subprocess.CalledProcessError, UnicodeDecodeError) as failure:
-        print(f'FAIL comments: ファイルの一覧を読めない: {failure}', file=sys.stderr)
+    except (OSError, subprocess.CalledProcessError, UnicodeDecodeError):
+        print('FAIL comments: ファイルの一覧を読めない', file=sys.stderr)
         return 2
     if error:
         print(error, file=sys.stderr)
         return 2
     failures = []
     for path in sorted(set(targets)):
-        file = ROOT / path
-        if not file.is_file():
+        try:
+            kind, data = read_checkout(path)
+        except FileNotFoundError:
             continue
-        for line, _, text in sorted(check_file(path, file)):
-            failures.append(f'FAIL comments: {path}:{line}: {text}')
+        except (OSError, ValueError):
+            failures.append(f'FAIL comments: {path}:1: {UNSAFE_PATH}')
+            continue
+        if kind is not None:
+            for line, _, diagnostic in sorted(check_file(path, kind, data)):
+                failures.append(f'FAIL comments: {path}:{line}: {diagnostic}')
     if failures:
         print('\n'.join(failures), file=sys.stderr)
         return 1

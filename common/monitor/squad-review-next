@@ -1121,7 +1121,6 @@ else:
     reviewed_by = []
     if fixes:
         latest = fixes[-1]
-        # 再確認で絞る前の回は、最新の修正の依頼の `前の回:` が指すレビューの回。回として読めなければ絞らない。
         previous_commit = shared["reviewed_commit"](sequence[latest])
         reviewed_by = shared["reviewed_roles"](sequence[latest])
         reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
