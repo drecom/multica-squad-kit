@@ -2,7 +2,7 @@
 # ZIP のルートから bash tests/squad-review-next-decide-control-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # この部分は、制御記録でないもの・引用・回より前・決める記録より前のコメントを確認する。
 # squad-review-next decide の判定のうち、制御記録（書き済みとするか）を確認する。
-# 条件は docs/review-next-step.md の「制御記録の読み方」にある。認める回と最終レビューの認め方は squad-review-next-decide-recognize-test.sh。
+# 認める回と最終レビューの認め方は squad-review-next-decide-recognize-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset
@@ -41,15 +41,15 @@ control_case '決める実行の役でもリーダーでもないエージェン
 control_case '存在しない回を指す' orchestrator $'修正の依頼: 直してください\n前の回: round-99'
 echo 'PASS review-next-decide: 前の回: だけ・囲み（字下げ 4 個の終了風の行を含む）・結果・人間・ほかの役・存在しない回を指すコメントは、書き済みにしない'
 
-# 引用は読めない書き方で、この回を指す候補になる。書き済みにも次の依頼にもせず、何も書かずに理由つきで終了 3 になる。
+# 引用は数えない行なので、書き済みにしない。止めず、次の依頼を 1 回書く（数えない行を標準エラーに出す動きは decide を切り替えるフェーズで確認する）。
 for author in orchestrator qa; do
 	reset
 	ok_round
 	add next "$author" $'> 修正の依頼: 直してください\n> 前の回: round-1'
 	run round-1
-	expect_leader '制御記録を読めない（next: 1 行目: 引用）'
+	not_written
 done
-echo 'PASS review-next-decide: 引用の中の前の回: と種類の行は、読めない候補として何も書かずに終了 3 になる'
+echo 'PASS review-next-decide: 引用の中の前の回: と種類の行は、数えない行なので書き済みにせず、止めずに次の依頼を書く'
 
 # 回より前に書かれたコメントは、制御記録でない。
 reset
@@ -80,3 +80,29 @@ add post qa $'修正の依頼: 直してください\n前の回: round-1'
 run round-1
 written
 echo 'PASS review-next-decide: 決める記録より前の決める実行の役のコメントは書き済みにせず、あとのものは書き済みにする'
+
+# 書いた実行の欄（source_task_id）のないエージェントのコメントでも、欄のあるときと同じ結果になる。
+for kind in 書き済み 次の依頼; do
+	reset
+	ok_round
+	if [[ $kind == 書き済み ]]; then
+		add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
+		add post qa $'修正の依頼: 直してください\n前の回: round-1'
+	fi
+	run round-1
+	status_with=$status
+	out_with=$(<"$test_dir/out")
+	reset
+	ok_round
+	if [[ $kind == 書き済み ]]; then
+		add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
+		add post qa $'修正の依頼: 直してください\n前の回: round-1'
+	fi
+	jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+	jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null || fail '欄を消せていません'
+	run round-1
+	[[ $status == "$status_with" ]] || fail "終了コードが欄のあるときと違う（$kind）: $status と $status_with"
+	[[ $(<"$test_dir/out") == "$out_with" ]] || fail "出力が欄のあるときと違う（$kind）: $(<"$test_dir/out")"
+	if [[ $kind == 書き済み ]]; then written; else not_written; fi
+done
+echo 'PASS review-next-decide: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定になる'

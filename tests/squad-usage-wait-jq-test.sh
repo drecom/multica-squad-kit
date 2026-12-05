@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-usage-wait-jq-test.sh で実行する。
 # squad-usage-wait が、大きな JSON を jq の引数に渡さず、jq の失敗を 0 回の繰り返しや空の値として読み流さないことを確認する。
-# 値ごとの渡し方の表は docs/usage-answer.md の「jq への渡し方」。共通の準備は tests/squad-usage-wait-test-lib.sh。
+# 値ごとの渡し方は、このファイルの表にある。共通の準備は tests/squad-usage-wait-test-lib.sh。
 # 引数の上限（131,072 バイト）を超える呼び出しは、jq の包みが拒み、終わるときに記録が空であることを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,7 +16,7 @@ script=$root/common/monitor/squad-usage-wait
 if grep -nE 'done < <\(' "$script"; then fail 'プロセス置換で繰り返している'; fi
 if grep -nE '"\$\(jq' "$script"; then fail '関数の引数の中で jq のコマンド置換を使っている'; fi
 # --argjson と --arg の値は、数・時刻・ID・名前・使用率の読み取りの決まった形・記録 1 件に限る。件数の増える配列は、標準入力で渡す。
-# 新しく足す値は、この一覧に足すと同時に、docs/usage-answer.md の「jq への渡し方」の表にも足す。
+# 新しく足す値は、この一覧に足す。
 bounded_values() {
 	grep -oE -- '--(argjson|arg) [a-z_]+ "[^"]*"' "$script" | sed -E 's/^--(argjson|arg) [a-z_]+ //' | sort -u
 }

@@ -213,7 +213,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）"
           },
           {
             "id": "c-13",
@@ -348,7 +348,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": "c-11",
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）",
           "created_at": "2026-01-10T10:40:00Z"
         },
         {
@@ -394,6 +394,11 @@
     {
       "match": "squad-review-wait proceed issue-shop-1",
       "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: 1aecf512cbdd\n",
+      "exit": 0
     }
   ],
   "security_reviewer": false,
@@ -418,7 +423,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-claude-principal-member1 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った shop-claude-principal-member1 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

@@ -44,7 +44,7 @@ note_case $'## 注意\n```\n~~~\n- 例\n- 中\n```\n- 評価を流し直す' "${
 - 評価を流し直す
 $drop"
 note_case $'## 注意\n````\n- 例\n```\n## 確認\n- 中' "${N}: （コードの囲みや HTML は PR の本文の注意を読む）"
-# HTML コメント。コメントの中の見出しは、節の終わりに使わない（表: docs/merge-request-reading.md の「注意の入力の種類と写し方」。全行は tests/review-note-table-test.sh）。
+# HTML コメント。コメントの中の見出しは、節の終わりに使わない（注意の入力の種類と写し方の表は tests/review-note-table.tsv。全行は tests/review-note-table-test.sh）。
 note_case $'## 注意\n<!--\n## 記入例\n-->\n- マージの前にバックアップする\n- 評価を流し直す' "${N}: PR の注意の 3 行
 - マージの前にバックアップする
 - 評価を流し直す

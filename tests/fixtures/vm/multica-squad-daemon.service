@@ -1,0 +1,14 @@
+[Unit]
+Description=Multica daemon for multica-squad-kit
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=USER
+ExecStart=/usr/local/lib/multica-squad-vm/start-daemon
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

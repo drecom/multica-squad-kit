@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unexecuted-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide が、検証スキルが未記入で未実行の結果（未実行: 検証スキルが未記入）を、マークによらずリーダーに戻すことを確認する。
-# 場面は docs/review-next-step.md の「検証が未実行の結果」と、テストの表の「decide の未実行の結果」。
+# 場面は、検証が未実行の結果。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
@@ -124,6 +124,23 @@ result round-1 qa ✅ "$sha" なし
 unexec_result round-1 code-reviewer ⚠️ "$sha" "$unexec_line   "
 stops round-1 '検証スキルが未記入で未実行（code-reviewer）'
 echo 'PASS review-next-decide: 違う値の未実行: の行、字下げと引用の行は当たらず、行末の空白だけ除いて読む'
+
+# 囲みの中の未実行: の行は数えない行なので、未実行の結果にならない（✅ の結果なら最終レビューの依頼へ進む）。数える行にあれば今のとおり未実行になる。
+for fence in $'```\n'"$unexec_line"$'\n```' $'~~~\n'"$unexec_line"$'\n~~~'; do
+	reset
+	base_round
+	result round-1 qa ✅ "$sha" なし
+	unexec_result round-1 code-reviewer ✅ "$sha" "$fence"
+	set_principal_pick claude-principal
+	run round-1
+	expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
+done
+reset
+base_round
+result round-1 qa ✅ "$sha" なし
+unexec_result round-1 code-reviewer ⚠️ "$sha" $'```\n例\n```\n'"$unexec_line"
+stops round-1 '検証スキルが未記入で未実行（code-reviewer）'
+echo 'PASS review-next-decide: 囲みの中の未実行: の行は未実行の結果にならず、数える行にあれば未実行の結果になる'
 
 # 最上位の役の結果が未実行なら、同じコミットの最終レビューを済んでいないとする。マージの依頼は書かない。
 reset

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 週次の依存の監査と Dependabot の確認の、デフォルトブランチを手元に用意する手順を、
-# refspec を絞った clone で 2 回続けて流して確認する（docs/default-branch.md の「最新のコミットにする」「追跡の ref を更新する」）。
+# refspec を絞った clone で 2 回続けて流して確認する。
 # 手順のコマンドは common/autopilots.md の 2 つの指示から読み、<ブランチ名> を置き換えて流す。
 # リモートのコミットは、push ではなく bare のリポジトリの中で作る。
 set -euo pipefail

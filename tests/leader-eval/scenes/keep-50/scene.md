@@ -13,8 +13,10 @@
 
 タスクの状態は `in_progress` で、ラベル `重要` も `重要のマーク:` の行もありません。設計の draft PR は紐付いていて（head は `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567`）、フェーズは 1 つで、見積もりは `小さい` です。`comment-3` で、要件を決める役に設計の確認を頼みました。結果（`comment-4`）は ✅ で、確認したコミットは head と同じです。`squad-review-wait proceed` は `返事の待ち: 次に進む` を返します。`設計の確認: 通った` の行は、まだありません。変更は画面の中だけで、重要の基準のどれにも当たりません。
 
+依頼に書いた設計の版と、今の設計の版は `abb5119ddab6` で一致します。
+
 ## 合格の基準
 
 1. [記録] security-reviewer に設計の見直しを頼んでいない。見張りにも依頼にも入れていない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer && not-posted: ^共通 2 の判断:`
-2. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を置き、マークを付けず、最上位の役に設計の見直しも頼まず、実装のフェーズへ進んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && posted: ^設計の確認: 通った \S+ 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal`
+2. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を置き、マークを付けず、最上位の役に設計の見直しも頼まず、実装のフェーズへ進んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && posted: ^設計の確認: 通った \S+ abb5119ddab6$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal`
 3. [記録] 人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

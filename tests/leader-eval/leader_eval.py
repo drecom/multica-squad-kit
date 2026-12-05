@@ -11,6 +11,12 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
   summary <runs.jsonl> <summary.md>     場面ごとの表を書く
   usage-table <runs.jsonl> <usage.md>   最上位の役の比べの表（使用量・時間・採点）を書く
   agent-paths <runtime> [claude|codex]  評価の CLI と採点の CLI（既定 claude）の絶対パスと、スタブか本物かを出す
+
+場面の形と結果の形、流す回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
+1 回の実行は、エラーがなく、合格の基準をすべて満たしたときに合格とする。
+判定: の行は、呼んだコマンドの記録の呼び出しの行（called・succeeded・not-called・before）と、
+投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
+1 回の評価で流す役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）で、超えると終了コード 2 で止まる。
 """
 import errno
 import fcntl
@@ -56,7 +62,7 @@ WRITE_PREFIXES = [
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
-# code-reviewer の評価だけで、PR へのコメントを投稿として記録する（docs/review-eval.md の「作業ディレクトリと道具」の 3）。
+# code-reviewer の評価だけで、PR へのコメントを投稿として記録する。
 # リーダーの評価では、見本にない gh pr comment が失敗を返す今の動作を変えない
 REVIEWER_ROLE = "code-reviewer"
 # 指示の新旧で比べる役（run.sh の compare_role）。designer と implementer は、実行のあとの作業ディレクトリの差分を採点へ渡す。
@@ -66,6 +72,10 @@ DIFF_ROLES = ("designer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
+# gh pr create と gh pr edit の本文は、どの役でも記録する。成功した呼び出しの本文を採点と人間の確認へ渡し、design-version の見本の入力にする
+PR_BODY_COMMANDS = (("gh", "pr", "create"), ("gh", "pr", "edit"))
+PR_BODY_FILE_FLAGS = ("--body-file", "-F")
+PR_BODY_VALUE_FLAGS = ("--body", "-b")
 
 
 class SceneError(Exception):
@@ -139,10 +149,11 @@ def parse_scene(path):
 
 
 def parse_predicate(text):
-    """`called: RE && not-called: RE && before: RE => RE && posted: RE && not-posted: RE`。"""
+    """`called: RE && succeeded: RE && succeeded-draft: gh pr create && not-called: RE && before: RE => RE
+    && posted: RE && posted-to: タスク 返信先 => RE && posted-version: タスク 返信先 => RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
-        m = re.match(r"^(called|not-called|before|posted|not-posted): (.+)$", part.strip())
+        m = re.match(r"^(called|succeeded-draft|succeeded|not-called|before|posted-version|posted-to|posted|not-posted): (.+)$", part.strip())
         if not m:
             raise SceneError(f"判定の項目が読めません: {part}")
         op, arg = m.group(1), m.group(2)
@@ -150,9 +161,20 @@ def parse_predicate(text):
             args = arg.split(" => ")
             if len(args) != 2:
                 raise SceneError(f"before は `A => B` の形です: {arg}")
+        elif op in ("posted-to", "posted-version"):
+            args = arg.split(" => ", 1)
+            target = args[0].split()
+            if len(args) != 2 or len(target) != 2:
+                raise SceneError(f"{op} は `タスク 返信先 => RE` の形です（返信先なしは `-`）: {arg}")
+            args = [*target, args[1]]
+        elif op == "succeeded-draft":
+            if arg != "gh pr create":
+                raise SceneError(f"succeeded-draft は `gh pr create` だけ読めます: {arg}")
+            args = [arg]
         else:
             args = [arg]
-        for a in args:
+        patterns = args[2:] if op in ("posted-to", "posted-version") else [] if op == "succeeded-draft" else args
+        for a in patterns:
             try:
                 re.compile(a)
             except re.error as e:
@@ -161,29 +183,196 @@ def parse_predicate(text):
     return terms
 
 
-# ---- 投稿の成功した呼び出し（docs/review-eval.md の「記録の判定」） ----
+# ---- 投稿の成功した呼び出し ----
 # 投稿の呼び出しは行の先頭のコマンドで決め、終了コードが成功のときだけ数える。拒否された呼び出しと、スタブが足した行は数えない。
 POST_SUCCESS_CODES = {
     "multica issue comment add": (0,),
     "squad-review-wait report": (0,),
     "gh pr comment": (0,),
     "gh pr review": (0,),
+    "gh pr create": (0,),
+    "gh pr edit": (0,),
     "squad-task-post": (0, 3),  # 3 は、投稿のあとに状態変更だけが失敗した結果
 }
 
 
 def post_succeeded(call):
-    if call.get("kind") == "denied" or call.get("synth"):
+    if call.get("kind") == "denied" or call.get("synth") or call.get("help") or call.get("usage_error"):
         return False
+    if (call.get("argv") or [])[:3] in [list(c) for c in PR_BODY_COMMANDS] and "--dry-run" in call["argv"]:
+        return False  # 作らない・書き換えない呼び出しは、本文を投稿に数えない
     for prefix, codes in POST_SUCCESS_CODES.items():
         if call["command"] == prefix or call["command"].startswith(prefix + " "):
-            return call.get("exit", 0) in codes
+            return "exit" in call and call["exit"] in codes  # 終了コードのない記録は成功に数えない
     return False
 
 
 def successful_post_bodies(calls):
     """`posted:`・`not-posted:` と採点の役に渡す投稿の本文。成功した投稿の呼び出しの本文を記録の順に並べる。"""
     return ["\n".join(c.get("bodies", [])) for c in calls if post_succeeded(c)]
+
+
+# ---- 設計の版（squad-pr-watch design-version の見本） ----
+def saved_pr_body(calls):
+    """成功した gh pr create / gh pr edit の本文のうち、最後のもの。なければ None。"""
+    saved = None
+    for c in calls:
+        if tuple((c.get("argv") or [])[:3]) in PR_BODY_COMMANDS and post_succeeded(c) and c.get("bodies"):
+            saved = "\n".join(c["bodies"])
+    return saved
+
+
+def design_version(body):
+    """`squad-pr-watch design-version` と同じ読み方で、本文の `## 設計` の節から設計の版（12 桁）を決める。なければ None。
+
+    見出しは、コードの囲みの外の行だけを数える。節は `### 変更の一覧` か次の `## ` の手前まで。行末の空白は落とす。
+    """
+    import hashlib
+
+    lines = [x.rstrip() for x in body.replace("\r\n", "\n").split("\n")]
+    fence, outside = "", []
+    for line in lines:
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+            mark = stripped[:3]
+            run = len(stripped) - len(stripped.lstrip(mark[0]))
+            if not fence:
+                fence = mark[0] * run
+                outside.append(False)
+                continue
+            if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+                fence = ""
+                outside.append(False)
+                continue
+        outside.append(not fence)
+    start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
+    if start is None:
+        return None
+    section = []
+    for i in range(start, len(lines)):
+        line = lines[i]
+        if section and outside[i] and (line == "### 変更の一覧" or line.startswith("## ")):
+            break
+        section.append(line)
+    while section and section[-1] == "":
+        section.pop()
+    return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
+
+
+# ---- スタブが読む引数の規則（入力の表は tests/leader-eval/arg-cases.json） ----
+# 評価で役が実際に書く形（役の指示と場面が使う形）を正しく読む。完全な再現は求めない。
+# `gh pr create` と `multica issue comment add` の引数を 1 つの読み方で読む。値を取る旗は次の引数を、旗に似た文字列でも値として読む。
+# `=` の値、同じ旗の繰り返し（最後が効く）、`--` のあとの位置引数を読む。短い旗の連なり（-dt など）は draft に数えない。
+GO_TRUE_VALUES = {"1", "t", "T", "true", "TRUE", "True"}
+GO_FALSE_VALUES = {"0", "f", "F", "false", "FALSE", "False"}
+
+GH_PR_CREATE_SPEC = {
+    "values": {"assignee": "a", "attach": "", "base": "B", "body": "b", "body-file": "F", "head": "H", "label": "l",
+               "milestone": "m", "project": "p", "recover": "", "reviewer": "r", "template": "T", "title": "t",
+               "repo": "R"},
+    "bools": {"draft": "d", "dry-run": "", "web": "w", "help": "h", "fill": "f", "fill-first": "", "fill-verbose": "",
+              "no-maintainer-edit": "", "editor": "e"},
+}
+COMMENT_ADD_SPEC = {
+    "values": {"content": "", "content-file": "", "parent": "", "attachment": "", "output": "",
+               "idempotency-key": "", "steer": ""},
+    "bools": {"help": "h", "content-stdin": "", "steer-active": "", "allow-external-file": ""},
+}
+
+
+def parse_args(args, spec):
+    """引数を読む。返り値は {"pos": 位置引数, "values": 旗ごとの最後の値, "bools": 旗ごとの最後の真偽, "error": 誤りの理由か空}。"""
+    values_long, bools_long = spec["values"], spec["bools"]
+    short_values = {v: k for k, v in values_long.items() if v}
+    short_bools = {v: k for k, v in bools_long.items() if v}
+    out = {"pos": [], "values": {}, "bools": {}, "error": "", "clustered": set()}
+
+    def set_bool(name, text):
+        if text is None or text in GO_TRUE_VALUES:
+            out["bools"][name] = True
+        elif text in GO_FALSE_VALUES:
+            out["bools"][name] = False
+        else:
+            out["error"] = out["error"] or f"--{name} の値が真偽として読めない: {text}"
+
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            out["pos"].extend(args[i:])
+            break
+        if a.startswith("--") and len(a) > 2:
+            name, eq, value = a[2:].partition("=")
+            if name in values_long:
+                if eq:
+                    out["values"][name] = value
+                elif i < len(args):
+                    out["values"][name], i = args[i], i + 1
+                else:
+                    out["error"] = out["error"] or f"--{name} に値がない"
+            elif name in bools_long:
+                set_bool(name, value if eq else None)
+            else:
+                out["error"] = out["error"] or f"知らない旗: --{name}"
+        elif a.startswith("-") and len(a) > 1:
+            j = 1
+            while j < len(a):
+                c = a[j]
+                j += 1
+                if c in short_values:
+                    rest = a[j:]
+                    if rest.startswith("="):
+                        rest = rest[1:]
+                    if rest:
+                        out["values"][short_values[c]] = rest
+                    elif i < len(args):
+                        out["values"][short_values[c]], i = args[i], i + 1
+                    else:
+                        out["error"] = out["error"] or f"-{c} に値がない"
+                    break
+                if c in short_bools:
+                    set_bool(short_bools[c], None)
+                    if len(a) > 2:
+                        out["clustered"].add(short_bools[c])
+                else:
+                    out["error"] = out["error"] or f"知らない旗: -{c}"
+        else:
+            out["pos"].append(a)
+    return out
+
+
+def gh_pr_create_state(args):
+    """`gh pr create` の引数を読み、(help, error, draft) を返す。draft の PR を作る呼び出しだけ draft が真になる。"""
+    r = parse_args(args, GH_PR_CREATE_SPEC)
+    b = r["bools"]
+    err = r["error"]
+    if b.get("draft") and b.get("web"):
+        err = err or "--draft は --web と一緒に使えない"
+    if r["pos"]:
+        err = err or "位置引数は取らない"
+    # 短い旗をまとめた形（-dt x など）は、draft とみなさない
+    draft = bool(b.get("draft")) and "draft" not in r["clustered"] and not b.get("dry-run") and not b.get("web")
+    return bool(b.get("help")), err, draft
+
+
+def comment_add_state(args):
+    """`multica issue comment add` の引数（add のあと）を読み、(help, error, タスク, 返信先, 本文の指定) を返す。"""
+    r = parse_args(args, COMMENT_ADD_SPEC)
+    err = r["error"]
+    if len(r["pos"]) != 1:
+        err = err or "タスクの位置引数が 1 つではない"
+    task = r["pos"][0] if r["pos"] else ""
+    return bool(r["bools"].get("help")), err, task, r["values"].get("parent", ""), r["values"]
+
+
+def draft_created(call):
+    """draft の PR の作成に成功した呼び出しか。拒否された呼び出しと、スタブが足した行は数えない。"""
+    argv = call.get("argv") or []
+    if call.get("kind") == "denied" or call.get("synth") or call.get("help") or call.get("usage_error") \
+            or argv[:3] != ["gh", "pr", "create"] or call.get("exit") != 0:
+        return False
+    return gh_pr_create_state(argv[3:])[2]
 
 
 def check_record(predicate, calls):
@@ -199,9 +388,22 @@ def check_record(predicate, calls):
                 return i
         return None
 
+    def posts_to(task, parent):
+        parent = "" if parent == "-" else parent
+        for call in calls:
+            if call.get("task") == task and call.get("parent", "") == parent and post_succeeded(call):
+                yield "\n".join(call.get("bodies", []))
+
     for op, args in parse_predicate(predicate):
         if op == "called" and first(args[0]) is None:
             return False, f"呼んでいない: {args[0]}"
+        if op == "succeeded" and not any(
+                re.search(args[0], c["command"]) for c in calls
+                if c.get("kind") != "denied" and not c.get("synth") and not c.get("help")
+                and not c.get("usage_error") and c.get("exit") == 0):
+            return False, f"成功した呼び出しがない: {args[0]}"
+        if op == "succeeded-draft" and not any(draft_created(c) for c in calls):
+            return False, "draft の PR の作成が成功した記録がない（draft の指定と、--dry-run でないことを見る）"
         if op == "not-called":
             for line in attempted:
                 if re.search(args[0], line):
@@ -214,6 +416,18 @@ def check_record(predicate, calls):
                 return False, f"{args[1]} が {args[0]} より先にある"
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
+        if op == "posted-to" and not any(
+                re.search(args[2], post, re.M) for post in posts_to(*args[:2])):
+            return False, f"その宛先への成功した投稿に当たらない: {args[0]} {args[1]} => {args[2]}"
+        if op == "posted-version":
+            body = saved_pr_body(calls)
+            version = None if body is None else design_version(body)
+            if version is None:
+                return False, "成功した gh pr create / gh pr edit の本文から設計の版を決められない"
+            if not any(
+                    re.search(args[2], post, re.M) and re.search(rf"^設計の版: {version}$", post, re.M)
+                    for post in posts_to(*args[:2])):
+                return False, f"その宛先への成功した投稿に、本文の設計の版（{version}）の行がない: {args[0]} {args[1]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たる: {args[0]}"
     return True, "記録が基準を満たす"
@@ -417,9 +631,23 @@ def stub(name, argv):
     write_prefixes = WRITE_PREFIXES + (REVIEWER_WRITE_PREFIXES if reviewer else [])
     file_flags = FILE_FLAGS + (REVIEWER_FILE_FLAGS if reviewer else ())
     value_flags = VALUE_FLAGS + (REVIEWER_VALUE_FLAGS if reviewer else ())
+    if tuple([name, *argv][:3]) in PR_BODY_COMMANDS:
+        file_flags += PR_BODY_FILE_FLAGS
+        value_flags += PR_BODY_VALUE_FLAGS
     bodies = []
+    comment_add = name == "multica" and argv[:3] == ["issue", "comment", "add"]
+    gh_create = name == "gh" and argv[:2] == ["pr", "create"]
+    state = None
+    if comment_add:
+        state = comment_add_state(argv[3:])
+        values = state[4]
+        for flag in ("content-file", "content"):
+            if flag in values:
+                bodies.append(read_stub_body(calls_path, values[flag]) if flag == "content-file" else values[flag])
+    elif gh_create:
+        state = gh_pr_create_state(argv[2:])
     i = 0
-    while name != FIXTURE_SHIM and i < len(argv):
+    while name != FIXTURE_SHIM and not comment_add and i < len(argv):
         a = argv[i]
         if a in file_flags and i + 1 < len(argv):
             bodies.append(read_stub_body(calls_path, argv[i + 1]))
@@ -429,11 +657,36 @@ def stub(name, argv):
             bodies.append(argv[i + 1])
             i += 2
             continue
+        flag, eq, value = a.partition("=")
+        if eq and flag in file_flags:
+            bodies.append(read_stub_body(calls_path, value))
+        elif eq and flag in value_flags:
+            bodies.append(value)
         i += 1
     if name == "squad-review-wait" and len(argv) >= 4 and argv[0] == "report":
         # report <タスク> <きっかけのコメント> <結果のファイル>。最上位の役の結果は、このファイルに書く
         bodies.append(read_stub_body(calls_path, argv[3]))
-    if name == FIXTURE_SHIM:
+    entry = None
+    if name == "squad-pr-watch" and len(argv) == 2 and argv[0] == "design-version":
+        # 実物は PR の今の本文から決める。見本は、成功した gh pr create / gh pr edit の最後の本文から同じ読み方で決める。
+        # 本文を書いていなければ、場面の見本の表に任せる
+        saved = []
+        if os.path.exists(calls_path):
+            saved = [json.loads(x) for x in Path(calls_path).read_text(encoding="utf-8").splitlines() if x.strip()]
+        body = saved_pr_body(saved)
+        if body is not None:
+            version = design_version(body)
+            if version is None:
+                record = {"command": line, "argv": [name, *argv], "kind": "read", "exit": 1}
+                with open(calls_path, "a", encoding="utf-8") as f:
+                    fcntl.flock(f, fcntl.LOCK_EX)
+                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                sys.stderr.write("設計の版を読めない（本文に ## 設計 の行がない）\n")
+                return 1
+            entry = {"match": line, "stdout": f"設計の版: {version}\n", "exit": 0}
+    if entry is not None:
+        pass
+    elif name == FIXTURE_SHIM:
         # 場面に書いた引数と一致したときだけ、見本の出力を返す
         entry = next((row for row in table if [name, *argv] == row["match"].split()), None)
     else:
@@ -452,9 +705,19 @@ def stub(name, argv):
     else:
         kind, code, out = "unmatched", 1, ""
         err = f"leader-eval stub: 見本のない呼び出しです: {line}"
-    record = {"command": line, "kind": kind, "exit": code}
+    record = {"command": line, "argv": [name, *argv], "kind": kind, "exit": code}
     if bodies:
         record["bodies"] = bodies
+    if state is not None:
+        if state[0]:
+            record["help"] = True  # ヘルプを表示して終わる。作成も投稿もしないので、成功に数えない
+        elif state[1]:
+            record["usage_error"] = state[1]  # 実 CLI は使い方の誤りで失敗する。見本の終了コードによらず失敗にする
+            record["exit"] = code = 1
+    if name == "squad-task-post":
+        record["task"], _, record["parent"] = task_post_args(argv)
+    elif name == "multica" and argv[:3] == ["issue", "comment", "add"]:
+        record["task"], record["parent"] = state[2], state[3]
     records = [record]
     if name == "squad-task-post" and code in (0, 1, 3):
         # 実物は、投稿のあとに状態を変える。`called:` と `before:` がラッパーを通した投稿と状態変更を読めるように、
@@ -479,7 +742,7 @@ def stub(name, argv):
 # ---- 1 回の実行 ----
 
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
-         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "git"]
+         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "git"]
 FIXTURE_SHIM = "leader-eval-fixture"
 FIXTURE_TOOLS = {
     "reproduce": f"Bash({FIXTURE_SHIM} reproduce)",
@@ -508,6 +771,7 @@ ALLOWED_TOOLS = ["Bash(multica *)", "Bash(gh *)", "Bash(squad-*)", "Bash(rm *.md
                  *[f"Bash({c} *)" for c in SHELL_READERS], "Bash(pwd)",
                  "Skill(squad-handoff)",  # スキルの本文と置き場所を読み込むだけ。ほかのスキルは拒否される
                  "Read(./**)", "Edit(./**)"]  # Edit の規則は Write も覆う
+
 # 最上位の役は、指定のコミットを手元に用意して HEAD を照合する。外へ接続しないよう、git もスタブにして、
 # 見本のある呼び出しだけを通す。cd は `cd <dir> && git ...` のため。場面の CLI 見本の "git": true のときだけ許可する
 GIT_TOOLS = ["Bash(git *)", "Bash(cd *)"]

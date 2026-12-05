@@ -19,6 +19,33 @@ import sys
 import tempfile
 
 
+TRACES_HELP = """\
+跡の形:
+  跡は、スナップショットの記録だけで数えられる次の 3 つの形のどれかにする。
+
+  コメント    本文が正規表現に合うコメント。書き手の種類で絞れる（kind: comment）。
+              例: 引き継ぎの定型の行、止まった理由の決まった文
+  状態の変化  変化の前と後の状態が合う変化（kind: transition）。例: blocked への変化
+  実行        役と状態が合う実行（kind: run）。役は metrics.py の ROLES と同じ名前の
+              規則で分ける。例: 修正の役の実行
+
+  スナップショットはコメントの本文を残さないので、コメントの跡は collect で数える。
+  collect に跡の定義を渡すと、コメントごとに合った跡の ID の一覧だけを
+  trace_matches として残し、本文は残さない。
+
+跡の定義（collect --traces <ファイル>）:
+  schema_version が 1 で、procedures の配列を持つ JSON を読む。各項目の id が
+  跡の ID で、重複しない空でない文字列にする。trace が kind: comment の
+  オブジェクトなら、pattern の正規表現で本文を検索し、author_type があれば
+  書き手の種類も合うコメントだけに ID を残す。ID は 1 件で何度合っても 1 回だけ
+  とし、ID の順に並べる。合わないコメントの trace_matches は空の配列にする。
+  trace が null か、kind が transition・run の項目は、コメントの照合から外す。
+  定義そのものと、コメントの本文と合った文字列は、スナップショットへ写さない。
+  使った定義の SHA-256 を trace_definitions_sha256 に残す。traces は、渡された
+  定義の SHA-256 が違えば止まる。見本は tests/fixtures/metrics/traces.json にある。
+"""
+
+
 TOKEN_FIELDS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
 METRIC_FIELDS = ("human_comments", "human_calls", "run_seconds", "run_count",
                  "fixer_runs", "in_review_transitions")
@@ -1586,12 +1613,13 @@ def anonymize(snapshot, project_key, member_key):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=TRACES_HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers(dest="command", required=True)
     collector = subparsers.add_parser("collect", help="Multica の記録をスナップショットに残す")
     collector.add_argument("--project", required=True)
     collector.add_argument("--output", type=Path, required=True)
-    collector.add_argument("--traces", type=Path, help="コメントの跡の定義 JSON")
+    collector.add_argument("--traces", type=Path, help="コメントの跡の定義 JSON（形は metrics.py --help の「跡の形」）")
     collector.add_argument("--marks", action="store_true",
                            help="時間の内訳に使うマークと欄を足して残す（本文・error の文・ブランチの名前は残さない）")
     counter = subparsers.add_parser("count", help="保存したスナップショットから数える")

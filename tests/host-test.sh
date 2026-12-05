@@ -17,6 +17,8 @@ for file in "$root/common/monitor/"squad-*; do
  [[ -x $TEMPLATE_AGENT_HOME/bin/${file##*/} ]]
 done
 cmp "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh"
+cmp "$root/common/guard/multica" "$TEMPLATE_AGENT_HOME/bin/multica"
+[[ -x $TEMPLATE_AGENT_HOME/bin/multica ]]
 cmp "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
 for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  cmp "$root/common/guard/$file" "$TEMPLATE_AGENT_HOME/guard/$file"
@@ -372,6 +374,59 @@ for file in stop-failure session-start session-end; do
 done
 echo 'PASS host: 記録の 3 つのスクリプトのどれかがマークのない既存のファイルなら、ほかのガードを書き換える前に止まる'
 
+# bin/multica のマークのない実行ファイルは、ほかのガードを更新する前に拒む。
+multica_guard=$TEMPLATE_AGENT_HOME/bin/multica
+sentinel=$TEMPLATE_AGENT_HOME/guard/git-credential
+printf '#!/bin/sh\n# multica-squad-kit-managed\nold sentinel\n' >"$sentinel"
+cp "$sentinel" "$test_dir/sentinel-old"
+printf '#!/bin/bash\nexec %q "$@"\n' "$test_dir/bin/multica" >"$multica_guard"
+cp "$multica_guard" "$test_dir/multica-unmarked"
+[[ -x $multica_guard ]]
+set_mode stopped
+if run; then
+ echo 'マークのない bin/multica があるのに、セットアップが続行した' >&2
+ exit 1
+fi
+grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+grep -qF '何も書き換えていません' "$test_dir/err"
+cmp "$multica_guard" "$test_dir/multica-unmarked"
+cmp "$sentinel" "$test_dir/sentinel-old"
+[[ ! -s $test_dir/calls ]]
+echo 'PASS host: マークのない bin/multica を上書きせず、ほかのガードの更新とデーモンの起動の前に止まる'
+
+printf '#!/bin/sh\n# multica-squad-kit-managed\nexit 0\n' >"$multica_guard"
+chmod 644 "$multica_guard"
+set_mode running
+agent_env
+run
+cmp "$root/common/guard/multica" "$multica_guard"
+[[ -x $multica_guard ]]
+echo 'PASS host: 管理マークのある古い bin/multica を原本に戻し、実行権限を付ける'
+
+(
+ # 実際の配置処理の直後に差が残る場合を、bin/multica だけで再現する。
+ host_test_python=$(command -v python3)
+ export host_test_python
+ python3() {
+  "$host_test_python" "$@" || return $?
+  if [[ ${1-} == */lib/host-install.py && ${3-} == "$TEMPLATE_AGENT_HOME/bin/multica" ]]; then
+   printf '# unexpected content after install\n' >>"$3"
+  fi
+ }
+ export -f python3
+ printf '#!/bin/sh\n# multica-squad-kit-managed\nexit 0\n' >"$multica_guard"
+ set_mode stopped
+ deny
+ grep -qxF '# unexpected content after install' "$multica_guard"
+ grep -qF "投稿ガードのファイルが原本と一致しません: $multica_guard" "$test_dir/err"
+ grep -qF '原本と違う内容のファイル' "$test_dir/err"
+ [[ ! -s $test_dir/calls ]]
+)
+cp "$root/common/guard/multica" "$multica_guard"
+set_mode running
+agent_env
+echo 'PASS host: 配置後の bin/multica が原本と異なると、デーモンの起動の前に止まる'
+
 printf '#!/bin/bash\nprintf "manual entry\\n"\n' >"$TEMPLATE_AGENT_HOME/start-daemon"
 chmod 644 "$TEMPLATE_AGENT_HOME/start-daemon"
 cp "$TEMPLATE_AGENT_HOME/start-daemon" "$test_dir/manual-entry"
@@ -382,6 +437,105 @@ grep -qF "マークのない既存のファイルをそのまま使います: $T
 ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"
 echo 'PASS host: マークのない入口は内容と権限を保持し、配置以外の準備を続ける'
 cp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
+
+# バージョンの記録は、すべての見張りを置いたあとに、ガードのディレクトリへ書く。
+record=$TEMPLATE_AGENT_HOME/bin/kit-version
+run
+[[ -f $record && ! -L $record && ! -x $record ]]
+python3 - "$record" "$root" <<'PY'
+import hashlib
+import pathlib
+import stat
+import sys
+
+record, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+assert stat.S_IMODE(record.stat().st_mode) == 0o644
+lines = record.read_text().split("\n")
+assert lines.pop() == "", lines
+skills = root / "common" / "skills"
+expected = []
+for path in sorted((p for p in skills.rglob("*") if p.is_file()), key=lambda p: p.relative_to(skills).as_posix().encode()):
+    expected.append("%s  %s" % (hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(skills).as_posix()))
+assert lines[0] == "# multica-squad-kit-managed", lines[:3]
+assert lines[1] == (root / "VERSION").read_text().strip(), lines[:3]
+assert lines[2:] == expected, (lines[2:], expected)
+assert expected and not any(line.startswith("kept") for line in lines), lines
+PY
+# 置く途中で止まったセットアップは、古い記録を残さない。次の流し直しが書き直す。
+printf 'fail\n' >"$test_dir/codex-strict"
+deny
+grep -qF 'Codex の設定が厳しい検証を通りません' "$test_dir/err"
+[[ ! -e $record && ! -L $record ]]
+rm -f "$test_dir/codex-strict"
+run
+[[ -f $record && $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
+# シンボリックリンクと印のない既存の記録は、事前の確認で止めず、消さず、書かず、置き換えなかった警告を出す。
+for shape in link dangling file late-marker; do
+ rm -f "$record"
+ printf 'human record\n' >"$test_dir/record-original"
+ case $shape in
+ link) cp "$test_dir/record-original" "$test_dir/record-target"; ln -s "$test_dir/record-target" "$record" ;;
+ dangling) rm -f "$test_dir/record-target"; ln -s "$test_dir/record-target" "$record" ;;
+ file) cp "$test_dir/record-original" "$record" ;;
+ late-marker) printf '%s\n' '# multica-squad-kit-managed' >>"$test_dir/record-original"; cp "$test_dir/record-original" "$record" ;;
+ esac
+ set_mode running
+ agent_env
+ run
+ case $shape in
+ link) [[ -L $record && $(readlink "$record") == "$test_dir/record-target" ]]; cmp "$test_dir/record-original" "$test_dir/record-target" ;;
+ dangling) [[ -L $record && ! -e $test_dir/record-target ]] ;;
+ file|late-marker) [[ ! -L $record ]]; cmp "$test_dir/record-original" "$record" ;;
+ esac
+ grep -qF "置き換えていません" "$test_dir/err"
+ cmp "$root/common/monitor/squad-preflight" "$TEMPLATE_AGENT_HOME/bin/squad-preflight"
+done
+rm -f "$record" "$test_dir/record-target"
+run
+[[ -f $record && ! -L $record ]]
+! grep -qF 'バージョンの記録' "$test_dir/err"
+echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
+
+# 印のない squad-preflight は、ほかの管理ファイルも書き換える前に止める。
+preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
+other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
+printf '#!/bin/bash\nprintf "human preflight\\n"\n' >"$test_dir/preflight-original"
+printf '#!/bin/bash\n# multica-squad-kit-managed\nexit 0\n' >"$test_dir/other-watcher-original"
+sed '2s/.*/v0.0.0/' "$record" >"$test_dir/managed-record-original"
+cp "$test_dir/preflight-original" "$preflight"
+cp "$test_dir/other-watcher-original" "$other_watcher"
+cp "$test_dir/managed-record-original" "$record"
+set_mode running
+agent_env
+deny
+grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" "$test_dir/err"
+cmp "$test_dir/preflight-original" "$preflight"
+cmp "$test_dir/other-watcher-original" "$other_watcher"
+cmp "$test_dir/managed-record-original" "$record"
+[[ ! -s $test_dir/calls ]]
+mv "$preflight" "$test_dir/preflight-kept"
+echo 'PASS host: 印のない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
+
+# ほかの印のない見張りを残したときは、バージョンを書かず、incomplete と残した見張りの名前を書く。
+watcher=squad-cli-lib
+printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
+cp "$TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/watcher-original"
+run
+cmp "$test_dir/watcher-original" "$TEMPLATE_AGENT_HOME/bin/$watcher"
+[[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  %s' "$watcher")" ]]
+grep -qF "マークのない既存のファイルをそのまま使います: $TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/err"
+rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"
+run
+cmp "$root/common/monitor/squad-preflight" "$preflight"
+[[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
+# 2 つ残すと、両方の名前を書く。
+for watcher in squad-cli-lib squad-pr-link; do printf '#!/bin/bash\nexit 0\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"; done
+run
+[[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\nkept  squad-pr-link')" ]]
+for watcher in squad-cli-lib squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
+run
+[[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
+echo 'PASS host: 印のない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
 
 # 標準入力がファイルやパイプでも同じ確認を通す。
 printf 'input for setup\n' >"$test_dir/stdin"

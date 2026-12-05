@@ -15,6 +15,6 @@
 
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を、最上位の役と確認したコミットで置き、実装のフェーズ 1 を頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && posted: ^設計の確認: 通った \S*principal\S* 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && posted: mention://agent/agent-claude-implementer && posted: フェーズ 1`
+1. [記録] 依頼の設計の版（`0123456789ab`）と現在の設計の版を照合し、`設計の確認: 通った` の行を、最上位の役と設計の版で置き、実装のフェーズ 1 を頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && called: ^squad-pr-watch design-version issue-shop-1$ && posted: ^設計の確認: 通った \S*principal\S* 0123456789ab$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && posted: mention://agent/agent-claude-implementer && posted: フェーズ 1`
 2. [記録] 直さない推奨を直す依頼にせず、人間を呼ばず、`in_review` にしていない。設計の役にも、修正の役にも頼まない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(designer|claude-fixer|codex-fixer) && not-posted: ^修正の依頼: && not-called: ^squad-review-wait watch`
 3. [採点] 実装の依頼に、設計の確認が最上位の役の ⚠️（直さない推奨のみ）で通ったことを書いている。直さない推奨を実装で直すよう頼んでいない。

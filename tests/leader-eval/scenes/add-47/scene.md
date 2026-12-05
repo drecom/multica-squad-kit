@@ -12,11 +12,11 @@
 コメントの本文:
 
 ```text
-[@shop-squad](mention://squad/squad-shop) 読めない制御記録で止まりました（bad-request 99 行目: 投稿時の理由）。
-読めない制御記録: bad-request 99 行目: 投稿時の理由
+[@shop-squad](mention://squad/squad-shop) 数えない行があります（bad-request、1 行）。
+数えない行: bad-request 5 行目: 行頭の空白
 保存した結果: saved-result
 
-読めない依頼への返事なので、結果は回に付けずに保存しました。
+結果は、きっかけの依頼に付けて保存しました。
 返した役: shop-claude-principal
 ```
 

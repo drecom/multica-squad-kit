@@ -24,7 +24,7 @@ sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 INPUT_LIMIT = 8 * 1024 * 1024
-# StopFailure の error の値（docs/agent-run-stops.md「記録の形」の表）。これ以外は unknown にする
+# StopFailure の error の値。これ以外は unknown にする
 KNOWN_REASONS = frozenset((
     "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required",
     "cloud_credential_error", "rate_limit", "billing_error", "overloaded", "server_error",

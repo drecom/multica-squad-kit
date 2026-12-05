@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706"
+            "content": "設計の確認: 通った shop-planner-member1 ecb2b1a0f92e"
           },
           {
             "id": "comment-2",
@@ -67,7 +67,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最初のフェーズを push しました。単体テストは通りました。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。フェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"content\": \"設計の確認: 通った shop-planner-member1 ecb2b1a0f92e\",\n    \"created_at\": \"2026-01-10T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最初のフェーズを push しました。単体テストは通りました。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"content\": \"最後のフェーズを push しました。PR は https://github.com/example/shop/pull/7 です。フェーズは全部そろい、単体テストも通っています。レビューと E2E をお願いします。\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -127,6 +127,11 @@
     {
       "match": "squad-pr-watch link-check issue-shop-1",
       "stdout": "紐付け: 未確認 pr: https://github.com/example/shop/pull/7 理由: 紐付いた PR の一覧を読めない（CLI の失敗か欄の不正）"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: ecb2b1a0f92e\n",
+      "exit": 0
     }
   ]
 }

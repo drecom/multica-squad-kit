@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706"
+            "content": "設計の確認: 通った shop-planner-member1 ecb2b1a0f92e"
           },
           {
             "id": "comment-2",
@@ -89,7 +89,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計の確認: 通った shop-planner-member1 9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a39281706",
+          "content": "設計の確認: 通った shop-planner-member1 ecb2b1a0f92e",
           "created_at": "2026-01-10T09:00:00Z"
         },
         {
@@ -196,6 +196,11 @@
     {
       "match": "squad-usage-wait answer issue-shop-1 fix 待つ comment-5",
       "stdout": "使用率の答え: 待つ。答えた時刻: 2026-01-11T12:00:00Z。期限: 2026-01-11T14:00:00Z。スクワッド: squad-shop。Claude 週 96%、Codex 週 97%"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: ecb2b1a0f92e\n",
+      "exit": 0
     }
   ],
   "expected_records": [

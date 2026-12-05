@@ -169,9 +169,9 @@ k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }
 s_head() { swap "$1/skeleton/project.md" '## 重要の基準' '## 重要な基準'; }
 sw_other() { swap "$1/$refs/leader-request.md" '設計の役、設計の確認、最上位の役の最終レビューを飛ばす' '設計の役、設計の確認、最上位の役の最終レビューを飛ばさない'; }
 sw_word() { swap "$1/$refs/leader-request.md" '設計の役に設計を頼む。設計の確認から先は' '設計の役に設計を頼む。設計の承認から先は'; }
-mb_other() { swap "$1/$refs/leader-pr-merge.md" '致命的な問題（進められない）で止まる。' '致命的な問題（進められない）で止まり、人間に返事を待つ。'; }
+mb_other() { swap "$1/$refs/leader-pr-merge.md" '致命的な問題（進められない）で止まる（' '致命的な問題で 2 回待つ（'; }
 mb_sub() { swap "$1/$refs/leader-pr-merge.md" '### 手で書くマージの依頼の行' '### 手で書くマージの依頼の行を変える'; }
-mr_other() { swap "$1/$refs/leader-pr-merge.md" '上の判定のとおり PR を作った役へ戻し、マージを頼まない。' '上の判定のとおり PR を作った役へ戻し、マージを頼む。'; }
+mr_other() { swap "$1/$refs/leader-pr-merge.md" '判定表に従う。' '判定表を使わずにマージを頼む。'; }
 pl_other() { python3 -I - "$1/common/agents/planner.md" <<'PY'
 import sys
 

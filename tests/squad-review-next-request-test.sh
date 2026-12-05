@@ -330,4 +330,13 @@ expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件�
 [[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail '併頼に読む範囲の行がある'
 echo 'PASS review-next: 読む範囲の行は、E2E を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く'
 
+# ---- 数えない行は、依頼の回の数にも列挙にも使わず、標準エラーへ <ID> <行> 行目: <理由> で出す。標準出力と終了コードは変えない。
+reset
+add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+run
+expect_request code-reviewer "$reason"
+grep -qx '数えない行: fenced 3 行目: .*' "$test_dir/err" || fail "数えない行を標準エラーに出していない: $(<"$test_dir/err")"
+[[ $(<"$test_dir/out") != *数えない行* ]] || fail "数えない行を標準出力に出している: $(<"$test_dir/out")"
+echo 'PASS review-next: 数えない行を標準エラーへ出し、標準出力と依頼は変えない'
+
 assert_no_rejected_calls

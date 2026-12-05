@@ -32,19 +32,28 @@ host_install() {
 	fi
 }
 
-# 役のフックが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
+host_guard_file_error() {
+	local dst=$1 reason=$2 before=${3-} label=ガード feature=役のフック
+	if [[ $dst == "$agent_home/bin/multica" ]]; then
+		label=投稿ガード
+		feature=投稿ガード
+	fi
+	die "${label}のファイルが原本と一致しません: ${dst}。${before}${reason}が残っていると、${feature}が動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+}
+
+# 役のフックと投稿ガードが動くために原本と同じでなければならないファイルを置く。マークのない既存のファイルや、
 # 原本と内容が違うファイルが残るときは、人のファイルを上書きせず、役の登録の前に止めて対処を案内する。
 host_guard_file() {
 	local src=$1 dst=$2
 	# マークのない既存のファイルは、「そのまま使います」の警告を出さず、ここで止める。
 	if [[ -e $dst ]] && ! grep -qx '# multica-squad-kit-managed' "$dst"; then
-		die "ガードのファイルが原本と一致しません: ${dst}。マークのない既存のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+		host_guard_file_error "$dst" 'マークのない既存のファイル'
 	fi
 	host_shared_file "$src" "$dst" yes
 	if [[ -f $dst && -x $dst ]] && cmp -s "$src" "$dst"; then
 		return
 	fi
-	die "ガードのファイルが原本と一致しません: ${dst}。マークのない既存のファイル、または原本と違う内容のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+	host_guard_file_error "$dst" 'マークのない既存のファイル、または原本と違う内容のファイル'
 }
 
 host_shared_file() {
@@ -506,6 +515,7 @@ PY
 }
 
 # 更新で置くファイルの一覧。種類は guard（マークのない既存のファイルは止める）、exec（gh と pre-push。マークのない既存のファイルは実行できれば使う）、shared（マークのない既存のファイルは使う）、
+# preflight（マークのない squad-preflight は止める）、
 # codex-config（Codex の設定。マークのない既存の設定は使う）、claude-settings（共有の settings.json。マークを持たず、置き場へ一時ファイルを作って差し替える）。
 # 置く前の確認（host_check_targets）が、使うランタイムに応じてこの一覧を読む。
 host_list_targets() {
@@ -515,12 +525,21 @@ host_list_targets() {
 		host_target_kind+=(guard)
 		host_target_dst+=("$agent_home/guard/$name")
 	done
+	host_target_kind+=(guard)
+	host_target_dst+=("$agent_home/bin/multica")
 	host_target_kind+=(exec exec shared)
 	host_target_dst+=("$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$agent_home/start-daemon")
 	for file in "$root/common/monitor/"squad-*; do
-		host_target_kind+=(shared)
+		if [[ ${file##*/} == squad-preflight ]]; then
+			host_target_kind+=(preflight)
+		else
+			host_target_kind+=(shared)
+		fi
 		host_target_dst+=("$agent_home/bin/${file##*/}")
 	done
+	# バージョンの記録は見張りと別の種類にする。シンボリックリンクと印のない既存のファイルでも止めず、置き換えない結果を残す。
+	host_target_kind+=(version-record)
+	host_target_dst+=("$agent_home/bin/kit-version")
 	if uses_runtime codex; then
 		host_target_kind+=(codex-config)
 		host_target_dst+=("$agent_home/codex/config.toml")
@@ -529,6 +548,15 @@ host_list_targets() {
 		host_target_kind+=(claude-settings)
 		host_target_dst+=("$agent_home/claude/settings.json")
 	fi
+}
+
+# 管理のマークのない起動ファイルと、シンボリックリンクと、通常のファイルでないものは使わずに止まる。
+# 人のファイルでは、投稿ガードへの切り替えの道を決められないため。
+host_startup_file_error() {
+	local dst=$1 detail=${2-}
+	die "マークのない既存の起動ファイルがあります: ${dst}。何も書き換えていません。${detail}
+中身を確認し、別の名前に移してから流し直してください。セットアップが管理の起動ファイルを置きます。
+移したファイルにキットの外で足した設定があれば、その設定は役のシェルに効かなくなります。"
 }
 
 # 置き先を読む前に、親の権限とファイルの種類を調べる。新しい置き場は最も近い既存の親で調べる。
@@ -540,7 +568,20 @@ host_check_target() {
 	dir=${dir:-/}
 	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから流し直してください。"
 	[[ -d $dir && -x $dir ]] || die "$parent_error"
-	if [[ -L $dst && $kind != shell-startup ]]; then
+	# 記録がリンクならたどらず、通常のファイルなら 1 行目の管理の印だけを確認する。
+	# リンクと印のない記録は中身を使わず、「置き換えない」と結果を残して先へ進む。
+	if [[ $kind == version-record ]] && host_record_foreign "$dst"; then
+		host_version_record_kept=yes
+		return 0
+	fi
+	if [[ $kind == shell-startup ]]; then
+		if [[ -e $dst && ! -f $dst ]]; then
+			host_startup_file_error "$dst" '通常のファイルではありません。'
+		fi
+		if [[ -L $dst ]]; then
+			host_startup_file_error "$dst" 'シンボリックリンクは、リンク先にマークがあっても使いません。'
+		fi
+	elif [[ -L $dst ]]; then
 		die "シンボリックリンクは上書きしません: ${dst}。実体のファイルに置き換えてください。何も書き換えていません。そのリンクを確認し、不要なら消してから流し直してください。"
 	fi
 	if [[ ! -e $dst && ! -L $dst ]]; then
@@ -556,14 +597,14 @@ host_check_target() {
 	esac
 	if grep -qx '# multica-squad-kit-managed' "$dst"; then
 		[[ -w $dir ]] || die "$parent_error"
-		if [[ $kind == shell-startup ]]; then
-			[[ ! -L $dst ]] || die "シンボリックリンクは上書きしません: ${dst}。何も書き換えていません。そのリンクを確認し、不要なら消してから流し直してください。"
-		else
+		if [[ $kind != shell-startup ]]; then
 			[[ -w $dst ]] || die "更新するファイルが書けません: ${dst}。何も書き換えていません。権限を確認してから流し直してください。"
 		fi
 	else
 		case $kind in
-		guard) die "ガードのファイルが原本と一致しません: ${dst}。何も書き換えていません。マークのない既存のファイルが残っていると、役のフックが動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
+		shell-startup) host_startup_file_error "$dst" ;;
+		guard) host_guard_file_error "$dst" 'マークのない既存のファイル' '何も書き換えていません。' ;;
+		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
 		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。" ;;
 		esac
 	fi
@@ -571,6 +612,7 @@ host_check_target() {
 
 host_check_targets() {
 	local i
+	host_version_record_kept=no
 	host_list_targets
 	for i in "${!host_target_dst[@]}"; do
 		host_check_target "${host_target_kind[$i]}" "${host_target_dst[$i]}"
@@ -589,14 +631,65 @@ host_check_project_targets() {
 	host_check_target shell-startup "$project_shell_dir/env.sh"
 }
 
+# バージョンの記録のうち、セットアップが書いたものではないもの（シンボリックリンク、1 行目に印のない普通のファイル）。
+host_record_foreign() {
+	[[ -L $1 ]] && return 0
+	[[ -f $1 ]] || return 1
+	! head -n 1 -- "$1" | grep -aFxq '# multica-squad-kit-managed'
+}
+
+# 見張りを置く前に、印のある記録を消す。途中で止まったセットアップが、古いバージョンの記録を残さないようにするため。
+# セットアップが書いたものではない記録は、消さず、書かず、置き換えなかった結果を残す。
+host_record_remove() {
+	local record=$1
+	host_version_record_kept=no
+	if host_record_foreign "$record"; then
+		host_version_record_kept=yes
+		return 0
+	fi
+	[[ ! -e $record ]] || rm -f -- "$record" || die "バージョンの記録を消せません: $record"
+}
+
+# 記録の本文。置き換えなかった見張りがあれば、バージョンの代わりに incomplete と、その名前を書く。
+# 共通スキルのハッシュは、common/skills の下のファイルを、スキルの名前から始まるパスで、バイト順に並べる。取り直しのあとに中身を比べるファイル（workspace_local_files）と同じ範囲にする。
+host_record_content() {
+	local -a kept=("$@") files=()
+	local file name hash
+	printf '# multica-squad-kit-managed\n'
+	if [[ ${#kept[@]} -gt 0 ]]; then
+		printf 'incomplete\n'
+		for name in "${kept[@]}"; do printf 'kept  %s\n' "$name"; done
+		return 0
+	fi
+	printf '%s\n' "${kit_version:-$(cat "$root/VERSION")}"
+	[[ -d $root/common/skills ]] || die '共通スキルの置き場がありません。'
+	while IFS= read -r -d '' file; do files+=("${file#./}"); done < <(cd "$root/common/skills" && find . -type f -print0 | LC_ALL=C sort -z)
+	[[ ${#files[@]} -gt 0 ]] || die '共通スキルのファイルがありません。'
+	(cd "$root/common/skills" && shasum -a 256 -- "${files[@]}")
+}
+
+# すべての見張りを置いたあとに、記録を書く。実行の権限は付けない。
+host_record_write() {
+	local record=$1 content
+	shift
+	if [[ $host_version_record_kept == yes ]]; then
+		ui_notice warn "$record" "セットアップが書いたものではないので置き換えていません" || ui_warning "バージョンの記録はセットアップが書いたものではないので置き換えていません: $record"
+		return 0
+	fi
+	content=$(host_record_content "$@") || exit 1
+	host_write "$record" "$content"
+	chmod 644 "$record" || die "バージョンの記録の権限を設定できません: $record"
+}
+
 prepare_host() {
-	local file real_gh_dir
+	local file real_gh_dir record kept_watchers=() watcher
+	host_kept_watchers=''
 	host_paths
 	check_runtime_tools || die '選んだランタイムを導入してから流し直してください。'
 	# 置き場を作る前に全件を確認する。書けない置き先が一つでもあれば、既存のファイルや権限を変えない。
 	host_check_targets
 	(umask 077; mkdir -p "$agent_home/claude" "$agent_home/codex" "$agent_home/bin" "$agent_home/git-hooks" "$agent_home/guard/gh-empty") || die 'ホストの置き場を作れませんでした。'
-	# 書き換える前に、前もって判定できる確認をすべて流す（docs/agent-guards.md の「更新の順序」の 1）。どれかが合わなければ、ガード・設定・許可・起動ファイルのどれも書かずに止まる。
+	# 書き換える前に、前もって判定できる確認をすべて流す。どれかが合わなければ、ガード・設定・許可・起動ファイルのどれも書かずに止まる。
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	host_check_isolation "$real_gh_dir"
 	host_isolation_checked=yes
@@ -610,6 +703,9 @@ prepare_host() {
 	fi
 	# ここから書く。役の GH_CONFIG_DIR に渡す空の置き場は、ファイルがあると認証が成り立つので、権限を絞る。
 	chmod 700 "$agent_home/guard/gh-empty" || die '空の gh の置き場の権限を設定できませんでした。'
+	# どれかを置き換える前に、印のある記録を消す。止まったセットアップに、古いバージョンの記録を残さない。
+	record=$agent_home/bin/kit-version
+	host_record_remove "$record"
 	# ガードのスクリプトと、Codex の信頼。共有の settings.json のフックか役の引数が指すまで、役の動作を変えない。
 	# フックのスクリプトと、PreToolUse が読む分割の部品は、settings.json のフックがこの置き場を指す。
 	host_guard_file "$root/common/guard/git-credential" "$agent_home/guard/git-credential"
@@ -620,6 +716,7 @@ prepare_host() {
 	host_guard_file "$root/common/guard/session-start" "$agent_home/guard/session-start"
 	host_guard_file "$root/common/guard/session-end" "$agent_home/guard/session-end"
 	host_guard_file "$root/common/guard/shell_split.py" "$agent_home/guard/shell_split.py"
+	host_guard_file "$root/common/guard/multica" "$agent_home/bin/multica"
 	host_guard_file "$root/common/guard/task_env.py" "$agent_home/guard/task_env.py"
 	host_shared_file "$root/common/guard/gh" "$agent_home/bin/gh" yes
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
@@ -639,12 +736,19 @@ prepare_host() {
 		host_codex_validate
 	fi
 	for file in "$root/common/monitor/"squad-*; do
-		if [[ ${file##*/} == squad-cli-lib ]]; then
+		watcher=${file##*/}
+		# 印のない既存の見張りは置き換えない。残した名前を、記録の incomplete の形に書く。
+		if [[ -e $agent_home/bin/$watcher ]] && ! grep -qx '# multica-squad-kit-managed' "$agent_home/bin/$watcher"; then
+			kept_watchers+=("$watcher")
+			host_kept_watchers+="${host_kept_watchers:+ }$watcher"
+		fi
+		if [[ $watcher == squad-cli-lib ]]; then
 			host_cli_library
 		else
-			host_shared_file "$file" "$agent_home/bin/${file##*/}" yes
+			host_shared_file "$file" "$agent_home/bin/$watcher" yes
 		fi
 	done
+	host_record_write "$record" ${kept_watchers[@]+"${kept_watchers[@]}"}
 	prepare_daemon
 }
 
@@ -690,10 +794,6 @@ prepare_project_host() {
 		content=$(cat "$root/common/shell/$file") || die 'シェルのひな形を読めませんでした。'
 		content=${content//"$needle"/"$escaped"}
 		content=${content//"$bin_needle"/"$escaped_bin"}
-		if [[ -e $project_shell_dir/$file || -L $project_shell_dir/$file ]] && ! { [[ -f $project_shell_dir/$file ]] && grep -qx '# multica-squad-kit-managed' "$project_shell_dir/$file"; }; then
-			ui_notice warn "$project_shell_dir/$file" "マークのない既存のファイルをそのまま使います" || ui_warning "マークのない既存のファイルをそのまま使います: $project_shell_dir/$file"
-			continue
-		fi
 		host_write "$project_shell_dir/$file" "$content"
 	done
 }
@@ -742,7 +842,7 @@ host_real_gh_dir() {
 host_check_guards() (
 	umask 077
 	local content=$1 probe file escaped escaped_bin needle='{{ALLOWED_REPOS_FILE}}' bin_needle='{{AGENT_BIN_DIR}}' repo shell mode allowed shell_content
-	local real_gh_dir='' probe_path
+	local real_gh_dir='' probe_path probe_multica check_output guard_check_done='guard-check: 最後まで通りました'
 	[[ -x $agent_home/bin/gh && -x $agent_home/git-hooks/pre-push ]] || die '使うガードに実行権限がありません。表示した gh と pre-push の置き場と権限を管理者に確認してもらってください。'
 	real_gh_dir=$(host_real_gh_dir) || exit 1
 	# 認証の分離は、prepare_host が書き換える前に確認する。ここだけを流すときは、ここで確認する。
@@ -751,6 +851,9 @@ host_check_guards() (
 	mkdir -p "$root/tmp" || die 'ガードの確認の作業場所を作れませんでした。'
 	probe=$(mktemp -d "$root/tmp/guard-check.XXXXXX") || die 'ガードの確認の作業場所を作れませんでした。'
 	trap 'rm -rf -- "$probe"' EXIT
+	probe_multica="$probe/real-multica"
+	# デーモンの CLI のパスをまねる。確認では投稿ガードも、このファイルも実行しない。
+	ln -s /bin/sh "$probe_multica" || die '確認用の CLI のパスを作れませんでした。'
 	printf '%s\n' "$content" >"$probe/allowed" || die '確認用の許可ファイルを書けませんでした。'
 	: >"$probe/empty-allowed" || die '確認用の空の許可ファイルを書けませんでした。'
 	escaped_bin=${agent_home//\'/\'\\\'\'}/bin
@@ -770,9 +873,23 @@ host_check_guards() (
 	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$probe/repository" init -q --template="$probe/empty-template" || die 'push のガードを確認する作業場所を作れませんでした。'
 	cat >"$probe/check.sh" <<'CHECK' || die 'ガードの確認のコマンドを書けませんでした。'
 set -euo pipefail
-guard=$1; hook=$2; repo=$3; temporary=$4; mode=$5
+guard=$1; hook=$2; repo=$3; temporary=$4; mode=$5; multica_guard=$7; guard_check_done=$9
 if [[ $(command -v gh) != "$guard" ]]; then
  echo 'Claude の実行の順で gh がガードを選びません。ひな形の env.sh の PATH を確認してください。' >&2
+ exit 1
+fi
+if [[ $(command -v multica) != "$multica_guard" ]]; then
+ echo 'Claude の実行の順で multica がガードを選びません。ひな形の env.sh の PATH を確認してください。' >&2
+ exit 1
+fi
+if [[ ${MULTICA_CLI_PATH-} != "$multica_guard" || ${SQUAD_KIT_MULTICA_CLI-} != "$8" ]]; then
+ echo 'Claude の実行の順で MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。ひな形の env.sh を確認してください。' >&2
+ exit 1
+fi
+# 子プロセスにも同じ値が渡ることを見る（export 忘れを見つけるため）。
+child=$(/bin/sh -c 'printf "%s\n%s\n%s" "$(command -v multica)" "${MULTICA_CLI_PATH-}" "${SQUAD_KIT_MULTICA_CLI-}"')
+if [[ $child != "$multica_guard"$'\n'"$multica_guard"$'\n'"$8" ]]; then
+ echo 'Claude の実行の順で、子プロセスの multica と MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。ひな形の env.sh が export で替えているか確認してください。' >&2
  exit 1
 fi
 # 同じ選択先でも、空の許可なら両ガードが拒否しなければならない。
@@ -810,6 +927,7 @@ if [[ $mode == deny ]]; then
   echo '表示した gh と pre-push が SQUAD_KIT_ALLOWED_REPOS を読むか、共有ホストの管理者と確認してください。固定の共有許可を増やしたりガードを迂回したりせず、manual.md の「既存のガードの確認」に従って対応してから流し直してください。' >&2
   exit 1
  fi
+ echo "$guard_check_done"
  exit 0
 fi
 # GitHub が必ず拒否する ref と、必須の sha を欠く要求で、書き込みの
@@ -832,6 +950,7 @@ if ! printf 'refs/heads/template-permission-check 111111111111111111111111111111
  echo '表示した pre-push がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか確認してください。同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従ってから流し直してください。' >&2
  exit 1
 fi
+echo "$guard_check_done"
 CHECK
 	while IFS= read -r repo; do
 		# 作る間の一覧には、確認しているリポジトリを添える（止まったときの ✖ にも付く）。
@@ -839,12 +958,32 @@ CHECK
 		# zsh では .zshenv と env.sh を別々の手順で確認する。
 		for shell in /bin/zsh /bin/bash; do
 			for mode in allow deny; do
-				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '[[ $(command -v gh) == "$1" ]]' -- "$agent_home/bin/gh"); then
-					die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）"
+				if (cd "$probe/repository" && env -u SQUAD_KIT_MULTICA_CLI PATH="$probe_path" MULTICA_CLI_PATH="$probe_multica" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" "$shell" -c '
+					[[ $(command -v gh) == "$1" ]] || exit 1
+					[[ $(command -v multica) == "$2" ]] || exit 2
+					[[ ${MULTICA_CLI_PATH-} == "$2" && ${SQUAD_KIT_MULTICA_CLI-} == "$3" ]] || exit 3
+					child=$(/bin/sh -c '"'"'printf "%s\n%s\n%s" "$(command -v multica)" "${MULTICA_CLI_PATH-}" "${SQUAD_KIT_MULTICA_CLI-}"'"'"')
+					[[ $child == "$2"$'"'"'\n'"'"'"$2"$'"'"'\n'"'"'"$3" ]] || exit 3
+				' -- "$agent_home/bin/gh" "$agent_home/bin/multica" "$probe_multica"); then
+					:
+				else
+					case $? in
+					2) die "通常の multica がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
+					3) die "MULTICA_CLI_PATH が投稿ガードに替わらないか、元の CLI が残りません。シェル起動ファイルを確認してください: ${repo}（${shell}、${mode}）" ;;
+					*) die "通常の gh がガードを選びません。シェル起動ファイルの PATH を確認してください: ${repo}（${shell}、${mode}）" ;;
+					esac
 				fi
-				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c 'export PATH="$6" && . "$BASH_ENV" && . "$4/check.sh"' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path"); then
+				# 確認のコマンドは、0 で終わるだけでは通さない。最後の行まで出したときだけ通す。
+				check_output=$probe/check-output
+				if ! (cd "$probe/repository" && PATH="$probe_path" ZDOTDIR="$probe/$mode" BASH_ENV="$probe/$mode/env.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$shell" -c '
+					# デーモンは元の CLI の保存先を渡さない。未設定から始め、子プロセスまで渡るかを見る。
+					export PATH="$6" MULTICA_CLI_PATH="$8"
+					unset SQUAD_KIT_MULTICA_CLI
+					. "$BASH_ENV" && . "$4/check.sh"
+				' -- "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" "$repo" "$probe" "$mode" "$probe_path" "$agent_home/bin/multica" "$probe_multica" "$guard_check_done" >"$check_output"); then
 					die "選択したリポジトリの許可と分離を確認できませんでした: ${repo}（${shell}、${mode}）"
 				fi
+				[[ $(tail -n 1 "$check_output" 2>/dev/null) == "$guard_check_done" ]] || die "ガードの確認のコマンドが、最後の行を出さずに終わりました。確認を最後まで通っていないため、止めます: ${repo}（${shell}、${mode}）"
 			done
 		done
 		# 作る間の一覧が動いているときは、1 件ごとに出さず、手順の値にまとめる。

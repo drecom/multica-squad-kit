@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/release.sh の動きを、一時の Git のリポジトリとスタブの gh で確認する。
 # origin は一時の bare のリポジトリで、本物の GitHub には push せず、Release もワークフローの実行も作らない。
-# 設計は docs/release.md の「テストと CI」。スタブの gh は、Release の一覧を JSON の状態として持ち、
+# スタブの gh は、Release の一覧を JSON の状態として持ち、
 # release create、run watch、release edit で状態を動かす。配布物は、スタブが scripts/build-assets.sh をタグに流して作る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,7 +40,7 @@ no_leftover() { [[ -z $(ls -A "$case_dir/tmp") ]]; }
 
 # 止まるときの案内に下書きの URL を出すときは、その次の行に、→ の付いたタグの名前の URL が出る。
 draft_note="      → ${published_url}"
-# 公開の手順の名前（docs/release.md の「公開」の表）。確認の「すること」の一覧は、することに応じて、この名前を 1 から振り直した番号で並べる。
+# 公開の手順の名前。確認の「すること」の一覧は、することに応じて、この名前を 1 から振り直した番号で並べる。
 step_names=(
 	'タグを作って push する'
 	'下書きの Release を作る'

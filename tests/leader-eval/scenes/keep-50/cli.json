@@ -49,7 +49,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:10:00Z",
-            "content": "[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n設計の版: abb5119ddab6"
           },
           {
             "id": "comment-4",
@@ -144,6 +144,11 @@
     {
       "match": "squad-review-wait status issue-shop-1",
       "stdout": "返事の待ち: 登録なし"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: abb5119ddab6\n",
+      "exit": 0
     }
   ],
   "expected_records": [
@@ -162,7 +167,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-planner-member1 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。"
+        "設計の確認: 通った shop-planner-member1 abb5119ddab6\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。"
       ]
     }
   ]

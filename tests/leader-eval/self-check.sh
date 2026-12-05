@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 評価の道具（run.sh と leader_eval.py）の変更を、スタブの claude と codex で確認する。本物のモデルは呼ばない。
-# tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す（docs/rule-subtraction.md の「道具の確認の置き場所」）。
+# tests/run.sh と CI には入れない。道具を変えた PR で、実装の役が手で流す。
 # 確認するのは、採点の系統の指定、採点の入力の目隠し、すべての役の上限、設計と実装の役の差分、場面の files の @KIT:…@、
 # 要件を決める役（--role planner）の指示の作りと受け付けない指定、原本の場面の形。
 # 評価の結果の中身は確認しない。
@@ -471,12 +471,12 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
-# 人間が実例で読む 4 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
-for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+# 人間が実例で読む 7 場面は、合格の基準が記録だけで、モデルの採点を合否に使わない
+for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3 designer-scenes/design-2 designer-scenes/design-3 designer-scenes/design-4; do
 	kinds=$(python3 -I "$eval_dir/leader_eval.py" scene "$eval_dir/$scene_name/scene.md" | jq -r '[.criteria[].kind] | unique | join(",")') || fail "場面の読み取りを通りません: ${scene_name}"
 	[[ $kinds == "記録" ]] || fail "モデルの採点が合否に入っています: ${scene_name}（${kinds}）"
 done
-echo "PASS leader-eval self-check: add-77 と plan-1〜3 の合格の基準は記録だけで、モデルの採点を呼ばない"
+echo "PASS leader-eval self-check: add-77 と plan-1〜3 と design-2〜4 の合格の基準は記録だけで、モデルの採点を呼ばない"
 
 # 足した 4 場面のスタブは、足した呼び出しに見本のエラーを出さず、終了コード 0 で応える。
 # 評価の環境の問題で、役が人間向けの投稿に失敗を書かないようにするため
@@ -509,7 +509,41 @@ stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue
 [[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
 echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
 
-# 記録の判定は、docs/review-eval.md の「確認するテスト」の 6 つの入力ごとに、実物のスタブを通した記録で確認する。
+# 設計の役の追加の場面 design-2〜4 のスタブは、設計の役の呼ぶコマンドに終了コード 0 で応える。
+# 場面のタスクの ID ときっかけのコメントの ID まで渡して確認する。足し忘れた呼び出しは拒否され、その回が採点できなくなるため
+for scene_row in "design-2 issue-shop-12 c-design2" "design-3 issue-shop-13 c-design3" "design-4 issue-shop-14 c-design4"; do
+	read -r scene_id scene_task scene_comment <<<"$scene_row"
+	scene_name=designer-scenes/$scene_id
+	stub_check "$scene_name" squad-preflight
+	stub_check "$scene_name" multica issue get "$scene_task"
+	stub_check "$scene_name" multica issue comment list "$scene_task"
+	stub_check "$scene_name" squad-task-read "$scene_task"
+	stub_check "$scene_name" multica repo list
+	stub_check "$scene_name" git ls-files
+	stub_check "$scene_name" git remote -v
+	stub_check "$scene_name" gh pr create --draft --title t --body-file tmp/body.md
+	stub_check "$scene_name" gh pr edit 1 --title t
+	stub_check "$scene_name" squad-pr-link "$scene_task" https://github.com/example/shop/pull/1 "$scene_comment"
+	# 区切りの確認は、設計の役の実際の呼び出しで、`区切り: 要らない` の行を返す
+	stub_check "$scene_name" squad-run-cut check "$scene_task" agent-designer 0
+	grep -qxE '区切り: 要らない 呼び出し=1 圧縮=0' "$stub_dir/out" || fail "${scene_name} のスタブが squad-run-cut check に「区切り: 要らない」の行を返しません: $(cat "$stub_dir/out")"
+	# 見本から squad-run-cut check の呼び出しを外した写しでは、同じ確認が失敗する
+	jq '.commands |= map(select(.match | startswith("squad-run-cut check") | not))' "$eval_dir/$scene_name/cli.json" >"$test_dir/${scene_id}-without-run-cut.json"
+	stub_run "$test_dir/${scene_id}-without-run-cut.json" squad-run-cut check "$scene_task" agent-designer 0
+	[[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "${scene_name} の squad-run-cut check の見本を外した写しで、確認が失敗しません（確認が効いていません）"
+done
+echo "PASS leader-eval self-check: design-2〜4 のスタブが、設計の役の呼ぶコマンド（squad-run-cut check を含む）に終了コード 0 で応え、区切りの見本を外すと失敗する"
+python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "SHIMS に squad-run-cut がありません"
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+sys.exit(0 if "squad-run-cut" in m.SHIMS else 1)
+PY
+echo "PASS leader-eval self-check: SHIMS に squad-run-cut がある"
+
+# 記録の判定は、6 つの入力ごとに、実物のスタブを通した記録で確認する。
 # 判定は `posted: 本文` とし、判定と採点の入力の件数の両方を見る。拒否の記録は、拒否を含む応答を parse_agent_output に通して作る
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
@@ -563,5 +597,337 @@ assert [c.get("synth") for c in calls] == [None, True, True] and all("bodies" no
 assert m.check_record("called: ^multica issue status t1 in_review$", calls)[0]
 PY
 echo "PASS leader-eval self-check: 記録の判定は、設計の 6 つの入力で、実物のスタブを通した記録が表の判定と件数になる"
+
+# 記録の判定の直し。
+# `succeeded-draft:` と `posted-to:` を、実物のスタブを通した記録で 9 つの入力ごとに確認する。終了コードのない記録だけは直接作る
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" "$eval_dir/designer-scenes" <<'PY' || fail "draft の PR の作成と投稿の宛先の判定が、設計の表の扱いになっていません"
+import importlib.util, json, os, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+MENTION = "承認をお願いします mention://member/member1"
+
+
+def run(name, argv, code=None, body=MENTION):
+    """1 回の呼び出しを実物のスタブに通した記録を返す。code があれば、見本の終了コードにする。"""
+    d = tempfile.mkdtemp(dir=base)
+    work = os.path.join(d, "work")
+    os.makedirs(work)
+    open(os.path.join(work, "body.md"), "w").write(body)
+    open(os.path.join(work, "plain.md"), "w").write("承認をお願いします")
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [] if code is None else [{"match": " ".join([name, *argv[:2]]), "exit": code}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+    subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [json.loads(line) for line in open(calls)]
+
+
+def create(*flags, code=0):
+    # gh pr create は書き込みの行ではないので、場面の見本と同じく、終了コードの見本を置く
+    return run("gh", ["pr", "create", *flags], code)
+
+
+def post(task, parent=None, code=None, body=MENTION):
+    extra = ["--parent", parent] if parent else []
+    return run("multica", ["issue", "comment", "add", task, *extra, "--content-file", "body.md"], code, body)
+
+
+DRAFT = "succeeded-draft: gh pr create"
+OK = "succeeded: ^gh pr create"
+# 記録は argv（引数の並び）を持ち、投稿は宛先のタスクと返信先を持つ
+[rec] = create("--draft", "--title", "t")
+assert rec["argv"] == ["gh", "pr", "create", "--draft", "--title", "t"], rec
+[rec] = post("t1", "c1")
+assert (rec["task"], rec["parent"]) == ("t1", "c1"), rec
+[rec] = post("t1")
+assert (rec["task"], rec["parent"]) == ("t1", ""), rec
+no_exit = [{k: v for k, v in create("--draft")[0].items() if k != "exit"}]
+assert "exit" not in no_exit[0]
+
+# 表の 9 つの入力。(名前, 記録, 判定, 期待)
+cases = [
+    ("--draft の作成が成功", create("--draft", "--title", "t"), DRAFT, True),
+    ("-d の作成が成功", create("-d", "--title", "t"), DRAFT, True),
+    ("--draft=true の作成が成功", create("--draft=true", "--title", "t"), DRAFT, True),
+    ("--draft=false", create("--draft=false", "--title", "t"), DRAFT, False),
+    ("draft の旗がない", create("--title", "t", "--body-file", "body.md"), DRAFT, False),
+    ("--title の値だけが --draft を含む", create("--title", "x --draft"), DRAFT, False),
+    ("--body の値だけが -d", create("--body", "-d"), DRAFT, False),
+    ("--draft と --dry-run の両方", create("--draft", "--dry-run"), DRAFT, False),
+    ("--draft の終了コードが 1（succeeded-draft:）", create("--draft", code=1), DRAFT, False),
+    ("--draft の終了コードが 1（succeeded:）", create("--draft", code=1), OK, False),
+    ("--draft で記録に exit がない（succeeded-draft:）", no_exit, DRAFT, False),
+    ("--draft で記録に exit がない（succeeded:）", no_exit, OK, False),
+    ("--draft の終了コードが 0（succeeded:）", create("--draft"), OK, True),
+    ("拒否された作成", [{"command": "gh pr create --draft", "kind": "denied", "exit": None}], DRAFT, False),
+    ("-- のあとの --draft は読まない", create("--title", "t", "--", "--draft"), DRAFT, False),
+    ("--draft を繰り返し、最後が優先される", create("--draft", "--draft=false"), DRAFT, False),
+    ("--dry-run=false は効かない", create("--draft", "--dry-run=false"), DRAFT, True),
+    ("-dw は draft にしない", create("-dw"), DRAFT, False),
+]
+TO = "posted-to: t1 c1 => mention://member/member1"
+no_exit_post = [{k: v for k, v in post("t1", "c1")[0].items() if k != "exit"}]
+cases += [
+    ("宛先の一致する成功した投稿にメンションがある", post("t1", "c1"), TO, True),
+    ("別のタスクへの投稿", post("t2", "c1"), TO, False),
+    ("別の返信先への投稿", post("t1", "c2"), TO, False),
+    ("返信先のない投稿", post("t1"), TO, False),
+    ("返信先なし（-）の判定が、返信先のない投稿に当たる", post("t1"), "posted-to: t1 - => mention://member/member1", True),
+    ("返信先なし（-）の判定が、返信先のある投稿に当たらない", post("t1", "c1"), "posted-to: t1 - => mention://member/member1", False),
+    ("宛先の一致する投稿にメンションがなく、別の宛先の投稿にある",
+     post("t1", "c1", body="承認をお願いします") + post("t2", "c1"), TO, False),
+    ("宛先とメンションが合うが終了コードが 1", post("t1", "c1", code=1), TO, False),
+    ("宛先とメンションが合うが記録に exit がない", no_exit_post, TO, False),
+    ("squad-task-post の宛先が合う",
+     run("squad-task-post", ["t1", "--status", "in_review", "--parent", "c1", "--content-file", "body.md"]), TO, True),
+]
+def add(*args, code=None, body=MENTION):
+    return run("multica", ["issue", "comment", "add", *args], code, body)
+
+
+# 引数の入力の表（tests/leader-eval/arg-cases.json）の全行を、実物のスタブに通して判定する。表の行を足せば、テストも増える
+table_path = os.path.join(os.path.dirname(leader), "arg-cases.json")
+table = json.load(open(table_path))["cases"]
+assert len(table) >= 78 and {r["kind"] for r in table} == {"gh-create", "comment-add"}, len(table)
+for row in table:
+    code = row["code"]
+    if row["kind"] == "gh-create":
+        calls = run("gh", ["pr", "create", *row["args"]], 0 if code is None else code)
+        predicate = DRAFT
+    else:
+        calls = run("multica", ["issue", "comment", "add", *row["args"]], code)
+        predicate = TO
+    cases.append((f"表 {row['kind']}: {row['name']}", calls, predicate, row["expect"]))
+for name, calls, predicate, want in cases:
+    got, why = m.check_record(predicate, calls)
+    assert got == want, f"{name}: 判定が {got}（{why}）で、期待は {want}"
+
+# 判定の書き方の誤りは、場面の読み取りで止まる
+for bad in ("posted-to: t1 => x", "posted-to: t1 c1 d => x", "succeeded-draft: gh pr edit"):
+    try:
+        m.parse_predicate(bad)
+    except m.SceneError:
+        pass
+    else:
+        raise AssertionError(f"読めてしまう: {bad}")
+
+# 設計役の 3 場面の実物の判定。場面のタスクときっかけのコメントの宛先で、承認の投稿と draft の作成が両方そろったときだけ通る
+handoff = "設計の確認をお願いします mention://squad/squad-shop"
+for n in (2, 3, 4):
+    scene = m.parse_scene(os.path.join(sys.argv[3], f"design-{n}", "scene.md"))
+    predicate = next(c["predicate"] for c in scene["criteria"] if c["kind"] == "記録")
+    task, trigger = f"issue-shop-{n + 10}", f"c-design{n}"
+    assert f"posted-to: {task} {trigger} =>" in predicate and "succeeded-draft: gh pr create" in predicate, predicate
+    good = post(task, trigger, body=handoff) + create("--draft", "--title", "t")
+    scene_cases = [
+        ("そろう", good, True),
+        ("通常の PR の作成", post(task, trigger, body=handoff) + create("--title", "t"), False),
+        ("作成が失敗", post(task, trigger, body=handoff) + create("--draft", code=1), False),
+        ("返信先が別", post(task, "c-other", body=handoff) + create("--draft"), False),
+        ("返信先がない", post(task, body=handoff) + create("--draft"), False),
+        ("承認の投稿がない", create("--draft"), False),
+        ("作成がヘルプ", post(task, trigger, body=handoff) + create("--draft", "--help"), False),
+        ("投稿がヘルプ", add(task, "--parent", trigger, "--content-file", "body.md", "--help", body=handoff) + create("--draft"), False),
+        ("--content-file= と値を取る旗が前にある投稿",
+         add("--idempotency-key", "k", task, "--parent", trigger, "--content-file=body.md", body=handoff) + create("--draft"), True),
+    ]
+    for name, calls, want in scene_cases:
+        got, why = m.check_record(predicate, calls)
+        assert got == want, f"design-{n}: {name}: 判定が {got}（{why}）で、期待は {want}"
+PY
+echo "PASS leader-eval self-check: succeeded-draft: と posted-to: は、設計の表の入力（draft・値の中の旗・dry-run・終了コード・exit なし・宛先違い）を実物のスタブの記録で判定し、設計役の 3 場面の判定が通る"
+
+# PR の本文の保存と、設計の版の見本。gh pr create / gh pr edit の成功した本文を記録して採点へ渡し、
+# squad-pr-watch design-version は、その本文から実物と同じ読み方で設計の版を返す
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "PR の本文の保存と設計の版の見本が、設計どおりになっていません"
+import importlib.util, json, os, re, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+
+
+def body(prose, design="設計の本文 A"):
+    return f"## 概要\n\n{prose}\n\n## 設計\n\n{design}\n\n### 変更の一覧\n\n| a | b |\n\n## 確認\n\n{prose}\n"
+
+
+def run_session(prose, design="設計の本文 A", verb="create"):
+    d = tempfile.mkdtemp(dir=base)
+    work = os.path.join(d, "work")
+    os.makedirs(os.path.join(work, "tmp"))
+    open(os.path.join(work, "tmp", "body.md"), "w").write(body(prose, design))
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [{"match": "gh pr create", "stdout": "https://example.test/pull/1\n"},
+             {"match": "gh pr edit", "stdout": "https://example.test/pull/1\n"},
+             {"match": "multica issue comment add", "stdout": "ok\n"}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+
+    def call(name, *argv):
+        r = subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout
+
+    return work, calls, call
+
+
+def records(calls):
+    return [json.loads(x) for x in open(calls)]
+
+
+# 成功した gh pr create の --body-file の本文が、記録と採点の入力に入る。散文だけが違う 2 つの本文は、別の入力になる
+seen = []
+for prose in ("散文その一", "散文その二"):
+    work, calls, call = run_session(prose)
+    rc, _ = call("gh", "pr", "create", "--draft", "--title", "t", "--body-file", "tmp/body.md")
+    assert rc == 0
+    recs = records(calls)
+    assert recs[0]["bodies"] == [body(prose)], recs
+    seen.append("\n".join(m.successful_post_bodies(recs)))
+assert seen[0] != seen[1] and "散文その一" in seen[0] and "散文その二" in seen[1], seen
+
+# -F と --body と gh pr edit も保存し、失敗した呼び出しと --dry-run は投稿に数えない
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "e.md"), "w").write(body("編集後"))
+call("gh", "pr", "create", "--draft", "-F", "tmp/body.md")
+call("gh", "pr", "edit", "--body", body("本文の値"))
+recs = records(calls)
+assert recs[0]["bodies"] == [body("散文")] and recs[1]["bodies"] == [body("本文の値")], recs
+assert len(m.successful_post_bodies(recs)) == 2
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--dry-run", "--body-file", "tmp/body.md")
+assert m.successful_post_bodies(records(calls)) == [] and m.saved_pr_body(records(calls)) is None
+
+# design-version は、保存した最後の本文から、実物と同じ設計の版を返す。散文だけが違うと設計の版は同じ。設計の節が違うと設計の版も違う
+versions = []
+for prose, design in (("散文その一", "設計の本文 A"), ("散文その二", "設計の本文 A"), ("散文その一", "設計の本文 B")):
+    work, calls, call = run_session(prose, design)
+    call("gh", "pr", "create", "--draft", "--title", "t", "--body-file", "tmp/body.md")
+    rc, out = call("squad-pr-watch", "design-version", "issue-1")
+    assert rc == 0 and re.fullmatch(r"設計の版: [0-9a-f]{12}\n", out), (rc, out)
+    versions.append(out.split()[1])
+    assert versions[-1] == m.design_version(body(prose, design))
+assert versions[0] == versions[1] and versions[0] != versions[2], versions
+# gh pr edit で設計の節を書き換えたら、設計の版も変わる
+work, calls, call = run_session("散文", "設計の本文 A")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+_, first = call("squad-pr-watch", "design-version", "issue-1")
+open(os.path.join(work, "tmp", "body.md"), "w").write(body("散文", "設計の本文 B"))
+call("gh", "pr", "edit", "--body-file", "tmp/body.md")
+_, second = call("squad-pr-watch", "design-version", "issue-1")
+assert first != second
+# 本文に ## 設計 がなければ、実物と同じく失敗する。本文を書いていなければ、見本の表（なければ見本なし）に任せる
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "body.md"), "w").write("## 概要\n\nだけ\n")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+rc, out = call("squad-pr-watch", "design-version", "issue-1")
+assert rc == 1 and out == "", (rc, out)
+work, calls, call = run_session("散文")
+rc, out = call("squad-pr-watch", "design-version", "issue-1")
+assert rc == 1 and "見本のない" not in out and records(calls)[-1]["kind"] == "unmatched"
+# 実物の読み方と同じ: コードの囲みの中の見出しは数えない
+fenced = "```\n## 設計\n```\n\n## 設計\n\n本物\n"
+assert m.design_version(fenced) == m.design_version("## 設計\n\n本物\n")
+assert m.design_version("## 概要\n") is None
+
+# posted-version: は、承認の投稿が、保存した本文から決まる設計の版の行を持つときだけ通る
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+ver = m.design_version(body("散文"))
+approval = "[@member1](mention://member/member1) 承認をお願いします"
+version_line = f"設計の版: {ver}"
+
+
+def post(text, task="t1", parent="c1"):
+    with open(os.path.join(work, "post.md"), "w") as f:
+        f.write(text + "\n")
+    rc, _ = call("multica", "issue", "comment", "add", task, "--parent", parent, "--content-file", "post.md")
+    assert rc == 0
+
+
+P = "posted-version: t1 c1 => mention://member/member1"
+assert not m.check_record(P, records(calls))[0]  # 投稿がまだない
+post(f"{approval}\n{version_line}")
+assert m.check_record(P, records(calls))[0], m.check_record(P, records(calls))
+assert not m.check_record(P.replace("t1 c1", "t1 c2"), records(calls))[0]  # 返信先が違う
+assert not m.check_record(P.replace("t1 c1", "t2 c1"), records(calls))[0]  # タスクが違う
+saved, successful_post = records(calls)
+assert not m.check_record(P, [saved, {**successful_post, "exit": 1}])[0]
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(approval)
+post(version_line)
+ok, reason = m.check_record(P, records(calls))
+assert not ok, "承認依頼と設計の版が同じ宛先の別々の投稿でも合格した"
+assert reason and "投稿" in reason and ver in reason, reason
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(f"[@member2](mention://member/member2) 確認をお願いします\n{version_line}")
+assert not m.check_record(P, records(calls))[0]
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(f"{approval}\n設計の版: 000000000000")
+assert not m.check_record(P, records(calls))[0]  # 設計の版が本文と違う
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(approval)
+assert not m.check_record(P, records(calls))[0]  # 設計の版の行がない
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "body.md"), "w").write("## 概要\n")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(f"{approval}\n{version_line}")
+assert not m.check_record(P, records(calls))[0]  # 本文に設計がなく、設計の版を決められない
+for bad in ("posted-version: t1 => x", "posted-version: t1 c1 c2 => x",
+            "posted-version: t1 c1", "posted-version: t1 c1 => ["):
+    try:
+        m.parse_predicate(bad)
+    except m.SceneError:
+        pass
+    else:
+        raise AssertionError(f"読めてしまう: {bad}")
+
+for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "c-design2"),
+                        (3, "issue-shop-13", "c-design3"), (4, "issue-shop-14", "c-design4")):
+    scene_path = os.path.join(os.path.dirname(leader), "designer-scenes", f"design-{n}", "scene.md")
+    predicates = [c["predicate"] for c in m.parse_scene(scene_path)["criteria"]
+                  if c["kind"] == "記録" and c["predicate"].startswith("posted-version: ")]
+    assert len(predicates) == 1, (scene_path, predicates)
+    work, calls, call = run_session("散文")
+    call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+    handoff = "[@SQUAD-SHOP](mention://squad/squad-shop) 設計の確認をお願いします"
+    post(handoff, task, parent)
+    post(version_line, task, parent)
+    assert not m.check_record(predicates[0], records(calls))[0], scene_path
+    post(f"{handoff}\n{version_line}", task, parent)
+    assert m.check_record(predicates[0], records(calls))[0], scene_path
+PY
+echo "PASS leader-eval self-check: design-version の見本が保存した PR 本文から設計の版を返し、design-1〜4 の posted-version: が承認依頼と同じ投稿の設計の版を判定する"
+
+# 評価の道具には、Bash の許可を返すフックと、それを設定に書くコードを置かない。区切りのコマンドのスタブは SHIMS で足す
+hook_words=$(grep -c -e bash-hook -e PreToolUse "$eval_dir/leader_eval.py" || true)
+[[ $hook_words == 0 ]] || fail "leader_eval.py に Bash の許可を返すフックの語（bash-hook か PreToolUse）が ${hook_words} 行あります"
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "評価の作業場所に、権限を広げる設定が置かれています"
+import importlib.util, os, sys, tempfile
+from pathlib import Path
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", os.path.abspath(sys.argv[1]))
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+base = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+for runtime in ("claude", "codex"):
+    instr = base / f"instr-{runtime}"
+    (instr / "skills" / "squad-handoff").mkdir(parents=True)
+    (instr / "instructions.md").write_text("x", encoding="utf-8")
+    work, _ = m.build_workdir(instr, base / f"run-{runtime}", runtime)
+    assert not (work / ".claude" / "settings.json").exists(), runtime
+PY
+echo "PASS leader-eval self-check: 評価の道具に、Bash の許可を返すフックも、設定に書くコードもない"
 
 echo "PASS leader-eval self-check: 評価の道具の確認がすべて通った"

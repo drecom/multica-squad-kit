@@ -145,7 +145,7 @@ reset
 set_roster orchestrator code-reviewer qa
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
-result round-1 qa ⚠️ "$sha" あり
+result round-1 qa ❌ "$sha" あり
 run round-1
 expect_leader '直さない扱いを照らせない（demo-qa-test: 指摘の一覧がない'
 expect_call_has pr-watch-calls 'link-check test-issue round-1'

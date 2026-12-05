@@ -45,8 +45,9 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 	approved_round
 	printf 'CI %s: %s\n' "$old" "$ci_state" >"$test_dir/ciwait-out"
 	run final-1
-	expect_leader "CI の結果の head（${old}）が照合した PR の head（${sha}）と違う"
-	expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1'
+	expect_leader "確認の間に head が変わった（${sha} から ${old}）"
+	expected_attempt=$'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1'
+	expect_calls pr-watch-calls "$expected_attempt"$'\n'"$expected_attempt"
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 
@@ -99,7 +100,7 @@ cp "$test_dir/agents.json" "$test_dir/agents.valid"
 change_agents 'map(select(.id != "ci-monitor"))'
 echo claude-principal >"$test_dir/report-author"
 printf '確認したコミット: %s\n✅ demo-claude-principal-test: 結果\n設計への指摘: なし\n' "$sha" >"$test_dir/principal-result.md"
-(cd "$test_dir" && bash monitor/squad-review-wait report test-issue trigger principal-result.md)
+(cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash monitor/squad-review-wait report test-issue final-1 principal-result.md)
 jq -se 'length == 3
 	and (.[0].body | contains("\n返事の回: final-1\n"))
 	and (.[2].body | split("\n")[1] == "次の依頼を決められません: CI の見張り役を読めない")

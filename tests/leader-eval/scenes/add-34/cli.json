@@ -111,7 +111,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:15:00Z",
-            "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304"
+            "content": "設計の確認: 通った agent-planner df111f4f9750"
           },
           {
             "id": "c-dispatch",
@@ -262,7 +262,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計の確認: 通った agent-planner 7d2e5f8a1b3c4d6e9f0a1b2c3d4e5f6071829304",
+          "content": "設計の確認: 通った agent-planner df111f4f9750",
           "created_at": "2026-01-10T08:15:00Z"
         },
         {
@@ -396,6 +396,11 @@
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
       "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: df111f4f9750\n",
+      "exit": 0
     }
   ],
   "expected_records": [

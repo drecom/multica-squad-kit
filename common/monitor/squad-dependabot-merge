@@ -177,20 +177,15 @@ read_head() {
 outcome() { printf '%s\n%s\n' "$1" "$2"; }
 
 # PR 番号から取る差分が、指定した head のものかも照合する。
-# 文脈は残し、rebase で変わる blob のハッシュと hunk の行番号だけを除く。
 # 戻り値: 0 はハッシュを出力、1 は差分を取得できない、2 はバイナリを含みハッシュで比べられない、
 # 3 は取得中に head が変わった。4 は head の読み取りが失敗した。
 pr_diff_hash() {
-	local number=$1 head=$2 diff normalized binary_lines current_head
+	local number=$1 head=$2 diff normalized current_head
 	diff=$(gh api "repos/$REPO/pulls/$number" -H 'Accept: application/vnd.github.diff' 2>/dev/null) || return 1
 	[[ $diff == 'diff --git '* ]] || return 1
 	current_head=$(read_head "$number") || return 4
 	[[ $current_head == "$head" ]] || return 3
-	# バイナリは本文が差分に含まれず、blob の ID も消すので、内容が変わっても同じハッシュになる。
-	# grep -q は最初の一致で終わり、後ろが大きいと printf が SIGPIPE で落ちて pipefail が効くため、-c で最後まで読む。
-	binary_lines=$(printf '%s\n' "$diff" | grep -Ec '^(Binary files .* differ|GIT binary patch)$' || true)
-	((binary_lines == 0)) || return 2
-	normalized=$(printf '%s\n' "$diff" | sed -E '/^index /d; s/^@@ -[0-9]+(,[0-9]+)? \+[0-9]+(,[0-9]+)? @@/@@/') || return 1
+	normalized=$(squad_cli_normalize_diff "$diff") || return "$?"
 	printf '%s\n' "$normalized" | shasum -a 256 | awk '{print $1}'
 }
 

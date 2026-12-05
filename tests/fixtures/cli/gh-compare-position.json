@@ -1,0 +1,29 @@
+[
+  {
+    "commits": [
+      {
+        "sha": "762941318ee16e59dabbacb1b4049eec22f0d303"
+      }
+    ],
+    "files": [
+      {
+        "filename": "README",
+        "patch": "@@ -1 +1 @@\n-Hello World!\n\\ No newline at end of file\n+Hello World!",
+        "previous_filename": null,
+        "status": "modified"
+      }
+    ],
+    "merge_base_commit": {
+      "sha": "553c2077f0edc3d5dc5d17262f6aa498e69d6f8e"
+    },
+    "status": "ahead"
+  },
+  {
+    "commits": [],
+    "files": [],
+    "merge_base_commit": {
+      "sha": "553c2077f0edc3d5dc5d17262f6aa498e69d6f8e"
+    },
+    "status": "identical"
+  }
+]

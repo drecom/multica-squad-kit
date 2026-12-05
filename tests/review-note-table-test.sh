@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/review-note-table-test.sh で実行する。
 # マージの依頼に写す注意の入力の種類（コードの囲み・HTML コメント・その組み合わせ・見出しの位置・注意の節が複数）を、
-# 設計（docs/merge-request-reading.md）の「注意の入力の種類と写し方」の表の全行（tests/review-note-table.tsv）で確認する。
+# 注意の入力の種類と写し方の表の全行（tests/review-note-table.tsv。この表が正本）で確認する。
 # 表の行ごとに 1 件を確認し、結果の行に表の場所を書く。
 # 注意の写し方（common/monitor/squad-review-next の NOTE_PY）と、返事の指摘の一覧の読み方（同じ DECIDE_PY の finding_list）に、同じ入力を通す。
 # 見張りを実行せず、heredoc の処理だけを取り出して流す（削除前の tests/own-review-paths-test.sh が使っていた取り出し方と同じ）。
@@ -14,13 +14,12 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 root = Path(sys.argv[1])
-review_next = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
-cli_lib = (root / "common/monitor/squad-cli-lib").read_text(encoding="utf-8")
-doc = (root / "docs/merge-request-reading.md").read_text(encoding="utf-8")
-TABLE = "tests/review-note-table.tsv、docs/merge-request-reading.md の「注意の入力の種類と写し方」の表"
+source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
+TABLE = "tests/review-note-table.tsv"
 
 
 def extract(source, variable, marker):
@@ -32,14 +31,13 @@ def extract(source, variable, marker):
     return match[1]
 
 
-markup = extract(review_next, "MARKUP_PY", "MARKUPPY")
-review_result = extract(cli_lib, "SQUAD_CLI_REVIEW_RESULT_PY", "SQUADCLIREVIEWRESULTPY")
-note_code = compile(markup + "\n" + extract(review_next, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
+markup = extract(source, "MARKUP_PY", "MARKUPPY")
+note_code = compile(markup + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
 # finding_list が使う定義だけを DECIDE_PY から取り出す（残りは、タスクのファイルを読む処理）。
 needed_defs = {"tidy", "finding_list"}
 needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
-tree = ast.parse(extract(review_next, "DECIDE_PY", "DECIDEPY"))
+tree = ast.parse(extract(source, "DECIDE_PY", "DECIDEPY"))
 picked = []
 for node in tree.body:
     if isinstance(node, ast.FunctionDef) and node.name in needed_defs:
@@ -50,7 +48,6 @@ names = {node.name for node in picked if isinstance(node, ast.FunctionDef)}
 assert names == needed_defs, f"DECIDE_PY から取り出せない定義: {needed_defs - names}"
 list_namespace = {}
 exec(compile(markup, "squad-review-next:MARKUP_PY", "exec"), list_namespace)
-exec(compile(review_result, "squad-cli-lib:SQUAD_CLI_REVIEW_RESULT_PY", "exec"), list_namespace)
 exec(compile(ast.Module(body=picked, type_ignores=[]), "squad-review-next:DECIDE_PY", "exec"), list_namespace)
 
 
@@ -69,8 +66,21 @@ def run_note(body):
     return output.getvalue().rstrip("\n")
 
 
+def read_judge(reply):
+    """返事を、本物の行の読み手（squad_cli_control analyze）に通し、数える行と全行の並びを judge にする。"""
+    comment = {"id": "reply", "author_id": "qa", "author_type": "agent", "content": reply["content"],
+               "created_at": "2026-11-10T12:00:01Z", "parent_id": None, "source_task_id": "run-reply"}
+    analyzed = subprocess.run(
+        ["bash", "-c", 'source "$1/common/monitor/squad-cli-lib" && squad_cli_control analyze "$2" \'["L"]\' null',
+         "bash", str(root), json.dumps([comment])],
+        check=True, capture_output=True, text=True)
+    result = json.loads(analyzed.stdout)
+    return {"lines": result.get("lines") or {}, "raw": result.get("raw") or {}}
+
+
 def run_list(lines):
-    reply = {"content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    reply = {"id": "reply", "content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    list_namespace["judge"] = read_judge(reply)
     listed = list_namespace["finding_list"](reply)
     assert listed is not None, "finding_list が None を返した"
     _, items, dropped = listed
@@ -86,13 +96,7 @@ for number, line in enumerate((root / "tests/review-note-table.tsv").read_text(e
     rows.append(cells)
 assert rows, "表が空"
 
-# 設計の表と、テストの表が、同じ番号を同じ順に持つ。
-section = doc.split("### 注意の入力の種類と写し方", 1)
-assert len(section) == 2, "設計に「注意の入力の種類と写し方」の節がない"
-body = re.split(r"^#{1,3} ", section[1], maxsplit=1, flags=re.MULTILINE)[0]
-doc_ids = re.findall(r"^\| ([A-Z][0-9]+) \|", body, re.MULTILINE)
 table_ids = [cells[0] for cells in rows]
-assert doc_ids == table_ids, f"設計の表の番号とテストの表の番号が違う\n設計: {doc_ids}\n表: {table_ids}"
 assert len(set(table_ids)) == len(table_ids), "表に重なった番号がある"
 
 failures = []

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # .github/workflows/release-assets.yml と check.yml の配布物の検査の決まりを、読んで確認する。
 # ワークフローそのものは手元で動かせないので、きっかけ、権限、固定したバージョン、実行場所の決まりだけを見る。
-# 設計は docs/release.md の「発行のワークフロー」と「テストと CI」。YAML のパーサは使わず、行を読む。
+# YAML のパーサは使わず、行を読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"

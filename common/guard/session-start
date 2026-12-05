@@ -2,8 +2,7 @@
 # multica-squad-kit-managed
 """Multica のエージェントの実行の始めに、実行の記録の長さを残すフック（SessionStart）。
 
-手数の上限で終わった実行を SessionEnd のフックが見分けるとき、今回の実行で足された行だけを見るために使う
-（設計は docs/agent-run-stops.md「SessionEnd での手数の上限の見分け」）。Claude Code が、標準入力に JSON で入力を渡す。
+手数の上限で終わった実行を SessionEnd のフックが見分けるとき、今回の実行で足された行だけを見るために使う。Claude Code が、標準入力に JSON で入力を渡す。
   1. 同じ置き場の task_env.py で実行の ID を読む。役の実行と確認できなければ、何もせずに終わる
   2. 入力の hook_event_name が SessionStart かを見る。source が compact なら、作業を続けさせ、報告のときに返し方に従わせる文を JSON で出し、記録は書かない
   3. 記録を書くときは、session_id が UUID の形かを見る

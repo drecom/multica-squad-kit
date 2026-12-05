@@ -1,0 +1,18 @@
+[
+  {
+    "author": {
+      "is_bot": true,
+      "login": "app/dependabot"
+    },
+    "baseRefOid": "f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a",
+    "headRefOid": "d1a058a24c2d8d66aeaa738a1823ad6fb0871e6a",
+    "headRepository": {
+      "id": "MDEwOlJlcG9zaXRvcnkxOTc4MTQ2Mjk=",
+      "name": "checkout",
+      "nameWithOwner": "actions/checkout"
+    },
+    "mergeStateStatus": "BLOCKED",
+    "mergeable": "MERGEABLE",
+    "state": "OPEN"
+  }
+]

@@ -146,7 +146,7 @@ warn_run "指摘の一覧: 2 件
 - 1. 推奨: a.js:3${skip} 値がずれる
 - 2. 推奨: b.js。影響: 順序が違う"
 expect_stopped '扱いがない'
-# 一覧がない・2 回ある・件数が読めない・0 件。
+# 一覧がない・2 回ある・件数が読めない・0 件。2 つの頭は項目の続きにならないよう空行で区切る。
 for head in '' '指摘の一覧: 0 件' '指摘の一覧: 多い 件' '指摘の一覧:'; do
 	two_roles_round
 	if [[ -n $head ]]; then
@@ -161,6 +161,7 @@ done
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 1 件
 - 1. 推奨: x${skip} y
+
 指摘の一覧: 1 件
 - 1. 推奨: z${skip} w"
 result round-1 qa ✅ "$sha" なし

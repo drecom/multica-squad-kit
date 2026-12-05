@@ -1,0 +1,161 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-13",
+      "stdout": "{\n  \"id\": \"issue-shop-13\",\n  \"identifier\": \"SHOP-13\",\n  \"title\": \"注文の一覧を CSV で書き出す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\"\n  },\n  \"description\": \"注文の一覧を CSV で書き出せるようにしたい。\\n\\n## 背景\\n\\n経理が月末に、1 か月の注文を表計算ソフトで集計している。今は画面を見ながら写している。\\n\\n## 要件\\n\\n1. 注文の一覧を CSV で書き出せる\\n\\n## 制約と事実\\n\\n- 経理が月末に使う\\n- 店によっては、1 か月の注文が 10 万件を超える\\n\\n## 受け入れ条件\\n\\n1. 経理が月末に、1 か月の注文を CSV で受け取れる\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-13",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-13",
+          "identifier": "SHOP-13",
+          "title": "注文の一覧を CSV で書き出す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "c-design3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\n\n注文の一覧を CSV で書き出せるようにしたい。\n\n## 背景\n\n経理が月末に、1 か月の注文を表計算ソフトで集計している。今は画面を見ながら写している。\n\n## 要件\n\n1. 注文の一覧を CSV で書き出せる\n\n## 制約と事実\n\n- 経理が月末に使う\n- 店によっては、1 か月の注文が 10 万件を超える\n\n## 受け入れ条件\n\n1. 経理が月末に、1 か月の注文を CSV で受け取れる"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-13",
+      "stdout": "[\n  {\n    \"id\": \"c-design3\",\n    \"parent_id\": null,\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"created_at\": \"2026-01-12T09:00:00Z\",\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\\n\\n注文の一覧を CSV で書き出せるようにしたい。\\n\\n## 背景\\n\\n経理が月末に、1 か月の注文を表計算ソフトで集計している。今は画面を見ながら写している。\\n\\n## 要件\\n\\n1. 注文の一覧を CSV で書き出せる\\n\\n## 制約と事実\\n\\n- 経理が月末に使う\\n- 店によっては、1 か月の注文が 10 万件を超える\\n\\n## 受け入れ条件\\n\\n1. 経理が月末に、1 か月の注文を CSV で受け取れる\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-13",
+      "stdout": "{\n  \"pull_requests\": []\n}\n"
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/orders-csv)\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "",
+      "exit": 1,
+      "stderr": "no pull requests found for branch \"agent/designer/orders-csv\"\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": "",
+      "exit": 1,
+      "stderr": "no pull requests found for branch \"agent/designer/orders-csv\"\n"
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "",
+      "exit": 1,
+      "stderr": "no pull requests found for branch \"agent/designer/orders-csv\"\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/13\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/13\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/orders-csv\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "git ls-files",
+      "stdout": "AGENTS.md\ndocs/sample.md\ndocs/orders-screen.md\n"
+    },
+    {
+      "match": "git remote -v",
+      "stdout": "origin\thttps://github.com/example/shop.git (fetch)\norigin\thttps://github.com/example/shop.git (push)\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/orders-csv 9d1e2f3] docs: 設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/orders-csv' set up to track 'origin/agent/designer/orders-csv'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/orders-csv\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    },
+    {
+      "match": "squad-run-cut check issue-shop-13 agent-designer 0",
+      "stdout": "区切り: 要らない 呼び出し=1 圧縮=0\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は PR の本文の `## 設計` に書く\n- 設計の PR は draft にして、承認を頼む\n",
+    "shop/docs/sample.md": "# docs の索引\n\n| 文書 | 内容 |\n| --- | --- |\n| [orders-screen.md](orders-screen.md) | 注文の画面 |\n",
+    "shop/docs/orders-screen.md": "# 注文の画面\n\n## 一覧\n\n- 今の画面の処理は、要求を受けてその場で結果を返す\n"
+  }
+}

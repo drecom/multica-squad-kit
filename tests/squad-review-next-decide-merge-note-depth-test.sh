@@ -6,9 +6,9 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-merge-note-lib.sh"
 
-# 整えたあとも本文が読めなくなったときは、注意の行を読めない旨に替えて 1 回だけ確認し直す。
-note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: 読めない（写すと読めない本文になる）"
-echo 'PASS review-next-decide: 写すと本文が読めなくなるときは、注意の行を読めない旨に替えて書く'
+# 写した行が引用の形になっても、固定の行がすべて数える行なら、本文は書ける。注意の行を読めない旨に替えるのは、整えたあとも数えない位置に固定の行が残るときだけ（その確認は decide を切り替えるフェーズで確認する）。
+note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を流し直す'
+echo 'PASS review-next-decide: 写した行が引用の形でも、固定の行が数える行なら、注意をそのまま写して書く'
 
 # PR の本文を読めないときも、依頼は書く。
 reset
@@ -66,7 +66,7 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-
 two_roles_round
 set_issue_labels label-imp
 all_ok round-1 "$sha" code-reviewer qa
-merge_depth=$(depth_line 'PR の概要と設計文書まで' 重要のタスク 注意なし 0 0)
+merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意なし 0 0)
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 # 重要のマークは、注意や指摘や前からある不具合がなくても先に当たる。注意があれば、その状態も深さの行に出る。
@@ -74,7 +74,7 @@ two_roles_round
 set_issue_labels label-imp
 set_pr_body $'## 注意\n\n評価を流し直す'
 all_ok round-1 "$sha" code-reviewer qa
-merge_depth=$(depth_line 'PR の概要と設計文書まで' 重要のタスク 注意あり 0 0)
+merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意あり 0 0)
 merge_note='マージの前に人間がすること: 評価を流し直す'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"

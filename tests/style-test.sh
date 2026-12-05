@@ -93,16 +93,16 @@ echo 'PASS style: 診断の確認表の相互の開始記号・単行と複数�
 
 # 一覧は、書き直すまでの文書を引数なしで飛ばし、引数に渡すと検査する。誤りがあると止まる。
 tree="$test_dir/tree"
-mkdir -p "$tree/scripts" "$tree/docs"
+mkdir -p "$tree/scripts"
 cp "$root/scripts/check-style.py" "$tree/scripts/"
-printf '# 題\n\n文末は です。\n' >"$tree/docs/a.md"
-printf '# 題\n\n文末は常体にする。\n' >"$tree/docs/b.md"
-printf 'docs/a.md\n' >"$tree/scripts/style-exempt.txt"
+printf '# 題\n\n文末は です。\n' >"$tree/README.md"
+printf '# 題\n\n文末は常体にする。\n' >"$tree/manual.md"
+printf 'README.md\n' >"$tree/scripts/style-exempt.txt"
 python3 "$tree/scripts/check-style.py" >/dev/null
-if python3 "$tree/scripts/check-style.py" "$tree/docs/a.md" >/dev/null 2>&1; then exit 1; fi
+if python3 "$tree/scripts/check-style.py" "$tree/README.md" >/dev/null 2>&1; then exit 1; fi
 echo 'PASS style: 一覧のファイルは引数がないと飛ばし、引数に渡すと検査する'
 
-for bad in 'docs/b.md\ndocs/a.md\n' 'docs/a.md\ndocs/a.md\n' 'docs/a.md\n\n' 'docs/none.md\n'; do
+for bad in 'manual.md\nREADME.md\n' 'README.md\nREADME.md\n' 'README.md\n\n' 'none.md\n'; do
 	printf "$bad" >"$tree/scripts/style-exempt.txt"
 	status=0
 	python3 "$tree/scripts/check-style.py" >/dev/null 2>"$test_dir/err" || status=$?

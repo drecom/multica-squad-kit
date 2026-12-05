@@ -365,7 +365,14 @@ assert_jq -s 'all(.[] | select(.[0:3] == ["issue","comment","list"]);
  index("--full") != null and index("--compact") == null)' "$test_dir/calls.jsonl"
 echo 'PASS 条件付き: 正常な省略を受け入れ、ci-check と ci-held は compact を使わない'
 
-for defect in task-status task-category comment-source run-kind run-trigger wakeup-instruction wakeup-event check-name check-workflow check-conclusion context-name; do
+# source_task_id は任意の欄なので、エージェントのコメントになくても、ci-check は止まらず今のとおり終わる。
+reset_fixture
+fixture issue-comments agent | jq '[del(.source_task_id)]' >"$test_dir/comments.json"
+fixture issue-runs direct | jq '[del(.trigger_comment_id) + {agent_id:"fixer",status:"running"}]' >"$test_dir/runs.json"
+check_ci $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）'
+echo 'PASS 任意の欄: エージェントのコメントに source_task_id がなくても、ci-check が止まらず終わる'
+
+for defect in task-status task-category run-kind run-trigger wakeup-instruction wakeup-event check-name check-workflow check-conclusion context-name; do
  reset_fixture
  touch "$test_dir/allow-missing-fields"
  action=ci-check
@@ -373,9 +380,6 @@ for defect in task-status task-category comment-source run-kind run-trigger wake
  case $defect in
  task-status) source=task; reading=issue-get; field=status; filter='del(.status)' ;;
  task-category) source=task; reading=issue-get; field=status_category; filter='del(.status_category)' ;;
- comment-source)
-  fixture issue-comments agent | jq '[.]' >"$test_dir/comments.json"
-  source=comments; reading=issue-comments; field=source_task_id; filter='map(del(.source_task_id))' ;;
  run-kind|run-trigger)
   fixture issue-runs comment | jq '[. + {agent_id:"fixer",status:"running"}]' >"$test_dir/runs.json"
   source=runs; reading=issue-runs; field=kind

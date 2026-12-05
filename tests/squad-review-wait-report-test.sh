@@ -57,19 +57,19 @@ reset_calls
 build_comments $both >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 build_comments $both $own_record >"$test_dir/comments.json"
-bash "$script" report test-issue trigger "$test_dir/result.md"
+bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(list_count) == 3 && -z $(slept) && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
-assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "trigger")' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
+assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
 echo 'PASS report: 結果、同じ役の決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
 # 役が `返事の回:` の行を書いていても、スクリプトが付ける 1 行だけにする。/note のない結果には /note を足す。
 reset_calls
 printf '確認したコミット: abc\n返事の回: other\n結果です' >"$test_dir/plain-result.md"
 build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
-bash "$script" report test-issue trigger "$test_dir/plain-result.md"
-assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n結果です\n返事の回: round\n"' "$test_dir/posted.jsonl"
+bash "$script" report test-issue round "$test_dir/plain-result.md"
+assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n結果です\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 echo 'PASS report: 返事の回の行は、スクリプトが 1 行だけ付ける'
 
 # すぐの読み直しで相手が見えず、待ってからの読み直しで見えたときは、そこで決める記録を書いて決める。
@@ -78,16 +78,16 @@ build_comments result:a:r1:5 >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 build_comments $both >"$test_dir/comments.3.json"
 build_comments $both $own_record >"$test_dir/comments.json"
-bash "$script" report test-issue trigger "$test_dir/result.md"
+bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(slept) == 20 && $(list_count) == 4 && $(posted_decide_count) == 1 && $(decide_calls) == 'decide test-issue round' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS report: 待ってからの読み直しで相手が見えれば、決める記録を書いて決める'
 
 # 待っても返していない役がいれば、記録も知らせも書かず、決めない。読み直しは 1 回だけ。待つ秒数は REVIEW_WAIT_RECHECK_SECONDS に従う。
 reset_calls
 build_comments result:a:r1:5 >"$test_dir/comments.json"
-bash "$script" report test-issue trigger "$test_dir/result.md"
+bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(slept) == 20 && $(list_count) == 3 && $(jq -s length "$test_dir/posted.jsonl") == 1 && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-REVIEW_WAIT_RECHECK_SECONDS=7 bash "$script" report test-issue trigger "$test_dir/result.md"
+REVIEW_WAIT_RECHECK_SECONDS=7 bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(slept) == 20,7 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS report: 待っても返していない役がいれば何も書かず決めない。待つ秒数は REVIEW_WAIT_RECHECK_SECONDS に従う'
 
@@ -95,7 +95,7 @@ echo 'PASS report: 待っても返していない役がいれば何も書かず�
 for existing in ready:orch:k1:7 next:orch:n1:7 claim:orch:c1:7 decide:b:d1:7; do
 	reset_calls
 	build_comments $both "$existing" >"$test_dir/comments.json"
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 && -z $(decide_calls) && -z $(slept) && $(list_count) == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 done
 echo 'PASS report: 知らせ・次の依頼・次へ回す記録・ほかの決める記録があれば、記録を書かず決めない'
@@ -107,7 +107,7 @@ for race in decide:b:other:80:0 decide:b:other:95:1 decide:b:a0:90:0 decide:b:zz
 	build_comments $both >"$test_dir/comments.1.json"
 	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 	build_comments $both $own_record "$kind:$who:$id:$sec" >"$test_dir/comments.json"
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(posted_decide_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 	if [[ $expect == 1 ]]; then [[ $(decide_calls) == 'decide test-issue round' ]]; else [[ -z $(decide_calls) ]]; fi
 done
@@ -119,7 +119,7 @@ for later in next:orch:n1:95 claim:orch:c1:95; do
 	build_comments $both >"$test_dir/comments.1.json"
 	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
 	build_comments $both $own_record "$later" >"$test_dir/comments.json"
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ -z $(decide_calls) && $(jq -s length "$test_dir/posted.jsonl") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 done
 echo 'PASS report: 記録のあとに次の依頼や次へ回す記録が見えたら決めない'
@@ -134,10 +134,10 @@ for reason in '設計の見直しの回はリーダーが扱う' '設計への�
 	build_comments $both $own_record >"$test_dir/comments.json"
 	printf '次の依頼を決められません: %s\n' "$reason" >"$test_dir/decide-out"
 	echo 3 >"$test_dir/decide-status"
-	bash "$script" report test-issue trigger "$test_dir/result.md"
+	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(posted_ready_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 3 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていた役の結果が、すべてそろいました。\n\n返した役:\n- demo-code-reviewer-test\n- demo-qa-test\n"
 		and (.[2].body | contains("mention://agent/") | not)
-		and (.[2].args | index("--parent") as $i | .[$i+1] == "trigger")' "$test_dir/posted.jsonl" >/dev/null
+		and (.[2].args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl" >/dev/null
 done
 echo 'PASS report: 決められないときは、理由の行を足した知らせでスクワッドのリーダーを起こす'
