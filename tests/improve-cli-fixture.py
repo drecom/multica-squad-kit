@@ -7,8 +7,10 @@ from pathlib import Path
 
 
 LIST_KEYS = {"issues": list, "has_more": bool}
+SEARCH_KEYS = {"issues": list}
 ISSUE_KEYS = {"id": str, "identifier": str, "title": str, "status": str, "project_id": str, "metadata": dict,
-              "created_at": str, "updated_at": str, "creator_id": str}
+              "created_at": str, "updated_at": str, "creator_id": str, "description": str,
+              "assignee_id": (str, type(None))}
 COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "content": str, "created_at": str,
                 "attachments": list}
 ATTACHMENT_KEYS = {"id": str, "filename": str}
@@ -39,6 +41,10 @@ def check(shape, body):
         require(body, ISSUE_KEYS, shape)
     elif shape == "issue-list":
         require(body, LIST_KEYS, shape)
+        for issue in body["issues"]:
+            require(issue, ISSUE_KEYS, shape)
+    elif shape == "issue-search":
+        require(body, SEARCH_KEYS, shape)
         for issue in body["issues"]:
             require(issue, ISSUE_KEYS, shape)
     elif shape == "comment-list":
@@ -125,13 +131,31 @@ def list_issues(world, args):
                         "offset": offset, "total": len(issues)})
 
 
+def refuse(world, step):
+    if step in world.get("fail", []):
+        fail(f"{step} に失敗しました", 1)
+
+
 def create_issue(world, args):
+    refuse(world, "create")
     identifier = f"NEW-{len(world['issues']) + 1}"
+    path = option(args, "--description-file")
+    if path is not None and "--allow-external-file" not in args:
+        fail("--allow-external-file が要ります", 2)
     issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
              "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
-             "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"]}
+             "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"],
+             "description": Path(path).read_text(encoding="utf-8") if path is not None else "", "assignee_id": None}
     world["issues"][issue["id"]] = issue
     emit("issue-get", issue)
+
+
+def search_issues(world, args):
+    word, project = args[2], option(args, "--project")
+    found = [dict(issue, match_source="title") for issue in world["issues"].values()
+             if issue["project_id"] == project and (word in issue["title"] or word in issue.get("description", ""))
+             and ("--include-closed" in args or issue["status"] not in ("done", "cancelled"))]
+    emit("issue-search", {"issues": found[:int(option(args, "--limit"))]})
 
 
 def add_comment(world, args):
@@ -161,8 +185,21 @@ def answer(world, args):
         create_issue(world, args)
     elif args[:3] == ["issue", "metadata", "set"]:
         issue = world["issues"].get(args[3]) or fail("タスクがありません")
+        refuse(world, "metadata:" + option(args, "--key"))
         value = option(args, "--value")
         issue["metadata"][option(args, "--key")] = value if option(args, "--type") == "string" else json.loads(value)
+    elif args[:2] == ["issue", "assign"]:
+        issue = world["issues"].get(args[2]) or fail("タスクがありません")
+        refuse(world, "assign")
+        if "--no-start" not in args:
+            fail("--no-start が要ります", 2)
+        issue["assignee_id"] = option(args, "--to-id")
+    elif args[:2] == ["issue", "status"]:
+        issue = world["issues"].get(args[2]) or fail("タスクがありません")
+        refuse(world, "status")
+        issue["status"] = args[3]
+    elif args[:2] == ["issue", "search"]:
+        search_issues(world, args)
     elif args[:3] == ["issue", "comment", "list"]:
         emit("comment-list", world["comments"].get(args[3], []))
     elif args[:3] == ["issue", "comment", "add"]:
@@ -191,5 +228,14 @@ def run(work, action, *spec):
         world = json.loads(path.read_text(encoding="utf-8"))
         answer(world, args)
         path.write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
+    elif action == "gh":
+        file, *args = spec
+        world = json.loads(Path(file).read_text(encoding="utf-8"))
+        refuse(world, "gh")
+        if args[:2] != ["pr", "list"] or option(args, "--repo") != world["repository"]:
+            fail(f"想定していない gh の呼び出し: {' '.join(args)}", 2)
+        word = option(args, "--search")
+        found = [pull for pull in world.get("pulls", []) if word in pull["title"]]
+        print(json.dumps(found[:int(option(args, "--limit"))], ensure_ascii=False))
     else:
         raise ValueError(f"unknown improve fixture action: {action}")

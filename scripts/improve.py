@@ -69,6 +69,18 @@ SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if re
 SWEEP_CLASS_SUFFIX = "なかった"
 
 STORE_TITLE = "改善のループの記録"
+REPOSITORY = "drecom/multica-squad-kit"
+IMPROVE_PREFIX = "改善: "
+CLASS_LINE = re.compile(r"^類のキー:[ \t]*(c[0-9a-f]{10})[ \t]*$", re.M)
+PULL_REQUEST = re.compile(r"github\.com/" + re.escape(REPOSITORY) + r"/pull/([0-9]+)")
+NO_CLASS = "c" + "0" * 10
+LEVELS = ("禁止", "機械の判定", "動作の確認", "文")
+SEARCH_LIMIT = 20
+SEARCH_WORDS = 3
+SEARCH_SPLIT = re.compile(r"[のをにはがでともへ、。,:：・()（）\s]+")
+ORIGIN_LIMIT = 30
+USAGE_TIMEOUT = 60
+READ_ERRORS = (ValueError, OSError, subprocess.TimeoutExpired, KeyError, TypeError, AttributeError)
 LOG_FILE = "improve-log.tsv"
 STATE_FILE = "state.json"
 LOCK_FILE = "lock"
@@ -488,21 +500,32 @@ def collect_copies(task, writer, allowed, scratch):
     return rows, used, skipped
 
 
-def list_sweep_tasks(project):
+def marked(task, name, value):
+    found = (task.get("metadata") or {}).get(name)
+    return found is True if value == "true" else found == value
+
+
+def list_tasks(project, statuses, metadata=None):
     tasks = {}
-    for status in TASK_STATUSES:
+    for status in statuses:
         offset = 0
         while True:
-            page = cli_json(["issue", "list", "--project", project, "--status", status,
-                             "--metadata", "improve_log=true", "--limit", str(PAGE_SIZE), "--offset", str(offset)])
+            arguments = ["issue", "list", "--project", project, "--status", status]
+            if metadata is not None:
+                arguments += ["--metadata", f"{metadata[0]}={metadata[1]}"]
+            page = cli_json([*arguments, "--limit", str(PAGE_SIZE), "--offset", str(offset)])
             batch = page["issues"]
             for task in batch:
-                if task.get("project_id") == project and (task.get("metadata") or {}).get("improve_log") is True:
+                if task.get("project_id") == project and (metadata is None or marked(task, *metadata)):
                     tasks[task["id"]] = task
             if not page.get("has_more") or not batch:
                 break
             offset += len(batch)
     return sorted(tasks.values(), key=lambda task: (task["created_at"], task["id"]))
+
+
+def list_sweep_tasks(project):
+    return list_tasks(project, TASK_STATUSES, ("improve_log", "true"))
 
 
 def write_copy(path, rows):
@@ -622,23 +645,38 @@ def usage_percent(value):
     return number if number.is_finite() and number >= 0 else None
 
 
-def read_usage(path):
+def parse_usage(text):
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(text)
         week = usage_percent(data["claude"]["week"]["used_percent"])
         session = usage_percent(data["claude"]["session"]["used_percent"])
         codex = usage_percent(data["codex"]["week"]["used_percent"])
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError):
         return None, None, None
     return week, session, codex
+
+
+def read_usage(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None, None, None
+    return parse_usage(text)
+
+
+def run_usage(command):
+    try:
+        result = subprocess.run([str(command)], capture_output=True, text=True, timeout=USAGE_TIMEOUT)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None, None, None
+    return parse_usage(result.stdout) if result.returncode == 0 else (None, None, None)
 
 
 def usage_field(value):
     return "不明" if value is None else format(min(value, Decimal(100)), "f")
 
 
-def hold_back(usage):
-    week, session, codex = read_usage(usage)
+def hold_back_values(week, session, codex):
     reasons = []
     if week is None or session is None:
         reasons.append("Claude の使用率を読めない")
@@ -654,6 +692,10 @@ def hold_back(usage):
             reasons.append("Codex の週の使用率が 80% 以上")
     claude = None if week is None or session is None else max(week, session)
     return "、".join(reasons), (usage_field(claude), usage_field(codex))
+
+
+def hold_back(usage):
+    return hold_back_values(*read_usage(usage))
 
 
 def previous_conclusions(rows):
@@ -687,17 +729,18 @@ def partial_tasks(rows, listed):
     return partial
 
 
-def select(watcher, sweep, snapshot, usage, at, pass_number):
-    watcher_rows, sweep_rows = load_logs(watcher, sweep)
-    rows = watcher_rows + sweep_rows
-    times = read_times(rows)
-    tasks = read_snapshot(snapshot)
-    start = window_start(at)
-    closed = {}
-    for task in tasks:
-        if task["status"] in CLOSED_STATUSES:
-            closed[task["class"]] = max(closed.get(task["class"], ""), task["closed_at"])
-    counts, names, seen = {}, {}, set()
+def memo(function):
+    cache = []
+
+    def call():
+        if not cache:
+            cache.append(function())
+        return cache[0]
+    return call
+
+
+def count_events(rows, times, closed, start, at):
+    counts, names, events, seen = {}, {}, {}, set()
     for kind, fields in rows:
         if kind != "出来事" or fields in seen:
             continue
@@ -706,47 +749,77 @@ def select(watcher, sweep, snapshot, usage, at, pass_number):
         if start <= when <= at and when > closed.get(fields[1], ""):
             counts[fields[1]] = counts.get(fields[1], 0) + 1
             names[fields[1]] = fields[2]
-    listed = {task["identifier"] for task in tasks}
-    partial = partial_tasks(watcher_rows, listed)
+            events.setdefault(fields[1], []).append(fields)
+    return counts, names, events
+
+
+def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=True, partial=None, finish=False):
+    rows = watcher_rows + other_rows
+    times = read_times(rows)
+    start = window_start(at)
+    closed = {}
+    for task in tasks:
+        if task["status"] in CLOSED_STATUSES:
+            closed[task["class"]] = max(closed.get(task["class"], ""), task["closed_at"])
+    counts, names, events = count_events(rows, times, closed, start, at)
+    if partial is None:
+        partial = partial_tasks(watcher_rows, {task["identifier"] for task in tasks})
+    unfinished = set(partial.values())
     open_by_class = {}
     for task in tasks:
         if task["status"] in OPEN_STATUSES:
             open_by_class.setdefault(task["class"], []).append(task["identifier"])
-    for identifier, key in partial.items():
-        open_by_class.setdefault(key, []).append(identifier)
+    if not finish:
+        for identifier, key in partial.items():
+            open_by_class.setdefault(key, []).append(identifier)
     used = len({task["identifier"] for task in tasks if task["status"] in OPEN_STATUSES and task["auto"]}
                | set(partial))
-    reason, shown = hold_back(usage)
     previous = previous_conclusions(watcher_rows)
-    tried = failed_attempts(sweep_rows)
     classes, output = [], []
     for key in sorted(counts, key=lambda item: (-counts[item], item)):
         number = counts[key]
-        entry = {"key": key, "name": names[key], "count": number, "tried": tried.get(key, "なし")}
+        entry = {"key": key, "name": names[key], "count": number}
+        shown = None
         if number == 1:
             conclusion = "作らない:1回だけ"
         elif key in open_by_class:
             conclusion = "作らない:開いたタスク " + sorted(open_by_class[key], key=task_order)[0]
-        elif used >= AUTO_LIMIT:
+        elif used - (finish and key in unfinished) >= AUTO_LIMIT:
             conclusion = "作らない:上限"
-        elif reason:
-            conclusion = "見送り"
-            entry["reason"] = reason
         else:
-            used += 1
-            conclusion = "作る"
+            reason, shown = hold_back_values(*usage())
+            if reason:
+                conclusion = "見送り"
+                entry["reason"] = reason
+            else:
+                used += not (finish and key in unfinished)
+                conclusion = "作る"
         entry["conclusion"] = conclusion
         classes.append(entry)
-        if previous.get(key) != conclusion:
+        changed = previous.get(key) != conclusion
+        if full or changed:
+            entry["tried"] = tried(key)
+        if changed:
             if conclusion == "見送り":
-                output.append(format_row("見送り", (str(pass_number), key, reason, *shown)))
+                output.append(("見送り", (str(pass_number), key, entry["reason"], *shown)))
             else:
-                output.append(format_row("判定", (str(pass_number), key, str(number), conclusion, entry["tried"])))
+                output.append(("判定", (str(pass_number), key, str(number), conclusion, entry["tried"])))
     recurring = sum(item["count"] >= 2 for item in classes)
-    events = sum(counts.values())
-    return {"at": at, "pass": pass_number, "window": {"from": start, "to": at}, "classes": classes, "rows": output,
-            "summary": {"events": events, "classes": len(classes), "recurring": recurring,
-                        "once": len(classes) - recurring, "repeats": events - len(classes)}}
+    total = sum(counts.values())
+    result = {"at": at, "pass": pass_number, "window": {"from": start, "to": at}, "classes": classes, "rows": output,
+              "summary": {"events": total, "classes": len(classes), "recurring": recurring,
+                          "once": len(classes) - recurring, "repeats": total - len(classes)}}
+    return result, events
+
+
+def select(watcher, sweep, snapshot, usage, at, pass_number):
+    watcher_rows, sweep_rows = load_logs(watcher, sweep)
+    values = memo(lambda: read_usage(usage))
+    attempts = failed_attempts(sweep_rows)
+    result, _ = decide(watcher_rows, sweep_rows, read_snapshot(snapshot), values,
+                       lambda key: attempts.get(key, "なし"), at, pass_number)
+    result["rows"] = [format_row(kind, fields) for kind, fields in result["rows"]]
+    return result
 
 
 def classify(watcher, sweep, at):
@@ -1366,6 +1439,238 @@ def copy_out(data, state, now, scratch):
     return len(fresh)
 
 
+def gh_json(arguments):
+    result = subprocess.run(["gh", *arguments], capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise ValueError(f"gh の呼び出しに失敗しました: {' '.join(arguments[:2])}")
+    return json.loads(result.stdout)
+
+
+def one_line(value):
+    return " ".join(str(value).split())
+
+
+def search_words(name):
+    words = list(dict.fromkeys(word for word in SEARCH_SPLIT.split(name) if len(word) >= 2))
+    return sorted(words, key=lambda word: -len(word))[:SEARCH_WORDS]
+
+
+def recall_closed(project, key):
+    closed = []
+    for task in list_tasks(project, CLOSED_STATUSES, ("improve_class", key)):
+        numbers = set(PULL_REQUEST.findall(task.get("description") or ""))
+        for comment in cli_json(["issue", "comment", "list", task["id"], "--full"]):
+            numbers.update(PULL_REQUEST.findall(comment.get("content") or ""))
+        closed.append({"task": task["identifier"], "status": task["status"], "title": one_line(task.get("title") or ""),
+                       "pull_requests": sorted(map(int, numbers))})
+    return closed
+
+
+def recall_origins(rows, key, at):
+    times, start = read_times(rows), window_start(at)
+    origins, numbers = {}, set()
+    for kind, fields in rows:
+        if kind != "出来事" or fields[1] != key:
+            continue
+        if fields[0] != "seed" and not start <= event_time(fields[3], fields[7], fields[8], times) <= at:
+            continue
+        numbers.update(int(match[1:]) for match in BASELINE_PR.findall(fields[6]))
+        if TASK_IDENTIFIER.fullmatch(fields[7]):
+            origins.setdefault(fields[7], set()).add(fields[6])
+    return ([{"task": task, "sources": sorted(sources)} for task, sources in sorted(origins.items(), key=lambda item: task_order(item[0]))],
+            sorted(numbers))
+
+
+def recall_search(project, words):
+    found = {}
+    for word in words:
+        for task in cli_json(["issue", "search", word, "--project", project, "--include-closed",
+                              "--limit", str(SEARCH_LIMIT)])["issues"]:
+            found.setdefault(task["identifier"], {"task": task["identifier"], "status": task["status"],
+                                                  "title": one_line(task.get("title") or ""), "word": word})
+    return sorted(found.values(), key=lambda item: task_order(item["task"]))
+
+
+def recall_pull_requests(words):
+    found = {}
+    for word in words:
+        for pull in gh_json(["pr", "list", "--repo", REPOSITORY, "--state", "all", "--search", word,
+                             "--json", "number,title,state", "--limit", str(SEARCH_LIMIT)]):
+            found.setdefault(pull["number"], {"number": pull["number"], "title": one_line(pull.get("title") or ""),
+                                              "state": pull["state"]})
+    return [found[number] for number in sorted(found)]
+
+
+def recall(project, key, rows, at, name=None):
+    if name is None:
+        names = [fields[2] for kind, fields in rows if kind == "出来事" and fields[1] == key]
+        if not names:
+            raise ValueError("このキーの類が記録にありません")
+        name = names[0]
+    words = search_words(name)
+    result = {"key": key, "name": name, "closed": [], "origins": [], "origin_pull_requests": [], "found": [],
+              "pull_requests": [], "unreadable": []}
+    for label, field, read in (
+            ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key)),
+            ("手当ての言葉を含むタスク", "found", lambda: recall_search(project, words)),
+            ("原本の PR", "pull_requests", lambda: recall_pull_requests(words))):
+        try:
+            result[field] = read()
+        except READ_ERRORS:
+            result["unreadable"].append(label)
+    result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
+    return result
+
+
+def recall_lines(found):
+    lines = []
+    for item in found["closed"]:
+        numbers = "".join(f"、PR #{number}" for number in item["pull_requests"])
+        lines.append(f"- 閉じた改善のタスク {item['task']}（{item['status']}{numbers}）{item['title']}")
+    for item in found["origins"]:
+        lines.append(f"- 出どころのタスク {item['task']}（{'、'.join(item['sources'])}）")
+    for number in found["origin_pull_requests"]:
+        lines.append(f"- 出どころの PR #{number}")
+    for item in found["found"]:
+        lines.append(f"- 言葉「{item['word']}」に当たったタスク {item['task']}（{item['status']}）{item['title']}")
+    for item in found["pull_requests"]:
+        lines.append(f"- 原本の PR #{item['number']}（{item['state']}）{item['title']}")
+    return lines or ["- なし"]
+
+
+def task_body(entry, events, start, at, read_count, tried, found):
+    unreadable = "、".join(found["unreadable"])
+    if unreadable:
+        tried = f"確認できない:{unreadable}" if tried == "なし" else f"{tried}。確認できない:{unreadable}"
+    per_task = ratio_text(entry["count"], read_count)
+    ordered = sorted(events, key=lambda fields: (fields[8], fields[6]))
+    lines = [f"類: {entry['name']}", f"類のキー: {entry['key']}",
+             f"回数: {entry['count']}（{start} から {at} までの {WINDOW_DAYS} 日）",
+             f"動くはずの数: 1 タスクあたり {per_task} 回（読んだタスク {read_count} 件）。手当てが効けば下がる", "",
+             "## 出どころ", ""]
+    for fields in ordered[:ORIGIN_LIMIT]:
+        lines.append(f"- {fields[5]}（種類: {fields[3]}、タスク: {fields[7]}、出どころ: {fields[6]}）")
+    if len(ordered) > ORIGIN_LIMIT:
+        lines.append(f"- ほか {len(ordered) - ORIGIN_LIMIT} 件")
+    lines += ["", "## 前の試み", "", f"前に試した: {tried}", "",
+              "同じ手当てが却下されたか戻されたか、結果が 外れ なら、同じ手当ては推さない。", ""]
+    lines += recall_lines(found)
+    lines += ["", "## 手当ての表", "", "| 手当て | 使う、または使わない理由 |", "| --- | --- |"]
+    lines += [f"| {level} | |" for level in LEVELS]
+    lines += ["", "推す手当て: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
+              "- 類の見つけ方が正しいか（同じ誤りが 2 回以上あったか）。決まったら `類の判定: 正しい` か `類の判定: 誤検出` の行をコメントに書く",
+              "- 手当ての表の各行を、使うか使わない理由で埋め、推す手当てを 1 つ決める", "", "要件の合意: まだ", ""]
+    return "\n".join(lines)
+
+
+def find_partials(project, watcher):
+    found = {}
+    for task in list_tasks(project, ("backlog",)):
+        if (task.get("creator_id") == watcher and not task.get("assignee_id")
+                and (task.get("title") or "").startswith(IMPROVE_PREFIX)):
+            keys = CLASS_LINE.findall(task.get("description") or "")
+            if len(keys) == 1:
+                found[task["identifier"]] = (keys[0], task["id"])
+    return found
+
+
+def improve_tasks(project, keys):
+    found = {}
+    for task in list_tasks(project, TASK_STATUSES, ("improve_auto", "true")):
+        found[task["id"]] = task
+    for key in keys:
+        for task in list_tasks(project, TASK_STATUSES, ("improve_class", key)):
+            found[task["id"]] = task
+    entries = []
+    for task in found.values():
+        if TASK_IDENTIFIER.fullmatch(task["identifier"]) is None:
+            continue
+        meta = task.get("metadata") or {}
+        key = meta.get("improve_class")
+        entry = {"identifier": task["identifier"], "status": task["status"],
+                 "class": key if isinstance(key, str) and CLASS_KEY.fullmatch(key) else NO_CLASS,
+                 "auto": meta.get("improve_auto") is True}
+        if task["status"] in CLOSED_STATUSES:
+            entry["closed_at"] = iso_time(task["updated_at"])
+        entries.append(entry)
+    return entries
+
+
+def finish_task(task, key, squad):
+    for name, value, kind in (("improve_class", key, "string"), ("improve_auto", "true", "bool"),
+                              ("repository", REPOSITORY, "string")):
+        cli(["issue", "metadata", "set", task, "--key", name, "--value", value, "--type", kind])
+    cli(["issue", "assign", task, "--to-id", squad, "--no-start"])
+    cli(["issue", "status", task, "todo"])
+
+
+def sweep_attempts(project, sweep_agent, scratch):
+    rows = []
+    for task in list_sweep_tasks(project):
+        found, _, _ = collect_copies(task["id"], sweep_agent, SWEEP_KINDS, scratch)
+        rows += found
+    return failed_attempts(rows)
+
+
+def improve_step(args, data, state, scratch, rows, now, number):
+    log = state / LOG_FILE
+    start = window_start(now)
+    raw, _, _ = count_events(rows, read_times(rows), {}, start, now)
+    keys = sorted(key for key, count in raw.items() if count >= 2)
+    if keys:
+        partials = find_partials(args.project, data["watcher"])
+        tasks = [task for task in improve_tasks(args.project, keys) if task["identifier"] not in partials]
+    else:
+        partials, tasks = {}, []
+    by_key = {}
+    for identifier, (key, task) in sorted(partials.items(), key=lambda item: task_order(item[0])):
+        by_key.setdefault(key, (identifier, task))
+    attempts = []
+
+    def tried(key):
+        if not attempts:
+            try:
+                attempts.append(sweep_attempts(args.project, args.sweep_agent, scratch))
+            except READ_ERRORS:
+                attempts.append(None)
+        return "確認できない:掃除の結果" if attempts[0] is None else attempts[0].get(key, "なし")
+
+    result, events = decide(rows, [], tasks, memo(lambda: run_usage(args.usage_read)), tried, now, number,
+                            full=False, partial={identifier: key for identifier, (key, _) in partials.items()},
+                            finish=True)
+    append_rows(log, result["rows"])
+    read_count = sum(start <= when <= now for when in read_times(rows).values())
+    recorded = {fields[2] for kind, fields in rows if kind == "作りかけ"}
+    summary = {"judged": sum(kind == "判定" for kind, _ in result["rows"]),
+               "held": sum(kind == "見送り" for kind, _ in result["rows"]),
+               "created": [], "finished": [], "create_stopped": None}
+    for entry in result["classes"]:
+        if entry["conclusion"] != "作る":
+            continue
+        key, identifier, task = entry["key"], None, None
+        try:
+            if key in by_key:
+                identifier, task = by_key[key]
+            else:
+                found = recall(args.project, key, rows, now, entry["name"])
+                body = Path(scratch) / "body.md"
+                body.write_text(task_body(entry, events.get(key, []), start, now, read_count, tried(key), found),
+                                encoding="utf-8")
+                created = cli_json(["issue", "create", "--project", args.project, "--status", "backlog",
+                                    "--title", IMPROVE_PREFIX + entry["name"], "--description-file", str(body),
+                                    "--allow-external-file"])
+                identifier, task = created["identifier"], created["id"]
+            finish_task(task, key, args.squad)
+        except READ_ERRORS as error:
+            if identifier is not None and identifier not in recorded:
+                append_rows(log, [("作りかけ", (str(number), key, identifier))])
+            summary["create_stopped"] = f"{identifier or entry['name']}: {error}"
+            break
+        append_rows(log, [("作った", (str(number), key, identifier))])
+        summary["finished" if key in by_key else "created"].append(identifier)
+    return summary
+
+
 def watch(args):
     state = args.state
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1387,6 +1692,7 @@ def watch(args):
                                               rows + task_rows, Path(os.path.expanduser("~")))
             sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows, data, scratch)
             append_rows(state / LOG_FILE, task_rows + run_rows + sweep_rows)
+            improved = improve_step(args, data, state, scratch, rows + task_rows + run_rows + sweep_rows, now, number)
             copied = copy_out(data, state, now, scratch)
             write_state(state, data)
             append_rows(state / LOG_FILE, [("範囲", (str(number), start_time, now, str(tasks), str(runs)))])
@@ -1397,7 +1703,7 @@ def watch(args):
     return {"pass": number, "from": start_time, "to": now, "rebuilt": rebuilt, "tasks": tasks, "runs": runs,
             "events": sum(kind == "出来事" for kind, _ in task_rows + run_rows),
             "unclassified": unclassified, "not_counted": sum(kind == "数えない" for kind, _ in run_rows),
-            "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps}
+            "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps, **improved}
 
 
 def uuid_argument(value):
@@ -1444,6 +1750,7 @@ def main():
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
+    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="窓の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
@@ -1453,6 +1760,11 @@ def main():
     selector.add_argument("--usage", type=Path, required=True, help="squad-usage-read の出力（JSON）")
     selector.add_argument("--at", type=time_argument, required=True, help="判定の時刻")
     selector.add_argument("--pass", dest="pass_number", type=pass_argument, required=True, help="パスの番号")
+    recaller = subparsers.add_parser("recall", help="類の前の試みの候補を集めて JSON で出す")
+    recaller.add_argument("key")
+    recaller.add_argument("--project", required=True, type=uuid_argument)
+    recaller.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    recaller.add_argument("--at", type=time_argument, help="窓の終わりの時刻（既定は今）")
     classifier = subparsers.add_parser("classify", help="窓の中の未分類に、分類の行がそろっているかを検証する")
     classifier.add_argument("--watcher", type=Path, required=True)
     classifier.add_argument("--sweep", type=Path, help="掃除の記録（分類の行を含む）")
@@ -1490,6 +1802,11 @@ def main():
         elif args.command == "select":
             result = select(args.watcher, args.sweep, args.snapshot, args.usage, args.at, args.pass_number)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "recall":
+            if CLASS_KEY.fullmatch(args.key) is None:
+                raise ValueError("類のキーは c と 16 進数 10 桁にしてください")
+            print(json.dumps(recall(args.project, args.key, read_log(args.watcher), args.at or utc_now()),
+                             ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "classify":
             print(json.dumps(classify(args.watcher, args.sweep, args.at), ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "drift":
