@@ -42,9 +42,11 @@ for author in orchestrator principal; do
 	wait_fixture
 	old_wait
 	requested_chain "$author" agent 2026-01-01T00:02:00Z "$(printf '> マージの依頼: %s\n> 前の回: final-1' "$head")"
-	wait_blocked '制御記録を読めない（merge-1: 1 行目: 引用）'
+	wait_output "CI $head: 実行中"
+	assert_jq '.metadata.ci_wait_head == "'"$head"'" and (.metadata | has("ci_wait_since") and has("ci_wait_rule"))' "$test_dir/task.json"
+	[[ ! -s $test_dir/posted.jsonl ]] || { echo '数えない依頼でコメントを書いた' >&2; exit 1; }
 done
-echo 'PASS ci-wait: マージの依頼を含む読めない候補は、依頼済みと読まず、規則と待ちの記録を残して終了 1 になる'
+echo 'PASS ci-wait: 引用のマージの依頼は数えず、依頼済みと読まず、止まらずに規則と待ちの記録を残して実行中として待つ'
 
 wait_fixture
 old_wait

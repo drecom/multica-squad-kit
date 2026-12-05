@@ -1,44 +1,62 @@
-# 読めない依頼への report の入力と、結果・名乗り・知らせの確認を共有する。
+# 数えない行のある依頼への report の入力と、結果・名乗り・知らせの確認を共有する。
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
 export MULTICA_AGENT_ID=$b
-squad_mention='[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました'
+reason='行頭の空白か書式文字'
 
-diagnosis_body="見直しの種類: 診断
-診断の依頼: 2 回目。失敗: 同じ誤り 検証
-返事を待つ役: [@qa](mention://agent/$b)
+# リーダーが書いた、数えない行（字下げした返事を待つ役:）を 1 行だけ持つ依頼。候補になり、きっかけの P にもなる。
+bad_body="見直しの種類: 診断
+  返事を待つ役: [@qa](mention://agent/$b)"
+bad_line=2
 
-続いた失敗の根拠:
-  - 同じ検証が失敗した"
-
-# 1 件の知らせの本文。作者・時刻・スクワッドを変えて、入力の信頼の表の条件を 1 つずつ外すのに使う。
-# 知らせは、保存した結果（既定は earlier-result。agent-a が候補のあと、知らせより前に書く結果）を指す。
-notice_body() { # 候補の ID 行 理由 [スクワッドの ID] [名前] [保存した結果の ID]
-	printf '[@%s](mention://squad/%s) 読めない制御記録で止まりました（%s %s 行目: %s）。\n読めない制御記録: %s %s 行目: %s\n保存した結果: %s\n' \
-		"${5:-demo-squad}" "${4:-squad-test}" "$1" "$2" "$3" "$1" "$2" "$3" "${6:-earlier-result}"
+# 候補に付いた結果を、名乗りが書かれたあとの読み直し（3 回目）に見せる。結果の `返事の回:` の値は、結果を付けた P。
+# 引数は候補の ID と P。名乗りの時刻は既定で 12 秒（候補より後でなければ数えない）。comments.json は結果を書く前の一覧のままにする。
+nominated_at_3() { # 候補の ID P [comments.json の一覧に足す前の入力ファイル] [名乗りの時刻（回からの秒）]
+	result_value=$2
+	with_claim posted-2 "$b" "${4:-12}" "$1" squad-test posted-1 <"${3:-$test_dir/comments.json}" >"$test_dir/comments.3.json"
+	result_value=round
 }
 
-# 結果の保存・名乗り・知らせの 3 件が、期待どおりに並んだことを確認する。
-expect_notice_posts() { # 結果に付く回の値 候補の ID 行 理由
-	assert_jq -s --arg value "$1" --arg id "$2" --arg line "$3" --arg reason "$4" --arg mention "$squad_mention" '
+# 1 件の知らせの本文。候補の行は「行:理由」を空白で区切らずに複数渡す。
+notice_text() { # 候補の ID 保存した結果の ID 行:理由...
+	local id=$1 saved=$2 n=0 rows='' spec
+	shift 2
+	for spec in "$@"; do
+		rows+="数えない行: ${id} ${spec%%:*} 行目: ${spec#*:}"$'\n'
+		n=$((n + 1))
+	done
+	printf '[@demo-squad](mention://squad/squad-test) 数えない行があります（%s、%s 行）。\n%s保存した結果: %s\n\n結果は、きっかけの依頼に付けて保存しました。\n返した役: demo-qa-test\n' "$id" "$n" "$rows" "$saved"
+}
+
+# 知らせの本文を末尾の改行ごと変数 notice_value に入れる（$(...) は末尾の改行を落とすため）。
+notice_var() { # notice_text と同じ引数
+	notice_value=$(notice_text "$@"; printf x)
+	notice_value=${notice_value%x}
+}
+
+# 結果・名乗り・知らせの 3 件が、期待どおりに並んだことを確認する。
+expect_notice_posts() { # P 候補の ID 行:理由...
+	local value=$1 id=$2
+	shift 2
+	notice_var "$id" posted-1 "$@"
+	assert_jq -s --arg value "$value" --arg id "$id" --arg notice "$notice_value" '
 		length == 3
-		and .[0].body == "/note\nqa result\n返事の回: " + $value + "\n"
-		and .[1].body == "/note\n読めない制御記録の知らせ: " + $id + " squad-test\n"
-		and (.[2].body | startswith($mention + "（" + $id + " " + $line + " 行目: " + $reason + "）。\n読めない制御記録: "))
-		and (.[2].body | contains("\n読めない制御記録: " + $id + " " + $line + " 行目: " + $reason + "\n"))
-		and (.[2].body | contains("\n保存した結果: posted-1\n"))
-		and (.[2].body | endswith("読めない依頼への返事なので、結果は回に付けずに保存しました。\n返した役: demo-qa-test\n"))
+		and .[0].body == "/note\nqa result\n\n返事の回: " + $value + "\n"
+		and .[1].body == "/note\n数えない行の知らせ: " + $id + " squad-test\n"
+		and .[2].body == $notice
 		and (.[2].body | (contains("返事がそろいました") or contains("次の依頼を決められません:")) | not)
-		and (.[2].body | contains("mention://agent/") | not)
-		and all(.[]; .args | index("--parent") as $i | .[$i+1] == "diagnosis")' "$test_dir/posted.jsonl"
+		and (.[2].body | contains("mention://agent/") | not)' "$test_dir/posted.jsonl" || {
+		printf '結果・名乗り・知らせの 3 件が違う: %s\n標準エラー: %s\n' "$(<"$test_dir/posted.jsonl")" "$(<"$test_dir/error")" >&2
+		exit 1
+	}
 }
 
-# report を流す。終了コードを code に入れる。標準エラーは error に入れる。
-run_report() {
+# report を流す。P を引数に取る。終了コードを code に入れる。標準エラーは error に入れる。
+run_report() { # P
 	code=0
-	bash "$script" report test-issue diagnosis "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || code=$?
+	bash "$script" report test-issue "${1:-bad-record}" "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || code=$?
 	expect_slept_within 50
 }
 expect_exit() { # 期待する終了コード
@@ -46,12 +64,4 @@ expect_exit() { # 期待する終了コード
 }
 expect_no_decide() {
 	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を流してもいけない' >&2; exit 1; }
-}
-
-# 診断の依頼を置いた一覧を作る。引数は build_comments と同じ。名乗りは見えるようにする。
-report_diagnosis() {
-	reset_calls
-	build_comments "$@" | with_raw diagnosis orchestrator agent 10 "$diagnosis_body" >"$test_dir/comments.json"
-	claim_visible_at_3 diagnosis
-	run_report
 }

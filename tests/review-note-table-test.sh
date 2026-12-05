@@ -14,6 +14,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 root = Path(sys.argv[1])
@@ -21,7 +22,7 @@ source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
 TABLE = "tests/review-note-table.tsv"
 
 
-def extract(variable, marker):
+def extract(source, variable, marker):
     match = re.search(
         rf"^read -r -d '' {variable} <<'{marker}' \|\| true\n(.*?)^{marker}$",
         source, re.MULTILINE | re.DOTALL,
@@ -30,13 +31,13 @@ def extract(variable, marker):
     return match[1]
 
 
-markup = extract("MARKUP_PY", "MARKUPPY")
-note_code = compile(markup + "\n" + extract("NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
+markup = extract(source, "MARKUP_PY", "MARKUPPY")
+note_code = compile(markup + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
 # finding_list が使う定義だけを DECIDE_PY から取り出す（残りは、タスクのファイルを読む処理）。
-needed_defs = {"lines_of", "tidy", "finding_list"}
+needed_defs = {"tidy", "finding_list"}
 needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
-tree = ast.parse(extract("DECIDE_PY", "DECIDEPY"))
+tree = ast.parse(extract(source, "DECIDE_PY", "DECIDEPY"))
 picked = []
 for node in tree.body:
     if isinstance(node, ast.FunctionDef) and node.name in needed_defs:
@@ -65,8 +66,21 @@ def run_note(body):
     return output.getvalue().rstrip("\n")
 
 
+def read_judge(reply):
+    """返事を、本物の行の読み手（squad_cli_control analyze）に通し、数える行と全行の並びを judge にする。"""
+    comment = {"id": "reply", "author_id": "qa", "author_type": "agent", "content": reply["content"],
+               "created_at": "2026-11-10T12:00:01Z", "parent_id": None, "source_task_id": "run-reply"}
+    analyzed = subprocess.run(
+        ["bash", "-c", 'source "$1/common/monitor/squad-cli-lib" && squad_cli_control analyze "$2" \'["L"]\' null',
+         "bash", str(root), json.dumps([comment])],
+        check=True, capture_output=True, text=True)
+    result = json.loads(analyzed.stdout)
+    return {"lines": result.get("lines") or {}, "raw": result.get("raw") or {}}
+
+
 def run_list(lines):
-    reply = {"content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    reply = {"id": "reply", "content": f"指摘の一覧: {len(lines)} 件\n" + "\n".join("- " + line for line in lines)}
+    list_namespace["judge"] = read_judge(reply)
     listed = list_namespace["finding_list"](reply)
     assert listed is not None, "finding_list が None を返した"
     _, items, dropped = listed

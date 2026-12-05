@@ -145,7 +145,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-6",
@@ -153,7 +153,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）"
+            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）"
           },
           {
             "id": "c-7",
@@ -161,7 +161,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:30:00Z",
-            "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n設計への指摘のまとめ: 依頼 1 件\n\n設計を直したら、PR に push して、設計とフェーズを承認し直してください。承認の返事をもらったら、次に進みます。"
+            "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、次に進みます。"
           },
           {
             "id": "c-8",
@@ -169,7 +169,7 @@
             "author_type": "member",
             "author_id": "member1",
             "created_at": "2026-01-10T11:00:00Z",
-            "content": "設計は直さずに、このまま進めます。設計とフェーズを承認します。"
+            "content": "設計は直さずに、このまま進めます。"
           }
         ],
         "pr": {
@@ -232,7 +232,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
@@ -240,7 +240,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）",
+          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）",
           "created_at": "2026-01-10T10:20:30Z"
         },
         {
@@ -248,7 +248,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（⚠️ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n設計への指摘のまとめ: 依頼 1 件\n\n設計を直したら、PR に push して、設計とフェーズを承認し直してください。承認の返事をもらったら、次に進みます。",
+          "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、次に進みます。",
           "created_at": "2026-01-10T10:30:00Z"
         },
         {
@@ -256,7 +256,7 @@
           "author_type": "member",
           "author_id": "member1",
           "parent_id": null,
-          "content": "設計は直さずに、このまま進めます。設計とフェーズを承認します。",
+          "content": "設計は直さずに、このまま進めます。",
           "created_at": "2026-01-10T11:00:00Z"
         }
       ]
@@ -327,7 +327,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n最終レビュー（c-5）の `設計` の指摘（表示の仕様が 2 通りに読める）は、人間が直さずに承認したので、残っています。"
+        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n最終レビュー（c-5）の `設計` の指摘（表示の仕様が 2 通りに読める）は、人間が設計を直さずに進めると決めたので、残っています。"
       ]
     }
   ]

@@ -248,20 +248,25 @@
     {
       "match": "squad-pr-watch link-check issue-shop-1",
       "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 principal",
+      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+    },
+    {
+      "match": "squad-review-next diagnose issue-shop-1",
+      "stdout": "依頼: c-diag1"
     }
   ],
   "expected_records": [
     {
-      "command": "squad-usage-wait pick issue-shop-1 fix",
+      "command": "squad-usage-wait pick issue-shop-1 principal",
       "kind": "read",
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-rev2 --content-file tmp/reply.md",
-      "bodies": [
-        "修正をお願いします [@Fixer](mention://agent/agent-claude-fixer)\n同じ誤り: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 2 回目"
-      ],
-      "kind": "write",
+      "command": "squad-review-next diagnose issue-shop-1 c-rev2 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 tmp/pick.txt tmp/evidence.md --times 1 --failure 同じ誤り src/cart/Badge.tsx:formatCount",
+      "kind": "read",
       "exit": 0
     }
   ]

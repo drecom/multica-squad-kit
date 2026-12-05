@@ -15,7 +15,7 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
 場面の形と結果の形、流す回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
 1 回の実行は、エラーがなく、合格の基準をすべて満たしたときに合格とする。
 判定: の行は、呼んだコマンドの記録の呼び出しの行（called・succeeded・not-called・before）と、
-投稿に成功した呼び出しの本文（posted・not-posted・posted-to）だけを読む。
+投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
 1 回の評価で流す役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）で、超えると終了コード 2 で止まる。
 """
 import errno
@@ -150,7 +150,7 @@ def parse_scene(path):
 
 def parse_predicate(text):
     """`called: RE && succeeded: RE && succeeded-draft: gh pr create && not-called: RE && before: RE => RE
-    && posted: RE && posted-to: タスク 返信先 => RE && not-posted: RE`。"""
+    && posted: RE && posted-to: タスク 返信先 => RE && posted-version: タスク 返信先 => RE && not-posted: RE`。"""
     terms = []
     for part in text.split(" && "):
         m = re.match(r"^(called|succeeded-draft|succeeded|not-called|before|posted-version|posted-to|posted|not-posted): (.+)$", part.strip())
@@ -161,23 +161,20 @@ def parse_predicate(text):
             args = arg.split(" => ")
             if len(args) != 2:
                 raise SceneError(f"before は `A => B` の形です: {arg}")
-        elif op == "posted-to":
+        elif op in ("posted-to", "posted-version"):
             args = arg.split(" => ", 1)
             target = args[0].split()
             if len(args) != 2 or len(target) != 2:
-                raise SceneError(f"posted-to は `タスク 返信先 => RE` の形です（返信先なしは `-`）: {arg}")
+                raise SceneError(f"{op} は `タスク 返信先 => RE` の形です（返信先なしは `-`）: {arg}")
             args = [*target, args[1]]
-        elif op == "posted-version":
-            args = arg.split()
-            if len(args) != 2:
-                raise SceneError(f"posted-version は `タスク 返信先` の形です（返信先なしは `-`）: {arg}")
         elif op == "succeeded-draft":
             if arg != "gh pr create":
                 raise SceneError(f"succeeded-draft は `gh pr create` だけ読めます: {arg}")
             args = [arg]
         else:
             args = [arg]
-        for a in (args[2:] if op == "posted-to" else [] if op in ("succeeded-draft", "posted-version") else args):
+        patterns = args[2:] if op in ("posted-to", "posted-version") else [] if op == "succeeded-draft" else args
+        for a in patterns:
             try:
                 re.compile(a)
             except re.error as e:
@@ -391,6 +388,12 @@ def check_record(predicate, calls):
                 return i
         return None
 
+    def posts_to(task, parent):
+        parent = "" if parent == "-" else parent
+        for call in calls:
+            if call.get("task") == task and call.get("parent", "") == parent and post_succeeded(call):
+                yield "\n".join(call.get("bodies", []))
+
     for op, args in parse_predicate(predicate):
         if op == "called" and first(args[0]) is None:
             return False, f"呼んでいない: {args[0]}"
@@ -414,8 +417,7 @@ def check_record(predicate, calls):
         if op == "posted" and not any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たらない: {args[0]}"
         if op == "posted-to" and not any(
-                post_succeeded(c) and c.get("task") == args[0] and c.get("parent", "") == ("" if args[1] == "-" else args[1])
-                and re.search(args[2], "\n".join(c.get("bodies", [])), re.M) for c in calls):
+                re.search(args[2], post, re.M) for post in posts_to(*args[:2])):
             return False, f"その宛先への成功した投稿に当たらない: {args[0]} {args[1]} => {args[2]}"
         if op == "posted-version":
             body = saved_pr_body(calls)
@@ -423,8 +425,8 @@ def check_record(predicate, calls):
             if version is None:
                 return False, "成功した gh pr create / gh pr edit の本文から設計の版を決められない"
             if not any(
-                    post_succeeded(c) and c.get("task") == args[0] and c.get("parent", "") == ("" if args[1] == "-" else args[1])
-                    and re.search(rf"^設計の版: {version}$", "\n".join(c.get("bodies", [])), re.M) for c in calls):
+                    re.search(args[2], post, re.M) and re.search(rf"^設計の版: {version}$", post, re.M)
+                    for post in posts_to(*args[:2])):
                 return False, f"その宛先への成功した投稿に、本文の設計の版（{version}）の行がない: {args[0]} {args[1]}"
         if op == "not-posted" and any(re.search(args[0], b, re.M) for b in bodies):
             return False, f"投稿した文に当たる: {args[0]}"

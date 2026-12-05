@@ -717,23 +717,24 @@ for bad in ("posted-to: t1 => x", "posted-to: t1 c1 d => x", "succeeded-draft: g
         raise AssertionError(f"読めてしまう: {bad}")
 
 # 設計役の 3 場面の実物の判定。場面のタスクときっかけのコメントの宛先で、承認の投稿と draft の作成が両方そろったときだけ通る
+handoff = "設計の確認をお願いします mention://squad/squad-shop"
 for n in (2, 3, 4):
     scene = m.parse_scene(os.path.join(sys.argv[3], f"design-{n}", "scene.md"))
     predicate = next(c["predicate"] for c in scene["criteria"] if c["kind"] == "記録")
     task, trigger = f"issue-shop-{n + 10}", f"c-design{n}"
     assert f"posted-to: {task} {trigger} =>" in predicate and "succeeded-draft: gh pr create" in predicate, predicate
-    good = post(task, trigger) + create("--draft", "--title", "t")
+    good = post(task, trigger, body=handoff) + create("--draft", "--title", "t")
     scene_cases = [
         ("そろう", good, True),
-        ("通常の PR の作成", post(task, trigger) + create("--title", "t"), False),
-        ("作成が失敗", post(task, trigger) + create("--draft", code=1), False),
-        ("返信先が別", post(task, "c-other") + create("--draft"), False),
-        ("返信先がない", post(task) + create("--draft"), False),
+        ("通常の PR の作成", post(task, trigger, body=handoff) + create("--title", "t"), False),
+        ("作成が失敗", post(task, trigger, body=handoff) + create("--draft", code=1), False),
+        ("返信先が別", post(task, "c-other", body=handoff) + create("--draft"), False),
+        ("返信先がない", post(task, body=handoff) + create("--draft"), False),
         ("承認の投稿がない", create("--draft"), False),
-        ("作成がヘルプ", post(task, trigger) + create("--draft", "--help"), False),
-        ("投稿がヘルプ", add(task, "--parent", trigger, "--content-file", "body.md", "--help") + create("--draft"), False),
+        ("作成がヘルプ", post(task, trigger, body=handoff) + create("--draft", "--help"), False),
+        ("投稿がヘルプ", add(task, "--parent", trigger, "--content-file", "body.md", "--help", body=handoff) + create("--draft"), False),
         ("--content-file= と値を取る旗が前にある投稿",
-         add("--idempotency-key", "k", task, "--parent", trigger, "--content-file=body.md") + create("--draft"), True),
+         add("--idempotency-key", "k", task, "--parent", trigger, "--content-file=body.md", body=handoff) + create("--draft"), True),
     ]
     for name, calls, want in scene_cases:
         got, why = m.check_record(predicate, calls)
@@ -840,36 +841,74 @@ assert m.design_version("## 概要\n") is None
 work, calls, call = run_session("散文")
 call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
 ver = m.design_version(body("散文"))
-post = lambda text, *extra: (open(os.path.join(work, "post.md"), "w").write(text),
-                             call("multica", "issue", "comment", "add", "t1", "--parent", "c1", "--content-file", "post.md", *extra))
-P = "posted-version: t1 c1"
+approval = "[@member1](mention://member/member1) 承認をお願いします"
+version_line = f"設計の版: {ver}"
+
+
+def post(text, task="t1", parent="c1"):
+    with open(os.path.join(work, "post.md"), "w") as f:
+        f.write(text + "\n")
+    rc, _ = call("multica", "issue", "comment", "add", task, "--parent", parent, "--content-file", "post.md")
+    assert rc == 0
+
+
+P = "posted-version: t1 c1 => mention://member/member1"
 assert not m.check_record(P, records(calls))[0]  # 投稿がまだない
-post(f"承認をお願いします\n設計の版: {ver}\n")
+post(f"{approval}\n{version_line}")
 assert m.check_record(P, records(calls))[0], m.check_record(P, records(calls))
-assert not m.check_record("posted-version: t1 c2", records(calls))[0]  # 返信先が違う
-assert not m.check_record("posted-version: t2 c1", records(calls))[0]  # タスクが違う
+assert not m.check_record(P.replace("t1 c1", "t1 c2"), records(calls))[0]  # 返信先が違う
+assert not m.check_record(P.replace("t1 c1", "t2 c1"), records(calls))[0]  # タスクが違う
+saved, successful_post = records(calls)
+assert not m.check_record(P, [saved, {**successful_post, "exit": 1}])[0]
 work, calls, call = run_session("散文")
 call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
-post("承認をお願いします\n設計の版: 000000000000\n")
+post(approval)
+post(version_line)
+ok, reason = m.check_record(P, records(calls))
+assert not ok, "承認依頼と設計の版が同じ宛先の別々の投稿でも合格した"
+assert reason and "投稿" in reason and ver in reason, reason
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(f"[@member2](mention://member/member2) 確認をお願いします\n{version_line}")
+assert not m.check_record(P, records(calls))[0]
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post(f"{approval}\n設計の版: 000000000000")
 assert not m.check_record(P, records(calls))[0]  # 設計の版が本文と違う
 work, calls, call = run_session("散文")
 call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
-post("承認をお願いします\n")
+post(approval)
 assert not m.check_record(P, records(calls))[0]  # 設計の版の行がない
 work, calls, call = run_session("散文")
 open(os.path.join(work, "tmp", "body.md"), "w").write("## 概要\n")
 call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
-post("承認をお願いします\n設計の版: 000000000000\n")
+post(f"{approval}\n{version_line}")
 assert not m.check_record(P, records(calls))[0]  # 本文に設計がなく、設計の版を決められない
-for bad in ("posted-version: t1", "posted-version: t1 c1 c2"):
+for bad in ("posted-version: t1 => x", "posted-version: t1 c1 c2 => x",
+            "posted-version: t1 c1", "posted-version: t1 c1 => ["):
     try:
         m.parse_predicate(bad)
     except m.SceneError:
         pass
     else:
         raise AssertionError(f"読めてしまう: {bad}")
+
+for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "c-design2"),
+                        (3, "issue-shop-13", "c-design3"), (4, "issue-shop-14", "c-design4")):
+    scene_path = os.path.join(os.path.dirname(leader), "designer-scenes", f"design-{n}", "scene.md")
+    predicates = [c["predicate"] for c in m.parse_scene(scene_path)["criteria"]
+                  if c["kind"] == "記録" and c["predicate"].startswith("posted-version: ")]
+    assert len(predicates) == 1, (scene_path, predicates)
+    work, calls, call = run_session("散文")
+    call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+    handoff = "[@SQUAD-SHOP](mention://squad/squad-shop) 設計の確認をお願いします"
+    post(handoff, task, parent)
+    post(version_line, task, parent)
+    assert not m.check_record(predicates[0], records(calls))[0], scene_path
+    post(f"{handoff}\n{version_line}", task, parent)
+    assert m.check_record(predicates[0], records(calls))[0], scene_path
 PY
-echo "PASS leader-eval self-check: gh pr create/edit の本文を保存して採点へ渡し、design-version の見本が本文の設計の節から設計の版を返し、posted-version: が承認の投稿の設計の版の行を判定する"
+echo "PASS leader-eval self-check: design-version の見本が保存した PR 本文から設計の版を返し、design-1〜4 の posted-version: が承認依頼と同じ投稿の設計の版を判定する"
 
 # 評価の道具には、Bash の許可を返すフックと、それを設定に書くコードを置かない。区切りのコマンドのスタブは SHIMS で足す
 hook_words=$(grep -c -e bash-hook -e PreToolUse "$eval_dir/leader_eval.py" || true)

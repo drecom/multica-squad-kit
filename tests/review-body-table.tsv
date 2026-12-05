@@ -1,6 +1,7 @@
 # 本文の読み方の表。この表が正本で、1 行が 1 件の確認になる。
-# 列はタブ区切りで、期待・説明・入力（JSON の文字列）・代表・行の番号（読めるときは -）。代表は、`代表` と書いた行だけが 3 つのコマンドのテストに流れる（空なら共通部品のテストだけが流す）。代表の組は tests/squad-cli-lib-body-table-test.sh が確認する。
-# 期待: control = 読める。制御記録 / notcontrol = 読める。制御記録でない / unreadable:<理由> = 読めない。
+# 列はタブ区切りで、期待・説明・入力（JSON の文字列）・代表・行の番号（数えない行がないときは -）。代表は、`代表` と書いた行だけが 3 つのスクリプトのテストに流れる（空なら共通部品のテストだけが流す）。代表の組は tests/squad-cli-lib-body-table-test.sh が確認する。
+# 期待: control = 数える。制御記録 / uncounted:<理由> = 数えない。制御記録にならず、止まらない / mixed:<理由> = 入れ物の中の B を数えず、外の列 0 の B を数える。制御記録になる。
+# 行の番号は、数えない B の行のうち最初のもの。理由は squad-cli-lib が出すもの。
 # 入力の {K} は種類の行（修正の依頼: 1 回目、マージの依頼なら マージの依頼: <head>）、{R} は回の ID、{B} は「{K}⏎前の回: {R}」の 2 行。
 # NUL や単独の CR、タブは、bash の変数に置けないので JSON のエスケープで書く。読む側は tests/review-body-table.sh。
 control	B	"{B}"		-
@@ -9,58 +10,85 @@ control	/note の後ろの本文を読む（1 行目）	"/note {K}\n前の回: {
 control	CRLF で行を分ける	"{K}\r\n前の回: {R}"		-
 control	単独の CR で行を分ける	"{K}\r前の回: {R}"	代表	-
 control	/note、CRLF、単独の CR、末尾の LF	"/note\r\n{K}\r前の回: {R}\n"		-
-control	見出し・区切り・表・項目・番号つきの項目の行は読めて、置かれる	"# 見出し\n---\n| a |\n- code-reviewer: ✅\n1) 理由\n{B}"		-
-notcontrol	逆引用符の囲みの中	"```\n{B}\n```"	代表	-
-notcontrol	チルダの囲みの中	"~~~\n{B}\n~~~"		-
-notcontrol	逆引用符の囲みの中の /note は除かず中身	"```\n/note ```\n{B}\n```"		-
-notcontrol	チルダの囲みの中の /note は除かず中身	"~~~\n/note ~~~\n{B}\n~~~"		-
-notcontrol	単独の CR で行を分けるので 1 行目が囲みの開始	"```\rexample\n{B}\n```"		-
-notcontrol	短い記号の行では閉じない（4 個の囲みの中の 3 個）	"````\n```\n{B}\n````"		-
-control	字下げ 3 の行で閉じる	"```\n   ```\n{B}"		-
-notcontrol	字下げ 4 の行では閉じない	"```\n    ```\n{B}\n```"		-
-notcontrol	タブの行では閉じない	"```\n\t```\n{B}\n```"		-
-notcontrol	後ろに文字のある行では閉じない	"```\n``` x\n{B}\n```"		-
-unreadable:閉じない囲み	閉じない囲み	"```\n{B}"	代表	1
-unreadable:囲みにならない囲みの記号	囲みにならない囲みの記号	"```a`b\n{B}"	代表	1
-unreadable:/note の後ろの囲みの記号	/note の後ろの囲みの記号	"/note ```\n{B}"	代表	1
-unreadable:行頭の空白	字下げのある囲みの開始	" ```\nx\n ```\n{B}"		1
-unreadable:行頭の空白	1 行目の行頭に 空白	" {K}\n前の回: {R}"	代表	1
-unreadable:行頭の空白	2 行目の行頭に 空白	"{K}\n 前の回: {R}"		2
-unreadable:行頭の空白	1 行目の行頭に タブ	"\t{K}\n前の回: {R}"		1
-unreadable:行頭の空白	2 行目の行頭に タブ	"{K}\n\t前の回: {R}"		2
-unreadable:行頭の空白	1 行目の行頭に U+00A0	"\u00a0{K}\n前の回: {R}"		1
-unreadable:行頭の空白	2 行目の行頭に U+00A0	"{K}\n\u00a0前の回: {R}"		2
-unreadable:行頭の空白	1 行目の行頭に U+3000	"\u3000{K}\n前の回: {R}"		1
-unreadable:行頭の空白	2 行目の行頭に U+3000	"{K}\n\u3000前の回: {R}"		2
-unreadable:行頭の空白	1 行目の行頭に U+FEFF	"\ufeff{K}\n前の回: {R}"		1
-unreadable:行頭の空白	2 行目の行頭に U+FEFF	"{K}\n\ufeff前の回: {R}"		2
-unreadable:行頭の空白	1 行目の行頭に U+200B	"\u200b{K}\n前の回: {R}"		1
-unreadable:行頭の空白	2 行目の行頭に U+200B	"{K}\n\u200b前の回: {R}"		2
-unreadable:引用	引用（制御記録の前）	"> x\n{B}"	代表	1
-unreadable:引用	引用（制御記録の行を引く）	"> 前の回: {R}\n{K}"		1
-unreadable:項目の中身	項目の記号 - の中身が囲み	"- ```\n  ```\n```\n{B}\n```"	代表	1
-unreadable:項目の中身	項目の記号 * の中身が囲み	"* ```\n  ```\n```\n{B}\n```"		1
-unreadable:項目の中身	項目の記号 + の中身が囲み	"+ ```\n  ```\n```\n{B}\n```"		1
-unreadable:項目の中身	項目の記号 1. の中身が囲み	"1. ```\n  ```\n```\n{B}\n```"		1
-unreadable:項目の中身	項目の記号 1) の中身が囲み	"1) ```\n  ```\n```\n{B}\n```"		1
-unreadable:項目の中身	中身のない項目	"-\n{B}"		1
-unreadable:項目の中身	項目の中身が引用	"1) > a\n{B}"		1
-unreadable:項目の中身	項目の中身が HTML	"- <b>\n{B}"		1
-unreadable:項目の中身	入れ子の項目	"- - a\n{B}"		1
-unreadable:項目の中身	* * * の行	"* * *\n{B}"		1
-unreadable:行頭の空白	項目の次の行の字下げ	"- a\n  - b\n{B}"		2
-unreadable:HTML	1 行目が <!--	"<!--\n```\n-->\n{B}\n```"	代表	1
-unreadable:HTML	1 行目が <div>	"<div>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <script>	"<script>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <pre>	"<pre>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <style>	"<style>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <textarea>	"<textarea>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <?x	"<?x\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <!DOCTYPE html>	"<!DOCTYPE html>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <![CDATA[	"<![CDATA[\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <x-tag>	"<x-tag>\n```\n-->\n{B}\n```"		1
-unreadable:HTML	1 行目が <https://example.com>	"<https://example.com>\n```\n-->\n{B}\n```"		1
-unreadable:制御文字	B に U+0000	"{K}\u0000\n前の回: {R}"	代表	1
-unreadable:制御文字	B に U+001B	"{K}\u001b\n前の回: {R}"		1
-unreadable:制御文字	B に U+007F	"{K}\u007f\n前の回: {R}"		1
-unreadable:制御文字	B に U+0085	"{K}\u0085\n前の回: {R}"		1
+control	見出しと区切りの線のあとに空行を置いた B	"# 見出し\n---\n\n| a |\n\n{B}"		-
+control	setext の見出しの下線を含む B	"{K}\n前の回: {R}\n---"		-
+control	B、区切りの線、B（前付けの群だけではなく全体の読み方で、どの行も数える）	"{B}\n---\n{B}"		-
+control	項目のあと空行で閉じる	"- a\n\n{B}"		-
+control	引用のあと空行で閉じる	"> a\n\n{B}"		-
+control	字下げした子の項目のあと空行で閉じる	"- a\n  - b\n\n{B}"		-
+control	字下げ 3 の行で囲みが閉じる	"```\n   ```\n{B}"		-
+control	囲みにならない記号は段落	"```a`b\n{B}"		-
+control	字下げした囲みが閉じたあとの B	" ```\nx\n ```\n{B}"		-
+control	中身のない項目のあとの B	"-\n{B}"		-
+control	* * * の行のあとの B	"* * *\n{B}"		-
+control	閉じた HTML のブロックのあとの B	"<!--\n-->\n{B}"		-
+control	1 行で終わる HTML のブロックのあとの B	"<!DOCTYPE html>\n{B}"		-
+control	自動リンクは HTML のブロックでない	"<https://example.com>\n{B}"		-
+uncounted:囲み	逆引用符の囲みの中	"```\n{B}\n```"	代表	2
+uncounted:囲み	チルダの囲みの中	"~~~\n{B}\n~~~"		2
+uncounted:囲み	逆引用符の囲みの中の /note は除かず中身	"```\n/note ```\n{B}\n```"		3
+uncounted:囲み	チルダの囲みの中の /note は除かず中身	"~~~\n/note ~~~\n{B}\n~~~"		3
+uncounted:囲み	単独の CR で行を分けるので 1 行目が囲みの開始	"```\rexample\n{B}\n```"		3
+uncounted:囲み	短い記号の行では閉じない（4 個の囲みの中の 3 個）	"````\n```\n{B}\n````"		3
+uncounted:囲み	字下げ 4 の行では閉じない	"```\n    ```\n{B}\n```"		3
+uncounted:囲み	タブの行では閉じない	"```\n\t```\n{B}\n```"		3
+uncounted:囲み	後ろに文字のある行では閉じない	"```\n``` x\n{B}\n```"		3
+uncounted:閉じない囲み	閉じない囲み	"```\n{B}"	代表	2
+uncounted:/note の後ろの書き方	/note の後ろの囲みの記号	"/note ```\n{B}"	代表	2
+uncounted:行頭の空白か書式文字	1 行目の行頭に 空白	" {K}\n前の回: {R}"	代表	1
+uncounted:行頭の空白か書式文字	2 行目の行頭に 空白	"{K}\n 前の回: {R}"		2
+uncounted:字下げ	1 行目の行頭に タブ（字下げのコード）	"\t{K}\n前の回: {R}"		1
+uncounted:行頭の空白か書式文字	2 行目の行頭に タブ（段落の続き）	"{K}\n\t前の回: {R}"		2
+uncounted:行頭の空白か書式文字	1 行目の行頭に U+00A0	" {K}\n前の回: {R}"		1
+uncounted:行頭の空白か書式文字	2 行目の行頭に U+00A0	"{K}\n 前の回: {R}"		2
+uncounted:行頭の空白か書式文字	1 行目の行頭に U+3000	"　{K}\n前の回: {R}"		1
+uncounted:行頭の空白か書式文字	2 行目の行頭に U+3000	"{K}\n　前の回: {R}"		2
+uncounted:行頭の空白か書式文字	1 行目の行頭に U+FEFF	"﻿{K}\n前の回: {R}"		1
+uncounted:行頭の空白か書式文字	2 行目の行頭に U+FEFF	"{K}\n﻿前の回: {R}"		2
+uncounted:行頭の空白か書式文字	1 行目の行頭に U+200B	"​{K}\n前の回: {R}"		1
+uncounted:行頭の空白か書式文字	2 行目の行頭に U+200B	"{K}\n​前の回: {R}"		2
+uncounted:字下げ	字下げのコード	"    {K}\n    前の回: {R}"		1
+uncounted:引用	引用（制御記録の前、怠惰な続き）	"> x\n{B}"	代表	2
+uncounted:引用	引用（制御記録の行を引く）	"> 前の回: {R}\n{K}"		1
+uncounted:引用	引用の続きの行	"> a\n{B}"		2
+uncounted:項目	項目の続きの行（怠惰な続き）	"- a\n{B}"	代表	2
+uncounted:囲み	項目の記号 - の中身が囲み	"- ```\n  ```\n```\n{B}\n```"		4
+uncounted:囲み	項目の記号 * の中身が囲み	"* ```\n  ```\n```\n{B}\n```"		4
+uncounted:囲み	項目の記号 + の中身が囲み	"+ ```\n  ```\n```\n{B}\n```"		4
+uncounted:囲み	項目の記号 1. の中身が囲み	"1. ```\n   ```\n```\n{B}\n```"		4
+uncounted:囲み	項目の記号 1) の中身が囲み	"1) ```\n   ```\n```\n{B}\n```"		4
+uncounted:項目	項目の中身が引用	"1) > a\n{B}"		2
+uncounted:項目	入れ子の項目	"- - a\n{B}"		2
+uncounted:項目	項目の次の行の字下げした子の項目のあとの B	"- a\n  - b\n{B}"		3
+uncounted:HTML	HTML のブロック <!--	"<!--\n{B}\n-->"	代表	2
+uncounted:HTML	HTML のブロック <div>	"<div>\n{B}"		2
+uncounted:HTML	HTML のブロック <script>	"<script>\n{B}\n</script>"		2
+uncounted:HTML	HTML のブロック <pre>	"<pre>\n{B}\n</pre>"		2
+uncounted:HTML	HTML のブロック <style>	"<style>\n{B}\n</style>"		2
+uncounted:HTML	HTML のブロック <textarea>	"<textarea>\n{B}\n</textarea>"		2
+uncounted:HTML	HTML のブロック <?x	"<?x\n{B}\n?>"		2
+uncounted:HTML	HTML のブロック <!DOCTYPE	"<!DOCTYPE html\n{B}\n>"		2
+uncounted:HTML	HTML のブロック <![CDATA[	"<![CDATA[\n{B}\n]]>"		2
+uncounted:HTML	HTML のブロック <x-tag>	"<x-tag>\n{B}"		2
+uncounted:表	表の行	"| a |\n| --- |\n{B}"		3
+uncounted:脚注	脚注の続きの行	"[^1]: c\n{B}"		2
+uncounted:数式	数式のブロックの中	"$$\n{B}\n$$"		2
+uncounted:前付け	前付けの中	"---\n{B}\n---"		2
+uncounted:制御文字	B に U+0000	"{K}\u0000\n前の回: {R}"	代表	1
+uncounted:制御文字	B に U+001B	"{K}\u001b\n前の回: {R}"		1
+uncounted:制御文字	B に U+007F	"{K}\u007f\n前の回: {R}"		1
+uncounted:制御文字	B に U+0085	"{K}\u0085\n前の回: {R}"		1
+uncounted:制御文字	B に U+2028	"{K} \n前の回: {R}"		1
+mixed:囲み	囲みの中の B を数えず、外の B を数える	"```\n{B}\n```\n{B}"		2
+mixed:引用	引用の中の B を数えず、空行のあとの外の B を数える	"> a\n{B}\n\n{B}"	代表	2
+mixed:項目	項目の中の B を数えず、空行のあとの外の B を数える	"- a\n{B}\n\n{B}"		2
+mixed:HTML	HTML のブロックの中の B を数えず、空行のあとの外の B を数える	"<div>\n{B}\n\n{B}"		2
+mixed:字下げ	字下げのコードの B を数えず、外の B を数える	"    {K}\n    前の回: {R}\n\n{B}"		1
+mixed:コード	コードのスパンの中の B を数えず、閉じたあとの B を数える	"a `x\n{B}\ny`\n{B}"		2
+mixed:HTML	行をまたぐ生の HTML の中の B を数えず、閉じたあとの B を数える	"a <span title=\"\n{B}\n\">\n{B}"		2
+mixed:リンクの題	リンクの題の中の B を数えず、閉じたあとの B を数える	"[a](/u \"\n{B}\n\")\n{B}"		2
+mixed:前付け	前付けの中の B を数えず、前付けのあとの B を数える	"/note\n---\n{B}\n---\n{B}"		3
+mixed:拡張の重なり	表・脚注・数式が重なるとき、表より後の B を数えない	"/note\n{B}\n\na | b\n--- | ---\n\n{B}\n\n[^1]: c\n\n$$\nx\n$$"		8
+mixed:表	表の中の B を数えず、外の B を数える	"| a |\n| --- |\n{B}\n\n{B}"		3
+mixed:脚注	脚注の中の B を数えず、外の B を数える	"[^1]: c\n{B}\n\n{B}"		2
+mixed:数式	数式の中の B を数えず、外の B を数える	"$$\n{B}\n$$\n\n{B}"		2

@@ -22,7 +22,7 @@ cp -R "$root/lib" "$root/common" "$root/skeleton" "$test_dir/package/"
 mkdir -p "$test_dir/package/tests/fixtures/cli"
 cp "$root/tests/fixtures/cli/VERSION" "$test_dir/package/tests/fixtures/cli/"
 python=$(command -v python3)
-for tool in awk basename bash cat chmod cmp cp cut date dirname env find git grep head ln mkdir mktemp mv python3 rm sed seq shasum sleep sort stat tail tr unzip zip; do
+for tool in awk basename bash cat chmod cmp cp cut date dirname env find git grep head ln mkdir mktemp mv python3 readlink rm sed seq shasum sleep sort stat tail tr unzip zip; do
  ln -s "$(command -v "$tool")" "$test_dir/tools/$tool"
 done
 # jq を、Linux の引数の上限（131,072 バイト）を超えると 126 で終わる包みにして、macOS でも同じ失敗を起こす。包みと自己検査は共通の補助にある。
@@ -240,6 +240,22 @@ PY
   check_setup_order
   continue
  fi
+ if [[ $runtime_part == record-link ]]; then
+  # ガードのディレクトリの記録をシンボリックリンクにして、入口から流し直す。止まらず、リンクの先も変えず、完了の表示に出す。
+  record_path=$scenario_dir/host/bin/kit-version
+  cp "$record_path" "$scenario_dir/record-target"
+  rm "$record_path"
+  ln -s "$scenario_dir/record-target" "$record_path"
+  cp "$scenario_dir/record-target" "$scenario_dir/record-before"
+  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  [[ -L $record_path && $(readlink "$record_path") == "$scenario_dir/record-target" ]]
+  cmp -s "$scenario_dir/record-target" "$scenario_dir/record-before"
+  grep -qxF '  ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません' "$scenario_dir/out"
+  grep -qxF '  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。' "$scenario_dir/out"
+  echo 'PASS setup record link: 記録がシンボリックリンクでも入口は 0 で終わり、リンクの先を変えず、完了の表示に記録の ! と › の行を出す'
+  continue
+ fi
  if [[ $runtime_part != changes ]]; then
  if [[ $runtime_part != issues ]]; then
  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
@@ -313,6 +329,8 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   grep -qF '! squad-handoff  更新を飛ばしました。更新できる人' "$scenario_dir/err"
+  grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので v1.4.0 のままです' "$scenario_dir/out"
+  grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。' "$scenario_dir/out"
   jq -e 'any(.issues[]; .metadata.squad_kit_task=="handoff-skill-update" and .assignee_id=="creator" and .status=="todo") and
    any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
    any(.skills[]; .name=="demo-verify" and (.content|contains("前からある検証手順")))' "$scenario_dir/db.json" >/dev/null

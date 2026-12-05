@@ -4,7 +4,8 @@
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
 # 依頼の「読む範囲:」の行。依頼の種類ごとの定数で、入力から組み立てない。
 # request・decide・diagnose・check が同じ定数を使う。QA を待つ依頼（修正・E2E だけ・レビューと E2E の併頼）には置かない。
-SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
@@ -70,6 +71,11 @@ squad_cli_contracts() {
         },
         {
           "path": "title",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "description",
           "class": "optional",
           "nullable": true
         },
@@ -192,6 +198,15 @@ squad_cli_contracts() {
           "name": "title-absent",
           "where": ". | has(\"title\") | not",
           "unavailable": "Multica は title を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "description-present",
+          "where": ". | has(\"description\")"
+        },
+        {
+          "name": "description-absent",
+          "where": ". | has(\"description\") | not",
+          "unavailable": "Multica は description を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
         },
         {
           "name": "labels-absent",
@@ -634,6 +649,11 @@ squad_cli_contracts() {
           "nullable": false
         },
         {
+          "path": "skills",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "instructions",
           "class": "required",
           "nullable": false,
@@ -646,10 +666,148 @@ squad_cli_contracts() {
           "validate": "type == \"string\" and length > 0"
         }
       ],
+      "items": {
+        "path": [
+          "skills"
+        ],
+        "when": ".skills != null",
+        "fields": [
+          {
+            "path": "id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "name",
+            "class": "optional",
+            "nullable": true
+          }
+        ]
+      },
       "samples": [
         {
           "name": "element",
+          "scope": "response",
           "where": "true"
+        },
+        {
+          "name": "skills-absent",
+          "scope": "response",
+          "where": "has(\"skills\") | not",
+          "unavailable": "Multica は付いたスキルの一覧を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "id-absent",
+          "scope": "response",
+          "where": "any(.skills[]?; has(\"id\") | not)",
+          "unavailable": "Multica は付いたスキルの id を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "name-absent",
+          "scope": "response",
+          "where": "any(.skills[]?; has(\"name\") | not)",
+          "unavailable": "Multica は付いたスキルの name を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        }
+      ]
+    },
+    "skill-get": {
+      "command": [
+        "multica",
+        "skill",
+        "get",
+        "{skill}",
+        "--output",
+        "json"
+      ],
+      "shape": "object",
+      "fields": [
+        {
+          "path": "id",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "name",
+          "class": "required",
+          "nullable": false
+        },
+        {
+          "path": "config.origin.type",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "config.origin.source_url",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "content_hash",
+          "class": "optional",
+          "nullable": true
+        },
+        {
+          "path": "files",
+          "class": "optional",
+          "nullable": true
+        }
+      ],
+      "items": {
+        "path": [
+          "files"
+        ],
+        "when": ".files != null",
+        "fields": [
+          {
+            "path": "path",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "content_hash",
+            "class": "optional",
+            "nullable": true
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "github-origin",
+          "scope": "response",
+          "where": ".config.origin.type == \"github\""
+        },
+        {
+          "name": "no-origin",
+          "scope": "response",
+          "where": "(.config.origin.type? // null) == null"
+        },
+        {
+          "name": "files-present",
+          "scope": "response",
+          "where": "(.files // []) | length > 0"
+        },
+        {
+          "name": "files-empty",
+          "scope": "response",
+          "where": "(.files // []) | length == 0"
+        },
+        {
+          "name": "files-absent",
+          "scope": "response",
+          "where": "has(\"files\") | not",
+          "unavailable": "Multica は補助ファイルの一覧を、ないときも空の配列で返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。"
+        },
+        {
+          "name": "content_hash-absent",
+          "scope": "response",
+          "where": "(has(\"content_hash\") | not) or any(.files[]?; has(\"content_hash\") | not)",
+          "unavailable": "Multica は本文と補助ファイルの content_hash を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "path-absent",
+          "scope": "response",
+          "where": "any(.files[]?; has(\"path\") | not)",
+          "unavailable": "Multica は補助ファイルの path を常に返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。"
         }
       ]
     },
@@ -2466,18 +2624,1052 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
+# decide と再確認の範囲が、役の結果の形式と SHA を同じ決まりで読む。
+read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
+import re
+
+
+def review_result_field(lines, prefix):
+    for line in lines:
+        if line.startswith(prefix):
+            return line[len(prefix):].strip()
+    return None
+
+
+def hex_token(value):
+    parts = (value or "").split()
+    token = parts[0] if parts else ""
+    return token if re.fullmatch(r"[0-9a-fA-F]{7,}", token) else None
+
+
+MARK = re.compile(r"^(❌|⚠️?|✅)\s+([^\s:：]+)[:：]\s*\S")
+UNEXECUTED = "未実行: 検証スキルが未記入"
+
+
+def is_unexecuted(lines):
+    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
+    return any(line == UNEXECUTED for line in lines)
+
+
+def parse_result(lines, wanted_round):
+    if review_result_field(lines, "返事の回:") != wanted_round:
+        return None
+    # 未実行の結果は、形式が合っていても使わない。
+    if is_unexecuted(lines):
+        return None
+    commit = review_result_field(lines, "確認したコミット:")
+    if commit is None:
+        return None
+    design = review_result_field(lines, "設計への指摘:")
+    if design not in ("あり", "なし"):
+        return None
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
+            continue
+        found = MARK.match(text)
+        if not found:
+            return None
+        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
+        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
+    return None
+
+
+def review_result_matches_commit(result, commit):
+    token = hex_token(result["commit"])
+    return token is not None and (commit or "").lower().startswith(token.lower())
+
+SQUADCLIREVIEWRESULTPY
+
+# コメントの行と、入れ物（引用・項目・脚注）と葉のブロック（CommonMark 0.31.2 の付録 A）。
+read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
+import bisect
+import re
+import string
+import unicodedata
+
+
+def normalize_line_endings(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split_comment_lines(text):
+    """元の文字を保って実際の行を返す。末尾の LF だけで次の行は作らない。"""
+    return normalize_line_endings(text).removesuffix("\n").split("\n") if text else []
+
+
+def indent_of(text):
+    """行頭の空白の桁数。タブは次の 4 の倍数の桁まで進める（CommonMark と同じ）。"""
+    column = 0
+    for char in text:
+        if char == " ":
+            column += 1
+        elif char == "\t":
+            column += 4 - column % 4
+        else:
+            break
+    return column
+
+
+def fence_run(text):
+    """行頭の囲みの文字、長さ、残りを返す。"""
+    rest = text.lstrip(" \t")
+    char = rest[:1]
+    if char not in ("`", "~"):
+        return "", 0, rest
+    run = len(rest) - len(rest.lstrip(char))
+    return char, run, rest[run:]
+
+
+def fence_open(text):
+    """囲みのコードの開始なら (文字, 長さ)、そうでなければ None（CommonMark 4.5）。"""
+    if indent_of(text) >= 4:
+        return None
+    char, run, info = fence_run(text)
+    if run < 3 or (char == "`" and "`" in info):
+        return None
+    return char, run
+
+
+def fence_closes(text, fence):
+    """同じ文字で開始以上の長さ、字下げは 0〜3、後ろは空白とタブだけ。"""
+    if indent_of(text) >= 4:
+        return False
+    char, run, tail = fence_run(text)
+    return char == fence[0] and run >= fence[1] and tail.strip(" \t") == ""
+
+
+HTML_RAW_TAGS = r"pre|script|style|textarea"
+HTML_RAW_END = re.compile(rf"</(?:{HTML_RAW_TAGS})>", re.IGNORECASE | re.ASCII)
+HTML_MARKED_BLOCKS = (
+    (re.compile(rf"<(?:{HTML_RAW_TAGS})(?=[ \t>]|\Z)", re.IGNORECASE | re.ASCII), HTML_RAW_END),
+    (re.compile(r"<!--"), re.compile(r"-->")),
+    (re.compile(r"<\?"), re.compile(r"\?>")),
+    (re.compile(r"<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"<!\[CDATA\["), re.compile(r"\]\]>")),
+)
+HTML_BLOCK_NAMES = (
+    "address article aside base basefont blockquote body caption center col colgroup dd details dialog "
+    "dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header "
+    "hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param search "
+    "section summary table tbody td tfoot th thead title tr track ul"
+)
+HTML_BLOCK_TAG = re.compile(
+    rf"</?(?:{'|'.join(HTML_BLOCK_NAMES.split())})(?=[ \t>]|/>|\Z)", re.IGNORECASE | re.ASCII
+)
+HTML_TAG_NAME = r"[A-Za-z][A-Za-z0-9-]*"
+HTML_ATTR_NAME = r"[A-Za-z_:][A-Za-z0-9_.:-]*"
+HTML_ATTR_VALUE = r"""(?:"[^"]*"|'[^']*'|[^ \t\n"'=<>`]+)"""
+HTML_OPEN_TAG = rf"<{HTML_TAG_NAME}(?:[ \t]+{HTML_ATTR_NAME}(?:[ \t]*=[ \t]*{HTML_ATTR_VALUE})?)*[ \t]*/?>"
+HTML_CLOSE_TAG = rf"</{HTML_TAG_NAME}[ \t]*>"
+HTML_COMPLETE_TAG = re.compile(
+    rf"(?:<(?!(?:{HTML_RAW_TAGS})(?=[ \t>]|/>)){HTML_OPEN_TAG[1:]}|{HTML_CLOSE_TAG})[ \t]*\Z",
+    re.IGNORECASE | re.ASCII,
+)
+BLANK_LINE = re.compile(r"[ \t]*\Z")
+ATX_HEADING = re.compile(r"#{1,6}(?=[ \t]|\Z)")
+SETEXT_UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*\Z")
+THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*\Z")
+
+
+def html_block_end_marker(text, paragraph_open):
+    """開始した HTML の終了条件を返す。該当しなければ None（CommonMark 4.6）。"""
+    if not text.startswith("<"):
+        return None
+    for opening, closing in HTML_MARKED_BLOCKS:
+        if opening.match(text):
+            return closing
+    if HTML_BLOCK_TAG.match(text) or (not paragraph_open and HTML_COMPLETE_TAG.match(text)):
+        return BLANK_LINE
+    return None
+
+
+REFERENCE_LABEL = re.compile(r"[ \t]*\[((?:\\[\\\[\]]|[^\[\]\\]|\\(?![\\\[\]])){1,999})\]:")
+LINK_GAP = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+REFERENCE_LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
+
+
+def link_destination_end(text, start):
+    """6.3 のリンク先の直後。リンク先がなければ None。"""
+    angle = text.startswith("<", start)
+    pos = start + int(angle)
+    depth = 0
+    while pos < len(text):
+        char = text[pos]
+        if char == "\\" and pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+            pos += 2
+            continue
+        if angle:
+            if char == ">":
+                return pos + 1
+            if char in "<\n":
+                return None
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        elif ord(char) <= 32 or char == "\x7f":
+            break
+        pos += 1
+    if not angle and depth == 0 and pos > start:
+        return pos
+    return None
+
+
+def link_title_end(text, start):
+    """6.3 の題の直後。空行で区切った段落を受け取る。"""
+    opener = text[start:start + 1]
+    if opener not in ('"', "'", "("):
+        return None
+    closer = ")" if opener == "(" else opener
+    pos = start + 1
+    while pos < len(text):
+        char = text[pos]
+        if char == "\\" and pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+            pos += 2
+            continue
+        if char == closer:
+            return pos + 1
+        if opener == "(" and char == "(":
+            break
+        pos += 1
+    return None
+
+
+def reference_definition_end(text, start):
+    """段落の先頭にある参照の定義の直後。定義がなければ None（CommonMark 4.7）。"""
+    label = REFERENCE_LABEL.match(text, start)
+    if label is None or len(label[1]) > 999 or not label[1].strip():
+        return None
+    destination = link_destination_end(text, LINK_GAP.match(text, label.end()).end())
+    if destination is None:
+        return None
+    title_start = LINK_GAP.match(text, destination).end()
+    if title_start > destination:
+        title = link_title_end(text, title_start)
+        if title is not None and (end := REFERENCE_LINE_END.match(text, title)):
+            return end.end()
+    end = REFERENCE_LINE_END.match(text, destination)
+    return end.end() if end else None
+
+
+def reference_line_count(lines, start, end):
+    if not lines[start].lstrip(" \t").startswith("["):
+        return 0
+    text = "".join(line + "\n" for line in lines[start:end])
+    offset = 0
+    while offset < len(text):
+        following = reference_definition_end(text, offset)
+        if following is None:
+            break
+        offset = following
+    return text.count("\n", 0, offset)
+
+
+INLINE_SPECIAL = re.compile(r"[\\`<\[\]]")
+INLINE_BACKTICKS = re.compile(r"`+")
+INLINE_SPACE = r"[ \t\n]"
+INLINE_OPEN_TAG = re.compile(
+    rf"<{HTML_TAG_NAME}(?:{INLINE_SPACE}+{HTML_ATTR_NAME}(?:{INLINE_SPACE}*={INLINE_SPACE}*{HTML_ATTR_VALUE})?)*"
+    rf"{INLINE_SPACE}*/?>",
+    re.ASCII,
+)
+INLINE_CLOSE_TAG = re.compile(rf"</{HTML_TAG_NAME}{INLINE_SPACE}*>", re.ASCII)
+INLINE_DECLARATION = re.compile(r"<![A-Za-z]")
+INLINE_AUTOLINK = re.compile(
+    r"<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*"
+    r"|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>",
+    re.ASCII,
+)
+INLINE_REASONS = {"code": "コード", "html": "HTML", "title": "リンクの題"}
+
+
+def inline_html_end(text, pos, dead):
+    """pos の `<` から始まる生の HTML の直後（CommonMark 6.6）。なければ None。
+    閉じない種類は、1 度探して無ければ後ろの開始も無いので、dead に覚えて探し直さない。"""
+    if text.startswith("<!--", pos):
+        if text.startswith(">", pos + 4):
+            return pos + 5
+        if text.startswith("->", pos + 4):
+            return pos + 6
+        marker, skip, key = "-->", pos + 4, "comment"
+    elif text.startswith("<?", pos):
+        marker, skip, key = "?>", pos + 2, "instruction"
+    elif text.startswith("<![CDATA[", pos):
+        marker, skip, key = "]]>", pos + 9, "cdata"
+    elif INLINE_DECLARATION.match(text, pos):
+        marker, skip, key = ">", pos + 3, "declaration"
+    else:
+        found = INLINE_OPEN_TAG.match(text, pos) or INLINE_CLOSE_TAG.match(text, pos)
+        return found.end() if found else None
+    if key in dead:
+        return None
+    index = text.find(marker, skip)
+    if index < 0:
+        dead.add(key)
+        return None
+    return index + len(marker)
+
+
+INLINE_DESTINATION_TOKEN = re.compile(r"\\[!-/:-@\[-`{-~]|[()]")
+INLINE_DESTINATION_STOP = re.compile(r"[\x00-\x20\x7f]")
+
+
+class DestinationScan:
+    """括弧を数えるリンク先（山括弧なし）の終わりを、開始の位置ごとに探し直さず対数の時間で返す。
+    `[a](` を並べても、開始のたびに本文の終わりまで走らない。link_destination_end と同じ結果を返す。"""
+
+    def __init__(self, text):
+        self.text = text
+        self.stops = [found.start() for found in INLINE_DESTINATION_STOP.finditer(text)]
+        self.parens = []
+        self.balance = []
+        self.occurrences = {}
+        level = 0
+        for found in INLINE_DESTINATION_TOKEN.finditer(text):
+            if found.end() - found.start() == 1:
+                level += 1 if found[0] == "(" else -1
+                self.occurrences.setdefault(level, []).append(len(self.parens))
+                self.parens.append(found.start())
+                self.balance.append(level)
+
+    def level_before(self, pos):
+        index = bisect.bisect_left(self.parens, pos)
+        return self.balance[index - 1] if index else 0
+
+    def end(self, start):
+        base = self.level_before(start)
+        stop = len(self.text)
+        index = bisect.bisect_left(self.stops, start)
+        if index < len(self.stops):
+            stop = self.stops[index]
+        closers = self.occurrences.get(base - 1, [])
+        first = bisect.bisect_left(self.parens, start)
+        index = bisect.bisect_left(closers, first)
+        if index < len(closers) and self.parens[closers[index]] < stop:
+            stop = self.parens[closers[index]]
+        elif self.level_before(stop) != base:
+            return None
+        return stop if stop > start else None
+
+
+def inline_link_end(text, close, scan):
+    """`]` の位置 close から始まるインラインのリンクの (題の始め, 題の終わり, リンクの直後)。題がなければ題は None。リンクでなければ None。"""
+    pos = close + 1
+    if not text.startswith("(", pos):
+        return None
+    pos = LINK_GAP.match(text, pos + 1).end()
+    if text.startswith(")", pos):
+        return None, None, pos + 1
+    destination = link_destination_end(text, pos) if text.startswith("<", pos) else scan.end(pos)
+    if destination is None:
+        return None
+    pos = LINK_GAP.match(text, destination).end()
+    if pos > destination:
+        title = link_title_end(text, pos)
+        if title is not None:
+            after = LINK_GAP.match(text, title).end()
+            if text.startswith(")", after):
+                return pos, title, after + 1
+    if text.startswith(")", pos):
+        return None, None, pos + 1
+    return None
+
+
+def inline_ranges(text):
+    """段落の文から、行をまたぐ範囲 (始め, 終わり, 理由) を左から順に返す。
+    CommonMark 6 章のコードのスパン・自動リンク・生の HTML を先に決め、リンクの題はその外で付録 A のとおり探す。"""
+    ranges = []
+    runs = None
+    dead = set()
+    brackets = []
+    scan = None
+    pos = 0
+    escaped = -1
+    while True:
+        found = INLINE_SPECIAL.search(text, pos)
+        if found is None:
+            return ranges
+        pos = found.start()
+        char = text[pos]
+        if char == "\\":
+            if pos + 1 < len(text) and text[pos + 1] in string.punctuation:
+                escaped = pos + 1
+                pos += 2
+            else:
+                pos += 1
+        elif char == "`":
+            opening = INLINE_BACKTICKS.match(text, pos).end()
+            if runs is None:
+                runs = {}
+                for run in INLINE_BACKTICKS.finditer(text):
+                    runs.setdefault(run.end() - run.start(), []).append(run.start())
+            starts = runs[opening - pos]
+            index = bisect.bisect_left(starts, opening)
+            if index < len(starts):
+                end = starts[index] + (opening - pos)
+                if "\n" in text[pos:end]:
+                    ranges.append((pos, end, "code"))
+                pos = end
+            else:
+                pos = opening
+        elif char == "<":
+            end = None
+            autolink = INLINE_AUTOLINK.match(text, pos)
+            if autolink:
+                end = autolink.end()
+            else:
+                end = inline_html_end(text, pos, dead)
+                if end is not None and "\n" in text[pos:end]:
+                    ranges.append((pos, end, "html"))
+            pos = pos + 1 if end is None else end
+        elif char == "[":
+            image = pos > 0 and text[pos - 1] == "!" and escaped != pos - 1
+            brackets.append([image, True])
+            pos += 1
+        else:
+            pos += 1
+            if not brackets:
+                continue
+            image, active = brackets.pop()
+            if not active:
+                continue
+            if scan is None:
+                scan = DestinationScan(text)
+            link = inline_link_end(text, pos - 1, scan)
+            if link is None:
+                continue
+            title_start, title_end, pos = link
+            if title_start is not None and "\n" in text[title_start:title_end]:
+                ranges.append((title_start, title_end, "title"))
+            if not image:
+                for bracket in brackets:
+                    if not bracket[0]:
+                        bracket[1] = False
+
+
+def paragraph_inline_reasons(contents):
+    """段落の行（入れ物の記号を除いた文）ごとに、行頭がある範囲の理由か None を返す。"""
+    texts = [content.lstrip(" \t") for content in contents]
+    text = "\n".join(texts)
+    reasons = [None] * len(texts)
+    ranges = inline_ranges(text)
+    if not ranges:
+        return reasons
+    starts = [item[0] for item in ranges]
+    offset = 0
+    for number, line in enumerate(texts):
+        if number:
+            index = bisect.bisect_left(starts, offset) - 1
+            if index >= 0 and ranges[index][0] < offset < ranges[index][1]:
+                reasons[number] = INLINE_REASONS[ranges[index][2]]
+        offset += len(line) + 1
+    return reasons
+
+
+CONTAINER_REASONS = {"quote": "引用", "item": "項目", "footnote": "脚注"}
+ITEM_MARKER = re.compile(r"([-+*]|([0-9]{1,9})[.)])(?= |\Z)")
+FOOTNOTE_START = re.compile(r"\[\^[^\s\]]+\]:")
+FOOTNOTE_WIDTH = 4
+TABLE_DELIMITER_CELL = re.compile(r"[ \t]*:?-+:?[ \t]*\Z")
+
+
+def table_cells(text):
+    """表の行を、エスケープしていない縦線で分けた欄にする。前後の縦線は欄にしない（GitHub の表）。"""
+    row = text.strip(" \t")
+    cells = []
+    current = []
+    index = 0
+    while index < len(row):
+        char = row[index]
+        if char == "\\" and index + 1 < len(row):
+            current.append(row[index:index + 2])
+            index += 2
+            continue
+        if char == "|":
+            cells.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    cells.append("".join(current))
+    if row.startswith("|"):
+        cells = cells[1:]
+    if row.endswith("|") and not row.endswith("\\|") and cells:
+        cells = cells[:-1]
+    return cells
+
+
+def table_delimiter_count(text):
+    """区切りの行なら欄の数、そうでなければ None。縦線がない行は setext の下線と同じ形なので、区切りにしない。"""
+    if "|" not in text:
+        return None
+    cells = table_cells(text)
+    if not cells or not all(TABLE_DELIMITER_CELL.match(cell) for cell in cells):
+        return None
+    return len(cells)
+
+
+def expand_tabs(line):
+    """タブを 4 の倍数の列までの空白にする。入れ物の記号のあとのタブも、CommonMark と同じ列に揃う。"""
+    if "\t" not in line:
+        return line
+    out = []
+    column = 0
+    for char in line:
+        if char == "\t":
+            width = 4 - column % 4
+            out.append(" " * width)
+            column += width
+        else:
+            out.append(char)
+            column += 1
+    return "".join(out)
+
+
+def skip_spaces(line, pos):
+    while pos < len(line) and line[pos] == " ":
+        pos += 1
+    return pos
+
+
+class BlockParser:
+    """付録 A の開いたブロックを 1 行ずつ合わせ、元の行ごとに (最も外の入れ物の理由か None, 葉の種類) を返す。"""
+
+    def __init__(self, raw_lines, footnote, table=False, math=False):
+        self.lines = [expand_tabs(line.replace("\x00", "�")) for line in raw_lines]
+        self.footnote = footnote
+        self.table = table
+        self.math = math
+        self.kinds = ["blank"] * len(self.lines)
+        self.outers = [None] * len(self.lines)
+        self.states = [((), None)] * len(self.lines)
+        self.content = [""] * len(self.lines)
+        self.paragraphs = []
+        self.stack = []
+        self.tip = None
+
+    def outer(self):
+        return CONTAINER_REASONS[self.stack[0]["t"]] if self.stack else None
+
+    def finish_tip(self, setext=False):
+        tip, self.tip = self.tip, None
+        if tip is None:
+            return
+        if tip["t"] == "para":
+            start, end = tip["start"], tip["end"]
+            text = start + reference_line_count(self.content, start, end)
+            self.kinds[start:text] = ["reference"] * (text - start)
+            self.kinds[text:end] = ["setext" if setext else "paragraph"] * (end - text)
+            if text < end:
+                self.paragraphs.append((text, end))
+        elif tip["t"] == "fence":
+            for index in tip["lines"]:
+                self.kinds[index] = "fence" if tip["closed"] else "unclosed_fence"
+
+    def close_unmatched(self, matched):
+        if len(self.stack) > matched:
+            self.finish_tip()
+            del self.stack[matched:]
+
+    def detect(self, line, at, container_para, para_open):
+        """at から始まる新しいブロックの開始を返す。なければ None（CommonMark 4.1 から 5.2 の開始の条件）。"""
+        if at - self.pos >= 4:
+            return None if para_open else ("code",)
+        char = line[at]
+        if char == ">":
+            return ("quote",)
+        if char == "#" and ATX_HEADING.match(line, at):
+            return ("atx",)
+        if char in "`~":
+            fence = fence_open(line[at:])
+            if fence:
+                return ("fence", fence)
+        if self.math and char == "$" and line.startswith("$$", at):
+            return ("math",)
+        if char == "<":
+            end = html_block_end_marker(line[at:], para_open)
+            if end is not None:
+                return ("html", end)
+        if container_para and char in "=-" and SETEXT_UNDERLINE.fullmatch(line, at):
+            return ("setext",)
+        if char in "-*_" and THEMATIC_BREAK.fullmatch(line, at):
+            return ("thematic_break",)
+        item = ITEM_MARKER.match(line, at) if char in "-+*0123456789" else None
+        if item:
+            empty = skip_spaces(line, item.end()) >= len(line)
+            if not container_para or not (empty or (item[2] and int(item[2]) != 1)):
+                return ("item", item)
+        if self.footnote and char == "[":
+            note = FOOTNOTE_START.match(line, at)
+            if note:
+                return ("footnote", note)
+        return None
+
+    def match_containers(self, line):
+        """開いている入れ物の記号を外から順に合わせ、合わせた数と次の位置を返す。"""
+        pos = matched = 0
+        for container in self.stack:
+            at = skip_spaces(line, pos)
+            if container["t"] == "quote":
+                if at - pos > 3 or at >= len(line) or line[at] != ">":
+                    break
+                pos = at + 1
+                if line.startswith(" ", pos):
+                    pos += 1
+            elif at >= len(line):
+                if not container["child"]:
+                    break
+            elif at - pos >= container["width"]:
+                pos += container["width"]
+            else:
+                break
+            matched += 1
+        return matched, pos
+
+    def open_container(self, line, at, start):
+        """項目か脚注の記号を読み、入れ物を足して記号の後ろの位置を返す。"""
+        found = start[1]
+        after = found.end()
+        spaces = skip_spaces(line, after) - after
+        if after + spaces >= len(line):
+            consumed = 0
+        else:
+            consumed = spaces if spaces < 5 else 1
+        if start[0] == "item":
+            width = at - self.pos + (after - at) + max(consumed, 1)
+            self.stack.append({"t": "item", "width": width, "child": False})
+        else:
+            self.stack.append({"t": "footnote", "width": FOOTNOTE_WIDTH, "child": False})
+        return after + consumed
+
+    def line(self, index, line):
+        """1 行を読み、入れ物の記号を除いた後の位置を返す。"""
+        matched, pos = self.match_containers(line)
+        self.pos = pos
+        all_matched = matched == len(self.stack)
+        at = skip_spaces(line, pos)
+        blank = at >= len(line)
+        tip = self.tip
+        if tip is not None and all_matched:
+            if tip["t"] == "fence":
+                tip["lines"].append(index)
+                if fence_closes(line[pos:], tip["mark"]):
+                    tip["closed"] = True
+                    self.finish_tip()
+                return pos
+            if tip["t"] == "math":
+                self.kinds[index] = "math"
+                if line[pos:].rstrip(" ") == "$$":
+                    self.tip = None
+                return pos
+            if tip["t"] == "table":
+                if blank:
+                    self.finish_tip()
+                elif self.detect(line, at, False, False) is not None:
+                    self.finish_tip()
+                else:
+                    self.kinds[index] = "table"
+                    return pos
+            elif tip["t"] == "html":
+                if not (blank and tip["end"] is BLANK_LINE):
+                    self.kinds[index] = "html"
+                    if tip["end"] is not BLANK_LINE and tip["end"].search(line, pos):
+                        self.tip = None
+                    return pos
+                self.tip = None
+            elif tip["t"] == "code":
+                if blank:
+                    tip["pending"].append(index)
+                    return pos
+                if at - pos >= 4:
+                    for number in tip["pending"] + [index]:
+                        self.kinds[number] = "indented_code"
+                    tip["pending"] = []
+                    return pos
+                self.tip = None
+            elif blank:
+                self.finish_tip()
+        if blank:
+            self.close_unmatched(matched)
+            return pos
+
+        tip = self.tip
+        para_open = tip is not None and tip["t"] == "para"
+        container_para = para_open and all_matched
+        while at < len(line):
+            start = self.detect(line, at, container_para, para_open)
+            if start is not None and start[0] == "setext":
+                text = tip["start"] + reference_line_count(self.content, tip["start"], index)
+                if text == index:
+                    self.finish_tip()
+                    tip, para_open, container_para = None, False, False
+                    continue
+                self.finish_tip(setext=True)
+                self.kinds[index] = "setext_underline"
+                return pos
+            if start is None:
+                break
+            self.close_unmatched(matched)
+            for container in self.stack:
+                container["child"] = True
+            self.finish_tip()
+            tip, para_open, container_para = None, False, False
+            kind = start[0]
+            if kind == "quote":
+                self.stack.append({"t": "quote", "child": False})
+                pos = at + 1
+                if line.startswith(" ", pos):
+                    pos += 1
+            elif kind in ("item", "footnote"):
+                pos = self.open_container(line, at, start)
+            else:
+                if kind == "fence":
+                    self.tip = {"t": "fence", "mark": start[1], "lines": [index], "closed": False}
+                elif kind == "math":
+                    self.kinds[index] = "math"
+                    if "$$" not in line[at + 2:]:
+                        self.tip = {"t": "math"}
+                elif kind == "html":
+                    self.kinds[index] = "html"
+                    if start[1] is BLANK_LINE or not start[1].search(line, at):
+                        self.tip = {"t": "html", "end": start[1]}
+                elif kind == "code":
+                    self.kinds[index] = "indented_code"
+                    self.tip = {"t": "code", "pending": []}
+                else:
+                    self.kinds[index] = kind
+                return at
+            matched = len(self.stack)
+            self.pos = pos
+            at = skip_spaces(line, pos)
+        if at >= len(line):
+            return pos
+        if container_para and self.table and at - pos < 4 and self.table_start(tip, index, line[at:]):
+            return pos
+        if para_open:
+            tip["end"] = index + 1
+        else:
+            self.close_unmatched(matched)
+            self.tip = {"t": "para", "start": index, "end": index + 1}
+        return pos
+
+    def table_start(self, tip, index, delimiter):
+        """段落の最後の行が見出しの行で、この行が同じ欄の数の区切りの行なら、表を始める。見出しの前の行は段落に残す。"""
+        if tip["end"] != index:
+            return False
+        count = table_delimiter_count(delimiter)
+        if count is None or len(table_cells(self.content[index - 1])) != count:
+            return False
+        tip["end"] = index - 1
+        self.finish_tip()
+        self.kinds[index - 1] = self.kinds[index] = "table"
+        self.tip = {"t": "table"}
+        return True
+
+    def run(self):
+        for index, line in enumerate(self.lines):
+            pos = self.line(index, line)
+            self.content[index] = line[pos:]
+            self.outers[index] = self.outer()
+            self.states[index] = (tuple(container["t"] for container in self.stack), self.tip["t"] if self.tip else None)
+            if skip_spaces(line, pos) < len(line):
+                for container in self.stack:
+                    container["child"] = True
+        self.finish_tip()
+        return [(None if kind == "blank" else outer, kind) for outer, kind in zip(self.outers, self.kinds)]
+
+
+def block_line_kinds(raw_lines, footnote=False):
+    """元の行ごとに (最も外の入れ物の理由か None, 葉の種類) を返す。位置は split_comment_lines と同じ。"""
+    return BlockParser(raw_lines, footnote).run()
+
+
+def leaf_line_kinds(raw_lines, footnote=False):
+    """入れ物を問わず、元の行ごとの葉の種類を返す。"""
+    return [kind for _, kind in block_line_kinds(raw_lines, footnote)]
+
+
+def inline_line_reasons(raw_lines, footnote=False):
+    """元の行ごとに、行頭が段落の中の範囲（コードのスパン・生の HTML・リンクの題）に入る理由か None を返す。
+    段落と setext の見出しの文の行だけが対象で、位置は split_comment_lines と同じ。"""
+    parser = BlockParser(raw_lines, footnote)
+    parser.run()
+    reasons = [None] * len(raw_lines)
+    for start, end in parser.paragraphs:
+        reasons[start:end] = paragraph_inline_reasons(parser.content[start:end])
+    return reasons
+
+# Markdown の拡張を組み合わせて読み、数えない位置と理由を決める。
+READING_GROUPS = ("note", "table", "footnote", "math", "front", "separators")
+NOTE_LINE = re.compile(r"/note(?:[ \t]+|\Z)")
+LINE_SEPARATORS = re.compile("[\u2028\u2029\u0085]")
+FRONT_MARKS = ("---", "+++")
+CONTROL_LINE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")
+NOTE_REASON = "/note の後ろの書き方"
+OVERLAP_REASON = "拡張の重なり"
+LEAF_REASONS = {
+    "indented_code": "字下げ",
+    "fence": "囲み",
+    "unclosed_fence": "閉じない囲み",
+    "html": "HTML",
+    "atx": "見出し",
+    "setext_underline": "見出し",
+    "reference": "リンクの定義",
+    "table": "表",
+    "math": "数式",
+    "front": "前付け",
+}
+
+
+def front_close(lines):
+    """先頭の行が `---` か `+++` で、あとに同じ行があれば、閉じる行の位置を返す。なければ None。"""
+    if not lines:
+        return None
+    mark = lines[0].rstrip(" \t")
+    if mark not in FRONT_MARKS:
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].rstrip(" \t") == mark:
+            return index
+    return None
+
+
+def note_document(lines):
+    """1 行目の `/note` と後ろの空白を除いた行の並び。残りが空なら 1 行目ごと除く。`/note` で始まらなければ lines のまま。"""
+    found = NOTE_LINE.match(lines[0]) if lines else None
+    if not found:
+        return lines
+    rest = lines[0][found.end():]
+    return ([rest] if rest.strip(" \t") else []) + lines[1:]
+
+
+def reading_groups(lines):
+    """解析する群を表の順に返す。"""
+    body = "\n".join(lines)
+    groups = []
+    note = bool(lines) and NOTE_LINE.match(lines[0]) is not None
+    if note:
+        groups.append("note")
+    if "|" in body:
+        groups.append("table")
+    if "[^" in body:
+        groups.append("footnote")
+    if "$$" in body:
+        groups.append("math")
+    if front_close(lines) is not None or (note and front_close(note_document(lines)) is not None):
+        groups.append("front")
+    if LINE_SEPARATORS.search(body):
+        groups.append("separators")
+    return groups
+
+
+def reading_plan(groups):
+    """解析する読み方（効かせる群の組）の一覧と、k が 4 以上のときの基本の読み方の一覧を返す。"""
+    order = {group: index for index, group in enumerate(READING_GROUPS)}
+    if len(groups) <= 3:
+        readings = [()]
+        for group in groups:
+            readings += [tuple(sorted(set(reading) | {group}, key=order.get)) for reading in readings]
+        return readings, []
+    bases = [()] + ([("note",)] if "note" in groups else [])
+    readings = list(bases)
+    for base in bases:
+        for group in groups:
+            if group != "note":
+                readings.append(tuple(sorted(set(base) | {group}, key=order.get)))
+    return readings, bases
+
+
+def text_line_reason(text, inline):
+    """段落と setext の見出しの文の行を数えない理由。数える行なら None（数える行の 2 から 4）。"""
+    if inline:
+        return inline
+    if text[0] in " \t\u00a0\u3000" or unicodedata.category(text[0]) == "Cf":
+        return "行頭の空白か書式文字"
+    if CONTROL_LINE.search(text):
+        return "制御文字"
+    return None
+
+
+def read_comment(lines, groups):
+    """groups の群を効かせた読み方で、元の行ごとに (数える, 理由か None, 解析の状態) を返す。"""
+    cells = []
+    for origin, line in enumerate(lines):
+        parts = LINE_SEPARATORS.split(line) if "separators" in groups else [line]
+        cells += [(origin, part) for part in parts]
+    if "note" in groups and cells:
+        origin, text = cells[0]
+        found = NOTE_LINE.match(text)
+        if found:
+            rest = text[found.end():]
+            cells[0:1] = [(origin, rest)] if rest.strip(" \t") else []
+    marked = []
+    close = front_close([text for _, text in cells]) if "front" in groups else None
+    if close is not None:
+        marked = [(origin, False, "前付け", ((), "front")) for origin, _ in cells[:close + 1]]
+        cells = cells[close + 1:]
+    parser = BlockParser([text for _, text in cells], "footnote" in groups, "table" in groups, "math" in groups)
+    kinds = parser.run()
+    inline = [None] * len(cells)
+    for start, end in parser.paragraphs:
+        inline[start:end] = paragraph_inline_reasons(parser.content[start:end])
+    for index, (origin, text) in enumerate(cells):
+        outer, kind = kinds[index]
+        if kind == "blank":
+            reason = None
+        elif outer:
+            reason = outer
+        elif kind in ("paragraph", "setext"):
+            reason = text_line_reason(text, inline[index])
+            if reason is None:
+                marked.append((origin, True, None, (parser.states[index], kind)))
+                continue
+        else:
+            reason = LEAF_REASONS.get(kind)
+        marked.append((origin, False, reason, (parser.states[index], kind)))
+    found = [[] for _ in lines]
+    for origin, counted, reason, state in marked:
+        found[origin].append((counted, reason, state))
+    return [
+        (items[0][0], items[0][1], tuple(item[2] for item in items)) if items else (False, None, ("note",))
+        for items in found
+    ]
+
+
+def first_divergence(base, other, start):
+    """start 行目より後で、解析の状態が初めて分かれる行の位置。分かれなければ None。"""
+    for index in range(start, len(base)):
+        if base[index][2] != other[index][2]:
+            return index
+    return None
+
+
+def count_lines(text):
+    """本文の元の行ごとに (数える, 数えない理由か None) を返す。位置は split_comment_lines と同じ。
+    理由が None の数えない行は、空行・区切りの線・段落でない行である。"""
+    lines = split_comment_lines(text)
+    groups = reading_groups(lines)
+    note = "note" in groups
+    readings, bases = reading_plan(groups)
+    results = {reading: read_comment(lines, set(reading)) for reading in readings}
+    order = {group: index for index, group in enumerate(READING_GROUPS)}
+    cut = len(lines)
+    for base in bases:
+        for reading in readings:
+            if len(reading) == len(base) + 1 and set(base) < set(reading) and set(reading) - set(base) != {"note"}:
+                found = first_divergence(results[base], results[reading], 1 if note and not base else 0)
+                if found is not None:
+                    cut = min(cut, found)
+    verdicts = []
+    for index in range(len(lines)):
+        judged = [reading for reading in readings if not (note and index == 0) or "note" in reading]
+        rank = lambda reading: (
+            len(reading) - (1 if note and index == 0 else 0),
+            [order[group] for group in reading],
+        )
+        refused = sorted((reading for reading in judged if not results[reading][index][0]), key=rank)
+        if not refused:
+            verdicts.append((False, OVERLAP_REASON) if index >= cut else (True, None))
+            continue
+        reason = None
+        for reading in refused:
+            if reading == ("note",) and index > 0 and results[()][index][0]:
+                reason = NOTE_REASON
+            else:
+                reason = results[reading][index][1]
+            if reason is not None:
+                break
+        verdicts.append((False, reason))
+    return verdicts
+
+FIXED_LINE_HEADS = (
+    # 回と依頼
+    "返事を待つ役:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
+    # 制御記録
+    "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
+    # 記録と結果
+    "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
+    "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
+    "設計への指摘のまとめ:", "設計への指摘の扱い:",
+    # 知らせと名乗り（前の形の読めない制御記録を含む）
+    "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
+)
+CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
+
+
+def head_text(text):
+    """行頭から空白・タブ・書式文字（Cf）・入れ物の記号（`>`・項目の記号・`#`・`|`・脚注の名前）を除いた残り。"""
+    pos, size = 0, len(text)
+    while pos < size:
+        char = text[pos]
+        if char.isspace() or unicodedata.category(char) == "Cf":
+            pos += 1
+            continue
+        found = CONTAINER_MARK.match(text, pos)
+        if not found:
+            break
+        pos = found.end()
+    return text[pos:]
+
+
+def fixed_head(text):
+    """head_text の先頭に当たる固定の行の頭か None。"""
+    return next((head for head in FIXED_LINE_HEADS if text.startswith(head)), None)
+
+
+def read_lines(content):
+    """本文を、(数える行の [(行番号, 本文)], 数えない行のうち固定の行の頭を持つもの [(行番号, 理由, 頭を除いた本文, 頭)]) にする。
+    数える行は、1 行目の `/note` を除き、行末の空白とタブを落とした本文で、空になる行を含まない。
+    本文のどこにも固定の行の頭がなければ、解析せずに 2 つとも空で返す。"""
+    if not any(head in content for head in FIXED_LINE_HEADS):
+        return [], []
+    lines = split_comment_lines(content)
+    counted, uncounted = [], []
+    for index, ((ok, reason), text) in enumerate(zip(count_lines(content), lines)):
+        if ok:
+            if index == 0:
+                found = NOTE_LINE.match(text)
+                if found:
+                    text = text[found.end():]
+            text = text.rstrip(" \t")
+            if text:
+                counted.append((index + 1, text))
+        elif reason is not None:
+            if index == 0:
+                found = NOTE_LINE.match(text)
+                if found:
+                    text = text[found.end():]
+            for part in LINE_SEPARATORS.split(text):
+                shown = head_text(part)
+                head = fixed_head(shown)
+                if head is not None:
+                    uncounted.append((index + 1, reason, shown, head))
+                    break
+    return counted, uncounted
+SQUADCLICOMMENTLEAFPY
+
 # 制御記録と認める回の判定。review-next・review-wait・pr-watch が同じ判定を使う。
 # 名簿は読まない。リーダーの ID の一覧と、必要なら名簿の最上位の役の ID の一覧を、呼び出し側が渡す。
 # 標準入力に {comments, leaders, principals} を渡し、モードで出すものを変える。
 #   analyze: 各コメントの {rounds, controls, finals} と rework_reviewed・short_path。finals は principals があるときだけ。
-#   merge_requested <head>: その head のマージの依頼があれば yes、なければ no。
-#   state: 最新の認める回の状態と、読めない候補の一覧。どちらもなければ何も出さない。
-#   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。途中の回の候補が読めなければ 3。
+#   description_lines: タスクの本文の数える行 [[行番号, 本文]...]。標準入力は {description}（squad_cli_description_lines が使う）。
+#   merge_requested <head> [-- <ID>...]: その head のマージの依頼があれば yes、なければ no。着手した数えない制御記録（実行の一覧が要る）があるときは、先に pending <ID>... を出す。数えない行は標準エラーに出す。
+#   state [<きっかけのコメントの ID>]: 最新の認める回の状態と、数えない固定の行の一覧 uncounted（{id, line, reason, kind}。kind は round・record・info）。
+#     標準入力に description があれば、タスクの本文の行も uncounted に入れる（id は description、kind は info）。認める回がなく uncounted が空なら何も出さない。
+#   second_line_counted <行の頭>: 2 行目が数える行で、その行が行の頭で始まるコメントの ID の配列。
+#   squad_author <回の ID>: 前の回をたどって最初に見つかるリーダーの ID。見つからなければ最後の作者の ID。
 #   check: 投稿前の本文が回の行を満たすか。標準入力は {body}。
 #   read_range: 手で書く依頼の読む範囲の行が、種類に合う定数と同じか。標準入力は {body, qa, ranges}。squad_cli_read_range_check が使う。
 #   scope: 依頼の読む範囲の行に、役が従ってよいか。args = [依頼の ID, 役の ID]。標準入力は {comments, leaders, ranges}。squad_cli_scope が使う。
-#   notice <スクワッドの ID> <候補の ID>...: 読めない候補ごとの知らせ済みと、信頼できる名乗りの ID の列とその作成時刻（ナノ秒）。
-#   check_notice <スクワッドの ID> <知らせの ID>: 知らせを確認し、同じタスクのコメントから読む対象を返す。
+#   notice <スクワッドの ID> <きっかけのコメントの ID か空> <候補の ID>...: 候補ごとの今の数えない行（rows）と、知らせ済みか（候補の今の行をすべて載せた知らせがあること）と、信頼できる名乗りの ID の列とその作成時刻（ナノ秒）。
+#   report_target <きっかけのコメントの ID> <役の ID>: きっかけのコメントを、結果を付ける回の表に当てる（latest・earlier・unreadable・none）。
+#   check_report <きっかけのコメントの ID>: 投稿前の report の本文を確認する。標準入力は {body}。
+#   check_notice <スクワッドの ID> <知らせの ID>: 知らせを確認し、候補の今の数えない行と保存した結果を、同じタスクのコメントから出し直す。前の形の知らせは解消済みを出す。
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
 import calendar
 import json
@@ -2498,11 +3690,12 @@ PREV = "前の回:"
 CLAIM = "返事の待ち: この回を次へ回します"
 DECIDE = "返事の待ち: 次の依頼を決めます"
 READY = "返事がそろいました"
-UNREADABLE_NOTICE = "読めない制御記録:"
-UNREADABLE_NOMINATION = "読めない制御記録の知らせ:"
 UNREADABLE_STOP = "読めない制御記録で止まりました"
+NOMINATION = "数えない行の知らせ:"
+NOTICE_STOP = "数えない行があります"
+NOTICE_LINE = "数えない行:"
 SAVED_RESULT = "保存した結果:"
-UNASSIGNED_RESULT = re.compile(RESULT + r" 未定（読めない依頼 (\S+)）")
+RESULT_HEADS = ("確認したコミット:", "設計への指摘:", "重要のマーク:", "指摘の一覧:")
 MAX_HOPS = 10
 KINDS = ("コミットが合わず頼み直す役:", "修正の依頼:", "見直しの種類: 最終レビュー", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 WRITTEN = {"retry", "fix", "final", "merge", "human"}
@@ -2526,132 +3719,27 @@ def stamp(text):
     return value
 
 
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
+CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
+LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
+FINAL_KIND = "見直しの種類: 最終レビュー"
+
 BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
 HANDLING_LINE = re.compile(r"設計への指摘の扱い: ([0-9]+) (設計を変える|変えない)")
 
 
-def indent_of(text):
-    """行頭の空白の桁数。タブは次の 4 の倍数の桁まで進める（CommonMark と同じ）。"""
-    column = 0
-    for char in text:
-        if char == " ":
-            column += 1
-        elif char == "\t":
-            column += 4 - column % 4
-        else:
-            break
-    return column
-
-
-def fence_run(text):
-    """字下げを除いた行頭の、囲みの文字（` か ~）の並び。(文字, 長さ, 残り) を返す。囲みの文字で始まらなければ長さは 0。"""
-    rest = text.lstrip(" \t")
-    char = rest[:1]
-    if char not in ("`", "~"):
-        return "", 0, rest
-    run = len(rest) - len(rest.lstrip(char))
-    return char, run, rest[run:]
-
-
-def fence_open(text):
-    """囲みのコード（CommonMark の 4.5）の開始なら (文字, 長さ)、そうでなければ None。
-    字下げは 0〜3 個、長さは 3 個以上。バッククォートの囲みは、同じ行の後ろにバッククォートを含められない。"""
-    if indent_of(text) >= 4:
-        return None
-    char, run, info = fence_run(text)
-    if run < 3 or (char == "`" and "`" in info):
-        return None
-    return char, run
-
-
-def fence_closes(text, fence):
-    """開いている囲み (文字, 長さ) を閉じる行か。同じ文字で開始以上の長さ、字下げは 0〜3 個、後ろは空白とタブだけ。"""
-    if indent_of(text) >= 4:
-        return False
-    char, run, tail = fence_run(text)
-    return char == fence[0] and run >= fence[1] and tail.strip(" \t") == ""
-
-
-CONTROL_CHAR = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-ITEM_MARK = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t]|\Z)")
-
-
-def blank_start(char):
-    """行頭に置くと字下げや入れ物になる文字。空白（str.isspace）と、U+200B・U+FEFF などの書式文字（Cf）。"""
-    return char.isspace() or unicodedata.category(char) == "Cf"
-
-
-def fence_mark(text):
-    """行頭が、囲みの記号（` か ~ の 3 つ以上の並び）か。"""
-    return text[:1] in ("`", "~") and len(text) - len(text.lstrip(text[0])) >= 3
-
-
-def classify(line):
-    """囲みの外の行を分ける。(読めない理由か None, 開いた囲みか None, 置き方を満たす行か)。"""
-    if line == "":
-        return None, None, False
-    if blank_start(line[0]):
-        return "行頭の空白", None, False
-    if fence_mark(line):
-        fence = fence_open(line)
-        if fence is None:
-            return "囲みにならない囲みの記号", None, False
-        return None, fence, False
-    if line[0] == ">":
-        return "引用", None, False
-    if line[0] == "<":
-        return "HTML", None, False
-    found = ITEM_MARK.match(line)
-    if found:
-        content = line[found.end():][1:]
-        if content == "" or content[0].isspace() or content[0] in "<>" or fence_mark(content) or ITEM_MARK.match(content):
-            return "項目の中身", None, False
-        return None, None, False
-    return None, None, True
-
-
 def parse(content):
-    """本文を読む。
-    (置き方を満たす行 placed, 囲みや項目を問わない全部の行 every, 行に分ける前の本文 norm, (行番号, 読めない理由) か None) を返す。
-    読めない本文の placed は空。every は、結果の行（返事の回:）の判定のために、読めなくても全部の行を入れる。"""
-    norm = content.replace("\r\n", "\n").replace("\r", "\n")
-    control_char = CONTROL_CHAR.search(norm)
-    error = (norm.count("\n", 0, control_char.start()) + 1, "制御文字") if control_char else None
-    lines = norm.split("\n")
-    first = 1
-    if lines[0] == "/note":
-        lines = lines[1:]
-        first = 2
-    elif lines[0].startswith("/note "):
-        lines[0] = lines[0][6:]
-        if error is None and fence_mark(lines[0]):
-            error = (1, "/note の後ろの囲みの記号")
-    placed, every, fence, fence_line = [], [], None, None
-    for number, text in enumerate(lines, first):
-        line = text.rstrip(" \t")
-        every.append(line)
-        if error is not None:
-            continue
-        if fence is not None:
-            if fence_closes(line, fence):
-                fence = None
-            continue
-        reason, fence, keep = classify(line)
-        if reason:
-            error = (number, reason)
-        if fence is not None:
-            fence_line = number
-        if keep:
-            placed.append(line)
-    if error is None and fence is not None:
-        error = (fence_line, "閉じない囲み")
-    return ([] if error else placed), every, norm, error
+    """本文を数える行で読む。(数える行の本文の一覧 placed, 行番号の一覧, 数えない固定の行 [(行番号, 理由, 頭を除いた本文, 頭)], 1 行目) を返す。
+    固定の行の頭を含まない本文は、解析せずに空の一覧を返す。"""
+    counted, uncounted = read_lines(content or "")
+    return [text for _, text in counted], [number for number, _ in counted], uncounted, normalize_line_endings(content or "").split("\n")[0]
 
 
 parsed = {}
+contents = {}
 for comment in comments:
-    placed, every, norm, error = parse(comment.get("content") or "")
-    number, reason = error if error else (None, None)
+    contents[comment["id"]] = comment.get("content") or ""
+    placed, numbers, uncounted, first_line = parse(comment.get("content") or "")
     source_task_id = comment.get("source_task_id")
     parsed[comment["id"]] = {
         "agent": comment.get("author_type") == "agent",
@@ -2659,12 +3747,10 @@ for comment in comments:
         "parent_id": comment.get("parent_id"),
         "source_task_id": source_task_id if isinstance(source_task_id, str) and source_task_id.strip() else None,
         "placed": placed,
-        "every": every,
-        "norm": norm,
-        "line": number,
-        "reason": reason,
+        "numbers": numbers,
+        "uncounted": uncounted,
         "ns": stamp(comment.get("created_at")),
-        "first_line": norm.split("\n")[0],
+        "first_line": first_line,
     }
 order = sorted(range(len(comments)), key=lambda k: (parsed[comments[k]["id"]]["ns"], k))
 sequence = [comments[k]["id"] for k in order]
@@ -2683,29 +3769,12 @@ def has(i, prefix):
 
 
 def has_result_line(lines):
-    # 結果の行は囲みの中でも読む。囲みを閉じない結果で、結果でないものとして扱われないようにするため。
     return any(line.startswith(RESULT) for line in lines)
 
 
 def is_result(i):
-    return has_result_line(parsed[i]["every"])
-
-
-def unassigned_result(i):
-    """回を付けずに保存した結果なら、指す候補の ID を返す。"""
-    info = parsed[i]
-    lines = info["placed"]
-    if info["reason"] is not None:
-        # 結果の本文が読めなくても、report が末尾に足した結果の行は読む。
-        lines = [next((line for line in reversed(info["every"]) if line), "")]
-    return next((m.group(1) for m in map(UNASSIGNED_RESULT.fullmatch, lines) if m), None)
-
-
-def is_unreadable_report(i):
-    """読めない依頼への結果・名乗り・知らせか。依頼を同じ ID のまま直しても、返事と知らせには数えない。"""
-    return unassigned_result(i) is not None or (
-        not is_result(i) and has(i, (UNREADABLE_NOMINATION, UNREADABLE_NOTICE))
-    )
+    """結果か。数える `返事の回:` の行がある。囲みや引用の中の行は結果にしない。"""
+    return has_result_line(parsed[i]["placed"])
 
 
 def prev_of(i):
@@ -2886,37 +3955,152 @@ def final_check(i):
     return True, ""
 
 
+def authorized_fixes(before=None):
+    """リーダーか決める実行の役が書いた修正の依頼。時間順。before があればそのコメントより前だけ。"""
+    end = len(sequence) if before is None else pos[before]
+    return [
+        key for key in sequence[:end]
+        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
+        and parsed[key]["agent"] and not is_result(key)
+        and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
+    ]
+
+
+def reviewed_commit(fix):
+    """修正の依頼 fix の `前の回:` が指すレビューの回の確認するコミット。回として読めなければ None。再確認で絞る前の回に使う。"""
+    round_id, _ = prev_of(fix)
+    if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
+        found = field(round_id, "確認するコミット:")
+        if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つ役:"):
+            return found
+    return None
+
+
+def reviewed_roles(fix):
+    """修正の依頼 fix の前の回に、確認するコミットに一致する結果を返した役の ID。"""
+    round_id, _ = prev_of(fix)
+    commit = reviewed_commit(fix)
+    if not commit:
+        return []
+    roles = waited(round_id)
+    latest = {}
+    for index in order[pos[round_id] + 1:]:
+        comment = comments[index]
+        info = parsed[comment["id"]]
+        if info["agent"] and info["author"] in roles and field(comment["id"], RESULT) == round_id:
+            latest[info["author"]] = comment
+
+    found = []
+    for role, reply in latest.items():
+        # 訂正前の結果へは戻らない。最新の結果が読めなければ、その役は全体を読む。
+        result = parse_result(parsed[reply["id"]]["placed"], round_id)
+        if result and review_result_matches_commit(result, commit):
+            found.append(role)
+    return found
+
+
 def emit(value):
     print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-
-
-def candidate(j, needles):
-    """判定に関わる候補か。エージェントのコメントで、`返事の回:` を含まず、前処理の 1 のあとの本文が needles のどれかを含む。"""
-    norm = parsed[j]["norm"]
-    return parsed[j]["agent"] and RESULT not in norm and any(word in norm for word in needles)
-
-
-def unreadable(needles, after=None, only=None):
-    """読めない候補の ID。after があればそのコメントより後、only があればそのコメントだけ。"""
-    return {
-        j for j in (sequence if only is None else only)
-        if parsed[j]["reason"] is not None and (after is None or pos[j] > pos[after]) and candidate(j, needles)
-    }
 
 
 def time_and_id(i):
     return parsed[i]["ns"], i
 
 
-def blocked_text(i):
-    if i is None:
-        return None
-    info = parsed[i]
-    return f"制御記録を読めない（{i}: {info['line']} 行目: {info['reason']}）"
+def control_line_numbers(j, r, decider=None):
+    """数えない制御記録の、数えない固定の行の番号の集合。なければ空。
+    作者がリーダーか R の決める実行の役で、R より後に書かれ、数える `返事の回:` がなく、
+    種類を示す行と `前の回: R` の行が数える行か数えない固定の行としてあり、そのうち 1 つ以上が数えない行。"""
+    info = parsed[j]
+    if r is None or is_result(j) or pos[j] <= pos[r] or not info["agent"] or not (info["author"] in leaders or info["author"] == decider):
+        return set()
+    counted_texts = info["placed"]
+    uncounted_texts = [(n, text) for n, _, text, _ in info["uncounted"]]
+    is_kind = lambda text: text.startswith(CONTROL_HEADS) or text.startswith(FINAL_KIND)
+    is_prev = lambda text: text == "前の回: " + r
+    both = any(is_kind(t) for t in counted_texts) or any(is_kind(t) for _, t in uncounted_texts)
+    both = both and (any(is_prev(t) for t in counted_texts) or any(is_prev(t) for _, t in uncounted_texts))
+    return {n for n, t in uncounted_texts if is_kind(t) or is_prev(t)} if both else set()
 
 
-def first_blocked(ids):
-    return blocked_text(min(ids, key=time_and_id, default=None))
+MENTION_LINK = re.compile(r"\[[^\]\n]*\]\(mention://(?:agent|member|squad)/[^)\s]+\)")
+CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
+NOT_OUTSIDE = ("字下げ", "囲み", "閉じない囲み", "HTML", "コード")
+
+
+def mentions_outside_code(content):
+    """どれかの読み方で、コードのスパンと囲みと HTML の外に、エージェント・メンバー・スクワッドのメンションのリンクがあるか。"""
+    lines = split_comment_lines(content)
+    if "mention://" not in content:
+        return False
+    groups = reading_groups(lines)
+    readings, _ = reading_plan(groups)
+    for reading in readings:
+        for text, (_, reason, states) in zip(lines, read_comment(lines, set(reading))):
+            # 引用や項目の内側のコードブロックと HTML は、理由が「引用」などになるので、行の種類でも外す。
+            # 状態は (解析の状態, 種類) の組。`/note` だけの行は組でなく "note" だけを持つので、組の形のものだけを見る。
+            inner = any(isinstance(item, tuple) and len(item) == 2 and LEAF_REASONS.get(item[1]) in NOT_OUTSIDE for item in states)
+            if reason not in NOT_OUTSIDE and not inner and MENTION_LINK.search(CODE_SPAN.sub("", text)):
+                return True
+    return False
+
+
+def uncounted_list(r, trigger=None, description=None):
+    """数えない固定の行の一覧 [{id, line, reason, kind}]。時刻・ID・行の順で、タスクの本文の行（id は description）が先。
+    kind は、判定に関わるかで決める。round と record はリーダーを起こし、info は起こさない。
+    r は数える最新の回の ID か None。trigger は report に渡されたきっかけのコメントの ID。"""
+    decider = decide_role(r)[0] if r is not None and decide_role(r) else None
+    chain = set(chain_of(r)) if r is not None else set()
+    found = []
+
+    def counted_heads(j):
+        return {fixed_head(line) for line in parsed[j]["placed"]} - {None}
+
+    def classify(j, line, text, head, counted, has_control_lines):
+        info = parsed[j]
+        if is_result(j):
+            return "info"
+        leader = info["agent"] and info["author"] in leaders
+        agent = info["agent"]
+        kinds = set()
+        # 最新の回: リーダーが書いた `返事を待つ役:`。数える最新の回より後か、きっかけのコメント。
+        if head == ROUND and leader and (r is None or pos[j] > pos[r] or j == trigger):
+            kinds.add("round")
+        # 回の中の依頼の行: 数える `返事を待つ役:` を持つリーダーのコメントで、同じ頭の数える行がないとき。数える `診断の依頼:` の回は除く。
+        if head in REQUEST_HEADS and leader and ROUND in counted and head not in counted and "診断の依頼:" not in counted:
+            kinds.add("round")
+        # decide が前の回: でたどる回: 途中のコメントの `返事を待つ役:`。
+        if head == ROUND and j in chain and head not in counted:
+            kinds.add("record")
+        # 着手した制御記録の行
+        if has_control_lines:
+            kinds.add("record")
+        # 決める記録と proceed の記録: 判定する回より後のエージェントのコメント。
+        if agent and r is not None and pos[j] > pos[r] and text.startswith((DECIDE, CLAIM)):
+            kinds.add("record")
+        # 同じコミットの最終レビューの回、ci-wait の依頼済み
+        if agent and (text.startswith(FINAL_KIND) or head == "マージの依頼:"):
+            kinds.add("record")
+        # リーダーの記録: タスクのどこにあっても。
+        if leader and head in LEADER_RECORD_HEADS:
+            kinds.add("record")
+        return "round" if "round" in kinds else "record" if "record" in kinds else "info"
+
+    for j in sequence:
+        info = parsed[j]
+        if not info["uncounted"]:
+            continue
+        counted = counted_heads(j)
+        control_lines = control_line_numbers(j, r, decider)
+        for number, reason, text, head in info["uncounted"]:
+            found.append((info["ns"], j, number, {
+                "id": j, "line": number, "reason": reason,
+                "kind": classify(j, number, text, head, counted, number in control_lines),
+            }))
+    if description:
+        for number, reason, _, _ in read_lines(description)[1]:
+            found.append((-1, "description", number, {"id": "description", "line": number, "reason": reason, "kind": "info"}))
+    return [entry for *_, entry in sorted(found, key=lambda item: item[:3])]
 
 
 def chain_of(i):
@@ -2937,16 +4121,9 @@ def latest_round():
     return found[-1] if found else None
 
 
-def unreadable_problems(r):
-    bad_rounds = unreadable([ROUND], r)
-    bad_records = unreadable([DECIDE, CLAIM], r)
-    if r is not None:
-        bad_records |= unreadable([PREV + " " + r])
-    return [
-        {"id": i, "line": parsed[i]["line"], "reason": parsed[i]["reason"],
-         "kind": "round" if i in bad_rounds else "record"}
-        for i in sorted(bad_rounds | bad_records, key=time_and_id)
-    ]
+def notice_problems(r, trigger=None):
+    """知らせる対象（round と record）の数えない行。check_notice と report が、知らせの候補の今の行を出すのに使う。"""
+    return [entry for entry in uncounted_list(r, trigger) if entry["kind"] != "info"]
 
 
 def report_author(i):
@@ -2971,60 +4148,41 @@ def results_by_execution():
 
 
 def read_notice(i, squad_id, results):
-    """知らせ済みの判定と notice が共通で使う。((候補の ID, 結果の ID), 理由)。"""
+    """知らせ済みの判定と notice が共通で使う。((候補の ID, 結果の ID, 載せた行の集合 {(行, 理由)})、前の形なら (None, None, None)), 理由)。
+    作者、結果でないこと、宛先、候補の指し方、候補の時刻、結果との結び付きを確認する。
+    前の形の知らせは、作者、結果でないこと、1 行目を確認して解消済みとする。"""
     if i not in parsed:
         return None, "知らせが同じタスクのコメントにない"
     if not report_author(i):
         return None, "作者がリーダー以外のエージェントでない"
     info = parsed[i]
-    if info["reason"] is not None or is_result(i):
-        return None, "本文を読めないか、返事の回: の行がある"
-    headline = re.fullmatch(
-        r"\[@[^\]\n]*\]\(mention://squad/" + re.escape(squad_id) + r"\) "
-        + UNREADABLE_STOP + r"（(\S+) [0-9]+ 行目: .+）。", info["first_line"]
-    )
+    if is_result(i):
+        return None, "返事の回: の行がある"
+    mention = r"\[@[^\]\n]*\]\(mention://squad/" + re.escape(squad_id) + r"\) "
+    if re.match(mention + UNREADABLE_STOP, info["first_line"]):
+        return (None, None, None), ""
+    headline = re.match(mention + NOTICE_STOP, info["first_line"])
     if not headline:
-        return None, "1 行目が知らせるスクワッドと止まった理由の形でない"
-    ids = [line for line in info["placed"] if line.startswith(UNREADABLE_NOTICE)]
-    saved_ids = [line for line in info["placed"] if line.startswith(SAVED_RESULT)]
-    if len(ids) != 1 or len(saved_ids) != 1:
-        return None, "読めない制御記録: と保存した結果: の行が列 0 に 1 つずつない"
-    record = re.fullmatch(UNREADABLE_NOTICE + r" (\S+) [0-9]+ 行目: .+", ids[0])
-    saved = re.fullmatch(SAVED_RESULT + r" (\S+)", saved_ids[0])
-    if not record or record.group(1) != headline.group(1):
-        return None, "読めない制御記録: の ID が 1 行目と合わない"
-    cand = record.group(1)
+        return None, "1 行目が知らせるスクワッドと数えない行があることの形でない"
+    lines = [line for line in info["placed"] if line.startswith(NOTICE_LINE)]
+    saved_lines = [line for line in info["placed"] if line.startswith(SAVED_RESULT)]
+    if not lines or len(saved_lines) != 1:
+        return None, "数えない行: の行が 1 つ以上と保存した結果: の行が 1 つ、列 0 にない"
+    found = [re.fullmatch(NOTICE_LINE + r" (\S+) ([0-9]+) 行目: (.+)", line) for line in lines]
+    targets = {m.group(1) if m else None for m in found}
+    saved = re.fullmatch(SAVED_RESULT + r" (\S+)", saved_lines[0])
+    if len(targets) != 1 or None in targets or not saved:
+        return None, "数えない行: の行が同じ候補を指す形でない"
+    cand = targets.pop()
     candidate_exists = cand in parsed
     if candidate_exists and pos[cand] >= pos[i]:
         return None, "候補が知らせより前に書かれていない"
     execution_results = results.get(info["source_task_id"], [])
-    if not saved or execution_results != [saved.group(1)]:
+    if execution_results != [saved.group(1)]:
         return None, "保存した結果を実行に結び付けられない"
-    result = execution_results[0]
-    if not is_own_result(result, i, cand if candidate_exists else None):
+    if not is_own_result(saved.group(1), i, None):
         return None, "保存した結果: の作者か時刻が知らせの条件に合わない"
-    # 一覧から消えた候補の時刻は比べず、検証した結果か返信先に跡があるかを見る。
-    if not candidate_exists and cand not in (unassigned_result(result), info["parent_id"], parsed[result]["parent_id"]):
-        return None, "候補がない"
-    return (cand, result), ""
-
-
-def blocked_round(r):
-    """decide が回 r を判定するときの候補。たどる途中の回、制御記録、決める記録と proceed の記録。"""
-    return first_blocked(unreadable([ROUND], only=chain_of(r))
-                         | unreadable([PREV + " " + r])
-                         | unreadable([DECIDE, CLAIM], r))
-
-
-def blocked_final(r):
-    """同じコミットの最終レビューの回の候補。確認するコミット: が r と同じか、取り出せないものだけ。"""
-    want = field(r, "確認するコミット:") if r in parsed else None
-    for j in sorted(unreadable(["見直しの種類: 最終レビュー"]), key=time_and_id):
-        info = parsed[j]
-        commits = re.findall(r"^確認するコミット: *(\S+)", info["norm"], re.M)
-        if not commits or want is None or want in commits:
-            return blocked_text(j)
-    return None
+    return (cand, saved.group(1), {(int(m.group(2)), m.group(3).strip()) for m in found}), ""
 
 
 if mode == "analyze":
@@ -3039,8 +4197,15 @@ if mode == "analyze":
         if parsed[i]["agent"] and parsed[i]["author"] in leaders:
             kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
             if kinds:
-                # 依頼の行のコメントは、指摘ごとの行（番号と結果へのリンク）を読むために、認めた行を添える。
-                bundles.append({"id": i, "kinds": kinds, "placed": list(parsed[i]["every"]) if "依頼" in kinds and parsed[i]["reason"] is None else []})
+                # 依頼の項目の行を添える。コードや HTML の中に書いた項目は拾わない。
+                items = []
+                if "依頼" in kinds:
+                    body = note_document(split_comment_lines(contents[i]))
+                    items = [
+                        line.rstrip(" \t") for line, (container, leaf) in zip(body, block_line_kinds(body))
+                        if (container, leaf) == ("項目", "paragraph") and re.match(r"[-*][ \t]+指摘 ", line)
+                    ]
+                bundles.append({"id": i, "kinds": kinds, "placed": items})
         if parsed[i]["agent"]:
             handled = [(m.group(1), m.group(2)) for m in map(HANDLING_LINE.fullmatch, parsed[i]["placed"]) if m]
             if handled:
@@ -3058,49 +4223,102 @@ if mode == "analyze":
             ok, why = final_check(i)
             finals[i] = {"ok": ok, "reason": why, "commit": field(i, "確認するコミット:")}
     target = args[0] if args else None
+    # decide が数える行で読むための出力。lines は固定の行の頭を含むコメントの数える行 [[行番号, 本文]...]、
+    # raw は数える `指摘の一覧:` の行を持つコメントの全行（項目の行は数えない位置にあるので、頭の行番号から読み出す）。
+    lines = {i: [[n, text] for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"])] for i in sequence if parsed[i]["placed"]}
+    raw = {i: split_comment_lines(contents[i]) for i in lines if has(i, "指摘の一覧:")}
+    # 着手の判定に使う、対象の回 R の数えない制御記録。mention は、コードと囲みと HTML の外にメンションのリンクがあるか。
+    records = []
+    if target is not None and target in parsed:
+        decider = decide_role(target)[0] if decide_role(target) else None
+        records = [{"id": j, "mention": mentions_outside_code(contents[j])} for j in sequence if control_line_numbers(j, target, decider)]
     emit({
         "rounds": rounds, "controls": controls, "finals": finals,
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
+        "lines": lines, "raw": raw, "control_records": records,
+        "uncounted": uncounted_list(latest_round()),
+        "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,
         "handlings": handlings,
-        "blocked": blocked_round(target) if target in parsed else None,
-        "blocked_final": blocked_final(target) if target in parsed else None,
     })
+elif mode == "description_lines":
+    # タスクの本文を 1 つの文書として読み、数える行 [[行番号, 本文]...] を出す。標準入力は {description}。
+    emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])
 elif mode == "merge_requested":
+    # args = [head, (実行の一覧を読んだ印の --, 依頼で起きた実行があるコメントの ID...)]。
+    # 数える `マージの依頼: <head>` を、リーダーか決める実行の役が書いていれば yes。数えない制御記録は、
+    # 着手していれば yes と数える。着手の確認に実行の一覧が要るときは、実行の一覧を読む前に `pending <ID>...` を出し、読んだあとに印つきで呼び直す。
     want = "マージの依頼: " + args[0]
-    # 読めない候補は、読める依頼と同じ head にあっても優先する。依頼済みと読まず、理由を返す。
-    held = first_blocked(unreadable([want]))
-    if held:
-        print("blocked " + held)
-        sys.exit(0)
+    run_ids = set(args[2:])
+    answer = "no"
     for i in sequence:
         if not parsed[i]["agent"] or is_result(i) or want not in parsed[i]["placed"]:
             continue
         if parsed[i]["author"] in leaders or control(i)["kind"] == "merge":
-            print("yes")
+            answer = "yes"
+            break
+    r = latest_round()
+    if answer == "no" and r is not None:
+        decider = decide_role(r)[0] if decide_role(r) else None
+        unread = [
+            j for j in sequence
+            if parsed[j]["agent"] and control_line_numbers(j, r, decider)
+            and (want in parsed[j]["placed"] or any(text == want for _, _, text, _ in parsed[j]["uncounted"]))
+        ]
+        if any(mentions_outside_code(contents[j]) or j in run_ids for j in unread):
+            answer = "yes"
+        elif unread and len(args) < 2:
+            print("pending " + " ".join(unread))
             sys.exit(0)
-    print("no")
+    for entry in uncounted_list(r):
+        print(f"{NOTICE_LINE} {entry['id']} {entry['line']} 行目: {entry['reason']}", file=sys.stderr)
+    print(answer)
+elif mode == "second_line_counted":
+    # args = [行の頭]。2 行目が数える行で、その行が指定の頭で始まるコメントの ID の配列を出す（squad-pr-watch の役の結果の見分け）。
+    emit([i for i in sequence if dict(zip(parsed[i]["numbers"], parsed[i]["placed"])).get(2, "").startswith(args[0])])
 elif mode == "body":
-    # 書く前の本文の確認。args = [本文]。読めて、種類を示す行と前の回: の行が置き方を満たせば ok、そうでなければ読めない理由を出す。
-    placed, _, _, error = parse(args[0])
-    if error:
-        print(error[1])
+    # 書く前の本文の確認。args = [本文]。固定の行がすべて数える行で、種類を示す行と前の回: の行があれば ok、そうでなければ理由を出す。
+    placed, _, uncounted, _ = parse(args[0])
+    if uncounted:
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}")
     elif not any(line.startswith(KINDS) for line in placed) or not any(line.startswith(PREV) for line in placed):
         print("種類を示す行か前の回: の行が、行の置き方を満たさない")
     else:
         print("ok")
 elif mode == "check":
-    placed, every, _, error = parse(data["body"])
+    placed, _, uncounted, _ = parse(data["body"])
     line = round_line(placed)
-    if error:
-        print(f"{error[0]} 行目: {error[1]}")
+    if data.get("strict") and uncounted:
+        # 数えない位置の固定の行は、行と理由と固定の行の頭を出す（本文の文字は写さない）。`diagnose` は根拠を囲みに入れるので、この確認を使わない。
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif line is None:
         print("返事を待つ役: の行がない")
     elif not mentioned_agents(line):
         print("返事を待つ役: にエージェントのメンションがない")
-    elif has_result_line(every):
+    elif has_result_line(placed):
         print("返事の回: の行がある")
+    else:
+        print("本文: 読める")
+        sys.exit(0)
+    sys.exit(1)
+elif mode == "check_record":
+    # `返事を待つ役:` の行のない、固定の行のあるコメントの確認（squad-review-next check --record の入口だけが使う）。標準入力は {body}。
+    # 固定の行がすべて数える位置にあり、`返事を待つ役:` の行がなく、`修正の依頼:` と `道:` が表の形でちょうど 1 つ、`マージの依頼:` が `マージの依頼: <head>` であること。
+    placed, _, uncounted, _ = parse(data["body"])
+    fixes = [line for line in placed if line.startswith("修正の依頼:")]
+    paths = [line for line in placed if line.startswith("道:")]
+    merges = [line for line in placed if line.startswith("マージの依頼:")]
+    if uncounted:
+        print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
+    elif round_line(placed) is not None:
+        print("返事を待つ役: の行がある。check を流す")
+    elif len(fixes) > 1 or any(not re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in fixes):
+        print("修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）")
+    elif len(paths) > 1 or any(line not in ("道: 短い", "道: 通常") for line in paths):
+        print("道: の行の形が違う。置く行: 道: 短い か 道: 通常（ちょうど 1 つ）")
+    elif any(not re.fullmatch(r"マージの依頼: \S.*", line) for line in merges):
+        print("マージの依頼: の行の形が違う。置く行: マージの依頼: <head>")
     else:
         print("本文: 読める")
         sys.exit(0)
@@ -3108,7 +4326,7 @@ elif mode == "check":
 elif mode == "read_range":
     # 手で書く依頼の `読む範囲:` の行を確認する（squad-review-next check の入口だけが使う）。標準入力は {body, qa, ranges}。
     # 種類は `見直しの種類:` の行から決める。行がなければ、修正・マージ・使用率・CI の待ちを除いてレビューとする。ほかの種類は確認しない。
-    placed, every, _, error = parse(data["body"])
+    placed, _, _, _ = parse(data["body"])
     ranges = data["ranges"]
     value = next((line[len("見直しの種類:"):].strip() for line in placed if line.startswith("見直しの種類:")), None)
     if value is None:
@@ -3150,20 +4368,35 @@ elif mode == "scope":
     reason = None
     if request not in parsed:
         reason = "依頼がない"
-    elif parsed[request]["reason"]:
-        reason = "読めない"
     elif not recognize(request)[0]:
         reason = "認める回でない"
     elif role not in waited(request):
         reason = "待つ役にいない"
     else:
         lines = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
-        if not lines:
+        hidden = next((entry for entry in parsed[request]["uncounted"] if entry[3] == "読む範囲:"), None)
+        if not lines and hidden:
+            reason = f"数えない行 {hidden[0]} 行目: {hidden[1]}"
+        elif not lines:
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
         elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
+        elif scope_kind(request) == "review":
+            # 再確認の `見る範囲: <前の回のコミット>..<確認するコミット>` が、その回の前の回と今の回のコミットと合うか。行がなければ、PR の全体を読む。
+            seen = [line for line in parsed[request]["placed"] if line.startswith("見る範囲:")]
+            if len(seen) > 1:
+                reason = "見る範囲の行が 2 つ以上ある"
+            elif seen:
+                found = re.fullmatch(r"見る範囲: ([0-9a-fA-F]{7,64})\.\.([0-9a-fA-F]{7,64})", seen[0])
+                fixes = authorized_fixes(request)
+                before = reviewed_commit(fixes[-1]) if fixes else None
+                now = field(request, "確認するコミット:")
+                if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
+                    reason = "見る範囲のコミットが回と合わない"
+                elif role not in reviewed_roles(fixes[-1]):
+                    reason = "見る範囲の前の回に、その役の結果がない"
     if reason:
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
@@ -3174,92 +4407,139 @@ elif mode == "squad_author":
         author = parsed[i]["author"]
         if not author or author in leaders:
             break
-        if parsed[i]["reason"] and candidate(i, [ROUND]):
-            print(blocked_text(i))
-            sys.exit(3)
     print(author or "")
 elif mode == "state":
+    # args = [きっかけのコメントの ID（なければ空）, 実行の一覧で依頼として起きた実行があるコメントの ID...]
     r = latest_round()
-    problems = unreadable_problems(r)
-    held = blocked_text(problems[0]["id"]) if problems else None
+    problems = uncounted_list(r, args[0] if args and args[0] else None, data.get("description"))
     if r is not None:
         roles = sorted(set(waited(r)))
         after = [j for j in sequence if pos[j] > pos[r]]
         agents = [j for j in after if parsed[j]["agent"]]
-        replies = [j for j in agents if not is_unreadable_report(j)]
+        # 返した役は、この回の数える `返事の回: <回の ID>` の結果を書いた役。決める記録・知らせ・次の依頼は数えない。
+        results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
         records = sorted((parsed[j]["ns"], j) for j in agents if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE))
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
-        ready_ids = sort(j for j in replies if READY in parsed[j]["first_line"])
+        ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"])
+        # 数えない制御記録は、起きた実行があるか、メンションのリンクがあれば、着手したとして次の依頼に数える。
+        decider = decide_role(r)[0] if decide_role(r) else None
+        controls = [j for j in agents if control_line_numbers(j, r, decider)]
+        run_ids = set(args[1:])
+        started = [j for j in controls if j in run_ids or mentions_outside_code(contents[j])]
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
-            "returned": sorted({parsed[j]["author"] for j in replies if parsed[j]["author"] in roles}),
+            "returned": sorted({parsed[j]["author"] for j in results if parsed[j]["author"] in roles}),
             "ready_ids": ready_ids,
             "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM)),
             "decide_ids": [j for _, j in records],
             "decide_ts": records[0][0] / 1e9 if records else None,
-            "next_ids": sort(j for j in agents if control(j)["kind"] and control(j)["prev"] == r),
+            "next_ids": sort({j for j in agents if control(j)["kind"] and control(j)["prev"] == r} | set(started)),
             "ready": bool(ready_ids),
-            "blocked": held,
-            "unreadable": problems,
+            "control_records": controls,
+            "uncounted": problems,
         })
-    elif held:
-        emit({"blocked": held, "unreadable": problems})
+    elif problems:
+        emit({"uncounted": problems})
 elif mode == "notice":
-    # 読めない候補ごとの、知らせ済みか（notified）と、信頼できる名乗りの ID の列（claims。時刻と ID の順）と、その作成時刻（claim_ns）。
-    # args = [知らせるスクワッドの ID, 候補の ID...]。
-    squad_id, wanted = args[0], args[1:]
-    claim_line = re.compile(UNREADABLE_NOMINATION + r" (\S+) (\S+)")
+    # 候補ごとの、今の数えない行（rows）と、知らせ済みか（notified）と、信頼できる名乗りの ID の列（claims。時刻と ID の順）と、その作成時刻（claim_ns）。
+    # args = [知らせるスクワッドの ID, きっかけのコメントの ID（なければ空）, 候補の ID...]。
+    # 知らせ済みは、知らせの条件を満たし、候補の今の行をすべて載せた知らせがあること。名乗りがあるだけでは知らせ済みにしない。
+    squad_id, trigger, wanted = args[0], args[1] or None, args[2:]
+    claim_line = re.compile(NOMINATION + r" (\S+) (\S+)")
     results = results_by_execution()
-    notified = set()
+    problems = notice_problems(latest_round(), trigger)
+    notices = []
     for j in sequence:
-        if UNREADABLE_STOP in parsed[j]["first_line"]:
+        if NOTICE_STOP in parsed[j]["first_line"]:
             record, _ = read_notice(j, squad_id, results)
-            if record and record[0] in parsed:
-                notified.add(record[0])
+            if record and record[0] is not None:
+                notices.append(record)
     found = {}
     for cand in wanted:
+        rows = [{"line": p["line"], "reason": p["reason"], "kind": p["kind"]} for p in problems if p["id"] == cand]
+        current = {(p["line"], p["reason"]) for p in rows}
         claims = []
         for j in sequence if cand in parsed else []:
             info = parsed[j]
             if pos[j] <= pos[cand] or info["first_line"] != "/note" or not report_author(j) or is_result(j):
                 continue
-            # 名乗り: 同じ作者の結果が、候補より後で名乗りより前にある。結果を書いていない作者の名乗りは数えない。
+            # 名乗り: 同じ実行に、数える `返事の回:` のコメントが 1 つだけあり、名乗りより前にある。
+            own = results.get(info["source_task_id"], [])
             pairs = [m.groups() for m in map(claim_line.fullmatch, info["placed"]) if m]
-            if (cand, squad_id) in pairs and any(is_own_result(k, j, cand) for k in sequence):
+            if (cand, squad_id) in pairs and len(own) == 1 and pos[own[0]] < pos[j] and parsed[own[0]]["author"] == info["author"]:
                 claims.append(j)
         claims = sorted(claims, key=time_and_id)
-        found[cand] = {"notified": cand in notified, "claims": claims, "claim_ns": {j: parsed[j]["ns"] for j in claims}}
+        notified = any(record[0] == cand and current <= record[2] for record in notices)
+        found[cand] = {"rows": rows, "notified": notified, "claims": claims, "claim_ns": {j: parsed[j]["ns"] for j in claims}}
     emit(found)
+elif mode == "report_target":
+    # report が、きっかけのコメント P を、結果を付ける回の表に当てる。args = [P, 役の ID]。
+    # case は latest（P が数える最新の回で、この役が待たれている）、earlier（前の回）、unreadable（P が回の行を持つが数えない）、none（書かない）。
+    # rows は、none のとき P の数えない行（標準エラーに出す）。
+    trigger, role = args
+    r = latest_round()
+    rows = [p for p in uncounted_list(r, trigger) if p["id"] == trigger]
+    if trigger in parsed and parsed[trigger]["agent"] and recognize(trigger)[0]:
+        case = "none" if role not in waited(trigger) else "latest" if trigger == r else "earlier"
+    elif any(p["kind"] == "round" for p in rows):
+        case = "unreadable"
+    else:
+        case = "none"
+    emit({"case": case, "rows": rows if case == "none" else []})
+elif mode == "check_report":
+    # report が投稿する前の本文の確認。args = [P]。標準入力は {body}。
+    # 足した `返事の回: <P>` が数える行で、結果の頭ごとに数える行が 1 つ以上あれば ok。そうでなければ、行と理由を出して終了 1。
+    trigger = args[0]
+    placed, _, uncounted, _ = parse(data["body"])
+    problem = None
+    if f"{RESULT} {trigger}" not in placed:
+        hit = [u for u in uncounted if u[3] == RESULT and u[2].startswith(f"{RESULT} {trigger}")]
+        problem = hit[-1] if hit else (0, "足す返事の回: の行が数える行にならない", "", RESULT)
+    for head in RESULT_HEADS:
+        if problem is None and not any(line.startswith(head) for line in placed):
+            hit = [u for u in uncounted if u[3] == head]
+            problem = hit[0] if hit else None
+    if problem is None:
+        print("ok")
+    else:
+        print(f"{problem[0]} 行目: {problem[1]}（{problem[3]}）")
+        sys.exit(1)
 elif mode == "check_notice":
     squad_id, trigger = args
     record, reason = read_notice(trigger, squad_id, results_by_execution())
     if record is None:
         print(f"知らせ: 確認できない（{reason}）")
         sys.exit(3)
-    cand, saved = record
-    problem = next((p for p in unreadable_problems(latest_round()) if p["id"] == cand), None)
-    if problem is None:
+    cand, saved, _ = record
+    lines = [p for p in notice_problems(latest_round()) if p["id"] == cand] if cand else []
+    if not lines:
         print("知らせ: 解消済み")
         sys.exit(0)
     print("知らせ: 確認した")
-    print(f"{UNREADABLE_NOTICE} {problem['id']} {problem['line']} 行目: {problem['reason']}")
+    for problem in lines:
+        print(f"{NOTICE_LINE} {problem['id']} {problem['line']} 行目: {problem['reason']}")
     print(f"{SAVED_RESULT} {saved}")
-    others = [
-        i for i in sorted(sequence, key=time_and_id)
-        if i != saved and pos[i] > pos[cand] and parsed[i]["agent"] and unassigned_result(i) == cand
-    ]
-    if others:
-        print("ほかの保存した結果: " + " ".join(others))
 else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
 SQUADCLICONTROLPY
+SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 # squad_cli_control <モード> <コメントの JSON> <リーダーの ID の JSON 配列> <最上位の役の ID の JSON 配列か null> [<モードの引数>...]
-# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。
+# squad_cli_control check_report <きっかけのコメント> < <本文のファイル>。投稿前の report の本文を確認する。
+# squad_cli_control check < <本文のファイル>。本文は NUL を検査できるよう標準入力から読む。check_record は、`返事を待つ役:` の行のない固定の行のあるコメントを確認する（`squad-review-next check --record`）。check_counted は、数えない位置の固定の行も理由つきで止める（手で書く依頼の確認用。`diagnose` は check を使う）。
 squad_cli_control() {
-	if [[ $1 == check ]]; then
-		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
+	if [[ $1 == check_report ]]; then
+		# 引数は <きっかけのコメント>。
+		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_report "$2"
+		return
+	fi
+	if [[ $1 == check || $1 == check_counted ]]; then
+		jq -Rs --argjson strict "$([[ $1 == check_counted ]] && echo true || echo false)" '{body: ., strict: $strict}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
+		return
+	fi
+	if [[ $1 == check_record ]]; then
+		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_record
 		return
 	fi
 	local mode=$1 comments=$2 leaders=$3 principals=$4
@@ -3267,6 +4547,53 @@ squad_cli_control() {
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
 		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+# squad_cli_merge_requested <タスク> <コメントの JSON> <リーダーの ID の JSON 配列> <head>
+# その head のマージの依頼があれば yes、なければ no を出す。数えない制御記録があるときだけ、タスクの実行の一覧を読み、依頼で起きた実行のあるコメントを着手したとして渡して読み直す。
+# 実行の一覧を読めなければ 1。数えない行は標準エラーに出す。
+squad_cli_merge_requested() {
+	local issue=$1 comments=$2 leaders=$3 head=$4 out runs started
+	out=$(squad_cli_control merge_requested "$comments" "$leaders" null "$head") || return 1
+	if [[ $out == "pending "* ]]; then
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		started=$(jq -r --arg ids "${out#pending }" '
+			([.[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])]) as $hit
+			| ($ids | split(" "))[] | select(. as $id | $hit | index($id) != null)' <<<"$runs") || return 1
+		# shellcheck disable=SC2086
+		out=$(squad_cli_control merge_requested "$comments" "$leaders" null "$head" -- $started) || return 1
+	fi
+	printf '%s\n' "$out"
+}
+
+# squad_cli_second_line_counted <コメントの JSON> <行の頭>
+# 2 行目が数える行で、その行が行の頭で始まるコメントの ID の JSON 配列を出す。
+squad_cli_second_line_counted() {
+	squad_cli_control second_line_counted "$1" '[]' null "$2"
+}
+
+# squad_cli_description_lines <タスクの本文>
+# タスクの本文を 1 つの文書として読み、数える行の JSON [[行番号, 本文]...] を出す。
+squad_cli_description_lines() {
+	jq -Rsc '{description: .}' <<<"$1" | python3 -I -c "$SQUAD_CLI_CONTROL_PY" description_lines
+}
+
+# squad_cli_state <タスク> <コメントの JSON> <リーダーの ID の JSON 配列>
+# 最新の認める回の状態（squad_cli_control state）を出す。回がなく数えない行もなければ何も出さない。
+# 数えない制御記録（state の control_records）があるときだけ、タスクの実行の一覧を読み、依頼で起きた実行のあるコメントを着手したとして渡して読み直す。
+# 実行の一覧を読めなければ 1。
+squad_cli_state() {
+	local issue=$1 comments=$2 leaders=$3 state runs started
+	state=$(squad_cli_control state "$comments" "$leaders" null) || return 1
+	if [[ -n $state && $(jq '(.control_records // []) | length' <<<"$state") != 0 ]]; then
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		started=$(jq -r --argjson ids "$(jq -c .control_records <<<"$state")" '
+			[.[] | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $hit
+			| $ids[] | select(. as $id | $hit | index($id) != null)' <<<"$runs") || return 1
+		# shellcheck disable=SC2086
+		state=$(squad_cli_control state "$comments" "$leaders" null '' $started) || return 1
+	fi
+	[[ -z $state ]] || printf '%s\n' "$state"
 }
 
 # squad_cli_read_range_check <QA の ID の JSON 配列> < <本文のファイル>
@@ -3283,10 +4610,10 @@ squad_cli_read_range_check() {
 # 依頼の `読む範囲:` の行に従ってよいかを判定する。従うなら `読む範囲: 従う` を出して 0、従わないなら理由つきの行を出して 1。
 squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
-	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
+	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		--arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" --arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 

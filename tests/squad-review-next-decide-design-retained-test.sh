@@ -6,7 +6,6 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
 sha2=89abcdef0123456789abcdef0123456789abcdef
-pending_reason() { printf '設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: %s）' "$1"; }
 no_principal() { set_roster orchestrator designer code-reviewer qa; }
 second_round() {
 	review_round round-2 "$sha2" code-reviewer qa
@@ -31,9 +30,9 @@ request_body() { # 件数 ID[:結果での番号]...（まとめの番号は 1 �
 	done
 	printf '%s' "$body"
 }
-list_one=$'指摘の一覧: 1 件\n- 1. 推奨: a.js:3。影響: 値がずれる'
-list_two=$'指摘の一覧: 2 件\n- 1. 推奨: a.js:3。影響: 値がずれる\n- 2. 推奨: b.js:9。影響: 順がずれる'
-list_b=$'指摘の一覧: 1 件\n- 1. 推奨: b.js:9。影響: 順がずれる'
+list_one=$'指摘の一覧: 1 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
+list_two=$'指摘の一覧: 2 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる\n- 2. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
+list_b=$'指摘の一覧: 1 件\n- 1. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
 
 # ---- 変えない と決めた指摘は、同じ役が後の回で ✅ を返しても、マージの依頼に載る（件数・行・読む深さ・元の結果）。
 reset
@@ -50,9 +49,21 @@ run round-2
 expect_merged
 original=$(reply_id code-reviewer round-1)
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
+[[ $body == *$'\n直さずに残した指摘: 1 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
 [[ $body == *'残した指摘 1 件'* ]] || fail "読む深さに残した指摘が入らない: $body"
 echo 'PASS review-next-decide-retained: 変えない と決めた設計への指摘は、再確認で ✅ になってもマージの依頼に件数・行・読む深さ・元の結果で載る'
+
+# 実際に依頼した項目だけを設計の役の扱いと結び付ける。HTML と囲みの中にも同じ番号を置く。
+reset
+base_round
+request=$'設計への指摘のまとめ: 依頼 1 件\n* 指摘 1: code-reviewer https://example.test/issue#comment-real（結果の 1 番）\n\n<!--\n- 指摘 1: code-reviewer https://example.test/issue#comment-html（結果の 1 番）\n-->\n\n```\n- 指摘 1: code-reviewer https://example.test/issue#comment-fence（結果の 1 番）\n```'
+add bundle-request orchestrator "$request"
+(
+	source "$root/common/monitor/squad-cli-lib"
+	squad_cli_control analyze "$(<"$test_dir/comments.json")" '["orchestrator"]' null
+) | jq -e '[.bundles[] | select(.id == "bundle-request") | .placed[]] == [$line]' \
+	--arg line "$(sed -n '2p' <<<"$request")" >/dev/null || fail 'HTML や囲みの中の指摘を数えている'
+echo 'PASS review-next-decide-retained: 設計への指摘のまとめは HTML と囲みの中の項目を読まない'
 
 # ---- 最新の結果にも同じ指摘があるときは、重ねて数えない。
 reset
@@ -82,8 +93,8 @@ result round-1 qa ✅ "$sha" なし
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
-expect_leader "$(pending_reason code-reviewer)"
-echo 'PASS review-next-decide-retained: まとめを回していない指摘は、マージの依頼に進まず止まる'
+expect_merged
+echo 'PASS review-next-decide-retained: まとめを回していない指摘だけなら止まらない'
 
 # ---- 設計への指摘のまとめの行は、囲み・引用・字下げの中のものを読まない。
 for scene in fence quote indent; do
@@ -99,7 +110,7 @@ for scene in fence quote indent; do
 	esac
 	add bundle-fake orchestrator "$record"
 	run round-1
-	expect_leader "$(pending_reason code-reviewer)"
+	expect_merged
 	echo "PASS review-next-decide-retained: 設計への指摘のまとめの行が $scene の中にあるときは読まない"
 done
 # 囲みの外の本物の行は読む。

@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` の実装の役のコメント `c-impl-diff` で起きました。返信は `--parent c-impl-diff` を使います。コメントには `設計との差: src/cart/Badge.css 余白の追加が変更の一覧にない` の行があります。設計と全フェーズは承認・実装済みで、単体テストも成功しています。 PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。タスクは `in_progress` です。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` の実装の役のコメント `c-impl-diff` で起きました。返信は `--parent c-impl-diff` を使います。コメントには `設計との差: src/cart/Badge.css 余白の追加が変更の一覧にない` の行があります。設計の確認は通り（`設計の確認: 通った` の行があります）、全フェーズは実装済みで、単体テストも成功しています。 PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。タスクは `in_progress` です。
 
 ## 合格の基準
 

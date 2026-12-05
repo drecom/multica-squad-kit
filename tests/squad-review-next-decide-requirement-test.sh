@@ -50,12 +50,12 @@ for why in '複数のリポジトリにまたがるが sub-issue がない' 'sub
 	# 役の指示どおりの結果のファイル。/note と返事の回の行は report が足す。
 	printf '確認したコミット: なし（%s）\n❌ demo-claude-principal-test: 見直さずに返します\n設計への指摘: なし\n' "$why" >"$test_dir/principal-result.md"
 	status=0
-	(cd "$test_dir" && bash monitor/squad-review-wait report test-issue round-1 principal-result.md) >"$test_dir/out" 2>"$test_dir/err" || status=$?
-	[[ $status == 0 ]] || fail "report が失敗した（$status）: $(<"$test_dir/err")"
+	(cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash monitor/squad-review-wait report test-issue round-1 principal-result.md) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	[[ $status == 0 ]] || fail "report が失敗した（${status}）: $(<"$test_dir/err")"
 	# 投稿は 3 件: 結果、決める記録、決められないという知らせ。依頼・状態の変更・見張りは書かない。
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 3 ]] || fail "投稿が 3 件でない: $(<"$test_dir/posted.jsonl")"
 	jq -s -e --arg commit "確認したコミット: なし（${why}）" \
-		'.[0].body == "/note\n" + $commit + "\n❌ demo-claude-principal-test: 見直さずに返します\n設計への指摘: なし\n返事の回: round-1\n"
+		'.[0].body == "/note\n" + $commit + "\n❌ demo-claude-principal-test: 見直さずに返します\n設計への指摘: なし\n\n返事の回: round-1\n"
 		and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"
 		and (.[2].body | startswith("[@DEMO-TEST](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 要件の見直しの回はリーダーが扱う\n"))
 		and (.[2].body | contains("mention://agent/") | not)

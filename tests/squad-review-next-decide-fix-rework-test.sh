@@ -13,7 +13,7 @@ fix_body() { # 役 回数 指摘
 	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention "$1")" "$2" "$3" "$pr_url"
 }
 
-# 見本・引用・読めない本文の行は、リーダーが書いても正式な記録にしない。
+# 見本・引用・閉じない囲み・制御文字のある行は、リーダーが書いても正式な記録にしない。
 review_record='手戻りの見直し: 頼まない。合図: 設計の変更。理由: 見本'
 for body in \
 	$'記録の見本\n```text\n'"$review_record"$'\n```' \
@@ -23,7 +23,7 @@ for body in \
 	$'    '"$review_record" \
 	$'- '"$review_record" \
 	$'```text\n'"$review_record" \
-	"$review_record"$'\n読めない\033本文'; do
+	"$review_record"$'\033'; do
 	reset
 	base_round
 	add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
@@ -35,11 +35,12 @@ for body in \
 	expect_no_calls pick-calls
 	expect_no_calls watch-calls
 done
-# /note の正式な行と、閉じた囲みの外の正式な行は認める。
+# /note の正式な行と、閉じた囲みの外の正式な行は認める。固定の行の頭を持たない行の制御文字は、その行を数えるかに関わらない。
 for body in \
 	$'/note\n'"$review_record" \
 	$'/note '"$review_record" \
-	$'```text\n見本\n```\n'"$review_record"; do
+	$'```text\n見本\n```\n'"$review_record" \
+	"$review_record"$'\n別の行に制御文字\033がある'; do
 	reset
 	base_round
 	add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
@@ -59,6 +60,24 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_leader "$design_stop"
 expect_no_calls pick-calls
+# タスクの本文は 1 つの文書として読み、数える行だけを見る。囲み・引用の中の 設計の変更: は記録にしないので、止まらず修正を頼む。
+for desc in $'```text\n設計の変更: 実装を始めたあと\n```' $'> 設計の変更: 実装を始めたあと'; do
+	reset
+	base_round
+	jq --arg d "$desc" '.description = $d' "$test_dir/issue.json" >"$test_dir/issue.new" && mv "$test_dir/issue.new" "$test_dir/issue.json"
+	result round-1 code-reviewer ❌ "$sha" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	expect_posted 修正 "$(fix_body claude-fixer 1 code-reviewer)"
+done
+# 数える行の 設計の変更: が本文にあれば、止まる。
+reset
+base_round
+jq '.description = "説明\n設計の変更: 実装を始めたあと"' "$test_dir/issue.json" >"$test_dir/issue.new" && mv "$test_dir/issue.new" "$test_dir/issue.json"
+result round-1 code-reviewer ❌ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_leader "$design_stop"
 # 重要のマーク: の行だけがあり、マークがないときも、止まる。
 reset
 base_round

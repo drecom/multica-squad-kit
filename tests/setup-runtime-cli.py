@@ -1,4 +1,5 @@
 """Offline Multica CLI for the setup entrypoint integration test."""
+import hashlib
 import json
 import os
 import re
@@ -110,7 +111,12 @@ elif event == ('skill', 'list'):
     listed = ('config', 'created_at', 'created_by', 'description', 'id', 'labels', 'name', 'updated_at', 'workspace_id')
     result = [{key: item[key] for key in listed if key in item} for item in db['skills']]
 elif event == ('skill', 'get'):
-    result = record('skills', args[2])
+    # 本物の skill get は、本文と補助ファイルの sha256 を返す（共通スキルの中身の比べが読む）。
+    sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+    result = deepcopy(record('skills', args[2]))
+    result['content_hash'] = sha(result['content'])
+    for item in result.get('files', []):
+        item['content_hash'] = sha(item['content'])
 elif event == ('skill', 'import'):
     url = option('--url')
     if url:

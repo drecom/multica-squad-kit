@@ -105,6 +105,61 @@
     {
       "name": "element",
       "count": 7
+    },
+    {
+      "name": "skills-absent",
+      "count": 0,
+      "unavailable": "Multica は付いたスキルの一覧を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+    },
+    {
+      "name": "id-absent",
+      "count": 0,
+      "unavailable": "Multica は付いたスキルの id を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+    },
+    {
+      "name": "name-absent",
+      "count": 0,
+      "unavailable": "Multica は付いたスキルの name を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+    }
+  ],
+  "skill-get": [
+    {
+      "name": "github-origin",
+      "count": 1,
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "no-origin",
+      "count": 1,
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "files-present",
+      "count": 1,
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "files-empty",
+      "count": 1,
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "files-absent",
+      "count": 0,
+      "unavailable": "Multica は補助ファイルの一覧を、ないときも空の配列で返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。",
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "content_hash-absent",
+      "count": 0,
+      "unavailable": "Multica は本文と補助ファイルの content_hash を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。",
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
+    },
+    {
+      "name": "path-absent",
+      "count": 0,
+      "unavailable": "Multica は補助ファイルの path を常に返すため、採取にはない。契約は、欄のない応答（代用品）を読める形にしておく。",
+      "scope": "2026-12-03 の追加採取（1 タスクのエージェントに付いた 2 つのスキル）"
     }
   ],
   "squad-list": [

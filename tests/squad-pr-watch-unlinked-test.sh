@@ -110,3 +110,16 @@ for args in 'link-check' 'link-check test-issue trigger extra'; do
 	grep -q '使い方: squad-pr-watch link-check <タスク> \[<きっかけのコメント>\]' "$test_dir/error"
 done
 echo 'PASS link-check: 引数の数が違えば使い方を標準エラーに出し、2 で終える'
+
+# 紐付けの失敗の案内は、人間を呼ばず、PR を作った役へ戻して squad-pr-link で直す。外へ出る変更だけが致命的な問題になる。
+link_reset
+export MULTICA_AGENT_ID=orchestrator
+(cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment) >"$test_dir/output"
+assert_jq -s 'length == 1
+	and (.[0].body | contains("PR を作った役へ戻し、正しい PR を squad-pr-link で紐付け直してもらってください"))
+	and (.[0].body | contains("PR を作った役へ戻し、squad-pr-link で紐付け直すか metadata の pr_url と repository を直してもらってください"))
+	and (.[0].body | contains("どちらかの PR がプロジェクトのリポジトリの一覧にないときだけ、致命的な問題（外へ出る変更）として人間を呼んでください"))
+	and (.[0].body | contains("致命的な問題（外へ出る変更）として人間を呼んでください"))
+	and (.[0].body | contains("両方の PR を示して人間を呼び") | not)
+	and (.[0].body | contains("その行だけを添えて人間を呼び") | not)' "$test_dir/wakeups.jsonl"
+echo 'PASS unlinked: 紐付けの食い違い・不正の案内が、PR を作った役へ戻す文で、人間を呼ぶのは外へ出る変更だけ'

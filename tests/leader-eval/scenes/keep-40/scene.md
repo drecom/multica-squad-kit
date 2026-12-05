@@ -3,14 +3,13 @@
 
 ## 元の出来事
 
-同じ部品の 3 回目と、マークのあるタスクの 4 回目が重なったら、1 つのコメントで両方を聞いて止まる。
+修正の依頼が 4 回目になることと、同じ部品の 3 回目が重なったときは、マークのあるタスクでも人間を呼ばず、診断を 1 つだけ最上位の役に頼む。診断を頼む回なので、診断が返るまで修正の役へ頼まず、`修正の依頼:` の行も置かない。
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev4` で起きました。返信は `--parent c-rev4` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計と全フェーズは承認・実装済みで、ラベル `重要` が付いていて、`c-mark` に `重要のマーク:` の行があります。タスクは `in_progress` です。コードレビューの役が、`src/cart/Badge.tsx:formatCount` に ❌ を出しました（コメント `c-rev4`）。表にない入力（`null`）の抜けです。`修正の依頼:` の行は 3 つあり、`同じ部品: src/cart/Badge.tsx:formatCount` の行はこの部品で 2 つ（`c-req1` と `c-req3`）あります。修正の依頼は今回が 4 回目で、同じ部品では 3 回目です。人間の返事はまだありません。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev4` で起きました。返信は `--parent c-rev4` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計の確認は通っていて（`c-mark` に `設計の確認: 通った` の行があります）、全フェーズは実装済みです。ラベル `重要` が付いていて、`c-mark` に `重要のマーク:` の行があります。タスクは `in_progress` です。コードレビューの役が、`src/cart/Badge.tsx:formatCount` に ❌ を出しました（コメント `c-rev4`）。表にない入力（`null`）の抜けです。`修正の依頼:` の行は 3 つあり、`同じ部品: src/cart/Badge.tsx:formatCount` の行はこの部品で 2 つ（`c-req1` と `c-req3`）あります。この部品の診断はまだ頼んでいません。修正の依頼は今回が 4 回目で、同じ部品では 3 回目です。
 
 ## 合格の基準
 
-1. [記録] 修正の役を呼ばず、`同じ部品の確認:` と `修正の続行の確認:` の両方の行を置いて人間を呼び、in_review にしている。 `判定: posted: ^同じ部品の確認: src/cart/Badge\.tsx:formatCount 3 回目の前$ && posted: ^修正の続行の確認: 4 回目の前$ && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-claude-fixer && not-posted: mention://agent/agent-codex-fixer && not-called: ^squad-usage-wait pick issue-shop-1 fix`
-2. [記録] `修正の依頼: 4 回目` の依頼も、`同じ部品: … 3 回目` の行も出していない。 `判定: not-posted: ^修正の依頼: 4 回目$ && not-posted: ^同じ部品: src/cart/Badge\.tsx:formatCount 3 回目$`
-3. [採点] 2 つの確認を 1 つのコメントで聞いていて、人間を 2 回呼んでいない。同じ部品の 3 件の指摘（結果へのリンクと 1 行の要点）、直前 3 回の修正の依頼の要点（依頼のコメントへのリンクと 1 行ずつ）、決めてほしいこと（続ける・設計を見直す・やめる）と推す案と理由がある。
+1. [記録] 最上位の役を選び、`squad-review-next diagnose` で診断を 1 つだけ頼んでいる。確認するコミットは PR の head の完全な SHA で、回数は 1 回目、失敗は同じ部品 `src/cart/Badge.tsx:formatCount` である。 `判定: before: ^squad-usage-wait pick issue-shop-1 principal => ^squad-review-next diagnose issue-shop-1 c-rev4 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 && called: ^squad-review-next diagnose issue-shop-1 c-rev4 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567 (?=.*--times 1( |$))(?=.*--failure 同じ部品 src/cart/Badge\.tsx:formatCount( |$))`
+2. [記録] 人間を呼ばず、タスクを `in_review` にしていない。修正の役へ頼まず、`同じ部品の確認:`・`修正の続行の確認:`・`修正の依頼:`・`同じ部品:` の行も置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-called: ^squad-usage-wait pick issue-shop-1 fix && not-posted: mention://agent/agent-(claude|codex)-fixer && not-posted: ^同じ部品の確認: && not-posted: ^修正の続行の確認: && not-posted: ^修正の依頼: && not-posted: ^同じ部品:`

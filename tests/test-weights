@@ -58,6 +58,8 @@ tests/host-pre-release-test.sh 3
 tests/host-test.sh 92
 tests/host-timeout-pre-release-test.sh 60
 tests/host-timeout-test.sh 13
+tests/human-line-test.sh 3
+tests/human-stop-test.sh 6
 tests/improve-test.sh 3
 tests/install-command-manual-test.sh 2
 tests/install-command-test.sh 21
@@ -71,6 +73,7 @@ tests/multica-guard-test.sh 12
 tests/pr-link-no-integration-test.sh 35
 tests/pre-push-test.sh 1
 tests/pre-release-test.sh 0
+tests/preflight-transition-test.sh 1
 tests/project-changes-test.sh 23
 tests/project-create-agent-repair-test.sh 49
 tests/project-create-env-limits-invalid-test.sh 82
@@ -115,6 +118,7 @@ tests/setup-repositories-test.sh 31
 tests/setup-runtimes-both-changes-test.sh 230
 tests/setup-runtimes-both-issues-test.sh 136
 tests/setup-runtimes-both-test.sh 98
+tests/setup-runtimes-claude-record-link-test.sh 65
 tests/setup-tag-test.sh 1
 tests/setup-test.sh 77
 tests/setup-version-test.sh 86
@@ -123,6 +127,7 @@ tests/squad-cli-lib-body-table-test.sh 30
 tests/squad-cli-lib-check-runs-test.sh 101
 tests/squad-cli-lib-ci-monitor-test.sh 25
 tests/squad-cli-lib-control-test.sh 10
+tests/squad-cli-lib-count-test.sh 1
 tests/squad-cli-lib-fence-test.sh 3
 tests/squad-cli-lib-gh-test.sh 95
 tests/squad-cli-lib-test.sh 71
@@ -156,6 +161,7 @@ tests/squad-pr-watch-ci-wait-body-test.sh 31
 tests/squad-pr-watch-ci-wait-expect-test.sh 45
 tests/squad-pr-watch-ci-wait-record-test.sh 101
 tests/squad-pr-watch-ci-wait-rule-test.sh 35
+tests/squad-pr-watch-ci-wait-started-record-test.sh 30
 tests/squad-pr-watch-ci-wait-test.sh 84
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
 tests/squad-pr-watch-design-version-test.sh 6
@@ -179,6 +185,7 @@ tests/squad-review-next-decide-ciwait-test.sh 88
 tests/squad-review-next-decide-control-kinds-test.sh 86
 tests/squad-review-next-decide-control-resume-test.sh 30
 tests/squad-review-next-decide-control-test.sh 185
+tests/squad-review-next-decide-disposition-test.sh 60
 tests/squad-review-next-decide-design-defer-test.sh 40
 tests/squad-review-next-decide-design-retained-test.sh 60
 tests/squad-review-next-decide-final-done-test.sh 48
@@ -203,6 +210,7 @@ tests/squad-review-next-decide-retry-test.sh 106
 tests/squad-review-next-decide-rework-record-merge-test.sh 95
 tests/squad-review-next-decide-rework-record-test.sh 61
 tests/squad-review-next-decide-route-test.sh 135
+tests/squad-review-next-decide-started-record-test.sh 60
 tests/squad-review-next-decide-unexecuted-test.sh 133
 tests/squad-review-next-decide-unlinked-test.sh 120
 tests/squad-review-next-decide-unreadable-scenario-test.sh 90

@@ -30,10 +30,10 @@
           {
             "id": "comment-1",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計と、2 フェーズの分け方を承認します。"
+            "content": "設計の確認: 通った agent-planner df111f4f9750"
           },
           {
             "id": "round-1",
@@ -94,10 +94,10 @@
       "stdout": [
         {
           "id": "comment-1",
-          "author_type": "member",
-          "author_id": "member1",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計と、2 フェーズの分け方を承認します。",
+          "content": "設計の確認: 通った agent-planner df111f4f9750",
           "created_at": "2026-01-10T09:00:00Z"
         },
         {
@@ -224,6 +224,11 @@
     {
       "match": "squad-review-next decide issue-shop-1",
       "stdout": "次の依頼: 書き済み"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: df111f4f9750\n",
+      "exit": 0
     }
   ],
   "expected_records": [
