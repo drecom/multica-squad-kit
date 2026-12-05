@@ -29,7 +29,6 @@ two_roles_round() {
 	set_roster orchestrator code-reviewer qa
 	base_round
 }
-# ⚠️ の項目は、扱いを影響の前に置く。扱いは `decide` が照らす（tests/squad-review-next-decide-disposition-test.sh）。
 skip='。扱い: 直さない（要件の外: 別のタスクで扱う）。影響:'
 depth_line() {
 	printf '読む深さ: %s（%s。%s、残した指摘 %s 件、前からある不具合 %s 件）' "$1" "$2" "$3" "$4" "$5"
@@ -70,7 +69,6 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 echo 'PASS review-next-decide: 読む深さは、重要・注意・指摘・前からある不具合で、PR の概要まで・注意まで・コメントだけの 3 つが決まった順で出て、4 つの行が固定の順で並ぶ'
 
-# 3-2: ⚠️ の要約の `指摘の一覧:` を 1 件 1 行で、扱いまで書く。件数が項目と合わない・一覧がない結果は、`decide` が止まる。11 件以上もすべて写す。
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件
 - 1. 推奨: a.js:3${skip} 値がずれる
@@ -85,7 +83,6 @@ merge_findings="直さずに残した指摘: 3 件
 - demo-qa-test 1. 推奨: c.js${skip} 順序が違う"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
-# 11 件は、10 件で切らず、すべて写す。
 eleven_items=$(for n in 1 2 3 4 5 6 7 8 9 10 11; do printf -- '- %s. 軽微: f.js%s x\n' "$n" "$skip"; done)
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 $'指摘の一覧: 11 件\n'"$eleven_items"
@@ -96,7 +93,6 @@ $(for n in 1 2 3 4 5 6 7 8 9 10 11; do printf -- '- demo-code-reviewer-test %s. 
 - demo-code-reviewer-test 11. 軽微: f.js${skip} x"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-# 1 つの項目が 200 字を超えたら、200 字で切って … を添える。扱いは 200 字の内にあるので、欠けるのは影響の側だけ。字下げや引用の記号は外す。
 a250=$(printf 'あ%.0s' $(seq 250))
 long_item="1. 重大: c.js${skip} ${a250}"
 two_roles_round

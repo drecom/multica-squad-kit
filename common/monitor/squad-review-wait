@@ -155,7 +155,6 @@ wait_status() {
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
 	round_id=$(jq -r .id <<<"$round")
 	started_ts=$(jq .ts <<<"$round")
-	# この依頼と、その返信（頼み直し）に結び付く実行だけを数える。回の後でも、別のきっかけの実行は混ぜない。
 	tied=$(jq -c --arg round "$round_id" --argjson started "$started_ts" '
 		reduce (.[] | select(.ts >= $started)) as $c ([$round];
 			if ($c.parent_id != null and index($c.parent_id) != null) then . + [$c.id] else . end)' <<<"$comments")
@@ -176,7 +175,6 @@ wait_status() {
 		lines+="- ${name}: ${state}"$'\n'
 		if jq -e --arg id "$id" 'any(.[]; .agent_id == $id and (.status == "failed" or .status == "cancelled"))' <<<"$latest" >/dev/null; then
 			failed=true
-			# 失敗か取り消しの実行が、回の中で 2 回目なら、頼み直しても進まなかったと読む。
 			if jq -e --arg id "$id" --argjson tied "$tied" '
 				[.[] | select(.agent_id == $id and (.status == "failed" or .status == "cancelled")
 					and ((.trigger_comment_id as $t | $tied | index($t) != null)

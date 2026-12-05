@@ -165,7 +165,6 @@ round_comments() {
 	}]' >"$test_dir/comments.json"
 }
 
-# 依頼のコメント round に結び付く実行を作る。第 5 引数で別のきっかけの実行にする。
 run_fixture() {
 	local agent=$1 state=$2 ts=$3 error=${4:-} trigger=${5:-round}
 	fixture issue-runs comment | jq --arg agent "$agent" --arg state "$state" --argjson ts "$ts" --arg error "$error" --arg trigger "$trigger" \

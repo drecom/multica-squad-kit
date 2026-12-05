@@ -97,7 +97,6 @@ expect_failure 'コメントの投稿に失敗した'
 expect_no_calls status-calls
 echo 'PASS review-next-decide: 書けないときはタスクの状態を変えない'
 
-# ---- 設計の版の照合。リーダーが記録した確認した設計の版の行があるタスクだけ、PR の本文の今の設計の版と照合する。
 dv_approved() { add dv-approved orchestrator $'設計を確認しました。\n設計の確認: 通った claude-principal 0123456789ab' ""; }
 reset
 final_ok
@@ -137,7 +136,6 @@ for bad in '0123456789abc' '0123456789AB' '0123456789a' '0123456789abx'; do
 	expect_leader '設計の確認の行を読めない'
 	expect_nothing_written
 done
-# 以前の承認の行だけではマージを頼まない。別の役や囲みの中の行で通ることもない。
 reset
 final_ok
 echo 1 >"$test_dir/dv-status"
@@ -148,7 +146,6 @@ run final-1
 expect_leader '設計の確認: 通った の行がない'
 expect_call_lacks pr-watch-calls 'design-version test-issue'
 expect_nothing_written
-# 信頼できる新しい行があれば、その設計の版で照合する。
 dv_approved
 printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
 echo 0 >"$test_dir/dv-status"

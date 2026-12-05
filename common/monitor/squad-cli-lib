@@ -2587,7 +2587,6 @@ squad_cli_squad_for_round() {
 	return 2
 }
 
-# decide と再確認の範囲が、役の結果の形式と SHA を同じ決まりで読む。
 read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
 import re
 
@@ -2610,14 +2609,12 @@ UNEXECUTED = "未実行: 検証スキルが未記入"
 
 
 def is_unexecuted(lines):
-    """検証スキルが未記入で検証を飛ばした結果か。行末の空白を除いた行が、決まった行と一致するとき。置き場所は問わない。"""
     return any(line == UNEXECUTED for line in lines)
 
 
 def parse_result(lines, wanted_round):
     if review_result_field(lines, "返事の回:") != wanted_round:
         return None
-    # 未実行の結果は、形式が合っていても使わない。
     if is_unexecuted(lines):
         return None
     commit = review_result_field(lines, "確認したコミット:")
@@ -3843,7 +3840,6 @@ def final_check(i):
 
 
 def authorized_fixes(before=None):
-    """リーダーか決める実行の役が書いた修正の依頼。時間順。before があればそのコメントより前だけ。"""
     end = len(sequence) if before is None else pos[before]
     return [
         key for key in sequence[:end]
@@ -3854,7 +3850,6 @@ def authorized_fixes(before=None):
 
 
 def reviewed_commit(fix):
-    """修正の依頼 fix の `前の回:` が指すレビューの回の確認するコミット。回として読めなければ None。再確認で絞る前の回に使う。"""
     round_id, _ = prev_of(fix)
     if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
         found = field(round_id, "確認するコミット:")
@@ -3864,7 +3859,6 @@ def reviewed_commit(fix):
 
 
 def reviewed_roles(fix):
-    """修正の依頼 fix の前の回に、確認するコミットに一致する結果を返した役の ID。"""
     round_id, _ = prev_of(fix)
     commit = reviewed_commit(fix)
     if not commit:
@@ -3879,7 +3873,6 @@ def reviewed_roles(fix):
 
     found = []
     for role, reply in latest.items():
-        # 訂正前の結果へは戻らない。最新の結果が読めなければ、その役は全体を読む。
         result = parse_result(parsed[reply["id"]]["placed"], round_id)
         if result and review_result_matches_commit(result, commit):
             found.append(role)
@@ -4231,7 +4224,6 @@ elif mode == "scope":
         elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
         elif scope_kind(request) == "review":
-            # 再確認の `見る範囲: <前の回のコミット>..<確認するコミット>` が、その回の前の回と今の回のコミットと合うか。行がなければ、PR の全体を読む。
             seen = [line for line in parsed[request]["placed"] if line.startswith("見る範囲:")]
             if len(seen) > 1:
                 reason = "見る範囲の行が 2 つ以上ある"

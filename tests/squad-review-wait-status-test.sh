@@ -74,7 +74,6 @@ for state in failed cancelled; do
 done
 echo 'PASS status: 失敗・取り消しは 1 回だけ頼み直す、役の名前・理由・実行なしを表示'
 
-# 頼み直しても同じ役が同じ回で失敗・取り消しになったら、致命的な問題として止める。
 for state in failed cancelled; do
 	{
 		run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限'
@@ -84,7 +83,6 @@ for state in failed cancelled; do
 done
 echo 'PASS status: 同じ役が同じ回で 2 度失敗・取り消しになったら致命的な問題（進められない）で止める'
 
-# 前の回の失敗は数えない。
 {
 	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
@@ -92,7 +90,6 @@ echo 'PASS status: 同じ役が同じ回で 2 度失敗・取り消しになっ�
 check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
 echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
 
-# 回の後でも、別のきっかけ（別のコメント）で起きた実行は数えない。
 {
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 	run_fixture "$a" failed "$((round_ts + 2))" '別のコメントでの失敗' other-comment
@@ -100,7 +97,6 @@ echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
 check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
 echo 'PASS status: 別のきっかけの失敗は、頼み直しても失敗した数に入れない'
 
-# 依頼への返信（頼み直し）のきっかけの実行は数える。
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" '. + [
 	$comment[0] + {id: "retry-1", parent_id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time, content: "頼み直し"}
 ]' "$test_dir/comments.json" >"$test_dir/partial.json"

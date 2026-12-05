@@ -162,7 +162,6 @@ expect_status() {
 }
 read_range_rereview=$SQUAD_READ_RANGE_REREVIEW
 read_range_review='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
-# 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回、見る範囲の行（なければ置かない）。
 expect_request() {
 	local roles=$1 reason=$2 mentions='' role id
 	for role in ${roles//、/ }; do
@@ -175,9 +174,7 @@ expect_request() {
 	local expected actual
 	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
-	# 再確認の見る範囲の行（第 5 引数）は、列挙の行のあとに置く。
 	[[ -z ${5-} ]] || expected+=$'\n'"$5"
-	# 読む範囲の行は、E2E（qa）を待つ役に含まない依頼だけに、制御行の最後に 1 回置く。見る範囲を置いた依頼は再確認の文にする。
 	if [[ " ${roles//、/ } " != *' qa '* ]]; then
 		if [[ -n ${5-} ]]; then expected+=$'\n'"$read_range_rereview"; else expected+=$'\n'"$read_range_review"; fi
 	fi

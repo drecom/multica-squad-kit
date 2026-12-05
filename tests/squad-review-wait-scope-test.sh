@@ -44,8 +44,6 @@ for n in "${!kinds[@]}"; do
 done
 echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つ役が従う'
 
-# 再確認の依頼を、初回の回（round）→ 修正の依頼（fix1）→ 再確認（rr1）→ 修正の依頼（fix2）→ 再確認（rr2）の順に置く。
-# 引数は「再確認の rr1 の見る範囲の行」と「rr2 の見る範囲の行」。行は、依頼の本文にそのまま置く。
 sha1=aaaaaaa1111
 sha2=bbbbbbb2222
 sha3=ccccccc3333
@@ -54,7 +52,6 @@ put_rereviews() {
 	local range1=$1 range2=$2 sentence1=${3-$rereview} base
 	put_round "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha1"
 	base=$wait_line$'\n観点: qa（テスト）\nレビューの回: 再確認\n確認するコミット: '
-	# 前の回の結果は、待つ役ごとに回と確認するコミットを付けて置く。結果のない役は、絞った範囲に従わない。
 	with_raw res0a "$a" agent 10 "${review_result}round"$'\n確認したコミット: '"$sha1" <"$test_dir/comments.json" \
 		| { if [[ ${no_result_b-} == 1 ]]; then cat; else with_raw res0b "$b" agent 11 "${review_result}round"$'\n確認したコミット: '"$sha1"; fi; } \
 		| with_raw fix1 orchestrator agent 30 $'修正の依頼: 1 回目\n前の回: round' \
@@ -66,19 +63,16 @@ put_rereviews() {
 	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 }
 
-# 再確認の依頼の定数は、レビューの回だけが認める。ほかの回の種類は、行の文が違うとして従わない。
 put_round "$wait_line"$'\n観点: qa（テスト）\nレビューの回: 再確認\n'"$rereview"
 run_scope 0 "$follow" "$a" round
 for kind in '見直しの種類: 最終レビュー' '見直しの種類: 設計の見直し' '見直しの種類: 要件の見直し' '見直しの種類: 診断'; do
 	put_round "$wait_line"$'\n'"$kind"$'\n'"$rereview"
 	run_scope 1 "$(refuse '行の文が違う')" "$a" round
 done
-# 古い REVIEW の文（承認された最新のコメント）は、定数の一覧になく、従わない。
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"${review/設計の確認が通った最新の設計の役のコメント/承認された最新のコメント}"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
 echo 'PASS scope: レビューの回は再確認の定数を認め、ほかの回の種類は認めない。古いレビューの文は従わない'
 
-# 再確認の見る範囲の 2 つのコミットが、その回の前の回と今の回のコミットと合うときだけ従う。前の回は、依頼より前の最新の修正の依頼の前の回: が指す回。
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 for request in rr1 rr2; do
 	run_scope 0 "$follow" "$a" "$request"
@@ -100,7 +94,6 @@ for line in "見る範囲: $sha1" "見る範囲: $sha1...$sha2" "見る範囲: P
 done
 put_rereviews "見る範囲: $sha1..$sha2"$'\n'"見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 run_scope 1 "$(refuse '見る範囲の行が 2 つ以上ある')" "$a" rr1
-# 前の回が読めないか、修正の依頼がない回は、範囲を絞れない。範囲の行がない再確認の依頼（頼み直し）は、PR の全体を読む定数で従う。
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 jq 'map(if .id == "fix1" then .content = "修正の依頼: 1 回目\n前の回: なし" else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
@@ -114,7 +107,6 @@ put_rereviews '' "見る範囲: $sha2..$sha3" "$review"
 jq 'map(if .id == "rr1" then .content |= gsub("\n\n"; "\n") else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow" "$a" rr1
-# 前の回に結果のない役（新しく呼ぶ役）は、絞った範囲に従わない。結果のある役は従う。
 no_result_b=1
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 run_scope 0 "$follow" "$a" rr1

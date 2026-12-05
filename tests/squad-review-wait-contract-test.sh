@@ -15,7 +15,6 @@ jq --slurpfile member "$test_dir/member.json" '. + $member' "$test_dir/comments.
 cp "$test_dir/mixed.json" "$test_dir/comments.json"
 fixture issue-runs direct | jq --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" \
 	'.agent_id = $a | .created_at = $time | .status = "failed" | .error = null | .delivered_comment_ids = []' | jq -s '.' >"$test_dir/runs.json"
-# 直接開始の実行は依頼に結び付かないので数えず、待ちになる。
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS contract: 人間のコメント・直接開始の実行の正常な省略と null の error を受け入れる'
 

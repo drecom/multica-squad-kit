@@ -108,7 +108,6 @@ for args in 'link-check' 'link-check test-issue trigger extra'; do
 done
 echo 'PASS link-check: 引数の数が違えば使い方を標準エラーに出し、2 で終える'
 
-# 紐付けの失敗の案内は、人間を呼ばず、PR を作った役へ戻して squad-pr-link で直す。外へ出る変更だけが致命的な問題になる。
 link_reset
 export MULTICA_AGENT_ID=orchestrator
 (cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment) >"$test_dir/output"

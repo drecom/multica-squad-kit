@@ -615,8 +615,6 @@ def finding_list(reply):
 
 
 def disposition_problem(item):
-    """項目の `扱い: 直さない（<種類>: <理由>）` を照らす。当たった条件を返し、照らせれば None。
-    項目の始めから扱いの閉じ括弧 `）` までが MAX_ITEM_CHARS を超えるときも当たる。"""
     marker = "。扱い: "
     at = item.find(marker)
     if at < 0:
@@ -642,7 +640,6 @@ def disposition_problem(item):
 
 
 def disposition_check(pairs):
-    """⚠️ の結果の `指摘の一覧:` を、マージの依頼の前に照らす。当たった (役, 条件) の並びを返す。docs/severity-autonomy.md の「直さない扱いを確認する」。"""
     found = []
     for result, reply in pairs:
         if result["mark"] != "warn":
@@ -799,7 +796,7 @@ def design_rollup():
             if at > requested or (asked_any and not refs):
                 continue
             if done is None or done <= requested:
-                waiting = True  # 依頼より後の完了を採る。
+                waiting = True
             else:
                 if not asked_any:
                     kept.append((result, reply, (True, None, 0)))
@@ -977,7 +974,6 @@ NOTEPY
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
-# 囲みとコメントを見分ける部品と、結果を読む部品を使う。
 DECIDE_PY="${MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${MARKUP_PY}"$'\n'"${NOTE_PY}"
 
@@ -1087,8 +1083,6 @@ select_roles() {
 	fi
 }
 
-# 共通の読み方で、依頼に添えるレビューの回と列挙の行を作る。{"lines": [行...], "previous": 再確認で絞る前の回のコミットか null} を出す。
-# 回を渡したときは頼み直しとして、その回にある行を写す（previous は null）。
 review_request_lines() {
 	local comments=$1 leader=$2 round=${3-} form=${4-}
 	jq -c --arg leader "$leader" '{comments: ., leaders: [$leader], principals: null}' <<<"$comments" | python3 -I -c '
@@ -1167,10 +1161,8 @@ request() {
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
-	# 再確認は、前の回のコミットが確認するコミットの祖先のときだけ、直した差分に絞る。
 	local previous range_lines=''
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
-	# 前の回の結果を照合できない役（新しく呼ぶ役）が 1 つでもいれば、絞らず PR の全体を渡す。
 	if [[ -n $previous ]]; then
 		local reviewed_by unmatched
 		reviewed_by=$(jq -c '.reviewed_by // []' <<<"$request_lines")
@@ -1486,7 +1478,6 @@ head_checks() {
 
 design_version_check() {
 	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status
-	# リーダーの数える行を読む。以前の記録だけなら、その値で照合せず、新しい設計の確認を求める。
 	approved=$(jq -r --arg leader "$leader" --slurpfile judge "$work/judge.json" '
 		[.[] | select(.author_type == "agent" and .author_id == $leader)] | sort_by(.created_at)
 		| [ .[] | ($judge[0].lines[.id] // [])[] | .[1] ]
@@ -1495,7 +1486,6 @@ design_version_check() {
 		' "$work/comments.json" 2>/dev/null) || stop_leader '設計の確認の行を、タスクのコメントから読めない'
 	[[ $approved != 旧形式 ]] || stop_leader '設計の確認: 通った の行がない。マージを頼まず、今の設計の版で確認を頼む'
 	if [[ -n $approved ]]; then
-		# 確認した役に続く設計の版は、12 桁の 16 進だけを受け取る。
 		[[ $approved =~ ^設計の確認:\ 通った\ [^[:space:]　]+\ ([0-9a-f]{12})$ ]] || stop_leader "設計の確認の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
 		approved=${BASH_REMATCH[1]}
 		status=0

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 人間を待つ止まり方を消した文が戻っていないことと、その検査が働くことを確認する。設計は docs/severity-autonomy.md の「消す文と確認の方法」。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -8,7 +7,6 @@ trap 'rm -rf -- "$test_dir"' EXIT
 tsv="$root/tests/fixtures/human-stop/removed.tsv"
 refs=common/skills/squad-handoff/references
 
-# 検査の本体。第 1 引数は検査する木の根、第 2 引数は語の一覧。語は、そのまま文のどこかにあるか、`行:` で始めて「- 語」だけの行にあるかで探す。
 cat >"$test_dir/check.py" <<'PY'
 import os
 import re
@@ -34,7 +32,6 @@ def files_under(rel):
     return sorted(found)
 
 
-# 1. 消した語が、指示・スキル・流れの説明・案内・質問のどこにもない。squad-cli-lib は SQUAD_READ_RANGE_ で始まる行だけを見る。
 words = []
 with open(tsv, encoding="utf-8") as f:
     for line in f.read().splitlines():
@@ -61,7 +58,6 @@ for rel in targets:
             if hit:
                 errors.append("消した語がある（%s）: %s:%d: %s" % (scene, rel, no, word))
 
-# 2. 人間を呼ぶ文が、許す語のどれかも持つ。否定（人間を呼ばない）は呼ぶ文ではない。
 allowed = ("致命的な問題", "fatal.md", "要件の合意", "マージの依頼", "マージを頼む")
 calls = re.compile("人間を呼[びぶん]")
 refs = "common/skills/squad-handoff/references"
@@ -99,7 +95,6 @@ check() { python3 -I "$test_dir/check.py" "$1" "$tsv"; }
 check "$root"
 echo 'PASS human-stop: 消した語が指示・スキル・流れの説明・案内・質問に戻っておらず、人間を呼ぶ文はすべて許す語を持つ'
 
-# 検査の入力の写しを作る。
 copy_root() {
 	local dst=$1
 	mkdir -p "$dst/common/skills/squad-handoff" "$dst/lib"
@@ -124,7 +119,6 @@ expect_pass() {
 	check "$dir" >"$test_dir/out" 2>"$test_dir/err" || { echo "FAIL human-stop: 落ちてしまった: $label" >&2; cat "$test_dir/err" >&2; exit 1; }
 }
 
-# 一覧の語をひとつずつ置くと、場面と場所を出して落ちる。
 n=0
 while IFS=$'\t' read -r scene word; do
 	n=$((n + 1))
@@ -140,7 +134,6 @@ while IFS=$'\t' read -r scene word; do
 done <"$tsv"
 test "$n" -ge 20 || { echo "FAIL human-stop: 語の一覧が少ない: $n" >&2; exit 1; }
 
-# 置き場所ごと: 見る場所にあれば落ち、見ない行にあれば通る。
 d="$test_dir/places"
 copy_root "$d"
 for rel in common/squad.md manual.md CONTRIBUTING.md lib/questions.sh common/monitor/squad-cli-lib "$refs/leader-pr-ci.md"; do
@@ -157,13 +150,11 @@ append "$d.next/common/monitor/squad-cli-lib" 'SQUAD_READ_RANGE_X=設計の承�
 expect_fail 'squad-cli-lib の SQUAD_READ_RANGE_ の行' "$d.next" 'common/monitor/squad-cli-lib'
 rm -rf "$d.next"
 
-# 行: の語は、「- 語」だけの行にあるときだけ落ちる。後ろに文が続く新しい書き方は通る。
 cp -R "$d" "$d.next"
 append "$d.next/common/agents/qa.md" '- 受け入れ条件があいまいで、期待する結果を決められないときは、人間を呼ばず、リーダーへ返す'
 expect_pass '行: の語に文が続く行は消した行ではない' "$d.next"
 rm -rf "$d.next"
 
-# 人間を呼ぶ文: 許す語がなければ落ち、あれば通る。否定は呼ぶ文に数えない。
 for rel in "$refs/leader-repeat.md" "$refs/leader-fix-request.md" "$refs/leader-pr-link.md" "$refs/leader-pr-ci.md" common/agents/designer.md; do
 	cp -R "$d" "$d.next"
 	append "$d.next/$rel" '同じ失敗が続くので、人間を呼んで止まる。'
@@ -182,7 +173,6 @@ for word in 致命的な問題 fatal.md 要件の合意 マージの依頼 マ�
 	rm -rf "$d.next"
 done
 
-# leader-pr-merge.md は「コンフリクトの状態の確認」の節だけを見る。ほかの節の文は見ない。
 merge="$refs/leader-pr-merge.md"
 cp -R "$d" "$d.next"
 python3 -I - "$d.next/$merge" <<'PY'
@@ -209,7 +199,6 @@ PY
 expect_pass 'ほかの節の呼び方は見ない' "$d.next"
 rm -rf "$d.next"
 
-# 節の見出しが消えたら、見逃さずに落ちる。
 cp -R "$d" "$d.next"
 sed -i.bak 's/^## コンフリクトの状態の確認$/## 別の見出し/' "$d.next/$merge" && rm -f "$d.next/$merge.bak"
 expect_fail '節の見出しがない' "$d.next" "節がない、または複数ある: $merge"

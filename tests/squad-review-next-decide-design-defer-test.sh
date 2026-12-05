@@ -33,7 +33,6 @@ expect_posted 修正 "$(fix_body claude-fixer 1 'code-reviewer')"
 expect_calls pick-calls 'pick test-issue fix --round round-1'
 echo 'PASS review-next-decide: ⚠️ の設計への指摘は、同じ回の ❌ のコードの指摘の修正の依頼を止めない'
 
-# ---- ⚠️ の あり だけの回は、最終レビューの依頼へ進む。最上位の役がなければ、理由を添えてマージの依頼へ進む。
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
@@ -50,7 +49,6 @@ run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位の役がなければマージの依頼へ進む'
 
-# ---- 最終レビューが ⚠️ で あり のときは止まらず、理由を添えてマージの依頼へ進む。理由に役の名前が出る。
 reset
 set_merge_roster
 ok_round
@@ -61,7 +59,6 @@ expect_merge_requested
 expect_no_calls pick-calls
 echo 'PASS review-next-decide: 最終レビューの ⚠️ の設計への指摘は、理由を添えてマージの依頼へ進む'
 
-# ---- 初回に ⚠️ の あり、別の役が ❌。修正のあとの再確認で同じ役が ✅ を返しても、初回の指摘を新しいまとめに回さない。
 reset
 no_principal
 base_round
@@ -86,7 +83,6 @@ run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: 依頼の行だけなら扱いを待ち、済みの行があればマージの依頼へ進む'
 
-# ---- 済みの行より後の新しい ⚠️ の あり は、新しいまとめを作らず、マージの依頼に残す。
 reset
 no_principal
 base_round
@@ -99,7 +95,6 @@ result round-2 code-reviewer ✅ "$sha2" なし
 result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
 expect_merge_requested
-# 依頼の行のあとに済みの行がなければ、その依頼より前の指摘は扱いを待つ。新しい指摘があっても依頼済みのまとめを待つ。
 reset
 no_principal
 base_round
