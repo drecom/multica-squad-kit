@@ -11,6 +11,7 @@ fixture_files = {
     "review-wait": "review-wait-fixture.py",
     "usage": "usage-fixture.py",
     "metrics": "metrics-cli-fixture.py",
+    "improve": "improve-cli-fixture.py",
 }
 
 

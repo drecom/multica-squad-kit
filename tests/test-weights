@@ -52,6 +52,7 @@ tests/host-timeout-pre-release-test.sh 60
 tests/host-timeout-test.sh 13
 tests/human-line-test.sh 3
 tests/human-stop-test.sh 6
+tests/improve-test.sh 3
 tests/install-command-manual-test.sh 2
 tests/install-command-test.sh 21
 tests/install-pre-release-test.sh 4
