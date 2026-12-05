@@ -371,6 +371,17 @@ grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前�
 ! grep -qF '人間の関数' "$test_dir/out" "$test_dir/err"
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
+# 実行権限のない印のない squad-cli-lib をセットアップは置き換えず、incomplete に残す。この状態でも案内を出す。
+mv "$guard_bin/squad-cli-lib" "$test_dir/cli-lib.saved"
+printf 'human library\n' >"$guard_bin/squad-cli-lib"
+chmod -x "$guard_bin/squad-cli-lib"
+printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\n' >"$record"
+run_skill_failure
+grep -qF 'このホストの見張り squad-cli-lib は、セットアップが置いたものではありません' "$test_dir/err"
+grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
+! grep -qF '使えません' "$test_dir/err"
+mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
+write_record "$skill_version"
 echo 'PASS preflight: 印のない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
 echo 'PASS preflight: incomplete は一覧にある見張りだけを出し、有効な名前がなければ記録の形の誤りで止まる'
 

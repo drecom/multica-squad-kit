@@ -3671,7 +3671,8 @@ def mentions_outside_code(content):
     for reading in readings:
         for text, (_, reason, states) in zip(lines, read_comment(lines, set(reading))):
             # 引用や項目の内側のコードブロックと HTML は、理由が「引用」などになるので、行の種類でも外す。
-            inner = any(kind in LEAF_REASONS and LEAF_REASONS[kind] in NOT_OUTSIDE for _, kind in states)
+            # 状態は (解析の状態, 種類) の組。`/note` だけの行は組でなく "note" だけを持つので、組の形のものだけを見る。
+            inner = any(isinstance(item, tuple) and len(item) == 2 and LEAF_REASONS.get(item[1]) in NOT_OUTSIDE for item in states)
             if reason not in NOT_OUTSIDE and not inner and MENTION_LINK.search(CODE_SPAN.sub("", text)):
                 return True
     return False

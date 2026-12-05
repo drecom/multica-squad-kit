@@ -44,6 +44,12 @@ set -- \
 	squad-usage-wait
 status=0
 for cmd in gh "$@"; do
+	# セットアップが置き換えなかった（印のない）squad-cli-lib は、実行権限がなくても、ここでは止めない。
+	# 下で読み込まずに、記録の incomplete から対象の名前と退避の案内を出す。
+	if [ "$cmd" = squad-cli-lib ] && [ -f "$bin_dir/$cmd" ] && [ ! -x "$bin_dir/$cmd" ] \
+		&& [ -z "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/$cmd" 2>/dev/null)" ]; then
+		continue
+	fi
 	actual=$(command -v "$cmd") || actual='見つからない'
 	if [ "$actual" = "$bin_dir/$cmd" ]; then continue; fi
 	printf 'squad-preflight: %s が使えません。実際の解決先: %s（期待: %s/%s）\n' \

@@ -83,7 +83,10 @@ echo 'PASS review-next-decide: 500 件・156 KB を超える実行の一覧で�
 quoted_mention="> $(mention claude-fixer) 修正の依頼: 1 回目"
 for body in \
 	$'> 修正の依頼: 1 回目\n前の回: round-1\n\n'"$(mention claude-fixer)" \
-	$'- 修正の依頼: 1 回目\n- 前の回: round-1\n'"$(mention claude-fixer)"; do
+	$'- 修正の依頼: 1 回目\n- 前の回: round-1\n'"$(mention claude-fixer)" \
+	$'/note\n> 修正の依頼: 1 回目\n前の回: round-1\n\n'"$(mention claude-fixer)" \
+	$'/note '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1' \
+	$'> /note\n> '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1'; do
 	reset
 	ok_round
 	add mention-next orchestrator "$body"
@@ -95,10 +98,14 @@ for body in \
 	$'> 修正の依頼: 1 回目\n> 前の回: round-1' \
 	"$quoted_mention"$'\n> 前の回: round-1' \
 	$'> ```\n> '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1\n> ```' \
-	$'> 修正の依頼: 1 回目\n> 前の回: round-1\n>\n>     '"$(mention claude-fixer)"; do
+	$'> 修正の依頼: 1 回目\n> 前の回: round-1\n>\n>     '"$(mention claude-fixer)" \
+	$'/note\n```\n'"$(mention claude-fixer)"$'\n修正の依頼: 1 回目\n前の回: round-1\n```' \
+	$'/note\n> ```\n> '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1\n> ```' \
+	$'> /note\n> ```\n> '"$(mention claude-fixer)"$'\n> 修正の依頼: 1 回目\n> 前の回: round-1\n> ```' \
+	$'> /note\n> 修正の依頼: 1 回目\n> 前の回: round-1\n>\n>     '"$(mention claude-fixer)"; do
 	reset
 	ok_round
-	add quote-next orchestrator "$body"
+		add quote-next orchestrator "$body"
 	run round-1
 	requested
 done

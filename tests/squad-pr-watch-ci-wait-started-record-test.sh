@@ -63,10 +63,20 @@ run_wait principal $'> マージの依頼: '"$head"$'\n前の回: final-1\n\n'"$
 go
 requested 囲みの外のメンション
 for body in \
+	$'/note\n> マージの依頼: '"$head"$'\n前の回: final-1\n\n'"$mention" \
+	$'> /note\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1'; do
+	run_wait principal "$body"
+	go
+	requested "/note と引用の外のメンション"
+done
+for body in \
 	$'```\n'"$mention"$'\nマージの依頼: '"$head"$'\n前の回: final-1\n```' \
 	$'> マージの依頼: '"$head"$'\n> 前の回: final-1' \
 	$'> '"$mention"$' マージの依頼: '"$head"$'\n> 前の回: final-1' \
-	$'> ```\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1\n> ```'; do
+	$'> ```\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1\n> ```' \
+	$'/note\n```\n'"$mention"$'\nマージの依頼: '"$head"$'\n前の回: final-1\n```' \
+	$'/note\n> ```\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1\n> ```' \
+	$'> /note\n> ```\n> '"$mention"$'\n> マージの依頼: '"$head"$'\n> 前の回: final-1\n> ```'; do
 	run_wait principal "$body"
 	go
 	waiting 引用と囲みの中のメンション
