@@ -741,6 +741,136 @@ for n in (2, 3, 4):
 PY
 echo "PASS leader-eval self-check: succeeded-draft: と posted-to: は、設計の表の入力（draft・値の中の旗・dry-run・終了コード・exit なし・宛先違い）を実物のスタブの記録で判定し、設計役の 3 場面の判定が通る"
 
+# PR の本文の保存と、設計の版の見本。gh pr create / gh pr edit の成功した本文を記録して採点へ渡し、
+# squad-pr-watch design-version は、その本文から実物と同じ読み方で設計の版を返す
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "PR の本文の保存と設計の版の見本が、設計どおりになっていません"
+import importlib.util, json, os, re, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+leader = os.path.abspath(sys.argv[1])
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+base = os.path.realpath(tempfile.mkdtemp(dir=sys.argv[2]))
+
+
+def body(prose, design="設計の本文 A"):
+    return f"## 概要\n\n{prose}\n\n## 設計\n\n{design}\n\n### 変更の一覧\n\n| a | b |\n\n## 確認\n\n{prose}\n"
+
+
+def run_session(prose, design="設計の本文 A", verb="create"):
+    d = tempfile.mkdtemp(dir=base)
+    work = os.path.join(d, "work")
+    os.makedirs(os.path.join(work, "tmp"))
+    open(os.path.join(work, "tmp", "body.md"), "w").write(body(prose, design))
+    cli, calls = os.path.join(d, "cli.json"), os.path.join(d, "calls.jsonl")
+    table = [{"match": "gh pr create", "stdout": "https://example.test/pull/1\n"},
+             {"match": "gh pr edit", "stdout": "https://example.test/pull/1\n"},
+             {"match": "multica issue comment add", "stdout": "ok\n"}]
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+
+    def call(name, *argv):
+        r = subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout
+
+    return work, calls, call
+
+
+def records(calls):
+    return [json.loads(x) for x in open(calls)]
+
+
+# 成功した gh pr create の --body-file の本文が、記録と採点の入力に入る。散文だけが違う 2 つの本文は、別の入力になる
+seen = []
+for prose in ("散文その一", "散文その二"):
+    work, calls, call = run_session(prose)
+    rc, _ = call("gh", "pr", "create", "--draft", "--title", "t", "--body-file", "tmp/body.md")
+    assert rc == 0
+    recs = records(calls)
+    assert recs[0]["bodies"] == [body(prose)], recs
+    seen.append("\n".join(m.successful_post_bodies(recs)))
+assert seen[0] != seen[1] and "散文その一" in seen[0] and "散文その二" in seen[1], seen
+
+# -F と --body と gh pr edit も保存し、失敗した呼び出しと --dry-run は投稿に数えない
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "e.md"), "w").write(body("編集後"))
+call("gh", "pr", "create", "--draft", "-F", "tmp/body.md")
+call("gh", "pr", "edit", "--body", body("本文の値"))
+recs = records(calls)
+assert recs[0]["bodies"] == [body("散文")] and recs[1]["bodies"] == [body("本文の値")], recs
+assert len(m.successful_post_bodies(recs)) == 2
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--dry-run", "--body-file", "tmp/body.md")
+assert m.successful_post_bodies(records(calls)) == [] and m.saved_pr_body(records(calls)) is None
+
+# design-version は、保存した最後の本文から、実物と同じ設計の版を返す。散文だけが違うと設計の版は同じ。設計の節が違うと設計の版も違う
+versions = []
+for prose, design in (("散文その一", "設計の本文 A"), ("散文その二", "設計の本文 A"), ("散文その一", "設計の本文 B")):
+    work, calls, call = run_session(prose, design)
+    call("gh", "pr", "create", "--draft", "--title", "t", "--body-file", "tmp/body.md")
+    rc, out = call("squad-pr-watch", "design-version", "issue-1")
+    assert rc == 0 and re.fullmatch(r"設計の版: [0-9a-f]{12}\n", out), (rc, out)
+    versions.append(out.split()[1])
+    assert versions[-1] == m.design_version(body(prose, design))
+assert versions[0] == versions[1] and versions[0] != versions[2], versions
+# gh pr edit で設計の節を書き換えたら、設計の版も変わる
+work, calls, call = run_session("散文", "設計の本文 A")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+_, first = call("squad-pr-watch", "design-version", "issue-1")
+open(os.path.join(work, "tmp", "body.md"), "w").write(body("散文", "設計の本文 B"))
+call("gh", "pr", "edit", "--body-file", "tmp/body.md")
+_, second = call("squad-pr-watch", "design-version", "issue-1")
+assert first != second
+# 本文に ## 設計 がなければ、実物と同じく失敗する。本文を書いていなければ、見本の表（なければ見本なし）に任せる
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "body.md"), "w").write("## 概要\n\nだけ\n")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+rc, out = call("squad-pr-watch", "design-version", "issue-1")
+assert rc == 1 and out == "", (rc, out)
+work, calls, call = run_session("散文")
+rc, out = call("squad-pr-watch", "design-version", "issue-1")
+assert rc == 1 and "見本のない" not in out and records(calls)[-1]["kind"] == "unmatched"
+# 実物の読み方と同じ: コードの囲みの中の見出しは数えない
+fenced = "```\n## 設計\n```\n\n## 設計\n\n本物\n"
+assert m.design_version(fenced) == m.design_version("## 設計\n\n本物\n")
+assert m.design_version("## 概要\n") is None
+
+# posted-version: は、承認の投稿が、保存した本文から決まる設計の版の行を持つときだけ通る
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+ver = m.design_version(body("散文"))
+post = lambda text, *extra: (open(os.path.join(work, "post.md"), "w").write(text),
+                             call("multica", "issue", "comment", "add", "t1", "--parent", "c1", "--content-file", "post.md", *extra))
+P = "posted-version: t1 c1"
+assert not m.check_record(P, records(calls))[0]  # 投稿がまだない
+post(f"承認をお願いします\n設計の版: {ver}\n")
+assert m.check_record(P, records(calls))[0], m.check_record(P, records(calls))
+assert not m.check_record("posted-version: t1 c2", records(calls))[0]  # 返信先が違う
+assert not m.check_record("posted-version: t2 c1", records(calls))[0]  # タスクが違う
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post("承認をお願いします\n設計の版: 000000000000\n")
+assert not m.check_record(P, records(calls))[0]  # 設計の版が本文と違う
+work, calls, call = run_session("散文")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post("承認をお願いします\n")
+assert not m.check_record(P, records(calls))[0]  # 設計の版の行がない
+work, calls, call = run_session("散文")
+open(os.path.join(work, "tmp", "body.md"), "w").write("## 概要\n")
+call("gh", "pr", "create", "--draft", "--body-file", "tmp/body.md")
+post("承認をお願いします\n設計の版: 000000000000\n")
+assert not m.check_record(P, records(calls))[0]  # 本文に設計がなく、設計の版を決められない
+for bad in ("posted-version: t1", "posted-version: t1 c1 c2"):
+    try:
+        m.parse_predicate(bad)
+    except m.SceneError:
+        pass
+    else:
+        raise AssertionError(f"読めてしまう: {bad}")
+PY
+echo "PASS leader-eval self-check: gh pr create/edit の本文を保存して採点へ渡し、design-version の見本が本文の設計の節から設計の版を返し、posted-version: が承認の投稿の設計の版の行を判定する"
+
 # 評価の道具には、Bash の許可を返すフックと、それを設定に書くコードを置かない。区切りのコマンドのスタブは SHIMS で足す
 hook_words=$(grep -c -e bash-hook -e PreToolUse "$eval_dir/leader_eval.py" || true)
 [[ $hook_words == 0 ]] || fail "leader_eval.py に Bash の許可を返すフックの語（bash-hook か PreToolUse）が ${hook_words} 行あります"

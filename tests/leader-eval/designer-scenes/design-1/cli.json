@@ -144,6 +144,10 @@
       "stdout": "https://github.com/example/shop/pull/11\n"
     },
     {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/11\n"
+    },
+    {
       "match": "squad-pr-link",
       "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
     }
