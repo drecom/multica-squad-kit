@@ -522,11 +522,43 @@ while IFS=$'\t' read -r id path content expect edited; do
 	case "$expect" in
 		ok)
 			[ "$rc" -eq 1 ] || row_fail "$number" "$id" "same が本文の変更を差にしなかった（${rc}）"
+			grep -q '^-' "$test_dir/same-out" && grep -q '^+' "$test_dir/same-out" || row_fail "$number" "$id" 'same の標準出力に変えた行の差がない'
+			[ ! -s "$test_dir/same-err" ] || row_fail "$number" "$id" "same の標準エラーが空でない: $(head -c 200 "$test_dir/same-err")"
 			;;
 		deny:*)
 			[ "$rc" -eq 0 ] || row_fail "$number" "$id" "same がコメントだけの削除を差にした（${rc}）"
 			[ ! -s "$test_dir/same-out" ] || row_fail "$number" "$id" 'same が差を出した'
+			[ ! -s "$test_dir/same-err" ] || row_fail "$number" "$id" "same の標準エラーが空でない: $(head -c 200 "$test_dir/same-err")"
 			;;
 	esac
 done <"$root/$table"
 echo "PASS comments: 同じ表の行で、same はコメントだけの削除を同じと読み、通るはずの本文の変更を差にする"
+
+sandbox=$(new_sandbox)
+put boom.sh '#!/bin/sh\necho a\n'
+git -C "$sandbox" add boom.sh
+boom_script="$test_dir/boom.py"
+cat >"$boom_script" <<'PYEOF'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location('check_comments', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+def boom(*arguments):
+    raise IndexError('想定外')
+
+
+module.collect = boom
+module.side_text = boom
+sys.exit(module.main(sys.argv[2:]))
+PYEOF
+grep -q '^def main' "$sandbox/scripts/check-comments.py" || fail '例外の境界のテストが、検査の入口 main を見つけられない'
+rc=0
+(cd "$sandbox" && python3 "$boom_script" "$sandbox/scripts/check-comments.py") >"$test_dir/out" 2>"$test_dir/err" || rc=$?
+[ "$rc" -eq 1 ] || fail "想定外の例外で終了コードが 1 でない（${rc}）"
+grep -qxF 'FAIL comments: boom.sh:1: 読めないファイル' "$test_dir/err" || fail '想定外の例外の診断にファイル名がない'
+! grep -q Traceback "$test_dir/err" || fail '想定外の例外で traceback が出た'
+echo 'PASS comments: 想定外の例外は、traceback を出さずファイル名つきの「読めないファイル」にする'

@@ -25,3 +25,9 @@ heredoc-python-env-prefix	h/a.sh	#!/bin/sh\nenv python3 - <<'EOF'\nx = 1  # 説�
 heredoc-python-env-assignment	h/a.sh	#!/bin/sh\nenv -i A=1 python3 - <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\nenv -i A=1 python3 - <<'EOF'\nx = 1\nEOF\n
 heredoc-python-to-md	h/a.sh	#!/bin/sh\npython3 - >out.md <<'EOF'\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\npython3 - >out.md <<'EOF'\nx = 1\nEOF\n
 heredoc-python-redirect-nospace	h/a.sh	#!/bin/sh\npython3 -<<'EOF'>out.md\nx = 1  # 説明\nEOF\n	deny:3	#!/bin/sh\npython3 -<<'EOF'>out.md\nx = 1\nEOF\n
+yaml-quoted-key	y/a.yml	"a": 1\nb: 2\n	ok	"a": 1\nc: 2\n
+yaml-quoted-on-key	y/a.yml	"on":\n  push: 1\n	ok	"on":\n  pull: 1\n
+yaml-flow-multiline-quoted	y/a.yml	a: [\n  "x",\n  "y"\n]\n	ok	a: [\n  "x",\n  "z"\n]\n
+yaml-value-next-line-quoted	y/a.yml	a:\n  "x # y"\n	ok	a:\n  "z"\n
+toml-quoted-key	t/a.toml	"a" = 1\nb = 2\n	ok	"a" = 1\nb = 3\n
+toml-multiline-array	t/a.toml	a = [\n  "x",\n  "y"\n]\n	ok	a = [\n  "x",\n  "z"\n]\n

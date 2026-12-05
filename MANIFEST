@@ -152,7 +152,7 @@ d7c73858cec220790e4d888c4de69adbc45b4e55edf33315a845695672c71fad  ./lib/webhooks
 f5909ab539131067feb81c224198a8bfb1bb098eb567792b83a1a647e29b0656  ./lib/workspace.sh
 65cbd227f6c3253173ec65e1b964994d44352a598ec8e5e44de12257b2712fa0  ./manual.md
 5dc1c53679397e904a1d96921b3611aebed0f1b5460b13b27c765311d8c71255  ./scripts/build-assets.sh
-e02d32e6eda85b39d62de6ca9ef357c2b488fee187aff54e86a06c211a65da30  ./scripts/check-comments.py
+92bfcdf96aea54c3a78dbc4564270db67c422fd59e0c08f26a22beeca5de79e8  ./scripts/check-comments.py
 8741124eba410a0eb91735cc83d8f6921ac71ec3ad0bf6250b3537684de96904  ./scripts/check-links.py
 0683a9f02f497415e15704245fe303130f505aa626b6eec12f90d5ec1c718b12  ./scripts/check-style.py
 c24e1251532ed4438cbb56131fa33af88933a5405098d216bae5102cfc77143b  ./scripts/check.sh
@@ -211,7 +211,7 @@ ae285bcc1a8a4af01bdd606bc43c2fccf0275e94e5561c93f3a7cb4f1a5dc896  ./tests/cli-st
 d28093546e521e917fdbeefa59a3df977900bce9a9452b4fe04640c8147110fd  ./tests/codex-hooks-test.sh
 77ac67b9135f0e36029db2cbaa5afa50a2d077cda7deacc9510c3fab90599ef9  ./tests/command-forms-check.py
 052124fd0ecb1bfebe46fb298cb95275be1d559b60520abb801319d0b68428ca  ./tests/command-forms-table.tsv
-609994c29637710969667355cea5a0a066a870edebd178ea94027e078f32d535  ./tests/comments-test.sh
+dcfbbb3a8d660f33eb58003b1ffd66e7f4f6b81cdc616bd83319119373f03ebc  ./tests/comments-test.sh
 e9da4ec4bd187d522f6d0b1b5dcc543cd93dad6c30453beecaf2a53eaad2effa  ./tests/completion-colors-test.sh
 e7dd52f757df5a611bf444d157f98c50cdac120496a2e61ce718ef14ca52aa25  ./tests/confirmation-test.sh
 731e4cc8ac437401945a574b1cb55b5c0b6941ca49e758bd1c17df977767c126  ./tests/content-test.sh
@@ -307,7 +307,7 @@ a8d43782f79b8aa61a971697e01d434421a6cf75a6f0b0f7cb16b3daa128cdea  ./tests/fixtur
 04eada94fa34435d69e2d103e241c6133ac000dfc5deeca73e365e36b641339f  ./tests/fixtures/cli/squad-member-list.json
 077a6ee0a3aa94073de201bb4b0b163345e20a097c3846ac572f5dba85b78862  ./tests/fixtures/codex-hooks-forms.tsv
 ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtures/codex-hooks-paths.tsv
-d443fc2ed9c2ae66d3dbd5fb0c87435c73a674321cb1e3e51bcca55dfaca39e3  ./tests/fixtures/comments/kinds.tsv
+9e1ba7f3d2eaac9de94b61d246b5fd4ee7d48123852f890a887dbeb2f9736e03  ./tests/fixtures/comments/kinds.tsv
 8350679d4dff9afaea9dd8cebe958ae0c0421fe65ec2e64602b4117deb6c6a64  ./tests/fixtures/git-ssh-forms.tsv
 7ce12965cbbc5df581b8294a54660b0083b52ee93b9197f19680901d1fa135d8  ./tests/fixtures/host-update-order-pre-release.tsv
 ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtures/host-update-order.tsv

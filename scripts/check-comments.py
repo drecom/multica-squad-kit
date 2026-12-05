@@ -197,7 +197,7 @@ def trailing_comment(line, kind, quote):
             if kind == 'yaml' and separated:
                 prefix = YAML_NODE_PROPERTIES.sub('', prefix).rstrip()
             after_indicator = prefix.endswith(('-', '?')) and separated and (len(prefix) == 1 or prefix[-2].isspace())
-            value_start = prefix[-1] in '[{,' or (prefix[-1] == ':' and (separated or kind == 'toml' or prefix[-2:-1] in ('"', "'")))
+            value_start = bool(prefix) and (prefix[-1] in '[{,' or (prefix[-1] == ':' and (separated or kind == 'toml' or prefix[-2:-1] in ('"', "'"))))
             if kind == 'toml' or not prefix or value_start or after_indicator:
                 quote = char
                 index += 1
@@ -853,7 +853,7 @@ def check_file(path, kind, data):
         comments = collect(path, kind, text)
     except Unreadable as failure:
         return [(failure.line, 0, UNREADABLE_FILE)]
-    except (UnicodeDecodeError, SyntaxError, tokenize.TokenError):
+    except Exception:
         return [(1, 0, UNREADABLE_FILE)]
     return [
         (c.line, c.column, UNREADABLE_BODY if c.text == UNREADABLE_BODY else
@@ -1099,7 +1099,7 @@ def same(arguments):
         try:
             before = side_text(name, old_kind, old)
             after = side_text(name, new_kind, new)
-        except (Unreadable, UnicodeDecodeError, SyntaxError, tokenize.TokenError):
+        except Exception:
             print(f'FAIL comments: {name}: {UNREADABLE_FILE}', file=sys.stderr)
             differing = True
             continue
