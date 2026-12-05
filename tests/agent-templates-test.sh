@@ -810,12 +810,13 @@ skill="$root/common/skills/squad-handoff/SKILL.md"
 pr_skill="$root/common/skills/squad-handoff/references/pr.md"
 reply_skill="$root/common/skills/squad-handoff/references/review-reply.md"
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
-	for role in designer claude-implementer codex-implementer; do
+	for role in designer; do
 		file="$test_dir/$scenario/$role"
 		[[ -f $file ]] || continue
 		grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>`' "$file"
 	done
 done
+grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>`' "$refs/role-implementer.md"
 sed -n '/^## PR を作る・実装を積む$/,/^### PR の本文の置き場所と順序$/p' "$pr_skill" >"$test_dir/pr-link-procedure"
 pr_link_check="$root/tests/pr-link-procedure-check.py"
 python3 "$pr_link_check" check "$test_dir/pr-link-procedure"
@@ -847,17 +848,10 @@ echo 'PASS templates: 共通スキルが役の指示の参照する見出しを�
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	for role in claude-implementer codex-implementer claude-fixer codex-fixer; do
+	for role in claude-fixer codex-fixer; do
 		file=$dir/$role
 		[[ -f $file ]] || continue
-		case $role in
-		*-implementer)
-			awk '/^## push の前の照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
-			;;
-		*-fixer)
-			awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
-			;;
-		esac
+		awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
 		for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
 			grep -qF -- "$phrase" "$test_dir/design-check"
 		done
@@ -871,26 +865,33 @@ for dir in "$test_dir/"*/; do
 	awk '/^## 設計との差を受けたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-handling"
 		grep -qF -- '設計との差の扱い: <ファイル> <表に載せる | 戻す | 設計を変える>' "$test_dir/design-handling"
 done
+awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/work-check.md" >"$test_dir/design-check"
+for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
+	grep -qF -- "$phrase" "$test_dir/design-check"
+done
+awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/role-implementer.md" >"$test_dir/design-result"
+for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
+	grep -qxF "  $line" "$test_dir/design-result"
+done
 echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
 repro_heading='## バグの再現のテスト'
-for role in claude-implementer codex-implementer; do
-	file=$root/common/agents/$role.md
-	[[ $(grep -cx -- "$repro_heading" "$file") == 1 ]]
-	LC_ALL=C awk -v h="$repro_heading" '$0 == h {inside=1; print; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/repro-$role"
-	for line in '再現のテスト: `<コマンド>`。直す前: 落ちた（終了コード <数>、<落ちた出力の要点>）。直した後: 通った（終了コード <数>）' '再現のテスト: 書けない（<理由>）。代わりに確認したこと: <再現手順での確認と結果>'; do
-		[[ $(grep -cxF -- "$line" "$test_dir/repro-$role") == 1 ]]
-	done
-	keep_line=$(grep -nx -- '## 変えてよいもの' "$file" | cut -d: -f1)
-	repro_line=$(grep -nx -- "$repro_heading" "$file" | cut -d: -f1)
-	review_line=$(grep -nx -- '## push の前の照合' "$file" | cut -d: -f1)
-	((keep_line < repro_line && repro_line < review_line))
+file=$refs/role-implementer.md
+[[ $(grep -cx -- "$repro_heading" "$file") == 1 ]]
+LC_ALL=C awk -v h="$repro_heading" '$0 == h {inside=1; print; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/repro-implementer"
+for line in '再現のテスト: `<コマンド>`。直す前: 落ちた（終了コード <数>、<落ちた出力の要点>）。直した後: 通った（終了コード <数>）' '再現のテスト: 書けない（<理由>）。代わりに確認したこと: <再現手順での確認と結果>'; do
+	[[ $(grep -cxF -- "$line" "$test_dir/repro-implementer") == 1 ]]
 done
-cmp -s "$test_dir/repro-claude-implementer" "$test_dir/repro-codex-implementer"
+repro_line=$(grep -nx -- "$repro_heading" "$file" | cut -d: -f1)
+review_line=$(grep -nx -- '## push の前の照合' "$file" | cut -d: -f1)
+((repro_line < review_line))
+for role in claude-implementer codex-implementer; do
+	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
+done
 for role in claude-fixer codex-fixer code-reviewer designer; do
 	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
 done
-echo 'PASS templates: 実装の役 2 つのバグの再現のテストの節は、置き場所・記録の 2 つの行の形・同じバイト列を保ち、修正・コードレビュー・設計の役には無い'
+echo 'PASS templates: 実装の役の参照のバグの再現のテストの節は、置き場所・記録の 2 つの行の形を保ち、実装の役の指示・修正・コードレビュー・設計の役には無い'
 
 for role in code-reviewer ux-reviewer performance-reviewer; do
 	for dir in "$test_dir/"*/; do
@@ -916,14 +917,10 @@ echo 'PASS templates: security-reviewer は 12KB 以内、最上位の役と設�
 
 cut_ref='references/run-cut.md'
 for dir in "$test_dir/"*/; do
-	for role in claude-implementer claude-fixer; do
-		[[ -f $dir/$role ]] || continue
-		grep -qF -- "$cut_ref" "$dir/$role"
-	done
-	for role in codex-implementer codex-fixer; do
-		[[ -f $dir/$role ]] || continue
-		absent -F -- "$cut_ref" "$dir/$role"
-	done
+	[[ ! -f $dir/claude-implementer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-implementer"
+	[[ ! -f $dir/codex-implementer ]] || absent -F -- 'run-cut.md' "$dir/codex-implementer"
+	[[ ! -f $dir/claude-fixer ]] || grep -qF -- "$cut_ref" "$dir/claude-fixer"
+	[[ ! -f $dir/codex-fixer ]] || absent -F -- "$cut_ref" "$dir/codex-fixer"
 done
 grep -qF -- "$cut_ref" "$test_dir/all/designer"
 [[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- "$cut_ref" "$test_dir/runtime-codex-only/designer"
@@ -1073,10 +1070,10 @@ grep -qF 'ラベル `重要` を付けた' <<<"$back"
 for dir in "$test_dir/"*/; do
 	for role in claude-implementer codex-implementer; do
 		[[ -f $dir/$role ]] || continue
-		grep -qF '設計の判断: 要る（<判断が要る点>）' "$dir/$role"
 		grep -qF '短い道の実装' "$dir/$role"
 	done
 done
+grep -qF '設計の判断: 要る（<判断が要る点>）' "$refs/role-implementer.md"
 echo 'PASS templates: 実装の役の `設計の判断: 要る` を、リーダーは `道: 通常` と設計の役への依頼で受ける'
 
 for dir in "$test_dir/"*/; do
@@ -1179,9 +1176,7 @@ grep -qF '`references/verify-draft.md`' "$refs/leader-request.md"
 for file in "$root/lib/setup-issues.sh" "$draft_ref" "$refs/leader-request.md"; do
 	grep -qF '検証の下書きの許可:' "$file"
 done
-for role in claude-implementer codex-implementer; do
-	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 1 ]]
-done
+[[ $(grep -cF '`references/verify-draft.md`' "$refs/role-implementer.md") == 1 ]]
 for role in claude-fixer codex-fixer designer code-reviewer qa; do
 	absent -qF 'references/verify-draft.md' "$test_dir/all/$role"
 done
@@ -1562,17 +1557,17 @@ for scenario in all no-planner no-designer no-planning claude-only codex-only no
 			grep -qF -- "$phrase" "$file"
 		done
 	fi
-	for role in claude-implementer codex-implementer claude-fixer codex-fixer; do
+	for role in claude-fixer codex-fixer; do
 		[[ -f $test_dir/$scenario/$role ]] || continue
 		file="$test_dir/$scenario/$role"
 		for phrase in '### 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし'; do
 			grep -qF -- "$phrase" "$file"
 		done
-		case $role in
-		*-implementer) grep -qF -- '成功の条件の確認: <フェーズ N>' "$file" ;;
-		*-fixer) grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$file" ;;
-		esac
+		grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$file"
 	done
+done
+for phrase in '## 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし' '成功の条件の確認: <フェーズ N>'; do
+	grep -qF -- "$phrase" "$refs/work-check.md"
 done
 echo 'PASS templates: 設計の役の成功の条件の表の見出しと、実装・修正の役の確認の結果の記録の行がある'
 
@@ -2058,16 +2053,22 @@ assert "人間を待たない" in des
 assert "squad-pr-watch design-version <タスク>" in des and "出力の `設計の版:` の行を返事に" in des
 plan = read("planner")
 assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認の役として" in plan
+import os
+refs_dir = os.path.dirname(pr)
+ref_text = "".join(open(os.path.join(refs_dir, n), encoding="utf-8").read() for n in ("role-implementer.md", "work-check.md", "human-ops.md"))
 for role in ("claude-implementer", "codex-implementer"):
     t = read(role)
-    assert "設計を前提にするフェーズでは" in t, role
-    assert "リーダーが書いた最新の `設計の確認: 通った`" in t, role
-    assert "squad-pr-watch design-version <タスク>" in t and "設計との差: PR の本文の設計" in t, role
-    assert "の出力と照らす" in t and "行なし・不一致・取得失敗は着手せず" in t, role
-    assert "バグは再現手順と期待値" in t and "設計を経ず PR もないバグは、そろえば照合なしで着手する" in t, role
-    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, role
+    r = ref_text
+    for w in REMOVED:
+        assert w not in r, (role, w)
+    assert "設計を前提にするフェーズでは" in r, role
+    assert "リーダーが書いた最新の `設計の確認: 通った`" in r, role
+    assert "squad-pr-watch design-version <タスク>" in r and "設計との差: PR の本文の設計" in r, role
+    assert "の出力と照らす" in r and "行なし・不一致・取得失敗は着手せず" in r, role
+    assert "バグは再現手順と期待値" in r and "設計を経ず PR もないバグは、そろえば照合なしで着手する" in r, role
+    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in r, role
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, role
-    assert "`references/fatal.md` の ③" in t, role
+    assert "`references/fatal.md` の ③" in t or "`references/fatal.md` の ③" in r, role
 prt = open(pr, encoding="utf-8").read()
 assert "設計の役がスクワッドへ返すコメントでも、この段落を残す" in prt and "設計の役が自分で人間に承認を頼む" not in prt
 DESIGNCONFIRM
@@ -2141,6 +2142,10 @@ echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がな
 role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer security-reviewer)
 for role_name in "${role_design_files[@]}"; do
 	role_file="$root/common/agents/$role_name.md"
+	if [[ $role_name == *-implementer ]]; then
+		cat "$role_file" "$leader_refs/role-implementer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
+	fi
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
 		echo "FAIL $role_name.md: docs/ か設計文書の語が残っている" >&2
 		exit 1
@@ -2150,9 +2155,10 @@ for role_name in "${role_design_files[@]}"; do
 	fi
 	grep -qF -- '## 設計' "$role_file" || { echo "FAIL $role_name.md: ## 設計 がない" >&2; exit 1; }
 done
-for role_name in claude-implementer codex-implementer claude-fixer codex-fixer; do
+for role_name in claude-fixer codex-fixer; do
 	grep -qF -- 'design-version' "$root/common/agents/$role_name.md" || { echo "FAIL $role_name.md: design-version がない" >&2; exit 1; }
 done
+grep -qF -- 'design-version' "$leader_refs/role-implementer.md" || { echo "FAIL role-implementer.md: design-version がない" >&2; exit 1; }
 echo 'PASS templates: 実装・修正・レビュー・最上位の役の指示に docs/ と設計文書の語がなく、PR の本文の ## 設計 を読み、ない PR では差分にある設計を読む。実装と修正の役は design-version を確認する'
 
 
