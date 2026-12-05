@@ -58,8 +58,8 @@ for action in ci unlinked ci-now; do
 			change agents 'map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)'
 			reason='値の行と食い違う' ;;
 		absent)
-			change agents 'map(if .id == "orchestrator" then .instructions = "CI の見張りは置かない。" else . end)'
-			reason='見張り役を置かない構成' ;;
+			change agents 'map(if .id == "orchestrator" then .instructions = "" else . end)'
+			reason='リーダーの指示に行がない' ;;
 		bad-leader) leader=other; reason='担当のスクワッドのリーダーと違う' ;;
 		unreadable) printf 'agent get monitor' >"$test_dir/fail"; expected_status=1 ;;
 		esac

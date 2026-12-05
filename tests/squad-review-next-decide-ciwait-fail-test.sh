@@ -69,7 +69,7 @@ echo 'PASS review-next-decide: 第 3 引数の起きた規則を、ci-wait の�
 
 # ---- 保留した失敗を読む条件。見張り役があっても、最終レビューの回と、CI を待っているタスクでは読まない。
 reset
-set_roster --ci-monitor orchestrator code-reviewer qa
+set_roster orchestrator code-reviewer qa
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 set_metadata ci_wait_head "$sha"

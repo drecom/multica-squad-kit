@@ -87,12 +87,12 @@ echo 'PASS conflicts 登録: conflicts の規則だけを消して入れ直し�
 source "$root/lib/render.sh"
 section=$(jq -sr '.[0].body | capture("リーダーの「(?<section>[^」]+)」").section' "$test_dir/wakeups.jsonl")
 for family in claude codex; do
-	enabled="orchestrator $family-implementer $family-fixer"
+	enabled="orchestrator planner designer code-reviewer security-reviewer ux-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger $family-implementer $family-fixer $family-principal"
 	template_filter "$enabled" "$root/common/agents/orchestrator.md" >"$test_dir/orchestrator-filtered"
-	jq -n --arg family "$family" '{project_key:"demo", member_key:"member-a", project_name:"Demo",
+	jq -n --arg family "$family" --argjson roles "$(printf '%s\n' $enabled | jq -R . | jq -sc .)" '{project_key:"demo", member_key:"member-a", project_name:"Demo",
 		project_id:"project-a", repository:"example/project", repositories:"`example/project`、`example/client`", squad_id:"squad-a",
 		squad_mention:"[@Squad](mention://squad/squad-a)", owner_mention:"[@Owner](mention://member/member-a)"}
-		+ (reduce ["orchestrator", ($family+"-implementer"), ($family+"-fixer")][] as $role ({};
+		+ (reduce $roles[] as $role ({};
 			. + {("agent."+$role+".id"): ("agent-"+$role),
 				("agent."+$role+".name"): ("demo-"+$role+"-member-a"),
 				("agent."+$role+".mention"): ("[@Role](mention://agent/agent-"+$role+")")}))' >"$test_dir/template-values.json"

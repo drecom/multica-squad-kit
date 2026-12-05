@@ -15,26 +15,25 @@ final_ok() { # 最終レビューまで済んだ状態にする。回は final-1
 }
 lines_all=('✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')
 
-# ---- 紐付いているとき。確認は head・コンフリクトだけで、CI は読まず、コンフリクトの規則だけを入れ直す。
+# ---- 紐付いているとき。head・コンフリクトを確認し、CI の見張りを入れて ci-wait で待ち、コンフリクトの規則を入れ直す。
 reset
 final_ok
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")" final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
+expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_calls head-calls $'pr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid'
-echo 'PASS review-next-decide: 紐付いているマージの依頼は、head とコンフリクトを確認し、CI を読まず、コンフリクトの規則を入れてから書く'
+echo 'PASS review-next-decide: 紐付いているマージの依頼は、head とコンフリクトを確認し、CI を待ち、コンフリクトの規則を入れてから書く'
 
 # ---- 紐付いていないとき。その場の CI を読み、unlinked を入れ、紐付けの案内と見張りの行を添える。
 reset
 final_ok
 unlinked
-printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 成功" "${lines_all[@]}" \
 	"紐付いていないので、マージのあとにタスクを \`done\` にしてほしい（または先に紐付けてほしい）。PR: \`${pr_url}\`" \
 	'見張り: 1 時間おき、2026-11-17 まで')" final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci-held test-issue final-1\nci-now test-issue orchestrator final-1 --full-head\nconflicts test-issue --leader orchestrator\nunlinked test-issue final-1 --leader orchestrator'
-echo 'PASS review-next-decide: 紐付いていないマージの依頼は、その場の CI を読み、unlinked を入れて、紐付けの案内と見張りの行を添える'
+expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator\nunlinked test-issue final-1 ci-monitor --leader orchestrator'
+echo 'PASS review-next-decide: 紐付いていないマージの依頼は、ci-wait で CI を待ち、unlinked を入れて、紐付けの案内と見張りの行を添える'
 
 # 紐付けの失敗の段落と連携の案内は、PR を作った役の引き継ぎから写す。
 reset

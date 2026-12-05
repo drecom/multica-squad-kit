@@ -30,22 +30,16 @@ expect_call_lacks pr-watch-calls 'conflicts test-issue'
 reset
 final_ok
 unlinked
-printf 'CI %s: 失敗あり（lint）\n' "$sha" >"$test_dir/cinow-out"
+printf 'CI %s: 失敗あり\n' "$sha" >"$test_dir/ciwait-out"
 run final-1
-expect_leader "CI ${sha}: 失敗あり（lint）"
+expect_leader "CI ${sha}: 失敗あり"
 expect_call_lacks pr-watch-calls 'conflicts test-issue'
 reset
 final_ok
 unlinked
-printf 'CI %s: 失敗あり（テスト）\n' "${sha:0:7}" >"$test_dir/held-out"
+echo 1 >"$test_dir/ciwait-status"
 run final-1
-expect_leader '保留した CI の失敗がある'
-reset
-final_ok
-unlinked
-echo 1 >"$test_dir/cinow-status"
-run final-1
-expect_leader 'CI のその場の確認が 0 以外で終わった'
+expect_failure 'CI の待ちを流せない'
 # コンフリクトの行が出なければ、未確認として書く。
 reset
 final_ok
@@ -83,7 +77,7 @@ resume_after_conflict() { # 構成（principal|plain） 紐付け（linked|unlin
 	if [[ $link == linked ]]; then
 		expect_call_lacks pr-watch-calls 'unlinked test-issue'
 	else
-		grep -q -- "^unlinked test-issue ${round} --leader orchestrator" "$test_dir/pr-watch-calls" || fail "unlinked が登録されない: $(<"$test_dir/pr-watch-calls")"
+		grep -q -- "^unlinked test-issue ${round} ci-monitor --leader orchestrator" "$test_dir/pr-watch-calls" || fail "unlinked が登録されない: $(<"$test_dir/pr-watch-calls")"
 	fi
 	[[ $(grep -c -- '^conflicts test-issue' "$test_dir/pr-watch-calls") == 1 ]] || fail "conflicts の登録が 1 回でない: $(<"$test_dir/pr-watch-calls")"
 }

@@ -53,7 +53,10 @@ update-branch)
 	if [[ -f $path ]]; then cat "$path"; else printf '取り込み: 不要（CLEAN） head: %s\n' "$4"; fi
 	exit "$(status_of updatebranch-status)" ;;
 base-only) out_of baseonly-out; exit "$(status_of baseonly-status)" ;;
-ci-wait) out_of ciwait-out; exit "$(status_of ciwait-status)" ;;
+ci-wait)
+	# 結果を決めなければ、PR の今の head で成功した行を返す。
+	if [[ -f $(file_of ciwait-out) ]]; then out_of ciwait-out; else printf 'CI %s: 成功\n' "$(jq -r .headRefOid "$dir/head.json")"; fi
+	exit "$(status_of ciwait-status)" ;;
 ci-wait-clear) exit "$(status_of clear-status)" ;;
 conflicts) out_of conflicts-out; exit "$(status_of conflicts-status)" ;;
 unlinked) out_of unlinked-out; exit "$(status_of unlinked-status)" ;;
@@ -191,12 +194,8 @@ agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa
 agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
 fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
-set_roster() { # [--ci-monitor] メンバーの ID...。見張り役はリーダーの指示にだけ置く。
-	local instructions='CI の見張りは置かない。'
-	if [[ ${1-} == --ci-monitor ]]; then
-		instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
-		shift
-	fi
+set_roster() { # メンバーの ID...。見張り役はリーダーの指示にだけ置く。
+	local instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 	jq --arg instructions "$instructions" 'map(if .id == "orchestrator" then .instructions = $instructions else . end)' \
 		"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
@@ -275,7 +274,6 @@ reset() {
 	echo 0 >"$test_dir/watch-status"
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"
-	printf 'CI %s: 成功\n' "$sha" >"$test_dir/ciwait-out"
 	printf '{"headRefOid": "%s"}\n' "$sha" >"$test_dir/head.json"
 	merge_note='マージの前に人間がすること: なし'
 	merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
@@ -290,7 +288,7 @@ reset() {
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
-	set_roster --ci-monitor orchestrator "${agent_roles[@]}"
+	set_roster orchestrator "${agent_roles[@]}"
 	set_issue_labels label-dev
 	n=0
 }
@@ -299,13 +297,13 @@ set_changed_files() { # ファイル名...
 	rm -f "${test_dir:?}/files-fail"
 	fixture gh-pr-files | jq --args '. as $base | [$ARGS.positional[] | $base + {filename: ., status: "modified"}]' -- "$@" >"$test_dir/files.json"
 }
-# マージの依頼まで進める構成。見張り役は既定で置かない。
+# マージの依頼まで進める構成。
 set_merge_roster() {
-	set_roster ${1+"$1"} orchestrator "${agent_roles[@]}"
+	set_roster orchestrator "${agent_roles[@]}"
 }
-# マージの依頼まで進める構成で、CI の見張り役を置く。CI は squad-pr-watch ci-wait で待つ。
+# マージの依頼まで進める構成。CI は squad-pr-watch ci-wait で待つ（set_merge_roster と同じ）。
 set_ci_merge_roster() {
-	set_merge_roster --ci-monitor
+	set_merge_roster
 }
 run() { # 回の ID
 	status=0
@@ -382,6 +380,8 @@ merge_body() { # 前の回 head 行...
 	local round=$1 head=$2 line placed=false
 	shift 2
 	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
+	local has_ci=false arg
+	for arg in "$@"; do [[ $arg != 'CI '* ]] || has_ci=true; done
 	for line in "$@"; do
 		case $line in
 		'✅ '* | '⚠️ '* | '❌ '*)
@@ -392,6 +392,10 @@ merge_body() { # 前の回 head 行...
 			;;
 		esac
 		printf '%s\n' "$line"
+		# CI の行が引数になければ、コンフリクトの行の次に既定の ci-wait の結果（成功）を添える。
+		case $line in
+		'コンフリクト: '*) [[ $has_ci == true ]] || printf 'CI %s: 成功\n' "$head" ;;
+		esac
 	done
 }
 # マージの依頼を書き、タスクを in_review にした。

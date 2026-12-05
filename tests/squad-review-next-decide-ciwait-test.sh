@@ -16,7 +16,8 @@ ci_final_ok() { # 見張り役がある構成で、最終レビューまで済�
 ciwait() { printf '%s\n' "$@" >"$test_dir/ciwait-out"; }
 expect_merge_with_ci_at_top() {
 	local line=$1 expected
-	expected=$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")
+	# merge_body が既定で添える成功の行は外し、行は冒頭に置く。
+	expected=$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}" | grep -vxF "CI ${sha}: 成功")
 	expect_merge_posted "${expected%%$'\n'*}"$'\n'"$line"$'\n'"${expected#*$'\n'}" final-1
 }
 

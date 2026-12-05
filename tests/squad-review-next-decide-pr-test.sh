@@ -58,7 +58,7 @@ run round-1
 expect_leader '紐付け: 別のタスクに紐付いている'
 echo 'PASS review-next-decide: 紐付けの判定が進める値でなければ、行き先によらずリーダーに任せる'
 
-# CI の保留した失敗（表の 3）。見張りの役がいるか、PR が紐付いていないときに確認する。
+# CI の保留した失敗（表の 3）。最終レビューの回を除き、確認する。
 reset
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
@@ -70,17 +70,9 @@ ok_round
 echo 1 >"$test_dir/held-status"
 run round-1
 expect_leader 'CI の保留した失敗を読めない'
-# 見張りの役がなく、紐付いているなら、確認しない。
+# マージの手順でも、保留した失敗を読み、あれば止まる。止まるときは、CI の待ちも規則の登録もしない。
 reset
-set_roster orchestrator code-reviewer qa claude-principal claude-fixer
-ok_round
-printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
-run round-1
-expect_status 0
-expect_call_lacks pr-watch-calls ci-held
-# マージの手順で、見張りの役がいるときも、保留した失敗を読み、あれば止まる。止まるときは、CI の待ちも規則の登録もしない。
-reset
-set_roster --ci-monitor orchestrator code-reviewer qa
+set_roster orchestrator code-reviewer qa
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 run round-1
@@ -88,13 +80,4 @@ expect_leader '保留した CI の失敗がある'
 expect_call_has pr-watch-calls 'ci-held test-issue round-1'
 expect_call_lacks pr-watch-calls ci-wait
 expect_call_lacks pr-watch-calls 'conflicts test-issue'
-# マージの手順で、見張りの役がなく、紐付いていないなら、保留した失敗を読み、あれば止まる。
-reset
-set_roster orchestrator code-reviewer qa
-ok_round
-printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
-printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
-run round-1
-expect_leader '保留した CI の失敗がある'
-expect_call_lacks pr-watch-calls 'conflicts test-issue'
-echo 'PASS review-next-decide: 保留した CI の失敗は、確認する条件のときだけ読み、あればリーダーに任せる'
+echo 'PASS review-next-decide: 保留した CI の失敗は、読み、あればリーダーに任せる'
