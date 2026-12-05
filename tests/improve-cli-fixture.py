@@ -2,15 +2,21 @@
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 
 LIST_KEYS = {"issues": list, "has_more": bool}
-ISSUE_KEYS = {"id": str, "project_id": str, "metadata": dict, "created_at": str}
-COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "created_at": str, "attachments": list}
+ISSUE_KEYS = {"id": str, "identifier": str, "title": str, "status": str, "project_id": str, "metadata": dict,
+              "created_at": str, "updated_at": str, "creator_id": str}
+COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "content": str, "created_at": str,
+                "attachments": list}
 ATTACHMENT_KEYS = {"id": str, "filename": str}
 SKILL_KEYS = {"id": str, "name": str, "content": str, "files": list}
 SKILL_FILE_KEYS = {"path": str, "content": str}
+SQUAD_KEYS = {"id": str, "leader_id": str}
+MEMBER_KEYS = {"member_id": str, "member_type": str, "role": str}
+RUN_KEYS = {"id": str, "agent_id": str, "status": str, "created_at": str}
 
 
 def require(value, keys, label):
@@ -21,6 +27,13 @@ def require(value, keys, label):
             raise AssertionError(f"{label} の {name} の型が CLI の実物と違います")
 
 
+def check_list(shape, body, keys):
+    if not isinstance(body, list):
+        raise AssertionError(f"{shape} が配列ではありません")
+    for item in body:
+        require(item, keys, shape)
+
+
 def check(shape, body):
     if shape == "issue-get":
         require(body, ISSUE_KEYS, shape)
@@ -29,28 +42,154 @@ def check(shape, body):
         for issue in body["issues"]:
             require(issue, ISSUE_KEYS, shape)
     elif shape == "comment-list":
-        if not isinstance(body, list):
-            raise AssertionError("comment-list が配列ではありません")
+        check_list(shape, body, COMMENT_KEYS)
         for comment in body:
-            require(comment, COMMENT_KEYS, shape)
             for attachment in comment.get("attachments", []):
                 require(attachment, ATTACHMENT_KEYS, shape)
+    elif shape == "comment":
+        require(body, COMMENT_KEYS, shape)
     elif shape == "skill-get":
         require(body, SKILL_KEYS, shape)
         for file in body["files"]:
             require(file, SKILL_FILE_KEYS, shape)
+    elif shape == "squad-get":
+        require(body, SQUAD_KEYS, shape)
+    elif shape == "squad-members":
+        check_list(shape, body, MEMBER_KEYS)
+    elif shape == "agent-tasks":
+        check_list(shape, body, RUN_KEYS)
     else:
         raise ValueError(f"unknown improve fixture shape: {shape}")
+
+
+def emit(shape, body, notice=""):
+    check(shape, body)
+    print(json.dumps(body, ensure_ascii=False))
+    if notice:
+        print(notice, file=sys.stderr)
+
+
+def option(args, name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def new_id(world):
+    world["counter"] += 1
+    return f"00000000-0000-4000-8000-{0xf000 + world['counter']:012x}"
+
+
+def new_time(world):
+    return f"2099-01-01T{world['counter'] // 3600:02d}:{world['counter'] // 60 % 60:02d}:{world['counter'] % 60:02d}Z"
+
+
+def fail(message, code=1):
+    print(message, file=sys.stderr)
+    raise SystemExit(code)
+
+
+def list_runs(world, agent, args):
+    runs = world["runs"].get(agent, [])
+    cursor = option(args, "--before")
+    if cursor is not None:
+        keys = [f"{run['created_at']}|{run['id']}" for run in runs]
+        if cursor not in keys:
+            fail("--before の値が一覧にありません")
+        runs = runs[keys.index(cursor) + 1:]
+    size = world.get("run_page", 200)
+    page, more = runs[:size], len(runs) > size
+    notice = f'More runs available; use --before "{page[-1]["created_at"]}|{page[-1]["id"]}" to see older runs' if more else ""
+    emit("agent-tasks", page, notice)
+
+
+def list_issues(world, args):
+    wanted = {"project_id": option(args, "--project"), "status": option(args, "--status")}
+    since, until = option(args, "--updated-since"), option(args, "--updated-until")
+    if (since is None) != (until is None):
+        fail("--updated-since と --updated-until は組で渡してください", 2)
+    metadata = option(args, "--metadata")
+    issues = []
+    for issue in world["issues"].values():
+        if any(issue.get(name) != value for name, value in wanted.items()):
+            continue
+        if metadata is not None:
+            key, _, value = metadata.partition("=")
+            if str(issue["metadata"].get(key)).lower() != value:
+                continue
+        if since is not None and not since <= issue["updated_at"] < until:
+            continue
+        issues.append(issue)
+    issues.sort(key=lambda issue: (issue["created_at"], issue["id"]))
+    size, offset = min(int(option(args, "--limit")), world.get("page_cap", 100)), int(option(args, "--offset") or 0)
+    page = issues[offset:offset + size]
+    emit("issue-list", {"issues": page, "has_more": offset + size < len(issues), "limit": size,
+                        "offset": offset, "total": len(issues)})
+
+
+def create_issue(world, args):
+    identifier = f"NEW-{len(world['issues']) + 1}"
+    issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
+             "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
+             "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"]}
+    world["issues"][issue["id"]] = issue
+    emit("issue-get", issue)
+
+
+def add_comment(world, args):
+    issue = world["issues"].get(args[3]) or fail("タスクがありません")
+    path = Path(option(args, "--attachment"))
+    attachment = new_id(world)
+    world["attachments"][attachment] = {"name": path.name, "text": path.read_text(encoding="utf-8")}
+    comment = {"id": new_id(world), "author_id": world["watcher"], "author_type": "member",
+               "content": option(args, "--content"), "created_at": new_time(world), "parent_id": None,
+               "attachments": [{"id": attachment, "filename": path.name}]}
+    world["comments"].setdefault(issue["id"], []).append(comment)
+    emit("comment", comment)
+
+
+def answer(world, args):
+    if args[:2] == ["squad", "get"]:
+        emit("squad-get", world["squad"])
+    elif args[:3] == ["squad", "member", "list"]:
+        emit("squad-members", world["members"])
+    elif args[:2] == ["agent", "tasks"]:
+        list_runs(world, args[2], args)
+    elif args[:2] == ["issue", "list"]:
+        list_issues(world, args)
+    elif args[:2] == ["issue", "get"]:
+        emit("issue-get", world["issues"].get(args[2]) or fail("タスクがありません"))
+    elif args[:2] == ["issue", "create"]:
+        create_issue(world, args)
+    elif args[:3] == ["issue", "metadata", "set"]:
+        issue = world["issues"].get(args[3]) or fail("タスクがありません")
+        value = option(args, "--value")
+        issue["metadata"][option(args, "--key")] = value if option(args, "--type") == "string" else json.loads(value)
+    elif args[:3] == ["issue", "comment", "list"]:
+        emit("comment-list", world["comments"].get(args[3], []))
+    elif args[:3] == ["issue", "comment", "add"]:
+        add_comment(world, args)
+    elif args[:2] == ["attachment", "download"]:
+        found = world["attachments"].get(args[2])
+        if found is None:
+            fail("添付がありません")
+        (Path(option(args, "-o")) / found["name"]).write_text(found["text"], encoding="utf-8")
+    else:
+        fail(f"想定していない multica の呼び出し: {' '.join(args)}", 2)
+
 
 
 def run(work, action, *spec):
     if action == "emit-json":
         file, shape = spec
         body = json.loads(Path(file).read_text(encoding="utf-8"))
-        check(shape, body)
-        print(json.dumps(body, ensure_ascii=False))
+        emit(shape, body)
     elif action == "download":
         file, folder = spec
         shutil.copyfile(file, Path(folder) / "improve-log.tsv")
+    elif action == "world":
+        file, *args = spec
+        path = Path(file)
+        world = json.loads(path.read_text(encoding="utf-8"))
+        answer(world, args)
+        path.write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
     else:
         raise ValueError(f"unknown improve fixture action: {action}")
