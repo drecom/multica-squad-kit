@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""改善のループが使う、類のキー・判断の記録・ハーネスの量・フェーズ 1 の基準値と写しを扱う。"""
+"""改善のループが使う、類のキー・判断の記録・ハーネスの量・基準値と写し・類の選び方・分類の検証・検証の手順のずれを扱う。"""
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
@@ -55,7 +55,20 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 LOG_ATTACHMENT = "improve-log.tsv"
 SWEEP_KINDS = ("出来事", "数えない", "ずれ", "類の判定", "結果")
 PAGE_SIZE = 100
-TASK_STATUSES = ("backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled")
+OPEN_STATUSES = ("backlog", "todo", "in_progress", "in_review", "blocked")
+CLOSED_STATUSES = ("done", "cancelled")
+TASK_STATUSES = OPEN_STATUSES + CLOSED_STATUSES
+
+WINDOW_DAYS = 28
+AUTO_LIMIT = 3
+HIGH_USAGE = Decimal(80)
+STOP_KIND = "実行の停止"
+SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if reason != "外の障害")
+SWEEP_CLASS_SUFFIX = "なかった"
+
+DRIFT_CLASS = "検証の手順を、コードの変更に合わせて直さなかった"
+DRIFT_SOURCES = ("AGENTS.md", "CONTRIBUTING.md")
+DRIFT_COMMAND = re.compile(r"\b(?:bash|python3)[ \t]+(?:-[A-Za-z]+[ \t]+)*([^\s`'\"|;&<>()$*?{}\[\]~,、。]++)(?![*?{\[$~])")
 
 
 def class_key(name):
@@ -480,10 +493,324 @@ def logs(project, store, watcher, sweep_agent, out):
             "skipped": skipped}
 
 
+def parse_time(value):
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+
+
+def load_logs(watcher, sweep):
+    try:
+        watcher_rows = read_log(watcher)
+    except ValueError as error:
+        raise ValueError(f"見張りの記録 {watcher}: {error}") from None
+    try:
+        sweep_rows = read_log(sweep, SWEEP_KINDS) if sweep is not None else []
+    except ValueError as error:
+        raise ValueError(f"掃除の記録 {sweep}: {error}") from None
+    return watcher_rows, sweep_rows
+
+
+def read_times(rows):
+    times = {}
+    for kind, fields in rows:
+        if kind == "読んだ" and (fields[1] not in times or fields[2] < times[fields[1]]):
+            times[fields[1]] = fields[2]
+    return times
+
+
+def event_time(event_kind, task, own, times):
+    return own if event_kind == STOP_KIND or task not in times else times[task]
+
+
+def window_start(at):
+    return (parse_time(at) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def task_order(identifier):
+    prefix, _, number = identifier.rpartition("-")
+    return prefix, int(number) if number.isdigit() else 0, identifier
+
+
+def read_snapshot(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError("タスクの一覧を JSON として読めません") from None
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(tasks, list):
+        raise ValueError("タスクの一覧の tasks が配列ではありません")
+    for index, task in enumerate(tasks, start=1):
+        problem = None
+        if not isinstance(task, dict):
+            problem = "オブジェクトではありません"
+        elif not isinstance(task.get("identifier"), str) or TASK_IDENTIFIER.fullmatch(task["identifier"]) is None:
+            problem = "identifier が識別子の形ではありません"
+        elif task.get("status") not in TASK_STATUSES:
+            problem = "status が決まった値ではありません"
+        elif not isinstance(task.get("class"), str) or CLASS_KEY.fullmatch(task["class"]) is None:
+            problem = "class が類のキーの形ではありません"
+        elif not isinstance(task.get("auto"), bool):
+            problem = "auto が真偽値ではありません"
+        else:
+            closed = task.get("closed_at")
+            if task["status"] in CLOSED_STATUSES and not isinstance(closed, str):
+                problem = "閉じたタスクに closed_at がありません"
+            elif closed is not None:
+                try:
+                    check_time(closed)
+                except (TypeError, ValueError):
+                    problem = "closed_at が時刻の形ではありません"
+        if problem:
+            raise ValueError(f"タスクの一覧の {index} 件目: {problem}")
+    return tasks
+
+
+def usage_percent(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = Decimal(str(value))
+    return number if number.is_finite() and number >= 0 else None
+
+
+def read_usage(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        week = usage_percent(data["claude"]["week"]["used_percent"])
+        session = usage_percent(data["claude"]["session"]["used_percent"])
+        codex = usage_percent(data["codex"]["week"]["used_percent"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None, None, None
+    return week, session, codex
+
+
+def usage_field(value):
+    return "不明" if value is None else format(min(value, Decimal(100)), "f")
+
+
+def hold_back(usage):
+    week, session, codex = read_usage(usage)
+    reasons = []
+    if week is None or session is None:
+        reasons.append("Claude の使用率を読めない")
+    else:
+        if week >= HIGH_USAGE:
+            reasons.append("Claude の週の使用率が 80% 以上")
+        if session >= HIGH_USAGE:
+            reasons.append("Claude の 5 時間の枠が 80% 以上")
+    if codex is None:
+        reasons.append("Codex の使用率を読めない")
+    else:
+        if codex >= HIGH_USAGE:
+            reasons.append("Codex の週の使用率が 80% 以上")
+    claude = None if week is None or session is None else max(week, session)
+    return "、".join(reasons), (usage_field(claude), usage_field(codex))
+
+
+def previous_conclusions(rows):
+    conclusions = {}
+    for kind, fields in rows:
+        if kind == "判定":
+            conclusions[fields[1]] = fields[3]
+        elif kind == "見送り":
+            conclusions[fields[1]] = "見送り"
+    return conclusions
+
+
+def failed_attempts(sweep_rows):
+    latest = {}
+    for kind, fields in sweep_rows:
+        if kind == "結果":
+            latest[(fields[1], fields[2])] = fields[7]
+    attempts = {}
+    for (key, task), verdict in latest.items():
+        if verdict == "外れ":
+            attempts.setdefault(key, []).append(task)
+    return {key: "、".join(sorted(tasks, key=task_order)) for key, tasks in attempts.items()}
+
+
+def partial_tasks(rows, listed):
+    made = {(fields[1], fields[2]) for kind, fields in rows if kind == "作った"}
+    partial = {}
+    for kind, fields in rows:
+        if kind == "作りかけ" and (fields[1], fields[2]) not in made and fields[2] not in listed:
+            partial[fields[2]] = fields[1]
+    return partial
+
+
+def select(watcher, sweep, snapshot, usage, at, pass_number):
+    watcher_rows, sweep_rows = load_logs(watcher, sweep)
+    rows = watcher_rows + sweep_rows
+    times = read_times(rows)
+    tasks = read_snapshot(snapshot)
+    start = window_start(at)
+    closed = {}
+    for task in tasks:
+        if task["status"] in CLOSED_STATUSES:
+            closed[task["class"]] = max(closed.get(task["class"], ""), task["closed_at"])
+    counts, names, seen = {}, {}, set()
+    for kind, fields in rows:
+        if kind != "出来事" or fields in seen:
+            continue
+        seen.add(fields)
+        when = event_time(fields[3], fields[7], fields[8], times)
+        if start <= when <= at and when > closed.get(fields[1], ""):
+            counts[fields[1]] = counts.get(fields[1], 0) + 1
+            names[fields[1]] = fields[2]
+    listed = {task["identifier"] for task in tasks}
+    partial = partial_tasks(watcher_rows, listed)
+    open_by_class = {}
+    for task in tasks:
+        if task["status"] in OPEN_STATUSES:
+            open_by_class.setdefault(task["class"], []).append(task["identifier"])
+    for identifier, key in partial.items():
+        open_by_class.setdefault(key, []).append(identifier)
+    used = len({task["identifier"] for task in tasks if task["status"] in OPEN_STATUSES and task["auto"]}
+               | set(partial))
+    reason, shown = hold_back(usage)
+    previous = previous_conclusions(watcher_rows)
+    tried = failed_attempts(sweep_rows)
+    classes, output = [], []
+    for key in sorted(counts, key=lambda item: (-counts[item], item)):
+        number = counts[key]
+        entry = {"key": key, "name": names[key], "count": number, "tried": tried.get(key, "なし")}
+        if number == 1:
+            conclusion = "作らない:1回だけ"
+        elif key in open_by_class:
+            conclusion = "作らない:開いたタスク " + sorted(open_by_class[key], key=task_order)[0]
+        elif used >= AUTO_LIMIT:
+            conclusion = "作らない:上限"
+        elif reason:
+            conclusion = "見送り"
+            entry["reason"] = reason
+        else:
+            used += 1
+            conclusion = "作る"
+        entry["conclusion"] = conclusion
+        classes.append(entry)
+        if previous.get(key) != conclusion:
+            if conclusion == "見送り":
+                output.append(format_row("見送り", (str(pass_number), key, reason, *shown)))
+            else:
+                output.append(format_row("判定", (str(pass_number), key, str(number), conclusion, entry["tried"])))
+    recurring = sum(item["count"] >= 2 for item in classes)
+    events = sum(counts.values())
+    return {"at": at, "pass": pass_number, "window": {"from": start, "to": at}, "classes": classes, "rows": output,
+            "summary": {"events": events, "classes": len(classes), "recurring": recurring,
+                        "once": len(classes) - recurring, "repeats": events - len(classes)}}
+
+
+def classify(watcher, sweep, at):
+    watcher_rows, sweep_rows = load_logs(watcher, sweep)
+    times = read_times(watcher_rows + sweep_rows)
+    start = window_start(at)
+    pending, seen = [], set()
+    for kind, fields in watcher_rows:
+        if kind == "未分類" and fields[2] not in seen:
+            seen.add(fields[2])
+            if start <= event_time(fields[1], fields[3], fields[4], times) <= at:
+                pending.append(fields)
+    classified = {}
+    problems = []
+    for kind, fields in sweep_rows:
+        if kind not in ("出来事", "数えない"):
+            continue
+        origin = fields[6] if kind == "出来事" else fields[3]
+        if fields[0] != "掃除":
+            problems.append(f"{origin}: 掃除の行の書いたものが 掃除 ではありません")
+        elif kind == "数えない" and fields[1] not in SWEEP_NOT_COUNTED_REASONS:
+            problems.append(f"{origin}: 掃除が選べない理由です: {fields[1]}")
+        classified.setdefault(origin, []).append((kind, fields))
+    known = {fields[1] for kind, fields in watcher_rows if kind == "出来事"}
+    counted = not_counted = 0
+    missing = []
+    for fields in pending:
+        found = classified.get(fields[2], [])
+        if not found:
+            missing.append(fields[2])
+        elif len(found) > 1:
+            problems.append(f"{fields[2]}: 分類の行が 2 つ以上あります")
+        elif found[0][0] == "数えない":
+            not_counted += 1
+        else:
+            event = found[0][1]
+            if (event[3], event[7], event[8]) != (fields[1], fields[3], fields[4]):
+                problems.append(f"{fields[2]}: 種類・タスク・時刻が未分類の行と違います")
+            elif not event[2].endswith(SWEEP_CLASS_SUFFIX) and event[1] not in known:
+                problems.append(f"{fields[2]}: 類の名前は、すでにある類の名前か「何をしなかったか」の形（{SWEEP_CLASS_SUFFIX}で終わる）にしてください")
+            else:
+                counted += 1
+    if missing:
+        problems.insert(0, "分類の行がない未分類があります: " + "、".join(missing))
+    if problems:
+        raise ValueError("\n".join(problems))
+    return {"unclassified": len(pending), "counted": counted, "not_counted": not_counted}
+
+
+def drift_pairs(repository, files):
+    pairs = []
+    for name, content in files:
+        for match in DRIFT_COMMAND.finditer(content):
+            path = match.group(1).rstrip(".:")
+            if (not path or path.startswith(("-", "/")) or ".." in path.split("/")
+                    or not ("/" in path or path.endswith((".sh", ".py")))):
+                continue
+            if (name, path) not in pairs:
+                pairs.append((path, name))
+    return [pair for pair in pairs if not (Path(repository) / pair[0]).exists()]
+
+
+def read_skill(skill):
+    data = cli_json(["skill", "get", skill, "--with-content"])
+    if not isinstance(data, dict) or not isinstance(data.get("content"), str) or not isinstance(data.get("name"), str):
+        raise ValueError("検証のスキルを読めませんでした")
+    files = [file["content"] for file in data.get("files") or [] if isinstance(file.get("content"), str)]
+    return "スキル " + data["name"], "\n".join([data["content"], *files])
+
+
+def drift(repository, skill, sweep_id, previous, sweep, at, out):
+    files = []
+    for name in DRIFT_SOURCES:
+        try:
+            files.append((name, (Path(repository) / name).read_text(encoding="utf-8")))
+        except OSError:
+            raise ValueError(f"{name} を読めません") from None
+    files.append(read_skill(skill))
+    _, sweep_rows = load_logs(os.devnull, sweep)
+    before = {fields[1:] for kind, fields in sweep_rows if kind == "ずれ" and fields[0] == previous}
+    gaps = drift_pairs(repository, files)
+    rows = []
+    added = 0
+    for path, name in gaps:
+        rows.append(("ずれ", (sweep_id, path, name)))
+        if (path, name) not in before:
+            added += 1
+            rows.append(("出来事", ("掃除", class_key(DRIFT_CLASS), DRIFT_CLASS, "検証の手順のずれ", "検証",
+                                  f"{path} が {name} に書かれているが、リポジトリにない", f"{name} の {path}",
+                                  sweep_id, at)))
+    for kind, fields in rows:
+        check_row(kind, fields)
+    if out is not None:
+        append_rows(out, rows)
+    return {"gaps": len(gaps), "added": added, "rows": [format_row(kind, fields) for kind, fields in rows]}
+
+
 def uuid_argument(value):
     if UUID.fullmatch(value) is None:
         raise argparse.ArgumentTypeError("ID は小文字の UUID にしてください")
     return value
+
+
+def time_argument(value):
+    try:
+        check_time(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+    return value
+
+
+def pass_argument(value):
+    if PASS_NUMBER.fullmatch(value) is None:
+        raise argparse.ArgumentTypeError("パスは 1 以上の整数にしてください")
+    return int(value)
 
 
 def main():
@@ -504,6 +831,25 @@ def main():
     collector.add_argument("--watcher", required=True, type=uuid_argument, help="見張りのアカウントの ID")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
+    selector = subparsers.add_parser("select", help="窓の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
+    selector.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    selector.add_argument("--sweep", type=Path, help="掃除の記録の写し")
+    selector.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON）")
+    selector.add_argument("--usage", type=Path, required=True, help="squad-usage-read の出力（JSON）")
+    selector.add_argument("--at", type=time_argument, required=True, help="判定の時刻")
+    selector.add_argument("--pass", dest="pass_number", type=pass_argument, required=True, help="パスの番号")
+    classifier = subparsers.add_parser("classify", help="窓の中の未分類に、分類の行がそろっているかを検証する")
+    classifier.add_argument("--watcher", type=Path, required=True)
+    classifier.add_argument("--sweep", type=Path, help="掃除の記録（分類の行を含む）")
+    classifier.add_argument("--at", type=time_argument, required=True, help="判定の時刻")
+    drifter = subparsers.add_parser("drift", help="手順に書かれたパスのうち、リポジトリにないものを出す")
+    drifter.add_argument("--repository", type=Path, default=Path("."), help="原本のリポジトリ（既定は現在の場所）")
+    drifter.add_argument("--skill", required=True, type=uuid_argument, help="検証のスキルの ID")
+    drifter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
+    drifter.add_argument("--previous", help="前の掃除の実行のタスク（初めてなら省く）")
+    drifter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前のずれを読む）")
+    drifter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
+    drifter.add_argument("--out", type=Path, help="出した行を足す先")
     args = parser.parse_args()
     try:
         if args.command == "key":
@@ -514,6 +860,14 @@ def main():
         elif args.command == "logs":
             print(json.dumps(logs(args.project, args.store, args.watcher, args.sweep_agent, args.out),
                              ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "select":
+            result = select(args.watcher, args.sweep, args.snapshot, args.usage, args.at, args.pass_number)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "classify":
+            print(json.dumps(classify(args.watcher, args.sweep, args.at), ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "drift":
+            result = drift(args.repository, args.skill, args.sweep_id, args.previous, args.sweep, args.at, args.out)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         else:
             print(json.dumps(harness(args.repository, args.commit), ensure_ascii=False, sort_keys=True, indent=2))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

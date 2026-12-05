@@ -139,7 +139,7 @@ a97c308a2137903013f686ad34a0658d1fb6cfb166bcb31902372b2b64718e73  ./scripts/ci-i
 5566e5a00942008ed9149b7da820dee1ad8b487454f44871ffeab82ca9a9d750  ./scripts/doc-compare.py
 98d319ec7d38620af7c68cda660e42129373a8cf2ee0928b113b6fee36836272  ./scripts/feature-trial.json
 63566bd12762f3275fc6432dea58a9beade26eddc54eb21cd4b6296fb70bdfc8  ./scripts/feature-trial.py
-3805764128b5cecd3c72175fc9e6fd824104564706ecd33cb0ccf85d4b367b61  ./scripts/improve.py
+c34ea4cad46e4a87900736cc1cee0074df8575be7dda0127dc38f56173c84202  ./scripts/improve.py
 8aec2e31be726d88fa432295c65bfb18acdf5dfc7bb66673c0a353d1cbece628  ./scripts/manifest.sh
 0c6f19b207a381e0027b0f3a5739baa119c4b9523c7047ecd7d6f6aeeb098088  ./scripts/metrics-plan.json
 c950a32a24ce4cc2e03dc27161ee211e151bfc9508fbf62aa4c81fdfcad5f1a9  ./scripts/metrics.py
@@ -346,8 +346,8 @@ b762049e5531a9ecf56e0f1e5d290fd4e87ab6cee2a31537e00671a938ec1bcc  ./tests/host-t
 5596e8482c1693486a541bba8707b9b9ad46621b712ded46e24e0db1be6e2b1a  ./tests/host-timeout-fixture.sh
 01df5d02844f9703216e4e8575e9b6505a93cd6256011000215d20012d118f3e  ./tests/host-timeout-pre-release-test.sh
 451f71a59df2a9ae0ab7e79a4f2a9b335e86bb13165b416fb815e27be8f36545  ./tests/host-timeout-test.sh
-1018bd195f28d851ad26c17059e08614a21ae9439e8fd96acc60ebb7cec10788  ./tests/improve-cli-fixture.py
-190082e94c7d8dd60a96c479b4c6b7ceaf74d1068b09b1c8337c4269defc0d1d  ./tests/improve-test.sh
+40188413b96957266b299d8b28bc051aa4b24f3c97304c74ad3aa9e8827e105b  ./tests/improve-cli-fixture.py
+a20e366319186b91226cfc6d90bae3d7ccf0d45f80c897c2535c400febfff9ec  ./tests/improve-test.sh
 609853228f722504997054390b48bee2e86013babd226776895389c49160537e  ./tests/install-command-fixture.sh
 e956c505eb450f30f803ca79cbe4e482898b05a7b140fe603cb2a85b56ec121c  ./tests/install-command-manual-test.sh
 6a91df43b809d3a842794b91cd0fb5feafcfda7db5d3d5603193d1bb966a4556  ./tests/install-command-test.sh

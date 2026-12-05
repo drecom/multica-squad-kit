@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs を確認する。
+# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs、類の選び方 select、分類の検証 classify、検証の手順のずれ drift を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -476,6 +476,534 @@ status=0
 python3 "$improve" logs --project x --store x --watcher x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
 [[ $status -eq 2 ]] && grep -qF "UUID" "$test_dir/err" || fail "ID の形: UUID の指定を断っていません（${status}）"
 [[ ! -e $logs_dir/none ]] || fail "ID の形が不正なのに出力先を作りました"
+
+echo "== 基準値から選ぶ（select）"
+sel_dir=$test_dir/select
+mkdir -p "$sel_dir/base"
+python3 - "$sel_dir/base" <<'PY'
+import sys
+from pathlib import Path
+
+base = Path(sys.argv[1])
+sizes = [18] * 46 + [51] + [1] * 14
+tasks = ["R01", "R02", "R03", "R04", "R05"]
+rows = []
+number = 0
+for index, size in enumerate(sizes):
+    name = f"誤りの類 {index:02d} を、確認しなかった"
+    for item in range(size):
+        number += 1
+        task = "R09" if number % 45 == 0 else tasks[number % len(tasks)]
+        rows.append(f"| {task}-{number} | 差し戻し | 実装 → レビュー | 起きたこと {number} | {name} | {task} |")
+assert len(rows) == 893
+(base / "pdca-baseline-result.md").write_text(
+    "# 見本\n\n## 起きたことの一覧\n\n| 番号 | 種類 | 工程 | 起きたこと | 類 | 出どころ |\n| --- | --- | --- | --- | --- | --- |\n"
+    + "\n".join(rows) + "\n\n## 数えない記録\n", encoding="utf-8")
+(base / "pdca-baseline-task-index.tsv").write_text(
+    "番号\tタスク識別子\n" + "".join(f"{task}\tDEMO-{n}\n" for n, task in enumerate(tasks, start=1)), encoding="utf-8")
+(base / "rule-mechanism-map.md").write_text("見本\n", encoding="utf-8")
+PY
+write_checksums "$sel_dir/base" "$sel_dir/sums"
+python3 "$improve" seed --source "$sel_dir/base" --log "$sel_dir/watcher.tsv" --checksums "$sel_dir/sums" >"$sel_dir/seed.json"
+echo '{"tasks": []}' >"$sel_dir/tasks.json"
+cat >"$sel_dir/usage.json" <<'JSON'
+{"read_at": "2026-12-05T00:00:00+00:00",
+ "claude": {"week": {"used_percent": 31, "resets_at": "2026-12-07T00:00:00+00:00"}, "session": {"used_percent": 0, "resets_at": "2026-12-05T05:00:00+00:00"}},
+ "codex": {"week": {"used_percent": 18, "resets_at": "2026-12-07T00:00:00+00:00"}, "allowed": true}}
+JSON
+run_select() {
+	python3 "$improve" select --watcher "$sel_dir/watcher.tsv" --snapshot "$sel_dir/tasks.json" --usage "$sel_dir/usage.json" --pass 1 "$@"
+}
+run_select --at 2026-12-05T00:00:00Z >"$sel_dir/select.json"
+python3 - "$root" "$sel_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2])
+got = json.loads((work / "select.json").read_text(encoding="utf-8"))
+seed = json.loads((work / "seed.json").read_text(encoding="utf-8"))
+rows = improve.read_log(work / "watcher.tsv")
+summary = got["summary"]
+unresolved = [fields for kind, fields in rows if kind == "出来事" and fields[7].startswith("解決できない:")]
+assert len(seed["unresolved"]) == len(unresolved) == 19, (seed["unresolved"], len(unresolved))
+assert summary == {"events": 893, "classes": 61, "recurring": 47, "once": 14, "repeats": 832}, summary
+assert sum(item["count"] >= 2 for item in got["classes"]) == 47
+assert sum(item["count"] == 1 for item in got["classes"]) == 14
+assert sum(item["count"] for item in got["classes"]) == 893
+counts = {}
+for kind, fields in rows:
+    if kind == "出来事":
+        counts[fields[1]] = counts.get(fields[1], 0) + 1
+assert {item["key"]: item["count"] for item in got["classes"]} == counts
+assert [item["count"] for item in got["classes"]] == sorted((item["count"] for item in got["classes"]), reverse=True)
+assert got["classes"][0]["count"] == 51
+conclusions = [item["conclusion"] for item in got["classes"]]
+assert conclusions[:3] == ["作る"] * 3 and set(conclusions[3:47]) == {"作らない:上限"}
+assert set(conclusions[47:]) == {"作らない:1回だけ"}
+assert len(got["rows"]) == 61
+assert sum(line.startswith("判定\t") for line in got["rows"]) == 61
+assert all(improve.parse_log(line + "\n") for line in got["rows"])
+print(f"8-1 build-the-lever: 出来事 {summary['events']}、再発 {summary['repeats']}（基準の 893 と 832 に一致）")
+print(f"8-1 show-me-your-work: 2 回以上の類 {summary['recurring']}、1 回の類 {summary['once']}（基準の 47 と 14 に一致）")
+PY
+run_select --at 2026-12-28T12:24:37Z >"$sel_dir/edge.json"
+run_select --at 2026-12-28T12:24:38Z >"$sel_dir/past.json"
+python3 - "$sel_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+edge = json.loads((work / "edge.json").read_text(encoding="utf-8"))
+past = json.loads((work / "past.json").read_text(encoding="utf-8"))
+assert edge["summary"]["events"] == 893 and past["summary"]["events"] == 0, (edge["summary"], past["summary"])
+assert past["window"] == {"from": "2026-11-30T12:24:38Z", "to": "2026-12-28T12:24:38Z"}, past["window"]
+PY
+status=0
+python3 "$improve" select --watcher "$sel_dir/watcher.tsv" --snapshot "$sel_dir/tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05 >/dev/null 2>&1 || status=$?
+[[ $status -eq 2 ]] || fail "select の時刻の形を断っていません（${status}）"
+echo '{"tasks": [{"identifier": "x"}]}' >"$sel_dir/bad-tasks.json"
+expect_error "タスクの一覧の形" "タスクの一覧の 1 件目" python3 "$improve" select --watcher "$sel_dir/watcher.tsv" --snapshot "$sel_dir/bad-tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05T00:00:00Z
+expect_error "見張りの記録の形" "見張りの記録" python3 "$improve" select --watcher "$fixtures/baseline/pdca-baseline-task-index.tsv" --snapshot "$sel_dir/tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05T00:00:00Z
+
+echo "== 選び方の規則（select）"
+python3 - "$root" "$test_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2]) / "rules"
+work.mkdir()
+AT = "2026-12-05T00:00:00Z"
+OK = {"claude": {"week": {"used_percent": 31, "resets_at": "x"}, "session": {"used_percent": 0, "resets_at": "x"}},
+      "codex": {"week": {"used_percent": 18, "resets_at": "x"}, "allowed": True}}
+number = iter(range(1, 1000))
+
+
+def name(label):
+    return f"{label} を、しなかった"
+
+
+def key(label):
+    return improve.class_key(name(label))
+
+
+def event(label, task, when, kind="差し戻し", writer="見張り", origin=None):
+    return ("出来事", (writer, key(label), name(label), kind, "実装", "起きた", origin or f"comment-{next(number)}", task, when))
+
+
+def read(task, when):
+    return ("読んだ", ("1", task, when))
+
+
+def snapshot(*tasks):
+    return [{"identifier": ident, "status": status, "class": key(label), "auto": auto, "closed_at": closed}
+            for ident, status, label, auto, closed in tasks]
+
+
+def run(rows, tasks=(), usage=OK, sweep=(), at=AT, pass_number=1):
+    case = work / f"case{next(number)}"
+    case.mkdir()
+    improve.write_copy(case / "watcher.tsv", rows)
+    improve.write_copy(case / "sweep.tsv", sweep)
+    (case / "tasks.json").write_text(json.dumps({"tasks": snapshot(*tasks)}), encoding="utf-8")
+    (case / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
+    return improve.select(case / "watcher.tsv", case / "sweep.tsv", case / "tasks.json", case / "usage.json", at, pass_number)
+
+
+def verdicts(result):
+    return {item["name"]: item["conclusion"] for item in result["classes"]}
+
+
+def twice(label, first="2026-11-20T00:00:00Z", second="2026-11-25T00:00:00Z", prefix="T"):
+    a, b = f"{prefix}-{next(number)}", f"{prefix}-{next(number)}"
+    return [read(a, first), read(b, second), event(label, a, "2026-11-01T00:00:00Z"), event(label, b, "2026-11-01T00:00:00Z")]
+
+
+# 回数 1 は作らない。窓の外の出来事は数えない。基準時刻が出来事の時刻になる。
+rows = twice("甲") + [read("S-1", "2026-11-10T00:00:00Z"), event("乙", "S-1", "2026-12-04T00:00:00Z"),
+                      read("S-0", "2026-10-01T00:00:00Z"), event("甲", "S-0", "2026-11-30T00:00:00Z")]
+result = run(rows)
+assert verdicts(result) == {name("甲"): "作る", name("乙"): "作らない:1回だけ"}, result
+assert result["classes"][0]["count"] == 2 and result["classes"][0]["tried"] == "なし"
+assert result["window"] == {"from": "2026-11-07T00:00:00Z", "to": AT}
+
+# 実行の停止は、読んだ基準時刻でなく、行の時刻で数える。
+rows = [read("S-2", "2026-10-01T00:00:00Z"), event("丙", "S-2", "2026-11-30T00:00:00Z", kind="実行の停止"),
+        event("丙", "S-2", "2026-12-01T00:00:00Z", kind="実行の停止"),
+        event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し"), event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し", origin="other")]
+assert verdicts(run(rows)) == {name("丙"): "作る"}, run(rows)
+
+# 解決できない出来事も、自分の時刻（seed の基準時刻）で数える。
+rows = [event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed"),
+        event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed")]
+assert verdicts(run(rows)) == {name("戊"): "作る"}
+assert verdicts(run(rows, at="2026-12-29T00:00:00Z")) == {}
+
+# 同じ行の写しは 1 件に数える。
+duplicate = event("己", "S-3", "2026-12-01T00:00:00Z", origin="same")
+assert verdicts(run([duplicate, duplicate])) == {name("己"): "作らない:1回だけ"}
+
+# 未分類は数えない。
+rows = twice("庚") + [("未分類", ("1", "差し戻し", "comment-u", "S-9", "2026-11-20T00:00:00Z"))]
+assert run(rows)["summary"]["events"] == 2
+
+# 開いたタスクがあれば作らない。閉じたタスクの後の出来事だけを数える。
+rows = twice("辛") + twice("壬")
+result = run(rows, tasks=[("SQUA-300", "in_review", "辛", False, None), ("SQUA-301", "done", "壬", False, "2026-11-22T00:00:00Z")])
+assert verdicts(result) == {name("辛"): "作らない:開いたタスク SQUA-300", name("壬"): "作らない:1回だけ"}, result
+assert [item["count"] for item in result["classes"] if item["name"] == name("壬")] == [1]
+for status in ("backlog", "todo", "in_progress", "in_review", "blocked"):
+    got = run(twice("辛"), tasks=[("SQUA-310", status, "辛", False, None)])
+    assert verdicts(got) == {name("辛"): "作らない:開いたタスク SQUA-310"}, status
+got = run(twice("辛"), tasks=[("SQUA-311", "cancelled", "辛", True, "2026-11-01T00:00:00Z")])
+assert verdicts(got) == {name("辛"): "作る"}, got
+
+# 自動で作った開いたタスクが 3 つあれば、作らない。作りかけも数える。
+labels = ("子", "丑", "寅")
+rows = twice("卯")
+autos = [(f"SQUA-32{n}", "todo", label, True, None) for n, label in enumerate(labels)]
+assert verdicts(run(rows, tasks=autos)) == {name("卯"): "作らない:上限"}
+assert verdicts(run(rows, tasks=autos[:2])) == {name("卯"): "作る"}
+assert verdicts(run(rows, tasks=[autos[0], (autos[1][0], "done", "丑", True, "2026-11-01T00:00:00Z"), autos[2]])) == {name("卯"): "作る"}
+partial = ("作りかけ", ("1", key("辰"), "SQUA-330"))
+assert verdicts(run(rows + [partial], tasks=autos[:2])) == {name("卯"): "作らない:上限"}
+made = ("作った", ("1", key("辰"), "SQUA-330"))
+assert verdicts(run(rows + [partial, made], tasks=autos[:2])) == {name("卯"): "作る"}
+listed = snapshot(("SQUA-330", "done", "辰", True, "2026-11-01T00:00:00Z"))
+assert verdicts(run(rows + [partial], tasks=autos[:2] + [("SQUA-330", "done", "辰", True, "2026-11-01T00:00:00Z")])) == {name("卯"): "作る"}
+assert verdicts(run(twice("巳") + [("作りかけ", ("1", key("巳"), "SQUA-331"))])) == {name("巳"): "作らない:開いたタスク SQUA-331"}
+
+# 1 回のパスで作るのは、上限の残りまで。数の多い類が先になる。
+rows = twice("A") + twice("B") + twice("C") + [read("S-4", "2026-11-20T00:00:00Z"), event("C", "S-4", "2026-11-01T00:00:00Z"), event("C", "S-4", "2026-11-01T00:00:00Z", origin="more")]
+got = run(rows, tasks=[("SQUA-340", "todo", "子", True, None)])
+first, second = sorted(("A", "B"), key=key)
+assert [(item["name"], item["conclusion"]) for item in got["classes"]] == [
+    (name("C"), "作る"), (name(first), "作る"), (name(second), "作らない:上限")], got
+
+# 使用率が高いか読めないと、見送りにする。80% ちょうどでも見送る。
+def usage(week=31, session=0, codex=18):
+    return {"claude": {"week": {"used_percent": week, "resets_at": "x"}, "session": {"used_percent": session, "resets_at": "x"}},
+            "codex": {"week": {"used_percent": codex, "resets_at": "x"}, "allowed": True}}
+
+
+rows = twice("午")
+for label, value, reason in (
+        ("Claude 週", usage(week=80), "Claude の週"), ("Claude 5 時間", usage(session=95), "Claude の 5 時間"),
+        ("Codex 週", usage(codex=80), "Codex の週"),
+        ("読めない", {"claude": {"error": "x"}, "codex": {"error": "y"}}, "読めない")):
+    got = run(rows, usage=value)
+    assert verdicts(got) == {name("午"): "見送り"}, (label, got)
+    assert reason in got["classes"][0]["reason"], (label, got)
+    assert got["rows"][0].startswith("見送り\t1\t") and improve.parse_log(got["rows"][0] + "\n"), got["rows"]
+assert run(rows, usage=usage(week=80))["rows"][0].split("\t")[4:] == ["80", "18"]
+assert run(rows, usage={"claude": {"error": "x"}, "codex": {"error": "y"}})["rows"][0].split("\t")[4:] == ["不明", "不明"]
+assert verdicts(run(rows, usage=usage(week=79.9, session=79.9, codex=79.9))) == {name("午"): "作る"}
+case = work / "no-usage"
+case.mkdir()
+improve.write_copy(case / "w.tsv", rows)
+(case / "t.json").write_text('{"tasks": []}', encoding="utf-8")
+got = improve.select(case / "w.tsv", None, case / "t.json", case / "missing.json", AT, 1)
+assert verdicts(got) == {name("午"): "見送り"}
+# 他の規則が先に当たる類は、使用率が高くても見送らない。
+got = run(twice("未") + [read("S-5", "2026-11-20T00:00:00Z"), event("申", "S-5", "2026-11-01T00:00:00Z")], usage=usage(week=90))
+assert verdicts(got) == {name("未"): "見送り", name("申"): "作らない:1回だけ"}
+
+# 判定と見送りの行は、結論が前の行から変わったときだけ書く。
+rows = twice("酉")
+first = run(rows)
+assert len(first["rows"]) == 1 and first["rows"][0].split("\t")[1:] == ["1", key("酉"), "2", "作る", "なし"], first["rows"]
+assert run(rows + [("判定", ("1", key("酉"), "2", "作る", "なし"))])["rows"] == []
+changed = run(rows + [("判定", ("1", key("酉"), "2", "作る", "なし"))], usage=usage(week=90))
+assert len(changed["rows"]) == 1 and changed["rows"][0].startswith("見送り\t1\t"), changed["rows"]
+assert run(rows + [("見送り", ("1", key("酉"), "使用率が高い", "90", "18"))], usage=usage(week=90))["rows"] == []
+back = run(rows + [("見送り", ("1", key("酉"), "使用率が高い", "90", "18"))], pass_number=2)
+assert len(back["rows"]) == 1 and back["rows"][0].split("\t")[1:3] == ["2", key("酉")] and "作る" in back["rows"][0], back["rows"]
+once = run([read("S-6", "2026-11-20T00:00:00Z"), event("戌", "S-6", "2026-11-01T00:00:00Z")])
+assert once["rows"][0].split("\t")[1:] == ["1", key("戌"), "1", "作らない:1回だけ", "なし"], once["rows"]
+assert run([read("S-6", "2026-11-20T00:00:00Z"), event("戌", "S-6", "2026-11-01T00:00:00Z"), ("判定", ("1", key("戌"), "1", "作らない:1回だけ", "なし"))])["rows"] == []
+
+# 前に試した: 結果が外れだった同じ類のタスク。
+def outcome(label, task, verdict):
+    return ("結果", ("S-1", key(label), task, "0.5", "10", "0.5", "10", verdict, ""))
+
+
+sweep = [outcome("亥", "SQUA-12", "外れ"), outcome("亥", "SQUA-9", "外れ"), outcome("亥", "SQUA-10", "当たり"),
+         outcome("亥", "SQUA-11", "まだ"), outcome("亥", "SQUA-13", "外れ"), outcome("亥", "SQUA-13", "当たり"),
+         outcome("別", "SQUA-14", "外れ")]
+got = run(twice("亥"), sweep=sweep)
+assert got["classes"][0]["tried"] == "SQUA-9、SQUA-12", got
+assert got["rows"][0].endswith("\t作る\tSQUA-9、SQUA-12"), got["rows"]
+
+# 掃除の出来事も数える。
+sweep_event = event("卯", "S-7", "2026-11-20T00:00:00Z", writer="掃除")
+got = run(twice("卯")[:3] + [sweep_event], sweep=[sweep_event])
+assert verdicts(got) == {name("卯"): "作る"} and got["summary"]["events"] == 2, got
+print("select の規則: 確認した")
+PY
+
+echo "== 分類の検証（classify）"
+python3 - "$root" "$test_dir" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2]) / "classify"
+work.mkdir()
+AT = "2026-12-05T00:00:00Z"
+WHEN = "2026-11-20T00:00:00Z"
+name = "検証の結果を、書かなかった"
+key = improve.class_key(name)
+
+
+def unclassified(origin, when=WHEN, task="SQUA-9", kind="差し戻し"):
+    return ("未分類", ("1", kind, origin, task, when))
+
+
+def counted(origin, when=WHEN, task="SQUA-9", kind="差し戻し", label=name, writer="掃除"):
+    return ("出来事", (writer, improve.class_key(label), label, kind, "実装", "起きた", origin, task, when))
+
+
+def dropped(origin, reason="誤りでない", writer="掃除"):
+    return ("数えない", (writer, reason, "根拠", origin))
+
+
+def check(watcher, sweep):
+    case = work / f"case{len(list(work.iterdir()))}"
+    case.mkdir()
+    improve.write_copy(case / "watcher.tsv", watcher)
+    improve.write_copy(case / "sweep.tsv", sweep)
+    return improve.classify(case / "watcher.tsv", case / "sweep.tsv", AT)
+
+
+def refuse(watcher, sweep, expected):
+    try:
+        check(watcher, sweep)
+    except ValueError as error:
+        assert expected in str(error), (expected, str(error))
+    else:
+        raise AssertionError(f"断っていません: {expected}")
+
+
+assert check([], []) == {"unclassified": 0, "counted": 0, "not_counted": 0}
+assert check([unclassified("c-1"), unclassified("c-2")], [counted("c-1"), dropped("c-2", "対処")]) == {
+    "unclassified": 2, "counted": 1, "not_counted": 1}
+assert check([unclassified("c-1"), unclassified("c-1")], [counted("c-1")])["unclassified"] == 1
+for reason in ("対処", "読めない", "誤りでない", "前からある", "その場限り"):
+    assert check([unclassified("c-1")], [dropped("c-1", reason)])["not_counted"] == 1
+refuse([unclassified("c-1"), unclassified("c-2")], [counted("c-1")], "分類の行がない未分類があります: c-2")
+refuse([unclassified("c-1")], [], "分類の行がない未分類があります: c-1")
+refuse([unclassified("c-1")], [counted("c-1"), dropped("c-1")], "c-1: 分類の行が 2 つ以上あります")
+refuse([unclassified("c-1")], [counted("c-1"), counted("c-1", label="別のことを、しなかった")], "c-1: 分類の行が 2 つ以上あります")
+refuse([unclassified("c-1")], [dropped("c-1", "外の障害")], "c-1: 掃除が選べない理由です")
+refuse([unclassified("c-1")], [counted("c-1", writer="見張り")], "c-1: 掃除の行の書いたものが 掃除 ではありません")
+refuse([unclassified("c-1")], [dropped("c-1", writer="seed")], "c-1: 掃除の行の書いたものが 掃除 ではありません")
+refuse([unclassified("c-1")], [counted("c-1", when="2026-11-21T00:00:00Z")], "c-1: 種類・タスク・時刻が未分類の行と違います")
+refuse([unclassified("c-1")], [counted("c-1", task="SQUA-8")], "c-1: 種類・タスク・時刻が未分類の行と違います")
+refuse([unclassified("c-1")], [counted("c-1", kind="人間の訂正")], "c-1: 種類・タスク・時刻が未分類の行と違います")
+refuse([unclassified("c-1")], [counted("c-1", label="検証の結果を書いた")], "何をしなかったか")
+existing = ("出来事", ("seed", improve.class_key("使用上限に達して実行が止まった"), "使用上限に達して実行が止まった",
+                      "実行の停止", "実装", "起きた", "R01-1", "DEMO-1", "2026-11-30T12:24:37Z"))
+assert check([existing, unclassified("c-1")], [counted("c-1", label="使用上限に達して実行が止まった")])["counted"] == 1
+refuse([existing, unclassified("c-1")], [counted("c-1", label="別の止まり方をした")], "すでにある類の名前か")
+for expected in ("c-1: 類の名前は", "c-2: 掃除が選べない理由です"):
+    refuse([unclassified("c-1"), unclassified("c-2")], [counted("c-1", label="検証の結果を書いた"), dropped("c-2", "外の障害")], expected)
+assert check([unclassified("c-1", when="2026-09-01T00:00:00Z"), unclassified("c-2", when="2026-12-06T00:00:00Z")], []) == {
+    "unclassified": 0, "counted": 0, "not_counted": 0}
+refuse([unclassified("c-1")], [dropped("c-9", "外の障害")], "c-9: 掃除が選べない理由です")
+print("classify の規則: 確認した")
+PY
+cls_dir=$test_dir/classify-cli
+mkdir -p "$cls_dir"
+printf '未分類\t1\t差し戻し\tcomment-7\tSQUA-9\t2026-11-20T00:00:00Z\n' >"$cls_dir/watcher.tsv"
+: >"$cls_dir/sweep.tsv"
+expect_error "分類の行がない" "分類の行がない未分類があります: comment-7" python3 "$improve" classify --watcher "$cls_dir/watcher.tsv" --sweep "$cls_dir/sweep.tsv" --at 2026-12-05T00:00:00Z
+printf '数えない\t掃除\t対処\t根拠\tcomment-7\n' >"$cls_dir/sweep.tsv"
+python3 "$improve" classify --watcher "$cls_dir/watcher.tsv" --sweep "$cls_dir/sweep.tsv" --at 2026-12-05T00:00:00Z >"$cls_dir/out.json"
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"unclassified": 1, "counted": 0, "not_counted": 1}' "$cls_dir/out.json" || fail "classify の出力が違います"
+printf '判定\t1\tc9d81a2180e\t2\t作る\tなし\n' >"$cls_dir/not-sweep.tsv"
+expect_error "掃除の記録に置けない行" "この記録に置けない行の種類です: 判定" python3 "$improve" classify --watcher "$cls_dir/watcher.tsv" --sweep "$cls_dir/not-sweep.tsv" --at 2026-12-05T00:00:00Z
+
+echo "== 未分類は分類されてから数える（2-2）"
+python3 - "$root" "$test_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2]) / "unclassified"
+work.mkdir()
+AT = "2026-12-05T00:00:00Z"
+name = "検証の結果を、書かなかった"
+key = improve.class_key(name)
+watcher = [("読んだ", ("1", "SQUA-1", "2026-11-20T00:00:00Z")),
+           ("出来事", ("見張り", key, name, "差し戻し", "実装", "起きた", "comment-1", "SQUA-1", "2026-11-01T00:00:00Z")),
+           ("未分類", ("1", "差し戻し", "comment-2", "SQUA-1", "2026-11-20T00:00:00Z"))]
+sweep = [("出来事", ("掃除", key, name, "差し戻し", "実装", "起きた", "comment-2", "SQUA-1", "2026-11-20T00:00:00Z"))]
+improve.write_copy(work / "watcher.tsv", watcher)
+improve.write_copy(work / "empty.tsv", [])
+improve.write_copy(work / "sweep.tsv", sweep)
+(work / "tasks.json").write_text('{"tasks": []}', encoding="utf-8")
+(work / "usage.json").write_text(json.dumps({
+    "claude": {"week": {"used_percent": 1, "resets_at": "x"}, "session": {"used_percent": 1, "resets_at": "x"}},
+    "codex": {"week": {"used_percent": 1, "resets_at": "x"}, "allowed": True}}), encoding="utf-8")
+before = improve.select(work / "watcher.tsv", work / "empty.tsv", work / "tasks.json", work / "usage.json", AT, 1)
+assert before["summary"]["events"] == 1 and before["classes"][0]["conclusion"] == "作らない:1回だけ", before
+assert improve.classify(work / "watcher.tsv", work / "sweep.tsv", AT)["counted"] == 1
+after = improve.select(work / "watcher.tsv", work / "sweep.tsv", work / "tasks.json", work / "usage.json", AT, 1)
+assert after["summary"]["events"] == 2 and after["classes"][0]["count"] == 2 and after["classes"][0]["conclusion"] == "作る", after
+print("8-1 reflect: 分類のない未分類は classify が断り、分類のあとだけ select が数える")
+PY
+
+echo "== 検証の手順のずれ（drift）"
+drift_dir=$test_dir/drift
+repo=$drift_dir/repo
+mkdir -p "$repo/scripts" "$repo/tests" "$drift_dir/bin" "$drift_dir/issues"
+: >"$repo/scripts/exists.sh"
+: >"$repo/tests/run.sh"
+cat >"$repo/AGENTS.md" <<'MD'
+完了の条件:
+
+```bash
+bash scripts/exists.sh
+bash scripts/gone.sh
+bash -n scripts/gone-too.sh
+python3 -I tests/gone_test.py.
+```
+
+`bash tests/run.sh` と bash 3.2 と bash $HOME/x.sh と bash tests/*-test.sh と bash /usr/bin/x.sh と bash ../x.sh と bash scripts/exists.sh を使う。
+MD
+cat >"$repo/CONTRIBUTING.md" <<'MD'
+`bash scripts/gone.sh` を流す。
+MD
+cat >"$drift_dir/issues/skill.json" <<'JSON'
+{"id": "__ID__", "name": "verify",
+ "content": "`bash scripts/skill-gone.sh` と `bash tests/run.sh`",
+ "files": [{"path": "a.md", "content": "python3 tests/skill-file-gone.py"}]}
+JSON
+cat >"$drift_dir/bin/multica" <<'MOCK'
+#!/bin/bash
+set -euo pipefail
+dir=$IMPROVE_TEST_DIR
+stub_args=("$@")
+stub() { python3 "$IMPROVE_TEST_ROOT/tests/cli-stub.py" improve "$dir" multica calls.jsonl "$@" -- "${stub_args[@]}"; }
+case "$1 $2" in
+	"skill get")
+		[[ $# -eq 6 && $4 == --with-content && $5 == --output && $6 == json ]]
+		stub emit-json "$dir/issues/skill.json" skill-get ;;
+	*) echo "想定していない multica の呼び出し: $*" >&2; exit 2 ;;
+esac
+MOCK
+chmod +x "$drift_dir/bin/multica"
+skill_id=$(printf '%s-%s-%s-%s-%s' 00000000 0000 4000 8000 000000000501)
+sed -i.bak "s/__ID__/$skill_id/" "$drift_dir/issues/skill.json"
+rm "$drift_dir/issues/skill.json.bak"
+run_drift() {
+	local sweep_id=$1 at=$2
+	shift 2
+	env IMPROVE_TEST_DIR="$drift_dir" IMPROVE_TEST_ROOT="$root" PATH="$drift_dir/bin:$PATH" \
+		python3 "$improve" drift --repository "$repo" --skill "$skill_id" --sweep-id "$sweep_id" --at "$at" "$@"
+}
+run_drift S-1 2026-12-01T00:00:00Z --out "$drift_dir/sweep.tsv" >"$drift_dir/drift1.json"
+python3 - "$root" "$drift_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2])
+got = json.loads((work / "drift1.json").read_text(encoding="utf-8"))
+rows = improve.read_log(work / "sweep.tsv", improve.SWEEP_KINDS)
+gaps = [fields for kind, fields in rows if kind == "ずれ"]
+assert gaps == [("S-1", "scripts/gone.sh", "AGENTS.md"), ("S-1", "scripts/gone-too.sh", "AGENTS.md"),
+                ("S-1", "tests/gone_test.py", "AGENTS.md"), ("S-1", "scripts/gone.sh", "CONTRIBUTING.md"),
+                ("S-1", "scripts/skill-gone.sh", "スキル verify"), ("S-1", "tests/skill-file-gone.py", "スキル verify")], gaps
+events = [fields for kind, fields in rows if kind == "出来事"]
+assert len(events) == 6 and got["gaps"] == 6 and got["added"] == 6, got
+assert all(fields[0] == "掃除" and fields[1] == "cd73e361375" and fields[2] == "検証の手順を、コードの変更に合わせて直さなかった"
+           and fields[7] == "S-1" and fields[8] == "2026-12-01T00:00:00Z" for fields in events)
+assert events[0][5] == "scripts/gone.sh が AGENTS.md に書かれているが、リポジトリにない", events[0]
+assert len({fields[6] for fields in events}) == 6
+assert len(got["rows"]) == 12
+PY
+[[ ! -e $repo/scripts/gone.sh ]] || fail "drift が手順のコマンドを実行しました"
+python3 - "$repo" <<'PY'
+import sys
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+repo.joinpath("CONTRIBUTING.md").write_text("`bash scripts/gone.sh` を流す。`bash scripts/new-gone.sh` も流す。\n", encoding="utf-8")
+PY
+run_drift S-2 2026-12-02T00:00:00Z --previous S-1 --sweep "$drift_dir/sweep.tsv" --out "$drift_dir/sweep.tsv" >"$drift_dir/drift2.json"
+python3 - "$drift_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+got = json.loads((Path(sys.argv[1]) / "drift2.json").read_text(encoding="utf-8"))
+assert got["gaps"] == 7 and got["added"] == 1, got
+added = [row.split("\t") for row in got["rows"] if row.startswith("出来事\t")]
+assert len(added) == 1 and added[0][6] == "scripts/new-gone.sh が CONTRIBUTING.md に書かれているが、リポジトリにない", got["rows"]
+PY
+: >"$repo/scripts/gone.sh"
+: >"$repo/scripts/gone-too.sh"
+: >"$repo/scripts/new-gone.sh"
+run_drift S-3 2026-12-03T00:00:00Z --previous S-2 --sweep "$drift_dir/sweep.tsv" --out "$drift_dir/sweep.tsv" >"$drift_dir/drift3.json"
+rm "$repo/scripts/gone.sh"
+run_drift S-4 2026-12-04T00:00:00Z --previous S-3 --sweep "$drift_dir/sweep.tsv" --out "$drift_dir/sweep.tsv" >"$drift_dir/drift4.json"
+python3 - "$root" "$drift_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import improve
+
+work = Path(sys.argv[2])
+third = json.loads((work / "drift3.json").read_text(encoding="utf-8"))
+fourth = json.loads((work / "drift4.json").read_text(encoding="utf-8"))
+assert third["gaps"] == 3 and third["added"] == 0, third
+assert all(row.startswith("ずれ\t") for row in third["rows"]), third
+assert fourth["gaps"] == 5 and fourth["added"] == 2, fourth
+rows = improve.read_log(work / "sweep.tsv", improve.SWEEP_KINDS)
+events = [fields for kind, fields in rows if kind == "出来事"]
+assert len(events) == 6 + 1 + 0 + 2, len(events)
+broke = [fields[5] for fields in events if fields[7] == "S-4"]
+assert broke == ["scripts/gone.sh が AGENTS.md に書かれているが、リポジトリにない",
+                 "scripts/gone.sh が CONTRIBUTING.md に書かれているが、リポジトリにない"], broke
+PY
+echo "3-5: 残っているずれは数えず、直して壊れ直したずれは 1 件足す"
+: >"$drift_dir/empty.tsv"
+run_drift S-5 2026-12-05T00:00:00Z --previous S-4 --sweep "$drift_dir/empty.tsv" >"$drift_dir/drift5.json"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["added"] == d["gaps"] == 5, d' "$drift_dir/drift5.json" || fail "前の掃除のずれがないときは、すべてを足します"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["added"] == d["gaps"], d' "$drift_dir/drift5.json"
+run_drift S-6 2026-12-05T00:00:00Z >"$drift_dir/drift6.json"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["added"] == d["gaps"] == 5, d' "$drift_dir/drift6.json" || fail "--previous がないときは、すべてを足します"
+expect_error "手順の文書がない" "AGENTS.md を読めません" env IMPROVE_TEST_DIR="$drift_dir" IMPROVE_TEST_ROOT="$root" PATH="$drift_dir/bin:$PATH" python3 "$improve" drift --repository "$drift_dir" --skill "$skill_id" --sweep-id S-1 --at 2026-12-05T00:00:00Z
+status=0
+python3 "$improve" drift --repository "$repo" --skill x --sweep-id S-1 --at 2026-12-05T00:00:00Z >/dev/null 2>&1 || status=$?
+[[ $status -eq 2 ]] || fail "スキルの ID の形を断っていません（${status}）"
+python3 - "$drift_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+calls = [json.loads(line) for line in (Path(sys.argv[1]) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+assert calls and all(call[:2] == ["skill", "get"] for call in calls), calls
+PY
 
 echo "== cli-stub の種類"
 python3 - "$root" <<'PY'

@@ -9,6 +9,8 @@ LIST_KEYS = {"issues": list, "has_more": bool}
 ISSUE_KEYS = {"id": str, "project_id": str, "metadata": dict, "created_at": str}
 COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "created_at": str, "attachments": list}
 ATTACHMENT_KEYS = {"id": str, "filename": str}
+SKILL_KEYS = {"id": str, "name": str, "content": str, "files": list}
+SKILL_FILE_KEYS = {"path": str, "content": str}
 
 
 def require(value, keys, label):
@@ -33,6 +35,10 @@ def check(shape, body):
             require(comment, COMMENT_KEYS, shape)
             for attachment in comment.get("attachments", []):
                 require(attachment, ATTACHMENT_KEYS, shape)
+    elif shape == "skill-get":
+        require(body, SKILL_KEYS, shape)
+        for file in body["files"]:
+            require(file, SKILL_FILE_KEYS, shape)
     else:
         raise ValueError(f"unknown improve fixture shape: {shape}")
 
