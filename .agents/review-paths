@@ -1,6 +1,6 @@
 # このリポジトリの観点の対応。原本の既定の対応に当たらない場所を足し、スクリプトの観点を足す。
-# 書き方と、上書き・追加の決まりは docs/review-next-step.md の「観点の選び方」にある。
-# 行を選んだ理由は docs/own-review-paths.md にある。
+# 書き方と、上書き・追加の決まりは skeleton/.agents/review-paths の冒頭のコメントにある。
+# 行を選んだ理由は .agents/rules/code.md の「このリポジトリのレビューの観点」にある。
 
 # 生成物・バージョンの番号・設定とデータ。中身の誤りはコードのレビューで見る
 MANIFEST code-reviewer

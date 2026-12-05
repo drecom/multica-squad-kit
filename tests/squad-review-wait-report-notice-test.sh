@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 字下げの根拠がある診断の依頼など、手で書いた読めない依頼に役が返したとき、report が結果を回に付けずに保存し、
-# 候補ごとの知らせを書いてリーダーを起こすことを確認する。場面は docs/review-next-step.md の「読めない候補の知らせ」と「入力と信頼の表」。
+# 候補ごとの知らせを書いてリーダーを起こすことを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
 

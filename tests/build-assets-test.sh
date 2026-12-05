@@ -261,7 +261,6 @@ for entry in "${evil_cases[@]}"; do
 		exit 1
 	}
 	grep -qF 'CONTRIBUTING.md' "$case_dir/err"
-	grep -qF 'docs/install.md' "$case_dir/err"
 	[[ ! -e $case_dir/escape.txt ]]
 	no_leftover
 done

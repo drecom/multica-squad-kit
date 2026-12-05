@@ -2,7 +2,7 @@
 # multica-squad-kit-managed
 """実行の ID を読む部品。フックと見張りが、役の実行かを同じ読み方で決めるために使う。
 
-読み方は docs/task-env-file.md の「実行の ID の読み方」に従う。環境変数 MULTICA_TASK_ENV_FILE があればそのファイルだけを読み、
+環境変数 MULTICA_TASK_ENV_FILE があればそのファイルだけを読み、
 なければ環境変数 MULTICA_TASK_ID を読む。結果は次の 4 つの状態のどれかになる。
 
   human        人の実行。MULTICA_TASK_ENV_FILE も MULTICA_TASK_ID もない。ID はなし

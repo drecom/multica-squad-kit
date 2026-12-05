@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-check-test.sh で実行する。
-# squad-review-next check が、設計（docs/review-next-step.md）の「手で書く依頼の確認」の表どおりに、投稿の前の本文を読むかを確認する。
+# squad-review-next check が、手で書く依頼の確認の表どおりに、投稿の前の本文を読むかを確認する。
 # 回の行に誤りがある本文、読む範囲の行が合わない本文、引数とファイルと名簿の誤り、check を通った本文を回として読む status と report を見る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -49,7 +49,7 @@ echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
 
 # 読む範囲の行。QA を待たない依頼は、種類に合う定数の行が 1 つだけあれば終了 0。ないか、文が違うか、2 つあれば終了 1 で、置く行を添える。
 # 定数は squad-cli-lib にだけある。設計の見直しと要件の見直しの文は、request・decide・diagnose の test が見ないので、ここで文を固定する。
-range_design='読む範囲: タスクの本文と、設計の役が返したコメントと、設計の文書と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+range_design='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 range_requirements='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
 [[ $SQUAD_READ_RANGE_DESIGN == "$range_design" && $SQUAD_READ_RANGE_REQUIREMENTS == "$range_requirements" ]] || fail '設計の見直しか要件の見直しの定数が変わっている'
 for value in "$SQUAD_READ_RANGE_REVIEW" "$SQUAD_READ_RANGE_FINAL" "$SQUAD_READ_RANGE_DESIGN" "$SQUAD_READ_RANGE_REQUIREMENTS"; do

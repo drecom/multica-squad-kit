@@ -103,7 +103,7 @@ installation_squad_creator_of() {
 }
 
 # 担当のエージェントの ID が、同じプロジェクトに導入された別のメンバーの役なら、その名前を installation_other_name に入れて真を返す。
-# 見分け方は docs/installation-held-autopilots.md の「別のメンバーの役の見分け方」。名前の形は役とキーを読むためだけに使い、
+# 見分け方は、役とキーの名前の形だけを読む。名前の形は役とキーを読むためだけに使い、
 # 信頼はエージェントの持ち主（自分か member_ids の人）と、スクワッドを作った人の一致に置く。
 # 同じ担当の確認は、1 回の導入の確認の中で 1 回だけにする。
 installation_other_member_agent() {

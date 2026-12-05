@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CLI と時計を差し替え、squad-pr-watch ci-wait の --expect-checks と metadata の ci_wait_expect を確認する。
 # base を取り込んだ直後の head は、チェックが 0 件のとき「チェックの登録を待つ」で待ち、ほかの head は今のとおり進む。
-# 設計は docs/merge-update-branch.md の「取り込んだ直後の CI」。
+# 設計は、取り込んだ直後の CI を、取り込んだ head の登録を待ってから読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

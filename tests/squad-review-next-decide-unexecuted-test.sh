@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZIP のルートから bash tests/squad-review-next-decide-unexecuted-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
 # squad-review-next decide が、検証スキルが未記入で未実行の結果（未実行: 検証スキルが未記入）を、マークによらずリーダーに戻すことを確認する。
-# 場面は docs/review-next-step.md の「検証が未実行の結果」と、テストの表の「decide の未実行の結果」。
+# 場面は、検証が未実行の結果。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 

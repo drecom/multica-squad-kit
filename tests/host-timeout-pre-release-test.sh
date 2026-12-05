@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/host-timeout-fixture.sh"
 
-# 時間切れの扱い。docs/agent-settings.md の「時間切れの扱い」の表と同じ行を、実際のプロセスで、次の表から流す。
+# 時間切れの扱い。lib/codex-check.py の手順と同じ行を、実際のプロセスで、次の表から流す。
 # 列: 名前|子孫の終了処理の印。上限 1 秒、猶予 3 秒で流し、どの行も猶予をすべて待ってから KILL を送る。
 # term-<親>-<子孫>: 親は TERM で終わる（exit）か無視する（ignore）。子孫は、なし（none）、終了処理をする（finish）、無視する（ignore）。
 # term-exit-none は、親だけがゾンビのグループになる。zombie-desc は、子孫がゾンビのまま親が動き続け、KILL のあとに親だけがゾンビになる。

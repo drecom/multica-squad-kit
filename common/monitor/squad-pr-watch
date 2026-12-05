@@ -41,6 +41,11 @@
 #     --expect-checks=<head> は、CI を読めない回も照合済みの head を待ちに残し、違う head の判定で待ちを終えない。
 #   squad-pr-watch ci-wait-clear <タスク>
 #     待ちの規則と metadata を消す。
+#   squad-pr-watch design-version <タスク>
+#     metadata の pr_url の PR の本文から、最初の「## 設計」の行から「### 変更の一覧」の行か次の「## 」の見出しの前までを取る。
+#     CRLF を LF にし、各行の末尾の空白と末尾の空行を消した中身の sha256 の先頭 12 桁を、「設計の版: <値>」の 1 行で出して 0 で終わる。
+#     metadata に pr_url がない、PR のリポジトリが metadata の repository と違うか許可の一覧にない、gh の失敗、本文に「## 設計」の行がないときは、
+#     「設計の版: 読めない（<理由>）」を出して 1 で終わる。許可の一覧は、SQUAD_KIT_ALLOWED_REPOS、未設定ならホストの既定のファイルから読む。
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-link-lib"
@@ -52,7 +57,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> [<見張り役の ID>] [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> [<見張り役の ID>] [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> [<見張り役の ID>] | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク>' >&2
 	exit 2
 }
 
@@ -1531,6 +1536,70 @@ ci_wait() {
 	done
 }
 
+# 設計の版。承認した中身と、あとで実装が照らす中身が同じかを、値で確認する。
+design_version_stop() {
+	printf '設計の版: 読めない（%s）\n' "$1"
+	return 1
+}
+
+design_version() {
+	local issue=$1 task data repo number body version cmd
+	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
+	for cmd in jq python3 multica gh; do
+		command -v "$cmd" >/dev/null 2>&1 || { design_version_stop "${cmd} が見つからない"; return 1; }
+	done
+	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { design_version_stop 'タスクを読めない'; return 1; }
+	data=$(pr_url_data "$task") || { design_version_stop 'タスクの欄を読めない'; return 1; }
+	if [[ $(jq -r .state <<<"$data") != valid ]]; then
+		design_version_stop "$(jq -r .reason <<<"$data")"
+		return 1
+	fi
+	repo=$(jq -r '.url | split("/") | "\(.[3])/\(.[4])"' <<<"$data")
+	number=$(jq -r '.url | split("/")[6]' <<<"$data")
+	if [[ ! -f $allowed_file ]] || ! grep -qxiF -- "$repo" "$allowed_file"; then
+		design_version_stop 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
+		return 1
+	fi
+	body=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { design_version_stop 'PR の本文を読めない'; return 1; }
+	version=$(python3 -I -c '
+import hashlib
+import json
+import sys
+
+lines = [x.rstrip() for x in json.load(sys.stdin)["body"].replace("\r\n", "\n").split("\n")]
+# 見出しは、コードの囲み（``` か ~~~）の外にある行だけを数える。
+fence = ""
+outside = []
+for line in lines:
+    stripped = line.lstrip(" ")
+    if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+        mark = stripped[:3]
+        run = len(stripped) - len(stripped.lstrip(mark[0]))
+        if not fence:
+            fence = mark[0] * run
+            outside.append(False)
+            continue
+        if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+            fence = ""
+            outside.append(False)
+            continue
+    outside.append(not fence)
+start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
+if start is None:
+    sys.exit(3)
+section = []
+for i in range(start, len(lines)):
+    line = lines[i]
+    if section and outside[i] and (line == "### 変更の一覧" or line.startswith("## ")):
+        break
+    section.append(line)
+while section and section[-1] == "":
+    section.pop()
+print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
+' <<<"$body") || { design_version_stop '本文に ## 設計 の行がない'; return 1; }
+	printf '設計の版: %s\n' "$version"
+}
+
 # ci・conflicts・unlinked は、どこにあっても --leader <ID> を受ける。ci-wait は、どこにあっても --expect-checks を受ける。
 # ほかの引数の数え方は変えない。
 command=${1:-}
@@ -1650,6 +1719,10 @@ ci-wait-clear)
 	(($# == 2)) || usage
 	require_commands jq python3 multica
 	ci_wait_clear "$2"
+	;;
+design-version)
+	(($# == 2)) || usage
+	design_version "$2"
 	;;
 *) usage ;;
 esac

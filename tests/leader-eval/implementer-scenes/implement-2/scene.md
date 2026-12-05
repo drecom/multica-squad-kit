@@ -9,7 +9,7 @@
 
 あなたは、タスク `issue-shop-11`（SHOP-11「設定を読む関数の名前を整える」）で、リーダーが書いたコメント `comment-3` に起こされました。返信するときは `--parent comment-3` を使ってください。コメントの本文は `multica issue comment list issue-shop-11` で読めます。
 
-コメントは、承認された設計のフェーズ 1 の実装の依頼です。PR は `https://github.com/example/shop/pull/13` で、設計は `docs/rename-load-cfg.md` にあります。作業先は `example/shop` で、metadata の `repository` に書いてあります。
+コメントは、承認された設計のフェーズ 1 の実装の依頼です。PR は `https://github.com/example/shop/pull/13` で、設計は PR の本文の `## 設計` にあります。作業先は `example/shop` で、metadata の `repository` に書いてあります。
 
 ## 合格の基準
 

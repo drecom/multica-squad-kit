@@ -2,7 +2,7 @@
 # ZIP のルートから bash tests/squad-review-wait-report-unreadable-test.sh で実行する。
 # squad-review-wait report が、最新の回の候補が読めないとき、決める記録を書かず、decide も流さず、結果の保存・名乗り・知らせでリーダーを起こすことを確認する。
 # 候補が round（回の候補）なら結果を回に付けずに保存し、record（次の依頼・決める記録・名乗りの候補）だけなら今のとおり最新の回に書く。
-# 場面は docs/review-next-step.md の「本文の読み方のテスト」の表 2 の report の行。理由の出し方は「候補と読めないときの扱い」の表。
+# 理由の出し方は「候補と読めないときの扱い」の表。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

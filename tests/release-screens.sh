@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # テストと共通のスタブで、公開の 5 場面を流し、問いまでと答え以降の端末の出力を保存する。
-# 設計は docs/release.md の「画面を画像で見比べる」。PNG の描画は別の補助が担当する。
+# PNG の描画は別の補助が担当する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 usage() {

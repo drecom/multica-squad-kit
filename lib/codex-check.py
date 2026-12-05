@@ -11,7 +11,7 @@
   timeout       上限を過ぎ、グループが停止済みになった
   unconfirmed   上限を過ぎ、グループの停止を確認できなかった（詳細にグループの番号）
 
-時間切れの手順と分類は、docs/agent-settings.md の「時間切れの扱い」が決める。
+時間切れの手順と分類は、このファイルが決める。
 送る処理・状態の読み取り・回収・時計は Operations に集め、tests/codex-check-test.sh が差し替える。
 """
 import errno

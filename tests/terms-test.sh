@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 置き換えた語がリポジトリに戻っていないことと、その検査が語ごとに働くことを確認する。設計は docs/terms.md の「テスト」。
+# 置き換えた語がリポジトリに戻っていないことと、その検査が語ごとに働くことを確認する。
 # 置き換える前の語は、このファイルに含めない。仮の記号（@HAN@ など）で書き、検査の入力を作るときに文字へ直す。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,9 +47,11 @@ deny() {
 allow '文の区切りの段落、普段の使い方、一段下げる、深さを 1 段まで入れる。\n'
 allow 'GitHub の issue と sub-issue と `issue` と https://github.com/example/example/issues/1 は残す。\n'
 allow 'After PRs merge, move the issue to Done と、`multica issue get` と、multica issue get の実行。\n'
-echo 'PASS terms: 残す語（文の区切り・ふだん・一つ下・入れ子の深さ・GitHub の issue・sub-issue・コード・URL・外から受け取る値）は止めない'
+allow '設計の@HAN@を出す。\n'
+echo 'PASS terms: 残す語（文の区切り・ふだん・一つ下・入れ子の深さ・GitHub の issue・sub-issue・コード・URL・外から受け取る値・設計の識別の値）は止めない'
 
 deny '配る@HAN@を決める。\n' 1 '「@HAN@」は「バージョン」にする'
+deny '設計の@HAN@と配る@HAN@を決める。\n' 1 '「@HAN@」は「バージョン」にする'
 deny '1 行目。\n@DAN@を積む。\n' 2 '「@DAN@」は、設計の単位ならフェーズ、sub-issue の順ならステージ、処理の流れの 1 つなら手順にする'
 deny '設計の@DAN@@KAI@へ進む。\n' 1 '「@DAN@@KAI@」は「ステージ」か「フェーズ」にする'
 deny '@KA@@DAI@を作る。\n' 1 '「@KA@@DAI@」は「タスク」にする'

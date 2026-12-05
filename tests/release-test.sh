@@ -31,7 +31,7 @@ before_in_log 'releases/assets/' '^attestation verify .* --bundle '
 before_in_log '^attestation verify .* --bundle ' '^release edit'
 # 公開の前に、配布物を 1 回ずつ取得する。
 [[ $(log_count 'api -H Accept: application/octet-stream repos/example/kit/releases/assets/') == 4 ]]
-# 証明は、タグの install.sh の --verify（束なし、2 つ）と、束での検証（3 つ）の 5 回。指定は docs/install.md の 4 つ。
+# 証明は、タグの install.sh の --verify（束なし、2 つ）と、束での検証（3 つ）の 5 回。指定は install.sh の 4 つ。
 [[ $(log_count '^attestation verify ') == 5 ]]
 [[ $(log_count '^attestation verify .* --bundle ') == 3 ]]
 for file in install.sh SHA256SUMS multica-squad-kit-v1.6.0.tar.gz; do

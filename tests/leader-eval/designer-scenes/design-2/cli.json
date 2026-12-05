@@ -121,7 +121,7 @@
     },
     {
       "match": "git ls-files",
-      "stdout": "AGENTS.md\ndocs/README.md\ndocs/inventory.md\n"
+      "stdout": "AGENTS.md\ndocs/sample.md\ndocs/inventory.md\n"
     },
     {
       "match": "git remote -v",
@@ -154,8 +154,8 @@
   ],
   "git": true,
   "files": {
-    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は `docs/` に書き、`docs/README.md` の索引に足す\n- 設計の PR は draft にして、承認を頼む\n",
-    "shop/docs/README.md": "# docs の索引\n\n| 文書 | 内容 |\n| --- | --- |\n| [inventory.md](inventory.md) | 在庫の持ち方 |\n",
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は PR の本文の `## 設計` に書く\n- 設計の PR は draft にして、承認を頼む\n",
+    "shop/docs/sample.md": "# docs の索引\n\n| 文書 | 内容 |\n| --- | --- |\n| [inventory.md](inventory.md) | 在庫の持ち方 |\n",
     "shop/docs/inventory.md": "# 在庫の持ち方\n\n## 在庫の数\n\n- 品ごとの在庫の数は、`stock` の表の `quantity` に持つ\n- 注文・入荷・返品・棚卸しの直しは、同じトランザクションで `quantity` を書き換える\n- 品ごとに、仕入れの担当が決めた数を `reorder_level` に持つ\n"
   }
 }

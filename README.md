@@ -194,7 +194,7 @@ bash vm/lima.sh create
 powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 create
 ```
 
-中への入り方、止め方・消し方は [閉じ込めて動かす](manual.md#閉じ込めて動かす) に、設計は [docs/vm.md](docs/vm.md) にある。
+中への入り方、止め方・消し方は [閉じ込めて動かす](manual.md#閉じ込めて動かす) に、境界の決まりは [.agents/rules/code.md](.agents/rules/code.md) の「VM の境界」にある。
 
 ## 次に読むもの
 
@@ -205,6 +205,6 @@ powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 create
 | 導入・更新する人 | [導入と更新](manual.md)。準備から、質問の答え方、起票されるタスク、止まったときまで |
 | 導入したプロジェクトの担当 | [プロジェクトごとの指示の書き方](skeleton/README.md)。起票されたタスクで記入するひな形 |
 | プロジェクトの拡張を作る人 | [拡張の形式](EXTENSIONS.md) |
-| この原本を変える人 | [変更の進め方](CONTRIBUTING.md)。設計の理由は [docs/](docs/) |
+| この原本を変える人 | [変更の進め方](CONTRIBUTING.md)。設計の理由は、その変更の PR の本文 |
 | この原本の文書を書く人 | [文書の書き方](STYLE.md) |
 | 変更点を知りたい人 | [CHANGELOG.md](CHANGELOG.md) |

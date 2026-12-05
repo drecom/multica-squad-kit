@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # タグかコミットの中身から、配布物（tar.gz）と install.sh と SHA256SUMS を出力先に作る。
-# 設計は docs/release.md の「配布物を作る」と docs/install.md の「展開の前の検証」。bash 3.2 で動かす。
+# bash 3.2 で動かす。
 set -euo pipefail
 # 出力先は、呼んだ場所からの相対で渡されても、リポジトリのルートへ移ったあとで同じ場所を指すようにする。
 caller_dir=$PWD
@@ -128,7 +128,7 @@ fi
 
 # 3: 対象の中身から配布物を作り、4: 作業ツリーの入口に一覧の検証を委譲する。
 git archive --format=tar.gz --prefix="$prefix" -o "$work/$asset" "$target" || stop '配布物を作れませんでした。'
-bash install.sh --check-listing "$version" "$work/$asset" || stop 'CONTRIBUTING.md の「ファイルとディレクトリの名前」と docs/install.md の「展開の前の検証」を確認してください。'
+bash install.sh --check-listing "$version" "$work/$asset" || stop 'CONTRIBUTING.md の「ファイルとディレクトリの名前」を確認してください。'
 
 # 5: 新しい一時の置き場に展開し、MANIFEST の一覧と中のファイルを照合し、MANIFEST の検証が通ることを確認する
 extract=$work/extract

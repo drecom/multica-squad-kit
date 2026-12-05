@@ -46,6 +46,7 @@ link-check) out_of link-out; exit "$(status_of link-status)" ;;
 ci-held) out_of held-out; exit "$(status_of held-status)" ;;
 ci) out_of ci-out; out_of ci-err >&2; exit "$(status_of ci-status)" ;;
 ci-now) out_of cinow-out; exit "$(status_of cinow-status)" ;;
+design-version) out_of dv-out; exit "$(status_of dv-status)" ;;
 conflicts-check) out_of conf-out; exit "$(status_of conf-status)" ;;
 update-branch)
 	path=$(file_of updatebranch-out)
