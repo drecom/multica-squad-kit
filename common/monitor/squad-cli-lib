@@ -7,7 +7,6 @@ SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
 SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 
@@ -3755,8 +3754,6 @@ def round_kind(i):
             return "final"
         if value.startswith(("設計の見直し", "設計と PR の見直し")):
             return "design"
-        if value.startswith("要件の見直し"):
-            return "requirements"
         if value.startswith("診断"):
             return "diagnosis"
         return "unknown"
@@ -4233,8 +4230,6 @@ elif mode == "read_range":
         kind = "final"
     elif value.startswith(("設計の見直し", "設計と PR の見直し")):
         kind = "design"
-    elif value.startswith("要件の見直し"):
-        kind = "requirements"
     else:
         kind = None
     if kind is None:
@@ -4485,8 +4480,8 @@ squad_cli_state() {
 squad_cli_read_range_check() {
 	jq -Rs --argjson qa "$1" \
 		--arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
-		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" \
-		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design, requirements: $requirements}}' \
+		--arg design "$SQUAD_READ_RANGE_DESIGN" \
+		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design}}' \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" read_range
 }
 
@@ -4496,8 +4491,8 @@ squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
 	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
-		--arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" --arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
+		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 

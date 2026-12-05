@@ -52,7 +52,7 @@
 #
 #   squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル>
 #       --times <N> --failure <同じ誤り | 同じ部品> <対象> [--failure …]
-#       [--with-design-review rework <理由> | --with-design-review mark <基準> <理由>] [--human-design]
+#       [--with-design-review rework <理由> | --with-design-review mark <基準> <理由>]
 #     診断の依頼を、リーダーが渡した値から書く。制御の行は値から組んで列 0 に置き、
 #     続いた失敗の根拠は、行ごとに空白 2 つで字下げして、バッククォートの囲みに入れる。
 #     値（対象・理由・基準）は、1 行で空でなく、空白から始まらず、制御文字と `返事の回:` と `mention://` を含まないものだけ使う。
@@ -420,9 +420,7 @@ if mode == "lineage":
             if key in (prefix + "implementer", prefix + "fixer"):
                 counts[lineage] += 1
     if counts["Claude"] == 0 and counts["Codex"] == 0:
-        designer = roles.get("designer")
-        if designer is None:
-            out({"lineage": None})
+        designer = roles["designer"]
         out({"lineage": "Claude" if str(designer.get("model") or "").startswith("claude-") else "Codex"})
     if counts["Claude"] == counts["Codex"]:
         out({"lineage": None})
@@ -626,8 +624,6 @@ if kind == "final" and not (finals.get(round_id) or {}).get("ok"):
     stop(f"最終レビューを認められない（{(finals.get(round_id) or {}).get('reason') or '候補でない'}）", True)
 if kind == "design":
     stop("設計の見直しの回はリーダーが扱う", True)
-if kind == "requirements":
-    stop("要件の見直しの回はリーダーが扱う", True)
 if kind == "diagnosis":
     stop("診断の回はリーダーが扱う", True)
 if kind == "unknown":
@@ -1128,7 +1124,7 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
-	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ部品> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>] [--human-design]' >&2
+	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ部品> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
 
@@ -2287,8 +2283,6 @@ if design is not None:
     else:
         head.append(f"重要のマーク: 付けた。基準: {design[1]}。理由: {design[2]}")
 head.append(split)
-if cfg["human_design"]:
-    head.append("設計を用意した人: 人間")
 head.append(cfg["read_range"] if design is None else cfg["read_range_design"])
 body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + line for line in lines] + [fence]
 text = "\n".join(body) + "\n"
@@ -2306,7 +2300,7 @@ dgfail() { # 理由。書けない（終了 1）
 
 # diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> <オプション>...
 diagnose() {
-	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' human=false cfg role roster mention id body status=0 expect_kind out
+	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' cfg role roster mention id body status=0 expect_kind out
 	local -a failures=()
 	shift 5
 	while (($#)); do
@@ -2338,17 +2332,13 @@ diagnose() {
 			*) usage ;;
 			esac
 			;;
-		--human-design)
-			human=true
-			shift
-			;;
 		*) usage ;;
 		esac
 	done
 	[[ -n $times ]] || usage
 	cfg=$(jq -cn --arg commit "$commit" --arg pick "$pick" --arg evidence "$evidence" --arg times "$times" \
-		--argjson design "$design" --argjson human "$human" --argjson failures "$(printf '%s\n' ${failures[@]+"${failures[@]}"} | jq -sc 'map(select(. != null))')" \
-		'{commit: $commit, pick: $pick, evidence: $evidence, times: $times, failures: $failures, design: $design, human_design: $human}')
+		--argjson design "$design" --argjson failures "$(printf '%s\n' ${failures[@]+"${failures[@]}"} | jq -sc 'map(select(. != null))')" \
+		'{commit: $commit, pick: $pick, evidence: $evidence, times: $times, failures: $failures, design: $design}')
 	# 値・ファイルの誤りは、名簿やコメントを読む前に止める（何も書かない）。
 	role=$(python3 -I -c "$DIAGNOSE_PY" validate <<<"$cfg") || exit $?
 
