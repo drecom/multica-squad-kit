@@ -704,6 +704,8 @@ if grep -Eq 'mcp_config:|max_concurrent_tasks: [2-9]|^skills:.*e2e-test|github-l
 echo 'PASS templates: 5 ラベルとマーク付き Codex 設定を持ち、固有の接続やメモリの上限を含めない'
 
 principal_ref="$root/common/skills/squad-handoff/references/role-principal.md"
+designer_ref="$root/common/skills/squad-handoff/references/role-designer.md"
+planner_ref="$root/common/skills/squad-handoff/references/role-planner.md"
 view="$test_dir/view"
 for scenario_dir in "$test_dir"/*/; do
 	scenario=$(basename "$scenario_dir")
@@ -714,6 +716,8 @@ for scenario_dir in "$test_dir"/*/; do
 		cp "$rendered" "$view/$scenario/$(basename "$rendered")"
 		case $(basename "$rendered") in
 		claude-principal | codex-principal) cat "$principal_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		esac
 	done
 done
@@ -805,7 +809,7 @@ grep -qF 'claude-principal' "$test_dir/runtime-claude-only/orchestrator"
 grep -qF 'codex-principal' "$test_dir/runtime-codex-only/orchestrator"
 grep -qxF '## 重要の基準' "$root/skeleton/project.md"
 grep -qF '[記入: このプロジェクトで重要なタスクとみなす条件' "$root/skeleton/project.md"
-grep -qxF '## ラベル `重要` のあるタスク' "$root/common/agents/designer.md"
+grep -qxF '## ラベル `重要` のあるタスク' "$designer_ref"
 echo 'PASS templates: 重要の基準の見出しと系統ごとの役の有無を保ち、最上位の役の参照の見出しを置く'
 
 for broken in unknown-role missing-value unclosed else-twice; do
@@ -832,7 +836,7 @@ pr_skill="$root/common/skills/squad-handoff/references/pr.md"
 reply_skill="$root/common/skills/squad-handoff/references/review-reply.md"
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews minimum runtime-claude-only runtime-codex-only; do
 	for role in designer; do
-		file="$test_dir/$scenario/$role"
+		file="$view/$scenario/$role"
 		[[ -f $file ]] || continue
 		grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>`' "$file"
 	done
@@ -871,7 +875,7 @@ echo 'PASS templates: 共通スキルが役の指示の参照する見出しを�
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	file=$dir/designer
+	file=$view/$(basename "$dir")/designer
 	[[ -f $file ]] || continue
 	awk '/^## 設計との差を受けたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-handling"
 		grep -qF -- '設計との差の扱い: <ファイル> <表に載せる | 戻す | 設計を変える>' "$test_dir/design-handling"
@@ -935,8 +939,8 @@ for dir in "$test_dir/"*/; do
 	[[ ! -f $dir/claude-fixer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-fixer"
 	[[ ! -f $dir/codex-fixer ]] || absent -F -- 'run-cut.md' "$dir/codex-fixer"
 done
-grep -qF -- "$cut_ref" "$test_dir/all/designer"
-[[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- "$cut_ref" "$test_dir/runtime-codex-only/designer"
+grep -qF -- '`run-cut.md`' "$test_dir/all/designer"
+[[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- 'run-cut.md' "$test_dir/runtime-codex-only/designer"
 echo 'PASS templates: 区切りの行は、Claude の実装・修正・設計の役にあり、Codex の実装・修正の役にない'
 
 run_cut="$root/common/skills/squad-handoff/references/run-cut.md"
@@ -1064,8 +1068,8 @@ write_path=$(awk '/^### 道の記録$/ {inside=1; next} inside && /^#/ {exit} in
 grep -qF '本文に `道: 短い（人間の同意を得た）` の行がある' <<<"$write_path"
 grep -qF 'どれかが当たらなければ、通常の道にする' <<<"$write_path"
 grep -qF '`道: 短い` を書く前に、次のすべてを読む' <<<"$write_path"
-grep -qF '道: 短い（人間の同意を得た）' "$root/common/agents/planner.md"
-grep -qF '受け入れ条件」の節の末尾' "$root/common/agents/planner.md"
+grep -qF '道: 短い（人間の同意を得た）' "$planner_ref"
+grep -qF '受け入れ条件」の節の末尾' "$planner_ref"
 echo 'PASS templates: 要件を決める役があるとき、同意の行がなければリーダーは `道: 短い` を書かず、同意の行は要件を決める役が置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常の道にする' <<<"$criteria"
@@ -1165,7 +1169,7 @@ done
 grep -qxF "> $(cat "$test_dir/wait-question")" "$root/manual.md"
 echo 'PASS templates: 人間を待つところの 4 か所の一覧が、要件の合意・マージ・致命的な問題で一致する'
 
-grep -qF '重要のマーク:' "$test_dir/all/designer"
+grep -qF '重要のマーク:' "$view/all/designer"
 echo 'PASS templates: 設計の役の指示が、重要のマークの記録の行を読む'
 
 sed -n '/^## 記入が足りずに止まるとき$/,$p' "$root/common/skills/squad-handoff/references/missing-fill.md" >"$test_dir/unfilled-stop"
@@ -1531,7 +1535,7 @@ done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
 
 for scenario in all no-planner; do
-	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/designer")
+	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$view/$scenario/designer")
 	grep -qF '| 前提 |' <<<"$confirm_section"
 	grep -qF '| 規則の当たる範囲 |' <<<"$confirm_section"
 	grep -qF '| 食い違いの照合 |' <<<"$confirm_section"
@@ -1547,7 +1551,7 @@ grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 
 echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
 
 for scenario in all no-planner; do
-	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$test_dir/$scenario/designer"
+	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
 done
 grep -qxF '設計への指摘のまとめ: 依頼 <件数> 件' "$refs/leader-design-diff.md"
 grep -qxF '設計への指摘のまとめ: 済み <件数> 件' "$refs/leader-design-diff.md"
@@ -1566,7 +1570,7 @@ echo 'PASS templates: 未記入の報告を返す節が未実行の行を持ち�
 
 for scenario in all no-planner no-designer no-planning claude-only codex-only no-reviews runtime-claude-only runtime-codex-only; do
 	if [[ -f $test_dir/$scenario/designer ]]; then
-		file="$test_dir/$scenario/designer"
+		file="$view/$scenario/designer"
 		for phrase in '### 成功の条件と確認の方法' '| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |'; do
 			grep -qF -- "$phrase" "$file"
 		done
@@ -2033,7 +2037,7 @@ SEVERITYROLES
 echo 'PASS templates: レビューの役 5 つ・最上位の役 2 つの指示に、基準の参照・品質を先にする 1 文・踏む人と害の 1 文・見る範囲・移し先の待ちがあり、修正の役 2 つが必須と扱い: 直すを直し、表を読む文と移し先の待ちが替わっている'
 
 # 設計の確認と方針の選択（成功の条件 10-1・8-1 のうちフェーズ 8 の分）。設計の役・要件を決める役・実装の役 2 つ。
-python3 -I - "$test_dir/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
+python3 -I - "$view/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
 import re
 import sys
 
@@ -2112,16 +2116,16 @@ LEADERCONFIRM
 echo 'PASS templates: リーダーの指示の原則 1 が要件の合意・外部 I/F の合意・マージ・実行の停止・ラベルを外すことだけを人間が決めるとし、設計の確認の手順が人間の承認を待たず、見せ直しの場面名が揃っている'
 echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
-design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/comment.md" "$root/common/skills/squad-handoff/references/handoff.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
+design_files=("$root/common/agents/designer.md" "$designer_ref" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/comment.md" "$root/common/skills/squad-handoff/references/handoff.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
 for design_file in "${design_files[@]}"; do
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$design_file"; then
 		echo "FAIL ${design_file#"$root"/}: docs/ か設計文書の語が残っている" >&2
 		exit 1
 	fi
 done
-grep -qF -- '## 設計' "$root/common/agents/designer.md"
-grep -qF -- '設計の版:' "$root/common/agents/designer.md"
-grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
+grep -qF -- '## 設計' "$designer_ref"
+grep -qF -- '設計の版:' "$designer_ref"
+grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$designer_ref"
 grep -qF -- "awk '{sub(/[ \\t\\r]+\$/,\"\")} {s=\$0;sub(/^ +/,\"\",s)" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'

@@ -80,7 +80,7 @@ grep -qF '直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-s
 d="$test_dir/role-over"
 copy_root "$d"
 apply_limit "$d" role planner
-grow "$d/common/agents/planner.md" 3000
+grow "$d/common/agents/planner.md" 4000
 expect_fail '役の指示が上限を超える' size "$d" 'FAIL role planner: 毎回読む文が'
 grep -qE 'FAIL role planner: 毎回読む文が [0-9]+ バイトで、上限 20000 を超えた。上限は、' "$test_dir/err" || { echo 'FAIL base-size: 役の上限の値が違う' >&2; cat "$test_dir/err" >&2; exit 1; }
 grep -qF '「場面と読む所」に 1 行を足して直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-size: 役の直し方を出していない' >&2; exit 1; }

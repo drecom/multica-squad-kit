@@ -126,7 +126,7 @@ copy_root() {
 	cp "$root/lib/questions.sh" "$dst/lib/"
 	cp "$root/skeleton/project.md" "$dst/skeleton/"
 	cp "$root/$refs/leader-request.md" "$root/$refs/leader-pr-merge.md" "$dst/$refs/"
-	cp "$root/common/agents/planner.md" "$dst/common/agents/"
+	cp "$root/$refs/role-planner.md" "$dst/$refs/"
 }
 # 写しの文字列を置き換える。置き換え前の文字列が 1 件だけあることも確認する。
 swap() {
@@ -172,7 +172,7 @@ sw_word() { swap "$1/$refs/leader-request.md" '設計の役に設計を頼む。
 mb_other() { swap "$1/$refs/leader-pr-merge.md" '致命的な問題（進められない）で止まる（' '致命的な問題で 2 回待つ（'; }
 mb_sub() { swap "$1/$refs/leader-pr-merge.md" '### 手で書くマージの依頼の行' '### 手で書くマージの依頼の行を変える'; }
 mr_other() { swap "$1/$refs/leader-pr-merge.md" '判定表に従う。' '判定表を使わずにマージを頼む。'; }
-pl_other() { python3 -I - "$1/common/agents/planner.md" <<'PY'
+pl_other() { python3 -I - "$1/$refs/role-planner.md" <<'PY'
 import sys
 
 p = sys.argv[1]

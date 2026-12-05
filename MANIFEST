@@ -29,10 +29,10 @@ a2a426a3d3cc197cfba17d40e88a13ebc608133117c34c4811f8373febe719de  ./common/agent
 4d8368f7063ca9b6d6e8422043a625424c5260c69cb58bf2194156bcd803928c  ./common/agents/codex-implementer.md
 dd3d6f31bc44b736bb654bf86dc24a2c8c925932ea5eadd1b059f6d34128508c  ./common/agents/codex-principal.md
 6e0ad92a77c6a6f1855210eb30dc484f387e51ea0a7c8703d19c7dd76cc7b885  ./common/agents/dependabot-merger.md
-069a2bd17c6dd6996518671b8b34961b5b690d769e76670285ea655899716be9  ./common/agents/designer.md
+9c49c430fd2ee4aba9af7658843dc3dd4256f94a55a7927a111c7fcb767a03e9  ./common/agents/designer.md
 d5eef9d515a00bf168e0e6b240ab30dfe367ebfc2cbe27338eda07ecf924bca1  ./common/agents/orchestrator.md
 aca92d48ea790c5c7b93433ca05b51f9b68fde49af1d194ba859cb54f4edc9e2  ./common/agents/performance-reviewer.md
-92039de0b3e7d5da13c2c5c956636237e77738fa3c27e48a4bf35bdf48c63586  ./common/agents/planner.md
+4495717ce62a716eea5a79ef67591093310c011d33f652957a6449442e35b01e  ./common/agents/planner.md
 24f96660ca65f70b2777341eb62114e4e9f80bd8900881ad3a14c221bcc0f2ce  ./common/agents/qa.md
 4cfbba85059ef2106fa60d0ed07831ada47cf26604cef85db214b48b94fb5da0  ./common/agents/security-reviewer.md
 383a38ad8d91ca0b28961a61655296525fc044cd74f7f4186635940f8eae5b71  ./common/agents/usage-monitor.md
@@ -107,10 +107,12 @@ f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skill
 23cc2f55db4084b99d2ec6fa64d2252ef19e514745ec1218e44b833b1fccfd75  ./common/skills/squad-handoff/references/new-task.md
 3b4d8598814e2e4559dcdbc4928ac7c936f4632a68a62d424cc12a83364353f6  ./common/skills/squad-handoff/references/pr.md
 72f26447569f7c28c97b64e50289c5f4255a306336566a2300716088c0074a8f  ./common/skills/squad-handoff/references/preflight-stop.md
-b95232d26ae1ae5fcdb6af4dadc63d3877c2a4f4a21d0a87752b2acf606c5dc5  ./common/skills/squad-handoff/references/repo-target.md
+df57f5dc74428f7b4548fa62ef5dbf7aac497857646c33023e43c556284325db  ./common/skills/squad-handoff/references/repo-target.md
 bb62ad6b8e85b55d184edcba4fe47d6a05c234f08d1d54998e4a27f9ce8ae476  ./common/skills/squad-handoff/references/review-reply.md
+6eabf17cb6995a8b4c50b17b26fc53628475aa4b266e852239a83f0fabf29b94  ./common/skills/squad-handoff/references/role-designer.md
 6bc62dc09519ecf8536d84a4952b35644c94e87125d9fb664aff6465dcf5bf68  ./common/skills/squad-handoff/references/role-fixer.md
 96e8444fbe274ef33b8a6bdd90a2dd8314bb497252c8e51d305a43e617714d9a  ./common/skills/squad-handoff/references/role-implementer.md
+79274fd4517c68f99622527bafbc90c53c5b679929bd7b892b2bf13e0f936ea0  ./common/skills/squad-handoff/references/role-planner.md
 8e7b246fc511f731b852c88fab231117dbc527bc5aa70f2e4d3ce542d7bffd3a  ./common/skills/squad-handoff/references/role-principal.md
 5aa8102347033f2b62db9f297dc386764fa01bca21845cf0740ece58fb4eff51  ./common/skills/squad-handoff/references/run-cut.md
 887bb3bf1f58a70e810c34445a25fa339822962fd25c9e321088fad0b93d7910  ./common/skills/squad-handoff/references/verify-draft.md
@@ -171,7 +173,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 18d94a32b28ab6c4efdb4d836c2e02b7ed1df79f1fa1688898b3f84011cd29ac  ./tests/add-78-criteria-check.py
 6428f2ea28d640e67c91788290dfe5498bf6a64f18838cda624f864599eb4a61  ./tests/add-78-criteria-table.tsv
 2a21287c2c0fc3c56aaf5e0af692b5c42be0ea56055781bfb4c54481f737a840  ./tests/add-78-criteria-test.sh
-85beb87f467128d544b997ebf3854dac6528f114151e80d3be4d8231a4330818  ./tests/agent-templates-test.sh
+f1877a99e62fce4ee36f02f0c6bc164e837342c08ac485868badbc97ae6ad3ad  ./tests/agent-templates-test.sh
 9504d16d0e95e73b620bd1e6730151e6d3b0526eb4f9f585f471833bb8e0ac76  ./tests/ansi-to-png.py
 b5a3d331479238a28a836e6b4cd964eeda25baa64ed7263033ef3bc20fb59d42  ./tests/arg-limit-lib.sh
 e3c1e0ef0bd7bc262440cf80c3c66ecce6e6adbce3909c3cb29cf68172fbe10b  ./tests/audit-targets.tsv
@@ -179,7 +181,7 @@ c20c4a89d9a132a79a45d4efb3fce0a10c0abee2af75bb2ca4ba1ff4afa961e9  ./tests/autopi
 4aefbb1e713b3c54c964b4bc8154ccd503f047b86e6a1ec8fbfb9da3d3f82d84  ./tests/autopilot-targets-test.sh
 fdcad32836ae8edec25fb7d4172c5fef910ace6d0ee4961ee11c52c41e468785  ./tests/autopilot-targets-webhook-test.sh
 c3e5db4319bdff5fb1ff24b3e34fd4a56935e40c7ed5c24e0e41c50c02d9bc86  ./tests/base-size-check.py
-fedf8f4ac3926d21e8efbd5e7c1434cb3ddbc22c5292808f2761ff125c0ce0e1  ./tests/base-size-test.sh
+a068a3139321adbfd5b9e65fa66a957284d348e2d4552175cb96e401aa7769ad  ./tests/base-size-test.sh
 35d5882585d7c6da08fca2debbe7d7844373711b884d7dad264ebf5b08f90617  ./tests/build-assets-test.sh
 f3297cd1d1c85b8e0174338c6c34986dd0189a17456600e6c57ab91827530324  ./tests/capture-cli-fixtures.py
 f18a5d7c1abdc31b63365125af95da12a910229f8dae016c15630701e80c59b8  ./tests/capture-cli-fixtures.sh
@@ -224,8 +226,8 @@ fea45fc7394801329505f37d7134a6c64b2cdfbc2248ec50d02b32eb7c574cb3  ./tests/featur
 65239128e615a4abd24bfb024a57d8e56ab1c2785c145e76d97e218de5edd1ea  ./tests/fixtures/action-advisories/v4.1.3.sha
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
-daf34a18939e320eb95ac775d1c706308a23baaf298cef13b1cac06fb6749382  ./tests/fixtures/base-size/limits.tsv
-d78cb0cee6a0ef7ffb90d81c284b93ac2902cc32813bd5b77d16162afe7c8ed8  ./tests/fixtures/base-size/role-lines-changed.tsv
+494e782ee8d9eae5b1e564c4cafb0566e4399cfcdcd5525a43f3dd0f070d34b0  ./tests/fixtures/base-size/limits.tsv
+08acb9c981568a7fa28c164274aa04edb0919c46ef3ba673793ce9bd582886a6  ./tests/fixtures/base-size/role-lines-changed.tsv
 c8b36bbaca4e92b244632f3d5fda377e20aa5cb8f1d67541845460c27ad3142a  ./tests/fixtures/base-size/role-lines.tsv
 3f1505f5ba1a2918efef44b2e243ae7132deaf57568787f8d8b71bb9326c058c  ./tests/fixtures/base-size/rule-lines-changed.tsv
 3c0255b17596f347ddab5c10e3af9f57e5f492f65321855cb767448f89ad568b  ./tests/fixtures/base-size/rule-lines.txt
@@ -303,7 +305,7 @@ ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtur
 9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
 4738ca34da24515593866084cf67369c9be612dd9c42b168b82b3b6fc7563874  ./tests/fixtures/human-line/question-order.txt
 c3d308f97969798d1353d8ab056a83ad73135bf975e4e3689abe63a45b972d99  ./tests/fixtures/human-line/replacements.tsv
-fb1705d635674b2d003e3e00e10a070156b1ba0a1f5824ec1a4cc510fbc3460b  ./tests/fixtures/human-line/sections.tsv
+0e5eca058fc20eedef784856ae9ebd28a9b0ab08831e73b25ea48bdd2f99fde4  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
 5e1c194e8f8d27dbd3fd8dddaf87198bf84b00c9677bcb1252128ea75e75a8b0  ./tests/fixtures/metrics/breakdown/breakdown-tasks.json
@@ -363,7 +365,7 @@ e249170c8454de8731ea0678bf463a6a2b617a5510ac1e8641e993625d5c4d9f  ./tests/host-p
 ae0227accef5911bbc45c4229bbb48a25c82ced94a19cb1d33bbef278a70e68a  ./tests/host-timeout-fixture.sh
 5acbf96a96c802f820bfe4c809e660064fce8c2249c33dfbd8a7ff8534da958e  ./tests/host-timeout-pre-release-test.sh
 caa904df98dcb58ec46cfbde4f2e048b58700603b5d6bcb31dddd1320c400026  ./tests/host-timeout-test.sh
-d770d4eb04c3e6b8968850280907373a15c2c29283c832803d58688af86248f1  ./tests/human-line-test.sh
+b6f2fae291f37a3e7b3bedd2cb9708a20f668b15054f5b3a683c423473aabe96  ./tests/human-line-test.sh
 8c05e8f36c9ae3f2ca65a8bd3cc0964637e73664bbd4a483dc74c8698a9d8e2f  ./tests/human-stop-test.sh
 dc149ef269deed938d9170ae6de3ef985645bccfc6987f605797c29ce88d0cc3  ./tests/install-command-fixture.sh
 5e0056aa996f9a0c4c7bdc5dc1870db1811a215cd5ef6ce1f171e65ec722b97b  ./tests/install-command-manual-test.sh
