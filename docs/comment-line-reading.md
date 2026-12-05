@@ -342,9 +342,11 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 リーダーの手順は、次のとおりにする。
 
 1. 起こしたコメントの列 0 に `数えない行:` の行があれば、`proceed` の前に `notice` を流す
-2. `確認した` なら、出力の候補の行を読み、`leader-review-stuck.md` の理由の表の新しい `数えない行` の行で扱う
-3. 候補が自分の書いた依頼や記録のつもりの行なら、候補のコメントは直さず、`check` か `check --record` を通した新しいコメントで書き直す。つもりでない行なら、何もしない
+2. `確認した` なら、`decide` が決められない場面へ移り、`leader-review-stuck.md` の理由の表の新しい `数えない行` の行で扱う
+3. 候補が自分の書いた依頼や記録のつもりの行なら、候補のコメントは直さず、[手で書く依頼の確認](#手で書く依頼の確認)を通した新しいコメントで書き直す。つもりでない行なら、何もしない
 4. 判断できなければ、ID・行・理由を添えて人間を呼ぶ。判断できたら、通常の知らせと同じに `proceed` を流す
+
+手順の 3 と 4 は、`leader-review-stuck.md` の `数えない行` の行にだけ置く。`leader-review-reply.md` は、1・2 と下の `解消済み` からあとを置き、3 と 4 を写さない。理由は[手順の置き場所と大きさ](#手順の置き場所と大きさ)にある。
 
 `解消済み` と `確認できない` は、通常の知らせと同じに `proceed` を流す。`proceed` は止まらないので、偽の知らせで回が止まることも進むこともない。終了 1 と 2 は、今のスクリプトの失敗と同じに、出力を添えて人間へ返す。
 
@@ -424,6 +426,43 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `マージの前の CI の待ち:` の行を置くコメント | `leader-pr-ci.md` | `check --record` |
 
 修正の依頼に `返事を待つ役:` の行を置く手順では、`check` を流す。`check` も数えない位置を確認するので、確認は漏れない。
+
+### 手順の置き場所と大きさ
+
+確認の手順は、新しい参照 `leader-hand-check.md` の 1 か所にだけ置く。場面の大きさの上限は上げず、同じ手順を写した文を消して収める。
+
+上限を超えた 3 つの場面は、どれも確認の手順を参照ごとに写したことで大きくなった。上限を上げると、その場面で起きるたびにリーダーが読む量が増える。手順を 1 か所にすれば、読む量が減り、直すときに写しがずれることもない。
+
+| 場面 | 読む参照 | 上限 | 直すこと |
+| --- | --- | --- | --- |
+| 固定の行を持つコメントを手で書く | `leader-hand-check.md` | 4,074 | 新しい場面で、フィクスチャに行を足す。下の 4 つを置き、2,500 バイト前後にする |
+| レビュー・E2E の返事で起きた | `leader-review-reply.md` | 4,074 | 読む参照から `leader-review-stuck.md` を外す。`確認した` なら場面を移ると書き、stuck の行と重なる文を消す |
+| `decide` が決められない | `leader-review-stuck.md` | 4,074 | `数えない行` の行の `check` の説明を、`leader-hand-check.md` を指す語句に替える。`道:` の行を書く段落を消す |
+| マージへ回す・人間を呼ぶ | `leader-pr-merge.md` | 13,215 | マージの依頼の置く位置と `check --record` の 2 段落を、`leader-hand-check.md` を指す 1 文に替える |
+
+手で書く場面は、レビュー・E2E の依頼の場面の基準 8,148 を引き継ぐ。投稿の前の確認は、その場面の依頼の確認を、ほかの種類へ広げたものであるためである。手で書くコメントを書いている場面から、この場面へ移って確認する。
+
+`leader-hand-check.md` には、次の 4 つを置く。
+
+1. 固定の行は列 0 に置き、字下げ・引用・HTML・囲み・項目の中に入れない。すぐ前が項目なら、空行を 1 行挟む
+2. 本文を保存し、`返事を待つ役:` の行があれば `check`、なければ `check --record` を流す
+3. 終了 0 で `本文: 読める` が出たファイルだけを投稿する。終了 1 なら、出た行を直して流し直す
+4. [手で書く依頼の確認](#手で書く依頼の確認)の `check --record` で通す形の表
+
+ほかの参照は手順を写さず、手で書く所に `leader-hand-check.md` を指す 1 文を置く。対象は、上の種類の表の手順の列にある参照と `leader-review-stuck.md` である。`491bef8` にある行に足した確認の文は外し、行を前の形に戻して、指す文は別の段落に置く。`leader-review-request.md` の `check` の段落は、上限に収まっているので変えない。
+
+### 大きさのフィクスチャの直し方
+
+`tests/fixtures/base-size/` は、次のとおりに直す。直したあと、`bash tests/base-size-test.sh` が終了 0 になる。
+
+| ファイル | 直すこと |
+| --- | --- |
+| `baseline.tsv` | `レビュー・E2E の依頼` の行の次に、`scene`・`固定の行を持つコメントを手で書く`・`8148`・`4074`・`適用` の行を足す。ほかの行の値は変えない |
+| `rule-lines-changed.tsv`（後の行がない行） | 後の行が今の参照にない行は、行を足さずに後の行を書き換える。今は 123・157・158 行目が当たる |
+| `rule-lines-changed.tsv`（一覧にない減った行） | `leader-principal.md` の修正の依頼の数え方と設計の変更の 2 行は、参照の行を前の形に戻す。ほかに当たる行が出たら、行を足す |
+| `rule-lines.txt` | 変えない。`491bef8` の行の一覧であるため |
+
+後の行には、その規則を今持つ行を書く。マージの依頼の置く位置なら、`leader-hand-check.md` の置く位置の行にする。理由の列には、手で書くコメントの確認を `leader-hand-check.md` にまとめたためと書く。
 
 ## 入力と信頼の表
 
@@ -515,10 +554,11 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `common/monitor/squad-review-wait` | `status`・`proceed`・`scope`・`report`・`notice` を、この文書の動きにし、`latest_round` は回のない `state` を回なしと読む。結果を P に付け、知らせと名乗りの行を新しい形にする |
 | `common/monitor/squad-pr-watch` | `ci-wait` を[スクリプトごとの動き](#スクリプトごとの動き)にする。役の結果の見分けで、2 行目が数える行であることを確認する |
 | `common/skills/squad-handoff/references/review-reply.md` | `report` が書かずに終える場合と、前の回に付けて終了 0 になる場合の案内にする。`返事の回: 未定（…）` の段落をなくす |
-| `common/skills/squad-handoff/references/leader-review-reply.md` | [知らせで起きたリーダー](#知らせで起きたリーダー)の手順にする |
-| `common/skills/squad-handoff/references/leader-review-stuck.md` | 理由の表の `制御記録を読めない` の行を、`数えない行` の行に替える。`道:` を書く手順で `check --record` を流す |
-| `common/skills/squad-handoff/references/` の `leader-fix-request.md`・`leader-principal.md`・`leader-design-diff.md`・`leader-pr-merge.md`・`leader-request.md`・`leader-dispatch.md`・`leader-pr-ci.md` | [手で書く依頼の確認](#手で書く依頼の確認)の表のとおり、投稿の前に `check` か `check --record` を流す決まりを置く。項目のすぐ後の固定の行に空行を挟む |
-| `common/agents/` のリーダーのひな形 | 「場面と手順」の表で、`数えない行があります` の知らせを「レビュー・E2E の返事で起きた」の場面にする |
+| `common/skills/squad-handoff/references/leader-review-reply.md` | [知らせで起きたリーダー](#知らせで起きたリーダー)の手順にする。`leader-review-stuck.md` の行と同じ手順は写さない |
+| `common/skills/squad-handoff/references/leader-review-stuck.md` | 理由の表の `制御記録を読めない` の行を、`数えない行` の行に替える。書き直すコメントの確認は `leader-hand-check.md` を指す |
+| `common/skills/squad-handoff/references/leader-hand-check.md`（足す） | [手順の置き場所と大きさ](#手順の置き場所と大きさ)の 4 つを置く |
+| `common/skills/squad-handoff/references/` の `leader-fix-request.md`・`leader-principal.md`・`leader-design-diff.md`・`leader-pr-merge.md`・`leader-request.md`・`leader-dispatch.md`・`leader-pr-ci.md` | [手で書く依頼の確認](#手で書く依頼の確認)の表の種類を書く所に、`leader-hand-check.md` で確認する 1 文を置く。手順は写さない |
+| `common/agents/` のリーダーのひな形 | 「場面と手順」の表で、`数えない行があります` の知らせを「レビュー・E2E の返事で起きた」の場面にし、読む参照を `leader-review-reply.md` だけにする。「固定の行を持つコメントを手で書く」の行を足し、読む参照を `leader-hand-check.md` にする |
 | `tests/` | 下の[テスト](#テスト)のとおり |
 | `tests/leader-eval/` | `数えない行があります` の知らせで起きた場面と、手で書く修正の依頼と `道:` の行で `check --record` を流す場面を足す |
 | `docs/review-next-step.md` | 制御記録の読み方・数える行・候補と数えない行・認める回・知らせ・一度だけ書く・status と proceed・返事の組を、この文書の決まりにする |
@@ -547,6 +587,8 @@ P が読めない依頼のときは、リーダーが知らせで起き、`check
 | `tests/squad-review-next-decide-fix-rework-test.sh` | 制御文字が別の行にあるだけの本文では、リーダーの `手戻りの見直し:` の行を数え、止まらない。閉じない囲みの中の行と制御文字のある行では、今のとおり止まる |
 | `tests/squad-review-next-decide-body-test.sh`・`tests/squad-review-wait-body-test.sh`・`tests/squad-pr-watch-ci-wait-body-test.sh` | 代表の行の期待を、読み方の表の決まりで書き直した値で通る |
 | `tests/squad-review-next-decide-rework-record-test.sh` | 想定規模の変数を付けて 1 回流し、`測定:` の行を出す |
+| `tests/agent-templates-test.sh` | `check --record` の手順が `leader-hand-check.md` にあり、7 つの参照と `leader-review-stuck.md` がそれを指す。返事で起きた場面が `leader-review-reply.md` だけを読む |
+| `tests/base-size-test.sh` と `tests/fixtures/base-size/` | [大きさのフィクスチャの直し方](#大きさのフィクスチャの直し方)のとおりに直し、場面の大きさと規則の行の確認が通る |
 
 ### 読み方の表
 

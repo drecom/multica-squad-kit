@@ -625,6 +625,7 @@ squad-task-post <タスク> --status <状態> --content-file <ファイル> [--p
 | 最上位の役に診断を頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` | 62,169 | 31,084 | 10,000 前後 |
 | 設計を承認し直した・見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` | 62,169 | 31,084 | 11,000 前後 |
 | レビュー・E2E の依頼 | `leader-review-request.md` | 8,148 | 4,074 | 4,000 前後 |
+| 固定の行を持つコメントを手で書く | `leader-hand-check.md` | 8,148 | 4,074 | 2,500 前後 |
 | レビュー・E2E の返事で起きた | `leader-review-reply.md` | 8,148 | 4,074 | 2,000 前後 |
 | `decide` が決められない | `leader-review-stuck.md` | 8,148 | 4,074 | 2,700 前後 |
 | PR を受け取る・食い違い | `leader-pr-link.md` | 26,430 | 13,215 | 5,500 前後 |
@@ -638,6 +639,8 @@ squad-task-post <タスク> --status <状態> --content-file <ファイル> [--p
 診断を頼む手順は、最終レビューと分けて `leader-principal-diagnose.md` に置く。同じ失敗の場面が最終レビューの参照まで読むと、見込みが 63,000 前後になり上限を超えるためである。
 
 区切りの続きの確認は新しい場面で、実装・修正の依頼の場面の基準を引き継ぐ。頼み直しが、その場面の依頼の手順を使うためである。
+
+固定の行を持つコメントを手で書く場面も新しい場面で、レビュー・E2E の依頼の場面の基準を引き継ぐ。理由と、ほかの場面から手順を外すことは、[comment-line-reading.md の手順の置き場所と大きさ](comment-line-reading.md#手順の置き場所と大きさ)にある。
 
 起きたときの確認は、`leader-run-status.md` から `leader-run-wake.md` へ分ける。今のファイルは 12,578 バイトで、状態と起きたときの確認と方針を変える追加を残すと 6,700 バイトほどになり、上限の 6,289 を超えるためである。`leader-run-stop.md` は、上限との差が 1 割に満たない。実装で足す文は、ほかの参照に置く。
 
