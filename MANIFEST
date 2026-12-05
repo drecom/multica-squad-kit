@@ -1,8 +1,8 @@
 198f1b89101f7b1426fdc57fe8dc0272dd50c6fb3f467a49cf5f5881a1808451  ./.agents/review-paths
-36de72472988ce5728f36d1cd2c153ce2f2470672e44a7554ae4aa07bb9c0548  ./.agents/rules/code.md
+3e963ef36a234ca96d03ab118a8be3e15e34443deab51b3d54b6afa76caee32d  ./.agents/rules/code.md
 d3821f30ce3ec6089780c092c6e561b2767ac4e2ff6d06f239cae1d333369150  ./.agents/rules/docs.md
 96bcc1d92b84a303753f7f01245f036a9bd2e12f5b088620be77fe114cabcc07  ./.agents/rules/procedures.md
-546450a69b62e92552a13ab83d0bfb04de8e7af34a06cf9b4a9759743ceee689  ./.agents/rules/tests.md
+4127c49517f86a0fda023e9ed7cb52535a055d01c9b395612c051a8c2a920d65  ./.agents/rules/tests.md
 63f5c80f28fbb55074a928019719cb3e72e78eb78a0d5af13bf630a0d1bae14d  ./.gitattributes
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
 27b342465d7308e9c5cb26297923006d1d3238d9cbd386845cc01c9ebbfbad6d  ./.github/pull_request_template.md
@@ -13,13 +13,13 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
-825b5f9857beb22467548e57d408572d9f429ed96b853d3b247afd6daa378f2b  ./CHANGELOG.md
-e803ba24d274246a7a25be6d574f16d04dd35765a071b58c24ef056a4244ecb2  ./CONTRIBUTING.md
+bcf1ce239403955547e287bce9b63fb1b56286af7dd86af1d5d06e455c0406fe  ./CHANGELOG.md
+db2d661a920bb75223342a538e1e2b6fc5c5b8d67a29a14db811b231908b4beb  ./CONTRIBUTING.md
 a68e59bdb1adf06f28f14e417622694c161f5e306726627cce8137c790b5997d  ./EXTENSIONS.md
 e07c255c42fc2d270d2ab10d5cfa7b0275d439829369a312ade4393a3b7d0dde  ./README.md
-29b2e31edeea0c113ed72bd22a255ef5677f4a4b3cd7dacfb00f3f3abc07d8e8  ./STYLE.md
+4bfb62062cea24362d6c9509234b4b753425a43a843e724d0613ab175bcfeb77  ./STYLE.md
 4b7147c324d546b4d79f9a8055b0baa3bbb06a1ef52fe7244d4e8c63f11f11df  ./VERSION
-a8589891c83dd2f462ec04992aec83bc8d93e4cb3038f9a7483d890f0274ff06  ./common/agents/FORMAT
+65847b86fe515cbaaa38052b59284be6855959b4a013fedc47436d5cddb41c98  ./common/agents/FORMAT
 e478c0ef52ab1dbe59b1e481c76a73364aff5b42c3ccf5fbd311a01dd45ef700  ./common/agents/ci-monitor.md
 c01b5765639b336abf02afd4ad323c6bdc7ff29591a0e7f4bd0ba47965ad1901  ./common/agents/claude-fixer.md
 1b200970ee45c0e699c2cf50720e46d938e40e4b93a235624ac82f59ef997ad9  ./common/agents/claude-implementer.md
@@ -61,7 +61,7 @@ c9a6e5846d4261d791175282a3678053d3cd0468f62e4853eb65b1e626e829c0  ./common/monit
 e64ea28d81344f496c6687a2fc331efdf6c4fdd93fd3a21940b534a6bf265ef8  ./common/monitor/squad-pr-watch
 f4f563c682d1d07179f79a1a6f1e0b51e6e4bfe830b4f564a74f5b46d7cadbf2  ./common/monitor/squad-preflight
 11ddec3b03c1e58226dd703d2ec129ad9b2a57c6015fa0e96a04280ece37f730  ./common/monitor/squad-review-next
-1d940a6335c1bda46af98b24396dd2e24deffbf84844171af0a4d25aa40f827a  ./common/monitor/squad-review-wait
+8aa205878c31ae072122aaa5eb54d1979ee88f917c18bf21db6037731f3aeb2f  ./common/monitor/squad-review-wait
 b860d962ff099161ec80305e388d8513c1c47ad84a677558fb8f016cfb4c1f69  ./common/monitor/squad-run-cut
 cc4c804addc8726155523732f1de610f2722914de9ad15e4d1cd1a5844b0d557  ./common/monitor/squad-run-cut-values
 1351c3eef0ea9d38e2746d80167c2c73c86e13e0f5360d24dae4b8227ed9c3dc  ./common/monitor/squad-task-id
@@ -223,7 +223,7 @@ c0628c7743f5401317f45989a34444bbc1250ddd29d9769bda4911f4df983441  ./tests/draw-t
 f0d231c48a8046e526cc5c7e79a38dd84288387ffe26dfb8b50663a8822c71a5  ./tests/error-marks-test.sh
 fd15afbb22970ac9af4128e2823971fca50b8ae2f1e146bfbca9b05aa7541217  ./tests/extensions-key-file-table.tsv
 03dd1f61c47c11354db3cf9a4df6b6048a9107a1003438780a8e219672ba1dbc  ./tests/extensions-key-file-test.sh
-b2ac621ae3cf3612ec3cf83d2a373074cb5e735d4d7e79094dd7ae8cc5de871c  ./tests/extensions-test.sh
+84d55c45a8d2396dd6062640bef3eae8d553667d769dfd1451f05c501f7a840d  ./tests/extensions-test.sh
 fea45fc7394801329505f37d7134a6c64b2cdfbc2248ec50d02b32eb7c574cb3  ./tests/feature-trial-test.sh
 982caa9101339df558030a13d81877ba900527547b2f5cabe0d24b34473c3af0  ./tests/fixtures/action-advisories/CAPTURE.json
 299aca44446708700c1829a5fb2712ef82f8419d90ad1a5232feb712de676b2c  ./tests/fixtures/action-advisories/SOURCES.md

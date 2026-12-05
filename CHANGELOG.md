@@ -20,6 +20,7 @@
 - 導入の確認が、同じプロジェクトで別のメンバーの役が担当するオートパイロットを、比べずに保持として扱い、`installation-check` を起票しない。完了の表示には `·` と `保持（別の担当: …）` の行で出る。流し直しても、登録は変わらない。[設計](https://github.com/drecom/multica-squad-kit/blob/e164a97e49aa0d406a70818f503df4d0a2ceddb5/docs/installation-held-autopilots.md)
 - 書いた実行の欄（`source_task_id`）がないエージェントやシステムのコメントがあるタスクでも、コメントを読む処理（`squad-usage-wait answer`・`squad-preflight` など）が止まらない。`ci-check` は、欄のない引き継ぎを書いた実行が終わるまで、CI の失敗の知らせを保留する。[設計](https://github.com/drecom/multica-squad-kit/blob/a165ae8c157f79221004261e69a071abeac04941/docs/comment-source-task.md)
 - 実装と修正の 4 つの役（`claude-implementer`・`codex-implementer`・`claude-fixer`・`codex-fixer`）は、コードとテストにコメントを書かなくなる。コードレビューの役（`code-reviewer`）は、差分で足された例外でないコメントを指摘し、制約を伝えていれば型・テスト・lint・名前へ移すよう頼む。例外は、消すとプログラムやツールの動作が変わる行（シバン、lint の抑止、ひな形の条件の行など）とライセンスの表記である。前からあるコメントは、この決まりのためだけには消さない。導入先のコードのコメントは消えない。拡張の `instructions/` の下に `## 残すコメントの型` の節を書き、`additions.json` の `instructions_file` で指すと、導入先のツールが読む行などの型を例外に足せる。手順は [EXTENSIONS.md](EXTENSIONS.md#残すコメントの型を足す)にある。流し直すと、この 5 つの役の指示が更新される。エージェントの登録と、オートパイロットの登録は変わらない。
+- 14 役の指示は、役の担当と止まる条件、場面と読む所の索引だけを残す形になり、場面でだけ使う手順は共通スキル squad-handoff の参照へ移る。役は、その場面に入ったときに索引の参照を読む。決まりの中身は変わらない。流し直すと、14 役の指示が更新され、共通スキルに新しい参照が足される。エージェントの登録（名前、モデル、スキル、ランタイムなど）とオートパイロットの登録は変わらない。拡張の `instructions_file` は、今までどおり指示の末尾に足される。
 
 ## v1.4.0
 

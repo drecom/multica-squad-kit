@@ -20,7 +20,7 @@ DECIDE_MARK='返事の待ち: 次の依頼を決めます'
 PREV_MARK='前の回:'
 RESULT_MARK='返事の回:'
 WATCH_MARK='レビューと E2E の返事の待ちの見張りで起きました。'
-HANDOFF_GUIDE='スキル squad-handoff の「引き継ぐとき」に従い、スクワッドをメンションして返してください。'
+HANDOFF_GUIDE='スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、スクワッドをメンションして返してください。'
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/squad-cli-lib"
@@ -553,7 +553,7 @@ report_with_body() {
 	kind=$(jq -r .case <<<"$target") || return 1
 	if [[ $kind == none ]]; then
 		jq -r '.rows[] | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"$target" >&2 || return 1
-		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
+		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
 		return 1
 	fi
 	if [[ $kind == latest ]]; then
