@@ -102,7 +102,7 @@ d11dd099e02c328c567f4f8516145824d39c8eec43c51aa8ccd7ed858542910d  ./common/skill
 23cc2f55db4084b99d2ec6fa64d2252ef19e514745ec1218e44b833b1fccfd75  ./common/skills/squad-handoff/references/new-task.md
 8288a01697decbb8688724164599459cf468d927e227b9463a272ea07347bea6  ./common/skills/squad-handoff/references/pr.md
 72f26447569f7c28c97b64e50289c5f4255a306336566a2300716088c0074a8f  ./common/skills/squad-handoff/references/preflight-stop.md
-448265a5d9caf9b3589699e826ef8aea6b856af62b91ac1b5337f584a6c26f45  ./common/skills/squad-handoff/references/repo-target.md
+cc8df7b7fdcb637ebecf6078bc4723ea1d18932af8af9d435d3e6cead4bf91a6  ./common/skills/squad-handoff/references/repo-target.md
 1d47b62479445024fd8150366e087b3c01f7421281e9189e58cd4d11956ba554  ./common/skills/squad-handoff/references/review-reply.md
 5aa8102347033f2b62db9f297dc386764fa01bca21845cf0740ece58fb4eff51  ./common/skills/squad-handoff/references/run-cut.md
 683ab2a0a415f0702da91d49ade4d9dd43c3cd60ec0fdfc010efa64dbf5b6d33  ./common/skills/squad-handoff/references/verify-draft.md
