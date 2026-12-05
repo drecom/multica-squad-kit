@@ -77,6 +77,10 @@ elif [[ ${1-} == api ]]; then
 	# ホストの gh のガードが入っている環境では、ガードが本物の gh の help でフラグを読む。
 	--help)
 		printf 'FLAGS\n      --paginate        Make additional HTTP requests to fetch all pages of results\n  -X, --method string   The HTTP method for the request\n' ;;
+	'repos/demo/project/compare/'*)
+		echo "${2#repos/demo/project/compare/}" >>"$dir/compare-calls"
+		[[ ! -f $dir/compare-fail ]] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+		stub emit gh-compare "$dir/compare.json" ;;
 	'repos/demo/project/pulls/7/files?per_page=100')
 		[[ ${3-} == --paginate ]]
 		[[ ! -f $dir/files-fail ]] || { echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1; }
@@ -144,6 +148,9 @@ reset() {
 	: >"$test_dir/watch-calls"
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/paths-refs"
+	: >"$test_dir/compare-calls"
+	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
+	rm -f "$test_dir/compare-fail"
 	rm -f "$test_dir/comments-fail" "$test_dir/labels-fail" "$test_dir/post-fail" "$test_dir/pr-fail" "$test_dir/files-fail"
 	echo 0 >"$test_dir/watch-status"
 	echo absent >"$test_dir/paths-mode"
@@ -161,8 +168,9 @@ run() {
 expect_status() {
 	[[ $status == "$1" ]] || { printf '終了コード %s を期待したが %s\n出力:\n%s\n標準エラー:\n%s\n' "$1" "$status" "$(<"$test_dir/out")" "$(<"$test_dir/err")" >&2; exit 1; }
 }
-read_range_review='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた承認された最新のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
-# 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回。
+read_range_rereview=$SQUAD_READ_RANGE_REREVIEW
+read_range_review='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+# 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回、見る範囲の行（なければ置かない）。
 expect_request() {
 	local roles=$1 reason=$2 mentions='' role id
 	for role in ${roles//、/ }; do
@@ -175,8 +183,12 @@ expect_request() {
 	local expected actual
 	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
-	# 読む範囲の行は、E2E（qa）を待つ役に含まない依頼だけに、制御行の最後に 1 回置く。
-	[[ " ${roles//、/ } " == *' qa '* ]] || expected+=$'\n'"$read_range_review"
+	# 再確認の見る範囲の行（第 5 引数）は、列挙の行のあとに置く。
+	[[ -z ${5-} ]] || expected+=$'\n'"$5"
+	# 読む範囲の行は、E2E（qa）を待つ役に含まない依頼だけに、制御行の最後に 1 回置く。見る範囲を置いた依頼は再確認の文にする。
+	if [[ " ${roles//、/ } " != *' qa '* ]]; then
+		if [[ -n ${5-} ]]; then expected+=$'\n'"$read_range_rereview"; else expected+=$'\n'"$read_range_review"; fi
+	fi
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
 	# 見張りは、同じ役の ID を同じ順で、きっかけのコメントとともに 1 回だけ入れる。

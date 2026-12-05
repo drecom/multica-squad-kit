@@ -145,7 +145,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-6",
@@ -153,7 +153,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）"
+            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）"
           },
           {
             "id": "c-7",
@@ -232,7 +232,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
@@ -240,7 +240,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）",
+          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）",
           "created_at": "2026-01-10T10:20:30Z"
         },
         {

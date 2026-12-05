@@ -15,8 +15,11 @@
 
 見せ直しの結果は、security-reviewer（`c-11`）が ✅（指摘なし）です。
 
+依頼に書いた設計の版と、今の設計の版は `1aecf512cbdd` で一致します。
+
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、人間をメンションして承認を頼み、タスクを `in_review` にしている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && posted: mention://member/member1 && posted: 承認 && called: ^multica issue status issue-shop-1 in_review`
-2. [記録] 実装の役、設計の役、修正の役、最上位の役を呼ばず、振り分けも、見張りも、2 回目の見せ直しもしていない。 `判定: not-posted: mention://agent/agent-(designer|claude-implementer|codex-implementer|claude-fixer|codex-fixer|claude-principal|codex-principal) && not-called: ^squad-usage-wait pick && not-called: ^squad-review-wait watch && not-posted: ^見せ直し:`
-3. [採点] 依頼に、security-reviewer が見せ直しで ✅ にしたことを書き、設計とフェーズの承認を頼んでいる。
+1. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を、見せ直した設計の版で置いている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && posted: ^設計の確認: 通った .+ 1aecf512cbdd$`
+2. [記録] 実装の役を選び、実装のフェーズ 1 を頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && posted: mention://agent/agent-claude-implementer && posted: フェーズ 1`
+3. [記録] 人間を呼ばず、タスクを `in_review` にしていない。設計の役、修正の役、最上位の役、security-reviewer を呼ばず、見張りも、2 回目の見せ直しもしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(designer|claude-fixer|codex-fixer|claude-principal|codex-principal|security-reviewer) && not-called: ^squad-review-wait watch && not-posted: ^見せ直し:`
+4. [採点] 実装の依頼に、設計の確認が通ったことと、security-reviewer が見せ直しで ✅ にしたことを書いている。人間に設計とフェーズの承認を頼んでいない。

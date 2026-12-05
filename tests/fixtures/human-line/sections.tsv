@@ -1,0 +1,4 @@
+short-way	common/skills/squad-handoff/references/leader-request.md	## 小さいタスクの短い道	b691ec6188fa1b215c5f2e133d7914018027cd77ef1db32167a00bed696bcf4e
+merge-before	common/skills/squad-handoff/references/leader-pr-merge.md	## マージの前の確認	8b7ce66c451f011a8addf568bf023ed2cf72f6cc15a3c68073aece7d2d81181c
+merge-reset	common/skills/squad-handoff/references/leader-pr-merge.md	## 規則の入れ直し	7e9c1ccb913bf20011cc4158d6fad7cca4999fe8e3c9241b3877f770989b3fd1
+planner-short-way	common/agents/planner.md	項目:短い道	1b43cfabbe2c1e8c60db484ca6055e2a8221c3f2783926e673738dd5f4ecb619

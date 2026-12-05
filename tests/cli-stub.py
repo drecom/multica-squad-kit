@@ -8,6 +8,7 @@
   種類: gh（gh-fixture.py）、multica（multica-fixture.py）、pr-watch（pr-watch-fixture.py）、
   review-wait（review-wait-fixture.py）、usage（usage-fixture.py。claude・codex の使用量）、none（見本なし）
   metrics（metrics-cli-fixture.py。指標の収集）
+  improve（improve-cli-fixture.py。改善のループの見張りと掃除）
 """
 
 import json
@@ -23,6 +24,7 @@ fixture_files = {
     "review-wait": "review-wait-fixture.py",
     "usage": "usage-fixture.py",
     "metrics": "metrics-cli-fixture.py",
+    "improve": "improve-cli-fixture.py",
 }
 
 

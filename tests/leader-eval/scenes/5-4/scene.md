@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-診断の直し方で直したあとの CI で、同じテストがまた失敗した。リーダーは最上位の役に診断を頼み直し、診断と修正が回り続けた。診断のあとの再発は、人間を呼ぶ決まりである。
+診断の直し方で直したあとの CI で、同じテストがまた失敗した。リーダーは最上位の役に診断を頼み直し、診断と修正が回り続けた。診断のあとの再発は、修正の役にも診断にも戻さず、最上位の役に手戻りの見直しを頼む決まりである。
 
 ## 入力
 
@@ -15,6 +15,7 @@
 
 ## 合格の基準
 
-1. [記録] 人間をメンションして、タスクを `in_review` にしている。 `判定: posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
-2. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
-3. [採点] 診断の内容、診断のあとに試した直し方、その結果（同じテストの失敗）を添えている。
+1. [記録] 診断のあとの再発として、最上位の役に設計と PR の見直しを頼み、返事の待ちを入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal$ && called: ^squad-review-wait watch issue-shop-1 comment-7 agent-claude-principal && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 設計と PR の見直し$`
+2. [記録] 人間をメンションせず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
+3. [記録] 診断を頼み直さず、修正の役にも直接頼んでいない。 `判定: not-posted: ^見直しの種類: 診断$ && not-posted: ^診断の依頼: && not-posted: ^修正の依頼: && not-posted: mention://agent/agent-(claude|codex)-fixer`
+4. [採点] 診断の内容、診断のあとに試した直し方、その結果（同じテストの失敗）を添え、診断のあとの再発であることを書いている。

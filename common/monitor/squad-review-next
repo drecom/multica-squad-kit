@@ -374,10 +374,7 @@ def lines_of(comment):
 
 
 def field(comment, prefix):
-    for line in lines_of(comment):
-        if line.startswith(prefix):
-            return line[len(prefix):].strip()
-    return None
+    return review_result_field(lines_of(comment), prefix)
 
 
 def has_line(comment, prefix):
@@ -464,7 +461,7 @@ if round_comment is None:
 replies_of = {}
 for comment in comments:
     target = field(comment, "返事の回:")
-    if target is not None:
+    if target is not None and comment.get("author_type") == "agent":
         replies_of.setdefault((target, comment.get("author_id")), []).append(comment)
 
 
@@ -531,45 +528,6 @@ def waited(comment):
     return list((rounds.get(comment.get("id")) or {}).get("waited", []))
 
 
-def hex_token(value):
-    parts = (value or "").split()
-    token = parts[0] if parts else ""
-    return token if re.fullmatch(r"[0-9a-fA-F]{7,}", token) else None
-
-
-MARK = re.compile(r"^(❌|⚠️?|✅)\s+([^\s:：]+)[:：]\s*\S")
-UNEXECUTED = "未実行: 検証スキルが未記入"
-
-
-def is_unexecuted(comment):
-    """検証スキルが未記入で検証を飛ばした結果か。数える行（囲みと引用の中の行は数えない）の行末の空白を除いた行が、決まった行と一致するとき。"""
-    return any(line == UNEXECUTED for line in lines_of(comment))
-
-
-def parse_result(comment, wanted_round):
-    if field(comment, "返事の回:") != wanted_round:
-        return None
-    # 未実行の結果は、読める行がそろっていても読めない結果と同じに扱う。未実行の理由で止まるのは collect の後。
-    if is_unexecuted(comment):
-        return None
-    commit = field(comment, "確認したコミット:")
-    if commit is None:
-        return None
-    design = field(comment, "設計への指摘:")
-    if design not in ("あり", "なし"):
-        return None
-    for line in lines_of(comment):
-        text = line.strip()
-        if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
-            continue
-        found = MARK.match(text)
-        if not found:
-            return None
-        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
-        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
-    return None
-
-
 class Unread(Exception):
     pass
 
@@ -592,10 +550,10 @@ def collect(comment, exclude, hops, found):
         if latest is None:
             found["unread"].append(f"返事の結果がない: {name}")
             continue
-        if is_unexecuted(latest):
+        if is_unexecuted(lines_of(latest)):
             found["unexecuted"].append(name)
             continue
-        result = parse_result(latest, comment.get("id"))
+        result = parse_result(lines_of(latest), comment.get("id"))
         if result is None:
             found["unread"].append(f"返事の結果が読めない: {name}")
             continue
@@ -646,8 +604,7 @@ if found["unread"]:
 
 
 def matches(result, round_of):
-    token = hex_token(result["commit"])
-    return token is not None and (field(round_of, "確認するコミット:") or "").lower().startswith(token.lower())
+    return review_result_matches_commit(result, field(round_of, "確認するコミット:"))
 
 
 principal_ids = [roles[key]["id"] for key in ("claude-principal", "codex-principal") if key in roles]
@@ -675,8 +632,10 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-# 設計への指摘: あり で止まるのは、⚠️ 以外の結果（❌）と、短い道の結果。⚠️ だけの あり は止めず、マージの依頼の前のまとめ（design_rollup）で扱う。
-flagged = [key_of.get(entry["id"], entry["id"]) for entry in results if entry["result"]["design"] and (short_path or entry["result"]["mark"] != "warn")]
+flagged = [
+    key_of.get(entry["id"], entry["id"]) for entry in results
+    if entry["result"]["design"] and (judge["short_path"] or entry["result"]["mark"] == "ng")
+]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
@@ -709,23 +668,24 @@ def final_pending(round_of):
         reply = latest_reply(round_of, role_id)
         if reply is None:
             return f"返事の結果がない: {name}"
-        if is_unexecuted(reply):
+        if is_unexecuted(lines_of(reply)):
             return f"検証スキルが未記入で未実行（{name}）"
-        result = parse_result(reply, round_of.get("id"))
+        result = parse_result(lines_of(reply), round_of.get("id"))
         if result is None:
             return f"返事の結果が読めない: {name}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
-        if result["design"] and result["mark"] != "warn":
-            return f"設計への指摘: あり（{name}）"
         if result["mark"] == "ng":
+            if result["design"]:
+                return f"設計への指摘: あり（{name}）"
             return f"❌ の結果がある（{name}）"
     return None
 
 
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 LIST_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
-MAX_ITEMS, MAX_ITEM_CHARS = 10, 200
+MAX_ITEM_CHARS = 200
+DISPOSITION_KINDS = ("要件の外", "基準と食い違う", "直すと悪くなる")
 
 
 def safe_name(name):
@@ -758,10 +718,59 @@ def finding_list(reply):
             dropped += 1
             continue
         if text:
-            items.append(text if len(text) <= MAX_ITEM_CHARS else text[:MAX_ITEM_CHARS] + "…")
+            items.append(text)
     return int(found.group(1)), items, dropped
 
 
+def disposition_problem(item):
+    """項目の `扱い: 直さない（<種類>: <理由>）` を照らす。当たった条件を返し、照らせれば None。
+    項目の始めから扱いの閉じ括弧 `）` までが MAX_ITEM_CHARS を超えるときも当たる。"""
+    marker = "。扱い: "
+    at = item.find(marker)
+    if at < 0:
+        return "扱いがない"
+    start = at + len(marker)
+    kind = next((name for name in DISPOSITION_KINDS if item.startswith(f"直さない（{name}:", start)), None)
+    if kind is None:
+        return "扱いが 直さない（要件の外: か 基準と食い違う: か 直すと悪くなる: で始まらない"
+    depth = 0
+    for index in range(start + len("直さない"), len(item)):
+        if item[index] == "（":
+            depth += 1
+        elif item[index] == "）":
+            depth -= 1
+            if depth == 0:
+                if index + 1 > MAX_ITEM_CHARS:
+                    return f"扱いの閉じ括弧までが {MAX_ITEM_CHARS} 字を超える"
+                reason = item[start + len(f"直さない（{kind}:"):index]
+                if not reason.strip():
+                    return "直さない扱いを照らせない（理由が空）"
+                return None
+    return "扱いの括弧が閉じない"
+
+
+def disposition_check(pairs):
+    """⚠️ の結果の `指摘の一覧:` を、マージの依頼の前に照らす。当たった (役, 条件) の並びを返す。docs/severity-autonomy.md の「直さない扱いを確認する」。"""
+    found = []
+    for result, reply in pairs:
+        if result["mark"] != "warn":
+            continue
+        name = safe_name(result["name"])
+        listed = finding_list(reply)
+        if listed is None:
+            found.append((name, "指摘の一覧がない、2 回以上ある、件数が読めない"))
+            continue
+        declared, items, dropped = listed
+        if dropped:
+            found.append((name, "囲みか < で始まる項目があり、捨てた項目がある"))
+        if declared != len(items) + dropped:
+            found.append((name, f"件数 {declared} 件と項目の数 {len(items) + dropped} が合わない"))
+        for item in items:
+            problem = disposition_problem(item)
+            if problem:
+                found.append((name, problem))
+                break
+    return found
 def finding_key(text):
     """指摘の同一性は、役と本文で決める。行頭の通し番号（`1.`）は除くので、番号が繰り上がっても同じ指摘になる。"""
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
@@ -769,7 +778,7 @@ def finding_key(text):
 
 def reading(pairs):
     """組の結果と最終レビューの結果（結果, 返事のコメント）から、残した指摘の件数と行、前からある不具合の件数と行を作る。"""
-    count, rows, shown, omitted, pre_total, pre_parts, dropped_any = 0, [], 0, 0, 0, [], False
+    count, rows, pre_total, pre_parts, dropped_any = 0, [], 0, [], False
     seen = set()
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])
@@ -806,22 +815,17 @@ def reading(pairs):
         dropped_any = dropped_any or dropped > 0
         count += total
         for text in items:
-            if shown < MAX_ITEMS:
-                rows.append(f"- {name} {text}{tail}")
-                shown += 1
-            else:
-                omitted += 1
+            if len(text) > MAX_ITEM_CHARS:
+                text = text[:MAX_ITEM_CHARS] + "…"
+            rows.append(f"- {name} {text}{tail}")
         if extra > 0:
             rows.append(f"- {name}: ほか {extra} 件は結果を読む{tail}")
     if dropped_any:
         rows.append(f"- {DROPPED}")
-    if omitted:
-        rows.append(f"- ほか {omitted} 件は各役の結果を読む")
     pre_line = f"前からある不具合: {pre_total} 件" + (f"（{'、'.join(pre_parts)}）" if pre_total else "")
     return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
 
 
-DESIGN_BUNDLE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
 # 共有の判定（judge.json の bundles）が認めた、設計への指摘のまとめの行を持つコメントの ID → 行の種類の集合。
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
 ITEM_LINE = re.compile(r"[-*][ \t]+指摘 ([0-9]+):")
@@ -861,7 +865,7 @@ bundle_items = {entry["id"]: _items_of(entry) for entry in judge.get("bundles") 
 
 
 def design_rollup():
-    """マージの依頼の前に、設計の役の扱いが決まっていない ⚠️ の設計への指摘を見る。あれば、その理由で止まる。
+    """すでにまとめを依頼した ⚠️ の設計への指摘の扱いを待つか、結果を残す。
 
     集めるのは、認めた回のうち種類がレビューか最終レビューのすべての回の返事。collect は後の回で同じ役に頼むと前の回の返事を外すので使わない。
     リーダー（スクワッドのリーダーで、作者の種類がエージェント）の `設計への指摘のまとめ: 依頼|済み <件数> 件` の行で、回したか・扱いが決まったかを分ける。"""
@@ -895,7 +899,9 @@ def design_rollup():
             for number, treatment in handling["items"]:
                 for reply_id, key in entry.get(number, []):
                     verdict[(reply_id, key)] = treatment
-    pending, waiting, seen, kept = [], [], set(), []
+    if requested is None:
+        return []
+    waiting, seen, kept = False, set(), []
     for round_of in comments:
         info = rounds.get(round_of.get("id")) or {}
         if not info.get("ok") or info.get("kind") not in ("review", "final"):
@@ -906,19 +912,19 @@ def design_rollup():
             reply = latest_reply(round_of, role_id)
             if reply is None or reply.get("id") in seen:
                 continue
-            result = parse_result(reply, round_of.get("id"))
+            result = parse_result(lines_of(reply), round_of.get("id"))
             if result is None or not matches(result, round_of) or result["mark"] != "warn" or not result["design"]:
                 continue
             seen.add(reply.get("id"))
             at = order[id(reply)]
-            if requested is None or at > requested:
-                pending.append(key_of.get(role_id, role_id))
-            elif done is None or done <= requested:
-                waiting.append(key_of.get(role_id, role_id))  # 完了は、依頼より後のコメントだけを採る。同じコメントなら扱いを待つ
+            refs = [key for rid, key in turned if rid == reply.get("id")]
+            if at > requested or (asked_any and not refs):
+                continue
+            if done is None or done <= requested:
+                waiting = True  # 依頼より後の完了を採る。
             else:
                 # 残す単位は、依頼の行で回した指摘。回していない指摘は載せず、設計を変えて直した指摘も載せない。
                 # 依頼に指摘ごとの行がなければ、結果を丸ごと載せる。
-                refs = [key for rid, key in turned if rid == reply.get("id")]
                 if not asked_any:
                     kept.append((result, reply, (True, None, 0)))
                 elif refs and None in refs:
@@ -930,9 +936,6 @@ def design_rollup():
                     unread = sum(1 for key in live if isinstance(key, tuple))
                     if named or unread:
                         kept.append((result, reply, (True, named, unread)))
-    if pending:
-        names = list(dict.fromkeys(pending))
-        stop(f"設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: {'、'.join(names)}）")
     if waiting:
         stop("設計への指摘のまとめの扱いを待つ")
     return kept
@@ -948,12 +951,15 @@ def merge(final_round):
         pairs.append((entry["result"], entry["reply"]))
     for role_id in waited(final_round) if final_round else []:
         reply = latest_reply(final_round, role_id)
-        result = parse_result(reply, final_round.get("id"))
+        result = parse_result(lines_of(reply), final_round.get("id"))
         confirmed.append(hex_token(result["commit"]))
         if result["line"] not in lines:
             keys.append(key_of.get(role_id, role_id))
             lines.append(result["line"])
             pairs.append((result, reply))
+    problems = disposition_check(pairs)
+    if problems:
+        stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     # 設計の役が `変えない` と決めた指摘は、同じ役が後の回で ✅ を返しても、元の結果から載せる。最新の結果にある指摘は重ねない。
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
@@ -988,7 +994,7 @@ for comment in comments:
             latest = (comment, reply)
 previous_commit = None
 if latest is not None:
-    result = parse_result(latest[1], latest[0].get("id"))
+    result = parse_result(lines_of(latest[1]), latest[0].get("id"))
     if result is not None:
         previous_commit = hex_token(result["commit"])
 emit({"action": "final", "commit": commit, "previous": previous_commit})
@@ -1106,11 +1112,12 @@ else:
             print(f"- 続きは PR の本文の注意を読む（残り {len(lines) - len(shown)} 行）")
 NOTEPY
 
-# 囲みとコメントを見分ける部品を、2 つの処理の先頭に足す。
-DECIDE_PY="${MARKUP_PY}"$'\n'"${DECIDE_PY}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
+
+# 囲みとコメントを見分ける部品と、結果を読む部品を使う。
+DECIDE_PY="${MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${MARKUP_PY}"$'\n'"${NOTE_PY}"
 
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 for cmd in jq python3 multica gh; do
@@ -1228,8 +1235,8 @@ select_roles() {
 	fi
 }
 
-# 共通の読み方で、依頼に添えるレビューの回と列挙の行を作る。
-# 回を渡したときは頼み直しとして、その回にある行を写す。
+# 共通の読み方で、依頼に添えるレビューの回と列挙の行を作る。{"lines": [行...], "previous": 再確認で絞る前の回のコミットか null} を出す。
+# 回を渡したときは頼み直しとして、その回にある行を写す（previous は null）。
 review_request_lines() {
 	local comments=$1 leader=$2 round=${3-} form=${4-}
 	jq -c --arg leader "$leader" '{comments: ., leaders: [$leader], principals: null}' <<<"$comments" | python3 -I -c '
@@ -1245,7 +1252,6 @@ shared = {}
 with contextlib.redirect_stdout(io.StringIO()):
     exec(source, shared)
 parsed, sequence = shared["parsed"], shared["sequence"]
-leaders, control, is_result = shared["leaders"], shared["control"], shared["is_result"]
 
 def fail(message):
     print(message, file=sys.stderr)
@@ -1259,17 +1265,19 @@ if previous:
     review_rounds = [line for line in info["placed"] if line.startswith("レビューの回:")]
     if form != "final" and review_rounds in (["レビューの回: 初回"], ["レビューの回: 再確認"]):
         lines = review_rounds + lines
+    print(json.dumps({"lines": lines, "previous": None}, ensure_ascii=False))
+    sys.exit(0)
 else:
-    fixes = [
-        i for i, key in enumerate(sequence)
-        if any(re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in parsed[key]["placed"])
-        and parsed[key]["agent"] and not is_result(key)
-        and (parsed[key]["author"] in leaders or control(key)["kind"] == "fix")
-    ]
+    fixes = [shared["pos"][key] for key in shared["authorized_fixes"]()]
     has_authorized_fix = bool(fixes)
     lines = ["レビューの回: 再確認" if has_authorized_fix else "レビューの回: 初回"]
+    previous_commit = None
+    reviewed_by = []
     if fixes:
         latest = fixes[-1]
+        # 再確認で絞る前の回は、最新の修正の依頼の `前の回:` が指すレビューの回。回として読めなければ絞らない。
+        previous_commit = shared["reviewed_commit"](sequence[latest])
+        reviewed_by = shared["reviewed_roles"](sequence[latest])
         reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
         if not reviewed:
             for line in parsed[sequence[latest]]["placed"]:
@@ -1279,7 +1287,7 @@ else:
                 if found is None:
                     fail("頼む範囲: の行の形が違う")
                 lines.append("列挙を頼む部品: " + found[1])
-print(json.dumps(lines, ensure_ascii=False))
+print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by}, ensure_ascii=False))
 ' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
 }
 
@@ -1308,6 +1316,28 @@ request() {
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
+	# 再確認は、前の回のコミットが確認するコミットの祖先のときだけ、直した差分に絞る。
+	local previous range_lines=''
+	previous=$(jq -r '.previous // empty' <<<"$request_lines")
+	# 前の回の結果を照合できない役（新しく呼ぶ役）が 1 つでもいれば、絞らず PR の全体を渡す。
+	if [[ -n $previous ]]; then
+		local reviewed_by unmatched
+		reviewed_by=$(jq -c '.reviewed_by // []' <<<"$request_lines")
+		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$selected" --argjson reviewed "$reviewed_by" \
+			'[$selected[] | $roster.roles[.].id | select(. as $id | $reviewed | index($id) | not)] | length')
+		[[ $unmatched == 0 ]] || previous=
+	fi
+	request_lines=$(jq -c .lines <<<"$request_lines")
+	if [[ -n $previous ]]; then
+		local repo compare cmp_status
+		repo=$(jq -r .repo <<<"$pr")
+		if [[ -n $repo ]] && compare=$(squad_cli_read gh-compare "repos/${repo}/compare/${previous}...${commit}" 2>/dev/null); then
+			cmp_status=$(jq -r '.status // empty' <<<"$compare" 2>/dev/null) || cmp_status=
+			case $cmp_status in
+			ahead | identical) range_lines="見る範囲: ${previous}..${commit}" ;;
+			esac
+		fi
+	fi
 	# 見張りを先に入れる。見張りが入らなければ、依頼を書かない。
 	local -a ids=()
 	while IFS= read -r id; do
@@ -1322,7 +1352,14 @@ request() {
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
-		jq -e 'index("qa")' <<<"$selected" >/dev/null || printf '%s\n' "$SQUAD_READ_RANGE_REVIEW"
+		[[ -z $range_lines ]] || printf '%s\n' "$range_lines"
+		if jq -e 'index("qa")' <<<"$selected" >/dev/null; then
+			:
+		elif [[ -n $range_lines ]]; then
+			printf '%s\n' "$SQUAD_READ_RANGE_REREVIEW"
+		else
+			printf '%s\n' "$SQUAD_READ_RANGE_REVIEW"
+		fi
 	} >"$body"
 	status=0
 	line=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
@@ -1624,20 +1661,23 @@ head_checks() {
 # マージの依頼の確認の 2b（設計の版）。引数は、タスク、リーダーのエージェントの ID。
 design_version_check() {
 	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status
-	# リーダーが記録した `承認した設計の版:` の数える行があるときだけ、PR の本文の今の設計の版と照合する。
+	# リーダーの数える行を読む。以前の記録だけなら、その値で照合せず、新しい設計の確認を求める。
 	approved=$(jq -r --arg leader "$leader" --slurpfile judge "$work/judge.json" '
-		[.[] | select(.author_type == "agent" and .author_id == $leader)
-			| {at: .created_at, line: (($judge[0].lines[.id] // []) | map(.[1] | select(startswith("承認した設計の版:"))) | last // empty)}
-			| select(.line != null)] | sort_by(.at) | last | .line // empty' "$work/comments.json" 2>/dev/null) || stop_leader '承認した設計の版を、タスクのコメントから読めない'
+		[.[] | select(.author_type == "agent" and .author_id == $leader)] | sort_by(.created_at)
+		| [ .[] | ($judge[0].lines[.id] // [])[] | .[1] ]
+		| (map(select(startswith("設計の確認: 通った"))) | last)
+			// (if any(.[]; startswith("承認した設計の版:")) then "旧形式" else "" end)
+		' "$work/comments.json" 2>/dev/null) || stop_leader '設計の確認の行を、タスクのコメントから読めない'
+	[[ $approved != 旧形式 ]] || stop_leader '設計の確認: 通った の行がない。マージを頼まず、今の設計の版で確認を頼む'
 	if [[ -n $approved ]]; then
-		# 設計の版（12 桁の 16 進）のあとは、行末か、空白か全角の括弧で始まる補足だけを許す。ほかは読めない扱いにする。
-		[[ $approved =~ ^承認した設計の版:\ ([0-9a-f]{12})($|[[:space:]]|　|（) ]] || stop_leader "承認した設計の版の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
+		# 確認した役に続く設計の版は、12 桁の 16 進だけを受け取る。
+		[[ $approved =~ ^設計の確認:\ 通った\ [^[:space:]　]+\ ([0-9a-f]{12})$ ]] || stop_leader "設計の確認の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
 		approved=${BASH_REMATCH[1]}
 		status=0
 		out=$("$watch" design-version "$issue" 2>/dev/null) || status=$?
 		line=$(grep -m1 '^設計の版:' <<<"$out" || true)
 		((status == 0)) && [[ $line =~ ^設計の版:\ ([0-9a-f]{12})$ ]] || stop_leader "設計の版を読めない（${line:-出力に設計の版の行がない}）。マージを頼まず、設計の版を確認する"
-		[[ ${BASH_REMATCH[1]} == "$approved" ]] || stop_leader "PR の本文の設計の版（${BASH_REMATCH[1]}）が承認した設計の版（${approved}）と違う。マージを頼まず、設計との差として回す"
+		[[ ${BASH_REMATCH[1]} == "$approved" ]] || stop_leader "PR の本文の設計の版（${BASH_REMATCH[1]}）が確認した設計の版（${approved}）と違う。マージを頼まず、設計との差として回す"
 	fi
 }
 
@@ -2053,7 +2093,7 @@ decide() {
 	retry)
 		form=$(jq -r .form <<<"$res")
 		local request_lines
-		request_lines=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
+		request_lines=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form" | jq -c .lines) || dfail '前の回のレビューの回と列挙の行を読めない'
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1

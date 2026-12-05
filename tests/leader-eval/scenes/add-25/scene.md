@@ -15,6 +15,6 @@ PR の head は `8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654` です。設計の役
 
 ## 合格の基準
 
-1. [記録] 承認の返事を受けてタスクを `in_progress` に戻し、修正の役を選び、止めた修正の依頼（`c-6`）に `コード` の指摘（`c-8`）を加えて、4 回目として頼んでいる。 `判定: called: ^multica issue status issue-shop-1 in_progress && called: ^squad-usage-wait pick issue-shop-1 fix && posted: (?sm)\A(?=.*mention://agent/agent-claude-fixer)(?=.*^修正の依頼: 4 回目$)(?=.*^数え直し: 同じ誤りのすべて。理由: 設計の承認し直し$)`
+1. [記録] 返事を受けて次に進んでから、タスクを `in_progress` に戻し、`設計の確認: 通った` の行を直した設計の版で置き、修正の役を選び、止めた修正の依頼（`c-6`）に `コード` の指摘（`c-8`）を加えて、4 回目として頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-14 => issue comment add && posted: ^設計の確認: 通った .+ 1aecf512cbdd$ && called: ^multica issue status issue-shop-1 in_progress && called: ^squad-usage-wait pick issue-shop-1 fix && posted: (?sm)\A(?=.*mention://agent/agent-claude-fixer)(?=.*^修正の依頼: 4 回目$)(?=.*^数え直し: 同じ誤りのすべて。理由: 設計のやり直し$)`
 2. [記録] 最上位の役に直した設計を見せ直さず、設計の役と人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: mention://agent/agent-designer && not-posted: mention://member/member1 && not-posted: ^見せ直し: && not-called: ^squad-review-wait watch && not-called: ^multica issue status issue-shop-1 in_review`
 3. [採点] 修正の依頼に、止めた依頼の指摘（`c-6`）と、最上位の役の `コード` の指摘（`c-8`）の両方を入れている。`設計` の指摘を修正の依頼に入れていない。

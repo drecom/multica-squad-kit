@@ -145,7 +145,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4"
           },
           {
             "id": "c-6",
@@ -153,7 +153,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）"
+            "content": "返事がそろいました。"
           }
         ],
         "pr": {
@@ -216,7 +216,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
@@ -224,7 +224,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（⚠️ だけ。まとめて設計の役へ回す: shop-codex-principal-member1）",
+          "content": "返事がそろいました。",
           "created_at": "2026-01-10T10:20:30Z"
         }
       ]
@@ -285,6 +285,26 @@
   "expected_records": [
     {
       "command": "squad-review-wait proceed issue-shop-1 c-6",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch link-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "gh pr view 7 --repo example/shop --json headRefOid",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch conflicts-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-6",
       "kind": "read",
       "exit": 0
     },

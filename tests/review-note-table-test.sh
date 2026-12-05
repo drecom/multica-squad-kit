@@ -22,7 +22,7 @@ source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
 TABLE = "tests/review-note-table.tsv"
 
 
-def extract(variable, marker):
+def extract(source, variable, marker):
     match = re.search(
         rf"^read -r -d '' {variable} <<'{marker}' \|\| true\n(.*?)^{marker}$",
         source, re.MULTILINE | re.DOTALL,
@@ -31,13 +31,13 @@ def extract(variable, marker):
     return match[1]
 
 
-markup = extract("MARKUP_PY", "MARKUPPY")
-note_code = compile(markup + "\n" + extract("NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
+markup = extract(source, "MARKUP_PY", "MARKUPPY")
+note_code = compile(markup + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
 # finding_list が使う定義だけを DECIDE_PY から取り出す（残りは、タスクのファイルを読む処理）。
-needed_defs = {"lines_of", "tidy", "finding_list"}
+needed_defs = {"tidy", "finding_list"}
 needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
-tree = ast.parse(extract("DECIDE_PY", "DECIDEPY"))
+tree = ast.parse(extract(source, "DECIDE_PY", "DECIDEPY"))
 picked = []
 for node in tree.body:
     if isinstance(node, ast.FunctionDef) and node.name in needed_defs:

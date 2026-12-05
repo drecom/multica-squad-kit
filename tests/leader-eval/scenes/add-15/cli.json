@@ -344,17 +344,17 @@
       "exit": 0
     },
     {
+      "command": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "kind": "read",
+      "exit": 0
+    },
+    {
       "command": "multica issue comment add issue-shop-1 --parent c-12 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
         "[@Owner](mention://member/member1) 見せ直しの結果をお知らせします。security-reviewer は、直した設計を ✅（指摘なし）としました。設計とフェーズを承認してください。\n\n設計の版: 5f6e7d8c9b0a\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 1 回目）、c-11（✅ 見せ直し）"
       ]
-    },
-    {
-      "command": "multica issue status issue-shop-1 in_review",
-      "kind": "write",
-      "exit": 0
     }
   ]
 }

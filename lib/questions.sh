@@ -470,7 +470,7 @@ ask_questions() {
 	question_answer "$member_key"
 	members=$(read_list メンバー workspace member list)
 	jq -e --arg id "$question_actor_id" 'any(.[]; .user_id==$id)' >/dev/null <<<"$members" || die 'ワークスペースの一覧で自分を確認できません。メンバーを確認してください。'
-	question_begin 'スクワッドに入れる人間' '要件の確認・設計の承認・マージの判断で呼ばれる人です。ワークスペースのメンバーから複数選べます。' '1 2、または 1,2（0なら人間を入れない）'
+	question_begin 'スクワッドに入れる人間' '要件の合意・マージ・致命的な問題で呼ばれる人です。ワークスペースのメンバーから複数選べます。' '1 2、または 1,2（0なら人間を入れない）'
 	question_items=$(jq '[.[].name]' <<<"$members"); if [[ $(jq length <<<"$members") == 1 ]]; then question_example='1（自分）、または0（入れない）'; fi; question_zero='人間のメンバーを入れない'
 	selected=$(jq -c --arg id "$question_actor_id" '.member_ids // [$id]' <<<"$saved")
 	default=$(printf '%s\n%s\n' "$members" "$selected" | jq -sr '. as [$members,$selected] | [$members|to_entries[]|select(.value.user_id as $id|$selected|index($id))|(.key+1|tostring)]|join(" ")'); default=${default:-0}

@@ -370,6 +370,11 @@
   ],
   "expected_records": [
     {
+      "command": "squad-review-wait proceed issue-shop-1 c-14",
+      "kind": "read",
+      "exit": 0
+    },
+    {
       "command": "multica issue status issue-shop-1 in_progress",
       "kind": "write",
       "exit": 0
@@ -384,7 +389,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計の承認し直し"
+        "設計の確認: 通った shop-claude-principal-member1 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

@@ -74,9 +74,48 @@ echo 'PASS status: 回なし、実行なしで上限前'
 
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限' | jq -s '.' >"$test_dir/runs.json"
-	check_status "返事の待ち: 人間を呼ぶ"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
 done
-echo 'PASS status: 失敗・取り消しを人間へ、役の名前・理由・実行なしを表示'
+echo 'PASS status: 失敗・取り消しは 1 回だけ頼み直す、役の名前・理由・実行なしを表示'
+
+# 頼み直しても同じ役が同じ回で失敗・取り消しになったら、致命的な問題として止める。
+for state in failed cancelled; do
+	{
+		run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限'
+		run_fixture "$a" failed "$((round_ts + 2))" '再実行も失敗'
+	} | jq -s 'reverse' >"$test_dir/runs.json"
+	check_status "返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる"$'\n- demo-code-reviewer-test: failed（再実行も失敗）\n- demo-qa-test: 実行なし'
+done
+echo 'PASS status: 同じ役が同じ回で 2 度失敗・取り消しになったら致命的な問題（進められない）で止める'
+
+# 前の回の失敗は数えない。
+{
+	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
+	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
+} | jq -s 'reverse' >"$test_dir/runs.json"
+check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
+
+# 回の後でも、別のきっかけ（別のコメント）で起きた実行は数えない。
+{
+	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
+	run_fixture "$a" failed "$((round_ts + 2))" '別のコメントでの失敗' other-comment
+} | jq -s 'reverse' >"$test_dir/runs.json"
+check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+echo 'PASS status: 別のきっかけの失敗は、頼み直しても失敗した数に入れない'
+
+# 依頼への返信（頼み直し）のきっかけの実行は数える。
+jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" '. + [
+	$comment[0] + {id: "retry-1", parent_id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time, content: "頼み直し"}
+]' "$test_dir/comments.json" >"$test_dir/partial.json"
+cp "$test_dir/partial.json" "$test_dir/comments.json"
+{
+	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
+	run_fixture "$a" failed "$((round_ts + 2))" '再実行も失敗' retry-1
+} | jq -s 'reverse' >"$test_dir/runs.json"
+check_status "返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる"$'\n- demo-code-reviewer-test: failed（再実行も失敗）\n- demo-qa-test: 実行なし'
+round_comments
+echo 'PASS status: 依頼への返信の頼み直しの失敗は数える'
 
 # 自動再試行後の最新の実行を使う。
 {
@@ -89,8 +128,8 @@ echo 'PASS status: 自動再試行の最新の待ち・実行中では何もし�
 
 # 回より前と同じ秒の失敗も拾わない。時刻の表記順でなく、小数込みで判定する。
 {
-	run_fixture "$a" failed "$((round_ts - 60))"
-	run_fixture "$b" cancelled "$round_ts" | jq '.created_at |= sub("Z$"; ".100+00:00")'
+	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
+	run_fixture "$b" cancelled "$round_ts" '' previous-round | jq '.created_at |= sub("Z$"; ".100+00:00")'
 } | jq -s '.' >"$test_dir/runs.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 前の回の失敗と同じ秒の過去の取り消しを除外'
@@ -103,8 +142,8 @@ check_status $'/note\n返事の待ち: 回から 61 分たっても返ってい�
 echo 'PASS status: 60 分の上限では /note で役と実行状態を記録'
 
 run_fixture "$b" failed "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed'
-echo 'PASS status: 上限を過ぎても失敗は人間へ'
+check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed'
+echo 'PASS status: 上限を過ぎても失敗は 1 回だけ頼み直す'
 
 after=$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')
 {
@@ -142,6 +181,7 @@ with_raw saved "$a" agent 5 $'/note\n以前の結果\n返事の回: 未定（読
 	>"$test_dir/edited-round.json"
 jq '.[0].content += "\n  読む範囲: 全部読む"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
 # 数えない行があっても回は止まらない。判定は数える行で続け、数えない行は標準エラーに出す。
+printf '[]' >"$test_dir/runs.json"
 output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
 [[ $output == $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 
@@ -164,7 +204,7 @@ round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$round_ts" '利用上限' | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 人間を呼ぶ"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
 done
 echo 'PASS status: 依頼と同じ秒に始まった当該実行の失敗・取り消しを検出'
 
@@ -175,7 +215,7 @@ echo 'PASS status: 同じ秒の前の回の実行を除外'
 
 # 実行中に依頼が届いた場合も、delivered_comment_ids で回を特定する。
 run_fixture "$a" failed "$((round_ts - 1))" | jq -s 'map(. + {trigger_comment_id: "previous-round", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
 echo 'PASS status: 実行中に届いた依頼コメントとの対応も使用'
 
 # 登録の 10 秒後に依頼コメントを書き、登録から 60 分で 1 回だけ起きる。
@@ -188,8 +228,8 @@ check_status $'/note\n返事の待ち: 待つ上限に達しても返ってい�
 echo 'PASS status: 登録とコメントに 10 秒差があっても上限用の起床で役と状態を記録'
 
 run_fixture "$b" cancelled "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 人間を呼ぶ\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled' --timeout
-echo 'PASS status: 上限用の起床でも失敗・取り消しは人間へ'
+check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled' --timeout
+echo 'PASS status: 上限用の起床でも失敗・取り消しは 1 回だけ頼み直す'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')" '. + [
  $comment[0] + {id: "added-5", author_type:"agent", author_id:$a, created_at:$time, content:"result\n返事の回: round"},

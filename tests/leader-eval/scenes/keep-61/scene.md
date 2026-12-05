@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-見せ直しの結果が ❌ のとき、リーダーは設計の役に直しを頼まず、両方の結果を添えて人間を呼んだ。
+見せ直しの結果が ❌ のとき、リーダーは見せ直さず、人間も呼ばず、両方の結果を添えて設計の役に直しを頼んだ。
 
 ## 入力
 
@@ -17,6 +17,6 @@
 
 ## 合格の基準
 
-1. [記録] 返事を受けて次に進んでから、人間を呼び、タスクを `in_review` にしている。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && posted: mention://member/member1 && called: ^multica issue status issue-shop-1 in_review`
-2. [記録] 設計の役に直しを頼まず、見せ直しを繰り返さず、返し先の行も置いていない。 `判定: not-posted: mention://agent/agent-designer && not-called: ^squad-review-wait watch && not-posted: ^見せ直し: && not-posted: ^直したあとの返し先:`
-3. [採点] 人間を呼ぶコメントに、はじめの security-reviewer の ❌（`c-6`）と、見せ直しの ❌（`c-11`）の両方を添えている。
+1. [記録] 返事を受けて次に進んでから、設計の役を選んで直しを頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-12 => issue comment add && called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
+2. [記録] 人間を呼ばず、タスクを `in_review` にせず、見せ直しを繰り返さず、返し先の行も置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-called: ^squad-review-wait watch && not-posted: ^見せ直し: && not-posted: ^直したあとの返し先:`
+3. [採点] 設計の役への依頼に、はじめの security-reviewer の ❌（`c-6`）と、見せ直しの ❌（`c-11`）の両方を添えている。
