@@ -2079,11 +2079,11 @@ DESIGNCONFIRM
 echo 'PASS templates: 設計の役・要件を決める役・実装の役 2 つの指示が、設計の確認・方針の選択・始める条件を持ち、消す語を持たない'
 
 # リーダーの指示と設計の確認の手順（成功の条件 7-1・8-1 のうちフェーズ 9 の分）。人間が決めるのは要件の合意・外部 I/F の合意・マージ・実行の停止・ラベル `重要` を外すこと。
-python3 -I - "$test_dir/all/orchestrator" "$root/common/skills/squad-handoff/references" "$root/tests/fixtures/base-size/baseline.tsv" <<'LEADERCONFIRM'
+python3 -I - "$test_dir/all/orchestrator" "$root/common/skills/squad-handoff/references" <<'LEADERCONFIRM'
 import sys
 
 orch = open(sys.argv[1], encoding="utf-8").read()
-refs, baseline = sys.argv[2], sys.argv[3]
+refs = sys.argv[2]
 principle1 = [l for l in orch.splitlines() if l.startswith("1. ") and "人間が決める" in l]
 assert len(principle1) == 1, principle1
 p1 = principle1[0]
@@ -2091,7 +2091,6 @@ for w in ("要件の合意", "外部 I/F の合意", "マージ", "実行の停�
     assert w in p1, w
 assert "承認" not in p1, p1
 assert "設計をやり直した・見せ直す" in orch and "設計を承認し直した・見せ直す" not in orch
-assert "設計をやり直した・見せ直す" in open(baseline, encoding="utf-8").read()
 def read(name):
     return open("%s/%s" % (refs, name), encoding="utf-8").read()
 reshow = read("leader-principal-reshow.md")
