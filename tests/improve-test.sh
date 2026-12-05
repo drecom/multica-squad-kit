@@ -1213,7 +1213,6 @@ cat >"$watch_dir/usage-read" <<'MOCK'
 set -euo pipefail
 cat "$IMPROVE_TEST_DIR/usage.json"
 MOCK
-chmod +x "$watch_dir/usage-read"
 printf '%s' '{"claude":{"week":{"used_percent":90},"session":{"used_percent":3}},"codex":{"week":{"used_percent":5}}}' >"$watch_dir/usage.json"
 cat >"$watch_dir/improve-watch.py" <<'PY'
 import json
@@ -1825,6 +1824,7 @@ save(world)
 PY
 pass_at() { "$create_dir/run-watch.sh" --at "$1" >"$create_dir/$2.json"; }
 usage_is() { printf '%s' "$1" >"$create_dir/usage.json"; }
+[ -f "$create_dir/usage-read" ] && [ ! -x "$create_dir/usage-read" ] || fail "使用率を読むスクリプトは、実行の権限がないまま流します（配る squad-usage-read と同じ）"
 
 echo "-- 1 回目と読めない使用率: 作らない、見送り（2-1、2-2、3-2）"
 usage_is '{}'

@@ -666,7 +666,7 @@ def read_usage(path):
 
 def run_usage(command):
     try:
-        result = subprocess.run([str(command)], capture_output=True, text=True, timeout=USAGE_TIMEOUT)
+        result = subprocess.run(["bash", str(command)], capture_output=True, text=True, timeout=USAGE_TIMEOUT)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None, None, None
     return parse_usage(result.stdout) if result.returncode == 0 else (None, None, None)
@@ -1750,7 +1750,7 @@ def main():
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
-    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read）")
+    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で流すので実行の権限は要らない）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="窓の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
