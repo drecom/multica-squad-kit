@@ -238,7 +238,7 @@ b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtur
 062eeb53b794e9673a0b3918eee135a332db3e3e0311063d37eb3d85d1a80a1f  ./tests/fixtures/base-size/limits.tsv
 1f101323e801b8e3b8ab75a172c5bf97ce730c755df013ce6a65e34ed86e9796  ./tests/fixtures/base-size/role-lines-changed.tsv
 a004c05f3ea9a56ad2acdfaeb1ce540039e6da4bfcfcee6f326b4321254099f6  ./tests/fixtures/base-size/role-lines.tsv
-48e0b3d4df677774cf3551daae5f3442456fa9c677fd6cab215dc7ada0a99aff  ./tests/fixtures/base-size/rule-lines-changed.tsv
+707a54a76586ebc43e8eb5c59eb4d8061ed3923787cd19e3ebffc536103a4ea1  ./tests/fixtures/base-size/rule-lines-changed.tsv
 3c0255b17596f347ddab5c10e3af9f57e5f492f65321855cb767448f89ad568b  ./tests/fixtures/base-size/rule-lines.txt
 ec5cef23dc19fbcc621e52a3a5fd5d7604484515ff48b435163724ddad02fb43  ./tests/fixtures/ci-install/InRelease
 5da2715152d18bfb6bbbecb7f35a2537a23cb70982838668ee40d41661254cad  ./tests/fixtures/ci-install/InRelease.attacker
