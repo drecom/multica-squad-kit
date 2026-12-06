@@ -7,6 +7,7 @@ ca31ce6458c41a8ad5585e7274e5df59e8b47d0240b84d2e89007cd15b943f93  ./.agents/rule
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
 27b342465d7308e9c5cb26297923006d1d3238d9cbd386845cc01c9ebbfbad6d  ./.github/pull_request_template.md
 8f97cc856731369cf8063778fec4bf1158f72bb69f2e4450fb0ec055e754a140  ./.github/workflows/check.yml
+575f5cfa3f9b262dd89d0d818d9706b98c693d254b7945d81e09dd7811c5b6ed  ./.github/workflows/private-terms-pr.yml
 752d794e4f743c4f713def62c4bea75af747856c96ddf4c6f83caf3aefb0c495  ./.github/workflows/private-terms.yml
 878cab470ee899ad91ca8e92dda3a7b0773a195e42f8c26fcd652793f7a1e0aa  ./.github/workflows/release-assets.yml
 3305f31e0e3cefea5f9587a985e4e6f8a04a7e09af9def2879ed03771903260e  ./.github/workflows/scan.yml
@@ -14,7 +15,7 @@ ca31ce6458c41a8ad5585e7274e5df59e8b47d0240b84d2e89007cd15b943f93  ./.agents/rule
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 a55072d58281dd99781b3ae2af25ed9c07f220f52ee0f7941e3bfd503541a77a  ./AGENTS.md
 0074549b1b19c622bf24508d396ed79718e39e2dbaeaa205cfc73d516a9ee49c  ./CHANGELOG.md
-49f1af478d63c93d912379e9133a41846617c55b1ecb3d57201c1edfd8b1f193  ./CONTRIBUTING.md
+73d8af07552933d0dc528bc2c64772ce6a52aee6f76a48bda8f598c86f82e8d8  ./CONTRIBUTING.md
 53f74a0e3f39e54ecdcdd6377e13940c1900b29e3b503afbd54da8c6ea89afba  ./EXTENSIONS.md
 953a20ad374e703b973cfcc1467282346277b2fb4f26022de30c4b374702ff6a  ./README.md
 4bfb62062cea24362d6c9509234b4b753425a43a843e724d0613ab175bcfeb77  ./STYLE.md
@@ -198,7 +199,7 @@ f18a5d7c1abdc31b63365125af95da12a910229f8dae016c15630701e80c59b8  ./tests/captur
 992e5d3c8686278fb7fc2383e74bbb92bd4ea89dfc3bf580ff490686abb26cb9  ./tests/capture-usage-fixtures.py
 ec5cff7e73b258d86f17eb8b8dcbcb038ecf5a02bca7423b00bf9871df6fadb1  ./tests/check-action-advisories.py
 e1dc5678d6f92f23881ae8ed8d1853233f3a72cd46861d81c64e7c837802317d  ./tests/check-audit-targets.py
-f9ac4997347bc5313ba206fa2772dbe33023df9dc50091e3a0ddd5fd35a4d1ba  ./tests/check-content.py
+5bb2c0d869d9eb65f358d28c9e85c272b8783dd89bb645a4283bcb241667ddc4  ./tests/check-content.py
 646d4296a233e99d55fb72d99bc6f606fad5efe3951defef8ef32225525e2524  ./tests/check-content.sh
 5c51d75fac9cbc0071fab07c39377a007ab5086dc811a1f0268bd2b289e1c004  ./tests/check-terms.py
 7306f4613d1f7474280fec9fb1c60e8f7691cdd2bac9b2401855b2ac2ae9f1e5  ./tests/cli-fixture-lib.py
@@ -755,6 +756,8 @@ c4f02340ada1ed77d1fb3efd39ca901ab755715337e5ce8d3d1a10496c478408  ./tests/pr-wat
 a2b60e939c77b5bf7a0633765520aa6ea8ba968fb31b5821e44c5175ed445e0e  ./tests/pre-release-tests
 ba1934ed08410c1a51f5022ac331b0ba389f4bab5234aa70caf280743c843d23  ./tests/pre-release.sh
 13f2b6936e4ba6f49197275b68ca512631d2fcfb9df0c91ef861e5ce40eef0aa  ./tests/preflight-transition-test.sh
+75aee5b30fad8cc8c0af05f54d930d763709414c5de9bb805bc74cacf479d344  ./tests/private-terms-pr-test.sh
+8a3ad0e355d180c29494de7c45551dc59cc55766624dc4d8604e40a4ccca2a31  ./tests/private-terms-pr.sh
 6f6dce11064a86424a20d564461ca68060338febd788f48f82060ef804d519eb  ./tests/project-changes-test.sh
 ba7793f410d5026a6537b357cbc33127188d81703682af1aaaa01c200b405d78  ./tests/project-create-agent-repair-test.sh
 2044e0d4923750975caff4ca3101520ad2fce383f4011bcfbce535ce2b6591a7  ./tests/project-create-env-limits-fixture.sh
@@ -969,7 +972,7 @@ ee6b7147b86bc2ab2a67389c0500079661c0738ae91a8e2592d6f27eb3229208  ./tests/termin
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 fe08d2f5f96d330f10857dae780e44a4e84db444c85edeb798ba3b9e14599a7d  ./tests/terms-test.sh
 b636dce8b03a189103af6bcfde0ec9c67219044f110e4ec17ad23c2323744924  ./tests/test-runner-test.sh
-cd8ebab73adaf481344ac329b668353e1b6537584c33df8afe0d9bc9048ee61d  ./tests/test-weights
+8696ff69eed06b25c5b7315198b7b0ca889f53736c92c0157b245908b244419e  ./tests/test-weights
 347225975beb6006f37136ca5b8f034648e2bab6bbdcd0e5c096b57434aa67a1  ./tests/tty-session-cases.py
 61d9172eb96c235bbe8c8e07c09efcd07601e7929fdcb053218d8ba5a74ec56b  ./tests/tty-session.py
 ccb5916cdfeb32c97b156fec8ce2bf0e9ecfee1695a51550551d58f50d20f774  ./tests/ui-contrast.py
@@ -983,7 +986,7 @@ be44bb495671dcae60ded04113a06420a1762f05187120997d66683d04061265  ./tests/vm-wsl
 45cfa8b10d7ae240677ae76844ce23d11f41b8b9bf974e7659c702ea6fdf9736  ./tests/vm-wsl-test.sh
 0ec76259b59616e77e9616351ed6806e2d155f4aee483c3045b0b05d72705b56  ./tests/webhook-gh.py
 61354882edf138a31afaa66bf3fbed29415667418c12520793d345a190a246e1  ./tests/webhooks-test.sh
-a78df7529f73516c1a9b611044c02baeda2be7c78e96da2e8a636ac0f8974120  ./tests/workflow-rules-test.sh
+cb329262683932652eddf0125ee26f50098c9fc2da17654badee556fd1a5e803  ./tests/workflow-rules-test.sh
 c451d3c291b98a3dfcdee97b6ef63fb3aa33fa6b55f4e86c48c49aee29e2590c  ./tests/workspace-test.sh
 dc3dfd7c20b1327ccc6aaa27103914d3b91862615bc1d80a772026550d7f074b  ./vm/guest/provision.sh
 240e164722d4c82fde2d392548d4a38decb40165b33531aa8bdbad3a71fca0ff  ./vm/guest/record-server
