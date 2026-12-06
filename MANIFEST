@@ -88,7 +88,7 @@ b2e51b34d04aa6ea43549dc476a9e63cb6f7723c46cb1b91ac782de1f9048c93  ./common/skill
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
 698b4d5470ca2ac1ae6abb75e3283a8d7f04f7f90f37419158f222a20b384841  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
-0f87f213f75dad330d7f497af925450129fe5767eb64d6639aabca770ef40f2a  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
+aab0c8a269c0fa16831c9999f6517408a72e344c979ba6fa007ed30f89e36d9d  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 c399b89c2793735a1155ba549ee3846d80aad6ac4f77435ec4aa7fa1fceb2e54  ./common/skills/squad-handoff/references/leader-principal-final.md
 3b8aaec1a14a1c8e9ddddb5d2c0499d473f641a0dba4925459f2832d66569297  ./common/skills/squad-handoff/references/leader-principal-pick.md
 062ed65050d7d063f714d7c0281f8deff3b8c656bc582881a042479ad22298b5  ./common/skills/squad-handoff/references/leader-principal-reshow.md
@@ -117,7 +117,7 @@ bb62ad6b8e85b55d184edcba4fe47d6a05c234f08d1d54998e4a27f9ce8ae476  ./common/skill
 9bebba1dff46ede93fbd5273f1d280c3adaaf35f8e9d8cad2f93a72bad41983a  ./common/skills/squad-handoff/references/role-implementer.md
 4ae5acfbea67e8bb2522ab81622231b59c9d618b92a8f3ea34ed61b24e5e0d48  ./common/skills/squad-handoff/references/role-performance-reviewer.md
 79274fd4517c68f99622527bafbc90c53c5b679929bd7b892b2bf13e0f936ea0  ./common/skills/squad-handoff/references/role-planner.md
-42d7fa217f3029a8628c6e1a967b950fc28ca895577535853ffea813a3587e2d  ./common/skills/squad-handoff/references/role-principal.md
+be7ff01bd73a464b25f0b0ffa0cfb3a9b7b66e3ac4cd5178988c0cdf79c61e9d  ./common/skills/squad-handoff/references/role-principal.md
 f809103124363116ffb9d7a985aaaf7b71298283d6cbc1968267ff6f887aba1d  ./common/skills/squad-handoff/references/role-qa.md
 1ea0541e7658691d80c7d9adcfd8f2c6919cf50ca3697122e21394b8802f8c21  ./common/skills/squad-handoff/references/role-security-reviewer.md
 a2075758c48d889d38915be69f2109b84ad96e994b128e0b156a442718e72a14  ./common/skills/squad-handoff/references/role-ux-reviewer.md
