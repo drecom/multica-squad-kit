@@ -83,7 +83,7 @@ for name in ascii wide; do
  ! grep -qE '^ +[0-9]+  ' "$test_dir/wrap-$name.txt"
  ! grep -qF 'タスクを入れる場所です' "$test_dir/wrap-$name.txt"
  ! grep -qF 'Existing project' "$test_dir/wrap-$name.txt"
- awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = 1; i < start; i++) if (line[i] ~ /^\? (ワークスペース|プロジェクト|リポジトリ)/ || line[i] ~ /エージェントの/) exit 1; for (i = start; i < end - 1; i++) if (line[i] ~ /^[›?]/ || line[i] == "") exit 1}' "$test_dir/wrap-$name.txt"
+ awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = 1; i < start; i++) if (line[i] ~ /^\? (ワークスペース|プロジェクト|リポジトリ)/ || line[i] ~ /エージェントの/) exit 1; for (i = start; i < end - 1; i++) if (line[i] ~ /^(›|\?)/ || line[i] == "") exit 1}' "$test_dir/wrap-$name.txt"
 done
 echo 'PASS fold: 入力が端末の幅で折り返しても、折り返した行まで消して縮める'
 

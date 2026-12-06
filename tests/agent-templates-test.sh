@@ -1012,9 +1012,9 @@ fatal_section '3 つの種類' >"$test_dir/fatal-kinds"
 for kind in ① ② ③; do
 	[[ $(grep -c "^| $kind | " "$test_dir/fatal-kinds") -eq 1 ]]
 done
-[[ $(grep -cE '^\| [①②③] \| ' "$test_dir/fatal-kinds") -eq 3 ]]
+[[ $(grep -cE '^\| (①|②|③) \| ' "$test_dir/fatal-kinds") -eq 3 ]]
 for name in 要件 外へ出る変更 進められない; do
-	grep -q "^| [①②③] | $name | " "$test_dir/fatal-kinds"
+	grep -qE "^\| (①|②|③) \| $name \| " "$test_dir/fatal-kinds"
 done
 fatal_section '外へ出る変更の範囲' >"$test_dir/fatal-scope"
 [[ $(grep -cE '^\| ' "$test_dir/fatal-scope") -eq 7 ]]
