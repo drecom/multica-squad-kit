@@ -64,8 +64,8 @@ WRITE_PREFIXES = [
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
 REVIEWER_ROLE = "code-reviewer"
-COMPARE_ROLES = (REVIEWER_ROLE, "designer", "implementer", "planner")
-DIFF_ROLES = ("designer", "implementer")
+COMPARE_ROLES = (REVIEWER_ROLE, "designer", "fixer", "implementer", "planner")
+DIFF_ROLES = ("designer", "fixer", "implementer")
 REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
@@ -991,11 +991,12 @@ def run_command(cmd, cwd, env, timeout, stdin_text=None):
     return p.returncode, p.stdout, p.stderr
 
 
-def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools=()):
+def agent_command(runtime, model, thinking, prompt, executable=None, extra_tools=(), subagent=False):
     exe = executable or runtime
     if runtime == "claude":
+        tools = [*BUILTIN_TOOLS.split(), *(["Agent"] if subagent else [])]
         return [exe, "-p", prompt, "--model", model, "--effort", thinking,
-                "--setting-sources", "project", "--tools", *BUILTIN_TOOLS.split(),
+                "--setting-sources", "project", "--tools", *tools,
                 "--allowedTools", *ALLOWED_TOOLS, *extra_tools, "--permission-mode", "dontAsk",
                 "--no-session-persistence", "--strict-mcp-config", "--output-format", "json"]
     return [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-m", model,
@@ -1186,7 +1187,8 @@ def run_one(args):
     code, out, err = run_command(
         agent_command(args["runtime"], meta["model"], meta["thinking_level"], scene["input"], agent_path,
                       [*(GIT_TOOLS if settings.get("git") is True else ()),
-                       *(REVIEWER_TOOLS if role == REVIEWER_ROLE else ()), *fixtures]),
+                       *(REVIEWER_TOOLS if role == REVIEWER_ROLE else ()), *fixtures],
+                      subagent=settings.get("subagent") is True),
         work, env, timeout)
     result.update({"exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000),
                    "usage": parse_usage(args["runtime"], out, err)})
@@ -1201,8 +1203,9 @@ def run_one(args):
             response, denials, denied_calls, is_error = parse_agent_output(out)
             calls.extend(denied_calls)
             result["permission_denials"] = denials
-            if denials or is_error:
-                result["error"] = f"道具の呼び出しが {len(denials)} 件拒否されたか、実行が失敗した"
+            refused = [d for d in denials if not (settings.get("subagent") is True and d.get("tool_name") == "Agent")]
+            if refused or is_error:
+                result["error"] = f"道具の呼び出しが {len(refused)} 件拒否されたか、実行が失敗した"
         except (ValueError, TypeError) as e:
             response = ""
             result["error"] = f"実行の JSON が読めなかった: {e}"
