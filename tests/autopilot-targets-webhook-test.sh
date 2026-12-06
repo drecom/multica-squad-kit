@@ -146,7 +146,7 @@ phase5_kit=$root
 mkdir -p "$test_dir/phase5-extension" "$test_dir/phase5-bin"
 cp "$root/VERSION" "$test_dir/phase5-extension/kit-version"
 cat >"$test_dir/phase5-extension/autopilots.md" <<'DEFINITION'
-## App events {{project_key}} {{repository}}
+## App events {{project_key}} nightly {{repository}}
 
 - 範囲: `repository`
 - 担当: {{agent.dependabot-merger.name}}
@@ -311,6 +311,17 @@ jq -r '[.autopilots[]|select(.status=="paused")|.title]|sort|.[]' "$TEST_DB/db.j
 [[ $(wc -l <"$test_dir/plan-paused") -eq 2 ]]
 cmp "$test_dir/plan-paused" "$test_dir/synced-paused"
 echo 'PASS autopilot-targets: 確認に並んだ一時停止する登録は、流し直しで active から paused に変わった登録と一致する'
+cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"
+printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{}}' >"$phase5_package/extension-autopilot-targets.json"
+/bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop" and .value=="一時停止する（履歴は残す）")|.name]|sort|index("App events demo nightly example/app")!=null' "$TEST_DB/plan.json" >/dev/null
+jq -r '[.[]|select(.group=="オートパイロット" and .value=="一時停止する（履歴は残す）")|.name]|sort|.[]' "$TEST_DB/plan.json" >"$test_dir/plan-paused"
+/bin/bash "$test_dir/phase5-sync" >"$test_dir/out" 2>"$test_dir/err"
+jq -r '[.autopilots[]|select(.status=="paused")|.title]|sort|.[]' "$TEST_DB/db.json" | grep -vxF 'Dependabot の PR の週次の確認 demo example/wiki' >"$test_dir/synced-paused"
+[[ $(wc -l <"$test_dir/plan-paused") -eq 3 ]]
+cmp "$test_dir/plan-paused" "$test_dir/synced-paused"
+printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
+echo 'PASS autopilot-targets: 見出しの途中に固定の語があっても、確認に並ぶ一時停止の登録は流し直しで止まる登録と一致する'
 cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"
 phase5_edit '.autopilots|=map(if .id=="phase5-1" then .status="paused" else . end)'
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
