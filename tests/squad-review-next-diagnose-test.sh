@@ -186,6 +186,7 @@ expect_body '単独の診断' "見直しの種類: 診断
 診断の依頼: 2 回目。失敗: 同じ誤り 検証が失敗
 $role_line
 確認するコミット: $sha
+CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
 $split_line
 $read_range_diag
 
@@ -210,6 +211,7 @@ expect_body '複数の失敗' "見直しの種類: 診断
 診断の依頼: 3 回目。失敗: 同じ部品 src/a.ts
 $role_line
 確認するコミット: $sha
+CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
 $split_line
 $read_range_diag
 
@@ -241,6 +243,7 @@ expect_body 'rework' "見直しの種類: 設計と PR の見直し
 診断の依頼: 4 回目。失敗: 同じ誤り 検証
 $role_line
 確認するコミット: $sha
+CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
 手戻りの見直し: 頼んだ。合図: 修正の依頼が 4 回目。理由: 同じ誤りが続いた
 $split_line
 $read_range_diag_design
@@ -258,6 +261,7 @@ expect_body 'mark' "見直しの種類: 設計と PR の見直し
 診断の依頼: 4 回目。失敗: 同じ部品 部品
 $role_line
 確認するコミット: $sha
+CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
 重要のマーク: 付けた。基準: 共通 4。理由: 設計の変更を伴う
 $split_line
 $read_range_diag_design
