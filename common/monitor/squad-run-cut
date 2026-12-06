@@ -48,7 +48,7 @@ check() {
 
 lines_ok() {
 	local file=$1 key
-	for key in '区切り:' '済んだこと:' '残り:' '次に読む場所:'; do
+	for key in '区切り:' '済んだこと:' '残り:' '次に読む場所:' '詰まりそうな所:'; do
 		if ! grep -Eq "^${key}[[:space:]]*[^[:space:]]" "$file"; then
 			echo "引き継ぎのファイルに、中身のある「${key}」の行がありません" >&2
 			return 1

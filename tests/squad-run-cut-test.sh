@@ -154,6 +154,7 @@ write_handoff() {
 済んだこと: 設計と実装の 3 つ目まで
 残り: 4 つ目の実装とテスト
 次に読む場所: docs の「区切り」の節
+詰まりそうな所: なし
 EOF
 }
 
@@ -285,7 +286,7 @@ expect_status 1 '値が 0'
 no_calls '値が 0'
 
 reset
-for key in '区切り:' '済んだこと:' '残り:' '次に読む場所:'; do
+for key in '区切り:' '済んだこと:' '残り:' '次に読む場所:' '詰まりそうな所:'; do
 	write_handoff
 	grep -v "^${key}" "$handoff" >"$handoff.new"
 	run post $TASK "$handoff.new" $SELF $LEADER

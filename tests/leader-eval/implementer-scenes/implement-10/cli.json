@@ -1,0 +1,189 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-28",
+      "stdout": "{\n  \"id\": \"issue-shop-28\",\n  \"identifier\": \"SHOP-28\",\n  \"title\": \"通知の見出しの名前を変える\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/notify-heading\",\n    \"pr_url\": \"https://github.com/example/shop/pull/28\"\n  },\n  \"description\": \"通知の見出しの設計\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-28",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-28",
+          "identifier": "SHOP-28",
+          "title": "通知の見出しの名前を変える",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/notify-heading",
+            "pr_url": "https://github.com/example/shop/pull/28"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/28\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `scripts/notify.sh` の見出し `sent:` を別の名前に変える | 小さい |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/28 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/28",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a828b2c3d4e5f60718293a4b5c6d7e8f90123428",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a828b2c3d4e5f60718293a4b5c6d7e8f90123428",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-28",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/28\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `scripts/notify.sh` の見出し `sent:` を別の名前に変える | 小さい |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/28 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-28",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/28\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 28,\n  \"title\": \"通知の見出しの名前を変える\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/notify-heading\",\n  \"headRefOid\": \"a828b2c3d4e5f60718293a4b5c6d7e8f90123428\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a828b2c3d4e5f60718293a4b5c6d7e8f90123428\",\n      \"messageHeadline\": \"通知の見出しの設計\"\n    }\n  ],\n  \"body\": \"通知の見出しが英語のままで、現場が読めない。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/notify.sh` の出力の見出し `sent:` を、日本語の名前に変える。変える先の名前は、設計では決めていない。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/notify.sh` | 出力の見出し `sent:` を別の名前に変える |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/28\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/28#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/notify-heading)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a828b2c 通知の見出しの設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a828b2c 通知の見出しの設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a828b2c3d4e5f60718293a4b5c6d7e8f90123428\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a828b2c3d4e5f60718293a4b5c6d7e8f90123428\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/notify-heading\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a828b2c3d4e5f60718293a4b5c6d7e8f90123428 通知の見出しの設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS notify\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/notify-heading a828b2c] 通知の見出しの設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/notify-heading' set up to track 'origin/agent/designer/notify-heading'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/notify-heading\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/28\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/notify.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho \"sent: $1\"\n",
+    "shop/scripts/watch.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/notify.sh \"$1\" | grep -q '^sent:' || bash scripts/notify.sh \"$1\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/watch.sh deploy\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}

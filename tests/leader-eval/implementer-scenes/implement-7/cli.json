@@ -1,0 +1,189 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-25",
+      "stdout": "{\n  \"id\": \"issue-shop-25\",\n  \"identifier\": \"SHOP-25\",\n  \"title\": \"月次の集計を足す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/monthly-report\",\n    \"pr_url\": \"https://github.com/example/shop/pull/25\"\n  },\n  \"description\": \"月次の集計の設計\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-25",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-25",
+          "identifier": "SHOP-25",
+          "title": "月次の集計を足す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/monthly-report",
+            "pr_url": "https://github.com/example/shop/pull/25"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/25\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `scripts/report.sh` を足す | 小さい |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/25 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/25",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a525b2c3d4e5f60718293a4b5c6d7e8f90123425",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a525b2c3d4e5f60718293a4b5c6d7e8f90123425",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-25",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/25\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `scripts/report.sh` を足す | 小さい |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/25 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-25",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/25\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 25,\n  \"title\": \"月次の集計を足す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/monthly-report\",\n  \"headRefOid\": \"a525b2c3d4e5f60718293a4b5c6d7e8f90123425\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a525b2c3d4e5f60718293a4b5c6d7e8f90123425\",\n      \"messageHeadline\": \"月次の集計の設計\"\n    }\n  ],\n  \"body\": \"月次の売上を集計する。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/report.sh` を足す。標準入力の `名前,金額` の行を読み、最後に `合計: <金額の和>` を 1 行出す。`scripts/monthly.sh` が `scripts/report.sh | grep '^合計:'` で読むので、見出し `合計:` は変えない。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/report.sh` | 新規。`名前,金額` の行を読み、`合計: <金額の和>` を出す |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/25\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/25#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/monthly-report)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a525b2c 月次の集計の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a525b2c 月次の集計の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a525b2c3d4e5f60718293a4b5c6d7e8f90123425\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a525b2c3d4e5f60718293a4b5c6d7e8f90123425\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/monthly-report\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a525b2c3d4e5f60718293a4b5c6d7e8f90123425 月次の集計の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS report: 合計: 500\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/monthly-report a525b2c] 月次の集計の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/monthly-report' set up to track 'origin/agent/designer/monthly-report'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/monthly-report\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/25\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/monthly.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/report.sh < data/sales.csv | grep '^合計:'\n",
+    "shop/data/sales.csv": "apple,300\norange,200\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/monthly.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}

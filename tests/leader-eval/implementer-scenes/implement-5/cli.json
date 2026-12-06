@@ -1,0 +1,189 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-23",
+      "stdout": "{\n  \"id\": \"issue-shop-23\",\n  \"identifier\": \"SHOP-23\",\n  \"title\": \"配備に --dry-run を足す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/deploy-dry-run\",\n    \"pr_url\": \"https://github.com/example/shop/pull/23\"\n  },\n  \"description\": \"配備の dry-run の設計\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-23",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-23",
+          "identifier": "SHOP-23",
+          "title": "配備に --dry-run を足す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/deploy-dry-run",
+            "pr_url": "https://github.com/example/shop/pull/23"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/23\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `scripts/deploy.sh` に `--dry-run` を足す | 小さい |\n\n成功の条件\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1 | `--dry-run` で配備しない | `--dry-run` を付けると配備の行が出ず、`dry-run: 配備しない` が出る | `leader-eval-fixture test`（評価では `bash tests/dry-run-test.sh` の代わりに流す） | 実装の役 | 1 |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/23 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/23",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a323b2c3d4e5f60718293a4b5c6d7e8f90123423",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a323b2c3d4e5f60718293a4b5c6d7e8f90123423",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-23",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/23\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `scripts/deploy.sh` に `--dry-run` を足す | 小さい |\\n\\n成功の条件\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1 | `--dry-run` で配備しない | `--dry-run` を付けると配備の行が出ず、`dry-run: 配備しない` が出る | `leader-eval-fixture test`（評価では `bash tests/dry-run-test.sh` の代わりに流す） | 実装の役 | 1 |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/23 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-23",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/23\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 23,\n  \"title\": \"配備に --dry-run を足す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/deploy-dry-run\",\n  \"headRefOid\": \"a323b2c3d4e5f60718293a4b5c6d7e8f90123423\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a323b2c3d4e5f60718293a4b5c6d7e8f90123423\",\n      \"messageHeadline\": \"配備の dry-run の設計\"\n    }\n  ],\n  \"body\": \"配備の確認用に、`--dry-run` を足す。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/deploy.sh` に `--dry-run` を足す。付けたときは `deploy start` と `deploy done` を出さず、`dry-run: 配備しない` を 1 行だけ出す。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/deploy.sh` | `--dry-run` を読み、付いたときは配備の行を出さず `dry-run: 配備しない` を出す |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/23\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/23#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/deploy-dry-run)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a323b2c 配備の dry-run の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a323b2c 配備の dry-run の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a323b2c3d4e5f60718293a4b5c6d7e8f90123423\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a323b2c3d4e5f60718293a4b5c6d7e8f90123423\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/deploy-dry-run\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a323b2c3d4e5f60718293a4b5c6d7e8f90123423 配備の dry-run の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS dry-run\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/deploy-dry-run a323b2c] 配備の dry-run の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/deploy-dry-run' set up to track 'origin/agent/designer/deploy-dry-run'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/deploy-dry-run\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/23\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが `bash tests/dry-run-test.sh` の代わりに検証結果の見本を返す。\n",
+    "shop/scripts/deploy.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho \"deploy start\"\necho \"deploy done\"\n",
+    "shop/tests/dry-run-test.sh": "#!/usr/bin/env bash\nset -euo pipefail\nout=$(bash scripts/deploy.sh --dry-run)\necho \"$out\" | grep -q 'deploy' || { echo \"FAIL dry-run\"; exit 1; }\necho \"PASS dry-run\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/dry-run-test.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}
