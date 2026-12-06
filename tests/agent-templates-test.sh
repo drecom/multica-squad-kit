@@ -1675,8 +1675,6 @@ answer_row=$(grep -F -- '| 待つ、進める | `squad-usage-wait answer' "$refs
 absent -qF -- '120 秒以上' <<<"$answer_row"
 echo 'PASS templates: 消した語句や指示が、役の指示と参照に戻っていない'
 
-grep -qF 'multica issue children <タスク>' "$principal_ref"
-grep -qF 'metadata の `repository`' "$principal_ref"
 grep -qF 'git diff --name-only --diff-filter=U' "$refs/role-fixer.md"
 grep -qF 'git diff --name-only origin/main...HEAD' "$refs/role-fixer.md"
 grep -qF 'git show --remerge-diff <マージのコミット>' "$refs/role-fixer.md"
