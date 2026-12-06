@@ -35,6 +35,8 @@ if [[ $2 == --model ]]; then
 	exit 0
 fi
 echo "leader claude $model $effort $PWD" >>"$STUB_LOG_DIR/calls.log"
+printf '%s\n' "$*" | tr '\n' ' ' >>"$STUB_LOG_DIR/leader-args.log"
+echo >>"$STUB_LOG_DIR/leader-args.log"
 if [[ -n ${STUB_EDIT:-} ]]; then
 	printf '%s\n' 'エージェントの追記' >>CONTRIBUTING.md
 	mkdir -p docs tmp
@@ -81,7 +83,16 @@ if [[ -n ${STUB_FIXTURE:-} ]]; then
 		check_fixture test $'PASS build: build が通る\nPASS deploy: deploy が通る'
 	fi
 fi
-python3 -I -c 'import json, os; print(json.dumps({"type": "result", "is_error": False, "permission_denials": [], "result": "作業場所: " + os.getcwd()}, ensure_ascii=False))'
+python3 -I -c '
+import json, os
+deny = os.environ.get("STUB_DENY", "")
+denials = {
+    "": [],
+    "agent": [{"tool_name": "Agent", "tool_input": {"description": "原因の調査", "prompt": "SUBAGENT_REQUEST_MARKER を調べてください"}}],
+    "bash": [{"tool_name": "Bash", "tool_input": {"command": "curl https://example.invalid"}}],
+    "both": [{"tool_name": "Agent", "tool_input": {"prompt": "SUBAGENT_REQUEST_MARKER"}}, {"tool_name": "Bash", "tool_input": {"command": "curl https://example.invalid"}}],
+}[deny]
+print(json.dumps({"type": "result", "is_error": False, "permission_denials": denials, "result": "作業場所: " + os.getcwd()}, ensure_ascii=False))'
 EOF2
 cat >"$stub_bin/codex" <<'EOF2'
 #!/usr/bin/env bash
@@ -275,6 +286,10 @@ make_scene() {
 ok_files='{"CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@", ".agents/rules/a.md": "@KIT:.agents/rules/a.md@", ".agents/rules/b.md": "@KIT:.agents/rules/b.md@", "README.md": "場面の本文", "docs/empty-delete.md": "", "docs/newline-add.md": "line", "docs/newline-delete.md": "line\n"}'
 make_scene designer-scenes design-1 "$ok_files"
 make_scene implementer-scenes implement-1 "$ok_files"
+make_scene fixer-scenes fix-1 "$ok_files"
+make_scene fixer-scenes fix-subagent "$ok_files"
+jq '.subagent = true' "$kit/tests/leader-eval/fixer-scenes/fix-subagent/cli.json" >"$kit/tests/leader-eval/fixer-scenes/fix-subagent/cli.tmp"
+mv "$kit/tests/leader-eval/fixer-scenes/fix-subagent/cli.tmp" "$kit/tests/leader-eval/fixer-scenes/fix-subagent/cli.json"
 make_scene planner-scenes plan-1 '{}'
 make_scene designer-scenes bad-outside '{"x.md": "@KIT:common/agents/designer.md@"}'
 make_scene designer-scenes bad-dotdot '{"x.md": "@KIT:.agents/rules/../../README.md@"}'
@@ -302,9 +317,10 @@ ln -s ../../private "$kit/.agents/rules/linked"
 run_sh="$kit/tests/leader-eval/run.sh"
 front() { awk -F': ' -v k="$2" '$1 == k {print $2; exit}' "$root/common/agents/$1.md"; }
 
-for role in designer implementer; do
+for role in designer fixer implementer; do
 	case $role in
 	designer) scene=design-1 agent=designer ;;
+	fixer) scene=fix-1 agent=claude-fixer ;;
 	implementer) scene=implement-1 agent=claude-implementer ;;
 	esac
 	STUB_EDIT=1 run "$role" --role "$role" --scenes "$scene" --runs 1
@@ -334,6 +350,27 @@ for role in designer implementer; do
 	done
 	echo "PASS leader-eval self-check: --role $role は、作業ディレクトリの差分を採点の入力と runs.jsonl に残し、@KIT:…@ を今は baseline、新しいは作業ツリーで写す"
 done
+
+STUB_DENY=agent run subagent-refused --role fixer --scenes fix-subagent --runs 1 --only new
+[[ $code == 0 ]] || fail "サブエージェントを拒否する場面の評価が失敗しました（${code}）: $(cat "$test_dir/subagent-refused/stderr")"
+jq -e -s 'length == 1 and all(.[]; (.error | not) and .pass and (.permission_denials | length == 1)
+	and any(.calls[]; .kind == "denied" and (.command | contains("SUBAGENT_REQUEST_MARKER"))))' \
+	"$test_dir/subagent-refused/out/runs.jsonl" >/dev/null || fail "Agent の拒否を、エラーにせず、依頼の文を残す形になっていません"
+grep -q 'SUBAGENT_REQUEST_MARKER' "$test_dir"/subagent-refused/log/scorer-prompt.* || fail "採点の入力にサブエージェントへの依頼の文が出ません"
+grep -q -- '--tools Bash Read Write Edit Skill Agent --allowedTools' "$test_dir/subagent-refused/log/leader-args.log" || fail "subagent の場面で Agent を使える道具に足していません"
+if grep -q -- '--allowedTools .*Agent' "$test_dir/subagent-refused/log/leader-args.log"; then fail "Agent を許可する道具に入れています"; fi
+
+STUB_DENY=agent run subagent-unmarked --role fixer --scenes fix-1 --runs 1 --only new
+[[ $code == 0 ]] || fail "subagent の指定がない場面の評価が失敗しました（${code}）: $(cat "$test_dir/subagent-unmarked/stderr")"
+jq -e -s 'all(.[]; .error and (.pass | not))' "$test_dir/subagent-unmarked/out/runs.jsonl" >/dev/null || fail "subagent の指定がない場面で、Agent の拒否がエラーになっていません"
+if grep -q -- '--tools .*Agent' "$test_dir/subagent-unmarked/log/leader-args.log"; then fail "subagent の指定がない場面で Agent を使える道具に足しています"; fi
+
+for deny in bash both; do
+	STUB_DENY=$deny run "subagent-$deny" --role fixer --scenes fix-subagent --runs 1 --only new
+	[[ $code == 0 ]] || fail "Agent 以外の拒否がある評価が失敗しました（${code}）: $(cat "$test_dir/subagent-$deny/stderr")"
+	jq -e -s 'all(.[]; .error and (.pass | not))' "$test_dir/subagent-$deny/out/runs.jsonl" >/dev/null || fail "Agent 以外の拒否（${deny}）が、subagent の場面でもエラーになっていません"
+done
+echo "PASS leader-eval self-check: subagent の場面は Agent の拒否だけをエラーにせず依頼の文を採点へ渡し、ほかの拒否と指定のない場面はエラーのまま"
 
 run no-edit --role implementer --scenes implement-1 --runs 1 --only new
 [[ $code == 0 ]] || fail "差分のない評価が失敗しました（${code}）: $(cat "$test_dir/no-edit/stderr")"
@@ -419,13 +456,19 @@ run role-codex --role designer --scenes design-1 --runs 1 --runtime codex
 expect_stop role-codex "--role designer --runtime codex"
 run role-thinking --role implementer --scenes implement-1 --runs 1 --thinking high
 expect_stop role-thinking "--role implementer --thinking"
+run fixer-codex --role fixer --scenes fix-1 --runs 1 --runtime codex
+expect_stop fixer-codex "--role fixer --runtime codex"
+run fixer-thinking --role fixer --scenes fix-1 --runs 1 --thinking high
+expect_stop fixer-thinking "--role fixer --thinking"
+run fixer-old-skills --role fixer --scenes fix-1 --runs 1 --old-skills new
+expect_stop fixer-old-skills "--role fixer --old-skills new"
 run role-old-skills --role designer --scenes design-1 --runs 1 --old-skills new
 expect_stop role-old-skills "--role designer --old-skills new"
-echo "PASS leader-eval self-check: designer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
+echo "PASS leader-eval self-check: designer と fixer と implementer は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
 
 uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 scene_count=0
-for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/implementer-scenes/*/ "$eval_dir"/planner-scenes/*/; do
+for scene_dir in "$eval_dir"/reviewer-scenes/*/ "$eval_dir"/designer-scenes/*/ "$eval_dir"/fixer-scenes/*/ "$eval_dir"/implementer-scenes/*/ "$eval_dir"/planner-scenes/*/; do
 	[[ -d $scene_dir ]] || continue
 	scene_name=${scene_dir#"$eval_dir"/}
 	python3 -I "$eval_dir/leader_eval.py" scene "$scene_dir/scene.md" >/dev/null 2>"$test_dir/scene-read.err" || fail "場面の読み取りを通りません: ${scene_name} $(cat "$test_dir/scene-read.err")"
