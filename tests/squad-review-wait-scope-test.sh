@@ -54,13 +54,15 @@ with_raw finding "$a" agent 10 $'/note\n❌ reviewer: 指摘あり\n設計への
 	| with_raw human-2 human-1 member 55 '別のコメント' \
 	| with_raw decision "$a" agent 60 '返事の待ち: 次の依頼を決めます' \
 	| with_raw delegated "$a" agent 70 "$final_body"$'\n残した ❌: finding 指示: human-1' \
-	| with_raw other-author "$b" agent 80 "$final_body"$'\n残した ❌: finding 指示: human-1' >"$test_dir/comments.next.json"
+	| with_raw other-author "$b" agent 80 "$final_body"$'\n残した ❌: finding 指示: human-1' \
+	| with_raw legacy orchestrator agent 90 "${final_body/"$final"/$SQUAD_READ_RANGE_FINAL_LEGACY}"$'\n残した ❌: finding 指示: human-1' >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow"$'\n照合した ❌: finding 指示: human-1' "$b" allowed
 run_scope 0 "$follow" "$b" unverified
 run_scope 0 "$follow" "$b" unrecorded
 run_scope 0 "$follow"$'\n照合した ❌: finding 指示: human-1' "$b" delegated
 run_scope 1 "$(refuse '認める回でない')" "$b" other-author
+run_scope 0 "$follow" "$b" legacy
 echo 'PASS scope: 同じタスクの人間の指示と依頼前のリーダーの記録がそろう指摘だけを、照合した ❌ に出す'
 
 sha1=aaaaaaa1111
