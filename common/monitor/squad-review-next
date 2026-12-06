@@ -510,17 +510,22 @@ if mismatched:
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
 keeps = judge.get("keeps") or []
-kept_entries = []
+kept_entries, effective = [], set()
 for entry in results:
     if entry["result"]["mark"] != "ng" or round_kind(entry["round"]) == "final":
         continue
     at = order[id(entry["reply"])]
     pointing = [line for line in keeps if line["target"] == entry["reply"].get("id") and line["id"] in by_id and order[id(by_id[line["id"]])] > at]
+    effective.update(id(line) for line in pointing)
     valid = [line for line in pointing if line["valid"]]
     if valid:
         kept_entries.append({"entry": entry, "instruction": max(valid, key=lambda line: order[id(by_id[line["id"]])])["instruction"]})
     elif pointing:
         stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {pointing[-1]['instruction']}）", True)
+for line in keeps:
+    if line["id"] not in by_id or order[id(by_id[line["id"]])] <= order[id(round_comment)] or id(line) in effective:
+        continue
+    print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
 kept_ids = {id(item["entry"]) for item in kept_entries}
 kept_replies = [{"id": item["entry"]["reply"].get("id"), "instruction": item["instruction"]} for item in kept_entries]
 
@@ -658,8 +663,19 @@ def finding_key(text):
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
 
 
+def kept_reading():
+    count, rows = 0, []
+    for item in kept_entries:
+        listed = finding_list(item["entry"]["reply"])
+        number = listed[0] if listed else 1
+        count += number
+        rows.append(f"- {safe_name(item['entry']['result']['name'])}: ❌ を直さずに残した {number} 件（指示: {item['instruction']}）。結果を読む")
+    return count, rows
+
+
 def reading(pairs):
-    count, rows, pre_total, pre_parts, dropped_any = 0, [], 0, [], False
+    count, rows = kept_reading()
+    pre_total, pre_parts, dropped_any = 0, [], False
     seen = set()
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])

@@ -28,6 +28,9 @@ expect_calls pick-calls 'pick test-issue principal 最終レビュー --round ro
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator claude-principal'
 echo 'PASS review-next-decide-keep: 回の ❌ がすべて残した ❌ なら、前の回つきの最終レビューの依頼に残した ❌ の行を置く'
 
+conf_line="コンフリクト: MERGEABLE head: $sha"
+depth_line() { printf '読む深さ: このコメントと PR の注意（重要でない。注意なし、残した指摘 %s 件、前からある不具合 0 件）' "$1"; }
+
 reset
 set_roster orchestrator code-reviewer qa
 base_round
@@ -36,12 +39,56 @@ cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
+merge_depth=$(depth_line 1)
+merge_findings=$'直さずに残した指摘: 1 件\n- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む'
 run round-1
-expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼を書いていない: $(<"$test_dir/out")"
-[[ $(posted_body) == *$'マージの依頼: '"$sha"$'\n前の回: round-1\n'* ]] || fail "マージの依頼の形が違う: $(posted_body)"
+expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 expect_no_calls pick-calls
 echo 'PASS review-next-decide-keep: 最上位の役のいない名簿では、残した ❌ だけの回からマージの依頼を書く'
+
+reset
+set_roster orchestrator code-reviewer qa
+base_round
+result round-1 code-reviewer ❌ "$sha" なし 結果 $'指摘の一覧: 2 件\n- 1. 必須: a.js:3 値がずれる\n- 2. 必須: b.js:9 落ちる'
+cr=$(last_id)
+result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
+human_instruction human-1-ok
+keep_line keep-1 "$cr" human-1-ok
+merge_depth=$(depth_line 3)
+merge_findings=$'直さずに残した指摘: 3 件\n- demo-code-reviewer-test: ❌ を直さずに残した 2 件（指示: human-1-ok）。結果を読む\n- demo-qa-test 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
+run round-1
+expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
+echo 'PASS review-next-decide-keep: マージの依頼の残した指摘は、残した ❌ の件数（指摘の一覧があればその件数）と指示の ID を行にして数える'
+
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+set_principal_pick claude-principal
+human_instruction human-1-ok
+keep_line keep-ok "$cr" human-1-ok
+keep_line keep-stray orchestrator-target human-1-ok
+add keep-self orchestrator '残す指摘: 書き方が違う'
+run round-1
+expect_posted 最終レビュー "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
+for stray in keep-stray keep-self; do
+	grep -qxF "効かない行: $stray 残す指摘: 回の最新の ❌ の結果を指さない" "$test_dir/err" || fail "$stray の効かない行の知らせがない: $(<"$test_dir/err")"
+done
+! grep -q '効かない行: keep-ok' "$test_dir/err" || fail "効いた行に知らせを出している: $(<"$test_dir/err")"
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+human_instruction human-1-ok
+keep_line keep-old "$cr" human-1-ok
+result round-1 code-reviewer ❌ "$sha" なし 結果
+run round-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 修正\n依頼: posted-comment' ]] || fail "前の結果を指す行が効いている: $(<"$test_dir/out")"
+grep -qxF '効かない行: keep-old 残す指摘: 回の最新の ❌ の結果を指さない' "$test_dir/err" || fail "前の結果を指す行の知らせがない: $(<"$test_dir/err")"
+echo 'PASS review-next-decide-keep: 効かない行は標準エラーに知らせ、判断は変えない。結果の返事がもう一度来たら、前の結果を指す行は効かない'
 
 reset
 base_round

@@ -60,7 +60,7 @@ c9a6e5846d4261d791175282a3678053d3cd0468f62e4853eb65b1e626e829c0  ./common/monit
 87eb01c34caa75932546673d51f75ffe48a3f4c5330cca4cb90584d06cc3c0c0  ./common/monitor/squad-pr-link-lib
 757f9c5dd258fb7d619778dbc3e2474b961642f22c2d42dc68631e7e0fcbdcb3  ./common/monitor/squad-pr-watch
 f4f563c682d1d07179f79a1a6f1e0b51e6e4bfe830b4f564a74f5b46d7cadbf2  ./common/monitor/squad-preflight
-8530de910fb023f65e0f183d49f9419c407263ba24a93a8f9362234af2c60e51  ./common/monitor/squad-review-next
+6f53af38d98273d7c83060cdd2119b2102189d15b0568a935682cba845e5b032  ./common/monitor/squad-review-next
 593efb7c89c37e4a87b55afc937b1cf0eea22d5f12c25aa4b1d0219db8fc729a  ./common/monitor/squad-review-wait
 0514830efd6758367fadd92c2f1577142c4b829dc764328effd8f6c5a25577c5  ./common/monitor/squad-run-cut
 cc4c804addc8726155523732f1de610f2722914de9ad15e4d1cd1a5844b0d557  ./common/monitor/squad-run-cut-values
@@ -86,7 +86,7 @@ d6b355ad2e105548e9011ada2d66c7b3ea4e4a06c323bde495fef433913455a9  ./common/skill
 41813d3cff3e65795084f2ab73a62c36e67626c7489a66e38189205bb75f14bd  ./common/skills/squad-handoff/references/leader-hand-check.md
 8e0e0be174366c4af7649c08120731b4e6c8272faf6d2602774ac20e89a00626  ./common/skills/squad-handoff/references/leader-pr-ci.md
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
-820c69daa0163c28e24fdbc4566120fb44477f6885b1cb6dc9eadd0fe4edb19a  ./common/skills/squad-handoff/references/leader-pr-merge.md
+7123a4a984839617e44bc88179066e7206d0d472daea78b5d5aa84bdfc130e85  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
 20b4370de1317e0900a0de4438b3266fea70a5c3214d242a66cdc16da342da3a  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 8d645a01be69d43bdc423fcc0d441e771a78ee72025a9c4134a59ec441c94f9a  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -905,7 +905,7 @@ c2011055dc2abbd5d72be14bf875d251aaa40901031a4453c89101b5cc04d904  ./tests/squad-
 8f58dca6efe67061246ce67adab684ad8baa7f59d636d20fe262dff97f4b6cc1  ./tests/squad-review-next-decide-fix-rework-test.sh
 4f0642d88abb57461079f3cde356f0ee3131bd1857e6bf1a281656947d217cb9  ./tests/squad-review-next-decide-fix-test.sh
 3ba5c1c54578c73349827051d503f721ae81f0e0523b32f32ba78f70692c7598  ./tests/squad-review-next-decide-fix-wait-test.sh
-0e8eb634a8942db3d096359d4a613f69086b99ef89025213947478c1f7bf3c25  ./tests/squad-review-next-decide-keep-test.sh
+7413a767808e4862a85be76481b48d04b50969a29638c23530b315082007d0d8  ./tests/squad-review-next-decide-keep-test.sh
 af9030d0401186e558522d3da84e9eaf41912641deb6ca71903125954240cd84  ./tests/squad-review-next-decide-merge-base-only-test.sh
 3fcf621fcbf01fce2b008f090877fd6839c245c39464f0be92662f111d859176  ./tests/squad-review-next-decide-merge-check-test.sh
 dbcb6cfb8d6875f35e09997ef413e4b02de54fefdfeeaafd008ec8aa2a206d5b  ./tests/squad-review-next-decide-merge-conflict-test.sh
