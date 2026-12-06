@@ -305,7 +305,7 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   grep -qF '! squad-handoff  更新を飛ばしました。更新できる人' "$scenario_dir/err"
-  grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので v1.4.0 のままです' "$scenario_dir/out"
+  grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので '"$(cat "$test_dir/package/VERSION")"' のままです' "$scenario_dir/out"
   grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。' "$scenario_dir/out"
   jq -e 'any(.issues[]; .metadata.squad_kit_task=="handoff-skill-update" and .assignee_id=="creator" and .status=="todo") and
    any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and

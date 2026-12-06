@@ -13,12 +13,12 @@ ca31ce6458c41a8ad5585e7274e5df59e8b47d0240b84d2e89007cd15b943f93  ./.agents/rule
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 a55072d58281dd99781b3ae2af25ed9c07f220f52ee0f7941e3bfd503541a77a  ./AGENTS.md
-0074549b1b19c622bf24508d396ed79718e39e2dbaeaa205cfc73d516a9ee49c  ./CHANGELOG.md
+9b8b47323d549c4384e56f8845884a0cd947a7f772bb2ef393a4508b041dcea2  ./CHANGELOG.md
 49f1af478d63c93d912379e9133a41846617c55b1ecb3d57201c1edfd8b1f193  ./CONTRIBUTING.md
 53f74a0e3f39e54ecdcdd6377e13940c1900b29e3b503afbd54da8c6ea89afba  ./EXTENSIONS.md
 953a20ad374e703b973cfcc1467282346277b2fb4f26022de30c4b374702ff6a  ./README.md
 4bfb62062cea24362d6c9509234b4b753425a43a843e724d0613ab175bcfeb77  ./STYLE.md
-4b7147c324d546b4d79f9a8055b0baa3bbb06a1ef52fe7244d4e8c63f11f11df  ./VERSION
+59eee6361aca460a317439947adff4a6b9bd50632d448ac8edb6d55586e8a43b  ./VERSION
 ebe14e59c39f2dcd8c85cf6a68fe426964afdb75ac9ab504dee7c0a5835d133e  ./common/agents/FORMAT
 e478c0ef52ab1dbe59b1e481c76a73364aff5b42c3ccf5fbd311a01dd45ef700  ./common/agents/ci-monitor.md
 46d63f4a6a9fb94c78878d2293b54d4777d04e1c78bab828bf1ed24d5627fa1f  ./common/agents/claude-fixer.md
@@ -826,7 +826,7 @@ f172735d5b425f366097ee1d883a7e31e1eed4fa6dabbf3581e931ea7c7231f7  ./tests/setup-
 00c6842d564fdf64c24b079bb4f19acbdc4d5b36d8e6f7081edf5a7f1f9efd2e  ./tests/setup-runtimes-both-issues-test.sh
 e259e5100e441dca6c7feb65e2230c666dc4ad9f4c7eccb001d6a374d4d75240  ./tests/setup-runtimes-both-test.sh
 a129fe9998872d4eb634628a87fec001b76966083772bb2aa00dd19b29f7b5f7  ./tests/setup-runtimes-claude-record-link-test.sh
-b8f63e3af9087a625aab799291a813267b90254a5f7fad33ea5e3a9f81e3fcc4  ./tests/setup-runtimes-test-lib.sh
+8e9565484722495cea816153cd1cd0f049e72eb411d02aed36cd1cdeea4688f1  ./tests/setup-runtimes-test-lib.sh
 5e8ed7294fa15bc951ce384f979037961d8b602899fecc2bae59cdee34c12bd6  ./tests/setup-tag-test.sh
 40ed304d28ac966a91928bb36e3ef799a58ea87d960580b511e584dd298b41f1  ./tests/setup-test.sh
 352364c226f065ce934332f6a1e4a4d17a570eef305575f1849c451be110eb12  ./tests/setup-version-cache-check.sh
