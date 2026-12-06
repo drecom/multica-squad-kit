@@ -43,9 +43,9 @@ for n in "${!kinds[@]}"; do
 done
 echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つ役が従う'
 
-put_round "$wait_line"$'\n観点: code-reviewer（テスト）\n確認するコミット: abcdef0'
-final_body="返事を待つ役: [@principal](mention://agent/$b)"$'\n見直しの種類: 最終レビュー\n前の回: round\n確認するコミット: abcdef0\n'"$final"
-with_raw finding "$a" agent 10 $'/note\n❌ reviewer: 指摘あり\n設計への指摘: なし\n返事の回: round\n確認したコミット: abcdef0' <"$test_dir/comments.json" \
+put_round "$wait_line"$'\n観点: code-reviewer（テスト）\n確認するコミット: abcdef0123456789abcdef0123456789abcdef01'
+final_body="返事を待つ役: [@principal](mention://agent/$b)"$'\n見直しの種類: 最終レビュー\n前の回: round\n確認するコミット: abcdef0123456789abcdef0123456789abcdef01\n'"$final"
+with_raw finding "$a" agent 10 $'/note\n❌ reviewer: 指摘あり\n設計への指摘: なし\n返事の回: round\n確認したコミット: abcdef0123456789abcdef0123456789abcdef01' <"$test_dir/comments.json" \
 	| with_raw human-1 human-1 member 20 'この指摘を残す' \
 	| with_raw leader-record orchestrator agent 30 '残す指摘: finding 指示: human-1' \
 	| with_raw allowed orchestrator agent 40 "$final_body"$'\n残した ❌: finding 指示: human-1' \
@@ -56,7 +56,8 @@ with_raw finding "$a" agent 10 $'/note\n❌ reviewer: 指摘あり\n設計への
 	| with_raw delegated "$a" agent 70 "$final_body"$'\n残した ❌: finding 指示: human-1' \
 	| with_raw other-author "$b" agent 80 "$final_body"$'\n残した ❌: finding 指示: human-1' \
 	| with_raw legacy orchestrator agent 90 "${final_body/"$final"/$SQUAD_READ_RANGE_FINAL_LEGACY}"$'\n残した ❌: finding 指示: human-1' \
-	| with_raw other-commit orchestrator agent 100 "${final_body/'確認するコミット: abcdef0'/'確認するコミット: 1234567'}"$'\n残した ❌: finding 指示: human-1' >"$test_dir/comments.next.json"
+	| with_raw other-commit orchestrator agent 100 "${final_body/'確認するコミット: abcdef0123456789abcdef0123456789abcdef01'/'確認するコミット: 1234567890abcdef1234567890abcdef12345678'}"$'\n残した ❌: finding 指示: human-1' \
+	| with_raw short-commit orchestrator agent 110 "${final_body/'確認するコミット: abcdef0123456789abcdef0123456789abcdef01'/'確認するコミット: abcdef0'}"$'\n残した ❌: finding 指示: human-1' >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow"$'\n照合した ❌: finding 指示: human-1' "$b" allowed
 run_scope 0 "$follow" "$b" unverified
@@ -65,6 +66,7 @@ run_scope 0 "$follow"$'\n照合した ❌: finding 指示: human-1' "$b" delegat
 run_scope 1 "$(refuse '認める回でない')" "$b" other-author
 run_scope 0 "$follow" "$b" legacy
 run_scope 0 "$follow" "$b" other-commit
+run_scope 0 "$follow" "$b" short-commit
 echo 'PASS scope: 同じタスクの人間の指示と依頼前のリーダーの記録がそろう指摘だけを、照合した ❌ に出す。別のコミットの回の指摘は出さない'
 
 sha1=aaaaaaa1111

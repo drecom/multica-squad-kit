@@ -269,3 +269,22 @@ expect_status 0
 body=$(posted_body)
 [[ $body == *$'前の回: round-2\n'* && $body == *"残した ❌: $cr2 指示: human-2-ok"* && $body != *'マージの依頼:'* ]] || fail "同じ SHA の新しい回で、古い最終レビューを選んでいる: $body"
 echo 'PASS review-next-decide-keep: 同じ SHA で結果が差し替わった新しい回は、古い回の最終レビューを使わず、新しい回を指す最終レビューの依頼を書く'
+
+reset
+set_merge_roster
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+set_principal_pick claude-principal
+human_instruction human-1-ok
+keep_line keep-1 "$cr" human-1-ok
+add final-1 orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
+result final-1 claude-principal ✅ "$sha" なし
+add final-2 orchestrator "$(keep_final_body)"
+result final-2 claude-principal ❌ "$sha" なし
+add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+result round-2 qa ✅ "$sha" なし
+run round-2
+expect_leader '同じコミットの最終レビューが済んでいない'
+echo 'PASS review-next-decide-keep: 同じ SHA で最終レビュー ✅ のあとに残した ❌ を変えた最終レビュー ❌ があれば、古い ✅ でマージの依頼を書かず止まる'

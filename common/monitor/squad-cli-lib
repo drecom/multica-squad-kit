@@ -4033,7 +4033,7 @@ def final_keeps(request, records):
 
     def same_commit(round_id):
         round_commit = (field(round_id, "確認するコミット:") or "").lower()
-        return bool(final_commit and round_commit and (final_commit.startswith(round_commit) or round_commit.startswith(final_commit)))
+        return bool(re.fullmatch(r"[0-9a-f]{40}", final_commit) and final_commit == round_commit)
 
     for found in map(KEPT_LINE.fullmatch, parsed[request]["placed"]):
         if not found or found.groups() not in original:

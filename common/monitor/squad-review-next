@@ -886,13 +886,15 @@ same_commit = [
 for candidate in same_commit:
     if not finals[candidate.get("id")]["ok"]:
         stop(f"最終レビューを認められない（{finals[candidate.get('id')]['reason']}）")
-if kind != "final":
-    same_commit = [comment for comment in same_commit if snapshot_current(finals[comment.get("id")]["kept"])]
 if same_commit:
-    pending = final_pending(max(same_commit, key=lambda comment: order[id(comment)]))
-    if pending is None:
-        merge(max(same_commit, key=lambda comment: order[id(comment)]))
-    stop(f"同じコミットの最終レビューが済んでいない: {pending}")
+    newest = max(same_commit, key=lambda comment: order[id(comment)])
+    pending = final_pending(newest)
+    if pending is not None:
+        stop(f"同じコミットの最終レビューが済んでいない: {pending}")
+    if snapshot_current(finals[newest.get("id")]["kept"]):
+        merge(newest)
+    if kind == "final":
+        stop(keep_change, True)
 
 latest = None
 for comment in comments:
