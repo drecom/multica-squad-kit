@@ -960,7 +960,7 @@ be44bb495671dcae60ded04113a06420a1762f05187120997d66683d04061265  ./tests/vm-wsl
 45cfa8b10d7ae240677ae76844ce23d11f41b8b9bf974e7659c702ea6fdf9736  ./tests/vm-wsl-test.sh
 0ec76259b59616e77e9616351ed6806e2d155f4aee483c3045b0b05d72705b56  ./tests/webhook-gh.py
 61354882edf138a31afaa66bf3fbed29415667418c12520793d345a190a246e1  ./tests/webhooks-test.sh
-e28b038b42db9792d7c6b38fdd7eaee9cce05fbf7bd6d3715824fbb4c2a5bf62  ./tests/workflow-rules-test.sh
+a78df7529f73516c1a9b611044c02baeda2be7c78e96da2e8a636ac0f8974120  ./tests/workflow-rules-test.sh
 c451d3c291b98a3dfcdee97b6ef63fb3aa33fa6b55f4e86c48c49aee29e2590c  ./tests/workspace-test.sh
 dc3dfd7c20b1327ccc6aaa27103914d3b91862615bc1d80a772026550d7f074b  ./vm/guest/provision.sh
 240e164722d4c82fde2d392548d4a38decb40165b33531aa8bdbad3a71fca0ff  ./vm/guest/record-server

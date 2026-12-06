@@ -105,7 +105,10 @@ def check(directory):
     locale_rows = re.findall(r'^ +- \{ os: ([a-z0-9.-]+), [^}]*lc_all: C \}$', matrix, re.M)
     require(rows and locale_rows == [name for name in rows if name.startswith('ubuntu-')],
             'scripts: LC_ALL=C が Ubuntu の行だけにない')
-    require('          LC_ALL: ${{ matrix.lc_all }}' in scripts, 'scripts: Tests の手順が lc_all の値を LC_ALL に渡していない')
+    steps = section(scripts, 'steps:', 4)
+    tests_step = section(steps, '- name: Tests', 6)
+    require('          LC_ALL: ${{ matrix.lc_all }}' in section(tests_step, 'env:', 8),
+            'scripts: Tests の手順が lc_all の値を LC_ALL に渡していない')
     require('continue-on-error' not in text, 'check.yml: continue-on-error で失敗を通す')
     require('SQUAD_KIT_TEST_TIMEOUT' not in text, 'check.yml: 450 秒の上限を延ばしている')
     require(not re.search(r'rerun|re-run|retry|attempt', text, re.I), 'check.yml: 流し直しの手順がある')
@@ -240,7 +243,12 @@ mutate('no-timeout', 'check.yml', '    timeout-minutes: 25\n', '', '時間の上
 mutate('continue-on-error', 'check.yml', '    timeout-minutes: 25\n', '    timeout-minutes: 25\n    continue-on-error: true\n', 'continue-on-error')
 mutate('macos-locale', 'check.yml', '{ os: macos-latest, shard: 1/4 }', '{ os: macos-latest, shard: 1/4, lc_all: C }', 'LC_ALL=C が Ubuntu の行だけにない')
 mutate('ubuntu-no-locale', 'check.yml', '{ os: ubuntu-24.04, shard: 1/4, lc_all: C }', '{ os: ubuntu-24.04, shard: 1/4 }', 'LC_ALL=C が Ubuntu の行だけにない')
-mutate('locale-not-passed', 'check.yml', '          LC_ALL: ${{ matrix.lc_all }}\n', '', 'lc_all の値を LC_ALL に渡していない')
+locale_env_line = '          LC_ALL: ${{ matrix.lc_all }}\n'
+mutate('locale-not-passed', 'check.yml', locale_env_line, '', 'lc_all の値を LC_ALL に渡していない')
+mutate('locale-in-other-step', 'check.yml',
+       locale_env_line + '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n',
+       '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n        env:\n' + locale_env_line,
+       'lc_all の値を LC_ALL に渡していない')
 mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
 mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '流し直しの手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')
