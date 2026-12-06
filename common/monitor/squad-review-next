@@ -2041,6 +2041,7 @@ head = [
 head += [f"診断の依頼: {cfg['times']} 回目。失敗: {kind} {target}" for kind, target in cfg["failures"]]
 head.append("返事を待つ役: " + cfg["mention"])
 head.append("確認するコミット: " + cfg["commit"])
+head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
 if design is not None:
     if design[0] == "rework":
         head.append(f"手戻りの見直し: 頼んだ。合図: 修正の依頼が 4 回目。理由: {design[1]}")
