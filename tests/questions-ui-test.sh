@@ -40,7 +40,7 @@ grep -qxF '    2  example/two' "$test_dir/repository-question"
 ! grep -qE 'https://|git@|\.git' "$test_dir/repository-question"
 echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえ、Webhook は既定で使わない'
 empty_notice='今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。'
-! grep -qF "$empty_notice" "$test_dir/err"
+if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
 targets="$test_dir/package/extension-autopilot-targets.json"
 webhook_question() { awk '/^\? Dependabot の PR の Webhook/ {show=1} /^  エージェント$/ {show=0} show {print}' "$test_dir/err"; }
 printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$targets"
@@ -59,10 +59,10 @@ for config in '{"Dependabot の PR の週次の確認":{"example/one":{}}}' '{"�
 	happy
 	deny
 	no_state
-	! grep -qF "$empty_notice" "$test_dir/err"
+	if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
 	webhook_question >"$test_dir/webhook-other"
 	grep -qxF '› 1 ' "$test_dir/webhook-other"
-	[[ $(grep -c '^  ! ' "$test_dir/webhook-other") == 0 ]]
+	if grep -q '^  ! ' "$test_dir/webhook-other"; then exit 1; fi
 done
 rm -f "$targets"
 manifest
