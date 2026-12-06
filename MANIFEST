@@ -314,7 +314,7 @@ ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtur
 ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtures/host-update-order.tsv
 9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
 7fb96297247f3eee011d48ab947643f84d1d66137f0ee570d770df070e8e5a36  ./tests/fixtures/human-line/question-order.txt
-1f27c69cc03c2aa7c3755233464c2b4604500d4052273a26c6909b8ffc6f6c73  ./tests/fixtures/human-line/replacements.tsv
+0cf6d6e701a548e7f92563adb4d7036832bdd609b4b51922f1b3df5f18d57290  ./tests/fixtures/human-line/replacements.tsv
 356be2db5cca1c08494ae90a45356ec55bd7d7e0b21c3e58644dfc716d667d43  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
