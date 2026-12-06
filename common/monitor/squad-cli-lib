@@ -3510,7 +3510,7 @@ FIXED_LINE_HEADS = (
     "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
-    "設計への指摘のまとめ:", "設計への指摘の扱い:",
+    "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:",
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
@@ -3613,6 +3613,8 @@ def stamp(text):
 REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
 CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
+KEEP_HEAD = "残す指摘:"
+KEEP_LINE = re.compile(r"残す指摘: (\S+) 指示: (\S+)")
 FINAL_KIND = "見直しの種類: 最終レビュー"
 
 BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
@@ -3951,7 +3953,7 @@ def uncounted_list(r, trigger=None, description=None):
             kinds.add("record")
         if agent and (text.startswith(FINAL_KIND) or head == "マージの依頼:"):
             kinds.add("record")
-        if leader and head in LEADER_RECORD_HEADS:
+        if leader and (head in LEADER_RECORD_HEADS or head == KEEP_HEAD):
             kinds.add("record")
         return "round" if "round" in kinds else "record" if "record" in kinds else "info"
 
@@ -4088,6 +4090,20 @@ if mode == "analyze":
     target = args[0] if args else None
     lines = {i: [[n, text] for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"])] for i in sequence if parsed[i]["placed"]}
     raw = {i: split_comment_lines(contents[i]) for i in lines if has(i, "指摘の一覧:")}
+    humans = {c["id"] for c in comments if c.get("author_type") == "member"}
+    keeps = []
+    for i in sequence:
+        if not (parsed[i]["agent"] and parsed[i]["author"] in leaders):
+            continue
+        for number, text in zip(parsed[i]["numbers"], parsed[i]["placed"]):
+            if not text.startswith(KEEP_HEAD):
+                continue
+            found = KEEP_LINE.fullmatch(text)
+            if not found:
+                keeps.append({"id": i, "line": number, "target": None, "instruction": None, "valid": False})
+                continue
+            instruction = found.group(2)
+            keeps.append({"id": i, "line": number, "target": found.group(1), "instruction": instruction, "valid": instruction in humans})
     records = []
     if target is not None and target in parsed:
         decider = decide_role(target)[0] if decide_role(target) else None
@@ -4097,6 +4113,7 @@ if mode == "analyze":
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
         "lines": lines, "raw": raw, "control_records": records,
+        "keeps": keeps,
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,

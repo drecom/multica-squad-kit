@@ -509,16 +509,31 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
+keeps = judge.get("keeps") or []
+kept_entries = []
+for entry in results:
+    if entry["result"]["mark"] != "ng" or round_kind(entry["round"]) == "final":
+        continue
+    at = order[id(entry["reply"])]
+    pointing = [line for line in keeps if line["target"] == entry["reply"].get("id") and line["id"] in by_id and order[id(by_id[line["id"]])] > at]
+    valid = [line for line in pointing if line["valid"]]
+    if valid:
+        kept_entries.append({"entry": entry, "instruction": max(valid, key=lambda line: order[id(by_id[line["id"]])])["instruction"]})
+    elif pointing:
+        stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {pointing[-1]['instruction']}）", True)
+kept_ids = {id(item["entry"]) for item in kept_entries}
+kept_replies = [{"id": item["entry"]["reply"].get("id"), "instruction": item["instruction"]} for item in kept_entries]
+
 flagged = [
     key_of.get(entry["id"], entry["id"]) for entry in results
-    if entry["result"]["design"] and (judge["short_path"] or entry["result"]["mark"] == "ng")
+    if entry["result"]["design"] and (judge["short_path"] or (entry["result"]["mark"] == "ng" and id(entry) not in kept_ids))
 ]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
     stop("短い道に重要のマークがある（通常の道へ戻して設計を頼む）")
 
-failed =[entry for entry in results if entry["result"]["mark"] == "ng"]
+failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
@@ -813,7 +828,7 @@ def merge(final_round):
         stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, **reading(pairs)})
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, "kept": kept_replies, **reading(pairs)})
 
 
 if short_path or not principal_ids:
@@ -846,7 +861,7 @@ if latest is not None:
     result = parse_result(lines_of(latest[1]), latest[0].get("id"))
     if result is not None:
         previous_commit = hex_token(result["commit"])
-emit({"action": "final", "commit": commit, "previous": previous_commit})
+emit({"action": "final", "commit": commit, "previous": previous_commit, "kept": kept_replies})
 DECIDEPY
 
 read -r -d '' NOTE_PY <<'NOTEPY' || true
@@ -1909,6 +1924,7 @@ decide() {
 			printf '返事を待つ役: %s\n' "$mention"
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
+			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
 			printf '%s\n' "$SQUAD_READ_RANGE_FINAL"
 		} >"$body"

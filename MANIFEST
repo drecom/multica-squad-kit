@@ -53,14 +53,14 @@ e4a49375560913486529cfcfa2844ea0d5ac2fef5e2cc08513ff6302225e9cff  ./common/guard
 81ad96df4d76ddbb62e2953a462acc361f044ff67639cc138f29a8a2bd45de0f  ./common/guard/task_env.py
 6dbe2f40f3baec853dfc459fa68ab328dd4d00b4c199b64eacadfec4f4bbd3ec  ./common/host/start-daemon
 27659de62f493be7063496b8e82e33416311ad0081e9b9d0f345447318dc35db  ./common/labels
-9caab0ddf3205ded22a35a27b11a34987839bbc0e23dbf1f919d1eafe7b33bea  ./common/monitor/squad-cli-lib
+9943b0e518928e31fdb9552bb95df44e8543fe0ed0345031519fbc1253659017  ./common/monitor/squad-cli-lib
 d97a36238044959e237ffa73cd3cbc637a3b8324c0864721ad9f1272915da7b5  ./common/monitor/squad-dependabot-merge
 b77614389d5550126c797a0297d6bcaac285bab00d5061b73c69b53b4af51c35  ./common/monitor/squad-dispatch-pick
 c9a6e5846d4261d791175282a3678053d3cd0468f62e4853eb65b1e626e829c0  ./common/monitor/squad-pr-link
 87eb01c34caa75932546673d51f75ffe48a3f4c5330cca4cb90584d06cc3c0c0  ./common/monitor/squad-pr-link-lib
 757f9c5dd258fb7d619778dbc3e2474b961642f22c2d42dc68631e7e0fcbdcb3  ./common/monitor/squad-pr-watch
 f4f563c682d1d07179f79a1a6f1e0b51e6e4bfe830b4f564a74f5b46d7cadbf2  ./common/monitor/squad-preflight
-fe72ddba1707c6b2def01e441ab4d6579f490b9d4fe6f78d6c2e4f27016f473a  ./common/monitor/squad-review-next
+8530de910fb023f65e0f183d49f9419c407263ba24a93a8f9362234af2c60e51  ./common/monitor/squad-review-next
 593efb7c89c37e4a87b55afc937b1cf0eea22d5f12c25aa4b1d0219db8fc729a  ./common/monitor/squad-review-wait
 0514830efd6758367fadd92c2f1577142c4b829dc764328effd8f6c5a25577c5  ./common/monitor/squad-run-cut
 cc4c804addc8726155523732f1de610f2722914de9ad15e4d1cd1a5844b0d557  ./common/monitor/squad-run-cut-values
@@ -905,6 +905,7 @@ c2011055dc2abbd5d72be14bf875d251aaa40901031a4453c89101b5cc04d904  ./tests/squad-
 8f58dca6efe67061246ce67adab684ad8baa7f59d636d20fe262dff97f4b6cc1  ./tests/squad-review-next-decide-fix-rework-test.sh
 4f0642d88abb57461079f3cde356f0ee3131bd1857e6bf1a281656947d217cb9  ./tests/squad-review-next-decide-fix-test.sh
 3ba5c1c54578c73349827051d503f721ae81f0e0523b32f32ba78f70692c7598  ./tests/squad-review-next-decide-fix-wait-test.sh
+0e8eb634a8942db3d096359d4a613f69086b99ef89025213947478c1f7bf3c25  ./tests/squad-review-next-decide-keep-test.sh
 af9030d0401186e558522d3da84e9eaf41912641deb6ca71903125954240cd84  ./tests/squad-review-next-decide-merge-base-only-test.sh
 3fcf621fcbf01fce2b008f090877fd6839c245c39464f0be92662f111d859176  ./tests/squad-review-next-decide-merge-check-test.sh
 dbcb6cfb8d6875f35e09997ef413e4b02de54fefdfeeaafd008ec8aa2a206d5b  ./tests/squad-review-next-decide-merge-conflict-test.sh
@@ -969,7 +970,7 @@ ee6b7147b86bc2ab2a67389c0500079661c0738ae91a8e2592d6f27eb3229208  ./tests/termin
 c4c0796c9900a6fd74adb7e6451461063ed5062ee3c08438eb022849674f4415  ./tests/terminal-test.sh
 fe08d2f5f96d330f10857dae780e44a4e84db444c85edeb798ba3b9e14599a7d  ./tests/terms-test.sh
 b636dce8b03a189103af6bcfde0ec9c67219044f110e4ec17ad23c2323744924  ./tests/test-runner-test.sh
-cd8ebab73adaf481344ac329b668353e1b6537584c33df8afe0d9bc9048ee61d  ./tests/test-weights
+c8c80ab819059a3221d317f14f3b87a41a49a32d5034ab908dbe47dd1cdbf789  ./tests/test-weights
 347225975beb6006f37136ca5b8f034648e2bab6bbdcd0e5c096b57434aa67a1  ./tests/tty-session-cases.py
 61d9172eb96c235bbe8c8e07c09efcd07601e7929fdcb053218d8ba5a74ec56b  ./tests/tty-session.py
 ccb5916cdfeb32c97b156fec8ce2bf0e9ecfee1695a51550551d58f50d20f774  ./tests/ui-contrast.py

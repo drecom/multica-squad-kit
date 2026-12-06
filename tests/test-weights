@@ -186,6 +186,7 @@ tests/squad-review-next-decide-final-test.sh 78
 tests/squad-review-next-decide-fix-rework-test.sh 94
 tests/squad-review-next-decide-fix-test.sh 93
 tests/squad-review-next-decide-fix-wait-test.sh 65
+tests/squad-review-next-decide-keep-test.sh 60
 tests/squad-review-next-decide-merge-base-only-test.sh 70
 tests/squad-review-next-decide-merge-check-test.sh 78
 tests/squad-review-next-decide-merge-conflict-test.sh 92
