@@ -3677,6 +3677,14 @@ def round_line(lines):
     return next((line for line in lines if line.startswith(ROUND)), None)
 
 
+def request_kind_value(lines):
+    return next((line[len("見直しの種類:"):].strip() for line in lines if line.startswith("見直しの種類:")), None)
+
+
+def is_final_request(lines):
+    return (request_kind_value(lines) or "").startswith("最終レビュー")
+
+
 def mentioned_agents(line):
     return re.findall(r"mention://agent/([A-Za-z0-9-]+)", line or "")
 
@@ -4143,6 +4151,8 @@ elif mode == "check":
         print("返事を待つ役: にエージェントのメンションがない")
     elif has_result_line(placed):
         print("返事の回: の行がある")
+    elif is_final_request(placed) and not any(line.startswith(PREV) for line in placed):
+        print("前の回: の行がない。最終レビューの依頼に置く行: 前の回: <レビューと E2E の回のコメントの ID>")
     else:
         print("本文: 読める")
         sys.exit(0)
@@ -4169,10 +4179,10 @@ elif mode == "check_record":
 elif mode == "read_range":
     placed, _, _, _ = parse(data["body"])
     ranges = data["ranges"]
-    value = next((line[len("見直しの種類:"):].strip() for line in placed if line.startswith("見直しの種類:")), None)
+    value = request_kind_value(placed)
     if value is None:
         kind = None if any(line.startswith(("修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")) for line in placed) else "review"
-    elif value.startswith("最終レビュー"):
+    elif is_final_request(placed):
         kind = "final"
     elif value.startswith(("設計の見直し", "設計と PR の見直し")):
         kind = "design"

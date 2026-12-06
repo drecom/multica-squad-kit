@@ -162,7 +162,7 @@ hand_kinds=(
 	'確認するコミット: archive.zip sha256'
 	'観点: code-reviewer（テスト）'
 	'コミットが合わず頼み直す役: [@review](mention://agent/agent-a)'
-	'見直しの種類: 最終レビュー'
+	$'見直しの種類: 最終レビュー\n前の回: previous-round'
 	'見直しの種類: 設計の見直し'
 	'見直しの種類: 設計と PR の見直し'
 )
