@@ -1,5 +1,5 @@
 # 質問の順。行ごとに一つの題で、サーバーの URL は未設定のときだけ先頭に足す。
-# 総数はこの行数から数える。答えによって出さない質問も数え、question_skip で聞かないことを示す。
+# 総数はこの行数から数える。
 question_order='ワークスペース
 プロジェクト
 プロジェクトの区別
@@ -7,7 +7,6 @@ question_order='ワークスペース
 メンバーの区別
 スクワッドに入れる人間
 使うランタイム
-外す役
 Dependabot の PR の Webhook'
 
 # 進みの ●○ の数。サーバーの URL は順の外なので数えない。
@@ -23,7 +22,7 @@ question_begin() {
 	if [[ -n ${question_titles:-} && $(sed -n "${question_number}p" <<<"$question_titles") != "$question_title" ]]; then
 		die "質問の順の定義と違います: $question_title"
 	fi
-	question_items='[]'; question_zero=''; question_notice=''; question_notice_kind=description; question_fixed=''
+	question_items='[]'; question_zero=''; question_notice=''; question_notice_kind=description
 	question_opened=no; question_rows=0; question_size=''
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; else question_live=no; fi
 }
@@ -82,12 +81,6 @@ question_pad_title() {
 	ui_pad "$question_title_width" "$1"
 }
 
-# 答えによって出さない質問は、番号を進めて、題と理由を 1 行にする。
-question_skip() {
-	question_begin "$1" '' ''
-	ui_mark err keep "$(question_pad_title "$question_title")" "$2"
-}
-
 # 答えた質問を、✔ と題と答えの 1 行にする。答えが複数のときは、呼ぶ側が 2 つの空白で区切って渡す。
 # 開いた質問を縮めるのは、端末の大きさが開いたときと同じで、行が高さ - 1 に収まるときだけにする。
 # そうでないときは、開いた質問をそのまま残して、入力の行のあとへ 1 行足す。
@@ -107,7 +100,7 @@ question_answer() {
 	question_opened=no
 }
 
-# 質問を開く。空の行、? と題と進み、灰の説明と例、注意、常に入る役、選択肢の順に出す。
+# 質問を開く。空の行、? と題と進み、灰の説明と例、注意、選択肢の順に出す。
 question_open() {
 	local filled=$((question_number - question_offset)) index plain line number count
 	question_opened=yes; question_rows=0
@@ -135,11 +128,6 @@ question_open() {
 		question_count "  $question_example"
 	fi
 	question_notice_show
-	if [[ -n $question_fixed ]]; then
-		question_text '  常に入る役:'
-		while IFS= read -r line; do question_text "  $line"; done <<<"$question_fixed"
-		question_text '  外せる役:'
-	fi
 	count=$(jq length <<<"$question_items")
 	for ((number = 1; number <= count; number++)); do question_choice "$number" "$(jq -r --argjson i "$number" '.[$i-1]' <<<"$question_items")"; done
 	[[ -z $question_zero ]] || question_choice 0 "$question_zero"
@@ -368,61 +356,6 @@ autopilot_repository_targeted() {
 	jq -e --arg name "$name" --arg repo "$2" 'if has($name) then .[$name]|has($repo) else true end' "$root/extension-autopilot-targets.json" >/dev/null
 }
 
-# 外せる項目と、その項目に含まれる役の対応。リーダーは含めない。
-# roles はエージェントの役、autopilots は一緒に外れるオートパイロットの種類、watch はオートパイロットではない見張りである。
-role_choices='[
- {"key":"planner","roles":["planner"],"title":"要件定義","purpose":"要望をまとめて人間と合意する","changes":"要件は人間に補ってもらう"},
- {"key":"designer","roles":["designer"],"title":"設計","purpose":"設計と実装のフェーズを作る","changes":"設計は人間に補ってもらい、最上位の役が見直す"},
- {"key":"claude","roles":["claude-implementer","claude-fixer"],"title":"Claude の実装・修正","purpose":"新規実装と指摘の修正を行う","changes":"振り分け先から外れる"},
- {"key":"codex","roles":["codex-implementer","codex-fixer"],"title":"Codex の実装・修正","purpose":"新規実装と指摘の修正を行う","changes":"振り分け先から外れる。レビューの4役はClaudeのモデルになる"},
- {"key":"code-reviewer","roles":["code-reviewer"],"title":"コードレビュー","purpose":"正しさとテストを確認する","changes":"返事を待つ役の一覧から外れる"},
- {"key":"security-reviewer","roles":["security-reviewer"],"title":"セキュリティ","purpose":"危険な実装を確認する","autopilots":["security-reviewer"],"changes":"返事を待つ役の一覧から外れる"},
- {"key":"ux-reviewer","roles":["ux-reviewer"],"title":"UX","purpose":"画面の使いやすさを確認する","changes":"返事を待つ役の一覧から外れる"},
- {"key":"performance-reviewer","roles":["performance-reviewer"],"title":"パフォーマンス","purpose":"遅さや負荷を確認する","changes":"返事を待つ役の一覧から外れる"},
- {"key":"qa","roles":["qa"],"title":"QA","purpose":"動作とE2Eを確認する","changes":"返事を待つ役の一覧から外れる"},
- {"key":"ci-monitor","roles":["ci-monitor"],"title":"PR の CI の見張り","purpose":"CIの結果を知らせる","watch":"リーダーが PR ごとに置く CI の見張り"},
- {"key":"usage-monitor","roles":["usage-monitor"],"title":"使用上限の見張り","purpose":"AI の使用上限を見張る","autopilots":["usage-monitor"]},
- {"key":"dependabot-merger","roles":["dependabot-merger"],"title":"Dependabot の PR","purpose":"更新を週次で扱う","autopilots":["dependabot-merger"],"changes":"Webhook を使うかを聞かず、GitHub への Webhook の登録をしない"}
-]'
-
-# 外せる項目の文。1 行目は「役: 担当。」で、続けて一緒に外れるものを種類ごとの見出しに分ける。
-# 引数は、項目の JSON、見出しの字下げ、1 行目の末尾に添える注意。該当するものがない見出しは出さない。
-role_choice_text() {
-	local choice=$1 indent=$2 note=$3 title purpose changes watch roles kinds role kind repo names=''
-	{ IFS= read -r title; IFS= read -r purpose; IFS= read -r changes; IFS= read -r watch; IFS= read -r roles; IFS= read -r kinds; } < <(jq -r '.title,.purpose,(.changes//""),(.watch//""),(.roles|join(" ")),((.autopilots//[])|join(" "))' <<<"$choice")
-	printf '%s: %s。%s\n%sエージェント: ' "$title" "$purpose" "$note" "$indent"
-	for role in $roles; do printf '%s%s-%s-%s' "${names:+、}" "$project_key" "$role" "$member_key"; names=yes; done
-	names=''
-	for kind in $kinds; do
-		if [[ $kind == usage-monitor ]]; then
-			names=${names:+${names}、}$(autopilot_title "$kind")
-		else
-			while IFS= read -r repo; do
-				autopilot_repository_targeted "$kind" "$repo" || continue
-				names=${names:+${names}、}$(autopilot_title "$kind" "$repo")
-			done < <(jq -r '.[].repository' <<<"$repositories")
-		fi
-	done
-	[[ -z $names ]] || printf '\n%sオートパイロット: %s' "$indent" "$names"
-	[[ -z $watch ]] || printf '\n%s見張り: %s' "$indent" "$watch"
-	[[ -z $changes ]] || printf '\n%sほかに変わること: %s' "$indent" "$changes"
-}
-
-# 使うランタイムにない系統の項目には、選ばなくても外れることを添える。
-role_choice_note() {
-	if [[ $1 == claude || $1 == codex ]] && jq -e --arg key "$1" 'index($key)==null' >/dev/null <<<"$runtimes"; then printf '（使うランタイムにないため外れます）'; fi
-}
-
-# リーダーと、使うランタイムの最上位の役は、ほかの役と同じ見出しで名前を出す。
-role_fixed_text() {
-	local runtime
-	printf 'リーダー（orchestrator）: 振り分けと進行を担当します。必須のため外せません。\n  エージェント: %s-orchestrator-%s' "$project_key" "$member_key"
-	for runtime in claude codex; do
-		jq -e --arg runtime "$runtime" 'index($runtime)!=null' >/dev/null <<<"${runtimes:-[\"claude\",\"codex\"]}" || continue
-		printf '\n%s の最上位のレビュー（%s-principal）: 短い道を除くすべてのタスクの最終レビューと、重要なタスクの設計の見直しをします。外せません。\n  エージェント: %s-%s-principal-%s' "$(if [[ $runtime == claude ]]; then printf Claude; else printf Codex; fi)" "$runtime" "$project_key" "$runtime" "$member_key"
-	done
-}
-
 pick_runtimes() {
 	local previous=$1 default=1 claude_status='コマンドが見つかりません' codex_status='コマンドが見つかりません'
 	command -v claude >/dev/null && claude_status='コマンドが見つかりました'
@@ -448,15 +381,11 @@ pick_runtimes() {
 	question_answer "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 }
 
-# Dependabot の役を残したときだけ聞く。週次のスケジュールだけでも動くので、既定は使わない。
+# Dependabot の PR を Webhook でも起動するかを聞く。週次のスケジュールだけでも動くので、既定は使わない。
 # 答えは JSON の真偽値の文字で持つ。
 pick_dependabot_webhook() {
 	local default=1
 	dependabot_webhook=false
-	if ! jq -e 'index("dependabot-merger")==null' >/dev/null <<<"$excluded_roles"; then
-		question_skip 'Dependabot の PR の Webhook' 'Dependabot の役を外したので聞きません。'
-		return 0
-	fi
 	question_begin 'Dependabot の PR の Webhook' 'Dependabot の PR を、週次のスケジュールに加えて Webhook でも起動するかを選びます。使うときは、リポジトリごとに GitHub へ Webhook を登録し、登録やフィルターの設定をタスクで頼みます。' '1（使わない）、2（使う）'
 	if jq -e '.dependabot_webhook==true' >/dev/null <<<"$1"; then default=2; fi
 	question_items='["使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）","使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）"]'
@@ -549,22 +478,8 @@ ask_questions() {
 	member_ids=$(printf '%s\n%s\n' "$members" "$picked_numbers" | jq -sc '. as [$members,$numbers] | [$numbers[] as $i | $members[$i-1].user_id]|unique')
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
-	question_begin '外す役' '要らない役を番号で選びます。リーダーは必須で、実装・修正は少なくとも一系統を残します。' '5 7、または 5,7（0なら何も外さない）'
-	question_items='[]'
-	for ((i=0; i<$(jq length <<<"$role_choices"); i++)); do
-		choice=$(jq -c --argjson i "$i" '.[$i]' <<<"$role_choices")
-		question_items=$(jq -c --arg text "$(role_choice_text "$choice" '  ' "$(role_choice_note "$(jq -r '.key' <<<"$choice")")")" '.+[$text]' <<<"$question_items")
-	done
-	question_zero='何も外さない'
-	question_fixed=$(role_fixed_text)
-	default=$(jq -nr --argjson choices "$role_choices" --argjson excluded "$(jq -c '.excluded_roles // []' <<<"$saved")" '[$choices|to_entries[]|select(any(.value.roles[]; . as $role | $excluded|index($role)))|(.key+1|tostring)]|join(" ")'); default=${default:-0}
-	while :; do
-		pick_numbers "$default" yes
-		excluded_roles=$(jq -nc --argjson choices "$role_choices" --argjson numbers "$picked_numbers" '[$numbers[] as $i | $choices[$i-1].roles[]]|unique')
-		if jq -e --argjson runtimes "$runtimes" '. as $excluded | any($runtimes[]; (.+"-implementer") as $role | $excluded|index($role)==null)' >/dev/null <<<"$excluded_roles"; then break; fi
-		question_reject '実装と修正の系統を両方は外せません。少なくとも一系統を残してください。'
-	done
-	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].title]|join("  ")' <<<"$role_choices" | sed 's/^$/何も外さない/')"
+	# 役は外さない。答えには、前のバージョンへ戻しても読める空の一覧を残す。
+	excluded_roles='[]'
 	pick_dependabot_webhook "$saved" "$answers_file"
 	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" --argjson dependabot_webhook "$dependabot_webhook" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles,dependabot_webhook:$dependabot_webhook}')
 	question_people=$members
@@ -602,11 +517,11 @@ plan_item() {
 
 confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
-	local auto_plan='[]' kind choice id value watch changes note
+	local auto_plan='[]' kind id
 	local plan_rows='[]'
 	# 表示の予定だけに、選ばなかったランタイムの系統を足す。保存する答えは変えない。
-	local excluded_roles=$excluded_roles
-	excluded_roles=$(jq -c --argjson runtimes "$runtimes" '. + ["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal"] | unique' <<<"$excluded_roles")
+	local excluded_roles
+	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal"] | unique')
 	agents=$(question_list エージェント agent list)
 	skills=$(question_list スキル skill list)
 	autopilots=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
@@ -666,6 +581,13 @@ confirmation_plan() {
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1
 	done < <(jq -c '.[]' <<<"$auto_plan")
+	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]]; then
+		while IFS= read -r name; do
+			value='対象が空なので作らない'
+			[[ $name != 'Dependabot の PR の週次の確認' ]] || value+='。Webhook も登録しない'
+			plan_item オートパイロット drop "$name" "$value" || return 1
+		done < <(jq -r 'to_entries[]|select(.value|length==0)|.key' "$root/extension-autopilot-targets.json")
+	fi
 	if [[ -n $squad_id && $(jq length <<<"$member_ids") != 0 ]]; then
 		roster=$(mc squad member list "$squad_id" --output json) || die 'スクワッドのメンバーを読めませんでした。'
 		jq -e 'type=="array" and all(.[]; (.member_type=="agent" or .member_type=="member") and (.member_id|type=="string" and length>0))' >/dev/null <<<"$roster" || die 'スクワッドのメンバーの応答が不正です。'
@@ -675,24 +597,6 @@ confirmation_plan() {
 		if jq -e --arg id "$id" 'any(.[]; .member_type=="member" and .member_id==$id)' >/dev/null <<<"$roster"; then action=keep; else action=add; fi
 		plan_item 人間 "$action" "$name" || return 1
 	done < <(jq -r '.[]' <<<"$member_ids")
-	while IFS= read -r choice; do
-		jq -e --argjson excluded "$excluded_roles" 'any(.roles[]; . as $role | $excluded|index($role))' >/dev/null <<<"$choice" || continue
-		name=$(jq -r .key <<<"$choice")
-		value=''
-		for role in $(jq -r '.roles[]' <<<"$choice"); do value+=${value:+  }$project_key-$role-$member_key; done
-		for kind in $(jq -r '.autopilots[]?' <<<"$choice"); do
-			if [[ $kind == usage-monitor ]]; then value+="  $(autopilot_title "$kind")"
-			else
-				while IFS= read -r repo; do
-					autopilot_repository_targeted "$kind" "$repo" || continue
-					value+="  $(autopilot_title "$kind" "$repo")"
-				done < <(jq -r '.[].repository' <<<"$repositories")
-			fi
-		done
-		watch=$(jq -r '.watch // empty' <<<"$choice"); changes=$(jq -r '.changes // empty' <<<"$choice"); note=$(role_choice_note "$name")
-		value+=${watch:+  $watch}${changes:+  $changes}$note
-		plan_item 役 drop "$name" "$value" || return 1
-	done < <(jq -c '.[]' <<<"$role_choices")
 	for role in ${extension_disabled_roles:-}; do plan_item 役 drop "$role" エージェントは残す || return 1; done
 	printf '%s\n' "$plan_rows"
 }

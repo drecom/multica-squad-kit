@@ -98,27 +98,29 @@ host_owner_id=actor
 squad_id=squad-a
 people='[{"user_id":"actor","name":"Owner"},{"user_id":"person-b","name":"Reader"}]'
 member_ids='["actor","person-b"]'
-excluded_roles=${TEST_EXCLUDED:-[]}
+disabled_roles=${TEST_DISABLED-}
 repo_names=${TEST_REPOSITORIES:-'["example/project"]'}
 selected_repositories=$(jq 'map({repository:.})' <<<"$repo_names")
 repositories=$(jq 'map(.+{url:("https://github.com/"+.repository)})' <<<"$selected_repositories")
 resolve_link_repositories
 # エージェントの指示はこの試験の入力。同じ構成の準備だけを再利用する。
 # 試験対象の squad/autopilots の展開と DB の読み書きは毎回本体を通す。
-fixture_key=$(printf '%s\n' "$excluded_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
+fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
 fixture=$TEST_FIXTURES/$fixture_key
 if [[ ! -d $fixture ]]; then
 mkdir -p "$fixture"
 saved_work=$project_work
 project_work=$fixture
-records='{}'; enabled=''
+records='{}'; enabled=''; value_records='{}'
 for role in $template_roles; do
- if ! jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles"; then
+ # 拡張で外した役もエージェントは残るので、指示の値には全部の役を入れる。
+ value_records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$value_records")
+ if [[ " $disabled_roles " != *" $role "* ]]; then
   enabled+=" $role"
   records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$records")
  fi
 done
-jq -n --argjson records "$records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
+jq -n --argjson records "$value_records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
  reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id | .["agent."+$r.key+".mention"]=("[@Role](mention://agent/"+$r.value.id+")"))' >"$project_work/values.json"
 for role in $enabled; do
  template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/filter"

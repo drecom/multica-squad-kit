@@ -51,15 +51,6 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
 
-# 指示が「置かない」なら、手でメンバーに足された見張り役も使わない。
-reset
-set_roster orchestrator "${agent_roles[@]}" ci-monitor
-approved_round
-run final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
-expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${results[@]}")" final-1
-echo 'PASS review-next-decide: 指示が「置かない」なら、見張り役が名簿にあっても ci と ci-wait を流さない'
-
 # 見張り役を決められない場合も読み取りが失敗した場合も、紐付けの確認より前に止まる。
 change_agents() {
 	jq "$1" "$test_dir/agents.json" >"$test_dir/agents.new"

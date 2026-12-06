@@ -72,7 +72,7 @@ assert attempt(config, SCAN) == lines(
     f'Scan example/two: 値 url は {VALUE_ERROR}',
     f'Scan example/two: 値 path は {VALUE_ERROR}',
     'Scan example/three: 値はオブジェクトにしてください',
-    f'{COMMON}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください',
+    f'{COMMON}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください。どこにも作らないときは {{}} と書いてください',
 )
 print('PASS autopilot-targets: 誤りを 1 行ずつ全部返す')
 
@@ -80,7 +80,8 @@ assert attempt(raw='{') == lines('JSON として読めません')
 assert attempt(raw='') == lines('JSON として読めません')
 assert attempt([COMMON]) == lines('定義の名前をキーにしたオブジェクトにしてください')
 assert attempt(raw='{"Scan": {"example/one": {"url": "u", "path": "p"}}, "Scan": {"example/one": {"url": "u", "path": "p"}}}', autopilots=SCAN) == lines('Scan: キーが重なっています')
-assert attempt({COMMON: {}}) == lines(f'{COMMON}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください')
+for bad in ([], None, 'example/one'):
+    assert attempt({COMMON: bad}) == lines(f'{COMMON}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください。どこにも作らないときは {{}} と書いてください'), bad
 for repo in ('one', 'example/', '/one', 'a/b/c', 'example/..', 'example/.', 'https://github.com/example/one', 'example/one\n'):
     assert attempt({COMMON: {repo: {}}}) == lines(f'{COMMON} {repo}: OWNER/REPO の形にしてください'), repo
 print('PASS autopilot-targets: JSON の形・キーの重なり・リポジトリの書き方の誤りを返す')
@@ -139,6 +140,15 @@ guard = '## ' + MEMBER + ' {{project_key}} {{repository}}\n\n- 範囲: `reposito
 assert attempt({MEMBER: {'example/app': {}}}, guard) == lines(f'{MEMBER}: 同じ名前の定義が 2 つ以上あります')
 assert attempt({MEMBER: {'example/app': {}}}) == lines(f'{MEMBER}: 範囲が repository の定義ではありません')
 print('PASS autopilot-targets: 原本の member の定義と同名の repository の定義を設定に書くと止める')
+
+# 空の対象 {}: repository の定義だけで、どこにも作らない印として残す。定義がないこと（全リポジトリで作る）と区別するため。
+assert attempt({COMMON: {}}) == {COMMON: {}}
+assert attempt({COMMON: {}, 'Dependabot の PR の週次の確認': {'example/one': {}}}) == {COMMON: {}, 'Dependabot の PR の週次の確認': {'example/one': {}}}
+assert attempt({MEMBER: {}}) == lines(f'{MEMBER}: 範囲が repository の定義ではありません')
+assert attempt({'未定義': {}}) == lines('未定義: 定義にない名前です')
+assert attempt({'Scan': {}}, SCAN) == {'Scan': {}}  # target.* を使う定義でも、値は要らない
+assert attempt({'Scan': {}}, SCAN + '\n' + SCAN.replace('{{repository}}', '{{member_key}}')) == lines('Scan: 同じ名前の定義が 2 つ以上あります')
+print('PASS autopilot-targets: 空の対象 {} は repository の定義だけで通し、どこにも作らない印として残す')
 
 # 2-4: 名前は見出しの ## のあと、最初の {{ の前まで。名前の中の空白は残す。
 assert attempt({COMMON: {'Example/One': {}}}) == {COMMON: {'example/one': {}}}

@@ -15,7 +15,7 @@ for with_principal in yes no; do
 	run round-1
 	expect_merge_posted "$(merge_body round-1 "$sha" '最終レビューなし（短い道）' "$conf_line" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 	expect_no_calls pick-calls
-	expect_calls pr-watch-calls $'link-check test-issue round-1\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
+	expect_calls pr-watch-calls $'link-check test-issue round-1\nconflicts-check test-issue\nci-held test-issue round-1\nci test-issue ci-monitor round-1 --leader orchestrator\nci-wait test-issue orchestrator round-1\nconflicts test-issue --leader orchestrator'
 	# head が進んだときはマージを頼まず、古い組を根拠に進めない。
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/status-calls"

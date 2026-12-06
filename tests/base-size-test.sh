@@ -141,7 +141,14 @@ expect_fail '見出しを残して節の中の文が消える' lines "$d" '減�
 # 同じ行が何度もある固定の行は、数が減っても落ちる。
 d="$test_dir/count-lost"
 copy_root "$d"
-dup=$(grep -h -v '^$' "$fixture/rule-lines.txt" | sort | uniq -d | head -n 1)
+dup=$(python3 - "$fixture" <<'PY'
+import collections, sys, pathlib
+fx = pathlib.Path(sys.argv[1])
+listed = {l.split('\t')[0] for l in (fx / 'rule-lines-changed.tsv').read_text().split('\n') if l and not l.startswith('#')}
+count = collections.Counter(l for l in (fx / 'rule-lines.txt').read_text().split('\n') if l)
+print(next(l for l, n in sorted(count.items()) if n > 1 and l not in listed))
+PY
+)
 test -n "$dup"
 python3 - "$d" "$dup" <<'PY'
 import sys, pathlib

@@ -227,17 +227,16 @@ run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 'codex-principal'
 [[ $(posted_body) == *$'返事を待つ役: [@demo-codex-principal-test](mention://agent/codex-principal)\n'* ]] || fail "codex-principal をメンションする: $(posted_body)"
 [[ $(posted_body) == *$'\n振り分け: Codex 週 28%。工程: diagnose\n'* ]] || fail "pick の振り分けをそのまま写す: $(posted_body)"
-# 失敗が複数なら、失敗ごとに 1 行で、N は同じ。--human-design は設計を用意した人の行を足す。
+# 失敗が複数なら、失敗ごとに 1 行で、N は同じ。
 prepare
-run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ部品 'src/a.ts' --human-design
-expect_code 0 '複数の失敗と --human-design'
-expect_body '複数の失敗と --human-design' "見直しの種類: 診断
+run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ部品 'src/a.ts'
+expect_code 0 '複数の失敗'
+expect_body '複数の失敗' "見直しの種類: 診断
 診断の依頼: 3 回目。失敗: 同じ誤り 検証
 診断の依頼: 3 回目。失敗: 同じ部品 src/a.ts
 $role_line
 確認するコミット: $sha
 $split_line
-設計を用意した人: 人間
 $read_range_diag
 
 続いた失敗の根拠:
@@ -261,7 +260,7 @@ printf '`1つ\n``2つ\n`````5つ\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '逆引用符を含む根拠'
 [[ $(posted_body) == *$'\n``````text\n  `1つ\n  ``2つ\n  `````5つ\n``````' ]] || fail "囲みは 6 つの逆引用符: $(posted_body)"
-echo 'PASS diagnose: 単独の依頼の行と順、複数の失敗、--human-design、空・CRLF・逆引用符を含む根拠の囲みが設計の形になる'
+echo 'PASS diagnose: 単独の依頼の行と順、複数の失敗、空・CRLF・逆引用符を含む根拠の囲みが設計の形になる'
 
 # ---- 見直しと重ねる依頼 ----
 prepare
@@ -282,7 +281,7 @@ $read_range_diag_design
 \`\`\`"
 [[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位の役だけに頼む'
 prepare
-run_diag --times 4 --failure 同じ部品 部品 --with-design-review mark '共通 4' '設計の変更を伴う' --human-design
+run_diag --times 4 --failure 同じ部品 部品 --with-design-review mark '共通 4' '設計の変更を伴う'
 expect_code 0 'mark'
 expect_body 'mark' "見直しの種類: 設計と PR の見直し
 診断の依頼: 4 回目。失敗: 同じ部品 部品
@@ -290,7 +289,6 @@ $role_line
 確認するコミット: $sha
 重要のマーク: 付けた。基準: 共通 4。理由: 設計の変更を伴う
 $split_line
-設計を用意した人: 人間
 $read_range_diag_design
 
 続いた失敗の根拠:

@@ -83,8 +83,8 @@ for url in ('https://github.com/other/repo/pull/67', pr + '\nINJECTED'):
     previous = run('link-check', 'test-issue')
     assert previous.returncode == 0 and '紐付いていない' in previous.stdout, previous
     task(url)
-    for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment'),
-                 ('unlinked', 'test-issue', 'trigger-comment')]:
+    for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment', 'monitor'),
+                 ('unlinked', 'test-issue', 'trigger-comment', 'monitor')]:
         result = run(*args)
         assert result.returncode == 0 and result.stdout.startswith('紐付け: '), result
         forbidden_io()
@@ -144,7 +144,7 @@ task('http://GITHUB.COM/Example/Repo/pull/00067/files?split=1#[x](mention://memb
 canonical = 'https://github.com/Example/Repo/pull/67'
 (work / 'expected-pr-url').write_text(canonical)
 (work / 'allowed-parent').write_text('trigger-comment')
-result = run('ci-now', 'test-issue', 'orchestrator', 'trigger-comment')
+result = run('ci-now', 'test-issue', 'orchestrator', 'trigger-comment', 'monitor')
 assert result.returncode == 0 and '失敗あり' in result.stdout, result
 calls = [json.loads(l) for l in (work / 'gh-calls.jsonl').read_text().splitlines()]
 assert calls and all(c[2] == canonical for c in calls)
@@ -158,7 +158,7 @@ value = json.loads((work / 'mergeable.json').read_text())
 value['mergeable'] = 'CONFLICTING'
 (work / 'mergeable.json').write_text(json.dumps(value))
 for args in [('conflicts-check', 'test-issue'), ('ci-check', 'test-issue', 'orchestrator', 'monitor'),
-             ('unlinked-check', 'test-issue', 'orchestrator')]:
+             ('unlinked-check', 'test-issue', 'orchestrator', 'monitor')]:
     result = run(*args)
     assert result.returncode == 0, result
 calls = [json.loads(l) for l in (work / 'gh-calls.jsonl').read_text().splitlines()]

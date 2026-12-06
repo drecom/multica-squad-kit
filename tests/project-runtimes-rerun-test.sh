@@ -20,7 +20,7 @@ old_codex_models() {
  done
 }
 for selected in both codex; do
- export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17
+ export TEST_ROLE_COUNT=17
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -52,7 +52,7 @@ done
 unset TEST_RUNTIMES
 
 # 思考の深さが high で登録済みの Claude のリーダーと修正の役は、流し直しで medium になり、Codex の役の思考の深さは変わらない。
-export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17
+export TEST_ROLE_COUNT=17
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -71,7 +71,7 @@ jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/d
 echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正の役が、流し直しで medium になり、Codex の役と QA は変わらない'
 
 # Claude Code だけへ移した登録を流し直しても、エージェントは更新されず、どの役も Claude の決まった ID のままである。
-export TEST_EXCLUDED='[]' TEST_ROLE_COUNT=17 TEST_RUNTIMES='["claude"]'
+export TEST_ROLE_COUNT=17 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
 cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"

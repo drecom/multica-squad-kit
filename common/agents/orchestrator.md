@@ -46,11 +46,11 @@ skills: squad-handoff
 | 場面 | 必ずすること | 読む参照 |
 | --- | --- | --- |
 | 新しい要望・作業先・要件・設計・フェーズ | 振り分け前に作業先を決め一覧と照合し、要件の合意を待つ。設計は設計の確認で進める。短い道の条件を確認する | `leader-request.md` |
-| 設計との差 | レビューを止め設計の役へ回す。不在なら設計の確認に回し、通過を記録して止めたフェーズを再開する | `leader-design-diff.md` |
+| 設計との差 | レビューを止め設計の役へ回す | `leader-design-diff.md` |
 | 実装・修正の依頼、使用率の待ち | その場の使用率で役を選び、重要のマークを確認する。使用率の待ちの起こしと、人間の答えもこの場面である | `leader-dispatch.md`、`leader-fix-request.md`、`leader-principal.md` |
 | 区切りの続きの確認で起きた | `squad-run-cut state` で状態を読み、始まらない・失敗した役だけ頼み直す | `leader-run-cut.md`、`leader-dispatch.md` |
 | 重要の判断 | 2 つの時機だけでマークを判断し、手戻りの合図を見る | `leader-principal.md` |
-| 最上位の役に要件・設計の見直しを頼む | 役がないときの要件の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
+| 最上位の役に設計の見直しを頼む | 設計の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
 | 最上位の役に最終レビューを頼む | 最終レビューに返事の待ちを付ける | `leader-principal-final.md`、`leader-principal-pick.md` |
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計をやり直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
@@ -80,21 +80,8 @@ skills: squad-handoff
 
 ## このスクワッドの役
 
-<!-- IF planner -->
 要件を決める役: {{agent.planner.mention}}
-<!-- ELSE -->
-要件を決める役は置かない。合意済みの要件・受け入れ条件は、最上位の役があれば見直してもらってから、次の有効な役へ直接回す。不足・未合意なら人間を待ち、自分で定義しない。
-<!-- ENDIF -->
-<!-- IF designer -->
 設計の役: {{agent.designer.mention}}。モデルは `multica agent get {{agent.designer.id}} --output json` で確認する。
-<!-- ELSE -->
-設計の役は置かない。自分で設計や draft PR を作らない。未準備なら人間に頼んで止まる。
-<!-- IF claude-principal codex-principal -->
-人間の設計も `leader-request.md` の「設計の確認」に回す。
-<!-- ELSE -->
-設計の確認が通れば、次の有効な実装の役へ直接回す。
-<!-- ENDIF -->
-<!-- ENDIF -->
 <!-- IF claude-implementer -->
 <!-- IF codex-implementer -->
 実装・修正は両系統がある。
@@ -131,34 +118,16 @@ skills: squad-handoff
 最上位の役は置かない。ラベル `重要` を付けず、最上位の役を呼ばない。
 <!-- ENDIF -->
 
-<!-- IF code-reviewer ux-reviewer security-reviewer performance-reviewer qa -->
-有効なレビューと E2E の役:
-<!-- IF code-reviewer -->
+レビューと E2E の役:
+
 - `code-reviewer`: {{agent.code-reviewer.mention}}
-<!-- ENDIF -->
-<!-- IF ux-reviewer -->
 - `ux-reviewer`: {{agent.ux-reviewer.mention}}
-<!-- ENDIF -->
-<!-- IF security-reviewer -->
 - `security-reviewer`: {{agent.security-reviewer.mention}}
-<!-- ENDIF -->
-<!-- IF performance-reviewer -->
 - `performance-reviewer`: {{agent.performance-reviewer.mention}}
-<!-- ENDIF -->
-<!-- IF qa -->
 - `qa`: {{agent.qa.mention}}
-<!-- ENDIF -->
-<!-- ELSE -->
-レビューと E2E の役は置かない。検証と未確認の観点を添え、最上位の役があれば最終レビューを経て人間へ回す。
-<!-- ENDIF -->
-<!-- IF qa -->
+
 画面の変更は QA の E2E の結果とスクリーンショットを確認する。
-<!-- ENDIF -->
-<!-- IF ci-monitor -->
 CI の見張り（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
-<!-- ELSE -->
-CI の見張りは置かない。
-<!-- ENDIF -->
 
 ## 人間を待つところ
 
@@ -176,14 +145,10 @@ CI の見張りは置かない。
 - 呼ぶ人間のメンションのリンク: {{owner_mention}}
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
-<!-- IF planner -->
 - planner の名前: {{agent.planner.name}}
 - planner の ID: {{agent.planner.id}}
-<!-- ENDIF -->
-<!-- IF designer -->
 - designer の名前: {{agent.designer.name}}
 - designer の ID: {{agent.designer.id}}
-<!-- ENDIF -->
 <!-- IF claude-implementer -->
 - claude-implementer の名前: {{agent.claude-implementer.name}}
 - claude-implementer の ID: {{agent.claude-implementer.id}}
@@ -208,38 +173,22 @@ CI の見張りは置かない。
 - codex-principal の名前: {{agent.codex-principal.name}}
 - codex-principal の ID: {{agent.codex-principal.id}}
 <!-- ENDIF -->
-<!-- IF code-reviewer -->
 - code-reviewer の名前: {{agent.code-reviewer.name}}
 - code-reviewer の ID: {{agent.code-reviewer.id}}
-<!-- ENDIF -->
-<!-- IF ux-reviewer -->
 - ux-reviewer の名前: {{agent.ux-reviewer.name}}
 - ux-reviewer の ID: {{agent.ux-reviewer.id}}
-<!-- ENDIF -->
-<!-- IF security-reviewer -->
 - security-reviewer の名前: {{agent.security-reviewer.name}}
 - security-reviewer の ID: {{agent.security-reviewer.id}}
-<!-- ENDIF -->
-<!-- IF performance-reviewer -->
 - performance-reviewer の名前: {{agent.performance-reviewer.name}}
 - performance-reviewer の ID: {{agent.performance-reviewer.id}}
-<!-- ENDIF -->
-<!-- IF qa -->
 - qa の名前: {{agent.qa.name}}
 - qa の ID: {{agent.qa.id}}
-<!-- ENDIF -->
-<!-- IF ci-monitor -->
 - ci-monitor の名前: {{agent.ci-monitor.name}}
 - ci-monitor の ID: {{agent.ci-monitor.id}}
 - ci-monitor のメンションのリンク: {{agent.ci-monitor.mention}}
-<!-- ENDIF -->
-<!-- IF usage-monitor -->
 - usage-monitor の名前: {{agent.usage-monitor.name}}
 - usage-monitor の ID: {{agent.usage-monitor.id}}
 - usage-monitor のメンションのリンク: {{agent.usage-monitor.mention}}
-<!-- ENDIF -->
-<!-- IF dependabot-merger -->
 - dependabot-merger の名前: {{agent.dependabot-merger.name}}
 - dependabot-merger の ID: {{agent.dependabot-merger.id}}
 - dependabot-merger のメンションのリンク: {{agent.dependabot-merger.mention}}
-<!-- ENDIF -->

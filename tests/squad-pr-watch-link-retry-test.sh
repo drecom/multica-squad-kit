@@ -192,8 +192,8 @@ echo 'PASS link-retry: 根のコメントを断る実行でも出力を変えず
 reset_retry
 rm -f "$test_dir/trigger-comment"
 update_task '.status = "in_review"'
-line=$(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator)
-[[ $line == /note$'\nCI abcdef0: 失敗あり\nコンフリクト: MERGEABLE head: abcdef0123456789 知らせ: なし' ]]
+line=$(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor)
+[[ $line == /note$'\nCI abcdef0: 失敗をリーダーに知らせた\nコンフリクト: MERGEABLE head: abcdef0123456789 知らせ: なし' ]]
 api_once
 assert_jq -s '[.[] | select(.body | startswith("/note\n紐付けの試み直し: 一覧にない（200） pr: '"$pr"' 時刻: "))] | length == 1 and (.[0].args | (index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
 pending_remains
@@ -347,7 +347,7 @@ for result in ("紐付いた", "紐付いていた"):
 print("PASS link-record: 紐付いた記録があれば、記録を書かずマークだけを消す")
 
 def run_unlinked(expect=None):
-    result = subprocess.run(["bash", script, "unlinked-check", "test-issue", "orchestrator"], cwd=work,
+    result = subprocess.run(["bash", script, "unlinked-check", "test-issue", "orchestrator", "monitor"], cwd=work,
                             text=True, capture_output=True)
     assert result.returncode == 0, result
     if expect is not None:

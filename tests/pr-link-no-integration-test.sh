@@ -124,7 +124,9 @@ watch_link() { as_role "${1-orchestrator}" bash "$script" link-check test-issue 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # unlinked-check は、このタスクの状態でも動かして、終了コードだけを見る。知らせの件数は別に数える。
 watch_unlinked() {
-	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（役: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
+	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator monitor >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（役: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
+	# unlinked-check は渡された見張り役の ID を確認するので、スクワッドの一覧を読む。link-check の確認とは分ける。
+	rm -f "$test_dir/squad-list-calls"
 }
 set_url() {
 	jq --arg url "$1" '.metadata.pr_url = $url' "$test_dir/task.json" >"$test_dir/task.next"

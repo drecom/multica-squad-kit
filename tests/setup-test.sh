@@ -62,7 +62,7 @@ no_state
 base_input yes
 run
 saved="$test_dir/state/ws-a/demo.json"
-jq -e '.workspace_id=="ws-a" and .project_id=="project-a" and .repositories[0].repository=="example/two" and .repositories[0].url=="git@github.com:example/two.git" and .member_ids==["member-a","member-b"] and .excluded_roles==["claude-fixer","claude-implementer","planner"] and .dependabot_webhook==false' "$saved" >/dev/null
+jq -e '.workspace_id=="ws-a" and .project_id=="project-a" and .repositories[0].repository=="example/two" and .repositories[0].url=="git@github.com:example/two.git" and .member_ids==["member-a","member-b"] and .excluded_roles==[] and .dependabot_webhook==false' "$saved" >/dev/null
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$saved") == 600 ]]
 grep -q 'TEST-project-prepared' "$test_dir/out"
 # 作る間の進みは、書き換えない出力では終わった手順の行だけが順に出る（一覧の外の表示の文は出ない）。
@@ -74,46 +74,45 @@ grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 grep -q 'https://example.test|ws-a|project list' "$TEST_CALLS"
 echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、系統の役を使う'
 cp "$saved" "$test_dir/previous"
-printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: ワークスペースだけは番号で選び、残りは保存した既定と最後の確認で同じ答えに収まる'
-# 設計の役を外した答え（最上位の役は外せない）を、移し替えなしに流し直せる。
-jq '.excluded_roles=["designer"]' "$test_dir/previous" >"$saved"
-cp "$saved" "$test_dir/designer-excluded"
-printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
-run
-cmp "$saved" "$test_dir/designer-excluded"
-jq -e '.excluded_roles==["designer"]' "$saved" >/dev/null
-[[ $(grep -c '前の答えにはこの項目がありません' "$test_dir/err") == 0 ]]
+# 前のバージョンが保存した外す役の項目は、値によらず読み飛ばす。全部の役が登録され、新しい答えには空の一覧を保存する。
+for previous_excluded in '["designer"]' '["claude-implementer","claude-fixer"]' '"unknown"'; do
+ jq --argjson excluded "$previous_excluded" '.excluded_roles=$excluded' "$test_dir/previous" >"$saved"
+
+ run
+ jq -e '.excluded_roles==[]' "$saved" >/dev/null
+ cmp <(jq -S 'del(.excluded_roles)' "$saved") <(jq -S 'del(.excluded_roles)' "$test_dir/previous")
+ grep -qF '+ demo-designer-membera' "$test_dir/err"
+ grep -qF '+ demo-claude-implementer-membera' "$test_dir/err"
+ [[ $(grep -c '前の答えにはこの項目がありません' "$test_dir/err") == 0 ]]
+done
 cp "$test_dir/previous" "$saved"
-echo 'PASS setup: `designer` を外した前の答えを、移し替えなしに流し直して同じ答えに収める'
-printf '1\n\n\n\n\n\n\n\n2\nyes\n' >"$test_dir/input"
+echo 'PASS setup: 外す役を保存した前の答えを、値によらず読み飛ばして全部の役を登録し、空の一覧に直して保存する'
+printf '1\n\n\n\n\n\n\n2\nyes\n' >"$test_dir/input"
 run
 jq -e '.dependabot_webhook==true' "$saved" >/dev/null
 grep -qE '^✔ Dependabot の PR の Webhook +使う$' "$test_dir/err"
-printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.dependabot_webhook==true' "$saved" >/dev/null
 grep -qxF '› 2 ' "$test_dir/err"
 [[ $(grep -c '前の答えにはこの項目がありません' "$test_dir/err") == 0 ]]
 jq 'del(.dependabot_webhook)' "$test_dir/previous" >"$saved"
-printf '1\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 cmp "$saved" "$test_dir/previous"
 grep -qF '  ! 前の答えにはこの項目がありません。この項目がない答えでは、Webhook を登録済みのことがあります。' "$test_dir/err"
-printf '1\n\n\n\n\n\n\n12\nyes\n' >"$test_dir/input"
-run
-jq -e '.dependabot_webhook==false and (.excluded_roles|index("dependabot-merger")!=null)' "$saved" >/dev/null
-grep -qxF '· Dependabot の PR の Webhook  Dependabot の役を外したので聞きません。' "$test_dir/err"
 cp "$test_dir/previous" "$saved"
-echo 'PASS setup: Webhook は既定で使わず、使う答えを保存して次の既定にし、項目のない前の答えは使わないと読み、役を外せば番号だけ進めて聞かない'
-printf '2\nNew project\nother\n1\nmemberb\n0\n1\n0\n\nyes\n' >"$test_dir/input"
+echo 'PASS setup: Webhook は既定で使わず、使う答えを保存して次の既定にし、項目のない前の答えは使わないと読む'
+printf '2\nNew project\nother\n1\nmemberb\n0\n1\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.workspace_id=="ws-b" and .project_id=="" and .project_name=="New project" and .member_ids==[] and .excluded_roles==[]' "$test_dir/state/ws-b/other.json" >/dev/null
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: 新しいプロジェクトは未作成のまま答えを分け、別のワークスペースの保存を変えない'
-printf '1\nOther project\nnext\n1\nmembera\n0\n1\n0\n\nno\n' >"$test_dir/input"
+printf '1\nOther project\nnext\n1\nmembera\n0\n1\n\nno\n' >"$test_dir/input"
 deny
 [[ ! -e $test_dir/state/ws-a/next.json ]]
 cmp "$saved" "$test_dir/previous"
@@ -130,11 +129,10 @@ TEST_NO_REPO=yes deny
 grep -q 'GitHub 連携とリポジトリの紐付け' "$test_dir/err"
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: CLI の失敗・不正 JSON・未連携では止め、前の答えを保つ'
-printf '1\n1\ndemo\n1\nmembera\n99\n1\n1\n99\n3 4\n4 9\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n99\n1\n1\n\nyes\n' >"$test_dir/input"
 run
-jq -e '.member_ids==["member-a"] and .excluded_roles==["codex-fixer","codex-implementer","qa"]' "$saved" >/dev/null
-grep -q '少なくとも一系統' "$test_dir/err"
-echo 'PASS setup: 一覧にない選択・リーダーの除外・両系統の除外は聞き直す'
+jq -e '.member_ids==["member-a"] and .excluded_roles==[]' "$saved" >/dev/null
+echo 'PASS setup: 一覧にない人間の選択は聞き直す'
 cp "$saved" "$test_dir/updated"
 base_input yes
 TEST_SAVE_FAIL=yes deny
@@ -142,23 +140,23 @@ grep -q '保存できませんでした' "$test_dir/err"
 cmp "$saved" "$test_dir/updated"
 [[ -z $(find "$test_dir/state" -name '.answers.*' -print) ]]
 echo 'PASS setup: 保存の失敗を返し、前の答えと一時ファイルの片付けを確認する'
-printf '1\nSecond project\nsecond\n1\nmembera\n0\n1\n0\n\nyes\n' >"$test_dir/input"
+printf '1\nSecond project\nsecond\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.project_name=="Second project"' "$test_dir/state/ws-a/second.json" >/dev/null
 cmp "$saved" "$test_dir/updated"
 echo 'PASS setup: 同じワークスペースでも別プロジェクトの答えを分ける'
-printf 'https://new.example.test\n1\n1\nfresh\n1\nmembera\n0\n1\n0\n\nyes\n' >"$test_dir/input"
+printf 'https://new.example.test\n1\n1\nfresh\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 TEST_SERVER='(not set)' run
 jq -e '.server_url=="https://new.example.test"' "$test_dir/state/ws-a/fresh.json" >/dev/null
 echo 'PASS setup: 未設定のサーバーだけ質問し、CLI の設定や既定の ws は変更しない'
-printf '2\n1\nenv\n1\nmembera\n0\n1\n0\n\nyes\n' >"$test_dir/input"
+printf '2\n1\nenv\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 MULTICA_SERVER_URL=https://env.example.test MULTICA_WORKSPACE_ID=ws-b run
 jq -e '.workspace_id=="ws-b" and .server_url=="https://env.example.test"' "$test_dir/state/ws-b/env.json" >/dev/null
 echo 'PASS setup: CLI の環境のサーバーを使い、ws は環境に既定があっても番号で選ぶ'
-printf 'https://saved.example.test\n2\n1\ndemo\n1\nmembera\n0\n1\n0\n\nyes\n' >"$test_dir/input"
+printf 'https://saved.example.test\n2\n1\ndemo\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 TEMPLATE_STATE_ROOT="$test_dir/defaults" TEST_SERVER='(not set)' run
 cp "$test_dir/defaults/ws-b/demo.json" "$test_dir/default-previous"
-printf 'https://saved.example.test\n2\n\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf 'https://saved.example.test\n2\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 TEMPLATE_STATE_ROOT="$test_dir/defaults" TEST_SERVER='(not set)' run
 cmp "$test_dir/defaults/ws-b/demo.json" "$test_dir/default-previous"
 echo 'PASS setup: 保存済みでも ws と未設定の URL は毎回入力し、ほかの答えの既定を使う'

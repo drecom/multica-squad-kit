@@ -32,7 +32,7 @@ imported_head
 printf '%s\n' "$match_line" >"$test_dir/baseonly-out"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$old" '最終レビューなし（短い道）' "$match_line" "$conf_old" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-expect_calls pr-watch-calls $'link-check test-issue round-1\nbase-only test-issue '"$pr_url $old $sha"$'\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
+expect_calls pr-watch-calls $'link-check test-issue round-1\nbase-only test-issue '"$pr_url $old $sha"$'\nconflicts-check test-issue\nci-held test-issue round-1\nci test-issue ci-monitor round-1 --leader orchestrator\nci-wait test-issue orchestrator round-1\nconflicts test-issue --leader orchestrator'
 echo 'PASS review-next-decide: 短い道は、base の取り込みだけで変わった head を一致と読み、行を最終レビューなしの行のあと、コンフリクトの行の前に添える'
 
 # ---- 通常の道。最終レビューの確認したコミットと違っても、base の取り込みだけなら一致として、依頼に行を添える。

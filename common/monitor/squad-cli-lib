@@ -8,7 +8,6 @@ SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分�
 SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_REQUIREMENTS='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 
@@ -3813,8 +3812,6 @@ def round_kind(i):
             return "final"
         if value.startswith(("設計の見直し", "設計と PR の見直し")):
             return "design"
-        if value.startswith("要件の見直し"):
-            return "requirements"
         if value.startswith("診断"):
             return "diagnosis"
         return "unknown"
@@ -4335,8 +4332,6 @@ elif mode == "read_range":
         kind = "final"
     elif value.startswith(("設計の見直し", "設計と PR の見直し")):
         kind = "design"
-    elif value.startswith("要件の見直し"):
-        kind = "requirements"
     else:
         kind = None
     if kind is None:
@@ -4601,8 +4596,8 @@ squad_cli_state() {
 squad_cli_read_range_check() {
 	jq -Rs --argjson qa "$1" \
 		--arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
-		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" \
-		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design, requirements: $requirements}}' \
+		--arg design "$SQUAD_READ_RANGE_DESIGN" \
+		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design}}' \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" read_range
 }
 
@@ -4612,8 +4607,8 @@ squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
 	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
-		--arg requirements "$SQUAD_READ_RANGE_REQUIREMENTS" --arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], requirements: [$requirements], diagnosis: [$diagnose]}}' <<<"$comments" \
+		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 
@@ -4683,7 +4678,7 @@ squad_cli_read_roster() {
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
 }
 
-# リーダーの指示の行を照合し、CI の見張り役の ID（置かないときは空）を返す。
+# リーダーの指示の行を照合し、CI の見張り役の ID を返す。
 squad_cli_ci_monitor_from_instructions() {
 	python3 -I -c '
 import json
@@ -4695,32 +4690,28 @@ def undecided(reason):
     sys.exit(3)
 
 id_prefix = "CI の見張り（`squad-pr-watch ci` の ID）:"
-no_monitor = "CI の見張りは置かない。"
 value_prefix = "- ci-monitor の ID:"
 lines = json.load(sys.stdin)["instructions"].replace("\r\n", "\n").split("\n")
-choices = [line for line in lines if line.startswith(id_prefix) or line == no_monitor]
+choices = [line for line in lines if line.startswith(id_prefix)]
 if not choices:
     undecided("リーダーの指示に行がない")
 if len(choices) > 1:
     undecided("リーダーの指示の行が 2 つ以上")
 
-monitor = ""
-if choices[0] != no_monitor:
-    match = re.fullmatch(re.escape(id_prefix) + r" ([A-Za-z0-9-]+)", choices[0])
-    if not match:
-        undecided("ID の形が違う")
-    monitor = match[1]
+match = re.fullmatch(re.escape(id_prefix) + r" ([A-Za-z0-9-]+)", choices[0])
+if not match:
+    undecided("ID の形が違う")
+monitor = match[1]
 
 in_values = False
 for line in lines:
     if line.startswith(("# ", "## ")):
         in_values = line == "## このプロジェクトの値"
     if in_values and line.startswith(value_prefix):
-        if not monitor or line != value_prefix + " " + monitor:
+        if line != value_prefix + " " + monitor:
             undecided("値の行と食い違う")
 
-if monitor:
-    print(monitor)
+print(monitor)
 '
 }
 
@@ -4745,7 +4736,6 @@ squad_cli_read_ci_monitor() {
 	elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$leader" >/dev/null; then
 		reason='所有者が合わない'
 	elif monitor_id=$(squad_cli_ci_monitor_from_instructions <<<"$leader"); then
-		[[ -n $monitor_id ]] || return 0
 		monitor=$(squad_cli_read agent-get "$monitor_id") || {
 			echo 'CI の見張り役のエージェントの記録を読めない' >&2
 			return 1

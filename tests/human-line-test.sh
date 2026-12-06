@@ -64,7 +64,7 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-# セットアップの質問: question_order の 9 つの名前と順。
+# セットアップの質問: question_order の 8 つの名前と順。
 questions = read(root, "lib/questions.sh")
 m = re.search(r"^question_order='([^']*)'", questions, re.M)
 want = read(fixture, "question-order.txt").splitlines()
@@ -92,7 +92,7 @@ if now != read(fixture, "skeleton-headings.txt").splitlines():
 # 短い道とマージ: 許した置き換えを戻した文の sha256。
 replacements = {}
 for rid, count, new, old in table("replacements.tsv"):
-    replacements.setdefault(rid, []).append((int(count), new, old))
+    replacements.setdefault(rid, []).append((int(count), new.replace("\\n", "\n"), old.replace("\\n", "\n")))
 for rid, rel, heading, want in table("sections.tsv"):
     lines = read(root, rel).splitlines()
     if heading.startswith("項目:"):
@@ -161,8 +161,8 @@ run() {
 q_swap() { swap "$1/lib/questions.sh" 'リポジトリ
 メンバーの区別' 'メンバーの区別
 リポジトリ'; }
-q_drop() { swap "$1/lib/questions.sh" '外す役
-Dependabot' 'Dependabot'; }
+q_drop() { swap "$1/lib/questions.sh" 'スクワッドに入れる人間
+使うランタイム' '使うランタイム'; }
 k_add() { swap "$1/lib/questions.sh" 'dependabot_webhook:$dependabot_webhook}' 'dependabot_webhook:$dependabot_webhook,extra:$extra}'; }
 k_schema() { swap "$1/lib/questions.sh" '{schema:1,' '{schema:2,'; }
 k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }

@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
 
 # スケジュールなしの拡張を、実際の登録処理へ渡す。
-export TEST_EXCLUDED='[]' TEST_REPOSITORIES='["example/project"]'
+export TEST_REPOSITORIES='["example/project"]'
 cat >>"$TEST_PACKAGE/common/autopilots.md" <<'WEBHOOK'
 
 ## Issue events {{project_key}} {{repository}}

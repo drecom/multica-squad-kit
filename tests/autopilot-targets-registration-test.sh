@@ -7,7 +7,7 @@ manifest
 # 5-1、5-2、5-5、6-1: 選択は変えず、対象の設定だけを変えて登録を流し直す。
 (
 source "$root/tests/project-followup-test-lib.sh"
-export TEST_REPOSITORIES='["example/wiki","example/app"]' TEST_EXCLUDED='[]'
+export TEST_REPOSITORIES='["example/wiki","example/app"]'
 phase3_extension=$test_dir/extension
 mkdir -p "$phase3_extension"
 cp "$root/VERSION" "$phase3_extension/kit-version"
@@ -38,6 +38,8 @@ selection = sys.argv[2]
 repos = ['example/app'] if selection == 'app' else ['example/wiki', 'example/app']
 config = {name: {repo: {} for repo in repos} for name in (
     '週 1 回の依存ライブラリの脆弱性チェック', 'Dependabot の PR の週次の確認')}
+if selection == 'empty':
+    config.update({name: {} for name in config})
 config['DAST の結果の確認'] = {
     repo: {'branch': 'release' if selection == 'restored' else 'develop',
            'artifact': 'new-report' if selection == 'restored' else 'zap-report'}
@@ -133,4 +135,29 @@ no_writes
 cmp "$test_dir/protected" "$TEST_DB/autopilots.json"
 ! grep -q '保持しました' "$test_dir/err"
 echo 'PASS autopilot-targets: 管理する別の役の担当へ替えた登録も、対象から外しても止めない'
+
+# 9-1: 2 つの原本の定期確認を {} にした新規の導入は、どちらも作らず、セキュリティの役はスクワッドに加え、定義にある DAST は作る。
+phase3_targets empty
+reset_db
+run
+jq -e 'length==3 and all(.[]; .status=="active") and all(.[]; (.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")|not) and (.title|startswith("Dependabot の PR の週次の確認 ")|not))' "$TEST_DB/autopilots.json" >/dev/null
+jq -e '[.[]|select(.title|startswith("DAST の結果の確認 "))]|length==2' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
+echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、役はスクワッドに加え、DAST は作る'
+
+# 10-1: 登録済みの導入を {} にして流し直すと、2 つの登録を一時停止して名前を表示し、設定にない定義と使用上限の見張りは変えない。
+restore_completed unfiltered
+cp "$test_dir/prepared-empty/common/autopilots.md" "$TEST_PACKAGE/common/"
+cp "$test_dir/prepared-empty/extension-autopilot-targets.json" "$TEST_PACKAGE/"
+: >"$TEST_DB/calls"
+run
+jq -e 'length==7 and all(.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")) or (.title|startswith("Dependabot の PR の週次の確認 "))); .status=="paused") and all(.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")|not) and (.title|startswith("Dependabot の PR の週次の確認 ")|not)); .status=="active")' "$TEST_DB/autopilots.json" >/dev/null
+jq -e --slurpfile before "$test_dir/before-targets" 'map(del(.status))==($before[0]|map(del(.status)))' "$TEST_DB/autopilots.json" >/dev/null
+jq -es '([.[]|select(.[0]=="autopilot" and .[1]=="update")]|length)==4 and all(.[]|select(.[0]=="autopilot" and .[1]=="update"); .[3:5]==["--status","paused"]) and all(.[]; index("delete")==null)' "$TEST_DB/calls" >/dev/null
+jq -r '.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")) or (.title|startswith("Dependabot の PR の週次の確認 ")))|.title' "$TEST_DB/autopilots.json" | while IFS= read -r title; do
+ grep -F "$title" "$test_dir/err" | grep -q '一時停止'
+done
+# 一時停止した 4 つのトリガーは変えない（DAST は直前の手順で変えたスケジュールを合わせるので、ここでは比べない）。
+while IFS= read -r id; do cmp "$test_dir/before-triggers/triggers-$id.json" "$TEST_DB/triggers-$id.json"; done < <(jq -r '.[]|select(.status=="paused")|.id' "$TEST_DB/autopilots.json")
+echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直すと、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の見張りは変えない'
 )
