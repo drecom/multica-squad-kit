@@ -314,24 +314,25 @@ def read_hashes(root, name):
 def read_copy(name):
     directory = work_directory(os.environ.get("MULTICA_AGENT_ID", ""))
     if directory is None:
-        return None
+        return None, None
     candidates = [path for path in (
         os.path.join(directory, ".claude", "skills", name),
         os.path.join(os.path.dirname(directory), "codex-home", "skills", name),
     ) if is_directory(path)]
     if len(candidates) != 1:
-        return None
+        return None, None
     try:
-        return read_hashes(candidates[0], name)
+        return read_hashes(candidates[0], name), candidates[0]
     except OSError:
-        return None
+        return None, None
 
 
-hashes = read_copy(sys.argv[1])
-print(json.dumps({"found": False} if hashes is None else {"found": True, "hashes": hashes}))
+hashes, location = read_copy(sys.argv[1])
+print(json.dumps({"found": False} if hashes is None else {"found": True, "hashes": hashes, "path": location}))
 PY
 }
 
+delivered_path=
 check_delivered_copy() {
 	local skill=$1 record=$2 copy
 	if ! copy=$(read_delivered_copy "$skill" 2>/dev/null) || ! jq -e '.found == true' >/dev/null 2>&1 <<<"$copy"; then
@@ -345,6 +346,7 @@ check_delivered_copy() {
 		echo '直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。' >&2
 		return 1
 	fi
+	delivered_path=$(jq -r '.path' <<<"$copy")
 }
 
 check_skill() {
@@ -385,6 +387,7 @@ check_skill() {
 	fi
 	check_delivered_copy "$skill" "$record" || return 1
 	printf 'squad-preflight: 見張りと共通スキル %s のバージョンがそろっています（%s）。\n' "$skill" "$host_version"
+	printf 'squad-preflight: 手順を読む場所（照合した共通スキル %s）: %s\n' "$skill" "$delivered_path"
 }
 
 check_skills() {

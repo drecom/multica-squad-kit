@@ -3,7 +3,8 @@
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
 SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_FINAL_LEGACY='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
@@ -3510,7 +3511,7 @@ FIXED_LINE_HEADS = (
     "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
-    "設計への指摘のまとめ:", "設計への指摘の扱い:",
+    "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:",
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
@@ -3613,6 +3614,9 @@ def stamp(text):
 REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
 CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
+KEEP_HEAD = "残す指摘:"
+KEEP_LINE = re.compile(r"残す指摘: (\S+) 指示: (\S+)")
+KEPT_LINE = re.compile(r"残した ❌: (\S+) 指示: (\S+)")
 FINAL_KIND = "見直しの種類: 最終レビュー"
 
 BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
@@ -3675,6 +3679,14 @@ def prev_of(i):
 
 def round_line(lines):
     return next((line for line in lines if line.startswith(ROUND)), None)
+
+
+def request_kind_value(lines):
+    return next((line[len("見直しの種類:"):].strip() for line in lines if line.startswith("見直しの種類:")), None)
+
+
+def is_final_request(lines):
+    return (request_kind_value(lines) or "").startswith("最終レビュー")
 
 
 def mentioned_agents(line):
@@ -3813,7 +3825,7 @@ def control_now(i):
     return {"kind": kind, "prev": pid, "role": "decide", "reason": ""}
 
 
-def final_check(i):
+def final_check(i, hops=0):
     author = parsed[i]["author"]
     pid, present = prev_of(i)
     role = decide_role(pid) if pid in parsed else None
@@ -3822,7 +3834,13 @@ def final_check(i):
     if pid is None or pid not in parsed:
         return False, "前の回: の行がないか、同じタスクのコメントを指さない"
     ok, why, _ = recognize(pid)
-    if not ok or round_kind(pid) != "review" or pos[i] <= pos[pid]:
+    if not ok or pos[i] <= pos[pid]:
+        return False, "前の回がレビューと E2E の認める回でないか、前の回より後に書かれていない"
+    if round_kind(pid) == "final" and control_kind(i) == "retry" and hops < MAX_HOPS:
+        ok, why = final_check(pid, hops + 1)
+        if not ok:
+            return False, why
+    elif round_kind(pid) != "review":
         return False, "前の回がレビューと E2E の認める回でないか、前の回より後に書かれていない"
     found = mentions(i)
     if len(found) != 1 or found[0] not in principals:
@@ -3943,7 +3961,7 @@ def uncounted_list(r, trigger=None, description=None):
             kinds.add("record")
         if agent and (text.startswith(FINAL_KIND) or head == "マージの依頼:"):
             kinds.add("record")
-        if leader and head in LEADER_RECORD_HEADS:
+        if leader and (head in LEADER_RECORD_HEADS or head == KEEP_HEAD):
             kinds.add("record")
         return "round" if "round" in kinds else "record" if "record" in kinds else "info"
 
@@ -3974,6 +3992,59 @@ def chain_of(i):
             break
         cur = pid
     return chain
+
+
+def keep_records():
+    humans = {c["id"] for c in comments if c.get("author_type") == "member"}
+    for i in sequence:
+        if not (parsed[i]["agent"] and parsed[i]["author"] in leaders):
+            continue
+        for number, text in zip(parsed[i]["numbers"], parsed[i]["placed"]):
+            if not text.startswith(KEEP_HEAD):
+                continue
+            found = KEEP_LINE.fullmatch(text)
+            target, instruction = found.groups() if found else (None, None)
+            yield {"id": i, "line": number, "target": target, "instruction": instruction, "valid": instruction in humans}
+
+
+def final_keeps(request, records):
+    chain = chain_of(request)
+    previous = chain[1:]
+    origin = request
+    while previous and round_kind(previous[0]) == "final" and control_kind(origin) == "retry":
+        origin = previous[0]
+        previous = previous[1:]
+    if not previous or round_kind(previous[0]) != "review":
+        return []
+    leader = next((parsed[i]["author"] for i in previous if parsed[i]["agent"] and parsed[i]["author"] in leaders), None)
+    original = {m.groups() for m in map(KEPT_LINE.fullmatch, parsed[origin]["placed"]) if m}
+    if not original or leader is None:
+        return []
+    for candidate in chain[:chain.index(origin) + 1]:
+        if parsed[candidate]["author"] != leader and control(candidate).get("role") != "decide":
+            return []
+    latest = {}
+    for line in records:
+        target, record = line["target"], line["id"]
+        if target in pos and pos[target] < pos[record] < pos[origin] and parsed[record]["author"] == leader:
+            latest[target] = line
+    verified = {}
+    for found in map(KEPT_LINE.fullmatch, parsed[request]["placed"]):
+        if not found or found.groups() not in original:
+            continue
+        target, instruction = found.groups()
+        line = latest.get(target)
+        if not line or not line["valid"] or line["instruction"] != instruction or pos[instruction] >= pos[origin]:
+            continue
+        reply_round = field(target, RESULT)
+        if (reply_round not in previous or round_kind(reply_round) != "review"
+                or not recognize(reply_round)[0] or pos[target] <= pos[reply_round]
+                or not parsed[target]["agent"] or parsed[target]["author"] not in waited(reply_round)):
+            continue
+        result = parse_result(parsed[target]["placed"], reply_round)
+        if result and result["mark"] == "ng" and review_result_matches_commit(result, field(reply_round, "確認するコミット:")):
+            verified[target] = {"id": target, "instruction": instruction}
+    return list(verified.values())
 
 
 def latest_round():
@@ -4043,6 +4114,7 @@ def read_notice(i, squad_id, results):
 
 if mode == "analyze":
     rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
+    keeps = list(keep_records())
     rework_reviewed = False
     short_path = False
     for i in sequence:
@@ -4076,7 +4148,8 @@ if mode == "analyze":
             controls.append({"id": i, "prev": ctl["prev"], "kind": ctl["kind"], "role": ctl["role"], "written": ctl["kind"] in WRITTEN})
         if principals is not None and parsed[i]["agent"] and not is_result(i) and (field(i, "見直しの種類:") or "").startswith("最終レビュー"):
             ok, why = final_check(i)
-            finals[i] = {"ok": ok, "reason": why, "commit": field(i, "確認するコミット:")}
+            finals[i] = {"ok": ok, "reason": why, "commit": field(i, "確認するコミット:"),
+                         "kept": final_keeps(i, keeps) if ok else []}
     target = args[0] if args else None
     lines = {i: [[n, text] for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"])] for i in sequence if parsed[i]["placed"]}
     raw = {i: split_comment_lines(contents[i]) for i in lines if has(i, "指摘の一覧:")}
@@ -4089,6 +4162,7 @@ if mode == "analyze":
         "rework_reviewed": rework_reviewed,
         "short_path": short_path,
         "lines": lines, "raw": raw, "control_records": records,
+        "keeps": keeps,
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,
@@ -4143,6 +4217,8 @@ elif mode == "check":
         print("返事を待つ役: にエージェントのメンションがない")
     elif has_result_line(placed):
         print("返事の回: の行がある")
+    elif is_final_request(placed) and not any(line.startswith(PREV) for line in placed):
+        print("前の回: の行がない。最終レビューの依頼に置く行: 前の回: <レビューと E2E の回のコメントの ID>")
     else:
         print("本文: 読める")
         sys.exit(0)
@@ -4169,10 +4245,10 @@ elif mode == "check_record":
 elif mode == "read_range":
     placed, _, _, _ = parse(data["body"])
     ranges = data["ranges"]
-    value = next((line[len("見直しの種類:"):].strip() for line in placed if line.startswith("見直しの種類:")), None)
+    value = request_kind_value(placed)
     if value is None:
         kind = None if any(line.startswith(("修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")) for line in placed) else "review"
-    elif value.startswith("最終レビュー"):
+    elif is_final_request(placed):
         kind = "final"
     elif value.startswith(("設計の見直し", "設計と PR の見直し")):
         kind = "design"
@@ -4235,6 +4311,9 @@ elif mode == "scope":
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
     print("読む範囲: 従う")
+    if scope_kind(request) == "final" and lines[0] == ranges["final"][0]:
+        for kept in final_keeps(request, keep_records()):
+            print(f"照合した ❌: {kept['id']} 指示: {kept['instruction']}")
 elif mode == "squad_author":
     author = None
     for i in chain_of(args[0]):
@@ -4414,9 +4493,10 @@ squad_cli_read_range_check() {
 squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
 	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
+		--arg final_legacy "$SQUAD_READ_RANGE_FINAL_LEGACY" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final, $final_legacy], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 
@@ -4472,6 +4552,20 @@ squad_cli_read_roster() {
 			'.[0] as $roles | .[1] as $agent | $roles | if has($role) then . else .[$role] = {id: $agent.id, model: $agent.model, name: $agent.name} end')
 	done <<<"$ids"
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
+}
+
+squad_cli_implemented_lineage() {
+	jq -r --argjson roster "$2" '
+		($roster.roles // {}) as $roles
+		| ($roles | to_entries | map({key: .value.id, value: .key}) | from_entries) as $key_of
+		| [.[] | select(.status == "completed") | $key_of[.agent_id // ""] // empty] as $keys
+		| ([$keys[] | select(. == "claude-implementer" or . == "claude-fixer")] | length) as $claude
+		| ([$keys[] | select(. == "codex-implementer" or . == "codex-fixer")] | length) as $codex
+		| if $claude > $codex then "Claude"
+		elif $codex > $claude then "Codex"
+		elif $claude != 0 or $roles.designer == null then ""
+		elif ($roles.designer.model // "" | startswith("claude-")) then "Claude"
+		else "Codex" end' <<<"$1"
 }
 
 squad_cli_ci_monitor_from_instructions() {

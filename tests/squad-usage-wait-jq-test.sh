@@ -16,7 +16,7 @@ while IFS= read -r value; do
 	case $value in
 	'"$1"' | '"$FAIL_SAFE_SECONDS"' | '"$WAIT_MARK"' | '"$answer_id"' | '"$answered"' | '"$claude_role"' | '"$codex_role"' | '"$cutoff"' | '"$expiry"') ;;
 	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$process"' | '"$role"') ;;
-	'"$round"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
+	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
 	'"claude-$suffix"' | '"codex-$suffix"' | '"$([[ -n $carried ]] && echo true || echo false)"') ;;
 	*) fail "jq の引数に渡す値が、件数の増えない値の一覧にない: $value" ;;
 	esac

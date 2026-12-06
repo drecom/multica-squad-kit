@@ -1236,7 +1236,7 @@ script = Path(sys.argv[3]).read_text()
 const = {}
 for name, value in re.findall(r"^SQUAD_READ_RANGE_([A-Z_]+)='(.+)'$", lib, re.M):
     const[name] = value
-assert set(const) == {"REVIEW", "REREVIEW", "FINAL", "DESIGN", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
+assert set(const) == {"REVIEW", "REREVIEW", "FINAL", "FINAL_LEGACY", "DESIGN", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
 for sentence in const.values():
     assert sentence.startswith("読む範囲: ") and "\n" not in sentence
 assert not re.search(r"^READ_RANGE_[A-Z_]+\s*=", script, re.M), "squad-review-next に定数がある"

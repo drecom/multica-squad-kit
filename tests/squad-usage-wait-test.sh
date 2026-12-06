@@ -17,14 +17,76 @@ run fix
 expect_status 0
 [[ $(dispatch_calls) == 'fix' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: fix' "$test_dir/out"
-run principal Codex
+run principal 診断
 expect_status 0
-[[ $(dispatch_calls) == 'principal Codex' ]]
-run principal Claude
-[[ $(dispatch_calls) == 'principal Claude' ]]
-run principal
 [[ $(dispatch_calls) == 'principal' ]]
-echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す。principal の系統の引数もそのまま渡す'
+grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
+echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
+lineage_error='principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、設計と PR の見直し、診断）'
+for arg in Claude Codex; do
+	run principal "$arg"
+	expect_status 1
+	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "系統の引数を断っていない（$arg）: $(<"$test_dir/err")"
+done
+run principal
+expect_status 1
+[[ $(<"$test_dir/err") == 使い方:* && -z $(dispatch_calls) ]]
+echo 'PASS usage-wait: principal に系統を渡すと、場面を渡すよう添えて終了 1。場面がなくても終了 1'
+
+scene_call() {
+	reset
+	printf '役: claude-principal\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+	[[ $# -eq 0 ]] || set_runs "$@"
+}
+scene_call claude-implementer:completed claude-fixer:completed codex-fixer:completed claude-implementer:failed codex-implementer:failed
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal Claude' ]]
+scene_call claude-implementer:completed
+set_roster claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal orchestrator
+jq '.[0] as $run | [range(500) | $run + {id: ("run-" + (tostring)), trigger_comment_id: ("result-" + (tostring)),
+	delivered_comment_ids: [range(14) | ("delivered-comment-" + (tostring))]}]' \
+	"$test_dir/runs.json" >"$test_dir/large-runs.json"
+mv "$test_dir/large-runs.json" "$test_dir/runs.json"
+[[ $(wc -c <"$test_dir/runs.json") -gt 131072 ]]
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal Claude' ]]
+assert_no_rejected_calls
+set_runs
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal' ]]
+scene_call codex-implementer:completed codex-fixer:completed claude-fixer:completed
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Codex' ]]
+scene_call claude-implementer:completed codex-fixer:completed
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal' ]]
+scene_call
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Codex' ]]
+scene_call
+cp "$test_dir/agents.json" "$test_dir/agents.keep"
+jq 'map(if .id == "designer" then .model = "claude-opus-5-5" else . end)' "$test_dir/agents.keep" >"$test_dir/agents.json"
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Claude' ]]
+mv "$test_dir/agents.keep" "$test_dir/agents.json"
+scene_call claude-implementer:completed
+touch "$test_dir/runs-fail"
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal' ]]
+for scene in 設計の見直し '設計と PR の見直し' 診断; do
+	scene_call claude-implementer:completed claude-fixer:completed
+	run principal "$scene"
+	expect_status 0
+	[[ $(dispatch_calls) == 'principal' ]]
+done
+scene_call
+run principal 見直し
+expect_status 1
+echo 'PASS usage-wait: principal の場面が最終レビューのときだけ、実装した系統を実行の数から決めて、違う系統を優先する'
 
 reset
 printf '役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
@@ -136,7 +198,7 @@ expect_status 0
 reset
 set_roster claude-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 3600)) false
-run principal Codex
+run principal 最終レビュー
 expect_status 0
 expect_out $'役: claude-principal\n振り分け: Claude（片系統の構成）。Claude 週 10%・5 時間 10%。工程: principal'
 [[ -z $(dispatch_calls) ]]
@@ -145,10 +207,14 @@ echo 'PASS usage-wait: 片系統の構成では、その系統の使用率だけ
 reset
 set_roster codex-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 90 $((now + 7200)) true
-run principal
+run principal 診断
 expect_status 3
 expect_out "使用率の待ち: principal を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ $(wakeup_count) == 1 && -z $(dispatch_calls) ]]
+assert_jq '.instruction | split("\n") | any(. == "場面: 診断")' "$test_dir/wakeups.jsonl"
+run principal '設計と PR の見直し'
+expect_status 3
+assert_jq '.instruction | split("\n") | any(. == "場面: 設計と PR の見直し")' "$test_dir/wakeups.jsonl"
 echo 'PASS usage-wait: 片系統の構成で上限に近ければ待つ'
 
 reset
