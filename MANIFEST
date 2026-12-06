@@ -75,7 +75,7 @@ cc7e2b098853815ec3fd36f6bd58048da8fba0550f41b3051fdc5d6cfb5e4026  ./common/setup
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/.zshenv
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/env.sh
 96360f26d9f60edf7d04494b7f11a92db857ff6e77382710d2a42a7036fd39ea  ./common/skills/squad-handoff/SKILL.md
-31be338e4dff84ded946fd01b55dd88206827d734673ee7291225af8e78b3f84  ./common/skills/squad-handoff/references/code-principles.md
+ace129b07af8e2d847166c737f81a52abc232f49b08198e6e65fd70d2fa56c60  ./common/skills/squad-handoff/references/code-principles.md
 05ee36ba5d3c83c9fd2e46a35d58dd6bceb9e471cafc296e61eb46319fa24b13  ./common/skills/squad-handoff/references/comment.md
 d6b355ad2e105548e9011ada2d66c7b3ea4e4a06c323bde495fef433913455a9  ./common/skills/squad-handoff/references/fatal.md
 9f479f93aa7e257edf2b5d70798917d15275068b0905f19a1eb7851b220dce4e  ./common/skills/squad-handoff/references/handoff.md
@@ -88,7 +88,7 @@ b2e51b34d04aa6ea43549dc476a9e63cb6f7723c46cb1b91ac782de1f9048c93  ./common/skill
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
 698b4d5470ca2ac1ae6abb75e3283a8d7f04f7f90f37419158f222a20b384841  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
-a2ba5d0e55ab47323e911322a932c0cdeeabb0c0c439bac020c8e6988724b5df  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
+0f87f213f75dad330d7f497af925450129fe5767eb64d6639aabca770ef40f2a  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 c399b89c2793735a1155ba549ee3846d80aad6ac4f77435ec4aa7fa1fceb2e54  ./common/skills/squad-handoff/references/leader-principal-final.md
 3b8aaec1a14a1c8e9ddddb5d2c0499d473f641a0dba4925459f2832d66569297  ./common/skills/squad-handoff/references/leader-principal-pick.md
 062ed65050d7d063f714d7c0281f8deff3b8c656bc582881a042479ad22298b5  ./common/skills/squad-handoff/references/leader-principal-reshow.md
