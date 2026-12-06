@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
 
-# 復旧のケースは、本体を通して検証した登録済みの状態から始める。
 followup_completed_one >"$test_dir/seed-out"
 reset_db
 printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/squad.md"
@@ -37,25 +36,24 @@ echo 'PASS followup: 作成後のトリガー追加で失敗しても、再実�
 echo 'PASS followup: 不正なオートパイロット一覧を未作成と扱わず、重ねて作らない'
 
 reset_db
-export TEST_EXCLUDED='["planner","designer","claude-implementer","claude-fixer","code-reviewer","ux-reviewer","security-reviewer","performance-reviewer","qa","ci-monitor","usage-monitor","dependabot-merger"]'
+export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
 run
-jq -e 'length==9 and any(.[]; .member_id=="agent-codex-implementer")' "$TEST_DB/roster.json" >/dev/null
-[[ $(jq length "$TEST_DB/autopilots.json") == 0 ]]
-grep -qF 'この役の Webhook の登録は不要' "$test_dir/out"
-echo 'PASS followup: 最小構成は3役と選んだ人間で、外した役のオートパイロットを作らない'
-export TEST_EXCLUDED='[]'
+jq -e 'length==15 and all(.[]; .member_id|startswith("agent-codex-")|not)' "$TEST_DB/roster.json" >/dev/null
+[[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
+echo 'PASS followup: 使わないランタイムの役は名簿に入れず、定期確認は全部作る'
+unset TEST_DISABLED
 reset_db
 jq '.creator_id="another"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"
 deny; no_writes
 echo 'PASS followup: スクワッドの所有者が変わったときは設定の書き込みを行わない'
 
 restore_completed one
-jq 'map(if .assignee_id=="agent-security-reviewer" then .assignee_id="agent-planner" | .description="old" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
-export TEST_EXCLUDED='["planner"]'
+jq 'map(if .assignee_id=="agent-security-reviewer" then .assignee_id="agent-codex-fixer" | .description="old" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+export TEST_DISABLED='codex-fixer'
 run
 jq -e 'any(.[]; .assignee_id=="agent-security-reviewer" and .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS followup: 共有の現在の担当が外した自分の役でも、自分のものと照合して有効な担当へ直す'
-export TEST_EXCLUDED='[]'
+echo 'PASS followup: 共有の現在の担当が使わなくなった役でも、自分のものと照合して有効な担当へ直す'
+unset TEST_DISABLED
 jq 'map(.description="old")' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 TEST_FAIL='autopilot update' deny
 run
@@ -66,21 +64,3 @@ TEST_FAIL='autopilot trigger-update' deny
 run
 jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 echo 'PASS followup: オートパイロットとスケジュールの更新失敗を返し、再実行で ID を保って直す'
-
-jq '.+[{id:"manual-a",title:"Manual demo",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-usage-monitor",description:"Keep"}]' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
-export TEST_EXCLUDED='["security-reviewer","usage-monitor","dependabot-merger"]'
-TEST_FAIL='autopilot update' deny
-run
-jq -e 'length==4 and any(.[]; .id=="manual-a" and .description=="Keep") and all(.[]|select(.id!="manual-a"); .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS followup: 外した役の停止失敗を返し、再実行でも定義にない手動のオートパイロットを残す'
-
-export TEST_EXCLUDED='[]'
-restore_completed one
-jq 'map(if .id=="agent-security-reviewer" then .owner_id="another" else . end)' "$TEST_DB/agents.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents.json"
-export TEST_EXCLUDED='["security-reviewer"]'
-run
-jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
-jq -e 'any(.[]; .assignee_id=="agent-security-reviewer")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS followup: 外した役の完成名が同じでも所有者が違えば名簿とオートパイロットを変更しない'
-jq -e 'all(.[]; contains("security-reviewer")|not)' "$TEST_DB/removed-targets.json" >/dev/null
-

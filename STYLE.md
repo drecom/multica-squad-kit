@@ -65,7 +65,7 @@ CI は、`tests/style-test.sh` と `tests/links-test.sh` で、リポジトリ�
 
 ## 文と段落の長さ
 
-文と段落の長さの上限は `scripts/check-style.py` が検査する。PR のレビューでは、`squad-handoff` の「本文の書き方」に沿った目安を確認する。
+文と段落の長さの上限は `scripts/check-style.py` が検査する。PR のレビューでは、`squad-handoff` の `references/comment.md` の「本文の書き方」に沿った目安を確認する。
 
 | 決まり | 目安 |
 | --- | --- |
@@ -141,7 +141,7 @@ CI は、`tests/style-test.sh` と `tests/links-test.sh` で、リポジトリ�
 
 ## 箇条書き・表・コード・注記
 
-箇条書きと表の使い分けは、`squad-handoff` の「本文の書き方」と同じにする。箇条書きの入れ子とコードブロックの書式は `scripts/check-style.py` が検査する。コードブロックの言語は、コマンドを `bash`、出力を `text` にする。
+箇条書きと表の使い分けは、`squad-handoff` の `references/comment.md` の「本文の書き方」と同じにする。箇条書きの入れ子とコードブロックの書式は `scripts/check-style.py` が検査する。コードブロックの言語は、コマンドを `bash`、出力を `text` にする。
 
 | 決まり | CI |
 | --- | --- |
@@ -220,12 +220,12 @@ CI は、`tests/style-test.sh` と `tests/links-test.sh` で、リポジトリ�
 用語の正本はこの文書の「使う語と迷う語」にし、コメントの型は `squad-handoff` を指す。
 
 - 用語の検査は `tests/check-terms.py` が行う
-- タスクと PR のコメントの書き方と型は、`squad-handoff` の「本文の書き方」と各節に従う
+- タスクと PR のコメントの書き方と型は、`squad-handoff` の `references/comment.md` の「本文の書き方」と各節に従う
 - ガイドは、`squad-handoff` の節の名前で案内する。節の名前が変わったら、同じ PR でガイドの案内を直す
 
 ```text
 直す前: 用語の意味と、タスクや PR のコメントの型をガイドにも写す。
-直した後: 用語は「使う語と迷う語」を指し、コメントは squad-handoff の「本文の書き方」と各節を指す。
+直した後: 用語は「使う語と迷う語」を指し、コメントは squad-handoff の `references/comment.md` の「本文の書き方」と各節を指す。
 
 直す前: squad-handoff の節の名前を変えても、ガイドの案内を残す。
 直した後: 同じ PR で、ガイドの案内も新しい節の名前に直す。
@@ -368,7 +368,7 @@ AI が読むものでは、判定に使う語・固定の行・スクリプト�
 
 ### 6 つの決まり
 
-決まりは次の 6 つである。共通スキル `squad-handoff` の「本文の書き方」の小節「言い回し」と同じ文にする。
+決まりは次の 6 つである。共通スキル `squad-handoff` の `references/comment.md` の「本文の書き方」の小節「言い回し」と同じ文にする。
 
 - 事実: 依頼・資料・実行の結果にない事実・理由・数値・予定を書かない。分からないことは、分からないと書く
 - 足さないもの: 前置き・依頼の言い直し・末尾のまとめ直し・頼まれていない別案・していないことの列挙を書かない

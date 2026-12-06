@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Collect Multica records, then count workflow metrics from a saved snapshot.
-
-Snapshot v1 has collected_at, cli_version, project_id and the arrays issues,
-comments, transitions, runs and agents. See tests/fixtures/metrics/snapshot.json
-for a synthetic example of the contract used by the collector.
-"""
-
 import argparse
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
@@ -17,6 +10,14 @@ import re
 import subprocess
 import sys
 import tempfile
+
+
+DESCRIPTION = """Collect Multica records, then count workflow metrics from a saved snapshot.
+
+Snapshot v1 has collected_at, cli_version, project_id and the arrays issues,
+comments, transitions, runs and agents. See tests/fixtures/metrics/snapshot.json
+for a synthetic example of the contract used by the collector.
+"""
 
 
 TRACES_HELP = """\
@@ -49,7 +50,6 @@ TRACES_HELP = """\
 TOKEN_FIELDS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
 METRIC_FIELDS = ("human_comments", "human_calls", "run_seconds", "run_count",
                  "fixer_runs", "in_review_transitions")
-# Names are the roles shipped in common/agents (FORMAT is not a role).
 ROLES = frozenset((
     "ci-monitor", "claude-fixer", "claude-implementer", "claude-principal",
     "code-reviewer", "codex-fixer", "codex-implementer", "codex-principal",
@@ -59,7 +59,6 @@ ROLES = frozenset((
 
 
 def cli(arguments, cursor=False, version=False):
-    """Only the comment paginator may emit the documented cursor on stderr."""
     command = ["multica", *arguments]
     if not version:
         command += ["--output", "json"]
@@ -104,7 +103,6 @@ def ordered(rows):
 
 
 def read_trace_definitions(path):
-    """Keep the exact input digest so later judgments can verify their definitions."""
     raw = path.read_bytes()
     definitions = json.loads(raw)
     if not isinstance(definitions, dict) or definitions.get("schema_version") != 1:
@@ -141,9 +139,6 @@ def comment_trace_patterns(definitions):
     return sorted(patterns, key=lambda item: item[0])
 
 
-# --marks: the fixed line forms read from comment bodies. Bodies are never stored.
-# Old commit-line names (a past wording kept so older tasks can be measured again) are
-# written by code point, as tests/check-terms.py does, so the terms check does not stop them.
 _OLD_VERB = "".join(chr(code) for code in (0x78BA, 0x304B, 0x3081))
 MARKS_VERSION = 2
 REVIEW_KINDS = {"最終レビュー": "final", "設計の見直し": "design", "設計と PR の見直し": "design_pr"}
@@ -162,8 +157,6 @@ MARK_LINES = (
         r"^(?:確認した|" + _OLD_VERB + r"た)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
 )
 RESULT_MARK = re.compile("^(?:(\u274c)|(\u26a0)\ufe0f?|(\u2705))", re.MULTILINE)
-# A finding word counts after kana and punctuation ("指摘は必須 1 件"), and not after a kanji, a Latin
-# letter or a digit, where it is part of another word ("実行中 9 件").
 FINDING_COUNT = re.compile(r"(?<![0-9A-Za-z\u3400-\u9fff])(必須|推奨|高|中|低)[ \t]*([0-9]+)[ \t]*件")
 WAIT_LINES = (
     ("usage_wait", re.compile(r"^使用率の待ち(?:の延長)?:", re.MULTILINE)),
@@ -181,13 +174,6 @@ def limit_text(text):
 
 
 def lines_outside_fences(content):
-    """Return the lines outside fenced code blocks, read by the CommonMark rule.
-
-    A fence opens on a line indented 0-3 with three or more backticks or tildes (a backtick
-    fence has no backtick after the marks) and closes on a line indented 0-3 with at least as
-    many of the same mark followed only by spaces and tabs. A fence left open runs to the end.
-    Fences inside quotes and list items are not told apart.
-    """
     outside = []
     fence = None
     for line in content.split("\n"):
@@ -204,7 +190,6 @@ def lines_outside_fences(content):
 
 
 def read_marks(content, comment_type):
-    """Return the marks of one comment body as [{"kind", "value"}], each kind at most once."""
     found = {}
     for kind, pattern in MARK_LINES:
         match = pattern.search(content)
@@ -232,7 +217,6 @@ def read_marks(content, comment_type):
             found[kind] = None
     if comment_type == "system" and limit_text(content):
         found["limit_notice"] = None
-    # The round ids are never kept: the marks only tell a request written by decide from a copy.
     if any(PREVIOUS_ROUND.fullmatch(line) for line in lines_outside_fences(content)):
         found["previous_round"] = None
     if RESULT_ROUND.search(content):
@@ -338,7 +322,6 @@ def collect(project, traces_path=None, marks=False):
                                "started_at", "completed_at"), nullable=("started_at", "completed_at"))
             if run["issue_id"] != issue_id:
                 raise ValueError("実行のタスクが一致しません")
-            # CLI 0.7.0 omits usage on runs without a usage record (captured fixture).
             usage = row["usage"] if "usage" in row else []
             if marks:
                 trigger = row.get("trigger_comment_id")
@@ -372,7 +355,6 @@ def collect(project, traces_path=None, marks=False):
 
 
 def write_snapshot(path, snapshot):
-    """Publish only a fully read and validated snapshot; keep an older file on failure."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -387,7 +369,6 @@ def write_snapshot(path, snapshot):
 
 
 def timestamp(value):
-    """Parse RFC3339 without losing fractional seconds or using floats."""
     match = re.fullmatch(
         r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})", value)
     if not match:
@@ -474,7 +455,6 @@ def validate_snapshot(snapshot):
             if group == "runs":
                 if not isinstance(row["usage"], list):
                     raise ValueError("usage は配列にしてください（未確認は空の配列）")
-                # Check even excluded runs, so malformed input cannot be hidden by a cutoff.
                 add_usage(empty_role(), row["usage"])
     issue_ids = {row["id"] for row in snapshot["issues"]}
     agent_ids = {row["id"] for row in snapshot["agents"]}
@@ -504,7 +484,6 @@ def procedure_file(name):
 
 
 def markdown_sections(content):
-    """Read headings outside fenced code; a section includes its child sections."""
     lines = content.splitlines(keepends=True)
     headings = []
     fence = None
@@ -577,8 +556,6 @@ def procedure_sources(procedures, args):
 
 
 def introduced_commit(repository, revision, procedure):
-    # -m also reads each merge against its parents, so a line first written while resolving a merge conflict
-    # has a commit; a clean merge only lists the merge after the commit that added the line (topological order).
     history = source_git(repository, "log", "--root", "--reverse", "--topo-order", "--no-renames", "-m",
                          "--format=%H%x00%s", "-S", procedure["marker"], revision, "--", procedure["file"])
     if not history.strip():
@@ -588,7 +565,6 @@ def introduced_commit(repository, revision, procedure):
 
 
 def trace_procedures(definitions):
-    # Validate the same comment definitions that collect used, without reading bodies.
     comment_trace_patterns(definitions)
     for procedure in definitions["procedures"]:
         fields(procedure, ("file", "section", "marker"))
@@ -718,7 +694,6 @@ def comparison(plan, totals):
             "difference": actual - prior if actual is not None and prior is not None else None,
             "unconfirmed_runs": role["unconfirmed_runs"],
         }
-    # Include newly observed roles, too: they did not have a row in the plan.
     for name, role in sorted(totals["roles"].items()):
         if name not in result["roles"]:
             result["roles"][name] = {
@@ -733,7 +708,6 @@ SETTLED_STATUSES = ("done", "cancelled", "in_review")
 
 
 def status_at(issue, transitions, cutoff):
-    """Status at cutoff: the last change before it, else the first change at or after it."""
     before = [row for row in transitions if timestamp(row["created_at"]) < cutoff]
     if before:
         return max(before, key=lambda row: (timestamp(row["created_at"]), row["from_status"],
@@ -842,7 +816,6 @@ def count(snapshot, raw, args, plan):
         "comparison": comparison(plan, totals) if plan is not None else None,
     }
     if limit is not None or settled:
-        # Added only when asked, so a run without them stays byte-identical.
         result["input"]["limit"] = limit
         result["input"]["settled"] = settled
         result["range"] = {"first_created_at": selected[0]["created_at"] if selected else None,
@@ -907,29 +880,21 @@ def markdown(result):
     return "\n".join(lines)
 
 
-# Allocation order of the 時間の内訳: the first category with a running run owns the interval.
 BREAKDOWN_CATEGORIES = (
     "implementation", "fix", "code_review_first", "code_review_later",
     "other_review_first", "other_review_later", "e2e", "final_review_first",
     "final_review_later", "design_review", "design_requirements", "orchestrator", "unknown")
-# An interval with no running run is a wait, and the first kind that fits names it.
 WAIT_KINDS = ("wait_startup", "wait_human", "wait_usage_limit", "wait_ci", "wait_other")
 SMALL_IMPLEMENTATION_SECONDS = 1800
 IMPLEMENTER_ROLES = frozenset(("claude-implementer", "codex-implementer"))
 FIXER_ROLES = frozenset(("claude-fixer", "codex-fixer"))
 OTHER_REVIEWER_ROLES = frozenset(("security-reviewer", "performance-reviewer", "ux-reviewer"))
 PRINCIPAL_ROLES = frozenset(("claude-principal", "codex-principal"))
-# Marks of a request: the leader writes them, and so does `decide` in the role that wrote the reply.
-# A mark from anyone else is not read and is counted.
 LEADER_MARKS = ("fix_request", "review_kind", "request_commit", "usage_wait", "ci_wait")
-# Marks only a review role, qa or a principal writes; the same rule counts what is skipped.
 RESULT_ROLES = frozenset(("code-reviewer", "qa")) | OTHER_REVIEWER_ROLES | PRINCIPAL_ROLES
 RESULT_MARKS = ("result_commit", "result_mark", "finding_counts")
 SKIPPED_MARKS = LEADER_MARKS + RESULT_MARKS
-# The processes the findings are counted by. A fix request whose basis results are all in one of them
-# is that process's own; design_review has no fix request, so only its results are shown.
 FINDING_PROCESSES = ("code_review", "other_review", "e2e", "final_review", "design_review", "unknown")
-# The processes with a first round and later rounds; their findings are also counted by round.
 ROUNDED_PROCESSES = ("code_review", "other_review", "final_review")
 ROUNDS = ("first", "later")
 BLOCKING_WORDS = ("required", "high", "medium")
@@ -966,7 +931,6 @@ def validate_breakdown_input(snapshot):
 
 
 def run_category(role, review_kind):
-    """Return (category without the round, round key); the key is None for categories with no rounds."""
     if role in IMPLEMENTER_ROLES:
         return "implementation", None
     if role in FIXER_ROLES:
@@ -991,7 +955,6 @@ def run_category(role, review_kind):
 
 
 def process_of(category):
-    """Return the process of a run category: the category without its round."""
     for suffix in ("_first", "_later"):
         if category.endswith(suffix):
             return category[:-len(suffix)]
@@ -999,7 +962,6 @@ def process_of(category):
 
 
 def round_of(category):
-    """Return first or later for a category with a round, otherwise None."""
     for round_name in ROUNDS:
         if category.endswith("_" + round_name):
             return round_name
@@ -1007,7 +969,6 @@ def round_of(category):
 
 
 def result_state(marks):
-    """Return with, without or unreadable for the marks of a result comment."""
     mark, counts = marks.get("result_mark"), marks.get("finding_counts")
     if mark is not None:
         return "without" if mark == "pass" else "with"
@@ -1030,16 +991,9 @@ def empty_findings():
 
 
 def count_findings(results, fixes, start, passed_processes, passed_roles, passed_rounds):
-    """Count the results and fix requests of one task; results and fixes are sorted by time.
-
-    A result is counted in the rows of its process, of its round (code, other and final review only) and,
-    for the other reviews, of its role. A row keeps the fix requests whose basis results all lie in the row
-    (only_fix_requests); a basis result outside the row makes the row's results overlapping.
-    """
     findings = empty_findings()
 
     def rows(result):
-        """Return (row, group) pairs; a group names the basis results that lie inside the row."""
         process, round_name, role = result["process"], result["round"], result["role"]
         found = [(findings["processes"][process], ("process", process))]
         if round_name is not None:
@@ -1070,7 +1024,6 @@ def count_findings(results, fixes, start, passed_processes, passed_roles, passed
                 row["non_blocking"] += sum(result["counts"].get(word, 0) for word in NON_BLOCKING_WORDS)
     previous = Decimal(start)
     for fix in fixes:
-        # Results between the previous fix request and this one; a design review returns to the designer.
         last = {}
         for result in results:
             if previous < result["time"] <= fix["time"] and result["process"] != "design_review":
@@ -1082,8 +1035,6 @@ def count_findings(results, fixes, start, passed_processes, passed_roles, passed
             findings["fix_requests"]["non_review"] += 1
             continue
         findings["fix_requests"]["review"] += 1
-        # Every row the basis touches: the results inside its group led to the fix; a result of another
-        # group (another process, round or review role) makes them overlapping; with none, the fix is its own.
         touched = {}
         for result in basis:
             for row, group in rows(result):
@@ -1104,10 +1055,6 @@ def verify_total(allocation, elapsed):
 
 
 def allocate(runs, start, end, cuts, wait_kind):
-    """Split [start, end) at every run edge and extra cut, and give each interval to one category.
-
-    An interval with no running run is a wait; wait_kind(left) names it.
-    """
     edges = sorted({start, end, *(point for point in (*cuts, *(point for run in runs
                                                               for point in (run["start"], run["end"])))
                                   if start < point < end)})
@@ -1120,7 +1067,6 @@ def allocate(runs, start, end, cuts, wait_kind):
 
 
 def busy_periods(runs):
-    """Merge the runs into the stretches in which some run is always running."""
     periods = []
     for run in sorted(runs, key=lambda row: (row["start"], row["end"])):
         if periods and run["start"] <= periods[-1][1]:
@@ -1131,12 +1077,10 @@ def busy_periods(runs):
 
 
 def wait_classifier(started_runs, transitions, comments, counted, request_wrote):
-    """Return wait_kind(left): the kind of the wait that has no running run at `left`."""
     periods = busy_periods(counted)
     changes = sorted((whole_seconds(row["created_at"]), row["from_status"], row["to_status"])
                      for row in transitions)
     timed = [(whole_seconds(row["created_at"]), row) for row in comments]
-    # A run's limit_stop is trusted only when the run failed.
     limit_ends = [whole_seconds(run["completed_at"]) for run in started_runs
                   if run["limit_stop"] is True and run["status"] == "failed" and run["completed_at"] is not None]
 
@@ -1156,8 +1100,6 @@ def wait_classifier(started_runs, transitions, comments, counted, request_wrote)
             return "wait_human"
         before = [period for period in periods if period[1] <= left]
         if before:
-            # The reason for a wait is written just before the run stops: read the records after the
-            # start of the busy stretch that ended the run, up to the start of the wait.
             begin, stop = before[-1]
             recent = [row for time, row in timed if begin < time <= stop]
             marks = {mark["kind"] for row in recent if request_wrote(row) for mark in row["marks"]}
@@ -1188,8 +1130,6 @@ def breakdown(snapshot, raw, args):
         return comment["author_type"] == "agent" and roles.get(comment["author_id"]) in RESULT_ROLES
 
     def request_wrote(comment):
-        """The leader wrote it, or `decide` did: a review role, qa or a principal wrote a request line
-        (previous_round) in a comment that is not a result (no result_round)."""
         if comment["author_type"] == "agent" and roles.get(comment["author_id"]) == "orchestrator":
             return True
         kinds = {mark["kind"] for mark in comment["marks"]}
@@ -1274,7 +1214,6 @@ def breakdown(snapshot, raw, args):
             if request_wrote(comment) and "fix_request" in marks:
                 fixes.append({"time": at})
             if result_writer(comment) and "result_commit" in marks:
-                # The process and round of a result are those of the author's last run that started by then.
                 before = [row for row in started if row["agent_id"] == comment["author_id"]
                           and row["started"] <= at]
                 results.append({"time": at, "role": roles[comment["author_id"]],
@@ -1286,7 +1225,6 @@ def breakdown(snapshot, raw, args):
             {run["role"] for run in counted if run["category"].startswith("other_review")},
             {(process_of(run["category"]), round_of(run["category"])) for run in counted
              if round_of(run["category"]) is not None})
-        # The seconds of each implementer run are floored one by one, then added.
         implementation_seconds = sum(
             int(max(Decimal(0), min(timestamp(run["completed_at"]) if run["completed_at"] is not None
                                     else Decimal(end), Decimal(end)) - timestamp(run["started_at"])))
@@ -1310,12 +1248,10 @@ def share(seconds, total):
 
 
 def findings_row(rows, process=None):
-    """Add up one process's (or role's) findings over the tasks."""
     total = {field: sum(row[field] for row in rows) for field in FINDING_FIELDS}
     result = {"task_count": sum(1 for row in rows if row["passed"]), "results": total["results"],
               "with_findings": total["with_findings"]}
     if process == "design_review":
-        # A design review's findings return to the designer with no fix request: only these are shown.
         return result
     result.update(
         without_findings=total["without_findings"], unreadable=total["unreadable"],
@@ -1327,7 +1263,6 @@ def findings_row(rows, process=None):
 
 
 def findings_process(rows, process):
-    """One process's row; a process with rounds also carries the row of each round."""
     result = findings_row(rows, process)
     if process in ROUNDED_PROCESSES:
         result["rounds"] = {round_name: findings_row([row["rounds"][round_name] for row in rows], process)
@@ -1359,7 +1294,6 @@ def group_summary(tasks, excluded=None):
         row = {"seconds": seconds, "share_percent": share(seconds, elapsed),
                "per_task_seconds": one_decimal(seconds, count), "task_count": passed}
         if name == "wait_other":
-            # A startup wait is kept inside "other" and shown as its part.
             startup = sum(task["allocation_seconds"]["wait_startup"] for task in tasks)
             row = {"seconds": seconds + startup, "share_percent": share(seconds + startup, elapsed),
                    "per_task_seconds": one_decimal(seconds + startup, count),
@@ -1396,7 +1330,6 @@ def group_summary(tasks, excluded=None):
 
 
 def breakdown_summary(result, args):
-    """The 集計: every group of tasks, with no row per task."""
     tasks = result["tasks"]
     cutoff = whole_seconds(args.cutoff)
     groups = {
@@ -1461,9 +1394,7 @@ def findings_markdown(findings):
                 + table(tuple(headers[index] for index in count_columns),
                         (tuple(row[index] for index in count_columns) for row in rows)))
 
-    # Plain lines, not headings: the same names repeat in every group.
     lines = ["工程ごとの指摘:", ""]
-    # A round's row follows its process's row; the process's row is the total of its rounds.
     lines += tables(
         entry for name, row in findings["processes"].items()
         for entry in (line(PROCESS_LABELS[name], row),
@@ -1517,7 +1448,6 @@ def breakdown_markdown(summary):
 
 
 def anonymize(snapshot, project_key, member_key):
-    """Replace identities without changing the ordering used by count and breakdown."""
     validate_snapshot(snapshot)
     snapshot = json.loads(json.dumps(snapshot))
     originals = set()
@@ -1586,8 +1516,6 @@ def anonymize(snapshot, project_key, member_key):
     for group in ("comments", "runs", "transitions"):
         for row in snapshot[group]:
             row["issue_id"] = identities["task"][row["issue_id"]]
-    # Inspect unknown fields and keys too, before JSON escaping can hide a match.
-    # Diagnostics must not expose matched values.
     def strings(value):
         if isinstance(value, dict):
             for key, item in value.items():
@@ -1599,8 +1527,6 @@ def anonymize(snapshot, project_key, member_key):
         elif isinstance(value, str):
             yield value
 
-    # An original is inside a string exactly when a slice of the same length equals it, so look
-    # slices up in sets grouped by length instead of testing every string against every original.
     by_length = {}
     for original in originals:
         by_length.setdefault(len(original), set()).add(original)
@@ -1613,7 +1539,7 @@ def anonymize(snapshot, project_key, member_key):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog=TRACES_HELP,
+    parser = argparse.ArgumentParser(description=DESCRIPTION, epilog=TRACES_HELP,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers(dest="command", required=True)
     collector = subparsers.add_parser("collect", help="Multica の記録をスナップショットに残す")

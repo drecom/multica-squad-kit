@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# 紐付けの判定を、実物の空の一覧と、見本なしとして宣言した要素の欄で確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
-
-# 要素はまだ採取できていないため、約束で宣言した html_url だけをテストに使う。
 assert_jq '.entries["issue-pull-requests"].items.fields == [{path:"html_url",class:"required",nullable:false}]' "$test_dir/contracts.json"
 mv "$test_dir/bin/multica" "$test_dir/bin/multica-base"
 cat >"$test_dir/bin/multica" <<'EOF'
@@ -21,7 +18,6 @@ else
 fi
 EOF
 chmod +x "$test_dir/bin/multica"
-
 pr=https://github.com/Example/Repo/pull/67
 other=https://github.com/Example/Repo/pull/68
 link_reset() {
@@ -44,11 +40,9 @@ unknown_link() {
 	line=$(cd "$test_dir" && bash "$script" link-check test-issue)
 	[[ $line == "紐付け: 未確認 pr: $1 理由: "* && $line != *$'\n'* ]]
 }
-
 link_reset
 check_link "紐付け: 紐付いていない pr: $pr"
 echo 'PASS link-check: 読めた空の一覧だけを紐付いていないとし、何も書き込まない'
-
 for value in absent null empty; do
 	link_reset
 	case $value in
@@ -62,12 +56,10 @@ for value in absent null empty; do
 	check_link "紐付け: pr_url なし pr: 不明 紐付いた PR: $other, $pr"
 done
 echo 'PASS link-check: pr_url がなければ、一覧から自動で選ばず、正規形の URL を並べる'
-
 link_reset
 linked_urls "$other" https://github.com/Another/Repo/pull/67
 check_link "紐付け: 食い違い pr: $pr 紐付いた PR: $other, https://github.com/Another/Repo/pull/67"
 echo 'PASS link-check: 一覧に別の PR だけがあれば、食い違いと両方の URL を出す'
-
 for url in "$pr" https://GITHUB.COM/example/REPO/pull/67/ 'https://github.com/EXAMPLE/repo/pull/67/files?diff=split'; do
 	link_reset
 	linked_urls "$other" "$url"
@@ -80,7 +72,6 @@ mv "$test_dir/changed.json" "$test_dir/task.json"
 linked_urls "$pr"
 check_link "紐付け: 紐付いている pr: https://github.com/EXAMPLE/repo/pull/67"
 echo 'PASS link-check: 複数 PR、大文字・小文字、末尾の /・files・クエリを同じ PR と読む'
-
 link_reset
 touch "$test_dir/fail-pulls"
 unknown_link "$pr"
@@ -90,7 +81,6 @@ for response in '{}' '{"pull_requests":null}' '{"pull_requests":{}}' '{"pull_req
 	unknown_link "$pr"
 done
 echo 'PASS link-check: 一覧の読み取り失敗・欄の欠落・null・形の不正は未確認を 1 行で出し、0 で終える'
-
 link_reset
 echo 'issue get test-issue' >"$test_dir/fail"
 unknown_link 不明
@@ -100,26 +90,11 @@ mv "$test_dir/changed.json" "$test_dir/task.json"
 touch "$test_dir/allow-missing-fields"
 unknown_link 不明
 echo 'PASS link-check: タスクを読めないときも未確認を出す'
-
 for args in 'link-check' 'link-check test-issue trigger extra'; do
 	status=0
-	# 引数の不足と過剰は、使い方と終了コード 2 を返す。
 	# shellcheck disable=SC2086
 	bash "$script" $args >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == 2 && ! -s $test_dir/output ]]
 	grep -q '使い方: squad-pr-watch link-check <タスク> \[<きっかけのコメント>\]' "$test_dir/error"
 done
 echo 'PASS link-check: 引数の数が違えば使い方を標準エラーに出し、2 で終える'
-
-# 紐付けの失敗の案内は、人間を呼ばず、PR を作った役へ戻して squad-pr-link で直す。外へ出る変更だけが致命的な問題になる。
-link_reset
-export MULTICA_AGENT_ID=orchestrator
-(cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment) >"$test_dir/output"
-assert_jq -s 'length == 1
-	and (.[0].body | contains("PR を作った役へ戻し、正しい PR を squad-pr-link で紐付け直してもらってください"))
-	and (.[0].body | contains("PR を作った役へ戻し、squad-pr-link で紐付け直すか metadata の pr_url と repository を直してもらってください"))
-	and (.[0].body | contains("どちらかの PR がプロジェクトのリポジトリの一覧にないときだけ、致命的な問題（外へ出る変更）として人間を呼んでください"))
-	and (.[0].body | contains("致命的な問題（外へ出る変更）として人間を呼んでください"))
-	and (.[0].body | contains("両方の PR を示して人間を呼び") | not)
-	and (.[0].body | contains("その行だけを添えて人間を呼び") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS unlinked: 紐付けの食い違い・不正の案内が、PR を作った役へ戻す文で、人間を呼ぶのは外へ出る変更だけ'

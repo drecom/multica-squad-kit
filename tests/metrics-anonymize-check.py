@@ -1,5 +1,3 @@
-"""Exercise anonymize through the CLI using only synthetic snapshots."""
-
 import copy
 import json
 from pathlib import Path
@@ -77,7 +75,6 @@ for name in ("breakdown-tasks.json", "breakdown.json", "metrics.json"):
         result["input"].pop("member_key", None)
     assert replaced(before) == after, name
 for name in ("breakdown.md", "metrics.md"):
-    # Rendering is also checked after normalizing the documented input differences.
     before = (WORK / "original" / name).read_text()
     for key, value in sorted(substitutions.items(), key=lambda pair: -len(pair[0])):
         before = before.replace(key, value)
@@ -89,7 +86,6 @@ for path in [output, *(WORK / "anonymous").iterdir()]:
     assert not any(key in text for key in substitutions), path.name
 print("PASS metrics-anonymize: コピーの breakdown と count は入力のハッシュと別名を除いて同じで、コピーと結果に元の名前と識別子が残らない")
 
-# Tied timestamps select tasks by ID, including when count limits the selection.
 tied = copy.deepcopy(snapshot)
 for row in tied["issues"]:
     row["created_at"] = "2026-01-01T00:00:00Z"

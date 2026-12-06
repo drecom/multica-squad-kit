@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# セットアップの作る間の表示（lib/ui.sh の ui_phase_*、ui_notice）を確認する。
-# 一覧が動いていないときは一覧を使わない表示のまま、書き換えない出力では終わった手順の行だけ、端末では同じ行の書き換えで出る。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/setup-progress-test.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 
-# 一覧を使わないとき（試験や、一覧の外から呼ぶ関数）は、何も出さず、呼ぶ側が一覧を使わない表示に戻れる。
 cat >"$test_dir/inactive.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -25,8 +22,6 @@ bash "$test_dir/inactive.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"
 [[ $(cat "$test_dir/out") == fallback-ok && ! -s $test_dir/err ]]
 echo 'PASS setup-progress: 一覧が動いていないときは何も出さず、通知は 1 を返して一覧を使わない表示に戻れる'
 
-# 子のプロセスの通知は置き場を通して親が出す。書き換えない出力でも、手順の行のあとに続きの行が順に並ぶ。
-# 手順が止まると、✖ の行に扱っていた名前が灰で付き、たまった通知を出してから止まる。
 cat >"$test_dir/relay.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -51,7 +46,6 @@ cmp "$test_dir/err" "$test_dir/expected"
 [[ -z $(ls "$test_dir" | grep -e '^notice\.' || true) ]] || { ls "$test_dir"; exit 1; }
 echo 'PASS setup-progress: 子と孫の通知は親が手順の下へ順に出し、止まると ✖ に名前を添えて、同じエラーと終了コードで止まる'
 
-# 手順が動いていないときの ui_phase_fail は何も出さない（一覧の外で die が呼ばれても、行を増やさない）。
 cat >"$test_dir/idle-fail.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -67,7 +61,6 @@ bash "$test_dir/idle-fail.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"
 [[ $(cat "$test_dir/err") == '  ✔ 手順 一' ]]
 echo 'PASS setup-progress: 動いている手順がないときの失敗は何も出さない'
 
-# サブシェルの中の die と、それを受けた親の die が続いても、✖ の行は 1 度だけ出る。
 cat >"$test_dir/nested-die.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -87,7 +80,6 @@ grep -qF 'エラー: 親も止まりました' "$test_dir/err"
 [[ -z $(ls "$test_dir" | grep -e '^notice\.' || true) ]] || { ls "$test_dir"; exit 1; }
 echo 'PASS setup-progress: 子と親の die が続いても ✖ は 1 度だけ出る'
 
-# 端末では、○ の一覧がスピナーを経て ✔ に変わり、サブシェルの通知は手順の下に出て、描く裏のプロセスも無い。
 cat >"$test_dir/live.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init

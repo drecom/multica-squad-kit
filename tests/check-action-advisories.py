@@ -1,4 +1,3 @@
-"""Check pinned Actions against reviewed GitHub advisories and write SARIF."""
 import argparse
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,6 +9,9 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote
+
+
+DESCRIPTION = """Check pinned Actions against reviewed GitHub advisories and write SARIF."""
 
 
 class ScanError(Exception):
@@ -70,11 +72,6 @@ def references(directory, findings):
 
 
 def affected(version, expression):
-    """Compare a stable X.Y.Z to GitHub's comma-separated range bounds.
-
-    Bounds may omit minor/patch and may contain SemVer prerelease/build parts.
-    An unreadable bound fails the scan rather than treating it as unaffected.
-    """
     current = tuple(map(int, version.split('.')))
     matches = []
     for clause in expression.split(','):
@@ -84,7 +81,7 @@ def affected(version, expression):
         boundary = (int(major), int(minor or 0), int(patch or 0))
         comparison = (current > boundary) - (current < boundary)
         if comparison == 0 and prerelease:
-            comparison = 1  # A stable release follows its prereleases.
+            comparison = 1
         matches.append({'>=': comparison >= 0, '<=': comparison <= 0,
                         '>': comparison > 0, '<': comparison < 0, '=': comparison == 0}[operator])
     return all(matches)
@@ -188,7 +185,7 @@ def report(findings, error):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument('--sarif', required=True, type=Path)
     parser.add_argument('directory', type=Path)
     args = parser.parse_args()

@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Bash とシェルの入力を、実行する 1 つずつのコマンドに分ける。PreToolUse のフックが照合する前の手順である。
-
-標準入力のシェルの文を読み、標準出力に JSON を書く。分け方は tests/guard-hook-test.sh が確認する順に従う。
-
-1. ; & && || | |& ; ;; と改行で分ける。引用符の中の区切りでは分けない
-2. シェルが実行する展開の中を、別のコマンドとして同じ順で読む。$( )・バッククォートは引用していない所と二重引用符の中、<( )・>( ) は引用していない所だけを読む
-3. 引用していない区切りのヒアドキュメントは、本文の中の展開を読む。単引用符の中と、引用した区切りの本文は、データとして読まない
-4. 先頭の NAME=値 は代入として読む。env・command・exec・nice・sudo は飛ばし、その先を実行するコマンドとする
-5. bash・sh・zsh の -c と eval の文字列は、同じ順で読む
-6. 引用符や展開が閉じないなど、分けられないときは、標準エラーに理由を書いて終了コード 3 で終わる
-
-出力は {"commands": [...]} で、入れ子の中のコマンドも、同じ並びに平らに入れる。1 つのコマンドの欄は次のとおりである。
-  assign:    先頭と、env・sudo の後の NAME=値。{name, value, dynamic, wrapper}
-  words:     代入のあとの語すべて。env -i のような、飛ばす語も残す。{text, dynamic}
-  argv:      飛ばす語を除いた、実行するコマンドと引数。{text, dynamic}。実行しない（command -v など）ときは空
-  redirects: リダイレクト。{op, target, dynamic}。op は 2> のように fd を含み、<< と <<< で、ヒアドキュメントと here-string を分ける
-tilde は、語が引用していない ~ で始まる、または引用のない語の = の直後が ~ のときだけ true で付く（単引用符と二重引用符の中の ~ は、シェルが展開しない）。
-dynamic は、語が展開（$ やバッククォート）・引用していないグロブ・ブレース展開を含み、値が決まらないことを示す。
-"""
 import json
 import os
 import re
@@ -73,8 +54,6 @@ class Parser:
         j = self.i + k
         return self.s[j] if j < len(self.s) else ""
 
-    # --- 空白・コメント・ヒアドキュメントの本文 ---
-
     def skip_blanks(self, newlines=False):
         while True:
             c = self.peek()
@@ -107,8 +86,6 @@ class Parser:
                 lines.append(line)
             if not quoted:
                 Parser("\n".join(lines), self.out, self.depth + 1).scan_dq(False)
-
-    # --- コマンドの並び ---
 
     def parse_all(self):
         self.parse_commands(None)
@@ -212,8 +189,6 @@ class Parser:
         data = self.s[self.i + 1:j]
         self.i = j + 1
         return data
-
-    # --- 1 つずつのコマンド ---
 
     def parse_simple(self):
         s = self.s
@@ -343,8 +318,6 @@ class Parser:
                 raise Unsplittable("case のパターンの閉じ方が合わない")
             if self.parse_commands(None, True) == "esac":
                 return
-
-    # --- 語と展開 ---
 
     def read_word(self, cond=False):
         s = self.s
@@ -510,7 +483,6 @@ class Parser:
         return s[start:self.i]
 
     def scan_dq(self, terminated):
-        """二重引用符の中（terminated）か、引用していない区切りのヒアドキュメントの本文を読み、展開の中を読む。"""
         buf = []
         dynamic = False
         while True:
@@ -543,8 +515,6 @@ class Parser:
                 buf.append(c)
                 self.i += 1
 
-    # --- コマンドの組み立て ---
-
     def build(self, words, assigns, redirects):
         argv, extra = unwrap(words)
         shell_text = shell_string(argv)
@@ -559,13 +529,10 @@ class Parser:
 
 
 def with_tilde(entry, word):
-    """語が引用していない ~ で始まるとき、または引用のない語の = の直後が ~ のとき（シェルや、渡された先のプログラムが ~ を展開しうるとき）だけ、tilde を足す。"""
     if word.raw.startswith("~") or (not word.quoted and "=~" in word.raw):
         entry["tilde"] = True
     return entry
 
-
-# --- 飛ばすコマンド ---
 
 def base_name(w):
     return None if w.dynamic else os.path.basename(w.text)
@@ -677,7 +644,6 @@ def unwrap(words):
 
 
 def shell_string(argv):
-    """argv が bash・sh・zsh の -c か eval なら、渡す文字列を返す。"""
     if not argv:
         return None
     base = base_name(argv[0])

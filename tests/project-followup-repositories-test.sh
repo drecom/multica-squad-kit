@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
 
-export TEST_EXCLUDED='[]' TEST_REPOSITORIES='["example/project","example/client"]'
+export TEST_REPOSITORIES='["example/project","example/client"]'
 reset_db
 run
 jq -e 'length==5 and ([.[]|select(.title=="使用上限の見張り demo-owner")]|length)==1' "$TEST_DB/autopilots.json" >/dev/null
@@ -32,7 +32,6 @@ grep -qE '^✔ .*  \+2 オートパイロット$' "$test_dir/out"
 jq -e --slurpfile before "$test_dir/two-repos" '. as $after|all($before[0][]; . as $old|any($after[]; .==$old))' "$TEST_DB/autopilots.json" >/dev/null
 echo 'PASS autopilots: 同じ選択では書かず、追加したリポジトリの分だけ作り、既存の ID と指示を保つ'
 
-# 管理対象の第三リポジトリを外す。他人の担当と別プロジェクト・手動名は保つ。
 jq 'map(if .id=="auto-6" then .assignee_id="foreign-agent" else . end)+[{id:"foreign-project",title:"Dependabot の PR の週次の確認 demo example/elsewhere",project_id:"elsewhere",assignee_type:"agent",assignee_id:"agent-dependabot-merger",status:"active"},{id:"manual",title:"Dependabot の PR の週次の確認 demo example/not-a-repo manual",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-dependabot-merger",status:"active"}]' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 run
 jq -e 'any(.[]; .id=="auto-7" and .status=="paused") and all(.[]|select(.id=="auto-6" or .id=="foreign-project" or .id=="manual"); .status=="active")' "$TEST_DB/autopilots.json" >/dev/null
@@ -71,9 +70,3 @@ export TEST_REPOSITORIES='["example/project"]'
 TEST_TRANSFER_AUTO=auto-4 deny
 no_autopilot_writes
 echo 'PASS autopilots: 一時停止直前の読み直しで担当が変われば、書き込まず失敗として返す'
-
-export TEST_EXCLUDED='["security-reviewer","usage-monitor","dependabot-merger"]'
-run
-jq -e 'length==5 and all(.[]; .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS autopilots: 役も同時に外したとき、すべてを停止し、履歴を保持する'
-

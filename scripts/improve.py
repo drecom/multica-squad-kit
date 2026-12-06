@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""改善のループが使う、見張りの拾う側・類のキー・判断の記録・ハーネスの量・基準値と写し・類の選び方・分類の検証・検証の手順のずれを扱う。"""
-
 import argparse
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation

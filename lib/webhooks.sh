@@ -1,7 +1,5 @@
-# Dependabot の役を残し、Webhook を使うと答えたときだけ真。
 dependabot_webhook_active() { [[ " $enabled " == *' dependabot-merger '* && ${dependabot_webhook:-false} == true ]]; }
 
-# 選んだリポジトリのうち、Dependabot の定期確認の対象だけを返す。
 dependabot_repositories() {
 	if [[ ! -f $root/extension-autopilot-targets.json ]]; then printf '%s\n' "$selected_repositories"; return 0; fi
 	jq -ce --argjson repos "$selected_repositories" '
@@ -10,7 +8,6 @@ dependabot_repositories() {
 	' "$root/extension-autopilot-targets.json"
 }
 
-# 空の一覧（管理する登録がない）と、一覧を読めない場合を分ける。
 dependabot_autopilot_ids() {
 	mc autopilot list --output json 2>/dev/null | jq -ce --arg title "$(autopilot_title dependabot-merger "$1")" --arg project "$project_id" --arg agent "$2" '
 		select(.autopilots|type=="array") |
@@ -18,12 +15,10 @@ dependabot_autopilot_ids() {
 		select(all(.[]; type=="string" and length>0))' 2>/dev/null
 }
 
-# 管理する Dependabot のオートパイロットの ID。リポジトリと担当で一つに決まらなければ偽。
 dependabot_autopilot_id() {
 	dependabot_autopilot_ids "$1" "$2" | jq -er 'select(length==1) | .[0]' 2>/dev/null
 }
 
-# URL と署名の秘密はこのパイプからだけ出し、呼び出す側もパイプで受ける。
 webhook_credentials() {
 	mc autopilot get "$1" --show-secrets --output json 2>/dev/null |
 		jq -ce --arg id "$2" '
@@ -35,7 +30,6 @@ webhook_credentials() {
 			else error("取得できない認証情報") end' 2>/dev/null
 }
 
-# 失敗の理由は固定の文だけを返す。CLI の診断と応答は外へ出さない。
 register_dependabot_webhook() (
 	set +x
 	local repo=$1 id agent current trigger_id hook_id code attempt
@@ -46,7 +40,6 @@ register_dependabot_webhook() (
 	webhook_abort() { reason=$1; webhook_result; exit 0; }
 	agent=$(jq -er '.["dependabot-merger"].id' <<<"$records") || webhook_abort 'Dependabot の担当を確認できませんでした。'
 	id=$(dependabot_autopilot_id "$repo" "$agent") || webhook_abort '管理する Dependabot のオートパイロットを確認できませんでした。'
-	# 通常の取得結果も必要な項目だけに絞ってから変数へ入れる。
 	webhook_current() {
 		mc autopilot get "$id" --output json 2>/dev/null | jq -ce --arg id "$id" --arg project "$project_id" --arg agent "$agent" '
 			select(.autopilot.id==$id and .autopilot.project_id==$project and .autopilot.assignee_type=="agent" and .autopilot.assignee_id==$agent) |
@@ -67,7 +60,6 @@ register_dependabot_webhook() (
 	jq -e --arg id "$trigger_id" 'any(.triggers[]; .id==$id and .enabled==true)' >/dev/null <<<"$current" || webhook_abort 'Webhook のトリガーが有効ではありません。持ち主が設定を確認してください。'
 	code=$(gh api "repos/$repo" --jq '.permissions.admin==true' 2>/dev/null | jq -er 'select(type=="boolean")|tostring' 2>/dev/null) || webhook_abort 'GitHub のリポジトリの権限を確認できませんでした。'
 	[[ $code == true ]] || webhook_abort 'GitHub のリポジトリの管理者ではありません。'
-	# 一覧の読み取り権限を確認する。URL を含む応答からは件数だけを出す。
 	gh api "repos/$repo/hooks" --paginate --slurp --jq 'map(length)|add' 2>/dev/null | jq -e 'select(type=="number")' >/dev/null 2>&1 || webhook_abort 'Webhook の一覧を読めません。gh の token の範囲（admin:repo_hook）を確認してください。'
 	webhook_credentials "$id" "$trigger_id" | jq -e 'type=="object"' >/dev/null 2>&1 || webhook_abort 'Webhook の URL または署名の秘密を取得できませんでした。'
 	hook_id=$({ webhook_credentials "$id" "$trigger_id" && gh api "repos/$repo/hooks" --paginate --slurp 2>/dev/null; } |
@@ -87,7 +79,6 @@ register_dependabot_webhook() (
 	else
 		registration=既存
 	fi
-	# 新規は ping を最大 30 秒待つ。既存には送信せず最新の配信を読む。
 	for attempt in 0 1 2 3 4 5 6; do
 		code=$(gh api "repos/$repo/hooks/$hook_id/deliveries" --paginate --slurp --jq "[.[][] | select(.event==\"ping\" or \"$registration\"==\"既存\")] | sort_by(.delivered_at) | last | .status_code // 0" 2>/dev/null |
 			jq -er 'select(type=="number" and .>=0 and .<=599 and floor==.)' 2>/dev/null) || { delivery=失敗; webhook_abort 'Webhook の配信履歴を読めませんでした。'; }
@@ -110,13 +101,11 @@ prepare_project_webhooks() {
 	[[ " $enabled " == *' dependabot-merger '* ]] || return 0
 	targets=$(dependabot_repositories) || die 'Dependabot の対象のリポジトリを読めませんでした。'
 	excluded=$(jq -c --argjson targets "$targets" 'map(select(.repository as $repo | $targets | all(.[]; .repository!=$repo)))' <<<"$selected_repositories")
-	# Webhook を使わない答えなら、登録を試みず、登録とフィルターのタスクも起票しない。
 	if ! dependabot_webhook_active; then
 		prepare_project_webhook_leftovers "$targets"
 		prepare_project_webhook_leftovers "$excluded" excluded
 		return 0
 	fi
-	# 作る間の一覧の値は、登録を試すリポジトリの数。
 	webhook_summary=$(jq length <<<"$targets")
 	while IFS= read -r repo; do
 		ui_phase_progress 0 0 "$repo"
@@ -130,8 +119,6 @@ prepare_project_webhooks() {
 	prepare_project_webhook_leftovers "$excluded" excluded
 }
 
-# Webhook を使わない答えでも、前の実行で作ったトリガーは消さない。残っていれば、外すよう表示して起票する。
-# 読むのは Multica のトリガーの種類だけで、GitHub と Webhook の URL には触れない。
 prepare_project_webhook_leftovers() {
 	local repos=${1:-$selected_repositories} reason=${2:-unused} repo agent id ids kinds
 	agent=$(jq -er '.["dependabot-merger"].id' <<<"$records") || agent=''
@@ -158,7 +145,6 @@ prepare_project_webhook_leftovers() {
 	done < <(jq -r '.[].repository' <<<"$repos")
 }
 
-# 結果の語を、マーク 1 文字にする。作ったものと既存のものは ✔、飛ばしたものは ·、記録のない配信は !、失敗は ✖。
 project_webhook_mark() {
 	case ${1%%（*} in
 	作成 | 既存 | 成功) ui_paint out success ✔ ;;

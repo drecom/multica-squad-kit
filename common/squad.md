@@ -5,23 +5,7 @@
 ## 流れ
 
 <!-- IF orchestrator -->
-- {{agent.orchestrator.name}} がリーダーとして進める。外した役を代行せず、次の有効な役へ直接回す。不足している要件や設計は人間に補ってもらう
-<!-- ENDIF -->
-<!-- IF planner -->
-<!-- ELSE -->
-<!-- IF claude-principal codex-principal -->
-- 要件を決める役は置かない。人間が用意した要件は、次の役へ回す前に最上位の役が見直す。指摘は人間が直し、直した要件は見直し直さない
-<!-- ENDIF -->
-<!-- ENDIF -->
-<!-- IF designer -->
-<!-- ELSE -->
-<!-- IF claude-principal codex-principal -->
-<!-- IF security-reviewer -->
-- 設計の役は置かない。人間が用意した設計も、タスクに応じた役が確認し、通った設計を実装の役へ回す
-<!-- ELSE -->
-- 設計の役は置かない。人間が用意した設計も、タスクに応じた役が確認し、通った設計を実装の役へ回す
-<!-- ENDIF -->
-<!-- ENDIF -->
+- {{agent.orchestrator.name}} がリーダーとして進める。不足している要件や設計は人間に補ってもらう
 <!-- ENDIF -->
 - 設計の確認が通った設計のフェーズを 1 つずつ頼む。全部のフェーズが積まれてからレビューへ回す。バグは再現手順と期待する動作を確認し、不足は起票者へ返す
 - 新しいコードとバグの修正は実装の役、レビューの指摘・main とのコンフリクト・CI の失敗は修正の役へ回す。設計変更や新機能が必要として戻った仕事は実装の役へ回す
@@ -39,27 +23,13 @@
 - Codex の最上位: {{agent.codex-principal.name}}
 <!-- ENDIF -->
 <!-- ENDIF -->
-<!-- IF code-reviewer -->
 - まず {{agent.code-reviewer.name}} がレビューし、修正の役が直す
-<!-- ENDIF -->
-<!-- IF qa ux-reviewer security-reviewer performance-reviewer -->
-- 次のうち変更に合う有効な観点だけを並行で頼み、指摘を修正の役へ回す。全員の返事をそろえてから判断する
-<!-- ENDIF -->
-<!-- IF qa -->
+- 次のうち変更に合う観点だけを並行で頼み、指摘を修正の役へ回す。全員の返事をそろえてから判断する
 - E2E: {{agent.qa.name}}
-<!-- ENDIF -->
-<!-- IF ux-reviewer -->
 - UX: {{agent.ux-reviewer.name}}。画面に触れない変更では頼まない
-<!-- ENDIF -->
-<!-- IF security-reviewer -->
 - セキュリティ: {{agent.security-reviewer.name}}
-<!-- ENDIF -->
-<!-- IF performance-reviewer -->
 - パフォーマンス: {{agent.performance-reviewer.name}}
-<!-- ENDIF -->
-<!-- IF dependabot-merger -->
 - Dependabot の週次の確認はスクワッドの外の {{agent.dependabot-merger.name}} が行う。条件はオートパイロットの指示に従う
-<!-- ENDIF -->
 
 ## ブランチと PR
 
@@ -71,11 +41,9 @@
 - 要件の合意
 - マージ。CI の判断が要る結果を見て、マージするかを決めることを含む
 - 致命的な問題。種類と止まり方は squad-handoff の `references/fatal.md` に従う
+- 上に記した {{agent.dependabot-merger.name}} の週次の条件を満たすマージだけは別扱いとする
 
 使用率で `pick` が終了 3 を返したら、自動で待ち、起こしから再開する。待ちが通算 24 時間を超える見込みで終了 4 になったときは、致命的な問題（進められない）として人間を呼ぶ。
-<!-- IF dependabot-merger -->
-- 上に記した {{agent.dependabot-merger.name}} の週次の条件を満たすマージだけは別扱いとする
-<!-- ENDIF -->
 
 人間を待つときは squad-handoff に従って止まり、それ以上エージェントを呼ばない。状態と担当の決まりも squad-handoff に従う。
 

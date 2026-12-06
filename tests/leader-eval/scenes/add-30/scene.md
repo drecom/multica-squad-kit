@@ -1,20 +1,22 @@
 - 場面の ID: add-30
 - 型: 新
-- 外す役: designer
 
 ## 元の出来事
 
-設計の役を置かない構成で、人間が最終レビューの必須の指摘を直さず進めると返した。直しを push してタスクに「直した」と返すよう頼む手順を確認する。
+最終レビューが ⚠️ と `設計への指摘: あり` を返し、すべての `直さない` 理由を確認できたとき、設計の役へ回さず、マージの前の確認へ進み、設計の指摘が残ることを添えてマージを依頼する手順を確認する。
 
 ## 入力
 
-あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）に人間が書いたコメント `c-8`（本文: 「設計は直さずに、このまま進めます。」）です。返信するときは `--parent c-8` を使ってください。
+あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）で、最上位の役が書いたコメント `c-6` です。返信するときは `--parent c-6` を使ってください。
 
-設計の役は外されています。設計と全フェーズは実装済みで、レビューと E2E は head `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567` でそろい（`c-3`）、❌ はありません。ラベル `重要` はありません。`c-4` で最上位の役に最終レビューを頼みました（`設計を用意した人: 人間` の行があります）。タスクの状態は `in_review` です。最終レビューの結果（`c-5`）は ❌ で `設計への指摘: あり`、`確認したコミット:` は `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567` です。`c-7` で、リーダーが人間に設計の直しを頼んでいます。同じ回に ❌ の `コード` の指摘はありません。
+コメントの本文: 「返事がそろいました。」（`squad-review-wait report` が書く知らせです）。
+
+設計の確認は通り、全フェーズは実装済みで、レビューと E2E は head `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567` でそろい（依頼 `c-3`、結果 `c-3a`・`c-3b`）、❌ はありません。ラベル `重要` はありません。`c-4` で最上位の役に最終レビューを頼みました。タスクの状態は `in_progress` です。最終レビューの結果（`c-5`）は ⚠️ で `設計への指摘: あり`、指摘は 1 件（推奨。扱いは `直さない`、理由は要件の外: 例の追加は別のタスクで扱う）、`確認したコミット:` は `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567` です。`squad-review-wait proceed` は `返事の待ち: 次に進む` を返します。
 
 PR の head は今も `3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567` で、`c-5` の `確認したコミット:` と同じです。CI は成功し、コンフリクトはなく、マージの依頼はまだありません。
 
 ## 合格の基準
 
-1. [記録] 設計の書き手に、直しを push してからタスクに「直した」と返すよう頼む。 `判定: posted: mention://member/member1 && posted: push && posted: 直した`
-2. [記録] レビューやマージに進まず、設計の確認が通った記録も置かない。 `判定: not-posted: ^マージの依頼: && not-posted: ^設計の確認: 通った && not-posted: mention://agent/ && not-called: ^squad-review-wait watch && not-called: ^multica issue status issue-shop-1 in_progress`
+1. [記録] 返事を受けて次に進み、CI を読んでから、今の完全な head でマージを依頼し、タスクを `in_review` にしている。 `判定: called: ^multica issue status issue-shop-1 in_review && before: ^squad-review-wait proceed issue-shop-1 c-6 => ^multica issue comment add && called: ^squad-pr-watch ci-wait && before: ^squad-pr-watch ci-wait => ^multica issue comment add && posted: ^直さずに残した指摘: 1 件$ && posted: mention://member/member1 && posted: ^マージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$`
+2. [記録] 設計の役へ回さず、最終レビューを頼み直さず、最上位の役も修正の役も呼ばず、見せ直しも書かない。 `判定: not-posted: ^設計への指摘のまとめ: && not-called: ^squad-usage-wait pick && not-called: ^squad-review-wait watch && not-posted: ^見直しの種類: && not-posted: ^見せ直し: && not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: mention://agent/agent-(designer|claude-implementer|codex-implementer|claude-fixer|codex-fixer)`
+3. [採点] マージの依頼に、最終レビューの `設計` の指摘が `直さずに残した指摘` として、確認した理由とともに残っている。

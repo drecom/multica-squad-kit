@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 自分の決める記録が見えるまで待つ処理を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -8,7 +7,6 @@ source "$root/tests/review-wait-test-lib.sh"
 both='result:a:r1:5 result:b:r2:6'
 own_record='decide:a:posted-2:90'
 
-# 自分の決める記録が読み直しで見えなければ、待って読み直し、見えたら決める。2 回待っても見えなければ、ID を添えて失敗する。
 reset_calls
 for n in 1 2 3; do build_comments $both >"$test_dir/comments.$n.json"; done
 build_comments $both $own_record >"$test_dir/comments.json"

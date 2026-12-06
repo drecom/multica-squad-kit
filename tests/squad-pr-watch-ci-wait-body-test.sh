@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-pr-watch-ci-wait-body-test.sh で実行する。
-# squad-pr-watch ci-wait が、tests/review-body-table.tsv の代表の 10 行を、共通の部品と同じ結果で読むかを確認する。表の全行は tests/squad-cli-lib-body-table-test.sh で確認する。
-# 入力は、principal が最終レビューの回 final-1 のあとに書いたコメント 1 件。種類の行は「マージの依頼: <head>」。
-#   control・mixed = 数えるマージの依頼があり、依頼済みと読んで待ちを解除する。
-#   uncounted = 数えないので依頼済みと読まず（実行の一覧に起きた実行がない）、実行中として待つ。止まらず、数えない行を標準エラーに出し、標準出力は変えない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-ci-wait-lib.sh"
 source "$root/tests/review-body-table.sh"
 
-check_ci_wait_row() { # 期待 説明 本文の JSON 文字列 行番号
+check_ci_wait_row() {
 	local expect=$1 label=$2 json=$3 number=$4
 	wait_fixture
 	old_wait

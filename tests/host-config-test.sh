@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# この部分は、停止・起動の失敗・片方だけのランタイム・同居環境の既存ファイル・Codex の設定の読み方と厳しい検証を確認する。
 set -euo pipefail
 source "$(dirname "$0")/host-test-lib.sh"
-# 前の部分が作る導入済みのホストを用意する。
 set_mode stopped
 run
 agent_env
@@ -31,7 +29,6 @@ grep -q 'オンラインになりません' "$test_dir/err"
 [[ $(grep -c '^daemon start$' "$test_dir/calls") == 1 ]]
 rm "$test_dir/no-runtimes"
 echo 'PASS host: 停止・起動の失敗とオンライン待ちの上限を失敗として返す'
-# 使わない側はコマンドなし・未ログイン・オフラインでも準備できる。
 for selected in claude codex; do
  (
   export TEST_RUNTIMES="[\"$selected\"]" TEST_RUNTIME_LIST="$test_dir/selected-runtime.json"
@@ -67,7 +64,6 @@ for selected in claude codex; do
  )
  echo "PASS host: $selected だけで起動・再利用し、選んだ側の認証を求め、使わない側は求めない"
 done
-# Claude を使うとき、最低より古いか読めない Claude Code では、何も書かず、デーモンにも触れずに止まる。
 set_mode running
 agent_env
 snapshot() { (cd "$TEMPLATE_AGENT_HOME" && find . | LC_ALL=C sort && find . -type f -exec cksum {} +); }
@@ -82,7 +78,6 @@ for version in '2.1.321 (Claude Code)' '2.0.999' '1.99.1' 'unknown' ''; do
 done
 TEST_RUNTIMES='["codex"]' TEST_CLAUDE_VERSION=1.0.0 run
 echo 'PASS host: 最低より古いか読めない Claude Code では、何も書かずに止まり、Codex だけなら止まらない'
-# 同居する既存システムの Mac の代わり。マークのないファイルと資格情報を残す。
 sed '/^# multica-squad-kit-managed$/d' "$root/common/guard/gh" >"$TEMPLATE_AGENT_HOME/bin/gh"
 sed '/^# multica-squad-kit-managed$/d' "$root/common/guard/pre-push" >"$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
 printf '# existing codex config\nallow_login_shell = false\n%s\n' "$(trust_lines)" >"$TEMPLATE_AGENT_HOME/codex/config.toml"
@@ -120,7 +115,6 @@ for invalid in '' 'allow_login_shell = true' 'allow_login_shell = "false"' 'allo
  : >"$test_dir/calls"
  deny
  cmp "$test_dir/invalid-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
- # TOML として読めない設定は、信頼の値も読めないので、信頼の確認で止める（どちらも何も書く前に止まる）。
  grep -qE 'allow_login_shell = false を確認できません|信頼の記録がない' "$test_dir/err"
  [[ ! -s $test_dir/calls ]]
 done
@@ -146,7 +140,6 @@ for delimiter in '"""' "'''"; do
  cmp "$test_dir/multiline-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
  grep -qF 'allow_login_shell = false を確認できません' "$test_dir/err"
  [[ ! -s $test_dir/calls ]]
- # 文字列内に true があっても、本物のトップレベルの false を使う。
  printf '%s\n' 'allow_login_shell = false' "model_instructions = $delimiter" 'allow_login_shell = true' "$delimiter" "$(trust_lines)" >"$TEMPLATE_AGENT_HOME/codex/config.toml"
  cp "$TEMPLATE_AGENT_HOME/codex/config.toml" "$test_dir/multiline-config"
  run
@@ -166,7 +159,6 @@ expected_codex_config
 cmp "$test_dir/expected-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
 echo 'PASS host: マークのある共有ファイルは 原本の内容へ更新する'
 
-# マークのない設定に 2 つのキーがないときは、警告して書き換えずに先へ進む。
 config=$TEMPLATE_AGENT_HOME/codex/config.toml
 for unmarked in $'allow_login_shell = false' $'allow_login_shell = false\ncheck_for_update_on_startup = true\n[analytics]\nenabled = false' $'allow_login_shell = false\ncheck_for_update_on_startup = false\n[analytics]\nenabled = "false"' $'allow_login_shell = false\ncheck_for_update_on_startup = false\n[analytics]\nother = false'; do
  printf '%s\n' "$unmarked" "$(trust_lines)" >"$config"
@@ -191,7 +183,6 @@ run
 ! grep -qF 'マークのない設定に' "$test_dir/err"
 echo 'PASS host: マークのない Codex の設定に 2 つのキーがないときだけ、書き換えずに警告して進む'
 
-# フックの信頼。hooks/list の値を設定に書く。
 hooks_calls=$test_dir/codex-hooks-calls
 rm -f "$config"
 : >"$hooks_calls"
@@ -201,7 +192,6 @@ agent_env
 run
 expected_codex_config
 cmp "$test_dir/expected-config" "$config"
-# app-server は、役と同じフックの -c の引数と、役と同じ CODEX_HOME で起こす。
 python3 - "$hooks_calls" "$TEMPLATE_AGENT_HOME" <<'PY'
 import json
 import sys
@@ -221,19 +211,15 @@ assert calls[0]["args"] == [
     "-c", 'hooks.PreToolUse=[{matcher="^(Bash|shell|exec_command|local_shell)$",hooks=[{type="command",command=%s}]}]' % json.dumps(quote(guard + "/pre-tool-use")),
     "-c", 'hooks.Stop=[{hooks=[{type="command",command=%s}]}]' % json.dumps(quote(guard + "/stop"))], calls
 PY
-# 人の設定のフック（source が人の設定）は、キットのフックと取り違えない。
 ! grep -q 'human' "$config"
-# 同じ入力の流し直しは、同じ設定を保つ。
 cp "$config" "$test_dir/trusted-config"
 run
 cmp "$test_dir/trusted-config" "$config"
-# 古い信頼の値は、hooks/list の今の値に更新する。
 sed 's/trusted_hash = "sha256:[0-9a-f]*"/trusted_hash = "sha256:old"/' "$test_dir/trusted-config" >"$config"
 run
 cmp "$test_dir/trusted-config" "$config"
 echo 'PASS host: hooks/list が返した 2 つのフックの鍵と currentHash を、役と同じ引数で起こした app-server から読んで設定に書く'
 
-# 通知と応答が 1 回の書き込みで届いても、応答を取りこぼさずに同じ設定を書く。
 rm -f "$config"
 echo batched >"$test_dir/codex-hooks"
 set_mode running
@@ -244,7 +230,6 @@ cmp "$test_dir/expected-config" "$config"
 echo ok >"$test_dir/codex-hooks"
 echo 'PASS host: 通知と hooks/list の応答が同じ書き込みで届いても、応答を読んで設定に書く'
 
-# マークのない設定は書き換えない。信頼が合うときは先へ進み、足りないときは足す行を出して、何も書く前に止まる。
 unmarked_keys=$'allow_login_shell = false\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false'
 echo ok >"$test_dir/codex-hooks"
 printf '%s\n' "$unmarked_keys" >"$config"
@@ -253,16 +238,13 @@ set_mode running
 agent_env
 deny
 cmp "$config" "$test_dir/unmarked-config"
-# 信頼がないと、足す行（2 つの鍵と trusted_hash）を表示する。
 grep -qF "$config" "$test_dir/err"
 grep -qF 'の行を足してから' "$test_dir/err"
 [[ $(grep -c '^\[hooks\.state\.' "$test_dir/err") == 2 && $(grep -c '^trusted_hash = "sha256:' "$test_dir/err") == 2 ]]
-# 表示した行を足した設定は、書き換えず、止めない。
 { printf '%s\n' "$unmarked_keys"; grep -E '^\[hooks\.state\.|^trusted_hash' "$test_dir/err"; } >"$test_dir/unmarked-trusted"
 cp "$test_dir/unmarked-trusted" "$config"
 run
 cmp "$config" "$test_dir/unmarked-trusted"
-# 信頼の値が hooks/list と違うときは、合っていないものとして止める。
 sed 's/trusted_hash = "sha256:[0-9a-f]*"/trusted_hash = "sha256:old"/' "$test_dir/unmarked-trusted" >"$config"
 cp "$config" "$test_dir/unmarked-stale"
 deny
@@ -275,7 +257,6 @@ echo 'PASS host: マークのない設定は、信頼がなければ足す行を
 unset TEST_TRUST_OUT TEST_DISABLED_OUT
 echo ok >"$test_dir/codex-hooks"
 
-# 設定の検証。0 で進み、0 以外で止まり、古い Codex と時間切れは警告して進む。
 cp "$test_dir/original/codex/config.toml" "$config"
 cp "$root/common/codex/config.toml" "$config"
 : >"$test_dir/codex-checks"
@@ -295,15 +276,12 @@ for failure in fail silent other2 secret; do
  grep -qF 'キーを直すか消してから、セットアップを流し直してください' "$test_dir/err"
  grep -qF '終了コード' "$test_dir/err"
  grep -qF -- '--strict-config --listen stdio:// </dev/null' "$test_dir/err"
- # Codex の出力は、秘密値を含みうるので表示しない。
  ! grep -qF 'bogus' "$test_dir/err"
  ! grep -qF 'another usage error' "$test_dir/err"
  ! grep -qF 'SYNTHETIC_SECRET_VALUE' "$test_dir/err"
  cmp "$config" "$test_dir/strict-config"
  [[ ! -s $test_dir/calls ]]
 done
-# Codex を起動できないときは、設定の誤りと別の表示にし、設定のキーを直す案内を出さない。
-# 検証の処理が「起動できない」と返す。実際に起動できない場合は tests/codex-check-test.sh が確認する。
 mkdir -p "$test_dir/py-bin"
 cat >"$test_dir/py-bin/python3" <<'STUB'
 #!/bin/bash
@@ -317,7 +295,6 @@ grep -qF 'PATH に codex があり実行できることを確認' "$test_dir/err
 ! grep -qF '設定が厳しい検証を通りません' "$test_dir/err"
 ! grep -qF 'キーを直すか消して' "$test_dir/err"
 ! grep -qF '終了コード' "$test_dir/err"
-# ログインの確認は、書き換える前の確認なので、設定の検証より先にあり、ログイン切れなら設定の誤りより先に出す。
 echo fail >"$test_dir/codex-strict"
 touch "$test_dir/no-codex-auth"
 deny
@@ -329,7 +306,6 @@ grep -qF 'Codex の設定が厳しい検証を通りません' "$test_dir/err"
 echo ok >"$test_dir/codex-strict"
 echo 'PASS host: Codex の検証が 0 以外で書き換えずに止まり、ログインの確認は設定の検証より先に止める'
 
-# 拡張を使うセットアップでは root が lib を持たない作業場所を指す。検証の処理は原本（kit_root）の lib から呼び、検証の結果も通常どおり扱う。
 mkdir -p "$test_dir/extension-work"
 cp -R "$root/common" "$root/skeleton" "$test_dir/extension-work/"
 [[ ! -e $test_dir/extension-work/lib ]]

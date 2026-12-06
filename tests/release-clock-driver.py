@@ -1,4 +1,3 @@
-"""FIFO の出来事を全順序で受け、公開処理へ決めた時刻を返す。"""
 from contextlib import ExitStack
 import os
 from pathlib import Path

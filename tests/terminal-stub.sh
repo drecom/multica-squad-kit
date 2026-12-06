@@ -1,4 +1,3 @@
-# テストの写しでだけ使う端末の境界。
 term_stub_line=0
 if [[ -n ${TERM_STUB_EVENTS:-} ]]; then exec 7<"$TERM_STUB_EVENTS"; fi
 term_stub_error() { printf 'terminal-stub: %s: %s\n' "$term_stub_line" "$1" >&2; exit 125; }

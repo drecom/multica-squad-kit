@@ -71,7 +71,6 @@ assert_block '本文の 1 行目に' /dev/null --profile issue --server-url=http
 assert_block '本文の 1 行目に' /dev/null --profile=development issue comment add 123 --content "$unsafe"
 echo 'PASS multica guard: コメントの追加と更新で、本文を渡す 3 つの形を検査する'
 
-# CLI は、サブコマンドの前に置いた知らない値付きフラグの値も飛ばして、コマンドを選ぶ。
 assert_block '本文の 1 行目に' /dev/null issue --output json comment add 123 --content "$unsafe"
 assert_block '本文の 1 行目に' /dev/null --output json issue comment update 123 --content "$unsafe"
 assert_block '本文の 1 行目に' /dev/null issue comment --output json add 123 --content "$unsafe"
@@ -121,7 +120,6 @@ assert_block '添付 1 件目 body,copy の 3 行目に' /dev/null issue comment
 cp "$test_dir/allowed" "$test_dir/allowed,body"
 (
 	cd "$test_dir"
-	# 送らない body に記法があっても、実際の添付は allowed,body の 1 ファイルである。
 	assert_pass /dev/null issue comment add 123 --content safe --attachment allowed --attachment 'allowed,body'
 	assert_pass /dev/null issue create --title safe --attachment 'allowed,body'
 	assert_pass /dev/null issue update 123 --attachment 'allowed,body'
@@ -149,7 +147,6 @@ import sys
 
 directory = Path(sys.argv[1])
 chunk = 256 * 1024
-# 記法が塊の境目にかかり、同じ行に次の塊でも記法が現れる。
 body = b"\n\n" + b"a" * (chunk - 3) + b"../" + b"a" * chunk + b"../\n../"
 (directory / "chunked").write_bytes(body)
 (directory / "chunked-binary").write_bytes(body + b"\0")
@@ -183,7 +180,6 @@ cat >"$test_dir/python-bin/python3" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $1 == -I ]]
-# ガードと同じ起動オプション・作業ディレクトリでモジュールの探索先を調べる。
 "$MULTICA_GUARD_TEST_PYTHON" "$1" - <<'PY'
 import os
 import sys
@@ -235,7 +231,6 @@ runtime_post() {
 	'
 	case $mode in
 	claude)
-		# 起動ファイルのあとにスナップショットを戻し、env.sh を読んでから実行する。
 		startup='export MULTICA_CLI_PATH="$MULTICA_GUARD_TEST_DAEMON_CLI"
 			. "$CLAUDE_ENV_FILE" && . "$CLAUDE_ENV_FILE" || exit 99
 		'

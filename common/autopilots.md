@@ -1,10 +1,9 @@
 # オートパイロット
 
-登録はセットアップのプロジェクトの後半で行う。このファイルでは指示と登録する値を定める。役を外したときは、その役の節全体を消す。登録の数と対象の絞り込みは `lib/autopilot-targets.sh` が、既存の担当の確認と外したリポジトリの分の一時停止は `lib/autopilots.sh` が行う（[設定の書き方](../EXTENSIONS.md#autopilot-targetsjson)）。
+登録はセットアップのプロジェクトの後半で行う。このファイルでは指示と登録する値を定める。登録の数と対象の絞り込みは `lib/autopilot-targets.sh` が、既存の担当の確認と外したリポジトリの分の一時停止は `lib/autopilots.sh` が行う（[設定の書き方](../EXTENSIONS.md#autopilot-targetsjson)）。
 
 すべてプロジェクト ID `{{project_id}}` に登録する。`run_only` にはプロジェクトの説明が渡らないので、書き込み先と必要な決まりは指示にも残す。GitHub の issue との紐付けはここには作らない。
 
-<!-- IF security-reviewer -->
 ## 週 1 回の依存ライブラリの脆弱性チェック {{project_key}} {{repository}}
 
 - 範囲: `repository`
@@ -35,8 +34,6 @@
 6. このチェックのタスクに、調べたモジュール、作ったタスクの identifier（なければ「なし」）、作らなかった脆弱性と既存の identifier を書く。`監査の結果:` より前に `対象ブランチ: <ブランチ名>` と `確認したコミット: <40 桁の SHA>` を 1 行ずつ書く。デフォルトブランチの取得か最新のコミットの用意で止まったときは、ブランチを取得できたあとでも両方を「なし」にする。担当はオートパイロットの担当のまま、運用ラベルを付け、結果を書けば終わるチェックだけ done にする。結果は、依存ごとに `監査の結果:` の行で書き、補助の確認をしたときだけ `補助の確認:` の行を書く。行の形は、役の指示の「依存の監査を頼まれたとき」に従う。決められた手順の外でした確認は、補助の確認として分け、決められた監査の成功に数えない。新しいタスクを todo にした時点でスクワッドに届くので、結果ではリーダーをメンションしない。不足で人間を待つ場合は done にせず squad-handoff に従う
 ```
 
-<!-- ENDIF -->
-<!-- IF dependabot-merger -->
 ## Dependabot の PR の週次の確認 {{project_key}} {{repository}}
 
 - 範囲: `repository`
@@ -113,9 +110,6 @@ PR の結果の先頭の 1 行:
 - <PR 番号> debian の digest: Dependabot の無反応
 ```
 
-<!-- ENDIF -->
-
-<!-- IF usage-monitor -->
 ## 使用上限の見張り {{project_key}}-{{member_key}}
 
 - 範囲: `member`
@@ -154,5 +148,3 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 1. ホストの squad-usage-check を実行する。環境変数 USAGE_CHECK_PROJECT に {{project_id}}、USAGE_CHECK_MEMBER に {{member_key}}、USAGE_CHECK_ASSIGNEE に指示末尾の呼ぶ人間の名前と、USAGE_CHECK_RUNTIMES に上記の値を、それぞれ正しくシェルの引用符で囲んで渡す。リポジトリを checkout してスクリプトを探さない
 2. 0 なら「なし」とだけ返す。0 以外なら標準エラーの内容をそのまま返す。タスクの作成・コメント・done はスクリプトだけに任せる
 ```
-
-<!-- ENDIF -->

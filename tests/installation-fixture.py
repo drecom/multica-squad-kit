@@ -1,4 +1,3 @@
-"""Definitions and independently mutable remote state for installation checks."""
 import json
 import sys
 from pathlib import Path
@@ -10,7 +9,8 @@ work = scenario / 'work'
 work.mkdir()
 records, agents, roster = {}, [], []
 for role, description in [('orchestrator', 'leader'), ('codex-implementer', '実装'),
-                          ('ci-monitor', ''), ('dependabot-merger', '')]:
+                          ('ci-monitor', ''), ('dependabot-merger', ''),
+                          ('security-reviewer', ''), ('usage-monitor', '')]:
     id_ = 'agent-' + role
     record = dict(id=id_, name=f'demo-{role}-owner', model='gpt-6.2-sol',
                   thinking_level='high', runtime_id='runtime-codex', max_concurrent_tasks=6)
@@ -27,8 +27,6 @@ roster += [dict(member_id='actor', member_type='member', role='member'),
            dict(member_id='manual-member', member_type='member', role='専門家'),
            dict(member_id='manual-agent', member_type='agent', role='専門家')]
 agents.append(dict(id='manual-agent', name='personal-expert', owner_id='someone-else'))
-# 別のメンバーの役の担当と、その見分け方の規則ごとに合わない担当。どれも名簿には入れない。
-# 持ち主 member-b は、自分のスクワッドの人間に入れた別の人（回答の member_ids）。
 roster.append(dict(member_id='member-b', member_type='member', role='member'))
 agents += [dict(id=id_, name=name, owner_id=owner) for id_, name, owner in [
     ('agent-other-member', 'demo-dependabot-merger-member2', 'member-b'),

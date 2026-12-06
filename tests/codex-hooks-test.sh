@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# lib/codex-hooks.py が受ける入力の種類を、表を入力にして行ごとに確認する。
-# 表は tests/fixtures/codex-hooks-forms.tsv（hooks/list の形）と tests/fixtures/codex-hooks-paths.tsv（パスの文字）。
 set -euo pipefail
 source "$(dirname "$0")/codex-hooks-fixture.sh"
 python3 - "$root" "$test_dir" <<'PY'
@@ -46,7 +44,6 @@ for ident, mode, status, detail, disabled, note in forms:
         assert lines[2] == "[]" and lines[3:] == [""], (ident, lines)
 print("PASS codex-hooks: hooks/list の形の表 %d 行を、行ごとに確認した" % len(forms))
 
-# 信頼を読む設定は、行の出力をそのまま書いて読める。
 lines = run("/tmp/guard", "same-user+pre-disabled")
 config = test_dir + "/config.toml"
 open(config, "w").write("\n".join(lines[3:]) + "\n")
@@ -61,7 +58,6 @@ assert len(paths) >= 10, paths
 for ident, quoted, note in paths:
     guard = json.loads(quoted)
     expected = ["'" + (guard + "/" + script).replace("'", "'\\''") + "'" for script in ("pre-tool-use", "stop")]
-    # lib/codex-hooks.py の引数が TOML として読め、コマンドがシェルの引用を経て元のパスに戻る。
     python_args = hooks.hook_args(guard)
     values = {}
     for item in python_args[python_args.index("-c") + 1::2]:
@@ -72,7 +68,6 @@ for ident, quoted, note in paths:
     for command, script in zip(expected, ("pre-tool-use", "stop")):
         out = subprocess.run(["bash", "-c", "printf '%s' " + command], capture_output=True, text=True).stdout
         assert out == guard + "/" + script, (ident, out)
-    # 役の引数（project_desired_args の jq）も、同じ値を作る。
     script = 'source "%s/lib/project.sh"; agent_home=$(dirname "$TEST_GUARD"); project_desired_args gpt-x <<<\'[]\'' % root
     done = subprocess.run(["bash", "-c", script], env=dict(os.environ, TEST_GUARD=guard), capture_output=True, text=True)
     assert done.returncode == 0, (ident, done.stderr)
@@ -83,7 +78,6 @@ for ident, quoted, note in paths:
                 role_values[event] = groups[0]["hooks"][0]["command"]
     assert role_values == values, (ident, role_values, values)
     assert [item for item in json.loads(done.stdout) if item.startswith("hooks.")] == [item for item in python_args if item.startswith("hooks.")], ident
-    # hooks/list を読み、状態が ok で、信頼の行が読める TOML になる。
     lines = run(guard, "ok")
     assert lines[0] == "ok", (ident, lines)
     tomllib.loads("\n".join(lines[3:]))

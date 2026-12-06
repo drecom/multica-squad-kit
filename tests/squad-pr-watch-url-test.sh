@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# PR の URL と作業先の照合、不正な入力での停止、正規形だけでの読み・通知を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
 reset_fixture
-# 紐付けの試み直しのマークは見本の鍵にないので、見本の検証にはマークを除いたタスクを渡し、本物のタスクを返す包み。
 mv "$test_dir/bin/multica" "$test_dir/bin/multica-base"
 cat >"$test_dir/bin/multica" <<'WRAP'
 #!/usr/bin/env bash
@@ -46,7 +44,6 @@ def forbidden_io():
     assert not (work / 'posted.jsonl').read_text()
     assert not (work / 'wakeups.jsonl').read_text()
 
-# 一覧よりも先に拒否し、元の入力を行やメンションとして出さない。
 invalid = ['https://elsewhere.invalid/example/repo/pull/67',
            'https://github.com@example.invalid/example/repo/pull/67',
            'https://user:pass@github.com/example/repo/pull/67',
@@ -83,8 +80,8 @@ for url in ('https://github.com/other/repo/pull/67', pr + '\nINJECTED'):
     previous = run('link-check', 'test-issue')
     assert previous.returncode == 0 and '紐付いていない' in previous.stdout, previous
     task(url)
-    for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment'),
-                 ('unlinked', 'test-issue', 'trigger-comment')]:
+    for args in [('ci-now', 'test-issue', 'orchestrator', 'trigger-comment', 'monitor'),
+                 ('unlinked', 'test-issue', 'trigger-comment', 'monitor')]:
         result = run(*args)
         assert result.returncode == 0 and result.stdout.startswith('紐付け: '), result
         forbidden_io()
@@ -99,7 +96,6 @@ for url in ('https://github.com/other/repo/pull/67', pr + '\nINJECTED'):
     assert result.returncode == 0 and result.stdout.startswith('コンフリクト: 未確認 head: 不明 理由: PR の URL が'), result
     forbidden_io()
 print('PASS URL: 正常な link-check のあとでも ci-now・unlinked・ci-check・ci-held・conflicts-check は読み直した値で GitHub を読まず書き込まない')
-# 書いた実行の欄（source_task_id）のないエージェントの記録でも、欄のあるときと同じ行を返し、同じようにマークを消す。
 prototype = json.loads((work / 'comment-prototype.json').read_text())
 assert 'source_task_id' in prototype
 record = dict(prototype, author_type='agent', parent_id=None, created_at='2099-01-01T00:00:00Z',
@@ -127,7 +123,6 @@ assert outcomes[0] == outcomes[1], outcomes
 (work / 'comments.json').write_text('[]')
 print('PASS URL: source_task_id のないエージェントの記録があっても、link-check は欄のあるときと同じ行を返し、マークを消す')
 
-# 一覧の URL にも同じ正規化と制御文字の拒否を当てる。
 task(pr)
 for url in ('http://GITHUB.COM/Example/Repo/pull/00067/files?diff=1#[x](mention://member/attacker)',
             pr + '\nINJECTED'):
@@ -139,12 +134,11 @@ for url in ('http://GITHUB.COM/Example/Repo/pull/00067/files?diff=1#[x](mention:
 (work / 'pulls.json').write_text('{"pull_requests": []}')
 print('PASS URL: 紐付いた一覧にも同じ検証を行い、元の値を出さない')
 
-# 正規形だけを GitHub へ渡し、知らせにも正規形だけを残す。
 task('http://GITHUB.COM/Example/Repo/pull/00067/files?split=1#[x](mention://member/attacker)')
 canonical = 'https://github.com/Example/Repo/pull/67'
 (work / 'expected-pr-url').write_text(canonical)
 (work / 'allowed-parent').write_text('trigger-comment')
-result = run('ci-now', 'test-issue', 'orchestrator', 'trigger-comment')
+result = run('ci-now', 'test-issue', 'orchestrator', 'trigger-comment', 'monitor')
 assert result.returncode == 0 and '失敗あり' in result.stdout, result
 calls = [json.loads(l) for l in (work / 'gh-calls.jsonl').read_text().splitlines()]
 assert calls and all(c[2] == canonical for c in calls)
@@ -158,7 +152,7 @@ value = json.loads((work / 'mergeable.json').read_text())
 value['mergeable'] = 'CONFLICTING'
 (work / 'mergeable.json').write_text(json.dumps(value))
 for args in [('conflicts-check', 'test-issue'), ('ci-check', 'test-issue', 'orchestrator', 'monitor'),
-             ('unlinked-check', 'test-issue', 'orchestrator')]:
+             ('unlinked-check', 'test-issue', 'orchestrator', 'monitor')]:
     result = run(*args)
     assert result.returncode == 0, result
 calls = [json.loads(l) for l in (work / 'gh-calls.jsonl').read_text().splitlines()]
@@ -168,14 +162,12 @@ assert 'コンフリクトを検出しました。' in posts and 'attacker' not 
 print('PASS URL: ci-now・ci-check・conflicts-check・unlinked-check の読み取りと知らせに正規形だけを使う')
 PY
 
-# マージ待ちに入力が変わっても GitHub は読まず、安全な知らせを 1 回書いて規則を消す。
 for value in foreign invalid; do
 	reset_fixture
 	if [[ $value == foreign ]]; then url=https://github.com/other/repo/pull/67; else url=$'https://github.com/example/repo/pull/67\nINJECTED'; fi
 	jq --arg url "$url" '.status="in_review" | .metadata.pr_url=$url' "$test_dir/task.json" >"$test_dir/changed.json"
 	mv "$test_dir/changed.json" "$test_dir/task.json"
 	fixture issue-wakeups | jq '[. + {id:"mine",instruction:"紐付いていない PR のマージ待ちの見張りで起きました。"}]' >"$test_dir/rules.json"
-	# 規則を消せなくても、次の実行では知らせを重ねない。
 	echo 'issue wakeup delete' >"$test_dir/fail"
 	status=0
 	(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?

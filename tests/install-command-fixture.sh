@@ -1,4 +1,3 @@
-# README の導入手順を、スタブの curl・gh と配布物で確認するための準備。
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/install-command.XXXXXX")
@@ -10,7 +9,6 @@ asset=multica-squad-kit-$version.tar.gz
 repo_name=drecom/multica-squad-kit
 default_gh_out=$'gh version 2.102.0 (2026-01-01)'
 
-# README.md から、1 行のコマンドと、手動の手順のコードブロックを取り出す。
 python3 -I - "$root/README.md" "$test_dir/oneline.sh" "$test_dir/manual.sh" <<'PY'
 import re
 import sys
@@ -33,8 +31,6 @@ with open(manual_path, "w", encoding="utf-8") as out:
     out.write("".join("\n".join(l.strip() for l in b.splitlines()) + "\n" for b in manual))
 PY
 
-# スタブの gh は、呼び方を GH_LOG に 1 行で残す。release view は GH_LATEST の最新のタグを出し（GH_LATEST_FAIL で失敗）、
-# release download は --pattern のファイルを GH_ASSETS から --dir へ写し、attestation verify は GH_FAIL_ON の名前のファイルだけ失敗する。
 mkdir -p "$test_dir/bin"
 cat >"$test_dir/bin/gh" <<'STUB'
 #!/bin/bash
@@ -82,8 +78,6 @@ if [[ ${1:-} == attestation && ${2:-} == verify ]]; then
 fi
 exit 1
 STUB
-# スタブの curl は、受けた引数を CURL_LOG に残し、最新の Release の入口の URL だけに、置き場の install.sh を返す。
-# CURL_FAIL は HTTP の誤り（-f で本文なしの 22）、CURL_MODE=trunc は最後の閉じ括弧を欠いた入口、cut は main の関数の途中で切れた入口、mid は最後の呼び出しの `main` まででバイトの途中で切れた入口を返す。
 cat >"$test_dir/bin/curl" <<'STUB'
 #!/bin/bash
 echo "$*" >>"$CURL_LOG"
@@ -102,20 +96,17 @@ mid) { sed '$d' "$GH_ASSETS/install.sh" | sed '$d'; printf '\tmain'; } ;;
 *) cat "$GH_ASSETS/install.sh" ;;
 esac
 STUB
-# 引数なしの mktemp -d は、macOS で TMPDIR の下に作らないので、テストの置き場の下に作らせる。
 cat >"$test_dir/bin/mktemp" <<'STUB'
 #!/bin/bash
 [[ $# -eq 1 && $1 == -d ]] || exec "$REAL_MKTEMP" "$@"
 exec "$REAL_MKTEMP" -d "$MK_ROOT/d.XXXXXX"
 STUB
-# 手順の閲覧は、端末のないテストでは中身をそのまま出す。
 cat >"$test_dir/bin/less" <<'STUB'
 #!/bin/bash
 cat "$@"
 STUB
 chmod +x "$test_dir/bin/gh" "$test_dir/bin/curl" "$test_dir/bin/mktemp" "$test_dir/bin/less"
 
-# 配布物（展開した setup.sh は、受けた引数と流した場所を SETUP_LOG に残すスタブ）。
 make_archive() {
 	python3 -I - "$1" <<'PY'
 import hashlib
@@ -154,7 +145,6 @@ sha_of() {
 	out=$(shasum -a 256 "$1")
 	printf '%s' "${out%% *}"
 }
-# new_case <名前>: 置き場（配布物、本物の install.sh、SHA256SUMS）を作る。SHA256SUMS は今の配布物と合う。
 new_case() {
 	case_dir="$test_dir/$1"
 	assets="$case_dir/assets"
@@ -164,11 +154,6 @@ new_case() {
 	printf '%s  %s\n%s  install.sh\n' "$(sha_of "$assets/$asset")" "$asset" "$(sha_of "$assets/install.sh")" >"$assets/SHA256SUMS"
 }
 
-# run_script <シェル> <コマンドの種類: c か e> <ファイルの中身: 1 つの文字列か、ファイル> : 終了コードを rc に置く。
-# 1 行のコマンド（c）は、擬似端末の中で -c で流す。TTY_MODE=notty のときは制御端末のない新しいセッションで流す。
-# 擬似端末の入力には、TTY_ANSWERS のファイルの中身を送る（セットアップが端末から読む）。
-# 手動の手順（e）は、端末なしで -e のスクリプトで流す（手順は、失敗したらそこで止める）。
-# 実行環境の BASH_ENV が PATH の先頭へ本物の gh を戻すことがあるので、外して、スタブを先に選ばせる。
 gh_out=$default_gh_out
 latest=$version
 curl_url=https://github.com/$repo_name/releases/latest/download/install.sh
@@ -203,9 +188,7 @@ fail() {
 	echo "$*" >&2
 	exit 1
 }
-# calls <接頭辞>: gh の呼び方のうち、接頭辞で始まるものの数。
 calls() { grep -c "^$1" "$case_dir/gh.log" || true; }
-# normalized_attestations: attestation verify の行から、置き場のパスを外して並べる。
 normalized_attestations() {
 	sed -n 's|^attestation verify [^ ]*/\([^/ ]*\) |attestation verify \1 |p' "$case_dir/gh.log"
 }
@@ -215,15 +198,11 @@ not_started() {
 	! grep -q '取得します' "$case_dir/out" || fail "入口のスクリプトが流れています"
 }
 
-# setup_not_run: 証明の失敗のように、取得を始めたあとで止まったときに、セットアップが流れていない。
 setup_not_run() { [[ ! -e $case_dir/setup.log ]] || fail "セットアップが流れています"; }
 
-# curl_calls: スタブの curl の呼び方の数。
 curl_calls() { grep -c . "$case_dir/curl.log" || true; }
-# nothing_ran: 入口が何も取らず、何も流していない（切れた入口と、curl の失敗のとき）。
 nothing_ran() {
 	[[ ! -s $case_dir/gh.log ]] || fail "gh が呼ばれています: $(<"$case_dir/gh.log")"
 	not_started
 }
-# one_line_args <末尾の引数>: README の 1 行のコマンドの末尾の bash に、bash -s -- のあとの引数を足したもの。
 one_line_args() { printf '%s' "${oneline%| bash}| bash -s -- $1"; }

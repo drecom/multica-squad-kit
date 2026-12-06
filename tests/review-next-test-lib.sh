@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# squad-review-next-test.sh と squad-review-next-arg-limit-test.sh が読み込む共通の準備（スタブ・見本・補助）。単独では実行しない。
-# squad-review-wait を差し替え、multica と gh は見本で照合する偽の CLI にする。
-# 実際のタスク・PR・エージェントには書き込まない。
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
@@ -10,7 +7,6 @@ test_dir=$(mktemp -d "$PWD/tmp/review-next-test.XXXXXX")
 source "$root/tests/arg-limit-lib.sh"
 trap 'arg_limit_finish $? "$test_dir"' EXIT
 export REVIEW_NEXT_TEST_DIR=$test_dir REVIEW_NEXT_TEST_ROOT=$root REVIEW_WAIT_TEST_DIR=$test_dir
-# 呼び出したリーダーは、各ケースが決める。実行している環境の値を使わない。
 unset MULTICA_AGENT_ID
 source "$root/common/monitor/squad-cli-lib"
 squad_cli_contracts >"$test_dir/contracts.json"
@@ -18,11 +14,9 @@ fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
 cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
-# 返事の待ちの見張りの代わり。受けた引数を記録し、決めた終了コードを返す。
 cat >"$test_dir/monitor/squad-review-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
@@ -74,7 +68,6 @@ if [[ ${1-} == pr && ${2-} == view ]]; then
 	stub emit gh-dependabot-pr "$dir/pr.json"
 elif [[ ${1-} == api ]]; then
 	case "${2-}" in
-	# ホストの gh のガードが入っている環境では、ガードが本物の gh の help でフラグを読む。
 	--help)
 		printf 'FLAGS\n      --paginate        Make additional HTTP requests to fetch all pages of results\n  -X, --method string   The HTTP method for the request\n' ;;
 	'repos/demo/project/compare/'*)
@@ -104,7 +97,6 @@ chmod +x "$test_dir/bin/gh"
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 sha=0123456789abcdef0123456789abcdef01234567
 
-# --- 見本。エージェントの名前は <プロジェクトのキー>-<役>-<メンバーのキー> で、スクワッドの名前は DEMO-TEST。
 jq '.[2] + {assignee_type: "squad", assignee_id: "squad-test"}
 	| .metadata += {pr_url: "https://github.com/demo/project/pull/7", repository: "demo/project"}' \
 	"$root/tests/fixtures/cli/issue-get.json" >"$test_dir/issue.base.json"
@@ -125,15 +117,15 @@ fixture label-list | jq '. as $base | [
 	$base + {id: "label-dev", name: "開発", resource_type: "issue"},
 	$base + {id: "label-imp-project", name: "重要", resource_type: "project"}
 ]' >"$test_dir/labels.json"
-set_issue_labels() { # ラベルの ID...
+set_issue_labels() {
 	fixture issue-labels | jq --args '. as $base | [$ARGS.positional[] | $base + {id: .}]' -- "$@" >"$test_dir/issue-labels.json"
 }
-set_files() { # ファイル名[:前の名前]...
+set_files() {
 	fixture gh-pr-files | jq --args '. as $base | [$ARGS.positional[] | split(":") as $p
 		| $base + {filename: $p[0], status: (if $p[1] then "renamed" else "modified" end)}
 		| if $p[1] then del(.patch) + {previous_filename: $p[1]} else . end]' -- "$@" >"$test_dir/files.json"
 }
-set_paths() { # 対応ファイルの内容（標準入力）
+set_paths() {
 	local content
 	content=$(base64 | tr -d '\n')
 	fixture gh-file | jq --arg content "$content" '. + {content: $content, encoding: "base64", type: "file"}' >"$test_dir/paths-file.json"
@@ -170,7 +162,6 @@ expect_status() {
 }
 read_range_rereview=$SQUAD_READ_RANGE_REREVIEW
 read_range_review='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
-# 書いた依頼のコメントを行ごとに確認する。引数は、観点の役、理由、列挙の行、レビューの回、見る範囲の行（なければ置かない）。
 expect_request() {
 	local roles=$1 reason=$2 mentions='' role id
 	for role in ${roles//、/ }; do
@@ -183,15 +174,12 @@ expect_request() {
 	local expected actual
 	expected=$(printf '確認するコミット: %s\n返事を待つ役: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
-	# 再確認の見る範囲の行（第 5 引数）は、列挙の行のあとに置く。
 	[[ -z ${5-} ]] || expected+=$'\n'"$5"
-	# 読む範囲の行は、E2E（qa）を待つ役に含まない依頼だけに、制御行の最後に 1 回置く。見る範囲を置いた依頼は再確認の文にする。
 	if [[ " ${roles//、/ } " != *' qa '* ]]; then
 		if [[ -n ${5-} ]]; then expected+=$'\n'"$read_range_rereview"; else expected+=$'\n'"$read_range_review"; fi
 	fi
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
-	# 見張りは、同じ役の ID を同じ順で、きっかけのコメントとともに 1 回だけ入れる。
 	local watch=${roles//、/ }
 	[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 $watch" ]] || fail "見張りの引数が違う: $(<"$test_dir/watch-calls")"
 	[[ $(<"$test_dir/out") == $'観点: '"${roles}（${reason}）"$'\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"

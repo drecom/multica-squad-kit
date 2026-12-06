@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# autopilot-targets.json の対象の設定で、Webhook の登録と外すタスクの起票、導入の確認を本体で行う。拡張の読み込みと setup.sh の確認は autopilot-targets-test.sh、登録の流し直しは autopilot-targets-registration-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 
-# 3-1 の Webhook と起票、5-4: 対象だけに登録し、外したリポジトリの残りは消さずに起票する。
 (
 phase4_kit=$root
 phase4_package=$test_dir/phase4-package
@@ -68,7 +66,6 @@ phase4_existing_wiki() {
  .github_hooks+=[{id:99,repository:"example/wiki",active:true,events:["pull_request"],content_type:"json",destination:"wiki"}]'
 }
 
-# 登録に失敗した場合の代わりのタスクも、対象の app だけにする。
 phase4_case filtered
 phase4_edit '.webhook_cases["example/app"].admin=false'
 phase4_run
@@ -131,9 +128,19 @@ phase4_run
 jq -e '.leftovers==[]' "$TEST_DB/result.json" >/dev/null
 jq -e 'all(.issues[]; .metadata.squad_kit_task!="dependabot-webhook-removal")' "$TEST_DB/db.json" >/dev/null
 echo 'PASS autopilot-targets: 別の担当の登録は、対象から外しても Webhook を外すタスクの対象にしない'
+
+printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$phase4_package/extension-autopilot-targets.json"
+phase4_case empty
+phase4_existing_wiki
+phase4_run
+[[ ! -s $TEST_DB/gh-calls.jsonl ]]
+jq -e '.github_hooks|length==1 and .[0].repository=="example/wiki"' "$TEST_DB/db.json" >/dev/null
+jq -e '.issues|all(.[]; .metadata.squad_kit_task!="dependabot-webhook" and .metadata.squad_kit_task!="dependabot-filter")' "$TEST_DB/db.json" >/dev/null
+jq -e '[.issues[]|select(.metadata.squad_kit_task=="dependabot-webhook-removal")]|length==1 and .[0].metadata.repository=="example/wiki"' "$TEST_DB/db.json" >/dev/null
+jq -e '.summary=="0" and .rows==[]' "$TEST_DB/result.json" >/dev/null
+echo 'PASS autopilot-targets: Dependabot の対象が {} なら、どこにも Webhook を登録せず、残った登録は外すタスクにする'
 )
 
-# 7-1、7-2: 確認の表示と、対象を絞った一覧での導入の確認を本体で行う。
 (
 phase5_kit=$root
 mkdir -p "$test_dir/phase5-extension" "$test_dir/phase5-bin"
@@ -153,6 +160,7 @@ DEFINITION
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{"example/app":{}},"Dependabot の PR の週次の確認":{"example/app":{}},"App events":{"example/app":{}}}' >"$test_dir/phase5-extension/autopilot-targets.json"
 python3 "$root/lib/extensions.py" "$root" "$test_dir/phase5-extension" "$test_dir/phase5-package"
 phase5_package=$test_dir/phase5-package
+cp "$phase5_package/extension-autopilot-targets.json" "$test_dir/phase5-package-targets"
 cp -R "$root/lib" "$phase5_package/"
 cp "$root/VERSION" "$phase5_package/"
 export TEST_DB=$test_dir/phase5-db TEST_PACKAGE="$phase5_package"
@@ -163,7 +171,6 @@ printf '#!/bin/bash\nexec %q %q "$TEST_DB" "$@"\n' "$(command -v python3)" "$roo
 chmod +x "$test_dir/phase5-bin/multica"
 export PATH="$test_dir/phase5-bin:$PATH"
 
-# 登録する予定は実際の prepare_autopilots で作る。
 (
 root=$phase5_package
 source "$root/lib/render.sh"
@@ -171,11 +178,11 @@ source "$root/lib/autopilots.sh"
 die() { echo "$*" >&2; exit 1; }
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
 selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
 prepare_autopilots
-jq -e 'length==2 and all(.[]; .repository=="example/app")' "$project_work/autopilots.json" >/dev/null
+jq -e 'length==4 and all(.[]; .repository==null or .repository=="example/app")' "$project_work/autopilots.json" >/dev/null
 )
 python3 - "$TEST_DB" <<'STATE'
 import json
@@ -195,7 +202,6 @@ for n, desired in enumerate(definitions):
     if trigger['kind'] == 'schedule':
         trigger.update(cron_expression=desired['cron'], timezone=desired['timezone'])
     db['triggers'][id_] = [trigger]
-# 外した分は、不一致の内容が残っていても導入の確認の対象にしない。
 db['autopilots'].append(dict(id='outside-wiki', title='Dependabot の PR の週次の確認 demo example/wiki',
     description='old', project_id='project-a', status='paused', assignee_type='agent',
     assignee_id='agent-dependabot-merger', execution_mode='run_only'))
@@ -222,7 +228,7 @@ squad_id=squad-a; squad_name=DEMO-OWNER
 member_ids='["actor"]'; runtimes='["codex"]'; codex_runtime_id=runtime-codex
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
 setup_installation_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
 verify_project_installation
 project_installation_completion
@@ -232,7 +238,7 @@ DRIVER
 phase5_run() { /bin/bash "$test_dir/phase5-driver" >"$test_dir/out" 2>"$test_dir/err"; }
 phase5_edit() { jq "$1" "$TEST_DB/db.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/db.json"; }
 phase5_run
-jq -e 'all(.[]; .status=="一致") and ([.[]|select(.name|startswith("オートパイロット "))]|length)==2 and all(.[]; (.name|contains("example/wiki")|not))' "$TEST_DB/installation-rows.json" >/dev/null
+jq -e 'all(.[]; .status=="一致") and ([.[]|select(.name|startswith("オートパイロット "))]|length)==4 and all(.[]; (.name|contains("example/wiki")|not))' "$TEST_DB/installation-rows.json" >/dev/null
 jq -e '.issues==[]' "$TEST_DB/db.json" >/dev/null
 ! jq -es 'any(.[]; .[0:3]==["autopilot","get","outside-wiki"])' "$TEST_DB/calls.jsonl" >/dev/null
 echo 'PASS autopilot-targets: 対象を絞って全 5 群の導入の確認が通り、外した Wiki の登録は確認も起票もしない'
@@ -251,22 +257,25 @@ project_key=demo; member_key=owner; question_actor_id=actor
 question_squads=$(jq '.squads' "$TEST_DB/db.json")
 question_people=$(jq '.members' "$TEST_DB/db.json")
 template_roles='orchestrator security-reviewer dependabot-merger usage-monitor'
-runtimes='["codex"]'; excluded_roles=${TEST_EXCLUDED:-[]}
+runtimes='["codex"]'
 repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 link_repositories='[]'; member_ids='["actor"]'
 confirmation_plan >"$TEST_DB/plan.json"
 confirmation_show "$(cat "$TEST_DB/plan.json")"
-for kind in security-reviewer dependabot-merger; do
- role_choice_text "$(jq -c --arg kind "$kind" '.[]|select(.key==$kind)' <<<"$role_choices")" '  ' ''
-done >"$TEST_DB/role-text"
 PLAN
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
 jq -e '([.[]|select(.group=="オートパイロット")]|length)==3 and all(.[]|select(.group=="オートパイロット"); (.name|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
-! grep -qF 'example/wiki' "$TEST_DB/role-text"
-grep -qF 'example/app' "$TEST_DB/role-text"
-TEST_EXCLUDED='["security-reviewer","dependabot-merger"]' /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
-jq -e 'all(.[]|select(.group=="役" and (.name=="security-reviewer" or .name=="dependabot-merger")); (.value|contains("example/app")) and (.value|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
-echo 'PASS autopilot-targets: 確認の表示と外す役の 2 種の一覧は、原本の定期確認を対象の app だけにする'
+echo 'PASS autopilot-targets: 確認の表示は、原本の定期確認を対象の app だけにする'
+
+printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
+/bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
+jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の見張り "))' "$TEST_DB/plan.json" >/dev/null
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop")]|map({name,value})==[{name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},{name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない。Webhook も登録しない"}]' "$TEST_DB/plan.json" >/dev/null
+cat "$test_dir/out" "$test_dir/err" >"$test_dir/plan-display"
+grep -qF '週 1 回の依存ライブラリの脆弱性チェック  対象が空なので作らない' "$test_dir/plan-display"
+grep -qF 'Dependabot の PR の週次の確認  対象が空なので作らない。Webhook も登録しない' "$test_dir/plan-display"
+cp "$test_dir/phase5-package-targets" "$phase5_package/extension-autopilot-targets.json"
+echo 'PASS autopilot-targets: 対象が {} の定義は、確認の表示に作らないものとして出し、Webhook も登録しないと添える'
 
 for id in phase5-0 phase5-1; do
  cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# root で実行: bash provision.sh lima|wsl USER
-# テストでは SQUAD_VM_ROOT で /etc・/usr・/run の根を差し替える。
 set -euo pipefail
 die() { printf 'provision: %s\n' "$*" >&2; exit 1; }
 [[ $# == 2 ]] || die 'lima または wsl と、使う人の名前を渡してください。'
@@ -16,8 +14,6 @@ source_dir=$(cd "$(dirname "$0")" && pwd)
 . "$guest_root/etc/os-release"
 [[ ${ID:-} == ubuntu && ${VERSION_ID:-} == 24.04 ]] || die 'Ubuntu 24.04 で実行してください。'
 
-# Lima では、公開 DNS を名前解決に足す。Lima の DNS は eth0 の DNS として残る。
-# 道具を入れる apt-get と curl も名前を引くので、先に置く。
 if [[ $platform == lima ]]; then
 	install -d -m 0755 "$guest_root/etc/systemd/resolved.conf.d"
 	printf '[Resolve]\nDNS=1.1.1.1 8.8.8.8\n' >"$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf"
@@ -28,7 +24,6 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y bash zsh git jq zip unzip python3 tzdata libdigest-sha-perl coreutils findutils procps ca-certificates curl uidmap dbus-user-session slirp4netns iptables apparmor
-# Ubuntu 24.04 の標準の gh は 2.45.0 で gh attestation を持たない。GitHub の公式の apt のリポジトリの鍵と sources を置き、そこから入れる。
 install -d -m 0755 "$guest_root/etc/apt/keyrings" "$guest_root/etc/apt/sources.list.d"
 architecture=$(dpkg --print-architecture)
 curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$guest_root/etc/apt/keyrings/githubcli-archive-keyring.gpg"
@@ -56,7 +51,6 @@ if [[ $platform == wsl && ( " $groups " == *' sudo '* || " $groups " == *' admin
 	die 'WSL の使う人に root の権限を持たせないでください。'
 fi
 
-# useradd より前に作られた Lima の利用者にも、重ならない従属 ID を用意する。
 for kind in subuid subgid; do
 	file=$guest_root/etc/$kind
 	touch "$file"
@@ -82,7 +76,6 @@ apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-ce-rootless-extras docker-buildx-plugin docker-compose-plugin
 systemctl disable --now docker.service docker.socket
 
-# ログイン前でも、Docker の installer がユーザーの systemd を見付けられるようにする。
 loginctl enable-linger "$guest_user"
 systemctl start "user@$guest_uid.service"
 as_user() {
@@ -154,7 +147,6 @@ default=$guest_user
 EOF
 fi
 systemctl daemon-reload
-# timer はすぐに開始する。セットアップの前の実行は何もせず、セットアップの終わりから 1 分以内に最初の記録を取るため。
 systemctl enable multica-squad-daemon.service
 systemctl enable --now multica-squad-record-server.timer
 printf 'PASS provision: %s のゲストを準備しました（%s）。\n' "$platform" "$guest_user"

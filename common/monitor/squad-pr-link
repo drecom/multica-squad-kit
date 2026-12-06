@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# PR を作った直後に呼ぶ。紐付けに失敗しても、役は止まらずに引き継ぐ。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/squad-pr-link-lib"
 source "$(dirname "${BASH_SOURCE[0]}")/squad-cli-lib"
@@ -15,7 +14,6 @@ task=$1 url=$2 identifier=$1 trigger=${3-}
 warn() {
 	printf 'タスク %s に PR %s を紐付けられませんでした（%s）。タスクの画面の PR の欄で、この URL を指定して紐付けてください。\n' "$identifier" "$url" "$1" >&2
 }
-# 404 で待ち切れたときだけ、連携と同期の確認を案内する。
 warn_not_found() {
 	local repository=${url#https://github.com/}
 	repository=${repository%/pull/*}
@@ -26,7 +24,6 @@ mkdir -p tmp
 diagnostic=$(mktemp tmp/pr-link-read.XXXXXX)
 trap "$(printf 'rm -f -- %q' "$diagnostic")" EXIT
 if ! issue=$(squad_cli_read issue-get "$task" 2>"$diagnostic"); then
-	# CLI 自体の診断には認証情報が含まれ得る。約束の欄の診断だけを返す。
 	sed -n '/^CLI の出力/p' "$diagnostic" >&2
 	warn 'タスクを読めない'
 	exit 1
@@ -55,8 +52,6 @@ fail_link() {
 	exit 1
 }
 
-# 連携なしの知らせを 1 回だけ投稿する。失敗しても、戻り値も出力も変えず、試み直さない。
-# きっかけのコメントの ID があれば返信に、なければ根のコメントにする（コメントがきっかけの実行では、サーバーが根を断る）。
 post_no_integration_notice() {
 	local repo=${url#https://github.com/} body
 	repo=${repo%/pull/*}
@@ -129,7 +124,6 @@ if ((listed == 1)) && { ((record == 0)) || ((record == 1 && PR_LINK_ALL_404)); }
 		*) fail_link "$failure" ;;
 		esac
 	fi
-	# 印を書けないまま 0 で終わらない。結んだ記録は残し、link-check が印を戻せるときに戻す。
 	multica issue metadata set "$id" --key pr_link_no_integration --value "$kind $url" --type string >/dev/null 2>&1 || fail_link "$failure"
 	if [[ $kind == '記録した' ]]; then
 		post_no_integration_notice
@@ -140,7 +134,6 @@ if ((listed == 1)) && { ((record == 0)) || ((record == 1 && PR_LINK_ALL_404)); }
 	exit 0
 fi
 
-# あとの区切りで試み直せるよう、作業先が PR のリポジトリと同じと分かるときだけマークを残す。
 if ((same_repository)); then
 	multica issue metadata set "$id" --key pr_link_pending --value "$url" --type string >/dev/null 2>&1 || :
 fi

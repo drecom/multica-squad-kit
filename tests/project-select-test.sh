@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/project-select-test.sh で実行する。
-# リポジトリの紐付けの失敗と、質問後の選択の読み直し
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -35,12 +33,10 @@ for selection in '[]' '[{"url":"https://github.com/example/project","repository"
 done
 echo 'PASS project: 空または URL と名前が違う選択はホストとプロジェクトを書き込む前に拒否する'
 
-# 質問時には候補でも、許可の書き換え前に全選択の最新の紐付けを読み直す。
 for kind in new existing new-neighbor list-failure list-invalid project-missing project-replaced resources-failure resources-invalid resources-url-invalid; do
  reset_db
  mkdir -p "$TEMPLATE_AGENT_HOME/allowed-repos.d" "$TEMPLATE_AGENT_HOME/template/shell/project-a"
  printf 'example/previous\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
- # 起動ファイルは管理マーク付きの古い形。質問後に止まるときは書き換えない。
  { printf '# 古い形\n'; python3 -c 'import sys; print(sys.stdin.read().replace("{{AGENT_BIN_DIR}}", sys.argv[1].replace("\x27", "\x27\\\x27\x27") + "/bin").replace("{{ALLOWED_REPOS_FILE}}", sys.argv[2]), end="")' "$TEMPLATE_AGENT_HOME" "$test_dir/old-allowed" <"$root/common/shell/.zshenv"; } >"$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv"
  cp "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a" "$test_dir/allowed-before"
  cp "$TEMPLATE_AGENT_HOME/template/shell/project-a/.zshenv" "$test_dir/shell-before"
@@ -52,7 +48,6 @@ for kind in new existing new-neighbor list-failure list-invalid project-missing 
  export TEST_RECHECK_LIST='' TEST_RECHECK_RESOURCES='[]'
  case $kind in
  new|existing|new-neighbor)
-  # 最後の選択だけが競合する場合も、先頭の許可だけ先に書いてはならない。
   export TEST_RECHECK_RESOURCES='[{"resource_type":"github_repo","resource_ref":{"url":"git@github.com:EXAMPLE/THIRD.git/"}}]'
   if [[ $kind == new-neighbor ]]; then export TEST_RECHECK_NEW_NEIGHBOR=yes; fi ;;
  list-failure) export TEST_RECHECK_FAIL_LIST=yes ;;

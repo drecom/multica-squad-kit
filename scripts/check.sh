@@ -20,3 +20,4 @@ if [[ -d docs ]] && [[ -n $(find docs -type f -print -quit) ]]; then
 	exit 1
 fi
 echo 'PASS docs'
+python3 scripts/check-comments.py

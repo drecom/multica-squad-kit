@@ -1,4 +1,3 @@
-"""Check that declared dependencies match the targets table in tests/audit-targets.tsv."""
 import os
 from pathlib import Path
 import re

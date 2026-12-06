@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# macOS で、時機に依るテストと見張りの bash 3.2 の確認を流す。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -12,7 +11,6 @@ fi
 source tests/pre-release-list.sh
 load_pre_release_tests
 
-# 両方に当たるファイルは、bash 3.2 での直列実行にまとめる。
 all_only=() both=() macos_only=()
 for file in ${pre_release_all[@]+"${pre_release_all[@]}"}; do
 	if has_pre_release_file "$file" ${pre_release_macos[@]+"${pre_release_macos[@]}"}; then

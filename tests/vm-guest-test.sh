@@ -3,12 +3,10 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/vm-guest.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin" "$test_dir/home's space/.local/bin"
 
-# 起動時の PATH には multica を置かず、ログインの PATH にだけ置く。
 cat >"$test_dir/bin/bash" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -107,7 +105,6 @@ deny
 rm "$test_dir/config-fail"
 echo 'PASS vm guest: URL の未設定・不正と設定の取得失敗は理由を出して失敗する'
 
-# 記録した接続先は、環境変数より後、CLI の設定より先に読む。
 record_file="$test_dir/home's space/.config/multica-squad-vm/server-url"
 mkdir -p "$(dirname "$record_file")"
 printf 'https://recorded.test:8443/base\n' >"$record_file"
@@ -132,7 +129,6 @@ check_started https://configured.test
 grep -qx 'config show' "$test_dir/calls"
 echo 'PASS vm guest: 接続先を環境変数、記録、CLI の設定の順に読み、記録は CLI の設定がなくても使う'
 
-# 最初にある値が正しくなければ、次の読み先へ進まず、別のサーバーへつながない。
 for recorded in 'http://recorded.test' 'https://user@recorded.test' '' $'https://recorded.test\nhttps://other.test'; do
  printf '%s\n' "$recorded" >"$record_file"
  deny
@@ -190,8 +186,6 @@ for file in vm/lima.sh vm/guest/start-daemon vm/guest/record-server vm/guest/pro
 done
 echo 'PASS vm guest: ホストとゲストのシェルスクリプトを LF に固定する'
 
-# Mac 標準の bash 3.2 は、UTF-8 では、変数名の直後の日本語を名前の一部として読み、unbound variable で止まる。
-# CI の bash では起きないので、書き方を見て止める。
 python3 - "$root" <<'PY'
 import re, sys
 from pathlib import Path
@@ -202,7 +196,6 @@ for name in ('vm/lima.sh', 'vm/guest/start-daemon', 'vm/guest/record-server', 'v
 PY
 echo 'PASS vm guest: 変数名の直後に日本語を置かない（bash 3.2 の UTF-8 対策）'
 
-# 以降の特権コマンドと VM の状態は、専用の根とスタブだけで扱う。
 mkdir -p "$test_dir/guest-bin" "$test_dir/guest-root"
 printf '#!%s\n' "$(command -v python3)" >"$test_dir/guest-stub"
 cat >>"$test_dir/guest-stub" <<'PY'
@@ -344,7 +337,6 @@ path.write_text(json.dumps(state))
 PY
 }
 guest_state_replace() { printf '%s\n' "$1" >"$test_dir/guest-state.json"; }
-# セットアップ後の状態: gh と、provision.sh が置く record-server。
 finish_setup() {
  mkdir -p "$guest_home/.multica-agent/bin" "$guest_root/usr/local/lib/multica-squad-vm"
  touch "$guest_home/.multica-agent/bin/gh"
@@ -394,7 +386,6 @@ calls = [json.loads(line) for line in (base / 'guest-calls.jsonl').read_text().s
 commands = [' '.join([item['command']] + item['args']) for item in calls]
 packages = [item['args'][2:] for item in calls if item['command'] == 'apt-get' and item['args'][0] == 'install']
 assert {'bash', 'zsh', 'git', 'jq', 'zip', 'unzip', 'python3', 'tzdata', 'libdigest-sha-perl', 'coreutils', 'findutils', 'procps', 'ca-certificates', 'curl', 'uidmap', 'dbus-user-session', 'apparmor'} <= set(packages[0])
-# gh は Ubuntu の標準の apt からは入れず、公式のリポジトリの鍵と sources を置いたあとの 2 回目の導入で入れる。
 assert 'gh' not in packages[0] and packages[1] == ['gh'], packages
 assert {'docker-ce', 'docker-ce-rootless-extras', 'docker-buildx-plugin', 'docker-compose-plugin'} <= set(packages[2])
 gh_key = 'curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o ' + str(root) + '/etc/apt/keyrings/githubcli-archive-keyring.gpg'
@@ -485,7 +476,6 @@ for failure in 'apt-get update' 'curl -fsSL https://cli.github.com/packages/gith
 done
 echo 'PASS vm guest: 権限の誤りと導入コマンドの失敗を成功扱いせず、デーモンの unit を有効にしない'
 
-# 名前解決: Lima だけが、公開 DNS を足す設定を置いて systemd-resolved を起動し直す。
 dns_conf=$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf
 calls_of() {
  python3 - "$test_dir/guest-calls.jsonl" <<'PY'
@@ -558,7 +548,6 @@ for path in mnt/c/Users mnt/wsl/docker-desktop mnt/wsl/docker-desktop-bind-mount
  mkdir -p "$guest_root/$path"
  verify_denied wsl
 done
-# 初回起動が作った空のマウント先は、共有ではない。Docker の使用後にも残る。
 reset_guest
 guest_state '{"uid":1000}'
 mkdir -p "$guest_root/mnt/c"
@@ -599,7 +588,6 @@ for state in '{"daemon":{"status":"stopped","pid":null}}' '{"daemon_env":"multic
 done
 echo 'PASS vm guest: セットアップ後の停止・違うデーモン環境・状態や環境の読み取り失敗を検出する'
 
-# 起動直後で記録がまだなくても、古い記録があっても、verify が今のデーモンの接続先にそろえる。
 reset_guest
 guest_state '{"uid":1000,"server_url":"https://after.test/base/"}'
 finish_setup
@@ -607,7 +595,6 @@ mkdir -p "$guest_home/.config/multica-squad-vm"
 printf 'https://stale.test\n' >"$guest_home/.config/multica-squad-vm/server-url"
 verify wsl
 [[ $(cat "$guest_home/.config/multica-squad-vm/server-url") == https://after.test/base ]]
-# 記録を作れない、または記録が違うときは通さない。
 for state in '{"server_url":"http://bad.test"}' '{"server_url":5}' '{"daemon":{"status":"running","pid":4242}}'; do
  reset_guest
  guest_state '{"uid":1000}'
@@ -631,7 +618,6 @@ record() {
 }
 record_dir=$guest_home/.config/multica-squad-vm
 record_calls() { grep -c '"command": "multica"' "$test_dir/guest-calls.jsonl" || true; }
-# 何もしないケース: セットアップ前、デーモンが止まっている、手で起動した別の環境のデーモン。
 reset_guest
 guest_state '{"uid":1000}'
 record
@@ -646,7 +632,6 @@ for state in '{"daemon":{"status":"stopped","pid":null}}' '{"daemon":{"status":"
 done
 echo 'PASS vm guest: record-server はセットアップ前・停止中・環境の違うデーモンのときに記録を作らない'
 
-# 記録する・変わらなければ書き直さない・変わったら置き換える。
 reset_guest
 guest_state '{"uid":1000}'
 finish_setup
@@ -669,7 +654,6 @@ record
 [[ $(ls -A "$record_dir") == server-url ]]
 echo 'PASS vm guest: record-server は動いているデーモンの接続先を末尾のスラッシュなしで記録し、同じ間は書き直さない'
 
-# 正しくない接続先と取得の失敗は、理由を出して失敗し、今の記録を残す。
 for state in '{"server_url":"http://bad.test"}' '{"server_url":"https://user@bad.test"}' '{"server_url":"https://bad.test/?q"}' '{"server_url":""}' '{"server_url":5}' '{"daemon":{"status":"running","pid":4242}}' '{"daemon":{"status":"unknown"}}' '{"daemon":{"status":"running","pid":0,"server_url":"https://example.test"}}' '{"fail":"multica daemon status --output json"}'; do
  guest_state_replace '{"uid":1000}'
  guest_state "$state"
@@ -679,7 +663,6 @@ for state in '{"server_url":"http://bad.test"}' '{"server_url":"https://user@bad
 done
 echo 'PASS vm guest: record-server は不正な接続先と状態の取得失敗で失敗し、今の記録を残す'
 
-# 置き換えに失敗しても、今の記録を壊さず、一時のファイルを残さない。
 guest_state_replace '{"uid":1000,"server_url":"https://changed.test"}'
 mkdir -p "$test_dir/failing-mv"
 printf '#!/bin/sh\nexit 1\n' >"$test_dir/failing-mv/mv"

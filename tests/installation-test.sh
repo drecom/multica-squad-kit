@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/installation-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin" "$test_dir/package"
@@ -32,7 +31,6 @@ enabled='orchestrator codex-implementer ci-monitor dependabot-merger'
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
 setup_installation_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
-# TEST_EXPAND があるときは、固定の定義の代わりに、その見出しの定義を prepare_autopilots で展開して導入の確認に渡す。
 if [[ -n ${TEST_EXPAND:-} ]]; then
 	template_roles='dependabot-merger'
 	mkdir -p "$TEST_DB/kit/common"
@@ -60,14 +58,11 @@ new_case() {
 edit() { jq "$1" "$TEST_DB/db.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/db.json"; }
 edit_definitions() { jq "$1" "$TEST_DB/work/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/work/autopilots.json"; }
 run() { /bin/bash "$test_dir/driver" >"$test_dir/out" 2>"$test_dir/err"; }
-# `set -e` の下の `! grep` は、見つけても終了しない。見つけたら明示的に失敗させる。
 absent() {
  if grep -q "$@" "$test_dir/out"; then printf '出てはならない行がある: %s\n' "$*" >&2; grep "$@" "$test_dir/out" >&2 || true; exit 1; fi
 }
-# CLI の呼び出しの記録から、指定した先頭の引数で始まる呼び出しの数を数える。
 calls_of() { jq -s --argjson prefix "$1" '[.[]|select(.[0:($prefix|length)]==$prefix)]|length' "$TEST_DB/calls.jsonl"; }
 HELD_ROW="  · オートパイロット 検証用 scheduled  保持（別の担当: demo-dependabot-merger-member2）"
-# 定義と同じ題のオートパイロットが、今のとおり比べられて要確認になり、保持の行が出ないこと。
 expect_compared() {
  grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
  absent '^  · オートパイロット'
@@ -151,7 +146,6 @@ for change in '.triggers.scheduled[0].cron_expression="0 0 * * *"' '.triggers.sc
 done
 echo 'PASS installation: オートパイロットの指示・有効・スケジュール・時間帯と Webhook だけの拡張を確認する'
 
-# 別のメンバーの役が担当するオートパイロットは、比べずに保持の行にし、起票しない。
 new_case held
 edit '.autopilots[0].assignee_id="agent-other-member"'
 run
@@ -159,7 +153,6 @@ grep -qxF "$HELD_ROW" "$test_dir/out"
 absent '^  ! '
 [[ $(grep -c '^  ✔ ' "$test_dir/out") == 13 ]]
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
-# 保持のときは、定義と違う状態・指示・スケジュールも比べない。
 new_case held-differs
 edit '.autopilots[0] += {assignee_id:"agent-other-member",status:"paused",description:"別のメンバーの指示"} | .triggers.scheduled[0].cron_expression="0 0 * * *"'
 run
@@ -168,7 +161,6 @@ absent '^  ! '
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 別のメンバーの役が担当するオートパイロットを保持の行にし、定義と比べず、起票しない'
 
-# スクワッドの名簿は読まない。名簿を読めなくても、名簿にない役の担当は保持になる。読み取りは一覧 1 回と、候補のスクワッドごとの詳細 1 回。
 new_case held-roster-unread
 edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].assignee_id="agent-other-member"'
 run
@@ -185,7 +177,6 @@ run
 grep -qxF "$HELD_ROW" "$test_dir/out"
 echo 'PASS installation: 名簿にない役の担当も保持にする。名簿は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
 
-# 同じ人が 2 つのメンバーのキーで導入したとき、そのキーのスクワッドも自分が作っていれば保持にする。
 new_case held-self-other-key
 edit '.autopilots[0].assignee_id="agent-self-other-key"'
 run
@@ -195,14 +186,12 @@ new_case held-self-other-key-creator
 edit '.autopilots[0].assignee_id="agent-self-other-key" | .squads |= map(if .id=="squad-c" then .creator_id="member-b" else . end)'
 run
 expect_compared
-# スクワッドの名前は、大文字小文字を除いて同じなら当たる。
 new_case held-squad-case
 edit '.autopilots[0].assignee_id="agent-other-member" | .squads |= map(if .id=="squad-b" then .name="Demo-Member2" else . end)'
 run
 grep -qxF "$HELD_ROW" "$test_dir/out"
 echo 'PASS installation: 持ち主が自分のときも、そのキーのスクワッドを自分が作っていれば保持にする'
 
-# 保持のほかが一致だけのとき、前に起票した開いたタスクは、完了の表示に並ばない。
 new_case held-after-issue
 edit '.autopilots[1].description="old"'
 run
@@ -215,7 +204,6 @@ absent '^  [·+] TEST-'
 jq -e '.issues|length==1 and .[0].status=="todo"' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 保持だけがあり要確認がないとき、前に起票した開いたタスクを完了の表示に並べない'
 
-# 自分の役が担当するオートパイロットは、今のとおり比べる。
 new_case own-drift
 edit '.autopilots[0].description="old"'
 run
@@ -224,7 +212,6 @@ absent '保持'
 jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson)==["オートパイロット 検証用 scheduled"]' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 自分の役が担当するオートパイロットの差は、今のとおり要確認にして起票する'
 
-# 範囲が member の定義は、担当が別のメンバーの役でも比べる。
 new_case held-member-scope
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"member",shared_title:false}'
@@ -232,7 +219,6 @@ run
 expect_compared
 echo 'PASS installation: 範囲が member の定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
 
-# 範囲が repository でも、題にメンバーの値を入れた拡張の定義は、題が共通でないので比べる。題が共通なら保持する。
 new_case held-member-title
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"repository",shared_title:false}'
@@ -254,7 +240,6 @@ run
 expect_compared
 echo 'PASS installation: 題の共通が決まっていない定義は、保持にせず比べる'
 
-# 拡張の定義を prepare_autopilots で展開し、生成した定義をそのまま導入の確認に渡す。波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る。
 cat >"$test_dir/expand-autopilots.md" <<'EXPAND'
 # オートパイロット
 
@@ -289,7 +274,6 @@ absent '^  ! オートパイロット Braced'
 jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ($t|index("オートパイロット Per member owner example/one"))!=null and ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per member owner example/one"]))' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 拡張を展開した定義を導入の確認に渡すと、波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る'
 
-# 題にプロジェクトの ID だけを使う拡張の定義は、同じプロジェクトの全員に同じ題で渡るので保持になる。同じ見出しにメンバーのキーも入れると、メンバーごとの題なので要確認になる。
 cat >"$test_dir/expand-project-id.md" <<'EXPAND'
 # オートパイロット
 
@@ -324,7 +308,6 @@ absent '^  ! オートパイロット Per project project-a'
 jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per project member project-a owner example/one"]))' "$TEST_DB/db.json" >/dev/null
 echo 'PASS installation: 題にプロジェクトの ID だけを使う拡張の定義は保持になり、メンバーのキーも入れると要確認になって起票に入る'
 
-# 保持の条件に合わないものは、保持にならず、今の理由の文のまま要確認になる。
 new_case held-other-project
 edit '.autopilots[0] += {assignee_id:"agent-other-member",project_id:"project-b"}'
 run
@@ -372,7 +355,6 @@ run
 expect_compared
 echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・空白を含む役・一覧や詳細を読めないときは、保持にせず要確認にする'
 
-# 持ち主とスクワッドを作った人の確認に合わないものは、保持にならない。
 new_case held-owner-outside
 edit '.autopilots[0].assignee_id="agent-other-member" | .agents |= map(if .id=="agent-other-member" then .owner_id="stranger" else . end) | .squads |= map(if .id=="squad-b" then .creator_id="stranger" else . end)'
 run
@@ -398,7 +380,6 @@ for patch in '{"id":"squad-other"}' '{"name":"DEMO-RENAMED"}' '{"creator_id":"ac
 done
 echo 'PASS installation: 持ち主が入れていない人・スクワッドがない・作った人が違う・読み直したスクワッドが違うときは、保持にせず要確認にする'
 
-# 一覧の題は定義と同じで、読み直した題だけが違うときは、保持にせず比べて起票する。
 new_case held-title-reread
 edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s' '{"autopilot get scheduled":{"title":"改名された題"}}' >"$TEST_DB/get-override.json"
@@ -406,7 +387,6 @@ run
 expect_compared
 echo 'PASS installation: 読み直した題だけが違うオートパイロットは、保持にせず要確認にして起票する'
 
-# 保持と要確認が同じ回にあるとき、起票の対象は要確認の名前だけになる。
 new_case held-and-drift
 edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].description="old"'
 run
@@ -454,7 +434,6 @@ assert all(canary not in p.read_bytes() for p in Path(sys.argv[1]).rglob('*') if
 PY
 echo 'PASS installation: 通常の取得結果に URL があっても表示・一時ファイル・xtrace へ出さない'
 
-# 完了の表示のバージョンの食い違いの結果。結果ごとの ! の行と、「次にすること」の先頭の › の行を出す。
 cat >"$test_dir/driver-version" <<'DRIVER'
 set -euo pipefail
 root=$1
@@ -474,13 +453,11 @@ host_kept_watchers=${4:-}
 project_completion
 DRIVER
 version_screen() {
- # 引数: 結果の行（区切りはタブ）、記録を残したか、置き換えなかった見張り
  printf '%b' "$1" >"$test_dir/results"
  env -i PATH="$PATH" HOME="$test_dir" TERM=dumb /bin/bash "$test_dir/driver-version" "$root" "$test_dir/results" "${2:-no}" "${3:-}" >"$test_dir/out" 2>"$test_dir/err"
 }
 next_steps_head='  › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
 
-# 更新した・飛ばした・キットより新しい: 塊の ! の行と、次にすることの先頭の › の行が出る。
 version_screen 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\nskipped\tsquad-other\tv1.4.0\tv1.5.0\tCreator\nnewer\tsquad-third\tv1.6.0\tv1.5.0\t\nupdated\tsquad-fourth\t\tv1.5.0\t\nskipped\tsquad-fifth\t\tv1.5.0\t\n'
 cat >"$test_dir/expected" <<'EXPECTED'
 
@@ -505,7 +482,6 @@ cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$te
 [[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
 echo 'PASS installation: 共通スキルの更新・飛ばし・戻さなかった結果を ! の行で出し、人がすることを次にすることの先頭に › の行で出す'
 
-# 説明欄だけが違って更新しなかったときは、役が止まらず、待たなくてよい文にする。
 version_screen 'described\tsquad-handoff\tv1.5.0\tv1.5.0\tCreator\n'
 grep -qF '! 共通スキル squad-handoff  説明欄だけが違うので更新していません（v1.5.0、中身は同じです）' "$test_dir/out"
 grep -qF '› 役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）が v1.5.0 でセットアップを流します。待たずに進めて構いません。' "$test_dir/out"
@@ -513,7 +489,6 @@ refute_out() { ! grep -qF "$1" "$test_dir/out"; }
 refute_out '実行の始めで止まります'
 echo 'PASS installation: 説明欄だけの違いは待たせない文で出す'
 
-# ホストの記録と見張りを置き換えなかったときも出す。同じ行は 1 回だけ出す。
 version_screen 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' yes 'squad-b squad-a'
 cat >"$test_dir/expected" <<'EXPECTED'
 
@@ -535,13 +510,11 @@ cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$te
 [[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
 echo 'PASS installation: 置き換えなかったホストの記録と見張りも ! の行と › の行で出す'
 
-# 同じ結果が続くときは、› の行を 1 回だけ出す。
 version_screen 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\nupdated\tsquad-other\tv1.4.0\tv1.5.0\t\n'
 [[ $(grep -c '^  ! 共通スキル ' "$test_dir/out") == 2 ]]
 [[ $(grep -c '^  › ほかのホストの担当に' "$test_dir/out") == 1 ]]
 echo 'PASS installation: 同じ › の行は重ねず 1 回だけ出す'
 
-# 新しく取り込んだ・変えなかったときと、結果がないときは、塊も › の行も出さない。
 for results in 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' '' ; do
  version_screen "$results"
  ! grep -q '^  ! ' "$test_dir/out"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# squad-dependabot-merge-*-test.sh が読み込む共通の準備。単独では実行しない。
-# 呼び出し元が root を定めてから読み込む。
 script="$root/common/monitor/squad-dependabot-merge"
 mkdir -p tmp
 test_dir=$(mktemp -d "$PWD/tmp/dependabot-merge-test.XXXXXX")
@@ -13,7 +11,6 @@ squad_cli_contracts >"$test_dir/contracts.json"
 cli_fixture() { python3 "$root/tests/multica-fixture.py" "$test_dir" base "$@"; }
 gh_fixture() { python3 "$root/tests/gh-fixture.py" "$test_dir" base "$@"; }
 mkdir -p "$test_dir/bin"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 cat >"$test_dir/bin/gh" <<'EOF'
@@ -21,7 +18,6 @@ cat >"$test_dir/bin/gh" <<'EOF'
 set -euo pipefail
 dir=$DEPENDABOT_MERGE_TEST_DIR
 stub_args=("$@")
-# 記録と見本の返却は、補助の 1 回の呼び出しで済ませる。見本を返さずに終わる呼び出しは、終了時に記録だけする。
 stub() { recorded=1; python3 "$DEPENDABOT_MERGE_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 if [[ ${1-} == --version ]]; then
 	python3 "$DEPENDABOT_MERGE_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh - record -- "$@"

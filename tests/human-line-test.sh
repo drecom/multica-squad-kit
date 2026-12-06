@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# 変えない手順（セットアップの質問・回答ファイルの項目・導入先のひな形・短い道・マージ）が、今の main のままであることと、その検査が働くことを確認する。設計は docs/severity-autonomy.md の「変えない手順を確認する」。
-# 配る ZIP の中でも流れるので、git を使わない。固定する値は tests/fixtures/human-line/ にある。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -9,8 +7,6 @@ trap 'rm -rf -- "$test_dir"' EXIT
 fixture="$root/tests/fixtures/human-line"
 refs=common/skills/squad-handoff/references
 
-# 検査の本体。第 1 引数は検査する木の根、第 2 引数は固定する値の置き場。
-# 節は、見出しから、次の同じ深さか浅い見出しの前まで。コードの囲みの中の行は見出しにしない。許した置き換えを戻した文の sha256 を、main の文の値と照らす。
 cat >"$test_dir/check.py" <<'PY'
 import hashlib
 import os
@@ -64,14 +60,12 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-# セットアップの質問: question_order の 9 つの名前と順。
 questions = read(root, "lib/questions.sh")
 m = re.search(r"^question_order='([^']*)'", questions, re.M)
 want = read(fixture, "question-order.txt").splitlines()
 if m is None or m.group(1).split("\n") != want:
     errors.append("セットアップの質問の名前か順が違う: lib/questions.sh の question_order")
 
-# 回答ファイルの項目: schema が 1 で、キーが 13 個のまま。
 m = re.search(r"\{schema:(\d+),((?:[a-z_]+:\$[a-z_]+,?)+)\}", questions)
 want = read(fixture, "answer-keys.txt").splitlines()
 if m is None:
@@ -83,16 +77,14 @@ else:
     if keys != want:
         errors.append("回答の JSON のキーが違う: %s" % ",".join(keys))
 
-# 導入先のひな形: skeleton/project.md の見出しの並び。
 lines = read(root, "skeleton/project.md").splitlines()
 now = [lines[i] for i, _ in headings(lines)]
 if now != read(fixture, "skeleton-headings.txt").splitlines():
     errors.append("ひな形の見出しの並びが違う: skeleton/project.md")
 
-# 短い道とマージ: 許した置き換えを戻した文の sha256。
 replacements = {}
 for rid, count, new, old in table("replacements.tsv"):
-    replacements.setdefault(rid, []).append((int(count), new, old))
+    replacements.setdefault(rid, []).append((int(count), new.replace("\\n", "\n"), old.replace("\\n", "\n")))
 for rid, rel, heading, want in table("sections.tsv"):
     lines = read(root, rel).splitlines()
     if heading.startswith("項目:"):
@@ -119,16 +111,14 @@ check() { python3 -I "$test_dir/check.py" "$1" "$fixture"; }
 check "$root"
 echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短い道とマージの節が、許した置き換えのほかは main のままである'
 
-# 検査の入力の写しを作る。
 copy_root() {
 	local dst=$1
 	mkdir -p "$dst/lib" "$dst/skeleton" "$dst/$refs" "$dst/common/agents"
 	cp "$root/lib/questions.sh" "$dst/lib/"
 	cp "$root/skeleton/project.md" "$dst/skeleton/"
 	cp "$root/$refs/leader-request.md" "$root/$refs/leader-pr-merge.md" "$dst/$refs/"
-	cp "$root/common/agents/planner.md" "$dst/common/agents/"
+	cp "$root/$refs/role-planner.md" "$dst/$refs/"
 }
-# 写しの文字列を置き換える。置き換え前の文字列が 1 件だけあることも確認する。
 swap() {
 	python3 -I - "$@" <<'PY'
 import sys
@@ -161,8 +151,8 @@ run() {
 q_swap() { swap "$1/lib/questions.sh" 'リポジトリ
 メンバーの区別' 'メンバーの区別
 リポジトリ'; }
-q_drop() { swap "$1/lib/questions.sh" '外す役
-Dependabot' 'Dependabot'; }
+q_drop() { swap "$1/lib/questions.sh" 'スクワッドに入れる人間
+使うランタイム' '使うランタイム'; }
 k_add() { swap "$1/lib/questions.sh" 'dependabot_webhook:$dependabot_webhook}' 'dependabot_webhook:$dependabot_webhook,extra:$extra}'; }
 k_schema() { swap "$1/lib/questions.sh" '{schema:1,' '{schema:2,'; }
 k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }
@@ -172,7 +162,7 @@ sw_word() { swap "$1/$refs/leader-request.md" '設計の役に設計を頼む。
 mb_other() { swap "$1/$refs/leader-pr-merge.md" '致命的な問題（進められない）で止まる（' '致命的な問題で 2 回待つ（'; }
 mb_sub() { swap "$1/$refs/leader-pr-merge.md" '### 手で書くマージの依頼の行' '### 手で書くマージの依頼の行を変える'; }
 mr_other() { swap "$1/$refs/leader-pr-merge.md" '判定表に従う。' '判定表を使わずにマージを頼む。'; }
-pl_other() { python3 -I - "$1/common/agents/planner.md" <<'PY'
+pl_other() { python3 -I - "$1/$refs/role-planner.md" <<'PY'
 import sys
 
 p = sys.argv[1]

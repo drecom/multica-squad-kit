@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# scripts/improve.py の類のキー、判断の記録の読み書き、ハーネスの量、基準値の seed、写しを集める logs、類の選び方 select、分類の検証 classify、検証の手順のずれ drift、類の正誤と手当ての効果 results と hits、見張りの拾う側 watch、判定と起票 create、前の試みの候補 recall を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -628,7 +627,6 @@ def twice(label, first="2026-11-20T00:00:00Z", second="2026-11-25T00:00:00Z", pr
     return [read(a, first), read(b, second), event(label, a, "2026-11-01T00:00:00Z"), event(label, b, "2026-11-01T00:00:00Z")]
 
 
-# 回数 1 は作らない。窓の外の出来事は数えない。基準時刻が出来事の時刻になる。
 rows = twice("甲") + [read("S-1", "2026-11-10T00:00:00Z"), event("乙", "S-1", "2026-12-04T00:00:00Z"),
                       read("S-0", "2026-10-01T00:00:00Z"), event("甲", "S-0", "2026-11-30T00:00:00Z")]
 result = run(rows)
@@ -636,27 +634,22 @@ assert verdicts(result) == {name("甲"): "作る", name("乙"): "作らない:1�
 assert result["classes"][0]["count"] == 2 and result["classes"][0]["tried"] == "なし"
 assert result["window"] == {"from": "2026-11-07T00:00:00Z", "to": AT}
 
-# 実行の停止は、読んだ基準時刻でなく、行の時刻で数える。
 rows = [read("S-2", "2026-10-01T00:00:00Z"), event("丙", "S-2", "2026-11-30T00:00:00Z", kind="実行の停止"),
         event("丙", "S-2", "2026-12-01T00:00:00Z", kind="実行の停止"),
         event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し"), event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し", origin="other")]
 assert verdicts(run(rows)) == {name("丙"): "作る"}, run(rows)
 
-# 解決できない出来事も、自分の時刻（seed の基準時刻）で数える。
 rows = [event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed"),
         event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed")]
 assert verdicts(run(rows)) == {name("戊"): "作る"}
 assert verdicts(run(rows, at="2026-12-29T00:00:00Z")) == {}
 
-# 同じ行の写しは 1 件に数える。
 duplicate = event("己", "S-3", "2026-12-01T00:00:00Z", origin="same")
 assert verdicts(run([duplicate, duplicate])) == {name("己"): "作らない:1回だけ"}
 
-# 未分類は数えない。
 rows = twice("庚") + [("未分類", ("1", "差し戻し", "comment-u", "S-9", "2026-11-20T00:00:00Z"))]
 assert run(rows)["summary"]["events"] == 2
 
-# 開いたタスクがあれば作らない。閉じたタスクの後の出来事だけを数える。
 rows = twice("辛") + twice("壬")
 result = run(rows, tasks=[("SQUA-300", "in_review", "辛", False, None), ("SQUA-301", "done", "壬", False, "2026-11-22T00:00:00Z")])
 assert verdicts(result) == {name("辛"): "作らない:開いたタスク SQUA-300", name("壬"): "作らない:1回だけ"}, result
@@ -667,7 +660,6 @@ for status in ("backlog", "todo", "in_progress", "in_review", "blocked"):
 got = run(twice("辛"), tasks=[("SQUA-311", "cancelled", "辛", True, "2026-11-01T00:00:00Z")])
 assert verdicts(got) == {name("辛"): "作る"}, got
 
-# 自動で作った開いたタスクが 3 つあれば、作らない。作りかけも数える。
 labels = ("子", "丑", "寅")
 rows = twice("卯")
 autos = [(f"SQUA-32{n}", "todo", label, True, None) for n, label in enumerate(labels)]
@@ -682,14 +674,12 @@ listed = snapshot(("SQUA-330", "done", "辰", True, "2026-11-01T00:00:00Z"))
 assert verdicts(run(rows + [partial], tasks=autos[:2] + [("SQUA-330", "done", "辰", True, "2026-11-01T00:00:00Z")])) == {name("卯"): "作る"}
 assert verdicts(run(twice("巳") + [("作りかけ", ("1", key("巳"), "SQUA-331"))])) == {name("巳"): "作らない:開いたタスク SQUA-331"}
 
-# 1 回のパスで作るのは、上限の残りまで。数の多い類が先になる。
 rows = twice("A") + twice("B") + twice("C") + [read("S-4", "2026-11-20T00:00:00Z"), event("C", "S-4", "2026-11-01T00:00:00Z"), event("C", "S-4", "2026-11-01T00:00:00Z", origin="more")]
 got = run(rows, tasks=[("SQUA-340", "todo", "子", True, None)])
 first, second = sorted(("A", "B"), key=key)
 assert [(item["name"], item["conclusion"]) for item in got["classes"]] == [
     (name("C"), "作る"), (name(first), "作る"), (name(second), "作らない:上限")], got
 
-# 使用率が高いか読めないと、見送りにする。80% ちょうどでも見送る。
 def usage(week=31, session=0, codex=18):
     return {"claude": {"week": {"used_percent": week, "resets_at": "x"}, "session": {"used_percent": session, "resets_at": "x"}},
             "codex": {"week": {"used_percent": codex, "resets_at": "x"}, "allowed": True}}
@@ -713,11 +703,9 @@ improve.write_copy(case / "w.tsv", rows)
 (case / "t.json").write_text('{"tasks": []}', encoding="utf-8")
 got = improve.select(case / "w.tsv", None, case / "t.json", case / "missing.json", AT, 1)
 assert verdicts(got) == {name("午"): "見送り"}
-# 他の規則が先に当たる類は、使用率が高くても見送らない。
 got = run(twice("未") + [read("S-5", "2026-11-20T00:00:00Z"), event("申", "S-5", "2026-11-01T00:00:00Z")], usage=usage(week=90))
 assert verdicts(got) == {name("未"): "見送り", name("申"): "作らない:1回だけ"}
 
-# 判定と見送りの行は、結論が前の行から変わったときだけ書く。
 rows = twice("酉")
 first = run(rows)
 assert len(first["rows"]) == 1 and first["rows"][0].split("\t")[1:] == ["1", key("酉"), "2", "作る", "なし"], first["rows"]
@@ -731,7 +719,6 @@ once = run([read("S-6", "2026-11-20T00:00:00Z"), event("戌", "S-6", "2026-11-01
 assert once["rows"][0].split("\t")[1:] == ["1", key("戌"), "1", "作らない:1回だけ", "なし"], once["rows"]
 assert run([read("S-6", "2026-11-20T00:00:00Z"), event("戌", "S-6", "2026-11-01T00:00:00Z"), ("判定", ("1", key("戌"), "1", "作らない:1回だけ", "なし"))])["rows"] == []
 
-# 前に試した: 結果が外れだった同じ類のタスク。
 def outcome(label, task, verdict):
     return ("結果", ("S-1", key(label), task, "0.5", "10", "0.5", "10", verdict, ""))
 
@@ -743,7 +730,6 @@ got = run(twice("亥"), sweep=sweep)
 assert got["classes"][0]["tried"] == "SQUA-9、SQUA-12", got
 assert got["rows"][0].endswith("\t作る\tSQUA-9、SQUA-12"), got["rows"]
 
-# 掃除の出来事も数える。
 sweep_event = event("卯", "S-7", "2026-11-20T00:00:00Z", writer="掃除")
 got = run(twice("卯")[:3] + [sweep_event], sweep=[sweep_event])
 assert verdicts(got) == {name("卯"): "作る"} and got["summary"]["events"] == 2, got
@@ -1103,7 +1089,6 @@ done = {fields[2]: fields for kind, fields in rows if kind == "結果"}
 assert done["IMP-1"][3:] == ("0.5000", "6", "0.1667", "6", "当たり", ""), done["IMP-1"]
 print("8-1 hillclimb: 1 つの類の前後の率が results で出る（前 0.5000、後 0.1667、当たり）")
 
-# 同じ記録から流し直すと、同じ率が出て、新しい行は足さない。
 again = run(case, tasks, watcher, out=True)
 assert again["rows"] == [] and again["tasks"] == first["tasks"], again
 tsv(work / "plain-watcher.tsv", watcher)
@@ -1112,7 +1097,6 @@ one = run(clean, tasks, watcher)
 two = run(clean, tasks, watcher)
 assert one == two and len(one["rows"]) == 11, one
 
-# 境界をまたぐ実行は、タスクの基準時刻で前か後に分ける。出来事の時刻は見ない。
 edge = history("辛", 0, 0, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", size=5)
 edge = [row for row in edge if row[1][1] != "辛-後-4"]
 edge += [("読んだ", ("1", "辛-境", "2026-10-20T00:00:00Z")), ("読んだ", ("1", "辛-外", "2026-11-17T00:00:00Z")),
@@ -1122,21 +1106,18 @@ edge_task = [task("IMP-9", "辛", "done", "2026-10-01T00:00:00Z", "2026-10-20T00
 got = run(work / "edge", edge_task, edge)["tasks"][0]
 assert got["before"] == [0, 5] and got["after"] == [1, 5], got
 
-# 手当ての前の再発が 0 件なら、外れにせず、比較できないとして理由を残す。
 none = [task("IMP-10", "子", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
 none_case = work / "none"
 got = run(none_case, none, history("子", 0, 2, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z"), out=True)
 assert got["tasks"][0]["result"] == "比較できない" and "比較できない" in got["tasks"][0]["reason"], got
 assert [r for r in got["rows"] if "\t保留\t" in r and "比較できない" in r] and not [r for r in got["rows"] if "\t外れ\t" in r], got
 
-# 分母が 0 の窓は率を出さず、まだにする。
 void = [task("IMP-8", "壬", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい"))]
 void_case = work / "void"
 got = run(void_case, void, [])["tasks"][0]
 assert got["result"] == "まだ" and got["before"] == [0, 0] and got["after"] == [0, 0], got
 assert improve.read_log(void_case / "sweep.tsv") == [] and run(void_case, void, [], out=True)["rows"][1].split("\t")[4:8] == ["-", "0", "-", "0"]
 
-# 最新の類の判定が効く。要件を決める役でもメンバーでもない書き手の行は読まない。
 flip = [task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
              [comment("k-1", PLANNER, "agent", "類の判定: 正しい"), comment("k-4", OTHER, "agent", "類の判定: 誤検出"),
               comment("k-5", MEMBER, "member", "手当てを見た\n類の判定: 誤検出 やはり違う")])]
@@ -1144,14 +1125,12 @@ assert run(work / "flip", flip, watcher)["tasks"][0]["judgement"] == "誤検出"
 flip[0]["comments"] = [comment("k-1", PLANNER, "agent", "類の判定: 保留")]
 assert run(work / "odd", flip, watcher)["tasks"][0]["judgement"] == "未判定"
 
-# 7-2 hits: 誤検出で取り下げたタスクも、類の割合の分母に入る。外れと未判定は別に数える。
 sweep_path = case / "sweep.tsv"
 extra = [("結果", ("S-2", *done["IMP-1"][1:3], *done["IMP-1"][3:8], "手当てを入れて、再発が減った"))]
 improve.append_rows(sweep_path, extra)
 total = improve.hits(sweep_path)
 assert total["class"] == {"correct": 5, "false_alarm": 1, "undetermined": 1, "rate": 0.8333}, total
 print("7-2 hits:", json.dumps(total, ensure_ascii=False, sort_keys=True))
-# 7-3 hits: 説明のない当たりと外れは保留に数える。説明のある当たりは数える。
 assert total["treatment"] == {"hit": 1, "miss": 0, "not_yet": 2, "pending": 1, "rate": 1.0}, total
 miss_note = [("結果", ("S-3", *done["IMP-2"][1:3], *done["IMP-2"][3:8], "別の原因で増えた"))]
 improve.append_rows(sweep_path, miss_note)
@@ -1159,15 +1138,12 @@ assert improve.hits(sweep_path)["treatment"] == {"hit": 1, "miss": 1, "not_yet":
 held = [("結果", ("S-4", *done["IMP-2"][1:3], *done["IMP-2"][3:7], "保留", ""))]
 improve.append_rows(sweep_path, held)
 assert improve.hits(sweep_path)["treatment"] == {"hit": 1, "miss": 0, "not_yet": 2, "pending": 1, "rate": 1.0}
-# 保留にした行は、同じ数字なら results が当たりや外れで上書きしない。
 assert run(case, tasks, watcher, out=True)["rows"] == []
-# 行がなければ割合は出さない。
 empty = work / "empty.tsv"
 tsv(empty, [])
 assert improve.hits(empty) == {"class": {"correct": 0, "false_alarm": 0, "undetermined": 0, "rate": None},
                                "treatment": {"hit": 0, "miss": 0, "not_yet": 0, "pending": 0, "rate": None}}
 
-# 作った行の形が崩れたら止まる。
 bad = [dict(tasks[0], comments="x")]
 (work / "bad.json").write_text(json.dumps({"tasks": bad}), encoding="utf-8")
 try:
@@ -1186,7 +1162,6 @@ except ValueError as error:
 else:
     raise AssertionError("created_at がないのに止まりませんでした")
 
-# 手元のコマンドとして流す。
 result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "hits", "--sweep", str(sweep_path)],
                         capture_output=True, text=True)
 assert result.returncode == 0 and json.loads(result.stdout)["class"]["correct"] == 5, result
