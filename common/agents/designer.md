@@ -40,6 +40,7 @@ skills: squad-handoff
 <!-- ENDIF -->
 | タスクを受け取った | `role-designer.md` の「受け取ったら最初に確認すること」 |
 | 要件や受け入れ条件が足りない | `role-designer.md` の「受け取ったら最初に確認すること」 |
+| 作業先のコードを変える設計を書く | `code-principles.md` |
 | 設計を draft PR にする前 | `role-designer.md` の「出す前の確認」 |
 | 依頼に `設計への指摘のまとめ:` の行がある | `role-designer.md` の「まとめた設計への指摘を受けたとき」 |
 | 結果を出す・引き継ぐ | `role-designer.md` の「結果の出し方」 |
