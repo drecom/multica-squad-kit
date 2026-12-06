@@ -26,6 +26,46 @@ run principal
 [[ $(dispatch_calls) == 'principal' ]]
 echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す。principal の系統の引数もそのまま渡す'
 
+scene_call() {
+	reset
+	printf '役: claude-principal\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+	[[ $# -eq 0 ]] || set_runs "$@"
+}
+scene_call claude-implementer:completed claude-fixer:completed codex-fixer:completed claude-implementer:failed codex-implementer:failed
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal Claude' ]]
+scene_call codex-implementer:completed codex-fixer:completed claude-fixer:completed
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Codex' ]]
+scene_call claude-implementer:completed codex-fixer:completed
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal' ]]
+scene_call
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Codex' ]]
+scene_call
+cp "$test_dir/agents.json" "$test_dir/agents.keep"
+jq 'map(if .id == "designer" then .model = "claude-opus-5-5" else . end)' "$test_dir/agents.keep" >"$test_dir/agents.json"
+run principal 最終レビュー
+[[ $(dispatch_calls) == 'principal Claude' ]]
+mv "$test_dir/agents.keep" "$test_dir/agents.json"
+scene_call claude-implementer:completed
+touch "$test_dir/runs-fail"
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal' ]]
+for scene in 設計の見直し '設計と PR の見直し' 診断; do
+	scene_call claude-implementer:completed claude-fixer:completed
+	run principal "$scene"
+	expect_status 0
+	[[ $(dispatch_calls) == 'principal' ]]
+done
+scene_call
+run principal 見直し
+expect_status 1
+echo 'PASS usage-wait: principal の場面が最終レビューのときだけ、実装した系統を実行の数から決めて、違う系統を優先する'
+
 reset
 printf '役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
 cp "$test_dir/issue-member.json" "$test_dir/issue.current.json"

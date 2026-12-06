@@ -9,7 +9,8 @@ LIMIT_SECONDS=86400
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 usage() {
-	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|Claude|Codex] [--round <回のコメント>]' >&2
+	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|Claude|Codex|<場面>] [--round <回のコメント>]' >&2
+	echo '場面（principal）: 最終レビュー、設計の見直し、設計と PR の見直し、診断。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する' >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
 	exit 1
@@ -261,8 +262,8 @@ emit_choice() {
 
 pick() {
 	local issue=$1 process=$2 extra=${3:-} round=${4:-}
-	local suffix='' comments squad roster leader roles claude_role codex_role model lineage role dispatch_args=() out status=0
-	local evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster
+	local suffix='' comments squad roster leader roles claude_role codex_role model lineage implemented role dispatch_args=() out status=0
+	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -296,7 +297,18 @@ pick() {
 			case $process in
 			implement) dispatch_args=(implement ${extra:+"$extra"}) ;;
 			fix) dispatch_args=(fix) ;;
-			principal) dispatch_args=(principal ${extra:+"$extra"}) ;;
+			principal)
+				if [[ $extra == 最終レビュー ]]; then
+					implemented=
+					if runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null); then
+						implemented=$(squad_cli_implemented_lineage "$runs" "$roster") || implemented=
+					fi
+					dispatch_args=(principal ${implemented:+"$implemented"})
+				elif [[ $extra == Claude || $extra == Codex ]]; then
+					dispatch_args=(principal "$extra")
+				else
+					dispatch_args=(principal)
+				fi ;;
 			esac
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
@@ -798,7 +810,11 @@ main() {
 	extra=${args[2]:-}
 	case $process in
 	implement) [[ -z $extra || $extra == 小さい || $extra == 大きい ]] || usage ;;
-	principal) [[ -z $extra || $extra == Claude || $extra == Codex ]] || usage ;;
+	principal)
+		case $extra in
+		'' | Claude | Codex | 最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
+		*) usage ;;
+		esac ;;
 	fix | planner | designer) [[ -z $extra ]] || usage ;;
 	*) usage ;;
 	esac

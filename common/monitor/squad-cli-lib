@@ -4484,6 +4484,22 @@ squad_cli_read_roster() {
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
 }
 
+squad_cli_implemented_lineage() {
+	jq -rn --argjson runs "$1" --argjson roster "$2" '
+		($roster.roles // {}) as $roles
+		| if $roles.designer == null then ""
+		else
+			($roles | to_entries | map({key: .value.id, value: .key}) | from_entries) as $key_of
+			| [$runs[] | select(.status == "completed") | $key_of[.agent_id // ""] // empty] as $keys
+			| ([$keys[] | select(. == "claude-implementer" or . == "claude-fixer")] | length) as $claude
+			| ([$keys[] | select(. == "codex-implementer" or . == "codex-fixer")] | length) as $codex
+			| if $claude == 0 and $codex == 0 then (if (($roles.designer.model // "") | startswith("claude-")) then "Claude" else "Codex" end)
+			elif $claude == $codex then ""
+			elif $claude > $codex then "Claude"
+			else "Codex" end
+		end'
+}
+
 squad_cli_ci_monitor_from_instructions() {
 	python3 -I -c '
 import json

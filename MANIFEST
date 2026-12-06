@@ -53,7 +53,7 @@ e4a49375560913486529cfcfa2844ea0d5ac2fef5e2cc08513ff6302225e9cff  ./common/guard
 81ad96df4d76ddbb62e2953a462acc361f044ff67639cc138f29a8a2bd45de0f  ./common/guard/task_env.py
 6dbe2f40f3baec853dfc459fa68ab328dd4d00b4c199b64eacadfec4f4bbd3ec  ./common/host/start-daemon
 27659de62f493be7063496b8e82e33416311ad0081e9b9d0f345447318dc35db  ./common/labels
-846ccecd44ec71bfe790e9ee75b61fde9c52c639da6ebff78a5ee8d43a20d73b  ./common/monitor/squad-cli-lib
+9caab0ddf3205ded22a35a27b11a34987839bbc0e23dbf1f919d1eafe7b33bea  ./common/monitor/squad-cli-lib
 d97a36238044959e237ffa73cd3cbc637a3b8324c0864721ad9f1272915da7b5  ./common/monitor/squad-dependabot-merge
 b77614389d5550126c797a0297d6bcaac285bab00d5061b73c69b53b4af51c35  ./common/monitor/squad-dispatch-pick
 c9a6e5846d4261d791175282a3678053d3cd0468f62e4853eb65b1e626e829c0  ./common/monitor/squad-pr-link
@@ -70,7 +70,7 @@ f6288904cf6309cdf407a7642f75a0a83de1f13b9664d64418294d5458194be8  ./common/monit
 cdf984315b25bc8637989b352924cfbef4ac6091e0b9f8832e40d92537c8e7e2  ./common/monitor/squad-usage-check
 aa4ab46a95f1601e4db94552379aa4c753a5142bf1c56774d2925319d5a316df  ./common/monitor/squad-usage-lib
 fcdf2b875cd7d6b8733a7909e5c8b44c94b083152eb426941f7eca6a8fabd613  ./common/monitor/squad-usage-read
-5fe38c2a423f6a231a0d97c9f739754b08afc0ad248d2b04c443165d3fafb9b5  ./common/monitor/squad-usage-wait
+ed862db1f7e0f4484cebf373757bba1ad71e8a95e45268254819ca57e7b31f66  ./common/monitor/squad-usage-wait
 cc7e2b098853815ec3fd36f6bd58048da8fba0550f41b3051fdc5d6cfb5e4026  ./common/setup-issues.json
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/.zshenv
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/env.sh
@@ -958,8 +958,8 @@ c23234e0cadd2bc8bfd20b13093d9893b386677bf7e50a475f82ba3889827962  ./tests/squad-
 d893dffd9889e2b4fb9a64879943df0f0282a6b76a776f103739fb3366ce9b2d  ./tests/squad-usage-wait-list-test.sh
 e224f140a9bfa2a32d2d9a530b68a691d8f72295fd4264ea003c115280b1fadc  ./tests/squad-usage-wait-proceed-test.sh
 e65041e2c7242ffd7f97119eba6e851c8cbc1b40a8094541af8bd8d411e44be0  ./tests/squad-usage-wait-records-test.sh
-96ccf4ea21c7b7b74f0a7aaed26b7986a0d4b65013dad29e5a473af1a325c574  ./tests/squad-usage-wait-test-lib.sh
-ce558ac90d9f6da7fb3453ad0d49969364d2546d6fed18e543500fe02f013629  ./tests/squad-usage-wait-test.sh
+ccc836bb62b2d3bd5348a740017b7b57d3a32a969a971c1f99a16fe25c563ad5  ./tests/squad-usage-wait-test-lib.sh
+3b456045042aaead011e41d682a832b1fc156075784def8eb2920f5406d84ce6  ./tests/squad-usage-wait-test.sh
 003507f0b886932ca24eff612168b357fefd64b96002d8077dcf250391db718e  ./tests/stdin-tty-run.py
 6db0fcbedb87f139d58952fc173691560adcbbca304a75d66772f8f2f634f3a5  ./tests/stop-session.py
 0c0b025a018cefdc61b6510fe4e6b5bde9947ce7bec41447589f728bf16b6236  ./tests/style-test.sh
