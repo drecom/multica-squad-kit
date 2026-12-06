@@ -73,7 +73,7 @@ for path in short final; do
 		stop_text="PR の今の head（${old}）が組の確認するコミット（${sha}）と違う。今の head でレビューと E2E を頼み直す"
 		setup=short_pair round=round-1
 	else
-		stop_text="PR の今の head（${old}）が最終レビューの確認したコミット（${sha}）と違う。今の head で最終レビューを頼み直す"
+		stop_text="PR の今の head（${old}）が最終レビューの確認したコミット（${sha}）と違う。今の head で squad-review-next request を呼び、レビューと E2E を頼み直す"
 		setup=final_ok round=final-1
 	fi
 	reasons=('PR の差分が違う')

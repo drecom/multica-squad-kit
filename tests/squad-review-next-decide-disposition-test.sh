@@ -162,20 +162,25 @@ expect_leader "${reason_head}（demo-code-reviewer-test: 扱いがない、demo-
 expect_nothing_written
 echo 'PASS review-next-decide: 扱いがない・直す・種類が違う・括弧が閉じない・一覧がない・件数が合わない ⚠️ は、マージの依頼を書かずに 直さない扱いを照らせない で止まる'
 
+chars() { python3 -I -c 'import sys; print(len(sys.argv[1]))' "$1"; }
+first_chars() { python3 -I -c 'import sys; sys.stdout.write(sys.argv[1][:int(sys.argv[2])])' "$1" "$2"; }
+
 head_part='1. 推奨: a.js。扱い: 直さない（要件の外: '
 tail_part='）'
 fill_to() {
-	local want=$1 pad_len=$(($1 - ${#head_part} - ${#tail_part}))
+	local want=$1 pad_len=$(($1 - $(chars "$head_part") - $(chars "$tail_part")))
 	printf '%s%s%s' "$head_part" "$(printf 'あ%.0s' $(seq "$pad_len"))" "$tail_part"
 }
 item200=$(fill_to 200)
 item201=$(fill_to 201)
-[[ ${#item200} == 200 && ${#item201} == 201 ]] || fail "見本の字数が違う: ${#item200} ${#item201}"
+item200_chars=$(chars "$item200")
+item201_chars=$(chars "$item201")
+[[ $item200_chars == 200 && $item201_chars == 201 ]] || fail "見本の字数が違う: $item200_chars $item201_chars"
 warn_run "指摘の一覧: 1 件
 - ${item201}。影響: x"
 expect_stopped '扱いの閉じ括弧までが 200 字を超える'
 nested_head='1. 推奨: a.js。扱い: 直さない（要件の外: 外（内'
-nested_pad=$(printf 'あ%.0s' $(seq $((198 - ${#nested_head}))))
+nested_pad=$(printf 'あ%.0s' $(seq $((198 - $(chars "$nested_head")))))
 warn_run "指摘の一覧: 1 件
 - ${nested_head}${nested_pad}）あ）。影響: x"
 expect_stopped '扱いの閉じ括弧までが 200 字を超える'
@@ -188,12 +193,13 @@ result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件
 result round-1 qa ✅ "$sha" なし
 merge_depth=$(depth_line 2)
 cut="${item150}。影響: ${long_effect}"
+cut200=$(first_chars "$cut" 200)
 merge_findings="直さずに残した指摘: 2 件
 - demo-code-reviewer-test ${item200}…
-- demo-code-reviewer-test ${cut:0:200}…"
+- demo-code-reviewer-test ${cut200}…"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-[[ ${cut:0:200} == "${item150}。影響: "* && ${#cut} -gt 200 ]] || fail "見本が、影響の側で切れる形でない"
+[[ $cut200 == "${item150}。影響: "* && $(chars "$cut") -gt 200 ]] || fail "見本が、影響の側で切れる形でない"
 warn_run "指摘の一覧: 5 件
 - 1. 推奨: a.js:3${skip} 値がずれる
 - \`\`\`js

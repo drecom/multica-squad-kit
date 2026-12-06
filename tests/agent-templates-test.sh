@@ -881,10 +881,14 @@ grep -qF '`道: 短い` の行を置き' <<<"$short_request"
 echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
-head_rows=$(grep -E '^\| [1-4] \|' <<<"$merge_check")
+head_row_count() { grep -cE '^\| [0-9]+ \|' <<<"$1" || true; }
+head_rows=$(grep -E '^\| [0-9]+ \|' <<<"$merge_check")
 header_row=$(grep -E '^\| 行 \|' <<<"$merge_check")
 grep -qF '| 照合先 | 一致・base の取り込みだけ | 一致しない・照合先を読めない |' <<<"$header_row"
-[[ $(grep -c . <<<"$head_rows") == 4 ]]
+[[ $(head_row_count "$merge_check") == 4 ]]
+five_rows="$merge_check"$'\n''| 5 | 通常 | 問わない | ある | 照合しない | 写しの行 | 写しの行 |'
+[[ $(head_row_count "$five_rows") == 5 && $(head_row_count "$five_rows") != 4 ]] || { echo 'FAIL templates: head の照合の表に 5 行目を足した写しで、行数の確認が落ちない' >&2; exit 1; }
+echo 'PASS templates: head の照合の表がちょうど 4 行で、5 行目を足した写しでは行数の確認が落ちる'
 expected_row() {
 	if [[ $1 == 短い ]]; then
 		if [[ $2 == ある ]]; then echo 1; else echo 2; fi
@@ -916,7 +920,11 @@ grep -qF '組の `確認するコミット:`' <<<"$(row_cells 2)"
 grep -qF '前の組と同じ役にレビューと E2E を頼み直す。最終レビューは頼まない' <<<"$(row_cells 2)"
 absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 2)"
 grep -qF '最終レビューの `確認したコミット:`' <<<"$(row_cells 3)"
-grep -qF '今の head で最終レビューをもう一度頼み' <<<"$(row_cells 3)"
+grep -qF '`leader-review-request.md` のとおり、今の head で `squad-review-next request` を呼んでレビューと E2E を頼み、返事がそろうと `decide` が頼む最終レビューの結果を受けてから人間へ回す' <<<"$(row_cells 3)"
+absent -qF '回の返事がそろっていれば' <<<"$(row_cells 3)"
+absent -qF '最初の依頼までたど' <<<"$(row_cells 3)"
+absent -qF '足した役' <<<"$(row_cells 3)"
+absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 3)"
 grep -qF '照合しない' <<<"$(row_cells 4)"
 merge_step2=$(grep -E '^2\. ' <<<"$merge_check")
 grep -qF '最上位の役の有無によらず' <<<"$merge_step2"
@@ -1012,9 +1020,9 @@ fatal_section '3 つの種類' >"$test_dir/fatal-kinds"
 for kind in ① ② ③; do
 	[[ $(grep -c "^| $kind | " "$test_dir/fatal-kinds") -eq 1 ]]
 done
-[[ $(grep -cE '^\| [①②③] \| ' "$test_dir/fatal-kinds") -eq 3 ]]
+[[ $(grep -cE '^\| (①|②|③) \| ' "$test_dir/fatal-kinds") -eq 3 ]]
 for name in 要件 外へ出る変更 進められない; do
-	grep -q "^| [①②③] | $name | " "$test_dir/fatal-kinds"
+	grep -qE "^\| (①|②|③) \| $name \| " "$test_dir/fatal-kinds"
 done
 fatal_section '外へ出る変更の範囲' >"$test_dir/fatal-scope"
 [[ $(grep -cE '^\| ' "$test_dir/fatal-scope") -eq 7 ]]

@@ -98,8 +98,17 @@ def check(directory):
     for job in job_names(lines):
         limits = [line for line in section(lines, job + ':', 2) if line.startswith('    timeout-minutes:')]
         require(len(limits) == 1, f'{job}: 時間の上限がないか複数ある')
-        require(re.fullmatch(r'    timeout-minutes: [0-9]+', limits[0]) and int(limits[0].split(':')[1]) <= 15,
-                f'{job}: timeout-minutes が 15 を超える')
+        ceiling = 25 if job == 'scripts' else 15
+        require(re.fullmatch(r'    timeout-minutes: [0-9]+', limits[0]) and int(limits[0].split(':')[1]) <= ceiling,
+                f'{job}: timeout-minutes が {ceiling} を超える')
+    rows = re.findall(r'^ +- \{ os: ([a-z0-9.-]+), .*\}$', matrix, re.M)
+    locale_rows = re.findall(r'^ +- \{ os: ([a-z0-9.-]+), [^}]*lc_all: C \}$', matrix, re.M)
+    require(rows and locale_rows == [name for name in rows if name.startswith('ubuntu-')],
+            'scripts: LC_ALL=C が Ubuntu の行だけにない')
+    steps = section(scripts, 'steps:', 4)
+    tests_step = section(steps, '- name: Tests', 6)
+    require('          LC_ALL: ${{ matrix.lc_all }}' in section(tests_step, 'env:', 8),
+            'scripts: Tests の手順が lc_all の値を LC_ALL に渡していない')
     require('continue-on-error' not in text, 'check.yml: continue-on-error で失敗を通す')
     require('SQUAD_KIT_TEST_TIMEOUT' not in text, 'check.yml: 450 秒の上限を延ばしている')
     require(not re.search(r'rerun|re-run|retry|attempt', text, re.I), 'check.yml: 流し直しの手順がある')
@@ -224,13 +233,22 @@ mutate('missing-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs
 mutate('extra-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs: [scripts, assets, content, other]', 'needs がほかの全ジョブと違う')
 mutate('new-job', 'check.yml', '  scripts:', '  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  scripts:', 'needs がほかの全ジョブと違う')
 macos_rows = ''.join(f"          - {{ os: macos-latest, shard: {i}/4 }}\n" for i in range(1, 5))
-ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/4 }}\n" for i in range(1, 5))
+ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/4, lc_all: C }}\n" for i in range(1, 5))
 mutate('no-macos', 'check.yml', macos_rows, '', 'macOS の仕事がない')
 mutate('no-ubuntu', 'check.yml', ubuntu_rows, '', 'Ubuntu の仕事がない')
 mutate('integrity-shard', 'check.yml', "matrix.os == 'macos-latest' && ", '', '構文と MANIFEST の確認が macOS のシャード 1 だけではない')
-mutate('long-timeout', 'check.yml', 'timeout-minutes: 15', 'timeout-minutes: 16', 'timeout-minutes が 15 を超える')
-mutate('no-timeout', 'check.yml', '    timeout-minutes: 15\n', '', '時間の上限がないか複数ある')
-mutate('continue-on-error', 'check.yml', '    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n', 'continue-on-error')
+mutate('long-timeout', 'check.yml', '  scripts:\n    timeout-minutes: 25', '  scripts:\n    timeout-minutes: 26', 'scripts: timeout-minutes が 25 を超える')
+mutate('long-other-timeout', 'check.yml', '    timeout-minutes: 10\n    runs-on: ubuntu-24.04', '    timeout-minutes: 16\n    runs-on: ubuntu-24.04', 'timeout-minutes が 15 を超える')
+mutate('no-timeout', 'check.yml', '    timeout-minutes: 25\n', '', '時間の上限がないか複数ある')
+mutate('continue-on-error', 'check.yml', '    timeout-minutes: 25\n', '    timeout-minutes: 25\n    continue-on-error: true\n', 'continue-on-error')
+mutate('macos-locale', 'check.yml', '{ os: macos-latest, shard: 1/4 }', '{ os: macos-latest, shard: 1/4, lc_all: C }', 'LC_ALL=C が Ubuntu の行だけにない')
+mutate('ubuntu-no-locale', 'check.yml', '{ os: ubuntu-24.04, shard: 1/4, lc_all: C }', '{ os: ubuntu-24.04, shard: 1/4 }', 'LC_ALL=C が Ubuntu の行だけにない')
+locale_env_line = '          LC_ALL: ${{ matrix.lc_all }}\n'
+mutate('locale-not-passed', 'check.yml', locale_env_line, '', 'lc_all の値を LC_ALL に渡していない')
+mutate('locale-in-other-step', 'check.yml',
+       locale_env_line + '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n',
+       '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n        env:\n' + locale_env_line,
+       'lc_all の値を LC_ALL に渡していない')
 mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
 mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '流し直しの手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')

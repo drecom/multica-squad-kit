@@ -39,6 +39,34 @@ grep -qxF '    1  example/one' "$test_dir/repository-question"
 grep -qxF '    2  example/two' "$test_dir/repository-question"
 ! grep -qE 'https://|git@|\.git' "$test_dir/repository-question"
 echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえ、Webhook は既定で使わない'
+empty_notice='今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。'
+if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
+targets="$test_dir/package/extension-autopilot-targets.json"
+webhook_question() { awk '/^\? Dependabot の PR の Webhook/ {show=1} /^  エージェント$/ {show=0} show {print}' "$test_dir/err"; }
+printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$targets"
+manifest
+happy
+deny
+no_state
+webhook_question >"$test_dir/webhook-empty"
+grep -qxF "  ! 拡張の設定で、Dependabot の PR の週次の確認の対象が空です。${empty_notice}前に作ったトリガーが残っていれば、答えによらず外すよう起票します。" "$test_dir/webhook-empty"
+grep -qxF '› 1 ' "$test_dir/webhook-empty"
+grep -qxF '    1  使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）' "$test_dir/webhook-empty"
+grep -qxF '    2  使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）' "$test_dir/webhook-empty"
+for config in '{"Dependabot の PR の週次の確認":{"example/one":{}}}' '{"週 1 回の依存ライブラリの脆弱性チェック":{}}' '{}'; do
+	printf '%s\n' "$config" >"$targets"
+	manifest
+	happy
+	deny
+	no_state
+	if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
+	webhook_question >"$test_dir/webhook-other"
+	grep -qxF '› 1 ' "$test_dir/webhook-other"
+	if grep -q '^  ! ' "$test_dir/webhook-other"; then exit 1; fi
+done
+rm -f "$targets"
+manifest
+echo 'PASS questions: 定期確認の対象が空のときだけ、Webhook の質問に今回は登録しない旨の注意を出す'
 esc=$'\033'
 ! grep -qF "$esc" "$test_dir/err"
 source "$root/tests/terminal-stub-fixture.sh"

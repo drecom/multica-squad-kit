@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   scripts:
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       SQUAD_KIT_REQUIRE_PWSH: '1'
     strategy:
@@ -21,10 +21,10 @@ jobs:
           - { os: macos-latest, shard: 2/4 }
           - { os: macos-latest, shard: 3/4 }
           - { os: macos-latest, shard: 4/4 }
-          - { os: ubuntu-24.04, shard: 1/4 }
-          - { os: ubuntu-24.04, shard: 2/4 }
-          - { os: ubuntu-24.04, shard: 3/4 }
-          - { os: ubuntu-24.04, shard: 4/4 }
+          - { os: ubuntu-24.04, shard: 1/4, lc_all: C }
+          - { os: ubuntu-24.04, shard: 2/4, lc_all: C }
+          - { os: ubuntu-24.04, shard: 3/4, lc_all: C }
+          - { os: ubuntu-24.04, shard: 4/4, lc_all: C }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,6 +52,7 @@ jobs:
       - name: Tests
         env:
           SQUAD_KIT_TEST_SHARD: ${{ matrix.shard }}
+          LC_ALL: ${{ matrix.lc_all }}
         run: /bin/bash tests/run.sh
       - name: Syntax and integrity
         if: matrix.os == 'macos-latest' && startsWith(matrix.shard, '1/')

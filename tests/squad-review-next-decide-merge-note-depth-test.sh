@@ -94,7 +94,11 @@ $(for n in 1 2 3 4 5 6 7 8 9 10 11; do printf -- '- demo-code-reviewer-test %s. 
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 a250=$(printf 'あ%.0s' $(seq 250))
+chars() { python3 -I -c 'import sys; print(len(sys.argv[1]))' "$1"; }
+first_chars() { python3 -I -c 'import sys; sys.stdout.write(sys.argv[1][:int(sys.argv[2])])' "$1" "$2"; }
+
 long_item="1. 重大: c.js${skip} ${a250}"
+long_item200=$(first_chars "$long_item" 200)
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件
 - ${long_item}
@@ -102,11 +106,11 @@ result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件
 result round-1 qa ✅ "$sha" なし
 merge_depth=$(depth_line 'このコメントと PR の注意' 重要でない 注意なし 2 0)
 merge_findings="直さずに残した指摘: 2 件
-- demo-code-reviewer-test ${long_item:0:200}…
+- demo-code-reviewer-test ${long_item200}…
 - demo-code-reviewer-test 2. 重大: d.js${skip} 落ちる"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-[[ ${long_item:0:200} == *'扱い: 直さない（要件の外: 別のタスクで扱う）'* ]] || fail "切った行に扱いの全体が残っていない"
+[[ $long_item200 == *'扱い: 直さない（要件の外: 別のタスクで扱う）'* ]] || fail "切った行に扱いの全体が残っていない"
 echo 'PASS review-next-decide: ⚠️ の要約の指摘を扱いまで 1 件 1 行で書き、11 件以上もすべて写し、長い項目は 200 字で切って扱いを残す'
 
 two_roles_round
