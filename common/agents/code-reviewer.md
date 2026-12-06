@@ -42,7 +42,7 @@ PR の差分が、確認が通った設計のとおりに正しく動くかを�
 
 | 場面 | 読む所 |
 | --- | --- |
-| レビューを始める | `role-code-reviewer.md` の「判断の原則」「受け取ったら最初に確認すること」、`review-common.md` の「前の結果の再確認」 |
+| レビューを始める | `role-code-reviewer.md` の「判断の原則」「受け取ったら最初に確認すること」、`review-common.md` の「前の結果の再確認」、`code-principles.md` |
 | 再確認の依頼に `見る範囲:` の行がある | `review-common.md` の「再確認の見る範囲」 |
 | 成功の条件の表があるタスク | `role-code-reviewer.md` の「成功の条件と結果の確認」 |
 | 依頼に `見直しの種類: 設計の見直し` の行がある | `role-code-reviewer.md` の「設計の見直しを頼まれたとき」 |

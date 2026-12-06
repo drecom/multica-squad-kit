@@ -38,7 +38,7 @@ skills: squad-handoff, verify
 | タスクを受け取った | `role-implementer.md` の「受け取ったら最初に確認すること」 |
 | 道が短いタスクを実装する | `role-implementer.md` の「短い道の実装」 |
 | バグのタスクを直す | `role-implementer.md` の「バグの再現のテスト」 |
-| コードやテストを書く・push の前 | `work-check.md` の「コメントを書かない」「落ちたテストを書き換えるとき」 |
+| コードやテストを書く・push の前 | `work-check.md` の「コメントを書かない」「落ちたテストを書き換えるとき」、`code-principles.md` |
 | コミットしたあと、push の前に見直す | `role-implementer.md` の「push の前の照合」、`work-check.md` の「push の前の設計との照合」「見直し」「見直し役の呼び方（Codex）」 |
 | 結果を出す・引き継ぐ | `role-implementer.md` の「結果の出し方」、`work-check.md` の「成功の条件の確認」 |
 | 設計や表と合わず止める | `work-check.md` の「止まるときの書き方」 |
