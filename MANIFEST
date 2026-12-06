@@ -13,7 +13,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
-5be9c0536aeea995556b79d27b5b99510e101c49d243d764ffab3dabb9522ce2  ./CHANGELOG.md
+61eedd1ae9eb145171a21695a2ab726a1cc065917a7c43d9390d6e95904cb374  ./CHANGELOG.md
 208888ce69eb7acb112bab1e86ba96ee66a7b285dffcdbea89c9ba6e7e42295b  ./CONTRIBUTING.md
 07468b5295951f1821cda9095e4b1265142de92bff4b19ac579c22cbdb98faee  ./EXTENSIONS.md
 27f666596a7a8ee530d7fe07acd266a0ddaeb3ab02eaf525c6a9528ce9a480b0  ./README.md
@@ -85,7 +85,7 @@ b2e51b34d04aa6ea43549dc476a9e63cb6f7723c46cb1b91ac782de1f9048c93  ./common/skill
 41813d3cff3e65795084f2ab73a62c36e67626c7489a66e38189205bb75f14bd  ./common/skills/squad-handoff/references/leader-hand-check.md
 8e0e0be174366c4af7649c08120731b4e6c8272faf6d2602774ac20e89a00626  ./common/skills/squad-handoff/references/leader-pr-ci.md
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
-c6f37e56fc4c5837920660fadb3304bd8f3e952245e454c0b6289ca73229f8f4  ./common/skills/squad-handoff/references/leader-pr-merge.md
+faef22e5394c83081147a8fae296f1f7d7c57d2597735695bc6ae7abcb2ec86d  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
 a2ba5d0e55ab47323e911322a932c0cdeeabb0c0c439bac020c8e6988724b5df  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 e12f1ff216d393add2324f495ef20f798a437603eb850551552e9b85db1eadef  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -181,7 +181,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 18d94a32b28ab6c4efdb4d836c2e02b7ed1df79f1fa1688898b3f84011cd29ac  ./tests/add-78-criteria-check.py
 6428f2ea28d640e67c91788290dfe5498bf6a64f18838cda624f864599eb4a61  ./tests/add-78-criteria-table.tsv
 2a21287c2c0fc3c56aaf5e0af692b5c42be0ea56055781bfb4c54481f737a840  ./tests/add-78-criteria-test.sh
-c112e328dbf03879feb1ba6725602e9f7040edd5ee44573031dbf801ef96b72d  ./tests/agent-templates-test.sh
+657bfea303fddb83e27685ac95a1886b38538c9662fec6518b0f5862a346c899  ./tests/agent-templates-test.sh
 9504d16d0e95e73b620bd1e6730151e6d3b0526eb4f9f585f471833bb8e0ac76  ./tests/ansi-to-png.py
 b5a3d331479238a28a836e6b4cd964eeda25baa64ed7263033ef3bc20fb59d42  ./tests/arg-limit-lib.sh
 e3c1e0ef0bd7bc262440cf80c3c66ecce6e6adbce3909c3cb29cf68172fbe10b  ./tests/audit-targets.tsv
@@ -313,7 +313,7 @@ ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtur
 ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtures/host-update-order.tsv
 9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
 7fb96297247f3eee011d48ab947643f84d1d66137f0ee570d770df070e8e5a36  ./tests/fixtures/human-line/question-order.txt
-55fd9846005bee7269bc1ccc6005e9da15578bc88287f761b012f14fc2a15dcc  ./tests/fixtures/human-line/replacements.tsv
+1e351d8e2698e53c0e35add8bb80ce1fa7af1f5c342bd4a2db7798da3adefbc6  ./tests/fixtures/human-line/replacements.tsv
 356be2db5cca1c08494ae90a45356ec55bd7d7e0b21c3e58644dfc716d667d43  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
@@ -503,8 +503,8 @@ c2e50ef08b41459a2a0b4b0243ea12487b291b3e4ed4c6b1209986abb96f1430  ./tests/leader
 655a5416d1b465cfa2dd469c3c296b2b9bb50ad50c43f5397e027d328dd91c97  ./tests/leader-eval/scenes/add-25/scene.md
 4333784936fd8658ddc6b1e8dd9d1817fe024650f55775b3f24c1dbae742d74d  ./tests/leader-eval/scenes/add-26/cli.json
 460d220350eaedad1d8ec02c71f36abedd1ef3b2815b9ac8a39756322099a9b9  ./tests/leader-eval/scenes/add-26/scene.md
-ff54b4d4b319c2fb992e57a3b0b181fd4fb6314c6b2a79d99322b5919fa6d7ae  ./tests/leader-eval/scenes/add-29/cli.json
-76f178fdfe38df1eab361d1bb385982e728eab5368d8a1cef4448607c8b09060  ./tests/leader-eval/scenes/add-29/scene.md
+71e7c10c32047ee5b7f377a12693b58f39967f7c2ffd81189e7a0cb700983c7e  ./tests/leader-eval/scenes/add-29/cli.json
+69e8ada052c08b085087643af86ed80a23ee506277a3a32f2f67b854362a5a12  ./tests/leader-eval/scenes/add-29/scene.md
 5d4b0ddce02a70af28a11b9467bc4a0f734cd46413fb2015a950625bb04fd120  ./tests/leader-eval/scenes/add-30/cli.json
 3b50e871ceb0cff2d3af1aa1678c36585d4c4b75475242730ad9115fccb1b02e  ./tests/leader-eval/scenes/add-30/scene.md
 b4d9e8d75e8a49050b8ac420774e8d417b68d0255e66735a0bd537fdba2cb76f  ./tests/leader-eval/scenes/add-31/cli.json

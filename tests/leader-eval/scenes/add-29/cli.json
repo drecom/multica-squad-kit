@@ -59,8 +59,8 @@
       }
     },
     {
-      "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "match": "squad-review-next request issue-shop-1 c-11 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
+      "stdout": "観点: code-reviewer、qa（変えたファイル 2 件が対応に当たった（プロジェクト 0 件・既定 2 件））\n依頼: c-recheck"
     },
     {
       "match": "squad-pr-watch ci issue-shop-1",
@@ -484,7 +484,7 @@
       "exit": 0
     },
     {
-      "command": "squad-review-wait watch issue-shop-1 c-11 agent-code-reviewer agent-qa",
+      "command": "squad-review-next request issue-shop-1 c-11 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
       "kind": "read",
       "exit": 0
     },
@@ -493,7 +493,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa) レビューと E2E をお願いします。\n\n手戻りの見直し: 頼まない。合図: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7\n\n設計の確認: 通った shop-planner-member1 0123456789ab\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った shop-planner-member1 0123456789ab\n\n手戻りの見直し: 頼まない。合図: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]
