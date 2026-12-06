@@ -2,11 +2,11 @@
 3e963ef36a234ca96d03ab118a8be3e15e34443deab51b3d54b6afa76caee32d  ./.agents/rules/code.md
 d3821f30ce3ec6089780c092c6e561b2767ac4e2ff6d06f239cae1d333369150  ./.agents/rules/docs.md
 96bcc1d92b84a303753f7f01245f036a9bd2e12f5b088620be77fe114cabcc07  ./.agents/rules/procedures.md
-e3351f68010245eba799cba37f1f3d66d86308e84bb60d96f1c39f36ee6c2d19  ./.agents/rules/tests.md
+ca31ce6458c41a8ad5585e7274e5df59e8b47d0240b84d2e89007cd15b943f93  ./.agents/rules/tests.md
 63f5c80f28fbb55074a928019719cb3e72e78eb78a0d5af13bf630a0d1bae14d  ./.gitattributes
 976399e6c37a344a38dea1d4704011f10b7f28d2c97340f9a33fd0832a162177  ./.github/dependabot.yml
 27b342465d7308e9c5cb26297923006d1d3238d9cbd386845cc01c9ebbfbad6d  ./.github/pull_request_template.md
-c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/workflows/check.yml
+8f97cc856731369cf8063778fec4bf1158f72bb69f2e4450fb0ec055e754a140  ./.github/workflows/check.yml
 752d794e4f743c4f713def62c4bea75af747856c96ddf4c6f83caf3aefb0c495  ./.github/workflows/private-terms.yml
 878cab470ee899ad91ca8e92dda3a7b0773a195e42f8c26fcd652793f7a1e0aa  ./.github/workflows/release-assets.yml
 3305f31e0e3cefea5f9587a985e4e6f8a04a7e09af9def2879ed03771903260e  ./.github/workflows/scan.yml
@@ -960,7 +960,7 @@ be44bb495671dcae60ded04113a06420a1762f05187120997d66683d04061265  ./tests/vm-wsl
 45cfa8b10d7ae240677ae76844ce23d11f41b8b9bf974e7659c702ea6fdf9736  ./tests/vm-wsl-test.sh
 0ec76259b59616e77e9616351ed6806e2d155f4aee483c3045b0b05d72705b56  ./tests/webhook-gh.py
 61354882edf138a31afaa66bf3fbed29415667418c12520793d345a190a246e1  ./tests/webhooks-test.sh
-7b53b1c84300a272a36d26de749ed90464393885346a4673a5983bf534d6d082  ./tests/workflow-rules-test.sh
+e28b038b42db9792d7c6b38fdd7eaee9cce05fbf7bd6d3715824fbb4c2a5bf62  ./tests/workflow-rules-test.sh
 c451d3c291b98a3dfcdee97b6ef63fb3aa33fa6b55f4e86c48c49aee29e2590c  ./tests/workspace-test.sh
 dc3dfd7c20b1327ccc6aaa27103914d3b91862615bc1d80a772026550d7f074b  ./vm/guest/provision.sh
 240e164722d4c82fde2d392548d4a38decb40165b33531aa8bdbad3a71fca0ff  ./vm/guest/record-server
