@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# The workflow runs this script from the trusted default branch.
 set -euo pipefail
 
 case "${1:-}" in
     select)
-        # Query live PR metadata instead of relying on a possibly obsolete PR association.
         sha=$(jq -er '.workflow_run.head_sha | select(test("^[0-9a-f]{40}$"))' "$GITHUB_EVENT_PATH")
         head_id=$(jq -er '.workflow_run.head_repository.id | numbers' "$GITHUB_EVENT_PATH")
         head_branch=$(jq -er '.workflow_run.head_branch | strings' "$GITHUB_EVENT_PATH")
@@ -15,7 +13,6 @@ case "${1:-}" in
                 | .number | numbers
             ')
         [[ -n "$numbers" ]] || exit 0
-        # If more than one PR has the same branch and head, either ref identifies the same tree.
         pr=${numbers%%$'\n'*}
         [[ "$pr" =~ ^[1-9][0-9]*$ ]]
         printf 'pr=%s\nsha=%s\n' "$pr" "$sha" >> "$GITHUB_OUTPUT"
@@ -27,7 +24,6 @@ case "${1:-}" in
         umask 077
         scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/private-terms.XXXXXX")
         trap 'rm -rf -- "$scratch"' EXIT
-        # Do not pass the Secret to Git. The candidate is never materialized as files.
         printf '%s\n' "$FORBIDDEN_TERMS" > "$scratch/terms"
         unset FORBIDDEN_TERMS
         git init -q --bare "$scratch/repo"

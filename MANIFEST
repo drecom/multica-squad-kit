@@ -757,7 +757,7 @@ a2b60e939c77b5bf7a0633765520aa6ea8ba968fb31b5821e44c5175ed445e0e  ./tests/pre-re
 ba1934ed08410c1a51f5022ac331b0ba389f4bab5234aa70caf280743c843d23  ./tests/pre-release.sh
 13f2b6936e4ba6f49197275b68ca512631d2fcfb9df0c91ef861e5ce40eef0aa  ./tests/preflight-transition-test.sh
 75aee5b30fad8cc8c0af05f54d930d763709414c5de9bb805bc74cacf479d344  ./tests/private-terms-pr-test.sh
-32b047a7397d6e1cba4a09becfb70d487412e1e26aa9d3cc92f4fe39eb6fd37e  ./tests/private-terms-pr.sh
+8a3ad0e355d180c29494de7c45551dc59cc55766624dc4d8604e40a4ccca2a31  ./tests/private-terms-pr.sh
 6f6dce11064a86424a20d564461ca68060338febd788f48f82060ef804d519eb  ./tests/project-changes-test.sh
 ba7793f410d5026a6537b357cbc33127188d81703682af1aaaa01c200b405d78  ./tests/project-create-agent-repair-test.sh
 2044e0d4923750975caff4ca3101520ad2fce383f4011bcfbce535ce2b6591a7  ./tests/project-create-env-limits-fixture.sh
