@@ -110,7 +110,7 @@ f7a4191d8b0c9e169a272588222a1f18ea66dba6524d55bae26f81bb2fba30e9  ./common/skill
 87ddc1b2092833e0f2f72bfff743375c6bbdcd3d07040b32a85a898278b250cc  ./common/skills/squad-handoff/references/repo-target.md
 18107d4240bee242f4603e5d9cc21c9d32e4994a90b7cafcda8681455699dd75  ./common/skills/squad-handoff/references/review-common.md
 bb62ad6b8e85b55d184edcba4fe47d6a05c234f08d1d54998e4a27f9ce8ae476  ./common/skills/squad-handoff/references/review-reply.md
-e9632405a3e71e4b3409695632a1736069aa95dcd0b87cd6c182abc253e29458  ./common/skills/squad-handoff/references/role-code-reviewer.md
+190f0a7dcc1307e935afe07a3b3be72d75ea3252b4d1169506aadd0c7e85ab77  ./common/skills/squad-handoff/references/role-code-reviewer.md
 e8e2485cbe92fb5812cd2163cbd215d15af46bbb919ed164068a749197859344  ./common/skills/squad-handoff/references/role-designer.md
 44211cc29beeefde771d97536d5edafe8f22a8c41faacb3fdce5975495759fc9  ./common/skills/squad-handoff/references/role-fixer.md
 9bebba1dff46ede93fbd5273f1d280c3adaaf35f8e9d8cad2f93a72bad41983a  ./common/skills/squad-handoff/references/role-implementer.md
@@ -123,7 +123,7 @@ a2075758c48d889d38915be69f2109b84ad96e994b128e0b156a442718e72a14  ./common/skill
 6af13b2652e347373975cb91635992dd8fa605315ab6387cb71b263c318aafb4  ./common/skills/squad-handoff/references/run-cut.md
 1575e4ce039e8305c716daaaf08af097b273d83fa1301d1428c3c444b0fc9a7c  ./common/skills/squad-handoff/references/screen-check.md
 887bb3bf1f58a70e810c34445a25fa339822962fd25c9e321088fad0b93d7910  ./common/skills/squad-handoff/references/verify-draft.md
-a82a3a4daf65ad661596a4f0793313c2705efd6873b64006a863ae0dbc0e9336  ./common/skills/squad-handoff/references/work-check.md
+08e13201672eb4385218b2e42deac137d307e2e4d44f22be63777116f821120c  ./common/skills/squad-handoff/references/work-check.md
 80fbad0f60f057de16fbc9c625d62b09777408abc7562e0b7f893152d3e9e93c  ./common/skills/squad-handoff/references/writing-forms.md
 99ae24daf7b7e39ca01f19a9a517ec49b592ab090940eb993363e3b01aaf815a  ./common/squad.md
 f9fcd8f2d320f4bec852812518ce374a5205c31d0950db9bdd1b2b6fbed09435  ./install.sh
@@ -235,7 +235,7 @@ fea45fc7394801329505f37d7134a6c64b2cdfbc2248ec50d02b32eb7c574cb3  ./tests/featur
 b1cef9be9ef1716ab0f0aac354b07666619e016b4eb43ef30559f91e5a58c86f  ./tests/fixtures/action-advisories/v7.0.1.sha
 6068673b6433036118150662d09d0dc81f88cf887595ca9f0a8a306975c77d2b  ./tests/fixtures/action-advisories/vulnerable.json
 062eeb53b794e9673a0b3918eee135a332db3e3e0311063d37eb3d85d1a80a1f  ./tests/fixtures/base-size/limits.tsv
-ba485d93d7c2225dc76b0c8a1a04c3d4a22d1518b2a07b14f967fab1e0f97e56  ./tests/fixtures/base-size/role-lines-changed.tsv
+9e2abec8457db8ddc8aff1d658694da7c5a7fda97e0c7b0edc36d52f20bf3869  ./tests/fixtures/base-size/role-lines-changed.tsv
 a004c05f3ea9a56ad2acdfaeb1ce540039e6da4bfcfcee6f326b4321254099f6  ./tests/fixtures/base-size/role-lines.tsv
 1d92f329c0c2024e36b66e737d1d709462e8af6a5463e03d101d9fd4309b6611  ./tests/fixtures/base-size/rule-lines-changed.tsv
 3c0255b17596f347ddab5c10e3af9f57e5f492f65321855cb767448f89ad568b  ./tests/fixtures/base-size/rule-lines.txt
