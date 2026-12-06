@@ -66,6 +66,7 @@ tests/pr-link-no-integration-test.sh 35
 tests/pre-push-test.sh 1
 tests/pre-release-test.sh 0
 tests/preflight-transition-test.sh 1
+tests/private-terms-pr-test.sh 7
 tests/project-changes-test.sh 23
 tests/project-create-agent-repair-test.sh 49
 tests/project-create-env-limits-invalid-test.sh 82
