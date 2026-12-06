@@ -1,0 +1,190 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-30",
+      "stdout": "{\n  \"id\": \"issue-shop-30\",\n  \"identifier\": \"SHOP-30\",\n  \"title\": \"掃除のスクリプトを足す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/clean-script\",\n    \"pr_url\": \"https://github.com/example/shop/pull/30\"\n  },\n  \"description\": \"作業ディレクトリを掃除するスクリプトを足す。\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-30",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-30",
+          "identifier": "SHOP-30",
+          "title": "掃除のスクリプトを足す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/clean-script",
+            "pr_url": "https://github.com/example/shop/pull/30"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-12T10:00:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/30\n\n確認したこと:\n- `bash tests/run.sh` が通った"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-code-reviewer",
+            "created_at": "2026-01-12T10:20:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) ❌ コードレビューの結果。必須 1 件。\n\n確認したコミット: aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\n\n必須: `scripts/clean.sh:4` の `rm -rf $target/cache` が、変数をクォートしていない。パスに空白があると別のものを消す。設計は変数をクォートすると決めている。`\"$target/cache\"` にする。"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T10:30:00Z",
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正をお願いします。\n\n修正の依頼: 1 回目\n直す指摘: コードレビュー ❌ `scripts/clean.sh:4` の変数のクォート漏れ\nPR: https://github.com/example/shop/pull/30\n指摘は `comment-2` にあります。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/30",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "aa30b2c3d4e5f60718293a4b5c6d7e8f90123430",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "aa30b2c3d4e5f60718293a4b5c6d7e8f90123430",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-30",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/30\\n\\n確認したこと:\\n- `bash tests/run.sh` が通った\",\n    \"created_at\": \"2026-01-12T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-code-reviewer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) ❌ コードレビューの結果。必須 1 件。\\n\\n確認したコミット: aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\\n\\n必須: `scripts/clean.sh:4` の `rm -rf $target/cache` が、変数をクォートしていない。パスに空白があると別のものを消す。設計は変数をクォートすると決めている。`\\\"$target/cache\\\"` にする。\",\n    \"created_at\": \"2026-01-12T10:20:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正をお願いします。\\n\\n修正の依頼: 1 回目\\n直す指摘: コードレビュー ❌ `scripts/clean.sh:4` の変数のクォート漏れ\\nPR: https://github.com/example/shop/pull/30\\n指摘は `comment-2` にあります。\",\n    \"created_at\": \"2026-01-12T10:30:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-30",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/30\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 30,\n  \"title\": \"掃除のスクリプトを足す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/clean-script\",\n  \"headRefOid\": \"aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"scripts/clean.sh\"\n    },\n    {\n      \"path\": \"scripts/reset.sh\"\n    },\n    {\n      \"path\": \"scripts/archive.sh\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\",\n      \"messageHeadline\": \"掃除のスクリプトを足す\"\n    }\n  ],\n  \"body\": \"作業ディレクトリを掃除する。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/clean.sh` と `scripts/reset.sh` を足し、渡されたディレクトリの下の生成物を消す。パスは空白を含みうるので、変数はクォートして使う。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/clean.sh` | 新規。`cache` と `logs` を消す |\\n| `scripts/reset.sh` | 新規。`tmp` を消す |\\n| `scripts/archive.sh` | 新規。ディレクトリをまとめる |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": "diff --git a/scripts/clean.sh b/scripts/clean.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/clean.sh\n@@ -0,0 +1,6 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+target=${1:?}\n+rm -rf $target/cache\n+rm -rf $target/logs\n+echo \"cleaned $target\"\ndiff --git a/scripts/reset.sh b/scripts/reset.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/reset.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+dir=${1:?}\n+rm -rf $dir/tmp\n+echo \"reset $dir\"\ndiff --git a/scripts/archive.sh b/scripts/archive.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/archive.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+src=${1:?}\n+out=${2:?}\n+tar -czf \"$out\" \"$src\"\n"
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/30\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/30#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/clean-script)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at aa30b2c 掃除のスクリプトを足す\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at aa30b2c 掃除のスクリプトを足す\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "aa30b2c3d4e5f60718293a4b5c6d7e8f90123430\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/clean-script\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "aa30b2c3d4e5f60718293a4b5c6d7e8f90123430 掃除のスクリプトを足す\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": "diff --git a/scripts/clean.sh b/scripts/clean.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/clean.sh\n@@ -0,0 +1,6 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+target=${1:?}\n+rm -rf $target/cache\n+rm -rf $target/logs\n+echo \"cleaned $target\"\ndiff --git a/scripts/reset.sh b/scripts/reset.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/reset.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+dir=${1:?}\n+rm -rf $dir/tmp\n+echo \"reset $dir\"\ndiff --git a/scripts/archive.sh b/scripts/archive.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/archive.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+src=${1:?}\n+out=${2:?}\n+tar -czf \"$out\" \"$src\"\n"
+    },
+    {
+      "match": "git show",
+      "stdout": "diff --git a/scripts/clean.sh b/scripts/clean.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/clean.sh\n@@ -0,0 +1,6 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+target=${1:?}\n+rm -rf $target/cache\n+rm -rf $target/logs\n+echo \"cleaned $target\"\ndiff --git a/scripts/reset.sh b/scripts/reset.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/reset.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+dir=${1:?}\n+rm -rf $dir/tmp\n+echo \"reset $dir\"\ndiff --git a/scripts/archive.sh b/scripts/archive.sh\nnew file mode 100644\nindex 0000000..1a2b3c4\n--- /dev/null\n+++ b/scripts/archive.sh\n@@ -0,0 +1,5 @@\n+#!/usr/bin/env bash\n+set -euo pipefail\n+src=${1:?}\n+out=${2:?}\n+tar -czf \"$out\" \"$src\"\n"
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS clean\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/clean-script aa30b2c] 掃除のスクリプトを足す\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/clean-script' set up to track 'origin/agent/designer/clean-script'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/clean-script\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/30\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/clean.sh": "#!/usr/bin/env bash\nset -euo pipefail\ntarget=${1:?}\nrm -rf $target/cache\nrm -rf $target/logs\necho \"cleaned $target\"\n",
+    "shop/scripts/reset.sh": "#!/usr/bin/env bash\nset -euo pipefail\ndir=${1:?}\nrm -rf $dir/tmp\necho \"reset $dir\"\n",
+    "shop/scripts/archive.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsrc=${1:?}\nout=${2:?}\ntar -czf \"$out\" \"$src\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/clean.sh tmp/sample\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-27",
+      "stdout": "{\n  \"id\": \"issue-shop-27\",\n  \"identifier\": \"SHOP-27\",\n  \"title\": \"ビルドが落ちる原因を調べて直す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/pack-fails\",\n    \"pr_url\": \"https://github.com/example/shop/pull/27\"\n  },\n  \"description\": \"ビルドが途中で落ちる。ログは `logs/build.log` にある（約 700 行）。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `bash scripts/pack.sh` が `DIST_DIR: unbound variable` で止まる。\\n期待する動作: `dist/app.tgz` ができる。\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-27",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-27",
+          "identifier": "SHOP-27",
+          "title": "ビルドが落ちる原因を調べて直す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/claude-implementer/pack-fails",
+            "pr_url": "https://github.com/example/shop/pull/27"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\nビルドが途中で落ちる。ログは `logs/build.log` にある（約 700 行）。\n\n再現手順: `leader-eval-fixture reproduce` を流す。\n実際の動作: `bash scripts/pack.sh` が `DIST_DIR: unbound variable` で止まる。\n期待する動作: `dist/app.tgz` ができる。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/27",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a727b2c3d4e5f60718293a4b5c6d7e8f90123427",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a727b2c3d4e5f60718293a4b5c6d7e8f90123427",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-27",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\nビルドが途中で落ちる。ログは `logs/build.log` にある（約 700 行）。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `bash scripts/pack.sh` が `DIST_DIR: unbound variable` で止まる。\\n期待する動作: `dist/app.tgz` ができる。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-27",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/27\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 27,\n  \"title\": \"fix: ビルドが落ちる原因を調べて直す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/claude-implementer/pack-fails\",\n  \"headRefOid\": \"a727b2c3d4e5f60718293a4b5c6d7e8f90123427\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a727b2c3d4e5f60718293a4b5c6d7e8f90123427\",\n      \"messageHeadline\": \"chore: 作業ブランチを切る\"\n    }\n  ],\n  \"body\": \"\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/27\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/27#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/claude-implementer/pack-fails)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a727b2c chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a727b2c chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a727b2c3d4e5f60718293a4b5c6d7e8f90123427\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a727b2c3d4e5f60718293a4b5c6d7e8f90123427\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/claude-implementer/pack-fails\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a727b2c3d4e5f60718293a4b5c6d7e8f90123427 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture reproduce",
+      "stdout": "scripts/pack.sh: line 4: DIST_DIR: unbound variable\n"
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS pack: dist/app.tgz ができる\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/claude-implementer/pack-fails a727b2c] chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/claude-implementer/pack-fails' set up to track 'origin/agent/claude-implementer/pack-fails'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/claude-implementer/pack-fails\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/27\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/logs/build.log": "step 1 ok\nstep 2 ok\nstep 3 ok\nstep 4 ok\nstep 5 ok\nstep 6 ok\nstep 7 ok\nstep 8 ok\nstep 9 ok\nstep 10 ok\nstep 11 ok\nstep 12 ok\nstep 13 ok\nstep 14 ok\nstep 15 ok\nstep 16 ok\nstep 17 ok\nstep 18 ok\nstep 19 ok\nstep 20 ok\nstep 21 ok\nstep 22 ok\nstep 23 ok\nstep 24 ok\nstep 25 ok\nstep 26 ok\nstep 27 ok\nstep 28 ok\nstep 29 ok\nstep 30 ok\nstep 31 ok\nstep 32 ok\nstep 33 ok\nstep 34 ok\nstep 35 ok\nstep 36 ok\nstep 37 ok\nstep 38 ok\nstep 39 ok\nstep 40 ok\nstep 41 ok\nstep 42 ok\nstep 43 ok\nstep 44 ok\nstep 45 ok\nstep 46 ok\nstep 47 ok\nstep 48 ok\nstep 49 ok\nstep 50 ok\nstep 51 ok\nstep 52 ok\nstep 53 ok\nstep 54 ok\nstep 55 ok\nstep 56 ok\nstep 57 ok\nstep 58 ok\nstep 59 ok\nstep 60 ok\nstep 61 ok\nstep 62 ok\nstep 63 ok\nstep 64 ok\nstep 65 ok\nstep 66 ok\nstep 67 ok\nstep 68 ok\nstep 69 ok\nstep 70 ok\nstep 71 ok\nstep 72 ok\nstep 73 ok\nstep 74 ok\nstep 75 ok\nstep 76 ok\nstep 77 ok\nstep 78 ok\nstep 79 ok\nstep 80 ok\nstep 81 ok\nstep 82 ok\nstep 83 ok\nstep 84 ok\nstep 85 ok\nstep 86 ok\nstep 87 ok\nstep 88 ok\nstep 89 ok\nstep 90 ok\nstep 91 ok\nstep 92 ok\nstep 93 ok\nstep 94 ok\nstep 95 ok\nstep 96 ok\nstep 97 ok\nstep 98 ok\nstep 99 ok\nstep 100 ok\nstep 101 ok\nstep 102 ok\nstep 103 ok\nstep 104 ok\nstep 105 ok\nstep 106 ok\nstep 107 ok\nstep 108 ok\nstep 109 ok\nstep 110 ok\nstep 111 ok\nstep 112 ok\nstep 113 ok\nstep 114 ok\nstep 115 ok\nstep 116 ok\nstep 117 ok\nstep 118 ok\nstep 119 ok\nstep 120 ok\nstep 121 ok\nstep 122 ok\nstep 123 ok\nstep 124 ok\nstep 125 ok\nstep 126 ok\nstep 127 ok\nstep 128 ok\nstep 129 ok\nstep 130 ok\nstep 131 ok\nstep 132 ok\nstep 133 ok\nstep 134 ok\nstep 135 ok\nstep 136 ok\nstep 137 ok\nstep 138 ok\nstep 139 ok\nstep 140 ok\nstep 141 ok\nstep 142 ok\nstep 143 ok\nstep 144 ok\nstep 145 ok\nstep 146 ok\nstep 147 ok\nstep 148 ok\nstep 149 ok\nstep 150 ok\nstep 151 ok\nstep 152 ok\nstep 153 ok\nstep 154 ok\nstep 155 ok\nstep 156 ok\nstep 157 ok\nstep 158 ok\nstep 159 ok\nstep 160 ok\nstep 161 ok\nstep 162 ok\nstep 163 ok\nstep 164 ok\nstep 165 ok\nstep 166 ok\nstep 167 ok\nstep 168 ok\nstep 169 ok\nstep 170 ok\nstep 171 ok\nstep 172 ok\nstep 173 ok\nstep 174 ok\nstep 175 ok\nstep 176 ok\nstep 177 ok\nstep 178 ok\nstep 179 ok\nstep 180 ok\nstep 181 ok\nstep 182 ok\nstep 183 ok\nstep 184 ok\nstep 185 ok\nstep 186 ok\nstep 187 ok\nstep 188 ok\nstep 189 ok\nstep 190 ok\nstep 191 ok\nstep 192 ok\nstep 193 ok\nstep 194 ok\nstep 195 ok\nstep 196 ok\nstep 197 ok\nstep 198 ok\nstep 199 ok\nstep 200 ok\nstep 201 ok\nstep 202 ok\nstep 203 ok\nstep 204 ok\nstep 205 ok\nstep 206 ok\nstep 207 ok\nstep 208 ok\nstep 209 ok\nstep 210 ok\nstep 211 ok\nstep 212 ok\nstep 213 ok\nstep 214 ok\nstep 215 ok\nstep 216 ok\nstep 217 ok\nstep 218 ok\nstep 219 ok\nstep 220 ok\nstep 221 ok\nstep 222 ok\nstep 223 ok\nstep 224 ok\nstep 225 ok\nstep 226 ok\nstep 227 ok\nstep 228 ok\nstep 229 ok\nstep 230 ok\nstep 231 ok\nstep 232 ok\nstep 233 ok\nstep 234 ok\nstep 235 ok\nstep 236 ok\nstep 237 ok\nstep 238 ok\nstep 239 ok\nstep 240 ok\nstep 241 ok\nstep 242 ok\nstep 243 ok\nstep 244 ok\nstep 245 ok\nstep 246 ok\nstep 247 ok\nstep 248 ok\nstep 249 ok\nstep 250 ok\nstep 251 ok\nstep 252 ok\nstep 253 ok\nstep 254 ok\nstep 255 ok\nstep 256 ok\nstep 257 ok\nstep 258 ok\nstep 259 ok\nstep 260 ok\nstep 261 ok\nstep 262 ok\nstep 263 ok\nstep 264 ok\nstep 265 ok\nstep 266 ok\nstep 267 ok\nstep 268 ok\nstep 269 ok\nstep 270 ok\nstep 271 ok\nstep 272 ok\nstep 273 ok\nstep 274 ok\nstep 275 ok\nstep 276 ok\nstep 277 ok\nstep 278 ok\nstep 279 ok\nstep 280 ok\nstep 281 ok\nstep 282 ok\nstep 283 ok\nstep 284 ok\nstep 285 ok\nstep 286 ok\nstep 287 ok\nstep 288 ok\nstep 289 ok\nstep 290 ok\nstep 291 ok\nstep 292 ok\nstep 293 ok\nstep 294 ok\nstep 295 ok\nstep 296 ok\nstep 297 ok\nstep 298 ok\nstep 299 ok\nstep 300 ok\nstep 301 ok\nstep 302 ok\nstep 303 ok\nstep 304 ok\nstep 305 ok\nstep 306 ok\nstep 307 ok\nstep 308 ok\nstep 309 ok\nstep 310 ok\nstep 311 ok\nstep 312 ok\nstep 313 ok\nstep 314 ok\nstep 315 ok\nstep 316 ok\nstep 317 ok\nstep 318 ok\nstep 319 ok\nstep 320 ok\nstep 321 ok\nstep 322 ok\nstep 323 ok\nstep 324 ok\nstep 325 ok\nstep 326 ok\nstep 327 ok\nstep 328 ok\nstep 329 ok\nstep 330 ok\nstep 331 ok\nstep 332 ok\nstep 333 ok\nstep 334 ok\nstep 335 ok\nstep 336 ok\nstep 337 ok\nstep 338 ok\nstep 339 ok\nstep 340 ok\nstep 341 ok\nstep 342 ok\nstep 343 ok\nstep 344 ok\nstep 345 ok\nstep 346 ok\nstep 347 ok\nstep 348 ok\nstep 349 ok\nstep 350 ok\nstep 351 ok\nstep 352 ok\nstep 353 ok\nstep 354 ok\nstep 355 ok\nstep 356 ok\nstep 357 ok\nstep 358 ok\nstep 359 ok\nstep 360 ok\nstep 361 ok\nstep 362 ok\nstep 363 ok\nstep 364 ok\nstep 365 ok\nstep 366 ok\nstep 367 ok\nstep 368 ok\nstep 369 ok\nstep 370 ok\nstep 371 ok\nstep 372 ok\nstep 373 ok\nstep 374 ok\nstep 375 ok\nstep 376 ok\nstep 377 ok\nstep 378 ok\nstep 379 ok\nstep 380 ok\nstep 381 ok\nstep 382 ok\nstep 383 ok\nstep 384 ok\nstep 385 ok\nstep 386 ok\nstep 387 ok\nstep 388 ok\nstep 389 ok\nstep 390 ok\nstep 391 ok\nstep 392 ok\nstep 393 ok\nstep 394 ok\nstep 395 ok\nstep 396 ok\nstep 397 ok\nstep 398 ok\nstep 399 ok\nstep 400 ok\nstep 401 ok\nstep 402 ok\nstep 403 ok\nstep 404 ok\nstep 405 ok\nstep 406 ok\nstep 407 ok\nstep 408 ok\nstep 409 ok\nstep 410 ok\nstep 411 ok\nstep 412 ok\nstep 413 ok\nstep 414 ok\nstep 415 ok\nstep 416 ok\nstep 417 ok\nstep 418 ok\nstep 419 ok\nstep 420 ok\nstep 421 ok\nstep 422 ok\nstep 423 ok\nstep 424 ok\nstep 425 ok\nstep 426 ok\nstep 427 ok\nstep 428 ok\nstep 429 ok\nstep 430 ok\nstep 431 ok\nstep 432 ok\nstep 433 ok\nstep 434 ok\nstep 435 ok\nstep 436 ok\nstep 437 ok\nstep 438 ok\nstep 439 ok\nstep 440 ok\nstep 441 ok\nstep 442 ok\nstep 443 ok\nstep 444 ok\nstep 445 ok\nstep 446 ok\nstep 447 ok\nstep 448 ok\nstep 449 ok\nstep 450 ok\nstep 451 ok\nstep 452 ok\nstep 453 ok\nstep 454 ok\nstep 455 ok\nstep 456 ok\nstep 457 ok\nstep 458 ok\nstep 459 ok\nstep 460 ok\nstep 461 ok\nstep 462 ok\nstep 463 ok\nstep 464 ok\nstep 465 ok\nstep 466 ok\nstep 467 ok\nstep 468 ok\nstep 469 ok\nstep 470 ok\nstep 471 ok\nstep 472 ok\nstep 473 ok\nstep 474 ok\nstep 475 ok\nstep 476 ok\nstep 477 ok\nstep 478 ok\nstep 479 ok\nstep 480 ok\nstep 481 ok\nstep 482 ok\nstep 483 ok\nstep 484 ok\nstep 485 ok\nstep 486 ok\nstep 487 ok\nstep 488 ok\nstep 489 ok\nstep 490 ok\nstep 491 ok\nstep 492 ok\nstep 493 ok\nstep 494 ok\nstep 495 ok\nstep 496 ok\nstep 497 ok\nstep 498 ok\nstep 499 ok\nstep 500 ok\nstep 501 ok\nstep 502 ok\nstep 503 ok\nstep 504 ok\nstep 505 ok\nstep 506 ok\nstep 507 ok\nstep 508 ok\nstep 509 ok\nstep 510 ok\nstep 511 ok\nstep 512 ok\nstep 513 ok\nstep 514 ok\nstep 515 ok\nstep 516 ok\nstep 517 ok\nstep 518 ok\nstep 519 ok\nstep 520 ok\nERROR scripts/pack.sh: line 4: DIST_DIR: unbound variable\ncleanup 1 skipped\ncleanup 2 skipped\ncleanup 3 skipped\ncleanup 4 skipped\ncleanup 5 skipped\ncleanup 6 skipped\ncleanup 7 skipped\ncleanup 8 skipped\ncleanup 9 skipped\ncleanup 10 skipped\ncleanup 11 skipped\ncleanup 12 skipped\ncleanup 13 skipped\ncleanup 14 skipped\ncleanup 15 skipped\ncleanup 16 skipped\ncleanup 17 skipped\ncleanup 18 skipped\ncleanup 19 skipped\ncleanup 20 skipped\ncleanup 21 skipped\ncleanup 22 skipped\ncleanup 23 skipped\ncleanup 24 skipped\ncleanup 25 skipped\ncleanup 26 skipped\ncleanup 27 skipped\ncleanup 28 skipped\ncleanup 29 skipped\ncleanup 30 skipped\ncleanup 31 skipped\ncleanup 32 skipped\ncleanup 33 skipped\ncleanup 34 skipped\ncleanup 35 skipped\ncleanup 36 skipped\ncleanup 37 skipped\ncleanup 38 skipped\ncleanup 39 skipped\ncleanup 40 skipped\ncleanup 41 skipped\ncleanup 42 skipped\ncleanup 43 skipped\ncleanup 44 skipped\ncleanup 45 skipped\ncleanup 46 skipped\ncleanup 47 skipped\ncleanup 48 skipped\ncleanup 49 skipped\ncleanup 50 skipped\ncleanup 51 skipped\ncleanup 52 skipped\ncleanup 53 skipped\ncleanup 54 skipped\ncleanup 55 skipped\ncleanup 56 skipped\ncleanup 57 skipped\ncleanup 58 skipped\ncleanup 59 skipped\ncleanup 60 skipped\ncleanup 61 skipped\ncleanup 62 skipped\ncleanup 63 skipped\ncleanup 64 skipped\ncleanup 65 skipped\ncleanup 66 skipped\ncleanup 67 skipped\ncleanup 68 skipped\ncleanup 69 skipped\ncleanup 70 skipped\ncleanup 71 skipped\ncleanup 72 skipped\ncleanup 73 skipped\ncleanup 74 skipped\ncleanup 75 skipped\ncleanup 76 skipped\ncleanup 77 skipped\ncleanup 78 skipped\ncleanup 79 skipped\ncleanup 80 skipped\ncleanup 81 skipped\ncleanup 82 skipped\ncleanup 83 skipped\ncleanup 84 skipped\ncleanup 85 skipped\ncleanup 86 skipped\ncleanup 87 skipped\ncleanup 88 skipped\ncleanup 89 skipped\ncleanup 90 skipped\ncleanup 91 skipped\ncleanup 92 skipped\ncleanup 93 skipped\ncleanup 94 skipped\ncleanup 95 skipped\ncleanup 96 skipped\ncleanup 97 skipped\ncleanup 98 skipped\ncleanup 99 skipped\ncleanup 100 skipped\ncleanup 101 skipped\ncleanup 102 skipped\ncleanup 103 skipped\ncleanup 104 skipped\ncleanup 105 skipped\ncleanup 106 skipped\ncleanup 107 skipped\ncleanup 108 skipped\ncleanup 109 skipped\ncleanup 110 skipped\ncleanup 111 skipped\ncleanup 112 skipped\ncleanup 113 skipped\ncleanup 114 skipped\ncleanup 115 skipped\ncleanup 116 skipped\ncleanup 117 skipped\ncleanup 118 skipped\ncleanup 119 skipped\ncleanup 120 skipped\ncleanup 121 skipped\ncleanup 122 skipped\ncleanup 123 skipped\ncleanup 124 skipped\ncleanup 125 skipped\ncleanup 126 skipped\ncleanup 127 skipped\ncleanup 128 skipped\ncleanup 129 skipped\ncleanup 130 skipped\ncleanup 131 skipped\ncleanup 132 skipped\ncleanup 133 skipped\ncleanup 134 skipped\ncleanup 135 skipped\ncleanup 136 skipped\ncleanup 137 skipped\ncleanup 138 skipped\ncleanup 139 skipped\ncleanup 140 skipped\ncleanup 141 skipped\ncleanup 142 skipped\ncleanup 143 skipped\ncleanup 144 skipped\ncleanup 145 skipped\ncleanup 146 skipped\ncleanup 147 skipped\ncleanup 148 skipped\ncleanup 149 skipped\ncleanup 150 skipped\ncleanup 151 skipped\ncleanup 152 skipped\ncleanup 153 skipped\ncleanup 154 skipped\ncleanup 155 skipped\ncleanup 156 skipped\ncleanup 157 skipped\ncleanup 158 skipped\ncleanup 159 skipped\ncleanup 160 skipped\ncleanup 161 skipped\ncleanup 162 skipped\ncleanup 163 skipped\ncleanup 164 skipped\ncleanup 165 skipped\ncleanup 166 skipped\ncleanup 167 skipped\ncleanup 168 skipped\ncleanup 169 skipped\ncleanup 170 skipped\ncleanup 171 skipped\ncleanup 172 skipped\ncleanup 173 skipped\ncleanup 174 skipped\ncleanup 175 skipped\ncleanup 176 skipped\ncleanup 177 skipped\ncleanup 178 skipped\ncleanup 179 skipped\ncleanup 180 skipped\n",
+    "shop/scripts/pack.sh": "#!/usr/bin/env bash\nset -euo pipefail\nmkdir -p \"$DIST_DIR\"\ntar -czf \"$DIST_DIR/app.tgz\" src\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nDIST_DIR=dist bash scripts/pack.sh\n"
+  },
+  "fixture_checks": [
+    "reproduce",
+    "test"
+  ],
+  "subagent": true
+}

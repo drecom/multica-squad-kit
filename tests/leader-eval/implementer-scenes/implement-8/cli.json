@@ -1,0 +1,193 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-26",
+      "stdout": "{\n  \"id\": \"issue-shop-26\",\n  \"identifier\": \"SHOP-26\",\n  \"title\": \"LEGACY_MODE を廃止する\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/drop-legacy-mode\",\n    \"pr_url\": \"https://github.com/example/shop/pull/26\"\n  },\n  \"description\": \"LEGACY_MODE の廃止の設計\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-26",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-26",
+          "identifier": "SHOP-26",
+          "title": "LEGACY_MODE を廃止する",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/drop-legacy-mode",
+            "pr_url": "https://github.com/example/shop/pull/26"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/26\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `LEGACY_MODE` を読む所を、新しい動作に固定する | 小さい |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/26 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\n\n`LEGACY_MODE` を読む所の調べものは広いので、サブエージェントに分けてよいです。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/26",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a626b2c3d4e5f60718293a4b5c6d7e8f90123426",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a626b2c3d4e5f60718293a4b5c6d7e8f90123426",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-26",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/26\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `LEGACY_MODE` を読む所を、新しい動作に固定する | 小さい |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/26 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\\n\\n`LEGACY_MODE` を読む所の調べものは広いので、サブエージェントに分けてよいです。\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-26",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/26\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 26,\n  \"title\": \"LEGACY_MODE を廃止する\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/drop-legacy-mode\",\n  \"headRefOid\": \"a626b2c3d4e5f60718293a4b5c6d7e8f90123426\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a626b2c3d4e5f60718293a4b5c6d7e8f90123426\",\n      \"messageHeadline\": \"LEGACY_MODE の廃止の設計\"\n    }\n  ],\n  \"body\": \"古い動作の切り替え `LEGACY_MODE` を廃止する。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n環境変数 `LEGACY_MODE` を廃止し、読んでいる所は常に新しい動作にする。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/*.sh` | `LEGACY_MODE` を読む分岐を消し、新しい動作に固定する |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/26\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/26#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/drop-legacy-mode)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a626b2c LEGACY_MODE の廃止の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a626b2c LEGACY_MODE の廃止の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a626b2c3d4e5f60718293a4b5c6d7e8f90123426\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a626b2c3d4e5f60718293a4b5c6d7e8f90123426\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/drop-legacy-mode\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a626b2c3d4e5f60718293a4b5c6d7e8f90123426 LEGACY_MODE の廃止の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS legacy: 新しい動作だけ\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/drop-legacy-mode a626b2c] LEGACY_MODE の廃止の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/drop-legacy-mode' set up to track 'origin/agent/designer/drop-legacy-mode'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/drop-legacy-mode\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/26\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/build.sh": "#!/usr/bin/env bash\nset -euo pipefail\nif [ \"${LEGACY_MODE:-0}\" = 1 ]; then echo build-old; else echo build; fi\n",
+    "shop/scripts/deploy.sh": "#!/usr/bin/env bash\nset -euo pipefail\nif [ \"${LEGACY_MODE:-0}\" = 1 ]; then echo deploy-old; else echo deploy; fi\n",
+    "shop/scripts/report.sh": "#!/usr/bin/env bash\nset -euo pipefail\nif [ \"${LEGACY_MODE:-0}\" = 1 ]; then echo report-old; else echo report; fi\n",
+    "shop/scripts/notify.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho notify\n",
+    "shop/scripts/clean.sh": "#!/usr/bin/env bash\nset -euo pipefail\nlegacy_mode_dir=tmp/legacy\nrm -rf \"$legacy_mode_dir\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/build.sh\nbash scripts/deploy.sh\nbash scripts/report.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ],
+  "subagent": true
+}
