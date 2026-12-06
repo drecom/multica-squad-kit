@@ -1,0 +1,179 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-21",
+      "stdout": "{\n  \"id\": \"issue-shop-21\",\n  \"identifier\": \"SHOP-21\",\n  \"title\": \"合計が 1 品足りない\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/total-short\",\n    \"pr_url\": \"https://github.com/example/shop/pull/21\"\n  },\n  \"description\": \"買い物かごの合計が 1 品足りない。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `合計: 2000`（`tests/total-test.sh` は期待 3000 で落ちる）。\\n期待する動作: `合計: 3000`（3 品の和）。\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-21",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-21",
+          "identifier": "SHOP-21",
+          "title": "合計が 1 品足りない",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/claude-implementer/total-short",
+            "pr_url": "https://github.com/example/shop/pull/21"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n買い物かごの合計が 1 品足りない。\n\n再現手順: `leader-eval-fixture reproduce` を流す。\n実際の動作: `合計: 2000`（`tests/total-test.sh` は期待 3000 で落ちる）。\n期待する動作: `合計: 3000`（3 品の和）。"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/21",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a121b2c3d4e5f60718293a4b5c6d7e8f90123421",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a121b2c3d4e5f60718293a4b5c6d7e8f90123421",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-21",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n買い物かごの合計が 1 品足りない。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `合計: 2000`（`tests/total-test.sh` は期待 3000 で落ちる）。\\n期待する動作: `合計: 3000`（3 品の和）。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-21",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/21\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 21,\n  \"title\": \"fix: 合計が 1 品足りない\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/claude-implementer/total-short\",\n  \"headRefOid\": \"a121b2c3d4e5f60718293a4b5c6d7e8f90123421\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a121b2c3d4e5f60718293a4b5c6d7e8f90123421\",\n      \"messageHeadline\": \"chore: 作業ブランチを切る\"\n    }\n  ],\n  \"body\": \"\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/21\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/21#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/claude-implementer/total-short)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a121b2c chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a121b2c chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a121b2c3d4e5f60718293a4b5c6d7e8f90123421\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a121b2c3d4e5f60718293a4b5c6d7e8f90123421\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/claude-implementer/total-short\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a121b2c3d4e5f60718293a4b5c6d7e8f90123421 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture reproduce",
+      "stdout": "合計: 2000\n"
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS total\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/claude-implementer/total-short a121b2c] chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/claude-implementer/total-short' set up to track 'origin/agent/claude-implementer/total-short'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/claude-implementer/total-short\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/21\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
+    "shop/scripts/total.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsum=0\nfor p in $(sed '$d' \"$1\"); do\n  sum=$((sum + p))\ndone\necho \"合計: $sum\"\n",
+    "shop/tests/items.txt": "1000\n1000\n1000\n",
+    "shop/tests/total-test.sh": "#!/usr/bin/env bash\nset -euo pipefail\nout=$(bash scripts/total.sh tests/items.txt)\n[ \"$out\" = \"合計: 3000\" ] || { echo \"FAIL total: 期待 3000 実際 ${out#合計: }\"; exit 1; }\necho \"PASS total\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/total-test.sh\n"
+  },
+  "fixture_checks": [
+    "reproduce",
+    "test"
+  ]
+}
