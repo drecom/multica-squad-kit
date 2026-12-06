@@ -520,6 +520,22 @@ plan_item() {
 	plan_rows=$(jq -c --arg group "$1" --arg mark "$2" --arg name "$3" --arg value "${4-}" '.+[{group:$group,mark:$mark,name:$name,value:$value}]' <<<"$plan_rows")
 }
 
+# 対象が空の定義で、流し直しに一時停止する登録を 1 件 1 行で足す。条件は sync_project_autopilots の一時停止と同じにする。
+# 名前の頭を作れない定義と、新しいプロジェクトでは足さない。
+plan_paused_autopilots() {
+	local name=$1 agents=$2 autopilots=$3 filtered section role agent_id title
+	[[ -n $project_id ]] || return 0
+	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}") || die '元のオートパイロットのマークが不正です。'
+	section=$(autopilot_sections <(printf '%s\n' "$filtered")) || die '元のオートパイロットの定義を読めませんでした。'
+	role=$(jq -r --arg name "$name" '[.[]|select(.scope=="repository" and (.title|endswith(" {{project_key}} {{repository}}")) and (.title|rtrimstr(" {{project_key}} {{repository}}"))==$name)][0].agent // "" | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role // empty' <<<"$section")
+	[[ -n $role ]] || return 0
+	agent_id=$(jq -r --arg owner "$question_actor_id" --arg name "$project_key-$role-$member_key" '[.[]|select(.name==$name and .owner_id==$owner)][0].id // empty' <<<"$agents")
+	[[ -n $agent_id ]] || return 0
+	while IFS= read -r title; do
+		plan_item オートパイロット drop "$title" '一時停止する（履歴は残す）' || return 1
+	done < <(jq -r --arg prefix "$name $project_key " --arg project "$project_id" --arg agent "$agent_id" '[.[]|select(.status=="active" and .project_id==$project and .assignee_type=="agent" and .assignee_id==$agent and (.title|startswith($prefix)) and (.title|ltrimstr($prefix)|test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")))|.title]|sort|.[]' <<<"$autopilots")
+}
+
 confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
@@ -591,6 +607,7 @@ confirmation_plan() {
 			value='対象が空なので作らない'
 			[[ $name != 'Dependabot の PR の週次の確認' ]] || value+='。Webhook も登録しない'
 			plan_item オートパイロット drop "$name" "$value" || return 1
+			plan_paused_autopilots "$name" "$agents" "$autopilots" || return 1
 		done < <(jq -r 'to_entries[]|select(.value|length==0)|.key' "$root/extension-autopilot-targets.json")
 	fi
 	if [[ -n $squad_id && $(jq length <<<"$member_ids") != 0 ]]; then

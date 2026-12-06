@@ -258,6 +258,7 @@ source "$root/lib/ui.sh"
 source "$root/lib/check.sh"
 source "$root/lib/render.sh"
 source "$root/lib/answers.sh"
+source "$root/lib/autopilots.sh"
 source "$root/lib/questions.sh"
 server_url=https://example.test; workspace_id=workspace-a; project_id=project-a
 project_key=demo; member_key=owner; question_actor_id=actor
@@ -278,12 +279,60 @@ echo 'PASS autopilot-targets: 確認の表示は、原本の定期確認を対�
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
 jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の見張り "))' "$TEST_DB/plan.json" >/dev/null
-jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop")]|map({name,value})==[{name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},{name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない。Webhook も登録しない"}]' "$TEST_DB/plan.json" >/dev/null
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop" and .value!="一時停止する（履歴は残す）")]|map({name,value})==[{name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},{name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない。Webhook も登録しない"}]' "$TEST_DB/plan.json" >/dev/null
 cat "$test_dir/out" "$test_dir/err" >"$test_dir/plan-display"
 grep -qF '週 1 回の依存ライブラリの脆弱性チェック  対象が空なので作らない' "$test_dir/plan-display"
 grep -qF 'Dependabot の PR の週次の確認  対象が空なので作らない。Webhook も登録しない' "$test_dir/plan-display"
-cp "$test_dir/phase5-package-targets" "$phase5_package/extension-autopilot-targets.json"
 echo 'PASS autopilot-targets: 対象が {} の定義は、確認の表示に作らないものとして出し、Webhook も登録しないと添える'
+
+# 4-1、5-1: 対象が空の定義の行のすぐ後に、有効な登録だけを名前の順に 1 件 1 行で並べる。
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop")|{name,value}]==[
+ {name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},
+ {name:"週 1 回の依存ライブラリの脆弱性チェック demo example/app",value:"一時停止する（履歴は残す）"},
+ {name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない。Webhook も登録しない"},
+ {name:"Dependabot の PR の週次の確認 demo example/app",value:"一時停止する（履歴は残す）"}]' "$TEST_DB/plan.json" >/dev/null
+grep -qF 'Dependabot の PR の週次の確認 demo example/app  一時停止する（履歴は残す）' "$test_dir/plan-display"
+# 4-2: 確認に並んだ登録は、同じスタブで流し直したときに active から paused へ変わる登録と一致する。
+jq -r '[.[]|select(.group=="オートパイロット" and .value=="一時停止する（履歴は残す）")|.name]|sort|.[]' "$TEST_DB/plan.json" >"$test_dir/plan-paused"
+cat >"$test_dir/phase5-sync" <<'SYNC'
+set -euo pipefail
+root=$TEST_PACKAGE
+cd "$root"
+die() { echo "$*" >&2; exit 1; }
+source "$root/lib/ui.sh"
+source "$root/lib/check.sh"
+source "$root/lib/render.sh"
+source "$root/lib/project.sh"
+source "$root/lib/autopilots.sh"
+server_url=https://example.test; workspace_id=workspace-a
+project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
+# 導入の確認が読む作業の置き場は、書き換えないように写して使う。
+project_work=$TEST_DB/sync-work
+rm -rf "$project_work"; cp -R "$TEST_DB/work" "$project_work"
+records=$(cat "$project_work/records.json")
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
+selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
+jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
+prepare_autopilots
+managed=$(jq -c --argjson agents "$(jq '.agents' "$TEST_DB/db.json")" 'with_entries(.value as $r | .value=($agents[]|select(.id==$r.id)))' <<<"$records")
+sync_project_autopilots "$managed"
+SYNC
+/bin/bash "$test_dir/phase5-sync" >"$test_dir/out" 2>"$test_dir/err"
+jq -r '[.autopilots[]|select(.status=="paused")|.title]|sort|.[]' "$TEST_DB/db.json" | grep -vxF 'Dependabot の PR の週次の確認 demo example/wiki' >"$test_dir/synced-paused"
+[[ $(wc -l <"$test_dir/plan-paused") -eq 2 ]]
+cmp "$test_dir/plan-paused" "$test_dir/synced-paused"
+echo 'PASS autopilot-targets: 確認に並んだ一時停止する登録は、流し直しで active から paused に変わった登録と一致する'
+cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"
+# paused の登録（外したリポジトリの wiki と phase5-1）と、担当が違う登録（phase5-2）は並べない。
+phase5_edit '.autopilots|=map(if .id=="phase5-1" then .status="paused" else . end)'
+/bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop" and .value=="一時停止する（履歴は残す）")|.name]|length==1' "$TEST_DB/plan.json" >/dev/null
+phase5_edit '.autopilots|=map(if .id=="phase5-2" then .assignee_id="agent-other" else . end)'
+/bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
+jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop")|.value]==["対象が空なので作らない","対象が空なので作らない。Webhook も登録しない"]' "$TEST_DB/plan.json" >/dev/null
+cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"
+cp "$test_dir/phase5-package-targets" "$phase5_package/extension-autopilot-targets.json"
+echo 'PASS autopilot-targets: 対象が空の定義の行の後に、有効な登録だけを 1 件 1 行で並べ、一時停止の登録と担当の違う登録は並べない'
 
 for id in phase5-0 phase5-1; do
  cp "$test_dir/phase5-baseline" "$TEST_DB/db.json"
