@@ -1451,7 +1451,7 @@ head_checks() {
 			'($confirmed | length) > 0 and all($confirmed[]; . as $token | ($head | ascii_downcase) | startswith($token | ascii_downcase))')
 		if [[ $same != true ]]; then
 			base_only_check "$issue" "$(jq -r '.confirmed | join(" ")' <<<"$res")" \
-				"PR の今の head（${MERGE_HEAD}）が最終レビューの確認したコミット（$(jq -r '.confirmed | join("、")' <<<"$res")）と違う。今の head で最終レビューを頼み直す"
+				"PR の今の head（${MERGE_HEAD}）が最終レビューの確認したコミット（$(jq -r '.confirmed | join("、")' <<<"$res")）と違う。今の head のレビューと E2E の回を前の回にして最終レビューを頼む。その回がなければ、先に今の head でレビューと E2E を頼み直す"
 		fi
 	fi
 	[[ -z $MERGE_REDO_HEAD ]] || return 0
