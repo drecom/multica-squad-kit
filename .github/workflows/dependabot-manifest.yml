@@ -1,0 +1,82 @@
+name: Dependabot manifest
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: dependabot-manifest-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  manifest:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dependabot-manifest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Regenerate the manifest for the PR head
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          if [[ $(git rev-parse FETCH_HEAD) != "$PR_HEAD" ]]; then
+            exit 0
+          fi
+          git diff --no-renames --name-only -z "HEAD...$PR_HEAD" > "$RUNNER_TEMP/dependabot-paths"
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              MANIFEST) ;;
+              .github/workflows/*)
+                if [[ ! $path =~ ^\.github/workflows/[^/]+\.ya?ml$ ]]; then
+                  exit 0
+                fi
+                ;;
+              *) exit 0 ;;
+            esac
+          done < "$RUNNER_TEMP/dependabot-paths"
+
+          generator=$(git show HEAD:scripts/manifest.sh)
+          tree="$RUNNER_TEMP/dependabot-head"
+          git worktree add --detach "$tree" "$PR_HEAD"
+          cd "$tree"
+          bash -c "$generator" scripts/manifest.sh
+          git add -- MANIFEST
+          if git diff --cached --quiet -- MANIFEST; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'ci: Dependabot の更新に MANIFEST を合わせる'
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: steps.manifest.outputs.commit != ''
+        with:
+          client-id: ${{ vars.MANIFEST_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MANIFEST_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Push the manifest commit to the Dependabot branch
+        if: steps.manifest.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          MANIFEST_COMMIT: ${{ steps.manifest.outputs.commit }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ $(git rev-parse "$MANIFEST_COMMIT^1") == "$PR_HEAD" ]]
+          destination="refs/heads/$PR_BRANCH"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force-with-lease="$destination:$PR_HEAD" origin "$MANIFEST_COMMIT:$destination"

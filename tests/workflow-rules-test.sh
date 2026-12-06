@@ -47,6 +47,15 @@ def action_body(lines, action):
 def check(directory):
     files = sorted([*directory.glob('*.yml'), *directory.glob('*.yaml')])
     require(files, 'ワークフローがない')
+    privileged_workflows = {
+        'private-terms-pr.yml': 'workflow_run:',
+        'dependabot-manifest.yml': 'pull_request_target:',
+    }
+    secret_environments = {
+        'private-terms.yml': 'private-terms',
+        'private-terms-pr.yml': 'private-terms',
+        'dependabot-manifest.yml': 'dependabot-manifest',
+    }
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
         if path.name != 'release-assets.yml':
@@ -66,19 +75,35 @@ def check(directory):
                         f'{path.name}: 認証情報を残す理由がない')
         privileged_events = [line.strip() for line in lines
                              if re.match(r'^\s*(pull_request_target|workflow_run):', line)]
-        allowed_events = ['workflow_run:'] if path.name == 'private-terms-pr.yml' else []
+        allowed_events = [privileged_workflows[path.name]] if path.name in privileged_workflows else []
         require(privileged_events == allowed_events, f'{path.name}: 特権のきっかけが違う')
         secrets = sum('secrets.' in line for line in lines)
-        require(not secrets or path.name in ('private-terms.yml', 'private-terms-pr.yml'),
+        require(not secrets or path.name in secret_environments,
                 f'{path.name}: 秘密の参照が専用のワークフローの外にある')
         guarded = 0
         for job in job_names(lines):
             body = section(lines, job + ':', 2)
             count = sum('secrets.' in line for line in body)
             if count:
-                require('    environment: private-terms' in body, f'{path.name}: 秘密を使うジョブの Environment が違う')
+                require(f'    environment: {secret_environments[path.name]}' in body,
+                        f'{path.name}: 秘密を使うジョブの Environment が違う')
                 guarded += count
         require(guarded == secrets, f'{path.name}: 秘密の参照が保護されたジョブの外にある')
+
+    manifest = (directory / 'dependabot-manifest.yml').read_text(encoding='utf-8').splitlines()
+    require(section(section(manifest, 'on:', 0), 'pull_request_target:', 2) == [
+        '    branches: [main]', '    types: [opened, synchronize, reopened]',
+    ], 'dependabot-manifest: main 向けの PR のきっかけが違う')
+    require(section(manifest, 'permissions:', 0) == ['  contents: read'],
+            'dependabot-manifest: ワークフローの権限が違う')
+    require(section(section(manifest, 'manifest:', 2), 'if: >-', 4) == [
+        "      github.event.pull_request.user.login == 'dependabot[bot]' &&",
+        '      github.event.pull_request.head.repo.id == github.event.repository.id &&',
+        "      startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')",
+    ], 'dependabot-manifest: Dependabot の同じリポジトリの PR に限っていない')
+    checkout = action_body(manifest, 'actions/checkout')
+    require('          ref: ${{ github.sha }}' in checkout and '          persist-credentials: false' in checkout,
+            'dependabot-manifest: checkout が main の SHA と読み取りに限られていない')
 
     lines = (directory / 'check.yml').read_text(encoding='utf-8').splitlines()
     summary = section(lines, 'checks-passed:', 2)
