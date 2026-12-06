@@ -107,7 +107,7 @@ for scene in closed unclosed quote bullet number space bracket; do
 	make_merge_scale "$scene" >"$test_dir/scale-size"
 	read -r count bytes <"$test_dir/scale-size"
 	set_pr_body "$(<"$test_dir/scale-body")"
-	[[ $(jq -j .body "$test_dir/body.json" | wc -m | tr -d " ") -eq $body_chars ]] || fail "PR の本文が $body_chars 字でない"
+	[[ $(jq -j .body "$test_dir/body.json" | python3 -I -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8")))') -eq $body_chars ]] || fail "PR の本文が $body_chars 字でない"
 	: >"$test_dir/python-calls"
 	: >"$test_dir/python-times"
 	run final-1
