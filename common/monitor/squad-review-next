@@ -491,6 +491,18 @@ def mention_role(role_id):
     return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
 
 
+keep_change = "最終レビューの依頼と残した ❌ が合わない。結果と指示の再確認が要る"
+review_ng = {
+    entry["reply"]["id"]: entry for entry in results
+    if entry["result"]["mark"] == "ng" and round_kind(entry["round"]) == "review"
+}
+final_snapshot = finals.get(round_id, {}).get("kept", [])
+
+
+def snapshot_matches(snapshot):
+    return {item["id"] for item in snapshot} == set(review_ng)
+
+
 mismatched = [entry for entry in results if not matches(entry["result"], entry["round"])]
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
@@ -506,28 +518,34 @@ if mismatched:
         scope, pick = field(round_comment, "見る範囲:"), field(round_comment, "振り分け:")
         if not scope or not pick:
             stop("最終レビューの回に 見る範囲: か 振り分け: の行がない")
-        emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
+        if not snapshot_matches(final_snapshot):
+            stop(keep_change, True)
+        emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick, "kept": final_snapshot})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
-keeps = judge.get("keeps") or []
-kept_entries, effective = [], set()
-for entry in results:
-    if entry["result"]["mark"] != "ng" or round_kind(entry["round"]) == "final":
-        continue
-    at = order[id(entry["reply"])]
-    pointing = [line for line in keeps if line["target"] == entry["reply"].get("id") and line["id"] in by_id and order[id(by_id[line["id"]])] > at]
-    effective.update(id(line) for line in pointing)
-    valid = [line for line in pointing if line["valid"]]
-    if valid:
-        kept_entries.append({"entry": entry, "instruction": max(valid, key=lambda line: order[id(by_id[line["id"]])])["instruction"]})
-    elif pointing:
-        stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {pointing[-1]['instruction']}）", True)
-for line in keeps:
-    if line["id"] not in by_id or order[id(by_id[line["id"]])] <= order[id(round_comment)] or id(line) in effective:
-        continue
-    print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
+kept_replies = []
+if kind == "final":
+    if not snapshot_matches(final_snapshot):
+        stop(keep_change, True)
+    kept_replies = final_snapshot
+else:
+    keeps = judge.get("keeps") or []
+    latest = {}
+    for line in keeps:
+        entry = review_ng.get(line["target"])
+        if entry is not None and order[id(by_id[line["id"]])] > order[id(entry["reply"])]:
+            latest[line["target"]] = line
+        elif order[id(by_id[line["id"]])] > order[id(round_comment)]:
+            print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
+    for target, entry in review_ng.items():
+        line = latest.get(target)
+        if line is None:
+            continue
+        if not line["valid"]:
+            stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {line['instruction']}）", True)
+        kept_replies.append({"id": target, "instruction": line["instruction"]})
+kept_entries = [{"entry": review_ng[item["id"]], "instruction": item["instruction"]} for item in kept_replies]
 kept_ids = {id(item["entry"]) for item in kept_entries}
-kept_replies = [{"id": item["entry"]["reply"].get("id"), "instruction": item["instruction"]} for item in kept_entries]
 
 flagged = [
     key_of.get(entry["id"], entry["id"]) for entry in results
@@ -825,6 +843,12 @@ def design_rollup():
 
 
 def merge(final_round):
+    if final_round:
+        snapshot = finals[final_round["id"]]["kept"]
+        if not snapshot_matches(snapshot) or {item["id"]: item["instruction"] for item in snapshot} != {
+            item["id"]: item["instruction"] for item in kept_replies
+        }:
+            stop(keep_change, True)
     kept = design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
     for entry in results:
@@ -1888,6 +1912,7 @@ decide() {
 			[[ $form != final ]] || printf '振り分け: %s\n' "$(jq -r .pick <<<"$res")"
 			printf 'コミットが合わず頼み直す役: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
+			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
 			jq -r '.[]' <<<"$request_lines"
 			if [[ $form == final ]]; then

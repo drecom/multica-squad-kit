@@ -148,6 +148,11 @@ result round-1 qa ✅ "$sha" なし
 keep_line keep-1 "$cr" no-such-comment
 run round-1
 expect_leader "残す指摘: の指示が、このタスクの人間のコメントでない（code-reviewer: no-such-comment）"
+human_instruction human-1-ok
+keep_line keep-good "$cr" human-1-ok
+keep_line keep-latest "$cr" no-such-comment
+run round-1
+expect_leader "残す指摘: の指示が、このタスクの人間のコメントでない（code-reviewer: no-such-comment）"
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
@@ -160,7 +165,39 @@ human_instruction human-1-ok
 keep_line keep-good "$cr" human-1-ok
 run round-1
 expect_posted 最終レビュー "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
-echo 'PASS review-next-decide-keep: 指示が人間のコメントでない行は、依頼を書かず理由つきで止まる。有効な行が別にあれば、それで残す'
+echo 'PASS review-next-decide-keep: 同じ結果への最新の行を照合する。無効な指示で止まり、あとから正しい指示に訂正できる'
+
+reset
+set_merge_roster
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+human_instruction human-1-ok
+keep_line keep-1 "$cr" human-1-ok
+kept_line="残した ❌: $cr 指示: human-1-ok"
+add final-1 orchestrator "$(keep_final_body "$kept_line")"
+result final-1 claude-principal ✅ "$old" なし
+run final-1
+expect_status 0
+grep -qxF "$kept_line" <<<"$(posted_body)" || fail '頼み直しに残した ❌ の行がない'
+add retry-1 orchestrator "$(posted_body)"
+: >"$test_dir/posted.jsonl"
+result retry-1 claude-principal ✅ "$sha" なし
+human_instruction human-2-ok
+keep_line keep-2 "$cr" human-2-ok
+merge_depth=$(depth_line 1)
+merge_findings="直さずに残した指摘: 1 件"$'\n'"- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む"
+run retry-1
+expect_merge_posted "$(merge_body retry-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" retry-1
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+: >"$test_dir/status-calls"
+result round-1 code-reviewer ❌ "$sha" なし 新しい結果
+keep_line keep-new "$(last_id)" human-2-ok
+run retry-1
+expect_leader '最終レビューの依頼と残した ❌ が合わない'
+echo 'PASS review-next-decide-keep: 頼み直しとマージは最終レビューの依頼にある指示を引き継ぐ。あとから結果が入れ替わるとマージの依頼を書かない'
 
 reset
 base_round

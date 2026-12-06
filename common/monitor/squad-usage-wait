@@ -152,8 +152,8 @@ proceed_note() {
 }
 
 wake_targets() {
-	local rules=$1 process=$2 leader=$3 round=$4
-	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" '
+	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-}
+	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" '
 		def lines: (.instruction // "") | split("\n");
 		[.[] | select(.enabled == true and .agent_id == $leader
 				and (lines | .[0]) == $mark
@@ -161,7 +161,8 @@ wake_targets() {
 				and (if $round == "" then (lines | any(startswith("回:")) | not) else (lines | any(. == "回: " + $round)) end))
 			| (lines | map(select(startswith("再開の時刻: "))) | first // "") as $line
 			| ($line | sub("^再開の時刻: "; "")) as $time
-			| {id, time: $time, epoch: (if $line == "" then null else ($time | try fromdateiso8601 catch null) end)}]' <<<"$rules"
+			| {id, time: $time, epoch: (if $line == "" or ($scene != "" and (lines | any(. == "場面: " + $scene) | not))
+				then null else ($time | try fromdateiso8601 catch null) end)}]' <<<"$rules"
 }
 
 delete_wakeups() {
@@ -185,9 +186,10 @@ clear_wakeups() {
 }
 
 wait_or_exceed() {
-	local issue=$1 process=$2 leader=$3 round=$4 resume=$5 text=$6
+	local issue=$1 process=$2 leader=$3 round=$4 resume=$5 text=$6 scene=${7:-}
 	local comments start rules targets candidate use_id instruction response resume_text start_text
 	local cutoff=0 answered_wait='' expiry others_ids
+	[[ $process == principal ]] || scene=
 	load_answer_record "$leader" || return 1
 	if [[ -n $record_latest ]]; then
 		expiry=$(jq -r '.expiry' <<<"$record_latest")
@@ -211,7 +213,7 @@ wait_or_exceed() {
 		return 4
 	fi
 	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
-	targets=$(wake_targets "$rules" "$process" "$leader" "$round") || return 1
+	targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene") || return 1
 	candidate=$(jq -c '[.[] | select(.epoch != null)] | sort_by(.epoch) | first // empty' <<<"$targets") || return 1
 	if [[ -n $candidate && -n $answered_wait ]] && (($(jq -r '.epoch' <<<"$candidate") > resume)); then candidate=; fi
 	if [[ -n $candidate ]]; then
@@ -222,6 +224,7 @@ wait_or_exceed() {
 		{
 			printf '%s\n' "$WAIT_MARK"
 			printf '工程: %s\n' "$process"
+			[[ -z $scene ]] || printf '場面: %s\n' "$scene"
 			[[ -z $round ]] || printf '回: %s\n' "$round"
 			printf '再開の時刻: %s\n' "$resume_text"
 			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を流し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
@@ -345,7 +348,7 @@ pick() {
 					text='両系統が上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
 				fi
 				status=0
-				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" || status=$?
+				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 				return "$status" ;;
 			*)
 				echo "squad-dispatch-pick が失敗した（終了 ${status}）" >&2
@@ -390,7 +393,7 @@ pick() {
 			return 0
 		fi
 		status=0
-		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" || status=$?
+		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 		return "$status"
 	fi
 	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片系統の構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"

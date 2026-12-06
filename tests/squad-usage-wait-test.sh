@@ -42,6 +42,21 @@ scene_call claude-implementer:completed claude-fixer:completed codex-fixer:compl
 run principal 最終レビュー
 expect_status 0
 [[ $(dispatch_calls) == 'principal Claude' ]]
+scene_call claude-implementer:completed
+set_roster claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal orchestrator
+jq '.[0] as $run | [range(500) | $run + {id: ("run-" + (tostring)), trigger_comment_id: ("result-" + (tostring)),
+	delivered_comment_ids: [range(14) | ("delivered-comment-" + (tostring))]}]' \
+	"$test_dir/runs.json" >"$test_dir/large-runs.json"
+mv "$test_dir/large-runs.json" "$test_dir/runs.json"
+[[ $(wc -c <"$test_dir/runs.json") -gt 131072 ]]
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal Claude' ]]
+assert_no_rejected_calls
+set_runs
+run principal 最終レビュー
+expect_status 0
+[[ $(dispatch_calls) == 'principal' ]]
 scene_call codex-implementer:completed codex-fixer:completed claude-fixer:completed
 run principal 最終レビュー
 [[ $(dispatch_calls) == 'principal Codex' ]]
@@ -196,6 +211,10 @@ run principal 診断
 expect_status 3
 expect_out "使用率の待ち: principal を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ $(wakeup_count) == 1 && -z $(dispatch_calls) ]]
+assert_jq '.instruction | split("\n") | any(. == "場面: 診断")' "$test_dir/wakeups.jsonl"
+run principal '設計と PR の見直し'
+expect_status 3
+assert_jq '.instruction | split("\n") | any(. == "場面: 設計と PR の見直し")' "$test_dir/wakeups.jsonl"
 echo 'PASS usage-wait: 片系統の構成で上限に近ければ待つ'
 
 reset
