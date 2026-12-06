@@ -955,7 +955,7 @@ e26b5ee533876699ae634f2bb713b7c7e0d1fb290679b59a0505df1141bd166f  ./tests/squad-
 78582a407209e1c28d4b6ce7e407663b039e9e4e7827557ee91b479338a0afc9  ./tests/squad-usage-wait-cancel-test.sh
 75d74c979634d67b399572ffac349615d5e8bbec4b200ee88c581babb852c9d1  ./tests/squad-usage-wait-count-test.sh
 0ce058585ba143453cc93273b75e5d19249eec3e975d17c46d1de3422e793439  ./tests/squad-usage-wait-jq-fail-test.sh
-5c1ea01361de4c28c82b1075ec4c528572efb7346b7fd146be2bfcf17f76961c  ./tests/squad-usage-wait-jq-test.sh
+cb9db107e643142a3a96f94508244c901245758071e60d817081abb04ca7c5c5  ./tests/squad-usage-wait-jq-test.sh
 d893dffd9889e2b4fb9a64879943df0f0282a6b76a776f103739fb3366ce9b2d  ./tests/squad-usage-wait-list-test.sh
 e224f140a9bfa2a32d2d9a530b68a691d8f72295fd4264ea003c115280b1fadc  ./tests/squad-usage-wait-proceed-test.sh
 e65041e2c7242ffd7f97119eba6e851c8cbc1b40a8094541af8bd8d411e44be0  ./tests/squad-usage-wait-records-test.sh
