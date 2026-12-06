@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-started-record-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# この部分は、数えない制御記録を、着手したものとして書き済みと数えること、数えない行を標準エラーへ出すこと、書く本文に数えない行を作らないことを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 run_item=$(fixture issue-runs)
-set_runs() { # JSON の配列（実行の差分）
+set_runs() {
 	jq -n --argjson base "$run_item" --argjson over "$1" '[$over[] | $base + .]' >"$test_dir/runs.json"
 }
 written() {
@@ -20,7 +18,6 @@ requested() {
 
 fence=$'```\n修正の依頼: 1 回目\n前の回: round-1\n```'
 
-# 数えない制御記録は、実行の記録に起動のコメントか届けたコメントとして残っていれば、書き済みにする。
 reset
 ok_round
 add uncounted-next orchestrator "$fence"
@@ -33,14 +30,12 @@ add uncounted-next orchestrator "$fence"
 set_runs '[{"agent_id": "claude-fixer", "status": "running", "trigger_comment_id": "other", "delivered_comment_ids": ["x", "uncounted-next"]}]'
 run round-1
 written
-# 実行の記録に残っておらず、メンションもなければ、書き済みにせず、次の依頼を 1 回書く。
 reset
 ok_round
 add uncounted-next orchestrator "$fence"
 set_runs '[{"agent_id": "claude-fixer", "status": "running", "trigger_comment_id": "other", "delivered_comment_ids": []}]'
 run round-1
 requested
-# 実行の記録を読めなければ、書かずに終了 1 で止まる。
 reset
 ok_round
 add uncounted-next orchestrator "$fence"
@@ -50,8 +45,7 @@ expect_status 1
 [[ ! -s $test_dir/posted.jsonl ]] || fail "実行の記録を読めないのに書いた: $(<"$test_dir/posted.jsonl")"
 echo 'PASS review-next-decide: 数えない制御記録は、実行の記録に起動か届けたコメントとして残っていれば書き済みにし、なければ次の依頼を書き、読めなければ書かず終了 1 になる'
 
-# 実行の一覧が 500 件・156 KB を超えても、引数の上限にかからず照合できる。着手したコメントが末尾にあれば書き済み、なければ次の依頼を書く。
-big_runs() { # 末尾の起動のコメント
+big_runs() {
 	jq -n --argjson base "$run_item" --arg last "$1" '[range(500) | $base + {agent_id: "claude-fixer", status: "completed", trigger_comment_id: "filler-\(.)", delivered_comment_ids: [range(8) | "pad-\(.)-" + ("x" * 36)]}] + [$base + {agent_id: "claude-fixer", status: "running", trigger_comment_id: $last, delivered_comment_ids: []}]' >"$test_dir/runs.json"
 	[[ $(wc -c <"$test_dir/runs.json") -gt 160000 ]] || fail "実行の一覧が 156 KB を超えていない"
 }
@@ -67,7 +61,6 @@ add uncounted-next orchestrator "$fence"
 big_runs other
 run round-1
 requested
-# 照合そのものが失敗したときは、着手なしと区別し、書かずに終了 1 で止まる。
 reset
 ok_round
 add uncounted-next orchestrator "$fence"
@@ -78,7 +71,6 @@ expect_status 1
 echo 'PASS review-next-decide: 500 件・156 KB を超える実行の一覧でも、着手したコメントを照合できる'
 
 
-# 囲みの外にメンションのある数えない制御記録は、メンションが届くので書き済みにする。囲みの中のメンションと引用だけの記録は、書き済みにしない。
 quoted_mention="> $(mention claude-fixer) 修正の依頼: 1 回目"
 for body in \
 	$'> 修正の依頼: 1 回目\n前の回: round-1\n\n'"$(mention claude-fixer)" \
@@ -110,7 +102,6 @@ for body in \
 done
 echo 'PASS review-next-decide: 囲みの外のメンションがある数えない制御記録は書き済み、囲みの中のメンションと引用だけの記録は書き済みにしない'
 
-# 数えない行は、標準エラーへ <ID> <行> 行目: <理由> で出す。標準出力と終了コードは変えない。
 reset
 ok_round
 add uncounted-next orchestrator $'```\n修正の依頼: 1 回目\n前の回: round-1\n```'
@@ -121,7 +112,6 @@ grep -qx '数えない行: uncounted-next 2 行目: .*' "$test_dir/err" || fail 
 grep -q '数えない行' "$test_dir/out" && fail "数えない行を標準出力に出している: $(<"$test_dir/out")"
 echo 'PASS review-next-decide: 数えない行を標準エラーへ出し、標準出力は変えない'
 
-# マージの本文に写す紐付けの失敗: の段落に、固定の行の頭を持つ行（前の回:、確認したコミット:）があっても、頭を詰めて写すので、書く本文の制御の行は変わらず、止まらない。
 reset
 set_merge_roster
 ok_round

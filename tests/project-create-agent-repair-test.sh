@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 既存の役の引数・指示・モデル・環境を同じ ID で修復する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"

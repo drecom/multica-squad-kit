@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# ログインの読み取りと既存タスクの読み取りで、実際に期限が切れたときの扱いを確認する。
 set -euo pipefail
 source "$(dirname "$0")/squad-usage-check-fixture.sh"
 
-# 時間切れは確認失敗にする。
 login_reset
 touch "$test_dir/claude-auth-hang"
 login_run claude USAGE_LOGIN_READ_SECONDS=1
@@ -22,7 +20,6 @@ grep -qx 'codex login status が時間切れになった' "$test_dir/description
 assert_no_leak
 echo 'PASS Codex のログイン: 時間切れは確認失敗'
 
-# 既存タスクを読めず時間切れになった行は、同じ実行で読み直さず前回の状態を残す。
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"

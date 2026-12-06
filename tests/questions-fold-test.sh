@@ -5,13 +5,9 @@ cp "$root/tests/terminal-stub.sh" "$test_dir/package/lib/terminal.sh"
 cp "$root/tests/clock-stub.sh" "$test_dir/package/lib/clock.sh"
 manifest
 export TEMPLATE_STATE_ROOT="$test_dir/fold-state"
-# 端末に答えを打つ画面で、答えた質問が 1 行に縮むかを確認する。確認の no まで進み、実サービスへは呼び出さない。
 esc=$'\033'
-# 先頭の空行は拡張のディレクトリの質問への答え。
 happy='1\nShop\n\n1,2\n\n\n1\n\nno\n'
 
-# fold <名前> <答えの行> [--size <桁> <行>] [--resize-on <問い> <桁> <行>]
-# 全体のスクリプトへ決めた出来事を渡し、画面と答えを確認する。
 fold() {
  local name=$1 answers=$2 columns=100 rows=40 resized=no
  shift 2
@@ -54,26 +50,21 @@ with open(output, "w", encoding="utf-8") as handle:
     handle.write(module.plain_text(terminal.lines()) + "\n")
 PY
 }
-# 縮めた答えの行（✔ で始まる行）の数と、開いたままの質問の行（? と › で始まる行）の数。
 folded() { grep -c '^✔ ' "$test_dir/$1.txt" || true; }
 opened() { grep -cE '^(\?|›) ' "$test_dir/$1.txt" || true; }
 
-# 高さが足りるときは、8 問とも 1 行に縮み、題・説明・選択肢・入力の行が残らない。
 fold tall "$happy" --size 100 100
 grep -qF '✔ ワークスペース               Workspace A' "$test_dir/tall.txt"
 [[ $(folded tall) == 8 ]]
 [[ $(opened tall) == 3 ]]
 ! grep -qE '^ +[0-9]+  ' "$test_dir/tall.txt"
 ! grep -qF 'エージェントのチームを作る置き場です' "$test_dir/tall.txt"
-# 縮めた 8 行は続けて並び、間の空行を残さない。
 awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = start; i < start + 8; i++) if (line[i] !~ /^✔ /) exit 1; if (line[start + 8] != "" || end != start + 9) exit 1}' "$test_dir/tall.txt"
-# 縮めるのに使う制御は、上へ戻る ESC[nA、行頭の \r、以降を消す ESC[J だけ。
 grep -qE "$esc\\[[0-9]+A" "$test_dir/tall.raw"
 grep -qF "$esc[J" "$test_dir/tall.raw"
 ! grep -aqE "$esc\\[[0-9;]*[HfBCDEFGSTK]" "$test_dir/tall.raw"
 echo 'PASS fold: 端末に収まるとき、答えた質問は 8 問とも 1 行に縮み、題・説明・選択肢・入力の行が残らない'
 
-# 受け付けなかった答えの ✖ と入力の行も、答えたときにまとめて消える。画面に残るのは縮めた行だけ。
 fold rejected "\n$happy" --size 100 100
 grep -qF "✖$esc[0m 1つ以上の番号を" "$test_dir/rejected.raw"
 ! grep -qF '✖' "$test_dir/rejected.txt"
@@ -81,7 +72,6 @@ grep -qF "✖$esc[0m 1つ以上の番号を" "$test_dir/rejected.raw"
 [[ $(opened rejected) == 3 ]]
 echo 'PASS fold: 受け付けなかった理由の行と入力の行は、答えたときにまとめて消える'
 
-# 入力が端末の幅で折り返しても、折り返した行まで消す（半角 150 字と、全角 60 字）。
 ascii=$(printf 'a%.0s' $(seq 1 150))
 wide=$(printf '店%.0s' $(seq 1 60))
 for name in ascii wide; do
@@ -93,23 +83,19 @@ for name in ascii wide; do
  ! grep -qE '^ +[0-9]+  ' "$test_dir/wrap-$name.txt"
  ! grep -qF 'タスクを入れる場所です' "$test_dir/wrap-$name.txt"
  ! grep -qF 'Existing project' "$test_dir/wrap-$name.txt"
- # 縮めた行の前にも間にも、消し残りの行と空行がない。
  awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = 1; i < start; i++) if (line[i] ~ /^\? (ワークスペース|プロジェクト|リポジトリ)/ || line[i] ~ /エージェントの/) exit 1; for (i = start; i < end - 1; i++) if (line[i] ~ /^[›?]/ || line[i] == "") exit 1}' "$test_dir/wrap-$name.txt"
 done
 echo 'PASS fold: 入力が端末の幅で折り返しても、折り返した行まで消して縮める'
 
-# 開いた質問が高さに収まらないとき（使うランタイムは選択肢が多い。高さ 9 で収まらない）は、その質問を縮めず、入力の行のあとに ✔ を足す。切らない。
 fold short "$happy" --size 100 9
 grep -qxF '? 使うランタイム  ●●●●●●●○' "$test_dir/short.txt"
 awk '/^\? 使うランタイム/ {open=NR} /^› 1/ && open && !input {input=NR} /^✔ 使うランタイム/ {done=NR} END {exit !(open && input && done == input + 1)}' "$test_dir/short.txt"
-# 前後の質問は縮み、Webhook の質問も縮む。
 grep -qF '✔ スクワッドに入れる人間       Member A' "$test_dir/short.txt"
 grep -qF '✔ Dependabot の PR の Webhook  使わない' "$test_dir/short.txt"
 ! grep -qE '^\? (ワークスペース|プロジェクト|リポジトリ|スクワッドに入れる人間|Dependabot の PR の Webhook)' "$test_dir/short.txt"
 [[ $(grep -c '^? ' "$test_dir/short.txt") == 3 ]]
 echo 'PASS fold: 高さに収まらない質問は縮めず、切らずに入力の行のあとへ ✔ を足し、前後の質問は縮める'
 
-# 答えるまでに端末の大きさが変わった質問は縮めない。次の質問からは縮める。
 fold resized "$happy" --size 100 100 --resize-on '? プロジェクトの区別' 100 90
 grep -qxF '? プロジェクトの区別  ●●●○○○○○' "$test_dir/resized.txt"
 awk '/^\? プロジェクトの区別/ {open=NR} /^› / && open && !input && NR > open {input=NR} /^✔ プロジェクトの区別/ {done=NR} END {exit !(open && input && done == input + 1)}' "$test_dir/resized.txt"

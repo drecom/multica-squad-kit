@@ -1,4 +1,3 @@
-"""Offline Multica CLI for the setup entrypoint integration test."""
 import hashlib
 import json
 import os
@@ -19,9 +18,7 @@ with (scenario / 'calls.jsonl').open('a') as log:
     log.write(json.dumps(args, ensure_ascii=False) + '\n')
 
 
-# Linux は、プロセスに渡す引数の 1 つを 131,072 バイト未満に限る。macOS でも同じ失敗を起こす。
 if any(len(arg.encode()) >= 131072 for arg in args):
-    # 呼び出し側が失敗を読み流しても気づけるよう、拒んだ呼び出しを記録する。テストが記録を確認する。
     with (scenario.parent / 'rejected-calls').open('a') as rejected:
         rejected.write('multica ' + ' '.join(args)[:200] + '\n')
     print('Argument list too long', file=sys.stderr)
@@ -41,7 +38,6 @@ def record(collection, id_):
 
 
 def visible_projects():
-    # 質問と先の事前確認では元の ID、その次の一覧からは同じ名前に別の ID を返す。
     if (scenario / 'project-id-shift').exists():
         calls = (scenario / 'calls.jsonl').read_text().splitlines()
         if sum(json.loads(line)[:2] == ['project', 'list'] for line in calls) >= 3:
@@ -107,11 +103,9 @@ elif event == ('label', 'create'):
     result = create('labels', name=option('--name'), color=option('--color'),
                     description=option('--description'))
 elif event == ('skill', 'list'):
-    # 本物の `multica skill list` は、本文と補助ファイルを返さない。
     listed = ('config', 'created_at', 'created_by', 'description', 'id', 'labels', 'name', 'updated_at', 'workspace_id')
     result = [{key: item[key] for key in listed if key in item} for item in db['skills']]
 elif event == ('skill', 'get'):
-    # 本物の skill get は、本文と補助ファイルの sha256 を返す（共通スキルの中身の比べが読む）。
     sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
     result = deepcopy(record('skills', args[2]))
     result['content_hash'] = sha(result['content'])
@@ -276,15 +270,12 @@ elif event == ('issue', 'status'):
 else:
     raise AssertionError(f'Unexpected CLI call: {args}')
 
-# `get-override.json` は、「コマンド ID」ごとに、読み直しの応答だけを書き換える。一覧は変えない。
 overrides = scenario / 'get-override.json'
 if overrides.exists() and event in (('squad', 'get'), ('autopilot', 'get')):
     patch = json.loads(overrides.read_text()).get(' '.join(args[:3]))
     if patch:
         (result['autopilot'] if event[0] == 'autopilot' else result).update(patch)
 
-# 読み取りだけの呼び出しでは、大きな DB の保存を繰り返さない。
-# Webhook のパイプでは別の CLI が同じ DB を読む。変更時も途中の JSON を見せない。
 if db != before:
     with NamedTemporaryFile(mode='w', encoding='utf-8', dir=scenario, delete=False) as saved:
         json.dump(db, saved, ensure_ascii=False)

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 見張り役を受け取る入口が、登録前に止まる場合と、登録済みの規則から復旧を知らせる場合を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -11,7 +10,6 @@ change() {
 	mv "$test_dir/updated.json" "$test_dir/$1.json"
 }
 
-# 入口は、担当を優先し、担当がスクワッドでないときだけリーダーから探す。
 for situation in assigned wrong archived absent one none multiple unreadable; do
 	reset_fixture
 	expected_status=3
@@ -40,7 +38,6 @@ for situation in assigned wrong archived absent one none multiple unreadable; do
 done
 echo 'PASS 入口: 担当とリーダーからスクワッドを決め、取得失敗と決められない理由を分ける'
 
-# 各入口で照合できなければ、規則・metadata・失敗の知らせと GitHub の読み取りがない。
 for action in ci unlinked ci-now; do
 	for situation in id owner name archived conflicting absent bad-leader unreadable; do
 		reset_fixture
@@ -135,7 +132,6 @@ for situation in conflict link; do
 done
 echo 'PASS unlinked-check: 紐付け、CI、コンフリクトの知らせに復旧の理由を足し、同じ知らせを重ねない'
 
-# 通知に必要な metadata がないときも、照合の結果と元のエラーの両方を残す。
 for situation in unreadable mismatch missing-squad; do
 	for missing in pr_url ci_watch_thread link-notice-thread; do
 		reset_fixture
@@ -171,7 +167,6 @@ for situation in unreadable mismatch missing-squad; do
 done
 echo 'PASS unlinked-check: URL または通知の返信先が欠けても、取得失敗・照合不成立・一覧欠落の理由を出す'
 
-# 宛先を取得できないときは、メンションを付けずに元の返信先へ一度だけ記録する。
 for action in ci-check unlinked-check; do
 	reset_fixture
 	change task '.status = "in_review"'

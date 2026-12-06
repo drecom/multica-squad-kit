@@ -1,10 +1,3 @@
-"""実物の CLI 応答を、欄の約束が求める形ごとに選んで匿名化する。
-
-各 JSON ファイルは CLI 応答の配列。配列を返す CLI なら二重配列になる。
-書き込みを自動では実行しない。応答は --write-samples のディレクトリに
-<読み取りの名前>.json として用意する。生の応答は公開先に保存しない。
-"""
-
 import argparse
 import copy
 import json
@@ -14,12 +7,19 @@ import sys
 from pathlib import Path
 
 
+DESCRIPTION = """実物の CLI 応答を、欄の約束が求める形ごとに選んで匿名化する。
+
+各 JSON ファイルは CLI 応答の配列。配列を返す CLI なら二重配列になる。
+書き込みを自動では実行しない。応答は --write-samples のディレクトリに
+<読み取りの名前>.json として用意する。生の応答は公開先に保存しない。
+"""
+
+
 ROOT = Path(__file__).resolve().parents[1]
 UUID = re.compile(r'[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}', re.I)
 
 
 def uuid_aliases(value):
-    """全見本で共通の対応表を作り、ID の同一性と文字列の比較順を保つ。"""
     ids = set()
 
     def collect(item):
@@ -78,7 +78,6 @@ def matches(value, expression):
 
 
 def select_samples(responses, entry):
-    """条件に合う実物を選ぶ。鍵を追加・削除して形を作らない。"""
     selected = []
     coverage = []
     missing = []
@@ -101,7 +100,6 @@ def select_samples(responses, entry):
             else:
                 missing.append(sample["name"])
         elif sample.get("keep_items") and entry["shape"] == "object" and "items" in entry:
-            # 全件を返す一覧は、選んだ要素だけにして見本を小さくする。要素以外の鍵は実物のまま。
             trimmed = copy.deepcopy(found)
             parent = trimmed
             for key in entry["items"]["path"][:-1]:
@@ -118,7 +116,6 @@ def select_samples(responses, entry):
 
 
 def redact(value, reading="", path=(), person=False, id_aliases=None):
-    """個人の値・自由文・作業パス・UUID を、鍵・型を保って置き換える。"""
     if id_aliases is None:
         id_aliases = uuid_aliases(value)
     if isinstance(value, dict):
@@ -145,16 +142,11 @@ def redact(value, reading="", path=(), person=False, id_aliases=None):
         "trigger_summary", "handoff_note", "error", "title", "filename", "conversation_starters",
     } or any(part in {"mcp_config", "custom_args", "source_context"} for part in path):
         return "fixture"
-    # 自由文以外でも、値がメールアドレスなら個人の値として置き換える。
     value = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "fixture@example.invalid", value)
     return UUID.sub(lambda match: id_aliases[match.group()], value)
 
 
 def reduce_skill_get(samples):
-    """skill-get の見本は、契約の検証に必要なキーだけにする。
-
-    スキルの設定は書き手が決める。取り込み元の URL・パス・認証情報になりうる値は、型を保った固定値にする。
-    """
     reduced = []
     for sample in samples:
         item = {key: sample[key] for key in ("id", "name", "content_hash") if key in sample}
@@ -202,17 +194,13 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
         elif "{squad}" in tokens:
             contexts = [{"squad": squad} for squad in sorted(squads)]
         elif "{skill}" in tokens:
-            # エージェントに付いたスキル。agent-get の応答から選ぶので、agent-get より後に並べる。
             contexts = [{"skill": skill} for skill in sorted(skills)]
         elif "{pr}" in tokens:
             contexts = [{"pr": url} for url in sorted(pr_urls)]
         elif "{metadata}" in tokens:
-            # マークのあるタスクを探す一覧。PR の URL のマークは 1 件に絞れるので見本が小さく、
-            # スクワッドごとのマーク usage_answer_squad は、まだ付けたタスクがなければ 0 件の実物になる。
             contexts = [{"metadata": f"pr_url={url}", "offset": 0} for url in sorted(pr_urls)]
             contexts += [{"metadata": f"usage_answer_squad={squad}", "offset": 0} for squad in sorted(squads)]
         elif "{offset}" in tokens:
-            # 絞り込みのない一覧。先頭の 100 件だけを読み、見本は要素 1 件に絞る。
             contexts = [{"offset": 0}]
         elif "{issue}" in tokens or "{query}" in tokens:
             contexts = [{"issue": issue["id"], "query": issue["identifier"]}
@@ -235,7 +223,7 @@ def capture(issue_ids, entries, write_samples, read_samples=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("issues", nargs="+")
     parser.add_argument("--write-samples", type=Path)
     parser.add_argument("--read-samples", type=Path)
@@ -283,6 +271,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
-        # CLI の標準出力・標準エラーには自由文が入り得るので、そのまま出さない。
         print(f"見本の採取に失敗しました: {type(error).__name__}", file=sys.stderr)
         sys.exit(1)

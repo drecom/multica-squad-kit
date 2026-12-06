@@ -1,4 +1,3 @@
-"""Offline wsl.exe. Every install path must stay in this test's directory."""
 import json
 import os
 import sys

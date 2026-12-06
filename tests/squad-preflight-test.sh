@@ -9,7 +9,6 @@ mkdir -p "$test_dir/guard bin" "$test_dir/guard" "$test_dir/tools" "$test_dir/ot
 guard_bin="$test_dir/guard bin"
 cp "$root/common/monitor/squad-preflight" "$guard_bin/squad-preflight"
 chmod +x "$guard_bin/squad-preflight"
-# PATH を閉じ、ホストの gh や見張りへ抜けないようにする。
 for cmd in bash dirname cat jq python3 sed; do
 	ln -s "$(command -v "$cmd")" "$test_dir/tools/$cmd"
 done
@@ -31,7 +30,6 @@ skill_version=v1.4.1
 skill_url="https://github.com/drecom/multica-squad-kit/tree/$skill_version/common/skills/squad-handoff"
 jq --arg url "$skill_url" '.[0] | .config.origin.source_url = $url | .files |= .[:2]' \
 	"$root/tests/fixtures/cli/skill-get.json" >"$test_dir/skill.json"
-# 実行に配られた写し。記録とサーバーの応答のハッシュは、この写しのファイルから作る。
 work_dir="$test_dir/work/workdir"
 copy_dir="$work_dir/.claude/skills/squad-handoff"
 sha256_of() { python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
@@ -131,14 +129,12 @@ for cmd in gh "${monitors[@]}"; do
 done
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 
-# 本物のセットアップの関数で、採取バージョンを埋めたライブラリを作る。
 source "$root/lib/host.sh"
 agent_home="$test_dir/installed"
 mkdir -p "$agent_home/bin"
 host_cli_library
 cp "$agent_home/bin/squad-cli-lib" "$guard_bin/squad-cli-lib"
 
-# 作業ディレクトリの中で流す。写しは今のディレクトリから親へたどって探す。
 cd "$work_dir"
 
 run_preflight() {
@@ -278,7 +274,6 @@ done
 reset_responses
 echo 'PASS preflight: 5種類の欄の欠落で、コミットとビルドの時刻が違っても見本と同じバージョンだと知らせて終了1'
 
-# source_task_id は任意の欄なので、エージェントとシステムのコメントになくても止まらない。
 jq 'map(del(.source_task_id))' "$test_dir/responses/issue-comments.json" >"$test_dir/changed.json"
 jq -e 'map(.author_type) | index("agent") != null and index("system") != null' "$test_dir/changed.json" >/dev/null
 mv "$test_dir/changed.json" "$test_dir/responses/issue-comments.json"
@@ -389,7 +384,6 @@ for host_version in v1.4.2 v1.10.0; do
 done
 echo 'PASS preflight: ホストが新しいときは、共通スキルを更新できる人に案内する'
 
-# 数が同じで書き方だけ違う別のタグ（v1.04.1 と v1.4.1）は、大小では同じでも、ずれとして止める。
 for host_version in v1.04.1 v01.4.1; do
 	write_record "$host_version"
 	run_skill_failure
@@ -437,7 +431,6 @@ run_skill_failure
 grep -qF '見張りのバージョンを読めません（記録の形が違います）' "$test_dir/err"
 assert_not_printed '非公開の名前'
 write_record "$skill_version"
-# セットアップが置き換えなかった（印のない）squad-cli-lib が残っていても、読み込まずに、対象の名前と退避の案内を出す。
 mv "$guard_bin/squad-cli-lib" "$test_dir/cli-lib.saved"
 printf 'human library\nsquad_cli_read() { echo 人間の関数; }\n' >"$guard_bin/squad-cli-lib"
 chmod +x "$guard_bin/squad-cli-lib"
@@ -448,7 +441,6 @@ grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前�
 ! grep -qF '人間の関数' "$test_dir/out" "$test_dir/err"
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
-# 実行権限のない印のない squad-cli-lib をセットアップは置き換えず、incomplete に残す。この状態でも案内を出す。
 mv "$guard_bin/squad-cli-lib" "$test_dir/cli-lib.saved"
 printf 'human library\n' >"$guard_bin/squad-cli-lib"
 chmod -x "$guard_bin/squad-cli-lib"
@@ -461,7 +453,6 @@ mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
 echo 'PASS preflight: 印のない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
 
-# 実行権限があっても、セットアップが残した squad-task-id を実行しない。
 mv "$guard_bin/squad-task-id" "$test_dir/task-id.saved"
 printf '#!/bin/sh\necho called >"$0.called"\n' >"$guard_bin/squad-task-id"
 chmod +x "$guard_bin/squad-task-id"
@@ -474,7 +465,6 @@ mv "$test_dir/task-id.saved" "$guard_bin/squad-task-id"
 write_record "$skill_version"
 echo 'PASS preflight: セットアップが残した印のない squad-task-id は実行せず、名前と退避の手順を出して止まる'
 
-# 印のない・実行権限のない見張りは、squad-usage-lib を含むどれでも、ファイル名と退避の手順を出して止まる。
 for cmd in "${monitors[@]}"; do
 	[[ $cmd != squad-cli-lib ]] || continue
 	mv "$guard_bin/$cmd" "$test_dir/monitor.saved"
@@ -502,7 +492,6 @@ for expression in \
 done
 echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集まり、欄の欠落を照合する'
 
-# --- 実行に配られた写し ---
 cp "$test_dir/skill.json" "$skill_response"
 write_record "$skill_version"
 codex_home="$test_dir/work/codex-home"
@@ -513,7 +502,6 @@ restore_copy() {
 	write_marker fixture-agent
 }
 
-# 写しが Claude の置き場にあっても、Codex の置き場にあっても、記録と同じなら通る。作業ディレクトリの下から呼んでもよい。
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
 grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
@@ -528,7 +516,6 @@ mkdir -p "$work_dir/multica-squad-kit/lib"
 [[ ! -s $test_dir/err ]]
 echo 'PASS preflight: 写しが Claude と Codex のどちらの置き場にあっても、記録と同じなら 0 で終わる'
 
-# サーバーの中身と記録が同じで、写しだけが違うとき、写しが合わない案内で止まる。
 for change in body file extra missing; do
 	restore_copy
 	case $change in
@@ -546,7 +533,6 @@ done
 restore_copy
 echo 'PASS preflight: サーバーの中身が記録と同じで、写しのファイルが違う・多い・少ないと、写しが合わない案内で 1 で終わる'
 
-# 作業ディレクトリが見つからない、写しの候補が 1 つでない、写しにシンボリックリンクなどがあるとき、写しを見つけられない。
 assert_copy_not_found() {
 	run_skill_failure "$@"
 	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff を見つけられません。
@@ -675,7 +661,6 @@ assert_failure gh "$test_dir/other/gh"
 [[ $(grep -c 'が使えません' "$test_dir/err") == 2 ]]
 echo 'PASS preflight: 別の見張りが先にある場合と、複数の不一致をまとめて報告する'
 
-# 親の起動後に PATH が崩れた場合も、確認用シェルだけが修復して成功してはいけない。
 sed -e "s|{{AGENT_BIN_DIR}}|$guard_bin|g" -e "s|{{ALLOWED_REPOS_FILE}}|$test_dir/allowed|g" \
 	"$root/common/shell/env.sh" >"$test_dir/env.sh"
 for shell in /bin/bash /bin/zsh; do
@@ -696,7 +681,6 @@ for shell in /bin/bash /bin/zsh; do
 done
 echo 'PASS preflight: BASH_ENV が有効でも、bash と zsh の親が渡した PATH の不一致を検出する'
 
-# すべて外した結果と配布元を照合し、余分な確認対象も検出する。
 for cmd in gh "${monitors[@]}"; do mv "$guard_bin/$cmd" "$test_dir/$cmd.saved"; done
 run_preflight 1 "$guard_bin:$test_dir/tools"
 for cmd in gh "${monitors[@]}"; do assert_failure "$cmd" 見つからない; done

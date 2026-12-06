@@ -1,4 +1,3 @@
-# 登録時の応答を使わず、現在の値を定義と比べる。失敗も対象ごとの要確認にする。
 installation_result() {
 	local status=要確認 reason=${3:-定義と一致しません。}
 	if [[ $2 == yes ]]; then status=一致; reason=''; fi
@@ -71,20 +70,15 @@ installation_squad() {
 	installation_result "スクワッド $squad_name" "$matched" "$reason"
 }
 
-# 保持の行を足す。比べず、起票の対象（状態が要確認の行）にも入れない。
 installation_kept() {
 	setup_installation_rows=$(jq -c --arg name "$1" --arg reason "$2" '.+[{name:$name,status:"保持",reason:$reason}]' <<<"$setup_installation_rows")
 }
 
-# スクワッドの一覧は、保持の候補が出たときに 1 回だけ読む。応答の形が合わないときは読めなかった扱いにする。
 installation_squads() {
 	[[ -z $installation_squad_list ]] || return 0
 	installation_squad_list=$(mc squad list --output json 2>/dev/null | jq -ce 'select(type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string" and length>0))) | map({id,name})' 2>/dev/null) || installation_squad_list=null
 }
 
-# メンバーのキーのスクワッドを作った人の ID を、installation_squad_creator に入れる。確認できないときは空にする。
-# 一覧の名前（大文字小文字を除く）が 1 件だけ当たり、詳細を読み直した ID と名前が一覧と同じときだけ、作った人を返す。
-# スクワッドごとに 1 回だけ詳細を読み、結果を使い回す。名簿（squad member list）は読まない。
 installation_squad_creator_of() {
 	local match squad_id_of squad_name_of creator cached
 	installation_squad_creator=''
@@ -102,10 +96,6 @@ installation_squad_creator_of() {
 	installation_squad_creator=$cached
 }
 
-# 担当のエージェントの ID が、同じプロジェクトに導入された別のメンバーの役なら、その名前を installation_other_name に入れて真を返す。
-# 見分け方は、役とキーの名前の形だけを読む。名前の形は役とキーを読むためだけに使い、
-# 信頼はエージェントの持ち主（自分か member_ids の人）と、スクワッドを作った人の一致に置く。
-# 同じ担当の確認は、1 回の導入の確認の中で 1 回だけにする。
 installation_other_member_agent() {
 	local entry name owner rest role key known matched_name='' cached
 	installation_other_name=''
@@ -121,7 +111,6 @@ installation_other_member_agent() {
 		select((.name|test("[[:cntrl:]]")|not) and (.owner_id|type=="string" and length>0)) |
 		select(.owner_id as $actual | $actual==$owner or ($people|index($actual))!=null)
 	' <<<"$installation_agent_list")
-	# シェルに渡す前に制御文字を除外し、名前の末尾まで照合する。
 	name=$(jq -r '.name' <<<"$entry")
 	if [[ $name == "$project_key-"?*-?* ]]; then
 		owner=$(jq -r '.owner_id' <<<"$entry")
@@ -129,7 +118,6 @@ installation_other_member_agent() {
 		key=${rest##*-}
 		role=${rest%-*}
 		if valid_key "$key" && [[ $key != "$member_key" ]]; then
-			# 役は、原本と拡張の役の 1 つと完全に同じものだけにする。
 			for known in $template_roles; do
 				[[ $known == "$role" ]] || continue
 				installation_squad_creator_of "$key"
@@ -154,10 +142,7 @@ installation_autopilots() {
 		id=$(jq -r --arg title "$title" '[.[]|select(.title==$title)] | if length==1 then .[0].id else empty end' <<<"$list")
 		matched=no
 		if [[ -n $id ]]; then
-			# Webhook の認証情報は通常の取得結果からも除いてから受け取る。
 			current=$(mc autopilot get "$id" --output json 2>/dev/null | jq -ce 'select(.autopilot.id|type=="string" and length>0) | {autopilot:(.autopilot|{id,title,status,project_id,assignee_type,assignee_id,execution_mode,description}),triggers:[.triggers[]|{kind,enabled,cron_expression,timezone}]}' 2>/dev/null) || { current='{}'; reason='CLI の読み直しに失敗しました。'; }
-			# 別のメンバーの役が担当する、題がメンバーの間で共通の定義は、こちらからは直せないので比べずに保持とする。
-			# 読み直した ID と題が、一覧と定義と同じことも確認する。
 			held=$(printf '%s\n' "$current" | jq -r --arg id "$id" --arg title "$title" --arg project "$project_id" --arg shared "$shared" 'select(.autopilot.id==$id and .autopilot.title==$title and .autopilot.project_id==$project and .autopilot.assignee_type=="agent" and $shared=="true") | .autopilot.assignee_id' 2>/dev/null) || held=''
 			if [[ -n $held ]] && installation_other_member_agent "$held"; then
 				installation_kept "オートパイロット $title" "保持（別の担当: ${installation_other_name}）"

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Mac（bash 3.2）から、ホストのファイルを共有しない Lima の VM を扱う。
 set -euo pipefail
 die() { printf 'lima: %s\n' "$*" >&2; exit 1; }
 usage() {
@@ -46,7 +45,6 @@ version=$(limactl --version) || die 'Lima のバージョンを読めません�
 (( 10#${BASH_REMATCH[1]} >= 1 )) || die 'Lima 1.0.0 以上が必要です。'
 script_dir=$(cd "$(dirname "$0")" && pwd)
 
-# list --json は 1 インスタンスに 1 オブジェクトなので、存在を確認して 1 件を読む。
 names=$(limactl list --quiet) || die 'VM の一覧を読めません。'
 exists=no
 while IFS= read -r candidate; do
@@ -61,7 +59,6 @@ read_instance() {
 empty_array() {
 	local count
 	if count=$(json_field "$1" array); then [[ $count == 0 ]]; else
-		# omitempty で省略された空の配列は許し、型が違う値は拒否する。
 		! printf '%s\n' "$instance" | plutil -type "$1" - >/dev/null 2>&1
 	fi
 }
@@ -78,7 +75,6 @@ require_isolated() {
 }
 verify_guest() { limactl shell "$name" bash /usr/local/lib/multica-squad-vm/verify.sh lima; }
 
-# jq は準備済みのゲストのものを使う。状態を読めない・件数が不明なら止めない。
 require_idle() {
 	local active
 	[[ $force == no ]] || return 0
@@ -157,7 +153,6 @@ create)
 		fi
 		require_idle
 		if [[ $action == stop && $state == Stopped ]]; then exit 0; fi
-		# Lima の通常の delete は停止中の VM だけを受け付ける。
 		if [[ $action == delete && $state == Running && $force == no ]]; then limactl stop "$name"; fi
 		arguments=("$action")
 		[[ $force == no ]] || arguments+=(--force)

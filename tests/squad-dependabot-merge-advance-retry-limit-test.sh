@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-advance-retry-limit-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。advance の rebase・recreate の合計回数と実行全体の上限を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -39,7 +37,6 @@ retries_after_response() {
 	add_pr 2 dependabot/go_modules/api/example "$(metadata patch)"
 	head2=$(printf '%040d' 2)
 	edit_pr ".headRefOid = \"$head2\""
-	# 反映後の再依頼も、全体の 3 回の中に含める。
 	run_advance waiting --retry
 	jq -e 'length == 3 and ([.[] | select(.body | contains("<!-- squad-dependabot-merger retry -->"))] | length) == 1' "$test_dir/comments.json" >/dev/null
 }

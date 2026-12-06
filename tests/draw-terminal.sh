@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 決めた境界の値で描き、画面の組み立て用に改行を変換する。
 set -euo pipefail
 mode=$1 out=$2 err=$3
 shift 3

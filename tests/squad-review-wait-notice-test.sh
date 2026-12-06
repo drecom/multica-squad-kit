@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 数えない行の知らせの確認。コメントと名簿は CLI のスタブから読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -18,7 +17,7 @@ build_comments \
 	| with_raw trigger "$b" agent 7 "$notice_body" run-saved \
 	>"$test_dir/notice-base.json"
 
-run_notice() { # 終了コード タスクとコメントの引数
+run_notice() {
 	local expect=$1 code=0
 	shift
 	bash "$script" notice "$@" >"$test_dir/output" 2>"$test_dir/error" || code=$?
@@ -40,13 +39,11 @@ cp "$test_dir/notice-base.json" "$test_dir/comments.json"
 confirmed=$'知らせ: 確認した\n数えない行: bad-record 1 行目: 行頭の空白か書式文字\n保存した結果: saved'
 run_notice 0 test-issue trigger
 check_output "$confirmed"
-# スクワッドの担当でない場合も、認める最新の回から同じ宛先を決める。
 set_assignee member human
 run_notice 0 test-issue trigger
 check_output "$confirmed"
 echo 'PASS notice: 候補の今の行と理由・保存した結果を、知らせの本文でなくタスクのコメントから出す'
 
-# 知らせの本文の行番号や理由は使わず、候補の今の行を出し直す。
 reset_calls
 jq 'map(if .id == "trigger" then .content |= sub("bad-record 1 行目: 行頭の空白か書式文字"; "bad-record 77 行目: 別の理由") else . end)' \
 	"$test_dir/notice-base.json" >"$test_dir/comments.json"
@@ -54,7 +51,6 @@ run_notice 0 test-issue trigger
 check_output "$confirmed"
 echo 'PASS notice: 知らせの本文に書かれた行番号と理由は写さない'
 
-# 候補が結果より後に書かれていても、知らせより前なら確認できる。
 with_raw late-candidate orchestrator agent 6 "$hidden_candidate" <"$test_dir/notice-base.json" |
 	jq 'map(select(.id != "bad-record")) | map(if .id == "trigger" then .content |= gsub("bad-record"; "late-candidate") else . end)' \
 	>"$test_dir/comments.json"
@@ -62,7 +58,6 @@ run_notice 0 test-issue trigger
 check_output $'知らせ: 確認した\n数えない行: late-candidate 1 行目: 行頭の空白か書式文字\n保存した結果: saved'
 echo 'PASS notice: 候補が結果より後でも、知らせより前なら確認できる'
 
-# 候補の行が複数あれば、行ごとに出す。
 jq 'map(if .id == "bad-record" then .content = "  返事を待つ役: [@qa](mention://agent/'"$b"')\n  返事を待つ役: [@qa](mention://agent/'"$b"')" else . end)
 	| map(if .id == "trigger" then .content |= sub("数えない行: bad-record 1 行目: 行頭の空白か書式文字"; "数えない行: bad-record 1 行目: 行頭の空白か書式文字\n数えない行: bad-record 2 行目: 行頭の空白か書式文字") else . end)' \
 	"$test_dir/notice-base.json" >"$test_dir/comments.json"
@@ -80,13 +75,11 @@ with_raw newer-round orchestrator agent 10 "$counted_candidate" <"$test_dir/noti
 run_notice 0 test-issue trigger
 check_output '知らせ: 解消済み'
 
-# 候補が一覧にないときは、時刻を比べず解消済みにする。
 jq 'map(select(.id != "bad-record"))' "$test_dir/notice-base.json" >"$test_dir/comments.json"
 run_notice 0 test-issue trigger
 check_output '知らせ: 解消済み'
 echo 'PASS notice: 同じ依頼を直したときや、候補が最新の回の行から外れたとき、候補が一覧にないときは解消済み'
 
-# 前の形の知らせは、条件 1・2 と 1 行目が合えば解消済みに当てる。
 jq --arg body "$old_notice_body" 'map(if .id == "trigger" then .content = $body else . end)' \
 	"$test_dir/notice-base.json" >"$test_dir/comments.json"
 run_notice 0 test-issue trigger
@@ -96,7 +89,7 @@ jq --arg body "$old_notice_body" 'map(if .id == "trigger" then .content = $body 
 	"$test_dir/notice-base.json" >"$test_dir/comments.json"
 run_notice 0 test-issue trigger
 check_output '知らせ: 解消済み'
-old_reject() { # 前の形の知らせから 1 つの条件を外す jq の式
+old_reject() {
 	jq --arg body "$old_notice_body" "map(if .id == \"trigger\" then .content = \$body else . end) | $1" \
 		"$test_dir/notice-base.json" >"$test_dir/comments.json"
 	run_notice 3 test-issue trigger
@@ -131,7 +124,6 @@ for id in trigger saved; do
 done
 echo 'PASS notice: 通知か結果の実行 ID がなければ終了 3'
 
-# 欄が null・空文字列・空白だけでも、欠けたときと同じに、結果を実行に結び付けず終了 3 にする。
 for value in null '""' '"  "'; do
 	for id in trigger saved; do
 		jq --arg id "$id" --argjson value "$value" 'map(if .id == $id then .source_task_id = $value else . end)' \
@@ -142,7 +134,7 @@ for value in null '""' '"  "'; do
 done
 echo 'PASS notice: 通知か結果の実行 ID が null・空文字列・空白だけでも、欠けたときと同じ終了 3'
 
-reject_notice() { # 1 つの条件を外す jq の式
+reject_notice() {
 	reset_calls
 	jq "$1" "$test_dir/notice-base.json" >"$test_dir/comments.json"
 	run_notice 3 test-issue trigger

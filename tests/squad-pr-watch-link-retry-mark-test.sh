@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# 時計を固定し、連携なしの印の読み書きを確認する。
 set -euo pipefail
 source "$(dirname "$0")/pr-watch-link-retry-fixture.sh"
 
-# 新しい場面だけ時計を固定し、API の試みと印の読み書きを別々に数える。
 command -v date >"$test_dir/real-date"
 cat >"$test_dir/bin/date" <<'MOCK'
 #!/usr/bin/env bash
@@ -41,7 +39,6 @@ mark_is() { assert_jq --arg mark "$1" '.metadata.pr_link_no_integration == $mark
 mark_gone() { assert_jq '.metadata | has("pr_link_no_integration") | not' "$test_dir/task.json"; }
 linked_pulls() { after_urls "$pr"; cp "$test_dir/pulls-after.json" "$test_dir/pulls.json"; }
 unset_agent() { (unset MULTICA_AGENT_ID; check_retry "$@"); }
-# link-check は、どの役・どの判定でも、知らせの投稿・コメントの消去・スクワッド一覧の読みをしない。件数の確認が外れたら、理由を出して落とす。
 roles=(orchestrator other-leader monitor empty none)
 check_as() {
 	case $1 in
@@ -62,7 +59,6 @@ expect_untouched() {
 	expect_count "$1: スクワッド一覧の読み" "$(call_count '["squad","list"]')" 0
 }
 
-# 有効な印は、種類によらず、紐付いていない回の出力に連携なしを付けるだけである。何も書かず、知らせにも触れない。
 for who in "${roles[@]}"; do
 	for kind in 記録した 記録があった; do
 		reset_no_integration
@@ -75,7 +71,6 @@ for who in "${roles[@]}"; do
 done
 echo 'PASS link-retry: 有効な印があると連携なしを付け、どの役でも知らせの投稿・消去・スクワッド一覧の読みをしない'
 
-# 印の URL が pr_url と違うと印は有効でなく、連携なしを付けない。記録だけでは何も変わらない。
 reset_no_integration
 set_kind '記録した' "$other"
 check_retry "$lookup_plain"
@@ -90,7 +85,6 @@ no_api
 expect_untouched '印の URL が違う・記録だけ'
 echo 'PASS link-retry: 印の URL が pr_url と違うときと、記録だけのときは、連携なしを付けず何も書かない'
 
-# 印がなく、pending と pr_url と記録の pr が合うと、印（記録した）を戻して連携なしを付ける。戻す回も知らせは出さない。
 for who in "${roles[@]}"; do
 	reset_no_integration
 	write_record "$pr"
@@ -125,7 +119,6 @@ for state in linked other no-pending mismatch; do
 done
 echo 'PASS link-retry: 紐付いた PR・別の PR の記録・pending なし・pending の PR 違いでは、印を戻さず、何も出さない'
 
-# 印を戻せない回も連携なしを付け、次の回に戻す。戻す前に紐付けば、戻さない。
 reset_no_integration
 write_record "$pr"
 echo 'issue metadata set' >"$test_dir/fail"
@@ -148,7 +141,6 @@ mark_gone
 expect_untouched '戻す前に紐付いた回'
 echo 'PASS link-retry: 印を戻せない回は連携なしだけを付け、次の回に戻し、戻す前に紐付けば戻さない'
 
-# 紐付いたと判定した回は、種類・役によらず、その回のうちに印・pending・記録を消す。知らせの有無は読まない。
 for who in "${roles[@]}"; do
 	for kind in 記録した 記録があった; do
 		for pending in without with; do
@@ -169,7 +161,6 @@ for who in "${roles[@]}"; do
 done
 echo 'PASS link-retry: 紐付いたと判定した回に、どの種類の印も・pending も・記録も消し、知らせには触れない'
 
-# 別の PR の印は、ほかの PR が紐付いても消さない。
 reset_no_integration
 write_record "$pr"
 set_kind '記録があった' "$other"
@@ -180,7 +171,6 @@ mark_is "記録があった $other"
 expect_untouched '別の PR の印'
 echo 'PASS link-retry: 別の PR の印は、進行中の PR が紐付いても消さない'
 
-# 試み直しで紐付く経路も、その回に印と記録を消し、試み直しの行を 1 件だけ書く。知らせは出さない。
 for kind in 記録した 記録があった; do
 	reset_no_integration
 	write_record "$pr"
@@ -197,7 +187,6 @@ for kind in 記録した 記録があった; do
 done
 echo 'PASS link-retry: 試み直しで紐付いた回に、印・pending・記録を消し、試み直しの行を 1 件書く'
 
-# 印がある PR の試み直し: API を呼ぶ前に pr_link_tried_at を書き、5 分以内と書けない回は呼ばない。トークンのない回は呼ばず、書かない。
 for kind in 記録した 記録があった; do
 	reset_no_integration
 	set_kind "$kind"
@@ -222,7 +211,6 @@ for kind in 記録した 記録があった; do
 done
 echo 'PASS link-retry: 印がある PR は有効な試みだけ数え、時刻の保存前には呼ばず、紐付かない試み直しは何も書かない'
 
-# 印のない回（pending だけ）は、トークンがなくても 1 回試した行を書く。印がある回と違う。
 reset_no_integration
 MULTICA_TOKEN='' check_retry "紐付け: 紐付いていない pr: $pr"
 no_api
@@ -230,7 +218,6 @@ expect_count 'トークンなしの試み直しの行' "$(jq -sr 'length' "$test
 expect_untouched 'トークンなし・印なし'
 echo 'PASS link-retry: 印のない回は、トークンがないときの失敗を 1 件書き、知らせには触れない'
 
-# 知らせのあとに記録が消えても、印がある限り出力は変わらない。
 reset_no_integration
 set_kind '記録した'
 write_record "$other"

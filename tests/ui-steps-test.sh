@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# チェックリスト（lib/ui.sh の ui_steps_*、ui_step_*）の描き方を、疑似端末の記録と、
-# 記録から読み直した最後の画面で確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -9,9 +7,6 @@ trap 'rm -rf -- "$test_dir"' EXIT
 esc=$'\033'
 source "$root/tests/terminal-stub-fixture.sh"
 
-# 決めた端末の条件で描き、標準出力と標準エラー出力を別々に記録する。
-# 第 1 引数は端末につなぐ出力（out か err か both か none）、第 2 引数は流すスクリプト。
-# 残りは描くときの環境変数。大きさの変更は term_stub_size で与える。
 run_steps() {
 	local mode=$1 script=$2
 	shift 2
@@ -24,9 +19,7 @@ run_steps() {
 	done
 	env -i PATH="$PATH" HOME="$test_dir" "${env_args[@]}" bash "$root/tests/draw-terminal.sh" "$mode" "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" ${args[@]+"${args[@]}"} -- bash "$script" "$root"
 }
-# 記録から、最後の画面の文字を読む。
 screen() { python3 "$root/tests/ansi-to-png.py" "$1" --text; }
-# 記録から、制御文字を除いた行を読む。
 stripped() { python3 - "$1" <<'PY'
 from pathlib import Path
 import re
@@ -35,23 +28,16 @@ print(re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', Path(sys.argv[1]).read_bytes().decode
 PY
 }
 
-# 流すスクリプトが読む道具。スピナーは描くプロセスが 1 つだけで、時間では回らないので、回すときは
-# ui_step_tick を数えて呼び、待つときは条件（大きさが変わった、など）を上限つきで待つ。
 cat >"$test_dir/lib.sh" <<'SH'
-# ticks <回数>: ui_step_tick を回数だけ呼ぶ。
 ticks() { local t; for ((t = 0; t < $1; t++)); do ui_step_tick; done; }
-# wait_size <out|err> <桁> <行>: スタブの大きさをその場で変える。
 wait_size() { term_stub_size "$3" "$2"; }
 
-# kids: この関数を呼んだシェルの子のプロセス（ps 自身を除く）を、kids_left に置く。裏で描くプロセスが残っていない
-# ことの確認。ps は呼んだシェルから直接起こし（コマンド置換の中では起こさない）、一覧を取ってから読む。
 kids() {
 	ps -A -o pid=,ppid=,comm= >"$TMPDIR/kids.ps"
 	kids_left=$(awk -v parent="$$" '$2 == parent && $3 !~ /(^|\/)ps$/' "$TMPDIR/kids.ps")
 }
 SH
 
-# 一覧の通常の流れ。スピナーと値、ゲージ、経過、続きの行、失敗を、同じ行の書き換えで出す。
 cat >"$test_dir/flow.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -76,7 +62,6 @@ run_steps out "$test_dir/flow.sh" TMPDIR="$test_dir"
 screen "$test_dir/out" >"$test_dir/screen"
 printf '  ✔ push          1.2.3\n  ✔ draft を作る  PR #1\n      補足の行  値\n  ✖ 確認          確認\nend jobs=[] kids=[]\n' >"$test_dir/expected"
 cmp "$test_dir/screen" "$test_dir/expected"
-# スピナーは呼ぶたびにコマ送りし、色は active の青、ゲージは青と灰、値と名前は灰、✖ は太字の赤。
 python3 - "$test_dir/out" <<'PY'
 from pathlib import Path
 import re
@@ -89,7 +74,6 @@ assert f'{esc}[38;5;32m━━━━━{esc}[0m{esc}[38;5;244m──────�
 assert f'{esc}[38;5;244m1m15s{esc}[0m' in data
 assert f'{esc}[1;38;5;196m✖{esc}[0m' in data
 assert f'{esc}[38;5;28m✔{esc}[0m push' in data
-# 上へ戻る行の数は、その時点で描いた行の数を超えない。
 total = 0
 for match in re.finditer(esc + r'\[(\d+)A', data):
     assert 1 <= int(match.group(1)) <= 4, match.group(0)
@@ -98,7 +82,6 @@ PY
 [[ ! -s $test_dir/err ]]
 echo 'PASS ui-steps: スピナーとゲージ、経過、続きの行、失敗の ✖ を、同じ行の書き換えで出し、描く裏のプロセスが無い'
 
-# 終わった手順の下に続きの行を足しても、画面に残した行の順を保つ。
 cat >"$test_dir/insert.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -119,7 +102,6 @@ printf '✔ s1  v1\n    URL  x\n✔ s2  v2\n    中の行\n✔ s3  v3\n' >"$test
 cmp "$test_dir/screen" "$test_dir/expected"
 echo 'PASS ui-steps: 終わった手順の下の続きの行は、画面の行を重ねたり落としたりせず、手順の並びのとおりに残る'
 
-# 幅が狭いとき、書き換える範囲の行は幅 - 1 に切って灰の … を付け、終わった行は切らずに残す。
 cat >"$test_dir/narrow.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -153,12 +135,10 @@ for line in data.split('\r\n'):
             clipped += 1
             assert f'{esc}[38;5;244m…{esc}[0m' in line, line
 assert clipped >= 3, clipped
-# 終わった行は、幅より長くても切らずに出す。
 assert 'とても長い名前の手順その一その二その三  とても長い値の文字がここに続く' in re.sub(esc + r'\[[0-9;]*[A-Za-z]', '', data)
 PY
 echo 'PASS ui-steps: 幅 40 の端末で、書き換える範囲の行は幅 - 1 の 39 桁以内に切って灰の … を付け、終わった行は切らない'
 
-# 範囲が高さ - 1 を超えるときは、一覧を切らずに 1 回だけ出し、上へ戻らずに行を足していく。
 cat >"$test_dir/tall.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -194,8 +174,6 @@ assert plain[1:] == expected + done + [''], plain
 PY
 echo 'PASS ui-steps: 高さ 10 に収まらない一覧は、切らずに 1 回出し、そのあと上へ戻らずに終わった行を順に足す'
 
-# 動かしている途中で端末の大きさが変わると、次の ui_step_tick が読み取って描くのをやめ、以後は一覧を
-# 切らずに上へ戻らずに出し、終わった行を足す。
 cat >"$test_dir/resize.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -207,7 +185,6 @@ ui_step_progress 1 4 RESIZE
 term_stub_size 20 50
 ui_step_tick
 [[ $ui_steps_resized == yes ]] || exit 8
-# マークが立ったあとの tick は、何も描かない。
 ticks 5
 ui_step_done 値1
 ui_step_start 2
@@ -226,27 +203,21 @@ data = Path(sys.argv[1]).read_bytes().decode()
 rewinds = [m.end() for m in re.finditer(esc + r'\[\d+A\r' + esc + r'\[J', data)]
 assert rewinds
 tail = data[rewinds[-1]:]
-# 大きさが変わったあとは、上へ戻らない。
 assert not re.search(esc + r'\[\d+A', tail)
 plain = re.sub(esc + r'\[[0-9;]*[A-Za-z]', '', tail).replace('\r', '').split('\n')
 assert plain[-6:] == ['✔ 手順 一  値1', '○ 手順 二', '○ 手順 三', '✔ 手順 二  値2', '✔ 手順 三  値3', ''], plain
-# スピナーの行は、大きさが変わったあとの出力に残らない。
 assert not re.search(r'[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', '\n'.join(plain[-6:]))
 PY
 echo 'PASS ui-steps: 端末の大きさが変わったら、次の tick が読み取って描くのをやめ、以後は上へ戻らずに一覧を出し直して行を足す'
 
-# 描くのは、一覧を始めたプロセスだけ。呼んだ回数だけ描き、サブシェルの tick は何も描かない。
 cat >"$test_dir/owner.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
 ui_init
 ui_steps_begin out 0 a b
 ui_step_start 1
-# 描くプロセスが無いので、呼ばない間に描かれることはない。時間を置いて確認せず、子のプロセスが無いことと、
-# 描いた回数（下の確認）が呼んだ回数に一致することで確認する。
 kids
 [[ -z $(jobs -p) && -z $kids_left ]] || exit 7
-# サブシェルの tick と、前景のコマンド置換の中の tick は描かない。
 (ticks 5)
 x=$(ticks 5)
 [[ -z $x ]]
@@ -260,12 +231,10 @@ from pathlib import Path
 import re
 import sys
 data = Path(sys.argv[1]).read_bytes().decode()
-# 描いたのは、始め・手順 1 の始まり・手順 1 の終わり・手順 2 の始まり・手順 2 の終わりの 5 回だけ。
 assert len(re.findall(r'\x1b\[\d+A\r\x1b\[J', data)) == 4, data
 PY
 echo 'PASS ui-steps: 描くのは親だけで、呼んだ回数だけ描き、サブシェルの tick は何も描かない'
 
-# 片付け: 終わらずに止まっても、描く裏のプロセスが残らず、メッセージも出ない。
 cat >"$test_dir/cleanup.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -294,7 +263,6 @@ for name in cleanup abandon; do
 done
 echo 'PASS ui-steps: 片付けか親の終了のあとも、描く裏のプロセスが残らず、Terminated も出ない'
 
-# 親の後片付けとシグナルの trap を置き、進み・tick・待ちを順に呼ぶ。サブシェルの片付けは親の一覧を壊さない。
 cat >"$test_dir/restart.sh" <<'SH'
 set -euo pipefail
 source "${DRAW_UI:-$1/lib/ui.sh}"
@@ -314,8 +282,6 @@ ui_steps_begin out 0 restart
 ui_step_start 1
 (ui_steps_cleanup; [[ $ui_steps_active == yes ]])
 [[ $ui_steps_active == yes && $ui_steps_live == yes ]]
-# 描くのは呼んだ親の 1 回ごとなので、回数を重ねても結果は変わらない。順序（進み → tick → 待ち → 完了）と、
-# 途中で片付けが走らないことだけを、1 回ずつ確認する。
 ui_step_progress 1 3 item
 ui_step_tick
 [[ -d $work && ! -e $TMPDIR/restart-cleanup ]]
@@ -337,8 +303,6 @@ printf 'cleanup\n' >"$test_dir/expected"
 cmp "$test_dir/restart-cleanup" "$test_dir/expected"
 echo 'PASS ui-steps: 進み・tick・待ちを順に呼んでも止まらず、サブシェルの片付けは親の状態を壊さず、親だけが作業場所を片付ける'
 
-# prepare_project_host がガードの確認のサブシェルへ表示を渡す経路。外の確認だけを置き換える。子は前景で
-# 1 回だけ描き、その間の親は止まっているので、描きが重ならない。親が引き取ったあとも、1 つの流れで描く。
 cat >"$test_dir/handoff.sh" <<'SH'
 set -euo pipefail
 source "${DRAW_UI:-$1/lib/ui.sh}"
@@ -379,16 +343,13 @@ blocks[-1] = blocks[-1].split('handoff-finished')[0]
 kinds = []
 for block in blocks:
     plain = re.sub(r'\x1b\[[0-9;]*m', '', block)
-    # どの描きも、ちょうど 2 行で、別の描きと混ざらない。
     plain = plain.replace('\r', '')
     assert plain.count('\n') == 2 and len(plain.rstrip('\n').split('\n')) == 2, repr(plain)
     kinds.append('child' if '1/2' in plain and 'NEW' in plain else 'parent')
-# 手順の始まり（親）→ 子の更新 → tick（親）の順序を 1 回確認する。
 assert kinds == ['parent', 'child', 'parent'], kinds
 PY
 echo 'PASS ui-steps: ガードの確認の子が前景で 1 回描いても、親の描きと混ざらず、親が同じ流れで続けて描く'
 
-# 確認の前は切らずに出し、答えた問いと空行を、そのあとで書き換える範囲に含める。
 cat >"$test_dir/tail.sh" <<'SH'
 set -euo pipefail
 source "${DRAW_UI:-$1/lib/ui.sh}"
@@ -426,7 +387,6 @@ assert rewinds[0]==4 and all(n<=4 for n in rewinds),rewinds
 PY
 echo 'PASS ui-steps: 確認の前は書き換えず、答えた問いと空行も含めて更新し、先に出した行を消さない'
 
-# 問いが折り返したときの行数も数え、初回だけは切らずに出した元の範囲まで戻る。
 sed 's/Q: y/QQ: y/g' "$test_dir/tail.sh" >"$test_dir/wrapped-tail.sh"
 python3 - "$test_dir/wrapped-tail.sh" <<'PY'
 from pathlib import Path
@@ -446,7 +406,6 @@ assert rewinds[0]==5 and all(n<=4 for n in rewinds[1:]),rewinds
 PY
 echo 'PASS ui-steps: 折り返した問いの行数を含めて戻り、そのあとは画面に収まる範囲だけを書く'
 
-# 問いを待つ間に端末が変わったときや、一覧と問いが高さを超えたときは戻らない。
 cat >"$test_dir/tail-guard.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 source "$TMPDIR/lib.sh"
@@ -481,7 +440,6 @@ run_steps out "$test_dir/tail-overflow.sh" TMPDIR="$test_dir"
 grep -qF '✔ a  1' <(stripped "$test_dir/out")
 echo 'PASS ui-steps: 確認を待つ間のリサイズと、一覧の下の行を含めた高さ超過では書き換えない'
 
-# 書き換えないとき（NO_COLOR、端末でない出力）は、○ の一覧と書き換えの制御文字を出さず、終わった行を順に出す。
 cat >"$test_dir/plain.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -516,7 +474,6 @@ cmp "$test_dir/plain-err" "$test_dir/expected"
 ! grep -qF "$esc" "$test_dir/plain-out" "$test_dir/plain-err"
 echo 'PASS ui-steps: 端末でない出力では、終わった行を順に出し、30 秒おきの経過の行と続きの行も制御文字なしで順に出す'
 
-# 色を付けない端末（NO_COLOR）でも書き換えない。
 run_steps both "$test_dir/flow.sh" NO_COLOR=1 TMPDIR="$test_dir"
 stripped "$test_dir/out" >"$test_dir/screen"
 printf '  ✔ push          1.2.3\n  ✔ draft を作る  PR #1\n      補足の行  値\n  ✖ 確認          確認\nend jobs=[] kids=[]\n' >"$test_dir/expected"
@@ -524,7 +481,6 @@ printf '  ✔ push          1.2.3\n  ✔ draft を作る  PR #1\n      補足の
 cmp <(grep -v '…' "$test_dir/screen") "$test_dir/expected"
 echo 'PASS ui-steps: NO_COLOR の端末では書き換えの制御文字を出さず、行の並びだけで進みが分かる'
 
-# ゲージの件数は、4 つ目の引数 nocount で隠せる。ゲージと名前は残り、次の手順では件数を戻す。
 cat >"$test_dir/nocount.sh" <<'SH'
 source "${DRAW_UI:-$1/lib/ui.sh}"
 ui_init
@@ -547,9 +503,8 @@ import sys
 data = Path(sys.argv[1]).read_bytes().decode()
 esc = '\x1b'
 gauge = lambda n: '━' * n + '─' * (18 - n)
-assert f'{esc}[38;5;32m' + '─' * 18 not in data  # 0 のときは青の部分がない
+assert f'{esc}[38;5;32m' + '─' * 18 not in data
 assert f'{esc}[38;5;244m' + '─' * 18 + f'{esc}[0m' in data
-# 3/10 のゲージ（5 セル）は、件数なしの手順では名前だけが続き、次の手順では件数が付く。
 first = data[:data.index('v1')]
 assert f'{esc}[38;5;32m━━━━━{esc}[0m{esc}[38;5;244m─────────────{esc}[0m  {esc}[38;5;244m名前{esc}[0m' in first
 assert ' 3/10' not in first

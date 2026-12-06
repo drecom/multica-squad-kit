@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# update-branch の対象、取り込み後の head、mergeable による失敗の区別を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
-# 直接流したときも、子の Bash がホストのガードをスタブより先に置かないようにする。
 if [[ ${BASH_ENV:-} != "$root/tests/run-hook.sh" ]]; then unset BASH_ENV; fi
 
 old_head=d1a058a24c2d8d66aeaa738a1823ad6fb0871e6a

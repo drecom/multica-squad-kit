@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 見張りの登録時に、期限を今の時刻から決めることを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"

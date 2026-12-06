@@ -5,7 +5,6 @@ mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/pre-push.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/repo" "$test_dir/temp"
-# 実際の履歴で fast-forward と巻き戻しを確認する。remote への push はしない。
 git init -q "$test_dir/repo"
 cd "$test_dir/repo"
 export GIT_AUTHOR_NAME=Fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
@@ -84,7 +83,6 @@ for invalid in 'refs/heads/topic old refs/heads/topic new' \
 	"refs/heads/topic $child"; do
 	printf '%s\n' "$invalid" | deny
 done
-# 最終行の改行がなくても検査を省略しない。
 printf 'refs/heads/topic %s refs/heads/topic %s' "$parent" "$child" | deny
 echo 'PASS push: 不明な更新行と改行なしの巻き戻しも拒否'
 
@@ -107,15 +105,12 @@ set -e
 [[ $(cat "$GUARD_TEST_COMMON/args") == $'origin\nhttps://github.com/example/template.git' ]]
 cmp "$test_dir/updates" "$GUARD_TEST_COMMON/input"
 echo 'PASS push: 後続 hook に引数と複数行の標準入力をそのまま渡し、終了コードも返す'
-# 正常な行に続く巻き戻しも拒否し、後続 hook は一度も呼ばない。
 rm "$GUARD_TEST_COMMON/input" "$GUARD_TEST_COMMON/args"
 { update "$child" "$parent"; update "$parent" "$child"; } | deny
 [[ ! -e $GUARD_TEST_COMMON/input && ! -e $GUARD_TEST_COMMON/args ]]
 [[ -z $(find "$test_dir/temp" -type f -print) ]]
 echo 'PASS push: 複数行の一部が不正なら後続 hook を呼ばず、一時入力を片付ける'
 
-# 通常の git push からも確認する。HTTPS の送信先だけをローカルの空の受信先へ差し替え、
-# hook には実際と同じ GitHub URL を渡す。GitHub への通信や更新はしない。
 rm "$GUARD_TEST_COMMON/hooks/pre-push"
 mkdir -p "$test_dir/helpers" "$test_dir/hooks"
 export GUARD_TEST_REMOTE="$test_dir/remote.git" GUARD_TEST_GUARD="$guard"
@@ -158,13 +153,11 @@ grep -q '^git push のガード: https://github.com/example/other.git への pus
 [[ -z $(git --git-dir="$GUARD_TEST_REMOTE" for-each-ref) ]]
 echo 'PASS push dry-run: 通常の Git が接続後にガードを呼び、許可外の GitHub URL を終了コード 1 で拒否する'
 
-# 同じ接続先でも許可した URL は成功し、dry-run なので参照を作らない。
 push_dry_run "$url"
 grep -q 'guard-probe' "$test_dir/err"
 [[ -z $(git --git-dir="$GUARD_TEST_REMOTE" for-each-ref) ]]
 echo 'PASS push dry-run: 許可先は成功し、空の送信先は空のまま'
 
-# 存在しない接続先では hook 自体が呼ばれない。接続失敗をガードの成功と取り違えない。
 rm "$GUARD_TEST_HOOK_ARGS"
 status=0
 GUARD_TEST_REMOTE_MISSING=1 push_dry_run https://github.com/example/missing.git || status=$?

@@ -1,4 +1,3 @@
-"""Validate additive project extensions and materialize their combined templates."""
 import json
 import re
 import shutil
@@ -12,8 +11,6 @@ def fail(message):
 
 
 class TargetsError(ValueError):
-    """autopilot-targets.json の誤りを、1 行ずつ全部持つ。"""
-
     def __init__(self, lines):
         super().__init__('\n'.join(lines))
         self.lines = lines
@@ -40,14 +37,12 @@ def key(value):
 
 TARGET_PREFIX = 'autopilot-targets.json: '
 TARGET_USE = re.compile(r'\{\{target\.([A-Za-z0-9_.-]+)\}\}')
-# {{target. で始まる参照の候補。閉じていないものも拾い、書式の誤りを登録の前に見つける。
 TARGET_CANDIDATE = re.compile(r'\{\{target\.[^{}\n]*(?:\}\})?')
 ROLE_MARK = re.compile(r'<!-- (?:IF .*|ELSE|ENDIF) -->')
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+')
 
 
 def definitions(text):
-    """lib/autopilots.sh の autopilot_sections と同じ規則で、見出しと範囲と指示の外の文を読む。"""
     sections, current, code = [], None, False
     for line in text.split('\n'):
         if ROLE_MARK.fullmatch(line):
@@ -70,7 +65,6 @@ def definitions(text):
                 current['scope'] = match[1]
             current['outside'].append(line)
     for section in sections:
-        # 名前は見出しから、空白に続く最初の {{ の前まで。名前の中の空白は残す。
         section['name'] = section['title'].split(' {{', 1)[0]
     return sections
 
@@ -80,7 +74,6 @@ def target_names(lines):
 
 
 def target_malformed(lines):
-    """{{target.<値の名前>}} の書式に合わない参照を、書かれたまま返す。"""
     return list(dict.fromkeys(m for m in TARGET_CANDIDATE.findall('\n'.join(lines)) if not TARGET_USE.fullmatch(m)))
 
 
@@ -110,13 +103,11 @@ def valid_value(value):
 
 
 def check_targets(extension, text, errors):
-    """設定を定義の名前・範囲・値と照らし、正規化した設定を返す。誤りは errors に足す。"""
     path = extension / 'autopilot-targets.json'
     configured = read_targets(path, errors) if path.exists() else {}
     sections = definitions(text)
     normalized = {}
     for name, repos in configured.items():
-        # 同じ名前の定義は範囲を問わず数える。原本の member の定義と同じ名前の repository の定義で、原本の定義を外せないようにする。
         same = [s for s in sections if s['name'] == name]
         matches = [s for s in same if s['scope'] == 'repository'] if len(same) == 1 else []
         if not same:
@@ -129,7 +120,6 @@ def check_targets(extension, text, errors):
             errors.append(f'{name}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください。どこにも作らないときは {{}} と書いてください')
             continue
         if not repos:
-            # 空の対象は、どこにも作らない印。定義がないこと（全リポジトリで作る）と区別するため、残して渡す。
             if len(matches) == 1:
                 normalized[name] = {}
             continue
@@ -196,7 +186,6 @@ def materialize(kit, extension, target):
         if not key(p.stem) or (kit / 'common/agents' / p.name).exists():
             fail('原本の役は置き換えられません')
         text = p.read_text()
-        # Common templates also allow conditional front matter; validate at rendering.
         if '{{project_key}}-' + p.stem + '-{{member_key}}' not in text:
             fail('拡張の役の名前が規則と違います')
         shutil.copy2(p, target / 'common/agents' / p.name)
@@ -214,7 +203,6 @@ def materialize(kit, extension, target):
         if set(patch) - {'skills', 'mcp_config', 'max_concurrent_tasks', 'instructions_file'}:
             fail('追記で原本の指示やモデルを置き換えることはできません')
         text = p.read_text()
-        # Edit individual scalar lines without interpreting conditional blocks.
         if 'skills' in patch:
             skills = patch['skills']
             if not isinstance(skills, list) or any(not isinstance(s, str) or not key(s) for s in skills):

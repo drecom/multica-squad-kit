@@ -3,7 +3,6 @@ set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 
-# リポジトリの複数選択と保存した一覧からの再実行。
 export TEMPLATE_STATE_ROOT="$test_dir/multiple"
 export TEST_REPOS_FILE="$test_dir/repos.json"
 echo '[{"url":"https://github.com/example/one.git"},{"url":"git@github.com:example/two.git"},{"url":"ssh://git@github.com/EXAMPLE/ONE.git"},{"url":"https://github.com/example/three"}]' >"$TEST_REPOS_FILE"
@@ -30,7 +29,6 @@ grep -q '別プロジェクト: Neighbor' "$test_dir/err"
 grep -q 'project resource list project-b' "$TEST_CALLS"
 echo 'PASS repositories: 他プロジェクトの HTTPS/SSH・大小文字の表記差を同じものと判定し、自己のリポジトリは候補に残す'
 
-# 保存した選択がすべて他プロジェクトへ移ったときは既定へ戻さない。
 jq '.repositories |= map(select(.repository=="example/two"))' "$multiple" >"$test_dir/blocked-answer"
 mv "$test_dir/blocked-answer" "$multiple"
 printf '1\n1\nmulti\n\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"

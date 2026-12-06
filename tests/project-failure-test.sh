@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/project-failure-test.sh で実行する。
-# 途中の失敗・最小構成・別の所有者・ガードの確認
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -9,7 +7,6 @@ mkdir -p "$TEST_PROJECT_RENDER_CACHE"
 printf '\n' >>"$TEST_PACKAGE/lib/render.sh"
 cat "$root/tests/project-failure-render-cache.sh" >>"$TEST_PACKAGE/lib/render.sh"
 
-# 最後に処理する役の不備でも、一件も本指示・スキル・公開を書かない。
 reset_db
 printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/agents/ux-reviewer.md"
 deny

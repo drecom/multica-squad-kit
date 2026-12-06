@@ -1,8 +1,3 @@
-"""GitHub の見本にケースの値を重ねる。未宣言の鍵を足さず、省略可能な鍵は補わない。
-
-補助（tests/cli-stub.py）から関数 run を読み込む。スクリプトとしても使える。
-"""
-
 import copy
 import json
 import runpy
@@ -48,7 +43,6 @@ def run(work, action, name, file=None):
     entry = json.loads((Path(work) / "contracts.json").read_text())["entries"][name]
     responses = json.loads((root / f"tests/fixtures/cli/{name}.json").read_text())
 
-    # 「見本なし」とした形だけ、公式 REST API の Status の宣言済みの欄を使う。
     if not responses and name == "gh-statuses" and any("unavailable" in item for item in entry["samples"]):
         responses = [[{"id": 1, "context": "fixture", "state": "success"}]]
 
@@ -66,7 +60,6 @@ def run(work, action, name, file=None):
             break
         if action != "raw":
             original = responses[0]
-            # 配列の根にも items の約束を渡す。
             schema = entry if entry["shape"] != "array" else {"items": entry["items"]}
             value = overlay(original, value, schema, name)
             helper["assert_fixture_response"](original, value, entry)

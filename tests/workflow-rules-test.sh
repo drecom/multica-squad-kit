@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# ワークフローの決まり（CONTRIBUTING.md の「Actions の守りの検出を確認する」）を、YAML のパーサを使わず行で読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -22,7 +21,6 @@ def require(condition, message):
 
 
 def section(lines, key, indent):
-    """Return the indented body of a key in the repository's block style."""
     for index, line in enumerate(lines):
         if line == ' ' * indent + key:
             result = []
@@ -51,7 +49,6 @@ def check(directory):
     require(files, 'ワークフローがない')
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
-        # Release の SHA と checkout の認証設定は release-workflow-test.sh が確認する。
         if path.name != 'release-assets.yml':
             uses = [line for line in lines if re.match(r'^\s*(?:- )?uses:', line)]
             require(uses and all(re.fullmatch(r'\s*(?:- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+', line) for line in uses),
@@ -91,7 +88,6 @@ def check(directory):
     require(sorted(needs) == sorted(name for name in job_names(lines) if name != 'checks-passed'),
             'checks-passed: needs がほかの全ジョブと違う')
     require("          RESULTS: ${{ join(needs.*.result, ' ') }}" in summary, 'checks-passed: 結果を受け取っていない')
-    # PR の CI の構成: macOS と Ubuntu の仕事があり、どの仕事にも 15 分以下の時間の上限が 1 つある。450 秒の上限の延長と流し直しはない。
     text = '\n'.join(lines)
     scripts = section(lines, 'scripts:', 2)
     matrix = '\n'.join(section(section(scripts, 'strategy:', 4), 'matrix:', 6))
@@ -301,7 +297,6 @@ else:
 print('PASS workflow-rules: 理由のある認証の例外を通し、決まりを破る写しを拒む')
 PY
 
-# 保護の限りの 1 文が、手順書の「main と Actions の保護」にそのままあることを確認する。
 python3 -I - "$root/CONTRIBUTING.md" <<'PY'
 import sys
 from pathlib import Path
@@ -311,7 +306,6 @@ heading = '### main と Actions の保護'
 
 
 def protection_section(lines):
-    """Return the lines under the heading up to the next heading of the same or a higher level."""
     if heading not in lines:
         return []
     result = []

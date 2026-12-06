@@ -8,7 +8,6 @@ esc=$'\033'
 source "$root/tests/terminal-stub-fixture.sh"
 probe='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; ui_paint out error 標準出力; ui_paint err warning 標準エラー出力 >&2'
 
-# 疑似端末は、tty の出力、環境、環境変数を引数にして流す。余計な環境変数を渡さない。
 run_pty() {
 	local mode=$1
 	shift
@@ -18,7 +17,6 @@ has_escape() { grep -qF "$esc[" "$1"; }
 colored() { has_escape "$test_dir/$1"; }
 plain() { ! grep -qF "$esc" "$test_dir/$1"; }
 
-# 端末のとき、標準出力と標準エラー出力が、それぞれの出す先で判定される。
 run_pty both TERM=xterm-256color
 colored out
 colored err
@@ -33,7 +31,6 @@ plain out
 colored err
 echo 'PASS ui: 端末につないだ出力だけに色が付く（標準出力と標準エラー出力を別に判定する）'
 
-# 色を付けない条件。出す先が端末でも、制御文字が一つも入らず、文字は残る。
 run_pty none TERM=xterm-256color
 plain out
 plain err
@@ -53,7 +50,6 @@ no_color TERM=vt100 TERM_STUB_TPUT="8 24 80"
 no_color TERM=ansi TERM_STUB_TPUT="8 24 80"
 echo 'PASS ui: 出す先が端末でない、NO_COLOR（空でも）、TERM が dumb・空・未設定、256 色に未対応のときは制御文字を出さない'
 
-# 種類ごとの色。説明は色を付けず、ほかは表の番号どおりに付く。
 kinds=$(env -i PATH="$PATH" bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; for kind in $ui_kinds; do printf "%s " "$kind"; ui_spec "$kind"; done' _ "$root")
 [[ $(printf '%s\n' "$kinds" | wc -l | tr -d ' ') == 10 ]]
 paint='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; for kind in $ui_kinds; do ui_paint out "$kind" "[$kind]"; echo; done'
@@ -70,22 +66,18 @@ while read -r kind bold color; do
 		grep -qxF "$esc[38;5;${color}m[$kind]$esc[0m" "$test_dir/kinds"
 	fi
 done <<<"$kinds"
-# 初期化の前と、知らない種類・出す先は、色を付けず、知らないものは失敗にする。
 [[ $(bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_paint out error 文字' _ "$root") == 文字 ]]
 if bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_paint out unknown 文字' _ "$root" >/dev/null 2>&1; then exit 1; fi
 if bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_paint file error 文字' _ "$root" >/dev/null 2>&1; then exit 1; fi
-# ui_line は改行まで付け、err は標準エラー出力へだけ出す。
 bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_line out error 一行目; ui_line err warning 二行目' _ "$root" >"$test_dir/line-out" 2>"$test_dir/line-err"
 [[ $(cat "$test_dir/line-out") == 一行目 && $(cat "$test_dir/line-err") == 二行目 ]]
 [[ $(wc -l <"$test_dir/line-out" | tr -d ' ') == 1 && $(wc -l <"$test_dir/line-err" | tr -d ' ') == 1 ]]
 echo 'PASS ui: 種類ごとの色と太字が表のとおりに付き、説明は色なし'
 
-# どの色も、黒と白の背景のどちらに対しても読める（コントラスト比 3.5 以上）。
 printf '%s\n' "$kinds" | python3 -I "$root/tests/ui-contrast.py" "$root/manual.md" >"$test_dir/contrast"
 [[ $(wc -l <"$test_dir/contrast" | tr -d ' ') == 8 ]]
 echo 'PASS ui: 各色の黒・白の背景とのコントラスト比が 3.5 以上で、manual.md の表と一致する'
 
-# 色のない太字も、色を付けない条件では制御文字を出さない。
 probe='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; ui_paint out active 標準出力; ui_paint out strong 太字; ui_paint err strong 標準エラー出力 >&2'
 run_pty both TERM=xterm-256color
 grep -qF "$esc[38;5;32m標準出力$esc[0m$esc[1m太字$esc[0m" "$test_dir/out"
@@ -123,7 +115,6 @@ out=Path(sys.argv[1]).read_text()
 assert out==''.join(line+value for line in expected)+f'{esc}38;5;28m✔{esc}0m 値なし\n',repr(out)
 assert Path(sys.argv[2]).read_text()==f'{esc}1;38;5;196m✖{esc}0m エラー側\n'
 PY
-# 出力先ごとの色の判定と、色を付けないときも同じ記号・配置が残ること。
 for mode in none out err; do
 	run_pty "$mode" TERM=xterm-256color
 	python3 - "$test_dir/out" >"$test_dir/marks" <<'PY'
@@ -145,7 +136,6 @@ if bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_mark out unknown 本文' _ "$r
 if bash -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_mark file ok 本文' _ "$root" >/dev/null; then exit 1; fi
 echo 'PASS ui: 8つのマーク、本文、灰の値、値のない行と、出力先ごとの色の判定を確認した'
 
-# jq を含む外の道具のない PATH で、ASCII、全角の範囲、4バイト、壊れた UTF-8 を読む。
 mkdir "$test_dir/bin"
 python3 - "$test_dir/width-cases" <<'PY'
 from pathlib import Path
@@ -198,7 +188,6 @@ exit "${UI_TEST_STTY_STATUS:-0}"
 SH
 chmod +x "$test_dir/bin/tput" "$test_dir/bin/stty"
 
-# ui_size は、行と桁を別々に、stty、tput、LINES と COLUMNS、24 行と 80 桁の順に決める。
 PATH="$test_dir/bin" /bin/bash -euo pipefail -c '
 source "${DRAW_UI:-$1/lib/ui.sh}"
 check() {
@@ -240,7 +229,6 @@ if ui_size file; then exit 1; fi
 [[ -z $(ui_size out 2>&1) ]]
 ' _ "$root"
 
-# ui_rows は、最後に読んだ幅で割って切り上げる。まだ読んでいなければ、標準エラー出力で読む。
 PATH="$test_dir/bin" /bin/bash -euo pipefail -c '
 source "${DRAW_UI:-$1/lib/ui.sh}"
 export UI_TEST_STTY="10 3" LINES=1 COLUMNS=1
@@ -261,12 +249,10 @@ unset ui_columns
 [[ $(ui_rows "$long") == 2 ]]
 ' _ "$root"
 
-# 大きさの実物との一致は terminal-test.sh で確認する。WINCH は、削除前の tty-session-test.sh が確認していた。
 TERM_STUB_SIZE="40 100" TERM_STUB_TPUT="256 24 80" TERM_STUB_TTY="out" \
     bash -euo pipefail -c 'source "${DRAW_UI:-$1/lib/ui.sh}"; ui_size out; [[ $ui_lines-$ui_columns == 40-100 ]]; term_stub_size 10 40; ui_size out; [[ $ui_lines-$ui_columns == 10-40 ]]; TERM_STUB_TTY=err; term_stub_size 40 100; ui_size err; [[ $ui_lines-$ui_columns == 40-100 ]]; ui_size out; [[ $ui_lines-$ui_columns == 24-80 ]]' _ "$draw_root"
 echo 'PASS ui: ui_size は出す先の端末を stty で優先して読み、行と桁を別々に tput、LINES と COLUMNS、24×80 の順で決め、ui_rows は最後に読んだ幅で数える'
 
-# 色と書き換えの判定: ui_live_* は、端末で色が付くときだけ yes になる。
 live_probe='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; printf "%s %s %s %s\n" "$ui_color_out" "$ui_color_err" "$ui_live_out" "$ui_live_err"'
 live_state() {
 	local mode=$1
@@ -281,7 +267,6 @@ live_state() {
 [[ $(live_state out TERM=) == 'no no no no' ]]
 echo 'PASS ui: ui_live_out と ui_live_err は、その出す先が端末で色が付くときだけ yes で、NO_COLOR・dumb・端末でないときは no'
 
-# 本文の罫線だけを灰にし、空の行の罫線のあとには空白を足さない。
 probe='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; ui_body_line out 本文; ui_body_line err ""'
 run_pty both TERM=xterm-256color
 grep -qxF "$esc[38;5;244m│$esc[0m 本文" <(tr -d '\r' <"$test_dir/out")
@@ -293,7 +278,6 @@ printf '│\n' >"$test_dir/expected"
 cmp "$test_dir/err" "$test_dir/expected"
 echo 'PASS ui: 本文の罫線だけを灰にし、色が出ないときも同じ罫線と本文を出す'
 
-# 完了のマークと名前だけを太字の青緑にし、URLなどの値は既定の色で出す。
 probe='source "${DRAW_UI:-$1/lib/ui.sh}"; ui_init; ui_complete out 名前 URL; ui_complete err 終了'
 run_pty both TERM=xterm-256color
 grep -qxF "$esc[1;38;5;30m✔ 名前$esc[0m  URL" <(tr -d '\r' <"$test_dir/out")

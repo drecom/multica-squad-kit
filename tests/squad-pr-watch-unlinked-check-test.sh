@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 定期確認の停止条件、通知先、重複の防止、一覧を読めないときの継続を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -7,7 +6,6 @@ source "$root/tests/pr-watch-test-lib.sh"
 pr=https://github.com/example/repo/pull/67
 other=https://github.com/example/repo/pull/68
 mark='紐付いていない PR のマージ待ちの見張りで起きました。'
-# 要素の実物は未採取なので、宣言された必須欄だけをケースに使う。
 assert_jq '.entries["issue-pull-requests"].items.fields == [{path:"html_url",class:"required",nullable:false}]' "$test_dir/contracts.json"
 update_task() {
 	jq "$1" "$test_dir/task.json" >"$test_dir/updated.json"
@@ -28,7 +26,6 @@ reset_unlinked() {
 }
 run_unlinked() { (cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor); }
 assert_mine_deleted() { assert_jq 'map(.id) == ["other"]' "$test_dir/rules.json"; }
-
 for value in done cancelled merged closed in-progress linked; do
 	reset_unlinked
 	case $value in
@@ -44,7 +41,6 @@ for value in done cancelled merged closed in-progress linked; do
 	assert_jq -s 'all(.[]; .[4] == "state,headRefOid,mergeable")' "$test_dir/gh-calls.jsonl"
 done
 echo 'PASS unlinked-check: 終了・PR終了・マージ待ちからの離脱・紐付けで自分の規則だけを消し、CIを確認しない'
-
 reset_unlinked
 update_pr '.mergeable = "CONFLICTING"'
 line=$(run_unlinked)
@@ -62,7 +58,6 @@ line=$(run_unlinked)
 [[ $line == *'CI 1234567: 失敗をリーダーに知らせた'* && $line == *'知らせ: 書いた' ]]
 assert_jq -s 'length == 4' "$test_dir/posted.jsonl"
 echo 'PASS unlinked-check: CIとコンフリクトをスクワッドへ知らせ、同じheadは重ねず、新しいheadは知らせる'
-
 reset_unlinked
 linked_urls "$other"
 line=$(run_unlinked)
@@ -74,7 +69,6 @@ assert_jq -s 'length == 1 and (.[0].body | startswith("紐付けの食い違い�
 	and (.[0].body | contains("mention://squad/test-squad"))' "$test_dir/posted.jsonl"
 assert_jq -s 'length == 1' "$test_dir/gh-calls.jsonl"
 echo 'PASS unlinked-check: 食い違いは両方のURLを書き、スクワッドへ通知し、CIとコンフリクトを確認しない'
-
 reset_unlinked
 linked_urls "$other"
 echo 'issue wakeup delete' >"$test_dir/fail"
@@ -90,7 +84,6 @@ line=$(run_unlinked)
 assert_jq -s 'length == 2' "$test_dir/posted.jsonl"
 assert_mine_deleted
 echo 'PASS unlinked-check: 規則を消せず再実行しても食い違いを重ねず、一覧が変われば新しく知らせる'
-
 for value in cli missing-field missing-url; do
 	reset_unlinked
 	case $value in
@@ -103,7 +96,6 @@ for value in cli missing-field missing-url; do
 	assert_jq 'length == 2' "$test_dir/rules.json"
 done
 echo 'PASS unlinked-check: 一覧の読み取りや欄の検証が失敗しても、未確認を添えてCIとコンフリクトを確認する'
-
 reset_unlinked
 touch "$test_dir/fail-conflicts"
 status=0

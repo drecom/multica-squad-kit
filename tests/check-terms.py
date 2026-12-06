@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""置き換えた語がリポジトリに戻っていないことを確認する。
-
-引数のファイル、なければ Git で管理するテキストのファイルすべてを読み、
-置き換える語があれば「ファイル:行: 理由」を標準エラー出力に出して 1 で終わる。
-置き換える語は、このファイル自身に含まれないよう、コードポイントで書く。
-"""
 import re
 import subprocess
 import sys
@@ -12,12 +6,11 @@ from pathlib import Path
 
 
 def cp(*codes):
-    """コードポイントから文字列を作る。"""
     return "".join(chr(code) for code in codes)
 
 
-HAN = cp(0x7248)  # 配るもののバージョン
-DAN = cp(0x6BB5)  # 設計を実装に分けた単位、sub-issue の順番、処理の手順
+HAN = cp(0x7248)
+DAN = cp(0x6BB5)
 KAI = cp(0x968E)
 KA = cp(0x8AB2)
 DAI = cp(0x984C)
@@ -26,10 +19,9 @@ YAKU = cp(0x5F79)
 NO = cp(0x306E)
 TANTOU = cp(0x62C5, 0x5F53)
 ZANRYOU = cp(0x6B8B, 0x91CF)
-TASHIKAME = cp(0x78BA, 0x304B, 0x3081)  # 確認の意味の語。「確か」の後に「め」が続かない語は止めない
-SEKISHO = cp(0x95A2, 0x6240)  # 書き込みを止める仕組みの前の語。ガードにする
+TASHIKAME = cp(0x78BA, 0x304B, 0x3081)
+SEKISHO = cp(0x95A2, 0x6240)
 
-# 残すもの。文の区切り、ふだん、一つ下の深さ、数字と空白の後の 1 字と「まで」（入れ子の深さ）
 DAN_ALLOWED = re.compile(
     "|".join(
         [
@@ -40,12 +32,9 @@ DAN_ALLOWED = re.compile(
         ]
     )
 )
-# 日本語の文字（ひらがな・カタカナ・漢字）
 JAPANESE = "[" + cp(0x3040) + "-" + cp(0x30FF) + cp(0x3400) + "-" + cp(0x4DBF) + cp(0x4E00) + "-" + cp(0x9FFF) + "]"
 JA_CHAR = re.compile(JAPANESE)
-# 残すもの。設計の中身から決まる識別の値は、配るもののバージョンとは別の意味で「設計の」に続けて使う
 HAN_ALLOWED = re.compile("設計" + NO + HAN)
-# 英語の語の検査から除くもの。外から受け取る値は、日本語の文の中でも英語のまま書く
 ISSUE_EXTERNAL = ("After PRs merge, move the issue to",)
 ISSUE_EXCLUDED = re.compile(
     "|".join(

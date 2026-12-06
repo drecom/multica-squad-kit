@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# タグかコミットの中身から、配布物（tar.gz）と install.sh と SHA256SUMS を出力先に作る。
-# bash 3.2 で動かす。
 set -euo pipefail
-# 出力先は、呼んだ場所からの相対で渡されても、リポジトリのルートへ移ったあとで同じ場所を指すようにする。
 caller_dir=$PWD
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/ui.sh
 source lib/ui.sh
 ui_init
-# 一覧の読み方を、GNU tar と bsdtar で、手元と CI で同じにする。
 export LC_ALL=C
 
 usage() {
@@ -63,7 +59,6 @@ command -v git >/dev/null || stop 'git がありません。'
 command -v tar >/dev/null || stop 'tar がありません。'
 command -v shasum >/dev/null || stop 'shasum がありません。'
 
-# 1: 対象を決める。コミットの形では、HEAD やタグとの一致は求めない。
 version_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 if [[ $mode == commit ]]; then
 	target=$(git rev-parse --verify --quiet "$ref_arg^{commit}") || stop "コミットを読めません: $ref_arg"
@@ -84,7 +79,6 @@ fi
 install_mode=$(git ls-tree "$target" -- install.sh | cut -c1-6)
 [[ $install_mode == 100644 || $install_mode == 100755 ]] || stop "$target_label に、通常のファイルの install.sh がありません。"
 
-# 出力先は、空にしておく。前に作ったものと混ざらないようにするため。
 if [[ -e $out || -L $out ]]; then
 	[[ -d $out && ! -L $out ]] || stop "出力先がディレクトリではありません: $out"
 	[[ -z $(ls -A "$out") ]] || stop "出力先が空ではありません: $out"
@@ -95,7 +89,6 @@ trap 'rm -rf -- "$work"' EXIT
 asset=multica-squad-kit-$version.tar.gz
 prefix=multica-squad-kit-$version/
 
-# 名前を表示するときは、制御文字だけを 8 進の形にし、漢字などのバイトは保つ。
 display_name() {
 	local name=$1 escaped= char i
 	for ((i = 0; i < ${#name}; i++)); do
@@ -109,7 +102,6 @@ display_name() {
 	printf '%s' "$escaped"
 }
 
-# 2: Git の木を NUL 区切りで読み、ディレクトリを含めて名前を検証する。
 git ls-tree -r -t -z --name-only "$target" >"$work/names" || stop '対象の木の名前を読めません。'
 bad_names=0
 while IFS= read -r -d '' name; do
@@ -126,11 +118,9 @@ if [[ $bad_names -gt 0 ]]; then
 	stop 'CONTRIBUTING.md の「ファイルとディレクトリの名前」に沿って、名前を ASCII に替えてください。'
 fi
 
-# 3: 対象の中身から配布物を作り、4: 作業ツリーの入口に一覧の検証を委譲する。
 git archive --format=tar.gz --prefix="$prefix" -o "$work/$asset" "$target" || stop '配布物を作れませんでした。'
 bash install.sh --check-listing "$version" "$work/$asset" || stop 'CONTRIBUTING.md の「ファイルとディレクトリの名前」を確認してください。'
 
-# 5: 新しい一時の置き場に展開し、MANIFEST の一覧と中のファイルを照合し、MANIFEST の検証が通ることを確認する
 extract=$work/extract
 mkdir "$extract"
 tar -xzf "$work/$asset" -C "$extract" || stop '配布物を展開できませんでした。'
@@ -146,7 +136,6 @@ cmp -s "$work/files.actual" "$work/files.manifest" || stop 'MANIFEST の一覧�
 	stop '配布物の中のファイルが、MANIFEST のハッシュと合いません。'
 }
 
-# 6: 対象の install.sh を写し、2 つの SHA-256 を SHA256SUMS に書く
 mkdir -p "$out"
 cp "$work/$asset" "$out/$asset"
 git show "$target:install.sh" >"$out/install.sh"

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# hooks/list が応答しない行を、形の表から確認する。
 set -euo pipefail
 source "$(dirname "$0")/codex-hooks-fixture.sh"
 

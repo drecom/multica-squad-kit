@@ -1,4 +1,3 @@
-"""終端通知を持つ補助の契約を、FIFO で順序を決めて確認する。"""
 import importlib.util
 import contextlib
 import io
@@ -153,8 +152,6 @@ for target, expected in (('wrapper', 125), ('parent', -9), ('term', 143)):
     finish(proc, case, expected)
     no_process(wrapper, child)
     if target != 'term':
-        # SIGKILL されたプロセスは、スタックの名前を取り下げられず、名前が残る。残った名前はここで消し、
-        # 削除前の tty-session-test.sh が、スタックの場所に名前が 1 つも残らないことを確認できるようにしていた。
         with contextlib.suppress(FileNotFoundError):
             os.unlink(Path(os.environ['SQUAD_KIT_TEST_STACK_DIR']) / str(victim))
 print('PASS tty-session T12/T13/T14: 包み・親の終了と補助への TERM で子を残さない', flush=True)
@@ -162,8 +159,6 @@ print('PASS tty-session T12/T13/T14: 包み・親の終了と補助への TERM �
 spec = importlib.util.spec_from_file_location('tty_session', helper)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-# 終了したプロセスだけがグループに残る順序を、回収せずに作る。
-# macOS の EPERM と Linux の成功は、どちらも生存プロセスがない同じ状態。
 zombie = os.fork()
 if zombie == 0:
     os.setpgid(0, 0)
@@ -194,8 +189,6 @@ def inline(code, *, scripted=None, answer=None, fds=('in', 'out', 'err'), comman
     if answer is not None:
         input_path = case / 'input'
         input_path.write_bytes(answer)
-    # 時間切れの記録の登録（run() の始めの register_stack）が開くファイルを、比べる fd に数えない。
-    # run() は終わるときに名前を取り下げ、書き先を /dev/null の 1 つの fd に替えて残すので、比べる前も同じ状態にそろえる。
     getattr(module, 'register_stack', lambda: None)()
     getattr(module, 'withdraw_stack', lambda: None)()
     before = set(os.listdir('/dev/fd'))
@@ -267,7 +260,6 @@ for partial in (False, True):
         os.write = original_write
 assert inline('pass')[0] == 0
 assert inline('assert input()=="y"', answer=b'y\n', fds=('out', 'err'))[0] == 0
-# 終了の通知を先に読み、非停止の waitpid ではまだ状態を読めない順序を作る。
 original_waitpid = os.waitpid
 def deferred_status(pid, flags):
     if os.getpid() != owner and flags & os.WNOHANG:
@@ -278,7 +270,6 @@ try:
     assert inline('pass')[0] == 0
 finally:
     os.waitpid = original_waitpid
-# 包みが通知の読み手を閉じる瞬間に SIGCHLD が届く順序も作る。
 original_close = os.close
 wrapper_states = []
 def closing_signal(fd):
@@ -305,8 +296,6 @@ finally:
     os.waitpid = original_waitpid
 print('PASS tty-session T18/T23: 入出力例外と書きかけ、成功後も fd が増えない', flush=True)
 
-# C を作る setpgid を、子と包みの両方が呼ぶと、macOS では同時の 2 回が競合して
-# どちらかが EPERM になる。呼び出し元と順序を記録し、呼び出しを包みの 1 回に固定する。
 original_setpgid, original_tcsetpgrp = os.setpgid, os.tcsetpgrp
 calls = scratch / 'group-calls'
 def record(*fields):
@@ -336,15 +325,6 @@ foreground = [i for i, e in enumerate(events) if e[0] == 'tcsetpgrp']
 assert [events[i][2] for i in foreground] == [str(command)] and foreground[0] > index, events
 print('PASS tty-session T26: C を作る setpgid は包みの 1 回だけで、前面にする前に済む', flush=True)
 
-# 子の終了の SIGCHLD が、Python のハンドラが自己パイプへ書く前に届き、通知が読まれない順序を、FIFO で作る。
-# コマンドは fd 9（保持）を閉じてから、ケースが作った FIFO の 1 行を読んで終わる。子は FIFO に書かれるまで終わらない。
-# 包みの select のうち、見張る fd が 2 本（制御と通知）だけで、子がまだ回収されていない最初の呼び出しを差し替える。
-# exec と保持のパイプは、それより前の呼び出しで終わりを読んで外れている。差し替えた呼び出しでは、SIGCHLD の
-# Python のハンドラを、自己パイプへ書かず専用のパイプへ書くものに替え、FIFO に書いて子を終わらせ、子がゾンビになるのを
-# waitid で待つ。専用のパイプの 1 バイトを読めば、SIGCHLD が届いてハンドラが動いたことを、時計なしで確認できる。
-# 元のハンドラに戻してから、本物の select を同じ fd・期限 0 で呼び、見張った fd の数と読めた fd を記録する。
-# 読めなければ、本物の select なら全 fd が待ちのまま止まる場所なので、空を返す。
-# 続けて、次の waitpid が WNOHANG を付けたかと、子を返したかを記録する。
 original_select = select.select
 gate = fifo('T27-child')
 record_file = scratch / 'T27-record'
@@ -417,16 +397,11 @@ watch.write_bytes(b'')
 proc, case = launch('raise Exception("must not start")', script=b'unknown value\n', extra=('--watch', str(watch)))
 proc.communicate()
 assert proc.returncode == 125 and watch.read_bytes() == b''
-# 本物の nonce は 16 進の文字だけなので、この 32 バイトとは必ず異なる。
 proc, case = launch('import os\nos.write(1,b"\\x1e"+b"x"*32+b":0\\x1f")')
 assert finish(proc, case)[0] == b'\x1e' + b'x' * 32 + b':0\x1f'
 print('PASS tty-session T21/T24/T25: WINCH、未知の台本を起動前に拒否、異なる nonce は出力', flush=True)
 
 
-# 「スタックの書き出し」の状態の表を、「何もしない」と「起きない」を除くセルごとに確認する。
-# 失敗は、open・os.rename・os.unlink・faulthandler.register の差し替えで起こす。ケースごとに fork し、登録と環境を持ち越さない。
-# 見るのは、操作のあとに自分へ送った SIGUSR2 で止まらないこと、操作のあとに開いた別のファイルへ書かれないこと、
-# 残る名前、書き先がいつも開いたままのファイルであること、fork の子のスタックが親の PID のファイルに入らないことである。
 import builtins
 import faulthandler
 import tempfile
@@ -436,8 +411,6 @@ real_open, real_rename, real_unlink, real_register = builtins.open, os.rename, o
 
 
 class BrokenMark:
-    """一時のファイルの包み。印は書けるが、flush が失敗し、close は閉じたあとに失敗する（flush だけの失敗も作る）。"""
-
     def __init__(self, inner, close_fails):
         self._inner, self._close_fails = inner, close_fails
 
@@ -454,8 +427,6 @@ class BrokenMark:
 
 
 class Injection:
-    """表の失敗の種類ごとに、開く・改名・消す・登録を失敗させる。"""
-
     def __init__(self, kind):
         self.kind = kind
         self.temporary = []
@@ -469,7 +440,7 @@ class Injection:
             return os.path.basename(name).startswith('registering-')
         if self.kind == 'restore' and name == os.devnull:
             self.null_registrations += 1
-            return self.null_registrations > 1  # 手順 1 の /dev/null へは替えられ、戻すときだけ失敗する
+            return self.null_registrations > 1
         return False
 
     def __enter__(self):
@@ -518,7 +489,6 @@ def load_cell_module():
 
 
 def forked(body):
-    """子で body を流し、失敗したら例外を出して親へ伝える。"""
     child = os.fork()
     if child == 0:
         try:
@@ -532,7 +502,7 @@ def forked(body):
 
 
 def cell_body(label, state, operation, kind, expect):
-    faulthandler.unregister(signal.SIGUSR2)  # 登録のない状態から始める
+    faulthandler.unregister(signal.SIGUSR2)
     directory = tempfile.mkdtemp(dir=scratch)
     os.environ['SQUAD_KIT_TEST_STACK_DIR'] = directory
     module_ = load_cell_module()
@@ -559,7 +529,6 @@ def cell_checks(label, directory, module_, operation, kind, expect, parent):
     assert sorted(os.listdir(directory)) == sorted(
         {'own': own, 'parent': str(parent)}[token] for token in expect['names']), (label, os.listdir(directory))
     target = module_.stack_target
-    # 書き先は、いつもこのプロセスが開いたままのファイルである。
     assert target is None or not target.closed, (label, '書き先が閉じている')
     wanted = expect['target']
     assert {
@@ -579,7 +548,6 @@ def cell_checks(label, directory, module_, operation, kind, expect, parent):
         assert not os.listdir(directory)
         return
     if expect['signal']:
-        # 操作のあとに開いた別のファイルは、閉じた書き先の番号を使うことがある。遅れた SIGUSR2 は、そこへ書かない。
         other = real_open(os.path.join(tempfile.mkdtemp(dir=scratch), 'other'), 'wb')
         os.kill(os.getpid(), signal.SIGUSR2)
         assert os.path.getsize(other.name) == 0, (label, '別のファイルへ書かれた')
@@ -587,7 +555,6 @@ def cell_checks(label, directory, module_, operation, kind, expect, parent):
         published = os.path.join(directory, own)
         mark = f'{own} {os.getppid()} {os.getpgrp()} {os.getsid(0)}\n'.encode()
         if expect['stack'] == 'held':
-            # 名前を消した一時のファイルを書き先として持つ。読めないので、印のあとに書かれた大きさで見る。
             assert os.fstat(target.fileno()).st_size > len(mark), (label, 'スタックが書かれない')
         elif expect['stack'] == 'own':
             lines = Path(published).read_text().splitlines()
@@ -595,7 +562,6 @@ def cell_checks(label, directory, module_, operation, kind, expect, parent):
         elif os.path.exists(published):
             assert len(Path(published).read_text().splitlines()) == 1, (label, 'スタックが入った')
     if parent is not None:
-        # 子のスタックは、親の PID のファイルに入らない。
         lines = Path(directory, str(parent)).read_text().splitlines()
         assert len(lines) == 1 and lines[0].split()[0] == str(parent), (label, lines)
 

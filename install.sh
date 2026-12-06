@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# clone せずに導入・更新する入口。Release の配布物を検証してから展開し、セットアップを流す。
-# 1 ファイルで動き、原本のほかのファイルを読まない。bash 3.2 で動かす。
-# curl ... | bash のように標準入力から流されても動くよう、処理はすべて関数に入れ、最後の呼び出し（main を波括弧で囲んだ 1 つの塊）だけで流し始める。
 set -euo pipefail
 
-# 標準入力から流されているか。ファイルとして流すと BASH_SOURCE[0] にパスが入る。関数の中では見分けられないので、関数の外で決める。
 if [[ -z ${BASH_SOURCE[0]-} ]]; then from_stdin=yes; else from_stdin=no; fi
 
 repo=drecom/multica-squad-kit
 signer_workflow=$repo/.github/workflows/release-assets.yml
 required_gh=2.102.0
 
-# 画面のマークと色。lib/ui.sh を読めないので、使う種類だけを同じ値で持つ（tests/install-test.sh が lib/ui.sh と照らす）。
 ui_color_out=no
 ui_color_err=no
 ui_live_out=no
@@ -89,19 +84,16 @@ usage() {
 --check-listing は、配布物の一覧だけを検証する。証明とチェックサムは検証せず、展開も実行もしない。
 USAGE
 }
-# 引数の誤りは 2 で終わる。
 usage_error() {
 	if [[ $# -gt 0 ]]; then ui_error "$*"; fi
 	usage >&2
 	exit 2
 }
-# 検証、取得、展開のどれかで止まるときは 1 で終わる。
 stop() {
 	ui_error "$*"
 	exit 1
 }
 
-# ver_ge <a.b.c> <x.y.z>: 数として順に比べ、a.b.c が x.y.z 以上なら 0。
 ver_ge() {
 	local IFS=.
 	set -- $1 $2
@@ -116,7 +108,6 @@ ver_ge() {
 	((10#$3 >= 10#$6))
 }
 
-# OS と道具を確認する。
 check_tools() {
 	local tool
 	case $(uname -s) in
@@ -128,7 +119,6 @@ check_tools() {
 	done
 }
 
-# gh のバージョンが、証明を検証できるものか確認する。読めないときも、古いときと同じに扱う。
 check_gh_version() {
 	local output first re version
 	output=$(gh --version 2>/dev/null </dev/null) || output=
@@ -142,7 +132,6 @@ check_gh_version() {
 	stop "gh のバージョンを読めません（必要: $required_gh 以上）。gh --version の出力を確認し、gh を更新してから流し直してください。"
 }
 
-# verify_attestation <ファイル> <バージョン>: 4 つの指定をそろえて、証明を検証する。
 verify_attestation() {
 	local file=$1 version=$2 result
 	result=$(gh attestation verify "$file" \
@@ -155,7 +144,6 @@ verify_attestation() {
 	}
 }
 
-# verify_checksum <置き場> <バージョン>: SHA256SUMS の配布物の行を 1 行だけ取り出し、配布物と照合する。
 verify_checksum() {
 	local dir=$1 asset=multica-squad-kit-$2.tar.gz line re count=0 expected= actual
 	re='^([0-9a-f]{64})  (.+)$'
@@ -172,8 +160,6 @@ verify_checksum() {
 	[[ $actual == "$expected" ]] || stop "$asset のチェックサムが、SHA256SUMS と違います。展開も実行もしません。"
 }
 
-# check_listing <配布物> <バージョン>: 展開の前に一覧を読み、展開先の外へ書くもの、読み違えのおそれがあるものを拒む。
-# 一覧は LC_ALL=C で読み、GNU tar と bsdtar で同じ見分け方にする。
 check_listing() {
 	local archive=$1 prefix=multica-squad-kit-$2/ names verbose name line names_count verbose_count
 	local had_lc_all=${LC_ALL+x} old_lc_all=${LC_ALL-}
@@ -211,7 +197,6 @@ check_listing() {
 	if [[ -n $had_lc_all ]]; then LC_ALL=$old_lc_all; else unset LC_ALL; fi
 }
 
-# verify_assets <バージョン> <置き場>: 置き場の SHA256SUMS と配布物を、証明、チェックサム、一覧の順に検証する。展開はしない。
 verify_assets() {
 	local version=$1 dir=$2 asset=multica-squad-kit-$1.tar.gz
 	[[ -d $dir ]] || stop "置き場がディレクトリではありません: $dir"
@@ -225,7 +210,6 @@ verify_assets() {
 
 version_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 
-# 一時の置き場。取得、展開、セットアップの流しのすべてを、この下に置く。
 work_dir=
 cleanup() {
 	[[ -n $work_dir && -d $work_dir ]] || return 0
@@ -233,7 +217,6 @@ cleanup() {
 	rm -rf -- "$work_dir" || ui_warning "一時の置き場を消せませんでした: $work_dir"
 }
 
-# fetch_assets <バージョン> <置き場>: 配布物と SHA256SUMS を、新しい空の置き場へ取ってくる。取り直しはしない。
 fetch_assets() {
 	local version=$1 dir=$2 asset=multica-squad-kit-$1.tar.gz result
 	mkdir "$dir" || stop "取得先を作れません: $dir"
@@ -243,7 +226,6 @@ fetch_assets() {
 	}
 }
 
-# check_extracted <展開先> <バージョン>: 展開したものにリンクや特殊なファイルがないことを確認し、VERSION を指定したバージョンと照合する。
 check_extracted() {
 	local dir=$1 version=$2 top=$1/multica-squad-kit-$2 found
 	[[ -d $top && ! -L $top ]] || stop "展開したものに multica-squad-kit-${version} のディレクトリがありません。"
@@ -256,13 +238,11 @@ check_extracted() {
 	[[ -f $top/setup.sh ]] || stop "展開したものに setup.sh がありません。"
 }
 
-# check_tty: 標準入力から流されているときは、セットアップの質問に端末から答えられるか、取得の前に確認する。
 check_tty() {
 	[[ $from_stdin == yes ]] || return 0
 	{ : </dev/tty; } 2>/dev/null || stop "端末（/dev/tty）を開けません。セットアップの質問に答えられないので、何も取らずに止まります。入口をファイルに取ってから bash install.sh で流してください。"
 }
 
-# latest_version: 最新の Release のバージョンを 1 回だけ読み、vX.Y.Z の形かを確認して出す。
 latest_version() {
 	local result
 	result=$(gh release view --repo "$repo" --json tagName --jq .tagName </dev/null) \
@@ -271,7 +251,6 @@ latest_version() {
 	printf '%s\n' "$result"
 }
 
-# run_setup <setup.sh> [引数...]: セットアップを子のプロセスとして流す。標準入力から流されているときは、標準入力が入口の残りなので、質問を端末から読ませる。
 run_setup() {
 	local setup=$1
 	shift
@@ -282,15 +261,12 @@ run_setup() {
 	fi
 }
 
-# install_release <バージョン> [拡張のディレクトリ]: 取得、検証、展開、検証、セットアップの順に行う。
-# セットアップが終わったときはその終了コードで、止まったときは 1 で終わる。
 install_release() {
 	local version=$1 extension=${2-} asset=multica-squad-kit-$1.tar.gz setup_rc=0
 	trap cleanup EXIT
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	# macOS の mktemp -d は TMPDIR を見ないので、名前の型を渡して、TMPDIR の下に作らせる。
 	work_dir=$(mktemp -d "${TMPDIR:-/tmp}/multica-squad-kit.XXXXXX") || stop '一時の置き場を作れません。'
 	echo "取得します: $version"
 	fetch_assets "$version" "$work_dir/assets"
@@ -308,7 +284,6 @@ install_release() {
 	exit "$setup_rc"
 }
 
-# parse_args <引数...>: 引数を読んで、mode・version・have_version・place・extension を決める。バージョンは最初の引数にだけ置ける。
 mode=install
 version=
 have_version=no
@@ -384,8 +359,6 @@ main() {
 	install_release "$version" "$extension"
 }
 
-# 最後の呼び出しは、閉じ括弧まで届かなければ構文が成立しない形にする。
-# main だけの行にすると、行の途中で切れたときに、引数のない main が流れてしまう。
 {
 	main "$@"
 }

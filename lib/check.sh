@@ -1,4 +1,3 @@
-# 何も変更しない事前確認。
 check_tools() {
 	local tool missing=0
 	for tool in multica jq gh git zip unzip ps; do
@@ -26,16 +25,12 @@ check_tools() {
 	fi
 }
 
-# 保存済みの答えに選択がない場合は、claude と codex の両方を使う。
 uses_runtime() {
 	jq -e --arg runtime "$1" 'index($runtime)!=null' >/dev/null <<<"${runtimes:-[\"claude\",\"codex\"]}"
 }
 
-# StopFailure、CLAUDE_CODE_MAX_TURNS、auth status --json の期限を確認した最も古いバージョン。
 claude_min_version=2.1.322
 
-# `claude --version` の先頭の行を x.y.z として読み、最低以上かを見る。古いときも読めないときも失敗にする。
-# 出力は写さない。
 check_claude_version() {
 	local output version_re='^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})([^0-9.]|$)' min_major min_minor min_patch
 	IFS=. read -r min_major min_minor min_patch <<<"$claude_min_version"
@@ -68,8 +63,6 @@ check_runtime_tools() {
 
 mc() { MULTICA_SERVER_URL="$server_url" MULTICA_WORKSPACE_ID="${workspace_id:-}" multica "$@"; }
 
-# 接続先の質問とログインの案内は questions.sh。
-
 read_list() {
 	local kind=$1 raw
 	shift
@@ -83,7 +76,6 @@ read_list() {
 	printf '%s\n' "$raw"
 }
 
-# スクワッドだけは既存の大文字・小文字の表記を保って引き継ぐ。
 squad_named() {
 	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string" and length>0))' >/dev/null <<<"$1" || die 'スクワッド一覧の応答が不正です。'
 	matches=$(jq -c --arg name "$2" '[.[] | select((.name|ascii_downcase)==($name|ascii_downcase))]' <<<"$1")
