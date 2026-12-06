@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# CLI と時計を差し替え、CI 待ちの規則・期限・解除・重複防止を確認する。
-# この部分は、失敗・実行中・結果なしの扱いと、待ちの規則・記録の有無を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -47,7 +45,6 @@ wait_output 'CI 123456789abcdef0123456789abcdef0123456789: 実行中'
 assert_jq '.metadata.ci_wait_since==10000 and .metadata.ci_wait_head=="123456789abcdef0123456789abcdef0123456789"' "$test_dir/task.json"
 echo 'PASS ci-wait: 残り時間で規則を短くし、同じ head は 2 時間で終え、新しい head は数え直す'
 
-# 登録直前の完了を拾い、削除前に起動が決まった古い規則も止める。
 for status in SUCCESS FAILURE none; do
 	wait_fixture
 	cp "$test_dir/pr.json" "$test_dir/pending.json"

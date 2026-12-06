@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# Dependabot の週次の確認で、判断の要らない処理を行う。
-#   squad-dependabot-merge <OWNER/REPO> <プロジェクト ID> list --base <ブランチ名> — 開いている PR の更新の種類と必須 CI を JSON で返す。
-#   squad-dependabot-merge <OWNER/REPO> <プロジェクト ID> advance <PR> --base <ブランチ名> --reviewed-head <SHA> --run-deadline <epoch> [--retry]
-#   squad-dependabot-merge <OWNER/REPO> <プロジェクト ID> escalate <PR> <本文のファイル> --assignee <名前>
-# macOS の bash 3.2 でも動くよう、連想配列は使わない。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/squad-pr-link-lib"
 source "$(dirname "${BASH_SOURCE[0]}")/squad-cli-lib"
@@ -16,11 +11,8 @@ usage() {
 	exit 2
 }
 
-# Dependabot が生成する YAML の決まった行だけを読む。一般の YAML として
-# 解釈できない形式や、グループ内に update-type のない依存があれば major に倒す。
 update_type() {
 	local message=$1 ecosystem=$2 files=$3
-	# 変更ファイルの一覧（patch を含む）とコミットのメッセージは大きくなるので、引数でなく標準入力で渡す（一覧、メッセージの順）。
 	{ printf '%s\n' "$files"; printf '%s' "$message" | jq -Rs .; } | jq -sr --arg ecosystem "$ecosystem" '
 		.[0] as $files | .[1] as $message
 		| def digest_only:
@@ -60,10 +52,8 @@ update_type() {
 
 required_ci() {
 	local required=$1 checks=$2 statuses=$3
-	# check-runs（output を含む）とコミットの状態の一覧は大きくなるので、引数でなく標準入力で渡す（check-runs、状態の順）。
 	printf '%s\n%s\n' "$checks" "$statuses" | jq -sr --argjson required "$required" '
 		.[0] as $checks | .[1] as $statuses
-		# 同じ名前・App の再実行は最新の ID を使い、前の成功を拾わない。
 		| ($checks | group_by([.name, .app.id]) | map(max_by(.id))) as $latest
 		| ($statuses | group_by(.context) | map(max_by(.id))) as $latest_statuses
 		| [$required[] as $rule
@@ -117,8 +107,6 @@ required_checks() {
 
 list_prs() {
 	local prs required numbers number pr eligible head message ecosystem files kind checks statuses ci commit current_head results='[]'
-	# REST の dependabot[bot] は、gh pr view の app/dependabot と同じ作者。
-	# 検索の件数上限に頼らず、開いている PR の全ページを読む。
 	prs=$(squad_cli_read gh-dependabot-pulls "repos/$REPO/pulls?state=open&per_page=100" | jq ' .
 		| [.[] | select(.state == "open" and .user.type == "Bot" and .user.login == "dependabot[bot]")]
 		| sort_by(.number)')
@@ -130,7 +118,6 @@ list_prs() {
 	numbers=$(jq -r '.[].number' <<<"$prs")
 	while IFS= read -r number; do
 		pr=$(squad_cli_read gh-dependabot-pr "$number" "$REPO")
-		# 一覧を取ったあとに閉じた PR は扱わない。
 		eligible=$(jq -r '.state == "OPEN" and .author.is_bot == true and .author.login == "app/dependabot"' <<<"$pr")
 		[[ $eligible == true ]] || continue
 		head=$(jq -er '.headRefOid | select(test("^[a-fA-F0-9]{40}$"))' <<<"$pr")
@@ -140,7 +127,6 @@ list_prs() {
 		files='[]'
 		if [[ $ecosystem == docker || $ecosystem == docker-compose ]]; then
 			files=$(squad_cli_read gh-pr-files "repos/$REPO/pulls/$number/files?per_page=100")
-			# files は PR 番号の API なので、取得中に head が変わったら分類しない。
 			current_head=$(read_head "$number") || return 1
 			[[ $current_head == "$head" ]] || {
 				echo "PR #${number} の head が変わりました。list をやり直してください。" >&2
@@ -176,9 +162,6 @@ read_head() {
 
 outcome() { printf '%s\n%s\n' "$1" "$2"; }
 
-# PR 番号から取る差分が、指定した head のものかも照合する。
-# 戻り値: 0 はハッシュを出力、1 は差分を取得できない、2 はバイナリを含みハッシュで比べられない、
-# 3 は取得中に head が変わった。4 は head の読み取りが失敗した。
 pr_diff_hash() {
 	local number=$1 head=$2 diff normalized current_head
 	diff=$(gh api "repos/$REPO/pulls/$number" -H 'Accept: application/vnd.github.diff' 2>/dev/null) || return 1
@@ -201,9 +184,6 @@ read_requests() {
 				or (.body | split("\n")[0]) == "@dependabot recreate"))] | sort_by(.created_at, .id)' <<<"$comments"
 }
 
-# 呼び出しごとの引数と GitHub の時刻から復元する。
-# 戻り値を呼び出し側で分岐しても、関数内の API 失敗を無視しないよう、
-# この関数自体は case から直接呼ぶ。
 advance() {
 	local number=${1:-} reviewed='' run_deadline='' retry=false arg now deadline call_deadline run_start ci_start
 	local BASE='' base_seen=false
@@ -236,7 +216,6 @@ advance() {
 			return 1
 		fi
 		head=$(jq -er '.headRefOid | select(test("^[a-fA-F0-9]{40}$"))' <<<"$pr")
-		# この実行で確認済み head に残したハッシュと比べられるときだけ続ける。
 		if [[ $head != "$reviewed" ]]; then
 			requests=$(read_requests "$number" "$run_start")
 			reviewed_hash=$(jq -r --arg head "$reviewed" '[.[] | .body
@@ -297,14 +276,12 @@ advance() {
 			if ((request_count != 0)); then
 				requested_head=$(jq -r '.[-1].body | [capture("<!-- squad-dependabot-merger head: (?<head>[a-fA-F0-9]{40})( diff: [a-fA-F0-9]{64})? -->").head][0] // ""' <<<"$requests")
 				requested_at=$(jq -r '.[-1].created_at | fromdateiso8601' <<<"$requests")
-				# 古い、head のない依頼も反映済みとは決めつけない。
 				if [[ -z $requested_head || $requested_head == "$head" ]]; then
 					if ((now < requested_at + 600)); then
 						if ((now >= run_deadline)); then outcome run-timeout '実行全体の締め切りに達しました。'
 						else outcome waiting 'この実行で依頼済みです。Dependabot の反映を待ちます。'; fi
 						return
 					fi
-					# 呼び直しでも無反応への再依頼を繰り返さないよう、コメントに残す。
 					retry_used=$(jq -r 'any(.[]; .body | contains("<!-- squad-dependabot-merger retry -->"))' <<<"$requests")
 					if [[ $retry != true || $retry_used == true ]] || ((request_count >= 3)); then
 						outcome no-response '依頼から 10 分たっても Dependabot が反応しませんでした。'; return
@@ -317,7 +294,6 @@ advance() {
 			fi
 			if ((request_count >= 3)); then outcome behind-limit "この実行で 3 回依頼しても対象ブランチ ${BASE} に追いつけませんでした。"; return; fi
 			if ((now >= run_deadline)); then outcome run-timeout '実行全体の締め切りに達しました。'; return; fi
-			# head が安定したまま比べられない差分は、ハッシュなしで依頼する。反映後は必ず確認し直す。
 			if diff_hash=$(pr_diff_hash "$number" "$head"); then diff_status=0; else diff_status=$?; fi
 			((diff_status != 4)) || return 1
 			if ((diff_status == 3)); then
@@ -357,8 +333,6 @@ advance() {
 	done
 }
 
-# 作成後のラベル付与だけが失敗しても、次の呼び出しで同じタスクに補う。
-# 既存の担当・状態は、人間が変えていることがあるので触らない。
 escalation_label() {
 	local id=$1 label=$2 labels
 	labels=$(squad_cli_read issue-labels "$id")
@@ -380,10 +354,6 @@ escalation_repository() {
 	fi
 }
 
-# Dependabot の PR は題・ブランチ・本文に識別子を入れられず、自動では紐付かないので API で紐付ける。
-# 紐付けたら metadata の pr_url に残し、人間が外した紐付けを次の回で戻さない。
-# API と待ち、トークンの扱いは共有の関数に任せる。
-# 失敗してもタスクは人間に渡せるので止めず、次に同じ PR を回すときに補う。
 link_pull_request() {
 	local id=$1 identifier=$2 url=$3 metadata repository record=1 written=0
 	if metadata=$(squad_cli_read issue-metadata "$id") && jq -e 'type == "object"' <<<"$metadata" >/dev/null; then
@@ -423,7 +393,6 @@ escalate() {
 	matches=$(jq -ce --arg suffix "（${REPO}#${number}）" --arg project "$project" '
 		if (.issues | type) != "array" then error("タスクの検索結果を確認できません")
 		else [.issues[] | select(.project_id == $project and (.title | endswith($suffix)))] | sort_by(.created_at, .id) end' <<<"$search")
-	# 検索は本文・コメントにも当たる。上限まで埋まったとき、存在しないとは言わない。
 	if [[ $(jq length <<<"$matches") == 0 && $(jq '.issues | length' <<<"$search") -ge $search_limit ]]; then
 		echo 'タスクの検索結果が上限に達しました。重複がないと確認できないため作成しません。' >&2
 		return 1
@@ -440,7 +409,6 @@ escalate() {
 		printf '%s exists\n' "$identifier"
 		return
 	fi
-	# 名前のあいまいな解決でスクワッドやエージェントを担当にしない。
 	members=$(squad_cli_read member-list)
 	member=$(jq -ce --arg assignee "$assignee" '
 		[.[] | select(.name == $assignee or .email == $assignee)]
@@ -472,7 +440,6 @@ escalate() {
 	printf '%s created\n' "$identifier"
 }
 
-# 対象は呼び出し側の「このプロジェクトの値」から渡す。書き込み前に検査する。
 (($# >= 3)) || usage
 REPO=$1
 PROJECT=$2

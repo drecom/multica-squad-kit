@@ -1,4 +1,3 @@
-"""Offline GitHub webhook API. Persist IDs, never the credential URL or input body."""
 import json
 import os
 import subprocess
@@ -29,7 +28,6 @@ def fail():
 
 hooks = db.setdefault('github_hooks', [])
 if endpoint == 'repos/drecom/multica-squad-kit/releases/latest':
-    # 更新の知らせ。既定は、流している原本と同じ最新のバージョン。
     result = dict(tag_name=os.environ.get('TEST_LATEST_TAG') or (Path(__file__).resolve().parent.parent / 'VERSION').read_text().strip())
 elif len(parts) == 3:
     if settings.get('deny_repository'):
@@ -48,7 +46,6 @@ elif len(parts) == 4 and option('--method') == 'POST':
                 events=body['events'], content_type=body['config']['content_type'],
                 destination=body['config']['url'].removeprefix(base))
     hooks.append(hook)
-    # 応答も URL を含ませ、gh の --jq で外へ出ないことを確認する。
     result = dict(id=hook['id'], config=dict(url=body['config']['url']))
 elif len(parts) == 4:
     if settings.get('deny_hooks'):
@@ -72,7 +69,6 @@ elif len(parts) == 6 and parts[-1] == 'deliveries':
 else:
     raise AssertionError(args)
 
-# 資格情報を渡す Multica の CLI と並行して動くため、DB は一度に置き換える。
 with NamedTemporaryFile(mode='w', encoding='utf-8', dir=scenario, delete=False) as saved:
     json.dump(db, saved, ensure_ascii=False)
 Path(saved.name).replace(path)

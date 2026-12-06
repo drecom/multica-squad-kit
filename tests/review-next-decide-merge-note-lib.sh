@@ -1,7 +1,5 @@
-# squad-review-next-decide-merge-note*-test.sh が読み込む共通の準備（マージの依頼に書く注意の見本と補助）。単独では実行しない。
-# review-next-decide-common.sh を読み込んだあとで読み込む。
 conf_line="コンフリクト: MERGEABLE head: $sha"
-final_ok() { # 最終レビューまで済んだ状態にする。回は final-1
+final_ok() {
 	set_merge_roster
 	ok_round
 	final_round final-1 "$sha" round-1
@@ -9,8 +7,7 @@ final_ok() { # 最終レビューまで済んだ状態にする。回は final-1
 }
 
 plain_lines=('✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')
-# 読む深さは、注意の状態で決まる。注意が「なし」ならコメントだけ、読めないなら注意を読めない、それ以外は注意あり。
-depth_of() { # 注意の行（最初の行）
+depth_of() {
 	local state=注意あり
 	case $1 in
 	*': なし') state=注意なし ;;
@@ -22,7 +19,7 @@ depth_of() { # 注意の行（最初の行）
 		printf '読む深さ: このコメントと PR の注意（重要でない。%s、残した指摘 0 件、前からある不具合 0 件）' "$state"
 	fi
 }
-note_case() { # PR の本文 期待する行（複数の行は改行で続ける）
+note_case() {
 	reset
 	set_roster orchestrator code-reviewer qa
 	ok_round

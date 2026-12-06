@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# この部分は、新しいホストの配置・Claude の共有の設定・入口・標準入力・デーモンの起動の判断・Claude のログインの確認を確認する。
 set -euo pipefail
 source "$(dirname "$0")/host-test-lib.sh"
 
@@ -24,7 +23,6 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  cmp "$root/common/guard/$file" "$TEMPLATE_AGENT_HOME/guard/$file"
  [[ -x $TEMPLATE_AGENT_HOME/guard/$file ]]
 done
-# 役の GH_CONFIG_DIR に渡す空の置き場。人だけが入れる権限で、中は空である。
 [[ -d $TEMPLATE_AGENT_HOME/guard/gh-empty && -z $(ls -A "$TEMPLATE_AGENT_HOME/guard/gh-empty") ]]
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$TEMPLATE_AGENT_HOME/guard/gh-empty") == 700 ]]
 expected_codex_config
@@ -35,7 +33,6 @@ grep -qx 'daemon start' "$test_dir/calls"
 grep -qx 'https://example.test' "$test_dir/started-server"
 echo 'PASS host: 新しいホストへ共有ファイルと見張りを配置し、専用環境で一つのデーモンを起動する'
 
-# 人の gh の置き場は、gh 自身が使う順（GH_CONFIG_DIR、XDG_CONFIG_HOME の下、ホームの .config）で決める。
 human_gh() { env -u GH_CONFIG_DIR -u XDG_CONFIG_HOME "$@" bash -c 'source "$1"; host_human_gh_dir' -- "$root/lib/host.sh"; }
 [[ $(human_gh HOME=/home/h GH_CONFIG_DIR=/set/gh XDG_CONFIG_HOME=/xdg) == /set/gh ]]
 [[ $(human_gh HOME=/home/h XDG_CONFIG_HOME=/xdg) == /xdg/gh ]]
@@ -51,14 +48,12 @@ with open(sys.argv[1], "rb") as source:
     config = tomllib.load(source)
 state = config.pop("hooks")["state"]
 assert config == {"allow_login_shell": False, "check_for_update_on_startup": False, "analytics": {"enabled": False}}, config
-# 信頼は、hooks/list が返した 2 つのフックの鍵と currentHash である。
 assert sorted(state) == ["/<session-flags>/config.toml:pre_tool_use:0:0", "/<session-flags>/config.toml:stop:0:0"], state
 assert all(set(value) == {"trusted_hash"} and value["trusted_hash"].startswith("sha256:") for value in state.values()), state
 PY
 ! grep -qF 'マークのない設定に' "$test_dir/err"
 echo 'PASS host: 新しいホストで Codex の設定に 2 つのキーを足し、専用の置き場で厳しい検証に 1 回かける'
 settings=$TEMPLATE_AGENT_HOME/claude/settings.json
-# prepare_host は、共有の settings.json を確認するだけで書かない。書くのは、役の設定を書いたあとである（prepare_project）。
 [[ ! -e $settings ]]
 cat >"$test_dir/settings-run.sh" <<'RUN'
 #!/bin/bash
@@ -80,12 +75,10 @@ import sys
 
 settings = Path(sys.argv[1])
 actual = json.loads(settings.read_text())
-# 置き場の名前にアポストロフィがあるので、フックのコマンドは引用符で囲まれる。
 guard = os.path.normpath(os.path.dirname(os.path.dirname(settings))) + "/guard"
 pre_tool_use = shlex.quote(guard + "/pre-tool-use")
 stop = shlex.quote(guard + "/stop")
 assert pre_tool_use.startswith("'") and stop.startswith("'")
-# 止まった理由を記録する 3 つのフックは、SessionEnd の既定の時間切れ（1.5 秒）で切れないよう、10 秒の timeout を持つ。
 recorders = {
     event: [{"hooks": [{"type": "command", "command": shlex.quote(guard + "/" + script), "timeout": 10}]}]
     for event, script in (("StopFailure", "stop-failure"), ("SessionStart", "session-start"), ("SessionEnd", "session-end"))
@@ -140,7 +133,6 @@ config["pluginConfigs"]["personal-plugin"] = {"options": {"enabled": True}}
 config["pluginConfigs"]["cc-plugin-agents-md@builtin"]["options"]["instructionFiles"] = "agents-md"
 config["skillOverrides"].update(batch="on", **{"personal-skill": "on", "code-review": "on"})
 config["permissions"] = {"allow": ["Read"], "deny": ["Bash(secret)", "Monitor", "Read(//human/.aws/**)"], "blockWritesOutsideWorkingDirectories": False}
-# 人のフックと、キットの置き場のスクリプトを指す項目（matcher の違うもの・人のフックと同じ組・消された Stop）を作る。
 guard = os.path.dirname(os.path.dirname(settings)) + "/guard"
 kit_pre = shlex.quote(guard + "/pre-tool-use")
 config["hooks"] = {
@@ -152,7 +144,6 @@ config["hooks"] = {
     ],
     "Stop": [{"hooks": [{"type": "command", "command": "/human/stop"}]}],
     "SessionStart": [{"hooks": [{"type": "command", "command": "/human/start"}]}],
-    # 記録のフックは、timeout のない古い項目は書き直し、人のフックと同じ組にある項目は人のフックだけ残して付け直す。
     "StopFailure": [{"hooks": [{"type": "command", "command": shlex.quote(guard + "/stop-failure")}]}],
     "SessionEnd": [{"hooks": [{"type": "command", "command": "/human/end"}, {"type": "command", "command": shlex.quote(guard + "/session-end")}]}],
 }
@@ -212,7 +203,6 @@ expected["hooks"] = {
 }
 assert actual == expected, actual
 assert settings.stat().st_mode & 0o777 == 0o600
-# 空白とキーの順番だけが違うときも書かない。
 settings.write_text(json.dumps(actual, ensure_ascii=False, sort_keys=True))
 settings.chmod(0o640)
 stat = settings.stat()
@@ -232,7 +222,6 @@ assert not list(settings.parent.glob(".settings.*"))
 PY
 echo 'PASS host: 人のキー・プラグイン・スキル・権限・フック（記録のフックと同じイベントの人のフックを含む）を残し、キットの値を警告して戻し、同じ中身は書かない'
 
-# やめるキーがまだないため、将来その一覧に移した場合を作業用のコピーで確認する。
 python3 - "$root/lib/host.sh" "$test_dir/retired-host.sh" "$settings" <<'PY'
 import json
 from pathlib import Path
@@ -270,13 +259,11 @@ for invalid in '{' '[]' 'null' 'true' '"text"' '30' '{"permissions":[]}' '{"perm
  cmp "$settings" "$test_dir/invalid-settings"
  grep -qF '設定を直してから流し直してください' "$test_dir/err"
 done
-# 準備全体でも、形の違いをデーモン操作の前に止める。
 set_mode running
 deny
 [[ ! -s $test_dir/calls ]]
 echo 'PASS host: 壊れた JSON と最上位・permissions・deny・pluginConfigs・skillOverrides・hooks と各イベントの形の違いで書かずに止まる'
 
-# 既存の disableAllHooks: true は、フックを無効にするので、役の登録の前に止めて直し方を案内する。
 for hooks_off in '{"disableAllHooks":true}' '{"disableAllHooks":true,"permissions":{"deny":["Read(/x)"]}}'; do
  printf '%s\n' "$hooks_off" >"$settings"
  cp "$settings" "$test_dir/hooks-off-settings"
@@ -328,11 +315,9 @@ cmp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"
 echo 'PASS host: 流し直すと管理マークのある古い入口を原本に更新し、実行権限を付ける'
 
-# 新しいガードと分割の部品は、配置先が原本と一致しなければ、役の登録の前に止めて対処を案内する。
 for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
  cp "$target" "$test_dir/guard-original"
- # マークのない既存のファイル（人のファイル）は、上書きせず止める。
  printf '#!/bin/sh\nexit 0\n' >"$target"
  cp "$target" "$test_dir/guard-unmarked"
  set_mode running
@@ -341,13 +326,11 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  cmp "$target" "$test_dir/guard-unmarked"
  grep -qF "ガードのファイルが原本と一致しません: $target" "$test_dir/err"
  grep -qF '流し直してください' "$test_dir/err"
- # 止まるときは「そのまま使います」の行を出さず、停止エラーに対象と直し方をまとめる。
  if grep -qF 'そのまま使います' "$test_dir/err" "$test_dir/out"; then
   echo "止まるはずのガードのファイルで「そのまま使います」を出した: $file" >&2
   exit 1
  fi
  ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"
- # 管理マークのある古い内容は、原本に戻る。
  printf '#!/bin/sh\n# multica-squad-kit-managed\nexit 0\n' >"$target"
  run
  cmp "$root/common/guard/$file" "$target"
@@ -355,7 +338,6 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
 done
 echo 'PASS host: 新しいガードと分割の部品は、マークのない既存のファイルを上書きせず役の登録の前に止め、マークのある古い内容は原本に戻す'
 
-# 記録の 3 つのスクリプトのどれかが人のファイルなら、ほかのガードを書き換える前に、置く前の確認で止まる。
 for file in stop-failure session-start session-end; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
  sentinel=$TEMPLATE_AGENT_HOME/guard/git-credential
@@ -374,7 +356,6 @@ for file in stop-failure session-start session-end; do
 done
 echo 'PASS host: 記録の 3 つのスクリプトのどれかがマークのない既存のファイルなら、ほかのガードを書き換える前に止まる'
 
-# bin/multica のマークのない実行ファイルは、ほかのガードを更新する前に拒む。
 multica_guard=$TEMPLATE_AGENT_HOME/bin/multica
 sentinel=$TEMPLATE_AGENT_HOME/guard/git-credential
 printf '#!/bin/sh\n# multica-squad-kit-managed\nold sentinel\n' >"$sentinel"
@@ -404,7 +385,6 @@ cmp "$root/common/guard/multica" "$multica_guard"
 echo 'PASS host: 管理マークのある古い bin/multica を原本に戻し、実行権限を付ける'
 
 (
- # 実際の配置処理の直後に差が残る場合を、bin/multica だけで再現する。
  host_test_python=$(command -v python3)
  export host_test_python
  python3() {
@@ -438,7 +418,6 @@ grep -qF "マークのない既存のファイルをそのまま使います: $T
 echo 'PASS host: マークのない入口は内容と権限を保持し、配置以外の準備を続ける'
 cp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 
-# バージョンの記録は、すべての見張りを置いたあとに、ガードのディレクトリへ書く。
 record=$TEMPLATE_AGENT_HOME/bin/kit-version
 run
 [[ -f $record && ! -L $record && ! -x $record ]]
@@ -461,7 +440,6 @@ assert lines[1] == (root / "VERSION").read_text().strip(), lines[:3]
 assert lines[2:] == expected, (lines[2:], expected)
 assert expected and not any(line.startswith("kept") for line in lines), lines
 PY
-# 置く途中で止まったセットアップは、古い記録を残さない。次の流し直しが書き直す。
 printf 'fail\n' >"$test_dir/codex-strict"
 deny
 grep -qF 'Codex の設定が厳しい検証を通りません' "$test_dir/err"
@@ -469,7 +447,6 @@ grep -qF 'Codex の設定が厳しい検証を通りません' "$test_dir/err"
 rm -f "$test_dir/codex-strict"
 run
 [[ -f $record && $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-# シンボリックリンクと印のない既存の記録は、事前の確認で止めず、消さず、書かず、置き換えなかった警告を出す。
 for shape in link dangling file late-marker; do
  rm -f "$record"
  printf 'human record\n' >"$test_dir/record-original"
@@ -496,7 +473,6 @@ run
 ! grep -qF 'バージョンの記録' "$test_dir/err"
 echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
 
-# 印のない squad-preflight は、ほかの管理ファイルも書き換える前に止める。
 preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
 other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
 printf '#!/bin/bash\nprintf "human preflight\\n"\n' >"$test_dir/preflight-original"
@@ -516,7 +492,6 @@ cmp "$test_dir/managed-record-original" "$record"
 mv "$preflight" "$test_dir/preflight-kept"
 echo 'PASS host: 印のない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
 
-# ほかの印のない見張りを残したときは、バージョンを書かず、incomplete と残した見張りの名前を書く。
 watcher=squad-cli-lib
 printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
 cp "$TEMPLATE_AGENT_HOME/bin/$watcher" "$test_dir/watcher-original"
@@ -528,7 +503,6 @@ rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"
 run
 cmp "$root/common/monitor/squad-preflight" "$preflight"
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-# 2 つ残すと、両方の名前を書く。
 for watcher in squad-cli-lib squad-pr-link; do printf '#!/bin/bash\nexit 0\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"; done
 run
 [[ $(cat "$record") == "$(printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\nkept  squad-pr-link')" ]]
@@ -537,7 +511,6 @@ run
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
 echo 'PASS host: 印のない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
 
-# 標準入力がファイルやパイプでも同じ確認を通す。
 printf 'input for setup\n' >"$test_dir/stdin"
 for input in pipe file; do
  set_mode running
@@ -553,7 +526,6 @@ for input in pipe file; do
  echo "PASS host: 標準入力が $input でも Claude の確認には端末を渡さず、デーモンの確認へ進む"
 done
 (
- # 原本の VERSION を変えずに、バージョンを取り直したセットアップを再現する。
  source "$root/lib/host.sh"
  mkdir -p "$test_dir/version-kit/common/monitor" "$test_dir/version-kit/tests/fixtures/cli"
  cp "$root/common/monitor/squad-cli-lib" "$test_dir/version-kit/common/monitor/"
@@ -565,7 +537,6 @@ done
  actual_version=$(bash -c 'source "$1"; printf "%s\n" "$SQUAD_CLI_VERIFIED_VERSION"' -- "$agent_home/bin/squad-cli-lib")
  [[ $actual_version == "multica fixture-next (captured 'version')" ]]
  [[ -z $(find "$root/tmp" -type f -print) ]]
- # 拡張を足した作業用コピーには tests がない。採取バージョンは原本から読む。
  kit_root=$root
  mkdir -p "$test_dir/combined/common/monitor"
  cp "$root/common/monitor/squad-cli-lib" "$test_dir/combined/common/monitor/"
@@ -617,7 +588,6 @@ grep -q 'codex login' "$test_dir/err"
 [[ ! -s $test_dir/calls ]]
 rm "$test_dir/no-codex-auth"
 echo 'PASS host: 専用の認証がなければログインを案内し、デーモン操作をしない'
-# 最初の JSON の値と終了コードの組み合わせで、ログインの案内と確認失敗を分ける。
 (
  export TEST_CLAUDE_STDOUT="$test_dir/auth-stdout" TEST_CLAUDE_STDERR="$test_dir/auth-stderr"
  for auth_case in false0 false1 crash malformed missing string null array boolean number empty whitespace prefix true1 true1-kqueue suffix stderr invalid-utf8 invalid-suffix control stderr-einval stderr-kqueue; do
@@ -672,8 +642,6 @@ echo 'PASS host: 専用の認証がなければログインを案内し、デー
    first=空
    ;;
   esac
-  # ダミーの個人情報・認証値・未知の値を、正常な JSON とその前後にも置く。
-  # 失敗の診断は全行を照合し、成功・未ログイン時も両出力への漏れを確認する。
   case $auth_case in
   false0|false1|true1|prefix|suffix|stderr|true1-kqueue|invalid-suffix)
    python3 - "$TEST_CLAUDE_STDOUT" <<'PY'
@@ -728,7 +696,6 @@ PY
   while IFS= read -r work; do [[ ! -e $work ]]; done <"$test_dir/auth-work"
   echo "PASS host: Claude の確認 $auth_case は $expected に分け、生出力を表示せず、一時ファイルを残さない"
  done
- # 読み取りの失敗で入力を含む例外が出ても、固定文だけで止まる。
  set_mode running
  TEST_AUTH_READER_FAIL=yes deny
  [[ ! -s $test_dir/calls && ! -s $test_dir/out ]]
@@ -736,7 +703,6 @@ PY
  ! grep -aEq 'private-|reader exception|診断（' "$test_dir/err"
  while IFS= read -r work; do [[ ! -e $work ]]; done <"$test_dir/auth-work"
  echo 'PASS host: 出力を読む処理が失敗しても、生出力や例外を表示せず固定文で止まる'
- # 作る間の一覧を使う場合も、失敗した手順、エラー、診断の順に出す。
  : >"$TEST_CLAUDE_STDOUT"
  printf 'CLI failure\n' >"$TEST_CLAUDE_STDERR"
  export TEST_CLAUDE_EXIT=7 TEST_HOST_STEPS=yes
@@ -772,3 +738,6 @@ assert "ログインしてください" not in actual and "CLI failure" not in a
 PY
  echo 'PASS host: 一覧を書き換える端末でも、手順の失敗のあとにエラーと固定の診断を出す'
 )
+daemon_start_command() { grep -o 'env -i [^|]*multica daemon start' "$1"; }
+[[ -n $(daemon_start_command "$root/lib/host.sh") && $(daemon_start_command "$root/lib/host.sh") == "$(daemon_start_command "$root/common/host/start-daemon")" ]]
+echo 'PASS host: 起動の入口とセットアップが、デーモンを同じ環境で起動する'

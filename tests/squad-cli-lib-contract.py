@@ -88,7 +88,6 @@ def failure(name, response, field):
         assert field['when'] in result.stderr, result.stderr
 
 for name, entry in entries.items():
-    # gh-check-runs は 1 つで全体の 3 割ほどを使うので、別のファイルに分ける。
     owner = 'multica' if entry['command'][0] == 'multica' else 'check-runs' if name == 'gh-check-runs' else 'gh'
     if owner != part or entry.get('capture') == 'manual':
         continue
@@ -182,7 +181,6 @@ if part == 'multica':
         assert normalized_agent[field] == agent[field], field
     print('PASS contract: agent-get の instructions と owner_id は実物の見本と合う')
 
-    # 実物から削った最小形は許し、手書きの鍵の追加と必須欄の削除は拒否する。
     entry = entries['issue-runs']
     original = json.loads((fixtures / 'issue-runs.json').read_text())[0]
     for addition in (True, False):
@@ -198,7 +196,6 @@ if part == 'multica':
         else:
             raise AssertionError('テストのケースの鍵の違いを見落としました')
 
-    # 全要素を検証し、複数の欠落と null を 1 行ずつ返す。
     changed = copy.deepcopy(original)
     del changed[0]['id']
     changed[1]['kind'] = None
@@ -209,7 +206,6 @@ if part == 'multica':
     assert original[1]['id'] in lines[1]
     print('PASS contract: ケースの鍵、全要素の検証、複数の欠落の診断')
 
-    # CLI を stub に替えて、読み取り・追加オプション・バージョン・失敗時の境界を通す。
     bin_dir = work / 'bin'
     bin_dir.mkdir()
     stub = '''#!/usr/bin/env python3
@@ -239,7 +235,7 @@ else:
     assert result.returncode == 0, result.stderr
     calls = [json.loads(line) for line in (work/'calls.jsonl').read_text().splitlines()]
     assert calls[0][2] == 'task with spaces; echo no' and calls[0][-2:] == ['--limit', '20'], calls
-    assert ['version'] not in calls, calls  # 成功するときは、バージョンを読まない
+    assert ['version'] not in calls, calls
     before = len(calls)
     assert read('issue-get', 'task', '--compact').returncode == 1
     assert len((work/'calls.jsonl').read_text().splitlines()) == before
@@ -250,7 +246,7 @@ else:
     assert result.returncode == 1 and result.stdout == ''
     assert 'multica fixture-version' in result.stderr and 'ignored-version-line' not in result.stderr
     calls = [json.loads(line) for line in (work/'calls.jsonl').read_text().splitlines()]
-    assert calls.count(['version']) == 1, calls  # 欄が欠けて失敗するときだけ、1 回読む
+    assert calls.count(['version']) == 1, calls
     (work / 'version-fail').touch()
     result = read('issue-get', 'task')
     assert result.returncode == 1 and 'id' in result.stderr and 'fixture-version' not in result.stderr
@@ -258,7 +254,6 @@ else:
     result = read('issue-get', 'task')
     assert result.returncode == 19 and result.stdout == ''
     assert read('unknown-reading').returncode == 1
-    # 更新の途中で古いバージョンの呼び出し元が使う旧名は、issue-comments と同じ約束で読む（欄のないコメントでも止まらない）。
     (work / 'command-fail').unlink(missing_ok=True)
     (work / 'response.json').write_text(json.dumps([{'id': 'c1', 'author_type': 'agent', 'author_id': 'a1', 'content': 'x', 'created_at': '2026-12-01T00:00:00Z', 'parent_id': None}]))
     by_name = read('issue-comments', 'task')
@@ -269,17 +264,15 @@ else:
 
     (work / 'command-fail').unlink(missing_ok=True)
     (work / 'version-fail').unlink()
-    # issue-list は、マークと offset を位置引数で受け、約束の固定の引数（--limit 100・--sort created_at --direction asc・--output json）で読む。
     (work / 'response.json').write_text(json.dumps(json.loads((fixtures / 'issue-list.json').read_text())[0]))
     before = len((work/'calls.jsonl').read_text().splitlines())
     result = read('issue-list', 'usage_answer_squad=fixture-squad', '100')
     assert result.returncode == 0, result.stderr
     call = json.loads((work/'calls.jsonl').read_text().splitlines()[before])
     assert call == ['issue', 'list', '--metadata', 'usage_answer_squad=fixture-squad', '--limit', '100', '--offset', '100', '--sort', 'created_at', '--direction', 'asc', '--output', 'json'], call
-    assert read('issue-list', 'usage_answer_squad=fixture-squad').returncode == 1  # offset が足りない
+    assert read('issue-list', 'usage_answer_squad=fixture-squad').returncode == 1
     print('PASS issue-list: マークと offset を位置引数で受け、約束の固定の引数で読む')
 
-    # issue-list-all は、offset だけを位置引数で受け、絞り込みなしで読む。last_activity_at を欠いても通る。
     all_response = json.loads((fixtures / 'issue-list-all.json').read_text())[0]
     (work / 'response.json').write_text(json.dumps(all_response))
     before = len((work/'calls.jsonl').read_text().splitlines())
@@ -287,7 +280,7 @@ else:
     assert result.returncode == 0, result.stderr
     call = json.loads((work/'calls.jsonl').read_text().splitlines()[before])
     assert call == ['issue', 'list', '--limit', '100', '--offset', '100', '--sort', 'created_at', '--direction', 'asc', '--output', 'json'], call
-    assert read('issue-list-all').returncode == 1  # offset が足りない
+    assert read('issue-list-all').returncode == 1
     without_activity = copy.deepcopy(all_response)
     del without_activity['issues'][0]['last_activity_at']
     (work / 'response.json').write_text(json.dumps(without_activity))
@@ -300,7 +293,7 @@ else:
         else:
             no_total['total'] = None
         (work / 'response.json').write_text(json.dumps(no_total))
-        assert read('issue-list-all', '0').returncode == 1, broken_name  # total は必須で、null を許さない
+        assert read('issue-list-all', '0').returncode == 1, broken_name
     list_response_one = json.loads((fixtures / 'issue-list.json').read_text())[0]
     no_total = copy.deepcopy(list_response_one)
     del no_total['total']
@@ -308,7 +301,6 @@ else:
     assert read('issue-list', 'usage_answer_squad=fixture-squad', '0').returncode == 1
     print('PASS issue-list-all: offset だけを位置引数で受け、last_activity_at の欠落を許し、total の欠落と null を拒む')
 
-    # 名簿は、名簿を決めたスクワッドの ID を squad に持つ（回から決めたスクワッドの読み方も同じ）。
     roster_bin = work / 'roster-bin'
     roster_bin.mkdir()
     (roster_bin / 'multica').write_text('''#!/bin/sh
@@ -338,7 +330,6 @@ esac
     assert caller.returncode == 0, caller.stderr
     assert json.loads(caller.stdout)['squad'] == 'fixture-squad', caller.stdout
     print('PASS 名簿: 名簿を決めたスクワッドの ID を squad に持つ')
-    # 後のページも検証する。失敗したときは先頭ページの部分的な成功を出さない。
     def stream(name, pages):
         return subprocess.run(['bash','-c','source "$1"; squad_cli_normalize "$2" fixture-version',
                                'bash',str(library),name], input='\n'.join(json.dumps(p) for p in pages),
@@ -358,7 +349,6 @@ esac
     print('PASS pagination: 全ページの配列と入れ子を検証し、後のページの欠落で部分的な成功を返さない')
 
 if part == 'gh':
-    # デフォルトブランチは空でない文字列だけを受け付ける。欠落と null は上の共通の検査で確認する。
     entry = entries['gh-default-branch']
     branch = json.loads((fixtures / 'gh-default-branch.json').read_text())[0]
     for invalid in ('', False, 1, [], {}):
@@ -372,7 +362,6 @@ if part == 'gh':
         assert result.returncode == 1 and result.stdout == '', result
     print('PASS gh-default-branch: 空文字・文字列以外・オブジェクト以外の応答を拒む')
 
-    # PR の本文は、本文がない PR の空文字を受け付け、body の欠落と null を契約の誤りにする。
     entry = entries['gh-pr-body']
     body = json.loads((fixtures / 'gh-pr-body.json').read_text())[0]
     assert entry['command'][-2:] == ['--json', 'body'] and entry['fields'][0]['path'] == 'body'
@@ -383,7 +372,6 @@ if part == 'gh':
     failure('gh-pr-body', dict(body, body=None), entry['fields'][0])
     print('PASS gh-pr-body: 見本が契約に合い、空の本文を受け付け、body がない応答は契約の誤りになる')
 
-    # 見本なしの Status も、公式スキーマから作った同じケースで全必須欄を消す。
     (work / 'contracts.json').write_text(json.dumps({'entries': entries}))
     status = json.loads(subprocess.check_output(['python3', str(root / 'tests/gh-fixture.py'),
                                                 str(work), 'base', 'gh-statuses'], text=True))
@@ -395,7 +383,6 @@ if part == 'gh':
             failure('gh-statuses', changed, field)
     print('PASS unavailable Status: id・context・state を一つずつ消し、欄名・バージョンと終了1を確認する')
 
-    # gh を stub に替えて、ファイルがない（404）読み取りが終了コードと標準エラーで見分けられることを確認する。
     gh_bin = work / 'gh-bin'
     gh_bin.mkdir()
     (gh_bin / 'gh').write_text('''#!/bin/sh
@@ -462,7 +449,6 @@ cat "$CLI_LIB_TEST_DIR/response.json"
     assert gh_read('gh-compare-position', endpoint).returncode == 1
     print('PASS gh-compare-position: 分かれ目、コミット、ファイルの patch を検証する')
 
-    # テキストの応答は JSON の見本採取を通さない。差分本文と行末の空白を保つ。
     endpoint = 'repos/example/public/compare/aaa...bbb'
     diff = ('diff --git a/example.txt b/example.txt\n'
             'index 1111111..2222222 100644\n'
@@ -479,7 +465,6 @@ cat "$CLI_LIB_TEST_DIR/response.json"
         assert result.returncode == 1 and result.stdout == '' and 'gh-compare-diff' in result.stderr, result
     print('PASS gh-compare-diff: 差分本文を保ち、空と差分以外の応答を拒む')
 
-    # 実物にない非 null の secondary は、同じ枠の型を持つ primary の値から作る。
     entry = entries['codex-rate-limits']
     codex = json.loads((fixtures / 'codex-rate-limits.json').read_text())[0]
     window = copy.deepcopy(codex['rateLimitsByLimitId']['codex']['primary'])

@@ -1,6 +1,4 @@
 name: Release assets
-# scripts/release.sh が、タグと下書きの Release を作ったあとに起こす。
-# タグと Release は作らず、公開もしない。下書きに、配布物と証明を載せるだけにする。
 on:
   workflow_dispatch:
 permissions: {}

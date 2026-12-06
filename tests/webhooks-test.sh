@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/webhooks-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin" "$test_dir/package"
@@ -146,7 +145,6 @@ jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
 [[ $(grep -c 'トリガー\|^  ! ' "$test_dir/out") == 0 ]]
 echo 'PASS webhooks: Webhook を使わない答えなら、Dependabot の役を残しても GitHub を読まず、登録も起票もしない'
 
-# 前の実行のトリガーが残っていれば、消さずに警告して外すタスクを起票する。読めないリポジトリは警告だけ。
 new_case leftover
 edit '.triggers.one+=[{id:"webhook-one",kind:"webhook",enabled:true}] | .autopilots|=map(select(.id!="two"))'
 cp "$TEST_DB/db.json" "$test_dir/leftover-before.json"

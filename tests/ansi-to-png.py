@@ -1,7 +1,3 @@
-"""端末の出力を 100 桁で折り返し、色と全角の幅を保って PNG に描く。
-
-描画だけが Pillow を使う。出力の読み取りは標準ライブラリだけなので、CI でも確認できる。
-"""
 import argparse
 import codecs
 from dataclasses import dataclass
@@ -10,16 +6,20 @@ import re
 import unicodedata
 
 
+DESCRIPTION = """端末の出力を 100 桁で折り返し、色と全角の幅を保って PNG に描く。
+
+描画だけが Pillow を使う。出力の読み取りは標準ライブラリだけなので、CI でも確認できる。
+"""
+
+
 COLUMNS = 100
 FONT_SIZE = 20
 BACKGROUND = (24, 24, 24)
 FOREGROUND = (229, 229, 229)
-# CSI、OSC、その他の ESC の列。位置の変更と SGR だけを読む。
 CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|(?![\[\]])[ -/]*[@-~])")
 
 
 def xterm_color(index):
-    """xterm の 16 色、6×6×6 の色、24 色の灰色。"""
     base = (
         "000000", "cd0000", "00cd00", "cdcd00", "0000ee", "cd00cd", "00cdcd", "e5e5e5",
         "7f7f7f", "ff0000", "00ff00", "ffff00", "5c5cff", "ff00ff", "00ffff", "ffffff",
@@ -46,8 +46,6 @@ class Glyph:
 
 
 class Terminal:
-    """画面と上へ流れた行を分けて持つ、出力の読み取り。"""
-
     def __init__(self, columns=COLUMNS, rows=40):
         self.columns, self.rows = columns, rows
         self.screen = [[None] * columns for _ in range(rows)]
@@ -63,7 +61,6 @@ class Terminal:
         return len(self.history) + self.row
 
     def mark(self):
-        """ここから先でカーソルが届いた一番上の行を、数え始める。"""
         self.reached = self.absolute_row
 
     def _down(self):
@@ -233,7 +230,7 @@ def render(lines, output, font_path=None, wide_font_path=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, nargs="?", help="PNG または文字の保存先。--text では省略すると標準出力")
     parser.add_argument("--text", action="store_true", help="PNG を描かず、画面に残る文字を出す")

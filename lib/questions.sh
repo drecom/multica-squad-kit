@@ -1,5 +1,3 @@
-# 質問の順。行ごとに一つの題で、サーバーの URL は未設定のときだけ先頭に足す。
-# 総数はこの行数から数える。
 question_order='ワークスペース
 プロジェクト
 プロジェクトの区別
@@ -8,14 +6,9 @@ question_order='ワークスペース
 スクワッドに入れる人間
 使うランタイム
 Dependabot の PR の Webhook'
-
-# 進みの ●○ の数。サーバーの URL は順の外なので数えない。
 question_dots=0
 while IFS= read -r _; do question_dots=$((question_dots+1)); done <<<"$question_order"
 question_offset=0
-
-# 順の定義があるときは、題が順のとおりかを確認する。質問を足したのに順へ足し忘れると止まる。
-# 書き換えてよいかは質問ごとに決める。色が出る端末で、入力も端末のときだけ、答えた質問を縮める。
 question_begin() {
 	question_number=$((${question_number:-0}+1))
 	question_title=$1; question_description=$2; question_example=$3
@@ -26,9 +19,6 @@ question_begin() {
 	question_opened=no; question_rows=0; question_size=''
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; else question_live=no; fi
 }
-
-# 開いた質問が端末で占める行を数える。縮めるときに消す行の数になるので、書き換えるときだけ数える。
-# 空の行も 1 行に数え、折り返す行は端末の幅で数える。
 question_count() {
 	local rows
 	[[ $question_live == yes ]] || return 0
@@ -36,14 +26,10 @@ question_count() {
 	((rows > 0)) || rows=1
 	question_rows=$((question_rows + rows))
 }
-
 question_text() {
 	printf '%s\n' "$1" >&2
 	question_count "$1"
 }
-
-# 質問に添える注意の文は色なしで作り、画面に出すときに種類の色とマークを付ける。
-# question_notice_kind は description（マークも色もなし）か warning（行頭の ! と色）。説明の下に同じ字下げで出す。
 question_notice_show() {
 	local line
 	[[ -n $question_notice ]] || return 0
@@ -57,9 +43,6 @@ question_notice_show() {
 		fi
 	done <<<"$question_notice"
 }
-
-# 質問の入力を受け付けなかったときは、入力の行の下に ✖ と理由を出す。続く行は字下げだけにする。
-# 縮めるときにまとめて消すので、理由の行も数える。
 question_reject() {
 	local line
 	ui_mark err fail "$1"
@@ -67,8 +50,6 @@ question_reject() {
 	shift
 	for line; do question_text "  $line"; done
 }
-
-# 題を、順の中で最も長い題の幅にそろえる。
 question_pad_title() {
 	local line width=0 size
 	if [[ -z ${question_title_width:-} ]]; then
@@ -80,10 +61,6 @@ question_pad_title() {
 	fi
 	ui_pad "$question_title_width" "$1"
 }
-
-# 答えた質問を、✔ と題と答えの 1 行にする。答えが複数のときは、呼ぶ側が 2 つの空白で区切って渡す。
-# 開いた質問を縮めるのは、端末の大きさが開いたときと同じで、行が高さ - 1 に収まるときだけにする。
-# そうでないときは、開いた質問をそのまま残して、入力の行のあとへ 1 行足す。
 question_answer() {
 	if [[ $question_live == yes && $question_opened == yes ]]; then
 		ui_size err
@@ -99,8 +76,6 @@ question_answer() {
 	} >&2
 	question_opened=no
 }
-
-# 質問を開く。空の行、? と題と進み、灰の説明と例、注意、選択肢の順に出す。
 question_open() {
 	local filled=$((question_number - question_offset)) index plain line number count
 	question_opened=yes; question_rows=0
@@ -132,8 +107,6 @@ question_open() {
 	for ((number = 1; number <= count; number++)); do question_choice "$number" "$(jq -r --argjson i "$number" '.[$i-1]' <<<"$question_items")"; done
 	[[ -z $question_zero ]] || question_choice 0 "$question_zero"
 }
-
-# 選択肢は、字下げ 4、太字の紫の番号、2 つの空白、本文の順。本文の続きの行は、最初の行の本文と同じ位置にそろえる。
 question_choice() {
 	local number=$1 text=$2 line first=yes pad
 	pad=$(printf '%*s' $((${#number} + 2)) '')
@@ -149,16 +122,12 @@ question_choice() {
 		fi
 	done <<<"$text"
 }
-
-# 端末の選択肢の本文を、番号と字下げを除いた幅で折り返す。
-# 元の行の字下げは続く行にも付け、補足の説明の開始位置を保つ。
 question_choice_wrap() {
 	local LC_ALL=C
 	local text=$1 limit=$2 line indent body chunk offset width budget
 	while IFS= read -r line; do
 		indent=${line%%[! ]*}; body=${line#"$indent"}
 		budget=$((limit - ${#indent}))
-		# 字下げと全角 1 文字が収まらないほど狭い端末では、元の行を残す。
 		if ((budget < 2)); then printf '%s\n' "$line"; continue; fi
 		chunk=$indent; offset=0; width=0
 		while ((offset < ${#body})); do
@@ -174,9 +143,6 @@ question_choice_wrap() {
 		printf '%s\n' "$chunk"
 	done <<<"$text"
 }
-
-# 入力の行は › と空白で、既定値があれば灰で添える。打たれた答えの分も折り返しの行に数える。
-# 標準入力が端末でないときは、答えが画面に出ないので、入力の行の終わりに改行を足す。
 question_input_show() {
 	local default=$1
 	{
@@ -185,7 +151,6 @@ question_input_show() {
 		if [[ -n $default ]]; then ui_paint err default "$default"; printf ' '; fi
 	} >&2
 }
-
 question_input() {
 	local default=$1
 	question_input_show "$default"
@@ -195,12 +160,10 @@ question_input() {
 	question_typed=$answer
 	[[ -n $answer ]] || answer=$default
 }
-
 question_prompt() {
 	[[ $question_opened == yes ]] || question_open
 	question_input "$1"
 }
-
 valid_key() { [[ $1 =~ ^[a-z][a-z0-9]{1,11}$ ]]; }
 key_default() {
 	local value
@@ -208,7 +171,6 @@ key_default() {
 	if valid_key "$value"; then printf '%s' "$value"; fi
 	return 0
 }
-
 ask_key() {
 	local default=$1 previous=$2 kind=$3 matches existing candidate
 	if [[ -n $previous ]] && valid_key "$previous"; then default=$previous
@@ -236,7 +198,6 @@ ask_key() {
 		break
 	done
 }
-
 valid_server() { [[ $1 =~ ^https://[^/?#[:space:]@]+(:[0-9]+)?(/[^?#[:space:]]*)?$ ]]; }
 choose_server() {
 	local config configured
@@ -270,7 +231,6 @@ check_login() {
 		die 'ログイン後に流し直してください。ここではログインや設定の変更を行いません。'
 	fi
 }
-
 question_list() {
 	local label=$1 raw
 	shift
@@ -278,8 +238,6 @@ question_list() {
 	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string" and length>0))' >/dev/null <<<"$raw" || die "$label の応答が不正です。"
 	printf '%s\n' "$raw"
 }
-
-# 0 を許す選択にも使う。読み取りと番号の検証は同じ質問内で完結する。
 pick_numbers() {
 	local default=$1 allow_zero=$2 raw token index choices
 	while :; do
@@ -298,7 +256,6 @@ pick_numbers() {
 		else question_reject '1つ以上の番号を、表示された候補から半角数字で選んでください。空のままでは進めません。'; fi
 	done
 }
-
 pick_project() {
 	local projects=$1 previous=$2 default matches index
 	default=$(jq -r '.project_name // empty' <<<"$previous")
@@ -324,8 +281,6 @@ pick_project() {
 		project_id=$(jq -r '.[0].id // empty' <<<"$matches"); break
 	done
 }
-
-# 選んだ名前が今も同じ一つの ID を指すか、新しく作る名前が空いていることを確認する。
 recheck_selected_project() {
 	local selected_id=$1 projects
 	if [[ $# -ge 2 ]]; then
@@ -336,9 +291,6 @@ recheck_selected_project() {
 	jq -e --arg title "$project_name" --arg id "$selected_id" '[.[] | select(.title==$title) | .id] == (if $id=="" then [] else [$id] end)' >/dev/null <<<"$projects" ||
 		die "選んだプロジェクトが変わりました: ${project_name}。セットアップを流し直して選び直してください。"
 }
-
-# オートパイロットの名前は、ここだけで作る。リポジトリごとのものには OWNER/REPO を渡す。
-# 登録する名前は common/autopilots.md の見出しで、tests/role-choices-test.sh が同じ名前になることを確認する。
 autopilot_title() {
 	case $1 in
 	security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
@@ -346,8 +298,6 @@ autopilot_title() {
 	usage-monitor) printf '使用上限の見張り %s-%s' "$project_key" "$member_key" ;;
 	esac
 }
-
-# 原本のリポジトリ単位の定期確認が、設定の対象に含まれるかを見る。
 autopilot_repository_targeted() {
 	local title name
 	[[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]] || return 0
@@ -355,7 +305,6 @@ autopilot_repository_targeted() {
 	name=${title%" $project_key $2"}
 	jq -e --arg name "$name" --arg repo "$2" 'if has($name) then .[$name]|has($repo) else true end' "$root/extension-autopilot-targets.json" >/dev/null
 }
-
 pick_runtimes() {
 	local previous=$1 default=1 claude_status='コマンドが見つかりません' codex_status='コマンドが見つかりません'
 	command -v claude >/dev/null && claude_status='コマンドが見つかりました'
@@ -380,21 +329,15 @@ pick_runtimes() {
 	done
 	question_answer "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 }
-
-# Dependabot の PR を Webhook でも起動するかを聞く。週次のスケジュールだけでも動くので、既定は使わない。
-# 答えは JSON の真偽値の文字で持つ。
 pick_dependabot_webhook() {
 	local default=1
 	dependabot_webhook=false
 	question_begin 'Dependabot の PR の Webhook' 'Dependabot の PR を、週次のスケジュールに加えて Webhook でも起動するかを選びます。使うときは、リポジトリごとに GitHub へ Webhook を登録し、登録やフィルターの設定をタスクで頼みます。' '1（使わない）、2（使う）'
 	if jq -e '.dependabot_webhook==true' >/dev/null <<<"$1"; then default=2; fi
 	question_items='["使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）","使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）"]'
-	# 定期確認の対象が空のときは、どちらの答えでも今回は登録しない。答えは対象を戻したときに使うので、そう知らせる。
-	# 前の答えに項目がないときの注意は、使わないを選んだときだけ起票すると読めて食い違うので、この注意だけを出す。
 	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]] && jq -e 'has("Dependabot の PR の週次の確認") and (.["Dependabot の PR の週次の確認"]|length==0)' "$root/extension-autopilot-targets.json" >/dev/null 2>&1; then
 		question_notice='拡張の設定で、Dependabot の PR の週次の確認の対象が空です。今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。前に作ったトリガーが残っていれば、答えによらず外すよう起票します。'
 		question_notice_kind=warning
-	# それ以外で、この項目のない保存済みの答えは使わないと読む。聞かずに Webhook を登録していた場合に備え、残っている Webhook の外し方を知らせる。
 	elif [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
 		question_notice='前の答えにはこの項目がありません。この項目がない答えでは、Webhook を登録済みのことがあります。使わないを選ぶと、残っている Webhook のトリガーを外すよう起票します。'
 		question_notice_kind=warning
@@ -406,7 +349,6 @@ pick_dependabot_webhook() {
 	done
 	if [[ $(jq -r '.[0]' <<<"$picked_numbers") == 2 ]]; then dependabot_webhook=true; question_answer '使う'; else question_answer '使わない'; fi
 }
-
 ask_questions() {
 	local workspaces projects repos members profile cached='{}' raw files=0 candidate default index token previous_key selected i choice
 	workspace_id=''
@@ -417,7 +359,6 @@ ask_questions() {
 		die '所属するワークスペースがありません。'
 	fi
 	question_items=$(jq '[.[].name]' <<<"$workspaces")
-	# 前回の答え・CLI の設定・候補が一件の場合も、自分で番号を選ぶ。
 	while :; do
 		pick_numbers '' no
 		if [[ $(jq length <<<"$picked_numbers") == 1 ]]; then break; fi
@@ -483,25 +424,20 @@ ask_questions() {
 	member_ids=$(printf '%s\n%s\n' "$members" "$picked_numbers" | jq -sc '. as [$members,$numbers] | [$numbers[] as $i | $members[$i-1].user_id]|unique')
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
-	# 役は外さない。答えには、前のバージョンへ戻しても読める空の一覧を残す。
 	excluded_roles='[]'
 	pick_dependabot_webhook "$saved" "$answers_file"
 	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" --argjson dependabot_webhook "$dependabot_webhook" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles,dependabot_webhook:$dependabot_webhook}')
 	question_people=$members
 }
-
-# 候補がない質問も、説明と理由を入力なしで表示してから止める。
 question_prompt_no_input() {
 	question_open
 }
-
 plan_action() {
 	local items=$1 field=$2 name=$3 existing=$4 matches
 	matches=$(jq -c --arg field "$field" --arg name "$name" '[.[]|select(.[$field]==$name)]' <<<"$items")
 	[[ $(jq length <<<"$matches") -le 1 ]] || die "同じ名前が複数あります: $name"
 	if [[ $(jq length <<<"$matches") == 0 ]]; then printf '新しく作る'; else printf '%s' "$existing"; fi
 }
-
 plan_autopilot_action() {
 	local pilots=$1 agents=$2 title=$3 current count
 	current=$(jq -c --arg title "$title" '[.[]|select(.title==$title)]' <<<"$pilots")
@@ -514,14 +450,10 @@ plan_autopilot_action() {
 	' >/dev/null; then printf '今あるものを直す'
 	else printf '今あるものを保持（別の担当またはプロジェクト）'; fi
 }
-
-# 一覧の行はデータとして集め、読み取りがすべて通ってから画面に出す。
 plan_item() {
 	plan_rows=$(jq -c --arg group "$1" --arg mark "$2" --arg name "$3" --arg value "${4-}" '.+[{group:$group,mark:$mark,name:$name,value:$value}]' <<<"$plan_rows")
 }
 
-# 対象が空の定義で、流し直しに一時停止する登録を 1 件 1 行で足す。条件は sync_project_autopilots の一時停止と同じにする。
-# 名前の頭を作れない定義と、新しいプロジェクトでは足さない。
 plan_paused_autopilots() {
 	local name=$1 agents=$2 autopilots=$3 filtered section role agent_id title
 	[[ -n $project_id ]] || return 0
@@ -540,7 +472,6 @@ confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
 	local plan_rows='[]'
-	# 表示の予定だけに、選ばなかったランタイムの系統を足す。保存する答えは変えない。
 	local excluded_roles
 	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal"] | unique')
 	agents=$(question_list エージェント agent list)
@@ -622,7 +553,6 @@ confirmation_plan() {
 	for role in ${extension_disabled_roles:-}; do plan_item 役 drop "$role" エージェントは残す || return 1; done
 	printf '%s\n' "$plan_rows"
 }
-
 confirmation_show() {
 	local plan=$1 group row mark name value count text separator=''
 	printf '\n' >&2
@@ -638,14 +568,12 @@ confirmation_show() {
 	for mark in add change keep warn drop; do
 		count=$(jq --arg mark "$mark" '[.[]|select(.mark==$mark)]|length' <<<"$plan")
 		((count != 0)) || continue
-		# マークと色の対応は ui_mark に任せ、件数だけはマークのすぐ後ろへ詰める。
 		text=$(ui_mark err "$mark" "$count" 2>&1)
 		printf '%s%s' "$separator" "${text/ /}" >&2
 		separator='  '
 	done
 	printf '\n' >&2
 }
-
 confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
@@ -656,7 +584,6 @@ confirm_answers() {
 		question_input no
 		case $answer in yes|no) accepted=yes ;; esac
 		if [[ $accepted == yes ]]; then
-			# 問いと一覧は残す。聞き直した入力と理由だけを、受け付けた入力へ置き換える。
 			if [[ $question_live == yes && $retried == yes ]]; then
 				ui_size err
 				if [[ "$ui_lines $ui_columns" == "$question_size" ]] && ((question_rows <= ui_lines - 1)); then

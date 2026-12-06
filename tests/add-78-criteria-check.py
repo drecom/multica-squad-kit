@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""add-78 の採点基準 2・3 を、入力の種類の表（tests/add-78-criteria-table.tsv）の行ごとに確認する。
-基準の判定は場面 tests/leader-eval/scenes/add-78/scene.md から読み、評価器の check_record に表の入力を渡す。"""
 import os
 import sys
 

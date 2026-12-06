@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# scripts/check-style.py が、文書の書き方の決まりに反する文書を行の番号と決まりの名前を添えて止め、直した文書を通すことを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -10,7 +9,6 @@ check() { python3 "$root/scripts/check-style.py" "$@"; }
 check
 echo 'PASS style: リポジトリの対象の文書は、対象外の一覧にあるものを除いて検査を通る'
 
-# 反する例を 1 つずつ入れて、行の番号と決まりの名前で落ちることを確認し、直した例が通ることを確認する。
 deny() {
 	printf '%b' "$1" >"$test_dir/ng.md"
 	if check "$test_dir/ng.md" >/dev/null 2>"$test_dir/err"; then echo "FAIL style: 通ってしまった: $3" >&2; exit 1; fi
@@ -60,7 +58,6 @@ deny '# 題\n\n> ```bash\n> $ ls\n> ```\n' 4 '箇条書き・表・コード・�
 fix '# 題\n\n途中で改行しない。\n\n- 項目を続ける\n'
 fix '# 題\n\n<番号> を書く。\n'
 fix '# 題\n\n> ```text\n> です、あ、い、う、え、お\n> ```\n'
-# 段落の字数は、文の終わりの「。」を数えずに、文ごとの字数を合わせる。60 字の文 4 つ（240 字）は通り、1 字足すと落ちる。
 sentence=$(printf 'あ%.0s' $(seq 60))
 fix "# 題\n\n${sentence}。${sentence}。${sentence}。${sentence}。\n"
 deny "# 題\n\n${sentence}。${sentence}。${sentence}。${sentence}あ。\n" 3 '文と段落の長さ: 1 段落は 240 字まで（241 字）'
@@ -70,7 +67,6 @@ printf '# 題\n\n`です` と「です。」と <!-- です -->は数えない�
 check "$test_dir/ok.md" >/dev/null
 echo 'PASS style: コードブロック・インラインコード・「」・HTML のコメントの中は、文体と文の区切りで数えない'
 
-# 診断の確認表: コメントとコードの相互の開始、閉じた位置、コメント内のフェンス。
 fix '# 題 <!-- コメント -->\n\n文は常体にする。 <!-- コメント -->\n'
 for ticks in '`' '``' '```' '````'; do
     fix "# 題\n\n${ticks}<!--${ticks}\n"
@@ -91,7 +87,6 @@ done
 fix '# 題\n\n> 文中 `<!--\n> です。`\n\n本文は常体にする。\n'
 echo 'PASS style: 診断の確認表の相互の開始記号・単行と複数行・コメント内のフェンスを処理し、外の文体違反を元の行で検出する'
 
-# 一覧は、書き直すまでの文書を引数なしで飛ばし、引数に渡すと検査する。誤りがあると止まる。
 tree="$test_dir/tree"
 mkdir -p "$tree/scripts"
 cp "$root/scripts/check-style.py" "$tree/scripts/"

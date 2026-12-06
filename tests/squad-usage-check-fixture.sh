@@ -1,4 +1,3 @@
-# 使用量・ログイン・タスクの読み取りを CLI のスタブに置き換える共通の準備。
 unset USAGE_CHECK_RUNTIMES
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
@@ -22,7 +21,6 @@ STATE_FILE=$test_dir/state.json
 LABEL_NAME=運用
 task_failed=false
 USAGE_WARN_PERCENT=80
-# ローカルのスタブだけで使う、形の合うタスク ID。
 fixture_id=0
 for name in ISSUE LOGIN USAGE LEGACY DISABLED OTHER; do
 	fixture_id=$((fixture_id + 1))
@@ -30,10 +28,8 @@ for name in ISSUE LOGIN USAGE LEGACY DISABLED OTHER; do
 	export "TEST_${name}_ID"
 done
 
-# 読み取りだけを偽物にし、行のキー・状態・表示を現行の出力に固定する。
 mkdir -p "$test_dir/bin"
 export USAGE_TEST_DIR=$test_dir
-# app-server のスタブの応答待ちを短くする。時間切れを確認する長い sleep はそのまま使う。
 cat >"$test_dir/bin/sleep" <<'MOCK'
 #!/bin/bash
 if [[ $# == 1 && $1 == 1 ]]; then
@@ -42,15 +38,12 @@ fi
 exec /bin/sleep "$@"
 MOCK
 chmod +x "$test_dir/bin/sleep"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 export TZ=UTC
 cat >"$test_dir/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
-# ログインの読み取りは、バージョンと auth status --json の応答を、ファイルで差し替える。
-# 出力は、メールアドレスと組織を足した偽の見本にする（実機の出力は採取しない）。
 if [[ "$*" == --version ]]; then
 	printf 'claude-version\n' >>"$USAGE_TEST_DIR/login-calls"
 	cat "$USAGE_TEST_DIR/claude-version"
@@ -104,13 +97,12 @@ chmod +x "$test_dir/bin/claude" "$test_dir/bin/codex"
 echo 0 >"$test_dir/claude.status"
 echo '2.1.322 (Claude Code)' >"$test_dir/claude-version"
 echo 0 >"$test_dir/claude-auth.status"
-# 既定は、期限のない ok。ログインのテストが、欄を差し替える。
-claude_auth() { # 終了コード JSON
+claude_auth() {
 	echo "$1" >"$test_dir/claude-auth.status"
 	printf '%s\n' "$2" >"$test_dir/claude-auth.json"
 }
 claude_auth 0 '{"loggedIn":true,"authMethod":"claude.ai","email":"fake.person@example.invalid","orgName":"Fake Org Inc"}'
-codex_login() { # 終了コード stderr
+codex_login() {
 	echo "$1" >"$test_dir/codex-login.status"
 	printf '%s\n' "$2" >"$test_dir/codex-login.err"
 }
@@ -119,8 +111,6 @@ create_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base issue
 label_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base label-list | jq '[.id = "operations-label" | .name = "運用"]')
 get_default=$(python3 "$root/tests/multica-fixture.py" "$test_dir" base issue-get)
 export create_default label_default get_default
-# 見張りがタスクを更新する前に読むサーバーのタスク。既定は、この見張りが同じプロジェクトに、指定の題で作ったもの。
-# get-title に題を、get-override.json に差し替える欄を置く。
 export MULTICA_AGENT_ID=test-agent
 record_mock_task() {
 	[[ -f $test_dir/check-pairs ]] || return 0
@@ -200,7 +190,6 @@ multica() {
 	esac
 }
 
-# Python からも CLI を起動するので、同じスタブを実行ファイルとして置く。
 export test_dir USAGE_CHECK_PROJECT
 {
 	printf '#!/usr/bin/env bash\n'
@@ -238,8 +227,7 @@ login_reset() {
 	codex_login 0 'Logged in using ChatGPT'
 	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{}}}' >"$test_dir/codex.jsonl"
 }
-# 本体を、ログインの状態のファイルで動かす。stdout と stderr は out と err に置く。
-login_run() { # [見張るランタイム] [環境変数...]
+login_run() {
 	local runtimes=${1:-claude}
 	shift || true
 	(
@@ -249,7 +237,6 @@ login_run() { # [見張るランタイム] [環境変数...]
 		cd "$test_dir" && env "$@" bash "$script"
 	) >"$test_dir/out" 2>"$test_dir/err"
 }
-# 偽のメールアドレスと組織が、stdout・stderr・状態のファイル・タスクの本文・コメント・CLI の呼び出しのどこにもないこと。
 assert_no_leak() {
 	local file
 	for file in out err description.md comments.jsonl calls.jsonl; do
@@ -260,7 +247,7 @@ assert_no_leak() {
 		echo 'FAIL: 状態のファイルに偽のメールアドレスか組織がある' >&2; exit 1
 	fi
 }
-expiry_json() { # 期限までの日数 [ms]
+expiry_json() {
 	python3 - "$@" <<'PY'
 import json
 import sys

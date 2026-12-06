@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# squad-task-read を、CLI を差し替えて確認する。実際のタスクと GitHub には触れない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -65,7 +64,7 @@ LEADER=agent-leader
 TASK=TASK-1
 PR_URL=https://github.com/drecom/multica-squad-kit/pull/25
 
-reset() { # スタブの状態を初めに戻す。
+reset() {
 	rm -rf "$stub_dir"
 	mkdir -p "$stub_dir"
 	: >"$stub_dir/calls.log"
@@ -76,7 +75,6 @@ reset() { # スタブの状態を初めに戻す。
 	pr_fixture
 }
 
-# タスクを 1 件作る。引数: pr_url（空なら metadata に入れない）
 issue_fixture() {
 	jq -n --arg pr "$1" '
 		{id: "i-1", identifier: "TASK-1", title: "使用量を減らす", status: "in_progress", status_category: "started",
@@ -89,7 +87,7 @@ agent_record() {
 	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
 		"$root/tests/fixtures/cli/agent-get.json"
 }
-roster_fixture() { # squad-run-cut state が読む名簿。
+roster_fixture() {
 	echo "[{\"id\":\"squad-1\",\"name\":\"squadkit-membera\",\"leader_id\":\"$LEADER\",\"creator_id\":\"u-1\",\"archived_at\":null}]" >"$stub_dir/squads.json"
 	local pair id
 	for pair in "$LEADER:squadkit-orchestrator-membera" "$IMPL:squadkit-claude-implementer-membera" "$FIXER:squadkit-claude-fixer-membera" \
@@ -100,7 +98,6 @@ roster_fixture() { # squad-run-cut state が読む名簿。
 	echo "[{\"member_type\":\"agent\",\"member_id\":\"$LEADER\"},{\"member_type\":\"agent\",\"member_id\":\"$IMPL\"},{\"member_type\":\"agent\",\"member_id\":\"$FIXER\"},{\"member_type\":\"agent\",\"member_id\":\"$DESIGNER\"}]" >"$stub_dir/members.json"
 }
 
-# PR と CI を作る。CI は CheckRun 2 件と StatusContext 1 件。
 pr_fixture() {
 	jq -n '{number: 25, title: "feat", author: {is_bot: false, login: "someone"}, state: "OPEN", isDraft: true,
 		baseRefName: "main", headRefOid: "0123456789abcdef0123456789abcdef01234567", headRefName: "agent/x",
@@ -111,7 +108,6 @@ pr_fixture() {
 		{__typename: "StatusContext", context: "external", state: "PENDING"}]}' >"$stub_dir/ci.json"
 }
 
-# コメントを 1 件作る。引数: id 種類 作者 時刻 親 本文
 comment() {
 	jq -n --arg id "$1" --arg type "$2" --arg author "$3" --arg at "$4" --arg parent "$5" --arg content "$6" '
 		{id: $id, author_type: $type, author_id: $author, created_at: $at,
@@ -120,7 +116,6 @@ comment() {
 }
 comments() { jq -s '.' "$@"; }
 state_cut() { comment "$1" agent "$2" "$3" '' $'区切り: 1\n済んだこと: a\n残り: b\n次に読む場所: c'; }
-# 今から秒数だけ前の時刻
 ago() { jq -nr --argjson s "$1" '(now - $s) | strftime("%Y-%m-%dT%H:%M:%SZ")'; }
 run_record() {
 	jq -n --arg id "$1" --arg agent "$2" --arg status "$3" --arg at "$4" '
@@ -134,10 +129,8 @@ run() {
 	err=$(<"$test_dir/err")
 }
 expect_status() { [[ $status == "$1" ]] || fail "$2: 終了コード ${status}（期待 ${1}）。出力: $out / $err"; }
-# JSON の式が真になることを確認する。
 expect_json() { jq -e "$1" >/dev/null <<<"$out" || fail "$2: 式 ${1} が真になりません。出力: $out"; }
 
-# ---- 欄がそろう ----
 reset
 comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '依頼です') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00Z c1 '返事です') >"$stub_dir/comments.json"
 echo "[$(run_record r1 "$IMPL" completed 2026-11-01T01:30:00Z)]" >"$stub_dir/runs.json"
@@ -162,7 +155,6 @@ grep -q "^gh pr view 25 --repo drecom/multica-squad-kit " "$stub_dir/calls.log" 
 grep -q "^gh pr view $PR_URL " "$stub_dir/calls.log" || fail "CI を PR の URL で読んでいません: $(cat "$stub_dir/calls.log")"
 ! grep -qE '^(multica (issue comment add|issue status|issue update)|gh pr (edit|comment|merge))' "$stub_dir/calls.log" || fail "読み取り以外の呼び出しがあります"
 
-# ---- 書いた実行の欄（source_task_id）のないエージェントのコメント ----
 reset
 comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '依頼です') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00Z c1 '返事です') >"$stub_dir/comments.json"
 jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp"
@@ -172,7 +164,6 @@ run $TASK
 expect_status 0 '欄のないエージェントのコメント'
 expect_json '[.comments[].id] == ["c1", "c2"] and .errors == []' '欄のないコメントも読み出す'
 
-# ---- --since ----
 reset
 comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '古い') <(comment c2 agent "$IMPL" 2026-11-01T02:00:00.123456Z '' '境目より後') \
 	<(comment c3 agent "$IMPL" 2026-11-01T03:00:00+00:00 '' '新しい') >"$stub_dir/comments.json"
@@ -203,7 +194,6 @@ expect_json '[.comments[].id] == ["c2", "c3"]' '--since を先に書く'
 run $TASK
 expect_json '[.comments[].id] == ["c1", "c2", "c3"]' '--since なしは全件'
 
-# ---- 大きなコメントの履歴 ----
 reset
 big=$(printf 'x%.0s' $(seq 1 2000))
 python3 -c '
@@ -214,7 +204,6 @@ run $TASK
 expect_status 0 '500 件・100 万バイトのコメント'
 expect_json '(.comments | length) == 500 and .errors == []' '大きなコメントの履歴を引数の上限に当たらず読む'
 
-# ---- PR のないタスク ----
 reset
 issue_fixture ''
 run $TASK
@@ -226,7 +215,6 @@ jq '.metadata.pr_url = ""' "$stub_dir/issue.json" >"$stub_dir/issue2.json" && mv
 run $TASK
 expect_json '.pr == null and .ci == null and .errors == []' 'pr_url が空'
 
-# ---- 区切りの途中が cuts に出る ----
 reset
 comments <(state_cut k1 "$IMPL" "$(ago 600)") <(state_cut k2 "$FIXER" "$(ago 2400)") <(state_cut k3 "$DESIGNER" "$(ago 2000)") >"$stub_dir/comments.json"
 echo "[$(run_record r1 "$DESIGNER" running "$(ago 1000)")]" >"$stub_dir/runs.json"
@@ -241,7 +229,6 @@ echo "[$(run_record r1 "$DESIGNER" completed "$(ago 1000)"), $(run_record r2 "$I
 run $TASK
 expect_json '[.cuts[] | select(.agent_id == "'"$DESIGNER"'") | .state] == ["終わった"] and [.cuts[] | select(.agent_id == "'"$IMPL"'") | .state] == ["失敗した"]' '終わった・失敗した'
 
-# ---- 読めない欄は null にして errors に理由を足す。終了コードは 0 ----
 reset
 touch "$stub_dir/pr-fail"
 run $TASK
@@ -257,7 +244,6 @@ touch "$stub_dir/runs-fail"
 run $TASK
 expect_status 0 '実行を読めない'
 expect_json '.runs == null and .task != null and ([.errors[].field] | index("runs") != null)' '実行を読めない'
-# 区切りの途中は実行の一覧も読むので、実行を読めないと cuts も null になる。
 expect_json '.cuts == null and ([.errors[].field] | sort) == ["cuts", "runs"]' '実行を読めないと cuts も null'
 rm "$stub_dir/runs-fail"
 touch "$stub_dir/roster-fail"
@@ -275,7 +261,6 @@ run $TASK
 expect_status 0 'pr_url の形が違う'
 expect_json '.pr == null and .ci == null and ([.errors[].field] | sort) == ["ci", "pr"]' 'pr_url の形が違う'
 ! grep -q '^gh ' "$stub_dir/calls.log" || fail "pr_url の形が違うのに gh を呼んでいます"
-# 読めない欄があっても、ほかの欄は出る。
 reset
 touch "$stub_dir/pr-fail" "$stub_dir/ci-fail" "$stub_dir/runs-fail" "$stub_dir/roster-fail"
 comments <(comment c1 member u-1 2026-11-01T01:00:00Z '' '依頼です') >"$stub_dir/comments.json"
@@ -284,7 +269,6 @@ expect_status 0 '4 欄を読めない'
 expect_json '.pr == null and .ci == null and .runs == null and .cuts == null and ([.errors[].field] | sort) == ["ci", "cuts", "pr", "runs"] and (.comments | length == 1) and .task.id == "i-1"' '4 欄を読めない'
 [[ $(jq '[.errors[] | select(.reason == "")] | length' <<<"$out") == 0 ]] || fail "理由が空の errors があります: $out"
 
-# ---- タスクを読めなければ 1 ----
 reset
 touch "$stub_dir/issue-fail"
 run $TASK
@@ -305,7 +289,6 @@ run $TASK
 expect_status 1 'コメントを読めない'
 [[ -z $out ]] || fail "コメントを読めないのに標準出力があります: $out"
 
-# ---- 使い方の誤りは 2 で、CLI を呼ばない ----
 reset
 for args in "" "--since" "--since ''" "$TASK --since" "$TASK --since not-a-time" "$TASK --since 2026-11-01" "$TASK --since 2026-13-45T25:61:61Z" \
 	"$TASK extra" "$TASK --unknown" "$TASK --since 2026-11-01T01:00:00Z --since 2026-11-01T02:00:00Z" "''"; do

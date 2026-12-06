@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-pr-watch-ci-handoff-test.sh で実行する。
-# CLI を差し替え、実際のタスク・PR・エージェントには書き込まない。ci-check と ci-held の投稿順序・引き継ぎ後の失敗・古い head・CLI の失敗を確認する。
-# 保留・知らせ済みの記録・取得の条件は tests/squad-pr-watch-ci-test.sh にある。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 source "$root/tests/pr-watch-test-lib.sh"
 
-# 保留の判定後、最終投稿前に引き継ぎが届く順序を再現する。
-# 引き継いだ役の run がまだ running でも、保留記録なしで失敗を拾う。
 reset_fixture
 fixture issue-runs direct | jq '. as $base | [$base + {"agent_id": "fixer", "status": "running"}]' >"$test_dir/runs.json"
 late_hold=$(cd "$test_dir" && bash "$script" ci-check test-issue orchestrator monitor)
@@ -24,8 +19,6 @@ check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 assert_jq -s 'length == 1 and (.[0].body | startswith("/note\n"))' "$test_dir/posted.jsonl"
 echo 'PASS 投稿順序: 保留の最終投稿より先に取得しても失敗を拾い、遅れた保留で再通知しない'
 
-# 引き継ぎ時はまだ CI が実行中で、その直後に失敗が確定する順序。
-# run の終了前でも、起点の run と対応する引き継ぎがあれば通常の通知に進む。
 for handoff in mention squad-mention review-report; do
 	reset_fixture
 	fixture issue-runs direct | jq '. as $base | [$base + {"id": "fixer-run", "agent_id": "fixer", "status": "running"}]' >"$test_dir/runs.json"
@@ -71,8 +64,6 @@ for fixture in old-run other-author no-mention new-run other-squad old-report-na
 done
 echo 'PASS 引き継ぎの対応: 別の run・別の作者・別のスクワッド・途中の記録・前の行名のレビュー報告では作業中の保留を解除しない'
 
-# 引き継ぎの欄が使える値でない（欠けた・null・空文字列・空白だけの）ときは、どの run とも結び付けない。
-# run が動いている間は保留し、終わったあとは保留しない。run の ID と欄の両方が空文字列でも結び付けない。
 for shape in absent null empty blank empty-both; do
 	for status in running completed; do
 		reset_fixture
@@ -96,7 +87,6 @@ for shape in absent null empty blank empty-both; do
 done
 echo 'PASS 引き継ぎの欄: 欠けた・null・空文字列・空白だけの欄は run と結び付けず、動いている間は保留し、終わったあとは保留しない'
 
-# 古い head の取得記録では、今の head の失敗を抑止しない。
 reset_fixture
 hold_fixture
 check_held $'CI / test\nexternal'
@@ -130,7 +120,6 @@ for fixture in notified success pending cancelled no-checks merged closed done n
 done
 echo 'PASS ci-held: 知らせ済み・失敗なし・終了済みでは何も出さない'
 
-# CLI の失敗で通知したり、引き継ぎを受けたと答えたりしない。
 for operation in runs held; do
 	reset_fixture
 	if [[ $operation == runs ]]; then
@@ -149,7 +138,6 @@ for operation in runs held; do
 done
 echo 'PASS CLI 失敗: エラーを返し、受けた記録を書けなかった保留は再取得できる'
 
-# 各実行で読んだ URL を検証し、不正な値ではチェック名も取得記録も出さない。
 for invalid in absent null empty foreign control shape no-repository bad-repository; do
 	reset_fixture
 	case $invalid in
@@ -176,7 +164,6 @@ for invalid in absent null empty foreign control shape no-repository bad-reposit
 done
 echo 'PASS ci-held: 欠落・不一致・不正は固定の理由で失敗し、GitHub・チェック名・取得記録を出さない'
 
-# 検証前の早期終了は、URL が不正でも成功のままにする。
 for early in done cancelled absent null empty; do
 	reset_fixture
 	case $early in
@@ -201,8 +188,6 @@ assert_jq -s 'length == 1 and .[0][2] == "https://github.com/Example/Repo/pull/6
 assert_jq -s 'length == 1 and (.[0].body | startswith("/note\nCI abcdef0:"))' "$test_dir/posted.jsonl"
 echo 'PASS ci-held: 正規形でだけ読み、チェック名と取得記録を返す'
 
-# 区切りの途中は、動いている実行がなくても作業中として保留する。
-# スクワッド Demo-Test に、区切りを使う 3 役（claude-implementer・claude-fixer・designer）を置く。
 ago() { python3 -c 'import datetime as d, sys; print((d.datetime.now(d.timezone.utc) - d.timedelta(minutes=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
 cut_fixture() {
 	reset_fixture
@@ -215,14 +200,13 @@ cut_fixture() {
 	mv "$test_dir/updated.json" "$test_dir/agents.json"
 	fixture squad-member-list | jq '. as $base | ["cimpl", "cfixer", "cdesigner"] | map($base + {member_type: "agent", member_id: .})' >"$test_dir/members.json"
 }
-# add_comment <ファイル> <作者の ID> <作者の種類> <時刻> <内容>
 add_comment() {
 	jq --slurpfile base "$test_dir/comment-prototype.json" --arg author "$2" --arg type "$3" --arg at "$4" --arg content "$5" \
 		'. + [$base[0] + {author_type: $type, author_id: $author, created_at: $at, id: ("comment-" + $author + "-" + $at), content: $content}]' \
 		"$1" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$1"
 }
-add_run() { # <役の ID> <状態> <時刻>
+add_run() {
 	jq --slurpfile base "$test_dir/run-prototype.json" --arg agent "$1" --arg status "$2" --arg at "$3" \
 		'. + [$base[0] + {id: ("run-" + $agent + "-" + $at), agent_id: $agent, status: $status, created_at: $at}]' \
 		"$test_dir/runs.json" >"$test_dir/updated.json"
@@ -230,7 +214,6 @@ add_run() { # <役の ID> <状態> <時刻>
 }
 cut_body=$'/note\n区切り: 使用率が戻るまで待つ\n'
 
-# 区切りを書いた役は、続きの実行が始まるまで（待ち）、失敗を知らせず保留する。
 cut_fixture
 add_comment "$test_dir/comments.json" cimpl agent "$(ago 10)" "$cut_body"
 check_ci $'/note\nCI abcdef0: 失敗あり（demo-claude-implementer-test の区切りの途中なので保留）'
@@ -242,7 +225,6 @@ check_ci $'/note\nCI abcdef0: 失敗あり（demo-claude-implementer-test、demo
 [[ ! -s $test_dir/posted.jsonl ]]
 echo 'PASS 区切りの途中: 続きの実行が始まる前の役の名前を挙げて保留し、知らせを投稿しない'
 
-# 続きの実行が動いていても、動いている実行の保留が先に働く。
 cut_fixture
 add_comment "$test_dir/comments.json" cimpl agent "$(ago 10)" "$cut_body"
 add_run cimpl running "$(ago 5)"
@@ -250,7 +232,6 @@ check_ci $'/note\nCI abcdef0: 失敗あり（demo-claude-implementer-test の作
 [[ ! -s $test_dir/posted.jsonl ]]
 echo 'PASS 区切りの途中: 続きの実行が動いている間は、作業中の保留が先に働く'
 
-# 区切りの途中でないとき（始まらない・失敗した・終わった・区切りのあとのコメント）は、通常の通知に進む。
 for fixture in not-started failed finished commented; do
 	cut_fixture
 	add_comment "$test_dir/comments.json" cimpl agent "$(ago 120)" "$cut_body"
@@ -268,7 +249,6 @@ for fixture in not-started failed finished commented; do
 done
 echo 'PASS 区切りの途中でない: 始まらない・失敗した・終わった・区切りのあとのコメントがある役では、通常の通知に進む'
 
-# 区切りのコメントがなければ、名簿を読まない。人間の区切りの行は、区切りとして数えない。
 cut_fixture
 printf 'squad member list' >"$test_dir/fail"
 add_comment "$test_dir/comments.json" cimpl member "$(ago 10)" "$cut_body"
@@ -277,7 +257,6 @@ check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
 echo 'PASS 区切りの途中: 区切りのコメントがなければ状態を読まず、通常の通知に進む'
 
-# 区切りの状態を読めなければ、通知にすり替えず失敗する。
 cut_fixture
 add_comment "$test_dir/comments.json" cimpl agent "$(ago 10)" "$cut_body"
 printf 'squad member list' >"$test_dir/fail"

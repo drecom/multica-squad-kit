@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 登録済みのプロジェクトを流し直し、設定と過去の紐付けを確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -7,7 +6,6 @@ source "$root/tests/project-test-lib.sh"
 reset_db
 run
 
-# 現在の ID と育てた説明・スキルを守り、同じ内容は再更新しない。
 jq '.description="Edited project"' "$TEST_DB/projects/project-a.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/projects/project-a.json"
 jq '.content="Edited skill"' "$TEST_DB/skills/verify.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/skills/verify.json"
 jq '.+{EXTRA:"keep"}' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"
@@ -24,7 +22,6 @@ cmp "$test_dir/resources-before" "$TEST_DB/resources.json"
 grep -q "^✔ [^+]*\$" "$test_dir/out"
 echo 'PASS project: 再実行は実 ID・説明・プロジェクトのスキル・追加の環境と別人の設定を保ち、同じ内容は書かない'
 
-# 検証スキルの割り当てがない登録済みの状態を流し直すと、2 つの役にだけ割り当て、既存の検証スキルの本文は変えない。
 for role in security-reviewer performance-reviewer; do
  jq '.skills=[{id:"handoff-a"}]' "$TEST_DB/agents/agent-demo-$role-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-$role-owner.json"
 done

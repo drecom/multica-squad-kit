@@ -1,4 +1,3 @@
-# フックの応答を差し替える Codex スタブを用意する。
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/codex-hooks-test.XXXXXX")

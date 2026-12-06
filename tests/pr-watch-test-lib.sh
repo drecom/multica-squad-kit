@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# squad-pr-watch-*-test.sh が読み込む共通の準備。単独では実行しない。
 
 script="$root/common/monitor/squad-pr-watch"
 mkdir -p tmp
@@ -15,7 +14,6 @@ fixture issue-comments agent >"$test_dir/comment-prototype.json"
 fixture issue-runs direct >"$test_dir/run-prototype.json"
 fixture gh-pr-checks | jq '.statusCheckRollup[0]' >"$test_dir/check-prototype.json"
 mkdir -p "$test_dir/bin"
-# Linux の引数の上限を超える jq の呼び出しを拒む包み。拒んだ呼び出しは、終わるときに記録を確認する。
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -24,7 +22,6 @@ cat >"$test_dir/bin/multica" <<'EOF'
 set -euo pipefail
 dir=$PR_WATCH_TEST_DIR
 stub_args=("$@")
-# 記録と見本の返却は、補助の 1 回の呼び出しで済ませる。見本を返さずに終わる呼び出しは、終了時に記録だけする。
 stub() { recorded=1; python3 "$PR_WATCH_TEST_ROOT/tests/cli-stub.py" pr-watch "$dir" multica calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 recorded=
 trap '[[ -n $recorded ]] || stub record' EXIT
@@ -75,7 +72,6 @@ case "${1-} ${2-} ${3-}" in
 	file=$(jq -er 'index("--instruction-file") as $i | .[$i+1]' <<<"$args")
 	jq -Rs --argjson args "$args" '{args:$args, body:.}' <"$file" >>"$dir/wakeups.jsonl"
 	if [[ $(head -n 1 "$file") == '紐付いていない PR のマージ待ちの見張りで起きました。' ]]; then
-		# 登録後に残す規則の返信先を読むため、作成を一覧にも反映する。
 		python3 "$PR_WATCH_TEST_ROOT/tests/pr-watch-fixture.py" base issue-wakeups >"$dir/rule-prototype.json"
 		jq -n --slurpfile base "$dir/rule-prototype.json" --slurpfile created "$dir/wakeup-prototype.json" \
 			--rawfile instruction "$file" --argjson args "$args" '$base[0] + {
@@ -90,7 +86,6 @@ case "${1-} ${2-} ${3-}" in
 	else
 		emit issue-wakeup-create "$dir/wakeup-prototype.json"
 	fi
-	# ci-wait の登録後の再読と解除も、実際の状態遷移として検査する。
 	if [[ -f $dir/persist-created-rule ]]; then
 		python3 "$PR_WATCH_TEST_ROOT/tests/pr-watch-fixture.py" base issue-wakeups >"$dir/rule-prototype.json"
 		jq --slurpfile base "$dir/rule-prototype.json" --slurpfile response "$dir/wakeup-prototype.json" --rawfile body "$file" \

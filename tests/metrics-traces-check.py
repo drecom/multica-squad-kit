@@ -1,5 +1,3 @@
-"""Count procedure traces with synthetic snapshots and a local synthetic Git history."""
-
 import copy
 import hashlib
 import importlib.util
@@ -53,7 +51,6 @@ source("common/agents/example.md", agent_content)
 REVISION = commit("Add candidate procedure (#2)")
 source("common/agents/example.md", agent_content + "# 後から足した見出し\n未定義の説明。\n")
 commit("Add a heading after the review revision (#3)")
-# Neither newer commits nor uncommitted contents may affect a fixed review revision.
 source("common/agents/example.md", "# 作業ツリーだけの見出し\n")
 
 
@@ -189,7 +186,6 @@ rejected("trace-ambiguous-section", snapshot, revision=ambiguous, expected="一�
 print("PASS traces: 覆わない親見出し・ファイル、重なる目印、別の節の目印、曖昧な節、範囲外の指定で止まる")
 
 
-# A line written only while resolving a merge conflict has no commit in a plain `git log -S`.
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("metrics_script", SCRIPT)
 metrics = importlib.util.module_from_spec(spec)

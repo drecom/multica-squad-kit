@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-body-test.sh で実行する。準備は tests/review-next-decide-common.sh にある。
-# squad-review-next decide が、tests/review-body-table.tsv の代表の 10 行を、共通の部品と同じ結果で読むかを確認する。表の全行は tests/squad-cli-lib-body-table-test.sh で確認する。
-# 入力は、回 round-1 のあとにリーダーが書いたコメント 1 件。数える制御記録（control、外の B を数える mixed）なら書き済み、数えない（uncounted）なら制御記録でないので次の依頼を 1 回書く。止まらない。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$root/tests/review-body-table.sh"
 
-check() { # 期待 説明 本文の JSON 文字列 行番号
+check() {
 	local expect=$1 label=$2 json=$3 number=$4
 	reset
 	ok_round

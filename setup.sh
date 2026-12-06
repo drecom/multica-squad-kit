@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# 入口で配布物を検証してから lib/ を読む。bash 3.2 で動かす。
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
-# lib/ui.sh を読み込む前（MANIFEST の確認が終わるまで）の die は、色を付けずマークだけを付ける。
 die() { printf 'エラー: %s\n' "$*" >&2; exit 1; }
-# 拡張のディレクトリと、タグを取り出さない指定だけを引数で受ける。ほかの値は質問で聞き、保存済みの答えを既定にする。
 usage='使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]（ほかの値は質問に答えて入力する）'
 extension_option=''
 checkout_option=yes
@@ -16,7 +13,6 @@ while [[ $# -gt 0 ]]; do
 	*) die "$usage" ;;
 	esac
 done
-# 原本のルートへ移る前に、流した場所から見たパスにする。
 [[ -z $extension_option || $extension_option == /* ]] || extension_option=$PWD/$extension_option
 case $(uname -s) in
 Darwin) ;;
@@ -28,15 +24,9 @@ Linux)
 	;;
 *) die '対応する OS は macOS と Linux（WSL 2 を含む）です。この OS は対象外です。何も変更していません。' ;;
 esac
-# 原本を検査する道具は、lib を読み込む前に確認する。
 for tool in find sort shasum; do
 	command -v "$tool" >/dev/null || die "$tool がありません。manual.md の「受け取る人の準備」に従って導入してください。Ubuntu では sudo apt-get install coreutils findutils libdigest-sha-perl、macOS では標準の道具と PATH を確認してください。何も変更していません。"
 done
-# clone した原本は、最新のリリースのタグを取り出し、そのバージョンの setup.sh で流し直す。
-# VERSION からタグの URL を作るので、手元の中身がタグと違うと、バージョンの混ざった導入になる。
-# ZIP を展開した原本は .git がなく、展開したバージョンのまま流す。
-# 関数にするのは、checkout で setup.sh が書き換わる前に、exec までを読み終えておくため。
-# 流し直す先が古いバージョンでも受けるよう、取り出し済みのマークは引数でなく環境変数で渡す。
 use_latest_tag() {
 	local checked=${SQUAD_KIT_TAG_CHECKED_OUT:-} tag target
 	unset SQUAD_KIT_TAG_CHECKED_OUT
@@ -102,7 +92,6 @@ setup_cleanup() {
 }
 trap setup_cleanup EXIT
 ui_init
-# 作る間の一覧が動いているときは、動いていた手順を ✖ にしてから、今と同じエラーの行を出す。
 die() { ui_phase_fail; ui_error "$*"; exit 1; }
 check_tools
 choose_extension
@@ -115,19 +104,15 @@ resolve_link_repositories
 check_autopilot_targets
 load_extension_inventory
 confirm_answers
-# 作る間の一覧。3 から 13 までは prepare_project が進める。
 printf '\n' >&2
 ui_steps_begin err 2 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' 'Webhook' '導入の確認' 'タスクの起票'
-# 子のプロセスの中の通知を受ける置き場。MANIFEST の確認の対象外の tmp/ に置く。
 mkdir -p "$root/tmp" || die '作業用の置き場を作れませんでした。'
 ui_steps_notice_file=$(mktemp "$root/tmp/notices.XXXXXX") || die '作業用の置き場を作れませんでした。'
-# 共通スキルの結果を、prepare_workspace の子のプロセスから完了の表示へ渡す置き場。
 workspace_result_file=$(mktemp "$root/tmp/workspace-result.XXXXXX") || die '作業用の置き場を作れませんでした。'
 ui_phase_start 1
 if [[ -n $selected_project_id ]]; then
 	recheck_selected_project "$selected_project_id"
 	host_check_project_targets "$selected_project_id"
-	# 配置先を検査する間に選択が変わった場合も、共有ファイルを書き始める前に止める。
 	recheck_selected_project "$selected_project_id"
 fi
 save_answers

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-pr-watch-ci-wait-started-record-test.sh で実行する。
-# squad-pr-watch ci-wait が、数えない制御記録を着手したものとして依頼済みと数えること、数えない行を標準エラーに出すこと、止まらないことを確認する。
-# 役の結果の見分けで 2 行目が数える行であることも確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -10,14 +7,13 @@ source "$root/tests/pr-watch-ci-wait-lib.sh"
 fence=$'```\nマージの依頼: '"$head"$'\n前の回: final-1\n```'
 mention='[@p](mention://agent/principal)'
 
-# 入力を置いて ci-wait を流す。標準出力は out、標準エラーは wait-err、終了コードは code に入る。
-run_wait() { # 作者 本文
+run_wait() {
 	wait_fixture
 	old_wait
 	requested_chain_json "$1" agent 2026-01-01T00:02:00Z "$(jq -nc --arg text "$2" '$text')"
 }
 fixture issue-runs comment >"$test_dir/comment-run-prototype.json"
-set_runs() { # JSON の配列（実行の差分）
+set_runs() {
 	jq -n --slurpfile base "$test_dir/comment-run-prototype.json" --argjson over "$1" '[$over[] | $base[0] + .]' >"$test_dir/runs.json"
 }
 go() {
@@ -38,7 +34,6 @@ reported() {
 	[[ $out != *数えない行* ]] || { printf '（%s）数えない行を標準出力に出している\n' "$1" >&2; exit 1; }
 }
 
-# 数えない制御記録は、実行の一覧に起動のコメントか届けたコメントとして残っていれば、依頼済みと数える。
 for author in orchestrator principal; do
 	run_wait "$author" "$fence"
 	set_runs '[{"agent_id": "principal", "status": "running", "trigger_comment_id": "merge-1", "delivered_comment_ids": []}]'
@@ -50,7 +45,6 @@ for author in orchestrator principal; do
 	go
 	requested "届けた・$author"
 done
-# 実行の一覧になく、メンションもなければ、依頼済みと数えず、実行中として待つ。止まらず、数えない行を標準エラーに出す。
 run_wait principal "$fence"
 set_runs '[{"agent_id": "principal", "status": "running", "trigger_comment_id": "other", "delivered_comment_ids": []}]'
 go
@@ -58,7 +52,6 @@ waiting 着手していない
 reported 着手していない
 echo 'PASS ci-wait: 数えない制御記録は、実行の一覧に起動か届けたコメントとして残っていれば依頼済みと数え、なければ待ち、数えない行を標準エラーに出す'
 
-# 囲みの外にメンションのある数えない制御記録は、実行の一覧を見ずに依頼済みと数える。囲みの中のメンションと引用だけの記録は数えない。
 run_wait principal $'> マージの依頼: '"$head"$'\n前の回: final-1\n\n'"$mention"
 go
 requested 囲みの外のメンション
@@ -83,7 +76,6 @@ for body in \
 done
 echo 'PASS ci-wait: 囲みの外のメンションがある数えない制御記録は依頼済み、囲みの中のメンションと引用だけの記録は依頼済みにしない'
 
-# 数える依頼だけなら、実行の一覧を読まない。数えない制御記録があるときだけ読む。
 run_wait orchestrator "マージの依頼: $head"
 go
 requested 数える依頼
@@ -94,7 +86,6 @@ waiting 数えない制御記録
 [[ $(jq -s '[.[] | select(.[0:2] == ["issue","runs"])] | length' "$test_dir/calls.jsonl") != 0 ]] || { echo '数えない制御記録があるのに実行の一覧を読んでいない' >&2; exit 1; }
 echo 'PASS ci-wait: 実行の一覧は、数えない制御記録があるときだけ読む'
 
-# 実行の一覧を読めなければ、依頼済みと読まず、書かずに終了 1 で止まる。待ちの規則と記録は残る。
 run_wait principal "$fence"
 printf 'issue runs test-issue' >"$test_dir/fail"
 go
@@ -103,7 +94,6 @@ go
 assert_jq '[.[] | select(.id == "old-wait")] | length == 1' "$test_dir/rules.json"
 echo 'PASS ci-wait: 実行の一覧を読めなければ、書かずに終了 1 で止まる'
 
-# 役の結果の見分けは、2 行目が数える行であることを確認する。コメントの 2 行目が囲みの中なら、結果と見分けない。
 source "$root/common/monitor/squad-cli-lib"
 second() {
 	jq -nc --arg c "$1" '[{id: "a", author_type: "agent", author_id: "x", created_at: "2026-01-01T00:00:00Z", content: $c}]' >"$test_dir/second.json"

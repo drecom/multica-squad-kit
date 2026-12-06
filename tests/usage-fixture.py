@@ -1,8 +1,3 @@
-"""使用量の実物の見本に、ケースの値だけを重ねて CLI の応答を作る。
-
-補助（tests/cli-stub.py）から関数 run を読み込む。スクリプトとしても使える。
-"""
-
 import copy
 import json
 import runpy
@@ -16,7 +11,6 @@ fixtures = root / "tests/fixtures/cli"
 def overlay(name, before, after, location=()):
     if isinstance(before, dict) and isinstance(after, dict):
         if location == ("rateLimitsByLimitId",):
-            # 枠の名前は出力の値で決まる。中の欄は、実物の枠からのみ作る。
             prototype = next(iter(before.values()))
             return {key: overlay(name, prototype, value, location + (key,)) for key, value in after.items()}
         if not after.keys() <= before.keys():
@@ -25,7 +19,6 @@ def overlay(name, before, after, location=()):
         for key, value in after.items():
             prior = before[key]
             if key == "secondary" and prior is None and isinstance(value, dict):
-                # null 以外の secondary は「見本なし」。同じ型の primary を元にする。
                 prior = before["primary"]
             result[key] = overlay(name, prior, value, location + (key,))
         return result

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-advance-gh-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。advance での GH の応答の欠落・null を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -41,7 +39,6 @@ for defect in pulls-number rule-context pr-author commit-message check-app statu
  echo "PASS GH contract: $reading の $field の欠落を欄名で返す"
 done
 
-# 差分の取得を呼び出す分岐でも、JSON の欠落を changed の成功応答に変えない。
 advance_fixture
 edit_pr '.mergeStateStatus="BEHIND"'
 gh_fixture gh-pr-head | jq 'del(.headRefOid)' >"$test_dir/gh-defect.gh-pr-head.json"
@@ -51,7 +48,6 @@ grep -F 'gh-pr-head の headRefOid' "$test_dir/error" >/dev/null
 no_writes
 echo 'PASS GH contract: 差分の確認中の head の欠落も、操作せず失敗する'
 
-# 公開元では見本がない nullable な親も、公式スキーマどおり受け入れる。
 reset_fixture
 add_pr 1 dependabot/go_modules/api/example "$(metadata patch)"
 gh_fixture gh-dependabot-pulls | jq '[.user=null]' >"$test_dir/gh-defect.gh-dependabot-pulls.json"

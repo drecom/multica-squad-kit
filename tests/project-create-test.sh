@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/project-create-test.sh で実行する。
-# 新規プロジェクトの登録と、作成する役・許可・リポジトリの状態を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
@@ -34,7 +32,6 @@ jq -e '.CLAUDE_CONFIG_DIR!=null and .CLAUDE_CODE_SHELL==null and .CLAUDE_ENV_FIL
 jq -e --arg env "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh" '.CLAUDE_CODE_SHELL=="/bin/zsh" and .ENABLE_CLAUDEAI_MCP_SERVERS=="false" and .CLAUDE_ENV_FILE==$env and .CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=="1" and .CLAUDE_CODE_DISABLE_CRON=="1" and .DISABLE_AUTOUPDATER=="1"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS==null and .CLAUDE_CODE_DISABLE_CRON==null and .DISABLE_AUTOUPDATER==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
 jq -e '.SQUAD_KIT_GH_DEPENDABOT_MERGE=="1"' "$TEST_DB/env/agent-demo-dependabot-merger-owner.json" >/dev/null
-# 手数の上限とコマンドの時間切れの既定は、Claude のモデルの役にだけ付く。両方の構成では、決まった手順の 3 役は Codex なので付かない（300 の値は project-runtimes-test.sh で見る）。
 jq -e '.CLAUDE_CODE_MAX_TURNS=="2500" and .BASH_DEFAULT_TIMEOUT_MS=="600000"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
 for role in ci-monitor usage-monitor dependabot-merger codex-implementer; do
  jq -e '.CLAUDE_CODE_MAX_TURNS==null and .BASH_DEFAULT_TIMEOUT_MS==null' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null

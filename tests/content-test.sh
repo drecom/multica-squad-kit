@@ -91,7 +91,6 @@ done
 public_pass
 echo 'PASS content: 公開の検査も Git の管理領域と tmp を除く'
 
-# 木を省略したときも、作業ディレクトリではなくスクリプトの原本を検査する。
 mkdir -p "$test_dir/default/tests"
 cp "$root/tests/check-content.sh" "$root/tests/check-content.py" "$test_dir/default/tests/"
 printf '%s\n' "$public_uuid" >"$test_dir/default/value"

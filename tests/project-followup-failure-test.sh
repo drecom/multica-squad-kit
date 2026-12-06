@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
 
-# 復旧のケースは、本体を通して検証した登録済みの状態から始める。
 followup_completed_one >"$test_dir/seed-out"
 reset_db
 printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/squad.md"

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# Multica へ送る本文と添付に、親をたどる記法があれば送信前に止める。
 set -euo pipefail
 
 deny() {
@@ -14,7 +13,6 @@ case $0 in
 esac
 real_multica=${SQUAD_KIT_MULTICA_CLI-}
 if [[ -f $real_multica && -x $real_multica && ! $real_multica -ef $0 ]]; then
-	# スラッシュがない相対パスも、PATH から選び直さずに実行する。
 	[[ $real_multica == */* ]] || real_multica=./$real_multica
 else
 	real_multica=
@@ -64,8 +62,6 @@ parse_args() {
 					;;
 				--debug | --help | -h | -v | --version | --steer-active | --allow-external-file) continue ;;
 				*)
-					# CLI は知らない値付きフラグの値を、サブコマンドの特定でも飛ばす。
-					# 特定のあとは、次がフラグでなければ値とみなす。
 					if [[ $arg != *=* && ( $flag == --* || ${#flag} -eq 2 ) ]] && (( $# > 0 )); then
 						if ! $path_done || [[ $1 != -* ]]; then
 							shift
@@ -139,7 +135,6 @@ for (( i = 1; i < ${#checks[@]}; i += 3 )); do
 	break
 done
 
-# NUL の判定と行番号の集計は、文字コードを解釈せずバイトのまま行う。
 scan_inputs() {
 	python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
 import io
@@ -174,13 +169,11 @@ def scan(source, *, replay=None, skip_binary=False):
                 count += 1
                 if len(first_lines) < 5:
                     first_lines.append(str(match_line))
-            # 同じ行の残りの記法は数えない。
             newline = data.find(b"\n", match + len(NEEDLE))
             if newline == -1:
                 break
             offset = newline + 1
             match_line += 1
-        # 記法の途中で塊が終わった場合に備え、末尾の 2 バイトを次の塊で使う。
         tail = data[-OVERLAP:]
         line += data.count(b"\n", 0, len(data) - len(tail))
     return first_lines, count
@@ -190,13 +183,12 @@ def scan_regular(path):
     try:
         if not stat.S_ISREG(os.stat(path).st_mode):
             return [], 0
-        # 確認と open の間に名前付きパイプへ変わっても、読み取りを待たない。
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as source:
             if stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                 return scan(source, skip_binary=True)
     except OSError:
-        pass  # 読めないファイルは本物の CLI が扱う。
+        pass
     return [], 0
 
 

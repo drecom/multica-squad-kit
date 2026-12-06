@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# 置き換えた語がリポジトリに戻っていないことと、その検査が語ごとに働くことを確認する。
-# 置き換える前の語は、このファイルに含めない。仮の記号（@HAN@ など）で書き、検査の入力を作るときに文字へ直す。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -11,7 +9,6 @@ check() { python3 "$root/tests/check-terms.py" "$@"; }
 check
 echo 'PASS terms: Git で管理するテキストのファイルに、置き換える前の語がない'
 
-# 仮の記号を文字に直す。
 expand() {
 	python3 -c '
 import sys
@@ -67,7 +64,6 @@ deny '1 行目。\nこの@ISSUE@を直す。\n' 2 'Multica の `issue` は「タ
 deny 'Fix @ISSUE@ を直す。\n' 1 'Multica の `issue` は「タスク」、GitHub の `issue` は「GitHub の issue」と書く'
 echo 'PASS terms: 置き換える前の語を、場所と理由を添えて止める'
 
-# 同じ検査を、仮の記号のない文で、設計の対応表の語に当てて確認する。
 allow '進行の記録と利用枠は残す。\n'
 allow '確かに動き、確かな根拠があり、確認と検証と照合で見る。\n'
 allow 'ガードのディレクトリと、端末の確認と、判定と、決まりを使う。\n'

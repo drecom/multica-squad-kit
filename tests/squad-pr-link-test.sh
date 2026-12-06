@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# CLI と API と時計を差し替え、実際のタスク・PR には触れない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -15,10 +14,8 @@ source "$root/common/monitor/squad-cli-lib"
 squad_cli_contracts >"$test_dir/contracts.json"
 cli_fixture() { python3 "$root/tests/multica-fixture.py" "$test_dir" base "$@"; }
 script=$root/common/monitor/squad-pr-link
-# 公開の検査が UUID の形の文字列を止めるので、実行時に組み立てる。
 trigger=$(printf '%s-%s-%s-%s-%s' 0a1b2c3d 4e5f 6789 abcd ef0123456789)
 mkdir -p "$test_dir/bin" "$test_dir/work/tmp"
-# curl がないケースも、ホストの実物を呼ばない。
 for cmd in bash dirname jq tr cat python3 mkdir mktemp rm sed; do
 	ln -s "$(command -v "$cmd")" "$test_dir/bin/$cmd"
 done
@@ -63,7 +60,6 @@ elif [[ $1 == issue && $2 == metadata && $3 == set ]]; then
 	esac
 	/bin/mv "$dir/next.json" "$dir/issue.json"
 elif [[ $1 == issue && $2 == comment && $3 == add ]]; then
-	# 投稿の試みを数え、comment-fail のあいだは断る。成功した投稿だけを comments.jsonl に残す。
 	[[ $4 == task-id && $5 == --parent && $7 == --content-file ]]
 	echo attempt >>"$dir/comment-attempts"
 	[[ ! -f $dir/comment-fail ]] || { echo 'comment add refused' >&2; exit 1; }
@@ -171,7 +167,6 @@ run_link() {
 		cat "$test_dir/out" "$test_dir/err" >&2
 		return 1
 	fi
-	# トークンは引数・出力・一時ファイルのどこにも保存されない。
 	if grep -rlF -- "$test_token" "$test_dir"; then
 		echo 'FAIL pr-link: トークンがファイルに残った' >&2
 		return 1
@@ -183,7 +178,6 @@ assert_warning() {
 	grep -F 'タスクの画面の PR の欄で、この URL を指定して紐付けてください。' "$test_dir/err" >/dev/null
 	jq -e '.metadata | has("pr_url") | not' "$test_dir/issue.json" >/dev/null
 }
-# 404 で待ち切れたときだけ、2 行目に連携と同期の案内が出る。
 assert_not_found_guidance() {
 	[[ $(wc -l <"$test_dir/err" | tr -d ' ') == 2 ]]
 	[[ $(sed -n 2p "$test_dir/err") == 'サーバーは、Example/Template がワークスペースの GitHub 連携につながり、PR が同期されるまで、PR を見つけられません。ワークスペースの設定のコードの画面で、Example/Template がつながっていることを確認してから紐付けてください。つながっていないと、タスクの画面からも紐付けられません。' ]]
@@ -192,11 +186,9 @@ assert_no_guidance() {
 	! grep -F 'GitHub 連携' "$test_dir/err" >/dev/null
 	! grep -F 'ワークスペースの設定のコードの画面' "$test_dir/err" >/dev/null
 }
-# pr_url の書き込みがないこと。マークの書き込みは assert_marker・assert_no_marker で見る。
 assert_no_write() {
 	jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"] or .[5] != "pr_url")' "$test_dir/multica.jsonl" >/dev/null
 }
-# 失敗した紐付けは、渡した URL をマークとして metadata に残す。
 assert_marker() {
 	jq -e --arg url "$url" '.metadata.pr_link_pending == $url' "$test_dir/issue.json" >/dev/null
 	jq -se --arg url "$url" '[.[] | select(.[0:3] == ["issue","metadata","set"] and .[5] == "pr_link_pending")]
@@ -233,11 +225,9 @@ for existing in "$url" https://github.com/Example/Template/pull/44; do
 	jq --arg url "$existing" '.metadata.pr_url = $url' "$test_dir/issue.json" >"$test_dir/next.json"
 	mv "$test_dir/next.json" "$test_dir/issue.json"
 	cp "$test_dir/issue.json" "$test_dir/before.json"
-	# 紐付け済みの判定は、認証の確認より先に行う。
 	MULTICA_TOKEN='' run_link 0 TASK-7 "$url" "$trigger"
 	cmp "$test_dir/issue.json" "$test_dir/before.json"
 	[[ ! -s $test_dir/curl.jsonl ]]
-	# 飛ばしたときは、紐付けていないことと確認の方法を、渡した URL とともに 1 行で示す。
 	[[ $(wc -l <"$test_dir/out" | tr -d ' ') == 1 ]]
 	[[ $(cat "$test_dir/out") == "紐付けていません: TASK-7 ${url}（metadata に pr_url があるため、API を呼びませんでした。紐付いているかは multica issue pull-requests で確認してください）" ]]
 	assert_no_write
@@ -276,7 +266,6 @@ for duration in 3 4; do
 		fixture
 		printf '[404,404,404,%s]\n' "$code" >"$test_dir/statuses.json"
 		printf '[29,29,29,%s]\n' "$duration" >"$test_dir/durations.json"
-		# curl の制限を超えて応答が返っても、期限後は採用しない。
 		touch "$test_dir/ignore-timeout"
 		run_link 1 TASK-7 "$url" "$trigger"
 		assert_warning
@@ -368,12 +357,10 @@ for failure in get set transport; do
 	assert_no_guidance
 	[[ ! -s $test_dir/sleeps ]]
 	if [[ $failure != set ]]; then assert_no_write; fi
-	# タスクを読めないときは、マークを書く先の判断ができないので書かない。
 	if [[ $failure == get ]]; then assert_no_marker; else assert_marker; fi
 done
 echo 'PASS failures: タスクの読み取り・通信・metadata の失敗の診断を漏らさない'
 
-# 作業先（repository）がないタスクでは、同じと言えないので、失敗してもマークを書かない。
 fixture
 jq 'del(.metadata.repository,.metadata.pr_url)' "$test_dir/issue.json" >"$test_dir/next.json"
 mv "$test_dir/next.json" "$test_dir/issue.json"
@@ -383,7 +370,6 @@ assert_warning
 assert_no_marker
 echo 'PASS marker repository: 作業先がないタスクでは、失敗してもマークを書かない'
 
-# マークを書けなくても、標準出力・標準エラー・終了コードは書けたときと同じ。
 fixture
 printf '[404]\n' >"$test_dir/statuses.json"
 run_link 1 TASK-7 "$url" "$trigger"
@@ -442,7 +428,6 @@ run_link 2 '' "$url" "$trigger"
 [[ ! -s $test_dir/multica.jsonl && ! -s $test_dir/curl.jsonl ]]
 echo 'PASS arguments: 個数・空のタスク・URL の形が違えば、使い方と終了コード 2'
 
-# 鍵の有無の全組み合わせ。null・空文字の鍵も「ある」として保つ。
 for repository in absent same other; do
  for linked in absent value null empty; do
   fixture
@@ -465,7 +450,6 @@ for repository in absent same other; do
    [[ ! -s $test_dir/curl.jsonl ]]
    assert_no_write
    if [[ $repository != other ]]; then
-    # null・空文字の pr_url でも、飛ばしたことを先頭の語と確認の方法で示す。
     [[ $(cat "$test_dir/out") == "紐付けていません: TASK-7 ${url}（metadata に pr_url があるため、API を呼びませんでした。紐付いているかは multica issue pull-requests で確認してください）" ]]
    fi
   fi
@@ -538,7 +522,6 @@ for failure in pending url record our-mark our-mark-remove-fails previous-mark; 
 	grep -qF '紐付けられませんでした' "$test_dir/err"
 	case $failure in
 	our-mark*)
-		# 印を書けなかった実行は、結んだ記録を残したまま、消さずに 1 で終わる。
 		grep -qxF "pr: $url" "$record"
 		[[ ! -e $test_dir/record-remove-attempted ]] ;;
 	previous-mark) ;;
@@ -659,7 +642,6 @@ for mode in no-project bad-project other-project other-repo symlink unreadable l
 done
 echo 'PASS pr-link: 記録を作れる時機と作業先を分け、既存の pr_url は飛ばす'
 
-# 連携なしの知らせは、切り替えの 5 番目（印を書いたあと）に、種類が `記録した` のときだけ 1 回投稿する。件数の確認が外れたら、理由を出して落とす。
 upper_trigger=$(printf "%s" "$trigger" | tr "[:lower:]" "[:upper:]")
 notice_prefix=$'/note\n連携なしの知らせ: '
 expect_count() {
@@ -670,7 +652,6 @@ attempts() { if [[ -f $test_dir/comment-attempts ]]; then wc -l <"$test_dir/comm
 posted() { if [[ -f $test_dir/comments.jsonl ]]; then wc -l <"$test_dir/comments.jsonl" | tr -d ' '; else echo 0; fi; }
 reset_comments() { rm -f -- "$test_dir/comment-attempts" "$test_dir/comments.jsonl" "$test_dir/comment-fail"; }
 
-# 切り替えた実行は、きっかけのコメントへの返信として知らせを 1 件投稿し、そのあとで 1 行を出して 0 で終わる。
 reset_comments
 integration_fixture
 run_link 0 TASK-7 "$url" "$trigger"
@@ -682,13 +663,11 @@ jq -e --arg parent "$trigger" --arg prefix "${notice_prefix}${url}"$'\n\n' \
 	'.parent == $parent and (.body | startswith($prefix) and contains("タスクの画面で紐付ける必要はなく") and contains("done にならなければ"))' \
 	"$test_dir/comments.jsonl" >/dev/null
 [[ $(<"$test_dir/write-order") == $'pr_link_pending\npr_url\nrecord\npr_link_no_integration' ]]
-# 知らせは印を書いたあとに投稿し、1 回だけ呼ぶ。
 jq -se '[to_entries[] | select(.value[0:3] == ["issue","metadata","set"] and .value[5] == "pr_link_no_integration") | .key][0] as $mark
 	| [to_entries[] | select(.value[0:3] == ["issue","comment","add"]) | .key] as $posts
 	| ($posts | length) == 1 and $posts[0] > $mark' "$test_dir/multica.jsonl" >/dev/null
 echo 'PASS pr-link notice: 切り替えた実行が、印のあとにきっかけのコメントへの返信で知らせを 1 件だけ投稿する'
 
-# きっかけのコメントの ID がないと、根のコメントにする。
 reset_comments
 integration_fixture
 run_link 0 TASK-7 "$url"
@@ -697,7 +676,6 @@ expect_count '知らせの投稿（根）' "$(posted)" 1
 jq -e --arg prefix "${notice_prefix}${url}"$'\n\n' '.parent == "" and (.body | startswith($prefix))' "$test_dir/comments.jsonl" >/dev/null
 echo 'PASS pr-link notice: きっかけのコメントの ID がなければ、根のコメントに投稿する'
 
-# 投稿に失敗しても、終了コードも出力も変えず、試み直さない。
 reset_comments
 integration_fixture
 touch "$test_dir/comment-fail"
@@ -710,7 +688,6 @@ expect_count '失敗した知らせの試み' "$(attempts)" 1
 expect_count '失敗した知らせの投稿' "$(posted)" 0
 echo 'PASS pr-link notice: 投稿に失敗しても、0 で終わり、出力は 1 行のまま、標準エラーは空で、試みは 1 回だけ'
 
-# 知らせを出さない場合: 切り替えの手順 1〜4 の失敗、一覧にほかの PR だけ、記録があった、pr_url がある実行、紐付いた実行。
 for mode in pending url record mark other-list existing-api existing-no-env existing-during-wait skip linked-api linked-listed; do
 	reset_comments
 	integration_fixture
@@ -739,7 +716,6 @@ for mode in pending url record mark other-list existing-api existing-no-env exis
 done
 echo 'PASS pr-link notice: 手順 1〜4 の失敗・一覧にほかの PR・記録があった・pr_url がある実行・紐付いた実行では、知らせを投稿しない'
 
-# 3 番目の引数は UUID の形だけを受け、4 個以上は受けない。
 for args in 'TASK-7|URL|not-a-uuid' 'TASK-7|URL|' "TASK-7|URL|${trigger}x" "TASK-7|URL|${trigger//-/}" "TASK-7|URL|${trigger}|extra"; do
 	reset_comments
 	integration_fixture
@@ -757,7 +733,6 @@ run_link 0 TASK-7 "$url" "$upper_trigger"
 jq -e --arg parent "$upper_trigger" '.parent == $parent' "$test_dir/comments.jsonl" >/dev/null
 echo 'PASS pr-link notice: 3 番目の引数が UUID の形でない、または 4 個以上なら、使い方と終了コード 2。大文字の UUID は受ける'
 
-# 期限内の 200 で pr_url を書けないときは、project_id や repository がなくても 3 で終わる。警告の 1 で終わらず、知らせも出さない。
 for missing in project repository; do
 	reset_comments
 	integration_fixture

@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
-"""Multica のエージェントの実行の始めに、実行の記録の長さを残すフック（SessionStart）。
-
-手数の上限で終わった実行を SessionEnd のフックが見分けるとき、今回の実行で足された行だけを見るために使う。Claude Code が、標準入力に JSON で入力を渡す。
-  1. 同じ置き場の task_env.py で実行の ID を読む。役の実行と確認できなければ、何もせずに終わる
-  2. 入力の hook_event_name が SessionStart かを見る。source が compact なら、作業を続けさせ、報告のときに返し方に従わせる文を JSON で出し、記録は書かない
-  3. 記録を書くときは、session_id が UUID の形かを見る
-  4. transcript_path の実体が、CLAUDE_CONFIG_DIR の projects の下にあり、名前が <session_id>.jsonl の通常のファイルかを見る
-     （ファイルがまだないときは、長さを 0 とする）
-  5. 状態の置き場（SQUAD_KIT_STATE_DIR。なければこのスクリプトと同じディレクトリの state/）の
-     run-stops/start/<session_id> に、実行の ID と、そのときのファイルの長さをバイトの数で、空白で区切った 1 行に書く。
-     同じディレクトリの一時ファイルに書いてから名前を替え、書きかけを読ませない。7 日より古い始めの長さのファイルは消す
-
-置き場は権限 700、ファイルは 600 にする。状態の置き場とその下は、シンボリックリンクをたどらずに開く。
-種類・持ち主・権限（グループと他人になし）を確認し、通常のファイルはリンクが 1 つのときだけ使う。
-合わないとき、書けないとき、入力を読めないときは、何も出さずに 0 で終わる。
-記録の失敗で、実行の始まり方を変えないため。
-"""
 import importlib.util
 import json
 import os
@@ -49,7 +32,6 @@ def config_dir():
 
 
 def transcript_file(path, session_id):
-    """transcript_path の実体が、設定ディレクトリの projects の下の <session_id>.jsonl なら、その実体のパスを返す。違えば None。"""
     if not isinstance(path, str) or not path or "\0" in path or not os.path.isabs(path):
         return None
     real = os.path.realpath(path)
@@ -60,7 +42,6 @@ def transcript_file(path, session_id):
 
 
 def transcript_length(real):
-    """記録のファイルの長さ。まだないときは 0。通常のファイルでなければ None。"""
     try:
         fd = os.open(real, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except FileNotFoundError:
@@ -75,7 +56,6 @@ def transcript_length(real):
 
 
 def open_state_dir(create):
-    # 親より上ではリンクを許す。末尾の / と /. は最後の名前を開く前に除く。
     path = state_dir().rstrip("/") or "/"
     while path.endswith("/."):
         path = path[:-2].rstrip("/") or "/"
@@ -85,8 +65,6 @@ def open_state_dir(create):
 
 
 def open_checked_dir(parent_fd, name, create):
-    """parent_fd を起点に、シンボリックリンクをたどらずにディレクトリを開く。ないときは create なら権限 700 で作る。
-    ディレクトリで、このフックを動かす利用者の持ち物で、グループと他人に権限がないときだけ使い、合わなければ OSError にする。"""
     flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(name, flags, dir_fd=parent_fd)
@@ -114,7 +92,6 @@ def check_owned(info, kind):
 
 
 def remove_stale(dir_fd, now):
-    """7 日より古い始めの長さのファイルと一時ファイルを消す。通常のファイルだけを、シンボリックリンクをたどらずに見る。"""
     try:
         entries = list(os.scandir(dir_fd))
     except OSError:

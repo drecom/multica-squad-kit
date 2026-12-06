@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-escalate-scope-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。escalate のタスクの作成と、引数・契約の検査を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 source "$root/tests/dependabot-merge-escalate-test-lib.sh"
 
-# 同じリポジトリと PR でも、別プロジェクトのタスクでは抑止しない。
 escalate_fixture
 run_escalate 'TEST-9000 created'
 : >"$test_dir/multica-calls.jsonl"

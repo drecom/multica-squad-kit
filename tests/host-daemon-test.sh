@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# デーモンの入口とセットアップ済みのホストの扱いを確認する。
 set -euo pipefail
 source "$(dirname "$0")/host-daemon-fixture.sh"
 
@@ -83,10 +82,8 @@ run
 jq -e '[.requirements[]|{workspace_id,runtimes}]==[{workspace_id:"workspace-a",runtimes:["claude","codex"]},{workspace_id:"workspace-b",runtimes:["codex"]},{workspace_id:"workspace-c",runtimes:["claude","codex"]}]' "$test_dir/resolved.json" >/dev/null
 echo 'PASS host-daemon: ランタイムを合わせる対象をワークスペースごとに集め、古い答えは両方にする'
 
-# 使わない答えが最新でも、正しい答えの接続先と対象を使い、原因に合う警告だけをファイル名付きで 1 件出す。
 unreadable_notice='答えのファイルを読めないので、使いません'
 shape_notice='答えのファイルの形が合わないので、使いません。不要なら消し、使うなら消してからセットアップを流し直してください'
-# 警告の種類（unreadable か shape）と、bad.json に書く中身を受け取り、どちらの警告が出るかを確認する。
 bad_case() {
  local kind=$1 content=$2
  reset_host
@@ -105,7 +102,6 @@ bad_case() {
  snapshot >"$test_dir/after"
  cmp "$test_dir/before" "$test_dir/after"
 }
-# 読めない群: 壊れた JSON、値が 2 つ、空のファイル、開けないファイル。
 bad_case unreadable 'broken json'
 bad_case unreadable $'{}\n{}'
 bad_case unreadable ''
@@ -130,7 +126,6 @@ if [[ $(id -u) != 0 ]]; then
 else
  echo 'SKIP host-daemon: root では開けないファイルの場面を確認できない'
 fi
-# 形が合わない群: オブジェクトでない、schema が違う、値が不正。
 for invalid in 'null' '[]' '{"schema":2}' \
  '{"schema":1,"workspace_id":"workspace-a","server_url":"http://example.test"}' \
  '{"schema":1,"workspace_id":"workspace-a","server_url":"https://user@example.test"}' \
@@ -148,7 +143,6 @@ deny
 grep -q 'セットアップが済んでいません' "$test_dir/err"
 echo 'PASS host-daemon: 読めない答えは「読めないので」、形の合わない答えは「形が合わないので」と直し方を、名前付きで出して除き、正しい答えがなければセットアップを案内する'
 
-# 拡張の記録は答えとして読まず、警告も出さない。最新の時刻でも、接続先と対象は変わらない。
 reset_host
 printf '%s\n' '{"roles":{},"autopilots":{}}' >"$TEMPLATE_AGENT_HOME/template/answers/workspace-a/project-a-membera.extensions.json"
 snapshot >"$test_dir/before"
@@ -353,7 +347,6 @@ for failure in 'user profile get --output json' 'daemon status --output json' 'd
 done
 echo 'PASS host-daemon: CLI の読み取り・停止・起動の失敗を成功にしない'
 
-# 起動する端末にトークンの変数があると、gh が認証されるので、デーモンを起動せずに止まる。
 for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
  reset_host
  export "$token=secret-test-value"
@@ -362,7 +355,6 @@ for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; 
  grep -q "この端末に ${token} があります" "$test_dir/err"
  grep -q 'デーモンを起動しません' "$test_dir/err"
  grep -q '新しい端末' "$test_dir/err"
- # 値は出さない。起動も停止もしていない（deny が呼び出しなしと、置き場の変化なしを確認する）。
  ! grep -q 'secret-test-value' "$test_dir/err" "$test_dir/out"
 done
 reset_host
@@ -370,13 +362,11 @@ export GH_TOKEN=secret-a GITHUB_ENTERPRISE_TOKEN=secret-b
 deny
 unset GH_TOKEN GITHUB_ENTERPRISE_TOKEN
 grep -q 'この端末に GH_TOKEN、GITHUB_ENTERPRISE_TOKEN があります' "$test_dir/err"
-# 空の値は、gh も設定ありとして扱わないので、止めない。
 reset_host
 GH_TOKEN= run
 jq -e '.server=="https://example.test"' "$test_dir/resolved.json" >/dev/null
 echo 'PASS host-daemon: 起動する端末にトークンの変数があると、変数の名前と直し方を出し、デーモンを起動せず何も変えずに止まる'
 
-# 通常の置き場も使える。テスト用の置き場に依存しない。
 reset_host
 mv "$TEMPLATE_AGENT_HOME" "$HOME/.multica-agent"
 unset TEMPLATE_AGENT_HOME

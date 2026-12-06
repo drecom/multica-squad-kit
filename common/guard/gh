@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
-# Multica のエージェントの実行で、gh の書き込みを、ワークスペースに紐付いたリポジトリだけに絞るガード。
-# エージェントはホストの人の gh の認証で動き、その人が書けるリポジトリのすべてに GitHub の issue や PR を作れるため。
 # multica-squad-kit-managed
-# setup.sh が ~/.multica-agent/bin/gh に写し、デーモンの PATH の先頭に置く。
-# 許すリポジトリは SQUAD_KIT_ALLOWED_REPOS のファイルから読む。未設定ならホストの既定のファイルを使う。
-# 読むだけの操作は止めない。
-# 役の GH_CONFIG_DIR は空のディレクトリで、本物の gh を絶対パスで呼んでも未認証で止まる。
-# このガードは SQUAD_KIT_GH_CONFIG_DIR（人の gh の置き場）があるときだけ、その値を GH_CONFIG_DIR にして本物の gh を呼ぶ。
-# SQUAD_KIT_GH_CONFIG_DIR がなければ、渡された環境のまま呼ぶ。
-# macOS の bash 3.2 でも動くよう、連想配列は使わない。
 set -euo pipefail
 
 ALLOWED_FILE=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 
-# PATH から、このガードの次にある本物の gh を探す。
 real_gh() {
 	local dir
 	local IFS=:
@@ -28,7 +18,6 @@ real_gh() {
 	exit 1
 }
 GH=$(real_gh)
-# 本物の gh を呼ぶすべての箇所（リポジトリの判定、help、末尾の実行）が、この環境を使う。
 if [[ -n ${SQUAD_KIT_GH_CONFIG_DIR:-} ]]; then
 	export GH_CONFIG_DIR=$SQUAD_KIT_GH_CONFIG_DIR
 fi
@@ -46,7 +35,6 @@ allowed() {
 	[[ -f $ALLOWED_FILE ]] && grep -qxiF -- "$1" "$ALLOWED_FILE"
 }
 
-# URL か OWNER/REPO から、OWNER/REPO を取り出す。取り出せなければ空を返す。
 repo_of() {
 	local s=$1
 	case $s in
@@ -59,16 +47,11 @@ repo_of() {
 	fi
 }
 
-# 今のディレクトリのリポジトリ（gh が --repo なしで対象にするもの）。
 current_repo() {
 	"$GH" repo view --json nameWithOwner,url \
 		--jq 'select(.url | startswith("https://github.com/")) | .nameWithOwner' 2>/dev/null || true
 }
 
-# 本物の gh の help からフラグの型を読む。コマンドごとに -b などの意味が違うため、
-# 値の有無を独自の一覧で推測しない。認識できない構文は実行前に止める。
-# help の FLAGS は「--name 型名  説明」、bool は「--name  説明」の形式。
-# gh 2.104.0 以降は bool を「--name[=true|false]  説明」と出す。この形も bool として読む。
 parse_args() {
 	local help line short long bool_form spaces rest spec arg name value takes_value
 	local specs='' flags=false positional=false
@@ -99,7 +82,6 @@ parse_args() {
 		--) positional=true; continue ;;
 		- | [!-]*) POSITIONAL+=("$arg"); continue ;;
 		esac
-		# 短いフラグの連結（-at、-bTEXT）も gh と同じ順番で読む。
 		while [[ -n $arg ]]; do
 			value=''
 			if [[ $arg == --* ]]; then name=${arg%%=*}; else name=${arg:0:2}; fi
@@ -133,8 +115,6 @@ parse_args() {
 	done
 }
 
-# URL はフラグの値から探さず、操作対象の位置引数から探す。
-# URL は --repo より優先されるため、両方ある場合も必ず検査する。
 target_repo() {
 	local repo='' index
 	for ((index=0; index<${#OPTIONS[@]}; index+=2)); do
@@ -155,8 +135,6 @@ check_repo() {
 	allowed "$repo" || deny "${repo} への ${what} は止めた"
 }
 
-# マージは週次の専用エージェントに限る。head の照合は gh に任せ、
-# 作者の取得に失敗したときも、確認できないままマージを通さない。
 check_pr_merge() {
 	local repo=$1 index name value head='' author
 	[[ ${SQUAD_KIT_GH_DEPENDABOT_MERGE:-} == 1 ]] || deny "PR のマージは専用エージェントだけに許している"
@@ -174,7 +152,6 @@ check_pr_merge() {
 	[[ $author == app/dependabot ]] || deny "Dependabot 以外の PR のマージは止めた"
 }
 
-# base の取り込みは PR の head のリポジトリへ書く。base の許可だけでは通さない。
 check_update_branch_head() {
 	local head_repo
 	head_repo=$("$GH" pr view "$@" --json headRepository,headRepositoryOwner --jq '.headRepository.nameWithOwner // empty') \
@@ -184,11 +161,6 @@ check_update_branch_head() {
 	check_repo "$head_repo" 'PR の base の取り込み'
 }
 
-# gh attestation verify: 証明を GitHub から読んで照合するだけで、書き込まない。
-# --repo と --owner は証明を探す先なので、許可の一覧は見ない。
-# gh が URI をローカルパスへ変換すると PreToolUse の照合とずれるため、ファイル URI は止める。
-# 使う認証を github.com の gh のトークンに限るため、OCI の成果物と github.com 以外のホストは止める。
-# GH_HOST が未設定・空でも、gh が保存済みのホストを選ばないよう、本物の gh には GH_HOST=github.com を渡す。
 check_attestation_verify() {
 	local arg
 	[[ $sub == verify ]] || deny_command "gh attestation ${sub} は止めた。通すのは gh attestation verify だけ"
@@ -206,7 +178,6 @@ check_attestation_verify() {
 	export GH_HOST=github.com
 }
 
-# gh api: 書き込み（GET 以外）だけを見る。パスの repos/<OWNER>/<REPO> で判定し、リポジトリの外への書き込みは止める。
 check_api() {
 	local method='' has_field=false endpoint=${POSITIONAL[0]:-} index name value
 	local query='' has_input=false query_seen=false host=${GH_HOST:-github.com}
@@ -223,8 +194,6 @@ check_api() {
 				$query_seen && deny "GraphQL の query の重複指定は止めた"
 				query_seen=true
 				query=${value#query=}
-				# --field はファイルとプレースホルダーを展開するため、
-				# 実際に送る query と検査した文字列が変わる形式は止める。
 				if [[ $name == --field ]]; then
 					case $query in
 					@* | *'{owner}'* | *'{repo}'* | *'{branch}'*) has_input=true ;;
@@ -242,15 +211,12 @@ check_api() {
 	if [[ $endpoint == graphql || $endpoint == /graphql ]]; then
 		$has_input && deny "GraphQL のファイル・標準入力・プレースホルダーは検査できないので止めた。query を直接指定する"
 		[[ -n $query ]] || deny "GraphQL の query を確認できないので止めた"
-		# GraphQL の変更（mutation）は、対象のリポジトリをここでは読み取れないので止める。
 		if printf '%s\n' "$query" | grep -i 'mutation' >/dev/null; then
 			deny "gh api graphql の mutation は止めた。gh issue / gh pr のコマンドを使う"
 		fi
 		return 0
 	fi
 	endpoint=${endpoint#/}
-	# フラグメントは送信時に落ちるため、検査した endpoint とのすり替えを止める。
-	# query 付きの GraphQL やエンコード・パス正規化も同様に拒否する。
 	case $endpoint in
 	graphql[/?\#]* | *\#* | *%* | *\\* | *://* | */../* | */./* | ../* | ./* | */.. | */.)
 		deny "gh api の正規化できない endpoint は止めた" ;;
@@ -286,7 +252,6 @@ check_api() {
 	esac
 }
 
-# ガードがコマンドごとの判定を持つ 1 語目。ヘルプを通すかは、この一覧のコマンドだけで決める。
 known_command() {
 	case $1 in
 	api | attestation | auth | browse | cache | completion | issue | label | pr | release | repo | ruleset | run | search | secret | status | variable | workflow) return 0 ;;
@@ -294,12 +259,10 @@ known_command() {
 	return 1
 }
 
-# 本物の gh のヘルプを読む。
 read_help() {
 	GH_PAGER=cat PAGER=cat NO_COLOR=1 "$GH" "$@" --help
 }
 
-# 親のヘルプのコマンドの節（ALIAS COMMANDS は除く）に、$1 が組み込みのサブコマンドとして載るか。
 command_listed() {
 	local name=$1 text=$2 line in_commands=false
 	while IFS= read -r line; do
@@ -315,7 +278,6 @@ command_listed() {
 	return 1
 }
 
-# ヘルプの FLAGS と INHERITED FLAGS に、help でないフラグの短い名前としての -h があるか。
 h_is_flag() {
 	local line flags=false
 	while IFS= read -r line; do
@@ -331,10 +293,6 @@ h_is_flag() {
 	return 1
 }
 
-# 知っているコマンドの --help と -h を、元の引数を捨てて組み直したヘルプだけで呼ぶ。
-# -h が help でないフラグなら、呼ばずに戻り、コマンドごとの判定に回す。
-# 2 語目は、親のヘルプに組み込みのサブコマンドとして載るときだけ本物の gh に渡す。
-# 別名は --help を読まずに中身を動かすので、載らない 2 語目は一度も渡さない。
 dispatch_help() {
 	local mode=$1 text='' candidate=false matched=false
 	local help_args=("$group")
@@ -343,7 +301,6 @@ dispatch_help() {
 	*) [[ -z $sub || $sub == -* ]] || candidate=true ;;
 	esac
 	if $candidate; then
-		# コマンド置換で出力末尾の改行が落ちないよう、末尾に印を足してから外す。
 		text=$(read_help "$group" && printf '.') || deny "gh のサブコマンドを確認できないので止めた"
 		text=${text%.}
 		if command_listed "$sub" "$text"; then
@@ -387,7 +344,6 @@ attestation)
 	check_attestation_verify "$@"
 	;;
 auth)
-	# トークンを取り出すと、curl でガードを通らずに書き込めるので止める。認証を変える操作も止める。
 	case $sub in
 	status)
 		parse_args "${@:3}"
@@ -404,7 +360,6 @@ issue | pr | release | label | secret | variable | workflow | run | cache | rule
 	*)
 		parse_args "${@:3}"
 		check_repo "$(target_repo)" "gh ${group} ${sub}"
-		# `gh issue edit` は複数の URL を受け付ける。すべての操作対象を検査する。
 		if [[ $group == issue || $group == pr ]]; then
 			for arg in "${POSITIONAL[@]+${POSITIONAL[@]}}"; do
 				[[ $arg != *://* ]] || check_repo "$(repo_of "$arg")" "gh ${group} ${sub}"
@@ -442,7 +397,6 @@ repo)
 	esac
 	;;
 *)
-	# gh の alias と拡張は、本物の gh の中で展開されてガードを通らないので、知らないコマンドは止める。
 	deny "gh ${group} は、ガードが知らないコマンドなので止めた"
 	;;
 esac

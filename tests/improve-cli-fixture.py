@@ -1,5 +1,3 @@
-"""Return multica CLI responses for the improve.py tests."""
-
 import json
 import shutil
 import sys

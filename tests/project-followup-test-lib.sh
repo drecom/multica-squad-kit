@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# project-followup のテストが読み込む準備と、検証済みの登録状態。単独では実行しない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/followup-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin" "$test_dir/package"
@@ -103,8 +101,6 @@ repo_names=${TEST_REPOSITORIES:-'["example/project"]'}
 selected_repositories=$(jq 'map({repository:.})' <<<"$repo_names")
 repositories=$(jq 'map(.+{url:("https://github.com/"+.repository)})' <<<"$selected_repositories")
 resolve_link_repositories
-# エージェントの指示はこの試験の入力。同じ構成の準備だけを再利用する。
-# 試験対象の squad/autopilots の展開と DB の読み書きは毎回本体を通す。
 fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
 fixture=$TEST_FIXTURES/$fixture_key
 if [[ ! -d $fixture ]]; then
@@ -113,7 +109,6 @@ saved_work=$project_work
 project_work=$fixture
 records='{}'; enabled=''; value_records='{}'
 for role in $template_roles; do
- # 拡張で外した役もエージェントは残るので、指示の値には全部の役を入れる。
  value_records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$value_records")
  if [[ " $disabled_roles " != *" $role "* ]]; then
   enabled+=" $role"
@@ -185,6 +180,5 @@ grep -qF 'Dependabot の PR は週次のスケジュールだけで扱うため�
 ! grep -qF '人間が行う Webhook の登録' "$test_dir/out" || exit 1
 echo 'PASS completion: Webhook を使わない答えなら、週次だけで扱い登録は不要と案内する'
 echo 'PASS followup: 3つのオートパイロットを実 ID・指示・実行モード・プロジェクト・時刻とタイムゾーンで登録する'
-# 後続ケースの初期状態は、ここで実際に作って検証したものを複製する。
 cp -R "$TEST_DB" "$test_dir/completed-one"
 }

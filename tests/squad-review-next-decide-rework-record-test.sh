@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-review-next-decide-rework-record-test.sh で実行する。
-# この部分は、手戻りの見直しの記録を読む場面と、共有の判定の起動の数を確認する。
-# 記録を読む場面と、decide が共有の判定を重複して起こさないことを確認する。
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-rework-record-lib.sh"

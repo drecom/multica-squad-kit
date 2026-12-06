@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 古い Codex と、プロジェクトごとの許可ファイルを確認する。
 set -euo pipefail
 source "$(dirname "$0")/host-timeout-fixture.sh"
 
@@ -12,7 +11,6 @@ grep -q '^daemon status' "$test_dir/calls"
 echo ok >"$test_dir/codex-strict"
 echo 'PASS host: 古い Codex は警告して進む'
 
-# ID を受け取る関数を、実際の bash と zsh の起動ファイルで確認する。
 cat >"$test_dir/project.sh" <<'RUN'
 #!/bin/bash
 set -euo pipefail
@@ -52,7 +50,6 @@ before_inode=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$
 cmp "$TEMPLATE_AGENT_HOME/allowed-repos" "$test_dir/original/allowed-repos"
 echo 'PASS host: 選んだ全件を一行ずつ小文字で重複なく許し、同じ選択の再実行と別プロジェクト・共有ファイルを保つ'
 
-# 起動ファイルと共有のガードは本体を使い、送信先の gh だけを PATH で差し替える。
 cp "$root/tests/guard-backend.sh" "$test_dir/bin/gh"
 chmod +x "$test_dir/bin/gh"
 export HOST_GH_CALLS="$test_dir/gh-calls" PATH="$TEMPLATE_AGENT_HOME/bin:$PATH"
@@ -102,7 +99,6 @@ if /bin/bash "$test_dir/project.sh" "$root" project-new >"$test_dir/out" 2>"$tes
 [[ ! -e $TEMPLATE_AGENT_HOME/allowed-repos.d/project-new ]]
 echo 'PASS host: 空の選択や後ろの不正な値で前の許可を壊さず、空の許可ファイルも作らない'
 
-# プロジェクト作成の置き先（許可ファイルと起動ファイル）も、書く前に確認して、1 件でも置けなければ何も書かずに止まる。
 stage_dir="$TEMPLATE_AGENT_HOME/template/shell/project-stage"
 stage_allowed="$TEMPLATE_AGENT_HOME/allowed-repos.d/project-stage"
 stage_stop() {
@@ -132,7 +128,6 @@ rmdir "$stage_allowed"
 rm -rf "$stage_dir" "$stage_allowed"
 echo 'PASS host: プロジェクト作成の置き先（許可ファイルのリンク・起動ファイルのリンク・書けない置き場）で、許可を書かずに止まり、直して流し直せば通る'
 
-# 本物の gh が PATH の先でも、起動時と Claude の順の両方を確認する。
 export TEST_GUARD_CALLS="$test_dir/guard-calls"
 : >"$TEST_GUARD_CALLS"
 PATH="$test_dir/bin:$TEMPLATE_AGENT_HOME/bin:$PATH" /bin/bash "$test_dir/project.sh" "$root" project-a example/one example/two >"$test_dir/out" 2>"$test_dir/err"
@@ -157,7 +152,6 @@ assert_previous_project() {
 mkdir -p "$test_dir/package/lib" "$test_dir/package/common"
 cp "$root/lib/host.sh" "$root/lib/ui.sh" "$root/lib/terminal.sh" "$root/lib/clock.sh" "$test_dir/package/lib/"
 cp -R "$root/common/shell" "$test_dir/package/common/"
-# .zshenv は起動時に直せても、env.sh がコマンド直前に戻さなければ止める。
 head -n 2 "$root/common/shell/env.sh" >"$test_dir/package/common/shell/env.sh"
 for id in project-a project-new; do
  : >"$TEST_GUARD_CALLS"
@@ -168,7 +162,6 @@ for id in project-a project-new; do
 done
 echo 'PASS host: env.sh が PATH を戻さなければ Claude の順で通信前に止まり、既存の許可・起動ファイルを保ち新規にも書かない'
 
-# ガード以外に gh がない PATH でも、ほかのホストの本物を探しに行かない。
 mkdir "$test_dir/no-gh-bin"
 for tool in tr cat grep; do ln -s "$(command -v "$tool")" "$test_dir/no-gh-bin/$tool"; done
 for id in project-a project-new; do
