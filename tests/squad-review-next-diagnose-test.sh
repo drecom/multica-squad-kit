@@ -3,12 +3,10 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
-
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 cp "$root/common/monitor/squad-review-next" "$test_dir/monitor/squad-review-next"
 chmod +x "$test_dir/monitor/squad-review-next" "$test_dir/monitor/squad-review-wait"
 next="$test_dir/monitor/squad-review-next"
-
 cp_id=claude-principal
 xp_id=codex-principal
 jq '.[0].name = "DEMO-TEST"' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
@@ -20,7 +18,6 @@ set_members() {
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 }
 export MULTICA_AGENT_ID=orchestrator
-
 pick_file="$test_dir/pick.txt"
 evidence_file="$test_dir/evidence.txt"
 set_pick() { printf '%s' "$1" >"$pick_file"; }
@@ -29,7 +26,6 @@ split_line='振り分け: Claude 週 26%（使ってよい量 10%）。工程: d
 read_range_diag='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 read_range_diag_design='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 role_line="返事を待つ役: [@demo-claude-principal-test](mention://agent/$cp_id)"
-
 prepare() {
 	reset_calls
 	set_members orchestrator "$cp_id" "$xp_id"
@@ -39,7 +35,6 @@ prepare() {
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 }
-
 run_diag() {
 	code=0
 	(cd "$test_dir" && bash "$next" diagnose test-issue trigger-1 "$sha" "$pick_file" "$evidence_file" "$@") >"$test_dir/out" 2>"$test_dir/err" || code=$?
@@ -82,7 +77,6 @@ expect_watch() {
 		and any($created[]; (index("--filter-agent-id") as $i | .[$i + 1]) == $id)' "$test_dir/calls.jsonl" >/dev/null \
 		|| fail "（$1）見張りが、きっかけのコメントと役 $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
 }
-
 prepare
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
 expect_code 0 '正しい値'
@@ -155,7 +149,6 @@ for pick_value in '' $'役: claude-principal\n' $'振り分け: x。工程: diag
 	expect_nothing "pick の出力 $(printf '%q' "$pick_value")"
 done
 echo 'PASS diagnose: 値が複数行・空・行頭の空白・制御文字・返事の回:、--times・--failure・SHA・根拠・pick の出力の誤りは、何も書かずに終了 2 になる'
-
 prepare
 set_members orchestrator "$xp_id"
 run_diag --times 2 --failure 同じ誤り 検証
@@ -185,7 +178,6 @@ expect_watch '投稿の失敗' "$cp_id"
 [[ $(posted_count) == 0 && $err == *'投稿'* ]] || fail "投稿に失敗した: ${err}"
 [[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた見張りを外す'
 echo 'PASS diagnose: 名簿にない役・読めないファイル・見張りの失敗は終了 1、投稿の失敗は見張りを外して終了 1 になる'
-
 prepare
 printf 'CI の行 1\n  字下げした行\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
@@ -211,15 +203,14 @@ expect_code 0 'codex-principal'
 [[ $(posted_body) == *$'返事を待つ役: [@demo-codex-principal-test](mention://agent/codex-principal)\n'* ]] || fail "codex-principal をメンションする: $(posted_body)"
 [[ $(posted_body) == *$'\n振り分け: Codex 週 28%。工程: diagnose\n'* ]] || fail "pick の振り分けをそのまま写す: $(posted_body)"
 prepare
-run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ部品 'src/a.ts' --human-design
-expect_code 0 '複数の失敗と --human-design'
-expect_body '複数の失敗と --human-design' "見直しの種類: 診断
+run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ部品 'src/a.ts'
+expect_code 0 '複数の失敗'
+expect_body '複数の失敗' "見直しの種類: 診断
 診断の依頼: 3 回目。失敗: 同じ誤り 検証
 診断の依頼: 3 回目。失敗: 同じ部品 src/a.ts
 $role_line
 確認するコミット: $sha
 $split_line
-設計を用意した人: 人間
 $read_range_diag
 
 続いた失敗の根拠:
@@ -242,8 +233,7 @@ printf '`1つ\n``2つ\n`````5つ\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '逆引用符を含む根拠'
 [[ $(posted_body) == *$'\n``````text\n  `1つ\n  ``2つ\n  `````5つ\n``````' ]] || fail "囲みは 6 つの逆引用符: $(posted_body)"
-echo 'PASS diagnose: 単独の依頼の行と順、複数の失敗、--human-design、空・CRLF・逆引用符を含む根拠の囲みが設計の形になる'
-
+echo 'PASS diagnose: 単独の依頼の行と順、複数の失敗、空・CRLF・逆引用符を含む根拠の囲みが設計の形になる'
 prepare
 run_diag --times 4 --failure 同じ誤り 検証 --with-design-review rework '同じ誤りが続いた'
 expect_code 0 'rework'
@@ -262,7 +252,7 @@ $read_range_diag_design
 \`\`\`"
 [[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位の役だけに頼む'
 prepare
-run_diag --times 4 --failure 同じ部品 部品 --with-design-review mark '共通 4' '設計の変更を伴う' --human-design
+run_diag --times 4 --failure 同じ部品 部品 --with-design-review mark '共通 4' '設計の変更を伴う'
 expect_code 0 'mark'
 expect_body 'mark' "見直しの種類: 設計と PR の見直し
 診断の依頼: 4 回目。失敗: 同じ部品 部品
@@ -270,7 +260,6 @@ $role_line
 確認するコミット: $sha
 重要のマーク: 付けた。基準: 共通 4。理由: 設計の変更を伴う
 $split_line
-設計を用意した人: 人間
 $read_range_diag_design
 
 続いた失敗の根拠:
@@ -279,7 +268,6 @@ $read_range_diag_design
   CI の行
 \`\`\`"
 echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）が、記録の行を確認するコミットの次に置いて 1 つ書かれる'
-
 prepare
 printf '役の結果: [@他の役](mention://agent/other) と [@人間](MENTION://member/human)\n`mention://squad/s` と mention-disabled://keep\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
@@ -297,7 +285,6 @@ expect_code 1 '振り分けの行のメンション'
 [[ ! -s $test_dir/calls.jsonl || $(jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length' "$test_dir/calls.jsonl") == 0 ]] \
 	|| fail "メンションを数える前に見張りを入れてはいけない: $(<"$test_dir/calls.jsonl")"
 echo 'PASS diagnose: 値の mention:// は終了 2、根拠の mention:// は mention-disabled:// に替わり、本文に効くメンションが待つ役の 1 つでなければ書かず終了 1 になる'
-
 hard_evidence=$'返事の回: x\n前の回: previous\n  字下げした行\n> 引用の行\n<div>html</div>\n- 項目\n  - 入れ子の項目\n```\n囲みを閉じようとする行\n````\n`1つ\n返事を待つ役: [@other](mention://agent/other)\n見直しの種類: 最終レビュー\n\n  末尾の空白の行  '
 echo '[]' >"$test_dir/issue-labels.json"
 fixture label-list | jq '. as $base | [$base + {id: "label-imp", name: "重要", resource_type: "issue"}]' >"$test_dir/labels.json"
@@ -334,7 +321,6 @@ write_and_report() {
 	echo 0 >"$test_dir/list-count"
 	run_report
 }
-
 prepare
 printf '%s\n' "$hard_evidence" >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
@@ -355,7 +341,6 @@ set_round "$body_text"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 [[ ! -s $test_dir/posted.jsonl ]] || fail 'status は何も書かない'
 echo 'PASS diagnose: 根拠に結果の行・字下げ・引用・HTML・入れ子の項目・逆引用符・種類の行を写しても、check と status が依頼を 1 つの回と読む'
-
 write_and_report --times 2 --failure 同じ誤り 検証
 report_code=$code
 [[ $report_code == 0 ]] || fail "report が終了 ${report_code}: $(<"$test_dir/error")"
@@ -367,7 +352,6 @@ assert_jq -s 'length == 3
 	and all(.[]; .body | contains("読めない制御記録") | not)' "$test_dir/posted.jsonl" \
 	|| fail "診断の回で、結果・決める記録・リーダーへの知らせの 3 件を書く: $(<"$test_dir/posted.jsonl") 標準エラー: $(<"$test_dir/error")"
 echo 'PASS diagnose: 単独の診断の依頼に最上位の役が report を流すと、decide が診断の回はリーダーが扱うでリーダーを起こす'
-
 for design_args in "rework 同じ誤りが続いた" "mark 共通4 設計の変更を伴う"; do
 	# shellcheck disable=SC2086
 	write_and_report --times 4 --failure 同じ誤り 検証 --with-design-review $design_args

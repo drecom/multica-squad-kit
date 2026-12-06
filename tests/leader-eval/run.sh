@@ -166,15 +166,7 @@ fi
 for id in "${scene_list[@]}"; do
 	sdir=$(scene_dir "$id")
 	[[ -f $sdir/scene.md && -f $sdir/cli.json ]] || { echo "場面がありません: $id" >&2; exit 1; }
-	scene_data=$("${helper[@]}" scene "$sdir/scene.md")
-	while IFS= read -r role; do
-		[[ " $template_roles " == *" $role "* ]] || { echo "未知の役です: $role ($id)" >&2; exit 1; }
-	done < <(jq -r '.excluded_roles[]' <<<"$scene_data")
-	for key in ci_monitor planner security_reviewer; do
-		jq -e --arg key "$key" 'if has($key) then (.[$key] | type == "boolean") else true end' "$sdir/cli.json" >/dev/null || {
-			echo "$key は真偽値で指定してください: $id" >&2; exit 1;
-		}
-	done
+	"${helper[@]}" scene "$sdir/scene.md" >/dev/null
 	jq -e 'if has("repositories") then (.repositories | type == "array" and all(.[]; type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) else true end' "$sdir/cli.json" >/dev/null || {
 		echo "repositories は OWNER/REPO の文字列の配列で指定してください: $id" >&2; exit 1;
 	}
@@ -259,7 +251,7 @@ runtimes='["claude","codex"]'
 export runtimes
 
 prepare() {
-	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" role values="$here/values.json" scene_cli=
+	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" values="$here/values.json" scene_cli=
 	local agent_file=orchestrator.md
 	case $eval_role in
 	code-reviewer) agent_file=code-reviewer.md ;;
@@ -270,12 +262,6 @@ prepare() {
 	if [[ -n $scene ]]; then
 		dest="$dest/scenes/$scene"
 		scene_cli="$(scene_dir "$scene")/cli.json"
-		if jq -e '.ci_monitor == false' "$scene_cli" >/dev/null; then enabled=${enabled/ ci-monitor / }; fi
-		if jq -e '.planner == false' "$scene_cli" >/dev/null; then enabled=${enabled/ planner / }; fi
-		if jq -e '.security_reviewer == false' "$scene_cli" >/dev/null; then enabled=${enabled/ security-reviewer / }; fi
-		while IFS= read -r role; do
-			enabled=${enabled/ $role / }
-		done < <(jq -r '.excluded_roles[]' "$out/scenes/$scene.json")
 	fi
 	mkdir -p "$dest/skills"
 	if [[ -n $scene ]] && jq -e 'has("repositories")' "$scene_cli" >/dev/null; then
@@ -329,8 +315,7 @@ versions=(old new)
 for which in "${versions[@]}"; do
 	prepare "$which"
 	for id in "${scene_list[@]}"; do
-		if jq -e '.ci_monitor == false or .planner == false or .security_reviewer == false or has("repositories")' "$(scene_dir "$id")/cli.json" >/dev/null ||
-			jq -e '.excluded_roles | length > 0' "$out/scenes/$id.json" >/dev/null; then prepare "$which" "$id"; fi
+		if jq -e 'has("repositories")' "$(scene_dir "$id")/cli.json" >/dev/null; then prepare "$which" "$id"; fi
 	done
 done
 {

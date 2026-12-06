@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
 
-export TEST_EXCLUDED='[]' TEST_REPOSITORIES='["example/project","example/client"]'
+export TEST_REPOSITORIES='["example/project","example/client"]'
 reset_db
 run
 jq -e 'length==5 and ([.[]|select(.title=="使用上限の見張り demo-owner")]|length)==1' "$TEST_DB/autopilots.json" >/dev/null
@@ -70,9 +70,3 @@ export TEST_REPOSITORIES='["example/project"]'
 TEST_TRANSFER_AUTO=auto-4 deny
 no_autopilot_writes
 echo 'PASS autopilots: 一時停止直前の読み直しで担当が変われば、書き込まず失敗として返す'
-
-export TEST_EXCLUDED='["security-reviewer","usage-monitor","dependabot-merger"]'
-run
-jq -e 'length==5 and all(.[]; .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS autopilots: 役も同時に外したとき、すべてを停止し、履歴を保持する'
-

@@ -40,9 +40,8 @@ expect_check 0 '本文: 読める' '種類の行がなくても読める' "$(jq 
 echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
 
 range_design='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-range_requirements='読む範囲: タスクの本文と、この依頼が挙げたものを読む。タスクのコメントは、それらと、この依頼のほかは読まない'
-[[ $SQUAD_READ_RANGE_DESIGN == "$range_design" && $SQUAD_READ_RANGE_REQUIREMENTS == "$range_requirements" ]] || fail '設計の見直しか要件の見直しの定数が変わっている'
-for value in "$SQUAD_READ_RANGE_REVIEW" "$SQUAD_READ_RANGE_FINAL" "$SQUAD_READ_RANGE_DESIGN" "$SQUAD_READ_RANGE_REQUIREMENTS"; do
+[[ $SQUAD_READ_RANGE_DESIGN == "$range_design" ]] || fail '設計の見直しの定数が変わっている'
+for value in "$SQUAD_READ_RANGE_REVIEW" "$SQUAD_READ_RANGE_FINAL" "$SQUAD_READ_RANGE_DESIGN"; do
 	[[ $value == '読む範囲: '* && $value != *$'\n'* && $value != *mention://* && $value != *'返事の回:'* ]] || fail "定数が行の決まりを満たさない: $value"
 done
 plain_role="返事を待つ役: [@review](mention://agent/$a)"
@@ -53,7 +52,6 @@ kind_lines=(
 	'最終レビュー|見直しの種類: 最終レビュー|FINAL'
 	'設計の見直し|見直しの種類: 設計の見直し|DESIGN'
 	'設計と PR の見直し|見直しの種類: 設計と PR の見直し|DESIGN'
-	'要件の見直し|見直しの種類: 要件の見直し|REQUIREMENTS'
 )
 for entry in "${kind_lines[@]}"; do
 	IFS='|' read -r label kind_line const <<<"$entry"
@@ -65,7 +63,7 @@ for entry in "${kind_lines[@]}"; do
 	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 2 つある" "$(jq -Rs . <<<"$base"$'\n'"$line"$'\n'"$line")"
 	expect_check 1 "5 行目: 囲み（読む範囲:）" "$label: 囲みの中の行は数えず、行と理由を出す" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
 	expect_check 0 '本文: 読める' "$label: 行が 1 つ" "$(jq -Rs . <<<"$base"$'\n'"$line")"
-	for other in REVIEW FINAL DESIGN REQUIREMENTS; do
+	for other in REVIEW FINAL DESIGN; do
 		[[ $other != "$const" ]] || continue
 		other_name=SQUAD_READ_RANGE_$other
 		expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 別の種類の文（${other}）" "$(jq -Rs . <<<"$base"$'\n'"${!other_name}")"

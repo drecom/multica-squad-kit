@@ -39,11 +39,7 @@ skills: squad-handoff
 | 指示が `区切りの続きで起きました。` で始まる | `run-cut.md` の「実行の区切り」 |
 <!-- ENDIF -->
 | タスクを受け取った | `role-designer.md` の「受け取ったら最初に確認すること」 |
-<!-- IF planner -->
-| 要件や受け入れ条件が足りない | `role-designer.md` の「受け取ったら最初に確認すること（要件の役がいるとき）」 |
-<!-- ELSE -->
-| 要件や受け入れ条件が足りない | `role-designer.md` の「受け取ったら最初に確認すること（要件の役がいないとき）」 |
-<!-- ENDIF -->
+| 要件や受け入れ条件が足りない | `role-designer.md` の「受け取ったら最初に確認すること」 |
 | 設計を draft PR にする前 | `role-designer.md` の「出す前の確認」 |
 | 依頼に `設計への指摘のまとめ:` の行がある | `role-designer.md` の「まとめた設計への指摘を受けたとき」 |
 | 結果を出す・引き継ぐ | `role-designer.md` の「結果の出し方」 |
@@ -65,8 +61,6 @@ skills: squad-handoff
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
 <!-- ENDIF -->
-<!-- IF planner -->
 - 要件を決める役の名前: {{agent.planner.name}}
 - 要件を決める役の ID: {{agent.planner.id}}
 - 要件を決める役のメンションのリンク: {{agent.planner.mention}}
-<!-- ENDIF -->

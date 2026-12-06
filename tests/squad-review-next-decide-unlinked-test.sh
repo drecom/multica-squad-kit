@@ -12,9 +12,8 @@ set_principal_pick claude-principal
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
 expect_call_has pr-watch-calls 'ci-held test-issue round-1'
-expect_call_has pr-watch-calls 'ci-now test-issue orchestrator round-1'
+expect_call_has pr-watch-calls 'ci-now test-issue orchestrator round-1 ci-monitor'
 expect_call_has pr-watch-calls 'conflicts-check test-issue'
-expect_call_lacks pr-watch-calls 'ci test-issue'
 reset
 ok_round
 unlinked
@@ -23,21 +22,13 @@ expect_status 0
 expect_call_has pr-watch-calls 'ci test-issue ci-monitor round-1 --leader orchestrator'
 expect_call_has pr-watch-calls 'ci-now test-issue orchestrator round-1 ci-monitor'
 reset
-set_roster orchestrator code-reviewer qa
-ok_round
-unlinked
-run round-1
-expect_status 0
-expect_call_has pr-watch-calls 'unlinked test-issue round-1 --leader orchestrator'
-expect_call_lacks pr-watch-calls 'unlinked test-issue round-1 ci-monitor'
-reset
 ok_round
 unlinked
 echo 1 >"$test_dir/ci-status"
 run round-1
 expect_leader 'CI の見張りを入れられない'
 reset
-set_roster --ci-monitor orchestrator code-reviewer qa
+set_roster orchestrator code-reviewer qa
 ok_round
 unlinked
 run round-1
@@ -53,7 +44,7 @@ expect_call_lacks pr-watch-calls 'unlinked test-issue round-1 --leader'
 reason='CI の見張り役を決められない（渡された ID が指示の見張り役と違う）'
 for entry in ci unlinked cinow; do
 	reset
-	if [[ $entry != cinow ]]; then set_roster --ci-monitor orchestrator code-reviewer qa; fi
+	if [[ $entry != cinow ]]; then set_roster orchestrator code-reviewer qa; fi
 	ok_round
 	unlinked
 	printf '%s\n' "$reason" >"$test_dir/$entry-out"
@@ -63,7 +54,7 @@ for entry in ci unlinked cinow; do
 	[[ $(<"$test_dir/out") == "次の依頼を決められません: $reason" ]]
 done
 reset
-set_roster --ci-monitor orchestrator code-reviewer qa
+set_roster orchestrator code-reviewer qa
 ok_round
 unlinked
 echo 'CI の見張り役を読めない' >"$test_dir/ci-err"
@@ -148,7 +139,7 @@ body=$(posted_body)
 [[ $body == *'紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `'"$pr_url"'`'* ]] || fail "紐付けの依頼の行がない: $body"
 [[ $body == *$'\n紐付けの失敗: PR をタスクに紐付けられなかった。\n404 で待ち切れなかったため、連携を確認してほしい。'* ]] || fail "紐付けの失敗の段落がない: $body"
 expect_call_has pr-watch-calls 'link-check test-issue final-1'
-expect_call_has pr-watch-calls 'unlinked test-issue final-1 --leader orchestrator'
+expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'
 echo 'PASS review-next-decide: 試み直しで紐付いたマージの依頼には紐付けの依頼と段落がなく、紐付かないままなら両方が残る'
 plain_lines=$(posted_body | grep -E '^(コンフリクト|CI )')
 retry_merge_setup
@@ -160,7 +151,7 @@ body=$(posted_body)
 [[ $(grep -c '^このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: ' <<<"$body") == 1 ]]
 [[ $(grep -E '^(コンフリクト|CI )' <<<"$body") == "$plain_lines" ]]
 [[ $body != *'紐付けの失敗:'* && $body != *'先に紐付けてほしい'* && $body != *'ワークスペースの設定'* ]]
-expect_call_has pr-watch-calls 'unlinked test-issue final-1 --leader orchestrator'
+expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'
 echo 'PASS review-next-decide: 連携なしでは人間に done を一度頼み、CI・コンフリクト・見張りは同じ'
 
 human_setup() {

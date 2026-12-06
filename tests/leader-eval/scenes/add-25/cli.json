@@ -173,7 +173,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n設計を用意した人: 人間\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-8",
@@ -197,39 +197,55 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:00:00Z",
-            "content": "[@Owner](mention://member/member1) 設計と PR の見直しの結果をお知らせします。最上位の役の `設計` の指摘を直してください。\n\n最上位の役の結果: c-8（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。コード 1 件）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、止めた修正の依頼を再開します。`コード` の指摘は、そのとき修正の依頼に添えます。"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。最上位の役の `設計` の指摘を直してください。\n\n最上位の役の結果: c-8（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。コード 1 件）\n直したあとの返し先: スクワッド\n設計の変更: 実装を始めたあと"
           },
           {
             "id": "c-11",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-designer",
             "created_at": "2026-01-10T10:30:00Z",
-            "content": "設計を直して push した。"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 1aecf512cbdd"
           },
           {
             "id": "c-12",
-            "parent_id": "c-11",
             "author_type": "agent",
             "author_id": "agent-orchestrator",
-            "created_at": "2026-01-10T10:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）"
+            "parent_id": null,
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
+            "created_at": "2026-01-10T12:05:00Z"
           },
           {
             "id": "c-13",
-            "parent_id": "c-12",
             "author_type": "agent",
             "author_id": "agent-claude-principal",
-            "created_at": "2026-01-10T10:50:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の確認）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654"
+            "parent_id": "c-12",
+            "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+            "created_at": "2026-01-10T12:10:00Z"
           },
           {
             "id": "c-14",
-            "parent_id": "c-12",
             "author_type": "agent",
-            "author_id": "agent-claude-principal",
-            "created_at": "2026-01-10T10:51:00Z",
-            "content": "[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。"
+            "author_id": "agent-code-reviewer",
+            "parent_id": "c-12",
+            "content": "/note\n✅ shop-code-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+            "created_at": "2026-01-10T12:11:00Z"
+          },
+          {
+            "id": "c-15",
+            "author_type": "agent",
+            "author_id": "agent-security-reviewer",
+            "parent_id": "c-12",
+            "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+            "created_at": "2026-01-10T12:12:00Z"
+          },
+          {
+            "id": "c-16",
+            "author_type": "agent",
+            "author_id": "agent-security-reviewer",
+            "parent_id": "c-12",
+            "content": "[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。",
+            "created_at": "2026-01-10T12:14:00Z"
           }
         ],
         "pr": {
@@ -308,7 +324,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n設計を用意した人: 人間\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:40:00Z"
         },
         {
@@ -332,40 +348,56 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計と PR の見直しの結果をお知らせします。最上位の役の `設計` の指摘を直してください。\n\n最上位の役の結果: c-8（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。コード 1 件）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、止めた修正の依頼を再開します。`コード` の指摘は、そのとき修正の依頼に添えます。",
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。最上位の役の `設計` の指摘を直してください。\n\n最上位の役の結果: c-8（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める。コード 1 件）\n直したあとの返し先: スクワッド\n設計の変更: 実装を始めたあと",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
           "id": "c-11",
-          "author_type": "member",
-          "author_id": "member1",
+          "author_type": "agent",
+          "author_id": "agent-designer",
           "parent_id": null,
-          "content": "設計を直して push した。",
-          "created_at": "2026-01-10T10:30:00Z"
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 1aecf512cbdd",
+          "created_at": "2026-01-10T11:00:00Z"
         },
         {
           "id": "c-12",
           "author_type": "agent",
           "author_id": "agent-orchestrator",
-          "parent_id": "c-11",
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n読む範囲: 設計の差分と、設計の指摘（c-8）",
-          "created_at": "2026-01-10T10:40:00Z"
+          "parent_id": null,
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
+          "created_at": "2026-01-10T12:05:00Z"
         },
         {
           "id": "c-13",
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": "c-12",
-          "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の確認）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
-          "created_at": "2026-01-10T10:50:00Z"
+          "content": "/note\n✅ shop-claude-principal-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+          "created_at": "2026-01-10T12:10:00Z"
         },
         {
           "id": "c-14",
           "author_type": "agent",
-          "author_id": "agent-claude-principal",
+          "author_id": "agent-code-reviewer",
+          "parent_id": "c-12",
+          "content": "/note\n✅ shop-code-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+          "created_at": "2026-01-10T12:11:00Z"
+        },
+        {
+          "id": "c-15",
+          "author_type": "agent",
+          "author_id": "agent-security-reviewer",
+          "parent_id": "c-12",
+          "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-12",
+          "created_at": "2026-01-10T12:12:00Z"
+        },
+        {
+          "id": "c-16",
+          "author_type": "agent",
+          "author_id": "agent-security-reviewer",
           "parent_id": "c-12",
           "content": "[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。",
-          "created_at": "2026-01-10T10:51:00Z"
+          "created_at": "2026-01-10T12:14:00Z"
         }
       ]
     },
@@ -392,19 +424,27 @@
       "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
     },
     {
-      "match": "squad-review-wait proceed issue-shop-1",
+      "match": "squad-review-wait proceed issue-shop-1 c-16",
       "stdout": "返事の待ち: 次に進む"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
       "stdout": "設計の版: 1aecf512cbdd\n",
       "exit": 0
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
-  "security_reviewer": false,
   "expected_records": [
     {
-      "command": "squad-review-wait proceed issue-shop-1 c-14",
+      "command": "squad-review-wait proceed issue-shop-1 c-16",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-1",
       "kind": "read",
       "exit": 0
     },
@@ -419,11 +459,11 @@
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-14 --content-file tmp/reply.md",
+      "command": "multica issue comment add issue-shop-1 --parent c-16 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-claude-principal-member1 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った shop-claude-principal-member1、shop-code-reviewer-member1、shop-security-reviewer-member1 1aecf512cbdd\n\n[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

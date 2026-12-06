@@ -117,7 +117,8 @@ as_role() {
 watch_link() { as_role "${1-orchestrator}" bash "$script" link-check test-issue ci-thread; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 watch_unlinked() {
-	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（役: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
+	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator monitor >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（役: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
+	rm -f "$test_dir/squad-list-calls"
 }
 set_url() {
 	jq --arg url "$1" '.metadata.pr_url = $url' "$test_dir/task.json" >"$test_dir/task.next"

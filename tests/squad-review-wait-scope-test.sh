@@ -9,7 +9,6 @@ rereview=$SQUAD_READ_RANGE_REREVIEW
 final=$SQUAD_READ_RANGE_FINAL
 design=$SQUAD_READ_RANGE_DESIGN
 both=$SQUAD_READ_RANGE_DIAGNOSE_DESIGN
-requirements=$SQUAD_READ_RANGE_REQUIREMENTS
 diagnose=$SQUAD_READ_RANGE_DIAGNOSE
 wait_line="返事を待つ役: [@review](mention://agent/$a) [@qa](mention://agent/$b)"
 
@@ -35,8 +34,8 @@ follow='読む範囲: 従う'
 refuse() { printf '読む範囲: 従わない（%s）' "$1"; }
 
 reset_calls
-kinds=('観点: qa（テスト）' '見直しの種類: 最終レビュー' '見直しの種類: 設計の見直し' '見直しの種類: 設計と PR の見直し' '見直しの種類: 要件の見直し' '見直しの種類: 診断')
-sentences=("$review" "$final" "$design" "$both" "$requirements" "$diagnose")
+kinds=('観点: qa（テスト）' '見直しの種類: 最終レビュー' '見直しの種類: 設計の見直し' '見直しの種類: 設計と PR の見直し' '見直しの種類: 診断')
+sentences=("$review" "$final" "$design" "$both" "$diagnose")
 for n in "${!kinds[@]}"; do
 	put_round "$wait_line"$'\n'"${kinds[$n]}"$'\n'"${sentences[$n]}"
 	run_scope 0 "$follow" "$a" round
@@ -166,7 +165,6 @@ hand_kinds=(
 	'見直しの種類: 最終レビュー'
 	'見直しの種類: 設計の見直し'
 	'見直しの種類: 設計と PR の見直し'
-	'見直しの種類: 要件の見直し'
 )
 for kind_line in "${hand_kinds[@]}"; do
 	base=$'確認するコミット: abc\n'"$plain_role"$'\n'"$kind_line"

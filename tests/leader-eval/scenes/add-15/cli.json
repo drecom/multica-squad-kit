@@ -68,10 +68,10 @@
           {
             "id": "c-3",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-designer",
             "created_at": "2026-01-10T10:30:00Z",
-            "content": "設計とフェーズを用意しました。https://github.com/example/shop/pull/7\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 実装とテスト | 小さい |"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を draft PR にしました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 0123456789ab\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 実装とテスト | 小さい |"
           },
           {
             "id": "c-4",
@@ -79,7 +79,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n設計の版: abb5119ddab6\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)"
           },
           {
             "id": "c-5",
@@ -111,15 +111,15 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:30:00Z",
-            "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n返事は次のどちらかで書いてください。\n- 直し終えたら、PR に直しを push してから、このタスクに「直した」と返事をする\n- 直さずに進めるなら、そう書いて、そのまま進める"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）"
           },
           {
             "id": "c-9",
             "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
+            "author_type": "agent",
+            "author_id": "agent-designer",
             "created_at": "2026-01-10T12:00:00Z",
-            "content": "直した"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 1aecf512cbdd"
           },
           {
             "id": "c-10",
@@ -127,7 +127,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T12:05:00Z",
-            "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd"
+            "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd"
           },
           {
             "id": "c-11",
@@ -135,7 +135,7 @@
             "author_type": "agent",
             "author_id": "agent-security-reviewer",
             "created_at": "2026-01-10T12:20:00Z",
-            "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654"
+            "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-10"
           },
           {
             "id": "c-12",
@@ -180,10 +180,10 @@
         },
         {
           "id": "c-3",
-          "author_type": "member",
-          "author_id": "member1",
+          "author_type": "agent",
+          "author_id": "agent-designer",
           "parent_id": null,
-          "content": "設計とフェーズを用意しました。https://github.com/example/shop/pull/7\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 実装とテスト | 小さい |",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を draft PR にしました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 0123456789ab\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 実装とテスト | 小さい |",
           "created_at": "2026-01-10T10:30:00Z"
         },
         {
@@ -191,7 +191,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n設計の版: abb5119ddab6\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)",
           "created_at": "2026-01-10T10:40:00Z"
         },
         {
@@ -223,15 +223,15 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 設計の見直しの結果をお知らせします。security-reviewer の ❌ を直してください。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）\n\n返事は次のどちらかで書いてください。\n- 直し終えたら、PR に直しを push してから、このタスクに「直した」と返事をする\n- 直さずに進めるなら、そう書いて、そのまま進める",
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）",
           "created_at": "2026-01-10T11:30:00Z"
         },
         {
           "id": "c-9",
-          "author_type": "member",
-          "author_id": "member1",
+          "author_type": "agent",
+          "author_id": "agent-designer",
           "parent_id": null,
-          "content": "直した",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して push しました。\n\nブランチ: feat/cart-badge\nPR: https://github.com/example/shop/pull/7\n設計の版: 1aecf512cbdd",
           "created_at": "2026-01-10T12:00:00Z"
         },
         {
@@ -239,7 +239,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": "c-9",
-          "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n設計を用意した人: 人間\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
+          "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
           "created_at": "2026-01-10T12:05:00Z"
         },
         {
@@ -247,7 +247,7 @@
           "author_type": "agent",
           "author_id": "agent-security-reviewer",
           "parent_id": "c-10",
-          "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654",
+          "content": "/note\n✅ shop-security-reviewer-member1: 指摘なし（設計の見直し）\n確認したコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n返事の回: c-10",
           "created_at": "2026-01-10T12:20:00Z"
         },
         {
@@ -329,22 +329,31 @@
       "stdout": []
     },
     {
-      "match": "squad-review-wait status issue-shop-1",
-      "stdout": "返事の待ち: 回なし"
+      "match": "squad-review-wait proceed issue-shop-1 c-12",
+      "stdout": "返事の待ち: 次に進む"
     },
     {
-      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "match": "squad-review-wait status issue-shop-1",
+      "stdout": "返事の待ち: 回なし"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
       "stdout": "設計の版: 1aecf512cbdd\n",
       "exit": 0
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
   "expected_records": [
     {
       "command": "squad-review-wait proceed issue-shop-1 c-12",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-1",
       "kind": "read",
       "exit": 0
     },
@@ -358,7 +367,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-claude-principal-member1 shop-security-reviewer-member1 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n\n[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装のフェーズ 1 をお願いします。\n\n設計の確認が通りました。security-reviewer は、直した設計を ✅（指摘なし）としました。\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+        "設計の確認: 通った shop-claude-principal-security-reviewer 1aecf512cbdd\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。最上位の役は ✅、security-reviewer は ❌ のあと、直した設計の見せ直しで ✅ にしました。"
       ]
     }
   ]

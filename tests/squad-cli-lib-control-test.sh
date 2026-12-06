@@ -306,7 +306,7 @@ final_ok f-ok
 agent f-decide qa "$(final_body)"
 final_ok f-decide
 echo 'PASS finals: 最上位の役 1 つを待つ、同じコミットの最終レビューの回を、リーダーと決める実行の役が書けば認める'
-for case in non-principal two-mentions wrong-commit no-prev bad-prev not-review not-review-req author; do
+for case in non-principal two-mentions wrong-commit no-prev bad-prev not-review author; do
 	base
 	case $case in
 	non-principal) agent f L "$(final_body "$sha" "$(mention qa)")" ;;
@@ -316,8 +316,6 @@ for case in non-principal two-mentions wrong-commit no-prev bad-prev not-review 
 	bad-prev) agent f L "$(final_body | sed 's/前の回: r1/前の回: nothing/')" ;;
 	not-review) agent design L $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention P)"
 		agent f L "$(final_body | sed 's/前の回: r1/前の回: design/')" ;;
-	not-review-req) agent req L $'見直しの種類: 要件の見直し\n確認するコミット: タスクの本文 '"$sha"$'\n返事を待つ役: '"$(mention P)"
-		agent f L "$(final_body | sed 's/前の回: r1/前の回: req/')" ;;
 	author) agent f cr "$(final_body)" ;;
 	esac
 	analyze | jq -e '.finals.f | .ok == false and .reason != ""' >/dev/null || { echo "最終レビューを認めた: $case" >&2; analyze | jq .finals >&2; exit 1; }

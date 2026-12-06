@@ -24,7 +24,7 @@ _setup_version_cached() {
   printf '%s\0' "$name" "$#" "$@" "${answers-}" "${saved-}" \
    "${question_squads-}" "${question_people-}" "${question_actor_id-}" \
    "${template_roles-}" "${extension_disabled_roles-}" "${extension_current_roles-}" \
-   "${role_choices-}" "${project_key-}" "${member_key-}" "${runtimes-}" \
+   "${project_key-}" "${member_key-}" "${runtimes-}" \
    "${repositories-}" "${LC_ALL-}" "${LANG-}" "$root"
   cat "$root/MANIFEST" "$TEST_SETUP_VERSION_STUB"
  } | shasum -a 256) || return

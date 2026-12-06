@@ -30,15 +30,13 @@ prepare_project() (
 	project_work=$(mktemp -d "$root/tmp/project.XXXXXX") || die 'プロジェクトの作業場所を作れませんでした。'
 	trap 'rm -rf -- "$project_work"' EXIT
 	enabled=''
-	jq -e --arg known " $template_roles " 'type=="array" and all(.[]; . as $role | type=="string" and ($known|contains(" "+$role+" ")))' >/dev/null <<<"$excluded_roles" || die '外す役の指定が不正です。'
-	for role in claude codex; do
-		if ! uses_runtime "$role"; then
-			excluded_roles=$(jq -c --arg runtime "$role" '.+[$runtime+"-implementer",$runtime+"-fixer",$runtime+"-principal"]|unique' <<<"$excluded_roles")
-		fi
-	done
 	for role in $template_roles; do
 		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
-		if ! jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles"; then enabled+=" $role"; fi
+		case $role in
+			claude-implementer|claude-fixer|claude-principal) uses_runtime claude || continue ;;
+			codex-implementer|codex-fixer|codex-principal) uses_runtime codex || continue ;;
+		esac
+		enabled+=" $role"
 	done
 	[[ " $enabled " == *' orchestrator '* ]] || die 'リーダーは必須です。'
 	for role in claude codex; do

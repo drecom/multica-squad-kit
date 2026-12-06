@@ -116,8 +116,12 @@ def check_targets(extension, text, errors):
             errors.append(f'{name}: 同じ名前の定義が 2 つ以上あります')
         elif not matches:
             errors.append(f'{name}: 範囲が repository の定義ではありません')
-        if not isinstance(repos, dict) or not repos:
-            errors.append(f'{name}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください')
+        if not isinstance(repos, dict):
+            errors.append(f'{name}: 対象のリポジトリを 1 つ以上、キーにしたオブジェクトで書いてください。どこにも作らないときは {{}} と書いてください')
+            continue
+        if not repos:
+            if len(matches) == 1:
+                normalized[name] = {}
             continue
         used = target_names(matches[0]['instruction']) if len(matches) == 1 else []
         seen = {}

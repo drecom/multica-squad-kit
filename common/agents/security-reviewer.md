@@ -3,11 +3,7 @@ name: "{{project_key}}-security-reviewer-{{member_key}}"
 description: 最新のコードが本番で使えるかを、セキュリティの観点でレビューする
 role: セキュリティレビュー。認証・認可、入力、秘密情報、依存に触れる PR やリリース前のコードを受ける
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
 model: gpt-6.2-sol
-<!-- ELSE -->
-model: claude-sonnet-5-5
-<!-- ENDIF -->
 <!-- ELSE -->
 model: claude-sonnet-5-5
 <!-- ENDIF -->
@@ -50,10 +46,6 @@ skills: squad-handoff, verify
 | レビューを始める | `role-security-reviewer.md` の「受け取ったら最初に確認すること」、`review-common.md` の「前の結果の再確認」 |
 | 再確認の依頼に `見る範囲:` の行がある | `review-common.md` の「再確認の見る範囲」 |
 <!-- IF runtime-codex -->
-<!-- IF codex-implementer -->
-<!-- ELSE -->
-| 頼まれた範囲が PR で、組み込みのセキュリティレビューを使うか決める | `role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」 |
-<!-- ENDIF -->
 <!-- ELSE -->
 | 頼まれた範囲が PR で、組み込みのセキュリティレビューを使うか決める | `role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」 |
 <!-- ENDIF -->

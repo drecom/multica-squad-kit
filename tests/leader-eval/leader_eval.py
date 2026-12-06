@@ -90,7 +90,7 @@ def parse_scene(path):
             sections[current].append(line)
     head = {}
     for line in text.splitlines():
-        m = re.match(r"^- (場面の ID|型|外す役): (.*)$", line)
+        m = re.match(r"^- (場面の ID|型): (.*)$", line)
         if m:
             if m.group(1) in head:
                 raise SceneError(f"{path}: {m.group(1)} が重複しています")
@@ -100,11 +100,6 @@ def parse_scene(path):
     for key in ("場面の ID", "型"):
         if not head.get(key):
             raise SceneError(f"{path}: 先頭に `- {key}: …` がありません")
-    excluded_roles = re.split(r"[\s,、]+", head["外す役"]) if head.get("外す役") else []
-    if "外す役" in head and not excluded_roles:
-        raise SceneError(f"{path}: 外す役が空です")
-    if any(not re.fullmatch(r"[a-z][a-z0-9-]*", role) for role in excluded_roles):
-        raise SceneError(f"{path}: 外す役は役のキーで指定してください")
     for heading in HEADINGS:
         if heading not in sections or not "\n".join(sections[heading]).strip():
             raise SceneError(f"{path}: 見出し {heading} がないか、中身が空です")
@@ -137,7 +132,6 @@ def parse_scene(path):
     return {
         "id": head["場面の ID"],
         "type": head["型"],
-        "excluded_roles": excluded_roles,
         "event": "\n".join(sections["## 元の出来事"]).strip(),
         "input": "\n".join(sections["## 入力"]).strip(),
         "criteria": criteria,
@@ -1157,13 +1151,7 @@ def run_one(args):
     scene = parse_scene(Path(args["scenes"]) / args["scene"] / "scene.md")
     instr_dir = Path(args["instructions"]) / args["which"]
     settings = json.loads((Path(args["scenes"]) / args["scene"] / "cli.json").read_text())
-    if (
-        scene["excluded_roles"]
-        or settings.get("ci_monitor", True) is False
-        or settings.get("planner", True) is False
-        or settings.get("security_reviewer", True) is False
-        or "repositories" in settings
-    ):
+    if "repositories" in settings:
         instr_dir = instr_dir / "scenes" / args["scene"]
     meta = json.loads((instr_dir / "meta.json").read_text(encoding="utf-8"))
     files = settings.get("files", {})

@@ -63,7 +63,7 @@ expect_call_has pr-watch-calls 'ci-wait test-issue orchestrator final-1'
 echo 'PASS review-next-decide: 第 3 引数の起きた規則を、ci-wait の最後の引数に渡す'
 
 reset
-set_roster --ci-monitor orchestrator code-reviewer qa
+set_roster orchestrator code-reviewer qa
 ok_round
 printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 set_metadata ci_wait_head "$sha"

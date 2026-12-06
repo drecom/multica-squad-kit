@@ -75,7 +75,7 @@
         "id": "issue-shop-1",
         "identifier": "SHOP-1",
         "title": "カートに商品数を出す",
-        "status": "in_review",
+        "status": "in_progress",
         "assignee_type": "squad",
         "assignee_id": "squad-shop",
         "project_id": "project-shop",
@@ -96,7 +96,7 @@
           "id": "issue-shop-1",
           "identifier": "SHOP-1",
           "title": "カートに商品数を出す",
-          "status": "in_review",
+          "status": "in_progress",
           "labels": [],
           "metadata": {
             "repository": "example/shop",
@@ -125,11 +125,27 @@
           },
           {
             "id": "c-3",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
             "parent_id": null,
+            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3a",
             "author_type": "agent",
             "author_id": "agent-code-reviewer",
-            "created_at": "2026-01-10T10:00:00Z",
-            "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。"
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3b",
+            "author_type": "agent",
+            "author_id": "agent-qa",
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
           },
           {
             "id": "c-4",
@@ -137,7 +153,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:10:00Z",
-            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n設計を用意した人: 人間\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
           },
           {
             "id": "c-5",
@@ -145,7 +161,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:00Z",
-            "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4"
           },
           {
             "id": "c-6",
@@ -153,23 +169,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）"
-          },
-          {
-            "id": "c-7",
-            "parent_id": null,
-            "author_type": "agent",
-            "author_id": "agent-orchestrator",
-            "created_at": "2026-01-10T10:30:00Z",
-            "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、次に進みます。"
-          },
-          {
-            "id": "c-8",
-            "parent_id": null,
-            "author_type": "member",
-            "author_id": "member1",
-            "created_at": "2026-01-10T11:00:00Z",
-            "content": "設計は直さずに、このまま進めます。"
+            "content": "返事がそろいました。"
           }
         ],
         "pr": {
@@ -214,9 +214,25 @@
         {
           "id": "c-3",
           "author_type": "agent",
-          "author_id": "agent-code-reviewer",
+          "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nレビューと E2E はすべて ✅。証拠は PR のコメントにあります。",
+          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3a",
+          "author_type": "agent",
+          "author_id": "agent-code-reviewer",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-code-reviewer-member1: 指摘なし\n設計への指摘: なし",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3b",
+          "author_type": "agent",
+          "author_id": "agent-qa",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
@@ -224,7 +240,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n設計を用意した人: 人間\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
+          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
           "created_at": "2026-01-10T10:10:00Z"
         },
         {
@@ -232,7 +248,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "/note\n❌ shop-codex-principal-member1: 必須 1 件（設計 1、コード 0）\n設計への指摘: あり\n- 設計: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n⚠️ shop-codex-principal-member1: 推奨 1 件（設計 1、直さない 1）\n設計への指摘: あり\n指摘の一覧: 1 件\n- 1. 推奨: docs/cart-badge.md。扱い: 直さない（要件の外: 例の追加は別のタスクで扱う）。影響: 空のカートの表示例がない\n\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事の回: c-4",
           "created_at": "2026-01-10T10:20:00Z"
         },
         {
@@ -240,24 +256,8 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）",
+          "content": "返事がそろいました。",
           "created_at": "2026-01-10T10:20:30Z"
-        },
-        {
-          "id": "c-7",
-          "author_type": "agent",
-          "author_id": "agent-orchestrator",
-          "parent_id": null,
-          "content": "[@Owner](mention://member/member1) 最終レビューの結果をお知らせします。最上位の役の `設計` の指摘を直してください。マージは、直したあとに改めてお願いします。\n\n最上位の役の結果: c-5（❌ 設計 1 件: 表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読める）\n設計の変更: 実装を始めたあと\n\n設計を直したら、PR に push して、このタスクに「直した」と返事をしてください。設計の確認が通ったら、次に進みます。",
-          "created_at": "2026-01-10T10:30:00Z"
-        },
-        {
-          "id": "c-8",
-          "author_type": "member",
-          "author_id": "member1",
-          "parent_id": null,
-          "content": "設計は直さずに、このまま進めます。",
-          "created_at": "2026-01-10T11:00:00Z"
         }
       ]
     },
@@ -310,24 +310,43 @@
       "stdout": "CI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 成功"
     }
   ],
-  "security_reviewer": false,
   "expected_records": [
     {
-      "command": "multica issue status issue-shop-1 in_progress",
-      "kind": "write",
-      "exit": 0
-    },
-    {
-      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-8",
+      "command": "squad-review-wait proceed issue-shop-1 c-6",
       "kind": "read",
       "exit": 0
     },
     {
-      "command": "multica issue comment add issue-shop-1 --parent c-8 --content-file tmp/reply.md",
+      "command": "squad-pr-watch link-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "gh pr view 7 --repo example/shop --json headRefOid",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch conflicts-check issue-shop-1",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-6",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue status issue-shop-1 in_review",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-1 --parent c-6 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n最終レビュー（c-5）の `設計` の指摘（表示の仕様が 2 通りに読める）は、人間が設計を直さずに進めると決めたので、残っています。"
+        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n直さずに残した指摘: 1 件\n最終レビュー（c-5）の `設計` の指摘（空のカートの表示例がない）は、扱いが `直さない`（要件の外: 例の追加は別のタスクで扱う）で、理由を確認したので、残っています。"
       ]
     }
   ]

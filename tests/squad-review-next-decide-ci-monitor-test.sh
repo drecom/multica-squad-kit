@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
-
 mv "$test_dir/monitor/squad-pr-watch" "$test_dir/monitor/squad-pr-watch-stub"
 cat >"$test_dir/monitor/squad-pr-watch" <<'STUB'
 #!/usr/bin/env bash
@@ -15,7 +14,6 @@ esac
 exec "$(dirname "$0")/squad-pr-watch-stub" "$@"
 STUB
 chmod +x "$test_dir/monitor/squad-pr-watch"
-
 conf_line="コンフリクト: MERGEABLE head: $sha"
 results=('✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')
 approved_round() {
@@ -23,7 +21,6 @@ approved_round() {
 	final_round final-1 "$sha" round-1
 	result final-1 claude-principal ✅ "$sha" なし
 }
-
 reset
 set_ci_merge_roster
 jq -e 'all(.[]; .member_id != "ci-monitor")' "$test_dir/members.json" >/dev/null
@@ -34,7 +31,6 @@ run final-1
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$ci_line" "${results[@]}")" final-1
 echo 'PASS review-next-decide: スクワッドの外の見張り役で CI を待ち、ci-wait の行をそのままマージの依頼に添える'
-
 for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認（待つ上限の 2 時間を超えた）'; do
 	reset
 	set_ci_merge_roster
@@ -46,20 +42,10 @@ for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認
 	expect_calls pr-watch-calls "$expected_attempt"$'\n'"$expected_attempt"
 done
 echo 'PASS review-next-decide: 別の head の CI の行では依頼を止め、PR の head の確認をリーダーに戻す'
-
-reset
-set_roster orchestrator "${agent_roles[@]}" ci-monitor
-approved_round
-run final-1
-expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nconflicts test-issue --leader orchestrator'
-expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${results[@]}")" final-1
-echo 'PASS review-next-decide: 指示が「置かない」なら、見張り役が名簿にあっても ci と ci-wait を流さない'
-
 change_agents() {
 	jq "$1" "$test_dir/agents.json" >"$test_dir/agents.new"
 	mv "$test_dir/agents.new" "$test_dir/agents.json"
 }
-
 while IFS=$'\t' read -r expected_status reason filter; do
 	reset
 	set_ci_merge_roster
@@ -83,7 +69,6 @@ done <<'CASES'
 1	CI の見張り役を読めない	map(if .id == "ci-monitor" then del(.owner_id) else . end)
 CASES
 echo 'PASS review-next-decide: 見張り役を照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
-
 cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
 reset
 set_ci_merge_roster
@@ -100,7 +85,6 @@ jq -se 'length == 3
 	and all(.[]; .body | contains("マージの依頼:") | not)' "$test_dir/posted.jsonl" >/dev/null
 expect_no_calls pr-watch-calls
 expect_no_calls status-calls
-
 mv "$test_dir/agents.valid" "$test_dir/agents.json"
 rm -f "$test_dir/report-author"
 : >"$test_dir/posted.jsonl"

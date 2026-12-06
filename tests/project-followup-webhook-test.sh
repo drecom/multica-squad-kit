@@ -2,8 +2,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-followup-test-lib.sh"
-
-export TEST_EXCLUDED='[]' TEST_REPOSITORIES='["example/project"]'
+export TEST_REPOSITORIES='["example/project"]'
 cat >>"$TEST_PACKAGE/common/autopilots.md" <<'WEBHOOK'
 
 ## Issue events {{project_key}} {{repository}}
@@ -31,20 +30,17 @@ run
 no_autopilot_writes
 cmp "$test_dir/webhook-before" "$TEST_DB/triggers-$webhook_auto.json"
 echo 'PASS webhook: スケジュールなしで作り、再実行で ID・URL 用の値・フィルター・停止状態を保つ'
-
 echo '[]' >"$TEST_DB/triggers-$webhook_auto.json"
 TEST_FAIL='autopilot trigger-add' deny
 [[ $(jq length "$TEST_DB/autopilots.json") == 4 ]]
 run
 jq -e 'length==1 and .[0].kind=="webhook"' "$TEST_DB/triggers-$webhook_auto.json" >/dev/null
 echo 'PASS webhook: 追加失敗を返し、同じ ID へ一つだけトリガーを追加して復旧する'
-
 echo '[{"id":"manual-schedule","kind":"schedule"}]' >"$TEST_DB/triggers-$webhook_auto.json"
 deny
 grep -q '既存のスケジュールがあります' "$test_dir/err"
 jq -e 'length==1 and .[0].id=="manual-schedule"' "$TEST_DB/triggers-$webhook_auto.json" >/dev/null
 echo 'PASS webhook: 既存のスケジュールがある場合は人間へ返し、手動のトリガーを消さない'
-
 for title in 'Project scan' 'Project report'; do
  cat >>"$TEST_PACKAGE/common/autopilots.md" <<SCHEDULE
 
