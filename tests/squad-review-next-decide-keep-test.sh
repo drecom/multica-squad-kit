@@ -246,3 +246,26 @@ keep_line keep-1 "$fr" human-1-ok
 run round-1
 expect_leader '❌ の結果がある'
 echo 'PASS review-next-decide-keep: 最終レビューの ❌ は行で外せない'
+
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+set_principal_pick claude-principal
+human_instruction human-1-ok
+keep_line keep-1 "$cr" human-1-ok
+add final-1 orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
+result final-1 claude-principal ✅ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 差し替えた結果
+review_round round-2 "$sha" code-reviewer qa
+result round-2 code-reviewer ❌ "$sha" なし
+cr2=$(last_id)
+result round-2 qa ✅ "$sha" なし
+human_instruction human-2-ok
+keep_line keep-2 "$cr2" human-2-ok
+run round-2
+expect_status 0
+body=$(posted_body)
+[[ $body == *$'前の回: round-2\n'* && $body == *"残した ❌: $cr2 指示: human-2-ok"* && $body != *'マージの依頼:'* ]] || fail "同じ SHA の新しい回で、古い最終レビューを選んでいる: $body"
+echo 'PASS review-next-decide-keep: 同じ SHA で結果が差し替わった新しい回は、古い回の最終レビューを使わず、新しい回を指す最終レビューの依頼を書く'

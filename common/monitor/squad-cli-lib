@@ -4029,6 +4029,12 @@ def final_keeps(request, records):
         if target in pos and pos[target] < pos[record] < pos[origin] and parsed[record]["author"] == leader:
             latest[target] = line
     verified = {}
+    final_commit = (field(request, "確認するコミット:") or "").lower()
+
+    def same_commit(round_id):
+        round_commit = (field(round_id, "確認するコミット:") or "").lower()
+        return bool(final_commit and round_commit and (final_commit.startswith(round_commit) or round_commit.startswith(final_commit)))
+
     for found in map(KEPT_LINE.fullmatch, parsed[request]["placed"]):
         if not found or found.groups() not in original:
             continue
@@ -4037,7 +4043,7 @@ def final_keeps(request, records):
         if not line or not line["valid"] or line["instruction"] != instruction or pos[instruction] >= pos[origin]:
             continue
         reply_round = field(target, RESULT)
-        if (reply_round not in previous or round_kind(reply_round) != "review"
+        if (reply_round not in previous or round_kind(reply_round) != "review" or not same_commit(reply_round)
                 or not recognize(reply_round)[0] or pos[target] <= pos[reply_round]
                 or not parsed[target]["agent"] or parsed[target]["author"] not in waited(reply_round)):
             continue

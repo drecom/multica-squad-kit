@@ -503,6 +503,12 @@ def snapshot_matches(snapshot):
     return {item["id"] for item in snapshot} == set(review_ng)
 
 
+def snapshot_current(snapshot):
+    return snapshot_matches(snapshot) and {item["id"]: item["instruction"] for item in snapshot} == {
+        item["id"]: item["instruction"] for item in kept_replies
+    }
+
+
 mismatched = [entry for entry in results if not matches(entry["result"], entry["round"])]
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
@@ -845,9 +851,7 @@ def design_rollup():
 def merge(final_round):
     if final_round:
         snapshot = finals[final_round["id"]]["kept"]
-        if not snapshot_matches(snapshot) or {item["id"]: item["instruction"] for item in snapshot} != {
-            item["id"]: item["instruction"] for item in kept_replies
-        }:
+        if not snapshot_current(snapshot):
             stop(keep_change, True)
     kept = design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
@@ -882,6 +886,8 @@ same_commit = [
 for candidate in same_commit:
     if not finals[candidate.get("id")]["ok"]:
         stop(f"最終レビューを認められない（{finals[candidate.get('id')]['reason']}）")
+if kind != "final":
+    same_commit = [comment for comment in same_commit if snapshot_current(finals[comment.get("id")]["kept"])]
 if same_commit:
     pending = final_pending(max(same_commit, key=lambda comment: order[id(comment)]))
     if pending is None:
