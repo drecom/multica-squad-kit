@@ -85,7 +85,7 @@ b2e51b34d04aa6ea43549dc476a9e63cb6f7723c46cb1b91ac782de1f9048c93  ./common/skill
 41813d3cff3e65795084f2ab73a62c36e67626c7489a66e38189205bb75f14bd  ./common/skills/squad-handoff/references/leader-hand-check.md
 8e0e0be174366c4af7649c08120731b4e6c8272faf6d2602774ac20e89a00626  ./common/skills/squad-handoff/references/leader-pr-ci.md
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
-c39cbbc28b74d10943cb97ab657e964c8f4472e9bce1be6932935efc7d4faa22  ./common/skills/squad-handoff/references/leader-pr-merge.md
+820c69daa0163c28e24fdbc4566120fb44477f6885b1cb6dc9eadd0fe4edb19a  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
 a2ba5d0e55ab47323e911322a932c0cdeeabb0c0c439bac020c8e6988724b5df  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 e12f1ff216d393add2324f495ef20f798a437603eb850551552e9b85db1eadef  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -313,7 +313,7 @@ ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtur
 ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtures/host-update-order.tsv
 9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
 7fb96297247f3eee011d48ab947643f84d1d66137f0ee570d770df070e8e5a36  ./tests/fixtures/human-line/question-order.txt
-37d4ad71b729da6bcf9f9929f4e5ea3861e7edc1d98925e450baf77dbea42d78  ./tests/fixtures/human-line/replacements.tsv
+1f27c69cc03c2aa7c3755233464c2b4604500d4052273a26c6909b8ffc6f6c73  ./tests/fixtures/human-line/replacements.tsv
 356be2db5cca1c08494ae90a45356ec55bd7d7e0b21c3e58644dfc716d667d43  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
