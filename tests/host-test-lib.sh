@@ -1,10 +1,7 @@
-# tests/host-test.sh と tests/host-order-*-test.sh が共有する準備。スタブの gh・multica・claude・codex、prepare_host を流す run.sh、
-# run・deny・set_mode・agent_env と、書かれるはずの Codex の設定を作る関数を置く。source して使う。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/host-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/bin"
@@ -41,7 +38,6 @@ STUB
 cat >"$test_dir/bin/ps" <<'STUB'
 #!/bin/bash
 base=${0%/*}/..
-# Codex の検証が、停止の確認に読む一覧は、本物の ps から返す。
 [[ $* != '-A -o pid,pgid,stat' && $* != '-A -o pid,pgid,stat,command' ]] || PATH=/bin:/usr/bin exec ps "$@"
 cat "$base/process-env"
 STUB
@@ -77,7 +73,6 @@ if [[ $* == 'app-server --strict-config --listen stdio://' ]]; then
  other2) echo 'error: another usage error' >&2; exit 2 ;;
  secret) echo 'invalid type: string "SYNTHETIC_SECRET_VALUE", expected a map' >&2; exit 1 ;;
  zombie-desc)
-  # 子孫が先に終わり、TERM を無視する親が回収しない。子孫はゾンビのまま、親が動き続ける。子孫の PID は親が記録する。
   exec python3 -c 'import os, signal, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 pid = os.fork()
@@ -87,7 +82,6 @@ open(sys.argv[1], "w").write("%d\n" % pid)
 open(sys.argv[2], "w").write("%d\n" % os.getpid())
 time.sleep(300)' "$base/desc-pid" "$base/codex-pid" ;;
  term-*)
-  # term-<親>-<子孫>。親は TERM で終わる（exit）か無視する（ignore）。子孫は、なし（none）、TERM のあと 0.5 秒で終わる（finish）、無視する（ignore）。
   spec=${mode#term-}; p=${spec%-*}; d=${spec#*-}
   case $d in
   finish) ( trap '/bin/sleep 0.5; echo done >"$base/desc-done"; exit 0' TERM; /bin/sleep 300 & wait ) & ;;
@@ -101,7 +95,6 @@ time.sleep(300)' "$base/desc-pid" "$base/codex-pid" ;;
   esac ;;
  esac
 fi
-# 役と同じ引数で起こした app-server が hooks/list を返す。応答は codex-hooks-stub.py が作る。
 if [[ $1 == app-server && $2 == --listen ]]; then exec python3 "$base/codex-hooks-stub.py" "$base" "$@"; fi
 [[ $* == 'login status' && $CODEX_HOME == */codex ]] || exit 92
 [[ ! -f $base/no-codex-auth ]]
@@ -112,7 +105,6 @@ chmod +x "$test_dir/bin/"*
 export PATH="$test_dir/bin:$PATH" TEMPLATE_AGENT_HOME="$test_dir/agent's home" TEMPLATE_DAEMON_ID_FILE="$test_dir/daemon.id"
 export VSCODE_TEST_MARKER=must-not-be-inherited GH_CONFIG_DIR="$test_dir/human-gh"
 printf daemon-a >"$TEMPLATE_DAEMON_ID_FILE"
-# 人の gh の置き場は、セットアップが見つけられる場所に置く。端末のトークンは、手元の環境から切り離す。
 mkdir -p "$GH_CONFIG_DIR"
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 cat >"$test_dir/run.sh" <<'RUN'
@@ -154,7 +146,6 @@ fi
 [[ -z ${TEST_CODEX_SECONDS:-} ]] || codex_check_seconds=$TEST_CODEX_SECONDS
 [[ -z ${TEST_CODEX_GRACE:-} ]] || codex_grace_seconds=$TEST_CODEX_GRACE
 [[ -z ${TEST_CODEX_CONFIRM:-} ]] || codex_confirm_seconds=$TEST_CODEX_CONFIRM
-# 拡張を使うセットアップと同じく、root を lib を持たない作業場所へ付け替え、原本は kit_root が指す（lib/extensions.sh）。
 if [[ -n ${TEST_EXTENSION_WORK:-} ]]; then kit_root=$root; root=$TEST_EXTENSION_WORK; fi
 if [[ ${2:-} == project ]]; then
  prepare_project_host project-order example/next
@@ -162,7 +153,6 @@ else
  prepare_host
 fi
 RUN
-# TEST_LIMIT（秒）があるときは、その時間で打ち切る。応答しない特殊ファイルを読んで待つ実装を、止まらないテストにせず落とすため。
 run() {
  if [[ -n ${TEST_LIMIT:-} ]]; then
   python3 -c 'import os, signal, subprocess, sys
@@ -182,7 +172,6 @@ except subprocess.TimeoutExpired:
 deny() { if run; then exit 1; fi; [[ -s $test_dir/err ]]; }
 set_mode() { printf '%s\n' "$1" >"$test_dir/mode"; : >"$test_dir/calls"; }
 agent_env() { printf 'CODEX_HOME=%s/codex PATH=%s/bin:/usr/bin\n' "$TEMPLATE_AGENT_HOME" "$TEMPLATE_AGENT_HOME" >"$test_dir/process-env"; }
-# ひな形に、スタブが返す hooks/list の値（役と同じ定義から決まる）を埋めた、書かれるはずの設定。
 expected_codex_config() {
  python3 - "$root/common/codex/config.toml" "$TEMPLATE_AGENT_HOME" >"$test_dir/expected-config" <<'PY'
 import hashlib
@@ -198,7 +187,6 @@ for event, snake, script, value in (("preToolUse", "pre_tool_use", "pre-tool-use
 sys.stdout.write(template.replace("{{HOOKS_STATE}}", "\n".join(lines)))
 PY
 }
-# 人の設定（マークなし）に足す、信頼の行。値はスタブが返す hooks/list と同じ。
 trust_lines() {
  expected_codex_config
  sed -n '/^\[hooks\.state\./,$p' "$test_dir/expected-config"

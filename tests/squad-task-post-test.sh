@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# squad-task-post を、CLI を差し替えて確認する。実際のタスクには触れない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -55,7 +54,7 @@ run() {
 }
 expect_status() { [[ $status == "$1" ]] || fail "$2: 終了コード ${status}（期待 ${1}）。出力: $out / $err"; }
 calls() { cat "$stub_dir/calls.log"; }
-expect_calls() { # 呼び出しの行に、期待する文字列が含まれる（$1）か、含まれない（$2 が not）ことを確認する。
+expect_calls() {
 	if [[ ${3-} == not ]]; then
 		! calls | grep -qF -- "$1" || fail "$2: 呼ばれないはずの ${1} が呼ばれました。呼び出し: $(calls)"
 	else
@@ -63,7 +62,6 @@ expect_calls() { # 呼び出しの行に、期待する文字列が含まれる�
 	fi
 }
 
-# ---- 両方できる: 投稿のあとに状態を変える ----
 reset
 run "$TASK" --status in_review --content-file "$body"
 expect_status 0 '両方できる'
@@ -76,20 +74,17 @@ expect_calls "multica issue comment add $TASK --content-file $body --output json
 expect_calls "multica issue status $TASK in_review" '両方できる: 状態の変更'
 [[ $(calls | grep -c 'issue comment add') == 1 && $(calls | grep -c 'issue status') == 1 ]] || fail '両方できる: 投稿と状態の変更は 1 回ずつです'
 
-# ---- 親を渡すと、そのスレッドに投稿する ----
 reset
 run "$TASK" --status blocked --content-file "$body" --parent c-parent
 expect_status 0 '親あり'
 expect_calls "--parent c-parent" '親あり: 親の指定'
 [[ $out == $'投稿: c-new\n状態: in_progress -> blocked' ]] || fail "親あり: 出力が違います: $out"
 
-# ---- 引数の順が違っても同じ ----
 reset
 run --parent c-parent --content-file "$body" --status todo "$TASK"
 expect_status 0 '引数の順'
 [[ $out == $'投稿: c-new\n状態: in_progress -> todo' ]] || fail "引数の順: 出力が違います: $out"
 
-# ---- 投稿できない: 状態は変えない ----
 reset
 touch "$stub_dir/post-fail"
 run "$TASK" --status in_review --content-file "$body"
@@ -103,7 +98,6 @@ run "$TASK" --status in_review --content-file "$body" --parent c-parent
 expect_status 1 '親ありの投稿の失敗'
 expect_calls 'issue status' '親ありの投稿の失敗: 状態は変えない' not
 
-# ---- 状態を読めない: 投稿も状態の変更もしない ----
 reset
 touch "$stub_dir/issue-fail"
 run "$TASK" --status in_review --content-file "$body"
@@ -111,7 +105,6 @@ expect_status 1 '状態を読めない'
 expect_calls 'issue comment add' '状態を読めない: 投稿しない' not
 expect_calls 'issue status' '状態を読めない: 状態は変えない' not
 
-# ---- 投稿のあとに状態を変えられない: 3、投稿の行は出す ----
 reset
 touch "$stub_dir/status-fail"
 run "$TASK" --status in_review --content-file "$body"
@@ -120,7 +113,6 @@ expect_status 3 '状態の失敗'
 [[ $err == *'multica issue status だけを流し直して'* ]] || fail "状態の失敗: 流し直しの案内が標準エラーにありません: $err"
 [[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '状態の失敗: 投稿は 1 回だけです'
 
-# ---- 投稿はできたが ID を読めない: 状態は変える ----
 reset
 touch "$stub_dir/id-unreadable"
 run "$TASK" --status in_review --content-file "$body"
@@ -143,8 +135,7 @@ expect_status 3 'ID を読めず状態も変えられない'
 [[ $out == '投稿: 未確認' ]] || fail "ID を読めず状態も変えられない: 出力が違います: $out"
 [[ $err == *'multica issue status だけを流し直して'* ]] || fail "ID を読めず状態も変えられない: 流し直しの案内がありません: $err"
 
-# ---- 使い方の誤り: 2、CLI は呼ばない ----
-usage_error() { # 引数: 名前 引数...
+usage_error() {
 	local name=$1
 	shift
 	reset

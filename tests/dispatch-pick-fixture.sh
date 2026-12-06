@@ -1,4 +1,3 @@
-# 振り分けのテストで、CLI と読み取りの応答を差し替える。
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 mkdir -p tmp
@@ -19,14 +18,11 @@ MOCK
 cat >"$test_dir/bin/sleep" <<'MOCK'
 #!/bin/bash
 [[ "$*" == 1 ]] || exit 99
-# usage-lib が応答を待つときは、Codex stub が書き終えるまで同期する。
 IFS= read -r ready <&9
 [[ "$ready" == ready ]]
 MOCK
 cat >"$test_dir/synchronize.sh" <<'DRIVER'
 #!/bin/bash
-# 対象の起動時だけ sleep を差し替える。子の CLI・読み取りには適用しない。
-# 本体は source せず直接実行し、コマンドとしての入口も検査する。
 if [[ ${DISPATCH_TEST_INITIALIZE:-} == yes ]]; then
 export DISPATCH_TEST_INITIALIZE=no
 set -euo pipefail
@@ -35,7 +31,6 @@ slow_ticks=0
 sleep() {
 [[ "$*" == 1 ]] || return 99
 if [[ -e "$DISPATCH_TEST_DIR/hang" ]]; then
-	# 意図的な時間切れだけを仮想的に進める。子の準備は FIFO で同期する。
 	if [[ ! -e "$DISPATCH_TEST_DIR/timeout-ready" ]]; then
 		IFS= read -r ready <"$DISPATCH_TEST_DIR/timeout-fifo"
 		[[ "$ready" == ready ]] || exit 98
@@ -54,18 +49,15 @@ elif [[ -e "$DISPATCH_TEST_DIR/slow" ]]; then
 		wait "$reader_pid" 2>/dev/null || true
 	fi
 else
-	# 本体が始めた読み取りの完了まで待つ。時間を待つ必要はない。
 	wait "$reader_pid" 2>/dev/null || true
 fi
 }
 fi
 DRIVER
-# 使用率の読み取りと共通関数は本体を使う。
 cp "$root/common/monitor/squad-usage-read" "$root/common/monitor/squad-usage-lib" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
 cat >"$test_dir/bin/cli-reset" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
-# 表示だけの Claude CLI を模倣するため、fixture の時差付きの時刻を表示にする。
 reset=$(jq -r '.claude.week.resets_at' "$DISPATCH_TEST_DIR/usage.json" | sed -E 's/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/')
 LC_ALL=C python3 - "$reset" <<'PYTIME'
 import sys
@@ -138,7 +130,6 @@ change() {
 run_pick() {
 	local expected_status=$1 expected_role=$2 status=0
 	shift 2
-	# 別の作業ディレクトリから呼び、PATH も閉じる。
 	rm -f "$test_dir/usage-ready"
 	mkfifo "$test_dir/usage-ready"
 	(cd "$test_dir"; PATH="$test_dir/bin" BASH_ENV="$test_dir/synchronize.sh" DISPATCH_TEST_INITIALIZE=yes /bin/bash "$script" "$@") \
@@ -167,10 +158,8 @@ set -euo pipefail
 echo read >>"$DISPATCH_TEST_DIR/calls"
 [[ "$#" == 0 ]]
 if [[ -e "$DISPATCH_TEST_DIR/hang" ]]; then
-	# 子も壁時計では終わらず、読み取りのプロセスグループと一緒に止まる。
 	cat "$DISPATCH_TEST_DIR/timeout-hold" >/dev/null &
 	printf '%s\n' "$$" "$!" >"$DISPATCH_TEST_DIR/pids"
-	# 読み取りが自分のグループの先頭で、子も同じグループにいることを、時間切れの前に控える。
 	printf '%s\n' "$(ps -o pgid= -p "$$" | tr -d ' ')" "$(ps -o pgid= -p "$!" | tr -d ' ')" >"$DISPATCH_TEST_DIR/pgids"
 	printf 'ready\n' >"$DISPATCH_TEST_DIR/timeout-fifo"
 	wait

@@ -11,7 +11,6 @@ try:
         mode = source.read().strip()
 except OSError:
     mode = "ok"
-# mode は、"+" で区切って組み合わせられる（例: same-user+pre-disabled）。
 modes = set(mode.split("+"))
 with open(base + "/codex-hooks-calls", "a") as record:
     record.write(json.dumps({"home": os.environ.get("CODEX_HOME"), "args": args}) + "\n")
@@ -31,7 +30,6 @@ def entry(event, snake, command, matcher_value, source):
 
 hooks = [entry("preToolUse", "pre_tool_use", commands[0], matcher, "sessionFlags"),
          entry("stop", "stop", commands[1], None, "sessionFlags")]
-# 人の設定のフックは、キットのフックと取り違えない。
 foreign = entry("preToolUse", "pre_tool_use", "/human/other-hook", "^Bash$", "user")
 if "empty" in modes:
     hooks = []
@@ -56,7 +54,6 @@ if "stop-matcher" in modes:
     hooks[1]["matcher"] = matcher
 if "dup-session" in modes:
     hooks.append(dict(hooks[0], key="/<session-flags>/config.toml:pre_tool_use:1:0"))
-# 同じコマンドを、別の source（人の設定・管理の設定）も持つ。先頭に置き、有効にも無効にもできる。
 for source in ("user", "managed"):
     if "same-" + source in modes or "same-" + source + "-disabled" in modes:
         extra = [entry("preToolUse", "pre_tool_use", commands[0], matcher, source), entry("stop", "stop", commands[1], None, source)]
@@ -71,7 +68,6 @@ for line in sys.stdin:
     if message.get("method") == "initialize":
         reply = json.dumps({"id": ident, "result": {"userAgent": "stub"}})
         if "batched" in modes:
-            # 通知と応答を、1 回の書き込みで届ける
             sys.stdout.write(json.dumps({"method": "notification"}) + "\n" + reply + "\n")
             sys.stdout.flush()
         else:

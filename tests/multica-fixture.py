@@ -1,8 +1,3 @@
-"""Multica の実物の見本からケースを作り、返す前に鍵を確認する。
-
-補助（tests/cli-stub.py）から関数 run を読み込む。スクリプトとしても使える。
-"""
-
 import json
 import runpy
 import sys

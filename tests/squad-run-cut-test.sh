@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# squad-run-cut を、CLI を差し替えて確認する。実際のタスクには触れない。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -12,7 +11,6 @@ monitor=$test_dir/monitor
 work=$test_dir/work
 mkdir -p "$test_dir/bin" "$test_dir/guard" "$stub_dir" "$monitor" "$work"
 
-# 値のファイルを書き換えて確認するので、スクリプトと値を、テストの場所へ写す。
 cp common/monitor/squad-run-cut common/monitor/squad-cli-lib common/monitor/squad-run-cut-values "$monitor/"
 cp common/monitor/squad-task-id "$monitor/"
 cp common/guard/task_env.py "$test_dir/guard/"
@@ -26,7 +24,7 @@ printf '%s\n' "$*" >>"$dir/calls.log"
 if [[ -n ${MULTICA_TASK_ENV_FILE-} && $(env) == *fake-run-cut-env-token* ]]; then
 	touch "$dir/token-in-cli-env"
 fi
-next() { # 呼んだ回数を数える。第 1 引数は種類。
+next() {
 	local n=0
 	[[ -f $dir/count-$1 ]] && n=$(<"$dir/count-$1")
 	n=$((n + 1))
@@ -89,7 +87,7 @@ export PATH="$test_dir/bin:$PATH"
 
 fail() { echo "失敗: $*" >&2; exit 1; }
 
-reset() { # スタブの状態と値のファイルを初めに戻す。
+reset() {
 	rm -rf "$stub_dir"
 	mkdir -p "$stub_dir" "$work/tmp"
 	rm -f "$work"/tmp/*
@@ -101,7 +99,6 @@ reset() { # スタブの状態と値のファイルを初めに戻す。
 	echo '[]' >"$stub_dir/wakeups.json"
 }
 
-# 終了コードと標準出力・標準エラーを残して、スクリプトを呼ぶ。
 run() {
 	status=0
 	(cd "$work" && env -u MULTICA_TOKEN MULTICA_AGENT_ID="${CALLER-}" \
@@ -132,7 +129,6 @@ expect_no_file_token() {
 	fi
 }
 
-# tool_use を n 個と、数えてはいけない種類を混ぜた記録を作る。
 messages() {
 	jq -n --argjson n "$1" '
 		[{type: "text", content: "考え中"}]
@@ -140,7 +136,6 @@ messages() {
 		+ [range($n) | {type: "tool_result", output: "出力"}]'
 }
 
-# コメントを 1 件作る。引数: id 種類 作者 時刻 親 本文
 comment() {
 	jq -n --arg id "$1" --arg type "$2" --arg author "$3" --arg at "$4" --arg parent "$5" --arg content "$6" '
 		{id: $id, author_type: $type, author_id: $author, created_at: $at,
@@ -162,7 +157,6 @@ write_handoff() {
 EOF
 }
 
-# ---- check ----
 reset
 echo "$(messages 3)" >"$stub_dir/run-messages.json"
 run check $TASK $SELF 0
@@ -187,7 +181,6 @@ run check $TASK $SELF 3
 expect_status 0 'check 圧縮 3 回'
 expect_out '区切り: 要る 呼び出し=0 圧縮=3' 'check 圧縮 3 回'
 
-# 値のファイルを書き換えると、判定が変わる。
 reset
 echo "$(messages 10)" >"$stub_dir/run-messages.json"
 run check $TASK $SELF 1
@@ -200,7 +193,6 @@ sed -i.bak -e 's/^COMPACTIONS=.*/COMPACTIONS=1/' "$monitor/squad-run-cut-values"
 run check $TASK $SELF 1
 expect_out '区切り: 要る' 'check COMPACTIONS を 1 にした'
 
-# 実行の ID がない・記録を読めないときは、呼び出しを未確認にし、圧縮の数だけで決める。
 reset
 status=0
 (cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" check $TASK $SELF 3) >"$test_dir/out" 2>"$test_dir/err" || status=$?
@@ -226,7 +218,6 @@ echo '{"type":"tool_use"}' >"$stub_dir/run-messages.json"
 run check $TASK $SELF 0
 expect_out '呼び出し=未確認' 'check 記録が配列でない'
 
-# ファイルだけが渡ったときも ID を使う。CLI の途中で替われば圧縮の数だけで決める。
 reset
 task_env_file="$test_dir/task-env.json"
 inactive_task_env="$test_dir/inactive-task-env.json"
@@ -269,7 +260,6 @@ for task_env in "${unconfirmed_files[@]}"; do
 done
 echo 'PASS run-cut: ファイルの ID を使い、読めない場合や途中で替わった場合は呼び出しが未確認'
 
-# 4 つのサブコマンドの使い方の誤りは 2 で止まり、CLI を呼ばない。正しい呼び出し（state <タスク> など）は含めない。
 reset
 for bad in "" "unknown" \
 	"check" "check $TASK $SELF" "check $TASK $SELF x" "check $TASK $SELF 1 extra" "check '' $SELF 1" \
@@ -282,7 +272,6 @@ for bad in "" "unknown" \
 done
 no_calls '使い方の誤り'
 
-# 値のファイルの項目が正の整数でなければ、1 で止まる。
 reset
 sed -i.bak -e 's/^CALLS=.*/CALLS=abc/' "$monitor/squad-run-cut-values"
 run check $TASK $SELF 0
@@ -295,8 +284,6 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 1 '値が 0'
 no_calls '値が 0'
 
-# ---- post ----
-# 4 つの行のどれかがない・空なら、2 で止まり、CLI を呼ばない。
 reset
 for key in '区切り:' '済んだこと:' '残り:' '次に読む場所:'; do
 	write_handoff
@@ -313,7 +300,6 @@ run post $TASK "$handoff" $SELF
 expect_status 2 '引数が足りない'
 no_calls '行の誤り'
 
-# 起点がなければ、タスクの始めから数え、最上位に投稿する。
 reset
 write_handoff
 run post $TASK "$handoff" $SELF $LEADER
@@ -324,7 +310,6 @@ grep -q '^issue comment add TASK-1 --content-file .* --output json$' "$stub_dir/
 cmp -s "$handoff" "$stub_dir/posted-1.md" || fail "投稿した本文が引き継ぎのファイルと違います"
 ! grep -q 'mention://' "$stub_dir/posted-1.md" || fail "投稿にメンションが入っています"
 
-# 見張りが続きより先に作られ、値と指示が合う。
 [[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "起こしが 2 件ではありません: $(calls)"
 first=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p)
 second=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 2p)
@@ -334,7 +319,6 @@ second=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 2p)
 [[ $(<"$stub_dir/wake-2.txt") == '区切りの続きで起きました。 posted-1' ]] || fail "続きの指示が違います: $(<"$stub_dir/wake-2.txt")"
 [[ -z $(ls "$work/tmp" 2>/dev/null) ]] || fail "指示の一時ファイルが残っています: $(ls "$work/tmp")"
 
-# 値のファイルの START_WAIT を変えると、見張りの待ちが変わる。
 reset
 write_handoff
 sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=10/' "$monitor/squad-run-cut-values"
@@ -342,7 +326,6 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post START_WAIT を 10 にした'
 grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p | grep -q -- '--after 10m' || fail "START_WAIT が見張りに届いていません: $(calls)"
 
-# 起点（自分のメンションを含む最も新しいコメント）が最上位なら、そのコメントのスレッドへ投稿する。
 reset
 write_handoff
 comments \
@@ -353,7 +336,6 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 起点が最上位'
 grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- '--parent c2 ' || fail "起点のスレッドへ投稿していません: $(calls)"
 
-# 起点が返信なら、スレッドの最上位へ投稿する。
 reset
 write_handoff
 comments \
@@ -364,7 +346,6 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 起点が返信'
 grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- '--parent c1 ' || fail "スレッドの最上位へ投稿していません: $(calls)"
 
-# 起点は、メンションを含む最も新しいコメントにする。古い起点の前後の区切りは数えない。
 reset
 write_handoff
 comments \
@@ -380,8 +361,6 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 新しい起点で数え直す'
 grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- '--parent c7 ' || fail "新しい起点のスレッドへ投稿していません: $(calls)"
 
-# 起点のあとに、自分の区切りが 4 件あれば 5 回目として投稿でき、5 件あれば 6 回目として止まる。
-# 他の作者の区切りの行と、区切りでない自分のコメントは数えない。
 reset
 write_handoff
 {
@@ -409,7 +388,6 @@ expect_status 4 'post 6 回目'
 [[ $err == *'続けて区切れる回数'* ]] || fail "超過の理由が出ていません: $err"
 ! grep -q '^issue comment add\|^issue wakeup' "$stub_dir/calls.log" || fail "超過なのに投稿か起こしを作っています: $(calls)"
 
-# 値のファイルの MAX_CONSECUTIVE を変えると、超過の判定が変わる。
 sed -i.bak -e 's/^MAX_CONSECUTIVE=.*/MAX_CONSECUTIVE=6/' "$monitor/squad-run-cut-values"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post MAX_CONSECUTIVE を 6 にした'
@@ -417,7 +395,6 @@ sed -i.bak -e 's/^MAX_CONSECUTIVE=.*/MAX_CONSECUTIVE=1/' "$monitor/squad-run-cut
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 4 'post MAX_CONSECUTIVE を 1 にした'
 
-# 起点がなく、区切りが 1 件ある（2 回目）。MAX_CONSECUTIVE が 1 なら止まる。
 reset
 write_handoff
 sed -i.bak -e 's/^MAX_CONSECUTIVE=.*/MAX_CONSECUTIVE=1/' "$monitor/squad-run-cut-values"
@@ -425,7 +402,6 @@ comments <(comment c1 agent "$SELF" 2026-11-01T00:00:00Z '' $'区切り: x\n済�
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 4 'post 起点なしの 2 回目'
 
-# 見張りを作れなければ、3 で止まり、続きを作らない。投稿済みのコメントは消さない。
 reset
 write_handoff
 touch "$stub_dir/wakeup-fail-1"
@@ -435,20 +411,17 @@ expect_status 3 'post 見張りを作れない'
 ! grep -q '^issue wakeup delete' "$stub_dir/calls.log" || fail "作れていない見張りを消そうとしています"
 [[ $err == *posted-1* ]] || fail "投稿済みのコメントの ID が出ていません: $err"
 
-# 続きを作れなければ、3 で止まり、作った見張りを消す。
 reset
 write_handoff
 touch "$stub_dir/wakeup-fail-2"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 3 'post 続きを作れない'
 grep -q '^issue wakeup delete TASK-1 wake-1 ' "$stub_dir/calls.log" || fail "見張りを消していません: $(calls)"
-# 見張りを消せなくても、3 のまま止まる。
 touch "$stub_dir/wakeup-delete-fail"
 rm -f "$stub_dir/count-wakeup" "$stub_dir/count-comment"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 3 'post 見張りを消せない'
 
-# コメントを読めない・投稿できないときは、1 で止まり、起こしを作らない。
 reset
 write_handoff
 touch "$stub_dir/comment-list-fail"
@@ -462,9 +435,7 @@ run post $TASK "$handoff" $SELF $LEADER
 expect_status 1 'post 投稿できない'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "投稿できないのに起こしを作っています: $(calls)"
 
-# ---- resume ----
 cut_body=$'区切り: 2 回目\n済んだこと: a\n残り: b\n次に読む場所: c'
-# 起こしの一覧の 1 件を作る。引数: id 起こす先 指示 条件（JSON）
 wakeup() {
 	jq -n --arg id "$1" --arg agent "$2" --arg text "$3" --argjson cond "$4" '
 		{id: $id, created_at: "2026-11-01T00:00:00Z", parent_comment_id: null, agent_id: $agent,
@@ -481,7 +452,6 @@ resume_fixture() {
 	} | jq -s '.' >"$stub_dir/wakeups.json"
 }
 
-# 区切りのコメントが自分のものなら、自分の実行の見張りを作り、リーダーの時刻の見張りだけを消す。
 reset
 resume_fixture
 run resume $TASK c1 $SELF $LEADER
@@ -498,7 +468,6 @@ grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "�
 	|| fail "見張りを作る前に消しています: $(calls)"
 [[ -z $(ls "$work/tmp" 2>/dev/null) ]] || fail "指示の一時ファイルが残っています"
 
-# 消せなくても、一覧を読めなくても、続けられる。
 touch "$stub_dir/wakeup-delete-fail"
 run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume 見張りを消せない'
@@ -508,7 +477,6 @@ run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume 起こしの一覧を読めない'
 rm "$stub_dir/wakeups-fail"
 
-# 実行の見張りを作れなければ 3 で止まり、リーダーの見張りを消さない。
 reset
 resume_fixture
 touch "$stub_dir/wakeup-fail-1"
@@ -540,7 +508,6 @@ for task_env in "${unconfirmed_files[@]}"; do
 done
 echo 'PASS run-cut: ファイルの ID で見張りを作り、読めないときは終了 3'
 
-# 区切りのコメントが、ない・自分のものでない・区切りの行がない・読めないときは 1 で止まり、起こしを触らない。
 reset
 resume_fixture
 run resume $TASK c2 $SELF $LEADER
@@ -559,20 +526,16 @@ run resume $TASK c1 $SELF $LEADER
 expect_status 1 'resume コメントを読めない'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "resume が止まったのに起こしを触っています: $(calls)"
 
-# ---- state ----
 IMPL=agent-impl
 FIXER=agent-fixer
 DESIGNER=agent-designer
 CODEX=agent-codex
-# 今から秒数だけ前の時刻
 ago() { jq -nr --argjson s "$1" '(now - $s) | strftime("%Y-%m-%dT%H:%M:%SZ")'; }
-# 実行を 1 件作る。引数: id エージェント 状態 時刻
 run_record() {
 	jq -n --arg id "$1" --arg agent "$2" --arg status "$3" --arg at "$4" '
 		{id: $id, agent_id: $agent, kind: "direct", status: $status, created_at: $at, delivered_comment_ids: [], error: null}'
 }
 runs_of() { jq -s '.' "$@"; }
-# 名簿を作る。リーダー、区切りを使う 3 役、使わない役がいる。
 agent_record() {
 	jq --arg id "$1" --arg name "$2" '.[0] + {id: $id, name: $name, archived_at: null, model: "m"}' \
 		"$root/tests/fixtures/cli/agent-get.json"
@@ -591,7 +554,6 @@ roster_fixture() {
 }
 state_cut() { comment "$1" agent "$2" "$3" '' $'区切り: 1\n済んだこと: a\n残り: b\n次に読む場所: c'; }
 
-# 区切りのあとに実行がなく、START_WAIT 分（30 分）を過ぎていなければ待ち、過ぎていれば始まらない。
 reset
 roster_fixture
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
@@ -602,13 +564,11 @@ comments <(state_cut c1 $IMPL "$(ago 2400)") >"$stub_dir/comments.json"
 run state $TASK
 expect_status 0 'state 始まらない'
 [[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "始まらないの出力が違います: $out"
-# 値のファイルの START_WAIT を変えると、境目が動く。
 sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=60/' "$monitor/squad-run-cut-values"
 run state $TASK
 [[ $out == "区切り: $IMPL 待ち c1" ]] || fail "START_WAIT を 60 にしても待ちになりません: $out"
 cp common/monitor/squad-run-cut-values "$monitor/"
 
-# 区切りのあとの実行で、終わっていないものがあれば動いている。
 reset
 roster_fixture
 comments <(state_cut c1 $IMPL "$(ago 2400)") >"$stub_dir/comments.json"
@@ -618,12 +578,10 @@ for running in queued dispatched running; do
 	expect_status 0 "state 動いている（${running}）"
 	[[ $out == "区切り: $IMPL 動いている c1" ]] || fail "動いているの出力が違います（${running}）: $out"
 done
-# 古い実行が失敗でも、新しい実行が動いていれば動いている。
 runs_of <(run_record r1 $IMPL failed "$(ago 2300)") <(run_record r2 $IMPL running "$(ago 1000)") >"$stub_dir/runs.json"
 run state $TASK
 [[ $out == "区切り: $IMPL 動いている c1" ]] || fail "失敗のあとの実行が動いていても動いているになりません: $out"
 
-# 最新の実行が failed か cancelled なら失敗した、completed なら終わった。
 for terminal in failed cancelled; do
 	runs_of <(run_record r1 $IMPL "$terminal" "$(ago 2000)") >"$stub_dir/runs.json"
 	run state $TASK
@@ -639,19 +597,16 @@ runs_of <(run_record r1 $IMPL completed "$(ago 2200)") <(run_record r2 $IMPL fai
 run state $TASK
 [[ $out == "区切り: $IMPL 失敗した c1" ]] || fail "最新が失敗なら失敗したになりません: $out"
 
-# 区切りより前の実行と、ほかの役の実行は数えない。
 runs_of <(run_record r1 $IMPL running "$(ago 3000)") <(run_record r2 $FIXER running "$(ago 1000)") >"$stub_dir/runs.json"
 run state $TASK
 [[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "区切りより前の実行かほかの役の実行を数えています: $out"
 
-# 小数の秒や +00:00 の時刻も読める。
 comments <(state_cut c1 $IMPL "$(ago 2400 | sed 's/Z$/.123456Z/')") >"$stub_dir/comments.json"
 runs_of <(run_record r1 $IMPL completed "$(ago 1000 | sed 's/Z$/+00:00/')") >"$stub_dir/runs.json"
 run state $TASK
 expect_status 0 'state 時刻の形'
 [[ $out == "区切り: $IMPL 終わった c1" ]] || fail "時刻の形が違っても読めません: $out"
 
-# 区切りのあとに、同じ役が区切りでないコメントを書いていれば、その役は出さない。
 reset
 roster_fixture
 comments \
@@ -661,7 +616,6 @@ comments \
 run state $TASK
 expect_status 0 'state 区切りを終えた'
 [[ -z $out ]] || fail "区切りを終えた役を出しています: $out"
-# ほかの役の区切りでないコメントは、関係しない。
 comments \
 	<(state_cut c1 $IMPL "$(ago 3000)") \
 	<(comment c2 agent $FIXER "$(ago 2000)" '' '通常の引き継ぎです') \
@@ -669,7 +623,6 @@ comments \
 run state $TASK
 [[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "ほかの役の通常のコメントで消えています: $out"
 
-# 役ごとに、最も新しい区切りで決める。古い区切りのあとの通常のコメントは、新しい区切りを終わらせない。
 reset
 roster_fixture
 comments \
@@ -680,7 +633,6 @@ comments \
 run state $TASK
 [[ $out == "区切り: $IMPL 待ち c3" ]] || fail "最も新しい区切りで決めていません: $out"
 
-# 3 役が同時に区切りの途中なら、実装・修正・設計の順に 1 行ずつ出す。
 reset
 roster_fixture
 comments \
@@ -693,7 +645,6 @@ run state $TASK
 expect_status 0 'state 3 役'
 [[ $out == "区切り: $IMPL 動いている c3"$'\n'"区切り: $FIXER 待ち c2"$'\n'"区切り: $DESIGNER 失敗した c1" ]] || fail "3 役の出力が違います: $out"
 
-# 名簿の 3 役でない作者（リーダー・Codex の役・名簿にいない作者・人間）の区切りは読み飛ばす。
 reset
 roster_fixture
 comments \
@@ -706,12 +657,10 @@ run state $TASK
 expect_status 0 'state 名簿にない作者'
 [[ -z $out ]] || fail "名簿の 3 役でない作者の区切りを出しています: $out"
 
-# 呼び出したのがリーダーなら、リーダーのスクワッドの名簿で読める。
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
 CALLER=$LEADER run state $TASK
 [[ $out == "区切り: $IMPL 待ち c1" ]] || fail "リーダーの呼び出しで読めません: $out"
 
-# 読めないものがあれば 1 で止まる。
 reset
 roster_fixture
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
@@ -736,7 +685,6 @@ run state $TASK
 expect_status 1 'state 値のファイルの誤り'
 ! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が起こしを触っています"
 
-# ---- 書いた実行の欄（source_task_id）のない区切りのコメント ----
 cp common/monitor/squad-run-cut-values "$monitor/"
 strip_field() { jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp" && mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"; }
 reset

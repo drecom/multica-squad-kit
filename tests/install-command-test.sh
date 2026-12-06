@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# README.md の 1 行のコマンドを取り出して、bash と zsh で流し、スタブの curl・gh と一時の置き場で確認する。本物の GitHub には触れない。
-# 手動の手順は tests/install-command-manual-test.sh が確認する。1 行のコマンドは、スタブの curl が返した入口（ルートの install.sh）を、擬似端末の中で流す。入口は最新のバージョンを出して取得・検証・展開し、
-# セットアップは端末から答えを読む。切れた入口と端末のないときは、何も取らずに終わる。
 set -euo pipefail
 source "$(dirname "$0")/install-command-fixture.sh"
 
-# 1 行のコマンド: curl が最新の Release の入口を取り、入口が最新のバージョンを出して、そのバージョンで取得・検証・展開・セットアップを流す。
 new_case oneline
 for shell in "${shells[@]}"; do
 	run_script "$shell" c "$oneline"
@@ -14,9 +10,7 @@ for shell in "${shells[@]}"; do
 	[[ $(calls 'release view ') == 1 ]] || fail "$shell: 最新のバージョンの読みが 1 回ではありません"
 	[[ $(grep -c '使うバージョン: ' "$case_dir/out") == 1 ]] || fail "$shell: バージョンを 1 回出していません"
 	grep -qxF "使うバージョン: $version" "$case_dir/out" || fail "$shell: 読んだバージョンを出していません"
-	# バージョンを出してから、取得する。
 	[[ $(grep -n '使うバージョン: ' "$case_dir/out" | head -1 | cut -d: -f1) -lt $(grep -n '取得します' "$case_dir/out" | head -1 | cut -d: -f1) ]] || fail "$shell: バージョンを出す前に取得しています"
-	# 入口の取得は curl で済んでおり、gh は配布物と SHA256SUMS を 1 回だけ取る。証明は SHA256SUMS、配布物の順に、4 つの指定で検証する。
 	[[ $(calls 'release download ') == 1 ]] || fail "$shell: 取得が 1 回ではありません"
 	grep -qx "release download $version --repo $repo_name --pattern $asset --pattern SHA256SUMS --dir .*" "$case_dir/gh.log" || fail "$shell: 配布物の取得が違います"
 	[[ $(normalized_attestations | tr '\n' '|') == "attestation verify SHA256SUMS$specs|attestation verify $asset$specs|" ]] || fail "$shell: 証明を検証する引数が違います"
@@ -25,7 +19,6 @@ for shell in "${shells[@]}"; do
 done
 echo "PASS oneline: bash と zsh の擬似端末で、curl が取った入口が最新のバージョンを出し、そのバージョンで取得・検証・展開・セットアップが流れる"
 
-# セットアップの質問には、端末から答える（標準入力は入口を流すパイプで、答えはそこから読まれない）。
 printf 'yes\n' >"$case_dir/answers"
 for shell in "${shells[@]}"; do
 	TTY_ANSWERS="$case_dir/answers" SETUP_READ=1 run_script "$shell" c "$oneline"
@@ -34,7 +27,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS oneline: セットアップは、端末から答えを読める'
 
-# bash -s -- のあとのバージョンと拡張は、入口へ届く。バージョンを渡したときは最新を読まず、拡張は setup.sh へ渡る。
 for shell in "${shells[@]}"; do
 	run_script "$shell" c "$(one_line_args "$version")"
 	[[ $rc == 0 ]] || fail "$shell: バージョンを渡した 1 行のコマンドが失敗しました（${rc}）"
@@ -53,7 +45,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS oneline: bash -s -- のあとのバージョンと拡張が届く（バージョンを渡せば最新を読まず、拡張は setup.sh へ渡る）'
 
-# 入口が途中で切れたとき（最後の呼び出しの閉じ括弧が欠けた、関数の途中で切れた）は、何も取らず、何も流さない。curl の失敗も、何も流さない。
 main_line=$(grep -n '^main() {' "$root/install.sh" | cut -d: -f1)
 for shell in "${shells[@]}"; do
 	CURL_MODE=trunc run_script "$shell" c "$oneline"
@@ -63,7 +54,6 @@ for shell in "${shells[@]}"; do
 	CURL_MODE=cut CURL_CUT_LINES=$((main_line + 3)) run_script "$shell" c "$oneline"
 	[[ $rc != 0 ]] || fail "$shell: 関数の途中で切れた入口が通りました"
 	nothing_ran
-	# 最後の呼び出しの行の途中で切れても、指定したバージョンや拡張が失われて最新のバージョンへ進まない。
 	CURL_MODE=mid run_script "$shell" c "$(one_line_args "$version --extension /ext/dir")"
 	[[ $rc != 0 ]] || fail "$shell: 最後の行の途中で切れた入口が通りました"
 	nothing_ran
@@ -74,7 +64,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS oneline: 切れた入口と curl の失敗は、何も取らず、何も流さない'
 
-# 端末を使えないとき（端末のない CI など）は、取得の前に止まり、ファイルに取ってから流すことを出す。
 for shell in "${shells[@]}"; do
 	TTY_MODE=notty run_script "$shell" c "$oneline"
 	[[ $rc == 1 ]] || fail "$shell: 端末がないときの終了コードが 1 ではありません（${rc}）"
@@ -85,7 +74,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS oneline: 端末がないときは、取得の前に止まる'
 
-# gh のバージョン: 2.102.0 以上を数として比べ、足りない・読めないときは、必要なバージョンを出して、何も取らずに止まる。
 for shell in "${shells[@]}"; do
 	for ok_out in 'gh version 2.102.0' 'gh version 2.103.0 (2026-02-01)' 'gh version 3.0.0' 'gh version 10.0.0'; do
 		gh_out=$ok_out run_script "$shell" c "$oneline"
@@ -105,7 +93,6 @@ for shell in "${shells[@]}"; do
 done
 echo 'PASS oneline: gh が 2.102.0 より古いか読めないときは、必要なバージョンを出して、取得も検証も流さない'
 
-# 失敗したらその先を流さない: 最新を読めない・形が違う、SHA256SUMS か配布物の証明が通らない。
 for shell in "${shells[@]}"; do
 	GH_LATEST_FAIL=1 run_script "$shell" c "$oneline"
 	[[ $rc != 0 ]] || fail "$shell: 最新を読めないのに通りました"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ひな形の契約だけを、全構成で確認する。確認するのは、構成ごとに残る役、役の欄、差し込みとマーク、大きさ、機械やほかのファイルが読む文字列、構成による出し分けである。
-# 役の指示・共通スキル・参照の文や句は、固定の文字列で確認しない。役が文に従うかは tests/leader-eval/ の範囲である。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -8,7 +6,6 @@ test_dir=$(mktemp -d "$root/tmp/agent-templates.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 roles='orchestrator planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 
-# 無いことの確認。`! grep` は set -e では失敗にならないので、見つかったら自分で止める。
 absent() {
 	if grep "$@" >/dev/null; then
 		echo "あってはならない語句があります: $*" >&2
@@ -24,10 +21,6 @@ render() {
  template_apply "$test_dir/values.json" "$test_dir/filter"
 }
 
-# 構成による出し分けの表。ひな形の条件の塊（IF から ELSE か ENDIF まで、ELSE から ENDIF まで）ごとに 1 行を置く。入れ子の IF だけを包む枝は数えない。
-# 1 行は「展開したファイル|条件」である。展開したファイルは、役の名前か squad・autopilots。
-# 条件は、塊を包む IF を外側から順に読んだまとまりを ' & ' でつなぐ。まとまりは役かランタイムのマーク（runtime-claude・runtime-codex）の並びで、どれかが有効なら成り立ち、先頭の ! で反転する。ELSE の側は、その IF のまとまりに ! を付ける。
-# 同じファイルに同じ条件の塊が 2 つ以上あれば、その数だけ行を置く。塊の中の文言は見ない。新しい出し分けを足したら、ここに行を足す。
 cat >"$test_dir/branch-table" <<'BRANCH_TABLE'
 ci-monitor|runtime-codex
 ci-monitor|!runtime-codex
@@ -107,7 +100,6 @@ autopilots|runtime-claude & runtime-codex
 autopilots|runtime-claude & !runtime-codex
 autopilots|!runtime-claude
 BRANCH_TABLE
-# 形の照合: ひな形のマークを読み、塊ごとに条件を出す（list）。または塊の直下の行を、塊の番号を持つ 1 行に替える（mark）。
 branch_scan() {
 	awk -v mode="$1" '
 		function cond_of(d,   i, s) {s=cond[1]; for(i=2;i<=d;i++) s=s " & " cond[i]; return s}
@@ -147,7 +139,6 @@ cond_holds() {
 		rest=${rest#* & }
 	done
 }
-# 表の行を読み込み、ファイルと条件の書き方を照合する。
 table_file=(); table_cond=(); table_yes=(); table_no=()
 while IFS='|' read -r file cond; do
 	case " $roles squad autopilots " in *" $file "*) ;; *) echo "出し分けの表のファイルが不正です: $file|$cond" >&2; exit 1 ;; esac
@@ -163,7 +154,6 @@ while IFS='|' read -r file cond; do
 	done
 	table_file+=("$file"); table_cond+=("$cond"); table_yes+=(0); table_no+=(0)
 done <"$test_dir/branch-table"
-# 形の照合: 表とひな形の塊が、ファイルと条件の組と、その数まで一致する。
 for name in $roles squad autopilots; do
 	branch_scan list "$(branch_template "$name")" | sed "s/^/$name|/"
 done | LC_ALL=C sort >"$test_dir/branch-template"
@@ -177,7 +167,6 @@ if ! cmp -s "$test_dir/branch-table-sorted" "$test_dir/branch-template"; then
 	exit 1
 fi
 echo "PASS templates: 出し分けの表が、ひな形の塊 ${#table_file[@]} とファイル・条件・数まで一致する"
-# 展開の照合: 塊の直下の行を番号の行に替えた写しを展開し、表の読み方で条件が成り立つ塊だけが出る。展開したファイルがその構成にないときは飛ばす。
 check_branches() {
 	local name i cond
 	for name in $roles squad autopilots; do
@@ -238,7 +227,6 @@ EOF
 		grep -q '^## このプロジェクトの値$' "$test_dir/$scenario/$role"
 		grep -qx -- '- プロジェクトのリポジトリの一覧: `example/project`、`example/client`' "$test_dir/$scenario/$role"
 		if grep -Eq '\{\{|<!-- (IF|ELSE|ENDIF)' "$test_dir/$scenario/$role"; then exit 1; fi
-		# 役のモデルと、試しで外した道具が指示に出ないことを確認する。
 		case $role in
 			claude-principal|code-reviewer)
 				[[ $role != claude-principal ]] || grep -q '^model: claude-' "$test_dir/filtered"
@@ -253,19 +241,17 @@ EOF
 					exit 1
 				fi ;;
 			security-reviewer)
-				# Claude のモデルには /security-review の呼び出しを出し、それ以外のモデルには出さない。
 				if grep -q '^model: claude-' "$test_dir/filtered"; then
-					grep -qF '`/security-review` は `origin/HEAD...`' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しがありません' >&2; exit 1; }
-				elif grep -qF '/security-review' "$test_dir/$scenario/$role"; then
-					printf '%s\n' 'Claude でないモデルの指示に /security-review が出ています' >&2
+					grep -qF '`role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しの行がありません' >&2; exit 1; }
+				elif grep -qF '組み込みのセキュリティレビューを呼ぶとき' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Claude でないモデルの指示に /security-review の呼び出しの行が出ています' >&2
 					exit 1
 				fi ;;
 			ux-reviewer|qa)
-				# Codex のモデルには view_image の呼び出しを出し、それ以外のモデルには出さない。
 				if grep -q '^model: gpt-' "$test_dir/filtered"; then
-					grep -qF '実行の中の `view_image` で読む' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示に view_image の呼び出しがありません' >&2; exit 1; }
-				elif grep -qF 'view_image' "$test_dir/$scenario/$role"; then
-					printf '%s\n' 'Codex でないモデルの指示に view_image が出ています' >&2
+					grep -qF '`screen-check.md` の「スクショを読むとき（役のモデルが Codex のとき）」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示にスクショを読む行がありません' >&2; exit 1; }
+				elif grep -qF 'スクショを読むとき' "$test_dir/$scenario/$role"; then
+					printf '%s\n' 'Codex でないモデルの指示にスクショを読む行が出ています' >&2
 					exit 1
 				fi ;;
 		esac
@@ -282,7 +268,6 @@ EOF
 	check_branches
 	echo "PASS templates: $scenario の有効な役だけが残り、値を文字列のまま差し込み、出し分けた塊が表の条件に合う"
 done
-# & を含む行は、条件が成り立つ構成と外れる構成を 1 つ以上ずつ通す。
 for i in "${!table_file[@]}"; do
 	[[ ${table_cond[$i]} == *' & '* ]] || continue
 	[[ ${table_yes[$i]} -ge 1 && ${table_no[$i]} -ge 1 ]] || {
@@ -292,7 +277,6 @@ for i in "${!table_file[@]}"; do
 done
 echo "PASS templates: 出し分けの表の & を含む行のすべてが、成り立つ構成と外れる構成を持つ"
 
-# 読む側: squad-cli-lib の squad_cli_read_ci_monitor。展開したリーダーの指示を agent-get の応答に入れる。
 (
 	source "$root/common/monitor/squad-cli-lib"
 	fixture="$root/tests/fixtures/cli/agent-get.json"
@@ -322,18 +306,17 @@ echo "PASS templates: 出し分けの表の & を含む行のすべてが、成�
 	done
 )
 
-# 原則・索引・人間の待ちは、役の構成によらず残る。
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator
 	[[ -f $file ]] || continue
 	[[ $(wc -c <"$file") -le 12288 ]]
 	awk '/^## 判断の優先の原則$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/principles"
+	sed -n '/^## 判断の優先の原則の 2〜6$/,$p' "$root/common/skills/squad-handoff/references/leader-principles.md" >>"$test_dir/principles"
 	[[ $(grep -cE '^[1-7]\. \*\*' "$test_dir/principles") -eq 7 ]]
-	# 原則 7 に数え方の行は書かない。数え方は参照のファイルだけに書く。
 	absent -qF '往復' "$test_dir/principles"
 	absent -qF '同じ失敗' "$test_dir/principles"
 	awk '/^## / {print}' "$file" >"$test_dir/headings"
-	printf '%s\n' '## 判断の優先の原則' '## 受け取ったら確認すること' '## 場面と手順' '## 重要の基準' '## このスクワッドの役' '## 人間を待つところ' '## このプロジェクトの値' >"$test_dir/want-headings"
+	printf '%s\n' '## 判断の優先の原則' '## 場面と手順' '## このスクワッドの役' '## 人間を待つところ' '## このプロジェクトの値' >"$test_dir/want-headings"
 	cmp "$test_dir/headings" "$test_dir/want-headings"
 	awk '/^## 場面と手順$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/index"
 	for ref in $(grep -oE 'leader-[a-z-]+\.md' "$test_dir/index" | sort -u); do
@@ -341,7 +324,6 @@ for dir in "$test_dir/"*/; do
 	done
 done
 echo 'PASS templates: 全構成のリーダーは見出しの並び・索引の参照先・12KB 以内を保つ'
-# 思考の深さ: Claude で動くリーダーと修正の役は medium、Codex で動くリーダーは high、QA は medium、Codex の修正の役は high のまま。
 for dir in "$test_dir/"*/; do
 	scenario=$(basename "$dir")
 	[[ -f $dir/orchestrator ]] || continue
@@ -355,7 +337,6 @@ done
 echo 'PASS templates: 思考の深さは Claude のリーダーと claude-fixer が medium、Codex のリーダーと codex-fixer が high、QA が medium'
 runtimes='["claude","codex"]'
 
-# 全分岐で長い方を足した上限を測る。役の相関を無視するので、すべての組み合わせを上回る。
 python3 - "$root/common/agents/orchestrator.md" "$root/tests/leader-eval/values.json" <<'PY_SIZE'
 import json, re, sys
 from pathlib import Path
@@ -377,7 +358,6 @@ assert stack[0][0] <= 12288, stack[0][0]
 print(f"PASS templates: 全分岐の大きさの上限 {stack[0][0]} bytes <= 12KB")
 PY_SIZE
 
-# 上限の余白: 役のメンションのリンクは「このスクワッドの役」だけに置き、「このプロジェクトの値」には名前と ID の行、スクワッドと呼ぶ人間のリンク、見張りの 3 役のリンクだけを残す。
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator
 	[[ -f $file ]] || continue
@@ -394,7 +374,6 @@ for role in ci-monitor usage-monitor dependabot-merger; do
 done
 echo 'PASS templates: 13 の役のメンションのリンクの行は「このプロジェクトの値」に戻らず、見張りの 3 役のリンクは残る'
 
-# 画像の添付の手順の見出しと、添付のコマンドの形。読む側は、「squad-handoff の「画像を載せる」」と名前で指す qa・実装・修正の役の指示。
 image_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## 画像を載せる' "$image_skill"
 grep -qxF '## 人間に操作を頼む前に' "$root/common/skills/squad-handoff/references/human-ops.md"
@@ -404,7 +383,6 @@ for text in 'gh pr comment' --attach 'multica issue comment add' --attachment; d
 done
 echo 'PASS image templates: 共通スキルの画像の節の見出しと、添付のコマンドの形を保つ'
 
-# 開始時の確認の見出しと呼び方。読む側は、見出しを名前で指す orchestrator・usage-monitor・ci-monitor・dependabot-merger の指示と、SKILL.md の「実行の始めの確認」。
 preflight_section() {
 	awk '/^## 実行の始めの確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$1"
 }
@@ -413,7 +391,6 @@ assert_preflight() {
 	grep -qF -- squad-preflight "$test_dir/preflight"
 }
 assert_preflight "$root/common/skills/squad-handoff/SKILL.md"
-# バージョンのずれの設計の受け入れ条件 9-2 で保つ範囲と終了コード。
 grep -qF 'GitHub に書き込む、または `squad-` の見張りを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。' "$test_dir/preflight"
 grep -qF 'どちらもしない実行では、この確認は流さない。' "$test_dir/preflight"
 grep -qF '終了コード 0 のときだけ、以降の処理へ進む。' "$test_dir/preflight"
@@ -421,7 +398,7 @@ grep -qF -- '`squad-preflight --skill squad-handoff <タスク>`' "$test_dir/pre
 grep -qF -- '`squad-preflight --skill squad-handoff`' "$test_dir/preflight"
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	first_check=$(awk '/^## 受け取ったら確認すること$/ {inside=1; next} inside && /^- / {print; exit}' "$dir/orchestrator")
+	first_check=$(awk '/^## 受け取ったら確認すること$/ {inside=1; next} inside && /^- / {print; exit}' "$root/common/skills/squad-handoff/references/leader-receive.md")
 	[[ $first_check == *'squad-handoff の「実行の始めの確認」'* ]]
 	[[ $first_check != *'squad-preflight'* ]]
 	for role in ci-monitor dependabot-merger usage-monitor; do
@@ -459,7 +436,6 @@ for runtime in claude codex; do
 			[[ $(template_field "$file" thinking_level) == high ]]
 		else [[ $model == "$expected" ]]; fi
 		for field in thinking_level max_concurrent_tasks skills; do
-			# Codex だけの構成のリーダーは high。Claude を使う構成の medium とは別の値で、上の思考の深さの確認が見る。
 			[[ $role == orchestrator && $field == thinking_level && $runtime == codex ]] && continue
 			[[ $(template_field "$file" "$field") == "$(template_field "$test_dir/all/$role" "$field")" ]]
 		done
@@ -467,7 +443,6 @@ for runtime in claude codex; do
 done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
 
-# 要件を決める役は、Claude を使う構成では Fable 5.2、Codex だけでは GPT-6.2 Astra で、どの構成でも high にする。
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]
 	[[ $(template_field "$test_dir/$scenario/planner" thinking_level) == high ]]
@@ -476,7 +451,6 @@ done
 [[ $(template_field "$test_dir/runtime-codex-only/planner" thinking_level) == high ]]
 echo 'PASS templates: 要件を決める役は Claude を使う構成で Fable 5.2、Codex だけで GPT-6.2 Astra の high にする'
 
-# 設計の役は、Claude を使う構成では Opus 5.5、Codex だけでは GPT-6.2 Sol で、どの構成でも high にする。
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
 	[[ $(template_field "$test_dir/$scenario/designer" thinking_level) == high ]]
@@ -493,8 +467,6 @@ printf 'codex\neither\n' >"$test_dir/runtime-want"
 cmp "$test_dir/runtime-result" "$test_dir/runtime-want"
 echo 'PASS templates: ランタイムのマークを役とは別に評価し、ELSEと役とのOR条件を展開する'
 
-# 読む側: common/monitor/squad-usage-check が、環境変数 USAGE_CHECK_RUNTIMES と CLAUDE_CONFIG_DIR を読む。
-# 使用上限の役とオートパイロットの指示が、ランタイムと、Claude を使うときだけの CLAUDE_CONFIG_DIR を渡す。
 for scenario in all runtime-claude-only runtime-codex-only; do
 	case $scenario in all) expected='claude codex' ;; runtime-claude-only) expected=claude ;; runtime-codex-only) expected=codex ;; esac
 	for file in usage-monitor autopilots; do
@@ -507,8 +479,6 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 done
 echo 'PASS templates: 使用上限の役とオートパイロットに、選択したランタイムの値と環境だけを残す'
 
-# 読む側: common/monitor/squad-pr-watch の conflicts-check・conflicts・unlinked を、リーダーが leader-pr-merge.md の手順で呼ぶ。
-# コンフリクトの状態の確認と規則の入れ直しは別の節で、呼び方を持つ。
 pr_link_ref="$root/common/skills/squad-handoff/references/leader-pr-link.md"
 pr_ci_ref="$root/common/skills/squad-handoff/references/leader-pr-ci.md"
 pr_merge_ref="$root/common/skills/squad-handoff/references/leader-pr-merge.md"
@@ -516,8 +486,6 @@ check_section=$(awk '/^## コンフリクトの状態の確認$/ {inside=1; next
 rearm_section=$(awk '/^## 規則の入れ直し$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$pr_merge_ref")
 grep -qF 'squad-pr-watch conflicts-check <タスク>' <<<"$check_section"
 if grep -qF 'squad-pr-watch conflicts <タスク>' <<<"$check_section"; then exit 1; fi
-# 手でマージへ回す経路（decide が止まり、解消の引き継ぎのあとに戻る経路）から、conflicts と unlinked を登録できる。
-# 最上位の役の有無で分けず、conflicts を unlinked より先に流す。
 grep -qF 'squad-pr-watch conflicts <タスク>' <<<"$rearm_section"
 grep -qF 'squad-pr-watch unlinked <タスク>' <<<"$rearm_section"
 if grep -qF 'squad-pr-watch conflicts-check' <<<"$rearm_section"; then exit 1; fi
@@ -532,8 +500,6 @@ state_section=$(awk '/^## PR の状態を書く$/ {inside=1; next} inside && /^#
 grep -qF 'コンフリクト:' <<<"$state_section"
 echo 'PASS templates: 参照は状態の確認と規則の入れ直しを分け、squad-handoff は PR の状態の節を持つ'
 
-# 読む側: リーダーが leader-pr-link.md の手順どおりに、common/monitor/squad-pr-watch link-check を呼ぶ。
-# 紐付けの確認の節が持つ link-check の呼び方と、展開後のリーダーがこの手順へ向く語。
 link_section=$(awk '/^## PR の紐付けの確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_link_ref")
 grep -qF 'squad-pr-watch link-check <タスク>' <<<"$link_section"
 ! grep -qF 'multica issue pull-requests' <<<"$link_section"
@@ -543,8 +509,6 @@ for dir in "$test_dir/"*/; do
 done
 echo 'PASS templates: 紐付けの確認の節に link-check の呼び方を残し、全構成のリーダーがこの手順へ向く'
 
-# 読む側: リーダーが返事を待つ回の前と、ほかの理由で人間を呼ぶ前に、その場面の参照から link-check を流す。
-# 分ける前の表が link-check を指した 2 つの時機を、分けたあとの参照が持つ。
 review_request_section=$(awk '/^## レビューと E2E の依頼$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-review-request.md")
 grep -qF 'squad-pr-watch link-check <タスク>' <<<"$review_request_section"
 grep -qF 'leader-pr-link.md' <<<"$review_request_section"
@@ -553,13 +517,10 @@ grep -qF 'squad-pr-watch link-check <タスク>' <<<"$human_call_section"
 grep -qF 'leader-pr-link.md' <<<"$human_call_section"
 echo 'PASS templates: 返事を待つ回の前と人間を呼ぶ前の参照が、link-check を流す文と食い違いの場面への移り先を持つ'
 
-# 読む側: リーダーの始めの確認は squad-task-read、人間を呼んで止まる所と結果を書く所は squad-task-post を使う。
-# 指示は読み取りを 1 回の呼び出しにし、参照は止まる所の状態の変更を squad-task-post に向ける。
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	grep -qF 'squad-task-read <タスク>' "$dir/orchestrator"
+	grep -qF 'squad-task-read <タスク>' "$root/common/skills/squad-handoff/references/leader-receive.md"
 	grep -qF 'squad-task-post <タスク> --status in_review --content-file <ファイル>' "$dir/orchestrator"
-	# 始めの確認の読み取りは 1 回の呼び出しにまとめ、タスクとコメントの個別の読み取りは指示に残さない。
 	! grep -qE 'multica issue (get|comment list)' "$dir/orchestrator"
 done
 leader_refs=$root/common/skills/squad-handoff/references
@@ -569,7 +530,6 @@ done
 grep -qF 'squad-task-read <タスク>' "$leader_refs/leader-run-wake.md"
 echo 'PASS templates: リーダーの指示と参照が、始めの確認に squad-task-read、人間を呼んで止まる所に squad-task-post を使う'
 
-# 人間を呼ぶ場面の置き換え: PR の紐付け・CI・マージの前の確認は、食い違いを PR を作った役へ戻し、直らないときは続く失敗の扱いに従い、止まるのは致命的な問題だけにする。
 for removed in '両方を示して人間を呼び' '作業先を示して人間を呼ぶ' '理由の行だけを添えて人間を呼び' '3 回目は頼まず、行を添えて人間を呼ぶ'; do
 	for ref in leader-pr-link.md leader-pr-ci.md leader-pr-merge.md; do
 		! grep -qF -- "$removed" "$leader_refs/$ref"
@@ -580,20 +540,16 @@ for phrase in 'PR を作った役へ戻し' '`squad-pr-link` で直してもら�
 done
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_ci_ref"
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_merge_ref"
-# 手で書くマージの依頼の 3 の項目は、指摘の一覧を review-reply.md の書き方と照らし、合わなければ依頼を書かず「直さない扱いを照らせない」の行に従う。
 merge_item3='3. ⚠️ の `指摘の一覧:` は `- <役> <番号>. <重大度>: <場所>。扱い: <扱い>。影響: <影響>` で 1 件ずつ写す。写す前に `review-reply.md` の書き方と照らす。合わなければ依頼を書かず、[理由の表](leader-review-stuck.md#decide-が決められないときの理由)の `直さない扱いを照らせない` の行に従う'
 grep -qxF -- "$merge_item3" "$pr_merge_ref"
-# 人間を呼ぶ行は、致命的な問題かマージの依頼のどちらかの語を持つ（フェーズ 14 の検査と同じ条件）。
 for ref in leader-pr-link.md leader-pr-ci.md; do
 	while IFS= read -r line; do
 		grep -qE '致命的な問題|fatal\.md|要件の合意|マージの依頼|マージを頼む' <<<"$line"
 	done < <(grep -F '人間を呼' "$leader_refs/$ref")
 done
-# 取り消した実行は戻せないので、実行の停止は人間が決める。
 grep -qF '取り消した実行は戻せないので、致命的な問題（外へ出る変更）と同じに、人間が決める。' "$leader_refs/leader-run-stop.md"
 echo 'PASS templates: PR の紐付け・CI・マージの前の確認が、食い違いを PR を作った役へ戻し、直らないときは続く失敗の扱いに従い、手で書くマージの依頼の 3 の項目と実行の停止が設計のとおりである'
 
-# 読む側: リーダーが leader-pr-ci.md の手順どおりに、common/monitor/squad-pr-watch の ci-now・conflicts-check と、common/monitor/squad-pr-link の `紐付け:` の判定を読む。
 now_section=$(awk '/^## 紐付いていない PR のその場の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
 for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID>' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
 	grep -qF "$phrase" <<<"$now_section"
@@ -602,10 +558,7 @@ ci_section=$(awk '/^## CI$/ {inside=1; next} inside && /^## / {exit} inside {pri
 grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
 grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <見張り役の ID>' <<<"$rearm_section"
 
-# 紐付いていない PR の定期確認の規則は見張り役を起こす。リーダーは見張り役の知らせで起きるので、リーダーの参照に「規則で起きたとき」の節はない。
 ! grep -qF "## マージ待ちの定期確認で起きたとき" "$root/common/skills/squad-handoff/references/leader-run-wake.md"
-# 読む側: 書くのは common/monitor/squad-pr-watch の unlinked。読むのは common/monitor/squad-review-next の decide と、行をコメントに写すリーダー。
-# `見張り:` の名前は、同じ語がほかの節にもあるので、行を写す 3 つの節に絞って探す。1 つ目は ### の見出しなので、次の # の行で区切る。
 decide_section=$(awk '/^### decide が流すマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
 comment_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_merge_ref")
 for section in "$decide_section" "$rearm_section" "$comment_section"; do
@@ -625,7 +578,6 @@ for role in ci-monitor usage-monitor dependabot-merger; do
 	if grep -q '^role:' "$test_dir/all/$role"; then exit 1; fi
 	grep -qx 'max_concurrent_tasks: 1' "$test_dir/all/$role"
 done
-# 見張りの役の指示とオートパイロットが、ホストのスクリプトへ渡す引数と値（squad-pr-watch・squad-dependabot-merge・squad-usage-check）と、setup が登録するオートパイロットの名前。
 grep -qF 'squad-pr-watch ci-check <タスク> agent-orchestrator agent-ci-monitor' "$test_dir/all/ci-monitor"
 grep -qF 'squad-dependabot-merge example/project project-a list' "$test_dir/all/autopilots"
 for token in USAGE_CHECK_PROJECT project-a USAGE_CHECK_MEMBER member-a; do
@@ -635,7 +587,6 @@ grep -qF '使用上限の見張り demo-member-a' "$test_dir/all/autopilots"
 grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/autopilots"
 echo 'PASS templates: 見張りはスクワッド外でホストの引数を使う'
 
-# 非ゼロ終了の報告で、ホストの 2 つの出力を同じ返信に渡す契約を確認する。
 (
 	reply_step=$(awk '/^## 結果の出し方$/ {inside=1; next}
 		inside && /^## / {exit}
@@ -661,7 +612,6 @@ echo 'PASS templates: 見張りはスクワッド外でホストの引数を使�
 )
 echo 'PASS templates: 所有者不一致と返信先欠落の両方を見張り役の非ゼロ終了の報告に渡す'
 
-# 読む側: セットアップ（setup.sh と lib/workspace.sh）が common/labels を読み、lib/host.sh が common/codex/config.toml のマークの行を読む。
 awk -F'|' '!/^#/ && NF {if(NF!=3 || $2 !~ /^#[0-9a-f]+$/ || length($2)!=7 || seen[$1]++) exit 1; count++} END {if(count!=5) exit 1}' "$root/common/labels"
 for label in 開発 運用 検証 指示の改善 重要; do grep -q "^$label|" "$root/common/labels"; done
 grep -qx '# multica-squad-kit-managed' "$root/common/codex/config.toml"
@@ -669,7 +619,36 @@ grep -qx 'allow_login_shell = false' "$root/common/codex/config.toml"
 if grep -Eq 'mcp_config:|max_concurrent_tasks: [2-9]|^skills:.*e2e-test|github-link' "$root/common/agents/"*.md "$root/common/autopilots.md"; then exit 1; fi
 echo 'PASS templates: 5 ラベルとマーク付き Codex 設定を持ち、固有の接続やメモリの上限を含めない'
 
-# 最上位の役は、系統ごとに決まったモデルと推論の強さを持ち、読んで指摘するだけにする。
+principal_ref="$root/common/skills/squad-handoff/references/role-principal.md"
+designer_ref="$root/common/skills/squad-handoff/references/role-designer.md"
+planner_ref="$root/common/skills/squad-handoff/references/role-planner.md"
+review_common_ref="$root/common/skills/squad-handoff/references/review-common.md"
+code_reviewer_ref="$root/common/skills/squad-handoff/references/role-code-reviewer.md"
+security_reviewer_ref="$root/common/skills/squad-handoff/references/role-security-reviewer.md"
+performance_reviewer_ref="$root/common/skills/squad-handoff/references/role-performance-reviewer.md"
+ux_reviewer_ref="$root/common/skills/squad-handoff/references/role-ux-reviewer.md"
+qa_ref="$root/common/skills/squad-handoff/references/role-qa.md"
+screen_check_ref="$root/common/skills/squad-handoff/references/screen-check.md"
+view="$test_dir/view"
+for scenario_dir in "$test_dir"/*/; do
+	scenario=$(basename "$scenario_dir")
+	[[ $scenario == view ]] && continue
+	mkdir -p "$view/$scenario"
+	for rendered in "$scenario_dir"*; do
+		[[ -f $rendered ]] || continue
+		cp "$rendered" "$view/$scenario/$(basename "$rendered")"
+		case $(basename "$rendered") in
+		claude-principal | codex-principal) cat "$principal_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		code-reviewer) cat "$code_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		security-reviewer) cat "$security_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		performance-reviewer) cat "$performance_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		ux-reviewer) cat "$ux_reviewer_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		qa) cat "$qa_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		esac
+	done
+done
 principal_model() { awk -F': ' -v key="$2" '$1==key {print $2}' "$root/common/agents/$1.md"; }
 test "$(principal_model claude-principal model)" = claude-fable-5-2
 test "$(principal_model codex-principal model)" = gpt-6.2-astra
@@ -677,14 +656,14 @@ for role in claude-principal codex-principal; do
 	test "$(principal_model "$role" thinking_level)" = xhigh
 	test "$(principal_model "$role" skills)" = 'squad-handoff, verify'
 	[[ $(principal_model "$role" role) == 最上位のレビュー* ]]
-	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$root/common/agents/$role.md"
+	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$review_common_ref"
+	grep -qF '`role-principal.md` の「結果の出し方」' "$root/common/agents/$role.md"
 	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|security-reviewer|designer'; then exit 1; fi
 	grep -qF '`重要`' "$root/common/agents/$role.md"
 	grep -qF '診断:' "$root/common/agents/$role.md"
-	grep -qF '直す役:' "$root/common/agents/$role.md"
+	grep -qF '直す役:' "$principal_ref"
 	grep -qF '  - 診断:' "$root/common/agents/$role.md"
 	absent -qF 'ラベル `重要` があるタスクだけで呼ばれます' "$root/common/agents/$role.md"
-	# 最終レビューの範囲は、短い道のタスクを除く。説明・役・本文の始めが同じ範囲を書く。始めの文は、要件を決める役の文書が名前で指すので、変えずにあとへ足す。
 	[[ $(principal_model "$role" description) == 短い道を除くすべてのタスクの最終レビューと* ]]
 	[[ $(principal_model "$role" role) == "最上位のレビュー。短い道を除くすべてのタスクの PR の最終レビュー"* ]]
 	grep -qF '最終レビューは、文書だけのものも含むすべてのタスクで行います。人間が同意した小さいタスク（短い道）では行いません。' "$root/common/agents/$role.md"
@@ -703,29 +682,27 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 		grep -qx 'thinking_level: xhigh' "$file"
 		grep -q '^description:.*診断' "$file"
 		grep -q '^role:.*診断' "$file"
-		grep -qxF '診断: <直せる | 人間の判断が要る>' "$file"
-		grep -qxF '直す役: <修正の役 | 設計の役 | なし>' "$file"
-		# 診断の要約の行の順は、返すものの行の順と同じで、診断の行は設計への指摘の行のあとにある。
-		diag_line=$(grep -nxF '診断: <直せる | 人間の判断が要る>' "$file" | head -1 | cut -d: -f1)
-		sed -n "$((diag_line - 4)),$((diag_line + 1))p" "$file" >"$test_dir/diag-lines"
-		printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直す役: <修正の役 | 設計の役 | なし>' >"$test_dir/diag-want"
-		cmp "$test_dir/diag-lines" "$test_dir/diag-want" || { echo "診断の行の順が違う: $role" >&2; exit 1; }
-		# 読む差分を決めるのは、節「受け取ったら最初に確認すること」の文。担当の節にも `見る範囲:` があるので、この節だけを取り出して探す。読む側は最上位の役、書く側は common/monitor/squad-review-next。
-		range_section=$(awk '/^## 受け取ったら最初に確認すること$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file")
-		for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の SHA>`'; do
-			grep -qF -- "$phrase" <<<"$range_section"
-		done
-		# 担当の節の最終レビューの文も、再確認で見る差分を `見る範囲:` で示す。同じ名前がほかの節にもあるので、この節を取り出して探す。
+		grep -qF '`role-principal.md` の「診断で返すこと」' "$file"
+		grep -qF '`role-principal.md` の「受け取ったら最初に確認すること」' "$file"
+		absent -qF '「受け取ったら最初に確認すること（要件の役がいないとき）」' "$file"
+		absent -qF '「結果の出し方（要件の役がいないとき）」' "$file"
+		absent -qF '「受け取ったら最初に確認すること（セキュリティの役がいないとき）」' "$file"
 		duty_section=$(awk '/^## 担当すること・しないこと$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file")
 		grep -qF -- '`見る範囲:`' <<<"$duty_section"
 	done
+done
+diag_line=$(grep -nxF '診断: <直せる | 人間の判断が要る>' "$principal_ref" | head -1 | cut -d: -f1)
+sed -n "$((diag_line - 4)),$((diag_line + 1))p" "$principal_ref" >"$test_dir/diag-lines"
+printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直す役: <修正の役 | 設計の役 | なし>' >"$test_dir/diag-want"
+cmp "$test_dir/diag-lines" "$test_dir/diag-want" || { echo "診断の行の順が違う: role-principal.md" >&2; exit 1; }
+range_section=$(awk '/^## 受け取ったら最初に確認すること$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$principal_ref")
+for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の SHA>`'; do
+	grep -qF -- "$phrase" <<<"$range_section"
 done
 [[ ! -f $test_dir/runtime-claude-only/codex-principal && ! -f $test_dir/runtime-codex-only/claude-principal ]]
 [[ -f $test_dir/runtime-claude-only/claude-principal && -f $test_dir/runtime-codex-only/codex-principal && -f $test_dir/all/claude-principal && -f $test_dir/all/codex-principal ]]
 echo 'PASS templates: 最上位の役は、系統ごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わない系統には置かない'
 
-# 読む側: 役の指示（orchestrator と最上位の役）と common/monitor/squad-review-next が、leader-principal.md・leader-principal-pick.md・leader-dispatch.md の見出しを名前で指す。
-# 最上位の役の参照の見出しと、リーダーの重要の基準の見出し。
 refs="$root/common/skills/squad-handoff/references"
 for heading in 判断する時機 重要のマークの記録 修正の依頼の数え方; do
 	grep -qxF "## $heading" "$refs/leader-principal.md"
@@ -733,9 +710,7 @@ done
 for heading in 最上位の役を呼ぶところ 返事の待ち方 最上位の役の選び方; do
 	grep -qxF "## $heading" "$refs/leader-principal-pick.md"
 done
-for scenario in all runtime-claude-only runtime-codex-only; do
-	grep -qxF '## 重要の基準' "$test_dir/$scenario/orchestrator"
-done
+grep -qxF '## 重要の基準' "$refs/leader-principal.md"
 for role in claude-principal codex-principal; do
 	grep -qF -- "- \`$role\`:" "$test_dir/all/orchestrator"
 done
@@ -748,7 +723,7 @@ grep -qF 'claude-principal' "$test_dir/runtime-claude-only/orchestrator"
 grep -qF 'codex-principal' "$test_dir/runtime-codex-only/orchestrator"
 grep -qxF '## 重要の基準' "$root/skeleton/project.md"
 grep -qF '[記入: このプロジェクトで重要なタスクとみなす条件' "$root/skeleton/project.md"
-grep -qxF '## ラベル `重要` のあるタスク' "$root/common/agents/designer.md"
+grep -qxF '## ラベル `重要` のあるタスク' "$designer_ref"
 echo 'PASS templates: 重要の基準の見出しと系統ごとの役の有無を保ち、最上位の役の参照の見出しを置く'
 
 for broken in unknown-role missing-value unclosed else-twice; do
@@ -763,7 +738,6 @@ for broken in unknown-role missing-value unclosed else-twice; do
 done
 echo 'PASS templates: 未知の役・値の不足・マークの不整合は展開を失敗させる'
 
-# 挿入した文字列に差し込みやマークがあっても、再解釈しない。
 printf '%s\n' '{{project_name}}' >"$test_dir/literal"
 printf '%s\n' '{"project_name":"literal {{missing_value}} & $HOME \\ <!-- IF planner -->\nnext"}' >"$test_dir/literal.json"
 template_apply "$test_dir/literal.json" "$test_dir/literal" >"$test_dir/literal.out"
@@ -771,26 +745,24 @@ jq -jr '.project_name+"\n"' "$test_dir/literal.json" >"$test_dir/literal.want"
 cmp "$test_dir/literal.out" "$test_dir/literal.want"
 echo 'PASS templates: 差し込んだ値のマーク・記法・改行・引用文字を再解釈しない'
 
-# PR を作った直後の紐付けの呼び方と、失敗の記録の行。読む側は、`紐付けの失敗:` の行を読む common/monitor/squad-review-next と、呼び方を実行する設計・実装の役。
 skill="$root/common/skills/squad-handoff/SKILL.md"
 pr_skill="$root/common/skills/squad-handoff/references/pr.md"
 reply_skill="$root/common/skills/squad-handoff/references/review-reply.md"
 for scenario in all runtime-claude-only runtime-codex-only; do
-	for role in designer claude-implementer codex-implementer; do
-		file="$test_dir/$scenario/$role"
+	for role in designer; do
+		file="$view/$scenario/$role"
 		[[ -f $file ]] || continue
 		grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>`' "$file"
 	done
 done
+grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>`' "$refs/role-implementer.md"
 sed -n '/^## PR を作る・実装を積む$/,/^### PR の本文の置き場所と順序$/p' "$pr_skill" >"$test_dir/pr-link-procedure"
-# 手順のバッククォートの語は、種類に分けて見る。種類ごとの見る・見ないと理由は tests/pr-link-procedure-table.tsv にあり、表の行ごとに手順を 1 か所だけ変えた写しを作って、検査が落ちる・通るを照合する。説明文は固定しない。読む側は common/monitor/squad-pr-link・squad-pr-watch・squad-review-next と leader-run-status.md で、鍵の pr_url と branch を読む。
 pr_link_check="$root/tests/pr-link-procedure-check.py"
 python3 "$pr_link_check" check "$test_dir/pr-link-procedure"
 python3 "$pr_link_check" table "$root/tests/pr-link-procedure-table.tsv" "$test_dir/pr-link-procedure" >"$test_dir/pr-link-table.out"
 grep -F 'gh pr create --title' "$test_dir/pr-link-procedure" | grep -qF 'タイトルの末尾に、半角の丸括弧でタスクの識別子を入れる'
 grep -qF 'gh pr edit --title --body-file' "$test_dir/pr-link-procedure"
 grep -qF 'タイトルの末尾のタスクの識別子は残す' "$test_dir/pr-link-procedure"
-# 連携なしの知らせの返信先として、きっかけのコメントの ID を渡す。省くのは、きっかけのコメントがない実行だけ。
 grep -qF '`squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>` を呼ぶ' "$test_dir/pr-link-procedure"
 grep -qF 'きっかけのコメントがない実行は、この引数を省く' "$test_dir/pr-link-procedure"
 title_exception='タスクの識別子は、Multica が自動で関連付けるため、PR のタイトルに限り末尾に入れる。'
@@ -803,68 +775,55 @@ absent -qF '紐付け済みとして飛ばす' "$test_dir/pr-link-procedure"
 absent -qF 'PR とタスクは、タスクの画面で URL を指定して紐付ける' "$test_dir/pr-link-procedure"
 echo "PASS templates: 全構成で PR 作成直後に squad-pr-link を呼び、手順のバッククォートの語を種類ごとに見て、紐付けの失敗の記録の行と metadata の鍵（pr_url と branch）を保つ（$(<"$test_dir/pr-link-table.out")）"
 
-for heading in 本文の書き方 引き継ぐとき; do
-	grep -qx "#\{2,3\} $heading" "$skill"
-done
+grep -qx '#\{2,3\} 本文の書き方' "$root/common/skills/squad-handoff/references/comment.md"
+grep -qx '#\{2,3\} 引き継ぐとき' "$root/common/skills/squad-handoff/references/handoff.md"
 for heading in 'PR を作る・実装を積む' 'PR の本文の置き場所と順序' 'PR にレビューやテストの結果を書く'; do
 	grep -qx "#\{2,3\} $heading" "$pr_skill"
 done
 grep -qx '## レビューと E2E の返事を返す' "$reply_skill"
-grep -qF 'codex exec --sandbox read-only --ephemeral' "$test_dir/all/codex-fixer"
+grep -qF 'codex exec --sandbox read-only --ephemeral' "$refs/work-check.md"
+grep -qF -- '- 見直し役のモデル: gpt-6.2-sol' "$test_dir/all/codex-fixer"
 absent -qF 'Agent ツールで' "$test_dir/all/codex-fixer"
+absent -qF 'Agent ツールで' "$refs/role-fixer.md"
 echo 'PASS templates: 共通スキルが役の指示の参照する見出しを持ち、Codex の修正の役は codex exec で見直す'
 
-# 設計との照合の引き継ぎの行。読む側は、`設計との差:` の行を読む leader-design-diff.md と leader-dispatch.md、`設計との差の扱い:` の行を読む leader-design-diff.md・leader-dispatch.md・leader-principal-design.md。git の形は、実装・修正の役が実行する。
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
-	for role in claude-implementer codex-implementer claude-fixer codex-fixer; do
-		file=$dir/$role
-		[[ -f $file ]] || continue
-		case $role in
-		*-implementer)
-			awk '/^## push の前の照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
-			;;
-		*-fixer)
-			awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-check"
-			;;
-		esac
-		for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
-			grep -qF -- "$phrase" "$test_dir/design-check"
-		done
-		awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-result"
-		for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
-			grep -qxF "  $line" "$test_dir/design-result"
-		done
-	done
-	file=$dir/designer
+	file=$view/$(basename "$dir")/designer
 	[[ -f $file ]] || continue
 	awk '/^## 設計との差を受けたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/design-handling"
 		grep -qF -- '設計との差の扱い: <ファイル> <表に載せる | 戻す | 設計を変える>' "$test_dir/design-handling"
 done
+awk '/^## push の前の設計との照合$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/work-check.md" >"$test_dir/design-check"
+for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
+	grep -qF -- "$phrase" "$test_dir/design-check"
+done
+for role_ref in role-implementer.md role-fixer.md; do
+	awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/$role_ref" >"$test_dir/design-result"
+	for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
+		grep -qxF "  $line" "$test_dir/design-result"
+	done
+done
 echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
-# バグの再現のテスト: 実装の役 2 つの節が、見出し・置き場所・記録の行の形・同じバイト列を保ち、対象外の役に無い。節の説明の文は固定の文字列で確認しない。
-# 記録の行の頭 `再現のテスト:` は、働いた跡の pattern `(?m)^- 再現のテスト:` が読む側である。
 repro_heading='## バグの再現のテスト'
-for role in claude-implementer codex-implementer; do
-	file=$root/common/agents/$role.md
-	[[ $(grep -cx -- "$repro_heading" "$file") == 1 ]]
-	LC_ALL=C awk -v h="$repro_heading" '$0 == h {inside=1; print; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/repro-$role"
-	for line in '再現のテスト: `<コマンド>`。直す前: 落ちた（終了コード <数>、<落ちた出力の要点>）。直した後: 通った（終了コード <数>）' '再現のテスト: 書けない（<理由>）。代わりに確認したこと: <再現手順での確認と結果>'; do
-		[[ $(grep -cxF -- "$line" "$test_dir/repro-$role") == 1 ]]
-	done
-	keep_line=$(grep -nx -- '## 変えてよいもの' "$file" | cut -d: -f1)
-	repro_line=$(grep -nx -- "$repro_heading" "$file" | cut -d: -f1)
-	review_line=$(grep -nx -- '## push の前の照合' "$file" | cut -d: -f1)
-	((keep_line < repro_line && repro_line < review_line))
+file=$refs/role-implementer.md
+[[ $(grep -cx -- "$repro_heading" "$file") == 1 ]]
+LC_ALL=C awk -v h="$repro_heading" '$0 == h {inside=1; print; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/repro-implementer"
+for line in '再現のテスト: `<コマンド>`。直す前: 落ちた（終了コード <数>、<落ちた出力の要点>）。直した後: 通った（終了コード <数>）' '再現のテスト: 書けない（<理由>）。代わりに確認したこと: <再現手順での確認と結果>'; do
+	[[ $(grep -cxF -- "$line" "$test_dir/repro-implementer") == 1 ]]
 done
-cmp -s "$test_dir/repro-claude-implementer" "$test_dir/repro-codex-implementer"
+repro_line=$(grep -nx -- "$repro_heading" "$file" | cut -d: -f1)
+review_line=$(grep -nx -- '## push の前の照合' "$file" | cut -d: -f1)
+((repro_line < review_line))
+for role in claude-implementer codex-implementer; do
+	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
+done
 for role in claude-fixer codex-fixer code-reviewer designer; do
 	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
 done
-echo 'PASS templates: 実装の役 2 つのバグの再現のテストの節は、置き場所・記録の 2 つの行の形・同じバイト列を保ち、修正・コードレビュー・設計の役には無い'
+echo 'PASS templates: 実装の役の参照のバグの再現のテストの節は、置き場所・記録の 2 つの行の形を保ち、実装の役の指示・修正・コードレビュー・設計の役には無い'
 
-# 再確認での列挙: 前に ❌ を出した部品と依頼の行の部品を列挙し、結果に範囲の行を置く。展開後も 12KB 以内に収める。
 for role in code-reviewer ux-reviewer performance-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
@@ -873,14 +832,12 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-# security-reviewer は 12KB 以内に収める。
 for role in security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
 	done
 done
-# 最上位の役と設計の役は 16384 にする。最上位の役は診断の種類と行の形を指示に置くため、測った最大 14645 に余裕を見た。設計の役は出す前の確認の節（前提・規則の当たる範囲・食い違いの照合と前提の表）を指示に置くため、測った最大 13798 に余裕を見た。ほかの役は 12288 のまま。
 for role in claude-principal codex-principal designer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
@@ -889,23 +846,17 @@ for role in claude-principal codex-principal designer; do
 done
 echo 'PASS templates: security-reviewer は 12KB 以内、最上位の役と設計の役は 16KB 以内に収まる'
 
-# 区切りの行: Claude の実装・修正の役はすべての構成で、設計の役は Claude の構成で持ち、Codex の実装・修正の役は持たない。
 cut_ref='references/run-cut.md'
 for dir in "$test_dir/"*/; do
-	for role in claude-implementer claude-fixer; do
-		[[ -f $dir/$role ]] || continue
-		grep -qF -- "$cut_ref" "$dir/$role"
-	done
-	for role in codex-implementer codex-fixer; do
-		[[ -f $dir/$role ]] || continue
-		absent -F -- "$cut_ref" "$dir/$role"
-	done
+	[[ ! -f $dir/claude-implementer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-implementer"
+	[[ ! -f $dir/codex-implementer ]] || absent -F -- 'run-cut.md' "$dir/codex-implementer"
+	[[ ! -f $dir/claude-fixer ]] || grep -qF -- '`run-cut.md`' "$dir/claude-fixer"
+	[[ ! -f $dir/codex-fixer ]] || absent -F -- 'run-cut.md' "$dir/codex-fixer"
 done
-grep -qF -- "$cut_ref" "$test_dir/all/designer"
-[[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- "$cut_ref" "$test_dir/runtime-codex-only/designer"
+grep -qF -- '`run-cut.md`' "$test_dir/all/designer"
+[[ ! -f $test_dir/runtime-codex-only/designer ]] || absent -F -- 'run-cut.md' "$test_dir/runtime-codex-only/designer"
 echo 'PASS templates: 区切りの行は、Claude の実装・修正・設計の役にあり、Codex の実装・修正の役にない'
 
-# 区切りの手順の終了コード 1: check は区切らずに続け、post は通常の引き継ぎで返す。
 run_cut="$root/common/skills/squad-handoff/references/run-cut.md"
 grep -qF '`check` が終了コード 1 で終わったときは、値を読めていない。区切らずに作業を続け、最後の引き継ぎに `check` の出力と終了コードを書く。' "$run_cut"
 post_exit1=$(awk -F'|' '/^\| 1 \| 値のファイルの誤り/ {print $4}' "$run_cut")
@@ -913,34 +864,28 @@ post_exit1=$(awk -F'|' '/^\| 1 \| 値のファイルの誤り/ {print $4}' "$run
 [[ $post_exit1 == *'区切れなかったことを書く'* ]]
 echo 'PASS templates: 区切りの手順は、check の終了コード 1 では区切らずに続け、post の終了コード 1 では通常の引き継ぎで返す'
 
-# リーダーの場面の表に、区切りの続きの確認の行があり、その参照が読む参照にある。
 grep -qF '| 区切りの続きの確認で起きた |' "$test_dir/all/orchestrator"
 [[ -f $refs/leader-run-cut.md ]]
 echo 'PASS templates: リーダーの場面の表に区切りの続きの確認の行があり、leader-run-cut.md がある'
 
-# リーダーの区切りの続きの確認の参照: state が終了コード 0 以外なら頼み直さず人間を呼ぶ。頼み直しは修正の依頼の数に足さない。
 grep -qF '`state` が終了コード 0 以外で終わったときは、頼み直さず、標準エラーの要約を添えて人間を呼ぶ。' "$refs/leader-run-cut.md"
 grep -qF '頼み直しは、修正の依頼の数に足さない' "$refs/leader-run-cut.md"
 echo 'PASS templates: 区切りの続きの確認の参照が、state の終了コード 0 以外の人間の呼び出しと、頼み直しを修正の依頼の数に足さない文を持つ'
 
-# 小さいタスクの短い道: 読む側は、common/monitor/squad-review-next の decide（最も新しい `道:` の行）と、手順を読むリーダー。
 short_path=$(awk '/^## 小さいタスクの短い道$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-request.md")
 [[ -n $short_path ]]
-# 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、レビューと E2E、人間のマージの判断の順に進める。
 short_request=$(awk '/^### 短い道の実装の依頼$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '設計の役と最上位の役を呼ばずに、実装の役へ頼む' <<<"$short_request"
 grep -qF 'レビューと E2E、人間のマージの判断の順に進める。最終レビューは頼まない' <<<"$short_request"
 grep -qF '`道: 短い` の行を置き' <<<"$short_request"
 echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
-# head の照合の表（leader-pr-merge.md の「マージの前の確認」）: 軸の値の組み合わせをすべて並べ、ちょうど 1 行に当たることを表駆動で確認する。
-# 軸は、道・重要のマーク・最上位の役。経路と head が変わった理由は、行も行き先も変えないので組に入れない。
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
 head_rows=$(grep -E '^\| [1-4] \|' <<<"$merge_check")
 header_row=$(grep -E '^\| 行 \|' <<<"$merge_check")
 grep -qF '| 照合先 | 一致・base の取り込みだけ | 一致しない・照合先を読めない |' <<<"$header_row"
 [[ $(grep -c . <<<"$head_rows") == 4 ]]
-expected_row() { # 道 重要のマーク 最上位の役 → 当たるはずの行
+expected_row() {
 	if [[ $1 == 短い ]]; then
 		if [[ $2 == ある ]]; then echo 1; else echo 2; fi
 	elif [[ $3 == ある ]]; then echo 3; else echo 4; fi
@@ -959,7 +904,6 @@ for road in 通常 短い; do for mark in ある ない; do for principal in あ
 	done <<<"$head_rows"
 	want=$(expected_row "$road" "$mark" "$principal")
 	[[ ${hits% } == "$want" ]] || { echo "表の当たり方が違う: $road $mark $principal → ${hits:-なし}（期待 $want）" >&2; exit 1; }
-	# head の値は、一致か base の取り込みだけなら「一致・base の取り込みだけ」の列、一致しない・読めないなら「一致しない・照合先を読めない」の列に進む。どちらの列も空にしない。
 	row_text=$(grep -E "^\| $want \|" <<<"$head_rows")
 	IFS='|' read -r _ _ _ _ _ _ c_match c_mismatch _ <<<"$row_text"
 	[[ -n ${c_match// /} && -n ${c_mismatch// /} ]]
@@ -974,16 +918,12 @@ absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 2)"
 grep -qF '最終レビューの `確認したコミット:`' <<<"$(row_cells 3)"
 grep -qF '今の head で最終レビューをもう一度頼み' <<<"$(row_cells 3)"
 grep -qF '照合しない' <<<"$(row_cells 4)"
-# 手動の入口: 確認の 2 は、最上位の役の有無によらず通る。条件に最上位の役を置かず、最上位の役の参照の表を指さない。
 merge_step2=$(grep -E '^2\. ' <<<"$merge_check")
 grep -qF '最上位の役の有無によらず' <<<"$merge_step2"
 absent -qF '最上位の役があれば' <<<"$merge_step2"
 absent -qF 'leader-principal-final.md' <<<"$merge_step2"
-# 最上位の役の参照は、表を持たず、確認の 2 の表を指す 1 文だけを持つ。
 absent -qE '^\| (通常|短い|[1-5]) \|' "$refs/leader-principal-final.md"
 grep -qF '`leader-pr-merge.md` の「マージの前の確認」の 2 の表のとおりにする' "$refs/leader-principal-final.md"
-# 最終レビューをもう一度頼む文・head の頼み直す文・レビューを回し直さない文は、表を指すか、通常の道だけの文（表の 3・4 の行）にする。
-# 通常の道だけの文は、最上位の役を主語にするか、設計をやり直す場面（短い道に設計の確認はない）にある。表そのものの行は上で照合した。
 sentence_files=("$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
 	awk -v file="$f" '
@@ -1004,7 +944,6 @@ for f in "${sentence_files[@]}"; do
 done
 echo 'PASS templates: head の照合の表が、軸の値の組み合わせごとにちょうど 1 行に当たり、入口に最上位の役の条件がなく、再依頼の文が表を指すか通常の行だけに当たる'
 
-# 理由の表に、短い道に重要のマークが付いたときの行があり、通常の道へ戻す手順を指す。decide が出す理由の文字列と同じ語で探す。
 stuck_ref="$root/common/skills/squad-handoff/references/leader-review-stuck.md"
 stuck_row=$(grep -F '| `短い道に重要のマークがある` |' "$stuck_ref")
 [[ $(grep -c . <<<"$stuck_row") == 1 ]] || { echo 'FAIL templates: leader-review-stuck.md の理由の表に「短い道に重要のマークがある」の行が 1 つでない' >&2; exit 1; }
@@ -1013,7 +952,6 @@ stuck_row=$(grep -F '| `短い道に重要のマークがある` |' "$stuck_ref"
 grep -qF '短い道に重要のマークがある' "$root/common/monitor/squad-review-next" || { echo 'FAIL templates: decide が出す理由と、理由の表の行の文字列が合わない' >&2; exit 1; }
 echo 'PASS templates: 短い道に重要のマークがあるときの理由の行が、通常の道へ戻す手順を指す'
 
-# 読む側: decide が理由を出し、リーダーが理由の表を上から当てる。
 awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
 	inside && /^#/ {exit}
@@ -1029,7 +967,6 @@ for ref in leader-pr-ci.md leader-pr-merge.md; do
 done
 echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
-# 同意の行がなければ `道: 短い` を書かない。同意の行は要件を決める役が置く。
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '道: 短い（人間の同意を得た）' <<<"$consent"
 grep -qF 'この行がないタスクは、通常の道にする' <<<"$consent"
@@ -1037,8 +974,8 @@ write_path=$(awk '/^### 道の記録$/ {inside=1; next} inside && /^#/ {exit} in
 grep -qF '本文に `道: 短い（人間の同意を得た）` の行がある' <<<"$write_path"
 grep -qF 'どれかが当たらなければ、通常の道にする' <<<"$write_path"
 grep -qF '`道: 短い` を書く前に、次のすべてを読む' <<<"$write_path"
-grep -qF '道: 短い（人間の同意を得た）' "$root/common/agents/planner.md"
-grep -qF '受け入れ条件」の節の末尾' "$root/common/agents/planner.md"
+grep -qF '道: 短い（人間の同意を得た）' "$planner_ref"
+grep -qF '受け入れ条件」の節の末尾' "$planner_ref"
 echo 'PASS templates: 同意の行がなければリーダーは `道: 短い` を書かず、同意の行は要件を決める役が置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常の道にする' <<<"$criteria"
@@ -1047,7 +984,6 @@ for n in 1 2 3 4; do
 done
 echo 'PASS templates: 小さいタスクの基準は 4 つで、1 つでも当たらないか決められなければ通常の道にする'
 
-# 実装の役が `設計の判断: 要る` を返したら、リーダーは `道: 通常` を書いて設計の役へ戻す。
 back=$(awk '/^### 通常の道へ戻す$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '`道: 通常` の行を置き、設計の役に設計を頼む' <<<"$back"
 grep -qF '`設計の判断: 要る（<判断が要る点>）` の行を返した' <<<"$back"
@@ -1056,13 +992,12 @@ grep -qF 'ラベル `重要` を付けた' <<<"$back"
 for dir in "$test_dir/"*/; do
 	for role in claude-implementer codex-implementer; do
 		[[ -f $dir/$role ]] || continue
-		grep -qF '設計の判断: 要る（<判断が要る点>）' "$dir/$role"
 		grep -qF '短い道の実装' "$dir/$role"
 	done
 done
+grep -qF '設計の判断: 要る（<判断が要る点>）' "$refs/role-implementer.md"
 echo 'PASS templates: 実装の役の `設計の判断: 要る` を、リーダーは `道: 通常` と設計の役への依頼で受ける'
 
-# 人間を待つところは、人間を呼んで止まるどの場面も squad-task-post で結果を書く文にする。
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	wait_section=$(awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/orchestrator")
@@ -1070,7 +1005,6 @@ for dir in "$test_dir/"*/; do
 done
 echo 'PASS templates: 人間を待つところが、人間を呼んで止まるどの場面も squad-task-post で結果を書く文を持つ'
 
-# 致命的な問題の参照（fatal.md）。3 つの種類、外へ出る変更の範囲の 5 つの対象、止まる 3 つの時機、止まるときの行を持ち、共通スキルの索引から読める。
 fatal_ref="$root/common/skills/squad-handoff/references/fatal.md"
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
 fatal_section() { awk -v h="## $1" '$0 == h {inside=1; next} inside && /^## / {exit} inside {print}' "$fatal_ref"; }
@@ -1101,7 +1035,6 @@ absent -qxF '## 呼ぶ人間' "$handoff_skill"
 grep -qxF '## 呼ぶ人間' "$root/common/skills/squad-handoff/references/human-ops.md"
 echo 'PASS templates: fatal.md が 3 つの種類・② の範囲の 5 つの対象・3 つの時機・止まるときの行を持ち、共通スキルの索引が指す'
 
-# squad.md の「人間を待つところ」は、要件の合意・マージ・致命的な問題だけを人間を待つところにする（Dependabot の別扱いは該当する構成だけ）。
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/squad ]] || continue
 	awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/squad" >"$test_dir/squad-wait"
@@ -1115,7 +1048,6 @@ for dir in "$test_dir/"*/; do
 done
 echo 'PASS templates: squad.md の人間を待つところが、要件の合意・マージ・致命的な問題を挙げる'
 
-# 人間を待つところの 4 か所の一覧（squad.md、リーダーの原則、manual.md、セットアップの質問の説明）が、要件の合意・マージ・致命的な問題で一致する。
 awk '/^### 人間を待つところ$/ {inside=1; next} inside && /^### / {exit} inside {print}' "$root/manual.md" >"$test_dir/wait-manual"
 grep -m1 '^1\. \*\*人間が決めるところとガードを越えない\*\*' "$root/common/agents/orchestrator.md" >"$test_dir/wait-principle"
 sed -n "s/.*question_begin 'スクワッドに入れる人間' '\([^']*\)'.*/\1/p" "$root/lib/questions.sh" >"$test_dir/wait-question"
@@ -1139,11 +1071,9 @@ done
 grep -qxF "> $(cat "$test_dir/wait-question")" "$root/manual.md"
 echo 'PASS templates: 人間を待つところの 4 か所の一覧が、要件の合意・マージ・致命的な問題で一致する'
 
-# 設計の役が返す記録の行。読む側は、`直したあとの返し先:` と `重要のマーク:` を読む leader-principal.md の手順。
-grep -qF '重要のマーク:' "$test_dir/all/designer"
+grep -qF '重要のマーク:' "$view/all/designer"
 echo 'PASS templates: 設計の役の指示が、重要のマークの記録の行を読む'
 
-# セットアップが起票した記入のタスクの metadata（squad_kit_task）を、役が探すマークにする。
 sed -n '/^## 記入が足りずに止まるとき$/,$p' "$root/common/skills/squad-handoff/references/missing-fill.md" >"$test_dir/unfilled-stop"
 grep -qx '## 記入が足りずに止まるとき' "$test_dir/unfilled-stop"
 for phrase in 'squad_kit_task=project-instructions' 'squad_kit_task=repository-change'; do
@@ -1157,7 +1087,6 @@ for phrase in 推測して実行せず '未記入や未実行は成功にしま�
 done
 echo 'PASS templates: 検証スキルのひな形は推測と成功扱いを禁じ、共通スキルの返し方へ案内する'
 
-# 読む側: リーダーと実装の役が下書きの参照を開き、scripts/metrics.py traces が結果の行を数える。
 draft_ref="$root/common/skills/squad-handoff/references/verify-draft.md"
 for phrase in '検証の下書き:' '検証の下書きなし:' '検証の下書きは不要:'; do
 	grep -q -- "^$phrase" "$draft_ref"
@@ -1166,15 +1095,12 @@ grep -qF '`references/verify-draft.md`' "$refs/leader-request.md"
 for file in "$root/lib/setup-issues.sh" "$draft_ref" "$refs/leader-request.md"; do
 	grep -qF '検証の下書きの許可:' "$file"
 done
-for role in claude-implementer codex-implementer; do
-	[[ $(grep -cF '`references/verify-draft.md`' "$test_dir/all/$role") == 1 ]]
-done
+[[ $(grep -cF '`references/verify-draft.md`' "$refs/role-implementer.md") == 1 ]]
 for role in claude-fixer codex-fixer designer code-reviewer qa; do
 	absent -qF 'references/verify-draft.md' "$test_dir/all/$role"
 done
 echo 'PASS templates: 下書きの参照が結果の 3 つの始まりを持ち、リーダーと実装の役の 2 つのひな形が参照を指す'
 
-# 読む側: 実装の役が下書きのコマンドを流す前後に実行する Git の作業ツリー確認。
 draft_status_commands=$(awk -F '`' '{for (i = 2; i <= NF; i += 2) if ($i ~ /^git status /) print $i}' "$draft_ref")
 [[ $(printf '%s\n' "$draft_status_commands" | wc -l) -eq 2 ]]
 draft_repo="$test_dir/draft-repo"
@@ -1195,13 +1121,11 @@ while IFS= read -r command; do
 done <<<"$draft_status_commands"
 echo 'PASS templates: 下書きの実行前後の作業ツリー確認は、Git の設定で隠れた未追跡のファイルを表示する'
 
-# 指示にはリポジトリの一覧が必要である。
 awk -F '\t' '$1!="repositories"' "$test_dir/values" >"$test_dir/without-list"
 if render 'orchestrator codex-implementer codex-fixer' "$test_dir/without-list" "$root/common/agents/orchestrator.md" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 grep -q '値が足りない: repositories' "$test_dir/err"
 echo 'PASS templates: 全構成でリポジトリの一覧を渡し、単一の値だけでは一覧の欠落を補わない'
 
-# リーダーの手順は、スキルの参照のファイルに置く。スキルは展開しないので、マークも差し込みも持たない。
 refs="$root/common/skills/squad-handoff/references"
 for name in request design-diff fix-request repeat dispatch principal principal-design principal-diagnose principal-final principal-pick principal-reshow review-request review-reply review-stuck pr-link pr-ci pr-merge run-status run-stop run-wake; do
 	[[ -s $refs/leader-$name.md ]]
@@ -1209,8 +1133,6 @@ for name in request design-diff fix-request repeat dispatch principal principal-
 done
 echo 'PASS templates: リーダーの手順の参照 20 件がスキルにあり、展開のマークも差し込みも持たない'
 
-# 読む側: common/monitor/squad-review-wait が `返事を待つ役:` の行を読み、リーダーが leader-review-request.md・leader-review-reply.md の手順で squad-review-wait を呼ぶ。
-# 返事を待つ役の手順が持つ squad-review-wait の呼び方と依頼の行。
 for phrase in 'squad-review-wait watch' 'squad-review-wait status' '返事を待つ役:' '確認するコミット:'; do
 	grep -qF "$phrase" "$refs/leader-review-request.md"
 done
@@ -1219,7 +1141,6 @@ for phrase in 'squad-review-wait proceed' '返事の待ち: 次に進む'; do
 done
 echo 'PASS templates: 返事の手順の参照が、squad-review-wait の呼び方と依頼の行を持つ'
 
-# 読む側: squad-review-next が diagnose と check の引数を読み、squad-review-wait が知らせと保存結果の固定の行を書く。
 python3 - "$refs" "$root/common/agents/orchestrator.md" <<'PY_REVIEW_CHECK'
 import sys
 from pathlib import Path
@@ -1232,7 +1153,6 @@ def section(name, start, end=None):
     tail = text.split(start, 1)[1]
     return tail.split(end, 1)[0] if end else tail
 
-# 6 種類のうち、構成や頼み直しで別の節を読むものは、その節も確認する。
 for name, start, end, count in (
     ("leader-principal-design", "**設計の見直し**", "**手戻りの見直しと重なるとき**", 1),
     ("leader-principal-final", "## security-reviewer への依頼", "## 2 つの役の結果の扱い", 1),
@@ -1243,7 +1163,6 @@ for name, start, end, count in (
 ):
     assert section(name, start, end).count(check) == count, (name, start)
 
-# 共通の確認手順へ寄せた依頼は、確認がある節への参照を持つ。
 dispatch = section("leader-dispatch", "`principal` では、依頼に `前の回:", "頼む前に、人間を呼ぶコメント")
 assert "(leader-principal-final.md#見る範囲)" in dispatch
 manual = section("leader-review-request", "## 手で書く依頼の確認", "## 他のきっかけで起きたとき")
@@ -1271,7 +1190,6 @@ confirmed = next(line for line in notice.splitlines() if "知らせ: 確認し�
 assert "`proceed` を流さず" in confirmed, "確認した知らせで proceed を流さない指示"
 stuck = section("leader-review-stuck", "## `decide` が決められないときの理由")
 assert "| `数えない行`、`書く本文の行を数えられない` |" in stuck and "| `制御記録を読めない` |" not in stuck
-# 知らせで起きたリーダーの手順: 確認した・解消済み・確認できない・失敗の分かれ方。
 for phrase in ("`知らせ: 解消済み`", "`知らせ: 確認できない`", "終了 3", "終了 1 または 2", "出力を添えて人間へ返す"):
     assert phrase in notice, phrase
 assert "[leader-hand-check.md](leader-hand-check.md)" in stuck and "check --record" not in stuck, "確認の手順は leader-hand-check.md を指す"
@@ -1284,7 +1202,6 @@ assert "流し直さず" in failed and "スクワッドをメンション" in fa
 unwritten = reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 1)[0] + reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 2)[1]
 assert "数えない位置" in unwritten and "結果を付ける回に当たらない" in unwritten and "結果を投稿できなかった" in unwritten, "書かずに終える場合の案内"
 
-# 固定の行を持つコメントを手で書く手順は leader-hand-check.md の 1 か所にあり、ほかの参照はそれを指す 1 文だけを持つ。
 record = "squad-review-next check --record <本文のファイル>"
 hand = (refs / "leader-hand-check.md").read_text()
 assert hand.count(record) == 1 and check in hand and "本文: 読める" in hand and "| `道:` |" in hand
@@ -1300,7 +1217,6 @@ assert "`check --record`" in hand_row and "`check`" in hand_row and hand_row.rst
 PY_REVIEW_CHECK
 echo 'PASS templates: 診断・手で書く依頼の確認・数えない行の知らせと check --record の手順を持つ'
 
-# 読む範囲の行: 定数は squad-cli-lib にだけある。リーダーが手で書く依頼の手順は、定数の文を持たず、check が出す行を置くと書く。返事の役の手順は、定数の文を写して持つ。
 python3 - "$refs" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-review-next" <<'PY_READ_RANGE'
 import re
 import sys
@@ -1315,7 +1231,6 @@ for name, value in re.findall(r"^SQUAD_READ_RANGE_([A-Z_]+)='(.+)'$", lib, re.M)
 assert set(const) == {"REVIEW", "REREVIEW", "FINAL", "DESIGN", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
 for sentence in const.values():
     assert sentence.startswith("読む範囲: ") and "\n" not in sentence
-# 定数は squad-review-next に置かない。
 assert not re.search(r"^READ_RANGE_[A-Z_]+\s*=", script, re.M), "squad-review-next に定数がある"
 assert not any(sentence in script for sentence in const.values()), "squad-review-next に定数の文がある"
 
@@ -1326,9 +1241,6 @@ assert not any(sentence in request_file for sentence in const.values()), "リー
 assert not any(line.startswith("| ") and "`読む範囲:" in line for line in request_file.splitlines()), "リーダーの手順に読む範囲の表がある"
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
-# 説明の文は固定の句で確認しない（役が従うかは tests/leader-eval の範囲）。ここは形だけを確認する。
-# 読む側は、返事の役が review-reply.md の手順で squad-review-wait scope を流し、終了 0 のときだけ行に従う。
-# 条件・定数の文・リーダーでない作者の確認の表は、scope が持つので、ここには写さない。
 assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を流す手順がない"
 assert reply.index("`squad-review-wait scope") < reply.index("読む範囲の行を使わなかった"), "scope の前に従わない場合の書き方がある"
 follow = reply.split("`squad-review-wait scope <タスク> <依頼のコメント>`", 1)[1].split("\n\n", 1)[0]
@@ -1342,8 +1254,6 @@ assert "リーダーの ID" not in reply and "決める記録" not in reply, "�
 PY_READ_RANGE
 echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は squad-review-wait scope を流して終了 0 のときだけ従うと書き、定数の文と条件を持たない'
 
-# 読む側: リーダーが leader-run-status.md の手順で、multica CLI の runs・run-messages を流す。
-# 実行の状態を読むコマンドの形。
 for phrase in 'runs <タスク> --active' '--siblings' 'run-messages' '--help'; do
 	grep -qF -- "$phrase" "$refs/leader-run-status.md"
 done
@@ -1356,7 +1266,6 @@ for phrase in 'squad-pr-watch link-check <タスク>' '紐付けていません:
 done
 echo 'PASS templates: PR の紐付けの参照が、link-check の呼び方と「紐付けていません:」の行を持つ'
 
-# 使用率の待ちの呼び方。リーダーが squad-usage-wait へ渡す形。
 for phrase in 'squad-usage-wait pick <タスク> <implement | fix>' 'squad-usage-wait answer <タスク> <工程>'; do
 	grep -qF -- "$phrase" "$refs/leader-dispatch.md"
 done
@@ -1379,20 +1288,17 @@ done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
 grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |' "$root/manual.md"
 ! grep -qF '人間の用意した要件を次の役へ回す前に最上位の役が見直す' "$root/manual.md"
-# 手引きの「片方だけのランタイムで動かす」の表の設計の行は Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かす役に設計の役を挙げない。
 [[ $(grep -c '^| 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義の役と設計の役' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かす役は要件定義の役だけ'
 
-# 共通 4 は指示から外した。リーダーの指示に残さない。
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator
 	[[ -f $file ]] || continue
 	absent -qF '共通 4' "$file"
 	absent -qF '手戻りが設計と要件の食い違いを表すリスク' "$file"
 done
-# 最上位の役の参照が持つ記録の行。読む側は、leader-principal.md と leader-fix-request.md の手順で、`見直しの種類:` と `手戻りの見直し:` は common/monitor/squad-review-next と squad-cli-lib も読む。
 for phrase in '見直しの種類:' '重要のマーク:' '手戻りの見直し:' '修正の依頼:'; do
 	grep -qF -- "$phrase" "$refs/leader-principal.md"
 done
@@ -1400,10 +1306,8 @@ for ref in leader-principal-design leader-principal-final leader-principal-resho
 	absent -qF -- '設計を用意した人:' "$refs/$ref.md"
 done
 grep -qF 'leader-repeat.md` の「続く失敗の扱い」' "$refs/leader-fix-request.md"
-# 自動の依頼の回した指摘を読めない回は、止まらず数えずに修正を頼み、次に読めた回から数える。
 grep -qF '次に回した指摘を読めた回から数える' "$refs/leader-fix-request.md"
 absent -qF '設計の文書の定めがない' "$refs/leader-fix-request.md"
-# 続く失敗の扱いは人間を呼ばない。外した語は、参照にも役の指示にも戻さない。
 for f in "$refs"/leader-*.md "$root"/common/agents/orchestrator.md; do
 	absent -qF '修正の続行の確認:' "$f"
 	absent -qF '同じ部品の確認:' "$f"
@@ -1413,22 +1317,14 @@ done
 for h in '### 続く失敗の扱い' '診断' '手戻りの見直し' '設計のやり直し' '致命的な問題'; do
 	grep -qF -- "$h" "$refs/leader-repeat.md"
 done
-# 品質を先にする 1 文（成功の条件 6-1）は、リーダーの指示と「手戻りの見直し」にある。
 quality_sentence='推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める'
 grep -qF -- "$quality_sentence" "$refs/leader-principal.md"
-for dir in "$test_dir/"*/; do
-	[[ -f $dir/orchestrator ]] || continue
-	grep -qF -- "$quality_sentence" "$dir/orchestrator"
-done
-# 直さない扱いを照らせない回は、同じコミットでその役に結果を頼み直す行が理由の表にある。
+grep -qF -- "$quality_sentence" "$refs/leader-principles.md"
 grep -qF '`直さない扱いを照らせない`' "$refs/leader-review-stuck.md"
 grep -qF '同じコミットでその役に結果を頼み直す' "$refs/leader-review-stuck.md"
-# 最上位の役は、直さない理由が 3 つの種類に合うかを最終レビューで確認する。
 grep -qF '要件の外' "$refs/leader-principal-final.md"
 grep -qF '直すと悪くなる' "$refs/leader-principal-final.md"
-# `見る範囲:` の行は、common/monitor/squad-review-next が最終レビューの依頼に書いて頼み直しのときに読み、最上位の役が読む差分を決める。名前も値の形も 1 行で守る。
 grep -qxF '見る範囲: <PR の差分全体 | <前の SHA>..<今の SHA>>' "$refs/leader-principal-final.md"
-# 流れと振り分けの参照は、共通 4 を使わない。
 for ref in leader-request leader-design-diff leader-fix-request leader-repeat leader-dispatch; do
 	absent -qF '共通 4' "$refs/$ref.md"
 done
@@ -1438,8 +1334,6 @@ for ref in leader-request leader-design-diff leader-fix-request leader-repeat; d
 done
 echo 'PASS templates: 最上位の役・流れの参照が、スクリプトの呼び方と記録の行（見る範囲: の行を含む）を持ち、使わない共通 4 の語を持たない'
 
-# 読む側: リーダーと最上位の役が leader-principal-final.md・leader-principal-reshow.md の見出しを名前で指し、common/monitor/squad-review-next が依頼の行を読む。
-# security-reviewer への依頼: 見出し、判断の行、表の確認の行、2 つの役の待ち、見せ直し、基準を全部並べる記録の行。
 for heading in 'security-reviewer への依頼' '2 つの役の結果の扱い'; do
 	grep -qxF "## $heading" "$refs/leader-principal-final.md"
 done
@@ -1450,23 +1344,22 @@ grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
 absent -qF -- '入力と信頼の表の確認' "$refs/leader-principal-final.md"
 echo 'PASS templates: 最上位の役の参照が、security-reviewer への依頼の見出しと記録の行を持つ'
 
-# 作業先を決める指示は、metadata を読む古い言い方に戻さない。
 for scenario in all runtime-claude-only runtime-codex-only; do
 	absent -qF '振り分け前に metadata' "$test_dir/$scenario/orchestrator"
 done
 echo 'PASS templates: リーダーは振り分け前に metadata を読む古い指示を持たない'
 
-# レビューと E2E の返事: 返事を書く役は report で返し、設計への指摘の行を持つ。次の依頼は common/monitor/squad-review-next の decide が書き、リーダーは決められないときだけ起きる。
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
 refs_skill="$root/common/skills/squad-handoff/references"
 grep -qF -- '設計への指摘: <あり | なし>' "$refs_skill/review-reply.md"
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
-	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$test_dir/all/$role"
+for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
+	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$view/all/$role"
+	grep -qF '`設計への指摘: あり`' "$view/all/$role"
+	grep -qF '`設計への指摘: なし`' "$view/all/$role"
 done
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
-	grep -qF '`設計への指摘: あり`' "$test_dir/all/$role"
-	grep -qF '`設計への指摘: なし`' "$test_dir/all/$role"
-done
+grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$review_common_ref"
+grep -qF '`設計への指摘: あり`' "$principal_ref"
+grep -qF '`設計への指摘: なし`' "$principal_ref"
 grep -qF -- '`squad-review-next decide`' "$refs/leader-review-reply.md"
 grep -qF '`--leader <ID>`' "$refs/leader-pr-merge.md"
 grep -qF 'squad-usage-wait pick <タスク> planner' "$refs/leader-request.md"
@@ -1474,8 +1367,6 @@ grep -qF 'squad-usage-wait pick <タスク> designer' "$refs/leader-request.md"
 grep -qF '`squad-review-next request`' "$test_dir/all/orchestrator"
 echo 'PASS templates: 返事の役は report と設計への指摘の行で返し、リーダーは decide と squad-usage-wait の呼び方を持つ'
 
-# manual.md の「共通 2 の設計の見直し」: 最上位の役と security-reviewer の両方に頼み、security-reviewer の ❌ は設計の役が直したあと 1 回だけ見せ直す。
-# 設計の役を置かない構成の句は、役を常に全部置くので持たない。
 [[ $(grep -cF -- '- 共通 2 の設計の見直し:' "$root/manual.md") -eq 1 ]]
 manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
 for phrase in '最上位の役と security-reviewer の両方' 'security-reviewer の ❌' '1 回' '設計の役が直した'; do
@@ -1484,9 +1375,7 @@ done
 ! grep -qF '設計の役を置かない構成' "$root/manual.md"
 echo 'PASS templates: manual.md の「共通 2 の設計の見直し」に、最上位の役と security-reviewer の両方へ頼む句と 1 回だけの見せ直しがあり、設計の役を置かない構成の句はない'
 
-# squad-review-next がマークを読み、squad-cli-lib が前の回: と結果の行の並びを読む。
-# 説明文は固定せず、記録の鍵・プレースホルダーと、その並びだけを確認する。
-python3 - "$refs_skill/pr.md" "$refs_skill/review-reply.md" "$refs/leader-principal-final.md" "$test_dir/all" <<'PY_RESULT'
+python3 - "$refs_skill/pr.md" "$refs_skill/review-reply.md" "$refs/leader-principal-final.md" "$view/all" <<'PY_RESULT'
 import re
 import sys
 from pathlib import Path
@@ -1512,20 +1401,17 @@ assert '`前の回: <レビューと E2E の回のコメントの ID>`' in princ
 PY_RESULT
 echo 'PASS templates: 通常の結果のマーク・記録の並びと最終レビューの前の回の形を保つ'
 
-# 読む側: レビューの 4 役と最上位の 2 役、および review-reply.md が同じ節を参照する。
-# PR の結果を読む人間が、必須の指摘の害と道筋を行ごとに確認する。
 criteria_section=$(awk '/^#### 必須の指摘の根拠$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
 grep -qE '^害: <.+>。<.+>$' <<<"$criteria_section"
 grep -qE '^道筋: <.+>$' <<<"$criteria_section"
 grep -qF '[必須と推奨の基準](pr.md#必須と推奨の基準)' "$reply_skill"
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
-	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$test_dir/all/$role"
+	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$view/all/$role"
 done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つの役・返事の手順からの参照がある'
 
-# 設計の役: 出す前に確認する 3 つと、前提の表の列を、役の指示が持つ。
 for scenario in all; do
-	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$test_dir/$scenario/designer")
+	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$view/$scenario/designer")
 	grep -qF '| 前提 |' <<<"$confirm_section"
 	grep -qF '| 規則の当たる範囲 |' <<<"$confirm_section"
 	grep -qF '| 食い違いの照合 |' <<<"$confirm_section"
@@ -1534,23 +1420,20 @@ for scenario in all; do
 done
 echo 'PASS templates: 設計の役の指示に、出す前の確認の 3 つと前提の表の列がある'
 
-# 重要のタスクの設計の見直し: コードレビューと UX レビューの役の指示が節を持ち、リーダーの手順が画面や文言の判断の行を行頭の形で持つ。
 for role in code-reviewer ux-reviewer; do
-	grep -qxF '## 設計の見直しを頼まれたとき' "$test_dir/all/$role"
+	grep -qxF '## 設計の見直しを頼まれたとき' "$view/all/$role"
 done
 grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
 echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
 
-# ⚠️ の設計への指摘のまとめ: リーダーの手順が依頼と済みの行を、設計の役の指示と手順が扱いの行を、行頭の形で持つ。decide はこの行を読む。
 for scenario in all; do
-	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$test_dir/$scenario/designer"
+	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
 done
 grep -qxF '設計への指摘のまとめ: 依頼 <件数> 件' "$refs/leader-design-diff.md"
 grep -qxF '設計への指摘のまとめ: 済み <件数> 件' "$refs/leader-design-diff.md"
 grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$refs/leader-design-diff.md"
 echo 'PASS templates: リーダーの手順に設計への指摘のまとめの依頼と済みの行があり、設計の役の指示に設計への指摘の扱いの行がある'
 
-# 検証が未実行の結果の行。共通スキルの節が置き、common/monitor/squad-review-next の decide が読む。役のひな形は写さない。
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
@@ -1561,30 +1444,20 @@ for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa 
 done
 echo 'PASS templates: 未記入の報告を返す節が未実行の行を持ち、役のひな形は写さない'
 
-# 成功の条件の表の見出しと、確認の結果の記録の行。表は設計の役が置き、読む側は、表を読む実装・修正の役とレビューの役の指示（claude-implementer・codex-implementer・claude-fixer・codex-fixer・各レビューの役）と leader-principal.md。確認の結果の行は、リーダーが SKILL.md の「成功の条件の表」の手順で読む。
 for scenario in all runtime-claude-only runtime-codex-only; do
 	if [[ -f $test_dir/$scenario/designer ]]; then
-		file="$test_dir/$scenario/designer"
+		file="$view/$scenario/designer"
 		for phrase in '### 成功の条件と確認の方法' '| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |'; do
 			grep -qF -- "$phrase" "$file"
 		done
 	fi
-	for role in claude-implementer codex-implementer claude-fixer codex-fixer; do
-		[[ -f $test_dir/$scenario/$role ]] || continue
-		file="$test_dir/$scenario/$role"
-		for phrase in '### 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし'; do
-			grep -qF -- "$phrase" "$file"
-		done
-		case $role in
-		*-implementer) grep -qF -- '成功の条件の確認: <フェーズ N>' "$file" ;;
-		*-fixer) grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$file" ;;
-		esac
-	done
 done
+for phrase in '## 成功の条件の確認' '確認したコミット: <完全な SHA>' '結論: <すべて満たす | 満たさない条件がある>' '成功の条件の確認: PR のコメントに置いた（<結論>）' '成功の条件の確認: 表なし' '成功の条件の確認: <フェーズ N>'; do
+	grep -qF -- "$phrase" "$refs/work-check.md"
+done
+grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$refs/work-check.md"
 echo 'PASS templates: 設計の役の成功の条件の表の見出しと、実装・修正の役の確認の結果の記録の行がある'
 
-# 読む側: リーダーと最上位の役が leader-repeat.md・leader-fix-request.md・leader-principal.md の手順と行の形で、同じ誤りと同じ部品の診断を依頼し、数え直す。
-# 同じ誤りと同じ部品の診断は、参照のファイルが手順・行の形・止まる先を持つ。数え方は main の同じ誤り・同じ部品の行に重ねる。
 refs="$root/common/skills/squad-handoff/references"
 diag_flow_phrases=(
 	'### 診断に入る条件'
@@ -1602,19 +1475,14 @@ for phrase in "${diag_flow_phrases[@]}"; do
 	grep -qF -- "$phrase" "$refs/leader-repeat.md"
 done
 grep -qxF '## 修正の依頼の前に確認する順' "$refs/leader-fix-request.md"
-# 手当ての行の形: 展開した手順に行の形がある。この行の名前と値は、評価の場面 keep-38・keep-68 の [記録] 4 が読む。
 render "$roles" "$test_dir/all-values" "$refs/leader-repeat.md" >"$test_dir/remedy-flow.md"
 grep -qF -- '手当ての種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
 echo 'PASS templates: 展開した手順に手当ての種類の行の形がある'
-# 診断に入る条件が、同じ誤りの N の表より先にある。条件を満たさないリーダーは、今の手順のまま数える。
 flow_entry_line=$(grep -nxF -- '### 診断に入る条件' "$refs/leader-repeat.md" | cut -d: -f1)
 flow_steps_line=$(grep -nxF -- '### 同じ誤りが続くとき' "$refs/leader-repeat.md" | cut -d: -f1)
 ((flow_entry_line < flow_steps_line))
-# 同じ部品の診断の値は common/ の中で leader-repeat.md と leader-fix-request.md にだけ書く。診断の回数や N は、ほかのファイルへ写さない。
 [[ $(grep -rlF -- '診断を使うとき' "$root/common" | sort -u) == "$refs/leader-fix-request.md"$'\n'"$refs/leader-repeat.md" ]]
-# 同じ部品の 3 回目で診断を頼む値は、この 2 つのほかの common/ のファイルに写さない（修正の依頼の 2 回目からという decide の停止の理由は別の値）。
 absent -rE '同じ部品.{0,30}3 回(目|分)' "$root/common" --exclude=leader-repeat.md --exclude=leader-fix-request.md
-# 数え方の行は、同じ失敗: と 往復: を使わない。
 absent -rqE '^(同じ失敗|往復): ' "$root/common"
 absent -rqF -- '同じ失敗: <種類>' "$root/common"
 absent -rqF -- '往復: <役の名前>' "$root/common"
@@ -1625,7 +1493,6 @@ diag_principal_phrases=(
 for phrase in "${diag_principal_phrases[@]}"; do
 	grep -qF -- "$phrase" "$refs/leader-principal-pick.md"
 done
-# 診断の回だけ、decide がリーダーに任せる。往復や検証待ちの止まり方は decide に置かない。
 grep -qF -- '| `診断の回はリーダーが扱う` |' "$refs/leader-review-stuck.md"
 absent -qF -- '往復が続く回はリーダーが扱う' "$refs/leader-review-stuck.md"
 absent -qF -- '診断のあとの ❌ はリーダーが扱う' "$refs/leader-review-stuck.md"
@@ -1633,8 +1500,6 @@ grep -qF -- '[leader-principal-diagnose.md](leader-principal-diagnose.md)' "$ref
 absent -qE '往復が続く|診断のあとの ❌|往復:' "$root/common/monitor/squad-review-next"
 echo 'PASS templates: 診断の参照が、診断の見出し・行の形を持ち、同じ失敗: と 往復: の行を使わない'
 
-# 本文が検証のスキルに従うと書く役と、その役が担当するオートパイロットは、検証スキルを受け取る。
-# 本文と割り当てがずれると、役が検証の手順を読めずに人間へ問い返す。
 cat >"$test_dir/verify-assignment.py" <<'PY_VERIFY'
 import re
 import sys
@@ -1667,9 +1532,8 @@ if missing:
     sys.exit(1)
 PY_VERIFY
 python3 -I "$test_dir/verify-assignment.py" "$root/common/agents" "$root/common/autopilots.md"
-# 外した写しで、この確認が失敗し、役のキーが出ることを残す。
 cp -R "$root/common/agents" "$test_dir/agents-without-verify"
-for role in claude-fixer qa; do
+for role in claude-principal qa; do
 	sed -i.bak 's/^skills: squad-handoff, verify$/skills: squad-handoff/' "$test_dir/agents-without-verify/$role.md"
 done
 rm -f "$test_dir/agents-without-verify/"*.bak
@@ -1677,11 +1541,10 @@ if python3 -I "$test_dir/verify-assignment.py" "$test_dir/agents-without-verify"
 	echo "verify を外した写しで、割り当ての確認が失敗していません" >&2
 	exit 1
 fi
-grep -qF "claude-fixer qa" "$test_dir/verify-err"
+grep -qF "claude-principal qa" "$test_dir/verify-err"
 echo 'PASS templates: 本文が検証のスキルに従うと書く役と、そのオートパイロットの担当の役は、skills に verify を持ち、外した写しでは役のキーを出して失敗する'
 
-# 依存の監査の結果を分ける表と、役が返す行の形。読む側は、`監査の結果:` と `補助の確認:` の行を読む common/autopilots.md の週次の手順。
-audit_role=$test_dir/all/security-reviewer
+audit_role=$security_reviewer_ref
 awk '/^## 依存の監査を頼まれたとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$audit_role" >"$test_dir/audit-section"
 [[ -s $test_dir/audit-section ]]
 for phrase in \
@@ -1697,12 +1560,9 @@ grep -E '^6\. ' "$test_dir/audit-pilot" >"$test_dir/audit-step6"
 for phrase in '監査の結果:' '補助の確認:'; do
 	grep -qF -- "$phrase" "$test_dir/audit-step6"
 done
-# 行の形の正本は役の指示にある。週次の指示は、行の形を写さない。
 absent -qF '監査の結果: <依存の名前>' "$test_dir/audit-pilot"
 echo 'PASS templates: 監査する役の指示と週次の指示に、4 つの結果と 2 つの行の形があり、行の形は役の指示だけに置く'
 
-# 読む側: Git が読む取得・手元の確認のコマンド、見張りに渡す --base、監査と Dependabot の結果の行。
-# 取得失敗の分類と、停止時・空配列時の返答も確認する。
 for scenario in all runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
 	for role in security-reviewer dependabot-merger; do
@@ -1726,7 +1586,6 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 			grep -qF '対象ブランチ: <ブランチ名>' "$pilot"
 			grep -qF '確認したコミット: <40 桁の SHA>' "$pilot"
 			grep -qF '両方を「なし」にする' "$pilot"
-			# 報告を読む人が、監査の結果より前に対象を読める順序を確認する。
 			grep -qF '`監査の結果:` より前に `対象ブランチ:' "$pilot"
 		else
 			grep -qF 'squad-dependabot-merge example/project project-a list --base <対象ブランチ>' "$pilot"
@@ -1745,8 +1604,6 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 done
 echo 'PASS templates: 週次の 2 つの指示がデフォルトブランチを取得し、失敗で止まり、対象の行を返す'
 
-# 読む側: 役の指示が指す common/skills/squad-handoff/references/human-ops.md の節「更新を知らされたときに照合する」を、全役が更新を知らされたときに読む。
-# 照合のために役が流す読み取りのコマンドと、報告の行の形。
 awk '/^## 更新を知らされたときに照合する$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs_skill/human-ops.md" >"$test_dir/reconcile-section"
 [[ -s $test_dir/reconcile-section ]]
 for phrase in \
@@ -1761,15 +1618,12 @@ for phrase in \
 done
 echo 'PASS templates: 共通スキルの照合の節に、読むコマンド 6 つと照合の行の形がある'
 
-# 読む側: 役の指示（qa・planner・code-reviewer など）が、common/skills/squad-handoff/references/writing-forms.md のこれらの節の見出しを名前で指す。
-# 役の指示が参照する、共通スキルの節の見出し。
-type_skill="$root/common/skills/squad-handoff/SKILL.md"
+type_skill="$root/common/skills/squad-handoff/references/comment.md"
 for phrase in '## コメントと本文の型' '### 共通の項目名' '### タスクの本文'; do
 	grep -qxF -- "$phrase" "$root/common/skills/squad-handoff/references/writing-forms.md"
 done
 echo 'PASS templates: 共通スキルに、役の指示が参照するコメントと本文の型の見出しがある'
 
-# 言い回しの決まり: 共通スキルの「本文の書き方」の中にあり、6 つの決まりの行を 1 行ずつ持つ。同じ行が STYLE.md にも 1 行ずつある。読む側は、小節を読む全役と、STYLE.md を読む原本の文書を書く人。
 phrasing_style="$root/STYLE.md"
 [[ $(awk '/^## / {heading=$0} /^### 言い回し$/ {print heading}' "$type_skill") == '## 本文の書き方' ]]
 phrasing_section=$(awk '/^### 言い回し$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$type_skill")
@@ -1780,7 +1634,6 @@ for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し
 done
 echo 'PASS templates: 共通スキルの小節「言い回し」は本文の書き方に属し、6 つの決まりの行が STYLE.md と同じ文字列で 1 行ずつある'
 
-# 役の指示は、型を写さずに squad-handoff の型を指し、使わない名前を持たない。
 for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa planner; do
 	for phrase in 結果へのリンク 推す答え 確認した内容 '確認の行' '1,000 字以内を目安' '3 行以内' '1 件 5 行ほど'; do
 		if grep -qF -- "$phrase" "$test_dir/all/$role"; then
@@ -1791,7 +1644,6 @@ for role in claude-implementer codex-implementer claude-fixer codex-fixer code-r
 done
 echo 'PASS templates: 役の指示は、使わない項目名を持たない'
 
-# 消した語句が戻らないことの確認。構成による出し分けは出し分けの表が確認するので、ここでは構成によらず消した語句だけを見る。
 for scenario in all runtime-claude-only runtime-codex-only; do
 	absent -qF '質問は 1 つずつ' "$test_dir/$scenario/planner"
 done
@@ -1823,35 +1675,23 @@ answer_row=$(grep -F -- '| 待つ、進める | `squad-usage-wait answer' "$refs
 absent -qF -- '120 秒以上' <<<"$answer_row"
 echo 'PASS templates: 消した語句や指示が、役の指示と参照に戻っていない'
 
-# 機械やほかのファイルが読む、コマンドの名前と引数の形。読む側は、コマンドを実行する役と、引数を読むホストのスクリプトである。
-# 読む側: 修正の役が実行する git。`--diff-filter=U` と `origin/main...HEAD` は解消の範囲を、`--remerge-diff` はマージの確認を読む。
-for role in claude-fixer codex-fixer; do
-	grep -qF 'git diff --name-only --diff-filter=U' "$test_dir/all/$role"
-	grep -qF 'git diff --name-only origin/main...HEAD' "$test_dir/all/$role"
-	grep -qF 'git show --remerge-diff <マージのコミット>' "$test_dir/all/$role"
-done
-# 読む側: 停止の提案でリーダーが実行する gh。leader-run-stop.md の「実行を止める」が、link-check の判定の正規形を渡す。
+grep -qF 'git diff --name-only --diff-filter=U' "$refs/role-fixer.md"
+grep -qF 'git diff --name-only origin/main...HEAD' "$refs/role-fixer.md"
+grep -qF 'git show --remerge-diff <マージのコミット>' "$refs/role-fixer.md"
 stop_section=$(awk '/^## 実行を止める$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-run-stop.md")
 grep -qF 'gh pr view <正規形> --json headRefOid,headRefName' <<<"$stop_section"
 absent -qF 'gh pr view <PR の URL>' <<<"$stop_section"
-# 読む側: common/monitor/squad-usage-wait が、工程の引数 implement を読む。leader-request.md の実装の役の選び方が渡す。
 grep -qF 'squad-usage-wait pick <タスク> implement' "$refs/leader-request.md"
-# 読む側: 週次の依存の監査（common/autopilots.md）が、重複の判定に multica issue search を ID と別名のそれぞれで実行する。
 grep -qF 'multica issue search <ID> --include-closed --output json' "$test_dir/all/autopilots"
-# 読む側: leader-run-status.md の `multica issue cancel-task` 等は Multica の CLI が読む。
-# コマンドの名前（サブコマンド）は、表にないものを綴りの誤りとして落とし、引数やパイプの形は表の形で始まるものを要る。説明文は固定しない。表と理由は tests/command-forms-table.tsv にあり、表の行ごとに参照を 1 か所だけ変えた写しで落ちる・通るを照合する。
 command_forms_check="$root/tests/command-forms-check.py"
 python3 "$command_forms_check" check "$root/tests/command-forms-table.tsv" "$root" >/dev/null
 python3 "$command_forms_check" table "$root/tests/command-forms-table.tsv" "$root" >"$test_dir/command-forms-table.out"
 echo "PASS templates: 機械やほかのファイルが読むコマンドの形を、読む側が実行する指示が持つ。参照のコマンドの名前と形は、表の行ごとに 1 か所だけ変えた写しで照合する（$(<"$test_dir/command-forms-table.out")）"
 
-# 読む側: squad-review-next decide が、タスクの要約から `前からある不具合 <N> 件`（マークの行）と `指摘の一覧: <N> 件` を読む。
-# 共通スキルの見本と型の行を、decide の同じ正規表現で読めること。正規表現は decide の定数から取るので、読み方が変われば落ちる。
 decide_script="$root/common/monitor/squad-review-next"
 result_section=$(awk '/^## PR にレビューやテストの結果を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/pr.md")
 sample_mark=$(grep -m1 -E '^⚠️ example-code-reviewer: ' <<<"$result_section")
 [[ -n $sample_mark ]]
-# 見本に、前からある不具合の欄が `前からある不具合:` の行と項目で 1 回ある。
 [[ $(grep -cxF -- '前からある不具合:' <<<"$result_section") == 1 ]]
 grep -qE -- '^- `[^`]+`: ' <<<"$(grep -xF -A1 -- '前からある不具合:' <<<"$result_section")"
 reply_section=$(awk '/^## レビューと E2E の返事を返す$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/review-reply.md")
@@ -1878,7 +1718,6 @@ assert found and found.group(1) == "2", row
 READPY
 echo 'PASS templates: 共通スキルの見本のマークの行と指摘の一覧の行が、decide の件数の読み方で読め、見本に前からある不具合の欄がある'
 
-# 読む側: リーダーが手で書くマージの依頼。leader-pr-merge.md の 4 行の名前が、decide が書く依頼と同じ行頭の形で 1 回ずつあり、指摘を要約の `指摘の一覧:` から写すと書いてある。
 manual_section=$(awk '/^### 手で書くマージの依頼の行$/ {inside=1; next} inside && /^#{1,3} / {exit} inside {print}' "$refs/leader-pr-merge.md")
 [[ -n $manual_section ]]
 for name in '読む深さ: ' 'マージの前に人間がすること: ' '直さずに残した指摘: ' '前からある不具合: '; do
@@ -1889,7 +1728,6 @@ grep -qF -- '指摘の一覧:' <<<"$manual_section"
 grep -qF -- '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの手順に、手で書くマージの依頼の 4 行の名前が行頭の形で 1 回ずつあり、指摘を要約の指摘の一覧から写すと書いてある'
 
-# 設計の決まっていないことの節。読む側は、設計の役と、PR の本文を書き直す役。`- マージの前に決めること:` の行は、手順の見直しが働いた跡として数える（kind comment、pattern `マージの前に決めること:`、author_type agent）。
 undecided_skill="$root/common/skills/squad-handoff/references/pr.md"
 undecided_heading='### 設計の決まっていないこと'
 [[ $(grep -cxF -- "$undecided_heading" "$undecided_skill") == 1 ]]
@@ -1900,7 +1738,7 @@ import sys
 path, heading = sys.argv[1:3]
 text = open(path, encoding="utf-8").read().split("\n")
 parent = text.index("## PR を作る・実装を積む")
-end = text.index("## PR にレビューやテストの結果を書く")  # 見本のコードの中にも `## ` の行があるので、次の節の見出しを名前で指す
+end = text.index("## PR にレビューやテストの結果を書く")
 parent_lines = text[parent:end]
 assert parent_lines.count(heading) == 1, "見出しが「PR を作る・実装を積む」の中に 1 つでない"
 order = parent_lines.index("### PR の本文の置き場所と順序")
@@ -1918,9 +1756,6 @@ for value in ("要件の合意", "マージの前", "マージのあと"):
 UNDECIDEDPY
 echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
-# 重大度の基準と推奨の扱い（docs/severity-autonomy.md の「必須と推奨の基準」「踏む人と害を言える指摘だけを挙げる」「推奨の扱いを決める」）。
-# 読む側: 重大度を付ける役。成功の条件 1-1（基準の節）・1-2（踏む人と害の節と決める順）・2-1（実績の 6 件と踏む人と害の列）・3-1（扱いの文と、採否を人間に聞く文がないこと）・10-2（決まっていないことの期限）。
-# 重大度を付ける役の指示から基準の節を参照する文の検査は、下の SEVERITYROLES で行う。
 python3 -I - "$refs/pr.md" <<'SEVERITYPY'
 import re
 import sys
@@ -1952,7 +1787,6 @@ def rows(body, header_start):
     raise AssertionError(header_start)
 
 
-# 1-1: 基準の節が、結果の節の中に 1 つあり、必須と推奨の行と、基準の書き方を持つ。
 result = section("## PR にレビューやテストの結果を書く")
 assert "### 必須と推奨の基準" in result
 basis = section("### 必須と推奨の基準")
@@ -1964,7 +1798,6 @@ assert "照らす基準を名前で示せないものは推奨にする" in join
 assert "`基準: <照らす基準>`" in joined
 assert "その前に、踏む人と害を言えない指摘は挙げない" in joined
 
-# 1-2: 踏む人と害の節が、結果の節の中にあり、言うことの表・決める順 3 つ・弱めない 3 つを持つ。
 assert "### 踏む人と害を言える指摘だけを挙げる" in result
 who = section("### 踏む人と害を言える指摘だけを挙げる")
 who_text = "\n".join(who)
@@ -1982,7 +1815,6 @@ assert who.index("1. 踏む人と害を言えるか。言えなければ挙げ�
 assert "迷ったら必須に倒す決まりは、2 の中だけで使う" in who_text
 assert "この決まりで、次のものは挙げないものにしない。致命的な問題の 3 つ、セキュリティの高と中、上の基準の表の必須の 3 つの行に当たる指摘である。" in who_text
 
-# 2-1: 実績の 6 件が、設計の表どおりに必須 4 件と推奨 2 件に分かれ、踏む人と害の列を持つ。
 expected = [
     ("文書に従って v1.1.0 を選ぶと失敗する", "文書に従う人。v1.1.0 を選ぶと失敗する", "文書や案内に従うと失敗する", "必須"),
     ("コントラストが 2.98:1", "画面の利用者。文字が背景と見分けにくい", "設計の 3:1", "必須"),
@@ -1995,9 +1827,8 @@ actual = [tuple(r) for r in rows(who, "| 指摘 | 踏む人と害 | 照らす基
 assert actual == expected, actual
 assert "| 指摘 | 照らす基準 | 重大度 |" not in "\n".join(text)
 
-# 3-1: 扱いの書き方・3 つの種類・マークの決め方がある。採否を人間に聞く文がない。
 disposition = section("### 推奨の扱い")
-disposition = disposition[:[i for i, l in enumerate(disposition) if l.startswith("本文の観点や細部は")][0]]  # 節の後ろの承認の操作の文は、推奨の扱いの外
+disposition = disposition[:[i for i, l in enumerate(disposition) if l.startswith("本文の観点や細部は")][0]]
 body = "\n".join(disposition)
 for needle in ("`扱い: 直す`", "`扱い: 直さない（<種類>: <理由>）`", "`要件の外`", "`基準と食い違う`", "`直すと悪くなる`",
                "コスト・時間・差分の大きさ・あとで直すは、直さない理由にしない",
@@ -2005,10 +1836,9 @@ for needle in ("`扱い: 直す`", "`扱い: 直さない（<種類>: <理由>�
     assert needle in body, needle
 for line in disposition:
     if "人間" in line:
-        assert "置かない" in line, line  # 人間に採否を聞く手順は置かない
+        assert "置かない" in line, line
 assert not re.search(r"(採否|採用|却下)[^。\n]*(聞|確認|頼)", "\n".join(l for l in disposition if "置かない" not in l)), body
 
-# 10-2: 決まっていないことの期限が要件の合意で、書き先が「決めてほしいこと」になる。承認を頼むコメントを書き先にしない。
 undecided = section("### 設計の決まっていないこと")
 undecided_text = "\n".join(undecided)
 deadlines = {r[0]: r for r in rows(undecided, "| いつまでに | 書き先 |")}
@@ -2019,9 +1849,10 @@ assert "設計の承認" not in undecided_text and "承認を頼" not in undecid
 SEVERITYPY
 echo 'PASS templates: pr.md に必須と推奨の基準・踏む人と害の節と決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
 
-# 重大度を付ける役の指示（成功の条件 1-1・1-2・3-1・6-1 のうちこのフェーズの分）。レビューの役 5 つ・最上位の役 2 つ・修正の役 2 つ。
 python3 -I - "$root/common/agents" <<'SEVERITYROLES'
 import sys
+
+import re
 
 agents = sys.argv[1]
 SENT1 = "指摘は、踏む人と害を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
@@ -2033,14 +1864,24 @@ fixers = ["claude-fixer", "codex-fixer"]
 
 
 def read(role):
-    return open("%s/%s.md" % (agents, role), encoding="utf-8").read()
+    text = open("%s/%s.md" % (agents, role), encoding="utf-8").read()
+    refs = "%s/../skills/squad-handoff/references" % agents
+    own = {"claude-principal": "role-principal.md", "codex-principal": "role-principal.md", "code-reviewer": "role-code-reviewer.md", "security-reviewer": "role-security-reviewer.md", "performance-reviewer": "role-performance-reviewer.md", "ux-reviewer": "role-ux-reviewer.md", "qa": "role-qa.md"}
+    if role in own:
+        text += open("%s/%s" % (refs, own[role]), encoding="utf-8").read()
+        common = open("%s/review-common.md" % refs, encoding="utf-8").read()
+        if role == "security-reviewer":
+            common = re.sub(r"## 重大度の決め方\n.*?(?=\n## )", "", common, flags=re.S)
+        text += common
+    if role in ("ux-reviewer", "qa"):
+        text += open("%s/screen-check.md" % refs, encoding="utf-8").read()
+    return text
 
 
 for role in reviewers + principals:
     t = read(role)
-    assert t.count("- " + SENT1 + "\n") == 1, (role, "踏む人と害の 1 文")  # 設計の節の 1 文を一字違わず
+    assert t.count("- " + SENT1 + "\n") == 1, (role, "踏む人と害の 1 文")
     assert t.count(SENT2) == 1, (role, "品質を先にする 1 文")
-    # セキュリティの役は高 / 中 / 低のままなので、推奨の扱いは参照しない
     assert "「必須と推奨の基準」" in t and "`references/pr.md`" in t, (role, "基準の参照")
     assert role == "security-reviewer" or "「推奨の扱い」" in t, (role, "推奨の扱いの参照")
     assert "squad-review-wait scope" in t or "見る範囲:" in t, (role, "見る範囲")
@@ -2061,15 +1902,15 @@ for role in ("ux-reviewer", "qa"):
 for role in fixers:
     t = read(role)
     assert "必須と `扱い: 直す` の推奨を直す。`扱い: 直さない` の推奨は直さない" in t, (role, "直す扱い")
-    assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t, (role, "表を読む文")
-    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, (role, "表を読む文")
+    work_check = open("%s/../skills/squad-handoff/references/work-check.md" % agents, encoding="utf-8").read()
+    assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t + work_check, (role, "表を読む文")
+    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in work_check, (role, "表を読む文")
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, (role, "人間に確認する")
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
 echo 'PASS templates: レビューの役 5 つ・最上位の役 2 つの指示に、基準の参照・品質を先にする 1 文・踏む人と害の 1 文・見る範囲・移し先の待ちがあり、修正の役 2 つが必須と扱い: 直すを直し、表を読む文と移し先の待ちが替わっている'
 
-# 設計の確認と方針の選択（成功の条件 10-1・8-1 のうちフェーズ 8 の分）。設計の役・要件を決める役・実装の役 2 つ。
-python3 -I - "$test_dir/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
+python3 -I - "$view/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
 import re
 import sys
 
@@ -2091,32 +1932,37 @@ assert "要件の合意のあと、設計の確認を頼む" in des and "案ご�
 for line in des.splitlines():
     if "人間を呼" in line:
         assert any(w in line for w in ("致命的な問題", "fatal.md", "要件の合意", "マージの依頼", "マージを頼む")), line
-assert "「呼ぶ人間」" not in des.replace("`references/human-ops.md` の「呼ぶ人間」", "")  # 呼ぶ人間の参照先は human-ops.md
+assert "「呼ぶ人間」" not in des.replace("`references/human-ops.md` の「呼ぶ人間」", "")
 assert "人間を待たない" in des
 assert "squad-pr-watch design-version <タスク>" in des and "出力の `設計の版:` の行を返事に" in des
 plan = read("planner")
 assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認の役として" in plan
+import os
+refs_dir = os.path.dirname(pr)
+ref_text = "".join(open(os.path.join(refs_dir, n), encoding="utf-8").read() for n in ("role-implementer.md", "work-check.md", "human-ops.md"))
 for role in ("claude-implementer", "codex-implementer"):
     t = read(role)
-    assert "設計を前提にするフェーズでは" in t, role
-    assert "リーダーが書いた最新の `設計の確認: 通った`" in t, role
-    assert "squad-pr-watch design-version <タスク>" in t and "設計との差: PR の本文の設計" in t, role
-    assert "の出力と照らす" in t and "行なし・不一致・取得失敗は着手せず" in t, role
-    assert "バグは再現手順と期待値" in t and "設計を経ず PR もないバグは、そろえば照合なしで着手する" in t, role
-    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in t, role
+    r = ref_text
+    for w in REMOVED:
+        assert w not in r, (role, w)
+    assert "設計を前提にするフェーズでは" in r, role
+    assert "リーダーが書いた最新の `設計の確認: 通った`" in r, role
+    assert "squad-pr-watch design-version <タスク>" in r and "設計との差: PR の本文の設計" in r, role
+    assert "の出力と照らす" in r and "行なし・不一致・取得失敗は着手せず" in r, role
+    assert "バグは再現手順と期待値" in r and "設計を経ず PR もないバグは、そろえば照合なしで着手する" in r, role
+    assert "設計の確認が通った最新の設計の役のコメントから、成功の条件の表を読む" in r, role
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, role
-    assert "`references/fatal.md` の ③" in t, role
+    assert "`references/fatal.md` の ③" in t or "`references/fatal.md` の ③" in r, role
 prt = open(pr, encoding="utf-8").read()
 assert "設計の役がスクワッドへ返すコメントでも、この段落を残す" in prt and "設計の役が自分で人間に承認を頼む" not in prt
 DESIGNCONFIRM
 echo 'PASS templates: 設計の役・要件を決める役・実装の役 2 つの指示が、設計の確認・方針の選択・始める条件を持ち、消す語を持たない'
 
-# リーダーの指示と設計の確認の手順（成功の条件 7-1・8-1 のうちフェーズ 9 の分）。人間が決めるのは要件の合意・外部 I/F の合意・マージ・実行の停止・ラベル `重要` を外すこと。
-python3 -I - "$test_dir/all/orchestrator" "$root/common/skills/squad-handoff/references" "$root/tests/fixtures/base-size/baseline.tsv" <<'LEADERCONFIRM'
+python3 -I - "$test_dir/all/orchestrator" "$root/common/skills/squad-handoff/references" <<'LEADERCONFIRM'
 import sys
 
 orch = open(sys.argv[1], encoding="utf-8").read()
-refs, baseline = sys.argv[2], sys.argv[3]
+refs = sys.argv[2]
 principle1 = [l for l in orch.splitlines() if l.startswith("1. ") and "人間が決める" in l]
 assert len(principle1) == 1, principle1
 p1 = principle1[0]
@@ -2124,7 +1970,6 @@ for w in ("要件の合意", "外部 I/F の合意", "マージ", "実行の停�
     assert w in p1, w
 assert "承認" not in p1, p1
 assert "設計をやり直した・見せ直す" in orch and "設計を承認し直した・見せ直す" not in orch
-assert "設計をやり直した・見せ直す" in open(baseline, encoding="utf-8").read()
 def read(name):
     return open("%s/%s" % (refs, name), encoding="utf-8").read()
 reshow = read("leader-principal-reshow.md")
@@ -2143,22 +1988,20 @@ LEADERCONFIRM
 echo 'PASS templates: リーダーの指示の原則 1 が要件の合意・外部 I/F の合意・マージ・実行の停止・ラベルを外すことだけを人間が決めるとし、設計の確認の手順が人間の承認を待たず、見せ直しの場面名が揃っている'
 echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
-# 設計は PR の本文の `## 設計` に書く。設計の役の指示と、共通スキルの設計の置き場所を決める参照に、リポジトリの文書（docs/）を設計の書き先にする語が残らない。
-design_files=("$root/common/agents/designer.md" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
+design_files=("$root/common/agents/designer.md" "$designer_ref" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/comment.md" "$root/common/skills/squad-handoff/references/handoff.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
 for design_file in "${design_files[@]}"; do
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$design_file"; then
 		echo "FAIL ${design_file#"$root"/}: docs/ か設計文書の語が残っている" >&2
 		exit 1
 	fi
 done
-grep -qF -- '## 設計' "$root/common/agents/designer.md"
-grep -qF -- '設計の版:' "$root/common/agents/designer.md"
-grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$root/common/agents/designer.md"
+grep -qF -- '## 設計' "$designer_ref"
+grep -qF -- '設計の版:' "$designer_ref"
+grep -qF -- 'references/pr.md` の「PR を作る・実装を積む」' "$designer_ref"
 grep -qF -- "awk '{sub(/[ \\t\\r]+\$/,\"\")} {s=\$0;sub(/^ +/,\"\",s)" "$root/common/skills/squad-handoff/references/pr.md"
 grep -qF -- 'squad-pr-watch design-version' "$root/common/skills/squad-handoff/references/pr.md"
 echo 'PASS templates: 設計の役の指示と共通スキルの設計の置き場所の参照に docs/ と設計文書の語がなく、設計は PR の本文の ## 設計 に書くと、設計の版の確認と本文の書き直しの手順がある'
 
-# リーダーの参照も、設計の置き場所に docs/ を指さない。設計の版の照合は `設計の確認: 通った` の行があるタスクだけで、設計の版は design-version で読む。
 leader_refs="$root/common/skills/squad-handoff/references"
 for leader_name in leader-request leader-principal-design leader-design-diff leader-pr-merge leader-pr-ci leader-fix-request leader-principal-diagnose; do
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$leader_refs/$leader_name.md"; then
@@ -2177,10 +2020,19 @@ grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_r
 grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、設計の確認: 通った の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'
 
-# 実装・修正・レビュー・最上位の役も、設計を PR の本文の `## 設計` から読み、設計がない PR では差分にある設計を読む。実装と修正の役は、本文を書き直すとき design-version で確認が通った設計の版を照らす。
 role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer security-reviewer)
 for role_name in "${role_design_files[@]}"; do
 	role_file="$root/common/agents/$role_name.md"
+	if [[ $role_name == *-implementer ]]; then
+		cat "$role_file" "$leader_refs/role-implementer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
+	elif [[ $role_name == *-fixer ]]; then
+		cat "$role_file" "$leader_refs/role-fixer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
+	elif [[ $role_name == code-reviewer || $role_name == security-reviewer ]]; then
+		cat "$role_file" "$leader_refs/role-$role_name.md" >"$test_dir/role-design-file"
+		role_file=$test_dir/role-design-file
+	fi
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then
 		echo "FAIL $role_name.md: docs/ か設計文書の語が残っている" >&2
 		exit 1
@@ -2190,14 +2042,11 @@ for role_name in "${role_design_files[@]}"; do
 	fi
 	grep -qF -- '## 設計' "$role_file" || { echo "FAIL $role_name.md: ## 設計 がない" >&2; exit 1; }
 done
-for role_name in claude-implementer codex-implementer claude-fixer codex-fixer; do
-	grep -qF -- 'design-version' "$root/common/agents/$role_name.md" || { echo "FAIL $role_name.md: design-version がない" >&2; exit 1; }
-done
+grep -qF -- 'design-version' "$leader_refs/role-fixer.md" || { echo "FAIL role-fixer.md: design-version がない" >&2; exit 1; }
+grep -qF -- 'design-version' "$leader_refs/role-implementer.md" || { echo "FAIL role-implementer.md: design-version がない" >&2; exit 1; }
 echo 'PASS templates: 実装・修正・レビュー・最上位の役の指示に docs/ と設計文書の語がなく、PR の本文の ## 設計 を読み、ない PR では差分にある設計を読む。実装と修正の役は design-version を確認する'
 
 
-# 読む側: 手で書くマージの依頼にも、decide と同じコマンドを同じ順に流す手順がある（「手で書くマージの依頼」）。
-# 確認の 4 が base の取り込み、head が変われば 2 と 3 を流し直して --expect-checks を付ける。base-only の行は一致と読む。2 つの行の置き場所は、decide が書く依頼と同じ。
 merge_step4=$(grep -E '^4\. ' <<<"$merge_check" | head -1)
 merge_step5=$(grep -E '^5\. ' <<<"$merge_check" | head -1)
 grep -qF 'base の取り込み' <<<"$merge_step4"
@@ -2213,16 +2062,13 @@ if grep -qF '`ci-now --full-head`' <<<"$merge_step5"; then exit 1; fi
 grep -qF 'CI の SHA が head と違えば 1 に戻る' <<<"$merge_step5"
 grep -qE '^6\. マージへ進めるときだけ、「規則の入れ直し」' <<<"$merge_check"
 grep -qE '^7\. マージの依頼。' <<<"$merge_check"
-# 4 の位置: 3（コンフリクト）のあと、5（CI）の前。
 [[ $(grep -E '^[1-7]\. ' <<<"$merge_check" | head -7 | cut -c1 | tr -d '\n') == 1234567 ]]
-# 照合の読み方: head が照合先と違えば base-only を流し、base の取り込みだけなら一致と読む。ほかは一致しない側に倒す。
 merge_reading=$(grep -E '^2\. head が照合先と違えば' "$refs/leader-pr-merge.md")
 [[ $(grep -c . <<<"$merge_reading") == 1 ]]
 grep -qF 'squad-pr-watch base-only <タスク> <pr:> <head> <照合先の値>...' <<<"$merge_reading"
 grep -qF '一致の行の PR・head が違うか `やり直す` なら 1 に戻る' <<<"$merge_reading"
 grep -qF '`head の取り込み: base の取り込みだけ（…）` は一致とし、依頼に写す' <<<"$merge_reading"
 grep -qF 'ほかの行や照合先を読めないときは不一致' <<<"$merge_reading"
-# 取り込み: 失敗（コンフリクト）は CONFLICTING と同じ。ほかの失敗は流し直し、続けば致命的な問題で止まる。
 conflict_section=$(awk '/^## コンフリクトの状態の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
 conflict_item3=$(grep -E '^3\. ' <<<"$conflict_section")
 grep -qF '取り込みの前は 4、後は 5' <<<"$conflict_item3"
@@ -2235,7 +2081,6 @@ grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と�
 grep -qF 'コンフリクトの解消を頼み' <<<"$conflict_section"
 grep -qF '1 回だけ流し直す' <<<"$conflict_item5"
 grep -qF '致命的な問題（進められない）で止まる' <<<"$conflict_item5"
-# 行の置き場所: head の取り込み: は短い道の行とコンフリクトの行の間、取り込み: は（不要を除いて）コンフリクトの行の直後。
 grep -qF '`head の取り込み:` の行は短い道の行とコンフリクトの行の間' <<<"$manual_section"
 grep -qF '`取り込み:` の行（`未確認`・`しない（…）`）はコンフリクトの行の直後' <<<"$manual_section"
 echo 'PASS templates: 手で書くマージの依頼にも、base の取り込み（4）、head が変わったときの 2 と 3 の流し直しと --expect-checks、base-only の照合、取り込み: 失敗の扱い、2 つの行の置き場所がある'

@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/guard-check-test.XXXXXX")
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$test_dir/out" "$test_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 export TEMPLATE_AGENT_HOME="$test_dir/agent's home" TEST_GUARD_CALLS="$test_dir/calls"
@@ -14,7 +13,6 @@ cp "$root/tests/guard-backend.sh" "$test_dir/bin/gh"
 chmod +x "$test_dir/bin/gh"
 export PATH="$test_dir/bin:$PATH"
 unset GH_HOST GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-# 人の gh の置き場と、役が使う空の置き場。人の置き場は、本物の gh が認証を読む場所の代わりである。
 export GH_CONFIG_DIR="$test_dir/human-gh"
 mkdir -p "$GH_CONFIG_DIR" "$TEMPLATE_AGENT_HOME/guard/gh-empty"
 sed '/^# multica-squad-kit-managed$/d' "$root/common/guard/gh" >"$test_dir/shared-gh"
@@ -26,7 +24,6 @@ reset_guards() {
  chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" "$TEMPLATE_AGENT_HOME/bin/multica"
  : >"$TEST_GUARD_CALLS"
 }
-# 管理マークのある、前のバージョンの起動ファイル。更新では、ひな形の内容に置き換わる。
 old_shell_file() {
  local file=$1 label=$2 content escaped_bin=${TEMPLATE_AGENT_HOME//\'/\'\\\'\'}/bin
  content=$(cat "$root/common/shell/$file")
@@ -76,7 +73,6 @@ deny
 grep -q 'SQUAD_KIT_ALLOWED_REPOS' "$test_dir/err"
 echo 'PASS guard-check: 共有の固定許可だけを読む古いガードは、起動ファイルを用意しただけで成功とせず拒否を検出する'
 
-# 共有許可に選択全件があっても、空のプロジェクト許可で拒否しなければならない。
 printf 'example/one\nexample/two\nexample/third\nexample/neighbor\n' >"$TEMPLATE_AGENT_HOME/allowed-repos"
 for fixed in gh push both; do
  reset_guards
@@ -98,7 +94,6 @@ for fixed in gh push both; do
 done
 printf 'example/neighbor\n' >"$TEMPLATE_AGENT_HOME/allowed-repos"
 
-# 先の二つだけでは成功にしない。三つ目を拒否する既存 gh を使う。
 reset_guards
 cp "$test_dir/shared-gh" "$TEMPLATE_AGENT_HOME/bin/previous-gh"
 chmod +x "$TEMPLATE_AGENT_HOME/bin/previous-gh"
@@ -131,7 +126,6 @@ grep -q 'SQUAD_KIT_ALLOWED_REPOS' "$test_dir/err"
 [[ $(wc -l <"$TEST_GUARD_CALLS" | tr -d ' ') == 5 ]]
 echo 'PASS guard-check: マークのない既存 pre-push が後ろの選択を拒否しても、既存ファイルを変えず対処を案内する'
 
-# 前の頭で拒否するマークのないガード。前の頭は、bash 3.2 の printf が展開する 16 進のエスケープで、UTF-8 のバイト列として書く。
 previous_gh_head=$(printf 'gh \xe3\x81\xae\xe9\x96\xa2\xe6\x89\x80:')
 previous_push_head=$(printf 'git push \xe3\x81\xae\xe9\x96\xa2\xe6\x89\x80:')
 reset_guards
@@ -156,7 +150,6 @@ grep -q '既存のガードの確認' "$test_dir/err"
 ! grep -q 'のガードによる拒否を確認できません' "$test_dir/err"
 echo 'PASS guard-check: 前の頭で拒否するマークのない pre-push は、頭が違う文と拒否の文を出し、既存のガードの確認を案内して止まる'
 
-# 標準エラーが空の拒否は頭が違うとは言えないので、今の文のまま止まる。
 reset_guards
 cp "$test_dir/shared-gh" "$TEMPLATE_AGENT_HOME/bin/previous-gh"
 chmod +x "$TEMPLATE_AGENT_HOME/bin/previous-gh"
@@ -183,14 +176,12 @@ TEST_GUARD_RESPONSE=409 run
 [[ $(grep -c '^許可の確認:' "$test_dir/err") == 3 ]]
 echo 'PASS guard-check: 空リポジトリなどの GitHub の409応答もガード通過として確認し、参照を作らない'
 
-# gh 2.104.0 以降の help の形（--include[=true|false]）でも、ガードを通して確認が最後まで進む。
 reset_guards
 TEST_GUARD_BOOL_FORM=brackets run
 [[ $(grep -c '^許可の確認:' "$test_dir/err") == 3 ]]
 [[ $(wc -l <"$TEST_GUARD_CALLS" | tr -d ' ') == 6 ]]
 echo 'PASS guard-check: bool のフラグが --name[=true|false] の形でも、ガードを通して許可の確認が最後まで進む'
 
-# PATH を直さない古い起動ファイルでは、絶対パスのガードだけを確認して成功にしない。
 for file in .zshenv env.sh; do
  head -n 2 "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
 done
@@ -202,9 +193,7 @@ grep -q '通常の gh がガードを選びません' "$test_dir/err"
 [[ ! -s $TEST_GUARD_CALLS ]]
 echo 'PASS guard-check: 通常の gh が本物を先に選ぶと、通信せず既存の許可と起動ファイルを保って止まる'
 
-# 役の gh の認証の分離を確認できないときは、通信もファイルの反映もせずに止まり、直し方を出す。
 cp "$root/common/shell/.zshenv" "$root/common/shell/env.sh" "$test_dir/package/common/shell/"
-# 成功した実行が書き換えた許可と起動ファイルを、従来の内容へ戻す。
 restore_old() {
  printf 'example/old\n' >"$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
  write_old_shell
@@ -218,7 +207,6 @@ grep -q '通常の multica がガードを選びません' "$test_dir/err"
 mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
 echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
 
-# 名前がガードに解決していても、変数を替えない起動ファイルでは止まる。
 for file in .zshenv env.sh; do
  reset_guards
  sed '/^[[:space:]]*export MULTICA_CLI_PATH=/d' "$root/common/shell/$file" >"$test_dir/package/common/shell/$file"
@@ -237,8 +225,6 @@ run
 restore_old
 echo 'PASS guard-check: 分離の確認がそろっていれば、続けて通る'
 
-# マークのない起動ファイル、シンボリックリンク、ディレクトリは、使わずに、役の登録の前で止まる。
-# 起動順で動かして確認することはしない（3 つの起動順は tests/multica-guard-test.sh が見る）。
 kept_dir=$TEMPLATE_AGENT_HOME/template/shell/project-a
 stop_case() {
  local label=$1 file=$2 shape=$3 other before_other
@@ -261,7 +247,6 @@ stop_case() {
  grep -q '何も書き換えていません' "$test_dir/err"
  grep -q '別の名前に移してから流し直してください' "$test_dir/err"
  ! grep -q '実際の起動順' "$test_dir/err"
- # 役の登録の前（ガードの確認の通信より前）で止まり、2 つのファイルと許可を変えない。
  [[ ! -s $TEST_GUARD_CALLS ]]
  [[ $(cat "$kept_dir/$other") == "$before_other" ]]
  [[ $(cat "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a") == example/old ]]
@@ -282,7 +267,6 @@ for file in .zshenv env.sh; do
 done
 echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、役の登録の前で止まり、2 つのファイルと許可を変えず、移して流し直す案内を出す'
 
-# 管理マークのある前のバージョンの内容は、ひな形に置き換わり、確認を通る。
 reset_guards
 restore_old
 run
@@ -293,11 +277,8 @@ done
 restore_old
 echo 'PASS guard-check: 管理マークのある前のバージョンの起動ファイルは、ひな形の内容に置き換わり、確認を通る'
 
-# 確認のコマンドが 0 で終わっても、最後の行を出さなければ止まる。
-# 子プロセスの確認は、export しない起動ファイルを止めることで見る。
 reset_guards
 restore_old
-# 確認のコマンドの最後の行を出さない形の host.sh で流す（確認のコマンドは、その行がなくても 0 で終わる）。
 mkdir -p "$test_dir/no-last-line/lib"
 cp "$root"/lib/*.sh "$test_dir/no-last-line/lib/"
 sed 's|^echo "\$guard_check_done"$|: # last line removed|' "$root/lib/host.sh" >"$test_dir/no-last-line/lib/host.sh"
@@ -309,8 +290,6 @@ grep -q '最後の行を出さずに終わりました' "$test_dir/err"
 [[ $(cat "$kept_dir/env.sh") == "$(old_shell_file env.sh 'old bash')" ]]
 echo 'PASS guard-check: 確認のコマンドが最後の行を出さずに終わると、0 で終わっていても止まり、従来の許可と起動ファイルを保つ'
 
-# 子プロセスにも、元の CLI の保存先が渡ることを見る。export を外した起動ファイルでは止まる。
-# （MULTICA_CLI_PATH はデーモンが export 済みで渡すので、保存先の変数で見る。）
 for file in .zshenv env.sh; do
  reset_guards
  restore_old
@@ -336,7 +315,6 @@ export GH_TOKEN=secret-a GITHUB_TOKEN=secret-b
 deny
 unset GH_TOKEN GITHUB_TOKEN
 grep -q 'セットアップを流した端末に GH_TOKEN、GITHUB_TOKEN があります' "$test_dir/err"
-# 空の値は、gh も設定ありとして扱わない。
 reset_guards
 GH_TOKEN= run
 restore_old
@@ -359,18 +337,15 @@ mkdir "$TEMPLATE_AGENT_HOME/guard/gh-empty"
 grep -q '空の gh の置き場がありません' "$test_dir/err"
 echo 'PASS guard-check: 空の置き場にファイルがあるか、置き場がないと、直し方を出して止まる'
 
-# 置き場の外の認証（キーチェーンなど）が残っていて、空の置き場でも gh が認証済みなら止まる。
 reset_guards
 TEST_GH_AUTH=yes TEST_GH_AUTH_CALLS="$test_dir/auth-calls" deny
 grep -q '空の gh の置き場でも、本物の gh' "$test_dir/err"
 grep -q 'gh auth status の表示から認証の置き場' "$test_dir/err"
 grep -q 'Logged in (test)' "$test_dir/err"
-# 確認は、役と同じ空の置き場を指して行う。
 [[ $(cat "$test_dir/auth-calls") == "$TEMPLATE_AGENT_HOME/guard/gh-empty" ]]
 [[ ! -s $TEST_GUARD_CALLS ]]
 echo 'PASS guard-check: 空の置き場でも本物の gh が認証済みなら、認証の置き場を探す案内を出して止まる'
 
-# gh auth status が実行できない（終了コード 126）か異常終了なら、未認証と確認できないので止まる。
 for code in 126 2; do
 	reset_guards
 	TEST_GH_AUTH_EXIT=$code deny
@@ -386,7 +361,6 @@ for code in 126 2; do
 done
 echo 'PASS guard-check: gh auth status が 126 などで異常終了したときは、未認証と同じに扱わず、確認できないと案内して止まる'
 
-# 人の gh の置き場が見つからなければ、gh auth login を案内して止まる。
 reset_guards
 saved_config=$GH_CONFIG_DIR
 export GH_CONFIG_DIR="$test_dir/no-human-gh"

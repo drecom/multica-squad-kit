@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""文書の書き直しの前後で、4 つの要素の集合が一致するかを、ファイルごとに比べる。
-
-要素は、コードブロックの中身・図（mermaid）・インラインコードの語・数値・リンク先である。
---base は比べる前のコミットで、省略できない。--head を省略すると作業ツリーと比べる。
-ファイルを省略すると、前と後で違う対象の文書をすべて比べる。
-終了コードは、差がなければ 0、差があれば 1、コミットやパスの誤りは 2 とする。
-"""
 from bisect import bisect_right
 import argparse
 import hashlib
@@ -18,7 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRANCE = ['README.md', 'manual.md', 'CONTRIBUTING.md', 'EXTENSIONS.md', 'skeleton/README.md']
-# 出力の並びは、ファイル、この種類の順、前（-）と後（+）、値の順にする。
 SIGNS = ['-', '+']
 KINDS = ['数値', 'インラインコード', 'コード', '図', 'リンク先']
 
@@ -64,7 +56,6 @@ def normalize_link(target, path):
 
 
 def elements(text, path):
-    """文書から、種類ごとの要素の集合を取り出す。"""
     found = {kind: set() for kind in KINDS}
     lines = text.split('\n')
     starts, contents, depths = [], [], []
@@ -83,7 +74,6 @@ def elements(text, path):
                 prose[index] = ' '
 
     def outside_quotes(line, depth):
-        # フェンスを開いた外側の引用だけを外し、コード本文の > と >> は残す。
         for _ in range(depth):
             match = ONE_QUOTE_RE.match(line)
             if not match:
@@ -162,7 +152,6 @@ def elements(text, path):
             line = definition.group(1)
         line = LINK_RE.sub(link, line)
         line = AUTOLINK_RE.sub(autolink, line)
-        # コードを隠した結果、後続の数値を箇条書きの番号と誤認しない。
         if LIST_NUMBER_RE.match(QUOTE_RE.sub('', lines[number])):
             line = LIST_NUMBER_RE.sub('', line)
         found['数値'].update(NUMBER_RE.findall(line))
@@ -195,7 +184,6 @@ def resolve_commit(rev):
 
 
 def read_at(rev, path):
-    """コミットのファイルを読む。作業ツリーなら rev は None。ないファイルは None を返す。"""
     if rev is None:
         file = ROOT / path
         return file.read_text(encoding='utf-8', errors='replace') if file.is_file() else None

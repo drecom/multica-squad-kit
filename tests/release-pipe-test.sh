@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# 読み手が早く終わるパイプを、大きな古い節で検出する。
 set -euo pipefail
-# Broken pipe の文を、ホストの表示言語によらず照合する。
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/release-assertions.sh"
@@ -17,7 +15,6 @@ PY
 commit_work 'Add a large old section'
 cp "$work/scripts/release.sh" "$case_dir/fixed-release.sh"
 
-# 本体は正常終了だけを通し、問いと今の節の本文も確認する。
 run_release "$test_dir/answer-y"
 [[ $rc == 0 ]]
 grep -qF '公開しますか [y/N]: ' "$case_dir/err"
@@ -26,7 +23,6 @@ grep -qF '新しいバージョンの 1 段落目。' "$case_dir/out"
 ! grep -qF 'old-section-padding' "$case_dir/out"
 echo 'PASS release-pipe: 大きな古い節を読み切り、今の本文と問いを出す'
 
-# どちらか 1 か所に早い終了を戻しても、この確認が見逃さないことを確認する。
 for parser in version notes; do
 	cp "$case_dir/fixed-release.sh" "$work/scripts/release.sh"
 	python3 - "$work/scripts/release.sh" "$parser" <<'PY'

@@ -8,7 +8,6 @@ trap 'rm -rf -- "$test_dir"' EXIT
 skill="$root/common/skills/squad-handoff/SKILL.md"
 awk '/^## 実行の始めの確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' \
 	"$skill" >"$test_dir/section"
-# 共通スキルが役に示す 2 つのコマンドを、その節から取る。
 commands=$(awk -F '`' '/タスクのある実行は/ {print $6; print $8}' "$test_dir/section")
 old_usage='使い方: squad-preflight [<タスク>]'
 rerun='このホストで、動いているタスクがないときにセットアップを流し直してください'
@@ -18,7 +17,6 @@ mkdir "$test_dir/old" "$test_dir/current" "$test_dir/guard"
 cp "$root/tests/fixtures/preflight/squad-preflight-v1.4.0" "$test_dir/old/squad-preflight"
 cp "$root"/common/monitor/squad-* "$test_dir/current/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
-# 今のバージョンは引数を受け付け、後続の CLI 確認に達する。ID を空にし、外部 CLI は呼ばせない。
 touch "$test_dir/current/gh"
 chmod +x "$test_dir/old/squad-preflight" "$test_dir/current/"*
 

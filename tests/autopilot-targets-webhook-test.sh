@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# autopilot-targets.json の対象の設定で、Webhook の登録と外すタスクの起票、導入の確認を本体で行う。拡張の読み込みと setup.sh の確認は autopilot-targets-test.sh、登録の流し直しは autopilot-targets-registration-test.sh。
 set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 
-# 3-1 の Webhook と起票、5-4: 対象だけに登録し、外したリポジトリの残りは消さずに起票する。
 (
 phase4_kit=$root
 phase4_package=$test_dir/phase4-package
@@ -68,7 +66,6 @@ phase4_existing_wiki() {
  .github_hooks+=[{id:99,repository:"example/wiki",active:true,events:["pull_request"],content_type:"json",destination:"wiki"}]'
 }
 
-# 登録に失敗した場合の代わりのタスクも、対象の app だけにする。
 phase4_case filtered
 phase4_edit '.webhook_cases["example/app"].admin=false'
 phase4_run
@@ -132,7 +129,6 @@ jq -e '.leftovers==[]' "$TEST_DB/result.json" >/dev/null
 jq -e 'all(.issues[]; .metadata.squad_kit_task!="dependabot-webhook-removal")' "$TEST_DB/db.json" >/dev/null
 echo 'PASS autopilot-targets: 別の担当の登録は、対象から外しても Webhook を外すタスクの対象にしない'
 
-# 10-1 の Webhook 側: 対象を {} にすると、どのリポジトリにも Webhook を登録せず、残った登録は外すタスクにする。
 printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$phase4_package/extension-autopilot-targets.json"
 phase4_case empty
 phase4_existing_wiki
@@ -145,7 +141,6 @@ jq -e '.summary=="0" and .rows==[]' "$TEST_DB/result.json" >/dev/null
 echo 'PASS autopilot-targets: Dependabot の対象が {} なら、どこにも Webhook を登録せず、残った登録は外すタスクにする'
 )
 
-# 7-1、7-2: 確認の表示と、対象を絞った一覧での導入の確認を本体で行う。
 (
 phase5_kit=$root
 mkdir -p "$test_dir/phase5-extension" "$test_dir/phase5-bin"
@@ -176,7 +171,6 @@ printf '#!/bin/bash\nexec %q %q "$TEST_DB" "$@"\n' "$(command -v python3)" "$roo
 chmod +x "$test_dir/phase5-bin/multica"
 export PATH="$test_dir/phase5-bin:$PATH"
 
-# 登録する予定は実際の prepare_autopilots で作る。
 (
 root=$phase5_package
 source "$root/lib/render.sh"
@@ -208,7 +202,6 @@ for n, desired in enumerate(definitions):
     if trigger['kind'] == 'schedule':
         trigger.update(cron_expression=desired['cron'], timezone=desired['timezone'])
     db['triggers'][id_] = [trigger]
-# 外した分は、不一致の内容が残っていても導入の確認の対象にしない。
 db['autopilots'].append(dict(id='outside-wiki', title='Dependabot の PR の週次の確認 demo example/wiki',
     description='old', project_id='project-a', status='paused', assignee_type='agent',
     assignee_id='agent-dependabot-merger', execution_mode='run_only'))
@@ -274,7 +267,6 @@ PLAN
 jq -e '([.[]|select(.group=="オートパイロット")]|length)==3 and all(.[]|select(.group=="オートパイロット"); (.name|contains("example/wiki")|not))' "$TEST_DB/plan.json" >/dev/null
 echo 'PASS autopilot-targets: 確認の表示は、原本の定期確認を対象の app だけにする'
 
-# 5-2 の確認の表示: 対象が {} の定義は、作らないものとして行に出し、リポジトリの行は出さない。
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
 jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の見張り "))' "$TEST_DB/plan.json" >/dev/null

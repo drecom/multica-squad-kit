@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Codex の役に渡すフックの信頼の値を、app-server の hooks/list から読む。
-
-使い方: codex-hooks.py <CODEX_HOME> <ガードの置き場> <上限の秒> [<人の config.toml>]
-
-役と同じ -c の引数で app-server を起こし、キットの 2 つのフック（PreToolUse と Stop）の
-鍵と currentHash を読む。値はフックの定義（コマンドのパスと matcher）から決まる。
-標準出力は、1 行目が状態、2 行目が詳細、3 行目が無効なフックの JSON の一覧（[{"hook": "PreToolUse", "key": "<鍵>"}]。
-無効か有効と判定できないフックだけを入れ、なければ []）、4 行目から [hooks.state."<鍵>"] の TOML である。
-  ok        2 つのフックの値を読めた。有効かも 3 行目で読む。詳細は、人の config.toml を渡したときだけ trusted か untrusted
-  launch    Codex を起動できなかった
-  failed    hooks/list を読めなかった（詳細に理由の分類。Codex の出力は写さない）
-  missing   一覧にキットのフックがない（詳細に足りないフック）。source が sessionFlags で、コマンドと matcher が合う項目だけを、役のフックとして読む
-  ambiguous 役のフックに当たる項目が 2 つ以上ある（詳細に対象のフック）。どれが効くか判定できないので止める
-"""
 import json
 import os
 import select
@@ -22,20 +8,15 @@ import sys
 import time
 
 MATCHER = "^(Bash|shell|exec_command|local_shell)$"
-# 役の引数は lib/project.sh の project_desired_args が作る。この 2 つは同じ値でなければならない。
 EVENTS = (("preToolUse", "pre-tool-use"), ("stop", "stop"))
 NAMES = {"preToolUse": "PreToolUse", "stop": "Stop"}
 
 
 def command(guard, script):
-    # Codex はコマンドをシェルで実行する。パスは単引用符で囲み、空白や単引用符があっても 1 つのパスにする。
-    # lib/project.sh の project_desired_args と同じ文字列でなければ、信頼の値が合わない。
     return "'" + (guard + "/" + script).replace("'", "'\\''") + "'"
 
 
 def toml_string(value):
-    # TOML の基本文字列。json.dumps の既定は、絵文字などを UTF-16 のサロゲートの対（\ud83d\ude00）に直し、
-    # TOML は読めない。非 ASCII はそのまま出し、DEL（0x7f）だけ TOML のために直す。
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
@@ -50,9 +31,6 @@ class Failed(Exception):
 
 
 def read_response(child, wanted, deadline, buffer):
-    # 期限付きで読み、行は渡された buffer（bytearray）に組み立てる。選ぶ待ちと行の組み立てが同じ
-    # バッファを使うので、通知と応答が 1 回の書き込みで届いても、残りの行を取りこぼさない。
-    # 通知や別の ID の行は読み飛ばす。
     fd = child.stdout.fileno()
     while True:
         newline = buffer.find(b"\n")
@@ -115,7 +93,6 @@ def list_hooks(home, guard, seconds):
 
 
 def find_kit_hooks(result, guard):
-    """一覧から、キットの 2 つのフックの (鍵, currentHash) を探す。見つからないイベント名を返す。"""
     entries = []
     if isinstance(result, dict):
         for item in result.get("data") or []:
@@ -126,8 +103,6 @@ def find_kit_hooks(result, guard):
     ambiguous = []
     for event, script in EVENTS:
         wanted = command(guard, script)
-        # 役の引数が作るのは、source が sessionFlags で、イベント・コマンド・matcher が合う項目だけである。
-        # 人の設定や管理の設定に同じコマンドの項目があっても、それは役のフックではない（信頼も有効も別に決まる）。
         expected_matcher = MATCHER if event == "preToolUse" else None
         matches = [entry for entry in entries
                    if isinstance(entry, dict) and entry.get("eventName") == event and entry.get("command") == wanted
@@ -183,7 +158,6 @@ def main(argv):
         return
     found, missing, ambiguous, disabled = find_kit_hooks(result, guard)
     if ambiguous:
-        # 役のフックを 1 つに決められない。どちらが効くか判定できないので止める。
         print("ambiguous")
         print(",".join(ambiguous))
         print("[]")
@@ -195,7 +169,6 @@ def main(argv):
         return
     print("ok")
     print(("trusted" if trusted(config, found) else "untrusted") if config else "")
-    # 信頼の値はフックを無効にしても変わらない。無効か、有効と判定できないもの（enabled が true でない）を、JSON の一覧で渡す。
     print(json.dumps(disabled, ensure_ascii=False))
     print(render(found))
 

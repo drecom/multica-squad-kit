@@ -10,7 +10,6 @@ run_count_cases() {
     } | python3 -I - "$@"
 }
 
-# 文書直下の葉と、引用・項目・脚注の入れ物を確認する。見張りの判定への接続は別のフェーズで行う。
 run_count_cases <<'PY'
 def check(label, body, expected):
     actual = leaf_line_kinds(split_comment_lines(body))
@@ -263,7 +262,6 @@ for _ in range(3000):
 print("PASS count: 範囲の読み取りは例外を出さず、長い本文でも線形の時間で終わる")
 PY
 
-# 重ねる読み方の群、組み合わせ、k が 4 以上の手順、理由の決め方を確認する。
 run_count_cases <<'PY'
 OK = "数える"
 
@@ -294,7 +292,6 @@ def check_plan(label, body, expected_readings):
 B = "修正の依頼: 1 回目\n前の回: R"
 N2 = [OK, OK]
 
-# 群が当たる条件
 check_groups("どれにも当たらない", "a\nb", [])
 check_groups("/note だけ", "/note", ["note"])
 check_groups("/note と空白", "/note\ta", ["note"])
@@ -314,7 +311,6 @@ check_groups("U+0085 と U+2029 も行の区切り", "a\u0085b\u2029c", ["separa
 check_groups("表の順に並ぶ", "/note\n---\n|\n$$\n[^1]\n---\n\u2028", ["note", "table", "footnote", "math", "front", "separators"])
 print("PASS count: 重ねる読み方の群が当たる条件")
 
-# 読み方の表の行
 check_count("`/note` 1 つだけ", "/note\n" + B, ["", OK, OK])
 check_count("`/note` の同じ行に依頼", "/note " + B, N2)
 check_count("CR で分けても同じ", B.replace("\n", "\r"), N2)
@@ -330,7 +326,6 @@ check_count("/note の後ろの引用", "/note > a\nB", ["引用", "/note の後
 check_count("/note の同じ行の前付け", f"/note ---\n{B}\n---\nC", ["前付け", "前付け", "前付け", "見出し", OK])
 print("PASS count: 読み方の表の行を、効くときと効かないときで読む")
 
-# 表・脚注・数式・前付けの中
 check_count("表の中", f"a | b\n--- | ---\nB\n\n{B}", ["表", "表", "表", "", OK, OK])
 check_count("表の行は縦線がなくても続く", "|a|\n|-|\nB\nC\n\nD", ["表"] * 4 + ["", OK])
 check_count("表は次のブロックで終わる", "|a|\n|-|\n> q\nD", ["表", "表", "引用", "引用"])
@@ -349,7 +344,6 @@ check_count("基本の読み方が怠惰な続きにする行は引用", "> $$\n
 check_count("引用の中の表は引用の理由", "> a | b\n> - | -\nB", ["引用", "引用", "引用"])
 print("PASS count: 表・脚注・数式・前付けのそれぞれの中の行を数えない")
 
-# 行の区切り
 check_count("区切りの文字がある行は数えない", "B\na\u2028b\nC", [OK, "制御文字", OK])
 check_count("区切りで囲みが開く", "a\u2028```\nB", ["制御文字", "閉じない囲み"])
 check_count("区切りで始まる見出しは次の行へ影響しない", "a\u2028# h\nB", ["制御文字", OK])
@@ -358,7 +352,6 @@ check_count("区切りだけの行", "B\n\u2029\nC", [OK, "制御文字", OK])
 check_count("区切りの前のコードのスパン", "a `b\u2028\nc` d", ["制御文字", "コード"])
 print("PASS count: U+2028・U+2029・U+0085 でも行に分けた読み方を重ねる")
 
-# 行の判定の理由
 check_count("行頭の空白", "a\n b", [OK, "行頭の空白か書式文字"])
 check_count("行頭の U+00A0・U+3000・U+FEFF", "a\n\u00a0b\n\u3000c\n\ufeffd", [OK] + ["行頭の空白か書式文字"] * 3)
 check_count("行頭のタブ", "a\n\tb", [OK, "行頭の空白か書式文字"])
@@ -377,7 +370,6 @@ check_count("空の本文", "", [])
 check_count("空行だけ", "\n\n", ["", ""])
 print("PASS count: 数えない行の理由を入れ物と葉の種類から決める")
 
-# 入れ物の中の閉じない囲み: 最も外の入れ物の理由にする
 check_count("引用の中の閉じない囲み", "> ```\n> a", ["引用", "引用"])
 check_count("項目の中の閉じない囲み", "- a\n  ```\n  b\n\nC", ["項目", "項目", "項目", "項目", OK])
 check_count("入れ子の入れ物は最も外の理由", "> - a\n>   > b\nC", ["引用", "引用", "引用"])
@@ -386,7 +378,6 @@ check_count("囲みのまま入れ物が終わる", "> ```\n> a\n\nB", ["引用"
 assert block_line_kinds(split_comment_lines("> ```\n> a"), False) == [("引用", "unclosed_fence")] * 2
 print("PASS count: 入れ物の中の閉じない囲みは、最も外の入れ物の理由にする")
 
-# 理由の決め方の順
 check_count("1 基本の読み方で数えなければ、その理由", "- a\nB\n|", ["項目", "項目", "項目"])
 check_count("2 群 1 つの読み方は表の上の群から", "x | y\n--|--\n[^1]: a\nrow", ["表", "表", "表", "表"])
 check_count("2 脚注だけなら脚注", "x\n[^1]: a\nrow", [OK, "脚注", "脚注"])
@@ -394,7 +385,6 @@ check_count("3 群 2 つの読み方の理由", f"/note\n---\n{B}\n---\n{B}", ["
 check_count("/note の群だけで分かれる行は /note の後ろの書き方", "/note > a\nB\nC", ["引用", "/note の後ろの書き方", "/note の後ろの書き方"])
 print("PASS count: 数えない理由を決まった順で 1 つ選ぶ")
 
-# k が 4 以上
 SPREAD = f"/note\n{B}\n\na | b\n--- | ---\n\n{B}\n\n[^1]: c\n\n$$\nx\n$$"
 check_groups("k = 4", SPREAD, ["note", "table", "footnote", "math"])
 check_count("k が 4 以上は最初に分かれる行から後を数えない", SPREAD, ["", OK, OK, "", "表", "表", "", "拡張の重なり", "拡張の重なり", "", "リンクの定義", "", "数式", "数式", "数式"])
@@ -413,7 +403,6 @@ check_plan("k = 5 で /note がなければ 6 通り", "---\n|\n$$\n[^1]\n---\n\
 check_plan("k = 6 は多くて 12 通り", "/note\n---\n|\n$$\n[^1]\n---\n\u2028", 12)
 print("PASS count: k が 4 以上では組み合わせを解析せず、最初に分かれる行より後を拡張の重なりで数えない")
 
-# 1 行目は /note を除いた読み方だけで判定する
 check_count("除いた読み方の 1 行目は固定の行の頭にできる", "/note 前の回: R", [OK])
 check_count("1 行目の制御文字", "/note \x01a", ["制御文字"])
 check_count("1 行目の /note の後ろの空白", "/note \u3000a", ["行頭の空白か書式文字"])
@@ -446,9 +435,6 @@ for body in [
 print("PASS count: どんな本文でも例外を出さず、読み方は 12 通りまでで、長い本文でも終わる")
 PY
 
-# 13-2: 見張りの 3 つの実行ファイルが、コメントの行の頭として比べる文字列は、すべて固定の行の頭の一覧に入っている。
-# 実行ファイルの `field(…, "X:")`・`has_line(…, "X:")`・`startswith("X:")` の引数を拾い、`道:`・`未実行:`・`マージの前の CI の待ち:`・`確認したコミット:` などは必ず含める。
-# 一覧にない頭は、数える行として読まれず、読み手が黙って落とす。
 run_count_cases "$root" <<'PY'
 import re, sys
 
@@ -456,7 +442,6 @@ root = sys.argv[1]
 scripts = ("squad-review-next", "squad-review-wait", "squad-pr-watch")
 call = re.compile(r'(?:field|has_line|startswith)\(([^()]*)\)')
 literal = re.compile(r'["\']([^"\'\s:$\\{}<>/]+:)')
-# コメントの行の頭ではない比べ方。理由を添える。
 excluded = {
     "役:": "squad-review-pick の出力の行で、コメントではない",
     "区切り:": "squad-run-cut の記録の行で、本文の読み方を通らない",

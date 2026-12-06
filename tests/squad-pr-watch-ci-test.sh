@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-pr-watch-ci-test.sh で実行する。
-# CLI を差し替え、実際のタスク・PR・エージェントには書き込まない。ci-check と ci-held の保留・知らせ済みの記録・取得の条件を確認する。
-# 保留の判定後の順序、引き継ぎ後の失敗、古い head、CLI の失敗は tests/squad-pr-watch-ci-handoff-test.sh にある。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 source "$root/tests/pr-watch-test-lib.sh"
 
-# 終わっていない実行は、実行中以外の状態でも保留する。
 for status in running queued dispatched waiting_local_directory; do
 	reset_fixture
 	jq --slurpfile base "$test_dir/run-prototype.json" -n --arg status "$status" '[$base[0] + {agent_id: "fixer", status: $status}]' >"$test_dir/runs.json"
@@ -22,7 +18,6 @@ fixture issue-runs direct | jq '. as $base | [$base + {"agent_id": "implementer"
 check_ci $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test、demo-codex-implementer-test の作業中なので保留）'
 echo 'PASS ci-check: 複数の役の名前を ID から引き、同じ役は重複しない'
 
-# orchestrator と見張り役自身、および終了した役は通知を妨げない。
 for status in none completed failed cancelled; do
 	reset_fixture
 	jq --slurpfile base "$test_dir/run-prototype.json" -n --arg status "$status" '[$base[0] + {agent_id: "orchestrator", status: "running"}, $base[0] + {agent_id: "monitor", status: "running"}]
@@ -49,7 +44,6 @@ assert_jq -s 'length == 1 and .[0].body == "/note\nCI abcdef0: 保留した失�
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "handoff-comment")' "$test_dir/posted.jsonl"
 echo 'PASS ci-held: 許可された起点へ無通知で記録し、別スレッドの次の取得と見張りでも重複しない'
 
-# 更新前後の記録は、どちらも同じ SHA の失敗を取得済みとして扱う。
 for wording in old new; do
 	reset_fixture
 	jq --slurpfile base "$test_dir/comment-prototype.json" -n --arg wording "$wording" '
@@ -62,7 +56,6 @@ for wording in old new; do
 done
 echo 'PASS 取得記録: 新旧の文が別スレッドにあっても、取得と見張りで同じ失敗を重ねて知らせない'
 
-# 前後の文による照合でも、エージェントの /note と同じ SHA が必要。
 for fixture in member other-head no-note other-prefix other-suffix; do
 	reset_fixture
 	jq --slurpfile base "$test_dir/comment-prototype.json" -n --arg fixture "$fixture" '
@@ -77,9 +70,7 @@ for fixture in member other-head no-note other-prefix other-suffix; do
 done
 echo 'PASS 取得記録の条件: 作者・SHA・マーク・前後の文が違えば、今の失敗を知らせる'
 
-# ci-check が読む欄（status_category・state・statusCheckRollup の各欄）は、欄がある場合にその値どおり分岐することを確認する。
-# 欄が読めずに null になると、どの分岐にも入らず失敗を見逃す。
-set_checks() { # checks の JSON 配列。CheckRun は実物から作った見本に重ねる。
+set_checks() {
 	jq --slurpfile base "$test_dir/check-prototype.json" --argjson checks "$1" \
 		'.statusCheckRollup = ($checks | map(if .__typename == "CheckRun" then $base[0] + . else . end))' "$test_dir/pr.json" >"$test_dir/updated.json"
 	mv "$test_dir/updated.json" "$test_dir/pr.json"
@@ -115,7 +106,6 @@ for fixture in no-checks success cancelled-only context-pending run-in-progress;
 done
 echo 'PASS ci-check: チェックなし・成功・取り消しだけ・実行中は、失敗として知らせず、実行中の有無を分ける'
 
-# 完了した CheckRun の TIMED_OUT・STARTUP_FAILURE と StatusContext の FAILURE は失敗に数え、実行中の CheckRun は結論があっても数えない。
 reset_fixture
 set_checks '[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"TIMED_OUT","workflowName":"CI","name":"a"},
 	{"__typename":"CheckRun","status":"COMPLETED","conclusion":"STARTUP_FAILURE","workflowName":"","name":"b"},
@@ -125,7 +115,6 @@ check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
 assert_jq -s 'length == 1 and (.[0].body | contains("- CI / a\n- b\n- ctx\n")) and (.[0].body | contains("running") | not)' "$test_dir/posted.jsonl"
 echo 'PASS ci-check: TIMED_OUT・STARTUP_FAILURE・StatusContext の FAILURE を失敗として名前つきで知らせ、実行中は数えない'
 
-# 記録のスレッドがなければ、何も投稿せずエラーにする。
 reset_fixture
 jq 'del(.metadata.ci_watch_thread)' "$test_dir/task.json" >"$test_dir/updated.json"
 mv "$test_dir/updated.json" "$test_dir/task.json"

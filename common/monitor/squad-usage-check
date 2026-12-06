@@ -1,21 +1,10 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
-# Multica のエージェントが使う Claude と Codex の使用上限を見て、状態が変わったら Multica のタスクで知らせる。
-# Multica は残りの使用量を見ず、使用上限で失敗したタスクも再試行しないため、止まる前と戻ったときに人が気づけるようにする。
-# 使用上限で失敗したことは、Multica が task_failed の通知を受信箱に送るので、ここでは扱わない。
-# Multica のオートパイロットから、各プロジェクト・メンバーの使用上限の見張り役が定期的に実行する。
-# エージェントの実行の中で動かすのは、タスクをエージェントとして作り、担当者の受信箱に通知を届けるため
-# （人のアカウントで作ると、自分の操作は自分に通知されない）。
-# デーモンのホスト（macOS・Linux）で動く。
 set -euo pipefail
 
-# タスクの担当にする人（Multica のメンバーの名前）。担当者の受信箱に通知が届く。
 : "${USAGE_CHECK_ASSIGNEE:?USAGE_CHECK_ASSIGNEE に、タスクの担当にするメンバーの名前を渡す}"
-# 作るタスクを入れるプロジェクト。setup.sh が指示の置き換えで渡す。
 : "${USAGE_CHECK_PROJECT:?USAGE_CHECK_PROJECT に、作るタスクを入れるプロジェクトの ID を渡す}"
-# メンバーの区別はセットアップで選んだ値。同じ人の別のプロジェクトとも記録を分ける。
 : "${USAGE_CHECK_MEMBER:?USAGE_CHECK_MEMBER に、メンバーの区別を渡す}"
-# 保存先の要素として使うので、別のディレクトリを指す値は受け付けない。
 for value in "$USAGE_CHECK_PROJECT" "$USAGE_CHECK_MEMBER"; do
 	case "$value" in
 	. | .. | *[!A-Za-z0-9_.-]*) echo 'プロジェクトとメンバーの区別には英数字・点・ハイフン・下線を使う' >&2; exit 1 ;;
@@ -25,21 +14,15 @@ usage_check_state_path() {
 	printf '%s/%s/%s.state\n' "${USAGE_CHECK_STATE_ROOT:-$HOME/.multica-agent/template/usage-check}" "$USAGE_CHECK_PROJECT" "$USAGE_CHECK_MEMBER"
 }
 STATE_FILE=$(usage_check_state_path)
-# 警告を出す使用率（%）。警告から使用上限までが短すぎて手当てが間に合わないなら下げ、タスクが多すぎるなら上げる。
 USAGE_WARN_PERCENT=${USAGE_WARN_PERCENT:-80}
-# ログインの期限が近いとして警告する、期限までの日数。Claude Code は期限の 3 日前から再ログインを促す。
-# その前に、週に 1 回だけ見る人も間に合うよう、7 日を足した。
 USAGE_LOGIN_WARN_DAYS=${USAGE_LOGIN_WARN_DAYS:-10}
 if [[ ! $USAGE_LOGIN_WARN_DAYS =~ ^[0-9]{1,4}$ ]]; then
 	echo 'USAGE_LOGIN_WARN_DAYS には、日数を 0 から 9999 の整数で渡す' >&2
 	exit 1
 fi
-# StopFailure、CLAUDE_CODE_MAX_TURNS、auth status --json の期限を確認した最も古い Claude Code。lib/check.sh と同じ値にする。
 claude_min_version=2.1.322
-# 作るタスクに付けるラベル。開発のタスクと分け、開発の進み具合に数えないため（セットアップで作るラベル）。
 LABEL_NAME=運用
 
-# 見るランタイムはセットアップの選択を受け取る。古いバージョンの指示は両方を見る。
 case ${USAGE_CHECK_RUNTIMES-claude codex} in
 'claude codex') usage_check_runtimes=(claude codex) ;;
 claude) usage_check_runtimes=(claude) ;;
@@ -56,7 +39,6 @@ done
 
 source "$(dirname "${BASH_SOURCE[0]}")/squad-usage-lib"
 
-# 使用率から状態を決める。
 level_of() {
 	local percent=$1
 	if ((percent >= 100)); then
@@ -68,11 +50,6 @@ level_of() {
 	fi
 }
 
-# fetch_<ツール> は、枠ごとに「キー<TAB>状態<TAB>枠の名前<TAB>使用率とリセットの時刻」の行を出す。
-# 取得に失敗したら、理由を stderr に出して 1 で終わる。
-
-# Claude: /usage の表示を読む。モデルを呼ばないので、使用量を消費しない。
-# 表示は「Current session: 25% used · resets Oct 19 at 1am (Asia/Tokyo)」のような行。
 fetch_claude() {
 	local rows
 	rows=$(read_claude_usage) || return 1
@@ -83,12 +60,10 @@ fetch_claude() {
 	done <<<"$rows"
 }
 
-# Codex: 共通の読み取りから、見張りの表示に変える。
 fetch_codex() {
 	local res
 	res=$(read_codex_usage) || return 1
 
-	# 枠の長さはプランで違う（primary が週のこともある）ので、windowDurationMins から名前を付ける。
 	local limit_id window_mins percent resets_at window_name
 	while IFS=$'\t' read -r limit_id window_mins percent resets_at; do
 		case "$window_mins" in
@@ -104,7 +79,6 @@ fetch_codex() {
 		| (.value.primary, .value.secondary) | select(. != null)
 		| [$id, .windowDurationMins, (.usedPercent | floor), .resetsAt] | @tsv' <<<"$res")
 
-	# 枠の使用率が 100% 未満でも、クレジット切れなどで止まることがあるので、使えるかどうかも見る。
 	if jq -e '.ordinaryUsageAllowed == false' <<<"$res" >/dev/null; then
 		printf 'codex:allowed\tlimited\tCodex を使えるか\t使えない（%s）\n' \
 			"$(jq -r '.rateLimits.rateLimitReachedType // "理由は不明"' <<<"$res")"
@@ -113,10 +87,6 @@ fetch_codex() {
 	fi
 }
 
-# Claude Code のログインを読み、「状態<TAB>本文に書く説明」の 1 行を出す。状態は ok・warn・error・unverified。
-# claude auth status --json の出力はメールアドレスと組織を含むので、loggedIn と loginExpiresAt だけを読み、出力は写さない。
-# 説明に書くのは、バージョンの数、終了コード、期限の日付と残りの日数だけにする。
-# macOS に timeout がなく、時間切れを分けて見るため、python3 で時間を区切って呼ぶ。
 read_claude_login() {
 	python3 - "$USAGE_LOGIN_WARN_DAYS" "$claude_min_version" <<'PY'
 import json
@@ -128,7 +98,6 @@ import time
 from datetime import datetime, timezone
 
 warn_days, minimum = int(sys.argv[1]), sys.argv[2]
-# 時間切れの秒数。既定の 30 秒を変えるのは、テストだけ。
 limit = int(os.environ.get("USAGE_LOGIN_READ_SECONDS", "30"))
 
 
@@ -147,7 +116,6 @@ def run(*args):
         finish("unverified", f"claude {' '.join(args)} を実行できなかった")
 
 
-# 古いバージョンでは、期限の欄がなくても、期限がないと読めてしまう。先にバージョンを見る。
 versioned = run("--version")
 if versioned.returncode != 0:
     finish("unverified", f"claude --version が終了コード {versioned.returncode} で終わった")
@@ -184,7 +152,6 @@ try:
     if isinstance(expires, bool):
         raise ValueError
     if isinstance(expires, (int, float)):
-        # ミリ秒の値は、秒にそろえる。
         epoch = expires / 1000 if expires > 1e11 else expires
     else:
         epoch = datetime.fromisoformat(str(expires).replace("Z", "+00:00")).timestamp()
@@ -200,7 +167,6 @@ finish(level, f"ログインの期限は {day}、残り {days} 日")
 PY
 }
 
-# Codex は期限を返さない。出力は状態の判定だけに使い、説明には写さない。
 read_codex_login() {
 	python3 - <<'PY'
 import os
@@ -226,15 +192,11 @@ else:
 PY
 }
 
-# 状態はキーごとの行 {level, issue, labeled}。
-#   level: タスクで知らせ終えた状態。issue: 開いているタスクの ID。labeled: ラベルを付け終えたか。
-# 前のバージョンの行は level とタスクの ID だけを持つ。labeled がなければ、付け終えたと読む。
 state='{}'
 if [[ -f "$STATE_FILE" ]]; then
 	state=$(jq -ces 'select(length == 1) | .[0] | select(type == "object")' "$STATE_FILE") || exit 1
 fi
 
-# 起票した ID はほかの操作の前に保存する。途中で失敗しても、作ったタスクを忘れて同じものを作り直さないため。
 save_state() {
 	local next_state=$1 temp
 	mkdir -p "$(dirname "$STATE_FILE")" || return 1
@@ -252,7 +214,6 @@ save_row() {
 	save_state "$next_state"
 }
 
-# タスクにラベルを付ける。付けられなくてもタスクの状態の保存は続けるよう、失敗は返り値で返す。
 add_label() {
 	local id
 	id=$(squad_cli_read label-list | jq -r --arg n "$LABEL_NAME" '[.[] | select(.name == $n)][0].id // empty') || true
@@ -262,7 +223,6 @@ add_label() {
 	fi
 }
 
-# 改行を保ち、コメントはファイルで CLI に渡す。
 usage_comment() {
 	local body code=0
 	body=$(usage_tmpfile) || return 1
@@ -272,7 +232,6 @@ usage_comment() {
 	return "$code"
 }
 
-# キーの種類ごとの、作るタスクの題の始め。ログインのキーは login: で始まる。
 title_prefix() {
 	case $1 in
 	login:*) printf '[ログイン]' ;;
@@ -280,7 +239,6 @@ title_prefix() {
 	esac
 }
 
-# 状態ごとの始めの文。タスクを作るときの本文と、ok でない状態どうしの変化のコメントが使う。
 state_sentence() {
 	local key=$1 level=$2
 	case "$key:$level" in
@@ -293,7 +251,6 @@ state_sentence() {
 	esac
 }
 
-# タスクの本文のファイルを作り、パスを出す。作るときと、題と本文を書き換えるときが使う。
 write_description() {
 	local key=$1 level=$2 detail=$3 description
 	description=$(usage_tmpfile) || return 1
@@ -302,8 +259,6 @@ write_description() {
 	printf '%s\n' "$description"
 }
 
-# サーバーの読み取りを、時間切れ付きで実行する。標準出力に JSON を出し、失敗か時間切れなら 1 で終わる。
-# CLI が止まると、ログインの警告を含む見張り全体が止まるので、時間を区切る。
 read_server() {
 	python3 - "$@" <<'PY'
 import os
@@ -335,19 +290,10 @@ issue_id_pattern() {
 discard_row() {
 	local next_state
 	next_state=$(jq -c --arg key "$1" 'del(.[$key])' <<<"$state") || return 1
-	# 保存に失敗しても、この実行では外した行の ID を使わない。
 	state=$next_state
 	save_state "$next_state"
 }
 
-# 状態のファイルのタスクが、この見張りが、このキーで作ったものかをサーバーで確認する。
-# 状態のファイルは同じ OS の利用者のプロセスが書けるので、行のタスクに初めて書き込む前に確認する。
-# 確認は、書き込む行のキーと ID で行い、結果はその行の書き込みにだけ使う。
-# 合わなければ、状態からその行を外し、外したことを stderr に書く。タスクを読めなければ、行は変えない。
-# どちらも実行の結果を失敗にし、ほかの行の処理は続ける。
-# 閉じてよいタスクとして ID を書くのは、プロジェクトと作者と題の始めが合い、題が全角の括弧で終わらないときだけにする。
-# 流し直す前の見張りが作った、題にキーのないタスクである。ほかのときは、別の通知を閉じさせないよう、書かない。
-# 返り値: 0 は合った、1 は合わず外した、2 はサーバーのタスクを読めなかった。
 verify_task() {
 	local key=$1 issue=$2 task prefix
 	if ! task=$(read_task "$issue") || ! jq -es 'length == 1 and (.[0] | type == "object")' <<<"$task" >/dev/null 2>&1; then
@@ -378,9 +324,6 @@ verify_task() {
 	return 1
 }
 
-# 状態のファイルの行の形を、1 回の jq で確認する。形の合わない行は、タスクに書き込まずに状態から外す。
-# キーが既知の始めで制御文字を含まず、タスクの ID が空か UUID の形で、ほかの欄が決まった値のときだけ、形が合うとする。
-# 以降の処理は、形の合った行だけを読むので、シェルに渡す値に区切りの文字は入らない。
 drop_malformed_rows() {
 	local keys key next_state
 	keys=$(jq -c --arg uuid "$(issue_id_pattern)" '
@@ -403,7 +346,6 @@ drop_malformed_rows() {
 	save_state "$next_state" || return 1
 }
 
-# ok でない状態どうしの変化で、同じタスクの題と本文を新しい状態のものに書き換える。
 update_task_text() {
 	local key=$1 issue=$2 level=$3 title=$4 detail=$5 description
 	description=$(write_description "$key" "$level" "$detail") || return 1
@@ -414,7 +356,6 @@ update_task_text() {
 	rm -f -- "$description" || :
 }
 
-# 変化のコメントの本文。使用率などの値を含む。
 change_body() {
 	local key=$1 level=$2 prev=$3 detail=$4
 	case "$level:$prev:${key%%:*}" in
@@ -427,13 +368,11 @@ change_body() {
 	esac
 }
 
-# 状態の変化を、既存のタスクにコメントする。
 comment_change() {
 	local key=$1 level=$2 prev=$3 issue=$4 detail=$5
 	change_body "$key" "$level" "$prev" "$detail" | usage_comment "$issue"
 }
 
-# ラベルを付け、成功したら labeled を保存する。付けられなければ、行は変えず、実行の結果を失敗にする。
 label_row() {
 	local key=$1 issue=$2 row=$3
 	if add_label "$issue"; then
@@ -444,14 +383,6 @@ label_row() {
 	fi
 }
 
-# 1 つの行の最新の観測を、タスクに反映する。行ごとに、上から最初に合う場合の操作をする。
-#   1. タスクがなく、観測が ok でない: タスクを作り、ID と level を保存して、ラベルを付ける
-#   2. タスクがなく、観測が ok: level が ok でなければ ok にする（観測されていない正常な使用枠は、行を増やさない）
-#   3. タスクがあり、観測が level と同じ: ok なら done をやり直す。ok でなければ、ラベルが残るときだけ付け直す
-#   4. タスクがあり、観測が ok でなく level と違う: 題と本文を書き換え、変化をコメントしてから、level を保存する
-#   5. タスクがあり、観測が ok で level と違う: 戻ったとコメントし、level を ok にしてから、done にする
-# 失敗した操作は、行を変えず、同じ実行ではやり直さない。次の実行が、同じ表で選び直してやり直す。
-# 観測が確定しない実行は、観測を level と同じにして呼ぶ（title と detail は使わない）。
 apply() {
 	local key=$1 level=$2 title=$3 detail=$4
 	local row prev issue labeled response description
@@ -462,7 +393,6 @@ apply() {
 
 	if [[ -z "$issue" ]]; then
 		if [[ "$level" == ok ]]; then
-			# ログインの行は初回の ok でも、見張りの結果に残す。
 			[[ "$prev" != ok && ( -n "$prev" || "$key" == login:* ) ]] || return 0
 			save_row "$key" '{"level":"ok"}'
 			return
@@ -520,8 +450,6 @@ apply() {
 	fi
 }
 
-# 観測が確定しない実行で、行の level のまま、残った操作（done とラベル）だけを続ける。
-# ok への戻りは、観測が確定した実行でだけ起きる。
 continue_row() {
 	local key=$1 level
 	level=$(jq -r --arg key "$key" '.[$key] | select(type == "object" and (.issue // "") != "") | .level' <<<"$state") || return 1
@@ -529,8 +457,6 @@ continue_row() {
 	apply "$key" "$level" "" ""
 }
 
-# ツールの使用上限の行のうち、残った操作のある行だけについて、continue_row を行う。
-# 1 回の jq で選ぶので、処理済みの行が増えても、起こすプロセスの数は変わらない。
 continue_tool_rows() {
 	local tool=$1 key
 	while IFS= read -r key; do
@@ -541,8 +467,6 @@ continue_tool_rows() {
 		| .key' <<<"$state")
 }
 
-# 1 つのツールの結果を、枠ごとに反映する。
-# 取得に失敗したツールは、枠の状態を前回のままにする（見えないあいだに戻ったことにしないため）。
 usage_read_ok=false
 check() {
 	local tool=$1 label=$2 rows err_file
@@ -558,7 +482,6 @@ check() {
 	usage_read_ok=true
 	apply "${tool}:fetch" ok "${label} の使用量を取れない" "" || task_failed=true
 
-	# 前回あって今回ない枠は、リセットで表示から消えたものとして ok に戻す。
 	local key
 	while IFS= read -r key; do
 		[[ -z "$key" ]] && continue
@@ -574,10 +497,6 @@ check() {
 	done <<<"$rows"
 }
 
-# 見張るランタイムのログインの行を反映する。
-# ログインの読み取りはローカルの状態だけを見るので、資格が無効でも ok になる。
-# warn・error・確認失敗から ok に戻すのは、同じ実行で使用量を読めたときだけにする。読めなければ前回のままにし、ラベルと done のやり直しだけを続ける。
-# ログインが error のときは、使用率を読まない（同じ原因で、使用量を取れないタスクが重ならないため）。
 check_login() {
 	local tool=$1 usage_label=$2 login_label=$3
 	local key="login:${tool}" login level detail prev
@@ -613,7 +532,6 @@ for runtime in "${usage_check_runtimes[@]}"; do
 	codex) check_login codex Codex Codex ;;
 	esac
 done
-# ラベルを付けられなかったことと、タスクの作成・確認・更新に失敗したことを、実行の結果で人に知らせる。
 if $task_failed; then
 	exit 1
 fi

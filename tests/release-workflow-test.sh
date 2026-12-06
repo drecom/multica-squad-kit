@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# .github/workflows/release-assets.yml と check.yml の配布物の検査の決まりを、読んで確認する。
-# ワークフローそのものは手元で動かせないので、きっかけ、権限、固定したバージョン、実行場所の決まりだけを見る。
-# YAML のパーサは使わず、行を読む。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
@@ -9,7 +6,6 @@ test_dir=$(mktemp -d "$root/tmp/release-workflow.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 workflow=${RELEASE_WORKFLOW_FILE:-$root/.github/workflows/release-assets.yml}
 
-# section <キー> <字下げの深さ>: そのキーの行の下にある、より深い字下げの行を出す。
 section() {
 	awk -v key="$1" -v indent="$2" '
 		BEGIN { pad = sprintf("%" indent "s", "") }
@@ -28,12 +24,10 @@ fail() {
 
 [[ -f $workflow ]] || fail 'ファイルがありません'
 
-# きっかけは workflow_dispatch だけ。
 on_lines=$(section 'on:' 0)
 [[ $(printf '%s\n' "$on_lines" | grep -c .) == 1 && $(printf '%s\n' "$on_lines" | head -1) == '  workflow_dispatch:' ]] ||
 	fail "きっかけが workflow_dispatch だけではありません: $on_lines"
 
-# 全体の権限は {}。ジョブの権限は、決めた 3 つだけ。
 [[ $(grep -c '^permissions:' "$workflow") == 1 ]] || fail '全体の permissions が 1 つではありません'
 grep -qx 'permissions: {}' "$workflow" || fail '全体の権限が {} ではありません'
 job_permissions=$(section 'permissions:' 4 | sed 's/^ *//' | LC_ALL=C sort | tr '\n' ' ')
@@ -41,18 +35,15 @@ job_permissions=$(section 'permissions:' 4 | sed 's/^ *//' | LC_ALL=C sort | tr 
 	fail "ジョブの権限が決めたものと違います: $job_permissions"
 [[ $(grep -c '^ *permissions:' "$workflow") == 2 ]] || fail 'permissions が全体とジョブの 2 つだけではありません'
 
-# ジョブは 1 つ。動かす場所は GitHub の用意した ubuntu-24.04。
 [[ $(section 'jobs:' 0 | grep -c '^  [A-Za-z0-9_-]*:$') == 1 ]] || fail 'ジョブが 1 つではありません'
 [[ $(grep -c 'runs-on:' "$workflow") == 1 ]] || fail 'runs-on が 1 つではありません'
 grep -qx '    runs-on: ubuntu-24.04' "$workflow" || fail 'runs-on が ubuntu-24.04 ではありません'
 
-# uses はすべて 40 桁の SHA で固定し、バージョンを注記する。
 uses_count=$(grep -c 'uses:' "$workflow")
 [[ $uses_count -ge 1 ]] || fail 'uses がありません'
 [[ $(grep 'uses:' "$workflow" | grep -c -E 'uses: [A-Za-z0-9._/-]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$') == "$uses_count" ]] ||
 	fail "uses が、40 桁の SHA と # vX.Y.Z の注記になっていません: $(grep 'uses:' "$workflow")"
 
-# checkout ごとに with の認証設定を確認する。理由は true の直前に書く。
 check_checkout_credentials() {
 	python3 -I - "$@" <<'PYCREDENTIALS'
 import re
@@ -96,10 +87,8 @@ PYCREDENTIALS
 }
 check_checkout_credentials "$workflow" false-only
 
-# 上書きの --clobber を使わない。
 if grep -q -e '--clobber' "$workflow"; then fail '--clobber を使っています'; fi
 
-# run の中に ${{ }} を書かない。値は env で渡し、シェルの文に展開しない。
 if awk '
 	/^ *run: / { if ($0 ~ /\$\{\{/) bad = 1 }
 	/^ *run: [|>]/ { match($0, /^ */); indent = RLENGTH; inrun = 1; next }
@@ -113,10 +102,8 @@ if awk '
 	fail 'run の中に ${{ }} があります'
 fi
 
-# 配布物の作成はスクリプトに任せる。ワークフローに処理を書かない。
 grep -q 'bash scripts/build-assets.sh' "$workflow" || fail 'scripts/build-assets.sh を呼んでいません'
 
-# PR の CI は、発行と同じ OS とスクリプトで、PR の head の木を検証する。
 check_assets_job() {
 	local workflow=${CHECK_WORKFLOW_FILE:-$root/.github/workflows/check.yml} assets_lines permissions_lines
 	[[ -f $workflow ]] || fail 'ファイルがありません'
@@ -134,7 +121,6 @@ check_assets_job() {
 }
 check_assets_job
 
-# この検査自身が、決まりを破る定義を見つけられることを、壊した写しで確認する。
 if [[ -z ${RELEASE_WORKFLOW_FILE:-} ]]; then
 	mutate() {
 		local name=$1 from=$2 to=$3 expected=${4:-fail} result=pass
@@ -161,14 +147,12 @@ PY
 	mutate pin-note '@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1' '@3d3c42e5aac5ba805825da76410c181273ba90b1'
 	mutate credentials 'persist-credentials: false' 'persist-credentials: true'
 
-	# タグを取る checkout は false のまま、2 つ目だけを変える。
 	next_step='      - name: Check the checkout'
 	checkout_uses=$(awk '/^        uses: actions\/checkout@/ { print; exit }' "$workflow")
 	second_checkout=$'      - name: Check out another repository\n'"$checkout_uses"$'\n        with:\n'
 	mutate second-unjustified "$next_step" "$second_checkout"$'          persist-credentials: true\n'"$next_step"
 	grep -qF 'checkout 2 の persist-credentials は false だけです' "$test_dir/second-unjustified.log" ||
 		fail '2 つ目の checkout の true を拒否していません'
-	# 発行のワークフローは、理由を付けた true でも認めない。
 	mutate credentials-justified 'persist-credentials: false' $'# 認証情報を残す理由: 後続の処理が書き込む
           persist-credentials: true'
 	grep -qF 'checkout 1 の persist-credentials は false だけです' "$test_dir/credentials-justified.log" ||
@@ -180,7 +164,6 @@ PY
 	mutate expression 'run: bash scripts/build-assets.sh "$TAG"' 'run: bash scripts/build-assets.sh ${{ steps.guard.outputs.tag }}'
 fi
 
-# CI の検証も、壊した写しを拒むことを確認する。
 if [[ -z ${RELEASE_WORKFLOW_FILE:-} && -z ${CHECK_WORKFLOW_FILE:-} ]]; then
 	mutate_check() {
 		local name=$1 from=$2 to=$3
@@ -210,8 +193,7 @@ PY
 	mutate_check build '--commit HEAD "$RUNNER_TEMP/assets"' 'HEAD "$RUNNER_TEMP/assets"'
 	mutate_check permissions '  contents: read' '  contents: write'
 
-	# assets と、それ以外のジョブに 1 つずつ checkout を置く。
-	check_second_job() { # 写しの名前 期待する結果 2 つ目の認証設定
+	check_second_job() {
 		local name=$1 expected=$2 settings=$3 result=pass
 		local fixture="$test_dir/check-$name.yml" log="$test_dir/check-$name.log"
 		{

@@ -6,8 +6,6 @@ source "$root/tests/project-followup-test-lib.sh"
 reset_db
 run
 run
-# 読む側: 登録されたオートパイロットの指示を実行する監査の役と Dependabot の役。
-# 展開した原本だけでなく、セットアップを 2 回流した後の登録内容を確認する。
 for role in security-reviewer dependabot-merger; do
 	jq -er --arg role "agent-$role" '[.[] | select(.assignee_id==$role and .project_id=="project-a")]
 		| if length==1 then .[0].description else error("対象の登録が一意ではありません") end
@@ -55,7 +53,6 @@ run
 jq -e 'any(.[]; .member_id=="agent-planner")' "$TEST_DB/roster.json" >/dev/null
 echo 'PASS followup: 役を戻すと同じ実 ID を名簿へ戻し、対応するオートパイロットを用意する'
 
-# 他メンバーの共有の担当と、同名でも別のプロジェクトのものを保護する。
 jq 'map(if .assignee_id!="agent-usage-monitor" then .assignee_id="other-member-agent" | .description="Other member" else .project_id="another-project" | .description="Other project" end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 cp "$TEST_DB/autopilots.json" "$test_dir/other-autopilots"
 : >"$TEST_DB/calls"; run; no_autopilot_writes

@@ -1,10 +1,12 @@
-"""Scan all distributed paths and content without disclosing matched terms."""
 import argparse
 import re
 import sys
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description=__doc__)
+
+DESCRIPTION = """Scan all distributed paths and content without disclosing matched terms."""
+
+parser = argparse.ArgumentParser(description=DESCRIPTION)
 parser.add_argument('--public', action='store_true')
 parser.add_argument('root', type=Path)
 parser.add_argument('source', type=Path, nargs='?')
@@ -21,7 +23,6 @@ if not args.public:
     if not words:
         sys.exit('FAIL content: 一覧が空です')
     words = [s.casefold() for s in words]
-    # Short alphabetic terms denote names, not fragments inside ordinary words.
     patterns = [re.compile(r'(?<![a-z])' + re.escape(s) + r'(?![a-z])') if s.isascii() and s.isalpha() and len(s) <= 3 else re.compile(re.escape(s)) for s in words]
 
 def forbidden(text):

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートから bash tests/squad-usage-check-test.sh で実行する。
-# 実際の使用量の取得とタスクの作成は行わず、出力と状態の変化を CLI のモックで確認する。
 set -euo pipefail
 source "$(dirname "$0")/squad-usage-check-fixture.sh"
 
@@ -79,7 +77,6 @@ echo 'PASS Codex: 利用不可の理由と理由なしの表示'
 echo '{"id":2,"error":{"message":"ログインが必要"}}' >"$test_dir/codex.jsonl"
 echo 'codex app-server がエラーを返した: ログインが必要' >"$test_dir/expected"
 assert_fetch_error codex
-# 応答なしの 30 回の待機は、テストでは待たない。
 (
 	sleep() { :; }
 	: >"$test_dir/codex.jsonl"
@@ -88,7 +85,6 @@ assert_fetch_error codex
 )
 echo 'PASS Codex: エラー応答・応答なしの理由と終了コード'
 
-# 警告・使用上限到達・取得エラーのどの場合も、作成時点でプロジェクトを渡す。
 for level in warn limited error; do
 	state='{}'
 	: >"$test_dir/calls.jsonl"
@@ -104,7 +100,6 @@ for level in warn limited error; do
 	echo "PASS $level: タスクの作成時にプロジェクトと担当を渡し、状態を保存"
 done
 
-# 本体も別の作業ディレクトリから動かし、80% の警告と保存済みのキーを確認する。
 echo '{"is_error":false,"result":"Current session: 80% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
 echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 : >"$test_dir/calls.jsonl"
@@ -125,7 +120,6 @@ echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"code
 	USAGE_CHECK_RUNTIMES='claude codex' bash "$script"
 	test ! -s "$test_dir/calls.jsonl"
 )
-# 同じ root でもプロジェクトかメンバーが違えば、それぞれ初回の通知を作る。
 (
 	export -f multica
 	export test_dir USAGE_CHECK_ASSIGNEE USAGE_CHECK_PROJECT USAGE_CHECK_MEMBER
@@ -179,7 +173,6 @@ echo 'PASS 通知の失敗と復旧: 状態を進めず、再実行で一度通�
 
 echo 'PASS 本体: 別の作業ディレクトリから共通関数を読み、80% で警告し、同じ状態ではタスクを増やさない'
 
-# 片方だけの PATH で本体を動かす。使わない側の警告を復旧扱いにしない。
 for selected in claude codex; do
  (
 	export -f multica
@@ -219,7 +212,6 @@ for selected in claude codex; do
 	PATH="$selected_bin" /bin/bash "$script"
 	jq -e --arg key "$disabled_key" '.[$key]=={level:"warn",issue: env.TEST_DISABLED_ID, labeled: true} and all(to_entries[]|select(.key!=$key); .value.level=="ok" and (.value | has("issue") | not))' "$state_file" >/dev/null
 	jq -se '[.[]|select(.[0:2]==["issue","status"])]==[["issue","status",env.TEST_ISSUE_ID,"done","--no-start"]]' "$test_dir/calls.jsonl" >/dev/null
-	# 見張るランタイムのログインだけを読む。
 	if [[ $selected == claude ]]; then
 		grep -qx claude-auth "$test_dir/login-calls"
 		! grep -q '^codex-' "$test_dir/login-calls" || exit 1
@@ -228,7 +220,6 @@ for selected in claude codex; do
 		! grep -q '^claude-' "$test_dir/login-calls" || exit 1
 	fi
 
-	# 選んだ側がなければ、使用量や CLI を呼ぶ前に失敗する。
 	rm "$selected_bin/$selected"
 	: >"$test_dir/calls.jsonl"; : >"$test_dir/runtime-calls"
 	state_before=$(cat "$state_file")
@@ -247,7 +238,6 @@ for invalid in '' other 'claude claude' 'claude codex other'; do
 done
 echo 'PASS ランタイムの指定: 空・未知・重複した指定では、使用量とCLIを呼ぶ前に止まる'
 
-# 未指定または空のプロジェクトでは、CLI や使用量の取得より前に止まる。
 for project in unset empty; do
 	if [[ $project == unset ]]; then
 		if env -u USAGE_CHECK_PROJECT USAGE_CHECK_ASSIGNEE="$USAGE_CHECK_ASSIGNEE" bash "$script" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
@@ -268,7 +258,6 @@ for member in unset empty; do
 done
 echo 'PASS メンバー: 未指定・空では記録や CLI の呼び出し前に止まる'
 
-# 応答に UUID の形の id がなければ、行を変えず、同じ実行で起票し直さない。
 for field in id identifier; do
 	state='{}'
 	: >"$test_dir/calls.jsonl"
@@ -302,7 +291,6 @@ done
 rm "$test_dir/label-response.json"
 echo 'PASS ラベル応答: 必須欄の欠落は欄名で失敗し、ラベルを付けず、起票した行は labeled: false で保存する'
 
-# 作るタスクの題は、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる。
 task_failed=false
 for case_ in 'claude:test-key|テスト枠|[使用上限] テスト枠（claude:test-key）' \
 	'claude:fetch|Claude の使用量を取れない|[使用上限] Claude の使用量を取れない（claude:fetch）' \
@@ -317,7 +305,6 @@ for case_ in 'claude:test-key|テスト枠|[使用上限] テスト枠（claude:
 done
 echo 'PASS 題のキー: 作るタスクの題が、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる'
 
-# 更新する前のタスクの確認。合うタスクは、コメントも done もできる。
 reset_server
 echo '[使用上限] テスト枠（claude:test-key）' >"$test_dir/get-title"
 state=$(jq -nc '{"claude:test-key":{"level":"warn","issue":env.TEST_ISSUE_ID}}')
@@ -327,9 +314,7 @@ jq -se '[.[] | select(.[0:2] == ["issue", "get"])] == [["issue","get",env.TEST_I
 	and [.[] | select(.[0:2] == ["issue", "status"])] == [["issue","status",env.TEST_ISSUE_ID,"done","--no-start"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS 更新の前の確認: 合うタスクは、サーバーのタスクを読んだうえでコメントし done にする'
 
-# プロジェクト・作者・題の始め・題の終わりのキーのどれかが違えば、コメントも done もせず、状態から外して 1 で終える。
-# 閉じてよいタスクとして ID を書くのは、題にキーのない前のバージョンのタスクだけ（closable に yes を渡す）。
-mismatch_case() { # 名前 キー 題 差し替えの JSON 新しい状態 [closable]
+mismatch_case() {
 	local name=$1 key=$2 title=$3 override=$4 level=$5 closable=${6-no}
 	reset_server
 	echo "$title" >"$test_dir/get-title"
@@ -359,7 +344,6 @@ for level in limited ok; do
 	mismatch_case "題が空（${level}）" claude:test-key '' '{"title":null}' "$level"
 	mismatch_case "キーが題の終わりにない（${level}）" claude:test-key '[使用上限] 枠（claude:test-key）メモ' '{}' "$level" yes
 	mismatch_case "キーの括弧が半角（${level}）" claude:test-key '[使用上限] 枠(claude:test-key)' '{}' "$level" yes
-	# 同じ見張りが同じプロジェクトに作った、別のキーのタスクを更新しない。
 	mismatch_case "キーが fetch と枠で違う（${level}）" claude:fetch '[使用上限] Claude の Current session（claude:Current session）' '{}' "$level"
 	mismatch_case "キーが枠と fetch で違う（${level}）" 'claude:Current session' '[使用上限] Claude の使用量を取れない（claude:fetch）' '{}' "$level"
 	mismatch_case "キーが枠どうしで違う（${level}）" 'codex:codex:300' '[使用上限] Codex の codex の週の枠（codex:codex:10080）' '{}' "$level"
@@ -368,7 +352,6 @@ for level in limited ok; do
 	mismatch_case "ログインのキーに使用上限の題（${level}）" login:claude '[使用上限] 枠（login:claude）' '{}' "$level"
 	mismatch_case "使用上限のキーにログインの題（${level}）" claude:test-key '[ログイン] 枠（claude:test-key）' '{}' "$level"
 done
-# 自分の ID が分からなければ、作者を確認できないので合わない。
 (
 	unset MULTICA_AGENT_ID
 	reset_server
@@ -380,7 +363,6 @@ done
 )
 echo 'PASS 更新の前の確認: MULTICA_AGENT_ID がなければ作者が合わず、更新しない'
 
-# サーバーのタスクを読めなければ、状態を変えず、更新せずに失敗する（外した扱いにもしない）。
 reset_server
 touch "$test_dir/fail-get"
 state=$(jq -nc '{"claude:test-key":{"level":"warn","issue":env.TEST_ISSUE_ID}}')
@@ -391,8 +373,7 @@ grep -qF 'サーバーから読めなかった' "$test_dir/err"
 [[ $state == "$state_before" && $task_failed == true && $(comment_count) == 0 ]]
 echo 'PASS 更新の前の確認: タスクを読めないときは、状態を変えず更新もせず、失敗にして次の行へ進む'
 
-# ok でない状態どうしの変化は、新しい状態の始めの文をコメントする。
-transition_case() { # キー 題 前の状態 新しい状態 コメントの始めの文
+transition_case() {
 	local key=$1 title=$2 prev=$3 level=$4 sentence=$5
 	reset_server
 	echo "$title" >"$test_dir/get-title"
@@ -415,7 +396,6 @@ transition_case login:claude "$l" error unverified 'ログインを確認でき�
 transition_case login:claude "$l" unverified error 'ログインしていない。このツールの役はすべて失敗する'
 transition_case login:claude "$l" warn unverified 'ログインを確認できない。バージョンとログインを確認する'
 
-# 本体を通した確認。状態のファイルが別のプロジェクトのタスクを指していれば、更新せず、状態から外して 1 で終える。
 (
 	export -f multica
 	export test_dir USAGE_CHECK_ASSIGNEE USAGE_CHECK_PROJECT USAGE_CHECK_MEMBER MULTICA_AGENT_ID
@@ -432,7 +412,6 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 	[[ $(comment_count) == 0 ]]
 	jq -e 'has("claude:Current session") | not' "$state_file" >/dev/null
 	jq -se '[.[] | select(.[0:2] == ["issue", "status"] or .[0:2] == ["issue", "comment"] or .[0:2] == ["issue", "create"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
-	# 次の実行は、外れたキーを新しい題（キー付き）で作り直す。
 	: >"$test_dir/calls.jsonl"
 	rm "$test_dir/get-override.json"
 	(cd "$test_dir" && bash "$script")
@@ -441,7 +420,6 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 )
 echo 'PASS 本体: 合わないタスクを更新せず、状態から外して 1 で終える。同じ実行では書き戻さず、次の実行で題にキーを付けて作り直す'
 
-# ===== ログインの行 =====
 login_title='[ログイン] Claude Code のログイン（login:claude）'
 codex_login_title='[ログイン] Codex のログイン（login:codex）'
 assert_initial_login_ok() {
@@ -453,7 +431,6 @@ sentence_warn='期限が近い。期限の前に、manual.md の手順でログ�
 sentence_error='ログインしていない。このツールの役はすべて失敗する'
 sentence_unverified='ログインを確認できない。バージョンとログインを確認する'
 
-# 4 つの状態。名前|バージョン|終了コード|JSON|状態|題|始めの文|説明に含む文字
 login_state_case() {
 	local name=$1 version=$2 code=$3 json=$4 level=$5 title=${6-} sentence=${7-} detail=${8-}
 	login_reset
@@ -490,7 +467,6 @@ login_state_case '終了コード 0 で JSON が配列' '2.1.322' 0 '[1]' unveri
 login_state_case '終了コード 0 で loggedIn が false' '2.1.322' 0 '{"loggedIn":false}' unverified 'Claude Code のログインを確認できない' "$sentence_unverified" 'loggedIn が true でない'
 login_state_case '終了コード 0 で期限を読めない' '2.1.322' 0 '{"loggedIn":true,"loginExpiresAt":"来週"}' unverified 'Claude Code のログインを確認できない' "$sentence_unverified" '期限を日時として読めない'
 
-# 警告の日数は USAGE_LOGIN_WARN_DAYS で変える。数でない値は、何も呼ぶ前に止まる。
 login_reset
 claude_auth 0 "$(expiry_json 15)"
 login_run claude USAGE_LOGIN_WARN_DAYS=20
@@ -505,7 +481,6 @@ grep -q 'USAGE_LOGIN_WARN_DAYS には' "$test_dir/err"
 [[ ! -s $test_dir/login-calls && ! -s $test_dir/calls.jsonl ]]
 echo 'PASS ログインの警告の日数: USAGE_LOGIN_WARN_DAYS で変わり、数でない値は止まる'
 
-# 見張らないランタイムには、ログインの行もタスクもできない。claude と codex の両方を見るときは、claude の行ができる。
 login_reset
 claude_auth 1 '{"loggedIn":false}'
 login_run codex
@@ -518,13 +493,11 @@ jq -e '."login:claude".level == "error"' "$(login_state_file)" >/dev/null
 assert_no_leak
 echo 'PASS ログインの行: 見張らないランタイムには行もタスクもできない'
 
-# 戻るとき。前回が warn・error・確認失敗で、ローカルでは ok のとき。
-login_prev_state() { # 前の状態
+login_prev_state() {
 	jq -n --arg l "$1" '{"login:claude": {level: $l, issue: env.TEST_LOGIN_ID, labeled: true}}' >"$(login_state_file)"
 	echo "$login_title" >"$test_dir/get-title"
 }
 for prev in warn error unverified; do
-	# 同じ実行で使用量を読めれば、「ログインし直された」とコメントして done にする。
 	login_reset
 	mkdir -p "$(dirname "$(login_state_file)")"
 	login_prev_state "$prev"
@@ -535,7 +508,6 @@ for prev in warn error unverified; do
 	grep -qx claude "$test_dir/runtime-calls"
 	assert_no_leak
 
-	# 使用量を読めなければ、前回の状態のまま、コメントも done もしない。
 	login_reset
 	mkdir -p "$(dirname "$(login_state_file)")"
 	login_prev_state "$prev"
@@ -549,7 +521,6 @@ for prev in warn error unverified; do
 	echo "PASS ログインの戻り: ${prev} から、使用量を読めたときだけ ok に戻し、読めなければ前回のまま"
 done
 
-# error のツールは使用率を読まず、使用上限の行を前回のままにする。確認失敗のツールは使用率を読む。
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"login:claude": {level: "error", issue: env.TEST_LOGIN_ID, labeled: true}, "claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
@@ -573,7 +544,6 @@ jq -se 'length == 1 and (.[0].body | startswith("リセットされた"))' "$tes
 assert_no_leak
 echo 'PASS ログインの行: error のツールは使用率を読まず、使用上限の行を前回のままにする。確認失敗のツールは読む'
 
-# Codex の終了コードと出力の組み合わせ。終了コード 1 の定型文だけを未ログインとする。
 codex_login_case() {
 	local code=$1 output=$2 level=$3 title=$4 sentence=$5
 	login_reset
@@ -594,7 +564,6 @@ codex_login_case 1 'Not logged in: fake.person@example.invalid' unverified "$cod
 codex_login_case 2 'Not logged in' unverified "$codex_unverified_title" "$sentence_unverified"
 echo 'PASS Codex のログイン: 終了コード 1 と定型文で error になり、確認失敗では使用量を読む'
 
-# Codex の使用量を読めない場合は、同じ実行で Claude の使用量を読めても復旧扱いにしない。
 for prev in error unverified; do
 	login_reset
 	mkdir -p "$(dirname "$(login_state_file)")"
@@ -606,7 +575,6 @@ for prev in error unverified; do
 		[[ ! -s $test_dir/runtime-calls && ! -s $test_dir/calls.jsonl ]]
 		jq -e '."codex:allowed" == {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}' "$(login_state_file)" >/dev/null
 	fi
-	# 使用量の行を初期化し、ログインの復旧を読む。
 	jq -n --arg level "$prev" '{"login:codex": {level: $level, issue: env.TEST_LOGIN_ID, labeled: true}}' >"$(login_state_file)"
 	codex_login 0 'fake.person@example.invalid'
 	cp "$test_dir/codex.jsonl" "$test_dir/codex-ok.jsonl"
@@ -618,7 +586,6 @@ for prev in error unverified; do
 	assert_no_leak
 	reset_server
 	mv "$test_dir/codex-ok.jsonl" "$test_dir/codex.jsonl"
-	# 使用量の取得エラーのタスクは別キー。ログインの更新だけを確認する。
 	jq -n --arg level "$prev" '{"login:codex": {level: $level, issue: env.TEST_LOGIN_ID, labeled: true}}' >"$(login_state_file)"
 	echo "$codex_login_title" >"$test_dir/get-title"
 	login_run codex
@@ -629,7 +596,6 @@ for prev in error unverified; do
 	echo "PASS Codex のログインの戻り: ${prev} から、同じ実行で Codex の使用量を読めたときだけ ok に戻す"
 done
 
-# claude --version が 0 以外で終わるときと、期限が日時にできない大きな値のときは、確認失敗にし、トレースバックを出さない。
 login_reset
 echo 3 >"$test_dir/claude-version.status"
 login_run
@@ -647,7 +613,6 @@ assert_no_leak
 echo 'PASS ログインの状態: claude --version の失敗と期限の大きな値は確認失敗で、トレースバックを出さない'
 
 
-# ok でない状態どうしの変化は、題と本文を書き換える。limited から warn でも書き換え、コメントは「戻った」にする。
 reset_server
 echo '[使用上限] 枠（claude:test-key）' >"$test_dir/get-title"
 state=$(jq -nc '{"claude:test-key":{"level":"limited","issue":env.TEST_ISSUE_ID,"labeled":true}}')
@@ -657,7 +622,6 @@ jq -se 'length == 1 and (.[0].body | startswith("戻った。"))' "$test_dir/com
 jq -e '."claude:test-key" == {level: "warn", issue: env.TEST_ISSUE_ID, labeled: true}' <<<"$state" >/dev/null
 echo 'PASS 題と本文の書き換え: limited から warn でも書き換え、「戻った」をコメントする'
 
-# 書き換えに失敗したら、コメントも level の保存もせず、失敗にする。次の実行が書き換えからやり直す。
 reset_server
 echo '[使用上限] 枠（claude:test-key）' >"$test_dir/get-title"
 touch "$test_dir/fail-update"
@@ -675,7 +639,6 @@ jq -e '."claude:test-key" == {level: "error", issue: env.TEST_ISSUE_ID, labeled:
 reset_server
 echo 'PASS 題と本文の書き換え: 失敗したら行を変えず、次の実行で書き換えからやり直す'
 
-# タスクのない行は、観測が ok なら、ログインの行だけ ok を記録し、それ以外は行を増やさない。
 reset_server
 state='{}'
 apply claude:test-key ok '枠' '詳細'
@@ -685,7 +648,6 @@ jq -e '. == {"login:claude": {level: "ok"}}' <<<"$state" >/dev/null
 [[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS タスクのない行: ok の観測は、ログインの行だけ記録し、呼び出しをしない'
 
-# 起票できても、ID を状態に保存できなければ、閉じてよいタスクとして ID を書き、ラベルを付けずに失敗する。
 eval "real_$(declare -f save_state)"
 save_fail_once=
 save_state() {
@@ -705,8 +667,6 @@ grep -qxF "起票したタスク ${TEST_ISSUE_ID} を状態に保存できなか
 jq -se '[.[] | select(.[0:3] == ["issue", "label", "add"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS 起票の保存: ID を保存できなければ、閉じてよいタスクとして書き、ラベルを付けず失敗にする'
 
-# ===== 失敗した操作のやり直し =====
-# 観測は login:claude を使い、後続の正常な Codex の行まで処理できたことも見る。
 observe_login() {
 	case $1 in
 	ok) claude_auth 0 "$logged_in" ;;
@@ -716,7 +676,6 @@ observe_login() {
 	esac
 }
 
-# 書き込みより前の正常な応答に、対象のキーと ID の組があることを確認する。
 assert_verified_writes() {
 	jq -se --arg project "$USAGE_CHECK_PROJECT" --arg agent "$MULTICA_AGENT_ID" --slurpfile responses "$test_dir/responses.jsonl" '
 		def target:
@@ -732,7 +691,6 @@ assert_verified_writes() {
 		"$test_dir/calls.jsonl" >/dev/null
 }
 
-# 失敗する操作、最初の観測、次の観測、2 回目に起こる操作（get と一覧を除く）の順。
 while IFS='|' read -r operation first next expected; do
 	login_reset
 	mkdir -p "$(dirname "$(login_state_file)")"
@@ -748,7 +706,6 @@ while IFS='|' read -r operation first next expected; do
 	login_run 'claude codex' || rc=$?
 	[[ $rc == 1 ]]
 	[[ $operation != label || -f $test_dir/saved-id-checked ]]
-	# 1 回目: 失敗した操作より前の操作は済み、その行は決まった形で残る。
 	first_creates=$(jq -s '[.[] | select(.kind == "create")] | length' "$test_dir/responses.jsonl")
 	case $operation in
 	create)
@@ -770,7 +727,6 @@ while IFS='|' read -r operation first next expected; do
 	jq -e '."login:codex" == {level: "ok"}' "$(login_state_file)" >/dev/null
 	assert_verified_writes
 
-	# 2 回目: 失敗を直し、次の観測で、行ごとに決まった操作だけが起こる。
 	reset_server
 	touch "$test_dir/check-pairs"
 	echo "$login_title" >"$test_dir/get-title"
@@ -795,7 +751,6 @@ while IFS='|' read -r operation first next expected; do
 			'length == 1 and (.[0] | .id == $id and .title == $title and (.description | startswith($sentence + "\n")))' "$test_dir/updates.jsonl" >/dev/null
 		;;
 	esac
-	# 残りの操作（ラベル）があれば、同じ観測の次の実行が終え、そのあとは何も呼ばない。
 	converged=false
 	for _ in 1 2 3; do
 		: >"$test_dir/calls.jsonl"
@@ -832,8 +787,6 @@ done|ok|warn|update,comment
 done|ok|error|update,comment
 CASES
 
-# 観測が確定しない実行（使用量の取得に失敗、ログインが error）は、行の level のまま、残った done とラベルだけを続ける。
-# ok への戻りも、level の書き換えもしない。旧形式（labeled のない行）は、付け終えたものとして読む。
 unconfirmed_login() {
 	case $1 in
 	fetch-fail) echo 1 >"$test_dir/claude.status"; echo 'ログイン済みでも使えない' >"$test_dir/claude.json" ;;
@@ -855,7 +808,6 @@ for how in fetch-fail login-error; do
 		jq -e '."claude:Current session" == {level: "ok"}' "$(login_state_file)" >/dev/null
 		assert_no_leak
 	done
-	# done の失敗が残った行は、取得に失敗した実行でも、次の実行で done をやり直す。
 	login_reset
 	mkdir -p "$(dirname "$(login_state_file)")"
 	jq -n '{"claude:Current session": {level: "ok", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
@@ -867,7 +819,6 @@ for how in fetch-fail login-error; do
 	echo "PASS 観測が確定しない実行: $how でも、残った done をやり直し、ok へ戻す書き換えはしない"
 
 	for shape in labeled legacy; do
-		# ラベルが残る行は、ラベルだけ付け直す。コメントも題の書き換えも done もしない。
 		login_reset
 		mkdir -p "$(dirname "$(login_state_file)")"
 		if [[ $shape == labeled ]]; then
@@ -883,7 +834,6 @@ for how in fetch-fail login-error; do
 				and ([.[] | select(.[0:3] == ["issue", "label", "add"] and .[3] == env.TEST_USAGE_ID)] | length == 1)' "$test_dir/calls.jsonl" >/dev/null
 			jq -e '."claude:Current session" == {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}' "$(login_state_file)" >/dev/null
 		else
-			# 旧形式の行は付け終えたものとして読み、サーバーのタスクを読まず、書き込まない。
 			jq -se '[.[] | select(index(env.TEST_USAGE_ID))] | length == 0' "$test_dir/calls.jsonl" >/dev/null
 			jq -e '."claude:Current session" == {level: "warn", issue: env.TEST_USAGE_ID}' "$(login_state_file)" >/dev/null
 		fi
@@ -894,7 +844,6 @@ for how in fetch-fail login-error; do
 	echo "PASS 観測が確定しない実行: $how でも、ラベルが残る行だけ付け直し、付け終えた行には何もしない"
 done
 
-# 使用上限のタスクの更新に失敗しても、あとのログインの行を処理してから 1 で終える。
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
@@ -910,7 +859,6 @@ assert_no_leak
 login_reset
 echo 'PASS 更新の失敗: 使用上限のタスクを更新できなくても、ログインの行を処理してから失敗にする'
 
-# 使用上限の起票だけが失敗しても、ログインと後続ランタイムを処理する。失敗した行は作らない。
 login_reset
 echo '[使用上限] Claude の Current session' >"$test_dir/fail-create-prefix"
 echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
@@ -929,15 +877,12 @@ jq -se '[.[] | select(.[0:2] == ["issue", "create"]) | .[3]] ==
 	 "[使用上限] Codex の codex の週の枠（codex:codex:10080）"]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS 起票の失敗: 失敗した行は作らず、ログインと後続ランタイムを更新する'
 
-# ===== 前のバージョンのタスクと行 =====
-legacy_state() { # キー
+legacy_state() {
 	mkdir -p "$(dirname "$(login_state_file)")"
 	jq -n --arg k "$1" '{($k): {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
 	printf '%s 流し直す前のタスク\n' "$(title_prefix "$1")" >"$test_dir/get-title"
 }
 
-# 題にキーのない前のバージョンのタスクは、観測が変わって書き込むときに状態から外し、閉じてよいタスクとして ID を書く。
-# 外した行は、同じ実行では書き戻さず、次の実行が題にキーを付けて作り直す。
 login_reset
 legacy_state login:claude
 observe_login error
@@ -955,7 +900,6 @@ login_run 'claude codex'
 jq -e '."login:claude" == {level: "error", issue: env.TEST_ISSUE_ID, labeled: true}' "$(login_state_file)" >/dev/null
 echo 'PASS 前のバージョンのタスク: 観測が変わると外して閉じてよい ID を書き、次の実行で作り直す'
 
-# 観測が行の level と同じなら、前のバージョンの行には何も呼ばない（タスクを読まず、書かない）。
 login_reset
 legacy_state login:claude
 observe_login warn
@@ -965,7 +909,6 @@ jq -se '[.[] | select(index(env.TEST_LEGACY_ID))] | length == 0' "$test_dir/call
 jq -e '."login:claude" == {level: "warn", issue: env.TEST_LEGACY_ID}' "$(login_state_file)" >/dev/null
 echo 'PASS 前のバージョンの行: 観測が同じなら、タスクを読まず、書き込まない'
 
-# 題にキーのある前のバージョンの行は、一度読んで書き換え、level と ID の形のまま level を進める。
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
@@ -975,7 +918,6 @@ login_run
 jq -se '[.[] | select(.[0:2] == ["issue", "get"])] == [["issue","get",env.TEST_LEGACY_ID,"--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 [[ $(comment_count) == 1 ]]
 jq -e '."claude:Current session" == {level: "limited", issue: env.TEST_LEGACY_ID}' "$(login_state_file)" >/dev/null
-# 付け終えたものとして読むので、次に ok へ戻るときもラベルを付けず、done にする。
 : >"$test_dir/calls.jsonl"
 echo "$usage_zero" >"$test_dir/claude.json"
 login_run
@@ -984,8 +926,6 @@ jq -se '([.[] | select(.[0:3] == ["issue", "label", "add"])] | length == 0)
 jq -e '."claude:Current session" == {level: "ok"}' "$(login_state_file)" >/dev/null
 echo 'PASS 前のバージョンの行: キーのあるタスクは一度読んで更新し、ラベルを付け終えたものとして ok に戻す'
 
-# ===== 状態のファイルの行の形 =====
-# 形の合わない行は、起動時に状態から外し、タスクには書き込まない。形の合う行は、そのまま使う。
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"login:claude": {level: "warn", issue: env.TEST_LOGIN_ID, labeled: true},
@@ -1006,9 +946,8 @@ jq -e 'keys == ["login:claude", "login:codex"] and ."login:claude" == {level: "w
 [[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS 行の形: 形の合わない行は起動時に外して失敗にし、タスクには書き込まず、形の合う行は使う'
 
-# 観測が確定しない実行は、行の数によらず jq を同じ数（1 回）だけ起こす。
 jq_count_file=$test_dir/jq-count
-count_unconfirmed_jq() { # 行の数
+count_unconfirmed_jq() {
 	local rows=$1
 	: >"$jq_count_file"
 	jq -nc --argjson n "$rows" '[range($n) | {key: "claude:枠 \(.)", value: {level: "warn", issue: env.TEST_ISSUE_ID, labeled: true}}] | from_entries' >"$test_dir/startup-state.json"
@@ -1022,3 +961,5 @@ one=$(count_unconfirmed_jq 1)
 many=$(count_unconfirmed_jq 500)
 [[ $one == "$many" && $one == 1 ]]
 echo 'PASS 観測が確定しない実行: 処理済みの行が 1 行でも 500 行でも、jq の起動は同じ数（1 回）'
+[[ -n $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") && $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") == "$(sed -n 's/^claude_min_version=//p' "$script")" ]]
+echo 'PASS 最低のバージョン: 使用率の確認と lib/check.sh の Claude Code の最低のバージョンが同じ値'

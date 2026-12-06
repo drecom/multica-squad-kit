@@ -1,29 +1,11 @@
 #!/usr/bin/env bash
-# release-test.sh・release-check-test.sh・release-failure-test.sh・release-display-test.sh と画面の画像の仕組みが共有する準備。単独では実行しない。
-# 呼び出し元は root（原本のルート）と test_dir（自分の一時ディレクトリ）を用意し、片付けも行う。
-# 手元の Git の設定（環境変数で入る GIT_CONFIG_COUNT 以降を含む）から切り離す。push は一時の bare にだけ届く。
 unset GIT_CONFIG_COUNT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME='Test User' GIT_AUTHOR_EMAIL=test@example.test
 export GIT_COMMITTER_NAME='Test User' GIT_COMMITTER_EMAIL=test@example.test
-# 起こしたワークフローの実行を探す間隔は、待たずに読み直させる。
 export RELEASE_RUN_FIND_INTERVAL=0
 
-# スタブの gh は、受けた引数を GH_LOG に 1 行で残す。状態は GH_RELEASES（Release の一覧の JSON）と GH_STATE にある。
-# ケースごとに、環境変数で成否を切り替える。
-#   GH_VERSION_OUT / GH_VERSION_FAIL: --version の出力と失敗
-#   GH_LIST_FAIL: Release の一覧を読めない
-#   GH_CREATE_FAIL / GH_WORKFLOW_FAIL / GH_WATCH_FAIL / GH_EDIT_FAIL: release create、workflow run、run watch、release edit の失敗
-#   GH_EDIT_EMPTY: 空でないと、release edit は URL を返さず成功する
-#   GH_RUNS_MODE: run list の返し方（空: 1 件 / none: 見つからない / dup: 2 件 / fail: 読めない）、GH_RUNS_DELAY: 見つかるまでの空振りの回数
-#   GH_TAMPER: 配布物の差し替え（content / sums / install / install-sum）
-#   GH_ATTEST_FAIL: 証明を拒むファイル名、GH_ATTEST_FAIL_WITH: bundle（--bundle ありだけ）/ nobundle / 空（どちらも）
-#   GH_DL_FAIL: 取得に失敗する配布物の ID
-# 時計の出来事と見張りの開始・解放は FIFO で同期する。
-#   GH_PAST_RUN: 空でないと、run list に、この実行より前の v1.6.0 の実行（失敗 1 件、成功 2 件）が並ぶ
-# __seed <差し替え>: テストが、下書きの Release に配布物を載せた状態を作るために呼ぶ（記録しない）。
 mkdir -p "$test_dir/bin"
-# UTC の一覧の比較も、ホストの日時を入力にしない。
 release_real_date=$(command -v date)
 cat >"$test_dir/bin/date" <<STUB
 #!/bin/bash
@@ -33,8 +15,6 @@ case "\$*" in
 esac
 STUB
 chmod +x "$test_dir/bin/date"
-# タグの push だけ、v1.10.0 の公開ログ（タスクの本文）の文面を出す。
-# 本物の git の場所は、スタブを PATH に入れる前に控える。ほかの呼び出しと失敗はそのまま返す。
 RELEASE_TEST_GIT=$(command -v git)
 export RELEASE_TEST_GIT
 cat >"$test_dir/bin/git" <<'STUB'
@@ -62,7 +42,6 @@ STUB
 chmod +x "$test_dir/bin/git"
 cat >"$test_dir/bin/gh" <<'STUB'
 #!/bin/bash
-# upload_assets <差し替え>: 来歴のタグに scripts/build-assets.sh を流して配布物を作り、下書きの Release に載せる。
 upload_assets() {
 	local tamper=$1 tag=$GH_TAG out=$GH_STATE/built clone=$GH_STATE/clone tarf ex assets_json
 	tarf=multica-squad-kit-$tag.tar.gz
@@ -72,7 +51,6 @@ upload_assets() {
 	(cd "$clone" && bash scripts/build-assets.sh "$tag" "$out") >/dev/null || return 1
 	case $tamper in
 	content)
-		# 配布物に、タグにないファイルを足す。SHA256SUMS は作り直し、ほかの検証は通す。
 		ex=$GH_STATE/tamper
 		mkdir -p "$ex"
 		tar -xzf "$out/$tarf" -C "$ex"
@@ -108,14 +86,12 @@ if [[ ${1:-} == --version ]]; then
 	exit 0
 fi
 
-# Release の一覧: --jq の式は、本物の jq で一覧の JSON に当てる。
 if [[ ${1:-} == api && ${2:-} == --paginate && ${3:-} == 'repos/example/kit/releases?per_page=100' && ${4:-} == --jq ]]; then
 	[[ -z ${GH_LIST_FAIL:-} ]] || { echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1; }
 	jq -r "$5" "$GH_RELEASES"
 	exit $?
 fi
 
-# 配布物の取得: 配布物の ID のファイルをそのまま返す。
 if [[ ${1:-} == api && ${2:-} == -H && ${3:-} == 'Accept: application/octet-stream' && ${4:-} == repos/example/kit/releases/assets/* ]]; then
 	id=${4##*/}
 	[[ ${GH_DL_FAIL:-} != "$id" ]] || { echo 'gh: download failed' >&2; exit 1; }
@@ -155,7 +131,6 @@ OUTPUT
 	exit 0
 fi
 
-# 実行の一覧: 起こしたあとなら、条件に合う実行が 1 件（dup なら 2 件）出る。ほかの実行も混ぜ、絞り込みを確認する。
 if [[ ${1:-} == run && ${2:-} == list ]]; then
 	filter=
 	while [[ $# -gt 0 ]]; do
@@ -174,7 +149,6 @@ if [[ ${1:-} == run && ${2:-} == list ]]; then
 			extra='[{"databaseId":4242,"headBranch":"'$ref'","createdAt":"'$now'","event":"workflow_dispatch","conclusion":"success","url":"https://github.com/example/kit/actions/runs/4242"},{"databaseId":4243,"headBranch":"'$ref'","createdAt":"'$now'","event":"workflow_dispatch","conclusion":"success","url":"https://github.com/example/kit/actions/runs/4243"}]'
 		fi
 	fi
-	# GH_PAST_RUN があると、この実行より前の v1.6.0 の実行が並ぶ（新しい順に、失敗、成功、さらに前の成功）。
 	past='[]'
 	if [[ -n ${GH_PAST_RUN:-} ]]; then
 		past='[{"databaseId":4101,"headBranch":"v1.6.0","createdAt":"2020-03-01T00:00:00Z","event":"workflow_dispatch","conclusion":"failure","url":"https://github.com/example/kit/actions/runs/4101"},{"databaseId":4100,"headBranch":"v1.6.0","createdAt":"2020-02-01T00:00:00Z","event":"workflow_dispatch","conclusion":"success","url":"https://github.com/example/kit/actions/runs/4100"},{"databaseId":4099,"headBranch":"v1.6.0","createdAt":"2020-01-15T00:00:00Z","event":"workflow_dispatch","conclusion":"success","url":"https://github.com/example/kit/actions/runs/4099"}]'
@@ -187,7 +161,6 @@ if [[ ${1:-} == run && ${2:-} == list ]]; then
 	exit 0
 fi
 
-# 実行を待つ: 成功すると、ワークフローが配布物を載せたことにする。
 if [[ ${1:-} == run && ${2:-} == watch ]]; then
 	[[ ${3:-} == 4242 ]] || { echo "unexpected run id: ${3:-}" >&2; exit 1; }
 	if [[ -n ${GH_WATCH_STARTED:-} ]]; then
@@ -219,8 +192,6 @@ OUTPUT
 	exit $?
 fi
 
-# 実行のジョブ: ゲージの元。GH_JOBS_MODE が fail なら失敗し、empty ならステップがない。
-# それ以外は、ステップが 10 件で、GH_JOBS_DONE 件（既定は 4）が終わっている。
 if [[ ${1:-} == run && ${2:-} == view ]]; then
 	[[ -z ${CLOCK_STUB_EVENTS:-} ]] || printf 'view\n' >"$CLOCK_STUB_EVENTS"
 	[[ ${3:-} == 4242 && ${4:-} == --repo && ${5:-} == example/kit && ${6:-} == --json && ${7:-} == jobs && ${8:-} == --jq ]] || { echo "unexpected run view: $*" >&2; exit 1; }
@@ -241,7 +212,6 @@ if [[ ${1:-} == release && ${2:-} == edit ]]; then
 	exit 0
 fi
 
-# 証明: --bundle の有無を見て、GH_ATTEST_FAIL のファイルだけ拒む。
 if [[ ${1:-} == attestation && ${2:-} == verify ]]; then
 	file=${3:-}
 	bundle=no
@@ -263,7 +233,7 @@ STUB
 chmod +x "$test_dir/bin/gh"
 
 changelog_default() {
-	cat <<'CHANGELOG'
+	cat <<'CHANGELOGDATA'
 # 変更の記録
 
 ## v1.6.0
@@ -278,7 +248,7 @@ changelog_default() {
 ## v1.5.0
 
 古いバージョンの本文。
-CHANGELOG
+CHANGELOGDATA
 }
 notes_expected=$'新しいバージョンの 1 段落目。\n\n- 項目 1\n- 項目 2'
 draft_url=https://github.com/example/kit/releases/tag/untagged-0123456789ab
@@ -286,8 +256,6 @@ published_url=https://github.com/example/kit/releases/tag/v1.6.0
 run_url=https://github.com/example/kit/actions/runs/4242
 gh_env_vars='GH_EDIT_EMPTY GH_TAMPER GH_WATCH_FAIL GH_EDIT_FAIL GH_CREATE_FAIL GH_WORKFLOW_FAIL GH_LIST_FAIL GH_VERSION_FAIL GH_ATTEST_FAIL GH_ATTEST_FAIL_WITH GH_DL_FAIL GH_RUNS_MODE GH_RUNS_DELAY GH_JOBS_MODE GH_JOBS_DONE'
 
-# make_case <名前> [origin の URL]: bare の origin と、その URL を insteadOf で bare に向けた作業コピーを作る。
-# 作業コピーは、配布物を作るスクリプトと本物の install.sh を持つ。一覧には、別のバージョンの公開済みの Release だけがある。
 make_case() {
 	local url=${2:-https://github.com/example/kit.git} v
 	case_dir="$test_dir/$1"
@@ -320,45 +288,37 @@ make_case() {
 	for v in $gh_env_vars; do export "$v="; done
 }
 
-# commit_work <メッセージ>: 作業コピーの変更をコミットして origin に push する。
 commit_work() {
 	git -C "$work" add -A
 	git -C "$work" commit -qm "$1"
 	git -C "$work" push -q origin main
 }
 
-# tag_here: 手元の main の先頭に注釈付きのタグを作り、origin に push する。
 tag_here() {
 	git -C "$work" tag -a v1.6.0 -m v1.6.0
 	git -C "$work" push -q origin refs/tags/v1.6.0
 }
 
-# add_release <draft: true|false>: Release の一覧に、そのバージョンの Release を 1 件足す（配布物なし）。
 add_release() {
 	local url=$published_url
 	[[ $1 == false ]] || url=$draft_url
 	jq --argjson draft "$1" --arg url "$url" '. + [{tag_name: "v1.6.0", draft: $draft, html_url: $url, assets: []}]' "$GH_RELEASES" >"$GH_RELEASES.new"
 	mv "$GH_RELEASES.new" "$GH_RELEASES"
 }
-# seed_assets [差し替え]: 下書きの Release に、タグから作った 4 つの配布物を載せる。タグを origin に push してから呼ぶ。
 seed_assets() {
 	"$test_dir/bin/gh" __seed "${1:-}"
 }
-# edit_assets <jq の式>: 一覧のそのバージョンの配布物を、式で書き換える。
 edit_assets() {
 	jq "(.[] | select(.tag_name == \"v1.6.0\")).assets |= ($1)" "$GH_RELEASES" >"$GH_RELEASES.new"
 	mv "$GH_RELEASES.new" "$GH_RELEASES"
 }
-# draft_flag: そのバージョンの Release が下書きかどうか（true か false）。
 draft_flag() { jq -r '.[] | select(.tag_name == "v1.6.0") | .draft' "$GH_RELEASES"; }
 
-# snapshot: 手元と origin のブランチとタグを 1 つの文字にする。
 snapshot() {
 	git -C "$work" for-each-ref refs/heads refs/tags
 	git -C "$bare" for-each-ref refs/heads refs/tags
 }
 
-# 標準入力だけを tty-session の端末にし、出力は別のファイルへ受ける。
 run_release_capture() {
  local mode=$1 input=$2
  shift 2
@@ -389,7 +349,6 @@ run_release_tty() {
  local input=$1
  shift
  local option
- # 動かす環境変数だけをサブシェルへ渡す。
  (
   unset NO_COLOR
   for option in "$@"; do export "$option"; done
@@ -399,7 +358,6 @@ run_release_tty() {
  rc=$(cat "$case_dir/rc")
 }
 
-# run_release_notty <引数...>: 標準入力を /dev/null にして流す（端末でない）。
 run_release_notty() {
 	rc=0
 	(cd "$work" && env -u BASH_ENV PATH="$test_dir/bin:$PATH" TMPDIR="$case_dir/tmp" \

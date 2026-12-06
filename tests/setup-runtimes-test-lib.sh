@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# setup-runtimes-*-test.sh が読み込む共通の処理。選んだランタイムを $runtime_selections で受け、それぞれの入口を通す。単独では実行しない。
-# $runtime_part で流す範囲を絞れる（既定は all）。both は setup.sh を 6 回通し、1 ファイルでは macOS の CI の上限（150 秒）を超えるため、
-# main（再実行と配置した見張り）、issues（起票の失敗と復旧）、changes（更新を飛ばした場合）に分け、初回の準備から各ファイルで流す。
 runtime_part=${runtime_part:-all}
-# ホストの BASH_ENV・ZDOTDIR は、子のシェルの PATH の先頭へ本物のガードを足す。ガードが入ったホストでは、
-# テストのガードと本物のガードが互いを「次の gh」として呼び合い、setup.sh が止まらなくなるので、ここで外す。
 unset BASH_ENV ZDOTDIR SQUAD_KIT_ALLOWED_REPOS
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/setup-runtimes.XXXXXX")
-# 人の gh の置き場。役の SQUAD_KIT_GH_CONFIG_DIR に渡る値を、手元の環境から切り離す。
 export GH_CONFIG_DIR="$test_dir/human-gh"
 mkdir -p "$GH_CONFIG_DIR"
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 scenario_dir=$test_dir
-# 標準エラーを err に向けたまま止まっても、trap が err 自身へ書き足し続けないよう、元の標準エラーを控えて出す。
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$scenario_dir/out" "$scenario_dir/err" >&8; fi; rm -rf -- "$test_dir"' EXIT
 mkdir -p "$test_dir/package" "$test_dir/tools"
@@ -25,14 +18,11 @@ python=$(command -v python3)
 for tool in awk basename bash cat chmod cmp cp cut date dirname env find git grep head ln mkdir mktemp mv python3 readlink rm sed seq shasum sleep sort stat tail tr unzip zip; do
  ln -s "$(command -v "$tool")" "$test_dir/tools/$tool"
 done
-# jq を、Linux の引数の上限（131,072 バイト）を超えると 126 で終わる包みにして、macOS でも同じ失敗を起こす。包みと自己検査は共通の補助にある。
 source "$root/tests/arg-limit-lib.sh"
 install_arg_limit_jq "$test_dir/tools" "$test_dir/rejected-calls"
-# 拒んだ呼び出しの記録。呼び出し側が否定の結果として読み流すと、拒まれても通ってしまう。setup.sh を流すたびに空であることを確認する。
 if [[ $runtime_part == main ]]; then
  echo 'PASS setup runtimes: jq の包みは、131,072 バイトの引数と環境変数で 126 を返し、それより小さい値を通す'
 fi
-# コピーした原本だけの配布物検査も、実際の入口で通す。
 (
  cd "$test_dir/package"
  manifest_files=()
@@ -74,7 +64,6 @@ PY
 case "$*" in
 '--version') echo '2.1.322 (Claude Code)' ;;
 'auth status') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
-# 使用上限の見張りのログインの行が読む。期限のない ok。
 'auth status --json') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 '-p /usage --output-format json')
  printf '{"is_error":false,"result":"Current session: %s%% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}\n' "${TEST_USAGE_PERCENT:-0}" >"$scenario_dir/claude.json"
@@ -106,8 +95,6 @@ STUB
  unset MULTICA_SERVER_URL MULTICA_WORKSPACE_ID USAGE_CHECK_RUNTIMES
  printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\n0\n2\nyes\n' "$choice" >"$scenario_dir/input"
  if [[ $runtime_part == issues ]]; then
-  # 最後の起票に失敗しても登録済みの完了を表示し、入口の終了コードを 0 以外にする。初回の入口で失敗させ、登録済みの状態を作る。
-  # 初回の登録の全体の確認は main と changes が通すので、ここでは通さない。
   printf '%s\n' 'スクワッドの動きを試す' >"$scenario_dir/fail-issue"
   if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
   assert_no_rejected_calls
@@ -215,21 +202,17 @@ assert value == ' '.join(runtimes)
 assert (scenario / 'host/codex/config.toml').exists() == ('codex' in runtimes)
 assert (scenario / 'host/allowed-repos.d/projects-1').read_text() == 'example/project\n'
 calls = (scenario / 'runtime-calls').read_text().splitlines()
-# hooks/list の読み取りは、書き換える前の確認として 1 回流れる。
 hook_reads = [call for call in calls if call.startswith('codex app-server --listen stdio:// -c ')]
 assert len(hook_reads) == (1 if 'codex' in runtimes else 0), calls
 calls = [call for call in calls if call not in hook_reads]
-# Claude Code の最低のバージョンの確認は、Claude を使うときだけ `--version` を読む。
 version_reads = [call for call in calls if call == 'claude --version']
 assert bool(version_reads) == ('claude' in runtimes), calls
 calls = [call for call in calls if call != 'claude --version']
-# ログインの確認は書き換える前に流れ、Codex の設定の検証は、設定ファイルの配置のあとに 1 回流れる。
 expected = [r + (' auth status' if r == 'claude' else ' login status') for r in runtimes] + (['codex app-server --strict-config --listen stdio://'] if 'codex' in runtimes else [])
 assert calls == expected, calls
 (scenario / 'first-db.json').write_text(json.dumps(db))
 PY
  fi
- # 旧回答も含め、同じ設定の再実行で登録・割り当てを増やさない。
  if [[ $selected == both && $runtime_part != issues ]]; then
   jq 'del(.runtimes)' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >"$scenario_dir/old-answer"
   mv "$scenario_dir/old-answer" "$TEMPLATE_STATE_ROOT/ws-a/demo.json"
@@ -241,7 +224,6 @@ PY
   continue
  fi
  if [[ $runtime_part == record-link ]]; then
-  # ガードのディレクトリの記録をシンボリックリンクにして、入口から流し直す。止まらず、リンクの先も変えず、完了の表示に出す。
   record_path=$scenario_dir/host/bin/kit-version
   cp "$record_path" "$scenario_dir/record-target"
   rm "$record_path"
@@ -272,14 +254,12 @@ PY
  ! jq -es 'any(.[]; .[1]=="create" or .[1]=="update" or .[1]=="import" or .[1]=="trigger-add" or .[0:3]==["agent","env","set"] or .[0:3]==["agent","skills","set"] or .[0:3]==["squad","member","add"])' "$scenario_dir/calls.jsonl" >/dev/null
  jq -e --arg words "$runtime_words" '.runtimes==($words|split(" ")) and .excluded_roles==[]' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >/dev/null
  fi
- # 失敗した起票を、登録済みの状態からの再実行で復旧する。
  if [[ $selected == both && $runtime_part != main ]]; then
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   [[ $(grep -c '^  + ' "$scenario_dir/out") == 1 && $(grep -c '^  · ' "$scenario_dir/out") == 4 ]]
   jq -e '.issues|length==5' "$scenario_dir/db.json" >/dev/null
  fi
- # 登録されたオートパイロットの選択を、実際に配置した見張りへ渡す。
  if [[ $runtime_part != issues ]]; then
  if [[ $selected == codex ]]; then unset CLAUDE_CONFIG_DIR; else export CLAUDE_CONFIG_DIR="$scenario_dir/host/claude"; fi
  USAGE_CHECK_RUNTIMES=$(cat "$scenario_dir/usage-runtimes") USAGE_CHECK_ASSIGNEE=Owner USAGE_CHECK_PROJECT=projects-1 USAGE_CHECK_MEMBER=owner USAGE_CHECK_STATE_ROOT="$scenario_dir/usage-state" TEST_USAGE_PERCENT=80 CODEX_HOME="$scenario_dir/host/codex" "$scenario_dir/host/bin/squad-usage-check" >"$scenario_dir/out" 2>"$scenario_dir/err"
@@ -300,15 +280,11 @@ assert login_rows == {f'login:{runtime}': {'level': 'ok'} for runtime in runtime
 PY
  fi
  fi
- # 更新の権限がない共通スキルと、既存の検証スキルから消えた選択を入口から確認する。
  if [[ $selected == both && $runtime_part != main && $runtime_part != issues ]]; then
   jq '.members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"creator",name:"Creator",role:"member"}] |
    .skills |= map(if .name=="squad-handoff" then .content="older content" | .created_by="creator"
     elif .name=="demo-verify" then .content += "\n## `example/removed`\n前からある検証手順\n" else . end)' "$scenario_dir/db.json" >"$scenario_dir/new"
   mv "$scenario_dir/new" "$scenario_dir/db.json"
-  # 引数の大きさの上限を、流し直しの入口から当てる（セットアップを流す回数は増やさない）。
-  # 1. 外したリポジトリのリポジトリ単位のオートパイロット。今のリポジトリと同じ定義と担当で、active にしておく。
-  # 2. マークのない repository-change のタスク。本文を 140,000 バイトにし、一覧と採用とマークの付いた再読み込みの大きな値を通す。
   "$python" - "$scenario_dir" <<'PY'
 import json
 import sys

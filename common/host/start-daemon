@@ -8,22 +8,18 @@ setup_required() {
 	die 'セットアップが済んでいません。manual.md の「原本を取る」の 1 行のコマンドでセットアップを流してください。何も変更していません。'
 }
 
-# 原本を読み込まず、ホストに保存された答えだけで起動の対象を決める。
 read_host_configuration() {
 	local file workspace value answer latest='' newest_servers='[]' answers='[]'
 	[[ -f $agent_home/template/version && -f $agent_home/bin/gh && -x $agent_home/bin/gh ]] || setup_required
 	for file in "$answers_dir/"*/*.json; do
 		[[ -f $file ]] || continue
-		# 拡張の記録は答えではない。開かずに飛ばし、警告も出さない。
 		[[ $file == *.extensions.json ]] && continue
 		workspace=${file%/*}
 		workspace=${workspace##*/}
-		# 読む手順: 開けて、1 つの JSON の値として解釈できるかだけを見る。
 		if ! value=$(jq -cs 'if length==1 then .[0] else error("答えは 1 つの JSON の値です") end' "$file" 2>/dev/null); then
 			notice "答えのファイルを読めないので、使いません: $file"
 			continue
 		fi
-		# 形を確認する手順: 答えの形に合うかを見る。
 		if ! answer=$(jq -ce --arg workspace "$workspace" --arg file "$file" '
 			if type=="object" and .schema==1 and
 				(.server_url|type=="string" and test("^https://[^/?#\\s@]+(:[0-9]+)?(/[^?#\\s]*)?$")) and
@@ -54,7 +50,6 @@ read_host_configuration() {
 	while IFS= read -r file; do
 		notice "別の接続先の答えのファイルは使いません: $file"
 	done < <(jq -r --arg server "$server_url" '.[]|select(.server_url!=$server)|.file' <<<"$answers")
-	# ファイル名も残し、オンラインにならないときに求めた答えを案内できるようにする。
 	runtime_requirements=$(jq -c --arg server "$server_url" '
 		map(select(.server_url==$server)) | group_by(.workspace_id) |
 		map({workspace_id:.[0].workspace_id, runtimes:(map(.runtimes[])|unique), answers:.})
@@ -71,8 +66,6 @@ warn_autostart() {
 	fi
 }
 
-# 起動開始後は、呼び出しと待機を同じ経過時間の期限に収める。
-# 終了させるのは、この呼び出しで起こした CLI の PID だけである。
 before_deadline() {
 	local remaining worker watcher timer='' result=0
 	if [[ -z ${daemon_deadline:-} ]]; then "$@"; return; fi
@@ -152,7 +145,6 @@ report_success() {
 }
 
 start_daemon() {
-	# lib/host.sh の prepare_daemon と同じ環境で起動する。
 	exec env -i HOME="$HOME" USER="${USER:-}" SHELL=/bin/zsh PATH="$agent_home/bin:$PATH" CODEX_HOME="$agent_home/codex" MULTICA_SERVER_URL="$server_url" multica daemon start
 }
 
@@ -164,7 +156,6 @@ prepare_daemon() {
 	read_host_runtimes
 	if [[ -n $daemon_pid ]]; then
 		if host_runtimes_online && daemon_has_agent_env; then report_success; return; fi
-		# 止める直前に、接続先とタスク数を読み直す。
 		read_daemon_status
 		active=$(jq -er '[.active_task_count,.running_task_count,.resource_wait_task_count] | map(select(.!=null)) | select(length>0 and all(.[]; type=="number" and .>=0 and floor==.)) | max' <<<"$daemon_status") || die '環境のそろわないデーモンの、実行中のタスクの数を読めません。デーモンを止めていません。multica daemon status で確認し、タスクがなければもう一度流してください。'
 		[[ $active == 0 ]] || die "環境のそろわないデーモンで、タスクが動いています（${active} 件）。デーモンを止めていません。タスクが終わってから、もう一度流してください。"
@@ -192,7 +183,6 @@ prepare_daemon() {
 for tool in multica jq; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool がありません。$tool を導入してから、もう一度流してください。"
 done
-# gh はトークンの変数を保存した認証より先に使う。起動する端末にあると、デーモンを起動する前に止める。
 token_names=''
 for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
 	[[ -z ${!name:-} ]] || token_names+=${token_names:+、}$name

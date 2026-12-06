@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# base-only が第 1 の親と base の祖先、正規化した差分を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -112,7 +111,6 @@ jq -s . "$test_dir/reviewed.json" "$test_dir/merge1.json" >"$test_dir/commits.js
 check_one
 
 set_head "$BASE_ONLY_MERGE2"
-# 一覧の順ですぐ前の要素を親とせず、SHA で第 1 の親をたどる。
 jq -s . "$test_dir/merge1.json" "$test_dir/merge2.json" "$test_dir/reviewed.json" >"$test_dir/commits.json"
 check_output "head の取り込み: base の取り込みだけ（確認したコミット $BASE_ONLY_REVIEWED から 2 回、PR の差分は同じ） PR: $url head: $current_head" \
 	base-only test-issue "$url" "$current_head" 1234567AB 1234567abcdef
@@ -152,7 +150,6 @@ echo 'PASS base-only: マージの中の手の変更、文脈の変更、バイ�
 
 set_head "$BASE_ONLY_MERGE1"
 sed 's/-1,2 +1,2/-7,2 +7,2/' "$test_dir/reviewed.diff" >"$test_dir/head.diff"
-# 一覧は 250 件で切れる。総数が 250 件なら照合でき、251 件なら一致しない。
 jq -s '.[0] as $sample | [range(248) | . as $i | $sample + {sha: ("f" + ("0" * 36) + ("000" + ($i | tostring) | .[-3:]))}] + .' \
 	"$test_dir/reviewed.json" "$test_dir/merge1.json" >"$test_dir/commits.json"
 fixture gh-pr-commit-count | jq '.commits = 250' >"$test_dir/commit-count.json"

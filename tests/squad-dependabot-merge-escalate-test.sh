@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ZIP のルートで bash tests/squad-dependabot-merge-escalate-test.sh。
-# gh と multica を差し替え、実際の PR・タスクには書き込まない。escalate のタスクの作成と、引数・契約の検査を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -36,7 +34,6 @@ echo 'PASS escalate: 運用ラベルのあと紐付けの前に作業先を書�
 : >"$test_dir/multica-calls.jsonl"
 run_escalate 'TEST-9000 exists'
 no_issue_writes
-# 人間が閉じた タスクも返し、担当・状態・タイトルは変更しない。
 jq '.issues[0].status = "done" | .issues[0].title = "以前のバージョン（example/template#1）"' "$test_dir/search.json" >"$test_dir/edit.json"
 mv "$test_dir/edit.json" "$test_dir/search.json"
 run_escalate 'TEST-9000 exists'

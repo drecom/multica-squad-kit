@@ -1,5 +1,3 @@
-"""Exercise collect through cli-stub.py, with cases derived from real CLI fixtures."""
-
 import copy
 import hashlib
 import json
@@ -214,7 +212,6 @@ def failure(name, file=None, remove=None, warning=None, status=None, transform=N
         value = read(work, file)
         transform(value)
         save(work, file, value)
-    # A failed collection must preserve an earlier snapshot.
     if previous:
         (work / "snapshot.json").write_text("previous snapshot")
     result = run_collect(work)
@@ -262,7 +259,6 @@ def cp(*codes):
     return "".join(chr(code) for code in codes)
 
 
-# --marks: marks and added fields only. Bodies, error text and branch names stay out.
 marked = make_case("marks")
 (marked / "allow-missing-fields").touch()
 issues_a = read(marked, "issues-0.json")
@@ -325,7 +321,6 @@ assert comments_by_id["synthetic-comment-1"]["marks"] == [{"kind": "limit_notice
 assert comments_by_id["synthetic-comment-2"]["marks"] == [
     {"kind": "result_commit", "value": "0123abcd4567"}, {"kind": "result_mark", "value": "pass"},
     {"kind": "finding_counts", "value": {"required": 0, "recommended": 3, "high": 1, "medium": 2}}]
-# 漢字・英字の直後の語（実行中・Level低）は数えず、かなの直後（性能は中）は数える
 runs_by_issue = {row["issue_id"]: row for row in marks_snapshot["runs"]}
 assert (runs_by_issue["synthetic-a"]["trigger_comment_id"], runs_by_issue["synthetic-a"]["limit_stop"]) == (
     "synthetic-comment-0", True)
@@ -351,8 +346,6 @@ stripped.pop("collected_at")
 assert stripped == plain
 print("PASS collect --marks: 足した欄を除くと、--marks を省略したスナップショットと同じになる")
 
-# The added-field sample and the sample without them are different input files, so the only
-# value in the result that may differ is the digest of the input file; it is replaced before comparing.
 (marked / "stripped-snapshot.json").write_text(
     json.dumps(stripped_with_time, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
 counts = []
@@ -375,7 +368,6 @@ for name in counts[0]:
     assert counts[0][name] == counts[1][name], name
 print("PASS collect --marks: --marks の見本を count に渡した結果が、足した欄のない見本の結果と 1 バイトも違わない（入力ファイルの SHA-256 だけは置き換えて比べる）")
 
-# previous_round and result_round: the form decide writes is kept, copies are not, and ids never are.
 rounds = make_case("marks-rounds")
 (rounds / "allow-missing-fields").touch()
 template = read(rounds, "comments-synthetic-a-first.json")[0]

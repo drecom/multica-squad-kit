@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# CLI と時計を差し替え、CI 待ちの規則・期限・解除・重複防止を確認する。
-# この部分は、制御記録の読み方・作者・規則の検査・PR の URL・引数を確認する。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-ci-wait-lib.sh"
 
-# `decide` が書くマージの依頼は、制御記録（決める実行の役が書き、認める回を指し、回と決める記録より後）のときだけ依頼済みと読む。
-# 回 final-1 と決める記録 decide-1 は tests/pr-watch-ci-wait-lib.sh の requested_chain が作る。
 for record in agent-round agent-old-head agent-no-round agent-round-only fence fence4 fence4-tilde fence-indent4 result human other-author early unknown-round; do
 	wait_fixture
 	old_wait
@@ -32,7 +28,6 @@ for record in agent-round agent-old-head agent-no-round agent-round-only fence f
 	if [[ $record == agent-round ]]; then wait_output "CI $head: マージを依頼済み"; assert_cleared
 	else
 		wait_output "CI $head: 実行中"
-		# 依頼済みと読まなかったので、待ちの記録（metadata）を消さず、規則も残す。
 		assert_jq '.metadata.ci_wait_head == "'"$head"'" and (.metadata | has("ci_wait_since") and has("ci_wait_rule"))' "$test_dir/task.json"
 	fi
 done
@@ -56,7 +51,6 @@ check_output '' ci-wait-clear test-issue
 assert_cleared
 echo 'PASS ci-wait-clear: 待ちの規則と metadata を解除し、解除済みでも何も出さない'
 
-# 読んだ pr_url を GitHub の前に検証し、不正・不一致なら待ちを消して 1 で終える。
 for invalid in foreign control shape no-repository bad-repository; do
 	for earlier in none old; do
 		wait_fixture
@@ -85,7 +79,6 @@ for invalid in foreign control shape no-repository bad-repository; do
 		fi
 	done
 done
-# 待ちを消せなくても理由を書いて 1 で終える。
 wait_fixture
 old_wait
 jq '.metadata.pr_url="https://github.com/other/private/pull/67"' "$test_dir/task.json" >"$test_dir/updated.json"
@@ -98,7 +91,6 @@ grep -qxF 'PR の URL が作業先と違う' "$test_dir/error"
 rm "$test_dir/fail"
 echo 'PASS ci-wait: 作業先と違うか不正な pr_url では GitHub を読まず、規則を作らず待ちを消して 1 で終え、元の値もチェック名も出さない'
 
-# クエリや /files のある URL も、規則を作る前と後の 2 回とも正規形で読む。
 for suffix in '?tab=checks' '/files' '/files?x=1#y'; do
 	wait_fixture
 	jq --arg suffix "$suffix" '.metadata.pr_url += $suffix' "$test_dir/task.json" >"$test_dir/updated.json"
@@ -111,7 +103,6 @@ for suffix in '?tab=checks' '/files' '/files?x=1#y'; do
 done
 echo 'PASS ci-wait: クエリや /files のある pr_url でも、規則の前後の 2 回とも正規形で読む'
 
-# 紐付いていない PR でも、検証した URL で CI を読んで待つ。
 wait_fixture
 printf '[]' >"$test_dir/pulls.json"
 wait_output "CI $head: 実行中"
@@ -132,7 +123,6 @@ for operation in 'issue get test-issue' 'issue comment list' 'issue wakeup list'
 done
 for args in 'ci-wait' 'ci-wait test-issue orchestrator' 'ci-wait test-issue orchestrator trigger rule extra' 'ci-wait-clear' 'ci-wait-clear test-issue extra'; do
 	status=0
-	# 使い方の検査だけ、引数を意図的に空白で分ける。
 	bash "$script" $args >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == 2 && ! -s $test_dir/output && -s $test_dir/error ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 done

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Markdown のリンクの行き先（ファイルと見出し）があることを検査する。
-
-引数がなければ、Git が追う Markdown のファイルをすべて検査する。
-ファイルを引数に渡すと、そのファイルのリンクだけを検査する。
-終了コードは、切れたリンクがなければ 0、あれば 1、引数や Git の誤りは 2 とする。
-"""
 from bisect import bisect_right
 import os
 import re
@@ -30,7 +24,6 @@ LINK_RE = re.compile(
 DEFINITION_RE = re.compile(r'^ {0,3}\[[^\]^][^\]]*\]:[ \t]*(<[^>]+>|\S+)')
 SKIPPED_SCHEMES = ('http:', 'https:', 'mailto:', 'mention:')
 
-# 見出しの文字から、文字の飾りを外す。コードの中身は、そのまま残す。
 INLINE_RE = re.compile(
     r'(?P<code>(?<!`)(`+)(?!`).+?(?<!`)\2(?!`))'
     r'|(?P<link>!?\[(?P<text>[^\]]*)\](?:\([^)]*\)|\[[^\]]*\]))'
@@ -67,7 +60,6 @@ def escaped(text, position):
 
 
 def scan(path):
-    """コメントを除いた原文と、コードも隠した文を、元の行番号とともに返す。"""
     contents, depths, starts = [], [], []
     for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         quote = QUOTE_RE.match(line)
@@ -81,7 +73,6 @@ def scan(path):
     raw, masked = list(text), list(text)
 
     def hide(start, end, hide_raw=False):
-        # 改行と位置を残し、エラーの行番号を変えない。
         for index in range(start, end):
             if text[index] != '\n':
                 masked[index] = ' '
@@ -101,7 +92,6 @@ def scan(path):
             hide(start, position, hide_raw=True)
             continue
 
-        # フェンスの中ではコメントもコードスパンも開かない。
         fence = FENCE_RE.match(contents[row])
         if fence and start <= starts[row] + fence.end() and not (
                 fence.group(1)[0] == '`' and '`' in contents[row][fence.end():]):
@@ -110,7 +100,7 @@ def scan(path):
             stop = row + 1
             while stop < len(contents):
                 if depths[stop] < depths[row] and contents[stop].strip():
-                    break  # 引用の外に出たら、その中のフェンスも終わる。
+                    break
                 if depths[stop] == depths[row] and closing.fullmatch(contents[stop]):
                     stop += 1
                     break
@@ -121,7 +111,6 @@ def scan(path):
         if not token.group(0).startswith('`'):
             continue
 
-        # コードスパンは同じ段落の中でだけ、行をまたいで閉じられる。
         stop = row + 1
         if not HEADING_RE.match(contents[row]):
             while stop < len(contents):
@@ -162,7 +151,6 @@ def anchors_of(path):
 
 
 def exists_exact(path):
-    """大文字小文字も含めて、ファイルかディレクトリがあるかを返す。"""
     parts = path.resolve().relative_to(Path(path.anchor)).parts
     current = Path(path.anchor)
     for part in parts:
@@ -185,7 +173,6 @@ def link_targets(path):
 
 
 def resolve(path, written):
-    """リンクの先を、書いたファイルから解く。検査しない先は None を返す。"""
     target = written[1:-1] if written.startswith('<') else written
     if not target or target.lower().startswith(SKIPPED_SCHEMES):
         return None

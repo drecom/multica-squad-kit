@@ -13,21 +13,17 @@ for file in .zshenv env.sh; do
 	sed -e "s|{{ALLOWED_REPOS_FILE}}|$allowed|g" -e "s|{{AGENT_BIN_DIR}}|$test_dir/bin|g" "$root/common/shell/$file" >"$test_dir/shell files/$file"
 done
 cmp "$test_dir/shell files/.zshenv" "$test_dir/shell files/env.sh"
-# 親が別の値を持っていても、シェルの起動時にプロジェクトの値になる。
 export SQUAD_KIT_ALLOWED_REPOS=parent-value
 export ZDOTDIR="$test_dir/shell files" BASH_ENV="$test_dir/shell files/env.sh"
 for shell in /bin/zsh /bin/bash; do
 	[[ $("$shell" -c 'printf "%s" "$SQUAD_KIT_ALLOWED_REPOS"') == "$allowed" ]]
-	# シェルのさらに先の子プロセスにも渡る。
 	[[ $("$shell" -c '/usr/bin/printenv SQUAD_KIT_ALLOWED_REPOS') == "$allowed" ]]
 done
 echo 'PASS shell: zsh と bash が起動時に読み、子プロセスにも渡す'
-# bash のスクリプト（ガード）も BASH_ENV を読む。
 if /bin/bash "$root/common/guard/pre-push" origin https://github.com/other/repo.git >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 grep -q 'example/template' "$test_dir/err"
 echo 'PASS shell: pre-push がプロジェクトのファイルを読む'
 
-# Claude Code の順序をまねて、起動ファイルのあとにスナップショット、CLAUDE_ENV_FILE を読む。
 mkdir -p "$test_dir/bin" "$test_dir/other"
 commands=(gh)
 for file in "$root/common/monitor/"squad-*; do commands+=("${file##*/}"); done

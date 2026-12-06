@@ -1,5 +1,3 @@
-"""Emit metrics cases only when their keys and types match captured CLI responses."""
-
 import json
 from pathlib import Path
 
@@ -8,9 +6,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def same_shape(original, candidate, missing=False, key=None):
-    # The captured runs all failed nowhere and were all started by a comment, so every sample has
-    # error: null and a string trigger_comment_id. A failed run carries a string error, and a run
-    # not started by a comment has a null trigger_comment_id. Only those two keys may differ so.
     if key == "error" and original is None and isinstance(candidate, str):
         return True
     if key == "trigger_comment_id" and isinstance(original, str) and candidate is None:
