@@ -13,7 +13,7 @@ c012f74dd142b54919ee78a313231ab55506192f5f6ee5770e2379416ee20a98  ./.github/work
 413fd532816ee8052c4be65115622d62dffc68117c023ba598e9014c0553fbb1  ./.gitignore
 37feb6277999e20168efa6910ff4b72dcf7439b15ec664f04d67a6637f20506b  ./.markdownlint.json
 91f75e8fdba43915188ae4134075523aa1491b68639174183ae9c8ad297cdf03  ./AGENTS.md
-e271356a945e94e5720bed5a4350ef5c3d0c5aa86eddfe896a0beb4dc4fb2846  ./CHANGELOG.md
+28fd48bcff98e3ed41e9b74fbb8a4d720f0a0812d01527f5f4c74b2ff2f71bc4  ./CHANGELOG.md
 208888ce69eb7acb112bab1e86ba96ee66a7b285dffcdbea89c9ba6e7e42295b  ./CONTRIBUTING.md
 07468b5295951f1821cda9095e4b1265142de92bff4b19ac579c22cbdb98faee  ./EXTENSIONS.md
 27f666596a7a8ee530d7fe07acd266a0ddaeb3ab02eaf525c6a9528ce9a480b0  ./README.md
@@ -85,7 +85,7 @@ b2e51b34d04aa6ea43549dc476a9e63cb6f7723c46cb1b91ac782de1f9048c93  ./common/skill
 41813d3cff3e65795084f2ab73a62c36e67626c7489a66e38189205bb75f14bd  ./common/skills/squad-handoff/references/leader-hand-check.md
 8e0e0be174366c4af7649c08120731b4e6c8272faf6d2602774ac20e89a00626  ./common/skills/squad-handoff/references/leader-pr-ci.md
 3336da2f0d074f6917d74be013840623a8b0af669310c86699e6539a4a89908d  ./common/skills/squad-handoff/references/leader-pr-link.md
-a35eccd938f1721873ba2eef6632394c24f43411d45ecdd8ca91404246456209  ./common/skills/squad-handoff/references/leader-pr-merge.md
+cf37555036dd9b2ceafa2affdef8464b8d85e02ee552178b6df0c5ca1b3be7ac  ./common/skills/squad-handoff/references/leader-pr-merge.md
 0a9e850b571a2d4f531a1712ed6a505d5e841e06c61bb98490bcd2302af805f9  ./common/skills/squad-handoff/references/leader-principal-design.md
 a2ba5d0e55ab47323e911322a932c0cdeeabb0c0c439bac020c8e6988724b5df  ./common/skills/squad-handoff/references/leader-principal-diagnose.md
 e12f1ff216d393add2324f495ef20f798a437603eb850551552e9b85db1eadef  ./common/skills/squad-handoff/references/leader-principal-final.md
@@ -181,7 +181,7 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./scripts/styl
 18d94a32b28ab6c4efdb4d836c2e02b7ed1df79f1fa1688898b3f84011cd29ac  ./tests/add-78-criteria-check.py
 6428f2ea28d640e67c91788290dfe5498bf6a64f18838cda624f864599eb4a61  ./tests/add-78-criteria-table.tsv
 2a21287c2c0fc3c56aaf5e0af692b5c42be0ea56055781bfb4c54481f737a840  ./tests/add-78-criteria-test.sh
-e57a462b0953992af6f1a8c5db3f99ee75bc695e14bd8a6e8c7f1164c5357d48  ./tests/agent-templates-test.sh
+10c89d87677c4171f7ad77962b710043739164fa25fdb5f3e1db7a69d72c3677  ./tests/agent-templates-test.sh
 9504d16d0e95e73b620bd1e6730151e6d3b0526eb4f9f585f471833bb8e0ac76  ./tests/ansi-to-png.py
 b5a3d331479238a28a836e6b4cd964eeda25baa64ed7263033ef3bc20fb59d42  ./tests/arg-limit-lib.sh
 e3c1e0ef0bd7bc262440cf80c3c66ecce6e6adbce3909c3cb29cf68172fbe10b  ./tests/audit-targets.tsv
@@ -313,7 +313,7 @@ ebc0de81fe645e875d493af1f6cd26a89d2d2cc78ee893902d63bca66d7854f7  ./tests/fixtur
 ebed09f93c4a74f293218bc1e0f405e048ab0ded269791cb3bbbf50266b025cd  ./tests/fixtures/host-update-order.tsv
 9d39e9d79718727a8e1322db93e25b9e9f0266d05cb8bd9b59dabac38b071a7a  ./tests/fixtures/human-line/answer-keys.txt
 7fb96297247f3eee011d48ab947643f84d1d66137f0ee570d770df070e8e5a36  ./tests/fixtures/human-line/question-order.txt
-0bd373ccbf3638b658bcdff656c1cdd4612bc050aeb9ee6088a96a2af7a30007  ./tests/fixtures/human-line/replacements.tsv
+91505c0f9c0b2a0d7ddcf9a542785ca348c3bd5be534aa751e5b1ac6f91916ed  ./tests/fixtures/human-line/replacements.tsv
 356be2db5cca1c08494ae90a45356ec55bd7d7e0b21c3e58644dfc716d667d43  ./tests/fixtures/human-line/sections.tsv
 d4c25e31f95596738b806575554458972525e4b18fe9e49a3502cc2178b6eed5  ./tests/fixtures/human-line/skeleton-headings.txt
 ea3a4cb885ad89d5f95d2e43c36b83c75c470ad740d93ef2acb0d746c1a37d44  ./tests/fixtures/human-stop/removed.tsv
