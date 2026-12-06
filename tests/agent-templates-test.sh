@@ -881,10 +881,14 @@ grep -qF '`道: 短い` の行を置き' <<<"$short_request"
 echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
-head_rows=$(grep -E '^\| [1-4] \|' <<<"$merge_check")
+head_row_count() { grep -cE '^\| [0-9]+ \|' <<<"$1" || true; }
+head_rows=$(grep -E '^\| [0-9]+ \|' <<<"$merge_check")
 header_row=$(grep -E '^\| 行 \|' <<<"$merge_check")
 grep -qF '| 照合先 | 一致・base の取り込みだけ | 一致しない・照合先を読めない |' <<<"$header_row"
-[[ $(grep -c . <<<"$head_rows") == 4 ]]
+[[ $(head_row_count "$merge_check") == 4 ]]
+five_rows="$merge_check"$'\n''| 5 | 通常 | 問わない | ある | 照合しない | 写しの行 | 写しの行 |'
+[[ $(head_row_count "$five_rows") == 5 && $(head_row_count "$five_rows") != 4 ]] || { echo 'FAIL templates: head の照合の表に 5 行目を足した写しで、行数の確認が落ちない' >&2; exit 1; }
+echo 'PASS templates: head の照合の表がちょうど 4 行で、5 行目を足した写しでは行数の確認が落ちる'
 expected_row() {
 	if [[ $1 == 短い ]]; then
 		if [[ $2 == ある ]]; then echo 1; else echo 2; fi
