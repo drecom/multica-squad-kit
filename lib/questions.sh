@@ -335,7 +335,10 @@ pick_dependabot_webhook() {
 	question_begin 'Dependabot の PR の Webhook' 'Dependabot の PR を、週次のスケジュールに加えて Webhook でも起動するかを選びます。使うときは、リポジトリごとに GitHub へ Webhook を登録し、登録やフィルターの設定をタスクで頼みます。' '1（使わない）、2（使う）'
 	if jq -e '.dependabot_webhook==true' >/dev/null <<<"$1"; then default=2; fi
 	question_items='["使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）","使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）"]'
-	if [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
+	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]] && jq -e 'has("Dependabot の PR の週次の確認") and (.["Dependabot の PR の週次の確認"]|length==0)' "$root/extension-autopilot-targets.json" >/dev/null 2>&1; then
+		question_notice='拡張の設定で、Dependabot の PR の週次の確認の対象が空です。今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。前に作ったトリガーが残っていれば、答えによらず外すよう起票します。'
+		question_notice_kind=warning
+	elif [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
 		question_notice='前の答えにはこの項目がありません。この項目がない答えでは、Webhook を登録済みのことがあります。使わないを選ぶと、残っている Webhook のトリガーを外すよう起票します。'
 		question_notice_kind=warning
 	fi
@@ -450,6 +453,25 @@ plan_autopilot_action() {
 plan_item() {
 	plan_rows=$(jq -c --arg group "$1" --arg mark "$2" --arg name "$3" --arg value "${4-}" '.+[{group:$group,mark:$mark,name:$name,value:$value}]' <<<"$plan_rows")
 }
+
+plan_paused_autopilots() {
+	local name=$1 agents=$2 autopilots=$3 filtered section role agent_id title prefix
+	[[ -n $project_id ]] || return 0
+	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}") || die '元のオートパイロットのマークが不正です。'
+	section=$(autopilot_sections <(printf '%s\n' "$filtered")) || die '元のオートパイロットの定義を読めませんでした。'
+	section=$(jq -c --arg name "$name" '[.[]|select(.scope=="repository" and (.title|endswith(" {{repository}}")) and (.title|split(" {{")[0])==$name)][0] // empty' <<<"$section")
+	[[ -n $section ]] || return 0
+	role=$(jq -r '.agent|capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role // empty' <<<"$section")
+	[[ -n $role ]] || return 0
+	prefix=$(jq -r --arg project_key "$project_key" --arg member_key "$member_key" --arg project_id "$project_id" '.title|rtrimstr("{{repository}}")|gsub("\\{\\{project_key\\}\\}";$project_key)|gsub("\\{\\{member_key\\}\\}";$member_key)|gsub("\\{\\{project_id\\}\\}";$project_id)' <<<"$section")
+	[[ $prefix != *'{{'* && $prefix != *'}}'* ]] || return 0
+	agent_id=$(jq -r --arg owner "$question_actor_id" --arg name "$project_key-$role-$member_key" '[.[]|select(.name==$name and .owner_id==$owner)][0].id // empty' <<<"$agents")
+	[[ -n $agent_id ]] || return 0
+	while IFS= read -r title; do
+		plan_item オートパイロット drop "$title" '一時停止する（履歴は残す）' || return 1
+	done < <(jq -r --arg prefix "$prefix" --arg project "$project_id" --arg agent "$agent_id" '[.[]|select(.status=="active" and .project_id==$project and .assignee_type=="agent" and .assignee_id==$agent and (.title|startswith($prefix)) and (.title|ltrimstr($prefix)|test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")))|.title]|sort|.[]' <<<"$autopilots")
+}
+
 confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
@@ -520,6 +542,7 @@ confirmation_plan() {
 			value='対象が空なので作らない'
 			[[ $name != 'Dependabot の PR の週次の確認' ]] || value+='。Webhook も登録しない'
 			plan_item オートパイロット drop "$name" "$value" || return 1
+			plan_paused_autopilots "$name" "$agents" "$autopilots" || return 1
 		done < <(jq -r 'to_entries[]|select(.value|length==0)|.key' "$root/extension-autopilot-targets.json")
 	fi
 	if [[ -n $squad_id && $(jq length <<<"$member_ids") != 0 ]]; then
