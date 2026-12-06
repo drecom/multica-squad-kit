@@ -389,8 +389,13 @@ pick_dependabot_webhook() {
 	question_begin 'Dependabot の PR の Webhook' 'Dependabot の PR を、週次のスケジュールに加えて Webhook でも起動するかを選びます。使うときは、リポジトリごとに GitHub へ Webhook を登録し、登録やフィルターの設定をタスクで頼みます。' '1（使わない）、2（使う）'
 	if jq -e '.dependabot_webhook==true' >/dev/null <<<"$1"; then default=2; fi
 	question_items='["使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）","使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）"]'
-	# この項目のない保存済みの答えは使わないと読む。聞かずに Webhook を登録していた場合に備え、残っている Webhook の外し方を知らせる。
-	if [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
+	# 定期確認の対象が空のときは、どちらの答えでも今回は登録しない。答えは対象を戻したときに使うので、そう知らせる。
+	# 前の答えに項目がないときの注意は、使わないを選んだときだけ起票すると読めて食い違うので、この注意だけを出す。
+	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]] && jq -e 'has("Dependabot の PR の週次の確認") and (.["Dependabot の PR の週次の確認"]|length==0)' "$root/extension-autopilot-targets.json" >/dev/null 2>&1; then
+		question_notice='拡張の設定で、Dependabot の PR の週次の確認の対象が空です。今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。前に作ったトリガーが残っていれば、答えによらず外すよう起票します。'
+		question_notice_kind=warning
+	# それ以外で、この項目のない保存済みの答えは使わないと読む。聞かずに Webhook を登録していた場合に備え、残っている Webhook の外し方を知らせる。
+	elif [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
 		question_notice='前の答えにはこの項目がありません。この項目がない答えでは、Webhook を登録済みのことがあります。使わないを選ぶと、残っている Webhook のトリガーを外すよう起票します。'
 		question_notice_kind=warning
 	fi
