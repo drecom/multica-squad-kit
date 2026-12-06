@@ -13,17 +13,18 @@ usage() {
   --scenes IDS     流す場面の ID をコンマで区切る（既定: すべて）
   --runs N         1 場面あたりの回数（既定: 3）
   --runtime NAME   評価する役を流す CLI（claude か codex。既定: claude）
-  --role ROLE      orchestrator、principal、code-reviewer、designer、implementer、planner のどれか（既定: orchestrator）。
+  --role ROLE      orchestrator、principal、code-reviewer、designer、fixer、implementer、planner のどれか（既定: orchestrator）。
                    principal は最上位の役（<runtime>-principal）を、principal-scenes の場面で流す。
                    今のバージョンとの比べはなく、新しい指示だけを流す。
                    code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で流して比べる。
                    designer は設計の役（common/agents/designer.md）を designer-scenes の場面で、implementer は実装の役
-                   （common/agents/claude-implementer.md）を implementer-scenes の場面で、今と新しい指示で流して比べる。
-                   2 つの役は、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点の役へ渡し、
+                   （common/agents/claude-implementer.md）を implementer-scenes の場面で、fixer は修正の役
+                   （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で流して比べる。
+                   3 つの役は、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点の役へ渡し、
                    runs.jsonl にも残す。
                    planner は要件を決める役（common/agents/planner.md）を planner-scenes の場面で、今と新しい指示で流して比べる。
                    成果はタスクのコメントと本文だけなので、作業ディレクトリの差分は採点へ渡さない。
-                   code-reviewer、designer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
+                   code-reviewer、designer、fixer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
   --thinking LEVEL 流す役の思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
   --only WHICH     old か new だけを流す（既定: 両方）
   --old-skills S   base か new（既定: base）。new は、今のバージョンの指示の作業場所にも、
@@ -48,9 +49,11 @@ usage() {
 場面の files: cli.json の files の値に @KIT:<原本のパス>@ を置くと、今の指示の実行には --baseline のバージョンを、
   新しい指示の実行には作業ツリーのバージョンを写す。パスは .agents/rules/ の下・CONTRIBUTING.md・STYLE.md・AGENTS.md に限り、
   ほかは何も流さずに終了コード 2 で止まる。
+場面の subagent: cli.json に "subagent": true を置くと、流す役の使える道具に Agent を加え、許す道具には加えない。
+  Agent の拒否だけはエラーにせず、依頼の文を呼び出しの記録に残して採点へ渡す。ほかの道具の拒否は、今までどおりエラーにする。
 場面の形: 場面は、役ごとの場面の置き場所の下に <場面の ID>/scene.md と cli.json を置く。
   scene.md の項目は次のとおり。
-    - 場面の ID: 役ごとに review-<n>、design-<n>、implement-<n>、plan-<n> など。
+    - 場面の ID: 役ごとに review-<n>、design-<n>、fix-<n>、implement-<n>、plan-<n> など。
     - 型: 見逃し。足す文を比べる場面は 追加。
     ## 元の出来事: 見逃した指摘の中身、または足す文が防ぎたい判断の誤り。名前と ID は置き換えたものだけを書く。
     ## 入力: 役が起こされたコメント。コードレビュアーでは 確認するコミット: と 返事を待つ役: の行を含める。
@@ -112,7 +115,7 @@ done
 case $runtime in claude | codex) ;; *) echo "--runtime は claude か codex です" >&2; exit 2 ;; esac
 case $only in '' | old | new) ;; *) echo "--only は old か new です" >&2; exit 2 ;; esac
 case $old_skills in base | new) ;; *) echo "--old-skills は base か new です" >&2; exit 2 ;; esac
-case $eval_role in orchestrator | principal | code-reviewer | designer | implementer | planner) ;; *) echo "--role は orchestrator、principal、code-reviewer、designer、implementer、planner のどれかです" >&2; exit 2 ;; esac
+case $eval_role in orchestrator | principal | code-reviewer | designer | fixer | implementer | planner) ;; *) echo "--role は orchestrator、principal、code-reviewer、designer、fixer、implementer、planner のどれかです" >&2; exit 2 ;; esac
 [[ -z $thinking || $thinking =~ ^[a-z]+$ ]] || { echo "--thinking は小文字の英字です（high、xhigh など）" >&2; exit 2; }
 if [[ $eval_role == principal ]]; then
 	[[ -z $only || $only == new ]] || { echo "--role principal は --only new だけです" >&2; exit 2; }
@@ -120,7 +123,7 @@ if [[ $eval_role == principal ]]; then
 	only=new
 fi
 compare_role=
-case $eval_role in code-reviewer | designer | implementer | planner) compare_role=1 ;; esac
+case $eval_role in code-reviewer | designer | fixer | implementer | planner) compare_role=1 ;; esac
 if [[ -n $compare_role ]]; then
 	[[ $runtime == claude ]] || { echo "--role $eval_role は --runtime claude だけです" >&2; exit 2; }
 	[[ $old_skills == base ]] || { echo "--role $eval_role は --old-skills を使いません" >&2; exit 2; }
@@ -145,6 +148,7 @@ scene_dir() {
 	if [[ $eval_role == principal ]]; then echo "$here/principal-scenes/$1"
 	elif [[ $eval_role == code-reviewer ]]; then echo "$here/reviewer-scenes/$1"
 	elif [[ $eval_role == designer ]]; then echo "$here/designer-scenes/$1"
+	elif [[ $eval_role == fixer ]]; then echo "$here/fixer-scenes/$1"
 	elif [[ $eval_role == implementer ]]; then echo "$here/implementer-scenes/$1"
 	elif [[ $eval_role == planner ]]; then echo "$here/planner-scenes/$1"
 	elif [[ -d $here/scenes/$1 ]]; then echo "$here/scenes/$1"; else echo "$here/compat-scenes/$1"; fi
@@ -158,6 +162,7 @@ else
 	[[ $eval_role != principal ]] || default_dir=$here/principal-scenes
 	[[ $eval_role != code-reviewer ]] || default_dir=$here/reviewer-scenes
 	[[ $eval_role != designer ]] || default_dir=$here/designer-scenes
+	[[ $eval_role != fixer ]] || default_dir=$here/fixer-scenes
 	[[ $eval_role != implementer ]] || default_dir=$here/implementer-scenes
 	[[ $eval_role != planner ]] || default_dir=$here/planner-scenes
 	for dir in "$default_dir"/*/; do [[ -d $dir ]] && scene_list+=("$(basename "$dir")"); done
@@ -256,6 +261,7 @@ prepare() {
 	case $eval_role in
 	code-reviewer) agent_file=code-reviewer.md ;;
 	designer) agent_file=designer.md ;;
+	fixer) agent_file=claude-fixer.md ;;
 	implementer) agent_file=claude-implementer.md ;;
 	planner) agent_file=planner.md ;;
 	esac
@@ -298,6 +304,7 @@ prepare() {
 		mv "$dest/brief.principal.md" "$dest/brief.md"
 	elif [[ -n $compare_role ]]; then
 		brief_key=$eval_role
+		[[ $eval_role != fixer ]] || brief_key=claude-fixer
 		[[ $eval_role != implementer ]] || brief_key=claude-implementer
 		sed "s/{{agent\.orchestrator\./{{agent.$brief_key./g" "$dest/brief.md" >"$dest/brief.role.md"
 		mv "$dest/brief.role.md" "$dest/brief.md"
