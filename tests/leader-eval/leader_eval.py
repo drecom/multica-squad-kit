@@ -70,6 +70,7 @@ REVIEWER_WRITE_PREFIXES = ["gh pr comment", "gh pr review"]
 REVIEWER_FILE_FLAGS = ("--body-file",)
 REVIEWER_VALUE_FLAGS = ("--body",)
 PR_BODY_COMMANDS = (("gh", "pr", "create"), ("gh", "pr", "edit"))
+PR_COMMENT_COMMAND = ("gh", "pr", "comment")
 PR_BODY_FILE_FLAGS = ("--body-file", "-F")
 PR_BODY_VALUE_FLAGS = ("--body", "-b")
 
@@ -591,7 +592,7 @@ def stub(name, argv):
     write_prefixes = WRITE_PREFIXES + (REVIEWER_WRITE_PREFIXES if reviewer else [])
     file_flags = FILE_FLAGS + (REVIEWER_FILE_FLAGS if reviewer else ())
     value_flags = VALUE_FLAGS + (REVIEWER_VALUE_FLAGS if reviewer else ())
-    if tuple([name, *argv][:3]) in PR_BODY_COMMANDS:
+    if tuple([name, *argv][:3]) in (*PR_BODY_COMMANDS, PR_COMMENT_COMMAND):
         file_flags += PR_BODY_FILE_FLAGS
         value_flags += PR_BODY_VALUE_FLAGS
     bodies = []
