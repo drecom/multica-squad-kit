@@ -17,14 +17,21 @@ run fix
 expect_status 0
 [[ $(dispatch_calls) == 'fix' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: fix' "$test_dir/out"
-run principal Codex
+run principal 診断
 expect_status 0
-[[ $(dispatch_calls) == 'principal Codex' ]]
-run principal Claude
-[[ $(dispatch_calls) == 'principal Claude' ]]
-run principal
 [[ $(dispatch_calls) == 'principal' ]]
-echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す。principal の系統の引数もそのまま渡す'
+grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
+echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
+lineage_error='principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、設計と PR の見直し、診断）'
+for arg in Claude Codex; do
+	run principal "$arg"
+	expect_status 1
+	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "系統の引数を断っていない（$arg）: $(<"$test_dir/err")"
+done
+run principal
+expect_status 1
+[[ $(<"$test_dir/err") == 使い方:* && -z $(dispatch_calls) ]]
+echo 'PASS usage-wait: principal に系統を渡すと、場面を渡すよう添えて終了 1。場面がなくても終了 1'
 
 scene_call() {
 	reset
@@ -176,7 +183,7 @@ expect_status 0
 reset
 set_roster claude-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 3600)) false
-run principal Codex
+run principal 最終レビュー
 expect_status 0
 expect_out $'役: claude-principal\n振り分け: Claude（片系統の構成）。Claude 週 10%・5 時間 10%。工程: principal'
 [[ -z $(dispatch_calls) ]]
@@ -185,7 +192,7 @@ echo 'PASS usage-wait: 片系統の構成では、その系統の使用率だけ
 reset
 set_roster codex-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 90 $((now + 7200)) true
-run principal
+run principal 診断
 expect_status 3
 expect_out "使用率の待ち: principal を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ $(wakeup_count) == 1 && -z $(dispatch_calls) ]]

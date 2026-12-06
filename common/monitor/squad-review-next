@@ -310,23 +310,6 @@ roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
 
-if mode == "lineage":
-    runs = load("runs.json")
-    counts = {"Claude": 0, "Codex": 0}
-    for run in runs:
-        key = key_of.get(run.get("agent_id"))
-        if run.get("status") != "completed" or key is None:
-            continue
-        for lineage, prefix in (("Claude", "claude-"), ("Codex", "codex-")):
-            if key in (prefix + "implementer", prefix + "fixer"):
-                counts[lineage] += 1
-    if counts["Claude"] == 0 and counts["Codex"] == 0:
-        designer = roles["designer"]
-        out({"lineage": "Claude" if str(designer.get("model") or "").startswith("claude-") else "Codex"})
-    if counts["Claude"] == counts["Codex"]:
-        out({"lineage": None})
-    out({"lineage": "Claude" if counts["Claude"] > counts["Codex"] else "Codex"})
-
 if mode not in ("analyze", "linkfail"):
     die("mode が不正")
 
@@ -1738,8 +1721,8 @@ human_call() {
 }
 
 pick_role() {
-	local issue=$1 round=$2 process=$3 lineage=$4 task=$5 work=$6 out status=0 wait_line body id
-	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${lineage:+"$lineage"} --round "$round" 2>/dev/null) || status=$?
+	local issue=$1 round=$2 process=$3 scene=$4 task=$5 work=$6 out status=0 wait_line body id
+	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${scene:+"$scene"} --round "$round" 2>/dev/null) || status=$?
 	case $status in
 	0)
 		PICK_ROLE=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
@@ -1780,7 +1763,7 @@ started_record() {
 
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
-	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local keys mentions has_qa role_key role_id range prev pr repo compare cmp_status form squad_status=0
 	local ci_monitor ci_monitor_status=0 started attempt now MERGE_REDO_FROM MERGE_REDO_HEAD
 	local MERGE_UPDATED_PR='' MERGE_UPDATED_HEAD=''
 	local -a ids=()
@@ -1902,12 +1885,7 @@ decide() {
 		printf '次の依頼: 修正\n依頼: %s\n' "$id"
 		;;
 	final)
-		lineage=''
-		if runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null); then
-			printf '%s' "$runs" >"$work/runs.json"
-			lineage=$(decide_py lineage "$work" | jq -r '.lineage // empty') || lineage=
-		fi
-		pick_role "$issue" "$round" principal "$lineage" "$task" "$work"
+		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役が名簿にない: $PICK_ROLE"
 		range='PR の差分全体'

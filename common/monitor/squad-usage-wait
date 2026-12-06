@@ -9,8 +9,8 @@ LIMIT_SECONDS=86400
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 usage() {
-	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|Claude|Codex|<場面>] [--round <回のコメント>]' >&2
-	echo '場面（principal）: 最終レビュー、設計の見直し、設計と PR の見直し、診断。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する' >&2
+	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
+	echo '場面（principal では必須）: 最終レビュー、設計の見直し、設計と PR の見直し、診断。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する' >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
 	exit 1
@@ -304,8 +304,6 @@ pick() {
 						implemented=$(squad_cli_implemented_lineage "$runs" "$roster") || implemented=
 					fi
 					dispatch_args=(principal ${implemented:+"$implemented"})
-				elif [[ $extra == Claude || $extra == Codex ]]; then
-					dispatch_args=(principal "$extra")
 				else
 					dispatch_args=(principal)
 				fi ;;
@@ -812,7 +810,10 @@ main() {
 	implement) [[ -z $extra || $extra == 小さい || $extra == 大きい ]] || usage ;;
 	principal)
 		case $extra in
-		'' | Claude | Codex | 最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
+		最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
+		Claude | Codex)
+			echo 'principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、設計と PR の見直し、診断）' >&2
+			return 1 ;;
 		*) usage ;;
 		esac ;;
 	fix | planner | designer) [[ -z $extra ]] || usage ;;
