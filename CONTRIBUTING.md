@@ -308,7 +308,7 @@ SQUAD_KIT_TEST_TIMEOUT=600 bash tests/run.sh tests/release-test.sh   # 上限を
 - `common/labels`: 1 行に `名前|色|説明` を書く
   - ワークスペースで 1 揃いを共有する
 - `tests/audit-targets.tsv`: 依存の監査の対象の表で、この表が正本になる
-  - 読む側は `tests/check-audit-targets.py` である
+  - 読む側は `tests/check-audit-targets.py` である。`bash scripts/check.sh` が流す
   - 列はタブ区切りで、依存・種類・宣言のある場所を書く。依存は宣言にある名前をそのまま書き、バージョンは書かない
   - 依存を足す・外す変更は、同じ PR でこの表の行を足すか消す
 - `tests/command-forms-table.tsv`: 参照のコマンド形の表で、`tests/command-forms-check.py` が読む
@@ -930,9 +930,11 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 
 対象は、このリポジトリがバージョンを宣言している依存である。正本は `tests/audit-targets.tsv` で、`tests/check-audit-targets.py` が宣言と照らす。
 
+この照合は `bash scripts/check.sh` の中で流れる。手元の確認と、PR の CI の `Checks`（`scripts` のジョブの `Syntax and integrity`）で流れ、Dependabot の PR でも同じである。表と宣言が食い違うと、不足か余りの依存の名前と、未対応の宣言のパスを出して失敗する。
+
 | 依存 | 種類 | 宣言のある場所 |
 | --- | --- | --- |
-| `actions/attest-build-provenance`、`actions/cache`、`actions/checkout`、`github/codeql-action` | GitHub Actions | `.github/workflows/` |
+| `actions/attest-build-provenance`・`actions/cache`・`actions/checkout`・`actions/create-github-app-token`・`github/codeql-action` | GitHub Actions | `.github/workflows/` |
 | `Pillow` | Python のパッケージ | `tests/release-screens-requirements.txt` |
 
 次の道具は、バージョンの宣言がなく、調べるバージョンを決められないので、対象にしない。`npx markdownlint-cli2`、Homebrew や apt で入れるパッケージ、`multica`・`gh`・`jq`・`python3` などの外部の CLI である。これらにバージョンの宣言を足したときは、同じ PR で対象の表に行を足す。
@@ -954,10 +956,10 @@ python3 -I tests/check-action-advisories.py --sarif tmp/action-advisories.sarif 
 
 | 終了コード | 出力の 1 行目 | 結果 |
 | --- | --- | --- |
-| 0 | `PASS action-advisories: 検出 0 件` | 4 つのアクションとも検出なし |
+| 0 | `PASS action-advisories: 検出 0 件` | 対象の表のアクションはすべて検出なし |
 | 1 | `FAIL action-advisories: 検出 <件数> 件` | 表の行にあるアクションは検出あり。行にないアクションは検出なし |
-| 2 | `ERROR action-advisories: <理由>` | 4 つのアクションとも取得失敗。理由を写す |
-| そのほか | そのほか | 4 つのアクションとも取得失敗。終了コードと出力の 1 行目を写す |
+| 2 | `ERROR action-advisories: <理由>` | 対象の表のアクションはすべて取得失敗。理由を写す |
+| そのほか | そのほか | 対象の表のアクションはすべて取得失敗。終了コードと出力の 1 行目を写す |
 
 検出ありのときは、1 行目のあとの表を読む。列は、規則・アクション・場所・内容の順である。ID は規則の列の GHSA ID である。別名と重大度は、ID ごとに次で読む。
 

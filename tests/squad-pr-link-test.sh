@@ -33,6 +33,18 @@ if [[ $1 == issue && $2 == get ]]; then
 	[[ $4 == --output && $5 == json ]]
 	if [[ -f $dir/get-fail ]]; then echo "$MULTICA_TOKEN" >&2; exit 1; fi
 	stub multica.jsonl emit issue-get "$dir/issue.json"
+elif [[ $1 == issue && $2 == pull-requests && $3 == link ]]; then
+	[[ $4 == task-id && $6 == --output && $7 == json && $# == 7 ]]
+	[[ -z ${MULTICA_TOKEN:-} && $MULTICA_TASK_ENV_FILE == "$dir/task-env.json" && $MULTICA_AGENT_ID == agent-id ]]
+	jq -e '.active and .env.MULTICA_TOKEN == "mat_file_fixture"' "$MULTICA_TASK_ENV_FILE" >/dev/null
+	if [[ -f $dir/cli-link-not-found ]]; then
+		/bin/rm "$dir/cli-link-not-found"
+		exit 4
+	fi
+	if [[ -f $dir/cli-link-denied ]]; then
+		jq -r .env.MULTICA_TOKEN "$MULTICA_TASK_ENV_FILE" >&2
+		exit 3
+	fi
 elif [[ $1 == issue && $2 == pull-requests && -f $dir/pr-list.json ]]; then
 	if [[ -f $dir/record-on-list ]]; then
 		mkdir -p "$PR_LINK_STATE_ROOT/project-link/example"
@@ -174,7 +186,10 @@ run_link() {
 }
 assert_warning() {
 	[[ ! -s $test_dir/out ]]
-	grep -F "タスク TASK-7 に PR $url を紐付けられませんでした" "$test_dir/err" >/dev/null
+	grep -F "タスク TASK-7 に PR $url を紐付けられませんでした" "$test_dir/err" >/dev/null || {
+		cat "$test_dir/err" >&2
+		return 1
+	}
 	grep -F 'タスクの画面の PR の欄で、この URL を指定して紐付けてください。' "$test_dir/err" >/dev/null
 	jq -e '.metadata | has("pr_url") | not' "$test_dir/issue.json" >/dev/null
 }
@@ -219,6 +234,41 @@ run_link 0 task-id "$url" "$trigger"
 jq -se '.[0] | index("-H") != null and index("X-Workspace-ID: workspace-id") == null' "$test_dir/curl.jsonl" >/dev/null
 export MULTICA_WORKSPACE_ID=workspace-id
 echo 'PASS link: タスクの ID も受け取り、workspace がなくても紐付ける'
+
+printf '%s\n' '{"active":true,"env":{"MULTICA_TASK_ID":"run-id","MULTICA_TOKEN":"mat_file_fixture"}}' >"$test_dir/task-env.json"
+fixture
+touch "$test_dir/cli-link-not-found"
+MULTICA_TOKEN='' MULTICA_TASK_ENV_FILE="$test_dir/task-env.json" MULTICA_AGENT_ID=agent-id run_link 0 TASK-7 "$url" "$trigger"
+[[ $(cat "$test_dir/out") == "紐付けました: TASK-7 $url" && ! -s $test_dir/err ]]
+[[ ! -s $test_dir/curl.jsonl && $(cat "$test_dir/now") == 1010 ]]
+jq -se --arg url "$url" '[.[] | select(.[0:3] == ["issue","pull-requests","link"])] ==
+	(["issue","pull-requests","link","task-id",$url,"--output","json"] | [.,.])' "$test_dir/multica.jsonl" >/dev/null
+jq -e --arg url "$url" '.metadata.pr_url == $url' "$test_dir/issue.json" >/dev/null
+echo 'PASS task-env link: CLI に実行の環境のファイルを渡し、404 のあとに紐付ける'
+
+fixture
+touch "$test_dir/cli-link-denied"
+MULTICA_TOKEN='' MULTICA_TASK_ENV_FILE="$test_dir/task-env.json" MULTICA_AGENT_ID=agent-id run_link 1 TASK-7 "$url" "$trigger"
+rm "$test_dir/cli-link-denied"
+assert_warning
+assert_no_guidance
+assert_marker
+[[ ! -s $test_dir/curl.jsonl && ! -s $test_dir/sleeps ]]
+grep -F '紐付けの CLI が失敗した（終了コード 3）' "$test_dir/err" >/dev/null
+if grep -qF 'mat_file_fixture' "$test_dir/err" "$test_dir/out" "$test_dir/multica.jsonl"; then
+	echo 'FAIL task-env link: トークンが診断に残った' >&2
+	exit 1
+fi
+echo 'PASS task-env link: CLI の権限の失敗を試み直さず、診断に認証の値を出さない'
+
+fixture
+MULTICA_TASK_ENV_FILE="$test_dir/task-env.json" MULTICA_AGENT_ID='' run_link 1 TASK-7 "$url" "$trigger"
+assert_warning
+grep -F 'エージェントの ID がない' "$test_dir/err" >/dev/null
+[[ ! -s $test_dir/curl.jsonl && ! -s $test_dir/sleeps ]]
+jq -se 'all(.[]; .[0:3] != ["issue","pull-requests","link"])' "$test_dir/multica.jsonl" >/dev/null
+rm "$test_dir/task-env.json"
+echo 'PASS task-env link: エージェントの ID がなければ個人の認証で紐付けない'
 
 for existing in "$url" https://github.com/Example/Template/pull/44; do
 	fixture

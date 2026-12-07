@@ -68,6 +68,27 @@ for missing in token server; do
 done
 echo 'PASS link-retry: トークンかサーバーの URL がなくても一覧を読み直し、マークを残す'
 
+printf '%s\n' '{"active":true,"env":{"MULTICA_TASK_ID":"run-id","MULTICA_TOKEN":"mat_file_fixture"}}' >"$test_dir/task-env.json"
+for status in 200 404 403; do
+	reset_retry
+	printf '%s' "$status" >"$test_dir/api-status"
+	line="紐付け: 紐付いていない pr: $pr"
+	if [[ $status == 200 ]]; then
+		after_urls "$pr"
+		line="紐付け: 紐付いている pr: $pr"
+	fi
+	MULTICA_TOKEN='' MULTICA_TASK_ENV_FILE="$test_dir/task-env.json" MULTICA_AGENT_ID=leader-id check_retry "$line"
+	no_api
+	assert_jq -s --arg pr "$pr" '[.[] | select(.[0:3] == ["issue","pull-requests","link"])]
+		== [["issue","pull-requests","link","test-issue",$pr,"--output","json"]]' "$test_dir/calls.jsonl"
+	case $status in
+	200) pending_deleted; check_record '紐付いた' ;;
+	404) pending_remains; check_record '見つからない（404）' ;;
+	403) pending_remains; check_record '失敗（紐付けの CLI が失敗した（終了コード 3））' ;;
+	esac
+done
+echo 'PASS task-env link-retry: CLI で 1 回だけ紐付けを試み、一覧と結果を確認する'
+
 for marker in absent other invalid number canonical; do
 	reset_retry
 	case $marker in
