@@ -51,7 +51,17 @@ PY
  printf '#!/bin/bash\necho Darwin\n' >"$scenario_dir/bin/uname"
  {
   printf '#!/bin/bash\n'
-  printf 'if [[ $1 == api && ${2:-} == repos/* ]]; then exec %q %q %q "$@"; fi\n' "$python" "$root/tests/webhook-gh.py" "$scenario_dir"
+  printf 'scenario_dir=%q\nversion_file=%q\n' "$scenario_dir" "$test_dir/package/VERSION"
+  cat <<'STUB'
+if [[ $* == 'api repos/drecom/multica-squad-kit/releases/latest --jq .tag_name' ]]; then
+ printf '%s\n' "${TEST_LATEST_TAG-$(cat "$version_file")}"
+ exit 0
+fi
+if [[ ${1:-} == api && ${2:-} == repos/* ]]; then
+ printf '%s\n' "$*" >>"$scenario_dir/gh-repos-calls"
+ exit 1
+fi
+STUB
   printf 'exec /bin/bash %q "$@"\n' "$root/tests/guard-backend.sh"
  } >"$scenario_dir/bin/gh"
  for runtime in $runtime_words; do
@@ -93,14 +103,14 @@ STUB
  export PATH="$scenario_dir/bin:$test_dir/tools"
  export TEMPLATE_STATE_ROOT="$scenario_dir/answers" TEMPLATE_AGENT_HOME="$scenario_dir/host" TEMPLATE_DAEMON_ID_FILE="$scenario_dir/daemon.id"
  unset MULTICA_SERVER_URL MULTICA_WORKSPACE_ID USAGE_CHECK_RUNTIMES
- printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\n0\n2\nyes\n' "$choice" >"$scenario_dir/input"
+ printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\nyes\n' "$choice" >"$scenario_dir/input"
  if [[ $runtime_part == issues ]]; then
   printf '%s\n' 'スクワッドの動きを試す' >"$scenario_dir/fail-issue"
   if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
   assert_no_rejected_calls
   grep -q '^✔ ' "$scenario_dir/out"
   grep -qF '  ✖ スクワッドの動きを試す  タスクを作れませんでした。' "$scenario_dir/out"
-  jq -e '. as $db | .issues | length==4 and
+  jq -e '. as $db | .issues | length==3 and
    any(.[]; .metadata.squad_kit_task=="verify-draft" and .metadata.repository=="example/project" and
     .assignee_id==$db.squads[0].id and .status=="backlog")' "$scenario_dir/db.json" >/dev/null
   rm "$scenario_dir/fail-issue"
@@ -174,15 +184,14 @@ assert len(db['autopilots']) == 3
 assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('security-reviewer', 'usage-monitor', 'dependabot-merger')}
 for pilot in db['autopilots']:
     kinds = sorted(t['kind'] for t in db['triggers'][pilot['id']])
-    assert kinds == (['schedule', 'webhook'] if pilot['assignee_id'] == agents['dependabot-merger']['id'] else ['schedule'])
-assert len(db['github_hooks']) == 1
-assert '✔ 配信 200' in (scenario / 'out').read_text()
+    assert kinds == ['schedule']
+assert not (scenario / 'gh-repos-calls').exists()
 display = (scenario / 'out').read_text()
 assert display.count('\n  ✔ ') == 6 + len(roles) + 1 + len(db['autopilots']) + len(runtimes)
 assert '\n  ! ' not in display and '記録なし' not in display
-assert display.index('\n  ✔ ') < display.index('✔ トリガー') < display.index('\n  + ')
+assert display.index('\n  ✔ ') < display.index('\n  + ')
 issues = {i['metadata']['squad_kit_task']: i for i in db['issues']}
-assert set(issues) == {'dependabot-filter', 'repository-rules', 'verify-draft', 'project-instructions', 'squad-trial'}
+assert set(issues) == {'repository-rules', 'verify-draft', 'project-instructions', 'squad-trial'}
 for kind, issue in issues.items():
     squad_task = kind in ('repository-rules', 'verify-draft')
     assert issue['project_id'] == db['projects'][0]['id']
@@ -193,7 +202,7 @@ calls = [json.loads(line) for line in (scenario / 'calls.jsonl').read_text().spl
 first_issue = next(n for n, call in enumerate(calls) if call[:2] == ['issue', 'create'])
 last_registration = max(n for n, call in enumerate(calls) if call[:2] == ['agent', 'update'] or call[:2] == ['autopilot', 'trigger-add'])
 assert first_issue > last_registration
-assert (scenario / 'out').read_text().count('\n  + ') == 5
+assert (scenario / 'out').read_text().count('\n  + ') == 4
 assert '✖' not in (scenario / 'out').read_text()
 pilot = next(a for a in db['autopilots'] if a['assignee_id'] == agents['usage-monitor']['id'])
 value = re.search(r'USAGE_CHECK_RUNTIMES に "([^"]+)"', pilot['description'])[1]
@@ -218,7 +227,7 @@ PY
   mv "$scenario_dir/old-answer" "$TEMPLATE_STATE_ROOT/ws-a/demo.json"
  fi
  : >"$scenario_dir/calls.jsonl"
- printf '\n1\n1\ndemo\n1\nowner\n1\n\n0\n\nyes\n' >"$scenario_dir/input"
+ printf '\n1\n1\ndemo\n1\nowner\n1\n\nyes\n' >"$scenario_dir/input"
  if [[ $runtime_part == host-order ]]; then
   check_setup_order
   continue
@@ -238,6 +247,26 @@ PY
   echo 'PASS setup record link: 記録がシンボリックリンクでも入口は 0 で終わり、リンクの先を変えず、完了の表示に記録の ! と › の行を出す'
   continue
  fi
+ if [[ $runtime_part == webhook-answer ]]; then
+  jq '.dependabot_webhook=false' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >"$scenario_dir/old-answer"
+  mv "$scenario_dir/old-answer" "$TEMPLATE_STATE_ROOT/ws-a/demo.json"
+  jq -c '[.autopilots[] | select(.title | startswith("Dependabot の PR の週次の確認 ")) | {id, triggers: [.id as $id | $ARGS.named.triggers[$id][] | {id, kind, cron_expression, timezone}]}]' --argjson triggers "$(jq -c .triggers "$scenario_dir/db.json")" "$scenario_dir/db.json" >"$scenario_dir/triggers-before"
+  jq -e 'length==1 and all(.[]; .triggers|length==1 and .[0].kind=="schedule")' "$scenario_dir/triggers-before" >/dev/null
+  jq -e 'all(.[].triggers[]; .id and .cron_expression and .timezone)' "$scenario_dir/triggers-before" >/dev/null
+  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  ! grep -qF 'Webhook' "$scenario_dir/out" "$scenario_dir/err"
+  ! grep -qiF 'webhook' "$scenario_dir/calls.jsonl"
+  ! grep -qF -- '--show-secrets' "$scenario_dir/calls.jsonl"
+  [[ ! -e $scenario_dir/gh-repos-calls ]]
+  jq -e '.issues | all(.[]; (.metadata.squad_kit_task // "") | IN("dependabot-filter", "dependabot-webhook", "dependabot-webhook-removal") | not)' "$scenario_dir/db.json" >/dev/null
+  jq -c '[.autopilots[] | select(.title | startswith("Dependabot の PR の週次の確認 ")) | {id, triggers: [.id as $id | $ARGS.named.triggers[$id][] | {id, kind, cron_expression, timezone}]}]' --argjson triggers "$(jq -c .triggers "$scenario_dir/db.json")" "$scenario_dir/db.json" >"$scenario_dir/triggers-after"
+  cmp "$scenario_dir/triggers-before" "$scenario_dir/triggers-after"
+  jq -e 'all(.[]; .triggers|length==1 and .[0].kind=="schedule")' "$scenario_dir/triggers-after" >/dev/null
+  jq -e 'has("dependabot_webhook")==false or .dependabot_webhook==false' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >/dev/null
+  echo 'PASS setup runtimes: 前の答えに dependabot_webhook が残っていても、流し直しは Webhook を呼ばず、起票せず、週次のトリガーを変えない'
+  continue
+ fi
  if [[ $runtime_part != changes ]]; then
  if [[ $runtime_part != issues ]]; then
  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
@@ -249,7 +278,7 @@ import sys
 from pathlib import Path
 scenario = Path(sys.argv[1])
 assert json.loads((scenario / 'first-db.json').read_text()) == json.loads((scenario / 'db.json').read_text())
-assert (scenario / 'out').read_text().count('\n  · ') == 5
+assert (scenario / 'out').read_text().count('\n  · ') == 4
 PY
  ! jq -es 'any(.[]; .[1]=="create" or .[1]=="update" or .[1]=="import" or .[1]=="trigger-add" or .[0:3]==["agent","env","set"] or .[0:3]==["agent","skills","set"] or .[0:3]==["squad","member","add"])' "$scenario_dir/calls.jsonl" >/dev/null
  jq -e --arg words "$runtime_words" '.runtimes==($words|split(" ")) and .excluded_roles==[]' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >/dev/null
@@ -257,8 +286,8 @@ PY
  if [[ $selected == both && $runtime_part != main ]]; then
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  [[ $(grep -c '^  + ' "$scenario_dir/out") == 1 && $(grep -c '^  · ' "$scenario_dir/out") == 4 ]]
-  jq -e '.issues|length==5' "$scenario_dir/db.json" >/dev/null
+  [[ $(grep -c '^  + ' "$scenario_dir/out") == 1 && $(grep -c '^  · ' "$scenario_dir/out") == 3 ]]
+  jq -e '.issues|length==4' "$scenario_dir/db.json" >/dev/null
  fi
  if [[ $runtime_part != issues ]]; then
  if [[ $selected == codex ]]; then unset CLAUDE_CONFIG_DIR; else export CLAUDE_CONFIG_DIR="$scenario_dir/host/claude"; fi

@@ -439,14 +439,13 @@ set -euo pipefail
 root=$1
 source "$root/lib/ui.sh"
 source "$root/lib/project.sh"
-source "$root/lib/webhooks.sh"
 source "$root/lib/installation.sh"
 uses_runtime() { [[ $1 == codex ]]; }
 ui_init
-project_name=デモ; workspace_id=workspace-id; workspace_name=; enabled='orchestrator'; dependabot_webhook=false
+project_name=デモ; workspace_id=workspace-id; workspace_name=; enabled='orchestrator'
 created_agents=0; created_squads=0; created_autopilots=0; agent_home=/tmp/agent-home
 setup_installation_rows='[{"name":"ラベル 開発","status":"一致","reason":""}]'
-setup_webhook_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
+setup_issue_rows='[]'; setup_issue_failures='[]'
 workspace_result_file=$2
 host_version_record_kept=${3:-no}
 host_kept_watchers=${4:-}
@@ -518,7 +517,7 @@ echo 'PASS installation: 同じ › の行は重ねず 1 回だけ出す'
 for results in 'unchanged\tsquad-handoff\tv1.5.0\tv1.5.0\t\n' '' ; do
  version_screen "$results"
  ! grep -q '^  ! ' "$test_dir/out"
- [[ $(grep -c '^  › ' "$test_dir/out") == 4 ]]
+ [[ $(grep -c '^  › ' "$test_dir/out") == 3 ]]
  [[ $(sed -n 1,5p "$test_dir/out" | grep -c "") == 5 ]]
  [[ $(sed -n 5p "$test_dir/out") == '' ]]
  [[ $(sed -n 6p "$test_dir/out") == "$next_steps_head" ]]

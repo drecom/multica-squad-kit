@@ -6,7 +6,7 @@ cp "$root/tests/clock-stub.sh" "$test_dir/package/lib/clock.sh"
 manifest
 export TEMPLATE_STATE_ROOT="$test_dir/fold-state"
 esc=$'\033'
-happy='1\nShop\n\n1,2\n\n\n1\n\nno\n'
+happy='1\nShop\n\n1,2\n\n\n1\nno\n'
 
 fold() {
  local name=$1 answers=$2 columns=100 rows=40 resized=no
@@ -54,21 +54,21 @@ folded() { grep -c '^✔ ' "$test_dir/$1.txt" || true; }
 opened() { grep -cE '^(\?|›) ' "$test_dir/$1.txt" || true; }
 
 fold tall "$happy" --size 100 100
-grep -qF '✔ ワークスペース               Workspace A' "$test_dir/tall.txt"
-[[ $(folded tall) == 8 ]]
+grep -qF '✔ ワークスペース          Workspace A' "$test_dir/tall.txt"
+[[ $(folded tall) == 7 ]]
 [[ $(opened tall) == 3 ]]
 ! grep -qE '^ +[0-9]+  ' "$test_dir/tall.txt"
 ! grep -qF 'エージェントのチームを作る置き場です' "$test_dir/tall.txt"
-awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = start; i < start + 8; i++) if (line[i] !~ /^✔ /) exit 1; if (line[start + 8] != "" || end != start + 9) exit 1}' "$test_dir/tall.txt"
+awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {line[NR]=$0} END {for (i = start; i < start + 7; i++) if (line[i] !~ /^✔ /) exit 1; if (line[start + 7] != "" || end != start + 8) exit 1}' "$test_dir/tall.txt"
 grep -qE "$esc\\[[0-9]+A" "$test_dir/tall.raw"
 grep -qF "$esc[J" "$test_dir/tall.raw"
 ! grep -aqE "$esc\\[[0-9;]*[HfBCDEFGSTK]" "$test_dir/tall.raw"
-echo 'PASS fold: 端末に収まるとき、答えた質問は 8 問とも 1 行に縮み、題・説明・選択肢・入力の行が残らない'
+echo 'PASS fold: 端末に収まるとき、答えた質問は 7 問とも 1 行に縮み、題・説明・選択肢・入力の行が残らない'
 
 fold rejected "\n$happy" --size 100 100
 grep -qF "✖$esc[0m 1つ以上の番号を" "$test_dir/rejected.raw"
 ! grep -qF '✖' "$test_dir/rejected.txt"
-[[ $(folded rejected) == 8 ]]
+[[ $(folded rejected) == 7 ]]
 [[ $(opened rejected) == 3 ]]
 echo 'PASS fold: 受け付けなかった理由の行と入力の行は、答えたときにまとめて消える'
 
@@ -76,9 +76,9 @@ ascii=$(printf 'a%.0s' $(seq 1 150))
 wide=$(printf '店%.0s' $(seq 1 60))
 for name in ascii wide; do
  value=${!name}
- fold "wrap-$name" "1\n$value\nshop\n1,2\n\n\n1\n\nno\n" --size 100 100
+ fold "wrap-$name" "1\n$value\nshop\n1,2\n\n\n1\nno\n" --size 100 100
  grep -qF "$value" "$test_dir/wrap-$name.raw"
- [[ $(folded "wrap-$name") == 8 ]]
+ [[ $(folded "wrap-$name") == 7 ]]
  [[ $(opened "wrap-$name") == 3 ]]
  ! grep -qE '^ +[0-9]+  ' "$test_dir/wrap-$name.txt"
  ! grep -qF 'タスクを入れる場所です' "$test_dir/wrap-$name.txt"
@@ -88,19 +88,18 @@ done
 echo 'PASS fold: 入力が端末の幅で折り返しても、折り返した行まで消して縮める'
 
 fold short "$happy" --size 100 9
-grep -qxF '? 使うランタイム  ●●●●●●●○' "$test_dir/short.txt"
+grep -qxF '? 使うランタイム  ●●●●●●●' "$test_dir/short.txt"
 awk '/^\? 使うランタイム/ {open=NR} /^› 1/ && open && !input {input=NR} /^✔ 使うランタイム/ {done=NR} END {exit !(open && input && done == input + 1)}' "$test_dir/short.txt"
-grep -qF '✔ スクワッドに入れる人間       Member A' "$test_dir/short.txt"
-grep -qF '✔ Dependabot の PR の Webhook  使わない' "$test_dir/short.txt"
-! grep -qE '^\? (ワークスペース|プロジェクト|リポジトリ|スクワッドに入れる人間|Dependabot の PR の Webhook)' "$test_dir/short.txt"
+grep -qF '✔ スクワッドに入れる人間  Member A' "$test_dir/short.txt"
+! grep -qE '^\? (ワークスペース|プロジェクト|リポジトリ|スクワッドに入れる人間)' "$test_dir/short.txt"
 [[ $(grep -c '^? ' "$test_dir/short.txt") == 3 ]]
 echo 'PASS fold: 高さに収まらない質問は縮めず、切らずに入力の行のあとへ ✔ を足し、前後の質問は縮める'
 
 fold resized "$happy" --size 100 100 --resize-on '? プロジェクトの区別' 100 90
-grep -qxF '? プロジェクトの区別  ●●●○○○○○' "$test_dir/resized.txt"
+grep -qxF '? プロジェクトの区別  ●●●○○○○' "$test_dir/resized.txt"
 awk '/^\? プロジェクトの区別/ {open=NR} /^› / && open && !input && NR > open {input=NR} /^✔ プロジェクトの区別/ {done=NR} END {exit !(open && input && done == input + 1)}' "$test_dir/resized.txt"
 [[ $(grep -c '^? ' "$test_dir/resized.txt") == 3 ]]
-grep -qF '✔ ワークスペース               Workspace A' "$test_dir/resized.txt"
-grep -qF '✔ リポジトリ                   example/one  example/two' "$test_dir/resized.txt"
-[[ $(folded resized) == 8 ]]
+grep -qF '✔ ワークスペース          Workspace A' "$test_dir/resized.txt"
+grep -qF '✔ リポジトリ              example/one  example/two' "$test_dir/resized.txt"
+[[ $(folded resized) == 7 ]]
 echo 'PASS fold: 答えるまでに端末の大きさが変わった質問は縮めず、次の質問からは縮める'

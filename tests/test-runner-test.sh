@@ -256,7 +256,7 @@ printf ':\n' >"$kit/tests/project-test.sh"
 echo 'PASS runner: 重みの一覧が古ければテストを流さず 2 で終わる'
 
 mkdir -p "$fixtures/trap/tests"
-{ sed -n "1,/^trap 'test_exit=/p" "$root/tests/webhooks-test.sh"; cat <<'FIXTURE'
+{ sed -n "1,/^trap 'test_exit=/p" "$root/tests/installation-test.sh"; cat <<'FIXTURE'
 printf 'out of case\n' >"$test_dir/out"
 { echo 'error of case' >&2; false; } 2>"$test_dir/err"
 FIXTURE

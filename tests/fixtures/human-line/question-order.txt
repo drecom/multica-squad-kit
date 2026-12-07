@@ -5,4 +5,3 @@
 メンバーの区別
 スクワッドに入れる人間
 使うランタイム
-Dependabot の PR の Webhook

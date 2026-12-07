@@ -153,7 +153,7 @@ q_swap() { swap "$1/lib/questions.sh" 'リポジトリ
 リポジトリ'; }
 q_drop() { swap "$1/lib/questions.sh" 'スクワッドに入れる人間
 使うランタイム' '使うランタイム'; }
-k_add() { swap "$1/lib/questions.sh" 'dependabot_webhook:$dependabot_webhook}' 'dependabot_webhook:$dependabot_webhook,extra:$extra}'; }
+k_add() { swap "$1/lib/questions.sh" 'excluded_roles:$excluded_roles}' 'excluded_roles:$excluded_roles,extra:$extra}'; }
 k_schema() { swap "$1/lib/questions.sh" '{schema:1,' '{schema:2,'; }
 k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }
 s_head() { swap "$1/skeleton/project.md" '## 重要の基準' '## 重要な基準'; }

@@ -116,7 +116,7 @@ fresh
 TEST_SAVE_FAIL=yes deny
 [[ ! -e $record ]]
 fresh
-printf '1\nOther project\nnext\n1\nmembera\n0\n1\n0\n\nno\n' >"$test_dir/input"
+printf '1\nOther project\nnext\n1\nmembera\n0\n1\nno\n' >"$test_dir/input"
 deny
 [[ ! -e $record ]]
 base_input yes

@@ -4,20 +4,20 @@ source "$(dirname "$0")/setup-fixture.sh"
 cp "$root/tests/clock-stub.sh" "$test_dir/package/lib/clock.sh"
 manifest
 export TEMPLATE_STATE_ROOT="$test_dir/ui-state"
-happy() { printf '1\nShop\n\n1,2\n\n\n1\n\nno\n' >"$test_dir/input"; }
+happy() { printf '1\nShop\n\n1,2\n\n\n1\nno\n' >"$test_dir/input"; }
 happy
 deny
 no_state
-for entry in '? ワークスペース  ●○○○○○○○' '? プロジェクト  ●●○○○○○○' '? プロジェクトの区別  ●●●○○○○○' '? リポジトリ  ●●●●○○○○' '? メンバーの区別  ●●●●●○○○' '? スクワッドに入れる人間  ●●●●●●○○' '? 使うランタイム  ●●●●●●●○' '? Dependabot の PR の Webhook  ●●●●●●●●'; do grep -qxF "$entry" "$test_dir/err"; done
-for entry in '✔ ワークスペース               Workspace A' '✔ プロジェクト                 Shop  新しく作る' '✔ プロジェクトの区別           shop' '✔ リポジトリ                   example/one  example/two' '✔ メンバーの区別               owner' '✔ スクワッドに入れる人間       Member A' '✔ 使うランタイム               Claude Code  Codex' '✔ Dependabot の PR の Webhook  使わない'; do grep -qxF "$entry" "$test_dir/err"; done
-[[ $(grep -c '^? ' "$test_dir/err") == 10 ]]
-[[ $(grep -c '^✔ ' "$test_dir/err") == 8 ]]
-[[ $(grep -c '^› ' "$test_dir/err") == 10 ]]
+for entry in '? ワークスペース  ●○○○○○○' '? プロジェクト  ●●○○○○○' '? プロジェクトの区別  ●●●○○○○' '? リポジトリ  ●●●●○○○' '? メンバーの区別  ●●●●●○○' '? スクワッドに入れる人間  ●●●●●●○' '? 使うランタイム  ●●●●●●●'; do grep -qxF "$entry" "$test_dir/err"; done
+for entry in '✔ ワークスペース          Workspace A' '✔ プロジェクト            Shop  新しく作る' '✔ プロジェクトの区別      shop' '✔ リポジトリ              example/one  example/two' '✔ メンバーの区別          owner' '✔ スクワッドに入れる人間  Member A' '✔ 使うランタイム          Claude Code  Codex'; do grep -qxF "$entry" "$test_dir/err"; done
+[[ $(grep -c '^? ' "$test_dir/err") == 9 ]]
+[[ $(grep -c '^✔ ' "$test_dir/err") == 7 ]]
+[[ $(grep -c '^› ' "$test_dir/err") == 9 ]]
 ! grep -qE '^質問 \(|^例:|^既定値:|^入力 |入力 \[' "$test_dir/err"
 [[ -s $test_dir/err ]]
 ! grep -aqE $'\033\\[[0-9]*(A|J)' "$test_dir/err"
 awk '/^\? / {print "?"} /^› / {print "›"} /^✔ / {print "✔"}' "$test_dir/err" | tr -d '\n' >"$test_dir/question-order"
-[[ $(cat "$test_dir/question-order") == "?›$(printf '?›✔%.0s' 1 2 3 4 5 6 7 8)?›" ]]
+[[ $(cat "$test_dir/question-order") == "?›$(printf '?›✔%.0s' 1 2 3 4 5 6 7)?›" ]]
 [[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 17 ]]
 ! grep -qE '^エージェント:' "$test_dir/err"
 ! grep -qF '名前の規則:' "$test_dir/err"
@@ -27,10 +27,6 @@ grep -qxF '    + shop-verify' "$test_dir/err"
 grep -qxF '    + 使用上限の見張り shop-owner' "$test_dir/err"
 grep -qxF '    + Dependabot の PR の週次の確認 shop example/two' "$test_dir/err"
 grep -qxF '    + Member A' "$test_dir/err"
-awk '/^\? Dependabot の PR の Webhook/ {show=1} /^  エージェント$/ {show=0} show {print}' "$test_dir/err" >"$test_dir/webhook-question"
-grep -qxF '› 1 ' "$test_dir/webhook-question"
-grep -qxF '    1  使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）' "$test_dir/webhook-question"
-! grep -qF 'Dependabot の PR の Webhook:' "$test_dir/err"
 grep -qF '人の目印とは別です' "$test_dir/err"
 grep -qF 'ホストと AI の利用枠' "$test_dir/err"
 grep -qF '選んだものだけに push と PR' "$test_dir/err"
@@ -38,35 +34,7 @@ awk '/^\? リポジトリ/ {show=1} /^\? メンバーの区別/ {show=0} show {p
 grep -qxF '    1  example/one' "$test_dir/repository-question"
 grep -qxF '    2  example/two' "$test_dir/repository-question"
 ! grep -qE 'https://|git@|\.git' "$test_dir/repository-question"
-echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえ、Webhook は既定で使わない'
-empty_notice='今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。'
-if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
-targets="$test_dir/package/extension-autopilot-targets.json"
-webhook_question() { awk '/^\? Dependabot の PR の Webhook/ {show=1} /^  エージェント$/ {show=0} show {print}' "$test_dir/err"; }
-printf '%s\n' '{"Dependabot の PR の週次の確認":{}}' >"$targets"
-manifest
-happy
-deny
-no_state
-webhook_question >"$test_dir/webhook-empty"
-grep -qxF "  ! 拡張の設定で、Dependabot の PR の週次の確認の対象が空です。${empty_notice}前に作ったトリガーが残っていれば、答えによらず外すよう起票します。" "$test_dir/webhook-empty"
-grep -qxF '› 1 ' "$test_dir/webhook-empty"
-grep -qxF '    1  使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）' "$test_dir/webhook-empty"
-grep -qxF '    2  使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）' "$test_dir/webhook-empty"
-for config in '{"Dependabot の PR の週次の確認":{"example/one":{}}}' '{"週 1 回の依存ライブラリの脆弱性チェック":{}}' '{}'; do
-	printf '%s\n' "$config" >"$targets"
-	manifest
-	happy
-	deny
-	no_state
-	if grep -qF "$empty_notice" "$test_dir/err"; then exit 1; fi
-	webhook_question >"$test_dir/webhook-other"
-	grep -qxF '› 1 ' "$test_dir/webhook-other"
-	if grep -q '^  ! ' "$test_dir/webhook-other"; then exit 1; fi
-done
-rm -f "$targets"
-manifest
-echo 'PASS questions: 定期確認の対象が空のときだけ、Webhook の質問に今回は登録しない旨の注意を出す'
+echo 'PASS display: リポジトリ候補を OWNER/REPO にそろえる'
 esc=$'\033'
 ! grep -qF "$esc" "$test_dir/err"
 source "$root/tests/terminal-stub-fixture.sh"
@@ -104,7 +72,7 @@ grep -qF "    $esc[1;38;5;98m1$esc[0m  Workspace A" "$test_dir/pty-err"
 grep -qF "$esc[38;5;32m›$esc[0m $esc[38;5;244mshop$esc[0m " "$test_dir/pty-err"
 grep -qF "$esc[1;38;5;196m✖$esc[0m 1つ以上の番号を、表示された候補から半角数字で選んでください。空のままでは進めません。" "$test_dir/pty-err"
 ! grep -qF 'エラー: 1つ以上の番号を' "$test_dir/pty-err"
-grep -qF "$esc[38;5;28m✔$esc[0m ワークスペース               Workspace A" "$test_dir/pty-err"
+grep -qF "$esc[38;5;28m✔$esc[0m ワークスペース          Workspace A" "$test_dir/pty-err"
 grep -qF "Shop  $esc[38;5;244m新しく作る$esc[0m" "$test_dir/pty-err"
 pty_setup TERM=xterm-256color NO_COLOR=
 ! grep -qF "$esc" "$test_dir/pty-err"
@@ -115,11 +83,11 @@ grep -qE '^\? ワークスペース  ●' "$test_dir/pty-err"
 grep -qE '^› ' "$test_dir/pty-err"
 grep -qE '^✖ ' "$test_dir/pty-err"
 echo 'PASS color: 質問の画面は端末のとき種類ごとの色が付き、ファイル・NO_COLOR・dumb では制御文字がなく、題・入力・エラーはマークで分かる'
-echo 'PASS questions: 8問の見出し・説明・例・既定と、名前と記号で示した予定を表示し、キャンセルで保存しない'
+echo 'PASS questions: 7問の見出し・説明・例・既定と、名前と記号で示した予定を表示し、キャンセルで保存しない'
 
 export TEST_PROJECTS_FILE="$test_dir/projects.json"
 echo '[]' >"$TEST_PROJECTS_FILE"
-printf '1\n\n123\n新しい店\nshop\n1\n\n\n1\n\nno\n' >"$test_dir/input"
+printf '1\n\n123\n新しい店\nshop\n1\n\n\n1\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qF 'まだプロジェクトがありません。新しい名前を入れると作ります' "$test_dir/err"
 grep -qF 'プロジェクトの名前が空' "$test_dir/err"
@@ -128,7 +96,7 @@ grep -qF '新しい店  新しく作る' "$test_dir/err"
 echo 'PASS questions: プロジェクト0件では新しい名前を直接待ち、空と数字だけの名前を同じ質問で直せる'
 unset TEST_PROJECTS_FILE
 
-printf '1\nShop\nBad\nx\n1shop\nshop-front\nabcdefghijklm\nshop\n1\nBad\nm\n1owner\nowner-name\nabcdefghijklm\nmember2\n0\n1\n\nno\n' >"$test_dir/input"
+printf '1\nShop\nBad\nx\n1shop\nshop-front\nabcdefghijklm\nshop\n1\nBad\nm\n1owner\nowner-name\nabcdefghijklm\nmember2\n0\n1\nno\n' >"$test_dir/input"
 deny; no_state
 [[ $(grep -c '大文字・ハイフン・記号は使えません' "$test_dir/err") == 10 ]]
 grep -qxF '    + SHOP-MEMBER2' "$test_dir/err"
@@ -136,7 +104,7 @@ echo 'PASS questions: 両方の区別は英小文字から始まる英小文字�
 
 export TEST_SQUADS_FILE="$test_dir/squads.json"
 echo '[{"id":"squad-a","name":"SHOP-OWNER"}]' >"$TEST_SQUADS_FILE"
-printf '1\nShop\nshop\n1\nowner\nowner2\n0\n1\n\nno\n' >"$test_dir/input"
+printf '1\nShop\nshop\n1\nowner\nowner2\n0\n1\nno\n' >"$test_dir/input"
 TEST_SQUAD_OWNER=someone-else deny; no_state
 grep -qF 'ほかの人が作ったスクワッド' "$test_dir/err"
 grep -qxF '    + SHOP-OWNER2' "$test_dir/err"
@@ -149,7 +117,7 @@ echo '[{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/
 echo '[{"id":"agent-a","name":"shop-designer-owner","owner_id":"member-a"}]' >"$TEST_AGENTS_FILE"
 echo '[{"id":"skill-a","name":"shop-verify"}]' >"$TEST_SKILLS_FILE"
 echo '{"autopilots":[{"id":"auto-a","title":"Dependabot の PR の週次の確認 shop example/one","project_id":"project-a","assignee_type":"agent","assignee_id":"agent-a"}]}' >"$TEST_AUTOPILOTS_FILE"
-printf '1\n1\nshop\n1\nowner\n1\n1\n\nno\n' >"$test_dir/input"
+printf '1\n1\nshop\n1\nowner\n1\n1\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qxF '    ~ SHOP-OWNER' "$test_dir/err"
 grep -qxF '    ~ shop-designer-owner' "$test_dir/err"
@@ -190,27 +158,26 @@ deny; no_state
 grep -qF '大文字小文字の違いだけのスクワッドが複数あります' "$test_dir/err"
 echo 'PASS questions: 表記の違いだけの候補が複数なら登録前に止まる'
 echo '[{"id":"squad-a","name":"Shop-owner"}]' >"$TEST_SQUADS_FILE"
-printf '1\n1\nshop\n1\nowner\nowner2\n0\n1\n\nno\n' >"$test_dir/input"
+printf '1\n1\nshop\n1\nowner\nowner2\n0\n1\nno\n' >"$test_dir/input"
 TEST_SQUAD_OWNER=someone-else deny; no_state
 grep -qF 'ほかの人が作ったスクワッド' "$test_dir/err"
 echo 'PASS questions: 表記が違っても他人のスクワッドの所有者確認を省かない'
 unset TEST_SQUADS_FILE TEST_AGENTS_FILE TEST_SKILLS_FILE TEST_AUTOPILOTS_FILE TEST_RESOURCES_DIR
 
-printf 'http://wrong.example.test\nhttps://offline.example.test\nhttps://okay.example.test\n1\n1\nsecure\n1\nowner\n0\n1\n\nno\n' >"$test_dir/input"
+printf 'http://wrong.example.test\nhttps://offline.example.test\nhttps://okay.example.test\n1\n1\nsecure\n1\nowner\n0\n1\nno\n' >"$test_dir/input"
 TEST_SERVER='(not set)' TEST_UNREACHABLE_URL=https://offline.example.test deny; no_state
-[[ $(grep -c '^? サーバーの URL  ○○○○○○○○$' "$test_dir/err") == 1 ]]
+[[ $(grep -c '^? サーバーの URL  ○○○○○○○$' "$test_dir/err") == 1 ]]
 [[ $(grep -c '^✖ ' "$test_dir/err") == 2 ]]
-grep -qxF '✔ サーバーの URL               https://okay.example.test' "$test_dir/err"
-grep -qxF '? Dependabot の PR の Webhook  ●●●●●●●●' "$test_dir/err"
+grep -qxF '✔ サーバーの URL          https://okay.example.test' "$test_dir/err"
 grep -qF 'https:// で始まるサーバー' "$test_dir/err"
 grep -qF 'サーバーに接続できないか' "$test_dir/err"
-echo 'PASS questions: 未設定のURLだけ9問目まで表示し、HTTPSでない入力と応答しない接続先を同じ質問へ戻す'
+echo 'PASS questions: 未設定のURLだけ8問目まで表示し、HTTPSでない入力と応答しない接続先を同じ質問へ戻す'
 
 export TEST_WORKSPACES_FILE="$test_dir/workspaces.json"
 echo '[]' >"$TEST_WORKSPACES_FILE"
 : >"$test_dir/input"
 deny; no_state
-grep -qF '? ワークスペース  ●○○○○○○○' "$test_dir/err"
+grep -qF '? ワークスペース  ●○○○○○○' "$test_dir/err"
 grep -qF '管理者に招待' "$test_dir/err"
 echo 'PASS questions: ワークスペース0件は説明と作成・招待の案内を出して保存前に止まる'
 unset TEST_WORKSPACES_FILE
@@ -221,7 +188,7 @@ TEST_FAIL=agents deny; no_state
 grep -qF 'エージェント を取得できませんでした' "$test_dir/err"
 echo 'PASS questions: 最終一覧の読み取りに失敗したら、未存在と決めず保存前に止まる'
 
-printf '1\nShop\nshop\n1\nowner\n0\n1\n\nmaybe\nno\n' >"$test_dir/input"
+printf '1\nShop\nshop\n1\nowner\n0\n1\nmaybe\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qF 'yes で続けるか、no で中止' "$test_dir/err"
 ! grep -qxF '  役' "$test_dir/err"
@@ -230,7 +197,7 @@ echo 'PASS questions: 最後の確認も不正な入力はやり直し、noな�
 
 export TEST_PROFILE_FILE="$test_dir/profile.json"
 echo '{"id":"member-a","name":"Member A","email":"Mixed.User123456@example.test"}' >"$TEST_PROFILE_FILE"
-printf '1\nAB\n\n1\n\n0\n1\n\nno\n' >"$test_dir/input"
+printf '1\nAB\n\n1\n\n0\n1\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qxF '    + AB-MIXEDUSER123' "$test_dir/err"
 echo 'PASS questions: プロジェクト名とメールから有効な既定を作り、2文字と12文字の目印を受け付ける'
@@ -242,7 +209,7 @@ echo '[{"id":"ws-a","name":"Only workspace"}]' >"$TEST_WORKSPACES_FILE"
 printf '\n' >"$test_dir/input"
 : >"$TEST_CALLS"
 MULTICA_WORKSPACE_ID=ws-a deny; no_state
-[[ $(grep -cF '? ワークスペース  ●○○○○○○○' "$test_dir/err") == 1 ]]
+[[ $(grep -cF '? ワークスペース  ●○○○○○○' "$test_dir/err") == 1 ]]
 [[ $(grep -c '^› ' "$test_dir/err") == 3 ]]
 grep -qF '✖ 1つ以上の番号を' "$test_dir/err"
 ! grep -qF '? プロジェクト ' "$test_dir/err"
@@ -251,16 +218,16 @@ grep -qxF '› ' "$test_dir/err"
 unset TEST_WORKSPACES_FILE
 echo 'PASS questions: 候補が一つでもCLIの設定だけでは選ばず、Enter のみでは後続の取得・保存へ進まない'
 
-printf '2\nShop\nshop\n1\nowner\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '2\nShop\nshop\n1\nowner\n0\n1\nyes\n' >"$test_dir/input"
 run
 cp "$TEMPLATE_STATE_ROOT/ws-b/shop.json" "$test_dir/saved-before"
 mkdir -p "$TEMPLATE_STATE_ROOT/ws-a"
 jq '.workspace_id="ws-a" | .workspace_name="Workspace A" | .project_name="Earlier" | .project_key="earlier"' "$test_dir/saved-before" >"$TEMPLATE_STATE_ROOT/ws-a/earlier.json"
 touch -t 202001010000 "$TEMPLATE_STATE_ROOT/ws-a/earlier.json"
-printf '\n2\n\n\n\n\n\n\n\nno\n' >"$test_dir/input"
+printf '\n2\n\n\n\n\n\n\nno\n' >"$test_dir/input"
 MULTICA_WORKSPACE_ID=ws-a deny
 cmp "$TEMPLATE_STATE_ROOT/ws-b/shop.json" "$test_dir/saved-before"
 grep -qF 'Workspace B' "$test_dir/err"
-[[ $(grep -cF '? ワークスペース  ●○○○○○○○' "$test_dir/err") == 1 ]]
-grep -qxF '✔ ワークスペース               Workspace B' "$test_dir/err"
+[[ $(grep -cF '? ワークスペース  ●○○○○○○' "$test_dir/err") == 1 ]]
+grep -qxF '✔ ワークスペース          Workspace B' "$test_dir/err"
 echo 'PASS questions: 前回の答えとCLIの既定があっても Enter では進まず、番号で選んだ ws の保存値を使う'

@@ -4,25 +4,25 @@ source "$(dirname "$0")/setup-fixture.sh"
 manifest
 export TEST_REPOS_FILE="$test_dir/repos.json"
 printf '%s\n' '[{"url":"https://github.com/example/one"},{"url":"https://github.com/example/two"},{"url":"https://github.com/example/three"}]' >"$TEST_REPOS_FILE"
-printf 'https://example.test\n1\n1\nshop\n1 3\nmember1\n1 2\n1\n\nno\n' >"$test_dir/input"
+printf 'https://example.test\n1\n1\nshop\n1 3\nmember1\n1 2\n1\nno\n' >"$test_dir/input"
 TEST_SERVER='(not set)' deny
 no_state
 check_manual() {
  jq -nr --rawfile screen "$test_dir/err" --rawfile document "$1" '
   ($screen|split("\n")) as $lines |
-  [range(0;$lines|length) as $i | select($lines[$i]|test("^\\? .+  [●○]{8}$")) |
-   {title:($lines[$i]|sub("^\\? ";"")|sub("  [●○]{8}$";"")),description:($lines[$i+1]|ltrimstr("  ")),example:($lines[$i+2]|ltrimstr("  "))}] as $questions |
-  if ($questions|length)!=9 then error("9問の画面を取得できませんでした") else . end |
+  [range(0;$lines|length) as $i | select($lines[$i]|test("^\\? .+  [●○]{7}$")) |
+   {title:($lines[$i]|sub("^\\? ";"")|sub("  [●○]{7}$";"")),description:($lines[$i+1]|ltrimstr("  ")),example:($lines[$i+2]|ltrimstr("  "))}] as $questions |
+  if ($questions|length)!=8 then error("8問の画面を取得できませんでした") else . end |
   ($document|gsub("`";"")) as $doc |
   [$questions[] | . as $q |
    (($doc|split("#### "+$q.title+"\n"))[1] // "" | split("\n#### ")[0] | split("\n### ")[0]) as $section |
    (if ($q.description|length)==0 or ($section|contains($q.description)|not) then "説明がない: "+$q.title else empty end),
    (if ($q.example|length)==0 or ($section|contains($q.example)|not) then "例がない: "+$q.title else empty end)] as $missing |
   if ($missing|length)>0 then error($missing|join("、")) else . end |
-  "9問の説明・例が手順書にある"'
+  "8問の説明・例が手順書にある"'
 }
 check_manual "$root/manual.md" >"$test_dir/checked"
-echo 'PASS manual: CLIを差し替えた実際の9問の画面と、手で書いた各質問の節の説明・例が一致する'
+echo 'PASS manual: CLIを差し替えた実際の8問の画面と、手で書いた各質問の節の説明・例が一致する'
 sed '/^> このホストのデーモン/d' "$root/manual.md" >"$test_dir/no-description.md"
 if check_manual "$test_dir/no-description.md" >"$test_dir/out" 2>"$test_dir/check-error"; then exit 1; fi
 grep -q '説明がない: サーバーの URL' "$test_dir/check-error"

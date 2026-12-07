@@ -81,7 +81,6 @@ source "$root/lib/check.sh"
 source "$root/lib/answers.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
-source "$root/lib/webhooks.sh"
 source "$root/lib/installation.sh"
 source "$root/lib/squad.sh"
 source "$root/lib/autopilots.sh"
@@ -127,7 +126,6 @@ project_work=$saved_work
 fi
 records=$(cat "$fixture/records.json")
 enabled=$(cat "$fixture/enabled")
-dependabot_webhook=${TEST_WEBHOOK:-true}
 cp "$fixture/values.json" "$fixture/"*.rendered "$project_work/"
 created_agents=0; created_squads=0; created_autopilots=0
 project_name=Demo; workspace_name="Workspace A"; agent_home="$TEST_DB/agent home"
@@ -171,14 +169,10 @@ grep -qE '^✔ .*  \+3 オートパイロット$' "$test_dir/out"
 for index in $(seq 0 3); do grep -qF "オートパイロット $index/3" "$test_dir/err"; done
 echo 'PASS progress: 選んだオートパイロットの件数に合わせ、0から設定中の位置を表示する'
 
-for message in '表示したタスクを対象のプロジェクトで開き' 'skeleton/' 'Dependabot のイベントフィルター' '人間が行う Webhook の登録' 'CLAUDE_CONFIG_DIR=' 'CODEX_HOME='; do grep -qF "$message" "$test_dir/out"; done
+for message in '表示したタスクを対象のプロジェクトで開き' 'skeleton/' 'CLAUDE_CONFIG_DIR=' 'CODEX_HOME='; do grep -qF "$message" "$test_dir/out"; done
 ! grep -qF 'Multica の画面で、スクワッド' "$test_dir/out"
-! grep -qF '選んだ各リポジトリに Dependabot の Webhook を登録してください' "$test_dir/out"
-echo 'PASS completion: 作成件数と起票されたタスク・ひな形・残る Webhook の手順・ログインを案内し、自動の作業を手で頼まない'
-TEST_WEBHOOK=false run
-grep -qF 'Dependabot の PR は週次のスケジュールだけで扱うため、Webhook の登録は不要です。' "$test_dir/out"
-! grep -qF '人間が行う Webhook の登録' "$test_dir/out" || exit 1
-echo 'PASS completion: Webhook を使わない答えなら、週次だけで扱い登録は不要と案内する'
+! grep -qF 'Webhook' "$test_dir/out" "$test_dir/err"
+echo 'PASS completion: 作成件数と起票されたタスク・ひな形・ログインを案内し、自動の作業を手で頼まず、Webhook の手順も出さない'
 echo 'PASS followup: 3つのオートパイロットを実 ID・指示・実行モード・プロジェクト・時刻とタイムゾーンで登録する'
 cp -R "$TEST_DB" "$test_dir/completed-one"
 }
