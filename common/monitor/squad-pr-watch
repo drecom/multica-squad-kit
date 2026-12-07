@@ -144,7 +144,7 @@ link_check() {
 						*) result="失敗（応答の状態コード ${PR_LINK_STATUS}）" ;;
 						esac
 					else
-						result='失敗（通信に失敗した）'
+						result="失敗（${PR_LINK_REASON}）"
 					fi
 				fi
 			elif [[ -z $kind ]]; then

@@ -66,6 +66,17 @@ if [[ "${1-} ${2-} ${3-}" == 'issue comment delete' ]]; then
 	echo '{}'
 	exit 0
 fi
+if [[ "${1-} ${2-} ${3-}" == 'issue pull-requests link' ]]; then
+	[[ -z ${MULTICA_TOKEN:-} && -n $MULTICA_AGENT_ID && $MULTICA_TASK_ENV_FILE == "$dir/task-env.json" ]]
+	jq -cn --args '$ARGS.positional' -- "$@" >>"$dir/calls.jsonl"
+	cp "$dir/pulls-after.json" "$dir/pulls.json"
+	case $(<"$dir/api-status") in
+	200) exit 0 ;;
+	404) exit 4 ;;
+	403) exit 3 ;;
+	*) exit 99 ;;
+	esac
+fi
 if [[ "${1-} ${2-} ${3-}" == 'issue pull-requests test-issue' && -f $dir/api-called && -f $dir/fail-after ]]; then
 	exit 1
 fi
