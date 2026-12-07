@@ -51,8 +51,8 @@ def check(directory):
         'private-terms-pr.yml': 'pull_request_target:',
     }
     secret_environments = {
-        'private-terms.yml': 'private-terms',
-        'private-terms-pr.yml': 'private-terms',
+        'private-terms.yml': ['    environment: private-terms'],
+        'private-terms-pr.yml': ['    environment:', '      name: private-terms', '      deployment: false'],
     }
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
@@ -83,7 +83,9 @@ def check(directory):
             body = section(lines, job + ':', 2)
             count = sum('secrets.' in line for line in body)
             if count:
-                require(f'    environment: {secret_environments[path.name]}' in body,
+                environment = [line for line in body if line.startswith('    environment:')]
+                environment += section(body, 'environment:', 4)
+                require(environment == secret_environments[path.name],
                         f'{path.name}: 秘密を使うジョブの Environment が違う')
                 guarded += count
         require(guarded == secrets, f'{path.name}: 秘密の参照が保護されたジョブの外にある')
@@ -154,7 +156,7 @@ def check(directory):
     ], 'private-terms-pr: きっかけが違う')
     require(section(lines, 'permissions:', 0) == ['  contents: read'],
             'private-terms-pr: 権限が違う')
-    require(job_names(lines) == ['private-terms'] and '    environment: private-terms' in lines,
+    require(job_names(lines) == ['private-terms'],
             'private-terms-pr: 保護するジョブが違う')
     require(section(lines, 'if: >-', 4) == [
         "      github.ref == 'refs/heads/main' &&",

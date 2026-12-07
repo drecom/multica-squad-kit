@@ -12,7 +12,9 @@ jobs:
       github.event.pull_request.head.repo.id == github.event.repository.id
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: private-terms
+    environment:
+      name: private-terms
+      deployment: false
     permissions:
       contents: read
       statuses: write
