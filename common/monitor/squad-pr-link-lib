@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 
+pr_link_uses_task_env() {
+	[[ ${MULTICA_TASK_ENV_FILE:-} == *[![:space:]]* ]]
+}
+
 pr_link_check_api_env() {
 	PR_LINK_REASON=''
+	if pr_link_uses_task_env; then
+		if [[ ${MULTICA_AGENT_ID:-} == *[![:space:]]* ]]; then return 0; fi
+		PR_LINK_REASON='エージェントの ID がない'
+		return 1
+	fi
 	if [[ -z ${MULTICA_TOKEN:-} ]]; then
 		PR_LINK_REASON='トークンがない'
 		return 1
@@ -17,17 +26,49 @@ pr_link_check_api_env() {
 	fi
 }
 
+pr_link_request_with_cli() {
+	local result=0
+	python3 -I - "$1" "$2" "$3" <<'PY' || result=$?
+import subprocess
+import sys
+
+issue, url, seconds = sys.argv[1:]
+try:
+    result = subprocess.run(
+        ["multica", "issue", "pull-requests", "link", issue, url, "--output", "json"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        timeout=int(seconds),
+    )
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+except OSError:
+    sys.exit(127)
+sys.exit(result.returncode)
+PY
+	case $result in
+	0) PR_LINK_STATUS=200 ;;
+	4) PR_LINK_STATUS=404 ;;
+	124) PR_LINK_REASON='紐付けの CLI が時間切れになった'; return 1 ;;
+	*) PR_LINK_REASON="紐付けの CLI が失敗した（終了コード ${result}）"; return 1 ;;
+	esac
+}
+
 pr_link_request_once() {
 	local id=$1 url=$2 request_timeout=$3
+	PR_LINK_STATUS=''
+	if pr_link_uses_task_env; then
+		pr_link_request_with_cli "$id" "$url" "$request_timeout"
+		return $?
+	fi
 	local -a headers=()
 	[[ -z ${MULTICA_WORKSPACE_ID:-} ]] || headers=(-H "X-Workspace-ID: $MULTICA_WORKSPACE_ID")
-	PR_LINK_STATUS=''
 	if ! PR_LINK_STATUS=$(printf 'header = "Authorization: Bearer %s"\n' "$MULTICA_TOKEN" |
 		curl -q --config - -sS --max-time "$request_timeout" -o /dev/null -w '%{http_code}' \
 			-X POST -H 'Content-Type: application/json' ${headers[@]+"${headers[@]}"} \
 			--data "$(jq -cn --arg url "$url" '{url:$url}')" \
 			"${MULTICA_SERVER_URL%/}/api/issues/$id/pull-requests" 2>/dev/null); then
 		PR_LINK_STATUS=''
+		PR_LINK_REASON='通信に失敗した'
 		return 1
 	fi
 }
@@ -74,7 +115,6 @@ pr_link_pull_request() {
 			return 1
 		fi
 		if (( transport_failed )); then
-			PR_LINK_REASON='通信に失敗した'
 			return 1
 		fi
 		case "$status" in
@@ -105,10 +145,7 @@ pr_link_write_url() {
 pr_link_attempt_once() {
 	PR_LINK_NOT_FOUND=0 PR_LINK_ALL_404=0 PR_LINK_LINKED=0
 	pr_link_check_api_env || return 1
-	if ! pr_link_request_once "$1" "$2" 30; then
-		PR_LINK_REASON='通信に失敗した'
-		return 1
-	fi
+	pr_link_request_once "$1" "$2" 30 || return 1
 	if [[ $PR_LINK_STATUS == 200 ]]; then
 		PR_LINK_LINKED=1
 		pr_link_write_url "$1" "$2"
