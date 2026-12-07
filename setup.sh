@@ -75,7 +75,6 @@ source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
 source "$root/lib/project-changes.sh"
-source "$root/lib/webhooks.sh"
 source "$root/lib/installation.sh"
 source "$root/lib/squad.sh"
 source "$root/lib/autopilots.sh"
@@ -105,7 +104,7 @@ check_autopilot_targets
 load_extension_inventory
 confirm_answers
 printf '\n' >&2
-ui_steps_begin err 2 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' 'Webhook' '導入の確認' 'タスクの起票'
+ui_steps_begin err 2 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' '導入の確認' 'タスクの起票'
 mkdir -p "$root/tmp" || die '作業用の置き場を作れませんでした。'
 ui_steps_notice_file=$(mktemp "$root/tmp/notices.XXXXXX") || die '作業用の置き場を作れませんでした。'
 workspace_result_file=$(mktemp "$root/tmp/workspace-result.XXXXXX") || die '作業用の置き場を作れませんでした。'

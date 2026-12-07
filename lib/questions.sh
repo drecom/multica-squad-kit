@@ -4,8 +4,7 @@ question_order='ワークスペース
 リポジトリ
 メンバーの区別
 スクワッドに入れる人間
-使うランタイム
-Dependabot の PR の Webhook'
+使うランタイム'
 question_dots=0
 while IFS= read -r _; do question_dots=$((question_dots+1)); done <<<"$question_order"
 question_offset=0
@@ -329,26 +328,6 @@ pick_runtimes() {
 	done
 	question_answer "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 }
-pick_dependabot_webhook() {
-	local default=1
-	dependabot_webhook=false
-	question_begin 'Dependabot の PR の Webhook' 'Dependabot の PR を、週次のスケジュールに加えて Webhook でも起動するかを選びます。使うときは、リポジトリごとに GitHub へ Webhook を登録し、登録やフィルターの設定をタスクで頼みます。' '1（使わない）、2（使う）'
-	if jq -e '.dependabot_webhook==true' >/dev/null <<<"$1"; then default=2; fi
-	question_items='["使わない（週次のスケジュールだけで扱う。Webhook の登録とタスクの起票をしない）","使う（リポジトリごとに Webhook を登録し、イベントフィルターの設定を起票する）"]'
-	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]] && jq -e 'has("Dependabot の PR の週次の確認") and (.["Dependabot の PR の週次の確認"]|length==0)' "$root/extension-autopilot-targets.json" >/dev/null 2>&1; then
-		question_notice='拡張の設定で、Dependabot の PR の週次の確認の対象が空です。今回はどちらを選んでも Webhook を登録しません。答えは保存し、対象を戻して流し直したときに使います。前に作ったトリガーが残っていれば、答えによらず外すよう起票します。'
-		question_notice_kind=warning
-	elif [[ -f $2 ]] && ! jq -e 'has("dependabot_webhook")' "$2" >/dev/null 2>&1; then
-		question_notice='前の答えにはこの項目がありません。この項目がない答えでは、Webhook を登録済みのことがあります。使わないを選ぶと、残っている Webhook のトリガーを外すよう起票します。'
-		question_notice_kind=warning
-	fi
-	while :; do
-		pick_numbers "$default" no
-		if [[ $(jq length <<<"$picked_numbers") == 1 ]]; then break; fi
-		question_reject '使うかどうかは一つの番号だけを選んでください。'
-	done
-	if [[ $(jq -r '.[0]' <<<"$picked_numbers") == 2 ]]; then dependabot_webhook=true; question_answer '使う'; else question_answer '使わない'; fi
-}
 ask_questions() {
 	local workspaces projects repos members profile cached='{}' raw files=0 candidate default index token previous_key selected i choice
 	workspace_id=''
@@ -425,8 +404,7 @@ ask_questions() {
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
 	excluded_roles='[]'
-	pick_dependabot_webhook "$saved" "$answers_file"
-	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" --argjson dependabot_webhook "$dependabot_webhook" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles,dependabot_webhook:$dependabot_webhook}')
+	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles}')
 	question_people=$members
 }
 question_prompt_no_input() {
@@ -540,7 +518,6 @@ confirmation_plan() {
 	if [[ -n ${root:-} && -f $root/extension-autopilot-targets.json ]]; then
 		while IFS= read -r name; do
 			value='対象が空なので作らない'
-			[[ $name != 'Dependabot の PR の週次の確認' ]] || value+='。Webhook も登録しない'
 			plan_item オートパイロット drop "$name" "$value" || return 1
 			plan_paused_autopilots "$name" "$agents" "$autopilots" || return 1
 		done < <(jq -r 'to_entries[]|select(.value|length==0)|.key' "$root/extension-autopilot-targets.json")

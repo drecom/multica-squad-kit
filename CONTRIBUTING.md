@@ -150,7 +150,7 @@ flowchart TD
 bash scripts/check.sh
 bash scripts/manifest.sh
 bash tests/terms-test.sh                    # すべての変更で流す
-bash tests/run.sh tests/webhooks-test.sh     # 関連テスト。選び方は下に書く
+bash tests/run.sh tests/installation-test.sh # 関連テスト。選び方は下に書く
 npx markdownlint-cli2 '**/*.md' '#tmp/**'    # Markdown を変えたとき
 bash tests/check-content.sh --public       # 一覧を持たないとき
 SQUAD_KIT_FORBIDDEN_FILE=/path/outside/terms.txt bash tests/check-content.sh  # 一覧を持つとき

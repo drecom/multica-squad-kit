@@ -10,4 +10,3 @@ member_key
 member_ids
 runtimes
 excluded_roles
-dependabot_webhook

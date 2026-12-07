@@ -8,7 +8,7 @@ export TEMPLATE_STATE_ROOT="$test_dir/ui-state"
 python3 - "$test_dir/setup-script" <<'SCRIPT'
 from pathlib import Path
 import sys
-queries=[('› ',''),('› ','x'),('› ','1'),('› ','Shop'),('› shop ',''),('› ','1,2'),('› owner ',''),('› 1 ',''),('› 1 ','1'),('› 1 ',''),('› no ','no')]
+queries=[('› ',''),('› ','x'),('› ','1'),('› ','Shop'),('› shop ',''),('› ','1,2'),('› owner ',''),('› 1 ',''),('› 1 ','1'),('› no ','no')]
 Path(sys.argv[1]).write_text(''.join('expect '+prompt+'\nsend '+answer+'\n' for prompt,answer in queries))
 SCRIPT
 setup_status=0

@@ -153,8 +153,6 @@ gh --version
 
 対応するのは、macOS と Linux（WSL 2 を含む）、標準の bash・zsh、GitHub と日本語での利用である。ランタイムは、Claude Code と Codex の一方または両方に対応する。WSL 1、WSL を使わない Windows、英語、GitHub 以外は対象外である。
 
-Webhook は既定では使わず、Dependabot の PR は週次のスケジュールだけで扱う。Webhook を使うと答えたときだけ、セットアップが確認の対象のリポジトリに Webhook を登録して配信を確認する。確認の対象は拡張の `autopilot-targets.json` で絞れ、空にすると Webhook を登録しない。
-
 自動テストで確認する範囲と、人が実機で確認する範囲は [テストで確認する範囲](CONTRIBUTING.md#テストで確認する範囲) にある。
 
 ### 防げることと残るリスク

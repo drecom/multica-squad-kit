@@ -135,7 +135,7 @@ seed() {
 assert_count() { [[ $(jq length "$TEST_DB/issues.json") == "$1" ]]; }
 
 new_case definitions
-[[ $(jq length common/setup-issues.json) == 11 ]]
+[[ $(jq length common/setup-issues.json) == 8 ]]
 while IFS= read -r kind; do
  assignee=actor
  case $kind in repository-rules|verify-draft) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
@@ -155,7 +155,7 @@ done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 11 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 8 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 jq -e '
  .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
@@ -281,11 +281,11 @@ echo 'PASS setup issues: マークのない完了・取り下げ済みのタス�
 for failure in 'issue create' 'issue metadata set:squad_kit_targets' 'issue metadata set:repository' 'issue metadata set:squad_kit_task' 'issue label add' 'issue status'; do
  new_case "fail-${failure//[ :]/-}"
  echo "$failure" >"$TEST_DB/fail"
- deny dependabot-filter '["example/repo"]' actor example/repo
+ deny repository-change '["example/repo"]' actor example/repo
  rm "$TEST_DB/fail"
- run dependabot-filter '["example/repo"]' actor example/repo
+ run repository-change '["example/repo"]' actor example/repo
  assert_count 1
- jq -e '.[0] | .status=="todo" and .metadata.repository=="example/repo" and .metadata.squad_kit_task=="dependabot-filter" and (.labels|length)==1' "$TEST_DB/issues.json" >/dev/null
+ jq -e '.[0] | .status=="todo" and .metadata.repository=="example/repo" and .metadata.squad_kit_task=="repository-change" and (.labels|length)==1' "$TEST_DB/issues.json" >/dev/null
  [[ $(jq -s '[.[]|select(.event=="issue create")]|length' "$TEST_DB/writes") == 1 ]]
 done
 echo 'PASS setup issues: 作成・各マーク・ラベル・状態の途中停止後も同じタスクを仕上げる'

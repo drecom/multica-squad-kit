@@ -51,15 +51,13 @@ repository_choices() {
 load_answers() {
 	jq -e "$repository_filter"'
 		if type=="object" and (has("runtimes")|not) then .runtimes=["claude","codex"] else . end |
-		if type=="object" and (has("dependabot_webhook")|not) then .dependabot_webhook=false else . end |
 		if type=="object" and .schema==1 and
 			all(.server_url,.workspace_id,.workspace_name,.project_name,.project_key,.member_key; type=="string" and length>0) and
 			(.project_id|type=="string") and
 			(.project_key|test("^[a-z][a-z0-9]{1,11}$")) and
 			(.member_key|test("^[a-z][a-z0-9]{1,11}$")) and
 			(.member_ids|type=="array" and all(.[]; type=="string" and length>0)) and
-			(.runtimes|type=="array" and length>0 and length==(unique|length) and all(.[]; .=="claude" or .=="codex")) and
-			(.dependabot_webhook|type=="boolean")
+			(.runtimes|type=="array" and length>0 and length==(unique|length) and all(.[]; .=="claude" or .=="codex"))
 		then . else error("保存済みの答えの形が不正です") end |
 		. as $answers |
 		.repositories |

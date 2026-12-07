@@ -79,12 +79,12 @@ grep -qF '最低のバージョン 2.1.322' "$test_dir/err"
 no_state
 [[ ! -e $TEST_CALLS ]] || ! grep -qvE '^(workspace|project|repo|runtime|squad|agent|autopilot) (list|get|member)' "$TEST_CALLS"
 echo 'PASS runtimes: セットアップ全体でも、古い Claude Code では保存も登録もせずに止まる'
-printf '1\n1\ndemo\n1\nmembera\n0\n2\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n0\n2\nyes\n' >"$test_dir/input"
 run
 saved="$TEMPLATE_STATE_ROOT/ws-a/demo.json"
 jq -e '.schema==1 and .runtimes==["claude"] and .excluded_roles==[]' "$saved" >/dev/null
 [[ $(grep -c '^    + demo-.*-membera$' "$test_dir/err") == 14 ]]
-printf '1\n1\ndemo\n1\nmembera\n0\n3\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n0\n3\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["codex"] and .excluded_roles==[]' "$saved" >/dev/null
 echo 'PASS runtimes: 外す役は聞かず空の一覧を保存する'
@@ -93,7 +93,7 @@ jq 'del(.runtimes)' "$saved" >"$test_dir/legacy.json"
 load_answers "$test_dir/legacy.json" >"$test_dir/loaded.json"
 jq -e '.schema==1 and .runtimes==["claude","codex"]' "$test_dir/loaded.json" >/dev/null
 cp "$test_dir/legacy.json" "$saved"
-printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["claude","codex"] and .excluded_roles==[]' "$saved" >/dev/null
 for value in '[]' 'null' '"claude"' '["other"]' '["claude","claude"]'; do

@@ -6,14 +6,14 @@ manifest
 export TEMPLATE_STATE_ROOT="$test_dir/multiple"
 export TEST_REPOS_FILE="$test_dir/repos.json"
 echo '[{"url":"https://github.com/example/one.git"},{"url":"git@github.com:example/two.git"},{"url":"ssh://git@github.com/EXAMPLE/ONE.git"},{"url":"https://github.com/example/three"}]' >"$TEST_REPOS_FILE"
-printf '1\n1\nmulti\n2,1 2\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '1\n1\nmulti\n2,1 2\nmembera\n0\n1\nyes\n' >"$test_dir/input"
 run
 multiple="$TEMPLATE_STATE_ROOT/ws-a/multi.json"
 jq -e '.schema==1 and [.repositories[].repository]==["example/two","example/one"]' "$multiple" >/dev/null
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$multiple") == 600 ]]
 echo 'PASS repositories: 空白とカンマで複数を選び、番号と URL 表記の重複を除き、選択順を保存する'
 cp "$multiple" "$test_dir/multi-before"
-printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 cmp "$multiple" "$test_dir/multi-before"
 echo 'PASS repositories: 複数の保存値を既定にして、ws を選んだあとは Enter で同じ順序と内容で再実行する'
@@ -22,7 +22,7 @@ mkdir -p "$TEST_RESOURCES_DIR"
 echo '[{"id":"project-a","title":"Existing project"},{"id":"project-b","title":"Neighbor"}]' >"$TEST_PROJECTS_FILE"
 echo '[{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/example/one"}}]' >"$TEST_RESOURCES_DIR/project-a.json"
 echo '[{"resource_type":"github_repo","resource_ref":{"url":"ssh://git@github.com/EXAMPLE/TWO.git"}},{"resource_type":"local_directory","resource_ref":{"local_path":"not-a-repo"}}]' >"$TEST_RESOURCES_DIR/project-b.json"
-printf '1\n1\nfiltered\n1,2\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '1\n1\nfiltered\n1,2\nmembera\n0\n1\nyes\n' >"$test_dir/input"
 run
 jq -e '[.repositories[].repository]==["example/one","example/three"]' "$TEMPLATE_STATE_ROOT/ws-a/filtered.json" >/dev/null
 grep -q '別プロジェクト: Neighbor' "$test_dir/err"
@@ -31,13 +31,13 @@ echo 'PASS repositories: 他プロジェクトの HTTPS/SSH・大小文字の表
 
 jq '.repositories |= map(select(.repository=="example/two"))' "$multiple" >"$test_dir/blocked-answer"
 mv "$test_dir/blocked-answer" "$multiple"
-printf '1\n1\nmulti\n\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '1\n1\nmulti\n\n1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
 run
 jq -e '[.repositories[].repository]==["example/one"]' "$multiple" >/dev/null
 grep -q '1つ以上の番号' "$test_dir/err"
 echo 'PASS repositories: 保存したリポジトリでも、今は選べなければ既定から外して再入力を待つ'
 
-printf '1\nFresh project\nfresh\n\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '1\nFresh project\nfresh\n\nmembera\n0\n1\nyes\n' >"$test_dir/input"
 run
 jq -e '.project_id=="" and [.repositories[].repository]==["example/three"]' "$TEMPLATE_STATE_ROOT/ws-a/fresh.json" >/dev/null
 echo 'PASS repositories: 新規プロジェクトでは全既存プロジェクトを照合し、候補が一つならそれを既定にする'
@@ -70,7 +70,7 @@ cp "$test_dir/resource-before" "$TEST_RESOURCES_DIR/project-b.json"
 echo 'PASS repositories: 他プロジェクトの取得失敗・不正な応答・未知の URL は未所有と見なさず、保存値を保つ'
 
 unset TEST_PROJECTS_FILE TEST_RESOURCES_DIR
-printf '1\n1\ninvalid\n0\n99\nx\n\n2 1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
+printf '1\n1\ninvalid\n0\n99\nx\n\n2 1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
 run
 jq -e '[.repositories[].repository]==["example/two","example/one"]' "$TEMPLATE_STATE_ROOT/ws-a/invalid.json" >/dev/null
 [[ $(grep -c '1つ以上の番号' "$test_dir/err") == 4 ]]

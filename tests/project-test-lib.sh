@@ -155,8 +155,6 @@ source "$root/lib/project.sh"
 source "$root/lib/project-changes.sh"
 complete_project() { echo "followup after agents"; }
 prepare_project_issues() { :; }
-prepare_project_webhooks() { :; }
-project_webhook_completion() { :; }
 verify_project_installation() { :; }
 project_installation_completion() { :; }
 server_url=https://example.test
@@ -189,12 +187,11 @@ if [[ -n ${TEST_EXTENSION_DIR:-} ]]; then
 fi
 if [[ ${TEST_STEPS:-no} == yes ]]; then
  ui_init
- ui_steps_begin err 2 "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "Webhook" "導入の確認" "タスクの起票"
+ ui_steps_begin err 2 "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
  ui_steps_notice_file=$(mktemp "$TEST_DB/notice.XXXXXX")
  trap ui_steps_cleanup EXIT
  ui_phase_start 1; ui_phase_done
  ui_phase_start 2; ui_phase_done
- dependabot_webhook_active() { return 1; }
 fi
 if [[ ${TEST_COMPLETE:-no} == yes ]]; then
  source "$root/lib/squad.sh"

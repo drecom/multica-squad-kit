@@ -9,8 +9,7 @@ prepare_project() (
 	local project_host_recheck=yes
 	local setup_issue_rows='[]' setup_issue_failures='[]'
 	local setup_removed_targets='[]' project_previous_repositories=null
-	local setup_webhook_rows='[]' setup_webhook_leftovers='[]'
-	local setup_installation_rows='[]' webhook_summary=''
+	local setup_installation_rows='[]'
 	local -a allowed_repo_names=()
 	local squad_member_count=0 summary_repos
 	ui_phase_start 3
@@ -238,12 +237,9 @@ prepare_project() (
 	ui_phase_start 9
 	complete_project
 	ui_phase_start 11
-	prepare_project_webhooks
-	ui_phase_done "${webhook_summary:-}"
-	ui_phase_start 12
 	verify_project_installation
 	ui_phase_done "$(jq length <<<"$setup_installation_rows")"
-	ui_phase_start 13
+	ui_phase_start 12
 	prepare_project_issues
 	if [[ $(jq length <<<"$setup_issue_failures") == 0 ]]; then
 		ui_phase_done "+$(jq '[.[]|select(.action=="created")]|length' <<<"$setup_issue_rows")"
@@ -266,7 +262,6 @@ project_completion() {
 	printf '\n'
 	project_installation_completion
 	project_version_completion
-	project_webhook_completion
 	project_issue_completion
 	printf '\n'
 	while IFS= read -r step; do
@@ -274,13 +269,6 @@ project_completion() {
 	done <<<"$project_version_steps"
 	project_next_step '表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
 	project_next_step 'ひな形の記入は skeleton/ の案内を参照してください。'
-	if dependabot_webhook_active; then
-		project_next_step 'Dependabot のイベントフィルターや登録を飛ばした場合の手順は、manual.md の「人間が行う Webhook の登録」を参照してください。'
-	elif [[ " $enabled " == *' dependabot-merger '* ]]; then
-		project_next_step 'Dependabot の PR は週次のスケジュールだけで扱うため、Webhook の登録は不要です。'
-	else
-		project_next_step 'Dependabot の役は外したため、この役の Webhook の登録は不要です。'
-	fi
 	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。'
 	if uses_runtime claude; then printf -v command 'CLAUDE_CONFIG_DIR=%q claude' "$agent_home/claude"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 	if uses_runtime codex; then printf -v command 'CODEX_HOME=%q codex login' "$agent_home/codex"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
@@ -344,15 +332,9 @@ project_next_step() {
 }
 
 prepare_project_issues() {
-	local repo targets webhook_repositories='[]'
-	if dependabot_webhook_active; then
-		webhook_repositories=$(dependabot_repositories) || die 'Dependabot の対象のリポジトリを読めませんでした。'
-	fi
+	local repo targets
 	while IFS= read -r repo; do
 		targets=$(jq -nc --arg repo "$repo" '[$repo]')
-		if jq -e --arg repo "$repo" 'any(.[]; .repository==$repo)' >/dev/null <<<"$webhook_repositories"; then
-			queue_project_issue dependabot-filter "$targets" "$host_owner_id" "$repo"
-		fi
 		queue_project_issue repository-rules "$targets" "$squad_id" "$repo"
 		queue_project_issue verify-draft "$targets" "$squad_id" "$repo"
 	done < <(jq -r '.[].repository' <<<"$selected_repositories")
