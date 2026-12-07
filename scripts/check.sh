@@ -21,3 +21,4 @@ if [[ -d docs ]] && [[ -n $(find docs -type f -print -quit) ]]; then
 fi
 echo 'PASS docs'
 python3 scripts/check-comments.py
+python3 -I tests/check-audit-targets.py .
