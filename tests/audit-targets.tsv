@@ -1,5 +1,6 @@
 actions/attest-build-provenance	GitHub Actions	.github/workflows/
 actions/cache	GitHub Actions	.github/workflows/
 actions/checkout	GitHub Actions	.github/workflows/
+actions/create-github-app-token	GitHub Actions	.github/workflows/
 github/codeql-action	GitHub Actions	.github/workflows/
 Pillow	Python のパッケージ	tests/release-screens-requirements.txt
