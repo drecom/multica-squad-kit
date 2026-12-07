@@ -883,11 +883,10 @@ same_commit = [
     comment for comment in comments
     if comment.get("id") in finals and (finals[comment.get("id")].get("commit") or "").lower() == commit.lower()
 ]
-for candidate in same_commit:
-    if not finals[candidate.get("id")]["ok"]:
-        stop(f"最終レビューを認められない（{finals[candidate.get('id')]['reason']}）")
 if same_commit:
     newest = max(same_commit, key=lambda comment: order[id(comment)])
+    if not finals[newest.get("id")]["ok"]:
+        stop(f"最終レビューを認められない（{finals[newest.get('id')]['reason']}）")
     pending = final_pending(newest)
     if pending is not None:
         stop(f"同じコミットの最終レビューが済んでいない: {pending}")

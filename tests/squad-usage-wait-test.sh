@@ -22,11 +22,11 @@ expect_status 0
 [[ $(dispatch_calls) == 'principal' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
 echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
-lineage_error='principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、設計と PR の見直し、診断）'
+lineage_error="principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）"
 for arg in Claude Codex; do
 	run principal "$arg"
 	expect_status 1
-	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "系統の引数を断っていない（$arg）: $(<"$test_dir/err")"
+	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "系統の引数を断っていない（${arg}）: $(<"$test_dir/err")"
 done
 run principal
 expect_status 1

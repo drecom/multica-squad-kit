@@ -288,3 +288,42 @@ result round-2 qa ✅ "$sha" なし
 run round-2
 expect_leader '同じコミットの最終レビューが済んでいない'
 echo 'PASS review-next-decide-keep: 同じ SHA で最終レビュー ✅ のあとに残した ❌ を変えた最終レビュー ❌ があれば、古い ✅ でマージの依頼を書かず止まる'
+
+old_final_scenario() {
+	reset
+	set_merge_roster
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし
+	cr=$(last_id)
+	result round-1 qa ✅ "$sha" なし
+	set_principal_pick claude-principal
+	human_instruction human-1-ok
+	keep_line keep-1 "$cr" human-1-ok
+	kept_line="残した ❌: $cr 指示: human-1-ok"
+	good=$(keep_final_body "$kept_line")
+	case $1 in
+	missing) bad=${good/$'前の回: round-1\n'/} ;;
+	absent) bad=${good/$'前の回: round-1\n'/$'前の回: no-such-round\n'} ;;
+	esac
+}
+for kind in missing absent; do
+	old_final_scenario $kind
+	add final-old orchestrator "$bad"
+	result final-old claude-principal ✅ "$sha" なし
+	add final-1 orchestrator "$good"
+	result final-1 claude-principal ✅ "$sha" なし
+	merge_depth=$(depth_line 1)
+	merge_findings="直さずに残した指摘: 1 件"$'\n'"- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む"
+	run final-1
+	expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" final-1
+	echo "PASS review-next-decide-keep: 同じ SHA の古い最終レビューの前の回が誤記（${kind}）でも、新しい正しい最終レビューが ✅ ならマージの依頼を書く"
+
+	old_final_scenario $kind
+	add final-1 orchestrator "$good"
+	result final-1 claude-principal ✅ "$sha" なし
+	add final-new orchestrator "$bad"
+	result final-new claude-principal ✅ "$sha" なし
+	run final-new
+	expect_leader '最終レビューを認められない'
+	echo "PASS review-next-decide-keep: 同じ SHA の最新の最終レビューの前の回が誤記（${kind}）なら、古い正しい最終レビューがあっても止まる"
+done

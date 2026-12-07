@@ -10,7 +10,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
-	echo '場面（principal では必須）: 最終レビュー、設計の見直し、設計と PR の見直し、診断。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する' >&2
+	echo '場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する' >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
 	exit 1
@@ -815,7 +815,7 @@ main() {
 		case $extra in
 		最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
 		Claude | Codex)
-			echo 'principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、設計と PR の見直し、診断）' >&2
+			echo 'principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）' >&2
 			return 1 ;;
 		*) usage ;;
 		esac ;;
