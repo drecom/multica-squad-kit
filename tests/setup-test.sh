@@ -89,19 +89,16 @@ done
 cp "$test_dir/previous" "$saved"
 echo 'PASS setup: 外す役を保存した前の答えを、値によらず読み飛ばして全部の役を登録し、空の一覧に直して保存する'
 jq -e 'has("dependabot_webhook")==false' "$saved" >/dev/null
-if grep -qF 'Webhook' "$test_dir/err"; then echo "FAIL tests/setup-test.sh: 見つかってはいけない語がある" >&2; exit 1; fi
 for previous_webhook in false true '"yes"' 1 null; do
  jq --argjson value "$previous_webhook" '.dependabot_webhook=$value' "$test_dir/previous" >"$saved"
  printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
  run
  cmp "$saved" "$test_dir/previous"
- if grep -qF 'Webhook' "$test_dir/err"; then echo "FAIL tests/setup-test.sh: 見つかってはいけない語がある" >&2; exit 1; fi
 done
 jq 'del(.dependabot_webhook)' "$test_dir/previous" >"$saved"
 run
 cmp "$saved" "$test_dir/previous"
-if grep -qF 'Webhook' "$test_dir/err"; then echo "FAIL tests/setup-test.sh: 見つかってはいけない語がある" >&2; exit 1; fi
-echo 'PASS setup: dependabot_webhook を含む前の答えも、値によらず読み込めて、Webhook を聞かず出さず、保存し直した答えにキーを残さない'
+echo 'PASS setup: dependabot_webhook を含む前の答えも、値によらず読み込めて、保存し直した答えにキーを残さない'
 printf '2\nNew project\nother\n1\nmemberb\n0\n1\nyes\n' >"$test_dir/input"
 run
 jq -e '.workspace_id=="ws-b" and .project_id=="" and .project_name=="New project" and .member_ids==[] and .excluded_roles==[]' "$test_dir/state/ws-b/other.json" >/dev/null

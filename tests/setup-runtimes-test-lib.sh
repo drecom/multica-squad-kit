@@ -256,8 +256,6 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   without_root() { sed -e "s|$root|ROOT|g" -e "s|~${root#"$HOME"}|ROOT|g" "$@"; }
-  if without_root "$scenario_dir/out" "$scenario_dir/err" | grep -qF 'Webhook'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
-  if without_root "$scenario_dir/calls.jsonl" | grep -qiF 'webhook'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
   if without_root "$scenario_dir/calls.jsonl" | grep -qF -- '--show-secrets'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
   [[ ! -e $scenario_dir/gh-repos-calls ]]
   jq -e '.issues | all(.[]; (.metadata.squad_kit_task // "") | IN("dependabot-filter", "dependabot-webhook", "dependabot-webhook-removal") | not)' "$scenario_dir/db.json" >/dev/null

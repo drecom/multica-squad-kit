@@ -771,7 +771,7 @@ dde29cbf696a548fb343424c7dfe64c14da8092a8c1f2546f6d519e409325385  ./tests/projec
 6afd68832675b2c2b9138a3bbfebe34400faad8d6cb19acb470d186741fb72be  ./tests/project-failure-test.sh
 7976a422b481bfe58418c88028513e349307a9dcd143b94e04243fa0885d1b0c  ./tests/project-followup-failure-test.sh
 166a050d8aee55b54412def5d744ea8214e399b776f158e42bcaafe384143e88  ./tests/project-followup-repositories-test.sh
-b28f34e02983eee7fbcf896b91e845a88c953945fd57237fe16453d0f890b46f  ./tests/project-followup-test-lib.sh
+0c95a8940fd0e9308a20f88945440ad9c105ec913f974f477f15afe289b5c6e1  ./tests/project-followup-test-lib.sh
 06041135dd31ceadc5272650ecfb131ca47eedbc5cc4ca4ab4d4eaafae03af54  ./tests/project-followup-test.sh
 653e798c0f0cc0d568df63855781fd44fd6fea544f91a67aa88f8038facab6a2  ./tests/project-followup-webhook-test.sh
 039fe5d790c03ddd7d678af79acc3fd18b237951f4bb438ac0e2bdb2ee84b767  ./tests/project-issues-fixture.py
@@ -829,10 +829,10 @@ f172735d5b425f366097ee1d883a7e31e1eed4fa6dabbf3581e931ea7c7231f7  ./tests/setup-
 00c6842d564fdf64c24b079bb4f19acbdc4d5b36d8e6f7081edf5a7f1f9efd2e  ./tests/setup-runtimes-both-issues-test.sh
 e259e5100e441dca6c7feb65e2230c666dc4ad9f4c7eccb001d6a374d4d75240  ./tests/setup-runtimes-both-test.sh
 a129fe9998872d4eb634628a87fec001b76966083772bb2aa00dd19b29f7b5f7  ./tests/setup-runtimes-claude-record-link-test.sh
-e5998b7aa23afb5ab937c836399a9b5ec3c09d6225be7830bab1d1391b4f7548  ./tests/setup-runtimes-test-lib.sh
+468170c151de3e60ea8a53495939a73b34b160fe4ea726473542d2988da30fd2  ./tests/setup-runtimes-test-lib.sh
 19a31268fe16503029caea8a9400f00d443d63adccfa00630fa7a392829f454d  ./tests/setup-runtimes-webhook-answer-test.sh
 5e8ed7294fa15bc951ce384f979037961d8b602899fecc2bae59cdee34c12bd6  ./tests/setup-tag-test.sh
-961cfe788678d92e8aae5569ad69dbe032b9f629d31550833af7066deb2472b4  ./tests/setup-test.sh
+c1a3e3ea7d90913814d0f05c6e813e3ce8b481aa19bd194140d09633abe9eb3d  ./tests/setup-test.sh
 352364c226f065ce934332f6a1e4a4d17a570eef305575f1849c451be110eb12  ./tests/setup-version-cache-check.sh
 5d92f8fe8998cb5f4681d0e48f7902c06768a0f30efdbd8c9e70fff3ec38874d  ./tests/setup-version-cache.sh
 bc409611cd6d7fb34cbac722040bef229d7c0bf63d31b844e64f64bd25fda2c9  ./tests/setup-version-test.sh
