@@ -37,9 +37,6 @@ cat > "$scratch/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$*" in
-    'api --method GET --paginate repos/example/project/pulls '*)
-        cat "$PR_RESPONSES"
-        ;;
     "api --method POST repos/example/project/statuses/${CANDIDATE_SHA} "*)
         printf '%s\n' "$*" > "$POSTED"
         ;;
@@ -58,23 +55,10 @@ exec "$REAL_GIT" "$@"
 FAKE
 chmod +x "$scratch/bin/gh" "$scratch/bin/git"
 export PATH="$scratch/bin:$PATH" REAL_GIT="$real_git" CANDIDATE_REPO="$candidate"
-export RUNNER_TEMP="$scratch" GITHUB_EVENT_PATH="$scratch/event.json" GITHUB_OUTPUT="$scratch/outputs"
-export PR_RESPONSES="$scratch/prs.json" POSTED="$scratch/posted"
+export RUNNER_TEMP="$scratch" GITHUB_OUTPUT="$scratch/outputs"
+export POSTED="$scratch/posted"
 export GITHUB_REPOSITORY=example/project GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=42
-jq -n --arg sha "$clean" '{workflow_run: {head_sha: $sha, head_repository: {id: 19}, head_branch: "topic", pull_requests: []}}' > "$GITHUB_EVENT_PATH"
-jq -n --arg sha "$clean" '[
-  {number: 1, head: {sha: $sha, ref: "topic", repo: {id: 8}}},
-  {number: 2, head: {sha: $sha, ref: "elsewhere", repo: {id: 19}}},
-  {number: 3, head: {sha: $sha, ref: "topic", repo: {id: 19}}}
-]' > "$PR_RESPONSES"
-
 runner="$root/tests/private-terms-pr.sh"
-bash "$runner" select
-[[ $(cat "$GITHUB_OUTPUT") == "$(printf 'pr=3\nsha=%s' "$clean")" ]]
-printf '[]\n' > "$PR_RESPONSES"
-: > "$GITHUB_OUTPUT"
-bash "$runner" select
-[[ ! -s "$GITHUB_OUTPUT" ]]
 
 export CANDIDATE_PR=3 CANDIDATE_SHA="$clean" FORBIDDEN_TERMS=fixture-private-marker
 git -C "$candidate" update-ref refs/pull/3/head "$blocked"

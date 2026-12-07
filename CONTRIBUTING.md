@@ -531,7 +531,7 @@ Release を公開する前に、タグから取り出したファイルで `MANI
 
 PR の CI は、一覧を受け取らず、公開の検査だけを流す。公開の検査は UUID の混入とシンボリックリンクを調べ、秘密の語は見ない。fork の PR も同じ公開の検査を流す。
 
-このリポジトリ内のブランチから main への PR は、Checks が始まると `Private terms PR` で検査する。検査結果は PR の `private-terms-pr` に表示する。main の push、毎週の予定、手での実行では `Private terms` が main を検査する。
+このリポジトリ内のブランチから main への PR は、作成・再開・コミットの更新時に `Private terms PR` で検査する。検査結果は PR の `private-terms-pr` に表示する。main の push、毎週の予定、手での実行では `Private terms` が main を検査する。
 
 一覧は一時ファイルに渡し、値や検出した行を表示しない。一覧が空のときは失敗する。
 

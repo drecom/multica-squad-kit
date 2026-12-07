@@ -2,21 +2,6 @@
 set -euo pipefail
 
 case "${1:-}" in
-    select)
-        sha=$(jq -er '.workflow_run.head_sha | select(test("^[0-9a-f]{40}$"))' "$GITHUB_EVENT_PATH")
-        head_id=$(jq -er '.workflow_run.head_repository.id | numbers' "$GITHUB_EVENT_PATH")
-        head_branch=$(jq -er '.workflow_run.head_branch | strings' "$GITHUB_EVENT_PATH")
-        numbers=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" \
-            -f state=open -f base=main -F per_page=100 |
-            jq -r --arg sha "$sha" --arg head_branch "$head_branch" --argjson head_id "$head_id" '
-                .[] | select(.head.sha == $sha and .head.repo.id == $head_id and .head.ref == $head_branch)
-                | .number | numbers
-            ')
-        [[ -n "$numbers" ]] || exit 0
-        pr=${numbers%%$'\n'*}
-        [[ "$pr" =~ ^[1-9][0-9]*$ ]]
-        printf 'pr=%s\nsha=%s\n' "$pr" "$sha" >> "$GITHUB_OUTPUT"
-        ;;
     scan)
         [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]*$ ]]
         [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -47,7 +32,7 @@ case "${1:-}" in
             --silent
         ;;
     *)
-        printf '%s\n' 'select、scan、publish のいずれかを指定してください' >&2
+        printf '%s\n' 'scan、publish のいずれかを指定してください' >&2
         exit 2
         ;;
 esac
