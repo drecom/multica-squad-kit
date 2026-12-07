@@ -72,7 +72,7 @@ f6288904cf6309cdf407a7642f75a0a83de1f13b9664d64418294d5458194be8  ./common/monit
 cdf984315b25bc8637989b352924cfbef4ac6091e0b9f8832e40d92537c8e7e2  ./common/monitor/squad-usage-check
 aa4ab46a95f1601e4db94552379aa4c753a5142bf1c56774d2925319d5a316df  ./common/monitor/squad-usage-lib
 fcdf2b875cd7d6b8733a7909e5c8b44c94b083152eb426941f7eca6a8fabd613  ./common/monitor/squad-usage-read
-9d8a56bbc03db1f733b96a286285c9bfae6de716155eaf25d39399a7b2f403c1  ./common/monitor/squad-usage-wait
+f4bff4ccfbd367275e6c4f100ebade618cbc1d1636bac5e0fa9340a11505c7b0  ./common/monitor/squad-usage-wait
 cc7e2b098853815ec3fd36f6bd58048da8fba0550f41b3051fdc5d6cfb5e4026  ./common/setup-issues.json
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/.zshenv
 94e0941a542debcd5ba6204ddda66390b879dafa50e3f26c05a99346bd6b0161  ./common/shell/env.sh
