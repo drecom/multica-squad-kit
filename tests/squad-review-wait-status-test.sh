@@ -68,6 +68,55 @@ printf '[]' >"$test_dir/runs.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 回なし、実行なしで上限前'
 
+with_raw raw-review "$a" agent 2 $'確認したコミット: abcdef0\n❌ reviewer: 要修正\n設計への指摘: なし' \
+	<"$test_dir/comments.json" | jq '.[-1].parent_id = "round"' >"$test_dir/direct-review.json"
+with_raw wrong-thread "$b" agent 3 '✅ qa: 指摘なし' <"$test_dir/direct-review.json" \
+	| with_raw status-only "$b" agent 4 '検証を続けています' \
+	| with_raw human "$b" member 5 '✅ qa: 指摘なし' \
+	| jq '.[-2:] |= map(.parent_id = "round")' >"$test_dir/comments.json"
+check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。' --timeout
+if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output" 2>"$test_dir/recover-error"; then exit 1; fi
+[[ ! -s $test_dir/posted.jsonl ]]
+(
+	cd "$test_dir"
+	MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment
+) >"$test_dir/recover-output"
+grep -Fxq '再報告の依頼: posted-1' "$test_dir/recover-output"
+assert_jq -s --arg role "$a" '
+	length == 1 and (.[0] | (.args | index("--idempotency-key") as $index
+		| $index != null and .[$index+1] == ("squad-review-recover-round-" + $role)
+			and .[5] == "trigger-comment")
+	and (.body | contains("mention://agent/" + $role)
+		and contains("レビュー結果の再報告: round " + $role)
+		and contains("raw-review") and contains("squad-review-wait report test-issue")))
+' "$test_dir/posted.jsonl"
+with_raw requested orchestrator agent 6 "レビュー結果の再報告: round $a" <"$test_dir/comments.json" \
+	| jq '.[-1].parent_id = "trigger-comment"' >"$test_dir/requested.json"
+cp "$test_dir/requested.json" "$test_dir/comments.json"
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+[[ -z $(bash "$script" recover test-issue trigger-comment) ]]
+with_result accepted "$a" 7 <"$test_dir/direct-review.json" >"$test_dir/comments.json"
+[[ -z $(bash "$script" recover test-issue trigger-comment) ]]
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]]
+
+reset_calls
+{ with_result accepted-b "$b" 4 <"$test_dir/requested.json"; } >"$test_dir/comments.1.json"
+with_result accepted-a "$a" 7 <"$test_dir/comments.1.json" | jq '.[-1].parent_id = "requested"' >"$test_dir/comments.2.json"
+with_raw deciding "$a" agent 8 $'/note\n返事の待ち: 次の依頼を決めます' <"$test_dir/comments.2.json" \
+	| jq '.[-1] |= . + {id: "posted-2", parent_id: "requested"}' >"$test_dir/comments.json"
+printf '%s\n' '❌ reviewer: 要修正' >"$test_dir/recovered-result.md"
+MULTICA_AGENT_ID="$a" bash "$script" report test-issue requested "$test_dir/recovered-result.md"
+assert_jq -s 'length == 2 and all(.[]; .args[5] == "requested") and (.[0].body | endswith("返事の回: round\n"))' \
+	"$test_dir/posted.jsonl"
+grep -Fxq 'decide test-issue round' "$test_dir/decide-calls"
+with_result accepted "$a" 7 <"$test_dir/direct-review.json" \
+	| with_raw ordinary-qa "$b" agent 8 '✅ qa: 指摘なし' \
+	| jq '.[-1].parent_id = "round"' >"$test_dir/comments.json"
+check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
+reset_calls
+round_comments
+echo 'PASS status: 同じ回で未集計の役に一度だけ再報告を頼み、集計済みの役は呼ばない'
+
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限' | jq -s '.' >"$test_dir/runs.json"
 	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'

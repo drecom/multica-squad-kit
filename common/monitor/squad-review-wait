@@ -33,7 +33,7 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	exit 2
 }
 
@@ -63,6 +63,37 @@ current_round() {
 
 missing_of() {
 	jq -r '.waiting - .returned | .[]' <<<"$1"
+}
+
+unreported_of() {
+	jq -r '(.unreported // {}) | to_entries[] | [.key, .value] | @tsv' <<<"$1"
+}
+
+recover() {
+	local issue=$1 trigger=$2 comments round round_id candidates role result body name status squad
+	comments=$(comments_of "$issue") || return 1
+	round=$(current_round "$issue" "$comments") || return 1
+	[[ -n $round ]] || return 0
+	[[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") == 0 ]] || return 0
+	round_id=$(jq -er .id <<<"$round") || return 1
+	candidates=$(unreported_of "$round") || return 1
+	[[ -n $candidates ]] || return 0
+	squad=$(squad_for_round "$comments" "$round_id") || return 1
+	if ! jq -e --arg agent "${MULTICA_AGENT_ID:-}" '.leader_id == $agent' <<<"$squad" >/dev/null; then
+		echo '再報告を頼めるのは、この回のスクワッドのリーダーです。' >&2
+		return 1
+	fi
+	mkdir -p tmp || return 1
+	body=$(mktemp tmp/review-wait-recover.XXXXXX) || return 1
+	trap "$(printf 'rm -f -- %q' "$body")" EXIT
+	while IFS=$'\t' read -r role result; do
+		name=$(agent_name "$role") || return 1
+		printf '[@%s](mention://agent/%s) 結果を再報告してください。\n\nレビュー結果の再報告: %s %s\n\n通常のコメント %s は、この回の返事として集計されていません。報告の型に合わせて同じ結果をファイルに保存し、`squad-review-wait report %s <この再報告の依頼のコメント> <結果のファイル>` で返してください。\n' \
+			"$name" "$role" "$round_id" "$role" "$result" "$issue" >"$body" || return 1
+		status=$(squad_cli_read issue-comment-add "$issue" "$trigger" "$body" \
+			--idempotency-key "squad-review-recover-$round_id-$role") || return 1
+		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
+	done <<<"$candidates"
 }
 
 agent_name() {
@@ -132,7 +163,7 @@ deciding() {
 }
 
 wait_status() {
-	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied
+	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
@@ -150,6 +181,11 @@ wait_status() {
 		else
 			printf '返事の待ち: 返事がそろっていて、まだ次へ回していない\n'
 		fi
+		return 0
+	fi
+	candidates=$(unreported_of "$round") || return 1
+	if [[ -n $candidates ]]; then
+		printf '返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover %s <きっかけのコメント>` を実行する。\n' "$issue"
 		return 0
 	fi
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
@@ -539,7 +575,7 @@ report() {
 }
 
 report_with_body() {
-	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind saved notice_failed=0 status=0 latest
+	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest
 	build_result_body "$file" "$parent" "$body" || return 1
 	if ! problem=$(squad_cli_control check_report "$parent" <"$body"); then
 		echo "結果は投稿していません。投稿する本文（先頭に /note を足し、返事の回: の行を除いた結果）の ${problem}" >&2
@@ -549,15 +585,20 @@ report_with_body() {
 	leaders=$(leaders_json) || return 1
 	target=$(squad_cli_control report_target "$comments" "$leaders" null "$parent" "$role") || return 1
 	kind=$(jq -r .case <<<"$target") || return 1
+	round_id=$(jq -er .round <<<"$target") || return 1
 	if [[ $kind == none ]]; then
 		jq -r '.rows[] | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"$target" >&2 || return 1
 		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
 		return 1
 	fi
 	if [[ $kind == latest ]]; then
-		squad_for_round "$comments" "$parent" >/dev/null || return 1
+		squad_for_round "$comments" "$round_id" >/dev/null || return 1
 	fi
-	saved=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || {
+	if [[ $round_id != "$parent" ]]; then
+		build_result_body "$file" "$round_id" "$body" || return 1
+		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
+	fi
+	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || {
 		echo "結果を投稿できませんでした。${HANDOFF_GUIDE}" >&2
 		return 1
 	}
@@ -570,10 +611,10 @@ report_with_body() {
 	unreadable) ;;
 	earlier)
 		latest=$(latest_round <<<"$comments" | jq -r '.id // empty') || latest=''
-		printf 'この結果は前の回（%s）に付けて保存しました。最新の回%sの返事ではないので、次の依頼は決めていません。\n' "$parent" "${latest:+（${latest}）}" >&2
+		printf 'この結果は前の回（%s）に付けて保存しました。最新の回%sの返事ではないので、次の依頼は決めていません。\n' "$round_id" "${latest:+（${latest}）}" >&2
 		;;
 	*)
-		settle_flow "$issue" "$parent" "$parent" || status=$?
+		settle_flow "$issue" "$parent" "$round_id" || status=$?
 		;;
 	esac
 	((status == 0)) || return "$status"
@@ -647,6 +688,10 @@ proceed)
 notice)
 	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
 	check_notice "$2" "$3"
+	;;
+recover)
+	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
+	recover "$2" "$3"
 	;;
 scope)
 	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage

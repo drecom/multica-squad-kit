@@ -15,6 +15,11 @@ unset SQUAD_KIT_MULTICA_CLI
 cat >"$test_dir/real-bin/multica" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -f $MULTICA_GUARD_TEST_DIR/comments.json && " $* " == *' issue comment list '* ]]; then
+	printf '%s\0' "$@" >"$MULTICA_GUARD_TEST_DIR/comment-list-args"
+	cat "$MULTICA_GUARD_TEST_DIR/comments.json"
+	exit
+fi
 printf '%s\n' "$0" >"$MULTICA_GUARD_TEST_DIR/real-cli"
 printf '%s\0' "$@" >"$MULTICA_GUARD_TEST_DIR/real-args"
 cat >"$MULTICA_GUARD_TEST_DIR/real-stdin"
@@ -82,6 +87,42 @@ assert_block '本文の 1 行目に' /dev/null issue comment add 123 --parent 45
 assert_block '本文の 1 行目に' /dev/null issue comment add 123 --steer-active --content "$unsafe"
 assert_pass /dev/null issue --output json comment add 123 --content safe
 echo 'PASS multica guard: サブコマンドより前の値付きフラグを飛ばして、対象のコマンドを選ぶ'
+
+review_body=$'確認したコミット: abcdef0\n❌ reviewer: 修正が必要\n設計への指摘: なし'
+printf '%s\n' "$review_body" >"$test_dir/review"
+cat >"$test_dir/comments.json" <<'EOF'
+[
+  {"id":"round","author_type":"agent","author_id":"leader","content":"返事を待つ役: [@reviewer](mention://agent/reviewer-id)"},
+  {"id":"other","author_type":"agent","author_id":"leader","content":"通常の依頼"}
+]
+EOF
+(
+	export MULTICA_AGENT_ID=reviewer-id
+	for mode in inline file stdin; do
+		input=/dev/null
+		case $mode in
+		inline) body=(--content "$review_body") ;;
+		file) body=(--content-file "$test_dir/review") ;;
+		stdin) body=(--content-stdin); input=$test_dir/review ;;
+		esac
+		rm -f "$test_dir/real-args"
+		if multica --workspace-id example issue comment add 123 --parent=round "${body[@]}" <"$input" >"$test_dir/out" 2>"$test_dir/err"; then
+			echo 'FAIL multica guard: レビュー結果を通常のコメントで送った' >&2
+			exit 1
+		fi
+		[[ ! -e $test_dir/real-args ]]
+		grep -Fq 'squad-review-wait report' "$test_dir/err"
+		[[ -z $(find "$TMPDIR" -type f -print) ]]
+	done
+	printf '%s\0' --workspace-id=example issue comment list 123 --full --output json >"$test_dir/expected-lookup"
+	cmp "$test_dir/expected-lookup" "$test_dir/comment-list-args"
+	assert_pass /dev/null issue comment add 123 --parent other --content "$review_body"
+	assert_pass /dev/null issue comment add 123 --parent round --content '確認中です'
+	assert_pass /dev/null issue comment update 123 --content "$review_body"
+	SQUAD_KIT_REVIEW_REPORT_PARENT=round assert_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+	MULTICA_AGENT_ID=another assert_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+)
+echo 'PASS multica guard: 集計する回のレビュー結果に限って report へ案内する'
 
 for action in create update; do
 	issue_args=(issue "$action")
