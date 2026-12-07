@@ -255,9 +255,10 @@ PY
   jq -e 'all(.[].triggers[]; .id and .cron_expression and .timezone)' "$scenario_dir/triggers-before" >/dev/null
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  if grep -qF 'Webhook' "$scenario_dir/out" "$scenario_dir/err"; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
-  if grep -qiF 'webhook' "$scenario_dir/calls.jsonl"; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
-  if grep -qF -- '--show-secrets' "$scenario_dir/calls.jsonl"; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
+  without_root() { sed -e "s|$root|ROOT|g" -e "s|~${root#"$HOME"}|ROOT|g" "$@"; }
+  if without_root "$scenario_dir/out" "$scenario_dir/err" | grep -qF 'Webhook'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
+  if without_root "$scenario_dir/calls.jsonl" | grep -qiF 'webhook'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
+  if without_root "$scenario_dir/calls.jsonl" | grep -qF -- '--show-secrets'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
   [[ ! -e $scenario_dir/gh-repos-calls ]]
   jq -e '.issues | all(.[]; (.metadata.squad_kit_task // "") | IN("dependabot-filter", "dependabot-webhook", "dependabot-webhook-removal") | not)' "$scenario_dir/db.json" >/dev/null
   jq -c '[.autopilots[] | select(.title | startswith("Dependabot の PR の週次の確認 ")) | {id, triggers: [.id as $id | $ARGS.named.triggers[$id][] | {id, kind, cron_expression, timezone}]}]' --argjson triggers "$(jq -c .triggers "$scenario_dir/db.json")" "$scenario_dir/db.json" >"$scenario_dir/triggers-after"

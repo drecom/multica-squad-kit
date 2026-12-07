@@ -771,7 +771,7 @@ dde29cbf696a548fb343424c7dfe64c14da8092a8c1f2546f6d519e409325385  ./tests/projec
 6afd68832675b2c2b9138a3bbfebe34400faad8d6cb19acb470d186741fb72be  ./tests/project-failure-test.sh
 7976a422b481bfe58418c88028513e349307a9dcd143b94e04243fa0885d1b0c  ./tests/project-followup-failure-test.sh
 166a050d8aee55b54412def5d744ea8214e399b776f158e42bcaafe384143e88  ./tests/project-followup-repositories-test.sh
-e0af0761e47121f573604661afd2b21b619a377d2de50da482f1e666d299d4cd  ./tests/project-followup-test-lib.sh
+b28f34e02983eee7fbcf896b91e845a88c953945fd57237fe16453d0f890b46f  ./tests/project-followup-test-lib.sh
 06041135dd31ceadc5272650ecfb131ca47eedbc5cc4ca4ab4d4eaafae03af54  ./tests/project-followup-test.sh
 653e798c0f0cc0d568df63855781fd44fd6fea544f91a67aa88f8038facab6a2  ./tests/project-followup-webhook-test.sh
 039fe5d790c03ddd7d678af79acc3fd18b237951f4bb438ac0e2bdb2ee84b767  ./tests/project-issues-fixture.py
@@ -829,7 +829,7 @@ f172735d5b425f366097ee1d883a7e31e1eed4fa6dabbf3581e931ea7c7231f7  ./tests/setup-
 00c6842d564fdf64c24b079bb4f19acbdc4d5b36d8e6f7081edf5a7f1f9efd2e  ./tests/setup-runtimes-both-issues-test.sh
 e259e5100e441dca6c7feb65e2230c666dc4ad9f4c7eccb001d6a374d4d75240  ./tests/setup-runtimes-both-test.sh
 a129fe9998872d4eb634628a87fec001b76966083772bb2aa00dd19b29f7b5f7  ./tests/setup-runtimes-claude-record-link-test.sh
-986475c98b35d638a91e020ba731111bbe83c27543dfc88e708e57d8ef026807  ./tests/setup-runtimes-test-lib.sh
+e5998b7aa23afb5ab937c836399a9b5ec3c09d6225be7830bab1d1391b4f7548  ./tests/setup-runtimes-test-lib.sh
 19a31268fe16503029caea8a9400f00d443d63adccfa00630fa7a392829f454d  ./tests/setup-runtimes-webhook-answer-test.sh
 5e8ed7294fa15bc951ce384f979037961d8b602899fecc2bae59cdee34c12bd6  ./tests/setup-tag-test.sh
 961cfe788678d92e8aae5569ad69dbe032b9f629d31550833af7066deb2472b4  ./tests/setup-test.sh
