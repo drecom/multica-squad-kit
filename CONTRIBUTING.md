@@ -563,7 +563,7 @@ bash 3.2 では、`bash` を `/bin/bash` へのリンクにした一時のディ
 
 VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流すセットアップは、スタブを使う自動テストでは、実機の動作を確認しきれない。バージョンを出す前に、人が Mac と Windows の実機で次を確認し、結果をバージョンを上げる PR に書く。
 
-`manual.md` の「閉じ込めて動かす」の手順を使う。まだタグがないバージョンを確認するので、中では確認するコミットを取り出して `bash setup.sh --no-checkout` で流す。
+`manual.md` の「閉じ込めて動かす」の手順を使う。まだタグがないバージョンを確認するので、確認するコミットの 40 文字の SHA を PR に書き、中では新しい空のディレクトリへ `git clone https://github.com/drecom/multica-squad-kit` で取ってから `git checkout --detach <SHA>` で取り出す。`git rev-parse HEAD` がその SHA と同じで、`git status --porcelain --ignored` が何も出さないことを確認し、違うときはそこで止めて流さない。そろったら、そのルートで `bash scripts/manifest.sh` を流してから `bash setup.sh --no-checkout` で流す（[MANIFEST と混入の検査](#manifest-と混入の検査)）。
 
 1. スクリプトで VM を作り、中でセットアップを最後まで流す
 2. 中のエージェントが、許したリポジトリの checkout と PR の作成までできる。次の 3 つも確認する
