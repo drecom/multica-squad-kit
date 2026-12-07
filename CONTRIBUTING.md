@@ -932,7 +932,7 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 
 | 依存 | 種類 | 宣言のある場所 |
 | --- | --- | --- |
-| `actions/attest-build-provenance`、`actions/cache`、`actions/checkout`、`actions/create-github-app-token`、`github/codeql-action` | GitHub Actions | `.github/workflows/` |
+| `actions/attest-build-provenance`・`actions/cache`・`actions/checkout`・`actions/create-github-app-token`・`github/codeql-action` | GitHub Actions | `.github/workflows/` |
 | `Pillow` | Python のパッケージ | `tests/release-screens-requirements.txt` |
 
 次の道具は、バージョンの宣言がなく、調べるバージョンを決められないので、対象にしない。`npx markdownlint-cli2`、Homebrew や apt で入れるパッケージ、`multica`・`gh`・`jq`・`python3` などの外部の CLI である。これらにバージョンの宣言を足したときは、同じ PR で対象の表に行を足す。
