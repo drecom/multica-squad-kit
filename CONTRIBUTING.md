@@ -308,7 +308,7 @@ SQUAD_KIT_TEST_TIMEOUT=600 bash tests/run.sh tests/release-test.sh   # 上限を
 - `common/labels`: 1 行に `名前|色|説明` を書く
   - ワークスペースで 1 揃いを共有する
 - `tests/audit-targets.tsv`: 依存の監査の対象の表で、この表が正本になる
-  - 読む側は `tests/check-audit-targets.py` である
+  - 読む側は `tests/check-audit-targets.py` である。`bash scripts/check.sh` が流す
   - 列はタブ区切りで、依存・種類・宣言のある場所を書く。依存は宣言にある名前をそのまま書き、バージョンは書かない
   - 依存を足す・外す変更は、同じ PR でこの表の行を足すか消す
 - `tests/command-forms-table.tsv`: 参照のコマンド形の表で、`tests/command-forms-check.py` が読む
@@ -929,6 +929,8 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 依存の既知の脆弱性は、対象ごとに下のコマンドを流し、結果を「検出なし」「検出あり」「取得失敗」のどれかに読む。結果の報告のしかたと、手順がない依存の扱いは、役の指示に従う。プロジェクトの検証スキルの監査の節は、この節を指すだけにし、手順を写さない。
 
 対象は、このリポジトリがバージョンを宣言している依存である。正本は `tests/audit-targets.tsv` で、`tests/check-audit-targets.py` が宣言と照らす。
+
+この照合は `bash scripts/check.sh` の中で流れる。手元の確認と、PR の CI の `Checks`（`scripts` のジョブの `Syntax and integrity`）で流れ、Dependabot の PR でも同じである。表と宣言が食い違うと、不足か余りの依存の名前と、未対応の宣言のパスを出して失敗する。
 
 | 依存 | 種類 | 宣言のある場所 |
 | --- | --- | --- |
