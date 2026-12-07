@@ -255,8 +255,7 @@ PY
   jq -e 'all(.[].triggers[]; .id and .cron_expression and .timezone)' "$scenario_dir/triggers-before" >/dev/null
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  without_root() { sed -e "s|$root|ROOT|g" -e "s|~${root#"$HOME"}|ROOT|g" "$@"; }
-  if without_root "$scenario_dir/calls.jsonl" | grep -qF -- '--show-secrets'; then echo "FAIL tests/setup-runtimes-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
+  jq -se 'all(.[]; index("--show-secrets") == null)' "$scenario_dir/calls.jsonl" >/dev/null
   [[ ! -e $scenario_dir/gh-repos-calls ]]
   jq -e '.issues | all(.[]; (.metadata.squad_kit_task // "") | IN("dependabot-filter", "dependabot-webhook", "dependabot-webhook-removal") | not)' "$scenario_dir/db.json" >/dev/null
   jq -c '[.autopilots[] | select(.title | startswith("Dependabot の PR の週次の確認 ")) | {id, triggers: [.id as $id | $ARGS.named.triggers[$id][] | {id, kind, cron_expression, timezone}]}]' --argjson triggers "$(jq -c .triggers "$scenario_dir/db.json")" "$scenario_dir/db.json" >"$scenario_dir/triggers-after"
