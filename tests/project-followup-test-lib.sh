@@ -171,7 +171,7 @@ echo 'PASS progress: 選んだオートパイロットの件数に合わせ、0�
 
 for message in '表示したタスクを対象のプロジェクトで開き' 'skeleton/' 'CLAUDE_CONFIG_DIR=' 'CODEX_HOME='; do grep -qF "$message" "$test_dir/out"; done
 ! grep -qF 'Multica の画面で、スクワッド' "$test_dir/out"
-! grep -qF 'Webhook' "$test_dir/out" "$test_dir/err"
+if grep -qF 'Webhook' "$test_dir/out" "$test_dir/err"; then echo "FAIL tests/project-followup-test-lib.sh: 見つかってはいけない語がある" >&2; exit 1; fi
 echo 'PASS completion: 作成件数と起票されたタスク・ひな形・ログインを案内し、自動の作業を手で頼まず、Webhook の手順も出さない'
 echo 'PASS followup: 3つのオートパイロットを実 ID・指示・実行モード・プロジェクト・時刻とタイムゾーンで登録する'
 cp -R "$TEST_DB" "$test_dir/completed-one"

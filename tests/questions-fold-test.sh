@@ -91,7 +91,7 @@ fold short "$happy" --size 100 9
 grep -qxF '? 使うランタイム  ●●●●●●●' "$test_dir/short.txt"
 awk '/^\? 使うランタイム/ {open=NR} /^› 1/ && open && !input {input=NR} /^✔ 使うランタイム/ {done=NR} END {exit !(open && input && done == input + 1)}' "$test_dir/short.txt"
 grep -qF '✔ スクワッドに入れる人間  Member A' "$test_dir/short.txt"
-! grep -qE '^\? (ワークスペース|プロジェクト|リポジトリ|スクワッドに入れる人間)' "$test_dir/short.txt"
+if grep -qE '^\? (ワークスペース|プロジェクト|リポジトリ|スクワッドに入れる人間)' "$test_dir/short.txt"; then echo "FAIL tests/questions-fold-test.sh: 見つかってはいけない語がある" >&2; exit 1; fi
 [[ $(grep -c '^? ' "$test_dir/short.txt") == 3 ]]
 echo 'PASS fold: 高さに収まらない質問は縮めず、切らずに入力の行のあとへ ✔ を足し、前後の質問は縮める'
 

@@ -771,7 +771,7 @@ dde29cbf696a548fb343424c7dfe64c14da8092a8c1f2546f6d519e409325385  ./tests/projec
 6afd68832675b2c2b9138a3bbfebe34400faad8d6cb19acb470d186741fb72be  ./tests/project-failure-test.sh
 7976a422b481bfe58418c88028513e349307a9dcd143b94e04243fa0885d1b0c  ./tests/project-followup-failure-test.sh
 166a050d8aee55b54412def5d744ea8214e399b776f158e42bcaafe384143e88  ./tests/project-followup-repositories-test.sh
-64f2f1a28da6efca17f257b88144a078bede9dcfd15182bee741de5c76911aeb  ./tests/project-followup-test-lib.sh
+e0af0761e47121f573604661afd2b21b619a377d2de50da482f1e666d299d4cd  ./tests/project-followup-test-lib.sh
 06041135dd31ceadc5272650ecfb131ca47eedbc5cc4ca4ab4d4eaafae03af54  ./tests/project-followup-test.sh
 653e798c0f0cc0d568df63855781fd44fd6fea544f91a67aa88f8038facab6a2  ./tests/project-followup-webhook-test.sh
 039fe5d790c03ddd7d678af79acc3fd18b237951f4bb438ac0e2bdb2ee84b767  ./tests/project-issues-fixture.py
@@ -787,7 +787,7 @@ b7e02c98477d9ceb50a9ec3b23ea9013ace3f1e6f70858a233c372e0fba58a1c  ./tests/projec
 a74934ac52afb0e9c0aa6775d257191f910b296717da0ad787bb97069895788e  ./tests/project-runtimes-test.sh
 c8ca3aad78c1db4d258de9343ab468c123ab8b840a3d5a4fab2e7fd1001b93ac  ./tests/project-select-test.sh
 606b396f0ea71d2cde277c1ab6d98d841e46b8f16bb5afc11e3a304aefc2b56c  ./tests/project-test-lib.sh
-64c99fea23f975f86ad11ea795c1701fde117401d698fffd76a50c1c801b99bc  ./tests/questions-fold-test.sh
+7da89977c649ad1749318543106bd41431d327ad273b70c4bf1dd703bc755155  ./tests/questions-fold-test.sh
 7a87fbf937f5a66f83bc205be6265dba6c568692c9cfa60ece3ca4d65516d772  ./tests/questions-ui-pre-release-test.sh
 560cc64929d13e2367685e8d6dc21e02a01f4c5572bc851ec5ab05a9378c2f83  ./tests/questions-ui-test.sh
 1070d0133d6abe4d23ef44ad3b97e65d15830f6b30891421aa56d9ada63afc25  ./tests/release-assertions.sh
@@ -829,10 +829,10 @@ f172735d5b425f366097ee1d883a7e31e1eed4fa6dabbf3581e931ea7c7231f7  ./tests/setup-
 00c6842d564fdf64c24b079bb4f19acbdc4d5b36d8e6f7081edf5a7f1f9efd2e  ./tests/setup-runtimes-both-issues-test.sh
 e259e5100e441dca6c7feb65e2230c666dc4ad9f4c7eccb001d6a374d4d75240  ./tests/setup-runtimes-both-test.sh
 a129fe9998872d4eb634628a87fec001b76966083772bb2aa00dd19b29f7b5f7  ./tests/setup-runtimes-claude-record-link-test.sh
-4a61785cdab05d15f1e66e3f769bf877db981636b1230b477a3acf792bad12a2  ./tests/setup-runtimes-test-lib.sh
+986475c98b35d638a91e020ba731111bbe83c27543dfc88e708e57d8ef026807  ./tests/setup-runtimes-test-lib.sh
 19a31268fe16503029caea8a9400f00d443d63adccfa00630fa7a392829f454d  ./tests/setup-runtimes-webhook-answer-test.sh
 5e8ed7294fa15bc951ce384f979037961d8b602899fecc2bae59cdee34c12bd6  ./tests/setup-tag-test.sh
-759354e81287623b9e466cfc1cb1c88de893a85404ccb58567a2d32e4572f7b5  ./tests/setup-test.sh
+961cfe788678d92e8aae5569ad69dbe032b9f629d31550833af7066deb2472b4  ./tests/setup-test.sh
 352364c226f065ce934332f6a1e4a4d17a570eef305575f1849c451be110eb12  ./tests/setup-version-cache-check.sh
 5d92f8fe8998cb5f4681d0e48f7902c06768a0f30efdbd8c9e70fff3ec38874d  ./tests/setup-version-cache.sh
 bc409611cd6d7fb34cbac722040bef229d7c0bf63d31b844e64f64bd25fda2c9  ./tests/setup-version-test.sh
