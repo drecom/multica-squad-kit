@@ -46,9 +46,18 @@ workspace_read_skill() {
 	' >/dev/null <<<"$remote_skill" || return 2
 }
 
+workspace_read_common_skill() {
+	remote_skill=$(mc skill get "$1" --output json) || return 1
+	jq -e --arg id "$1" --arg name "$skill_name" '
+		def sha256: type=="string" and test("\\A[0-9a-f]{64}\\z");
+		.id==$id and .name==$name and (.content_hash|sha256) and
+		(.files|type=="array" and all(.[]; (.id|type=="string" and length>0) and (.path|type=="string" and length>0) and (.content_hash|sha256)))
+	' >/dev/null <<<"$remote_skill" || return 2
+}
+
 read_workspace_skill() {
 	local status=0
-	workspace_read_skill "$1" || status=$?
+	"${2:-workspace_read_skill}" "$1" || status=$?
 	[[ $status -ne 1 ]] || die "共通スキルを読めませんでした: $skill_name"
 	[[ $status -eq 0 ]] || die "共通スキルの応答が不正です: $skill_name"
 }
@@ -136,7 +145,7 @@ workspace_record() {
 
 workspace_update_failed() {
 	local reason=$1 prev_origin=$2 prev_hashes=$3 url=$4 restore note='取り込み元を戻していません。'
-	if remote_skill=$(mc skill get "$id" --with-content --output json 2>/dev/null) && jq -e --arg id "$id" '.id==$id and (.files|type=="array")' >/dev/null 2>&1 <<<"$remote_skill"; then
+	if workspace_read_common_skill "$id" 2>/dev/null; then
 		if jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null 2>&1 <<<"$remote_skill" && [[ $(workspace_remote_hashes) == "$prev_hashes" ]] && ! workspace_common_same; then
 			restore=$(jq -c --argjson origin "$prev_origin" '(.config // {}) | if $origin==null then del(.origin) else .origin=$origin end' <<<"$remote_skill") || restore=
 			if [[ -n $restore ]] && mc skill update "$id" --config "$restore" --output json >/dev/null 2>&1; then
@@ -184,7 +193,7 @@ sync_common_skills() {
 			result=$(mc skill import --url "$url" --on-conflict fail --output json) || die "共通スキルを取り込めませんでした: $skill_name"
 			id=$(jq -er --arg name "$skill_name" 'select(.status=="created" and .skill.name==$name) | .skill.id | select(type=="string" and length>0)' <<<"$result") || die '取り込みの応答が不正です。'
 		else
-			read_workspace_skill "$id"
+			read_workspace_skill "$id" workspace_read_common_skill
 			workspace_update_decision && continue
 			if ! workspace_can_update; then
 				if workspace_common_same && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
@@ -194,19 +203,19 @@ sync_common_skills() {
 				fi
 				continue
 			fi
-			read_workspace_skill "$id"
+			read_workspace_skill "$id" workspace_read_common_skill
 			workspace_update_decision && continue
 			prev_origin=$(jq -c '.config.origin' <<<"$remote_skill")
 			prev_hashes=$(workspace_remote_hashes)
 			config=$(jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}' <<<"$remote_skill")
 			mc skill update "$id" --config "$config" --output json >/dev/null || die 'スキルの取り込み元を更新できませんでした。'
 			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
-			workspace_read_skill "$id" || workspace_update_failed '更新後の共通スキルを読めませんでした。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
+			workspace_read_common_skill "$id" || workspace_update_failed '更新後の共通スキルを読めませんでした。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_record updated "$remote_version" "$target_version"
 			continue
 		fi
-		read_workspace_skill "$id"
+		read_workspace_skill "$id" workspace_read_common_skill
 		workspace_common_same || die '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。'
 	done
 }

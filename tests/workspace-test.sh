@@ -74,7 +74,12 @@ case $command_key in
 'skill list')
  if [[ -f $TEST_DB/bad-list ]]; then echo '{}'; elif [[ -f $TEST_DB/skill.json ]]; then jq '[{id:.id,name:.name}] + [{id:"unrelated-id",name:"personal-skill"}]' "$TEST_DB/skill.json"; else echo '[]'; fi ;;
 'skill get')
- [[ $3 == skill-a && $* == *--with-content* ]]; hashed "$TEST_DB/skill.json"
+ [[ $3 == skill-a ]]
+ case ${4-} in
+  --with-content) jq 'del(.content_hash) | .files|=map(del(.content_hash))' "$TEST_DB/skill.json" ;;
+  --output) hashed "$TEST_DB/skill.json" | jq 'del(.content) | .files|=map(del(.content))' ;;
+  *) exit 90 ;;
+ esac
  if [[ -f $TEST_DB/other-after-get ]]; then
   rm "$TEST_DB/other-after-get"
   jq --argjson config "$(cat "$TEST_DB/other-config")" '.config=$config' "$TEST_DB/skill.json" >"$TEST_DB/new.json"; replace "$TEST_DB/skill.json"
@@ -260,8 +265,8 @@ case "$1 $2" in
 'squad list') cat "$PF_DIR/pf-squad.json" ;;
 'agent get') cat "$PF_DIR/pf-agent.json" ;;
 'skill get')
- PATH=$PF_PATH MULTICA_WORKSPACE_ID=ws-a MULTICA_SERVER_URL=https://example.test "$PF_DIR/bin/multica" skill get skill-a --with-content --output json |
-  jq '.name="squad-handoff" | del(.content) | .files|=map(del(.content)) | .config.origin.source_url|=sub("/squad-check$";"/squad-handoff")' ;;
+ PATH=$PF_PATH MULTICA_WORKSPACE_ID=ws-a MULTICA_SERVER_URL=https://example.test "$PF_DIR/bin/multica" skill get skill-a --output json |
+  jq '.name="squad-handoff" | .config.origin.source_url|=sub("/squad-check$";"/squad-handoff")' ;;
 *) exit 90 ;;
 esac
 STUB
