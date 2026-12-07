@@ -932,7 +932,7 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 
 | 依存 | 種類 | 宣言のある場所 |
 | --- | --- | --- |
-| `actions/attest-build-provenance`、`actions/cache`、`actions/checkout`、`github/codeql-action` | GitHub Actions | `.github/workflows/` |
+| `actions/attest-build-provenance`、`actions/cache`、`actions/checkout`、`actions/create-github-app-token`、`github/codeql-action` | GitHub Actions | `.github/workflows/` |
 | `Pillow` | Python のパッケージ | `tests/release-screens-requirements.txt` |
 
 次の道具は、バージョンの宣言がなく、調べるバージョンを決められないので、対象にしない。`npx markdownlint-cli2`、Homebrew や apt で入れるパッケージ、`multica`・`gh`・`jq`・`python3` などの外部の CLI である。これらにバージョンの宣言を足したときは、同じ PR で対象の表に行を足す。
@@ -954,10 +954,10 @@ python3 -I tests/check-action-advisories.py --sarif tmp/action-advisories.sarif 
 
 | 終了コード | 出力の 1 行目 | 結果 |
 | --- | --- | --- |
-| 0 | `PASS action-advisories: 検出 0 件` | 4 つのアクションとも検出なし |
+| 0 | `PASS action-advisories: 検出 0 件` | 対象の表のアクションはすべて検出なし |
 | 1 | `FAIL action-advisories: 検出 <件数> 件` | 表の行にあるアクションは検出あり。行にないアクションは検出なし |
-| 2 | `ERROR action-advisories: <理由>` | 4 つのアクションとも取得失敗。理由を写す |
-| そのほか | そのほか | 4 つのアクションとも取得失敗。終了コードと出力の 1 行目を写す |
+| 2 | `ERROR action-advisories: <理由>` | 対象の表のアクションはすべて取得失敗。理由を写す |
+| そのほか | そのほか | 対象の表のアクションはすべて取得失敗。終了コードと出力の 1 行目を写す |
 
 検出ありのときは、1 行目のあとの表を読む。列は、規則・アクション・場所・内容の順である。ID は規則の列の GHSA ID である。別名と重大度は、ID ごとに次で読む。
 
