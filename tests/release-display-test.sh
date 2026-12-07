@@ -102,6 +102,17 @@ log_lacks '^release edit'
 [[ $(draft_flag) == true ]]
 ! grep -qF '✔ v1.6.0  ' "$case_dir/out"
 
+make_case verify-generated-manifest
+git -C "$work" rm -q MANIFEST
+commit_work 'Generate MANIFEST for this tag'
+tag_here
+add_release true
+seed_assets
+run_release "$test_dir/answer-y"
+[[ $rc == 0 && $(draft_flag) == false ]]
+grep -qF '✔ 配布物の中身' "$case_dir/out"
+no_leftover
+
 make_case edit-fails
 tag_here
 add_release true
