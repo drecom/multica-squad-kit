@@ -66,6 +66,9 @@ count_lines() { local n=0; [[ ! -f $1 ]] || n=$(wc -l <"$1"); printf '%s' "$((n)
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'issue get test-issue') stub emit issue-get "$dir/issue.json" ;;
+'issue runs test-issue')
+	[[ ! -f $dir/runs-fail ]] || { echo 'issue runs failed' >&2; exit 1; }
+	stub emit issue-runs "$dir/runs.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
 "agent get $3")
@@ -180,6 +183,10 @@ fixture agent-get | jq '. as $base | [
 	$base + {id: "other-codex-fixer", name: "other-codex-fixer-test", model: "gpt-6.2-sol", archived_at: null},
 	$base + {id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}
 ]' >"$test_dir/agents.json"
+run_item=$(fixture issue-runs)
+set_runs() {
+	jq -n --argjson base "$run_item" --args '[$ARGS.positional[] | split(":") as $p | $base + {agent_id: $p[0], status: $p[1]}]' -- "$@" >"$test_dir/runs.json"
+}
 set_roster() {
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 }
@@ -261,6 +268,8 @@ reset() {
 	: >"$test_dir/usage-reads"
 	cp "$test_dir/rules.base.json" "$test_dir/rules.json"
 	echo '[]' >"$test_dir/comments.json"
+	echo '[]' >"$test_dir/runs.json"
+	rm -f "$test_dir/runs-fail"
 	cp "$test_dir/issue.json" "$test_dir/issue.current.json"
 	cp "$test_dir/members.base.json" "$test_dir/members.json"
 	cp "$test_dir/usage.base.json" "$test_dir/usage.json"

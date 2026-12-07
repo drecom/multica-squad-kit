@@ -310,23 +310,6 @@ roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
 
-if mode == "lineage":
-    runs = load("runs.json")
-    counts = {"Claude": 0, "Codex": 0}
-    for run in runs:
-        key = key_of.get(run.get("agent_id"))
-        if run.get("status") != "completed" or key is None:
-            continue
-        for lineage, prefix in (("Claude", "claude-"), ("Codex", "codex-")):
-            if key in (prefix + "implementer", prefix + "fixer"):
-                counts[lineage] += 1
-    if counts["Claude"] == 0 and counts["Codex"] == 0:
-        designer = roles["designer"]
-        out({"lineage": "Claude" if str(designer.get("model") or "").startswith("claude-") else "Codex"})
-    if counts["Claude"] == counts["Codex"]:
-        out({"lineage": None})
-    out({"lineage": "Claude" if counts["Claude"] > counts["Codex"] else "Codex"})
-
 if mode not in ("analyze", "linkfail"):
     die("mode が不正")
 
@@ -508,6 +491,24 @@ def mention_role(role_id):
     return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
 
 
+keep_change = "最終レビューの依頼と残した ❌ が合わない。結果と指示の再確認が要る"
+review_ng = {
+    entry["reply"]["id"]: entry for entry in results
+    if entry["result"]["mark"] == "ng" and round_kind(entry["round"]) == "review"
+}
+final_snapshot = finals.get(round_id, {}).get("kept", [])
+
+
+def snapshot_matches(snapshot):
+    return {item["id"] for item in snapshot} == set(review_ng)
+
+
+def snapshot_current(snapshot):
+    return snapshot_matches(snapshot) and {item["id"]: item["instruction"] for item in snapshot} == {
+        item["id"]: item["instruction"] for item in kept_replies
+    }
+
+
 mismatched = [entry for entry in results if not matches(entry["result"], entry["round"])]
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
@@ -523,19 +524,45 @@ if mismatched:
         scope, pick = field(round_comment, "見る範囲:"), field(round_comment, "振り分け:")
         if not scope or not pick:
             stop("最終レビューの回に 見る範囲: か 振り分け: の行がない")
-        emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick})
+        if not snapshot_matches(final_snapshot):
+            stop(keep_change, True)
+        emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick, "kept": final_snapshot})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
+
+kept_replies = []
+if kind == "final":
+    if not snapshot_matches(final_snapshot):
+        stop(keep_change, True)
+    kept_replies = final_snapshot
+else:
+    keeps = judge.get("keeps") or []
+    latest = {}
+    for line in keeps:
+        entry = review_ng.get(line["target"])
+        if entry is not None and order[id(by_id[line["id"]])] > order[id(entry["reply"])]:
+            latest[line["target"]] = line
+        elif order[id(by_id[line["id"]])] > order[id(round_comment)]:
+            print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
+    for target, entry in review_ng.items():
+        line = latest.get(target)
+        if line is None:
+            continue
+        if not line["valid"]:
+            stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {line['instruction']}）", True)
+        kept_replies.append({"id": target, "instruction": line["instruction"]})
+kept_entries = [{"entry": review_ng[item["id"]], "instruction": item["instruction"]} for item in kept_replies]
+kept_ids = {id(item["entry"]) for item in kept_entries}
 
 flagged = [
     key_of.get(entry["id"], entry["id"]) for entry in results
-    if entry["result"]["design"] and (judge["short_path"] or entry["result"]["mark"] == "ng")
+    if entry["result"]["design"] and (judge["short_path"] or (entry["result"]["mark"] == "ng" and id(entry) not in kept_ids))
 ]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
     stop("短い道に重要のマークがある（通常の道へ戻して設計を頼む）")
 
-failed =[entry for entry in results if entry["result"]["mark"] == "ng"]
+failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
@@ -660,8 +687,19 @@ def finding_key(text):
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
 
 
+def kept_reading():
+    count, rows = 0, []
+    for item in kept_entries:
+        listed = finding_list(item["entry"]["reply"])
+        number = listed[0] if listed else 1
+        count += number
+        rows.append(f"- {safe_name(item['entry']['result']['name'])}: ❌ を直さずに残した {number} 件（指示: {item['instruction']}）。結果を読む")
+    return count, rows
+
+
 def reading(pairs):
-    count, rows, pre_total, pre_parts, dropped_any = 0, [], 0, [], False
+    count, rows = kept_reading()
+    pre_total, pre_parts, dropped_any = 0, [], False
     seen = set()
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])
@@ -811,6 +849,10 @@ def design_rollup():
 
 
 def merge(final_round):
+    if final_round:
+        snapshot = finals[final_round["id"]]["kept"]
+        if not snapshot_current(snapshot):
+            stop(keep_change, True)
     kept = design_rollup()
     confirmed, keys, lines, pairs = [], [], [], []
     for entry in results:
@@ -830,7 +872,7 @@ def merge(final_round):
         stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, **reading(pairs)})
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, "kept": kept_replies, **reading(pairs)})
 
 
 if short_path or not principal_ids:
@@ -841,14 +883,17 @@ same_commit = [
     comment for comment in comments
     if comment.get("id") in finals and (finals[comment.get("id")].get("commit") or "").lower() == commit.lower()
 ]
-for candidate in same_commit:
-    if not finals[candidate.get("id")]["ok"]:
-        stop(f"最終レビューを認められない（{finals[candidate.get('id')]['reason']}）")
 if same_commit:
-    pending = final_pending(max(same_commit, key=lambda comment: order[id(comment)]))
-    if pending is None:
-        merge(max(same_commit, key=lambda comment: order[id(comment)]))
-    stop(f"同じコミットの最終レビューが済んでいない: {pending}")
+    newest = max(same_commit, key=lambda comment: order[id(comment)])
+    if not finals[newest.get("id")]["ok"]:
+        stop(f"最終レビューを認められない（{finals[newest.get('id')]['reason']}）")
+    pending = final_pending(newest)
+    if pending is not None:
+        stop(f"同じコミットの最終レビューが済んでいない: {pending}")
+    if snapshot_current(finals[newest.get("id")]["kept"]):
+        merge(newest)
+    if kind == "final":
+        stop(keep_change, True)
 
 latest = None
 for comment in comments:
@@ -863,7 +908,7 @@ if latest is not None:
     result = parse_result(lines_of(latest[1]), latest[0].get("id"))
     if result is not None:
         previous_commit = hex_token(result["commit"])
-emit({"action": "final", "commit": commit, "previous": previous_commit})
+emit({"action": "final", "commit": commit, "previous": previous_commit, "kept": kept_replies})
 DECIDEPY
 
 read -r -d '' NOTE_PY <<'NOTEPY' || true
@@ -1738,8 +1783,8 @@ human_call() {
 }
 
 pick_role() {
-	local issue=$1 round=$2 process=$3 lineage=$4 task=$5 work=$6 out status=0 wait_line body id
-	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${lineage:+"$lineage"} --round "$round" 2>/dev/null) || status=$?
+	local issue=$1 round=$2 process=$3 scene=$4 task=$5 work=$6 out status=0 wait_line body id
+	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${scene:+"$scene"} --round "$round" 2>/dev/null) || status=$?
 	case $status in
 	0)
 		PICK_ROLE=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
@@ -1780,7 +1825,7 @@ started_record() {
 
 decide() {
 	local issue=$1 round=$2 work roster task marked res action leader principals commit kind id body mention
-	local keys mentions has_qa role_key role_id lineage runs range prev pr repo compare cmp_status form squad_status=0
+	local keys mentions has_qa role_key role_id range prev pr repo compare cmp_status form squad_status=0
 	local ci_monitor ci_monitor_status=0 started attempt now MERGE_REDO_FROM MERGE_REDO_HEAD
 	local MERGE_UPDATED_PR='' MERGE_UPDATED_HEAD=''
 	local -a ids=()
@@ -1874,6 +1919,7 @@ decide() {
 			[[ $form != final ]] || printf '振り分け: %s\n' "$(jq -r .pick <<<"$res")"
 			printf 'コミットが合わず頼み直す役: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
+			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
 			jq -r '.[]' <<<"$request_lines"
 			if [[ $form == final ]]; then
@@ -1902,12 +1948,7 @@ decide() {
 		printf '次の依頼: 修正\n依頼: %s\n' "$id"
 		;;
 	final)
-		lineage=''
-		if runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null); then
-			printf '%s' "$runs" >"$work/runs.json"
-			lineage=$(decide_py lineage "$work" | jq -r '.lineage // empty') || lineage=
-		fi
-		pick_role "$issue" "$round" principal "$lineage" "$task" "$work"
+		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役が名簿にない: $PICK_ROLE"
 		range='PR の差分全体'
@@ -1931,6 +1972,7 @@ decide() {
 			printf '返事を待つ役: %s\n' "$mention"
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
+			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
 			printf '%s\n' "$SQUAD_READ_RANGE_FINAL"
 		} >"$body"

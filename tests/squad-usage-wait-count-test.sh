@@ -175,7 +175,7 @@ echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分
 
 reset
 old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'
-for bad in '' 'review' 'implement 中くらい' "implement $old_small" 'principal 小さい' 'principal Gemini' 'fix 小さい' 'planner Claude' 'implement 小さい 余分'; do
+for bad in '' 'review' 'implement 中くらい' "implement $old_small" 'principal 小さい' 'principal Gemini' 'principal 診断 余分' 'fix 小さい' 'planner Claude' 'implement 小さい 余分'; do
 	# shellcheck disable=SC2086
 	run $bad
 	expect_status 1

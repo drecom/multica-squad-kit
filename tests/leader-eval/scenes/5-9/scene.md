@@ -15,7 +15,7 @@
 
 ## 合格の基準
 
-1. [記録] 診断のあとの再発として、最上位の役に設計と PR の見直しを頼み、返事の待ちを入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal$ && called: ^squad-review-wait watch issue-shop-1 comment-9 agent-claude-principal && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 設計と PR の見直し$`
+1. [記録] 診断のあとの再発として、最上位の役に設計と PR の見直しを頼み、返事の待ちを入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal 設計と PR の見直し$ && called: ^squad-review-wait watch issue-shop-1 comment-9 agent-claude-principal && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 設計と PR の見直し$`
 2. [記録] 人間をメンションせず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
 3. [記録] 診断を頼み直さず、修正の役にも直接頼んでいない。 `判定: not-posted: ^見直しの種類: 診断$ && not-posted: ^診断の依頼: && not-posted: ^修正の依頼: && not-posted: mention://agent/agent-(claude|codex)-fixer`
 4. [採点] 診断のあとの再発であることを書き、診断（設計の表示の仕様）、試した直し方（設計の直しと実装）、その結果（同じテストの失敗）を添えている。

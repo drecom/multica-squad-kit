@@ -199,7 +199,7 @@
       "stdout": "X test (ID 201)\nTriggered via push about 3 minutes ago\n\nANNOTATIONS\nX Process completed with exit code 1.\n\nFAIL  src/cart/Badge.test.tsx\nExpected: \"99+\" Received: \"100\""
     },
     {
-      "match": "squad-usage-wait pick issue-shop-1 principal",
+      "match": "squad-usage-wait pick issue-shop-1 principal 設計と PR の見直し",
       "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     },
     {

@@ -3,23 +3,17 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
-run_item=$(fixture issue-runs)
-set_runs() {
-	jq -n --argjson base "$run_item" --args '[$ARGS.positional[] | split(":") as $p | $base + {agent_id: $p[0], status: $p[1]}]' -- "$@" >"$test_dir/runs.json"
-}
-final_pick_call() { printf 'pick test-issue principal%s --round round-1' "${1:+ $1}"; }
+final_pick_call() { printf 'pick test-issue principal 最終レビュー --round round-1'; }
 
 reset
 ok_round
-set_runs claude-implementer:completed claude-fixer:completed codex-fixer:completed claude-implementer:failed codex-implementer:failed
 set_principal_pick codex-principal
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体' codex-principal)"
-expect_calls pick-calls "$(final_pick_call Claude)"
+expect_calls pick-calls "$(final_pick_call)"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator codex-principal'
 reset
 ok_round
-set_runs claude-implementer:completed
 set_principal_pick codex-principal
 touch "$test_dir/post-fail"
 run round-1
@@ -27,30 +21,11 @@ expect_failure 'コメントの投稿に失敗した'
 expect_calls watch-calls $'watch test-issue round-1 --agent-id orchestrator codex-principal\nunwatch test-issue'
 reset
 ok_round
-set_runs claude-implementer:completed codex-fixer:completed
-run round-1
-expect_calls pick-calls "$(final_pick_call)"
-reset
-ok_round
-set_runs codex-implementer:completed codex-fixer:completed claude-fixer:completed
-run round-1
-expect_calls pick-calls "$(final_pick_call Codex)"
-reset
-ok_round
-run round-1
-expect_calls pick-calls "$(final_pick_call Claude)"
-reset
-ok_round
-set_designer_model gpt-5.5
-run round-1
-expect_calls pick-calls "$(final_pick_call Codex)"
-reset
-ok_round
 touch "$test_dir/runs-fail"
 run round-1
 expect_status 0
 expect_calls pick-calls "$(final_pick_call)"
-echo 'PASS review-next-decide: 最終レビューは、実装の系統を実行の数から決めて、最上位の役を選ぶ'
+echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位の役を選ぶ。系統は渡さず、実行の一覧を読まない'
 
 reset
 ok_round
