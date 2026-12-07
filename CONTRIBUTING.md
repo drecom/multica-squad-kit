@@ -21,7 +21,7 @@
 | 画面に出す文 | `lib/ui.sh` の部品で出し、マークと配置で状態を示す |
 | 出力を変える PR で画面の画像を作る | `scripts/release.sh` の出力を変える PR に、前と後の画像を載せる |
 | ファイルとディレクトリの名前 | ASCII だけで書く |
-| MANIFEST と混入の検査 | MANIFEST を作り直し、混入は CI が検査する |
+| MANIFEST と混入の検査 | ビルドで MANIFEST を生成し、混入は CI が検査する |
 | バージョンを出す前に VM で確認する | 人が Mac と Windows の実機で確認する |
 | タグと Release を出す | 人間が `scripts/release.sh` で出す |
 | リポジトリの設定 | 管理者が Release とタグ、main と Actions を保護する |
@@ -148,7 +148,7 @@ flowchart TD
 
 ```bash
 bash scripts/check.sh
-bash scripts/manifest.sh
+bash scripts/build-assets.sh --commit HEAD tmp/assets
 bash tests/terms-test.sh                    # すべての変更で流す
 bash tests/run.sh tests/installation-test.sh # 関連テスト。選び方は下に書く
 npx markdownlint-cli2 '**/*.md' '#tmp/**'    # Markdown を変えたとき
@@ -159,13 +159,13 @@ SQUAD_KIT_FORBIDDEN_FILE=/path/outside/terms.txt bash tests/check-content.sh  # 
 手元では、変更の大きさによらず、次を流す。
 
 - 構文の確認
-- MANIFEST の作り直し
+- 配布物のビルドと MANIFEST の照合
 - 関連テスト
 - Markdown を変えたときの markdownlint
 
 用語の検査 `tests/terms-test.sh` は、関連テストに選ばれなくても、すべての変更で流す。PR の CI が流す範囲は、[テストで確認する範囲](#テストで確認する範囲)に書く。
 
-関連テストは、変えたテストのファイルと、変えたファイルの名前（パスの最後の部分）を含むテストのファイルである。`MANIFEST` は、作り直すと毎回変わるので、変えたファイルに数えない。Markdown を変えたときは、`tests/style-test.sh` と `tests/links-test.sh` も流す。関連テストが 1 本も選べないときは、選べなかったことを PR の確認に書き、CI で確認する。
+関連テストは、変えたテストのファイルと、変えたファイルの名前（パスの最後の部分）を含むテストのファイルである。Markdown を変えたときは、`tests/style-test.sh` と `tests/links-test.sh` も流す。関連テストが 1 本も選べないときは、選べなかったことを PR の確認に書き、CI で確認する。
 
 次のどれかに当たるときは、関連テストの代わりに、手元で `bash tests/run.sh` の全件を流す。
 
@@ -257,7 +257,7 @@ CI は、`scripts` の仕事を、macOS と Ubuntu のそれぞれで 4 つの�
 ```bash
 bash tests/run.sh <選んだファイル>
 bash scripts/check.sh
-bash scripts/manifest.sh && git diff --exit-code -- MANIFEST
+bash scripts/build-assets.sh --commit HEAD tmp/assets
 ```
 
 ### テスト 1 本ごとの時間の上限
@@ -405,7 +405,7 @@ PR の CI が保証することとしないことは、次の 2 つの表のと�
 
 | 保証すること | 流す所 |
 | --- | --- |
-| 構文の検査と、MANIFEST が中身と合うこと | macOS のシャード 1 |
+| 構文の検査 | macOS のシャード 1 |
 | Release の配布物を組み立てられること | `assets` の仕事 |
 | UUID が混じらないこと | `content` の仕事（`--public`） |
 | シンボリックリンクがないこと | `content` の仕事（`--public`） |
@@ -517,13 +517,15 @@ ASCII 以外の名前があると、配布物を作れず、バージョンを�
 bash scripts/build-assets.sh --commit HEAD tmp/assets
 ```
 
-止まったら、出た名前を ASCII に替えて、参照する文書とテストと `MANIFEST` を合わせる。
+止まったら、出た名前を ASCII に替えて、参照する文書とテストを合わせる。
 
 ## MANIFEST と混入の検査
 
-`MANIFEST` はファイル不足と改変を、登録前に検出するために残す。変更したらスクリプトで作り直す。
+`MANIFEST` は、登録前にファイルの不足と改変を検出するための一覧である。PR の CI と Release は同じビルドを使い、対象のコミットから取り出したファイルで一覧とハッシュを生成し、配布物に入れる。Git は `MANIFEST` を追跡しない。
 
-CI は同じ生成をして、コミットした `MANIFEST` と照合する。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
+開発用の作業ツリーで `setup.sh` を直接流すときは、ルートで `bash scripts/manifest.sh` を実行してから流す。原本を変更したら、開発用の一覧も生成し直す。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
+
+Release を公開する前に、タグから取り出したファイルで `MANIFEST` を生成し、配布物を展開したものと照合する。既に `MANIFEST` を含むタグは、その一覧を含めて従来の方法で照合する。
 
 混入の検査の一覧は、公開リポジトリに置かない。管理者が Environment `private-terms` の Secret `FORBIDDEN_TERMS` に一行一語で設定する。Environment は main のブランチだけに限り、main にマージ済みの検査コードだけが一覧を読む。設定と確認の方法は[リポジトリの設定](#リポジトリの設定)に従う。
 
@@ -661,7 +663,7 @@ flowchart TD
 `scripts/release.sh` は、公開の時点の `origin/main` の先頭にタグを付ける。バージョンを上げる PR で範囲を SHA で固定しても、そのあとに入った PR は同じバージョンに入る。そのため、次の順で進める。
 
 1. マージの直前に、`git fetch origin` のあと `git rev-parse --short origin/main` で先頭を読み直す。範囲を確認した先頭から進んでいれば、進んだ分の PR の知らせを確認し、ないものはこの PR に足す
-2. main を取り込んだ head で `MANIFEST` を作り直し、差分のないことを確認してから、この PR をマージする
+2. main を取り込んだ head で配布物のビルドが通ったことを確認してから、この PR をマージする
 3. マージから公開までの間は、ほかの PR をマージしない。知らせのないまま、同じバージョンに入るためである
 4. 公開したあとで、ほかの PR をマージする
 
@@ -930,7 +932,7 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 
 対象は、このリポジトリがバージョンを宣言している依存である。正本は `tests/audit-targets.tsv` で、`tests/check-audit-targets.py` が宣言と照らす。
 
-この照合は `bash scripts/check.sh` の中で流れる。手元の確認と、PR の CI の `Checks`（`scripts` のジョブの `Syntax and integrity`）で流れ、Dependabot の PR でも同じである。表と宣言が食い違うと、不足か余りの依存の名前と、未対応の宣言のパスを出して失敗する。
+この照合は `bash scripts/check.sh` の中で流れる。手元の確認と、PR の CI の `Checks`（`scripts` のジョブの `Syntax`）で流れ、Dependabot の PR でも同じである。表と宣言が食い違うと、不足か余りの依存の名前と、未対応の宣言のパスを出して失敗する。
 
 | 依存 | 種類 | 宣言のある場所 |
 | --- | --- | --- |

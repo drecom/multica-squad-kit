@@ -497,6 +497,13 @@ verify_draft() {
 	tar -xzf "$assets/$tar_name" -C "$vdir/archive" || verify_stop '配布物を展開できません。'
 	git archive --format=tar --prefix="multica-squad-kit-$version/" -o "$vdir/expected.tar" "$version" || verify_stop 'タグの中身を取り出せません。'
 	tar -xf "$vdir/expected.tar" -C "$vdir/expected" || verify_stop 'タグの中身を取り出せません。'
+	local tracked_manifest expected_root
+	tracked_manifest=$(git ls-tree "$version" -- MANIFEST) || verify_stop 'タグの MANIFEST の有無を確認できません。'
+	if [[ -z $tracked_manifest ]]; then
+		expected_root=$vdir/expected/multica-squad-kit-$version
+		bash scripts/manifest.sh --package "$expected_root" >"$vdir/manifest" || verify_stop 'タグから MANIFEST を生成できません。'
+		mv "$vdir/manifest" "$expected_root/MANIFEST" || verify_stop '検証用の MANIFEST を置けません。'
+	fi
 	diff -r "$vdir/archive" "$vdir/expected" >"$vdir/diff" 2>&1 || {
 		fail_verify
 		fail_step

@@ -49,12 +49,10 @@ def check(directory):
     require(files, 'ワークフローがない')
     privileged_workflows = {
         'private-terms-pr.yml': 'workflow_run:',
-        'dependabot-manifest.yml': 'pull_request_target:',
     }
     secret_environments = {
         'private-terms.yml': 'private-terms',
         'private-terms-pr.yml': 'private-terms',
-        'dependabot-manifest.yml': 'dependabot-manifest',
     }
     for path in files:
         lines = path.read_text(encoding='utf-8').splitlines()
@@ -90,21 +88,6 @@ def check(directory):
                 guarded += count
         require(guarded == secrets, f'{path.name}: 秘密の参照が保護されたジョブの外にある')
 
-    manifest = (directory / 'dependabot-manifest.yml').read_text(encoding='utf-8').splitlines()
-    require(section(section(manifest, 'on:', 0), 'pull_request_target:', 2) == [
-        '    branches: [main]', '    types: [opened, synchronize, reopened]',
-    ], 'dependabot-manifest: main 向けの PR のきっかけが違う')
-    require(section(manifest, 'permissions:', 0) == ['  contents: read'],
-            'dependabot-manifest: ワークフローの権限が違う')
-    require(section(section(manifest, 'manifest:', 2), 'if: >-', 4) == [
-        "      github.event.pull_request.user.login == 'dependabot[bot]' &&",
-        '      github.event.pull_request.head.repo.id == github.event.repository.id &&',
-        "      startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')",
-    ], 'dependabot-manifest: Dependabot の同じリポジトリの PR に限っていない')
-    checkout = action_body(manifest, 'actions/checkout')
-    require('          ref: ${{ github.sha }}' in checkout and '          persist-credentials: false' in checkout,
-            'dependabot-manifest: checkout が main の SHA と読み取りに限られていない')
-
     lines = (directory / 'check.yml').read_text(encoding='utf-8').splitlines()
     summary = section(lines, 'checks-passed:', 2)
     require('    if: always()' in summary, 'checks-passed: always() がない')
@@ -122,7 +105,7 @@ def check(directory):
     require(re.search(r'os: macos-[a-z0-9.-]+,', matrix), 'scripts: macOS の仕事がない')
     require(re.search(r'os: ubuntu-[a-z0-9.-]+,', matrix), 'scripts: Ubuntu の仕事がない')
     require("        if: matrix.os == 'macos-latest' && startsWith(matrix.shard, '1/')" in scripts,
-            'scripts: 構文と MANIFEST の確認が macOS のシャード 1 だけではない')
+            'scripts: 構文の確認が macOS のシャード 1 だけではない')
     for job in job_names(lines):
         limits = [line for line in section(lines, job + ':', 2) if line.startswith('    timeout-minutes:')]
         require(len(limits) == 1, f'{job}: 時間の上限がないか複数ある')
@@ -296,7 +279,7 @@ macos_rows = ''.join(f"          - {{ os: macos-latest, shard: {i}/4 }}\n" for i
 ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/4, lc_all: C }}\n" for i in range(1, 5))
 mutate('no-macos', 'check.yml', macos_rows, '', 'macOS の仕事がない')
 mutate('no-ubuntu', 'check.yml', ubuntu_rows, '', 'Ubuntu の仕事がない')
-mutate('integrity-shard', 'check.yml', "matrix.os == 'macos-latest' && ", '', '構文と MANIFEST の確認が macOS のシャード 1 だけではない')
+mutate('integrity-shard', 'check.yml', "matrix.os == 'macos-latest' && ", '', '構文の確認が macOS のシャード 1 だけではない')
 mutate('long-timeout', 'check.yml', '  scripts:\n    timeout-minutes: 25', '  scripts:\n    timeout-minutes: 26', 'scripts: timeout-minutes が 25 を超える')
 mutate('long-other-timeout', 'check.yml', '    timeout-minutes: 10\n    runs-on: ubuntu-24.04', '    timeout-minutes: 16\n    runs-on: ubuntu-24.04', 'timeout-minutes が 15 を超える')
 mutate('no-timeout', 'check.yml', '    timeout-minutes: 25\n', '', '時間の上限がないか複数ある')
@@ -306,8 +289,8 @@ mutate('ubuntu-no-locale', 'check.yml', '{ os: ubuntu-24.04, shard: 1/4, lc_all:
 locale_env_line = '          LC_ALL: ${{ matrix.lc_all }}\n'
 mutate('locale-not-passed', 'check.yml', locale_env_line, '', 'lc_all の値を LC_ALL に渡していない')
 mutate('locale-in-other-step', 'check.yml',
-       locale_env_line + '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n',
-       '        run: /bin/bash tests/run.sh\n      - name: Syntax and integrity\n        env:\n' + locale_env_line,
+       locale_env_line + '        run: /bin/bash tests/run.sh\n      - name: Syntax\n',
+       '        run: /bin/bash tests/run.sh\n      - name: Syntax\n        env:\n' + locale_env_line,
        'lc_all の値を LC_ALL に渡していない')
 mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
 mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '流し直しの手順')
