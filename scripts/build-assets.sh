@@ -127,7 +127,13 @@ tar -xzf "$work/$asset" -C "$extract" || stop '配布物を展開できません
 [[ $(ls -A "$extract") == "${prefix%/}" ]] || stop "展開した一番上が、$prefix の 1 つのディレクトリだけではありません。"
 root_dir=$extract/${prefix%/}
 [[ -z $(find "$root_dir" ! -type f ! -type d -print -quit) ]] || stop '展開したものに、通常のファイルとディレクトリのどちらでもないものがあります。'
-[[ -f $root_dir/MANIFEST ]] || stop '配布物に MANIFEST がありません。'
+tracked_manifest=$(git ls-tree "$target" -- MANIFEST) || stop 'MANIFEST の有無を確認できません。'
+if [[ -n $tracked_manifest ]]; then
+	[[ -f $root_dir/MANIFEST ]] || stop '配布物に MANIFEST がありません。'
+else
+	bash scripts/manifest.sh --package "$root_dir" >"$work/manifest" || stop '配布物の MANIFEST を生成できません。'
+	mv "$work/manifest" "$root_dir/MANIFEST"
+fi
 (cd "$root_dir" && find . -type f ! -path ./MANIFEST | sort) >"$work/files.actual"
 sed 's/^[0-9a-f]\{64\}  //' "$root_dir/MANIFEST" | sort >"$work/files.manifest"
 cmp -s "$work/files.actual" "$work/files.manifest" || stop 'MANIFEST の一覧と、配布物の中のファイルが一致しません。'
@@ -135,6 +141,11 @@ cmp -s "$work/files.actual" "$work/files.manifest" || stop 'MANIFEST の一覧�
 	cat "$work/shasum.log" >&2
 	stop '配布物の中のファイルが、MANIFEST のハッシュと合いません。'
 }
+
+if [[ -z $tracked_manifest ]]; then
+	COPYFILE_DISABLE=1 tar -czf "$work/$asset" -C "$extract" "${prefix%/}" || stop '配布物を作れませんでした。'
+	bash install.sh --check-listing "$version" "$work/$asset" || stop 'CONTRIBUTING.md の「ファイルとディレクトリの名前」を確認してください。'
+fi
 
 mkdir -p "$out"
 cp "$work/$asset" "$out/$asset"

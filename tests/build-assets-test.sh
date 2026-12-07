@@ -143,10 +143,29 @@ make_repo manifest-missing
 printf '%s  ./not-there.txt\n' "$(printf x | shasum -a 256 | cut -d' ' -f1)" >>"$repo/MANIFEST"
 retag 'MANIFEST lists a missing file'
 expect_stop 'MANIFEST の一覧と、配布物の中のファイルが一致しません'
-make_repo manifest-none
+make_repo manifest-generated
 git -C "$repo" rm -q MANIFEST
-retag 'No MANIFEST'
-expect_stop '配布物に MANIFEST がありません'
+mkdir -p "$repo/.github/workflows"
+workflow=$repo/.github/workflows/check.yml
+printf '      - uses: actions/checkout@v6\n' >"$workflow"
+retag 'Stop tracking MANIFEST'
+printf '      - uses: actions/checkout@v7\n' >"$workflow"
+retag 'Dependabot updates an action without tracking MANIFEST'
+printf 'stale manifest\n' >"$repo/MANIFEST"
+printf 'uncommitted change\n' >"$workflow"
+run_build v1.6.0 "$case_dir/assets"
+[[ $rc == 0 ]]
+run_build --commit HEAD "$case_dir/commit-assets"
+[[ $rc == 0 ]]
+mkdir "$case_dir/from-tag" "$case_dir/from-commit"
+tar -xzf "$case_dir/assets/multica-squad-kit-v1.6.0.tar.gz" -C "$case_dir/from-tag"
+tar -xzf "$case_dir/commit-assets/multica-squad-kit-v1.6.0.tar.gz" -C "$case_dir/from-commit"
+package=$case_dir/from-tag/multica-squad-kit-v1.6.0
+diff -r "$case_dir/from-tag" "$case_dir/from-commit"
+grep -qxF '      - uses: actions/checkout@v7' "$package/.github/workflows/check.yml"
+(cd "$package" && shasum -a 256 -c MANIFEST >/dev/null)
+grep -qxF 'stale manifest' "$repo/MANIFEST"
+no_leftover
 
 make_repo symlink
 ln -s setup.sh "$repo/link"

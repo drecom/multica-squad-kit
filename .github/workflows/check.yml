@@ -54,12 +54,9 @@ jobs:
           SQUAD_KIT_TEST_SHARD: ${{ matrix.shard }}
           LC_ALL: ${{ matrix.lc_all }}
         run: /bin/bash tests/run.sh
-      - name: Syntax and integrity
+      - name: Syntax
         if: matrix.os == 'macos-latest' && startsWith(matrix.shard, '1/')
-        run: |
-          bash scripts/check.sh
-          bash scripts/manifest.sh
-          git diff --exit-code -- MANIFEST
+        run: bash scripts/check.sh
   assets:
     timeout-minutes: 10
     runs-on: ubuntu-24.04
