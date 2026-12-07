@@ -569,9 +569,9 @@ VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流す
 
 ```bash
 (
-  set -o pipefail
-  export MULTICA_WORKSPACE_ID=<ワークスペースの ID>
-  mkdir -p tmp &&
+  set -o pipefail &&
+    export MULTICA_WORKSPACE_ID=<ワークスペースの ID> &&
+    mkdir -p tmp &&
     (cd common/skills/squad-handoff && zip -qr ../../../tmp/squad-handoff.zip .) &&
     id=$(multica skill import --file tmp/squad-handoff.zip --on-conflict fail --output json | jq -er 'select(.status=="created") | .skill.id') &&
     url="https://github.com/drecom/multica-squad-kit/tree/$(cat VERSION)/common/skills/squad-handoff" &&
@@ -580,7 +580,7 @@ VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流す
 ) && bash setup.sh --no-checkout
 ```
 
-登録のコマンドが 1 つでも失敗すると、ブロックはそこで止まり、セットアップを流さない。そのときは原因を直し、新しいワークスペースでこのブロックからやり直す。セットアップが「共通スキルの再取得に失敗しました。」で止まったら、登録したスキルが取り出したファイルと違うので、その結果を PR に書き、続けない。
+ブロックのコマンドが 1 つでも失敗すると、そこで止まり、セットアップを流さない。そのときは原因を直し、新しいワークスペースでこのブロックからやり直す。セットアップが「共通スキルの再取得に失敗しました。」で止まったら、登録したスキルが取り出したファイルと違うので、その結果を PR に書き、続けない。
 
 1. スクリプトで VM を作り、中でセットアップを最後まで流す
 2. 中のエージェントが、許したリポジトリの checkout と PR の作成までできる。次の 3 つも確認する
