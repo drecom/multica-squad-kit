@@ -568,18 +568,19 @@ VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流す
 セットアップは、共通スキル `squad-handoff` を `VERSION` のタグの GitHub の URL から取り込むので、タグがないと止まる。中身と説明と取り込み元が同じスキルがあれば、セットアップは取り直さない。そこで、確認に使う新しいワークスペースへ、取り出したファイルからそのスキルを先に登録し、取り込み元をそのタグの URL にしておく。そのルートで次を流し、`<ワークスペースの ID>` には、セットアップで選ぶワークスペースの ID を入れる。
 
 ```bash
-export MULTICA_WORKSPACE_ID=<ワークスペースの ID>
-mkdir -p tmp
-(cd common/skills/squad-handoff && zip -qr ../../../tmp/squad-handoff.zip .)
-id=$(multica skill import --file tmp/squad-handoff.zip --on-conflict fail --output json | jq -er 'select(.status=="created") | .skill.id')
-url="https://github.com/drecom/multica-squad-kit/tree/$(cat VERSION)/common/skills/squad-handoff"
-config=$(multica skill get "$id" --output json | jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}')
-multica skill update "$id" --config "$config" --output json >/dev/null
-unset MULTICA_WORKSPACE_ID
-bash setup.sh --no-checkout
+(
+  set -o pipefail
+  export MULTICA_WORKSPACE_ID=<ワークスペースの ID>
+  mkdir -p tmp &&
+    (cd common/skills/squad-handoff && zip -qr ../../../tmp/squad-handoff.zip .) &&
+    id=$(multica skill import --file tmp/squad-handoff.zip --on-conflict fail --output json | jq -er 'select(.status=="created") | .skill.id') &&
+    url="https://github.com/drecom/multica-squad-kit/tree/$(cat VERSION)/common/skills/squad-handoff" &&
+    config=$(multica skill get "$id" --output json | jq -ec --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}') &&
+    multica skill update "$id" --config "$config" --output json >/dev/null
+) && bash setup.sh --no-checkout
 ```
 
-途中のコマンドが失敗したら、そこで止めてセットアップを流さない。セットアップが「共通スキルの再取得に失敗しました。」で止まったら、登録したスキルが取り出したファイルと違うので、その結果を PR に書き、続けない。
+登録のコマンドが 1 つでも失敗すると、ブロックはそこで止まり、セットアップを流さない。そのときは原因を直し、新しいワークスペースでこのブロックからやり直す。セットアップが「共通スキルの再取得に失敗しました。」で止まったら、登録したスキルが取り出したファイルと違うので、その結果を PR に書き、続けない。
 
 1. スクリプトで VM を作り、中でセットアップを最後まで流す
 2. 中のエージェントが、許したリポジトリの checkout と PR の作成までできる。次の 3 つも確認する
