@@ -3512,7 +3512,7 @@ FIXED_LINE_HEADS = (
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:",
-    "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:",
+    "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
 
@@ -3585,6 +3585,7 @@ DECIDE = "返事の待ち: 次の依頼を決めます"
 READY = "返事がそろいました"
 UNREADABLE_STOP = "読めない制御記録で止まりました"
 NOMINATION = "数えない行の知らせ:"
+RECOVER = "レビュー結果の再報告:"
 NOTICE_STOP = "数えない行があります"
 NOTICE_LINE = "数えない行:"
 SAVED_RESULT = "保存した結果:"
@@ -3667,6 +3668,18 @@ def has_result_line(lines):
 
 def is_result(i):
     return has_result_line(parsed[i]["placed"])
+
+
+def recovery_request(i):
+    info = parsed.get(i)
+    if not info or not info["agent"] or info["author"] not in leaders:
+        return None
+    values = (field(i, RECOVER) or "").split()
+    if len(values) != 2 or values[0] not in parsed or pos[values[0]] >= pos[i]:
+        return None
+    round_id, role = values
+    leader = next((parsed[j]["author"] for j in chain_of(round_id) if parsed[j]["author"] in leaders), None)
+    return (round_id, role) if leader == info["author"] else None
 
 
 def prev_of(i):
@@ -4335,6 +4348,21 @@ elif mode == "state":
         after = [j for j in sequence if pos[j] > pos[r]]
         agents = [j for j in after if parsed[j]["agent"]]
         results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
+        returned = {parsed[j]["author"] for j in results if parsed[j]["author"] in roles}
+        requested = set()
+        unreported = {}
+        for j in agents:
+            info = parsed[j]
+            recovery = recovery_request(j)
+            if recovery and recovery[0] == r:
+                requested.add(recovery[1])
+            if info["parent_id"] != r:
+                continue
+            if info["author"] in roles and info["author"] not in returned and not is_result(j):
+                head = next((line for line in info["placed"] if line.strip() and line != "/note"
+                             and not line.startswith(("確認したコミット:", "設計への指摘:"))), "")
+                if MARK.match(head or info["first_line"]):
+                    unreported[info["author"]] = j
         records = sorted((parsed[j]["ns"], j) for j in agents if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE))
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
         ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"])
@@ -4344,7 +4372,8 @@ elif mode == "state":
         started = [j for j in controls if j in run_ids or mentions_outside_code(contents[j])]
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
-            "returned": sorted({parsed[j]["author"] for j in results if parsed[j]["author"] in roles}),
+            "returned": sorted(returned),
+            "unreported": {role: result for role, result in sorted(unreported.items()) if role not in requested},
             "ready_ids": ready_ids,
             "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM)),
             "decide_ids": [j for _, j in records],
@@ -4386,6 +4415,9 @@ elif mode == "notice":
     emit(found)
 elif mode == "report_target":
     trigger, role = args
+    recovery = recovery_request(trigger)
+    if recovery and recovery[1] == role:
+        trigger = recovery[0]
     r = latest_round()
     rows = [p for p in uncounted_list(r, trigger) if p["id"] == trigger]
     if trigger in parsed and parsed[trigger]["agent"] and recognize(trigger)[0]:
@@ -4394,7 +4426,7 @@ elif mode == "report_target":
         case = "unreadable"
     else:
         case = "none"
-    emit({"case": case, "rows": rows if case == "none" else []})
+    emit({"case": case, "round": trigger, "rows": rows if case == "none" else []})
 elif mode == "check_report":
     trigger = args[0]
     placed, _, uncounted, _ = parse(data["body"])

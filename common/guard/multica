@@ -34,6 +34,9 @@ parse_args() {
 	local arg flag value word_count=0 after_flags=false path_done=false
 	options=()
 	words=()
+	connection=()
+	issue=
+	parent=
 	while (( $# > 0 )); do
 		arg=$1
 		shift
@@ -44,7 +47,7 @@ parse_args() {
 				flag=${arg%%=*}
 				value=${arg#*=}
 				case $flag in
-				--profile | --server-url | --workspace-id | --content | --content-file | \
+				--profile | --server-url | --workspace-id | --parent | --content | --content-file | \
 				--title | --description | --description-file | --attachment | \
 				--old | --new | --old-file | --new-file)
 					if [[ $arg != *=* ]]; then
@@ -71,6 +74,8 @@ parse_args() {
 					;;
 				esac
 				case $flag in
+				--profile | --server-url | --workspace-id) connection+=("$flag=$value") ;;
+				--parent) parent=$value ;;
 				--content* | --title | --description* | --attachment | --old | --new | --old-file | --new-file)
 					options+=("$flag" "$value") ;;
 				esac
@@ -88,6 +93,8 @@ parse_args() {
 			elif (( word_count == 3 )); then
 				path_done=true
 			fi
+		elif [[ -z $issue ]]; then
+			issue=$arg
 		fi
 	done
 }
@@ -136,10 +143,14 @@ for (( i = 1; i < ${#checks[@]}; i += 3 )); do
 done
 
 scan_inputs() {
-	python3 -I - "$stdin_file" "${checks[@]}" <<'PY'
+	python3 -I - "$stdin_file" "$target" "$issue" "$parent" "$real_multica" "${#connection[@]}" \
+		${connection[@]+"${connection[@]}"} "${checks[@]}" <<'PY'
 import io
+import json
 import os
+import re
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -200,7 +211,57 @@ def report_match(location, first_lines, count):
           "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
 
 
-stdin_file, *checks = sys.argv[1:]
+def review_reply_head(label, kind, value, stdin_file):
+    if label != "本文":
+        return False
+    if kind == "inline":
+        head = os.fsencode(value)[:4096]
+    else:
+        try:
+            fd = os.open(stdin_file if kind == "stdin" else value, os.O_RDONLY | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    return False
+                head = source.read(4096)
+        except OSError:
+            return False
+    for line in head.decode("utf-8", errors="replace").splitlines():
+        if not line.strip() or line == "/note" or line.startswith(("確認したコミット:", "設計への指摘:", "返事の回:")):
+            continue
+        return re.match(r"^(❌|⚠️?|✅)\s+[^\s:：]+[:：]\s*\S", line) is not None
+    return False
+
+
+def waits_for_reviewer(cli, connection, issue, parent, agent):
+    try:
+        result = subprocess.run(
+            [cli, *connection, "issue", "comment", "list", issue, "--full", "--output", "json"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True,
+        )
+        comments = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    if not isinstance(comments, list):
+        return False
+    for comment in comments:
+        if (isinstance(comment, dict) and comment.get("id") == parent
+                and comment.get("author_type") == "agent" and comment.get("author_id") != agent):
+            content = comment.get("content")
+            if not isinstance(content, str):
+                return False
+            for line in content.splitlines():
+                if line.startswith("返事を待つ役:") and f"](mention://agent/{agent})" in line:
+                    return True
+                if line.startswith("レビュー結果の再報告:"):
+                    fields = line.split()
+                    if len(fields) == 3 and fields[2] == agent:
+                        return True
+            return False
+    return False
+
+
+stdin_file, target, issue, parent, cli, count, *args = sys.argv[1:]
+connection, checks = args[:int(count)], args[int(count):]
 stdin_matches = None
 blocked = False
 old_blocked = False
@@ -240,6 +301,15 @@ if blocked:
               "記法のない説明の全体を `issue update` の `--description-file` と `--description-base-revision` で送り直す。",
               file=sys.stderr)
     sys.exit(1)
+
+agent = os.environ.get("MULTICA_AGENT_ID")
+if (target == "comment-add" and issue and parent and agent
+        and os.environ.get("SQUAD_KIT_REVIEW_REPORT_PARENT") != parent
+        and any(review_reply_head(label, kind, value, stdin_file)
+                for label, kind, value in zip(checks[::3], checks[1::3], checks[2::3]))
+        and waits_for_reviewer(cli, connection, issue, parent, agent)):
+    sys.exit("multica のガード: このレビュー依頼は返事を集計するため、結果を送らずに止めた。"
+             "\n同じ結果のファイルを `squad-review-wait report <タスク> <依頼のコメント> <結果のファイル>` で送る。")
 PY
 }
 
