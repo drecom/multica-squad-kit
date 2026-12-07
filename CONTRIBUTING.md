@@ -563,7 +563,23 @@ bash 3.2 では、`bash` を `/bin/bash` へのリンクにした一時のディ
 
 VM を作るスクリプト（`vm/lima.sh` と `vm/wsl.ps1`）と、中で流すセットアップは、スタブを使う自動テストでは、実機の動作を確認しきれない。バージョンを出す前に、人が Mac と Windows の実機で次を確認し、結果をバージョンを上げる PR に書く。
 
-`manual.md` の「閉じ込めて動かす」の手順を使う。まだタグがないバージョンを確認するので、確認するコミットの 40 文字の SHA を PR に書き、中では新しい空のディレクトリへ `git clone https://github.com/drecom/multica-squad-kit` で取ってから `git checkout --detach <SHA>` で取り出す。`git rev-parse HEAD` がその SHA と同じで、`git status --porcelain --ignored` が何も出さないことを確認し、違うときはそこで止めて流さない。そろったら、そのルートで `bash scripts/manifest.sh` を流してから `bash setup.sh --no-checkout` で流す（[MANIFEST と混入の検査](#manifest-と混入の検査)）。
+`manual.md` の「閉じ込めて動かす」の手順を使う。まだタグがないバージョンを確認するので、確認するコミットの 40 文字の SHA を PR に書き、中では新しい空のディレクトリへ `git clone https://github.com/drecom/multica-squad-kit` で取り、`cd multica-squad-kit` で入ってから `git checkout --detach <SHA>` で取り出す。`git rev-parse HEAD` がその SHA と同じで、`git status --porcelain --ignored` が何も出さないことを確認し、違うときはそこで止めて流さない。そろったら、そのルートで `bash scripts/manifest.sh` を流す（[MANIFEST と混入の検査](#manifest-と混入の検査)）。
+
+セットアップは、共通スキル `squad-handoff` を `VERSION` のタグの GitHub の URL から取り込むので、タグがないと止まる。中身と説明と取り込み元が同じスキルがあれば、セットアップは取り直さない。そこで、確認に使う新しいワークスペースへ、取り出したファイルからそのスキルを先に登録し、取り込み元をそのタグの URL にしておく。そのルートで次を流し、`<ワークスペースの ID>` には、セットアップで選ぶワークスペースの ID を入れる。
+
+```bash
+export MULTICA_WORKSPACE_ID=<ワークスペースの ID>
+mkdir -p tmp
+(cd common/skills/squad-handoff && zip -qr ../../../tmp/squad-handoff.zip .)
+id=$(multica skill import --file tmp/squad-handoff.zip --on-conflict fail --output json | jq -er 'select(.status=="created") | .skill.id')
+url="https://github.com/drecom/multica-squad-kit/tree/$(cat VERSION)/common/skills/squad-handoff"
+config=$(multica skill get "$id" --output json | jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}')
+multica skill update "$id" --config "$config" --output json >/dev/null
+unset MULTICA_WORKSPACE_ID
+bash setup.sh --no-checkout
+```
+
+途中のコマンドが失敗したら、そこで止めてセットアップを流さない。セットアップが「共通スキルの再取得に失敗しました。」で止まったら、登録したスキルが取り出したファイルと違うので、その結果を PR に書き、続けない。
 
 1. スクリプトで VM を作り、中でセットアップを最後まで流す
 2. 中のエージェントが、許したリポジトリの checkout と PR の作成までできる。次の 3 つも確認する
