@@ -31,7 +31,7 @@ skills: squad-handoff
 
 ## 場面と手順
 
-どの場面でも、先に squad-handoff の `references/` から `leader-receive.md` の「受け取ったら確認すること」と `leader-principles.md` の「判断の優先の原則の 2〜6」を読む。そのあと、場面の行の右の列の参照を読む。記憶で済ませない。
+どの場面でも、先に squad-handoff の `references/` から `leader-receive.md` の「受け取ったら確認すること」と `leader-principles.md` の「判断の優先の原則の 2〜6」を読む。そのあと、場面の行の右の列の参照を読む。記憶で済ませない。参照は、squad-preflight が出した手順を読む場所の references/ から読み、ホストのほかの場所にある原本や写しを探して読まない。
 
 | 場面 | 必ずすること | 読む参照 |
 | --- | --- | --- |

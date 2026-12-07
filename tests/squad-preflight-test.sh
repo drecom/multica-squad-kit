@@ -177,7 +177,7 @@ echo 'PASS preflight: 正常時はガードと実行の ID を確認し、CLI �
 
 cp "$test_dir/agent.json" "$agent_response"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 9 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 10 && ! -s $test_dir/err ]]
 jq -se --arg id "$skill_id" '. == [
  ["squad","list","--output","json"], ["agent","get","fixture-agent","--output","json"],
  ["skill","get",$id,"--output","json"],
@@ -204,7 +204,7 @@ echo 'PASS preflight: 欄を読む子のBashも、BASH_ENVを読み直してPATH
 	printf '%s\n' 'not json' >"$test_dir/invalid-task-env.json"
 	printf '%s\n' '{"active":1}' >"$test_dir/wrong-shape.json")
 PREFLIGHT_RUN_ID= PREFLIGHT_ENV_FILE="$test_dir/task-env.json" run_preflight 0 "$guard_bin:$test_dir/tools"
-[[ $(wc -l <"$test_dir/out") -eq 5 && ! -s $test_dir/err && -s $test_dir/calls.jsonl ]]
+[[ $(wc -l <"$test_dir/out") -eq 6 && ! -s $test_dir/err && -s $test_dir/calls.jsonl ]]
 grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 実行の環境のファイル）。' "$test_dir/out"
 [[ ! -e $test_dir/token-in-cli-env ]]
 assert_no_run_values 'file-run|fake-preflight-env-token' "$test_dir/out" "$test_dir/err" "$test_dir/calls.jsonl"
@@ -278,16 +278,16 @@ jq 'map(del(.source_task_id))' "$test_dir/responses/issue-comments.json" >"$test
 jq -e 'map(.author_type) | index("agent") != null and index("system") != null' "$test_dir/changed.json" >/dev/null
 mv "$test_dir/changed.json" "$test_dir/responses/issue-comments.json"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 9 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 10 && ! -s $test_dir/err ]]
 grep -qxF 'squad-preflight: issue-comments の欄を確認しました。' "$test_dir/out"
 reset_responses
 echo 'PASS preflight: エージェントとシステムのコメントに source_task_id がなくても、終了 0 になる'
 
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 9 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 10 && ! -s $test_dir/err ]]
 printf '%s (commit: other)\n' "$different_version" >"$test_dir/version"
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
-[[ $(wc -l <"$test_dir/out") -eq 9 && ! -s $test_dir/err ]]
+[[ $(wc -l <"$test_dir/out") -eq 10 && ! -s $test_dir/err ]]
 echo 'PASS preflight: 読み取りが通れば、バージョンもコミットも違いを知らせない'
 
 echo squad-list >"$test_dir/cli-fail"
@@ -354,6 +354,7 @@ for mode in task explicit-task no-task explicit-no-task; do
 	explicit-no-task) run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff ;;
 	esac
 	grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+	grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 	[[ ! -s $test_dir/err ]]
 	jq -es --arg id "$skill_id" --arg mode "$mode" '
 		.[0:3] == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"],["skill","get",$id,"--output","json"]]
@@ -504,11 +505,13 @@ restore_copy() {
 
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
 grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 rm -rf -- "$work_dir/.claude"
 write_copy "$codex_copy"
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
 grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$codex_copy" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 restore_copy
 mkdir -p "$work_dir/multica-squad-kit/lib"

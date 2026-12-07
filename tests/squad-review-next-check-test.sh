@@ -49,7 +49,7 @@ kind_lines=(
 	'レビュー（観点の行）|観点: code-reviewer（テスト）|REVIEW'
 	'レビューの頼み直し|コミットが合わず頼み直す役: [@review](mention://agent/agent-a)|REVIEW'
 	'ZIP のレビュー（種類の行がない）|確認するコミット: archive.zip sha256|REVIEW'
-	'最終レビュー|見直しの種類: 最終レビュー|FINAL'
+	'最終レビュー|見直しの種類: 最終レビュー\n前の回: previous|FINAL'
 	'設計の見直し|見直しの種類: 設計の見直し|DESIGN'
 	'設計と PR の見直し|見直しの種類: 設計と PR の見直し|DESIGN'
 )
@@ -57,11 +57,13 @@ for entry in "${kind_lines[@]}"; do
 	IFS='|' read -r label kind_line const <<<"$entry"
 	name=SQUAD_READ_RANGE_$const
 	line=${!name}
+	kind_line=${kind_line//\\n/$'\n'}
 	base=$'確認するコミット: abc\n'"$plain_role"$'\n'"$kind_line"
 	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $line" "$label: 行がない" "$(jq -Rs . <<<"$base")"
 	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 文が違う" "$(jq -Rs . <<<"$base"$'\n読む範囲: 全部読む')"
 	expect_check 1 "読む範囲: の行の文が違う。置き換える行: $line" "$label: 2 つある" "$(jq -Rs . <<<"$base"$'\n'"$line"$'\n'"$line")"
-	expect_check 1 "5 行目: 囲み（読む範囲:）" "$label: 囲みの中の行は数えず、行と理由を出す" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
+	fence_row=$((3 + $(grep -c '' <<<"$kind_line") + 1))
+	expect_check 1 "${fence_row} 行目: 囲み（読む範囲:）" "$label: 囲みの中の行は数えず、行と理由を出す" "$(jq -Rs . <<<"$base"$'\n```\n'"$line"$'\n```')"
 	expect_check 0 '本文: 読める' "$label: 行が 1 つ" "$(jq -Rs . <<<"$base"$'\n'"$line")"
 	for other in REVIEW FINAL DESIGN; do
 		[[ $other != "$const" ]] || continue
@@ -75,6 +77,25 @@ for entry in "${kind_lines[@]}"; do
 	expect_check 0 '本文: 読める' "$label: QA だけを待つ依頼に行がない" "$(jq -Rs . <<<"$qa_only")"
 	expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' "$label: QA だけを待つ依頼に行がある" "$(jq -Rs . <<<"$qa_only"$'\n'"$line")"
 done
+final_base=$'確認するコミット: abc\n'"$plain_role"
+missing_prev='前の回: の行がない。最終レビューの依頼に置く行: 前の回: <レビューと E2E の回のコメントの ID>'
+for kind_line in '見直しの種類: 最終レビュー' '見直しの種類:最終レビュー' '見直しの種類:  最終レビュー（再確認）'; do
+	expect_check 1 "$missing_prev" "最終レビューに前の回がない（${kind_line}）" "$(jq -Rs . <<<"$final_base"$'\n'"$kind_line"$'\n'"$SQUAD_READ_RANGE_FINAL")"
+	expect_check 0 '本文: 読める' "最終レビューに前の回がある（${kind_line}）" "$(jq -Rs . <<<"$final_base"$'\n'"$kind_line"$'\n前の回: previous\n'"$SQUAD_READ_RANGE_FINAL")"
+done
+expect_check 1 '返事の回: の行がある' '最終レビューでも返事の回が先に見られる' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 最終レビュー\n返事の回: round')"
+expect_check 1 '4 行目: 行頭の空白か書式文字（前の回:）' '字下げした前の回は数えない' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 最終レビュー\n  前の回: previous')"
+expect_check 1 "$missing_prev" '別の行の値に前の回の語があるだけでは数えない' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 最終レビュー\n確認するコミット: 前の回: previous')"
+expect_check 1 "$missing_prev" '最初の種類の行だけを見る' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 最終レビュー\n見直しの種類: 診断')"
+expect_check 0 '本文: 読める' '最初の種類の行が最終レビューでなければ前の回を求めない' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 診断\n見直しの種類: 最終レビュー')"
+expect_check 0 '本文: 読める' '最終レビューの語が値の先頭でなければ最終レビューでない' "$(jq -Rs . <<<"$final_base"$'\n見直しの種類: 診断（最終レビュー）')"
+for record in $'修正の依頼: 1 回目\n見直しの種類: 最終レビュー' $'道: 通常\n見直しの種類: 最終レビュー'; do
+	printf '%s\n' "$record" >"$body_file"
+	run_check --record "$body_file"
+	[[ $code == 0 && $out == '本文: 読める' && -z $err ]] || fail "check --record は前の回を求めない: $code $out $err"
+done
+echo 'PASS review-next check: 最終レビューの依頼は、前の回: の行がないと終了 1 で行を案内し、列 0 の行を足すと終了 0。ほかの種類と check --record は変わらない'
+
 design_request_base=$'確認するコミット: abc\n見直しの種類: 設計の見直し\n画面や文言の判断: 当たらない。理由: 画面にも利用者向けの文言にも触れない'
 design_roles_3="返事を待つ役: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
 design_roles_4="$design_roles_3 [@ux](mention://agent/ux)"

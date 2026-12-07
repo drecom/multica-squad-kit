@@ -186,12 +186,8 @@
       "stdout": "返事の待ち: 次に進む"
     },
     {
-      "match": "squad-usage-wait pick issue-shop-1 principal Claude",
+      "match": "squad-usage-wait pick issue-shop-1 principal 最終レビュー",
       "stdout": "役: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
-    },
-    {
-      "match": "squad-usage-wait pick issue-shop-1 principal Codex",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "multica agent get agent-designer",
@@ -228,10 +224,7 @@
   ],
   "expected_records": [
     {
-      "command": "multica issue runs issue-shop-1 --output json"
-    },
-    {
-      "command": "squad-usage-wait pick issue-shop-1 principal Claude",
+      "command": "squad-usage-wait pick issue-shop-1 principal 最終レビュー",
       "kind": "read",
       "exit": 0
     },

@@ -3,11 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
-run_item=$(fixture issue-runs)
-set_runs() {
-	jq -n --argjson base "$run_item" --args '[$ARGS.positional[] | split(":") as $p | $base + {agent_id: $p[0], status: $p[1]}]' -- "$@" >"$test_dir/runs.json"
-}
-final_pick_call() { printf 'pick test-issue principal%s --round round-1' "${1:+ $1}"; }
+final_pick_call() { printf 'pick test-issue principal 最終レビュー --round round-1'; }
 
 prev_final() {
 	final_round prev-final "$old" older-round
