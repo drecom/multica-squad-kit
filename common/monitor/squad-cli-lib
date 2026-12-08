@@ -4349,20 +4349,19 @@ elif mode == "state":
         agents = [j for j in after if parsed[j]["agent"]]
         results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
         returned = {parsed[j]["author"] for j in results if parsed[j]["author"] in roles}
-        requested = set()
-        unreported = {}
+        requested = {}
+        retry_triggers = {}
+        leader = next((parsed[j]["author"] for j in chain_of(r) if parsed[j]["author"] in leaders), None)
         for j in agents:
             info = parsed[j]
             recovery = recovery_request(j)
-            if recovery and recovery[0] == r:
-                requested.add(recovery[1])
-            if info["parent_id"] != r:
-                continue
-            if info["author"] in roles and info["author"] not in returned and not is_result(j):
-                head = next((line for line in info["placed"] if line.strip() and line != "/note"
-                             and not line.startswith(("確認したコミット:", "設計への指摘:"))), "")
-                if MARK.match(head or info["first_line"]):
-                    unreported[info["author"]] = j
+            if recovery and recovery[0] == r and recovery[1] in roles:
+                requested[recovery[1]] = j
+            elif info["parent_id"] == r and info["author"] == leader and not is_result(j):
+                links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
+                targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
+                if targets:
+                    retry_triggers[j] = sorted(targets)
         records = sorted((parsed[j]["ns"], j) for j in agents if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE))
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
         ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"])
@@ -4373,7 +4372,9 @@ elif mode == "state":
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
             "returned": sorted(returned),
-            "unreported": {role: result for role, result in sorted(unreported.items()) if role not in requested},
+            "parent_id": parsed[r]["parent_id"],
+            "recovery_requests": requested,
+            "retry_triggers": retry_triggers,
             "ready_ids": ready_ids,
             "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM)),
             "decide_ids": [j for _, j in records],
@@ -4422,6 +4423,11 @@ elif mode == "report_target":
     rows = [p for p in uncounted_list(r, trigger) if p["id"] == trigger]
     if trigger in parsed and parsed[trigger]["agent"] and recognize(trigger)[0]:
         case = "none" if role not in waited(trigger) else "latest" if trigger == r else "earlier"
+        if case != "none" and recovery and recovery[1] == role and any(
+            parsed[j]["agent"] and parsed[j]["author"] == role and f"{RESULT} {trigger}" in parsed[j]["placed"]
+            for j in sequence[pos[trigger] + 1:]
+        ):
+            case = "already_reported"
     elif any(p["kind"] == "round" for p in rows):
         case = "unreadable"
     else:

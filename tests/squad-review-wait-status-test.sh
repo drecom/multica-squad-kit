@@ -12,23 +12,22 @@ assert_jq '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["o
 assert_jq --arg a "$a" --arg b "$b" '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
-	| ($creates | length) == 3
+	| ($creates | length) == 4
 	and ([$creates[] | select(value("--event") != null) | value("--filter-agent-id")] == [$a, $b])
 	and (all($creates[]; .[3] == "test-issue" and value("--parent") == "trigger-comment"
 		and value("--agent-id") == null and value("--mode") == null and value("--on-timeout") == null))
 	and (all($creates[] | select(value("--event") != null);
 		value("--event") == "task.failed,task.cancelled" and value("--expires-in") == "60m"))
 	and ([$creates[] | select(value("--kind") == "at" and value("--after") == "60m")] | length) == 1
+	and ([$creates[] | select(value("--kind") == "at" and value("--after") == "10m" and value("--filter-agent-id") == null)] | length) == 1
 ' "$test_dir/watch-calls.json"
-assert_jq -s --arg mark "$mark" 'length == 3 and all(.[];
+assert_jq -s --arg mark "$mark" 'length == 4 and all(.[];
 	(.instruction | startswith($mark + "\n"))
 	and (.instruction | contains("squad-review-wait status test-issue")))
 	and (.[0:2] | all(.[]; .instruction | contains("--timeout") | not))
-	and (.[2].instruction | contains("status test-issue --timeout"))' "$test_dir/instructions.jsonl"
-timeout_option=''
-if [[ $(jq -rs '.[-1].instruction' "$test_dir/instructions.jsonl") == *'status test-issue --timeout'* ]]; then
-	timeout_option=--timeout
-fi
+	and (.[2].instruction | contains("status test-issue --timeout trigger-comment"))
+	and (.[3].instruction | contains("status test-issue --early trigger-comment"))' "$test_dir/instructions.jsonl"
+timeout_option=--timeout
 while IFS= read -r path; do [[ ! -e $path ]]; done < <(jq -r .path "$test_dir/instructions.jsonl")
 echo 'PASS watch: 古い規則だけを削除、役ごとの once と上限 1 個、返信先と指示ファイルの片付け'
 
@@ -38,7 +37,7 @@ jq -s '.' "$test_dir/calls.jsonl" >"$test_dir/watch-calls.json"
 assert_jq '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
-	| ($creates | length) == 3 and all($creates[]; value("--agent-id") == "leader-id" and value("--parent") == "trigger-comment")
+	| ($creates | length) == 4 and all($creates[]; value("--agent-id") == "leader-id" and value("--parent") == "trigger-comment")
 ' "$test_dir/watch-calls.json"
 echo 'PASS watch: --agent-id を、役ごとの規則と上限の規則のすべてに渡す'
 
@@ -68,13 +67,21 @@ printf '[]' >"$test_dir/runs.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
 echo 'PASS status: 回なし、実行なしで上限前'
 
-with_raw raw-review "$a" agent 2 $'確認したコミット: abcdef0\n❌ reviewer: 要修正\n設計への指摘: なし' \
-	<"$test_dir/comments.json" | jq '.[-1].parent_id = "round"' >"$test_dir/direct-review.json"
+with_raw raw-review "$a" agent 2 $'## 検証結果\n\n致命的な問題: 進められない。検証環境を起動できなかった。' \
+	<"$test_dir/comments.json" | jq '.[-1] |= . + {parent_id: "round", source_task_id: "completed-review"}' >"$test_dir/direct-review.json"
 with_raw wrong-thread "$b" agent 3 '✅ qa: 指摘なし' <"$test_dir/direct-review.json" \
 	| with_raw status-only "$b" agent 4 '検証を続けています' \
 	| with_raw human "$b" member 5 '✅ qa: 指摘なし' \
 	| jq '.[-2:] |= map(.parent_id = "round")' >"$test_dir/comments.json"
-check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。' --timeout
+{
+	run_fixture "$a" completed "$((round_ts + 1))" | jq '.id = "completed-review"'
+	run_fixture "$b" completed "$((round_ts + 3))" '' other-round
+	run_fixture "$b" running "$((round_ts + 4))"
+} | jq -s '.' >"$test_dir/runs.json"
+recovery_status=$'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
+check_status "$recovery_status" --early round
+check_status "$recovery_status" --timeout round
+check_status $'/note\n返事の待ち: 別の回の見張りなので何もしない' --early previous-round
 if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output" 2>"$test_dir/recover-error"; then exit 1; fi
 [[ ! -s $test_dir/posted.jsonl ]]
 (
@@ -82,6 +89,7 @@ if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output"
 	MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment
 ) >"$test_dir/recover-output"
 grep -Fxq '再報告の依頼: posted-1' "$test_dir/recover-output"
+assert_jq -s --arg role "$a" 'any(.[]; .instruction | contains("--recovery-timeout round " + $role))' "$test_dir/instructions.jsonl"
 assert_jq -s --arg role "$a" '
 	length == 1 and (.[0] | (.args | index("--idempotency-key") as $index
 		| $index != null and .[$index+1] == ("squad-review-recover-round-" + $role)
@@ -94,6 +102,9 @@ with_raw requested orchestrator agent 6 "レビュー結果の再報告: round $
 	| jq '.[-1].parent_id = "trigger-comment"' >"$test_dir/requested.json"
 cp "$test_dir/requested.json" "$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 なし）: 実行なし' --recovery-timeout round "$a"
+run_fixture "$a" failed "$((round_ts + 7))" '利用上限' requested | jq -s 'map(.id = "failed-recovery")' >"$test_dir/runs.json"
+check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 failed-recovery）: failed（利用上限）'
 [[ -z $(bash "$script" recover test-issue trigger-comment) ]]
 with_result accepted "$a" 7 <"$test_dir/direct-review.json" >"$test_dir/comments.json"
 [[ -z $(bash "$script" recover test-issue trigger-comment) ]]
@@ -109,10 +120,27 @@ MULTICA_AGENT_ID="$a" bash "$script" report test-issue requested "$test_dir/reco
 assert_jq -s 'length == 2 and all(.[]; .args[5] == "requested") and (.[0].body | endswith("返事の回: round\n"))' \
 	"$test_dir/posted.jsonl"
 grep -Fxq 'decide test-issue round' "$test_dir/decide-calls"
+[[ $(MULTICA_AGENT_ID="$a" bash "$script" report test-issue requested "$test_dir/recovered-result.md") == '返事の待ち: この回の結果は保存済みです。' ]]
+assert_jq -s 'length == 2' "$test_dir/posted.jsonl"
 with_result accepted "$a" 7 <"$test_dir/direct-review.json" \
 	| with_raw ordinary-qa "$b" agent 8 '✅ qa: 指摘なし' \
 	| jq '.[-1].parent_id = "round"' >"$test_dir/comments.json"
-check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
+{
+	run_fixture "$b" completed "$((round_ts + 5))"
+	run_fixture "$b" running "$((round_ts + 6))"
+} | jq -s '.' >"$test_dir/runs.json"
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' --early round
+run_fixture "$b" completed "$((round_ts + 6))" '' other-round | jq -s '.' >"$test_dir/runs.json"
+check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' --early round
+run_fixture "$b" completed "$((round_ts + 6))" '' other-comment \
+	| jq -s 'map(. + {id: "silent-run", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
+check_status "$recovery_status" --timeout round
+(cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment)
+assert_jq -s '.[-1].body | contains("実行 silent-run は終わりましたが")' "$test_dir/posted.jsonl"
+reset_calls
+with_result late-b "$b" 10 <"$test_dir/comments.json" >"$test_dir/comments.2.json"
+(cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment)
+[[ ! -s $test_dir/posted.jsonl && $(slept) == 10 ]]
 reset_calls
 round_comments
 echo 'PASS status: 同じ回で未集計の役に一度だけ再報告を頼み、集計済みの役は呼ばない'
