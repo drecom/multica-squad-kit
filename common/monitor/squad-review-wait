@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REVIEW_WAIT_LIMIT_MINUTES=${REVIEW_WAIT_LIMIT_MINUTES:-60}
+REVIEW_WAIT_EARLY_MINUTES=10
 
 REVIEW_WAIT_RECHECK_SECONDS=${REVIEW_WAIT_RECHECK_SECONDS:-20}
 
@@ -33,7 +34,7 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--timeout] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <役>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	exit 2
 }
 
@@ -65,35 +66,82 @@ missing_of() {
 	jq -r '.waiting - .returned | .[]' <<<"$1"
 }
 
-unreported_of() {
-	jq -r '(.unreported // {}) | to_entries[] | [.key, .value] | @tsv' <<<"$1"
+review_runs() {
+	local comments=$1 round=$2 runs=$3
+	jq -c --argjson round "$round" --slurpfile comments <(printf '%s\n' "$comments") '
+		def triggers: [.trigger_comment_id] + .delivered_comment_ids;
+		def run_time: . as $time
+			| ($time | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
+			+ ((($time | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
+		map(. + {ts: (.created_at | run_time)} | select(.ts >= $round.ts))
+		| group_by(.agent_id)
+		| map(.[0].agent_id as $role
+			| select(($round.waiting | index($role)) != null and ($round.returned | index($role)) == null)
+			| $round.recovery_requests[$role] as $retry
+			| map(select(any(triggers[];
+				. as $id | $id != null and
+				(if $retry != null then $id == $retry
+				 else $id == $round.id or (($round.retry_triggers[$id] // []) | index($role)) != null end))))
+			| select(length > 0) | max_by([.ts, .id]) as $run
+			| {key: $role, value: ($run | {id, status, error}
+				+ {comment: ([$comments[0][] | select(.author_type == "agent" and .author_id == $role
+					and .source_task_id == $run.id and .ts >= $round.ts and .parent_id != null
+					and (.parent_id as $p | $run | (triggers | index($p)) != null))] | last | .id)})})
+		| from_entries
+	' <<<"$runs"
 }
 
 recover() {
-	local issue=$1 trigger=$2 comments round round_id candidates role result body name status squad
+	local issue=$1 trigger=$2 comments round round_id runs scoped role run result body name status squad
+	local candidates
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	[[ -n $round ]] || return 0
 	[[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") == 0 ]] || return 0
 	round_id=$(jq -er .id <<<"$round") || return 1
-	candidates=$(unreported_of "$round") || return 1
+	runs=$(squad_cli_read issue-runs "$issue") || return 1
+	scoped=$(review_runs "$comments" "$round" "$runs") || return 1
+	candidates=$(recovery_roles "$round" "$scoped") || return 1
 	[[ -n $candidates ]] || return 0
 	squad=$(squad_for_round "$comments" "$round_id") || return 1
 	if ! jq -e --arg agent "${MULTICA_AGENT_ID:-}" '.leader_id == $agent' <<<"$squad" >/dev/null; then
 		echo '再報告を頼めるのは、この回のスクワッドのリーダーです。' >&2
 		return 1
 	fi
+	sleep "$REVIEW_WAIT_HOLDBACK_SECONDS" || return 1
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/review-wait-recover.XXXXXX) || return 1
 	trap "$(printf 'rm -f -- %q' "$body")" EXIT
-	while IFS=$'\t' read -r role result; do
+	while IFS= read -r role; do
 		name=$(agent_name "$role") || return 1
-		printf '[@%s](mention://agent/%s) 結果を再報告してください。\n\nレビュー結果の再報告: %s %s\n\n通常のコメント %s は、この回の返事として集計されていません。報告の型に合わせて同じ結果をファイルに保存し、`squad-review-wait report %s <この再報告の依頼のコメント> <結果のファイル>` で返してください。\n' \
-			"$name" "$role" "$round_id" "$role" "$result" "$issue" >"$body" || return 1
+		recovery_watch "$issue" "$trigger" "$round_id" "$role" || return 1
+		comments=$(comments_of "$issue") || return 1
+		round=$(current_round "$issue" "$comments") || return 1
+		[[ -n $round ]] || return 0
+		jq -e --arg round_id "$round_id" '.id == $round_id and (.claim_ids + .next_ids | length) == 0' <<<"$round" >/dev/null || return 0
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		scoped=$(review_runs "$comments" "$round" "$runs") || return 1
+		run=$(jq -r --arg role "$role" 'select(.[$role].status == "completed") | .[$role].id' <<<"$scoped") || return 1
+		[[ -n $run ]] || continue
+		jq -e --arg role "$role" '.recovery_requests[$role] == null' <<<"$round" >/dev/null || continue
+		result=$(jq -r --arg role "$role" '.[$role].comment // empty' <<<"$scoped") || return 1
+		{
+			printf '[@%s](mention://agent/%s) 結果を再報告してください。\n\nレビュー結果の再報告: %s %s\n\n' "$name" "$role" "$round_id" "$role"
+			if [[ -n $result ]]; then
+				printf '実行 %s のコメント %s は、この回の返事として集計されていません。\n' "$run" "$result"
+			else
+				printf '実行 %s は終わりましたが、この回の正式な結果を確認できません。\n' "$run"
+			fi
+			printf '確認結果と未確認の範囲をファイルに保存し、`squad-review-wait report %s <この再報告の依頼のコメント> <結果のファイル>` で返してください。\n' "$issue"
+		} >"$body" || return 1
 		status=$(squad_cli_read issue-comment-add "$issue" "$trigger" "$body" \
 			--idempotency-key "squad-review-recover-$round_id-$role") || return 1
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
+}
+
+recovery_roles() {
+	jq -r --argjson round "$1" 'to_entries[] | select(.value.status == "completed" and $round.recovery_requests[.key] == null) | .key' <<<"$2"
 }
 
 agent_name() {
@@ -106,17 +154,42 @@ check_agent() {
 }
 
 unwatch() {
-	local issue=$1 rules ids id
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
-	ids=$(jq -r --arg mark "$WATCH_MARK" '.[] | select(.instruction | startswith($mark)) | .id' <<<"$rules")
+	local issue=$1 instruction=${2:-} rules=${3:-} keep_early=${4:-} ids id
+	[[ -n $rules ]] || rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	ids=$(jq -r --arg mark "$WATCH_MARK" --arg instruction "$instruction" --arg keep_early "$keep_early" '
+		.[] | select(.instruction | startswith($mark))
+		| select(if $instruction == "" then true
+			elif $instruction == "--keep-recovery" then
+				(.instruction | (contains(" --recovery-timeout ") | not) and rtrimstr("\n") != $keep_early)
+			else (.instruction | rtrimstr("\n")) == $instruction end) | .id' <<<"$rules") || return 1
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		multica issue wakeup delete "$issue" "$id" --output json >/dev/null
 	done <<<"$ids"
 }
 
+watch_instruction() {
+	local issue=$1
+	shift
+	printf '%s\n`squad-review-wait status %s%s` を実行し、`leader-review-request.md` の「他のきっかけで起きたとき」に従ってください。\n' \
+		"$WATCH_MARK" "$issue" "${*:+ $*}"
+}
+
+recovery_watch() (
+	local issue=$1 parent=$2 round_id=$3 role=$4 instruction rules body
+	instruction=$(watch_instruction "$issue" --recovery-timeout "$round_id" "$role") || return 1
+	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	if jq -e --arg instruction "$instruction" 'any(.[]; .enabled and (.instruction | rtrimstr("\n")) == $instruction)' <<<"$rules" >/dev/null; then
+		return 0
+	fi
+	body=$(mktemp tmp/review-wait-watch.XXXXXX) || return 1
+	trap 'rm -f -- "$body"' EXIT
+	printf '%s\n' "$instruction" >"$body" || return 1
+	squad_cli_read issue-wakeup-create "$issue" "$body" --kind at --after "${REVIEW_WAIT_LIMIT_MINUTES}m" --parent "$parent" >/dev/null
+)
+
 watch() {
-	local issue=$1 parent=$2 id ids='' instruction response
+	local issue=$1 parent=$2 id ids='' instruction response rules early
 	local -a target=()
 	shift 2
 	if [[ ${1:-} == --agent-id ]]; then
@@ -129,27 +202,30 @@ watch() {
 		check_agent "$id" || return 1
 		ids+="${id}"$'\n'
 	done
-	unwatch "$issue"
+	early=$(watch_instruction "$issue" --early "$parent") || return 1
+	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	unwatch "$issue" --keep-recovery "$rules" "$early" || return 1
 	mkdir -p tmp
 	instruction=$(mktemp tmp/review-wait-watch.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
-	{
-		printf '%s\n' "$WATCH_MARK"
-		printf '`squad-review-wait status %s` を実行し、あなたの指示の「返事の待ちの見張りで起きたとき」に従ってください。\n' "$issue"
-	} >"$instruction"
+	watch_instruction "$issue" >"$instruction"
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --event task.failed,task.cancelled --filter-agent-id "$id" \
 			--expires-in "${REVIEW_WAIT_LIMIT_MINUTES}m" --parent "$parent" ${target[@]+"${target[@]}"}) || return 1
 		jq '{id}' <<<"$response"
 	done <<<"$ids"
-	{
-		printf '%s\n' "$WATCH_MARK"
-		printf '`squad-review-wait status %s --timeout` を実行し、あなたの指示の「返事の待ちの見張りで起きたとき」に従ってください。\n' "$issue"
-	} >"$instruction"
+	watch_instruction "$issue" --timeout "$parent" >"$instruction"
 	response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --after "${REVIEW_WAIT_LIMIT_MINUTES}m" \
 		--parent "$parent" ${target[@]+"${target[@]}"}) || return 1
 	jq '{id}' <<<"$response"
+	if ((REVIEW_WAIT_EARLY_MINUTES < REVIEW_WAIT_LIMIT_MINUTES)) &&
+		! jq -e --arg early "$early" 'any(.[]; (.instruction | rtrimstr("\n")) == $early)' <<<"$rules" >/dev/null; then
+		printf '%s\n' "$early" >"$instruction"
+		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --after "${REVIEW_WAIT_EARLY_MINUTES}m" \
+			--parent "$parent" ${target[@]+"${target[@]}"}) || return 1
+		jq '{id}' <<<"$response"
+	fi
 	rm -f "$instruction"
 	trap - EXIT
 }
@@ -163,11 +239,17 @@ deciding() {
 }
 
 wait_status() {
-	local issue=$1 timeout=${2:-} comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates
+	local issue=$1 timeout=${2:-} anchor=${3:-} recovery_role=${4:-}
+	local comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates scoped outstanding
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
 		printf '/note\n返事の待ち: 回がないので何もしない\n'
+		return 0
+	fi
+	if [[ -n $anchor ]] && ! jq -e --arg anchor "$anchor" --arg mode "$timeout" '
+		.id == $anchor or ($mode != "--recovery-timeout" and .parent_id == $anchor)' <<<"$round" >/dev/null; then
+		printf '/note\n返事の待ち: 別の回の見張りなので何もしない\n'
 		return 0
 	fi
 	missing=$(missing_of "$round")
@@ -183,12 +265,34 @@ wait_status() {
 		fi
 		return 0
 	fi
-	candidates=$(unreported_of "$round") || return 1
+	if [[ $timeout == --recovery-timeout ]] && ! jq -e --arg role "$recovery_role" '
+		.recovery_requests[$role] != null and (.returned | index($role)) == null' <<<"$round" >/dev/null; then
+		printf '/note\n返事の待ち: 確認する再報告がないので何もしない\n'
+		return 0
+	fi
+	runs=$(squad_cli_read issue-runs "$issue") || return 1
+	scoped=$(review_runs "$comments" "$round" "$runs") || return 1
+	outstanding=$(jq -r --argjson round "$round" --arg role "$recovery_role" '
+		. as $runs | $round.recovery_requests | to_entries[]
+		| .key as $id | $runs[$id] as $run
+		| select(($round.returned | index($id)) == null)
+		| select(if $role != "" then $id == $role
+			else ($run.status == "failed" or $run.status == "cancelled" or $run.status == "completed") end)
+		| [$id, .value, ($run.id // "なし"), ($run.status // "実行なし"), ($run.error // "" | gsub("[\n\r\t]"; " "))] | @tsv' <<<"$scoped") || return 1
+	if [[ -n $outstanding ]]; then
+		local request execution error
+		printf '返事の待ち: 再報告でも正式な結果が届いていません（回 %s）\n' "$(jq -r .id <<<"$round")"
+		while IFS=$'\t' read -r id request execution state error; do
+			name=$(agent_name "$id") || return 1
+			printf -- '- %s（再報告の依頼 %s、実行 %s）: %s%s\n' "$name" "$request" "$execution" "$state" "${error:+（${error}）}"
+		done <<<"$outstanding"
+		return 0
+	fi
+	candidates=$(recovery_roles "$round" "$scoped") || return 1
 	if [[ -n $candidates ]]; then
 		printf '返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover %s <きっかけのコメント>` を実行する。\n' "$issue"
 		return 0
 	fi
-	runs=$(squad_cli_read issue-runs "$issue") || return 1
 	round_id=$(jq -r .id <<<"$round")
 	started_ts=$(jq .ts <<<"$round")
 	tied=$(jq -c --arg round "$round_id" --argjson started "$started_ts" '
@@ -209,7 +313,8 @@ wait_status() {
 			  else .status + (if .error != null and .error != "" then "（" + .error + "）" else "" end) end' <<<"$latest")
 		name=$(agent_name "$id") || return 1
 		lines+="- ${name}: ${state}"$'\n'
-		if jq -e --arg id "$id" 'any(.[]; .agent_id == $id and (.status == "failed" or .status == "cancelled"))' <<<"$latest" >/dev/null; then
+		if jq -e --arg id "$id" '.recovery_requests[$id] == null' <<<"$round" >/dev/null &&
+			jq -e --arg id "$id" 'any(.[]; .agent_id == $id and (.status == "failed" or .status == "cancelled"))' <<<"$latest" >/dev/null; then
 			failed=true
 			if jq -e --arg id "$id" --argjson tied "$tied" '
 				[.[] | select(.agent_id == $id and (.status == "failed" or .status == "cancelled")
@@ -344,6 +449,11 @@ settle() {
 		return 0
 	fi
 	[[ $(jq -r '.decide_ids[0]' <<<"$round") == "$DECIDE_OWN" ]] || return 0
+	local watch_parent
+	watch_parent=$(jq -r '.parent_id // empty' <<<"$round") || return 1
+	if [[ -n $watch_parent ]]; then
+		unwatch "$issue" "$(watch_instruction "$issue" --early "$watch_parent")" || true
+	fi
 	run_decide "$issue" "$parent" "$round" "$comments"
 }
 
@@ -586,6 +696,10 @@ report_with_body() {
 	target=$(squad_cli_control report_target "$comments" "$leaders" null "$parent" "$role") || return 1
 	kind=$(jq -r .case <<<"$target") || return 1
 	round_id=$(jq -er .round <<<"$target") || return 1
+	if [[ $kind == already_reported ]]; then
+		printf '返事の待ち: この回の結果は保存済みです。\n'
+		return 0
+	fi
 	if [[ $kind == none ]]; then
 		jq -r '.rows[] | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"$target" >&2 || return 1
 		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
@@ -678,8 +792,11 @@ unwatch)
 	unwatch "$2"
 	;;
 status)
-	[[ $# == 2 || ( $# == 3 && ${3:-} == --timeout ) ]] || usage
-	wait_status "$2" "${3:-}"
+	case "${3:-}:$#" in
+	:2 | --timeout:3 | --timeout:4 | --early:4 | --recovery-timeout:5) ;;
+	*) usage ;;
+	esac
+	wait_status "$2" "${3:-}" "${4:-}" "${5:-}"
 	;;
 proceed)
 	(($# == 3)) || usage

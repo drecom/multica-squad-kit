@@ -45,13 +45,21 @@ echo 'PASS status: 同じ秒に始まった役が返し済みでも、前の回�
 
 reset_calls
 build_comments $both >"$test_dir/comments.1.json"
+jq '.[0].parent_id = "request-parent"' "$test_dir/comments.1.json" >"$test_dir/comments.with-parent.json"
+mv "$test_dir/comments.with-parent.json" "$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
-build_comments $both $own_record >"$test_dir/comments.json"
+build_comments $both $own_record | jq '.[0].parent_id = "request-parent"' >"$test_dir/comments.json"
+cp "$test_dir/rules.json" "$test_dir/rules.backup.json"
+jq --arg mark "$mark" '.[0] as $rule
+	| . + [$rule + {id: "early-check", instruction: ($mark + "\n`squad-review-wait status test-issue --early request-parent` を実行し、`leader-review-request.md` の「他のきっかけで起きたとき」に従ってください。\n")}]' \
+	"$test_dir/rules.backup.json" >"$test_dir/rules.json"
 bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(list_count) == 3 && -z $(slept) && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
+mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じ役の決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
 reset_calls
