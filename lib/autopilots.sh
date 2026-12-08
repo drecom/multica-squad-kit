@@ -47,7 +47,7 @@ autopilot_templates() {
 }
 
 prepare_autopilots() {
-	local definitions section role title repo name scope shared_list targets='{}' first=yes
+	local definitions section role title entry repo repo_url name scope shared_list targets='{}' first=yes
 	jq -e 'type=="array" and length>0 and all(.[]; .repository|type=="string" and test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")) and ([.[].repository]|length==(unique|length))' >/dev/null <<<"$selected_repositories" || die 'オートパイロットのリポジトリの一覧が不正です。'
 	template_filter "$enabled" "$root/common/autopilots.md" >"$project_work/autopilots.filtered" || die 'オートパイロットの役のマークが不正です。'
 	autopilot_templates "$project_work/autopilots.filtered" >"$project_work/autopilots.templates" || die 'オートパイロットの節を読めませんでした。'
@@ -55,7 +55,9 @@ prepare_autopilots() {
 		targets=$(cat "$root/extension-autopilot-targets.json") || die 'autopilot-targets.json を読めません。'
 	fi
 	printf '[]\n' >"$project_work/autopilots.json"
-	while IFS= read -r repo; do
+	while IFS= read -r entry; do
+		repo=$(jq -r '.repository' <<<"$entry")
+		repo_url=$(jq -er '.url | select(type=="string" and length>0)' <<<"$entry") || die 'オートパイロットのチェックアウト URL が不正です。'
 		: >"$project_work/autopilots.rendered"
 		shared_list=''
 		while IFS= read -r section; do
@@ -65,7 +67,7 @@ prepare_autopilots() {
 			[[ $scope == repository ]] || name=''
 			if [[ -n $name ]] && jq -e --arg name "$name" --arg repo "$repo" 'has($name) and (.[$name]|has($repo)|not)' >/dev/null <<<"$targets"; then continue; fi
 			shared_list+="${shared_list:+,}$(jq -r '.shared' <<<"$section")"
-			jq --arg repo "$repo" --arg name "$name" --argjson targets "$targets" '.+{repository:$repo}+(if $name=="" then {} else ($targets[$name][$repo] // {}) end)' "$project_work/values.json" >"$project_work/autopilot.values" || die 'オートパイロットの値を読めませんでした。'
+			jq --arg repo "$repo" --arg repo_url "$repo_url" --arg name "$name" --argjson targets "$targets" '.+{repository:$repo,repository_url:$repo_url}+(if $name=="" then {} else ($targets[$name][$repo] // {}) end)' "$project_work/values.json" >"$project_work/autopilot.values" || die 'オートパイロットの値を読めませんでした。'
 			jq -jr '.text' <<<"$section" >"$project_work/autopilot.template"
 			template_apply "$project_work/autopilot.values" "$project_work/autopilot.template" >>"$project_work/autopilots.rendered" || die 'オートパイロットを展開できませんでした。'
 			printf '\n' >>"$project_work/autopilots.rendered"
@@ -76,7 +78,7 @@ prepare_autopilots() {
 		jq --arg repo "$repo" --arg first "$first" --slurpfile sections "$project_work/autopilots.sections" --slurpfile shared "$project_work/autopilots.shared" '.+[$sections[0] | to_entries[] | .value+{shared_title:$shared[0][.key]} | select(.scope=="repository" or $first=="yes") | .+{repository:(if .scope=="repository" then $repo else null end)}]' "$project_work/autopilots.json" >"$project_work/autopilots.new"
 		mv "$project_work/autopilots.new" "$project_work/autopilots.json"
 		first=no
-	done < <(jq -r '.[].repository' <<<"$selected_repositories")
+	done < <(jq -c '.[]' <<<"$selected_repositories")
 	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効な役ではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
 	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'

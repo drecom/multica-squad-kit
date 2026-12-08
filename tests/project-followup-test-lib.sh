@@ -97,8 +97,8 @@ people='[{"user_id":"actor","name":"Owner"},{"user_id":"person-b","name":"Reader
 member_ids='["actor","person-b"]'
 disabled_roles=${TEST_DISABLED-}
 repo_names=${TEST_REPOSITORIES:-'["example/project"]'}
-selected_repositories=$(jq 'map({repository:.})' <<<"$repo_names")
-repositories=$(jq 'map(.+{url:("https://github.com/"+.repository)})' <<<"$selected_repositories")
+selected_repositories=$(jq 'map({repository:., url:("https://github.com/"+.)})' <<<"$repo_names")
+repositories=$selected_repositories
 resolve_link_repositories
 fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
 fixture=$TEST_FIXTURES/$fixture_key

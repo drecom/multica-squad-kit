@@ -229,11 +229,19 @@ echo 'PASS setup: 設定がなければ、今までどおり保存する'
 kit=$root
 source "$kit/lib/render.sh"
 source "$kit/lib/autopilots.sh"
+source "$kit/lib/answers.sh"
+source "$kit/lib/project.sh"
 die() { echo "$*" >&2; exit 1; }
+mc() {
+  [[ $* == 'project resource list project-a --output json' ]] || return 1
+  printf '%s\n' '[{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/Example/wiki.git"}},{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/Example/app.git"}}]'
+}
+project_id=project-a
 project_work=$test_dir/expansion
 mkdir -p "$project_work"
 enabled='security-reviewer dependabot-merger usage-monitor'
-selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
+selected_repositories='[{"repository":"example/wiki","url":"https://github.com/example/wiki"},{"repository":"example/app","url":"https://github.com/example/app"}]'
+project_resources
 records=$(jq -n --arg roles "$template_roles" 'reduce ($roles|split(" ")[]) as $role ({}; .[$role]={id:("id-"+$role),name:("demo-"+$role+"-owner")})')
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"} | reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
 
@@ -242,7 +250,7 @@ legacy_expansion() {
  template_filter "$enabled" "$root/common/autopilots.md" >"$project_work/legacy.filtered"
  printf '[]\n' >"$project_work/legacy.json"
  while IFS= read -r repo; do
-  jq --arg repo "$repo" '.repository=$repo' "$project_work/values.json" >"$project_work/legacy.values"
+  jq --arg repo "$repo" --arg url "https://github.com/Example/${repo#*/}.git" '.+{repository:$repo,repository_url:$url}' "$project_work/values.json" >"$project_work/legacy.values"
   template_apply "$project_work/legacy.values" "$project_work/legacy.filtered" >"$project_work/legacy.rendered"
   autopilot_sections "$project_work/legacy.rendered" >"$project_work/legacy.sections"
   jq --arg repo "$repo" --arg first "$first" --slurpfile sections "$project_work/legacy.sections" '.+[$sections[0][] | select(.scope=="repository" or $first=="yes") | .+{repository:(if .scope=="repository" then $repo else null end)}]' "$project_work/legacy.json" >"$project_work/legacy.new"
@@ -254,6 +262,10 @@ legacy_expansion
 prepare_autopilots
 jq 'map(del(.shared_title))' "$project_work/autopilots.json" >"$project_work/without-shared.json"
 cmp "$project_work/legacy.json" "$project_work/without-shared.json"
+jq -e '
+  [.[] | select(.title | endswith(" example/app"))] |
+  length == 2 and all(.[]; .instructions | contains("multica repo checkout https://github.com/Example/app.git "))
+' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 拡張がなければ、名前・指示・スケジュールが変更前の展開と一致する'
 jq -e 'all(.[]; has("shared_title")) and ([.[]|select(.scope=="repository")|.shared_title]|all) and ([.[]|select(.scope=="member")|.shared_title]|any|not)' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 範囲が repository の原本の定義は題が共通、member の定義は共通でない'

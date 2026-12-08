@@ -206,6 +206,7 @@ member_name	Owner
 project_name	Demo & literal $HOME
 project_id	project-a
 repository	example/project
+repository_url	https://github.com/Example/project.git
 repositories	`example/project`、`example/client`
 squad_id	squad-a
 squad_mention	[@Squad](mention://squad/squad-a)
