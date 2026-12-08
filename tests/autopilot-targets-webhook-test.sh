@@ -41,7 +41,7 @@ die() { echo "$*" >&2; exit 1; }
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
 enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
-selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
+selected_repositories='[{"repository":"example/wiki","url":"https://github.com/Example/wiki.git"},{"repository":"example/app","url":"https://github.com/Example/app.git"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
 prepare_autopilots
 jq -e 'length==4 and all(.[]; .repository==null or .repository=="example/app")' "$project_work/autopilots.json" >/dev/null
@@ -162,7 +162,7 @@ project_work=$TEST_DB/sync-work
 rm -rf "$project_work"; cp -R "$TEST_DB/work" "$project_work"
 records=$(cat "$project_work/records.json")
 enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
-selected_repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
+selected_repositories='[{"repository":"example/wiki","url":"https://github.com/Example/wiki.git"},{"repository":"example/app","url":"https://github.com/Example/app.git"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
 prepare_autopilots
 managed=$(jq -c --argjson agents "$(jq '.agents' "$TEST_DB/db.json")" 'with_entries(.value as $r | .value=($agents[]|select(.id==$r.id)))' <<<"$records")

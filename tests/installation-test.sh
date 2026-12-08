@@ -37,7 +37,7 @@ if [[ -n ${TEST_EXPAND:-} ]]; then
 	cp "$TEST_EXPAND" "$TEST_DB/kit/common/autopilots.md"
 	root=$TEST_DB/kit; autopilots_known_source=$root/common/autopilots.md
 	enabled='dependabot-merger'
-	selected_repositories='[{"repository":"example/one"}]'
+	selected_repositories='[{"repository":"example/one","url":"https://github.com/Example/one.git"}]'
 	printf '%s\n' '{"project_key":"demo","project_name":"Demo","member_key":"owner","project_id":"project-a","agent.dependabot-merger.name":"demo-dependabot-merger-owner"}' >"$project_work/values.json"
 	prepare_autopilots
 	root=$TEST_PACKAGE

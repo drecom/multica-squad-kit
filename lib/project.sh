@@ -416,14 +416,17 @@ project_resources() {
 	local resources bound entry url repo
 	resources=$(mc project resource list "$project_id" --output json) || die 'プロジェクトのリポジトリを読めませんでした。'
 	jq -e 'type=="array" and all(.[]; (.resource_type|type=="string") and (if .resource_type=="github_repo" then (.resource_ref.url|type=="string" and length>0) else true end))' >/dev/null <<<"$resources" || die 'プロジェクトのリソースの応答が不正です。'
-	bound=$(jq -c "$repository_filter"'[.[] | select(.resource_type=="github_repo") | .resource_ref.url | repository_name]' <<<"$resources") || die 'プロジェクトのリポジトリの URL が不正です。'
+	bound=$(jq -c "$repository_filter"'
+		reduce (.[] | select(.resource_type=="github_repo") | .resource_ref.url) as $url
+			({}; ($url | repository_name) as $repo | .[$repo] //= $url)' <<<"$resources") || die 'プロジェクトのリポジトリの URL が不正です。'
 	while IFS= read -r entry; do
 		url=$(jq -r '.url' <<<"$entry")
 		repo=$(jq -r '.repository' <<<"$entry")
-		if ! jq -e --arg repo "$repo" 'index($repo)!=null' >/dev/null <<<"$bound"; then
+		if ! jq -e --arg repo "$repo" 'has($repo)' >/dev/null <<<"$bound"; then
 			mc project resource add "$project_id" --type github_repo --url "$url" --output json >/dev/null || die "リポジトリを紐付けられませんでした: $repo"
 		fi
 	done < <(jq -c '.[]' <<<"$selected_repositories")
+	selected_repositories=$(jq -c --argjson bound "$bound" 'map(.url = ($bound[.repository] // .url))' <<<"$selected_repositories") || die 'チェックアウト URL を取得できませんでした。'
 }
 
 project_result_id() { jq -er '.id | select(type=="string" and length>0)' <<<"$1"; }
