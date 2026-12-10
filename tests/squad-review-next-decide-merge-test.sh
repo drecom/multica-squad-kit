@@ -17,6 +17,32 @@ expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_calls head-calls $'pr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid'
 echo 'PASS review-next-decide: 紐付いているマージの依頼は、head とコンフリクトを確認し、CI を待ち、コンフリクトの規則を入れてから書く'
+expect_calls state-calls $'stage test-issue レビュー ✅ 1 回目で通った final-1\nstage test-issue E2E ✅ 通った final-1\nstage test-issue マージの判断 ▶ マージを頼む posted-comment\nnow test-issue --turn human --human マージの判断 --comment posted-comment --stage マージの判断\nissue status test-issue in_review'
+echo 'PASS review-next-decide: マージの依頼を投稿したあと、状態を変える前に、レビュー・E2E・マージの判断の行を書いて人間の番にする'
+reset
+set_merge_roster
+set_changed_files README.md
+add pr-made orchestrator "PR を作りました ${pr_url}" ""
+review_round round-1 "$sha" code-reviewer
+all_ok round-1 "$sha" code-reviewer
+set_principal_pick claude-principal
+final_round final-1 "$sha" round-1
+result final-1 claude-principal ✅ "$sha" なし
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果')" final-1
+expect_call_has state-calls 'stage test-issue E2E ⏭ QA を選ばない変更'
+expect_call_lacks state-calls 'stage test-issue E2E ✅'
+echo 'PASS review-next-decide: QA を選ばない回は、E2E を ⏭ のままにしてマージを依頼する'
+reset
+final_ok
+echo '本文を読めない' >"$test_dir/state-fail"
+run final-1
+expect_status 0
+[[ $(posted_body) == "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")" ]] || fail "節を書けないときにマージの依頼の本文が変わった: $(posted_body)"
+failed='今の状態の節を書けない: 本文を読めない'
+[[ $(<"$test_dir/out") == "$failed"$'\n'"$failed"$'\n'"$failed"$'\n'"$failed"$'\n次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "節を書けないときの出力が違う: $(<"$test_dir/out")"
+expect_calls status-calls 'issue status test-issue in_review'
+echo 'PASS review-next-decide: 節を書けなくても、マージの依頼と終了コードは変えず、理由の行を出す'
 reset
 final_ok
 unlinked

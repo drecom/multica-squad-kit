@@ -113,6 +113,9 @@ add_comment() {
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 }
 reason='変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+expect_state_calls() {
+	[[ $(<"$test_dir/state-calls") == "$1" ]] || fail "state-calls が違う。期待: $1 実際: $(<"$test_dir/state-calls")"
+}
 reset
 add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の部品.ts:規則 A）'
 add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い部品）'
@@ -309,5 +312,49 @@ expect_request code-reviewer "$reason"
 grep -qx '数えない行: fenced 3 行目: .*' "$test_dir/err" || fail "数えない行を標準エラーに出していない: $(<"$test_dir/err")"
 [[ $(<"$test_dir/out") != *数えない行* ]] || fail "数えない行を標準出力に出している: $(<"$test_dir/out")"
 echo 'PASS review-next: 数えない行を標準エラーへ出し、標準出力と依頼は変えない'
+
+reset
+run
+expect_request code-reviewer "$reason"
+expect_state_calls $'show test-issue\nstage test-issue レビュー ▶ 1 回目を頼んだ posted-comment\nstage test-issue E2E ⏭ QA を選ばない変更 --turn agent'
+reset
+set_files web/run.tsx
+printf '| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 実装 | ▶ | コンフリクトを直す |  |\n' >"$test_dir/state-show"
+add_review_round
+add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
+run
+expect_status 0
+expect_state_calls $'show test-issue\nstage test-issue 実装 ✅ 直しを積んだ https://github.com/demo/project/pull/7\nstage test-issue レビュー ▶ 2 回目を頼んだ posted-comment\nstage test-issue E2E ▶ --turn agent'
+reset
+printf '| 実装 | ✅ | 2 フェーズ |  |\n| レビュー | ▶ |  |  |\n' >"$test_dir/state-show"
+run
+expect_status 0
+! grep -q '^stage test-issue 実装 ' "$test_dir/state-calls" || fail "実装が ▶ でないのに書いた: $(<"$test_dir/state-calls")"
+echo 'PASS review-next: 依頼のあと、直しが積まれた実装を閉じ、レビューの回と E2E の行を書いてエージェントの番にする'
+
+reset
+printf '今の状態の行数: 41（目安 40 を超えた）\n今の状態: 書いた 41 行\n' >"$test_dir/state-out"
+run
+expect_status 0
+[[ $(<"$test_dir/out") == *$'\n依頼: posted-comment\n今の状態の行数: 41（目安 40 を超えた）\n今の状態の行数: 41（目安 40 を超えた）' ]] || fail "知らせの行だけを出していない: $(<"$test_dir/out")"
+reset
+echo '本文を読めない' >"$test_dir/state-fail"
+run
+expect_status 0
+[[ $(<"$test_dir/out") == "観点: code-reviewer（${reason}）"$'\n依頼: posted-comment\n今の状態の節を書けない: 本文を読めない\n今の状態の節を書けない: 本文を読めない\n今の状態の節を書けない: 本文を読めない' ]] || fail "書けないときの出力が違う: $(<"$test_dir/out")"
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+echo 'PASS review-next: 節の知らせの行を出し、節を書けなくても依頼の結果と終了コードは変えない'
+
+source "$root/tests/task-state-real-lib.sh"
+reset
+use_real_task_state
+"$test_dir/monitor/squad-task-state" stage test-issue マージの判断 ▶ マージを頼む "$posted_id" >/dev/null
+"$test_dir/monitor/squad-task-state" now test-issue --turn human --human マージの判断 --comment "$posted_id" --stage マージの判断 >/dev/null
+grep -qxF "今の状態: マージの判断（人間の番）。人間がすること: マージの判断（[依頼](mention://comment/${posted_id})）" "$task_body" || fail "依頼の前が人間の番でない: $(<"$task_body")"
+run
+expect_status 0
+grep -qxF '今の状態: レビュー（エージェントの番）。人間がすること: なし' "$task_body" || fail "依頼のあとがエージェントの番でない: $(<"$task_body")"
+grep -q '^| マージの判断 | — |' "$task_body" || fail "後の工程が戻っていない: $(<"$task_body")"
+echo 'PASS review-next: マージの依頼で人間の番になったあとにレビューを頼むと、行がエージェントの番になる'
 
 assert_no_rejected_calls
