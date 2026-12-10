@@ -30,6 +30,7 @@ SKIPPED = "⏭"
 BEFORE_SECTION = "節を作る前（記録なし）"
 MERGE = "マージの判断"
 HEADING = "## 今の状態"
+STATUS_PREFIX = "今の状態: "
 STAGE_HEADER = "| 工程 | 状態 | 結論 | 根拠 |"
 DECISION_HEADER = "| 日付 | 決めたこと | 決めた人 | 根拠 |"
 SEPARATOR = "| --- | --- | --- | --- |"
@@ -144,44 +145,40 @@ def heading_lines(lines):
     return found
 
 
-def is_marked(lines):
-    return any(x.startswith("今の状態: ") or x == STAGE_HEADER for x in lines)
+def part_of(line):
+    if line.startswith(STATUS_PREFIX):
+        return STATUS_PREFIX
+    return line if line in (STAGE_HEADER, DECISION_HEADER) else None
 
 
-def section_like(line):
-    return line.startswith("|") or line.startswith("今の状態: ")
-
-
-def trim_end(lines, start, end):
-    while end > start + 1:
-        last = end
-        while last > start + 1 and lines[last - 1].strip():
-            last -= 1
-        if any(section_like(x) for x in lines[last:end]):
-            return end
-        end = last
-        while end > start + 1 and not lines[end - 1].strip():
-            end -= 1
+def section_end(lines, start):
+    seen = set()
+    end = None
+    index = start + 1
+    while index < len(lines):
+        if not lines[index].strip():
+            index += 1
+            continue
+        part = part_of(lines[index])
+        if part is None or part in seen:
+            break
+        seen.add(part)
+        index += 1
+        while part != STATUS_PREFIX and index < len(lines) and lines[index].startswith("|"):
+            index += 1
+        end = index
     return end
 
 
 def locate(lines):
-    headings = heading_lines(lines)
     first = next((i for i, x in enumerate(lines) if x.strip()), None)
-    marked = []
-    for position, start in enumerate(headings):
+    for start in heading_lines(lines):
         if lines[start].rstrip() != HEADING:
             continue
-        end = headings[position + 1] if position + 1 < len(headings) else len(lines)
-        while end > start + 1 and not lines[end - 1].strip():
-            end -= 1
-        end = trim_end(lines, start, end)
-        if is_marked(lines[start:end]):
-            marked.append((start, end))
-    if not marked:
-        return None
-    start, end = marked[0]
-    return start, end, "top" if start == first else "misaligned"
+        end = section_end(lines, start)
+        if end is not None:
+            return start, end, "top" if start == first else "misaligned"
+    return None
 
 
 def basis_cell_ok(op, cell):
@@ -239,7 +236,7 @@ def parse(op, lines):
     for line in lines[1:]:
         if not line.strip():
             continue
-        if line.startswith("今の状態: "):
+        if line.startswith(STATUS_PREFIX):
             match = STATUS.match(line)
             if match and not status_seen and status_consistent(match):
                 status_seen = True
@@ -398,6 +395,9 @@ def plan_command(op, body_path, outdir):
         if mode == "top" and not rebuilt and "\n".join(lines[start:end]) == section_text:
             result["action"] = "unchanged"
         write(outdir + "/old", "\n".join(raw[start:end]))
+        glued = end < len(raw) and raw[end].startswith("|")
+        write(outdir + "/replace-old", "\n".join(raw[start:end + 1 if glued else end]))
+        write(outdir + "/replace-new", section_text + ("\n\n" + raw[end] if glued else ""))
         rest = raw[:start] + raw[end:]
         if mode == "move":
             result["action"] = "update"
@@ -598,7 +598,7 @@ while ((attempt <= 3)); do
 		}
 	fi
 	if [[ $action == edit ]]; then
-		multica issue edit-description "$task" --old-file "$work/old" --new-file "$work/section" >"$work/write.log" 2>&1 && written=1 || written=
+		multica issue edit-description "$task" --old-file "$work/replace-old" --new-file "$work/replace-new" >"$work/write.log" 2>&1 && written=1 || written=
 	else
 		if [[ -z $revision ]]; then
 			echo '本文のバージョンを読めません。何も書いていません' >&2
