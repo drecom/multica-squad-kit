@@ -58,6 +58,20 @@ grep -qxF 'PASS fixture: b' "$test_dir/out"
 [[ $(awk '/^==== PASS/ {print; getline; print}' "$test_dir/out" | grep '^PASS fixture:') == $'PASS fixture: a\nPASS fixture: b' ]]
 echo 'PASS runner: 外のファイルを 1 本ずつ流し、環境とログを分け、後片付けする'
 
+cat >"$fixtures/multica-env.sh" <<'FIXTURE'
+#!/usr/bin/env bash
+set -euo pipefail
+names=(${!MULTICA_@})
+printf 'MULTICA_ の変数: %s\n' "${names[*]-}"
+[[ ${#names[@]} == 0 ]]
+echo 'PASS fixture: multica env'
+FIXTURE
+MULTICA_TASK_ENV_FILE="$test_dir/host-task-env.json" MULTICA_AGENT_ID=host-agent MULTICA_TASK_ID=host-run \
+	MULTICA_TOKEN=host-token MULTICA_SERVER_URL=http://host.invalid MULTICA_WORKSPACE_ID=host-workspace \
+	run_suite 0 1 "$fixtures/multica-env.sh"
+grep -qxF 'PASS fixture: multica env' "$test_dir/out"
+echo 'PASS runner: 呼ぶ側の MULTICA_ で始まる環境変数をテストに渡さない'
+
 mkdir -p "$test_dir/shim" "$test_dir/real python" "$test_dir/real-home"
 touch "$test_dir/real-home/.tool-versions"
 TEST_RUNNER_SYSTEM_PYTHON=$(command -v python3)
