@@ -30,15 +30,16 @@ for mark, word in words.items():
 sys.stdout.write(text)
 ' "$1"
 }
-make() { printf '%b' "$(expand "$1")" >"$test_dir/input.md"; }
+target=input.md
+make() { printf '%b' "$(expand "$1")" >"$test_dir/$target"; }
 allow() {
 	make "$1"
-	check "$test_dir/input.md"
+	check "$test_dir/$target"
 }
 deny() {
 	make "$1"
-	if check "$test_dir/input.md" 2>"$test_dir/err"; then exit 1; fi
-	grep -qF "input.md:$2: $(expand "$3")" "$test_dir/err"
+	if check "$test_dir/$target" 2>"$test_dir/err"; then exit 1; fi
+	grep -qF "$target:$2: $(expand "$3")" "$test_dir/err"
 }
 
 allow '文の区切りの段落、普段の使い方、一段下げる、深さを 1 段まで入れる。\n'
@@ -68,3 +69,23 @@ allow '進行の記録と利用枠は残す。\n'
 allow '確かに動き、確かな根拠があり、確認と検証と照合で見る。\n'
 allow 'ガードのディレクトリと、端末の確認と、判定と、決まりを使う。\n'
 echo 'PASS terms: 残すと決めた語（進行の記録・利用枠・確かに・確かな・確認・検証・照合・ガード）は止めない'
+
+old='「@HAN@」は「バージョン」にする'
+published='## v1.0.0\n\n- 配る@HAN@\n\n## v0.9.0\n\n- 配る@HAN@\n'
+former='## 次のバージョン\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n\n#### 内訳\n\n- 配る@HAN@\n'
+
+target=CHANGELOG.md
+allow "# 変更の記録\n\n$published"
+allow "# 変更の記録\n\n$former\n$published"
+echo 'PASS terms: CHANGELOG.md の公開済みのバージョンの節と、次のバージョンの前の名前の小節は止めない'
+
+deny '## 次のバージョン\n\n- 配る@HAN@\n\n### 前の名前と新しい名前\n' 3 "$old"
+deny "$former\n### 更新の注意\n\n- 配る@HAN@\n" 13 "$old"
+deny "$former\n## ほかの節\n\n- 配る@HAN@\n" 13 "$old"
+deny '## ほかの節\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
+echo 'PASS terms: CHANGELOG.md でも、公開済みの節と前の名前の小節の外は止める'
+
+target=input.md
+deny "$published" 3 "$old"
+deny "$former" 5 "$old"
+echo 'PASS terms: CHANGELOG.md でないファイルは、同じ見出しの下も止める'
