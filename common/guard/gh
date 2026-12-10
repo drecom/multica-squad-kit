@@ -178,6 +178,58 @@ check_attestation_verify() {
 	export GH_HOST=github.com
 }
 
+check_minimize_comment() {
+	local query=$1 compact id data reason
+	local shape='^mutation\{minimizeComment\(input:\{subjectId:"(IC_[A-Za-z0-9_-]+)",classifier:OUTDATED\}\)\{minimizedComment\{isMinimized\}\}\}$'
+	compact=$(tr -d '[:space:]' <<<"$query")
+	[[ $compact =~ $shape ]] \
+		|| deny "gh api graphql の mutation は止めた。通すのは古い結果を畳む minimizeComment の OUTDATED の形だけ。ほかは gh issue / gh pr のコマンドを使う"
+	id=${BASH_REMATCH[1]}
+	[[ $query == *"\"$id\""* ]] || deny "畳むコメントの ID に空白があるので止めた"
+	[[ ${#POSITIONAL[@]} == 1 && ${#OPTIONS[@]} == 2 && ${OPTIONS[0]} == --raw-field ]] \
+		|| deny "コメントを畳む呼び出しは gh api graphql -f query=… だけにする。ほかのフラグがあるので止めた"
+	[[ ${GH_HOST:-github.com} == github.com ]] || deny "github.com 以外への書き込みは止めた"
+	data=$("$GH" api graphql -f "query=query{node(id:\"$id\"){__typename ... on IssueComment{body createdAt viewerDidAuthor viewerCanMinimize pullRequest{repository{nameWithOwner} comments(last:100){nodes{body createdAt}}}}}}") \
+		|| deny "畳むコメントを読めないので止めた"
+	reason=$(python3 -I -c '
+import datetime
+import json
+import re
+import sys
+
+
+def stamp(value):
+    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def author_name(body):
+    match = re.match("(?:\u274c|\u26a0\ufe0f|\u2705) ([^:\r\n]+): ", body)
+    return match[1] if match else None
+
+
+node = json.load(sys.stdin)["data"]["node"]
+if not node or node["__typename"] != "IssueComment" or not node["pullRequest"]:
+    print("PR のコメントでない")
+    sys.exit()
+pull = node["pullRequest"]
+name = author_name(node["body"])
+if node["viewerDidAuthor"] is not True:
+    print("この認証で書いたコメントでない")
+elif node["viewerCanMinimize"] is not True:
+    print("この認証では畳めないコメント")
+elif name is None:
+    print("1 行目が結果の形でない")
+elif not any(author_name(other["body"]) == name
+             and stamp(other["createdAt"]) > stamp(node["createdAt"])
+             for other in pull["comments"]["nodes"]):
+    print("同じ名前のより新しい結果がない")
+else:
+    print("ok " + pull["repository"]["nameWithOwner"])
+' <<<"$data" 2>/dev/null) || deny "畳むコメントを読めないので止めた"
+	[[ $reason == 'ok '* ]] || deny "${reason}ので、コメントを畳むのは止めた"
+	check_repo "${reason#ok }" 'コメントを畳むこと'
+}
+
 check_api() {
 	local method='' has_field=false endpoint=${POSITIONAL[0]:-} index name value
 	local query='' has_input=false query_seen=false host=${GH_HOST:-github.com}
@@ -212,7 +264,7 @@ check_api() {
 		$has_input && deny "GraphQL のファイル・標準入力・プレースホルダーは検査できないので止めた。query を直接指定する"
 		[[ -n $query ]] || deny "GraphQL の query を確認できないので止めた"
 		if printf '%s\n' "$query" | grep -i 'mutation' >/dev/null; then
-			deny "gh api graphql の mutation は止めた。gh issue / gh pr のコマンドを使う"
+			check_minimize_comment "$query"
 		fi
 		return 0
 	fi

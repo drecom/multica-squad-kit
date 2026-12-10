@@ -28,6 +28,7 @@ dir=$REVIEW_NEXT_TEST_DIR
 cmd=${1:-}
 log=pr-watch-calls
 [[ $cmd != update-branch ]] || log=update-calls
+[[ $cmd != fold ]] || log=fold-calls
 printf '%s\n' "$*" >>"$dir/$log"
 count=$(grep -c "^$cmd " "$dir/$log" || true)
 file_of() { if [[ -f $dir/$1.$count ]]; then echo "$dir/$1.$count"; else echo "$dir/$1"; fi; }
@@ -51,6 +52,7 @@ ci-wait)
 ci-wait-clear) exit "$(status_of clear-status)" ;;
 conflicts) out_of conflicts-out; exit "$(status_of conflicts-status)" ;;
 unlinked) out_of unlinked-out; exit "$(status_of unlinked-status)" ;;
+fold) ;;
 *) echo "想定外のサブコマンド: $cmd" >&2; exit 1 ;;
 esac
 EOF
