@@ -71,6 +71,11 @@ squad_cli_contracts() {
           "nullable": true
         },
         {
+          "path": "description_revision",
+          "class": "optional",
+          "nullable": true
+        },
+        {
           "path": "project_id",
           "class": "optional",
           "nullable": true
@@ -198,6 +203,11 @@ squad_cli_contracts() {
           "name": "description-absent",
           "where": ". | has(\"description\") | not",
           "unavailable": "Multica は description を常に返すため、採取にはない。契約は、欄のない応答（テストの代用品）を読める形にしておく。"
+        },
+        {
+          "name": "description_revision-present",
+          "where": ". | has(\"description_revision\")",
+          "unavailable": "description_revision を読む前の採取にはない。契約は、欄のある応答を読める形にしておき、欄のない応答は採取の見本で確認する。"
         },
         {
           "name": "labels-absent",

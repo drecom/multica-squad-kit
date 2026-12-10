@@ -1,0 +1,633 @@
+#!/usr/bin/env bash
+# multica-squad-kit-managed
+set -euo pipefail
+here=$(dirname "${BASH_SOURCE[0]}")
+source "$here/squad-cli-lib"
+
+usage() {
+	echo '使い方:' >&2
+	echo '  squad-task-state show <タスク>' >&2
+	echo '  squad-task-state now <タスク> --turn agent [--stage <工程>]' >&2
+	echo '  squad-task-state now <タスク> --turn human --human <すること> --comment <コメントの ID> [--stage <工程>]' >&2
+	echo '  squad-task-state stage <タスク> <工程> <記号> [<結論> [<根拠>]] [--turn agent]' >&2
+	echo '  squad-task-state decision <タスク> <決めたこと> <決めた人> <根拠のコメントの ID> [--stage <工程>]' >&2
+	echo '  squad-task-state check <工程> <すること>' >&2
+	exit 2
+}
+
+engine() {
+	python3 -I - "$@" <<'PY'
+import datetime
+import json
+import re
+import sys
+
+STAGES = ("要件", "設計", "実装", "レビュー", "E2E", "マージの判断")
+SYMBOLS = {"—": "まだ", "▶": "進めている", "✅": "済み", "⏭": "飛ばした"}
+NOT_YET = "—"
+ACTIVE = "▶"
+SKIPPED = "⏭"
+BEFORE_SECTION = "節を作る前（記録なし）"
+MERGE = "マージの判断"
+HEADING = "## 今の状態"
+STAGE_HEADER = "| 工程 | 状態 | 結論 | 根拠 |"
+DECISION_HEADER = "| 日付 | 決めたこと | 決めた人 | 根拠 |"
+SEPARATOR = "| --- | --- | --- | --- |"
+LIMIT = 100
+TARGET_LINES = 40
+UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+COMMENT_ID = re.compile("^" + UUID + "$")
+COMMENT_LINK = re.compile(r"^\[[^\[\]|()]*\]\(mention://comment/(" + UUID + r")\)$")
+PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([0-9]+)$")
+PR_LINK = re.compile(r"^\[[^\[\]|()]*\]\((https://[^\s()|]+)\)$")
+STATUS = re.compile(
+    r"^今の状態: ([^（）]+)（(エージェントの番|人間の番)）。人間がすること: (.+?)"
+    r"(?:（\[依頼\]\(mention://comment/(" + UUID + r")\)）)?$"
+)
+DATE = re.compile(r"^[0-9]{1,2}/[0-9]{1,2}$")
+
+
+def read(path):
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def fail(code, message):
+    sys.stderr.reconfigure(encoding="utf-8")
+    sys.stderr.write(message + "\n")
+    sys.exit(code)
+
+
+def text_problem(label, value, empty_ok=False):
+    if value == "":
+        return None if empty_ok else label + "が空です"
+    if value != value.strip():
+        return label + "の前後に空白を置かないでください"
+    if re.search(r"[\x00-\x1f\x7f]", value):
+        return label + "は 1 行にしてください"
+    if "|" in value:
+        return label + "に | を含めないでください"
+    if "```" in value or "~~~" in value:
+        return label + "に囲みの記号を含めないでください"
+    if value.startswith("## "):
+        return label + "を ## で始めないでください"
+    if "mention://" in value:
+        return label + "にメンションのリンクを含めないでください"
+    if len(value) > LIMIT:
+        return label + "は " + str(LIMIT) + " 字までにしてください"
+    return None
+
+
+def repo_allowed(op, repo):
+    return repo.lower() in [x.lower() for x in op["allowed"]]
+
+
+def basis_problem(op, value):
+    if value == "" or COMMENT_ID.match(value):
+        return None
+    match = PR_URL.match(value)
+    if match and repo_allowed(op, match.group(1)):
+        return None
+    return "根拠はコメントの ID か、プロジェクトのリポジトリの PR の URL にしてください: " + value
+
+
+def validate(op):
+    kind = op["kind"]
+    problems = []
+    if op["stage"] and op["stage"] not in STAGES:
+        problems.append("工程は " + "・".join(STAGES) + " のどれかにしてください: " + op["stage"])
+    if kind == "check":
+        if op["name"] not in STAGES:
+            problems.append("工程は " + "・".join(STAGES) + " のどれかにしてください: " + op["name"])
+        problems.append(text_problem("すること", op["human"]))
+    elif kind == "now":
+        if op["turn"] == "human":
+            problems.append(text_problem("すること", op["human"]))
+            if not COMMENT_ID.match(op["comment"]):
+                problems.append("--comment はコメントの ID にしてください: " + op["comment"])
+    elif kind == "stage":
+        if op["name"] not in STAGES:
+            problems.append("工程は " + "・".join(STAGES) + " のどれかにしてください: " + op["name"])
+        if op["symbol"] not in SYMBOLS:
+            problems.append("記号は " + "・".join(SYMBOLS) + " のどれかにしてください: " + op["symbol"])
+        problems.append(text_problem("結論", op["conclusion"], True))
+        problems.append(basis_problem(op, op["basis"]))
+    elif kind == "decision":
+        problems.append(text_problem("決めたこと", op["text"]))
+        problems.append(text_problem("決めた人", op["who"]))
+        if not COMMENT_ID.match(op["basis_id"]):
+            problems.append("根拠はコメントの ID にしてください: " + op["basis_id"])
+    problems = [x for x in problems if x]
+    if problems:
+        fail(2, "\n".join(problems))
+
+
+def heading_lines(lines):
+    found = []
+    fence = ""
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if fence:
+            if stripped.startswith(fence):
+                fence = ""
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            fence = stripped[:3]
+            continue
+        if line.startswith("## "):
+            found.append(index)
+    return found
+
+
+def is_marked(lines):
+    return any(x.startswith("今の状態: ") or x == STAGE_HEADER for x in lines)
+
+
+def section_like(line):
+    return line.startswith("|") or line.startswith("今の状態: ")
+
+
+def trim_end(lines, start, end):
+    while end > start + 1:
+        last = end
+        while last > start + 1 and lines[last - 1].strip():
+            last -= 1
+        if any(section_like(x) for x in lines[last:end]):
+            return end
+        end = last
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1
+    return end
+
+
+def locate(lines):
+    headings = heading_lines(lines)
+    first = next((i for i, x in enumerate(lines) if x.strip()), None)
+    marked = []
+    for position, start in enumerate(headings):
+        if lines[start].rstrip() != HEADING:
+            continue
+        end = headings[position + 1] if position + 1 < len(headings) else len(lines)
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1
+        end = trim_end(lines, start, end)
+        if is_marked(lines[start:end]):
+            marked.append((start, end))
+    if not marked:
+        return None
+    start, end = marked[0]
+    return start, end, "top" if start == first else "misaligned"
+
+
+def basis_cell_ok(op, cell):
+    if cell == "":
+        return True
+    if COMMENT_LINK.match(cell):
+        return True
+    match = PR_LINK.match(cell)
+    if match:
+        found = PR_URL.match(match.group(1))
+        return bool(found) and repo_allowed(op, found.group(1))
+    return False
+
+
+def cells_of(line):
+    if not (line.startswith("|") and line.endswith("|")) or len(line) < 2:
+        return None
+    return [x.strip() for x in line[1:-1].split("|")]
+
+
+def fresh_rows(origin):
+    index = STAGES.index(origin)
+    rows = {}
+    for number, name in enumerate(STAGES):
+        if number < index:
+            rows[name] = [SKIPPED, BEFORE_SECTION, ""]
+        elif number == index:
+            rows[name] = [ACTIVE, "", ""]
+        else:
+            rows[name] = [NOT_YET, "", ""]
+    return rows
+
+
+def status_consistent(match):
+    if match.group(2) == "人間の番":
+        return bool(match.group(4)) and match.group(3) != "なし"
+    return match.group(3) == "なし" and not match.group(4)
+
+
+def parse(op, lines):
+    state = {
+        "turn": "agent",
+        "human": "",
+        "comment": "",
+        "rows": {name: [NOT_YET, "", ""] for name in STAGES},
+        "decisions": [],
+    }
+    ok = True
+    status_seen = False
+    stage_header = False
+    decision_header = False
+    mode = None
+    order = []
+    readable = 0
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        if line.startswith("今の状態: "):
+            match = STATUS.match(line)
+            if match and not status_seen and status_consistent(match):
+                status_seen = True
+                if match.group(2) == "人間の番":
+                    state["turn"] = "human"
+                    state["human"] = match.group(3)
+                    state["comment"] = match.group(4)
+            else:
+                ok = False
+            continue
+        if line == STAGE_HEADER:
+            stage_header = True
+            mode = "stage"
+            continue
+        if line == DECISION_HEADER:
+            decision_header = True
+            mode = "decision"
+            continue
+        if line == SEPARATOR:
+            continue
+        cells = cells_of(line)
+        if mode is None or cells is None or len(cells) != 4:
+            ok = False
+            continue
+        if mode == "stage":
+            name, symbol, conclusion, basis = cells
+            if name not in STAGES or symbol not in SYMBOLS or name in order:
+                ok = False
+                continue
+            if not basis_cell_ok(op, basis):
+                ok = False
+                continue
+            order.append(name)
+            readable += 1
+            state["rows"][name] = [symbol, conclusion, basis]
+        else:
+            date, text, who, basis = cells
+            link = COMMENT_LINK.match(basis)
+            pr = PR_LINK.match(basis)
+            if DATE.match(date) and text and who and basis and basis_cell_ok(op, basis) and (link or pr):
+                state["decisions"].append([date, text, who, basis])
+            else:
+                ok = False
+    if not (status_seen and stage_header and decision_header and tuple(order) == STAGES):
+        ok = False
+    return state, ok, readable
+
+
+def basis_markdown(value):
+    if value == "":
+        return ""
+    if COMMENT_ID.match(value):
+        return "[コメント](mention://comment/" + value + ")"
+    match = PR_URL.match(value)
+    return "[PR #" + match.group(2) + "](" + value + ")"
+
+
+def local_date(created_at):
+    moment = datetime.datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+    local = moment.astimezone()
+    return str(local.month) + "/" + str(local.day)
+
+
+def apply(state, op):
+    kind = op["kind"]
+    if kind == "now" and op["turn"] == "human":
+        state["turn"] = "human"
+        state["human"] = op["human"]
+        state["comment"] = op["comment"]
+    elif kind == "now" or (kind == "stage" and op["turn"] == "agent"):
+        state["turn"] = "agent"
+        state["human"] = ""
+        state["comment"] = ""
+    if kind == "stage":
+        index = STAGES.index(op["name"])
+        state["rows"][op["name"]] = [op["symbol"], op["conclusion"], basis_markdown(op["basis"])]
+        if op["symbol"] == ACTIVE:
+            for later in STAGES[index + 1:]:
+                state["rows"][later] = [NOT_YET, "", ""]
+    if kind == "decision":
+        row = [local_date(op["created_at"]), op["text"], op["who"], "[返事](mention://comment/" + op["basis_id"] + ")"]
+        same = None
+        for position, old in enumerate(state["decisions"]):
+            link = COMMENT_LINK.match(old[3])
+            if link and link.group(1).lower() == op["basis_id"].lower():
+                same = position
+                break
+        if same is None:
+            state["decisions"].append(row)
+        else:
+            state["decisions"][same] = row
+
+
+def active_names(state):
+    return [name for name in STAGES if state["rows"][name][0] == ACTIVE]
+
+
+def render(state):
+    names = "・".join(active_names(state)) or "なし"
+    todo = "なし"
+    turn = "エージェントの番"
+    if state["turn"] == "human":
+        turn = "人間の番"
+        todo = state["human"] + "（[依頼](mention://comment/" + state["comment"] + ")）"
+    out = [HEADING, "", "今の状態: " + names + "（" + turn + "）。人間がすること: " + todo, "", STAGE_HEADER, SEPARATOR]
+    for name in STAGES:
+        symbol, conclusion, basis = state["rows"][name]
+        out.append("| " + " | ".join([name, symbol, conclusion, basis]) + " |")
+    out.extend(["", DECISION_HEADER, SEPARATOR])
+    for row in state["decisions"]:
+        out.append("| " + " | ".join(row) + " |")
+    return out
+
+
+def split(text):
+    raw = text.split("\n")
+    return raw, [x.rstrip("\r") for x in raw]
+
+
+def finish(plan):
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.write(json.dumps(plan, ensure_ascii=False) + "\n")
+
+
+def plan_command(op, body_path, outdir):
+    raw, lines = split(read(body_path))
+    found = locate(lines)
+    rebuilt = False
+    mode = "create"
+    origin = op["name"] if op["kind"] == "stage" else op["stage"]
+    if found is None:
+        if not origin:
+            return finish({"action": "error", "error": "今の状態の節がない（--stage が要る）"})
+        state = {"turn": "agent", "human": "", "comment": "", "rows": fresh_rows(origin), "decisions": []}
+    else:
+        start, end, placed = found
+        state, ok, readable = parse(op, lines[start:end])
+        mode = "top" if placed == "top" else "move"
+        if placed != "top" or not ok:
+            rebuilt = True
+            if readable == 0:
+                if not origin:
+                    return finish({"action": "error", "error": "今の状態の節に読める工程の行がなく、--stage もない。何も書かない"})
+                state["rows"] = fresh_rows(origin)
+    apply(state, op)
+    notices = []
+    if op["kind"] == "now" and op["stage"] == MERGE and state["rows"][MERGE][0] != ACTIVE:
+        notices.append("今の状態の工程が合わない: マージの判断が ▶ でない（表は " + ("・".join(active_names(state)) or "なし") + "）")
+    section = render(state)
+    section_text = "\n".join(section)
+    result = {"action": "edit", "rebuilt": rebuilt, "notices": notices, "lines": len(section) + 1}
+    if found is None:
+        rest = raw
+        result["action"] = "update"
+    else:
+        if mode == "top" and not rebuilt and "\n".join(lines[start:end]) == section_text:
+            result["action"] = "unchanged"
+        write(outdir + "/old", "\n".join(raw[start:end]))
+        rest = raw[:start] + raw[end:]
+        if mode == "move":
+            result["action"] = "update"
+            if start > 0 and not raw[start - 1].strip() and (end >= len(raw) or not raw[end].strip()):
+                rest = raw[:start - 1] + raw[end:]
+    write(outdir + "/section", section_text)
+    write(outdir + "/rest", "\n".join(rest))
+    remainder = "\n".join(rest).lstrip("\n")
+    write(outdir + "/body-new", section_text + ("\n\n" + remainder if remainder.strip() else ""))
+    finish(result)
+
+
+def show_command(op, body_path):
+    raw, lines = split(read(body_path))
+    found = locate(lines)
+    if found is None:
+        fail(1, "今の状態の節がない")
+    start, end, placed = found
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.write("\n".join(lines[start:end]) + "\n")
+    sys.stdout.write("今の状態: " + str(end - start + 1) + " 行\n")
+    if placed != "top":
+        sys.stdout.write("今の状態の節が先頭にない（次に書くとき先頭へ移す）\n")
+
+
+def blank_free(lines):
+    return [x for x in lines if x.strip()]
+
+
+def verify_command(after_path, section_path, rest_path):
+    raw, lines = split(read(after_path))
+    found = locate(lines)
+    if found is None or found[2] != "top":
+        sys.exit(1)
+    start, end, _ = found
+    if "\n".join(lines[start:end]) != read(section_path):
+        sys.exit(1)
+    after_rest = blank_free([x.rstrip("\r") for x in raw[:start] + raw[end:]])
+    expected = blank_free([x.rstrip("\r") for x in read(rest_path).split("\n")])
+    if after_rest != expected:
+        sys.exit(1)
+
+
+def main():
+    command = sys.argv[1]
+    if command == "verify":
+        verify_command(sys.argv[2], sys.argv[3], sys.argv[4])
+        return
+    op = json.loads(read(sys.argv[2]))
+    if command == "validate":
+        validate(op)
+    elif command == "plan":
+        plan_command(op, sys.argv[3], sys.argv[4])
+    elif command == "show":
+        show_command(op, sys.argv[3])
+
+
+main()
+PY
+}
+
+sub=${1:-}
+[[ -n $sub ]] || usage
+shift
+pos=()
+turn=
+human=
+comment=
+stage_opt=
+while (($# > 0)); do
+	case $1 in
+	--turn | --human | --comment | --stage)
+		(($# >= 2)) || usage
+		case $1 in
+		--turn) [[ -z $turn ]] || usage; turn=$2 ;;
+		--human) [[ -z $human ]] || usage; human=$2 ;;
+		--comment) [[ -z $comment ]] || usage; comment=$2 ;;
+		--stage) [[ -z $stage_opt ]] || usage; stage_opt=$2 ;;
+		esac
+		shift 2 ;;
+	--*) usage ;;
+	*)
+		pos+=("$1")
+		shift ;;
+	esac
+done
+
+task=
+name=
+symbol=
+conclusion=
+basis=
+text=
+who=
+basis_id=
+case $sub in
+show)
+	((${#pos[@]} == 1)) && [[ -z $turn$human$comment$stage_opt ]] || usage
+	task=${pos[0]} ;;
+now)
+	((${#pos[@]} == 1)) || usage
+	task=${pos[0]}
+	case $turn in
+	agent) [[ -z $human$comment ]] || usage ;;
+	human) [[ -n $human && -n $comment ]] || usage ;;
+	*) usage ;;
+	esac ;;
+stage)
+	((${#pos[@]} >= 3 && ${#pos[@]} <= 5)) && [[ -z $human$comment$stage_opt ]] && [[ -z $turn || $turn == agent ]] || usage
+	task=${pos[0]}
+	name=${pos[1]}
+	symbol=${pos[2]}
+	conclusion=${pos[3]:-}
+	basis=${pos[4]:-} ;;
+decision)
+	((${#pos[@]} == 4)) && [[ -z $turn$human$comment ]] || usage
+	task=${pos[0]}
+	text=${pos[1]}
+	who=${pos[2]}
+	basis_id=${pos[3]} ;;
+check)
+	((${#pos[@]} == 2)) && [[ -z $turn$human$comment$stage_opt ]] || usage
+	name=${pos[0]}
+	human=${pos[1]} ;;
+*) usage ;;
+esac
+
+mkdir -p tmp
+work=$(mktemp -d tmp/task-state.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+
+allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
+if [[ -f $allowed_file ]]; then
+	allowed=$(jq -nR '[inputs | select(length > 0)]' <"$allowed_file")
+else
+	allowed='[]'
+fi
+jq -n \
+	--arg kind "$sub" --arg turn "$turn" --arg human "$human" --arg comment "$comment" \
+	--arg stage "$stage_opt" --arg name "$name" --arg symbol "$symbol" \
+	--arg conclusion "$conclusion" --arg basis "$basis" --arg text "$text" \
+	--arg who "$who" --arg basis_id "$basis_id" --argjson allowed "$allowed" \
+	'{kind: $kind, turn: $turn, human: $human, comment: $comment, stage: $stage, name: $name,
+	  symbol: $symbol, conclusion: $conclusion, basis: $basis, text: $text, who: $who,
+	  basis_id: $basis_id, allowed: $allowed}' >"$work/op.json"
+engine validate "$work/op.json" || exit 2
+[[ $sub != check ]] || exit 0
+
+read_body() {
+	local get
+	get=$(squad_cli_read issue-get "$task") || { echo "タスクを読めません: $task" >&2; exit 1; }
+	jq -j '.description // ""' <<<"$get" >"$1"
+	revision=$(jq -r '.description_revision // ""' <<<"$get")
+}
+
+if [[ $sub == show ]]; then
+	read_body "$work/body"
+	engine show "$work/op.json" "$work/body"
+	exit
+fi
+
+if [[ $sub == decision ]]; then
+	comments=$(squad_cli_read issue-comments "$task") || { echo "コメントを読めません: $task" >&2; exit 1; }
+	created=$(jq -er --arg id "$basis_id" '[.[] | select(.id == $id)][0].created_at // empty' <<<"$comments") || {
+		echo "根拠のコメントがタスクにありません: $basis_id" >&2
+		exit 1
+	}
+	jq --arg created "$created" '.created_at = $created' "$work/op.json" >"$work/op-dated.json"
+	mv "$work/op-dated.json" "$work/op.json"
+fi
+
+note_id=
+failure=
+attempt=1
+while ((attempt <= 3)); do
+	read_body "$work/body"
+	plan=$(engine plan "$work/op.json" "$work/body" "$work") || { echo '今の状態の節を確認できません' >&2; exit 1; }
+	action=$(jq -r .action <<<"$plan")
+	if [[ $action == error ]]; then
+		jq -r .error <<<"$plan" >&2
+		exit 1
+	fi
+	if [[ $action == unchanged ]]; then
+		echo '今の状態: 変わらない'
+		jq -r '.notices[]' <<<"$plan"
+		exit 0
+	fi
+	if [[ $(jq -r .rebuilt <<<"$plan") == true && -z $note_id ]]; then
+		cp "$work/old" "$work/old-section.md"
+		echo '作り直す前の今の状態の節を添付した' >"$work/note.md"
+		response=$(multica issue comment add "$task" --content-file "$work/note.md" --attachment "$work/old-section.md" --output json) || {
+			echo '前の節を添付するコメントを投稿できません。何も書いていません' >&2
+			exit 1
+		}
+		note_id=$(jq -er .id <<<"$response") || {
+			echo '前の節のコメントの ID を読めません。何も書いていません' >&2
+			exit 1
+		}
+	fi
+	if [[ $action == edit ]]; then
+		multica issue edit-description "$task" --old-file "$work/old" --new-file "$work/section" >"$work/write.log" 2>&1 && written=1 || written=
+	else
+		if [[ -z $revision ]]; then
+			echo '本文のバージョンを読めません。何も書いていません' >&2
+			exit 1
+		fi
+		multica issue update "$task" --description-file "$work/body-new" --description-base-revision "$revision" >"$work/write.log" 2>&1 && written=1 || written=
+	fi
+	if [[ -n $written ]]; then
+		break
+	fi
+	failure=$(tail -n 1 "$work/write.log")
+	attempt=$((attempt + 1))
+done
+if [[ -z ${written:-} ]]; then
+	echo "今の状態の節を書けません（3 回重なった）: $failure" >&2
+	exit 1
+fi
+
+read_body "$work/after"
+if ! engine verify "$work/after" "$work/section" "$work/rest"; then
+	echo '書いたあとの本文が、書く前の本文と今の状態の節に合いません' >&2
+	exit 1
+fi
+lines=$(jq -r .lines <<<"$plan")
+if [[ -n $note_id ]]; then
+	printf '今の状態の節を作り直した（前の節: %s）\n' "$note_id"
+fi
+printf '今の状態: 書いた %s 行\n' "$lines"
+if ((lines > 40)); then
+	printf '今の状態の行数: %s（目安 40 を超えた）\n' "$lines"
+fi
+jq -r '.notices[]' <<<"$plan"

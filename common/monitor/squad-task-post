@@ -5,7 +5,8 @@ here=$(dirname "${BASH_SOURCE[0]}")
 source "$here/squad-cli-lib"
 
 usage() {
-	echo '使い方: squad-task-post <タスク> --status <状態> --content-file <ファイル> [--parent <コメントの ID>]' >&2
+	echo '使い方: squad-task-post <タスク> --status <状態> --content-file <ファイル> [--parent <コメントの ID>] [--human <すること> --stage <工程>]' >&2
+	echo '--status in_review のときは --human と --stage が要ります' >&2
 	exit 2
 }
 
@@ -13,14 +14,18 @@ task=
 state=
 file=
 parent=
+human=
+stage=
 while (($# > 0)); do
 	case $1 in
-	--status | --content-file | --parent)
+	--status | --content-file | --parent | --human | --stage)
 		(($# >= 2)) && [[ -n $2 ]] || usage
 		case $1 in
 		--status) [[ -z $state ]] || usage; state=$2 ;;
 		--content-file) [[ -z $file ]] || usage; file=$2 ;;
 		--parent) [[ -z $parent ]] || usage; parent=$2 ;;
+		--human) [[ -z $human ]] || usage; human=$2 ;;
+		--stage) [[ -z $stage ]] || usage; stage=$2 ;;
 		esac
 		shift 2 ;;
 	-*) usage ;;
@@ -35,6 +40,10 @@ case $state in
 todo | in_progress | in_review | done | blocked | backlog | cancelled) ;;
 *) echo "状態は todo・in_progress・in_review・done・blocked・backlog・cancelled のどれかにしてください: $state" >&2; usage ;;
 esac
+[[ -z $human ]] || [[ -n $stage ]] || usage
+[[ -z $stage ]] || [[ -n $human ]] || usage
+[[ $state != in_review || -n $human ]] || { echo '--status in_review には --human と --stage が要ります' >&2; usage; }
+[[ -z $human ]] || "$here/squad-task-state" check "$stage" "$human" || exit 2
 [[ -f $file && -r $file && -s $file ]] || { echo "コメントのファイルを読めないか、空です: $file" >&2; usage; }
 
 before=$(squad_cli_read issue-get "$task" | jq -er .status) || { echo "タスクの状態を読めません: $task" >&2; exit 1; }
@@ -47,6 +56,16 @@ if ! comment=$(jq -er .id <<<"$response" 2>/dev/null); then
 	echo '投稿の応答からコメントの ID を読めません。投稿はできたので、状態は変えます。投稿は流し直さないでください' >&2
 fi
 printf '投稿: %s\n' "$comment"
+
+if [[ -n $human ]]; then
+	if [[ $comment == 未確認 ]]; then
+		echo '今の状態の節を書けない: 投稿のコメントの ID を読めない' >&2
+	elif out=$("$here/squad-task-state" now "$task" --turn human --human "$human" --comment "$comment" --stage "$stage" 2>&1); then
+		printf '%s\n' "$out"
+	else
+		echo "今の状態の節を書けない: ${out##*$'\n'}" >&2
+	fi
+fi
 
 if ! multica issue status "$task" "$state" >/dev/null; then
 	echo "コメントは投稿しました（${comment}）が、状態を ${state} にできません。投稿は流し直さず、multica issue status だけを流し直してください" >&2
