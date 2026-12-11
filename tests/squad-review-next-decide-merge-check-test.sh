@@ -87,7 +87,7 @@ result final-1 claude-principal ✅ "$sha" なし
 run final-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "QA の役がないのに止まっている: $(<"$test_dir/out")"
-echo 'PASS review-next-decide: QA が選ばれる変更で組に QA の結果がなければ、確認を流さずにリーダーに任せる'
+echo 'PASS review-next-decide: QA が選ばれる変更で組に QA の結果がなければ、確認を実行せずにリーダーに任せる'
 
 reset
 final_ok

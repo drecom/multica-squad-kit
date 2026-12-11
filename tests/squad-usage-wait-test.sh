@@ -319,7 +319,7 @@ status=0
 (cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue implement 小さい --round round-7) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 [[ $status == 1 ]] || fail "回のスクワッドを決められないのに失敗しない: $status"
 [[ $(wakeup_count) == 0 ]] || fail "再開の予約を置いてはいけない"
-echo 'PASS usage-wait: --round で呼ぶと、再開の予約の指示に回のコメントと decide の流し直しを書く'
+echo 'PASS usage-wait: --round で呼ぶと、再開の予約の指示に回のコメントと decide の再実行を書く'
 
 instructions=()
 for strip in no yes; do

@@ -21,7 +21,7 @@ for role in security-reviewer dependabot-merger; do
 done
 grep -qF '確認したコミット:' "$test_dir/registered-security-reviewer"
 grep -qF 'squad-dependabot-merge example/project project-a list --base <対象ブランチ>' "$test_dir/registered-dependabot-merger"
-echo 'PASS followup: セットアップを 2 回流したあとの監査と Dependabot の登録に、デフォルトブランチの取得と結果の行が残る'
+echo 'PASS followup: セットアップを 2 回実行したあとの監査と Dependabot の登録に、デフォルトブランチの取得と結果の行が残る'
 
 followup_completed_one
 : >"$TEST_DB/calls"; run; no_writes

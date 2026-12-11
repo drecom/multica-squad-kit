@@ -6,7 +6,7 @@ PR のあるタスクで起きたときは、きっかけを問わず、返事�
 
 タスクとコメントの読み直しは `squad-task-read <タスク>` を使う。
 
-1. `leader-run-status.md` の「実行の状態を確認して答える」の 1 と 2 のとおり、`multica issue runs <タスク> --active --output json` を流し、自分の実行を除く。親か子があるときは `--siblings` も流す
+1. `leader-run-status.md` の「実行の状態を確認して答える」の 1 と 2 のとおり、`multica issue runs <タスク> --active --output json` を実行し、自分の実行を除く。親か子があるときは `--siblings` も実行する
 2. 残った実行のうち、その PR に触れる実行があるかを読む。実装・修正の役の実行は、触れるものとして数える。役が分からない実行も、触れるものとして数える。重ねて呼ぶ方に倒さないためである。この結果は `leader-pr-ci.md` の条件に使う
 3. `started_at` から 45 分を超えて動いている実行があれば、その実行の記録を `multica issue run-messages <実行の ID> --issue <タスク> --output json` で、末尾の数件読む
 

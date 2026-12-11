@@ -105,7 +105,7 @@ for file in squad-pr-link squad-pr-link-lib; do
  cmp "$root/common/monitor/$file" "$TEMPLATE_AGENT_HOME/bin/$file"
  [[ -x $TEMPLATE_AGENT_HOME/bin/$file ]]
 done
-echo 'PASS host: 流し直しでマークのある PR の紐付けコマンドと共有関数を原本に更新し、実行権限を付ける'
+echo 'PASS host: 再実行でマークのある PR の紐付けコマンドと共有関数を原本に更新し、実行権限を付ける'
 
 for display in "使用する gh のガード: $TEMPLATE_AGENT_HOME/bin/gh" "使用する git push のガード: $TEMPLATE_AGENT_HOME/git-hooks/pre-push" "使用する Codex の設定: $TEMPLATE_AGENT_HOME/codex/config.toml"; do grep -qxF "$display" "$test_dir/err"; done
 echo 'PASS host: マークのない既存を保持する場合も、使用する三つの実ファイルを明示する'
@@ -273,7 +273,7 @@ for failure in fail silent other2 secret; do
  agent_env
  deny
  grep -qF 'Codex の設定が厳しい検証を通りません' "$test_dir/err"
- grep -qF 'キーを直すか消してから、セットアップを流し直してください' "$test_dir/err"
+ grep -qF 'キーを直すか消してから、セットアップを再実行してください' "$test_dir/err"
  grep -qF '終了コード' "$test_dir/err"
  grep -qF -- '--strict-config --listen stdio:// </dev/null' "$test_dir/err"
  ! grep -qF 'bogus' "$test_dir/err"

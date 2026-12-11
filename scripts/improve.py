@@ -442,7 +442,7 @@ def seed_rows(index, events):
 def seed(source, log, checksums):
     contents = verify_baseline(source, checksums)
     if Path(log).exists() and any(kind == "出来事" and fields[0] == "seed" for kind, fields in read_log(log)):
-        raise ValueError("seed は済んでいます。もう一度は流しません")
+        raise ValueError("seed は済んでいます。もう一度は実行しません")
     rows, unresolved = seed_rows(parse_task_index(contents[BASELINE_INDEX]),
                                  parse_baseline_events(contents[BASELINE_RESULT]))
     append_rows(log, rows)
@@ -1794,7 +1794,7 @@ def main():
     watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視を動かすアカウントの ID")
     watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
-    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で流すので実行の権限は要らない）")
+    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="期間の中の出来事を類ごとに数え、作る・作らない・見送りを決める")

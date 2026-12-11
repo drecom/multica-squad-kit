@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stderr": "squad-preflight: squad-pr-watch が使えません。実際の解決先: 見つからない（期待: squad-kit/bin/squad-pr-watch）\n直し方: 監視スクリプトが欠けたか、別の同じ名前のものが先にあります。動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、監視スクリプトを置き直してください。",
+      "stderr": "squad-preflight: squad-pr-watch が使えません。実際の解決先: 見つからない（期待: squad-kit/bin/squad-pr-watch）\n直し方: 監視スクリプトが欠けたか、別の同じ名前のものが先にあります。動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、監視スクリプトを置き直してください。",
       "exit": 1
     },
     {

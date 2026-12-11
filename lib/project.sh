@@ -269,7 +269,7 @@ project_completion() {
 	done <<<"$project_version_steps"
 	project_next_step '表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
 	project_next_step 'ひな形の記入は skeleton/ の案内を参照してください。'
-	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。'
+	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を再実行してください。'
 	if uses_runtime claude; then printf -v command 'CLAUDE_CONFIG_DIR=%q claude' "$agent_home/claude"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 	if uses_runtime codex; then printf -v command 'CODEX_HOME=%q codex login' "$agent_home/codex"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 }
@@ -283,17 +283,17 @@ project_version_completion() {
 			case $result in
 			updated)
 				text="${from:+$from から }$to に更新しました"
-				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。" ;;
+				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを再実行するよう知らせてください。再実行するまで、そのホストの役は実行の始めで止まります。" ;;
 			skipped)
 				text="更新できる人でないので${from:+ $from のままです}"
 				[[ -n $from ]] || text='更新できる人でないので更新していません'
-				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを実行するよう頼んでください。それまで、このホストの役は実行の始めで止まります。" ;;
 			described)
 				text="説明欄だけが違うので更新していません（${to}、中身は同じです）"
-				step="役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを流します。待たずに進めて構いません。" ;;
+				step="役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを実行します。待たずに進めて構いません。" ;;
 			newer)
 				text="このキットより新しい $from のままにしました"
-				step="このホストで、$from のキットでセットアップを流し直してください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="このホストで、$from のキットでセットアップを再実行してください。それまで、このホストの役は実行の始めで止まります。" ;;
 			*) continue ;;
 			esac
 			lines+="${skill}"$'\037'"${text}"$'\n'
@@ -302,11 +302,11 @@ project_version_completion() {
 	fi
 	if [[ ${host_version_record_kept:-no} == yes ]]; then
 		lines+="__record__"$'\037'"セットアップが書いたものではないので置き換えていません"$'\n'
-		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
 	fi
 	for name in ${host_kept_watchers:-}; do
 		lines+="__watcher__ ${name}"$'\037'"セットアップが置いたものではない ${name} を置き換えていません"$'\n'
-		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
 	done
 	[[ -n $lines ]] || return 0
 	printf '\n'
@@ -350,7 +350,7 @@ queue_project_issue() {
 	else
 		reason=$(tail -n 1 "$project_work/issue-error")
 		reason=${reason#エラー: }
-		reason=${reason:-起票の処理に失敗しました。同じ答えで流し直してください。}
+		reason=${reason:-起票の処理に失敗しました。同じ答えで再実行してください。}
 		record_project_issue_failure "$kind" "$repo" "$reason"
 	fi
 }
@@ -373,7 +373,7 @@ project_issue_completion() {
 		else
 			case $(jq -r '.permission' <<<"$row") in
 				false) ui_mark out warn "$task" '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）' ;;
-				unread) ui_mark out warn "$task" '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）' ;;
+				unread) ui_mark out warn "$task" '許可の記録を読めません。取り下げずに再実行し、続くときは CLI を更新してください（manual.md の「困ったとき」）' ;;
 				*) ui_mark out keep "$task" ;;
 			esac
 		fi

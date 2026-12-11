@@ -8,7 +8,7 @@
 
 ## 確認
 
-- [ ] 関連テスト `bash tests/run.sh <ファイル…>`。全件の条件に当たるときは `bash tests/run.sh`。流さなかった全件は「CI で確認する」と書く
+- [ ] 関連テスト `bash tests/run.sh <ファイル…>`。全件の条件に当たるときは `bash tests/run.sh`。実行しなかった全件は「CI で確認する」と書く
 - [ ] `bash scripts/check.sh`
 - [ ] `bash scripts/build-assets.sh --commit HEAD tmp/assets` で配布物と MANIFEST の照合
 - [ ] 非公開の一覧による混入の検査

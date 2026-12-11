@@ -55,5 +55,5 @@ expect_exit() {
 	[[ $code == "$1" ]] || { printf '終了コード %s を期待したが %s: %s\n' "$1" "$code" "$(<"$test_dir/error")" >&2; exit 1; }
 }
 expect_no_decide() {
-	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を流してもいけない' >&2; exit 1; }
+	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を実行してもいけない' >&2; exit 1; }
 }

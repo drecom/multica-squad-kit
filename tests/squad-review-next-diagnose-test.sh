@@ -358,7 +358,7 @@ assert_jq -s 'length == 3
 	and (.[2].body | startswith("[@") and contains("mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 診断の回はリーダーが扱う"))
 	and all(.[]; .body | contains("読めない制御記録") | not)' "$test_dir/posted.jsonl" \
 	|| fail "診断の回で、結果・決める記録・リーダーへの知らせの 3 件を書く: $(<"$test_dir/posted.jsonl") 標準エラー: $(<"$test_dir/error")"
-echo 'PASS diagnose: 単独の診断の依頼に最上位の役が report を流すと、decide が診断の回はリーダーが扱うでリーダーを起こす'
+echo 'PASS diagnose: 単独の診断の依頼に最上位の役が report を実行すると、decide が診断の回はリーダーが扱うでリーダーを起こす'
 for design_args in "rework 同じ誤りが続いた" "mark 共通4 設計の変更を伴う"; do
 	# shellcheck disable=SC2086
 	write_and_report --times 4 --failure 同じ誤り 検証 --with-design-review $design_args

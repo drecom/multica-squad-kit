@@ -38,7 +38,7 @@ for selected in both codex; do
  done <<<"$after"
  [[ $(grep -c 'gpt-6.2-astra' <<<"$after") -eq $(if [[ $selected == both ]]; then echo 1; else echo 2; fi) ]]
  ! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
- echo "PASS project runtimes: 前の世代の Codex のモデルで登録済みの $selected の流し直しで、Codex の役のモデルが同じ格の新しい ID になり、Claude のモデルと思考の深さは変わらず、エージェントとオートパイロットは作られない"
+ echo "PASS project runtimes: 前の世代の Codex のモデルで登録済みの $selected の再実行で、Codex の役のモデルが同じ格の新しい ID になり、Claude のモデルと思考の深さは変わらず、エージェントとオートパイロットは作られない"
 done
 unset TEST_RUNTIMES
 export TEST_ROLE_COUNT=17
@@ -57,7 +57,7 @@ for role in orchestrator claude-fixer; do jq -e '.thinking_level=="medium"' "$TE
 jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/dev/null
 [[ $(for role in codex-implementer codex-fixer; do jq -c '[.name,.thinking_level]' "$TEST_DB/agents/agent-demo-$role-owner.json"; done) == "$before_codex" ]]
 ! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
-echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正の役が、流し直しで medium になり、Codex の役と QA は変わらない'
+echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正の役が、再実行で medium になり、Codex の役と QA は変わらない'
 export TEST_ROLE_COUNT=17 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -79,4 +79,4 @@ for role in orchestrator planner designer qa code-reviewer security-reviewer ux-
 done
 ! grep -q 'gpt-6\.2' <(jq -s '.[]|select(.runtime_id=="runtime-claude")|.model' "$TEST_DB"/agents/agent-demo-*-owner.json)
 unset TEST_RUNTIMES
-echo 'PASS project runtimes: Claude Code だけへ移した登録の流し直しで、エージェントは更新されず、どの役も Claude の決まった ID のままである'
+echo 'PASS project runtimes: Claude Code だけへ移した登録の再実行で、エージェントは更新されず、どの役も Claude の決まった ID のままである'

@@ -124,7 +124,7 @@ run_release "$test_dir/answer-y"
 no_tag
 no_write
 grep -qF 'push に失敗しました' "$case_dir/err"
-grep -qF '手元のタグを消したので、流し直せます' "$case_dir/err"
+grep -qF '手元のタグを消したので、再実行できます' "$case_dir/err"
 expect_command_output 'git push origin refs/tags/v1.6.0' "$GH_STATE/git-push.log"
 grep -qxF '  ✖ タグを作って push する' "$case_dir/out"
 
@@ -134,7 +134,7 @@ GH_CREATE_FAIL=1 run_release "$test_dir/answer-y"
 [[ $(git -C "$bare" cat-file -t v1.6.0) == tag && $(git -C "$work" cat-file -t v1.6.0) == tag ]]
 log_has '^release create'
 log_lacks '^workflow run'
-grep -qF 'タグは push しましたが、下書きの Release の作成に失敗しました。同じコマンドを流し直すと、下書きの作成から続けます。' "$case_dir/err"
+grep -qF 'タグは push しましたが、下書きの Release の作成に失敗しました。同じコマンドを再実行すると、下書きの作成から続けます。' "$case_dir/err"
 tag_sha=$(git -C "$work" rev-parse v1.6.0)
 before=$(snapshot)
 rm -f "$case_dir/gh.log"
@@ -151,7 +151,7 @@ tag_sha=$(git -C "$work" rev-parse v1.6.0)
 GH_CREATE_FAIL=1 run_release "$test_dir/answer-y"
 [[ $rc == 1 ]]
 [[ $(git -C "$work" rev-parse v1.6.0) == "$tag_sha" ]]
-grep -qF '下書きの Release の作成に失敗しました。同じコマンドを流し直すと、下書きの作成から続けます。' "$case_dir/err"
+grep -qF '下書きの Release の作成に失敗しました。同じコマンドを再実行すると、下書きの作成から続けます。' "$case_dir/err"
 ! grep -qF 'タグは push しましたが' "$case_dir/err"
 
 make_case workflow-fails
@@ -246,4 +246,4 @@ read -r watch_process release_process <"$GH_STATE/watch-process"
 log_lacks '^release edit'
 no_leftover
 
-echo 'PASS release 後半: タグと Release の不整合、各手順の失敗・流し直し、中断と片付けを確認した'
+echo 'PASS release 後半: タグと Release の不整合、各手順の失敗・再実行、中断と片付けを確認した'

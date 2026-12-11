@@ -392,8 +392,8 @@ assert_preflight() {
 	grep -qF -- squad-preflight "$test_dir/preflight"
 }
 assert_preflight "$root/common/skills/squad-handoff/SKILL.md"
-grep -qF 'GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。' "$test_dir/preflight"
-grep -qF 'どちらもしない実行では、この確認は流さない。' "$test_dir/preflight"
+grep -qF 'GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を実行する。' "$test_dir/preflight"
+grep -qF 'どちらもしない実行では、この確認は実行しない。' "$test_dir/preflight"
 grep -qF '終了コード 0 のときだけ、以降の処理へ進む。' "$test_dir/preflight"
 grep -qF -- '`squad-preflight --skill squad-handoff <タスク>`' "$test_dir/preflight"
 grep -qF -- '`squad-preflight --skill squad-handoff`' "$test_dir/preflight"
@@ -516,7 +516,7 @@ grep -qF 'leader-pr-link.md' <<<"$review_request_section"
 human_call_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-pr-merge.md")
 grep -qF 'squad-pr-watch link-check <タスク>' <<<"$human_call_section"
 grep -qF 'leader-pr-link.md' <<<"$human_call_section"
-echo 'PASS templates: 返事を待つ回の前と人間を呼ぶ前の参照が、link-check を流す文と食い違いの場面への移り先を持つ'
+echo 'PASS templates: 返事を待つ回の前と人間を呼ぶ前の参照が、link-check を実行する文と食い違いの場面への移り先を持つ'
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
@@ -560,7 +560,7 @@ grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
 grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <監視役の ID>' <<<"$rearm_section"
 
 ! grep -qF "## マージ待ちの定期確認で起きたとき" "$root/common/skills/squad-handoff/references/leader-run-wake.md"
-decide_section=$(awk '/^### decide が流すマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
+decide_section=$(awk '/^### decide が実行するマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
 comment_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_merge_ref")
 for section in "$decide_section" "$rearm_section" "$comment_section"; do
 	grep -qF '`監視:`' <<<"$section"
@@ -1028,15 +1028,15 @@ for ref in leader-request.md leader-dispatch.md leader-design-diff.md leader-pr-
 	grep -qF 'squad-task-state stage <タスク>' "$state_refs/$ref" || { echo "FAIL $ref: リーダーが工程を書き換える squad-task-state stage がない" >&2; exit 1; }
 done
 manual_merge_item=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^##/ {exit} inside && /^7\. / {item=1; print; next} item && /^ / {print; next} {item=0}' "$state_refs/leader-pr-merge.md")
-grep -qF 'squad-task-state stage <タスク> マージの判断 ▶' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが流す squad-task-state stage がマージの前の確認の 7 にない' >&2; exit 1; }
-grep -qF 'squad-task-post <タスク> --status in_review --human マージの判断 --stage マージの判断' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが流す squad-task-post がマージの前の確認の 7 にない' >&2; exit 1; }
+grep -qF 'squad-task-state stage <タスク> マージの判断 ▶' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが実行する squad-task-state stage がマージの前の確認の 7 にない' >&2; exit 1; }
+grep -qF 'squad-task-post <タスク> --status in_review --human マージの判断 --stage マージの判断' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが実行する squad-task-post がマージの前の確認の 7 にない' >&2; exit 1; }
 reply_section=$(awk '/^## 人間の返事$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_refs/leader-receive.md")
 grep -qxF '| 人間を呼んだ経路 | 返事の例 | 決めたことの行 | 工程の表 |' <<<"$reply_section" || { echo 'FAIL leader-receive.md: 返事を受けたリーダーが引く経路の表がない' >&2; exit 1; }
 for route in '要件を決める役の合意の問い' '設計の確認と方針の選択' 'マージの依頼' '使用率の待ち' '致命的な問題' 'PR の紐付け'; do
 	grep -qE "^\| $route" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事の経路の表に $route の行がない" >&2; exit 1; }
 done
 for call in 'squad-task-state decision <タスク>' 'squad-task-state now <タスク> --turn agent'; do
-	grep -qF "$call" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事を受けたリーダーが流す $call がない" >&2; exit 1; }
+	grep -qF "$call" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事を受けたリーダーが実行する $call がない" >&2; exit 1; }
 done
 echo 'PASS templates: 人間を呼ぶ所に --human と --stage があり、リーダーの手順が今の状態の節を書き換え、返事の経路の表を持つ'
 
@@ -1222,7 +1222,7 @@ assert "`leader-review-stuck.md`" not in wake, "返事の場面は stuck を読�
 for marker in ("数えない行:", "場面「`decide` が決められない」", "leader-review-stuck.md"):
     assert 0 <= notice.find(marker) < notice.index("squad-review-wait proceed"), marker
 confirmed = next(line for line in notice.splitlines() if "知らせ: 確認した" in line)
-assert "`proceed` を流さず" in confirmed, "確認した知らせで proceed を流さない指示"
+assert "`proceed` を実行せず" in confirmed, "確認した知らせで proceed を実行しない指示"
 stuck = section("leader-review-stuck", "## `decide` が決められないときの理由")
 assert "| `数えない行`、`書く本文の行を数えられない` |" in stuck and "| `制御記録を読めない` |" not in stuck
 for phrase in ("`知らせ: 解消済み`", "`知らせ: 確認できない`", "終了 3", "終了 1 または 2", "出力を添えて人間へ返す"):
@@ -1233,7 +1233,7 @@ assert "返事の回: 未定" not in reply, "読めない依頼に未定で保�
 earlier = next(paragraph for paragraph in reply.split("\n\n") if "この結果は前の回（<P>）に付けて保存しました" in paragraph)
 assert "終了 0" in earlier and "次の依頼を自分で書かず" in earlier, "前の回に付けて終了 0 のときの案内"
 failed = next(paragraph for paragraph in reply.split("\n\n") if "数えない行の知らせを書けませんでした（結果は保存済み: <ID>）" in paragraph)
-assert "流し直さず" in failed and "スクワッドをメンション" in failed, "知らせを書けないときの案内"
+assert "再実行せず" in failed and "スクワッドをメンション" in failed, "知らせを書けないときの案内"
 unwritten = reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 1)[0] + reply.split("何も書かずに終了 1 になる", 1)[1].split("\n\n", 2)[1]
 assert "数えない位置" in unwritten and "結果を付ける回に当たらない" in unwritten and "結果を投稿できなかった" in unwritten, "書かずに終える場合の案内"
 
@@ -1276,18 +1276,18 @@ assert not any(sentence in request_file for sentence in const.values()), "リー
 assert not any(line.startswith("| ") and "`読む範囲:" in line for line in request_file.splitlines()), "リーダーの手順に読む範囲の表がある"
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
-assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を流す手順がない"
+assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を実行する手順がない"
 assert reply.index("`squad-review-wait scope") < reply.index("読む範囲の行を使わなかった"), "scope の前に従わない場合の書き方がある"
 follow = reply.split("`squad-review-wait scope <タスク> <依頼のコメント>`", 1)[1].split("\n\n", 1)[0]
 assert "終了コードが 0 のときだけ" in follow and "2 も含めて従わない" in follow, follow
 assert "`読む範囲の行を使わなかった`" in follow and "確認したこと" in follow, follow
-assert "読み始める前に `squad-review-wait scope" in reply, "scope を読み始める前に流す手順でない"
+assert "読み始める前に `squad-review-wait scope" in reply, "scope を読み始める前に実行する手順でない"
 assert not any(re.match(r"\d\. ", line) for line in reply.splitlines()), "返事の手順に条件の列がある"
 assert not any(line.startswith("| ") for line in reply.splitlines()), "返事の手順に確認の表がある"
 assert not any(sentence in reply for sentence in const.values()), "返事の手順に定数の文がある"
 assert "リーダーの ID" not in reply and "決める記録" not in reply, "返事の手順に scope の条件がある"
 PY_READ_RANGE
-echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は squad-review-wait scope を流して終了 0 のときだけ従うと書き、定数の文と条件を持たない'
+echo 'PASS templates: 読む範囲の定数は squad-cli-lib にだけあり、リーダーの手順は定数の文を持たず check の出す行を置くと書き、返事の手順は squad-review-wait scope を実行して終了 0 のときだけ従うと書き、定数の文と条件を持たない'
 
 for phrase in 'runs <タスク> --active' '--siblings' 'run-messages' '--help'; do
 	grep -qF -- "$phrase" "$refs/leader-run-status.md"
@@ -2087,7 +2087,7 @@ merge_step5=$(grep -E '^5\. ' <<<"$merge_check" | head -1)
 grep -qF 'base の取り込み' <<<"$merge_step4"
 grep -qF 'squad-pr-watch update-branch <タスク> <pr:> <head>' <<<"$merge_step4"
 grep -qF '行の head（`取り込んだ` は前の head）が違うか `やり直す` なら 1 に戻る' <<<"$merge_step4"
-grep -qF '`取り込んだ` か head が変わっていれば 2 と 3 を流し直し' <<<"$merge_step4"
+grep -qF '`取り込んだ` か head が変わっていれば 2 と 3 を再実行' <<<"$merge_step4"
 grep -qF '`--expect-checks=<head>`' <<<"$merge_step4"
 grep -qF 'ほかは head を読み直し、読めなければ止まる' <<<"$merge_step4"
 grep -qF '`書かない` は止まり、`失敗` は下の「コンフリクトの状態の確認」の 5 へ' <<<"$merge_step4"
@@ -2108,14 +2108,14 @@ conflict_section=$(awk '/^## コンフリクトの状態の確認$/ {inside=1; n
 conflict_item3=$(grep -E '^3\. ' <<<"$conflict_section")
 grep -qF '取り込みの前は 4、後は 5' <<<"$conflict_item3"
 stuck_update=$(grep -F '`取り込み:` の行と、`確認の間に head が変わった`' "$refs/leader-review-stuck.md")
-grep -qF '確認を 1 から流し直す' <<<"$stuck_update"
+grep -qF '確認を 1 から再実行する' <<<"$stuck_update"
 grep -qF '「コンフリクトの状態の確認」の 5 に従う' <<<"$stuck_update"
 conflict_item5=$(grep -E '^5\. ' <<<"$conflict_section")
 grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに' <<<"$conflict_item5"
 grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに 1 と 2 で扱う' <<<"$conflict_item5"
 grep -qF 'コンフリクトの解消を頼み' <<<"$conflict_section"
-grep -qF '1 回だけ流し直す' <<<"$conflict_item5"
+grep -qF '1 回だけ再実行する' <<<"$conflict_item5"
 grep -qF '致命的な問題（進められない）で止まる' <<<"$conflict_item5"
 grep -qF '`head の取り込み:` の行は短縮フローの行とコンフリクトの行の間' <<<"$manual_section"
 grep -qF '`取り込み:` の行（`未確認`・`しない（…）`）はコンフリクトの行の直後' <<<"$manual_section"
-echo 'PASS templates: 手で書くマージの依頼にも、base の取り込み（4）、head が変わったときの 2 と 3 の流し直しと --expect-checks、base-only の照合、取り込み: 失敗の扱い、2 つの行の置き場所がある'
+echo 'PASS templates: 手で書くマージの依頼にも、base の取り込み（4）、head が変わったときの 2 と 3 の再実行と --expect-checks、base-only の照合、取り込み: 失敗の扱い、2 つの行の置き場所がある'

@@ -421,7 +421,7 @@ for shell in /bin/bash /bin/zsh; do
 	PATH="$runtime_path" ZDOTDIR="$shell_dir" BASH_ENV="$shell_dir/env.sh" \
 		"$shell" -c "$snapshot_command && $claude_env && command -v gh" >"$test_dir/selected-gh"
 	[[ $(cat "$test_dir/selected-gh") == "$guard_bin/gh" ]]
-	echo "PASS Claude PATH ($shell): snapshot のあとに env の中身を流すとガードを選ぶ"
+	echo "PASS Claude PATH ($shell): snapshot のあとに env の中身を渡すとガードを選ぶ"
 
 	: >"$SQUAD_KIT_ALLOWED_REPOS"
 	reset_calls

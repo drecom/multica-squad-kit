@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-merge-note-lib.sh"
 
-note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を流し直す'
+note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を再実行する' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を再実行する'
 echo 'PASS review-next-decide: 写した行が引用の形でも、固定の行が数える行なら、注意をそのまま写して書く'
 
 reset
@@ -61,10 +61,10 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 two_roles_round
 set_issue_labels label-imp
-set_pr_body $'## 注意\n\n評価を流し直す'
+set_pr_body $'## 注意\n\n評価を再実行する'
 all_ok round-1 "$sha" code-reviewer qa
 merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意あり 0 0)
-merge_note='マージの前に人間がすること: 評価を流し直す'
+merge_note='マージの前に人間がすること: 評価を再実行する'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 echo 'PASS review-next-decide: 読む深さは、重要・注意・指摘・前からある不具合で、PR の概要まで・注意まで・コメントだけの 3 つが決まった順で出て、4 つの行が固定の順で並ぶ'

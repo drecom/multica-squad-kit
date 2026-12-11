@@ -55,7 +55,7 @@ description: Multica のスクワッドでタスクを引き継ぐ、人間を�
 
 ## 実行の始めの確認
 
-GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。タスクのある実行は `squad-preflight --skill squad-handoff <タスク>`、タスクのない実行は `squad-preflight --skill squad-handoff` を流す。名前だけで呼び、絶対パスでは呼ばない。どちらもしない実行では、この確認は流さない。
+GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を実行する。タスクのある実行は `squad-preflight --skill squad-handoff <タスク>`、タスクのない実行は `squad-preflight --skill squad-handoff` を実行する。名前だけで呼び、絶対パスでは呼ばない。どちらもしない実行では、この確認は実行しない。
 
 役の指示に `squad-preflight <タスク>` などほかの呼び方が書かれていても、この節の呼び方で呼ぶ。
 
@@ -65,7 +65,7 @@ GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実
 2. 「人間を呼んで止まるとき」の書式で呼ぶ人間をメンションしたコメントを投稿し、`multica issue status <タスク> in_review` でタスクを `in_review` にする。監視を呼べないので、`squad-task-post` は使わない
 3. 報告に、使えなかったものと直し方を書く。`squad-preflight` の出力は、そのまま添える
 
-出力に `使い方: squad-preflight [<タスク>]` の行があれば、次のとおり報告する。「このホストの監視スクリプトが共通スキルより古いバージョンです。このホストで、動いているタスクがないときにセットアップを流し直してください」
+出力に `使い方: squad-preflight [<タスク>]` の行があれば、次のとおり報告する。「このホストの監視スクリプトが共通スキルより古いバージョンです。このホストで、動いているタスクがないときにセットアップを再実行してください」
 
 ガードと、タスクのない監視スクリプトの報告は、`references/preflight-stop.md` に従う。
 

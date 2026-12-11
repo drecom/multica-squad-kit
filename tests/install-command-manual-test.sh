@@ -21,7 +21,7 @@ for shell in "${shells[@]}"; do
 	[[ $rc == 0 ]] || fail "$shell: 拡張を足した手動の手順が失敗しました（${rc}）"
 	[[ $(<"$case_dir/setup.log") == $'args:--extension /ext/dir\n'"pwd:$case_dir" ]] || fail "$shell: 拡張を渡した 1 行のコマンドと setup.sh の流れ方が違います"
 done
-echo 'PASS manual: bash と zsh で、手動の手順は取り直さず、1 行のコマンドと同じ検証をして、同じ setup.sh を同じ引数で流す'
+echo 'PASS manual: bash と zsh で、手動の手順は取り直さず、1 行のコマンドと同じ検証をして、同じ setup.sh を同じ引数で実行する'
 
 for shell in "${shells[@]}"; do
 	GH_FAIL_ON=SHA256SUMS run_script "$shell" e "$test_dir/manual.sh"
@@ -41,4 +41,4 @@ for shell in "${shells[@]}"; do
 	[[ $(calls 'release download ') == 1 ]] || fail "$shell: 取り直しています"
 done
 mv "$assets/SHA256SUMS.saved" "$assets/SHA256SUMS"
-echo 'PASS manual: 証明かチェックサムが通らないときは、そこで止まり、展開もセットアップも流さない'
+echo 'PASS manual: 証明かチェックサムが通らないときは、そこで止まり、展開もセットアップも実行しない'

@@ -46,7 +46,7 @@ run
 grep -qF "導入済みのバージョンは v0.9.0 です。この実行で最新のバージョン $running に更新します。" "$test_dir/out"
 ! grep -q '警告' "$test_dir/err"
 [[ $(cat "$record") == "$running" ]]
-echo 'PASS version-notice: 最新が導入済みより新しく今流しているものと同じなら、更新することをマークなしで出す'
+echo 'PASS version-notice: 最新が導入済みより新しく今実行しているものと同じなら、更新することをマークなしで出す'
 
 IFS=. read -r run_major run_minor run_patch <<<"${running#v}"
 for latest in "v$((run_major + 1)).0.0" "v$run_major.$((run_minor + 1)).0" "v$run_major.$run_minor.$((run_patch + 1))" "v$run_major.$((run_minor + 10)).0"; do
@@ -59,7 +59,7 @@ for latest in "v$((run_major + 1)).0.0" "v$run_major.$((run_minor + 1)).0" "v$ru
 	grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 	[[ $(cat "$record") == "$running" ]]
 done
-echo 'PASS version-notice: 最新が今流しているものより新しければ警告で更新の手順を示し、流すのは続ける'
+echo 'PASS version-notice: 最新が今実行しているものより新しければ警告で更新の手順を示し、実行するのは続ける'
 
 fresh
 TEST_LATEST_TAG=v9.0.0 run
@@ -70,7 +70,7 @@ for latest in "$running" v0.1.0; do
 	! grep -q '警告' "$test_dir/err"
 	! grep -q '更新します' "$test_dir/out" "$test_dir/err"
 done
-echo 'PASS version-notice: 記録がないときは、今流しているバージョンを導入済みとみなす'
+echo 'PASS version-notice: 記録がないときは、今実行しているバージョンを導入済みとみなす'
 
 for installed_latest in "$running $running" "$running v0.1.0" "v9.0.0 v9.0.0" "v9.0.0 $running"; do
 	set -- $installed_latest

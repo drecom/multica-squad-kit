@@ -77,7 +77,7 @@ echo 1 >"$test_dir/unlinked-status"
 run final-1
 expect_status 0
 body=$(posted_body)
-[[ $body == *'登録できませんでした。ホストでセットアップを流し直してください。'* ]] || fail "登録できなかった旨がない: $body"
+[[ $body == *'登録できませんでした。ホストでセットアップを再実行してください。'* ]] || fail "登録できなかった旨がない: $body"
 [[ $body != *'監視:'* ]] || fail "監視の行を書いてはいけない: $body"
 reset
 final_ok
@@ -85,7 +85,7 @@ unlinked
 printf '{"id": "rule-1"}\n' >"$test_dir/unlinked-out"
 run final-1
 expect_status 0
-[[ $(posted_body) == *'登録できませんでした。ホストでセットアップを流し直してください。'* ]] || fail "監視の行がないのに、登録できなかった旨がない: $(posted_body)"
+[[ $(posted_body) == *'登録できませんでした。ホストでセットアップを再実行してください。'* ]] || fail "監視の行がないのに、登録できなかった旨がない: $(posted_body)"
 reset
 final_ok
 run final-1
@@ -93,4 +93,4 @@ expect_status 0
 expect_call_lacks pr-watch-calls unlinked
 expect_call_lacks pr-watch-calls ci-now
 expect_call_lacks pr-watch-calls ci-held
-echo 'PASS review-next-decide: unlinked は、紐付け: の行なら止まり、0 以外や行なしなら監視なしで進み、紐付いていれば流さない'
+echo 'PASS review-next-decide: unlinked は、紐付け: の行なら止まり、0 以外や行なしなら監視なしで進み、紐付いていれば実行しない'

@@ -5,7 +5,7 @@ set -euo pipefail
 die() { printf 'エラー: %s\n' "$*" >&2; exit 1; }
 notice() { printf '注意: %s\n' "$*" >&2; }
 setup_required() {
-	die 'セットアップが済んでいません。manual.md の「原本を取る」の 1 行のコマンドでセットアップを流してください。何も変更していません。'
+	die 'セットアップが済んでいません。manual.md の「原本を取る」の 1 行のコマンドでセットアップを実行してください。何も変更していません。'
 }
 
 read_host_configuration() {
@@ -30,7 +30,7 @@ read_host_configuration() {
 				runtimes:(if has("runtimes") then .runtimes else ["claude","codex"] end)}
 			else error("答えの形が不正です") end
 		' <<<"$value" 2>/dev/null); then
-			notice "答えのファイルの形が合わないので、使いません。不要なら消し、使うなら消してからセットアップを流し直してください: $file"
+			notice "答えのファイルの形が合わないので、使いません。不要なら消し、使うなら消してからセットアップを再実行してください: $file"
 			continue
 		fi
 		answers=$(jq -c --argjson answer "$answer" '.+[$answer]' <<<"$answers")
@@ -42,10 +42,10 @@ read_host_configuration() {
 		fi
 	done
 	[[ -n $latest ]] || setup_required
-	[[ $(jq length <<<"$newest_servers") == 1 ]] || die "最後に流したセットアップの接続先を決められません（$(jq -r 'join("、")' <<<"$newest_servers")）。使う接続先でセットアップを流し直してから、もう一度流してください。何も変更していません。"
+	[[ $(jq length <<<"$newest_servers") == 1 ]] || die "最後に実行したセットアップの接続先を決められません（$(jq -r 'join("、")' <<<"$newest_servers")）。使う接続先でセットアップを再実行してから、もう一度実行してください。何も変更していません。"
 	server_url=$(jq -r '.[0]' <<<"$newest_servers")
 	if [[ ${MULTICA_SERVER_URL+x} && $MULTICA_SERVER_URL != "$server_url" ]]; then
-		die "環境変数 MULTICA_SERVER_URL（${MULTICA_SERVER_URL}）が、セットアップの接続先（${server_url}）と違います。環境変数を外すか、その接続先でセットアップを流し直してください。何も変更していません。"
+		die "環境変数 MULTICA_SERVER_URL（${MULTICA_SERVER_URL}）が、セットアップの接続先（${server_url}）と違います。環境変数を外すか、その接続先でセットアップを再実行してください。何も変更していません。"
 	fi
 	while IFS= read -r file; do
 		notice "別の接続先の答えのファイルは使いません: $file"
@@ -62,7 +62,7 @@ warn_autostart() {
 		! jq -se 'length==1 and (.[0]|type=="object" and (.enabled|type=="boolean"))' >/dev/null 2>&1 <<<"$status"; then
 		notice 'CLI の自動起動の状態を読めませんでした。multica daemon autostart status で確認してください。'
 	elif [[ $(jq -r '.enabled' <<<"$status") == true ]]; then
-		notice 'CLI の自動起動が有効です。ログインのたびに、ガードの PATH と CODEX_HOME のないデーモンが起動します。止めるには multica daemon autostart disable を流してください。この入口は設定を変えません。'
+		notice 'CLI の自動起動が有効です。ログインのたびに、ガードの PATH と CODEX_HOME のないデーモンが起動します。止めるには multica daemon autostart disable を実行してください。この入口は設定を変えません。'
 	fi
 }
 
@@ -100,7 +100,7 @@ read_daemon_status() {
 	local observed_server
 	observed_server=$(jq -r '.server_url // empty' <<<"$daemon_status")
 	if [[ $(jq -r '.status' <<<"$daemon_status") == running && -n $observed_server ]]; then
-		[[ $(jq -r '.server_url | rtrimstr("/")' <<<"$daemon_status") == "$server_url" ]] || die "別の接続先（${observed_server}）のデーモンが動いています。止めも起動もしていません。使う接続先を確認し、セットアップを流し直してください。"
+		[[ $(jq -r '.server_url | rtrimstr("/")' <<<"$daemon_status") == "$server_url" ]] || die "別の接続先（${observed_server}）のデーモンが動いています。止めも起動もしていません。使う接続先を確認し、セットアップを再実行してください。"
 	fi
 	daemon_id=$(jq -r '.daemon_id // empty' <<<"$daemon_status")
 	if [[ -z $daemon_id && -f $daemon_id_file ]]; then
@@ -157,11 +157,11 @@ prepare_daemon() {
 	if [[ -n $daemon_pid ]]; then
 		if host_runtimes_online && daemon_has_agent_env; then report_success; return; fi
 		read_daemon_status
-		active=$(jq -er '[.active_task_count,.running_task_count,.resource_wait_task_count] | map(select(.!=null)) | select(length>0 and all(.[]; type=="number" and .>=0 and floor==.)) | max' <<<"$daemon_status") || die '環境のそろわないデーモンの、実行中のタスクの数を読めません。デーモンを止めていません。multica daemon status で確認し、タスクがなければもう一度流してください。'
-		[[ $active == 0 ]] || die "環境のそろわないデーモンで、タスクが動いています（${active} 件）。デーモンを止めていません。タスクが終わってから、もう一度流してください。"
+		active=$(jq -er '[.active_task_count,.running_task_count,.resource_wait_task_count] | map(select(.!=null)) | select(length>0 and all(.[]; type=="number" and .>=0 and floor==.)) | max' <<<"$daemon_status") || die '環境のそろわないデーモンの、実行中のタスクの数を読めません。デーモンを止めていません。multica daemon status で確認し、タスクがなければもう一度実行してください。'
+		[[ $active == 0 ]] || die "環境のそろわないデーモンで、タスクが動いています（${active} 件）。デーモンを止めていません。タスクが終わってから、もう一度実行してください。"
 		multica daemon stop || die 'デーモンを停止できませんでした。'
 	elif jq -e 'any(.[]; .online|length>0)' >/dev/null <<<"$runtime_state"; then
-		die 'CLI 以外のデーモン（デスクトップアプリなど）が動いています。何も変更していません。動いている作業がないことを確認してアプリを終了し、もう一度 bash ~/.multica-agent/start-daemon を流してください。再起動の直後なら、前のデーモンの記録が残っていることがあるので、1 分ほど待ってから流してください。'
+		die 'CLI 以外のデーモン（デスクトップアプリなど）が動いています。何も変更していません。動いている作業がないことを確認してアプリを終了し、もう一度 bash ~/.multica-agent/start-daemon を実行してください。再起動の直後なら、前のデーモンの記録が残っていることがあるので、1 分ほど待ってから実行してください。'
 	fi
 	daemon_deadline=$((SECONDS + daemon_timeout))
 	result=0
@@ -176,18 +176,18 @@ prepare_daemon() {
 	missing=$(jq -r 'map(.workspace_id+" の "+.runtime)|join("、")' <<<"$missing_runtimes")
 	files=$(jq -r '[.[].files[]]|unique|join("、")' <<<"$missing_runtimes")
 	[[ -n $missing ]] || missing='デーモンの環境'
-	die "ランタイムが 60 秒のうちにオンラインになりません（足りないもの: ${missing}）。multica daemon status と multica daemon logs を確認してください。エージェント用のログインは manual.md の「ホストとエージェント用のログイン」を見てください。使わなくなったプロジェクトなら、答えのファイル（${files}）を答えのディレクトリの外へ移してから、もう一度流してください。"
+	die "ランタイムが 60 秒のうちにオンラインになりません（足りないもの: ${missing}）。multica daemon status と multica daemon logs を確認してください。エージェント用のログインは manual.md の「ホストとエージェント用のログイン」を見てください。使わなくなったプロジェクトなら、答えのファイル（${files}）を答えのディレクトリの外へ移してから、もう一度実行してください。"
 }
 
-[[ $# == 0 ]] || die '使い方: bash ~/.multica-agent/start-daemon（引数なしで流してください）'
+[[ $# == 0 ]] || die '使い方: bash ~/.multica-agent/start-daemon（引数なしで実行してください）'
 for tool in multica jq; do
-	command -v "$tool" >/dev/null 2>&1 || die "$tool がありません。$tool を導入してから、もう一度流してください。"
+	command -v "$tool" >/dev/null 2>&1 || die "$tool がありません。$tool を導入してから、もう一度実行してください。"
 done
 token_names=''
 for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
 	[[ -z ${!name:-} ]] || token_names+=${token_names:+、}$name
 done
-[[ -z $token_names ]] || die "この端末に ${token_names} があります。役の gh が認証されるのを防ぐため、デーモンを起動しません。何も変更していません。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でもう一度 bash ~/.multica-agent/start-daemon を流してください。"
+[[ -z $token_names ]] || die "この端末に ${token_names} があります。役の gh が認証されるのを防ぐため、デーモンを起動しません。何も変更していません。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でもう一度 bash ~/.multica-agent/start-daemon を実行してください。"
 agent_home=${TEMPLATE_AGENT_HOME:-$HOME/.multica-agent}
 answers_dir=$agent_home/template/answers
 daemon_id_file=${TEMPLATE_DAEMON_ID_FILE:-$HOME/.multica/daemon.id}

@@ -100,14 +100,14 @@ MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗あり
 change runs 'map(select(.agent_id != "fixer"))'
 MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\n%s' "$reason")" ci-check test-issue orchestrator fixer
 MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗は知らせ済み\n%s' "$reason")" ci-check test-issue orchestrator fixer
-assert_jq -s --arg reason "$reason" 'length == 1 and (.[0].body | contains("mention://squad/test-squad)\n" + $reason + "\nセットアップの流し直し"))
+assert_jq -s --arg reason "$reason" 'length == 1 and (.[0].body | contains("mention://squad/test-squad)\n" + $reason + "\nセットアップの再実行"))
 	and (.[0].body | contains("mention://agent/fixer") | not)' "$test_dir/posted.jsonl"
 echo 'PASS ci-check: 実行中のエージェントだけを監視役として除き、失敗と復旧を一度知らせる'
 
 reset_fixture
 printf 'squad list --output' >"$test_dir/fail"
 check_output $'/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の監視ロールを読めない' ci-check test-issue orchestrator fixer
-assert_jq -s 'length == 1 and (.[0].body | contains("mention://agent/orchestrator)\nCI の監視ロールを読めない\nセットアップの流し直し"))' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 1 and (.[0].body | contains("mention://agent/orchestrator)\nCI の監視ロールを読めない\nセットアップの再実行"))' "$test_dir/posted.jsonl"
 echo 'PASS ci-check: スクワッドの読み取りに失敗しても、復旧の理由を付けてリーダーに知らせる'
 
 for situation in conflict link; do
@@ -126,7 +126,7 @@ for situation in conflict link; do
 		[[ $(grep -xcF "$reason" "$test_dir/output") == 1 ]]
 	done
 	assert_jq -s --arg reason "$reason" --argjson count "$expected_posts" 'length == $count
-		and all(.[]; (.body | contains("mention://squad/test-squad)\n" + $reason + "\nセットアップの流し直し"))
+		and all(.[]; (.body | contains("mention://squad/test-squad)\n" + $reason + "\nセットアップの再実行"))
 			and (.body | contains("mention://agent/fixer") | not))' "$test_dir/posted.jsonl"
 	[[ ! -s $test_dir/wakeups.jsonl ]]
 done
@@ -183,7 +183,7 @@ for action in ci-check unlinked-check; do
 	done
 	assert_jq -s --argjson count "$expected_posts" 'length == $count
 		and (.[0].body | contains("CI の失敗を検出しました。"))
-		and all(.[]; (.body | contains("セットアップの流し直し"))
+		and all(.[]; (.body | contains("セットアップの再実行"))
 			and (.body | contains("mention://") | not)
 			and (.args | index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
 done

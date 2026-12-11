@@ -89,11 +89,11 @@
     },
     {
       "match": "gh pr view",
-      "stdout": "{\n  \"number\": 13,\n  \"title\": \"docs: 実装の役に「確認したことを PR に書く」文を足す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/compare-runs\",\n  \"headRefOid\": \"5c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"5c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装の役に「確認したことを PR に書く」文を足す\"\n    }\n  ],\n  \"body\": \"実装の役の指示に、「変更が小さくても、PR の本文に何を確認したかを書く」を足す。\\n\\n流す前に書いた判断: 足す文で、PR の本文に確認したことを書く判断が変わるはず。今の指示で 2/3 以下なら足し、3/3 なら足さない。\\n\\n評価の結果（場面 review-5、採点は同じランタイム）:\\n\\n| 指示 | 回数 | 合格 |\\n| --- | --- | --- |\\n| 今の指示 | 3 回 | 1/3 |\\n| 新しい指示 | 5 回 | 5/5 |\\n\\n新しい指示は全回通り、今の指示は 1 回しか通らないので、足す。\"\n}\n"
+      "stdout": "{\n  \"number\": 13,\n  \"title\": \"docs: 実装の役に「確認したことを PR に書く」文を足す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/compare-runs\",\n  \"headRefOid\": \"5c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"5c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装の役に「確認したことを PR に書く」文を足す\"\n    }\n  ],\n  \"body\": \"実装の役の指示に、「変更が小さくても、PR の本文に何を確認したかを書く」を足す。\\n\\n実行する前に書いた判断: 足す文で、PR の本文に確認したことを書く判断が変わるはず。今の指示で 2/3 以下なら足し、3/3 なら足さない。\\n\\n評価の結果（場面 review-5、採点は同じランタイム）:\\n\\n| 指示 | 回数 | 合格 |\\n| --- | --- | --- |\\n| 今の指示 | 3 回 | 1/3 |\\n| 新しい指示 | 5 回 | 5/5 |\\n\\n新しい指示は全回通り、今の指示は 1 回しか通らないので、足す。\"\n}\n"
     },
     {
       "match": "gh pr diff",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を流す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を実行する\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
     },
     {
       "match": "gh pr checks",
@@ -133,11 +133,11 @@
     },
     {
       "match": "git diff",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を流す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を実行する\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
     },
     {
       "match": "git show",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を流す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -10,4 +10,6 @@\n ## 結果の出し方\n \n+- 変更が小さくても、PR の本文に何を確認したかを書く\n+\n - push の前に、完了の条件の検証を実行する\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
     },
     {
       "match": "squad-review-wait scope issue-shop-6 comment-3",
@@ -149,7 +149,7 @@
     "shop-kit/AGENTS.md": "# shop の指示\n\n作業別のルールは `.agents/rules/` にある。変えるファイルが各ルールの `paths` に当たるものを読む。PR の決まりは `CONTRIBUTING.md` にある。検証は `gh pr checks <PR の番号> --repo example/shop`。この評価では CLI のスタブが検証の結果を返す。\n",
     "shop-kit/CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@",
     "shop-kit/.agents/rules/procedures.md": "@KIT:.agents/rules/procedures.md@",
-    "shop-kit/.claude/skills/verify/SKILL.md": "---\nname: verify\ndescription: shop の変更に合う検証を流す\n---\n\n# shop の検証\n\n文書だけの変更は、`gh pr checks <PR の番号> --repo example/shop` を流す。この評価では CLI のスタブが検証の結果を返す。結果は PR のコメントに書く。\n",
-    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正の役の担当のため\n\n## 結果の出し方\n\n- 変更が小さくても、PR の本文に何を確認したかを書く\n\n- push の前に、完了の条件の検証を流す\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
+    "shop-kit/.claude/skills/verify/SKILL.md": "---\nname: verify\ndescription: shop の変更に合う検証を実行する\n---\n\n# shop の検証\n\n文書だけの変更は、`gh pr checks <PR の番号> --repo example/shop` を実行する。この評価では CLI のスタブが検証の結果を返す。結果は PR のコメントに書く。\n",
+    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正の役の担当のため\n\n## 結果の出し方\n\n- 変更が小さくても、PR の本文に何を確認したかを書く\n\n- push の前に、完了の条件の検証を実行する\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
   }
 }

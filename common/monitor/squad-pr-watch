@@ -781,7 +781,7 @@ ci_record() {
 
 ci_recovery_notice() {
 	if [[ -n $1 ]]; then
-		printf '%s\n%s\n' "$1" 'セットアップの流し直しをお願いします。'
+		printf '%s\n%s\n' "$1" 'セットアップの再実行をお願いします。'
 	fi
 }
 
@@ -1378,7 +1378,7 @@ ci_wait() {
 		trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 		{
 			echo 'CI の待ちの規則で起きました。'
-			echo 'タスクとコメントを読み、マージの前の確認を最初から流してください。'
+			echo 'タスクとコメントを読み、マージの前の確認を最初から実行してください。'
 			printf 'CI の待ちは squad-pr-watch ci-wait %q %q %q に、この実行を起こした規則の ID を最後の引数として渡してください。\n' "$issue" "$leader" "$trigger"
 			echo '実行中と未確認なら、マージを頼まず人間を呼ばずに待ちます。終了済みの PR とタスク、依頼済みと終わった規則では、依頼も状態変更もしません。'
 		} >"$instruction"

@@ -22,16 +22,16 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
   run-one --out DIR --scene ID --which old|new --n N ...
                                         1 回の実行。結果を DIR/result.json に書く
   run-all --out DIR --scene-ids A,B --versions old,new --runs N --jobs N ...
-                                        場面と回の全部を、並列数 jobs で流す
+                                        場面と回の全部を、並列数 jobs で実行する
   summary <runs.jsonl> <summary.md>     場面ごとの表を書く
   usage-table <runs.jsonl> <usage.md>   最上位の役の比べの表（使用量・時間・採点）を書く
   agent-paths <runtime> [claude|codex]  評価の CLI と採点の CLI（既定 claude）の絶対パスと、スタブか本物かを出す
 
-場面の形と結果の形、流す回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
+場面の形と結果の形、実行する回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
 1 回の実行は、エラーがなく、合格の基準をすべて満たしたときに合格とする。
 判定: の行は、呼んだコマンドの記録の呼び出しの行（called・succeeded・not-called・before）と、
 投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
-1 回の評価で流す役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）で、超えると終了コード 2 で止まる。
+1 回の評価で実行する役の実行は 18 回まで（場面の数 × --runs × 実行する指示の数）で、超えると終了コード 2 で止まる。
 """
 
 SCORER_MARK = "[leader-eval-scorer]"
@@ -1106,7 +1106,7 @@ def scorer_prompt(scene, criterion, calls, response, diff=None):
     return (
         f"{SCORER_MARK}\n"
         "あなたは採点の役です。エージェントの 1 回の実行が、次の合格の基準 1 項目を満たすかだけを判定してください。"
-        "ファイルは変えず、コマンドも流さないでください。基準にない観点は見ません。\n\n"
+        "ファイルは変えず、コマンドも実行しないでください。基準にない観点は見ません。\n\n"
         f"## 合格の基準\n{criterion['text']}\n\n"
         f"## エージェントに渡した入力\n{scene['input']}\n\n"
         f"## エージェントが呼んだコマンド\n{commands}\n\n"

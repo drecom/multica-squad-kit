@@ -157,7 +157,7 @@ assert_failure() {
 	[[ ! -s $test_dir/out ]]
 	[[ ! -s $test_dir/calls.jsonl ]]
 	grep -Fq "squad-preflight: $cmd が使えません。実際の解決先: ${actual}（期待: $guard_bin/${cmd}）" "$test_dir/err"
-	grep -q '動いているタスクがないときに、同じプロジェクトでセットアップを流し直' "$test_dir/err"
+	grep -q '動いているタスクがないときに、同じプロジェクトでセットアップを再実行' "$test_dir/err"
 }
 assert_no_run_values() {
 	if grep -rEq "$@"; then
@@ -242,10 +242,10 @@ run_preflight 1 "$guard_bin:$test_dir/tools"
 [[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
 diff -u - "$test_dir/err" <<'EXPECTED'
 squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。）。
-直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、モジュールを置き直してください。
+直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、モジュールを置き直してください。
 EXPECTED
 mv "$test_dir/task_env.py" "$test_dir/guard/task_env.py"
-echo 'PASS preflight: 配布モジュールがなければ、モジュール名とセットアップの流し直しを案内する'
+echo 'PASS preflight: 配布モジュールがなければ、モジュール名とセットアップの再実行を案内する'
 
 for name in squad-list issue-comments issue-runs issue-wakeups; do echo '[]' >"$test_dir/responses/$name.json"; done
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
@@ -370,17 +370,17 @@ for host_version in v1.3.9 v1.4.0; do
 	write_record "$host_version"
 	run_skill_failure
 	grep -qxF "squad-preflight: このホストの監視スクリプトが、共通スキル squad-handoff より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを流し直す。バージョンは ${skill_version} にする。" "$test_dir/err"
+	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを再実行する。バージョンは ${skill_version} にする。" "$test_dir/err"
 done
 run_preflight 1 "$guard_bin:$test_dir/tools"
 grep -qF 'より古いバージョンです' "$test_dir/err"
-echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方のバージョンとこのホストの流し直しを案内する'
+echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方のバージョンとこのホストの再実行を案内する'
 
 for host_version in v1.4.2 v1.10.0; do
 	write_record "$host_version"
 	run_skill_failure
 	grep -qxF "squad-preflight: 共通スキル squad-handoff が、このホストの監視スクリプトより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを流す。" "$test_dir/err"
+	grep -qxF "直し方: このホストを再実行しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed '直し方: このホストで'
 done
 echo 'PASS preflight: ホストが新しいときは、共通スキルを更新できる人に案内する'
@@ -389,7 +389,7 @@ for host_version in v1.04.1 v01.4.1; do
 	write_record "$host_version"
 	run_skill_failure
 	grep -qxF "squad-preflight: 共通スキル squad-handoff のバージョンが、このホストの監視スクリプトと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを流す。" "$test_dir/err"
+	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed 'そろっています'
 done
 echo 'PASS preflight: 数が同じで書き方だけ違う別のタグは、タグの文字列の違いとして止める'
@@ -397,7 +397,7 @@ echo 'PASS preflight: 数が同じで書き方だけ違う別のタグは、タ�
 rm -f "$record"
 run_skill_failure
 grep -qF '監視スクリプトのバージョンを読めません（記録がありません）' "$test_dir/err"
-grep -qxF '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。' "$test_dir/err"
+grep -qxF '直し方: このホストで、動いているタスクがないときにセットアップを再実行する。' "$test_dir/err"
 for invalid in version hash; do
 	case $invalid in
 	version) write_record v1.4 ;;
@@ -405,7 +405,7 @@ for invalid in version hash; do
 	esac
 	run_skill_failure
 	grep -qF '監視スクリプトのバージョンを読めません（記録の形が違います）' "$test_dir/err"
-	grep -qF 'このホストで、動いているタスクがないときにセットアップを流し直す' "$test_dir/err"
+	grep -qF 'このホストで、動いているタスクがないときにセットアップを再実行する' "$test_dir/err"
 done
 echo 'PASS preflight: 記録がないか、バージョンやハッシュの行の形が違うと止まる'
 
@@ -488,7 +488,7 @@ for expression in \
 	jq "$expression" "$test_dir/skill.json" >"$skill_response"
 	run_skill_failure
 	grep -qF "共通スキル squad-handoff の中身が、バージョン ${skill_version} のものと合いません" "$test_dir/err"
-	grep -qF "更新できる人が ${skill_version} でセットアップを流し直す" "$test_dir/err"
+	grep -qF "更新できる人が ${skill_version} でセットアップを再実行する" "$test_dir/err"
 	assert_not_printed 'references/' "$body_hash" "$file_hash"
 done
 echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集まり、欄の欠落を照合する'
@@ -574,7 +574,7 @@ echo 'PASS preflight: 作業ディレクトリのマークがない・agent_id �
 
 assert_origin_failure() {
 	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。
-直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを流す。" ]]
+直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを実行する。" ]]
 	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。
 squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。
 squad-preflight: squad-list の欄を確認しました。
@@ -625,7 +625,7 @@ for issue in '' fixture-issue; do
 done
 run_skill_failure --skill squad-handoff
 grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
-grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直す。' "$test_dir/err"
+grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' "$test_dir/err"
 for expression in '.skills += [.skills[1]]' 'del(.skills[1].id)' '.skills[1].id = ""'; do
 	jq "$expression" "$test_dir/agent.json" >"$agent_response"
 	run_skill_failure

@@ -157,14 +157,14 @@ codex_effort=$(awk -F': ' '$1 == "thinking_level" {print $2; exit}' "$root/commo
 [[ -n $codex_model && -n $codex_effort ]] || fail "codex-principal.md の model と thinking_level が読めません"
 
 run default-claude --scenes 1-1 --runs 1 --only new
-[[ $code == 0 ]] || fail "既定の採点（claude で流す）が失敗しました（${code}）: $(cat "$test_dir/default-claude/stderr")"
-[[ $(calls default-claude | grep -c '^leader claude ') == 1 ]] || fail "claude で流す役が 1 回ではありません"
-calls default-claude | grep -q "^scorer codex $codex_model $codex_effort " || fail "claude で流した役の採点が、codex の最上位の役の値ではありません"
-[[ -z $(calls default-claude | grep '^scorer claude ' || true) ]] || fail "claude で流した役を claude で採点しました"
+[[ $code == 0 ]] || fail "既定の採点（claude で実行する）が失敗しました（${code}）: $(cat "$test_dir/default-claude/stderr")"
+[[ $(calls default-claude | grep -c '^leader claude ') == 1 ]] || fail "claude で実行する役が 1 回ではありません"
+calls default-claude | grep -q "^scorer codex $codex_model $codex_effort " || fail "claude で実行した役の採点が、codex の最上位の役の値ではありません"
+[[ -z $(calls default-claude | grep '^scorer claude ' || true) ]] || fail "claude で実行した役を claude で採点しました"
 grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/out/versions.txt" || fail "versions.txt に採点のランタイムが出ません"
 jq -e --arg m "$codex_model" --arg e "$codex_effort" 'all(.[]; .scorer == {"system": "codex", "model": $m, "thinking_level": $e})' -s "$test_dir/default-claude/out/runs.jsonl" >/dev/null ||
 	fail "runs.jsonl に採点のランタイムとモデルが出ません"
-echo "PASS leader-eval self-check: claude で流した役は、既定で codex の最上位の役のモデルで採点する"
+echo "PASS leader-eval self-check: claude で実行した役は、既定で codex の最上位の役のモデルで採点する"
 
 node_bin="$test_dir/host-node/bin"
 node_runtime="$test_dir/host-node/runtime"
@@ -197,25 +197,25 @@ echo "PASS leader-eval self-check: npm で導入した Codex の起動には標�
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '^基準のコミット: HEAD' || fail "summary.md の先頭に基準のコミットが出ません"
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '採点のランタイム: codex' || fail "summary.md の先頭に採点のランタイムが出ません"
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '回数: 役の実行 1 回' || fail "summary.md の先頭に回数が出ません"
-[[ -z $(grep '同じランタイムで採点した\|上限を超えて流した' "$test_dir/default-claude/out/summary.md" || true) ]] || fail "フラグなしの summary.md に承認の行が出ました"
+[[ -z $(grep '同じランタイムで採点した\|上限を超えて実行した' "$test_dir/default-claude/out/summary.md" || true) ]] || fail "フラグなしの summary.md に承認の行が出ました"
 echo "PASS leader-eval self-check: summary.md の先頭に、基準のコミット・採点のランタイム・回数を毎回書く"
 
 run default-codex --scenes 1-1 --runs 1 --only new --runtime codex
-[[ $code == 0 ]] || fail "既定の採点（codex で流す）が失敗しました（${code}）: $(cat "$test_dir/default-codex/stderr")"
-[[ $(calls default-codex | grep -c '^leader codex ') == 1 ]] || fail "codex で流す役が 1 回ではありません"
-calls default-codex | grep -q '^scorer claude claude-opus-5-5 high ' || fail "codex で流した役の採点が、claude-opus-5-5 の high ではありません"
-[[ -z $(calls default-codex | grep '^scorer codex ' || true) ]] || fail "codex で流した役を codex で採点しました"
-echo "PASS leader-eval self-check: codex で流した役は、既定で claude-opus-5-5 の high で採点する"
+[[ $code == 0 ]] || fail "既定の採点（codex で実行する）が失敗しました（${code}）: $(cat "$test_dir/default-codex/stderr")"
+[[ $(calls default-codex | grep -c '^leader codex ') == 1 ]] || fail "codex で実行する役が 1 回ではありません"
+calls default-codex | grep -q '^scorer claude claude-opus-5-5 high ' || fail "codex で実行した役の採点が、claude-opus-5-5 の high ではありません"
+[[ -z $(calls default-codex | grep '^scorer codex ' || true) ]] || fail "codex で実行した役を codex で採点しました"
+echo "PASS leader-eval self-check: codex で実行した役は、既定で claude-opus-5-5 の high で採点する"
 
 run same-claude --scenes 1-1 --runs 1 --only new --scorer claude
-expect_stop same-claude "--scorer claude（流す役も claude）"
+expect_stop same-claude "--scorer claude（実行する役も claude）"
 run same-codex --scenes 1-1 --runs 1 --only new --runtime codex --scorer codex
-expect_stop same-codex "--scorer codex（流す役も codex）"
+expect_stop same-codex "--scorer codex（実行する役も codex）"
 run scorer-bad --scenes 1-1 --runs 1 --only new --scorer gemini
 expect_stop scorer-bad "--scorer gemini"
 run same-id-bad --scenes 1-1 --runs 1 --only new --scorer codex --same-scorer comment-1
 expect_stop same-id-bad "別のランタイムへの --same-scorer"
-echo "PASS leader-eval self-check: 流す役と同じランタイムの採点は、--same-scorer がなければ何も流さず終了コード 2 で止まる"
+echo "PASS leader-eval self-check: 実行する役と同じランタイムの採点は、--same-scorer がなければ何も実行せず終了コード 2 で止まる"
 
 run same-ok --scenes 1-1 --runs 1 --only new --same-scorer comment-approve-1
 [[ $code == 0 ]] || fail "--same-scorer の評価が失敗しました（${code}）: $(cat "$test_dir/same-ok/stderr")"
@@ -234,14 +234,14 @@ echo "PASS leader-eval self-check: --same-scorer を渡したときだけ同じ�
 run blind --scenes 1-1 --runs 2 --jobs 2
 [[ $code == 0 ]] || fail "目隠しの確認の評価が失敗しました（${code}）: $(cat "$test_dir/blind/stderr")"
 for which in old new; do
-	calls blind | grep -Eq "^leader claude .* .*/runs/1-1/$which-[0-9]+/work\$" || fail "流す役の作業場所に $which が出ていません（確認が効いていません）"
+	calls blind | grep -Eq "^leader claude .* .*/runs/1-1/$which-[0-9]+/work\$" || fail "実行する役の作業場所に $which が出ていません（確認が効いていません）"
 done
 prompts=$(find "$test_dir/blind/log" -name 'scorer-prompt.*' | wc -l | tr -d ' ')
 ((prompts > 0)) || fail "採点の入力が残っていません"
 while IFS= read -r file; do
 	if grep -Eq '(^|[^A-Za-z0-9_])(old|new)-[0-9]+([^A-Za-z0-9_]|$)' "$file"; then fail "採点の入力に今か新しいかの名前が出ています: $file"; fi
 	if grep -qF "$test_dir" "$file"; then fail "採点の入力に結果のディレクトリのパスが出ています: $file"; fi
-	grep -q '作業場所' "$file" || fail "採点の入力に流す役の返答がありません（確認が効いていません）: $file"
+	grep -q '作業場所' "$file" || fail "採点の入力に実行する役の返答がありません（確認が効いていません）: $file"
 done < <(find "$test_dir/blind/log" -name 'scorer-prompt.*')
 if calls blind | grep '^scorer ' | grep -Eq '(old|new)-[0-9]+|leader-eval-self-check'; then fail "採点の作業ディレクトリの名前に、バージョンか結果のディレクトリが出ています"; fi
 echo "PASS leader-eval self-check: 採点の入力と作業ディレクトリに、今と新しいのどちらかが分かる名前が出ない"
@@ -259,10 +259,10 @@ run limit-edge --scenes 1-1 --runs 9 --jobs 8
 run limit-over --scenes 1-1 --runs 10 --jobs 8 --over-limit comment-approve-3
 [[ $code == 0 ]] || fail "--over-limit の評価が止まりました（${code}）: $(cat "$test_dir/limit-over/stderr")"
 [[ $(calls limit-over | grep -c '^leader ') == 20 ]] || fail "--over-limit の評価で役の実行が 20 回ではありません"
-head -n 3 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて流した' || fail "summary.md の先頭に上限を超えたことが出ません"
+head -n 3 "$test_dir/limit-over/out/summary.md" | grep -q '上限を超えて実行した' || fail "summary.md の先頭に上限を超えたことが出ません"
 head -n 3 "$test_dir/limit-over/out/summary.md" | grep -q 'comment-approve-3' || fail "summary.md の先頭に承認のコメントの ID が出ません"
 grep -qxF 'over-limit: comment-approve-3' "$test_dir/limit-over/out/versions.txt" || fail "versions.txt に --over-limit の ID が出ません"
-echo "PASS leader-eval self-check: すべての役で、19 回以上は --over-limit がなければ何も流さず終了コード 2 で止まる"
+echo "PASS leader-eval self-check: すべての役で、19 回以上は --over-limit がなければ何も実行せず終了コード 2 で止まる"
 
 jq -e -s 'all(.[]; has("diff") | not)' "$test_dir/default-claude/out/runs.jsonl" >/dev/null || fail "orchestrator の記録に diff が出ています"
 if grep -q '作業ディレクトリの差分' "$test_dir"/default-claude/log/scorer-prompt.*; then fail "orchestrator の採点の入力に差分の節が出ています"; fi
@@ -325,8 +325,8 @@ for role in designer fixer implementer; do
 	esac
 	STUB_EDIT=1 run "$role" --role "$role" --scenes "$scene" --runs 1
 	[[ $code == 0 ]] || fail "--role $role の評価が失敗しました（${code}）: $(cat "$test_dir/$role/stderr")"
-	[[ $(calls "$role" | grep -c '^leader claude ') == 2 ]] || fail "--role $role: 流す役が今と新しいの 2 回ではありません"
-	calls "$role" | grep -q "^leader claude $(front "$agent" model) $(front "$agent" thinking_level) " || fail "--role $role: 役の指示の front matter のモデルで流していません"
+	[[ $(calls "$role" | grep -c '^leader claude ') == 2 ]] || fail "--role $role: 実行する役が今と新しいの 2 回ではありません"
+	calls "$role" | grep -q "^leader claude $(front "$agent" model) $(front "$agent" thinking_level) " || fail "--role $role: 役の指示の front matter のモデルで実行していません"
 	grep -q "^role: $role\$" "$test_dir/$role/out/versions.txt" || fail "--role $role: versions.txt に role が出ません"
 	old_work="$test_dir/$role/out/runs/$scene/old-1/work"
 	new_work="$test_dir/$role/out/runs/$scene/new-1/work"
@@ -407,12 +407,12 @@ done
 run kit-missing --role designer --scenes missing-source --runs 1
 [[ $code == 1 ]] || fail "写す元がないのに終了コードが 1 ではありません（${code}）: $(cat "$test_dir/kit-missing/stderr")"
 [[ -z $(calls kit-missing) && ! -e $test_dir/kit-missing/out ]] || fail "写す元がないのに、役が流れたか結果のディレクトリができました"
-echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も流さず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
+echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパス以外を何も実行せず終了コード 2 で止め、原本にないパスは終了コード 1 で止める"
 
 STUB_EDIT=1 run planner --role planner --scenes plan-1 --runs 1
 [[ $code == 0 ]] || fail "--role planner の評価が失敗しました（${code}）: $(cat "$test_dir/planner/stderr")"
-[[ $(calls planner | grep -c '^leader claude ') == 2 ]] || fail "--role planner: 流す役が今と新しいの 2 回ではありません"
-calls planner | grep -q "^leader claude $(front planner model) $(front planner thinking_level) " || fail "--role planner: 役の指示の front matter のモデルで流していません"
+[[ $(calls planner | grep -c '^leader claude ') == 2 ]] || fail "--role planner: 実行する役が今と新しいの 2 回ではありません"
+calls planner | grep -q "^leader claude $(front planner model) $(front planner thinking_level) " || fail "--role planner: 役の指示の front matter のモデルで実行していません"
 grep -q '^role: planner$' "$test_dir/planner/out/versions.txt" || fail "--role planner: versions.txt に role が出ません"
 if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/old/instructions.md"; then fail "--role planner: 今の指示に作業ツリーの planner.md が入っています"; fi
 grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/new/instructions.md" || fail "--role planner: 新しい指示に作業ツリーの planner.md が入っていません"
@@ -422,7 +422,7 @@ for which in old new; do
 done
 jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/runs.jsonl" >/dev/null || fail "--role planner: runs.jsonl に diff が出ています"
 if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分の節が出ています"; fi
-echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで流し、差分を採点へ渡さない"
+echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで実行し、差分を採点へ渡さない"
 
 run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex
 expect_stop planner-codex "--role planner --runtime codex"

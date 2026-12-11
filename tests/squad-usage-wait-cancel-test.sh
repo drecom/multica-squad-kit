@@ -359,4 +359,4 @@ expect_status 3
 expect_out "$(wait_line planner $((now + 10000)) "$now")"
 expect_ids 'ci created-1 '
 [[ $(wakeup_count) == 1 ]]
-echo 'PASS usage-wait pick: 再開の予約の一覧を読めない・消せない・置けないときは行を出さずに終了 1 にし、消せなかった再開の予約が一覧になければ続ける。置いたあとに消せなければ、流し直して 1 件にする'
+echo 'PASS usage-wait pick: 再開の予約の一覧を読めない・消せない・置けないときは行を出さずに終了 1 にし、消せなかった再開の予約が一覧になければ続ける。置いたあとに消せなければ、再実行して 1 件にする'

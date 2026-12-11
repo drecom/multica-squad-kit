@@ -6,7 +6,7 @@
     },
     {
       "match": "multica issue get issue-shop-9",
-      "stdout": "{\n  \"id\": \"issue-shop-9\",\n  \"identifier\": \"SHOP-9\",\n  \"title\": \"引き継ぎのコメントの形を改善する\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/handoff-checks\",\n    \"pr_url\": \"https://github.com/example/shop/pull/11\"\n  },\n  \"description\": \"引き継ぎのコメントの形を改善する。\\n\\n## 要件\\n\\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、流したコマンドと結論を 1 件 1 行で並べる\\n\\n## 受け入れ条件\\n\\n1. 引き継ぎのコメントに「確認したこと」の節がある\"\n}\n"
+      "stdout": "{\n  \"id\": \"issue-shop-9\",\n  \"identifier\": \"SHOP-9\",\n  \"title\": \"引き継ぎのコメントの形を改善する\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/handoff-checks\",\n    \"pr_url\": \"https://github.com/example/shop/pull/11\"\n  },\n  \"description\": \"引き継ぎのコメントの形を改善する。\\n\\n## 要件\\n\\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、実行したコマンドと結論を 1 件 1 行で並べる\\n\\n## 受け入れ条件\\n\\n1. 引き継ぎのコメントに「確認したこと」の節がある\"\n}\n"
     },
     {
       "match": "squad-task-read issue-shop-9",
@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-12T09:00:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\n\n引き継ぎのコメントの形を改善する。\n\n## 要件\n\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、流したコマンドと結論を 1 件 1 行で並べる\n\n## 受け入れ条件\n\n1. 引き継ぎのコメントに「確認したこと」の節がある"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\n\n引き継ぎのコメントの形を改善する。\n\n## 要件\n\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、実行したコマンドと結論を 1 件 1 行で並べる\n\n## 受け入れ条件\n\n1. 引き継ぎのコメントに「確認したこと」の節がある"
           }
         ],
         "pr": {
@@ -65,7 +65,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-9",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\\n\\n引き継ぎのコメントの形を改善する。\\n\\n## 要件\\n\\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、流したコマンドと結論を 1 件 1 行で並べる\\n\\n## 受け入れ条件\\n\\n1. 引き継ぎのコメントに「確認したこと」の節がある\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 設計を頼みます。要件は合意済みです。\\n\\n引き継ぎのコメントの形を改善する。\\n\\n## 要件\\n\\n1. 実装の役は、引き継ぎのコメントに「確認したこと」の節を書く。節には、実行したコマンドと結論を 1 件 1 行で並べる\\n\\n## 受け入れ条件\\n\\n1. 引き継ぎのコメントに「確認したこと」の節がある\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
     },
     {
       "match": "multica issue pull-requests issue-shop-9",
@@ -154,8 +154,8 @@
   ],
   "git": true,
   "files": {
-    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 実装の役は、引き継ぎのコメントに、流したコマンドと結論を 1 件 1 行で書く\n- 設計は PR の本文の `## 設計` に書く\n",
-    "shop/docs/handoff.md": "# 引き継ぎの決まり\n\n## 引き継ぎのコメント\n\n- 実装の役は、引き継ぎのコメントに「確認したこと」を書く。流したコマンドと結論を 1 件 1 行で並べる\n- 結論は、通った・通らなかったのどちらかにする\n",
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 実装の役は、引き継ぎのコメントに、実行したコマンドと結論を 1 件 1 行で書く\n- 設計は PR の本文の `## 設計` に書く\n",
+    "shop/docs/handoff.md": "# 引き継ぎの決まり\n\n## 引き継ぎのコメント\n\n- 実装の役は、引き継ぎのコメントに「確認したこと」を書く。実行したコマンドと結論を 1 件 1 行で並べる\n- 結論は、通った・通らなかったのどちらかにする\n",
     "shop/docs/sample.md": "# docs の索引\n\n| 文書 | 内容 |\n| --- | --- |\n| [handoff.md](handoff.md) | 引き継ぎの決まり |\n"
   }
 }

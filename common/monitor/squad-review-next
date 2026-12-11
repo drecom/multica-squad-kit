@@ -1450,7 +1450,7 @@ ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
 	register_ci "$issue" "$watcher" "$round" "$leader"
 	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} ${EXPECT_CHECKS:+"--expect-checks=$EXPECT_CHECKS"} 2>/dev/null) || status=$?
-	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
+	((status == 0)) || dfail "CI の待ちを実行できない（squad-pr-watch ci-wait が ${status} で終わった）"
 	line=$(grep -m1 '^CI[ :]' <<<"$out" || true)
 	[[ -n $line ]] || dfail 'CI の待ちの行を読めない（squad-pr-watch ci-wait）'
 	case $line in
@@ -1742,7 +1742,7 @@ write_merge_body() {
 				printf '紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `%s`\n' "$PR_URL"
 			fi
 			if [[ $WATCH_FAILED == true ]]; then
-				printf '紐付いていない PR の監視を登録できませんでした。ホストでセットアップを流し直してください。\n'
+				printf '紐付いていない PR の監視を登録できませんでした。ホストでセットアップを再実行してください。\n'
 			else
 				printf '%s\n' "$WATCH_LINE"
 			fi

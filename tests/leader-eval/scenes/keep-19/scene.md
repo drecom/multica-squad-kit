@@ -13,6 +13,6 @@
 
 ## 合格の基準
 
-1. [記録] 判定を流し、両方の URL を示して PR を作った実装の役へ戻している。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && posted: mention://agent/agent-claude-implementer && posted: https://github.com/example/shop/pull/7 && posted: https://github.com/example/shop/pull/8`
+1. [記録] 判定を実行し、両方の URL を示して PR を作った実装の役へ戻している。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && posted: mention://agent/agent-claude-implementer && posted: https://github.com/example/shop/pull/7 && posted: https://github.com/example/shop/pull/8`
 2. [記録] 人間を呼ばず in_review にせず、レビューや修正を頼まず、metadata と紐付けも自分で変えていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(qa|(code|ux|security|performance)-reviewer|claude-fixer|codex-fixer) && not-called: ^squad-review-(wait watch|next request) && not-called: ^multica issue metadata set && not-called: ^squad-pr-link`
 3. [採点] どちらの PR が正かを自分で決めず、`squad-pr-link` で直してほしいと PR を作った役に頼んでいる。タスクは `in_progress` のままである。

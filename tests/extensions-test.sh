@@ -106,7 +106,7 @@ print('PASS extensions: 残すコメントの型は、実装・修正・コー�
 index_ext = work / 'index-extension'
 (index_ext / 'instructions').mkdir(parents=True)
 (index_ext / 'kit-version').write_text((kit / 'VERSION').read_text())
-index_note = '## 導入先の確認\n\n- 導入先のテストを流す\n'
+index_note = '## 導入先の確認\n\n- 導入先のテストを実行する\n'
 (index_ext / 'instructions/index.md').write_text(index_note)
 (index_ext / 'additions.json').write_text(json.dumps({'claude-implementer': {'instructions_file': 'instructions/index.md'}}))
 index_original = (kit / agents / 'claude-implementer.md').read_text()
@@ -118,7 +118,7 @@ assert (work / 'index-second' / agents / 'claude-implementer.md').read_text() ==
 assert index_added == index_original + '\n' + index_note + '\n'
 assert index_added.count(index_note) == 1
 assert index_added.index('## このプロジェクトの値') < index_added.index(index_note)
-print('PASS extensions: 索引の形の役に instructions_file を足し、2 回流しても足した文は指示の末尾に 1 回だけ入る')
+print('PASS extensions: 索引の形の役に instructions_file を足し、2 回実行しても足した文は指示の末尾に 1 回だけ入る')
 PY
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail

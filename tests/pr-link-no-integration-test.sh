@@ -342,7 +342,7 @@ for role in "${roles[@]}"; do
 	expect_attempts 1 "紐付いたあと（役: ${role}）"
 done
 expect_untouched '紐付いたあと'
-echo 'PASS pr-link-no-integration: どの役の link-check と unlinked-check を流しても、知らせは 1 件のまま'
+echo 'PASS pr-link-no-integration: どの役の link-check と unlinked-check を実行しても、知らせは 1 件のまま'
 
 new_scene
 switched "$(link "$pr" "$trigger")"
@@ -376,11 +376,11 @@ done
 rm "$test_dir/fail-notice"
 rc=0
 link "$pr" "$trigger" >"$test_dir/out" 2>"$test_dir/err" || rc=$?
-[[ $rc == 0 && ! -s $test_dir/err ]] || fail "流し直しの終了コードか標準エラーが違う（rc=${rc}）"
-expect_notices 0 '同じ PR で流し直した'
-expect_attempts 1 '同じ PR で流し直した'
+[[ $rc == 0 && ! -s $test_dir/err ]] || fail "再実行の終了コードか標準エラーが違う（rc=${rc}）"
+expect_notices 0 '同じ PR で再実行した'
+expect_attempts 1 '同じ PR で再実行した'
 expect_untouched '投稿の失敗'
-echo 'PASS pr-link-no-integration: 投稿に失敗すると知らせは 0 件で、どの役の確認でも、流し直しでも増えない'
+echo 'PASS pr-link-no-integration: 投稿に失敗すると知らせは 0 件で、どの役の確認でも、再実行でも増えない'
 
 for order in first-then-second second-then-first; do
 	new_scene

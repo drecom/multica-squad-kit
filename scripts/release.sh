@@ -18,7 +18,7 @@ ui_steps_wait_interval=$watch_tick_interval
 usage() {
 	cat <<'USAGE'
 使い方: bash scripts/release.sh
-原本のリポジトリのルートの main で流す。VERSION のバージョンのタグと Release を、確認のあとに出す。
+原本のリポジトリのルートの main で実行する。VERSION のバージョンのタグと Release を、確認のあとに出す。
 下書きの Release を作り、配布物を作らせて検証してから、公開する。
 USAGE
 }
@@ -102,14 +102,14 @@ gh_first=${gh_output%%$'\n'*}
 gh_re='^gh version ([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})'
 if [[ $gh_first =~ $gh_re ]]; then
 	gh_version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}
-	ver_ge "$gh_version" "$required_gh" || stop "gh のバージョンが古く、配布物の証明を検証できません（今: ${gh_version}、必要: $required_gh 以上）。gh を更新してから流し直してください。"
+	ver_ge "$gh_version" "$required_gh" || stop "gh のバージョンが古く、配布物の証明を検証できません（今: ${gh_version}、必要: $required_gh 以上）。gh を更新してから再実行してください。"
 else
-	stop "gh のバージョンを読めません（必要: $required_gh 以上）。gh --version の出力を確認し、gh を更新してから流し直してください。"
+	stop "gh のバージョンを読めません（必要: $required_gh 以上）。gh --version の出力を確認し、gh を更新してから再実行してください。"
 fi
 add_check 成功 道具 "${tools}  gh ${gh_version}  ${required_gh} 以上"
 root=$(pwd -P)
-top=$(git rev-parse --show-toplevel 2>/dev/null) || stop '原本のリポジトリのルートで流してください。'
-[[ $(cd "$top" && pwd -P) == "$root" ]] || stop '原本のリポジトリのルートで流してください。'
+top=$(git rev-parse --show-toplevel 2>/dev/null) || stop '原本のリポジトリのルートで実行してください。'
+[[ $(cd "$top" && pwd -P) == "$root" ]] || stop '原本のリポジトリのルートで実行してください。'
 
 origin_url=$(git config --get remote.origin.url) || stop '`origin` がありません。'
 repo=
@@ -122,14 +122,14 @@ repo=${repo%.git}
 [[ $repo =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || stop "\`origin\` が GitHub のリポジトリではありません: $origin_url"
 
 branch=$(git symbolic-ref --quiet --short HEAD) || branch=
-[[ $branch == main ]] || stop '今のブランチが main ではありません。`git switch main` と `git pull --ff-only origin main` をしてから流してください。'
+[[ $branch == main ]] || stop '今のブランチが main ではありません。`git switch main` と `git pull --ff-only origin main` をしてから実行してください。'
 add_check 成功 場所 "$repo  $branch"
 
-[[ -z $(git status --porcelain --untracked-files=no) ]] || stop '未コミットの変更があります。コミットするか戻してから流してください。'
+[[ -z $(git status --porcelain --untracked-files=no) ]] || stop '未コミットの変更があります。コミットするか戻してから実行してください。'
 add_check 成功 未コミットの変更 なし
 
 git fetch --quiet --no-tags origin main || stop 'origin の main を取ってこれません。'
-[[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] || stop '手元の main が origin/main と一致しません。未公開のコミットがあるか、origin/main に遅れています。`git pull --ff-only origin main` をしても合わないときは、PR でマージしてから流してください。'
+[[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] || stop '手元の main が origin/main と一致しません。未公開のコミットがあるか、origin/main に遅れています。`git pull --ff-only origin main` をしても合わないときは、PR でマージしてから実行してください。'
 commit=$(git rev-parse HEAD)
 add_check 一致 'origin/main' "${commit:0:12}"
 
@@ -210,7 +210,7 @@ read_release() {
 			stop "$version の Release の一覧の形が、想定と違います。"
 		fi
 	done <<<"$out"
-	[[ $count_r -le 1 ]] || stop "$version の Release が GitHub に $count_r 件あります。1 件だけにしてから流し直してください。"
+	[[ $count_r -le 1 ]] || stop "$version の Release が GitHub に $count_r 件あります。1 件だけにしてから再実行してください。"
 	if [[ $release == draft ]]; then
 		if [[ $count_a -eq 0 ]]; then
 			asset_status=empty
@@ -229,10 +229,10 @@ if [[ -n $local_tag && $(git cat-file -t "$local_tag") != tag ]]; then
 	stop "手元の $version のタグは、注釈付きではありません。手で付けたタグのおそれがあるため、動かしません。"
 fi
 if [[ -n $local_tag && -z $remote_tag ]]; then
-	stop "手元に $version のタグがありますが、origin にはありません（まだ公開されていません）。\`git tag -d $version\` で消してから流し直してください。"
+	stop "手元に $version のタグがありますが、origin にはありません（まだ公開されていません）。\`git tag -d $version\` で消してから再実行してください。"
 fi
 if [[ -z $local_tag && -n $remote_tag ]]; then
-	stop "origin に $version のタグがありますが、手元にはありません。\`git fetch origin tag $version\` で取ってきてから流し直してください。"
+	stop "origin に $version のタグがありますが、手元にはありません。\`git fetch origin tag $version\` で取ってきてから再実行してください。"
 fi
 if [[ -n $local_tag && $local_tag != "$remote_tag" ]]; then
 	stop "手元と origin の $version のタグが違います。タグは動かしません。"
@@ -253,7 +253,7 @@ if [[ -n $local_tag ]]; then
 		case $asset_status in
 		empty) action=workflow ;;
 		complete) action=verify ;;
-		*) stop_with_draft_url "$version の下書きの Release の配布物が、4 つそろっていないか、余分なものがあります（今: ${asset_names:-なし}）。GitHub の画面で、下書きの配布物を消してから流し直してください: $release_url" ;;
+		*) stop_with_draft_url "$version の下書きの Release の配布物が、4 つそろっていないか、余分なものがあります（今: ${asset_names:-なし}）。GitHub の画面で、下書きの配布物を消してから再実行してください: $release_url" ;;
 		esac
 		;;
 	esac
@@ -301,7 +301,7 @@ if [[ $action == published ]]; then
 	exit 0
 fi
 
-[[ -t 0 ]] || stop '標準入力が端末でないため、確認を求められません。端末から流してください。'
+[[ -t 0 ]] || stop '標準入力が端末でないため、確認を求められません。端末から実行してください。'
 while IFS=$'\t' read -r check_word check_name check_value; do
 	printf '  '
 	ui_mark out ok "$(ui_pad 16 "$check_name")" "$check_value"
@@ -402,7 +402,7 @@ find_run() {
 		out=$(gh run list --repo "$repo" --workflow "$workflow_file" --event workflow_dispatch --limit 20 --json databaseId,headBranch,createdAt,event,url --jq "$filter" 2>"$work_tmp/gh-err" </dev/null) || stop "発行のワークフローの実行の一覧を読めません: $(tr '\n' ' ' <"$work_tmp/gh-err")下書きは残してあります。"
 		count=$(printf '%s' "$out" | grep -c . || true)
 		if [[ $count -gt 1 ]]; then
-			stop "起こした時刻のあとの $workflow_file の実行が $count 件あり、どれか決められません。下書きは残してあります。GitHub の Actions の画面で実行を確認し、終わってから流し直してください。"
+			stop "起こした時刻のあとの $workflow_file の実行が $count 件あり、どれか決められません。下書きは残してあります。GitHub の Actions の画面で実行を確認し、終わってから再実行してください。"
 		fi
 		if [[ $count -eq 1 ]]; then
 			run_id=${out%%$'\t'*}
@@ -412,7 +412,7 @@ find_run() {
 		fi
 		if [[ $try -lt $run_find_tries ]]; then clock_sleep "$run_find_interval"; fi
 	done
-	stop "起こした $workflow_file の実行が、一覧に見つかりません。下書きは残してあります。GitHub の Actions の画面で実行を確認してください。動いているなら終わってから、配布物が載っていなければ、流し直してください。"
+	stop "起こした $workflow_file の実行が、一覧に見つかりません。下書きは残してあります。GitHub の Actions の画面で実行を確認してください。動いているなら終わってから、配布物が載っていなければ、再実行してください。"
 }
 
 verify_name=
@@ -426,7 +426,7 @@ fail_verify() {
 
 verify_stop() {
 	fail_verify
-	stop "$1 公開しません。下書きと配布物は残してあります。配布物の差し替えのおそれがあるので、人が確認するまで流し直さないでください。"
+	stop "$1 公開しません。下書きと配布物は残してあります。配布物の差し替えのおそれがあるので、人が確認するまで再実行しないでください。"
 }
 
 attest() {
@@ -531,7 +531,7 @@ if [[ $action == tag ]]; then
 	push_command=(git push origin "refs/tags/$version")
 	if ! "${push_command[@]}" >"$work_tmp/push-output" 2>&1; then
 		git tag -d "$version" >/dev/null
-		command_failed '' "${push_command[*]}" "$work_tmp/push-output" 'タグの push に失敗しました。手元のタグを消したので、流し直せます。'
+		command_failed '' "${push_command[*]}" "$work_tmp/push-output" 'タグの push に失敗しました。手元のタグを消したので、再実行できます。'
 	fi
 	end_step "$version  ${commit:0:12}"
 fi
@@ -540,9 +540,9 @@ if [[ $action == tag || $action == draft ]]; then
 	create_command=(gh release create "$version" --repo "$repo" --draft --verify-tag --title "$version" --notes-file "$work_tmp/notes")
 	if ! url=$("${create_command[@]}" 2>"$work_tmp/create-error" </dev/null); then
 		if [[ $action == draft ]]; then
-			create_message='下書きの Release の作成に失敗しました。同じコマンドを流し直すと、下書きの作成から続けます。'
+			create_message='下書きの Release の作成に失敗しました。同じコマンドを再実行すると、下書きの作成から続けます。'
 		else
-			create_message='タグは push しましたが、下書きの Release の作成に失敗しました。同じコマンドを流し直すと、下書きの作成から続けます。'
+			create_message='タグは push しましたが、下書きの Release の作成に失敗しました。同じコマンドを再実行すると、下書きの作成から続けます。'
 		fi
 		command_failed '' "${create_command[*]}" "$work_tmp/create-error" "$create_message"
 	fi
@@ -557,11 +557,11 @@ if [[ $action != verify ]]; then
 	since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 	run_command=(gh workflow run "$workflow_file" --repo "$repo" --ref "$version")
 	"${run_command[@]}" >"$work_tmp/workflow-output" 2>&1 </dev/null ||
-		command_failed '' "${run_command[*]}" "$work_tmp/workflow-output" '発行のワークフローを起こせませんでした。下書きは残してあります。同じコマンドを流し直すと、配布物を作らせ直します。'
+		command_failed '' "${run_command[*]}" "$work_tmp/workflow-output" '発行のワークフローを起こせませんでした。下書きは残してあります。同じコマンドを再実行すると、配布物を作らせ直します。'
 	find_run "$since"
 	ui_step_line - '' "$run_url"
 	watch_workflow ||
-		command_failed "$run_url" "${watch_command[*]}" "$work_tmp/watch-output" "発行のワークフローが失敗しました: ${run_url}。下書きは残してあります。配布物が 1 つも載っていなければ、流し直すと配布物を作らせ直します。途中まで載っているときは、GitHub の画面で下書きの配布物を消してから流し直してください。"
+		command_failed "$run_url" "${watch_command[*]}" "$work_tmp/watch-output" "発行のワークフローが失敗しました: ${run_url}。下書きは残してあります。配布物が 1 つも載っていなければ、再実行すると配布物を作らせ直します。途中まで載っているときは、GitHub の画面で下書きの配布物を消してから再実行してください。"
 	clock_now
 	end_step "$(duration "$((clock_value - workflow_started))")"
 fi
@@ -571,7 +571,7 @@ end_step
 begin_step 5
 edit_command=(gh release edit "$version" --repo "$repo" --draft=false)
 if ! url=$("${edit_command[@]}" 2>"$work_tmp/edit-error" </dev/null); then
-	command_failed '' "${edit_command[*]}" "$work_tmp/edit-error" 'Release の公開に失敗しました。下書きは残してあります。同じコマンドを流し直すと、配布物を検証し直して公開します。'
+	command_failed '' "${edit_command[*]}" "$work_tmp/edit-error" 'Release の公開に失敗しました。下書きは残してあります。同じコマンドを再実行すると、配布物を検証し直して公開します。'
 fi
 end_step
 [[ $action != verify ]] || run_url=$(find_past_run)

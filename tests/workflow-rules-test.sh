@@ -124,7 +124,7 @@ def check(directory):
             'scripts: Tests の手順が lc_all の値を LC_ALL に渡していない')
     require('continue-on-error' not in text, 'check.yml: continue-on-error で失敗を通す')
     require('SQUAD_KIT_TEST_TIMEOUT' not in text, 'check.yml: 450 秒の上限を延ばしている')
-    require(not re.search(r'rerun|re-run|retry|attempt', text, re.I), 'check.yml: 流し直しの手順がある')
+    require(not re.search(r'rerun|re-run|retry|attempt', text, re.I), 'check.yml: 再実行の手順がある')
     script = '\n'.join(section(summary, 'run: |', 8))
     require(script.strip(), 'checks-passed: まとめの判定がない')
     cases = [('success success success', True)]
@@ -238,7 +238,7 @@ check(workflows)
 print('PASS workflow-rules: SHA とバージョン・認証・秘密の参照と Environment・きっかけ・公開の検査を確認した')
 print('PASS workflow-rules: まとめが全ジョブを待ち、成功だけを通し、失敗・取り消し・飛ばしを拒む')
 print('PASS workflow-rules: CodeQL の言語・きっかけ・権限と、Dependabot の週次・待機・まとめを確認した')
-print('PASS workflow-rules: 勧告の検査も同じきっかけで流し、失敗しても SARIF を登録する')
+print('PASS workflow-rules: 勧告の検査も同じきっかけで実行し、失敗しても SARIF を登録する')
 
 
 def copy_configuration(name):
@@ -297,7 +297,7 @@ mutate('locale-in-other-step', 'check.yml',
        '        run: /bin/bash tests/run.sh\n      - name: Syntax\n        env:\n' + locale_env_line,
        'lc_all の値を LC_ALL に渡していない')
 mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
-mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '流し直しの手順')
+mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '再実行の手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')
 mutate('secret-outside', 'check.yml', 'name: Checks', 'name: ${{ secrets.FORBIDDEN_TERMS }}', '秘密の参照が専用のワークフローの外')
 mutate('missing-environment', 'private-terms.yml', '    environment: private-terms\n', '', 'Environment が違う')

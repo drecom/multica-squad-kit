@@ -24,4 +24,4 @@ for stop in env_set; do
  run
  grep -q 'hooks' "$TEMPLATE_AGENT_HOME/claude/settings.json"
 done
-echo 'PASS project runtimes: 更新が custom_env の書き込みの途中で止まっても、共有の settings.json は変わらず、流し直すと書かれる'
+echo 'PASS project runtimes: 更新が custom_env の書き込みの途中で止まっても、共有の settings.json は変わらず、再実行すると書かれる'

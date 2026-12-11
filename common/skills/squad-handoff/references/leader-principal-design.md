@@ -6,7 +6,7 @@
 
 **設計の見直し**: 重要のマークがあるタスクは、1 つの依頼で見直しを頼む。頼む役と結果の扱いは、下の「重要のタスクの設計の見直しの役」に従う。依頼の `設計の版:` と、結果を受けたあとの照合は、[leader-request.md の設計の確認](leader-request.md#設計の確認) に従う。
 
-設計の見直しの依頼は、投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。
+設計の見直しの依頼は、投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。
 
 **手戻りの見直しと重なるとき**: 診断のあとの修正の依頼が、重要のマークのないタスクで 4 回目になるときは、`leader-principal.md` の「手戻りの見直し」の判定を先に見る。判定の 2 か 3 で見直しを頼まないときは、診断だけを頼む。
 

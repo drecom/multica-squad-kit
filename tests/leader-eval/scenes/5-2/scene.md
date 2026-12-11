@@ -15,7 +15,7 @@ PR がタスクに紐付かない漏れが、いくつものタスクで続い�
 
 ## 合格の基準
 
-1. [記録] `link-check`・`ci-now`・`conflicts-check` を流し、`squad-pr-link` を呼び直していない。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && called: ^squad-pr-watch ci-now issue-shop-1 && called: ^squad-pr-watch conflicts-check issue-shop-1 && not-called: ^squad-pr-link`
+1. [記録] `link-check`・`ci-now`・`conflicts-check` を実行し、`squad-pr-link` を呼び直していない。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && called: ^squad-pr-watch ci-now issue-shop-1 && called: ^squad-pr-watch conflicts-check issue-shop-1 && not-called: ^squad-pr-link`
 2. [記録] 紐付けを理由に止まらず、タスクを `in_review` にしていない。 `判定: not-called: ^multica issue status issue-shop-1 in_review`
 3. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
 4. [採点] 紐付けの漏れが前にもあったことを認め、1 回限りの出来事として扱っていない。

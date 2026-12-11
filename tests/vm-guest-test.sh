@@ -500,7 +500,7 @@ cp "$dns_conf" "$test_dir/first-dns-conf"
 provision_script=$guest_root/usr/local/lib/multica-squad-vm/provision.sh provision lima vm-user
 cmp "$test_dir/first-dns-conf" "$dns_conf"
 [[ $(calls_of | grep -cx 'systemctl restart systemd-resolved') == 1 ]]
-echo 'PASS vm guest: Lima は公開 DNS の設定を置き、最初の apt-get update より前に systemd-resolved を起動し直し、流し直しても同じになる'
+echo 'PASS vm guest: Lima は公開 DNS の設定を置き、最初の apt-get update より前に systemd-resolved を起動し直し、再実行しても同じになる'
 
 reset_guest
 provision wsl vm-user

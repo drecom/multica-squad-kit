@@ -73,7 +73,7 @@ touch "$test_dir/comment-add-fail-task-old"
 run_answer planner 進める ans1
 expect_status 1
 expect_no_write
-echo 'PASS usage-wait answer: 取り消しを書けなければ、新しい記録もマークも書かずに終了 1。流し直すと、残りの取り消しと新しい記録を書く'
+echo 'PASS usage-wait answer: 取り消しを書けなければ、新しい記録もマークも書かずに終了 1。再実行すると、残りの取り消しと新しい記録を書く'
 
 answer_setup near 7200
 set_all task-old:DEMO-1:$now

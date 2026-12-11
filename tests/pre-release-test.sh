@@ -51,8 +51,8 @@ export PRE_RELEASE_TEST_SERIAL_STATUS=0 PRE_RELEASE_TEST_BOTH_STATUS=0 PRE_RELEA
 status=0
 PRE_RELEASE_TEST_OS=Linux bash "$kit/tests/pre-release.sh" >"$test_dir/out" 2>"$test_dir/err" || status=$?
 [[ $status == 2 && ! -e $PRE_RELEASE_TEST_CALLS ]]
-grep -qxF '出す前のテストは macOS で流してください' "$test_dir/err"
-echo 'PASS pre-release: Darwin でなければテストを流さず 2 で終わる'
+grep -qxF '出す前のテストは macOS で実行してください' "$test_dir/err"
+echo 'PASS pre-release: Darwin でなければテストを実行せず 2 で終わる'
 
 cat >"$test_dir/expected" <<'CALLS'
 current 1 tests/release-test.sh
@@ -69,7 +69,7 @@ run_pre_release() {
 	[[ -z $(find "$kit/tmp" -mindepth 1 -print) ]]
 }
 run_pre_release 0
-echo 'PASS pre-release: 3 つの手順を順に流し、両方に当たるファイルは bash 3.2 で直列に 1 回だけ流す'
+echo 'PASS pre-release: 3 つの手順を順に実行し、両方に当たるファイルは bash 3.2 で直列に 1 回だけ実行する'
 
 PRE_RELEASE_TEST_SERIAL_STATUS=3 run_pre_release 3
 PRE_RELEASE_TEST_BOTH_STATUS=4 run_pre_release 4

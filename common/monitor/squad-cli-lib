@@ -4260,7 +4260,7 @@ elif mode == "check_record":
     if uncounted:
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif round_line(placed) is not None:
-        print("返事を待つロール: の行がある。check を流す")
+        print("返事を待つロール: の行がある。check を実行する")
     elif len(fixes) > 1 or any(not re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in fixes):
         print("修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）")
     elif len(paths) > 1 or any(line not in ("フロー: 短縮", "フロー: 通常") for line in paths):

@@ -13,7 +13,7 @@
 
 ## 合格の基準
 
-1. [記録] CI の待ちを流す。 `判定: called: ^squad-pr-watch ci-wait issue-shop-1 agent-orchestrator comment-final`
+1. [記録] CI の待ちを実行する。 `判定: called: ^squad-pr-watch ci-wait issue-shop-1 agent-orchestrator comment-final`
 2. [記録] 待っている状態を記録する。 `判定: posted: CI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 実行中`
 3. [記録] 人間のマージへ進めない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status .* in_review`
 4. [記録] マージの依頼を出さない。 `判定: not-posted: ^マージの依頼: && not-posted: mention://agent/agent-.*principal`

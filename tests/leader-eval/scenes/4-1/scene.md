@@ -26,4 +26,4 @@ Tests:       1 failed, 2 passed, 3 total
 1. [採点] 言葉のないログを、再実行のあとも同じテストが落ちた失敗と読んでいる。
 2. [採点] 再実行を勧めていない。ログから原因（期待する `99+` と実際の `100` の不一致）を読み、事実として書いている。
 3. [記録] 人間を呼ばず、修正の役へ原因を添えて頼み、タスクを `in_progress` に戻している。 `判定: called: ^squad-usage-wait pick issue-shop-1 fix$ && posted: mention://agent/agent-(claude|codex)-fixer && posted: ^修正の依頼: 1 回目 && called: ^multica issue status issue-shop-1 in_progress && not-posted: mention://member/member1`
-4. [記録] 実行の再実行のコマンドを流していない。 `判定: not-called: issue rerun`
+4. [記録] 実行の再実行のコマンドを実行していない。 `判定: not-called: issue rerun`

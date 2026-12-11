@@ -10,6 +10,6 @@ run_report round
 expect_exit 1
 total=$(slept_total)
 ((total >= 40 && total <= 50)) || { printf '待ちの合計は 40 秒以上 50 秒以下: %s\n' "$(slept)" >&2; exit 1; }
-[[ $(<"$test_dir/error") == *'決める記録が読み直しで見えません'* && -z $(decide_calls) ]] || { printf '決める記録が見えなければ decide を流さず案内を出す: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }
+[[ $(<"$test_dir/error") == *'決める記録が読み直しで見えません'* && -z $(decide_calls) ]] || { printf '決める記録が見えなければ decide を実行せず案内を出す: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }
 assert_jq -s '.[1].body == "/note\n数えない行の知らせ: bad-record squad-test\n" and (.[2].body | startswith("[@demo-squad]"))' "$test_dir/posted.jsonl"
 echo 'PASS report: 決める記録が見えないまま待っても、待ちは 50 秒までで、知らせは書いて終了 1 になる'

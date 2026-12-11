@@ -91,9 +91,9 @@ jq -se 'all(.[]; .[0:3] == ["api", "graphql", "-f"] and (.[3] | startswith("quer
 echo 'PASS fold: 2 回目の結果で 1 回目だけを畳み、ほかの役・ほかの認証・結果の形でないコメントは畳まない。削除と本文の書き換えはしない'
 
 run_fold 2
-expect_output '畳んだ古い結果: 0 件' '2 回流す'
-expect_folded '' '2 回流す'
-echo 'PASS fold: 2 回流しても、畳んだコメントは飛ばす'
+expect_output '畳んだ古い結果: 0 件' '2 回実行する'
+expect_folded '' '2 回実行する'
+echo 'PASS fold: 2 回実行しても、畳んだコメントは飛ばす'
 
 comments "$first" "$second" "$(node IC_third '✅ demo-qa-test: 同じ回の 1 件目' 5)" "$(node IC_fourth '✅ demo-qa-test: 同じ回の 2 件目' 6)"
 run_fold 4

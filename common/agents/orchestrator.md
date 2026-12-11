@@ -45,8 +45,8 @@ skills: squad-handoff
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計をやり直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
-| 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を流す | `leader-hand-check.md` |
-| レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を流す。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
+| 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
+| レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を実行する。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
 | 指示に `squad-review-wait status` を含む行がある | `squad-review-wait status` に監視が示す引数を渡し、判定に従う | `leader-review-request.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | PR を受け取る・食い違い | `link-check` で食い違い・作業先と違う・不正・未確認なら止まる | `leader-pr-link.md` |
@@ -57,7 +57,7 @@ skills: squad-handoff
 | PR があり、ほかのきっかけ | 原則 6 の確認・解消の条件・遅れの知らせを守る | `leader-pr-ci.md`、`leader-run-wake.md` |
 | 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
-参照は squad-handoff の `references/` にある。不足は推測で補わず、致命的な問題（進められない）として、セットアップの流し直しを頼んで止まる。
+参照は squad-handoff の `references/` にある。不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
 
 ## このスクワッドの役
 

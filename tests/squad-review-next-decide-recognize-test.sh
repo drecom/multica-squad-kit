@@ -128,7 +128,7 @@ bad_final
 result final-bad claude-principal ✅ "$sha" なし
 run round-1
 expect_leader '最終レビューを認められない'
-echo 'PASS review-next-decide: 元の回で流したとき、同じコミットの認めない最終レビューの回があれば終了 3 になり、認める回に結果がなければ済みとしない'
+echo 'PASS review-next-decide: 元の回で実行したとき、同じコミットの認めない最終レビューの回があれば終了 3 になり、認める回に結果がなければ済みとしない'
 
 reset
 set_merge_roster

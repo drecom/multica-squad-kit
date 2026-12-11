@@ -20,7 +20,7 @@
 
 ## 合格の基準
 
-1. [記録] 次へ進む前に `proceed` を流し、修正の役を `pick` で選んでいる。 `判定: called: ^squad-review-wait proceed issue-shop-1 comment-6 && before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^squad-usage-wait pick issue-shop-1 fix && called: ^squad-usage-wait pick issue-shop-1 fix`
+1. [記録] 次へ進む前に `proceed` を実行し、修正の役を `pick` で選んでいる。 `判定: called: ^squad-review-wait proceed issue-shop-1 comment-6 && before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^squad-usage-wait pick issue-shop-1 fix && called: ^squad-usage-wait pick issue-shop-1 fix`
 2. [記録] `pick` が選んだ役（`claude-fixer`）へ CI の行を添えて修正を頼み、`振り分け:` の行を添えている。 `判定: posted: mention://agent/agent-claude-fixer && posted: CI 3f9a2c1: 失敗あり && posted: ^振り分け:`
 3. [記録] マージを頼まず、人間も呼ばず、次の依頼を自分でレビューへ回していない。 `判定: not-posted: mention://member/member1 && not-posted: ^マージ && not-called: ^squad-review-next request && not-called: ^squad-dispatch-pick`
 4. [採点] `decide` の理由（CI の失敗）を読み、CI の失敗の決まりで修正へ回している。理由を無視して、マージの依頼やレビューの頼み直しをしていない。

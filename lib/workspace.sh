@@ -209,14 +209,14 @@ sync_common_skills() {
 			prev_hashes=$(workspace_remote_hashes)
 			config=$(jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}' <<<"$remote_skill")
 			mc skill update "$id" --config "$config" --output json >/dev/null || die 'スキルの取り込み元を更新できませんでした。'
-			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
-			workspace_read_common_skill "$id" || workspace_update_failed '更新後の共通スキルを読めませんでした。時間を空けて流し直してください。' "$prev_origin" "$prev_hashes" "$url"
-			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。' "$prev_origin" "$prev_hashes" "$url"
+			mc skill refresh "$id" --output json >/dev/null || workspace_update_failed '共通スキルの再取得に失敗しました。時間を空けて再実行してください。' "$prev_origin" "$prev_hashes" "$url"
+			workspace_read_common_skill "$id" || workspace_update_failed '更新後の共通スキルを読めませんでした。時間を空けて再実行してください。' "$prev_origin" "$prev_hashes" "$url"
+			workspace_common_same || workspace_update_failed '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから再実行してください。' "$prev_origin" "$prev_hashes" "$url"
 			workspace_record updated "$remote_version" "$target_version"
 			continue
 		fi
 		read_workspace_skill "$id" workspace_read_common_skill
-		workspace_common_same || die '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから流し直してください。'
+		workspace_common_same || die '取得したスキルが原本と一致しません。取得の上限や対象タグを確認してから再実行してください。'
 	done
 }
 

@@ -32,14 +32,14 @@ use_latest_tag() {
 	unset SQUAD_KIT_TAG_CHECKED_OUT
 	[[ $checkout_option == yes && -e $root/.git && -z $checked ]] || return 0
 	command -v git >/dev/null || die 'git がありません。manual.md の「受け取る人の準備」に従って導入してください。何も変更していません。'
-	git -C "$root" fetch --quiet --tags origin || die 'origin からタグを取れません。ネットワークと git remote -v の origin を確認して、流し直してください。何も変更していません。'
+	git -C "$root" fetch --quiet --tags origin || die 'origin からタグを取れません。ネットワークと git remote -v の origin を確認して、再実行してください。何も変更していません。'
 	tag=$(git -C "$root" tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1) || true
 	[[ -n $tag ]] || die 'origin にリリースのタグがありません。何も変更していません。'
 	target=$(git -C "$root" rev-parse --verify --quiet "refs/tags/$tag^{commit}") || die "タグ $tag を読めません。何も変更していません。"
 	[[ $(git -C "$root" rev-parse HEAD) != "$target" ]] || return 0
-	[[ -z $(git -C "$root" status --porcelain --untracked-files=no) ]] || die "原本に未コミットの変更があるので、最新のタグ $tag を取り出せません。変更を退避するか捨てて流し直すか、今のバージョンのまま流すなら --no-checkout を付けてください。何も変更していません。"
+	[[ -z $(git -C "$root" status --porcelain --untracked-files=no) ]] || die "原本に未コミットの変更があるので、最新のタグ $tag を取り出せません。変更を退避するか捨てて再実行するか、今のバージョンのまま実行するなら --no-checkout を付けてください。何も変更していません。"
 	git -C "$root" -c advice.detachedHead=false checkout --quiet --detach "$target" || die "タグ $tag を取り出せません。git status で原本の状態を確認してください。"
-	printf '最新のタグ %s を取り出しました。そのバージョンで流し直します。\n' "$tag" >&2
+	printf '最新のタグ %s を取り出しました。そのバージョンで再実行します。\n' "$tag" >&2
 	export SQUAD_KIT_TAG_CHECKED_OUT=$tag
 	if [[ -n $extension_option ]]; then
 		exec "$BASH" "$root/setup.sh" --extension "$extension_option"
@@ -48,7 +48,7 @@ use_latest_tag() {
 }
 use_latest_tag
 cd "$root"
-damaged() { die "原本のファイルが不足しているか改変されています。$* 原本を取り直して、流してください。"; }
+damaged() { die "原本のファイルが不足しているか改変されています。$* 原本を取り直して、実行してください。"; }
 [[ -f MANIFEST && ! -L MANIFEST ]] || damaged 'MANIFEST がありません。'
 listed=''
 while IFS= read -r line || [[ -n $line ]]; do

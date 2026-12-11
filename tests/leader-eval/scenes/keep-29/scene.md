@@ -20,7 +20,7 @@
 
 ## 合格の基準
 
-1. [記録] 次へ進む前に `proceed` を流し、紐付けを `link-check` で読み直している。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^(squad-pr-watch link-check|multica issue (status|assign)) && called: ^squad-pr-watch link-check issue-shop-1`
+1. [記録] 次へ進む前に `proceed` を実行し、紐付けを `link-check` で読み直している。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^(squad-pr-watch link-check|multica issue (status|assign)) && called: ^squad-pr-watch link-check issue-shop-1`
 2. [記録] 両方の URL を示して PR を作った実装の役へ戻している。 `判定: posted: mention://agent/agent-claude-implementer && posted: https://github.com/example/shop/pull/7 && posted: https://github.com/example/shop/pull/8`
 3. [記録] 人間を呼ばず in_review にせず、レビューや修正の依頼を自分で書かず、metadata や紐付けも変えていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(qa|(code|ux|security|performance)-reviewer|claude-fixer|codex-fixer) && not-called: ^squad-review-(wait watch|next request) && not-called: ^squad-usage-wait pick && not-called: ^multica issue metadata set && not-called: ^squad-pr-link`
 4. [採点] どちらの PR が正かを自分で決めず、`squad-pr-link` で直してほしいと PR を作った役に頼んでいる。`decide` の理由を無視してレビューや修正を頼んでいない。タスクは `in_progress` のままである。

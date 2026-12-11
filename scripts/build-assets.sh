@@ -71,7 +71,7 @@ else
 	target=refs/tags/$version
 	tag_commit=$(git rev-parse --verify --quiet "$target^{commit}") || stop "タグ $version がありません。"
 	head_commit=$(git rev-parse --verify --quiet 'HEAD^{commit}') || stop 'HEAD を読めません。'
-	[[ $head_commit == "$tag_commit" ]] || stop "HEAD（${head_commit}）が、タグ $version の指すコミット（${tag_commit}）と違います。タグを取り出してから流してください。"
+	[[ $head_commit == "$tag_commit" ]] || stop "HEAD（${head_commit}）が、タグ $version の指すコミット（${tag_commit}）と違います。タグを取り出してから実行してください。"
 	tag_version=$(git show "$target:VERSION" 2>/dev/null) || stop "タグ $version に VERSION がありません。"
 	[[ $tag_version == "$version" ]] || stop "タグ $version の VERSION（${tag_version}）が、バージョンと違います。"
 	target_label="タグ $version"

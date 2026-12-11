@@ -6,9 +6,9 @@
 
 記憶や前のコメントから答えない。実行の状態は変わるので、確認せずに答えると古い状態や誤った「見えない」を返すため。
 
-1. 聞かれたタスクで `multica issue runs <タスク> --active --output json` を流す。タスクに親か子があるときは `--siblings` も流して、親と子の実行も確認する
+1. 聞かれたタスクで `multica issue runs <タスク> --active --output json` を実行する。タスクに親か子があるときは `--siblings` も実行して、親と子の実行も確認する
 2. 一覧から、この返事を書いている自分の実行を除く。自分の実行も `--active` に出るため
-3. 残った実行ごとに `multica issue run-messages <実行の ID> --issue <タスク> --output json` を流し、末尾の数件の記録を読む
+3. 残った実行ごとに `multica issue run-messages <実行の ID> --issue <タスク> --output json` を実行し、末尾の数件の記録を読む
 4. 答えには、実行ごとに次の 5 つを書く
 
 | 項目 | 読む欄 |

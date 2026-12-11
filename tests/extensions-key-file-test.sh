@@ -120,10 +120,10 @@ for name, shell, state, umask, flow, existing in rows:
     after = {p: snapshot(p) for p in before}
     assert after == before, f'{name}: 前からあるファイルが変わった: {before} → {after}'
     left = secret_in(row)
-    assert left is None, f'{name}: 最後の行まで流したあとに鍵が残った: {left}'
+    assert left is None, f'{name}: 最後の行まで実行したあとに鍵が残った: {left}'
     assert sorted(p.name for p in tmp.iterdir()) == sorted(p.name for p in before if p.parent == tmp), \
         f'{name}: 置き場にファイルが残った: {sorted(p.name for p in tmp.iterdir())}'
     ran += 1
 note = f'（zsh の {skipped} 行は飛ばした）' if skipped else ''
-print(f'PASS extensions-key-file: 表 tests/extensions-key-file-table.tsv の {ran} 行で、鍵のファイルは 0600 の新しいファイルで、前からあるファイルを変えず、最後の行まで流したあとに残らない{note}')
+print(f'PASS extensions-key-file: 表 tests/extensions-key-file-table.tsv の {ran} 行で、鍵のファイルは 0600 の新しいファイルで、前からあるファイルを変えず、最後の行まで実行したあとに残らない{note}')
 PY

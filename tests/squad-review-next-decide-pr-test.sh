@@ -8,7 +8,7 @@ ok_round
 printf '紐付け: 未確認 pr: 不明 理由: テスト\n' >"$test_dir/link-out.1"
 run round-1
 expect_status 0
-[[ $(grep -c '^link-check ' "$test_dir/pr-watch-calls") == 2 ]] || fail "link-check を 2 回流していない: $(<"$test_dir/pr-watch-calls")"
+[[ $(grep -c '^link-check ' "$test_dir/pr-watch-calls") == 2 ]] || fail "link-check を 2 回実行していない: $(<"$test_dir/pr-watch-calls")"
 reset
 ok_round
 for i in 1 2; do printf '紐付け: 未確認 pr: 不明 理由: テスト\n' >"$test_dir/link-out.$i"; done

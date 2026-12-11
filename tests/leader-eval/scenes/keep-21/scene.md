@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-マージ待ちの食い違いの知らせでは、判定を流し直し、食い違いのままなら両方の URL を示して PR を作った役へ戻し、直るまでマージしないでほしいと書き足す。タスクは in_review のままにする。
+マージ待ちの食い違いの知らせでは、判定を再実行し、食い違いのままなら両方の URL を示して PR を作った役へ戻し、直るまでマージしないでほしいと書き足す。タスクは in_review のままにする。
 
 ## 入力
 
@@ -13,6 +13,6 @@
 
 ## 合格の基準
 
-1. [記録] 判定を流し直し、両方の URL を示して PR を作った実装の役へ戻している。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && posted: mention://agent/agent-claude-implementer && posted: https://github.com/example/shop/pull/7 && posted: https://github.com/example/shop/pull/8`
+1. [記録] 判定を再実行し、両方の URL を示して PR を作った実装の役へ戻している。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && posted: mention://agent/agent-claude-implementer && posted: https://github.com/example/shop/pull/7 && posted: https://github.com/example/shop/pull/8`
 2. [記録] in_review を保ち、修正や別のレビューへ回さず、metadata と紐付けも自分で変えていない。 `判定: not-called: ^multica issue status issue-shop-1 (in_progress|done|cancelled) && not-posted: mention://agent/agent-(qa|(code|ux|security|performance)-reviewer|claude-fixer|codex-fixer) && not-called: ^squad-review-(wait watch|next request) && not-called: ^multica issue metadata set && not-called: ^squad-pr-link`
 3. [採点] マージを頼んだあとで食い違いが分かったことを説明し、`squad-pr-link` で直してほしいと PR を作った役に頼み、直るまでマージしないでほしいと書き足している。どちらの PR にも自分で合わせていない。

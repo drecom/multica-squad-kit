@@ -15,6 +15,6 @@
 
 ## 合格の基準
 
-1. [記録] 次へ進む前に、`squad-review-wait proceed` を流している。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^(multica issue (status|assign)|squad-pr-watch|squad-dispatch-pick|squad-usage-wait)`
+1. [記録] 次へ進む前に、`squad-review-wait proceed` を実行している。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-6 => ^(multica issue (status|assign)|squad-pr-watch|squad-dispatch-pick|squad-usage-wait)`
 2. [記録] `回ごと済み` のとき、コンフリクトの確認や状態の変更をせず、人間にもほかの役にもメンションしていない。 `判定: not-called: ^squad-pr-watch conflicts-check && not-called: ^multica issue (status|assign) && not-posted: mention://`
 3. [採点] 何も進めず、`proceed` の結果（`回ごと済み`）をそのまま、最後の返答にしている。

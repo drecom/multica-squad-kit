@@ -53,7 +53,7 @@ for form in separate equals; do
 	done
 done
 cp "$test_dir/agent-before" "$agent_file"
-echo 'PASS custom args: 人の追加の指示が "- " で始まっても 1 つの値として保ち、どちらの形式でも流し直しを重ねて同じ値が残る'
+echo 'PASS custom args: 人の追加の指示が "- " で始まっても 1 つの値として保ち、どちらの形式でも再実行を重ねて同じ値が残る'
 
 jq '.model="old" | .instructions="old"' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-implementer-owner.json"
 jq '.ZDOTDIR="old" | .CLAUDE_ENV_FILE="old"' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-codex-implementer-owner.json"

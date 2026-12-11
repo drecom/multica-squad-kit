@@ -10,7 +10,7 @@ awk '/^## 実行の始めの確認$/ {inside=1; next} inside && /^## / {exit} in
 	"$skill" >"$test_dir/section"
 commands=$(awk -F '`' '/タスクのある実行は/ {print $6; print $8}' "$test_dir/section")
 old_usage='使い方: squad-preflight [<タスク>]'
-rerun='このホストで、動いているタスクがないときにセットアップを流し直してください'
+rerun='このホストで、動いているタスクがないときにセットアップを再実行してください'
 grep -F "\`$old_usage\` の行があれば" "$test_dir/section" | grep -qF "$rerun"
 
 mkdir "$test_dir/old" "$test_dir/current" "$test_dir/guard"

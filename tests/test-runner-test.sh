@@ -56,7 +56,7 @@ grep -qxF 'PASS fixture: b' "$test_dir/out"
 [[ $(sed -n '1p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '1p' "$TEST_RUNNER_STATE/b.env")" ]]
 [[ $(sed -n '2p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '2p' "$TEST_RUNNER_STATE/b.env")" ]]
 [[ $(awk '/^==== PASS/ {print; getline; print}' "$test_dir/out" | grep '^PASS fixture:') == $'PASS fixture: a\nPASS fixture: b' ]]
-echo 'PASS runner: 外のファイルを 1 本ずつ流し、環境とログを分け、後片付けする'
+echo 'PASS runner: 外のファイルを 1 本ずつ実行し、環境とログを分け、後片付けする'
 
 cat >"$fixtures/multica-env.sh" <<'FIXTURE'
 #!/usr/bin/env bash
@@ -120,7 +120,7 @@ grep -qF "::error file=$fixtures/fail.sh,line=4::" "$test_dir/out"
 [[ $(grep '^==== ' "$test_dir/out" | head -n 1) == "==== PASS $fixtures/pass.sh"* ]]
 [[ $(grep '^==== ' "$test_dir/out" | tail -n 1) == "==== FAIL $fixtures/fail.sh"* ]]
 grep -qxF "FAIL suite: 1 本が失敗: $fixtures/fail.sh" "$test_dir/out"
-echo 'PASS runner: 失敗しても最後まで流し、失敗のログ・行・コマンド・呼び出し・ケース・注釈を出す'
+echo 'PASS runner: 失敗しても最後まで実行し、失敗のログ・行・コマンド・呼び出し・ケース・注釈を出す'
 
 cat >"$fixtures/pipeline.sh" <<'FIXTURE'
 #!/usr/bin/env bash
@@ -239,7 +239,7 @@ run_suite 1 1 "$fixtures/exit.sh" "$fixtures/pass.sh"
 grep -qF '終了コード 255' "$test_dir/out"
 grep -qxF "失敗した場所: $fixtures/exit.sh（記録なし）" "$test_dir/out"
 grep -qxF 'PASS fixture: after failure' "$test_dir/out"
-echo 'PASS runner: ERR の記録がない exit 255 も失敗とし、次のファイルを流す'
+echo 'PASS runner: ERR の記録がない exit 255 も失敗とし、次のファイルを実行する'
 
 printf 'exit 0\n' >"$kit/tests/run-one.sh"
 run_suite 1 2 "$fixtures/pass.sh"
@@ -253,21 +253,21 @@ for invalid in '' 0 -1 invalid 1.5; do
 	grep -qF 'SQUAD_KIT_TEST_JOBS は正の整数にしてください' "$test_dir/err"
 	[[ ! -s $test_dir/out ]]
 done
-echo 'PASS runner: 並列数が正の整数でなければテストを流さず 2 で終わる'
+echo 'PASS runner: 並列数が正の整数でなければテストを実行せず 2 で終わる'
 
 for invalid in '' 0 -1 invalid 1.5; do
 	SQUAD_KIT_TEST_TIMEOUT="$invalid" run_suite 2 1 "$fixtures/pass.sh"
 	grep -qF 'SQUAD_KIT_TEST_TIMEOUT は正の整数（秒）にしてください' "$test_dir/err"
 	[[ ! -s $test_dir/out ]]
 done
-echo 'PASS runner: 上限が正の整数でなければテストを流さず 2 で終わる'
+echo 'PASS runner: 上限が正の整数でなければテストを実行せず 2 で終わる'
 
 rm "$kit/tests/project-test.sh"
 run_suite 2 1 "$fixtures/pass.sh"
 grep -qxF '重みの一覧にあるファイルがありません: tests/project-test.sh' "$test_dir/err"
 [[ ! -s $test_dir/out ]]
 printf ':\n' >"$kit/tests/project-test.sh"
-echo 'PASS runner: 重みの一覧が古ければテストを流さず 2 で終わる'
+echo 'PASS runner: 重みの一覧が古ければテストを実行せず 2 で終わる'
 
 mkdir -p "$fixtures/trap/tests"
 { sed -n "1,/^trap 'test_exit=/p" "$root/tests/installation-test.sh"; cat <<'FIXTURE'
@@ -339,14 +339,14 @@ echo 'PASS runner: 引数でファイルを選んだときは、選んだファ�
 shard_suite 0 3/3 tests/a-test.sh
 [[ ! -s $TEST_RUNNER_ORDER ]]
 grep -qxF 'PASS suite: すべてのテスト（0 本、並列 1、シャード 3/3）' "$test_dir/out"
-echo 'PASS runner: 流すファイルがないシャードは 0 本と書いて 0 で終わる'
+echo 'PASS runner: 実行するファイルがないシャードは 0 本と書いて 0 で終わる'
 
 for invalid in '' 0 0/2 3/2 1/0 1 2/ /2 a/b 1/2/3 -1/2 1.5/2 ' 1/2' '1/2 ' 1234567/1234568; do
 	shard_suite 2 "$invalid"
 	grep -qF 'SQUAD_KIT_TEST_SHARD は k/N の形' "$test_dir/err"
 	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 done
-echo 'PASS runner: シャードの指定が k/N（1 ≦ k ≦ N の正の整数）でなければテストを流さず 2 で終わる'
+echo 'PASS runner: シャードの指定が k/N（1 ≦ k ≦ N の正の整数）でなければテストを実行せず 2 で終わる'
 
 mkdir -p "$test_dir/os-bin"
 cat >"$test_dir/os-bin/uname" <<'STUB'
@@ -367,7 +367,7 @@ PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 0 1/1
 [[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f g h d e ' ]]
 PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1 tests/a-test.sh tests/c-test.sh
 [[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]]
-echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば流す'
+echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば実行する'
 
 for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh' 'all ./tests/a-test.sh' 'all tests/./a-test.sh' 'macos tests/./a-test.sh' 'all tests//a-test.sh' 'macos tests//a-test.sh' 'all tests/../tests/a-test.sh' 'macos tests/../tests/a-test.sh'; do
 	printf '%s\n' "$invalid" >"$kit/tests/pre-release-tests"
@@ -375,13 +375,13 @@ for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos test
 	grep -qF '出す前のテストの一覧' "$test_dir/err"
 	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 done
-echo 'PASS runner: 未知の区分、当たるファイルがない glob、tests/ 直下以外の別表記の glob では、流さず 2 で終わる'
+echo 'PASS runner: 未知の区分、当たるファイルがない glob、tests/ 直下以外の別表記の glob では、実行せず 2 で終わる'
 
 printf '%s\n' 'all tests/*-test.sh' >"$kit/tests/pre-release-tests"
 shard_suite 2 1/1
 [[ ! -s $TEST_RUNNER_ORDER && ! -s $test_dir/out ]]
-grep -qxF '出す前のテストの一覧がすべてのテストを外しているので、流しません' "$test_dir/err"
-echo 'PASS runner: 一覧で全部を外せば、1 本も流さず 2 で終わる'
+grep -qxF '出す前のテストの一覧がすべてのテストを外しているので、実行しません' "$test_dir/err"
+echo 'PASS runner: 一覧で全部を外せば、1 本も実行せず 2 で終わる'
 
 for file in tests/test-runner-test.sh tests/pre-release-test.sh tests/workflow-rules-test.sh tests/release-workflow-test.sh; do
 	printf 'printf "%%s\\n" "%s" >>"$TEST_RUNNER_ORDER"\n' "$file" >"$kit/$file"
@@ -392,7 +392,7 @@ for file in tests/test-runner-test.sh tests/pre-release-test.sh tests/workflow-r
 		[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
 	done
 done
-echo 'PASS runner: 一覧で外してはならないテストを指定すると、流さず 2 で終わる'
+echo 'PASS runner: 一覧で外してはならないテストを指定すると、実行せず 2 で終わる'
 
 (
 	cd "$root"
@@ -410,7 +410,7 @@ done
 rm "$kit/tests/test-weights"
 run_suite 2 1 tests/a-test.sh
 grep -qxF '重みの一覧がありません: tests/test-weights' "$test_dir/err"
-echo 'PASS runner: 重みの一覧がないか書き方が正しくなければ、テストを流さず 2 で終わる'
+echo 'PASS runner: 重みの一覧がないか書き方が正しくなければ、テストを実行せず 2 で終わる'
 
 weighted=$(LC_ALL=C grep -vE '^[[:space:]]*(#|$)' "$root/tests/test-weights" | LC_ALL=C awk '{print $1}' | LC_ALL=C sort)
 [[ -z $(printf '%s\n' "$weighted" | LC_ALL=C uniq -d) ]]

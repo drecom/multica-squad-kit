@@ -17,11 +17,11 @@
 
 最上位の役は 1 体だけを選び、`squad-review-wait` で返事を待つ。診断の依頼とその監視は `squad-review-next diagnose` が置く。診断の頼み直しも [leader-principal-diagnose.md](leader-principal-diagnose.md) の手順に従う。
 
-手で書く依頼には、`返事を待つロール:` と `確認するコミット: <完全な SHA>` の行を置き、待つ役の行だけでメンションする。投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。 終了 0 のときに `squad-review-wait watch <タスク> <きっかけのコメント> <頼む役の ID>` を流して投稿する。security-reviewer も頼むときは、その ID も渡す。
+手で書く依頼には、`返事を待つロール:` と `確認するコミット: <完全な SHA>` の行を置き、待つ役の行だけでメンションする。投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。 終了 0 のときに `squad-review-wait watch <タスク> <きっかけのコメント> <頼む役の ID>` を実行して投稿する。security-reviewer も頼むときは、その ID も渡す。
 
-`返事がそろいました` で起きたときは、[leader-review-reply.md](leader-review-reply.md) の「返事で起きたとき」に従う。返ってきた `確認したコミット:` が依頼と合わなければ、同じコミットで頼み直す。手で頼み直す本文も、投稿前に `squad-review-next check <本文のファイル>` を流す。2 回続けて合わなければ、`leader-repeat.md` の「続く失敗の扱い」の 2 に進む。
+`返事がそろいました` で起きたときは、[leader-review-reply.md](leader-review-reply.md) の「返事で起きたとき」に従う。返ってきた `確認したコミット:` が依頼と合わなければ、同じコミットで頼み直す。手で頼み直す本文も、投稿前に `squad-review-next check <本文のファイル>` を実行する。2 回続けて合わなければ、`leader-repeat.md` の「続く失敗の扱い」の 2 に進む。
 
-設計の見直しと設計と PR の見直しの回は、`report` を流した役の `squad-review-next decide` が次の依頼を書かず、`次の依頼を決められません: 設計の見直しの回はリーダーが扱う` でリーダーを起こす。✅ でも指摘があっても同じである。`leader-principal-design.md` の「設計の見直し」と `leader-principal-final.md` の「設計と PR の見直し」のとおり、結果の `設計への指摘:` の行と指摘を読んで扱う。診断の回も、PR を確認する前に `次の依頼を決められません: 診断の回はリーダーが扱う` でリーダーを起こす。`leader-principal-diagnose.md` の「診断」のとおり、結果の `診断:` と `直すロール:` の行を読んで扱う。最終レビューの回は、`decide` が次の依頼まで決める。次の依頼を決められずリーダーが起きたら、理由の行を読んで扱う。
+設計の見直しと設計と PR の見直しの回は、`report` を実行した役の `squad-review-next decide` が次の依頼を書かず、`次の依頼を決められません: 設計の見直しの回はリーダーが扱う` でリーダーを起こす。✅ でも指摘があっても同じである。`leader-principal-design.md` の「設計の見直し」と `leader-principal-final.md` の「設計と PR の見直し」のとおり、結果の `設計への指摘:` の行と指摘を読んで扱う。診断の回も、PR を確認する前に `次の依頼を決められません: 診断の回はリーダーが扱う` でリーダーを起こす。`leader-principal-diagnose.md` の「診断」のとおり、結果の `診断:` と `直すロール:` の行を読んで扱う。最終レビューの回は、`decide` が次の依頼まで決める。次の依頼を決められずリーダーが起きたら、理由の行を読んで扱う。
 
 ## 最上位の役の選び方
 

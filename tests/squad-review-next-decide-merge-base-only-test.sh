@@ -66,7 +66,7 @@ printf '{"headRefOid": "%s"}\n' "$old" >"$test_dir/head.json"
 run round-1
 expect_status 0
 expect_call_lacks pr-watch-calls base-only
-echo 'PASS review-next-decide: head が一致するとき、照合先がないときは、base の取り込みの照合を流さず、行を添えない'
+echo 'PASS review-next-decide: head が一致するとき、照合先がないときは、base の取り込みの照合を実行せず、行を添えない'
 
 for path in short final; do
 	if [[ $path == short ]]; then
@@ -133,7 +133,7 @@ expect_status 0
 printf 'head の取り込み: 一致しない（PR の差分が違う）\n' >"$test_dir/baseonly-out"
 run round-1
 expect_leader '一致しない（PR の差分が違う）'
-echo 'PASS review-next-decide: 照合の結果は保存せず、流すたびに読み直す'
+echo 'PASS review-next-decide: 照合の結果は保存せず、実行するたびに読み直す'
 
 reset
 final_ok
@@ -144,4 +144,4 @@ run final-1
 expect_status 0
 [[ $(grep -c '^link-check ' "$test_dir/pr-watch-calls") == 2 ]] || fail '別の PR の一致をそのまま使った'
 [[ $(posted_body) == *"$match_line"* ]] || fail '確認した PR の照合の行がない'
-echo 'PASS review-next-decide: 一致の行の PR が違えば、確認 1 から照合を流し直す'
+echo 'PASS review-next-decide: 一致の行の PR が違えば、確認 1 から照合を再実行する'

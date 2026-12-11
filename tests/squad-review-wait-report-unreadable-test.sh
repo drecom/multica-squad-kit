@@ -14,8 +14,8 @@ assert_jq -s 'length == 4
 	and .[1].body == "/note\n数えない行の知らせ: bad-record squad-test\n"
 	and (.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 数えない行があります（bad-record、1 行）。\n"))
 	and .[3].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
-[[ $(decide_calls) == 'decide test-issue round' ]] || { printf 'decide を 1 回流す: %s\n' "$(decide_calls)" >&2; exit 1; }
-echo 'PASS report: 最後の役が返した回に候補があれば、結果を回に付け、知らせを書いてから、決める記録を書いて decide を流す'
+[[ $(decide_calls) == 'decide test-issue round' ]] || { printf 'decide を 1 回実行する: %s\n' "$(decide_calls)" >&2; exit 1; }
+echo 'PASS report: 最後の役が返した回に候補があれば、結果を回に付け、知らせを書いてから、決める記録を書いて decide を実行する'
 
 reset_calls
 build_comments result:a:r1:5 | with_raw bad-record orchestrator agent 10 "$bad_body" >"$test_dir/comments.json"

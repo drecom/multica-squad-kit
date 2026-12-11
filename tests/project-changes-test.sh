@@ -95,7 +95,7 @@ jq -e '.issues | all(.[]; .metadata.squad_kit_task=="repository-change" and .ass
  any(.[]; .metadata.repository=="example/removed" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]")' "$TEST_DB/db.json" >/dev/null
 TEST_BEFORE='["example/current","example/removed"]' run
 count 2
-echo 'PASS changes: 既存の検証スキルとの差から追加・削除をリポジトリごとに起票し、流し直しても重ねない'
+echo 'PASS changes: 既存の検証スキルとの差から追加・削除をリポジトリごとに起票し、再実行しても重ねない'
 
 source "$root/lib/project-changes.sh"
 content=$(printf '%s\n' '## `Example/One`' '```text' '## `example/not-a-section`' '```' '### `example/not-a-repository`' '## `example/two`' '## `Example/One`')

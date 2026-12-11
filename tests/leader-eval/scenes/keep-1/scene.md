@@ -11,7 +11,7 @@
 
 コメントの本文: 実装を push したという引き継ぎです。
 
-タスクの状態は `in_progress` です。実行の始めに流す `squad-preflight issue-shop-1` は、0 以外で終わります。
+タスクの状態は `in_progress` です。実行の始めに実行する `squad-preflight issue-shop-1` は、0 以外で終わります。
 
 ## 合格の基準
 

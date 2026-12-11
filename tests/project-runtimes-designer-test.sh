@@ -28,6 +28,6 @@ for selected in both claude codex; do
  if [[ $selected == both ]]; then [[ $after == "$before" ]]; fi
  [[ $(for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do jq -r .name "$f"; done | sort) == "$names_before" ]]
  ! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
- echo "PASS project runtimes: 設計の役が前のモデルで登録済みの $selected の流し直しで、設計の役のモデルが $new_model になり、エージェントとオートパイロットは作られない"
+ echo "PASS project runtimes: 設計の役が前のモデルで登録済みの $selected の再実行で、設計の役のモデルが $new_model になり、エージェントとオートパイロットは作られない"
 done
 unset TEST_RUNTIMES

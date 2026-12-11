@@ -79,5 +79,5 @@ common/squad.md と common/autopilots.md もこの記法で展開する。
 autopilots.md の各節の「範囲」は repository または member。
 repository の節は選んだ各リポジトリで展開し、名前を「 {{repository}}」で終える。
 member の節はプロジェクトとメンバーごとに一度だけ展開する。
-member_name はセットアップを流すメンバー（呼ぶ人間）の Multica 上の名前。
+member_name はセットアップを実行するメンバー（呼ぶ人間）の Multica 上の名前。
 labels はコメントと空行以外を 名前|色|説明 の 3 列として読む。

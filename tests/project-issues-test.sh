@@ -96,4 +96,4 @@ run
 jq -e '.issues|length==6' "$TEST_DB/db.json" >/dev/null
 [[ $(grep -c '^  + TEST-' "$test_dir/out") == 1 && $(grep -c '^  · TEST-' "$test_dir/out") == 5 ]]
 ! grep -qF '✖' "$test_dir/out"
-echo 'PASS project issues: 途中の起票失敗でも残りを起票し、タイトルと理由を表示して失敗を返し、流し直すと未起票分だけ作る'
+echo 'PASS project issues: 途中の起票失敗でも残りを起票し、タイトルと理由を表示して失敗を返し、再実行すると未起票分だけ作る'

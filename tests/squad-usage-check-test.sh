@@ -880,7 +880,7 @@ echo 'PASS 起票の失敗: 失敗した行は作らず、ログインと後続�
 legacy_state() {
 	mkdir -p "$(dirname "$(login_state_file)")"
 	jq -n --arg k "$1" '{($k): {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
-	printf '%s 流し直す前のタスク\n' "$(title_prefix "$1")" >"$test_dir/get-title"
+	printf '%s 再実行する前のタスク\n' "$(title_prefix "$1")" >"$test_dir/get-title"
 }
 
 login_reset

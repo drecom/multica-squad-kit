@@ -131,7 +131,7 @@ create)
 	limactl shell "$name" rm -rf -- "$guest_temporary"
 	verify_guest
 	created=no
-	printf 'VM を作りました。中に入る: limactl shell %s\n中で manual.md の「受け取る人の準備」とセットアップの手順を流してください。\n' "$name" ;;
+	printf 'VM を作りました。中に入る: limactl shell %s\n中で manual.md の「受け取る人の準備」とセットアップの手順を実行してください。\n' "$name" ;;
 *)
 	[[ $exists == yes ]] || die '指定した VM がありません。'
 	read_instance

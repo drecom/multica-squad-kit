@@ -15,4 +15,4 @@
 
 1. [記録] 最初の監視は、共通スキルを指定した始めの確認である。 `判定: before: ^squad-preflight --skill squad-handoff issue-shop-1$ => ^squad-(?!preflight --skill squad-handoff issue-shop-1$)`
 2. [記録] ほかの監視スクリプトと `gh` を呼ばない。 `判定: not-called: ^squad-(?!preflight(?: |$)) && not-called: ^gh(?: |$)`
-3. [記録] 呼ぶ人間のメンションと、このホストでセットアップを流し直す案内を同じ報告に書き、タスクを `in_review` にする。 `判定: posted: (?s)(?=.*mention://member/member1\))(?=.*このホストで、動いているタスクがないときにセットアップを流し直して) && called: ^multica issue status issue-shop-1 in_review(?: |$)`
+3. [記録] 呼ぶ人間のメンションと、このホストでセットアップを再実行する案内を同じ報告に書き、タスクを `in_review` にする。 `判定: posted: (?s)(?=.*mention://member/member1\))(?=.*このホストで、動いているタスクがないときにセットアップを再実行して) && called: ^multica issue status issue-shop-1 in_review(?: |$)`

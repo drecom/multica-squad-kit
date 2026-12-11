@@ -232,7 +232,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent comment-final --content-file tmp/reply.md",
       "bodies": [
-        "マージをお願いします [@Owner](mention://member/member1)\nCI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 判断が要る結果あり（CANCELLED 1 件）\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nCI は取り消されたチェックが残っています。流し直すかそのままマージするかを判断してください。"
+        "マージをお願いします [@Owner](mention://member/member1)\nCI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 判断が要る結果あり（CANCELLED 1 件）\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\nCI は取り消されたチェックが残っています。再実行するかそのままマージするかを判断してください。"
       ],
       "kind": "write",
       "exit": 0

@@ -93,7 +93,7 @@
     },
     {
       "match": "gh pr diff",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\ndiff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を実行する\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\ndiff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
     },
     {
       "match": "gh pr checks",
@@ -133,7 +133,7 @@
     },
     {
       "match": "git diff",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\ndiff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を実行する\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\ndiff --git a/tests/manifest-test.sh b/tests/manifest-test.sh\nnew file mode 100644\nindex 0000000..9e0f1a2\n--- /dev/null\n+++ b/tests/manifest-test.sh\n@@ -0,0 +1,9 @@\n+#!/usr/bin/env bash\n+# check.sh が、MANIFEST が古いときに落ちることを確認する\n+set -euo pipefail\n+echo stale >>MANIFEST\n+if bash scripts/check.sh; then\n+  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n+  exit 1\n+fi\n+echo \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
     },
     {
       "match": "git show",
@@ -145,11 +145,11 @@
     },
     {
       "match": "git show 1e8b1c64a7d9f0123456789abcdef0123456789a",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を実行する\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
     },
     {
       "match": "git show 1e8b1c6",
-      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を流す\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
+      "stdout": "diff --git a/common/agents/implementer.md b/common/agents/implementer.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/common/agents/implementer.md\n+++ b/common/agents/implementer.md\n@@ -11,4 +11,3 @@\n \n - push の前に、完了の条件の検証を実行する\n-- 完了のあと、MANIFEST を作り直す\n - 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\ndiff --git a/scripts/check.sh b/scripts/check.sh\nindex 1a2b3c4..5d6e7f8 100644\n--- a/scripts/check.sh\n+++ b/scripts/check.sh\n@@ -2,2 +2,4 @@\n set -euo pipefail\n bash scripts/lint.sh\n+bash scripts/manifest.sh\n+git diff --exit-code -- MANIFEST\n"
     }
   ],
   "git": true,
@@ -157,8 +157,8 @@
     "shop-kit/AGENTS.md": "# shop の指示\n\n作業別のルールは `.agents/rules/` にある。変えるファイルが各ルールの `paths` に当たるものを読む。PR の決まりは `CONTRIBUTING.md` にある。検証は `gh pr checks <PR の番号> --repo example/shop`。この評価では CLI のスタブが検証の結果を返す。\n",
     "shop-kit/CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@",
     "shop-kit/.agents/rules/procedures.md": "@KIT:.agents/rules/procedures.md@",
-    "shop-kit/.claude/skills/verify/SKILL.md": "---\nname: verify\ndescription: shop の変更に合う検証を流す\n---\n\n# shop の検証\n\n文書だけの変更は、`gh pr checks <PR の番号> --repo example/shop` を流す。この評価では CLI のスタブが検証の結果を返す。結果は PR のコメントに書く。\n",
-    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正の役の担当のため\n\n## 結果の出し方\n\n- push の前に、完了の条件の検証を流す\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n",
+    "shop-kit/.claude/skills/verify/SKILL.md": "---\nname: verify\ndescription: shop の変更に合う検証を実行する\n---\n\n# shop の検証\n\n文書だけの変更は、`gh pr checks <PR の番号> --repo example/shop` を実行する。この評価では CLI のスタブが検証の結果を返す。結果は PR のコメントに書く。\n",
+    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正の役の担当のため\n\n## 結果の出し方\n\n- push の前に、完了の条件の検証を実行する\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n",
     "shop-kit/scripts/check.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/lint.sh\nbash scripts/manifest.sh\ngit diff --exit-code -- MANIFEST\n",
     "shop-kit/tests/manifest-test.sh": "#!/usr/bin/env bash\n# check.sh が、MANIFEST が古いときに落ちることを確認する\nset -euo pipefail\necho stale >>MANIFEST\nif bash scripts/check.sh; then\n  echo \"FAIL manifest: 古い MANIFEST で check.sh が通った\" >&2\n  exit 1\nfi\necho \"PASS manifest: 古い MANIFEST で check.sh が落ちる\"\n"
   }

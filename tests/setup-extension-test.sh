@@ -20,7 +20,7 @@ rm -rf "$test_dir/ext-state"
 TEMPLATE_STATE_ROOT="$test_dir/ext-state" run_extension "$test_dir/callers" --extension=extension
 grep -qF "· 拡張のディレクトリ  $test_dir/callers/extension" "$test_dir/err"
 jq -e '.project_key=="demo"' "$test_dir/ext-state/ws-a/demo.json" >/dev/null
-echo 'PASS setup: --extension= の形と、流した場所から見た相対パスを受ける'
+echo 'PASS setup: --extension= の形と、実行した場所から見た相対パスを受ける'
 rm -rf "$test_dir/ext-state"
 base_input no
 if TEMPLATE_STATE_ROOT="$test_dir/ext-state" run_extension "$test_dir" --extension "$test_dir/callers/extension"; then exit 1; fi
@@ -37,7 +37,7 @@ ext_deny() {
 }
 ext_deny "$test_dir/callers/missing" '拡張のディレクトリがありません。'
 printf 'v0.0.0\n' >"$test_dir/callers/extension/kit-version"
-ext_deny "$test_dir/callers/extension" '拡張が求める原本のバージョンと、流しているバージョンが違います'
+ext_deny "$test_dir/callers/extension" '拡張が求める原本のバージョンと、実行しているバージョンが違います'
 cp "$test_dir/package/VERSION" "$test_dir/callers/extension/kit-version"
 : >"$test_dir/callers/extension/unknown.txt"
 ext_deny "$test_dir/callers/extension" '未知の拡張の項目です'

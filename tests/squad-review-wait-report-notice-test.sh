@@ -38,7 +38,7 @@ expect_exit 0
 assert_jq -s 'length == 1 and .[0].body == "/note\nqa result\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 expect_no_decide
 [[ $(<"$test_dir/error") == *'前の回（round）に付けて保存しました'* && $(<"$test_dir/error") == *round2* ]] || { echo '前の回への案内がない' >&2; exit 1; }
-echo 'PASS report: 前の回への遅れた返事は、その回に付けて保存し、decide は流さず終了 0 になる'
+echo 'PASS report: 前の回への遅れた返事は、その回に付けて保存し、decide は実行せず終了 0 になる'
 
 reset_calls
 build_comments $both >"$test_dir/comments.json"

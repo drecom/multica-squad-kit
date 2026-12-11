@@ -73,7 +73,7 @@ cp "$root/tests/clock-stub.sh" "$case_dir/copy/lib/clock.sh"
 rc=0
 (cd "$case_dir/copy" && env -u BASH_ENV PATH="$test_dir/bin:$PATH" TMPDIR="$case_dir/tmp" /bin/bash scripts/release.sh) </dev/null >"$case_dir/out" 2>"$case_dir/err" || rc=$?
 [[ $rc == 1 ]]
-grep -qF 'ルートで流してください' "$case_dir/err"
+grep -qF 'ルートで実行してください' "$case_dir/err"
 no_write
 
 for state in tag draft workflow; do

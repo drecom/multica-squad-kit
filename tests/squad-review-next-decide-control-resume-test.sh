@@ -31,7 +31,7 @@ for author in orchestrator qa; do
 	written || fail "$author が書いた人間を呼ぶコメントのあと、同じ回の decide が書き済みにならない"
 	expect_no_calls status-calls
 done
-echo 'PASS review-next-decide: decide が人間を呼んだ回は、答えのあとに流し直しても書き済みで終わり、何も書かない'
+echo 'PASS review-next-decide: decide が人間を呼んだ回は、答えのあとに再実行しても書き済みで終わり、何も書かない'
 
 proceed_line=$'振り分け: Claude（Codex は週の使用率が 80% 以上）。Claude 週 90%（使ってよい量 62%）。人間の答えで進める（期限 2026-11-12T03:00:00Z、答えのタスク DEMO-90）。工程: fix'
 fix_round

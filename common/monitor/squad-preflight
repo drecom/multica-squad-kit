@@ -51,7 +51,7 @@ for cmd in gh "$@"; do
 	if [ "$cmd" != gh ] && [ "$cmd" != squad-cli-lib ] && [ -f "$bin_dir/$cmd" ] && [ ! -x "$bin_dir/$cmd" ] \
 		&& [ -z "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/$cmd" 2>/dev/null)" ]; then
 		printf 'squad-preflight: このホストの監視スクリプト %s は、セットアップが置いたものではなく、実行権限もありません。\n' "$cmd" >&2
-		printf '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。\n' "$cmd" >&2
+		printf '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを再実行する。\n' "$cmd" >&2
 		status=1
 		continue
 	fi
@@ -60,16 +60,16 @@ for cmd in gh "$@"; do
 	printf 'squad-preflight: %s が使えません。実際の解決先: %s（期待: %s/%s）\n' \
 		"$cmd" "$actual" "$bin_dir" "$cmd" >&2
 	if [ "$cmd" = gh ]; then
-		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直してください。直らなければ、エージェントの custom_env の CLAUDE_ENV_FILE（Claude）か custom_args（Codex）を確認してください。' >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行してください。直らなければ、エージェントの custom_env の CLAUDE_ENV_FILE（Claude）か custom_args（Codex）を確認してください。' >&2
 	else
-		echo '直し方: 監視スクリプトが欠けたか、別の同じ名前のものが先にあります。動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、監視スクリプトを置き直してください。' >&2
+		echo '直し方: 監視スクリプトが欠けたか、別の同じ名前のものが先にあります。動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、監視スクリプトを置き直してください。' >&2
 	fi
 	status=1
 done
 [ "$status" -eq 0 ] || exit "$status"
 if [ -z "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-task-id" 2>/dev/null)" ]; then
 	echo 'squad-preflight: このホストの監視スクリプト squad-task-id は、セットアップが置いたものではありません。' >&2
-	echo '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの squad-task-id の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。' >&2
+	echo '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの squad-task-id の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを再実行する。' >&2
 	exit 1
 fi
 if reason=$("$bin_dir/squad-task-id" 2>&1 >/dev/null); then
@@ -82,7 +82,7 @@ else
 	case $reason in
 	*'（モジュールを読み込めない）。')
 		printf 'squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
-		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、モジュールを置き直してください。' >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、モジュールを置き直してください。' >&2
 		;;
 	*)
 		printf 'squad-preflight: フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
@@ -201,7 +201,7 @@ check_host_record() {
 	case $problem in
 	unmanaged)
 		echo 'squad-preflight: このホストの監視スクリプトのバージョンの記録は、セットアップが書いたものではありません。' >&2
-		echo '直し方: セットアップはこの記録を置き換えません。このホストの担当が、ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。' >&2
+		echo '直し方: セットアップはこの記録を置き換えません。このホストの担当が、ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを再実行する。' >&2
 		return 1 ;;
 	missing) problem='記録がありません' ;;
 	malformed) problem='記録の形が違います' ;;
@@ -209,12 +209,12 @@ check_host_record() {
 	esac
 	if [[ -n $problem ]]; then
 		printf 'squad-preflight: このホストの監視スクリプトのバージョンを読めません（%s）。\n' "$problem" >&2
-		echo '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。' >&2
+		echo '直し方: このホストで、動いているタスクがないときにセットアップを再実行する。' >&2
 		return 1
 	fi
 	if names=$(jq -er '.incomplete | arrays | join("、")' <<<"$1"); then
 		printf 'squad-preflight: このホストの監視スクリプト %s は、セットアップが置いたものではありません。\n' "$names" >&2
-		printf '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。\n' "$names" >&2
+		printf '直し方: セットアップはこの監視スクリプトを置き換えません。このホストの担当が、ガードのディレクトリの %s の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを再実行する。\n' "$names" >&2
 		return 1
 	fi
 }
@@ -363,27 +363,27 @@ check_skill() {
 			reason='取り込み元がありません'
 		fi
 		printf 'squad-preflight: 共通スキル %s のバージョンを読めません（%s）。\n' "$skill" "$reason" >&2
-		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを流す。\n' "$host_version" >&2
+		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを実行する。\n' "$host_version" >&2
 		return 1
 	fi
 	if version_newer "$skill_version" "$host_version"; then
 		printf 'squad-preflight: このホストの監視スクリプトが、共通スキル %s より古いバージョンです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
-		printf '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。バージョンは %s にする。\n' "$skill_version" >&2
+		printf '直し方: このホストで、動いているタスクがないときにセットアップを再実行する。バージョンは %s にする。\n' "$skill_version" >&2
 		return 1
 	fi
 	if version_newer "$host_version" "$skill_version"; then
 		printf 'squad-preflight: 共通スキル %s が、このホストの監視スクリプトより古いバージョンです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
-		printf '直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、%s でセットアップを流す。\n' "$host_version" >&2
+		printf '直し方: このホストを再実行しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、%s でセットアップを実行する。\n' "$host_version" >&2
 		return 1
 	fi
 	if [[ $skill_version != "$host_version" ]]; then
 		printf 'squad-preflight: 共通スキル %s のバージョンが、このホストの監視スクリプトと別のタグです（ホスト: %s、共通スキル: %s）。\n' "$skill" "$host_version" "$skill_version" >&2
-		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを流す。\n' "$host_version" >&2
+		printf '直し方: 共通スキルを更新できる人が、このホストと同じ %s でセットアップを実行する。\n' "$host_version" >&2
 		return 1
 	fi
 	if ! printf '%s\n%s\n' "$record" "$details" | skill_hashes_match "$skill" 2>/dev/null; then
 		printf 'squad-preflight: 共通スキル %s の中身が、バージョン %s のものと合いません（更新の途中か、取り直しに失敗しています）。\n' "$skill" "$host_version" >&2
-		printf '直し方: 共通スキルを更新できる人がセットアップを流している途中なら、終わってから役を動かし直す。流していなければ、更新できる人が %s でセットアップを流し直す。\n' "$host_version" >&2
+		printf '直し方: 共通スキルを更新できる人がセットアップを実行している途中なら、終わってから役を動かし直す。実行していなければ、更新できる人が %s でセットアップを再実行する。\n' "$host_version" >&2
 		return 1
 	fi
 	check_delivered_copy "$skill" "$record" || return 1
@@ -398,7 +398,7 @@ check_skills() {
 		if [[ $matches == '[]' && $skill != "$required_skill" ]]; then continue; fi
 		if ! id=$(jq -er 'select(length == 1) | .[0].id | strings | select(length > 0 and index("\u0000") == null) | . + "."' <<<"$matches"); then
 			printf 'squad-preflight: このエージェントに共通スキル %s が付いていません。\n' "$skill" >&2
-			echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直す。' >&2
+			echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' >&2
 			return 1
 		fi
 		id=${id%.}
@@ -414,7 +414,7 @@ if [[ -z $(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-cli-lib" 2>
 	record=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null) || record='{"error":"unreadable"}'
 	check_host_record "$record" || exit 1
 	echo 'squad-preflight: squad-cli-lib は、セットアップが置いたものではありません。' >&2
-	echo '直し方: このホストの担当が、ガードのディレクトリの squad-cli-lib の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを流し直す。' >&2
+	echo '直し方: このホストの担当が、ガードのディレクトリの squad-cli-lib の中身を確認し、要らなければ別の名前に移してから、動いているタスクがないときにセットアップを再実行する。' >&2
 	exit 1
 fi
 source "$bin_dir/squad-cli-lib"

@@ -82,7 +82,7 @@ run
 no_writes
 cmp "$test_dir/after-targets" "$TEST_DB/autopilots.json"
 phase3_triggers_unchanged
-echo 'PASS autopilot-targets: app の登録を重ねず、同じ対象の設定をもう一度流すと作成も変更も 0 件になる'
+echo 'PASS autopilot-targets: app の登録を重ねず、同じ対象の設定をもう一度実行すると作成も変更も 0 件になる'
 
 python3 - "$phase3_extension/autopilots.md" <<'SCHEDULE'
 import sys
@@ -148,7 +148,7 @@ jq -r '.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱
  grep -F "$title" "$test_dir/err" | grep -q '一時停止'
 done
 while IFS= read -r id; do cmp "$test_dir/before-triggers/triggers-$id.json" "$TEST_DB/triggers-$id.json"; done < <(jq -r '.[]|select(.status=="paused")|.id' "$TEST_DB/autopilots.json")
-echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直すと、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の監視は変えない'
+echo 'PASS autopilot-targets: 登録済みの導入を {} にして再実行すると、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の監視は変えない'
 )
 
 (
@@ -173,7 +173,7 @@ jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .
 run
 no_writes
 cmp <(jq -S . "$test_dir/named") <(jq -S . "$TEST_DB/autopilots.json")
-echo 'PASS autopilot-targets: 前の名前の使用上限の監視は同じ ID のまま名前を変えて作らず、2 回目の流し直しは何も変えない'
+echo 'PASS autopilot-targets: 前の名前の使用上限の監視は同じ ID のまま名前を変えて作らず、2 回目の再実行は何も変えない'
 
 restore_completed former
 export autopilots_known_source=$test_dir/autopilots.known.md

@@ -32,7 +32,7 @@ reset
 ci_final_ok
 echo 1 >"$test_dir/ciwait-status"
 run final-1
-expect_failure 'CI の待ちを流せない'
+expect_failure 'CI の待ちを実行できない'
 reset
 ci_final_ok
 : >"$test_dir/ciwait-out"

@@ -290,7 +290,7 @@ assert len({fields[1] for fields in events}) == 4
 assert got == {"events": 7, "read": 3, "unresolved": [improve.format_row("出来事", events[-1])]}, got
 PY
 before=$(cat "$test_dir/seed.tsv")
-expect_error "seed の二度流し" "済んでいます" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt"
+expect_error "seed の二度の実行" "済んでいます" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt"
 [[ $(cat "$test_dir/seed.tsv") == "$before" ]] || fail "二度目の seed が記録を変えました"
 printf '範囲\t1\t2026-11-01T00:00:00Z\t2026-11-30T12:24:37Z\t0\t0\n' >"$test_dir/prior.tsv"
 python3 "$improve" seed --source "$seed_dir" --log "$test_dir/prior.tsv" --checksums "$test_dir/checksums.txt" >/dev/null
@@ -895,7 +895,7 @@ python3 -I tests/gone_test.py.
 `bash tests/run.sh` と `bash scripts/gone.sh` を使う。bash 3.2 と bash $HOME/x.sh と bash tests/*-test.sh と bash /usr/bin/x.sh と bash ../x.sh と bash scripts/exists.sh も書く。
 MD
 cat >"$repo/CONTRIBUTING.md" <<'MD'
-`bash scripts/gone.sh` を流す。
+`bash scripts/gone.sh` を実行する。
 MD
 cat >"$drift_dir/issues/skill.json" <<'JSON'
 {"id": "__ID__", "name": "verify",
@@ -955,7 +955,7 @@ import sys
 from pathlib import Path
 
 repo = Path(sys.argv[1])
-repo.joinpath("CONTRIBUTING.md").write_text("`bash scripts/gone.sh` を流す。`bash scripts/new-gone.sh` も流す。\n", encoding="utf-8")
+repo.joinpath("CONTRIBUTING.md").write_text("`bash scripts/gone.sh` を実行する。`bash scripts/new-gone.sh` も実行する。\n", encoding="utf-8")
 PY
 run_drift S-2 2026-12-02T00:00:00Z --previous S-1 --sweep "$drift_dir/sweep.tsv" --out "$drift_dir/sweep.tsv" >"$drift_dir/drift2.json"
 python3 - "$drift_dir" <<'PY'
@@ -1843,7 +1843,7 @@ save(world)
 PY
 pass_at() { "$create_dir/run-watch.sh" --at "$1" >"$create_dir/$2.json"; }
 usage_is() { printf '%s' "$1" >"$create_dir/usage.json"; }
-[ -f "$create_dir/usage-read" ] && [ ! -x "$create_dir/usage-read" ] || fail "使用率を読むスクリプトは、実行の権限がないまま流します（配る squad-usage-read と同じ）"
+[ -f "$create_dir/usage-read" ] && [ ! -x "$create_dir/usage-read" ] || fail "使用率を読むスクリプトは、実行の権限がないまま実行します（配る squad-usage-read と同じ）"
 
 echo "-- 1 回目と読めない使用率: 作らない、見送り（2-1、2-2、3-2）"
 usage_is '{}'

@@ -227,9 +227,9 @@ wait_or_exceed() {
 			[[ -z $scene ]] || printf '場面: %s\n' "$scene"
 			[[ -z $round ]] || printf '回: %s\n' "$round"
 			printf '再開の時刻: %s\n' "$resume_text"
-			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を流し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
+			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を実行し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
 			if [[ -n $round ]]; then
-				printf 'decide から待った回なので、squad-review-next decide %s %s を流し直してください。\n' "$issue" "$round"
+				printf 'decide から待った回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round"
 			fi
 		} >"$instruction"
 		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --at "$resume_text" --agent-id "$leader") || return 1

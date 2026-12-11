@@ -61,7 +61,7 @@ check_setup_order() {
   fi
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  [[ $(setup_order_snapshot) == "$installed" ]] || { echo "流し直しても全件がそろわない行: $id" >&2; exit 1; }
+  [[ $(setup_order_snapshot) == "$installed" ]] || { echo "再実行しても全件がそろわない行: $id" >&2; exit 1; }
   jq -e --slurpfile before "$scenario_dir/first-db.json" '. == $before[0]' "$scenario_dir/db.json" >/dev/null
   echo "PASS host: setup.sh の更新順 $id"
  done <"$root/tests/fixtures/host-update-order.tsv"

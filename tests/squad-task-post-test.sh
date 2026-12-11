@@ -130,7 +130,7 @@ touch "$stub_dir/status-fail"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 3 '状態の失敗'
 [[ $out == $'投稿: c-new\n今の状態: 書いた 16 行' ]] || fail "状態の失敗: 投稿の行だけが出るはずです: $out"
-[[ $err == *'multica issue status だけを流し直して'* ]] || fail "状態の失敗: 流し直しの案内が標準エラーにありません: $err"
+[[ $err == *'multica issue status だけを再実行して'* ]] || fail "状態の失敗: 再実行の案内が標準エラーにありません: $err"
 [[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '状態の失敗: 投稿は 1 回だけです'
 
 reset
@@ -153,7 +153,7 @@ touch "$stub_dir/id-unreadable" "$stub_dir/status-fail"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 3 'ID を読めず状態も変えられない'
 [[ $out == '投稿: 未確認' ]] || fail "ID を読めず状態も変えられない: 出力が違います: $out"
-[[ $err == *'multica issue status だけを流し直して'* ]] || fail "ID を読めず状態も変えられない: 流し直しの案内がありません: $err"
+[[ $err == *'multica issue status だけを再実行して'* ]] || fail "ID を読めず状態も変えられない: 再実行の案内がありません: $err"
 
 usage_error() {
 	local name=$1
@@ -231,7 +231,7 @@ reset
 touch "$stub_dir/state-fail" "$stub_dir/status-fail"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 3 '節も状態も書けない'
-[[ $err == *'今の状態の節を書けない'* && $err == *'multica issue status だけを流し直して'* ]] || fail "節も状態も書けない: 標準エラーが足りません: $err"
+[[ $err == *'今の状態の節を書けない'* && $err == *'multica issue status だけを再実行して'* ]] || fail "節も状態も書けない: 標準エラーが足りません: $err"
 
 reset
 touch "$stub_dir/id-unreadable"

@@ -227,7 +227,7 @@ check_login() {
 	if ! mc auth status >/dev/null 2>&1; then
 		ui_error 'Multica の接続とログインを確認してください。'
 		printf 'multica --server-url %q login\n' "$server_url" >&2
-		die 'ログイン後に流し直してください。ここではログインや設定の変更を行いません。'
+		die 'ログイン後に再実行してください。ここではログインや設定の変更を行いません。'
 	fi
 }
 question_list() {
@@ -288,7 +288,7 @@ recheck_selected_project() {
 		projects=$(read_list プロジェクト project list) || exit 1
 	fi
 	jq -e --arg title "$project_name" --arg id "$selected_id" '[.[] | select(.title==$title) | .id] == (if $id=="" then [] else [$id] end)' >/dev/null <<<"$projects" ||
-		die "選んだプロジェクトが変わりました: ${project_name}。セットアップを流し直して選び直してください。"
+		die "選んだプロジェクトが変わりました: ${project_name}。セットアップを再実行して選び直してください。"
 }
 autopilot_title() {
 	case $1 in
@@ -380,7 +380,7 @@ ask_questions() {
 		printf '%s\n' 'ワークスペースのオーナーか管理者に、次のどちらかでリポジトリの登録を依頼してください。' \
 			'A. GitHub 連携で許可する: ワークスペースの設定 → コードで GitHub 連携を設定し、このプロジェクトで使うリポジトリを許可します。自前サーバーで GitHub App が未設定なら、先にサーバーの管理者に準備を依頼します。' \
 			'B. 連携を使わずに登録する: 管理者が multica repo add <リポジトリの URL> で登録すれば、候補に出ます。' \
-			'どちらの場合も、導入先のサーバー・ワークスペースで multica repo list --output json を実行し、候補に出ることを確認してから、セットアップを流し直します。' >&2
+			'どちらの場合も、導入先のサーバー・ワークスペースで multica repo list --output json を実行し、候補に出ることを確認してから、セットアップを再実行します。' >&2
 		die '選べるリポジトリがありません。手順書の「GitHub 連携とリポジトリの紐付け」に従い、ワークスペースに登録してください。'
 	fi
 	default=$(jq -nr --argjson items "$eligible_repos" --argjson previous "$saved" '[($previous.repositories // [])[] as $repo | $items|to_entries[]|select(.value.repository==$repo.repository)|(.key+1|tostring)]|join(" ")')

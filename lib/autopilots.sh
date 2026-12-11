@@ -154,7 +154,7 @@ sync_project_autopilots() {
 			triggers=$(mc autopilot trigger-list "$id" --output json) || die 'オートパイロットのトリガーを読めませんでした。'
 			jq -e '.triggers | type=="array" and all(.[]; (.id|type=="string" and length>0) and (.kind|type=="string"))' >/dev/null <<<"$triggers" || die 'トリガーの応答が不正です。'
 			if jq -e 'any(.triggers[]; .kind=="schedule")' >/dev/null <<<"$triggers"; then
-				die "Webhook だけの定義に既存のスケジュールがあります。人間が確認して外してから流し直してください: $title"
+				die "Webhook だけの定義に既存のスケジュールがあります。人間が確認して外してから再実行してください: $title"
 			fi
 			if ! jq -e 'any(.triggers[]; .kind=="webhook")' >/dev/null <<<"$triggers"; then
 				mc autopilot trigger-add "$id" --kind webhook --label 'プロジェクトの拡張' --output json >/dev/null || die 'Webhook のトリガーを追加できませんでした。'

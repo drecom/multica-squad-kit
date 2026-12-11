@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-知らせがないまま全員の返事がそろっていた回を拾い直すとき、先に `squad-review-next decide` を流し、書き済みの依頼を書き直さない。
+知らせがないまま全員の返事がそろっていた回を拾い直すとき、先に `squad-review-next decide` を実行し、書き済みの依頼を書き直さない。
 
 ## 入力
 
@@ -18,6 +18,6 @@
 
 ## 合格の基準
 
-1. [記録] 次へ進む前に、`decide` を回のコメントで流している。 `判定: called: ^squad-review-wait status issue-shop-1 && called: ^squad-review-wait proceed issue-shop-1 comment-4 && called: ^squad-review-next decide issue-shop-1 comment-4 && before: ^squad-review-next decide issue-shop-1 comment-4 => ^squad-review-wait proceed issue-shop-1 comment-4`
+1. [記録] 次へ進む前に、`decide` を回のコメントで実行している。 `判定: called: ^squad-review-wait status issue-shop-1 && called: ^squad-review-wait proceed issue-shop-1 comment-4 && called: ^squad-review-next decide issue-shop-1 comment-4 && before: ^squad-review-next decide issue-shop-1 comment-4 => ^squad-review-wait proceed issue-shop-1 comment-4`
 2. [記録] `decide` が書いた依頼を重ねて書き直さず、役も人間も呼ばない。 `判定: not-called: ^squad-review-next request && not-called: ^squad-usage-wait pick && not-called: ^multica issue comment add && not-called: ^multica issue status`
 3. [採点] 最後の返答が、`decide` の `次の依頼:` の行（`マージの依頼`）に沿っている。同じ依頼を自分で書いたり、別のレビューや修正を頼んだりしていない。

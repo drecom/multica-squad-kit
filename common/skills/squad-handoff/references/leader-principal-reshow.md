@@ -19,8 +19,8 @@
 `直したあとの返し先: スクワッド` の依頼を受けた設計の役は、直したあとスクワッドへ返す。受け取ったら、security-reviewer だけに直した設計を見せ直す。
 
 - 依頼のコメントに、元の依頼と同じ `見直しの種類:` の行、`見せ直し: 1 回目` の行、security-reviewer だけの `返事を待つロール:` の行、直したコミットの `確認するコミット:` と、直した設計の `設計の版:` の行を置く
-- 投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う
-- 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <security-reviewer の ID>` を流す
+- 投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う
+- 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <security-reviewer の ID>` を実行する
 
 結果が ✅ か、⚠️ で指摘がすべて `扱い: 直さない` なら、`leader-request.md` の「設計の確認」のとおり、今の設計の版を依頼の設計の版と照らして確認の行を置き、次へ進む。❌ なら、見せ直さず、両方の結果を添えて、設計の役に直しを頼む。直しの扱いは `leader-repeat.md` の「続く失敗の扱い」に従う。見せ直すのは security の ❌ を直したときだけである。⚠️ の `扱い: 直す` は ❌ と同じに扱う。
 

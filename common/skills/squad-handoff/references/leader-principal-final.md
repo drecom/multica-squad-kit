@@ -23,7 +23,7 @@
 
 ## security-reviewer への依頼
 
-設計と PR の見直しを手で頼むときは、併頼の有無を問わず、投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [手で書く依頼の確認](leader-review-request.md#手で書く依頼の確認) に従う。
+設計と PR の見直しを手で頼むときは、併頼の有無を問わず、投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [手で書く依頼の確認](leader-review-request.md#手で書く依頼の確認) に従う。
 
 設計と PR の見直しで、共通 2 の対象のタスクは、最上位の役と security-reviewer の両方に頼む。最終レビューには security-reviewer を足さない。対象でない重要のマークのタスクと、重要のマークのないタスクでは、設計と PR の見直しで security-reviewer に設計を頼まない。設計の見直しは共通 2 で分けず、`leader-principal-design.md` の「重要のタスクの設計の見直しの役」に従って頼む。次のどれかに当たるタスクを、設計と PR の見直しの対象にする。
 
@@ -44,7 +44,7 @@
 対象のタスクでは、1 つの依頼で 2 つの役に頼む。
 
 - 依頼のコメントに、`見直しの種類:` の行、2 つの役のメンションのリンクを並べた `返事を待つロール:` の行、`確認するコミット: <完全な SHA>` の行を置く。設計の確認が通ったときやあとに重要のマークが付いたタスクでは、種類を `設計と PR の見直し` にする
-- 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <最上位の役の ID> <security-reviewer の ID>` を流す
+- 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <最上位の役の ID> <security-reviewer の ID>` を実行する
 - 返事は 2 つとも、`squad-review-wait proceed` で待つ。そろってから結果を扱う
 
 ## 2 つの役の結果の扱い
@@ -73,7 +73,7 @@
 
 ## 見る範囲
 
-手で最終レビューを頼むときは、投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。
+手で最終レビューを頼むときは、投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。
 
 初回は PR の差分全体と、ほかの役の結果・実行の証拠を読むよう頼む。直したあとの再確認は、前の最終レビューの `確認したコミット:` から今の確認するコミットまでの差分だけを頼む。依頼に次の行を置く。
 
