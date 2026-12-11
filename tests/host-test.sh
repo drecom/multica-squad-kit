@@ -336,7 +336,7 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  cmp "$root/common/guard/$file" "$target"
  [[ -x $target ]]
 done
-echo 'PASS host: 新しいガードと分割の部品は、マークのない既存のファイルを上書きせず役の登録の前に止め、マークのある古い内容は原本に戻す'
+echo 'PASS host: 新しいガードと分割のモジュールは、マークのない既存のファイルを上書きせず役の登録の前に止め、マークのある古い内容は原本に戻す'
 
 for file in stop-failure session-start session-end; do
  target=$TEMPLATE_AGENT_HOME/guard/$file

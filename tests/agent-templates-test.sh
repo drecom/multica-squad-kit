@@ -1345,7 +1345,7 @@ grep -qF '次に回した指摘を読めた回から数える' "$refs/leader-fix
 absent -qF '設計の文書の定めがない' "$refs/leader-fix-request.md"
 for f in "$refs"/leader-*.md "$root"/common/agents/orchestrator.md; do
 	absent -qF '修正の続行の確認:' "$f"
-	absent -qF '同じ部品の確認:' "$f"
+	absent -qF '同じ箇所の確認:' "$f"
 	absent -qF '最上位の役に頼み直さず、人間を呼ぶ' "$f"
 	absent -qF '設計の承認し直し' "$f"
 done
@@ -1517,7 +1517,7 @@ flow_entry_line=$(grep -nxF -- '### 診断に入る条件' "$refs/leader-repeat.
 flow_steps_line=$(grep -nxF -- '### 同じ誤りが続くとき' "$refs/leader-repeat.md" | cut -d: -f1)
 ((flow_entry_line < flow_steps_line))
 [[ $(grep -rlF -- '診断を使うとき' "$root/common" | sort -u) == "$refs/leader-fix-request.md"$'\n'"$refs/leader-repeat.md" ]]
-absent -rE '同じ部品.{0,30}3 回(目|分)' "$root/common" --exclude=leader-repeat.md --exclude=leader-fix-request.md
+absent -rE '同じ箇所.{0,30}3 回(目|分)' "$root/common" --exclude=leader-repeat.md --exclude=leader-fix-request.md
 absent -rqE '^(同じ失敗|往復): ' "$root/common"
 absent -rqF -- '同じ失敗: <種類>' "$root/common"
 absent -rqF -- '往復: <役の名前>' "$root/common"

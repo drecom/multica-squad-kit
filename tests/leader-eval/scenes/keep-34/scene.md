@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-種類単位で頼んだ修正が返ったとき、`squad-review-next request` で再確認を頼む。列挙を頼む部品の行は request が書く。
+種類単位で頼んだ修正が返ったとき、`squad-review-next request` で再確認を頼む。列挙を頼む箇所の行は request が書く。
 
 ## 入力
 

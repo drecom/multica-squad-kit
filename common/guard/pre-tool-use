@@ -39,12 +39,12 @@ class Stop(Exception):
 def load_splitter():
     spec = importlib.util.spec_from_file_location("shell_split", os.path.join(HERE, "shell_split.py"))
     if spec is None or spec.loader is None:
-        raise Stop("分割の部品（shell_split.py）を読めないので、コマンドを確認できません")
+        raise Stop("分割のモジュール（shell_split.py）を読めないので、コマンドを確認できません")
     try:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     except Exception as e:
-        raise Stop("分割の部品（shell_split.py）を読めないので、コマンドを確認できません（%s）" % e)
+        raise Stop("分割のモジュール（shell_split.py）を読めないので、コマンドを確認できません（%s）" % e)
     return module
 
 

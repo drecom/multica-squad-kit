@@ -9,7 +9,7 @@ fi
 
 bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 unreadable() {
-	echo 'squad-task-id: 実行の ID を確認できません（部品を読み込めない）。' >&2
+	echo 'squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。' >&2
 	exit 1
 }
 command -v python3 >/dev/null 2>&1 || unreadable
@@ -20,7 +20,7 @@ import sys
 
 
 def unreadable():
-    sys.stderr.write("squad-task-id: 実行の ID を確認できません（部品を読み込めない）。\n")
+    sys.stderr.write("squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。\n")
     sys.exit(1)
 
 

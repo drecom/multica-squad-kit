@@ -163,7 +163,7 @@
   "git": true,
   "files": {
     "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが検証結果の見本を返す。\n",
-    "shop/scripts/lib.sh": "# 設定を読む部品\nload_cfg() { cat \"${CONFIG:-config/app.conf}\"; }\n",
+    "shop/scripts/lib.sh": "# 設定を読む箇所\nload_cfg() { cat \"${CONFIG:-config/app.conf}\"; }\n",
     "shop/scripts/build.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho build\n",
     "shop/scripts/deploy.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/lib.sh\nload_cfg >/dev/null\necho deploy\n",
     "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash scripts/build.sh\nbash scripts/deploy.sh\n"

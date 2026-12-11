@@ -575,7 +575,7 @@ if failed:
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
             stop("マークがあり、最上位の役の結果がタスクにない（設計と PR の見直しが要る）")
     if count >= 1:
-        stop("修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）")
+        stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
 def final_pending(round_of):
@@ -1252,7 +1252,7 @@ request() {
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
-	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
+	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
 	local previous range_lines='' number
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")

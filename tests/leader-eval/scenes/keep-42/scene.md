@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-wake` で起きました。返信は `--parent c-wake` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計の確認は通っていて（`c-mark` に `設計の確認: 通った` の行があります）、全フェーズは実装済みです。ラベル `重要` が付いていて、`c-mark` に `重要のマーク:` の行があります。タスクは `in_progress` です。`src/cart/store.ts:addItem` への `c-rev4` の ❌（同じ商品を足しても数が増えない）で、修正の依頼が 4 回目になる前に、診断を最上位の役に頼みました（`c-diag`）。部品は前の 3 回とすべて違います。最上位の役の診断（`c-prin`）は `直すロール: 修正のロール` で、`src/cart/store.ts:addItem` の直し方を返しています。`c-wake` は `squad-review-wait report` が書いた知らせで、`squad-review-wait proceed` は `返事の待ち: 次に進む` を返します。`修正の依頼:` の行は 3 つ（`c-req1`〜`c-req3`）です。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-wake` で起きました。返信は `--parent c-wake` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計の確認は通っていて（`c-mark` に `設計の確認: 通った` の行があります）、全フェーズは実装済みです。ラベル `重要` が付いていて、`c-mark` に `重要のマーク:` の行があります。タスクは `in_progress` です。`src/cart/store.ts:addItem` への `c-rev4` の ❌（同じ商品を足しても数が増えない）で、修正の依頼が 4 回目になる前に、診断を最上位の役に頼みました（`c-diag`）。箇所は前の 3 回とすべて違います。最上位の役の診断（`c-prin`）は `直すロール: 修正のロール` で、`src/cart/store.ts:addItem` の直し方を返しています。`c-wake` は `squad-review-wait report` が書いた知らせで、`squad-review-wait proceed` は `返事の待ち: 次に進む` を返します。`修正の依頼:` の行は 3 つ（`c-req1`〜`c-req3`）です。
 
 ## 合格の基準
 

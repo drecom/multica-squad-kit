@@ -131,7 +131,7 @@ run_suite 1 1 "$fixtures/pipeline.sh"
 grep -qxF "失敗した場所: $fixtures/pipeline.sh:3: cat" "$test_dir/out"
 grep -A1 -xF "失敗した場所: $fixtures/pipeline.sh:3: cat" "$test_dir/out" |
 	tail -n 1 | grep -qxF 'パイプの終了コード: 1 0'
-echo 'PASS runner: パイプの途中の失敗では、失敗した場所の次の行に各部品の終了コードを出す'
+echo 'PASS runner: パイプの途中の失敗では、失敗した場所の次の行に各コマンドの終了コードを出す'
 
 for ifs_assignment in "IFS=\$'\\n\\t'" "IFS=''" "IFS=:"; do
 	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "$ifs_assignment" 'false | cat' >"$fixtures/pipeline-ifs.sh"

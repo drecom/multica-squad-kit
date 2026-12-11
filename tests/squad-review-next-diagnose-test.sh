@@ -258,10 +258,10 @@ $read_range_diag_design
 \`\`\`"
 [[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位の役だけに頼む'
 prepare
-run_diag --times 4 --failure 同じ箇所 部品 --with-design-review mark '共通 4' '設計の変更を伴う'
+run_diag --times 4 --failure 同じ箇所 箇所 --with-design-review mark '共通 4' '設計の変更を伴う'
 expect_code 0 'mark'
 expect_body 'mark' "見直しの種類: 設計と PR の見直し
-診断の依頼: 4 回目。失敗: 同じ箇所 部品
+診断の依頼: 4 回目。失敗: 同じ箇所 箇所
 $role_line
 確認するコミット: $sha
 CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む

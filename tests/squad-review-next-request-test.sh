@@ -117,33 +117,33 @@ expect_state_calls() {
 	[[ $(<"$test_dir/state-calls") == "$1" ]] || fail "state-calls が違う。期待: $1 実際: $(<"$test_dir/state-calls")"
 }
 reset
-add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の部品.ts:規則 A）'
-add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い部品）'
+add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の箇所.ts:規則 A）'
+add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い箇所）'
 run
-expect_request code-reviewer "$reason" $'列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/別の部品.ts:規則 A' 再確認
+expect_request code-reviewer "$reason" $'列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/別の箇所.ts:規則 A' 再確認
 add_comment fix-next 2026-11-10T12:03:00Z '修正の依頼: 3 回目'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'
 add_comment other-role 2026-11-10T12:02:00Z '修正の依頼: 1 回目' qa
 run
 expect_request code-reviewer "$reason"
 reset
-add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの部品）'
-add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の部品）' qa
+add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの箇所）'
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の箇所）' qa
 run
-expect_request code-reviewer "$reason" '列挙を頼む箇所: リーダーの部品' 再確認
+expect_request code-reviewer "$reason" '列挙を頼む箇所: リーダーの箇所' 再確認
 reset
-add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の部品）' qa
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の箇所）' qa
 run
 expect_request code-reviewer "$reason"
 reset
-add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
 add_comment review-old 2026-11-10T12:01:00Z '返事を待つロール: reviewer'
 run
-expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
 add_comment review-new 2026-11-10T12:03:00Z '返事を待つロール: reviewer'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
@@ -151,10 +151,10 @@ expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 最新の修正の依頼の範囲を同じ順で写し、範囲なし・依頼なし・再確認済みでは足さない'
 
 reset
-add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
 add_comment review-former 2026-11-10T12:03:00Z "$(jq -nr '"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: reviewer"')"
 run
-expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
 echo 'PASS review-next: 前の名前の回の行は、行がないコメントと同じに扱う'
 
 reset
@@ -182,9 +182,9 @@ done
 reset
 add_review_round
 add_review_result
-add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（部品）'
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（箇所）'
 run
-expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認 "見る範囲: ${prev_sha}..${sha}"
 reset
 add_review_round
 add_review_result
@@ -275,7 +275,7 @@ run
 expect_request code-reviewer "$reason"
 [[ ! -s $test_dir/compare-calls ]] || fail '初回で比べた'
 echo 'PASS review-next: 再確認は前の回のコミットが祖先のときだけ見る範囲と再確認の読む範囲を置き、祖先でない・見つからない・読めないときは置かない'
-for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（部品）' '頼む範囲: 種類単位（）'; do
+for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（箇所）' '頼む範囲: 種類単位（）'; do
 	reset
 	add_comment fix 2026-11-10T12:01:00Z $'修正の依頼: 2 回目\n'"$scope"
 	run
@@ -313,7 +313,7 @@ expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件�
 echo 'PASS review-next: 読む範囲の行は、E2E を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く'
 
 reset
-add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'
 run
 expect_request code-reviewer "$reason"
 grep -qx '数えない行: fenced 3 行目: .*' "$test_dir/err" || fail "数えない行を標準エラーに出していない: $(<"$test_dir/err")"

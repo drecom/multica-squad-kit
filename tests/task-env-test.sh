@@ -183,8 +183,8 @@ run extra MULTICA_TASK_ID=env-id-1
 mkdir -p "$test_dir/lonely/bin"
 cp common/monitor/squad-task-id "$test_dir/lonely/bin/squad-task-id"
 run_tid "$test_dir/lonely/bin/squad-task-id" MULTICA_TASK_ID=env-id-1
-[[ $status == 1 && ! -s $test_dir/out && $(wc -l <"$test_dir/err" | tr -d ' ') == 1 ]] || fail '部品がない'
-grep -qF '部品を読み込めない' "$test_dir/err" || fail '部品がない（表示が違う）'
+[[ $status == 1 && ! -s $test_dir/out && $(wc -l <"$test_dir/err" | tr -d ' ') == 1 ]] || fail 'モジュールがない'
+grep -qF 'モジュールを読み込めない' "$test_dir/err" || fail 'モジュールがない（表示が違う）'
 
 mkdir -p "$test_dir/evil"
 printf 'raise SystemExit(0)\n' >"$test_dir/evil/task_env.py"

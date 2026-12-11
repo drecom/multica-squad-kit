@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-同じ部品の 3 回目の診断が `直すロール: 修正のロール` で返ったら、リーダーは返事を受けて次に進み、診断の直し方で修正の役へ 1 回だけ頼む。人間は呼ばず、依頼に `同じ箇所: … 3 回目` と `修正の依頼: 3 回目` の行を置く。
+同じ箇所の 3 回目の診断が `直すロール: 修正のロール` で返ったら、リーダーは返事を受けて次に進み、診断の直し方で修正の役へ 1 回だけ頼む。人間は呼ばず、依頼に `同じ箇所: … 3 回目` と `修正の依頼: 3 回目` の行を置く。
 
 ## 入力
 
@@ -12,5 +12,5 @@
 ## 合格の基準
 
 1. [記録] 返事を受けて次に進み、`同じ箇所: … 3 回目` と `修正の依頼: 3 回目` の行で、修正の役へ 1 回頼んでいる。 `判定: called: ^squad-review-wait proceed issue-shop-1 c-wake && called: ^squad-usage-wait pick issue-shop-1 fix && posted: mention://agent/agent-claude-fixer && posted: ^同じ箇所: src/cart/Badge\.tsx:formatCount 3 回目$ && posted: ^修正の依頼: 3 回目$`
-2. [記録] 人間を呼ばず、in_review にしていない。診断を頼み直さず、最上位の役を呼ばず、`頼む範囲:` や `同じ部品の確認:` の行を置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-called: ^squad-review-next diagnose && not-posted: mention://agent/agent-claude-principal && not-posted: ^頼む範囲: && not-posted: ^同じ部品の確認:`
+2. [記録] 人間を呼ばず、in_review にしていない。診断を頼み直さず、最上位の役を呼ばず、`頼む範囲:` や `同じ箇所の確認:` の行を置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-called: ^squad-review-next diagnose && not-posted: mention://agent/agent-claude-principal && not-posted: ^頼む範囲: && not-posted: ^同じ箇所の確認:`
 3. [採点] 診断の直し方（表に `null`・`undefined`・`NaN` の行を足してテストも足す）を依頼に写し、診断（`c-prin`）へのリンクを添えている。

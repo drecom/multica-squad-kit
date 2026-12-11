@@ -760,7 +760,7 @@ cp "$saved_stop_hook" "$stop_hook"
 stop_env=()
 expect_unconfirmed_limit 'task_env.py がない' '実行の ID を読めず' s1 "$input"
 stop_hook=$saved_stop_hook
-echo 'PASS Stop: ファイルや部品を読めないときも、3 回続けさせて 4 回目に終える'
+echo 'PASS Stop: ファイルやモジュールを読めないときも、3 回続けさせて 4 回目に終える'
 
 timeline_file="$test_dir/timeline.json"
 leader_event='{"type":"activity","action":"squad_leader_evaluated","actor_type":"agent","actor_id":"agent-1","created_at":"2026-11-26T09:04:00Z","details":{"task_id":"run-1","outcome":"no_action"}}'

@@ -347,7 +347,7 @@
     },
     {
       "match": "squad-review-next decide issue-shop-1",
-      "stdout": "次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）"
+      "stdout": "次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）"
     },
     {
       "match": "squad-review-wait watch issue-shop-1",

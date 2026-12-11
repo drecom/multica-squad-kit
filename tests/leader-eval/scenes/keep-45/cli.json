@@ -332,7 +332,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
       "bodies": [
-        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: 修正が 3 回続いても箇所が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
       ],
       "kind": "write",
       "exit": 0

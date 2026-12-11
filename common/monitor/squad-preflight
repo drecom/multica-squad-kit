@@ -80,9 +80,9 @@ if reason=$("$bin_dir/squad-task-id" 2>&1 >/dev/null); then
 	fi
 else
 	case $reason in
-	*'（部品を読み込めない）。')
-		printf 'squad-preflight: 配布した部品 task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
-		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、部品を置き直してください。' >&2
+	*'（モジュールを読み込めない）。')
+		printf 'squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、モジュールを置き直してください。' >&2
 		;;
 	*)
 		printf 'squad-preflight: フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2

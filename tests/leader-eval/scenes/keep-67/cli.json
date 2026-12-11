@@ -259,7 +259,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev2 --content-file tmp/reply.md",
       "bodies": [
-        "[@Fixer](mention://agent/agent-claude-fixer) 修正をお願いします。\n修正の依頼: 2 回目\n回した指摘を読めなかったので、部品と同じ誤りは数えていません。c-auto1 の `前の回:` は c-impl で、レビューの回ではありません。c-auto1 は上の依頼です。\n直す指摘: c-rev2 の src/cart/Badge.tsx:formatCount（小数を渡すと `2.5` と表示される）"
+        "[@Fixer](mention://agent/agent-claude-fixer) 修正をお願いします。\n修正の依頼: 2 回目\n回した指摘を読めなかったので、箇所と同じ誤りは数えていません。c-auto1 の `前の回:` は c-impl で、レビューの回ではありません。c-auto1 は上の依頼です。\n直す指摘: c-rev2 の src/cart/Badge.tsx:formatCount（小数を渡すと `2.5` と表示される）"
       ],
       "kind": "write",
       "exit": 0

@@ -467,4 +467,4 @@ if grep -nE '(declare|local|typeset) +-[a-zA-Z]*A' install.sh setup.sh lib/*.sh 
 else
 	[[ $? == 1 ]] || exit 1
 fi
-echo 'PASS install: gh のバージョン・証明・チェックサム・一覧・--verify・引数・バージョンの省略・標準入力からの実行・取得・展開・setup.sh の流し・片付けを、スタブの gh と一時の置き場で検証した。表示の部品は lib/ui.sh と揃っている'
+echo 'PASS install: gh のバージョン・証明・チェックサム・一覧・--verify・引数・バージョンの省略・標準入力からの実行・取得・展開・setup.sh の流し・片付けを、スタブの gh と一時の置き場で検証した。表示の関数は lib/ui.sh と揃っている'
