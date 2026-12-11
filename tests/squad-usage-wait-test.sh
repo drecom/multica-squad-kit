@@ -21,7 +21,7 @@ run principal 診断
 expect_status 0
 [[ $(dispatch_calls) == 'principal' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
-echo 'PASS usage-wait: 両系統の構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
+echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
 unreadable_pick() {
 	reset
 	printf '%s振り分け: Claude（理由）。Claude 週 20%%\n' "$1" >"$test_dir/dispatch-out"
@@ -35,16 +35,16 @@ unreadable_pick "$(jq -nr '"\u5f79: claude-implementer"')"$'\n'
 [[ $(<"$test_dir/err") == "$plain_err" ]] || fail "前の名前の行で結果が変わった: $(<"$test_dir/err")"
 echo 'PASS usage-wait: 前の名前の行は、行がない振り分けの出力と同じに読めないとして止まる'
 reset
-lineage_error="principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）"
+lineage_error="principal にはランタイムを渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）"
 for arg in Claude Codex; do
 	run principal "$arg"
 	expect_status 1
-	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "系統の引数を断っていない（${arg}）: $(<"$test_dir/err")"
+	[[ $(<"$test_dir/err") == "$lineage_error" && -z $(dispatch_calls) && ! -s $test_dir/out ]] || fail "ランタイムの引数を断っていない（${arg}）: $(<"$test_dir/err")"
 done
 run principal
 expect_status 1
 [[ $(<"$test_dir/err") == 使い方:* && -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: principal に系統を渡すと、場面を渡すよう添えて終了 1。場面がなくても終了 1'
+echo 'PASS usage-wait: principal にランタイムを渡すと、場面を渡すよう添えて終了 1。場面がなくても終了 1'
 
 scene_call() {
 	reset
@@ -99,7 +99,7 @@ done
 scene_call
 run principal 見直し
 expect_status 1
-echo 'PASS usage-wait: principal の場面が最終レビューのときだけ、実装した系統を実行の数から決めて、違う系統を優先する'
+echo 'PASS usage-wait: principal の場面が最終レビューのときだけ、実装したランタイムを実行の数から決めて、違うランタイムを優先する'
 
 reset
 printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
@@ -141,7 +141,7 @@ assert_jq --arg at "$(iso "$resume")" --arg mark "$mark" '
 	(.args | index("--agent-id") as $k | .[$k + 1]) == "orchestrator" and
 	(.instruction | startswith($mark + "\n")) and (.instruction | split("\n") | any(. == "工程: implement"))
 	and (.instruction | contains("回:") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS usage-wait: 両系統が上限に近いときだけ待ち、系統ごとの再開の時刻の早い方を使う。起こしはリーダーへ、工程つきの指示で置く'
+echo 'PASS usage-wait: 両ランタイムが上限に近いときだけ待ち、ランタイムごとの再開の時刻の早い方を使う。起こしはリーダーへ、工程つきの指示で置く'
 
 reset
 set_roster claude-implementer
@@ -183,7 +183,7 @@ echo 1 >"$test_dir/usage-status"
 : >"$test_dir/usage.json"
 run fix
 expect_status 3
-expect_out "使用率の待ち: fix を $(iso $((now + 3600))) まで待つ。待ち始め: $(iso "$now")。両系統が上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す"
+expect_out "使用率の待ち: fix を $(iso $((now + 3600))) まで待つ。待ち始め: $(iso "$now")。両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す"
 echo 'PASS usage-wait: 読み直しに失敗したときは、60 分後に読み直す'
 
 reset
@@ -198,13 +198,13 @@ reset
 set_roster claude-implementer
 run implement 小さい
 expect_status 0
-expect_out $'ロール: claude-implementer\n振り分け: Claude（片系統の構成）。Claude 週 10%・5 時間 10%。工程: implement'
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: implement'
 [[ -z $(dispatch_calls) && $(wakeup_count) == 0 ]]
 reset
 set_roster codex-fixer
 run fix
 expect_status 0
-expect_out $'ロール: codex-fixer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: fix'
+expect_out $'ロール: codex-fixer\n振り分け: Codex（片ランタイムの構成）。Codex 週 10%。工程: fix'
 usage 90 $((now + 3600)) 90 $((now + 3600)) 10 $((now + 100000)) true
 run fix
 expect_status 0
@@ -213,9 +213,9 @@ set_roster claude-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 3600)) false
 run principal 最終レビュー
 expect_status 0
-expect_out $'ロール: claude-principal\n振り分け: Claude（片系統の構成）。Claude 週 10%・5 時間 10%。工程: principal'
+expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: principal'
 [[ -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: 片系統の構成では、その系統の使用率だけを見て、上限に近くなければその役を選ぶ'
+echo 'PASS usage-wait: 片ランタイムの構成では、そのランタイムの使用率だけを見て、上限に近くなければその役を選ぶ'
 
 reset
 set_roster codex-principal
@@ -228,7 +228,7 @@ assert_jq '.instruction | split("\n") | any(. == "場面: 診断")' "$test_dir/w
 run principal '設計と PR の見直し'
 expect_status 3
 assert_jq '.instruction | split("\n") | any(. == "場面: 設計と PR の見直し")' "$test_dir/wakeups.jsonl"
-echo 'PASS usage-wait: 片系統の構成で上限に近ければ待つ'
+echo 'PASS usage-wait: 片ランタイムの構成で上限に近ければ待つ'
 
 reset
 usage 90 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
@@ -237,17 +237,17 @@ expect_status 3
 expect_out "使用率の待ち: planner を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%"
 run designer
 expect_status 0
-expect_out $'ロール: designer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: designer'
+expect_out $'ロール: designer\n振り分け: Codex（片ランタイムの構成）。Codex 週 10%。工程: designer'
 reset
 usage 10 $((now + 100000)) 10 $((now + 100000)) 90 $((now + 5400)) true
 run planner
 expect_status 0
-expect_out $'ロール: planner\n振り分け: Claude（片系統の構成）。Claude 週 10%・5 時間 10%。工程: planner'
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: planner'
 run designer
 expect_status 3
 expect_out "使用率の待ち: designer を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: planner と designer は、名簿の役のモデルの系統が上限に近いときだけ待つ。dispatch-pick は使わない'
+echo 'PASS usage-wait: planner と designer は、名簿の役のモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
 
 reset
 set_roster claude-implementer
@@ -255,14 +255,14 @@ echo 1 >"$test_dir/usage-status"
 echo 'not json' >"$test_dir/usage.json"
 run implement 小さい
 expect_status 0
-expect_out $'ロール: claude-implementer\n振り分け: Claude（使用率を読めないため、片系統の構成のその系統に固定した。使用率の出力を JSON として読めなかった）。工程: implement'
+expect_out $'ロール: claude-implementer\n振り分け: Claude（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。使用率の出力を JSON として読めなかった）。工程: implement'
 [[ $(wakeup_count) == 0 ]]
 reset
 set_roster codex-implementer
 jq -n --arg read "$(iso "$now")" '{read_at: $read, claude: {error: "no claude"}, codex: {error: "no codex"}}' >"$test_dir/usage.json"
 run implement 小さい
 expect_status 0
-grep -qF '振り分け: Codex（使用率を読めないため、片系統の構成のその系統に固定した。Codex: no codex）。工程: implement' "$test_dir/out"
+grep -qF '振り分け: Codex（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。Codex: no codex）。工程: implement' "$test_dir/out"
 set_roster claude-implementer
 usage 10 $((now + 100000)) 10 $((now + 10000)) 10 $((now + 100000)) true
 jq --arg read "$(iso "$now")" '.claude = {error: "no claude"}' "$test_dir/usage.json" >"$test_dir/usage.tmp"
@@ -279,7 +279,7 @@ run implement 小さい
 expect_status 0
 grep -qF '使用率が 30 分より古い' "$test_dir/out"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: 使用率を読めないとき、片系統の構成はその系統に固定して理由を書き、待たない'
+echo 'PASS usage-wait: 使用率を読めないとき、片ランタイムの構成はそのランタイムに固定して理由を書き、待たない'
 
 reset
 set_roster claude-implementer

@@ -1263,7 +1263,7 @@ def summary(runs_path, out_path, role=""):
 
 def usage_table(runs_path, out_path):
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
-    rows = ["| 系統 | 深さ | 処理したトークン | 出力 | 実行の時間 | 採点の合否 |", "| --- | --- | --- | --- | --- | --- |"]
+    rows = ["| ランタイム | 深さ | 処理したトークン | 出力 | 実行の時間 | 採点の合否 |", "| --- | --- | --- | --- | --- | --- |"]
     for r in runs:
         usage = r.get("usage")
         total = "未確認" if not usage else f"{usage['total']:,}"

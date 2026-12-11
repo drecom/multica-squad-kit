@@ -156,7 +156,7 @@ codex-fixer	- 見るのは、両方の変更の意図が残っているかだけ
 codex-fixer	- 境界の値、同時に動いたときの不具合、既存のコードの不具合は探さない。目に入ったものは「範囲の外」として分けて書く
 codex-fixer	- ずれごとに、差分の場所（ファイルと行）と、照らした先の場所を添える
 codex-fixer	- ずれがなければ「ずれなし」とだけ返す
-codex-fixer	見直し役は、自分の系統で呼ぶ。指示を `tmp/check-prompt.md` に書き、次をフォアグラウンドで流す。10 分で終わらなければ止める。モデルと思考の深さは、この役の設定と揃える。
+codex-fixer	見直し役は、自分のランタイムで呼ぶ。指示を `tmp/check-prompt.md` に書き、次をフォアグラウンドで流す。10 分で終わらなければ止める。モデルと思考の深さは、この役の設定と揃える。
 codex-fixer	codex exec --sandbox read-only --ephemeral -m {{model}} -c model_reasoning_effort={{thinking_level}} \
 codex-fixer	  -o tmp/check-result.md - < tmp/check-prompt.md
 codex-fixer	結果は、照らす先を読み直して、自分で扱いを決める。
@@ -166,7 +166,7 @@ codex-fixer	| どちらの意図を残すかを決められない、または設
 codex-fixer	| 見直し役の読み違い | 直さない。引き継ぎに、直さなかった指摘と理由を書く |
 codex-fixer	| 範囲の外（既存のコードの不具合など） | 直さない。引き継ぎに書くだけにする |
 codex-fixer	- 見直しは 1 回にとどめ、直したあとにやり直さない
-codex-fixer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別の系統のモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
+codex-fixer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別のランタイムのモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
 codex-fixer	引き継ぎのコメントに、次の 4 つを必ず書く。解消のあとのコードレビューで、衝突した箇所と書き換えた箇所を重点に見られるようにするため。
 codex-fixer	1. 衝突したファイル
 codex-fixer	2. 解消の仕方（ファイルごとに、取り込んだだけか、書き換えたか、その内容）
@@ -267,7 +267,7 @@ claude-fixer	- 見るのは、両方の変更の意図が残っているかだ�
 claude-fixer	- 境界の値、同時に動いたときの不具合、既存のコードの不具合は探さない。目に入ったものは「範囲の外」として分けて書く
 claude-fixer	- ずれごとに、差分の場所（ファイルと行）と、照らした先の場所を添える
 claude-fixer	- ずれがなければ「ずれなし」とだけ返す
-claude-fixer	見直し役は、自分の系統の Agent ツールで、新しいコンテキスト（fork ではないもの）のサブエージェントを呼ぶ。上の指示とファイルの場所を渡す。指示の先頭に、スキル squad-handoff の `references/new-task.md` の「サブエージェントに分けるとき」の文を写す。
+claude-fixer	見直し役は、自分のランタイムの Agent ツールで、新しいコンテキスト（fork ではないもの）のサブエージェントを呼ぶ。上の指示とファイルの場所を渡す。指示の先頭に、スキル squad-handoff の `references/new-task.md` の「サブエージェントに分けるとき」の文を写す。
 claude-fixer	結果は、照らす先を読み直して、自分で扱いを決める。
 claude-fixer	| 指摘 | すること |
 claude-fixer	| 意図が残っていない（解消がずれている） | push の前に直す。この節の検証をやり直し、同じコミットに入れる |
@@ -275,7 +275,7 @@ claude-fixer	| どちらの意図を残すかを決められない、または�
 claude-fixer	| 見直し役の読み違い | 直さない。引き継ぎに、直さなかった指摘と理由を書く |
 claude-fixer	| 範囲の外（既存のコードの不具合など） | 直さない。引き継ぎに書くだけにする |
 claude-fixer	- 見直しは 1 回にとどめ、直したあとにやり直さない
-claude-fixer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別の系統のモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
+claude-fixer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別のランタイムのモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
 claude-fixer	引き継ぎのコメントに、次の 4 つを必ず書く。解消のあとのコードレビューで、衝突した箇所と書き換えた箇所を重点に見られるようにするため。
 claude-fixer	1. 衝突したファイル
 claude-fixer	2. 解消の仕方（ファイルごとに、取り込んだだけか、書き換えたか、その内容）
@@ -384,7 +384,7 @@ codex-implementer	- 境界の値、同時に動いたときの不具合、既存
 codex-implementer	- 受け入れ条件のうち、ほかのフェーズで作るものは、ずれにしない
 codex-implementer	- ずれごとに、差分の場所（ファイルと行）と、照らした先の場所を添える
 codex-implementer	- ずれがなければ「ずれなし」とだけ返す
-codex-implementer	見直し役は、自分の系統で呼ぶ。指示を `tmp/check-prompt.md` に書き、次をフォアグラウンドで流す。10 分で終わらなければ止める。モデルと思考の深さは、この役の設定と揃える。
+codex-implementer	見直し役は、自分のランタイムで呼ぶ。指示を `tmp/check-prompt.md` に書き、次をフォアグラウンドで流す。10 分で終わらなければ止める。モデルと思考の深さは、この役の設定と揃える。
 codex-implementer	codex exec --sandbox read-only --ephemeral -m {{model}} -c model_reasoning_effort={{thinking_level}} \
 codex-implementer	  -o tmp/check-result.md - < tmp/check-prompt.md
 codex-implementer	結果は、照らす先を読み直して、自分で扱いを決める。
@@ -394,7 +394,7 @@ codex-implementer	| 設計の誤り（設計どおりだと受け入れ条件を
 codex-implementer	| 見直し役の読み違い | 直さない。引き継ぎに、直さなかった指摘と理由を書く |
 codex-implementer	| 範囲の外（既存のコードの不具合など） | 直さない。引き継ぎに書くだけにする |
 codex-implementer	- 見直しは 1 回にとどめ、直したあとにやり直さない。フェーズの時間を読めるようにするため
-codex-implementer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別の系統のモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
+codex-implementer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別のランタイムのモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
 codex-implementer	- 設計の役がないときやバグの修正で自分で PR を作る場合は、PR を作った直後に `squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>` を呼び、きっかけのコメントがない実行では第 3 引数を省く。成否に応じた metadata と引き継ぎは、スキル squad-handoff の `references/pr.md` の「PR を作る・実装を積む」に従う
 codex-implementer	- AGENTS.md の完了の条件の検証をして、コマンドと結論をタスクのコメントに 1 件 1 行で書く。PR の本文の確認には、最新の push の分だけを 1 件 1 行で書く
 codex-implementer	- 通らなかった検証の出力は PR のコメントに置き、PR の本文の確認と、タスクのコメントの確認したことからリンクする
@@ -495,7 +495,7 @@ claude-implementer	- 境界の値、同時に動いたときの不具合、既�
 claude-implementer	- 受け入れ条件のうち、ほかのフェーズで作るものは、ずれにしない
 claude-implementer	- ずれごとに、差分の場所（ファイルと行）と、照らした先の場所を添える
 claude-implementer	- ずれがなければ「ずれなし」とだけ返す
-claude-implementer	見直し役は、自分の系統の Agent ツールで、新しいコンテキスト（fork ではないもの）のサブエージェントを呼ぶ。上の指示とファイルの場所を渡す。指示の先頭に、スキル squad-handoff の `references/new-task.md` の「サブエージェントに分けるとき」の文を写す。
+claude-implementer	見直し役は、自分のランタイムの Agent ツールで、新しいコンテキスト（fork ではないもの）のサブエージェントを呼ぶ。上の指示とファイルの場所を渡す。指示の先頭に、スキル squad-handoff の `references/new-task.md` の「サブエージェントに分けるとき」の文を写す。
 claude-implementer	結果は、照らす先を読み直して、自分で扱いを決める。
 claude-implementer	| 指摘 | すること |
 claude-implementer	| 実装が照らす先とずれている | push の前に直す。完了の条件の検証をやり直し、同じコミットに入れる |
@@ -503,7 +503,7 @@ claude-implementer	| 設計の誤り（設計どおりだと受け入れ条件�
 claude-implementer	| 見直し役の読み違い | 直さない。引き継ぎに、直さなかった指摘と理由を書く |
 claude-implementer	| 範囲の外（既存のコードの不具合など） | 直さない。引き継ぎに書くだけにする |
 claude-implementer	- 見直しは 1 回にとどめ、直したあとにやり直さない。フェーズの時間を読めるようにするため
-claude-implementer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別の系統のモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
+claude-implementer	- サブエージェントや `codex exec` が失敗した（0 以外で終わった、10 分で終わらなかった、結果のファイルが空だった）ときは、見直しを省いて push し、引き継ぎに「できなかった」の行を書く。同じコンテキストで見直し直さない。思い込みのまま読むので、見直したように見えるだけになるため。別のランタイムのモデルに切り替えて頼み直さない。振り分けで決めた利用枠を守るため
 claude-implementer	- 設計の役がないときやバグの修正で自分で PR を作る場合は、PR を作った直後に `squad-pr-link <タスク> <PR の URL> <きっかけのコメントの ID>` を呼び、きっかけのコメントがない実行では第 3 引数を省く。成否に応じた metadata と引き継ぎは、スキル squad-handoff の `references/pr.md` の「PR を作る・実装を積む」に従う
 claude-implementer	- AGENTS.md の完了の条件の検証をして、コマンドと結論をタスクのコメントに 1 件 1 行で書く。PR の本文の確認には、最新の push の分だけを 1 件 1 行で書く
 claude-implementer	- 通らなかった検証の出力は PR のコメントに置き、PR の本文の確認と、タスクのコメントの確認したことからリンクする
@@ -595,9 +595,9 @@ orchestrator	3. 共通 3: 戻しにくい変更をする。データの移行や
 orchestrator	プロジェクトの説明の「重要の基準」を共通のあとに同じ扱いで当てはめる。節がないか空なら共通だけを使う。
 orchestrator	要件を決める役: {{agent.planner.mention}}
 orchestrator	設計の役: {{agent.designer.mention}}。モデルは `multica agent get {{agent.designer.id}} --output json` で確認する。
-orchestrator	実装・修正は両系統がある。
-orchestrator	実装・修正は Claude 系統だけがある。
-orchestrator	実装・修正は Codex 系統だけがある。
+orchestrator	実装・修正は両ランタイムがある。
+orchestrator	実装・修正は Claude ランタイムだけがある。
+orchestrator	実装・修正は Codex ランタイムだけがある。
 orchestrator	有効な実装・修正の役:
 orchestrator	- `claude-implementer`: {{agent.claude-implementer.mention}}
 orchestrator	- `codex-implementer`: {{agent.codex-implementer.mention}}

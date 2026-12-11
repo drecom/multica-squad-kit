@@ -389,7 +389,7 @@ transition_case() {
 }
 t='[使用上限] 枠（claude:test-key）'
 transition_case claude:test-key "$t" warn error '使用量を取れなくなり、見張れていない。ログインや表示の形が変わっていないか確認する'
-transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別の系統のモデルに寄せる'
+transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる'
 l='[ログイン] 枠（login:claude）'
 transition_case login:claude "$l" warn error 'ログインしていない。このツールの役はすべて失敗する'
 transition_case login:claude "$l" error unverified 'ログインを確認できない。バージョンとログインを確認する'

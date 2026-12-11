@@ -66,6 +66,6 @@ for selected in claude codex; do
   ! grep -q 'CODEX_HOME=' "$test_dir/out"
   grep -q 'CLAUDE_CONFIG_DIR=' "$test_dir/out"
  fi
- echo "PASS project runtimes: $selected だけへ同じIDで移し、ない系統を登録せず、環境と完了の案内を合わせる"
+ echo "PASS project runtimes: $selected だけへ同じIDで移し、ないランタイムを登録せず、環境と完了の案内を合わせる"
 done
 unset TEST_RUNTIMES

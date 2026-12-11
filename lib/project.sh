@@ -40,12 +40,12 @@ prepare_project() (
 	[[ " $enabled " == *' orchestrator '* ]] || die 'リーダーは必須です。'
 	for role in claude codex; do
 		if [[ " $enabled " == *" $role-implementer "* ]]; then
-			[[ " $enabled " == *" $role-fixer "* ]] || die '実装と修正は系統ごとに選んでください。'
+			[[ " $enabled " == *" $role-fixer "* ]] || die '実装と修正はランタイムごとに選んでください。'
 		else
-			[[ " $enabled " != *" $role-fixer "* ]] || die '実装と修正は系統ごとに選んでください。'
+			[[ " $enabled " != *" $role-fixer "* ]] || die '実装と修正はランタイムごとに選んでください。'
 		fi
 	done
-	[[ " $enabled " == *' claude-implementer '* || " $enabled " == *' codex-implementer '* ]] || die '実装の系統を一つ以上選んでください。'
+	[[ " $enabled " == *' claude-implementer '* || " $enabled " == *' codex-implementer '* ]] || die '実装のランタイムを一つ以上選んでください。'
 	profile=$(mc user profile get --output json) || die '実行する人を取得できませんでした。'
 	[[ $(jq -r '.id // empty' <<<"$profile") == "$host_owner_id" && -n $host_owner_id ]] || die '実行する人がホスト準備時と違います。'
 	people=$(mc workspace member list --output json) || die 'メンバーを取得できませんでした。'

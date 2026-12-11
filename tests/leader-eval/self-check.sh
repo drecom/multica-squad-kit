@@ -161,9 +161,9 @@ run default-claude --scenes 1-1 --runs 1 --only new
 [[ $(calls default-claude | grep -c '^leader claude ') == 1 ]] || fail "claude で流す役が 1 回ではありません"
 calls default-claude | grep -q "^scorer codex $codex_model $codex_effort " || fail "claude で流した役の採点が、codex の最上位の役の値ではありません"
 [[ -z $(calls default-claude | grep '^scorer claude ' || true) ]] || fail "claude で流した役を claude で採点しました"
-grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/out/versions.txt" || fail "versions.txt に採点の系統が出ません"
+grep -qxF "scorer: codex $codex_model $codex_effort" "$test_dir/default-claude/out/versions.txt" || fail "versions.txt に採点のランタイムが出ません"
 jq -e --arg m "$codex_model" --arg e "$codex_effort" 'all(.[]; .scorer == {"system": "codex", "model": $m, "thinking_level": $e})' -s "$test_dir/default-claude/out/runs.jsonl" >/dev/null ||
-	fail "runs.jsonl に採点の系統とモデルが出ません"
+	fail "runs.jsonl に採点のランタイムとモデルが出ません"
 echo "PASS leader-eval self-check: claude で流した役は、既定で codex の最上位の役のモデルで採点する"
 
 node_bin="$test_dir/host-node/bin"
@@ -195,10 +195,10 @@ jq -e '(.scorer_errors | not) and ([.criteria[] | select(.kind == "採点") | .p
 	fail "標準の PATH の外にある Node.js で採点できません: $(jq -c '.criteria' "$test_dir/npm-codex/out/runs.jsonl")"
 echo "PASS leader-eval self-check: npm で導入した Codex の起動には標準の PATH の外から node の実体だけを渡す"
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '^基準のコミット: HEAD' || fail "summary.md の先頭に基準のコミットが出ません"
-head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統が出ません"
+head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '採点のランタイム: codex' || fail "summary.md の先頭に採点のランタイムが出ません"
 head -n 1 "$test_dir/default-claude/out/summary.md" | grep -q '回数: 役の実行 1 回' || fail "summary.md の先頭に回数が出ません"
-[[ -z $(grep '同じ系統で採点した\|上限を超えて流した' "$test_dir/default-claude/out/summary.md" || true) ]] || fail "フラグなしの summary.md に承認の行が出ました"
-echo "PASS leader-eval self-check: summary.md の先頭に、基準のコミット・採点の系統・回数を毎回書く"
+[[ -z $(grep '同じランタイムで採点した\|上限を超えて流した' "$test_dir/default-claude/out/summary.md" || true) ]] || fail "フラグなしの summary.md に承認の行が出ました"
+echo "PASS leader-eval self-check: summary.md の先頭に、基準のコミット・採点のランタイム・回数を毎回書く"
 
 run default-codex --scenes 1-1 --runs 1 --only new --runtime codex
 [[ $code == 0 ]] || fail "既定の採点（codex で流す）が失敗しました（${code}）: $(cat "$test_dir/default-codex/stderr")"
@@ -214,22 +214,22 @@ expect_stop same-codex "--scorer codex（流す役も codex）"
 run scorer-bad --scenes 1-1 --runs 1 --only new --scorer gemini
 expect_stop scorer-bad "--scorer gemini"
 run same-id-bad --scenes 1-1 --runs 1 --only new --scorer codex --same-scorer comment-1
-expect_stop same-id-bad "別の系統への --same-scorer"
-echo "PASS leader-eval self-check: 流す役と同じ系統の採点は、--same-scorer がなければ何も流さず終了コード 2 で止まる"
+expect_stop same-id-bad "別のランタイムへの --same-scorer"
+echo "PASS leader-eval self-check: 流す役と同じランタイムの採点は、--same-scorer がなければ何も流さず終了コード 2 で止まる"
 
 run same-ok --scenes 1-1 --runs 1 --only new --same-scorer comment-approve-1
 [[ $code == 0 ]] || fail "--same-scorer の評価が失敗しました（${code}）: $(cat "$test_dir/same-ok/stderr")"
-calls same-ok | grep -q '^scorer claude claude-opus-5-5 high ' || fail "--same-scorer のとき、同じ系統の claude で採点していません"
-[[ -z $(calls same-ok | grep '^scorer codex ' || true) ]] || fail "--same-scorer のとき、別の系統でも採点しました"
-head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '同じ系統で採点した' || fail "summary.md の先頭に同じ系統の採点が出ません"
-head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '採点の系統: claude' || fail "summary.md の先頭に採点の系統が出ません"
+calls same-ok | grep -q '^scorer claude claude-opus-5-5 high ' || fail "--same-scorer のとき、同じランタイムの claude で採点していません"
+[[ -z $(calls same-ok | grep '^scorer codex ' || true) ]] || fail "--same-scorer のとき、別のランタイムでも採点しました"
+head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '同じランタイムで採点した' || fail "summary.md の先頭に同じランタイムの採点が出ません"
+head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q '採点のランタイム: claude' || fail "summary.md の先頭に採点のランタイムが出ません"
 head -n 3 "$test_dir/same-ok/out/summary.md" | grep -q 'comment-approve-1' || fail "summary.md の先頭に承認のコメントの ID が出ません"
 grep -qxF 'same-scorer: comment-approve-1' "$test_dir/same-ok/out/versions.txt" || fail "versions.txt に --same-scorer の ID が出ません"
 run same-ok-codex --scenes 1-1 --runs 1 --only new --runtime codex --scorer codex --same-scorer comment-approve-2
 [[ $code == 0 ]] || fail "--same-scorer の評価（codex）が失敗しました（${code}）: $(cat "$test_dir/same-ok-codex/stderr")"
-calls same-ok-codex | grep -q "^scorer codex $codex_model $codex_effort " || fail "--same-scorer のとき、同じ系統の codex で採点していません"
-head -n 3 "$test_dir/same-ok-codex/out/summary.md" | grep -q '採点の系統: codex' || fail "summary.md の先頭に採点の系統（codex）が出ません"
-echo "PASS leader-eval self-check: --same-scorer を渡したときだけ同じ系統で採点し、summary.md の先頭に ID と系統を残す"
+calls same-ok-codex | grep -q "^scorer codex $codex_model $codex_effort " || fail "--same-scorer のとき、同じランタイムの codex で採点していません"
+head -n 3 "$test_dir/same-ok-codex/out/summary.md" | grep -q '採点のランタイム: codex' || fail "summary.md の先頭に採点のランタイム（codex）が出ません"
+echo "PASS leader-eval self-check: --same-scorer を渡したときだけ同じランタイムで採点し、summary.md の先頭に ID とランタイムを残す"
 
 run blind --scenes 1-1 --runs 2 --jobs 2
 [[ $code == 0 ]] || fail "目隠しの確認の評価が失敗しました（${code}）: $(cat "$test_dir/blind/stderr")"

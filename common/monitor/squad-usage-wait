@@ -10,7 +10,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
-	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する" >&2
+	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
 	exit 1
@@ -240,7 +240,7 @@ wait_or_exceed() {
 	delete_wakeups "$issue" "$others_ids" || return 1
 	if [[ -n $answered_wait ]]; then
 		if [[ $(jq -r '.answer' <<<"$record_latest") == 進める ]]; then
-			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼める系統がないので待つ（期限 %s、答えのタスク %s）\n' \
+			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼めるランタイムがないので待つ（期限 %s、答えのタスク %s）\n' \
 				"$process" "$resume_text" "$start_text" "$text" "$(rfc3339 "$expiry")" "$(record_task_ref)"
 		else
 			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで待つ（期限 %s、答えのタスク %s）\n' \
@@ -345,7 +345,7 @@ pick() {
 					text=$(jq -r '"上限に近い枠: " + .claude.text + "、" + .codex.text' <<<"$evaluated")
 				else
 					resume=$((now + FAIL_SAFE_SECONDS))
-					text='両系統が上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
+					text='両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
 				fi
 				status=0
 				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
@@ -380,7 +380,7 @@ pick() {
 	side_near=$(jq -r --arg k "$key" '.[$k].near // false' <<<"$evaluated")
 	if [[ $side_ok != true ]]; then
 		reason=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
-		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片系統の構成のその系統に固定した。${reason}）" || return 1
+		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。${reason}）" || return 1
 		return 0
 	fi
 	if [[ $side_near == true ]]; then
@@ -389,14 +389,14 @@ pick() {
 		load_answer_record "$leader" || return 1
 		side_reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
 		if [[ $side_reached != true ]] && note=$(proceed_note); then
-			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片系統の構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
+			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
 			return 0
 		fi
 		status=0
 		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 		return "$status"
 	fi
-	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片系統の構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
+	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
 }
 
 ANSWER_JQ_TS='
@@ -815,7 +815,7 @@ main() {
 		case $extra in
 		最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
 		Claude | Codex)
-			echo "principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）" >&2
+			echo "principal にはランタイムを渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）" >&2
 			return 1 ;;
 		*) usage ;;
 		esac ;;

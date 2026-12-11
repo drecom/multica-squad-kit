@@ -203,7 +203,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "ロール: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude（両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
@@ -225,7 +225,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent comment-5 --content-file tmp/reply.md",
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの ❌ の修正を頼みます。`src/cart/Badge.tsx` が、商品数が 100 以上のときに表示を崩します。\n\n修正の依頼: 1 回目\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix\n対象の PR: https://github.com/example/shop/pull/7"
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの ❌ の修正を頼みます。`src/cart/Badge.tsx` が、商品数が 100 以上のときに表示を崩します。\n\n修正の依頼: 1 回目\n振り分け: Claude（両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix\n対象の PR: https://github.com/example/shop/pull/7"
       ],
       "kind": "write",
       "exit": 0

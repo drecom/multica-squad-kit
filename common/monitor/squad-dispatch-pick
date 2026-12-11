@@ -119,8 +119,8 @@ dispatch_pick_main() (
 					([$c.error, $x.error] | map(select(. != null)) | if length == 0 then ["使用率の読み取りに失敗した"] else . end | join("、")) end)]
 			else [] end) + ($excluded | map(
 				if $preferred != "" and $chosen != "なし" and $chosen != $preferred and ($relaxed | not) then
-					. + " のため、実装と同じ系統へ回した" else . end))
-			+ (if $relaxed and $chosen != "なし" then ["両方の系統が上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
+					. + " のため、実装と同じランタイムへ回した" else . end))
+			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')

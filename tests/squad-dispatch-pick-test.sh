@@ -212,7 +212,7 @@ for implemented in Claude Codex; do
 	run_pick 0 "$preferred-principal" principal "$implemented"
 	assert_line "振り分け: ${preferred_name}。"
 done
-echo 'PASS 最終レビュー: 使ってよい量の余りが少なくても、実装と違う系統を優先する'
+echo 'PASS 最終レビュー: 使ってよい量の余りが少なくても、実装と違うランタイムを優先する'
 
 for exclusion in session claude_week codex_week allowed both session_and_codex; do
 	fixtures
@@ -234,16 +234,16 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 			assert_line "$reason"
 			if [[ "$implemented" == Claude && "$chosen" == claude ]] \
 				|| [[ "$implemented" == Codex && "$chosen" == codex ]]; then
-				assert_line "$reason のため、実装と同じ系統へ回した"
-			elif grep -q '実装と同じ系統へ回した' "$test_dir/out"; then
-				echo 'FAIL: 違う系統を選んだのに同じ系統へ回した理由がある' >&2; exit 1
+				assert_line "$reason のため、実装と同じランタイムへ回した"
+			elif grep -q '実装と同じランタイムへ回した' "$test_dir/out"; then
+				echo 'FAIL: 違うランタイムを選んだのに同じランタイムへ回した理由がある' >&2; exit 1
 			fi
 		fi
 	done
 done
-echo 'PASS 最終レビュー: 優先する系統だけが上限なら理由を添えて同じ系統へ回し、両方が上限なら終了コード 2'
+echo 'PASS 最終レビュー: 優先するランタイムだけが上限なら理由を添えて同じランタイムへ回し、両方が上限なら終了コード 2'
 
-reason_near='両方の系統が上限に近いので、人間の答えで選んだ'
+reason_near='両方のランタイムが上限に近いので、人間の答えで選んだ'
 pick_to() {
 	local out=$1 status=0
 	shift
@@ -321,7 +321,7 @@ for reached in both_week claude_session_codex_unavailable; do
 		if grep -Fq "$reason_near" "$test_dir/out"; then echo 'FAIL: 選んでいないのに答えの理由がある' >&2; exit 1; fi
 	done
 done
-echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が上限に近いときだけ達していない系統を選び、両方が達していれば終了コード 2'
+echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が上限に近いときだけ達していないランタイムを選び、両方が達していれば終了コード 2'
 
 for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude'; do
 	status=0

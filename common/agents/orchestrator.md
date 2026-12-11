@@ -65,12 +65,12 @@ skills: squad-handoff
 設計の役: {{agent.designer.mention}}。モデルは `multica agent get {{agent.designer.id}} --output json` で確認する。
 <!-- IF claude-implementer -->
 <!-- IF codex-implementer -->
-実装・修正は両系統がある。
+実装・修正は両ランタイムがある。
 <!-- ELSE -->
-実装・修正は Claude 系統だけがある。
+実装・修正は Claude ランタイムだけがある。
 <!-- ENDIF -->
 <!-- ELSE -->
-実装・修正は Codex 系統だけがある。
+実装・修正は Codex ランタイムだけがある。
 <!-- ENDIF -->
 
 有効な実装・修正の役:

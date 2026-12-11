@@ -702,7 +702,7 @@ for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の S
 done
 [[ ! -f $test_dir/runtime-claude-only/codex-principal && ! -f $test_dir/runtime-codex-only/claude-principal ]]
 [[ -f $test_dir/runtime-claude-only/claude-principal && -f $test_dir/runtime-codex-only/codex-principal && -f $test_dir/all/claude-principal && -f $test_dir/all/codex-principal ]]
-echo 'PASS templates: 最上位の役は、系統ごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わない系統には置かない'
+echo 'PASS templates: 最上位の役は、ランタイムごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わないランタイムには置かない'
 
 refs="$root/common/skills/squad-handoff/references"
 for heading in 判断する時機 重要のマークの記録 修正の依頼の数え方; do
@@ -725,7 +725,7 @@ grep -qF 'codex-principal' "$test_dir/runtime-codex-only/orchestrator"
 grep -qxF '## 重要の基準' "$root/skeleton/project.md"
 grep -qF '[記入: このプロジェクトで重要なタスクとみなす条件' "$root/skeleton/project.md"
 grep -qxF '## ラベル `重要` のあるタスク' "$designer_ref"
-echo 'PASS templates: 重要の基準の見出しと系統ごとの役の有無を保ち、最上位の役の参照の見出しを置く'
+echo 'PASS templates: 重要の基準の見出しとランタイムごとの役の有無を保ち、最上位の役の参照の見出しを置く'
 
 for broken in unknown-role missing-value unclosed else-twice; do
 	case $broken in
@@ -805,7 +805,7 @@ for role_ref in role-implementer.md role-fixer.md; do
 		grep -qxF "  $line" "$test_dir/design-result"
 	done
 done
-echo 'PASS templates: 両系統の実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
+echo 'PASS templates: 両ランタイムの実装・修正の役が設計との差の行と git の形を保ち、設計の役が設計との差の扱いの行を返す'
 
 repro_heading='## バグの再現のテスト'
 file=$refs/role-implementer.md

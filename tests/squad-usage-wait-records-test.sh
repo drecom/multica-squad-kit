@@ -171,4 +171,4 @@ run implement 小さい
 expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 '上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%')"
 expect_wake_at $((now + 5000))
-echo 'PASS usage-wait pick: 両系統の構成でも、両方上限に近ければ「待つ」の記録で待つ'
+echo 'PASS usage-wait pick: 両ランタイムの構成でも、両方上限に近ければ「待つ」の記録で待つ'

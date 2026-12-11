@@ -348,7 +348,7 @@ wait_answer_line() {
 	printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで待つ（期限 %s、答えのタスク %s）' "$1" "$(iso "$2")" "$(iso "$3")" "$6" "$(iso "$4")" "$5"
 }
 proceed_wait_line() {
-	printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼める系統がないので待つ（期限 %s、答えのタスク %s）' "$1" "$(iso "$2")" "$(iso "$3")" "$6" "$(iso "$4")" "$5"
+	printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼めるランタイムがないので待つ（期限 %s、答えのタスク %s）' "$1" "$(iso "$2")" "$(iso "$3")" "$6" "$(iso "$4")" "$5"
 }
 put_record() {
 	set_marked task-old:DEMO-1
@@ -366,7 +366,7 @@ proceed_dual() {
 	printf '%s' "$2" >"$test_dir/dispatch-near-out"
 	usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
 }
-near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
+near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
 proceed_note_line() {
 	printf '人間の答えで進める（期限 %s、答えのタスク %s）' "$(iso "$1")" "$2"
 }

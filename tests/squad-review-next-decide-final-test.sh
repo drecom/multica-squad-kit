@@ -25,7 +25,7 @@ touch "$test_dir/runs-fail"
 run round-1
 expect_status 0
 expect_calls pick-calls "$(final_pick_call)"
-echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位の役を選ぶ。系統は渡さず、実行の一覧を読まない'
+echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位の役を選ぶ。ランタイムは渡さず、実行の一覧を読まない'
 
 reset
 ok_round

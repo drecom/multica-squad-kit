@@ -89,10 +89,10 @@ for family in claude codex; do
 	grep -qxF "# リーダーの手順: $section" "$ref"
 	grep -qF 'leader-dispatch.md' "$test_dir/orchestrator"
 	if [[ $family == claude ]]; then family_name=Claude; else family_name=Codex; fi
-	grep -qF "$family_name 系統だけがある" "$test_dir/orchestrator"
+	grep -qF "$family_name ランタイムだけがある" "$test_dir/orchestrator"
 	awk '/^## 役の選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
 	grep -qF 'squad-usage-wait pick <タスク> <implement | fix>' "$test_dir/dispatch-instructions"
-	grep -qF '片系統ならその系統に固定して選ぶ' "$test_dir/dispatch-instructions"
+	grep -qF '片ランタイムならそのランタイムに固定して選ぶ' "$test_dir/dispatch-instructions"
 	grep -qF '`ロール:` のマークを、リーダーの指示の「このスクワッドの役」にある有効な役の一覧に対応させ' "$test_dir/dispatch-instructions"
 	if grep -qF 'squad-dispatch-pick' "$test_dir/orchestrator"; then exit 1; fi
 	fixers=$(awk '/^- `[^`]+-fixer`:/ {print}' "$test_dir/orchestrator")

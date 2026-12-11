@@ -47,13 +47,13 @@ echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかの役の結果
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'ロール: planner\n振り分け: Claude（片系統の構成）。Claude 週 10%。工程: planner'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%。工程: planner'
 run planner
 expect_status 3
 expect_out "使用率の待ち: planner を $(iso $((now + 18000))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%"
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'ロール: designer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: designer'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: designer\n振り分け: Codex（片ランタイムの構成）。Codex 週 10%。工程: designer'
 run planner
 expect_status 4
 echo 'PASS usage-wait: その工程の振り分けの行のあとは数え直し、ほかの工程のものでは数え直さない'

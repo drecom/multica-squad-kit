@@ -32,11 +32,11 @@ usage() {
                    --scenes を省くと compat-scenes の場面を流す
   --jobs N         並列数（既定: 4）
   --timeout SEC    1 回の実行の時間切れ（既定: 900）
-  --scorer SYSTEM  採点の CLI の系統（claude か codex）。既定は --runtime と別の系統。
-                   同じ系統を指定するには --same-scorer が必要。モデルと思考の深さは、
+  --scorer SYSTEM  採点の CLI のランタイム（claude か codex）。既定は --runtime と別のランタイム。
+                   同じランタイムを指定するには --same-scorer が必要。モデルと思考の深さは、
                    claude が claude-opus-5-5 の high、codex が common/agents/codex-principal.md の front matter の値
-  --same-scorer ID 採点を流す役と同じ系統にするときだけ。人間が承認したコメントの ID を渡す
-                   （承認を得ずに使わない）。ID と系統は summary.md の先頭に書く。--scorer を省くと、同じ系統になる
+  --same-scorer ID 採点を流す役と同じランタイムにするときだけ。人間が承認したコメントの ID を渡す
+                   （承認を得ずに使わない）。ID とランタイムは summary.md の先頭に書く。--scorer を省くと、同じランタイムになる
   --over-limit ID  上限を超えて流すときだけ。人間が承認したコメントの ID を渡す
                    （承認を得ずに使わない）
   --out DIR        結果を置くディレクトリ（既定: ${TMPDIR:-/tmp} の下の leader-eval.XXXXXX）
@@ -136,11 +136,11 @@ if [[ -z $scorer ]]; then
 	if [[ -n $same_scorer ]]; then scorer=$runtime; elif [[ $runtime == claude ]]; then scorer=codex; else scorer=claude; fi
 fi
 if [[ $scorer == "$runtime" && -z $same_scorer ]]; then
-	echo "採点の系統が流す役と同じ ${scorer} です。採点は別の系統で行います（--scorer を省くと別の系統になります）" >&2
-	echo "同じ系統で採点するには、人間に頼んで承認を得て、承認したコメントの ID を --same-scorer で渡します" >&2
+	echo "採点のランタイムが流す役と同じ ${scorer} です。採点は別のランタイムで行います（--scorer を省くと別のランタイムになります）" >&2
+	echo "同じランタイムで採点するには、人間に頼んで承認を得て、承認したコメントの ID を --same-scorer で渡します" >&2
 	exit 2
 fi
-[[ -z $same_scorer || $scorer == "$runtime" ]] || { echo "--same-scorer は、採点を流す役と同じ系統にするときだけです" >&2; exit 2; }
+[[ -z $same_scorer || $scorer == "$runtime" ]] || { echo "--same-scorer は、採点を流す役と同じランタイムにするときだけです" >&2; exit 2; }
 [[ $runs =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ && $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--runs、--jobs、--timeout は正の整数です" >&2; exit 2; }
 helper=("python3" "-I" "-B" "$here/leader_eval.py")
 
@@ -351,12 +351,12 @@ versions_csv=$(IFS=,; echo "${versions[*]}")
 	--scorer-system "$scorer" --scorer-model "$scorer_model" --scorer-effort "$scorer_effort" \
 	--root "$root" --baseline "$baseline"
 "${helper[@]}" summary "$out/runs.jsonl" "$out/summary.md" "$eval_role"
-summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点の系統: ${scorer}。回数: 役の実行 $run_count 回（上限 $run_limit 回）")
+summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点のランタイム: ${scorer}。回数: 役の実行 $run_count 回（上限 $run_limit 回）")
 if [[ -n $over_limit && $exceeds_limit == 1 ]]; then
 	summary_head+=("上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")
 fi
 if [[ -n $same_scorer ]]; then
-	summary_head+=("同じ系統で採点した: 採点の系統: ${scorer}。承認したコメントの ID: $same_scorer")
+	summary_head+=("同じランタイムで採点した: 採点のランタイム: ${scorer}。承認したコメントの ID: $same_scorer")
 fi
 if ((${#summary_head[@]})); then
 	{

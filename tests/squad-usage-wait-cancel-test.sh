@@ -130,7 +130,7 @@ usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) '上限に近い枠: Claude 週 100%・5 時間 90%、Codex 週 100%')"
 run implement 小さい
 expect_status 3
-grep -qF '。人間の答えで進めるが、頼める系統がないので待つ（期限 ' "$test_dir/out"
+grep -qF '。人間の答えで進めるが、頼めるランタイムがないので待つ（期限 ' "$test_dir/out"
 if grep -qF '人間の答えで待つ（' "$test_dir/out"; then fail '進めるの記録の待ちが「待つ」の文になっている'; fi
 proceed_dual 2 ''
 usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
@@ -138,8 +138,8 @@ put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 500
 run implement 小さい
 expect_status 3
 grep -qF '。人間の答えで待つ（期限 ' "$test_dir/out"
-if grep -qF '頼める系統がない' "$test_dir/out"; then fail '待つの記録の待ちに頼める系統がない文が入っている'; fi
-echo 'PASS usage-wait pick: 頼める系統がないときの待つ行は、「進める」の記録なら頼める系統がない文、「待つ」の記録なら人間の答えで待つ文で出す'
+if grep -qF '頼めるランタイムがない' "$test_dir/out"; then fail '待つの記録の待ちに頼めるランタイムがない文が入っている'; fi
+echo 'PASS usage-wait pick: 頼めるランタイムがないときの待つ行は、「進める」の記録なら頼めるランタイムがない文、「待つ」の記録なら人間の答えで待つ文で出す'
 
 swap_setup() {
 	wait_setup 100000

@@ -71,7 +71,7 @@ grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 ! grep -qF "$test_dir/state" "$test_dir/err"
 ! grep -qF '保存先:' "$test_dir/err"
 grep -q 'https://example.test|ws-a|project list' "$TEST_CALLS"
-echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、系統の役を使う'
+echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、ランタイムの役を使う'
 cp "$saved" "$test_dir/previous"
 printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
