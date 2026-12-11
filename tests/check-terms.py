@@ -121,7 +121,6 @@ RULES = [
     (YAKU, "|".join(YAKU_ALLOWED), f"「{YAKU}」はロールにする"),
 ]
 
-HEADING = re.compile(r"(#{1,3}) ")
 PUBLISHED = re.compile(r"## v[0-9]")
 
 
@@ -135,21 +134,10 @@ def tracked_files(root):
 
 
 def checked_lines(path, text):
-    lines = enumerate(text.splitlines(), 1)
-    if path.name != "CHANGELOG.md":
-        yield from lines
-        return
-    upcoming = former_names = False
-    for number, line in lines:
-        if PUBLISHED.match(line):
+    for number, line in enumerate(text.splitlines(), 1):
+        if path.name == "CHANGELOG.md" and PUBLISHED.match(line):
             return
-        heading = HEADING.match(line)
-        if heading:
-            if len(heading[1]) <= 2:
-                upcoming = line.rstrip() == "## 次のバージョン"
-            former_names = upcoming and line.rstrip() == "### 前の名前と新しい名前"
-        if not former_names:
-            yield number, line
+        yield number, line
 
 
 def check_text(path, text):

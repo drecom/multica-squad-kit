@@ -2,131 +2,17 @@
 
 ## 次のバージョン
 
-再実行すると、リーダーの指示、共通スキル、監視スクリプト、gh のガードが更新される。エージェントとオートパイロットは増減しない。拡張を使うプロジェクトは `kit-version` をこのバージョンにそろえ、動いているタスクがないときに、同じホストのすべてのプロジェクトを再実行する（[更新と、途中で止まったあとの再実行](manual.md#更新と途中で止まったあとの再実行)）。
+再実行すると、リーダーの指示、共通スキル、監視スクリプト、gh のガードが更新される。エージェントとオートパイロットは増減しない。拡張を使うプロジェクトは `kit-version` をこのバージョンにそろえ、動いているタスクがないときに、同じホストのすべてのプロジェクトを再実行する（[更新と、途中で止まったあとの再実行](manual.md#更新と途中で止まったあとの再実行)）。進行中のタスクを残して更新したときは、更新のあとにリーダーが新しい名前で固定の行を置き直し、原本を変える人は、改善のループの監視を動かす前にセットアップを再実行する。
 
 - タスクの本文の先頭に「今の状態」が出るようになった。今の工程、人間がすること、工程ごとの最新の結論、決めたことを、コメントをさかのぼらずに読める（#90）
 - レビューや E2E のロールと最上位のロールが新しい回の結果を返すと、同じロールの前の回の結果を PR の上で畳むようになった。畳んだコメントは、開けば全文を読める。このために gh のガードは、自分の認証で書いた古い結果を畳む呼び出しだけを通す（#90）
-- タスクのコメントと依頼に書く固定の行の名前、レビューの依頼の `読む範囲:` の文、再開の予約の規則の 1 行目が、意味の通じる語に変わった。新しい名前の行だけを書き、新しい名前の行だけを読む。拡張の指示が前の名前の行を書いたり読んだりしていれば、[前の名前と新しい名前](#前の名前と新しい名前)の表のとおりに直す（#91）
+- タスクのコメントと依頼に書く固定の行の名前、レビューの依頼の `読む範囲:` の文、再開の予約の規則の 1 行目が、意味の通じる語に変わった。前の名前の行はその行がないものとして扱われ（例: 前の名前で短縮フローを指定したタスクは、指定が外れて最終レビューが頼まれる）、拡張の指示が固定の行を書いたり読んだりしていれば新しい名前に直す。名前の対応は #91 にある（#91）
 - オートパイロット「使用上限の監視 `<プロジェクト>-<メンバー>`」と、セットアップが作るタスク「外したロールのエージェントを消すか決める」の名前が変わった。セットアップを再実行すると、前の名前のオートパイロットのうちセットアップが管理するものは名前が変わり、2 つにならない（#91）
 - 指示、共通スキル、文書、スクリプトが出す文の、意味の通じにくい語を置き換えた。担当の種類は「ロール」、手順を省く進め方は「短縮フロー」、見て知らせる仕組みは「監視」と呼ぶ。使う語は [用語集](GLOSSARY.md) にある（#91）
 
 拡張の指示が `squad-task-post` を `--status in_review` で呼ぶときに `--human` か `--stage` がないと、投稿せずに止まる（[タスクの本文で今の状態を読む](manual.md#タスクの本文で今の状態を読む)）。戻すときは、拡張の `kit-version` を戻す先に先にそろえてから再実行する（[監視スクリプトと共通スキルのバージョンを戻す](manual.md#監視スクリプトと共通スキルのバージョンを戻す)）。
 
-固定の行の名前が変わるので、次のとおりに更新する。
-
-- 動いているタスクがないときに更新する。進行中のタスクを残して更新するときは、更新のあとにリーダーが新しい名前で行を置き直す
-- 登録済みの再開の予約の規則とオートパイロット、`improve-log.tsv` は、消したり直したりしなくてよい
-- 原本を更新したら、改善のループの監視を動かす前にセットアップを再実行する
-
-### 前の名前と新しい名前
-
-固定の行は次のとおり変わる。前の名前の行はどこでも読まず、その行がないときと同じに扱う。
-
-| 前の行 | 新しい行 |
-| --- | --- |
-| `道: 短い`・`道: 通常` | `フロー: 短縮`・`フロー: 通常` |
-| `同じ部品:` | `同じ箇所:` |
-| `列挙を頼む部品:` | `列挙を頼む箇所:` |
-| `見張り:` | `監視:` |
-| `返事を待つ役:` | `返事を待つロール:` |
-| `コミットが合わず頼み直す役:` | `コミットが合わず頼み直すロール:` |
-| `役:` | `ロール:` |
-| `起こし:` | `再開の予約:` |
-| `推す手当て:` | `推す対策:` |
-| `害:` | `起きる問題:` |
-| `道筋:` | `経路:` |
-| `返した役:` | `返したロール:` |
-| `手戻りの見直し:` の中の `合図:` | `兆候:` |
-| `直す役: <修正の役 \| 設計の役 \| なし>` | `直すロール: <修正のロール \| 設計のロール \| なし>` |
-| `手当ての種類:` | `対策の種類:` |
-| `害を示せていない:` | `起きる問題を示せていない:` |
-| `診断の依頼:` の中の `失敗:` の値 `同じ部品` | `同じ箇所` |
-| `証拠:` の中の `流せない理由:` | `実行できない理由:` |
-| `CI の見張り（…の ID）:`（リーダーの指示の行） | `CI の監視（…の ID）:` |
-| `CI の見張り役を決められない（<理由>）`・`CI の見張り役を読めない` | `CI の監視ロールを決められない（<理由>）`・`CI の監視ロールを読めない` |
-
-再開の予約の規則の 1 行目は次のとおり変わる。登録済みの規則は、前の文のままでも、消す・重複を除くときに新しい文の規則と同じに扱う。
-
-| 前の文 | 新しい文 |
-| --- | --- |
-| `紐付いていない PR のマージ待ちの見張りで起きました。` | `紐付いていない PR のマージ待ちの監視で起きました。` |
-| `レビューと E2E の返事の待ちの見張りで起きました。` | `レビューと E2E の返事の待ちの監視で起きました。` |
-| `使用率の待ちの起こしで起きました。` | `使用率の待ちの再開の予約で起きました。` |
-| `PR のコンフリクトの見張りで起きました。` | `PR のコンフリクトの監視で起きました。` |
-
-登録の名前と、保存する値は次のとおり変わる。
-
-| 種類 | 前 | 新しい |
-| --- | --- | --- |
-| オートパイロットの名前 | `使用上限の見張り <プロジェクト>-<メンバー>` | `使用上限の監視 <プロジェクト>-<メンバー>` |
-| セットアップが作るタスクの名前 | `外した役のエージェントを消すか決める` | `外したロールのエージェントを消すか決める` |
-| `improve-log.tsv` の `書いたもの` の値 | `見張り` | `監視` |
-
-見出しは次のとおり変わる。`metrics.py collect --traces` の定義のファイルが前の見出しを指していると、新しいリビジョンでは見出しが合わずに止まるので、新しい見出しに直す。
-
-| ファイル | 前の見出し | 新しい見出し |
-| --- | --- | --- |
-| `common/agents/ci-monitor.md` | `PR の CI の見張り` | `PR の CI の監視` |
-| `common/agents/orchestrator.md` | `このスクワッドの役` | `このスクワッドのロール` |
-| `common/agents/usage-monitor.md` | `使用上限の見張り` | `使用上限の監視` |
-| `common/autopilots.md` | `使用上限の見張り {{project_key}}-{{member_key}}` | `使用上限の監視 {{project_key}}-{{member_key}}` |
-| `common/skills/squad-handoff/references/fatal.md` | `止まる時機` | `止まるタイミング` |
-| `common/skills/squad-handoff/references/leader-design-diff.md` | `設計の役の返し方` | `設計のロールの返し方` |
-| `common/skills/squad-handoff/references/leader-dispatch.md` | `役の選び方` | `ロールの選び方` |
-| `common/skills/squad-handoff/references/leader-dispatch.md` | `使用率の待ちの起こしで起きたとき` | `使用率の待ちの再開の予約で起きたとき` |
-| `common/skills/squad-handoff/references/leader-pr-link.md` | `CI の見張り役の復旧` | `CI の監視ロールの復旧` |
-| `common/skills/squad-handoff/references/leader-pr-merge.md` | `decide が流すマージの前の確認` | `decide が実行するマージの前の確認` |
-| `common/skills/squad-handoff/references/leader-principal-design.md` | `重要のタスクの設計の見直しの役` | `重要のタスクの設計の見直しのロール` |
-| `common/skills/squad-handoff/references/leader-principal-design.md` | `頼む役と依頼の形` | `頼むロールと依頼の形` |
-| `common/skills/squad-handoff/references/leader-principal-design.md` | `役ごとに見るところ` | `ロールごとに見るところ` |
-| `common/skills/squad-handoff/references/leader-principal-final.md` | `2 つの役の結果の扱い` | `2 つのロールの結果の扱い` |
-| `common/skills/squad-handoff/references/leader-principal-pick.md` | `リーダーの手順: 最上位の役を呼ぶところと選び方` | `リーダーの手順: 最上位のロールを呼ぶところと選び方` |
-| `common/skills/squad-handoff/references/leader-principal-pick.md` | `最上位の役を呼ぶところ` | `最上位のロールを呼ぶところ` |
-| `common/skills/squad-handoff/references/leader-principal-pick.md` | `最上位の役の選び方` | `最上位のロールの選び方` |
-| `common/skills/squad-handoff/references/leader-principal.md` | `リーダーの手順: 重要なタスクと最上位の役` | `リーダーの手順: 重要なタスクと最上位のロール` |
-| `common/skills/squad-handoff/references/leader-principal.md` | `重要のマークと最上位の役` | `重要のマークと最上位のロール` |
-| `common/skills/squad-handoff/references/leader-principal.md` | `判断する時機` | `判断するタイミング` |
-| `common/skills/squad-handoff/references/leader-principal.md` | `合図と時機` | `兆候とタイミング` |
-| `common/skills/squad-handoff/references/leader-repeat.md` | `同じ部品に指摘が続くとき` | `同じ箇所に指摘が続くとき` |
-| `common/skills/squad-handoff/references/leader-request.md` | `小さいタスクの短い道` | `小さいタスクの短縮フロー` |
-| `common/skills/squad-handoff/references/leader-request.md` | `道の記録` | `フローの記録` |
-| `common/skills/squad-handoff/references/leader-request.md` | `短い道の実装の依頼` | `短縮フローの実装の依頼` |
-| `common/skills/squad-handoff/references/leader-request.md` | `通常の道へ戻す` | `通常フローへ戻す` |
-| `common/skills/squad-handoff/references/pr.md` | `設計の役が PR を作るとき` | `設計のロールが PR を作るとき` |
-| `common/skills/squad-handoff/references/pr.md` | `踏む人と害を言える指摘だけを挙げる` | `影響を受ける人と起きる問題を言える指摘だけを挙げる` |
-| `common/skills/squad-handoff/references/review-common.md` | `レビューの役に共通の決まり` | `レビューのロールに共通の決まり` |
-| `common/skills/squad-handoff/references/role-code-reviewer.md` | `コードレビューの役の手順` | `コードレビューのロールの手順` |
-| `common/skills/squad-handoff/references/role-designer.md` | `設計の役の手順` | `設計のロールの手順` |
-| `common/skills/squad-handoff/references/role-fixer.md` | `修正の役の手順` | `修正のロールの手順` |
-| `common/skills/squad-handoff/references/role-fixer.md` | `手元で流す検証` | `手元で実行する検証` |
-| `common/skills/squad-handoff/references/role-implementer.md` | `実装の役の手順` | `実装のロールの手順` |
-| `common/skills/squad-handoff/references/role-implementer.md` | `短い道の実装` | `短縮フローの実装` |
-| `common/skills/squad-handoff/references/role-performance-reviewer.md` | `パフォーマンスレビューの役の手順` | `パフォーマンスレビューのロールの手順` |
-| `common/skills/squad-handoff/references/role-planner.md` | `要件の役の手順` | `要件のロールの手順` |
-| `common/skills/squad-handoff/references/role-planner.md` | `合意の問い方と短い道` | `合意の問い方と短縮フロー` |
-| `common/skills/squad-handoff/references/role-principal.md` | `最上位の役の手順` | `最上位のロールの手順` |
-| `common/skills/squad-handoff/references/role-qa.md` | `E2E の役の手順` | `E2E のロールの手順` |
-| `common/skills/squad-handoff/references/role-security-reviewer.md` | `セキュリティレビューの役の手順` | `セキュリティレビューのロールの手順` |
-| `common/skills/squad-handoff/references/role-ux-reviewer.md` | `UX レビューの役の手順` | `UX レビューのロールの手順` |
-| `common/skills/squad-handoff/references/screen-check.md` | `画面を見る役の決まり` | `画面を見るロールの決まり` |
-| `common/skills/squad-handoff/references/screen-check.md` | `スクショを読むとき（役のモデルが Codex のとき）` | `スクショを読むとき（ロールのモデルが Codex のとき）` |
-| `common/skills/squad-handoff/references/verify-draft.md` | `流すコマンドの条件` | `実行するコマンドの条件` |
-| `common/skills/squad-handoff/references/verify-draft.md` | `流し方` | `実行の方法` |
-| `common/skills/squad-handoff/references/work-check.md` | `見直し役の呼び方（Claude）` | `見直しロールの呼び方（Claude）` |
-| `common/skills/squad-handoff/references/work-check.md` | `見直し役の呼び方（Codex）` | `見直しロールの呼び方（Codex）` |
-| `common/skills/squad-handoff/references/work-check.md` | `実装の役の確認` | `実装のロールの確認` |
-| `common/skills/squad-handoff/references/work-check.md` | `修正の役の確認` | `修正のロールの確認` |
-| `common/skills/squad-handoff/references/writing-forms.md` | `コメントと本文の型と見本` | `コメントと本文の書式と見本` |
-| `common/skills/squad-handoff/references/writing-forms.md` | `コメントと本文の型` | `コメントと本文の書式` |
-
-#### 前の名前の行だけがあるタスクで起きること
-
-- `道: 短い` だけのタスクは通常フローとして進み、最終レビューが頼まれる
-- `返事を待つ役:` だけの依頼には、ガードが返事の投稿を許さず、返事の集計も進まない
-- `列挙を頼む部品:` だけのタスクでは、列挙の依頼が付かない
-- 更新の前に書かれたレビューの依頼では、レビューのロールが `読む範囲:` の行を使わずに全体を読み、最終レビューに `照合した ❌` の行が出ない
-- `診断の依頼:` の `失敗: 同じ部品` の失敗は、検証待ちとして読まない。その箇所の失敗は、診断のあとの再発として扱わない。診断の回数は今のとおり数える
-- 前の `improve-log.tsv` と、タスクに添付した写しは、そのまま読める
+`metrics.py collect --traces` の定義のファイルが、変えた見出しを指していると止まるので、新しい見出しに直す。
 
 ## v1.6.1
 

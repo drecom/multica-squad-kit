@@ -159,20 +159,20 @@ echo 'PASS terms: フェーズ 3 で置き換えた語を、場所と直し方�
 
 old='「@HAN@」は「バージョン」にする'
 published='## v1.0.0\n\n- 配る@HAN@\n\n## v0.9.0\n\n- 配る@HAN@\n'
-former='## 次のバージョン\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n\n#### 内訳\n\n- 配る@HAN@\n'
+upcoming='## 次のバージョン\n\n- 配る@HAN@\n\n### 更新の注意\n\n- 配る@HAN@\n\n#### 内訳\n\n- 配る@HAN@\n'
 
 target=CHANGELOG.md
 allow "# 変更の記録\n\n$published"
-allow "# 変更の記録\n\n$former\n$published"
-echo 'PASS terms: CHANGELOG.md の公開済みのバージョンの節と、次のバージョンの前の名前の小節は止めない'
+echo 'PASS terms: CHANGELOG.md の公開済みのバージョンの節は止めない'
 
-deny '## 次のバージョン\n\n- 配る@HAN@\n\n### 前の名前と新しい名前\n' 3 "$old"
-deny "$former\n### 更新の注意\n\n- 配る@HAN@\n" 13 "$old"
-deny "$former\n## ほかの節\n\n- 配る@HAN@\n" 13 "$old"
+deny "$upcoming$published" 3 "$old"
+deny "$upcoming$published" 7 "$old"
+deny "$upcoming$published" 11 "$old"
+deny '## 次のバージョン\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
 deny '## ほかの節\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
-echo 'PASS terms: CHANGELOG.md でも、公開済みの節と前の名前の小節の外は止める'
+echo 'PASS terms: CHANGELOG.md でも、次のバージョンの節は、見出しの下も止める'
 
 target=input.md
 deny "$published" 3 "$old"
-deny "$former" 5 "$old"
+deny "$upcoming" 3 "$old"
 echo 'PASS terms: CHANGELOG.md でないファイルは、同じ見出しの下も止める'
