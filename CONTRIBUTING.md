@@ -842,7 +842,7 @@ gh api "$R" --jq '.rules[] | select(.type == "required_status_checks") | .parame
     git switch -
     ```
 
-    通ってしまったら、空のコミットが main に残る。害はないので残し、手順 3 をやり直す。
+    通ってしまったら、空のコミットが main に残る。問題はないので残し、手順 3 をやり直す。
 
 2. 次の PR で、Checks が終わる前の `gh pr view <PR> --json mergeStateStatus` が `BLOCKED` になり、終わって通ったあとは承認なしでマージできる
 

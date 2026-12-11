@@ -1061,7 +1061,7 @@ fatal_section '止まるタイミング' >"$test_dir/fatal-timing"
 [[ $(grep -c '^- ' "$test_dir/fatal-timing") -eq 3 ]]
 grep -q '^- 要件か設計に ② の変更があるとき.*設計の確認が通ったあと.*リーダーが止まる' "$test_dir/fatal-timing"
 grep -q '^- 実装やレビューの途中で見つけた役は.*`致命的な問題:` の行' "$test_dir/fatal-timing"
-grep -q '^- .*外への害がすでに起きているとき.*見つけた役がすぐに人間を呼んで止まる' "$test_dir/fatal-timing"
+grep -q '^- .*外で問題がすでに起きているとき.*見つけた役がすぐに人間を呼んで止まる' "$test_dir/fatal-timing"
 fatal_section '止まり方' >"$test_dir/fatal-stop"
 grep -qxF '致命的な問題: <要件 | 外へ出る変更 | 進められない>。<止まった理由を 1 文>' "$test_dir/fatal-stop"
 grep -qF '`in_review`' "$test_dir/fatal-stop"
@@ -1842,11 +1842,11 @@ assert "どの利用者も通らない条件でだけ起きるものは、影響
 assert "影響を受ける人を言い切れず「起きうる」としか書けないものも、挙げない" in who_text
 assert "`影響: 空の行のある回答ファイルで導入する人は、登録の名前が空になる`" in who_text
 for step in ("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない",
-             "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、害の大きさでは決めない",
+             "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、起きる問題の大きさでは決めない",
              "3. 推奨なら、次の「推奨の扱い」で扱いを決める"):
     assert who.count(step) == 1, step
 assert who.index("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない") < who.index(
-    "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、害の大きさでは決めない")
+    "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、起きる問題の大きさでは決めない")
 assert "迷ったら必須に倒す決まりは、2 の中だけで使う" in who_text
 assert "この決まりで、次のものは挙げないものにしない。致命的な問題の 3 つ、セキュリティの高と中、上の基準の表の必須の 3 つの行に当たる指摘である。" in who_text
 
@@ -1929,7 +1929,7 @@ for role in ("code-reviewer", "qa"):
     assert "成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメント" in read(role), (role, "表を読む文")
 for role in ("security-reviewer", "claude-principal", "codex-principal"):
     t = read(role)
-    assert "必須の指摘にして ❌ で返す。秘密がすでに漏れたなど、外への害がすでに起きているときだけ、すぐに人間を呼んで止まる" in t, (role, "高い指摘")
+    assert "必須の指摘にして ❌ で返す。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t, (role, "高い指摘")
 for role in ("performance-reviewer", "qa"):
     assert "人間を呼ばず、リーダーへ返す。リーダーが要件を決める役へ回す" in read(role), (role, "想定規模・受け入れ条件")
 for role in ("ux-reviewer", "qa"):
