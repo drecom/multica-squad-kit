@@ -87,14 +87,14 @@ result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "マークがあり最上位の役の結果もあるのに修正でない: $(<"$test_dir/out")"
+[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "マークがあり最上位のロールの結果もあるのに修正でない: $(<"$test_dir/out")"
 reset
 set_issue_labels label-imp
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_leader '最上位の役の結果がタスクにない'
+expect_leader '最上位のロールの結果がタスクにない'
 expect_no_calls pick-calls
 reset
 set_issue_labels label-imp
@@ -105,5 +105,5 @@ result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位の役の結果があるのに修正でない: $(<"$test_dir/out")"
+[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位のロールの結果があるのに修正でない: $(<"$test_dir/out")"
 echo 'PASS review-next-decide: ❌ があれば、修正の依頼がないときだけ書き、2 回目からはリーダーを起こす'

@@ -108,7 +108,7 @@ def parse(text):
             raise ValueError(f"{number} 行目の列の数が不正")
         names = columns[1].split(",")
         if any(name not in KNOWN for name in names):
-            raise ValueError(f"{number} 行目に知らない役の名前がある")
+            raise ValueError(f"{number} 行目に知らないロールの名前がある")
         try:
             rules.append((compile_pattern(columns[0]), set(names)))
         except ValueError as error:
@@ -465,7 +465,7 @@ if kind == "diagnosis":
 if kind == "unknown":
     stop("回の種類が分からない", True)
 if not waited(round_comment):
-    stop("返事の結果が読めない: 返事を待つ役の行がない", True)
+    stop("返事の結果が読めない: 返事を待つロールの行がない", True)
 commit = field(round_comment, "確認するコミット:")
 if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
     stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", True)
@@ -513,14 +513,14 @@ mismatched = [entry for entry in results if not matches(entry["result"], entry["
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
-        stop(f"確認したコミットが合わない役がロールの一覧にない: {', '.join(unknown)}")
+        stop(f"確認したコミットが合わないロールがロールの一覧にない: {', '.join(unknown)}")
     named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
-        stop(f"確認したコミットが前の回でも合わなかった役がいる: {'、'.join(again)}")
+        stop(f"確認したコミットが前の回でも合わなかったロールがいる: {'、'.join(again)}")
     if kind == "final":
         if any(entry["id"] not in principal_ids for entry in mismatched):
-            stop("最終レビューの回で、最上位の役以外の確認したコミットが合わない")
+            stop("最終レビューの回で、最上位のロール以外の確認したコミットが合わない")
         scope, pick = field(round_comment, "見る範囲:"), field(round_comment, "振り分け:")
         if not scope or not pick:
             stop("最終レビューの回に 見る範囲: か 振り分け: の行がない")
@@ -573,7 +573,7 @@ if failed:
     if marked:
         review_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("has_kind_line") and info.get("kind") != "diagnosis"}
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
-            stop("マークがあり、最上位の役の結果がタスクにない（設計と PR の見直しが要る）")
+            stop("マークがあり、最上位のロールの結果がタスクにない（設計と PR の見直しが要る）")
     if count >= 1:
         stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
@@ -581,7 +581,7 @@ if failed:
 def final_pending(round_of):
     ids = waited(round_of)
     if not ids:
-        return "返事を待つ役の行がない"
+        return "返事を待つロールの行がない"
     for role_id in ids:
         name = key_of.get(role_id, role_id)
         reply = latest_reply(round_of, role_id)
@@ -608,7 +608,7 @@ DISPOSITION_KINDS = ("要件の外", "基準と食い違う", "直すと悪く�
 
 
 def safe_name(name):
-    return re.sub(r"^[<>`~#*+-]+", "", tidy(name)) or "役"
+    return re.sub(r"^[<>`~#*+-]+", "", tidy(name)) or "ロール"
 
 
 def finding_list(reply):
@@ -1238,7 +1238,7 @@ request() {
 	url=$(jq -r .url <<<"$pr")
 	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
 	valid=$(valid_of "$roster")
-	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E の役がない'
+	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E のロールがない'
 
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
@@ -1822,7 +1822,7 @@ human_call() {
 	{
 		printf '[@%s](mention://member/%s) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n' "$name" "$creator"
 		printf '%s\n' '「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。'
-		printf '%s\n' '「進める」は、上限に近いまま役を選んで頼みます。使用上限に達すると、役の実行が止まることがあります。'
+		printf '%s\n' '「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。'
 		printf '%s\n' '「利用枠を足した」は、使用率を読み直して続けます。'
 		printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻まで効きます。'
 		printf '前の回: %s\n' "$round"
@@ -1845,7 +1845,7 @@ pick_role() {
 	0)
 		PICK_ROLE=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 		PICK_LINE=$(grep -m1 '^振り分け: ' <<<"$out" || true)
-		[[ -n $PICK_ROLE && -n $PICK_LINE ]] || dfail '役の選び方の出力を読めない（squad-usage-wait pick）'
+		[[ -n $PICK_ROLE && -n $PICK_LINE ]] || dfail 'ロールの選び方の出力を読めない（squad-usage-wait pick）'
 		return 0
 		;;
 	3)
@@ -1864,7 +1864,7 @@ pick_role() {
 		human_call "$issue" "$round" "$wait_line" "$task" "$work"
 		exit 0
 		;;
-	*) dfail "役を選べない（squad-usage-wait pick が ${status} で終わった）" ;;
+	*) dfail "ロールを選べない（squad-usage-wait pick が ${status} で終わった）" ;;
 	esac
 }
 
@@ -1896,12 +1896,12 @@ decide() {
 	jq -e --arg round "$round" 'any(.[]; .id == $round)' "$work/comments.json" >/dev/null || dfail '返事の組を読めない（回のコメントがない）'
 	SQUAD=$(squad_cli_squad_for_round "$(<"$work/comments.json")" "$round") || squad_status=$?
 	[[ $squad_status != 3 ]] || stop_leader "$SQUAD"
-	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない（回を書いた役から `前の回:` をたどっても、リーダーの回に着かない）'
+	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない（回を書いたロールから `前の回:` をたどっても、リーダーの回に着かない）'
 	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドのロールの一覧を読めない'
 	printf '%s' "$roster" >"$work/roster.json"
 	leader=$(jq -r '.leader // empty' <<<"$roster")
 	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
-	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位の役をロールの一覧から読めない'
+	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位のロールをロールの一覧から読めない'
 	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
@@ -1959,7 +1959,7 @@ decide() {
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1
-			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にない役: $role_key"
+			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
@@ -1989,7 +1989,7 @@ decide() {
 		;;
 	fix)
 		pick_role "$issue" "$round" fix '' "$task" "$work"
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正の役がロールの一覧にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
 		leave_ci_wait "$issue" "$task"
 		body=$(mktemp tmp/squad-review-fix.XXXXXX) || dfail '本文のファイルを作れない'
 		{
@@ -2006,7 +2006,7 @@ decide() {
 	final)
 		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役がロールの一覧にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位のロールがロールの一覧にない: $PICK_ROLE"
 		range='PR の差分全体'
 		prev=$(jq -r '.previous // empty' <<<"$res")
 		if [[ -n $prev ]]; then
@@ -2151,7 +2151,7 @@ body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + li
 text = "\n".join(body) + "\n"
 links = re.findall(r"mention://[^\s)]*", text, re.IGNORECASE)
 if links != ["mention://agent/" + cfg["id"]]:
-    unreadable("組んだ本文のメンションのリンクが、返事を待つ役のリンク 1 つだけでない（" + str(len(links)) + " 件）")
+    unreadable("組んだ本文のメンションのリンクが、返事を待つロールのリンク 1 つだけでない（" + str(len(links)) + " 件）")
 sys.stdout.write(text)
 DIAGNOSEPY
 
@@ -2203,7 +2203,7 @@ diagnose() {
 	role=$(python3 -I -c "$DIAGNOSE_PY" validate <<<"$cfg") || exit $?
 
 	if [[ $role != claude-principal && $role != codex-principal ]]; then
-		echo "pick の役: が最上位の役のキーでない（${role}）" >&2
+		echo "pick のロール: が最上位のロールのキーでない（${role}）" >&2
 		exit 2
 	fi
 	mkdir -p tmp

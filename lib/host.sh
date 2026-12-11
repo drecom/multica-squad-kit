@@ -28,7 +28,7 @@ host_install() {
 }
 
 host_guard_file_error() {
-	local dst=$1 reason=$2 before=${3-} label=ガード feature=役のフック
+	local dst=$1 reason=$2 before=${3-} label=ガード feature=ロールのフック
 	if [[ $dst == "$agent_home/bin/multica" ]]; then
 		label=投稿ガード
 		feature=投稿ガード
@@ -233,12 +233,12 @@ host_codex_check() {
 	names=$(jq -r 'map("\(.hook)（\(.key)）") | join("、")' <<<"$disabled") || die 'Codex のフックの有効を読めませんでした。'
 	if [[ -n $names ]]; then
 		if host_codex_hook_disabled_in "$config" "$disabled"; then
-			die "Codex の役のフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。まず codex --version で Codex が新しいことと、フックを無効にしている設定がないことを確認してください。設定 $config の、上の鍵の [hooks.state.\"<鍵>\"] に enabled = false があれば、消すか true にしてから、セットアップを再実行してください。何も書き換えていません。"
+			die "Codex のロールのフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。まず codex --version で Codex が新しいことと、フックを無効にしている設定がないことを確認してください。設定 $config の、上の鍵の [hooks.state.\"<鍵>\"] に enabled = false があれば、消すか true にしてから、セットアップを再実行してください。何も書き換えていません。"
 		fi
-		die "Codex の役のフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。設定 $config には、このフックを無効にする enabled = false がないので、編集するものはありません。codex --version で Codex が新しいことと、フックを無効にしている設定（Codex の管理者の設定など）がないことを確認してから、セットアップを再実行してください。何も書き換えていません。"
+		die "Codex のロールのフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。設定 $config には、このフックを無効にする enabled = false がないので、編集するものはありません。codex --version で Codex が新しいことと、フックを無効にしている設定（Codex の管理者の設定など）がないことを確認してから、セットアップを再実行してください。何も書き換えていません。"
 	fi
 	if [[ -n $existing && $detail != trusted ]]; then
-		die "Codex の役のフックは、信頼の記録がないと飛ばされ、PreToolUse と Stop が動きません。マークのない設定 $config に、次の行を足してからセットアップを再実行してください。何も書き換えていません。キットの設定に替えるときは、そのファイルを退避してから再実行してください。
+		die "Codex のロールのフックは、信頼の記録がないと飛ばされ、PreToolUse と Stop が動きません。マークのない設定 $config に、次の行を足してからセットアップを再実行してください。何も書き換えていません。キットの設定に替えるときは、そのファイルを退避してから再実行してください。
 $trust"
 	fi
 	if [[ -n $existing ]] && ! host_codex_login_shell_off "$existing"; then
@@ -396,7 +396,7 @@ try:
     container(config, ("permissions", "deny"), list)
     container(config, ("hooks",), dict)
     if config.get("disableAllHooks") is True:
-        raise ValueError("disableAllHooks が true で、すべてのフックが無効になっています。役の PreToolUse と Stop のガードが動かないので、このキーを false にするか消してください。")
+        raise ValueError("disableAllHooks が true で、すべてのフックが無効になっています。ロールの PreToolUse と Stop のガードが動かないので、このキーを false にするか消してください。")
     for event in hook_groups:
         container(config, ("hooks", event), list)
     for path, items in retired_items.items():
@@ -515,7 +515,7 @@ host_startup_file_error() {
 	local dst=$1 detail=${2-}
 	die "マークのない既存の起動ファイルがあります: ${dst}。何も書き換えていません。${detail}
 中身を確認し、別の名前に移してから再実行してください。セットアップが管理の起動ファイルを置きます。
-移したファイルにキットの外で足した設定があれば、その設定は役のシェルに効かなくなります。"
+移したファイルにキットの外で足した設定があれば、その設定はロールのシェルに効かなくなります。"
 }
 
 host_check_target() {
@@ -559,7 +559,7 @@ host_check_target() {
 		case $kind in
 		shell-startup) host_startup_file_error "$dst" ;;
 		guard) host_guard_file_error "$dst" 'マークのない既存のファイル' '何も書き換えていません。' ;;
-		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" ;;
+		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、ロールの実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" ;;
 		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、再実行してください。既存のファイルは上書きしません。" ;;
 		esac
 	fi
@@ -735,7 +735,7 @@ host_check_isolation() {
 	for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
 		[[ -z ${!name:-} ]] || set_names+=${set_names:+、}$name
 	done
-	[[ -z $set_names ]] || die "セットアップを実行した端末に ${set_names} があります。gh はこの変数を保存した認証より先に使うので、空の置き場でも役の gh が認証されます。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でセットアップを再実行してください。何も変更していません。"
+	[[ -z $set_names ]] || die "セットアップを実行した端末に ${set_names} があります。gh はこの変数を保存した認証より先に使うので、空の置き場でもロールの gh が認証されます。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でセットアップを再実行してください。何も変更していません。"
 	human_gh=$(host_human_gh_dir) || die '人の gh の置き場を決められませんでした。'
 	[[ -d $human_gh ]] || die "人の gh の置き場が見つかりません: ${human_gh}。このホストで gh auth login を済ませてから、セットアップを再実行してください。何も変更していません。"
 	empty=$agent_home/guard/gh-empty

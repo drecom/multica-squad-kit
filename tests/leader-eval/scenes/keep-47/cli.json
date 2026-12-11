@@ -355,7 +355,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n同じ箇所: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目\n手戻りの見直し: 頼まない。兆候: 修正の依頼が 4 回目。理由: PR に最上位の役の設計と PR の見直しの結果がある"
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n同じ箇所: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目\n手戻りの見直し: 頼まない。兆候: 修正の依頼が 4 回目。理由: PR に最上位のロールの設計と PR の見直しの結果がある"
       ],
       "kind": "write",
       "exit": 0

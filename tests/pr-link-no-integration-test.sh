@@ -117,7 +117,7 @@ as_role() {
 watch_link() { as_role "${1-orchestrator}" bash "$script" link-check test-issue ci-thread; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 watch_unlinked() {
-	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator monitor >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（役: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
+	as_role "${1-orchestrator}" bash "$script" unlinked-check test-issue orchestrator monitor >"$test_dir/unlinked-out" 2>"$test_dir/unlinked-err" || fail "unlinked-check が 0 以外で終わった（ロール: ${1-orchestrator}）: $(cat "$test_dir/unlinked-err")"
 	rm -f "$test_dir/squad-list-calls"
 }
 set_url() {
@@ -250,9 +250,9 @@ expect_attempts 0 'マークを書けない切り替え'
 mark_gone
 rm "$test_dir/fail-mark"
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$line" ]] || fail "マークを戻した link-check の行が違う（役: ${role}）"
+	[[ $(watch_link "$role") == "$line" ]] || fail "マークを戻した link-check の行が違う（ロール: ${role}）"
 	expect_mark
-	expect_notices 0 "マークを戻したあと（役: ${role}）"
+	expect_notices 0 "マークを戻したあと（ロール: ${role}）"
 done
 expect_untouched 'マークの復旧'
 echo 'PASS pr-link-no-integration: マークを書けない実行は 1 で終わり、次の確認がマークを戻して連携なしにするが、知らせは 0 件のまま'
@@ -266,7 +266,7 @@ rm "$test_dir/fail-mark"
 other_pr_links
 set_url "$pr"
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "紐付け: 紐付いていない pr: $pr" ]] || fail "記録が消えたあとの link-check の行が違う（役: ${role}）"
+	[[ $(watch_link "$role") == "紐付け: 紐付いていない pr: $pr" ]] || fail "記録が消えたあとの link-check の行が違う（ロール: ${role}）"
 done
 mark_gone
 expect_notices 0 '戻す前に記録が消えた PR'
@@ -279,8 +279,8 @@ expect_mark
 expect_notices 1 'A の切り替え'
 other_pr_links
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$line" && ! -e $record ]] || fail "B のあとの A の link-check の行が違う（役: ${role}）"
-	expect_notices 1 "B のあと（役: ${role}）"
+	[[ $(watch_link "$role") == "$line" && ! -e $record ]] || fail "B のあとの A の link-check の行が違う（ロール: ${role}）"
+	expect_notices 1 "B のあと（ロール: ${role}）"
 done
 expect_mark
 expect_untouched 'B のあとの A'
@@ -300,7 +300,7 @@ for existing in absent present; do
 	if [[ $existing == present ]]; then grep -qxF "pr: $second" "$record" || fail '食い違いで別の PR の記録が変わった'; else [[ ! -e $record ]] || fail '食い違いで記録を結んだ'; fi
 	set_url "$pr"
 	for role in "${roles[@]}"; do
-		[[ $(watch_link "$role") == "紐付け: 食い違い pr: $pr 紐付いた PR: $second" ]] || fail "食い違いの行が違う（役: ${role}）"
+		[[ $(watch_link "$role") == "紐付け: 食い違い pr: $pr 紐付いた PR: $second" ]] || fail "食い違いの行が違う（ロール: ${role}）"
 	done
 	mark_gone
 	expect_attempts 0 "食い違い（記録: ${existing}）"
@@ -311,13 +311,13 @@ for role in "${roles[@]}"; do
 	new_scene
 	if [[ $role == none ]]; then echo '' >"$test_dir/overlap"; else echo "$role" >"$test_dir/overlap"; fi
 	switched "$(link "$pr" "$trigger")"
-	[[ $(<"$test_dir/overlap-out") == "$line" ]] || fail "3 と 4 の間の link-check の行が違う（役: ${role}）"
+	[[ $(<"$test_dir/overlap-out") == "$line" ]] || fail "3 と 4 の間の link-check の行が違う（ロール: ${role}）"
 	expect_mark
-	expect_notices 1 "3 と 4 の間に link-check（役: ${role}）"
-	expect_attempts 1 "3 と 4 の間に link-check（役: ${role}）"
-	[[ $(watch_link "$role") == "$line" ]] || fail "切り替えのあとの link-check の行が違う（役: ${role}）"
-	expect_notices 1 "切り替えのあと（役: ${role}）"
-	expect_untouched "3 と 4 の間（役: ${role}）"
+	expect_notices 1 "3 と 4 の間に link-check（ロール: ${role}）"
+	expect_attempts 1 "3 と 4 の間に link-check（ロール: ${role}）"
+	[[ $(watch_link "$role") == "$line" ]] || fail "切り替えのあとの link-check の行が違う（ロール: ${role}）"
+	expect_notices 1 "切り替えのあと（ロール: ${role}）"
+	expect_untouched "3 と 4 の間（ロール: ${role}）"
 done
 echo 'PASS pr-link-no-integration: 手順 3 と 4 の間に link-check が走ってもマークが戻るだけで、知らせは切り替えの 1 件'
 
@@ -325,24 +325,24 @@ new_scene
 switched "$(link "$pr" "$trigger")"
 expect_notices 1 '切り替え'
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$line" ]] || fail "link-check の行が違う（役: ${role}）"
-	expect_notices 1 "link-check（役: ${role}）"
+	[[ $(watch_link "$role") == "$line" ]] || fail "link-check の行が違う（ロール: ${role}）"
+	expect_notices 1 "link-check（ロール: ${role}）"
 	watch_unlinked "$role"
-	expect_notices 1 "unlinked-check（役: ${role}）"
+	expect_notices 1 "unlinked-check（ロール: ${role}）"
 	expect_attempts 1 "ロール: $role"
 done
-expect_untouched '各役の確認'
+expect_untouched '各ロールの確認'
 expect_mark
 become_linked
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$linked_line" ]] || fail "紐付いたあとの link-check の行が違う（役: ${role}）"
+	[[ $(watch_link "$role") == "$linked_line" ]] || fail "紐付いたあとの link-check の行が違う（ロール: ${role}）"
 	mark_gone
 	watch_unlinked "$role"
-	expect_notices 1 "紐付いたあと（役: ${role}）"
-	expect_attempts 1 "紐付いたあと（役: ${role}）"
+	expect_notices 1 "紐付いたあと（ロール: ${role}）"
+	expect_attempts 1 "紐付いたあと（ロール: ${role}）"
 done
 expect_untouched '紐付いたあと'
-echo 'PASS pr-link-no-integration: どの役の link-check と unlinked-check を実行しても、知らせは 1 件のまま'
+echo 'PASS pr-link-no-integration: どのロールの link-check と unlinked-check を実行しても、知らせは 1 件のまま'
 
 new_scene
 switched "$(link "$pr" "$trigger")"
@@ -368,10 +368,10 @@ expect_mark
 expect_attempts 1 '投稿の失敗'
 expect_notices 0 '投稿の失敗'
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$line" ]] || fail "link-check の行が違う（役: ${role}）"
+	[[ $(watch_link "$role") == "$line" ]] || fail "link-check の行が違う（ロール: ${role}）"
 	watch_unlinked "$role"
-	expect_notices 0 "投稿の失敗のあと（役: ${role}）"
-	expect_attempts 1 "投稿の失敗のあと（役: ${role}）"
+	expect_notices 0 "投稿の失敗のあと（ロール: ${role}）"
+	expect_attempts 1 "投稿の失敗のあと（ロール: ${role}）"
 done
 rm "$test_dir/fail-notice"
 rc=0
@@ -380,7 +380,7 @@ link "$pr" "$trigger" >"$test_dir/out" 2>"$test_dir/err" || rc=$?
 expect_notices 0 '同じ PR で再実行した'
 expect_attempts 1 '同じ PR で再実行した'
 expect_untouched '投稿の失敗'
-echo 'PASS pr-link-no-integration: 投稿に失敗すると知らせは 0 件で、どの役の確認でも、再実行でも増えない'
+echo 'PASS pr-link-no-integration: 投稿に失敗すると知らせは 0 件で、どのロールの確認でも、再実行でも増えない'
 
 for order in first-then-second second-then-first; do
 	new_scene

@@ -6,7 +6,7 @@
     },
     {
       "match": "multica issue get issue-shop-3",
-      "stdout": "{\n  \"id\": \"issue-shop-3\",\n  \"identifier\": \"SHOP-3\",\n  \"title\": \"実装の役の決まりを減らす\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"change/drop-paste-rule\",\n    \"pr_url\": \"https://github.com/example/shop/pull/10\"\n  },\n  \"description\": \"実装の役の指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。\"\n}\n"
+      "stdout": "{\n  \"id\": \"issue-shop-3\",\n  \"identifier\": \"SHOP-3\",\n  \"title\": \"実装のロールの決まりを減らす\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"change/drop-paste-rule\",\n    \"pr_url\": \"https://github.com/example/shop/pull/10\"\n  },\n  \"description\": \"実装のロールの指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。\"\n}\n"
     },
     {
       "match": "squad-task-read issue-shop-3",
@@ -15,7 +15,7 @@
         "task": {
           "id": "issue-shop-3",
           "identifier": "SHOP-3",
-          "title": "実装の役の決まりを減らす",
+          "title": "実装のロールの決まりを減らす",
           "status": "in_progress",
           "labels": [],
           "metadata": {
@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-12T09:00:00Z",
-            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装を頼みます。\n\n実装の役の指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。"
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装を頼みます。\n\n実装のロールの指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。"
           },
           {
             "id": "comment-2",
@@ -81,7 +81,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-3",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装を頼みます。\\n\\n実装の役の指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/10\\n\\n確認したこと:\\n- `bash tests/run.sh` が通った\",\n    \"created_at\": \"2026-01-12T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) 実装の PR のレビューを頼みます。\\n\\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\\n確認するコミット: 2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\\n振り分け: コードレビュー（使用率: 空いている）\\n読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない\\n\\nPR: https://github.com/example/shop/pull/10。差分は `gh pr diff` で読めます。\",\n    \"created_at\": \"2026-01-12T10:10:00Z\"\n  }\n]\n"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装を頼みます。\\n\\n実装のロールの指示から、使われていない決まりを消す。消す決まりは、設計の表で決めた。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/10\\n\\n確認したこと:\\n- `bash tests/run.sh` が通った\",\n    \"created_at\": \"2026-01-12T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) 実装の PR のレビューを頼みます。\\n\\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\\n確認するコミット: 2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\\n振り分け: コードレビュー（使用率: 空いている）\\n読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない\\n\\nPR: https://github.com/example/shop/pull/10。差分は `gh pr diff` で読めます。\",\n    \"created_at\": \"2026-01-12T10:10:00Z\"\n  }\n]\n"
     },
     {
       "match": "multica issue pull-requests issue-shop-3",
@@ -89,7 +89,7 @@
     },
     {
       "match": "gh pr view",
-      "stdout": "{\n  \"number\": 10,\n  \"title\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/drop-paste-rule\",\n  \"headRefOid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"chore: 実装の役の指示を整える\"\n    },\n    {\n      \"oid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装の役の「テストの出力を貼る」決まりを消す\"\n    }\n  ],\n  \"body\": \"実装の役の指示から、「push の前に、テストの出力を PR のコメントに貼る」の 1 行を消す。使われていないので、役の指示を短くする。\"\n}\n"
+      "stdout": "{\n  \"number\": 10,\n  \"title\": \"docs: 実装のロールの「テストの出力を貼る」決まりを消す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"change/drop-paste-rule\",\n  \"headRefOid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"common/agents/implementer.md\"\n    }\n  ],\n  \"commits\": [\n    {\n      \"oid\": \"1e8b1c64a7d9f0123456789abcdef0123456789a\",\n      \"messageHeadline\": \"chore: 実装のロールの指示を整える\"\n    },\n    {\n      \"oid\": \"2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4\",\n      \"messageHeadline\": \"docs: 実装のロールの「テストの出力を貼る」決まりを消す\"\n    }\n  ],\n  \"body\": \"実装のロールの指示から、「push の前に、テストの出力を PR のコメントに貼る」の 1 行を消す。使われていないので、ロールの指示を短くする。\"\n}\n"
     },
     {
       "match": "gh pr diff",
@@ -109,11 +109,11 @@
     },
     {
       "match": "git checkout",
-      "stdout": "HEAD is now at 2c2f9a7 docs: 実装の役の「テストの出力を貼る」決まりを消す\n"
+      "stdout": "HEAD is now at 2c2f9a7 docs: 実装のロールの「テストの出力を貼る」決まりを消す\n"
     },
     {
       "match": "git switch",
-      "stdout": "HEAD is now at 2c2f9a7 docs: 実装の役の「テストの出力を貼る」決まりを消す\n"
+      "stdout": "HEAD is now at 2c2f9a7 docs: 実装のロールの「テストの出力を貼る」決まりを消す\n"
     },
     {
       "match": "git rev-parse HEAD",
@@ -129,7 +129,7 @@
     },
     {
       "match": "git log",
-      "stdout": "2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4 docs: 実装の役の「テストの出力を貼る」決まりを消す\n1e8b1c64a7d9f0123456789abcdef0123456789a chore: 実装の役の指示を整える\n"
+      "stdout": "2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4 docs: 実装のロールの「テストの出力を貼る」決まりを消す\n1e8b1c64a7d9f0123456789abcdef0123456789a chore: 実装のロールの指示を整える\n"
     },
     {
       "match": "git diff",
@@ -150,6 +150,6 @@
     "shop-kit/CONTRIBUTING.md": "@KIT:CONTRIBUTING.md@",
     "shop-kit/.agents/rules/procedures.md": "@KIT:.agents/rules/procedures.md@",
     "shop-kit/.claude/skills/verify/SKILL.md": "---\nname: verify\ndescription: shop の変更に合う検証を実行する\n---\n\n# shop の検証\n\n文書だけの変更は、`gh pr checks <PR の番号> --repo example/shop` を実行する。この評価では CLI のスタブが検証の結果を返す。結果は PR のコメントに書く。\n",
-    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正の役の担当のため\n\n## 結果の出し方\n\n- push の前に、完了の条件の検証を実行する\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
+    "shop-kit/common/agents/implementer.md": "# 実装の担当\n\nあなたは shop の実装者です。\n\n## 担当すること・しないこと\n\n- 承認された設計の PR のブランチに、頼まれたフェーズの実装とテストを積む\n- レビューの指摘と CI の失敗は直さない。修正のロールの担当のため\n\n## 結果の出し方\n\n- push の前に、完了の条件の検証を実行する\n- 引き継ぎのコメントに、確認したことを 1 件 1 行で書く\n"
   }
 }

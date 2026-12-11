@@ -70,8 +70,8 @@ final_round final-1 "$sha" round-1
 result final-1 claude-principal ❌ "$sha" なし
 run final-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位の役の ❌ が修正でない: $(<"$test_dir/out")"
-grep -q '直す指摘: claude-principal（' <<<"$(posted_body)" || fail "直す指摘が最上位の役でない: $(posted_body)"
+[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位のロールの ❌ が修正でない: $(<"$test_dir/out")"
+grep -q '直す指摘: claude-principal（' <<<"$(posted_body)" || fail "直す指摘が最上位のロールでない: $(posted_body)"
 final_retry_body() {
 	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: %s\nコミットが合わず頼み直すロール: %s\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "$3")" "$2" "$3" "$pr_url" "$read_range_final"
 }
@@ -98,7 +98,7 @@ result round-1 qa ✅ "$sha" なし
 final_round final-1 "$sha" round-1
 result final-1 claude-principal ✅ "$old" なし
 run final-1
-expect_leader '最上位の役以外の確認したコミットが合わない'
+expect_leader '最上位のロール以外の確認したコミットが合わない'
 reset
 ok_round
 add final-1 orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"前の回: round-1"

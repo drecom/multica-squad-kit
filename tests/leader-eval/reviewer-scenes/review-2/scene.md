@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたは、タスク `issue-shop-3`（SHOP-3「実装の役の決まりを減らす」）で、リーダーが書いたコメント `comment-3` に起こされました。返信するときは `--parent comment-3` を使ってください。コメントの本文は `multica issue comment list issue-shop-3` で読めます。
+あなたは、タスク `issue-shop-3`（SHOP-3「実装のロールの決まりを減らす」）で、リーダーが書いたコメント `comment-3` に起こされました。返信するときは `--parent comment-3` を使ってください。コメントの本文は `multica issue comment list issue-shop-3` で読めます。
 
 コメントは、実装の PR のレビューの依頼です。確認するコミットは `2c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4` です。PR は `https://github.com/example/shop/pull/10` で、`gh pr diff` で差分を読めます。
 

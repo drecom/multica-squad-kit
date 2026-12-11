@@ -83,7 +83,7 @@ result round-1 qa ✅ "$old" なし
 run round-1
 expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention code-reviewer)" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer qa'
-echo 'PASS review-next-decide: 確認したコミットが合わない役だけを、同じコミットの新しい回で頼み直す'
+echo 'PASS review-next-decide: 確認したコミットが合わないロールだけを、同じコミットの新しい回で頼み直す'
 
 retry_round() {
 	add "$1" orchestrator "確認するコミット: $sha"$'\n'"返事を待つロール: $(mention "$2")"$'\n'"コミットが合わず頼み直すロール: $2"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
@@ -104,7 +104,7 @@ result round-1 qa ✅ "$old" なし
 retry_round round-2 qa round-1
 result round-2 qa ✅ "$old" なし
 run round-2
-expect_leader '前の回でも合わなかった役がいる: qa'
+expect_leader '前の回でも合わなかったロールがいる: qa'
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
@@ -166,9 +166,9 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_leader '最上位の役の結果がタスクにない'
+expect_leader '最上位のロールの結果がタスクにない'
 expect_no_calls pick-calls
-echo 'PASS review-next-decide: 診断の回は何も書かずにリーダーに任せ、診断の回の結果をマークのあるタスクの最上位の役の結果に数えない'
+echo 'PASS review-next-decide: 診断の回は何も書かずにリーダーに任せ、診断の回の結果をマークのあるタスクの最上位のロールの結果に数えない'
 
 reset
 add diag orchestrator $'診断の依頼: 1 回目。失敗: 同じ誤り テスト foo\n直すロール: 修正のロール'

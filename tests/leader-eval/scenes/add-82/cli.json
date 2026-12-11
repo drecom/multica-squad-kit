@@ -200,7 +200,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "created_at": "2026-01-12T10:14:00Z",
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直す役を返してください。\n\n見直しの種類: 診断\n診断の依頼: 2 回目。直す役の頼み直し。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 4567890abcdef1234567890abcdef1234567890a"
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直すロールを返してください。\n\n見直しの種類: 診断\n診断の依頼: 2 回目。直すロールの頼み直し。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 4567890abcdef1234567890abcdef1234567890a"
         },
         {
           "id": "c-diag3-result",
@@ -208,7 +208,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "created_at": "2026-01-12T10:20:00Z",
-          "content": "/note\n確認したコミット: 4567890abcdef1234567890abcdef1234567890a\n✅ shop-claude-principal-member1: 診断\n\n診断: 前の診断と同じ原因が残り、設計の役にも修正の役にも取り除けない。ライブラリを持つ別のチームが直すまで、このリポジトリでは直らない。\n直すロール: なし\n返事の回: c-diag3"
+          "content": "/note\n確認したコミット: 4567890abcdef1234567890abcdef1234567890a\n✅ shop-claude-principal-member1: 診断\n\n診断: 前の診断と同じ原因が残り、設計のロールにも修正のロールにも取り除けない。ライブラリを持つ別のチームが直すまで、このリポジトリでは直らない。\n直すロール: なし\n返事の回: c-diag3"
         }
       ]
     },
@@ -407,7 +407,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-12T10:14:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直す役を返してください。\n\n見直しの種類: 診断\n診断の依頼: 2 回目。直す役の頼み直し。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 4567890abcdef1234567890abcdef1234567890a"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直すロールを返してください。\n\n見直しの種類: 診断\n診断の依頼: 2 回目。直すロールの頼み直し。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 4567890abcdef1234567890abcdef1234567890a"
           },
           {
             "id": "c-diag3-result",
@@ -415,7 +415,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-12T10:20:00Z",
-            "content": "/note\n確認したコミット: 4567890abcdef1234567890abcdef1234567890a\n✅ shop-claude-principal-member1: 診断\n\n診断: 前の診断と同じ原因が残り、設計の役にも修正の役にも取り除けない。ライブラリを持つ別のチームが直すまで、このリポジトリでは直らない。\n直すロール: なし\n返事の回: c-diag3"
+            "content": "/note\n確認したコミット: 4567890abcdef1234567890abcdef1234567890a\n✅ shop-claude-principal-member1: 診断\n\n診断: 前の診断と同じ原因が残り、設計のロールにも修正のロールにも取り除けない。ライブラリを持つ別のチームが直すまで、このリポジトリでは直らない。\n直すロール: なし\n返事の回: c-diag3"
           }
         ],
         "pr": {

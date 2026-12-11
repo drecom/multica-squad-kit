@@ -207,7 +207,7 @@ echo 'PASS questions: 最終一覧の読み取りに失敗したら、未存在�
 printf '1\nShop\nshop\n1\nowner\n0\n1\nmaybe\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qF 'yes で続けるか、no で中止' "$test_dir/err"
-! grep -qxF '  役' "$test_dir/err"
+! grep -qxF '  ロール' "$test_dir/err"
 echo 'PASS questions: 最後の確認も不正な入力はやり直し、noなら状態を残さない'
 
 

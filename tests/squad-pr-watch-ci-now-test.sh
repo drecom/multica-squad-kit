@@ -87,7 +87,7 @@ fixture issue-runs direct | jq '[. + {agent_id:"fixer",status:"running"}]' >"$te
 check_now $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）'
 check_held $'CI / test\nexternal'
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み'
-echo 'PASS ci-now: 作業中の役は保留し、ci-held が引き継いだあとは知らせ済みとして扱う'
+echo 'PASS ci-now: 作業中のロールは保留し、ci-held が引き継いだあとは知らせ済みとして扱う'
 for value in done cancelled merged closed no-checks success pending cancelled-check; do
 	reset_fixture
 	case $value in
@@ -128,6 +128,6 @@ for count in 0 1 2 3 5; do
 	status=0
 	bash "$script" ci-now "${args[@]:0:$count}" >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == 2 && ! -s $test_dir/output ]]
-	grep -qF 'ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視役の ID>' "$test_dir/error"
+	grep -qF 'ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID>' "$test_dir/error"
 done
 echo 'PASS ci-now: 引数の不足・過剰は、使い方と終了コード2を返す'

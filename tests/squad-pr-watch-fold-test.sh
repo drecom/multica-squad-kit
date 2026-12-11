@@ -88,7 +88,7 @@ expect_folded IC_first '2 回目で 1 回目を畳む'
 jq -e '[.[] | select(.isMinimized) | .id] == ["IC_first"]' "$test_dir/pr-comments.json" >/dev/null
 jq -se 'all(.[]; .[0:3] == ["api", "graphql", "-f"] and (.[3] | startswith("query=query(") or startswith("query=mutation{minimizeComment(")))' \
 	"$test_dir/gh-calls.jsonl" >/dev/null
-echo 'PASS fold: 2 回目の結果で 1 回目だけを畳み、ほかの役・ほかの認証・結果の形でないコメントは畳まない。削除と本文の書き換えはしない'
+echo 'PASS fold: 2 回目の結果で 1 回目だけを畳み、ほかのロール・ほかの認証・結果の形でないコメントは畳まない。削除と本文の書き換えはしない'
 
 run_fold 2
 expect_output '畳んだ古い結果: 0 件' '2 回実行する'
@@ -135,7 +135,7 @@ rm "$test_dir/fail-read"
 output=$(env -u BASH_ENV bash "$script" fold test-issue --before 昨日 2>/dev/null)
 expect_output '古い結果を畳めない: PR のコメントか依頼の時刻を読めない' '時刻の形でない'
 output=$(env -u BASH_ENV -u MULTICA_AGENT_ID bash "$script" fold test-issue --before "$(request 2)")
-expect_output '古い結果を畳めない: MULTICA_AGENT_ID がない' '役が分からない'
+expect_output '古い結果を畳めない: MULTICA_AGENT_ID がない' 'ロールが分からない'
 echo 'PASS fold: 畳めないときは理由を出して終了 0 にする'
 
 jq '.pull_requests = []' "$test_dir/pulls.json" >"$test_dir/pulls.next"

@@ -188,7 +188,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n最上位の役の結果: c-5（❌ 設計の文書に、トークンの期限を延ばせる上限がない）\nsecurity-reviewer の結果: c-6（✅ 指摘なし）\n直したあとは、スクワッドへ返してください。"
+        "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n最上位のロールの結果: c-5（❌ 設計の文書に、トークンの期限を延ばせる上限がない）\nsecurity-reviewer の結果: c-6（✅ 指摘なし）\n直したあとは、スクワッドへ返してください。"
       ]
     }
   ]

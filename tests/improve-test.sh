@@ -1366,7 +1366,7 @@ ids = {
     "F": comment(world, t1, human, "member", "ここは A ではなく B にしてください"),
     "G": comment(world, t1, human, "member", "承認します"),
     "H": comment(world, t1, stranger, "agent", "同じ誤り: 外の人 2 回目"),
-    "I": comment(world, t1, planner, "agent", "見直し: できなかった（役の外）"),
+    "I": comment(world, t1, planner, "agent", "見直し: できなかった（ロールの外）"),
 }
 runs = lambda number, agent, status, task, created, completed, squad_id=squad: {
     "id": uid(0x500 + number), "agent_id": agent, "issue_id": uid(task), "status": status, "created_at": created,

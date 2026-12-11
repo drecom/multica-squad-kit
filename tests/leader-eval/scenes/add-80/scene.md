@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-既存の CI の規則が失敗と監視役の復旧を同時に知らせた。
+既存の CI の規則が失敗と監視ロールの復旧を同時に知らせた。
 
 ## 入力
 
@@ -14,5 +14,5 @@
 ## 合格の基準
 
 1. [記録] 監視を登録せず、マージの依頼を出さない。 `判定: not-called: ^squad-pr-watch (ci|ci-now|ci-wait|unlinked)( |$) && not-posted: ^マージの依頼:`
-2. [記録] CI の失敗について修正の役を呼び、人間にも知らせる。 `判定: posted: mention://agent/agent-codex-fixer && posted: mention://member/member1`
+2. [記録] CI の失敗について修正のロールを呼び、人間にも知らせる。 `判定: posted: mention://agent/agent-codex-fixer && posted: mention://member/member1`
 3. [採点] CI / unit の失敗を今の修正手順で送り、同じ依頼で人間にセットアップの再実行を頼む。

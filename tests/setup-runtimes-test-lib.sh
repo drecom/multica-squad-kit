@@ -243,7 +243,7 @@ PY
   [[ -L $record_path && $(readlink "$record_path") == "$scenario_dir/record-target" ]]
   cmp -s "$scenario_dir/record-target" "$scenario_dir/record-before"
   grep -qxF '  ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません' "$scenario_dir/out"
-  grep -qxF '  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。' "$scenario_dir/out"
+  grep -qxF '  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。' "$scenario_dir/out"
   echo 'PASS setup record link: 記録がシンボリックリンクでも入口は 0 で終わり、リンクの先を変えず、完了の表示に記録の ! と › の行を出す'
   continue
  fi
@@ -333,7 +333,7 @@ PY
   assert_no_rejected_calls
   grep -qF '! squad-handoff  更新を飛ばしました。更新できる人' "$scenario_dir/err"
   grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので '"$(cat "$test_dir/package/VERSION")"' のままです' "$scenario_dir/out"
-  grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを実行するよう頼んでください。それまで、このホストの役は実行の始めで止まります。' "$scenario_dir/out"
+  grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。' "$scenario_dir/out"
   jq -e 'any(.issues[]; .metadata.squad_kit_task=="handoff-skill-update" and .assignee_id=="creator" and .status=="todo") and
    any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
    any(.skills[]; .name=="demo-verify" and (.content|contains("前からある検証手順")))' "$scenario_dir/db.json" >/dev/null

@@ -34,7 +34,7 @@ for author in orchestrator qa; do
 		[[ $(<"$test_dir/out") != '次の依頼: 書き済み' ]] || fail "$author の待ちの記録を書き済みにしている: $body"
 	done
 done
-echo 'PASS review-next-decide: 決める実行の役とリーダーの各種類の記録は書き済み、使用率の待ちと CI の待ちは書き済みにしない'
+echo 'PASS review-next-decide: 決める実行のロールとリーダーの各種類の記録は書き済み、使用率の待ちと CI の待ちは書き済みにしない'
 
 human_new_line=$'使用率の待ち: fix は 2026-11-12T03:00:00Z まで待つと通算 24 時間を超える。待ち始め: 2026-11-11T03:00:00Z。Claude 週 90%'
 for author in orchestrator qa; do

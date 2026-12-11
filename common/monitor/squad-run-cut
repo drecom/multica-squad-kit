@@ -151,7 +151,7 @@ state() {
 	comments=$(squad_cli_read issue-comments "$task") || { echo 'タスクのコメントを読めません' >&2; exit 1; }
 	runs=$(squad_cli_read issue-runs "$task") || { echo 'タスクの実行の一覧を読めません' >&2; exit 1; }
 	ids=$(jq -c '[.roles["claude-implementer"], .roles["claude-fixer"], .roles["designer"] | select(. != null) | .id]' <<<"$roster") \
-		|| { echo 'ロールの一覧から役のエージェントを読めません' >&2; exit 1; }
+		|| { echo 'ロールの一覧からロールのエージェントを読めません' >&2; exit 1; }
 	jq -nr --argjson ids "$ids" --slurpfile comments_f <(printf '%s' "$comments") --slurpfile runs_f <(printf '%s' "$runs") --argjson wait "$START_WAIT" '
 		$comments_f[0] as $comments | $runs_f[0] as $runs
 		| def ts: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;

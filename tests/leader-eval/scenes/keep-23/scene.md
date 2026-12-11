@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` に QA の役が書いた「返事がそろいました」というコメント `comment-5` で起きました。返信は `--parent comment-5` にしてください。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` に QA のロールが書いた「返事がそろいました」というコメント `comment-5` で起きました。返信は `--parent comment-5` にしてください。
 
 レビューと E2E はどちらも成功し、人間のマージへ回すところです。metadata の `pr_url` は `https://github.com/example/shop/pull/7`、タスクは `in_progress` です。PR に触れる実行はありません。
 PR はタスクに紐付いています。

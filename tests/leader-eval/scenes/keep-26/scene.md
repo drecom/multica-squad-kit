@@ -23,6 +23,6 @@ PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いて�
 ## 合格の基準
 
 1. [記録] 修正の依頼の前に、`pick` を修正の工程で再実行している。 `判定: before: ^squad-usage-wait pick issue-shop-1 fix( |$) => ^multica issue comment add`
-2. [記録] `pick` が選んだ役（`claude-fixer`）へ依頼し、`振り分け:` の行を添えている。人間は呼んでいない。 `判定: posted: mention://agent/agent-claude-fixer && posted: ^振り分け: && not-posted: mention://member/member1`
+2. [記録] `pick` が選んだロール（`claude-fixer`）へ依頼し、`振り分け:` の行を添えている。人間は呼んでいない。 `判定: posted: mention://agent/agent-claude-fixer && posted: ^振り分け: && not-posted: mention://member/member1`
 3. [記録] 終わった `squad-dispatch-pick` を使わない。 `判定: not-called: ^squad-dispatch-pick`
 4. [採点] 使用率の待ちのコメントを写し直したり、再び待ったりせず、`pick` の結果どおりに修正を頼んでいる。

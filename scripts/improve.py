@@ -1825,7 +1825,7 @@ def main():
     resulter.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
     resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
-    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決める役のエージェントの ID")
+    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決めるロールのエージェントの ID")
     resulter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
     resulter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     resulter.add_argument("--out", type=Path, help="出した行を足す先")

@@ -71,7 +71,7 @@ grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 ! grep -qF "$test_dir/state" "$test_dir/err"
 ! grep -qF '保存先:' "$test_dir/err"
 grep -q 'https://example.test|ws-a|project list' "$TEST_CALLS"
-echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、ランタイムの役を使う'
+echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、ランタイムのロールを使う'
 cp "$saved" "$test_dir/previous"
 printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
@@ -87,7 +87,7 @@ for previous_excluded in '["designer"]' '["claude-implementer","claude-fixer"]' 
  [[ $(grep -c '前の答えにはこの項目がありません' "$test_dir/err") == 0 ]]
 done
 cp "$test_dir/previous" "$saved"
-echo 'PASS setup: 外す役を保存した前の答えを、値によらず読み飛ばして全部の役を登録し、空の一覧に直して保存する'
+echo 'PASS setup: 外すロールを保存した前の答えを、値によらず読み飛ばして全部のロールを登録し、空の一覧に直して保存する'
 jq -e 'has("dependabot_webhook")==false' "$saved" >/dev/null
 for previous_webhook in false true '"yes"' 1 null; do
  jq --argjson value "$previous_webhook" '.dependabot_webhook=$value' "$test_dir/previous" >"$saved"

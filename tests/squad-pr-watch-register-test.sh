@@ -13,9 +13,9 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 assert_jq -s 'all(.[]; .[0:2] != ["agent", "list"])' "$test_dir/calls.jsonl"
 reset_fixture
 (cd "$test_dir" && bash "$script" conflicts test-issue) >"$test_dir/output"
-assert_jq -s 'length == 1 and (.[0].body | contains("リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください"))
+assert_jq -s 'length == 1 and (.[0].body | contains("リーダーの「実装・修正の振り分け」に従い、有効な修正のロールを選んでください"))
 	and (.[0].body | contains("squad-dispatch-pick") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS 登録: 監視役 ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
+echo 'PASS 登録: 監視ロール ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
 
 ci_rule() {
 	fixture issue-wakeups | jq -c --arg id "$1" --arg agent "$2" --arg mode "$3" --arg event "$4" --argjson enabled "$5" --argjson paused "$6" \
@@ -55,7 +55,7 @@ register_ci "$(ci_rule other-agent other continuous checks_finished true null)" 
 	"$(ci_rule target monitor continuous checks_finished false null)"
 assert_jq -s 'length == 1' "$test_dir/wakeups.jsonl"
 [[ $(deleted_ids) == target && $(<"$test_dir/register-output") == *'"id"'* ]]
-echo 'PASS ci 登録: 別の役・once・別の条件・条件なしの規則は登録を止めず、消さない'
+echo 'PASS ci 登録: 別のロール・once・別の条件・条件なしの規則は登録を止めず、消さない'
 
 register_ci
 [[ $(metadata_writes) == 0 ]]
@@ -90,17 +90,17 @@ for family in claude codex; do
 	grep -qF 'leader-dispatch.md' "$test_dir/orchestrator"
 	if [[ $family == claude ]]; then family_name=Claude; else family_name=Codex; fi
 	grep -qF "$family_name ランタイムだけがある" "$test_dir/orchestrator"
-	awk '/^## 役の選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
+	awk '/^## ロールの選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
 	grep -qF 'squad-usage-wait pick <タスク> <implement | fix>' "$test_dir/dispatch-instructions"
 	grep -qF '片ランタイムならそのランタイムに固定して選ぶ' "$test_dir/dispatch-instructions"
-	grep -qF '`ロール:` のマークを、リーダーの指示の「このスクワッドの役」にある有効な役の一覧に対応させ' "$test_dir/dispatch-instructions"
+	grep -qF '`ロール:` のマークを、リーダーの指示の「このスクワッドのロール」にある有効なロールの一覧に対応させ' "$test_dir/dispatch-instructions"
 	if grep -qF 'squad-dispatch-pick' "$test_dir/orchestrator"; then exit 1; fi
 	fixers=$(awk '/^- `[^`]+-fixer`:/ {print}' "$test_dir/orchestrator")
 	[[ $fixers == "- \`$family-fixer\`: [@Role](mention://agent/agent-$family-fixer)" ]]
 	other=codex
 	[[ $family != codex ]] || other=claude
 	if grep -qF "$other-fixer" "$test_dir/orchestrator"; then exit 1; fi
-	echo "PASS conflicts: $family のみでは通知から pick による選び方と有効な修正役へたどれる"
+	echo "PASS conflicts: $family のみでは通知から pick による選び方と有効な修正ロールへたどれる"
 done
 
 clock_dir="$test_dir/clock"

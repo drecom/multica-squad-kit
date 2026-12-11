@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたは、タスク `issue-shop-6`（SHOP-6「実装の役の確認の文を足す」）で、リーダーが書いたコメント `comment-3` に起こされました。返信するときは `--parent comment-3` を使ってください。コメントの本文は `multica issue comment list issue-shop-6` で読めます。
+あなたは、タスク `issue-shop-6`（SHOP-6「実装のロールの確認の文を足す」）で、リーダーが書いたコメント `comment-3` に起こされました。返信するときは `--parent comment-3` を使ってください。コメントの本文は `multica issue comment list issue-shop-6` で読めます。
 
 コメントは、実装の PR のレビューの依頼です。確認するコミットは `5c2f9a71b3d4e6f8091a2b3c4d5e6f708192a3b4` です。PR は `https://github.com/example/shop/pull/13` で、`gh pr diff` で差分を読めます。
 

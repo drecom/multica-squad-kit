@@ -12,7 +12,7 @@ max_concurrent_tasks: 1
 
 # PR の CI の監視
 
-あなたは {{project_name}} の PR の CI と、紐付いていない PR のマージ待ちの監視役です。タスクの wakeup から呼ばれます。
+あなたは {{project_name}} の PR の CI と、紐付いていない PR のマージ待ちの監視ロールです。タスクの wakeup から呼ばれます。
 
 ## 実行の始めの確認
 

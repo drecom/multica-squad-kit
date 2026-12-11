@@ -77,4 +77,4 @@ printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 run final-1
 expect_status 0
 expect_call_lacks pr-watch-calls ci-held
-echo 'PASS review-next-decide: 保留した失敗は、CI を待っているタスクと、監視役がある構成の最終レビューの回では読まない'
+echo 'PASS review-next-decide: 保留した失敗は、CI を待っているタスクと、監視ロールがある構成の最終レビューの回では読まない'

@@ -278,7 +278,7 @@ for hooks_off in '{"disableAllHooks":true}' '{"disableAllHooks":true,"permission
 done
 printf '{"disableAllHooks":false}\n' >"$settings"
 settings_run
-echo 'PASS host: disableAllHooks が true の既存設定は、書き換えず、役の登録とデーモンの操作の前に止めて直し方を案内する（false は通す）'
+echo 'PASS host: disableAllHooks が true の既存設定は、書き換えず、ロールの登録とデーモンの操作の前に止めて直し方を案内する（false は通す）'
 
 rm "$settings"
 for target in "$test_dir/kit-settings.json" "$test_dir/missing-settings.json"; do
@@ -336,7 +336,7 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  cmp "$root/common/guard/$file" "$target"
  [[ -x $target ]]
 done
-echo 'PASS host: 新しいガードと分割のモジュールは、マークのない既存のファイルを上書きせず役の登録の前に止め、マークのある古い内容は原本に戻す'
+echo 'PASS host: 新しいガードと分割のモジュールは、マークのない既存のファイルを上書きせずロールの登録の前に止め、マークのある古い内容は原本に戻す'
 
 for file in stop-failure session-start session-end; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
@@ -484,7 +484,7 @@ cp "$test_dir/managed-record-original" "$record"
 set_mode running
 agent_env
 deny
-grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" "$test_dir/err"
+grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、ロールの実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" "$test_dir/err"
 cmp "$test_dir/preflight-original" "$preflight"
 cmp "$test_dir/other-watcher-original" "$other_watcher"
 cmp "$test_dir/managed-record-original" "$record"

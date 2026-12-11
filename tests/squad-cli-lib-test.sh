@@ -18,7 +18,7 @@ comments=$(jq -n '[
 want='[{"id":"h1","line":2,"reason":"囲み","kind":"info"},{"id":"a1","line":3,"reason":"引用","kind":"info"},{"id":"l1","line":1,"reason":"行頭の空白か書式文字","kind":"info"},{"id":"l2","line":2,"reason":"囲み","kind":"round"},{"id":"l3","line":1,"reason":"引用","kind":"record"},{"id":"l3","line":2,"reason":"引用","kind":"info"}]'
 out=$(squad_cli_control state "$comments" '["L"]' null)
 jq -e --argjson want "$want" '.id == null and .uncounted == $want' <<<"$out" >/dev/null || { printf '数えない行の一覧が違う: %s\n' "$out" >&2; exit 1; }
-echo 'PASS cli-lib: 回がなくても、数えない行を ID・行・理由・種類つきで一覧に出す（人間のコメント・役の結果・字下げの依頼）'
+echo 'PASS cli-lib: 回がなくても、数えない行を ID・行・理由・種類つきで一覧に出す（人間のコメント・ロールの結果・字下げの依頼）'
 
 path_of() { squad_cli_control analyze "$1" '["L"]' null | jq -r '.short_path'; }
 path_comment() {

@@ -57,7 +57,7 @@ check_merge() {
 check_merge_by_decider() {
 	local expect=$1 label=$2 json=$3 number=$4 out
 	out=$(squad_cli_control merge_requested "$(comments "$json" qa "$final_text")" '["L"]' null "$head" -- 2>/dev/null)
-	[[ $out == "$(merge_expect "$expect" "$json" decider)" ]] || fail "merge_requested（決める役）（${label}）: $(merge_expect "$expect" "$json" decider) のはずが: $out" "$json"
+	[[ $out == "$(merge_expect "$expect" "$json" decider)" ]] || fail "merge_requested（決めるロール）（${label}）: $(merge_expect "$expect" "$json" decider) のはずが: $out" "$json"
 }
 
 check_body() {
@@ -109,8 +109,8 @@ body_table '修正の依頼: 1 回目' r1 check_record_request
 body_table 'フロー: 短縮' r1 check_record_request
 [[ $body_table_count -eq $rows ]] || { echo "check_record の表の行が $rows でない: $body_table_count" >&2; exit 1; }
 
-check_body 1 '返事を待つロール: の行がない' '待つ役の行なし' '"確認するコミット: abc"'
-check_body 1 '返事を待つロール: にエージェントのメンションがない' '役名だけ' '"返事を待つロール: qa"'
+check_body 1 '返事を待つロール: の行がない' '待つロールの行なし' '"確認するコミット: abc"'
+check_body 1 '返事を待つロール: にエージェントのメンションがない' 'ロール名だけ' '"返事を待つロール: qa"'
 check_body 1 '3 行目: 囲み（*）' '囲みの中の結果の行は数えない。囲みの中の行を数えない行として出す' '"返事を待つロール: [@qa](mention://agent/qa)\n```\n返事の回: r1\n```"'
 check_body 1 '3 行目: 制御文字（*）' '最初の数えない固定の行。/note と CRLF と単独の CR も数える' '"/note\r\n根拠\r見直しの種類: ここに\u0000ある\n前の回: 次に\u001bある"'
 check_body 1 '6 行目: 閉じない囲み（*）' '2 つ目の囲みを開いた行から後の固定の行' '"/note\n```\n内容\n```\n~~~text\n返事を待つロール: x"'

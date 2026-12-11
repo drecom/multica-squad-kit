@@ -21,7 +21,7 @@ run principal 診断
 expect_status 0
 [[ $(dispatch_calls) == 'principal' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
-echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだ役と振り分けを、工程のマークを足して返す'
+echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだロールと振り分けを、工程のマークを足して返す'
 unreadable_pick() {
 	reset
 	printf '%s振り分け: Claude（理由）。Claude 週 20%%\n' "$1" >"$test_dir/dispatch-out"
@@ -215,7 +215,7 @@ run principal 最終レビュー
 expect_status 0
 expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: principal'
 [[ -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: 片ランタイムの構成では、そのランタイムの使用率だけを見て、上限に近くなければその役を選ぶ'
+echo 'PASS usage-wait: 片ランタイムの構成では、そのランタイムの使用率だけを見て、上限に近くなければそのロールを選ぶ'
 
 reset
 set_roster codex-principal
@@ -247,7 +247,7 @@ run designer
 expect_status 3
 expect_out "使用率の待ち: designer を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: planner と designer は、ロールの一覧の役のモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
+echo 'PASS usage-wait: planner と designer は、ロールの一覧のロールのモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
 
 reset
 set_roster claude-implementer

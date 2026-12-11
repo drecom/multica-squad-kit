@@ -115,11 +115,11 @@ for hops in 1 10; do
 	jq -s -e --arg round "r$hops" '.[0].body | endswith("返事の回: " + $round + "\n")' "$test_dir/posted.jsonl" >/dev/null
 	jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n")' "$test_dir/posted.jsonl" >/dev/null
 done
-echo 'PASS report: 役が書いた回は、前の回を 10 回までたどり、リーダーが書いた回のスクワッドで知らせる'
+echo 'PASS report: ロールが書いた回は、前の回を 10 回までたどり、リーダーが書いた回のスクワッドで知らせる'
 reset_calls
 chain_comments 3 not-a-leader >"$test_dir/comments.json"
 if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
-[[ ! -s $test_dir/output && $(<"$test_dir/error") == '返事を待つ役の登録がありません'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ ! -s $test_dir/output && $(<"$test_dir/error") == '返事を待つロールの登録がありません'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ ! -s $test_dir/posted.jsonl && -z $(slept) && -z $(decide_calls) && $(list_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 reset_calls
 chain_comments 11 >"$test_dir/comments.json"

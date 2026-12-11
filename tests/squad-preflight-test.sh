@@ -170,7 +170,7 @@ jq 'del(.skills)' "$test_dir/agent.json" >"$agent_response"
 run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 4 && ! -s $test_dir/err ]]
 grep -q 'すべての監視スクリプトが使えます' "$test_dir/out"
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
 assert_no_run_values 'fixture-run' "$test_dir/out"
 jq -se '. == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: 正常時はガードと実行の ID を確認し、CLI で 2 種類を読む'
@@ -205,19 +205,19 @@ echo 'PASS preflight: 欄を読む子のBashも、BASH_ENVを読み直してPATH
 	printf '%s\n' '{"active":1}' >"$test_dir/wrong-shape.json")
 PREFLIGHT_RUN_ID= PREFLIGHT_ENV_FILE="$test_dir/task-env.json" run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 6 && ! -s $test_dir/err && -s $test_dir/calls.jsonl ]]
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 実行の環境のファイル）。' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 実行の環境のファイル）。' "$test_dir/out"
 [[ ! -e $test_dir/token-in-cli-env ]]
 assert_no_run_values 'file-run|fake-preflight-env-token' "$test_dir/out" "$test_dir/err" "$test_dir/calls.jsonl"
 if [[ -e $test_dir/state ]]; then
 	assert_no_run_values 'fake-preflight-env-token' "$test_dir/state"
 fi
 PREFLIGHT_ENV_FILE=$'\xc2\xa0' run_preflight 0 "$guard_bin:$test_dir/tools"
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
 
 assert_task_env_failure() {
 	[[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
 	[[ $(wc -l <"$test_dir/err") -eq 2 ]]
-	grep -qF 'squad-preflight: フックが、この実行を役の実行と見分けられません' "$test_dir/err"
+	grep -qF 'squad-preflight: フックが、この実行をロールの実行と見分けられません' "$test_dir/err"
 	grep -qF "$1" "$test_dir/err"
 	grep -qxF '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。デーモンから起動した実行でないときは、この確認は通りません。' "$test_dir/err"
 	assert_no_run_values 'fake-preflight-env-token' "$test_dir/err"
@@ -241,7 +241,7 @@ mv "$test_dir/guard/task_env.py" "$test_dir/task_env.py"
 run_preflight 1 "$guard_bin:$test_dir/tools"
 [[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
 diff -u - "$test_dir/err" <<'EXPECTED'
-squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。）。
+squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行をロールの実行と見分けられません（squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。）。
 直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、モジュールを置き直してください。
 EXPECTED
 mv "$test_dir/task_env.py" "$test_dir/guard/task_env.py"
@@ -529,7 +529,7 @@ for change in body file extra missing; do
 	esac
 	run_skill_failure
 	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの監視スクリプトのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
-直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。" ]]
+直し方: この実行では進まない。呼ぶ人間が、ロールを動かし直す。" ]]
 	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/' 'extra.md'
 	jq -se 'any(.[]; .[0] == "skill")' "$test_dir/calls.jsonl" >/dev/null
 done
@@ -576,7 +576,7 @@ assert_origin_failure() {
 	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。
 直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを実行する。" ]]
 	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。
-squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。
+squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。
 squad-preflight: squad-list の欄を確認しました。
 squad-preflight: agent-get の欄を確認しました。' ]]
 }

@@ -41,7 +41,7 @@ expect_call_has pr-watch-calls 'unlinked test-issue round-1 ci-monitor --leader 
 expect_call_lacks pr-watch-calls 'unlinked test-issue round-1 --leader'
 [[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "CI が成功なのに、マージの依頼を書いていない: $(<"$test_dir/out")"
 
-reason='CI の監視ロールを決められない（渡された ID が指示の監視役と違う）'
+reason='CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）'
 for entry in ci unlinked cinow; do
 	reset
 	if [[ $entry != cinow ]]; then set_roster orchestrator code-reviewer qa; fi
@@ -111,7 +111,7 @@ ok_round
 printf '紐付け: 紐付いている pr: https://github.com/demo/project/pull/99\n' >"$test_dir/link-out"
 run round-1
 [[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
-echo 'PASS review-next-decide: 紐付いていない PR は、その場の CI（監視の役がある構成は ci-wait）とコンフリクトを確認し、止まる値ならリーダーに任せる'
+echo 'PASS review-next-decide: 紐付いていない PR は、その場の CI（監視のロールがある構成は ci-wait）とコンフリクトを確認し、止まる値ならリーダーに任せる'
 
 retry_merge_setup() {
 	reset

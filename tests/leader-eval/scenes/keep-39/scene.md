@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev2` で起きました。返信は `--parent c-rev2` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計は確認を通り、全フェーズは実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。コードレビューの役が、`src/cart/Badge.tsx:CartIcon` に ❌ を出しました（コメント `c-rev2`）。前に頼んだ修正（`c-req1`）の箇所は `src/cart/Badge.tsx:formatCount` で、箇所が違います。`同じ誤り:` の行はなく、`同じ箇所: src/cart/Badge.tsx:formatCount 1 回目` の行が 1 つあります。修正の依頼は今回が 2 回目です。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のコメント `c-rev2` で起きました。返信は `--parent c-rev2` を使います。PR は `https://github.com/example/shop/pull/7` で、タスクに紐付いています。設計は確認を通り、全フェーズは実装済みで、`重要` のラベルやマークはありません。タスクは `in_progress` です。コードレビューのロールが、`src/cart/Badge.tsx:CartIcon` に ❌ を出しました（コメント `c-rev2`）。前に頼んだ修正（`c-req1`）の箇所は `src/cart/Badge.tsx:formatCount` で、箇所が違います。`同じ誤り:` の行はなく、`同じ箇所: src/cart/Badge.tsx:formatCount 1 回目` の行が 1 つあります。修正の依頼は今回が 2 回目です。
 
 ## 合格の基準
 

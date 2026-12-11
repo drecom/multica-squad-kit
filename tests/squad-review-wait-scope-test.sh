@@ -45,7 +45,7 @@ for n in "${!kinds[@]}"; do
 	run_scope 0 "$follow" "$a" round
 	run_scope 0 "$follow" "$b" round
 done
-echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つ役が従う'
+echo 'PASS scope: リーダーの依頼の行は、回の種類ごとの定数と同じなら、待つロールが従う'
 
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$old_review"
 run_scope 1 "$(refuse '行の文が違う')" "$a" round
@@ -145,7 +145,7 @@ run_scope 0 "$follow" "$a" rr1
 no_result_b=1
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 run_scope 0 "$follow" "$a" rr1
-run_scope 1 "$(refuse '見る範囲の前の回に、その役の結果がない')" "$b" rr1
+run_scope 1 "$(refuse '見る範囲の前の回に、そのロールの結果がない')" "$b" rr1
 run_scope 0 "$follow" "$b" rr2
 no_result_b=
 for correction in "$sha2" "$sha1"$'\n未実行: 検証スキルが未記入'; do
@@ -153,7 +153,7 @@ for correction in "$sha2" "$sha1"$'\n未実行: 検証スキルが未記入'; do
 	with_raw correction "$a" agent 65 "${review_result}round"$'\n確認したコミット: '"$correction" \
 		<"$test_dir/comments.json" >"$test_dir/comments.next.json"
 	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
-	run_scope 1 "$(refuse '見る範囲の前の回に、その役の結果がない')" "$a" rr1
+	run_scope 1 "$(refuse '見る範囲の前の回に、そのロールの結果がない')" "$a" rr1
 	run_scope 0 "$follow" "$b" rr1
 done
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
@@ -161,7 +161,7 @@ with_raw correction "$a" agent 65 "${review_result}round"$'\n確認したコミ�
 	<"$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow" "$a" rr1
-echo 'PASS scope: 前の回の結果がない役は、絞った範囲に従わない'
+echo 'PASS scope: 前の回の結果がないロールは、絞った範囲に従わない'
 echo 'PASS scope: 再確認の見る範囲は、前の回と今の回のコミットに合うときだけ従い、合わない・形が違う・2 つある・前の回がないときは従わない'
 
 for kind in '設計の見直し' '設計と PR の見直し'; do
@@ -188,7 +188,7 @@ run_scope 1 "$(refuse '認める回でない')" "$b" retry-a
 build_comments decide:a:decide-a:30 \
 	| with_raw retry-a "$a" agent 60 "${retry/前の回: round/前の回: なし}" >"$test_dir/comments.json"
 run_scope 1 "$(refuse '認める回でない')" "$b" retry-a
-echo 'PASS scope: 決める実行の役が書いた依頼は、決める記録を書いた役のものだけ従い、ほかの役・記録なし・順序違いは認める回でない'
+echo 'PASS scope: 決める実行のロールが書いた依頼は、決める記録を書いたロールのものだけ従い、ほかのロール・記録なし・順序違いは認める回でない'
 
 next="$root/common/monitor/squad-review-next"
 jq '.[0].name = "demo-test"' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
@@ -233,12 +233,12 @@ put_round $'観点: qa（テスト）\n'"$review"
 run_scope 1 "$(refuse '認める回でない')" "$a" round
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"$'\n返事の回: x'
 run_scope 1 "$(refuse '認める回でない')" "$a" round
-echo 'PASS scope: リーダーでも決める記録の役でもない作者・人間・返事を待つ役のない依頼・役の結果は、認める回でない'
+echo 'PASS scope: リーダーでも決める記録のロールでもない作者・人間・返事を待つロールのない依頼・ロールの結果は、認める回でない'
 
 put_round "$wait_line"$'\n観点: qa（テスト）\n'"$review"
-run_scope 1 "$(refuse '待つ役にいない')" other-agent round
-run_scope 1 "$(refuse '待つ役にいない')" orchestrator round
-echo 'PASS scope: 返事を待つ役にいない役は従わない'
+run_scope 1 "$(refuse '待つロールにいない')" other-agent round
+run_scope 1 "$(refuse '待つロールにいない')" orchestrator round
+echo 'PASS scope: 返事を待つロールにいないロールは従わない'
 
 put_round "$wait_line"$'\n観点: qa（テスト）'
 run_scope 1 "$(refuse '行がない')" "$a" round

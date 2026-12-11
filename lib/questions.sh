@@ -543,13 +543,13 @@ confirmation_plan() {
 		if jq -e --arg id "$id" 'any(.[]; .member_type=="member" and .member_id==$id)' >/dev/null <<<"$roster"; then action=keep; else action=add; fi
 		plan_item 人間 "$action" "$name" || return 1
 	done < <(jq -r '.[]' <<<"$member_ids")
-	for role in ${extension_disabled_roles:-}; do plan_item 役 drop "$role" エージェントは残す || return 1; done
+	for role in ${extension_disabled_roles:-}; do plan_item ロール drop "$role" エージェントは残す || return 1; done
 	printf '%s\n' "$plan_rows"
 }
 confirmation_show() {
 	local plan=$1 group row mark name value count text separator=''
 	printf '\n' >&2
-	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 役; do
+	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 ロール; do
 		[[ $(jq --arg group "$group" '[.[]|select(.group==$group)]|length' <<<"$plan") != 0 ]] || continue
 		ui_line err strong "  $group"
 		while IFS= read -r row; do

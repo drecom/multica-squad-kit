@@ -114,7 +114,7 @@ dispatch_pick_main() (
 				elif $kind == "fix" or $size == "小さい" then "Codex" else "Claude" end)
 			elif $c.margin >= $x.margin then "Claude" else "Codex" end) as $chosen
 		| ((if $fallback then
-			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位の役の代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
+			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位のロールの代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
 				+ (if $global != "" then $global else
 					([$c.error, $x.error] | map(select(. != null)) | if length == 0 then ["使用率の読み取りに失敗した"] else . end | join("、")) end)]
 			else [] end) + ($excluded | map(

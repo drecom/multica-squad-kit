@@ -159,7 +159,7 @@ reset_db
 run
 jq -e '.leader_id=="agent-orchestrator" and (.instructions|contains("agent-orchestrator")) and .description=="Keep description"' "$TEST_DB/squad.json" >/dev/null
 jq -e 'length==18 and any(.[]; .member_id=="person-b" and .member_type=="member") and any(.[]; .member_id=="other-agent" and .role=="keep") and any(.[]; .member_id=="extra-person" and .role=="manual expertise") and all(.[]; .member_id!="agent-ci-monitor" and .member_id!="agent-usage-monitor" and .member_id!="agent-dependabot-merger")' "$TEST_DB/roster.json" >/dev/null
-echo 'PASS followup: 作成済みの器へ指示と有効な12役・選んだ人間を合わせ、監視を入れず、手で加えたメンバーを保つ'
+echo 'PASS followup: 作成済みの器へ指示と有効な12ロール・選んだ人間を合わせ、監視を入れず、手で加えたメンバーを保つ'
 jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の監視 demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
 [[ $(jq -sr '[.[][] | select(.kind=="schedule" and .timezone=="Asia/Tokyo")]|length' "$TEST_DB"/triggers-*.json) == 3 ]]
 jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null

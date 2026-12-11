@@ -25,11 +25,11 @@ jq -e '.CLAUDE_CODE_DISABLE_ADVISOR_TOOL=="1" and .CLAUDE_CODE_ENABLE_EXPERIMENT
 [[ $(jq -s '[.[]|select(.[0:2]==["agent","update"])]|length' "$TEST_DB/calls") == 2 ]]
 jq -e '.mcp_config=={}' "$TEST_DB/agents/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.mcp_config==null' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-echo 'PASS mcp: Claude の役の MCP の設定は拡張がなければ {} になり、Codex の役は空のまま'
+echo 'PASS mcp: Claude のロールの MCP の設定は拡張がなければ {} になり、Codex のロールは空のまま'
 echo 'PASS custom args: 引数だけの不一致でも更新し、両形式の上書きと重複を除き、ほかの引数の順を保つ'
 echo 'PASS custom args: shell_snapshot の両形式の --enable を除き、ほかの機能の有効化は順も保つ'
-echo 'PASS custom args: Codex のままの役では人の --agents で止まらず、その値を保つ'
-echo 'PASS Claude settings: 古いキットの両形式の引数と対象外の役の変数を除き、人の引数とアドバイザーを止める変数は保つ'
+echo 'PASS custom args: Codex のままのロールでは人の --agents で止まらず、その値を保つ'
+echo 'PASS Claude settings: 古いキットの両形式の引数と対象外のロールの変数を除き、人の引数とアドバイザーを止める変数は保つ'
 
 agent_file=$TEST_DB/agents/agent-demo-designer-owner.json
 cp "$agent_file" "$test_dir/agent-before"
@@ -38,7 +38,7 @@ run
 jq -e "$CLAUDE_ARGS_DEF"'
  .custom_args==(["--keep","value","--agents","{\"squad-old\":{},\"personal\":{}}","--agents={\"squad-legacy\":{}}"]+claude_args)' "$agent_file" >/dev/null
 cp "$test_dir/agent-before" "$agent_file"
-echo 'PASS custom args: Claude の役でも人の --agents を保ち、キットが試しで書いた 2 つちょうどの定義だけ外す'
+echo 'PASS custom args: Claude のロールでも人の --agents を保ち、キットが試しで書いた 2 つちょうどの定義だけ外す'
 
 for form in separate equals; do
 	if [[ $form == separate ]]; then

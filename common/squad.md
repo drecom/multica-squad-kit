@@ -8,7 +8,7 @@
 - {{agent.orchestrator.name}} がリーダーとして進める。不足している要件や設計は人間に補ってもらう
 <!-- ENDIF -->
 - 設計の確認が通った設計のフェーズを 1 つずつ頼む。全部のフェーズが積まれてからレビューへ回す。バグは再現手順と期待する動作を確認し、不足は起票者へ返す
-- 新しいコードとバグの修正は実装の役、レビューの指摘・main とのコンフリクト・CI の失敗は修正の役へ回す。設計変更や新機能が必要として戻った仕事は実装の役へ回す
+- 新しいコードとバグの修正は実装のロール、レビューの指摘・main とのコンフリクト・CI の失敗は修正のロールへ回す。設計変更や新機能が必要として戻った仕事は実装のロールへ回す
 <!-- IF claude-implementer -->
 - Claude の実装: {{agent.claude-implementer.name}}、修正: {{agent.claude-fixer.name}}
 <!-- ENDIF -->
@@ -23,8 +23,8 @@
 - Codex の最上位: {{agent.codex-principal.name}}
 <!-- ENDIF -->
 <!-- ENDIF -->
-- まず {{agent.code-reviewer.name}} がレビューし、修正の役が直す
-- 次のうち変更に合う観点だけを並行で頼み、指摘を修正の役へ回す。全員の返事をそろえてから判断する
+- まず {{agent.code-reviewer.name}} がレビューし、修正のロールが直す
+- 次のうち変更に合う観点だけを並行で頼み、指摘を修正のロールへ回す。全員の返事をそろえてから判断する
 - E2E: {{agent.qa.name}}
 - UX: {{agent.ux-reviewer.name}}。画面に触れない変更では頼まない
 - セキュリティ: {{agent.security-reviewer.name}}

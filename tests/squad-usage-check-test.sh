@@ -391,9 +391,9 @@ t='[使用上限] 枠（claude:test-key）'
 transition_case claude:test-key "$t" warn error '使用量を取れなくなり、監視できていない。ログインや表示の形が変わっていないか確認する'
 transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる'
 l='[ログイン] 枠（login:claude）'
-transition_case login:claude "$l" warn error 'ログインしていない。このツールの役はすべて失敗する'
+transition_case login:claude "$l" warn error 'ログインしていない。このツールのロールはすべて失敗する'
 transition_case login:claude "$l" error unverified 'ログインを確認できない。バージョンとログインを確認する'
-transition_case login:claude "$l" unverified error 'ログインしていない。このツールの役はすべて失敗する'
+transition_case login:claude "$l" unverified error 'ログインしていない。このツールのロールはすべて失敗する'
 transition_case login:claude "$l" warn unverified 'ログインを確認できない。バージョンとログインを確認する'
 
 (
@@ -428,7 +428,7 @@ assert_initial_login_ok() {
 }
 
 sentence_warn='期限が近い。期限の前に、manual.md の手順でログインし直す'
-sentence_error='ログインしていない。このツールの役はすべて失敗する'
+sentence_error='ログインしていない。このツールのロールはすべて失敗する'
 sentence_unverified='ログインを確認できない。バージョンとログインを確認する'
 
 login_state_case() {

@@ -45,7 +45,7 @@ for body in $'> 前の回: round-1' $'  前の回: round-1' $'<div>\n前の回: 
 	run round-1
 	wrote_once
 done
-echo 'PASS review-next-decide: メンバーのコメントと役の結果（返事の回: あり）の読めない書き方は、候補にせず、次の依頼を 1 回だけ書く'
+echo 'PASS review-next-decide: メンバーのコメントとロールの結果（返事の回: あり）の読めない書き方は、候補にせず、次の依頼を 1 回だけ書く'
 
 reset
 base_round

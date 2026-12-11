@@ -205,7 +205,7 @@ deny
 grep -q '通常の multica がガードを選びません' "$test_dir/err"
 [[ ! -s $TEST_GUARD_CALLS ]]
 mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
-echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
+echo 'PASS guard-check: ロールのシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
 
 for file in .zshenv env.sh; do
  reset_guards
@@ -265,7 +265,7 @@ for file in .zshenv env.sh; do
   stop_case "$file $shape" "$file" "$shape"
  done
 done
-echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、役の登録の前で止まり、2 つのファイルと許可を変えず、移して再実行する案内を出す'
+echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、ロールの登録の前で止まり、2 つのファイルと許可を変えず、移して再実行する案内を出す'
 
 reset_guards
 restore_old

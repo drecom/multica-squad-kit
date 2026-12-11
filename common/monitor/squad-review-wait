@@ -34,7 +34,7 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <役の ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <役>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	exit 2
 }
 
@@ -328,20 +328,20 @@ wait_status() {
 		if [[ $retried == true ]]; then
 			printf '返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる\n%s' "$lines"
 		else
-			printf '返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n%s' "$lines"
+			printf '返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n%s' "$lines"
 		fi
 		return 0
 	fi
 	if [[ $timeout == --timeout ]]; then
-		printf '/note\n返事の待ち: 待つ上限に達しても返っていない役がいます\n%s' "$lines"
+		printf '/note\n返事の待ち: 待つ上限に達しても返っていないロールがいます\n%s' "$lines"
 		return 0
 	fi
 	now=$(date +%s)
 	started=$(jq -r '.ts | floor' <<<"$round")
 	if ((now - started >= REVIEW_WAIT_LIMIT_MINUTES * 60)); then
-		printf '/note\n返事の待ち: 回から %s 分たっても返っていない役がいます\n%s' "$(((now - started) / 60))" "$lines"
+		printf '/note\n返事の待ち: 回から %s 分たっても返っていないロールがいます\n%s' "$(((now - started) / 60))" "$lines"
 	else
-		printf '/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない\n'
+		printf '/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない\n'
 	fi
 }
 
@@ -354,7 +354,7 @@ post_ready() {
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
-	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていた役の結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
+	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
 	squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
@@ -711,7 +711,7 @@ report_with_body() {
 	fi
 	if [[ $kind == none ]]; then
 		jq -r '.rows[] | "数えない行: \(.id) \(.line) 行目: \(.reason)"' <<<"$target" >&2 || return 1
-		echo '返事を待つ役の登録がありません。結果は投稿していません。スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
+		echo '返事を待つロールの登録がありません。結果は投稿していません。スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、orchestrator をメンションして返してください。' >&2
 		return 1
 	fi
 	if [[ $kind == latest ]]; then
@@ -754,7 +754,7 @@ proceed() {
 		return 0
 	fi
 	if [[ -n $(missing_of "$round") ]]; then
-		printf '/note\n返事の待ち: 返っていない役がいるので何もしない\n'
+		printf '/note\n返事の待ち: 返っていないロールがいるので何もしない\n'
 		return 0
 	fi
 	if [[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") != 0 ]]; then

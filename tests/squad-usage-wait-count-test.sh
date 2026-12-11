@@ -43,7 +43,7 @@ add_comment member human q2 $((now - 800)) '今どうなっていますか。待
 run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 18000)))"
-echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかの役の結果、24 時間を超えたあとの質問では、待ち始めを数え直さない'
+echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかのロールの結果、24 時間を超えたあとの質問では、待ち始めを数え直さない'
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
@@ -136,12 +136,12 @@ reset
 set_roster claude-fixer
 run implement 小さい
 expect_status 1
-grep -qF 'ロールの一覧に工程の役がない: implement' "$test_dir/err"
+grep -qF 'ロールの一覧に工程のロールがない: implement' "$test_dir/err"
 reset
 set_roster claude-implementer
 run planner
 expect_status 1
-grep -qF 'ロールの一覧に工程の役がない: planner' "$test_dir/err"
+grep -qF 'ロールの一覧に工程のロールがない: planner' "$test_dir/err"
 reset
 cp "$test_dir/issue-member.json" "$test_dir/issue.current.json"
 cp "$test_dir/issue.json" "$test_dir/issue.saved.json"
@@ -150,7 +150,7 @@ run implement 小さい
 expect_status 1
 grep -qF 'タスクの担当がスクワッドではない' "$test_dir/err"
 cp "$test_dir/issue.saved.json" "$test_dir/issue.json"
-echo 'PASS usage-wait: 工程の役がロールの一覧になければ、担当がスクワッドでなければ、終了 1'
+echo 'PASS usage-wait: 工程のロールがロールの一覧になければ、担当がスクワッドでなければ、終了 1'
 
 wait_setup -100
 run planner

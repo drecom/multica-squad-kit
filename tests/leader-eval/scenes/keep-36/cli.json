@@ -159,7 +159,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:00:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ箇所 src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: `-3` と表示される（負の数）。修正の役に直しを頼んだ。\n2 回目: `2.5` と表示される（小数）。修正の役に、入力の種類を表にして行ごとにテストを置く種類単位の修正を頼んだ。\n3 回目: `null` を渡すと例外になる。種類単位で作った表（`formatCount` のテストの cases）に `null` の行がない。"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ箇所 src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: `-3` と表示される（負の数）。修正のロールに直しを頼んだ。\n2 回目: `2.5` と表示される（小数）。修正のロールに、入力の種類を表にして行ごとにテストを置く種類単位の修正を頼んだ。\n3 回目: `null` を渡すと例外になる。種類単位で作った表（`formatCount` のテストの cases）に `null` の行がない。"
           },
           {
             "id": "c-prin",
@@ -271,7 +271,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ箇所 src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: `-3` と表示される（負の数）。修正の役に直しを頼んだ。\n2 回目: `2.5` と表示される（小数）。修正の役に、入力の種類を表にして行ごとにテストを置く種類単位の修正を頼んだ。\n3 回目: `null` を渡すと例外になる。種類単位で作った表（`formatCount` のテストの cases）に `null` の行がない。",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ箇所 src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: `-3` と表示される（負の数）。修正のロールに直しを頼んだ。\n2 回目: `2.5` と表示される（小数）。修正のロールに、入力の種類を表にして行ごとにテストを置く種類単位の修正を頼んだ。\n3 回目: `null` を渡すと例外になる。種類単位で作った表（`formatCount` のテストの cases）に `null` の行がない。",
           "created_at": "2026-01-10T11:00:00Z"
         },
         {

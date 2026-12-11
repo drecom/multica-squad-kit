@@ -25,7 +25,7 @@ touch "$test_dir/runs-fail"
 run round-1
 expect_status 0
 expect_calls pick-calls "$(final_pick_call)"
-echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位の役を選ぶ。ランタイムは渡さず、実行の一覧を読まない'
+echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位のロールを選ぶ。ランタイムは渡さず、実行の一覧を読まない'
 
 reset
 ok_round
@@ -49,7 +49,7 @@ jq 'map(.leader_id = "someone-else")' "$test_dir/squads.json" >"$test_dir/squads
 run round-1
 expect_failure 'スクワッドを決められない'
 jq 'map(.leader_id = "orchestrator")' "$test_dir/squads.json" >"$test_dir/squads.new" && mv "$test_dir/squads.new" "$test_dir/squads.json"
-echo 'PASS review-next-decide: スクワッドは、回を書いた役から決める'
+echo 'PASS review-next-decide: スクワッドは、回を書いたロールから決める'
 
 reset
 set_merge_roster

@@ -63,7 +63,7 @@ result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
-echo 'PASS review-next-decide: 未実行の役のキーを組の順にすべて並べ、同じ役の最新の結果が検証済みなら未実行にしない'
+echo 'PASS review-next-decide: 未実行のロールのキーを組の順にすべて並べ、同じロールの最新の結果が検証済みなら未実行にしない'
 
 reset
 base_round
@@ -74,7 +74,7 @@ add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つロール: $
 result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 stops round-2 '検証スキルが未記入で未実行（code-reviewer）'
-echo 'PASS review-next-decide: 前の回: でたどった役の未実行の結果でも、理由つきで終了 3 になる'
+echo 'PASS review-next-decide: 前の回: でたどったロールの未実行の結果でも、理由つきで終了 3 になる'
 
 reset
 base_round
@@ -90,7 +90,7 @@ reset
 base_round
 unexec_result round-1 qa ⚠️ "$sha"
 stops round-1 '検証スキルが未記入で未実行（qa）'
-echo 'PASS review-next-decide: 読めない結果や結果のない役が組にあっても、未実行の結果があれば未実行の理由で止まる'
+echo 'PASS review-next-decide: 読めない結果や結果のないロールが組にあっても、未実行の結果があれば未実行の理由で止まる'
 
 for line in '未実行: ガードに止められた' '未実行: 検証スキルが未記入です' "  $unexec_line" "> $unexec_line" "\`$unexec_line\`"; do
 	reset
@@ -139,7 +139,7 @@ ok_round
 final_round final-1 "$sha" older
 unexec_result final-1 claude-principal ✅ "$sha"
 stops_late round-1 '同じコミットの最終レビューが済んでいない: 検証スキルが未記入で未実行（claude-principal）'
-echo 'PASS review-next-decide: 最上位の役の結果が未実行なら、同じコミットの最終レビューを済んでいないとして、マージを頼まず理由つきで終了 3 になる'
+echo 'PASS review-next-decide: 最上位のロールの結果が未実行なら、同じコミットの最終レビューを済んでいないとして、マージを頼まず理由つきで終了 3 になる'
 
 reset
 final_round prev-final "$old" older-round
@@ -149,4 +149,4 @@ set_principal_pick claude-principal
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
 expect_no_calls compare-calls
-echo 'PASS review-next-decide: 未実行の最上位の役の結果は、見る範囲の前の結果に使わず、PR の差分全体にする'
+echo 'PASS review-next-decide: 未実行の最上位のロールの結果は、見る範囲の前の結果に使わず、PR の差分全体にする'

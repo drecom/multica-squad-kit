@@ -11,11 +11,11 @@ DESCRIPTION = """毎回読む文の大きさと、分ける前の本文の行が
 
 size: tests/fixtures/base-size/limits.tsv（列は 種類・名前・上限・扱い・理由）の上限を見る。
   skill 行は common/skills/squad-handoff/SKILL.md のバイト数、role 行は
-  common/agents/<役>.md と SKILL.md のバイト数の和、scene 行（名前は * の 1 行）は、すべての索引
-  （orchestrator.md の「場面と手順」、各役の「場面と読む所」、SKILL.md の「場面と参照の索引」）の
+  common/agents/<ロール>.md と SKILL.md のバイト数の和、scene 行（名前は * の 1 行）は、すべての索引
+  （orchestrator.md の「場面と手順」、各ロールの「場面と読む所」、SKILL.md の「場面と参照の索引」）の
   表の 1 行が読む参照のバイト数の和である。表の前の文が名指す参照は、表のすべての行の和に足す。
   扱いが対象外の行は大きさを見ない。索引の読む所のファイルか節がなければ落ちる。
-roles: role-lines.tsv（列は 役・行）の分ける前の行が、その役の指示、SKILL.md、その役の索引が
+roles: role-lines.tsv（列は ロール・行）の分ける前の行が、そのロールの指示、SKILL.md、そのロールの索引が
   読む参照のどれかに残っているかを見る。字句を変えた行は role-lines-changed.tsv に理由を添えて載せる。
 report: 種類・名前・大きさ・上限を 1 行ずつ、タブ区切りで出す。
 lines: rule-lines.txt の行（分ける前の本文）が、SKILL.md と references/*.md に同じ数だけ
@@ -35,11 +35,11 @@ CONDITION = re.compile(r'<!-- (IF .*|ELSE|ENDIF.*) -->')
 LIMIT_NOTE = '上限は上げない'
 FAIL_TEXT = {
     'skill': '共通スキルの本体が {size} バイトで、上限 {limit} を超えた。'
-             '上限は、どの役も実行のたびに読む SKILL.md を小さく保つための値である。'
+             '上限は、どのロールも実行のたびに読む SKILL.md を小さく保つための値である。'
              '場面でだけ使う本文を references/ の参照へ移し、SKILL.md の「場面と参照の索引」に 1 行を足して直す。',
     'role': '毎回読む文が {size} バイトで、上限 {limit} を超えた。'
-            '上限は、役が実行のたびに読む文（役の指示と SKILL.md）を小さく保つための値である。'
-            '場面でだけ使う本文を references/ の参照へ移し、役の指示の索引（リーダーは「場面と手順」、ほかの役は「場面と読む所」）に 1 行を足して直す。',
+            '上限は、ロールが実行のたびに読む文（ロールの指示と SKILL.md）を小さく保つための値である。'
+            '場面でだけ使う本文を references/ の参照へ移し、ロールの指示の索引（リーダーは「場面と手順」、ほかのロールは「場面と読む所」）に 1 行を足して直す。',
     'scene': '1 つの場面で読む量が {size} バイトで、上限 {limit} を超えた。'
              '上限は、1 つの場面で読む参照の量を小さく保つための値である。'
              '場面を分けるか、使わない本文を別の参照へ分けて直す。',
@@ -208,7 +208,7 @@ def measure(root, fixture, fails):
     for name, (limit, treat) in limits['role'].items():
         path = root / AGENTS / f'{name}.md'
         if not path.is_file():
-            fails.append(f'FAIL 役 {name}: 役の指示がない')
+            fails.append(f'FAIL ロール {name}: ロールの指示がない')
             continue
         reads_skill = re.search(r'^skills: squad-handoff', path.read_text(), re.M)
         rows.append(('role', name, path.stat().st_size + (skill_size if reads_skill else 0), limit, treat))
@@ -265,28 +265,28 @@ def check_roles(root, fixture):
     before = {}
     for no, c in read_tsv(fixture / 'role-lines.tsv'):
         if len(c) != 2 or not c[0] or not c[1]:
-            fails.append(f'FAIL フィクスチャ role-lines.tsv:{no}: 列が 2 つでない（役・行）')
+            fails.append(f'FAIL フィクスチャ role-lines.tsv:{no}: 列が 2 つでない（ロール・行）')
             continue
         before.setdefault(c[0], []).append(c[1])
     available = {}
     for name in before:
         if not (root / AGENTS / f'{name}.md').is_file():
-            fails.append(f'FAIL 役 {name}: 役の指示がない')
+            fails.append(f'FAIL ロール {name}: ロールの指示がない')
             continue
         available[name] = role_available(root, name)
     changed = {}
     for no, c in read_tsv(fixture / 'role-lines-changed.tsv'):
         where = f'変えた行の一覧 role-lines-changed.tsv:{no}'
         if len(c) != 4:
-            fails.append(f'FAIL {where}: 列が 4 つでない（役・前の行・後の行・理由）')
+            fails.append(f'FAIL {where}: 列が 4 つでない（ロール・前の行・後の行・理由）')
             continue
         name, old, new, reason = c
         if not reason:
             fails.append(f'FAIL {where}: 理由がない')
         elif old not in before.get(name, []):
-            fails.append(f'FAIL {where}: 前の行が役 {name} の分ける前にない: {old}')
+            fails.append(f'FAIL {where}: 前の行がロール {name} の分ける前にない: {old}')
         elif name in available and new not in available[name]:
-            fails.append(f'FAIL {where}: 後の行が役 {name} の指示にも読む所にない: {new}')
+            fails.append(f'FAIL {where}: 後の行がロール {name} の指示にも読む所にない: {new}')
         else:
             changed[(name, old)] = new
     for name, lines in before.items():
@@ -294,7 +294,7 @@ def check_roles(root, fixture):
             continue
         for line in lines:
             if line not in available[name] and (name, line) not in changed:
-                fails.append(f'FAIL 役 {name}: 分ける前の行が、役の指示にも読む所にもない: {line}')
+                fails.append(f'FAIL ロール {name}: 分ける前の行が、ロールの指示にも読む所にもない: {line}')
     return fails
 
 

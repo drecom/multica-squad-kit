@@ -4,7 +4,7 @@ import re
 import sys
 
 
-DESCRIPTION = """役の参照（common/skills/squad-handoff/references/）が持つ、コマンド形の契約を検査する。
+DESCRIPTION = """ロールの参照（common/skills/squad-handoff/references/）が持つ、コマンド形の契約を検査する。
 
 使い方:
   command-forms-check.py check <表の TSV> <リポジトリの根>

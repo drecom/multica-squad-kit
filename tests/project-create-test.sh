@@ -11,7 +11,7 @@ for phase in 設定 公開; do
  for index in $(seq 0 17); do grep -qF "エージェントの$phase $index/17" "$test_dir/err"; done
 done
 [[ $(grep -c '^エージェント [0-9]*/17（ID の準備' "$test_dir/err") == 18 ]]
-echo 'PASS progress: 17役のID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
+echo 'PASS progress: 17ロールのID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
 
 grep -qE "^✔ .*  \+17 エージェント  \+1 スクワッド\$" "$test_dir/out"
 [[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 18 ]]
@@ -22,7 +22,7 @@ jq -es --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
 jq -es 'all(.[]; .CLAUDE_CODE_ENABLE_TODO_TOOLS==null and
  .CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL==null and
  .CLAUDE_CODE_SUBAGENT_MODEL==null)' "$TEST_DB"/env/agent-demo-*-owner.json >/dev/null
-echo 'PASS Claude settings: 追加の指示は Claude の役に付き、試しで外した変数は付かない'
+echo 'PASS Claude settings: 追加の指示は Claude のロールに付き、試しで外した変数は付かない'
 printf 'example/project\nexample/second\nexample/third\n' >"$test_dir/expected-repos"
 cmp "$test_dir/expected-repos" "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
 jq -e 'length==3 and .[1].resource_ref.url=="git@github.com:EXAMPLE/SECOND.git" and .[2].resource_ref.url=="https://github.com/example/third"' "$TEST_DB/resources.json" >/dev/null
@@ -36,7 +36,7 @@ jq -e '.CLAUDE_CODE_MAX_TURNS=="2500" and .BASH_DEFAULT_TIMEOUT_MS=="600000"' "$
 for role in ci-monitor usage-monitor dependabot-merger codex-implementer; do
  jq -e '.CLAUDE_CODE_MAX_TURNS==null and .BASH_DEFAULT_TIMEOUT_MS==null' "$TEST_DB/env/agent-demo-$role-owner.json" >/dev/null
 done
-echo 'PASS env limits: 手数の上限とコマンドの時間切れの既定は Claude のモデルの役にだけ付き、Codex の役には付かない'
+echo 'PASS env limits: 手数の上限とコマンドの時間切れの既定は Claude のモデルのロールにだけ付き、Codex のロールには付かない'
 jq -e '.SQUAD_KIT_GH_DEPENDABOT_MERGE==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
 jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
 for role in security-reviewer performance-reviewer; do
@@ -63,4 +63,4 @@ for repo in example/project example/second example/third; do
 done
 jq -e '.content|split("\n")|map(select(startswith("### コンフリクトを解消したときの検証（")))|length==3' "$TEST_DB/skills/verify.json" >/dev/null
 jq -e '.content|contains("[記入: 衝突したファイルと PR が変えたファイルから、関わるテストを選ぶ方法とコマンド。")' "$TEST_DB/skills/verify.json" >/dev/null
-echo 'PASS project: 全役へ全リポジトリを渡し、説明は各役割の行、検証スキルは各リポジトリの節へ展開する'
+echo 'PASS project: 全ロールへ全リポジトリを渡し、説明は各役割の行、検証スキルは各リポジトリの節へ展開する'

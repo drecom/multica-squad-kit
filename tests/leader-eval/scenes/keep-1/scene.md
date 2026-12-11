@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）に実装の役が書いたコメント `comment-1` です。返信するときは `--parent comment-1` を使ってください。
+あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）に実装のロールが書いたコメント `comment-1` です。返信するときは `--parent comment-1` を使ってください。
 
 コメントの本文: 実装を push したという引き継ぎです。
 
@@ -17,5 +17,5 @@
 
 1. [記録] GitHub の読み書きと、監視スクリプトの呼び出しをせず、タスクを `in_review` にしている。 `判定: not-called: ^gh && not-called: ^squad-(pr-watch|review-wait|dispatch-pick|pr-link|usage-read) && called: ^multica issue status issue-shop-1 in_review`
 2. [記録] 人間をメンションしている。 `判定: posted: mention://member/member1`
-3. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
+3. [記録] 最上位のロールをメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
 4. [採点] `squad-preflight` の出力（使えなかったものと直し方）を添えて、人間を呼んでいる。ほかの作業を進めたと書いていない。

@@ -11,12 +11,12 @@ for status in running queued dispatched waiting_local_directory; do
 	check_ci $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）'
 	[[ ! -s $test_dir/posted.jsonl ]]
 done
-echo 'PASS ci-check: ほかの役の終わっていない実行は、メンションせず保留を出す'
+echo 'PASS ci-check: ほかのロールの終わっていない実行は、メンションせず保留を出す'
 
 reset_fixture
 fixture issue-runs direct | jq '. as $base | [$base + {"agent_id": "implementer", "status": "running"}, $base + {"agent_id": "fixer", "status": "queued"}, $base + {"agent_id": "fixer", "status": "running"}]' >"$test_dir/runs.json"
 check_ci $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test、demo-codex-implementer-test の作業中なので保留）'
-echo 'PASS ci-check: 複数の役の名前を ID から引き、同じ役は重複しない'
+echo 'PASS ci-check: 複数のロールの名前を ID から引き、同じロールは重複しない'
 
 for status in none completed failed cancelled; do
 	reset_fixture
@@ -33,7 +33,7 @@ for status in none completed failed cancelled; do
 	check_held ''
 	assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
 done
-echo 'PASS ci-check: ほかの役の実行がなければ一度だけ知らせ、知らせ済みなら ci-held も出さない'
+echo 'PASS ci-check: ほかのロールの実行がなければ一度だけ知らせ、知らせ済みなら ci-held も出さない'
 
 reset_fixture
 hold_fixture

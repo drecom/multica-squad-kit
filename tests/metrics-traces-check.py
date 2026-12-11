@@ -100,7 +100,7 @@ for row in rows.values():
     elif row["judgment"] in ("効いた", "手順でない"):
         assert origin is None
 assert REVISION in md and "Add candidate procedure (#2)" in md
-print("PASS traces: コメント・状態の前後・実行の役と状態を数え、保護の 4 分類と判定できない手順・説明を分ける")
+print("PASS traces: コメント・状態の前後・実行のロールと状態を数え、保護の 4 分類と判定できない手順・説明を分ける")
 print("PASS traces: 指定したコミットだけで見出しと目印を確認し、最初に足したコミットと件名を一覧に添える")
 
 snapshot = json.loads(SNAPSHOT.read_text())

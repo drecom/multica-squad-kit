@@ -81,18 +81,18 @@ if reason=$("$bin_dir/squad-task-id" 2>&1 >/dev/null); then
 else
 	case $reason in
 	*'（モジュールを読み込めない）。')
-		printf 'squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
+		printf 'squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行をロールの実行と見分けられません（%s）。\n' "$reason" >&2
 		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、モジュールを置き直してください。' >&2
 		;;
 	*)
-		printf 'squad-preflight: フックが、この実行を役の実行と見分けられません（%s）。\n' "$reason" >&2
+		printf 'squad-preflight: フックが、この実行をロールの実行と見分けられません（%s）。\n' "$reason" >&2
 		echo '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。デーモンから起動した実行でないときは、この確認は通りません。' >&2
 		;;
 	esac
 	exit 1
 fi
 echo 'squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。'
-printf 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: %s）。\n' "$source_name"
+printf 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: %s）。\n' "$source_name"
 
 BASH_ENV= bash --noprofile --norc -s -- "$bin_dir" "$issue" "$skill_names" "$required_skill" squad-preflight "$@" <<'PREFLIGHT_CLI'
 set -euo pipefail
@@ -344,7 +344,7 @@ check_delivered_copy() {
 	if ! printf '%s\n%s\n' "$record" "$copy" | jq -es --arg prefix "$skill/" '
 		(.[0].hashes | to_entries | map(select(.key | startswith($prefix))) | sort_by(.key)) == (.[1].hashes | to_entries | sort_by(.key))' >/dev/null 2>&1; then
 		printf 'squad-preflight: この実行に配られた共通スキル %s の中身が、このホストの監視スクリプトのバージョン %s のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。\n' "$skill" "$(jq -r '.version' <<<"$record")" >&2
-		echo '直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。' >&2
+		echo '直し方: この実行では進まない。呼ぶ人間が、ロールを動かし直す。' >&2
 		return 1
 	fi
 	delivered_path=$(jq -r '.path' <<<"$copy")
@@ -383,7 +383,7 @@ check_skill() {
 	fi
 	if ! printf '%s\n%s\n' "$record" "$details" | skill_hashes_match "$skill" 2>/dev/null; then
 		printf 'squad-preflight: 共通スキル %s の中身が、バージョン %s のものと合いません（更新の途中か、取り直しに失敗しています）。\n' "$skill" "$host_version" >&2
-		printf '直し方: 共通スキルを更新できる人がセットアップを実行している途中なら、終わってから役を動かし直す。実行していなければ、更新できる人が %s でセットアップを再実行する。\n' "$host_version" >&2
+		printf '直し方: 共通スキルを更新できる人がセットアップを実行している途中なら、終わってからロールを動かし直す。実行していなければ、更新できる人が %s でセットアップを再実行する。\n' "$host_version" >&2
 		return 1
 	fi
 	check_delivered_copy "$skill" "$record" || return 1

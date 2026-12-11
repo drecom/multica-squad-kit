@@ -49,7 +49,7 @@ set_roster orchestrator qa
 set_files README.md
 run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
-echo 'PASS review-next: ロールの一覧にある役だけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
+echo 'PASS review-next: ロールの一覧にあるロールだけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
 
 reset
 echo 1 >"$test_dir/watch-status"
@@ -71,7 +71,7 @@ run
 expect_status 1
 expect_no_comment
 [[ ! -s $test_dir/watch-calls ]]
-grep -q 'レビューと E2E の役がない' "$test_dir/err"
+grep -q 'レビューと E2E のロールがない' "$test_dir/err"
 reset
 touch "$test_dir/labels-fail"
 run
@@ -102,7 +102,7 @@ status=0
 (cd "$test_dir" && bash monitor/squad-review-next decide test-issue) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 2
 grep -q '使い方' "$test_dir/err"
-echo 'PASS review-next: 監視が入らない、投稿に失敗する、役がない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
+echo 'PASS review-next: 監視が入らない、投稿に失敗する、ロールがない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
 
 add_comment() {
 	local base
@@ -310,7 +310,7 @@ set_files web/run.tsx
 run
 expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
 [[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail '併頼に読む範囲の行がある'
-echo 'PASS review-next: 読む範囲の行は、E2E を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く'
+echo 'PASS review-next: 読む範囲の行は、E2E を待つロールを含まない依頼にだけ、制御行の最後に 1 回置く'
 
 reset
 add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'

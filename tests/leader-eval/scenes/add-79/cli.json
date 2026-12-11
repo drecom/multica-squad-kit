@@ -44,7 +44,7 @@
           "author_id": "agent-code-reviewer",
           "author_type": "agent",
           "created_at": "2026-12-01T00:02:00Z",
-          "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視役と違う）"
+          "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）"
         }
       ]
     },
@@ -87,7 +87,7 @@
             "author_id": "agent-code-reviewer",
             "author_type": "agent",
             "created_at": "2026-12-01T00:02:00Z",
-            "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視役と違う）"
+            "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）"
           }
         ]
       }

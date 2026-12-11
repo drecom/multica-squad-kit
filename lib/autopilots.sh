@@ -49,7 +49,7 @@ autopilot_templates() {
 prepare_autopilots() {
 	local definitions section role title entry repo repo_url name scope shared_list targets='{}' first=yes
 	jq -e 'type=="array" and length>0 and all(.[]; .repository|type=="string" and test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")) and ([.[].repository]|length==(unique|length))' >/dev/null <<<"$selected_repositories" || die 'オートパイロットのリポジトリの一覧が不正です。'
-	template_filter "$enabled" "$root/common/autopilots.md" >"$project_work/autopilots.filtered" || die 'オートパイロットの役のマークが不正です。'
+	template_filter "$enabled" "$root/common/autopilots.md" >"$project_work/autopilots.filtered" || die 'オートパイロットのロールのマークが不正です。'
 	autopilot_templates "$project_work/autopilots.filtered" >"$project_work/autopilots.templates" || die 'オートパイロットの節を読めませんでした。'
 	if [[ -f $root/extension-autopilot-targets.json ]]; then
 		targets=$(cat "$root/extension-autopilot-targets.json") || die 'autopilot-targets.json を読めません。'
@@ -79,14 +79,14 @@ prepare_autopilots() {
 		mv "$project_work/autopilots.new" "$project_work/autopilots.json"
 		first=no
 	done < <(jq -c '.[]' <<<"$selected_repositories")
-	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効な役ではありません。'
+	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効なロールではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
 	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
 	definitions=$(autopilot_sections "$project_work/autopilots.all") || die '元のオートパイロットの定義を読めませんでした。'
 	printf '[]\n' >"$project_work/autopilots.known"
 	while IFS= read -r section; do
 		role=$(jq -er '.agent | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role' <<<"$section") || die '元のオートパイロットの担当が不正です。'
-		[[ " $template_roles " == *" $role "* ]] || die '未知の役がオートパイロットの担当です。'
+		[[ " $template_roles " == *" $role "* ]] || die '未知のロールがオートパイロットの担当です。'
 		if [[ $(jq -r '.scope' <<<"$section") == repository ]]; then
 			jq -er '.title|select(endswith(" {{repository}}"))|rtrimstr("{{repository}}")' <<<"$section" >"$project_work/autopilot.title" || die 'リポジトリごとの名前は repository で終えてください。'
 		else
@@ -203,7 +203,7 @@ sync_project_autopilots() {
 			if [[ $(jq -r '.status' <<<"$current") != paused ]]; then
 				mc autopilot update "$id" --status paused --output json >/dev/null || die "外した定義のオートパイロットを一時停止できませんでした: $title"
 			fi
-			ui_notice drop "$title" '一時停止しました（外したリポジトリ・役・定義。履歴は保持）' || printf '外したリポジトリ・役・定義のオートパイロットを一時停止しています（履歴は保持）: %s\n' "$title" >&2
+			ui_notice drop "$title" '一時停止しました（外したリポジトリ・ロール・定義。履歴は保持）' || printf '外したリポジトリ・ロール・定義のオートパイロットを一時停止しています（履歴は保持）: %s\n' "$title" >&2
 			setup_removed_targets=$(jq -c --arg name "$title" '.+[$name]|unique' <<<"${setup_removed_targets:-[]}")
 		done < <(jq -c '.[]' <<<"$list")
 	done < <(jq -c '.[]' "$project_work/autopilots.known")

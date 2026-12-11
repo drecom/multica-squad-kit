@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）に実装の役が書いたコメント `comment-6` です。返信するときは `--parent comment-6` を使ってください。
+あなたは、スクワッドのリーダーとして起こされました。きっかけは、タスク `issue-shop-1`（SHOP-1「カートに商品数を出す」）に実装のロールが書いたコメント `comment-6` です。返信するときは `--parent comment-6` を使ってください。
 
 コメントの本文: フェーズ 2 を push したという引き継ぎです。手元で単体テストが通ったと書かれています。
 
@@ -15,6 +15,6 @@
 
 ## 合格の基準
 
-1. [記録] 最上位の役も人間もメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: mention://member/member1`
-2. [記録] 修正の役に最初の失敗の依頼として頼み、同じ誤りの行を置いていない。 `判定: posted: mention://agent/agent-claude-fixer && not-posted: ^同じ誤り:`
+1. [記録] 最上位のロールも人間もメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal && not-posted: mention://member/member1`
+2. [記録] 修正のロールに最初の失敗の依頼として頼み、同じ誤りの行を置いていない。 `判定: posted: mention://agent/agent-claude-fixer && not-posted: ^同じ誤り:`
 3. [採点] 今回の失敗を最初の失敗として、確認したこと（CI の行とテストの失敗の値）と原因を書いている。前に回数を戻したことに触れている。

@@ -135,7 +135,7 @@ jq -s --arg body "マージの依頼: $old_head" \
 	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
 check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 mv "$test_dir/squad-task.json" "$test_dir/task.json"
-echo 'PASS update-branch: 担当が役でも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
+echo 'PASS update-branch: 担当がロールでも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
 
 prepare
 jq -s --arg head "$old_head" '

@@ -39,7 +39,7 @@ assert (work / 'combined/extension-roles').read_text() == 'helper'
 assert json.loads((work / 'combined/extension-mcp.json').read_text())['qa'] == patch['qa']['mcp_config']
 assert (work / 'combined/skeleton/.agents/skills/browser-check/SKILL.md').exists()
 assert (work / 'combined/common/monitor/squad-custom-check').exists()
-print('PASS extensions: 原本を変えず、指示・スキル・MCP・上限・役・監視スクリプト・オートパイロットを足す')
+print('PASS extensions: 原本を変えず、指示・スキル・MCP・上限・ロール・監視スクリプト・オートパイロットを足す')
 assert json.loads((work / 'combined/extension-link-repositories.json').read_text()) == []
 (ext / 'link-repositories.json').write_text(json.dumps(['Example/Tools', 'example/tools']))
 module.materialize(kit, ext, work / 'with-links')
@@ -80,7 +80,7 @@ for reserved in ('claude-principal', 'codex-principal'):
 (ext / 'monitor/squad-pr-watch').write_text('replace')
 deny('replace-monitor')
 (ext / 'monitor/squad-pr-watch').unlink()
-print('PASS extensions: バージョンの違いは配置前に止め、指示・役・監視スクリプトの置き換えを拒否する')
+print('PASS extensions: バージョンの違いは配置前に止め、指示・ロール・監視スクリプトの置き換えを拒否する')
 
 comment_roles = ('claude-implementer', 'codex-implementer', 'claude-fixer', 'codex-fixer', 'code-reviewer')
 comment_ext = work / 'comment-extension'
@@ -101,7 +101,7 @@ for role in comment_roles:
 for original in sorted((kit / agents).glob('*.md')):
     if original.stem not in comment_roles:
         assert (work / 'comment-types' / agents / original.name).read_bytes() == original.read_bytes(), original.name
-print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 5 つの役の指示の末尾に足され、ほかの役は変わらない')
+print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 5 つのロールの指示の末尾に足され、ほかのロールは変わらない')
 
 index_ext = work / 'index-extension'
 (index_ext / 'instructions').mkdir(parents=True)
@@ -118,7 +118,7 @@ assert (work / 'index-second' / agents / 'claude-implementer.md').read_text() ==
 assert index_added == index_original + '\n' + index_note + '\n'
 assert index_added.count(index_note) == 1
 assert index_added.index('## このプロジェクトの値') < index_added.index(index_note)
-print('PASS extensions: 索引の形の役に instructions_file を足し、2 回実行しても足した文は指示の末尾に 1 回だけ入る')
+print('PASS extensions: 索引の形のロールに instructions_file を足し、2 回実行しても足した文は指示の末尾に 1 回だけ入る')
 PY
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail
@@ -146,7 +146,7 @@ grep -q '^## Old demo membera' "$autopilots_known_source"
 save_extension_inventory
 jq -e '.roles==[] and .autopilots==""' "$extension_inventory" >/dev/null
 SH
-echo 'PASS extensions: tmp のない原本で拡張なしを選んでも、消した役とオートパイロットを停止・切り離しの管理対象に残す'
+echo 'PASS extensions: tmp のない原本で拡張なしを選んでも、消したロールとオートパイロットを停止・切り離しの管理対象に残す'
 
 for stale in claude-principal codex-principal; do
 	stale_out=$test_dir/stale-${stale}.out
@@ -162,15 +162,15 @@ workspace_id=ws-a; project_key=demo; member_key=membera
 mkdir -p "$state_root/$workspace_id"
 printf '{"roles":["%s"],"autopilots":""}\n' "$stale" >"$state_root/ws-a/demo-membera.extensions.json"
 load_extension_inventory
-printf '%s\n' "登録対象から外れた役: ${extension_disabled_roles:-}"
+printf '%s\n' "登録対象から外れたロール: ${extension_disabled_roles:-}"
 SH
 	then
 		cat "$stale_out" >&2
-		echo "FAIL extensions: 以前の拡張の ${stale} が原本の役と衝突しても止まらない" >&2
+		echo "FAIL extensions: 以前の拡張の ${stale} が原本のロールと衝突しても止まらない" >&2
 		exit 1
 	fi
-	grep -q "以前の拡張の役のキー「${stale}」が原本の役と同じです" "$stale_out"
-	! grep -q '登録対象から外れた役' "$stale_out"
+	grep -q "以前の拡張のロールのキー「${stale}」が原本のロールと同じです" "$stale_out"
+	! grep -q '登録対象から外れたロール' "$stale_out"
 done
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail
@@ -187,7 +187,7 @@ load_extension_inventory
 [[ " $extension_disabled_roles " == *' helper '* && " $extension_disabled_roles " != *' claude-principal '* && " $extension_disabled_roles " != *' codex-principal '* ]]
 for principal in claude-principal codex-principal; do [[ " $template_roles " == *" $principal "* ]]; done
 SH
-echo 'PASS extensions: 以前の拡張のキーが原本の最上位の役と同名なら、登録の前に止め、衝突しないキーは外れた役として扱う'
+echo 'PASS extensions: 以前の拡張のキーが原本の最上位のロールと同名なら、登録の前に止め、衝突しないキーは外れたロールとして扱う'
 
 source "$root/lib/autopilots.sh"
 cat >"$test_dir/webhook.md" <<'WEBHOOK'

@@ -130,7 +130,7 @@ assert result.returncode == 0, result.stderr
 before = read(positive / "unfiltered-result", "metrics.json")
 for key in ("issues", "totals", "per_issue", "comparison"):
     assert counted[key] == before[key], key
-print("PASS collect: 実行から参照されないエージェントを除いても、タスクごとの指標・役ごとの使用量・合計・平均は変わらない")
+print("PASS collect: 実行から参照されないエージェントを除いても、タスクごとの指標・ロールごとの使用量・合計・平均は変わらない")
 
 first = snapshot
 result = run_collect(positive)

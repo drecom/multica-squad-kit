@@ -30,7 +30,7 @@ printf '%s\n' "$ci_line" >"$test_dir/ciwait-out"
 run final-1
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "$ci_line" "${results[@]}")" final-1
-echo 'PASS review-next-decide: スクワッドの外の監視役で CI を待ち、ci-wait の行をそのままマージの依頼に添える'
+echo 'PASS review-next-decide: スクワッドの外の監視ロールで CI を待ち、ci-wait の行をそのままマージの依頼に添える'
 for ci_state in 成功 '判断が要る結果あり（STALE 1 件）' '未確認（待つ上限の 2 時間を超えた）'; do
 	reset
 	set_ci_merge_roster
@@ -63,12 +63,12 @@ done <<'CASES'
 3	CI の監視ロールを決められない（リーダーの指示に行がない）	map(if .id == "orchestrator" then .instructions = "" else . end)
 3	CI の監視ロールを決められない（値の行と食い違う）	map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)
 3	CI の監視ロールを決められない（所有者が合わない）	map(if .id == "ci-monitor" then .owner_id = "other" else . end)
-3	CI の監視ロールを決められない（監視役の名前が合わない）	map(if .id == "ci-monitor" then .name = "other-ci-monitor-test" else . end)
-3	CI の監視ロールを決められない（監視役がアーカイブ済み）	map(if .id == "ci-monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)
+3	CI の監視ロールを決められない（監視ロールの名前が合わない）	map(if .id == "ci-monitor" then .name = "other-ci-monitor-test" else . end)
+3	CI の監視ロールを決められない（監視ロールがアーカイブ済み）	map(if .id == "ci-monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)
 1	CI の監視ロールを読めない	map(select(.id != "ci-monitor"))
 1	CI の監視ロールを読めない	map(if .id == "ci-monitor" then del(.owner_id) else . end)
 CASES
-echo 'PASS review-next-decide: 監視役を照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
+echo 'PASS review-next-decide: 監視ロールを照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
 cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
 reset
 set_ci_merge_roster

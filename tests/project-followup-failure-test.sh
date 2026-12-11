@@ -40,7 +40,7 @@ export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
 run
 jq -e 'length==15 and all(.[]; .member_id|startswith("agent-codex-")|not)' "$TEST_DB/roster.json" >/dev/null
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
-echo 'PASS followup: 使わないランタイムの役はロールの一覧に入れず、定期確認は全部作る'
+echo 'PASS followup: 使わないランタイムのロールはロールの一覧に入れず、定期確認は全部作る'
 unset TEST_DISABLED
 reset_db
 jq '.creator_id="another"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"
@@ -52,7 +52,7 @@ jq 'map(if .assignee_id=="agent-security-reviewer" then .assignee_id="agent-code
 export TEST_DISABLED='codex-fixer'
 run
 jq -e 'any(.[]; .assignee_id=="agent-security-reviewer" and .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
-echo 'PASS followup: 共有の現在の担当が使わなくなった役でも、自分のものと照合して有効な担当へ直す'
+echo 'PASS followup: 共有の現在の担当が使わなくなったロールでも、自分のものと照合して有効な担当へ直す'
 unset TEST_DISABLED
 jq 'map(.description="old")' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 TEST_FAIL='autopilot update' deny

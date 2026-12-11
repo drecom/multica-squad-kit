@@ -63,7 +63,7 @@ run final-1
 expect_status 0
 body=$(posted_body)
 [[ $body == *$'\n紐付けの失敗: PR をタスクに紐付けられなかった。'* ]] || fail "紐付けの失敗の段落がない: $body"
-echo 'PASS review-next-decide: 紐付けの失敗の段落を、PR を作った役の引き継ぎから写す'
+echo 'PASS review-next-decide: 紐付けの失敗の段落を、PR を作ったロールの引き継ぎから写す'
 reset
 final_ok
 unlinked

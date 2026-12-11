@@ -70,7 +70,7 @@ for row in "human-note 1 行目: ${reason}" "role-result 3 行目: ${reason}" "r
 	[[ $(<"$test_dir/error") == *"数えない行: ${row}"* ]] || { printf '標準エラーに「%s」がない: %s\n' "$row" "$(<"$test_dir/error")" >&2; exit 1; }
 done
 expect_notice_posts round3 round3 "2:${reason}"
-echo 'PASS report: 人間のコメント・役の結果・字下げの依頼の数えない行を標準エラーに出し、知らせは 3 件目だけに書く'
+echo 'PASS report: 人間のコメント・ロールの結果・字下げの依頼の数えない行を標準エラーに出し、知らせは 3 件目だけに書く'
 
 two_body="${bad_body}
 > 返事を待つロール: [@qa](mention://agent/$b)"

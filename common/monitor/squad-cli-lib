@@ -3793,7 +3793,7 @@ def recognize_now(i):
     if not waited(i):
         return False, "返事を待つロール: の行が行の置き方を満たさないか、エージェントのメンションがない", 0
     if is_result(i):
-        return False, "返事の回: の行がある（役の結果）", 0
+        return False, "返事の回: の行がある（ロールの結果）", 0
     if data_i["author"] in leaders:
         return True, "", 0
     pid, present = prev_of(i)
@@ -3822,7 +3822,7 @@ def control_now(i):
     if not data_i["agent"]:
         return no("作者がエージェントでない")
     if is_result(i):
-        return no("返事の回: の行がある（役の結果）")
+        return no("返事の回: の行がある（ロールの結果）")
     pid, present = prev_of(i)
     if pid is None:
         return no("前の回: の行が" + ("読めない" if present else "ない"))
@@ -3842,7 +3842,7 @@ def control_now(i):
         return {"kind": kind, "prev": pid, "role": "leader", "reason": ""}
     role = decide_role(pid)
     if role is None or role[0] != data_i["author"]:
-        return no("作者が指す回の決める実行の役でもリーダーでもない")
+        return no("作者が指す回の決める実行のロールでもリーダーでもない")
     if pos[i] <= pos[role[1]]:
         return no("決める記録より後に書かれていない")
     return {"kind": kind, "prev": pid, "role": "decide", "reason": ""}
@@ -3853,7 +3853,7 @@ def final_check(i, hops=0):
     pid, present = prev_of(i)
     role = decide_role(pid) if pid in parsed else None
     if author not in leaders and not (role and author == role[0] and pos[i] > pos[role[1]]):
-        return False, "作者がリーダーでも前の回の決める実行の役でもない"
+        return False, "作者がリーダーでも前の回の決める実行のロールでもない"
     if pid is None or pid not in parsed:
         return False, "前の回: の行がないか、同じタスクのコメントを指さない"
     ok, why, _ = recognize(pid)
@@ -3867,7 +3867,7 @@ def final_check(i, hops=0):
         return False, "前の回がレビューと E2E の認める回でないか、前の回より後に書かれていない"
     found = mentions(i)
     if len(found) != 1 or found[0] not in principals:
-        return False, "返事を待つ役がロールの一覧の最上位の役 1 つだけでない"
+        return False, "返事を待つロールがロールの一覧の最上位のロール 1 つだけでない"
     commit = field(i, "確認するコミット:")
     if not commit or commit != field(pid, "確認するコミット:"):
         return False, "確認するコミット: が前の回と違う"
@@ -4311,7 +4311,7 @@ elif mode == "scope":
     elif not recognize(request)[0]:
         reason = "認める回でない"
     elif role not in waited(request):
-        reason = "待つ役にいない"
+        reason = "待つロールにいない"
     else:
         lines = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
         hidden = next((entry for entry in parsed[request]["uncounted"] if entry[3] == "読む範囲:"), None)
@@ -4335,7 +4335,7 @@ elif mode == "scope":
                 if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
                     reason = "見る範囲のコミットが回と合わない"
                 elif role not in reviewed_roles(fixes[-1]):
-                    reason = "見る範囲の前の回に、その役の結果がない"
+                    reason = "見る範囲の前の回に、そのロールの結果がない"
     if reason:
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
@@ -4692,9 +4692,9 @@ squad_cli_read_ci_monitor() {
 			return 1
 		}
 		if ! jq -e '.archived_at == null' <<<"$monitor" >/dev/null; then
-			reason='監視役がアーカイブ済み'
+			reason='監視ロールがアーカイブ済み'
 		elif ! jq -e --arg name "$expected_name" '.name | strings | ascii_downcase == $name' <<<"$monitor" >/dev/null; then
-			reason='監視役の名前が合わない'
+			reason='監視ロールの名前が合わない'
 		elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$monitor" >/dev/null; then
 			reason='所有者が合わない'
 		else

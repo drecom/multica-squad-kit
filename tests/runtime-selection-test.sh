@@ -87,7 +87,7 @@ jq -e '.schema==1 and .runtimes==["claude"] and .excluded_roles==[]' "$saved" >/
 printf '1\n1\ndemo\n1\nmembera\n0\n3\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["codex"] and .excluded_roles==[]' "$saved" >/dev/null
-echo 'PASS runtimes: 外す役は聞かず空の一覧を保存する'
+echo 'PASS runtimes: 外すロールは聞かず空の一覧を保存する'
 source "$root/lib/answers.sh"
 jq 'del(.runtimes)' "$saved" >"$test_dir/legacy.json"
 load_answers "$test_dir/legacy.json" >"$test_dir/loaded.json"

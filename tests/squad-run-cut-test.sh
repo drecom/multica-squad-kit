@@ -600,7 +600,7 @@ run state $TASK
 
 runs_of <(run_record r1 $IMPL running "$(ago 3000)") <(run_record r2 $FIXER running "$(ago 1000)") >"$stub_dir/runs.json"
 run state $TASK
-[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "区切りより前の実行かほかの役の実行を数えています: $out"
+[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "区切りより前の実行かほかのロールの実行を数えています: $out"
 
 comments <(state_cut c1 $IMPL "$(ago 2400 | sed 's/Z$/.123456Z/')") >"$stub_dir/comments.json"
 runs_of <(run_record r1 $IMPL completed "$(ago 1000 | sed 's/Z$/+00:00/')") >"$stub_dir/runs.json"
@@ -616,13 +616,13 @@ comments \
 	>"$stub_dir/comments.json"
 run state $TASK
 expect_status 0 'state 区切りを終えた'
-[[ -z $out ]] || fail "区切りを終えた役を出しています: $out"
+[[ -z $out ]] || fail "区切りを終えたロールを出しています: $out"
 comments \
 	<(state_cut c1 $IMPL "$(ago 3000)") \
 	<(comment c2 agent $FIXER "$(ago 2000)" '' '通常の引き継ぎです') \
 	>"$stub_dir/comments.json"
 run state $TASK
-[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "ほかの役の通常のコメントで消えています: $out"
+[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "ほかのロールの通常のコメントで消えています: $out"
 
 reset
 roster_fixture
@@ -643,8 +643,8 @@ comments \
 	>"$stub_dir/comments.json"
 runs_of <(run_record r1 $IMPL running "$(ago 2000)") <(run_record r2 $DESIGNER failed "$(ago 2000)") >"$stub_dir/runs.json"
 run state $TASK
-expect_status 0 'state 3 役'
-[[ $out == "区切り: $IMPL 動いている c3"$'\n'"区切り: $FIXER 待ち c2"$'\n'"区切り: $DESIGNER 失敗した c1" ]] || fail "3 役の出力が違います: $out"
+expect_status 0 'state 3 ロール'
+[[ $out == "区切り: $IMPL 動いている c3"$'\n'"区切り: $FIXER 待ち c2"$'\n'"区切り: $DESIGNER 失敗した c1" ]] || fail "3 ロールの出力が違います: $out"
 
 reset
 roster_fixture
@@ -656,7 +656,7 @@ comments \
 	>"$stub_dir/comments.json"
 run state $TASK
 expect_status 0 'state ロールの一覧にない作者'
-[[ -z $out ]] || fail "ロールの一覧の 3 役でない作者の区切りを出しています: $out"
+[[ -z $out ]] || fail "ロールの一覧の 3 ロールでない作者の区切りを出しています: $out"
 
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
 CALLER=$LEADER run state $TASK

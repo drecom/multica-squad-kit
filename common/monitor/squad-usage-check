@@ -243,7 +243,7 @@ state_sentence() {
 	local key=$1 level=$2
 	case "$key:$level" in
 	login:*:warn) echo '期限が近い。期限の前に、manual.md の手順でログインし直す' ;;
-	login:*:error) echo 'ログインしていない。このツールの役はすべて失敗する' ;;
+	login:*:error) echo 'ログインしていない。このツールのロールはすべて失敗する' ;;
 	login:*:unverified) echo 'ログインを確認できない。バージョンとログインを確認する' ;;
 	*:warn) echo '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる' ;;
 	*:limited) echo '使用上限に達した。リセットまで、このモデルのエージェントは失敗する' ;;

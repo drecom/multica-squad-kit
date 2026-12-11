@@ -84,7 +84,7 @@ JQ_FAIL_ON='-c \[.\[\].id\]' run implement 小さい
 expect_status 1
 injected
 [[ ! -s $test_dir/wakeup-deletes && $(<"$test_dir/out") == '' ]]
-echo 'PASS usage-wait jq 失敗 2・6: 消す再開の予約の ID を切り出せなければ、再開の予約を消さず、役も出さずに終了 1'
+echo 'PASS usage-wait jq 失敗 2・6: 消す再開の予約の ID を切り出せなければ、再開の予約を消さず、ロールも出さずに終了 1'
 
 wait_setup 10000
 add_rule a true "$(wake_text planner $((now + 9000)))"
@@ -103,4 +103,4 @@ JQ_FAIL_ON='-r .id' run implement 小さい --round round-7
 expect_status 1
 injected
 [[ $(<"$test_dir/out") == '' ]]
-echo 'PASS usage-wait jq 失敗 7: pick で回から決めたスクワッドの ID を読めなければ、終了 1 で、役を出さない'
+echo 'PASS usage-wait jq 失敗 7: pick で回から決めたスクワッドの ID を読めなければ、終了 1 で、ロールを出さない'

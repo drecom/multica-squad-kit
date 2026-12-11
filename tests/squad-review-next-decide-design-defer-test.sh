@@ -47,7 +47,7 @@ result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
 expect_merge_requested
-echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位の役がなければマージの依頼へ進む'
+echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位のロールがなければマージの依頼へ進む'
 
 reset
 set_merge_roster

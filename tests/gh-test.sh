@@ -320,7 +320,7 @@ comment_fixture .
 touch "$test_dir/fail-comment"
 block 'コメントを読めないので止めた' api graphql -f "$fold_query"
 rm "$test_dir/fail-comment"
-echo 'PASS minimize: ほかの役・ほかの認証・許可先の外・いちばん新しい結果・読めないコメントは畳めない'
+echo 'PASS minimize: ほかのロール・ほかの認証・許可先の外・いちばん新しい結果・読めないコメントは畳めない'
 
 for permission in 0 1; do
 	for author in '{"is_bot":true,"login":"app/dependabot"}' '{"is_bot":false,"login":"human"}'; do

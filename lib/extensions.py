@@ -184,10 +184,10 @@ def materialize(kit, extension, target):
     extra_roles = []
     for p in sorted((extension / 'agents').glob('*.md')):
         if not key(p.stem) or (kit / 'common/agents' / p.name).exists():
-            fail('原本の役は置き換えられません')
+            fail('原本のロールは置き換えられません')
         text = p.read_text()
         if '{{project_key}}-' + p.stem + '-{{member_key}}' not in text:
-            fail('拡張の役の名前が規則と違います')
+            fail('拡張のロールの名前が規則と違います')
         shutil.copy2(p, target / 'common/agents' / p.name)
         extra_roles.append(p.stem)
     (target / 'extension-roles').write_text(' '.join(extra_roles))
@@ -199,7 +199,7 @@ def materialize(kit, extension, target):
     for role, patch in additions.items():
         p = target / 'common/agents' / (role + '.md')
         if not key(role) or not p.is_file() or not isinstance(patch, dict):
-            fail('追記する役がありません')
+            fail('追記するロールがありません')
         if set(patch) - {'skills', 'mcp_config', 'max_concurrent_tasks', 'instructions_file'}:
             fail('追記で原本の指示やモデルを置き換えることはできません')
         text = p.read_text()

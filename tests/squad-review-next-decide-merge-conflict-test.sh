@@ -79,4 +79,4 @@ for kind in principal plain; do
 		resume_after_conflict "$kind" "$link"
 	done
 done
-echo 'PASS review-next-decide: コンフリクトで止まったあと、解消してから同じ回を再実行すると、最上位の役の有無と紐付けの有無によらず conflicts（と、紐付いていなければ unlinked）を登録する'
+echo 'PASS review-next-decide: コンフリクトで止まったあと、解消してから同じ回を再実行すると、最上位のロールの有無と紐付けの有無によらず conflicts（と、紐付いていなければ unlinked）を登録する'

@@ -53,8 +53,8 @@ result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 run round-2
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "決める実行の役の頼み直しの回を認めていない: $(<"$test_dir/out")"
-echo 'PASS review-next-decide: 決める実行の役が書いた頼み直しの回は、リーダーの回につながれば認める'
+[[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "決める実行のロールの頼み直しの回を認めていない: $(<"$test_dir/out")"
+echo 'PASS review-next-decide: 決める実行のロールが書いた頼み直しの回は、リーダーの回につながれば認める'
 
 final_case() {
 	reset
@@ -66,11 +66,11 @@ final_case() {
 	[[ -s $test_dir/status-calls ]] && fail "in_review にしている: $1"
 	return 0
 }
-final_case '最上位の役でない役を待つ' orchestrator "$(mentions qa)" "$sha" '前の回: round-1' '最終レビューを認められない' qa
-final_case 'リーダーでも決める実行の役でもない作者' claude-fixer "$(mentions claude-principal)" "$sha" '前の回: round-1'
+final_case '最上位のロールでないロールを待つ' orchestrator "$(mentions qa)" "$sha" '前の回: round-1' '最終レビューを認められない' qa
+final_case 'リーダーでも決める実行のロールでもない作者' claude-fixer "$(mentions claude-principal)" "$sha" '前の回: round-1'
 final_case '前の回: がない' orchestrator "$(mentions claude-principal)" "$sha" ''
 final_case '前の回: が指す回がない' orchestrator "$(mentions claude-principal)" "$sha" '前の回: round-99'
-final_case '待つ役が 2 つ' orchestrator "$(mentions claude-principal qa)" "$sha" '前の回: round-1'
+final_case '待つロールが 2 つ' orchestrator "$(mentions claude-principal qa)" "$sha" '前の回: round-1'
 final_case '確認するコミット: が指す回と違う' orchestrator "$(mentions claude-principal)" "$old" '前の回: round-1'
 reset
 ok_round
@@ -104,7 +104,7 @@ final_round final-1 "$sha" round-0b
 result final-1 qa ✅ "$sha" なし
 run round-1
 expect_leader '同じコミットの最終レビューが済んでいない'
-echo 'PASS review-next-decide: 最上位の役でない役の結果は、最終レビューの組にも済みにも数えない'
+echo 'PASS review-next-decide: 最上位のロールでないロールの結果は、最終レビューの組にも済みにも数えない'
 
 bad_final() {
 	add final-bad claude-fixer "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"前の回: round-1"
@@ -140,4 +140,4 @@ bad_final
 result final-bad claude-principal ✅ "$sha" なし
 run round-1
 expect_leader '最終レビューを認められない'
-echo 'PASS review-next-decide: 認めない回への最上位の役の結果を、修正の依頼にもマージの依頼にも数えない'
+echo 'PASS review-next-decide: 認めない回への最上位のロールの結果を、修正の依頼にもマージの依頼にも数えない'

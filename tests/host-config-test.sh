@@ -218,7 +218,7 @@ cmp "$test_dir/trusted-config" "$config"
 sed 's/trusted_hash = "sha256:[0-9a-f]*"/trusted_hash = "sha256:old"/' "$test_dir/trusted-config" >"$config"
 run
 cmp "$test_dir/trusted-config" "$config"
-echo 'PASS host: hooks/list が返した 2 つのフックの鍵と currentHash を、役と同じ引数で起こした app-server から読んで設定に書く'
+echo 'PASS host: hooks/list が返した 2 つのフックの鍵と currentHash を、ロールと同じ引数で起こした app-server から読んで設定に書く'
 
 rm -f "$config"
 echo batched >"$test_dir/codex-hooks"

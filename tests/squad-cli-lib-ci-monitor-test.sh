@@ -93,19 +93,19 @@ check 'このプロジェクトの値の外にある値の行は使わない' 0 
 
 leader "$id_line$monitor_id"
 monitor '.archived_at = "2026-11-10T23:51:01Z"'
-undecided '監視役がアーカイブ済み' '監視役がアーカイブ済み' "$monitor_calls"
+undecided '監視ロールがアーカイブ済み' '監視ロールがアーカイブ済み' "$monitor_calls"
 for name in other-ci-monitor-membera demo-ci-monitor-other demo-usage-monitor-membera; do
 	monitor ".name = \"$name\""
-	undecided "監視役の名前が合わない [$name]" '監視役の名前が合わない' "$monitor_calls"
+	undecided "監視ロールの名前が合わない [$name]" '監視ロールの名前が合わない' "$monitor_calls"
 done
 monitor '.owner_id = "other-owner"'
-undecided '監視役の所有者が合わない' '所有者が合わない' "$monitor_calls"
+undecided '監視ロールの所有者が合わない' '所有者が合わない' "$monitor_calls"
 for filter in 'del(.owner_id)' '.owner_id = 1'; do
 	monitor "$filter"
-	check "監視役の欄の検証に失敗 [$filter]" 1 '' "$monitor_calls"
+	check "監視ロールの欄の検証に失敗 [$filter]" 1 '' "$monitor_calls"
 done
 mv "$test_dir/$monitor_id.json" "$test_dir/monitor.backup"
-check '監視役の CLI の読み取りに失敗' 1 '' "$monitor_calls"
+check '監視ロールの CLI の読み取りに失敗' 1 '' "$monitor_calls"
 
 jq '.archived_at = "2026-11-10T23:51:01Z"' "$test_dir/leader-a.json" >"$test_dir/archived"
 mv "$test_dir/archived" "$test_dir/leader-a.json"

@@ -127,7 +127,7 @@ for change in '.squads[0].leader_id="other"' '.squads[0].instructions="old"' '.r
  run
  grep -q '^  ! スクワッド DEMO-OWNER  ' "$test_dir/out"
 done
-echo 'PASS installation: スクワッドのリーダー・指示・役・選んだ人間を確認し、手動の専門家を保つ'
+echo 'PASS installation: スクワッドのリーダー・指示・ロール・選んだ人間を確認し、手動の専門家を保つ'
 
 for role in usage-monitor dependabot-merger planner; do
  new_case "roster-$role"
@@ -136,7 +136,7 @@ for role in usage-monitor dependabot-merger planner; do
  [[ $(grep -c '^  ! ' "$test_dir/out") == 1 ]]
  grep -q '^  ! スクワッド DEMO-OWNER  ' "$test_dir/out"
 done
-echo 'PASS installation: 監視の 3 役と外した役がロールの一覧に残っていれば要確認にする'
+echo 'PASS installation: 監視の 3 ロールと外したロールがロールの一覧に残っていれば要確認にする'
 
 for change in '.triggers.scheduled[0].cron_expression="0 0 * * *"' '.triggers.scheduled[0].timezone="UTC"' '.triggers.scheduled[0].enabled=false' '.autopilots[0].description="old"' '.triggers["event-only"][0].enabled=false'; do
  case_number=$((case_number+1)); new_case "autopilot-$case_number"
@@ -159,7 +159,7 @@ run
 grep -qxF "$HELD_ROW" "$test_dir/out"
 absent '^  ! '
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 別のメンバーの役が担当するオートパイロットを保持の行にし、定義と比べず、起票しない'
+echo 'PASS installation: 別のメンバーのロールが担当するオートパイロットを保持の行にし、定義と比べず、起票しない'
 
 new_case held-roster-unread
 edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].assignee_id="agent-other-member"'
@@ -175,7 +175,7 @@ edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s\n' 'squad member list' >"$TEST_DB/fail-read"
 run
 grep -qxF "$HELD_ROW" "$test_dir/out"
-echo 'PASS installation: ロールの一覧にない役の担当も保持にする。ロールの一覧は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
+echo 'PASS installation: ロールの一覧にないロールの担当も保持にする。ロールの一覧は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
 
 new_case held-self-other-key
 edit '.autopilots[0].assignee_id="agent-self-other-key"'
@@ -210,21 +210,21 @@ run
 grep -qxF "  ! オートパイロット 検証用 scheduled  定義と一致しません。" "$test_dir/out"
 absent '保持'
 jq -e '.issues|length==1 and (.[0].metadata.squad_kit_targets|fromjson)==["オートパイロット 検証用 scheduled"]' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 自分の役が担当するオートパイロットの差は、今のとおり要確認にして起票する'
+echo 'PASS installation: 自分のロールが担当するオートパイロットの差は、今のとおり要確認にして起票する'
 
 new_case held-member-scope
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"member",shared_title:false}'
 run
 expect_compared
-echo 'PASS installation: 範囲が member の定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+echo 'PASS installation: 範囲が member の定義は、担当が別のメンバーのロールでも保持にせず、要確認にして起票する'
 
 new_case held-member-title
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"repository",shared_title:false}'
 run
 expect_compared
-echo 'PASS installation: 範囲が repository でもタイトルがメンバーごとに変わる定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+echo 'PASS installation: 範囲が repository でもタイトルがメンバーごとに変わる定義は、担当が別のメンバーのロールでも保持にせず、要確認にして起票する'
 new_case held-shared-title
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"repository",shared_title:true}'
@@ -232,7 +232,7 @@ run
 grep -qxF "$HELD_ROW" "$test_dir/out"
 absent '^  ! オートパイロット 検証用 scheduled'
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 範囲が repository でタイトルが共通の拡張の定義は、担当が別のメンバーの役なら保持の行になり、起票しない'
+echo 'PASS installation: 範囲が repository でタイトルが共通の拡張の定義は、担当が別のメンバーのロールなら保持の行になり、起票しない'
 new_case held-no-shared-field
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] |= del(.shared_title)'
@@ -353,7 +353,7 @@ edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s\n' 'squad list' >"$TEST_DB/bad-read"
 run
 expect_compared
-echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・空白を含む役・一覧や詳細を読めないときは、保持にせず要確認にする'
+echo 'PASS installation: 別のプロジェクト・人間・一覧にない担当・ID が重複する担当・名前の規則に合わない担当・空白を含むロール・一覧や詳細を読めないときは、保持にせず要確認にする'
 
 new_case held-owner-outside
 edit '.autopilots[0].assignee_id="agent-other-member" | .agents |= map(if .id=="agent-other-member" then .owner_id="stranger" else . end) | .squads |= map(if .id=="squad-b" then .creator_id="stranger" else . end)'
@@ -470,10 +470,10 @@ cat >"$test_dir/expected" <<'EXPECTED'
   ! 共通スキル squad-fourth  v1.5.0 に更新しました
   ! 共通スキル squad-fifth  更新できる人でないので更新していません
 
-  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを再実行するよう知らせてください。再実行するまで、そのホストの役は実行の始めで止まります。
-  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、v1.5.0 でセットアップを実行するよう頼んでください。それまで、このホストの役は実行の始めで止まります。
-  › このホストで、v1.6.0 のキットでセットアップを再実行してください。それまで、このホストの役は実行の始めで止まります。
-  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、最初に取り込んだ人）に、v1.5.0 でセットアップを実行するよう頼んでください。それまで、このホストの役は実行の始めで止まります。
+  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを再実行するよう知らせてください。再実行するまで、そのホストのロールは実行の始めで止まります。
+  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、v1.5.0 でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。
+  › このホストで、v1.6.0 のキットでセットアップを再実行してください。それまで、このホストのロールは実行の始めで止まります。
+  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、最初に取り込んだ人）に、v1.5.0 でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。
 EXPECTED
 sed -n '/^  › 表示したタスク/,$p' "$test_dir/out" >"$test_dir/rest"
 sed '/^  › 表示したタスク/,$d' "$test_dir/out" >"$test_dir/head"
@@ -483,7 +483,7 @@ echo 'PASS installation: 共通スキルの更新・飛ばし・戻さなかっ�
 
 version_screen 'described\tsquad-handoff\tv1.5.0\tv1.5.0\tCreator\n'
 grep -qF '! 共通スキル squad-handoff  説明欄だけが違うので更新していません（v1.5.0、中身は同じです）' "$test_dir/out"
-grep -qF '› 役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）が v1.5.0 でセットアップを実行します。待たずに進めて構いません。' "$test_dir/out"
+grep -qF '› ロールは止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）が v1.5.0 でセットアップを実行します。待たずに進めて構いません。' "$test_dir/out"
 refute_out() { ! grep -qF "$1" "$test_dir/out"; }
 refute_out '実行の始めで止まります'
 echo 'PASS installation: 説明欄だけの違いは待たせない文で出す'
@@ -499,9 +499,9 @@ cat >"$test_dir/expected" <<'EXPECTED'
   ! ホストの監視スクリプト  セットアップが置いたものではない squad-b を置き換えていません
   ! ホストの監視スクリプト  セットアップが置いたものではない squad-a を置き換えていません
 
-  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。
-  › ガードのディレクトリの squad-b の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。
-  › ガードのディレクトリの squad-a の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。
+  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。
+  › ガードのディレクトリの squad-b の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。
+  › ガードのディレクトリの squad-a の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。
 EXPECTED
 sed -n '/^  › 表示したタスク/,$p' "$test_dir/out" >"$test_dir/rest"
 sed '/^  › 表示したタスク/,$d' "$test_dir/out" >"$test_dir/head"

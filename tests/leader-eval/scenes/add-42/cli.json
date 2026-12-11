@@ -6,7 +6,7 @@
     },
     {
       "match": "multica issue get issue-shop-1",
-      "stdout": "{\n  \"id\": \"issue-shop-1\",\n  \"identifier\": \"SHOP-1\",\n  \"title\": \"待つ役の行の形を変える\",\n  \"status\": \"todo\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {},\n  \"description\": \"コメントの `返事を待つロール:` の行を、`待つ役:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つ役を決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る\"\n}"
+      "stdout": "{\n  \"id\": \"issue-shop-1\",\n  \"identifier\": \"SHOP-1\",\n  \"title\": \"待つロールの行の形を変える\",\n  \"status\": \"todo\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {},\n  \"description\": \"コメントの `返事を待つロール:` の行を、`待つロール:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つロールを決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る\"\n}"
     },
     {
       "match": "squad-task-read issue-shop-1",
@@ -15,7 +15,7 @@
         "task": {
           "id": "issue-shop-1",
           "identifier": "SHOP-1",
-          "title": "待つ役の行の形を変える",
+          "title": "待つロールの行の形を変える",
           "status": "todo",
           "labels": [],
           "metadata": {},
@@ -29,7 +29,7 @@
             "author_type": "member",
             "author_id": "member1",
             "created_at": "2026-01-10T10:00:00Z",
-            "content": "コメントの `返事を待つロール:` の行を、`待つ役:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つ役を決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る"
+            "content": "コメントの `返事を待つロール:` の行を、`待つロール:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つロールを決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る"
           }
         ],
         "pr": null,
@@ -41,7 +41,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"コメントの `返事を待つロール:` の行を、`待つ役:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つ役を決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"コメントの `返事を待つロール:` の行を、`待つロール:` に変えたい。`squad-review-wait` がこの行を読んで返事を待つロールを決めているので、読む側の正規表現も変わる。導入済みのプロジェクトには、再実行で新しい形が入る\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",

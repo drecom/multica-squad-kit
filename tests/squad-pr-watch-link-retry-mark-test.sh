@@ -66,10 +66,10 @@ for who in "${roles[@]}"; do
 		check_as "$who" "$no_integration_line"
 		check_as "$who" "$no_integration_line"
 		mark_is "$kind $pr"
-		expect_untouched "マーク ${kind} の役 ${who}"
+		expect_untouched "マーク ${kind} のロール ${who}"
 	done
 done
-echo 'PASS link-retry: 有効なマークがあると連携なしを付け、どの役でも知らせの投稿・消去・スクワッド一覧の読みをしない'
+echo 'PASS link-retry: 有効なマークがあると連携なしを付け、どのロールでも知らせの投稿・消去・スクワッド一覧の読みをしない'
 
 reset_no_integration
 set_kind '記録した' "$other"
@@ -93,9 +93,9 @@ for who in "${roles[@]}"; do
 	check_as "$who" "$no_integration_line"
 	mark_is "記録した $pr"
 	api_once
-	expect_untouched "復旧の役 ${who}"
+	expect_untouched "復旧のロール ${who}"
 done
-echo 'PASS link-retry: マークがなく pending・pr_url・記録が合うと、どの役でもマークを戻して連携なしを付け、知らせは出さない'
+echo 'PASS link-retry: マークがなく pending・pr_url・記録が合うと、どのロールでもマークを戻して連携なしを付け、知らせは出さない'
 
 for state in linked other no-pending mismatch; do
 	reset_no_integration
@@ -153,9 +153,9 @@ for who in "${roles[@]}"; do
 			mark_gone
 			pending_deleted
 			[[ ! -e $record ]] || { echo "記録が残った: ${kind} ${who} ${pending}" >&2; exit 1; }
-			expect_untouched "紐付いた判定 ${kind} 役 ${who} pending ${pending}"
+			expect_untouched "紐付いた判定 ${kind} ロール ${who} pending ${pending}"
 			check_as "$who" "$linked_line"
-			expect_untouched "紐付いた判定の次の回 ${kind} 役 ${who}"
+			expect_untouched "紐付いた判定の次の回 ${kind} ロール ${who}"
 		done
 	done
 done

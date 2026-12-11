@@ -27,8 +27,8 @@ TRACES_HELP = """\
   コメント    本文が正規表現に合うコメント。書き手の種類で絞れる（kind: comment）。
               例: 引き継ぎの定型の行、止まった理由の決まった文
   状態の変化  変化の前と後の状態が合う変化（kind: transition）。例: blocked への変化
-  実行        役と状態が合う実行（kind: run）。役は metrics.py の ROLES と同じ名前の
-              規則で分ける。例: 修正の役の実行
+  実行        ロールと状態が合う実行（kind: run）。ロールは metrics.py の ROLES と同じ名前の
+              規則で分ける。例: 修正のロールの実行
 
   スナップショットはコメントの本文を残さないので、コメントの実績は collect で数える。
   collect に実績の定義を渡すと、コメントごとに合った実績の ID の一覧だけを
@@ -582,7 +582,7 @@ def trace_procedures(definitions):
         if trace is not None and trace["kind"] == "run":
             fields(trace, ("role", "status"))
             if trace["role"] not in ROLES and trace["role"] != "その他":
-                raise ValueError("実行の実績の role が役の名前と一致しません")
+                raise ValueError("実行の実績の role がロールの名前と一致しません")
     return sorted(definitions["procedures"], key=lambda row: row["id"])
 
 
@@ -856,7 +856,7 @@ def markdown(result):
     lines += table(headers, [(issue["identifier"], *(issue[key] for key in columns)) for issue in result["issues"]]
                    + [(label, *(result[group][key] for key in columns))
                       for label, group in (("合計", "totals"), ("1 タスクあたり", "per_issue"))])
-    lines += ["## 役ごとのトークン数", "", "トークンは確認できた実行の合計。未確認の実行は加算せず、別の件数に示す。", ""]
+    lines += ["## ロールごとのトークン数", "", "トークンは確認できた実行の合計。未確認の実行は加算せず、別の件数に示す。", ""]
     rows = []
     for label, roles in [(issue["identifier"], issue["roles"]) for issue in result["issues"]] + [
             ("合計", result["totals"]["roles"]), ("1 タスクあたり", result["per_issue"]["roles"])]:
@@ -864,7 +864,7 @@ def markdown(result):
             rows.append((label, name, ", ".join(role.get("agent_names", [])), role["run_count"],
                          role["confirmed_runs"], role["unconfirmed_runs"],
                          *((role["tokens"] or {}).get(field) for field in (*TOKEN_FIELDS, "total_tokens"))))
-    lines += table(("タスク", "役", "その他のエージェント", "実行", "確認済み", "未確認",
+    lines += table(("タスク", "ロール", "その他のエージェント", "実行", "確認済み", "未確認",
                     "入力", "キャッシュ作成", "キャッシュ読み出し", "出力", "合計"), rows)
     lines += ["## 計画の表との差", ""]
     if result["comparison"] is None:
@@ -874,7 +874,7 @@ def markdown(result):
         lines += table(("指標", "計画", "今回", "差"),
                        ((name, row["plan"], row["actual"], row["difference"])
                         for name, row in result["comparison"]["metrics"].items()))
-        lines += table(("役", "計画のトークン合計", "今回の確認済み合計", "差", "未確認の実行"),
+        lines += table(("ロール", "計画のトークン合計", "今回の確認済み合計", "差", "未確認の実行"),
                        ((name, row["plan"], row["actual"], row["difference"], row["unconfirmed_runs"])
                         for name, row in result["comparison"]["roles"].items()))
     return "\n".join(lines)
@@ -1368,7 +1368,7 @@ FINDING_LIMITS = (
     "その工程だけの修正の依頼は、その工程がなければ出なかった修正の数の下限になる。",
     "指摘の件数は、結果のコメントに決まった行がなく、読めない結果がある。件数を読めなかった結果は 0 件として足さない。"
     "古いタスクのセキュリティのレビューは、ほぼ読めない。",
-    "設計の見直しの指摘は、修正の依頼を使わずに設計の役へ戻るので、結果の数と指摘のある結果の数だけを出す。")
+    "設計の見直しの指摘は、修正の依頼を使わずに設計のロールへ戻るので、結果の数と指摘のある結果の数だけを出す。")
 
 
 def hours(seconds):
@@ -1400,7 +1400,7 @@ def findings_markdown(findings):
         for entry in (line(PROCESS_LABELS[name], row),
                       *(line(CATEGORY_LABELS[f"{name}_{round_name}"], round_row)
                         for round_name, round_row in row.get("rounds", {}).items())))
-    lines += ["そのほかのレビューの役ごとの指摘:", ""]
+    lines += ["そのほかのレビューのロールごとの指摘:", ""]
     lines += tables(line(name, row) for name, row in findings["other_review_roles"].items())
     fixes = findings["fix_requests"]
     lines += table(("修正の依頼", "件数"), (
@@ -1419,7 +1419,7 @@ def breakdown_markdown(summary):
         if "excluded" in group:
             excluded = group["excluded"]
             lines += table(("対象から外した", "件数"), (
-                ("実装の役の実行がない", excluded["no_implementer_run"]),
+                ("実装のロールの実行がない", excluded["no_implementer_run"]),
                 ("done でない", excluded["not_done"]), ("測れなかった", excluded["unmeasurable"])))
         elapsed = group["elapsed"]
         lines += table(("項目", "秒", "時間"), (
@@ -1441,7 +1441,7 @@ def breakdown_markdown(summary):
         lines += table(("区分", "実行時間の合計（並行を重ねる、秒）"), (
             (CATEGORY_LABELS[key], seconds) for key, seconds in group["execution_seconds"].items()))
         lines += findings_markdown(group["findings"])
-        lines += table(("不明の役", "秒", "実行"), (
+        lines += table(("不明のロール", "秒", "実行"), (
             (role, row["seconds"], row["runs"]) for role, row in sorted(group["unknown_roles"].items())))
         lines += table(("飛ばしたマーク", "件数"), sorted(group["skipped_marks"].items()))
     return "\n".join(lines)

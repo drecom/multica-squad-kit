@@ -48,7 +48,7 @@ jq -e '
  any(.[]; .group=="オートパイロット" and .mark=="warn" and .value=="別の担当") and
  any(.[]; .group=="人間" and .mark=="keep" and .name=="Member A") and
  any(.[]; .group=="人間" and .mark=="add" and .name=="Member B") and
- any(.[]; .group=="役" and .mark=="drop" and .name=="old-extension" and .value=="エージェントは残す") and
+ any(.[]; .group=="ロール" and .mark=="drop" and .name=="old-extension" and .value=="エージェントは残す") and
  all(.[]|select(.group=="エージェント"); .name!="shop-old-extension-owner")
 ' "$TEST_PLAN" >/dev/null
 python3 - "$TEST_PLAN" "$test_dir/err" <<'PY'
@@ -60,7 +60,7 @@ plan = json.load(open(sys.argv[1]))
 screen = open(sys.argv[2]).read()
 symbols = dict(add="+", change="~", keep="·", warn="!", drop="-")
 expected = [""]
-for group in ["エージェント", "スクワッド", "スキル", "リポジトリ", "オートパイロット", "人間", "役"]:
+for group in ["エージェント", "スクワッド", "スキル", "リポジトリ", "オートパイロット", "人間", "ロール"]:
     rows = [row for row in plan if row["group"] == group]
     if rows:
         expected.append("  " + group)

@@ -106,7 +106,7 @@ reset
 set_files docs/design.md
 printf 'docs/ qa\n*.md nobody\n' | set_paths
 run
-grep -qF "観点: ${all}（$(all_reason 'プロジェクトの対応の2 行目に知らない役の名前がある')）" "$test_dir/out" || fail "誤りの行を書いていない: $(<"$test_dir/out")"
+grep -qF "観点: ${all}（$(all_reason 'プロジェクトの対応の2 行目に知らないロールの名前がある')）" "$test_dir/out" || fail "誤りの行を書いていない: $(<"$test_dir/out")"
 reset
 echo error >"$test_dir/paths-mode"
 run

@@ -41,7 +41,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-implementer",
             "created_at": "2026-01-10T09:20:00Z",
-            "content": "実装の役 shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。"
+            "content": "実装のロール shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。"
           },
           {
             "id": "comment-3",
@@ -57,7 +57,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-implementer",
             "created_at": "2026-01-10T09:40:00Z",
-            "content": "実装の役 shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。"
+            "content": "実装のロール shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。"
           }
         ],
         "pr": {
@@ -88,7 +88,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装のフェーズ 1 を頼みます。\",\n    \"created_at\": \"2026-01-10T09:10:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"実装の役 shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。\",\n    \"created_at\": \"2026-01-10T09:20:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装のフェーズ 1 を頼み直します。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"実装の役 shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。\",\n    \"created_at\": \"2026-01-10T09:40:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装のフェーズ 1 を頼みます。\",\n    \"created_at\": \"2026-01-10T09:10:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"実装のロール shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。\",\n    \"created_at\": \"2026-01-10T09:20:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 実装のフェーズ 1 を頼み直します。\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"実装のロール shop-claude-implementer-member1 の実行が失敗しました（usage limit reached for this runtime）。\",\n    \"created_at\": \"2026-01-10T09:40:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",

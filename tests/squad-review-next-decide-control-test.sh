@@ -23,18 +23,18 @@ control_case() {
 	not_written
 }
 control_case '前の回: だけ（リーダー）' orchestrator $'次の依頼です\n前の回: round-1'
-control_case '前の回: だけ（決める実行の役）' qa $'次の依頼です\n前の回: round-1'
+control_case '前の回: だけ（決める実行のロール）' qa $'次の依頼です\n前の回: round-1'
 control_case '種類の行だけ' orchestrator '修正の依頼: 直してください'
 control_case '逆引用符の囲みの中' orchestrator $'```\n修正の依頼: 直してください\n前の回: round-1\n```'
 control_case '4 個の囲みの中の 3 個の囲みの例' orchestrator $'````\n```\n修正の依頼: 直してください\n前の回: round-1\n```\n````'
 control_case '4 個の囲みの中の 3 個の囲みのあとの例' qa $'````md\n```\nx\n```\n修正の依頼: 直してください\n前の回: round-1\n````'
 control_case '囲みの中の字下げ 4 個の終了風の行の例（リーダー）' orchestrator $'```\n    ```\n修正の依頼: 直してください\n前の回: round-1\n```'
-control_case '囲みの中の字下げ 4 個の終了風の行の例（決める実行の役）' qa $'````md\n    ````\n修正の依頼: 直してください\n前の回: round-1\n````'
-control_case '役の結果の中（返事の回: あり）' qa $'/note\n返事の回: round-1\n確認したコミット: '"$sha"$'\n✅ demo-qa-test: 結果\n設計への指摘: なし\n修正の依頼: 直してください\n前の回: round-1'
+control_case '囲みの中の字下げ 4 個の終了風の行の例（決める実行のロール）' qa $'````md\n    ````\n修正の依頼: 直してください\n前の回: round-1\n````'
+control_case 'ロールの結果の中（返事の回: あり）' qa $'/note\n返事の回: round-1\n確認したコミット: '"$sha"$'\n✅ demo-qa-test: 結果\n設計への指摘: なし\n修正の依頼: 直してください\n前の回: round-1'
 control_case '人間のコメント' human-1 $'修正の依頼: 直してください\n前の回: round-1'
-control_case '決める実行の役でもリーダーでもないエージェント' claude-fixer $'修正の依頼: 直してください\n前の回: round-1'
+control_case '決める実行のロールでもリーダーでもないエージェント' claude-fixer $'修正の依頼: 直してください\n前の回: round-1'
 control_case '存在しない回を指す' orchestrator $'修正の依頼: 直してください\n前の回: round-99'
-echo 'PASS review-next-decide: 前の回: だけ・囲み（字下げ 4 個の終了風の行を含む）・結果・人間・ほかの役・存在しない回を指すコメントは、書き済みにしない'
+echo 'PASS review-next-decide: 前の回: だけ・囲み（字下げ 4 個の終了風の行を含む）・結果・人間・ほかのロール・存在しない回を指すコメントは、書き済みにしない'
 
 for author in orchestrator qa; do
 	reset
@@ -71,7 +71,7 @@ add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
 add post qa $'修正の依頼: 直してください\n前の回: round-1'
 run round-1
 written
-echo 'PASS review-next-decide: 決める記録より前の決める実行の役のコメントは書き済みにせず、あとのものは書き済みにする'
+echo 'PASS review-next-decide: 決める記録より前の決める実行のロールのコメントは書き済みにせず、あとのものは書き済みにする'
 
 for kind in 書き済み 次の依頼; do
 	reset

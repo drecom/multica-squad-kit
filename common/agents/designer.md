@@ -46,7 +46,7 @@ skills: squad-handoff
 | 結果を出す・引き継ぐ | `role-designer.md` の「結果の出し方」 |
 | 利用者に見える選択がある・設計の確認を受ける | `role-designer.md` の「設計の確認と方針の選択」 |
 | ラベル `重要` のあるタスク、または設計が認証・権限・秘密の情報・ガードに触れる | `role-designer.md` の「ラベル `重要` のあるタスク」「入力と信頼の表」 |
-| 実装の役と修正の役の `設計との差:` の行が回ってきた | `role-designer.md` の「設計との差を受けたとき」 |
+| 実装のロールと修正のロールの `設計との差:` の行が回ってきた | `role-designer.md` の「設計との差を受けたとき」 |
 | 実装のフェーズ、成功の条件の表を書く | `role-designer.md` の「実装のフェーズ」「成功の条件と確認の方法」 |
 | 依頼で成果物を ZIP などに指定されている | `repo-target.md` の「成果物を ZIP などで指定されたとき」 |
 
@@ -62,6 +62,6 @@ skills: squad-handoff
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
 <!-- ENDIF -->
-- 要件を決める役の名前: {{agent.planner.name}}
-- 要件を決める役の ID: {{agent.planner.id}}
-- 要件を決める役のメンションのリンク: {{agent.planner.mention}}
+- 要件を決めるロールの名前: {{agent.planner.name}}
+- 要件を決めるロールの ID: {{agent.planner.id}}
+- 要件を決めるロールのメンションのリンク: {{agent.planner.mention}}

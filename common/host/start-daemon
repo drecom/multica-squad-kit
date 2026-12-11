@@ -187,7 +187,7 @@ token_names=''
 for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
 	[[ -z ${!name:-} ]] || token_names+=${token_names:+、}$name
 done
-[[ -z $token_names ]] || die "この端末に ${token_names} があります。役の gh が認証されるのを防ぐため、デーモンを起動しません。何も変更していません。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でもう一度 bash ~/.multica-agent/start-daemon を実行してください。"
+[[ -z $token_names ]] || die "この端末に ${token_names} があります。ロールの gh が認証されるのを防ぐため、デーモンを起動しません。何も変更していません。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でもう一度 bash ~/.multica-agent/start-daemon を実行してください。"
 agent_home=${TEMPLATE_AGENT_HOME:-$HOME/.multica-agent}
 answers_dir=$agent_home/template/answers
 daemon_id_file=${TEMPLATE_DAEMON_ID_FILE:-$HOME/.multica/daemon.id}

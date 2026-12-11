@@ -126,7 +126,7 @@ run
 no_writes
 cmp "$test_dir/protected" "$TEST_DB/autopilots.json"
 ! grep -q '保持しました' "$test_dir/err"
-echo 'PASS autopilot-targets: 管理する別の役の担当へ替えた登録も、対象から外しても止めない'
+echo 'PASS autopilot-targets: 管理する別のロールの担当へ替えた登録も、対象から外しても止めない'
 
 phase3_targets empty
 reset_db
@@ -134,7 +134,7 @@ run
 jq -e 'length==3 and all(.[]; .status=="active") and all(.[]; (.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")|not) and (.title|startswith("Dependabot の PR の週次の確認 ")|not))' "$TEST_DB/autopilots.json" >/dev/null
 jq -e '[.[]|select(.title|startswith("DAST の結果の確認 "))]|length==2' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
-echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、役はスクワッドに加え、DAST は作る'
+echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、ロールはスクワッドに加え、DAST は作る'
 
 restore_completed unfiltered
 cp "$test_dir/prepared-empty/common/autopilots.md" "$TEST_PACKAGE/common/"

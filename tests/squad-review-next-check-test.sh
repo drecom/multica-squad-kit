@@ -34,7 +34,7 @@ expect_check() {
 expect_check 1 '返事を待つロール: にエージェントのメンションがない' '人間のメンション' '"返事を待つロール: [@someone](mention://member/m1)"'
 expect_check 1 '返事の回: の行がある' '結果のマークの行' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round')"
 expect_check 1 '2 行目: 行頭の空白か書式文字（返事を待つロール:）' '制御の行の字下げ' '"確認するコミット: abc\n  返事を待つロール: [@qa](mention://agent/qa)"'
-echo 'PASS review-next check: 待つ役にエージェントのメンションがない本文、返事の回: の行がある本文、回の行を字下げした本文は終了 1'
+echo 'PASS review-next check: 待つロールにエージェントのメンションがない本文、返事の回: の行がある本文、回の行を字下げした本文は終了 1'
 
 expect_check 0 '本文: 読める' '種類の行がなくても読める' "$(jq -Rs . <<<"$role_line"$'\n観点: qa（テスト）')"
 echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
@@ -100,10 +100,10 @@ design_request_base=$'確認するコミット: abc\n見直しの種類: 設計�
 design_roles_3="返事を待つロール: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
 design_roles_4="$design_roles_3 [@ux](mention://agent/ux)"
 for roles in "$design_roles_3" "$design_roles_4"; do
-	expect_check 0 '本文: 読める' "設計の見直しを 3 役か 4 役に頼む本文" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
-	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $SQUAD_READ_RANGE_DESIGN" "設計の見直しを 3 役か 4 役に頼む本文に読む範囲の行がない" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles")"
+	expect_check 0 '本文: 読める' "設計の見直しを 3 ロールか 4 ロールに頼む本文" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
+	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $SQUAD_READ_RANGE_DESIGN" "設計の見直しを 3 ロールか 4 ロールに頼む本文に読む範囲の行がない" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles")"
 done
-echo 'PASS review-next check: 3 役と 4 役に頼む設計の見直しの依頼の本文は終了 0 で、読む範囲の行がなければ終了 1'
+echo 'PASS review-next check: 3 ロールと 4 ロールに頼む設計の見直しの依頼の本文は終了 0 で、読む範囲の行がなければ終了 1'
 
 expect_check 0 '本文: 読める' '修正の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n修正の依頼: 指摘 1')"
 expect_check 0 '本文: 読める' '診断の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n見直しの種類: 診断')"
@@ -152,7 +152,7 @@ fixture issue-comments agent | jq --arg a "$a" --arg b "$b" --arg time "$round_t
 printf '[]' >"$test_dir/runs.json"
 status_out=$(bash "$script" status test-issue 2>"$test_dir/status-err") || { cat "$test_dir/status-err" >&2; exit 1; }
 [[ $status_out != *'回がないので何もしない'* ]] || fail "status が回と読まなかった: $status_out"
-[[ $status_out == $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' ]] || fail "status の出力が回の待ちでない: $status_out"
+[[ $status_out == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' ]] || fail "status の出力が回の待ちでない: $status_out"
 reset_calls
 fixture issue-comments agent | jq --arg a "$a" --arg b "$b" --arg time "$round_time" --rawfile content "$body_file" '. as $base | [$base + {
 	id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time, content: $content}]' >"$test_dir/comments.json"

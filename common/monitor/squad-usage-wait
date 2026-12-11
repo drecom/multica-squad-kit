@@ -362,13 +362,13 @@ pick() {
 			role=$codex_role
 			lineage=Codex
 		else
-			echo "ロールの一覧に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 	else
 		role=$process
 		if ! model=$(jq -er --arg r "$role" '.[$r].model' <<<"$roles"); then
-			echo "ロールの一覧に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
@@ -574,12 +574,12 @@ answer_state() {
 		elif [[ $has_codex == true ]]; then
 			lineage=Codex
 		else
-			echo "ロールの一覧に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 	else
 		if ! model=$(jq -er --arg r "$process" '.[$r].model' <<<"$roles"); then
-			echo "ロールの一覧に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi

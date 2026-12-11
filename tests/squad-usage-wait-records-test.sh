@@ -54,7 +54,7 @@ run planner
 expect_status 0
 grep -qxF 'ロール: planner' "$test_dir/out"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 使用率が 80% 未満なら、記録を読まず（一覧を読めなくても）、今のとおり役を選ぶ'
+echo 'PASS usage-wait pick: 使用率が 80% 未満なら、記録を読まず（一覧を読めなくても）、今のとおりロールを選ぶ'
 
 start=$((now - 72000))
 for verdict in 待つ 進める; do

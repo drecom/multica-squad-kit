@@ -78,7 +78,7 @@ prepare_project() (
 	ui_phase_start 4
 	for role in $enabled; do
 		ui_phase_subject "$role"
-		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "役のマークが不正です: $role"
+		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "ロールのマークが不正です: $role"
 		model=$(template_field "$project_work/$role.filtered" model) || die 'モデルの書式が不正です。'
 		thinking=$(template_field "$project_work/$role.filtered" thinking_level) || die '思考の深さの書式が不正です。'
 		[[ -n $model && -n $thinking ]] || die 'モデルと考え方が必要です。'
@@ -96,7 +96,7 @@ prepare_project() (
 		printf '%s' "$name" >"$project_work/name"
 		name=$(template_apply "$project_work/values.json" "$project_work/name") || die '名前を展開できませんでした。'
 		ui_phase_subject "$name"
-		[[ $name == "$project_key-$role-$member_key" ]] || die '役の名前が規則と違います。'
+		[[ $name == "$project_key-$role-$member_key" ]] || die 'ロールの名前が規則と違います。'
 		max=$(template_field "$project_work/$role.filtered" max_concurrent_tasks)
 		max=${max:-6}
 		[[ $max =~ ^[0-9]+$ && $max -ge 1 && $max -le 50 ]] || die '同時実行数が不正です。'
@@ -283,17 +283,17 @@ project_version_completion() {
 			case $result in
 			updated)
 				text="${from:+$from から }$to に更新しました"
-				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを再実行するよう知らせてください。再実行するまで、そのホストの役は実行の始めで止まります。" ;;
+				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを再実行するよう知らせてください。再実行するまで、そのホストのロールは実行の始めで止まります。" ;;
 			skipped)
 				text="更新できる人でないので${from:+ $from のままです}"
 				[[ -n $from ]] || text='更新できる人でないので更新していません'
-				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを実行するよう頼んでください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。" ;;
 			described)
 				text="説明欄だけが違うので更新していません（${to}、中身は同じです）"
-				step="役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを実行します。待たずに進めて構いません。" ;;
+				step="ロールは止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを実行します。待たずに進めて構いません。" ;;
 			newer)
 				text="このキットより新しい $from のままにしました"
-				step="このホストで、$from のキットでセットアップを再実行してください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="このホストで、$from のキットでセットアップを再実行してください。それまで、このホストのロールは実行の始めで止まります。" ;;
 			*) continue ;;
 			esac
 			lines+="${skill}"$'\037'"${text}"$'\n'
@@ -302,11 +302,11 @@ project_version_completion() {
 	fi
 	if [[ ${host_version_record_kept:-no} == yes ]]; then
 		lines+="__record__"$'\037'"セットアップが書いたものではないので置き換えていません"$'\n'
-		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。"$'\n'
 	fi
 	for name in ${host_kept_watchers:-}; do
 		lines+="__watcher__ ${name}"$'\037'"セットアップが置いたものではない ${name} を置き換えていません"$'\n'
-		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。"$'\n'
 	done
 	[[ -n $lines ]] || return 0
 	printf '\n'

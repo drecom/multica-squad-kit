@@ -223,7 +223,7 @@ expect_status 0 'cuts'
 expect_json '.cuts | sort_by(.agent_id) == [
 	{agent_id: "'"$DESIGNER"'", state: "動いている", comment_id: "k3"},
 	{agent_id: "'"$FIXER"'", state: "始まらない", comment_id: "k2"},
-	{agent_id: "'"$IMPL"'", state: "待ち", comment_id: "k1"}]' '区切りの途中が役・状態・コメントの ID で出る'
+	{agent_id: "'"$IMPL"'", state: "待ち", comment_id: "k1"}]' '区切りの途中がロール・状態・コメントの ID で出る'
 expect_json '.errors == []' 'cuts を読めた'
 echo "[$(run_record r1 "$DESIGNER" completed "$(ago 1000)"), $(run_record r2 "$IMPL" failed "$(ago 300)")]" >"$stub_dir/runs.json"
 run $TASK

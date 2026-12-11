@@ -11,7 +11,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視役の ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視役の ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視役の ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | fold <タスク> --before <時刻>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | fold <タスク> --before <時刻>' >&2
 	exit 2
 }
 
@@ -205,7 +205,7 @@ conflicts() {
 	cat >"$instruction" <<'EOF'
 PR のコンフリクトの監視で起きました。
 タスクの状態とコメントを読み、in_review で、最後に人間を呼んだのがマージを待つためかを確認してください。
-マージ待ちで、レビューと E2E の返事を待つ回の途中でなければ、リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください。選んだ役にタスクの metadata の pr_url を書いて、main とのコンフリクトの解消を頼み、タスクを in_progress にしてください。
+マージ待ちで、レビューと E2E の返事を待つ回の途中でなければ、リーダーの「実装・修正の振り分け」に従い、有効な修正のロールを選んでください。選んだロールにタスクの metadata の pr_url を書いて、main とのコンフリクトの解消を頼み、タスクを in_progress にしてください。
 そうでなければ、何もせずに終えてください。作業中のコンフリクトは、次にマージに回すときに入れ直す監視が拾います。
 EOF
 	response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --until-pr conflicts ${target[@]+"${target[@]}"})
@@ -716,7 +716,7 @@ check_ci_monitor() {
 	*) echo 'CI の監視ロールを読めない' >&2; return 1 ;;
 	esac
 	if [[ $monitor != "$configured" ]]; then
-		reason='渡された ID が指示の監視役と違う'
+		reason='渡された ID が指示の監視ロールと違う'
 	else
 		return 0
 	fi
@@ -763,7 +763,7 @@ ci() {
 	instruction=$(mktemp tmp/pr-watch-ci.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	cat >"$instruction" <<'EOF'
-PR の CI が終わりました。あなたの指示に従い、「このプロジェクトの値」からリーダーと監視役の ID を渡して squad-pr-watch ci-check で今の head の CI を確認してください。
+PR の CI が終わりました。あなたの指示に従い、「このプロジェクトの値」からリーダーと監視ロールの ID を渡して squad-pr-watch ci-check で今の head の CI を確認してください。
 判定と失敗の知らせはスクリプトが行います。スクリプトが 0 で終わったら、標準出力をそのまま最後の返答にしてください。
 EOF
 	printf '記録のスレッド: %s（0 以外で終わったときの返信先）\n' "$thread" >>"$instruction"

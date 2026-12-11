@@ -142,7 +142,7 @@ body=$(posted_body)
 [[ $body == *$'\n直さずに残した指摘: 2 件\n'* ]] || fail "番号の繰り上がりで件数がずれた: $body"
 [[ $(grep -c 'b.js:9' <<<"$body") == 1 ]] || fail "繰り上がった同じ指摘が重なった: $body"
 [[ $(grep -c 'a.js:3' <<<"$body") == 1 ]] || fail "初回だけの指摘が載らない: $body"
-echo 'PASS review-next-decide-retained: 番号が繰り上がっても、同じ指摘は役と本文で 1 件に数える'
+echo 'PASS review-next-decide-retained: 番号が繰り上がっても、同じ指摘はロールと本文で 1 件に数える'
 
 reset
 no_principal
@@ -205,8 +205,8 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "設計の役でない扱いの行を読んだ: $body"
-echo 'PASS review-next-decide-retained: 設計の役でない作者の扱いの行は読まない'
+[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "設計のロールでない扱いの行を読んだ: $body"
+echo 'PASS review-next-decide-retained: 設計のロールでない作者の扱いの行は読まない'
 
 reset
 no_principal
