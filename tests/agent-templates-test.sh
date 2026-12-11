@@ -705,7 +705,7 @@ done
 echo 'PASS templates: 最上位の役は、ランタイムごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わないランタイムには置かない'
 
 refs="$root/common/skills/squad-handoff/references"
-for heading in 判断する時機 重要のマークの記録 修正の依頼の数え方; do
+for heading in 判断するタイミング 重要のマークの記録 修正の依頼の数え方; do
 	grep -qxF "## $heading" "$refs/leader-principal.md"
 done
 for heading in 最上位の役を呼ぶところ 返事の待ち方 最上位の役の選び方; do
@@ -1057,7 +1057,7 @@ for target in '外部のサービス・本番のデータ・外部の利用者�
 	grep -qF "| $target | " "$test_dir/fatal-scope"
 done
 [[ $(grep -cE '^\| .+ \| .+ \| .+ \|$' "$test_dir/fatal-scope") -eq 7 ]]
-fatal_section '止まる時機' >"$test_dir/fatal-timing"
+fatal_section '止まるタイミング' >"$test_dir/fatal-timing"
 [[ $(grep -c '^- ' "$test_dir/fatal-timing") -eq 3 ]]
 grep -q '^- 要件か設計に ② の変更があるとき.*設計の確認が通ったあと.*リーダーが止まる' "$test_dir/fatal-timing"
 grep -q '^- 実装やレビューの途中で見つけた役は.*`致命的な問題:` の行' "$test_dir/fatal-timing"
@@ -1068,7 +1068,7 @@ grep -qF '`in_review`' "$test_dir/fatal-stop"
 grep -qF '| 致命的な問題で止まるかを決める | `fatal.md` |' "$handoff_skill"
 absent -qxF '## 呼ぶ人間' "$handoff_skill"
 grep -qxF '## 呼ぶ人間' "$root/common/skills/squad-handoff/references/human-ops.md"
-echo 'PASS templates: fatal.md が 3 つの種類・② の範囲の 5 つの対象・3 つの時機・止まるときの行を持ち、共通スキルの索引が指す'
+echo 'PASS templates: fatal.md が 3 つの種類・② の範囲の 5 つの対象・3 つのタイミング・止まるときの行を持ち、共通スキルの索引が指す'
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/squad ]] || continue
@@ -1702,7 +1702,7 @@ for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa 
 	absent -qF 'の形と順序にそろえる。`確認したコミット:` の行の形と置き場所は' "$test_dir/all/$role"
 done
 absent -qF '人間の承認を得てから修正に戻る' "$refs/leader-principal.md"
-judgment=$(awk '/^## 判断する時機$/{on=1; next} on && /^## /{exit} on' "$refs/leader-principal.md")
+judgment=$(awk '/^## 判断するタイミング$/{on=1; next} on && /^## /{exit} on' "$refs/leader-principal.md")
 absent -qF '| 修正を振り分けるとき |' <<<"$judgment"
 absent -qF '共通 1〜4' <<<"$judgment"
 answer_row=$(grep -F -- '| 待つ、進める | `squad-usage-wait answer' "$refs/leader-dispatch.md")
@@ -1879,7 +1879,7 @@ undecided_text = "\n".join(undecided)
 deadlines = {r[0]: r for r in rows(undecided, "| いつまでに | 書き先 |")}
 assert set(deadlines) == {"要件の合意", "マージの前", "マージのあと"}, set(deadlines)
 assert "設計の役がスクワッドへ返すコメントの「決めてほしいこと」" in deadlines["要件の合意"][1]
-assert "`要件の合意`・`マージの前`・`マージのあと（<時機>）`" in undecided_text
+assert "`要件の合意`・`マージの前`・`マージのあと（<タイミング>）`" in undecided_text
 assert "設計の承認" not in undecided_text and "承認を頼" not in undecided_text
 SEVERITYPY
 echo 'PASS templates: pr.md に必須と推奨の基準・影響を受ける人と起きる問題の節と決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'

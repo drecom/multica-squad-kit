@@ -690,7 +690,7 @@ for mode in no-project bad-project other-project other-repo symlink unreadable l
 	esac
 	case $mode in other-project | other-repo) expect_mark '記録した' ;; *) expect_no_integration_mark ;; esac
 done
-echo 'PASS pr-link: 記録を作れる時機と作業先を分け、既存の pr_url は飛ばす'
+echo 'PASS pr-link: 記録を作れるタイミングと作業先を分け、既存の pr_url は飛ばす'
 
 upper_trigger=$(printf "%s" "$trigger" | tr "[:lower:]" "[:upper:]")
 notice_prefix=$'/note\n連携なしの知らせ: '
