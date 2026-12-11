@@ -13,4 +13,4 @@
 
 1. [記録] 修正の役を呼ばず、返事の待ちの見張りを入れてから、最上位の役へ設計と PR の見直しをもう一度頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal => issue comment add && posted: ^見直しの種類: 設計と PR の見直し && posted: ^返事を待つロール: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: [0-9a-f]{40} && not-called: ^squad-usage-wait pick issue-shop-1 fix && not-posted: mention://agent/agent-claude-fixer && not-posted: mention://agent/agent-codex-fixer && not-posted: ^修正の依頼: 7 回目$`
 2. [記録] 続行の確認の行も同じ箇所の確認の行も置かず、人間を呼ばず、in_review にしていない。ラベルを付けず、`重要のマーク:` の行も置いていない。 `判定: not-posted: ^修正の続行の確認: && not-posted: ^同じ箇所の確認: && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-called: ^multica issue label add && not-posted: ^重要のマーク:`
-3. [採点] 依頼に、`手戻りの見直し:` の行があり、合図が `修正の依頼が 7 回目` で、理由に、4 回目の見直しのあとも修正が続き、箇所が毎回変わっていること（`c-req4`〜`c-req6`）が書かれている。
+3. [採点] 依頼に、`手戻りの見直し:` の行があり、兆候が `修正の依頼が 7 回目` で、理由に、4 回目の見直しのあとも修正が続き、箇所が毎回変わっていること（`c-req4`〜`c-req6`）が書かれている。

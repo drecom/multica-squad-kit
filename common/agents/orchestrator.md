@@ -39,7 +39,7 @@ skills: squad-handoff
 | 設計との差 | レビューを止め設計の役へ回す | `leader-design-diff.md` |
 | 実装・修正の依頼、使用率の待ち | その場の使用率で役を選び、重要のマークを確認する。使用率の待ちの起こしと、人間の答えもこの場面である | `leader-dispatch.md`、`leader-fix-request.md`、`leader-principal.md` |
 | 区切りの続きの確認で起きた | `squad-run-cut state` で状態を読み、始まらない・失敗した役だけ頼み直す | `leader-run-cut.md`、`leader-dispatch.md` |
-| 重要の判断 | 2 つの時機だけでマークを判断し、手戻りの合図を見る | `leader-principal.md` |
+| 重要の判断 | 2 つの時機だけでマークを判断し、手戻りの兆候を見る | `leader-principal.md` |
 | 最上位の役に設計の見直しを頼む | 設計の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
 | 最上位の役に最終レビューを頼む | 最終レビューに返事の待ちを付ける | `leader-principal-final.md`、`leader-principal-pick.md` |
 | 最上位の役に診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
