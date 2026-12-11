@@ -84,7 +84,7 @@ JQ_FAIL_ON='-c \[.\[\].id\]' run implement 小さい
 expect_status 1
 injected
 [[ ! -s $test_dir/wakeup-deletes && $(<"$test_dir/out") == '' ]]
-echo 'PASS usage-wait jq 失敗 2・6: 消す起こしの ID を切り出せなければ、起こしを消さず、役も出さずに終了 1'
+echo 'PASS usage-wait jq 失敗 2・6: 消す再開の予約の ID を切り出せなければ、再開の予約を消さず、役も出さずに終了 1'
 
 wait_setup 10000
 add_rule a true "$(wake_text planner $((now + 9000)))"
@@ -93,7 +93,7 @@ JQ_FAIL_ON='*select(.id != $keep) | .id]' run planner
 expect_status 1
 injected
 [[ ! -s $test_dir/wakeup-deletes ]]
-echo 'PASS usage-wait jq 失敗 6: wait_or_exceed で消す ID の配列を作れなければ、終了 1 で、起こしを消さない'
+echo 'PASS usage-wait jq 失敗 6: wait_or_exceed で消す ID の配列を作れなければ、終了 1 で、再開の予約を消さない'
 
 reset
 set_roster claude-implementer

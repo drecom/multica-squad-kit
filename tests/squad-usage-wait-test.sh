@@ -141,7 +141,7 @@ assert_jq --arg at "$(iso "$resume")" --arg mark "$mark" '
 	(.args | index("--agent-id") as $k | .[$k + 1]) == "orchestrator" and
 	(.instruction | startswith($mark + "\n")) and (.instruction | split("\n") | any(. == "工程: implement"))
 	and (.instruction | contains("回:") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS usage-wait: 両ランタイムが上限に近いときだけ待ち、ランタイムごとの再開の時刻の早い方を使う。起こしはリーダーへ、工程つきの指示で置く'
+echo 'PASS usage-wait: 両ランタイムが上限に近いときだけ待ち、ランタイムごとの再開の時刻の早い方を使う。再開の予約はリーダーへ、工程つきの指示で置く'
 
 reset
 set_roster claude-implementer
@@ -301,7 +301,7 @@ expect_status 3
 [[ $(wakeup_count) == 1 ]]
 run implement 小さい
 [[ $(wakeup_count) == 1 ]]
-echo 'PASS usage-wait: 同じ工程の有効な起こしがあれば置き直さず、その時刻を使う。ほかの工程や無効な起こしは数えない'
+echo 'PASS usage-wait: 同じ工程の有効な再開の予約があれば置き直さず、その時刻を使う。ほかの工程や無効な再開の予約は数えない'
 
 reset
 set_roster claude-implementer
@@ -318,8 +318,8 @@ add_comment agent someone-else round-7 $((now - 600)) '観点: qa（テスト）
 status=0
 (cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue implement 小さい --round round-7) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 [[ $status == 1 ]] || fail "回のスクワッドを決められないのに失敗しない: $status"
-[[ $(wakeup_count) == 0 ]] || fail "起こしを置いてはいけない"
-echo 'PASS usage-wait: --round で呼ぶと、起こしの指示に回のコメントと decide の流し直しを書く'
+[[ $(wakeup_count) == 0 ]] || fail "再開の予約を置いてはいけない"
+echo 'PASS usage-wait: --round で呼ぶと、再開の予約の指示に回のコメントと decide の流し直しを書く'
 
 instructions=()
 for strip in no yes; do
@@ -337,8 +337,8 @@ for strip in no yes; do
 	status=0
 	(cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue implement 小さい --round round-7) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	expect_status 3
-	[[ $(wakeup_count) == 1 ]] || fail "起こしが 1 件でない（欄を消した: $strip）"
+	[[ $(wakeup_count) == 1 ]] || fail "再開の予約が 1 件でない（欄を消した: $strip）"
 	instructions+=("$(jq -r '.instruction' "$test_dir/wakeups.jsonl")")
 done
-[[ ${instructions[0]} == "${instructions[1]}" ]] || fail "欄のないコメントで起こしの指示が変わった: ${instructions[1]}"
-echo 'PASS usage-wait: source_task_id のないエージェントのコメントでも、pick は欄のあるときと同じ起こしを置く'
+[[ ${instructions[0]} == "${instructions[1]}" ]] || fail "欄のないコメントで再開の予約の指示が変わった: ${instructions[1]}"
+echo 'PASS usage-wait: source_task_id のないエージェントのコメントでも、pick は欄のあるときと同じ再開の予約を置く'

@@ -311,7 +311,7 @@ grep -q '^issue comment add TASK-1 --content-file .* --output json$' "$stub_dir/
 cmp -s "$handoff" "$stub_dir/posted-1.md" || fail "投稿した本文が引き継ぎのファイルと違います"
 ! grep -q 'mention://' "$stub_dir/posted-1.md" || fail "投稿にメンションが入っています"
 
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "起こしが 2 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "再開の予約が 2 件ではありません: $(calls)"
 first=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p)
 second=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 2p)
 [[ $first == *"--kind at"* && $first == *"--after 30m"* && $first == *"--agent-id $LEADER"* ]] || fail "見張りの引数が違います: $first"
@@ -374,7 +374,7 @@ write_handoff
 } | jq -s '.' >"$stub_dir/comments.json"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 5 回目'
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "5 回目で起こしが作られていません"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "5 回目で再開の予約が作られていません"
 
 reset
 write_handoff
@@ -387,7 +387,7 @@ write_handoff
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 4 'post 6 回目'
 [[ $err == *'続けて区切れる回数'* ]] || fail "超過の理由が出ていません: $err"
-! grep -q '^issue comment add\|^issue wakeup' "$stub_dir/calls.log" || fail "超過なのに投稿か起こしを作っています: $(calls)"
+! grep -q '^issue comment add\|^issue wakeup' "$stub_dir/calls.log" || fail "超過なのに投稿か再開の予約を作っています: $(calls)"
 
 sed -i.bak -e 's/^MAX_CONSECUTIVE=.*/MAX_CONSECUTIVE=6/' "$monitor/squad-run-cut-values"
 run post $TASK "$handoff" $SELF $LEADER
@@ -434,7 +434,7 @@ write_handoff
 touch "$stub_dir/comment-add-fail"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 1 'post 投稿できない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "投稿できないのに起こしを作っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "投稿できないのに再開の予約を作っています: $(calls)"
 
 cut_body=$'区切り: 2 回目\n済んだこと: a\n残り: b\n次に読む場所: c'
 wakeup() {
@@ -459,11 +459,11 @@ run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume'
 [[ $out == '続き: c1' ]] || fail "resume の出力が違います: $out"
 create=$(grep '^issue wakeup create' "$stub_dir/calls.log")
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "再開の予約が 1 件ではありません: $(calls)"
 [[ $create == *"--kind event"* && $create == *"--event task.failed,task.cancelled"* && $create == *"--task-id run-1"* && $create == *"--agent-id $LEADER"* ]] \
 	|| fail "実行の見張りの引数が違います: $create"
 [[ $(<"$stub_dir/wake-1.txt") == '区切りの続きの確認: c1' ]] || fail "実行の見張りの指示が違います: $(<"$stub_dir/wake-1.txt")"
-[[ $(grep -c '^issue wakeup delete' "$stub_dir/calls.log") == 1 ]] || fail "消した起こしが 1 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup delete' "$stub_dir/calls.log") == 1 ]] || fail "消した再開の予約が 1 件ではありません: $(calls)"
 grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
 [[ $(grep -n '^issue wakeup create' "$stub_dir/calls.log" | cut -d: -f1) -lt $(grep -n '^issue wakeup delete' "$stub_dir/calls.log" | head -1 | cut -d: -f1) ]] \
 	|| fail "見張りを作る前に消しています: $(calls)"
@@ -475,7 +475,7 @@ expect_status 0 'resume 見張りを消せない'
 rm "$stub_dir/wakeup-delete-fail"
 touch "$stub_dir/wakeups-fail"
 run resume $TASK c1 $SELF $LEADER
-expect_status 0 'resume 起こしの一覧を読めない'
+expect_status 0 'resume 再開の予約の一覧を読めない'
 rm "$stub_dir/wakeups-fail"
 
 reset
@@ -489,7 +489,7 @@ resume_fixture
 status=0
 (cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" resume $TASK c1 $SELF $LEADER) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 3 'resume 実行の ID がない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID がないのに起こしを触っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID がないのに再開の予約を触っています: $(calls)"
 
 reset
 resume_fixture
@@ -505,7 +505,7 @@ for task_env in "${unconfirmed_files[@]}"; do
 	RUN_ID=old-run RUN_ENV_FILE="$task_env" run resume "$TASK" c1 "$SELF" "$LEADER"
 	expect_status 3 'resume ファイルの ID を読めない'
 	[[ $err == '実行の ID を読めないため、見張りを作れません' ]]
-	! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID を読めないのに起こしを触っています: $(calls)"
+	! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID を読めないのに再開の予約を触っています: $(calls)"
 done
 echo 'PASS run-cut: ファイルの ID で見張りを作り、読めないときは終了 3'
 
@@ -525,7 +525,7 @@ resume_fixture
 touch "$stub_dir/comment-list-fail"
 run resume $TASK c1 $SELF $LEADER
 expect_status 1 'resume コメントを読めない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "resume が止まったのに起こしを触っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "resume が止まったのに再開の予約を触っています: $(calls)"
 
 IMPL=agent-impl
 FIXER=agent-fixer
@@ -684,7 +684,7 @@ echo '[]' >"$stub_dir/runs.json"
 sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=abc/' "$monitor/squad-run-cut-values"
 run state $TASK
 expect_status 1 'state 値のファイルの誤り'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が起こしを触っています"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が再開の予約を触っています"
 
 cp common/monitor/squad-run-cut-values "$monitor/"
 strip_field() { jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp" && mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"; }
@@ -706,7 +706,7 @@ jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/nu
 run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume 欄のない区切り'
 [[ $out == '続き: c1' ]] || fail "欄のない区切りで resume の出力が変わりました: $out"
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "再開の予約が 1 件ではありません: $(calls)"
 grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
 echo 'PASS run-cut: source_task_id のない区切りのコメントでも、state と resume は欄のあるときと同じ結果を返す'
 

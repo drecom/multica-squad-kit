@@ -104,7 +104,7 @@ run planner
 expect_status 3
 expect_out "$(wait_line planner $((now + 9000)) "$now")"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 記録が効いていて起こしが期限より遅ければ期限の時刻に置き直し、期限に合う起こしがあれば増やさず、記録がなければ置いてある起こしを使う'
+echo 'PASS usage-wait pick: 記録が効いていて再開の予約が期限より遅ければ期限の時刻に置き直し、期限に合う再開の予約があれば増やさず、記録がなければ置いてある再開の予約を使う'
 
 former=$(jq -rn '"\u4f7f\u7528\u7387\u306e\u5f85\u3061\u306e\u8d77\u3053\u3057\u3067\u8d77\u304d\u307e\u3057\u305f\u3002"')
 wait_setup 100000
@@ -170,7 +170,7 @@ wake_text() {
 	[[ -z $2 ]] || printf '再開の時刻: %s\n' "$(iso "$2")"
 }
 wakeup_list_reads() { jq -s '[.[] | select(.[0] == "issue" and .[1] == "wakeup" and .[2] == "list")] | length' "$test_dir/calls.jsonl"; }
-expect_ids() { [[ $(wakeup_ids) == "$1" ]] || { printf '起こしの ID は %s のはずが %s\n' "$1" "$(wakeup_ids)" >&2; exit 1; }; }
+expect_ids() { [[ $(wakeup_ids) == "$1" ]] || { printf '再開の予約の ID は %s のはずが %s\n' "$1" "$(wakeup_ids)" >&2; exit 1; }; }
 expect_empty_out() { [[ $(<"$test_dir/out") == '' ]] || { printf '出力は空のはずが:\n%s\n' "$(<"$test_dir/out")" >&2; exit 1; }; }
 
 wait_setup 10000
@@ -228,7 +228,7 @@ add_rule withround true "$(wake_text planner $((now + 4000)) round-7)"
 run planner
 expect_status 3
 expect_ids 'ci plain withround '
-echo 'PASS usage-wait pick: 終了 3 は、工程と回ごとに再開の時刻の最も早い起こし 1 件を残し、ほかを消す。読めない時刻の起こしは候補にせず、一覧は 1 回だけ読む'
+echo 'PASS usage-wait pick: 終了 3 は、工程と回ごとに再開の時刻の最も早い再開の予約 1 件を残し、ほかを消す。読めない時刻の再開の予約は候補にせず、一覧は 1 回だけ読む'
 
 two_targets() {
 	add_rule t1 true "$(wake_text "$1" $((now + 4000)))"
@@ -280,7 +280,7 @@ expect_status 4
 expect_out "$(exceeded_line "$now" $((now + 100000)))"
 expect_ids 'ci other-process off '
 [[ $(wakeup_list_reads) == 1 && $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 工程が再開する終了 0（5 つの経路）と終了 4 は、対象の起こしをすべて消し、ほかの工程と無効な起こしには触れない'
+echo 'PASS usage-wait pick: 工程が再開する終了 0（5 つの経路）と終了 4 は、対象の再開の予約をすべて消し、ほかの工程と無効な再開の予約には触れない'
 
 reset
 set_roster claude-implementer
@@ -359,4 +359,4 @@ expect_status 3
 expect_out "$(wait_line planner $((now + 10000)) "$now")"
 expect_ids 'ci created-1 '
 [[ $(wakeup_count) == 1 ]]
-echo 'PASS usage-wait pick: 起こしの一覧を読めない・消せない・置けないときは行を出さずに終了 1 にし、消せなかった起こしが一覧になければ続ける。置いたあとに消せなければ、流し直して 1 件にする'
+echo 'PASS usage-wait pick: 再開の予約の一覧を読めない・消せない・置けないときは行を出さずに終了 1 にし、消せなかった再開の予約が一覧になければ続ける。置いたあとに消せなければ、流し直して 1 件にする'

@@ -25,7 +25,7 @@ add_comment agent orchestrator rec1 $((now - 500)) "$(answer_line 進める $((n
 run implement 小さい
 expect_status 0
 grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-4)。工程: implement" "$test_dir/out"
-echo 'PASS usage-wait pick: 両ランタイムが上限に近くても「進める」が効いていれば、--allow-near で呼び直した役を選び、答えの 1 文を足す。待たず、起こしを置かない'
+echo 'PASS usage-wait pick: 両ランタイムが上限に近くても「進める」が効いていれば、--allow-near で呼び直した役を選び、答えの 1 文を足す。待たず、再開の予約を置かない'
 
 proceed_dual 2 ''
 usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
@@ -141,7 +141,7 @@ touch "$test_dir/issue-list-fail"
 run planner
 expect_status 1
 [[ ! -s $test_dir/out && $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 答えの記録を読めなければ、「進める」の判断でも終了 1。役を選ばず、起こしも置かない'
+echo 'PASS usage-wait pick: 答えの記録を読めなければ、「進める」の判断でも終了 1。役を選ばず、再開の予約も置かない'
 
 decide_call_comment() {
 	add_comment agent orchestrator call1 $((now - 900)) "$(printf '人間の判断が要ります。\n前の回: round-7\n使用率の待ち: implement は %s まで待つと通算 24 時間を超える。待ち始め: %s。%s' "$(iso $((now + 100000)))" "$(iso $((now - 900)))" "$both_near")"
@@ -160,4 +160,4 @@ run implement 小さい
 expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "$both_near")"
 assert_jq '(.instruction | contains("回:") | not) and (.instruction | contains("squad-review-next decide") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS usage-wait pick: --round なしの pick は、「進める」なら終了 0、「待つ」なら終了 3 で、待ちの起こしに回と decide の流し直しを書かない'
+echo 'PASS usage-wait pick: --round なしの pick は、「進める」なら終了 0、「待つ」なら終了 3 で、待ちの再開の予約に回と decide の流し直しを書かない'

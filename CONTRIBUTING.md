@@ -208,7 +208,7 @@ CI は、`scripts` の仕事を、macOS と Ubuntu のそれぞれで 4 つの�
 
 - 並列数: `SQUAD_KIT_TEST_JOBS` で決め、なければ論理 CPU の数にする
   - 正の整数でなければ 2 で終わる
-- 起こし方: `xargs -P` で 1 本ごとに `tests/run-one.sh` を起こす
+- 起動の方法: `xargs -P` で 1 本ごとに `tests/run-one.sh` を起動する
   - macOS の bash 3.2 には `wait -n` がないため
   - `run-one.sh` は成否によらず 0 で終わり、結果をファイルに書く。`xargs` が途中で起こすのをやめないようにするため
   - 補助の `run-one.sh` と `run-hook.sh` は、テストとして拾われないよう `-test.sh` で終えない

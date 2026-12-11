@@ -28,7 +28,7 @@ run planner
 expect_status 3
 expect_out "$(wait_answer_line planner $((now + 5000)) "$start" $((now + 5000)) DEMO-1 "$claude90")"
 expect_wake_at $((now + 5000))
-echo 'PASS usage-wait pick: 「待つ」の記録が効いていれば、24 時間の判定をせず、再開の時刻と期限の早い方に起こしを置き、行に答えのタスクを書く'
+echo 'PASS usage-wait pick: 「待つ」の記録が効いていれば、24 時間の判定をせず、再開の時刻と期限の早い方に再開の予約を置き、行に答えのタスクを書く'
 
 wait_setup 100000
 set_marked test-issue:DEMO-4
@@ -160,7 +160,7 @@ run planner
 expect_status 1
 grep -qF '使用率の答えの記録を読めない' "$test_dir/err"
 [[ ! -s $test_dir/out && $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 答えの記録を読めなければ、理由を標準エラーに出して終了 1。起こしは置かず、待つにも人間を呼ぶにも倒さない'
+echo 'PASS usage-wait pick: 答えの記録を読めなければ、理由を標準エラーに出して終了 1。再開の予約は置かず、待つにも人間を呼ぶにも倒さない'
 
 reset
 echo 2 >"$test_dir/dispatch-status"

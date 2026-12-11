@@ -148,4 +148,4 @@ expect_status 3
 [[ $(wc -l <"$test_dir/wakeup-deletes" | tr -d ' ') == 1699 ]]
 ! grep -qxF 'wakeup-100000000000' "$test_dir/wakeup-deletes"
 assert_no_rejected_calls
-echo 'PASS usage-wait jq: clear_wakeups は 1,700 件の対象の起こしをすべて消し、wait_or_exceed は使う 1 件を残して 1,699 件を消す'
+echo 'PASS usage-wait jq: clear_wakeups は 1,700 件の対象の再開の予約をすべて消し、wait_or_exceed は使う 1 件を残して 1,699 件を消す'

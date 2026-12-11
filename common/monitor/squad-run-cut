@@ -98,13 +98,13 @@ post() {
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	printf '区切りの続きの確認: %s\n' "$comment" >"$instruction"
 	if ! watch=$(squad_cli_read issue-wakeup-create "$task" "$instruction" --kind at --after "${START_WAIT}m" --agent-id "$leader" | jq -er .id); then
-		echo "リーダーの見張りの起こしを作れません（区切りのコメント: ${comment}）" >&2
+		echo "リーダーの見張りの再開の予約を作れません（区切りのコメント: ${comment}）" >&2
 		exit 3
 	fi
 	printf '区切りの続きで起きました。 %s\n' "$comment" >"$instruction"
 	if ! wake=$(squad_cli_read issue-wakeup-create "$task" "$instruction" --kind at --after 1m --agent-id "$self" | jq -er .id); then
 		multica issue wakeup delete "$task" "$watch" --output json >/dev/null 2>&1 || true
-		echo "続きの起こしを作れません（区切りのコメント: ${comment}）" >&2
+		echo "続きの再開の予約を作れません（区切りのコメント: ${comment}）" >&2
 		exit 3
 	fi
 	printf '投稿: %s\n監視: %s\n再開の予約: %s\n' "$comment" "$watch" "$wake"
@@ -130,7 +130,7 @@ resume() {
 	printf '区切りの続きの確認: %s\n' "$cut" >"$instruction"
 	if ! squad_cli_read issue-wakeup-create "$task" "$instruction" --kind event --event task.failed,task.cancelled \
 		--task-id "$run_id" --agent-id "$leader" | jq -e .id >/dev/null; then
-		echo "実行の見張りの起こしを作れません（区切りのコメント: ${cut}）" >&2
+		echo "実行の見張りの再開の予約を作れません（区切りのコメント: ${cut}）" >&2
 		exit 3
 	fi
 	if ids=$(squad_cli_read issue-wakeups "$task" | jq -r --arg leader "$leader" --arg text "区切りの続きの確認: ${cut}" '

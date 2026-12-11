@@ -305,7 +305,7 @@ shard_suite() {
 SQUAD_KIT_TEST_JOBS=1 bash "$kit/tests/run.sh" >"$test_dir/out" 2>"$test_dir/err"
 [[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a b c f g h d e ' ]]
 grep -qxF 'PASS suite: すべてのテスト（8 本、並列 1）' "$test_dir/out"
-echo 'PASS runner: 重みの大きい順、同じ重みは名前の順に起こし、一覧にないファイルは 30 秒として扱う'
+echo 'PASS runner: 重みの大きい順、同じ重みは名前の順に起動し、一覧にないファイルは 30 秒として扱う'
 
 for count in 1 2 3 4 5 6; do
 	: >"$test_dir/union"

@@ -18,7 +18,7 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "trigger-comment")
 	and (.[0].body | contains("squad-pr-watch unlinked-check test-issue orchestrator monitor\n"))
 	and (.[0].body | contains("記録のスレッド: trigger-comment"))' "$test_dir/wakeups.jsonl"
-echo 'PASS unlinked: 見張り役を起こし、きっかけを保存して確認のコマンドを指示する'
+echo 'PASS unlinked: 見張り役を起動し、きっかけを保存して確認のコマンドを指示する'
 for operation in delete create; do
 	reset_fixture
 	printf '%s\n' "$(rule old "$mark")" | jq -s . >"$test_dir/rules.json"

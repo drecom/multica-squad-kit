@@ -28,7 +28,7 @@ run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 18000)))"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: 待ち始めを同じ工程の待ちの行から引き継ぎ、通算 24 時間を超えたら起こしを置かず終了 4 にする'
+echo 'PASS usage-wait: 待ち始めを同じ工程の待ちの行から引き継ぎ、通算 24 時間を超えたら再開の予約を置かず終了 4 にする'
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
@@ -171,7 +171,7 @@ run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 3600)))"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分後の再確認の時刻に起こしを置き、経過を 24 時間の判定に含める'
+echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分後の再確認の時刻に再開の予約を置き、経過を 24 時間の判定に含める'
 
 reset
 old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'

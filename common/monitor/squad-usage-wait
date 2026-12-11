@@ -171,9 +171,9 @@ delete_wakeups() {
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		if multica issue wakeup delete "$issue" "$id" --output json >/dev/null; then continue; fi
-		rules=$(squad_cli_read issue-wakeups "$issue") || { echo "起こしを消せず、一覧も読み直せなかった: $id" >&2; return 1; }
+		rules=$(squad_cli_read issue-wakeups "$issue") || { echo "再開の予約を消せず、一覧も読み直せなかった: $id" >&2; return 1; }
 		gone=$(jq -r --arg id "$id" '[.[] | select(.id == $id and .enabled == true)] | length == 0' <<<"$rules") || return 1
-		[[ $gone == true ]] || { echo "起こしを消せなかった: $id" >&2; return 1; }
+		[[ $gone == true ]] || { echo "再開の予約を消せなかった: $id" >&2; return 1; }
 	done <<<"$list"
 }
 
@@ -233,7 +233,7 @@ wait_or_exceed() {
 			fi
 		} >"$instruction"
 		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --at "$resume_text" --agent-id "$leader") || return 1
-		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '起こしの ID を読めなかった' >&2; return 1; }
+		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '再開の予約の ID を読めなかった' >&2; return 1; }
 		use_id=$(jq -r '.id' <<<"$response")
 	fi
 	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$targets") || return 1
