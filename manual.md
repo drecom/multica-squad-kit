@@ -312,11 +312,11 @@ Codex の役の失敗は、Multica の実行の記録に残る。失敗した実
 
 起動の失敗などの行に当たるときだけ、`error` の文を手がかりにする。`hit your usage limit` だけを含めば使用上限、`401 Unauthorized` だけを含めば認証の失敗と見込む。両方を含むか、どちらも含まなければ、起動の失敗などのままにする。これらの文は Codex 0.172.0 のもので、Codex を新しくすると変わりうる。
 
-#### 圧縮の窓
+#### 圧縮の上限
 
-セットアップは、Claude のモデルの役の custom_env に、圧縮の窓（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`）を `150000` で足す。会話の文脈がこの大きさに近づくと、Claude Code が会話を圧縮する。
+セットアップは、Claude のモデルの役の custom_env に、圧縮の上限（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`）を `150000` で足す。会話の文脈がこの大きさに近づくと、Claude Code が会話を圧縮する。
 
-作業先のルールが大きく、圧縮が続いて実行が落ちる役は、窓を上げられる。`multica agent env get` で今の custom_env を読み、`CLAUDE_CODE_AUTO_COMPACT_WINDOW` の値だけを `"200000"` のような大きい数字の文字列に替える。その全体を `multica agent env set --custom-env-file` で書く。このコマンドは設定の全体を置き換えるので、替えた値だけを書くと、ガードの変数が消える。
+作業先のルールが大きく、圧縮が続いて実行が落ちる役は、上限を上げられる。`multica agent env get` で今の custom_env を読み、`CLAUDE_CODE_AUTO_COMPACT_WINDOW` の値だけを `"200000"` のような大きい数字の文字列に替える。その全体を `multica agent env set --custom-env-file` で書く。このコマンドは設定の全体を置き換えるので、替えた値だけを書くと、ガードの変数が消える。
 
 上げた値は、流し直しで残る。`150000` より大きい正の整数なら、その値を書く。小さい値と整数でない値は `150000` に戻る。役のランタイムを Codex に替えると、上げた値も外れる。
 
@@ -1183,7 +1183,7 @@ powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 start
 
 Mac や Windows を起動し直したあとは、VM が止まっているので、`start` を流す。ログイン時に VM を自動で起動する設定は入れない。起動すれば、中に入らなくても、デーモンがオンラインになり、タスクが動く。
 
-WSL は、ディストリにつながる `wsl.exe` がなくなると、少しあとにディストリを止める。`wsl.ps1 start` は、窓を出さずに `wsl.exe` を 1 つ起動して、窓をすべて閉じてもディストリを動かし続ける。この `wsl.exe` は、Windows からサインアウトするまで動く。
+WSL は、ディストリにつながる `wsl.exe` がなくなると、少しあとにディストリを止める。`wsl.ps1 start` は、ウィンドウを出さずに `wsl.exe` を 1 つ起動して、ウィンドウをすべて閉じてもディストリを動かし続ける。この `wsl.exe` は、Windows からサインアウトするまで動く。
 
 VM の中では `~/.multica-agent/start-daemon` を使わず、VM の `start` を流せばよい。
 

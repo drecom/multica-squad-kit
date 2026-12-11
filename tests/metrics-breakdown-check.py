@@ -328,7 +328,7 @@ assert groups["all"]["skipped_marks"] == {
     "ci_wait": 6, "finding_counts": 2, "fix_request": 7, "request_commit": 4, "result_commit": 2,
     "result_mark": 2, "review_kind": 7, "usage_wait": 5}
 assert sorted(groups["all"]["skipped_marks"]) == sorted(metrics.SKIPPED_MARKS)
-print("PASS metrics-breakdown: リーダー以外が書いたマークと、結果の役以外が書いた結果のマークを読まず、窓の外のコメントも読まず、飛ばした数が出る")
+print("PASS metrics-breakdown: リーダー以外が書いたマークと、結果の役以外が書いた結果のマークを読まず、期間の外のコメントも読まず、飛ばした数が出る")
 
 p = tasks["DEMO-P"]
 assert nonzero(p["allocation_seconds"]) == {
