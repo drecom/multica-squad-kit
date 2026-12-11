@@ -180,7 +180,7 @@ record_lines=(
 	'マージの依頼|マージの依頼: abc1234'
 	'手戻りの見直し|手戻りの見直し: 要る'
 	'設計の変更|設計の変更: 実装を始めたあと'
-	'道|フロー: 短縮'
+	'フロー|フロー: 短縮'
 	'使用率の待ち|使用率の待ち: 5 時間'
 	'マージの前の CI の待ち|マージの前の CI の待ち: abc1234'
 )
@@ -212,14 +212,14 @@ for entry in "${record_lines[@]}"; do
 			|| fail "（${label}: ${reason}）check は「$((number + 2)) 行目: ${reason}（${head}）」で終了 1 を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"
 	done
 done
-echo 'PASS review-next check と check --record: 修正の依頼・マージの依頼・手戻りの見直し・設計の変更・道・使用率の待ち・CI の待ちの固定の行が、囲み・引用・項目・字下げ・HTML の位置にあれば、行・理由・固定の行の頭を出して終了 1'
+echo 'PASS review-next check と check --record: 修正の依頼・マージの依頼・手戻りの見直し・設計の変更・フロー・使用率の待ち・CI の待ちの固定の行が、囲み・引用・項目・字下げ・HTML の位置にあれば、行・理由・固定の行の頭を出して終了 1'
 
 expect_record 1 '返事を待つロール: の行がある。check を流す' '返事を待つロール: の行がある' "$role_line"$'\n修正の依頼: 1 回目'
 expect_record 1 '修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）' '修正の依頼の形' '修正の依頼: 指摘 1'
 expect_record 1 '修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）' '修正の依頼が 2 つ' $'修正の依頼: 1 回目\n修正の依頼: 2 回目'
 expect_record 0 '本文: 読める' '修正の依頼: 2 回目' $'修正の依頼: 2 回目\n前の回: round-1'
-expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）' '道の形' 'フロー: 長い'
-expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）' '道が 2 つ' $'フロー: 短縮\nフロー: 通常'
+expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）' 'フローの形' 'フロー: 長い'
+expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）' 'フローが 2 つ' $'フロー: 短縮\nフロー: 通常'
 expect_record 0 '本文: 読める' 'フロー: 通常' 'フロー: 通常'
 expect_record 1 'マージの依頼: の行の形が違う。置く行: マージの依頼: <head>' 'マージの依頼の head がない' 'マージの依頼:'
 expect_record 0 '本文: 読める' 'マージの依頼: head' $'マージの依頼: abc1234\n前の回: round-1'
@@ -231,4 +231,4 @@ bash "$next" check --record >"$test_dir/out" 2>"$test_dir/err" || code=$?
 code=0
 bash "$next" check --record "$body_file" "$body_file" >"$test_dir/out" 2>"$test_dir/err" || code=$?
 [[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "check --record の引数が多いとき終了 2 でない: $code"
-echo 'PASS review-next check --record: 返事を待つロール: の行があれば終了 1、修正の依頼・道・マージの依頼の形を見て、引数とファイルの誤りは終了 2'
+echo 'PASS review-next check --record: 返事を待つロール: の行があれば終了 1、修正の依頼・フロー・マージの依頼の形を見て、引数とファイルの誤りは終了 2'

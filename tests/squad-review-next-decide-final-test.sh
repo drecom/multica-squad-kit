@@ -57,7 +57,7 @@ ok_round
 add path orchestrator 'フロー: 短縮'
 run round-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail '短い道がマージの依頼へ進まない'
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail '短縮フローがマージの依頼へ進まない'
 expect_no_calls pick-calls
 expect_no_calls watch-calls
 reset
@@ -65,7 +65,7 @@ ok_round
 add path orchestrator 'フロー: 短縮'
 set_issue_labels label-imp
 run round-1
-expect_leader '短い道に重要のマークがある'
+expect_leader '短縮フローに重要のマークがある'
 expect_no_calls pick-calls
 reset
 base_round
@@ -74,7 +74,7 @@ result round-1 qa ✅ "$sha" なし
 add path orchestrator 'フロー: 短縮'
 set_issue_labels label-imp
 run round-1
-expect_leader '短い道に重要のマークがある'
+expect_leader '短縮フローに重要のマークがある'
 reset
 ok_round
 add path-short orchestrator 'フロー: 短縮'
@@ -88,4 +88,4 @@ add path-short orchestrator 'フロー: 短縮'
 add path-normal orchestrator 'フロー: 通常'
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
-echo 'PASS review-next-decide: 短い道だけ最終レビューを飛ばし、重要が付いた短い道は止め、通常の道では頼む'
+echo 'PASS review-next-decide: 短縮フローだけ最終レビューを飛ばし、重要が付いた短縮フローは止め、通常フローでは頼む'

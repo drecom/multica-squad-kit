@@ -665,15 +665,15 @@ for role in claude-principal codex-principal; do
 	grep -qF '直すロール:' "$principal_ref"
 	grep -qF '  - 診断:' "$root/common/agents/$role.md"
 	absent -qF 'ラベル `重要` があるタスクだけで呼ばれます' "$root/common/agents/$role.md"
-	[[ $(principal_model "$role" description) == 短い道を除くすべてのタスクの最終レビューと* ]]
-	[[ $(principal_model "$role" role) == "最上位のレビュー。短い道を除くすべてのタスクの PR の最終レビュー"* ]]
-	grep -qF '最終レビューは、文書だけのものも含むすべてのタスクで行います。人間が同意した小さいタスク（短い道）では行いません。' "$root/common/agents/$role.md"
+	[[ $(principal_model "$role" description) == 短縮フローを除くすべてのタスクの最終レビューと* ]]
+	[[ $(principal_model "$role" role) == "最上位のレビュー。短縮フローを除くすべてのタスクの PR の最終レビュー"* ]]
+	grep -qF '最終レビューは、文書だけのものも含むすべてのタスクで行います。人間が同意した小さいタスク（短縮フロー）では行いません。' "$root/common/agents/$role.md"
 	absent -qF 'description: すべてのタスクの最終レビュー' "$root/common/agents/$role.md"
 	absent -qF 'role: 最上位のレビュー。すべてのタスクの' "$root/common/agents/$role.md"
 done
-grep -qF '最終レビューは、マークによらず短い道のタスクを除くすべてのタスクで人間のマージの前に頼む' "$root/manual.md"
+grep -qF '最終レビューは、マークによらず短縮フローのタスクを除くすべてのタスクで人間のマージの前に頼む' "$root/manual.md"
 absent -qF '最終レビューは、マークによらずすべてのタスクで' "$root/manual.md"
-echo 'PASS templates: 最上位の役の説明・役・本文の始めと manual.md が、最終レビューを短い道のタスクを除くと書く'
+echo 'PASS templates: 最上位の役の説明・役・本文の始めと manual.md が、最終レビューを短縮フローのタスクを除くと書く'
 for scenario in all runtime-claude-only runtime-codex-only; do
 	[[ ! -f $test_dir/$scenario/claude-principal ]] || grep -qx 'model: claude-fable-5-2' "$test_dir/$scenario/claude-principal"
 	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.2-astra' "$test_dir/$scenario/codex-principal"
@@ -873,13 +873,13 @@ grep -qF '`state` が終了コード 0 以外で終わったときは、頼み�
 grep -qF '頼み直しは、修正の依頼の数に足さない' "$refs/leader-run-cut.md"
 echo 'PASS templates: 区切りの続きの確認の参照が、state の終了コード 0 以外の人間の呼び出しと、頼み直しを修正の依頼の数に足さない文を持つ'
 
-short_path=$(awk '/^## 小さいタスクの短い道$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-request.md")
+short_path=$(awk '/^## 小さいタスクの短縮フロー$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-request.md")
 [[ -n $short_path ]]
-short_request=$(awk '/^### 短い道の実装の依頼$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
+short_request=$(awk '/^### 短縮フローの実装の依頼$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '設計の役と最上位の役を呼ばずに、実装の役へ頼む' <<<"$short_request"
 grep -qF 'レビューと E2E、人間のマージの判断の順に進める。最終レビューは頼まない' <<<"$short_request"
 grep -qF '`フロー: 短縮` の行を置き' <<<"$short_request"
-echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
+echo 'PASS templates: 短縮フローの実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
 head_row_count() { grep -cE '^\| [0-9]+ \|' <<<"$1" || true; }
@@ -916,7 +916,7 @@ for road in 通常 短縮; do for mark in ある ない; do for principal in あ
 done; done; done
 ((combos == 8))
 row_cells() { grep -E "^\| $1 \|" <<<"$head_rows"; }
-grep -qF '通常の道へ戻す' <<<"$(row_cells 1)"
+grep -qF '通常フローへ戻す' <<<"$(row_cells 1)"
 grep -qF '組の `確認するコミット:`' <<<"$(row_cells 2)"
 grep -qF '前の組と同じ役にレビューと E2E を頼み直す。最終レビューは頼まない' <<<"$(row_cells 2)"
 absent -qF '最終レビューをもう一度頼' <<<"$(row_cells 2)"
@@ -954,12 +954,12 @@ done
 echo 'PASS templates: head の照合の表が、軸の値の組み合わせごとにちょうど 1 行に当たり、入口に最上位の役の条件がなく、再依頼の文が表を指すか通常の行だけに当たる'
 
 stuck_ref="$root/common/skills/squad-handoff/references/leader-review-stuck.md"
-stuck_row=$(grep -F '| `短い道に重要のマークがある` |' "$stuck_ref")
-[[ $(grep -c . <<<"$stuck_row") == 1 ]] || { echo 'FAIL templates: leader-review-stuck.md の理由の表に「短い道に重要のマークがある」の行が 1 つでない' >&2; exit 1; }
-[[ $stuck_row == *'[leader-request.md](leader-request.md) の「通常の道へ戻す」'* && $stuck_row == *'`フロー: 通常` を書いて設計を頼む'* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が通常の道へ戻す手順を指していない: $stuck_row" >&2; exit 1; }
-[[ $stuck_row != *最終レビューを頼む* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が最終レビューを頼む文になっている: $stuck_row" >&2; exit 1; }
-grep -qF '短い道に重要のマークがある' "$root/common/monitor/squad-review-next" || { echo 'FAIL templates: decide が出す理由と、理由の表の行の文字列が合わない' >&2; exit 1; }
-echo 'PASS templates: 短い道に重要のマークがあるときの理由の行が、通常の道へ戻す手順を指す'
+stuck_row=$(grep -F '| `短縮フローに重要のマークがある` |' "$stuck_ref")
+[[ $(grep -c . <<<"$stuck_row") == 1 ]] || { echo 'FAIL templates: leader-review-stuck.md の理由の表に「短縮フローに重要のマークがある」の行が 1 つでない' >&2; exit 1; }
+[[ $stuck_row == *'[leader-request.md](leader-request.md) の「通常フローへ戻す」'* && $stuck_row == *'`フロー: 通常` を書いて設計を頼む'* ]] || { echo "FAIL templates: 「短縮フローに重要のマークがある」の行が通常フローへ戻す手順を指していない: $stuck_row" >&2; exit 1; }
+[[ $stuck_row != *最終レビューを頼む* ]] || { echo "FAIL templates: 「短縮フローに重要のマークがある」の行が最終レビューを頼む文になっている: $stuck_row" >&2; exit 1; }
+grep -qF '短縮フローに重要のマークがある' "$root/common/monitor/squad-review-next" || { echo 'FAIL templates: decide が出す理由と、理由の表の行の文字列が合わない' >&2; exit 1; }
+echo 'PASS templates: 短縮フローに重要のマークがあるときの理由の行が、通常フローへ戻す手順を指す'
 
 awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
@@ -978,22 +978,22 @@ echo 'PASS templates: CI の監視ロールを決められない理由と読め�
 
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF 'フロー: 短縮（人間の同意を得た）' <<<"$consent"
-grep -qF 'この行がないタスクは、通常の道にする' <<<"$consent"
-write_path=$(awk '/^### 道の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
+grep -qF 'この行がないタスクは、通常フローにする' <<<"$consent"
+write_path=$(awk '/^### フローの記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '本文に `フロー: 短縮（人間の同意を得た）` の行がある' <<<"$write_path"
-grep -qF 'どれかが当たらなければ、通常の道にする' <<<"$write_path"
+grep -qF 'どれかが当たらなければ、通常フローにする' <<<"$write_path"
 grep -qF '`フロー: 短縮` を書く前に、次のすべてを読む' <<<"$write_path"
 grep -qF 'フロー: 短縮（人間の同意を得た）' "$planner_ref"
 grep -qF '受け入れ条件」の節の末尾' "$planner_ref"
 echo 'PASS templates: 同意の行がなければリーダーは `フロー: 短縮` を書かず、同意の行は要件を決める役が置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
-grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常の道にする' <<<"$criteria"
+grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常フローにする' <<<"$criteria"
 for n in 1 2 3 4; do
 	grep -qE "^$n\. " <<<"$criteria"
 done
-echo 'PASS templates: 小さいタスクの基準は 4 つで、1 つでも当たらないか決められなければ通常の道にする'
+echo 'PASS templates: 小さいタスクの基準は 4 つで、1 つでも当たらないか決められなければ通常フローにする'
 
-back=$(awk '/^### 通常の道へ戻す$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
+back=$(awk '/^### 通常フローへ戻す$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '`フロー: 通常` の行を置き、設計の役に設計を頼む' <<<"$back"
 grep -qF '`設計の判断: 要る（<判断が要る点>）` の行を返した' <<<"$back"
 grep -qF '`設計への指摘: あり` がある' <<<"$back"
@@ -1001,7 +1001,7 @@ grep -qF 'ラベル `重要` を付けた' <<<"$back"
 for dir in "$test_dir/"*/; do
 	for role in claude-implementer codex-implementer; do
 		[[ -f $dir/$role ]] || continue
-		grep -qF '短い道の実装' "$dir/$role"
+		grep -qF '短縮フローの実装' "$dir/$role"
 	done
 done
 grep -qF '設計の判断: 要る（<判断が要る点>）' "$refs/role-implementer.md"
@@ -1245,7 +1245,7 @@ for name in ("fix-request", "principal", "design-diff", "pr-merge", "request", "
     text = (refs / ("leader-" + name + ".md")).read_text()
     assert pointer in text and "check --record" not in text, name
 assert "## 手で書く修正の依頼の確認" not in (refs / "leader-fix-request.md").read_text()
-assert pointer in section("leader-request", "### 道の記録", "\n### ")
+assert pointer in section("leader-request", "### フローの記録", "\n### ")
 assert "読めない記録として止まる" not in (refs / "leader-pr-merge.md").read_text()
 hand_row = next(line for line in scenes.splitlines() if line.startswith("| 固定の行を持つコメントを手で書く |"))
 assert "`check --record`" in hand_row and "`check`" in hand_row and hand_row.rstrip().endswith("| `leader-hand-check.md` |")
@@ -2116,6 +2116,6 @@ grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と�
 grep -qF 'コンフリクトの解消を頼み' <<<"$conflict_section"
 grep -qF '1 回だけ流し直す' <<<"$conflict_item5"
 grep -qF '致命的な問題（進められない）で止まる' <<<"$conflict_item5"
-grep -qF '`head の取り込み:` の行は短い道の行とコンフリクトの行の間' <<<"$manual_section"
+grep -qF '`head の取り込み:` の行は短縮フローの行とコンフリクトの行の間' <<<"$manual_section"
 grep -qF '`取り込み:` の行（`未確認`・`しない（…）`）はコンフリクトの行の直後' <<<"$manual_section"
 echo 'PASS templates: 手で書くマージの依頼にも、base の取り込み（4）、head が変わったときの 2 と 3 の流し直しと --expect-checks、base-only の照合、取り込み: 失敗の扱い、2 つの行の置き場所がある'

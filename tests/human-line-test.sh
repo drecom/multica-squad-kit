@@ -109,7 +109,7 @@ PY
 check() { python3 -I "$test_dir/check.py" "$1" "$fixture"; }
 
 check "$root"
-echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短い道とマージの節が、許した置き換えのほかは main のままである'
+echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短縮フローとマージの節が、許した置き換えのほかは main のままである'
 
 copy_root() {
 	local dst=$1
@@ -167,7 +167,7 @@ import sys
 
 p = sys.argv[1]
 lines = open(p, encoding="utf-8").read().splitlines()
-i = [n for n, l in enumerate(lines) if l.startswith("- ") and "短い道" in l][0]
+i = [n for n, l in enumerate(lines) if l.startswith("- ") and "短縮フロー" in l][0]
 lines[i] += "あ"
 open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 PY
@@ -180,11 +180,11 @@ run '回答のキーが増える' '回答の JSON のキーが違う' k_add
 run '回答の schema が変わる' '回答の JSON の schema が 1 でない' k_schema
 run '回答のキーが減る' '回答の JSON のキーが違う' k_drop
 run 'ひな形の見出しが変わる' 'ひな形の見出しの並びが違う' s_head
-run '短い道の文が変わる' '変えない手順が変わった（short-way）' sw_other
-run '短い道で許さない置き換えを戻す側へ変える' '許した置き換えの数が違う（short-way）' sw_word
+run '短縮フローの文が変わる' '変えない手順が変わった（short-way）' sw_other
+run '短縮フローで許さない置き換えを戻す側へ変える' '許した置き換えの数が違う（short-way）' sw_word
 run 'マージの前の確認の文が変わる' '変えない手順が変わった（merge-before）' mb_other
 run 'マージの前の確認の下の節の見出しが変わる' '変えない手順が変わった（merge-before）' mb_sub
 run '規則の入れ直しの文が変わる' '変えない手順が変わった（merge-reset）' mr_other
-run 'planner の短い道の項目が変わる' '変えない手順が変わった（planner-short-way）' pl_other
+run 'planner の短縮フローの項目が変わる' '変えない手順が変わった（planner-short-way）' pl_other
 run '節の見出しがない' '節がない、または複数ある' heading_gone
-echo 'PASS human-line: 質問・回答の項目・ひな形・短い道・マージのどれかを許した置き換えのほかで変えると、場所を出して落ちる'
+echo 'PASS human-line: 質問・回答の項目・ひな形・短縮フロー・マージのどれかを許した置き換えのほかで変えると、場所を出して落ちる'

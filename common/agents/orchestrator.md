@@ -35,7 +35,7 @@ skills: squad-handoff
 
 | 場面 | 必ずすること | 読む参照 |
 | --- | --- | --- |
-| 新しい要望・作業先・要件・設計・フェーズ | 振り分け前に作業先を決め一覧と照合し、要件の合意を待つ。設計は設計の確認で進める。短い道の条件を確認する | `leader-request.md` |
+| 新しい要望・作業先・要件・設計・フェーズ | 振り分け前に作業先を決め一覧と照合し、要件の合意を待つ。設計は設計の確認で進める。短縮フローの条件を確認する | `leader-request.md` |
 | 設計との差 | レビューを止め設計の役へ回す | `leader-design-diff.md` |
 | 実装・修正の依頼、使用率の待ち | その場の使用率で役を選び、重要のマークを確認する。使用率の待ちの起こしと、人間の答えもこの場面である | `leader-dispatch.md`、`leader-fix-request.md`、`leader-principal.md` |
 | 区切りの続きの確認で起きた | `squad-run-cut state` で状態を読み、始まらない・失敗した役だけ頼み直す | `leader-run-cut.md`、`leader-dispatch.md` |
@@ -88,7 +88,7 @@ skills: squad-handoff
 <!-- ENDIF -->
 
 <!-- IF claude-principal codex-principal -->
-有効な最上位の役（短い道を除く全タスクで最終レビュー）:
+有効な最上位の役（短縮フローを除く全タスクで最終レビュー）:
 <!-- IF claude-principal -->
 - `claude-principal`: {{agent.claude-principal.mention}}
 <!-- ENDIF -->

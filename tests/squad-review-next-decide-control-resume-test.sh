@@ -95,7 +95,7 @@ done
 reset
 add path orchestrator $'/note フロー: 短縮\r\n'
 path_value true
-echo 'PASS review-next-decide: 道の記録は作者と置き方を確認し、最新の値だけを使う'
+echo 'PASS review-next-decide: フローの記録は作者と置き方を確認し、最新の値だけを使う'
 
 cp "$test_dir/monitor/squad-cli-lib" "$test_dir/control-original"
 for value in missing null '"true"' 1; do

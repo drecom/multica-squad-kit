@@ -139,4 +139,4 @@ result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 add path orchestrator 'フロー: 短縮'
 run round-1
 expect_reason_is '設計への指摘: あり（qa）'
-echo 'PASS review-next-decide: ❌ の設計への指摘と、短い道の設計への指摘は止まる'
+echo 'PASS review-next-decide: ❌ の設計への指摘と、短縮フローの設計への指摘は止まる'

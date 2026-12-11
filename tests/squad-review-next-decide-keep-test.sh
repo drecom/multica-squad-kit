@@ -219,7 +219,7 @@ human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
 run round-1
 expect_leader '設計への指摘: あり'
-echo 'PASS review-next-decide-keep: 残した ❌ は設計への指摘: あり の止まりから外れ、短い道の止まりは変わらない'
+echo 'PASS review-next-decide-keep: 残した ❌ は設計への指摘: あり の止まりから外れ、短縮フローの止まりは変わらない'
 
 reset
 base_round

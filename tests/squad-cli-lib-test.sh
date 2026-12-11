@@ -36,7 +36,7 @@ check_path false L $'- フロー: 短縮'
 check_path false L $'```\nフロー: 短縮\n```'
 check_path false L $'  フロー: 短縮'
 check_path false M $'フロー: 短縮'
-echo 'PASS cli-lib: 道の判定は、リーダーの数える行の フロー: だけを読み、引用・項目・囲みの中の行とリーダー以外の行では変わらない'
+echo 'PASS cli-lib: フローの判定は、リーダーの数える行の フロー: だけを読み、引用・項目・囲みの中の行とリーダー以外の行では変わらない'
 
 round_of() {
 	squad_cli_control analyze "$(path_comment L "$1" | jq '.[0].id = "r1"')" '["L"]' null | jq -r '.rounds.r1.ok // false'
