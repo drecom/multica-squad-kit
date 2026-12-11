@@ -63,7 +63,7 @@ cat >"$fixtures/multica-env.sh" <<'FIXTURE'
 set -euo pipefail
 names=(${!MULTICA_@})
 printf 'MULTICA_ の変数: %s\n' "${names[*]-}"
-[[ ${#names[@]} == 0 ]]
+[[ ${#names[@]} == 0 ]] || exit 1
 echo 'PASS fixture: multica env'
 FIXTURE
 MULTICA_TASK_ENV_FILE="$test_dir/host-task-env.json" MULTICA_AGENT_ID=host-agent MULTICA_TASK_ID=host-run \
