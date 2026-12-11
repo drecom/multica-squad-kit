@@ -1006,7 +1006,7 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
         if verdict == "正しい" and task["status"] == "done":
             created, closed = task.get("created_at"), task["closed_at"]
             if created is None:
-                raise ValueError(f"タスクの一覧の {identifier}: 手当てを見るには created_at が要ります")
+                raise ValueError(f"タスクの一覧の {identifier}: 対策を見るには created_at が要ります")
             created_at, closed_at = parse_time(created), parse_time(closed)
             span = timedelta(days=WINDOW_DAYS)
             before = window_rate(hit_tasks.get(key, set()), read, created_at - span, created_at)
@@ -1539,7 +1539,7 @@ def recall(project, key, rows, at, name=None):
     result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
     for label, field, read in (
             ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key)),
-            ("手当ての言葉を含むタスク", "found", lambda: recall_search(project, words))):
+            ("対策の言葉を含むタスク", "found", lambda: recall_search(project, words))):
         try:
             result[field] = read()
         except READ_ERRORS:
@@ -1582,20 +1582,20 @@ def task_body(entry, events, start, at, read_count, tried, found):
     ordered = sorted(events, key=lambda fields: (fields[8], fields[6]))
     lines = [f"類: {entry['name']}", f"類のキー: {entry['key']}",
              f"回数: {entry['count']}（{start} から {at} までの {WINDOW_DAYS} 日）",
-             f"動くはずの数: 1 タスクあたり {per_task} 回（読んだタスク {read_count} 件）。手当てが効けば下がる", "",
+             f"動くはずの数: 1 タスクあたり {per_task} 回（読んだタスク {read_count} 件）。対策が効けば下がる", "",
              "## 出どころ", ""]
     for fields in ordered[:ORIGIN_LIMIT]:
         lines.append(f"- {fields[5]}（種類: {fields[3]}、タスク: {fields[7]}、出どころ: {fields[6]}）")
     if len(ordered) > ORIGIN_LIMIT:
         lines.append(f"- ほか {len(ordered) - ORIGIN_LIMIT} 件")
     lines += ["", "## 前の試み", "", f"前に試した: {tried}", "",
-              "同じ手当てが却下されたか戻されたか、結果が 外れ なら、同じ手当ては推さない。", ""]
+              "同じ対策が却下されたか戻されたか、結果が 外れ なら、同じ対策は推さない。", ""]
     lines += recall_lines(found)
-    lines += ["", "## 手当ての表", "", "| 手当て | 使う、または使わない理由 |", "| --- | --- |"]
+    lines += ["", "## 対策の表", "", "| 対策 | 使う、または使わない理由 |", "| --- | --- |"]
     lines += [f"| {level} | |" for level in LEVELS]
     lines += ["", "推す対策: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
               "- 類の見つけ方が正しいか（同じ誤りが 2 回以上あったか）。決まったら `類の判定: 正しい` か `類の判定: 誤検出` の行をコメントに書く",
-              "- 手当ての表の各行を、使うか使わない理由で埋め、推す手当てを 1 つ決める", "", "要件の合意: まだ", ""]
+              "- 対策の表の各行を、使うか使わない理由で埋め、推す対策を 1 つ決める", "", "要件の合意: まだ", ""]
     return "\n".join(lines)
 
 
@@ -1821,7 +1821,7 @@ def main():
     drifter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前のずれを読む）")
     drifter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     drifter.add_argument("--out", type=Path, help="出した行を足す先")
-    resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、手当ての前後の率を出す")
+    resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、対策の前後の率を出す")
     resulter.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
     resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
     resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
@@ -1829,7 +1829,7 @@ def main():
     resulter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
     resulter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     resulter.add_argument("--out", type=Path, help="出した行を足す先")
-    hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、手当てが効いた割合を数える")
+    hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、対策が効いた割合を数える")
     hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
     args = parser.parse_args()
     try:

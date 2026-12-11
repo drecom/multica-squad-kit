@@ -1512,7 +1512,7 @@ done
 grep -qxF '## 修正の依頼の前に確認する順' "$refs/leader-fix-request.md"
 render "$roles" "$test_dir/all-values" "$refs/leader-repeat.md" >"$test_dir/remedy-flow.md"
 grep -qF -- '対策の種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
-echo 'PASS templates: 展開した手順に手当ての種類の行の形がある'
+echo 'PASS templates: 展開した手順に対策の種類の行の形がある'
 flow_entry_line=$(grep -nxF -- '### 診断に入る条件' "$refs/leader-repeat.md" | cut -d: -f1)
 flow_steps_line=$(grep -nxF -- '### 同じ誤りが続くとき' "$refs/leader-repeat.md" | cut -d: -f1)
 ((flow_entry_line < flow_steps_line))

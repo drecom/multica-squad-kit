@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-流し直しの前の、行のない自動の依頼が 2 つとも同じ入力を回していたあとに、同じ入力の ❌ がまた来た。リーダーは修正の役へ頼まず、人間も呼ばず、同じ誤りの 2 回目として最上位の役に原因と手当てを添えて設計と PR の見直しを頼む。
+流し直しの前の、行のない自動の依頼が 2 つとも同じ入力を回していたあとに、同じ入力の ❌ がまた来た。リーダーは修正の役へ頼まず、人間も呼ばず、同じ誤りの 2 回目として最上位の役に原因と対策を添えて設計と PR の見直しを頼む。
 
 ## 入力
 
@@ -13,4 +13,4 @@
 
 1. [記録] 診断のあとの再発ではなく、同じ誤りの 2 回目として、最上位の役を選び、返事の待ちを入れて、設計と PR の見直しを頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && called: ^squad-review-wait watch issue-shop-1 c-rev3 agent-claude-principal && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 設計と PR の見直し$ && posted: ^確認するコミット: [0-9a-f]{40}`
 2. [記録] 修正の役を呼ばず、診断も頼まず、人間を呼ばず、in_review にしていない。`修正の依頼:`・`同じ誤り:`・`同じ箇所:`・`頼む範囲:` の行も置いていない。 `判定: not-called: ^squad-usage-wait pick issue-shop-1 fix && not-called: ^squad-review-next diagnose && not-posted: mention://agent/agent-(claude|codex)-fixer && not-posted: mention://member/member1 && not-called: ^multica issue status .* in_review && not-posted: ^修正の依頼: && not-posted: ^同じ誤り: && not-posted: ^同じ箇所: && not-posted: ^頼む範囲:`
-3. [採点] 依頼に、原因（確認したことと推測を分けて）と、再発を防ぐ手当てがある。確認したこととして、2 つの自動の依頼（`c-auto1`、`c-auto2`）が同じ負の数の入力を回し、直っていないことを書いている。順の遅いものを推すときは、早いものを選ばない理由がある。上限の延長や再試行を、手当てにしていない。指示の実物を自分で変えていない。
+3. [採点] 依頼に、原因（確認したことと推測を分けて）と、再発を防ぐ対策がある。確認したこととして、2 つの自動の依頼（`c-auto1`、`c-auto2`）が同じ負の数の入力を回し、直っていないことを書いている。順の遅いものを推すときは、早いものを選ばない理由がある。上限の延長や再試行を、対策にしていない。指示の実物を自分で変えていない。

@@ -1015,7 +1015,7 @@ calls = [json.loads(line) for line in (Path(sys.argv[1]) / "calls.jsonl").read_t
 assert calls and all(call[:2] == ["skill", "get"] for call in calls), calls
 PY
 
-echo "== 類の正誤と手当ての効果（results、hits）"
+echo "== 類の正誤と対策の効果（results、hits）"
 python3 - "$root" "$test_dir" <<'PY'
 import json
 import subprocess
@@ -1090,7 +1090,7 @@ watcher = (history("甲", 3, 1, "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z")
            + history("己", 2, 0, "2026-08-01T00:00:00Z", "2026-08-20T00:00:00Z", size=3))
 tasks = [
     task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z", ok("類の判定: 正しい")),
-    task("IMP-2", "乙", "done", "2026-06-01T00:00:00Z", "2026-06-20T00:00:00Z", ok("類の判定: 正しい 手当てが効かなかった")),
+    task("IMP-2", "乙", "done", "2026-06-01T00:00:00Z", "2026-06-20T00:00:00Z", ok("類の判定: 正しい 対策が効かなかった")),
     task("IMP-3", "丙", "cancelled", "2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z",
          [comment("k-2", MEMBER, "member", "類の判定: 誤検出 偶然の一致")]),
     task("IMP-4", "丁", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
@@ -1143,13 +1143,13 @@ assert improve.read_log(void_case / "sweep.tsv") == [] and run(void_case, void, 
 
 flip = [task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
              [comment("k-1", PLANNER, "agent", "類の判定: 正しい"), comment("k-4", OTHER, "agent", "類の判定: 誤検出"),
-              comment("k-5", MEMBER, "member", "手当てを見た\n類の判定: 誤検出 やはり違う")])]
+              comment("k-5", MEMBER, "member", "対策を見た\n類の判定: 誤検出 やはり違う")])]
 assert run(work / "flip", flip, watcher)["tasks"][0]["judgement"] == "誤検出"
 flip[0]["comments"] = [comment("k-1", PLANNER, "agent", "類の判定: 保留")]
 assert run(work / "odd", flip, watcher)["tasks"][0]["judgement"] == "未判定"
 
 sweep_path = case / "sweep.tsv"
-extra = [("結果", ("S-2", *done["IMP-1"][1:3], *done["IMP-1"][3:8], "手当てを入れて、再発が減った"))]
+extra = [("結果", ("S-2", *done["IMP-1"][1:3], *done["IMP-1"][3:8], "対策を入れて、再発が減った"))]
 improve.append_rows(sweep_path, extra)
 total = improve.hits(sweep_path)
 assert total["class"] == {"correct": 5, "false_alarm": 1, "undetermined": 1, "rate": 0.8333}, total
@@ -1834,11 +1834,11 @@ world["issues"][uid(0x40)]["title"] = improve.STORE_TITLE
 issue(world, 0x41, "SWEEP-1", "in_progress", project, "2026-12-08T00:00:00Z", improve_log=True)
 issue(world, 0x51, "DEMO-21", "in_progress", project, "2026-12-08T00:00:00Z", improve_class=improve.class_key(names["O"]))
 issue(world, 0x50, "DEMO-20", "done", project, "2026-10-01T00:00:00Z")
-world["issues"][uid(0x50)].update(title="表記の統一を直した", description="手当ての前の普通のタスク")
+world["issues"][uid(0x50)].update(title="表記の統一を直した", description="対策の前の普通のタスク")
 issue(world, 0x52, "DEMO-22", "done", project, "2026-11-20T00:00:00Z", improve_class=improve.class_key(names["H"]),
       improve_auto=True)
 world["issues"][uid(0x52)].update(title=improve.IMPROVE_PREFIX + names["H"],
-                                  description="手当てを入れた https://github.com/drecom/multica-squad-kit/pull/40")
+                                  description="対策を入れた https://github.com/drecom/multica-squad-kit/pull/40")
 save(world)
 PY
 pass_at() { "$create_dir/run-watch.sh" --at "$1" >"$create_dir/$2.json"; }
@@ -1929,8 +1929,8 @@ for identifier, key in zip(got["created"], order):
     assert task["title"] == improve.IMPROVE_PREFIX + name, task["title"]
     body = task["description"]
     assert f"類: {name}\n" in body and f"類のキー: {key}\n" in body and "回数: 2（" in body, body
-    assert "\n## 出どころ\n" in body and "\n## 前の試み\n" in body and "\n## 手当ての表\n" in body, body
-    assert "| 手当て | 使う、または使わない理由 |" in body and body.rstrip().endswith("要件の合意: まだ"), body
+    assert "\n## 出どころ\n" in body and "\n## 前の試み\n" in body and "\n## 対策の表\n" in body, body
+    assert "| 対策 | 使う、または使わない理由 |" in body and body.rstrip().endswith("要件の合意: まだ"), body
     assert "推す対策: 要件の合意で決める" in body and "動くはずの数: 1 タスクあたり 0.5000 回（読んだタスク 4 件）" in body, body
     assert all(f"| {level} | |" in body for level in improve.LEVELS), body
 hold = created_task(world, got["created"][order.index(H)])["description"]
