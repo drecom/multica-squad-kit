@@ -371,7 +371,7 @@ base
 agent m1 L "マージの依頼: $sha"
 agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
 [[ $(raw) == yes ]] || { echo "数える依頼があるのに pending にした: $(raw)" >&2; exit 1; }
-echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があれば印なしで読む'
+echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があればマークなしで読む'
 
 notice_state() {
 	squad_cli_control notice "$(<"$file")" '["L"]' null sq "" "$1"

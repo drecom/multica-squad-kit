@@ -23,6 +23,7 @@ words = {
     "@KAKU@": chr(0x78ba) + chr(0x304b) + chr(0x3081),
     "@SEKI@": chr(0x95a2) + chr(0x6240),
     "@ISSUE@": "issue",
+    "@SHIRUSHI@": chr(0x5370),
 }
 text = sys.argv[1]
 for mark, word in words.items():
@@ -46,7 +47,10 @@ allow '文の区切りの段落、普段の使い方、一段下げる、深さ�
 allow 'GitHub の issue と sub-issue と `issue` と https://github.com/example/example/issues/1 は残す。\n'
 allow 'After PRs merge, move the issue to Done と、`multica issue get` と、multica issue get の実行。\n'
 allow '設計の@HAN@を出す。\n'
-echo 'PASS terms: 残す語（文の区切り・ふだん・一つ下・入れ子の深さ・GitHub の issue・sub-issue・コード・URL・外から受け取る値・設計の識別の値）は止めない'
+allow '目@SHIRUSHI@を置く。\n'
+allow '@SHIRUSHI@字できる文字を使う。\n'
+allow '矢@SHIRUSHI@の記号を使う。\n'
+echo 'PASS terms: 残す語（文の区切り・ふだん・一つ下・入れ子の深さ・GitHub の issue・sub-issue・コード・URL・外から受け取る値・設計の識別の値・見つける手がかりと表示と画面の記号の語）は止めない'
 
 deny '配る@HAN@を決める。\n' 1 '「@HAN@」は「バージョン」にする'
 deny '設計の@HAN@と配る@HAN@を決める。\n' 1 '「@HAN@」は「バージョン」にする'
@@ -63,6 +67,8 @@ deny '1 行目。\n@SEKI@を越えない。\n' 2 '「@SEKI@」はガードにす
 deny '標準入力の@SEKI@を確認する。\n' 1 '「@SEKI@」はガードにする（仕組みでなければ、確認・判定・決まり）'
 deny '1 行目。\nこの@ISSUE@を直す。\n' 2 'Multica の `issue` は「タスク」、GitHub の `issue` は「GitHub の issue」と書く'
 deny 'Fix @ISSUE@ を直す。\n' 1 'Multica の `issue` は「タスク」、GitHub の `issue` は「GitHub の issue」と書く'
+deny '1 行目。\n結果の@SHIRUSHI@を付ける。\n' 2 '「@SHIRUSHI@」はマークにする'
+deny '目@SHIRUSHI@の横に@SHIRUSHI@を置く。\n' 1 '「@SHIRUSHI@」はマークにする'
 echo 'PASS terms: 置き換える前の語を、場所と理由を添えて止める'
 
 allow '進行の記録と利用枠は残す。\n'

@@ -40,7 +40,7 @@ old_wait
 status_pr none
 wait_output "CI $head: チェックなし" old-wait
 assert_no_wait "$LINENO"
-echo 'PASS ci-wait: フラグなしでも ci_wait_expect が今の head なら待ち、印がなければ今のとおりチェックなしで終える'
+echo 'PASS ci-wait: フラグなしでも ci_wait_expect が今の head なら待ち、マークがなければ今のとおりチェックなしで終える'
 
 for order in before after; do
 	wait_fixture
@@ -65,7 +65,7 @@ for stale in "\"$other_head\"" '""' 1 true null '["x"]'; do
 	wait_output "CI $head: チェックなし" old-wait
 	assert_no_wait "$LINENO"
 done
-echo 'PASS ci-wait: ci_wait_expect が今の head と違う値・文字列でない値なら読まず、チェックなしで終えて印を消す'
+echo 'PASS ci-wait: ci_wait_expect が今の head と違う値・文字列でない値なら読まず、チェックなしで終えてマークを消す'
 
 wait_fixture
 old_wait
@@ -75,7 +75,7 @@ jq --arg head "$other_head" '.headRefOid=$head' "$test_dir/pr.json" >"$test_dir/
 mv "$test_dir/updated.json" "$test_dir/pr.json"
 wait_output "CI $other_head: チェックなし" old-wait
 assert_cleared
-echo 'PASS ci-wait: 印が前の head のままで head が変わったら、印は効かず、チェックなしで終えて印を消す'
+echo 'PASS ci-wait: マークが前の head のままで head が変わったら、マークは効かず、チェックなしで終えてマークを消す'
 
 for age in 7199 7200; do
 	wait_fixture
@@ -121,7 +121,7 @@ assert_waiting
 status_pr none
 wait_output "$waiting_line"
 assert_waiting
-echo 'PASS ci-wait --expect-checks: 実行中に印を書き、次の実行のチェックが 0 件でも待つ'
+echo 'PASS ci-wait --expect-checks: 実行中にマークを書き、次の実行のチェックが 0 件でも待つ'
 
 mv "$test_dir/bin/gh" "$test_dir/bin/checks-fixture"
 cat >"$test_dir/bin/gh" <<'EOF'
@@ -143,7 +143,7 @@ status_pr none
 wait_output "$waiting_line"
 assert_waiting
 mv "$test_dir/bin/checks-fixture" "$test_dir/bin/gh"
-echo 'PASS ci-wait --expect-checks: 最初にチェックを読めなくても印を書き、次の実行のチェックが 0 件でも待つ'
+echo 'PASS ci-wait --expect-checks: 最初にチェックを読めなくてもマークを書き、次の実行のチェックが 0 件でも待つ'
 
 for status in SUCCESS none; do
 	wait_fixture
@@ -161,7 +161,7 @@ for status in SUCCESS none; do
 	fi
 	assert_jq -s 'length==1' "$test_dir/wakeups.jsonl"
 done
-echo 'PASS ci-wait --expect-checks: 規則を作った直後の再読でチェックが登録されていれば成功で終えて印を消し、まだ 0 件なら待ちの行を出す'
+echo 'PASS ci-wait --expect-checks: 規則を作った直後の再読でチェックが登録されていれば成功で終えてマークを消し、まだ 0 件なら待ちの行を出す'
 
 wait_fixture
 old_wait

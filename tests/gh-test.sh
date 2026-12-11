@@ -306,7 +306,7 @@ done <<'CASES'
 .data.node.pullRequest.repository.nameWithOwner = "other/repo"|other/repo への コメントを畳むこと
 .data.node.viewerDidAuthor = false|この認証で書いたコメントでない
 .data.node.viewerCanMinimize = false|この認証では畳めないコメント
-.data.node.body = "demo-qa-test: 結果の印がない"|1 行目が結果の形でない
+.data.node.body = "demo-qa-test: 結果のマークがない"|1 行目が結果の形でない
 .data.node.body = "見出し\n✅ demo-qa-test: 2 行目"|1 行目が結果の形でない
 .data.node.pullRequest.comments.nodes = []|同じ名前のより新しい結果がない
 .data.node.pullRequest.comments.nodes[0].body = "✅ demo-code-reviewer-test: 成功"|同じ名前のより新しい結果がない

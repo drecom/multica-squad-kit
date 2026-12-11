@@ -32,7 +32,7 @@ expect_check() {
 }
 
 expect_check 1 '返事を待つ役: にエージェントのメンションがない' '人間のメンション' '"返事を待つ役: [@someone](mention://member/m1)"'
-expect_check 1 '返事の回: の行がある' '結果の印の行' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round')"
+expect_check 1 '返事の回: の行がある' '結果のマークの行' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round')"
 expect_check 1 '2 行目: 行頭の空白か書式文字（返事を待つ役:）' '制御の行の字下げ' '"確認するコミット: abc\n  返事を待つ役: [@qa](mention://agent/qa)"'
 echo 'PASS review-next check: 待つ役にエージェントのメンションがない本文、返事の回: の行がある本文、回の行を字下げした本文は終了 1'
 

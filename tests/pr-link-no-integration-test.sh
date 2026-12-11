@@ -153,13 +153,13 @@ expect_notice_form() {
 		and ($n[0].args | (index("--parent") as $i | if $i == null then "" else .[$i+1] end) == $parent)' "$test_dir/posted.jsonl" >/dev/null || fail "知らせの形か返信先が違う（返信先 '$1'）"
 }
 expect_mark() {
-	assert_jq --arg value "記録した $pr" '.metadata.pr_link_no_integration == $value' "$test_dir/task.json" || fail '印が「記録した」でない'
+	assert_jq --arg value "記録した $pr" '.metadata.pr_link_no_integration == $value' "$test_dir/task.json" || fail 'マークが「記録した」でない'
 }
 waited_once() {
 	[[ $(awk '{ total += $1 } END { print total }' "$test_dir/sleeps") == 120 ]] || fail '待ちが 120 秒でない'
 }
 line="紐付け: 紐付いていない pr: $pr 連携: なし"
-mark_gone() { assert_jq '.metadata | has("pr_link_no_integration") | not' "$test_dir/task.json" || fail '印が残っている'; }
+mark_gone() { assert_jq '.metadata | has("pr_link_no_integration") | not' "$test_dir/task.json" || fail 'マークが残っている'; }
 become_linked() {
 	printf '{"pull_requests":[{"html_url":"%s"}]}\n' "$pr" >"$test_dir/pulls.json"
 	set_url "$pr"
@@ -244,24 +244,24 @@ new_scene
 touch "$test_dir/fail-mark"
 rc=0
 link "$pr" "$trigger" >"$test_dir/failure-out" 2>"$test_dir/failure-err" || rc=$?
-[[ $rc == 1 && -z $(<"$test_dir/failure-out") && -f $record ]] || fail "印を書けない切り替えの終了コードか出力が違う（rc=${rc}）"
-grep -q '紐付けられませんでした' "$test_dir/failure-err" || fail '印を書けない切り替えの警告がない'
-expect_attempts 0 '印を書けない切り替え'
+[[ $rc == 1 && -z $(<"$test_dir/failure-out") && -f $record ]] || fail "マークを書けない切り替えの終了コードか出力が違う（rc=${rc}）"
+grep -q '紐付けられませんでした' "$test_dir/failure-err" || fail 'マークを書けない切り替えの警告がない'
+expect_attempts 0 'マークを書けない切り替え'
 mark_gone
 rm "$test_dir/fail-mark"
 for role in "${roles[@]}"; do
-	[[ $(watch_link "$role") == "$line" ]] || fail "印を戻した link-check の行が違う（役: ${role}）"
+	[[ $(watch_link "$role") == "$line" ]] || fail "マークを戻した link-check の行が違う（役: ${role}）"
 	expect_mark
-	expect_notices 0 "印を戻したあと（役: ${role}）"
+	expect_notices 0 "マークを戻したあと（役: ${role}）"
 done
-expect_untouched '印の復旧'
-echo 'PASS pr-link-no-integration: 印を書けない実行は 1 で終わり、次の確認が印を戻して連携なしにするが、知らせは 0 件のまま'
+expect_untouched 'マークの復旧'
+echo 'PASS pr-link-no-integration: マークを書けない実行は 1 で終わり、次の確認がマークを戻して連携なしにするが、知らせは 0 件のまま'
 
 new_scene
 touch "$test_dir/fail-mark"
 rc=0
 link "$pr" "$trigger" >/dev/null 2>&1 || rc=$?
-[[ $rc == 1 && -f $record ]] || fail "印を書けない切り替えの終了コードか記録が違う（rc=${rc}）"
+[[ $rc == 1 && -f $record ]] || fail "マークを書けない切り替えの終了コードか記録が違う（rc=${rc}）"
 rm "$test_dir/fail-mark"
 other_pr_links
 set_url "$pr"
@@ -270,7 +270,7 @@ for role in "${roles[@]}"; do
 done
 mark_gone
 expect_notices 0 '戻す前に記録が消えた PR'
-echo 'PASS pr-link-no-integration: 印を書けず、戻す前に記録が消えた PR は、連携なしにならず知らせも出ない'
+echo 'PASS pr-link-no-integration: マークを書けず、戻す前に記録が消えた PR は、連携なしにならず知らせも出ない'
 
 new_scene
 switched "$(link "$pr" "$trigger")"
@@ -284,7 +284,7 @@ for role in "${roles[@]}"; do
 done
 expect_mark
 expect_untouched 'B のあとの A'
-echo 'PASS pr-link-no-integration: 印を書けた PR は、記録が消えても連携なしで、知らせは切り替えの 1 件のまま'
+echo 'PASS pr-link-no-integration: マークを書けた PR は、記録が消えても連携なしで、知らせは切り替えの 1 件のまま'
 
 for existing in absent present; do
 	new_scene
@@ -305,7 +305,7 @@ for existing in absent present; do
 	mark_gone
 	expect_attempts 0 "食い違い（記録: ${existing}）"
 done
-echo 'PASS pr-link-no-integration: 一覧にほかの PR があるタスクは連携なしにならず、食い違いで記録も印も知らせもない'
+echo 'PASS pr-link-no-integration: 一覧にほかの PR があるタスクは連携なしにならず、食い違いで記録もマークも知らせもない'
 
 for role in "${roles[@]}"; do
 	new_scene
@@ -319,7 +319,7 @@ for role in "${roles[@]}"; do
 	expect_notices 1 "切り替えのあと（役: ${role}）"
 	expect_untouched "3 と 4 の間（役: ${role}）"
 done
-echo 'PASS pr-link-no-integration: 手順 3 と 4 の間に link-check が走っても印が戻るだけで、知らせは切り替えの 1 件'
+echo 'PASS pr-link-no-integration: 手順 3 と 4 の間に link-check が走ってもマークが戻るだけで、知らせは切り替えの 1 件'
 
 new_scene
 switched "$(link "$pr" "$trigger")"
@@ -351,13 +351,13 @@ become_linked
 [[ $(watch_link) == "$linked_line" ]] || fail '最初の link-check の行が違う'
 expect_notices 1 '最初の link-check'
 [[ ! -e $record ]] || fail '最初の link-check で記録が残った'
-assert_jq '.metadata | has("pr_link_pending") | not' "$test_dir/task.json" || fail '最初の link-check で待ちの印が残った'
+assert_jq '.metadata | has("pr_link_pending") | not' "$test_dir/task.json" || fail '最初の link-check で待ちのマークが残った'
 mark_gone
 [[ $(watch_link monitor) == "$linked_line" ]] || fail '2 回目の link-check の行が違う'
 expect_notices 1 '2 回目の link-check'
 mark_gone
 expect_untouched '最初の確認の前に紐付いた'
-echo 'PASS pr-link-no-integration: 最初の確認の前に紐付いても、知らせは切り替えの 1 件で、記録も待ちの印も連携なしの印も、最初の確認で消える'
+echo 'PASS pr-link-no-integration: 最初の確認の前に紐付いても、知らせは切り替えの 1 件で、記録も待ちのマークも連携なしのマークも、最初の確認で消える'
 
 new_scene
 touch "$test_dir/fail-notice"

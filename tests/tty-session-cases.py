@@ -597,7 +597,7 @@ for failure in ('step2', 'step3', 'step4'):
     cell(row, COLUMNS['stuck'], 'stuck', 'register_stack', failure, names=[], target='null', previous_closed=True)
     cell(row, COLUMNS['forked'], 'forked', 'register_stack', failure, names=['parent'], target='null', previous_closed=True)
 for failure, label in (('mark-flush', 'flush が失敗'), ('mark', 'flush と close が失敗')):
-    row = f'登録: 開いたあとに登録印を書けない（{label}）'
+    row = f'登録: 開いたあとに登録マークを書けない（{label}）'
     cell(row, COLUMNS['none'], 'none', 'register_stack', failure, names=[], target='null')
     cell(row, COLUMNS['withdrawn'], 'withdrawn', 'register_stack', failure, names=[], target='null', previous_closed=False)
     cell(row, COLUMNS['stuck'], 'stuck', 'register_stack', failure, names=[], target='null', previous_closed=True)

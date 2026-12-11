@@ -471,7 +471,7 @@ rm -f "$record" "$test_dir/record-target"
 run
 [[ -f $record && ! -L $record ]]
 ! grep -qF 'バージョンの記録' "$test_dir/err"
-echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
+echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目にマークがない記録とリンクは確認で止めず置き換えない'
 
 preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
 other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
@@ -490,7 +490,7 @@ cmp "$test_dir/other-watcher-original" "$other_watcher"
 cmp "$test_dir/managed-record-original" "$record"
 [[ ! -s $test_dir/calls ]]
 mv "$preflight" "$test_dir/preflight-kept"
-echo 'PASS host: 印のない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
+echo 'PASS host: マークのない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
 
 watcher=squad-cli-lib
 printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
@@ -509,7 +509,7 @@ run
 for watcher in squad-cli-lib squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
 run
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-echo 'PASS host: 印のない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
+echo 'PASS host: マークのない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
 
 printf 'input for setup\n' >"$test_dir/stdin"
 for input in pipe file; do

@@ -136,7 +136,7 @@ assert attempt({MEMBER: {}}) == lines(f'{MEMBER}: 範囲が repository の定義
 assert attempt({'未定義': {}}) == lines('未定義: 定義にない名前です')
 assert attempt({'Scan': {}}, SCAN) == {'Scan': {}}
 assert attempt({'Scan': {}}, SCAN + '\n' + SCAN.replace('{{repository}}', '{{member_key}}')) == lines('Scan: 同じ名前の定義が 2 つ以上あります')
-print('PASS autopilot-targets: 空の対象 {} は repository の定義だけで通し、どこにも作らない印として残す')
+print('PASS autopilot-targets: 空の対象 {} は repository の定義だけで通し、どこにも作らないマークとして残す')
 
 assert attempt({COMMON: {'Example/One': {}}}) == {COMMON: {'example/one': {}}}
 for name in (COMMON + ' ', COMMON.replace(' ', ''), COMMON.replace(' 1 ', ' １ '), COMMON.replace('週 1 回の', '')):
@@ -155,7 +155,7 @@ print('PASS autopilot-targets: リポジトリを小文字にそろえて、targ
 
 roles = '## Scan {{project_key}}\n\n- 範囲: `repository`\n<!-- IF claude -->\n- 実行: `run_only`\n<!-- ELSE -->\n- 実行: `run_only`\n<!-- ENDIF -->\n- スケジュール: `0 0 * * 1`（Asia/Tokyo）\n\n```text\n<!-- IF claude -->\nScan {{target.url}}.\n<!-- ELSE -->\nScan {{target.url}}.\n<!-- ENDIF -->\n```\n'
 assert attempt({'Scan': {'example/one': {'url': 'u'}}}, roles) == {'Scan': {'example/one': {'target.url': 'u'}}}
-print('PASS autopilot-targets: 役の印を挟んだ定義も読める')
+print('PASS autopilot-targets: 役のマークを挟んだ定義も読める')
 PY
 
 run_extension() { (cd "$test_dir" && /bin/bash "$test_dir/package/setup.sh" --extension "$1" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"); }

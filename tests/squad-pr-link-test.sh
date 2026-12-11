@@ -554,7 +554,7 @@ for timing in before-next-call response-at-limit; do
 	[[ $(<"$test_dir/write-order") == $'pr_link_pending\npr_url\nrecord\npr_link_no_integration' ]]
 	expect_mark '記録した'
 done
-echo 'PASS pr-link: 404 だけの期限切れでマーク・URL・記録・印を残す'
+echo 'PASS pr-link: 404 だけの期限切れでマーク・URL・記録・マークを残す'
 
 for failure in pending url record our-mark our-mark-remove-fails previous-mark; do
 	integration_fixture
@@ -579,7 +579,7 @@ for failure in pending url record our-mark our-mark-remove-fails previous-mark; 
 	esac
 	expect_no_integration_mark
 done
-echo 'PASS pr-link: 切り替えの失敗時に記録と印を設計どおり扱う'
+echo 'PASS pr-link: 切り替えの失敗時に記録とマークを設計どおり扱う'
 
 for other in absent present; do
 	integration_fixture
@@ -592,7 +592,7 @@ for other in absent present; do
 	expect_no_integration_mark
 	if [[ $other == present ]]; then grep -qxF 'pr: https://github.com/example/template/pull/44' "$record"; else [[ ! -e $record ]]; fi
 done
-echo 'PASS pr-link: 一覧にほかの PR だけがあると、記録も印も書かず警告して 1 で終わる'
+echo 'PASS pr-link: 一覧にほかの PR だけがあると、記録もマークも書かず警告して 1 で終わる'
 
 for existing in api no-env during-wait; do
 	integration_fixture
@@ -716,7 +716,7 @@ jq -e --arg parent "$trigger" --arg prefix "${notice_prefix}${url}"$'\n\n' \
 jq -se '[to_entries[] | select(.value[0:3] == ["issue","metadata","set"] and .value[5] == "pr_link_no_integration") | .key][0] as $mark
 	| [to_entries[] | select(.value[0:3] == ["issue","comment","add"]) | .key] as $posts
 	| ($posts | length) == 1 and $posts[0] > $mark' "$test_dir/multica.jsonl" >/dev/null
-echo 'PASS pr-link notice: 切り替えた実行が、印のあとにきっかけのコメントへの返信で知らせを 1 件だけ投稿する'
+echo 'PASS pr-link notice: 切り替えた実行が、マークのあとにきっかけのコメントへの返信で知らせを 1 件だけ投稿する'
 
 reset_comments
 integration_fixture

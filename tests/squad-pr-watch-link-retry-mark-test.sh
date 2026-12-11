@@ -66,10 +66,10 @@ for who in "${roles[@]}"; do
 		check_as "$who" "$no_integration_line"
 		check_as "$who" "$no_integration_line"
 		mark_is "$kind $pr"
-		expect_untouched "印 ${kind} の役 ${who}"
+		expect_untouched "マーク ${kind} の役 ${who}"
 	done
 done
-echo 'PASS link-retry: 有効な印があると連携なしを付け、どの役でも知らせの投稿・消去・スクワッド一覧の読みをしない'
+echo 'PASS link-retry: 有効なマークがあると連携なしを付け、どの役でも知らせの投稿・消去・スクワッド一覧の読みをしない'
 
 reset_no_integration
 set_kind '記録した' "$other"
@@ -82,8 +82,8 @@ check_retry "$lookup_plain"
 mark_gone
 assert_jq -s 'all(.[]; .[0:3] != ["issue", "metadata", "set"] or .[5] != "pr_link_no_integration")' "$test_dir/calls.jsonl"
 no_api
-expect_untouched '印の URL が違う・記録だけ'
-echo 'PASS link-retry: 印の URL が pr_url と違うときと、記録だけのときは、連携なしを付けず何も書かない'
+expect_untouched 'マークの URL が違う・記録だけ'
+echo 'PASS link-retry: マークの URL が pr_url と違うときと、記録だけのときは、連携なしを付けず何も書かない'
 
 for who in "${roles[@]}"; do
 	reset_no_integration
@@ -95,7 +95,7 @@ for who in "${roles[@]}"; do
 	api_once
 	expect_untouched "復旧の役 ${who}"
 done
-echo 'PASS link-retry: 印がなく pending・pr_url・記録が合うと、どの役でも印を戻して連携なしを付け、知らせは出さない'
+echo 'PASS link-retry: マークがなく pending・pr_url・記録が合うと、どの役でもマークを戻して連携なしを付け、知らせは出さない'
 
 for state in linked other no-pending mismatch; do
 	reset_no_integration
@@ -117,7 +117,7 @@ for state in linked other no-pending mismatch; do
 	assert_jq -s 'all(.[]; .[0:3] != ["issue", "metadata", "set"] or .[5] != "pr_link_no_integration")' "$test_dir/calls.jsonl"
 	expect_untouched "復旧しない ${state}"
 done
-echo 'PASS link-retry: 紐付いた PR・別の PR の記録・pending なし・pending の PR 違いでは、印を戻さず、何も出さない'
+echo 'PASS link-retry: 紐付いた PR・別の PR の記録・pending なし・pending の PR 違いでは、マークを戻さず、何も出さない'
 
 reset_no_integration
 write_record "$pr"
@@ -139,7 +139,7 @@ check_retry "$linked_line"
 mark_gone
 [[ ! -e $record ]]
 expect_untouched '戻す前に紐付いた回'
-echo 'PASS link-retry: 印を戻せない回は連携なしだけを付け、次の回に戻し、戻す前に紐付けば戻さない'
+echo 'PASS link-retry: マークを戻せない回は連携なしだけを付け、次の回に戻し、戻す前に紐付けば戻さない'
 
 for who in "${roles[@]}"; do
 	for kind in 記録した 記録があった; do
@@ -159,7 +159,7 @@ for who in "${roles[@]}"; do
 		done
 	done
 done
-echo 'PASS link-retry: 紐付いたと判定した回に、どの種類の印も・pending も・記録も消し、知らせには触れない'
+echo 'PASS link-retry: 紐付いたと判定した回に、どの種類のマークも・pending も・記録も消し、知らせには触れない'
 
 reset_no_integration
 write_record "$pr"
@@ -168,8 +168,8 @@ linked_pulls
 check_retry "$linked_line"
 mark_is "記録があった $other"
 [[ ! -e $record ]]
-expect_untouched '別の PR の印'
-echo 'PASS link-retry: 別の PR の印は、進行中の PR が紐付いても消さない'
+expect_untouched '別の PR のマーク'
+echo 'PASS link-retry: 別の PR のマークは、進行中の PR が紐付いても消さない'
 
 for kind in 記録した 記録があった; do
 	reset_no_integration
@@ -185,7 +185,7 @@ for kind in 記録した 記録があった; do
 	check_record '紐付いた'
 	expect_untouched "試み直しで紐付いた ${kind}"
 done
-echo 'PASS link-retry: 試み直しで紐付いた回に、印・pending・記録を消し、試み直しの行を 1 件書く'
+echo 'PASS link-retry: 試み直しで紐付いた回に、マーク・pending・記録を消し、試み直しの行を 1 件書く'
 
 for kind in 記録した 記録があった; do
 	reset_no_integration
@@ -209,14 +209,14 @@ for kind in 記録した 記録があった; do
 	[[ ! -s $test_dir/posted.jsonl ]]
 	expect_untouched "試み直し ${kind}"
 done
-echo 'PASS link-retry: 印がある PR は有効な試みだけ数え、時刻の保存前には呼ばず、紐付かない試み直しは何も書かない'
+echo 'PASS link-retry: マークがある PR は有効な試みだけ数え、時刻の保存前には呼ばず、紐付かない試み直しは何も書かない'
 
 reset_no_integration
 MULTICA_TOKEN='' check_retry "紐付け: 紐付いていない pr: $pr"
 no_api
 expect_count 'トークンなしの試み直しの行' "$(jq -sr 'length' "$test_dir/posted.jsonl")" 1
-expect_untouched 'トークンなし・印なし'
-echo 'PASS link-retry: 印のない回は、トークンがないときの失敗を 1 件書き、知らせには触れない'
+expect_untouched 'トークンなし・マークなし'
+echo 'PASS link-retry: マークのない回は、トークンがないときの失敗を 1 件書き、知らせには触れない'
 
 reset_no_integration
 set_kind '記録した'
@@ -226,4 +226,4 @@ rm -f "$record"
 check_retry "$no_integration_line"
 mark_is "記録した $pr"
 expect_untouched '記録が消えたあと'
-echo 'PASS link-retry: 記録が消えても、印がある限り連携なしを付け、何も出さない'
+echo 'PASS link-retry: 記録が消えても、マークがある限り連携なしを付け、何も出さない'

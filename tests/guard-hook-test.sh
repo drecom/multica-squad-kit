@@ -211,7 +211,7 @@ expect_json 'git{a,b} x' '.commands[0].argv[0].dynamic'
 expect_json '"$x" `y` "$(z)" ${w}' '[.commands[-1].argv[].dynamic] == [true,true,true,true]'
 expect_json $'\'$x\' "\\$x" \\* "*" "{a,b}" a.b' '[.commands[0].argv[].dynamic] == [false,false,false,false,false,false]'
 expect_json '[ -f x ] && [[ x ]]' '[.commands[].argv[0].dynamic] == [false,false]'
-echo 'PASS 値が決まらない語: 展開・引用していないグロブとブレース展開を含む語に印を付ける'
+echo 'PASS 値が決まらない語: 展開・引用していないグロブとブレース展開を含む語にマークを付ける'
 
 echo 'PASS guard-hook: PreToolUse の入力の分け方'
 

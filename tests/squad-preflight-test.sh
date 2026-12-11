@@ -420,7 +420,7 @@ run_skill_failure
 grep -qF '見張りのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
 grep -qF 'kit-version の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 rm -f "$record"
-echo 'PASS preflight: 先頭に管理の印がない記録とシンボリックリンクは退避を案内する'
+echo 'PASS preflight: 先頭に管理のマークがない記録とシンボリックリンクは退避を案内する'
 
 printf '# multica-squad-kit-managed\nincomplete\nkept  squad-preflight\nkept  非公開の名前\nkept  squad-task-read\n' >"$record"
 run_skill_failure
@@ -452,7 +452,7 @@ grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前�
 ! grep -qF '使えません' "$test_dir/err"
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
-echo 'PASS preflight: 印のない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
+echo 'PASS preflight: マークのない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
 
 mv "$guard_bin/squad-task-id" "$test_dir/task-id.saved"
 printf '#!/bin/sh\necho called >"$0.called"\n' >"$guard_bin/squad-task-id"
@@ -464,7 +464,7 @@ grep -qF 'squad-task-id の中身を確認し、要らなければ別の名前�
 [[ ! -e $guard_bin/squad-task-id.called ]]
 mv "$test_dir/task-id.saved" "$guard_bin/squad-task-id"
 write_record "$skill_version"
-echo 'PASS preflight: セットアップが残した印のない squad-task-id は実行せず、名前と退避の手順を出して止まる'
+echo 'PASS preflight: セットアップが残したマークのない squad-task-id は実行せず、名前と退避の手順を出して止まる'
 
 for cmd in "${monitors[@]}"; do
 	[[ $cmd != squad-cli-lib ]] || continue
@@ -476,7 +476,7 @@ for cmd in "${monitors[@]}"; do
 	grep -qF "ガードのディレクトリの $cmd の中身を確認し、要らなければ別の名前に移して" "$test_dir/err"
 	mv "$test_dir/monitor.saved" "$guard_bin/$cmd"
 done
-echo 'PASS preflight: 印のない・実行権限のない見張りは、どれでもファイル名と退避の手順を出して止まる'
+echo 'PASS preflight: マークのない・実行権限のない見張りは、どれでもファイル名と退避の手順を出して止まる'
 echo 'PASS preflight: incomplete は一覧にある見張りだけを出し、有効な名前がなければ記録の形の誤りで止まる'
 
 body_hash=$(jq -r '.content_hash' "$test_dir/skill.json")
@@ -570,7 +570,7 @@ for scene in no-marker other-agent broken-marker both-candidates none-candidate 
 done
 restore_copy
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-echo 'PASS preflight: 作業ディレクトリの印がない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
+echo 'PASS preflight: 作業ディレクトリのマークがない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
 
 assert_origin_failure() {
 	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。

@@ -72,7 +72,7 @@ first=$(node IC_first '✅ demo-qa-test: 1 回目は成功' 1)
 other=$(node IC_other '❌ demo-code-reviewer-test: 指摘あり' 1)
 other_newer=$(node IC_other_newer '✅ demo-code-reviewer-test: 通った' 5)
 foreign=$(node IC_foreign '✅ demo-qa-test: ほかの認証の投稿' 1 '{"viewerDidAuthor":false}')
-plain=$(node IC_plain 'demo-qa-test: 印のないメモ' 1)
+plain=$(node IC_plain 'demo-qa-test: マークのないメモ' 1)
 quoted=$(node IC_quoted $'見出し\n✅ demo-qa-test: 2 行目' 1)
 similar=$(node IC_similar '✅ demo-qa-test-2: 名前が前方だけ同じ' 1)
 
@@ -103,7 +103,7 @@ run_fold 9
 expect_folded IC_first 'いちばん新しい結果'
 comments "$(node IC_warn '⚠️ demo-qa-test: 一部未確認' 1)" "$second"
 run_fold 2
-expect_folded IC_warn '警告の印'
+expect_folded IC_warn '警告のマーク'
 echo 'PASS fold: 依頼より後の今の回の結果と、いちばん新しい結果は畳まない'
 
 printf 2 >"$test_dir/page-size"

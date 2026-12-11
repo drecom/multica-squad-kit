@@ -21,6 +21,7 @@ TANTOU = cp(0x62C5, 0x5F53)
 ZANRYOU = cp(0x6B8B, 0x91CF)
 TASHIKAME = cp(0x78BA, 0x304B, 0x3081)
 SEKISHO = cp(0x95A2, 0x6240)
+SHIRUSHI = cp(0x5370)
 
 JAPANESE = "[" + cp(0x3040) + "-" + cp(0x30FF) + cp(0x3400) + "-" + cp(0x4DBF) + cp(0x4E00) + "-" + cp(0x9FFF) + "]"
 ISSUE = r"(?<![A-Za-z0-9_/.-])(?i:issue)(?![A-Za-z0-9_/.-])"
@@ -35,6 +36,7 @@ DAN_ALLOWED = [
     "(?<=[0-9] )" + DAN + "(?=" + cp(0x307E, 0x3067) + ")",
     DAN + KAI,
 ]
+SHIRUSHI_ALLOWED = ["目" + SHIRUSHI, SHIRUSHI + "字", "矢" + SHIRUSHI]
 
 RULES = [
     (HAN, "設計" + NO + HAN, f"「{HAN}」は「バージョン」にする"),
@@ -48,6 +50,7 @@ RULES = [
     ("AI ?" + NO + ZANRYOU, None, "AI の使用の上限は「使用上限」と書く"),
     (TASHIKAME, None, f"「{TASHIKAME}」は確認にする（文に合わなければ検証か照合）"),
     (SEKISHO, None, f"「{SEKISHO}」はガードにする（仕組みでなければ、確認・判定・決まり）"),
+    (SHIRUSHI, "|".join(SHIRUSHI_ALLOWED), f"「{SHIRUSHI}」はマークにする"),
     (
         DAN,
         "|".join(DAN_ALLOWED),

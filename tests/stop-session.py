@@ -31,7 +31,7 @@ def open_and_signal(path, pid):
         except OSError:
             mark = None
         if mark is None or mark[0] != pid or mark[3] != session:
-            print(f'送らなかった {pid} 印が合わない', flush=True)
+            print(f'送らなかった {pid} マークが合わない', flush=True)
             return None
         try:
             actual = (pid, parent_of(pid), os.getpgid(pid), os.getsid(pid))
