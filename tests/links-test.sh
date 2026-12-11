@@ -16,13 +16,15 @@ echo 'PASS links: リポジトリの Markdown のリンクの行き先は、す�
 
 printf '# タイトル\n\nあ。\n' >"$test_dir/b.md"
 deny() {
-	printf '%b' "$1" >"$test_dir/ng.md"
-	if check "$test_dir/ng.md" >/dev/null 2>"$test_dir/err"; then echo "FAIL links: 通ってしまった: $3" >&2; exit 1; fi
-	grep -qF "ng.md:$2: リンク: $3" "$test_dir/err" || { echo "FAIL links: 場所か理由が違う: $3" >&2; cat "$test_dir/err" >&2; exit 1; }
+	local name=${4:-ng.md}
+	printf '%b' "$1" >"$test_dir/$name"
+	if check "$test_dir/$name" >/dev/null 2>"$test_dir/err"; then echo "FAIL links: 通ってしまった: $3" >&2; exit 1; fi
+	grep -qF "$name:$2: リンク: $3" "$test_dir/err" || { echo "FAIL links: 場所か理由が違う: $3" >&2; cat "$test_dir/err" >&2; exit 1; }
 }
 ok() {
-	printf '%b' "$1" >"$test_dir/ok.md"
-	check "$test_dir/ok.md" >/dev/null
+	local name=${2:-ok.md}
+	printf '%b' "$1" >"$test_dir/$name"
+	check "$test_dir/$name" >/dev/null
 }
 deny '# タイトル\n\n[先](none.md)\n' 3 'none.md のファイルがない'
 deny '# タイトル\n\n[先](b.md#ない)\n' 3 'b.md#ない の見出しがない'
@@ -79,3 +81,9 @@ echo 'PASS links: コメント内のフェンスとコード、フェンス内�
 deny '# タイトル\n\n- 項目\n\n    [先](missing.md)\n' 5 'missing.md のファイルがない'
 deny '# タイトル\n\n-\t項目\n\n\t[先](missing.md)\n' 5 'missing.md のファイルがない'
 echo 'PASS links: 箇条書きの項目に続く字下げした段落の切れたリンクも検査する'
+
+ok '# 記録\n\n## 次のバージョン\n\n## v1.0.0\n\n[先](b.md#ない)\n' CHANGELOG.md
+deny '# 記録\n\n## 次のバージョン\n\n[先](b.md#ない)\n\n## v1.0.0\n' 5 'b.md#ない の見出しがない' CHANGELOG.md
+deny '# 記録\n\n## v1.0.0\n\n[先](none.md#ない)\n' 5 'none.md#ない のファイルがない' CHANGELOG.md
+deny '# タイトル\n\n## v1.0.0\n\n[先](b.md#ない)\n' 5 'b.md#ない の見出しがない'
+echo 'PASS links: CHANGELOG.md の公開済みのバージョンの節では、リンク先のファイルの有無だけを確かめ、見出しは確かめない'
