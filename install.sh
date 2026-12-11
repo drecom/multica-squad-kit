@@ -79,7 +79,7 @@ usage() {
   bash install.sh --check-listing <バージョン> <配布物>
   bash install.sh --help
 <バージョン> は vX.Y.Z の形で渡す。省いたときは、最新の Release のバージョンを使う。
-標準入力から流すときは、bash -s -- のあとに引数を渡す。セットアップの質問には、端末（/dev/tty）から答える。
+標準入力から実行するときは、bash -s -- のあとに引数を渡す。セットアップの質問には、端末（/dev/tty）から答える。
 --verify は、置き場にある配布物と SHA256SUMS を検証するだけで、展開も実行もしない。
 --check-listing は、配布物の一覧だけを検証する。証明とチェックサムは検証せず、展開も実行もしない。
 USAGE
@@ -115,7 +115,7 @@ check_tools() {
 	*) stop "対応するのは macOS と Linux（WSL 2 を含む）だけです: $(uname -s)" ;;
 	esac
 	for tool in gh tar shasum; do
-		command -v "$tool" >/dev/null || stop "$tool がありません。$tool を入れてから流してください。"
+		command -v "$tool" >/dev/null || stop "$tool がありません。$tool を入れてから実行してください。"
 	done
 }
 
@@ -127,9 +127,9 @@ check_gh_version() {
 	if [[ $first =~ $re ]]; then
 		version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}
 		if ver_ge "$version" "$required_gh"; then return 0; fi
-		stop "gh のバージョンが古く、配布物の証明を検証できません（今: ${version}、必要: $required_gh 以上）。gh を更新してから流し直してください。"
+		stop "gh のバージョンが古く、配布物の証明を検証できません（今: ${version}、必要: $required_gh 以上）。gh を更新してから再実行してください。"
 	fi
-	stop "gh のバージョンを読めません（必要: $required_gh 以上）。gh --version の出力を確認し、gh を更新してから流し直してください。"
+	stop "gh のバージョンを読めません（必要: $required_gh 以上）。gh --version の出力を確認し、gh を更新してから再実行してください。"
 }
 
 verify_attestation() {
@@ -240,13 +240,13 @@ check_extracted() {
 
 check_tty() {
 	[[ $from_stdin == yes ]] || return 0
-	{ : </dev/tty; } 2>/dev/null || stop "端末（/dev/tty）を開けません。セットアップの質問に答えられないので、何も取らずに止まります。入口をファイルに取ってから bash install.sh で流してください。"
+	{ : </dev/tty; } 2>/dev/null || stop "端末（/dev/tty）を開けません。セットアップの質問に答えられないので、何も取らずに止まります。入口をファイルに取ってから bash install.sh で実行してください。"
 }
 
 latest_version() {
 	local result
 	result=$(gh release view --repo "$repo" --json tagName --jq .tagName </dev/null) \
-		|| stop "最新のバージョンを読めませんでした。gh のログインは gh auth status で確認できます。バージョンを指定して流すこともできます。"
+		|| stop "最新のバージョンを読めませんでした。gh のログインは gh auth status で確認できます。バージョンを指定して実行することもできます。"
 	[[ $result =~ $version_re ]] || stop "最新の Release のバージョンが vX.Y.Z の形ではありません: $result"
 	printf '%s\n' "$result"
 }
@@ -275,7 +275,7 @@ install_release() {
 	mkdir "$work_dir/src" || stop "展開先を作れません。"
 	tar -xzf "$work_dir/assets/$asset" -C "$work_dir/src" || stop '配布物を展開できませんでした。'
 	check_extracted "$work_dir/src" "$version"
-	echo "セットアップを流します。"
+	echo "セットアップを実行します。"
 	if [[ -n $extension ]]; then
 		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --extension "$extension" || setup_rc=$?
 	else
@@ -339,7 +339,7 @@ parse_args() {
 main() {
 	parse_args "$@"
 	if [[ $mode == check-listing ]]; then
-		command -v tar >/dev/null || stop 'tar がありません。tar を入れてから流してください。'
+		command -v tar >/dev/null || stop 'tar がありません。tar を入れてから実行してください。'
 		check_listing "$place" "$version"
 		ui_line out success "一覧の検証が通りました: ${version}。証明とチェックサムは検証していません。展開も実行もしていません。"
 		exit 0

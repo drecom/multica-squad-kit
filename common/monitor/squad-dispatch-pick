@@ -114,17 +114,17 @@ dispatch_pick_main() (
 				elif $kind == "fix" or $size == "小さい" then "Codex" else "Claude" end)
 			elif $c.margin >= $x.margin then "Claude" else "Codex" end) as $chosen
 		| ((if $fallback then
-			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位の役の代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
+			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位のロールの代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
 				+ (if $global != "" then $global else
 					([$c.error, $x.error] | map(select(. != null)) | if length == 0 then ["使用率の読み取りに失敗した"] else . end | join("、")) end)]
 			else [] end) + ($excluded | map(
 				if $preferred != "" and $chosen != "なし" and $chosen != $preferred and ($relaxed | not) then
-					. + " のため、実装と同じ系統へ回した" else . end))
-			+ (if $relaxed and $chosen != "なし" then ["両方の系統が上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
+					. + " のため、実装と同じランタイムへ回した" else . end))
+			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')
-	jq -r '"役: " + .role, .line' <<<"$result"
+	jq -r '"ロール: " + .role, .line' <<<"$result"
 	[[ $(jq -r '.chosen' <<<"$result") != なし ]] || return 2
 )
 

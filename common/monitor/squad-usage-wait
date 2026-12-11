@@ -2,7 +2,7 @@
 # multica-squad-kit-managed
 set -euo pipefail
 
-WAIT_MARK='使用率の待ちの起こしで起きました。'
+WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600
 LIMIT_SECONDS=86400
 
@@ -10,7 +10,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
-	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装した系統を決めて、違う系統を優先する" >&2
+	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
 	exit 1
@@ -171,15 +171,15 @@ delete_wakeups() {
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		if multica issue wakeup delete "$issue" "$id" --output json >/dev/null; then continue; fi
-		rules=$(squad_cli_read issue-wakeups "$issue") || { echo "起こしを消せず、一覧も読み直せなかった: $id" >&2; return 1; }
+		rules=$(squad_cli_read issue-wakeups "$issue") || { echo "再開の予約を消せず、一覧も読み直せなかった: $id" >&2; return 1; }
 		gone=$(jq -r --arg id "$id" '[.[] | select(.id == $id and .enabled == true)] | length == 0' <<<"$rules") || return 1
-		[[ $gone == true ]] || { echo "起こしを消せなかった: $id" >&2; return 1; }
+		[[ $gone == true ]] || { echo "再開の予約を消せなかった: $id" >&2; return 1; }
 	done <<<"$list"
 }
 
 clear_wakeups() {
 	local issue=$1 process=$2 leader=$3 round=$4 rules targets ids
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round") || return 1
 	ids=$(jq -c '[.[].id]' <<<"$targets") || return 1
 	delete_wakeups "$issue" "$ids"
@@ -212,7 +212,7 @@ wait_or_exceed() {
 		printf '使用率の待ち: %s は %s まで待つと通算 24 時間を超える。待ち始め: %s。%s\n' "$process" "$resume_text" "$start_text" "$text"
 		return 4
 	fi
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene") || return 1
 	candidate=$(jq -c '[.[] | select(.epoch != null)] | sort_by(.epoch) | first // empty' <<<"$targets") || return 1
 	if [[ -n $candidate && -n $answered_wait ]] && (($(jq -r '.epoch' <<<"$candidate") > resume)); then candidate=; fi
@@ -227,20 +227,20 @@ wait_or_exceed() {
 			[[ -z $scene ]] || printf '場面: %s\n' "$scene"
 			[[ -z $round ]] || printf '回: %s\n' "$round"
 			printf '再開の時刻: %s\n' "$resume_text"
-			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を流し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
+			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を実行し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
 			if [[ -n $round ]]; then
-				printf 'decide から待った回なので、squad-review-next decide %s %s を流し直してください。\n' "$issue" "$round"
+				printf 'decide から待った回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round"
 			fi
 		} >"$instruction"
 		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --at "$resume_text" --agent-id "$leader") || return 1
-		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '起こしの ID を読めなかった' >&2; return 1; }
+		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '再開の予約の ID を読めなかった' >&2; return 1; }
 		use_id=$(jq -r '.id' <<<"$response")
 	fi
 	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$targets") || return 1
 	delete_wakeups "$issue" "$others_ids" || return 1
 	if [[ -n $answered_wait ]]; then
 		if [[ $(jq -r '.answer' <<<"$record_latest") == 進める ]]; then
-			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼める系統がないので待つ（期限 %s、答えのタスク %s）\n' \
+			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで進めるが、頼めるランタイムがないので待つ（期限 %s、答えのタスク %s）\n' \
 				"$process" "$resume_text" "$start_text" "$text" "$(rfc3339 "$expiry")" "$(record_task_ref)"
 		else
 			printf '使用率の待ち: %s を %s まで待つ。待ち始め: %s。%s。人間の答えで待つ（期限 %s、答えのタスク %s）\n' \
@@ -254,7 +254,7 @@ wait_or_exceed() {
 
 print_choice() {
 	local process=$1 role=$2 line=$3
-	printf '役: %s\n振り分け: %s。工程: %s\n' "$role" "$line" "$process"
+	printf 'ロール: %s\n振り分け: %s。工程: %s\n' "$role" "$line" "$process"
 }
 
 emit_choice() {
@@ -314,7 +314,7 @@ pick() {
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
 			0)
-				role=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+				role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 				[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
 				emit_choice "$issue" "$process" "$leader" "$round" "$role" "$line" || return 1
@@ -326,7 +326,7 @@ pick() {
 					out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}" --allow-near) || status=$?
 					case $status in
 					0)
-						role=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+						role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 						line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 						[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
 						emit_choice "$issue" "$process" "$leader" "$round" "$role" "${line}。${note}" || return 1
@@ -345,7 +345,7 @@ pick() {
 					text=$(jq -r '"上限に近い枠: " + .claude.text + "、" + .codex.text' <<<"$evaluated")
 				else
 					resume=$((now + FAIL_SAFE_SECONDS))
-					text='両系統が上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
+					text='両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
 				fi
 				status=0
 				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
@@ -362,13 +362,13 @@ pick() {
 			role=$codex_role
 			lineage=Codex
 		else
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 	else
 		role=$process
 		if ! model=$(jq -er --arg r "$role" '.[$r].model' <<<"$roles"); then
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
@@ -380,7 +380,7 @@ pick() {
 	side_near=$(jq -r --arg k "$key" '.[$k].near // false' <<<"$evaluated")
 	if [[ $side_ok != true ]]; then
 		reason=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
-		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片系統の構成のその系統に固定した。${reason}）" || return 1
+		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。${reason}）" || return 1
 		return 0
 	fi
 	if [[ $side_near == true ]]; then
@@ -389,14 +389,14 @@ pick() {
 		load_answer_record "$leader" || return 1
 		side_reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
 		if [[ $side_reached != true ]] && note=$(proceed_note); then
-			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片系統の構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
+			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
 			return 0
 		fi
 		status=0
 		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 		return "$status"
 	fi
-	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片系統の構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
+	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
 }
 
 ANSWER_JQ_TS='
@@ -526,7 +526,7 @@ load_answer_record() {
 	local leader=$1 marked records
 	[[ -z $record_loaded ]] || return 0
 	if [[ -z ${squad_id:-} ]]; then
-		echo '名簿にスクワッドの ID がないため、使用率の答えの記録を読めない' >&2
+		echo 'ロールの一覧にスクワッドの ID がないため、使用率の答えの記録を読めない' >&2
 		return 1
 	fi
 	if ! marked=$(answer_marked_tasks "$squad_id"); then
@@ -574,12 +574,12 @@ answer_state() {
 		elif [[ $has_codex == true ]]; then
 			lineage=Codex
 		else
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 	else
 		if ! model=$(jq -er --arg r "$process" '.[$r].model' <<<"$roles"); then
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
@@ -815,7 +815,7 @@ main() {
 		case $extra in
 		最終レビュー | 設計の見直し | '設計と PR の見直し' | 診断) ;;
 		Claude | Codex)
-			echo "principal には系統を渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）" >&2
+			echo "principal にはランタイムを渡さない。場面を渡す（最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む）" >&2
 			return 1 ;;
 		*) usage ;;
 		esac ;;

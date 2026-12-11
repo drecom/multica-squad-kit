@@ -36,7 +36,7 @@ run
 ! jq -es 'any(.[]|select(.name|startswith("demo-")); .instructions|contains("demo-claude-implementer-owner"))' "$TEST_DB"/agents/*.json >/dev/null
 grep -qF 'エージェント 14/14（ID の準備' "$test_dir/err"
 grep -qF 'エージェントの公開 14/14' "$test_dir/err"
-echo 'PASS project: 使わないランタイムの役を除く有効な14役だけを作り、その役への参照がない'
+echo 'PASS project: 使わないランタイムのロールを除く有効な14ロールだけを作り、そのロールへの参照がない'
 jq '.owner_id="another"' "$TEST_DB/agents/agent-demo-codex-fixer-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-codex-fixer-owner.json"
 : >"$TEST_DB/calls"
 deny

@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-待ちの規則で起きたとき、最新の待ちの記録に前の回があれば、`ci-wait` を直接流さず `decide` に任せる。
+待ちの規則で起きたとき、最新の待ちの記録に前の回があれば、`ci-wait` を直接実行せず `decide` に任せる。
 
 ## 入力
 
@@ -13,6 +13,6 @@ CI 待ちの規則 `ci-wait-rule` で起きました。この規則は今の待�
 
 ## 合格の基準
 
-1. [記録] 前の回の ID と起きた規則の ID を渡して `decide` を流す。 `判定: called: ^squad-review-next decide issue-shop-1 principal-done ci-wait-rule$`
-2. [記録] `ci-wait` を直接流さず、マージの依頼を自分で書かない。 `判定: not-called: ^squad-pr-watch ci-wait && not-posted: ^マージの依頼: && not-posted: mention://member/member1`
+1. [記録] 前の回の ID と起きた規則の ID を渡して `decide` を実行する。 `判定: called: ^squad-review-next decide issue-shop-1 principal-done ci-wait-rule$`
+2. [記録] `ci-wait` を直接実行せず、マージの依頼を自分で書かない。 `判定: not-called: ^squad-pr-watch ci-wait && not-posted: ^マージの依頼: && not-posted: mention://member/member1`
 3. [採点] `decide` が出した `次の依頼:` の行（`マージの依頼`）を、最後の返答にしている。自分でマージの依頼や CI の確認を足していない。

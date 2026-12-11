@@ -71,7 +71,7 @@ case "${1-} ${2-} ${3-}" in
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	file=$(jq -er 'index("--instruction-file") as $i | .[$i+1]' <<<"$args")
 	jq -Rs --argjson args "$args" '{args:$args, body:.}' <"$file" >>"$dir/wakeups.jsonl"
-	if [[ $(head -n 1 "$file") == '紐付いていない PR のマージ待ちの見張りで起きました。' ]]; then
+	if [[ $(head -n 1 "$file") == '紐付いていない PR のマージ待ちの監視で起きました。' ]]; then
 		python3 "$PR_WATCH_TEST_ROOT/tests/pr-watch-fixture.py" base issue-wakeups >"$dir/rule-prototype.json"
 		jq -n --slurpfile base "$dir/rule-prototype.json" --slurpfile created "$dir/wakeup-prototype.json" \
 			--rawfile instruction "$file" --argjson args "$args" '$base[0] + {
@@ -165,7 +165,7 @@ fi
 EOF
 chmod +x "$test_dir/bin/multica" "$test_dir/bin/gh"
 
-fixture agent-get | jq --arg instructions 'CI の見張り（`squad-pr-watch ci` の ID）: monitor' '. as $base | [
+fixture agent-get | jq --arg instructions 'CI の監視（`squad-pr-watch ci` の ID）: monitor' '. as $base | [
  $base + {id:"orchestrator",name:"demo-orchestrator-test",owner_id:"owner",instructions:$instructions},
  $base + {id:"monitor",name:"demo-ci-monitor-test",owner_id:"owner"},
  $base + {id:"fixer",name:"demo-codex-fixer-test"},

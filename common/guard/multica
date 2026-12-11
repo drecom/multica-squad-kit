@@ -250,7 +250,7 @@ def waits_for_reviewer(cli, connection, issue, parent, agent):
             if not isinstance(content, str):
                 return False
             for line in content.splitlines():
-                if line.startswith("返事を待つ役:") and f"](mention://agent/{agent})" in line:
+                if line.startswith("返事を待つロール:") and f"](mention://agent/{agent})" in line:
                     return True
                 if line.startswith("レビュー結果の再報告:"):
                     fields = line.split()

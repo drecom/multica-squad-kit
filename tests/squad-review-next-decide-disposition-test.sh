@@ -48,7 +48,7 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 
 two_roles_round
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$design_list"
 result round-1 qa ✅ "$sha" なし
 run round-1
@@ -222,5 +222,5 @@ $(for n in 1 2 3 4 5 6 7 8 9 10 11; do printf -- '- demo-code-reviewer-test %s. 
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 [[ $(posted_body) == *'11. 推奨: f11.js。扱い: 直さない（要件の外: 別のタスク 11）'* ]] || fail "11 件目が理由つきで写っていない: $(posted_body)"
-[[ $(posted_body) != *'各役の結果を読む'* ]] || fail "10 件で切る行が残っている: $(posted_body)"
+[[ $(posted_body) != *'各ロールの結果を読む'* ]] || fail "10 件で切る行が残っている: $(posted_body)"
 echo 'PASS review-next-decide: 扱いの閉じ括弧までが 201 字・捨てた項目で止まり、200 字ちょうどと 11 件目からの項目は理由つきで写る'

@@ -51,7 +51,7 @@ requested_chain_json() {
 	jq --slurpfile base "$test_dir/comment-prototype.json" --arg author "$author" --arg type "$type" --arg at "$at" --argjson text "$json" -n '
 		def c($id; $who; $kind; $time; $body): $base[0] + {id: $id, author_id: $who, author_type: $kind, created_at: $time, content: $body};
 		[c("final-1"; "orchestrator"; "agent"; "2026-01-01T00:00:00Z";
-			"見直しの種類: 最終レビュー\n確認するコミット: abcdef0\n返事を待つ役: [@p](mention://agent/principal)"),
+			"見直しの種類: 最終レビュー\n確認するコミット: abcdef0\n返事を待つロール: [@p](mention://agent/principal)"),
 		c("decide-1"; "principal"; "agent"; "2026-01-01T00:01:00Z"; "/note\n返事の待ち: 次の依頼を決めます"),
 		c("merge-1"; $author; $type; $at; $text)]' >"$test_dir/comments.json"
 }

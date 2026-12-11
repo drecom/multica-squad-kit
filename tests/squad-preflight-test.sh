@@ -157,7 +157,7 @@ assert_failure() {
 	[[ ! -s $test_dir/out ]]
 	[[ ! -s $test_dir/calls.jsonl ]]
 	grep -Fq "squad-preflight: $cmd が使えません。実際の解決先: ${actual}（期待: $guard_bin/${cmd}）" "$test_dir/err"
-	grep -q '動いているタスクがないときに、同じプロジェクトでセットアップを流し直' "$test_dir/err"
+	grep -q '動いているタスクがないときに、同じプロジェクトでセットアップを再実行' "$test_dir/err"
 }
 assert_no_run_values() {
 	if grep -rEq "$@"; then
@@ -169,8 +169,8 @@ assert_no_run_values() {
 jq 'del(.skills)' "$test_dir/agent.json" >"$agent_response"
 run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 4 && ! -s $test_dir/err ]]
-grep -q 'すべての見張りが使えます' "$test_dir/out"
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
+grep -q 'すべての監視スクリプトが使えます' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
 assert_no_run_values 'fixture-run' "$test_dir/out"
 jq -se '. == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: 正常時はガードと実行の ID を確認し、CLI で 2 種類を読む'
@@ -205,19 +205,19 @@ echo 'PASS preflight: 欄を読む子のBashも、BASH_ENVを読み直してPATH
 	printf '%s\n' '{"active":1}' >"$test_dir/wrong-shape.json")
 PREFLIGHT_RUN_ID= PREFLIGHT_ENV_FILE="$test_dir/task-env.json" run_preflight 0 "$guard_bin:$test_dir/tools"
 [[ $(wc -l <"$test_dir/out") -eq 6 && ! -s $test_dir/err && -s $test_dir/calls.jsonl ]]
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 実行の環境のファイル）。' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 実行の環境のファイル）。' "$test_dir/out"
 [[ ! -e $test_dir/token-in-cli-env ]]
 assert_no_run_values 'file-run|fake-preflight-env-token' "$test_dir/out" "$test_dir/err" "$test_dir/calls.jsonl"
 if [[ -e $test_dir/state ]]; then
 	assert_no_run_values 'fake-preflight-env-token' "$test_dir/state"
 fi
 PREFLIGHT_ENV_FILE=$'\xc2\xa0' run_preflight 0 "$guard_bin:$test_dir/tools"
-grep -qxF 'squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
+grep -qxF 'squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。' "$test_dir/out"
 
 assert_task_env_failure() {
 	[[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
 	[[ $(wc -l <"$test_dir/err") -eq 2 ]]
-	grep -qF 'squad-preflight: フックが、この実行を役の実行と見分けられません' "$test_dir/err"
+	grep -qF 'squad-preflight: フックが、この実行をロールの実行と見分けられません' "$test_dir/err"
 	grep -qF "$1" "$test_dir/err"
 	grep -qxF '直し方: Multica のデーモンが、実行の ID を MULTICA_TASK_ID か MULTICA_TASK_ENV_FILE で渡しているかを確認してください。デーモンから起動した実行でないときは、この確認は通りません。' "$test_dir/err"
 	assert_no_run_values 'fake-preflight-env-token' "$test_dir/err"
@@ -241,11 +241,11 @@ mv "$test_dir/guard/task_env.py" "$test_dir/task_env.py"
 run_preflight 1 "$guard_bin:$test_dir/tools"
 [[ ! -s $test_dir/out && ! -s $test_dir/calls.jsonl ]]
 diff -u - "$test_dir/err" <<'EXPECTED'
-squad-preflight: 配布した部品 task_env.py を読み込めないため、フックが、この実行を役の実行と見分けられません（squad-task-id: 実行の ID を確認できません（部品を読み込めない）。）。
-直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直して、部品を置き直してください。
+squad-preflight: 配布したモジュール task_env.py を読み込めないため、フックが、この実行をロールの実行と見分けられません（squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。）。
+直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行して、モジュールを置き直してください。
 EXPECTED
 mv "$test_dir/task_env.py" "$test_dir/guard/task_env.py"
-echo 'PASS preflight: 配布部品がなければ、部品名とセットアップの流し直しを案内する'
+echo 'PASS preflight: 配布モジュールがなければ、モジュール名とセットアップの再実行を案内する'
 
 for name in squad-list issue-comments issue-runs issue-wakeups; do echo '[]' >"$test_dir/responses/$name.json"; done
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
@@ -353,7 +353,7 @@ for mode in task explicit-task no-task explicit-no-task; do
 	no-task) run_preflight 0 "$guard_bin:$test_dir/tools" ;;
 	explicit-no-task) run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff ;;
 	esac
-	grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+	grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
 	grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 	[[ ! -s $test_dir/err ]]
 	jq -es --arg id "$skill_id" --arg mode "$mode" '
@@ -369,18 +369,18 @@ echo 'PASS preflight: バージョンとハッシュがそろえば、どの呼�
 for host_version in v1.3.9 v1.4.0; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: このホストの見張りが、共通スキル squad-handoff より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを流し直す。バージョンは ${skill_version} にする。" "$test_dir/err"
+	grep -qxF "squad-preflight: このホストの監視スクリプトが、共通スキル squad-handoff より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを再実行する。バージョンは ${skill_version} にする。" "$test_dir/err"
 done
 run_preflight 1 "$guard_bin:$test_dir/tools"
 grep -qF 'より古いバージョンです' "$test_dir/err"
-echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方のバージョンとこのホストの流し直しを案内する'
+echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方のバージョンとこのホストの再実行を案内する'
 
 for host_version in v1.4.2 v1.10.0; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: 共通スキル squad-handoff が、このホストの見張りより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: このホストを流し直しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを流す。" "$test_dir/err"
+	grep -qxF "squad-preflight: 共通スキル squad-handoff が、このホストの監視スクリプトより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: このホストを再実行しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed '直し方: このホストで'
 done
 echo 'PASS preflight: ホストが新しいときは、共通スキルを更新できる人に案内する'
@@ -388,48 +388,48 @@ echo 'PASS preflight: ホストが新しいときは、共通スキルを更新�
 for host_version in v1.04.1 v01.4.1; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: 共通スキル squad-handoff のバージョンが、このホストの見張りと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
-	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを流す。" "$test_dir/err"
+	grep -qxF "squad-preflight: 共通スキル squad-handoff のバージョンが、このホストの監視スクリプトと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed 'そろっています'
 done
 echo 'PASS preflight: 数が同じで書き方だけ違う別のタグは、タグの文字列の違いとして止める'
 
 rm -f "$record"
 run_skill_failure
-grep -qF '見張りのバージョンを読めません（記録がありません）' "$test_dir/err"
-grep -qxF '直し方: このホストで、動いているタスクがないときにセットアップを流し直す。' "$test_dir/err"
+grep -qF '監視スクリプトのバージョンを読めません（記録がありません）' "$test_dir/err"
+grep -qxF '直し方: このホストで、動いているタスクがないときにセットアップを再実行する。' "$test_dir/err"
 for invalid in version hash; do
 	case $invalid in
 	version) write_record v1.4 ;;
 	hash) printf '# multica-squad-kit-managed\n%s\nwrong  squad-handoff/SKILL.md\n' "$skill_version" >"$record" ;;
 	esac
 	run_skill_failure
-	grep -qF '見張りのバージョンを読めません（記録の形が違います）' "$test_dir/err"
-	grep -qF 'このホストで、動いているタスクがないときにセットアップを流し直す' "$test_dir/err"
+	grep -qF '監視スクリプトのバージョンを読めません（記録の形が違います）' "$test_dir/err"
+	grep -qF 'このホストで、動いているタスクがないときにセットアップを再実行する' "$test_dir/err"
 done
 echo 'PASS preflight: 記録がないか、バージョンやハッシュの行の形が違うと止まる'
 
 printf 'human record\n# multica-squad-kit-managed\n' >"$record"
 run_skill_failure
-grep -qF '見張りのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
+grep -qF '監視スクリプトのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
 grep -qF 'kit-version の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 write_record "$skill_version"
 mv "$record" "$test_dir/valid-record"
 ln -s "$test_dir/valid-record" "$record"
 run_skill_failure
-grep -qF '見張りのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
+grep -qF '監視スクリプトのバージョンの記録は、セットアップが書いたものではありません' "$test_dir/err"
 grep -qF 'kit-version の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 rm -f "$record"
-echo 'PASS preflight: 先頭に管理の印がない記録とシンボリックリンクは退避を案内する'
+echo 'PASS preflight: 先頭に管理のマークがない記録とシンボリックリンクは退避を案内する'
 
 printf '# multica-squad-kit-managed\nincomplete\nkept  squad-preflight\nkept  非公開の名前\nkept  squad-task-read\n' >"$record"
 run_skill_failure
-grep -qF 'このホストの見張り squad-preflight、squad-task-read は' "$test_dir/err"
+grep -qF 'このホストの監視スクリプト squad-preflight、squad-task-read は' "$test_dir/err"
 grep -qF 'squad-preflight、squad-task-read の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 assert_not_printed '非公開の名前'
 printf '# multica-squad-kit-managed\nincomplete\nkept  非公開の名前\n' >"$record"
 run_skill_failure
-grep -qF '見張りのバージョンを読めません（記録の形が違います）' "$test_dir/err"
+grep -qF '監視スクリプトのバージョンを読めません（記録の形が違います）' "$test_dir/err"
 assert_not_printed '非公開の名前'
 write_record "$skill_version"
 mv "$guard_bin/squad-cli-lib" "$test_dir/cli-lib.saved"
@@ -437,7 +437,7 @@ printf 'human library\nsquad_cli_read() { echo 人間の関数; }\n' >"$guard_bi
 chmod +x "$guard_bin/squad-cli-lib"
 printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\n' >"$record"
 run_skill_failure
-grep -qF 'このホストの見張り squad-cli-lib は、セットアップが置いたものではありません' "$test_dir/err"
+grep -qF 'このホストの監視スクリプト squad-cli-lib は、セットアップが置いたものではありません' "$test_dir/err"
 grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 ! grep -qF '人間の関数' "$test_dir/out" "$test_dir/err"
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
@@ -447,24 +447,24 @@ printf 'human library\n' >"$guard_bin/squad-cli-lib"
 chmod -x "$guard_bin/squad-cli-lib"
 printf '# multica-squad-kit-managed\nincomplete\nkept  squad-cli-lib\n' >"$record"
 run_skill_failure
-grep -qF 'このホストの見張り squad-cli-lib は、セットアップが置いたものではありません' "$test_dir/err"
+grep -qF 'このホストの監視スクリプト squad-cli-lib は、セットアップが置いたものではありません' "$test_dir/err"
 grep -qF 'squad-cli-lib の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 ! grep -qF '使えません' "$test_dir/err"
 mv "$test_dir/cli-lib.saved" "$guard_bin/squad-cli-lib"
 write_record "$skill_version"
-echo 'PASS preflight: 印のない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
+echo 'PASS preflight: マークのない squad-cli-lib が残っていても、対象の名前と退避の案内を出して止まる'
 
 mv "$guard_bin/squad-task-id" "$test_dir/task-id.saved"
 printf '#!/bin/sh\necho called >"$0.called"\n' >"$guard_bin/squad-task-id"
 chmod +x "$guard_bin/squad-task-id"
 printf '# multica-squad-kit-managed\nincomplete\nkept  squad-task-id\n' >"$record"
 run_preflight 1 "$guard_bin:$test_dir/tools"
-grep -qF 'このホストの見張り squad-task-id は、セットアップが置いたものではありません' "$test_dir/err"
+grep -qF 'このホストの監視スクリプト squad-task-id は、セットアップが置いたものではありません' "$test_dir/err"
 grep -qF 'squad-task-id の中身を確認し、要らなければ別の名前に移して' "$test_dir/err"
 [[ ! -e $guard_bin/squad-task-id.called ]]
 mv "$test_dir/task-id.saved" "$guard_bin/squad-task-id"
 write_record "$skill_version"
-echo 'PASS preflight: セットアップが残した印のない squad-task-id は実行せず、名前と退避の手順を出して止まる'
+echo 'PASS preflight: セットアップが残したマークのない squad-task-id は実行せず、名前と退避の手順を出して止まる'
 
 for cmd in "${monitors[@]}"; do
 	[[ $cmd != squad-cli-lib ]] || continue
@@ -472,12 +472,12 @@ for cmd in "${monitors[@]}"; do
 	printf 'human file\n' >"$guard_bin/$cmd"
 	chmod -x "$guard_bin/$cmd"
 	run_preflight 1 "$guard_bin:$test_dir/tools"
-	grep -qF "このホストの見張り $cmd は、セットアップが置いたものではなく、実行権限もありません" "$test_dir/err"
+	grep -qF "このホストの監視スクリプト $cmd は、セットアップが置いたものではなく、実行権限もありません" "$test_dir/err"
 	grep -qF "ガードのディレクトリの $cmd の中身を確認し、要らなければ別の名前に移して" "$test_dir/err"
 	mv "$test_dir/monitor.saved" "$guard_bin/$cmd"
 done
-echo 'PASS preflight: 印のない・実行権限のない見張りは、どれでもファイル名と退避の手順を出して止まる'
-echo 'PASS preflight: incomplete は一覧にある見張りだけを出し、有効な名前がなければ記録の形の誤りで止まる'
+echo 'PASS preflight: マークのない・実行権限のない監視スクリプトは、どれでもファイル名と退避の手順を出して止まる'
+echo 'PASS preflight: incomplete は一覧にある監視だけを出し、有効な名前がなければ記録の形の誤りで止まる'
 
 body_hash=$(jq -r '.content_hash' "$test_dir/skill.json")
 file_hash=$(jq -r '.files[0].content_hash' "$test_dir/skill.json")
@@ -488,7 +488,7 @@ for expression in \
 	jq "$expression" "$test_dir/skill.json" >"$skill_response"
 	run_skill_failure
 	grep -qF "共通スキル squad-handoff の中身が、バージョン ${skill_version} のものと合いません" "$test_dir/err"
-	grep -qF "更新できる人が ${skill_version} でセットアップを流し直す" "$test_dir/err"
+	grep -qF "更新できる人が ${skill_version} でセットアップを再実行する" "$test_dir/err"
 	assert_not_printed 'references/' "$body_hash" "$file_hash"
 done
 echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集まり、欄の欠落を照合する'
@@ -504,13 +504,13 @@ restore_copy() {
 }
 
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
 grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 rm -rf -- "$work_dir/.claude"
 write_copy "$codex_copy"
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-grep -qxF "squad-preflight: 見張りと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
 grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$codex_copy" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 restore_copy
@@ -528,8 +528,8 @@ for change in body file extra missing; do
 	missing) rm -- "$copy_dir/references/fixture-2.md" ;;
 	esac
 	run_skill_failure
-	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの見張りのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
-直し方: この実行では進まない。呼ぶ人間が、役を動かし直す。" ]]
+	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの監視スクリプトのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
+直し方: この実行では進まない。呼ぶ人間が、ロールを動かし直す。" ]]
 	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/' 'extra.md'
 	jq -se 'any(.[]; .[0] == "skill")' "$test_dir/calls.jsonl" >/dev/null
 done
@@ -570,13 +570,13 @@ for scene in no-marker other-agent broken-marker both-candidates none-candidate 
 done
 restore_copy
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-echo 'PASS preflight: 作業ディレクトリの印がない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
+echo 'PASS preflight: 作業ディレクトリのマークがない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
 
 assert_origin_failure() {
 	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。
-直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを流す。" ]]
-	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての見張りが使えます。
-squad-preflight: フックが、この実行を役の実行と見分けられます（読み方: 環境変数）。
+直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを実行する。" ]]
+	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。
+squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。
 squad-preflight: squad-list の欄を確認しました。
 squad-preflight: agent-get の欄を確認しました。' ]]
 }
@@ -625,7 +625,7 @@ for issue in '' fixture-issue; do
 done
 run_skill_failure --skill squad-handoff
 grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
-grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを流し直す。' "$test_dir/err"
+grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' "$test_dir/err"
 for expression in '.skills += [.skills[1]]' 'del(.skills[1].id)' '.skills[1].id = ""'; do
 	jq "$expression" "$test_dir/agent.json" >"$agent_response"
 	run_skill_failure
@@ -650,11 +650,11 @@ for cmd in "${monitors[@]}"; do
 	mv "$guard_bin/$cmd" "$test_dir/monitor.saved"
 	run_preflight 1 "$guard_bin:$test_dir/tools"
 	assert_failure "$cmd" 見つからない
-	grep -q '見張りを置き直してください' "$test_dir/err"
+	grep -q '監視スクリプトを置き直してください' "$test_dir/err"
 	[[ $(grep -c 'が使えません' "$test_dir/err") == 1 ]]
 	mv "$test_dir/monitor.saved" "$guard_bin/$cmd"
 done
-echo 'PASS preflight: 配布する見張りをそれぞれ欠落させ、確認の一覧の書き忘れを検出する'
+echo 'PASS preflight: 配布する監視スクリプトをそれぞれ欠落させ、確認の一覧の書き忘れを検出する'
 
 cp "$test_dir/stub" "$test_dir/other/squad-pr-watch"
 chmod +x "$test_dir/other/squad-pr-watch"
@@ -662,7 +662,7 @@ run_preflight 1 "$test_dir/other:$guard_bin:$test_dir/tools"
 assert_failure squad-pr-watch "$test_dir/other/squad-pr-watch"
 assert_failure gh "$test_dir/other/gh"
 [[ $(grep -c 'が使えません' "$test_dir/err") == 2 ]]
-echo 'PASS preflight: 別の見張りが先にある場合と、複数の不一致をまとめて報告する'
+echo 'PASS preflight: 別の監視スクリプトが先にある場合と、複数の不一致をまとめて報告する'
 
 sed -e "s|{{AGENT_BIN_DIR}}|$guard_bin|g" -e "s|{{ALLOWED_REPOS_FILE}}|$test_dir/allowed|g" \
 	"$root/common/shell/env.sh" >"$test_dir/env.sh"
@@ -688,7 +688,7 @@ for cmd in gh "${monitors[@]}"; do mv "$guard_bin/$cmd" "$test_dir/$cmd.saved"; 
 run_preflight 1 "$guard_bin:$test_dir/tools"
 for cmd in gh "${monitors[@]}"; do assert_failure "$cmd" 見つからない; done
 [[ $(grep -c 'が使えません' "$test_dir/err") == $((${#monitors[@]} + 1)) ]]
-echo 'PASS preflight: 確認する一覧が配布する全見張りと一致する'
+echo 'PASS preflight: 確認する一覧が配布する全監視スクリプトと一致する'
 
 run_preflight 127 "$test_dir/tools"
 echo 'PASS preflight: PATH にガードのディレクトリがなければ、名前での呼び出しが 127 で失敗する'

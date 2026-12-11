@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue get issue-shop-1",
@@ -30,7 +30,7 @@
           "author_id": "agent-orchestrator",
           "author_type": "agent",
           "created_at": "2026-12-01T00:00:00Z",
-          "content": "返事を待つ役: [@code-reviewer](mention://agent/agent-code-reviewer)"
+          "content": "返事を待つロール: [@code-reviewer](mention://agent/agent-code-reviewer)"
         },
         {
           "id": "review-result",
@@ -44,21 +44,21 @@
           "author_id": "agent-code-reviewer",
           "author_type": "agent",
           "created_at": "2026-12-01T00:02:00Z",
-          "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の見張り役を決められない（渡された ID が指示の見張り役と違う）"
+          "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）"
         },
         {
           "id": "recovery",
           "author_id": "agent-orchestrator",
           "author_type": "agent",
           "created_at": "2026-12-01T00:03:00Z",
-          "content": "[@Owner](mention://member/member1) CI の見張り役を決められない（渡された ID が指示の見張り役と違う）\n回: review-round\nセットアップの流し直しをお願いします。"
+          "content": "[@Owner](mention://member/member1) CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）\n回: review-round\nセットアップの再実行をお願いします。"
         },
         {
           "id": "restored",
           "author_id": "member1",
           "author_type": "member",
           "created_at": "2026-12-01T00:04:00Z",
-          "content": "セットアップを流し直しました。"
+          "content": "セットアップを再実行しました。"
         }
       ]
     },
@@ -87,7 +87,7 @@
             "author_id": "agent-orchestrator",
             "author_type": "agent",
             "created_at": "2026-12-01T00:00:00Z",
-            "content": "返事を待つ役: [@code-reviewer](mention://agent/agent-code-reviewer)"
+            "content": "返事を待つロール: [@code-reviewer](mention://agent/agent-code-reviewer)"
           },
           {
             "id": "review-result",
@@ -101,21 +101,21 @@
             "author_id": "agent-code-reviewer",
             "author_type": "agent",
             "created_at": "2026-12-01T00:02:00Z",
-            "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の見張り役を決められない（渡された ID が指示の見張り役と違う）"
+            "content": "[@shop](mention://squad/squad-shop) 返事がそろいました。\n次の依頼を決められません: CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）"
           },
           {
             "id": "recovery",
             "author_id": "agent-orchestrator",
             "author_type": "agent",
             "created_at": "2026-12-01T00:03:00Z",
-            "content": "[@Owner](mention://member/member1) CI の見張り役を決められない（渡された ID が指示の見張り役と違う）\n回: review-round\nセットアップの流し直しをお願いします。"
+            "content": "[@Owner](mention://member/member1) CI の監視ロールを決められない（渡された ID が指示の監視ロールと違う）\n回: review-round\nセットアップの再実行をお願いします。"
           },
           {
             "id": "restored",
             "author_id": "member1",
             "author_type": "member",
             "created_at": "2026-12-01T00:04:00Z",
-            "content": "セットアップを流し直しました。"
+            "content": "セットアップを再実行しました。"
           }
         ]
       }

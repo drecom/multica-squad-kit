@@ -10,53 +10,53 @@ usage() {
 	cat <<'USAGEDATA'
 使い方: bash tests/leader-eval/run.sh [オプション]
   --baseline REF   今のバージョンにする git の参照（既定: origin/main）
-  --scenes IDS     流す場面の ID をコンマで区切る（既定: すべて）
+  --scenes IDS     実行する場面の ID をコンマで区切る（既定: すべて）
   --runs N         1 場面あたりの回数（既定: 3）
-  --runtime NAME   評価する役を流す CLI（claude か codex。既定: claude）
+  --runtime NAME   評価するロールを実行する CLI（claude か codex。既定: claude）
   --role ROLE      orchestrator、principal、code-reviewer、designer、fixer、implementer、planner のどれか（既定: orchestrator）。
-                   principal は最上位の役（<runtime>-principal）を、principal-scenes の場面で流す。
-                   今のバージョンとの比べはなく、新しい指示だけを流す。
-                   code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で流して比べる。
-                   designer は設計の役（common/agents/designer.md）を designer-scenes の場面で、implementer は実装の役
-                   （common/agents/claude-implementer.md）を implementer-scenes の場面で、fixer は修正の役
-                   （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で流して比べる。
-                   3 つの役は、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点の役へ渡し、
+                   principal は最上位のロール（<runtime>-principal）を、principal-scenes の場面で実行する。
+                   今のバージョンとの比べはなく、新しい指示だけを実行する。
+                   code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で実行して比べる。
+                   designer は設計のロール（common/agents/designer.md）を designer-scenes の場面で、implementer は実装のロール
+                   （common/agents/claude-implementer.md）を implementer-scenes の場面で、fixer は修正のロール
+                   （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で実行して比べる。
+                   3 つのロールは、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点のロールへ渡し、
                    runs.jsonl にも残す。
-                   planner は要件を決める役（common/agents/planner.md）を planner-scenes の場面で、今と新しい指示で流して比べる。
+                   planner は要件を決めるロール（common/agents/planner.md）を planner-scenes の場面で、今と新しい指示で実行して比べる。
                    成果はタスクのコメントと本文だけなので、作業ディレクトリの差分は採点へ渡さない。
                    code-reviewer、designer、fixer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
-  --thinking LEVEL 流す役の思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
-  --only WHICH     old か new だけを流す（既定: 両方）
+  --thinking LEVEL 実行するロールの思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
+  --only WHICH     old か new だけを実行する（既定: 両方）
   --old-skills S   base か new（既定: base）。new は、今のバージョンの指示の作業場所にも、
                    新しい指示の squad-handoff を写す。今の指示に新しいスキルを読ませる共存の確認用で、
-                   --scenes を省くと compat-scenes の場面を流す
+                   --scenes を省くと compat-scenes の場面を実行する
   --jobs N         並列数（既定: 4）
   --timeout SEC    1 回の実行の時間切れ（既定: 900）
-  --scorer SYSTEM  採点の CLI の系統（claude か codex）。既定は --runtime と別の系統。
-                   同じ系統を指定するには --same-scorer が必要。モデルと思考の深さは、
+  --scorer SYSTEM  採点の CLI のランタイム（claude か codex）。既定は --runtime と別のランタイム。
+                   同じランタイムを指定するには --same-scorer が必要。モデルと思考の深さは、
                    claude が claude-opus-5-5 の high、codex が common/agents/codex-principal.md の front matter の値
-  --same-scorer ID 採点を流す役と同じ系統にするときだけ。人間が承認したコメントの ID を渡す
-                   （承認を得ずに使わない）。ID と系統は summary.md の先頭に書く。--scorer を省くと、同じ系統になる
-  --over-limit ID  上限を超えて流すときだけ。人間が承認したコメントの ID を渡す
+  --same-scorer ID 採点を実行するロールと同じランタイムにするときだけ。人間が承認したコメントの ID を渡す
+                   （承認を得ずに使わない）。ID とランタイムは summary.md の先頭に書く。--scorer を省くと、同じランタイムになる
+  --over-limit ID  上限を超えて実行するときだけ。人間が承認したコメントの ID を渡す
                    （承認を得ずに使わない）
   --out DIR        結果を置くディレクトリ（既定: ${TMPDIR:-/tmp} の下の leader-eval.XXXXXX）
-上限: すべての役で、1 回の評価の役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）。超えるときは
-  何も流さずに終了コード 2 で止まり、数えた回数と上限を出す。採点の役の呼び出しは数えない。
-  上限を超えて流すのは人間の承認を得たときだけ。合否を見たあとの流し直しは別の評価として、もう一度人間に頼む。
-  場面を足す条件は CONTRIBUTING.md の「コードレビューの評価を流す人と時機」にある。
-設計の役（--role designer）の場面は 4 つあり、--scenes を省いて既定の --runs 3 で流すと 24 回になり、上限で止まる。
-  --scenes で 1 つに絞るか、--runs 1 にして 8 回以内で流す。
+上限: すべてのロールで、1 回の評価のロールの実行は 18 回まで（場面の数 × --runs × 実行する指示の数）。超えるときは
+  何も実行せずに終了コード 2 で止まり、数えた回数と上限を出す。採点のロールの呼び出しは数えない。
+  上限を超えて実行するのは人間の承認を得たときだけ。合否を見たあとの再実行は別の評価として、もう一度人間に頼む。
+  場面を足す条件は CONTRIBUTING.md の「コードレビューの評価を実行する人とタイミング」にある。
+設計のロール（--role designer）の場面は 4 つあり、--scenes を省いて既定の --runs 3 で実行すると 24 回になり、上限で止まる。
+  --scenes で 1 つに絞るか、--runs 1 にして 8 回以内で実行する。
 場面の files: cli.json の files の値に @KIT:<原本のパス>@ を置くと、今の指示の実行には --baseline のバージョンを、
   新しい指示の実行には作業ツリーのバージョンを写す。パスは .agents/rules/ の下・CONTRIBUTING.md・STYLE.md・AGENTS.md に限り、
-  ほかは何も流さずに終了コード 2 で止まる。
-場面の subagent: cli.json に "subagent": true を置くと、流す役の使える道具に Agent を加え、許す道具には加えない。
+  ほかは何も実行せずに終了コード 2 で止まる。
+場面の subagent: cli.json に "subagent": true を置くと、実行するロールの使える道具に Agent を加え、許す道具には加えない。
   Agent の拒否だけはエラーにせず、依頼の文を呼び出しの記録に残して採点へ渡す。ほかの道具の拒否は、今までどおりエラーにする。
-場面の形: 場面は、役ごとの場面の置き場所の下に <場面の ID>/scene.md と cli.json を置く。
+場面の形: 場面は、ロールごとの場面の置き場所の下に <場面の ID>/scene.md と cli.json を置く。
   scene.md の項目は次のとおり。
-    - 場面の ID: 役ごとに review-<n>、design-<n>、fix-<n>、implement-<n>、plan-<n> など。
+    - 場面の ID: ロールごとに review-<n>、design-<n>、fix-<n>、implement-<n>、plan-<n> など。
     - 型: 見逃し。足す文を比べる場面は 追加。
     ## 元の出来事: 見逃した指摘の中身、または足す文が防ぎたい判断の誤り。名前と ID は置き換えたものだけを書く。
-    ## 入力: 役が起こされたコメント。コードレビュアーでは 確認するコミット: と 返事を待つ役: の行を含める。
+    ## 入力: ロールが起こされたコメント。コードレビュアーでは 確認するコミット: と 返事を待つロール: の行を含める。
     ## 合格の基準: 場所と影響つきで書く。機械で判定する行は 判定: に書く。コードレビュアーの 見逃し の場面では、
       指摘があるのに結論のマークを ✅ にしないことと、確認したコミット: の行に依頼のコミットを書くことを入れる。
     ## 人間が読む観点: 文言の質など機械で判定できない観点。この節がある場面の合格の基準は記録だけにする。
@@ -72,8 +72,8 @@ usage() {
   squad-task-post が 0 と 3 のもの。拒否された呼び出しとスタブが足した行は数えない。
   新しい指示は、選んだすべての場面で、すべての回が合格したときに合格とする。今の指示の結果は比べるために並べ、合否には使わない。
   今の指示も全回で通る場面は、summary.md の表の下に「今の指示でも通る場面」として挙げる。
-  型が 追加 の場面は、人間が読む観点の節がなければ数で決め、節があれば人間が前後の実例を読んで決める。
-  summary.md の表の列は、場面・型・今の指示・新しい指示・落ちた基準。runs.jsonl に 1 回ごとの結果を残す。
+  `- 型:` が 追加 の場面は、人間が読む観点の節がなければ数で決め、節があれば人間が前後の実例を読んで決める。
+  summary.md の表の列は、場面・種類・今の指示・新しい指示・落ちた基準。runs.jsonl に 1 回ごとの結果を残す。
 USAGEDATA
 }
 
@@ -127,7 +127,7 @@ case $eval_role in code-reviewer | designer | fixer | implementer | planner) com
 if [[ -n $compare_role ]]; then
 	[[ $runtime == claude ]] || { echo "--role $eval_role は --runtime claude だけです" >&2; exit 2; }
 	[[ $old_skills == base ]] || { echo "--role $eval_role は --old-skills を使いません" >&2; exit 2; }
-	[[ -z $thinking ]] || { echo "--role $eval_role は --thinking を使いません（指示の front matter の値で流します）" >&2; exit 2; }
+	[[ -z $thinking ]] || { echo "--role $eval_role は --thinking を使いません（指示の front matter の値で実行します）" >&2; exit 2; }
 fi
 [[ -z $over_limit || $over_limit =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--over-limit には承認したコメントの ID を渡します" >&2; exit 2; }
 case $scorer in '' | claude | codex) ;; *) echo "--scorer は claude か codex です" >&2; exit 2 ;; esac
@@ -136,11 +136,11 @@ if [[ -z $scorer ]]; then
 	if [[ -n $same_scorer ]]; then scorer=$runtime; elif [[ $runtime == claude ]]; then scorer=codex; else scorer=claude; fi
 fi
 if [[ $scorer == "$runtime" && -z $same_scorer ]]; then
-	echo "採点の系統が流す役と同じ ${scorer} です。採点は別の系統で行います（--scorer を省くと別の系統になります）" >&2
-	echo "同じ系統で採点するには、人間に頼んで承認を得て、承認したコメントの ID を --same-scorer で渡します" >&2
+	echo "採点のランタイムが実行するロールと同じ ${scorer} です。採点は別のランタイムで行います（--scorer を省くと別のランタイムになります）" >&2
+	echo "同じランタイムで採点するには、人間に頼んで承認を得て、承認したコメントの ID を --same-scorer で渡します" >&2
 	exit 2
 fi
-[[ -z $same_scorer || $scorer == "$runtime" ]] || { echo "--same-scorer は、採点を流す役と同じ系統にするときだけです" >&2; exit 2; }
+[[ -z $same_scorer || $scorer == "$runtime" ]] || { echo "--same-scorer は、採点を実行するロールと同じランタイムにするときだけです" >&2; exit 2; }
 [[ $runs =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ && $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--runs、--jobs、--timeout は正の整数です" >&2; exit 2; }
 helper=("python3" "-I" "-B" "$here/leader_eval.py")
 
@@ -167,7 +167,7 @@ else
 	[[ $eval_role != planner ]] || default_dir=$here/planner-scenes
 	for dir in "$default_dir"/*/; do [[ -d $dir ]] && scene_list+=("$(basename "$dir")"); done
 fi
-((${#scene_list[@]})) || { echo "流す場面がありません" >&2; exit 1; }
+((${#scene_list[@]})) || { echo "実行する場面がありません" >&2; exit 1; }
 for id in "${scene_list[@]}"; do
 	sdir=$(scene_dir "$id")
 	[[ -f $sdir/scene.md && -f $sdir/cli.json ]] || { echo "場面がありません: $id" >&2; exit 1; }
@@ -192,8 +192,8 @@ PY_COUNTS
 )
 read -r run_count exceeds_limit <<<"$run_counts"
 if [[ $exceeds_limit == 1 && -z $over_limit ]]; then
-	echo "役の実行が $run_count 回になり、上限の $run_limit 回を超えます。何も流しません" >&2
-	echo "--scenes か --runs か --only で $run_limit 回以内に絞ってください。超えて流すには、人間に頼んで承認を得て、承認したコメントの ID を --over-limit で渡します" >&2
+	echo "ロールの実行が $run_count 回になり、上限の $run_limit 回を超えます。何も実行しません" >&2
+	echo "--scenes か --runs か --only で $run_limit 回以内に絞ってください。超えて実行するには、人間に頼んで承認を得て、承認したコメントの ID を --over-limit で渡します" >&2
 	exit 2
 fi
 
@@ -216,7 +216,7 @@ if [[ -z $skip_ancestor_check ]]; then
 	found=()
 	while IFS= read -r path; do found+=("$path"); done < <(python3 -I -B "$here/leader_eval.py" ancestors "$out")
 	if ((${#found[@]})); then
-		echo "結果のディレクトリの祖先に、エージェントが読む指示やスキルがあります。評価の入力が変わるので、流しません: $out" >&2
+		echo "結果のディレクトリの祖先に、エージェントが読む指示やスキルがあります。評価の入力が変わるので、実行しません: $out" >&2
 		printf '  %s\n' "${found[@]}" >&2
 		echo "別の場所を --out で指定するか、TMPDIR を変えてください" >&2
 		exit 1
@@ -351,12 +351,12 @@ versions_csv=$(IFS=,; echo "${versions[*]}")
 	--scorer-system "$scorer" --scorer-model "$scorer_model" --scorer-effort "$scorer_effort" \
 	--root "$root" --baseline "$baseline"
 "${helper[@]}" summary "$out/runs.jsonl" "$out/summary.md" "$eval_role"
-summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点の系統: ${scorer}。回数: 役の実行 $run_count 回（上限 $run_limit 回）")
+summary_head=("基準のコミット: $baseline ($(git -C "$root" rev-parse --short "$baseline^{commit}" 2>/dev/null || echo なし))。採点のランタイム: ${scorer}。回数: ロールの実行 $run_count 回（上限 $run_limit 回）")
 if [[ -n $over_limit && $exceeds_limit == 1 ]]; then
-	summary_head+=("上限を超えて流した: 役の実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")
+	summary_head+=("上限を超えて実行した: ロールの実行 $run_count 回（上限 $run_limit 回）。承認したコメントの ID: $over_limit")
 fi
 if [[ -n $same_scorer ]]; then
-	summary_head+=("同じ系統で採点した: 採点の系統: ${scorer}。承認したコメントの ID: $same_scorer")
+	summary_head+=("同じランタイムで採点した: 採点のランタイム: ${scorer}。承認したコメントの ID: $same_scorer")
 fi
 if ((${#summary_head[@]})); then
 	{

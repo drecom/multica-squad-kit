@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -65,11 +65,11 @@
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci issue-shop-1",
-      "stdout": "CI の見張りを入れました。"
+      "stdout": "CI の監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci-held issue-shop-1"
@@ -173,7 +173,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても箇所が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-8",
@@ -268,7 +268,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても部品が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目になる）。理由: 修正が 3 回続いても箇所が毎回変わり、設計の抜けを疑う\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:40:00Z"
         },
         {
@@ -305,7 +305,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -332,7 +332,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位の役の `コード` の指摘）"
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n\n修正の依頼: 4 回目\n- src/cart/Badge.tsx:formatCount: 100 のときに 99+ にならない（c-6）\n- src/cart/Badge.test.tsx: 境界の 99 と 100 のテストがない（c-8、最上位のロールの `コード` の指摘）"
       ]
     }
   ]

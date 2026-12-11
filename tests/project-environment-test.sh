@@ -19,7 +19,7 @@ for file in "$TEST_DB/env/"*.json; do
 done
 jq -e '.SQUAD_KIT_GH_DEPENDABOT_MERGE=="1"' "$TEST_DB/env/agent-demo-dependabot-merger-owner.json" >/dev/null
 jq -e '.SQUAD_KIT_GH_DEPENDABOT_MERGE==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
-echo 'PASS environment: リポジトリの許可を反映し、マージ権限を担当の役に限定し、無関係の環境変数を保つ'
+echo 'PASS environment: リポジトリの許可を反映し、マージ権限を担当のロールに限定し、無関係の環境変数を保つ'
 
 reset_db
 make_extension

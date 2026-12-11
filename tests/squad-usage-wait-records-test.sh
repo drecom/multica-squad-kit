@@ -28,7 +28,7 @@ run planner
 expect_status 3
 expect_out "$(wait_answer_line planner $((now + 5000)) "$start" $((now + 5000)) DEMO-1 "$claude90")"
 expect_wake_at $((now + 5000))
-echo 'PASS usage-wait pick: 「待つ」の記録が効いていれば、24 時間の判定をせず、再開の時刻と期限の早い方に起こしを置き、行に答えのタスクを書く'
+echo 'PASS usage-wait pick: 「待つ」の記録が効いていれば、24 時間の判定をせず、再開の時刻と期限の早い方に再開の予約を置き、行に答えのタスクを書く'
 
 wait_setup 100000
 set_marked test-issue:DEMO-4
@@ -52,9 +52,9 @@ put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 500
 touch "$test_dir/issue-list-fail"
 run planner
 expect_status 0
-grep -qxF '役: planner' "$test_dir/out"
+grep -qxF 'ロール: planner' "$test_dir/out"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 使用率が 80% 未満なら、記録を読まず（一覧を読めなくても）、今のとおり役を選ぶ'
+echo 'PASS usage-wait pick: 使用率が 80% 未満なら、記録を読まず（一覧を読めなくても）、今のとおりロールを選ぶ'
 
 start=$((now - 72000))
 for verdict in 待つ 進める; do
@@ -160,7 +160,7 @@ run planner
 expect_status 1
 grep -qF '使用率の答えの記録を読めない' "$test_dir/err"
 [[ ! -s $test_dir/out && $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 答えの記録を読めなければ、理由を標準エラーに出して終了 1。起こしは置かず、待つにも人間を呼ぶにも倒さない'
+echo 'PASS usage-wait pick: 答えの記録を読めなければ、理由を標準エラーに出して終了 1。再開の予約は置かず、待つにも人間を呼ぶにも倒さない'
 
 reset
 echo 2 >"$test_dir/dispatch-status"
@@ -171,4 +171,4 @@ run implement 小さい
 expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 '上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%')"
 expect_wake_at $((now + 5000))
-echo 'PASS usage-wait pick: 両系統の構成でも、両方上限に近ければ「待つ」の記録で待つ'
+echo 'PASS usage-wait pick: 両ランタイムの構成でも、両方上限に近ければ「待つ」の記録で待つ'

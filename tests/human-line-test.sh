@@ -25,7 +25,7 @@ def read(base, rel):
 def table(name):
     rows = []
     for line in read(fixture, name).splitlines():
-        rows.append(line.split("\t"))
+        rows.append([re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m.group(1), 16)), c) for c in line.split("\t")])
     return rows
 
 
@@ -109,7 +109,7 @@ PY
 check() { python3 -I "$test_dir/check.py" "$1" "$fixture"; }
 
 check "$root"
-echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短い道とマージの節が、許した置き換えのほかは main のままである'
+echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短縮フローとマージの節が、許した置き換えのほかは main のままである'
 
 copy_root() {
 	local dst=$1
@@ -157,8 +157,8 @@ k_add() { swap "$1/lib/questions.sh" 'excluded_roles:$excluded_roles}' 'excluded
 k_schema() { swap "$1/lib/questions.sh" '{schema:1,' '{schema:2,'; }
 k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }
 s_head() { swap "$1/skeleton/project.md" '## 重要の基準' '## 重要な基準'; }
-sw_other() { swap "$1/$refs/leader-request.md" '設計の役、設計の確認、最上位の役の最終レビューを飛ばす' '設計の役、設計の確認、最上位の役の最終レビューを飛ばさない'; }
-sw_word() { swap "$1/$refs/leader-request.md" '設計の役に設計を頼む。設計の確認から先は' '設計の役に設計を頼む。設計の承認から先は'; }
+sw_other() { swap "$1/$refs/leader-request.md" '設計のロール、設計の確認、最上位のロールの最終レビューを飛ばす' '設計のロール、設計の確認、最上位のロールの最終レビューを飛ばさない'; }
+sw_word() { swap "$1/$refs/leader-request.md" '設計のロールに設計を頼む。設計の確認から先は' '設計のロールに設計を頼む。設計の承認から先は'; }
 mb_other() { swap "$1/$refs/leader-pr-merge.md" '致命的な問題（進められない）で止まる（' '致命的な問題で 2 回待つ（'; }
 mb_sub() { swap "$1/$refs/leader-pr-merge.md" '### 手で書くマージの依頼の行' '### 手で書くマージの依頼の行を変える'; }
 mr_other() { swap "$1/$refs/leader-pr-merge.md" '判定表に従う。' '判定表を使わずにマージを頼む。'; }
@@ -167,7 +167,7 @@ import sys
 
 p = sys.argv[1]
 lines = open(p, encoding="utf-8").read().splitlines()
-i = [n for n, l in enumerate(lines) if l.startswith("- ") and "短い道" in l][0]
+i = [n for n, l in enumerate(lines) if l.startswith("- ") and "短縮フロー" in l][0]
 lines[i] += "あ"
 open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 PY
@@ -180,11 +180,11 @@ run '回答のキーが増える' '回答の JSON のキーが違う' k_add
 run '回答の schema が変わる' '回答の JSON の schema が 1 でない' k_schema
 run '回答のキーが減る' '回答の JSON のキーが違う' k_drop
 run 'ひな形の見出しが変わる' 'ひな形の見出しの並びが違う' s_head
-run '短い道の文が変わる' '変えない手順が変わった（short-way）' sw_other
-run '短い道で許さない置き換えを戻す側へ変える' '許した置き換えの数が違う（short-way）' sw_word
+run '短縮フローの文が変わる' '変えない手順が変わった（short-way）' sw_other
+run '短縮フローで許さない置き換えを戻す側へ変える' '許した置き換えの数が違う（short-way）' sw_word
 run 'マージの前の確認の文が変わる' '変えない手順が変わった（merge-before）' mb_other
 run 'マージの前の確認の下の節の見出しが変わる' '変えない手順が変わった（merge-before）' mb_sub
 run '規則の入れ直しの文が変わる' '変えない手順が変わった（merge-reset）' mr_other
-run 'planner の短い道の項目が変わる' '変えない手順が変わった（planner-short-way）' pl_other
+run 'planner の短縮フローの項目が変わる' '変えない手順が変わった（planner-short-way）' pl_other
 run '節の見出しがない' '節がない、または複数ある' heading_gone
-echo 'PASS human-line: 質問・回答の項目・ひな形・短い道・マージのどれかを許した置き換えのほかで変えると、場所を出して落ちる'
+echo 'PASS human-line: 質問・回答の項目・ひな形・短縮フロー・マージのどれかを許した置き換えのほかで変えると、場所を出して落ちる'

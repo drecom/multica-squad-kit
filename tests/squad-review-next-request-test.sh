@@ -49,7 +49,7 @@ set_roster orchestrator qa
 set_files README.md
 run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
-echo 'PASS review-next: 名簿にある役だけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
+echo 'PASS review-next: ロールの一覧にあるロールだけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
 
 reset
 echo 1 >"$test_dir/watch-status"
@@ -64,14 +64,14 @@ run
 expect_status 1
 grep -q 'コメントの投稿に失敗した' "$test_dir/err"
 [[ ! -s $test_dir/out ]]
-[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 "*$'\nunwatch test-issue' ]] || fail "投稿の失敗で見張りを消していない: $(<"$test_dir/watch-calls")"
+[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 "*$'\nunwatch test-issue' ]] || fail "投稿の失敗で監視を消していない: $(<"$test_dir/watch-calls")"
 reset
 set_roster orchestrator claude-implementer
 run
 expect_status 1
 expect_no_comment
 [[ ! -s $test_dir/watch-calls ]]
-grep -q 'レビューと E2E の役がない' "$test_dir/err"
+grep -q 'レビューと E2E のロールがない' "$test_dir/err"
 reset
 touch "$test_dir/labels-fail"
 run
@@ -102,7 +102,7 @@ status=0
 (cd "$test_dir" && bash monitor/squad-review-next decide test-issue) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 2
 grep -q '使い方' "$test_dir/err"
-echo 'PASS review-next: 見張りが入らない、投稿に失敗する、役がない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
+echo 'PASS review-next: 監視が入らない、投稿に失敗する、ロールがない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
 
 add_comment() {
 	local base
@@ -117,48 +117,55 @@ expect_state_calls() {
 	[[ $(<"$test_dir/state-calls") == "$1" ]] || fail "state-calls が違う。期待: $1 実際: $(<"$test_dir/state-calls")"
 }
 reset
-add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の部品.ts:規則 A）'
-add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い部品）'
+add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の箇所.ts:規則 A）'
+add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い箇所）'
 run
-expect_request code-reviewer "$reason" $'列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/別の部品.ts:規則 A' 再確認
+expect_request code-reviewer "$reason" $'列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/別の箇所.ts:規則 A' 再確認
 add_comment fix-next 2026-11-10T12:03:00Z '修正の依頼: 3 回目'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'
 add_comment other-role 2026-11-10T12:02:00Z '修正の依頼: 1 回目' qa
 run
 expect_request code-reviewer "$reason"
 reset
-add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの部品）'
-add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の部品）' qa
+add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの箇所）'
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の箇所）' qa
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: リーダーの部品' 再確認
+expect_request code-reviewer "$reason" '列挙を頼む箇所: リーダーの箇所' 再確認
 reset
-add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の部品）' qa
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の箇所）' qa
 run
 expect_request code-reviewer "$reason"
 reset
-add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
-add_comment review-old 2026-11-10T12:01:00Z '返事を待つ役: reviewer'
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
+add_comment review-old 2026-11-10T12:01:00Z '返事を待つロール: reviewer'
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認
-add_comment review-new 2026-11-10T12:03:00Z '返事を待つ役: reviewer'
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
+add_comment review-new 2026-11-10T12:03:00Z '返事を待つロール: reviewer'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
 expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 最新の修正の依頼の範囲を同じ順で写し、範囲なし・依頼なし・再確認済みでは足さない'
 
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）'
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
+add_comment review-former 2026-11-10T12:03:00Z "$(jq -nr '"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: reviewer"')"
+run
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
+echo 'PASS review-next: 前の名前の回の行は、行がないコメントと同じに扱う'
+
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）'
 add_comment decide 2026-11-10T12:02:00Z '返事の待ち: 次の依頼を決めます' qa
 add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review' qa
 run
 expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
-add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
+add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
 review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
 add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
 add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
@@ -175,9 +182,9 @@ done
 reset
 add_review_round
 add_review_result
-add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（部品）'
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（箇所）'
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認 "見る範囲: ${prev_sha}..${sha}"
 reset
 add_review_round
 add_review_result
@@ -199,7 +206,7 @@ add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
 add_review_result
 add_fix_round
 run
@@ -243,17 +250,17 @@ add_fix_round gone
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
+add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
@@ -268,13 +275,13 @@ run
 expect_request code-reviewer "$reason"
 [[ ! -s $test_dir/compare-calls ]] || fail '初回で比べた'
 echo 'PASS review-next: 再確認は前の回のコミットが祖先のときだけ見る範囲と再確認の読む範囲を置き、祖先でない・見つからない・読めないときは置かない'
-for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（部品）' '頼む範囲: 種類単位（）'; do
+for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（箇所）' '頼む範囲: 種類単位（）'; do
 	reset
 	add_comment fix 2026-11-10T12:01:00Z $'修正の依頼: 2 回目\n'"$scope"
 	run
 	expect_status 1
 	expect_no_comment
-	[[ ! -s $test_dir/watch-calls ]] || fail '不正な範囲で見張りを入れた'
+	[[ ! -s $test_dir/watch-calls ]] || fail '不正な範囲で監視を入れた'
 	grep -qF '頼む範囲: の行の形が違う' "$test_dir/err"
 done
 reset
@@ -282,9 +289,9 @@ reset
 run
 expect_status 1
 expect_no_comment
-[[ ! -s $test_dir/watch-calls ]] || fail 'コメントを読めず見張りを入れた'
+[[ ! -s $test_dir/watch-calls ]] || fail 'コメントを読めず監視を入れた'
 grep -qF 'コメントを読めない' "$test_dir/err"
-echo 'PASS review-next: コメントを読めないときと範囲の行が不正なときは、見張りを入れる前に失敗する'
+echo 'PASS review-next: コメントを読めないときと範囲の行が不正なときは、監視を入れる前に失敗する'
 
 reset
 set_files src/run.sh
@@ -303,10 +310,10 @@ set_files web/run.tsx
 run
 expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
 [[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail '併頼に読む範囲の行がある'
-echo 'PASS review-next: 読む範囲の行は、E2E を待つ役を含まない依頼にだけ、制御行の最後に 1 回置く'
+echo 'PASS review-next: 読む範囲の行は、E2E を待つロールを含まない依頼にだけ、制御行の最後に 1 回置く'
 
 reset
-add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（部品）\n```text\n修正の依頼: 1 回目\n```'
+add_comment fenced 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'
 run
 expect_request code-reviewer "$reason"
 grep -qx '数えない行: fenced 3 行目: .*' "$test_dir/err" || fail "数えない行を標準エラーに出していない: $(<"$test_dir/err")"
@@ -321,7 +328,7 @@ reset
 set_files web/run.tsx
 printf '| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 実装 | ▶ | コンフリクトを直す |  |\n' >"$test_dir/state-show"
 add_review_round
-add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
+add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
 run
 expect_status 0
 expect_state_calls $'show test-issue\nstage test-issue 実装 ✅ 直しを積んだ https://github.com/demo/project/pull/7\nstage test-issue レビュー ▶ 2 回目を頼んだ posted-comment\nstage test-issue E2E ▶ --turn agent'

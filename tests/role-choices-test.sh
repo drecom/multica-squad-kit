@@ -9,5 +9,5 @@ runtimes='["claude","codex"]'
 heading() { grep -m1 "^## $1" "$root/common/autopilots.md" | sed "s/^## //; s/{{project_key}}/$project_key/; s/{{member_key}}/$member_key/; s|{{repository}}|${2:-}|"; }
 test "$(autopilot_title security-reviewer example/one)" = "$(heading '週 1 回の依存ライブラリの脆弱性チェック' example/one)"
 test "$(autopilot_title dependabot-merger example/three)" = "$(heading 'Dependabot の PR の週次の確認' example/three)"
-test "$(autopilot_title usage-monitor)" = "$(heading '使用上限の見張り')"
+test "$(autopilot_title usage-monitor)" = "$(heading '使用上限の監視')"
 echo 'PASS role-choices: オートパイロットの名前が、登録する見出しと同じになる'

@@ -10,7 +10,7 @@ fixture="$root/tests/fixtures/cli/agent-get.json"
 squad=$(jq -c '.[0][0] + {id: "squad-a", name: "DEMO-MEMBERA", leader_id: "leader-a", creator_id: "owner-a"}' \
 	"$root/tests/fixtures/cli/squad-list.json")
 monitor_id=Monitor-1
-id_line='CI の見張り（`squad-pr-watch ci` の ID）: '
+id_line='CI の監視（`squad-pr-watch ci` の ID）: '
 values=$'## このプロジェクトの値\n- ci-monitor の ID: '
 
 mkdir "$test_dir/bin"
@@ -65,7 +65,7 @@ check() {
 }
 
 undecided() {
-	check "$1" 3 "CI の見張り役を決められない（$2）" "${3-leader-a}"
+	check "$1" 3 "CI の監視ロールを決められない（$2）" "${3-leader-a}"
 }
 
 monitor_calls=$'leader-a\n'"$monitor_id"
@@ -77,6 +77,9 @@ check '値の行がなくても ID の行があれば読める' 0 "$monitor_id" 
 
 leader $'\t'"$id_line$monitor_id"$'\n'"$values$monitor_id"
 undecided '先頭が列 0 でない行と値の行だけでは決めない' 'リーダーの指示に行がない'
+former_line=$(jq -nr '"CI \u306e\u898b\u5f35\u308a\uff08`squad-pr-watch ci` \u306e ID\uff09: "')
+leader "$former_line$monitor_id"
+undecided '前の名前の ID の行だけでは決めない' 'リーダーの指示に行がない'
 leader "$id_line$monitor_id"$'\n'"$id_line$monitor_id"
 undecided 'ID の行が 2 つ' 'リーダーの指示の行が 2 つ以上'
 for invalid_id in '' 'Monitor 1' 'Monitor_1' " $monitor_id" "$monitor_id "; do
@@ -90,19 +93,19 @@ check 'このプロジェクトの値の外にある値の行は使わない' 0 
 
 leader "$id_line$monitor_id"
 monitor '.archived_at = "2026-11-10T23:51:01Z"'
-undecided '見張り役がアーカイブ済み' '見張り役がアーカイブ済み' "$monitor_calls"
+undecided '監視ロールがアーカイブ済み' '監視ロールがアーカイブ済み' "$monitor_calls"
 for name in other-ci-monitor-membera demo-ci-monitor-other demo-usage-monitor-membera; do
 	monitor ".name = \"$name\""
-	undecided "見張り役の名前が合わない [$name]" '見張り役の名前が合わない' "$monitor_calls"
+	undecided "監視ロールの名前が合わない [$name]" '監視ロールの名前が合わない' "$monitor_calls"
 done
 monitor '.owner_id = "other-owner"'
-undecided '見張り役の所有者が合わない' '所有者が合わない' "$monitor_calls"
+undecided '監視ロールの所有者が合わない' '所有者が合わない' "$monitor_calls"
 for filter in 'del(.owner_id)' '.owner_id = 1'; do
 	monitor "$filter"
-	check "見張り役の欄の検証に失敗 [$filter]" 1 '' "$monitor_calls"
+	check "監視ロールの欄の検証に失敗 [$filter]" 1 '' "$monitor_calls"
 done
 mv "$test_dir/$monitor_id.json" "$test_dir/monitor.backup"
-check '見張り役の CLI の読み取りに失敗' 1 '' "$monitor_calls"
+check '監視ロールの CLI の読み取りに失敗' 1 '' "$monitor_calls"
 
 jq '.archived_at = "2026-11-10T23:51:01Z"' "$test_dir/leader-a.json" >"$test_dir/archived"
 mv "$test_dir/archived" "$test_dir/leader-a.json"

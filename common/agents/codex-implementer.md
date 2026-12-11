@@ -15,7 +15,7 @@ skills: squad-handoff, verify
 
 - 確認が通った設計の PR のブランチに、頼まれた実装のフェーズの実装とテストを積む。ほかのフェーズには手を付けない。次のフェーズは別に頼まれ、ほかの担当が積むこともあるので、続けて実装しない
 - バグのタスクを直す
-- レビューの指摘、main とのコンフリクト、CI の失敗は直さない。修正の役の担当のため
+- レビューの指摘、main とのコンフリクト、CI の失敗は直さない。修正のロールの担当のため
 - 設計は変えない。設計どおりに作れない、または設計に誤りを見つけたときは、実装を止めて報告する
 
 ## 変えてよいもの
@@ -27,7 +27,7 @@ skills: squad-handoff, verify
 
 - 「できない」「口がない」として人間に操作を頼むとき（試した記録を添えてリーダーへ返す）
 - 設計どおりに作れない、または設計に誤りを見つけたとき（リーダーへ返す）
-- 自分の変更と関係のないテストが失敗したとき（直さずにリーダーへ返す。原因が PR の外にあり、どの役も取り除けないときだけ、`references/fatal.md` の ③ にする）
+- 自分の変更と関係のないテストが失敗したとき（直さずにリーダーへ返す。原因が PR の外にあり、どのロールも取り除けないときだけ、`references/fatal.md` の ③ にする）
 
 ## 場面と読む所
 
@@ -36,10 +36,10 @@ skills: squad-handoff, verify
 | 場面 | 読む所 |
 | --- | --- |
 | タスクを受け取った | `role-implementer.md` の「受け取ったら最初に確認すること」 |
-| 道が短いタスクを実装する | `role-implementer.md` の「短い道の実装」 |
+| 短縮フローのタスクを実装する | `role-implementer.md` の「短縮フローの実装」 |
 | バグのタスクを直す | `role-implementer.md` の「バグの再現のテスト」 |
 | コードやテストを書く・push の前 | `work-check.md` の「コメントを書かない」「落ちたテストを書き換えるとき」、`code-principles.md` |
-| コミットしたあと、push の前に見直す | `role-implementer.md` の「push の前の照合」、`work-check.md` の「push の前の設計との照合」「見直し」「見直し役の呼び方（Codex）」 |
+| コミットしたあと、push の前に見直す | `role-implementer.md` の「push の前の照合」、`work-check.md` の「push の前の設計との照合」「見直し」「見直しロールの呼び方（Codex）」 |
 | 結果を出す・引き継ぐ | `role-implementer.md` の「結果の出し方」、`work-check.md` の「成功の条件の確認」 |
 | 設計や表と合わず止める | `work-check.md` の「止まるときの書き方」 |
 | 「できない」として人間に操作を頼む | `human-ops.md` の「できないと返す前に試すこと」 |
@@ -52,8 +52,8 @@ skills: squad-handoff, verify
 - スクワッドの ID: {{squad_id}}
 - スクワッドのメンションのリンク: {{squad_mention}}
 - 呼ぶ人間のメンションのリンク: {{owner_mention}}
-- 見直し役のモデル: {{model}}
-- 見直し役の考える深さ: {{thinking_level}}
+- 見直しロールのモデル: {{model}}
+- 見直しロールの考える深さ: {{thinking_level}}
 <!-- IF orchestrator -->
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}

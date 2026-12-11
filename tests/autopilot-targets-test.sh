@@ -18,7 +18,7 @@ spec.loader.exec_module(module)
 
 PREFIX = 'autopilot-targets.json: '
 COMMON = '週 1 回の依存ライブラリの脆弱性チェック'
-MEMBER = '使用上限の見張り'
+MEMBER = '使用上限の監視'
 VALUE_ERROR = '1 文字以上 200 文字以下の 1 行の文字列にし、制御文字・バッククォート・{{・}} を含めないでください'
 SCAN = '## Scan {{project_key}} {{repository}}\n\n- 範囲: `repository`\n- 実行: `run_only`\n- スケジュール: `0 0 * * 1`（Asia/Tokyo）\n\n```text\nScan {{target.url}} and {{target.path}}.\n```\n'
 counter = 0
@@ -136,7 +136,7 @@ assert attempt({MEMBER: {}}) == lines(f'{MEMBER}: 範囲が repository の定義
 assert attempt({'未定義': {}}) == lines('未定義: 定義にない名前です')
 assert attempt({'Scan': {}}, SCAN) == {'Scan': {}}
 assert attempt({'Scan': {}}, SCAN + '\n' + SCAN.replace('{{repository}}', '{{member_key}}')) == lines('Scan: 同じ名前の定義が 2 つ以上あります')
-print('PASS autopilot-targets: 空の対象 {} は repository の定義だけで通し、どこにも作らない印として残す')
+print('PASS autopilot-targets: 空の対象 {} は repository の定義だけで通し、どこにも作らないマークとして残す')
 
 assert attempt({COMMON: {'Example/One': {}}}) == {COMMON: {'example/one': {}}}
 for name in (COMMON + ' ', COMMON.replace(' ', ''), COMMON.replace(' 1 ', ' １ '), COMMON.replace('週 1 回の', '')):
@@ -155,7 +155,7 @@ print('PASS autopilot-targets: リポジトリを小文字にそろえて、targ
 
 roles = '## Scan {{project_key}}\n\n- 範囲: `repository`\n<!-- IF claude -->\n- 実行: `run_only`\n<!-- ELSE -->\n- 実行: `run_only`\n<!-- ENDIF -->\n- スケジュール: `0 0 * * 1`（Asia/Tokyo）\n\n```text\n<!-- IF claude -->\nScan {{target.url}}.\n<!-- ELSE -->\nScan {{target.url}}.\n<!-- ENDIF -->\n```\n'
 assert attempt({'Scan': {'example/one': {'url': 'u'}}}, roles) == {'Scan': {'example/one': {'target.url': 'u'}}}
-print('PASS autopilot-targets: 役の印を挟んだ定義も読める')
+print('PASS autopilot-targets: ロールのマークを挟んだ定義も読める')
 PY
 
 run_extension() { (cd "$test_dir" && /bin/bash "$test_dir/package/setup.sh" --extension "$1" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"); }
@@ -192,10 +192,10 @@ for ref in '{{target.}}' '{{target.branch }}' '{{target./branch}}' '{{target.*}}
  deny_targets
  grep -qxF "autopilot-targets.json: Scan: ${ref} は {{target.<値の名前>}} の形で書いてください" "$test_dir/err"
 done
-printf "$definition" '使用上限の見張り' x >"$ext/autopilots.md"
-printf '{"使用上限の見張り": {"example/one": {}}}\n' >"$ext/autopilot-targets.json"
+printf "$definition" '使用上限の監視' x >"$ext/autopilots.md"
+printf '{"使用上限の監視": {"example/one": {}}}\n' >"$ext/autopilot-targets.json"
 deny_targets
-grep -qxF 'autopilot-targets.json: 使用上限の見張り: 同じ名前の定義が 2 つ以上あります' "$test_dir/err"
+grep -qxF 'autopilot-targets.json: 使用上限の監視: 同じ名前の定義が 2 つ以上あります' "$test_dir/err"
 rm -f "$ext/autopilots.md" "$ext/autopilot-targets.json"
 echo 'PASS setup: 書式の崩れた target の参照と、原本の member の定義と同名の定義は、保存・登録の前に止まる'
 
@@ -268,7 +268,7 @@ jq -e '
 ' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 拡張がなければ、名前・指示・スケジュールが変更前の展開と一致する'
 jq -e 'all(.[]; has("shared_title")) and ([.[]|select(.scope=="repository")|.shared_title]|all) and ([.[]|select(.scope=="member")|.shared_title]|any|not)' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 範囲が repository の原本の定義は題が共通、member の定義は共通でない'
+echo 'PASS autopilot-targets: 範囲が repository の原本の定義はタイトルが共通、member の定義は共通でない'
 
 exp_ext=$test_dir/exp-extension
 mkdir -p "$exp_ext"
@@ -336,9 +336,9 @@ echo 'PASS autopilot-targets: 原本の 2 つを app に絞ると、Wiki の定�
 jq -e '([.[]|select(.title|startswith("Extra check "))]|length)==2 and ([.[]|select(.scope=="member")]|length)==1' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 設定にない定義は全リポジトリに展開し、member の定義は 1 回だけ展開する'
 cp "$root/extension-autopilot-targets.json" "$project_work/targets.keep"
-jq '. + {"使用上限の見張り": {"example/app": {"branch": "x"}}}' "$project_work/targets.keep" >"$root/extension-autopilot-targets.json"
+jq '. + {"使用上限の監視": {"example/app": {"branch": "x"}}}' "$project_work/targets.keep" >"$root/extension-autopilot-targets.json"
 prepare_autopilots
-jq -e '([.[]|select(.scope=="member")]|length)==1 and ([.[]|select(.title|startswith("使用上限の見張り"))]|length)==1' "$project_work/autopilots.json" >/dev/null
+jq -e '([.[]|select(.scope=="member")]|length)==1 and ([.[]|select(.title|startswith("使用上限の監視"))]|length)==1' "$project_work/autopilots.json" >/dev/null
 cp "$project_work/targets.keep" "$root/extension-autopilot-targets.json"
 echo 'PASS autopilot-targets: 設定に member の定義の名前があっても、member の定義は絞らない'
 
@@ -390,7 +390,7 @@ SHARED
 jq '. + {project_name:"Demo"}' "$project_work/values.json" >"$project_work/values.new" && mv "$project_work/values.new" "$project_work/values.json"
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false)) and ([.[]|select(.title|startswith("Per project Demo "))]|length==2 and all(.[]; .shared_title==true))' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義は題が共通でなく、project_name だけなら共通'
+echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義はタイトルが共通でなく、project_name だけなら共通'
 
 cat >>"$root/common/autopilots.md" <<'BRACED'
 
@@ -407,5 +407,5 @@ cat >>"$root/common/autopilots.md" <<'BRACED'
 BRACED
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Braced {Demo} "))]|length==2 and all(.[]; .shared_title==true)) and ([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false))' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 波括弧付きの共通の題は共通、同じ回のメンバーごとの題は共通でない'
+echo 'PASS autopilot-targets: 波括弧付きの共通のタイトルは共通、同じ回のメンバーごとのタイトルは共通でない'
 )

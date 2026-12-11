@@ -155,7 +155,7 @@ done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 8 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 8 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 jq -e '
  .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
@@ -199,7 +199,7 @@ seed adopt backlog '' '[]' 'example/repo の検証の手順を下書きする'
 run verify-draft '["example/repo"]' squad-a example/repo
 jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
 jq -se 'all(.[]; .event!="issue comment add")' "$TEST_DB/calls" >/dev/null
-echo 'PASS setup issues: 同じ題の下書きタスクを採用しても許可を書かない'
+echo 'PASS setup issues: 同じタイトルの下書きタスクを採用しても許可を書かない'
 
 for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:repository' 'issue metadata set:squad_kit_task' 'issue label add' 'issue comment add'; do
  new_case "draft-fail-${failure//[ :]/-}"
@@ -239,7 +239,7 @@ echo 'PASS setup issues: 許可の記録がない既存の下書きは、permiss
 
 new_case terminal-pages
 for status in done cancelled in_progress in_review; do
- seed "$status" "$status" removed-roles "[\"$status\"]" '変更された題'
+ seed "$status" "$status" removed-roles "[\"$status\"]" '変更されたタイトル'
 done
 seed elsewhere done removed-roles '["new"]' '別のプロジェクト' project-b
 run removed-roles '["done","cancelled","in_progress","in_review","new","new"]' actor
@@ -248,26 +248,41 @@ jq -e '.[-1].metadata.squad_kit_targets=="[\"new\"]" and (.[-1].description|cont
 jq -e 'length==5 and ([.[].targets[]]|sort)==["cancelled","done","in_progress","in_review","new"]' "$test_dir/out" >/dev/null
 jq -es 'any(.[]; .event=="issue list" and (.args|index("4"))!=null)' "$TEST_DB/calls" >/dev/null
 jq -e '.[0].status=="done" and .[1].status=="cancelled" and .[2].status=="in_progress" and .[3].status=="in_review"' "$TEST_DB/issues.json" >/dev/null
-echo 'PASS setup issues: 完了・取り下げ・改題も対象のマークで照合し、全ページの対象を引いた残りだけをまとめる'
+echo 'PASS setup issues: 完了・取り下げ・タイトルの変更も対象のマークで照合し、全ページの対象を引いた残りだけをまとめる'
 
 new_case new-targets
-seed prior todo removed-roles '["前の対象"]' '外した役のエージェントを消すか決める'
+seed prior todo removed-roles '["前の対象"]' '外したロールのエージェントを消すか決める'
 run removed-roles '["前の対象","新しい対象その1","新しい対象その2"]' actor
 assert_count 2
 jq -e '.[-1] | (.metadata.squad_kit_targets|fromjson)==["新しい対象その1","新しい対象その2"] and (.description|contains("前の対象")|not)' "$TEST_DB/issues.json" >/dev/null
 : >"$TEST_DB/writes"
 run removed-roles '["前の対象","新しい対象その1","新しい対象その2"]' actor
 [[ ! -s $TEST_DB/writes ]]
-echo 'PASS setup issues: 同じ題でも新しい対象だけを 1 件にまとめ、次の実行では重ねて起票しない'
+echo 'PASS setup issues: 同じタイトルでも新しい対象だけを 1 件にまとめ、次の実行では重ねて起票しない'
 
 new_case adoption
-for id in one two three; do seed "$id" todo '' '[]' '別の題'; done
+for id in one two three; do seed "$id" todo '' '[]' '別のタイトル'; done
 seed adopt backlog '' '[]' 'example/repo に AGENTS.md と作業別のルールを置く'
 run repository-rules '["example/repo"]' squad-a example/repo
 assert_count 4
 jq -e '.[-1] | .id=="adopt" and .description=="人が記入した本文" and .status=="backlog" and .metadata.repository=="example/repo"' "$TEST_DB/issues.json" >/dev/null
 jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
-echo 'PASS setup issues: 後ろのページのマークのない同じ題を採用し、本文を保持する'
+echo 'PASS setup issues: 後ろのページのマークのない同じタイトルを採用し、本文を保持する'
+
+new_case adopt-former-title
+former=$(jq -rn '"\u5916\u3057\u305f\u5f79\u306e\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8\u3092\u6d88\u3059\u304b\u6c7a\u3081\u308b"')
+seed former backlog '' '[]' "$former"
+run removed-roles '["ロール A"]' actor
+assert_count 1
+jq -e --arg former "$former" '.[0] | .id=="former" and .title==$former and .metadata.squad_kit_task=="removed-roles" and (.description|startswith("人が記入した本文"))' "$TEST_DB/issues.json" >/dev/null
+jq -e '.[0].id=="former" and .[0].action=="existing"' "$test_dir/out" >/dev/null
+! jq -es 'any(.[]; .event=="issue create")' "$TEST_DB/calls" >/dev/null
+cp "$TEST_DB/issues.json" "$test_dir/adopted"
+cp "$TEST_DB/writes" "$test_dir/adopted-writes"
+run removed-roles '["ロール A"]' actor
+cmp "$test_dir/adopted" "$TEST_DB/issues.json"
+cmp "$test_dir/adopted-writes" "$TEST_DB/writes"
+echo 'PASS setup issues: マークのない前の名前のタスクは作らずに使い回し、次の実行では何も変えない'
 
 for status in done cancelled; do
  new_case "adopt-$status"
@@ -291,7 +306,7 @@ done
 echo 'PASS setup issues: 作成・各マーク・ラベル・状態の途中停止後も同じタスクを仕上げる'
 
 new_case partial-targets
-seed partial backlog '' '[]' '外した役のエージェントを消すか決める'
+seed partial backlog '' '[]' '外したロールのエージェントを消すか決める'
 jq '.[0].metadata.squad_kit_targets="[\"前の対象\"]"' "$TEST_DB/issues.json" >"$TEST_DB/new"
 mv "$TEST_DB/new" "$TEST_DB/issues.json"
 run removed-roles '["追加の対象"]' actor
@@ -301,43 +316,43 @@ echo 'PASS setup issues: 種類のマークの直前で止まっても、それ�
 for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:squad_kit_task'; do
  new_case "adopt-more-${failure//[ :]/-}"
  echo "$failure" >"$TEST_DB/fail"
- deny removed-roles '["役 A"]' actor
+ deny removed-roles '["ロール A"]' actor
  rm "$TEST_DB/fail"
  jq '.[0].description += "\n人間が追記したメモ"' "$TEST_DB/issues.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/issues.json"
  cp "$TEST_DB/issues.json" "$test_dir/adopt-before.json"
- run removed-roles '["役 A","役 B"]' actor
+ run removed-roles '["ロール A","ロール B"]' actor
  assert_count 1
- jq -e '.[0] | (.metadata.squad_kit_targets|fromjson)==["役 A","役 B"] and
-  (.description|contains("- 役 A") and contains("- 役 B") and contains("人間が追記したメモ"))' "$TEST_DB/issues.json" >/dev/null
+ jq -e '.[0] | (.metadata.squad_kit_targets|fromjson)==["ロール A","ロール B"] and
+  (.description|contains("- ロール A") and contains("- ロール B") and contains("人間が追記したメモ"))' "$TEST_DB/issues.json" >/dev/null
  jq -e '.[0].description|startswith(input[0].description)' "$TEST_DB/issues.json" "$test_dir/adopt-before.json" >/dev/null
  jq -es 'map(.event) | index("issue update") < index("issue metadata set:squad_kit_task")' "$TEST_DB/writes" >/dev/null
  : >"$TEST_DB/writes"
- run removed-roles '["役 A","役 B"]' actor
+ run removed-roles '["ロール A","ロール B"]' actor
  [[ ! -s $TEST_DB/writes ]]
 done
 echo 'PASS setup issues: 対象・種類のマークを書く前に止まっても、採用時に増えた対象の作業を本文へ追記し、人間の本文を保持する'
 
 for failure in 'issue get' 'issue update' 'issue metadata set:squad_kit_targets' 'issue metadata set:squad_kit_task'; do
  new_case "adopt-body-${failure//[ :]/-}"
- seed partial backlog '' '[]' '外した役のエージェントを消すか決める'
- jq '.[0].description += "\n- 役 A" | .[0].metadata.squad_kit_targets="[\"役 A\"]"' "$TEST_DB/issues.json" >"$TEST_DB/new"
+ seed partial backlog '' '[]' '外したロールのエージェントを消すか決める'
+ jq '.[0].description += "\n- ロール A" | .[0].metadata.squad_kit_targets="[\"ロール A\"]"' "$TEST_DB/issues.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/issues.json"
  echo "$failure" >"$TEST_DB/fail"
- deny removed-roles '["役 A","役 B"]' actor
+ deny removed-roles '["ロール A","ロール B"]' actor
  jq -e '.[0] | (.metadata.squad_kit_task==null) and
-  (if (.metadata.squad_kit_targets|fromjson|index("役 B"))!=null then (.description|contains("- 役 B")) else true end)' "$TEST_DB/issues.json" >/dev/null
+  (if (.metadata.squad_kit_targets|fromjson|index("ロール B"))!=null then (.description|contains("- ロール B")) else true end)' "$TEST_DB/issues.json" >/dev/null
  cp "$TEST_DB/issues.json" "$test_dir/body-before.json"
  rm "$TEST_DB/fail"
- run removed-roles '["役 A","役 B"]' actor
+ run removed-roles '["ロール A","ロール B"]' actor
  assert_count 1
- jq -e '.[0] | (.metadata.squad_kit_targets|fromjson)==["役 A","役 B"] and
-  (.description|startswith("人が記入した本文\n- 役 A") and contains("- 役 B") and (split("- 役 B")|length==2))' "$TEST_DB/issues.json" >/dev/null
+ jq -e '.[0] | (.metadata.squad_kit_targets|fromjson)==["ロール A","ロール B"] and
+  (.description|startswith("人が記入した本文\n- ロール A") and contains("- ロール B") and (split("- ロール B")|length==2))' "$TEST_DB/issues.json" >/dev/null
  if [[ $failure == 'issue metadata set:squad_kit_targets' || $failure == 'issue metadata set:squad_kit_task' ]]; then
   jq -e '.[0].description==input[0].description' "$TEST_DB/issues.json" "$test_dir/body-before.json" >/dev/null
  fi
  : >"$TEST_DB/writes"
- run removed-roles '["役 A","役 B"]' actor
+ run removed-roles '["ロール A","ロール B"]' actor
  [[ ! -s $TEST_DB/writes ]]
 done
 echo 'PASS setup issues: 採用の本文の取得・追記・マークの更新で止まっても同じタスクを仕上げ、本文更新前に対象を起票済みにせず、再実行で追記を重ねない'
@@ -352,8 +367,8 @@ for mode in bad-list repeat-page bad-targets ambiguous; do
  new_case "$mode"
  case $mode in
  bad-list) touch "$TEST_DB/bad-list" ;;
- repeat-page) seed old done project-instructions '["project"]' '題'; touch "$TEST_DB/repeat-page" ;;
- bad-targets) seed old done project-instructions '壊れたマーク' '題' ;;
+ repeat-page) seed old done project-instructions '["project"]' 'タイトル'; touch "$TEST_DB/repeat-page" ;;
+ bad-targets) seed old done project-instructions '壊れたマーク' 'タイトル' ;;
  ambiguous)
   seed one backlog '' '[]' 'プロジェクトの説明と検証スキルを記入する'
   seed two backlog '' '[]' 'プロジェクトの説明と検証スキルを記入する' ;;

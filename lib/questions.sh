@@ -227,7 +227,7 @@ check_login() {
 	if ! mc auth status >/dev/null 2>&1; then
 		ui_error 'Multica の接続とログインを確認してください。'
 		printf 'multica --server-url %q login\n' "$server_url" >&2
-		die 'ログイン後に流し直してください。ここではログインや設定の変更を行いません。'
+		die 'ログイン後に再実行してください。ここではログインや設定の変更を行いません。'
 	fi
 }
 question_list() {
@@ -288,13 +288,13 @@ recheck_selected_project() {
 		projects=$(read_list プロジェクト project list) || exit 1
 	fi
 	jq -e --arg title "$project_name" --arg id "$selected_id" '[.[] | select(.title==$title) | .id] == (if $id=="" then [] else [$id] end)' >/dev/null <<<"$projects" ||
-		die "選んだプロジェクトが変わりました: ${project_name}。セットアップを流し直して選び直してください。"
+		die "選んだプロジェクトが変わりました: ${project_name}。セットアップを再実行して選び直してください。"
 }
 autopilot_title() {
 	case $1 in
 	security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
 	dependabot-merger) printf 'Dependabot の PR の週次の確認 %s %s' "$project_key" "$2" ;;
-	usage-monitor) printf '使用上限の見張り %s-%s' "$project_key" "$member_key" ;;
+	usage-monitor) printf '使用上限の監視 %s-%s' "$project_key" "$member_key" ;;
 	esac
 }
 autopilot_repository_targeted() {
@@ -380,7 +380,7 @@ ask_questions() {
 		printf '%s\n' 'ワークスペースのオーナーか管理者に、次のどちらかでリポジトリの登録を依頼してください。' \
 			'A. GitHub 連携で許可する: ワークスペースの設定 → コードで GitHub 連携を設定し、このプロジェクトで使うリポジトリを許可します。自前サーバーで GitHub App が未設定なら、先にサーバーの管理者に準備を依頼します。' \
 			'B. 連携を使わずに登録する: 管理者が multica repo add <リポジトリの URL> で登録すれば、候補に出ます。' \
-			'どちらの場合も、導入先のサーバー・ワークスペースで multica repo list --output json を実行し、候補に出ることを確認してから、セットアップを流し直します。' >&2
+			'どちらの場合も、導入先のサーバー・ワークスペースで multica repo list --output json を実行し、候補に出ることを確認してから、セットアップを再実行します。' >&2
 		die '選べるリポジトリがありません。手順書の「GitHub 連携とリポジトリの紐付け」に従い、ワークスペースに登録してください。'
 	fi
 	default=$(jq -nr --argjson items "$eligible_repos" --argjson previous "$saved" '[($previous.repositories // [])[] as $repo | $items|to_entries[]|select(.value.repository==$repo.repository)|(.key+1|tostring)]|join(" ")')
@@ -417,16 +417,27 @@ plan_action() {
 	if [[ $(jq length <<<"$matches") == 0 ]]; then printf '新しく作る'; else printf '%s' "$existing"; fi
 }
 plan_autopilot_action() {
-	local pilots=$1 agents=$2 title=$3 current count
+	local pilots=$1 agents=$2 title=$3 current count former
 	current=$(jq -c --arg title "$title" '[.[]|select(.title==$title)]' <<<"$pilots")
 	count=$(jq length <<<"$current")
 	[[ $count -le 1 ]] || die "同じ名前のオートパイロットが複数あります: $title"
-	if [[ $count == 0 ]]; then printf '新しく作る'; return; fi
-	if printf '%s\n%s\n' "$current" "$agents" | jq -se --arg owner "$question_actor_id" --arg prefix "$project_key-" --arg suffix "-$member_key" --arg project "$project_id" '
+	if [[ $count == 0 ]]; then
+		former=$(jq -r --arg title "$title" 'to_entries[] | .key as $new | select($title|startswith($new)) | .value + ($title|ltrimstr($new))' "${BASH_SOURCE[0]%/*}/renamed-titles.json") || die '前の名前の一覧を読めませんでした。'
+		current=$(jq -c --arg title "$former" '[.[]|select(.title==$title)]' <<<"$pilots")
+		count=$(jq length <<<"$current")
+		[[ $count -le 1 ]] || die "同じ名前のオートパイロットが複数あります: $former"
+		if [[ $count == 1 ]] && plan_autopilot_managed "$current" "$agents"; then printf '前の名前のものの名前を変えて直す'
+		else printf '新しく作る'; fi
+		return
+	fi
+	if plan_autopilot_managed "$current" "$agents"; then printf '今あるものを直す'
+	else printf '今あるものを保持（別の担当またはプロジェクト）'; fi
+}
+plan_autopilot_managed() {
+	printf '%s\n%s\n' "$1" "$2" | jq -se --arg owner "$question_actor_id" --arg prefix "$project_key-" --arg suffix "-$member_key" --arg project "$project_id" '
 		.[1] as $agents | .[0][0] | .assignee_id as $id | .assignee_type=="agent" and .project_id==$project and
 		any($agents[]; .id==$id and .owner_id==$owner and (.name|startswith($prefix) and endswith($suffix)))
-	' >/dev/null; then printf '今あるものを直す'
-	else printf '今あるものを保持（別の担当またはプロジェクト）'; fi
+	' >/dev/null
 }
 plan_item() {
 	plan_rows=$(jq -c --arg group "$1" --arg mark "$2" --arg name "$3" --arg value "${4-}" '.+[{group:$group,mark:$mark,name:$name,value:$value}]' <<<"$plan_rows")
@@ -511,6 +522,7 @@ confirmation_plan() {
 		case $action in
 		新しく作る) action=add ;;
 		今あるものを直す) action=change ;;
+		前の名前のものの名前を変えて直す) value=$action; action=change ;;
 		*) action=warn; value=別の担当 ;;
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1
@@ -531,13 +543,13 @@ confirmation_plan() {
 		if jq -e --arg id "$id" 'any(.[]; .member_type=="member" and .member_id==$id)' >/dev/null <<<"$roster"; then action=keep; else action=add; fi
 		plan_item 人間 "$action" "$name" || return 1
 	done < <(jq -r '.[]' <<<"$member_ids")
-	for role in ${extension_disabled_roles:-}; do plan_item 役 drop "$role" エージェントは残す || return 1; done
+	for role in ${extension_disabled_roles:-}; do plan_item ロール drop "$role" エージェントは残す || return 1; done
 	printf '%s\n' "$plan_rows"
 }
 confirmation_show() {
 	local plan=$1 group row mark name value count text separator=''
 	printf '\n' >&2
-	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 役; do
+	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 ロール; do
 		[[ $(jq --arg group "$group" '[.[]|select(.group==$group)]|length' <<<"$plan") != 0 ]] || continue
 		ui_line err strong "  $group"
 		while IFS= read -r row; do

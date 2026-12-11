@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
-mark='紐付いていない PR のマージ待ちの見張りで起きました。'
+mark='紐付いていない PR のマージ待ちの監視で起きました。'
 rule() {
 	fixture issue-wakeups | jq --arg id "$1" --arg instruction "$2" '.id=$id | .instruction=$instruction'
 }
@@ -20,7 +20,7 @@ assert_jq -s 'length == 1 and (.[] | .args as $args |
 	all([["--kind","every"],["--every","1h"],["--expires-in","72h"],["--on-timeout","end"],
 		["--max-fires","100"],["--agent-id","monitor"],["--parent","ci-thread"]][];
 		. as $pair | ($args | index($pair[0])) as $i | $i != null and $args[$i+1] == $pair[1]))
-	and (.[0].body | startswith("紐付いていない PR のマージ待ちの見張りで起きました。\n"))
+	and (.[0].body | startswith("紐付いていない PR のマージ待ちの監視で起きました。\n"))
 	and (.[0].body | contains("squad-pr-watch unlinked-check test-issue orchestrator monitor"))' "$test_dir/wakeups.jsonl"
 python3 - "$test_dir/output" <<'PY'
 import json, re, sys
@@ -28,10 +28,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 lines = Path(sys.argv[1]).read_text().splitlines()
 assert json.loads('\n'.join(lines[:-1]))['id']
-match = re.fullmatch(r'見張り: 1 時間おき、(\d{4}-\d\d-\d\dT\d\d:\d\dZ) まで', lines[-1])
+match = re.fullmatch(r'監視: 1 時間おき、(\d{4}-\d\d-\d\dT\d\d:\d\dZ) まで', lines[-1])
 assert match, lines
 expiry = datetime.strptime(match[1], '%Y-%m-%dT%H:%MZ').replace(tzinfo=timezone.utc)
 remaining = expiry - datetime.now(timezone.utc)
 assert timedelta(hours=72, minutes=-2) < remaining <= timedelta(hours=72)
 PY
-echo 'PASS unlinked: 自分の古い規則だけを削除し、1時間おき・72時間・上限100回・見張り役・記録先を登録する'
+echo 'PASS unlinked: 自分の古い規則だけを削除し、1時間おき・72時間・上限100回・監視ロール・記録先を登録する'

@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 if [[ $(uname -s) != Darwin ]]; then
-	echo '出す前のテストは macOS で流してください' >&2
+	echo '出す前のテストは macOS で実行してください' >&2
 	exit 2
 fi
 

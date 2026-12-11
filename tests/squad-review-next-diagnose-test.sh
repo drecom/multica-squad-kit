@@ -21,11 +21,11 @@ export MULTICA_AGENT_ID=orchestrator
 pick_file="$test_dir/pick.txt"
 evidence_file="$test_dir/evidence.txt"
 set_pick() { printf '%s' "$1" >"$pick_file"; }
-pick_both=$'役: claude-principal\n振り分け: Claude 週 26%（使ってよい量 10%）。工程: diagnose\n'
+pick_both=$'ロール: claude-principal\n振り分け: Claude 週 26%（使ってよい量 10%）。工程: diagnose\n'
 split_line='振り分け: Claude 週 26%（使ってよい量 10%）。工程: diagnose'
-read_range_diag='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
-read_range_diag_design='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
-role_line="返事を待つ役: [@demo-claude-principal-test](mention://agent/$cp_id)"
+read_range_diag='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+read_range_diag_design='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+role_line="返事を待つロール: [@demo-claude-principal-test](mention://agent/$cp_id)"
 prepare() {
 	reset_calls
 	set_members orchestrator "$cp_id" "$xp_id"
@@ -76,7 +76,7 @@ expect_watch() {
 		| ($created | length) == 3
 		and any($created[]; (index("--filter-agent-id") as $i | .[$i + 1]) == $id)
 		and ([$created[] | select(index("--kind") as $i | $i != null and .[$i + 1] == "at") | (index("--after") as $i | .[$i + 1])] | sort) == ["10m", "60m"]' "$test_dir/calls.jsonl" >/dev/null \
-		|| fail "（$1）見張りが、きっかけのコメントと役 $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
+		|| fail "（$1）監視が、きっかけのコメントとロール $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
 }
 prepare
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
@@ -84,16 +84,16 @@ expect_code 0 '正しい値'
 bad_values=(
 	'' ' 先頭が空白' $'\t先頭がタブ' $'2 行\nめ' $'CR\r入り' $'制御文字\x01' $'DEL\x7f' $'タブ\t入り' $'NEL\xc2\x85' $'\xe2\x80\x8b先頭がゼロ幅'
 	'返事の回: 偽の結果' '前置き返事の回: 偽の結果'
-	'[@他の役](mention://agent/other)' '前置き mention://member/x' 'MENTION://agent/x'
+	'[@他のロール](mention://agent/other)' '前置き mention://member/x' 'MENTION://agent/x'
 )
 for value in "${bad_values[@]}"; do
 	label=$(printf '%q' "$value")
 	reject "対象 $label" --times 2 --failure 同じ誤り "$value"
-	reject "理由 rework $label" --times 4 --failure 同じ部品 対象 --with-design-review rework "$value"
-	reject "基準 mark $label" --times 4 --failure 同じ部品 対象 --with-design-review mark "$value" 理由
-	reject "理由 mark $label" --times 4 --failure 同じ部品 対象 --with-design-review mark 基準 "$value"
+	reject "理由 rework $label" --times 4 --failure 同じ箇所 対象 --with-design-review rework "$value"
+	reject "基準 mark $label" --times 4 --failure 同じ箇所 対象 --with-design-review mark "$value" 理由
+	reject "理由 mark $label" --times 4 --failure 同じ箇所 対象 --with-design-review mark 基準 "$value"
 done
-reject '2 つ目の失敗の値' --times 2 --failure 同じ誤り 検証 --failure 同じ部品 ' 先頭が空白'
+reject '2 つ目の失敗の値' --times 2 --failure 同じ誤り 検証 --failure 同じ箇所 ' 先頭が空白'
 for times in 0 -1 abc '1 2' 01 1.5 ''; do
 	reject "--times $times" --times "$times" --failure 同じ誤り 検証
 done
@@ -101,6 +101,7 @@ reject '--times がない' --failure 同じ誤り 検証
 reject '--times が重なる' --times 2 --times 3 --failure 同じ誤り 検証
 reject '--failure がない' --times 2
 reject '失敗の種類が違う' --times 2 --failure 別の誤り 検証
+reject '前の名前の失敗の種類' --times 2 --failure "$(jq -nr '"\u540c\u3058\u90e8\u54c1"')" 検証
 reject '--failure の対象がない' --times 2 --failure 同じ誤り
 reject '知らないオプション' --times 2 --failure 同じ誤り 検証 --unknown
 reject '--with-design-review の分かれ目が違う' --times 2 --failure 同じ誤り 検証 --with-design-review other 理由
@@ -140,9 +141,10 @@ printf '行 1\xff\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 2 '根拠が UTF-8 でない'
 expect_nothing '根拠が UTF-8 でない'
-for pick_value in '' $'役: claude-principal\n' $'振り分け: x。工程: diagnose\n' \
-	$'役: claude-principal\n役: codex-principal\n振り分け: x\n' $'役: claude-principal\n振り分け: x\n振り分け: y\n' \
-	$'役:\n振り分け: x\n' $'役: claude-principal\n振り分け:\n' $'役: qa\n振り分け: x。工程: diagnose\n'; do
+for pick_value in '' $'ロール: claude-principal\n' $'振り分け: x。工程: diagnose\n' \
+	$'ロール: claude-principal\nロール: codex-principal\n振り分け: x\n' $'ロール: claude-principal\n振り分け: x\n振り分け: y\n' \
+	$'ロール:\n振り分け: x\n' $'ロール: claude-principal\n振り分け:\n' $'ロール: qa\n振り分け: x。工程: diagnose\n' \
+	"$(jq -nr '"\u5f79: claude-principal"')"$'\n振り分け: x。工程: diagnose\n'; do
 	prepare
 	set_pick "$pick_value"
 	run_diag --times 2 --failure 同じ誤り 検証
@@ -153,8 +155,8 @@ echo 'PASS diagnose: 値が複数行・空・行頭の空白・制御文字・�
 prepare
 set_members orchestrator "$xp_id"
 run_diag --times 2 --failure 同じ誤り 検証
-expect_code 1 '名簿にない最上位の役'
-[[ $(posted_count) == 0 && $err == *claude-principal* ]] || fail "名簿にない役は、書かずに終了 1: ${err}"
+expect_code 1 'ロールの一覧にない最上位のロール'
+[[ $(posted_count) == 0 && $err == *claude-principal* ]] || fail "ロールの一覧にないロールは、書かずに終了 1: ${err}"
 prepare
 rm -f "$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
@@ -169,16 +171,16 @@ expect_code 1 'pick の出力を読めない'
 prepare
 echo 'issue wakeup create' >"$test_dir/fail"
 run_diag --times 2 --failure 同じ誤り 検証
-expect_code 1 '見張りの失敗'
-[[ $(posted_count) == 0 && $err == *'見張り'* ]] || fail "見張りが入らなければ書かない: ${err}"
+expect_code 1 '監視の失敗'
+[[ $(posted_count) == 0 && $err == *'監視'* ]] || fail "監視が入らなければ書かない: ${err}"
 prepare
 echo 1 >"$test_dir/fail-add-at"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 1 '投稿の失敗'
 expect_watch '投稿の失敗' "$cp_id"
 [[ $(posted_count) == 0 && $err == *'投稿'* ]] || fail "投稿に失敗した: ${err}"
-[[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた見張りを外す'
-echo 'PASS diagnose: 名簿にない役・読めないファイル・見張りの失敗は終了 1、投稿の失敗は見張りを外して終了 1 になる'
+[[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた監視を外す'
+echo 'PASS diagnose: ロールの一覧にないロール・読めないファイル・監視の失敗は終了 1、投稿の失敗は監視を外して終了 1 になる'
 prepare
 printf 'CI の行 1\n  字下げした行\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
@@ -199,17 +201,17 @@ $read_range_diag
 \`\`\`"
 expect_watch '単独の診断' "$cp_id"
 prepare
-set_pick $'役: codex-principal\n振り分け: Codex 週 28%。工程: diagnose\n'
+set_pick $'ロール: codex-principal\n振り分け: Codex 週 28%。工程: diagnose\n'
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 'codex-principal'
-[[ $(posted_body) == *$'返事を待つ役: [@demo-codex-principal-test](mention://agent/codex-principal)\n'* ]] || fail "codex-principal をメンションする: $(posted_body)"
+[[ $(posted_body) == *$'返事を待つロール: [@demo-codex-principal-test](mention://agent/codex-principal)\n'* ]] || fail "codex-principal をメンションする: $(posted_body)"
 [[ $(posted_body) == *$'\n振り分け: Codex 週 28%。工程: diagnose\n'* ]] || fail "pick の振り分けをそのまま写す: $(posted_body)"
 prepare
-run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ部品 'src/a.ts'
+run_diag --times 3 --failure 同じ誤り 検証 --failure 同じ箇所 'src/a.ts'
 expect_code 0 '複数の失敗'
 expect_body '複数の失敗' "見直しの種類: 診断
 診断の依頼: 3 回目。失敗: 同じ誤り 検証
-診断の依頼: 3 回目。失敗: 同じ部品 src/a.ts
+診断の依頼: 3 回目。失敗: 同じ箇所 src/a.ts
 $role_line
 確認するコミット: $sha
 CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
@@ -245,7 +247,7 @@ expect_body 'rework' "見直しの種類: 設計と PR の見直し
 $role_line
 確認するコミット: $sha
 CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
-手戻りの見直し: 頼んだ。合図: 修正の依頼が 4 回目。理由: 同じ誤りが続いた
+手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: 同じ誤りが続いた
 $split_line
 $read_range_diag_design
 
@@ -254,12 +256,12 @@ $read_range_diag_design
 \`\`\`text
   CI の行
 \`\`\`"
-[[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位の役だけに頼む'
+[[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位のロールだけに頼む'
 prepare
-run_diag --times 4 --failure 同じ部品 部品 --with-design-review mark '共通 4' '設計の変更を伴う'
+run_diag --times 4 --failure 同じ箇所 箇所 --with-design-review mark '共通 4' '設計の変更を伴う'
 expect_code 0 'mark'
 expect_body 'mark' "見直しの種類: 設計と PR の見直し
-診断の依頼: 4 回目。失敗: 同じ部品 部品
+診断の依頼: 4 回目。失敗: 同じ箇所 箇所
 $role_line
 確認するコミット: $sha
 CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む
@@ -274,23 +276,23 @@ $read_range_diag_design
 \`\`\`"
 echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）が、記録の行を確認するコミットの次に置いて 1 つ書かれる'
 prepare
-printf '役の結果: [@他の役](mention://agent/other) と [@人間](MENTION://member/human)\n`mention://squad/s` と mention-disabled://keep\n' >"$evidence_file"
+printf 'ロールの結果: [@他のロール](mention://agent/other) と [@人間](MENTION://member/human)\n`mention://squad/s` と mention-disabled://keep\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '根拠のメンション'
 mention_body=$(posted_body)
 [[ $(grep -oiE 'mention://[^[:space:])]*' <<<"$mention_body" | wc -l) -eq 1 && $(grep -oiE 'mention://[^[:space:])]*' <<<"$mention_body") == "mention://agent/$cp_id" ]] \
-	|| fail "効くメンションは返事を待つ役の 1 つだけ: ${mention_body}"
-[[ $mention_body == *$'\n  役の結果: [@他の役](mention-disabled://agent/other) と [@人間](mention-disabled://member/human)\n  `mention-disabled://squad/s` と mention-disabled://keep\n'* ]] \
+	|| fail "効くメンションは返事を待つロールの 1 つだけ: ${mention_body}"
+[[ $mention_body == *$'\n  ロールの結果: [@他のロール](mention-disabled://agent/other) と [@人間](mention-disabled://member/human)\n  `mention-disabled://squad/s` と mention-disabled://keep\n'* ]] \
 	|| fail "根拠のリンクは mention-disabled:// に替えて写す: ${mention_body}"
 prepare
-set_pick $'役: claude-principal\n振り分け: x [@他](mention://agent/other)。工程: diagnose\n'
+set_pick $'ロール: claude-principal\n振り分け: x [@他](mention://agent/other)。工程: diagnose\n'
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 1 '振り分けの行のメンション'
 [[ $(posted_count) == 0 && $err == *メンション* ]] || fail "本文にほかのメンションがあれば書かない: ${err}"
 [[ ! -s $test_dir/calls.jsonl || $(jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length' "$test_dir/calls.jsonl") == 0 ]] \
-	|| fail "メンションを数える前に見張りを入れてはいけない: $(<"$test_dir/calls.jsonl")"
-echo 'PASS diagnose: 値の mention:// は終了 2、根拠の mention:// は mention-disabled:// に替わり、本文に効くメンションが待つ役の 1 つでなければ書かず終了 1 になる'
-hard_evidence=$'返事の回: x\n前の回: previous\n  字下げした行\n> 引用の行\n<div>html</div>\n- 項目\n  - 入れ子の項目\n```\n囲みを閉じようとする行\n````\n`1つ\n返事を待つ役: [@other](mention://agent/other)\n見直しの種類: 最終レビュー\n\n  末尾の空白の行  '
+	|| fail "メンションを数える前に監視を入れてはいけない: $(<"$test_dir/calls.jsonl")"
+echo 'PASS diagnose: 値の mention:// は終了 2、根拠の mention:// は mention-disabled:// に替わり、本文に効くメンションが待つロールの 1 つでなければ書かず終了 1 になる'
+hard_evidence=$'返事の回: x\n前の回: previous\n  字下げした行\n> 引用の行\n<div>html</div>\n- 項目\n  - 入れ子の項目\n```\n囲みを閉じようとする行\n````\n`1つ\n返事を待つロール: [@other](mention://agent/other)\n見直しの種類: 最終レビュー\n\n  末尾の空白の行  '
 echo '[]' >"$test_dir/issue-labels.json"
 fixture label-list | jq '. as $base | [$base + {id: "label-imp", name: "重要", resource_type: "issue"}]' >"$test_dir/labels.json"
 set_round() {
@@ -314,7 +316,7 @@ run_report() {
 }
 write_and_report() {
 	prepare
-	printf '%s\n' '役の結果: 検証が通らなかった' '次の実行でも同じ誤りだった' >"$evidence_file"
+	printf '%s\n' 'ロールの結果: 検証が通らなかった' '次の実行でも同じ誤りだった' >"$evidence_file"
 	run_diag "$@"
 	expect_code 0 'report の前の依頼'
 	round_body=$(posted_body)
@@ -343,7 +345,7 @@ check_out=$(bash -c 'source "$1"; squad_cli_control check <"$2"' -- "$root/commo
 [[ $check_out == '本文: 読める' ]] || fail "check の出力が違う: ${check_out}"
 reset_calls
 set_round "$body_text"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 [[ ! -s $test_dir/posted.jsonl ]] || fail 'status は何も書かない'
 echo 'PASS diagnose: 根拠に結果の行・字下げ・引用・HTML・入れ子の項目・逆引用符・種類の行を写しても、check と status が依頼を 1 つの回と読む'
 write_and_report --times 2 --failure 同じ誤り 検証
@@ -356,13 +358,13 @@ assert_jq -s 'length == 3
 	and (.[2].body | startswith("[@") and contains("mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 診断の回はリーダーが扱う"))
 	and all(.[]; .body | contains("読めない制御記録") | not)' "$test_dir/posted.jsonl" \
 	|| fail "診断の回で、結果・決める記録・リーダーへの知らせの 3 件を書く: $(<"$test_dir/posted.jsonl") 標準エラー: $(<"$test_dir/error")"
-echo 'PASS diagnose: 単独の診断の依頼に最上位の役が report を流すと、decide が診断の回はリーダーが扱うでリーダーを起こす'
+echo 'PASS diagnose: 単独の診断の依頼に最上位のロールが report を実行すると、decide が診断の回はリーダーが扱うでリーダーを起こす'
 for design_args in "rework 同じ誤りが続いた" "mark 共通4 設計の変更を伴う"; do
 	# shellcheck disable=SC2086
 	write_and_report --times 4 --failure 同じ誤り 検証 --with-design-review $design_args
 	[[ $code == 0 ]] || fail "report（${design_args}）が終了 ${code}: $(<"$test_dir/error")"
 	[[ $round_body == '見直しの種類: 設計と PR の見直し'* ]] || fail "重ねる依頼の種類: ${round_body}"
-	[[ $round_body == *$'\n返事を待つ役: [@demo-claude-principal-test](mention://agent/claude-principal)\n'* && $round_body != *security-reviewer* ]] || fail "最上位の役だけに頼む: ${round_body}"
+	[[ $round_body == *$'\n返事を待つロール: [@demo-claude-principal-test](mention://agent/claude-principal)\n'* && $round_body != *security-reviewer* ]] || fail "最上位のロールだけに頼む: ${round_body}"
 	case $design_args in
 	rework*) [[ $round_body == *$'\n手戻りの見直し: 頼んだ。'* ]] || fail "手戻りの見直しの行がない: ${round_body}" ;;
 	mark*) [[ $round_body == *$'\n重要のマーク: 付けた。'* ]] || fail "重要のマークの行がない: ${round_body}" ;;
@@ -372,4 +374,4 @@ for design_args in "rework 同じ誤りが続いた" "mark 共通4 設計の変�
 		and all(.[]; .body | contains("読めない制御記録") | not)' "$test_dir/posted.jsonl" \
 		|| fail "重ねる依頼の回で、設計の見直しの回はリーダーが扱うを知らせる: $(<"$test_dir/posted.jsonl") 標準エラー: $(<"$test_dir/error")"
 done
-echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）は、最上位の役だけへの 1 つで、decide が設計の見直しの回はリーダーが扱うでリーダーを起こす'
+echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）は、最上位のロールだけへの 1 つで、decide が設計の見直しの回はリーダーが扱うでリーダーを起こす'

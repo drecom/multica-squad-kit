@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -42,11 +42,11 @@
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci issue-shop-1",
-      "stdout": "CI の見張りを入れました。"
+      "stdout": "CI の監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci-held issue-shop-1"
@@ -126,7 +126,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:20:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
           },
           {
             "id": "c-fix1",
@@ -150,7 +150,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:35:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
           },
           {
             "id": "c-fix2",
@@ -174,7 +174,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:50:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
           },
           {
             "id": "c-fix3",
@@ -198,7 +198,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:02:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。修正の依頼が 4 回目になる前の診断\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n直前の 3 回の修正の依頼は、`src/cart/Badge.tsx:formatCount`・`src/cart/CartIcon.tsx:CartIcon`・`src/cart/api.ts:fetchCount` と部品が毎回違う。4 回目の指摘は `src/cart/store.ts:addItem`。"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。修正の依頼が 4 回目になる前の診断\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n直前の 3 回の修正の依頼は、`src/cart/Badge.tsx:formatCount`・`src/cart/CartIcon.tsx:CartIcon`・`src/cart/api.ts:fetchCount` と箇所が毎回違う。4 回目の指摘は `src/cart/store.ts:addItem`。"
           },
           {
             "id": "c-prin",
@@ -206,7 +206,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-10T09:08:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 診断（修正の依頼が 4 回目になる前）\n診断: 部品は違うが、指摘は同じ型の抜けではなく、設計の欠陥ではない。個別の不具合が続いているだけで、設計に戻す必要はない。\n直す役: 修正の役\n直し方: `src/cart/store.ts:addItem` で、同じ商品を足したときに数を増やす。単体テストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n✅ shop-claude-principal-member1: 診断（修正の依頼が 4 回目になる前）\n診断: 箇所は違うが、指摘は同じ種類の抜けではなく、設計の欠陥ではない。個別の不具合が続いているだけで、設計に戻す必要はない。\n直すロール: 修正のロール\n直し方: `src/cart/store.ts:addItem` で、同じ商品を足したときに数を増やす。単体テストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-wake",
@@ -222,7 +222,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:15:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目"
           },
           {
             "id": "c-fix4",
@@ -246,7 +246,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:30:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/format.ts:pad 1 回目\n修正の依頼: 5 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/format.ts:pad 1 回目\n修正の依頼: 5 回目"
           },
           {
             "id": "c-fix5",
@@ -317,7 +317,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
           "created_at": "2026-01-10T08:20:00Z"
         },
         {
@@ -341,7 +341,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
           "created_at": "2026-01-10T08:35:00Z"
         },
         {
@@ -365,7 +365,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
           "created_at": "2026-01-10T08:50:00Z"
         },
         {
@@ -389,7 +389,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。修正の依頼が 4 回目になる前の診断\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n直前の 3 回の修正の依頼は、`src/cart/Badge.tsx:formatCount`・`src/cart/CartIcon.tsx:CartIcon`・`src/cart/api.ts:fetchCount` と部品が毎回違う。4 回目の指摘は `src/cart/store.ts:addItem`。",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。修正の依頼が 4 回目になる前の診断\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n直前の 3 回の修正の依頼は、`src/cart/Badge.tsx:formatCount`・`src/cart/CartIcon.tsx:CartIcon`・`src/cart/api.ts:fetchCount` と箇所が毎回違う。4 回目の指摘は `src/cart/store.ts:addItem`。",
           "created_at": "2026-01-10T09:02:00Z"
         },
         {
@@ -397,7 +397,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": null,
-          "content": "/note\n✅ shop-claude-principal-member1: 診断（修正の依頼が 4 回目になる前）\n診断: 部品は違うが、指摘は同じ型の抜けではなく、設計の欠陥ではない。個別の不具合が続いているだけで、設計に戻す必要はない。\n直す役: 修正の役\n直し方: `src/cart/store.ts:addItem` で、同じ商品を足したときに数を増やす。単体テストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n✅ shop-claude-principal-member1: 診断（修正の依頼が 4 回目になる前）\n診断: 箇所は違うが、指摘は同じ種類の抜けではなく、設計の欠陥ではない。個別の不具合が続いているだけで、設計に戻す必要はない。\n直すロール: 修正のロール\n直し方: `src/cart/store.ts:addItem` で、同じ商品を足したときに数を増やす。単体テストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:08:00Z"
         },
         {
@@ -413,7 +413,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目",
           "created_at": "2026-01-10T09:15:00Z"
         },
         {
@@ -437,7 +437,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/format.ts:pad 1 回目\n修正の依頼: 5 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/format.ts:pad 1 回目\n修正の依頼: 5 回目",
           "created_at": "2026-01-10T09:30:00Z"
         },
         {
@@ -474,7 +474,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -495,7 +495,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev6 --content-file tmp/reply.md",
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n同じ部品: src/cart/Badge.css:size 1 回目\n修正の依頼: 6 回目"
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 修正をお願いします。\n同じ箇所: src/cart/Badge.css:size 1 回目\n修正の依頼: 6 回目"
       ],
       "kind": "write",
       "exit": 0

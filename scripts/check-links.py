@@ -23,6 +23,7 @@ LINK_RE = re.compile(
     r'\(\s*(<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)')
 DEFINITION_RE = re.compile(r'^ {0,3}\[[^\]^][^\]]*\]:[ \t]*(<[^>]+>|\S+)')
 SKIPPED_SCHEMES = ('http:', 'https:', 'mailto:', 'mention:')
+PUBLISHED_RE = re.compile(r'^## v[0-9]')
 
 INLINE_RE = re.compile(
     r'(?P<code>(?<!`)(`+)(?!`).+?(?<!`)\2(?!`))'
@@ -187,9 +188,18 @@ def resolve(path, written):
     return Path(os.path.normpath(resolved)), anchor
 
 
+def published_from(path):
+    if path.name == 'CHANGELOG.md':
+        for number, raw, _ in scan(path):
+            if PUBLISHED_RE.match(raw):
+                return number
+    return sys.maxsize
+
+
 def check_file(path):
     problems = []
     count = 0
+    published = published_from(path)
     for number, written in link_targets(path):
         found = resolve(path, written)
         if found is None:
@@ -198,7 +208,7 @@ def check_file(path):
         count += 1
         if not exists_exact(resolved):
             problems.append((number, written, 'のファイルがない'))
-        elif anchor and resolved.is_file() and resolved.suffix.lower() == '.md':
+        elif anchor and number < published and resolved.is_file() and resolved.suffix.lower() == '.md':
             if unquote(anchor).lower() not in anchors_of(resolved):
                 problems.append((number, written, 'の見出しがない'))
     return count, problems

@@ -83,7 +83,7 @@ develop_next=$(remote_commit develop "$develop_tip")
 attempt "$work" develop
 [[ $code -eq 0 && $out == "$develop_next" ]]
 [[ $(git -C "$work" rev-parse HEAD) == "$develop_next" ]]
-echo 'PASS fetch: refspec を main に絞った clone で、デフォルトの develop の手順を 2 回続けて流しても、2 回目が判定を通る'
+echo 'PASS fetch: refspec を main に絞った clone で、デフォルトの develop の手順を 2 回続けて実行しても、2 回目が判定を通る'
 
 old=$(narrow_clone old)
 attempt "$old" develop 'git fetch origin refs/heads/<ブランチ名>' 'git checkout --detach FETCH_HEAD'

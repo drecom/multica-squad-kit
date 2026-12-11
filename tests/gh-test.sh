@@ -306,7 +306,7 @@ done <<'CASES'
 .data.node.pullRequest.repository.nameWithOwner = "other/repo"|other/repo への コメントを畳むこと
 .data.node.viewerDidAuthor = false|この認証で書いたコメントでない
 .data.node.viewerCanMinimize = false|この認証では畳めないコメント
-.data.node.body = "demo-qa-test: 結果の印がない"|1 行目が結果の形でない
+.data.node.body = "demo-qa-test: 結果のマークがない"|1 行目が結果の形でない
 .data.node.body = "見出し\n✅ demo-qa-test: 2 行目"|1 行目が結果の形でない
 .data.node.pullRequest.comments.nodes = []|同じ名前のより新しい結果がない
 .data.node.pullRequest.comments.nodes[0].body = "✅ demo-code-reviewer-test: 成功"|同じ名前のより新しい結果がない
@@ -320,7 +320,7 @@ comment_fixture .
 touch "$test_dir/fail-comment"
 block 'コメントを読めないので止めた' api graphql -f "$fold_query"
 rm "$test_dir/fail-comment"
-echo 'PASS minimize: ほかの役・ほかの認証・許可先の外・いちばん新しい結果・読めないコメントは畳めない'
+echo 'PASS minimize: ほかのロール・ほかの認証・許可先の外・いちばん新しい結果・読めないコメントは畳めない'
 
 for permission in 0 1; do
 	for author in '{"is_bot":true,"login":"app/dependabot"}' '{"is_bot":false,"login":"human"}'; do
@@ -354,7 +354,7 @@ block '値がない' pr comment 367 --attach
 echo 'PASS attach: URL・repo フラグの許可先以外と、値なしは拒否'
 
 touch "$test_dir/no-attach"
-block 'フラグの型が分からない' pr comment 367 --attach shot.png
+block 'フラグの種類が分からない' pr comment 367 --attach shot.png
 rm "$test_dir/no-attach"
 echo 'PASS attach: 古い gh のヘルプでは拒否し、本物に書き込まない'
 
@@ -370,7 +370,7 @@ for form in plain brackets; do
 	block 'other/repo への 書き込み' api --include --hostname github.com repos/other/repo/issues -X POST -f title=test
 	block 'への gh pr create は止めた' pr create --draft --repo other/repo --title test
 	block '値がない' api --include -X
-	block 'フラグの型が分からない' api --unknown repos/example/template/issues
+	block 'フラグの種類が分からない' api --unknown repos/example/template/issues
 	echo "PASS bool: help が $form の形でも、bool・値を取るフラグ・許可先の判定が変わらない"
 done
 rm -f "$test_dir/bool-brackets"
@@ -421,7 +421,7 @@ for shell in /bin/bash /bin/zsh; do
 	PATH="$runtime_path" ZDOTDIR="$shell_dir" BASH_ENV="$shell_dir/env.sh" \
 		"$shell" -c "$snapshot_command && $claude_env && command -v gh" >"$test_dir/selected-gh"
 	[[ $(cat "$test_dir/selected-gh") == "$guard_bin/gh" ]]
-	echo "PASS Claude PATH ($shell): snapshot のあとに env の中身を流すとガードを選ぶ"
+	echo "PASS Claude PATH ($shell): snapshot のあとに env の中身を渡すとガードを選ぶ"
 
 	: >"$SQUAD_KIT_ALLOWED_REPOS"
 	reset_calls

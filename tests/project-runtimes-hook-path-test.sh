@@ -36,4 +36,4 @@ assert stop.returncode == 0 and "decision" in stop.stdout, (stop.returncode, sto
 bare = subprocess.run(["/bin/sh", "-c", guard + "/pre-tool-use"], input="{}", capture_output=True, text=True, env=guard_env)
 assert bare.returncode != 2 or "PreToolUse のガード" not in bare.stderr, bare
 PY
-echo 'PASS project runtimes: 置き場に空白と単引用符があっても、役の引数のコマンドをシェルで実行すると 2 つのフックのスクリプトが起動する'
+echo 'PASS project runtimes: 置き場に空白と単引用符があっても、ロールの引数のコマンドをシェルで実行すると 2 つのフックのスクリプトが起動する'

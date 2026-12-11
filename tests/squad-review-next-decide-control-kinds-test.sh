@@ -15,7 +15,7 @@ not_written() {
 }
 
 for author in orchestrator qa; do
-	for body in $'修正の依頼: 直してください\n前の回: round-1' $'コミットが合わず頼み直す役: qa\n前の回: round-1' \
+	for body in $'修正の依頼: 直してください\n前の回: round-1' $'コミットが合わず頼み直すロール: qa\n前の回: round-1' \
 		$'見直しの種類: 最終レビュー\n前の回: round-1' $'マージの依頼: '"$sha"$'\n前の回: round-1' \
 		$'使用率の待ち: 24 時間を超えるので人間に聞く\n前の回: round-1'; do
 		reset
@@ -34,7 +34,7 @@ for author in orchestrator qa; do
 		[[ $(<"$test_dir/out") != '次の依頼: 書き済み' ]] || fail "$author の待ちの記録を書き済みにしている: $body"
 	done
 done
-echo 'PASS review-next-decide: 決める実行の役とリーダーの各種類の記録は書き済み、使用率の待ちと CI の待ちは書き済みにしない'
+echo 'PASS review-next-decide: 決める実行のロールとリーダーの各種類の記録は書き済み、使用率の待ちと CI の待ちは書き済みにしない'
 
 human_new_line=$'使用率の待ち: fix は 2026-11-12T03:00:00Z まで待つと通算 24 時間を超える。待ち始め: 2026-11-11T03:00:00Z。Claude 週 90%'
 for author in orchestrator qa; do

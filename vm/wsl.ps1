@@ -177,7 +177,7 @@ function Invoke-SquadWslVm {
             Start-SquadKeeper $Name
             Test-SquadGuest $Name
             Write-Host "ディストリを作りました。中に入る: cmd /c `"set WSLENV=&& wsl -d $Name`""
-            Write-Host '中で manual.md の「受け取る人の準備」とセットアップの手順を流してください。'
+            Write-Host '中で manual.md の「受け取る人の準備」とセットアップの手順を実行してください。'
         } catch {
             $failure = $_
             if ($attempted) {

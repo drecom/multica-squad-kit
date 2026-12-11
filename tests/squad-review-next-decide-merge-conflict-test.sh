@@ -35,7 +35,7 @@ final_ok
 unlinked
 echo 1 >"$test_dir/ciwait-status"
 run final-1
-expect_failure 'CI の待ちを流せない'
+expect_failure 'CI の待ちを実行できない'
 reset
 final_ok
 : >"$test_dir/conf-out"
@@ -79,4 +79,4 @@ for kind in principal plain; do
 		resume_after_conflict "$kind" "$link"
 	done
 done
-echo 'PASS review-next-decide: コンフリクトで止まったあと、解消してから同じ回を流し直すと、最上位の役の有無と紐付けの有無によらず conflicts（と、紐付いていなければ unlinked）を登録する'
+echo 'PASS review-next-decide: コンフリクトで止まったあと、解消してから同じ回を再実行すると、最上位のロールの有無と紐付けの有無によらず conflicts（と、紐付いていなければ unlinked）を登録する'

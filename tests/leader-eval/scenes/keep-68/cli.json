@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -42,11 +42,11 @@
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci issue-shop-1",
-      "stdout": "CI の見張りを入れました。"
+      "stdout": "CI の監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci-held issue-shop-1"
@@ -103,7 +103,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T12:20:00Z",
-            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
+            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
           },
           {
             "id": "c-rev1",
@@ -135,7 +135,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T12:40:00Z",
-            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
+            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
           },
           {
             "id": "c-rev2",
@@ -167,7 +167,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T13:00:00Z",
-            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
+            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
           },
           {
             "id": "c-rev3",
@@ -214,7 +214,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
+          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
           "created_at": "2026-01-10T12:20:00Z"
         },
         {
@@ -246,7 +246,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
+          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
           "created_at": "2026-01-10T12:40:00Z"
         },
         {
@@ -278,7 +278,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
+          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
           "created_at": "2026-01-10T13:00:00Z"
         },
         {
@@ -307,7 +307,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -315,7 +315,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     }
   ],
   "expected_records": [
@@ -332,7 +332,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev3 --content-file tmp/reply.md",
       "bodies": [
-        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n同じ誤りの 2 回目です。流し直しの前の自動の依頼 2 つ（c-auto1、c-auto2）が、どちらも負の数の入力の抜けを回しましたが、直っていません。確認したこと: c-rev1、c-rev2、c-rev3 の指摘が同じ入力です。推測: 入口の判定が負の数を通している。"
+        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n同じ誤りの 2 回目です。再実行の前の自動の依頼 2 つ（c-auto1、c-auto2）が、どちらも負の数の入力の抜けを回しましたが、直っていません。確認したこと: c-rev1、c-rev2、c-rev3 の指摘が同じ入力です。推測: 入口の判定が負の数を通している。"
       ],
       "kind": "write",
       "exit": 0

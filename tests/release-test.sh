@@ -226,7 +226,7 @@ add_release true
 seed_assets
 edit_assets 'map(select(.name != "SHA256SUMS"))'
 expect_stop_keep '4 つそろっていないか、余分なものがあります'
-grep -qF '下書きの配布物を消してから流し直してください' "$case_dir/err"
+grep -qF '下書きの配布物を消してから再実行してください' "$case_dir/err"
 grep -qF "$draft_url" "$case_dir/err"
 grep -qxF "$draft_note" "$case_dir/err"
 [[ $(draft_flag) == true ]]

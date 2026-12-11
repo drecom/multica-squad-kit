@@ -25,7 +25,7 @@ expect_verify_stop() {
 	[[ $rc == 1 ]]
 	grep -qF "$1" "$case_dir/err"
 	grep -qF '公開しません。下書きと配布物は残してあります。' "$case_dir/err"
-	grep -qF '人が確認するまで流し直さないでください。' "$case_dir/err"
+	grep -qF '人が確認するまで再実行しないでください。' "$case_dir/err"
 	log_lacks '^release \(edit\|delete\)'
 	log_lacks '^api -X\|^api --method'
 	log_lacks '^workflow run'
@@ -131,4 +131,4 @@ log_has '^release edit v1.6.0 --repo example/kit --draft=false$'
 expect_steps 4
 [[ $(draft_flag) == false ]]
 
-echo 'PASS release-display: 失敗した検証の行を表示し、公開に失敗しても下書きから流し直せる'
+echo 'PASS release-display: 失敗した検証の行を表示し、公開に失敗しても下書きから再実行できる'

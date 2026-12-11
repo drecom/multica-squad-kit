@@ -21,7 +21,7 @@ for role in security-reviewer dependabot-merger; do
 done
 grep -qF '確認したコミット:' "$test_dir/registered-security-reviewer"
 grep -qF 'squad-dependabot-merge example/project project-a list --base <対象ブランチ>' "$test_dir/registered-dependabot-merger"
-echo 'PASS followup: セットアップを 2 回流したあとの監査と Dependabot の登録に、デフォルトブランチの取得と結果の行が残る'
+echo 'PASS followup: セットアップを 2 回実行したあとの監査と Dependabot の登録に、デフォルトブランチの取得と結果の行が残る'
 
 followup_completed_one
 : >"$TEST_DB/calls"; run; no_writes
@@ -36,7 +36,7 @@ run
 jq -e 'any(.[]; .member_id=="agent-planner" and .role!="old")' "$TEST_DB/roster.json" >/dev/null
 jq -e 'all(.[]; .status=="paused" and .description!="old") and .[0].execution_mode=="create_issue"' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'length==2 and .[0].cron_expression=="0 10 * * 1" and .[0].timezone=="Asia/Tokyo" and .[0].enabled==false and .[1].kind=="webhook"' "$TEST_DB/triggers-auto-1.json" >/dev/null
-echo 'PASS followup: 既存の指示・役・担当の設定とスケジュールを更新し、停止状態と手動の Webhook を保つ'
+echo 'PASS followup: 既存の指示・ロール・担当の設定とスケジュールを更新し、停止状態と手動の Webhook を保つ'
 
 cp "$TEST_DB/agents.json" "$test_dir/agents-before"
 export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
@@ -46,12 +46,12 @@ jq -e 'length==3 and all(.[]; .assignee_id|IN("agent-security-reviewer","agent-d
 cmp "$TEST_DB/agents.json" "$test_dir/agents-before"
 for role in codex-implementer codex-fixer codex-principal; do grep -q "demo-$role-owner" "$test_dir/err"; done
 jq -e 'length==3 and all(.[]; startswith("demo-codex-"))' "$TEST_DB/removed-targets.json" >/dev/null
-echo 'PASS followup: 使わなくなった役は名簿から外し、エージェントを消さずに名前を表示する'
+echo 'PASS followup: 使わなくなったロールはロールの一覧から外し、エージェントを消さずに名前を表示する'
 unset TEST_DISABLED
 run
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
 jq -e 'any(.[]; .member_id=="agent-planner")' "$TEST_DB/roster.json" >/dev/null
-echo 'PASS followup: 役を戻すと同じ実 ID を名簿へ戻し、対応するオートパイロットを用意する'
+echo 'PASS followup: ロールを戻すと同じ実 ID をロールの一覧へ戻し、対応するオートパイロットを用意する'
 
 jq 'map(if .assignee_id!="agent-usage-monitor" then .assignee_id="other-member-agent" | .description="Other member" else .project_id="another-project" | .description="Other project" end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 cp "$TEST_DB/autopilots.json" "$test_dir/other-autopilots"

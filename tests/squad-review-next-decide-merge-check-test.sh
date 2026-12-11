@@ -39,7 +39,7 @@ ok_round
 printf '{"headRefOid": "%s"}\n' "$old" >"$test_dir/head.json"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$old" "コンフリクト: MERGEABLE head: $sha" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
-echo 'PASS review-next-decide: 最上位の役があれば、PR の今の head を最終レビューの確認したコミットと照合し、一致しなければ書かない'
+echo 'PASS review-next-decide: 最上位のロールがあれば、PR の今の head を最終レビューの確認したコミットと照合し、一致しなければ書かない'
 
 reset
 set_merge_roster
@@ -86,8 +86,8 @@ final_round final-1 "$sha" round-1
 result final-1 claude-principal ✅ "$sha" なし
 run final-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "QA の役がないのに止まっている: $(<"$test_dir/out")"
-echo 'PASS review-next-decide: QA が選ばれる変更で組に QA の結果がなければ、確認を流さずにリーダーに任せる'
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "QA のロールがないのに止まっている: $(<"$test_dir/out")"
+echo 'PASS review-next-decide: QA が選ばれる変更で組に QA の結果がなければ、確認を実行せずにリーダーに任せる'
 
 reset
 final_ok

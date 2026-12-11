@@ -70,7 +70,7 @@ CHARS = re.compile(r"[A-Za-z0-9_./*?@+=~-]+")
 
 def compile_pattern(pattern):
     if not CHARS.fullmatch(pattern) or pattern.startswith("/"):
-        raise ValueError("型の文字が不正")
+        raise ValueError("パターンの文字が不正")
     out = []
     i = 0
     while i < len(pattern):
@@ -108,7 +108,7 @@ def parse(text):
             raise ValueError(f"{number} 行目の列の数が不正")
         names = columns[1].split(",")
         if any(name not in KNOWN for name in names):
-            raise ValueError(f"{number} 行目に知らない役の名前がある")
+            raise ValueError(f"{number} 行目に知らないロールの名前がある")
         try:
             rules.append((compile_pattern(columns[0]), set(names)))
         except ValueError as error:
@@ -465,7 +465,7 @@ if kind == "diagnosis":
 if kind == "unknown":
     stop("回の種類が分からない", True)
 if not waited(round_comment):
-    stop("返事の結果が読めない: 返事を待つ役の行がない", True)
+    stop("返事の結果が読めない: 返事を待つロールの行がない", True)
 commit = field(round_comment, "確認するコミット:")
 if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
     stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", True)
@@ -513,14 +513,14 @@ mismatched = [entry for entry in results if not matches(entry["result"], entry["
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
-        stop(f"確認したコミットが合わない役が名簿にない: {', '.join(unknown)}")
-    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直す役:") or "") if name]
+        stop(f"確認したコミットが合わないロールがロールの一覧にない: {', '.join(unknown)}")
+    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
-        stop(f"確認したコミットが前の回でも合わなかった役がいる: {'、'.join(again)}")
+        stop(f"確認したコミットが前の回でも合わなかったロールがいる: {'、'.join(again)}")
     if kind == "final":
         if any(entry["id"] not in principal_ids for entry in mismatched):
-            stop("最終レビューの回で、最上位の役以外の確認したコミットが合わない")
+            stop("最終レビューの回で、最上位のロール以外の確認したコミットが合わない")
         scope, pick = field(round_comment, "見る範囲:"), field(round_comment, "振り分け:")
         if not scope or not pick:
             stop("最終レビューの回に 見る範囲: か 振り分け: の行がない")
@@ -560,7 +560,7 @@ flagged = [
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
-    stop("短い道に重要のマークがある（通常の道へ戻して設計を頼む）")
+    stop("短縮フローに重要のマークがある（通常フローへ戻して設計を頼む）")
 
 failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
 if failed:
@@ -573,15 +573,15 @@ if failed:
     if marked:
         review_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("has_kind_line") and info.get("kind") != "diagnosis"}
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
-            stop("マークがあり、最上位の役の結果がタスクにない（設計と PR の見直しが要る）")
+            stop("マークがあり、最上位のロールの結果がタスクにない（設計と PR の見直しが要る）")
     if count >= 1:
-        stop("修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）")
+        stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
 def final_pending(round_of):
     ids = waited(round_of)
     if not ids:
-        return "返事を待つ役の行がない"
+        return "返事を待つロールの行がない"
     for role_id in ids:
         name = key_of.get(role_id, role_id)
         reply = latest_reply(round_of, role_id)
@@ -608,7 +608,7 @@ DISPOSITION_KINDS = ("要件の外", "基準と食い違う", "直すと悪く�
 
 
 def safe_name(name):
-    return re.sub(r"^[<>`~#*+-]+", "", tidy(name)) or "役"
+    return re.sub(r"^[<>`~#*+-]+", "", tidy(name)) or "ロール"
 
 
 def finding_list(reply):
@@ -1036,7 +1036,7 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
-	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ部品> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
+	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
 
@@ -1153,7 +1153,7 @@ if previous:
     info = parsed.get(previous)
     if info is None:
         fail("前の回の列挙の行を読めない")
-    lines = [line for line in info["placed"] if line.startswith("列挙を頼む部品:")]
+    lines = [line for line in info["placed"] if line.startswith("列挙を頼む箇所:")]
     review_rounds = [line for line in info["placed"] if line.startswith("レビューの回:")]
     if form != "final" and review_rounds in (["レビューの回: 初回"], ["レビューの回: 再確認"]):
         lines = review_rounds + lines
@@ -1169,7 +1169,7 @@ else:
         latest = fixes[-1]
         previous_commit = shared["reviewed_commit"](sequence[latest])
         reviewed_by = shared["reviewed_roles"](sequence[latest])
-        reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
+        reviewed = any(any(line.startswith("返事を待つロール:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
         if not reviewed:
             for line in parsed[sequence[latest]]["placed"]:
                 if not line.startswith("頼む範囲:"):
@@ -1177,7 +1177,7 @@ else:
                 found = re.fullmatch(r"頼む範囲: 種類単位（(.+)）", line)
                 if found is None:
                     fail("頼む範囲: の行の形が違う")
-                lines.append("列挙を頼む部品: " + found[1])
+                lines.append("列挙を頼む箇所: " + found[1])
 asked = sum(
     1 for key in sequence
     if parsed[key]["agent"] and parsed[key]["author"] in shared["leaders"]
@@ -1236,9 +1236,9 @@ request() {
 	task=$(squad_cli_read issue-get "$issue") || fail 'タスクを読めない'
 	pr=$(pr_of "$task") || fail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	url=$(jq -r .url <<<"$pr")
-	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドの名簿を読めない'
+	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
 	valid=$(valid_of "$roster")
-	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E の役がない'
+	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E のロールがない'
 
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
@@ -1252,7 +1252,7 @@ request() {
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
-	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
+	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
 	local previous range_lines='' number
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
@@ -1278,12 +1278,12 @@ request() {
 	while IFS= read -r id; do
 		ids+=("$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster")")
 	done < <(jq -r '.[]' <<<"$selected")
-	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
 	{
 		printf '確認するコミット: %s\n' "$commit"
-		printf '返事を待つ役: %s\n' "$mentions"
+		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
@@ -1333,11 +1333,11 @@ role_mention() {
 
 stop_for_ci_monitor_error() {
 	local status=$1 out=$2
-	if [[ $status == 3 && $out == 'CI の見張り役を決められない（'*'）' && $out != *$'\n'* ]]; then
+	if [[ $status == 3 && $out == 'CI の監視ロールを決められない（'*'）' && $out != *$'\n'* ]]; then
 		stop_leader "$out"
 	fi
-	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の見張り役を読めない' ]]; then
-		dfail 'CI の見張り役を読めない'
+	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の監視ロールを読めない' ]]; then
+		dfail 'CI の監視ロールを読めない'
 	fi
 }
 
@@ -1346,7 +1346,7 @@ register_ci() {
 	out=$("$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" --leader "$leader" 2>"$work/pr-watch.err") || status=$?
 	if ((status != 0)); then
 		stop_for_ci_monitor_error "$status" "$out"
-		stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+		stop_leader 'CI の監視を入れられない（squad-pr-watch ci が 0 以外で終わった）'
 	fi
 }
 
@@ -1450,7 +1450,7 @@ ci_wait_step() {
 	local issue=$1 round=$2 leader=$3 watcher=$4 out status=0 line state
 	register_ci "$issue" "$watcher" "$round" "$leader"
 	out=$("$script_dir/squad-pr-watch" ci-wait "$issue" "$leader" "$round" ${FIRED:+"$FIRED"} ${EXPECT_CHECKS:+"--expect-checks=$EXPECT_CHECKS"} 2>/dev/null) || status=$?
-	((status == 0)) || dfail "CI の待ちを流せない（squad-pr-watch ci-wait が ${status} で終わった）"
+	((status == 0)) || dfail "CI の待ちを実行できない（squad-pr-watch ci-wait が ${status} で終わった）"
 	line=$(grep -m1 '^CI[ :]' <<<"$out" || true)
 	[[ -n $line ]] || dfail 'CI の待ちの行を読めない（squad-pr-watch ci-wait）'
 	case $line in
@@ -1660,7 +1660,7 @@ merge_checks() {
 		else
 			line=$(grep -m1 '^紐付け:' <<<"$out" || true)
 			[[ -z $line ]] || stop_leader "$line"
-			WATCH_LINE=$(grep -m1 '^見張り:' <<<"$out" || true)
+			WATCH_LINE=$(grep -m1 '^監視:' <<<"$out" || true)
 			[[ -n $WATCH_LINE ]] || WATCH_FAILED=true
 		fi
 	fi
@@ -1724,7 +1724,7 @@ write_merge_body() {
 		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
-		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短い道）\n'
+		[[ $(jq -r '.short_path' <<<"$res") != true ]] || printf '最終レビューなし（短縮フロー）\n'
 		[[ -z ${BASE_ONLY_LINE:-} ]] || printf '%s\n' "$BASE_ONLY_LINE"
 		printf '%s\n' "$CONF_LINE"
 		[[ -z ${UPDATE_LINE:-} ]] || printf '%s\n' "$UPDATE_LINE"
@@ -1742,7 +1742,7 @@ write_merge_body() {
 				printf '紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `%s`\n' "$PR_URL"
 			fi
 			if [[ $WATCH_FAILED == true ]]; then
-				printf '紐付いていない PR の見張りを登録できませんでした。ホストでセットアップを流し直してください。\n'
+				printf '紐付いていない PR の監視を登録できませんでした。ホストでセットアップを再実行してください。\n'
 			else
 				printf '%s\n' "$WATCH_LINE"
 			fi
@@ -1822,7 +1822,7 @@ human_call() {
 	{
 		printf '[@%s](mention://member/%s) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n' "$name" "$creator"
 		printf '%s\n' '「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。'
-		printf '%s\n' '「進める」は、上限に近いまま役を選んで頼みます。使用上限に達すると、役の実行が止まることがあります。'
+		printf '%s\n' '「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。'
 		printf '%s\n' '「利用枠を足した」は、使用率を読み直して続けます。'
 		printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻まで効きます。'
 		printf '前の回: %s\n' "$round"
@@ -1843,9 +1843,9 @@ pick_role() {
 	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${scene:+"$scene"} --round "$round" 2>/dev/null) || status=$?
 	case $status in
 	0)
-		PICK_ROLE=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+		PICK_ROLE=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 		PICK_LINE=$(grep -m1 '^振り分け: ' <<<"$out" || true)
-		[[ -n $PICK_ROLE && -n $PICK_LINE ]] || dfail '役の選び方の出力を読めない（squad-usage-wait pick）'
+		[[ -n $PICK_ROLE && -n $PICK_LINE ]] || dfail 'ロールの選び方の出力を読めない（squad-usage-wait pick）'
 		return 0
 		;;
 	3)
@@ -1864,7 +1864,7 @@ pick_role() {
 		human_call "$issue" "$round" "$wait_line" "$task" "$work"
 		exit 0
 		;;
-	*) dfail "役を選べない（squad-usage-wait pick が ${status} で終わった）" ;;
+	*) dfail "ロールを選べない（squad-usage-wait pick が ${status} で終わった）" ;;
 	esac
 }
 
@@ -1896,12 +1896,12 @@ decide() {
 	jq -e --arg round "$round" 'any(.[]; .id == $round)' "$work/comments.json" >/dev/null || dfail '返事の組を読めない（回のコメントがない）'
 	SQUAD=$(squad_cli_squad_for_round "$(<"$work/comments.json")" "$round") || squad_status=$?
 	[[ $squad_status != 3 ]] || stop_leader "$SQUAD"
-	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない（回を書いた役から `前の回:` をたどっても、リーダーの回に着かない）'
-	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドの名簿を読めない'
+	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない（回を書いたロールから `前の回:` をたどっても、リーダーの回に着かない）'
+	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドのロールの一覧を読めない'
 	printf '%s' "$roster" >"$work/roster.json"
 	leader=$(jq -r '.leader // empty' <<<"$roster")
 	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
-	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位の役を名簿から読めない'
+	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位のロールをロールの一覧から読めない'
 	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
@@ -1926,10 +1926,10 @@ decide() {
 	case $ci_monitor_status in
 	0) ;;
 	3) stop_leader "$ci_monitor" ;;
-	*) dfail 'CI の見張り役を読めない' ;;
+	*) dfail 'CI の監視ロールを読めない' ;;
 	esac
 	roster=$(jq -c --arg id "$ci_monitor" '.roles["ci-monitor"] = {id: $id}' <<<"$roster") \
-		|| dfail '名簿の CI の見張り役を置き換えられない'
+		|| dfail 'ロールの一覧の CI の監視ロールを置き換えられない'
 	if [[ $action == merge ]]; then
 		for attempt in 1 2; do
 			MERGE_REDO_HEAD=''
@@ -1959,21 +1959,21 @@ decide() {
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1
-			mention=$(role_mention "$roster" "$role_key") || dfail "名簿にない役: $role_key"
+			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
 		done < <(jq -r '.roles[].key' <<<"$res")
 		leave_ci_wait "$issue" "$task"
-		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
 		{
 			[[ $form != final ]] || printf '見直しの種類: 最終レビュー\n'
 			printf '確認するコミット: %s\n' "$commit"
 			[[ $form != final ]] || printf '見る範囲: %s\n' "$(jq -r .scope <<<"$res")"
-			printf '返事を待つ役: %s\n' "$mentions"
+			printf '返事を待つロール: %s\n' "$mentions"
 			[[ $form != final ]] || printf '振り分け: %s\n' "$(jq -r .pick <<<"$res")"
-			printf 'コミットが合わず頼み直す役: %s\n' "$keys"
+			printf 'コミットが合わず頼み直すロール: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
@@ -1989,7 +1989,7 @@ decide() {
 		;;
 	fix)
 		pick_role "$issue" "$round" fix '' "$task" "$work"
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正の役が名簿にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
 		leave_ci_wait "$issue" "$task"
 		body=$(mktemp tmp/squad-review-fix.XXXXXX) || dfail '本文のファイルを作れない'
 		{
@@ -2006,7 +2006,7 @@ decide() {
 	final)
 		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役が名簿にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位のロールがロールの一覧にない: $PICK_ROLE"
 		range='PR の差分全体'
 		prev=$(jq -r '.previous // empty' <<<"$res")
 		if [[ -n $prev ]]; then
@@ -2019,13 +2019,13 @@ decide() {
 			fi
 		fi
 		leave_ci_wait "$issue" "$task"
-		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "$role_id" >/dev/null || dfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "$role_id" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
 		{
 			printf '見直しの種類: 最終レビュー\n'
 			printf '確認するコミット: %s\n' "$commit"
 			printf '見る範囲: %s\n' "$range"
-			printf '返事を待つ役: %s\n' "$mention"
+			printf '返事を待つロール: %s\n' "$mention"
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
@@ -2095,8 +2095,8 @@ if not re.fullmatch(r"[1-9][0-9]*", cfg["times"]):
 if not cfg["failures"]:
     usage("--failure が要る（失敗の種類と対象）")
 for kind, target in cfg["failures"]:
-    if kind not in ("同じ誤り", "同じ部品"):
-        usage("--failure の種類は「同じ誤り」か「同じ部品」")
+    if kind not in ("同じ誤り", "同じ箇所"):
+        usage("--failure の種類は「同じ誤り」か「同じ箇所」")
     check_value("--failure の対象", target)
 design = cfg["design"]
 if design is not None:
@@ -2110,14 +2110,14 @@ pick = read_text(cfg["pick"], "pick の出力のファイル").replace("\r\n", "
 if EVIDENCE_CONTROL.search(pick):
     usage("pick の出力に制御文字がある")
 pick_lines = pick.split("\n")
-roles = [line for line in pick_lines if line.startswith("役:")]
+roles = [line for line in pick_lines if line.startswith("ロール:")]
 splits = [line for line in pick_lines if line.startswith("振り分け:")]
 if len(roles) != 1 or len(splits) != 1:
-    usage("pick の出力に、役: の行と振り分け: の行が 1 つずつ要る")
-role = roles[0][len("役:"):].strip()
+    usage("pick の出力に、ロール: の行と振り分け: の行が 1 つずつ要る")
+role = roles[0][len("ロール:"):].strip()
 split = splits[0].rstrip(" \t")
 if role == "" or split.strip() == "振り分け:":
-    usage("pick の出力の役: か振り分け: の値が空")
+    usage("pick の出力のロール: か振り分け: の値が空")
 
 evidence = read_text(cfg["evidence"], "根拠のファイル").replace("\r\n", "\n").replace("\r", "\n")
 if EVIDENCE_CONTROL.search(evidence):
@@ -2137,12 +2137,12 @@ head = [
     "見直しの種類: " + ("診断" if design is None else "設計と PR の見直し"),
 ]
 head += [f"診断の依頼: {cfg['times']} 回目。失敗: {kind} {target}" for kind, target in cfg["failures"]]
-head.append("返事を待つ役: " + cfg["mention"])
+head.append("返事を待つロール: " + cfg["mention"])
 head.append("確認するコミット: " + cfg["commit"])
 head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
 if design is not None:
     if design[0] == "rework":
-        head.append(f"手戻りの見直し: 頼んだ。合図: 修正の依頼が 4 回目。理由: {design[1]}")
+        head.append(f"手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: {design[1]}")
     else:
         head.append(f"重要のマーク: 付けた。基準: {design[1]}。理由: {design[2]}")
 head.append(split)
@@ -2151,7 +2151,7 @@ body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + li
 text = "\n".join(body) + "\n"
 links = re.findall(r"mention://[^\s)]*", text, re.IGNORECASE)
 if links != ["mention://agent/" + cfg["id"]]:
-    unreadable("組んだ本文のメンションのリンクが、返事を待つ役のリンク 1 つだけでない（" + str(len(links)) + " 件）")
+    unreadable("組んだ本文のメンションのリンクが、返事を待つロールのリンク 1 つだけでない（" + str(len(links)) + " 件）")
 sys.stdout.write(text)
 DIAGNOSEPY
 
@@ -2203,12 +2203,12 @@ diagnose() {
 	role=$(python3 -I -c "$DIAGNOSE_PY" validate <<<"$cfg") || exit $?
 
 	if [[ $role != claude-principal && $role != codex-principal ]]; then
-		echo "pick の役: が最上位の役のキーでない（${role}）" >&2
+		echo "pick のロール: が最上位のロールのキーでない（${role}）" >&2
 		exit 2
 	fi
 	mkdir -p tmp
-	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドの名簿を読めない'
-	mention=$(role_mention "$roster" "$role") || dgfail "名簿に ${role} がない"
+	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドのロールの一覧を読めない'
+	mention=$(role_mention "$roster" "$role") || dgfail "ロールの一覧に ${role} がない"
 	id=$(jq -r --arg role "$role" '.roles[$role].id' <<<"$roster")
 	cfg=$(jq -c --arg mention "$mention" --arg id "$id" --arg range "$SQUAD_READ_RANGE_DIAGNOSE" --arg range_design "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		'. + {mention: $mention, id: $id, read_range: $range, read_range_design: $range_design}' <<<"$cfg")
@@ -2227,10 +2227,10 @@ diagnose() {
 	out=$(jq -Rs '[{id: "self", author_type: "agent", author_id: "self-leader", created_at: "2000-01-01T00:00:00Z", content: .}]' <"$body")
 	if ! squad_cli_control analyze "$out" '["self-leader"]' null | jq -e --arg kind "$expect_kind" '.rounds.self | .ok and .kind == $kind' >/dev/null; then
 		rm -f -- "$body"
-		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つ役: の行の置き方）'
+		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つロール: の行の置き方）'
 	fi
 
-	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'; }
+	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
 	status=0
 	out=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
 	rm -f -- "$body"
@@ -2256,7 +2256,7 @@ check_body() {
 	fi
 	leader=${MULTICA_AGENT_ID:-}
 	if [[ -z $leader ]]; then
-		echo 'MULTICA_AGENT_ID がないため、スクワッドの名簿を読めません' >&2
+		echo 'MULTICA_AGENT_ID がないため、スクワッドのロールの一覧を読めません' >&2
 		exit 2
 	fi
 	squad=$(squad_cli_squad_for_leader "$leader") || exit 2

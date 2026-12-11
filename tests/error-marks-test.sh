@@ -29,18 +29,18 @@ mv "$test_dir/package/MANIFEST" "$test_dir/MANIFEST.saved"
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/package/setup.sh" </dev/null || true
 ! grep -qF "$esc" "$test_dir/err"
 tr -d '\r' <"$test_dir/err" | grep -qE '^エラー: 原本のファイルが不足しているか改変されています。MANIFEST がありません。'
-tr -d '\r' <"$test_dir/err" | grep -qxF 'エラー: 原本のファイルが不足しているか改変されています。MANIFEST がありません。 原本を取り直して、流してください。'
+tr -d '\r' <"$test_dir/err" | grep -qxF 'エラー: 原本のファイルが不足しているか改変されています。MANIFEST がありません。 原本を取り直して、実行してください。'
 ! grep -qF 'clone' "$test_dir/err"
 mv "$test_dir/MANIFEST.saved" "$test_dir/package/MANIFEST"
 echo 'PASS marks: MANIFEST の確認より前の die は、端末でも制御文字を出さずマークだけを付ける'
 
 TEST_LOGIN=no pty_err TERM=xterm-256color
 grep -qF "$esc[1;38;5;196mエラー: Multica の接続とログインを確認してください。$esc[0m" "$test_dir/pty-err"
-grep -qF "$esc[1;38;5;196mエラー: ログイン後に流し直してください。ここではログインや設定の変更を行いません。$esc[0m" "$test_dir/pty-err"
+grep -qF "$esc[1;38;5;196mエラー: ログイン後に再実行してください。ここではログインや設定の変更を行いません。$esc[0m" "$test_dir/pty-err"
 tr -d '\r' <"$test_dir/pty-err" | grep -qxF 'multica --server-url https://example.test login'
 TEST_LOGIN=no pty_err TERM=dumb
 ! grep -qF "$esc" "$test_dir/pty-err"
-tr -d '\r' <"$test_dir/pty-err" | grep -qxF 'エラー: ログイン後に流し直してください。ここではログインや設定の変更を行いません。'
+tr -d '\r' <"$test_dir/pty-err" | grep -qxF 'エラー: ログイン後に再実行してください。ここではログインや設定の変更を行いません。'
 no_state
 echo 'PASS marks: MANIFEST の確認のあとの die はマークと色を付け、色を付けない画面でもマークで分かる'
 
@@ -70,7 +70,7 @@ root=$1
 source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/questions.sh"
 ui_init
-question_begin 題 説明 例
+question_begin タイトル 説明 例
 question_notice=$'一行目\n二行目'
 question_notice_show
 question_notice_kind=warning

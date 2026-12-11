@@ -9,14 +9,14 @@ proceed_dual 0 "$near_out"
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
 run implement 小さい
 expect_status 0
-expect_out "役: codex-implementer
-振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: implement"
+expect_out "ロール: codex-implementer
+振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: implement"
 [[ $(dispatch_calls) == 'implement 小さい|implement 小さい --allow-near' && $(wakeup_count) == 0 ]]
-proceed_dual 0 $'役: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
+proceed_dual 0 $'ロール: claude-fixer\n振り分け: Claude（両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
 run fix
 expect_status 0
-grep -qxF "役: claude-fixer" "$test_dir/out"
+grep -qxF "ロール: claude-fixer" "$test_dir/out"
 grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: fix" "$test_dir/out"
 [[ $(dispatch_calls) == 'fix|fix --allow-near' && $(wakeup_count) == 0 ]]
 proceed_dual 0 "$near_out"
@@ -25,7 +25,7 @@ add_comment agent orchestrator rec1 $((now - 500)) "$(answer_line 進める $((n
 run implement 小さい
 expect_status 0
 grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-4)。工程: implement" "$test_dir/out"
-echo 'PASS usage-wait pick: 両系統が上限に近くても「進める」が効いていれば、--allow-near で呼び直した役を選び、答えの 1 文を足す。待たず、起こしを置かない'
+echo 'PASS usage-wait pick: 両ランタイムが上限に近くても「進める」が効いていれば、--allow-near で呼び直したロールを選び、答えの 1 文を足す。待たず、再開の予約を置かない'
 
 proceed_dual 2 ''
 usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
@@ -47,7 +47,7 @@ put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 
 run implement 小さい
 expect_status 3
 expect_wake_at $((now + 5000))
-echo 'PASS usage-wait pick: 「進める」が効いていても、どの系統も上限に達していれば「待つ」と同じに待ち、末尾に頼める系統がない文を出し、人間を呼ばない'
+echo 'PASS usage-wait pick: 「進める」が効いていても、どのランタイムも上限に達していれば「待つ」と同じに待ち、末尾に頼めるランタイムがない文を出し、人間を呼ばない'
 
 proceed_dual 0 "$near_out"
 usage 85 $((now + 100000)) 90 $((now + 3600)) 82 $((now + 100000)) true
@@ -76,12 +76,12 @@ expect_out "$(wait_answer_line implement $((now + 4000)) "$now" $((now + 4000)) 
 echo 'PASS usage-wait pick: 「待つ」と「進める」は、答えた時刻が新しい記録に切り替わる'
 
 reset
-printf '役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
 touch "$test_dir/issue-list-fail"
 run implement 小さい
 expect_status 0
-expect_out $'役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%。工程: implement'
+expect_out $'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%。工程: implement'
 [[ $(dispatch_calls) == 'implement 小さい' ]]
 echo 'PASS usage-wait pick: 使用率が 80% 未満なら、「進める」の記録を読まず、今のとおり選ぶ'
 
@@ -89,8 +89,8 @@ wait_setup 100000
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
 run planner
 expect_status 0
-expect_out "役: planner
-振り分け: Claude（片系統の構成）。Claude 週 90%・5 時間 10%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner"
+expect_out "ロール: planner
+振り分け: Claude（片ランタイムの構成）。Claude 週 90%・5 時間 10%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner"
 [[ $(wakeup_count) == 0 ]]
 reset
 set_roster planner
@@ -106,8 +106,8 @@ usage 10 $((now + 100000)) 10 $((now + 100000)) 90 $((now + 100000)) true
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) '上限に近い枠: Codex 週 90%')"
 run designer
 expect_status 0
-expect_out "役: designer
-振り分け: Codex（片系統の構成）。Codex 週 90%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: designer"
+expect_out "ロール: designer
+振り分け: Codex（片ランタイムの構成）。Codex 週 90%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: designer"
 usage 10 $((now + 100000)) 10 $((now + 100000)) 82 $((now + 100000)) false
 run designer
 expect_status 3
@@ -126,7 +126,7 @@ put_record rec1 $((now - 2000)) "$(answer_line 進める $((now - 5000)) $((now 
 run planner
 expect_status 3
 expect_out "使用率の待ち: planner を $(iso $((now + 18000))) まで待つ。待ち始め: $(iso "$now")。$claude90"
-echo 'PASS usage-wait pick: 片系統の構成と planner・designer は、「進める」が効いていて上限に達していなければ選び、達していれば「待つ」と同じに待つ'
+echo 'PASS usage-wait pick: 片ランタイムの構成と planner・designer は、「進める」が効いていて上限に達していなければ選び、達していれば「待つ」と同じに待つ'
 
 proceed_dual 0 "$near_out"
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
@@ -141,7 +141,7 @@ touch "$test_dir/issue-list-fail"
 run planner
 expect_status 1
 [[ ! -s $test_dir/out && $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait pick: 答えの記録を読めなければ、「進める」の判断でも終了 1。役を選ばず、起こしも置かない'
+echo 'PASS usage-wait pick: 答えの記録を読めなければ、「進める」の判断でも終了 1。ロールを選ばず、再開の予約も置かない'
 
 decide_call_comment() {
 	add_comment agent orchestrator call1 $((now - 900)) "$(printf '人間の判断が要ります。\n前の回: round-7\n使用率の待ち: implement は %s まで待つと通算 24 時間を超える。待ち始め: %s。%s' "$(iso $((now + 100000)))" "$(iso $((now - 900)))" "$both_near")"
@@ -160,4 +160,4 @@ run implement 小さい
 expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "$both_near")"
 assert_jq '(.instruction | contains("回:") | not) and (.instruction | contains("squad-review-next decide") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS usage-wait pick: --round なしの pick は、「進める」なら終了 0、「待つ」なら終了 3 で、待ちの起こしに回と decide の流し直しを書かない'
+echo 'PASS usage-wait pick: --round なしの pick は、「進める」なら終了 0、「待つ」なら終了 3 で、待ちの再開の予約に回と decide の再実行を書かない'

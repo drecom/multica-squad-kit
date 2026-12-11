@@ -10,7 +10,7 @@ deny() {
 }
 
 undecided() {
-	echo "git push のガード: SSH のコマンドを判定できないので止めた。許可の一覧の問題ではありません。リモートコマンドが git-upload-pack・git-upload-archive・git-receive-pack のどれでもない SSH の操作（Git LFS の取得の git-lfs-authenticate、リモートコマンドなしの接続など）は、判定できないので止めます。LFS のオブジェクトなどが要るときは、人が役の外で取得してください" >&2
+	echo "git push のガード: SSH のコマンドを判定できないので止めた。許可の一覧の問題ではありません。リモートコマンドが git-upload-pack・git-upload-archive・git-receive-pack のどれでもない SSH の操作（Git LFS の取得の git-lfs-authenticate、リモートコマンドなしの接続など）は、判定できないので止めます。LFS のオブジェクトなどが要るときは、人がロールの外で取得してください" >&2
 	exit 1
 }
 

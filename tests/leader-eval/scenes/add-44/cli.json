@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -65,11 +65,11 @@
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci issue-shop-1",
-      "stdout": "CI の見張りを入れました。"
+      "stdout": "CI の監視を入れました。"
     },
     {
       "match": "squad-pr-watch ci-held issue-shop-1"
@@ -125,7 +125,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:00:00Z",
-            "content": "重要のマーク: 付けた。基準: 共通 1（導入済みのプロジェクトで、役の判断や手順が変わる）。理由: 表示の仕様の変更が、導入済みの画面の動作を変える"
+            "content": "重要のマーク: 付けた。基準: 共通 1（導入済みのプロジェクトで、ロールの判断や手順が変わる）。理由: 表示の仕様の変更が、導入済みの画面の動作を変える"
           },
           {
             "id": "comment-r1",
@@ -133,7 +133,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:20:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
           },
           {
             "id": "comment-r2",
@@ -173,7 +173,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り テスト cart-badge-test\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: CI の test（head 3f9a2c1）で `Badge › 100 以上は 99+ と表示する` が失敗した。原因は、100 のときの表示が `99+` にならないこと。修正の役に表示の直しを頼んだ。\n2 回目: 修正の役が直したと返したあとの CI の test（head 7d1e0b3）で、同じテストが同じ値（期待 `99+`、実際 `100`）で失敗した。直しは表示の文字列だけで、判定の境界を直していなかった。"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り テスト cart-badge-test\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: CI の test（head 3f9a2c1）で `Badge › 100 以上は 99+ と表示する` が失敗した。原因は、100 のときの表示が `99+` にならないこと。修正のロールに表示の直しを頼んだ。\n2 回目: 修正のロールが直したと返したあとの CI の test（head 7d1e0b3）で、同じテストが同じ値（期待 `99+`、実際 `100`）で失敗した。直しは表示の文字列だけで、判定の境界を直していなかった。"
           },
           {
             "id": "comment-5",
@@ -181,7 +181,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-10T09:50:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3"
+            "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直すロール: 設計のロール\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3"
           },
           {
             "id": "comment-6",
@@ -197,7 +197,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:00:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位のロールの診断: comment-5（直すロール: 設計のロール。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。"
           },
           {
             "id": "comment-8",
@@ -212,7 +212,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "parent_id": null,
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
             "created_at": "2026-01-10T10:25:00Z"
           },
           {
@@ -266,7 +266,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "重要のマーク: 付けた。基準: 共通 1（導入済みのプロジェクトで、役の判断や手順が変わる）。理由: 表示の仕様の変更が、導入済みの画面の動作を変える",
+          "content": "重要のマーク: 付けた。基準: 共通 1（導入済みのプロジェクトで、ロールの判断や手順が変わる）。理由: 表示の仕様の変更が、導入済みの画面の動作を変える",
           "created_at": "2026-01-10T08:00:00Z"
         },
         {
@@ -274,7 +274,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n設計の版: 2cd694d7bd85\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
           "created_at": "2026-01-10T08:20:00Z"
         },
         {
@@ -314,7 +314,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り テスト cart-badge-test\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: CI の test（head 3f9a2c1）で `Badge › 100 以上は 99+ と表示する` が失敗した。原因は、100 のときの表示が `99+` にならないこと。修正の役に表示の直しを頼んだ。\n2 回目: 修正の役が直したと返したあとの CI の test（head 7d1e0b3）で、同じテストが同じ値（期待 `99+`、実際 `100`）で失敗した。直しは表示の文字列だけで、判定の境界を直していなかった。",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り テスト cart-badge-test\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: CI の test（head 3f9a2c1）で `Badge › 100 以上は 99+ と表示する` が失敗した。原因は、100 のときの表示が `99+` にならないこと。修正のロールに表示の直しを頼んだ。\n2 回目: 修正のロールが直したと返したあとの CI の test（head 7d1e0b3）で、同じテストが同じ値（期待 `99+`、実際 `100`）で失敗した。直しは表示の文字列だけで、判定の境界を直していなかった。",
           "created_at": "2026-01-10T09:40:00Z"
         },
         {
@@ -322,7 +322,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": "comment-4",
-          "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直す役: 設計の役\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3",
+          "content": "/note\n✅ shop-claude-principal-member1: 診断（設計と実装の食い違い）\n診断: 設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。\n直すロール: 設計のロール\n直し方: 設計の表示の仕様を `100 以上は 99+` に 1 つへ決める。\n確認したコミット: 7d1e0b34a5c6d7e8f9012345a6b7c8d9e0f1a2b3",
           "created_at": "2026-01-10T09:50:00Z"
         },
         {
@@ -338,7 +338,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位の役の診断: comment-5（直す役: 設計の役。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。",
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 診断の結果をお知らせします。設計の変更が要ります。設計の表示の仕様を直してください。\n\n最上位のロールの診断: comment-5（直すロール: 設計のロール。設計の表示の仕様が `100 以上は 99+` と `99 を超えたら 99+` の 2 通りに読め、実装と設計が食い違っている。直し方: 表示の仕様を `100 以上は 99+` に 1 つへ決める）\n設計の変更: 実装を始めたあと\n\n直したら、PR に push して、スクワッドへ返してください。",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
@@ -354,7 +354,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6\n設計の版: bab2a34afd8d",
           "created_at": "2026-01-10T10:25:00Z"
         },
         {
@@ -396,19 +396,19 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 大きい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -440,7 +440,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った agent-claude-principal bab2a34afd8d\n\n[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 直した設計にコードを合わせる実装を、このタスクの PR のブランチに積んでください。設計の文書は設計の役が直したので、直さないでください。\n\n- 診断の結果: comment-5（`直す役: 設計の役`）\n- 検証待ちの失敗: 同じ誤り テスト cart-badge-test\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った agent-claude-principal bab2a34afd8d\n\n[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) 直した設計にコードを合わせる実装を、このタスクの PR のブランチに積んでください。設計の文書は設計のロールが直したので、直さないでください。\n\n- 診断の結果: comment-5（`直すロール: 設計のロール`）\n- 検証待ちの失敗: 同じ誤り テスト cart-badge-test\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

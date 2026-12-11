@@ -135,14 +135,14 @@ jq -s --arg body "マージの依頼: $old_head" \
 	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
 check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 mv "$test_dir/squad-task.json" "$test_dir/task.json"
-echo 'PASS update-branch: 担当が役でも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
+echo 'PASS update-branch: 担当がロールでも、リーダーが今の head に依頼済みなら取り込まず、コメントも書かない'
 
 prepare
 jq -s --arg head "$old_head" '
 	def comment($id; $time; $text):
 		.[0] + {id:$id, author_type:"agent", author_id:"orchestrator", created_at:$time, content:$text};
 	[comment("final-1"; "2026-01-01T00:00:00Z";
-		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つ役: [@p](mention://agent/principal)"),
+		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つロール: [@p](mention://agent/principal)"),
 	 comment("merge-1"; "2026-01-01T00:02:00Z";
 		"> マージの依頼: " + $head + "\n> 前の回: final-1")]' \
 	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"

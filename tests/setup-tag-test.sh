@@ -42,7 +42,7 @@ run --extension ext
 grep -qxF "STUB v1.11.0|v1.11.0|--extension $test_dir/ext" "$test_dir/out"
 grep -qF '最新のタグ v1.11.0 を取り出しました' "$test_dir/err"
 head_is v1.11.0
-echo 'PASS setup-tag: main で流すと、origin の最新のリリースのタグを取り出し、拡張の絶対パスだけを渡して流し直す'
+echo 'PASS setup-tag: main で実行すると、origin の最新のリリースのタグを取り出し、拡張の絶対パスだけを渡して再実行する'
 
 fresh
 if run --no-checkout; then exit 1; fi
@@ -55,7 +55,7 @@ fresh
 if SQUAD_KIT_TAG_CHECKED_OUT=v1.11.0 run; then exit 1; fi
 grep -qF 'MANIFEST がありません' "$test_dir/err"
 head_is main
-echo 'PASS setup-tag: 流し直した側では、もう一度取り出さない'
+echo 'PASS setup-tag: 再実行した側では、もう一度取り出さない'
 
 fresh
 printf 'changed\n' >>"$test_dir/kit/payload.txt"
@@ -87,7 +87,7 @@ if run; then exit 1; fi
 grep -qF 'MANIFEST がありません' "$test_dir/err"
 ! grep -qF '取り出しました' "$test_dir/err"
 head_is main
-echo 'PASS setup-tag: 最新のタグと同じコミットなら、取り出さずにそのまま流す'
+echo 'PASS setup-tag: 最新のタグと同じコミットなら、取り出さずにそのまま実行する'
 
 if run --no-checkout --no-checkout; then exit 1; fi
 grep -qF '使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]' "$test_dir/err"

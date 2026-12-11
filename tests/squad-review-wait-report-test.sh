@@ -30,7 +30,7 @@ build_comments result:a:r1:5 plain-result:b:r2:6 >"$test_dir/comments.1.json"
 build_comments result:a:r1:5 plain-result:b:r2:6 ready:orch:posted-1:90 claim:orch:posted-2:91 >"$test_dir/comments.json"
 output=$(bash "$script" proceed test-issue r2)
 [[ $output == '返事の待ち: 次に進む' && $(posted_ready_count) == 1 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 2 and (.[0].body | startswith("返事がそろいました（見張りで拾い直しました）。\n"))' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 2 and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n"))' "$test_dir/posted.jsonl"
 echo 'PASS proceed: /note 付きとふつうのコメントの回を拾い直し、知らせを 1 つ書いて次に進む'
 
 reset_calls
@@ -40,16 +40,16 @@ for state in failed cancelled; do
 		run_fixture "$a" completed "$round_ts"
 		run_fixture "$b" "$state" "$round_ts" '利用上限'
 	} | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
+	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
 done
-echo 'PASS status: 同じ秒に始まった 2 役のうち、返した役を除いて失敗・取り消しの役だけを頼み直す'
+echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロールを除いて失敗・取り消しのロールだけを頼み直す'
 
 {
 	run_fixture "$a" completed "$round_ts" | jq '. + {trigger_comment_id: "round"}'
 	run_fixture "$b" failed "$round_ts" | jq '. + {trigger_comment_id: "previous-round"}'
 } | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
-echo 'PASS status: 同じ秒に始まった役が返し済みでも、前の回の失敗を除外'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+echo 'PASS status: 同じ秒に始まったロールが返し済みでも、前の回の失敗を除外'
 
 reset_calls
 build_comments $both >"$test_dir/comments.1.json"
@@ -68,7 +68,7 @@ assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n\n返事の回: ro
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
-echo 'PASS report: 結果、同じ役の決める記録、決めるスクリプトの順に進み、知らせは書かない'
+echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
 reset_calls
 printf '確認したコミット: abc\n返事の回: other\n結果です' >"$test_dir/plain-result.md"
@@ -92,7 +92,7 @@ bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(slept) == 20 && $(list_count) == 3 && $(jq -s length "$test_dir/posted.jsonl") == 1 && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 REVIEW_WAIT_RECHECK_SECONDS=7 bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(slept) == 20,7 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-echo 'PASS report: 待っても返していない役がいれば何も書かず決めない。待つ秒数は REVIEW_WAIT_RECHECK_SECONDS に従う'
+echo 'PASS report: 待っても返していないロールがいれば何も書かず決めない。待つ秒数は REVIEW_WAIT_RECHECK_SECONDS に従う'
 
 for existing in ready:orch:k1:7 next:orch:n1:7 claim:orch:c1:7 decide:b:d1:7; do
 	reset_calls
@@ -125,7 +125,7 @@ done
 echo 'PASS report: 記録のあとに次の依頼や次へ回す記録が見えたら決めない'
 
 
-for reason in '設計の見直しの回はリーダーが扱う' '設計への指摘: あり（設計のずれ）' '最上位の役の結果がタスクにない'; do
+for reason in '設計の見直しの回はリーダーが扱う' '設計への指摘: あり（設計のずれ）' '最上位のロールの結果がタスクにない'; do
 	reset_calls
 	build_comments $both >"$test_dir/comments.1.json"
 	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
@@ -134,7 +134,7 @@ for reason in '設計の見直しの回はリーダーが扱う' '設計への�
 	echo 3 >"$test_dir/decide-status"
 	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(posted_ready_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 3 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていた役の結果が、すべてそろいました。\n\n返した役:\n- demo-code-reviewer-test\n- demo-qa-test\n"
+	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n- demo-code-reviewer-test\n- demo-qa-test\n"
 		and (.[2].body | contains("mention://agent/") | not)
 		and (.[2].args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl" >/dev/null
 done

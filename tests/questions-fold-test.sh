@@ -63,7 +63,7 @@ awk '/^✔ ワークスペース/ {start=NR} /^  エージェント$/ {end=NR} {
 grep -qE "$esc\\[[0-9]+A" "$test_dir/tall.raw"
 grep -qF "$esc[J" "$test_dir/tall.raw"
 ! grep -aqE "$esc\\[[0-9;]*[HfBCDEFGSTK]" "$test_dir/tall.raw"
-echo 'PASS fold: 端末に収まるとき、答えた質問は 7 問とも 1 行に縮み、題・説明・選択肢・入力の行が残らない'
+echo 'PASS fold: 端末に収まるとき、答えた質問は 7 問とも 1 行に縮み、タイトル・説明・選択肢・入力の行が残らない'
 
 fold rejected "\n$happy" --size 100 100
 grep -qF "✖$esc[0m 1つ以上の番号を" "$test_dir/rejected.raw"

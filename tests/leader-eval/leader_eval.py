@@ -22,16 +22,16 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
   run-one --out DIR --scene ID --which old|new --n N ...
                                         1 回の実行。結果を DIR/result.json に書く
   run-all --out DIR --scene-ids A,B --versions old,new --runs N --jobs N ...
-                                        場面と回の全部を、並列数 jobs で流す
+                                        場面と回の全部を、並列数 jobs で実行する
   summary <runs.jsonl> <summary.md>     場面ごとの表を書く
-  usage-table <runs.jsonl> <usage.md>   最上位の役の比べの表（使用量・時間・採点）を書く
+  usage-table <runs.jsonl> <usage.md>   最上位のロールの比べの表（使用量・時間・採点）を書く
   agent-paths <runtime> [claude|codex]  評価の CLI と採点の CLI（既定 claude）の絶対パスと、スタブか本物かを出す
 
-場面の形と結果の形、流す回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
+場面の形と結果の形、実行する回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
 1 回の実行は、エラーがなく、合格の基準をすべて満たしたときに合格とする。
 判定: の行は、呼んだコマンドの記録の呼び出しの行（called・succeeded・not-called・before）と、
 投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
-1 回の評価で流す役の実行は 18 回まで（場面の数 × --runs × 流す指示の数）で、超えると終了コード 2 で止まる。
+1 回の評価で実行するロールの実行は 18 回まで（場面の数 × --runs × 実行する指示の数）で、超えると終了コード 2 で止まる。
 """
 
 SCORER_MARK = "[leader-eval-scorer]"
@@ -91,14 +91,14 @@ def parse_scene(path):
             sections[current].append(line)
     head = {}
     for line in text.splitlines():
-        m = re.match(r"^- (場面の ID|型): (.*)$", line)
+        m = re.match(r"^- (場面の ID|\u578b): (.*)$", line)
         if m:
             if m.group(1) in head:
                 raise SceneError(f"{path}: {m.group(1)} が重複しています")
             head[m.group(1)] = m.group(2).strip()
         if line.startswith("## "):
             break
-    for key in ("場面の ID", "型"):
+    for key in ("場面の ID", "\u578b"):
         if not head.get(key):
             raise SceneError(f"{path}: 先頭に `- {key}: …` がありません")
     for heading in HEADINGS:
@@ -132,7 +132,7 @@ def parse_scene(path):
         raise SceneError(f"{path}: 合格の基準の番号が 1 から続いていません")
     return {
         "id": head["場面の ID"],
-        "type": head["型"],
+        "type": head["\u578b"],
         "event": "\n".join(sections["## 元の出来事"]).strip(),
         "input": "\n".join(sections["## 入力"]).strip(),
         "criteria": criteria,
@@ -1105,8 +1105,8 @@ def scorer_prompt(scene, criterion, calls, response, diff=None):
     comments = "\n\n".join(f"--- 投稿 {i + 1} ---\n{b}" for i, b in enumerate(posted_comments(calls))) or "（なし）"
     return (
         f"{SCORER_MARK}\n"
-        "あなたは採点の役です。エージェントの 1 回の実行が、次の合格の基準 1 項目を満たすかだけを判定してください。"
-        "ファイルは変えず、コマンドも流さないでください。基準にない観点は見ません。\n\n"
+        "あなたは採点のロールです。エージェントの 1 回の実行が、次の合格の基準 1 項目を満たすかだけを判定してください。"
+        "ファイルは変えず、コマンドも実行しないでください。基準にない観点は見ません。\n\n"
         f"## 合格の基準\n{criterion['text']}\n\n"
         f"## エージェントに渡した入力\n{scene['input']}\n\n"
         f"## エージェントが呼んだコマンド\n{commands}\n\n"
@@ -1244,7 +1244,7 @@ def summary(runs_path, out_path, role=""):
         s = scenes.setdefault(r["scene"], {"type": r.get("type", ""), "old": [], "new": []})
         s[r["which"]].append(r)
     old_name, new_name = ("今の指示", "新しい指示") if reviewer else ("今のリーダー", "新しいリーダー")
-    rows = [f"| 場面 | 型 | {old_name} | {new_name} | 落ちた基準 |", "| --- | --- | --- | --- | --- |"]
+    rows = [f"| 場面 | 種類 | {old_name} | {new_name} | 落ちた基準 |", "| --- | --- | --- | --- | --- |"]
 
     def cell(items):
         return f"{sum(1 for r in items if r['pass'])}/{len(items)}" if items else "-"
@@ -1263,7 +1263,7 @@ def summary(runs_path, out_path, role=""):
 
 def usage_table(runs_path, out_path):
     runs = [json.loads(l) for l in Path(runs_path).read_text(encoding="utf-8").splitlines() if l.strip()]
-    rows = ["| 系統 | 深さ | 処理したトークン | 出力 | 実行の時間 | 採点の合否 |", "| --- | --- | --- | --- | --- | --- |"]
+    rows = ["| ランタイム | 深さ | 処理したトークン | 出力 | 実行の時間 | 採点の合否 |", "| --- | --- | --- | --- | --- | --- |"]
     for r in runs:
         usage = r.get("usage")
         total = "未確認" if not usage else f"{usage['total']:,}"

@@ -24,7 +24,7 @@ def require(value, keys, label):
         raise AssertionError(f"{label} が JSON のオブジェクトではありません")
     for name, kind in keys.items():
         if name in value and not isinstance(value[name], kind):
-            raise AssertionError(f"{label} の {name} の型が CLI の実物と違います")
+            raise AssertionError(f"{label} の {name} のデータ型が CLI の実物と違います")
 
 
 def check_list(shape, body, keys):

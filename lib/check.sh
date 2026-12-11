@@ -19,9 +19,9 @@ check_tools() {
 		ui_error 'TOML と時刻の確認に Python 3.11 以上（tomllib）とタイムゾーンデータが必要です。macOS では brew install python、Ubuntu 24.04 では sudo apt-get install python3 tzdata を実行し、python3 のバージョンと PATH を確認してください。'
 		missing=1
 	fi
-	[[ $missing == 0 ]] || die 'manual.md の「受け取る人の準備」に従って道具を入れてから流し直してください。'
+	[[ $missing == 0 ]] || die 'manual.md の「受け取る人の準備」に従って道具を入れてから再実行してください。'
 	if ! command -v claude >/dev/null && ! command -v codex >/dev/null; then
-		die 'claude と codex がありません。利用する組織の手順で Claude Code か Codex CLI を導入し、PATH を確認して流し直してください。'
+		die 'claude と codex がありません。利用する組織の手順で Claude Code か Codex CLI を導入し、PATH を確認して再実行してください。'
 	fi
 }
 

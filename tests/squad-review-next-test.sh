@@ -25,9 +25,9 @@ for caller in someone-else ''; do
 	(cd "$test_dir" && MULTICA_AGENT_ID=$caller bash monitor/squad-review-next request test-issue trigger-1 "$sha") >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	expect_status 1
 	expect_no_comment
-	grep -q 'スクワッドの名簿を読めない' "$test_dir/err"
+	grep -q 'スクワッドのロールの一覧を読めない' "$test_dir/err"
 done
-echo 'PASS review-next: 担当がメンバーのタスクでも、呼び出したリーダーのスクワッドの名簿で依頼を書く'
+echo 'PASS review-next: 担当がメンバーのタスクでも、呼び出したリーダーのスクワッドのロールの一覧で依頼を書く'
 
 reset
 set_files README.md docs/design.md src/run.sh
@@ -90,7 +90,7 @@ docs/ qa
 DATA
 run
 expect_request "$all" '対応に当たらないファイルが 1 件あるため、有効な観点をすべて頼む'
-echo 'PASS review-next: 対応に当たらないファイルがあれば有効な観点をすべて頼み、/ を含む型は根から当てる'
+echo 'PASS review-next: 対応に当たらないファイルがあれば有効な観点をすべて頼み、/ を含むパターンは根から当てる'
 
 for bad in 'docs/ code-reviewer extra' 'docs/' '*.md reviewer' 'bad|name qa' '/abs/path qa' '*.md code-reviewer,,qa'; do
 	reset
@@ -106,7 +106,7 @@ reset
 set_files docs/design.md
 printf 'docs/ qa\n*.md nobody\n' | set_paths
 run
-grep -qF "観点: ${all}（$(all_reason 'プロジェクトの対応の2 行目に知らない役の名前がある')）" "$test_dir/out" || fail "誤りの行を書いていない: $(<"$test_dir/out")"
+grep -qF "観点: ${all}（$(all_reason 'プロジェクトの対応の2 行目に知らないロールの名前がある')）" "$test_dir/out" || fail "誤りの行を書いていない: $(<"$test_dir/out")"
 reset
 echo error >"$test_dir/paths-mode"
 run

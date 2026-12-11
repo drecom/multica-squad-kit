@@ -316,8 +316,7 @@ def check_file(path):
 
 def targets():
     found = [p for p in ENTRANCE if (ROOT / p).is_file()]
-    if (ROOT / 'STYLE.md').is_file():
-        found.append('STYLE.md')
+    found += [p for p in ('STYLE.md', 'GLOSSARY.md') if (ROOT / p).is_file()]
     return found
 
 

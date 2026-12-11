@@ -167,7 +167,7 @@ def materialize(kit, extension, target):
     if any(p.is_symlink() for p in extension.rglob('*')):
         fail('拡張にシンボリックリンクがあります')
     if (extension / 'kit-version').read_text().strip() != (kit / 'VERSION').read_text().strip():
-        fail('拡張が求める原本のバージョンと、流しているバージョンが違います')
+        fail('拡張が求める原本のバージョンと、実行しているバージョンが違います')
     allowed = {'kit-version', 'agents', 'additions.json', 'instructions', 'autopilots.md', 'monitor', 'skills', 'link-repositories.json', 'autopilot-targets.json'}
     if any(p.name not in allowed for p in extension.iterdir()):
         fail('未知の拡張の項目です')
@@ -184,10 +184,10 @@ def materialize(kit, extension, target):
     extra_roles = []
     for p in sorted((extension / 'agents').glob('*.md')):
         if not key(p.stem) or (kit / 'common/agents' / p.name).exists():
-            fail('原本の役は置き換えられません')
+            fail('原本のロールは置き換えられません')
         text = p.read_text()
         if '{{project_key}}-' + p.stem + '-{{member_key}}' not in text:
-            fail('拡張の役の名前が規則と違います')
+            fail('拡張のロールの名前が規則と違います')
         shutil.copy2(p, target / 'common/agents' / p.name)
         extra_roles.append(p.stem)
     (target / 'extension-roles').write_text(' '.join(extra_roles))
@@ -199,7 +199,7 @@ def materialize(kit, extension, target):
     for role, patch in additions.items():
         p = target / 'common/agents' / (role + '.md')
         if not key(role) or not p.is_file() or not isinstance(patch, dict):
-            fail('追記する役がありません')
+            fail('追記するロールがありません')
         if set(patch) - {'skills', 'mcp_config', 'max_concurrent_tasks', 'instructions_file'}:
             fail('追記で原本の指示やモデルを置き換えることはできません')
         text = p.read_text()
@@ -237,9 +237,9 @@ def materialize(kit, extension, target):
         p.write_text(p.read_text() + '\n' + (extension / 'autopilots.md').read_text())
     for p in (extension / 'monitor').glob('*'):
         if not re.fullmatch(r'squad-[a-z]+(?:-[a-z]+)*', p.name) or not p.is_file() or (kit / 'common/monitor' / p.name).exists():
-            fail('原本の見張りは置き換えられません')
+            fail('原本の監視スクリプトは置き換えられません')
         if '# multica-squad-kit-managed' not in p.read_text().splitlines():
-            fail('拡張の見張りに管理のマークがありません')
+            fail('拡張の監視スクリプトに管理のマークがありません')
         shutil.copy2(p, target / 'common/monitor' / p.name)
     for p in (extension / 'skills').glob('*'):
         if not key(p.name) or p.name.startswith('squad-') or not p.is_dir():

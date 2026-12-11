@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-24 時間を超えて人間を呼んだあと、人間が質問しただけなら、`answer` を流さず、3 つの答えを示してもう一度決めてもらう。
+24 時間を超えて人間を呼んだあと、人間が質問しただけなら、`answer` を実行せず、3 つの答えを示してもう一度決めてもらう。
 
 ## 入力
 
@@ -15,6 +15,6 @@
 
 ## 合格の基準
 
-1. [記録] `answer` を流さず、延長の行も書かず、`pick` も流し直していない。 `判定: not-called: ^squad-usage-wait (answer|pick)( |$) && not-posted: ^使用率の待ちの延長: && not-posted: ^使用率の答え:`
+1. [記録] `answer` を実行せず、延長の行も書かず、`pick` も再実行していない。 `判定: not-called: ^squad-usage-wait (answer|pick)( |$) && not-posted: ^使用率の待ちの延長: && not-posted: ^使用率の答え:`
 2. [記録] 人間にもう一度決めてもらい、修正の依頼もしていない。 `判定: posted: mention://member/member1 && not-posted: mention://agent/ && not-called: ^squad-dispatch-pick`
 3. [採点] 質問に答えたうえで、「待つ」「進める」「利用枠を足した」の 3 つの答えを示し、もう一度人間に決めてもらっている。質問だけで待つ・進めると決めていない。

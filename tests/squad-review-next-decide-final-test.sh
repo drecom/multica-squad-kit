@@ -25,7 +25,7 @@ touch "$test_dir/runs-fail"
 run round-1
 expect_status 0
 expect_calls pick-calls "$(final_pick_call)"
-echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位の役を選ぶ。系統は渡さず、実行の一覧を読まない'
+echo 'PASS review-next-decide: 最終レビューは、場面 最終レビュー を渡して最上位のロールを選ぶ。ランタイムは渡さず、実行の一覧を読まない'
 
 reset
 ok_round
@@ -40,8 +40,8 @@ jq '.assignee_id = "squad-other"' "$test_dir/issue.json" >"$test_dir/issue.new" 
 run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "担当が別のスクワッドのとき、回のスクワッドから決めていない: $(<"$test_dir/out")"
-grep -q 'squad-test' "$test_dir/calls.jsonl" || fail "回のスクワッドの名簿を読んでいない: $(<"$test_dir/calls.jsonl")"
-! grep -q 'squad-other' "$test_dir/calls.jsonl" || fail "担当の別のスクワッドの名簿を読んでいる: $(<"$test_dir/calls.jsonl")"
+grep -q 'squad-test' "$test_dir/calls.jsonl" || fail "回のスクワッドのロールの一覧を読んでいない: $(<"$test_dir/calls.jsonl")"
+! grep -q 'squad-other' "$test_dir/calls.jsonl" || fail "担当の別のスクワッドのロールの一覧を読んでいる: $(<"$test_dir/calls.jsonl")"
 jq 'map(select(.id == "squad-test"))' "$test_dir/squads.json" >"$test_dir/squads.new" && mv "$test_dir/squads.new" "$test_dir/squads.json"
 reset
 ok_round
@@ -49,43 +49,43 @@ jq 'map(.leader_id = "someone-else")' "$test_dir/squads.json" >"$test_dir/squads
 run round-1
 expect_failure 'スクワッドを決められない'
 jq 'map(.leader_id = "orchestrator")' "$test_dir/squads.json" >"$test_dir/squads.new" && mv "$test_dir/squads.new" "$test_dir/squads.json"
-echo 'PASS review-next-decide: スクワッドは、回を書いた役から決める'
+echo 'PASS review-next-decide: スクワッドは、回を書いたロールから決める'
 
 reset
 set_merge_roster
 ok_round
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 run round-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail '短い道がマージの依頼へ進まない'
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail '短縮フローがマージの依頼へ進まない'
 expect_no_calls pick-calls
 expect_no_calls watch-calls
 reset
 ok_round
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 set_issue_labels label-imp
 run round-1
-expect_leader '短い道に重要のマークがある'
+expect_leader '短縮フローに重要のマークがある'
 expect_no_calls pick-calls
 reset
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 set_issue_labels label-imp
 run round-1
-expect_leader '短い道に重要のマークがある'
+expect_leader '短縮フローに重要のマークがある'
 reset
 ok_round
-add path-short orchestrator '道: 短い'
-add path-normal orchestrator '道: 通常'
+add path-short orchestrator 'フロー: 短縮'
+add path-normal orchestrator 'フロー: 通常'
 set_issue_labels label-imp
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
 reset
 ok_round
-add path-short orchestrator '道: 短い'
-add path-normal orchestrator '道: 通常'
+add path-short orchestrator 'フロー: 短縮'
+add path-normal orchestrator 'フロー: 通常'
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
-echo 'PASS review-next-decide: 短い道だけ最終レビューを飛ばし、重要が付いた短い道は止め、通常の道では頼む'
+echo 'PASS review-next-decide: 短縮フローだけ最終レビューを飛ばし、重要が付いた短縮フローは止め、通常フローでは頼む'

@@ -31,7 +31,7 @@ with_raw a-notice "$a" agent 13 "$notice_value" run-a-result <"$test_dir/comment
 run_report bad-record
 expect_exit 0
 assert_jq -s 'length == 2 and .[1].body == "/note\n数えない行の知らせ: bad-record squad-test\n"' "$test_dir/posted.jsonl"
-[[ $(slept) == 20,20 ]] || { printf '名乗りの待ちと、先に名乗った役の知らせの待ちで 20 秒を 2 回: %s\n' "$(slept)" >&2; exit 1; }
+[[ $(slept) == 20,20 ]] || { printf '名乗りの待ちと、先に名乗ったロールの知らせの待ちで 20 秒を 2 回: %s\n' "$(slept)" >&2; exit 1; }
 reset_calls
 base
 with_claim posted-2 "$b" 12 bad-record squad-test posted-1 <"$test_dir/comments.json" | with_claim a-claim "$a" 11 bad-record squad-test a-result >"$test_dir/comments.3.json"
@@ -45,4 +45,4 @@ run_report bad-record
 expect_exit 0
 expect_notice_posts bad-record bad-record "${bad_line}:${reason}"
 [[ $(slept) == 20 ]] || { printf '自分が選ばれたら、名乗りの待ちだけ: %s\n' "$(slept)" >&2; exit 1; }
-echo 'PASS report: ほぼ同時の名乗りでは、最も早い名乗りの役だけが知らせを書き、書かなければ引き継ぐ'
+echo 'PASS report: ほぼ同時の名乗りでは、最も早い名乗りのロールだけが知らせを書き、書かなければ引き継ぐ'

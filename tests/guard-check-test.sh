@@ -205,7 +205,7 @@ deny
 grep -q '通常の multica がガードを選びません' "$test_dir/err"
 [[ ! -s $TEST_GUARD_CALLS ]]
 mv "$test_dir/multica-saved" "$TEMPLATE_AGENT_HOME/bin/multica"
-echo 'PASS guard-check: 役のシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
+echo 'PASS guard-check: ロールのシェルで multica が配置先のガードに解決しない場合は、許可を反映する前に止まる'
 
 for file in .zshenv env.sh; do
  reset_guards
@@ -245,7 +245,7 @@ stop_case() {
  if run; then echo "FAIL ${label}: 止まるはずの起動ファイルで通った" >&2; exit 1; fi
  grep -qF "マークのない既存の起動ファイルがあります: $kept_dir/$file" "$test_dir/err" || { echo "FAIL ${label}: 止まる文がない" >&2; cat "$test_dir/err" >&2; exit 1; }
  grep -q '何も書き換えていません' "$test_dir/err"
- grep -q '別の名前に移してから流し直してください' "$test_dir/err"
+ grep -q '別の名前に移してから再実行してください' "$test_dir/err"
  ! grep -q '実際の起動順' "$test_dir/err"
  [[ ! -s $TEST_GUARD_CALLS ]]
  [[ $(cat "$kept_dir/$other") == "$before_other" ]]
@@ -265,7 +265,7 @@ for file in .zshenv env.sh; do
   stop_case "$file $shape" "$file" "$shape"
  done
 done
-echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、役の登録の前で止まり、2 つのファイルと許可を変えず、移して流し直す案内を出す'
+echo 'PASS guard-check: マークのない起動ファイル、シンボリックリンク、ディレクトリは、ロールの登録の前で止まり、2 つのファイルと許可を変えず、移して再実行する案内を出す'
 
 reset_guards
 restore_old
@@ -305,8 +305,8 @@ for token in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; 
  export "$token=secret-test-value"
  deny
  unset "$token"
- grep -q "セットアップを流した端末に ${token} があります" "$test_dir/err"
- grep -q '新しい端末でセットアップを流し直してください' "$test_dir/err"
+ grep -q "セットアップを実行した端末に ${token} があります" "$test_dir/err"
+ grep -q '新しい端末でセットアップを再実行してください' "$test_dir/err"
  ! grep -q 'secret-test-value' "$test_dir/err" "$test_dir/out"
  [[ ! -s $TEST_GUARD_CALLS ]]
 done
@@ -314,7 +314,7 @@ reset_guards
 export GH_TOKEN=secret-a GITHUB_TOKEN=secret-b
 deny
 unset GH_TOKEN GITHUB_TOKEN
-grep -q 'セットアップを流した端末に GH_TOKEN、GITHUB_TOKEN があります' "$test_dir/err"
+grep -q 'セットアップを実行した端末に GH_TOKEN、GITHUB_TOKEN があります' "$test_dir/err"
 reset_guards
 GH_TOKEN= run
 restore_old
@@ -328,7 +328,7 @@ rm -f "$TEMPLATE_AGENT_HOME/guard/gh-empty/hosts.yml" "$TEMPLATE_AGENT_HOME/guar
 grep -q '空の gh の置き場にファイルがあります' "$test_dir/err"
 grep -q 'hosts.yml' "$test_dir/err"
 grep -q '.hidden' "$test_dir/err"
-grep -q '中のファイルを消してから、セットアップを流し直してください' "$test_dir/err"
+grep -q '中のファイルを消してから、セットアップを再実行してください' "$test_dir/err"
 [[ ! -s $TEST_GUARD_CALLS ]]
 reset_guards
 rmdir "$TEMPLATE_AGENT_HOME/guard/gh-empty"
@@ -353,7 +353,7 @@ for code in 126 2; do
 	grep -q "gh auth status の終了コード: $code" "$test_dir/err"
 	grep -q '確認した gh: ' "$test_dir/err"
 	if grep -q '端末で' "$test_dir/err"; then
-		echo '端末で gh auth status を流す案内が残っている' >&2
+		echo '端末で gh auth status を実行する案内が残っている' >&2
 		exit 1
 	fi
 	grep -q '何も変更していません' "$test_dir/err"

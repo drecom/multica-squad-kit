@@ -59,7 +59,7 @@ grep -q 'old.json' "$test_dir/err"
 echo 'PASS host-daemon: 最新の答えの接続先を使い、別の接続先の答えは名前を出して除く'
 touch -r "$TEMPLATE_AGENT_HOME/template/answers/workspace-a/project-a.json" "$TEMPLATE_AGENT_HOME/template/answers/workspace-a/old.json"
 deny
-grep -q '最後に流したセットアップの接続先を決められません' "$test_dir/err"
+grep -q '最後に実行したセットアップの接続先を決められません' "$test_dir/err"
 echo 'PASS host-daemon: 接続先を決められない同時刻の答えでは起動せず、直し方を出す'
 
 reset_host
@@ -83,7 +83,7 @@ jq -e '[.requirements[]|{workspace_id,runtimes}]==[{workspace_id:"workspace-a",r
 echo 'PASS host-daemon: ランタイムを合わせる対象をワークスペースごとに集め、古い答えは両方にする'
 
 unreadable_notice='答えのファイルを読めないので、使いません'
-shape_notice='答えのファイルの形が合わないので、使いません。不要なら消し、使うなら消してからセットアップを流し直してください'
+shape_notice='答えのファイルの形が合わないので、使いません。不要なら消し、使うなら消してからセットアップを再実行してください'
 bad_case() {
  local kind=$1 content=$2
  reset_host

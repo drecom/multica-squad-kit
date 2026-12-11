@@ -28,7 +28,7 @@ run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 18000)))"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: 待ち始めを同じ工程の待ちの行から引き継ぎ、通算 24 時間を超えたら起こしを置かず終了 4 にする'
+echo 'PASS usage-wait: 待ち始めを同じ工程の待ちの行から引き継ぎ、通算 24 時間を超えたら再開の予約を置かず終了 4 にする'
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
@@ -43,17 +43,17 @@ add_comment member human q2 $((now - 800)) '今どうなっていますか。待
 run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 18000)))"
-echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかの役の結果、24 時間を超えたあとの質問では、待ち始めを数え直さない'
+echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかのロールの結果、24 時間を超えたあとの質問では、待ち始めを数え直さない'
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'役: planner\n振り分け: Claude（片系統の構成）。Claude 週 10%。工程: planner'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%。工程: planner'
 run planner
 expect_status 3
 expect_out "使用率の待ち: planner を $(iso $((now + 18000))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%"
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'役: designer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: designer'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: designer\n振り分け: Codex（片ランタイムの構成）。Codex 週 10%。工程: designer'
 run planner
 expect_status 4
 echo 'PASS usage-wait: その工程の振り分けの行のあとは数え直し、ほかの工程のものでは数え直さない'
@@ -122,26 +122,26 @@ set_roster claude-implementer archived-codex-implementer
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 7200)) false
 run implement 小さい
 expect_status 0
-grep -qxF '役: claude-implementer' "$test_dir/out"
+grep -qxF 'ロール: claude-implementer' "$test_dir/out"
 [[ -z $(dispatch_calls) ]]
 reset
 set_roster claude-fixer other-codex-fixer
 run fix
 expect_status 0
 [[ -z $(dispatch_calls) ]]
-grep -qxF '役: claude-fixer' "$test_dir/out"
-echo 'PASS usage-wait: アーカイブ済みのエージェントとキーが合わない名前は、名簿に数えない'
+grep -qxF 'ロール: claude-fixer' "$test_dir/out"
+echo 'PASS usage-wait: アーカイブ済みのエージェントとキーが合わない名前は、ロールの一覧に数えない'
 
 reset
 set_roster claude-fixer
 run implement 小さい
 expect_status 1
-grep -qF '名簿に工程の役がない: implement' "$test_dir/err"
+grep -qF 'ロールの一覧に工程のロールがない: implement' "$test_dir/err"
 reset
 set_roster claude-implementer
 run planner
 expect_status 1
-grep -qF '名簿に工程の役がない: planner' "$test_dir/err"
+grep -qF 'ロールの一覧に工程のロールがない: planner' "$test_dir/err"
 reset
 cp "$test_dir/issue-member.json" "$test_dir/issue.current.json"
 cp "$test_dir/issue.json" "$test_dir/issue.saved.json"
@@ -150,7 +150,7 @@ run implement 小さい
 expect_status 1
 grep -qF 'タスクの担当がスクワッドではない' "$test_dir/err"
 cp "$test_dir/issue.saved.json" "$test_dir/issue.json"
-echo 'PASS usage-wait: 工程の役が名簿になければ、担当がスクワッドでなければ、終了 1'
+echo 'PASS usage-wait: 工程のロールがロールの一覧になければ、担当がスクワッドでなければ、終了 1'
 
 wait_setup -100
 run planner
@@ -171,7 +171,7 @@ run planner
 expect_status 4
 expect_out "$(exceeded_line "$start" $((now + 3600)))"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分後の再確認の時刻に起こしを置き、経過を 24 時間の判定に含める'
+echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分後の再確認の時刻に再開の予約を置き、経過を 24 時間の判定に含める'
 
 reset
 old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'

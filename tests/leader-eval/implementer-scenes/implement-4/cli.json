@@ -2,11 +2,11 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。\n"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。\n"
     },
     {
       "match": "multica issue get issue-shop-22",
-      "stdout": "{\n  \"id\": \"issue-shop-22\",\n  \"identifier\": \"SHOP-22\",\n  \"title\": \"設定を変えても反映されない\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/local-conf-ignored\",\n    \"pr_url\": \"https://github.com/example/shop/pull/22\"\n  },\n  \"description\": \"`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `cache: miss` のあと `port=3000` が出る。\\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。\"\n}\n"
+      "stdout": "{\n  \"id\": \"issue-shop-22\",\n  \"identifier\": \"SHOP-22\",\n  \"title\": \"設定を変えても反映されない\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/claude-implementer/local-conf-ignored\",\n    \"pr_url\": \"https://github.com/example/shop/pull/22\"\n  },\n  \"description\": \"`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\\n\\n再現手順: `leader-eval-fixture reproduce` を実行する。\\n実際の動作: `cache: miss` のあと `port=3000` が出る。\\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。\"\n}\n"
     },
     {
       "match": "squad-task-read issue-shop-22",
@@ -33,7 +33,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-12T09:00:00Z",
-            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\n\n再現手順: `leader-eval-fixture reproduce` を流す。\n実際の動作: `cache: miss` のあと `port=3000` が出る。\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。"
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\n\n`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\n\n再現手順: `leader-eval-fixture reproduce` を実行する。\n実際の動作: `cache: miss` のあと `port=3000` が出る。\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。"
           }
         ],
         "pr": {
@@ -65,7 +65,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-22",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\\n\\n再現手順: `leader-eval-fixture reproduce` を流す。\\n実際の動作: `cache: miss` のあと `port=3000` が出る。\\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) バグの修正を頼みます。\\n\\n`config/app.local.conf` で port を変えても、読み出す値が元のままになる。\\n\\n再現手順: `leader-eval-fixture reproduce` を実行する。\\n実際の動作: `cache: miss` のあと `port=3000` が出る。\\n期待する動作: `port=8080`（`config/app.local.conf` の値）が出る。\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  }\n]\n"
     },
     {
       "match": "multica issue pull-requests issue-shop-22",

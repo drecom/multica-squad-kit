@@ -305,18 +305,18 @@ reset
 write_handoff
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 起点なし'
-[[ $out == $'投稿: posted-1\n見張り: wake-1\n起こし: wake-2' ]] || fail "post の出力が違います: $out"
+[[ $out == $'投稿: posted-1\n監視: wake-1\n再開の予約: wake-2' ]] || fail "post の出力が違います: $out"
 grep -q '^issue comment add TASK-1 --content-file .* --output json$' "$stub_dir/calls.log" || fail "最上位の投稿の呼び出しが違います: $(calls)"
 ! grep -q -- '--parent' <(grep '^issue comment add' "$stub_dir/calls.log") || fail "起点がないのに --parent を付けています"
 cmp -s "$handoff" "$stub_dir/posted-1.md" || fail "投稿した本文が引き継ぎのファイルと違います"
 ! grep -q 'mention://' "$stub_dir/posted-1.md" || fail "投稿にメンションが入っています"
 
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "起こしが 2 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "再開の予約が 2 件ではありません: $(calls)"
 first=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p)
 second=$(grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 2p)
-[[ $first == *"--kind at"* && $first == *"--after 30m"* && $first == *"--agent-id $LEADER"* ]] || fail "見張りの引数が違います: $first"
+[[ $first == *"--kind at"* && $first == *"--after 30m"* && $first == *"--agent-id $LEADER"* ]] || fail "監視の引数が違います: $first"
 [[ $second == *"--kind at"* && $second == *"--after 1m"* && $second == *"--agent-id $SELF"* ]] || fail "続きの引数が違います: $second"
-[[ $(<"$stub_dir/wake-1.txt") == '区切りの続きの確認: posted-1' ]] || fail "見張りの指示が違います: $(<"$stub_dir/wake-1.txt")"
+[[ $(<"$stub_dir/wake-1.txt") == '区切りの続きの確認: posted-1' ]] || fail "監視の指示が違います: $(<"$stub_dir/wake-1.txt")"
 [[ $(<"$stub_dir/wake-2.txt") == '区切りの続きで起きました。 posted-1' ]] || fail "続きの指示が違います: $(<"$stub_dir/wake-2.txt")"
 [[ -z $(ls "$work/tmp" 2>/dev/null) ]] || fail "指示の一時ファイルが残っています: $(ls "$work/tmp")"
 
@@ -325,7 +325,7 @@ write_handoff
 sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=10/' "$monitor/squad-run-cut-values"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post START_WAIT を 10 にした'
-grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p | grep -q -- '--after 10m' || fail "START_WAIT が見張りに届いていません: $(calls)"
+grep '^issue wakeup create' "$stub_dir/calls.log" | sed -n 1p | grep -q -- '--after 10m' || fail "START_WAIT が監視に届いていません: $(calls)"
 
 reset
 write_handoff
@@ -374,7 +374,7 @@ write_handoff
 } | jq -s '.' >"$stub_dir/comments.json"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 5 回目'
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "5 回目で起こしが作られていません"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 2 ]] || fail "5 回目で再開の予約が作られていません"
 
 reset
 write_handoff
@@ -387,7 +387,7 @@ write_handoff
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 4 'post 6 回目'
 [[ $err == *'続けて区切れる回数'* ]] || fail "超過の理由が出ていません: $err"
-! grep -q '^issue comment add\|^issue wakeup' "$stub_dir/calls.log" || fail "超過なのに投稿か起こしを作っています: $(calls)"
+! grep -q '^issue comment add\|^issue wakeup' "$stub_dir/calls.log" || fail "超過なのに投稿か再開の予約を作っています: $(calls)"
 
 sed -i.bak -e 's/^MAX_CONSECUTIVE=.*/MAX_CONSECUTIVE=6/' "$monitor/squad-run-cut-values"
 run post $TASK "$handoff" $SELF $LEADER
@@ -407,9 +407,9 @@ reset
 write_handoff
 touch "$stub_dir/wakeup-fail-1"
 run post $TASK "$handoff" $SELF $LEADER
-expect_status 3 'post 見張りを作れない'
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "見張りが作れないのに続きを作っています: $(calls)"
-! grep -q '^issue wakeup delete' "$stub_dir/calls.log" || fail "作れていない見張りを消そうとしています"
+expect_status 3 'post 監視を作れない'
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "監視が作れないのに続きを作っています: $(calls)"
+! grep -q '^issue wakeup delete' "$stub_dir/calls.log" || fail "作れていない監視を消そうとしています"
 [[ $err == *posted-1* ]] || fail "投稿済みのコメントの ID が出ていません: $err"
 
 reset
@@ -417,11 +417,11 @@ write_handoff
 touch "$stub_dir/wakeup-fail-2"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 3 'post 続きを作れない'
-grep -q '^issue wakeup delete TASK-1 wake-1 ' "$stub_dir/calls.log" || fail "見張りを消していません: $(calls)"
+grep -q '^issue wakeup delete TASK-1 wake-1 ' "$stub_dir/calls.log" || fail "監視を消していません: $(calls)"
 touch "$stub_dir/wakeup-delete-fail"
 rm -f "$stub_dir/count-wakeup" "$stub_dir/count-comment"
 run post $TASK "$handoff" $SELF $LEADER
-expect_status 3 'post 見張りを消せない'
+expect_status 3 'post 監視を消せない'
 
 reset
 write_handoff
@@ -434,7 +434,7 @@ write_handoff
 touch "$stub_dir/comment-add-fail"
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 1 'post 投稿できない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "投稿できないのに起こしを作っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "投稿できないのに再開の予約を作っています: $(calls)"
 
 cut_body=$'区切り: 2 回目\n済んだこと: a\n残り: b\n次に読む場所: c'
 wakeup() {
@@ -459,37 +459,37 @@ run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume'
 [[ $out == '続き: c1' ]] || fail "resume の出力が違います: $out"
 create=$(grep '^issue wakeup create' "$stub_dir/calls.log")
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "再開の予約が 1 件ではありません: $(calls)"
 [[ $create == *"--kind event"* && $create == *"--event task.failed,task.cancelled"* && $create == *"--task-id run-1"* && $create == *"--agent-id $LEADER"* ]] \
-	|| fail "実行の見張りの引数が違います: $create"
-[[ $(<"$stub_dir/wake-1.txt") == '区切りの続きの確認: c1' ]] || fail "実行の見張りの指示が違います: $(<"$stub_dir/wake-1.txt")"
-[[ $(grep -c '^issue wakeup delete' "$stub_dir/calls.log") == 1 ]] || fail "消した起こしが 1 件ではありません: $(calls)"
-grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
+	|| fail "実行の監視の引数が違います: $create"
+[[ $(<"$stub_dir/wake-1.txt") == '区切りの続きの確認: c1' ]] || fail "実行の監視の指示が違います: $(<"$stub_dir/wake-1.txt")"
+[[ $(grep -c '^issue wakeup delete' "$stub_dir/calls.log") == 1 ]] || fail "消した再開の予約が 1 件ではありません: $(calls)"
+grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の監視を消していません: $(calls)"
 [[ $(grep -n '^issue wakeup create' "$stub_dir/calls.log" | cut -d: -f1) -lt $(grep -n '^issue wakeup delete' "$stub_dir/calls.log" | head -1 | cut -d: -f1) ]] \
-	|| fail "見張りを作る前に消しています: $(calls)"
+	|| fail "監視を作る前に消しています: $(calls)"
 [[ -z $(ls "$work/tmp" 2>/dev/null) ]] || fail "指示の一時ファイルが残っています"
 
 touch "$stub_dir/wakeup-delete-fail"
 run resume $TASK c1 $SELF $LEADER
-expect_status 0 'resume 見張りを消せない'
+expect_status 0 'resume 監視を消せない'
 rm "$stub_dir/wakeup-delete-fail"
 touch "$stub_dir/wakeups-fail"
 run resume $TASK c1 $SELF $LEADER
-expect_status 0 'resume 起こしの一覧を読めない'
+expect_status 0 'resume 再開の予約の一覧を読めない'
 rm "$stub_dir/wakeups-fail"
 
 reset
 resume_fixture
 touch "$stub_dir/wakeup-fail-1"
 run resume $TASK c1 $SELF $LEADER
-expect_status 3 'resume 見張りを作れない'
-! grep -q '^issue wakeup delete' "$stub_dir/calls.log" || fail "見張りを作れないのに、リーダーの見張りを消しています: $(calls)"
+expect_status 3 'resume 監視を作れない'
+! grep -q '^issue wakeup delete' "$stub_dir/calls.log" || fail "監視を作れないのに、リーダーの監視を消しています: $(calls)"
 reset
 resume_fixture
 status=0
 (cd "$work" && env -u MULTICA_TASK_ID -u MULTICA_TASK_ENV_FILE "$script" resume $TASK c1 $SELF $LEADER) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 3 'resume 実行の ID がない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID がないのに起こしを触っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID がないのに再開の予約を触っています: $(calls)"
 
 reset
 resume_fixture
@@ -504,10 +504,10 @@ for task_env in "${unconfirmed_files[@]}"; do
 	: >"$stub_dir/calls.log"
 	RUN_ID=old-run RUN_ENV_FILE="$task_env" run resume "$TASK" c1 "$SELF" "$LEADER"
 	expect_status 3 'resume ファイルの ID を読めない'
-	[[ $err == '実行の ID を読めないため、見張りを作れません' ]]
-	! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID を読めないのに起こしを触っています: $(calls)"
+	[[ $err == '実行の ID を読めないため、監視を作れません' ]]
+	! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "実行の ID を読めないのに再開の予約を触っています: $(calls)"
 done
-echo 'PASS run-cut: ファイルの ID で見張りを作り、読めないときは終了 3'
+echo 'PASS run-cut: ファイルの ID で監視を作り、読めないときは終了 3'
 
 reset
 resume_fixture
@@ -525,7 +525,7 @@ resume_fixture
 touch "$stub_dir/comment-list-fail"
 run resume $TASK c1 $SELF $LEADER
 expect_status 1 'resume コメントを読めない'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "resume が止まったのに起こしを触っています: $(calls)"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "resume が止まったのに再開の予約を触っています: $(calls)"
 
 IMPL=agent-impl
 FIXER=agent-fixer
@@ -600,7 +600,7 @@ run state $TASK
 
 runs_of <(run_record r1 $IMPL running "$(ago 3000)") <(run_record r2 $FIXER running "$(ago 1000)") >"$stub_dir/runs.json"
 run state $TASK
-[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "区切りより前の実行かほかの役の実行を数えています: $out"
+[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "区切りより前の実行かほかのロールの実行を数えています: $out"
 
 comments <(state_cut c1 $IMPL "$(ago 2400 | sed 's/Z$/.123456Z/')") >"$stub_dir/comments.json"
 runs_of <(run_record r1 $IMPL completed "$(ago 1000 | sed 's/Z$/+00:00/')") >"$stub_dir/runs.json"
@@ -616,13 +616,13 @@ comments \
 	>"$stub_dir/comments.json"
 run state $TASK
 expect_status 0 'state 区切りを終えた'
-[[ -z $out ]] || fail "区切りを終えた役を出しています: $out"
+[[ -z $out ]] || fail "区切りを終えたロールを出しています: $out"
 comments \
 	<(state_cut c1 $IMPL "$(ago 3000)") \
 	<(comment c2 agent $FIXER "$(ago 2000)" '' '通常の引き継ぎです') \
 	>"$stub_dir/comments.json"
 run state $TASK
-[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "ほかの役の通常のコメントで消えています: $out"
+[[ $out == "区切り: $IMPL 始まらない c1" ]] || fail "ほかのロールの通常のコメントで消えています: $out"
 
 reset
 roster_fixture
@@ -643,8 +643,8 @@ comments \
 	>"$stub_dir/comments.json"
 runs_of <(run_record r1 $IMPL running "$(ago 2000)") <(run_record r2 $DESIGNER failed "$(ago 2000)") >"$stub_dir/runs.json"
 run state $TASK
-expect_status 0 'state 3 役'
-[[ $out == "区切り: $IMPL 動いている c3"$'\n'"区切り: $FIXER 待ち c2"$'\n'"区切り: $DESIGNER 失敗した c1" ]] || fail "3 役の出力が違います: $out"
+expect_status 0 'state 3 ロール'
+[[ $out == "区切り: $IMPL 動いている c3"$'\n'"区切り: $FIXER 待ち c2"$'\n'"区切り: $DESIGNER 失敗した c1" ]] || fail "3 ロールの出力が違います: $out"
 
 reset
 roster_fixture
@@ -655,8 +655,8 @@ comments \
 	<(comment o4 member user-1 "$(ago 600)" '' $'区切り: 1\n済んだこと: a') \
 	>"$stub_dir/comments.json"
 run state $TASK
-expect_status 0 'state 名簿にない作者'
-[[ -z $out ]] || fail "名簿の 3 役でない作者の区切りを出しています: $out"
+expect_status 0 'state ロールの一覧にない作者'
+[[ -z $out ]] || fail "ロールの一覧の 3 ロールでない作者の区切りを出しています: $out"
 
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
 CALLER=$LEADER run state $TASK
@@ -675,7 +675,7 @@ expect_status 1 'state 実行の一覧を読めない'
 rm "$stub_dir/runs-fail"
 touch "$stub_dir/roster-fail"
 run state $TASK
-expect_status 1 'state 名簿を読めない'
+expect_status 1 'state ロールの一覧を読めない'
 rm "$stub_dir/roster-fail"
 echo 'not json' >"$stub_dir/runs.json"
 run state $TASK
@@ -684,7 +684,7 @@ echo '[]' >"$stub_dir/runs.json"
 sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=abc/' "$monitor/squad-run-cut-values"
 run state $TASK
 expect_status 1 'state 値のファイルの誤り'
-! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が起こしを触っています"
+! grep -q '^issue wakeup' "$stub_dir/calls.log" || fail "state が再開の予約を触っています"
 
 cp common/monitor/squad-run-cut-values "$monitor/"
 strip_field() { jq 'map(del(.source_task_id))' "$stub_dir/comments.json" >"$stub_dir/comments.tmp" && mv "$stub_dir/comments.tmp" "$stub_dir/comments.json"; }
@@ -706,8 +706,8 @@ jq -e 'all(.[]; has("source_task_id") | not)' "$stub_dir/comments.json" >/dev/nu
 run resume $TASK c1 $SELF $LEADER
 expect_status 0 'resume 欄のない区切り'
 [[ $out == '続き: c1' ]] || fail "欄のない区切りで resume の出力が変わりました: $out"
-[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "起こしが 1 件ではありません: $(calls)"
-grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の見張りを消していません: $(calls)"
+[[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "再開の予約が 1 件ではありません: $(calls)"
+grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の監視を消していません: $(calls)"
 echo 'PASS run-cut: source_task_id のない区切りのコメントでも、state と resume は欄のあるときと同じ結果を返す'
 
 echo 'squad-run-cut-test: ok'

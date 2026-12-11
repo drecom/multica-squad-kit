@@ -338,7 +338,7 @@ def gated_select(readers, writers, errors, *timeout):
         return original_select(readers, writers, errors, *timeout)
     intercepted.append(True)
     notified, control = caller.f_locals['changed_r'], caller.f_locals['control_r']
-    assert sorted(readers) == sorted((notified, control)), ('T27: 見張る fd が制御と通知でない', readers)
+    assert sorted(readers) == sorted((notified, control)), ('T27: 監視する fd が制御と通知でない', readers)
     while original_select([notified], [], [], 0)[0]:
         os.read(notified, 4096)
     arrived_r, arrived_w = os.pipe()
@@ -377,7 +377,7 @@ finally:
 recorded = record_file.read_text() if record_file.exists() else ''
 assert recorded == 'select watched=2 readable=notified\nwaitpid nohang=no reaped=yes\n' and result == 0, \
     ('T27: 子の終了の通知が自己パイプで読めない', result, recorded)
-print('PASS tty-session T27: 見張る fd が 2 本の select の前に子が終わっても、通知が読めて、待って回収し 0 を返す', flush=True)
+print('PASS tty-session T27: 監視する fd が 2 本の select の前に子が終わっても、通知が読めて、待って回収し 0 を返す', flush=True)
 
 proc, case = launch('''import os,fcntl,termios,struct,signal
 changed=False
@@ -597,7 +597,7 @@ for failure in ('step2', 'step3', 'step4'):
     cell(row, COLUMNS['stuck'], 'stuck', 'register_stack', failure, names=[], target='null', previous_closed=True)
     cell(row, COLUMNS['forked'], 'forked', 'register_stack', failure, names=['parent'], target='null', previous_closed=True)
 for failure, label in (('mark-flush', 'flush が失敗'), ('mark', 'flush と close が失敗')):
-    row = f'登録: 開いたあとに登録印を書けない（{label}）'
+    row = f'登録: 開いたあとに登録マークを書けない（{label}）'
     cell(row, COLUMNS['none'], 'none', 'register_stack', failure, names=[], target='null')
     cell(row, COLUMNS['withdrawn'], 'withdrawn', 'register_stack', failure, names=[], target='null', previous_closed=False)
     cell(row, COLUMNS['stuck'], 'stuck', 'register_stack', failure, names=[], target='null', previous_closed=True)

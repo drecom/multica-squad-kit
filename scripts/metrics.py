@@ -21,22 +21,22 @@ for a synthetic example of the contract used by the collector.
 
 
 TRACES_HELP = """\
-跡の形:
-  跡は、スナップショットの記録だけで数えられる次の 3 つの形のどれかにする。
+実績の形:
+  実績は、スナップショットの記録だけで数えられる次の 3 つの形のどれかにする。
 
   コメント    本文が正規表現に合うコメント。書き手の種類で絞れる（kind: comment）。
               例: 引き継ぎの定型の行、止まった理由の決まった文
   状態の変化  変化の前と後の状態が合う変化（kind: transition）。例: blocked への変化
-  実行        役と状態が合う実行（kind: run）。役は metrics.py の ROLES と同じ名前の
-              規則で分ける。例: 修正の役の実行
+  実行        ロールと状態が合う実行（kind: run）。ロールは metrics.py の ROLES と同じ名前の
+              規則で分ける。例: 修正のロールの実行
 
-  スナップショットはコメントの本文を残さないので、コメントの跡は collect で数える。
-  collect に跡の定義を渡すと、コメントごとに合った跡の ID の一覧だけを
+  スナップショットはコメントの本文を残さないので、コメントの実績は collect で数える。
+  collect に実績の定義を渡すと、コメントごとに合った実績の ID の一覧だけを
   trace_matches として残し、本文は残さない。
 
-跡の定義（collect --traces <ファイル>）:
+実績の定義（collect --traces <ファイル>）:
   schema_version が 1 で、procedures の配列を持つ JSON を読む。各項目の id が
-  跡の ID で、重複しない空でない文字列にする。trace が kind: comment の
+  実績の ID で、重複しない空でない文字列にする。trace が kind: comment の
   オブジェクトなら、pattern の正規表現で本文を検索し、author_type があれば
   書き手の種類も合うコメントだけに ID を残す。ID は 1 件で何度合っても 1 回だけ
   とし、ID の順に並べる。合わないコメントの trace_matches は空の配列にする。
@@ -106,19 +106,19 @@ def read_trace_definitions(path):
     raw = path.read_bytes()
     definitions = json.loads(raw)
     if not isinstance(definitions, dict) or definitions.get("schema_version") != 1:
-        raise ValueError("対応していない跡の定義のバージョンです")
+        raise ValueError("対応していない実績の定義のバージョンです")
     procedures = records(definitions["procedures"])
     ids = set()
     for procedure in procedures:
         trace_id = fields(procedure, ("id",))["id"]
         if trace_id in ids:
-            raise ValueError("跡の定義の ID が重複しています")
+            raise ValueError("実績の定義の ID が重複しています")
         ids.add(trace_id)
         trace = procedure["trace"]
         if trace is None:
             continue
         if not isinstance(trace, dict) or trace.get("kind") not in ("comment", "transition", "run"):
-            raise ValueError("跡の形は comment・transition・run にしてください")
+            raise ValueError("実績の形は comment・transition・run にしてください")
     return definitions, hashlib.sha256(raw).hexdigest()
 
 
@@ -129,12 +129,12 @@ def comment_trace_patterns(definitions):
         if trace is None or trace["kind"] != "comment":
             continue
         if not isinstance(trace["pattern"], str):
-            raise ValueError("コメントの跡の pattern は文字列にしてください")
+            raise ValueError("コメントの実績の pattern は文字列にしてください")
         author_type = fields(trace, ("author_type",))["author_type"] if "author_type" in trace else None
         try:
             pattern = re.compile(trace["pattern"])
         except re.error as error:
-            raise ValueError(f"コメントの跡の正規表現が不正です: {procedure['id']}") from error
+            raise ValueError(f"コメントの実績の正規表現が不正です: {procedure['id']}") from error
         patterns.append((procedure["id"], pattern, author_type))
     return sorted(patterns, key=lambda item: item[0])
 
@@ -286,7 +286,7 @@ def collect(project, traces_path=None, marks=False):
                 comment = fields(row, ("id", "issue_id", "author_type", "author_id", "created_at"))
                 content = row["content"]
                 if not isinstance(content, str) or comment["issue_id"] != issue_id:
-                    raise ValueError("コメントの本文の型かタスクが不正です")
+                    raise ValueError("コメントの本文のデータ型かタスクが不正です")
                 comment["member_mentions"] = sorted(set(re.findall(
                     r"mention://member/([A-Za-z0-9_-]+)", content)))
                 if marks:
@@ -551,7 +551,7 @@ def procedure_sources(procedures, args):
     missing = [f"{name}: {row['path']}" for name, rows in sections.items()
                for index, row in enumerate(rows) if (name, index) not in covered]
     if missing:
-        raise ValueError("跡の定義が覆わない見出しがあります: " + "; ".join(missing))
+        raise ValueError("実績の定義が覆わない見出しがあります: " + "; ".join(missing))
     return repository, revision
 
 
@@ -576,20 +576,20 @@ def trace_procedures(definitions):
             raise ValueError("not_procedure は真偽値にしてください")
         trace = procedure["trace"]
         if not_procedure and (trace is not None or protection is not None):
-            raise ValueError("手順でない節に跡や守る手順の分類を付けないでください")
+            raise ValueError("手順でない節に実績や守る手順の分類を付けないでください")
         if trace is not None and trace["kind"] == "transition":
             fields(trace, ("from_status", "to_status"))
         if trace is not None and trace["kind"] == "run":
             fields(trace, ("role", "status"))
             if trace["role"] not in ROLES and trace["role"] != "その他":
-                raise ValueError("実行の跡の role が役の名前と一致しません")
+                raise ValueError("実行の実績の role がロールの名前と一致しません")
     return sorted(definitions["procedures"], key=lambda row: row["id"])
 
 
 def traces(snapshot, raw, definitions, definitions_sha256, args):
     validate_snapshot(snapshot)
     if snapshot.get("trace_definitions_sha256") != definitions_sha256:
-        raise ValueError("スナップショットと跡の定義の SHA-256 が一致しません")
+        raise ValueError("スナップショットと実績の定義の SHA-256 が一致しません")
     procedures = trace_procedures(definitions)
     repository, revision = procedure_sources(procedures, args)
     comment_ids = {row["id"] for row in procedures
@@ -598,7 +598,7 @@ def traces(snapshot, raw, definitions, definitions_sha256, args):
         matches = comment["trace_matches"]
         if (not isinstance(matches, list) or any(not isinstance(item, str) for item in matches)
                 or len(set(matches)) != len(matches) or not set(matches).issubset(comment_ids)):
-            raise ValueError("コメントの trace_matches が跡の定義と一致しません")
+            raise ValueError("コメントの trace_matches が実績の定義と一致しません")
     cutoff = timestamp(snapshot["collected_at"])
     selected = sorted((issue for issue in snapshot["issues"]
                        if timestamp(issue["created_at"]) <= cutoff),
@@ -648,7 +648,7 @@ def traces_markdown(result):
     lines += table(("タスク", "ID", "作られた時刻"),
                    ((row["identifier"], row["id"], row["created_at"]) for row in result["issues"]))
     lines += ["## 判定の一覧", ""]
-    lines += table(("ID", "ファイル", "節", "目印", "跡", "20 件での回数", "判定", "守る手順の分類", "足したコミット"),
+    lines += table(("ID", "ファイル", "節", "目印", "実績", "20 件での回数", "判定", "守る手順の分類", "足したコミット"),
                    ((row["id"], row["file"], row["section"], row["marker"],
                      json.dumps(row["trace"], ensure_ascii=False, sort_keys=True),
                      row["count"], row["judgment"], row["protection"],
@@ -856,7 +856,7 @@ def markdown(result):
     lines += table(headers, [(issue["identifier"], *(issue[key] for key in columns)) for issue in result["issues"]]
                    + [(label, *(result[group][key] for key in columns))
                       for label, group in (("合計", "totals"), ("1 タスクあたり", "per_issue"))])
-    lines += ["## 役ごとのトークン数", "", "トークンは確認できた実行の合計。未確認の実行は加算せず、別の件数に示す。", ""]
+    lines += ["## ロールごとのトークン数", "", "トークンは確認できた実行の合計。未確認の実行は加算せず、別の件数に示す。", ""]
     rows = []
     for label, roles in [(issue["identifier"], issue["roles"]) for issue in result["issues"]] + [
             ("合計", result["totals"]["roles"]), ("1 タスクあたり", result["per_issue"]["roles"])]:
@@ -864,7 +864,7 @@ def markdown(result):
             rows.append((label, name, ", ".join(role.get("agent_names", [])), role["run_count"],
                          role["confirmed_runs"], role["unconfirmed_runs"],
                          *((role["tokens"] or {}).get(field) for field in (*TOKEN_FIELDS, "total_tokens"))))
-    lines += table(("タスク", "役", "その他のエージェント", "実行", "確認済み", "未確認",
+    lines += table(("タスク", "ロール", "その他のエージェント", "実行", "確認済み", "未確認",
                     "入力", "キャッシュ作成", "キャッシュ読み出し", "出力", "合計"), rows)
     lines += ["## 計画の表との差", ""]
     if result["comparison"] is None:
@@ -874,7 +874,7 @@ def markdown(result):
         lines += table(("指標", "計画", "今回", "差"),
                        ((name, row["plan"], row["actual"], row["difference"])
                         for name, row in result["comparison"]["metrics"].items()))
-        lines += table(("役", "計画のトークン合計", "今回の確認済み合計", "差", "未確認の実行"),
+        lines += table(("ロール", "計画のトークン合計", "今回の確認済み合計", "差", "未確認の実行"),
                        ((name, row["plan"], row["actual"], row["difference"], row["unconfirmed_runs"])
                         for name, row in result["comparison"]["roles"].items()))
     return "\n".join(lines)
@@ -1368,7 +1368,7 @@ FINDING_LIMITS = (
     "その工程だけの修正の依頼は、その工程がなければ出なかった修正の数の下限になる。",
     "指摘の件数は、結果のコメントに決まった行がなく、読めない結果がある。件数を読めなかった結果は 0 件として足さない。"
     "古いタスクのセキュリティのレビューは、ほぼ読めない。",
-    "設計の見直しの指摘は、修正の依頼を使わずに設計の役へ戻るので、結果の数と指摘のある結果の数だけを出す。")
+    "設計の見直しの指摘は、修正の依頼を使わずに設計のロールへ戻るので、結果の数と指摘のある結果の数だけを出す。")
 
 
 def hours(seconds):
@@ -1400,7 +1400,7 @@ def findings_markdown(findings):
         for entry in (line(PROCESS_LABELS[name], row),
                       *(line(CATEGORY_LABELS[f"{name}_{round_name}"], round_row)
                         for round_name, round_row in row.get("rounds", {}).items())))
-    lines += ["そのほかのレビューの役ごとの指摘:", ""]
+    lines += ["そのほかのレビューのロールごとの指摘:", ""]
     lines += tables(line(name, row) for name, row in findings["other_review_roles"].items())
     fixes = findings["fix_requests"]
     lines += table(("修正の依頼", "件数"), (
@@ -1419,7 +1419,7 @@ def breakdown_markdown(summary):
         if "excluded" in group:
             excluded = group["excluded"]
             lines += table(("対象から外した", "件数"), (
-                ("実装の役の実行がない", excluded["no_implementer_run"]),
+                ("実装のロールの実行がない", excluded["no_implementer_run"]),
                 ("done でない", excluded["not_done"]), ("測れなかった", excluded["unmeasurable"])))
         elapsed = group["elapsed"]
         lines += table(("項目", "秒", "時間"), (
@@ -1441,7 +1441,7 @@ def breakdown_markdown(summary):
         lines += table(("区分", "実行時間の合計（並行を重ねる、秒）"), (
             (CATEGORY_LABELS[key], seconds) for key, seconds in group["execution_seconds"].items()))
         lines += findings_markdown(group["findings"])
-        lines += table(("不明の役", "秒", "実行"), (
+        lines += table(("不明のロール", "秒", "実行"), (
             (role, row["seconds"], row["runs"]) for role, row in sorted(group["unknown_roles"].items())))
         lines += table(("飛ばしたマーク", "件数"), sorted(group["skipped_marks"].items()))
     return "\n".join(lines)
@@ -1545,7 +1545,7 @@ def main():
     collector = subparsers.add_parser("collect", help="Multica の記録をスナップショットに残す")
     collector.add_argument("--project", required=True)
     collector.add_argument("--output", type=Path, required=True)
-    collector.add_argument("--traces", type=Path, help="コメントの跡の定義 JSON（形は metrics.py --help の「跡の形」）")
+    collector.add_argument("--traces", type=Path, help="コメントの実績の定義 JSON（形は metrics.py --help の「実績の形」）")
     collector.add_argument("--marks", action="store_true",
                            help="時間の内訳に使うマークと欄を足して残す（本文・error の文・ブランチの名前は残さない）")
     counter = subparsers.add_parser("count", help="保存したスナップショットから数える")
@@ -1570,7 +1570,7 @@ def main():
     anonymizer.add_argument("--member-key", required=True)
     anonymizer.add_argument("--output", type=Path, required=True, help="匿名のスナップショット")
     anonymizer.add_argument("--map", dest="mapping", type=Path, required=True, help="添付しない対応表")
-    reviewer = subparsers.add_parser("traces", help="保存した跡の件数と手順の判定を一覧にする")
+    reviewer = subparsers.add_parser("traces", help="保存した実績の件数と手順の判定を一覧にする")
     reviewer.add_argument("snapshot", type=Path)
     reviewer.add_argument("--traces", type=Path, required=True)
     reviewer.add_argument("--project-key", required=True)

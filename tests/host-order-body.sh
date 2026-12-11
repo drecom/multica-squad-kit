@@ -61,7 +61,7 @@ check_project_row() {
  [[ ! -s $test_dir/calls ]]
  if [[ $condition == special* || $condition == unmarked ]]; then rm "$dst"; fi
  TEST_LIMIT=15 run project
- [[ $(snapshot_home) == "$expected" ]] || { echo "流し直してもそろわない行: $id" >&2; exit 1; }
+ [[ $(snapshot_home) == "$expected" ]] || { echo "再実行してもそろわない行: $id" >&2; exit 1; }
  TEST_LIMIT=15 run project
  [[ $(snapshot_home) == "$expected" && ! -s $test_dir/calls ]]
 }
@@ -186,17 +186,17 @@ enabled = false' >"$test_dir/old-config"; cp "$test_dir/old-config" "$config" ;;
   agent_env
   run
   for name in git-credential git-ssh pre-tool-use stop shell_split.py task_env.py; do
-   cmp -s "$root/common/guard/$name" "$TEMPLATE_AGENT_HOME/guard/$name" && [[ ! -L $TEMPLATE_AGENT_HOME/guard/$name ]] || { echo "流し直してもそろわない行: $id ($name)" >&2; exit 1; }
+   cmp -s "$root/common/guard/$name" "$TEMPLATE_AGENT_HOME/guard/$name" && [[ ! -L $TEMPLATE_AGENT_HOME/guard/$name ]] || { echo "再実行してもそろわない行: $id ($name)" >&2; exit 1; }
   done
-  cmp -s "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh" && cmp -s "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" || { echo "流し直してもそろわない行: $id (gh と pre-push)" >&2; exit 1; }
+  cmp -s "$root/common/guard/gh" "$TEMPLATE_AGENT_HOME/bin/gh" && cmp -s "$root/common/guard/pre-push" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push" || { echo "再実行してもそろわない行: $id (gh と pre-push)" >&2; exit 1; }
   settled=$(snapshot_home)
   if [[ $refusal == parent-*:* ]]; then
-   [[ $settled == "$installed_snapshot" ]] || { echo "流し直しても全件がそろわない行: $id" >&2; exit 1; }
+   [[ $settled == "$installed_snapshot" ]] || { echo "再実行しても全件がそろわない行: $id" >&2; exit 1; }
   fi
   set_mode running
   agent_env
   run
-  [[ $(snapshot_home) == "$settled" ]] || { echo "2 回目の流し直しで変わった行: $id" >&2; exit 1; }
+  [[ $(snapshot_home) == "$settled" ]] || { echo "2 回目の再実行で変わった行: $id" >&2; exit 1; }
  fi
 done <"$order_table"
 echo ok >"$test_dir/codex-hooks"

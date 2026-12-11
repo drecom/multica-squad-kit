@@ -194,7 +194,7 @@ agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-mon
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
 fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
 set_roster() {
-	local instructions='CI の見張り（`squad-pr-watch ci` の ID）: ci-monitor'
+	local instructions='CI の監視（`squad-pr-watch ci` の ID）: ci-monitor'
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 	jq --arg instructions "$instructions" 'map(if .id == "orchestrator" then .instructions = $instructions else . end)' \
 		"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
@@ -227,7 +227,7 @@ mentions() { local out='' role; for role; do out+="${out:+ }$(mention "$role")";
 review_round() {
 	local id=$1 commit=$2
 	shift 2
-	add "$id" orchestrator "確認するコミット: ${commit}"$'\n'"返事を待つ役: $(mentions "$@")"$'\n'"観点: $*（テスト）"$'\n'"対象の PR: ${pr_url}"
+	add "$id" orchestrator "確認するコミット: ${commit}"$'\n'"返事を待つロール: $(mentions "$@")"$'\n'"観点: $*（テスト）"$'\n'"対象の PR: ${pr_url}"
 }
 nl=$'\n'
 result() {
@@ -240,7 +240,7 @@ all_ok() {
 }
 final_round() {
 	jq -e --arg id "$3" 'any(.[]; .id == $id)' "$test_dir/comments.json" >/dev/null || review_round "$3" "$2" code-reviewer qa
-	add "$1" orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $2"$'\n'"見る範囲: ${4-PR の差分全体}"$'\n'"返事を待つ役: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
+	add "$1" orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $2"$'\n'"見る範囲: ${4-PR の差分全体}"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
 }
 posted_body() { jq -rs '.[0].body' "$test_dir/posted.jsonl"; }
 
@@ -278,8 +278,8 @@ reset() {
 	merge_findings='直さずに残した指摘: 0 件'
 	merge_pre='前からある不具合: 0 件'
 	set_pr_body $'## 概要\n\n変更。\n\n## 注意\n\nなし\n\n## 確認\n\n確認した。'
-	printf '{"id": "rule-1"}\n見張り: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
-	printf '役: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
+	printf '{"id": "rule-1"}\n監視: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
+	printf 'ロール: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
 	echo 0 >"$test_dir/pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
@@ -310,7 +310,7 @@ expect_status() {
 expect_nothing_written() {
 	[[ ! -s $test_dir/posted.jsonl ]] || fail "コメントを書いてはいけない: $(<"$test_dir/posted.jsonl")"
 	[[ ! -s $test_dir/status-calls ]] || fail "状態を変えてはいけない: $(<"$test_dir/status-calls")"
-	[[ ! -s $test_dir/watch-calls ]] || fail "見張りを入れてはいけない: $(<"$test_dir/watch-calls")"
+	[[ ! -s $test_dir/watch-calls ]] || fail "監視を入れてはいけない: $(<"$test_dir/watch-calls")"
 }
 expect_leader() {
 	expect_status 3
@@ -354,9 +354,9 @@ ok_round() {
 	all_ok round-1 "$sha" code-reviewer qa
 	set_principal_pick claude-principal
 }
-read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 final_request_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
 merge_note='マージの前に人間がすること: なし'
@@ -394,4 +394,4 @@ expect_merge_posted() {
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	expect_calls status-calls 'issue status test-issue in_review'
 }
-set_principal_pick() { printf '役: %s\n%s\n' "$1" "$principal_line" >"$test_dir/pick-out"; }
+set_principal_pick() { printf 'ロール: %s\n%s\n' "$1" "$principal_line" >"$test_dir/pick-out"; }

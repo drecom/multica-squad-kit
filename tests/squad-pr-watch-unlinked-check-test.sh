@@ -5,7 +5,7 @@ cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 pr=https://github.com/example/repo/pull/67
 other=https://github.com/example/repo/pull/68
-mark='紐付いていない PR のマージ待ちの見張りで起きました。'
+mark='紐付いていない PR のマージ待ちの監視で起きました。'
 assert_jq '.entries["issue-pull-requests"].items.fields == [{path:"html_url",class:"required",nullable:false}]' "$test_dir/contracts.json"
 update_task() {
 	jq "$1" "$test_dir/task.json" >"$test_dir/updated.json"

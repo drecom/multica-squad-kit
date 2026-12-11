@@ -896,7 +896,7 @@
   },
   {
    "kind": "gh-create",
-   "name": "役が使う形: --draft --title --body-file",
+   "name": "ロールが使う形: --draft --title --body-file",
    "args": [
     "--draft",
     "--title",
@@ -909,7 +909,7 @@
   },
   {
    "kind": "comment-add",
-   "name": "役が使う形: --output table を付けた投稿",
+   "name": "ロールが使う形: --output table を付けた投稿",
    "args": [
     "t1",
     "--parent",
@@ -924,7 +924,7 @@
   },
   {
    "kind": "comment-add",
-   "name": "役が使う形: --output json を付けた投稿",
+   "name": "ロールが使う形: --output json を付けた投稿",
    "args": [
     "t1",
     "--parent",

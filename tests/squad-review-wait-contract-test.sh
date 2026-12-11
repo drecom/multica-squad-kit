@@ -15,7 +15,7 @@ jq --slurpfile member "$test_dir/member.json" '. + $member' "$test_dir/comments.
 cp "$test_dir/mixed.json" "$test_dir/comments.json"
 fixture issue-runs direct | jq --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" \
 	'.agent_id = $a | .created_at = $time | .status = "failed" | .error = null | .delivered_comment_ids = []' | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS contract: 人間のコメント・直接開始の実行の正常な省略と null の error を受け入れる'
 
 reset_calls
@@ -23,7 +23,7 @@ round_comments
 jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/comments.json" >/dev/null
 jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/no-source.json"
 cp "$test_dir/no-source.json" "$test_dir/comments.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS contract: エージェントのコメントに source_task_id がなくても、status が欄のあるときと同じ結果を返す'
 
 cp "$test_dir/agents.json" "$test_dir/agents.base.json"
@@ -77,7 +77,7 @@ bash "$script" watch test-issue trigger-comment "$a" >"$test_dir/output" 2>"$tes
 [[ $status == 1 && ! -s $test_dir/output && $(deleted_rules) == 0 ]]
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length == 0' "$test_dir/calls.jsonl"
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
-echo 'PASS watch: archived_at のあるエージェントは無効として、前の見張りを消さず登録もしない'
+echo 'PASS watch: archived_at のあるエージェントは無効として、前の監視を消さず登録もしない'
 
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
@@ -90,7 +90,7 @@ touch "$test_dir/allow-missing-fields"
 if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -s $test_dir/output && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 2 ]]
 [[ $(<"$test_dir/error") == *'agent-get の name'* ]]
-echo 'PASS contract: 返した役の名前の欠落を隠さず、結果を再投稿しない'
+echo 'PASS contract: 返したロールの名前の欠落を隠さず、結果を再投稿しない'
 
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 reset_calls
@@ -121,7 +121,7 @@ for selection in none archived other-leader duplicate missing-name cli; do
 	if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 	[[ ! -s $test_dir/output && ! -s $test_dir/posted.jsonl && -z $(slept) ]]
 	case $selection in
-	none|archived|other-leader) [[ $(<"$test_dir/error") == *'返事を待つ役の登録がありません'* && $(<"$test_dir/error") == *'orchestrator'* ]] ;;
+	none|archived|other-leader) [[ $(<"$test_dir/error") == *'返事を待つロールの登録がありません'* && $(<"$test_dir/error") == *'orchestrator'* ]] ;;
 	duplicate) [[ $(<"$test_dir/error") == *'2 件'* && $(<"$test_dir/error") == *'orchestrator'* ]] ;;
 	missing-name) [[ $(<"$test_dir/error") == *'squad-list の name'* ]] ;;
 	cli) [[ $(<"$test_dir/error") == 'CLI mock failure' ]] ;;
@@ -170,7 +170,7 @@ for change in round cli; do
 	build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.base.json"
 	if [[ $change == round ]]; then
 		jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 30))" '$ts | todateiso8601')" \
-			'. + [$comment[0] + {id:"round2", author_type:"agent", author_id:"orchestrator", created_at:$time, content:("返事を待つ役: [@review](mention://agent/" + $a + ")")}]' \
+			'. + [$comment[0] + {id:"round2", author_type:"agent", author_id:"orchestrator", created_at:$time, content:("返事を待つロール: [@review](mention://agent/" + $a + ")")}]' \
 			"$test_dir/comments.base.json" >"$test_dir/comments.json"
 		[[ $(bash "$script" proceed test-issue k1) == $'/note\n返事の待ち: 新しい回があるので何もしない' ]]
 	else

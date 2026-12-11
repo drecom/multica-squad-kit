@@ -21,15 +21,16 @@ TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 CLASS_KEY = re.compile(r"c[0-9a-f]{10}")
 VERDICT = re.compile(r"作る|作らない:\S.*")
 
-WRITERS = ("見張り", "seed", "掃除")
+WRITERS = ("監視", "seed", "掃除")
+_OLD_WRITER = "".join(chr(code) for code in (0x898B, 0x5F35, 0x308A))
 NOT_COUNTED_REASONS = ("対処", "読めない", "誤りでない", "前からある", "その場限り", "外の障害")
 CLASS_VERDICTS = ("正しい", "誤検出", "未判定")
 RESULT_VERDICTS = ("当たり", "外れ", "まだ", "保留")
 
 HARNESS_GROUPS = (
-    ("役の指示", "common/agents/ の直下の .md（FORMAT を除く）、common/squad.md、common/autopilots.md"),
+    ("ロールの指示", "common/agents/ の直下の .md（FORMAT を除く）、common/squad.md、common/autopilots.md"),
     ("共通スキル", "common/skills/ の下のすべて"),
-    ("見張り", "common/monitor/ の下のすべて"),
+    ("監視", "common/monitor/ の下のすべて"),
     ("ガード", "common/guard/ の下のすべて"),
 )
 AGENT_FILE = re.compile(r"common/agents/([^/]+)\.md")
@@ -246,6 +247,8 @@ def parse_log(content, allowed=None):
         try:
             if allowed is not None and kind not in allowed:
                 raise ValueError(f"この記録に置けない行の種類です: {kind}")
+            if kind in ("出来事", "数えない") and fields[:1] == [_OLD_WRITER]:
+                fields[0] = "監視"
             check_row(kind, fields)
         except ValueError as error:
             raise ValueError(f"{number} 行目: {error}") from None
@@ -289,8 +292,8 @@ def git(repository, *arguments, data=None):
 def harness_group(path):
     agent = AGENT_FILE.fullmatch(path)
     if agent or path in ("common/squad.md", "common/autopilots.md"):
-        return "役の指示", agent is not None
-    for name, prefix in (("共通スキル", "common/skills/"), ("見張り", "common/monitor/"),
+        return "ロールの指示", agent is not None
+    for name, prefix in (("共通スキル", "common/skills/"), ("監視", "common/monitor/"),
                          ("ガード", "common/guard/")):
         if path.startswith(prefix):
             return name, False
@@ -439,7 +442,7 @@ def seed_rows(index, events):
 def seed(source, log, checksums):
     contents = verify_baseline(source, checksums)
     if Path(log).exists() and any(kind == "出来事" and fields[0] == "seed" for kind, fields in read_log(log)):
-        raise ValueError("seed は済んでいます。もう一度は流しません")
+        raise ValueError("seed は済んでいます。もう一度は実行しません")
     rows, unresolved = seed_rows(parse_task_index(contents[BASELINE_INDEX]),
                                  parse_baseline_events(contents[BASELINE_RESULT]))
     append_rows(log, rows)
@@ -580,7 +583,7 @@ def load_logs(watcher, sweep):
     try:
         watcher_rows = read_log(watcher)
     except ValueError as error:
-        raise ValueError(f"見張りの記録 {watcher}: {error}") from None
+        raise ValueError(f"監視の記録 {watcher}: {error}") from None
     try:
         sweep_rows = read_log(sweep, SWEEP_KINDS) if sweep is not None else []
     except ValueError as error:
@@ -1003,7 +1006,7 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
         if verdict == "正しい" and task["status"] == "done":
             created, closed = task.get("created_at"), task["closed_at"]
             if created is None:
-                raise ValueError(f"タスクの一覧の {identifier}: 手当てを見るには created_at が要ります")
+                raise ValueError(f"タスクの一覧の {identifier}: 対策を見るには created_at が要ります")
             created_at, closed_at = parse_time(created), parse_time(closed)
             span = timedelta(days=WINDOW_DAYS)
             before = window_rate(hit_tasks.get(key, set()), read, created_at - span, created_at)
@@ -1012,7 +1015,7 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
             if now < closed_at + span or before[1] < RESULT_MINIMUM or after[1] < RESULT_MINIMUM:
                 outcome = "まだ"
             elif before[0] == 0:
-                outcome, reason = "保留", "比較できない: 手当ての前に再発が 0 件で、前後を比べられない"
+                outcome, reason = "保留", "比較できない: 対策の前に再発が 0 件で、前後を比べられない"
             else:
                 outcome = "当たり" if after[0] * before[1] < before[0] * after[1] else "外れ"
             numbers = (ratio_text(*before), str(before[1]), ratio_text(*after), str(after[1]))
@@ -1150,7 +1153,7 @@ def start(args, state, scratch):
     log = state / LOG_FILE
     data = read_state(state)
     if data is not None and (data["watcher"] != args.watcher or (args.store is not None and data["store"] != args.store)):
-        raise ValueError("保存した記録のタスクまたは見張りの ID が設定と違います")
+        raise ValueError("保存した記録のタスクまたは監視の ID が設定と違います")
     if log.exists():
         if data is None:
             raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録のタスクの写しから立て直してください")
@@ -1213,7 +1216,7 @@ def recorded_sources(rows):
 
 
 def event_row(name, kind, group, what, source, task, time):
-    return ("出来事", ("見張り", class_key(name), name, kind, group, what, source, task, time))
+    return ("出来事", ("監視", class_key(name), name, kind, group, what, source, task, time))
 
 
 def comment_lines(content):
@@ -1380,12 +1383,12 @@ def read_failed_runs(project, squad, roster, start, end, pass_number, rows, home
             if task is not None and task.get("project_id") != project:
                 continue
             if task is None:
-                key, row = ("数えない", run["id"]), ("数えない", ("見張り", "読めない", "タスクを読めなかった", run["id"]))
+                key, row = ("数えない", run["id"]), ("数えない", ("監視", "読めない", "タスクを読めなかった", run["id"]))
             else:
                 reason = stop_reason(run, directory)
                 if reason in OUTSIDE_REASONS:
                     key = ("数えない", run["id"])
-                    row = ("数えない", ("見張り", "外の障害", f"実行が止まった理由は外の障害（{reason}）", run["id"]))
+                    row = ("数えない", ("監視", "外の障害", f"実行が止まった理由は外の障害（{reason}）", run["id"]))
                 else:
                     key = ("出来事", STOP_KIND, run["id"])
                     row = event_row(f"停止:{reason}", STOP_KIND, group, f"実行が {run['status']} で終わった（理由: {reason}）",
@@ -1465,7 +1468,7 @@ def copy_out(data, state, now, scratch):
     path = Path(scratch) / LOG_ATTACHMENT
     path.write_text("".join(fresh), encoding="utf-8")
     cli(["issue", "comment", "add", data["store"], "--content",
-         f"見張りの記録の写し（{data['copy_rows'] + 1} 行目から {len(lines)} 行目）",
+         f"監視の記録の写し（{data['copy_rows'] + 1} 行目から {len(lines)} 行目）",
          "--attachment", str(path), "--allow-external-file", "--output", "json"])
     data["copy_rows"] = len(lines)
     data["copy_time"] = now
@@ -1536,7 +1539,7 @@ def recall(project, key, rows, at, name=None):
     result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
     for label, field, read in (
             ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key)),
-            ("手当ての言葉を含むタスク", "found", lambda: recall_search(project, words))):
+            ("対策の言葉を含むタスク", "found", lambda: recall_search(project, words))):
         try:
             result[field] = read()
         except READ_ERRORS:
@@ -1579,20 +1582,20 @@ def task_body(entry, events, start, at, read_count, tried, found):
     ordered = sorted(events, key=lambda fields: (fields[8], fields[6]))
     lines = [f"類: {entry['name']}", f"類のキー: {entry['key']}",
              f"回数: {entry['count']}（{start} から {at} までの {WINDOW_DAYS} 日）",
-             f"動くはずの数: 1 タスクあたり {per_task} 回（読んだタスク {read_count} 件）。手当てが効けば下がる", "",
+             f"動くはずの数: 1 タスクあたり {per_task} 回（読んだタスク {read_count} 件）。対策が効けば下がる", "",
              "## 出どころ", ""]
     for fields in ordered[:ORIGIN_LIMIT]:
         lines.append(f"- {fields[5]}（種類: {fields[3]}、タスク: {fields[7]}、出どころ: {fields[6]}）")
     if len(ordered) > ORIGIN_LIMIT:
         lines.append(f"- ほか {len(ordered) - ORIGIN_LIMIT} 件")
     lines += ["", "## 前の試み", "", f"前に試した: {tried}", "",
-              "同じ手当てが却下されたか戻されたか、結果が 外れ なら、同じ手当ては推さない。", ""]
+              "同じ対策が却下されたか戻されたか、結果が 外れ なら、同じ対策は推さない。", ""]
     lines += recall_lines(found)
-    lines += ["", "## 手当ての表", "", "| 手当て | 使う、または使わない理由 |", "| --- | --- |"]
+    lines += ["", "## 対策の表", "", "| 対策 | 使う、または使わない理由 |", "| --- | --- |"]
     lines += [f"| {level} | |" for level in LEVELS]
-    lines += ["", "推す手当て: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
+    lines += ["", "推す対策: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
               "- 類の見つけ方が正しいか（同じ誤りが 2 回以上あったか）。決まったら `類の判定: 正しい` か `類の判定: 誤検出` の行をコメントに書く",
-              "- 手当ての表の各行を、使うか使わない理由で埋め、推す手当てを 1 つ決める", "", "要件の合意: まだ", ""]
+              "- 対策の表の各行を、使うか使わない理由で埋め、推す対策を 1 つ決める", "", "要件の合意: まだ", ""]
     return "\n".join(lines)
 
 
@@ -1776,26 +1779,26 @@ def main():
     seeder = subparsers.add_parser("seed", help="フェーズ 1 の基準値を判断の記録に入れる")
     seeder.add_argument("--source", type=Path, required=True, help="基準値の 3 つのファイルを置いたディレクトリ")
     seeder.add_argument("--log", type=Path, required=True, help="足す先の improve-log.tsv")
-    seeder.add_argument("--checksums", type=Path, help="SHA-256 の一覧（テスト用。見張りは渡さない）")
+    seeder.add_argument("--checksums", type=Path, help="SHA-256 の一覧（テスト用。監視は渡さない）")
     collector = subparsers.add_parser("logs", help="記録のタスクと掃除のタスクの写しを、書き手を検証して集める")
     collector.add_argument("--project", required=True, type=uuid_argument)
     collector.add_argument("--store", required=True, type=uuid_argument, help="記録のタスク")
-    collector.add_argument("--watcher", required=True, type=uuid_argument, help="見張りのアカウントの ID")
+    collector.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
-    collector.add_argument("--at", type=time_argument, help="見張りが止まっているかを見る時刻（既定は今）")
-    watcher_parser = subparsers.add_parser("watch", help="見張りの 1 回のパス。終わったタスクと失敗した実行を拾って記録する")
+    collector.add_argument("--at", type=time_argument, help="監視が止まっているかを見る時刻（既定は今）")
+    watcher_parser = subparsers.add_parser("watch", help="監視の 1 回のパス。終わったタスクと失敗した実行を拾って記録する")
     watcher_parser.add_argument("--project", required=True, type=uuid_argument)
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
-    watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="見張りを動かすアカウントの ID")
+    watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視を動かすアカウントの ID")
     watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
-    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で流すので実行の権限は要らない）")
+    watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
-    selector = subparsers.add_parser("select", help="窓の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
-    selector.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    selector = subparsers.add_parser("select", help="期間の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
+    selector.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     selector.add_argument("--sweep", type=Path, help="掃除の記録の写し")
     selector.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON）")
     selector.add_argument("--usage", type=Path, required=True, help="squad-usage-read の出力（JSON）")
@@ -1804,9 +1807,9 @@ def main():
     recaller = subparsers.add_parser("recall", help="類の前の試みの候補を集めて JSON で出す")
     recaller.add_argument("key")
     recaller.add_argument("--project", required=True, type=uuid_argument)
-    recaller.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
-    recaller.add_argument("--at", type=time_argument, help="窓の終わりの時刻（既定は今）")
-    classifier = subparsers.add_parser("classify", help="窓の中の未分類に、分類の行がそろっているかを検証する")
+    recaller.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
+    recaller.add_argument("--at", type=time_argument, help="期間の終わりの時刻（既定は今）")
+    classifier = subparsers.add_parser("classify", help="期間の中の未分類に、分類の行がそろっているかを検証する")
     classifier.add_argument("--watcher", type=Path, required=True)
     classifier.add_argument("--sweep", type=Path, help="掃除の記録（分類の行を含む）")
     classifier.add_argument("--at", type=time_argument, required=True, help="判定の時刻")
@@ -1818,15 +1821,15 @@ def main():
     drifter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前のずれを読む）")
     drifter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     drifter.add_argument("--out", type=Path, help="出した行を足す先")
-    resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、手当ての前後の率を出す")
-    resulter.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、対策の前後の率を出す")
+    resulter.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
     resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
-    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決める役のエージェントの ID")
+    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決めるロールのエージェントの ID")
     resulter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
     resulter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     resulter.add_argument("--out", type=Path, help="出した行を足す先")
-    hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、手当てが効いた割合を数える")
+    hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、対策が効いた割合を数える")
     hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
     args = parser.parse_args()
     try:

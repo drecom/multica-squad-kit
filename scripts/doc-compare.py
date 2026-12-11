@@ -32,7 +32,7 @@ EXTERNAL_RE = re.compile(r'^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)')
 
 
 def is_target(path):
-    return path in ENTRANCE or path == 'STYLE.md'
+    return path in ENTRANCE or path in ('STYLE.md', 'GLOSSARY.md')
 
 
 def normalize_block(lines):

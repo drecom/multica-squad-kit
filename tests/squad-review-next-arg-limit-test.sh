@@ -82,5 +82,5 @@ inflate "$test_dir/squads.json" '[.[] | .instructions = $big]'
 run
 expect_request code-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
 restore_fixtures
-echo 'PASS review-next: 役とスクワッドの指示が 140,000 バイトを超えても、名簿を読めて、拒まれた jq の呼び出しがない'
+echo 'PASS review-next: ロールとスクワッドの指示が 140,000 バイトを超えても、ロールの一覧を読めて、拒まれた jq の呼び出しがない'
 assert_no_rejected_calls

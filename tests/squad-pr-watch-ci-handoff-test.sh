@@ -223,7 +223,7 @@ add_comment "$test_dir/comments.json" cimpl agent "$(ago 10)" "$cut_body"
 add_comment "$test_dir/comments.json" cdesigner agent "$(ago 5)" "$cut_body"
 check_ci $'/note\nCI abcdef0: 失敗あり（demo-claude-implementer-test、demo-designer-test の区切りの途中なので保留）'
 [[ ! -s $test_dir/posted.jsonl ]]
-echo 'PASS 区切りの途中: 続きの実行が始まる前の役の名前を挙げて保留し、知らせを投稿しない'
+echo 'PASS 区切りの途中: 続きの実行が始まる前のロールの名前を挙げて保留し、知らせを投稿しない'
 
 cut_fixture
 add_comment "$test_dir/comments.json" cimpl agent "$(ago 10)" "$cut_body"
@@ -247,7 +247,7 @@ for fixture in not-started failed finished commented; do
 	check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
 	assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\n"))' "$test_dir/posted.jsonl"
 done
-echo 'PASS 区切りの途中でない: 始まらない・失敗した・終わった・区切りのあとのコメントがある役では、通常の通知に進む'
+echo 'PASS 区切りの途中でない: 始まらない・失敗した・終わった・区切りのあとのコメントがあるロールでは、通常の通知に進む'
 
 cut_fixture
 printf 'squad member list' >"$test_dir/fail"

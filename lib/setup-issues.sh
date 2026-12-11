@@ -62,7 +62,7 @@ setup_issue_permission_found() {
 ensure_setup_issue() (
 	umask 077
 	local kind=$1 targets=$2 assignee=$3 repository=${4:-} definition title final_status label_id
-	local issues covered missing issue id result rows='[]' work manual_url stored_targets additional permission
+	local issues covered missing issue id result rows='[]' work manual_url stored_targets additional permission former
 	[[ -n $assignee ]] || { setup_issue_error 'タスクの担当 ID がありません。'; return 1; }
 	targets=$(jq -ce 'select(type=="array" and length>0 and all(.[]; type=="string" and length>0)) | unique' <<<"$targets") || { setup_issue_error 'タスクの対象が不正です。'; return 1; }
 	definition=$(jq -ce --arg kind "$kind" '.[$kind] | select(type=="object")' "$root/common/setup-issues.json") || { setup_issue_error 'タスクの種類が定義にありません。'; return 1; }
@@ -93,7 +93,8 @@ ensure_setup_issue() (
 	done < <(jq -c --argjson targets "$targets" '.[] | select((.kit_targets- (.kit_targets-$targets))|length>0)' <<<"$issues")
 	if [[ $(jq length <<<"$missing") == 0 ]]; then printf '%s\n' "$rows"; return 0; fi
 	issues=$(setup_issue_list '') || return 1
-	result=$(jq -c --arg title "$title" '[.[] | select(.title==$title and .metadata.squad_kit_task==null)]' <<<"$issues")
+	former=$(jq -r --arg title "$title" '.[$title] // empty' "${BASH_SOURCE[0]%/*}/renamed-titles.json") || { setup_issue_error '前の名前の一覧を読めませんでした。'; return 1; }
+	result=$(jq -c --arg title "$title" --arg former "$former" '[.[] | select((.title==$title or .title==$former) and .metadata.squad_kit_task==null)]' <<<"$issues")
 	[[ $(jq length <<<"$result") -le 1 ]] || { setup_issue_error 'マークのない同じタイトルのタスクが複数あります。'; return 1; }
 	issue=$(jq -c '.[0] // empty' <<<"$result")
 	local action=existing

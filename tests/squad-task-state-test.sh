@@ -252,13 +252,13 @@ run stage "$TASK" 設計 ▶
 expect_status 0 '設計を起点に作る'
 expect_row '| 要件 | ⏭ | 節を作る前（記録なし） |  |' '設計を起点に作る: 要件は ▶ にならない'
 expect_row '| 設計 | ▶ |  |  |' '設計を起点に作る'
-run stage "$TASK" 設計 ⏭ '短い道の設計は飛ばす'
-expect_status 0 '短い道: 設計を飛ばす'
+run stage "$TASK" 設計 ⏭ '短縮フローの設計は飛ばす'
+expect_status 0 '短縮フロー: 設計を飛ばす'
 run stage "$TASK" 実装 ▶ 実装を始めた "$C1"
-expect_status 0 '短い道: 実装へ移る'
-expect_row '| 設計 | ⏭ | 短い道の設計は飛ばす |  |' '短い道: 設計は ⏭ のまま'
-expect_row '| 実装 | ▶ | 実装を始めた | [コメント](mention://comment/'"$C1"') |' '短い道: 実装が ▶'
-expect_row '今の状態: 実装（エージェントの番）。人間がすること: なし' '短い道: 行は実装'
+expect_status 0 '短縮フロー: 実装へ移る'
+expect_row '| 設計 | ⏭ | 短縮フローの設計は飛ばす |  |' '短縮フロー: 設計は ⏭ のまま'
+expect_row '| 実装 | ▶ | 実装を始めた | [コメント](mention://comment/'"$C1"') |' '短縮フロー: 実装が ▶'
+expect_row '今の状態: 実装（エージェントの番）。人間がすること: なし' '短縮フロー: 行は実装'
 reset "$BODY"
 run now "$TASK" --turn human --human '合意の確認' --comment "$C1" --stage 要件
 expect_status 0 '要件を起点に人間の番で作る'

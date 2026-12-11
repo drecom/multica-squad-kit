@@ -51,7 +51,7 @@ assert run("/tmp/guard", "ok", config)[1] == "trusted"
 assert run("/tmp/guard", "same-user", config)[1] == "trusted"
 open(config, "w").write("")
 assert run("/tmp/guard", "ok", config)[1] == "untrusted"
-print("PASS codex-hooks: 人の設定の信頼は、役のフックの値だけで決まる")
+print("PASS codex-hooks: 人の設定の信頼は、ロールのフックの値だけで決まる")
 
 paths = rows("codex-hooks-paths.tsv")
 assert len(paths) >= 10, paths
@@ -81,5 +81,5 @@ for ident, quoted, note in paths:
     lines = run(guard, "ok")
     assert lines[0] == "ok", (ident, lines)
     tomllib.loads("\n".join(lines[3:]))
-print("PASS codex-hooks: ガードのパスの文字の表 %d 行を、TOML・シェル・役の引数と照らして確認した" % len(paths))
+print("PASS codex-hooks: ガードのパスの文字の表 %d 行を、TOML・シェル・ロールの引数と照らして確認した" % len(paths))
 PY

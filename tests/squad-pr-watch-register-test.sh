@@ -13,9 +13,9 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 assert_jq -s 'all(.[]; .[0:2] != ["agent", "list"])' "$test_dir/calls.jsonl"
 reset_fixture
 (cd "$test_dir" && bash "$script" conflicts test-issue) >"$test_dir/output"
-assert_jq -s 'length == 1 and (.[0].body | contains("リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください"))
+assert_jq -s 'length == 1 and (.[0].body | contains("リーダーの「実装・修正の振り分け」に従い、有効な修正のロールを選んでください"))
 	and (.[0].body | contains("squad-dispatch-pick") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS 登録: 見張り役 ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
+echo 'PASS 登録: 監視ロール ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
 
 ci_rule() {
 	fixture issue-wakeups | jq -c --arg id "$1" --arg agent "$2" --arg mode "$3" --arg event "$4" --argjson enabled "$5" --argjson paused "$6" \
@@ -32,11 +32,11 @@ metadata_writes() { jq -s '[.[] | select(.[0:3] == ["issue", "metadata", "set"])
 
 for paused in loop rate; do
 	register_ci "$(ci_rule old monitor continuous checks_finished false "\"$paused\"")"
-	[[ $(<"$test_dir/register-output") == "CI の見張りが止まっています（${paused}）。次に人間を呼ぶコメントに添えてください。" ]]
+	[[ $(<"$test_dir/register-output") == "CI の監視が止まっています（${paused}）。次に人間を呼ぶコメントに添えてください。" ]]
 	[[ ! -s $test_dir/wakeups.jsonl && -z $(deleted_ids) ]]
 done
 register_ci "$(ci_rule loop-rule monitor continuous checks_finished false '"loop"')" "$(ci_rule rate-rule monitor continuous checks_finished false '"rate"')"
-[[ $(<"$test_dir/register-output") == 'CI の見張りが止まっています（loop, rate）。次に人間を呼ぶコメントに添えてください。' ]]
+[[ $(<"$test_dir/register-output") == 'CI の監視が止まっています（loop, rate）。次に人間を呼ぶコメントに添えてください。' ]]
 [[ ! -s $test_dir/wakeups.jsonl && -z $(deleted_ids) ]]
 echo 'PASS ci 登録: loop・rate で止まった規則があれば、理由を知らせ、作り直さず消さない'
 
@@ -55,7 +55,7 @@ register_ci "$(ci_rule other-agent other continuous checks_finished true null)" 
 	"$(ci_rule target monitor continuous checks_finished false null)"
 assert_jq -s 'length == 1' "$test_dir/wakeups.jsonl"
 [[ $(deleted_ids) == target && $(<"$test_dir/register-output") == *'"id"'* ]]
-echo 'PASS ci 登録: 別の役・once・別の条件・条件なしの規則は登録を止めず、消さない'
+echo 'PASS ci 登録: 別のロール・once・別の条件・条件なしの規則は登録を止めず、消さない'
 
 register_ci
 [[ $(metadata_writes) == 0 ]]
@@ -89,18 +89,18 @@ for family in claude codex; do
 	grep -qxF "# リーダーの手順: $section" "$ref"
 	grep -qF 'leader-dispatch.md' "$test_dir/orchestrator"
 	if [[ $family == claude ]]; then family_name=Claude; else family_name=Codex; fi
-	grep -qF "$family_name 系統だけがある" "$test_dir/orchestrator"
-	awk '/^## 役の選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
+	grep -qF "$family_name ランタイムだけがある" "$test_dir/orchestrator"
+	awk '/^## ロールの選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
 	grep -qF 'squad-usage-wait pick <タスク> <implement | fix>' "$test_dir/dispatch-instructions"
-	grep -qF '片系統ならその系統に固定して選ぶ' "$test_dir/dispatch-instructions"
-	grep -qF '`役:` のマークを、リーダーの指示の「このスクワッドの役」にある有効な役の一覧に対応させ' "$test_dir/dispatch-instructions"
+	grep -qF '片ランタイムならそのランタイムに固定して選ぶ' "$test_dir/dispatch-instructions"
+	grep -qF '`ロール:` のマークを、リーダーの指示の「このスクワッドのロール」にある有効なロールの一覧に対応させ' "$test_dir/dispatch-instructions"
 	if grep -qF 'squad-dispatch-pick' "$test_dir/orchestrator"; then exit 1; fi
 	fixers=$(awk '/^- `[^`]+-fixer`:/ {print}' "$test_dir/orchestrator")
 	[[ $fixers == "- \`$family-fixer\`: [@Role](mention://agent/agent-$family-fixer)" ]]
 	other=codex
 	[[ $family != codex ]] || other=claude
 	if grep -qF "$other-fixer" "$test_dir/orchestrator"; then exit 1; fi
-	echo "PASS conflicts: $family のみでは通知から pick による選び方と有効な修正役へたどれる"
+	echo "PASS conflicts: $family のみでは通知から pick による選び方と有効な修正ロールへたどれる"
 done
 
 clock_dir="$test_dir/clock"
@@ -312,7 +312,7 @@ for count in 0 2; do
  jq --argjson count "$count" '.[0] as $base | if $count == 0 then [] else . + [$base + {id:"second"}] end' \
   "$test_dir/squads.json" >"$test_dir/updated.json"
  mv "$test_dir/updated.json" "$test_dir/squads.json"
- check_ci "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の見張り役を決められない（スクワッドを 1 件に決められない: %s 件）' "$count")" 2>"$test_dir/error"
+ check_ci "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の監視ロールを決められない（スクワッドを 1 件に決められない: %s 件）' "$count")" 2>"$test_dir/error"
  assert_jq -s 'length == 1 and (.[0].body | contains("[@demo-orchestrator-test](mention://agent/orchestrator)"))
   and (.[0].body | contains("mention://squad/") | not)' "$test_dir/posted.jsonl"
  [[ $(<"$test_dir/error") == *"${count} 件"* ]]

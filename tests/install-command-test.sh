@@ -62,13 +62,13 @@ for shell in "${shells[@]}"; do
 	grep -qF 'curl: (22)' "$case_dir/err" || fail "$shell: curl の失敗が出ていません"
 	nothing_ran
 done
-echo 'PASS oneline: 切れた入口と curl の失敗は、何も取らず、何も流さない'
+echo 'PASS oneline: 切れた入口と curl の失敗は、何も取らず、何も実行しない'
 
 for shell in "${shells[@]}"; do
 	TTY_MODE=notty run_script "$shell" c "$oneline"
 	[[ $rc == 1 ]] || fail "$shell: 端末がないときの終了コードが 1 ではありません（${rc}）"
 	grep -qF '端末（/dev/tty）を開けません' "$case_dir/err" || fail "$shell: 端末がないことを出していません"
-	grep -qF 'bash install.sh' "$case_dir/err" || fail "$shell: ファイルに取ってから流すことを出していません"
+	grep -qF 'bash install.sh' "$case_dir/err" || fail "$shell: ファイルに取ってから実行することを出していません"
 	[[ $(calls 'release ') == 0 && $(calls 'attestation ') == 0 ]] || fail "$shell: 端末がないのに取得か検証に進んでいます"
 	not_started
 done
@@ -91,7 +91,7 @@ for shell in "${shells[@]}"; do
 	grep -qF '2.102.0 以上' "$case_dir/err" || fail "$shell: gh --version の失敗で必要なバージョンを出していません"
 	not_started
 done
-echo 'PASS oneline: gh が 2.102.0 より古いか読めないときは、必要なバージョンを出して、取得も検証も流さない'
+echo 'PASS oneline: gh が 2.102.0 より古いか読めないときは、必要なバージョンを出して、取得も検証も実行しない'
 
 for shell in "${shells[@]}"; do
 	GH_LATEST_FAIL=1 run_script "$shell" c "$oneline"
@@ -112,4 +112,4 @@ for shell in "${shells[@]}"; do
 	grep -qF "証明を検証できませんでした: $asset" "$case_dir/err" || fail "$shell: 配布物の証明の失敗が出ていません"
 	setup_not_run
 done
-echo 'PASS oneline: 最新を読めない・証明が通らないときは、その先（展開とセットアップ）を流さない'
+echo 'PASS oneline: 最新を読めない・証明が通らないときは、その先（展開とセットアップ）を実行しない'

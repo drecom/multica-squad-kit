@@ -59,7 +59,7 @@ assert result["excluded"] == {"no_implementer_run": 1, "not_done": 1, "unmeasura
 c = tasks["DEMO-C"]
 assert c["elapsed_seconds"] == 800
 assert nonzero(c["allocation_seconds"]) == {"implementation": 500, "code_review_first": 300}
-print("PASS metrics-breakdown: 実装の役の実行がないタスク・done でないタスク・測れないタスクは対象に入らない")
+print("PASS metrics-breakdown: 実装のロールの実行がないタスク・done でないタスク・測れないタスクは対象に入らない")
 
 assert result["skipped_marks"] == {
     "ci_wait": 6, "finding_counts": 2, "fix_request": 7, "request_commit": 4, "result_commit": 2,
@@ -233,7 +233,7 @@ with_code = count([result(10, "security-reviewer", "other_review", "first"),
 assert figures(with_code["processes"]["other_review"]) == (1, 1, 1, 0)
 assert figures(with_code["other_review_roles"]["security-reviewer"]) == (1, 1, 1, 0)
 assert figures(with_code["processes"]["code_review"]) == (1, 1, 1, 0)
-print("PASS metrics-breakdown: 初回と 2 回目以降の指摘と修正が分かれ、役ごとの重なりが別の役と別の工程の根拠で数えられる")
+print("PASS metrics-breakdown: 初回と 2 回目以降の指摘と修正が分かれ、ロールごとの重なりが別のロールと別の工程の根拠で数えられる")
 
 COLUMN_TABLE = "tests/fixtures/metrics/breakdown/column-table.tsv"
 CASE_TABLE = "tests/fixtures/metrics/breakdown/case-table.tsv"
@@ -328,7 +328,7 @@ assert groups["all"]["skipped_marks"] == {
     "ci_wait": 6, "finding_counts": 2, "fix_request": 7, "request_commit": 4, "result_commit": 2,
     "result_mark": 2, "review_kind": 7, "usage_wait": 5}
 assert sorted(groups["all"]["skipped_marks"]) == sorted(metrics.SKIPPED_MARKS)
-print("PASS metrics-breakdown: リーダー以外が書いたマークと、結果の役以外が書いた結果のマークを読まず、窓の外のコメントも読まず、飛ばした数が出る")
+print("PASS metrics-breakdown: リーダー以外が書いたマークと、結果のロール以外が書いた結果のマークを読まず、期間の外のコメントも読まず、飛ばした数が出る")
 
 p = tasks["DEMO-P"]
 assert nonzero(p["allocation_seconds"]) == {
@@ -360,4 +360,4 @@ assert nonzero(s["skipped_marks"]) == {
     "ci_wait": 3, "fix_request": 5, "request_commit": 3, "review_kind": 5, "usage_wait": 3}
 assert "previous_round" not in s["skipped_marks"] and "result_round" not in s["skipped_marks"]
 assert s["findings"]["fix_requests"] == {"total": 0, "review": 0, "non_review": 0}
-print("PASS metrics-breakdown: メンバー・実装・修正・設計の役、`前の回:` の行がない役、結果のコメントのマークを読まず、飛ばした数に出る")
+print("PASS metrics-breakdown: メンバー・実装・修正・設計のロール、`前の回:` の行がないロール、結果のコメントのマークを読まず、飛ばした数に出る")

@@ -40,7 +40,7 @@ check_update() {
 	fi
 	version_newer "$latest" "$installed" || return 0
 	if version_newer "$latest" "$running"; then
-		ui_warning "新しいバージョン $latest があります。今流しているのは $running です。README の更新の手順で、最新のバージョンを取り直して流してください。"
+		ui_warning "新しいバージョン $latest があります。今実行しているのは $running です。README の更新の手順で、最新のバージョンを取り直して実行してください。"
 	elif [[ $latest == "$running" ]]; then
 		printf '導入済みのバージョンは %s です。この実行で最新のバージョン %s に更新します。\n' "$installed" "$latest"
 	fi

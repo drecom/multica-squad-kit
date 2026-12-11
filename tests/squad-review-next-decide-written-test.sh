@@ -12,7 +12,7 @@ reset
 ok_round
 for role in code-reviewer qa; do
 	add "decision-$role" "$role" $'/note\n決める記録: 返事がそろいました\n❌ demo-'"$role"$'-test: 知らせ'
-	add "notice-$role" "$role" $'使用率の待ち: 15 分後に流し直します'
+	add "notice-$role" "$role" $'使用率の待ち: 15 分後に再実行します'
 	add "record-$role" "$role" $'/note\n返事の待ち: 次の依頼を決めます'
 done
 run round-1

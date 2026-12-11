@@ -82,7 +82,7 @@ run
 no_writes
 cmp "$test_dir/after-targets" "$TEST_DB/autopilots.json"
 phase3_triggers_unchanged
-echo 'PASS autopilot-targets: app の登録を重ねず、同じ対象の設定をもう一度流すと作成も変更も 0 件になる'
+echo 'PASS autopilot-targets: app の登録を重ねず、同じ対象の設定をもう一度実行すると作成も変更も 0 件になる'
 
 python3 - "$phase3_extension/autopilots.md" <<'SCHEDULE'
 import sys
@@ -126,7 +126,7 @@ run
 no_writes
 cmp "$test_dir/protected" "$TEST_DB/autopilots.json"
 ! grep -q '保持しました' "$test_dir/err"
-echo 'PASS autopilot-targets: 管理する別の役の担当へ替えた登録も、対象から外しても止めない'
+echo 'PASS autopilot-targets: 管理する別のロールの担当へ替えた登録も、対象から外しても止めない'
 
 phase3_targets empty
 reset_db
@@ -134,7 +134,7 @@ run
 jq -e 'length==3 and all(.[]; .status=="active") and all(.[]; (.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")|not) and (.title|startswith("Dependabot の PR の週次の確認 ")|not))' "$TEST_DB/autopilots.json" >/dev/null
 jq -e '[.[]|select(.title|startswith("DAST の結果の確認 "))]|length==2' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
-echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、役はスクワッドに加え、DAST は作る'
+echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、ロールはスクワッドに加え、DAST は作る'
 
 restore_completed unfiltered
 cp "$test_dir/prepared-empty/common/autopilots.md" "$TEST_PACKAGE/common/"
@@ -148,5 +148,47 @@ jq -r '.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱
  grep -F "$title" "$test_dir/err" | grep -q '一時停止'
 done
 while IFS= read -r id; do cmp "$test_dir/before-triggers/triggers-$id.json" "$TEST_DB/triggers-$id.json"; done < <(jq -r '.[]|select(.status=="paused")|.id' "$TEST_DB/autopilots.json")
-echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直すと、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の見張りは変えない'
+echo 'PASS autopilot-targets: 登録済みの導入を {} にして再実行すると、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の監視は変えない'
+)
+
+(
+source "$root/tests/project-followup-test-lib.sh"
+former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a demo-owner"')
+rename_to_former() {
+ jq --arg former "$former" 'map(if .title=="使用上限の監視 demo-owner" then .title=$former else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+ jq -e --arg former "$former" '[.[]|select(.title==$former)]|length==1' "$TEST_DB/autopilots.json" >/dev/null
+}
+
+reset_db
+run
+cp "$TEST_DB/autopilots.json" "$test_dir/named"
+rename_to_former
+cp -R "$TEST_DB" "$test_dir/completed-former"
+: >"$TEST_DB/calls"
+run
+cmp <(jq -S . "$test_dir/named") <(jq -S . "$TEST_DB/autopilots.json")
+jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--title","使用上限の監視 demo-owner"]' "$TEST_DB/calls" >/dev/null
+: >"$TEST_DB/calls"
+run
+no_writes
+cmp <(jq -S . "$test_dir/named") <(jq -S . "$TEST_DB/autopilots.json")
+echo 'PASS autopilot-targets: 前の名前の使用上限の監視は同じ ID のまま名前を変えて作らず、2 回目の再実行は何も変えない'
+
+restore_completed former
+export autopilots_known_source=$test_dir/autopilots.known.md
+cp "$TEST_PACKAGE/common/autopilots.md" "$autopilots_known_source"
+python3 - "$TEST_PACKAGE/common/autopilots.md" <<'REMOVE'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+text = path.read_text()
+path.write_text(text[:text.index('\n## 使用上限の監視 ')] + '\n')
+REMOVE
+cp "$TEST_DB/autopilots.json" "$test_dir/before-pause"
+: >"$TEST_DB/calls"
+run
+cmp <(jq -S --arg former "$former" 'map(if .title==$former then .status="paused" else . end)' "$test_dir/before-pause") <(jq -S . "$TEST_DB/autopilots.json")
+jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--status","paused"]' "$TEST_DB/calls" >/dev/null
+echo 'PASS autopilot-targets: 使用上限の監視を外すと、前の名前のものも名前を変えずに一時停止する'
 )

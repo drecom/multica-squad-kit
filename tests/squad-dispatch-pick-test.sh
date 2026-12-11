@@ -179,12 +179,12 @@ for failure in exit claude_error codex_error both_error invalid_json stale bad_t
 	bad_shape) change '.codex.week = "不正"'; reason='Codex: 使用率・リセット時刻・利用可否を読めなかった'; chosen=claude ;;
 	esac
 	run_pick 0 "$chosen-principal" principal
-	assert_line '使用率を読めないため、最上位の役の代わりの決まりで決めた。'
+	assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
 	assert_line "$reason"
 	for implemented in Claude Codex; do
 		if [[ "$implemented" == Claude ]]; then preferred=codex; else preferred=claude; fi
 		run_pick 0 "$preferred-principal" principal "$implemented"
-		assert_line '使用率を読めないため、最上位の役の代わりの決まりで決めた。'
+		assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
 		assert_line "$reason"
 	done
 	if grep -q 'mock-private-diagnostic' "$test_dir/out" "$test_dir/err"; then exit 1; fi
@@ -197,7 +197,7 @@ fixtures
 change '.codex = {error: "codex が見つからない"} | .claude.session.used_percent = 90'
 run_pick 0 codex-principal principal
 assert_line 'Claude は 5 時間の枠が 80% 以上'
-echo 'PASS 最上位の役: 空いている方を選び、閾値以上は除き、両方なら終了コード 2、読めないときは読めた側かなければ Codex'
+echo 'PASS 最上位のロール: 空いている方を選び、閾値以上は除き、両方なら終了コード 2、読めないときは読めた側かなければ Codex'
 
 for implemented in Claude Codex; do
 	fixtures
@@ -212,7 +212,7 @@ for implemented in Claude Codex; do
 	run_pick 0 "$preferred-principal" principal "$implemented"
 	assert_line "振り分け: ${preferred_name}。"
 done
-echo 'PASS 最終レビュー: 使ってよい量の余りが少なくても、実装と違う系統を優先する'
+echo 'PASS 最終レビュー: 使ってよい量の余りが少なくても、実装と違うランタイムを優先する'
 
 for exclusion in session claude_week codex_week allowed both session_and_codex; do
 	fixtures
@@ -234,16 +234,16 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 			assert_line "$reason"
 			if [[ "$implemented" == Claude && "$chosen" == claude ]] \
 				|| [[ "$implemented" == Codex && "$chosen" == codex ]]; then
-				assert_line "$reason のため、実装と同じ系統へ回した"
-			elif grep -q '実装と同じ系統へ回した' "$test_dir/out"; then
-				echo 'FAIL: 違う系統を選んだのに同じ系統へ回した理由がある' >&2; exit 1
+				assert_line "$reason のため、実装と同じランタイムへ回した"
+			elif grep -q '実装と同じランタイムへ回した' "$test_dir/out"; then
+				echo 'FAIL: 違うランタイムを選んだのに同じランタイムへ回した理由がある' >&2; exit 1
 			fi
 		fi
 	done
 done
-echo 'PASS 最終レビュー: 優先する系統だけが上限なら理由を添えて同じ系統へ回し、両方が上限なら終了コード 2'
+echo 'PASS 最終レビュー: 優先するランタイムだけが上限なら理由を添えて同じランタイムへ回し、両方が上限なら終了コード 2'
 
-reason_near='両方の系統が上限に近いので、人間の答えで選んだ'
+reason_near='両方のランタイムが上限に近いので、人間の答えで選んだ'
 pick_to() {
 	local out=$1 status=0
 	shift
@@ -276,7 +276,7 @@ for free in claude_only codex_only both_free; do
 		cmp -s "$test_dir/out-plain" "$test_dir/out" || { echo "FAIL: 片方が空いているのに引数で出力が変わった: $kind_args $free" >&2; cat "$test_dir/out-plain" "$test_dir/out" >&2; exit 1; }
 		[[ -s "$test_dir/out" && ! -s "$test_dir/err" ]]
 		if grep -Fq "$reason_near" "$test_dir/out"; then echo "FAIL: 片方が空いているのに答えの理由がある: $kind_args $free" >&2; exit 1; fi
-		[[ $(head -n 1 "$test_dir/out") == "役: $want-$suffix" ]] || { echo "FAIL: 選んだ役: $kind_args $free" >&2; cat "$test_dir/out" >&2; exit 1; }
+		[[ $(head -n 1 "$test_dir/out") == "ロール: $want-$suffix" ]] || { echo "FAIL: 選んだロール: $kind_args $free" >&2; cat "$test_dir/out" >&2; exit 1; }
 	done
 done
 for near in both_near_codex_more_margin both_near_claude_more_margin both_near_tie claude_week_reached claude_session_reached codex_week_reached codex_unavailable; do
@@ -321,7 +321,7 @@ for reached in both_week claude_session_codex_unavailable; do
 		if grep -Fq "$reason_near" "$test_dir/out"; then echo 'FAIL: 選んでいないのに答えの理由がある' >&2; exit 1; fi
 	done
 done
-echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が上限に近いときだけ達していない系統を選び、両方が達していれば終了コード 2'
+echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が上限に近いときだけ達していないランタイムを選び、両方が達していれば終了コード 2'
 
 for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude'; do
 	status=0

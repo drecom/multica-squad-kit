@@ -303,7 +303,7 @@ for case_ in 'claude:test-key|テスト枠|[使用上限] テスト枠（claude:
 	[[ $(created_title) == "$expected" ]]
 	jq -e --arg k "$key" '.[$k] == {level: "error", issue: env.TEST_ISSUE_ID, labeled: true}' "$STATE_FILE" >/dev/null
 done
-echo 'PASS 題のキー: 作るタスクの題が、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる'
+echo 'PASS タイトルのキー: 作るタスクのタイトルが、キーの種類の始めで始まり、全角の括弧で囲んだキーで終わる'
 
 reset_server
 echo '[使用上限] テスト枠（claude:test-key）' >"$test_dir/get-title"
@@ -339,18 +339,18 @@ for level in limited ok; do
 	mismatch_case "別のプロジェクト（${level}）" claude:test-key "$t" '{"project_id":"other-project"}' "$level"
 	mismatch_case "人の作者（${level}）" claude:test-key "$t" '{"creator_type":"member"}' "$level"
 	mismatch_case "別のエージェントの作者（${level}）" claude:test-key "$t" '{"creator_id":"other-agent"}' "$level"
-	mismatch_case "題の始めが違う（${level}）" claude:test-key '人が書き換えた題（claude:test-key）' '{}' "$level"
-	mismatch_case "題の始めの空白がない（${level}）" claude:test-key '[使用上限]枠（claude:test-key）' '{}' "$level"
-	mismatch_case "題が空（${level}）" claude:test-key '' '{"title":null}' "$level"
-	mismatch_case "キーが題の終わりにない（${level}）" claude:test-key '[使用上限] 枠（claude:test-key）メモ' '{}' "$level" yes
+	mismatch_case "タイトルの始めが違う（${level}）" claude:test-key '人が書き換えたタイトル（claude:test-key）' '{}' "$level"
+	mismatch_case "タイトルの始めの空白がない（${level}）" claude:test-key '[使用上限]枠（claude:test-key）' '{}' "$level"
+	mismatch_case "タイトルが空（${level}）" claude:test-key '' '{"title":null}' "$level"
+	mismatch_case "キーがタイトルの終わりにない（${level}）" claude:test-key '[使用上限] 枠（claude:test-key）メモ' '{}' "$level" yes
 	mismatch_case "キーの括弧が半角（${level}）" claude:test-key '[使用上限] 枠(claude:test-key)' '{}' "$level" yes
 	mismatch_case "キーが fetch と枠で違う（${level}）" claude:fetch '[使用上限] Claude の Current session（claude:Current session）' '{}' "$level"
 	mismatch_case "キーが枠と fetch で違う（${level}）" 'claude:Current session' '[使用上限] Claude の使用量を取れない（claude:fetch）' '{}' "$level"
 	mismatch_case "キーが枠どうしで違う（${level}）" 'codex:codex:300' '[使用上限] Codex の codex の週の枠（codex:codex:10080）' '{}' "$level"
 	mismatch_case "login:claude に login:codex のタスク（${level}）" login:claude '[ログイン] Codex のログイン（login:codex）' '{}' "$level"
 	mismatch_case "login:codex に login:claude のタスク（${level}）" login:codex '[ログイン] Claude Code のログイン（login:claude）' '{}' "$level"
-	mismatch_case "ログインのキーに使用上限の題（${level}）" login:claude '[使用上限] 枠（login:claude）' '{}' "$level"
-	mismatch_case "使用上限のキーにログインの題（${level}）" claude:test-key '[ログイン] 枠（claude:test-key）' '{}' "$level"
+	mismatch_case "ログインのキーに使用上限のタイトル（${level}）" login:claude '[使用上限] 枠（login:claude）' '{}' "$level"
+	mismatch_case "使用上限のキーにログインのタイトル（${level}）" claude:test-key '[ログイン] 枠（claude:test-key）' '{}' "$level"
 done
 (
 	unset MULTICA_AGENT_ID
@@ -388,12 +388,12 @@ transition_case() {
 	echo "PASS 状態の変化: $key の $prev から $level で、新しい状態の文をコメントする"
 }
 t='[使用上限] 枠（claude:test-key）'
-transition_case claude:test-key "$t" warn error '使用量を取れなくなり、見張れていない。ログインや表示の形が変わっていないか確認する'
-transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別の系統のモデルに寄せる'
+transition_case claude:test-key "$t" warn error '使用量を取れなくなり、監視できていない。ログインや表示の形が変わっていないか確認する'
+transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる'
 l='[ログイン] 枠（login:claude）'
-transition_case login:claude "$l" warn error 'ログインしていない。このツールの役はすべて失敗する'
+transition_case login:claude "$l" warn error 'ログインしていない。このツールのロールはすべて失敗する'
 transition_case login:claude "$l" error unverified 'ログインを確認できない。バージョンとログインを確認する'
-transition_case login:claude "$l" unverified error 'ログインしていない。このツールの役はすべて失敗する'
+transition_case login:claude "$l" unverified error 'ログインしていない。このツールのロールはすべて失敗する'
 transition_case login:claude "$l" warn unverified 'ログインを確認できない。バージョンとログインを確認する'
 
 (
@@ -418,7 +418,7 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 	[[ $(created_title) == '[使用上限] Claude の Current session（claude:Current session）' ]]
 	jq -e '."claude:Current session".level == "limited"' "$state_file" >/dev/null
 )
-echo 'PASS 本体: 合わないタスクを更新せず、状態から外して 1 で終える。同じ実行では書き戻さず、次の実行で題にキーを付けて作り直す'
+echo 'PASS 本体: 合わないタスクを更新せず、状態から外して 1 で終える。同じ実行では書き戻さず、次の実行でタイトルにキーを付けて作り直す'
 
 login_title='[ログイン] Claude Code のログイン（login:claude）'
 codex_login_title='[ログイン] Codex のログイン（login:codex）'
@@ -428,7 +428,7 @@ assert_initial_login_ok() {
 }
 
 sentence_warn='期限が近い。期限の前に、manual.md の手順でログインし直す'
-sentence_error='ログインしていない。このツールの役はすべて失敗する'
+sentence_error='ログインしていない。このツールのロールはすべて失敗する'
 sentence_unverified='ログインを確認できない。バージョンとログインを確認する'
 
 login_state_case() {
@@ -491,7 +491,7 @@ login_run 'claude codex'
 [[ $(created_title) == "$login_title" ]]
 jq -e '."login:claude".level == "error"' "$(login_state_file)" >/dev/null
 assert_no_leak
-echo 'PASS ログインの行: 見張らないランタイムには行もタスクもできない'
+echo 'PASS ログインの行: 監視しないランタイムには行もタスクもできない'
 
 login_prev_state() {
 	jq -n --arg l "$1" '{"login:claude": {level: $l, issue: env.TEST_LOGIN_ID, labeled: true}}' >"$(login_state_file)"
@@ -620,7 +620,7 @@ apply claude:test-key warn '枠' '詳細の文' 2>"$test_dir/err"
 jq -se '.[0].title == "[使用上限] 枠（claude:test-key）" and (.[0].description | startswith("使用上限が近い。"))' "$test_dir/updates.jsonl" >/dev/null
 jq -se 'length == 1 and (.[0].body | startswith("戻った。"))' "$test_dir/comments.jsonl" >/dev/null
 jq -e '."claude:test-key" == {level: "warn", issue: env.TEST_ISSUE_ID, labeled: true}' <<<"$state" >/dev/null
-echo 'PASS 題と本文の書き換え: limited から warn でも書き換え、「戻った」をコメントする'
+echo 'PASS タイトルと本文の書き換え: limited から warn でも書き換え、「戻った」をコメントする'
 
 reset_server
 echo '[使用上限] 枠（claude:test-key）' >"$test_dir/get-title"
@@ -637,7 +637,7 @@ apply claude:test-key error '枠' '詳細の文' 2>"$test_dir/err"
 jq -se 'length == 1 and (.[0].description | startswith("使用量を取れなくなり"))' "$test_dir/updates.jsonl" >/dev/null
 jq -e '."claude:test-key" == {level: "error", issue: env.TEST_ISSUE_ID, labeled: true}' <<<"$state" >/dev/null
 reset_server
-echo 'PASS 題と本文の書き換え: 失敗したら行を変えず、次の実行で書き換えからやり直す'
+echo 'PASS タイトルと本文の書き換え: 失敗したら行を変えず、次の実行で書き換えからやり直す'
 
 reset_server
 state='{}'
@@ -880,7 +880,7 @@ echo 'PASS 起票の失敗: 失敗した行は作らず、ログインと後続�
 legacy_state() {
 	mkdir -p "$(dirname "$(login_state_file)")"
 	jq -n --arg k "$1" '{($k): {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
-	printf '%s 流し直す前のタスク\n' "$(title_prefix "$1")" >"$test_dir/get-title"
+	printf '%s 再実行する前のタスク\n' "$(title_prefix "$1")" >"$test_dir/get-title"
 }
 
 login_reset

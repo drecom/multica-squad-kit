@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 source "$(dirname "$0")/review-next-decide-merge-note-lib.sh"
 
-note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を流し直す' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を流し直す'
+note_case $'## 注意\n\n[>](mention://agent/agent-9) 確認\n評価を再実行する' "${N}: PR の注意の 2 行"$'\n- > 確認\n- 評価を再実行する'
 echo 'PASS review-next-decide: 写した行が引用の形でも、固定の行が数える行なら、注意をそのまま写して書く'
 
 reset
@@ -61,10 +61,10 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 two_roles_round
 set_issue_labels label-imp
-set_pr_body $'## 注意\n\n評価を流し直す'
+set_pr_body $'## 注意\n\n評価を再実行する'
 all_ok round-1 "$sha" code-reviewer qa
 merge_depth=$(depth_line 'PR の概要と本文の設計まで' 重要のタスク 注意あり 0 0)
-merge_note='マージの前に人間がすること: 評価を流し直す'
+merge_note='マージの前に人間がすること: 評価を再実行する'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 echo 'PASS review-next-decide: 読む深さは、重要・注意・指摘・前からある不具合で、PR の概要まで・注意まで・コメントだけの 3 つが決まった順で出て、4 つの行が固定の順で並ぶ'
@@ -124,7 +124,7 @@ merge_pre='前からある不具合: 3 件（demo-code-reviewer-test 2 件、dem
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 推奨 1 件、前からある不具合 2 件。マージは止めない' '⚠️ demo-qa-test: 推奨 1 件、前からある不具合 1 件。マージは止めない')"
 if grep -q 'comments' "$test_dir/calls-gh.jsonl"; then fail "gh で PR のコメントを読んでいる: $(<"$test_dir/calls-gh.jsonl")"; fi
-echo 'PASS review-next-decide: PR とタスクの分け方でも、タスクの要約から 2 役の指摘と前からある不具合の合計を書き、PR のコメントは読まない'
+echo 'PASS review-next-decide: PR とタスクの分け方でも、タスクの要約から 2 ロールの指摘と前からある不具合の合計を書き、PR のコメントは読まない'
 
 two_roles_round
 add stray-ux ux-reviewer $'/note\n返事の回: round-1\n確認したコミット: '"$sha"$'\n⚠️ demo-ux-reviewer-test: 前からある不具合 5 件\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 推奨: 無関係 A\n- 2. 推奨: 無関係 B'
@@ -135,7 +135,7 @@ result round-1 qa ✅ "$sha" なし
 merge_depth=$(depth_line このコメントだけ 重要でない 注意なし 0 0)
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
-echo 'PASS review-next-decide: 頼まれていない役・前の回・違うコミットの一覧と件数は、読む深さにも指摘にも前からある不具合にも出ない'
+echo 'PASS review-next-decide: 頼まれていないロール・前の回・違うコミットの一覧と件数は、読む深さにも指摘にも前からある不具合にも出ない'
 
 reset
 set_merge_roster
@@ -149,7 +149,7 @@ merge_depth=$(depth_line 'このコメントと PR の注意' 重要でない �
 merge_pre='前からある不具合: 3 件（demo-claude-principal-test 1 件、demo-code-reviewer-test 2 件）'
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 前からある不具合 1 件' '✅ demo-code-reviewer-test: 前からある不具合 2 件' '✅ demo-qa-test: 結果')" final-1
-echo 'PASS review-next-decide: 前からある不具合は、組の結果と最終レビューの結果から足し、役ごとの内訳を出し、件数のない結果は 0 件にする'
+echo 'PASS review-next-decide: 前からある不具合は、組の結果と最終レビューの結果から足し、ロールごとの内訳を出し、件数のない結果は 0 件にする'
 
 two_roles_round
 result round-1 code-reviewer ⚠️ "$sha" なし 結果 "指摘の一覧: 2 件

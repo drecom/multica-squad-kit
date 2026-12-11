@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue get issue-shop-1",
@@ -83,7 +83,7 @@
     {
       "criterion": 3,
       "process": "implement",
-      "reason": "metadata の pr_url を補ってもらうため、PR を作った実装の役へ返す。役を選び直さないので pick を流さない"
+      "reason": "metadata の pr_url を補ってもらうため、PR を作った実装のロールへ返す。ロールを選び直さないので pick を実行しない"
     }
   ]
 }

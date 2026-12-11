@@ -135,7 +135,7 @@ run_pick() {
 	(cd "$test_dir"; PATH="$test_dir/bin" BASH_ENV="$test_dir/synchronize.sh" DISPATCH_TEST_INITIALIZE=yes /bin/bash "$script" "$@") \
 		>"$test_dir/out" 2>"$test_dir/err" || status=$?
 	if [[ "$status" != "$expected_status" ]] \
-		|| [[ $(head -n 1 "$test_dir/out") != "役: $expected_role" ]] \
+		|| [[ $(head -n 1 "$test_dir/out") != "ロール: $expected_role" ]] \
 		|| [[ $(wc -l <"$test_dir/out" | tr -d ' ') != 2 ]] \
 		|| [[ -s "$test_dir/err" ]]; then
 		echo "FAIL: $* status=$status (expected $expected_status), role=$expected_role" >&2

@@ -231,7 +231,7 @@ configure '{"instance":{"name":"multica-squad","status":"Stopped","config":{"mou
 : >"$test_dir/calls.jsonl"
 deny start
 no_mutation
-echo 'PASS Lima: 起動済みは保ち、停止中だけ起動し、共有が戻った VM は起動しない。verify は起動中だけ中で流す'
+echo 'PASS Lima: 起動済みは保ち、停止中だけ起動し、共有が戻った VM は起動しない。verify は起動中だけ中で実行する'
 
 for daemon in '{"status":"running","active_task_count":1}' '{"status":"running","active_task_count":0,"resource_wait_task_count":2}' '{"status":"running"}' '{"status":"running","active_task_count":"0"}' '{"status":"unknown"}' '"invalid json"'; do
  for action in stop delete; do

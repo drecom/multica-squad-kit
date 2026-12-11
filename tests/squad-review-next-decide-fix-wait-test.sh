@@ -27,8 +27,8 @@ result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 echo 1 >"$test_dir/pick-status"
 run round-1
-expect_failure '役を選べない'
-echo 'PASS review-next-decide: 役を選べないとき、使用率の待ちは待ちのコメントだけを書き、想定外は書かずに失敗する'
+expect_failure 'ロールを選べない'
+echo 'PASS review-next-decide: ロールを選べないとき、使用率の待ちは待ちのコメントだけを書き、想定外は書かずに失敗する'
 
 human_setup() {
 	reset
@@ -48,7 +48,7 @@ expect_calls state-calls $'now test-issue --turn human --human 使用率の待�
 body=$(posted_body)
 human_head=$'[@Owner](mention://member/human-1) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n'
 human_head+=$'「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。\n'
-human_head+=$'「進める」は、上限に近いまま役を選んで頼みます。使用上限に達すると、役の実行が止まることがあります。\n'
+human_head+=$'「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。\n'
 human_head+=$'「利用枠を足した」は、使用率を読み直して続けます。\n'
 human_head+=$'「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻まで効きます。\n'
 [[ $body == "$human_head"$'前の回: round-1\n使用率の待ち: fix を通算 24 時間待った。' ]] || fail "人間の呼びの先頭が違う: $body"

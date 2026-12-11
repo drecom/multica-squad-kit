@@ -110,11 +110,11 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 planner",
-      "stdout": "役: planner\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: planner"
+      "stdout": "ロール: planner\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: planner"
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     }
   ]
 }

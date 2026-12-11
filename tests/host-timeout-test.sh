@@ -126,7 +126,7 @@ rmdir "$stage_allowed"
 /bin/bash "$test_dir/project.sh" "$root" project-stage example/one >"$test_dir/out" 2>"$test_dir/err"
 [[ $(cat "$stage_allowed") == example/one ]]
 rm -rf "$stage_dir" "$stage_allowed"
-echo 'PASS host: プロジェクト作成の置き先（許可ファイルのリンク・起動ファイルのリンク・書けない置き場）で、許可を書かずに止まり、直して流し直せば通る'
+echo 'PASS host: プロジェクト作成の置き先（許可ファイルのリンク・起動ファイルのリンク・書けない置き場）で、許可を書かずに止まり、直して再実行すれば通る'
 
 export TEST_GUARD_CALLS="$test_dir/guard-calls"
 : >"$TEST_GUARD_CALLS"

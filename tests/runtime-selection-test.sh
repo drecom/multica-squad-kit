@@ -87,7 +87,7 @@ jq -e '.schema==1 and .runtimes==["claude"] and .excluded_roles==[]' "$saved" >/
 printf '1\n1\ndemo\n1\nmembera\n0\n3\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["codex"] and .excluded_roles==[]' "$saved" >/dev/null
-echo 'PASS runtimes: 外す役は聞かず空の一覧を保存する'
+echo 'PASS runtimes: 外すロールは聞かず空の一覧を保存する'
 source "$root/lib/answers.sh"
 jq 'del(.runtimes)' "$saved" >"$test_dir/legacy.json"
 load_answers "$test_dir/legacy.json" >"$test_dir/loaded.json"
@@ -100,4 +100,4 @@ for value in '[]' 'null' '"claude"' '["other"]' '["claude","claude"]'; do
  jq --argjson value "$value" '.runtimes=$value' "$saved" >"$test_dir/invalid.json"
  if valid_answers "$test_dir/invalid.json"; then exit 1; fi
 done
-echo 'PASS runtimes: 旧回答は両方として読み、Enterで両方を保存し、空・未知・重複・型の違う選択は拒否する'
+echo 'PASS runtimes: 旧回答は両方として読み、Enterで両方を保存し、空・未知・重複・データ型の違う選択は拒否する'

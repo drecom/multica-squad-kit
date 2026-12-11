@@ -22,7 +22,7 @@ row() {
 	local rule=$1 what=$2 want=$3 body=$4 got
 	jq -n --arg body "$body"$'\n'"$control" '[
 		{id: "r1", author_id: "L", author_type: "agent", created_at: "2026-11-10T12:00:01Z",
-		 content: "確認するコミット: abc1234\n返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）"},
+		 content: "確認するコミット: abc1234\n返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）"},
 		{id: "d1", author_id: "qa", author_type: "agent", created_at: "2026-11-10T12:00:02Z",
 		 content: "/note\n返事の待ち: 次の依頼を決めます"},
 		{id: "x", author_id: "L", author_type: "agent", created_at: "2026-11-10T12:00:03Z", content: $body}]' >"$file"

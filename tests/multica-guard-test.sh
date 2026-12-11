@@ -92,8 +92,9 @@ review_body=$'確認したコミット: abcdef0\n❌ reviewer: 修正が必要\n
 printf '%s\n' "$review_body" >"$test_dir/review"
 cat >"$test_dir/comments.json" <<'EOF'
 [
-  {"id":"round","author_type":"agent","author_id":"leader","content":"返事を待つ役: [@reviewer](mention://agent/reviewer-id)"},
-  {"id":"other","author_type":"agent","author_id":"leader","content":"通常の依頼"}
+  {"id":"round","author_type":"agent","author_id":"leader","content":"返事を待つロール: [@reviewer](mention://agent/reviewer-id)"},
+  {"id":"other","author_type":"agent","author_id":"leader","content":"通常の依頼"},
+  {"id":"former","author_type":"agent","author_id":"leader","content":"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: [@reviewer](mention://agent/reviewer-id)"}
 ]
 EOF
 (
@@ -117,6 +118,7 @@ EOF
 	printf '%s\0' --workspace-id=example issue comment list 123 --full --output json >"$test_dir/expected-lookup"
 	cmp "$test_dir/expected-lookup" "$test_dir/comment-list-args"
 	assert_pass /dev/null issue comment add 123 --parent other --content "$review_body"
+	assert_pass /dev/null issue comment add 123 --parent former --content "$review_body"
 	assert_pass /dev/null issue comment add 123 --parent round --content '確認中です'
 	assert_pass /dev/null issue comment update 123 --content "$review_body"
 	SQUAD_KIT_REVIEW_REPORT_PARENT=round assert_pass /dev/null issue comment add 123 --parent round --content "$review_body"

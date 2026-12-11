@@ -167,7 +167,7 @@ for value in foreign invalid; do
 	if [[ $value == foreign ]]; then url=https://github.com/other/repo/pull/67; else url=$'https://github.com/example/repo/pull/67\nINJECTED'; fi
 	jq --arg url "$url" '.status="in_review" | .metadata.pr_url=$url' "$test_dir/task.json" >"$test_dir/changed.json"
 	mv "$test_dir/changed.json" "$test_dir/task.json"
-	fixture issue-wakeups | jq '[. + {id:"mine",instruction:"紐付いていない PR のマージ待ちの見張りで起きました。"}]' >"$test_dir/rules.json"
+	fixture issue-wakeups | jq '[. + {id:"mine",instruction:"紐付いていない PR のマージ待ちの監視で起きました。"}]' >"$test_dir/rules.json"
 	echo 'issue wakeup delete' >"$test_dir/fail"
 	status=0
 	(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?

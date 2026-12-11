@@ -376,7 +376,7 @@ expect_no_record '再開して新しい uuid の行がない'
 if [[ -e $(start_file "$sid") ]]; then fail '記録しなくても、始めの長さのファイルは消すはず'; fi
 for case in "別のセッションの添付|$(line_max "$other_sid" 5)" \
 	"30 分前の添付|$(line_max "$sid" 1800)" \
-	"型が違う添付|$(line_max "$sid" 5 environment)" \
+	"データ型が違う添付|$(line_max "$sid" 5 environment)" \
 	"添付でない行|$(line_max "$sid" 5 | jq -c '.type = "user"')" \
 	"timestamp がない添付|$(line_max "$sid" 5 | jq -c 'del(.timestamp)')" \
 	"uuid のない添付|$(line_max "$sid" 5 | jq -c 'del(.uuid)')"; do
@@ -404,7 +404,7 @@ echo 'PASS SessionEnd: 始めの長さ以降の最後の uuid の行が、今の
 fresh
 filler=$(line_user "$sid")
 for ((i = 0; i < 1500; i++)); do printf '%s\n' "$filler"; done >"$transcript"
-if [[ $(file_size "$transcript") -le 98304 ]]; then fail '窓より大きい埋めのファイルのはず'; fi
+if [[ $(file_size "$transcript") -le 98304 ]]; then fail '読む範囲より大きい埋めのファイルのはず'; fi
 set_start "$sid" "$(file_size "$transcript")"
 line_max "$sid" 5 >>"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
@@ -419,13 +419,13 @@ set_start "$sid" 0
 jq -cn --arg s "$sid" --arg t "$(stamp 5)" --arg pad "$(head -c 80000 /dev/zero | tr '\0' x)" \
 	'{type: "attachment", attachment: {type: "max_turns_reached"}, uuid: "line-max", sessionId: $s, timestamp: $t, pad: $pad}' >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
-expect_no_record '1 行が窓より長い'
+expect_no_record '1 行が読む範囲より長い'
 fresh
 run_session "$start_hook" "$(start_input "$sid" "$transcript")"
 { line_user "$sid"; line_max "$sid" 5; printf '{"type":"last-pro'; } >"$transcript"
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
 expect_record '終わりが書きかけの行'
-echo 'PASS SessionEnd: 64 KiB より大きい記録でも末尾から読み、窓に収まらない行は記録しない'
+echo 'PASS SessionEnd: 64 KiB より大きい記録でも末尾から読み、読む範囲に収まらない行は記録しない'
 
 fresh
 mkdir -p "$test_dir/outside"
@@ -592,10 +592,10 @@ set_start "$sid" "$(file_size "$transcript")"
 base_len=$(line_max "$sid" 5 | jq -c '. + {pad: ""}' | wc -c | tr -d ' ')
 line_max "$sid" 5 | jq -c --arg pad "$(head -c "$((65536 - base_len))" /dev/zero | tr '\0' x)" '. + {pad: $pad}' >>"$transcript"
 size=$(file_size "$transcript")
-if [[ $(tail -c "$((65536 + 1))" "$transcript" | head -c 1 | od -An -tx1 | tr -d ' \n') != 0a ]]; then fail "窓の直前は改行のはず（${size}）"; fi
+if [[ $(tail -c "$((65536 + 1))" "$transcript" | head -c 1 | od -An -tx1 | tr -d ' \n') != 0a ]]; then fail "読む範囲の直前は改行のはず（${size}）"; fi
 run_session "$end_hook" "$(end_input "$sid" "$transcript")"
-expect_record '窓の始めが行の始まり'
-echo 'PASS 置き場と記録の種類・持ち主・権限、タスクの違い、窓の始めが行の始まりのとき'
+expect_record '読む範囲の始めが行の始まり'
+echo 'PASS 置き場と記録の種類・持ち主・権限、タスクの違い、読む範囲の始めが行の始まりのとき'
 
 fresh
 line_user "$sid" >"$transcript"

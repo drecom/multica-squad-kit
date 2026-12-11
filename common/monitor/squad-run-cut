@@ -98,16 +98,16 @@ post() {
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	printf '区切りの続きの確認: %s\n' "$comment" >"$instruction"
 	if ! watch=$(squad_cli_read issue-wakeup-create "$task" "$instruction" --kind at --after "${START_WAIT}m" --agent-id "$leader" | jq -er .id); then
-		echo "リーダーの見張りの起こしを作れません（区切りのコメント: ${comment}）" >&2
+		echo "リーダーの監視の再開の予約を作れません（区切りのコメント: ${comment}）" >&2
 		exit 3
 	fi
 	printf '区切りの続きで起きました。 %s\n' "$comment" >"$instruction"
 	if ! wake=$(squad_cli_read issue-wakeup-create "$task" "$instruction" --kind at --after 1m --agent-id "$self" | jq -er .id); then
 		multica issue wakeup delete "$task" "$watch" --output json >/dev/null 2>&1 || true
-		echo "続きの起こしを作れません（区切りのコメント: ${comment}）" >&2
+		echo "続きの再開の予約を作れません（区切りのコメント: ${comment}）" >&2
 		exit 3
 	fi
-	printf '投稿: %s\n見張り: %s\n起こし: %s\n' "$comment" "$watch" "$wake"
+	printf '投稿: %s\n監視: %s\n再開の予約: %s\n' "$comment" "$watch" "$wake"
 }
 
 resume() {
@@ -121,7 +121,7 @@ resume() {
 		exit 1
 	fi
 	if ! run_id=$("$here/squad-task-id" 2>/dev/null); then
-		echo '実行の ID を読めないため、見張りを作れません' >&2
+		echo '実行の ID を読めないため、監視を作れません' >&2
 		exit 3
 	fi
 	mkdir -p tmp
@@ -130,7 +130,7 @@ resume() {
 	printf '区切りの続きの確認: %s\n' "$cut" >"$instruction"
 	if ! squad_cli_read issue-wakeup-create "$task" "$instruction" --kind event --event task.failed,task.cancelled \
 		--task-id "$run_id" --agent-id "$leader" | jq -e .id >/dev/null; then
-		echo "実行の見張りの起こしを作れません（区切りのコメント: ${cut}）" >&2
+		echo "実行の監視の再開の予約を作れません（区切りのコメント: ${cut}）" >&2
 		exit 3
 	fi
 	if ids=$(squad_cli_read issue-wakeups "$task" | jq -r --arg leader "$leader" --arg text "区切りの続きの確認: ${cut}" '
@@ -147,11 +147,11 @@ state() {
 	[[ $# == 1 && -n $1 ]] || usage
 	value_ok || exit 1
 	local task=$1 roster comments runs ids
-	roster=$(squad_cli_read_roster_for_caller "$task") || { echo '名簿を読めません' >&2; exit 1; }
+	roster=$(squad_cli_read_roster_for_caller "$task") || { echo 'ロールの一覧を読めません' >&2; exit 1; }
 	comments=$(squad_cli_read issue-comments "$task") || { echo 'タスクのコメントを読めません' >&2; exit 1; }
 	runs=$(squad_cli_read issue-runs "$task") || { echo 'タスクの実行の一覧を読めません' >&2; exit 1; }
 	ids=$(jq -c '[.roles["claude-implementer"], .roles["claude-fixer"], .roles["designer"] | select(. != null) | .id]' <<<"$roster") \
-		|| { echo '名簿から役のエージェントを読めません' >&2; exit 1; }
+		|| { echo 'ロールの一覧からロールのエージェントを読めません' >&2; exit 1; }
 	jq -nr --argjson ids "$ids" --slurpfile comments_f <(printf '%s' "$comments") --slurpfile runs_f <(printf '%s' "$runs") --argjson wait "$START_WAIT" '
 		$comments_f[0] as $comments | $runs_f[0] as $runs
 		| def ts: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;

@@ -80,7 +80,7 @@ for role, agent in agents.items():
         assert claude_env == {} and 'ENABLE_CLAUDEAI_MCP_SERVERS' not in env and 'DISABLE_AUTOUPDATER' not in env and 'BASH_DEFAULT_TIMEOUT_MS' not in env, role
     assert ('SQUAD_KIT_GH_DEPENDABOT_MERGE' in env) == (role == 'dependabot-merger')
     assert bool(agent['skills']) == (role not in monitors), role
-print(f'PASS project runtimes first: {selected} だけの役の組・モデル・runtime_id・環境を初回登録する')
+print(f'PASS project runtimes first: {selected} だけのロールの組・モデル・runtime_id・環境を初回登録する')
 
 squad = json.loads((db / 'squad.json').read_text())
 roster = json.loads((db / 'roster.json').read_text())
@@ -93,7 +93,7 @@ assert {p['assignee_id'] for p in pilots} == {agents[r]['id'] for r in ('securit
 for pilot in pilots:
     triggers = json.loads((db / ('triggers-' + pilot['id'] + '.json')).read_text())
     assert len(triggers) == 1 and triggers[0]['kind'] == 'schedule'
-print(f'PASS project runtimes first: {selected} だけの名簿の組と数・オートパイロットの組を登録する')
+print(f'PASS project runtimes first: {selected} だけのロールの一覧の組と数・オートパイロットの組を登録する')
 
 display = output.read_text()
 assert display.count('\n  ✔ ') == 6 + len(roles) + 1 + len(pilots) + 1

@@ -211,7 +211,7 @@ line=$(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator m
 api_once
 assert_jq -s '[.[] | select(.body | startswith("/note\n紐付けの試み直し: 一覧にない（200） pr: '"$pr"' 時刻: "))] | length == 1 and (.[0].args | (index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
 pending_remains
-echo 'PASS link-retry: マージ待ちの見張りは、記録がなければ API を 1 回呼び、今の出力を保つ'
+echo 'PASS link-retry: マージ待ちの監視は、記録がなければ API を 1 回呼び、今の出力を保つ'
 
 reset_retry
 fixture issue-wakeups >"$test_dir/rule-base.json"
@@ -375,14 +375,14 @@ for age, expected in ((datetime.timedelta(hours=6, minutes=1), 1), (datetime.tim
     run_unlinked()
     assert len(rows("curl-calls.jsonl")) == expected, age
     assert len([r for r in rows("posted.jsonl") if r["body"].startswith("/note\n紐付けの試み直し:")]) == expected, age
-print("PASS link-record: マージ待ちの見張りは 6 時間を過ぎたときだけ API を 1 回呼び、6 時間の中では呼ばない")
+print("PASS link-record: マージ待ちの監視は 6 時間を過ぎたときだけ API を 1 回呼び、6 時間の中では呼ばない")
 
 reset()
 unlinked_task()
 write("comments.json", [comment(author="member", created=now.isoformat())])
 run_unlinked()
 assert len(rows("curl-calls.jsonl")) == 1
-print("PASS link-record: 人間が書いた試み直しの行は、マージ待ちの見張りの間隔に数えない")
+print("PASS link-record: 人間が書いた試み直しの行は、マージ待ちの監視の間隔に数えない")
 
 reset()
 unlinked_task()
@@ -390,7 +390,7 @@ write("comments.json", [comment(created=(now - datetime.timedelta(hours=7)).isof
 write("pulls-after.json", {"pull_requests": [{"html_url": pr}]})
 (work / "api-status").write_text("200")
 rules = read("rule-base.json")
-mark = "紐付いていない PR のマージ待ちの見張りで起きました。"
+mark = "紐付いていない PR のマージ待ちの監視で起きました。"
 write("rules.json", [dict(rules, id="mine", instruction=mark + "\n確認"),
                      dict(rules, id="other", instruction="PR の CI が終わりました。")])
 result = run_unlinked()
@@ -398,5 +398,5 @@ assert len(rows("curl-calls.jsonl")) == 1
 assert "pr_link_pending" not in read("task.json")["metadata"]
 assert result.stdout == "/note\n止めた: PR がタスクに紐付いた\n", result
 assert [rule["id"] for rule in read("rules.json")] == ["other"], read("rules.json")
-print("PASS link-record: マージ待ちで紐付くと、見張りの規則を消し、止めた記録を出す")
+print("PASS link-record: マージ待ちで紐付くと、監視の規則を消し、止めた記録を出す")
 RECORDPY

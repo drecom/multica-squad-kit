@@ -24,7 +24,7 @@ awk '/^\? / {print "?"} /^› / {print "›"} /^✔ / {print "✔"}' "$test_dir/
 grep -qxF '    + SHOP-OWNER' "$test_dir/err"
 grep -qxF '    + shop-verify' "$test_dir/err"
 [[ $(grep -c '^    + .*shop example/' "$test_dir/err") == 4 ]]
-grep -qxF '    + 使用上限の見張り shop-owner' "$test_dir/err"
+grep -qxF '    + 使用上限の監視 shop-owner' "$test_dir/err"
 grep -qxF '    + Dependabot の PR の週次の確認 shop example/two' "$test_dir/err"
 grep -qxF '    + Member A' "$test_dir/err"
 grep -qF '人の目印とは別です' "$test_dir/err"
@@ -82,7 +82,7 @@ pty_setup TERM=dumb
 grep -qE '^\? ワークスペース  ●' "$test_dir/pty-err"
 grep -qE '^› ' "$test_dir/pty-err"
 grep -qE '^✖ ' "$test_dir/pty-err"
-echo 'PASS color: 質問の画面は端末のとき種類ごとの色が付き、ファイル・NO_COLOR・dumb では制御文字がなく、題・入力・エラーはマークで分かる'
+echo 'PASS color: 質問の画面は端末のとき種類ごとの色が付き、ファイル・NO_COLOR・dumb では制御文字がなく、タイトル・入力・エラーはマークで分かる'
 echo 'PASS questions: 7問の見出し・説明・例・既定と、名前と記号で示した予定を表示し、キャンセルで保存しない'
 
 export TEST_PROJECTS_FILE="$test_dir/projects.json"
@@ -141,7 +141,7 @@ cat >"$TEST_AUTOPILOTS_FILE" <<'AUTOS'
 {"autopilots":[
  {"id":"auto-security","title":"週 1 回の依存ライブラリの脆弱性チェック shop example/one","project_id":"project-a","assignee_type":"agent","assignee_id":"existing-security-reviewer"},
  {"id":"auto-dependabot","title":"Dependabot の PR の週次の確認 shop example/one","project_id":"project-a","assignee_type":"agent","assignee_id":"existing-dependabot-merger"},
- {"id":"auto-usage","title":"使用上限の見張り shop-owner","project_id":"project-a","assignee_type":"agent","assignee_id":"existing-usage-monitor"}
+ {"id":"auto-usage","title":"使用上限の監視 shop-owner","project_id":"project-a","assignee_type":"agent","assignee_id":"existing-usage-monitor"}
 ]}
 AUTOS
 deny; no_state
@@ -149,6 +149,22 @@ deny; no_state
 [[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 20 ]]
 ! grep -qF '保持する既存の設定:' "$test_dir/err"
 echo 'PASS display: 全件が既存のときも正しく集計し、作り直す予定と表示しない'
+cp "$TEST_AUTOPILOTS_FILE" "$test_dir/all-existing-autos"
+former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a shop-owner"')
+jq --arg former "$former" '.autopilots|=map(if .id=="auto-usage" then .title=$former else . end)' "$test_dir/all-existing-autos" >"$TEST_AUTOPILOTS_FILE"
+deny; no_state
+grep -qxF '    ~ 使用上限の監視 shop-owner  前の名前のものの名前を変えて直す' "$test_dir/err"
+[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 20 ]]
+! grep -qF '新しく作る' "$test_dir/err"
+! grep -q '^    + 使用上限の監視' "$test_dir/err"
+echo 'PASS display: 管理する前の名前のオートパイロットは、名前を変えて直す予定として数える'
+jq '.autopilots|=map(if .id=="auto-usage" then .assignee_id="another-person-agent" else . end)' "$TEST_AUTOPILOTS_FILE" >"$test_dir/foreign-former"
+mv "$test_dir/foreign-former" "$TEST_AUTOPILOTS_FILE"
+deny; no_state
+grep -q '^    + 使用上限の監視 shop-owner' "$test_dir/err"
+! grep -qF '前の名前のものの名前を変えて直す' "$test_dir/err"
+echo 'PASS display: 管理しない前の名前のオートパイロットは、新しく作る予定にする'
+cp "$test_dir/all-existing-autos" "$TEST_AUTOPILOTS_FILE"
 echo '[{"id":"squad-a","name":"Shop-owner"}]' >"$TEST_SQUADS_FILE"
 deny; no_state
 grep -qxF '    ~ Shop-owner' "$test_dir/err"
@@ -191,7 +207,7 @@ echo 'PASS questions: 最終一覧の読み取りに失敗したら、未存在�
 printf '1\nShop\nshop\n1\nowner\n0\n1\nmaybe\nno\n' >"$test_dir/input"
 deny; no_state
 grep -qF 'yes で続けるか、no で中止' "$test_dir/err"
-! grep -qxF '  役' "$test_dir/err"
+! grep -qxF '  ロール' "$test_dir/err"
 echo 'PASS questions: 最後の確認も不正な入力はやり直し、noなら状態を残さない'
 
 

@@ -9,16 +9,16 @@ check() { python3 "$root/tests/base-size-check.py" "$@"; }
 
 
 check size "$root" "$fixture"
-echo 'PASS base-size: 共通スキルの本体と役ごとの大きさ、場面の大きさは、上限以下である'
+echo 'PASS base-size: 共通スキルの本体とロールごとの大きさ、場面の大きさは、上限以下である'
 check roles "$root" "$fixture"
-echo 'PASS base-size: 分ける前の役の指示の行は、役の指示か読む所に残っている'
+echo 'PASS base-size: 分ける前のロールの指示の行は、ロールの指示か読む所に残っている'
 check lines "$root" "$fixture"
 echo 'PASS base-size: 分ける前の本文の行は、同じ数だけ残っているか、変えた行の一覧にある'
 
 check report "$root" "$fixture" >"$test_dir/report"
 [[ $(head -n 1 "$test_dir/report" | awk -F'\t' '{print NF}') == 4 ]] || { echo 'FAIL base-size: report の列が 4 つでない' >&2; exit 1; }
 grep -qE '^scene	orchestrator 実行の停止	[0-9]+	50000$' "$test_dir/report" || { echo 'FAIL base-size: report が場面の大きさと上限を出していない' >&2; exit 1; }
-grep -qE '^role	planner	[0-9]+	20000$' "$test_dir/report" || { echo 'FAIL base-size: report が役の大きさと上限を出していない' >&2; exit 1; }
+grep -qE '^role	planner	[0-9]+	20000$' "$test_dir/report" || { echo 'FAIL base-size: report がロールの大きさと上限を出していない' >&2; exit 1; }
 grep -qE '^skill	SKILL.md	[0-9]+	8000$' "$test_dir/report" || { echo 'FAIL base-size: report が共通スキルの本体の大きさと上限を出していない' >&2; exit 1; }
 test ! -e "$fixture/baseline.tsv"
 ! grep -nE '//\s*2|半分' "$root/tests/base-size-check.py" || { echo 'FAIL base-size: 基準から上限を割り出す式が残っている' >&2; exit 1; }
@@ -81,9 +81,9 @@ d="$test_dir/role-over"
 copy_root "$d"
 apply_limit "$d" role planner
 grow "$d/common/agents/planner.md" 4000
-expect_fail '役の指示が上限を超える' size "$d" 'FAIL role planner: 毎回読む文が'
-grep -qE 'FAIL role planner: 毎回読む文が [0-9]+ バイトで、上限 20000 を超えた。上限は、' "$test_dir/err" || { echo 'FAIL base-size: 役の上限の値が違う' >&2; cat "$test_dir/err" >&2; exit 1; }
-grep -qF '「場面と読む所」）に 1 行を足して直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-size: 役の直し方を出していない' >&2; exit 1; }
+expect_fail 'ロールの指示が上限を超える' size "$d" 'FAIL role planner: 毎回読む文が'
+grep -qE 'FAIL role planner: 毎回読む文が [0-9]+ バイトで、上限 20000 を超えた。上限は、' "$test_dir/err" || { echo 'FAIL base-size: ロールの上限の値が違う' >&2; cat "$test_dir/err" >&2; exit 1; }
+grep -qF '「場面と読む所」）に 1 行を足して直す。上限は上げない' "$test_dir/err" || { echo 'FAIL base-size: ロールの直し方を出していない' >&2; exit 1; }
 
 d="$test_dir/monitor-over"
 copy_root "$d"
@@ -100,7 +100,7 @@ grep -qF '場面を分けるか、使わない本文を別の参照へ分けて�
 d="$test_dir/scene-sum"
 copy_root "$d"
 grow "$d/$refs_dir/leader-principal-pick.md" 12000
-expect_fail '場面の参照の和が上限を超える' size "$d" 'FAIL scene orchestrator 最上位の役に診断を頼む: 1 つの場面で読む量が'
+expect_fail '場面の参照の和が上限を超える' size "$d" 'FAIL scene orchestrator 最上位のロールに診断を頼む: 1 つの場面で読む量が'
 
 d="$test_dir/scene-skill"
 copy_root "$d"
@@ -111,7 +111,7 @@ d="$test_dir/scene-role"
 copy_root "$d"
 add_index "$d/common/agents/planner.md" '' '`fatal.md`'
 grow "$d/$refs_dir/fatal.md" 20000
-expect_fail '役の索引の場面が上限を超える' size "$d" 'FAIL scene planner テスト場面: 1 つの場面で読む量が'
+expect_fail 'ロールの索引の場面が上限を超える' size "$d" 'FAIL scene planner テスト場面: 1 つの場面で読む量が'
 
 d="$test_dir/scene-preface"
 copy_root "$d"
@@ -141,12 +141,12 @@ expect_fail '読む参照がない' size "$d" 'FAIL 場面 orchestrator `decide`
 d="$test_dir/scene-role-ref-missing"
 copy_root "$d"
 add_index "$d/common/agents/planner.md" '' '`no-such-reference.md`'
-expect_fail '役の索引の読む所のファイルがない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 no-such-reference.md がない'
+expect_fail 'ロールの索引の読む所のファイルがない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 no-such-reference.md がない'
 
 d="$test_dir/scene-section-missing"
 copy_root "$d"
 add_index "$d/common/agents/planner.md" '' '`fatal.md` の「ない節」'
-expect_fail '役の索引の読む所の節がない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 fatal.md の「ない節」がない'
+expect_fail 'ロールの索引の読む所の節がない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 fatal.md の「ない節」がない'
 
 d="$test_dir/limit-bad"
 copy_root "$d"
@@ -179,7 +179,7 @@ for l in open(p).read().split('\n'):
 open(p, 'w').write('\n'.join(out))
 PY
 expect_fail '理由のない対象外の行' size "$d" 'FAIL フィクスチャ limits.tsv'
-echo 'PASS base-size: 上限を超える共通スキルの本体・役・場面は、守る値と直し方を添えて落ち、読む所のない索引の行と理由のない行も落ち、見張りの役は対象外になる'
+echo 'PASS base-size: 上限を超える共通スキルの本体・ロール・場面は、守る値と直し方を添えて落ち、読む所のない索引の行と理由のない行も落ち、監視のロールは対象外になる'
 
 d="$test_dir/role-line-lost"
 copy_root "$d"
@@ -197,15 +197,15 @@ PY
 test -n "$role_line"
 grep -vxF -- "$role_line" "$d/common/agents/planner.md" >"$d/planner.new"
 mv "$d/planner.new" "$d/common/agents/planner.md"
-expect_fail '役の指示から行が消える' roles "$d" 'FAIL 役 planner: 分ける前の行が、役の指示にも読む所にもない'
-grep -qF -- "$role_line" "$test_dir/err" || { echo 'FAIL base-size: 消えた役の行を出していない' >&2; exit 1; }
+expect_fail 'ロールの指示から行が消える' roles "$d" 'FAIL ロール planner: 分ける前の行が、ロールの指示にも読む所にもない'
+grep -qF -- "$role_line" "$test_dir/err" || { echo 'FAIL base-size: 消えたロールの行を出していない' >&2; exit 1; }
 
 d="$test_dir/role-line-moved"
 copy_root "$d"
 grep -vxF -- "$role_line" "$d/common/agents/planner.md" >"$d/planner.new"
 mv "$d/planner.new" "$d/common/agents/planner.md"
 printf '\n%s\n' "$role_line" >>"$d/$refs_dir/new-task.md"
-expect_fail '役の索引が指さない参照へ行が移る' roles "$d" 'FAIL 役 planner: 分ける前の行が、役の指示にも読む所にもない'
+expect_fail 'ロールの索引が指さない参照へ行が移る' roles "$d" 'FAIL ロール planner: 分ける前の行が、ロールの指示にも読む所にもない'
 add_index "$d/common/agents/planner.md" '' '`new-task.md`'
 check roles "$d" "$d/fixture"
 
@@ -215,19 +215,19 @@ grep -vxF -- "$role_line" "$d/common/agents/planner.md" >"$d/planner.new"
 mv "$d/planner.new" "$d/common/agents/planner.md"
 add_index "$d/common/agents/planner.md" '' '`new-task.md`'
 printf '\n%s\n' "${role_line}（言い換え）" >>"$d/$refs_dir/new-task.md"
-expect_fail '字句を変えた行が、変えた行の一覧にない' roles "$d" 'FAIL 役 planner: 分ける前の行が、役の指示にも読む所にもない'
+expect_fail '字句を変えた行が、変えた行の一覧にない' roles "$d" 'FAIL ロール planner: 分ける前の行が、ロールの指示にも読む所にもない'
 printf 'planner\t%s\t%s\t字句を変えた\n' "$role_line" "${role_line}（言い換え）" >>"$d/fixture/role-lines-changed.tsv"
 check roles "$d" "$d/fixture"
 copy_root "$d.2"
 printf 'planner\t%s\t後の行がない\t字句を変えた\n' "$role_line" >>"$d.2/fixture/role-lines-changed.tsv"
-expect_fail '後の行が役の指示にも読む所にない' roles "$d.2" '後の行が役 planner の指示にも読む所にない'
+expect_fail '後の行がロールの指示にも読む所にない' roles "$d.2" '後の行がロール planner の指示にも読む所にない'
 copy_root "$d.3"
 printf 'planner\t%s\t%s\t\n' "$role_line" "$role_line" >>"$d.3/fixture/role-lines-changed.tsv"
 expect_fail '理由のない変えた行' roles "$d.3" '理由がない'
 copy_root "$d.4"
 printf 'planner\t分ける前にない行\t%s\t理由\n' "$role_line" >>"$d.4/fixture/role-lines-changed.tsv"
-expect_fail '前の行が分ける前にない' roles "$d.4" '前の行が役 planner の分ける前にない'
-echo 'PASS base-size: 役の指示から行が消えると役と行を添えて落ち、役の索引が指す参照へ移した行と、変えた行の一覧にある行は通る'
+expect_fail '前の行が分ける前にない' roles "$d.4" '前の行がロール planner の分ける前にない'
+echo 'PASS base-size: ロールの指示から行が消えるとロールと行を添えて落ち、ロールの索引が指す参照へ移した行と、変えた行の一覧にある行は通る'
 
 
 d="$test_dir/line-lost"
@@ -255,9 +255,9 @@ expect_fail '見出しを残して節の中の文が消える' lines "$d" '減�
 d="$test_dir/count-lost"
 copy_root "$d"
 dup=$(python3 - "$fixture" <<'PY'
-import collections, sys, pathlib
+import collections, re, sys, pathlib
 fx = pathlib.Path(sys.argv[1])
-listed = {l.split('\t')[0] for l in (fx / 'rule-lines-changed.tsv').read_text().split('\n') if l and not l.startswith('#')}
+listed = {re.sub(r'\\u([0-9a-f]{4})', lambda m: chr(int(m.group(1), 16)), l.split('\t')[0]) for l in (fx / 'rule-lines-changed.tsv').read_text().split('\n') if l and not l.startswith('#')}
 count = collections.Counter(l for l in (fx / 'rule-lines.txt').read_text().split('\n') if l)
 print(next(l for l, n in sorted(count.items()) if n > 1 and l not in listed))
 PY
@@ -306,9 +306,9 @@ for f in "$root"/common/agents/*.md; do
 	name=$(basename "$f" .md)
 	case $name in
 	ci-monitor | dependabot-merger | usage-monitor)
-		! grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 見張りの役 ${name} が共通スキルを読んでいる" >&2; exit 1; } ;;
+		! grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 監視のロール ${name} が共通スキルを読んでいる" >&2; exit 1; } ;;
 	*)
-		grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 役 ${name} が共通スキルを読んでいない" >&2; exit 1; } ;;
+		grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: ロール ${name} が共通スキルを読んでいない" >&2; exit 1; } ;;
 	esac
 done
-echo 'PASS base-size: 読み方の 3 つの決まりは共通スキルの本体に 1 か所だけあり、見張りの 3 役を除くすべての役が共通スキルを読む'
+echo 'PASS base-size: 読み方の 3 つの決まりは共通スキルの本体に 1 か所だけあり、監視の 3 ロールを除くすべてのロールが共通スキルを読む'

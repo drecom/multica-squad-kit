@@ -42,11 +42,11 @@ grep -qxF "  $(paint $grey ·) $(paint $grey 'オートパイロット 週次の
 grep -qxF "  $(paint $success +) ISSUE-1  一つ目" "$test_dir/screen"
 grep -qxF "  $(paint $grey ·) $(paint $grey 'ISSUE-2  C:\work の設定')" "$test_dir/screen"
 grep -qxF "  $(paint $warning '!') ISSUE-3  記録がない下書き  $(paint $grey '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）')" "$test_dir/screen"
-grep -qxF "  $(paint $warning '!') ISSUE-4  記録を読めない下書き  $(paint $grey '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）')" "$test_dir/screen"
+grep -qxF "  $(paint $warning '!') ISSUE-4  記録を読めない下書き  $(paint $grey '許可の記録を読めません。取り下げずに再実行し、続くときは CLI を更新してください（manual.md の「困ったとき」）')" "$test_dir/screen"
 grep -qxF "  $(paint $error ✖) 三つ目  $(paint $grey 起票できません。)" "$test_dir/screen"
 grep -qxF "  $(paint $warning '!') 共通スキル squad-handoff  $(paint $grey 'v1.4.0 から v1.5.0 に更新しました')" "$test_dir/screen"
 grep -qxF "  $(paint $warning '!') ホストのバージョンの記録  $(paint $grey 'セットアップが書いたものではないので置き換えていません')" "$test_dir/screen"
-grep -qxF "  $(paint $active ›) ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。" "$test_dir/screen"
+grep -qxF "  $(paint $active ›) ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを再実行するよう知らせてください。再実行するまで、そのホストのロールは実行の始めで止まります。" "$test_dir/screen"
 grep -qxF "  $(paint $active ›) 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claude')" "$test_dir/screen"
 grep -qxF "      $(paint $strong 'CODEX_HOME=/tmp/agent-home/codex codex login')" "$test_dir/screen"
@@ -80,14 +80,14 @@ cat >"$test_dir/expected" <<'EXPECTED'
   + ISSUE-1  一つ目
   · ISSUE-2  C:\work の設定
   ! ISSUE-3  記録がない下書き  下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）
-  ! ISSUE-4  記録を読めない下書き  許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）
+  ! ISSUE-4  記録を読めない下書き  許可の記録を読めません。取り下げずに再実行し、続くときは CLI を更新してください（manual.md の「困ったとき」）
   ✖ 三つ目  起票できません。
 
-  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。
-  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
+  › ほかのホストの担当に、動いているタスクがないときに v1.5.0 でセットアップを再実行するよう知らせてください。再実行するまで、そのホストのロールは実行の始めで止まります。
+  › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。
   › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。
   › ひな形の記入は skeleton/ の案内を参照してください。
-  › エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。
+  › エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を再実行してください。
       CLAUDE_CONFIG_DIR=/tmp/agent-home/claude claude
       CODEX_HOME=/tmp/agent-home/codex codex login
 EXPECTED
@@ -118,7 +118,7 @@ cat >"$test_dir/expected" <<'EXPECTED'
 
   › 表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。
   › ひな形の記入は skeleton/ の案内を参照してください。
-  › エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。
+  › エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を再実行してください。
       CODEX_HOME=/tmp/agent-home/codex codex login
 EXPECTED
 cmp -s "$test_dir/out" "$test_dir/expected" || { diff "$test_dir/expected" "$test_dir/out" >&2; exit 1; }

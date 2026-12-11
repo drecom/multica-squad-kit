@@ -54,10 +54,10 @@ build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:pos
 output=$(bash "$script" proceed test-issue watch-trigger)
 [[ $output == '返事の待ち: 次に進む' && $(slept) == 20 && $(deleted_rules) == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and all(.[]; .args | index("--parent") as $i | .[$i+1] == "watch-trigger")
-	and (.[0].body | startswith("返事がそろいました（見張りで拾い直しました）。\n\n待っていた役の結果が、すべてそろいました。\n\n返した役:\n"))
+	and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n"))
 	and (.[0].body | contains("mention://") | not)
 	and .[1].body == "/note\n返事の待ち: この回を次へ回します\n"' "$test_dir/posted.jsonl"
-echo 'PASS proceed: 知らせがなければ拾い直しの知らせと記録を書き、見張りを消して次に進む'
+echo 'PASS proceed: 知らせがなければ拾い直しの知らせと記録を書き、監視を消して次に進む'
 
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"
@@ -115,17 +115,17 @@ echo 'PASS proceed: 記録が 2 回とも見えなければ、ID を添えて失
 reset_calls
 build_comments result:a:r1:5 >"$test_dir/comments.json"
 output=$(bash "$script" proceed test-issue watch-trigger)
-[[ $output == $'/note\n返事の待ち: 返っていない役がいるので何もしない' && ! -s $test_dir/posted.jsonl && -z $(slept) && $(deleted_rules) == 0 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $output == $'/note\n返事の待ち: 返っていないロールがいるので何もしない' && ! -s $test_dir/posted.jsonl && -z $(slept) && $(deleted_rules) == 0 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 printf '[]' >"$test_dir/comments.json"
 output=$(bash "$script" proceed test-issue watch-trigger)
 [[ $output == $'/note\n返事の待ち: 回がないので何もしない' && -z $(slept) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-echo 'PASS proceed: 返していない役がいる回と回なしでは何もしない'
+echo 'PASS proceed: 返していないロールがいる回と回なしでは何もしない'
 
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.base.json"
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 30))" '$ts | todateiso8601')" \
-	'. + [$comment[0] + {id: "round2", author_type: "agent", author_id: "orchestrator", created_at: $time, content: ("返事を待つ役: [@review](mention://agent/" + $a + ")")}]' "$test_dir/comments.base.json" >"$test_dir/comments.json"
+	'. + [$comment[0] + {id: "round2", author_type: "agent", author_id: "orchestrator", created_at: $time, content: ("返事を待つロール: [@review](mention://agent/" + $a + ")")}]' "$test_dir/comments.base.json" >"$test_dir/comments.json"
 output=$(bash "$script" proceed test-issue k1)
 [[ $output == $'/note\n返事の待ち: 新しい回があるので何もしない' && $(deleted_rules) == 0 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS proceed: 待つ間に新しい回が書かれたら何もしない'

@@ -39,12 +39,12 @@ class Stop(Exception):
 def load_splitter():
     spec = importlib.util.spec_from_file_location("shell_split", os.path.join(HERE, "shell_split.py"))
     if spec is None or spec.loader is None:
-        raise Stop("分割の部品（shell_split.py）を読めないので、コマンドを確認できません")
+        raise Stop("分割のモジュール（shell_split.py）を読めないので、コマンドを確認できません")
     try:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     except Exception as e:
-        raise Stop("分割の部品（shell_split.py）を読めないので、コマンドを確認できません（%s）" % e)
+        raise Stop("分割のモジュール（shell_split.py）を読めないので、コマンドを確認できません（%s）" % e)
     return module
 
 
@@ -323,7 +323,7 @@ def check_command(cmd, cwd, places, settings):
 def isolation_problem():
     for name in TOKEN_VARS:
         if os.environ.get(name):
-            return "役の環境に %s がある" % name
+            return "ロールの環境に %s がある" % name
     empty = real(os.path.join(HERE, "gh-empty"))
     config = os.environ.get("GH_CONFIG_DIR")
     if not config or real(config) != empty:

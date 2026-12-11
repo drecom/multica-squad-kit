@@ -16,7 +16,7 @@ template_filter() {
 		/^<!-- IF .* -->$/ {
 			line=$0; sub(/^<!-- IF /,"",line); sub(/ -->$/,"",line)
 			n=split(line, keys, " "); yes=0
-			for(i=1;i<=n;i++) {if(!(keys[i] in valid)) fail("未知の役"); if(keys[i] in active) yes=1}
+			for(i=1;i<=n;i++) {if(!(keys[i] in valid)) fail("未知のロール"); if(keys[i] in active) yes=1}
 			depth++; condition[depth]=yes; otherwise[depth]=0; keep[depth]=keep[depth-1] && yes; next
 		}
 		/^<!-- ELSE -->$/ {if(depth==0 || otherwise[depth]) fail("ELSE の不整合"); otherwise[depth]=1; keep[depth]=keep[depth-1] && !condition[depth]; next}

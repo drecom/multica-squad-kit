@@ -64,7 +64,7 @@ printf 'repository\n' >"$test_dir/fail-metadata-set"
 status=0
 bash "$script" example/template project-a escalate 1 "$test_dir/escalation.md" --assignee 'Owner Name' >"$test_dir/output" 2>"$test_dir/error" || status=$?
 [[ $status == 1 && ! -s $test_dir/output && -f $test_dir/created.json && ! -s $test_dir/curl-calls.jsonl ]]
-printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。metadata の repository に example/template を書いてください。PR の紐付けは、同じ PR で escalate を流し直すと補います。' \
+printf '%s\n' 'タスク TEST-9000 の metadata に repository を書けませんでした。metadata の repository に example/template を書いてください。PR の紐付けは、同じ PR で escalate を再実行すると補います。' \
 	| cmp - "$test_dir/error"
 jq -e '.[0].name == "運用"' "$test_dir/issue-labels.json" >/dev/null
 jq -e 'has("repository") == false and has("pr_url") == false' "$test_dir/metadata.json" >/dev/null

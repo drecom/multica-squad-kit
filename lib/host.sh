@@ -28,12 +28,12 @@ host_install() {
 }
 
 host_guard_file_error() {
-	local dst=$1 reason=$2 before=${3-} label=ガード feature=役のフック
+	local dst=$1 reason=$2 before=${3-} label=ガード feature=ロールのフック
 	if [[ $dst == "$agent_home/bin/multica" ]]; then
 		label=投稿ガード
 		feature=投稿ガード
 	fi
-	die "${label}のファイルが原本と一致しません: ${dst}。${before}${reason}が残っていると、${feature}が動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを流し直してください。既存のファイルは上書きしません。"
+	die "${label}のファイルが原本と一致しません: ${dst}。${before}${reason}が残っていると、${feature}が動きません。そのファイルの中身を確認して、不要なら移すか消してから、セットアップを再実行してください。既存のファイルは上書きしません。"
 }
 
 host_guard_file() {
@@ -141,7 +141,7 @@ PY
 		;;
 	esac
 	ui_phase_fail
-	ui_error "エージェント用の Claude のログインを確認できませんでした。ログインが切れているとは限りません。端末から CLAUDE_CONFIG_DIR=$agent_home/claude claude auth status を流して、ログインの状態を確認してから流し直してください。問い合わせるときは、下の診断の行だけを添えてください。"
+	ui_error "エージェント用の Claude のログインを確認できませんでした。ログインが切れているとは限りません。端末から CLAUDE_CONFIG_DIR=$agent_home/claude claude auth status を実行して、ログインの状態を確認してから再実行してください。問い合わせるときは、下の診断の行だけを添えてください。"
 	printf '%s\n' "${diagnosis#*$'\n'}" >&2
 	exit 1
 }
@@ -214,7 +214,7 @@ host_codex_check() {
 	codex_trust=
 	if [[ -f $config && ! -L $config ]] && ! grep -qx '# multica-squad-kit-managed' "$config"; then existing=$config; fi
 	if ! result=$(python3 "${kit_root:-$root}/lib/codex-hooks.py" "$agent_home/codex" "$agent_home/guard" "${codex_check_seconds:-30}" ${existing:+"$existing"}); then
-		die 'Codex のフックの信頼の値を読む処理を実行できませんでした。python3 を確認して流し直してください。何も書き換えていません。'
+		die 'Codex のフックの信頼の値を読む処理を実行できませんでした。python3 を確認して再実行してください。何も書き換えていません。'
 	fi
 	status=${result%%$'\n'*}
 	result=${result#*$'\n'}
@@ -225,24 +225,24 @@ host_codex_check() {
 	[[ $result != *$'\n'* ]] || trust=${result#*$'\n'}
 	case $status in
 	ok) ;;
-	launch) die "Codex を起動できませんでした。信頼の値を読めないので、何も書いていません。PATH に codex があり実行できることを確認して、セットアップを流し直してください。" ;;
-	missing) die "Codex が返したフックの一覧に、キットのフックがありません（${detail}）。信頼の値を読めないので、何も書いていません。codex --version で Codex が新しいことを確認し、$config がフックを無効にしていないか確認してから、セットアップを流し直してください。" ;;
-	ambiguous) die "Codex が返したフックの一覧に、キットのフックに当たる項目が 2 つ以上あります（${detail}）。どれが効くか判定できないので、何も書いていません。codex --version で Codex が新しいことを確認し、同じコマンドのフックを設定している所がないか確認してから、セットアップを流し直してください。" ;;
-	*) die "Codex の hooks/list を読めませんでした。信頼の値を読めないので、何も書いていません。時間切れ、応答の誤り、Codex が古いことのどれかが考えられます。codex --version で Codex が新しいことを確認してから、セットアップを流し直してください。Codex の出力は秘密値を含みうるので表示しません。" ;;
+	launch) die "Codex を起動できませんでした。信頼の値を読めないので、何も書いていません。PATH に codex があり実行できることを確認して、セットアップを再実行してください。" ;;
+	missing) die "Codex が返したフックの一覧に、キットのフックがありません（${detail}）。信頼の値を読めないので、何も書いていません。codex --version で Codex が新しいことを確認し、$config がフックを無効にしていないか確認してから、セットアップを再実行してください。" ;;
+	ambiguous) die "Codex が返したフックの一覧に、キットのフックに当たる項目が 2 つ以上あります（${detail}）。どれが効くか判定できないので、何も書いていません。codex --version で Codex が新しいことを確認し、同じコマンドのフックを設定している所がないか確認してから、セットアップを再実行してください。" ;;
+	*) die "Codex の hooks/list を読めませんでした。信頼の値を読めないので、何も書いていません。時間切れ、応答の誤り、Codex が古いことのどれかが考えられます。codex --version で Codex が新しいことを確認してから、セットアップを再実行してください。Codex の出力は秘密値を含みうるので表示しません。" ;;
 	esac
 	names=$(jq -r 'map("\(.hook)（\(.key)）") | join("、")' <<<"$disabled") || die 'Codex のフックの有効を読めませんでした。'
 	if [[ -n $names ]]; then
 		if host_codex_hook_disabled_in "$config" "$disabled"; then
-			die "Codex の役のフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。まず codex --version で Codex が新しいことと、フックを無効にしている設定がないことを確認してください。設定 $config の、上の鍵の [hooks.state.\"<鍵>\"] に enabled = false があれば、消すか true にしてから、セットアップを流し直してください。何も書き換えていません。"
+			die "Codex のロールのフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。まず codex --version で Codex が新しいことと、フックを無効にしている設定がないことを確認してください。設定 $config の、上の鍵の [hooks.state.\"<鍵>\"] に enabled = false があれば、消すか true にしてから、セットアップを再実行してください。何も書き換えていません。"
 		fi
-		die "Codex の役のフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。設定 $config には、このフックを無効にする enabled = false がないので、編集するものはありません。codex --version で Codex が新しいことと、フックを無効にしている設定（Codex の管理者の設定など）がないことを確認してから、セットアップを流し直してください。何も書き換えていません。"
+		die "Codex のロールのフックが、無効か、有効と確認できません: ${names}。Stop が無効だと最後のコメントの確認が、PreToolUse が無効だとガードが動きません。設定 $config には、このフックを無効にする enabled = false がないので、編集するものはありません。codex --version で Codex が新しいことと、フックを無効にしている設定（Codex の管理者の設定など）がないことを確認してから、セットアップを再実行してください。何も書き換えていません。"
 	fi
 	if [[ -n $existing && $detail != trusted ]]; then
-		die "Codex の役のフックは、信頼の記録がないと飛ばされ、PreToolUse と Stop が動きません。マークのない設定 $config に、次の行を足してからセットアップを流し直してください。何も書き換えていません。キットの設定に替えるときは、そのファイルを退避してから流し直してください。
+		die "Codex のロールのフックは、信頼の記録がないと飛ばされ、PreToolUse と Stop が動きません。マークのない設定 $config に、次の行を足してからセットアップを再実行してください。何も書き換えていません。キットの設定に替えるときは、そのファイルを退避してから再実行してください。
 $trust"
 	fi
 	if [[ -n $existing ]] && ! host_codex_login_shell_off "$existing"; then
-		die "Codex の設定で allow_login_shell = false を確認できません: ${existing}。設定が正しい TOML で、トップレベルの値が真偽値の false か確認してから流し直してください。何も書き換えていません。既存の設定は上書きしません。"
+		die "Codex の設定で allow_login_shell = false を確認できません: ${existing}。設定が正しい TOML で、トップレベルの値が真偽値の false か確認してから再実行してください。何も書き換えていません。既存の設定は上書きしません。"
 	fi
 	codex_trust=$trust
 }
@@ -270,7 +270,7 @@ host_codex_template() (
 host_codex_validate() {
 	local config=$agent_home/codex/config.toml result status detail
 	if ! result=$(python3 "${kit_root:-$root}/lib/codex-check.py" "$agent_home/codex" "${codex_check_seconds:-30}" "${codex_grace_seconds:-5}" "${codex_confirm_seconds:-5}"); then
-		die 'Codex の設定の検証を実行できませんでした。python3 を確認して流し直してください。'
+		die 'Codex の設定の検証を実行できませんでした。python3 を確認して再実行してください。'
 	fi
 	status=${result%%$'\n'*}
 	detail=
@@ -279,9 +279,9 @@ host_codex_validate() {
 	ok) ;;
 	old) ui_notice warn "$config" "この Codex は --strict-config を受け付けないため、設定を検証できませんでした" || ui_warning "この Codex は --strict-config を受け付けないため、設定を検証できませんでした: $config" ;;
 	timeout) ui_notice warn "$config" "設定の検証が ${codex_check_seconds:-30} 秒で終わらず、確認できませんでした" || ui_warning "設定の検証が ${codex_check_seconds:-30} 秒で終わらず、確認できませんでした: $config" ;;
-	unconfirmed) die "設定の検証が ${codex_check_seconds:-30} 秒で終わらず、検証のプロセスの停止を確認できませんでした（グループ ${detail:-不明}）。ps -A -o pid,pgid,stat,command で、グループ番号が同じプロセスのうち状態が Z で始まらないものを確認して止めてから、セットアップを流し直してください。" ;;
-	launch) die "Codex を起動できませんでした。設定の誤りではありません。PATH に codex があり実行できることを確認して、セットアップを流し直してください。" ;;
-	*) die "Codex の設定が厳しい検証を通りません（終了コード ${detail:-不明}）: ${config}。Codex の出力は秘密値を含みうるので表示しません。端末で CODEX_HOME=$(printf '%q' "$agent_home/codex") codex app-server --strict-config --listen stdio:// </dev/null を流して、出力の行のキーを直すか消してから、セットアップを流し直してください。" ;;
+	unconfirmed) die "設定の検証が ${codex_check_seconds:-30} 秒で終わらず、検証のプロセスの停止を確認できませんでした（グループ ${detail:-不明}）。ps -A -o pid,pgid,stat,command で、グループ番号が同じプロセスのうち状態が Z で始まらないものを確認して止めてから、セットアップを再実行してください。" ;;
+	launch) die "Codex を起動できませんでした。設定の誤りではありません。PATH に codex があり実行できることを確認して、セットアップを再実行してください。" ;;
+	*) die "Codex の設定が厳しい検証を通りません（終了コード ${detail:-不明}）: ${config}。Codex の出力は秘密値を含みうるので表示しません。端末で CODEX_HOME=$(printf '%q' "$agent_home/codex") codex app-server --strict-config --listen stdio:// </dev/null を実行して、出力の行のキーを直すか消してから、セットアップを再実行してください。" ;;
 	esac
 }
 
@@ -396,7 +396,7 @@ try:
     container(config, ("permissions", "deny"), list)
     container(config, ("hooks",), dict)
     if config.get("disableAllHooks") is True:
-        raise ValueError("disableAllHooks が true で、すべてのフックが無効になっています。役の PreToolUse と Stop のガードが動かないので、このキーを false にするか消してください。")
+        raise ValueError("disableAllHooks が true で、すべてのフックが無効になっています。ロールの PreToolUse と Stop のガードが動かないので、このキーを false にするか消してください。")
     for event in hook_groups:
         container(config, ("hooks", event), list)
     for path, items in retired_items.items():
@@ -473,7 +473,7 @@ finally:
         os.unlink(temporary)
 PY
 	); then
-		die "Claude の設定を合わせられません: ${settings}。$message 設定を直してから流し直してください。"
+		die "Claude の設定を合わせられません: ${settings}。$message 設定を直してから再実行してください。"
 	fi
 	if [[ -n $message ]]; then
 		ui_notice warn "$settings" "$message" || ui_warning "$message: $settings"
@@ -514,8 +514,8 @@ host_list_targets() {
 host_startup_file_error() {
 	local dst=$1 detail=${2-}
 	die "マークのない既存の起動ファイルがあります: ${dst}。何も書き換えていません。${detail}
-中身を確認し、別の名前に移してから流し直してください。セットアップが管理の起動ファイルを置きます。
-移したファイルにキットの外で足した設定があれば、その設定は役のシェルに効かなくなります。"
+中身を確認し、別の名前に移してから再実行してください。セットアップが管理の起動ファイルを置きます。
+移したファイルにキットの外で足した設定があれば、その設定はロールのシェルに効かなくなります。"
 }
 
 host_check_target() {
@@ -523,7 +523,7 @@ host_check_target() {
 	dir=${dst%/*}
 	while [[ -n $dir && ! -e $dir && ! -L $dir ]]; do dir=${dir%/*}; done
 	dir=${dir:-/}
-	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから流し直してください。"
+	parent_error="置き場がないか、書けません: ${dst%/*}。置き場の書き込みと探索の権限を確認してください。何も書き換えていません。権限を直してから再実行してください。"
 	[[ -d $dir && -x $dir ]] || die "$parent_error"
 	if [[ $kind == version-record ]] && host_record_foreign "$dst"; then
 		host_version_record_kept=yes
@@ -537,14 +537,14 @@ host_check_target() {
 			host_startup_file_error "$dst" 'シンボリックリンクは、リンク先にマークがあっても使いません。'
 		fi
 	elif [[ -L $dst ]]; then
-		die "シンボリックリンクは上書きしません: ${dst}。実体のファイルに置き換えてください。何も書き換えていません。そのリンクを確認し、不要なら消してから流し直してください。"
+		die "シンボリックリンクは上書きしません: ${dst}。実体のファイルに置き換えてください。何も書き換えていません。そのリンクを確認し、不要なら消してから再実行してください。"
 	fi
 	if [[ ! -e $dst && ! -L $dst ]]; then
 		[[ -w $dir ]] || die "$parent_error"
 		return 0
 	fi
-	[[ -f $dst ]] || die "更新するファイルが通常のファイルではありません: ${dst}。通常のファイルに置き換えてください。何も書き換えていません。そのファイルを確認し、不要なら移すか消してから流し直してください。"
-	[[ -r $dst ]] || die "更新するファイルが読めません: ${dst}。何も書き換えていません。権限を確認してから流し直してください。"
+	[[ -f $dst ]] || die "更新するファイルが通常のファイルではありません: ${dst}。通常のファイルに置き換えてください。何も書き換えていません。そのファイルを確認し、不要なら移すか消してから再実行してください。"
+	[[ -r $dst ]] || die "更新するファイルが読めません: ${dst}。何も書き換えていません。権限を確認してから再実行してください。"
 	case $kind in
 	claude-settings | allowed-repos)
 		[[ -w $dir ]] || die "$parent_error"
@@ -553,14 +553,14 @@ host_check_target() {
 	if grep -qx '# multica-squad-kit-managed' "$dst"; then
 		[[ -w $dir ]] || die "$parent_error"
 		if [[ $kind != shell-startup ]]; then
-			[[ -w $dst ]] || die "更新するファイルが書けません: ${dst}。何も書き換えていません。権限を確認してから流し直してください。"
+			[[ -w $dst ]] || die "更新するファイルが書けません: ${dst}。何も書き換えていません。権限を確認してから再実行してください。"
 		fi
 	else
 		case $kind in
 		shell-startup) host_startup_file_error "$dst" ;;
 		guard) host_guard_file_error "$dst" 'マークのない既存のファイル' '何も書き換えていません。' ;;
-		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" ;;
-		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。" ;;
+		preflight) die "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${dst}。何も書き換えていません。このファイルが残ると、ロールの実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" ;;
+		exec) [[ -x $dst ]] || die "既存のガードを利用できません: ${dst}。何も書き換えていません。実行権限・読み取り権限を管理者に確認してもらい、再実行してください。既存のファイルは上書きしません。" ;;
 		esac
 	fi
 }
@@ -633,7 +633,7 @@ prepare_host() {
 	local file real_gh_dir record kept_watchers=() watcher
 	host_kept_watchers=''
 	host_paths
-	check_runtime_tools || die '選んだランタイムを導入してから流し直してください。'
+	check_runtime_tools || die '選んだランタイムを導入してから再実行してください。'
 	host_check_targets
 	(umask 077; mkdir -p "$agent_home/claude" "$agent_home/codex" "$agent_home/bin" "$agent_home/git-hooks" "$agent_home/guard/gh-empty") || die 'ホストの置き場を作れませんでした。'
 	real_gh_dir=$(host_real_gh_dir) || exit 1
@@ -664,11 +664,11 @@ prepare_host() {
 	host_shared_file "$root/common/guard/pre-push" "$agent_home/git-hooks/pre-push" yes
 	host_shared_file "$root/common/host/start-daemon" "$agent_home/start-daemon" yes
 	ui_phase_active || printf '使用する gh のガード: %s\n使用する git push のガード: %s\n' "$agent_home/bin/gh" "$agent_home/git-hooks/pre-push" >&2
-	[[ -f $agent_home/bin/gh && -x $agent_home/bin/gh && -f $agent_home/git-hooks/pre-push && -x $agent_home/git-hooks/pre-push ]] || die '既存のガードを利用できません。表示したファイルの実行権限・読み取り権限を管理者に確認してもらい、流し直してください。既存のファイルは上書きしません。'
+	[[ -f $agent_home/bin/gh && -x $agent_home/bin/gh && -f $agent_home/git-hooks/pre-push && -x $agent_home/git-hooks/pre-push ]] || die '既存のガードを利用できません。表示したファイルの実行権限・読み取り権限を管理者に確認してもらい、再実行してください。既存のファイルは上書きしません。'
 	if uses_runtime codex; then
 		host_codex_config
 		ui_phase_active || printf '使用する Codex の設定: %s\n' "$agent_home/codex/config.toml" >&2
-		[[ -r $agent_home/codex/config.toml ]] || die 'Codex の設定を利用できません。表示したファイルの読み取り権限を管理者に確認してもらい、流し直してください。既存の設定は上書きしません。'
+		[[ -r $agent_home/codex/config.toml ]] || die 'Codex の設定を利用できません。表示したファイルの読み取り権限を管理者に確認してもらい、再実行してください。既存の設定は上書きしません。'
 		if ! host_codex_login_shell_off "$agent_home/codex/config.toml"; then
 			die 'Codex の設定で allow_login_shell = false を確認できません。表示した設定が正しい TOML で、トップレベルの値が真偽値の false か管理者に確認してもらってください。既存の設定は上書きしません。'
 		fi
@@ -735,20 +735,20 @@ host_check_isolation() {
 	for name in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; do
 		[[ -z ${!name:-} ]] || set_names+=${set_names:+、}$name
 	done
-	[[ -z $set_names ]] || die "セットアップを流した端末に ${set_names} があります。gh はこの変数を保存した認証より先に使うので、空の置き場でも役の gh が認証されます。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でセットアップを流し直してください。何も変更していません。"
+	[[ -z $set_names ]] || die "セットアップを実行した端末に ${set_names} があります。gh はこの変数を保存した認証より先に使うので、空の置き場でもロールの gh が認証されます。端末の設定（シェルの起動ファイルなど）から変数を消し、新しい端末でセットアップを再実行してください。何も変更していません。"
 	human_gh=$(host_human_gh_dir) || die '人の gh の置き場を決められませんでした。'
-	[[ -d $human_gh ]] || die "人の gh の置き場が見つかりません: ${human_gh}。このホストで gh auth login を済ませてから、セットアップを流し直してください。何も変更していません。"
+	[[ -d $human_gh ]] || die "人の gh の置き場が見つかりません: ${human_gh}。このホストで gh auth login を済ませてから、セットアップを再実行してください。何も変更していません。"
 	empty=$agent_home/guard/gh-empty
-	[[ -d $empty ]] || die "空の gh の置き場がありません: ${empty}。セットアップを流し直してください。"
-	[[ -r $empty && -x $empty ]] && entries=$(cd "$empty" && find . -mindepth 1 -maxdepth 1 -print) || die "空の gh の置き場を読めませんでした: ${empty}。この置き場の読み取りと探索の権限を確認してから流し直してください。何も変更していません。"
-	[[ -z $entries ]] || die "空の gh の置き場にファイルがあります: ${empty}（$(printf '%s' "$entries" | tr '\n' ' ')）。中のファイルを消してから、セットアップを流し直してください。何も変更していません。"
+	[[ -d $empty ]] || die "空の gh の置き場がありません: ${empty}。セットアップを再実行してください。"
+	[[ -r $empty && -x $empty ]] && entries=$(cd "$empty" && find . -mindepth 1 -maxdepth 1 -print) || die "空の gh の置き場を読めませんでした: ${empty}。この置き場の読み取りと探索の権限を確認してから再実行してください。何も変更していません。"
+	[[ -z $entries ]] || die "空の gh の置き場にファイルがあります: ${empty}（$(printf '%s' "$entries" | tr '\n' ' ')）。中のファイルを消してから、セットアップを再実行してください。何も変更していません。"
 	status=0
 	status_output=$(env -u GH_HOST -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN GH_CONFIG_DIR="$empty" GH_PROMPT_DISABLED=1 "$real_gh_dir/gh" auth status 2>&1) || status=$?
 	if [[ $status == 0 ]]; then
-		die "空の gh の置き場でも、本物の gh（${real_gh_dir}/gh）が認証されています。gh auth status の表示から認証の置き場（環境変数、キーチェーン、設定ファイルなど）を探して外し、セットアップを流し直してください。何も変更していません。表示: $(printf '%s' "$status_output" | tr '\n' ' ')"
+		die "空の gh の置き場でも、本物の gh（${real_gh_dir}/gh）が認証されています。gh auth status の表示から認証の置き場（環境変数、キーチェーン、設定ファイルなど）を探して外し、セットアップを再実行してください。何も変更していません。表示: $(printf '%s' "$status_output" | tr '\n' ' ')"
 	fi
 	if [[ $status != 1 ]] || ! grep -qi 'not logged' <<<"$status_output"; then
-		die "空の gh の置き場で、本物の gh が未認証かを確認できませんでした。確認した gh: ${real_gh_dir}/gh。gh auth status の終了コード: ${status}。gh の表示: $(printf '%s' "$status_output" | tr '\n' ' ')。上の gh の実行権限と導入を確認し、セットアップを流し直してください。何も変更していません。"
+		die "空の gh の置き場で、本物の gh が未認証かを確認できませんでした。確認した gh: ${real_gh_dir}/gh。gh auth status の終了コード: ${status}。gh の表示: $(printf '%s' "$status_output" | tr '\n' ' ')。上の gh の実行権限と導入を確認し、セットアップを再実行してください。何も変更していません。"
 	fi
 }
 
@@ -844,7 +844,7 @@ if [[ $mode == deny ]]; then
   cat "$temporary/push-deny-error" >&2
  fi
  if [[ $blocked == no ]]; then
-  echo '表示した gh と pre-push が SQUAD_KIT_ALLOWED_REPOS を読むか、共有ホストの管理者と確認してください。固定の共有許可を増やしたりガードを迂回したりせず、manual.md の「既存のガードの確認」に従って対応してから流し直してください。' >&2
+  echo '表示した gh と pre-push が SQUAD_KIT_ALLOWED_REPOS を読むか、共有ホストの管理者と確認してください。固定の共有許可を増やしたりガードを迂回したりせず、manual.md の「既存のガードの確認」に従って対応してから再実行してください。' >&2
   exit 1
  fi
  echo "$guard_check_done"
@@ -858,12 +858,12 @@ code=$(awk '/^HTTP\/[0-9.]+ / {code=$2} END {gsub("\r","",code); print code}' <<
 if [[ $code != 422 && $code != 409 ]] || ! awk '/^\{/ {body=1} body {print}' <<<"$response" | jq -e 'type=="object" and (.message|type=="string" and length>0)' >/dev/null; then
  printf 'gh が選択先の入力検証まで届きませんでした: %s（HTTP %s）\n' "$repo" "${code:-応答なし}" >&2
  cat "$temporary/gh-error" >&2
- echo '表示した gh がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか、gh auth status と GitHub の権限・接続先を確認してください。既存のガードを直す場合は、同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従って流し直してください。' >&2
+ echo '表示した gh がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか、gh auth status と GitHub の権限・接続先を確認してください。既存のガードを直す場合は、同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従って再実行してください。' >&2
  exit 1
 fi
 if ! printf 'refs/heads/template-permission-check 1111111111111111111111111111111111111111 refs/heads/template-permission-check 0000000000000000000000000000000000000000\n' | "$hook" origin "https://github.com/$repo.git"; then
  printf 'pre-push が選択先を拒否しました: %s\n' "$repo" >&2
- echo '表示した pre-push がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか確認してください。同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従ってから流し直してください。' >&2
+ echo '表示した pre-push がプロジェクトの SQUAD_KIT_ALLOWED_REPOS を読むか確認してください。同居するプロジェクトの管理者と調整し、manual.md の「既存のガードの確認」に従ってから再実行してください。' >&2
  exit 1
 fi
 echo "$guard_check_done"
@@ -961,10 +961,10 @@ prepare_daemon() {
 		if host_runtimes_online && daemon_has_agent_env; then return; fi
 		read_daemon_status
 		active=$(jq -er '[.active_task_count,.running_task_count,.resource_wait_task_count] | map(select(.!=null)) | select(length>0 and all(.[]; type=="number" and .>=0 and floor==.)) | max' <<<"$daemon_status") || die '実行中のタスク数が不明なため、デーモンを止めません。'
-		[[ $active == 0 ]] || die '起動し直す必要がありますが、実行中のタスクがあります。終わってから流し直してください。'
+		[[ $active == 0 ]] || die '起動し直す必要がありますが、実行中のタスクがあります。終わってから再実行してください。'
 		mc daemon stop || die 'デーモンを停止できませんでした。'
 	elif [[ -n $claude_runtime_id || -n $codex_runtime_id ]]; then
-		die 'CLI 以外のデーモンが動いています。止めてから流し直してください。'
+		die 'CLI 以外のデーモンが動いています。止めてから再実行してください。'
 	fi
 	env -i HOME="$HOME" USER="${USER:-}" SHELL=/bin/zsh PATH="$agent_home/bin:$PATH" CODEX_HOME="$agent_home/codex" MULTICA_SERVER_URL="$server_url" multica daemon start || die 'デーモンを起動できませんでした。'
 	for ((i=0; i<30; i++)); do

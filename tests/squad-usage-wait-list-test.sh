@@ -99,4 +99,4 @@ expect_status 1
 [[ $(wakeup_count) == 0 ]]
 grep -qF 'タスクの一覧を 3 回読んでも、そろわなかった' "$test_dir/err"
 assert_jq -s '[.[] | select(.[0] == "issue" and .[1] == "list" and index("--metadata"))] | length == 3' "$test_dir/calls.jsonl"
-echo 'PASS usage-wait list: pick が読むマークのある一覧がそろわなければ、起こしを置かずに終了 1'
+echo 'PASS usage-wait list: pick が読むマークのある一覧がそろわなければ、再開の予約を置かずに終了 1'

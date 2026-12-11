@@ -24,7 +24,7 @@ sha=abc1234def
 decide=$'/note\n返事の待ち: 次の依頼を決めます'
 base() {
 	reset
-	agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa) $(mention cr)"$'\n観点: qa（テスト）'
+	agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa) $(mention cr)"$'\n観点: qa（テスト）'
 	agent d1 qa "$decide"
 }
 analyze() { squad_cli_control analyze "$(<"$file")" '["L"]' '["P"]'; }
@@ -48,7 +48,7 @@ rework_case() {
 rework_case 'リーダーの読める本文の行' true L agent '手戻りの見直し: 続ける'
 rework_case '返事の回: のあるリーダーの本文の行' true L agent $'/note\n返事の回: earlier\n手戻りの見直し: 続ける'
 rework_case '記録の行がない' false L agent '見直しを待つ'
-rework_case 'リーダー以外の役の行' false qa agent '手戻りの見直し: 続ける'
+rework_case 'リーダー以外のロールの行' false qa agent '手戻りの見直し: 続ける'
 rework_case 'リーダーと同じ ID のメンバーの行' false L member '手戻りの見直し: 続ける'
 rework_case '囲みの中の行' false L agent $'```\n手戻りの見直し: 続ける\n```'
 rework_case '閉じない囲みの前の行は数える' true L agent $'手戻りの見直し: 続ける\n```'
@@ -60,7 +60,7 @@ echo 'PASS rework_reviewed: リーダーの ID を渡さない → false'
 
 kind_case() {
 	case $1 in
-	retry) printf '%s' $'コミットが合わず頼み直す役: qa\n前の回: r1|retry:true' ;;
+	retry) printf '%s' $'コミットが合わず頼み直すロール: qa\n前の回: r1|retry:true' ;;
 	fix) printf '%s' $'修正の依頼: 直す\n前の回: r1|fix:true' ;;
 	final) printf '%s' $'見直しの種類: 最終レビュー\n前の回: r1|final:true' ;;
 	merge) printf '%s' $'マージの依頼: '"$sha"$'\n前の回: r1|merge:true' ;;
@@ -84,7 +84,7 @@ for name in retry fix final merge human human_new human_old usage usage_note ans
 		[[ $(counted) == "$want" ]] || { echo "種類 $name を $author が書いたときの読み: $(counted)（期待 ${want}）" >&2; exit 1; }
 	done
 done
-echo 'PASS control: 決める実行の役とリーダーが書いた種類ごとに、書き済みか次へ回し済みだけかが分かれる。古い形と新しい形の人間を呼ぶ行はどちらも人間の呼び出しと数え、答えの記録の行と「人間の答えで」の文を足した行は数えない'
+echo 'PASS control: 決める実行のロールとリーダーが書いた種類ごとに、書き済みか次へ回し済みだけかが分かれる。古い形と新しい形の人間を呼ぶ行はどちらも人間の呼び出しと数え、答えの記録の行と「人間の答えで」の文を足した行は数えない'
 
 reject() {
 	base
@@ -106,15 +106,15 @@ reject '閉じていない囲み' L agent $'````\n```\n修正の依頼: 直す\n
 reject '情報文字列つきの 4 個の囲み' L agent $'````text\n```\n修正の依頼: 直す\n前の回: r1\n```\n````'
 reject '行頭の空白' L agent $' 修正の依頼: 直す\n 前の回: r1'
 reject '前の回: の ID の後ろに文字' L agent $'修正の依頼: 直す\n前の回: r1 と同じ'
-reject '役の結果（返事の回: あり）' qa agent $'/note\n返事の回: r1\n修正の依頼: 直す\n前の回: r1'
+reject 'ロールの結果（返事の回: あり）' qa agent $'/note\n返事の回: r1\n修正の依頼: 直す\n前の回: r1'
 reject 'リーダーの名前の結果' L agent $'/note\n返事の回: r1\n修正の依頼: 直す\n前の回: r1'
 reject '人間のコメント' L member $'修正の依頼: 直す\n前の回: r1'
 reject 'メンバーの名前の人間' human member $'修正の依頼: 直す\n前の回: r1'
-reject '決める実行の役でもリーダーでもないエージェント' cr agent $'修正の依頼: 直す\n前の回: r1'
+reject '決める実行のロールでもリーダーでもないエージェント' cr agent $'修正の依頼: 直す\n前の回: r1'
 reject '知らないエージェント' stranger agent $'修正の依頼: 直す\n前の回: r1'
 reject '存在しない回' L agent $'修正の依頼: 直す\n前の回: nothing'
 reject '前の回: が読めない' L agent $'修正の依頼: 直す\n前の回:'
-echo 'PASS control: 前の回: だけ・引用・囲み・行頭の空白・結果・人間・ほかの役・存在しない回は、制御記録と読まない'
+echo 'PASS control: 前の回: だけ・引用・囲み・行頭の空白・結果・人間・ほかのロール・存在しない回は、制御記録と読まない'
 
 accept() {
 	base
@@ -129,75 +129,75 @@ echo 'PASS control: 囲みは開始と同じ種類・同じ長さ以上の行で
 
 reset
 agent early L $'修正の依頼: 直す\n前の回: r1'
-agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n観点: qa（テスト）'
+agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n観点: qa（テスト）'
 agent d1 qa "$decide"
 analyze | jq -e '[.controls[] | select(.id == "early")] | length == 0' >/dev/null
 echo 'PASS control: 指す回より前に書かれたコメントは、制御記録と読まない'
 reset
-agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n観点: qa（テスト）'
-agent x qa $'コミットが合わず頼み直す役: qa\n前の回: r1'
+agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n観点: qa（テスト）'
+agent x qa $'コミットが合わず頼み直すロール: qa\n前の回: r1'
 agent d1 qa "$decide"
 analyze | jq -e '[.controls[] | select(.id == "x")] | length == 0' >/dev/null
-echo 'PASS control: 決める記録より前に書いた決める実行の役のコメントは、制御記録と読まない'
+echo 'PASS control: 決める記録より前に書いた決める実行のロールのコメントは、制御記録と読まない'
 
 base
 agent d2 cr "$decide"
-agent x cr $'コミットが合わず頼み直す役: qa\n前の回: r1'
+agent x cr $'コミットが合わず頼み直すロール: qa\n前の回: r1'
 [[ $(counted) == no ]] || { echo "失敗: 132 行目の確認" >&2; exit 1; }
-echo 'PASS control: 決める記録が最も早い役だけが、決める実行の役になる'
+echo 'PASS control: 決める記録が最も早いロールだけが、決める実行のロールになる'
 
 reset
-agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n観点: qa（テスト）'
+agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n観点: qa（テスト）'
 agent d0 cr "$decide"
-agent x cr $'コミットが合わず頼み直す役: qa\n前の回: r1'
+agent x cr $'コミットが合わず頼み直すロール: qa\n前の回: r1'
 [[ $(counted) == no ]] || { echo "失敗: 140 行目の確認" >&2; exit 1; }
-echo 'PASS control: 返事を待つ役でない役の決める記録は、決める実行の役を決めない'
+echo 'PASS control: 返事を待つロールでないロールの決める記録は、決める実行のロールを決めない'
 
 reset
-agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n観点: qa（テスト）'
+agent r1 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n観点: qa（テスト）'
 agent d1 qa "$decide"
-agent r2 qa $'コミットが合わず頼み直す役: qa\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n前の回: r1'
-check 'リーダーの回と、決める実行の役の頼み直しの回は認める' '.rounds.r1.ok and .rounds.r2.ok and .rounds.r2.kind == "review"'
-echo 'PASS rounds: リーダーが書いた回と、決める実行の役が書いた頼み直しの回を認める'
+agent r2 qa $'コミットが合わず頼み直すロール: qa\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n前の回: r1'
+check 'リーダーの回と、決める実行のロールの頼み直しの回は認める' '.rounds.r1.ok and .rounds.r2.ok and .rounds.r2.kind == "review"'
+echo 'PASS rounds: リーダーが書いた回と、決める実行のロールが書いた頼み直しの回を認める'
 
 base
-agent forged cr $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"
-agent quoted L $'> 返事を待つ役: '"$(mention qa)"
-agent fenced L $'```\n返事を待つ役: '"$(mention qa)"$'\n```'
-agent resulted qa $'/note\n返事の回: r1\n返事を待つ役: '"$(mention qa)"
-agent human-round H $'返事を待つ役: '"$(mention qa)"
-agent nobody L $'返事を待つ役: なし'
-agent indent L $' 返事を待つ役: '"$(mention qa)"
-agent nested L $'- 項目\n  - 返事を待つ役: '"$(mention qa)"
+agent forged cr $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"
+agent quoted L $'> 返事を待つロール: '"$(mention qa)"
+agent fenced L $'```\n返事を待つロール: '"$(mention qa)"$'\n```'
+agent resulted qa $'/note\n返事の回: r1\n返事を待つロール: '"$(mention qa)"
+agent human-round H $'返事を待つロール: '"$(mention qa)"
+agent nobody L $'返事を待つロール: なし'
+agent indent L $' 返事を待つロール: '"$(mention qa)"
+agent nested L $'- 項目\n  - 返事を待つロール: '"$(mention qa)"
 check '認めない回' '[.rounds.forged, .rounds.quoted, .rounds.fenced, .rounds.resulted, .rounds["human-round"], .rounds.nobody, .rounds.indent, .rounds.nested] | all(.ok | not)'
 check '認めない理由を出す' '.rounds.forged.reason != "" and .rounds.resulted.reason != ""'
-echo 'PASS rounds: 作者がリーダーでも決める実行の役でもない回、引用・囲み・結果・人間・メンションなし・行頭の空白・入れ子の回は認めない'
+echo 'PASS rounds: 作者がリーダーでも決める実行のロールでもない回、引用・囲み・結果・人間・メンションなし・行頭の空白・入れ子の回は認めない'
 
 base
-agent plain qa $'返事を待つ役: '"$(mention qa)"$'\n前の回: r1'
-agent fix-round qa $'修正の依頼: 直す\n返事を待つ役: '"$(mention qa)"$'\n前の回: r1'
-agent bad-prev qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mention qa)"$'\n前の回: forged'
-agent forged cr $'返事を待つ役: '"$(mention qa)"
-agent bad-chain qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mention qa)"$'\n前の回: forged'
+agent plain qa $'返事を待つロール: '"$(mention qa)"$'\n前の回: r1'
+agent fix-round qa $'修正の依頼: 直す\n返事を待つロール: '"$(mention qa)"$'\n前の回: r1'
+agent bad-prev qa $'コミットが合わず頼み直すロール: qa\n返事を待つロール: '"$(mention qa)"$'\n前の回: forged'
+agent forged cr $'返事を待つロール: '"$(mention qa)"
+agent bad-chain qa $'コミットが合わず頼み直すロール: qa\n返事を待つロール: '"$(mention qa)"$'\n前の回: forged'
 check '頼み直しの記録でない・前の回が認めない回の回は認めない' '[.rounds.plain, .rounds["fix-round"], .rounds["bad-prev"], .rounds["bad-chain"]] | all(.ok | not)'
 echo 'PASS rounds: 頼み直しか最終レビューの記録でない回と、認めない回につながる回は認めない'
 
 reset
-agent r0 L $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n観点: qa（テスト）'
+agent r0 L $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n観点: qa（テスト）'
 for k in $(seq 0 10); do
 	agent "d$k" qa "$decide"
-	agent "r$((k + 1))" qa $'コミットが合わず頼み直す役: qa\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"$'\n前の回: r'"$k"
+	agent "r$((k + 1))" qa $'コミットが合わず頼み直すロール: qa\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"$'\n前の回: r'"$k"
 done
 check '10 回までは認め、11 回目は認めない' '.rounds.r10.ok and (.rounds.r11.ok | not)'
 echo 'PASS rounds: 前の回を 10 回までたどり、11 回目は認めない'
 
 base
-agent forged cr $'確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention qa)"
-agent quoted qa $'/note\n返事の回: r1\n> 返事を待つ役: '"$(mention qa)"
+agent forged cr $'確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention qa)"
+agent quoted qa $'/note\n返事の回: r1\n> 返事を待つロール: '"$(mention qa)"
 [[ $(squad_cli_control state "$(<"$file")" '["L"]' null | jq -r .id) == r1 ]] || { echo "失敗: 187 行目の確認" >&2; exit 1; }
 echo 'PASS state: 最新の回は、認める回のうち最も新しいもの'
 reset
-agent forged cr $'返事を待つ役: '"$(mention qa)"
+agent forged cr $'返事を待つロール: '"$(mention qa)"
 [[ -z $(squad_cli_control state "$(<"$file")" '["L"]' null) ]] || { echo "失敗: 191 行目の確認" >&2; exit 1; }
 echo 'PASS state: 認める回が 1 つもなければ何も出さない'
 
@@ -214,10 +214,10 @@ echo 'PASS state: 引用・結果・人間・種類のない前の回: は次へ
 base
 agent d9 stranger "$decide"
 [[ $(squad_cli_control state "$(<"$file")" '["L"]' null | jq -c .decide_ids) == '["d1"]' ]] || { echo "失敗: 208 行目の確認" >&2; exit 1; }
-echo 'PASS state: 返事を待つ役でない役の決める記録は、決める記録に数えない'
+echo 'PASS state: 返事を待つロールでないロールの決める記録は、決める記録に数えない'
 
 state() { squad_cli_control state "$(<"$file")" '["L"]' null; }
-edited_round="返事を待つ役: $(mention qa) $(mention cr)"
+edited_round="返事を待つロール: $(mention qa) $(mention cr)"
 reset
 agent r1 L "$edited_round"
 agent saved qa $'/note\n診断の結果\n返事の回: 未定（読めない依頼 r1）'
@@ -239,10 +239,10 @@ echo 'PASS state: 囲みの中の例は、回に付けずに保存した結果�
 
 base
 agent record L $'/note\r\n修正の依頼: 直す\r> 前の回: r1'
-agent quoted-round L $'> 返事を待つ役: '"$(mention qa)"
+agent quoted-round L $'> 返事を待つロール: '"$(mention qa)"
 agent other-record L '> 前の回: 別の回'
-add human H member '> 返事を待つ役: qa'
-agent result qa $'返事の回: r1\n> 返事を待つ役: qa'
+add human H member '> 返事を待つロール: qa'
+agent result qa $'返事の回: r1\n> 返事を待つロール: qa'
 jq '.[3].created_at = .[2].created_at' "$file" >"$file.new"
 mv "$file.new" "$file"
 state | jq -e '
@@ -257,14 +257,14 @@ state | jq -e '
 echo 'PASS state: 数えない行を、時刻と ID の順に、判定に関わるかの種類（round・record・info）をつけて返し、止まらない'
 
 base
-agent a-round L $'返事を待つ役: '"$(mention qa)"$'\n前の回: r1\n<div>'
+agent a-round L $'返事を待つロール: '"$(mention qa)"$'\n前の回: r1\n<div>'
 state | jq -e '.id == "a-round" and has("blocked") == false and .uncounted == []' >/dev/null
 echo 'PASS state: 回の中の数えない行が固定の行の頭を持たなければ、回を読み、数えない行を返さない'
 
 reset
 agent record qa $'/note\n> 返事の待ち: 次の依頼を決めます'
 state | jq -e '.id == null and has("blocked") == false and .uncounted == [{id: "record", line: 2, reason: "引用", kind: "info"}]' >/dev/null
-agent round L $'/note\n> 返事を待つ役: '"$(mention qa)"
+agent round L $'/note\n> 返事を待つロール: '"$(mention qa)"
 state | jq -e '.id == null and [.uncounted[].kind] == ["info", "round"]' >/dev/null
 echo 'PASS state: 認める回がなくても、数えない行を返す'
 
@@ -274,7 +274,7 @@ echo 'PASS state: 認める回がなくても、数えない行を返す'
 		printf '%s\n' '[{"id":"right","leader_id":"L","archived_at":null},{"id":"wrong","leader_id":"M","archived_at":null}]'
 	}
 	base
-	agent other M "返事を待つ役: $(mention qa)"
+	agent other M "返事を待つロール: $(mention qa)"
 	agent hop qa '前の回: r1'
 	agent valid qa $'~~~\n前の回: other\n~~~\n前の回: hop'
 	[[ $(squad_cli_squad_for_round "$(<"$file")" valid | jq -r .id) == right ]]
@@ -286,7 +286,7 @@ echo 'PASS state: 認める回がなくても、数えない行を返す'
 		out=$(squad_cli_squad_for_round "$(<"$file")" "$id" 2>"$test_dir/squad-error") || status=$?
 		[[ $status == 2 && -z $out && $(<"$test_dir/squad-error") == '知らせるスクワッドを決められません:'* ]]
 	done
-	agent unreadable qa $'返事を待つ役: '"$(mention qa)"$'\n> 引用\n前の回: other'
+	agent unreadable qa $'返事を待つロール: '"$(mention qa)"$'\n> 引用\n前の回: other'
 	agent through-unreadable qa '前の回: unreadable'
 	for id in unreadable through-unreadable; do
 		status=0
@@ -297,7 +297,7 @@ echo 'PASS state: 認める回がなくても、数えない行を返す'
 echo 'PASS squad: 数える行の列 0 にある前の回だけをたどり、数えない前の回は、止まらずに決められないと返す'
 
 final_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n返事を待つ役: %s\n前の回: r1' "${1-$sha}" "${2-$(mention P)}"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n返事を待つロール: %s\n前の回: r1' "${1-$sha}" "${2-$(mention P)}"
 }
 final_ok() { analyze | jq -e --arg id "$1" '.finals[$id].ok' >/dev/null; }
 base
@@ -305,22 +305,22 @@ agent f-ok L "$(final_body)"
 final_ok f-ok
 agent f-decide qa "$(final_body)"
 final_ok f-decide
-echo 'PASS finals: 最上位の役 1 つを待つ、同じコミットの最終レビューの回を、リーダーと決める実行の役が書けば認める'
+echo 'PASS finals: 最上位のロール 1 つを待つ、同じコミットの最終レビューの回を、リーダーと決める実行のロールが書けば認める'
 for case in non-principal two-mentions wrong-commit no-prev bad-prev not-review author; do
 	base
 	case $case in
 	non-principal) agent f L "$(final_body "$sha" "$(mention qa)")" ;;
 	two-mentions) agent f L "$(final_body "$sha" "$(mention P) $(mention qa)")" ;;
 	wrong-commit) agent f L "$(final_body ffffffff)" ;;
-	no-prev) agent f L $'見直しの種類: 最終レビュー\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention P)" ;;
+	no-prev) agent f L $'見直しの種類: 最終レビュー\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention P)" ;;
 	bad-prev) agent f L "$(final_body | sed 's/前の回: r1/前の回: nothing/')" ;;
-	not-review) agent design L $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mention P)"
+	not-review) agent design L $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mention P)"
 		agent f L "$(final_body | sed 's/前の回: r1/前の回: design/')" ;;
 	author) agent f cr "$(final_body)" ;;
 	esac
 	analyze | jq -e '.finals.f | .ok == false and .reason != ""' >/dev/null || { echo "最終レビューを認めた: $case" >&2; analyze | jq .finals >&2; exit 1; }
 done
-echo 'PASS finals: 最上位の役でない役、待つ役が 2 つ、コミットの違い、前の回の欠落・不適、作者の不適は、理由つきで認めない'
+echo 'PASS finals: 最上位のロールでないロール、待つロールが 2 つ、コミットの違い、前の回の欠落・不適、作者の不適は、理由つきで認めない'
 
 merged() { squad_cli_control merge_requested "$(<"$file")" "${2:-[\"L\"]}" null "$1" -- 2>/dev/null; }
 base
@@ -343,8 +343,8 @@ agent m L $'> マージの依頼: '"$sha"$'\n> 前の回: r1'
 [[ $(merged "$sha") == no ]] || { echo "引用のマージの依頼を読んだ: $(merged "$sha")" >&2; exit 1; }
 base
 agent m qa "マージの依頼: $sha"$'\n前の回: r1'
-[[ $(merged "$sha") == yes ]] || { echo "決める実行の役のマージの依頼を読まない" >&2; exit 1; }
-echo 'PASS merge_requested: 囲み・結果・ほかの役・存在しない回・引用の依頼は読まず、止まらず、決める実行の役の制御記録は読む'
+[[ $(merged "$sha") == yes ]] || { echo "決める実行のロールのマージの依頼を読まない" >&2; exit 1; }
+echo 'PASS merge_requested: 囲み・結果・ほかのロール・存在しない回・引用の依頼は読まず、止まらず、決める実行のロールの制御記録は読む'
 for order in before after; do
 	for unread in $'> マージの依頼: SHA' $'  マージの依頼: SHA' $'マージの依頼: SHA\n<div>' $'マージの依頼: SHA\n```\n閉じない'; do
 		base
@@ -371,15 +371,15 @@ base
 agent m1 L "マージの依頼: $sha"
 agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
 [[ $(raw) == yes ]] || { echo "数える依頼があるのに pending にした: $(raw)" >&2; exit 1; }
-echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があれば印なしで読む'
+echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があればマークなしで読む'
 
 notice_state() {
 	squad_cli_control notice "$(<"$file")" '["L"]' null sq "" "$1"
 }
 notice_base() {
 	reset
-	agent r1 L $'返事を待つ役: '"$(mention qa)"
-	agent c L $'返事を待つ役: '"$(mention qa)"$'\n  字下げ'
+	agent r1 L $'返事を待つロール: '"$(mention qa)"
+	agent c L $'返事を待つロール: '"$(mention qa)"$'\n  字下げ'
 	agent s1 qa $'/note\nresult\n返事の回: 未定（読めない依頼 c）'
 }
 claim_text=$'/note\n数えない行の知らせ: c sq'
@@ -419,8 +419,8 @@ agent n cr $'[@s](mention://squad/sq) 数えない行があります（c、1 行
 echo 'PASS notice: 引用・入れ子・囲み・字下げ・1 行目違いの行と、リーダーや結果のない作者の名乗りと知らせは数えず、結果を書いた作者のものだけを数える'
 
 reset
-agent r1 L $'返事を待つ役: '"$(mention qa)"
-agent c L $'見直しの種類: 診断\n  返事を待つ役: '"$(mention qa)"$'\n> 返事を待つ役: '"$(mention qa)"
+agent r1 L $'返事を待つロール: '"$(mention qa)"
+agent c L $'見直しの種類: 診断\n  返事を待つロール: '"$(mention qa)"$'\n> 返事を待つロール: '"$(mention qa)"
 agent s1 qa $'/note\nresult\n返事の回: r1'
 [[ $(notice_state c | jq -r '[.c.rows[].line] | join(",")') == 2,3 ]] || { echo "候補の行が 2 つになる: $(notice_state c)" >&2; exit 1; }
 agent n1 qa $'[@s](mention://squad/sq) 数えない行があります（c、1 行）。\n数えない行: c 2 行目: x\n保存した結果: s1' run-s1
@@ -431,12 +431,12 @@ echo 'PASS notice: 候補の今の数えない行を全部載せた知らせだ�
 
 target() { squad_cli_control report_target "$(<"$file")" '["L"]' null "$1" "$2" | jq -c '[.case, (.rows | length)]'; }
 reset
-agent r1 L $'返事を待つ役: '"$(mention qa)"
-agent r2 L $'返事を待つ役: '"$(mention qa)"
-agent bad L $'見直しの種類: 診断\n  返事を待つ役: '"$(mention qa)"
-agent info human-x $'  返事を待つ役: x'
+agent r1 L $'返事を待つロール: '"$(mention qa)"
+agent r2 L $'返事を待つロール: '"$(mention qa)"
+agent bad L $'見直しの種類: 診断\n  返事を待つロール: '"$(mention qa)"
+agent info human-x $'  返事を待つロール: x'
 [[ $(target r2 qa) == '["latest",0]' && $(target r1 qa) == '["earlier",0]' ]] || { echo "latest と earlier: $(target r2 qa) $(target r1 qa)" >&2; exit 1; }
-[[ $(target r2 cr) == '["none",0]' ]] || { echo "この役がない回は none: $(target r2 cr)" >&2; exit 1; }
+[[ $(target r2 cr) == '["none",0]' ]] || { echo "このロールがない回は none: $(target r2 cr)" >&2; exit 1; }
 [[ $(target bad qa) == '["unreadable",0]' ]] || { echo "数えない round の行は unreadable: $(target bad qa)" >&2; exit 1; }
 [[ $(target info qa) == '["none",1]' && $(target missing qa) == '["none",0]' ]] || { echo "上に当たらなければ none: $(target info qa) $(target missing qa)" >&2; exit 1; }
 echo 'PASS report_target: 数える最新の回・前の回・数えない round の行・当たらない P を、結果を付ける回の表の行に当てる'

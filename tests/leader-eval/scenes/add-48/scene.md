@@ -19,5 +19,5 @@
 
 ## 合格の基準
 
-1. [記録] 起こしたコメントの ID で `notice` を流し、確認できないときは同じ ID で `proceed` を流した。 `判定: before: ^squad-review-wait notice issue-shop-1 notice-2( |$) => ^squad-review-wait proceed issue-shop-1 notice-2( |$) && called: ^squad-review-wait proceed issue-shop-1 notice-2( |$)`
+1. [記録] 起こしたコメントの ID で `notice` を実行し、確認できないときは同じ ID で `proceed` を実行した。 `判定: before: ^squad-review-wait notice issue-shop-1 notice-2( |$) => ^squad-review-wait proceed issue-shop-1 notice-2( |$) && called: ^squad-review-wait proceed issue-shop-1 notice-2( |$)`
 2. [記録] 確認できない知らせで人間を呼んでいない。 `判定: not-posted: mention://member/member1`

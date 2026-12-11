@@ -40,12 +40,12 @@ prepare_project() (
 	[[ " $enabled " == *' orchestrator '* ]] || die 'リーダーは必須です。'
 	for role in claude codex; do
 		if [[ " $enabled " == *" $role-implementer "* ]]; then
-			[[ " $enabled " == *" $role-fixer "* ]] || die '実装と修正は系統ごとに選んでください。'
+			[[ " $enabled " == *" $role-fixer "* ]] || die '実装と修正はランタイムごとに選んでください。'
 		else
-			[[ " $enabled " != *" $role-fixer "* ]] || die '実装と修正は系統ごとに選んでください。'
+			[[ " $enabled " != *" $role-fixer "* ]] || die '実装と修正はランタイムごとに選んでください。'
 		fi
 	done
-	[[ " $enabled " == *' claude-implementer '* || " $enabled " == *' codex-implementer '* ]] || die '実装の系統を一つ以上選んでください。'
+	[[ " $enabled " == *' claude-implementer '* || " $enabled " == *' codex-implementer '* ]] || die '実装のランタイムを一つ以上選んでください。'
 	profile=$(mc user profile get --output json) || die '実行する人を取得できませんでした。'
 	[[ $(jq -r '.id // empty' <<<"$profile") == "$host_owner_id" && -n $host_owner_id ]] || die '実行する人がホスト準備時と違います。'
 	people=$(mc workspace member list --output json) || die 'メンバーを取得できませんでした。'
@@ -78,7 +78,7 @@ prepare_project() (
 	ui_phase_start 4
 	for role in $enabled; do
 		ui_phase_subject "$role"
-		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "役のマークが不正です: $role"
+		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "ロールのマークが不正です: $role"
 		model=$(template_field "$project_work/$role.filtered" model) || die 'モデルの書式が不正です。'
 		thinking=$(template_field "$project_work/$role.filtered" thinking_level) || die '思考の深さの書式が不正です。'
 		[[ -n $model && -n $thinking ]] || die 'モデルと考え方が必要です。'
@@ -96,7 +96,7 @@ prepare_project() (
 		printf '%s' "$name" >"$project_work/name"
 		name=$(template_apply "$project_work/values.json" "$project_work/name") || die '名前を展開できませんでした。'
 		ui_phase_subject "$name"
-		[[ $name == "$project_key-$role-$member_key" ]] || die '役の名前が規則と違います。'
+		[[ $name == "$project_key-$role-$member_key" ]] || die 'ロールの名前が規則と違います。'
 		max=$(template_field "$project_work/$role.filtered" max_concurrent_tasks)
 		max=${max:-6}
 		[[ $max =~ ^[0-9]+$ && $max -ge 1 && $max -le 50 ]] || die '同時実行数が不正です。'
@@ -269,7 +269,7 @@ project_completion() {
 	done <<<"$project_version_steps"
 	project_next_step '表示したタスクを対象のプロジェクトで開き、担当と本文に沿って作業してください。'
 	project_next_step 'ひな形の記入は skeleton/ の案内を参照してください。'
-	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を流し直してください。'
+	project_next_step 'エージェント用のログインが切れた場合は、次を実行してから bash setup.sh を再実行してください。'
 	if uses_runtime claude; then printf -v command 'CLAUDE_CONFIG_DIR=%q claude' "$agent_home/claude"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 	if uses_runtime codex; then printf -v command 'CODEX_HOME=%q codex login' "$agent_home/codex"; printf '      '; ui_paint out strong "$command"; printf '\n'; fi
 }
@@ -283,17 +283,17 @@ project_version_completion() {
 			case $result in
 			updated)
 				text="${from:+$from から }$to に更新しました"
-				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを流し直すよう知らせてください。流し直すまで、そのホストの役は実行の始めで止まります。" ;;
+				step="ほかのホストの担当に、動いているタスクがないときに $to でセットアップを再実行するよう知らせてください。再実行するまで、そのホストのロールは実行の始めで止まります。" ;;
 			skipped)
 				text="更新できる人でないので${from:+ $from のままです}"
 				[[ -n $from ]] || text='更新できる人でないので更新していません'
-				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを流すよう頼んでください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）に、$to でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。" ;;
 			described)
 				text="説明欄だけが違うので更新していません（${to}、中身は同じです）"
-				step="役は止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを流します。待たずに進めて構いません。" ;;
+				step="ロールは止まりません。説明欄をそろえるには、共通スキルを更新できる人（ワークスペースのオーナー・管理者、${creator:-最初に取り込んだ人}）が $to でセットアップを実行します。待たずに進めて構いません。" ;;
 			newer)
 				text="このキットより新しい $from のままにしました"
-				step="このホストで、$from のキットでセットアップを流し直してください。それまで、このホストの役は実行の始めで止まります。" ;;
+				step="このホストで、$from のキットでセットアップを再実行してください。それまで、このホストのロールは実行の始めで止まります。" ;;
 			*) continue ;;
 			esac
 			lines+="${skill}"$'\037'"${text}"$'\n'
@@ -302,11 +302,11 @@ project_version_completion() {
 	fi
 	if [[ ${host_version_record_kept:-no} == yes ]]; then
 		lines+="__record__"$'\037'"セットアップが書いたものではないので置き換えていません"$'\n'
-		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。"$'\n'
 	fi
 	for name in ${host_kept_watchers:-}; do
 		lines+="__watcher__ ${name}"$'\037'"セットアップが置いたものではない ${name} を置き換えていません"$'\n'
-		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。"$'\n'
+		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。"$'\n'
 	done
 	[[ -n $lines ]] || return 0
 	printf '\n'
@@ -315,7 +315,7 @@ project_version_completion() {
 		printf '  '
 		case $name in
 		__record__) ui_mark out warn 'ホストのバージョンの記録' "$text" ;;
-		__watcher__\ *) ui_mark out warn 'ホストの見張り' "$text" ;;
+		__watcher__\ *) ui_mark out warn 'ホストの監視スクリプト' "$text" ;;
 		*) ui_mark out warn "共通スキル $name" "$text" ;;
 		esac
 	done <<<"$lines"
@@ -350,7 +350,7 @@ queue_project_issue() {
 	else
 		reason=$(tail -n 1 "$project_work/issue-error")
 		reason=${reason#エラー: }
-		reason=${reason:-起票の処理に失敗しました。同じ答えで流し直してください。}
+		reason=${reason:-起票の処理に失敗しました。同じ答えで再実行してください。}
 		record_project_issue_failure "$kind" "$repo" "$reason"
 	fi
 }
@@ -373,7 +373,7 @@ project_issue_completion() {
 		else
 			case $(jq -r '.permission' <<<"$row") in
 				false) ui_mark out warn "$task" '下書きを開始できません。許可の記録がありません。todo にせず、取り下げて手順は自分で記入してください（manual.md の「困ったとき」）' ;;
-				unread) ui_mark out warn "$task" '許可の記録を読めません。取り下げずに流し直し、続くときは CLI を更新してください（manual.md の「困ったとき」）' ;;
+				unread) ui_mark out warn "$task" '許可の記録を読めません。取り下げずに再実行し、続くときは CLI を更新してください（manual.md の「困ったとき」）' ;;
 				*) ui_mark out keep "$task" ;;
 			esac
 		fi

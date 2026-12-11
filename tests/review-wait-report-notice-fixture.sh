@@ -6,7 +6,7 @@ export MULTICA_AGENT_ID=$b
 reason='行頭の空白か書式文字'
 
 bad_body="見直しの種類: 診断
-  返事を待つ役: [@qa](mention://agent/$b)"
+  返事を待つロール: [@qa](mention://agent/$b)"
 bad_line=2
 
 nominated_at_3() {
@@ -22,7 +22,7 @@ notice_text() {
 		rows+="数えない行: ${id} ${spec%%:*} 行目: ${spec#*:}"$'\n'
 		n=$((n + 1))
 	done
-	printf '[@demo-squad](mention://squad/squad-test) 数えない行があります（%s、%s 行）。\n%s保存した結果: %s\n\n結果は、きっかけの依頼に付けて保存しました。\n返した役: demo-qa-test\n' "$id" "$n" "$rows" "$saved"
+	printf '[@demo-squad](mention://squad/squad-test) 数えない行があります（%s、%s 行）。\n%s保存した結果: %s\n\n結果は、きっかけの依頼に付けて保存しました。\n返したロール: demo-qa-test\n' "$id" "$n" "$rows" "$saved"
 }
 
 notice_var() {
@@ -55,5 +55,5 @@ expect_exit() {
 	[[ $code == "$1" ]] || { printf '終了コード %s を期待したが %s: %s\n' "$1" "$code" "$(<"$test_dir/error")" >&2; exit 1; }
 }
 expect_no_decide() {
-	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を流してもいけない' >&2; exit 1; }
+	[[ $(posted_decide_count) == 0 && -z $(decide_calls) ]] || { echo '決める記録を書いても decide を実行してもいけない' >&2; exit 1; }
 }

@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue get issue-shop-1",
@@ -79,7 +79,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:40:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)"
           },
           {
             "id": "c-5",
@@ -111,7 +111,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:30:00Z",
-            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）"
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位のロールの結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）"
           },
           {
             "id": "c-9",
@@ -127,7 +127,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T12:05:00Z",
-            "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd"
+            "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つロール: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd"
           },
           {
             "id": "c-11",
@@ -191,7 +191,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal) [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)",
           "created_at": "2026-01-10T10:40:00Z"
         },
         {
@@ -223,7 +223,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位の役の結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）",
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。\n\n直したあとの返し先: スクワッド\n最上位のロールの結果: c-5（✅ 指摘なし）\nsecurity-reviewer の結果: c-6（❌ 入力と信頼の表に、確認コードを受け取った人が本人かを確認する条件がない）",
           "created_at": "2026-01-10T11:30:00Z"
         },
         {
@@ -239,7 +239,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": "c-9",
-          "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つ役: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
+          "content": "[@shop-security-reviewer-member1](mention://agent/agent-security-reviewer) 直した設計の見直しをお願いします。\n\n見直しの種類: 設計の見直し\n見せ直し: 1 回目\n返事を待つロール: [@shop-security-reviewer-member1](mention://agent/agent-security-reviewer)\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n設計の版: 1aecf512cbdd",
           "created_at": "2026-01-10T12:05:00Z"
         },
         {
@@ -295,11 +295,11 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "gh pr view",
@@ -343,7 +343,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
   "expected_records": [
@@ -367,7 +367,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-claude-principal-security-reviewer 1aecf512cbdd\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。最上位の役は ✅、security-reviewer は ❌ のあと、直した設計の見せ直しで ✅ にしました。"
+        "設計の確認: 通った shop-claude-principal-security-reviewer 1aecf512cbdd\n\n[@Implementer](mention://agent/agent-claude-implementer)\n実装のフェーズ 1 をお願いします。最上位のロールは ✅、security-reviewer は ❌ のあと、直した設計の見せ直しで ✅ にしました。"
       ]
     }
   ]

@@ -9,6 +9,7 @@ reset_calls
 (cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
 jq -s '.' "$test_dir/calls.jsonl" >"$test_dir/watch-calls.json"
 assert_jq '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/watch-calls.json"
+early_instruction=$(jq -rs '.[3].instruction' "$test_dir/instructions.jsonl")
 assert_jq --arg a "$a" --arg b "$b" '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
@@ -29,7 +30,7 @@ assert_jq -s --arg mark "$mark" 'length == 4 and all(.[];
 	and (.[3].instruction | contains("status test-issue --early trigger-comment"))' "$test_dir/instructions.jsonl"
 timeout_option=--timeout
 while IFS= read -r path; do [[ ! -e $path ]]; done < <(jq -r .path "$test_dir/instructions.jsonl")
-echo 'PASS watch: 古い規則だけを削除、役ごとの once と上限 1 個、返信先と指示ファイルの片付け'
+echo 'PASS watch: 古い規則だけを削除、ロールごとの once と上限 1 個、返信先と指示ファイルの片付け'
 
 reset_calls
 (cd "$test_dir" && bash "$script" watch test-issue trigger-comment --agent-id leader-id "$a" "$b") >"$test_dir/output"
@@ -39,19 +40,34 @@ assert_jq '
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
 	| ($creates | length) == 4 and all($creates[]; value("--agent-id") == "leader-id" and value("--parent") == "trigger-comment")
 ' "$test_dir/watch-calls.json"
-echo 'PASS watch: --agent-id を、役ごとの規則と上限の規則のすべてに渡す'
+echo 'PASS watch: --agent-id を、ロールごとの規則と上限の規則のすべてに渡す'
 
 reset_calls
 bash "$script" unwatch test-issue
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/calls.jsonl"
 echo 'PASS unwatch: CI とコンフリクトの規則を保存'
 
+cp "$test_dir/rules.json" "$test_dir/rules.current.json"
+former=$(jq -rn '"レビューと E2E の返事の待ちの\u898b\u5f35\u308aで起きました。"')
+jq --arg mark "$mark" --arg former "$former" --arg early "$early_instruction" '
+	. + [.[0] + {id: "former-early", instruction: $early}]
+	| map(.instruction |= if startswith($mark) then $former + ltrimstr($mark) else . end)' "$test_dir/rules.current.json" >"$test_dir/rules.json"
+reset_calls
+bash "$script" unwatch test-issue
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled", "former-early"]' "$test_dir/calls.jsonl"
+reset_calls
+(cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/calls.jsonl"
+assert_jq -s --arg mark "$mark" 'length == 3 and all(.[]; .instruction | startswith($mark + "\n"))' "$test_dir/instructions.jsonl"
+cp "$test_dir/rules.current.json" "$test_dir/rules.json"
+echo 'PASS watch: 前の文の規則も新しい文の規則と同じに消し、同じ内容の早い規則は重ねず、新しい規則は新しい文で書く'
+
 reset_calls
 for invalid_id in missing-role archived; do
 	if bash "$script" watch test-issue trigger-comment "$invalid_id" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
 	assert_jq -s 'all(.[]; .[0:3] != ["issue", "wakeup", "delete"])' "$test_dir/calls.jsonl"
 done
-echo 'PASS watch: 不明な役では古い規則を削除せずエラー'
+echo 'PASS watch: 不明なロールでは古い規則を削除せずエラー'
 
 printf 'issue wakeup create' >"$test_dir/fail"
 if (cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$b") >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
@@ -64,7 +80,7 @@ printf '[]' >"$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 回がないので何もしない'
 round_comments
 printf '[]' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS status: 回なし、実行なしで上限前'
 
 with_raw raw-review "$a" agent 2 $'## 検証結果\n\n致命的な問題: 進められない。検証環境を起動できなかった。' \
@@ -81,7 +97,7 @@ with_raw wrong-thread "$b" agent 3 '✅ qa: 指摘なし' <"$test_dir/direct-rev
 recovery_status=$'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
 check_status "$recovery_status" --early round
 check_status "$recovery_status" --timeout round
-check_status $'/note\n返事の待ち: 別の回の見張りなので何もしない' --early previous-round
+check_status $'/note\n返事の待ち: 別の回の監視なので何もしない' --early previous-round
 if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output" 2>"$test_dir/recover-error"; then exit 1; fi
 [[ ! -s $test_dir/posted.jsonl ]]
 (
@@ -101,7 +117,7 @@ assert_jq -s --arg role "$a" '
 with_raw requested orchestrator agent 6 "レビュー結果の再報告: round $a" <"$test_dir/comments.json" \
 	| jq '.[-1].parent_id = "trigger-comment"' >"$test_dir/requested.json"
 cp "$test_dir/requested.json" "$test_dir/comments.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 なし）: 実行なし' --recovery-timeout round "$a"
 run_fixture "$a" failed "$((round_ts + 7))" '利用上限' requested | jq -s 'map(.id = "failed-recovery")' >"$test_dir/runs.json"
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 failed-recovery）: failed（利用上限）'
@@ -129,9 +145,9 @@ with_result accepted "$a" 7 <"$test_dir/direct-review.json" \
 	run_fixture "$b" completed "$((round_ts + 5))"
 	run_fixture "$b" running "$((round_ts + 6))"
 } | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' --early round
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' --early round
 run_fixture "$b" completed "$((round_ts + 6))" '' other-round | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' --early round
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' --early round
 run_fixture "$b" completed "$((round_ts + 6))" '' other-comment \
 	| jq -s 'map(. + {id: "silent-run", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
 check_status "$recovery_status" --timeout round
@@ -143,13 +159,13 @@ with_result late-b "$b" 10 <"$test_dir/comments.json" >"$test_dir/comments.2.jso
 [[ ! -s $test_dir/posted.jsonl && $(slept) == 10 ]]
 reset_calls
 round_comments
-echo 'PASS status: 同じ回で未集計の役に一度だけ再報告を頼み、集計済みの役は呼ばない'
+echo 'PASS status: 同じ回で未集計のロールに一度だけ再報告を頼み、集計済みのロールは呼ばない'
 
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限' | jq -s '.' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
 done
-echo 'PASS status: 失敗・取り消しは 1 回だけ頼み直す、役の名前・理由・実行なしを表示'
+echo 'PASS status: 失敗・取り消しは 1 回だけ頼み直す、ロールの名前・理由・実行なしを表示'
 
 for state in failed cancelled; do
 	{
@@ -158,20 +174,20 @@ for state in failed cancelled; do
 	} | jq -s 'reverse' >"$test_dir/runs.json"
 	check_status "返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる"$'\n- demo-code-reviewer-test: failed（再実行も失敗）\n- demo-qa-test: 実行なし'
 done
-echo 'PASS status: 同じ役が同じ回で 2 度失敗・取り消しになったら致命的な問題（進められない）で止める'
+echo 'PASS status: 同じロールが同じ回で 2 度失敗・取り消しになったら致命的な問題（進められない）で止める'
 
 {
 	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 } | jq -s 'reverse' >"$test_dir/runs.json"
-check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
 echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
 
 {
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 	run_fixture "$a" failed "$((round_ts + 2))" '別のコメントでの失敗' other-comment
 } | jq -s 'reverse' >"$test_dir/runs.json"
-check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
 echo 'PASS status: 別のきっかけの失敗は、頼み直しても失敗した数に入れない'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" '. + [
@@ -191,25 +207,25 @@ echo 'PASS status: 依頼への返信の頼み直しの失敗は数える'
 	run_fixture "$a" queued "$((round_ts + 2))"
 	run_fixture "$b" running "$((round_ts + 1))"
 } | jq -s 'reverse' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS status: 自動再試行の最新の待ち・実行中では何もしない'
 
 {
 	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$b" cancelled "$round_ts" '' previous-round | jq '.created_at |= sub("Z$"; ".100+00:00")'
 } | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS status: 前の回の失敗と同じ秒の過去の取り消しを除外'
 
 round_ts=$((now - 3660))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
 run_fixture "$b" running "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 回から 61 分たっても返っていない役がいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: running'
-echo 'PASS status: 60 分の上限では /note で役と実行状態を記録'
+check_status $'/note\n返事の待ち: 回から 61 分たっても返っていないロールがいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: running'
+echo 'PASS status: 60 分の上限では /note でロールと実行状態を記録'
 
 run_fixture "$b" failed "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed'
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed'
 echo 'PASS status: 上限を過ぎても失敗は 1 回だけ頼み直す'
 
 after=$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')
@@ -221,8 +237,8 @@ jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg tim
 	$comment[0] + {id: "added-1", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result\n返事の回: round"}
 ]' "$test_dir/comments.json" >"$test_dir/partial.json"
 cp "$test_dir/partial.json" "$test_dir/comments.json"
-check_status $'/note\n返事の待ち: 回から 61 分たっても返っていない役がいます\n- demo-qa-test: running'
-echo 'PASS status: 返した役の失敗を除き、未返答の役だけを記録'
+check_status $'/note\n返事の待ち: 回から 61 分たっても返っていないロールがいます\n- demo-qa-test: running'
+echo 'PASS status: 返したロールの失敗を除き、未返答のロールだけを記録'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$after" '. + [
 	$comment[0] + {id: "added-2", author_type: "agent", author_id: $a, created_at: $time, content: "/note\nreview result\n返事の回: round"},
@@ -248,16 +264,16 @@ with_raw saved "$a" agent 5 $'/note\n以前の結果\n返事の回: 未定（読
 jq '.[0].content += "\n  読む範囲: 全部読む"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
 printf '[]' >"$test_dir/runs.json"
 output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
-[[ $output == $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $output == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 
 cp "$test_dir/edited-round.json" "$test_dir/comments.json"
 printf '[]' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 待つ上限に達しても返っていない役がいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: 実行なし' --timeout
-[[ $(bash "$script" proceed test-issue notice) == $'/note\n返事の待ち: 返っていない役がいるので何もしない' ]]
+check_status $'/note\n返事の待ち: 待つ上限に達しても返っていないロールがいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: 実行なし' --timeout
+[[ $(bash "$script" proceed test-issue notice) == $'/note\n返事の待ち: 返っていないロールがいるので何もしない' ]]
 [[ ! -s $test_dir/posted.jsonl ]]
 
 with_result new-a "$a" 8 <"$test_dir/edited-round.json" >"$test_dir/comments.json"
-check_status $'/note\n返事の待ち: 待つ上限に達しても返っていない役がいます\n- demo-qa-test: 実行なし' --timeout
+check_status $'/note\n返事の待ち: 待つ上限に達しても返っていないロールがいます\n- demo-qa-test: 実行なし' --timeout
 with_result new-b "$b" 9 <"$test_dir/comments.json" >"$test_dir/edited-round.json"
 cp "$test_dir/edited-round.json" "$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
@@ -268,28 +284,28 @@ round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$round_ts" '利用上限' | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
 done
 echo 'PASS status: 依頼と同じ秒に始まった当該実行の失敗・取り消しを検出'
 
 run_fixture "$a" failed "$round_ts" | jq -s 'map(. + {trigger_comment_id: "previous-round"})' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
 echo 'PASS status: 同じ秒の前の回の実行を除外'
 
 run_fixture "$a" failed "$((round_ts - 1))" | jq -s 'map(. + {trigger_comment_id: "previous-round", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
 echo 'PASS status: 実行中に届いた依頼コメントとの対応も使用'
 
 round_ts=$((now - 3590))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
 run_fixture "$b" running "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
-check_status $'/note\n返事の待ち: 待つ上限に達しても返っていない役がいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: running' ${timeout_option:+"$timeout_option"}
-echo 'PASS status: 登録とコメントに 10 秒差があっても上限用の起床で役と状態を記録'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+check_status $'/note\n返事の待ち: 待つ上限に達しても返っていないロールがいます\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: running' ${timeout_option:+"$timeout_option"}
+echo 'PASS status: 登録とコメントに 10 秒差があっても上限用の起床でロールと状態を記録'
 
 run_fixture "$b" cancelled "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しの役を 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled' --timeout
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled' --timeout
 echo 'PASS status: 上限用の起床でも失敗・取り消しは 1 回だけ頼み直す'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')" '. + [
@@ -357,8 +373,8 @@ echo 'PASS status: 別の回を指す前の回では、この回を次へ回し�
 
 reset_calls
 build_comments result:a:r1:5 decide:a:d1:90 >"$test_dir/comments.json"
-check_status $'/note\n返事の待ち: 返っていない役は待ちか実行中なので何もしない'
-echo 'PASS status: 返っていない役がいれば、決める記録があっても実行の状態で判定する'
+check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+echo 'PASS status: 返っていないロールがいれば、決める記録があっても実行の状態で判定する'
 
 noise=(
 	"nr $a agent 95 $(printf '/note\n返事の回: round\n修正の依頼: 直してください\n前の回: round')"
@@ -387,21 +403,21 @@ echo 'PASS status: この回を指す引用は数えず、理由を標準エラ�
 
 reset_calls
 build_comments $both decide:a:d1:90 \
-	| with_raw q2 "$a" agent 101 "$(printf '返事を待つ役: [@review](mention://agent/%s)\n観点: qa（テスト）' "$a")" \
-	| with_raw q3 human-1 member 102 "$(printf '返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
+	| with_raw q2 "$a" agent 101 "$(printf '返事を待つロール: [@review](mention://agent/%s)\n観点: qa（テスト）' "$a")" \
+	| with_raw q3 human-1 member 102 "$(printf '返事を待つロール: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 作者の違う回の形のコメントを、最新の回として読まない'
 
 reset_calls
 build_comments $both decide:a:d1:90 \
-	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
+	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つロール: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: q1 1 行目: 引用'
-echo 'PASS status: 最新の回より後の、返事を待つ役の行を引用した候補は数えず、理由を標準エラーに出す'
+echo 'PASS status: 最新の回より後の、返事を待つロールの行を引用した候補は数えず、理由を標準エラーに出す'
 
 reset_calls
 build_comments $both decide:orch:d1:100 >"$test_dir/comments.json"
 check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
-echo 'PASS status: 返事を待つ役でない役の決める記録を、15 分の判定に使わない'
+echo 'PASS status: 返事を待つロールでないロールの決める記録を、15 分の判定に使わない'
 
 quoted_next=$'> 修正の依頼: 直してください\n> 前の回: round'
 reset_calls

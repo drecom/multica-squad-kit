@@ -103,7 +103,7 @@ assert "--before" not in thread_pages[0] and "--before-id" in thread_pages[1]
 assert ["agent", "list", "--include-archived", "--output", "json"] in calls
 assert all("--activity-only" in args for args in calls if args[:2] == ["issue", "timeline"])
 assert snapshot["cli_version"] == read(FIXTURES, "METRICS-CAPTURE.json")["version"]
-print("PASS collect: タスクとコメントの全ページを読み、本文・指示・題名を残さず ID だけを保存する")
+print("PASS collect: タスクとコメントの全ページを読み、本文・指示・タイトルを残さず ID だけを保存する")
 
 result = subprocess.run([sys.executable, str(SCRIPT), "count", str(positive / "snapshot.json"),
     "--cutoff", "2027-01-01T00:00:00Z", "--truncate", "2027-01-01T00:00:00Z",
@@ -130,7 +130,7 @@ assert result.returncode == 0, result.stderr
 before = read(positive / "unfiltered-result", "metrics.json")
 for key in ("issues", "totals", "per_issue", "comparison"):
     assert counted[key] == before[key], key
-print("PASS collect: 実行から参照されないエージェントを除いても、タスクごとの指標・役ごとの使用量・合計・平均は変わらない")
+print("PASS collect: 実行から参照されないエージェントを除いても、タスクごとの指標・ロールごとの使用量・合計・平均は変わらない")
 
 first = snapshot
 result = run_collect(positive)
@@ -170,7 +170,7 @@ repeated = read(traced, "snapshot.json")
 traced_snapshot.pop("collected_at")
 repeated.pop("collected_at")
 assert traced_snapshot == repeated
-print("PASS collect traces: 読んだ時刻を除いて、一致した跡の並びと保存値は変わらない")
+print("PASS collect traces: 読んだ時刻を除いて、一致した実績の並びと保存値は変わらない")
 
 for name, definition in (
     ("bad-json", "{"),

@@ -31,7 +31,7 @@ cmp "$test_dir/expected-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
 [[ ! -e $TEMPLATE_AGENT_HOME/claude/agents ]]
 grep -qx 'daemon start' "$test_dir/calls"
 grep -qx 'https://example.test' "$test_dir/started-server"
-echo 'PASS host: 新しいホストへ共有ファイルと見張りを配置し、専用環境で一つのデーモンを起動する'
+echo 'PASS host: 新しいホストへ共有ファイルと監視スクリプトを配置し、専用環境で一つのデーモンを起動する'
 
 human_gh() { env -u GH_CONFIG_DIR -u XDG_CONFIG_HOME "$@" bash -c 'source "$1"; host_human_gh_dir' -- "$root/lib/host.sh"; }
 [[ $(human_gh HOME=/home/h GH_CONFIG_DIR=/set/gh XDG_CONFIG_HOME=/xdg) == /set/gh ]]
@@ -257,7 +257,7 @@ for invalid in '{' '[]' 'null' 'true' '"text"' '30' '{"permissions":[]}' '{"perm
  cp "$settings" "$test_dir/invalid-settings"
  if settings_run; then exit 1; fi
  cmp "$settings" "$test_dir/invalid-settings"
- grep -qF '設定を直してから流し直してください' "$test_dir/err"
+ grep -qF '設定を直してから再実行してください' "$test_dir/err"
 done
 set_mode running
 deny
@@ -270,7 +270,7 @@ for hooks_off in '{"disableAllHooks":true}' '{"disableAllHooks":true,"permission
  if settings_run; then exit 1; fi
  cmp "$settings" "$test_dir/hooks-off-settings"
  grep -qF 'disableAllHooks' "$test_dir/err"
- grep -qF '設定を直してから流し直してください' "$test_dir/err"
+ grep -qF '設定を直してから再実行してください' "$test_dir/err"
  set_mode running
  deny
  grep -qF 'disableAllHooks' "$test_dir/err"
@@ -278,7 +278,7 @@ for hooks_off in '{"disableAllHooks":true}' '{"disableAllHooks":true,"permission
 done
 printf '{"disableAllHooks":false}\n' >"$settings"
 settings_run
-echo 'PASS host: disableAllHooks が true の既存設定は、書き換えず、役の登録とデーモンの操作の前に止めて直し方を案内する（false は通す）'
+echo 'PASS host: disableAllHooks が true の既存設定は、書き換えず、ロールの登録とデーモンの操作の前に止めて直し方を案内する（false は通す）'
 
 rm "$settings"
 for target in "$test_dir/kit-settings.json" "$test_dir/missing-settings.json"; do
@@ -309,11 +309,11 @@ chmod 644 "$TEMPLATE_AGENT_HOME/start-daemon"
 run
 [[ $(ls -A "$TEMPLATE_AGENT_HOME/claude/agents") == squad-explorer.md ]]
 cmp "$test_dir/human-agent.md" "$TEMPLATE_AGENT_HOME/claude/agents/squad-explorer.md"
-echo 'PASS host: 新規と流し直しで共有の agents に何も足さず、人の同名の定義を保つ'
+echo 'PASS host: 新規と再実行で共有の agents に何も足さず、人の同名の定義を保つ'
 cmp "$root/common/host/start-daemon" "$TEMPLATE_AGENT_HOME/start-daemon"
 [[ -x $TEMPLATE_AGENT_HOME/start-daemon && ! -e $TEMPLATE_AGENT_HOME/bin/start-daemon ]]
 ! grep -Eq '^daemon (stop|start)$' "$test_dir/calls"
-echo 'PASS host: 流し直すと管理マークのある古い入口を原本に更新し、実行権限を付ける'
+echo 'PASS host: 再実行すると管理マークのある古い入口を原本に更新し、実行権限を付ける'
 
 for file in git-credential git-ssh pre-tool-use stop stop-failure session-start session-end shell_split.py task_env.py; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
@@ -325,7 +325,7 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  deny
  cmp "$target" "$test_dir/guard-unmarked"
  grep -qF "ガードのファイルが原本と一致しません: $target" "$test_dir/err"
- grep -qF '流し直してください' "$test_dir/err"
+ grep -qF '再実行してください' "$test_dir/err"
  if grep -qF 'そのまま使います' "$test_dir/err" "$test_dir/out"; then
   echo "止まるはずのガードのファイルで「そのまま使います」を出した: $file" >&2
   exit 1
@@ -336,7 +336,7 @@ for file in git-credential git-ssh pre-tool-use stop stop-failure session-start 
  cmp "$root/common/guard/$file" "$target"
  [[ -x $target ]]
 done
-echo 'PASS host: 新しいガードと分割の部品は、マークのない既存のファイルを上書きせず役の登録の前に止め、マークのある古い内容は原本に戻す'
+echo 'PASS host: 新しいガードと分割のモジュールは、マークのない既存のファイルを上書きせずロールの登録の前に止め、マークのある古い内容は原本に戻す'
 
 for file in stop-failure session-start session-end; do
  target=$TEMPLATE_AGENT_HOME/guard/$file
@@ -471,7 +471,7 @@ rm -f "$record" "$test_dir/record-target"
 run
 [[ -f $record && ! -L $record ]]
 ! grep -qF 'バージョンの記録' "$test_dir/err"
-echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目に印がない記録とリンクは確認で止めず置き換えない'
+echo 'PASS host: バージョンの記録を監視のあとに書き、途中で止まると残さず、1 行目にマークがない記録とリンクは確認で止めず置き換えない'
 
 preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
 other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
@@ -484,13 +484,13 @@ cp "$test_dir/managed-record-original" "$record"
 set_mode running
 agent_env
 deny
-grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、役の実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを流し直してください。既存のファイルは上書きしません。" "$test_dir/err"
+grep -qF "ガードのディレクトリの squad-preflight は、セットアップが置いたものではありません: ${preflight}。何も書き換えていません。このファイルが残ると、ロールの実行の始めの確認で共通スキルとのバージョンを比べられません。中身を確認し、要らなければ別の名前に移してから、セットアップを再実行してください。既存のファイルは上書きしません。" "$test_dir/err"
 cmp "$test_dir/preflight-original" "$preflight"
 cmp "$test_dir/other-watcher-original" "$other_watcher"
 cmp "$test_dir/managed-record-original" "$record"
 [[ ! -s $test_dir/calls ]]
 mv "$preflight" "$test_dir/preflight-kept"
-echo 'PASS host: 印のない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
+echo 'PASS host: マークのない squad-preflight があると、ほかの監視スクリプトと記録も書き換えずに止め、退避と再実行を案内する'
 
 watcher=squad-cli-lib
 printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
@@ -509,7 +509,7 @@ run
 for watcher in squad-cli-lib squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
 run
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-echo 'PASS host: 印のない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
+echo 'PASS host: マークのない監視スクリプトを残すと、記録は incomplete と残した監視スクリプトの名前だけを書き、バージョンを書かない'
 
 printf 'input for setup\n' >"$test_dir/stdin"
 for input in pipe file; do
@@ -685,7 +685,7 @@ import sys
 
 actual = Path(sys.argv[1]).read_text()
 home = sys.argv[4]
-message = f"エラー: エージェント用の Claude のログインを確認できませんでした。ログインが切れているとは限りません。端末から CLAUDE_CONFIG_DIR={home}/claude claude auth status を流して、ログインの状態を確認してから流し直してください。問い合わせるときは、下の診断の行だけを添えてください。\n"
+message = f"エラー: エージェント用の Claude のログインを確認できませんでした。ログインが切れているとは限りません。端末から CLAUDE_CONFIG_DIR={home}/claude claude auth status を実行して、ログインの状態を確認してから再実行してください。問い合わせるときは、下の診断の行だけを添えてください。\n"
 message += f"  診断（claude auth status）:\n    分類: {sys.argv[6]}\n    終了コード: {sys.argv[3]}\n    標準出力の最初の値: {sys.argv[5]}\n"
 message += "    標準出力: " + ("あり（内容は省略）" if Path(sys.argv[2]).stat().st_size else "なし") + "\n"
 message += "    標準エラー: " + ("あり（内容は省略）" if Path(sys.argv[7]).stat().st_size else "なし") + "\n"
