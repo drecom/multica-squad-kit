@@ -1831,21 +1831,21 @@ assert [k[0] for k in kinds] == ["必須", "必須", "必須", "推奨"], kinds
 assert "迷ったら必須に倒す" in joined
 assert "照らす基準を名前で示せないものは推奨にする" in joined
 assert "`基準: <照らす基準>`" in joined
-assert "その前に、踏む人と害を言えない指摘は挙げない" in joined
+assert "その前に、影響を受ける人と起きる問題を言えない指摘は挙げない" in joined
 
-assert "### 踏む人と害を言える指摘だけを挙げる" in result
-who = section("### 踏む人と害を言える指摘だけを挙げる")
+assert "### 影響を受ける人と起きる問題を言える指摘だけを挙げる" in result
+who = section("### 影響を受ける人と起きる問題を言える指摘だけを挙げる")
 who_text = "\n".join(who)
-assert "指摘は、踏む人と害を言えるものだけを挙げる。言えないものは、必須にも推奨にも挙げない。" in who_text
-assert [r[0] for r in rows(who, "| 言うこと | 当てはまるもの |")] == ["踏む人", "害"]
-assert "どの利用者も通らない条件でだけ起きるものは、踏む人を言えないものにする" in who_text
-assert "踏む人を言い切れず「起きうる」としか書けないものも、挙げない" in who_text
+assert "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げる。言えないものは、必須にも推奨にも挙げない。" in who_text
+assert [r[0] for r in rows(who, "| 言うこと | 当てはまるもの |")] == ["影響を受ける人", "起きる問題"]
+assert "どの利用者も通らない条件でだけ起きるものは、影響を受ける人を言えないものにする" in who_text
+assert "影響を受ける人を言い切れず「起きうる」としか書けないものも、挙げない" in who_text
 assert "`影響: 空の行のある回答ファイルで導入する人は、登録の名前が空になる`" in who_text
-for step in ("1. 踏む人と害を言えるか。言えなければ挙げない",
+for step in ("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない",
              "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、害の大きさでは決めない",
              "3. 推奨なら、次の「推奨の扱い」で扱いを決める"):
     assert who.count(step) == 1, step
-assert who.index("1. 踏む人と害を言えるか。言えなければ挙げない") < who.index(
+assert who.index("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない") < who.index(
     "2. 照らす基準を名前で示せれば必須、示せなければ推奨にする。基準に当たるかで迷うときは必須に倒し、害の大きさでは決めない")
 assert "迷ったら必須に倒す決まりは、2 の中だけで使う" in who_text
 assert "この決まりで、次のものは挙げないものにしない。致命的な問題の 3 つ、セキュリティの高と中、上の基準の表の必須の 3 つの行に当たる指摘である。" in who_text
@@ -1855,10 +1855,10 @@ expected = [
     ("コントラストが 2.98:1", "画面の利用者。文字が背景と見分けにくい", "設計の 3:1", "必須"),
     ("E2E の設計に 4 つの確認がない", "設計に従う QA の役。4 つの確認を飛ばす", "この PR が書いた文書と動作の食い違い", "必須"),
     ("戻し方の段落が誤り、画面の名前が設計と違う", "段落に従って戻す人と、設計の名前で画面を探す人。戻し方を誤る", "文書と動作の食い違いと、設計", "必須"),
-    ("毎秒およそ 1,500 回の親の参照", "記録にない", "なし。性能の予算がない", "推奨。踏む人と害を言えなければ挙げない"),
-    ("同じ式を最大 8 回照合する", "記録にない", "なし。決まった基準がない", "推奨。踏む人と害を言えなければ挙げない"),
+    ("毎秒およそ 1,500 回の親の参照", "記録にない", "なし。性能の予算がない", "推奨。影響を受ける人と起きる問題を言えなければ挙げない"),
+    ("同じ式を最大 8 回照合する", "記録にない", "なし。決まった基準がない", "推奨。影響を受ける人と起きる問題を言えなければ挙げない"),
 ]
-actual = [tuple(r) for r in rows(who, "| 指摘 | 踏む人と害 | 照らす基準 | 重大度 |")]
+actual = [tuple(r) for r in rows(who, "| 指摘 | 影響を受ける人と起きる問題 | 照らす基準 | 重大度 |")]
 assert actual == expected, actual
 assert "| 指摘 | 照らす基準 | 重大度 |" not in "\n".join(text)
 
@@ -1882,7 +1882,7 @@ assert "設計の役がスクワッドへ返すコメントの「決めてほし
 assert "`要件の合意`・`マージの前`・`マージのあと（<時機>）`" in undecided_text
 assert "設計の承認" not in undecided_text and "承認を頼" not in undecided_text
 SEVERITYPY
-echo 'PASS templates: pr.md に必須と推奨の基準・踏む人と害の節と決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
+echo 'PASS templates: pr.md に必須と推奨の基準・影響を受ける人と起きる問題の節と決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
 
 python3 -I - "$root/common/agents" <<'SEVERITYROLES'
 import sys
@@ -1890,7 +1890,7 @@ import sys
 import re
 
 agents = sys.argv[1]
-SENT1 = "指摘は、踏む人と害を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
+SENT1 = "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
 SENT2 = "推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める"
 SCOPE = "`見る範囲: <前の回のコミット>..<確認するコミット>`"
 reviewers = ["code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa"]
@@ -1915,7 +1915,7 @@ def read(role):
 
 for role in reviewers + principals:
     t = read(role)
-    assert t.count("- " + SENT1 + "\n") == 1, (role, "踏む人と害の 1 文")
+    assert t.count("- " + SENT1 + "\n") == 1, (role, "影響を受ける人と起きる問題の 1 文")
     assert t.count(SENT2) == 1, (role, "品質を先にする 1 文")
     assert "「必須と推奨の基準」" in t and "`references/pr.md`" in t, (role, "基準の参照")
     assert role == "security-reviewer" or "「推奨の扱い」" in t, (role, "推奨の扱いの参照")
@@ -1943,7 +1943,7 @@ for role in fixers:
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, (role, "人間に確認する")
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
-echo 'PASS templates: レビューの役 5 つ・最上位の役 2 つの指示に、基準の参照・品質を先にする 1 文・踏む人と害の 1 文・見る範囲・移し先の待ちがあり、修正の役 2 つが必須と扱い: 直すを直し、表を読む文と移し先の待ちが替わっている'
+echo 'PASS templates: レビューの役 5 つ・最上位の役 2 つの指示に、基準の参照・品質を先にする 1 文・影響を受ける人と起きる問題の 1 文・見る範囲・移し先の待ちがあり、修正の役 2 つが必須と扱い: 直すを直し、表を読む文と移し先の待ちが替わっている'
 
 python3 -I - "$view/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
 import re
