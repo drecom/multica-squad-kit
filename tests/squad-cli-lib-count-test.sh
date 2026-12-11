@@ -74,16 +74,16 @@ check("HTML タグと似た文字列", f"<divx> 残り\n{marker}\n\n<pre/>\n{mar
 ])
 print("PASS count: HTML 7 種の開始と終了、段落を遮る条件")
 
-check("参照の定義と行をまたぐ題", f'[a]:\n  /u(v) "題\n{marker}\n終わり"\n[b]: <>\n{marker}\n---', [
+check("参照の定義と行をまたぐタイトル", f'[a]:\n  /u(v) "タイトル\n{marker}\n終わり"\n[b]: <>\n{marker}\n---', [
     "reference", "reference", "reference", "reference", "reference", "setext", "setext_underline",
 ])
 check("参照の定義だけのあとに区切り線", "[a]: /u\n---", ["reference", "thematic_break"])
-check("題が行末まで閉じないときはリンク先で終わる", f'[a]: /u\n"題\n{marker}', [
+check("タイトルが行末まで閉じないときはリンク先で終わる", f'[a]: /u\n"タイトル\n{marker}', [
     "reference", "paragraph", "paragraph",
 ])
 check("参照の定義は段落を遮らない", f"文\n[a]: /u\n{marker}", ["paragraph"] * 3)
-check("題の行に続く余分な文字", f'[a]: /u "題" 残り\n{marker}', ["paragraph"] * 2)
-print("PASS count: 段落先頭の参照の定義を、リンク先と題の行まで区別する")
+check("タイトルの行に続く余分な文字", f'[a]: /u "タイトル" 残り\n{marker}', ["paragraph"] * 2)
+print("PASS count: 段落先頭の参照の定義を、リンク先とタイトルの行まで区別する")
 quote, item, note = "引用", "項目", "脚注"
 para = (None, "paragraph")
 blank = (None, "blank")
@@ -198,27 +198,27 @@ check_inline("自動リンクは範囲を作らず、中のバッククォート
 check_inline("自動リンクの中に似た形があっても HTML ではない", "<http://a\nb>\nc", [N, N, N])
 check_inline("メールの自動リンク", "<a@b.c> `d\ne` f", [N, "コード"])
 
-check_inline("リンクの題が行をまたぐ", "[a](/u \"b\nc\")\nd", [N, "リンクの題", N])
-check_inline("単引用符の題", "[a](/u 'b\nc')\nd", [N, "リンクの題", N])
-check_inline("括弧の題", "[a](/u (b\nc))\nd", [N, "リンクの題", N])
-check_inline("画像の題", "![a](/u \"b\nc\")\nd", [N, "リンクの題", N])
-check_inline("題の前に改行があってもよい", "[a](/u\n\"b\nc\")\nd", [N, N, "リンクの題", N])
-check_inline("題の中の逃がした引用符", "[a](/u \"b\\\"\nc\")\nd", [N, "リンクの題", N])
-check_inline("山括弧のリンク先", "[a](<u v> \"b\nc\")\nd", [N, "リンクの題", N])
-check_inline("題のあとに閉じ括弧がなければリンクではない", "[a](/u \"b\nc\" x)\nd", [N, N, N])
-check_inline("リンク先だけのリンクは題を持たない", "[a](/u\nb)\nc", [N, N, N])
-check_inline("リンクの本文が行をまたいでも題でなければ範囲ではない", "[a\nb](/u)\nc", [N, N, N])
-check_inline("参照のリンクの題は読まない", "[a][b]\n[b]: /u \"x\ny\"\nz", [N, N, N, N])
+check_inline("リンクのタイトルが行をまたぐ", "[a](/u \"b\nc\")\nd", [N, "リンクのタイトル", N])
+check_inline("単引用符のタイトル", "[a](/u 'b\nc')\nd", [N, "リンクのタイトル", N])
+check_inline("括弧のタイトル", "[a](/u (b\nc))\nd", [N, "リンクのタイトル", N])
+check_inline("画像のタイトル", "![a](/u \"b\nc\")\nd", [N, "リンクのタイトル", N])
+check_inline("タイトルの前に改行があってもよい", "[a](/u\n\"b\nc\")\nd", [N, N, "リンクのタイトル", N])
+check_inline("タイトルの中の逃がした引用符", "[a](/u \"b\\\"\nc\")\nd", [N, "リンクのタイトル", N])
+check_inline("山括弧のリンク先", "[a](<u v> \"b\nc\")\nd", [N, "リンクのタイトル", N])
+check_inline("タイトルのあとに閉じ括弧がなければリンクではない", "[a](/u \"b\nc\" x)\nd", [N, N, N])
+check_inline("リンク先だけのリンクはタイトルを持たない", "[a](/u\nb)\nc", [N, N, N])
+check_inline("リンクの本文が行をまたいでもタイトルでなければ範囲ではない", "[a\nb](/u)\nc", [N, N, N])
+check_inline("参照のリンクのタイトルは読まない", "[a][b]\n[b]: /u \"x\ny\"\nz", [N, N, N, N])
 check_inline("リンクの中のリンクは外側を無効にする", "[a [b](/u) c](/v \"t\nu\")\nd", [N, N, N])
-check_inline("画像の中のリンクは外側の画像を無効にしない", "![a [b](/u) c](/v \"t\nu\")\nd", [N, "リンクの題", N])
+check_inline("画像の中のリンクは外側の画像を無効にしない", "![a [b](/u) c](/v \"t\nu\")\nd", [N, "リンクのタイトル", N])
 check_inline("リンクの本文の中のコードが先に決まる", "[a `](/u \"b\nc\")` d\ne", [N, "コード", N])
 check_inline("逃がした開き括弧はリンクにならない", "\\[a](/u \"b\nc\")\nd", [N, N, N])
-check_inline("逃がした感嘆符は画像にならず、リンクになる", "\\![a](/u \"b\nc\")\nd", [N, "リンクの題", N])
-check_inline("リンクの題の中のバッククォートは読まない", "[a](/u \"`b\nc\") `d\ne` f", [N, "リンクの題", "コード"])
+check_inline("逃がした感嘆符は画像にならず、リンクになる", "\\![a](/u \"b\nc\")\nd", [N, "リンクのタイトル", N])
+check_inline("リンクのタイトルの中のバッククォートは読まない", "[a](/u \"`b\nc\") `d\ne` f", [N, "リンクのタイトル", "コード"])
 
 check_inline("最も左の範囲が勝つ: コードが先", "`a <b\nc` d>\ne", [N, "コード", N])
 check_inline("最も左の範囲が勝つ: HTML が先", "<a b='`\nc'> d` e\nf", [N, "HTML", N])
-check_inline("題はコードと HTML の外だけで探す", "`[a](/u \"b\n\")` c\nd", [N, "コード", N])
+check_inline("タイトルはコードと HTML の外だけで探す", "`[a](/u \"b\n\")` c\nd", [N, "コード", N])
 
 check_inline("setext の文の行", "a `b\nc`\n---\nd", [N, "コード", N, N])
 check_inline("段落ごとに数える", "a `b\n\nc` d\n\ne `f\ng` h", [N, N, N, N, N, "コード"])
@@ -229,7 +229,7 @@ check_inline("HTML ブロックの中は段落ではない", "<div>\na `b\nc` d"
 check_inline("参照の定義の行は段落の文ではない", "[a]: /u \"b\nc\"\nd `e\nf` g", [N, N, N, "コード"])
 check_inline("脚注の中の段落", "[^1]: a `b\n    c` d", [N, "コード"], footnote=True)
 check_inline("文頭の空白は無視して先頭の文字で判定", "a `b\n  c` d", [N, "コード"])
-print("PASS count: 行をまたぐコードのスパン・HTML・リンクの題を、行頭ごとに区別する")
+print("PASS count: 行をまたぐコードのスパン・HTML・リンクのタイトルを、行頭ごとに区別する")
 
 import time
 for body in [
@@ -365,7 +365,7 @@ check_count("見出し", "# a\nb\n===\nc", ["見出し", OK, "見出し", OK])
 check_count("リンクの定義", "[a]: /u\nb", ["リンクの定義", OK])
 check_count("区切りの線は理由なし", "a\n\n***\nb", [OK, "", "", OK])
 check_count("コード", "a `b\nc` d\ne", [OK, "コード", OK])
-check_count("リンクの題", "[a](/u \"b\nc\")\nd", [OK, "リンクの題", OK])
+check_count("リンクのタイトル", "[a](/u \"b\nc\")\nd", [OK, "リンクのタイトル", OK])
 check_count("空の本文", "", [])
 check_count("空行だけ", "\n\n", ["", ""])
 print("PASS count: 数えない行の理由を入れ物と葉の種類から決める")

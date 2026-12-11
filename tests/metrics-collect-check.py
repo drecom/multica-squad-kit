@@ -103,7 +103,7 @@ assert "--before" not in thread_pages[0] and "--before-id" in thread_pages[1]
 assert ["agent", "list", "--include-archived", "--output", "json"] in calls
 assert all("--activity-only" in args for args in calls if args[:2] == ["issue", "timeline"])
 assert snapshot["cli_version"] == read(FIXTURES, "METRICS-CAPTURE.json")["version"]
-print("PASS collect: タスクとコメントの全ページを読み、本文・指示・題名を残さず ID だけを保存する")
+print("PASS collect: タスクとコメントの全ページを読み、本文・指示・タイトルを残さず ID だけを保存する")
 
 result = subprocess.run([sys.executable, str(SCRIPT), "count", str(positive / "snapshot.json"),
     "--cutoff", "2027-01-01T00:00:00Z", "--truncate", "2027-01-01T00:00:00Z",

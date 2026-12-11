@@ -82,7 +82,7 @@ pty_setup TERM=dumb
 grep -qE '^\? ワークスペース  ●' "$test_dir/pty-err"
 grep -qE '^› ' "$test_dir/pty-err"
 grep -qE '^✖ ' "$test_dir/pty-err"
-echo 'PASS color: 質問の画面は端末のとき種類ごとの色が付き、ファイル・NO_COLOR・dumb では制御文字がなく、題・入力・エラーはマークで分かる'
+echo 'PASS color: 質問の画面は端末のとき種類ごとの色が付き、ファイル・NO_COLOR・dumb では制御文字がなく、タイトル・入力・エラーはマークで分かる'
 echo 'PASS questions: 7問の見出し・説明・例・既定と、名前と記号で示した予定を表示し、キャンセルで保存しない'
 
 export TEST_PROJECTS_FILE="$test_dir/projects.json"

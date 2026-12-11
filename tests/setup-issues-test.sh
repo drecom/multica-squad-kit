@@ -155,7 +155,7 @@ done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 8 種の題・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 8 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 jq -e '
  .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
@@ -199,7 +199,7 @@ seed adopt backlog '' '[]' 'example/repo の検証の手順を下書きする'
 run verify-draft '["example/repo"]' squad-a example/repo
 jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
 jq -se 'all(.[]; .event!="issue comment add")' "$TEST_DB/calls" >/dev/null
-echo 'PASS setup issues: 同じ題の下書きタスクを採用しても許可を書かない'
+echo 'PASS setup issues: 同じタイトルの下書きタスクを採用しても許可を書かない'
 
 for failure in 'issue metadata set:squad_kit_targets' 'issue metadata set:repository' 'issue metadata set:squad_kit_task' 'issue label add' 'issue comment add'; do
  new_case "draft-fail-${failure//[ :]/-}"
@@ -239,7 +239,7 @@ echo 'PASS setup issues: 許可の記録がない既存の下書きは、permiss
 
 new_case terminal-pages
 for status in done cancelled in_progress in_review; do
- seed "$status" "$status" removed-roles "[\"$status\"]" '変更された題'
+ seed "$status" "$status" removed-roles "[\"$status\"]" '変更されたタイトル'
 done
 seed elsewhere done removed-roles '["new"]' '別のプロジェクト' project-b
 run removed-roles '["done","cancelled","in_progress","in_review","new","new"]' actor
@@ -248,7 +248,7 @@ jq -e '.[-1].metadata.squad_kit_targets=="[\"new\"]" and (.[-1].description|cont
 jq -e 'length==5 and ([.[].targets[]]|sort)==["cancelled","done","in_progress","in_review","new"]' "$test_dir/out" >/dev/null
 jq -es 'any(.[]; .event=="issue list" and (.args|index("4"))!=null)' "$TEST_DB/calls" >/dev/null
 jq -e '.[0].status=="done" and .[1].status=="cancelled" and .[2].status=="in_progress" and .[3].status=="in_review"' "$TEST_DB/issues.json" >/dev/null
-echo 'PASS setup issues: 完了・取り下げ・改題も対象のマークで照合し、全ページの対象を引いた残りだけをまとめる'
+echo 'PASS setup issues: 完了・取り下げ・タイトルの変更も対象のマークで照合し、全ページの対象を引いた残りだけをまとめる'
 
 new_case new-targets
 seed prior todo removed-roles '["前の対象"]' '外したロールのエージェントを消すか決める'
@@ -258,16 +258,16 @@ jq -e '.[-1] | (.metadata.squad_kit_targets|fromjson)==["新しい対象その1"
 : >"$TEST_DB/writes"
 run removed-roles '["前の対象","新しい対象その1","新しい対象その2"]' actor
 [[ ! -s $TEST_DB/writes ]]
-echo 'PASS setup issues: 同じ題でも新しい対象だけを 1 件にまとめ、次の実行では重ねて起票しない'
+echo 'PASS setup issues: 同じタイトルでも新しい対象だけを 1 件にまとめ、次の実行では重ねて起票しない'
 
 new_case adoption
-for id in one two three; do seed "$id" todo '' '[]' '別の題'; done
+for id in one two three; do seed "$id" todo '' '[]' '別のタイトル'; done
 seed adopt backlog '' '[]' 'example/repo に AGENTS.md と作業別のルールを置く'
 run repository-rules '["example/repo"]' squad-a example/repo
 assert_count 4
 jq -e '.[-1] | .id=="adopt" and .description=="人が記入した本文" and .status=="backlog" and .metadata.repository=="example/repo"' "$TEST_DB/issues.json" >/dev/null
 jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
-echo 'PASS setup issues: 後ろのページのマークのない同じ題を採用し、本文を保持する'
+echo 'PASS setup issues: 後ろのページのマークのない同じタイトルを採用し、本文を保持する'
 
 new_case adopt-former-title
 former=$(jq -rn '"\u5916\u3057\u305f\u5f79\u306e\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8\u3092\u6d88\u3059\u304b\u6c7a\u3081\u308b"')
@@ -367,8 +367,8 @@ for mode in bad-list repeat-page bad-targets ambiguous; do
  new_case "$mode"
  case $mode in
  bad-list) touch "$TEST_DB/bad-list" ;;
- repeat-page) seed old done project-instructions '["project"]' '題'; touch "$TEST_DB/repeat-page" ;;
- bad-targets) seed old done project-instructions '壊れたマーク' '題' ;;
+ repeat-page) seed old done project-instructions '["project"]' 'タイトル'; touch "$TEST_DB/repeat-page" ;;
+ bad-targets) seed old done project-instructions '壊れたマーク' 'タイトル' ;;
  ambiguous)
   seed one backlog '' '[]' 'プロジェクトの説明と検証スキルを記入する'
   seed two backlog '' '[]' 'プロジェクトの説明と検証スキルを記入する' ;;

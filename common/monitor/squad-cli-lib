@@ -2844,7 +2844,7 @@ INLINE_AUTOLINK = re.compile(
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>",
     re.ASCII,
 )
-INLINE_REASONS = {"code": "コード", "html": "HTML", "title": "リンクの題"}
+INLINE_REASONS = {"code": "コード", "html": "HTML", "title": "リンクのタイトル"}
 
 
 def inline_html_end(text, pos, dead):

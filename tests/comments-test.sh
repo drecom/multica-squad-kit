@@ -94,9 +94,9 @@ deny cfg/a.yml 'one: "a\n  # quoted text\n  b" # YAML comment\n' 3
 deny cfg/a.yml 'one: a "word # YAML comment\n' 1
 echo 'PASS comments: 設定とデータのコメントが落ち、引用符の中の # と、対象の名前でないファイルは通る'
 
-deny doc/a.md '# 題\n\n<!-- 説明 -->\n' 3
+deny doc/a.md '# タイトル\n\n<!-- 説明 -->\n' 3
 deny doc/a.md '文 <!-- 説明 -->\n' 1
-deny doc/a.md '# 題\n\n<!--\n説明\n-->\n本文\n' 3
+deny doc/a.md '# タイトル\n\n<!--\n説明\n-->\n本文\n' 3
 deny doc/a.md '```text\nx\n```\n\n<!-- 説明 -->\n' 5
 deny doc/a.md '`a` と `b`\n\n<!-- 説明 -->\n' 3
 deny doc/a.md '<!-- IF x -->\n' 1
@@ -115,7 +115,7 @@ ok doc/a.md '```html\n<!-- 説明 -->\n```\n'
 ok doc/a.md '~~~\n<!-- 説明 -->\n~~~\n'
 ok doc/a.md '````text\n```\n<!-- 説明 -->\n```\n````\n'
 ok doc/a.md '- 項目\n\n```bash\n# 説明\n```\n'
-ok doc/a.md '# 題\n\n本文\n'
+ok doc/a.md '# タイトル\n\n本文\n'
 echo 'PASS comments: Markdown の HTML コメントが落ち、コードブロックとインラインコードの中は通る。条件の行はひな形以外では落ちる'
 
 ok common/squad.md 'a\n<!-- IF orchestrator -->\nb\n<!-- ELSE -->\nc\n<!-- ENDIF -->\n'
@@ -389,7 +389,7 @@ put base.sh '#!/bin/sh\n# 説明\necho a # 説明\n\n# 説明\nx=1\n'
 put base.py '"""説明"""\n\n\ndef f():\n    """説明"""\n    return 1  # 説明\n'
 put base.ps1 '$a = 1 # 説明\n<# 説明 #>\n$b = 2\n'
 put base.yml 'a: 1 # 説明\n# 説明\n\nb: 2\n'
-put base.md '# 題\n\n<!-- 説明 -->\n'
+put base.md '# タイトル\n\n<!-- 説明 -->\n'
 put exc.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho $a\n'
 put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1  # 説明\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n'
 commit_all base
@@ -399,7 +399,7 @@ put base.sh '#!/bin/sh\necho a\nx=1\n'
 put base.py 'def f():\n    return 1\n'
 put base.ps1 '$a = 1\n$b = 2\n'
 put base.yml 'a: 1\n\nb: 2\n'
-put base.md '# 題\n'
+put base.md '# タイトル\n'
 put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
 put yaml.yml 'run: |\n  cat <<EOF\n  # Heading\n  EOF\nvalue: "a\n  # quoted text\n  b"\n'
 same_equal "$base_commit"
@@ -448,7 +448,7 @@ same_differ '-echo a' "$base_commit"
 put base.sh '#!/bin/sh\necho a\nx=1\n'
 put base.sh '#!/bin/sh\necho a\n\nx=1\n'
 same_equal "$base_commit" "$sandbox/base.py"
-put base.md '# 別の題\n'
+put base.md '# 別のタイトル\n'
 same_equal "$base_commit" "$sandbox/base.md"
 same_equal "$base_commit"
 echo 'PASS comments: same は、コードの変更、例外の行の削除、データのヒアドキュメントの本文の変更、ファイルの有無を差として diff に出し、終了コード 1 にする'

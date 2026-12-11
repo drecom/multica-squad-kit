@@ -75,14 +75,14 @@ cmp "$test_dir/first.json" "$TEST_DB/db.json"
 echo 'PASS project issues: 選んだリポジトリごとの 2 種とプロジェクトの 2 種を正しい担当・状態・ラベルで作り、新規・既存を表示する'
 
 jq '.issues |= map(if .metadata.squad_kit_task=="verify-draft" and .metadata.repository=="example/one"
- then .status="done" | .title="変更された題" else . end)' "$TEST_DB/db.json" >"$test_dir/closed.json"
+ then .status="done" | .title="変更されたタイトル" else . end)' "$TEST_DB/db.json" >"$test_dir/closed.json"
 cp "$test_dir/closed.json" "$TEST_DB/db.json"
 TEST_ADDED_REPO=example/three run
 jq -e --slurpfile before "$test_dir/closed.json" '
  .issues[:6]==$before[0].issues and
  [.issues[6:][] | select(.metadata.squad_kit_task=="verify-draft") | .metadata.repository]==["example/three"]
 ' "$TEST_DB/db.json" >/dev/null
-echo 'PASS project issues: リポジトリを足しても下書きのタスクは追加分だけ増え、完了・改題済みのタスクはそのまま残る'
+echo 'PASS project issues: リポジトリを足しても下書きのタスクは追加分だけ増え、完了・タイトル変更済みのタスクはそのまま残る'
 
 new_case failed
 printf '%s\n' 'example/one に AGENTS.md と作業別のルールを置く' >"$TEST_DB/fail-issue"
@@ -96,4 +96,4 @@ run
 jq -e '.issues|length==6' "$TEST_DB/db.json" >/dev/null
 [[ $(grep -c '^  + TEST-' "$test_dir/out") == 1 && $(grep -c '^  · TEST-' "$test_dir/out") == 5 ]]
 ! grep -qF '✖' "$test_dir/out"
-echo 'PASS project issues: 途中の起票失敗でも残りを起票し、題と理由を表示して失敗を返し、流し直すと未起票分だけ作る'
+echo 'PASS project issues: 途中の起票失敗でも残りを起票し、タイトルと理由を表示して失敗を返し、流し直すと未起票分だけ作る'

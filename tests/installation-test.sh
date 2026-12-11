@@ -109,7 +109,7 @@ run
 jq -e '.issues|length==1' "$TEST_DB/db.json" >/dev/null
 grep -q '^  · TEST-' "$test_dir/out"
 grep -q '^  ! .*  定義と一致しません。' "$test_dir/out"
-echo 'PASS installation: 登録時の定義と違う現在の値を 1 件にまとめ、題・担当・状態・ラベルと再実行時の重複防止を守る'
+echo 'PASS installation: 登録時の定義と違う現在の値を 1 件にまとめ、タイトル・担当・状態・ラベルと再実行時の重複防止を守る'
 
 for change in 'model="other"' 'runtime_id="offline-runtime"' 'permission_mode="private"' 'invocation_targets=[]' 'skills=[]'; do
  new_case "agent-${change%%=*}"
@@ -224,7 +224,7 @@ edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"repository",shared_title:false}'
 run
 expect_compared
-echo 'PASS installation: 範囲が repository でも題がメンバーごとに変わる定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
+echo 'PASS installation: 範囲が repository でもタイトルがメンバーごとに変わる定義は、担当が別のメンバーの役でも保持にせず、要確認にして起票する'
 new_case held-shared-title
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] += {scope:"repository",shared_title:true}'
@@ -232,13 +232,13 @@ run
 grep -qxF "$HELD_ROW" "$test_dir/out"
 absent '^  ! オートパイロット 検証用 scheduled'
 jq -e '.issues|length==0' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 範囲が repository で題が共通の拡張の定義は、担当が別のメンバーの役なら保持の行になり、起票しない'
+echo 'PASS installation: 範囲が repository でタイトルが共通の拡張の定義は、担当が別のメンバーの役なら保持の行になり、起票しない'
 new_case held-no-shared-field
 edit '.autopilots[0].assignee_id="agent-other-member"'
 edit_definitions '.[0] |= del(.shared_title)'
 run
 expect_compared
-echo 'PASS installation: 題の共通が決まっていない定義は、保持にせず比べる'
+echo 'PASS installation: タイトルの共通が決まっていない定義は、保持にせず比べる'
 
 cat >"$test_dir/expand-autopilots.md" <<'EXPAND'
 # オートパイロット
@@ -272,7 +272,7 @@ grep -qxF "  · オートパイロット Braced {demo} example/one  保持（別
 grep -qxF "  ! オートパイロット Per member owner example/one  定義と一致しません。" "$test_dir/out"
 absent '^  ! オートパイロット Braced'
 jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ($t|index("オートパイロット Per member owner example/one"))!=null and ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per member owner example/one"]))' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 拡張を展開した定義を導入の確認に渡すと、波括弧付きの共通の題は保持になり、メンバーごとの題だけが起票に入る'
+echo 'PASS installation: 拡張を展開した定義を導入の確認に渡すと、波括弧付きの共通のタイトルは保持になり、メンバーごとのタイトルだけが起票に入る'
 
 cat >"$test_dir/expand-project-id.md" <<'EXPAND'
 # オートパイロット
@@ -306,7 +306,7 @@ grep -qxF "  · オートパイロット Per project project-a example/one  保�
 grep -qxF "  ! オートパイロット Per project member project-a owner example/one  定義と一致しません。" "$test_dir/out"
 absent '^  ! オートパイロット Per project project-a'
 jq -e '.issues|length==1 and ((.[0].metadata.squad_kit_targets|fromjson) as $t | ([$t[]|select(startswith("オートパイロット"))]==["オートパイロット Per project member project-a owner example/one"]))' "$TEST_DB/db.json" >/dev/null
-echo 'PASS installation: 題にプロジェクトの ID だけを使う拡張の定義は保持になり、メンバーのキーも入れると要確認になって起票に入る'
+echo 'PASS installation: タイトルにプロジェクトの ID だけを使う拡張の定義は保持になり、メンバーのキーも入れると要確認になって起票に入る'
 
 new_case held-other-project
 edit '.autopilots[0] += {assignee_id:"agent-other-member",project_id:"project-b"}'
@@ -382,10 +382,10 @@ echo 'PASS installation: 持ち主が入れていない人・スクワッドが�
 
 new_case held-title-reread
 edit '.autopilots[0].assignee_id="agent-other-member"'
-printf '%s' '{"autopilot get scheduled":{"title":"改名された題"}}' >"$TEST_DB/get-override.json"
+printf '%s' '{"autopilot get scheduled":{"title":"改名されたタイトル"}}' >"$TEST_DB/get-override.json"
 run
 expect_compared
-echo 'PASS installation: 読み直した題だけが違うオートパイロットは、保持にせず要確認にして起票する'
+echo 'PASS installation: 読み直したタイトルだけが違うオートパイロットは、保持にせず要確認にして起票する'
 
 new_case held-and-drift
 edit '.autopilots[0].assignee_id="agent-other-member" | .autopilots[1].description="old"'

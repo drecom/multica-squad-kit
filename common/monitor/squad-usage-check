@@ -432,7 +432,7 @@ apply() {
 	verify_task "$key" "$issue" || return 0
 	if [[ "$level" != ok ]]; then
 		if ! update_task_text "$key" "$issue" "$level" "$title" "$detail"; then
-			echo "タスク ${issue} の題と本文を書き換えられなかった" >&2
+			echo "タスク ${issue} のタイトルと本文を書き換えられなかった" >&2
 			task_failed=true
 			return 0
 		fi

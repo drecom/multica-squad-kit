@@ -70,7 +70,7 @@ root=$1
 source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/questions.sh"
 ui_init
-question_begin 題 説明 例
+question_begin タイトル 説明 例
 question_notice=$'一行目\n二行目'
 question_notice_show
 question_notice_kind=warning

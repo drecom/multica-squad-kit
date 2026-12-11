@@ -268,7 +268,7 @@ jq -e '
 ' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 拡張がなければ、名前・指示・スケジュールが変更前の展開と一致する'
 jq -e 'all(.[]; has("shared_title")) and ([.[]|select(.scope=="repository")|.shared_title]|all) and ([.[]|select(.scope=="member")|.shared_title]|any|not)' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 範囲が repository の原本の定義は題が共通、member の定義は共通でない'
+echo 'PASS autopilot-targets: 範囲が repository の原本の定義はタイトルが共通、member の定義は共通でない'
 
 exp_ext=$test_dir/exp-extension
 mkdir -p "$exp_ext"
@@ -390,7 +390,7 @@ SHARED
 jq '. + {project_name:"Demo"}' "$project_work/values.json" >"$project_work/values.new" && mv "$project_work/values.new" "$project_work/values.json"
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false)) and ([.[]|select(.title|startswith("Per project Demo "))]|length==2 and all(.[]; .shared_title==true))' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義は題が共通でなく、project_name だけなら共通'
+echo 'PASS autopilot-targets: 見出しに member_key を入れた repository の定義はタイトルが共通でなく、project_name だけなら共通'
 
 cat >>"$root/common/autopilots.md" <<'BRACED'
 
@@ -407,5 +407,5 @@ cat >>"$root/common/autopilots.md" <<'BRACED'
 BRACED
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Braced {Demo} "))]|length==2 and all(.[]; .shared_title==true)) and ([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false))' "$project_work/autopilots.json" >/dev/null
-echo 'PASS autopilot-targets: 波括弧付きの共通の題は共通、同じ回のメンバーごとの題は共通でない'
+echo 'PASS autopilot-targets: 波括弧付きの共通のタイトルは共通、同じ回のメンバーごとのタイトルは共通でない'
 )
