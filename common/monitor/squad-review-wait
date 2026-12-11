@@ -684,6 +684,15 @@ report() {
 	return "$status"
 }
 
+fold_old_results() {
+	local issue=$1 comments=$2 round_id=$3 before
+	before=$(jq -er --arg id "$round_id" 'first(.[] | select(.id == $id)) | .created_at' <<<"$comments") || {
+		echo '古い結果を畳めない: 今の回の依頼の時刻を読めない'
+		return 0
+	}
+	bash "$script_dir/squad-pr-watch" fold "$issue" --before "$before" || echo '古い結果を畳めない: squad-pr-watch fold が失敗した'
+}
+
 report_with_body() {
 	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest
 	build_result_body "$file" "$parent" "$body" || return 1
@@ -716,6 +725,7 @@ report_with_body() {
 		echo "結果を投稿できませんでした。${HANDOFF_GUIDE}" >&2
 		return 1
 	}
+	fold_old_results "$issue" "$comments" "$round_id"
 	notify_candidates "$issue" "$parent" "$saved" || {
 		(($? != 2)) || return 1
 		notice_failed=1

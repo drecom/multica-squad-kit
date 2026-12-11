@@ -18,6 +18,11 @@ if [[ -f $dir/decide-status ]]; then exit "$(<"$dir/decide-status")"; fi
 exit 0
 EOF2
 chmod +x "$test_dir/monitor/squad-review-next"
+cat >"$test_dir/monitor/squad-pr-watch" <<'EOF2'
+#!/usr/bin/env bash
+[[ $1 == fold ]] || { echo "想定外のサブコマンド: $1" >&2; exit 1; }
+EOF2
+chmod +x "$test_dir/monitor/squad-pr-watch"
 export REVIEW_WAIT_TEST_DIR="$test_dir"
 export REVIEW_WAIT_TEST_ROOT="$root"
 source "$root/common/monitor/squad-cli-lib"

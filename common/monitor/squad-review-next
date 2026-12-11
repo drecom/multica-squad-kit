@@ -872,7 +872,12 @@ def merge(final_round):
         stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, "kept": kept_replies, **reading(pairs)})
+    asked = sum(
+        1 for comment in comments
+        if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
+        and has_line(comment, "観点:")
+    )
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, "kept": kept_replies, "rounds": asked, **reading(pairs)})
 
 
 if short_path or not principal_ids:
@@ -1173,8 +1178,55 @@ else:
                 if found is None:
                     fail("頼む範囲: の行の形が違う")
                 lines.append("列挙を頼む部品: " + found[1])
-print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by}, ensure_ascii=False))
+asked = sum(
+    1 for key in sequence
+    if parsed[key]["agent"] and parsed[key]["author"] in shared["leaders"]
+    and any(line.startswith("観点:") for line in parsed[key]["placed"])
+)
+print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by, "rounds": asked}, ensure_ascii=False))
 ' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
+}
+
+state_write() {
+	local out status=0
+	out=$("$script_dir/squad-task-state" "$@" 2>&1) || status=$?
+	if ((status != 0)); then
+		printf '今の状態の節を書けない: %s\n' "${out##*$'\n'}"
+		return 0
+	fi
+	grep -E '^今の状態(の節を作り直した|の行数:|の工程が合わない:)' <<<"$out" || true
+}
+
+state_round_requested() {
+	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 shown
+	if shown=$("$script_dir/squad-task-state" show "$issue" 2>&1); then
+		! grep -Eq '^\| *実装 *\| *▶ *\|' <<<"$shown" || state_write stage "$issue" 実装 ✅ 直しを積んだ "$url"
+	elif [[ ${shown##*$'\n'} != 今の状態の節がない ]]; then
+		printf '今の状態の節を書けない: %s\n' "${shown##*$'\n'}"
+	fi
+	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id"
+	if jq -e 'index("qa")' <<<"$selected" >/dev/null; then
+		state_write stage "$issue" E2E ▶ --turn agent
+	else
+		state_write stage "$issue" E2E ⏭ 'QA を選ばない変更' --turn agent
+	fi
+}
+
+state_merge_requested() {
+	local issue=$1 round=$2 res=$3 request_id=$4 number
+	number=$(jq -r .rounds <<<"$res")
+	if ((number > 0)); then
+		state_write stage "$issue" レビュー ✅ "${number} 回目で通った" "$round"
+	else
+		state_write stage "$issue" レビュー ✅ 通った "$round"
+	fi
+	if jq -e 'any(.keys[]; . == "qa")' <<<"$res" >/dev/null; then
+		state_write stage "$issue" E2E ✅ 通った "$round"
+	else
+		state_write stage "$issue" E2E ⏭ 'QA を選ばない変更'
+	fi
+	state_write stage "$issue" マージの判断 ▶ マージを頼む "$request_id"
+	state_write now "$issue" --turn human --human マージの判断 --comment "$request_id" --stage マージの判断
 }
 
 request() {
@@ -1201,7 +1253,8 @@ request() {
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む部品を読めない'
-	local previous range_lines=''
+	local previous range_lines='' number
+	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
 	if [[ -n $previous ]]; then
 		local reviewed_by unmatched
@@ -1249,6 +1302,7 @@ request() {
 	((status == 0)) || { "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true; fail 'コメントの投稿に失敗した'; }
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
+	state_round_requested "$issue" "$number" "$line" "$url" "$selected"
 }
 
 dfail() {
@@ -1719,6 +1773,7 @@ merge_request() {
 	fi
 	MERGE_HEAD=$checked
 	id=$(post_request "$issue" "$round" "$body")
+	state_merge_requested "$issue" "$round" "$res" "$id"
 	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
 	printf '次の依頼: マージの依頼\n依頼: %s\n' "$id"
 }
@@ -1778,6 +1833,7 @@ human_call() {
 		fi
 	} >"$body"
 	id=$(post_request "$issue" "$round" "$body")
+	state_write now "$issue" --turn human --human '使用率の待ちの返事' --comment "$id" --stage レビュー
 	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
 	printf '次の依頼: 人間の確認\n依頼: %s\n' "$id"
 }

@@ -23,7 +23,7 @@ PR があるタスクは、次のときに `squad-pr-watch link-check <タスク
 | 作業先と違う | 先へ進めず、判定の行にある正規形の PR URL と作業先を示して、PR を作った役へ戻し、metadata の `pr_url` か `repository` を `squad-pr-link` で直してもらう。タスクを `in_progress` にする。自分でどちらかへ合わせない。PR がプロジェクトのリポジトリの一覧にないリポジトリのものなら、直させず、致命的な問題（外へ出る変更）で止まる |
 | 不正な `pr_url` | 先へ進めず、`pr: 表示しない` と理由の行だけを添えて、PR を作った役へ戻し、metadata の `pr_url` か `repository` を `squad-pr-link` で直してもらう。元の値は写さず、タスクを `in_progress` にする |
 | `pr_url` なし | 一覧の有無によらず、成果物の不足として PR を作った役に `pr_url` を補ってもらう。一覧の PR を自動で採らない |
-| 未確認 | 同じ実行で 1 回だけ流し直す。まだ未確認なら、先へ進めず、行を添えて致命的な問題（進められない）で止まり、`squad-task-post` で `in_review` にする |
+| 未確認 | 同じ実行で 1 回だけ流し直す。まだ未確認なら、先へ進めず、行を添えて致命的な問題（進められない）で止まり、`squad-task-post` に `--human <すること>` と `--stage <今の工程>` を付けて `in_review` にする |
 
 紐付けを直すよう戻すときは、手順も添える。`squad-pr-link` は metadata に `pr_url` があると API を呼ばず、紐付けを変えずに終了コード 0 で終わる。流し直すだけでは `link-check` が通らない。PR を作った役が、正と確認した PR の URL を決め、`multica issue metadata delete <タスク> --key pr_url` で誤った値を消してから、`squad-pr-link <タスク> <正しい PR の URL>` を流す。そのあと `link-check` が通ることを、引き継ぎで確認してもらう。`repository` が誤っているときは、`multica issue metadata set <タスク> --key repository --value <正しい作業先> --type string` で直してから、同じ手順を流す。
 

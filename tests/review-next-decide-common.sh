@@ -28,6 +28,7 @@ dir=$REVIEW_NEXT_TEST_DIR
 cmd=${1:-}
 log=pr-watch-calls
 [[ $cmd != update-branch ]] || log=update-calls
+[[ $cmd != fold ]] || log=fold-calls
 printf '%s\n' "$*" >>"$dir/$log"
 count=$(grep -c "^$cmd " "$dir/$log" || true)
 file_of() { if [[ -f $dir/$1.$count ]]; then echo "$dir/$1.$count"; else echo "$dir/$1"; fi; }
@@ -51,6 +52,7 @@ ci-wait)
 ci-wait-clear) exit "$(status_of clear-status)" ;;
 conflicts) out_of conflicts-out; exit "$(status_of conflicts-status)" ;;
 unlinked) out_of unlinked-out; exit "$(status_of unlinked-status)" ;;
+fold) ;;
 *) echo "想定外のサブコマンド: $cmd" >&2; exit 1 ;;
 esac
 EOF
@@ -62,7 +64,19 @@ printf '%s\n' "$*" >>"$dir/pick-calls"
 cat "$dir/pick-out"
 exit "$(<"$dir/pick-status")"
 EOF
-chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-pr-watch" "$test_dir/monitor/squad-usage-wait"
+cat >"$test_dir/monitor/squad-task-state" <<'EOF'
+#!/usr/bin/env bash
+dir=$REVIEW_NEXT_TEST_DIR
+printf '%s\n' "$*" >>"$dir/state-calls"
+if [[ -f $dir/state-fail ]]; then cat "$dir/state-fail" >&2; exit 1; fi
+if [[ ${1-} != show ]]; then
+	[[ ! -f $dir/state-out ]] || cat "$dir/state-out"
+	exit 0
+fi
+[[ -f $dir/state-show ]] || { echo '今の状態の節がない' >&2; exit 1; }
+cat "$dir/state-show"
+EOF
+chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-pr-watch" "$test_dir/monitor/squad-usage-wait" "$test_dir/monitor/squad-task-state"
 
 cat >"$test_dir/bin/multica" <<'EOF'
 #!/usr/bin/env bash
@@ -92,7 +106,7 @@ case "${1-} ${2-} ${3-}" in
 	[[ ! -f $dir/runs-fail ]] || { echo 'CLI mock runs failure' >&2; exit 1; }
 	stub emit issue-runs "$dir/runs.json" ;;
 'workspace member list') stub emit member-list "$dir/human-members.json" ;;
-'issue status test-issue') printf '%s\n' "$*" >>"$dir/status-calls" ;;
+'issue status test-issue') printf '%s\n' "$*" | tee -a "$dir/state-calls" >>"$dir/status-calls" ;;
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
@@ -241,6 +255,8 @@ reset() {
 	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
 	: >"$test_dir/status-calls"
+	: >"$test_dir/state-calls"
+	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/head-calls"
 	: >"$test_dir/body-calls"

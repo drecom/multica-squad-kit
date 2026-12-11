@@ -11,7 +11,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <見張り役の ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <見張り役の ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <見張り役の ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <見張り役の ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <見張り役の ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <見張り役の ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | fold <タスク> --before <時刻>' >&2
 	exit 2
 }
 
@@ -1454,6 +1454,74 @@ print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
 	printf '設計の版: %s\n' "$version"
 }
 
+fold_skip() {
+	printf '古い結果を畳めない: %s\n' "$1"
+}
+
+fold_results() {
+	local issue=$1 before=$2 cmd name link path repo number page cursor='' found='' pages=0
+	local targets id allowed response count=0 failed=''
+	local query='query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){comments(last:100,before:$cursor){nodes{id body createdAt isMinimized viewerDidAuthor viewerCanMinimize} pageInfo{hasPreviousPage startCursor}}}}}'
+	local -a args
+	for cmd in jq python3 multica gh; do
+		command -v "$cmd" >/dev/null 2>&1 || { fold_skip "${cmd} が見つからない"; return 0; }
+	done
+	[[ -n ${MULTICA_AGENT_ID:-} ]] || { fold_skip 'MULTICA_AGENT_ID がない'; return 0; }
+	name=$(squad_cli_read agent-get "$MULTICA_AGENT_ID" | jq -er .name) || { fold_skip '自分の名前を読めない'; return 0; }
+	link=$(link_check "$issue") || link=''
+	if [[ $link != '紐付け: 紐付いている pr: '* ]]; then
+		fold_skip "PR がタスクに紐付いていると確認できない（${link:-紐付けを確認できない}）"
+		return 0
+	fi
+	path=${link#'紐付け: 紐付いている pr: https://github.com/'}
+	number=${path##*/}
+	repo=${path%/pull/*}
+	while ((pages < 10)); do
+		args=(-f "query=$query" -f "owner=${repo%/*}" -f "repo=${repo#*/}" -F "number=$number")
+		[[ -z $cursor ]] || args+=(-f "cursor=$cursor")
+		page=$(gh api graphql "${args[@]}" | jq -ce '.data.repository.pullRequest.comments | select(type == "object")') \
+			|| { fold_skip 'PR のコメントを読めない'; return 0; }
+		found+=$page$'\n'
+		pages=$((pages + 1))
+		jq -e '.pageInfo.hasPreviousPage' <<<"$page" >/dev/null || break
+		cursor=$(jq -er '.pageInfo.startCursor' <<<"$page") || { fold_skip 'PR のコメントの続きを読めない'; return 0; }
+	done
+	targets=$(printf '%s' "$found" | python3 -I -c '
+import datetime
+import json
+import sys
+
+
+def stamp(value):
+    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+heads = tuple(f"{mark} {sys.argv[1]}: " for mark in ("\u274c", "\u26a0\ufe0f", "\u2705"))
+own = [node for line in sys.stdin for node in json.loads(line)["nodes"]
+       if node["viewerDidAuthor"] is True and node["body"].startswith(heads)]
+own.sort(key=lambda node: stamp(node["createdAt"]))
+before = stamp(sys.argv[2])
+for node in own[:-1]:
+    if node["isMinimized"] is False and stamp(node["createdAt"]) < before:
+        print(node["id"], "yes" if node["viewerCanMinimize"] is True else "no")
+' "$name" "$before") || { fold_skip 'PR のコメントか依頼の時刻を読めない'; return 0; }
+	while read -r id allowed; do
+		[[ -n $id ]] || continue
+		if [[ $allowed != yes ]]; then
+			failed='この認証では畳めないコメントがある（viewerCanMinimize が偽）'
+		elif response=$(gh api graphql -f "query=mutation{minimizeComment(input:{subjectId:\"$id\",classifier:OUTDATED}){minimizedComment{isMinimized}}}" </dev/null) \
+			&& jq -e '.data.minimizeComment.minimizedComment.isMinimized == true' <<<"$response" >/dev/null; then
+			count=$((count + 1))
+		else
+			failed="コメントを畳む呼び出しが失敗した（${id}）"
+		fi
+	done <<<"$targets"
+	if ((count)) || [[ -z $failed ]]; then
+		printf '畳んだ古い結果: %s 件\n' "$count"
+	fi
+	[[ -z $failed ]] || fold_skip "$failed"
+}
+
 command=${1:-}
 leader_arg=''
 expect_checks=0
@@ -1575,6 +1643,10 @@ ci-wait-clear)
 design-version)
 	(($# == 2)) || usage
 	design_version "$2"
+	;;
+fold)
+	(($# == 4)) && [[ $3 == --before && -n $4 ]] || usage
+	fold_results "$2" "$4"
 	;;
 *) usage ;;
 esac

@@ -37,6 +37,7 @@ set -- \
 	squad-task-id \
 	squad-task-post \
 	squad-task-read \
+	squad-task-state \
 	squad-usage-check \
 	squad-usage-lib \
 	squad-usage-read \

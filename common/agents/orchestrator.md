@@ -112,7 +112,7 @@ CI の見張り（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 
 ## 人間を待つところ
 
-人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き、ほかの役を呼ばない。
+人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --human <すること> --stage <今の工程> --content-file <ファイル>` で結果を書き、ほかの役を呼ばない。
 
 ## このプロジェクトの値
 

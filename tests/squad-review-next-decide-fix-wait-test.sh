@@ -44,6 +44,7 @@ run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "人間の呼びの出力が違う: $(<"$test_dir/out")"
 expect_calls status-calls 'issue status test-issue in_review'
+expect_calls state-calls $'now test-issue --turn human --human 使用率の待ちの返事 --comment posted-comment --stage レビュー\nissue status test-issue in_review'
 body=$(posted_body)
 human_head=$'[@Owner](mention://member/human-1) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n'
 human_head+=$'「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。\n'
@@ -99,3 +100,20 @@ run round-1
 expect_failure 'コメントの投稿に失敗した'
 expect_no_calls status-calls
 echo 'PASS review-next-decide: 24 時間を超えた待ちは、3 つの答えを示す人間を呼ぶコメントを書いてから in_review にする'
+human_setup
+echo '本文を読めない' >"$test_dir/state-fail"
+run round-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'今の状態の節を書けない: 本文を読めない\n次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "節を書けないときの出力が違う: $(<"$test_dir/out")"
+expect_calls status-calls 'issue status test-issue in_review'
+echo 'PASS review-next-decide: 人間を呼ぶ回は、節がなければレビューを起点に書いてから in_review にし、書けなくても呼ぶ'
+source "$root/tests/task-state-real-lib.sh"
+human_setup
+use_real_task_state
+run round-1
+expect_status 0
+grep -qxF '今の状態: レビュー（人間の番）。人間がすること: 使用率の待ちの返事（[依頼](mention://comment/'"$posted_id"')）' "$task_body" || fail "節のない回で、人間の番の行がない: $(<"$task_body")"
+grep -q '^| レビュー | ▶ |' "$task_body" || fail "レビューを起点にしていない: $(<"$task_body")"
+grep -q '^| 実装 | ⏭ | 節を作る前（記録なし） |' "$task_body" || fail "前の工程が ⏭ でない: $(<"$task_body")"
+grep -qxF '依頼の本文。' "$task_body" || fail "もとの本文が消えた: $(<"$task_body")"
+echo 'PASS review-next-decide: 節のないタスクで人間を呼ぶと、レビューを起点にした節ができて人間の番になる'

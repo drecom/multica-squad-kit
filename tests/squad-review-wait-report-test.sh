@@ -4,6 +4,14 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 source "$root/tests/review-wait-test-lib.sh"
+cat >"$test_dir/monitor/squad-pr-watch" <<'EOF'
+#!/usr/bin/env bash
+dir=$REVIEW_WAIT_TEST_DIR
+printf '%s\n' "$*" >>"$dir/fold-calls"
+jq -s length "$dir/posted.jsonl" >>"$dir/fold-posted-at"
+[[ ! -f $dir/fail-fold ]] || exit 1
+echo '畳んだ古い結果: 1 件'
+EOF
 
 round_ts=$((now - 120))
 round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
@@ -131,3 +139,29 @@ for reason in '設計の見直しの回はリーダーが扱う' '設計への�
 		and (.[2].args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl" >/dev/null
 done
 echo 'PASS report: 決められないときは、理由の行を足した知らせでスクワッドのリーダーを起こす'
+
+for fold_failure in 0 1; do
+	reset_calls
+	rm -f "$test_dir/fold-calls" "$test_dir/fold-posted-at"
+	[[ $fold_failure == 0 ]] || touch "$test_dir/fail-fold"
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	output=$(bash "$script" report test-issue round "$test_dir/result.md")
+	[[ $(<"$test_dir/fold-calls") == "fold test-issue --before $round_time" && $(<"$test_dir/fold-posted-at") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	[[ $(posted_decide_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 2 && $(decide_calls) == 'decide test-issue round' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	if [[ $fold_failure == 0 ]]; then
+		[[ $output == *'畳んだ古い結果: 1 件'* && $output != *'古い結果を畳めない'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	else
+		[[ $output == *'古い結果を畳めない: squad-pr-watch fold が失敗した'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	fi
+done
+rm "$test_dir/fail-fold"
+echo 'PASS report: 結果を保存した直後に依頼より前の結果を畳み、畳めなくても結果と終了コードは変わらない'
+
+reset_calls
+rm -f "$test_dir/fold-calls"
+printf '[]' >"$test_dir/comments.json"
+if bash "$script" report test-issue round "$test_dir/result.md" 2>"$test_dir/error"; then exit 1; fi
+[[ ! -e $test_dir/fold-calls ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS report: 結果を保存できないときは畳まない'
