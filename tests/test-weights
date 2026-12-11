@@ -160,6 +160,7 @@ tests/squad-pr-watch-ci-wait-started-record-test.sh 30
 tests/squad-pr-watch-ci-wait-test.sh 84
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
 tests/squad-pr-watch-design-version-test.sh 6
+tests/squad-pr-watch-fold-test.sh 9
 tests/squad-pr-watch-link-retry-mark-test.sh 69
 tests/squad-pr-watch-link-retry-test.sh 105
 tests/squad-pr-watch-register-test.sh 58
@@ -229,6 +230,7 @@ tests/squad-review-wait-status-test.sh 33
 tests/squad-run-cut-test.sh 40
 tests/squad-task-post-test.sh 2
 tests/squad-task-read-test.sh 52
+tests/squad-task-state-test.sh 45
 tests/squad-usage-check-pre-release-test.sh 8
 tests/squad-usage-check-test.sh 115
 tests/squad-usage-read-test.sh 66

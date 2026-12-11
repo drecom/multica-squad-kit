@@ -521,7 +521,7 @@ echo 'PASS templates: 返事を待つ回の前と人間を呼ぶ前の参照が�
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	grep -qF 'squad-task-read <タスク>' "$root/common/skills/squad-handoff/references/leader-receive.md"
-	grep -qF 'squad-task-post <タスク> --status in_review --content-file <ファイル>' "$dir/orchestrator"
+	grep -qF 'squad-task-post <タスク> --status in_review --human <すること> --stage <今の工程> --content-file <ファイル>' "$dir/orchestrator"
 	! grep -qE 'multica issue (get|comment list)' "$dir/orchestrator"
 done
 leader_refs=$root/common/skills/squad-handoff/references
@@ -1010,9 +1010,35 @@ echo 'PASS templates: 実装の役の `設計の判断: 要る` を、リーダ�
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	wait_section=$(awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/orchestrator")
-	grep -qF '人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き' <<<"$wait_section"
+	grep -qF '人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --human <すること> --stage <今の工程> --content-file <ファイル>` で結果を書き' <<<"$wait_section"
 done
 echo 'PASS templates: 人間を待つところが、人間を呼んで止まるどの場面も squad-task-post で結果を書く文を持つ'
+
+state_refs="$root/common/skills/squad-handoff/references"
+stop_section=$(awk '/^## 人間を呼んで止まるとき$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/SKILL.md")
+grep -qF 'squad-task-post <タスク> --status in_review --human <すること> --stage <自分の工程> --content-file <ファイル>' <<<"$stop_section" || { echo 'FAIL SKILL.md: 人間を呼ぶ役が読む squad-task-post の呼び方がない' >&2; exit 1; }
+for stage in 要件 設計 実装 レビュー E2E; do
+	grep -qE "^\| .+ \| \`$stage\` \|$" <<<"$stop_section" || { echo "FAIL SKILL.md: 人間を呼ぶ役が --stage に渡す $stage の行がない" >&2; exit 1; }
+done
+grep -qF 'squad-task-post <タスク> --status in_review --human <すること> --stage <今の工程> --content-file <ファイル>' "$state_refs/leader-run-stop.md" || { echo 'FAIL leader-run-stop.md: リーダーが読む squad-task-post の呼び方がない' >&2; exit 1; }
+for ref in leader-dispatch.md leader-pr-link.md leader-pr-ci.md; do
+	grep -qF '`squad-task-post` に `--human <すること>` と `--stage <今の工程>` を付けて' "$state_refs/$ref" || { echo "FAIL $ref: リーダーが人間を呼ぶ所に --human と --stage がない" >&2; exit 1; }
+done
+for ref in leader-request.md leader-dispatch.md leader-design-diff.md leader-pr-ci.md leader-review-request.md; do
+	grep -qF 'squad-task-state stage <タスク>' "$state_refs/$ref" || { echo "FAIL $ref: リーダーが工程を書き換える squad-task-state stage がない" >&2; exit 1; }
+done
+manual_merge_item=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^##/ {exit} inside && /^7\. / {item=1; print; next} item && /^ / {print; next} {item=0}' "$state_refs/leader-pr-merge.md")
+grep -qF 'squad-task-state stage <タスク> マージの判断 ▶' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが流す squad-task-state stage がマージの前の確認の 7 にない' >&2; exit 1; }
+grep -qF 'squad-task-post <タスク> --status in_review --human マージの判断 --stage マージの判断' <<<"$manual_merge_item" || { echo 'FAIL leader-pr-merge.md: 手でマージを頼むリーダーが流す squad-task-post がマージの前の確認の 7 にない' >&2; exit 1; }
+reply_section=$(awk '/^## 人間の返事$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_refs/leader-receive.md")
+grep -qxF '| 人間を呼んだ経路 | 返事の例 | 決めたことの行 | 工程の表 |' <<<"$reply_section" || { echo 'FAIL leader-receive.md: 返事を受けたリーダーが引く経路の表がない' >&2; exit 1; }
+for route in '要件を決める役の合意の問い' '設計の確認と方針の選択' 'マージの依頼' '使用率の待ち' '致命的な問題' 'PR の紐付け'; do
+	grep -qE "^\| $route" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事の経路の表に $route の行がない" >&2; exit 1; }
+done
+for call in 'squad-task-state decision <タスク>' 'squad-task-state now <タスク> --turn agent'; do
+	grep -qF "$call" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事を受けたリーダーが流す $call がない" >&2; exit 1; }
+done
+echo 'PASS templates: 人間を呼ぶ所に --human と --stage があり、リーダーの手順が今の状態の節を書き換え、返事の経路の表を持つ'
 
 fatal_ref="$root/common/skills/squad-handoff/references/fatal.md"
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"

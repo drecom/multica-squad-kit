@@ -8,7 +8,7 @@
 # link:<置き場からの相対パス> は gh・pre-push・start-daemon・監視のスクリプトをシンボリックリンクにする、noexec:<相対パス> はマークのない gh か pre-push を実行できないファイルにする。
 # login-shell は信頼が合う人の設定の allow_login_shell を true にする（状態は unmarked-fresh。信頼の行が今のキットの値と合う人の設定）。
 # readonly:<相対パス> は置き先をマークのあるまま書き込み不可（444）にする、dirro:<相対パス> は置き先の親ディレクトリを書き込み不可（555）にする、special:<相対パス> は置き先を FIFO にする（読みに行って待ち続けないことも、30 秒の上限で確認する）。
-# 置き先は、6 本のガード・gh・pre-push・start-daemon・18 本の監視のスクリプト・Codex の設定（codex/config.toml）・Claude の共有設定（claude/settings.json）。マークのない既存のファイルは、ガードと実行ファイルだけが止める行で、共有のファイルと設定は人のものとして残す（止めない）ので、行にしない。
+# 置き先は、6 本のガード・gh・pre-push・start-daemon・19 本の監視のスクリプト・Codex の設定（codex/config.toml）・Claude の共有設定（claude/settings.json）。マークのない既存のファイルは、ガードと実行ファイルだけが止める行で、共有のファイルと設定は人のものとして残す（止めない）ので、行にしない。
 # 置き先の行は、ほかのガードを古い管理済みのファイルにしたまま、止めるファイルだけを変える。先に処理するファイルも後に処理するファイルも、止めたあとに変わらないことを見る。
 # 行ごとの確認は tests/host-order-body.sh が流す。setup 以外の行は番号の余りで 14 に分け、1 本が 1 つのテストの時間の上限に収まるようにする。
 # 実時間で期限を待つ行は host-update-order-pre-release.tsv に置き、出す前に確認する。
@@ -144,8 +144,11 @@ managed-readonly-bin-squad-task-post	managed	readonly:bin/squad-task-post	更新
 managed-dirro-bin-squad-task-post	managed	dirro:bin/squad-task-post	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-special-bin-squad-task-post	managed	special:bin/squad-task-post	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
 managed-readonly-bin-squad-task-read	managed	readonly:bin/squad-task-read	更新するファイルが書けません	何も変わらない（直して流し直すとそろう）
+managed-readonly-bin-squad-task-state	managed	readonly:bin/squad-task-state	更新するファイルが書けません	何も変わらない（直して流し直すとそろう）
 managed-dirro-bin-squad-task-read	managed	dirro:bin/squad-task-read	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
+managed-dirro-bin-squad-task-state	managed	dirro:bin/squad-task-state	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-special-bin-squad-task-read	managed	special:bin/squad-task-read	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
+managed-special-bin-squad-task-state	managed	special:bin/squad-task-state	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
 managed-readonly-bin-squad-usage-check	managed	readonly:bin/squad-usage-check	更新するファイルが書けません	何も変わらない（直して流し直すとそろう）
 managed-dirro-bin-squad-usage-check	managed	dirro:bin/squad-usage-check	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-special-bin-squad-usage-check	managed	special:bin/squad-usage-check	通常のファイルではありません	何も変わらない（直して流し直すとそろう）
@@ -178,6 +181,7 @@ managed-link-bin-squad-task-id	managed	link:bin/squad-task-id	シンボリック
 managed-link-bin-squad-run-cut-values	managed	link:bin/squad-run-cut-values	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
 managed-link-bin-squad-task-post	managed	link:bin/squad-task-post	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
 managed-link-bin-squad-task-read	managed	link:bin/squad-task-read	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
+managed-link-bin-squad-task-state	managed	link:bin/squad-task-state	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
 managed-link-bin-squad-usage-check	managed	link:bin/squad-usage-check	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
 managed-link-bin-squad-usage-lib	managed	link:bin/squad-usage-lib	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
 managed-link-bin-squad-usage-read	managed	link:bin/squad-usage-read	シンボリックリンクは上書きしません	何も変わらない（直して流し直すとそろう）
@@ -249,8 +253,11 @@ managed-200-bin-squad-task-post	managed	parent-200:bin/squad-task-post	置き場
 managed-100-bin-squad-task-post	managed	parent-100:bin/squad-task-post	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-000-bin-squad-task-post	managed	parent-000:bin/squad-task-post	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-200-bin-squad-task-read	managed	parent-200:bin/squad-task-read	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
+managed-200-bin-squad-task-state	managed	parent-200:bin/squad-task-state	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-100-bin-squad-task-read	managed	parent-100:bin/squad-task-read	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
+managed-100-bin-squad-task-state	managed	parent-100:bin/squad-task-state	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-000-bin-squad-task-read	managed	parent-000:bin/squad-task-read	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
+managed-000-bin-squad-task-state	managed	parent-000:bin/squad-task-state	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-200-bin-squad-usage-check	managed	parent-200:bin/squad-usage-check	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-100-bin-squad-usage-check	managed	parent-100:bin/squad-usage-check	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）
 managed-000-bin-squad-usage-check	managed	parent-000:bin/squad-usage-check	置き場がないか、書けません	何も変わらない（直して流し直すとそろう）

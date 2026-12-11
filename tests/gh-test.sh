@@ -161,6 +161,11 @@ case "$1 ${2:-}" in
 	jq -r '.author | select(.is_bot == true) | .login' "$dir/pr.json"
 	;;
 'pr merge' | 'pr comment' | 'pr create' | 'api '* | 'attestation verify' | 'auth status')
+	if [[ "$2 ${4-}" == 'graphql query=query{node(id:'* ]]; then
+		[[ ! -f $dir/fail-comment ]] || exit 1
+		cat "$dir/comment.json"
+		exit
+	fi
 	jq -cn --args '$ARGS.positional' -- "$@" >>"$dir/writes.jsonl"
 	echo 'mock success'
 	;;
@@ -249,6 +254,73 @@ done
 SQUAD_KIT_GH_DEPENDABOT_MERGE=0 block 'API でのマージは止めた' api repos/example/template/pulls/367/merge --method=put --input body.json
 block 'mutation は止めた' api graphql -f 'query=mutation { mergePullRequest(input: {}) { clientMutationId } }'
 echo 'PASS api: マージは許可変数によらず拒否（先頭 /・query・プレースホルダー・GraphQL も含む）'
+
+comment_fixture() {
+	jq -n '{data: {node: {__typename: "IssueComment", body: "✅ demo-qa-test: 成功\n\n中身",
+		createdAt: "2026-01-01T00:00:00Z", viewerDidAuthor: true, viewerCanMinimize: true,
+		pullRequest: {repository: {nameWithOwner: "example/template"}, comments: {nodes: [
+			{body: "❌ demo-qa-test: 失敗", createdAt: "2026-01-02T00:00:00Z"}
+		]}}}}} | '"$1" >"$test_dir/comment.json"
+}
+minimize() { printf 'query=mutation{minimizeComment(input:{subjectId:"%s",classifier:%s}){minimizedComment{isMinimized}}}' "$1" "$2"; }
+fold_query=$(minimize IC_kwDOab-c_1 OUTDATED)
+
+comment_fixture .
+allow api graphql -f "$fold_query"
+jq -se 'any(.[]; .[0:3] == ["api", "graphql", "-f"] and (.[3] | startswith("query=query{node(id:\"IC_kwDOab-c_1\")")))' \
+	"$test_dir/calls.jsonl" >/dev/null
+allow api graphql -f 'query=mutation {
+  minimizeComment(input: {subjectId: "IC_kwDOab-c_1", classifier: OUTDATED}) {
+    minimizedComment { isMinimized }
+  }
+}'
+comment_fixture '.data.node.body = "⚠️ demo-qa-test: 一部"'
+allow api graphql -f "$fold_query"
+echo 'PASS minimize: 同じ名前のより新しい結果がある自分の PR のコメントは OUTDATED で畳める'
+
+comment_fixture .
+for query in "${fold_query/minimizeComment(/unminimizeComment(}" "$(minimize IC_kwDOab-c_1 SPAM)" \
+	"$(minimize PRRC_kwDOab OUTDATED)" "${fold_query%\}} deleteIssueComment(input:{id:\"IC_x\"}){clientMutationId}}" \
+	"$fold_query mutation{mergePullRequest(input:{}){clientMutationId}}" \
+	'query=mutation{updateIssueComment(input:{id:"IC_x",body:""}){clientMutationId}}'; do
+	block 'mutation は止めた' api graphql -f "$query"
+	[[ ! -s $test_dir/calls.jsonl ]] || ! grep -qF 'query=query{node' "$test_dir/calls.jsonl"
+done
+block 'ID に空白がある' api graphql -f "$(minimize 'IC_kwDO ab' OUTDATED)"
+block 'ほかのフラグがある' api graphql -f "$fold_query" -f owner=example
+block 'ほかのフラグがある' api graphql -f "$fold_query" --silent
+block 'ほかのフラグがある' api graphql --hostname example.com -f "$fold_query"
+block 'ほかのフラグがある' api graphql --method POST -f "$fold_query"
+block 'query の重複指定は止めた' api graphql -f "$fold_query" -f "$fold_query"
+block 'ファイル・標準入力・プレースホルダー' api graphql -f "$fold_query" --input body.json
+GH_HOST=example.com block 'github.com 以外' api graphql -f "$fold_query"
+echo 'PASS minimize: 解除・ほかの分類・ほかの mutation・追加のフィールドやフラグは止める'
+
+while IFS='|' read -r filter reason; do
+	comment_fixture "$filter"
+	block "$reason" api graphql -f "$fold_query"
+done <<'CASES'
+.data.node = null|PR のコメントでない
+.data.node.__typename = "PullRequestReviewComment"|PR のコメントでない
+.data.node.pullRequest = null|PR のコメントでない
+.data.node.pullRequest.repository.nameWithOwner = "other/repo"|other/repo への コメントを畳むこと
+.data.node.viewerDidAuthor = false|この認証で書いたコメントでない
+.data.node.viewerCanMinimize = false|この認証では畳めないコメント
+.data.node.body = "demo-qa-test: 結果の印がない"|1 行目が結果の形でない
+.data.node.body = "見出し\n✅ demo-qa-test: 2 行目"|1 行目が結果の形でない
+.data.node.pullRequest.comments.nodes = []|同じ名前のより新しい結果がない
+.data.node.pullRequest.comments.nodes[0].body = "✅ demo-code-reviewer-test: 成功"|同じ名前のより新しい結果がない
+.data.node.pullRequest.comments.nodes[0].createdAt = "2025-12-31T00:00:00Z"|同じ名前のより新しい結果がない
+.data.node.pullRequest.comments.nodes[0].createdAt = .data.node.createdAt|同じ名前のより新しい結果がない
+del(.data.node.pullRequest.comments)|コメントを読めないので止めた
+CASES
+printf 'not json' >"$test_dir/comment.json"
+block 'コメントを読めないので止めた' api graphql -f "$fold_query"
+comment_fixture .
+touch "$test_dir/fail-comment"
+block 'コメントを読めないので止めた' api graphql -f "$fold_query"
+rm "$test_dir/fail-comment"
+echo 'PASS minimize: ほかの役・ほかの認証・許可先の外・いちばん新しい結果・読めないコメントは畳めない'
 
 for permission in 0 1; do
 	for author in '{"is_bot":true,"login":"app/dependabot"}' '{"is_bot":false,"login":"human"}'; do

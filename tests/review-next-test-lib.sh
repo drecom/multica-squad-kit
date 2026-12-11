@@ -23,7 +23,19 @@ dir=$REVIEW_NEXT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/watch-calls"
 exit "$(<"$dir/watch-status")"
 EOF
-chmod +x "$test_dir/monitor/squad-review-wait"
+cat >"$test_dir/monitor/squad-task-state" <<'EOF'
+#!/usr/bin/env bash
+dir=$REVIEW_NEXT_TEST_DIR
+printf '%s\n' "$*" >>"$dir/state-calls"
+if [[ -f $dir/state-fail ]]; then cat "$dir/state-fail" >&2; exit 1; fi
+if [[ ${1-} != show ]]; then
+	[[ ! -f $dir/state-out ]] || cat "$dir/state-out"
+	exit 0
+fi
+[[ -f $dir/state-show ]] || { echo '今の状態の節がない' >&2; exit 1; }
+cat "$dir/state-show"
+EOF
+chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-task-state"
 
 cat >"$test_dir/bin/multica" <<'EOF'
 #!/usr/bin/env bash
@@ -141,6 +153,8 @@ reset() {
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/paths-refs"
 	: >"$test_dir/compare-calls"
+	: >"$test_dir/state-calls"
+	rm -f "$test_dir/state-fail" "$test_dir/state-show" "$test_dir/state-out"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	rm -f "$test_dir/compare-fail"
 	rm -f "$test_dir/comments-fail" "$test_dir/labels-fail" "$test_dir/post-fail" "$test_dir/pr-fail" "$test_dir/files-fail"

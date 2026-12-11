@@ -8,7 +8,26 @@ trap 'rm -rf -- "$test_dir"' EXIT
 export TASK_POST_TEST_DIR=$test_dir
 stub_dir=$test_dir/stub
 mkdir -p "$test_dir/bin" "$stub_dir"
-script=$root/common/monitor/squad-task-post
+real_state=$root/common/monitor/squad-task-state
+mkdir -p "$test_dir/monitor"
+cp "$root"/common/monitor/squad-cli-lib "$root"/common/monitor/squad-task-post "$test_dir/monitor/"
+cat >"$test_dir/monitor/squad-task-state" <<'STATE'
+#!/bin/bash
+set -euo pipefail
+dir=$TASK_POST_TEST_DIR/stub
+if [[ $1 == check ]]; then
+	exec "$REAL_STATE" "$@"
+fi
+printf 'squad-task-state %s\n' "$*" >>"$dir/calls.log"
+if [[ -f $dir/state-fail ]]; then
+	printf '一つ前の行\n本文が重なりました\n' >&2
+	exit 1
+fi
+echo '今の状態: 書いた 16 行'
+STATE
+chmod +x "$test_dir/monitor/squad-cli-lib" "$test_dir/monitor/squad-task-post" "$test_dir/monitor/squad-task-state"
+export REAL_STATE=$real_state
+script=$test_dir/monitor/squad-task-post
 
 cat >"$test_dir/bin/multica" <<'MOCK'
 #!/bin/bash
@@ -36,6 +55,7 @@ export PATH="$test_dir/bin:$PATH"
 
 fail() { echo "失敗: $*" >&2; exit 1; }
 TASK=TASK-1
+human=(--human 確認してください --stage レビュー)
 body=$test_dir/body.md
 printf '人間の返事を待ちます。\n' >"$body"
 
@@ -63,9 +83,9 @@ expect_calls() {
 }
 
 reset
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 0 '両方できる'
-[[ $out == $'投稿: c-new\n状態: in_progress -> in_review' ]] || fail "両方できる: 出力が違います: $out"
+[[ $out == $'投稿: c-new\n今の状態: 書いた 16 行\n状態: in_progress -> in_review' ]] || fail "両方できる: 出力が違います: $out"
 [[ -z $err ]] || fail "両方できる: 標準エラーに出ています: $err"
 post_line=$(calls | grep -n 'issue comment add' | head -n 1 | cut -d: -f1)
 status_line=$(calls | grep -n 'issue status' | head -n 1 | cut -d: -f1)
@@ -87,35 +107,35 @@ expect_status 0 '引数の順'
 
 reset
 touch "$stub_dir/post-fail"
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 1 '投稿の失敗'
 [[ $out != *投稿:* ]] || fail "投稿の失敗: 投稿の行が出ています: $out"
 [[ $err == *'状態は変えていません'* ]] || fail "投稿の失敗: 理由が標準エラーにありません: $err"
 expect_calls 'issue status' '投稿の失敗: 状態は変えない' not
 reset
 touch "$stub_dir/post-fail"
-run "$TASK" --status in_review --content-file "$body" --parent c-parent
+run "$TASK" --status in_review --content-file "$body" --parent c-parent "${human[@]}"
 expect_status 1 '親ありの投稿の失敗'
 expect_calls 'issue status' '親ありの投稿の失敗: 状態は変えない' not
 
 reset
 touch "$stub_dir/issue-fail"
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 1 '状態を読めない'
 expect_calls 'issue comment add' '状態を読めない: 投稿しない' not
 expect_calls 'issue status' '状態を読めない: 状態は変えない' not
 
 reset
 touch "$stub_dir/status-fail"
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 3 '状態の失敗'
-[[ $out == '投稿: c-new' ]] || fail "状態の失敗: 投稿の行だけが出るはずです: $out"
+[[ $out == $'投稿: c-new\n今の状態: 書いた 16 行' ]] || fail "状態の失敗: 投稿の行だけが出るはずです: $out"
 [[ $err == *'multica issue status だけを流し直して'* ]] || fail "状態の失敗: 流し直しの案内が標準エラーにありません: $err"
 [[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '状態の失敗: 投稿は 1 回だけです'
 
 reset
 touch "$stub_dir/id-unreadable"
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 0 'ID を読めない'
 [[ $out == $'投稿: 未確認\n状態: in_progress -> in_review' ]] || fail "ID を読めない: 出力が違います: $out"
 [[ $err == *'コメントの ID を読めません'* ]] || fail "ID を読めない: 理由が標準エラーにありません: $err"
@@ -123,14 +143,14 @@ expect_calls "multica issue status $TASK in_review" 'ID を読めない: 状態�
 [[ $(calls | grep -c 'issue comment add') == 1 ]] || fail 'ID を読めない: 投稿は 1 回だけです'
 reset
 touch "$stub_dir/id-unreadable"
-run "$TASK" --status in_review --content-file "$body" --parent c-parent
+run "$TASK" --status in_review --content-file "$body" --parent c-parent "${human[@]}"
 expect_status 0 '親ありで ID を読めない'
 [[ $out == $'投稿: 未確認\n状態: in_progress -> in_review' ]] || fail "親ありで ID を読めない: 出力が違います: $out"
 expect_calls "multica issue status $TASK in_review" '親ありで ID を読めない: 状態の変更'
 [[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '親ありで ID を読めない: 投稿は 1 回だけです'
 reset
 touch "$stub_dir/id-unreadable" "$stub_dir/status-fail"
-run "$TASK" --status in_review --content-file "$body"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
 expect_status 3 'ID を読めず状態も変えられない'
 [[ $out == '投稿: 未確認' ]] || fail "ID を読めず状態も変えられない: 出力が違います: $out"
 [[ $err == *'multica issue status だけを流し直して'* ]] || fail "ID を読めず状態も変えられない: 流し直しの案内がありません: $err"
@@ -145,18 +165,79 @@ usage_error() {
 	[[ ! -s $stub_dir/calls.log ]] || fail "${name}: CLI を呼んでいます: $(calls)"
 }
 usage_error '引数なし'
-usage_error 'タスクなし' --status in_review --content-file "$body"
+usage_error 'タスクなし' --status in_review --content-file "$body" "${human[@]}"
 usage_error '状態なし' "$TASK" --content-file "$body"
-usage_error 'ファイルなし' "$TASK" --status in_review
+usage_error 'ファイルなし' "$TASK" --status in_review "${human[@]}"
 usage_error '状態が空' "$TASK" --status '' --content-file "$body"
 usage_error '状態が不明' "$TASK" --status finished --content-file "$body"
 usage_error '値のない --status' "$TASK" --content-file "$body" --status
-usage_error '親が空' "$TASK" --status in_review --content-file "$body" --parent ''
-usage_error '同じ指定の繰り返し' "$TASK" --status in_review --status done --content-file "$body"
-usage_error '知らない指定' "$TASK" --status in_review --content-file "$body" --force
-usage_error 'タスクが 2 つ' "$TASK" TASK-2 --status in_review --content-file "$body"
-usage_error 'ファイルがない' "$TASK" --status in_review --content-file "$test_dir/none.md"
+usage_error '親が空' "$TASK" --status in_review --content-file "$body" --parent '' "${human[@]}"
+usage_error '同じ指定の繰り返し' "$TASK" --status in_review --status done --content-file "$body" "${human[@]}"
+usage_error '知らない指定' "$TASK" --status in_review --content-file "$body" --force "${human[@]}"
+usage_error 'タスクが 2 つ' "$TASK" TASK-2 --status in_review --content-file "$body" "${human[@]}"
+usage_error 'ファイルがない' "$TASK" --status in_review --content-file "$test_dir/none.md" "${human[@]}"
 : >"$test_dir/empty.md"
-usage_error '空のファイル' "$TASK" --status in_review --content-file "$test_dir/empty.md"
+usage_error '空のファイル' "$TASK" --status in_review --content-file "$test_dir/empty.md" "${human[@]}"
 
-echo 'PASS squad-task-post: 投稿のあとに状態を変え、投稿できなければ状態を変えず、状態の失敗は 3 で返す'
+invalid_error() {
+	local name=$1
+	shift
+	reset
+	run "$@"
+	expect_status 2 "$name"
+	[[ -n $err ]] || fail "${name}: 標準エラーに理由がありません"
+	[[ ! -s $stub_dir/calls.log ]] || fail "${name}: CLI を呼んでいます: $(calls)"
+}
+usage_error 'in_review に --human がない' "$TASK" --status in_review --content-file "$body"
+usage_error 'in_review に --stage だけ' "$TASK" --status in_review --content-file "$body" --stage レビュー
+usage_error '--human だけ' "$TASK" --status blocked --content-file "$body" --human 確認してください
+usage_error '--stage だけ' "$TASK" --status blocked --content-file "$body" --stage レビュー
+usage_error '--human が空' "$TASK" --status blocked --content-file "$body" --human '' --stage レビュー
+usage_error '--human の繰り返し' "$TASK" --status blocked --content-file "$body" --human a --human b --stage レビュー
+usage_error '--stage の繰り返し' "$TASK" --status blocked --content-file "$body" --human a --stage 実装 --stage レビュー
+invalid_error '知らない工程' "$TASK" --status in_review --content-file "$body" --human 確認してください --stage 企画
+invalid_error '縦線を含む --human' "$TASK" --status in_review --content-file "$body" --human 'a | b' --stage レビュー
+invalid_error '囲みの記号を含む --human' "$TASK" --status in_review --content-file "$body" --human 'a ``` b' --stage レビュー
+
+reset
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
+expect_status 0 '節を書く'
+state_line=$(calls | grep -n '^squad-task-state' | head -n 1 | cut -d: -f1)
+post_line=$(calls | grep -n 'issue comment add' | head -n 1 | cut -d: -f1)
+status_line=$(calls | grep -n 'issue status' | head -n 1 | cut -d: -f1)
+[[ -n $state_line && $post_line -lt $state_line && $state_line -lt $status_line ]] || fail "節を書く: 投稿のあと、状態を変える前に書くはずです: $(calls)"
+expect_calls "squad-task-state now $TASK --turn human --human 確認してください --comment c-new --stage レビュー" '節を書く: 投稿の ID を渡す'
+[[ $(calls | grep -c '^squad-task-state') == 1 ]] || fail '節を書く: 書くのは 1 回です'
+
+reset
+run "$TASK" --status blocked --content-file "$body" --human 'API の鍵をください' --stage 実装
+expect_status 0 'in_review 以外でも書ける'
+expect_calls "squad-task-state now $TASK --turn human --human API の鍵をください --comment c-new --stage 実装" 'in_review 以外でも書ける'
+expect_calls "multica issue status $TASK blocked" 'in_review 以外でも書ける: 状態の変更'
+
+reset
+run "$TASK" --status blocked --content-file "$body"
+expect_status 0 '--human なし'
+expect_calls 'squad-task-state' '--human なしでは節を書かない' not
+
+reset
+touch "$stub_dir/state-fail"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
+expect_status 0 '節を書けない'
+[[ $out == $'投稿: c-new\n状態: in_progress -> in_review' ]] || fail "節を書けない: 投稿と状態の変更は進みます: $out"
+[[ $err == *'今の状態の節を書けない: 本文が重なりました'* ]] || fail "節を書けない: 理由が標準エラーにありません: $err"
+expect_calls "multica issue status $TASK in_review" '節を書けない: 状態は変える'
+reset
+touch "$stub_dir/state-fail" "$stub_dir/status-fail"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
+expect_status 3 '節も状態も書けない'
+[[ $err == *'今の状態の節を書けない'* && $err == *'multica issue status だけを流し直して'* ]] || fail "節も状態も書けない: 標準エラーが足りません: $err"
+
+reset
+touch "$stub_dir/id-unreadable"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
+expect_status 0 'ID を読めないとき節は書かない'
+[[ $err == *'今の状態の節を書けない: 投稿のコメントの ID を読めない'* ]] || fail "ID を読めないとき節は書かない: 理由がありません: $err"
+expect_calls 'squad-task-state' 'ID を読めないとき節は書かない' not
+
+echo 'PASS squad-task-post: 投稿のあと状態の前に節を書き、投稿できなければ状態を変えず、状態の失敗は 3 で返す'
