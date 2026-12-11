@@ -86,4 +86,4 @@ ok '# 記録\n\n## 次のバージョン\n\n## v1.0.0\n\n[先](b.md#ない)\n' C
 deny '# 記録\n\n## 次のバージョン\n\n[先](b.md#ない)\n\n## v1.0.0\n' 5 'b.md#ない の見出しがない' CHANGELOG.md
 deny '# 記録\n\n## v1.0.0\n\n[先](none.md#ない)\n' 5 'none.md#ない のファイルがない' CHANGELOG.md
 deny '# タイトル\n\n## v1.0.0\n\n[先](b.md#ない)\n' 5 'b.md#ない の見出しがない'
-echo 'PASS links: CHANGELOG.md の公開済みのバージョンの節では、リンク先のファイルの有無だけを確かめ、見出しは確かめない'
+echo 'PASS links: CHANGELOG.md の公開済みのバージョンの節では、リンク先のファイルがあるかだけを検査し、見出しは検査しない'
