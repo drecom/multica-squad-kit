@@ -170,7 +170,7 @@ repeated = read(traced, "snapshot.json")
 traced_snapshot.pop("collected_at")
 repeated.pop("collected_at")
 assert traced_snapshot == repeated
-print("PASS collect traces: 読んだ時刻を除いて、一致した跡の並びと保存値は変わらない")
+print("PASS collect traces: 読んだ時刻を除いて、一致した実績の並びと保存値は変わらない")
 
 for name, definition in (
     ("bad-json", "{"),
