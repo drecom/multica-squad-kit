@@ -270,7 +270,7 @@ jq -e '.[0].id=="adopt" and .[0].action=="existing"' "$test_dir/out" >/dev/null
 echo 'PASS setup issues: 後ろのページのマークのない同じ題を採用し、本文を保持する'
 
 new_case adopt-former-title
-former=$(jq -rn '"外した役のエージェントを消すか決める"')
+former=$(jq -rn '"\u5916\u3057\u305f\u5f79\u306e\u30a8\u30fc\u30b8\u30a7\u30f3\u30c8\u3092\u6d88\u3059\u304b\u6c7a\u3081\u308b"')
 seed former backlog '' '[]' "$former"
 run removed-roles '["役 A"]' actor
 assert_count 1

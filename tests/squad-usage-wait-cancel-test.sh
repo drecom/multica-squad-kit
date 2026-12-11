@@ -106,7 +106,7 @@ expect_out "$(wait_line planner $((now + 9000)) "$now")"
 [[ $(wakeup_count) == 0 ]]
 echo 'PASS usage-wait pick: 記録が効いていて起こしが期限より遅ければ期限の時刻に置き直し、期限に合う起こしがあれば増やさず、記録がなければ置いてある起こしを使う'
 
-former=$(jq -rn '"使用率の待ちの起こしで起きました。"')
+former=$(jq -rn '"\u4f7f\u7528\u7387\u306e\u5f85\u3061\u306e\u8d77\u3053\u3057\u3067\u8d77\u304d\u307e\u3057\u305f\u3002"')
 wait_setup 100000
 put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
 add_rule late true "$former"$'\n工程: planner\n再開の時刻: '"$(iso $((now + 90000)))"

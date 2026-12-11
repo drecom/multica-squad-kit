@@ -150,7 +150,7 @@ deny; no_state
 ! grep -qF '保持する既存の設定:' "$test_dir/err"
 echo 'PASS display: 全件が既存のときも正しく集計し、作り直す予定と表示しない'
 cp "$TEST_AUTOPILOTS_FILE" "$test_dir/all-existing-autos"
-former=$(jq -rn '"使用上限の見張り shop-owner"')
+former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a shop-owner"')
 jq --arg former "$former" '.autopilots|=map(if .id=="auto-usage" then .title=$former else . end)' "$test_dir/all-existing-autos" >"$TEST_AUTOPILOTS_FILE"
 deny; no_state
 grep -qxF '    ~ 使用上限の監視 shop-owner  前の名前のものの名前を変えて直す' "$test_dir/err"

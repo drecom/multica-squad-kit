@@ -77,12 +77,16 @@ def after_lines(root):
     return lines
 
 
+def unescape(cell):
+    return re.sub(r'\\u([0-9a-f]{4})', lambda m: chr(int(m.group(1), 16)), cell)
+
+
 def read_tsv(path):
     rows = []
     for no, line in enumerate(path.read_text().split('\n'), 1):
         if not line or line.startswith('#'):
             continue
-        rows.append((no, line.split('\t')))
+        rows.append((no, [unescape(c) for c in line.split('\t')]))
     return rows
 
 

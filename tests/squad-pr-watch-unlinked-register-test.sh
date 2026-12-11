@@ -94,7 +94,7 @@ status=0
 [[ $status == 2 && ! -s $test_dir/wakeups.jsonl && $(<"$test_dir/error") == '使い方:'* ]]
 echo 'PASS unlinked: --leader も環境の ID もなければ失敗し、値のない --leader は使い方のエラー'
 
-former_mark=$(jq -rn '"紐付いていない PR のマージ待ちの見張りで起きました。"')
+former_mark=$(jq -rn '"\u7d10\u4ed8\u3044\u3066\u3044\u306a\u3044 PR \u306e\u30de\u30fc\u30b8\u5f85\u3061\u306e\u898b\u5f35\u308a\u3067\u8d77\u304d\u307e\u3057\u305f\u3002"')
 reset_fixture
 printf '%s\n' "$(rule former "$former_mark"$'\n古い指示')" "$(rule current "$mark")" "$(rule ci 'PR の CI が終わりました。')" | jq -s . >"$test_dir/rules.json"
 (cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment monitor) >"$test_dir/output"

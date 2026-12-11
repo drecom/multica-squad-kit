@@ -25,7 +25,7 @@ def read(base, rel):
 def table(name):
     rows = []
     for line in read(fixture, name).splitlines():
-        rows.append(line.split("\t"))
+        rows.append([re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m.group(1), 16)), c) for c in line.split("\t")])
     return rows
 
 

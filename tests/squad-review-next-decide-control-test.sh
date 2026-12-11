@@ -111,7 +111,7 @@ former_retry_case() {
 former_retry_case ''
 plain_out=$(<"$test_dir/out")
 plain_body=$(posted_body)
-former_retry_case "$(jq -nr '"コミットが合わず頼み直す役: qa\n列挙を頼む部品: src/cart/Badge.tsx:formatCount"')"
+former_retry_case "$(jq -nr '"\u30b3\u30df\u30c3\u30c8\u304c\u5408\u308f\u305a\u983c\u307f\u76f4\u3059\u5f79: qa\n\u5217\u6319\u3092\u983c\u3080\u90e8\u54c1: src/cart/Badge.tsx:formatCount"')"
 [[ $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の行で結果が変わった: $(<"$test_dir/out") / $(posted_body)"
 echo 'PASS review-next-decide: 前の名前の頼み直しと列挙の行は、行がない回と同じに頼み直す'
 
@@ -129,6 +129,6 @@ former_watch_case ''
 plain_status=$status
 plain_out=$(<"$test_dir/out")
 plain_body=$(posted_body)
-former_watch_case "$(jq -nr '"見張り: 1 時間おき、2026-11-17 まで"')"
+former_watch_case "$(jq -nr '"\u898b\u5f35\u308a: 1 \u6642\u9593\u304a\u304d\u30012026-11-17 \u307e\u3067"')"
 [[ $status == "$plain_status" && $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の監視の行で結果が変わった: $status / $(<"$test_dir/out") / $(posted_body)"
 echo 'PASS review-next-decide: 前の名前の監視の出力は、行がない出力と同じに扱う'

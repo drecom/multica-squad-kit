@@ -153,7 +153,7 @@ echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直す�
 
 (
 source "$root/tests/project-followup-test-lib.sh"
-former=$(jq -rn '"使用上限の見張り demo-owner"')
+former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a demo-owner"')
 rename_to_former() {
  jq --arg former "$former" 'map(if .title=="使用上限の監視 demo-owner" then .title=$former else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/autopilots.json"

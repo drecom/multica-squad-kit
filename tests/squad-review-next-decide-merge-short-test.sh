@@ -67,6 +67,6 @@ final_without_short_flow() {
 final_without_short_flow ''
 plain_out=$(<"$test_dir/out")
 plain_body=$(posted_body)
-final_without_short_flow "$(jq -nr '"道: 短い"')"
+final_without_short_flow "$(jq -nr '"\u9053: \u77ed\u3044"')"
 [[ $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の行で出力が変わった: $(<"$test_dir/out") / $(posted_body)"
 echo 'PASS review-next-decide: 前の名前の行だけのタスクは、フローの行がないタスクと同じに最終レビューを頼む'
