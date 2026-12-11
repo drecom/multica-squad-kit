@@ -29,5 +29,5 @@ def run(work, action, name, file):
     originals = json.loads((ROOT / "tests/fixtures/cli" / (name + ".json")).read_text())
     missing = (Path(work) / "allow-missing-fields").exists()
     if not any(same_shape(original, candidates, missing) for original in originals):
-        raise AssertionError(f"CLI の実物の見本と鍵・型が違います: {name}")
+        raise AssertionError(f"CLI の実物の見本と鍵・データ型が違います: {name}")
     print(json.dumps(candidates, ensure_ascii=False))

@@ -100,4 +100,4 @@ for value in '[]' 'null' '"claude"' '["other"]' '["claude","claude"]'; do
  jq --argjson value "$value" '.runtimes=$value' "$saved" >"$test_dir/invalid.json"
  if valid_answers "$test_dir/invalid.json"; then exit 1; fi
 done
-echo 'PASS runtimes: 旧回答は両方として読み、Enterで両方を保存し、空・未知・重複・型の違う選択は拒否する'
+echo 'PASS runtimes: 旧回答は両方として読み、Enterで両方を保存し、空・未知・重複・データ型の違う選択は拒否する'

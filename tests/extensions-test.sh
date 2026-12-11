@@ -95,7 +95,7 @@ for role in comment_roles:
     original = (kit / agents / (role + '.md')).read_text()
     added = (work / 'comment-types' / agents / (role + '.md')).read_text()
     rule = (kit / 'common/skills/squad-handoff/references/' / ('role-code-reviewer.md' if role == 'code-reviewer' else 'work-check.md')).read_text()
-    assert '`## 残すコメントの型` の節の型' in rule or '拡張の指示の `## 残すコメントの型` の節にある型' in rule, role
+    assert '`## 残すコメントの型` の節の形' in rule or '拡張の指示の `## 残すコメントの型` の節にある形' in rule, role
     assert '\n## 残すコメントの型\n' not in original, role
     assert added == original + '\n' + comment_types + '\n', role
 for original in sorted((kit / agents).glob('*.md')):

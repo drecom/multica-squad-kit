@@ -354,7 +354,7 @@ block '値がない' pr comment 367 --attach
 echo 'PASS attach: URL・repo フラグの許可先以外と、値なしは拒否'
 
 touch "$test_dir/no-attach"
-block 'フラグの型が分からない' pr comment 367 --attach shot.png
+block 'フラグの種類が分からない' pr comment 367 --attach shot.png
 rm "$test_dir/no-attach"
 echo 'PASS attach: 古い gh のヘルプでは拒否し、本物に書き込まない'
 
@@ -370,7 +370,7 @@ for form in plain brackets; do
 	block 'other/repo への 書き込み' api --include --hostname github.com repos/other/repo/issues -X POST -f title=test
 	block 'への gh pr create は止めた' pr create --draft --repo other/repo --title test
 	block '値がない' api --include -X
-	block 'フラグの型が分からない' api --unknown repos/example/template/issues
+	block 'フラグの種類が分からない' api --unknown repos/example/template/issues
 	echo "PASS bool: help が $form の形でも、bool・値を取るフラグ・許可先の判定が変わらない"
 done
 rm -f "$test_dir/bool-brackets"

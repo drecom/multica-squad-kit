@@ -376,7 +376,7 @@ expect_no_record '再開して新しい uuid の行がない'
 if [[ -e $(start_file "$sid") ]]; then fail '記録しなくても、始めの長さのファイルは消すはず'; fi
 for case in "別のセッションの添付|$(line_max "$other_sid" 5)" \
 	"30 分前の添付|$(line_max "$sid" 1800)" \
-	"型が違う添付|$(line_max "$sid" 5 environment)" \
+	"データ型が違う添付|$(line_max "$sid" 5 environment)" \
 	"添付でない行|$(line_max "$sid" 5 | jq -c '.type = "user"')" \
 	"timestamp がない添付|$(line_max "$sid" 5 | jq -c 'del(.timestamp)')" \
 	"uuid のない添付|$(line_max "$sid" 5 | jq -c 'del(.uuid)')"; do

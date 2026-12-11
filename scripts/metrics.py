@@ -286,7 +286,7 @@ def collect(project, traces_path=None, marks=False):
                 comment = fields(row, ("id", "issue_id", "author_type", "author_id", "created_at"))
                 content = row["content"]
                 if not isinstance(content, str) or comment["issue_id"] != issue_id:
-                    raise ValueError("コメントの本文の型かタスクが不正です")
+                    raise ValueError("コメントの本文のデータ型かタスクが不正です")
                 comment["member_mentions"] = sorted(set(re.findall(
                     r"mention://member/([A-Za-z0-9_-]+)", content)))
                 if marks:

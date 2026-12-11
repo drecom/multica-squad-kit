@@ -1654,10 +1654,10 @@ done
 echo 'PASS templates: 共通スキルの照合の節に、読むコマンド 6 つと照合の行の形がある'
 
 type_skill="$root/common/skills/squad-handoff/references/comment.md"
-for phrase in '## コメントと本文の型' '### 共通の項目名' '### タスクの本文'; do
+for phrase in '## コメントと本文の書式' '### 共通の項目名' '### タスクの本文'; do
 	grep -qxF -- "$phrase" "$root/common/skills/squad-handoff/references/writing-forms.md"
 done
-echo 'PASS templates: 共通スキルに、役の指示が参照するコメントと本文の型の見出しがある'
+echo 'PASS templates: 共通スキルに、役の指示が参照するコメントと本文の書式の見出しがある'
 
 phrasing_style="$root/STYLE.md"
 [[ $(awk '/^## / {heading=$0} /^### 言い回し$/ {print heading}' "$type_skill") == '## 本文の書き方' ]]

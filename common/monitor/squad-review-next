@@ -70,7 +70,7 @@ CHARS = re.compile(r"[A-Za-z0-9_./*?@+=~-]+")
 
 def compile_pattern(pattern):
     if not CHARS.fullmatch(pattern) or pattern.startswith("/"):
-        raise ValueError("型の文字が不正")
+        raise ValueError("パターンの文字が不正")
     out = []
     i = 0
     while i < len(pattern):

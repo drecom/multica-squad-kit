@@ -69,5 +69,5 @@
       ".sha"
     ]
   },
-  "anonymization": "description の自由文と credits.user の値を匿名化。鍵と型、読んで検証する公開の勧告の値は維持。"
+  "anonymization": "description の自由文と credits.user の値を匿名化。鍵とデータ型、読んで検証する公開の勧告の値は維持。"
 }

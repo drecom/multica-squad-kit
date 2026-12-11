@@ -94,7 +94,7 @@ parse_args() {
 					break
 				fi
 			done
-			[[ -n $takes_value ]] || deny "${name} のフラグの型が分からないので止めた"
+			[[ -n $takes_value ]] || deny "${name} のフラグの種類が分からないので止めた"
 			if [[ $arg == --*=* ]]; then
 				value=${arg#*=}; arg=''
 			elif $takes_value; then

@@ -23,5 +23,5 @@
     "running_without_usage",
     "completed_with_usage"
   ],
-  "redaction": "自由文・名前・識別子を匿名化。キーと型を保持。ID の同一性と比較順を採取内で保持。元の ID と対応表は保存しない。"
+  "redaction": "自由文・名前・識別子を匿名化。キーとデータ型を保持。ID の同一性と比較順を採取内で保持。元の ID と対応表は保存しない。"
 }

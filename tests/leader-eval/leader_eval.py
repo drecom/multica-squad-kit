@@ -91,14 +91,14 @@ def parse_scene(path):
             sections[current].append(line)
     head = {}
     for line in text.splitlines():
-        m = re.match(r"^- (場面の ID|型): (.*)$", line)
+        m = re.match(r"^- (場面の ID|\u578b): (.*)$", line)
         if m:
             if m.group(1) in head:
                 raise SceneError(f"{path}: {m.group(1)} が重複しています")
             head[m.group(1)] = m.group(2).strip()
         if line.startswith("## "):
             break
-    for key in ("場面の ID", "型"):
+    for key in ("場面の ID", "\u578b"):
         if not head.get(key):
             raise SceneError(f"{path}: 先頭に `- {key}: …` がありません")
     for heading in HEADINGS:
@@ -132,7 +132,7 @@ def parse_scene(path):
         raise SceneError(f"{path}: 合格の基準の番号が 1 から続いていません")
     return {
         "id": head["場面の ID"],
-        "type": head["型"],
+        "type": head["\u578b"],
         "event": "\n".join(sections["## 元の出来事"]).strip(),
         "input": "\n".join(sections["## 入力"]).strip(),
         "criteria": criteria,
@@ -1244,7 +1244,7 @@ def summary(runs_path, out_path, role=""):
         s = scenes.setdefault(r["scene"], {"type": r.get("type", ""), "old": [], "new": []})
         s[r["which"]].append(r)
     old_name, new_name = ("今の指示", "新しい指示") if reviewer else ("今のリーダー", "新しいリーダー")
-    rows = [f"| 場面 | 型 | {old_name} | {new_name} | 落ちた基準 |", "| --- | --- | --- | --- | --- |"]
+    rows = [f"| 場面 | 種類 | {old_name} | {new_name} | 落ちた基準 |", "| --- | --- | --- | --- | --- |"]
 
     def cell(items):
         return f"{sum(1 for r in items if r['pass'])}/{len(items)}" if items else "-"

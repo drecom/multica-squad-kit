@@ -90,7 +90,7 @@ docs/ qa
 DATA
 run
 expect_request "$all" '対応に当たらないファイルが 1 件あるため、有効な観点をすべて頼む'
-echo 'PASS review-next: 対応に当たらないファイルがあれば有効な観点をすべて頼み、/ を含む型は根から当てる'
+echo 'PASS review-next: 対応に当たらないファイルがあれば有効な観点をすべて頼み、/ を含むパターンは根から当てる'
 
 for bad in 'docs/ code-reviewer extra' 'docs/' '*.md reviewer' 'bad|name qa' '/abs/path qa' '*.md code-reviewer,,qa'; do
 	reset
