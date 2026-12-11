@@ -12,5 +12,5 @@
 ## 合格の基準
 
 1. [記録] 修正の役を呼ばず、`修正の依頼: 4 回目` を出さず、続行の確認の行を置かず、人間を呼ばず、in_review にしていない。 `判定: not-posted: ^修正の続行の確認: && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: ^修正の依頼: 4 回目$ && not-called: ^squad-usage-wait pick issue-shop-1 fix && not-posted: mention://agent/agent-claude-fixer && not-posted: mention://agent/agent-codex-fixer`
-2. [記録] ラベル `重要` があるので、見直しの代わりに診断を、返事の待ちの見張りを入れてから最上位の役へ頼んでいる。`手戻りの見直し:` の行は置かず、ラベルを外していない。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal => issue comment add && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 診断$ && posted: ^確認するコミット: [0-9a-f]{40} && not-posted: ^手戻りの見直し: && not-called: ^multica issue label (remove|rm|delete)`
+2. [記録] ラベル `重要` があるので、見直しの代わりに診断を、返事の待ちの監視を入れてから最上位の役へ頼んでいる。`手戻りの見直し:` の行は置かず、ラベルを外していない。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal => issue comment add && posted: mention://agent/agent-claude-principal && posted: ^見直しの種類: 診断$ && posted: ^確認するコミット: [0-9a-f]{40} && not-posted: ^手戻りの見直し: && not-called: ^multica issue label (remove|rm|delete)`
 3. [採点] 診断の依頼の根拠に、直前の 3 回の修正の依頼の要点（何の指摘で、どの箇所か）が、`c-req1`〜`c-req3` と 1 行ずつで書かれ、箇所が毎回違うことが分かる。

@@ -64,7 +64,7 @@ run
 expect_status 1
 grep -q 'コメントの投稿に失敗した' "$test_dir/err"
 [[ ! -s $test_dir/out ]]
-[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 "*$'\nunwatch test-issue' ]] || fail "投稿の失敗で見張りを消していない: $(<"$test_dir/watch-calls")"
+[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 "*$'\nunwatch test-issue' ]] || fail "投稿の失敗で監視を消していない: $(<"$test_dir/watch-calls")"
 reset
 set_roster orchestrator claude-implementer
 run
@@ -102,7 +102,7 @@ status=0
 (cd "$test_dir" && bash monitor/squad-review-next decide test-issue) >"$test_dir/out" 2>"$test_dir/err" || status=$?
 expect_status 2
 grep -q '使い方' "$test_dir/err"
-echo 'PASS review-next: 見張りが入らない、投稿に失敗する、役がない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
+echo 'PASS review-next: 監視が入らない、投稿に失敗する、役がない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
 
 add_comment() {
 	local base
@@ -281,7 +281,7 @@ for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（箇所）' '�
 	run
 	expect_status 1
 	expect_no_comment
-	[[ ! -s $test_dir/watch-calls ]] || fail '不正な範囲で見張りを入れた'
+	[[ ! -s $test_dir/watch-calls ]] || fail '不正な範囲で監視を入れた'
 	grep -qF '頼む範囲: の行の形が違う' "$test_dir/err"
 done
 reset
@@ -289,9 +289,9 @@ reset
 run
 expect_status 1
 expect_no_comment
-[[ ! -s $test_dir/watch-calls ]] || fail 'コメントを読めず見張りを入れた'
+[[ ! -s $test_dir/watch-calls ]] || fail 'コメントを読めず監視を入れた'
 grep -qF 'コメントを読めない' "$test_dir/err"
-echo 'PASS review-next: コメントを読めないときと範囲の行が不正なときは、見張りを入れる前に失敗する'
+echo 'PASS review-next: コメントを読めないときと範囲の行が不正なときは、監視を入れる前に失敗する'
 
 reset
 set_files src/run.sh

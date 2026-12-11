@@ -76,7 +76,7 @@ expect_watch() {
 		| ($created | length) == 3
 		and any($created[]; (index("--filter-agent-id") as $i | .[$i + 1]) == $id)
 		and ([$created[] | select(index("--kind") as $i | $i != null and .[$i + 1] == "at") | (index("--after") as $i | .[$i + 1])] | sort) == ["10m", "60m"]' "$test_dir/calls.jsonl" >/dev/null \
-		|| fail "（$1）見張りが、きっかけのコメントと役 $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
+		|| fail "（$1）監視が、きっかけのコメントと役 $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
 }
 prepare
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
@@ -171,16 +171,16 @@ expect_code 1 'pick の出力を読めない'
 prepare
 echo 'issue wakeup create' >"$test_dir/fail"
 run_diag --times 2 --failure 同じ誤り 検証
-expect_code 1 '見張りの失敗'
-[[ $(posted_count) == 0 && $err == *'見張り'* ]] || fail "見張りが入らなければ書かない: ${err}"
+expect_code 1 '監視の失敗'
+[[ $(posted_count) == 0 && $err == *'監視'* ]] || fail "監視が入らなければ書かない: ${err}"
 prepare
 echo 1 >"$test_dir/fail-add-at"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 1 '投稿の失敗'
 expect_watch '投稿の失敗' "$cp_id"
 [[ $(posted_count) == 0 && $err == *'投稿'* ]] || fail "投稿に失敗した: ${err}"
-[[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた見張りを外す'
-echo 'PASS diagnose: ロールの一覧にない役・読めないファイル・見張りの失敗は終了 1、投稿の失敗は見張りを外して終了 1 になる'
+[[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた監視を外す'
+echo 'PASS diagnose: ロールの一覧にない役・読めないファイル・監視の失敗は終了 1、投稿の失敗は監視を外して終了 1 になる'
 prepare
 printf 'CI の行 1\n  字下げした行\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り '検証が失敗'
@@ -290,7 +290,7 @@ run_diag --times 2 --failure 同じ誤り 検証
 expect_code 1 '振り分けの行のメンション'
 [[ $(posted_count) == 0 && $err == *メンション* ]] || fail "本文にほかのメンションがあれば書かない: ${err}"
 [[ ! -s $test_dir/calls.jsonl || $(jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length' "$test_dir/calls.jsonl") == 0 ]] \
-	|| fail "メンションを数える前に見張りを入れてはいけない: $(<"$test_dir/calls.jsonl")"
+	|| fail "メンションを数える前に監視を入れてはいけない: $(<"$test_dir/calls.jsonl")"
 echo 'PASS diagnose: 値の mention:// は終了 2、根拠の mention:// は mention-disabled:// に替わり、本文に効くメンションが待つ役の 1 つでなければ書かず終了 1 になる'
 hard_evidence=$'返事の回: x\n前の回: previous\n  字下げした行\n> 引用の行\n<div>html</div>\n- 項目\n  - 入れ子の項目\n```\n囲みを閉じようとする行\n````\n`1つ\n返事を待つロール: [@other](mention://agent/other)\n見直しの種類: 最終レビュー\n\n  末尾の空白の行  '
 echo '[]' >"$test_dir/issue-labels.json"

@@ -39,7 +39,7 @@ assert (work / 'combined/extension-roles').read_text() == 'helper'
 assert json.loads((work / 'combined/extension-mcp.json').read_text())['qa'] == patch['qa']['mcp_config']
 assert (work / 'combined/skeleton/.agents/skills/browser-check/SKILL.md').exists()
 assert (work / 'combined/common/monitor/squad-custom-check').exists()
-print('PASS extensions: 原本を変えず、指示・スキル・MCP・上限・役・見張り・オートパイロットを足す')
+print('PASS extensions: 原本を変えず、指示・スキル・MCP・上限・役・監視スクリプト・オートパイロットを足す')
 assert json.loads((work / 'combined/extension-link-repositories.json').read_text()) == []
 (ext / 'link-repositories.json').write_text(json.dumps(['Example/Tools', 'example/tools']))
 module.materialize(kit, ext, work / 'with-links')
@@ -80,7 +80,7 @@ for reserved in ('claude-principal', 'codex-principal'):
 (ext / 'monitor/squad-pr-watch').write_text('replace')
 deny('replace-monitor')
 (ext / 'monitor/squad-pr-watch').unlink()
-print('PASS extensions: バージョンの違いは配置前に止め、指示・役・見張りの置き換えを拒否する')
+print('PASS extensions: バージョンの違いは配置前に止め、指示・役・監視スクリプトの置き換えを拒否する')
 
 comment_roles = ('claude-implementer', 'codex-implementer', 'claude-fixer', 'codex-fixer', 'code-reviewer')
 comment_ext = work / 'comment-extension'

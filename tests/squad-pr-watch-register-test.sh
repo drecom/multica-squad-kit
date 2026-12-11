@@ -15,7 +15,7 @@ reset_fixture
 (cd "$test_dir" && bash "$script" conflicts test-issue) >"$test_dir/output"
 assert_jq -s 'length == 1 and (.[0].body | contains("リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください"))
 	and (.[0].body | contains("squad-dispatch-pick") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS 登録: 見張り役 ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
+echo 'PASS 登録: 監視役 ID を渡し、コンフリクト通知はリーダーの振り分けを参照する'
 
 ci_rule() {
 	fixture issue-wakeups | jq -c --arg id "$1" --arg agent "$2" --arg mode "$3" --arg event "$4" --argjson enabled "$5" --argjson paused "$6" \
@@ -32,11 +32,11 @@ metadata_writes() { jq -s '[.[] | select(.[0:3] == ["issue", "metadata", "set"])
 
 for paused in loop rate; do
 	register_ci "$(ci_rule old monitor continuous checks_finished false "\"$paused\"")"
-	[[ $(<"$test_dir/register-output") == "CI の見張りが止まっています（${paused}）。次に人間を呼ぶコメントに添えてください。" ]]
+	[[ $(<"$test_dir/register-output") == "CI の監視が止まっています（${paused}）。次に人間を呼ぶコメントに添えてください。" ]]
 	[[ ! -s $test_dir/wakeups.jsonl && -z $(deleted_ids) ]]
 done
 register_ci "$(ci_rule loop-rule monitor continuous checks_finished false '"loop"')" "$(ci_rule rate-rule monitor continuous checks_finished false '"rate"')"
-[[ $(<"$test_dir/register-output") == 'CI の見張りが止まっています（loop, rate）。次に人間を呼ぶコメントに添えてください。' ]]
+[[ $(<"$test_dir/register-output") == 'CI の監視が止まっています（loop, rate）。次に人間を呼ぶコメントに添えてください。' ]]
 [[ ! -s $test_dir/wakeups.jsonl && -z $(deleted_ids) ]]
 echo 'PASS ci 登録: loop・rate で止まった規則があれば、理由を知らせ、作り直さず消さない'
 

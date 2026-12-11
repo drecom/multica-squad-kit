@@ -128,6 +128,6 @@ for count in 0 1 2 3 5; do
 	status=0
 	bash "$script" ci-now "${args[@]:0:$count}" >"$test_dir/output" 2>"$test_dir/error" || status=$?
 	[[ $status == 2 && ! -s $test_dir/output ]]
-	grep -qF 'ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID>' "$test_dir/error"
+	grep -qF 'ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視役の ID>' "$test_dir/error"
 done
 echo 'PASS ci-now: 引数の不足・過剰は、使い方と終了コード2を返す'

@@ -30,7 +30,7 @@ build_comments result:a:r1:5 plain-result:b:r2:6 >"$test_dir/comments.1.json"
 build_comments result:a:r1:5 plain-result:b:r2:6 ready:orch:posted-1:90 claim:orch:posted-2:91 >"$test_dir/comments.json"
 output=$(bash "$script" proceed test-issue r2)
 [[ $output == '返事の待ち: 次に進む' && $(posted_ready_count) == 1 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 2 and (.[0].body | startswith("返事がそろいました（見張りで拾い直しました）。\n"))' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 2 and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n"))' "$test_dir/posted.jsonl"
 echo 'PASS proceed: /note 付きとふつうのコメントの回を拾い直し、知らせを 1 つ書いて次に進む'
 
 reset_calls

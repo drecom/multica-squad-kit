@@ -31,7 +31,7 @@ cmp "$test_dir/expected-config" "$TEMPLATE_AGENT_HOME/codex/config.toml"
 [[ ! -e $TEMPLATE_AGENT_HOME/claude/agents ]]
 grep -qx 'daemon start' "$test_dir/calls"
 grep -qx 'https://example.test' "$test_dir/started-server"
-echo 'PASS host: 新しいホストへ共有ファイルと見張りを配置し、専用環境で一つのデーモンを起動する'
+echo 'PASS host: 新しいホストへ共有ファイルと監視スクリプトを配置し、専用環境で一つのデーモンを起動する'
 
 human_gh() { env -u GH_CONFIG_DIR -u XDG_CONFIG_HOME "$@" bash -c 'source "$1"; host_human_gh_dir' -- "$root/lib/host.sh"; }
 [[ $(human_gh HOME=/home/h GH_CONFIG_DIR=/set/gh XDG_CONFIG_HOME=/xdg) == /set/gh ]]
@@ -471,7 +471,7 @@ rm -f "$record" "$test_dir/record-target"
 run
 [[ -f $record && ! -L $record ]]
 ! grep -qF 'バージョンの記録' "$test_dir/err"
-echo 'PASS host: バージョンの記録を見張りのあとに書き、途中で止まると残さず、1 行目にマークがない記録とリンクは確認で止めず置き換えない'
+echo 'PASS host: バージョンの記録を監視のあとに書き、途中で止まると残さず、1 行目にマークがない記録とリンクは確認で止めず置き換えない'
 
 preflight=$TEMPLATE_AGENT_HOME/bin/squad-preflight
 other_watcher=$TEMPLATE_AGENT_HOME/bin/squad-pr-link
@@ -490,7 +490,7 @@ cmp "$test_dir/other-watcher-original" "$other_watcher"
 cmp "$test_dir/managed-record-original" "$record"
 [[ ! -s $test_dir/calls ]]
 mv "$preflight" "$test_dir/preflight-kept"
-echo 'PASS host: マークのない squad-preflight があると、ほかの見張りと記録も書き換えずに止め、退避と流し直しを案内する'
+echo 'PASS host: マークのない squad-preflight があると、ほかの監視スクリプトと記録も書き換えずに止め、退避と流し直しを案内する'
 
 watcher=squad-cli-lib
 printf '#!/bin/bash\nprintf "human watcher\\n"\n' >"$TEMPLATE_AGENT_HOME/bin/$watcher"
@@ -509,7 +509,7 @@ run
 for watcher in squad-cli-lib squad-pr-link; do rm -f "$TEMPLATE_AGENT_HOME/bin/$watcher"; done
 run
 [[ $(sed -n 2p "$record") == "$(cat "$root/VERSION")" ]]
-echo 'PASS host: マークのない見張りを残すと、記録は incomplete と残した見張りの名前だけを書き、バージョンを書かない'
+echo 'PASS host: マークのない監視スクリプトを残すと、記録は incomplete と残した監視スクリプトの名前だけを書き、バージョンを書かない'
 
 printf 'input for setup\n' >"$test_dir/stdin"
 for input in pipe file; do

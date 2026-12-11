@@ -18,7 +18,7 @@ assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] =
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "trigger-comment")
 	and (.[0].body | contains("squad-pr-watch unlinked-check test-issue orchestrator monitor\n"))
 	and (.[0].body | contains("記録のスレッド: trigger-comment"))' "$test_dir/wakeups.jsonl"
-echo 'PASS unlinked: 見張り役を起動し、きっかけを保存して確認のコマンドを指示する'
+echo 'PASS unlinked: 監視役を起動し、きっかけを保存して確認のコマンドを指示する'
 for operation in delete create; do
 	reset_fixture
 	printf '%s\n' "$(rule old "$mark")" | jq -s . >"$test_dir/rules.json"
@@ -84,7 +84,7 @@ MULTICA_AGENT_ID=role-agent bash -c 'cd "$1" && bash "$2" unlinked test-issue tr
 assert_jq -s 'length == 1 and (.[0].args | index("--agent-id") as $i | .[$i+1] == "monitor")
 	and (.[0].body | contains("squad-pr-watch unlinked-check test-issue leader-x monitor\n"))
 	and (.[0].body | contains("role-agent") | not)' "$test_dir/wakeups.jsonl"
-echo 'PASS unlinked: --leader でリーダーを決め、環境の ID に頼らない。見張り役を起こす'
+echo 'PASS unlinked: --leader でリーダーを決め、環境の ID に頼らない。監視役を起こす'
 reset_fixture
 status=0
 (cd "$test_dir" && env -u MULTICA_AGENT_ID bash "$script" unlinked test-issue trigger-comment monitor) >"$test_dir/output" 2>"$test_dir/error" || status=$?

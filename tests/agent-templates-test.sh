@@ -373,7 +373,7 @@ done
 for role in ci-monitor usage-monitor dependabot-merger; do
 	grep -qE -- "^- $role のメンションのリンク:" "$test_dir/all/orchestrator"
 done
-echo 'PASS templates: 13 の役のメンションのリンクの行は「このプロジェクトの値」に戻らず、見張りの 3 役のリンクは残る'
+echo 'PASS templates: 13 の役のメンションのリンクの行は「このプロジェクトの値」に戻らず、監視の 3 役のリンクは残る'
 
 image_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## 画像を載せる' "$image_skill"
@@ -392,7 +392,7 @@ assert_preflight() {
 	grep -qF -- squad-preflight "$test_dir/preflight"
 }
 assert_preflight "$root/common/skills/squad-handoff/SKILL.md"
-grep -qF 'GitHub に書き込む、または `squad-` の見張りを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。' "$test_dir/preflight"
+grep -qF 'GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。' "$test_dir/preflight"
 grep -qF 'どちらもしない実行では、この確認は流さない。' "$test_dir/preflight"
 grep -qF '終了コード 0 のときだけ、以降の処理へ進む。' "$test_dir/preflight"
 grep -qF -- '`squad-preflight --skill squad-handoff <タスク>`' "$test_dir/preflight"
@@ -419,7 +419,7 @@ for dir in "$test_dir/"*/; do
 		fi
 	done
 done
-echo 'PASS preflight templates: 共通スキルと全構成のリーダー・見張りに、開始時の確認の見出しと呼び方を残す'
+echo 'PASS preflight templates: 共通スキルと全構成のリーダー・監視に、開始時の確認の見出しと呼び方を残す'
 
 for runtime in claude codex; do
 	if [[ $runtime == claude ]]; then expected=claude-sonnet-5-5; else expected=gpt-6.2-sol; fi
@@ -552,12 +552,12 @@ grep -qF '取り消した実行は戻せないので、致命的な問題（外�
 echo 'PASS templates: PR の紐付け・CI・マージの前の確認が、食い違いを PR を作った役へ戻し、直らないときは続く失敗の扱いに従い、手で書くマージの依頼の 3 の項目と実行の停止が設計のとおりである'
 
 now_section=$(awk '/^## 紐付いていない PR のその場の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
-for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> <見張り役の ID>' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
+for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視役の ID>' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
 	grep -qF "$phrase" <<<"$now_section"
 done
 ci_section=$(awk '/^## CI$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
 grep -qF 'squad-pr-watch ci-held <タスク>' <<<"$ci_section"
-grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <見張り役の ID>' <<<"$rearm_section"
+grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <監視役の ID>' <<<"$rearm_section"
 
 ! grep -qF "## マージ待ちの定期確認で起きたとき" "$root/common/skills/squad-handoff/references/leader-run-wake.md"
 decide_section=$(awk '/^### decide が流すマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
@@ -565,7 +565,7 @@ comment_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside
 for section in "$decide_section" "$rearm_section" "$comment_section"; do
 	grep -qF '`監視:`' <<<"$section"
 done
-echo 'PASS templates: 見張り役なしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つの節が名前を持つ'
+echo 'PASS templates: 監視役なしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つの節が名前を持つ'
 
 for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
 	grep -qx 'model: claude-sonnet-5-5' "$test_dir/runtime-claude-only/$role"
@@ -586,7 +586,7 @@ for token in USAGE_CHECK_PROJECT project-a USAGE_CHECK_MEMBER member-a; do
 done
 grep -qF '使用上限の監視 demo-member-a' "$test_dir/all/autopilots"
 grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/autopilots"
-echo 'PASS templates: 見張りはスクワッド外でホストの引数を使う'
+echo 'PASS templates: 監視はスクワッド外でホストの引数を使う'
 
 (
 	reply_step=$(awk '/^## 結果の出し方$/ {inside=1; next}
@@ -605,13 +605,13 @@ echo 'PASS templates: 見張りはスクワッド外でホストの引数を使�
 		>"$test_dir/output" 2>"$test_dir/error" || status=$?
 	reason=$(<"$test_dir/output")
 	[[ $status == 1 && $reason == 'CI の監視ロールを決められない（所有者が合わない）' ]]
-	grep -qxF 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' "$test_dir/error"
+	grep -qxF 'metadata に ci_watch_thread がありません。マージ待ちの監視を登録し直してください。' "$test_dir/error"
 	[[ ! -s $test_dir/posted.jsonl ]]
 	for token in '終了コード' '標準出力' '標準エラー' "${reason%%（*}" 'CI の監視ロールを読めない' --content-file; do
 		grep -qF -- "$token" <<<"$reply_step"
 	done
 )
-echo 'PASS templates: 所有者不一致と返信先欠落の両方を見張り役の非ゼロ終了の報告に渡す'
+echo 'PASS templates: 所有者不一致と返信先欠落の両方を監視役の非ゼロ終了の報告に渡す'
 
 awk -F'|' '!/^#/ && NF {if(NF!=3 || $2 !~ /^#[0-9a-f]+$/ || length($2)!=7 || seen[$1]++) exit 1; count++} END {if(count!=5) exit 1}' "$root/common/labels"
 for label in 開発 運用 検証 指示の改善 重要; do grep -q "^$label|" "$root/common/labels"; done

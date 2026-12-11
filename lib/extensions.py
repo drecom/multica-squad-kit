@@ -237,9 +237,9 @@ def materialize(kit, extension, target):
         p.write_text(p.read_text() + '\n' + (extension / 'autopilots.md').read_text())
     for p in (extension / 'monitor').glob('*'):
         if not re.fullmatch(r'squad-[a-z]+(?:-[a-z]+)*', p.name) or not p.is_file() or (kit / 'common/monitor' / p.name).exists():
-            fail('原本の見張りは置き換えられません')
+            fail('原本の監視スクリプトは置き換えられません')
         if '# multica-squad-kit-managed' not in p.read_text().splitlines():
-            fail('拡張の見張りに管理のマークがありません')
+            fail('拡張の監視スクリプトに管理のマークがありません')
         shutil.copy2(p, target / 'common/monitor' / p.name)
     for p in (extension / 'skills').glob('*'):
         if not key(p.name) or p.name.startswith('squad-') or not p.is_dir():

@@ -1278,7 +1278,7 @@ request() {
 	while IFS= read -r id; do
 		ids+=("$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster")")
 	done < <(jq -r '.[]' <<<"$selected")
-	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
 	{
@@ -1346,7 +1346,7 @@ register_ci() {
 	out=$("$script_dir/squad-pr-watch" ci "$issue" "$watcher" "$round" --leader "$leader" 2>"$work/pr-watch.err") || status=$?
 	if ((status != 0)); then
 		stop_for_ci_monitor_error "$status" "$out"
-		stop_leader 'CI の見張りを入れられない（squad-pr-watch ci が 0 以外で終わった）'
+		stop_leader 'CI の監視を入れられない（squad-pr-watch ci が 0 以外で終わった）'
 	fi
 }
 
@@ -1742,7 +1742,7 @@ write_merge_body() {
 				printf '紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `%s`\n' "$PR_URL"
 			fi
 			if [[ $WATCH_FAILED == true ]]; then
-				printf '紐付いていない PR の見張りを登録できませんでした。ホストでセットアップを流し直してください。\n'
+				printf '紐付いていない PR の監視を登録できませんでした。ホストでセットアップを流し直してください。\n'
 			else
 				printf '%s\n' "$WATCH_LINE"
 			fi
@@ -1965,7 +1965,7 @@ decide() {
 			keys+="${keys:+、}${role_key}"
 		done < <(jq -r '.roles[].key' <<<"$res")
 		leave_ci_wait "$issue" "$task"
-		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
 		{
 			[[ $form != final ]] || printf '見直しの種類: 最終レビュー\n'
@@ -2019,7 +2019,7 @@ decide() {
 			fi
 		fi
 		leave_ci_wait "$issue" "$task"
-		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "$role_id" >/dev/null || dfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'
+		"$script_dir/squad-review-wait" watch "$issue" "$round" --agent-id "$leader" "$role_id" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
 		{
 			printf '見直しの種類: 最終レビュー\n'
@@ -2230,7 +2230,7 @@ diagnose() {
 		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つロール: の行の置き方）'
 	fi
 
-	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'; }
+	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
 	status=0
 	out=$(squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || status=$?
 	rm -f -- "$body"

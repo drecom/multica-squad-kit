@@ -55,19 +55,19 @@ description: Multica のスクワッドでタスクを引き継ぐ、人間を�
 
 ## 実行の始めの確認
 
-GitHub に書き込む、または `squad-` の見張りを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。タスクのある実行は `squad-preflight --skill squad-handoff <タスク>`、タスクのない実行は `squad-preflight --skill squad-handoff` を流す。名前だけで呼び、絶対パスでは呼ばない。どちらもしない実行では、この確認は流さない。
+GitHub に書き込む、または `squad-` の監視スクリプトを呼ぶ実行は、ほかの処理より先に `squad-preflight` を流す。タスクのある実行は `squad-preflight --skill squad-handoff <タスク>`、タスクのない実行は `squad-preflight --skill squad-handoff` を流す。名前だけで呼び、絶対パスでは呼ばない。どちらもしない実行では、この確認は流さない。
 
 役の指示に `squad-preflight <タスク>` などほかの呼び方が書かれていても、この節の呼び方で呼ぶ。
 
 終了コード 0 のときだけ、以降の処理へ進む。0 以外は、見つからないときの 127 も含め、次のとおりにして止まる。
 
-1. GitHub の読み取り・書き込みも、見張りの呼び出しも行わない
-2. 「人間を呼んで止まるとき」の書式で呼ぶ人間をメンションしたコメントを投稿し、`multica issue status <タスク> in_review` でタスクを `in_review` にする。見張りを呼べないので、`squad-task-post` は使わない
+1. GitHub の読み取り・書き込みも、監視スクリプトの呼び出しも行わない
+2. 「人間を呼んで止まるとき」の書式で呼ぶ人間をメンションしたコメントを投稿し、`multica issue status <タスク> in_review` でタスクを `in_review` にする。監視を呼べないので、`squad-task-post` は使わない
 3. 報告に、使えなかったものと直し方を書く。`squad-preflight` の出力は、そのまま添える
 
-出力に `使い方: squad-preflight [<タスク>]` の行があれば、次のとおり報告する。「このホストの見張りが共通スキルより古いバージョンです。このホストで、動いているタスクがないときにセットアップを流し直してください」
+出力に `使い方: squad-preflight [<タスク>]` の行があれば、次のとおり報告する。「このホストの監視スクリプトが共通スキルより古いバージョンです。このホストで、動いているタスクがないときにセットアップを流し直してください」
 
-ガードと、タスクのない見張りの報告は、`references/preflight-stop.md` に従う。
+ガードと、タスクのない監視スクリプトの報告は、`references/preflight-stop.md` に従う。
 
 ## 書き込んでよいリポジトリ
 

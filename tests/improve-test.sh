@@ -568,7 +568,7 @@ python3 "$improve" select --watcher "$sel_dir/watcher.tsv" --snapshot "$sel_dir/
 [[ $status -eq 2 ]] || fail "select の時刻の形を断っていません（${status}）"
 echo '{"tasks": [{"identifier": "x"}]}' >"$sel_dir/bad-tasks.json"
 expect_error "タスクの一覧の形" "タスクの一覧の 1 件目" python3 "$improve" select --watcher "$sel_dir/watcher.tsv" --snapshot "$sel_dir/bad-tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05T00:00:00Z
-expect_error "見張りの記録の形" "見張りの記録" python3 "$improve" select --watcher "$fixtures/baseline/pdca-baseline-task-index.tsv" --snapshot "$sel_dir/tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05T00:00:00Z
+expect_error "監視の記録の形" "監視の記録" python3 "$improve" select --watcher "$fixtures/baseline/pdca-baseline-task-index.tsv" --snapshot "$sel_dir/tasks.json" --usage "$sel_dir/usage.json" --pass 1 --at 2026-12-05T00:00:00Z
 
 echo "== 選び方の規則（select）"
 python3 - "$root" "$test_dir" <<'PY'
@@ -1194,7 +1194,7 @@ result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improv
 assert result.returncode == 0 and len(json.loads(result.stdout)["tasks"]) == 7, result
 PY
 
-echo "== 見張りの拾う側（watch）"
+echo "== 監視の拾う側（watch）"
 watch_dir=$test_dir/watch
 uid() { printf '00000000-0000-4000-8000-%012x' "$1"; }
 project=$(uid 1) other_project=$(uid 2) squad=$(uid 3) sweeper=$(uid 10)
@@ -1438,7 +1438,7 @@ seen = sources(rows)
 assert len(seen) == len(set(seen)), seen
 PY
 
-echo "== 見張り: 掃除の分類を拾う・カーソルで二重に記録しない"
+echo "== 監視: 掃除の分類を拾う・カーソルで二重に記録しない"
 python3 - "$watch_dir" <<'PY'
 import json
 import sys
@@ -1507,7 +1507,7 @@ seen = sources(rows)
 assert len(seen) == len(set(seen)), seen
 PY
 
-echo "== 見張り: 前のパスが途中で止まっても同じ出来事を二度記録しない（1-2）"
+echo "== 監視: 前のパスが途中で止まっても同じ出来事を二度記録しない（1-2）"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1537,7 +1537,7 @@ seen = sources(rows)
 assert len(seen) == len(set(seen)) and len(rows) == len(before), seen
 PY
 
-echo "== 見張り: パスが重なったら 1 つだけが動く（3-3）"
+echo "== 監視: パスが重なったら 1 つだけが動く（3-3）"
 python3 - "$watch_dir" <<'PY'
 import fcntl
 import json
@@ -1570,7 +1570,7 @@ assert after.startswith(former) and old not in after[len(former):], after[len(fo
 (state / "improve-log.tsv").write_text(current + after[len(former):], encoding="utf-8")
 PY
 
-echo "== 見張り: 24 時間止まったら出る・写しを足す（1-5）"
+echo "== 監視: 24 時間止まったら出る・写しを足す（1-5）"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1634,7 +1634,7 @@ PY
 env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --store "$store" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
 	| python3 -c 'import json, sys; got = json.load(sys.stdin); assert got["stopped"] is False and got["last_pass"] == "2026-12-01T07:30:00Z", got'
 
-echo "== 見張り: 状態を失っても写しから立て直す・行が重ならない（7-5）"
+echo "== 監視: 状態を失っても写しから立て直す・行が重ならない（7-5）"
 python3 - "$watch_dir" <<'PY'
 import shutil
 import sys
@@ -1676,7 +1676,7 @@ state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
 assert state["copy_rows"] == len(rows) - 1 and state["watcher"] == uid(9), state
 PY
 
-echo "== 見張り: 写しがなければ基準値から作り直す・作れないときは何も作らない"
+echo "== 監視: 写しがなければ基準値から作り直す・作れないときは何も作らない"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1720,7 +1720,7 @@ cp "$watch_dir/state/improve-log.tsv" "$watch_dir/state-half/improve-log.tsv"
 expect_error "状態の片方だけ残った" "state.json がありません" "$watch_dir/run-watch.sh" --state "$watch_dir/state-half" --at 2026-12-03T09:00:00Z
 expect_error "パスの時刻が戻った" "前のパスの終わりより前" "$watch_dir/run-watch.sh" --at 2026-11-01T00:00:00Z
 
-echo "== 見張り: 実行の停止の理由を読む行の信頼"
+echo "== 監視: 実行の停止の理由を読む行の信頼"
 python3 - "$watch_dir" <<'PY'
 import os
 import sys
@@ -1753,7 +1753,7 @@ os.symlink(directory / "real.jsonl", file)
 assert improve.stop_rows(directory, "2026-12") == []
 PY
 
-echo "== 見張り: 判定と起票（2-1、2-2、2-4、3-1、3-2、3-4、4-1、4-4）"
+echo "== 監視: 判定と起票（2-1、2-2、2-4、3-1、3-2、3-4、4-1、4-4）"
 create_dir=$test_dir/create
 mkdir -p "$create_dir/guard/run-stops"
 chmod 700 "$create_dir/guard" "$create_dir/guard/run-stops"
@@ -2142,7 +2142,7 @@ PY
 expect_error "記録にない類のキー" "このキーの類が記録にありません" "$create_dir/run-recall.sh" c0123456789 --project "$project" --watcher "$create_dir/state/improve-log.tsv"
 expect_error "類のキーの形" "類のキー" "$create_dir/run-recall.sh" bad --project "$project" --watcher "$create_dir/state/improve-log.tsv"
 
-echo "== 見張り: 47 類での一覧照会と、正規の掃除のずれからの起票"
+echo "== 監視: 47 類での一覧照会と、正規の掃除のずれからの起票"
 usage_is '{"claude":{"week":{"used_percent":90},"session":{"used_percent":3}},"codex":{"week":{"used_percent":5}}}'
 cp "$create_dir/calls.jsonl" "$create_dir/calls-before-scale.jsonl"
 python3 - "$create_dir" "$sel_dir/watcher.tsv" <<'PY'

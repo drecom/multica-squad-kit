@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight issue-shop-1",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "squad-task-read issue-shop-1",

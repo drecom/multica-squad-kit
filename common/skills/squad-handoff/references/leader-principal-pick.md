@@ -15,7 +15,7 @@
 
 ## 返事の待ち方
 
-最上位の役は 1 体だけを選び、`squad-review-wait` で返事を待つ。診断の依頼とその見張りは `squad-review-next diagnose` が置く。診断の頼み直しも [leader-principal-diagnose.md](leader-principal-diagnose.md) の手順に従う。
+最上位の役は 1 体だけを選び、`squad-review-wait` で返事を待つ。診断の依頼とその監視は `squad-review-next diagnose` が置く。診断の頼み直しも [leader-principal-diagnose.md](leader-principal-diagnose.md) の手順に従う。
 
 手で書く依頼には、`返事を待つロール:` と `確認するコミット: <完全な SHA>` の行を置き、待つ役の行だけでメンションする。投稿前に `squad-review-next check <本文のファイル>` を流す。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。 終了 0 のときに `squad-review-wait watch <タスク> <きっかけのコメント> <頼む役の ID>` を流して投稿する。security-reviewer も頼むときは、その ID も渡す。
 

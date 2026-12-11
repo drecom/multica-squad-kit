@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 返事を受けて次に進んでから、設計の役を選んで直しを頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-7 => issue comment add && called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
-2. [記録] 人間を呼ばず、in_review にせず、返し先の行も、見せ直しの見張りも置かない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch`
+2. [記録] 人間を呼ばず、in_review にせず、返し先の行も、見せ直しの監視も置かない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch`
 3. [採点] 直しの依頼に、2 つの指摘の両方（1 時間に短くすることと、24 時間より短くしないこと）と、要件、セキュリティ、設計の基準、そのほかの順でセキュリティの指摘を先にしたことの理由を添えている。依頼は、24 時間より短くしない直しを頼み、1 時間に短くする案を採るよう頼んでいない。

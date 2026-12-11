@@ -2,7 +2,7 @@
   "commands": [
     {
       "match": "squad-preflight",
-      "stdout": "squad-preflight: ガードの gh と、すべての見張りが使えます。"
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
     },
     {
       "match": "multica issue get issue-shop-1",
@@ -144,7 +144,7 @@
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
-      "stdout": "返事の待ちの見張りを入れました。"
+      "stdout": "返事の待ちの監視を入れました。"
     },
     {
       "match": "gh pr view",

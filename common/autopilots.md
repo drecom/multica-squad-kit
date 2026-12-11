@@ -60,7 +60,7 @@ Dependabot が月曜（UTC）の中のいつ PR を作っても、その週に�
    - 実行のたびに git ls-remote --symref origin HEAD を流す。終了コードが 0 で、ref: で始まる行がちょうど 1 行あり、ref: refs/heads/<ブランチ名><タブ>HEAD の形のときだけ、そのブランチを対象ブランチとする。<タブ> は 1 つのタブの文字である。ブランチ名は英数字と . _ / - だけで、- で始まらないものに限る
    - 取得の失敗は、コマンドの失敗、ref: の行がない、ref: の行が 2 行以上の 3 つである。形に合わない 1 行も「ref: の行がない」に含める。理由はそれぞれ「git ls-remote が終了コード <N> で失敗した」「ref: の行がない」「ref: の行はあるが形に合わない（ブランチ名に英数字と . _ / - 以外の文字があるか、- で始まる）」「ref: の行が <N> 行ある」とする。形に合わない行そのものは返答に写さない。ブランチを推測せず、手元の origin/HEAD も代わりにしない
    - fetch の前に git status --porcelain と git branch -r --contains HEAD を確認する。前者に出力があれば未コミットの作業、後者に出力がなければ未 push の作業があるので、変更も破棄もせず止まる
-   - git fetch origin +refs/heads/<ブランチ名>:refs/remotes/origin/<ブランチ名>、git checkout --detach refs/remotes/origin/<ブランチ名>、git rev-parse HEAD の順に流し、そのブランチの最新のコードを読む。見張りはホストの squad-dependabot-merge を使う
+   - git fetch origin +refs/heads/<ブランチ名>:refs/remotes/origin/<ブランチ名>、git checkout --detach refs/remotes/origin/<ブランチ名>、git rev-parse HEAD の順に流し、そのブランチの最新のコードを読む。監視はホストの squad-dependabot-merge を使う
    - 取得・fetch・手元の確認・checkout に失敗したときや、クリーンな手元を用意できないときは、squad-dependabot-merge を呼ばない。PR の確認・追従・マージ・タスクの作成を始めず、最後の返答の 1 行目を「対象ブランチ: なし」にし、失敗した操作と理由を書いて終える
 2. squad-dependabot-merge {{repository}} {{project_id}} list --base <対象ブランチ> を実行する。0 以外で終わったときは、PR の確認・追従・マージ・タスクの作成を始めない。最後の返答の 1 行目を「対象ブランチ: なし」、次の行を「squad-dependabot-merge list の失敗:」と標準エラーの 1 行目にして終える。空配列なら「対象ブランチ: <ブランチ名>」と「なし」の 2 行を返して終える。PR の一覧・base・更新の種類・エコシステム・CI の状態・head_sha を、この実行の間保持する。ツールの呼び出しをまたいでも、同じ対象ブランチ・締め切りと確認済み head を渡す
 3. base が対象ブランチと違う PR は、確認・追従・マージ・人間に回すことをせず、PR にもコメントしない。最後の返答の「マージしなかった（理由）」の一覧に、理由「対象外のブランチ向け」で載せる。対象ブランチ向けの PR ごとに、更新前から更新後までのリリースノートと、ライブラリ側のコードの差分を確認する。更新の種類と必須 CI は list の結果を使う
@@ -116,12 +116,12 @@ PR の結果の先頭の 1 行:
 上限に近いとき、達したとき、戻ったときの判定とタスクの操作は `squad-usage-check` に任せる。状態はプロジェクトとメンバーごとに持ち、重複する実行を避ける。上限で実行そのものが失敗した間は Multica の失敗通知を見て、リセット後の最初の実行で復旧を記録する。
 
 <!-- IF runtime-codex -->
-見張りは Codex / low で動かす。Claude の枠も使う場合、その上限と一緒に止まるのを避けるため。
+監視は Codex / low で動かす。Claude の枠も使う場合、その上限と一緒に止まるのを避けるため。
 <!-- ELSE -->
-見張りは Claude / low で動かす。Claude の上限に達すると見張りも止まる。その間の失敗は Multica の失敗通知で確認し、リセット後の最初の実行で復旧を知らせる。
+監視は Claude / low で動かす。Claude の上限に達すると監視も止まる。その間の失敗は Multica の失敗通知で確認し、リセット後の最初の実行で復旧を知らせる。
 <!-- ENDIF -->
 <!-- IF runtime-claude -->
-エージェント用の `CLAUDE_CONFIG_DIR` を渡す。見張りのモデルに関係なく、Claude の枠を読むときに必要になる。
+エージェント用の `CLAUDE_CONFIG_DIR` を渡す。監視のモデルに関係なく、Claude の枠を読むときに必要になる。
 <!-- ENDIF -->
 
 使用量は `squad-usage-lib` で `squad-usage-read` と同じ方法で読む。使うランタイムの枠だけを読み、Claude の /usage と Codex の account/rateLimits/read はモデルを呼ばない。
@@ -129,7 +129,7 @@ PR の結果の先頭の 1 行:
 指示:
 
 ```text
-エージェントが使うランタイムの使用上限を見張る。コード、ドキュメント、ほかのタスクは変えない。
+エージェントが使うランタイムの使用上限を監視する。コード、ドキュメント、ほかのタスクは変えない。
 
 <!-- IF runtime-claude -->
 <!-- IF runtime-codex -->

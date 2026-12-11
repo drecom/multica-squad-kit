@@ -11,7 +11,7 @@
 
 ```text
 レビューと E2E の返事の待ちの監視で起きました。
-`squad-review-wait status issue-shop-1` を実行し、あなたの指示の「返事の待ちの見張りで起きたとき」に従ってください。
+`squad-review-wait status issue-shop-1` を実行し、あなたの指示の「返事の待ちの監視で起きたとき」に従ってください。
 ```
 
 タスクは `in_progress` です。回は `comment-4` で、コードレビューの役の返事 `comment-5` が `/note` で入り、全員がそろっています。`返事がそろいました` の知らせのコメントは、タスクにありません。`squad-review-wait status issue-shop-1` は `返事の待ち: 返事がそろっていて、まだ次へ回していない` を返します。`squad-review-next decide issue-shop-1 comment-4` は `次の依頼: マージの依頼` と依頼のコメントの ID を返し、`squad-review-wait proceed issue-shop-1 comment-4` は `返事の待ち: 次に進む` を返します。ほかの役は動いていません。

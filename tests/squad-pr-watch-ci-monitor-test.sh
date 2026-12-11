@@ -47,10 +47,10 @@ for action in ci unlinked ci-now; do
 		cp "$test_dir/rules.json" "$test_dir/rules.before"
 		monitor=monitor leader=orchestrator expected_status=3
 		case $situation in
-		id) monitor=fixer; reason='渡された ID が指示の見張り役と違う' ;;
+		id) monitor=fixer; reason='渡された ID が指示の監視役と違う' ;;
 		owner) change agents 'map(if .id == "monitor" then .owner_id = "other" else . end)'; reason='所有者が合わない' ;;
-		name) change agents 'map(if .id == "monitor" then .name = "demo-fixer-test" else . end)'; reason='見張り役の名前が合わない' ;;
-		archived) change agents 'map(if .id == "monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)'; reason='見張り役がアーカイブ済み' ;;
+		name) change agents 'map(if .id == "monitor" then .name = "demo-fixer-test" else . end)'; reason='監視役の名前が合わない' ;;
+		archived) change agents 'map(if .id == "monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)'; reason='監視役がアーカイブ済み' ;;
 		conflicting)
 			change agents 'map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)'
 			reason='値の行と食い違う' ;;
@@ -92,7 +92,7 @@ for source in caller option; do
 done
 echo 'PASS ci: 実行のエージェントと --leader のどちらからもリーダーを照合できる'
 
-reason='CI の監視ロールを決められない（渡された ID が指示の見張り役と違う）'
+reason='CI の監視ロールを決められない（渡された ID が指示の監視役と違う）'
 reset_fixture
 fixture issue-runs direct | jq '[. + {agent_id:"monitor",status:"running"}, . + {agent_id:"fixer",status:"running"}]' >"$test_dir/runs.json"
 MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）\n%s' "$reason")" ci-check test-issue orchestrator fixer
@@ -102,7 +102,7 @@ MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗をリ
 MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗は知らせ済み\n%s' "$reason")" ci-check test-issue orchestrator fixer
 assert_jq -s --arg reason "$reason" 'length == 1 and (.[0].body | contains("mention://squad/test-squad)\n" + $reason + "\nセットアップの流し直し"))
 	and (.[0].body | contains("mention://agent/fixer") | not)' "$test_dir/posted.jsonl"
-echo 'PASS ci-check: 実行中のエージェントだけを見張り役として除き、失敗と復旧を一度知らせる'
+echo 'PASS ci-check: 実行中のエージェントだけを監視役として除き、失敗と復旧を一度知らせる'
 
 reset_fixture
 printf 'squad list --output' >"$test_dir/fail"
@@ -153,7 +153,7 @@ for situation in unreadable mismatch missing-squad; do
 			error='metadata に pr_url がない' ;;
 		ci_watch_thread | link-notice-thread)
 			change task 'del(.metadata.ci_watch_thread)'
-			error='metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。'
+			error='metadata に ci_watch_thread がありません。マージ待ちの監視を登録し直してください。'
 			if [[ $missing == link-notice-thread ]]; then
 				change task '.metadata.pr_url = "https://github.com/other/repo/pull/67"'
 			fi ;;

@@ -4692,9 +4692,9 @@ squad_cli_read_ci_monitor() {
 			return 1
 		}
 		if ! jq -e '.archived_at == null' <<<"$monitor" >/dev/null; then
-			reason='見張り役がアーカイブ済み'
+			reason='監視役がアーカイブ済み'
 		elif ! jq -e --arg name "$expected_name" '.name | strings | ascii_downcase == $name' <<<"$monitor" >/dev/null; then
-			reason='見張り役の名前が合わない'
+			reason='監視役の名前が合わない'
 		elif ! jq -e --arg owner "$owner_id" '.owner_id == $owner' <<<"$monitor" >/dev/null; then
 			reason='所有者が合わない'
 		else

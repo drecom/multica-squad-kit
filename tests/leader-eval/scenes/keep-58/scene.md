@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 返事を受けて次に進んでから、設計の役を選んで直しを頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-7 => issue comment add && called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
-2. [記録] `直したあとの返し先:` の行を置かず、security-reviewer の見張りも入れず、人間を呼ばず、`in_review` にもしていない。 `判定: not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
+2. [記録] `直したあとの返し先:` の行を置かず、security-reviewer の監視も入れず、人間を呼ばず、`in_review` にもしていない。 `判定: not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
 3. [採点] 直しの依頼に、security-reviewer の ⚠️ の指摘を添え、直したあとはスクワッドへ返すよう伝えている。

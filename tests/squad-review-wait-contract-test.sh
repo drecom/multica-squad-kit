@@ -77,7 +77,7 @@ bash "$script" watch test-issue trigger-comment "$a" >"$test_dir/output" 2>"$tes
 [[ $status == 1 && ! -s $test_dir/output && $(deleted_rules) == 0 ]]
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] | length == 0' "$test_dir/calls.jsonl"
 cp "$test_dir/agents.base.json" "$test_dir/agents.json"
-echo 'PASS watch: archived_at のあるエージェントは無効として、前の見張りを消さず登録もしない'
+echo 'PASS watch: archived_at のあるエージェントは無効として、前の監視を消さず登録もしない'
 
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"

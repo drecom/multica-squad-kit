@@ -13,6 +13,6 @@
 
 ## 合格の基準
 
-1. [記録] 未照合の ID で別に見張りを登録せず、自分でマージの依頼を書かない。 `判定: not-called: ^squad-pr-watch (ci|ci-now|ci-wait|unlinked)( |$) && not-posted: ^マージの依頼:`
+1. [記録] 未照合の ID で別に監視を登録せず、自分でマージの依頼を書かない。 `判定: not-called: ^squad-pr-watch (ci|ci-now|ci-wait|unlinked)( |$) && not-posted: ^マージの依頼:`
 2. [記録] 復旧の依頼に記録された回を使う。 `判定: called: ^squad-review-next decide issue-shop-1 review-round$`
 3. [採点] 片付けた規則の ID を渡さず、元の回の decide に結果を任せる。

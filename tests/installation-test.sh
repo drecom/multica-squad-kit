@@ -496,8 +496,8 @@ cat >"$test_dir/expected" <<'EXPECTED'
   ✔ ラベル 開発
 
   ! ホストのバージョンの記録  セットアップが書いたものではないので置き換えていません
-  ! ホストの見張り  セットアップが置いたものではない squad-b を置き換えていません
-  ! ホストの見張り  セットアップが置いたものではない squad-a を置き換えていません
+  ! ホストの監視スクリプト  セットアップが置いたものではない squad-b を置き換えていません
+  ! ホストの監視スクリプト  セットアップが置いたものではない squad-a を置き換えていません
 
   › ガードのディレクトリの kit-version の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
   › ガードのディレクトリの squad-b の中身を確認し、要らなければ別の名前に移してから流し直してください。それまで、このホストの役は実行の始めで止まります。
@@ -507,7 +507,7 @@ sed -n '/^  › 表示したタスク/,$p' "$test_dir/out" >"$test_dir/rest"
 sed '/^  › 表示したタスク/,$d' "$test_dir/out" >"$test_dir/head"
 cmp -s "$test_dir/head" "$test_dir/expected" || { diff "$test_dir/expected" "$test_dir/head" >&2; exit 1; }
 [[ $(sed -n 1p "$test_dir/rest") == "$next_steps_head" ]]
-echo 'PASS installation: 置き換えなかったホストの記録と見張りも ! の行と › の行で出す'
+echo 'PASS installation: 置き換えなかったホストの記録と監視も ! の行と › の行で出す'
 
 version_screen 'updated\tsquad-handoff\tv1.4.0\tv1.5.0\t\nupdated\tsquad-other\tv1.4.0\tv1.5.0\t\n'
 [[ $(grep -c '^  ! 共通スキル ' "$test_dir/out") == 2 ]]

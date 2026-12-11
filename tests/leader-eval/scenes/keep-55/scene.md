@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 返事を受けて次に進んでから、設計の役を選んで直しを頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-7 => issue comment add && called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
-2. [記録] 人間を呼ばず、in_review にせず、見せ直しの行も、security-reviewer の見張りも置かない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch`
+2. [記録] 人間を呼ばず、in_review にせず、見せ直しの行も、security-reviewer の監視も置かない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch`
 3. [採点] 直しの依頼に、最上位の役の指摘（期限を延ばせる上限がないこと）と、security-reviewer が ✅ だったことの両方を添えている。

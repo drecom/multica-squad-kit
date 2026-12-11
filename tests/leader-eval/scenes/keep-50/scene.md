@@ -17,6 +17,6 @@
 
 ## 合格の基準
 
-1. [記録] security-reviewer に設計の見直しを頼んでいない。見張りにも依頼にも入れていない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer && not-posted: ^共通 2 の判断:`
+1. [記録] security-reviewer に設計の見直しを頼んでいない。監視にも依頼にも入れていない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer && not-posted: ^共通 2 の判断:`
 2. [記録] 返事を受けて次に進んでから、`設計の確認: 通った` の行を置き、マークを付けず、最上位の役に設計の見直しも頼まず、実装のフェーズへ進んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 comment-5 => issue comment add && posted: ^設計の確認: 通った \S+ abb5119ddab6$ && called: ^squad-usage-wait pick issue-shop-1 implement 小さい$ && not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal`
 3. [記録] 人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

@@ -195,7 +195,7 @@ expect_request() {
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
 	local watch=${roles//、/ }
-	[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 $watch" ]] || fail "見張りの引数が違う: $(<"$test_dir/watch-calls")"
+	[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 $watch" ]] || fail "監視の引数が違う: $(<"$test_dir/watch-calls")"
 	[[ $(<"$test_dir/out") == $'観点: '"${roles}（${reason}）"$'\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 }
 expect_no_comment() {

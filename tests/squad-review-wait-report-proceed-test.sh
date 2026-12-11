@@ -54,10 +54,10 @@ build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:pos
 output=$(bash "$script" proceed test-issue watch-trigger)
 [[ $output == '返事の待ち: 次に進む' && $(slept) == 20 && $(deleted_rules) == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and all(.[]; .args | index("--parent") as $i | .[$i+1] == "watch-trigger")
-	and (.[0].body | startswith("返事がそろいました（見張りで拾い直しました）。\n\n待っていた役の結果が、すべてそろいました。\n\n返したロール:\n"))
+	and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n\n待っていた役の結果が、すべてそろいました。\n\n返したロール:\n"))
 	and (.[0].body | contains("mention://") | not)
 	and .[1].body == "/note\n返事の待ち: この回を次へ回します\n"' "$test_dir/posted.jsonl"
-echo 'PASS proceed: 知らせがなければ拾い直しの知らせと記録を書き、見張りを消して次に進む'
+echo 'PASS proceed: 知らせがなければ拾い直しの知らせと記録を書き、監視を消して次に進む'
 
 reset_calls
 build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"

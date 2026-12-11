@@ -97,7 +97,7 @@ with_raw wrong-thread "$b" agent 3 '✅ qa: 指摘なし' <"$test_dir/direct-rev
 recovery_status=$'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
 check_status "$recovery_status" --early round
 check_status "$recovery_status" --timeout round
-check_status $'/note\n返事の待ち: 別の回の見張りなので何もしない' --early previous-round
+check_status $'/note\n返事の待ち: 別の回の監視なので何もしない' --early previous-round
 if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output" 2>"$test_dir/recover-error"; then exit 1; fi
 [[ ! -s $test_dir/posted.jsonl ]]
 (

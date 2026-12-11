@@ -247,14 +247,14 @@ state_sentence() {
 	login:*:unverified) echo 'ログインを確認できない。バージョンとログインを確認する' ;;
 	*:warn) echo '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる' ;;
 	*:limited) echo '使用上限に達した。リセットまで、このモデルのエージェントは失敗する' ;;
-	*:error) echo '使用量を取れなくなり、見張れていない。ログインや表示の形が変わっていないか確認する' ;;
+	*:error) echo '使用量を取れなくなり、監視できていない。ログインや表示の形が変わっていないか確認する' ;;
 	esac
 }
 
 write_description() {
 	local key=$1 level=$2 detail=$3 description
 	description=$(usage_tmpfile) || return 1
-	printf '%s\n\n%s\n\nこのタスクは使用上限の見張り（squad-usage-check）が作った。戻ったら、見張りがコメントして done にする。\n' \
+	printf '%s\n\n%s\n\nこのタスクは使用上限の監視（squad-usage-check）が作った。戻ったら、監視がコメントして done にする。\n' \
 		"$(state_sentence "$key" "$level")" "$detail" >"$description" || { rm -f -- "$description"; return 1; }
 	printf '%s\n' "$description"
 }
@@ -311,7 +311,7 @@ verify_task() {
 		return 0
 	fi
 	task_failed=true
-	echo "状態のファイルのタスク ${issue} は、このキー（${key}）の見張りが作ったものと合わない。更新せず、状態から外した" >&2
+	echo "状態のファイルのタスク ${issue} は、このキー（${key}）の監視が作ったものと合わない。更新せず、状態から外した" >&2
 	if jq -e --arg project "$USAGE_CHECK_PROJECT" --arg agent "${MULTICA_AGENT_ID-}" --arg prefix "$prefix" \
 		--arg issue "$issue" '
 		.id == $issue and .project_id == $project and .creator_type == "agent"

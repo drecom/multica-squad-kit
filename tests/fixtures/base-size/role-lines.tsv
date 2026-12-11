@@ -613,7 +613,7 @@ orchestrator	- `security-reviewer`: {{agent.security-reviewer.mention}}
 orchestrator	- `performance-reviewer`: {{agent.performance-reviewer.mention}}
 orchestrator	- `qa`: {{agent.qa.mention}}
 orchestrator	画面の変更は QA の E2E の結果とスクリーンショットを確認する。
-orchestrator	CI の見張り（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
+orchestrator	CI の監視（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 orchestrator	人間を呼んで止まるどの場面も、`squad-task-post <タスク> --status in_review --content-file <ファイル>` で結果を書き、ほかの役を呼ばない。
 orchestrator	役のメンションのリンクは「このスクワッドの役」にある。
 orchestrator	- プロジェクト名: {{project_name}}

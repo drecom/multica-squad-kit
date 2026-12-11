@@ -249,7 +249,7 @@ wait_status() {
 	fi
 	if [[ -n $anchor ]] && ! jq -e --arg anchor "$anchor" --arg mode "$timeout" '
 		.id == $anchor or ($mode != "--recovery-timeout" and .parent_id == $anchor)' <<<"$round" >/dev/null; then
-		printf '/note\n返事の待ち: 別の回の見張りなので何もしない\n'
+		printf '/note\n返事の待ち: 別の回の監視なので何もしない\n'
 		return 0
 	fi
 	missing=$(missing_of "$round")
@@ -766,7 +766,7 @@ proceed() {
 		return 0
 	fi
 	if [[ $(jq -r .ready <<<"$round") != true ]]; then
-		post_ready "$issue" "$trigger" "$round" "${READY_MARK}（見張りで拾い直しました）。" >/dev/null
+		post_ready "$issue" "$trigger" "$round" "${READY_MARK}（監視で拾い直しました）。" >/dev/null
 	fi
 	own=$(post_claim "$issue" "$trigger")
 	for attempt in 1 2; do

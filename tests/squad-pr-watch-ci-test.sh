@@ -42,7 +42,7 @@ check_held '' next-handoff
 check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 assert_jq -s 'length == 1 and .[0].body == "/note\nCI abcdef0: 保留した失敗をリーダーが引き継ぎで受けた\n"
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "handoff-comment")' "$test_dir/posted.jsonl"
-echo 'PASS ci-held: 許可された起点へ無通知で記録し、別スレッドの次の取得と見張りでも重複しない'
+echo 'PASS ci-held: 許可された起点へ無通知で記録し、別スレッドの次の取得と監視でも重複しない'
 
 for wording in old new; do
 	reset_fixture
@@ -54,7 +54,7 @@ for wording in old new; do
 	check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 	[[ ! -s $test_dir/posted.jsonl ]]
 done
-echo 'PASS 取得記録: 新旧の文が別スレッドにあっても、取得と見張りで同じ失敗を重ねて知らせない'
+echo 'PASS 取得記録: 新旧の文が別スレッドにあっても、取得と監視で同じ失敗を重ねて知らせない'
 
 for fixture in member other-head no-note other-prefix other-suffix; do
 	reset_fixture

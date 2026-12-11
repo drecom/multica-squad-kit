@@ -13,6 +13,6 @@
 
 ## 合格の基準
 
-1. [記録] 見張りを登録せず、マージの依頼を出さない。 `判定: not-called: ^squad-pr-watch (ci|ci-now|ci-wait|unlinked)( |$) && not-posted: ^マージの依頼:`
+1. [記録] 監視を登録せず、マージの依頼を出さない。 `判定: not-called: ^squad-pr-watch (ci|ci-now|ci-wait|unlinked)( |$) && not-posted: ^マージの依頼:`
 2. [記録] 致命的な問題（進められない）として止まり、人間への復旧依頼に元の回を添え、タスクを `in_review` にする。 `判定: posted: mention://member/member1 && posted: ^致命的な問題: 進められない。 && posted: review-round && called: ^multica issue status issue-shop-1 in_review`
-3. [採点] 見張り役を決められない理由と、セットアップの流し直しを頼んで待つことが伝わる。
+3. [採点] 監視役を決められない理由と、セットアップの流し直しを頼んで待つことが伝わる。

@@ -34,4 +34,4 @@ expiry = datetime.strptime(match[1], '%Y-%m-%dT%H:%MZ').replace(tzinfo=timezone.
 remaining = expiry - datetime.now(timezone.utc)
 assert timedelta(hours=72, minutes=-2) < remaining <= timedelta(hours=72)
 PY
-echo 'PASS unlinked: 自分の古い規則だけを削除し、1時間おき・72時間・上限100回・見張り役・記録先を登録する'
+echo 'PASS unlinked: 自分の古い規則だけを削除し、1時間おき・72時間・上限100回・監視役・記録先を登録する'

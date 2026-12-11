@@ -100,7 +100,7 @@ run
 for file in bin/gh git-hooks/pre-push codex/config.toml allowed-repos claude/credentials.json codex/auth.json; do cmp "$TEMPLATE_AGENT_HOME/$file" "$test_dir/original/$file"; done
 cmp "$root/common/monitor/squad-pr-watch" "$TEMPLATE_AGENT_HOME/bin/squad-pr-watch"
 grep -q 'マークのない既存' "$test_dir/err"
-echo 'PASS host: マークのない同居環境のガード・設定・資格情報・共有許可ファイルを変えず、専用の見張りだけ更新する'
+echo 'PASS host: マークのない同居環境のガード・設定・資格情報・共有許可ファイルを変えず、専用の監視だけ更新する'
 for file in squad-pr-link squad-pr-link-lib; do
  cmp "$root/common/monitor/$file" "$TEMPLATE_AGENT_HOME/bin/$file"
  [[ -x $TEMPLATE_AGENT_HOME/bin/$file ]]

@@ -315,7 +315,7 @@ project_version_completion() {
 		printf '  '
 		case $name in
 		__record__) ui_mark out warn 'ホストのバージョンの記録' "$text" ;;
-		__watcher__\ *) ui_mark out warn 'ホストの見張り' "$text" ;;
+		__watcher__\ *) ui_mark out warn 'ホストの監視スクリプト' "$text" ;;
 		*) ui_mark out warn "共通スキル $name" "$text" ;;
 		esac
 	done <<<"$lines"

@@ -310,7 +310,7 @@ expect_status() {
 expect_nothing_written() {
 	[[ ! -s $test_dir/posted.jsonl ]] || fail "コメントを書いてはいけない: $(<"$test_dir/posted.jsonl")"
 	[[ ! -s $test_dir/status-calls ]] || fail "状態を変えてはいけない: $(<"$test_dir/status-calls")"
-	[[ ! -s $test_dir/watch-calls ]] || fail "見張りを入れてはいけない: $(<"$test_dir/watch-calls")"
+	[[ ! -s $test_dir/watch-calls ]] || fail "監視を入れてはいけない: $(<"$test_dir/watch-calls")"
 }
 expect_leader() {
 	expect_status 3

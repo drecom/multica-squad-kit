@@ -179,7 +179,7 @@ for l in open(p).read().split('\n'):
 open(p, 'w').write('\n'.join(out))
 PY
 expect_fail '理由のない対象外の行' size "$d" 'FAIL フィクスチャ limits.tsv'
-echo 'PASS base-size: 上限を超える共通スキルの本体・役・場面は、守る値と直し方を添えて落ち、読む所のない索引の行と理由のない行も落ち、見張りの役は対象外になる'
+echo 'PASS base-size: 上限を超える共通スキルの本体・役・場面は、守る値と直し方を添えて落ち、読む所のない索引の行と理由のない行も落ち、監視の役は対象外になる'
 
 d="$test_dir/role-line-lost"
 copy_root "$d"
@@ -306,9 +306,9 @@ for f in "$root"/common/agents/*.md; do
 	name=$(basename "$f" .md)
 	case $name in
 	ci-monitor | dependabot-merger | usage-monitor)
-		! grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 見張りの役 ${name} が共通スキルを読んでいる" >&2; exit 1; } ;;
+		! grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 監視の役 ${name} が共通スキルを読んでいる" >&2; exit 1; } ;;
 	*)
 		grep -q '^skills: squad-handoff' "$f" || { echo "FAIL base-size: 役 ${name} が共通スキルを読んでいない" >&2; exit 1; } ;;
 	esac
 done
-echo 'PASS base-size: 読み方の 3 つの決まりは共通スキルの本体に 1 か所だけあり、見張りの 3 役を除くすべての役が共通スキルを読む'
+echo 'PASS base-size: 読み方の 3 つの決まりは共通スキルの本体に 1 か所だけあり、監視の 3 役を除くすべての役が共通スキルを読む'

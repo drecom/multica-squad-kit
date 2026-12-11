@@ -49,4 +49,4 @@ for shell in /bin/zsh /bin/bash; do
 		[[ $PATH == "$expected_bin:$CLAUDE_TEST_PATH" ]]
 	' shell-test "$test_dir/snapshot" "$test_dir/bin" "${commands[@]}"
 done
-echo 'PASS Claude shell: zsh と bash がスナップショット後に env.sh を読み、ガードと全見張りを名前で解決し、PATH を重ねない'
+echo 'PASS Claude shell: zsh と bash がスナップショット後に env.sh を読み、ガードと全監視スクリプトを名前で解決し、PATH を重ねない'

@@ -388,7 +388,7 @@ transition_case() {
 	echo "PASS 状態の変化: $key の $prev から $level で、新しい状態の文をコメントする"
 }
 t='[使用上限] 枠（claude:test-key）'
-transition_case claude:test-key "$t" warn error '使用量を取れなくなり、見張れていない。ログインや表示の形が変わっていないか確認する'
+transition_case claude:test-key "$t" warn error '使用量を取れなくなり、監視できていない。ログインや表示の形が変わっていないか確認する'
 transition_case claude:test-key "$t" error warn '使用上限が近い。重い作業の割り振りを控えるか、エージェントを別のランタイムのモデルに寄せる'
 l='[ログイン] 枠（login:claude）'
 transition_case login:claude "$l" warn error 'ログインしていない。このツールの役はすべて失敗する'
@@ -491,7 +491,7 @@ login_run 'claude codex'
 [[ $(created_title) == "$login_title" ]]
 jq -e '."login:claude".level == "error"' "$(login_state_file)" >/dev/null
 assert_no_leak
-echo 'PASS ログインの行: 見張らないランタイムには行もタスクもできない'
+echo 'PASS ログインの行: 監視しないランタイムには行もタスクもできない'
 
 login_prev_state() {
 	jq -n --arg l "$1" '{"login:claude": {level: $l, issue: env.TEST_LOGIN_ID, labeled: true}}' >"$(login_state_file)"

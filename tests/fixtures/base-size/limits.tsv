@@ -13,7 +13,7 @@ role	qa	20000	適用
 role	ux-reviewer	20000	適用	
 role	performance-reviewer	20000	適用	
 role	planner	20000	適用	
-role	dependabot-merger	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
-role	ci-monitor	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
-role	usage-monitor	20000	対象外	見張りの役。共通スキルを持たず、毎回読む文の対象にしない
+role	dependabot-merger	20000	対象外	監視の役。共通スキルを持たず、毎回読む文の対象にしない
+role	ci-monitor	20000	対象外	監視の役。共通スキルを持たず、毎回読む文の対象にしない
+role	usage-monitor	20000	対象外	監視の役。共通スキルを持たず、毎回読む文の対象にしない
 scene	*	50000	適用	

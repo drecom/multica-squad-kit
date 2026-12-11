@@ -583,7 +583,7 @@ def load_logs(watcher, sweep):
     try:
         watcher_rows = read_log(watcher)
     except ValueError as error:
-        raise ValueError(f"見張りの記録 {watcher}: {error}") from None
+        raise ValueError(f"監視の記録 {watcher}: {error}") from None
     try:
         sweep_rows = read_log(sweep, SWEEP_KINDS) if sweep is not None else []
     except ValueError as error:
@@ -1153,7 +1153,7 @@ def start(args, state, scratch):
     log = state / LOG_FILE
     data = read_state(state)
     if data is not None and (data["watcher"] != args.watcher or (args.store is not None and data["store"] != args.store)):
-        raise ValueError("保存した記録のタスクまたは見張りの ID が設定と違います")
+        raise ValueError("保存した記録のタスクまたは監視の ID が設定と違います")
     if log.exists():
         if data is None:
             raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録のタスクの写しから立て直してください")
@@ -1468,7 +1468,7 @@ def copy_out(data, state, now, scratch):
     path = Path(scratch) / LOG_ATTACHMENT
     path.write_text("".join(fresh), encoding="utf-8")
     cli(["issue", "comment", "add", data["store"], "--content",
-         f"見張りの記録の写し（{data['copy_rows'] + 1} 行目から {len(lines)} 行目）",
+         f"監視の記録の写し（{data['copy_rows'] + 1} 行目から {len(lines)} 行目）",
          "--attachment", str(path), "--allow-external-file", "--output", "json"])
     data["copy_rows"] = len(lines)
     data["copy_time"] = now
@@ -1779,26 +1779,26 @@ def main():
     seeder = subparsers.add_parser("seed", help="フェーズ 1 の基準値を判断の記録に入れる")
     seeder.add_argument("--source", type=Path, required=True, help="基準値の 3 つのファイルを置いたディレクトリ")
     seeder.add_argument("--log", type=Path, required=True, help="足す先の improve-log.tsv")
-    seeder.add_argument("--checksums", type=Path, help="SHA-256 の一覧（テスト用。見張りは渡さない）")
+    seeder.add_argument("--checksums", type=Path, help="SHA-256 の一覧（テスト用。監視は渡さない）")
     collector = subparsers.add_parser("logs", help="記録のタスクと掃除のタスクの写しを、書き手を検証して集める")
     collector.add_argument("--project", required=True, type=uuid_argument)
     collector.add_argument("--store", required=True, type=uuid_argument, help="記録のタスク")
-    collector.add_argument("--watcher", required=True, type=uuid_argument, help="見張りのアカウントの ID")
+    collector.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
-    collector.add_argument("--at", type=time_argument, help="見張りが止まっているかを見る時刻（既定は今）")
-    watcher_parser = subparsers.add_parser("watch", help="見張りの 1 回のパス。終わったタスクと失敗した実行を拾って記録する")
+    collector.add_argument("--at", type=time_argument, help="監視が止まっているかを見る時刻（既定は今）")
+    watcher_parser = subparsers.add_parser("watch", help="監視の 1 回のパス。終わったタスクと失敗した実行を拾って記録する")
     watcher_parser.add_argument("--project", required=True, type=uuid_argument)
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
-    watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="見張りを動かすアカウントの ID")
+    watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視を動かすアカウントの ID")
     watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で流すので実行の権限は要らない）")
     watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="期間の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
-    selector.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    selector.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     selector.add_argument("--sweep", type=Path, help="掃除の記録の写し")
     selector.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON）")
     selector.add_argument("--usage", type=Path, required=True, help="squad-usage-read の出力（JSON）")
@@ -1807,7 +1807,7 @@ def main():
     recaller = subparsers.add_parser("recall", help="類の前の試みの候補を集めて JSON で出す")
     recaller.add_argument("key")
     recaller.add_argument("--project", required=True, type=uuid_argument)
-    recaller.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    recaller.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     recaller.add_argument("--at", type=time_argument, help="期間の終わりの時刻（既定は今）")
     classifier = subparsers.add_parser("classify", help="期間の中の未分類に、分類の行がそろっているかを検証する")
     classifier.add_argument("--watcher", type=Path, required=True)
@@ -1822,7 +1822,7 @@ def main():
     drifter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     drifter.add_argument("--out", type=Path, help="出した行を足す先")
     resulter = subparsers.add_parser("results", help="改善のタスクごとに類の判定と、対策の前後の率を出す")
-    resulter.add_argument("--watcher", type=Path, required=True, help="見張りの記録（seed の行を含む）")
+    resulter.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
     resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
     resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決める役のエージェントの ID")

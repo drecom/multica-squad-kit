@@ -47,7 +47,7 @@ reset
 ci_final_ok
 echo 1 >"$test_dir/ci-status"
 run final-1
-expect_leader 'CI の見張りを入れられない'
+expect_leader 'CI の監視を入れられない'
 expect_call_lacks pr-watch-calls ci-wait
 echo 'PASS review-next-decide: 失敗ありはリーダーに任せ、書かない行は何も書かず、読めない出力は失敗にする'
 
@@ -77,4 +77,4 @@ printf 'CI 0123456: 失敗あり（テスト）\n' >"$test_dir/held-out"
 run final-1
 expect_status 0
 expect_call_lacks pr-watch-calls ci-held
-echo 'PASS review-next-decide: 保留した失敗は、CI を待っているタスクと、見張り役がある構成の最終レビューの回では読まない'
+echo 'PASS review-next-decide: 保留した失敗は、CI を待っているタスクと、監視役がある構成の最終レビューの回では読まない'

@@ -351,7 +351,7 @@ PY
   echo 'PASS setup changes: 更新を飛ばしたスキルの作成者への起票と既存の検証スキルとの差を入口から確認し、再実行で重ねない'
  fi
  if [[ $runtime_part != changes && $runtime_part != issues ]]; then
-  echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した見張りが通り、使わない側を求めない"
+  echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した監視スクリプトが通り、使わない側を求めない"
  fi
  if [[ $runtime_part == issues ]]; then
   echo 'PASS setup issues: 最後の起票の失敗でも登録済みの完了を表示し、再実行で残りの一件を復旧する'
