@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset ${!MULTICA_@}
 root=$1 run_dir=$2 id=$3 test=$4
 work="$run_dir/$id"
 limit=${SQUAD_KIT_TEST_TIMEOUT:-450}
