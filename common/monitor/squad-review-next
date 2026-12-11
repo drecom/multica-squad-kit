@@ -513,7 +513,7 @@ mismatched = [entry for entry in results if not matches(entry["result"], entry["
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
-        stop(f"確認したコミットが合わない役が名簿にない: {', '.join(unknown)}")
+        stop(f"確認したコミットが合わない役がロールの一覧にない: {', '.join(unknown)}")
     named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
@@ -1236,7 +1236,7 @@ request() {
 	task=$(squad_cli_read issue-get "$issue") || fail 'タスクを読めない'
 	pr=$(pr_of "$task") || fail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	url=$(jq -r .url <<<"$pr")
-	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドの名簿を読めない'
+	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
 	valid=$(valid_of "$roster")
 	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E の役がない'
 
@@ -1897,11 +1897,11 @@ decide() {
 	SQUAD=$(squad_cli_squad_for_round "$(<"$work/comments.json")" "$round") || squad_status=$?
 	[[ $squad_status != 3 ]] || stop_leader "$SQUAD"
 	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない（回を書いた役から `前の回:` をたどっても、リーダーの回に着かない）'
-	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドの名簿を読めない'
+	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドのロールの一覧を読めない'
 	printf '%s' "$roster" >"$work/roster.json"
 	leader=$(jq -r '.leader // empty' <<<"$roster")
 	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
-	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位の役を名簿から読めない'
+	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位の役をロールの一覧から読めない'
 	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
@@ -1929,7 +1929,7 @@ decide() {
 	*) dfail 'CI の監視ロールを読めない' ;;
 	esac
 	roster=$(jq -c --arg id "$ci_monitor" '.roles["ci-monitor"] = {id: $id}' <<<"$roster") \
-		|| dfail '名簿の CI の監視ロールを置き換えられない'
+		|| dfail 'ロールの一覧の CI の監視ロールを置き換えられない'
 	if [[ $action == merge ]]; then
 		for attempt in 1 2; do
 			MERGE_REDO_HEAD=''
@@ -1959,7 +1959,7 @@ decide() {
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1
-			mention=$(role_mention "$roster" "$role_key") || dfail "名簿にない役: $role_key"
+			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にない役: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
@@ -1989,7 +1989,7 @@ decide() {
 		;;
 	fix)
 		pick_role "$issue" "$round" fix '' "$task" "$work"
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正の役が名簿にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正の役がロールの一覧にない: $PICK_ROLE"
 		leave_ci_wait "$issue" "$task"
 		body=$(mktemp tmp/squad-review-fix.XXXXXX) || dfail '本文のファイルを作れない'
 		{
@@ -2006,7 +2006,7 @@ decide() {
 	final)
 		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
-		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役が名簿にない: $PICK_ROLE"
+		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位の役がロールの一覧にない: $PICK_ROLE"
 		range='PR の差分全体'
 		prev=$(jq -r '.previous // empty' <<<"$res")
 		if [[ -n $prev ]]; then
@@ -2207,8 +2207,8 @@ diagnose() {
 		exit 2
 	fi
 	mkdir -p tmp
-	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドの名簿を読めない'
-	mention=$(role_mention "$roster" "$role") || dgfail "名簿に ${role} がない"
+	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドのロールの一覧を読めない'
+	mention=$(role_mention "$roster" "$role") || dgfail "ロールの一覧に ${role} がない"
 	id=$(jq -r --arg role "$role" '.roles[$role].id' <<<"$roster")
 	cfg=$(jq -c --arg mention "$mention" --arg id "$id" --arg range "$SQUAD_READ_RANGE_DIAGNOSE" --arg range_design "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		'. + {mention: $mention, id: $id, read_range: $range, read_range_design: $range_design}' <<<"$cfg")
@@ -2256,7 +2256,7 @@ check_body() {
 	fi
 	leader=${MULTICA_AGENT_ID:-}
 	if [[ -z $leader ]]; then
-		echo 'MULTICA_AGENT_ID がないため、スクワッドの名簿を読めません' >&2
+		echo 'MULTICA_AGENT_ID がないため、スクワッドのロールの一覧を読めません' >&2
 		exit 2
 	fi
 	squad=$(squad_cli_squad_for_leader "$leader") || exit 2

@@ -40,8 +40,8 @@ jq '.assignee_id = "squad-other"' "$test_dir/issue.json" >"$test_dir/issue.new" 
 run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "担当が別のスクワッドのとき、回のスクワッドから決めていない: $(<"$test_dir/out")"
-grep -q 'squad-test' "$test_dir/calls.jsonl" || fail "回のスクワッドの名簿を読んでいない: $(<"$test_dir/calls.jsonl")"
-! grep -q 'squad-other' "$test_dir/calls.jsonl" || fail "担当の別のスクワッドの名簿を読んでいる: $(<"$test_dir/calls.jsonl")"
+grep -q 'squad-test' "$test_dir/calls.jsonl" || fail "回のスクワッドのロールの一覧を読んでいない: $(<"$test_dir/calls.jsonl")"
+! grep -q 'squad-other' "$test_dir/calls.jsonl" || fail "担当の別のスクワッドのロールの一覧を読んでいる: $(<"$test_dir/calls.jsonl")"
 jq 'map(select(.id == "squad-test"))' "$test_dir/squads.json" >"$test_dir/squads.new" && mv "$test_dir/squads.new" "$test_dir/squads.json"
 reset
 ok_round

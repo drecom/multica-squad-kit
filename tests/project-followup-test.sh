@@ -46,12 +46,12 @@ jq -e 'length==3 and all(.[]; .assignee_id|IN("agent-security-reviewer","agent-d
 cmp "$TEST_DB/agents.json" "$test_dir/agents-before"
 for role in codex-implementer codex-fixer codex-principal; do grep -q "demo-$role-owner" "$test_dir/err"; done
 jq -e 'length==3 and all(.[]; startswith("demo-codex-"))' "$TEST_DB/removed-targets.json" >/dev/null
-echo 'PASS followup: 使わなくなった役は名簿から外し、エージェントを消さずに名前を表示する'
+echo 'PASS followup: 使わなくなった役はロールの一覧から外し、エージェントを消さずに名前を表示する'
 unset TEST_DISABLED
 run
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
 jq -e 'any(.[]; .member_id=="agent-planner")' "$TEST_DB/roster.json" >/dev/null
-echo 'PASS followup: 役を戻すと同じ実 ID を名簿へ戻し、対応するオートパイロットを用意する'
+echo 'PASS followup: 役を戻すと同じ実 ID をロールの一覧へ戻し、対応するオートパイロットを用意する'
 
 jq 'map(if .assignee_id!="agent-usage-monitor" then .assignee_id="other-member-agent" | .description="Other member" else .project_id="another-project" | .description="Other project" end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 cp "$TEST_DB/autopilots.json" "$test_dir/other-autopilots"

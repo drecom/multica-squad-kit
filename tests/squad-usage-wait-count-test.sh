@@ -130,18 +130,18 @@ run fix
 expect_status 0
 [[ -z $(dispatch_calls) ]]
 grep -qxF 'ロール: claude-fixer' "$test_dir/out"
-echo 'PASS usage-wait: アーカイブ済みのエージェントとキーが合わない名前は、名簿に数えない'
+echo 'PASS usage-wait: アーカイブ済みのエージェントとキーが合わない名前は、ロールの一覧に数えない'
 
 reset
 set_roster claude-fixer
 run implement 小さい
 expect_status 1
-grep -qF '名簿に工程の役がない: implement' "$test_dir/err"
+grep -qF 'ロールの一覧に工程の役がない: implement' "$test_dir/err"
 reset
 set_roster claude-implementer
 run planner
 expect_status 1
-grep -qF '名簿に工程の役がない: planner' "$test_dir/err"
+grep -qF 'ロールの一覧に工程の役がない: planner' "$test_dir/err"
 reset
 cp "$test_dir/issue-member.json" "$test_dir/issue.current.json"
 cp "$test_dir/issue.json" "$test_dir/issue.saved.json"
@@ -150,7 +150,7 @@ run implement 小さい
 expect_status 1
 grep -qF 'タスクの担当がスクワッドではない' "$test_dir/err"
 cp "$test_dir/issue.saved.json" "$test_dir/issue.json"
-echo 'PASS usage-wait: 工程の役が名簿になければ、担当がスクワッドでなければ、終了 1'
+echo 'PASS usage-wait: 工程の役がロールの一覧になければ、担当がスクワッドでなければ、終了 1'
 
 wait_setup -100
 run planner

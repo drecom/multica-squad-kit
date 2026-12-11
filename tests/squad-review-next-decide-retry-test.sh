@@ -121,7 +121,7 @@ add round-1 orchestrator "確認するコミット: $sha"$'\n'"返事を待つ�
 result round-1 qa ✅ "$sha" なし
 result round-1 ghost ✅ "$old" なし
 run round-1
-expect_leader '名簿にない: ghost'
+expect_leader 'ロールの一覧にない: ghost'
 echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、頼み直した回でも合わなければリーダーに任せる'
 
 reset

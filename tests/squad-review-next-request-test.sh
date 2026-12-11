@@ -49,7 +49,7 @@ set_roster orchestrator qa
 set_files README.md
 run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
-echo 'PASS review-next: 名簿にある役だけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
+echo 'PASS review-next: ロールの一覧にある役だけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
 
 reset
 echo 1 >"$test_dir/watch-status"

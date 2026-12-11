@@ -93,7 +93,7 @@ assert {p['assignee_id'] for p in pilots} == {agents[r]['id'] for r in ('securit
 for pilot in pilots:
     triggers = json.loads((db / ('triggers-' + pilot['id'] + '.json')).read_text())
     assert len(triggers) == 1 and triggers[0]['kind'] == 'schedule'
-print(f'PASS project runtimes first: {selected} だけの名簿の組と数・オートパイロットの組を登録する')
+print(f'PASS project runtimes first: {selected} だけのロールの一覧の組と数・オートパイロットの組を登録する')
 
 display = output.read_text()
 assert display.count('\n  ✔ ') == 6 + len(roles) + 1 + len(pilots) + 1

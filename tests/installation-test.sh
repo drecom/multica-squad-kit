@@ -136,7 +136,7 @@ for role in usage-monitor dependabot-merger planner; do
  [[ $(grep -c '^  ! ' "$test_dir/out") == 1 ]]
  grep -q '^  ! スクワッド DEMO-OWNER  ' "$test_dir/out"
 done
-echo 'PASS installation: 監視の 3 役と外した役が名簿に残っていれば要確認にする'
+echo 'PASS installation: 監視の 3 役と外した役がロールの一覧に残っていれば要確認にする'
 
 for change in '.triggers.scheduled[0].cron_expression="0 0 * * *"' '.triggers.scheduled[0].timezone="UTC"' '.triggers.scheduled[0].enabled=false' '.autopilots[0].description="old"' '.triggers["event-only"][0].enabled=false'; do
  case_number=$((case_number+1)); new_case "autopilot-$case_number"
@@ -175,7 +175,7 @@ edit '.autopilots[0].assignee_id="agent-other-member"'
 printf '%s\n' 'squad member list' >"$TEST_DB/fail-read"
 run
 grep -qxF "$HELD_ROW" "$test_dir/out"
-echo 'PASS installation: 名簿にない役の担当も保持にする。名簿は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
+echo 'PASS installation: ロールの一覧にない役の担当も保持にする。ロールの一覧は読まず、スクワッドの読み取りは一覧 1 回と詳細 1 回'
 
 new_case held-self-other-key
 edit '.autopilots[0].assignee_id="agent-self-other-key"'

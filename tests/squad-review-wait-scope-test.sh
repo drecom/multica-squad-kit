@@ -28,7 +28,7 @@ run_scope() {
 	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl && -z $(<"$test_dir/sleeps.log") ]] \
 		|| { echo 'scope が何かを書いた' >&2; exit 1; }
 	[[ -z $(jq -c 'select(.[0:3] != ["issue","comment","list"] and .[0:2] != ["squad","list"] and .[0] != "version")' "$test_dir/calls.jsonl") ]] \
-		|| { echo 'scope がコメントと名簿を読む以外の CLI を呼んだ' >&2; exit 1; }
+		|| { echo 'scope がコメントとロールの一覧を読む以外の CLI を呼んだ' >&2; exit 1; }
 }
 follow='読む範囲: 従う'
 old_role=$(jq -rn '"\u5f79"')

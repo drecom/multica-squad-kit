@@ -155,8 +155,8 @@ echo 'PASS diagnose: 値が複数行・空・行頭の空白・制御文字・�
 prepare
 set_members orchestrator "$xp_id"
 run_diag --times 2 --failure 同じ誤り 検証
-expect_code 1 '名簿にない最上位の役'
-[[ $(posted_count) == 0 && $err == *claude-principal* ]] || fail "名簿にない役は、書かずに終了 1: ${err}"
+expect_code 1 'ロールの一覧にない最上位の役'
+[[ $(posted_count) == 0 && $err == *claude-principal* ]] || fail "ロールの一覧にない役は、書かずに終了 1: ${err}"
 prepare
 rm -f "$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
@@ -180,7 +180,7 @@ expect_code 1 '投稿の失敗'
 expect_watch '投稿の失敗' "$cp_id"
 [[ $(posted_count) == 0 && $err == *'投稿'* ]] || fail "投稿に失敗した: ${err}"
 [[ $(deleted_rules) -ge 1 ]] || fail '投稿に失敗したら、入れた見張りを外す'
-echo 'PASS diagnose: 名簿にない役・読めないファイル・見張りの失敗は終了 1、投稿の失敗は見張りを外して終了 1 になる'
+echo 'PASS diagnose: ロールの一覧にない役・読めないファイル・見張りの失敗は終了 1、投稿の失敗は見張りを外して終了 1 になる'
 prepare
 printf 'CI の行 1\n  字下げした行\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り '検証が失敗'

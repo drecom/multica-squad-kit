@@ -20,7 +20,7 @@ run_check() {
 	err=$(<"$test_dir/check-err")
 	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl ]] || { echo 'check は何も書いてはいけない' >&2; exit 1; }
 	assert_jq -s 'all(.[]; (.[0] == "squad" or .[0] == "agent") and (.[1] == "list" or .[1] == "member" or .[1] == "get"))' "$test_dir/calls.jsonl" \
-		|| { echo "check は名簿を読むだけでなければならない: $(<"$test_dir/calls.jsonl")" >&2; exit 1; }
+		|| { echo "check はロールの一覧を読むだけでなければならない: $(<"$test_dir/calls.jsonl")" >&2; exit 1; }
 }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -120,8 +120,8 @@ MULTICA_AGENT_ID=nobody bash "$next" check "$body_file" >"$test_dir/out" 2>"$tes
 printf 'squad member list' >"$test_dir/fail"
 bash "$next" check "$body_file" >"$test_dir/out" 2>"$test_dir/err" && code=0 || code=$?
 rm -f "$test_dir/fail"
-[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "名簿を読めないとき終了 2 でない: $code $(<"$test_dir/out") $(<"$test_dir/err")"
-echo 'PASS review-next check: 名簿を読めないときは、何も出さず標準エラーに理由を出して終了 2'
+[[ $code == 2 && ! -s $test_dir/out && -s $test_dir/err ]] || fail "ロールの一覧を読めないとき終了 2 でない: $code $(<"$test_dir/out") $(<"$test_dir/err")"
+echo 'PASS review-next check: ロールの一覧を読めないときは、何も出さず標準エラーに理由を出して終了 2'
 
 expect_usage() {
 	local label=$1
@@ -167,7 +167,7 @@ run_record() {
 	reset_calls
 	out=$(env -u MULTICA_AGENT_ID bash "$next" check --record "$1" 2>"$test_dir/check-err") || code=$?
 	err=$(<"$test_dir/check-err")
-	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl && ! -s $test_dir/calls.jsonl ]] || fail 'check --record は何も書かず、名簿も読んではいけない'
+	[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl && ! -s $test_dir/calls.jsonl ]] || fail 'check --record は何も書かず、ロールの一覧も読んではいけない'
 }
 expect_record() {
 	printf '%s\n' "$4" >"$body_file"

@@ -362,13 +362,13 @@ pick() {
 			role=$codex_role
 			lineage=Codex
 		else
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程の役がない: $process" >&2
 			return 1
 		fi
 	else
 		role=$process
 		if ! model=$(jq -er --arg r "$role" '.[$r].model' <<<"$roles"); then
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程の役がない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
@@ -526,7 +526,7 @@ load_answer_record() {
 	local leader=$1 marked records
 	[[ -z $record_loaded ]] || return 0
 	if [[ -z ${squad_id:-} ]]; then
-		echo '名簿にスクワッドの ID がないため、使用率の答えの記録を読めない' >&2
+		echo 'ロールの一覧にスクワッドの ID がないため、使用率の答えの記録を読めない' >&2
 		return 1
 	fi
 	if ! marked=$(answer_marked_tasks "$squad_id"); then
@@ -574,12 +574,12 @@ answer_state() {
 		elif [[ $has_codex == true ]]; then
 			lineage=Codex
 		else
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程の役がない: $process" >&2
 			return 1
 		fi
 	else
 		if ! model=$(jq -er --arg r "$process" '.[$r].model' <<<"$roles"); then
-			echo "名簿に工程の役がない: $process" >&2
+			echo "ロールの一覧に工程の役がない: $process" >&2
 			return 1
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi

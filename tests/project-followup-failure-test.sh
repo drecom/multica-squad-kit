@@ -16,7 +16,7 @@ echo 'PASS followup: スクワッドかオートパイロットの値が不足�
 TEST_BAD_ROSTER=yes deny; no_writes
 TEST_FAIL='squad member list' deny; no_writes
 TEST_FAIL='agent list' deny; no_writes
-echo 'PASS followup: 名簿・エージェントの取得失敗や不正な名簿は空集合と読み替えず止まる'
+echo 'PASS followup: ロールの一覧・エージェントの取得失敗や不正なロールの一覧は空集合と読み替えず止まる'
 TEST_FAIL='squad update' deny; no_autopilot_writes
 run
 echo 'PASS followup: スクワッド更新の失敗を返し、再実行で続けられる'
@@ -25,7 +25,7 @@ reset_db
 TEST_FAIL='squad member add' deny; no_autopilot_writes
 run
 [[ $(jq length "$TEST_DB/roster.json") == 18 ]]
-echo 'PASS followup: メンバー追加の失敗後も、再実行で重複なく名簿がそろう'
+echo 'PASS followup: メンバー追加の失敗後も、再実行で重複なくロールの一覧がそろう'
 reset_db
 TEST_FAIL='autopilot trigger-add' deny
 [[ $(jq length "$TEST_DB/autopilots.json") == 1 ]]
@@ -40,7 +40,7 @@ export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
 run
 jq -e 'length==15 and all(.[]; .member_id|startswith("agent-codex-")|not)' "$TEST_DB/roster.json" >/dev/null
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
-echo 'PASS followup: 使わないランタイムの役は名簿に入れず、定期確認は全部作る'
+echo 'PASS followup: 使わないランタイムの役はロールの一覧に入れず、定期確認は全部作る'
 unset TEST_DISABLED
 reset_db
 jq '.creator_id="another"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"

@@ -655,8 +655,8 @@ comments \
 	<(comment o4 member user-1 "$(ago 600)" '' $'区切り: 1\n済んだこと: a') \
 	>"$stub_dir/comments.json"
 run state $TASK
-expect_status 0 'state 名簿にない作者'
-[[ -z $out ]] || fail "名簿の 3 役でない作者の区切りを出しています: $out"
+expect_status 0 'state ロールの一覧にない作者'
+[[ -z $out ]] || fail "ロールの一覧の 3 役でない作者の区切りを出しています: $out"
 
 comments <(state_cut c1 $IMPL "$(ago 600)") >"$stub_dir/comments.json"
 CALLER=$LEADER run state $TASK
@@ -675,7 +675,7 @@ expect_status 1 'state 実行の一覧を読めない'
 rm "$stub_dir/runs-fail"
 touch "$stub_dir/roster-fail"
 run state $TASK
-expect_status 1 'state 名簿を読めない'
+expect_status 1 'state ロールの一覧を読めない'
 rm "$stub_dir/roster-fail"
 echo 'not json' >"$stub_dir/runs.json"
 run state $TASK

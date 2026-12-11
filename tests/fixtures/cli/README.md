@@ -78,7 +78,7 @@ Multica と合わせた取り込みでは、外部で採取した応答のディ
 
 PR・コメントの `user`、チェックの `app` は、[GitHub の公開 OpenAPI](https://github.com/github/rest-api-description/blob/main/descriptions/api.github.com/api.github.com.json)で null 可の必須欄である。PR の `author` も [GraphQL の仕様](https://docs.github.com/en/graphql/reference/pulls)では null 可である。公開元で null の形は取れなかったため「見本なし」と記録し、子の欄を条件付きとしてテストする。
 
-## 名簿の読み取り
+## ロールの一覧の読み取り
 
 `squad-member-list.json` は、`capture-cli-fixtures.py` の `{squad}` の読み取りと同じ手順で、同じ CLI のバージョンから `multica squad member list` を採取した。メンバーの種類は `agent` と `member` の 2 つで、ID は採取内で共通の対応表を使い、`fixture-roster-id-` で始める。ほかの見本の ID とは比較しない。`agent-get` の `model` と `squad-list` の `creator_id` は、保存済みの実物の見本が元から持つ欄である。
 

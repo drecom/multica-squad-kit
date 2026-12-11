@@ -124,7 +124,7 @@ reset
 printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
 run implement 小さい
 expect_status 0
-echo 'PASS usage-wait: 担当がメンバーのタスクでも、呼び出したリーダーのスクワッドの名簿で選び、リーダーを決められなければ担当のスクワッドへ戻る'
+echo 'PASS usage-wait: 担当がメンバーのタスクでも、呼び出したリーダーのスクワッドのロールの一覧で選び、リーダーを決められなければ担当のスクワッドへ戻る'
 
 echo 2 >"$test_dir/dispatch-status"
 : >"$test_dir/dispatch-out"
@@ -247,7 +247,7 @@ run designer
 expect_status 3
 expect_out "使用率の待ち: designer を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ -z $(dispatch_calls) ]]
-echo 'PASS usage-wait: planner と designer は、名簿の役のモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
+echo 'PASS usage-wait: planner と designer は、ロールの一覧の役のモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
 
 reset
 set_roster claude-implementer

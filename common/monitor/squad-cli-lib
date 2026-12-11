@@ -3867,7 +3867,7 @@ def final_check(i, hops=0):
         return False, "前の回がレビューと E2E の認める回でないか、前の回より後に書かれていない"
     found = mentions(i)
     if len(found) != 1 or found[0] not in principals:
-        return False, "返事を待つ役が名簿の最上位の役 1 つだけでない"
+        return False, "返事を待つ役がロールの一覧の最上位の役 1 つだけでない"
     commit = field(i, "確認するコミット:")
     if not commit or commit != field(pid, "確認するコミット:"):
         return False, "確認するコミット: が前の回と違う"
@@ -4583,7 +4583,7 @@ squad_cli_read_roster() {
 		task=$(squad_cli_read issue-get "$issue") || return 1
 		squad_id=$(jq -r 'if .assignee_type == "squad" then .assignee_id else "" end' <<<"$task")
 		if [[ -z $squad_id ]]; then
-			echo "タスクの担当がスクワッドではないため、名簿を読めない: $issue" >&2
+			echo "タスクの担当がスクワッドではないため、ロールの一覧を読めない: $issue" >&2
 			return 1
 		fi
 	fi

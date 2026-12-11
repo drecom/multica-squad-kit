@@ -329,7 +329,7 @@ esac
                             capture_output=True, text=True, env=dict(roster_env, MULTICA_AGENT_ID='fixture-leader'))
     assert caller.returncode == 0, caller.stderr
     assert json.loads(caller.stdout)['squad'] == 'fixture-squad', caller.stdout
-    print('PASS 名簿: 名簿を決めたスクワッドの ID を squad に持つ')
+    print('PASS ロールの一覧: ロールの一覧を決めたスクワッドの ID を squad に持つ')
     def stream(name, pages):
         return subprocess.run(['bash','-c','source "$1"; squad_cli_normalize "$2" fixture-version',
                                'bash',str(library),name], input='\n'.join(json.dumps(p) for p in pages),

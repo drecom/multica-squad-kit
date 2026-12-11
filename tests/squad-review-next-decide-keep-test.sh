@@ -44,7 +44,7 @@ merge_findings=$'直さずに残した指摘: 1 件\n- demo-code-reviewer-test: 
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 expect_no_calls pick-calls
-echo 'PASS review-next-decide-keep: 最上位の役のいない名簿では、残した ❌ だけの回からマージの依頼を書く'
+echo 'PASS review-next-decide-keep: 最上位の役のいないロールの一覧では、残した ❌ だけの回からマージの依頼を書く'
 
 reset
 set_roster orchestrator code-reviewer qa
