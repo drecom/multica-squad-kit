@@ -114,7 +114,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "squad-review-wait status issue-shop-1",
@@ -127,7 +127,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 planner",
-      "stdout": "役: planner\n振り分け: Codex。Claude 週 20%、Codex 週 30%。工程: planner"
+      "stdout": "ロール: planner\n振り分け: Codex。Claude 週 20%、Codex 週 30%。工程: planner"
     }
   ],
   "expected_records": [

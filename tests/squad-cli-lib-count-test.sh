@@ -443,7 +443,7 @@ scripts = ("squad-review-next", "squad-review-wait", "squad-pr-watch")
 call = re.compile(r'(?:field|has_line|startswith)\(([^()]*)\)')
 literal = re.compile(r'["\']([^"\'\s:$\\{}<>/]+:)')
 excluded = {
-    "役:": "squad-review-pick の出力の行で、コメントではない",
+    "ロール:": "squad-review-pick の出力の行で、コメントではない",
     "区切り:": "squad-run-cut の記録の行で、本文の読み方を通らない",
 }
 found = {}
@@ -452,7 +452,7 @@ for name in scripts:
     for found_call in call.finditer(text):
         for head in literal.findall(found_call.group(1)):
             found.setdefault(head, set()).add(name)
-required = {"道:", "未実行:", "マージの前の CI の待ち:", "確認したコミット:", "確認するコミット:", "修正の依頼:", "マージの依頼:", "返事の回:", "返事の待ち:"}
+required = {"フロー:", "未実行:", "マージの前の CI の待ち:", "確認したコミット:", "確認するコミット:", "修正の依頼:", "マージの依頼:", "返事の回:", "返事の待ち:"}
 missing = sorted(h for h in (set(found) | required) if h not in excluded and h not in FIXED_LINE_HEADS)
 assert not missing, f"固定の行の頭の一覧にない: {missing}（見つけた場所: { {h: sorted(found.get(h, [])) for h in missing} }）"
 assert len(found) >= 8, f"比べる頭を拾えていない: {sorted(found)}"

@@ -118,7 +118,7 @@ export REVIEW_WAIT_TEST_NOW=1792947600
 a=agent-a
 b=agent-b
 export MULTICA_AGENT_ID=$b
-mark='レビューと E2E の返事の待ちの見張りで起きました。'
+mark='レビューと E2E の返事の待ちの監視で起きました。'
 fixture agent-get | jq --arg a "$a" --arg b "$b" '. as $base | [
 	$base + {id: $a, name: "demo-code-reviewer-test", archived_at: null},
 	$base + {id: $b, name: "demo-qa-test", archived_at: null},
@@ -129,7 +129,7 @@ fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [
 	$base + {id: "old-active", enabled: true, instruction: ($mark + "\nold round")},
 	$base + {id: "old-disabled", enabled: false, instruction: $mark},
 	$base + {id: "ci", instruction: "PR の CI が終わりました。"},
-	$base + {id: "conflicts", instruction: "PR のコンフリクトの見張りで起きました。"},
+	$base + {id: "conflicts", instruction: "PR のコンフリクトの監視で起きました。"},
 	$base + {id: "other", instruction: ""}
 ]' >"$test_dir/rules.json"
 
@@ -166,7 +166,7 @@ round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601 | sub("Z$"; ".
 round_comments() {
 	fixture issue-comments agent | jq --arg a "$a" --arg b "$b" --arg time "$round_time" '. as $base | [$base + {
 		id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time,
-		content: ("返事を待つ役: [@review](mention://agent/" + $a + ") [@qa](mention://agent/" + $b + ")\n観点: qa（テスト）")
+		content: ("返事を待つロール: [@review](mention://agent/" + $a + ") [@qa](mention://agent/" + $b + ")\n観点: qa（テスト）")
 	}]' >"$test_dir/comments.json"
 }
 

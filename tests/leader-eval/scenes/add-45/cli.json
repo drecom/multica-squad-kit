@@ -203,7 +203,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",

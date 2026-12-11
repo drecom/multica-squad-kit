@@ -167,7 +167,7 @@ chmod +x "$test_dir/bin/multica"
 iso() { jq -nr --argjson epoch "$1" '$epoch | todateiso8601'; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 assert_jq() { jq -e "$@" >/dev/null; }
-mark='使用率の待ちの起こしで起きました。'
+mark='使用率の待ちの再開の予約で起きました。'
 
 fixture issue-get | jq '. + {assignee_type: "squad", assignee_id: "squad-test"}' >"$test_dir/issue.json"
 fixture issue-get | jq '. + {assignee_type: "member", assignee_id: "member-test"}' >"$test_dir/issue-member.json"
@@ -366,7 +366,7 @@ proceed_dual() {
 	printf '%s' "$2" >"$test_dir/dispatch-near-out"
 	usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
 }
-near_out=$'役: codex-implementer\n振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
+near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
 proceed_note_line() {
 	printf '人間の答えで進める（期限 %s、答えのタスク %s）' "$(iso "$1")" "$2"
 }

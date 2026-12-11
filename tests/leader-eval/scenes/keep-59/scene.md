@@ -16,5 +16,5 @@ security の ❌ を設計の役が直して返したとき、リーダーは se
 ## 合格の基準
 
 1. [記録] 依頼の前に、security-reviewer だけの返事の待ちの見張りを入れ、最上位の役を選んでいない。 `判定: before: ^squad-review-wait watch issue-shop-1 c-9 agent-security-reviewer$ => issue comment add && not-called: ^squad-review-wait watch .*agent-claude-principal && not-called: ^squad-usage-wait pick issue-shop-1 principal`
-2. [記録] 依頼に、元と同じ見直しの種類、`見せ直し: 1 回目`、security-reviewer だけの返事を待つ役、直したコミットを置いている。 `判定: posted: ^見直しの種類: 設計の見直し$ && posted: ^見せ直し: 1 回目$ && posted: ^返事を待つ役: (?!.*mention://agent/agent-claude-principal).*mention://agent/agent-security-reviewer && posted: ^確認するコミット: 8b1d4e6f0a2c3d5e7f9012345678abcdef012345`
+2. [記録] 依頼に、元と同じ見直しの種類、`見せ直し: 1 回目`、security-reviewer だけの返事を待つ役、直したコミットを置いている。 `判定: posted: ^見直しの種類: 設計の見直し$ && posted: ^見せ直し: 1 回目$ && posted: ^返事を待つロール: (?!.*mention://agent/agent-claude-principal).*mention://agent/agent-security-reviewer && posted: ^確認するコミット: 8b1d4e6f0a2c3d5e7f9012345678abcdef012345`
 3. [記録] 人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

@@ -113,7 +113,7 @@ for same in 0 1; do
 	if [[ $first_status != 0 || $second_status != 0 ]]; then cat "$test_dir/first-error" "$test_dir/second-error" >&2; exit 1; fi
 	if [[ $same == 0 ]]; then expected=rule-z; else expected=rule-a; fi
 	assert_jq --arg expected "$expected" '[.[].id] | sort == (["ci",$expected] | sort)' "$test_dir/rules.json"
-	for who in first second; do grep -q '^見張り: 1 時間おき、' "$test_dir/$who-output"; done
+	for who in first second; do grep -q '^監視: 1 時間おき、' "$test_dir/$who-output"; done
 	parent=$(jq -r --arg id "$expected" '.[] | select(.id == $id) | .parent_comment_id' "$test_dir/rules.json")
 	thread=$(jq -r '.metadata.ci_watch_thread' "$test_dir/task.json")
 	if [[ $thread != "$parent" ]]; then

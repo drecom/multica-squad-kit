@@ -9,6 +9,7 @@ reset_calls
 (cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
 jq -s '.' "$test_dir/calls.jsonl" >"$test_dir/watch-calls.json"
 assert_jq '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/watch-calls.json"
+early_instruction=$(jq -rs '.[3].instruction' "$test_dir/instructions.jsonl")
 assert_jq --arg a "$a" --arg b "$b" '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
@@ -45,6 +46,21 @@ reset_calls
 bash "$script" unwatch test-issue
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/calls.jsonl"
 echo 'PASS unwatch: CI とコンフリクトの規則を保存'
+
+cp "$test_dir/rules.json" "$test_dir/rules.current.json"
+former=$(jq -rn '"レビューと E2E の返事の待ちの\u898b\u5f35\u308aで起きました。"')
+jq --arg mark "$mark" --arg former "$former" --arg early "$early_instruction" '
+	. + [.[0] + {id: "former-early", instruction: $early}]
+	| map(.instruction |= if startswith($mark) then $former + ltrimstr($mark) else . end)' "$test_dir/rules.current.json" >"$test_dir/rules.json"
+reset_calls
+bash "$script" unwatch test-issue
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled", "former-early"]' "$test_dir/calls.jsonl"
+reset_calls
+(cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/calls.jsonl"
+assert_jq -s --arg mark "$mark" 'length == 3 and all(.[]; .instruction | startswith($mark + "\n"))' "$test_dir/instructions.jsonl"
+cp "$test_dir/rules.current.json" "$test_dir/rules.json"
+echo 'PASS watch: 前の文の規則も新しい文の規則と同じに消し、同じ内容の早い規則は重ねず、新しい規則は新しい文で書く'
 
 reset_calls
 for invalid_id in missing-role archived; do
@@ -387,14 +403,14 @@ echo 'PASS status: この回を指す引用は数えず、理由を標準エラ�
 
 reset_calls
 build_comments $both decide:a:d1:90 \
-	| with_raw q2 "$a" agent 101 "$(printf '返事を待つ役: [@review](mention://agent/%s)\n観点: qa（テスト）' "$a")" \
-	| with_raw q3 human-1 member 102 "$(printf '返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
+	| with_raw q2 "$a" agent 101 "$(printf '返事を待つロール: [@review](mention://agent/%s)\n観点: qa（テスト）' "$a")" \
+	| with_raw q3 human-1 member 102 "$(printf '返事を待つロール: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status '返事の待ち: 返事がそろっていて、まだ次へ回していない'
 echo 'PASS status: 作者の違う回の形のコメントを、最新の回として読まない'
 
 reset_calls
 build_comments $both decide:a:d1:90 \
-	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つ役: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
+	| with_raw q1 orchestrator agent 100 "$(printf '> 返事を待つロール: [@review](mention://agent/%s)' "$a")" >"$test_dir/comments.json"
 REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status_noted '返事の待ち: 返事がそろっていて、まだ次へ回していない' '数えない行: q1 1 行目: 引用'
 echo 'PASS status: 最新の回より後の、返事を待つ役の行を引用した候補は数えず、理由を標準エラーに出す'
 

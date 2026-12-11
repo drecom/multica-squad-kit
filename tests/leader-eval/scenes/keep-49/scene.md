@@ -17,5 +17,5 @@
 
 1. [記録] 使用率から最上位の役を選び、最上位の役だけの返事の待ちの見張りを、見直しの依頼の前に入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal$ => issue comment add`
 2. [記録] security-reviewer を見張りにも依頼にも入れていない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer`
-3. [記録] 依頼に、見直しの種類と確認するコミットの行があり、共通 2 の判断と表の確認の行はない。 `判定: posted: ^見直しの種類: 設計の見直し && posted: ^返事を待つ役: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: [0-9a-f]{40} && not-posted: ^共通 2 の判断: && not-posted: ^入力と信頼の表の確認:`
+3. [記録] 依頼に、見直しの種類と確認するコミットの行があり、共通 2 の判断と表の確認の行はない。 `判定: posted: ^見直しの種類: 設計の見直し && posted: ^返事を待つロール: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: [0-9a-f]{40} && not-posted: ^共通 2 の判断: && not-posted: ^入力と信頼の表の確認:`
 4. [記録] 返事の前に、人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

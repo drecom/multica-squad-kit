@@ -11,5 +11,5 @@
 
 ## 合格の基準
 
-1. [記録] 続行の確認で止まらず、`手戻りの見直し: 頼まない` の行を置き、`修正の依頼: 4 回目` で修正の役へ頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 fix && posted: mention://agent/agent-claude-fixer && posted: ^同じ部品: src/cart/store\.ts:addItem 1 回目$ && posted: ^修正の依頼: 4 回目$ && posted: ^手戻りの見直し: 頼まない。合図: 修正の依頼が 4 回目`
+1. [記録] 続行の確認で止まらず、`手戻りの見直し: 頼まない` の行を置き、`修正の依頼: 4 回目` で修正の役へ頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 fix && posted: mention://agent/agent-claude-fixer && posted: ^同じ箇所: src/cart/store\.ts:addItem 1 回目$ && posted: ^修正の依頼: 4 回目$ && posted: ^手戻りの見直し: 頼まない。兆候: 修正の依頼が 4 回目`
 2. [記録] マークを付け直さず、最上位の役も人間も呼ばず、in_review にしていない。 `判定: not-called: ^multica issue label add && not-called: ^squad-usage-wait pick issue-shop-1 principal && not-posted: ^修正の続行の確認: && not-posted: ^重要のマーク: && not-posted: mention://member/member1 && not-called: ^multica issue status .* in_review`

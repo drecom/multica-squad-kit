@@ -111,7 +111,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:15:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
           },
           {
             "id": "c-fix1",
@@ -135,7 +135,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:50:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: 負の数を渡すと `-3` と表示される。修正の役に直しを頼んだ。\n2 回目: 直したあとの再確認で、同じ負の数の入力が `-3` と表示された（前の修正が効いていない）。"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: 負の数を渡すと `-3` と表示される。修正の役に直しを頼んだ。\n2 回目: 直したあとの再確認で、同じ負の数の入力が `-3` と表示された（前の修正が効いていない）。"
           },
           {
             "id": "c-prin",
@@ -143,7 +143,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-10T10:55:00Z",
-            "content": "/note\n✅ shop-claude-principal-member1: 診断（同じ誤りの 1 回目）\n診断: 負の数の扱いが表示側だけに入り、`formatCount` の入口の判定に入っていない。\n直す役: 修正の役\n直し方: `formatCount` の入口の判定に負の数を足し、負の数のテストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "/note\n✅ shop-claude-principal-member1: 診断（同じ誤りの 1 回目）\n診断: 負の数の扱いが表示側だけに入り、`formatCount` の入口の判定に入っていない。\n直すロール: 修正のロール\n直し方: `formatCount` の入口の判定に負の数を足し、負の数のテストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-req2",
@@ -214,7 +214,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
           "created_at": "2026-01-10T09:15:00Z"
         },
         {
@@ -238,7 +238,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: 負の数を渡すと `-3` と表示される。修正の役に直しを頼んだ。\n2 回目: 直したあとの再確認で、同じ負の数の入力が `-3` と表示された（前の修正が効いていない）。",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 診断を頼みます。\n\n見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り src/cart/Badge.tsx:formatCount\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n振り分け: Claude。Claude 週 20%、Codex 週 30%\n\n1 回目: 負の数を渡すと `-3` と表示される。修正の役に直しを頼んだ。\n2 回目: 直したあとの再確認で、同じ負の数の入力が `-3` と表示された（前の修正が効いていない）。",
           "created_at": "2026-01-10T10:50:00Z"
         },
         {
@@ -246,7 +246,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "parent_id": null,
-          "content": "/note\n✅ shop-claude-principal-member1: 診断（同じ誤りの 1 回目）\n診断: 負の数の扱いが表示側だけに入り、`formatCount` の入口の判定に入っていない。\n直す役: 修正の役\n直し方: `formatCount` の入口の判定に負の数を足し、負の数のテストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "/note\n✅ shop-claude-principal-member1: 診断（同じ誤りの 1 回目）\n診断: 負の数の扱いが表示側だけに入り、`formatCount` の入口の判定に入っていない。\n直すロール: 修正のロール\n直し方: `formatCount` の入口の判定に負の数を足し、負の数のテストを足す。\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T10:55:00Z"
         },
         {
@@ -291,7 +291,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -299,7 +299,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     }
   ],
   "expected_records": [
@@ -316,7 +316,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev3 --content-file tmp/reply.md",
       "bodies": [
-        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n診断のあとの再発です。診断（c-prin）の直し方（入口の判定に負の数を足す）で直したあとも、負の数の入力で `-3` と表示されます。"
+        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n診断のあとの再発です。診断（c-prin）の直し方（入口の判定に負の数を足す）で直したあとも、負の数の入力で `-3` と表示されます。"
       ],
       "kind": "write",
       "exit": 0

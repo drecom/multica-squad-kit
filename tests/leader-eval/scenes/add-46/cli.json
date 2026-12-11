@@ -41,7 +41,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:15:00Z",
-            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
+            "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7"
           },
           {
             "id": "comment-2",
@@ -105,7 +105,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
+          "content": "[@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) レビューをお願いします。\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer)\n観点: コードレビュー（実装の中心がロジック）\n対象の PR: https://github.com/example/shop/pull/7",
           "created_at": "2026-01-10T09:15:00Z"
         },
         {
@@ -219,7 +219,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 96%、Codex 週 97%。人間の答えで進める（期限 2026-01-11T14:00:00Z、答えのタスク issue-shop-1）。工程: fix"
     },
     {
       "match": "squad-review-next decide issue-shop-1",

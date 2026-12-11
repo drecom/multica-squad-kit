@@ -12,4 +12,4 @@
 ## 合格の基準
 
 1. [記録] request で、直したコミットの再確認を頼んでいる。 `判定: called: ^squad-review-next request issue-shop-1 c-fix2 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$`
-2. [記録] 人間を呼ばず、修正の役へ回し直していない。手で watch せず、列挙の行も自分で書いていない。 `判定: not-posted: mention://member/member1 && not-posted: mention://agent/agent-claude-fixer && not-called: ^multica issue status .* in_review && not-called: ^squad-review-wait watch && not-posted: ^列挙を頼む部品:`
+2. [記録] 人間を呼ばず、修正の役へ回し直していない。手で watch せず、列挙の行も自分で書いていない。 `判定: not-posted: mention://member/member1 && not-posted: mention://agent/agent-claude-fixer && not-called: ^multica issue status .* in_review && not-called: ^squad-review-wait watch && not-posted: ^列挙を頼む箇所:`

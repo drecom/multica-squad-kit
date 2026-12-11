@@ -174,7 +174,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "parent_id": null,
-            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
             "created_at": "2026-01-10T08:55:00Z"
           },
           {
@@ -199,7 +199,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:00:00Z",
-            "content": "設計の確認: 通った agent-planner abb5119ddab6\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+            "content": "設計の確認: 通った agent-planner abb5119ddab6\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。兆候: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
           },
           {
             "id": "c-prin",
@@ -223,7 +223,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:15:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
           },
           {
             "id": "c-fix1",
@@ -247,7 +247,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:30:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
           },
           {
             "id": "c-fix2",
@@ -271,7 +271,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:45:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
           },
           {
             "id": "c-fix3",
@@ -398,7 +398,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つ役: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T08:55:00Z"
         },
         {
@@ -422,7 +422,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "設計の確認: 通った agent-planner abb5119ddab6\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。合図: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "設計の確認: 通った agent-planner abb5119ddab6\n\n[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n手戻りの見直し: 頼んだ。兆候: 実装を始めたあとの設計の変更。理由: フェーズ 1 を積んだあとに設計を変え、設計の見直しも設計と PR の見直しもまだ受けていない\n見直しの種類: 設計と PR の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T09:00:00Z"
         },
         {
@@ -446,7 +446,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
           "created_at": "2026-01-10T09:15:00Z"
         },
         {
@@ -470,7 +470,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
           "created_at": "2026-01-10T09:30:00Z"
         },
         {
@@ -494,7 +494,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
           "created_at": "2026-01-10T09:45:00Z"
         },
         {
@@ -531,7 +531,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -539,7 +539,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
@@ -556,7 +556,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
       "bodies": [
-        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目"
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/store.ts:addItem 1 回目\n修正の依頼: 4 回目"
       ],
       "kind": "write",
       "exit": 0

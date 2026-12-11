@@ -120,7 +120,7 @@ reset
 add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の部品.ts:規則 A）'
 add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い部品）'
 run
-expect_request code-reviewer "$reason" $'列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/別の部品.ts:規則 A' 再確認
+expect_request code-reviewer "$reason" $'列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/別の部品.ts:規則 A' 再確認
 add_comment fix-next 2026-11-10T12:03:00Z '修正の依頼: 3 回目'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
@@ -134,31 +134,38 @@ reset
 add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの部品）'
 add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の部品）' qa
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: リーダーの部品' 再確認
+expect_request code-reviewer "$reason" '列挙を頼む箇所: リーダーの部品' 再確認
 reset
 add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の部品）' qa
 run
 expect_request code-reviewer "$reason"
 reset
 add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
-add_comment review-old 2026-11-10T12:01:00Z '返事を待つ役: reviewer'
+add_comment review-old 2026-11-10T12:01:00Z '返事を待つロール: reviewer'
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認
-add_comment review-new 2026-11-10T12:03:00Z '返事を待つ役: reviewer'
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認
+add_comment review-new 2026-11-10T12:03:00Z '返事を待つロール: reviewer'
 : >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
 run
 expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 最新の修正の依頼の範囲を同じ順で写し、範囲なし・依頼なし・再確認済みでは足さない'
 
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）'
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（部品）'
+add_comment review-former 2026-11-10T12:03:00Z "$(jq -nr '"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: reviewer"')"
+run
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認
+echo 'PASS review-next: 前の名前の回の行は、行がないコメントと同じに扱う'
+
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）'
 add_comment decide 2026-11-10T12:02:00Z '返事の待ち: 次の依頼を決めます' qa
 add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review' qa
 run
 expect_request code-reviewer "$reason" '' 再確認
 echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
-add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
+add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
 review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
 add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
 add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
@@ -177,7 +184,7 @@ add_review_round
 add_review_result
 add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（部品）'
 run
-expect_request code-reviewer "$reason" '列挙を頼む部品: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 部品' 再確認 "見る範囲: ${prev_sha}..${sha}"
 reset
 add_review_round
 add_review_result
@@ -199,7 +206,7 @@ add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
 add_review_result
 add_fix_round
 run
@@ -243,17 +250,17 @@ add_fix_round gone
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
 reset
-add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つ役: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
+add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
 add_fix_round
 run
 expect_request code-reviewer "$reason" '' 再確認
@@ -321,7 +328,7 @@ reset
 set_files web/run.tsx
 printf '| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 実装 | ▶ | コンフリクトを直す |  |\n' >"$test_dir/state-show"
 add_review_round
-add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
+add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
 run
 expect_status 0
 expect_state_calls $'show test-issue\nstage test-issue 実装 ✅ 直しを積んだ https://github.com/demo/project/pull/7\nstage test-issue レビュー ▶ 2 回目を頼んだ posted-comment\nstage test-issue E2E ▶ --turn agent'

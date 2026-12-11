@@ -170,7 +170,7 @@ for change in round cli; do
 	build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.base.json"
 	if [[ $change == round ]]; then
 		jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg time "$(jq -nr --argjson ts "$((round_ts + 30))" '$ts | todateiso8601')" \
-			'. + [$comment[0] + {id:"round2", author_type:"agent", author_id:"orchestrator", created_at:$time, content:("返事を待つ役: [@review](mention://agent/" + $a + ")")}]' \
+			'. + [$comment[0] + {id:"round2", author_type:"agent", author_id:"orchestrator", created_at:$time, content:("返事を待つロール: [@review](mention://agent/" + $a + ")")}]' \
 			"$test_dir/comments.base.json" >"$test_dir/comments.json"
 		[[ $(bash "$script" proceed test-issue k1) == $'/note\n返事の待ち: 新しい回があるので何もしない' ]]
 	else

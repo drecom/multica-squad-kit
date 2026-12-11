@@ -99,7 +99,7 @@ prepare_autopilots() {
 }
 
 sync_project_autopilots() {
-	local managed=$1 list current record title id role assignee mode instructions cron timezone triggers schedule result known prefix repo action
+	local managed=$1 list current record title id role assignee mode instructions cron timezone triggers schedule result known prefix former wanted repo action
 	local auto_total progress=0
 	ui_phase_start 10
 	auto_total=$(jq length "$project_work/autopilots.json") || die 'オートパイロットの件数を読めませんでした。'
@@ -116,6 +116,16 @@ sync_project_autopilots() {
 		assignee=$(jq -er --arg name "$(jq -r '.agent' <<<"$record")" '[.[]|select(.name==$name)] | select(length==1) | .[0].id' <<<"$records") || die '担当の実 ID がありません。'
 		project_named "$list" title "$title"
 		current=$(jq -c '.[0] // empty' <<<"$matches")
+		former=''
+		if [[ -z $current ]]; then
+			former=$(autopilot_former_title "$title") || die '前の名前の一覧を読めませんでした。'
+			if [[ -n $former ]]; then
+				project_named "$list" title "$former"
+				current=$(jq -c '.[0] // empty' <<<"$matches")
+				if [[ -n $current ]] && ! autopilot_owned "$current" "$managed"; then current=''; fi
+				[[ -n $current ]] || former=''
+			fi
+		fi
 		if [[ -n $current ]]; then
 			if ! autopilot_owned "$current" "$managed"; then
 				ui_notice warn "$title" '保持しました（別の担当またはプロジェクト）' || printf 'オートパイロットを保持しました（別の担当またはプロジェクト）: %s\n' "$title" >&2
@@ -125,6 +135,9 @@ sync_project_autopilots() {
 			result=$(mc autopilot get "$id" --output json) || die 'オートパイロットを読めませんでした。'
 			current=$(jq -ec --arg id "$id" '.autopilot | select(.id==$id)' <<<"$result") || die 'オートパイロットの応答が不正です。'
 			autopilot_owned "$current" "$managed" || die 'オートパイロットの担当かプロジェクトが変わりました。'
+			if [[ -n $former ]]; then
+				mc autopilot update "$id" --title "$title" --output json >/dev/null || die "オートパイロットの名前を変えられませんでした: $title"
+			fi
 		else
 			id=''
 		fi
@@ -158,6 +171,7 @@ sync_project_autopilots() {
 	done < <(jq -c '.[]' "$project_work/autopilots.json")
 	while IFS= read -r known; do
 		role=$(jq -r '.role' <<<"$known"); prefix=$(jq -r '.title' <<<"$known")
+		former=$(autopilot_former_title "$prefix") || die '前の名前の一覧を読めませんでした。'
 		while IFS= read -r current; do
 			title=$(jq -r '.title' <<<"$current"); action=''
 			if [[ $(jq -r '.scope' <<<"$known") == repository ]]; then
@@ -166,10 +180,12 @@ sync_project_autopilots() {
 				[[ $repo =~ ^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$ ]] || continue
 				if ! jq -e --arg repo "$repo" 'any(.[]; .repository==$repo)' >/dev/null <<<"$selected_repositories"; then action=pause; fi
 			else
-				[[ $title == "$prefix" ]] || continue
+				[[ $title == "$prefix" || ( -n $former && $title == "$former" ) ]] || continue
 			fi
 			if [[ -z $action ]]; then
-				if [[ " $enabled " == *" $role "* ]] && jq -e --arg title "$title" 'any(.[]; .title==$title)' "$project_work/autopilots.json" >/dev/null; then continue; fi
+				wanted=$title
+				[[ $title != "$former" ]] || wanted=$prefix
+				if [[ " $enabled " == *" $role "* ]] && jq -e --arg title "$wanted" 'any(.[]; .title==$title)' "$project_work/autopilots.json" >/dev/null; then continue; fi
 				assignee=$(jq -r --arg role "$role" '.[$role].id // empty' <<<"$managed")
 				[[ -n $assignee && $(jq -r '.assignee_id' <<<"$current") == "$assignee" ]] || continue
 				action=pause
@@ -192,6 +208,10 @@ sync_project_autopilots() {
 		done < <(jq -c '.[]' <<<"$list")
 	done < <(jq -c '.[]' "$project_work/autopilots.known")
 	ui_phase_done_counted "$auto_total"
+}
+
+autopilot_former_title() {
+	jq -r --arg title "$1" 'to_entries[] | .key as $new | select($title|startswith($new)) | .value + ($title|ltrimstr($new))' "${BASH_SOURCE[0]%/*}/renamed-titles.json"
 }
 
 autopilot_owned() {

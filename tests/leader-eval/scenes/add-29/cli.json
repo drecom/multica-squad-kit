@@ -121,7 +121,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:20:00Z",
-            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
+            "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)"
           },
           {
             "id": "c-d2",
@@ -144,7 +144,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "parent_id": null,
-            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
             "created_at": "2026-01-10T10:00:00Z"
           },
           {
@@ -169,7 +169,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:10:00Z",
-            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つロール: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
           },
           {
             "id": "c-5",
@@ -225,7 +225,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T11:10:00Z",
-            "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）"
+            "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つロール: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）"
           },
           {
             "id": "c-10",
@@ -280,7 +280,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つ役: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
+          "content": "[@shop-claude-principal-member1](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n見直しの種類: 設計の見直し\n確認するコミット: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567\n返事を待つロール: [@shop-claude-principal-member1](mention://agent/agent-claude-principal)",
           "created_at": "2026-01-10T08:20:00Z"
         },
         {
@@ -304,7 +304,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つ役: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
           "created_at": "2026-01-10T10:00:00Z"
         },
         {
@@ -328,7 +328,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つ役: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
+          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つロール: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
           "created_at": "2026-01-10T10:10:00Z"
         },
         {
@@ -384,7 +384,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）",
+          "content": "[@shop-planner-member1](mention://agent/agent-planner) 直した設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: 0123456789ab\n確認するコミット: 8d4e1b7a9c2f5036b1e8d7a4c3f2e1d0b9a87654\n返事を待つロール: [@shop-planner-member1](mention://agent/agent-planner)\n読む範囲: 設計の差分と、設計の指摘（c-5）",
           "created_at": "2026-01-10T11:10:00Z"
         },
         {
@@ -421,7 +421,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -443,11 +443,11 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal Claude",
-      "stdout": "役: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal Codex",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "squad-pr-watch ci-wait issue-shop-1",
@@ -464,7 +464,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     }
   ],
   "expected_records": [
@@ -493,7 +493,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "設計の確認: 通った shop-planner-member1 0123456789ab\n\n手戻りの見直し: 頼まない。合図: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
+        "設計の確認: 通った shop-planner-member1 0123456789ab\n\n手戻りの見直し: 頼まない。兆候: 実装を始めたあとの設計の変更。理由: PR に最上位の役の設計の見直しの結果がある\n\n数え直し: 同じ誤りのすべて。理由: 設計のやり直し"
       ]
     }
   ]

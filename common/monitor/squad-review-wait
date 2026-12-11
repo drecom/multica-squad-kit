@@ -14,13 +14,13 @@ REVIEW_WAIT_CLAIM_SECONDS=60
 
 REVIEW_WAIT_DECIDE_MINUTES=${REVIEW_WAIT_DECIDE_MINUTES:-15}
 
-ROUND_MARK='返事を待つ役:'
+ROUND_MARK='返事を待つロール:'
 READY_MARK='返事がそろいました'
 CLAIM_MARK='返事の待ち: この回を次へ回します'
 DECIDE_MARK='返事の待ち: 次の依頼を決めます'
 PREV_MARK='前の回:'
 RESULT_MARK='返事の回:'
-WATCH_MARK='レビューと E2E の返事の待ちの見張りで起きました。'
+WATCH_MARK='レビューと E2E の返事の待ちの監視で起きました。'
 HANDOFF_GUIDE='スキル squad-handoff の `references/handoff.md` の「引き継ぐとき」に従い、スクワッドをメンションして返してください。'
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -155,7 +155,7 @@ check_agent() {
 
 unwatch() {
 	local issue=$1 instruction=${2:-} rules=${3:-} keep_early=${4:-} ids id
-	[[ -n $rules ]] || rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	[[ -n $rules ]] || rules=$(squad_cli_wakeups "$issue") || return 1
 	ids=$(jq -r --arg mark "$WATCH_MARK" --arg instruction "$instruction" --arg keep_early "$keep_early" '
 		.[] | select(.instruction | startswith($mark))
 		| select(if $instruction == "" then true
@@ -178,7 +178,7 @@ watch_instruction() {
 recovery_watch() (
 	local issue=$1 parent=$2 round_id=$3 role=$4 instruction rules body
 	instruction=$(watch_instruction "$issue" --recovery-timeout "$round_id" "$role") || return 1
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	if jq -e --arg instruction "$instruction" 'any(.[]; .enabled and (.instruction | rtrimstr("\n")) == $instruction)' <<<"$rules" >/dev/null; then
 		return 0
 	fi
@@ -203,7 +203,7 @@ watch() {
 		ids+="${id}"$'\n'
 	done
 	early=$(watch_instruction "$issue" --early "$parent") || return 1
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	unwatch "$issue" --keep-recovery "$rules" "$early" || return 1
 	mkdir -p tmp
 	instruction=$(mktemp tmp/review-wait-watch.XXXXXX)
@@ -354,7 +354,7 @@ post_ready() {
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
-	printf '%s%s\n\n%s\n\n返した役:\n%s' "$headline" "$reason_line" "待っていた役の結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
+	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていた役の結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
 	squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
@@ -530,7 +530,7 @@ post_notice() {
 		jq -r --arg id "$cand" '.[] | "数えない行: \($id) \(.line) 行目: \(.reason)"' <<<"$rows"
 		printf '保存した結果: %s\n\n' "$saved"
 		printf '結果は、きっかけの依頼に付けて保存しました。\n'
-		printf '返した役: %s\n' "$rolename"
+		printf '返したロール: %s\n' "$rolename"
 	} >"$body" || { rm -f -- "$body"; return 1; }
 	squad_cli_read issue-comment-add "$issue" "$parent" "$body" >/dev/null || status=$?
 	rm -f -- "$body" || return 1

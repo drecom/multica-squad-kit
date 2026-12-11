@@ -52,7 +52,7 @@ put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 500
 touch "$test_dir/issue-list-fail"
 run planner
 expect_status 0
-grep -qxF '役: planner' "$test_dir/out"
+grep -qxF 'ロール: planner' "$test_dir/out"
 [[ $(wakeup_count) == 0 ]]
 echo 'PASS usage-wait pick: 使用率が 80% 未満なら、記録を読まず（一覧を読めなくても）、今のとおり役を選ぶ'
 

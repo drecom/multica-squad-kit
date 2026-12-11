@@ -132,7 +132,7 @@ echo 'PASS autopilot-targets: 確認の表示は、原本の定期確認を対�
 
 printf '%s\n' '{"週 1 回の依存ライブラリの脆弱性チェック":{},"Dependabot の PR の週次の確認":{},"App events":{"example/app":{}}}' >"$phase5_package/extension-autopilot-targets.json"
 /bin/bash "$test_dir/phase5-plan" >"$test_dir/out" 2>"$test_dir/err"
-jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の見張り "))' "$TEST_DB/plan.json" >/dev/null
+jq -e '[.[]|select(.group=="オートパイロット" and .mark!="drop")]|length==1 and (.[0].name|startswith("使用上限の監視 "))' "$TEST_DB/plan.json" >/dev/null
 jq -e '[.[]|select(.group=="オートパイロット" and .mark=="drop" and .value!="一時停止する（履歴は残す）")]|map({name,value})==[{name:"週 1 回の依存ライブラリの脆弱性チェック",value:"対象が空なので作らない"},{name:"Dependabot の PR の週次の確認",value:"対象が空なので作らない"}]' "$TEST_DB/plan.json" >/dev/null
 cat "$test_dir/out" "$test_dir/err" >"$test_dir/plan-display"
 grep -qF '週 1 回の依存ライブラリの脆弱性チェック  対象が空なので作らない' "$test_dir/plan-display"

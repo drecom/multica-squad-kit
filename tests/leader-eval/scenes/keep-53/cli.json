@@ -101,7 +101,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
@@ -132,7 +132,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n\n共通 2 の判断: 当たらない。理由: ボタンの文言だけを直し、安全の仕組みに触れない\n見直しの種類: 設計の見直し\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+        "[@Principal](mention://agent/agent-claude-principal) 見直しをお願いします。\n\n\n共通 2 の判断: 当たらない。理由: ボタンの文言だけを直し、安全の仕組みに触れない\n見直しの種類: 設計の見直し\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
       ]
     }
   ]

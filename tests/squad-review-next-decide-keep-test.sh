@@ -214,7 +214,7 @@ base_round
 result round-1 code-reviewer ❌ "$sha" あり
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
 run round-1
@@ -283,7 +283,7 @@ add final-1 orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-
 result final-1 claude-principal ✅ "$sha" なし
 add final-2 orchestrator "$(keep_final_body)"
 result final-2 claude-principal ❌ "$sha" なし
-add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
 result round-2 qa ✅ "$sha" なし
 run round-2
 expect_leader '同じコミットの最終レビューが済んでいない'

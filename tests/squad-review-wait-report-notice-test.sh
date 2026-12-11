@@ -32,7 +32,7 @@ after=$(bash "$script" status test-issue 2>/dev/null)
 echo 'PASS report: 未完の前の回があっても、読めない新しい依頼 P に結果を付け、前の回の判定は変わらない'
 
 reset_calls
-build_comments $both | with_raw round2 orchestrator agent 20 "返事を待つ役: [@qa](mention://agent/$b)" >"$test_dir/comments.json"
+build_comments $both | with_raw round2 orchestrator agent 20 "返事を待つロール: [@qa](mention://agent/$b)" >"$test_dir/comments.json"
 run_report round
 expect_exit 0
 assert_jq -s 'length == 1 and .[0].body == "/note\nqa result\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
@@ -59,9 +59,9 @@ echo 'PASS report: 結果の頭が正式な行と引用の両方にあっても�
 
 reset_calls
 build_comments $both |
-	with_raw human-note member-x member 5 "  返事を待つ役: [@qa](mention://agent/$b)" |
+	with_raw human-note member-x member 5 "  返事を待つロール: [@qa](mention://agent/$b)" |
 	with_raw role-result agent-a agent 6 $'/note\n結果\n  確認したコミット: abc\n返事の回: round' |
-	with_raw round3 orchestrator agent 10 "返事を待つ役: [@qa](mention://agent/$b)
+	with_raw round3 orchestrator agent 10 "返事を待つロール: [@qa](mention://agent/$b)
   確認するコミット: abc" >"$test_dir/comments.json"
 nominated_at_3 round3 round3
 run_report round3
@@ -73,7 +73,7 @@ expect_notice_posts round3 round3 "2:${reason}"
 echo 'PASS report: 人間のコメント・役の結果・字下げの依頼の数えない行を標準エラーに出し、知らせは 3 件目だけに書く'
 
 two_body="${bad_body}
-> 返事を待つ役: [@qa](mention://agent/$b)"
+> 返事を待つロール: [@qa](mention://agent/$b)"
 reset_calls
 printf '[]\n' | with_raw bad-record orchestrator agent 10 "$two_body" >"$test_dir/comments.json"
 quote_reason=$(jq -r '.[] | select(.line == 3) | .reason' <<<"$(bash "$script" status test-issue 2>&1 >/dev/null | sed -n 's/^数えない行: bad-record 3 行目: \(.*\)$/[{"line":3,"reason":"\1"}]/p' | head -n 1)")

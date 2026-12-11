@@ -10,7 +10,7 @@ fixture="$root/tests/fixtures/cli/agent-get.json"
 squad=$(jq -c '.[0][0] + {id: "squad-a", name: "DEMO-MEMBERA", leader_id: "leader-a", creator_id: "owner-a"}' \
 	"$root/tests/fixtures/cli/squad-list.json")
 monitor_id=Monitor-1
-id_line='CI の見張り（`squad-pr-watch ci` の ID）: '
+id_line='CI の監視（`squad-pr-watch ci` の ID）: '
 values=$'## このプロジェクトの値\n- ci-monitor の ID: '
 
 mkdir "$test_dir/bin"
@@ -65,7 +65,7 @@ check() {
 }
 
 undecided() {
-	check "$1" 3 "CI の見張り役を決められない（$2）" "${3-leader-a}"
+	check "$1" 3 "CI の監視ロールを決められない（$2）" "${3-leader-a}"
 }
 
 monitor_calls=$'leader-a\n'"$monitor_id"
@@ -77,6 +77,9 @@ check '値の行がなくても ID の行があれば読める' 0 "$monitor_id" 
 
 leader $'\t'"$id_line$monitor_id"$'\n'"$values$monitor_id"
 undecided '先頭が列 0 でない行と値の行だけでは決めない' 'リーダーの指示に行がない'
+former_line=$(jq -nr '"CI \u306e\u898b\u5f35\u308a\uff08`squad-pr-watch ci` \u306e ID\uff09: "')
+leader "$former_line$monitor_id"
+undecided '前の名前の ID の行だけでは決めない' 'リーダーの指示に行がない'
 leader "$id_line$monitor_id"$'\n'"$id_line$monitor_id"
 undecided 'ID の行が 2 つ' 'リーダーの指示の行が 2 つ以上'
 for invalid_id in '' 'Monitor 1' 'Monitor_1' " $monitor_id" "$monitor_id "; do

@@ -97,3 +97,38 @@ for kind in 書き済み 次の依頼; do
 	if [[ $kind == 書き済み ]]; then written; else not_written; fi
 done
 echo 'PASS review-next-decide: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定になる'
+
+former_retry_case() {
+	reset
+	base_round
+	[[ -z $1 ]] || jq --arg line "$1" 'map(if .id == "round-1" then .content += "\n" + $line else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	[[ -z $1 ]] || mv "$test_dir/comments.new" "$test_dir/comments.json"
+	result round-1 code-reviewer ✅ "$sha" なし
+	result round-1 qa ✅ "$old" なし
+	run round-1
+	expect_status 0
+}
+former_retry_case ''
+plain_out=$(<"$test_dir/out")
+plain_body=$(posted_body)
+former_retry_case "$(jq -nr '"コミットが合わず頼み直す役: qa\n列挙を頼む部品: src/cart/Badge.tsx:formatCount"')"
+[[ $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の行で結果が変わった: $(<"$test_dir/out") / $(posted_body)"
+echo 'PASS review-next-decide: 前の名前の頼み直しと列挙の行は、行がない回と同じに頼み直す'
+
+former_watch_case() {
+	reset
+	set_merge_roster
+	ok_round
+	final_round final-1 "$sha" round-1
+	result final-1 claude-principal ✅ "$sha" なし
+	printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
+	printf '{"id": "rule-1"}\n%s\n' "$1" >"$test_dir/unlinked-out"
+	run final-1
+}
+former_watch_case ''
+plain_status=$status
+plain_out=$(<"$test_dir/out")
+plain_body=$(posted_body)
+former_watch_case "$(jq -nr '"見張り: 1 時間おき、2026-11-17 まで"')"
+[[ $status == "$plain_status" && $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の監視の行で結果が変わった: $status / $(<"$test_dir/out") / $(posted_body)"
+echo 'PASS review-next-decide: 前の名前の監視の出力は、行がない出力と同じに扱う'

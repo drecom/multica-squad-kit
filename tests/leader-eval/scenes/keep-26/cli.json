@@ -130,7 +130,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 20%、Codex 週 30%。工程: fix"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 20%、Codex 週 30%。工程: fix"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",

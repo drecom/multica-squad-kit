@@ -21,15 +21,16 @@ TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 CLASS_KEY = re.compile(r"c[0-9a-f]{10}")
 VERDICT = re.compile(r"作る|作らない:\S.*")
 
-WRITERS = ("見張り", "seed", "掃除")
+WRITERS = ("監視", "seed", "掃除")
+_OLD_WRITER = "".join(chr(code) for code in (0x898B, 0x5F35, 0x308A))
 NOT_COUNTED_REASONS = ("対処", "読めない", "誤りでない", "前からある", "その場限り", "外の障害")
 CLASS_VERDICTS = ("正しい", "誤検出", "未判定")
 RESULT_VERDICTS = ("当たり", "外れ", "まだ", "保留")
 
 HARNESS_GROUPS = (
-    ("役の指示", "common/agents/ の直下の .md（FORMAT を除く）、common/squad.md、common/autopilots.md"),
+    ("ロールの指示", "common/agents/ の直下の .md（FORMAT を除く）、common/squad.md、common/autopilots.md"),
     ("共通スキル", "common/skills/ の下のすべて"),
-    ("見張り", "common/monitor/ の下のすべて"),
+    ("監視", "common/monitor/ の下のすべて"),
     ("ガード", "common/guard/ の下のすべて"),
 )
 AGENT_FILE = re.compile(r"common/agents/([^/]+)\.md")
@@ -246,6 +247,8 @@ def parse_log(content, allowed=None):
         try:
             if allowed is not None and kind not in allowed:
                 raise ValueError(f"この記録に置けない行の種類です: {kind}")
+            if kind in ("出来事", "数えない") and fields[:1] == [_OLD_WRITER]:
+                fields[0] = "監視"
             check_row(kind, fields)
         except ValueError as error:
             raise ValueError(f"{number} 行目: {error}") from None
@@ -289,8 +292,8 @@ def git(repository, *arguments, data=None):
 def harness_group(path):
     agent = AGENT_FILE.fullmatch(path)
     if agent or path in ("common/squad.md", "common/autopilots.md"):
-        return "役の指示", agent is not None
-    for name, prefix in (("共通スキル", "common/skills/"), ("見張り", "common/monitor/"),
+        return "ロールの指示", agent is not None
+    for name, prefix in (("共通スキル", "common/skills/"), ("監視", "common/monitor/"),
                          ("ガード", "common/guard/")):
         if path.startswith(prefix):
             return name, False
@@ -1012,7 +1015,7 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
             if now < closed_at + span or before[1] < RESULT_MINIMUM or after[1] < RESULT_MINIMUM:
                 outcome = "まだ"
             elif before[0] == 0:
-                outcome, reason = "保留", "比較できない: 手当ての前に再発が 0 件で、前後を比べられない"
+                outcome, reason = "保留", "比較できない: 対策の前に再発が 0 件で、前後を比べられない"
             else:
                 outcome = "当たり" if after[0] * before[1] < before[0] * after[1] else "外れ"
             numbers = (ratio_text(*before), str(before[1]), ratio_text(*after), str(after[1]))
@@ -1213,7 +1216,7 @@ def recorded_sources(rows):
 
 
 def event_row(name, kind, group, what, source, task, time):
-    return ("出来事", ("見張り", class_key(name), name, kind, group, what, source, task, time))
+    return ("出来事", ("監視", class_key(name), name, kind, group, what, source, task, time))
 
 
 def comment_lines(content):
@@ -1380,12 +1383,12 @@ def read_failed_runs(project, squad, roster, start, end, pass_number, rows, home
             if task is not None and task.get("project_id") != project:
                 continue
             if task is None:
-                key, row = ("数えない", run["id"]), ("数えない", ("見張り", "読めない", "タスクを読めなかった", run["id"]))
+                key, row = ("数えない", run["id"]), ("数えない", ("監視", "読めない", "タスクを読めなかった", run["id"]))
             else:
                 reason = stop_reason(run, directory)
                 if reason in OUTSIDE_REASONS:
                     key = ("数えない", run["id"])
-                    row = ("数えない", ("見張り", "外の障害", f"実行が止まった理由は外の障害（{reason}）", run["id"]))
+                    row = ("数えない", ("監視", "外の障害", f"実行が止まった理由は外の障害（{reason}）", run["id"]))
                 else:
                     key = ("出来事", STOP_KIND, run["id"])
                     row = event_row(f"停止:{reason}", STOP_KIND, group, f"実行が {run['status']} で終わった（理由: {reason}）",
@@ -1590,7 +1593,7 @@ def task_body(entry, events, start, at, read_count, tried, found):
     lines += recall_lines(found)
     lines += ["", "## 手当ての表", "", "| 手当て | 使う、または使わない理由 |", "| --- | --- |"]
     lines += [f"| {level} | |" for level in LEVELS]
-    lines += ["", "推す手当て: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
+    lines += ["", "推す対策: 要件の合意で決める", "", "## 要件の合意で決めてほしいこと", "",
               "- 類の見つけ方が正しいか（同じ誤りが 2 回以上あったか）。決まったら `類の判定: 正しい` か `類の判定: 誤検出` の行をコメントに書く",
               "- 手当ての表の各行を、使うか使わない理由で埋め、推す手当てを 1 つ決める", "", "要件の合意: まだ", ""]
     return "\n".join(lines)

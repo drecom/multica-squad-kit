@@ -126,7 +126,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:20:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目"
           },
           {
             "id": "c-fix1",
@@ -150,7 +150,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:35:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目"
           },
           {
             "id": "c-fix2",
@@ -174,7 +174,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:50:00Z",
-            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
+            "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目"
           },
           {
             "id": "c-fix3",
@@ -245,7 +245,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/Badge.tsx:formatCount 1 回目\n修正の依頼: 1 回目",
           "created_at": "2026-01-10T08:20:00Z"
         },
         {
@@ -269,7 +269,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/CartIcon.tsx:CartIcon 1 回目\n修正の依頼: 2 回目",
           "created_at": "2026-01-10T08:35:00Z"
         },
         {
@@ -293,7 +293,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ部品: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
+          "content": "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) レビューの指摘の修正を頼みます。\n\n同じ箇所: src/cart/api.ts:fetchCount 1 回目\n修正の依頼: 3 回目",
           "created_at": "2026-01-10T08:50:00Z"
         },
         {
@@ -330,7 +330,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 fix",
-      "stdout": "役: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-pr-watch link-check issue-shop-1",
@@ -338,7 +338,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: principal"
     },
     {
       "match": "squad-pr-watch design-version issue-shop-1",
@@ -360,7 +360,7 @@
     {
       "command": "multica issue comment add issue-shop-1 --parent c-rev4 --content-file tmp/reply.md",
       "bodies": [
-        "[@Principal](mention://agent/agent-claude-principal) 診断をお願いします。\n\n見直しの種類: 診断\n返事を待つ役: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n続いた失敗の根拠:\n- c-req1: src/cart/Badge.tsx:formatCount 負の数\n- c-req2: src/cart/CartIcon.tsx:CartIcon 0 件\n- c-req3: src/cart/api.ts:fetchCount 通信の失敗\n- c-rev4: src/cart/store.ts:addItem 同じ商品を足したときの数"
+        "[@Principal](mention://agent/agent-claude-principal) 診断をお願いします。\n\n見直しの種類: 診断\n返事を待つロール: [@Principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n続いた失敗の根拠:\n- c-req1: src/cart/Badge.tsx:formatCount 負の数\n- c-req2: src/cart/CartIcon.tsx:CartIcon 0 件\n- c-req3: src/cart/api.ts:fetchCount 通信の失敗\n- c-rev4: src/cart/store.ts:addItem 同じ商品を足したときの数"
       ],
       "kind": "write",
       "exit": 0

@@ -276,7 +276,7 @@ for free in claude_only codex_only both_free; do
 		cmp -s "$test_dir/out-plain" "$test_dir/out" || { echo "FAIL: 片方が空いているのに引数で出力が変わった: $kind_args $free" >&2; cat "$test_dir/out-plain" "$test_dir/out" >&2; exit 1; }
 		[[ -s "$test_dir/out" && ! -s "$test_dir/err" ]]
 		if grep -Fq "$reason_near" "$test_dir/out"; then echo "FAIL: 片方が空いているのに答えの理由がある: $kind_args $free" >&2; exit 1; fi
-		[[ $(head -n 1 "$test_dir/out") == "役: $want-$suffix" ]] || { echo "FAIL: 選んだ役: $kind_args $free" >&2; cat "$test_dir/out" >&2; exit 1; }
+		[[ $(head -n 1 "$test_dir/out") == "ロール: $want-$suffix" ]] || { echo "FAIL: 選んだ役: $kind_args $free" >&2; cat "$test_dir/out" >&2; exit 1; }
 	done
 done
 for near in both_near_codex_more_margin both_near_claude_more_margin both_near_tie claude_week_reached claude_session_reached codex_week_reached codex_unavailable; do

@@ -2,7 +2,7 @@
 # multica-squad-kit-managed
 set -euo pipefail
 
-WAIT_MARK='使用率の待ちの起こしで起きました。'
+WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600
 LIMIT_SECONDS=86400
 
@@ -179,7 +179,7 @@ delete_wakeups() {
 
 clear_wakeups() {
 	local issue=$1 process=$2 leader=$3 round=$4 rules targets ids
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round") || return 1
 	ids=$(jq -c '[.[].id]' <<<"$targets") || return 1
 	delete_wakeups "$issue" "$ids"
@@ -212,7 +212,7 @@ wait_or_exceed() {
 		printf '使用率の待ち: %s は %s まで待つと通算 24 時間を超える。待ち始め: %s。%s\n' "$process" "$resume_text" "$start_text" "$text"
 		return 4
 	fi
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene") || return 1
 	candidate=$(jq -c '[.[] | select(.epoch != null)] | sort_by(.epoch) | first // empty' <<<"$targets") || return 1
 	if [[ -n $candidate && -n $answered_wait ]] && (($(jq -r '.epoch' <<<"$candidate") > resume)); then candidate=; fi
@@ -254,7 +254,7 @@ wait_or_exceed() {
 
 print_choice() {
 	local process=$1 role=$2 line=$3
-	printf '役: %s\n振り分け: %s。工程: %s\n' "$role" "$line" "$process"
+	printf 'ロール: %s\n振り分け: %s。工程: %s\n' "$role" "$line" "$process"
 }
 
 emit_choice() {
@@ -314,7 +314,7 @@ pick() {
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
 			0)
-				role=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+				role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 				[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
 				emit_choice "$issue" "$process" "$leader" "$round" "$role" "$line" || return 1
@@ -326,7 +326,7 @@ pick() {
 					out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}" --allow-near) || status=$?
 					case $status in
 					0)
-						role=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+						role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 						line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 						[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
 						emit_choice "$issue" "$process" "$leader" "$round" "$role" "${line}。${note}" || return 1

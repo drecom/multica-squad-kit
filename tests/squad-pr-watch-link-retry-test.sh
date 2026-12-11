@@ -390,7 +390,7 @@ write("comments.json", [comment(created=(now - datetime.timedelta(hours=7)).isof
 write("pulls-after.json", {"pull_requests": [{"html_url": pr}]})
 (work / "api-status").write_text("200")
 rules = read("rule-base.json")
-mark = "紐付いていない PR のマージ待ちの見張りで起きました。"
+mark = "紐付いていない PR のマージ待ちの監視で起きました。"
 write("rules.json", [dict(rules, id="mine", instruction=mark + "\n確認"),
                      dict(rules, id="other", instruction="PR の CI が終わりました。")])
 result = run_unlinked()

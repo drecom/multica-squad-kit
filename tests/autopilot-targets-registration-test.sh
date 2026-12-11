@@ -148,5 +148,47 @@ jq -r '.[]|select((.title|startswith("週 1 回の依存ライブラリの脆弱
  grep -F "$title" "$test_dir/err" | grep -q '一時停止'
 done
 while IFS= read -r id; do cmp "$test_dir/before-triggers/triggers-$id.json" "$TEST_DB/triggers-$id.json"; done < <(jq -r '.[]|select(.status=="paused")|.id' "$TEST_DB/autopilots.json")
-echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直すと、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の見張りは変えない'
+echo 'PASS autopilot-targets: 登録済みの導入を {} にして流し直すと、2 つの定期確認の登録を一時停止して名前を表示し、削除せず、設定にない定義と使用上限の監視は変えない'
+)
+
+(
+source "$root/tests/project-followup-test-lib.sh"
+former=$(jq -rn '"使用上限の見張り demo-owner"')
+rename_to_former() {
+ jq --arg former "$former" 'map(if .title=="使用上限の監視 demo-owner" then .title=$former else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+ jq -e --arg former "$former" '[.[]|select(.title==$former)]|length==1' "$TEST_DB/autopilots.json" >/dev/null
+}
+
+reset_db
+run
+cp "$TEST_DB/autopilots.json" "$test_dir/named"
+rename_to_former
+cp -R "$TEST_DB" "$test_dir/completed-former"
+: >"$TEST_DB/calls"
+run
+cmp <(jq -S . "$test_dir/named") <(jq -S . "$TEST_DB/autopilots.json")
+jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--title","使用上限の監視 demo-owner"]' "$TEST_DB/calls" >/dev/null
+: >"$TEST_DB/calls"
+run
+no_writes
+cmp <(jq -S . "$test_dir/named") <(jq -S . "$TEST_DB/autopilots.json")
+echo 'PASS autopilot-targets: 前の名前の使用上限の監視は同じ ID のまま名前を変えて作らず、2 回目の流し直しは何も変えない'
+
+restore_completed former
+export autopilots_known_source=$test_dir/autopilots.known.md
+cp "$TEST_PACKAGE/common/autopilots.md" "$autopilots_known_source"
+python3 - "$TEST_PACKAGE/common/autopilots.md" <<'REMOVE'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+text = path.read_text()
+path.write_text(text[:text.index('\n## 使用上限の監視 ')] + '\n')
+REMOVE
+cp "$TEST_DB/autopilots.json" "$test_dir/before-pause"
+: >"$TEST_DB/calls"
+run
+cmp <(jq -S --arg former "$former" 'map(if .title==$former then .status="paused" else . end)' "$test_dir/before-pause") <(jq -S . "$TEST_DB/autopilots.json")
+jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--status","paused"]' "$TEST_DB/calls" >/dev/null
+echo 'PASS autopilot-targets: 使用上限の監視を外すと、前の名前のものも名前を変えずに一時停止する'
 )

@@ -107,7 +107,7 @@ post() {
 		echo "続きの起こしを作れません（区切りのコメント: ${comment}）" >&2
 		exit 3
 	fi
-	printf '投稿: %s\n見張り: %s\n起こし: %s\n' "$comment" "$watch" "$wake"
+	printf '投稿: %s\n監視: %s\n再開の予約: %s\n' "$comment" "$watch" "$wake"
 }
 
 resume() {

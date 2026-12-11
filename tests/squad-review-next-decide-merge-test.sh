@@ -49,7 +49,7 @@ unlinked
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "CI ${sha}: 成功" "${lines_all[@]}" \
 	"紐付いていないので、マージのあとにタスクを \`done\` にしてほしい（または先に紐付けてほしい）。PR: \`${pr_url}\`" \
-	'見張り: 1 時間おき、2026-11-17 まで')" final-1
+	'監視: 1 時間おき、2026-11-17 まで')" final-1
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator\nunlinked test-issue final-1 ci-monitor --leader orchestrator'
 echo 'PASS review-next-decide: 紐付いていないマージの依頼は、ci-wait で CI を待ち、unlinked を入れて、紐付けの案内と見張りの行を添える'
 reset
@@ -78,7 +78,7 @@ run final-1
 expect_status 0
 body=$(posted_body)
 [[ $body == *'登録できませんでした。ホストでセットアップを流し直してください。'* ]] || fail "登録できなかった旨がない: $body"
-[[ $body != *'見張り:'* ]] || fail "見張りの行を書いてはいけない: $body"
+[[ $body != *'監視:'* ]] || fail "見張りの行を書いてはいけない: $body"
 reset
 final_ok
 unlinked

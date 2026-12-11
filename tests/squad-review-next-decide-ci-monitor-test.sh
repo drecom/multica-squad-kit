@@ -60,13 +60,13 @@ while IFS=$'\t' read -r expected_status reason filter; do
 	expect_no_calls pr-watch-calls
 	expect_no_calls head-calls
 done <<'CASES'
-3	CI の見張り役を決められない（リーダーの指示に行がない）	map(if .id == "orchestrator" then .instructions = "" else . end)
-3	CI の見張り役を決められない（値の行と食い違う）	map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)
-3	CI の見張り役を決められない（所有者が合わない）	map(if .id == "ci-monitor" then .owner_id = "other" else . end)
-3	CI の見張り役を決められない（見張り役の名前が合わない）	map(if .id == "ci-monitor" then .name = "other-ci-monitor-test" else . end)
-3	CI の見張り役を決められない（見張り役がアーカイブ済み）	map(if .id == "ci-monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)
-1	CI の見張り役を読めない	map(select(.id != "ci-monitor"))
-1	CI の見張り役を読めない	map(if .id == "ci-monitor" then del(.owner_id) else . end)
+3	CI の監視ロールを決められない（リーダーの指示に行がない）	map(if .id == "orchestrator" then .instructions = "" else . end)
+3	CI の監視ロールを決められない（値の行と食い違う）	map(if .id == "orchestrator" then .instructions += "\n## このプロジェクトの値\n- ci-monitor の ID: other" else . end)
+3	CI の監視ロールを決められない（所有者が合わない）	map(if .id == "ci-monitor" then .owner_id = "other" else . end)
+3	CI の監視ロールを決められない（見張り役の名前が合わない）	map(if .id == "ci-monitor" then .name = "other-ci-monitor-test" else . end)
+3	CI の監視ロールを決められない（見張り役がアーカイブ済み）	map(if .id == "ci-monitor" then .archived_at = "2026-11-10T00:00:00Z" else . end)
+1	CI の監視ロールを読めない	map(select(.id != "ci-monitor"))
+1	CI の監視ロールを読めない	map(if .id == "ci-monitor" then del(.owner_id) else . end)
 CASES
 echo 'PASS review-next-decide: 見張り役を照合できない理由と読み取り失敗は、PR の確認と依頼を止める'
 cp "$root/common/monitor/squad-review-wait" "$test_dir/monitor/squad-review-wait"
@@ -81,7 +81,7 @@ printf '確認したコミット: %s\n✅ demo-claude-principal-test: 結果\n�
 (cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash monitor/squad-review-wait report test-issue final-1 principal-result.md)
 jq -se 'length == 3
 	and (.[0].body | contains("\n返事の回: final-1\n"))
-	and (.[2].body | split("\n")[1] == "次の依頼を決められません: CI の見張り役を読めない")
+	and (.[2].body | split("\n")[1] == "次の依頼を決められません: CI の監視ロールを読めない")
 	and all(.[]; .body | contains("マージの依頼:") | not)' "$test_dir/posted.jsonl" >/dev/null
 expect_no_calls pr-watch-calls
 expect_no_calls status-calls

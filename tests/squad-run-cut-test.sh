@@ -305,7 +305,7 @@ reset
 write_handoff
 run post $TASK "$handoff" $SELF $LEADER
 expect_status 0 'post 起点なし'
-[[ $out == $'投稿: posted-1\n見張り: wake-1\n起こし: wake-2' ]] || fail "post の出力が違います: $out"
+[[ $out == $'投稿: posted-1\n監視: wake-1\n再開の予約: wake-2' ]] || fail "post の出力が違います: $out"
 grep -q '^issue comment add TASK-1 --content-file .* --output json$' "$stub_dir/calls.log" || fail "最上位の投稿の呼び出しが違います: $(calls)"
 ! grep -q -- '--parent' <(grep '^issue comment add' "$stub_dir/calls.log") || fail "起点がないのに --parent を付けています"
 cmp -s "$handoff" "$stub_dir/posted-1.md" || fail "投稿した本文が引き継ぎのファイルと違います"

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 SQUAD_CLI_VERIFIED_VERSION={{SQUAD_CLI_VERIFIED_VERSION}}
-SQUAD_READ_RANGE_REVIEW='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+SQUAD_READ_RANGE_REVIEW='読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_FINAL_LEGACY='読む範囲: 見る範囲の差分と、確認するコミットでのほかの役の結果と実行の証拠と、前の最終レビューの結果を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計の役が返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
-SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる部品・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計のロールが返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
+SQUAD_FORMER_WAKE_MARKS='{"紐付いていない PR のマージ待ちの監視で起きました。":"紐付いていない PR のマージ待ちの\u898b\u5f35\u308aで起きました。","レビューと E2E の返事の待ちの監視で起きました。":"レビューと E2E の返事の待ちの\u898b\u5f35\u308aで起きました。","使用率の待ちの再開の予約で起きました。":"使用率の待ちの\u8d77\u3053\u3057で起きました。"}'
 
 squad_cli_contracts() {
 	cat <<'SQUAD_CLI_CONTRACTS'
@@ -3516,10 +3516,10 @@ def count_lines(text):
     return verdicts
 
 FIXED_LINE_HEADS = (
-    "返事を待つ役:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:",
+    "返事を待つロール:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:",
     "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
-    "コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
-    "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "道:", "紐付けの失敗:", "確認したコミット:",
+    "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
+    "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:",
     "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
@@ -3587,7 +3587,7 @@ comments = [c for c in (data.get("comments") or []) if isinstance(c, dict) and c
 leaders = set(data.get("leaders") or [])
 principals = data.get("principals")
 
-ROUND = "返事を待つ役:"
+ROUND = "返事を待つロール:"
 RESULT = "返事の回:"
 PREV = "前の回:"
 CLAIM = "返事の待ち: この回を次へ回します"
@@ -3601,7 +3601,7 @@ NOTICE_LINE = "数えない行:"
 SAVED_RESULT = "保存した結果:"
 RESULT_HEADS = ("確認したコミット:", "設計への指摘:", "重要のマーク:", "指摘の一覧:")
 MAX_HOPS = 10
-KINDS = ("コミットが合わず頼み直す役:", "修正の依頼:", "見直しの種類: 最終レビュー", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
+KINDS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "見直しの種類: 最終レビュー", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 WRITTEN = {"retry", "fix", "final", "merge", "human"}
 STAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*(Z|[+-]\d\d(?::?\d\d)?)?$")
 
@@ -3622,9 +3622,9 @@ def stamp(text):
     return value
 
 
-REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む部品:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
-CONTROL_HEADS = ("コミットが合わず頼み直す役:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
-LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "道:")
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
+CONTROL_HEADS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
+LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "フロー:")
 KEEP_HEAD = "残す指摘:"
 KEEP_LINE = re.compile(r"残す指摘: (\S+) 指示: (\S+)")
 KEPT_LINE = re.compile(r"残した ❌: (\S+) 指示: (\S+)")
@@ -3738,13 +3738,13 @@ def round_kind(i):
         if value.startswith("診断"):
             return "diagnosis"
         return "unknown"
-    if has(i, "観点:") or has(i, "コミットが合わず頼み直す役:"):
+    if has(i, "観点:") or has(i, "コミットが合わず頼み直すロール:"):
         return "review"
     return "unknown"
 
 
 def control_kind(i):
-    if has(i, "コミットが合わず頼み直す役:"):
+    if has(i, "コミットが合わず頼み直すロール:"):
         return "retry"
     if has(i, "修正の依頼:"):
         return "fix"
@@ -3791,7 +3791,7 @@ def recognize_now(i):
     if not data_i["agent"]:
         return False, "作者がエージェントでない", 0
     if not waited(i):
-        return False, "返事を待つ役: の行が行の置き方を満たさないか、エージェントのメンションがない", 0
+        return False, "返事を待つロール: の行が行の置き方を満たさないか、エージェントのメンションがない", 0
     if is_result(i):
         return False, "返事の回: の行がある（役の結果）", 0
     if data_i["author"] in leaders:
@@ -3891,7 +3891,7 @@ def reviewed_commit(fix):
     round_id, _ = prev_of(fix)
     if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
         found = field(round_id, "確認するコミット:")
-        if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つ役:"):
+        if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つロール:"):
             return found
     return None
 
@@ -4149,8 +4149,8 @@ if mode == "analyze":
     for i in sequence:
         if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "手戻りの見直し:"):
             rework_reviewed = True
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "道:"):
-            short_path = field(i, "道:") == "短い"
+        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "フロー:"):
+            short_path = field(i, "フロー:") == "短縮"
         if parsed[i]["agent"] and parsed[i]["author"] in leaders:
             kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
             if kinds:
@@ -4241,9 +4241,9 @@ elif mode == "check":
     if data.get("strict") and uncounted:
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif line is None:
-        print("返事を待つ役: の行がない")
+        print("返事を待つロール: の行がない")
     elif not mentioned_agents(line):
-        print("返事を待つ役: にエージェントのメンションがない")
+        print("返事を待つロール: にエージェントのメンションがない")
     elif has_result_line(placed):
         print("返事の回: の行がある")
     elif is_final_request(placed) and not any(line.startswith(PREV) for line in placed):
@@ -4255,16 +4255,16 @@ elif mode == "check":
 elif mode == "check_record":
     placed, _, uncounted, _ = parse(data["body"])
     fixes = [line for line in placed if line.startswith("修正の依頼:")]
-    paths = [line for line in placed if line.startswith("道:")]
+    paths = [line for line in placed if line.startswith("フロー:")]
     merges = [line for line in placed if line.startswith("マージの依頼:")]
     if uncounted:
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif round_line(placed) is not None:
-        print("返事を待つ役: の行がある。check を流す")
+        print("返事を待つロール: の行がある。check を流す")
     elif len(fixes) > 1 or any(not re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in fixes):
         print("修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）")
-    elif len(paths) > 1 or any(line not in ("道: 短い", "道: 通常") for line in paths):
-        print("道: の行の形が違う。置く行: 道: 短い か 道: 通常（ちょうど 1 つ）")
+    elif len(paths) > 1 or any(line not in ("フロー: 短縮", "フロー: 通常") for line in paths):
+        print("フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）")
     elif any(not re.fullmatch(r"マージの依頼: \S.*", line) for line in merges):
         print("マージの依頼: の行の形が違う。置く行: マージの依頼: <head>")
     else:
@@ -4536,6 +4536,16 @@ squad_cli_state() {
 	[[ -z $state ]] || printf '%s\n' "$state"
 }
 
+squad_cli_wakeups() {
+	local rules
+	rules=$(squad_cli_read issue-wakeups "$1") || return
+	jq -c --argjson former "$SQUAD_FORMER_WAKE_MARKS" '
+		map(reduce ($former | to_entries[]) as $mark (.;
+			if (.instruction // "" | startswith($mark.value))
+			then .instruction = $mark.key + (.instruction | ltrimstr($mark.value))
+			else . end))' <<<"$rules"
+}
+
 squad_cli_read_range_check() {
 	jq -Rs --argjson qa "$1" \
 		--arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
@@ -4547,10 +4557,9 @@ squad_cli_read_range_check() {
 squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
 	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
-		--arg final_legacy "$SQUAD_READ_RANGE_FINAL_LEGACY" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final, $final_legacy], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
+		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 
@@ -4632,7 +4641,7 @@ def undecided(reason):
     print(reason)
     sys.exit(3)
 
-id_prefix = "CI の見張り（`squad-pr-watch ci` の ID）:"
+id_prefix = "CI の監視（`squad-pr-watch ci` の ID）:"
 value_prefix = "- ci-monitor の ID:"
 lines = json.load(sys.stdin)["instructions"].replace("\r\n", "\n").split("\n")
 choices = [line for line in lines if line.startswith(id_prefix)]
@@ -4665,7 +4674,7 @@ squad_cli_read_ci_monitor() {
 		| (.name | ascii_downcase | split("-")) as $keys
 		| select(($keys | length) == 2 and all($keys[]; length > 0))
 		| [.leader_id, .creator_id, ($keys | join("-ci-monitor-"))] | @tsv' <<<"$squad") || {
-		echo 'スクワッドの記録から、CI の見張り役を確認するための欄を読めない' >&2
+		echo 'スクワッドの記録から、CI の監視ロールを確認するための欄を読めない' >&2
 		return 1
 	}
 	IFS=$'\t' read -r leader_id owner_id expected_name <<<"$scope"
@@ -4679,7 +4688,7 @@ squad_cli_read_ci_monitor() {
 		reason='所有者が合わない'
 	elif monitor_id=$(squad_cli_ci_monitor_from_instructions <<<"$leader"); then
 		monitor=$(squad_cli_read agent-get "$monitor_id") || {
-			echo 'CI の見張り役のエージェントの記録を読めない' >&2
+			echo 'CI の監視ロールのエージェントの記録を読めない' >&2
 			return 1
 		}
 		if ! jq -e '.archived_at == null' <<<"$monitor" >/dev/null; then
@@ -4697,6 +4706,6 @@ squad_cli_read_ci_monitor() {
 		((status == 3)) || return 1
 		reason=$monitor_id
 	fi
-	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	printf 'CI の監視ロールを決められない（%s）\n' "$reason"
 	return 3
 }

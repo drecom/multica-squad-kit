@@ -5,9 +5,9 @@ cd "$root"
 source "$root/common/monitor/squad-cli-lib"
 source "$root/tests/review-body-table.sh"
 
-round_text=$'確認するコミット: abc1234\n返事を待つ役: [@qa](mention://agent/qa)\n観点: qa（テスト）'
+round_text=$'確認するコミット: abc1234\n返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）'
 head=0123456789abcdef0123456789abcdef01234567
-final_text=$'見直しの種類: 最終レビュー\n確認するコミット: abc1234\n返事を待つ役: [@qa](mention://agent/qa)'
+final_text=$'見直しの種類: 最終レビュー\n確認するコミット: abc1234\n返事を待つロール: [@qa](mention://agent/qa)'
 
 comments() {
 	jq -n --argjson body "$1" --arg author "${2:-L}" --arg round "${3:-$round_text}" '[
@@ -93,7 +93,7 @@ body_table '修正の依頼: 1 回目' r1 check_state
 body_table '修正の依頼: 1 回目' r1 check_state_null
 body_table "マージの依頼: $head" r1 check_merge
 body_table "マージの依頼: $head" r1 check_merge_by_decider
-body_table '返事を待つ役: [@qa](mention://agent/qa)' r1 check_request
+body_table '返事を待つロール: [@qa](mention://agent/qa)' r1 check_request
 [[ $rows -eq 88 ]] || { echo "表の行が 88 でない: $rows" >&2; exit 1; }
 check_record_request() {
 	local out status=0
@@ -106,16 +106,16 @@ check_record_request() {
 	esac
 }
 body_table '修正の依頼: 1 回目' r1 check_record_request
-body_table '道: 短い' r1 check_record_request
+body_table 'フロー: 短縮' r1 check_record_request
 [[ $body_table_count -eq $rows ]] || { echo "check_record の表の行が $rows でない: $body_table_count" >&2; exit 1; }
 
-check_body 1 '返事を待つ役: の行がない' '待つ役の行なし' '"確認するコミット: abc"'
-check_body 1 '返事を待つ役: にエージェントのメンションがない' '役名だけ' '"返事を待つ役: qa"'
-check_body 1 '3 行目: 囲み（*）' '囲みの中の結果の行は数えない。囲みの中の行を数えない行として出す' '"返事を待つ役: [@qa](mention://agent/qa)\n```\n返事の回: r1\n```"'
+check_body 1 '返事を待つロール: の行がない' '待つ役の行なし' '"確認するコミット: abc"'
+check_body 1 '返事を待つロール: にエージェントのメンションがない' '役名だけ' '"返事を待つロール: qa"'
+check_body 1 '3 行目: 囲み（*）' '囲みの中の結果の行は数えない。囲みの中の行を数えない行として出す' '"返事を待つロール: [@qa](mention://agent/qa)\n```\n返事の回: r1\n```"'
 check_body 1 '3 行目: 制御文字（*）' '最初の数えない固定の行。/note と CRLF と単独の CR も数える' '"/note\r\n根拠\r見直しの種類: ここに\u0000ある\n前の回: 次に\u001bある"'
-check_body 1 '6 行目: 閉じない囲み（*）' '2 つ目の囲みを開いた行から後の固定の行' '"/note\n```\n内容\n```\n~~~text\n返事を待つ役: x"'
-check_body 1 '2 行目: 引用（*）' '先に当たった行' '"/note\n> 返事を待つ役: x\n<div>"'
-check_body 0 '本文: 読める' '依頼の種類の値は問わない' '"見直しの種類: 未知\n前の回: 2 語\n返事を待つ役: [@qa](mention://agent/qa)"'
+check_body 1 '6 行目: 閉じない囲み（*）' '2 つ目の囲みを開いた行から後の固定の行' '"/note\n```\n内容\n```\n~~~text\n返事を待つロール: x"'
+check_body 1 '2 行目: 引用（*）' '先に当たった行' '"/note\n> 返事を待つロール: x\n<div>"'
+check_body 0 '本文: 読める' '依頼の種類の値は問わない' '"見直しの種類: 未知\n前の回: 2 語\n返事を待つロール: [@qa](mention://agent/qa)"'
 
 body_table '修正の依頼: 1 回目' r1 count_rep representative
 reasons=$(printf '%s' "$rep_reasons" | LC_ALL=C sort | LC_ALL=C uniq -c | awk '{print $1}' | sort -u | tr -d '\n')

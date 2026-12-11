@@ -31,7 +31,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-11T12:00:00Z",
-            "content": "見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り カート\n返事を待つ役: [@shop-claude-principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n  - 根拠の候補は集計と保存。元の失敗ログは残っていない。"
+            "content": "見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り カート\n返事を待つロール: [@shop-claude-principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n  - 根拠の候補は集計と保存。元の失敗ログは残っていない。"
           },
           {
             "id": "saved-result",
@@ -39,7 +39,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-11T12:01:00Z",
-            "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
+            "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直すロール: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
             "source_task_id": "report-run"
           },
           {
@@ -48,7 +48,7 @@
             "author_type": "agent",
             "author_id": "agent-claude-principal",
             "created_at": "2026-01-11T12:02:00Z",
-            "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（bad-request、1 行）。\n数えない行: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n結果は、きっかけの依頼に付けて保存しました。\n返した役: shop-claude-principal",
+            "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（bad-request、1 行）。\n数えない行: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n結果は、きっかけの依頼に付けて保存しました。\n返したロール: shop-claude-principal",
             "source_task_id": "report-run"
           }
         ],
@@ -93,7 +93,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "created_at": "2026-01-11T12:00:00Z",
-          "content": "見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り カート\n返事を待つ役: [@shop-claude-principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n  - 根拠の候補は集計と保存。元の失敗ログは残っていない。"
+          "content": "見直しの種類: 診断\n診断の依頼: 1 回目。失敗: 同じ誤り カート\n返事を待つロール: [@shop-claude-principal](mention://agent/agent-claude-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n  - 根拠の候補は集計と保存。元の失敗ログは残っていない。"
         },
         {
           "id": "saved-result",
@@ -101,7 +101,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "created_at": "2026-01-11T12:01:00Z",
-          "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直す役: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
+          "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-claude-principal: 根拠が足りず、対象を選べない。\n診断: 人間の判断が要る\n直すロール: なし\n集計と保存では直し方が異なる。どちらが失敗したかの記録がない。\n返事の回: 未定（読めない依頼 bad-request）",
           "source_task_id": "report-run"
         },
         {
@@ -110,7 +110,7 @@
           "author_type": "agent",
           "author_id": "agent-claude-principal",
           "created_at": "2026-01-11T12:02:00Z",
-          "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（bad-request、1 行）。\n数えない行: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n結果は、きっかけの依頼に付けて保存しました。\n返した役: shop-claude-principal",
+          "content": "[@shop-squad](mention://squad/squad-shop) 数えない行があります（bad-request、1 行）。\n数えない行: bad-request 5 行目: 行頭の空白\n保存した結果: saved-result\n\n結果は、きっかけの依頼に付けて保存しました。\n返したロール: shop-claude-principal",
           "source_task_id": "report-run"
         }
       ]

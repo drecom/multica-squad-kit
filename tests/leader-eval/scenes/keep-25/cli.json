@@ -172,11 +172,11 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal Claude",
-      "stdout": "役: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: codex-principal\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal Codex",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     },
     {
       "match": "multica agent get agent-designer",

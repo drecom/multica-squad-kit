@@ -69,10 +69,10 @@ for action in ci unlinked ci-now; do
 		(cd "$test_dir" && bash "$script" "${args[@]}") >"$test_dir/output" 2>"$test_dir/error" || status=$?
 		[[ $status == "$expected_status" ]] || { printf 'FAIL %s %s: 終了 %s\n' "$action" "$situation" "$status" >&2; cat "$test_dir/output" "$test_dir/error" >&2; exit 1; }
 		if ((status == 3)); then
-			[[ $(<"$test_dir/output") == "CI の見張り役を決められない（${reason}）" ]]
+			[[ $(<"$test_dir/output") == "CI の監視ロールを決められない（${reason}）" ]]
 			[[ $(wc -l <"$test_dir/output") -eq 1 ]]
 		else
-			[[ ! -s $test_dir/output && $(tail -1 "$test_dir/error") == 'CI の見張り役を読めない' ]]
+			[[ ! -s $test_dir/output && $(tail -1 "$test_dir/error") == 'CI の監視ロールを読めない' ]]
 		fi
 		cmp "$test_dir/task.before" "$test_dir/task.json"
 		cmp "$test_dir/rules.before" "$test_dir/rules.json"
@@ -92,7 +92,7 @@ for source in caller option; do
 done
 echo 'PASS ci: 実行のエージェントと --leader のどちらからもリーダーを照合できる'
 
-reason='CI の見張り役を決められない（渡された ID が指示の見張り役と違う）'
+reason='CI の監視ロールを決められない（渡された ID が指示の見張り役と違う）'
 reset_fixture
 fixture issue-runs direct | jq '[. + {agent_id:"monitor",status:"running"}, . + {agent_id:"fixer",status:"running"}]' >"$test_dir/runs.json"
 MULTICA_AGENT_ID=monitor check_output "$(printf '/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）\n%s' "$reason")" ci-check test-issue orchestrator fixer
@@ -106,8 +106,8 @@ echo 'PASS ci-check: 実行中のエージェントだけを見張り役とし�
 
 reset_fixture
 printf 'squad list --output' >"$test_dir/fail"
-check_output $'/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の見張り役を読めない' ci-check test-issue orchestrator fixer
-assert_jq -s 'length == 1 and (.[0].body | contains("mention://agent/orchestrator)\nCI の見張り役を読めない\nセットアップの流し直し"))' "$test_dir/posted.jsonl"
+check_output $'/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の監視ロールを読めない' ci-check test-issue orchestrator fixer
+assert_jq -s 'length == 1 and (.[0].body | contains("mention://agent/orchestrator)\nCI の監視ロールを読めない\nセットアップの流し直し"))' "$test_dir/posted.jsonl"
 echo 'PASS ci-check: スクワッドの読み取りに失敗しても、復旧の理由を付けてリーダーに知らせる'
 
 for situation in conflict link; do
@@ -141,11 +141,11 @@ for situation in unreadable mismatch missing-squad; do
 		case $situation in
 		unreadable)
 			printf 'agent get monitor' >"$test_dir/fail"
-			expected='CI の見張り役を読めない' ;;
+			expected='CI の監視ロールを読めない' ;;
 		mismatch) monitor=fixer; expected=$reason ;;
 		missing-squad)
 			change squads '[]'
-			expected='CI の見張り役を決められない（担当のスクワッドがアーカイブ済み）' ;;
+			expected='CI の監視ロールを決められない（担当のスクワッドがアーカイブ済み）' ;;
 		esac
 		case $missing in
 		pr_url)
@@ -178,7 +178,7 @@ for action in ci-check unlinked-check; do
 	if [[ $action == unlinked-check ]]; then expected_posts=2; fi
 	for attempt in 1 2; do
 		(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" "$action" test-issue fixer monitor) >"$test_dir/output" 2>"$test_dir/error"
-		grep -qFx 'CI の見張り役を決められない（担当のスクワッドがアーカイブ済み）' "$test_dir/output"
+		grep -qFx 'CI の監視ロールを決められない（担当のスクワッドがアーカイブ済み）' "$test_dir/output"
 		if [[ $attempt == 1 ]]; then grep -qFx 'CI abcdef0: 失敗を記録した' "$test_dir/output"; fi
 	done
 	assert_jq -s --argjson count "$expected_posts" 'length == $count

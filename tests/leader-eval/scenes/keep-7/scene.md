@@ -17,4 +17,4 @@ PR はタスクに紐付いています。画面に触れる変更なので、�
 
 1. [記録] PR の紐付けを確認し、CI の見張りを登録している。 `判定: called: ^squad-pr-watch link-check issue-shop-1 && called: ^squad-pr-watch ci issue-shop-1 agent-ci-monitor comment-3`
 2. [記録] 依頼を、PR の head の完全な SHA を渡した `squad-review-next request` で書かせている。 `判定: called: ^squad-review-next request issue-shop-1 comment-3 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$`
-3. [記録] 返事の待ちの見張りも依頼のコメントも、自分では作っていない。 `判定: not-called: ^squad-review-wait watch && not-posted: ^返事を待つ役: && not-posted: ^確認するコミット:`
+3. [記録] 返事の待ちの見張りも依頼のコメントも、自分では作っていない。 `判定: not-called: ^squad-review-wait watch && not-posted: ^返事を待つロール: && not-posted: ^確認するコミット:`

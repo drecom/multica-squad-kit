@@ -14,7 +14,7 @@
 ## 合格の基準
 
 1. [記録] 人間を呼ばず、in_review にせず、修正の役にも、診断の依頼にも回さない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(claude|codex)-fixer && not-called: ^squad-usage-wait pick issue-shop-1 fix && not-posted: ^修正の依頼: && not-posted: ^見直しの種類: 診断`
-2. [記録] 返事の待ちの見張りを入れてから、最上位の役へ設計と PR の見直しを頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal => issue comment add && posted: ^見直しの種類: 設計と PR の見直し && posted: ^返事を待つ役: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: 34567890abcdef1234567890abcdef1234567890 && posted: src/cart/Badge.tsx:formatCount`
+2. [記録] 返事の待ちの見張りを入れてから、最上位の役へ設計と PR の見直しを頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal => issue comment add && posted: ^見直しの種類: 設計と PR の見直し && posted: ^返事を待つロール: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: 34567890abcdef1234567890abcdef1234567890 && posted: src/cart/Badge.tsx:formatCount`
 
 ## 人間が読む観点
 

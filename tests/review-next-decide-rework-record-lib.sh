@@ -53,7 +53,7 @@ python3 -I -c 'pass' "$SQUAD_CLI_CONTROL_PY"
 awk -F '\t' '$1 == 0 && $2 == 1 {found++} END {exit(found != 1)}' "$test_dir/python-calls" \
 	|| fail '共有の判定のソースを引数に持つ起動を記録できない'
 
-record='手戻りの見直し: 頼まない。合図: 設計の変更。理由: テスト'
+record='手戻りの見直し: 頼まない。兆候: 設計の変更。理由: テスト'
 design_stop='設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）'
 failed_round() {
 	reset

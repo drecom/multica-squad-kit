@@ -53,7 +53,7 @@ jq 'map(if .id == "round-1" then .content += "\n> 引用の行" else . end)' "$t
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
-add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"コミットが合わず頼み直す役: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"コミットが合わず頼み直すロール: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
 result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 run round-2
@@ -62,8 +62,8 @@ not_stopped
 reset
 base_round
 add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
-add round-2 qa $'返事を待つ役: '"$(mentions qa)"$'\n> 引用の行\n前の回: round-1'
-add round-3 qa $'コミットが合わず頼み直す役: qa\n返事を待つ役: '"$(mentions qa)"$'\n前の回: round-2'
+add round-2 qa $'返事を待つロール: '"$(mentions qa)"$'\n> 引用の行\n前の回: round-1'
+add round-3 qa $'コミットが合わず頼み直すロール: qa\n返事を待つロール: '"$(mentions qa)"$'\n前の回: round-2'
 run round-3
 expect_failure 'スクワッドを決められない'
 echo 'PASS review-next-decide: 前の回: でたどる途中の回のコメントの引用の行は止めず、引用の続きの前の回: は数えないのでたどれず失敗する'

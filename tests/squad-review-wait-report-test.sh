@@ -134,7 +134,7 @@ for reason in '設計の見直しの回はリーダーが扱う' '設計への�
 	echo 3 >"$test_dir/decide-status"
 	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(posted_ready_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 3 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていた役の結果が、すべてそろいました。\n\n返した役:\n- demo-code-reviewer-test\n- demo-qa-test\n"
+	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていた役の結果が、すべてそろいました。\n\n返したロール:\n- demo-code-reviewer-test\n- demo-qa-test\n"
 		and (.[2].body | contains("mention://agent/") | not)
 		and (.[2].args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl" >/dev/null
 done

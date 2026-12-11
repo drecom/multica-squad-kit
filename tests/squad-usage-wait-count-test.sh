@@ -47,13 +47,13 @@ echo 'PASS usage-wait: 質問・ほかの工程の待ち・ほかの役の結果
 
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'役: planner\n振り分け: Claude（片系統の構成）。Claude 週 10%。工程: planner'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: planner\n振り分け: Claude（片系統の構成）。Claude 週 10%。工程: planner'
 run planner
 expect_status 3
 expect_out "使用率の待ち: planner を $(iso $((now + 18000))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%"
 wait_setup 18000
 add_comment agent orchestrator c1 $((now - 72000)) "$(wait_line planner $((now - 70000)) "$start")"
-add_comment agent orchestrator c2 $((now - 3000)) $'役: designer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: designer'
+add_comment agent orchestrator c2 $((now - 3000)) $'ロール: designer\n振り分け: Codex（片系統の構成）。Codex 週 10%。工程: designer'
 run planner
 expect_status 4
 echo 'PASS usage-wait: その工程の振り分けの行のあとは数え直し、ほかの工程のものでは数え直さない'
@@ -122,14 +122,14 @@ set_roster claude-implementer archived-codex-implementer
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 7200)) false
 run implement 小さい
 expect_status 0
-grep -qxF '役: claude-implementer' "$test_dir/out"
+grep -qxF 'ロール: claude-implementer' "$test_dir/out"
 [[ -z $(dispatch_calls) ]]
 reset
 set_roster claude-fixer other-codex-fixer
 run fix
 expect_status 0
 [[ -z $(dispatch_calls) ]]
-grep -qxF '役: claude-fixer' "$test_dir/out"
+grep -qxF 'ロール: claude-fixer' "$test_dir/out"
 echo 'PASS usage-wait: アーカイブ済みのエージェントとキーが合わない名前は、名簿に数えない'
 
 reset

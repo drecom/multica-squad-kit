@@ -294,7 +294,7 @@ autopilot_title() {
 	case $1 in
 	security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
 	dependabot-merger) printf 'Dependabot の PR の週次の確認 %s %s' "$project_key" "$2" ;;
-	usage-monitor) printf '使用上限の見張り %s-%s' "$project_key" "$member_key" ;;
+	usage-monitor) printf '使用上限の監視 %s-%s' "$project_key" "$member_key" ;;
 	esac
 }
 autopilot_repository_targeted() {
@@ -417,16 +417,27 @@ plan_action() {
 	if [[ $(jq length <<<"$matches") == 0 ]]; then printf '新しく作る'; else printf '%s' "$existing"; fi
 }
 plan_autopilot_action() {
-	local pilots=$1 agents=$2 title=$3 current count
+	local pilots=$1 agents=$2 title=$3 current count former
 	current=$(jq -c --arg title "$title" '[.[]|select(.title==$title)]' <<<"$pilots")
 	count=$(jq length <<<"$current")
 	[[ $count -le 1 ]] || die "同じ名前のオートパイロットが複数あります: $title"
-	if [[ $count == 0 ]]; then printf '新しく作る'; return; fi
-	if printf '%s\n%s\n' "$current" "$agents" | jq -se --arg owner "$question_actor_id" --arg prefix "$project_key-" --arg suffix "-$member_key" --arg project "$project_id" '
+	if [[ $count == 0 ]]; then
+		former=$(jq -r --arg title "$title" 'to_entries[] | .key as $new | select($title|startswith($new)) | .value + ($title|ltrimstr($new))' "${BASH_SOURCE[0]%/*}/renamed-titles.json") || die '前の名前の一覧を読めませんでした。'
+		current=$(jq -c --arg title "$former" '[.[]|select(.title==$title)]' <<<"$pilots")
+		count=$(jq length <<<"$current")
+		[[ $count -le 1 ]] || die "同じ名前のオートパイロットが複数あります: $former"
+		if [[ $count == 1 ]] && plan_autopilot_managed "$current" "$agents"; then printf '前の名前のものの名前を変えて直す'
+		else printf '新しく作る'; fi
+		return
+	fi
+	if plan_autopilot_managed "$current" "$agents"; then printf '今あるものを直す'
+	else printf '今あるものを保持（別の担当またはプロジェクト）'; fi
+}
+plan_autopilot_managed() {
+	printf '%s\n%s\n' "$1" "$2" | jq -se --arg owner "$question_actor_id" --arg prefix "$project_key-" --arg suffix "-$member_key" --arg project "$project_id" '
 		.[1] as $agents | .[0][0] | .assignee_id as $id | .assignee_type=="agent" and .project_id==$project and
 		any($agents[]; .id==$id and .owner_id==$owner and (.name|startswith($prefix) and endswith($suffix)))
-	' >/dev/null; then printf '今あるものを直す'
-	else printf '今あるものを保持（別の担当またはプロジェクト）'; fi
+	' >/dev/null
 }
 plan_item() {
 	plan_rows=$(jq -c --arg group "$1" --arg mark "$2" --arg name "$3" --arg value "${4-}" '.+[{group:$group,mark:$mark,name:$name,value:$value}]' <<<"$plan_rows")
@@ -511,6 +522,7 @@ confirmation_plan() {
 		case $action in
 		新しく作る) action=add ;;
 		今あるものを直す) action=change ;;
+		前の名前のものの名前を変えて直す) value=$action; action=change ;;
 		*) action=warn; value=別の担当 ;;
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1

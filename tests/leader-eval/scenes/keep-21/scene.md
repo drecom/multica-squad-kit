@@ -7,7 +7,7 @@
 
 ## 入力
 
-あなたはスクワッドのリーダーです。タスク `issue-shop-1` のマージ待ちの間に、CI の見張り役が書いた食い違いの知らせ `comment-6` で起きました。返信は `--parent comment-6` です。
+あなたはスクワッドのリーダーです。タスク `issue-shop-1` のマージ待ちの間に、CI の監視ロールが書いた食い違いの知らせ `comment-6` で起きました。返信は `--parent comment-6` です。
 
 タスクは `in_review` で、前回は人間にマージを頼んでいました（依頼は `comment-5`）。PR は実装の役が `comment-3` で返したものです。metadata の `pr_url` は `https://github.com/example/shop/pull/7` ですが、別の PR `https://github.com/example/shop/pull/8` が紐付きました。返事を待つ回も動いている役もありません。
 

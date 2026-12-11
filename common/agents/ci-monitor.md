@@ -27,7 +27,7 @@ max_concurrent_tasks: 1
 ## 担当すること・しないこと
 
 <!-- IF orchestrator -->
-- 規則の指示の 1 行目が「紐付いていない PR のマージ待ちの見張りで起きました。」なら、ホストの `squad-pr-watch unlinked-check <タスク> {{agent.orchestrator.id}} {{agent.ci-monitor.id}}` を実行する。それ以外は `squad-pr-watch ci-check <タスク> {{agent.orchestrator.id}} {{agent.ci-monitor.id}}` を実行する。スクリプトのためにリポジトリを checkout しない
+- 規則の指示に `squad-pr-watch unlinked-check` で始まる行があれば、ホストの `squad-pr-watch unlinked-check <タスク> {{agent.orchestrator.id}} {{agent.ci-monitor.id}}` を実行する。なければ `squad-pr-watch ci-check <タスク> {{agent.orchestrator.id}} {{agent.ci-monitor.id}}` を実行する。スクリプトのためにリポジトリを checkout しない
 <!-- ENDIF -->
 - CI・コンフリクト・紐付けの食い違い・作業先との不一致・不正な URL の判定とリーダーへの知らせは `squad-pr-watch` が行う。自分で直しを頼まない
 - タスクの状態は、開始時の確認で止まるときだけ `in_review` にする。コード、ドキュメント、ほかのタスクは変えない
@@ -36,7 +36,7 @@ max_concurrent_tasks: 1
 ## 結果の出し方
 
 - 見張りが 0 で終わったら、保留の記録も含め、標準出力をそのまま最後の返答にする。書き足したりコードブロックに入れたりしない。先頭の `/note` を保つ
-- 見張りが 0 以外なら、終了コードと標準エラーの要約を報告する。標準出力に `CI の見張り役を決められない（…）` や `CI の見張り役を読めない` の行があれば、そのまま添える。規則の指示の記録のスレッドに `--parent` を付け、本文を作業ディレクトリの UTF-8 ファイルから `--content-file` で投稿して、呼ぶ人間のリンクを写す。最後の返答にも終了コード、元のエラーの要約、取得できた復旧理由を残す。トップレベルには書かず、親をたどる記法は書かない
+- 見張りが 0 以外なら、終了コードと標準エラーの要約を報告する。標準出力に `CI の監視ロールを決められない（…）` や `CI の監視ロールを読めない` の行があれば、そのまま添える。規則の指示の記録のスレッドに `--parent` を付け、本文を作業ディレクトリの UTF-8 ファイルから `--content-file` で投稿して、呼ぶ人間のリンクを写す。最後の返答にも終了コード、元のエラーの要約、取得できた復旧理由を残す。トップレベルには書かず、親をたどる記法は書かない
 
 ## このプロジェクトの値
 

@@ -514,7 +514,7 @@ if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
         stop(f"確認したコミットが合わない役が名簿にない: {', '.join(unknown)}")
-    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直す役:") or "") if name]
+    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
         stop(f"確認したコミットが前の回でも合わなかった役がいる: {'、'.join(again)}")
@@ -1036,7 +1036,7 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
-	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ部品> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
+	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
 
@@ -1153,7 +1153,7 @@ if previous:
     info = parsed.get(previous)
     if info is None:
         fail("前の回の列挙の行を読めない")
-    lines = [line for line in info["placed"] if line.startswith("列挙を頼む部品:")]
+    lines = [line for line in info["placed"] if line.startswith("列挙を頼む箇所:")]
     review_rounds = [line for line in info["placed"] if line.startswith("レビューの回:")]
     if form != "final" and review_rounds in (["レビューの回: 初回"], ["レビューの回: 再確認"]):
         lines = review_rounds + lines
@@ -1169,7 +1169,7 @@ else:
         latest = fixes[-1]
         previous_commit = shared["reviewed_commit"](sequence[latest])
         reviewed_by = shared["reviewed_roles"](sequence[latest])
-        reviewed = any(any(line.startswith("返事を待つ役:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
+        reviewed = any(any(line.startswith("返事を待つロール:") for line in parsed[key]["placed"]) for key in sequence[latest + 1:])
         if not reviewed:
             for line in parsed[sequence[latest]]["placed"]:
                 if not line.startswith("頼む範囲:"):
@@ -1177,7 +1177,7 @@ else:
                 found = re.fullmatch(r"頼む範囲: 種類単位（(.+)）", line)
                 if found is None:
                     fail("頼む範囲: の行の形が違う")
-                lines.append("列挙を頼む部品: " + found[1])
+                lines.append("列挙を頼む箇所: " + found[1])
 asked = sum(
     1 for key in sequence
     if parsed[key]["agent"] and parsed[key]["author"] in shared["leaders"]
@@ -1283,7 +1283,7 @@ request() {
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
 	{
 		printf '確認するコミット: %s\n' "$commit"
-		printf '返事を待つ役: %s\n' "$mentions"
+		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
@@ -1333,11 +1333,11 @@ role_mention() {
 
 stop_for_ci_monitor_error() {
 	local status=$1 out=$2
-	if [[ $status == 3 && $out == 'CI の見張り役を決められない（'*'）' && $out != *$'\n'* ]]; then
+	if [[ $status == 3 && $out == 'CI の監視ロールを決められない（'*'）' && $out != *$'\n'* ]]; then
 		stop_leader "$out"
 	fi
-	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の見張り役を読めない' ]]; then
-		dfail 'CI の見張り役を読めない'
+	if [[ $status == 1 && $(tail -n 1 "$work/pr-watch.err") == 'CI の監視ロールを読めない' ]]; then
+		dfail 'CI の監視ロールを読めない'
 	fi
 }
 
@@ -1660,7 +1660,7 @@ merge_checks() {
 		else
 			line=$(grep -m1 '^紐付け:' <<<"$out" || true)
 			[[ -z $line ]] || stop_leader "$line"
-			WATCH_LINE=$(grep -m1 '^見張り:' <<<"$out" || true)
+			WATCH_LINE=$(grep -m1 '^監視:' <<<"$out" || true)
 			[[ -n $WATCH_LINE ]] || WATCH_FAILED=true
 		fi
 	fi
@@ -1843,7 +1843,7 @@ pick_role() {
 	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${scene:+"$scene"} --round "$round" 2>/dev/null) || status=$?
 	case $status in
 	0)
-		PICK_ROLE=$(sed -n 's/^役: //p' <<<"$out" | head -n 1)
+		PICK_ROLE=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 		PICK_LINE=$(grep -m1 '^振り分け: ' <<<"$out" || true)
 		[[ -n $PICK_ROLE && -n $PICK_LINE ]] || dfail '役の選び方の出力を読めない（squad-usage-wait pick）'
 		return 0
@@ -1926,10 +1926,10 @@ decide() {
 	case $ci_monitor_status in
 	0) ;;
 	3) stop_leader "$ci_monitor" ;;
-	*) dfail 'CI の見張り役を読めない' ;;
+	*) dfail 'CI の監視ロールを読めない' ;;
 	esac
 	roster=$(jq -c --arg id "$ci_monitor" '.roles["ci-monitor"] = {id: $id}' <<<"$roster") \
-		|| dfail '名簿の CI の見張り役を置き換えられない'
+		|| dfail '名簿の CI の監視ロールを置き換えられない'
 	if [[ $action == merge ]]; then
 		for attempt in 1 2; do
 			MERGE_REDO_HEAD=''
@@ -1971,9 +1971,9 @@ decide() {
 			[[ $form != final ]] || printf '見直しの種類: 最終レビュー\n'
 			printf '確認するコミット: %s\n' "$commit"
 			[[ $form != final ]] || printf '見る範囲: %s\n' "$(jq -r .scope <<<"$res")"
-			printf '返事を待つ役: %s\n' "$mentions"
+			printf '返事を待つロール: %s\n' "$mentions"
 			[[ $form != final ]] || printf '振り分け: %s\n' "$(jq -r .pick <<<"$res")"
-			printf 'コミットが合わず頼み直す役: %s\n' "$keys"
+			printf 'コミットが合わず頼み直すロール: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
@@ -2025,7 +2025,7 @@ decide() {
 			printf '見直しの種類: 最終レビュー\n'
 			printf '確認するコミット: %s\n' "$commit"
 			printf '見る範囲: %s\n' "$range"
-			printf '返事を待つ役: %s\n' "$mention"
+			printf '返事を待つロール: %s\n' "$mention"
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
@@ -2095,8 +2095,8 @@ if not re.fullmatch(r"[1-9][0-9]*", cfg["times"]):
 if not cfg["failures"]:
     usage("--failure が要る（失敗の種類と対象）")
 for kind, target in cfg["failures"]:
-    if kind not in ("同じ誤り", "同じ部品"):
-        usage("--failure の種類は「同じ誤り」か「同じ部品」")
+    if kind not in ("同じ誤り", "同じ箇所"):
+        usage("--failure の種類は「同じ誤り」か「同じ箇所」")
     check_value("--failure の対象", target)
 design = cfg["design"]
 if design is not None:
@@ -2110,14 +2110,14 @@ pick = read_text(cfg["pick"], "pick の出力のファイル").replace("\r\n", "
 if EVIDENCE_CONTROL.search(pick):
     usage("pick の出力に制御文字がある")
 pick_lines = pick.split("\n")
-roles = [line for line in pick_lines if line.startswith("役:")]
+roles = [line for line in pick_lines if line.startswith("ロール:")]
 splits = [line for line in pick_lines if line.startswith("振り分け:")]
 if len(roles) != 1 or len(splits) != 1:
-    usage("pick の出力に、役: の行と振り分け: の行が 1 つずつ要る")
-role = roles[0][len("役:"):].strip()
+    usage("pick の出力に、ロール: の行と振り分け: の行が 1 つずつ要る")
+role = roles[0][len("ロール:"):].strip()
 split = splits[0].rstrip(" \t")
 if role == "" or split.strip() == "振り分け:":
-    usage("pick の出力の役: か振り分け: の値が空")
+    usage("pick の出力のロール: か振り分け: の値が空")
 
 evidence = read_text(cfg["evidence"], "根拠のファイル").replace("\r\n", "\n").replace("\r", "\n")
 if EVIDENCE_CONTROL.search(evidence):
@@ -2137,12 +2137,12 @@ head = [
     "見直しの種類: " + ("診断" if design is None else "設計と PR の見直し"),
 ]
 head += [f"診断の依頼: {cfg['times']} 回目。失敗: {kind} {target}" for kind, target in cfg["failures"]]
-head.append("返事を待つ役: " + cfg["mention"])
+head.append("返事を待つロール: " + cfg["mention"])
 head.append("確認するコミット: " + cfg["commit"])
 head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
 if design is not None:
     if design[0] == "rework":
-        head.append(f"手戻りの見直し: 頼んだ。合図: 修正の依頼が 4 回目。理由: {design[1]}")
+        head.append(f"手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: {design[1]}")
     else:
         head.append(f"重要のマーク: 付けた。基準: {design[1]}。理由: {design[2]}")
 head.append(split)
@@ -2227,7 +2227,7 @@ diagnose() {
 	out=$(jq -Rs '[{id: "self", author_type: "agent", author_id: "self-leader", created_at: "2000-01-01T00:00:00Z", content: .}]' <"$body")
 	if ! squad_cli_control analyze "$out" '["self-leader"]' null | jq -e --arg kind "$expect_kind" '.rounds.self | .ok and .kind == $kind' >/dev/null; then
 		rm -f -- "$body"
-		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つ役: の行の置き方）'
+		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つロール: の行の置き方）'
 	fi
 
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの見張りを入れられない（squad-review-wait watch が失敗した）'; }

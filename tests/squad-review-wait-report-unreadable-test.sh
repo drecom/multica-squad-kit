@@ -27,7 +27,7 @@ expect_no_decide
 echo 'PASS report: 返していない役がいる回では、結果と知らせを書き、決める記録も decide も書かない'
 
 reset_calls
-build_comments result:a:r1:5 | with_raw other-round orchestrator agent 10 "返事を待つ役: [@qa](mention://agent/agent-a)" >"$test_dir/comments.json"
+build_comments result:a:r1:5 | with_raw other-round orchestrator agent 10 "返事を待つロール: [@qa](mention://agent/agent-a)" >"$test_dir/comments.json"
 run_report other-round
 expect_exit 1
 [[ ! -s $test_dir/posted.jsonl && $(<"$test_dir/error") == *'返事を待つ役の登録がありません'* ]] || { printf '書かずに案内を出す: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }

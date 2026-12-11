@@ -48,7 +48,7 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 
 two_roles_round
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$design_list"
 result round-1 qa ✅ "$sha" なし
 run round-1

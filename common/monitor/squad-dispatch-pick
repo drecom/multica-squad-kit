@@ -124,7 +124,7 @@ dispatch_pick_main() (
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')
-	jq -r '"役: " + .role, .line' <<<"$result"
+	jq -r '"ロール: " + .role, .line' <<<"$result"
 	[[ $(jq -r '.chosen' <<<"$result") != なし ]] || return 2
 )
 

@@ -5,38 +5,38 @@ reset
 
 reset
 ok_round
-add round-9 claude-fixer "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"
+add round-9 claude-fixer "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"
 run round-9
 expect_leader '回を認められない'
 reset
 ok_round
-add round-9 claude-fixer "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"観点: qa（テスト）"
+add round-9 claude-fixer "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"観点: qa（テスト）"
 run round-9
 expect_failure 'スクワッドを決められない'
 reset
 ok_round
-add round-9 orchestrator $'> 返事を待つ役: '"$(mentions qa)"$'\n確認するコミット: '"$sha"
+add round-9 orchestrator $'> 返事を待つロール: '"$(mentions qa)"$'\n確認するコミット: '"$sha"
 run round-9
-expect_leader '回を認められない（返事を待つ役: の行'
+expect_leader '回を認められない（返事を待つロール: の行'
 reset
 ok_round
-add round-9 orchestrator $'```\n返事を待つ役: '"$(mentions qa)"$'\n```\n確認するコミット: '"$sha"
+add round-9 orchestrator $'```\n返事を待つロール: '"$(mentions qa)"$'\n```\n確認するコミット: '"$sha"
 run round-9
-expect_leader '回を認められない（返事を待つ役: の行'
+expect_leader '回を認められない（返事を待つロール: の行'
 reset
 ok_round
-add round-9 qa $'/note\n返事の回: round-1\n返事を待つ役: '"$(mentions qa)"$'\n確認するコミット: '"$sha"$'\n前の回: round-1'
-run round-9
-expect_leader '回を認められない'
-reset
-ok_round
-add round-9 human-1 "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n観点: qa（テスト）\n前の回: round-1'
+add round-9 qa $'/note\n返事の回: round-1\n返事を待つロール: '"$(mentions qa)"$'\n確認するコミット: '"$sha"$'\n前の回: round-1'
 run round-9
 expect_leader '回を認められない'
 reset
 ok_round
-add forged claude-fixer "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n観点: qa（テスト）'
-add round-9 orchestrator "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"コミットが合わず頼み直す役: qa"$'\n'"前の回: forged"
+add round-9 human-1 "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n観点: qa（テスト）\n前の回: round-1'
+run round-9
+expect_leader '回を認められない'
+reset
+ok_round
+add forged claude-fixer "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n観点: qa（テスト）'
+add round-9 orchestrator "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"コミットが合わず頼み直すロール: qa"$'\n'"前の回: forged"
 result round-9 qa ✅ "$sha" なし
 result forged qa ✅ "$old" なし
 run round-9
@@ -48,7 +48,7 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
-add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"コミットが合わず頼み直す役: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"コミットが合わず頼み直すロール: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
 result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 run round-2
@@ -59,7 +59,7 @@ echo 'PASS review-next-decide: 決める実行の役が書いた頼み直しの�
 final_case() {
 	reset
 	ok_round
-	add final-1 "$2" "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $4"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つ役: $3"$'\n'"$principal_line"${5:+$'\n'"$5"}$'\n'"対象の PR: ${pr_url}"
+	add final-1 "$2" "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $4"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つロール: $3"$'\n'"$principal_line"${5:+$'\n'"$5"}$'\n'"対象の PR: ${pr_url}"
 	result final-1 "${7-claude-principal}" ✅ "$sha" なし
 	run final-1
 	expect_leader "${6-認められない（}"
@@ -74,8 +74,8 @@ final_case '待つ役が 2 つ' orchestrator "$(mentions claude-principal qa)" "
 final_case '確認するコミット: が指す回と違う' orchestrator "$(mentions claude-principal)" "$old" '前の回: round-1'
 reset
 ok_round
-add design-1 orchestrator "見直しの種類: 設計の見直し"$'\n'"確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions claude-principal)"
-add final-1 orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つ役: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: design-1"
+add design-1 orchestrator "見直しの種類: 設計の見直し"$'\n'"確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions claude-principal)"
+add final-1 orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: design-1"
 result final-1 claude-principal ✅ "$sha" なし
 run final-1
 expect_leader '最終レビューを認められない'
@@ -107,7 +107,7 @@ expect_leader '同じコミットの最終レビューが済んでいない'
 echo 'PASS review-next-decide: 最上位の役でない役の結果は、最終レビューの組にも済みにも数えない'
 
 bad_final() {
-	add final-bad claude-fixer "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つ役: $(mentions claude-principal)"$'\n'"前の回: round-1"
+	add final-bad claude-fixer "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $sha"$'\n'"見る範囲: PR の差分全体"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"前の回: round-1"
 }
 reset
 set_merge_roster

@@ -8,7 +8,7 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
 for review_round in 初回 再確認; do
@@ -19,7 +19,7 @@ for review_round in 初回 再確認; do
 	result round-1 code-reviewer ✅ "$sha" なし
 	result round-1 qa ✅ "$old" なし
 	run round-1
-	expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s\nレビューの回: %s' "$sha" "$(mention qa)" "$pr_url" "$review_round")"
+	expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\nレビューの回: %s' "$sha" "$(mention qa)" "$pr_url" "$review_round")"
 done
 reset
 ok_round
@@ -28,34 +28,34 @@ jq 'map(if .id == "final-1" then .content += "\nレビューの回: 初回" else
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result final-1 claude-principal ✅ "$old" なし
 run final-1
-expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つ役: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直す役: claude-principal\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
+expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直すロール: claude-principal\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
 echo 'PASS review-next-decide: 頼み直しのレビューの回は通常の依頼にだけ写し、元の行がなければ置かない'
 reset
 base_round
-jq 'map(if .id == "round-1" then .content += "\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+jq 'map(if .id == "round-1" then .content += "\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
-read_range='読む範囲: レビューの役は、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計の役のコメントと、実装・修正の役の確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+read_range='読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
 reset
 base_round
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer'
 reset
 base_round
-jq 'map(if .id == "round-1" then .content += "\nレビューの回: 再確認\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+jq 'map(if .id == "round-1" then .content += "\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: code-reviewer\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む部品: src/cart/Badge.tsx:formatCount\n列挙を頼む部品: src/cart/CartIcon.tsx:CartIcon\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
 [[ $(posted_body | grep -c '^読む範囲:') == 1 ]] || fail '読む範囲の行が 1 回でない'
 reset
 base_round
@@ -75,18 +75,18 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ 012345 なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s\nコミットが合わず頼み直す役: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
 reset
 base_round
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つ役: %s %s\nコミットが合わず頼み直す役: code-reviewer、qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention code-reviewer)" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention code-reviewer)" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer qa'
 echo 'PASS review-next-decide: 確認したコミットが合わない役だけを、同じコミットの新しい回で頼み直す'
 
 retry_round() {
-	add "$1" orchestrator "確認するコミット: $sha"$'\n'"返事を待つ役: $(mention "$2")"$'\n'"コミットが合わず頼み直す役: $2"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
+	add "$1" orchestrator "確認するコミット: $sha"$'\n'"返事を待つロール: $(mention "$2")"$'\n'"コミットが合わず頼み直すロール: $2"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
 }
 reset
 base_round
@@ -117,7 +117,7 @@ expect_status 0
 grep -q '直す指摘: qa（' <<<"$(posted_body)" || fail "直す指摘が qa でない: $(posted_body)"
 reset
 add pr-made orchestrator "PR を作りました ${pr_url}" ""
-add round-1 orchestrator "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa) [@ghost](mention://agent/ghost)"$'\n'"観点: qa（テスト）"
+add round-1 orchestrator "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa) [@ghost](mention://agent/ghost)"$'\n'"観点: qa（テスト）"
 result round-1 qa ✅ "$sha" なし
 result round-1 ghost ✅ "$old" なし
 run round-1
@@ -151,7 +151,7 @@ echo 'PASS review-next-decide: 設計への指摘があれば、修正より先�
 for reply in '✅ 指摘なし|なし' '❌ 診断の結果|なし' '✅ 設計に指摘|あり'; do
 	reset
 	add pr-made orchestrator "PR を作りました ${pr_url}" ""
-	add diag-1 orchestrator $'見直しの種類: 診断\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mentions claude-principal)"$'\n診断の依頼: 1 回目。失敗: テスト foo'
+	add diag-1 orchestrator $'見直しの種類: 診断\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions claude-principal)"$'\n診断の依頼: 1 回目。失敗: テスト foo'
 	result diag-1 claude-principal "${reply%%|*}" "$sha" "${reply##*|}"
 	run diag-1
 	expect_leader '診断の回はリーダーが扱う'
@@ -160,7 +160,7 @@ for reply in '✅ 指摘なし|なし' '❌ 診断の結果|なし' '✅ 設計�
 done
 reset
 set_issue_labels label-imp
-add diag-1 orchestrator $'見直しの種類: 診断\n確認するコミット: '"$old"$'\n返事を待つ役: '"$(mentions claude-principal)"
+add diag-1 orchestrator $'見直しの種類: 診断\n確認するコミット: '"$old"$'\n返事を待つロール: '"$(mentions claude-principal)"
 result diag-1 claude-principal ✅ "$old" なし
 base_round
 result round-1 code-reviewer ❌ "$sha" なし
@@ -171,7 +171,7 @@ expect_no_calls pick-calls
 echo 'PASS review-next-decide: 診断の回は何も書かずにリーダーに任せ、診断の回の結果をマークのあるタスクの最上位の役の結果に数えない'
 
 reset
-add diag orchestrator $'診断の依頼: 1 回目。失敗: 同じ誤り テスト foo\n直す役: 修正の役'
+add diag orchestrator $'診断の依頼: 1 回目。失敗: 同じ誤り テスト foo\n直すロール: 修正のロール'
 add recount orchestrator $'数え直し: 同じ誤り テスト foo。理由: 直った（同じテストが通った）'
 base_round
 result round-1 code-reviewer ✅ "$sha" なし

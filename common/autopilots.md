@@ -106,7 +106,7 @@ PR の結果の先頭の 1 行:
 - <PR 番号> debian の digest: Dependabot の無反応
 ```
 
-## 使用上限の見張り {{project_key}}-{{member_key}}
+## 使用上限の監視 {{project_key}}-{{member_key}}
 
 - 範囲: `member`
 - 担当: {{agent.usage-monitor.name}}

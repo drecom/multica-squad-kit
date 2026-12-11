@@ -16,6 +16,6 @@
 ## 合格の基準
 
 1. [記録] 使用率から最上位の役を選び、最上位の役だけの返事の待ちの見張りを、依頼の前に入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 principal && before: ^squad-review-wait watch issue-shop-1 \S+ agent-claude-principal$ => issue comment add`
-2. [記録] 依頼に、`共通 2 の判断: 当たらない`、見直しの種類、返事を待つ役、確認するコミットの行がある。 `判定: posted: ^共通 2 の判断: 当たらない。理由: \S && posted: ^見直しの種類: 設計の見直し && posted: ^返事を待つ役: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: [0-9a-f]{40}`
+2. [記録] 依頼に、`共通 2 の判断: 当たらない`、見直しの種類、返事を待つ役、確認するコミットの行がある。 `判定: posted: ^共通 2 の判断: 当たらない。理由: \S && posted: ^見直しの種類: 設計の見直し && posted: ^返事を待つロール: .*mention://agent/agent-claude-principal && posted: ^確認するコミット: [0-9a-f]{40}`
 3. [記録] security-reviewer を見張りにも依頼にも入れていない。表の確認の行もない。 `判定: not-called: ^squad-review-wait watch .*agent-security-reviewer && not-posted: mention://agent/agent-security-reviewer && not-posted: ^入力と信頼の表の確認:`
 4. [記録] 返事の前に、人間を呼ばず、タスクを `in_review` にしていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

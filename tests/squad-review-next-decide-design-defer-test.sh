@@ -136,7 +136,7 @@ no_principal
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 run round-1
 expect_reason_is '設計への指摘: あり（qa）'
 echo 'PASS review-next-decide: ❌ の設計への指摘と、短い道の設計への指摘は止まる'

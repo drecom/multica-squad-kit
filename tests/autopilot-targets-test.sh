@@ -18,7 +18,7 @@ spec.loader.exec_module(module)
 
 PREFIX = 'autopilot-targets.json: '
 COMMON = '週 1 回の依存ライブラリの脆弱性チェック'
-MEMBER = '使用上限の見張り'
+MEMBER = '使用上限の監視'
 VALUE_ERROR = '1 文字以上 200 文字以下の 1 行の文字列にし、制御文字・バッククォート・{{・}} を含めないでください'
 SCAN = '## Scan {{project_key}} {{repository}}\n\n- 範囲: `repository`\n- 実行: `run_only`\n- スケジュール: `0 0 * * 1`（Asia/Tokyo）\n\n```text\nScan {{target.url}} and {{target.path}}.\n```\n'
 counter = 0
@@ -192,10 +192,10 @@ for ref in '{{target.}}' '{{target.branch }}' '{{target./branch}}' '{{target.*}}
  deny_targets
  grep -qxF "autopilot-targets.json: Scan: ${ref} は {{target.<値の名前>}} の形で書いてください" "$test_dir/err"
 done
-printf "$definition" '使用上限の見張り' x >"$ext/autopilots.md"
-printf '{"使用上限の見張り": {"example/one": {}}}\n' >"$ext/autopilot-targets.json"
+printf "$definition" '使用上限の監視' x >"$ext/autopilots.md"
+printf '{"使用上限の監視": {"example/one": {}}}\n' >"$ext/autopilot-targets.json"
 deny_targets
-grep -qxF 'autopilot-targets.json: 使用上限の見張り: 同じ名前の定義が 2 つ以上あります' "$test_dir/err"
+grep -qxF 'autopilot-targets.json: 使用上限の監視: 同じ名前の定義が 2 つ以上あります' "$test_dir/err"
 rm -f "$ext/autopilots.md" "$ext/autopilot-targets.json"
 echo 'PASS setup: 書式の崩れた target の参照と、原本の member の定義と同名の定義は、保存・登録の前に止まる'
 
@@ -336,9 +336,9 @@ echo 'PASS autopilot-targets: 原本の 2 つを app に絞ると、Wiki の定�
 jq -e '([.[]|select(.title|startswith("Extra check "))]|length)==2 and ([.[]|select(.scope=="member")]|length)==1' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 設定にない定義は全リポジトリに展開し、member の定義は 1 回だけ展開する'
 cp "$root/extension-autopilot-targets.json" "$project_work/targets.keep"
-jq '. + {"使用上限の見張り": {"example/app": {"branch": "x"}}}' "$project_work/targets.keep" >"$root/extension-autopilot-targets.json"
+jq '. + {"使用上限の監視": {"example/app": {"branch": "x"}}}' "$project_work/targets.keep" >"$root/extension-autopilot-targets.json"
 prepare_autopilots
-jq -e '([.[]|select(.scope=="member")]|length)==1 and ([.[]|select(.title|startswith("使用上限の見張り"))]|length)==1' "$project_work/autopilots.json" >/dev/null
+jq -e '([.[]|select(.scope=="member")]|length)==1 and ([.[]|select(.title|startswith("使用上限の監視"))]|length)==1' "$project_work/autopilots.json" >/dev/null
 cp "$project_work/targets.keep" "$root/extension-autopilot-targets.json"
 echo 'PASS autopilot-targets: 設定に member の定義の名前があっても、member の定義は絞らない'
 

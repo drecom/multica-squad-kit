@@ -257,7 +257,7 @@ template = comments[0]
 extra = []
 for index in range(2, rounds + 1):
     rid = f"scale-round-{index}"
-    extra.append((rid, "orchestrator", f"確認するコミット: {sha}\n返事を待つ役: [@demo-code-reviewer-test](mention://agent/code-reviewer) [@demo-qa-test](mention://agent/qa)\n観点: code-reviewer qa（テスト）\n対象の PR: https://github.com/demo/project/pull/7"))
+    extra.append((rid, "orchestrator", f"確認するコミット: {sha}\n返事を待つロール: [@demo-code-reviewer-test](mention://agent/code-reviewer) [@demo-qa-test](mention://agent/qa)\n観点: code-reviewer qa（テスト）\n対象の PR: https://github.com/demo/project/pull/7"))
     for role in ("code-reviewer", "qa"):
         extra.append((f"{rid}-{role}", role, f"/note\n返事の回: {rid}\n確認したコミット: {sha}\n✅ demo-{role}-test: 結果\n設計への指摘: なし"))
 fill = size - sum(len(c.get("content") or "") for c in comments) - sum(len(e[2]) for e in extra)

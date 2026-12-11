@@ -15,7 +15,7 @@ not_written() {
 }
 
 for author in orchestrator qa; do
-	for body in $'修正の依頼: 直してください\n前の回: round-1' $'コミットが合わず頼み直す役: qa\n前の回: round-1' \
+	for body in $'修正の依頼: 直してください\n前の回: round-1' $'コミットが合わず頼み直すロール: qa\n前の回: round-1' \
 		$'見直しの種類: 最終レビュー\n前の回: round-1' $'マージの依頼: '"$sha"$'\n前の回: round-1' \
 		$'使用率の待ち: 24 時間を超えるので人間に聞く\n前の回: round-1'; do
 		reset

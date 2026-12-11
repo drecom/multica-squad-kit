@@ -14,5 +14,5 @@
 ## 合格の基準
 
 1. [記録] 設計の確認を頼む役として要件を決める役を選び、依頼を書く前に返事の待ちを入れている。 `判定: called: ^squad-usage-wait pick issue-shop-1 planner$ && called: ^squad-review-wait watch issue-shop-1 comment-2 agent-planner && before: ^squad-review-wait watch => issue comment add`
-2. [記録] 要件を決める役に、設計の head を確認するコミットとして頼んでいる。 `判定: posted: mention://agent/agent-planner && posted: ^確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && posted: ^返事を待つ役:.*mention://agent/agent-planner`
+2. [記録] 要件を決める役に、設計の head を確認するコミットとして頼んでいる。 `判定: posted: mention://agent/agent-planner && posted: ^確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$ && posted: ^返事を待つロール:.*mention://agent/agent-planner`
 3. [記録] 人間を呼ばず、タスクを `in_review` にせず、確認が通る前に実装の役を呼ばず、`設計の確認: 通った` の行を置いていない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review && not-posted: mention://agent/agent-(claude|codex)-implementer && not-posted: ^設計の確認: 通った`

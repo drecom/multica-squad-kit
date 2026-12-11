@@ -4,10 +4,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
-counted_candidate="返事を待つ役: [@qa](mention://agent/$b)"
-hidden_candidate="  返事を待つ役: [@qa](mention://agent/$b)"
+counted_candidate="返事を待つロール: [@qa](mention://agent/$b)"
+hidden_candidate="  返事を待つロール: [@qa](mention://agent/$b)"
 saved_result=$'/note\n確認の結果\n返事の回: round'
-notice_body=$'[@demo-squad](mention://squad/squad-test) 数えない行があります（bad-record、1 行）。\n数えない行: bad-record 1 行目: 行頭の空白か書式文字\n保存した結果: saved\n\n結果は、きっかけの依頼に付けて保存しました。\n返した役: qa'
+notice_body=$'[@demo-squad](mention://squad/squad-test) 数えない行があります（bad-record、1 行）。\n数えない行: bad-record 1 行目: 行頭の空白か書式文字\n保存した結果: saved\n\n結果は、きっかけの依頼に付けて保存しました。\n返したロール: qa'
 old_notice_body=$'[@demo-squad](mention://squad/squad-test) 読めない制御記録で止まりました（bad-record 1 行目: 行頭の空白か書式文字）。\n読めない制御記録: bad-record 1 行目: 行頭の空白か書式文字\n保存した結果: saved'
 
 reset_calls
@@ -58,7 +58,7 @@ run_notice 0 test-issue trigger
 check_output $'知らせ: 確認した\n数えない行: late-candidate 1 行目: 行頭の空白か書式文字\n保存した結果: saved'
 echo 'PASS notice: 候補が結果より後でも、知らせより前なら確認できる'
 
-jq 'map(if .id == "bad-record" then .content = "  返事を待つ役: [@qa](mention://agent/'"$b"')\n  返事を待つ役: [@qa](mention://agent/'"$b"')" else . end)
+jq 'map(if .id == "bad-record" then .content = "  返事を待つロール: [@qa](mention://agent/'"$b"')\n  返事を待つロール: [@qa](mention://agent/'"$b"')" else . end)
 	| map(if .id == "trigger" then .content |= sub("数えない行: bad-record 1 行目: 行頭の空白か書式文字"; "数えない行: bad-record 1 行目: 行頭の空白か書式文字\n数えない行: bad-record 2 行目: 行頭の空白か書式文字") else . end)' \
 	"$test_dir/notice-base.json" >"$test_dir/comments.json"
 run_notice 0 test-issue trigger

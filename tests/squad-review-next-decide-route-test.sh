@@ -3,28 +3,28 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
-add round-1 orchestrator $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mentions claude-principal)"
+add round-1 orchestrator $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions claude-principal)"
 run round-1
 expect_leader '設計の見直しの回はリーダーが扱う'
 expect_no_calls pr-watch-calls
 reset
-add round-1 orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mentions claude-principal)"
+add round-1 orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions claude-principal)"
 run round-1
 expect_leader '設計の見直しの回はリーダーが扱う'
 reset
-add round-1 orchestrator $'見直しの種類: 謎の回\n確認するコミット: '"$sha"$'\n返事を待つ役: '"$(mentions qa)"
+add round-1 orchestrator $'見直しの種類: 謎の回\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions qa)"
 run round-1
 expect_leader '回の種類が分からない'
 reset
 add round-1 orchestrator $'何でもない回\n確認するコミット: '"$sha"
 run round-1
-expect_leader '回を認められない（返事を待つ役: の行'
+expect_leader '回を認められない（返事を待つロール: の行'
 reset
-add round-1 orchestrator $'観点: qa（テスト）\n確認するコミット: '"$sha"$'\n返事を待つ役: なし'
+add round-1 orchestrator $'観点: qa（テスト）\n確認するコミット: '"$sha"$'\n返事を待つロール: なし'
 run round-1
-expect_leader '回を認められない（返事を待つ役: の行'
+expect_leader '回を認められない（返事を待つロール: の行'
 reset
-add round-1 orchestrator $'観点: qa（テスト）\n確認するコミット: 未定\n返事を待つ役: '"$(mentions qa)"
+add round-1 orchestrator $'観点: qa（テスト）\n確認するコミット: 未定\n返事を待つロール: '"$(mentions qa)"
 run round-1
 expect_leader '16 進でない'
 reset
@@ -69,7 +69,7 @@ for kind in '設計の見直し' '設計と PR の見直し'; do
 	for reply in '✅ 指摘なし|なし' '❌ コードの指摘|なし' '✅ 設計に指摘|あり'; do
 		reset
 		add pr-made orchestrator "PR を作りました ${pr_url}" ""
-		add round-1 orchestrator "見直しの種類: ${kind}"$'\n'"確認するコミット: ${sha}"$'\n'"返事を待つ役: $(mentions claude-principal)"
+		add round-1 orchestrator "見直しの種類: ${kind}"$'\n'"確認するコミット: ${sha}"$'\n'"返事を待つロール: $(mentions claude-principal)"
 		result round-1 claude-principal "${reply%%|*}" "$sha" "${reply##*|}"
 		run round-1
 		expect_leader '設計の見直しの回はリーダーが扱う'

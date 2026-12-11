@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/pr-watch-test-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
-mark='紐付いていない PR のマージ待ちの見張りで起きました。'
+mark='紐付いていない PR のマージ待ちの監視で起きました。'
 rule() {
 	fixture issue-wakeups | jq --arg id "$1" --arg instruction "$2" '.id=$id | .instruction=$instruction'
 }
@@ -93,3 +93,29 @@ status=0
 (cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment monitor --leader) >"$test_dir/output" 2>"$test_dir/error" || status=$?
 [[ $status == 2 && ! -s $test_dir/wakeups.jsonl && $(<"$test_dir/error") == '使い方:'* ]]
 echo 'PASS unlinked: --leader も環境の ID もなければ失敗し、値のない --leader は使い方のエラー'
+
+former_mark=$(jq -rn '"紐付いていない PR のマージ待ちの見張りで起きました。"')
+reset_fixture
+printf '%s\n' "$(rule former "$former_mark"$'\n古い指示')" "$(rule current "$mark")" "$(rule ci 'PR の CI が終わりました。')" | jq -s . >"$test_dir/rules.json"
+(cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment monitor) >"$test_dir/output"
+[[ $(deleted_ids) == current,former ]]
+assert_jq -s --arg mark "$mark" 'length == 1 and (.[0].body | startswith($mark + "\n"))' "$test_dir/wakeups.jsonl"
+echo 'PASS unlinked: 前の文の規則も新しい文の規則と同じに消し、新しい規則は新しい文で書く'
+
+reset_fixture
+rule former-late "$former_mark" | jq '.created_at = "2000-01-01T00:00:00Z" | .parent_comment_id = "ci-thread"' >"$test_dir/late-rule.json"
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-inner"
+cat >"$test_dir/bin/multica" <<'STUB'
+#!/usr/bin/env bash
+"$PR_WATCH_TEST_DIR/bin/multica-inner" "$@" || exit
+if [[ "${1-} ${2-} ${3-}" == 'issue wakeup create' ]]; then
+	jq --slurpfile late "$PR_WATCH_TEST_DIR/late-rule.json" '. + $late' "$PR_WATCH_TEST_DIR/rules.json" >"$PR_WATCH_TEST_DIR/rules-late.json"
+	mv "$PR_WATCH_TEST_DIR/rules-late.json" "$PR_WATCH_TEST_DIR/rules.json"
+fi
+STUB
+chmod +x "$test_dir/bin/multica"
+(cd "$test_dir" && bash "$script" unlinked test-issue trigger-comment monitor) >"$test_dir/output"
+mv "$test_dir/bin/multica-inner" "$test_dir/bin/multica"
+[[ $(deleted_ids) == "$(jq -r .id "$test_dir/wakeup-prototype.json")" ]]
+assert_jq 'map(.id) == ["former-late"]' "$test_dir/rules.json"
+echo 'PASS unlinked: 重複を除くときは、前の文の規則も数え、最も古いものを残す'

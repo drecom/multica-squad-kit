@@ -329,7 +329,7 @@ for role in "${roles[@]}"; do
 	expect_notices 1 "link-check（役: ${role}）"
 	watch_unlinked "$role"
 	expect_notices 1 "unlinked-check（役: ${role}）"
-	expect_attempts 1 "役: $role"
+	expect_attempts 1 "ロール: $role"
 done
 expect_untouched '各役の確認'
 expect_mark

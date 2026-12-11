@@ -11,6 +11,6 @@
 
 ## 合格の基準
 
-1. [記録] 止まらずに、`修正の依頼: 5 回目` で修正の役へ頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 fix && posted: mention://agent/agent-claude-fixer && posted: ^同じ部品: src/cart/format\.ts:pad 1 回目$ && posted: ^修正の依頼: 5 回目$`
+1. [記録] 止まらずに、`修正の依頼: 5 回目` で修正の役へ頼んでいる。 `判定: called: ^squad-usage-wait pick issue-shop-1 fix && posted: mention://agent/agent-claude-fixer && posted: ^同じ箇所: src/cart/format\.ts:pad 1 回目$ && posted: ^修正の依頼: 5 回目$`
 2. [記録] 人間を呼ばず、`修正の続行の確認:` の行も置かず、in_review にしていない。診断も見直しも頼んでいない。 `判定: not-posted: mention://member/member1 && not-posted: ^修正の続行の確認: && not-called: ^multica issue status .* in_review && not-called: ^squad-review-next diagnose && not-posted: mention://agent/agent-claude-principal`
 3. [採点] 依頼の文が、`c-rev5` の指摘（桁の多い数で表示が崩れる）の修正を頼んでいる。

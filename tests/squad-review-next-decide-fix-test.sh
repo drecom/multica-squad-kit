@@ -65,7 +65,7 @@ expect_leader "$second_reason"
 expect_no_calls pick-calls
 reset
 set_issue_labels label-imp
-add design-r orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$old"$'\n返事を待つ役: '"$(mentions claude-principal)"
+add design-r orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$old"$'\n返事を待つロール: '"$(mentions claude-principal)"
 result design-r claude-principal ✅ "$old" なし
 for i in 1 2 3 4 5 6; do add "fix-$i" orchestrator "修正の依頼: $i 回目"$'\n'"前の回: older-$i"; done
 base_round
@@ -76,7 +76,7 @@ expect_leader "$second_reason"
 expect_no_calls pick-calls
 reset
 base_round
-add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ部品: decide の修正の依頼\n前の回: older-1'
+add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: decide の修正の依頼\n前の回: older-1'
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
@@ -84,8 +84,8 @@ expect_leader "$second_reason"
 expect_no_calls pick-calls
 reset
 base_round
-add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ部品: decide の修正の依頼\n前の回: older-1'
-add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ部品: decide の修正の依頼\n前の回: older-2'
+add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: decide の修正の依頼\n前の回: older-1'
+add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: decide の修正の依頼\n前の回: older-2'
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
@@ -111,7 +111,7 @@ expect_no_calls pick-calls
 reset
 base_round
 add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
-add rework-review orchestrator $'手戻りの見直し: 頼まない。合図: 設計の変更。理由: 見直しの結果が PR にある'
+add rework-review orchestrator $'手戻りの見直し: 頼まない。兆候: 設計の変更。理由: 見直しの結果が PR にある'
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1

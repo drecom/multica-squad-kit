@@ -12,7 +12,7 @@ imported_head() {
 short_pair() {
 	set_merge_roster
 	ok_round
-	add path orchestrator '道: 短い'
+	add path orchestrator 'フロー: 短縮'
 }
 final_ok() {
 	set_merge_roster

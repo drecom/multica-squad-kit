@@ -300,10 +300,10 @@ echo "PASS templates: 出し分けの表の & を含む行のすべてが、成�
 		[[ $scenario != all ]] || expected=agent-ci-monitor
 		actual=$(squad_cli_read_ci_monitor "$squad")
 		[[ $actual == "$expected" ]] || {
-			printf '失敗: %s の CI の見張り役は %s（期待: %s）\n' "$scenario" "$actual" "$expected" >&2
+			printf '失敗: %s の CI の監視ロールは %s（期待: %s）\n' "$scenario" "$actual" "$expected" >&2
 			exit 1
 		}
-		echo "PASS templates: $scenario で展開したリーダーの指示から CI の見張り役の有無を読める"
+		echo "PASS templates: $scenario で展開したリーダーの指示から CI の監視ロールの有無を読める"
 	done
 )
 
@@ -473,7 +473,7 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 	for file in usage-monitor autopilots; do
 		grep -qE "USAGE_CHECK_RUNTIMES.*\"$expected\"" "$test_dir/$scenario/$file"
 	done
-	sed -n '/^## 使用上限の見張り /,$p' "$test_dir/$scenario/autopilots" >"$test_dir/usage-pilot"
+	sed -n '/^## 使用上限の監視 /,$p' "$test_dir/$scenario/autopilots" >"$test_dir/usage-pilot"
 	if [[ $scenario == runtime-codex-only ]]; then
 		! grep -q 'CLAUDE_CONFIG_DIR' "$test_dir/usage-pilot"
 	else grep -q 'CLAUDE_CONFIG_DIR' "$test_dir/usage-pilot"; fi
@@ -493,8 +493,8 @@ if grep -qF 'squad-pr-watch conflicts-check' <<<"$rearm_section"; then exit 1; f
 before_conflicts=${rearm_section%%squad-pr-watch conflicts <タスク>*}
 before_unlinked=${rearm_section%%squad-pr-watch unlinked <タスク>*}
 ((${#before_conflicts} < ${#before_unlinked}))
-recovery_stop=$(grep -F 'CI の見張り役を読めない' <<<"$rearm_section")
-[[ $recovery_stop == *'終了 3'*'終了 1'*'(leader-pr-link.md#ci-の見張り役の復旧)'* ]]
+recovery_stop=$(grep -F 'CI の監視ロールを読めない' <<<"$rearm_section")
+[[ $recovery_stop == *'終了 3'*'終了 1'*'(leader-pr-link.md#ci-の監視ロールの復旧)'* ]]
 state_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## PR の状態を書く' "$state_skill"
 state_section=$(awk '/^## PR の状態を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_skill")
@@ -563,9 +563,9 @@ grep -qF 'squad-pr-watch unlinked <タスク> <きっかけのコメント> <見
 decide_section=$(awk '/^### decide が流すマージの前の確認$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_merge_ref")
 comment_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_merge_ref")
 for section in "$decide_section" "$rearm_section" "$comment_section"; do
-	grep -qF '`見張り:`' <<<"$section"
+	grep -qF '`監視:`' <<<"$section"
 done
-echo 'PASS templates: 見張り役なしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、見張り: の行を写す 3 つの節が名前を持つ'
+echo 'PASS templates: 見張り役なしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つの節が名前を持つ'
 
 for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
 	grep -qx 'model: claude-sonnet-5-5' "$test_dir/runtime-claude-only/$role"
@@ -584,7 +584,7 @@ grep -qF 'squad-dependabot-merge example/project project-a list' "$test_dir/all/
 for token in USAGE_CHECK_PROJECT project-a USAGE_CHECK_MEMBER member-a; do
 	grep -qF "$token" "$test_dir/all/autopilots"
 done
-grep -qF '使用上限の見張り demo-member-a' "$test_dir/all/autopilots"
+grep -qF '使用上限の監視 demo-member-a' "$test_dir/all/autopilots"
 grep -qF '依存ライブラリの脆弱性チェック demo' "$test_dir/all/autopilots"
 echo 'PASS templates: 見張りはスクワッド外でホストの引数を使う'
 
@@ -604,10 +604,10 @@ echo 'PASS templates: 見張りはスクワッド外でホストの引数を使�
 	(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" unlinked-check test-issue orchestrator monitor) \
 		>"$test_dir/output" 2>"$test_dir/error" || status=$?
 	reason=$(<"$test_dir/output")
-	[[ $status == 1 && $reason == 'CI の見張り役を決められない（所有者が合わない）' ]]
+	[[ $status == 1 && $reason == 'CI の監視ロールを決められない（所有者が合わない）' ]]
 	grep -qxF 'metadata に ci_watch_thread がありません。マージ待ちの見張りを登録し直してください。' "$test_dir/error"
 	[[ ! -s $test_dir/posted.jsonl ]]
-	for token in '終了コード' '標準出力' '標準エラー' "${reason%%（*}" 'CI の見張り役を読めない' --content-file; do
+	for token in '終了コード' '標準出力' '標準エラー' "${reason%%（*}" 'CI の監視ロールを読めない' --content-file; do
 		grep -qF -- "$token" <<<"$reply_step"
 	done
 )
@@ -662,7 +662,7 @@ for role in claude-principal codex-principal; do
 	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|security-reviewer|designer'; then exit 1; fi
 	grep -qF '`重要`' "$root/common/agents/$role.md"
 	grep -qF '診断:' "$root/common/agents/$role.md"
-	grep -qF '直す役:' "$principal_ref"
+	grep -qF '直すロール:' "$principal_ref"
 	grep -qF '  - 診断:' "$root/common/agents/$role.md"
 	absent -qF 'ラベル `重要` があるタスクだけで呼ばれます' "$root/common/agents/$role.md"
 	[[ $(principal_model "$role" description) == 短い道を除くすべてのタスクの最終レビューと* ]]
@@ -694,7 +694,7 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 done
 diag_line=$(grep -nxF '診断: <直せる | 人間の判断が要る>' "$principal_ref" | head -1 | cut -d: -f1)
 sed -n "$((diag_line - 4)),$((diag_line + 1))p" "$principal_ref" >"$test_dir/diag-lines"
-printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直す役: <修正の役 | 設計の役 | なし>' >"$test_dir/diag-want"
+printf '%s\n' '```text' '確認したコミット: <完全な SHA>' '<マーク> <自分のエージェントの名前>: <根本の原因を 1 文で>' '設計への指摘: <あり | なし>' '診断: <直せる | 人間の判断が要る>' '直すロール: <修正のロール | 設計のロール | なし>' >"$test_dir/diag-want"
 cmp "$test_dir/diag-lines" "$test_dir/diag-want" || { echo "診断の行の順が違う: role-principal.md" >&2; exit 1; }
 range_section=$(awk '/^## 受け取ったら最初に確認すること$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$principal_ref")
 for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の SHA>`'; do
@@ -878,7 +878,7 @@ short_path=$(awk '/^## 小さいタスクの短い道$/ {inside=1; next} inside 
 short_request=$(awk '/^### 短い道の実装の依頼$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '設計の役と最上位の役を呼ばずに、実装の役へ頼む' <<<"$short_request"
 grep -qF 'レビューと E2E、人間のマージの判断の順に進める。最終レビューは頼まない' <<<"$short_request"
-grep -qF '`道: 短い` の行を置き' <<<"$short_request"
+grep -qF '`フロー: 短縮` の行を置き' <<<"$short_request"
 echo 'PASS templates: 短い道の実装の依頼は、設計の役と最上位の役を呼ばず、実装、レビューと E2E、人間のマージの判断の順に進める'
 
 merge_check=$(awk '/^## マージの前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-pr-merge.md")
@@ -891,12 +891,12 @@ five_rows="$merge_check"$'\n''| 5 | 通常 | 問わない | ある | 照合し�
 [[ $(head_row_count "$five_rows") == 5 && $(head_row_count "$five_rows") != 4 ]] || { echo 'FAIL templates: head の照合の表に 5 行目を足した写しで、行数の確認が落ちない' >&2; exit 1; }
 echo 'PASS templates: head の照合の表がちょうど 4 行で、5 行目を足した写しでは行数の確認が落ちる'
 expected_row() {
-	if [[ $1 == 短い ]]; then
+	if [[ $1 == 短縮 ]]; then
 		if [[ $2 == ある ]]; then echo 1; else echo 2; fi
 	elif [[ $3 == ある ]]; then echo 3; else echo 4; fi
 }
 combos=0
-for road in 通常 短い; do for mark in ある ない; do for principal in ある ない; do
+for road in 通常 短縮; do for mark in ある ない; do for principal in ある ない; do
 	hits=''
 	while IFS='|' read -r _ row c_road c_mark c_principal _ _ _; do
 		matched=1
@@ -931,7 +931,7 @@ merge_step2=$(grep -E '^2\. ' <<<"$merge_check")
 grep -qF '最上位の役の有無によらず' <<<"$merge_step2"
 absent -qF '最上位の役があれば' <<<"$merge_step2"
 absent -qF 'leader-principal-final.md' <<<"$merge_step2"
-absent -qE '^\| (通常|短い|[1-5]) \|' "$refs/leader-principal-final.md"
+absent -qE '^\| (通常|短縮|[1-5]) \|' "$refs/leader-principal-final.md"
 grep -qF '`leader-pr-merge.md` の「マージの前の確認」の 2 の表のとおりにする' "$refs/leader-principal-final.md"
 sentence_files=("$refs"/leader-*.md)
 for f in "${sentence_files[@]}"; do
@@ -956,7 +956,7 @@ echo 'PASS templates: head の照合の表が、軸の値の組み合わせご�
 stuck_ref="$root/common/skills/squad-handoff/references/leader-review-stuck.md"
 stuck_row=$(grep -F '| `短い道に重要のマークがある` |' "$stuck_ref")
 [[ $(grep -c . <<<"$stuck_row") == 1 ]] || { echo 'FAIL templates: leader-review-stuck.md の理由の表に「短い道に重要のマークがある」の行が 1 つでない' >&2; exit 1; }
-[[ $stuck_row == *'[leader-request.md](leader-request.md) の「通常の道へ戻す」'* && $stuck_row == *'`道: 通常` を書いて設計を頼む'* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が通常の道へ戻す手順を指していない: $stuck_row" >&2; exit 1; }
+[[ $stuck_row == *'[leader-request.md](leader-request.md) の「通常の道へ戻す」'* && $stuck_row == *'`フロー: 通常` を書いて設計を頼む'* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が通常の道へ戻す手順を指していない: $stuck_row" >&2; exit 1; }
 [[ $stuck_row != *最終レビューを頼む* ]] || { echo "FAIL templates: 「短い道に重要のマークがある」の行が最終レビューを頼む文になっている: $stuck_row" >&2; exit 1; }
 grep -qF '短い道に重要のマークがある' "$root/common/monitor/squad-review-next" || { echo 'FAIL templates: decide が出す理由と、理由の表の行の文字列が合わない' >&2; exit 1; }
 echo 'PASS templates: 短い道に重要のマークがあるときの理由の行が、通常の道へ戻す手順を指す'
@@ -964,28 +964,28 @@ echo 'PASS templates: 短い道に重要のマークがあるときの理由の�
 awk '
 	/^## `decide` が決められないときの理由$/ {inside = 1; next}
 	inside && /^#/ {exit}
-	inside && /^\| `CI の見張り役を決められない`・`CI の見張り役を読めない` \|/ {count++; monitor_line = NR}
+	inside && /^\| `CI の監視ロールを決められない`・`CI の監視ロールを読めない` \|/ {count++; monitor_line = NR}
 	inside && /^\| `紐付け:`、CI、`コンフリクト:`、`取り込み:`/ {ci_line = NR}
 	END {if (count != 1 || !ci_line || monitor_line >= ci_line) exit 1}
 ' "$stuck_ref" || {
-	echo 'FAIL templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
+	echo 'FAIL templates: CI の監視ロールを決められない理由と読めない理由は、CI の行より上の同じ行に置く' >&2
 	exit 1
 }
 for ref in leader-pr-ci.md leader-pr-merge.md; do
-	grep -qF '(leader-pr-link.md#ci-の見張り役の復旧)' "$(dirname "$stuck_ref")/$ref"
+	grep -qF '(leader-pr-link.md#ci-の監視ロールの復旧)' "$(dirname "$stuck_ref")/$ref"
 done
-echo 'PASS templates: CI の見張り役を決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
+echo 'PASS templates: CI の監視ロールを決められない理由と読めない理由は、CI の行より上の専用の行で扱う'
 
 consent=$(awk '/^### 同意の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
-grep -qF '道: 短い（人間の同意を得た）' <<<"$consent"
+grep -qF 'フロー: 短縮（人間の同意を得た）' <<<"$consent"
 grep -qF 'この行がないタスクは、通常の道にする' <<<"$consent"
 write_path=$(awk '/^### 道の記録$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
-grep -qF '本文に `道: 短い（人間の同意を得た）` の行がある' <<<"$write_path"
+grep -qF '本文に `フロー: 短縮（人間の同意を得た）` の行がある' <<<"$write_path"
 grep -qF 'どれかが当たらなければ、通常の道にする' <<<"$write_path"
-grep -qF '`道: 短い` を書く前に、次のすべてを読む' <<<"$write_path"
-grep -qF '道: 短い（人間の同意を得た）' "$planner_ref"
+grep -qF '`フロー: 短縮` を書く前に、次のすべてを読む' <<<"$write_path"
+grep -qF 'フロー: 短縮（人間の同意を得た）' "$planner_ref"
 grep -qF '受け入れ条件」の節の末尾' "$planner_ref"
-echo 'PASS templates: 同意の行がなければリーダーは `道: 短い` を書かず、同意の行は要件を決める役が置く'
+echo 'PASS templates: 同意の行がなければリーダーは `フロー: 短縮` を書かず、同意の行は要件を決める役が置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常の道にする' <<<"$criteria"
 for n in 1 2 3 4; do
@@ -994,7 +994,7 @@ done
 echo 'PASS templates: 小さいタスクの基準は 4 つで、1 つでも当たらないか決められなければ通常の道にする'
 
 back=$(awk '/^### 通常の道へ戻す$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
-grep -qF '`道: 通常` の行を置き、設計の役に設計を頼む' <<<"$back"
+grep -qF '`フロー: 通常` の行を置き、設計の役に設計を頼む' <<<"$back"
 grep -qF '`設計の判断: 要る（<判断が要る点>）` の行を返した' <<<"$back"
 grep -qF '`設計への指摘: あり` がある' <<<"$back"
 grep -qF 'ラベル `重要` を付けた' <<<"$back"
@@ -1005,7 +1005,7 @@ for dir in "$test_dir/"*/; do
 	done
 done
 grep -qF '設計の判断: 要る（<判断が要る点>）' "$refs/role-implementer.md"
-echo 'PASS templates: 実装の役の `設計の判断: 要る` を、リーダーは `道: 通常` と設計の役への依頼で受ける'
+echo 'PASS templates: 実装の役の `設計の判断: 要る` を、リーダーは `フロー: 通常` と設計の役への依頼で受ける'
 
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
@@ -1168,7 +1168,7 @@ for name in request design-diff fix-request repeat dispatch principal principal-
 done
 echo 'PASS templates: リーダーの手順の参照 20 件がスキルにあり、展開のマークも差し込みも持たない'
 
-for phrase in 'squad-review-wait watch' 'squad-review-wait status' '返事を待つ役:' '確認するコミット:'; do
+for phrase in 'squad-review-wait watch' 'squad-review-wait status' '返事を待つロール:' '確認するコミット:'; do
 	grep -qF "$phrase" "$refs/leader-review-request.md"
 done
 for phrase in 'squad-review-wait proceed' '返事の待ち: 次に進む'; do
@@ -1239,7 +1239,7 @@ assert "数えない位置" in unwritten and "結果を付ける回に当たら�
 
 record = "squad-review-next check --record <本文のファイル>"
 hand = (refs / "leader-hand-check.md").read_text()
-assert hand.count(record) == 1 and check in hand and "本文: 読める" in hand and "| `道:` |" in hand
+assert hand.count(record) == 1 and check in hand and "本文: 読める" in hand and "| `フロー:` |" in hand
 pointer = "[leader-hand-check.md](leader-hand-check.md)"
 for name in ("fix-request", "principal", "design-diff", "pr-merge", "request", "dispatch", "pr-ci"):
     text = (refs / ("leader-" + name + ".md")).read_text()
@@ -1263,7 +1263,7 @@ script = Path(sys.argv[3]).read_text()
 const = {}
 for name, value in re.findall(r"^SQUAD_READ_RANGE_([A-Z_]+)='(.+)'$", lib, re.M):
     const[name] = value
-assert set(const) == {"REVIEW", "REREVIEW", "FINAL", "FINAL_LEGACY", "DESIGN", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
+assert set(const) == {"REVIEW", "REREVIEW", "FINAL", "DESIGN", "DIAGNOSE", "DIAGNOSE_DESIGN"}, sorted(const)
 for sentence in const.values():
     assert sentence.startswith("読む範囲: ") and "\n" not in sentence
 assert not re.search(r"^READ_RANGE_[A-Z_]+\s*=", script, re.M), "squad-review-next に定数がある"
@@ -1437,8 +1437,8 @@ PY_RESULT
 echo 'PASS templates: 通常の結果のマーク・記録の並びと最終レビューの前の回の形を保つ'
 
 criteria_section=$(awk '/^#### 必須の指摘の根拠$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
-grep -qE '^害: <.+>。<.+>$' <<<"$criteria_section"
-grep -qE '^道筋: <.+>$' <<<"$criteria_section"
+grep -qE '^起きる問題: <.+>。<.+>$' <<<"$criteria_section"
+grep -qE '^経路: <.+>$' <<<"$criteria_section"
 grep -qF '[必須と推奨の基準](pr.md#必須と推奨の基準)' "$reply_skill"
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
 	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$view/all/$role"
@@ -1500,7 +1500,7 @@ diag_flow_phrases=(
 	'### 同じ誤りの対象'
 	'### 数え方の行'
 	'### 診断の検証待ち'
-	'`診断の依頼: <N> 回目。失敗: <同じ誤り \| 同じ部品> <対象>`'
+	'`診断の依頼: <N> 回目。失敗: <同じ誤り \| 同じ箇所> <対象>`'
 	'`数え直し: 同じ誤り <対象>。理由: 直った（<確認したこと>）`'
 	'`数え直し: 同じ誤りのすべて。理由: <人間の再開 \| 設計のやり直し>`'
 	'`診断の数え直し: 人間の再開`'
@@ -1511,7 +1511,7 @@ for phrase in "${diag_flow_phrases[@]}"; do
 done
 grep -qxF '## 修正の依頼の前に確認する順' "$refs/leader-fix-request.md"
 render "$roles" "$test_dir/all-values" "$refs/leader-repeat.md" >"$test_dir/remedy-flow.md"
-grep -qF -- '手当ての種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
+grep -qF -- '対策の種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
 echo 'PASS templates: 展開した手順に手当ての種類の行の形がある'
 flow_entry_line=$(grep -nxF -- '### 診断に入る条件' "$refs/leader-repeat.md" | cut -d: -f1)
 flow_steps_line=$(grep -nxF -- '### 同じ誤りが続くとき' "$refs/leader-repeat.md" | cut -d: -f1)

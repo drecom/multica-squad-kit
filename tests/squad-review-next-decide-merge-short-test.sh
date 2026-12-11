@@ -8,7 +8,7 @@ for with_principal in yes no; do
 	reset
 	if [[ $with_principal == yes ]]; then set_merge_roster; else set_roster orchestrator code-reviewer qa; fi
 	ok_round
-	add path orchestrator '道: 短い'
+	add path orchestrator 'フロー: 短縮'
 	run round-1
 	expect_merge_posted "$(merge_body round-1 "$sha" '最終レビューなし（短い道）' "$conf_line" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 	expect_no_calls pick-calls
@@ -30,11 +30,11 @@ new_head_pair() {
 reset
 set_merge_roster
 ok_round
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" '最終レビューなし（短い道）' "$conf_line" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 notice=$(posted_body)
-[[ $notice != *$'\n道:'* && $notice != 道:* ]] || fail "マージの依頼に道: で始まる行がある: $notice"
+[[ $notice != *$'\nフロー:'* && $notice != フロー:* ]] || fail "マージの依頼にフロー: で始まる行がある: $notice"
 : >"$test_dir/posted.jsonl"
 : >"$test_dir/status-calls"
 add merge-notice orchestrator "$notice" round-1
@@ -46,11 +46,27 @@ echo 'PASS review-next-decide: 生成したマージの依頼を記録に足し�
 reset
 set_merge_roster
 ok_round
-add path orchestrator '道: 短い'
-add merge-old orchestrator "$(merge_body round-1 "$sha" '道: 短い（最終レビューなし）' "$conf_line" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" round-1
+add path orchestrator 'フロー: 短縮'
+add merge-old orchestrator "$(merge_body round-1 "$sha" 'フロー: 短縮（最終レビューなし）' "$conf_line" '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" round-1
 new_head_pair
 run round-2
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー\n依頼: posted-comment' ]] || fail "前の形の行で最終レビューを頼んでいない: $(<"$test_dir/out")"
 [[ $(posted_body) == '見直しの種類: 最終レビュー'$'\n''確認するコミット: '"$old"$'\n'* ]] || fail "最終レビューの依頼の本文が違う: $(posted_body)"
 echo 'PASS review-next-decide: 前の形のマージの依頼の行は短い道を外し、次の組で最終レビューを頼む'
+
+final_without_short_flow() {
+	reset
+	set_merge_roster
+	ok_round
+	[[ -z $1 ]] || add path orchestrator "$1"
+	run round-1
+	expect_status 0
+	[[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー\n依頼: posted-comment' ]] || fail "最終レビューを頼んでいない: $(<"$test_dir/out")"
+}
+final_without_short_flow ''
+plain_out=$(<"$test_dir/out")
+plain_body=$(posted_body)
+final_without_short_flow "$(jq -nr '"道: 短い"')"
+[[ $(<"$test_dir/out") == "$plain_out" && $(posted_body) == "$plain_body" ]] || fail "前の名前の行で出力が変わった: $(<"$test_dir/out") / $(posted_body)"
+echo 'PASS review-next-decide: 前の名前の行だけのタスクは、フローの行がないタスクと同じに最終レビューを頼む'

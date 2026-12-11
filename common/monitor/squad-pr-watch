@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-link-lib"
 PR_WATCH_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-watch"
-UNLINKED_MARK='紐付いていない PR のマージ待ちの見張りで起きました。'
+UNLINKED_MARK='紐付いていない PR のマージ待ちの監視で起きました。'
 UNLINKED_INTERVAL=1h
 UNLINKED_LINK_INTERVAL=21600
 UNLINKED_LIMIT_HOURS=72
@@ -203,7 +203,7 @@ conflicts() {
 	instruction=$(mktemp tmp/pr-watch-conflicts.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
 	cat >"$instruction" <<'EOF'
-PR のコンフリクトの見張りで起きました。
+PR のコンフリクトの監視で起きました。
 タスクの状態とコメントを読み、in_review で、最後に人間を呼んだのがマージを待つためかを確認してください。
 マージ待ちで、レビューと E2E の返事を待つ回の途中でなければ、リーダーの「実装・修正の振り分け」に従い、有効な修正の役を選んでください。選んだ役にタスクの metadata の pr_url を書いて、main とのコンフリクトの解消を頼み、タスクを in_progress にしてください。
 そうでなければ、何もせずに終えてください。作業中のコンフリクトは、次にマージに回すときに入れ直す見張りが拾います。
@@ -706,27 +706,27 @@ check_ci_monitor() {
 	scope=$(squad_cli_squad_for_task "$task" "$leader") || status=$?
 	case $status in
 	0) ;;
-	3) printf 'CI の見張り役を決められない（%s）\n' "$scope"; return 3 ;;
-	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	3) printf 'CI の監視ロールを決められない（%s）\n' "$scope"; return 3 ;;
+	*) echo 'CI の監視ロールを読めない' >&2; return 1 ;;
 	esac
 	configured=$(squad_cli_read_ci_monitor "$scope") || status=$?
 	case $status in
 	0) ;;
 	3) printf '%s\n' "$configured"; return 3 ;;
-	*) echo 'CI の見張り役を読めない' >&2; return 1 ;;
+	*) echo 'CI の監視ロールを読めない' >&2; return 1 ;;
 	esac
 	if [[ $monitor != "$configured" ]]; then
 		reason='渡された ID が指示の見張り役と違う'
 	else
 		return 0
 	fi
-	printf 'CI の見張り役を決められない（%s）\n' "$reason"
+	printf 'CI の監視ロールを決められない（%s）\n' "$reason"
 	return 3
 }
 
 ci() {
 	local issue=$1 monitor=$2 trigger=$3 leader=${4:-${MULTICA_AGENT_ID:-}} id rules paused old old_id instruction task thread status response
-	task=$(squad_cli_read issue-get "$issue") || { echo 'CI の見張り役を読めない' >&2; return 1; }
+	task=$(squad_cli_read issue-get "$issue") || { echo 'CI の監視ロールを読めない' >&2; return 1; }
 	check_ci_monitor "$task" "$leader" "$monitor" || return "$?"
 	id=$monitor
 	rules=$(squad_cli_read issue-wakeups "$issue" | jq --arg id "$id" '
@@ -817,7 +817,7 @@ ci_check() {
 	local issue=$1 id=$2 monitor_id=$3 task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice
 	local mode=${4:-watch} trigger=${5-} full_head=${6:-0} data recovery='' monitor_status=0 display_head
 	if ! task=$(squad_cli_read issue-get "$issue"); then
-		echo 'CI の見張り役を読めない' >&2
+		echo 'CI の監視ロールを読めない' >&2
 		return 1
 	fi
 	recovery=$(check_ci_monitor "$task" "$id" "$monitor_id") || monitor_status=$?
@@ -826,7 +826,7 @@ ci_check() {
 			[[ -z $recovery ]] || printf '%s\n' "$recovery"
 			return "$monitor_status"
 		fi
-		[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+		[[ -n $recovery ]] || recovery='CI の監視ロールを読めない'
 		monitor_id=${MULTICA_AGENT_ID:-}
 	fi
 	data=$(pr_url_data "$task")
@@ -993,7 +993,7 @@ ci_held() {
 
 unlinked_clear() {
 	local issue=$1 rules ids id
-	rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+	rules=$(squad_cli_wakeups "$issue") || return 1
 	ids=$(jq -r --arg mark "$UNLINKED_MARK" '.[] | select((.instruction | split("\n")[0]) == $mark) | .id' <<<"$rules") || return 1
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
@@ -1005,7 +1005,7 @@ unlinked_clear() {
 unlinked_deduplicate() {
 	local issue=$1 rules ordered ids id status survivor thread task current
 	while :; do
-		rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+		rules=$(squad_cli_wakeups "$issue") || return 1
 		ordered=$(jq --arg mark "$UNLINKED_MARK" '[.[] | select((.instruction | split("\n")[0]) == $mark)]
 			| sort_by(.created_at, .id)' <<<"$rules") || return 1
 		survivor=$(jq -r '.[0].id // empty' <<<"$ordered")
@@ -1023,7 +1023,7 @@ unlinked_deduplicate() {
 		if [[ $(jq -r '.metadata.ci_watch_thread | select(. != null)' <<<"$task") != "$thread" ]]; then
 			multica issue metadata set "$issue" --key ci_watch_thread --value "$thread" --output json >/dev/null || return "$?"
 		fi
-		rules=$(squad_cli_read issue-wakeups "$issue") || return 1
+		rules=$(squad_cli_wakeups "$issue") || return 1
 		current=$(jq -r --arg mark "$UNLINKED_MARK" '[.[] | select((.instruction | split("\n")[0]) == $mark)]
 			| sort_by(.created_at, .id) | .[0].id // empty' <<<"$rules") || return 1
 		[[ $current != "$survivor" ]] || return 0
@@ -1038,7 +1038,7 @@ unlinked() {
 		return 1
 	fi
 	if ! task=$(squad_cli_read issue-get "$issue"); then
-		echo 'CI の見張り役を読めない' >&2
+		echo 'CI の監視ロールを読めない' >&2
 		return 1
 	fi
 	data=$(pr_url_data "$task")
@@ -1069,7 +1069,7 @@ PY
 		--expires-in "${UNLINKED_LIMIT_HOURS}h" --on-timeout end --max-fires "$UNLINKED_MAX_FIRES" --agent-id "$monitor" --parent "$thread")
 	unlinked_deduplicate "$issue"
 	jq '{id}' <<<"$response"
-	printf '見張り: 1 時間おき、%s まで\n' "$expires"
+	printf '監視: 1 時間おき、%s まで\n' "$expires"
 	rm -f "$instruction"
 	trap - EXIT
 }
@@ -1135,7 +1135,7 @@ unlinked_check() {
 	local status=0 ci_line recovery=''
 	task=$(squad_cli_read issue-get "$issue")
 	recovery=$(check_ci_monitor "$task" "$leader" "$monitor") || {
-		[[ -n $recovery ]] || recovery='CI の見張り役を読めない'
+		[[ -n $recovery ]] || recovery='CI の監視ロールを読めない'
 	}
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled) unlinked_stop "$issue" 'タスクが終わっている' "$recovery"; return 0 ;;

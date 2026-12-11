@@ -44,7 +44,8 @@ case "$event" in
  mv "$TEST_DB/new" "$TEST_DB/autopilots.json"; echo '[]' >"$TEST_DB/triggers-$id.json"; cat "$TEST_DB/created" ;;
 'autopilot update')
  [[ ${TEST_FAIL_PAUSE:-no} != yes || $(option --status "$@") != paused ]] || exit 73
- jq --arg id "$3" --arg description "$(option --description "$@")" --arg mode "$(option --mode "$@")" --arg project "$(option --project "$@")" --arg assignee "$(option --agent "$@")" --arg status "$(option --status "$@")" 'map(if .id==$id then
+ jq --arg id "$3" --arg description "$(option --description "$@")" --arg mode "$(option --mode "$@")" --arg project "$(option --project "$@")" --arg assignee "$(option --agent "$@")" --arg status "$(option --status "$@")" --arg title "$(option --title "$@")" 'map(if .id==$id then
+  (if $title!="" then .title=$title else . end) |
   (if $description!="" then .description=$description else . end) |
   (if $mode!="" then .execution_mode=$mode else . end) |
   (if $project!="" then .project_id=$project else . end) |
@@ -159,7 +160,7 @@ run
 jq -e '.leader_id=="agent-orchestrator" and (.instructions|contains("agent-orchestrator")) and .description=="Keep description"' "$TEST_DB/squad.json" >/dev/null
 jq -e 'length==18 and any(.[]; .member_id=="person-b" and .member_type=="member") and any(.[]; .member_id=="other-agent" and .role=="keep") and any(.[]; .member_id=="extra-person" and .role=="manual expertise") and all(.[]; .member_id!="agent-ci-monitor" and .member_id!="agent-usage-monitor" and .member_id!="agent-dependabot-merger")' "$TEST_DB/roster.json" >/dev/null
 echo 'PASS followup: 作成済みの器へ指示と有効な12役・選んだ人間を合わせ、見張りを入れず、手で加えたメンバーを保つ'
-jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の見張り demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の監視 demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
 [[ $(jq -sr '[.[][] | select(.kind=="schedule" and .timezone=="Asia/Tokyo")]|length' "$TEST_DB"/triggers-*.json) == 3 ]]
 jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 jq -e '.[0].cron_expression=="0 10 * * 2"' "$TEST_DB/triggers-auto-2.json" >/dev/null

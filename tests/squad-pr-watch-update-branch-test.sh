@@ -142,7 +142,7 @@ jq -s --arg head "$old_head" '
 	def comment($id; $time; $text):
 		.[0] + {id:$id, author_type:"agent", author_id:"orchestrator", created_at:$time, content:$text};
 	[comment("final-1"; "2026-01-01T00:00:00Z";
-		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つ役: [@p](mention://agent/principal)"),
+		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つロール: [@p](mention://agent/principal)"),
 	 comment("merge-1"; "2026-01-01T00:02:00Z";
 		"> マージの依頼: " + $head + "\n> 前の回: final-1")]' \
 	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"

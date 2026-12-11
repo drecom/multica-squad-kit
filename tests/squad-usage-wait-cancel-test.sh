@@ -74,7 +74,7 @@ expect_status 3
 expect_out "$(wait_answer_line planner $((now + 4000)) "$now" $((now + 4000)) DEMO-1 "$claude90")"
 echo 'PASS usage-wait pick: 期限が記録のコメントの時刻から 8 日を超える行は記録と読まず、8 日ちょうどは読む'
 
-mark='使用率の待ちの起こしで起きました。'
+mark='使用率の待ちの再開の予約で起きました。'
 wait_setup 100000
 put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
 add_rule late true "$mark"$'\n工程: planner\n再開の時刻: '"$(iso $((now + 90000)))"
@@ -105,6 +105,25 @@ expect_status 3
 expect_out "$(wait_line planner $((now + 9000)) "$now")"
 [[ $(wakeup_count) == 0 ]]
 echo 'PASS usage-wait pick: 記録が効いていて起こしが期限より遅ければ期限の時刻に置き直し、期限に合う起こしがあれば増やさず、記録がなければ置いてある起こしを使う'
+
+former=$(jq -rn '"使用率の待ちの起こしで起きました。"')
+wait_setup 100000
+put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
+add_rule late true "$former"$'\n工程: planner\n再開の時刻: '"$(iso $((now + 90000)))"
+run planner
+expect_status 3
+[[ $(wakeup_count) == 1 ]]
+expect_wake_at $((now + 5000))
+assert_jq --arg mark "$mark" 'all(.[]; .id != "late") and all(.[] | select(.id != "ci"); .instruction | startswith($mark + "\n"))' "$test_dir/rules.json"
+wait_setup 100000
+put_record rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
+add_rule late true "$former"$'\n工程: planner\n再開の時刻: '"$(iso $((now + 90000)))"
+add_rule fit true "$former"$'\n工程: planner\n再開の時刻: '"$(iso $((now + 5000)))"
+run planner
+expect_status 3
+[[ $(wakeup_count) == 0 ]]
+assert_jq '[.[].id] == ["ci", "fit"]' "$test_dir/rules.json"
+echo 'PASS usage-wait pick: 前の文の予約も新しい文の予約と同じに使い、要らないものは消し、新しい予約は新しい文で置く'
 
 proceed_dual 2 ''
 usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
@@ -218,11 +237,11 @@ two_targets() {
 	add_rule off false "$(wake_text "$1" $((now + 4000)))"
 }
 reset
-printf '役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
 two_targets implement
 run implement 小さい
 expect_status 0
-grep -qxF '役: claude-implementer' "$test_dir/out"
+grep -qxF 'ロール: claude-implementer' "$test_dir/out"
 expect_ids 'ci other-process off '
 [[ $(wakeup_list_reads) == 1 ]]
 reset

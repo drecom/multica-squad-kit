@@ -70,7 +70,7 @@ base_round
 unexec_result round-1 code-reviewer ⚠️ "$sha"
 result round-1 qa ✅ "$sha" なし
 add decide-qa qa $'/note\n返事の待ち: 次の依頼を決めます'
-add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つ役: $(mentions qa)"$'\n'"コミットが合わず頼み直す役: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+add round-2 qa "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"コミットが合わず頼み直すロール: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
 result round-2 qa ✅ "$sha" なし
 set_principal_pick claude-principal
 stops round-2 '検証スキルが未記入で未実行（code-reviewer）'

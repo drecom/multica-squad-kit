@@ -49,7 +49,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T10:10:00Z",
-            "content": "[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n設計の版: abb5119ddab6"
+            "content": "[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n返事を待つロール: [@shop-planner-member1](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n設計の版: abb5119ddab6"
           },
           {
             "id": "comment-4",
@@ -83,7 +83,7 @@
     },
     {
       "match": "multica issue comment list issue-shop-1",
-      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"商品の一覧に、新着順の並び替えを足したい\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計の draft PR を作りました。https://github.com/example/shop/pull/7\\n\\n確認したこと:\\n- 設計文書の差分を確認した\\n\\n残っていること:\\n- なし\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\\n\\n見直しの種類: 設計の見直し\\n返事を待つ役: [@shop-planner-member1](mention://agent/agent-planner)\\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\",\n    \"created_at\": \"2026-01-10T10:10:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-planner\",\n    \"parent_id\": \"comment-3\",\n    \"content\": \"/note\\n✅ shop-planner-member1: 指摘なし（設計の見直し）\\n要件のとおりで、フェーズも 1 つで足りる\\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\",\n    \"created_at\": \"2026-01-10T10:25:00Z\"\n  },\n  {\n    \"id\": \"comment-5\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-planner\",\n    \"parent_id\": \"comment-3\",\n    \"content\": \"[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。\",\n    \"created_at\": \"2026-01-10T10:30:00Z\"\n  }\n]"
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"商品の一覧に、新着順の並び替えを足したい\",\n    \"created_at\": \"2026-01-10T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計の draft PR を作りました。https://github.com/example/shop/pull/7\\n\\n確認したこと:\\n- 設計文書の差分を確認した\\n\\n残っていること:\\n- なし\",\n    \"created_at\": \"2026-01-10T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-planner-member1](mention://agent/agent-planner) 設計の確認をお願いします。\\n\\n見直しの種類: 設計の見直し\\n返事を待つロール: [@shop-planner-member1](mention://agent/agent-planner)\\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\",\n    \"created_at\": \"2026-01-10T10:10:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-planner\",\n    \"parent_id\": \"comment-3\",\n    \"content\": \"/note\\n✅ shop-planner-member1: 指摘なし（設計の見直し）\\n要件のとおりで、フェーズも 1 つで足りる\\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\",\n    \"created_at\": \"2026-01-10T10:25:00Z\"\n  },\n  {\n    \"id\": \"comment-5\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-planner\",\n    \"parent_id\": \"comment-3\",\n    \"content\": \"[@shop-orchestrator-member1](mention://agent/agent-orchestrator) 返事がそろいました。\",\n    \"created_at\": \"2026-01-10T10:30:00Z\"\n  }\n]"
     },
     {
       "match": "multica issue pull-requests issue-shop-1",
@@ -115,7 +115,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-review-wait watch issue-shop-1",
@@ -131,7 +131,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
-      "stdout": "役: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
     },
     {
       "match": "squad-review-wait proceed issue-shop-1",

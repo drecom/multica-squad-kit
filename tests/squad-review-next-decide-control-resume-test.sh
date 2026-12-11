@@ -35,7 +35,7 @@ echo 'PASS review-next-decide: decide が人間を呼んだ回は、答えのあ
 
 proceed_line=$'振り分け: Claude（Codex は週の使用率が 80% 以上）。Claude 週 90%（使ってよい量 62%）。人間の答えで進める（期限 2026-11-12T03:00:00Z、答えのタスク DEMO-90）。工程: fix'
 fix_round
-printf '役: claude-fixer\n%s\n' "$proceed_line" >"$test_dir/pick-out"
+printf 'ロール: claude-fixer\n%s\n' "$proceed_line" >"$test_dir/pick-out"
 echo 0 >"$test_dir/pick-status"
 run round-1
 expect_status 0
@@ -62,38 +62,38 @@ path_value() {
 }
 reset
 path_value false
-add path-short orchestrator '道: 短い'
+add path-short orchestrator 'フロー: 短縮'
 path_value true
-add path-other qa '道: 通常'
+add path-other qa 'フロー: 通常'
 path_value true
-add path-normal orchestrator '道: 通常'
+add path-normal orchestrator 'フロー: 通常'
 path_value false
 jq 'reverse' "$test_dir/comments.json" >"$test_dir/comments.new"
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 path_value false
 for author in qa human-1; do
 	reset
-	add path "$author" '道: 短い'
+	add path "$author" 'フロー: 短縮'
 	path_value false
 done
 reset
-add path orchestrator '道: 短い'
+add path orchestrator 'フロー: 短縮'
 jq '.[0].author_type = "member"' "$test_dir/comments.json" >"$test_dir/comments.new"
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 path_value false
-for text in $'```\n道: 短い\n```' '> 道: 短い' '- 道: 短い' '    道: 短い' $'```\n道: 短い'; do
+for text in $'```\nフロー: 短縮\n```' '> フロー: 短縮' '- フロー: 短縮' '    フロー: 短縮' $'```\nフロー: 短縮'; do
 	reset
 	add path orchestrator "$text"
 	path_value false
 done
-for text in '道:' '道: 不明' '道: 短い（人間の同意を得た）'; do
+for text in 'フロー:' 'フロー: 不明' 'フロー: 短縮（人間の同意を得た）'; do
 	reset
-	add path-short orchestrator '道: 短い'
+	add path-short orchestrator 'フロー: 短縮'
 	add path-invalid orchestrator "$text"
 	path_value false
 done
 reset
-add path orchestrator $'/note 道: 短い\r\n'
+add path orchestrator $'/note フロー: 短縮\r\n'
 path_value true
 echo 'PASS review-next-decide: 道の記録は作者と置き方を確認し、最新の値だけを使う'
 

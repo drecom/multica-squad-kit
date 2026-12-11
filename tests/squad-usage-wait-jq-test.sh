@@ -126,7 +126,7 @@ assert_no_rejected_calls
 echo 'PASS usage-wait jq: answer_tidy は、読まない欄が大きいマークの一覧と 800 件の記録でも、古い記録を 1 件取り消し、期限を過ぎた記録だけのタスクのマークを外す'
 
 jq -n --argjson now "$now" '[range(1700) as $i | {id: "wakeup-\($i + 100000000000)", enabled: true, agent_id: "orchestrator",
-	instruction: "使用率の待ちの起こしで起きました。\n工程: planner\n再開の時刻: \($now + 5000 + $i | todateiso8601)"}]' >"$test_dir/fn-rules.json"
+	instruction: "使用率の待ちの再開の予約で起きました。\n工程: planner\n再開の時刻: \($now + 5000 + $i | todateiso8601)"}]' >"$test_dir/fn-rules.json"
 [[ $(wc -c <"$test_dir/fn-rules.json") -gt 131072 ]]
 fn_run clear_wakeups test-issue planner orchestrator ''
 expect_status 0

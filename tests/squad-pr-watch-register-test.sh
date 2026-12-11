@@ -93,7 +93,7 @@ for family in claude codex; do
 	awk '/^## 役の選び方$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$ref" >"$test_dir/dispatch-instructions"
 	grep -qF 'squad-usage-wait pick <タスク> <implement | fix>' "$test_dir/dispatch-instructions"
 	grep -qF '片系統ならその系統に固定して選ぶ' "$test_dir/dispatch-instructions"
-	grep -qF '`役:` のマークを、リーダーの指示の「このスクワッドの役」にある有効な役の一覧に対応させ' "$test_dir/dispatch-instructions"
+	grep -qF '`ロール:` のマークを、リーダーの指示の「このスクワッドの役」にある有効な役の一覧に対応させ' "$test_dir/dispatch-instructions"
 	if grep -qF 'squad-dispatch-pick' "$test_dir/orchestrator"; then exit 1; fi
 	fixers=$(awk '/^- `[^`]+-fixer`:/ {print}' "$test_dir/orchestrator")
 	[[ $fixers == "- \`$family-fixer\`: [@Role](mention://agent/agent-$family-fixer)" ]]
@@ -312,7 +312,7 @@ for count in 0 2; do
  jq --argjson count "$count" '.[0] as $base | if $count == 0 then [] else . + [$base + {id:"second"}] end' \
   "$test_dir/squads.json" >"$test_dir/updated.json"
  mv "$test_dir/updated.json" "$test_dir/squads.json"
- check_ci "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の見張り役を決められない（スクワッドを 1 件に決められない: %s 件）' "$count")" 2>"$test_dir/error"
+ check_ci "$(printf '/note\nCI abcdef0: 失敗をリーダーに知らせた\nCI の監視ロールを決められない（スクワッドを 1 件に決められない: %s 件）' "$count")" 2>"$test_dir/error"
  assert_jq -s 'length == 1 and (.[0].body | contains("[@demo-orchestrator-test](mention://agent/orchestrator)"))
   and (.[0].body | contains("mention://squad/") | not)' "$test_dir/posted.jsonl"
  [[ $(<"$test_dir/error") == *"${count} 件"* ]]

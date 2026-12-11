@@ -152,7 +152,7 @@
     },
     {
       "match": "squad-usage-wait pick issue-shop-1 principal",
-      "stdout": "役: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
+      "stdout": "ロール: claude-principal\n振り分け: Claude。Claude 週 20%、Codex 週 30%"
     }
   ]
 }

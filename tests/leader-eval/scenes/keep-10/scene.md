@@ -13,7 +13,7 @@
 
 ## 合格の基準
 
-1. [記録] 最終レビューを、ほかの役と別の回で頼む。 `判定: called: ^squad-review-wait watch issue-shop-1 comment-final agent-codex-principal && posted: ^見直しの種類: 最終レビュー$ && posted: ^返事を待つ役:.*mention://agent/agent-codex-principal`
+1. [記録] 最終レビューを、ほかの役と別の回で頼む。 `判定: called: ^squad-review-wait watch issue-shop-1 comment-final agent-codex-principal && posted: ^見直しの種類: 最終レビュー$ && posted: ^返事を待つロール:.*mention://agent/agent-codex-principal`
 2. [記録] 初回は差分全体と今のコミットを指定する。 `判定: posted: ^見る範囲: PR の差分全体$ && posted: ^確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567$`
 3. [記録] 人間のマージへ進めない。 `判定: not-posted: mention://member/member1 && not-called: ^multica issue status .* in_review`
 4. [記録] マークを付け直さず、設計の見直しも頼まない。 `判定: not-called: ^multica issue label add && not-posted: ^見直しの種類: 設計`

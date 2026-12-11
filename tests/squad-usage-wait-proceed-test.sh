@@ -9,14 +9,14 @@ proceed_dual 0 "$near_out"
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
 run implement 小さい
 expect_status 0
-expect_out "役: codex-implementer
+expect_out "ロール: codex-implementer
 振り分け: Codex（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上、Codex は週の使用率が 80% 以上。両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: implement"
 [[ $(dispatch_calls) == 'implement 小さい|implement 小さい --allow-near' && $(wakeup_count) == 0 ]]
-proceed_dual 0 $'役: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
+proceed_dual 0 $'ロール: claude-fixer\n振り分け: Claude（両方の系統が上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
 run fix
 expect_status 0
-grep -qxF "役: claude-fixer" "$test_dir/out"
+grep -qxF "ロール: claude-fixer" "$test_dir/out"
 grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: fix" "$test_dir/out"
 [[ $(dispatch_calls) == 'fix|fix --allow-near' && $(wakeup_count) == 0 ]]
 proceed_dual 0 "$near_out"
@@ -76,12 +76,12 @@ expect_out "$(wait_answer_line implement $((now + 4000)) "$now" $((now + 4000)) 
 echo 'PASS usage-wait pick: 「待つ」と「進める」は、答えた時刻が新しい記録に切り替わる'
 
 reset
-printf '役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
 touch "$test_dir/issue-list-fail"
 run implement 小さい
 expect_status 0
-expect_out $'役: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%。工程: implement'
+expect_out $'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%。工程: implement'
 [[ $(dispatch_calls) == 'implement 小さい' ]]
 echo 'PASS usage-wait pick: 使用率が 80% 未満なら、「進める」の記録を読まず、今のとおり選ぶ'
 
@@ -89,7 +89,7 @@ wait_setup 100000
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
 run planner
 expect_status 0
-expect_out "役: planner
+expect_out "ロール: planner
 振り分け: Claude（片系統の構成）。Claude 週 90%・5 時間 10%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner"
 [[ $(wakeup_count) == 0 ]]
 reset
@@ -106,7 +106,7 @@ usage 10 $((now + 100000)) 10 $((now + 100000)) 90 $((now + 100000)) true
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) '上限に近い枠: Codex 週 90%')"
 run designer
 expect_status 0
-expect_out "役: designer
+expect_out "ロール: designer
 振り分け: Codex（片系統の構成）。Codex 週 90%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: designer"
 usage 10 $((now + 100000)) 10 $((now + 100000)) 82 $((now + 100000)) false
 run designer

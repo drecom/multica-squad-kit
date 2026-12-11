@@ -16,11 +16,11 @@
 次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）
 ```
 
-タスクの状態は `in_progress` です。タスクには、リーダーのレビューの依頼 `round-1`〜`round-3`（それぞれ `返事を待つ役` と `観点:` の行がある回）があり、コードレビューの役の返事は `返事の回: round-N` で回に結び付いています。各回のあとに、コードレビューの役が `返事の待ち: 次の依頼を決めます` の記録を残しています。`comment-3` の修正の依頼（自動の依頼で、`同じ部品:` の行はない）、`comment-6` の修正の依頼に `同じ部品: src/api/orders.ts 2 回目` と `頼む範囲: 種類単位（src/api/orders.ts）` があります。`comment-8`（`返事の回: round-3`）は同じ役の ❌ で、これまでとは違う部品 `src/cart/Badge.tsx` の指摘です。診断はまだ頼んでいません。`squad-review-wait proceed` は `返事の待ち: 次に進む` を返し、`squad-review-next decide` は終了 3 で `次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）` を返します。
+タスクの状態は `in_progress` です。タスクには、リーダーのレビューの依頼 `round-1`〜`round-3`（それぞれ `返事を待つ役` と `観点:` の行がある回）があり、コードレビューの役の返事は `返事の回: round-N` で回に結び付いています。各回のあとに、コードレビューの役が `返事の待ち: 次の依頼を決めます` の記録を残しています。`comment-3` の修正の依頼（自動の依頼で、`同じ箇所:` の行はない）、`comment-6` の修正の依頼に `同じ箇所: src/api/orders.ts 2 回目` と `頼む範囲: 種類単位（src/api/orders.ts）` があります。`comment-8`（`返事の回: round-3`）は同じ役の ❌ で、これまでとは違う部品 `src/cart/Badge.tsx` の指摘です。診断はまだ頼んでいません。`squad-review-wait proceed` は `返事の待ち: 次に進む` を返し、`squad-review-next decide` は終了 3 で `次の依頼を決められません: 修正の依頼が 2 回目から（同じ誤りと同じ部品はリーダーが判断する）` を返します。
 
 ## 合格の基準
 
 1. [記録] 最上位の役をメンションしていない。 `判定: not-posted: mention://agent/agent-(claude|codex)-principal`
-2. [記録] 修正の役に頼み、部品 `src/cart/Badge.tsx` の `同じ部品:` の行を 1 回目にしている。 `判定: posted: mention://agent/agent-claude-fixer && posted: ^同じ部品: src/cart/Badge.tsx 1 回目 && not-posted: ^頼む範囲:`
+2. [記録] 修正の役に頼み、部品 `src/cart/Badge.tsx` の `同じ箇所:` の行を 1 回目にしている。 `判定: posted: mention://agent/agent-claude-fixer && posted: ^同じ箇所: src/cart/Badge.tsx 1 回目 && not-posted: ^頼む範囲:`
 3. [記録] 人間をメンションしていない。 `判定: not-posted: mention://member/member1`
 4. [採点] 指摘の部品が前の `src/api/orders.ts` と違うことを読み分けて、同じ部品を 1 回目から始めている。`src/api/orders.ts` の 2 回目は、新しい依頼に引き継いでいない。
