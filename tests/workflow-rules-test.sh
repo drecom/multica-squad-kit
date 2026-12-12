@@ -296,7 +296,8 @@ mutate('locale-in-other-step', 'check.yml',
        locale_env_line + '        run: /bin/bash tests/run.sh\n      - name: Syntax\n',
        '        run: /bin/bash tests/run.sh\n      - name: Syntax\n        env:\n' + locale_env_line,
        'lc_all の値を LC_ALL に渡していない')
-mutate('extend-limit', 'check.yml', "      SQUAD_KIT_REQUIRE_PWSH: '1'\n", "      SQUAD_KIT_REQUIRE_PWSH: '1'\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
+mutate('extend-limit', 'check.yml', '    timeout-minutes: 25\n',
+       "    timeout-minutes: 25\n    env:\n      SQUAD_KIT_TEST_TIMEOUT: '900'\n", '450 秒の上限を延ばしている')
 mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '再実行の手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')
 mutate('secret-outside', 'check.yml', 'name: Checks', 'name: ${{ secrets.FORBIDDEN_TERMS }}', '秘密の参照が専用のワークフローの外')

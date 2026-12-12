@@ -445,7 +445,10 @@ for state in '{"user_exists":true,"groups":"vm-user docker"}' '{"uid":1000}'; do
  guest_state "$state"
  if provision lima vm-user; then exit 1; fi
  [[ -s $test_dir/err ]]
- ! grep -q '"command": "dockerd-rootless-setuptool.sh"' "$test_dir/guest-calls.jsonl"
+ if grep -Fq '"command": "dockerd-rootless-setuptool.sh"' "$test_dir/guest-calls.jsonl"; then
+  echo 'FAIL vm guest: 権限の誤りで止まる前に rootless Docker の設定を呼びました' >&2
+  exit 1
+ fi
 done
 for failure in 'apt-get update' 'curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o ROOT/etc/apt/keyrings/githubcli-archive-keyring.gpg' 'apt-get install -y gh' 'curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o ROOT/etc/apt/keyrings/docker.asc' 'systemctl start user@1000.service' 'dockerd-rootless-setuptool.sh install' 'docker context use rootless'; do
  reset_guest
