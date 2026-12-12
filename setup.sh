@@ -15,14 +15,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -z $extension_option || $extension_option == /* ]] || extension_option=$PWD/$extension_option
 case $(uname -s) in
-Darwin) ;;
-Linux)
-	case $(uname -r) in
-	*[Mm]icrosoft-standard*|*[Ww][Ss][Ll]2*) ;;
-	*[Mm]icrosoft*) die 'WSL 1 は対象外です。WSL 2 を使ってください。何も変更していません。' ;;
-	esac
-	;;
-*) die '対応する OS は macOS と Linux（WSL 2 を含む）です。この OS は対象外です。何も変更していません。' ;;
+Darwin | Linux) ;;
+*) die '対応する OS は macOS と Linux です。この OS は対象外です。何も変更していません。' ;;
 esac
 for tool in find sort shasum; do
 	command -v "$tool" >/dev/null || die "$tool がありません。manual.md の「受け取る人の準備」に従って導入してください。Ubuntu では sudo apt-get install coreutils findutils libdigest-sha-perl、macOS では標準の道具と PATH を確認してください。何も変更していません。"

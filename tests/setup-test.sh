@@ -3,17 +3,16 @@ set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 : >"$test_dir/input"
+printf '%s\n' 'エラー: 対応する OS は macOS と Linux です。この OS は対象外です。何も変更していません。' >"$test_dir/expected-err"
 for os in MINGW64_NT-10.0 MSYS_NT-10.0 CYGWIN_NT-10.0 FreeBSD; do
- TEST_OS="$os" deny
- grep -q '対象外' "$test_dir/err"
+ status=0
+ TEST_OS="$os" TEST_GH_CALLS="$test_dir/gh-calls" run || status=$?
+ [[ $status == 1 ]]
+ cmp "$test_dir/expected-err" "$test_dir/err"
  no_state
- [[ ! -e $TEST_CALLS ]]
+ [[ ! -e $TEST_CALLS && ! -e $test_dir/gh-calls ]]
 done
-TEST_OS=Linux TEST_KERNEL=4.4.0-19041-Microsoft deny
-grep -q 'WSL 1 は対象外' "$test_dir/err"
-no_state
-[[ ! -e $TEST_CALLS ]]
-echo 'PASS setup: 対象外の OS と WSL 1 は CLI と保存を行わない'
+echo 'PASS setup: 対象外の OS は理由を 1 行で出し、CLI の呼び出しと保存の前に止まる'
 mv "$test_dir/package/MANIFEST" "$test_dir/saved-manifest"
 deny
 cp "$test_dir/saved-manifest" "$test_dir/package/MANIFEST"
@@ -157,12 +156,17 @@ grep -q '質問に答えて' "$test_dir/err"
 echo 'PASS setup: 引数での値の指定は受け付けない'
 
 unset TEST_REPOS_FILE
-for kernel in 6.8.0-generic 6.6.87.2-microsoft-standard-WSL2; do
+baseline_kernel=6.8.0-generic
+for kernel in "$baseline_kernel" 4.4.0-19041-Microsoft 6.6.87.2-microsoft-standard-W''SL2; do
  export TEST_OS=Linux TEST_KERNEL="$kernel" TEMPLATE_STATE_ROOT="$test_dir/linux-$kernel"
+ saved="$TEMPLATE_STATE_ROOT/ws-a/demo.json"
  base_input yes
  run
- cp "$TEMPLATE_STATE_ROOT/ws-a/demo.json" "$test_dir/linux-before"
+ if [[ $kernel != "$baseline_kernel" ]]; then
+  cmp "$test_dir/linux-$baseline_kernel/ws-a/demo.json" "$saved"
+ fi
+ cp "$saved" "$test_dir/linux-before"
  run
- cmp "$TEMPLATE_STATE_ROOT/ws-a/demo.json" "$test_dir/linux-before"
+ cmp "$saved" "$test_dir/linux-before"
 done
-echo 'PASS setup: Linux と WSL 2 の導入・再実行は同じ保存値になる'
+echo 'PASS setup: Linux はカーネルの名前によらず導入・再実行で同じ保存値になる'
