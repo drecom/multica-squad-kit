@@ -6,7 +6,7 @@ Multica のスクワッドを、プロジェクトごとに導入して更新す
 
 導入する人のアカウントに、次の環境と道具、連携先がそろっている必要がある。
 
-- macOS か Linux（WSL 2 を含む）の環境
+- macOS か Linux の環境
 - `multica`・`jq`・`gh`・Python 3.11 以上・Git などの標準の道具
 - エージェントのランタイムとして、`claude`（Claude Code）と `codex` の一方または両方
 - 導入先の Multica のワークスペースと、そこに登録したプロジェクトのリポジトリ
@@ -151,7 +151,7 @@ gh --version
 
 ## 対応する範囲
 
-対応するのは、macOS と Linux（WSL 2 を含む）、標準の bash・zsh、GitHub と日本語での利用である。ランタイムは、Claude Code と Codex の一方または両方に対応する。WSL 1、WSL を使わない Windows、英語、GitHub 以外は対象外である。
+対応するのは、macOS と Linux、標準の bash・zsh、GitHub と日本語での利用である。ランタイムは、Claude Code と Codex の一方または両方に対応する。Windows、英語、GitHub 以外は対象外である。
 
 自動テストで確認する範囲と、人が実機で確認する範囲は [テストで確認する範囲](CONTRIBUTING.md#テストで確認する範囲) にある。
 
@@ -182,14 +182,10 @@ gh --version
 
 VM はホームを共有しないので、中のエージェントはホストのファイルを読めない。VM を消せば、ホストはセットアップの前に戻る。ネットワークは閉じ込めない。
 
-割くリソースの目安は、CPU 4、メモリ 8 GiB、ディスク 100 GiB である。Mac は Lima 1.0.0 以上、Windows は WSL 2.6.1 以上を使い、手動の手順の 1 から 6 で展開した `multica-squad-kit-<バージョン>` のディレクトリに移って、次を実行する。
+割くリソースの目安は、CPU 4、メモリ 8 GiB、ディスク 100 GiB である。Mac で Lima 1.0.0 以上を使う。手動の手順の 1 から 6 で展開した `multica-squad-kit-<バージョン>` のディレクトリに移って、次を実行する。
 
 ```bash
 bash vm/lima.sh create
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 create
 ```
 
 中への入り方、止め方・消し方は [閉じ込めて動かす](manual.md#閉じ込めて動かす) に、境界の決まりは [.agents/rules/code.md](.agents/rules/code.md) の「VM の境界」にある。
