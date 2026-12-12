@@ -1,0 +1,26 @@
+name: Repro run-stops
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: repro-run-stops-${{ github.event.pull_request.number }}
+jobs:
+  repro:
+    runs-on: macos-latest
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install missing tools
+        run: bash scripts/ci-install.sh "$RUNNER_OS"
+      - name: Repeat run-stops-test with records
+        env:
+          REPRO_JOB: ${{ matrix.job }}
+        run: /bin/bash tests/repro-run-stops.sh --mode diag --seconds 360
