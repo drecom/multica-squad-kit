@@ -573,9 +573,11 @@ rl_sessions() {
 	done
 	printf '{%s}' "$out"
 }
+rl_command_sessions() {
+	printf '{"type":"world_state","payload":{"full":%s,"state":{"command_sessions":%s}}}\n' "$1" "$2"
+}
 rl_world() {
-	printf '{"type":"world_state","payload":{"full":%s,"state":{"command_sessions":{"sessions":%s,"omitted":%s,"polling_unavailable":%s}}}}\n' \
-		"$1" "$2" "${3:-0}" "${4:-false}"
+	rl_command_sessions "$1" "{\"sessions\":$2,\"omitted\":${3:-0},\"polling_unavailable\":${4:-false}}"
 }
 rl_done() {
 	printf '{"type":"event_msg","payload":{"type":"item_completed","turn_id":"%s","item":{"type":"CommandExecution","process_id":"%s"}}}\n' "$1" "$2"
@@ -595,13 +597,13 @@ expect_unread() {
 	local label=$1 kind=$2 json=$3
 	rm -rf "$stop_state"
 	run_stop "$json"
-	if [[ $stop_rc -ne 0 || -s $test_dir/stop-out ]]; then stop_fail "続けさせずに通すはず（$label）"; fi
+	if [[ $stop_rc -ne 0 || -s $test_dir/stop-out ]]; then stop_fail "続けさせずに通すはず（${label}）"; fi
 	if [[ $(cat "$test_dir/stop-err") != "$(unread_line "$kind")" || $(wc -l <"$test_dir/stop-err" | tr -d ' ') != 1 ]]; then
-		stop_fail "標準エラー出力が種類 ${kind} の固定の 1 行のはず（$label）"
+		stop_fail "標準エラー出力が種類 ${kind} の固定の 1 行のはず（${label}）"
 	fi
 	if [[ ! -f $unread_log || $(wc -l <"$unread_log" | tr -d ' ') != 1 ]] ||
 		! grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z $stop_task $kind\$" "$unread_log"; then
-		stop_fail "記録に種類 ${kind} の 1 行があるはず（$label）"
+		stop_fail "記録に種類 ${kind} の 1 行があるはず（${label}）"
 	fi
 	expect_count 019a-x none
 }
@@ -610,7 +612,7 @@ expect_nothing_left() {
 	rm -rf "$stop_state"
 	run_stop "$json"
 	if [[ $stop_rc -ne 0 || -s $test_dir/stop-out || -s $test_dir/stop-err || -e $unread_log ]]; then
-		stop_fail "何も出さずに通すはず（$label）"
+		stop_fail "何も出さずに通すはず（${label}）"
 	fi
 	expect_count 019a-x none
 }
@@ -1047,6 +1049,71 @@ EOF
 echo 'PASS Stop（Codex）: 走り終えた処理・一覧に出ない処理・前のターンの処理・使用中のマークの変化を、設計の数え方で判定する'
 
 codex_case
+clear_rollout 'command_sessions のない world_state に知らない欄があっても残りなし' <<EOF
+$(rl_meta)
+$(rl_start t1)
+{"type":"world_state","payload":{"full":false,"state":{"bogus":1}}}
+EOF
+clear_rollout 'command_sessions の名前が替わっても残りなし' <<EOF
+$(rl_meta)
+$(rl_start t1)
+{"type":"world_state","payload":{"full":false,"state":{"command_session":{"sessions":{},"omitted":0,"polling_unavailable":false}}}}
+EOF
+model_catalog_change='{"type":"world_state","payload":{"full":true,"state":{"model_catalog_change":{"revision":1}}}}'
+clear_rollout 'model_catalog_change だけなら残りなし' <<EOF
+$(rl_meta 0.177.3)
+$(rl_start t1)
+$model_catalog_change
+EOF
+leftover_rollout 'model_catalog_change があっても後の行から残る処理を数える' 'セッション 52968' <<EOF
+$(rl_meta 0.177.3)
+$(rl_start t1)
+$model_catalog_change
+$(rl_world false "$(rl_sessions 52968)")
+EOF
+clear_rollout 'model_catalog_change があっても処理が完了していれば残りなし' <<EOF
+$(rl_meta 0.177.3)
+$(rl_start t1)
+$model_catalog_change
+$(rl_world false "$(rl_sessions 52968)")
+$(rl_done t1 52968)
+EOF
+
+running_diff=$(rl_command_sessions false "{\"sessions\":$(rl_sessions 52968)}")
+leftover_rollout 'sessions だけの差分で開いた処理は数える' 'セッション 52968' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+EOF
+clear_rollout 'sessions だけの差分で開いた処理は完了の行で閉じる' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_done t1 52968)
+EOF
+clear_rollout '完了後に sessions だけの差分で外れた処理は数えない' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 52968)")
+$(rl_done t1 52968)
+$(rl_command_sessions false '{"sessions":{"52968":null}}')
+EOF
+leftover_rollout '差分で omitted が 0、polling_unavailable が false でも残る処理を数える' 'セッション 52968' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_command_sessions false '{"omitted":0}')
+$(rl_command_sessions false '{"polling_unavailable":false}')
+EOF
+leftover_rollout '3 欄がある完全な一覧でも開いていた処理を数える' 'セッション 52968' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_world true "$(rl_sessions 52968)")
+EOF
+echo 'PASS Stop（Codex）: 使う欄だけを読み、差分と完全な一覧から残る処理を判定する'
+
+codex_case
 set_run ''
 printf 'not a rollout\n' >"$(rollout_file チャット)"
 expect_stop_pass 'タスクのないチャットは記録を読まない' "$(codex_input "$(rollout_file チャット)")"
@@ -1099,20 +1166,36 @@ $(rl_meta)
 $(rl_start t1)
 $(rl_meta)
 EOF
-unread_rollout 'command_sessions のない world_state に知らない欄' format <<'EOF'
-{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
-{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
-{"type":"world_state","payload":{"full":false,"state":{"bogus":1}}}
-EOF
 unread_rollout 'world_state の名前が替わった' format <<'EOF'
 {"type":"session_meta","payload":{"cli_version":"0.174.0"}}
 {"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
 {"type":"world_states","payload":{"full":false,"state":{}}}
 EOF
-unread_rollout 'command_sessions の名前が替わった' format <<'EOF'
-{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
-{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
-{"type":"world_state","payload":{"full":false,"state":{"command_session":{"sessions":{},"omitted":0,"polling_unavailable":false}}}}
+full_sessions=$(rl_sessions 52968)
+while read -r missing command_sessions; do
+	unread_rollout "完全な一覧に ${missing} がない" format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$full_sessions")
+$(rl_command_sessions true "$command_sessions")
+EOF
+done <<EOF
+sessions {"omitted":0,"polling_unavailable":false}
+omitted {"sessions":$full_sessions,"polling_unavailable":false}
+polling_unavailable {"sessions":$full_sessions,"omitted":0}
+EOF
+while read -r field command_sessions; do
+	unread_rollout "command_sessions の ${field} が形に合わない" format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_command_sessions false "$command_sessions")
+EOF
+done <<'EOF'
+future_field {"future_field":0}
+omitted {"omitted":-1}
+omitted_type {"omitted":false}
+polling_unavailable {"polling_unavailable":0}
 EOF
 unread_rollout 'item_completed の名前が替わった' format <<'EOF'
 {"type":"session_meta","payload":{"cli_version":"0.174.0"}}
@@ -1172,6 +1255,24 @@ unread_rollout '一覧が引けない' omitted <<EOF
 $(rl_meta)
 $(rl_start t1)
 $(rl_world false "$(rl_sessions 5)" 0 true)
+EOF
+unread_rollout 'omitted だけの差分で一覧が省かれる' omitted <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_command_sessions false '{"omitted":1}')
+EOF
+unread_rollout 'omitted が 1 になったあと差分で省かれても、その値を引き継ぐ' omitted <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_command_sessions false '{"omitted":1}')
+$running_diff
+EOF
+unread_rollout 'polling_unavailable だけの差分で一覧が引けなくなる' omitted <<EOF
+$(rl_meta)
+$(rl_start t1)
+$running_diff
+$(rl_command_sessions false '{"polling_unavailable":true}')
 EOF
 echo 'PASS Stop（Codex）: バージョン・形・ターン・省かれた一覧を読めない記録として、種類ごとに標準エラー出力と記録の 1 行ずつを残して通す'
 
