@@ -8,6 +8,7 @@ all tests/squad-pr-watch-link-retry-test.sh
 all tests/squad-pr-watch-unlinked-concurrent-test.sh
 all tests/terminal-test.sh
 all tests/codex-hooks-pre-release-test.sh
+all tests/codex-stop-pre-release-test.sh
 all tests/host-pre-release-test.sh
 all tests/host-config-pre-release-test.sh
 all tests/host-daemon-pre-release-test.sh

@@ -553,6 +553,68 @@ reset_stop() {
 	set_comments '[]'
 }
 
+codex_home="$test_dir/codex-home"
+rollout_dir="$codex_home/sessions/2026/11/26"
+mkdir -p "$rollout_dir"
+unread_log="$stop_state/stop-codex-unread.log"
+unread_line() {
+	printf 'Stop のガード: Codex の作業の記録を確認できず、残った処理を確認しませんでした（%s）' "$1"
+}
+rl_meta() {
+	printf '{"type":"session_meta","payload":{"cli_version":"%s","id":"s"}}\n' "${1:-0.174.0}"
+}
+rl_start() {
+	printf '{"type":"event_msg","payload":{"type":"task_started","turn_id":"%s"}}\n' "$1"
+}
+rl_sessions() {
+	local out='' key
+	for key in "$@"; do
+		out+="${out:+,}\"$key\":{\"session_id\":$key,\"status\":\"Running\",\"in_use\":${rl_in_use:-false}}"
+	done
+	printf '{%s}' "$out"
+}
+rl_world() {
+	printf '{"type":"world_state","payload":{"full":%s,"state":{"command_sessions":{"sessions":%s,"omitted":%s,"polling_unavailable":%s}}}}\n' \
+		"$1" "$2" "${3:-0}" "${4:-false}"
+}
+rl_done() {
+	printf '{"type":"event_msg","payload":{"type":"item_completed","turn_id":"%s","item":{"type":"CommandExecution","process_id":"%s"}}}\n' "$1" "$2"
+}
+rl_noise() {
+	printf '%s\n' \
+		'{"type":"response_item","payload":{"type":"function_call","name":"SECRETNAME","arguments":"{\"cmd\":\"SECRETARGS\"}","call_id":"c1"}}' \
+		'{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"SECRETOUTPUT"}}'
+}
+rl_path() {
+	printf '%s/rollout-%s.jsonl' "$rollout_dir" "$1"
+}
+codex_input() {
+	jq -nc --arg p "$1" --arg t "${2:-t1}" '{session_id: "019a-x", turn_id: $t, transcript_path: $p, stop_hook_active: false}'
+}
+expect_unread() {
+	local label=$1 kind=$2 json=$3
+	rm -rf "$stop_state"
+	run_stop "$json"
+	if [[ $stop_rc -ne 0 || -s $test_dir/stop-out ]]; then stop_fail "続けさせずに通すはず（$label）"; fi
+	if [[ $(cat "$test_dir/stop-err") != "$(unread_line "$kind")" || $(wc -l <"$test_dir/stop-err" | tr -d ' ') != 1 ]]; then
+		stop_fail "標準エラー出力が種類 ${kind} の固定の 1 行のはず（$label）"
+	fi
+	if [[ ! -f $unread_log || $(wc -l <"$unread_log" | tr -d ' ') != 1 ]] ||
+		! grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z $stop_task $kind\$" "$unread_log"; then
+		stop_fail "記録に種類 ${kind} の 1 行があるはず（$label）"
+	fi
+	expect_count 019a-x none
+}
+expect_nothing_left() {
+	local label=$1 json=$2
+	rm -rf "$stop_state"
+	run_stop "$json"
+	if [[ $stop_rc -ne 0 || -s $test_dir/stop-out || -s $test_dir/stop-err || -e $unread_log ]]; then
+		stop_fail "何も出さずに通すはず（$label）"
+	fi
+	expect_count 019a-x none
+}
+
 input='{"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false}'
 
 reset_stop
@@ -624,11 +686,12 @@ echo 'PASS Stop: CLI の失敗・出力の読み違い・実行が見つから�
 
 reset_stop
 set_comments "$own_comment"
-expect_stop_pass '空の一覧' '{"session_id":"s1","background_tasks":[],"scheduled_tasks":[]}'
+expect_stop_pass '空の一覧' '{"session_id":"s1","background_tasks":[],"session_crons":[]}'
 expect_stop_block 'バックグラウンドが残る' '{"session_id":"s1","background_tasks":[{"id":"b1"}]}' 'バックグラウンド'
-expect_stop_block '定期実行が残る' '{"session_id":"s2","scheduled_tasks":[{"id":"j1"}]}' 'scheduled_tasks'
-expect_stop_pass 'Codex の入力' '{"session_id":"019a-x","turn_id":"t1","stop_hook_active":false,"last_assistant_message":"done"}'
-echo 'PASS Stop: 残る処理があれば続けさせ、Codex の入力はコメントだけで判定する'
+expect_stop_block '定期実行が残る' '{"session_id":"s2","session_crons":[{"id":"j1"}]}' 'session_crons'
+stop_env=(CODEX_HOME="$codex_home")
+expect_unread 'Codex の入力に作業の記録がない' path '{"session_id":"019a-x","turn_id":"t1","stop_hook_active":false,"last_assistant_message":"done"}'
+echo 'PASS Stop: 残る処理があれば続けさせ、作業の記録のない Codex の入力は種類 path で確認できなかったと残す'
 
 reset_stop
 set_run ''
@@ -802,7 +865,7 @@ expect_stop_pass '既存の記録に 1 行を足す' "$input"
 python3 -c 'import os, stat, sys; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o600' "$no_action_log"
 expect_stop_block 'no_action でもバックグラウンドが残る' '{"session_id":"s1","background_tasks":[{"id":"b1"}]}' 'background_tasks'
 [[ ! -e $no_action_log ]]
-expect_stop_block 'no_action でも定期実行が残る' '{"session_id":"s1","scheduled_tasks":[{"id":"j1"}]}' 'scheduled_tasks'
+expect_stop_block 'no_action でも定期実行が残る' '{"session_id":"s1","session_crons":[{"id":"j1"}]}' 'session_crons'
 [[ ! -e $no_action_log ]]
 
 jq -nc --argjson event "$leader_event" '[$event, ($event | .details.outcome="dispatch")]' >"$timeline_file"
@@ -845,5 +908,858 @@ stop_env=("MULTICA_TASK_ENV_FILE=$stop_task_env" "FAKE_TIMELINE_FILE=$timeline_f
 expect_stop_block 'no_action を読んだあとで ID が変更された' "$input" '実行の ID が確認の途中で替わった'
 [[ ! -e $no_action_log ]]
 echo 'PASS Stop: 最後の CLI 呼び出しのあとに実行の ID を確認する'
+
+rollout_file() {
+	rl_path "$(printf '%s' "$1" | cksum | cut -d ' ' -f 1)"
+}
+codex_case() {
+	reset_stop
+	set_comments "$own_comment"
+	stop_env=(CODEX_HOME="$codex_home")
+	rm -f "$unread_log"
+}
+unread_rollout() {
+	local file
+	file=$(rollout_file "$1")
+	cat >"$file"
+	expect_unread "$1" "$2" "$(codex_input "$file" "${3:-t1}")"
+}
+clear_rollout() {
+	local file
+	file=$(rollout_file "$1")
+	cat >"$file"
+	expect_nothing_left "$1" "$(codex_input "$file" "${2:-t1}")"
+}
+leftover_rollout() {
+	local file
+	file=$(rollout_file "$1")
+	cat >"$file"
+	expect_stop_block "$1" "$(codex_input "$file" "${3:-t1}")" "$2"
+	if [[ -s $test_dir/stop-err || -e $unread_log ]]; then stop_fail "標準エラー出力と記録は空のはず（$1）"; fi
+}
+reason_of() {
+	jq -r '.reason' "$test_dir/stop-out"
+}
+
+codex_case
+leftover_rollout '残る処理はセッション番号の昇順で理由に書く' 'Codex の実行中のコマンドのセッション 52968、74302' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_noise)
+$(rl_world false "$(rl_sessions 74302 52968)")
+EOF
+if [[ $(reason_of) != *'Codex の実行中のコマンドのセッション 52968、74302'* ]] || reason_of | grep -q 'SECRET'; then
+	stop_fail '理由に番号だけを書き、作業の中身は書かないはず'
+fi
+expect_count 019a-x 1
+codex_case
+leftover_file=$(rollout_file '4 回目で終わらせる')
+{ rl_meta; rl_start t1; rl_world false "$(rl_sessions 52968)"; } >"$leftover_file"
+leftover_json=$(codex_input "$leftover_file")
+expect_stop_block_counting '1 回目' "$leftover_json" '52968'
+expect_count 019a-x 1
+expect_stop_block_counting '2 回目' "$leftover_json" '52968'
+expect_stop_block_counting '3 回目' "$leftover_json" '52968'
+expect_count 019a-x 3
+run_stop "$leftover_json"
+if [[ $stop_rc -ne 0 || -s $test_dir/stop-out ]] || ! grep -q '^Stop のガード: .*上限.*52968' "$test_dir/stop-err"; then
+	stop_fail '4 回目は終わらせ、警告に残る処理を書くはず'
+fi
+expect_count 019a-x none
+if [[ -e $unread_log ]]; then stop_fail '読めた記録は、確認できなかった記録に残さないはず'; fi
+echo 'PASS Stop（Codex）: 作業の記録で残る処理を数えて理由に番号だけを書き、4 回目で終わらせる'
+
+codex_case
+clear_rollout '走り終えた処理は数えない' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 52968)")
+$(rl_done t1 52968)
+EOF
+clear_rollout '一覧に出なかった処理は数えない' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false '{}')
+$(rl_done t1 77)
+EOF
+clear_rollout '前のターンだけの処理は数えない' <<EOF
+$(rl_meta)
+$(rl_start t0)
+$(rl_world false "$(rl_sessions 111)")
+$(rl_start t1)
+EOF
+clear_rollout '終わらせたあとに一覧へ戻っても数えない' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 5)")
+$(rl_done t1 5)
+{"type":"compacted","payload":{}}
+$(rl_world true "$(rl_sessions 5)")
+EOF
+clear_rollout '何も走っていない' <<EOF
+$(rl_meta)
+$(rl_start t1)
+{"type":"turn_context","payload":{}}
+{"type":"token_usage_record","payload":{}}
+$(rl_world true '{}')
+EOF
+leftover_rollout '使用中のマークだけが変わっても終わらせない' '52968' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 52968)")
+$(rl_world false "$(rl_in_use=true rl_sessions 52968)")
+EOF
+leftover_rollout '前のターンの処理は数えず、このターンの処理だけを数える' 'セッション 222' <<EOF
+$(rl_meta)
+$(rl_start t0)
+$(rl_world false "$(rl_sessions 111)")
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 222)")
+EOF
+if [[ $(reason_of) == *111* ]]; then stop_fail '前のターンの処理は理由に書かないはず'; fi
+leftover_rollout '一部だけ終わらせた' 'セッション 8' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 8 9)")
+$(rl_done t1 9)
+EOF
+if [[ $(reason_of) == *9* ]]; then stop_fail '終わった処理は理由に書かないはず'; fi
+leftover_rollout '12 件は 10 件までと残りの件数を書く' 'セッション 1、2、3、4、5、6、7、8、9、10、ほか 2 件' <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 1 2 3 4 5 6 7 8 9 10 11 12)")
+EOF
+for version in 0.177.3 0.178.0-alpha.3; do
+	leftover_rollout "バージョン ${version} の記録" '52968' <<EOF
+$(rl_meta "$version")
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 52968)")
+EOF
+done
+leftover_rollout '終わっていない処理と、終わった処理と、前のターンの処理' 'セッション 31、32' <<EOF
+$(rl_meta)
+$(rl_start t0)
+$(rl_world false "$(rl_sessions 30)")
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 31 32 33)")
+$(rl_done t1 33)
+EOF
+echo 'PASS Stop（Codex）: 走り終えた処理・一覧に出ない処理・前のターンの処理・使用中のマークの変化を、設計の数え方で判定する'
+
+codex_case
+set_run ''
+printf 'not a rollout\n' >"$(rollout_file チャット)"
+expect_stop_pass 'タスクのないチャットは記録を読まない' "$(codex_input "$(rollout_file チャット)")"
+if [[ -s $test_dir/stop-err || -e $unread_log ]]; then stop_fail 'チャットでは標準エラー出力も記録も空のはず'; fi
+codex_case
+leftover_file=$(rollout_file '別の入力')
+{ rl_meta; rl_start t1; rl_world false "$(rl_sessions 52968)"; } >"$leftover_file"
+expect_stop_pass 'Claude の入力の形で、コメントがあれば通す' '{"session_id":"s1","transcript_path":"'"$leftover_file"'"}'
+if [[ -s $test_dir/stop-err || -e $unread_log ]]; then stop_fail 'turn_id がなければ記録は読まないはず'; fi
+echo 'PASS Stop（Codex）: turn_id のない入力とタスクのない実行では作業の記録を読まない'
+
+codex_case
+set_comments '[]'
+{ rl_meta 0.179.0; } >"$(rollout_file コメントなしのバージョン違い)"
+expect_stop_block 'コメントがなく記録も読めない' "$(codex_input "$(rollout_file コメントなしのバージョン違い)")" '最後のコメント'
+if [[ $(reason_of) == *'Codex'* ]] || [[ $(cat "$test_dir/stop-err") != "$(unread_line version)" ]] ||
+	! grep -Eq " $stop_task version\$" "$unread_log"; then
+	stop_fail '読めない記録は理由に混ぜず、標準エラー出力と記録に残すはず'
+fi
+expect_count 019a-x 1
+set_comments '[]'
+leftover_file=$(rollout_file コメントなしのバージョン違いの残り)
+{ rl_meta; rl_start t1; rl_world false "$(rl_sessions 52968)"; } >"$leftover_file"
+expect_stop_block 'コメントがなく処理も残る' "$(codex_input "$leftover_file")" '最後のコメント'
+if [[ $(reason_of) != *'セッション 52968'* ]]; then stop_fail 'コメントと残る処理の両方を理由に書くはず'; fi
+echo 'PASS Stop（Codex）: コメントがあるときは読めない記録だけでは続けさせず、コメントがないときは理由に混ぜない'
+
+codex_case
+unread_rollout 'バージョン 0.166.0' version <<EOF
+$(rl_meta 0.166.0)
+$(rl_start t1)
+EOF
+for version in 0.175.0 0.179.0 0.174.1 0.177.4 0.178.0; do
+	unread_rollout "バージョン ${version}" version <<EOF
+$(rl_meta "$version")
+$(rl_start t1)
+EOF
+done
+unread_rollout 'バージョンが文字列でない' version <<'EOF'
+{"type":"session_meta","payload":{"cli_version":174}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+EOF
+unread_rollout '1 行目が session_meta でない' version <<EOF
+$(rl_start t1)
+$(rl_meta)
+EOF
+unread_rollout '空のファイル' version </dev/null
+unread_rollout '2 行目に session_meta' format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_meta)
+EOF
+unread_rollout 'command_sessions のない world_state に知らない欄' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"world_state","payload":{"full":false,"state":{"bogus":1}}}
+EOF
+unread_rollout 'world_state の名前が替わった' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"world_states","payload":{"full":false,"state":{}}}
+EOF
+unread_rollout 'command_sessions の名前が替わった' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"world_state","payload":{"full":false,"state":{"command_session":{"sessions":{},"omitted":0,"polling_unavailable":false}}}}
+EOF
+unread_rollout 'item_completed の名前が替わった' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"event_msg","payload":{"type":"item_done","turn_id":"t1"}}
+EOF
+unread_rollout 'CommandExecution の名前が替わった' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"event_msg","payload":{"type":"item_completed","turn_id":"t1","item":{"type":"CommandRun","process_id":"1"}}}
+EOF
+unread_rollout '知らない種類の行' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"brand_new","payload":{}}
+EOF
+unread_rollout '開いている処理が Exited になる' format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 5)")
+$(rl_world false '{"5":{"session_id":5,"status":"Exited","in_use":false}}')
+EOF
+unread_rollout '開いている処理が null になる' format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 5)")
+$(rl_world false '{"5":null}')
+EOF
+unread_rollout 'full の一覧に初めて出る Running' format <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world true "$(rl_sessions 5)")
+EOF
+unread_rollout '番号が整数でない' format <<'EOF'
+{"type":"session_meta","payload":{"cli_version":"0.174.0"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"type":"world_state","payload":{"full":false,"state":{"command_sessions":{"sessions":{"abc":{"session_id":1,"status":"Running","in_use":false}},"omitted":0,"polling_unavailable":false}}}}
+EOF
+file=$(rollout_file '最後の行に改行がない')
+{ rl_meta; rl_start t1; printf '%s' "$(rl_world false "$(rl_sessions 5)")"; } >"$file"
+expect_unread '最後の行に改行がない' format "$(codex_input "$file")"
+unread_rollout 'このターンの開始がない' turn <<EOF
+$(rl_meta)
+$(rl_start t0)
+$(rl_world false "$(rl_sessions 5)")
+EOF
+unread_rollout '開始が 1 つもない' turn <<EOF
+$(rl_meta)
+$(rl_world false "$(rl_sessions 5)")
+EOF
+unread_rollout '一覧が省かれている' omitted <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 5)" 1)
+EOF
+unread_rollout '一覧が引けない' omitted <<EOF
+$(rl_meta)
+$(rl_start t1)
+$(rl_world false "$(rl_sessions 5)" 0 true)
+EOF
+echo 'PASS Stop（Codex）: バージョン・形・ターン・省かれた一覧を読めない記録として、種類ごとに標準エラー出力と記録の 1 行ずつを残して通す'
+
+codex_case
+file=$(rollout_file 大きすぎる)
+dd if=/dev/null of="$file" bs=1 count=0 seek=67108865 2>/dev/null
+expect_unread '64 MiB を超える記録' size "$(codex_input "$file")"
+file=$(rollout_file 読める記録)
+{ rl_meta; rl_start t1; rl_world false "$(rl_sessions 52968)"; } >"$file"
+cp "$file" "$codex_home/rollout-outside.jsonl"
+expect_unread 'sessions の外の記録（実在する）' path "$(codex_input "$codex_home/rollout-outside.jsonl")"
+mkdir -p "$test_dir/other-home/sessions/2026/11/26"
+cp "$file" "$test_dir/other-home/sessions/2026/11/26/rollout-other.jsonl"
+expect_unread 'CODEX_HOME の外の記録' path "$(codex_input "$test_dir/other-home/sessions/2026/11/26/rollout-other.jsonl")"
+expect_unread '記録の名前が rollout-*.jsonl でない' path "$(codex_input "$rollout_dir/notes.jsonl")"
+expect_unread '..を含む記録のパス' path "$(codex_input "$rollout_dir/../26/$(basename "$file")")"
+expect_unread '相対パス' path "$(codex_input "sessions/2026/11/26/$(basename "$file")")"
+expect_unread '空のパス' path "$(codex_input '')"
+expect_unread '記録が存在しない' path "$(codex_input "$rollout_dir/rollout-none.jsonl")"
+ln -sf "$file" "$rollout_dir/rollout-link.jsonl"
+expect_unread '記録が symlink' path "$(codex_input "$rollout_dir/rollout-link.jsonl")"
+mkdir -p "$test_dir/elsewhere/26"
+cp "$file" "$test_dir/elsewhere/26/rollout-moved.jsonl"
+mkdir -p "$codex_home/sessions/2027"
+ln -sfn "$test_dir/elsewhere" "$codex_home/sessions/2027/11"
+expect_unread '途中のディレクトリが symlink' path "$(codex_input "$codex_home/sessions/2027/11/26/rollout-moved.jsonl")"
+chmod 666 "$file"
+expect_unread '記録が他の人に書ける' path "$(codex_input "$file")"
+chmod 644 "$file"
+chmod 777 "$rollout_dir"
+expect_unread '置き場が他の人に書ける' path "$(codex_input "$file")"
+chmod 755 "$rollout_dir"
+expect_stop_block '権限を戻せば読める' "$(codex_input "$file")" '52968'
+mkdir -p "$test_dir/wide-home/sessions/2026/11/26"
+cp "$file" "$test_dir/wide-home/sessions/2026/11/26/rollout-wide.jsonl"
+chmod 777 "$test_dir/wide-home"
+ln -sfn "$test_dir/wide-home" "$test_dir/wide-link"
+stop_env=(CODEX_HOME="$test_dir/wide-link")
+expect_unread 'symlink 先の CODEX_HOME が他の人に書ける' path "$(codex_input "$test_dir/wide-home/sessions/2026/11/26/rollout-wide.jsonl")"
+chmod 755 "$test_dir/wide-home"
+stop_env=(CODEX_HOME="$codex_home")
+echo 'PASS Stop（Codex）: 大きすぎる記録・sessions の外・symlink・他の人が書ける記録と置き場を、種類 size と path として残す'
+
+codex_case
+home_real=$(cd "$codex_home" && pwd -P)
+ln -sfn "$home_real" "$test_dir/codex-link"
+stop_env=(CODEX_HOME="$test_dir/codex-link")
+file=$(rollout_file リンクの下)
+{ rl_meta; rl_start t1; rl_world false "$(rl_sessions 52968)"; } >"$file"
+expect_stop_block 'CODEX_HOME が symlink で、実体のパスの記録' "$(codex_input "$file")" '52968'
+expect_stop_block 'CODEX_HOME が symlink で、symlink のパスの記録' "$(codex_input "$test_dir/codex-link/sessions/2026/11/26/$(basename "$file")")" '52968'
+echo 'PASS Stop（Codex）: CODEX_HOME が symlink でも、他の人に書けなければ両方のパスで記録を読む'
+
+cat >"$test_dir/stop_scenarios.py" <<'PY'
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time as real_time
+import types
+from unittest import mock
+
+sys.dont_write_bytecode = True
+guard, work = sys.argv[1], sys.argv[2]
+signal.alarm(150)
+REAL_FORK = os.fork
+REAL_WAITPID = os.waitpid
+REAL_OPEN = os.open
+REAL_REALPATH = os.path.realpath
+REAL_PIPE = os.pipe
+
+
+def check(ok, message):
+    if not ok:
+        sys.stderr.write("FAIL Stop（Codex）: %s\n" % message)
+        sys.exit(1)
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("stop_guard", guard)
+    spec = importlib.util.spec_from_loader("stop_guard", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class Clock:
+    def __init__(self, step=0.0, on_sleep=None):
+        self.now = 1000.0
+        self.step = step
+        self.calls = 0
+        self.on_sleep = on_sleep
+
+    def monotonic(self):
+        value = self.now + self.step * self.calls
+        self.calls += 1
+        return value
+
+    def sleep(self, seconds):
+        if self.on_sleep:
+            self.on_sleep(self, seconds)
+        else:
+            real_time.sleep(seconds)
+
+    def namespace(self):
+        return types.SimpleNamespace(monotonic=self.monotonic, sleep=self.sleep,
+                                     strftime=real_time.strftime, gmtime=real_time.gmtime)
+
+
+TASKS = [{"id": "run-1", "issue_id": "issue-1", "status": "running", "started_at": "2026-11-26T09:00:00Z"}]
+OWN = [{"id": "c1", "source_task_id": "run-1", "created_at": "2026-11-26T09:05:00Z"}]
+META = {"type": "session_meta", "payload": {"cli_version": "0.174.0"}}
+START = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "t1"}}
+
+
+def world(*keys):
+    sessions = {str(k): {"session_id": k, "status": "Running", "in_use": False} for k in keys}
+    return {"type": "world_state", "payload": {"full": False, "state": {
+        "command_sessions": {"sessions": sessions, "omitted": 0, "polling_unavailable": False}}}}
+
+
+def write_rollout(path, *lines):
+    with open(path, "w") as f:
+        for line in lines:
+            f.write(json.dumps(line) + "\n")
+
+
+def stop_input(path):
+    return json.dumps({"session_id": "019a-x", "turn_id": "t1", "transcript_path": path, "stop_hook_active": False})
+
+
+def unread_line(kind):
+    return "Stop のガード: Codex の作業の記録を確認できず、残った処理を確認しませんでした（%s）\n" % kind
+
+
+class Case:
+    def __init__(self, name):
+        self.dir = tempfile.mkdtemp(prefix=name + "-", dir=work)
+        self.state = os.path.join(self.dir, "state")
+        self.home = os.path.join(self.dir, "codex-home")
+        self.rollout = os.path.join(self.home, "sessions/2026/11/26/rollout-x.jsonl")
+        os.makedirs(os.path.dirname(self.rollout))
+        self.module = load()
+        os.environ.update(MULTICA_TASK_ID="run-1", MULTICA_AGENT_ID="agent-1",
+                          SQUAD_KIT_STATE_DIR=self.state, CODEX_HOME=self.home)
+        os.environ.pop("MULTICA_TASK_ENV_FILE", None)
+
+    def log(self):
+        path = os.path.join(self.state, "stop-codex-unread.log")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return f.read().splitlines()
+
+
+def fake_cli(comments, steps=None):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append((args[2], kwargs.get("timeout")))
+        if steps:
+            steps(len(calls), args, kwargs)
+        if args[2] == "tasks":
+            payload = TASKS
+        elif args[2] == "comment":
+            payload = comments
+        else:
+            payload = []
+        return subprocess.CompletedProcess([], 0, json.dumps(payload).encode(), b"")
+    return run, calls
+
+
+def run_main(module, text, cli):
+    out, err = io.StringIO(), io.StringIO()
+    stdin = types.SimpleNamespace(buffer=io.BytesIO(text.encode()))
+    with mock.patch.object(module.subprocess, "run", cli), mock.patch.object(sys, "stdin", stdin), \
+            mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
+        rc = module.main()
+    return rc, out.getvalue(), err.getvalue()
+
+
+forked = []
+
+
+def forking():
+    pid = REAL_FORK()
+    if pid:
+        forked.append(pid)
+    return pid
+
+
+def reap_all():
+    while forked:
+        pid = forked.pop()
+        try:
+            REAL_WAITPID(pid, 0)
+        except ChildProcessError:
+            pass
+
+
+def killed(status):
+    return status is None or (os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL)
+
+
+case = Case("deadline-a")
+module = case.module
+clock = Clock()
+module.time = clock.namespace()
+
+
+def read_two_seconds(stop_input, deadline):
+    clock.now += 2
+    return []
+
+
+def slow_calls(number, args, kwargs):
+    if number <= 2:
+        clock.now += 59.5
+    else:
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+
+cli, calls = fake_cli([], slow_calls)
+with mock.patch.object(module, "codex_leftovers", read_two_seconds):
+    rc, out, err = run_main(module, stop_input("/none"), cli)
+reason = json.loads(out)["reason"] if out else ""
+check([c[1] for c in calls] == [60, 60, 59], "締め切りまでの残りで CLI の秒数を縮めるはず: %r" % (calls,))
+check("59 秒" in reason, "Codex の読み取りで 2 秒使ったあと、3 回目の CLI は 59 秒で切るはず: %s" % reason)
+
+case = Case("deadline-b")
+module = case.module
+clock = Clock()
+module.time = clock.namespace()
+
+
+def long_calls(number, args, kwargs):
+    clock.now += 59.5 if number == 1 else 118
+
+
+cli, calls = fake_cli([], long_calls)
+with mock.patch.object(module, "codex_leftovers", read_two_seconds):
+    rc, out, err = run_main(module, stop_input("/none"), cli)
+reason = json.loads(out)["reason"] if out else ""
+check(len(calls) == 2, "締め切りまで 1 秒を切ったら CLI を呼ばないはず: %r" % (calls,))
+check("Stop の締め切り（180 秒）までに" in reason, "締め切りの理由を書くはず: %s" % reason)
+
+case = Case("read-hangs")
+module = case.module
+module.time = Clock(step=10).namespace()
+write_rollout(case.rollout, META, START, world(5))
+cli, calls = fake_cli(OWN)
+with mock.patch.object(os, "fork", forking), mock.patch.object(module, "scan_rollout", lambda *a: signal.pause()), \
+        mock.patch.object(module, "wait_readable", lambda fd, seconds: False):
+    rc, out, err = run_main(module, stop_input(case.rollout), cli)
+check(rc == 0 and out == "", "読み取りが返らなくても、コメントがあれば続けさせずに通すはず: %r %r" % (rc, out))
+check(err == unread_line("time"), "標準エラー出力は種類 time の固定の 1 行のはず: %r" % err)
+check(len(case.log()) == 1 and case.log()[0].endswith(" run-1 time"), "記録に種類 time の 1 行のはず: %r" % case.log())
+check(len(forked) == 1, "子は 1 つのはず")
+pid = forked.pop()
+try:
+    status = REAL_WAITPID(pid, 0)[1]
+except ChildProcessError:
+    status = None
+check(killed(status), "返らない子は SIGKILL で終わらせるはず: %r" % (status,))
+
+case = Case("waitpid-stuck")
+module = case.module
+module.time = Clock(on_sleep=lambda c, s: setattr(c, "now", c.now + 10)).namespace()
+write_rollout(case.rollout, META, START, world(5))
+cli, calls = fake_cli(OWN)
+with mock.patch.object(os, "fork", forking), mock.patch.object(os, "waitpid", lambda pid, flags: (0, 0)), \
+        mock.patch.object(module, "scan_reply", lambda stop_input: b'{"keys":[5]}'):
+    rc, out, err = run_main(module, stop_input(case.rollout), cli)
+check(rc == 0 and out == "" and err == unread_line("time"), "終わりを回収できなければ time で通すはず: %r %r %r" % (rc, out, err))
+check(len(case.log()) == 1 and case.log()[0].endswith(" run-1 time"), "記録に種類 time の 1 行のはず: %r" % case.log())
+reap_all()
+
+case = Case("child-fds")
+module = case.module
+module.time = Clock().namespace()
+report_path = os.path.join(case.dir, "child-report.json")
+
+
+def probe(stop_input):
+    null = os.stat("/dev/null")
+    report = {"stdio": True, "pipe": stat.S_ISFIFO(os.fstat(3).st_mode), "open": []}
+    for fd in (0, 1, 2):
+        info = os.fstat(fd)
+        report["stdio"] = report["stdio"] and stat.S_ISCHR(info.st_mode) and info.st_rdev == null.st_rdev
+    for fd in range(4, 256):
+        try:
+            os.fstat(fd)
+        except OSError:
+            continue
+        report["open"].append(fd)
+    with open(report_path, "w") as f:
+        json.dump(report, f)
+    return b'{"keys":[]}'
+
+
+extras = [REAL_OPEN(os.devnull, os.O_RDONLY) for _ in range(5)]
+cli, calls = fake_cli(OWN)
+with mock.patch.object(os, "fork", forking), mock.patch.object(module, "scan_reply", probe):
+    rc, out, err = run_main(module, stop_input(case.rollout), cli)
+reap_all()
+check(rc == 0 and out == "" and err == "" and case.log() == [], "残る処理がなければ何も出さないはず: %r %r %r" % (rc, out, err))
+check(len([fd for fd in extras if fd > 3]) >= 3, "確認用に開いた fd は 4 以上があるはず")
+for fd in extras:
+    os.close(fd)
+with open(report_path) as f:
+    report = json.load(f)
+check(report == {"stdio": True, "pipe": True, "open": []}, "子は fd 0〜2 を /dev/null にし、fd 3 以外の 4 以上を閉じているはず: %r" % report)
+
+case = Case("table")
+module = case.module
+module.time = Clock().namespace()
+LONG = b" " * 65537 + b'{"keys":[]}'
+TABLE = [
+    (b'{"keys":[]}', []),
+    (b'{"keys":[0,2,9999999999]}', [0, 2, 9999999999]),
+    (b'{"kind":"path"}', "path"),
+    (b'{"kind":"size"}', "size"),
+    (b'{"kind":"version"}', "version"),
+    (b'{"kind":"format"}', "format"),
+    (b'{"kind":"turn"}', "turn"),
+    (b'{"kind":"omitted"}', "omitted"),
+    (b"", "child"),
+    (b"not json", "child"),
+    (b"\xff\xfe", "child"),
+    (b"[]", "child"),
+    (b'"x"', "child"),
+    (b"{}", "child"),
+    (b'{"keys":[1],"kind":"path"}', "child"),
+    (b'{"keys":[2,1]}', "child"),
+    (b'{"keys":[1,1]}', "child"),
+    (b'{"keys":[-1]}', "child"),
+    (b'{"keys":[10000000000]}', "child"),
+    (b'{"keys":["1"]}', "child"),
+    (b'{"keys":[true]}', "child"),
+    (b'{"keys":[1.0]}', "child"),
+    (b'{"keys":"1"}', "child"),
+    (b'{"kind":"time"}', "child"),
+    (b'{"kind":"child"}', "child"),
+    (b'{"kind":"bogus"}', "child"),
+    (b'{"kind":1}', "child"),
+    (LONG, "child"),
+]
+for data, expected in TABLE:
+    with mock.patch.object(os, "fork", forking), mock.patch.object(module, "scan_reply", lambda s, d=data: d):
+        got = module.codex_leftovers({"turn_id": "t1"}, module.time.monotonic() + 180)
+    reap_all()
+    check(got == expected, "子の返事 %r は %r になるはず（実際 %r）" % (data[:40], expected, got))
+
+
+def crash(stop_input):
+    raise RuntimeError("x")
+
+
+def self_kill(stop_input):
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
+for name, function in (("例外", crash), ("シグナル", self_kill)):
+    with mock.patch.object(os, "fork", forking), mock.patch.object(module, "scan_reply", function):
+        got = module.codex_leftovers({"turn_id": "t1"}, module.time.monotonic() + 180)
+    reap_all()
+    check(got == "child", "子が%sで終われば child になるはず（実際 %r）" % (name, got))
+
+made = []
+
+
+def recording_pipe():
+    fds = REAL_PIPE()
+    made.extend(fds)
+    return fds
+
+
+with mock.patch.object(os, "pipe", recording_pipe), mock.patch.object(os, "fork", side_effect=OSError):
+    got = module.codex_leftovers({"turn_id": "t1"}, module.time.monotonic() + 180)
+check(got == "child", "fork に失敗したら child になるはず（実際 %r）" % (got,))
+for fd in made:
+    try:
+        os.fstat(fd)
+    except OSError:
+        continue
+    check(False, "fork に失敗したら pipe の両端を閉じるはず")
+with mock.patch.object(os, "pipe", side_effect=OSError):
+    got = module.codex_leftovers({"turn_id": "t1"}, module.time.monotonic() + 180)
+check(got == "child", "pipe に失敗したら child になるはず（実際 %r）" % (got,))
+for name, target, attribute in (("wait_readable", module, "wait_readable"), ("os.read", os, "read"), ("os.waitpid", os, "waitpid")):
+    with mock.patch.object(os, "fork", forking), mock.patch.object(target, attribute, side_effect=OSError):
+        got = module.codex_leftovers({"turn_id": "t1"}, module.time.monotonic() + 180)
+    reap_all()
+    check(got == "child", "%s が OSError なら child になるはず（実際 %r）" % (name, got))
+
+
+def swap_case(name):
+    case = Case(name)
+    for side, key in (("a", 111), ("b", 222)):
+        home = os.path.join(case.dir, "home-" + side)
+        path = os.path.join(home, "sessions/2026/11/26/rollout-s.jsonl")
+        os.makedirs(os.path.dirname(path))
+        write_rollout(path, META, START, world(key))
+    case.link = os.path.join(case.dir, "link")
+    case.real_a = REAL_REALPATH(os.path.join(case.dir, "home-a"))
+    case.point = lambda side: retarget(case, side)
+    case.point("a")
+    case.module.time = Clock().namespace()
+    return case
+
+
+def retarget(case, side):
+    temp = case.link + ".tmp"
+    if os.path.lexists(temp):
+        os.remove(temp)
+    os.symlink(os.path.join(case.dir, "home-" + side), temp)
+    os.replace(temp, case.link)
+
+
+swap = swap_case("swap")
+module = swap.module
+link_path = swap.link + "/sessions/2026/11/26/rollout-s.jsonl"
+real_path = swap.real_a + "/sessions/2026/11/26/rollout-s.jsonl"
+check(module.scan_rollout(link_path, swap.link, "t1") == [111], "retarget なしなら記録を読むはず")
+check(module.scan_rollout(real_path, swap.link, "t1") == [111], "実体のパスでも読むはず")
+
+
+def once(trigger, action):
+    state = {"done": False}
+
+    def wrapper(*args, **kwargs):
+        if not state["done"] and trigger(args, kwargs):
+            state["done"] = True
+            action()
+        return REAL_OPEN(*args, **kwargs)
+    return wrapper
+
+
+def swap_main(path, comments):
+    os.environ["CODEX_HOME"] = swap.link
+    cli, _ = fake_cli(comments)
+    return run_main(module, stop_input(path), cli)
+
+
+def expect_swap_unread(rc, out, err, label):
+    check(rc == 0 and out == "", "%s: コメントがあれば続けさせずに通すはず: %r %r" % (label, rc, out))
+    check(err == unread_line("path"), "%s: 標準エラー出力は種類 path の固定の 1 行のはず: %r" % (label, err))
+    logged = [line for line in swap.log() if line.endswith(" run-1 path")]
+    check(len(logged) == 1, "%s: 記録に種類 path の 1 行が増えるはず: %r" % (label, swap.log()))
+    os.remove(os.path.join(swap.state, "stop-codex-unread.log"))
+
+
+def expect_swap_block(rc, out, err, key, label):
+    check(rc == 0 and err == "", "%s: 標準エラー出力は空のはず: %r %r" % (label, rc, err))
+    reason = json.loads(out)["reason"] if out else ""
+    check("セッション %d" % key in reason, "%s: 理由に %d があるはず: %s" % (label, key, reason))
+    check(swap.log() == [], "%s: 読めなかった記録は残らないはず: %r" % (label, swap.log()))
+
+
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == swap.link, lambda: swap.point("b"))):
+    got = module.scan_rollout(real_path, swap.link, "t1")
+check(got == "path", "開く前に CODEX_HOME が別の置き場へ替わり、パスが元の実体なら path のはず（実際 %r）" % (got,))
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == swap.link, lambda: swap.point("b"))):
+    expect_swap_unread(*swap_main(real_path, OWN), "開く前に替わり、パスが元の実体")
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == swap.link, lambda: swap.point("b"))):
+    got = module.scan_rollout(link_path, swap.link, "t1")
+check(got == [222], "開く前に替わったなら、替わった先を一貫して読むはず（実際 %r）" % (got,))
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == swap.link, lambda: swap.point("b"))):
+    expect_swap_block(*swap_main(link_path, OWN), 222, "開く前に替わり、パスがリンク")
+
+
+def realpath_after_open(path):
+    swap.point("b")
+    return REAL_REALPATH(path)
+
+
+swap.point("a")
+with mock.patch.object(os.path, "realpath", realpath_after_open):
+    got = module.scan_rollout(link_path, swap.link, "t1")
+check(got == "path", "開いたあと、照合の前に替わったら path のはず（実際 %r）" % (got,))
+swap.point("a")
+with mock.patch.object(os.path, "realpath", realpath_after_open):
+    expect_swap_unread(*swap_main(link_path, OWN), "開いたあと、照合の前に替わる")
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == "sessions" and "dir_fd" in k, lambda: swap.point("b"))):
+    got = module.scan_rollout(link_path, swap.link, "t1")
+check(got == [111], "照合のあとに替わっても、開いた置き場の記録を読むはず（実際 %r）" % (got,))
+swap.point("a")
+with mock.patch.object(os, "open", once(lambda a, k: a[0] == "sessions" and "dir_fd" in k, lambda: swap.point("b"))):
+    expect_swap_block(*swap_main(link_path, OWN), 111, "照合のあとに替わる")
+swap.point("a")
+case = Case("stuck-child")
+stuck, pid_file = sys.argv[3], os.path.join(case.dir, "child.pid")
+write_rollout(case.rollout, META, START, world(5))
+proc = subprocess.Popen([sys.executable, "-I", stuck, guard, pid_file], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ))
+child_pid = None
+try:
+    try:
+        out, err = proc.communicate(stop_input(case.rollout).encode(), timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        check(False, "終わらない子が標準出力か標準エラー出力を握っていて、Stop の呼び出し側に EOF が届かない")
+    check(os.path.exists(pid_file), "子の PID が記録されていない")
+    with open(pid_file) as f:
+        child_pid = int(f.read())
+    os.kill(child_pid, 0)
+    check(out == b"", "コメントがあれば標準出力は空のはず: %r" % out)
+    check(err.decode() == unread_line("time"), "標準エラー出力は種類 time の固定の 1 行のはず: %r" % err)
+    check(len(case.log()) == 1 and case.log()[0].endswith(" run-1 time"), "記録に種類 time の 1 行のはず: %r" % case.log())
+finally:
+    if child_pid is not None:
+        try:
+            os.kill(child_pid, signal.SIGKILL)
+        except OSError:
+            pass
+print("PASS python scenarios")
+PY
+cat >"$test_dir/stuck_main.py" <<'PY'
+import importlib.machinery
+import importlib.util
+import json
+import os
+import signal
+import subprocess
+import sys
+import time as real_time
+import types
+from unittest import mock
+
+sys.dont_write_bytecode = True
+guard, pid_file = sys.argv[1], sys.argv[2]
+loader = importlib.machinery.SourceFileLoader("stop_guard", guard)
+spec = importlib.util.spec_from_loader("stop_guard", loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+ticks = [0]
+
+
+def monotonic():
+    value = 1000.0 + 10 * ticks[0]
+    ticks[0] += 1
+    return value
+
+
+module.time = types.SimpleNamespace(monotonic=monotonic, sleep=real_time.sleep,
+                                    strftime=real_time.strftime, gmtime=real_time.gmtime)
+real_fork = os.fork
+
+
+def fork():
+    pid = real_fork()
+    if pid:
+        with open(pid_file, "w") as f:
+            f.write(str(pid))
+    return pid
+
+
+def cli(args, **kwargs):
+    if args[2] == "tasks":
+        payload = [{"id": "run-1", "issue_id": "issue-1", "status": "running", "started_at": "2026-11-26T09:00:00Z"}]
+    elif args[2] == "comment":
+        payload = [{"id": "c1", "source_task_id": "run-1", "created_at": "2026-11-26T09:05:00Z"}]
+    else:
+        payload = []
+    return subprocess.CompletedProcess([], 0, json.dumps(payload).encode(), b"")
+
+
+with mock.patch.object(os, "fork", fork), mock.patch.object(os, "kill", lambda *a: None), \
+        mock.patch.object(module, "scan_rollout", lambda *a: signal.pause()), \
+        mock.patch.object(module.subprocess, "run", cli):
+    status = module.main()
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(status)
+PY
+python3 -I "$test_dir/stop_scenarios.py" "$stop_hook" "$test_dir" "$test_dir/stuck_main.py"
+echo 'PASS Stop（Codex）: 締め切り・返らない読み取り・終わりを回収できない子・子の fd・子の返事の表・置き場の差し替え・終わらない子を確認する'
 
 echo 'PASS guard-hook: PreToolUse と Stop のスクリプトの確認'
