@@ -254,6 +254,5 @@ tests/ui-steps-test.sh 4
 tests/ui-test.sh 3
 tests/vm-guest-test.sh 39
 tests/vm-lima-test.sh 18
-tests/vm-wsl-test.sh 26
 tests/workflow-rules-test.sh 3
 tests/workspace-test.sh 9

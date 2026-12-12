@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 die() { printf 'verify: %s\n' "$*" >&2; exit 1; }
-[[ $# == 1 && ( $1 == lima || $1 == wsl ) ]] || die '対象の lima または wsl を渡してください。'
-platform=$1
+[[ $# == 1 && $1 == lima ]] || die '対象は lima です。'
 [[ $(id -u) != 0 ]] || die 'VM の中の使う人として実行してください。'
 guest_root=${SQUAD_VM_ROOT:-}
 guest_root=${guest_root%/}
@@ -15,44 +14,22 @@ check() {
 	if "$@"; then passed=yes; printf 'PASS verify: %s\n' "$label"; else passed=no; printf 'FAIL verify: %s\n' "$label" >&2; failed=1; fi
 }
 absent() { [[ ! -e $1 && ! -L $1 ]]; }
-absent_or_empty_directory() {
-	[[ ! -e $1 && ! -L $1 ]] && return 0
-	[[ -d $1 && ! -L $1 ]] || return 1
-	[[ -z $(ls -A "$1") ]]
-}
 no_host_mounts() {
 	local mounts
 	mounts=$(cat "$guest_root/proc/self/mountinfo") || return 1
-	awk -v platform="$platform" '
+	awk '
 	{for (i=1;i+2<=NF;i++) if ($i=="-") {
 	 seen=1
-	 fs=$(i+1); source=$(i+2)
-	 if (platform=="lima" && (fs=="virtiofs" || fs=="9p" || fs=="sshfs" || fs=="fuse.sshfs")) bad=1
-	 if (platform=="wsl" && ($5 ~ /^\/mnt\/[A-Za-z]$/ || fs=="drvfs" || (fs=="9p" && (source ~ /^[A-Za-z]:/ || tolower($0) ~ /drvfs/)))) bad=1
+	 fs=$(i+1)
+	 if (fs=="virtiofs" || fs=="9p" || fs=="sshfs" || fs=="fuse.sshfs") bad=1
 	 break
 	}} END {exit (bad || !seen)}' <<<"$mounts" || return 1
-	if [[ $platform == lima ]]; then absent "$guest_root/Users"; else absent_or_empty_directory "$guest_root/mnt/c"; fi
+	absent "$guest_root/Users"
 }
 no_agent_socket() { [[ -z ${SSH_AUTH_SOCK:-} ]]; }
-no_windows_exec() {
-	absent "$guest_root/proc/sys/fs/binfmt_misc/WSLInterop" || return 1
-	! cmd.exe /c exit 0 >/dev/null 2>&1
-}
-no_sudo() { ! sudo -n true >/dev/null 2>&1; }
-no_desktop() {
-	local path
-	for path in /mnt/wsl/docker-desktop /mnt/wsl/docker-desktop-bind-mounts /Docker/host /usr/bin/docker.exe; do
-		absent "$guest_root$path" || return 1
-	done
-}
 isolation() {
 	check 'ホストのファイルの共有がない' no_host_mounts
 	check 'ホストの SSH の鍵の転送がない' no_agent_socket
-	if [[ $platform == wsl ]]; then
-		check 'Windows の実行ファイルを呼べない' no_windows_exec
-		check 'sudo で root になれない' no_sudo
-		check 'Docker Desktop の統合がない' no_desktop
-	fi
 }
 rootless_docker() {
 	local security

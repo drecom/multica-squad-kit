@@ -17,7 +17,7 @@
 
 ## 受け取る人の準備
 
-macOS または Linux（WSL 2 を含む）の担当者のアカウントで実行する。bash は 3.2 以上にし、`/bin/bash` と `/bin/zsh` を使えるようにする。macOS は標準の bash 3.2 と zsh、Linux の自動テストは Ubuntu 24.04 の bash と zsh を使う。
+macOS または Linux の担当者のアカウントで実行する。bash は 3.2 以上にし、`/bin/bash` と `/bin/zsh` を使えるようにする。macOS は標準の bash 3.2 と zsh、Linux の自動テストは Ubuntu 24.04 の bash と zsh を使う。
 
 Git、zip、unzip、shasum が要る。標準の Unix の道具（find、sort、date、ps など）も要る。さらに、次の道具を PATH から使えるようにする。ガードは、エージェントの実行で、許可していないリポジトリへの `gh` の書き込みと `git push` を止める仕組みである。
 
@@ -71,11 +71,7 @@ python3 -c 'import tomllib; from zoneinfo import ZoneInfo; print(ZoneInfo("Asia/
 
 Multica は [公式 CLI 導入手順の Linux 向けバイナリ](https://github.com/multica-ai/multica/blob/main/CLI_INSTALL.md#option-b-download-from-github-releases-macoslinux-no-homebrew) から導入できる。Claude Code と Codex も Linux 向けのものを使う。jq は Ubuntu 24.04 の 1.7 でも動く。
 
-WSL は WSL 2 だけを対象とする。Windows 側の `wsl --list --verbose` でバージョン 2 を確認し、作業コピーと Git・Multica・ランタイム・認証をすべて WSL 内の Linux 側にそろえる。
-
-Windows 側の exe は使わない。セットアップは既知の WSL 1 のカーネルと、Windows の Git Bash などを、回答の保存や登録より前に拒否する。
-
-Linux と WSL 2 の認証済み実行と常駐は、VM を使わない普段のユーザーでは、実機では未確認である。ホストのホームを読ませたくないときは、[閉じ込めて動かす](#閉じ込めて動かす)。WSL 2 は [Microsoft の Linux 互換性の説明](https://learn.microsoft.com/en-us/windows/wsl/compare-versions)、[Claude Code の対応環境](https://code.claude.com/docs/en/setup)、[Codex の WSL 対応](https://learn.chatgpt.com/docs/windows/wsl) に基づく。自動テストで確認する範囲は [変更の進め方](CONTRIBUTING.md#テストで確認する範囲) にある。
+Linux の認証済み実行と常駐は、VM を使わない普段のユーザーでは、実機では未確認である。ホストのホームを読ませたくないときは、[閉じ込めて動かす](#閉じ込めて動かす)。自動テストで確認する範囲は [変更の進め方](CONTRIBUTING.md#テストで確認する範囲) にある。
 
 Multica で、使用するサーバーにログインしておく。サーバーの URL が CLI に設定されていなければ質問される。
 
@@ -472,7 +468,7 @@ curl -fsSL https://github.com/drecom/multica-squad-kit/releases/latest/download/
 
 「原本を取る」の 1 行のコマンドを実行する。テストを実行する必要はない。
 
-最初に macOS、MANIFEST のファイル一覧とハッシュを確認する。ファイルの欠落・改変・余分なファイル・シンボリックリンクがあれば、登録やホストの変更を始めずに止まる。欠損した原本は直して通そうとせず、1 行のコマンドを再実行して、原本を取り直す。
+最初に、OS が macOS または Linux であることを確認する。続いて MANIFEST のファイル一覧とハッシュを確認する。ファイルの欠落・改変・余分なファイル・シンボリックリンクがあれば、登録やホストの変更を始めずに止まる。欠損した原本は直して通そうとせず、1 行のコマンドを再実行して、原本を取り直す。
 
 原本を開発する人が Git の作業ツリーから直接実行するときは、[MANIFEST と混入の検査](CONTRIBUTING.md#manifest-と混入の検査)に従って一覧を生成してから `setup.sh` を実行する。
 
@@ -1042,11 +1038,11 @@ ZIP で導入済みの場合は、人が配置ファイルと保存済み回答�
 
 普段のユーザーでセットアップすると、エージェントはそのユーザーの権限で動き、ホームの SSH の鍵や普段の `gh` と Git の認証も読める。これを避けたいときは、軽い VM を作って、その中で「受け取る人の準備」から後の手順を実行する。
 
-Mac は Lima の VM、Windows は WSL 2 の専用のディストリを使う。VM は原本のスクリプトで作る。
+Mac では Lima の VM を使う。VM は原本のスクリプトで作る。
 
 VM はホストのホームを共有しない。SSH のエージェントも渡さず、ホストの `~/.ssh` の公開鍵も入れない。
 
-WSL では、Windows のドライブと実行ファイルも使えない。中のセットアップは、Linux と同じものを変えずに実行する。
+中のセットアップは、Linux と同じものを変えずに実行する。
 
 ネットワークは閉じ込めない。中のエージェントは、インターネットに出られ、ホストで待ち受けるサービスにも届く。ホストで開いているサービスに気を付ける。
 
@@ -1062,50 +1058,17 @@ Mac は、Lima 1.0.0 以上（`limactl`）を入れる。[README の手動の手
 bash vm/lima.sh create
 ```
 
-Windows は、WSL 2.6.1 以上にして、PowerShell で原本を展開する。手動の手順と同じ検証を、次の PowerShell で行う。`gh` は 2.102.0 以上、`tar` は Windows 標準のものを使う。
+Ubuntu 24.04 の VM を作り、中の準備をして、最後に `verify` を実行する。準備は、セットアップに必要なパッケージ・rootless の Docker・デーモンの自動の起動である。途中で失敗したら、作りかけの VM は消える。
 
-```powershell
-$V = gh release view --repo drecom/multica-squad-kit --json tagName --jq .tagName
-$D = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "multica-squad-kit-$([guid]::NewGuid())")).FullName
-gh release download $V --repo drecom/multica-squad-kit --pattern "multica-squad-kit-$V.tar.gz" --pattern SHA256SUMS --dir $D
-gh attestation verify "$D\SHA256SUMS" --repo drecom/multica-squad-kit --signer-workflow drecom/multica-squad-kit/.github/workflows/release-assets.yml --source-ref "refs/tags/$V" --deny-self-hosted-runners
-gh attestation verify "$D\multica-squad-kit-$V.tar.gz" --repo drecom/multica-squad-kit --signer-workflow drecom/multica-squad-kit/.github/workflows/release-assets.yml --source-ref "refs/tags/$V" --deny-self-hosted-runners
-```
-
-どちらかの `gh attestation verify` が失敗したら、そこで止める。続けて、配布物のチェックサムを `SHA256SUMS` の行と照合する。合わなければ、そこで止める。
-
-```powershell
-$line = @(Get-Content "$D\SHA256SUMS" | Where-Object { $_.EndsWith(" multica-squad-kit-$V.tar.gz") })
-if ($line.Count -ne 1) { throw "SHA256SUMS の配布物の行が 1 行ではありません" }
-$hash = (Get-FileHash "$D\multica-squad-kit-$V.tar.gz" -Algorithm SHA256).Hash.ToLower()
-if (-not $line[0].StartsWith("$hash ")) { throw "チェックサムが合いません" }
-```
-
-配布物の一覧を出し、`multica-squad-kit-<バージョン>/` の下のファイルとディレクトリだけであることを目で確認してから、新しい空のディレクトリへ展開し、展開したディレクトリで次を実行する。WSL の VM の名前の既定は `multica-squad` である。
-
-```powershell
-tar -tvzf "$D\multica-squad-kit-$V.tar.gz"
-$W = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "multica-squad-kit-$([guid]::NewGuid())")).FullName
-tar -xzf "$D\multica-squad-kit-$V.tar.gz" -C $W
-Set-Location "$W\multica-squad-kit-$V"
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 create
-```
-
-どちらも、Ubuntu 24.04 の VM を作り、中の準備をして、最後に `verify` を実行する。準備は、セットアップに必要なパッケージ・rootless の Docker・デーモンの自動の起動である。途中で失敗したら、作りかけの VM は消える。
-
-| 指定 | Mac（`lima.sh`） | Windows（`wsl.ps1`） |
-| --- | --- | --- |
-| 名前 | `--name NAME` | `-Name NAME` |
-| CPU | `--cpus N`（既定 4） | 指定しない |
-| メモリ | `--memory GIB`（既定 8） | 指定しない。`.wslconfig` で決める |
-| ディスク | `--disk GIB`（既定 100） | 指定しない。使った分だけ伸びる |
-| 使う人 | Lima の既定（Mac と同じユーザー名） | `-User USER`（既定 `agent`） |
+| 指定 | Mac（`lima.sh`） |
+| --- | --- |
+| 名前 | `--name NAME` |
+| CPU | `--cpus N`（既定 4） |
+| メモリ | `--memory GIB`（既定 8） |
+| ディスク | `--disk GIB`（既定 100） |
+| 使う人 | Lima の既定（Mac と同じユーザー名） |
 
 エージェントの並行の実行とテストの MySQL を同時に動かせる大きさとして、既定は CPU 4・メモリ 8 GiB・ディスク 100 GiB である。Lima のディスクは、使った分だけホストのディスクを使う。
-
-WSL のメモリは、WSL 全体の設定で、ディストリごとには決められない。既定はホストのメモリの半分である。変えるときは、Windows 側の `%UserProfile%\.wslconfig` の `[wsl2]` に `memory=8GB` のように書き、`wsl --shutdown` のあとに `wsl.ps1 start` を実行する。
-
-WSL の VM では、Docker Desktop の WSL 連携を、この VM に対して有効にしない。`verify` が、連携の痕跡があれば失敗にする。
 
 ### 中に入る
 
@@ -1115,19 +1078,13 @@ Mac は、次で入る。
 limactl shell multica-squad
 ```
 
-Windows は、次で入る。
-
-```powershell
-cmd /c "set WSLENV=&& wsl -d multica-squad"
-```
-
-`cmd /c "set WSLENV=&& …"` は、Windows で `WSLENV` を設定しているときに、その変数を中へ渡さないための書き方である。`WSLENV` に挙げた変数（トークンなど）は、中の同じユーザーのプロセスから読めてしまう。
-
 ここから先のコマンドは、特に書かない限り、VM の中で実行する。
 
 ### 道具とログイン
 
 VM には、「受け取る人の準備」の Ubuntu 24.04 の道具と rootless の Docker が入っている。`multica`・`claude`・`codex` は入っていないので、「受け取る人の準備」のとおり、利用する組織の手順で `~/.local/bin` などに入れ、PATH を通す。
+
+Lima の VM では、使う人に sudo が残る。中で `sudo apt-get` を使ってよい。
 
 ログインは、すべて VM のディスクに残る。VM を止めて起動し直しても残り、VM を消すとなくなる。
 
@@ -1159,53 +1116,38 @@ Lima はポートを転送するので、Multica や Codex のブラウザのロ
 bash vm/lima.sh verify
 ```
 
-```powershell
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 verify
-```
-
-ホストのファイルの共有がないこと、SSH のエージェントがないこと、Docker が動くこと、自動の起動が有効なことを確認する。WSL では、Windows の実行ファイルを呼べないことと、使う人が root になれないことも確認する。
+ホストのファイルの共有がないこと、SSH のエージェントがないこと、Docker が動くこと、自動の起動が有効なことを確認する。
 
 セットアップのあとは、デーモンが動いていることを確認し、記録した接続先を動いているデーモンの接続先と照合する。セットアップの前は、デーモンの確認を飛ばしたことを出す。
 
 ### 止める・起動する
 
-止める前に、中のデーモンの実行中のタスクを確認する。動いているタスクがあるか、数が分からないときは、何もせずに止まる。止めてよいと決めたときだけ `--force`（WSL は `-Force`）を付ける。
+止める前に、中のデーモンの実行中のタスクを確認する。動いているタスクがあるか、数が分からないときは、何もせずに止まる。止めてよいと決めたときだけ `--force` を付ける。
 
 ```bash
 bash vm/lima.sh stop
 bash vm/lima.sh start
 ```
 
-```powershell
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 stop
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 start
-```
-
-Mac や Windows を起動し直したあとは、VM が止まっているので、`start` を実行する。ログイン時に VM を自動で起動する設定は入れない。起動すれば、中に入らなくても、デーモンがオンラインになり、タスクが動く。
-
-WSL は、ディストリにつながる `wsl.exe` がなくなると、少しあとにディストリを止める。`wsl.ps1 start` は、ウィンドウを出さずに `wsl.exe` を 1 つ起動して、ウィンドウをすべて閉じてもディストリを動かし続ける。この `wsl.exe` は、Windows からサインアウトするまで動く。
+Mac を起動し直したあとは、VM が止まっているので、`start` を実行する。ログイン時に VM を自動で起動する設定は入れない。起動すれば、中に入らなくても、デーモンがオンラインになり、タスクが動く。
 
 VM の中では `~/.multica-agent/start-daemon` を使わず、VM の `start` を実行すればよい。
 
 ### 消す
 
-消すと、中のログインと作業コピーはなくなる。消す VM の名前を示して確認するので、よければ `y` と答える。聞かずに進めるときは `--yes`（WSL は `-Yes`）を付ける。
+消すと、中のログインと作業コピーはなくなる。消す VM の名前を示して確認するので、よければ `y` と答える。聞かずに進めるときは `--yes` を付ける。
 
-動いているタスクがあるときは、止めるときと同じく、`--force`（WSL は `-Force`）が要る。
+動いているタスクがあるときは、止めるときと同じく、`--force` が要る。
 
 ```bash
 bash vm/lima.sh delete
 ```
 
-```powershell
-powershell -ExecutionPolicy Bypass -File vm\wsl.ps1 delete
-```
-
-消したあと、ホストには、Lima（または WSL）と、取り込んだイメージの控えだけが残る。Lima のイメージの控えは、`limactl prune` で消せる。WSL の VM の置き場所は、`%LOCALAPPDATA%\multica-squad\<名前>` で、消すときに一緒に消える。
+消したあと、ホストには Lima と取り込んだイメージの控えだけが残る。Lima のイメージの控えは、`limactl prune` で消せる。
 
 ### 名前解決（Lima）
 
-Lima の VM は、作るときに、名前解決へ公開 DNS を足す。Cloudflare の `1.1.1.1` と Google の `8.8.8.8` である。Lima の DNS は、VM の通信路 `eth0` の DNS としてそのまま残る。WSL の VM は変えない。
+Lima の VM は、作るときに、名前解決へ公開 DNS を足す。Cloudflare の `1.1.1.1` と Google の `8.8.8.8` である。Lima の DNS は、VM の通信路 `eth0` の DNS としてそのまま残る。
 
 Lima の DNS は、IPv6 の問い合わせに数秒かかることがあり、名前を引くたびに待ちが入る。公開 DNS を足すと、公開 DNS が先に答える名前は速く返る。
 
@@ -1244,19 +1186,9 @@ resolvectl status
 
 外したあとも、`bash vm/lima.sh create` で新しく作る VM には、また足される。`verify` は、この設定を確認しない。外した VM でも通る。
 
-### WSL で root の作業をする
-
-WSL の VM では、使う人に sudo を持たせない。中の root は、Windows のドライブをつなぎ直せるため。`apt-get` など root が要る作業は、Windows 側から次のように実行する。
-
-```powershell
-cmd /c "set WSLENV=&& wsl -d multica-squad -u root --exec apt-get update"
-```
-
-Lima の VM では、使う人に sudo が残る。中で `sudo apt-get` を使ってよい。
-
 ## PC を起動し直したあと
 
-VM を使わない macOS と Linux（WSL 2 を含む）では、PC を起動し直してログインしたあと、次のコマンドを実行する。
+VM を使わない macOS と Linux では、PC を起動し直してログインしたあと、次のコマンドを実行する。
 
 ```bash
 bash ~/.multica-agent/start-daemon
@@ -1365,7 +1297,6 @@ flowchart TD
 
 | 表示・状態 | 確認と再開 |
 | --- | --- |
-| 対象外の OS、MANIFEST の異常 | macOS または Linux（WSL 2 を含む）で、1 行のコマンドを再実行して、原本を取り直す。登録前に止まっている |
 | 入口が止まった（`gh` のバージョン・ログイン・最新のバージョンの読み取り・証明の検証・配布物の取得・チェックサム・一覧・展開・`VERSION` の不一致） | セットアップは始まっておらず何も変更していないので、別の配布物は取ってこず、表示された理由を読み、Release の画面でそのバージョンの配布物があるかを確認する。`gh --version` が 2.102.0 以上であることと `gh auth status` を確認して、1 行のコマンドを再実行する |
 | 「端末（/dev/tty）を開けません」と出て止まった | 入口は、取得の前に止まっている。端末のあるシェルで実行し、端末がない実行では、入口を `install.sh` に保存して `bash install.sh` で実行する |
 | `curl` が失敗した | 入口が取れていないので、何も流れていない。ネットワークと、Release が公開されていることを確認して、1 行のコマンドを再実行する |

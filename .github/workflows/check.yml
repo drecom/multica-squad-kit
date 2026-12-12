@@ -11,8 +11,6 @@ concurrency:
 jobs:
   scripts:
     timeout-minutes: 25
-    env:
-      SQUAD_KIT_REQUIRE_PWSH: '1'
     strategy:
       fail-fast: false
       matrix:

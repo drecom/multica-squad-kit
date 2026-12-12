@@ -20,9 +20,19 @@ done
 run_install --verify "$version" assets
 [[ $rc == 0 ]]
 grep -qF -- 'attestation verify assets/SHA256SUMS ' "$case_dir/gh.log"
+
+new_case unsupported-os
 FAKE_UNAME=FreeBSD run_install --verify "$version" "$assets"
-expect_stop 1 '対応するのは macOS と Linux'
-[[ ! -s $case_dir/gh.log ]]
+[[ $rc == 1 && ! -s $case_dir/gh.log && ! -s $case_dir/tar.log && ! -e $case_dir/setup.log ]]
+printf '%s\n' 'エラー: 対応するのは macOS と Linux だけです: FreeBSD' >"$case_dir/expected-err"
+cmp "$case_dir/expected-err" "$case_dir/err"
+for os in FreeBSD MINGW64_NT-10.0; do
+	FAKE_UNAME=$os run_install "$version"
+	[[ $rc == 1 && ! -s $case_dir/gh.log && ! -s $case_dir/tar.log && ! -e $case_dir/setup.log ]]
+	printf 'エラー: 対応するのは macOS と Linux だけです: %s\n' "$os" >"$case_dir/expected-err"
+	cmp "$case_dir/expected-err" "$case_dir/err"
+done
+echo 'PASS install: 対象外の OS では理由を 1 行で出し、検証・取得・展開・セットアップの前に止まる'
 
 new_case gh-version
 for ok_out in 'gh version 2.102.0' 'gh version 2.102.1' 'gh version 2.103.0 (2026-02-01)' 'gh version 3.0.0' 'gh version 10.0.0' 'gh version 2.200.7'; do

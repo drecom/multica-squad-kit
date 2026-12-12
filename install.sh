@@ -112,7 +112,7 @@ check_tools() {
 	local tool
 	case $(uname -s) in
 	Darwin | Linux) ;;
-	*) stop "対応するのは macOS と Linux（WSL 2 を含む）だけです: $(uname -s)" ;;
+	*) stop "対応するのは macOS と Linux だけです: $(uname -s)" ;;
 	esac
 	for tool in gh tar shasum; do
 		command -v "$tool" >/dev/null || stop "$tool がありません。$tool を入れてから実行してください。"

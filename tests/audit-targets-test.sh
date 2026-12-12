@@ -9,7 +9,6 @@ sandbox=$test_dir/repo
 mkdir -p "$sandbox/scripts" "$sandbox/tests" "$sandbox/vm" "$sandbox/lib" "$sandbox/common" "$sandbox/.github/workflows"
 cp "$root/scripts/check.sh" "$root/scripts/check-comments.py" "$sandbox/scripts/"
 cp "$root/tests/check-audit-targets.py" "$sandbox/tests/"
-cp "$root/vm/wsl.ps1" "$sandbox/vm/"
 : >"$sandbox/setup.sh"
 : >"$sandbox/install.sh"
 git -C "$sandbox" init -q

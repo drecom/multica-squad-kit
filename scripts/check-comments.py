@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 USAGE = 'usage: check-comments.py [<パス>…] | check-comments.py same <BASE> [<パス>…]'
 
-CODE_EXTENSIONS = frozenset({'.sh', '.py', '.ps1'})
+CODE_EXTENSIONS = frozenset({'.sh', '.py'})
 SKIPPED_PREFIXES = ('skeleton/',)
 FIXTURES_PREFIX = 'tests/fixtures/'
 
@@ -35,7 +35,6 @@ DATA_PATHS = frozenset({
 
 PYTHON_SHEBANG = re.compile(r'#!\s*\S*/(?:env\s+(?:-\S+\s+)*)?python[0-9.]*(?:\s|$)')
 SHELL_SHEBANG = re.compile(r'#!\s*\S*/(?:env\s+(?:-\S+\s+)*)?(?:ba|z|da|k)?sh(?:\s|$)')
-POWERSHELL_SHEBANG = re.compile(r'#!\s*\S*/(?:env\s+(?:-\S+\s+)*)?pwsh(?:\s|$)')
 SHELL_STARTUP_PREFIX = 'common/shell/'
 
 SHELL_WORD_BOUNDARY = ' \t\n;&|()<>'
@@ -43,14 +42,13 @@ SHELL_SPECIAL_PARAMETERS = '#?$!-@*0123456789'
 HEREDOC_COMMAND_LANGUAGES = {
     'python3': 'python', 'python': 'python',
     'bash': 'shell', 'sh': 'shell', 'zsh': 'shell', 'source': 'shell', '.': 'shell',
-    'pwsh': 'powershell',
 }
 HEREDOC_EXTENSION_LANGUAGES = {
-    '.py': 'python', '.sh': 'shell', '.bash': 'shell', '.zsh': 'shell', '.ps1': 'powershell',
+    '.py': 'python', '.sh': 'shell', '.bash': 'shell', '.zsh': 'shell',
     '.md': 'data', '.json': 'data', '.txt': 'data', '.tsv': 'data', '.yml': 'data', '.yaml': 'data', '.toml': 'data',
 }
 HEREDOC_DELIMITER_SUFFIXES = (
-    ('PY', 'python'), ('SH', 'shell'), ('BASH', 'shell'), ('ZSH', 'shell'), ('PS1', 'powershell'),
+    ('PY', 'python'), ('SH', 'shell'), ('BASH', 'shell'), ('ZSH', 'shell'),
     ('MD', 'data'), ('DATA', 'data'), ('TEXT', 'data'), ('TXT', 'data'),
 )
 ASSIGNMENT_WORD = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
@@ -394,7 +392,7 @@ def heredoc_language(delimiter, body, raw_command):
         if name in HEREDOC_COMMAND_LANGUAGES:
             return HEREDOC_COMMAND_LANGUAGES[name]
     first = body.split('\n', 1)[0]
-    for shebang, language in ((PYTHON_SHEBANG, 'python'), (SHELL_SHEBANG, 'shell'), (POWERSHELL_SHEBANG, 'powershell')):
+    for shebang, language in ((PYTHON_SHEBANG, 'python'), (SHELL_SHEBANG, 'shell')):
         if shebang.match(first):
             return language
     if output is not None:
@@ -675,100 +673,6 @@ def lex_shell(path, text):
     return Lexed(comments, literal_lines, heredocs)
 
 
-def lex_powershell(path, text):
-    length = len(text)
-    starts = line_starts(text)
-    comments = []
-    literal_lines = set()
-
-    def line_of(index):
-        return bisect.bisect_right(starts, index)
-
-    def mark_literal(begin, end):
-        position = text.find('\n', begin, end)
-        while position != -1:
-            literal_lines.add(line_of(position) + 1)
-            position = text.find('\n', position + 1, end)
-
-    def add_comment(begin, end):
-        row = line_of(begin)
-        comments.append(Comment(path, row, begin - starts[row - 1], text[begin:end], line_text(text, starts, row), first=row == 1))
-
-    def scan_double(index):
-        begin = index
-        index += 1
-        while index < length:
-            char = text[index]
-            if char == '`':
-                index += 2
-            elif char == '"':
-                if text[index + 1:index + 2] == '"':
-                    index += 2
-                    continue
-                mark_literal(begin, index)
-                return index + 1
-            elif text.startswith('$(', index):
-                index = scan_code(index + 2, True)
-            else:
-                index += 1
-        raise Unreadable(line_of(begin))
-
-    def scan_code(index, nested):
-        depth = 0
-        while index < length:
-            char = text[index]
-            if text.startswith('<#', index):
-                close = text.find('#>', index + 2)
-                if close == -1:
-                    raise Unreadable(line_of(index))
-                add_comment(index, close + 2)
-                index = close + 2
-            elif char == '#':
-                end = text.find('\n', index)
-                end = length if end == -1 else end
-                add_comment(index, end)
-                index = end
-            elif text.startswith(("@'", '@"'), index) and re.match(r'[ \t]*\r?\n', text[index + 2:]):
-                close = text.find('\n' + text[index + 1] + '@', index + 2)
-                if close == -1:
-                    raise Unreadable(line_of(index))
-                mark_literal(index, close + 1)
-                index = close + 3
-            elif char == "'":
-                begin = index
-                index += 1
-                while True:
-                    close = text.find("'", index)
-                    if close == -1:
-                        raise Unreadable(line_of(begin))
-                    if text[close + 1:close + 2] == "'":
-                        index = close + 2
-                        continue
-                    mark_literal(begin, close)
-                    index = close + 1
-                    break
-            elif char == '"':
-                index = scan_double(index)
-            elif char == '`':
-                index += 2
-            elif char == '(':
-                depth += 1
-                index += 1
-            elif char == ')':
-                if nested and depth == 0:
-                    return index + 1
-                depth -= 1
-                index += 1
-            else:
-                index += 1
-        if nested:
-            raise Unreadable(line_of(length - 1))
-        return index
-
-    scan_code(0, False)
-    return Lexed(comments, literal_lines, [])
-
-
 @contextmanager
 def checkout_entry(name):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -811,8 +715,6 @@ def classify(path, head):
         return 'python'
     if pure.suffix == '.sh' or path.startswith(SHELL_STARTUP_PREFIX):
         return 'shell'
-    if pure.suffix == '.ps1':
-        return 'powershell'
     if pure.suffix == '.md':
         return 'markdown'
     if pure.suffix in CONFIG_KINDS:
@@ -820,7 +722,7 @@ def classify(path, head):
     if pure.name in DATA_NAMES or path in DATA_PATHS:
         return 'data'
     line = head()
-    for shebang, kind in ((PYTHON_SHEBANG, 'python'), (SHELL_SHEBANG, 'shell'), (POWERSHELL_SHEBANG, 'powershell')):
+    for shebang, kind in ((PYTHON_SHEBANG, 'python'), (SHELL_SHEBANG, 'shell')):
         if shebang.match(line):
             return kind
     return None
@@ -848,13 +750,11 @@ def shell_comments(path, text):
 def code_comments(language, path, text):
     if language == 'python':
         return python_comments(path, text)
-    if language == 'shell':
-        return shell_comments(path, text)
-    return lex_powershell(path, text).comments
+    return shell_comments(path, text)
 
 
 def collect(path, kind, text):
-    if kind in ('python', 'shell', 'powershell'):
+    if kind in ('python', 'shell'):
         return code_comments(kind, path, text)
     if kind == 'markdown':
         return markdown_comments(path, text)
@@ -995,15 +895,12 @@ def normalize_config(path, kind, text):
 def normalize_code(language, path, text):
     if language == 'python':
         return normalize_python(path, text)
-    if language == 'shell':
-        lexed = lex_shell(path, text)
-    else:
-        lexed = lex_powershell(path, text)
+    lexed = lex_shell(path, text)
     return ''.join(line + '\n' for line in normalize_lexed(path, text, lexed))
 
 
 def normalize(path, kind, text):
-    if kind in ('python', 'shell', 'powershell'):
+    if kind in ('python', 'shell'):
         return normalize_code(kind, path, text)
     return normalize_config(path, kind, text)
 

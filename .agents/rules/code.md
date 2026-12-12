@@ -21,7 +21,7 @@ paths:
 
 ## 実装の規則
 
-シェルは macOS 標準の bash 3.2 と zsh、Ubuntu 24.04 での動作を保ちます。Python は 3.11 以上を前提とします。VM は Lima と WSL の役割を分け、ゲストとホストの境界は、下の「VM の境界」に従います。
+シェルは macOS 標準の bash 3.2 と zsh、Ubuntu 24.04 での動作を保ちます。Python は 3.11 以上を前提とします。VM には Lima を使います。ゲストとホストの境界は、下の「VM の境界」に従います。
 
 セットアップの表示・色・マークと、色を付けない出力の扱いは [画面に出す文](../../CONTRIBUTING.md#画面に出す文)に従います。色の制御文字を直接書かず、`lib/ui.sh` を使います。
 
@@ -133,12 +133,8 @@ Lima は、`limactl create` に Ubuntu 24.04 の雛形を渡し、`--set` で次
 
 Lima は 1.0.0 以上の正式なバージョンに限り、足りなければ `lima.sh` が止まります。`--set` と Ubuntu 24.04 の雛形が使えることを、1.0.0 の `limactl create` で確認したためです。使う人には、Lima の既定どおり sudo を残します。共有の装置を作らない VM では、中の root でもホストのファイルを読めず、中で `apt-get` を使う手順を Linux のホストと同じに書けるためです。`cpus`、`memory`、`disk` は、`create` の引数の値で上書きします。
 
-Lima の VM には、作るときに公開 DNS（`1.1.1.1` と `8.8.8.8`）を systemd-resolved に足し、Lima の DNS は残します。Lima の DNS が IPv6 の問い合わせで遅れることがあるためで、WSL の名前解決は変えません。社内の名前を含む問い合わせも公開 DNS に届き、公開 DNS とホストの DNS で答えが違う名前（VPN の分割 DNS など）は、先に届いた答えが使われます。これは既定で受け入れると、設計の承認で決めました。外すときは、VM の中で足したファイルを消し、systemd-resolved を再起動します。手順は `manual.md` の「名前解決（Lima）」にあります。
+Lima の VM には、作るときに公開 DNS（`1.1.1.1` と `8.8.8.8`）を systemd-resolved に足し、Lima の DNS は残します。Lima の DNS が IPv6 の問い合わせで遅れることがあるためです。社内の名前を含む問い合わせも公開 DNS に届き、公開 DNS とホストの DNS で答えが違う名前（VPN の分割 DNS など）は、先に届いた答えが使われます。これは既定で受け入れると、設計の承認で決めました。外すときは、VM の中で足したファイルを消し、systemd-resolved を再起動します。手順は `manual.md` の「名前解決（Lima）」にあります。
 
-WSL は、`wsl --install Ubuntu-24.04 --name NAME --location DIR --no-launch` で、普段のディストリとは別に作ります。`/etc/wsl.conf` は、`systemd=true`、`automount` と `mountFsTab` を切る、`interop` と `appendWindowsPath` を切る、`default` の使う人の指定にします。WSL 全体の設定（`%USERPROFILE%\.wslconfig`）は、ほかのディストリにも効くので変えません。WSL は 2.6.1 以上に限ります。使う人に sudo を持たせません。中の root は `mount -t drvfs` でドライブをつなぎ直せるためで、root の作業は Windows 側の `wsl -d NAME -u root` から行います。
+ネットワークは閉じ込めません。中から Multica・GitHub・AI のサービスに出られることが必要なためです。`vm/` の `*.sh` と `vm/guest/*` は、`.gitattributes` で `eol=lf` にします。ゲストの bash は行末に CR があると実行できないためです。
 
-`wsl.ps1` は、どの `wsl.exe` にも `WSLENV` を渡しません。`WSLENV` に挙がった変数（トークンなど）は、ゲストの起動したプロセスへ渡り、使う人が読めるためです。手で入るときも `cmd /c "set WSLENV=&& wsl -d NAME"` を使います。Docker Desktop の WSL の統合は、このディストリでは切ったままにします。`wsl.ps1` は PowerShell 5.1 の構文だけで書き、BOM 付きの UTF-8 で保存します。
-
-ネットワークは閉じ込めません。中から Multica・GitHub・AI のサービスに出られることが必要なためです。`vm/` の `*.sh` と `vm/guest/*` は、`.gitattributes` で `eol=lf` にします。
-
-`create` は、作ったあとに `verify` を実行し、通らなければ VM を消して止まります。`verify` は、ホストのファイルの共有がないこと、ホストの鍵がないこと、（WSL のみ）Windows の実行ファイルを呼べないことと使う人が root になれないこと、Docker、自動の起動を確認します。VM を作って中でセットアップを実行する通しの確認は CI で実行せず、人間がバージョンを出す前に確認します。
+`create` は、作ったあとに `verify` を実行し、通らなければ VM を消して止まります。`verify` は、ホストのファイルの共有がないこと、ホストの鍵がないこと、Docker、自動の起動を確認します。VM を作って中でセットアップを実行する通しの確認は CI で実行せず、人間がバージョンを出す前に確認します。
