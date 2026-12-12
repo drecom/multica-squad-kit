@@ -39,11 +39,6 @@ RESPONSE_TYPES = ("message", "reasoning", "custom_tool_call", "custom_tool_call_
                   "function_call_output", "additional_tools", "configuration_update")
 ITEM_TYPES = ("UserMessage", "AgentMessage", "Reasoning", "CommandExecution", "McpToolCall", "FileChange",
               "ImageView", "Extension", "ContextCompaction", "HookPrompt")
-STATE_KEYS = ("command_sessions", "agents_md", "apps_instructions", "collaboration_mode",
-              "context_window_guidance", "environments", "environments_instructions", "git_attribution",
-              "host_skills", "managed_developer_instructions", "model", "model_catalog", "multi_agent_mode",
-              "multi_agent_usage_hint", "permissions", "persistent_mode", "plugins_instructions", "realtime",
-              "skills", "tools", "top_level_tools")
 SESSION_FIELDS = {"session_id", "status", "in_use"}
 COMMAND_SESSION_FIELDS = {"sessions", "omitted", "polling_unavailable"}
 
@@ -293,12 +288,13 @@ def key_of(text):
     return int(text)
 
 
-def check_command_sessions(listed):
-    need_dict(listed)
-    if set(listed) != COMMAND_SESSION_FIELDS:
+def check_command_sessions(listed, full):
+    fields = listed.keys()
+    if fields - COMMAND_SESSION_FIELDS or (full and fields != COMMAND_SESSION_FIELDS):
         raise Unreadable("format")
-    sessions = need_dict(listed["sessions"])
-    if not isinstance(listed["polling_unavailable"], bool) or type(listed["omitted"]) is not int:
+    sessions = need_dict(listed.get("sessions", {}))
+    omitted = listed.get("omitted", 0)
+    if type(omitted) is not int or omitted < 0 or not isinstance(listed.get("polling_unavailable", False), bool):
         raise Unreadable("format")
     for name, value in sessions.items():
         key = key_of(name)
@@ -326,7 +322,9 @@ def scan_lines(data, turn_id):
     started = False
     opened = {}
     closed = set()
-    omitted = False
+    omitted = 0
+    polling_unavailable = False
+    listing_incomplete = False
     for line in lines[1:]:
         entry = load_line(line)
         kind = entry["type"]
@@ -337,21 +335,24 @@ def scan_lines(data, turn_id):
         payload = need_dict(entry.get("payload"))
         if kind == "world_state":
             state = need_dict(payload.get("state"))
-            if not isinstance(payload.get("full"), bool) or not set(state) <= set(STATE_KEYS):
+            full = payload.get("full")
+            if not isinstance(full, bool):
                 raise Unreadable("format")
             if "command_sessions" not in state:
                 continue
-            sessions = check_command_sessions(state["command_sessions"])
-            listed = state["command_sessions"]
-            if listed["omitted"] >= 1 or listed["polling_unavailable"]:
-                omitted = True
+            listed = need_dict(state["command_sessions"])
+            sessions = check_command_sessions(listed, full)
+            omitted = listed.get("omitted", omitted)
+            polling_unavailable = listed.get("polling_unavailable", polling_unavailable)
+            if omitted >= 1 or polling_unavailable:
+                listing_incomplete = True
             for name, value in sessions.items():
                 key = int(name)
                 running = value is not None and value["status"] == "Running"
                 if key in opened and not running:
                     raise Unreadable("format")
                 if running and key not in opened and key not in closed:
-                    if payload["full"]:
+                    if full:
                         raise Unreadable("format")
                     opened[key] = mark
             continue
@@ -378,7 +379,7 @@ def scan_lines(data, turn_id):
                 raise Unreadable("format")
             continue
         raise Unreadable("format")
-    if omitted:
+    if listing_incomplete:
         raise Unreadable("omitted")
     if not started:
         raise Unreadable("turn")
