@@ -7,7 +7,8 @@
 - macOS の同じホストで複数のエージェントが同時に止まったとき、ファイルの作成が競合して止まりの記録（StopFailure・SessionEnd）の行がまれに欠ける不具合を直した（#94）
 - Windows（WSL）への対応をやめ、配布物から `vm/wsl.ps1` を外した。WSL の中では Linux としてセットアップが進む
 
-  作成済みの WSL の VM は、Windows に対応していたバージョンの `wsl.ps1 delete` で消す。消すまで中に入るときは、[v1.6.1 の「中に入る」](https://github.com/drecom/multica-squad-kit/blob/v1.6.1/manual.md#中に入る)の手順どおりに `cmd /c "set WSLENV=&& wsl -d <名前>"` だけを使う。
+  作成済みの WSL の VM は、[v1.6.1 の「消す」](https://github.com/drecom/multica-squad-kit/blob/v1.6.1/manual.md#消す)の手順に従って `wsl.ps1 delete` で消す。
+  消すまで中に入るときは、[v1.6.1 の「中に入る」](https://github.com/drecom/multica-squad-kit/blob/v1.6.1/manual.md#中に入る)の手順どおりに `cmd /c "set WSLENV=&& wsl -d <名前>"` だけを使う。
 
   `wsl -d` を直接実行すると、Windows の `WSLENV` に挙げた変数（トークンなど）が VM に渡ることがある。WSL に直接セットアップした場合、ホストへのアクセスにはそのディストリの設定がそのまま適用される。閉じ込めが有効になるのは専用 VM を使う場合に限る。
 
