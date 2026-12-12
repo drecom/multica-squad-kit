@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 die() { printf 'provision: %s\n' "$*" >&2; exit 1; }
-[[ $# == 2 ]] || die 'lima または wsl と、使う人の名前を渡してください。'
-platform=$1 guest_user=$2
-[[ $platform == lima || $platform == wsl ]] || die '対象は lima または wsl です。'
+[[ $# == 2 ]] || die 'lima と、使う人の名前を渡してください。'
+[[ $1 == lima ]] || die '対象は lima です。'
+guest_user=$2
 [[ $guest_user =~ ^[a-z_][a-z0-9_-]*$ && $guest_user != root ]] || die '使う人の名前が不正です。'
 [[ $(id -u) == 0 ]] || die 'VM の中の root で実行してください。'
 guest_root=${SQUAD_VM_ROOT:-}
@@ -14,12 +14,10 @@ source_dir=$(cd "$(dirname "$0")" && pwd)
 . "$guest_root/etc/os-release"
 [[ ${ID:-} == ubuntu && ${VERSION_ID:-} == 24.04 ]] || die 'Ubuntu 24.04 で実行してください。'
 
-if [[ $platform == lima ]]; then
-	install -d -m 0755 "$guest_root/etc/systemd/resolved.conf.d"
-	printf '[Resolve]\nDNS=1.1.1.1 8.8.8.8\n' >"$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf"
-	chmod 0644 "$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf"
-	systemctl restart systemd-resolved
-fi
+install -d -m 0755 "$guest_root/etc/systemd/resolved.conf.d"
+printf '[Resolve]\nDNS=1.1.1.1 8.8.8.8\n' >"$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf"
+chmod 0644 "$guest_root/etc/systemd/resolved.conf.d/multica-squad-dns.conf"
+systemctl restart systemd-resolved
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -38,18 +36,11 @@ Signed-By: /etc/apt/keyrings/githubcli-archive-keyring.gpg
 EOF
 apt-get update
 apt-get install -y gh
-if ! passwd_entry=$(getent passwd "$guest_user"); then
-	[[ $platform == wsl ]] || die 'Lima の使う人が見つかりません。'
-	useradd --create-home --shell /bin/bash "$guest_user"
-	passwd_entry=$(getent passwd "$guest_user") || die '作った使う人を読めません。'
-fi
+passwd_entry=$(getent passwd "$guest_user") || die 'Lima の使う人が見つかりません。'
 IFS=: read -r account _ guest_uid _ _ guest_home _ <<<"$passwd_entry"
 [[ $account == "$guest_user" && $guest_uid =~ ^[0-9]+$ && $guest_uid != 0 && $guest_home == /* && $guest_home != *$'\n'* ]] || die '使う人の UID とホームを確認してください。'
 groups=$(id -nG "$guest_user")
 [[ " $groups " != *' docker '* ]] || die '使う人を docker の群から外してください。rootless だけを使います。'
-if [[ $platform == wsl && ( " $groups " == *' sudo '* || " $groups " == *' admin '* || " $groups " == *' root '* ) ]]; then
-	die 'WSL の使う人に root の権限を持たせないでください。'
-fi
 
 for kind in subuid subgid; do
 	file=$guest_root/etc/$kind
@@ -129,24 +120,7 @@ OnUnitActiveSec=1min
 [Install]
 WantedBy=timers.target
 EOF
-if [[ $platform == wsl ]]; then
-	cat >"$guest_root/etc/wsl.conf" <<EOF
-[boot]
-systemd=true
-
-[automount]
-enabled=false
-mountFsTab=false
-
-[interop]
-enabled=false
-appendWindowsPath=false
-
-[user]
-default=$guest_user
-EOF
-fi
 systemctl daemon-reload
 systemctl enable multica-squad-daemon.service
 systemctl enable --now multica-squad-record-server.timer
-printf 'PASS provision: %s のゲストを準備しました（%s）。\n' "$platform" "$guest_user"
+printf 'PASS provision: lima のゲストを準備しました（%s）。\n' "$guest_user"
