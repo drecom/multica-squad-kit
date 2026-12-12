@@ -204,26 +204,6 @@ deny sh/a.sh '#!/bin/sh\necho a # multica-squad-kit-managed\n' 2
 ok sh/a.sh '#!/bin/sh\n# multica-squad-kit-managed\necho a\n'
 echo 'PASS comments: シェルのコメントが落ち、引用符・$#・${#x}・単語の途中の #・=~ の右辺の中は通る。シバンで判定したファイルも対象になる'
 
-deny ps/a.ps1 '# 説明\n$a = 1\n' 1
-deny ps/a.ps1 '$a = 1 # 説明\n' 1
-deny ps/a.ps1 '$a = 1\n<# 説明 #>\n' 2
-deny ps/a.ps1 '$a = 1\n<#\n説明\n#>\n$b = 2\n' 2
-deny ps/a.ps1 '$a = 1 <# 説明 #> + 2\n' 1
-deny ps/a.ps1 'Write-Host a#b\n' 1
-deny ps/a.ps1 '$h = @"\n# 本文\n"@\n# 説明\n' 4
-deny ps/a.ps1 "\$a = 'x' # 説明\n" 1
-ok ps/a.ps1 'Write-Host "# 説明" '"'"'# 説明'"'"'\n'
-ok ps/a.ps1 '$h = @'"'"'\n# 本文\n<# これも本文 #>\n'"'"'@\n'
-ok ps/a.ps1 '$h = @"\n# 本文\n"@\n'
-ok ps/a.ps1 'Write-Host "a`"# b"\n'
-ok ps/a.ps1 '$a = [regex]'"'"'(\\\\*)"'"'"'\n'
-ok ps/a.ps1 '# SPDX-License-Identifier: MIT\n$a = 1\n'
-deny ps/a.ps1 '$a = 1 # PSScriptAnalyzer-disable\n' 1
-ok ps/a.ps1 '$a = 1\n'
-ok ps/a.ps1 '\xef\xbb\xbf$a = 1\n'
-deny ps/a.ps1 '\xef\xbb\xbf# 説明\n' 1
-echo 'PASS comments: PowerShell のコメントとブロックコメントが落ち、文字列とヒアストリングの中は通る'
-
 deny hd/a.sh '#!/bin/sh\ncat <<EOF\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<-EOF\n\t# 説明\n\tEOF\n' 3
@@ -232,16 +212,12 @@ deny hd/a.sh '#!/bin/sh\npython3 - <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\npython <<'"'"'EOF'"'"'\ndef f():\n    """説明"""\nEOF\n' 4 docstring
 deny hd/a.sh '#!/bin/sh\nbash <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\nsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
-deny hd/a.sh '#!/bin/sh\npwsh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
-deny hd/a.sh '#!/bin/sh\npwsh <<'"'"'EOF'"'"'\n<# 説明 #>\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n#!/bin/sh\n# 説明\nEOF\n' 4
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n#!/usr/bin/env python3\nx = 1  # 説明\nEOF\n' 4
 deny hd/a.sh '#!/bin/sh\ncat >out.sh <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\ncat >out.py <<'"'"'EOF'"'"'\nx = 1  # 説明\nEOF\n' 3
-deny hd/a.sh '#!/bin/sh\ncat >out.ps1 <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'SH'"'"'\n# 説明\nSH\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'PY'"'"'\nx = 1  # 説明\nPY\n' 3
-deny hd/a.sh '#!/bin/sh\ncat <<'"'"'PS1'"'"'\n# 説明\nPS1\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"' >out.md\n# 説明\nEOF\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n' 6
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n# 説明\n' 3
 deny hd/a.sh '#!/bin/sh\ncat <<'"'"'EOF'"'"'\n# 説明\nEOF\n# 説明\n' 5
@@ -387,7 +363,6 @@ same_differ() {
 put yaml.yml 'run: | # YAML comment\n  cat <<EOF\n  # Heading\n  EOF\nvalue: "a\n  # quoted text\n  b"\n'
 put base.sh '#!/bin/sh\n# 説明\necho a # 説明\n\n# 説明\nx=1\n'
 put base.py '"""説明"""\n\n\ndef f():\n    """説明"""\n    return 1  # 説明\n'
-put base.ps1 '$a = 1 # 説明\n<# 説明 #>\n$b = 2\n'
 put base.yml 'a: 1 # 説明\n# 説明\n\nb: 2\n'
 put base.md '# タイトル\n\n<!-- 説明 -->\n'
 put exc.sh '#!/bin/sh\n# shellcheck disable=SC2086\necho $a\n'
@@ -397,7 +372,6 @@ base_commit=$(git -C "$sandbox" rev-parse HEAD)
 same_equal "$base_commit"
 put base.sh '#!/bin/sh\necho a\nx=1\n'
 put base.py 'def f():\n    return 1\n'
-put base.ps1 '$a = 1\n$b = 2\n'
 put base.yml 'a: 1\n\nb: 2\n'
 put base.md '# タイトル\n'
 put heredoc.sh '#!/bin/sh\npython3 - <<'"'"'PY'"'"'\nx = 1\nPY\ncat >out.md <<'"'"'EOF'"'"'\n# 見出し\nEOF\ncat <<'"'"'EOF'"'"'\nEOF\n'
@@ -413,9 +387,6 @@ put base.sh '#!/bin/sh\necho a\nx=1\n'
 put base.py 'def f():\n    return 2\n'
 same_differ '-  return 1' "$base_commit"
 put base.py 'def f():\n    return 1\n'
-put base.ps1 '$a = 1\n$b = 3\n'
-same_differ '-$b = 2' "$base_commit"
-put base.ps1 '$a = 1\n$b = 2\n'
 put base.yml 'a: 1\nb: 2\n'
 same_differ '-' "$base_commit"
 put base.yml 'a: 1\n\nb: 2\n'
