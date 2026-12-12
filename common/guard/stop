@@ -4,6 +4,8 @@ import importlib.util
 import json
 import os
 import re
+import select
+import signal
 import stat
 import subprocess
 import sys
@@ -14,11 +16,36 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 MAX_CONTINUE = 3
 CLI_SECONDS = 60
+STOP_SECONDS = 180
+CODEX_SECONDS = 5
+ROLLOUT_MAX_BYTES = 64 * 1024 * 1024
+REPLY_MAX_BYTES = 64 * 1024
+LISTED_KEYS = 10
 MARK = "Stop のガード"
 SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 COUNT_RE = re.compile(r"^[0-9]{1,9}\n?$")
 TIME_RE = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[Tt ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?(Z|z|[+-]\d\d:?\d\d)$")
 PENDING_KEY_RE = re.compile(r"background|scheduled|cron|bg_|pending_task", re.IGNORECASE)
+SESSION_KEY_RE = re.compile(r"^[0-9]{1,10}$")
+PATH_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
+CODEX_VERSIONS = ("0.174.0", "0.177.3", "0.178.0-alpha.3")
+KEY_LIMIT = 10 ** 10
+SCAN_KINDS = ("path", "size", "version", "format", "turn", "omitted")
+UNREAD_KINDS = SCAN_KINDS + ("time", "child")
+TOP_TYPES = ("world_state", "turn_context", "token_usage_record", "compacted")
+EVENT_TYPES = ("task_started", "task_complete", "turn_aborted", "item_completed", "token_count",
+               "thread_settings_applied")
+RESPONSE_TYPES = ("message", "reasoning", "custom_tool_call", "custom_tool_call_output", "function_call",
+                  "function_call_output", "additional_tools", "configuration_update")
+ITEM_TYPES = ("UserMessage", "AgentMessage", "Reasoning", "CommandExecution", "McpToolCall", "FileChange",
+              "ImageView", "Extension", "ContextCompaction", "HookPrompt")
+STATE_KEYS = ("command_sessions", "agents_md", "apps_instructions", "collaboration_mode",
+              "context_window_guidance", "environments", "environments_instructions", "git_attribution",
+              "host_skills", "managed_developer_instructions", "model", "model_catalog", "multi_agent_mode",
+              "multi_agent_usage_hint", "permissions", "persistent_mode", "plugins_instructions", "realtime",
+              "skills", "tools", "top_level_tools")
+SESSION_FIELDS = {"session_id", "status", "in_use"}
+COMMAND_SESSION_FIELDS = {"sessions", "omitted", "polling_unavailable"}
 
 
 class Unconfirmed(Exception):
@@ -52,14 +79,17 @@ def parse_time(text):
     return (seconds, fraction)
 
 
-def run_cli(args, what):
+def run_cli(args, what, deadline):
+    seconds = min(CLI_SECONDS, deadline - time.monotonic())
+    if seconds < 1:
+        raise Unconfirmed("Stop の締め切り（%d 秒）までに%s読めませんでした" % (STOP_SECONDS, what))
     try:
         done = subprocess.run(["multica"] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=CLI_SECONDS)
+                              stderr=subprocess.PIPE, timeout=seconds)
     except FileNotFoundError:
         raise Unconfirmed("multica の CLI が見つからず、%sを読めませんでした" % what)
     except subprocess.TimeoutExpired:
-        raise Unconfirmed("multica の CLI が %d 秒で終わらず、%sを読めませんでした" % (CLI_SECONDS, what))
+        raise Unconfirmed("multica の CLI が %d 秒で終わらず、%sを読めませんでした" % (int(seconds), what))
     except OSError as e:
         raise Unconfirmed("multica の CLI を呼べず、%sを読めませんでした（%s）" % (what, e.__class__.__name__))
     if done.returncode != 0:
@@ -70,10 +100,10 @@ def run_cli(args, what):
         raise Unconfirmed("multica の CLI の出力が JSON ではなく、%sを読めませんでした" % what)
 
 
-def find_run(task_id, agent_id):
+def find_run(task_id, agent_id, deadline):
     if not agent_id:
         raise Unconfirmed("MULTICA_AGENT_ID がなく、自分の実行を探せませんでした")
-    runs = run_cli(["agent", "tasks", agent_id, "--output", "json"], "自分の実行の一覧を")
+    runs = run_cli(["agent", "tasks", agent_id, "--output", "json"], "自分の実行の一覧を", deadline)
     if isinstance(runs, dict):
         runs = runs.get("tasks") or runs.get("items") or []
     if not isinstance(runs, list):
@@ -86,9 +116,9 @@ def find_run(task_id, agent_id):
     raise Unconfirmed("実行の一覧に、この実行（%s）がありませんでした" % task_id)
 
 
-def wrote_final_comment(task_id, issue_id, started_at, start):
+def wrote_final_comment(task_id, issue_id, started_at, start, deadline):
     comments = run_cli(["issue", "comment", "list", issue_id, "--since", started_at, "--output", "json"],
-                       "タスクのコメントを")
+                       "タスクのコメントを", deadline)
     if isinstance(comments, dict):
         comments = comments.get("comments") or comments.get("items") or []
     if not isinstance(comments, list):
@@ -102,9 +132,9 @@ def wrote_final_comment(task_id, issue_id, started_at, start):
     return False
 
 
-def recorded_no_action(task_id, agent_id, issue_id, started_at, start):
+def recorded_no_action(task_id, agent_id, issue_id, started_at, start, deadline):
     activities = run_cli(["issue", "timeline", issue_id, "--action", "squad_leader_evaluated",
-                          "--since", started_at, "--output", "json"], "リーダーの判定の記録を")
+                          "--since", started_at, "--output", "json"], "リーダーの判定の記録を", deadline)
     if not isinstance(activities, list):
         raise Unconfirmed("タイムラインの形が想定と違い、リーダーの判定の記録を確認できませんでした")
     latest = start
@@ -126,8 +156,8 @@ def recorded_no_action(task_id, agent_id, issue_id, started_at, start):
     return outcome == "no_action"
 
 
-def completion(task_id, agent_id):
-    run = find_run(task_id, agent_id)
+def completion(task_id, agent_id, deadline):
+    run = find_run(task_id, agent_id, deadline)
     issue_id = run.get("issue_id")
     if not isinstance(issue_id, str) or not issue_id:
         return "chat"
@@ -135,9 +165,9 @@ def completion(task_id, agent_id):
     start = parse_time(started_at)
     if start is None:
         raise Unconfirmed("実行の始めの時刻を読めず、コメントを照合できませんでした")
-    if wrote_final_comment(task_id, issue_id, started_at, start):
+    if wrote_final_comment(task_id, issue_id, started_at, start, deadline):
         return "comment"
-    if recorded_no_action(task_id, agent_id, issue_id, started_at, start):
+    if recorded_no_action(task_id, agent_id, issue_id, started_at, start, deadline):
         return "no_action"
     raise Unconfirmed("この実行は、まだタスクに最後のコメントを書いていません")
 
@@ -163,6 +193,348 @@ def read_task_id(module):
     if outside:
         raise Unconfirmed("実行の外で、実行の終わりを確認できず、続けさせます")
     raise Unconfirmed("実行の ID を読めず、実行の終わりを確認できませんでした")
+
+
+class Unreadable(Exception):
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.kind = kind
+
+
+def private_to_self(info):
+    return info.st_uid == os.geteuid() and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+
+
+def open_rollout(path, codex_home):
+    if not isinstance(path, str) or not os.path.isabs(path) or os.path.normpath(path) != path:
+        raise Unreadable("path")
+    opened = []
+    try:
+        origin = os.open(codex_home, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        opened.append(origin)
+        origin_info = os.fstat(origin)
+        if not private_to_self(origin_info):
+            raise Unreadable("path")
+        rest = None
+        for base in dict.fromkeys((codex_home, os.path.realpath(codex_home))):
+            if not path.startswith(base + "/sessions/"):
+                continue
+            here = os.stat(base)
+            if (here.st_dev, here.st_ino) == (origin_info.st_dev, origin_info.st_ino):
+                rest = path[len(base) + len("/sessions/"):]
+                break
+        if rest is None:
+            raise Unreadable("path")
+        names = rest.split("/")
+        if len(names) > 4 or any(not PATH_NAME_RE.match(n) or n in (".", "..") for n in names):
+            raise Unreadable("path")
+        if not names[-1].startswith("rollout-") or not names[-1].endswith(".jsonl"):
+            raise Unreadable("path")
+        parent = origin
+        for name in ["sessions"] + names[:-1]:
+            parent = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+            opened.append(parent)
+            if not private_to_self(os.fstat(parent)):
+                raise Unreadable("path")
+        fd = os.open(names[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or not private_to_self(info):
+                raise Unreadable("path")
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd, info
+    except OSError:
+        raise Unreadable("path") from None
+    finally:
+        for fd in opened:
+            os.close(fd)
+
+
+def read_rollout(fd, info):
+    try:
+        if info.st_size > ROLLOUT_MAX_BYTES:
+            raise Unreadable("size")
+        chunks = []
+        total = 0
+        while total <= ROLLOUT_MAX_BYTES:
+            chunk = os.read(fd, min(1 << 20, ROLLOUT_MAX_BYTES + 1 - total))
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(chunk)
+            total += len(chunk)
+        raise Unreadable("size")
+    except OSError:
+        raise Unreadable("path") from None
+    finally:
+        os.close(fd)
+
+
+def load_line(line):
+    try:
+        value = json.loads(line.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        raise Unreadable("format") from None
+    if not isinstance(value, dict) or not isinstance(value.get("type"), str):
+        raise Unreadable("format")
+    return value
+
+
+def need_dict(value):
+    if not isinstance(value, dict):
+        raise Unreadable("format")
+    return value
+
+
+def key_of(text):
+    if not isinstance(text, str) or not SESSION_KEY_RE.match(text):
+        raise Unreadable("format")
+    return int(text)
+
+
+def check_command_sessions(listed):
+    need_dict(listed)
+    if set(listed) != COMMAND_SESSION_FIELDS:
+        raise Unreadable("format")
+    sessions = need_dict(listed["sessions"])
+    if not isinstance(listed["polling_unavailable"], bool) or type(listed["omitted"]) is not int:
+        raise Unreadable("format")
+    for name, value in sessions.items():
+        key = key_of(name)
+        if value is None:
+            continue
+        need_dict(value)
+        if (set(value) != SESSION_FIELDS or value["status"] not in ("Running", "Exited")
+                or not isinstance(value["in_use"], bool) or type(value["session_id"]) is not int or value["session_id"] != key):
+            raise Unreadable("format")
+    return sessions
+
+
+def scan_lines(data, turn_id):
+    lines = data.split(b"\n")
+    try:
+        first = load_line(lines[0])
+    except Unreadable:
+        raise Unreadable("version") from None
+    meta = first.get("payload")
+    if first["type"] != "session_meta" or not isinstance(meta, dict) or meta.get("cli_version") not in CODEX_VERSIONS:
+        raise Unreadable("version")
+    if lines.pop():
+        raise Unreadable("format")
+    mark = None
+    started = False
+    opened = {}
+    closed = set()
+    omitted = False
+    for line in lines[1:]:
+        entry = load_line(line)
+        kind = entry["type"]
+        if kind == "session_meta":
+            raise Unreadable("format")
+        if kind in TOP_TYPES and kind != "world_state":
+            continue
+        payload = need_dict(entry.get("payload"))
+        if kind == "world_state":
+            state = need_dict(payload.get("state"))
+            if not isinstance(payload.get("full"), bool) or not set(state) <= set(STATE_KEYS):
+                raise Unreadable("format")
+            if "command_sessions" not in state:
+                continue
+            sessions = check_command_sessions(state["command_sessions"])
+            listed = state["command_sessions"]
+            if listed["omitted"] >= 1 or listed["polling_unavailable"]:
+                omitted = True
+            for name, value in sessions.items():
+                key = int(name)
+                running = value is not None and value["status"] == "Running"
+                if key in opened and not running:
+                    raise Unreadable("format")
+                if running and key not in opened and key not in closed:
+                    if payload["full"]:
+                        raise Unreadable("format")
+                    opened[key] = mark
+            continue
+        if kind == "event_msg":
+            if payload.get("type") not in EVENT_TYPES:
+                raise Unreadable("format")
+            if payload["type"] == "task_started":
+                if not isinstance(payload.get("turn_id"), str):
+                    raise Unreadable("format")
+                mark = payload["turn_id"]
+                started = started or mark == turn_id
+            elif payload["type"] == "item_completed":
+                item = need_dict(payload.get("item"))
+                if item.get("type") not in ITEM_TYPES:
+                    raise Unreadable("format")
+                if item["type"] == "CommandExecution":
+                    key = key_of(item.get("process_id"))
+                    if key in opened:
+                        closed.add(key)
+                        del opened[key]
+            continue
+        if kind == "response_item":
+            if payload.get("type") not in RESPONSE_TYPES:
+                raise Unreadable("format")
+            continue
+        raise Unreadable("format")
+    if omitted:
+        raise Unreadable("omitted")
+    if not started:
+        raise Unreadable("turn")
+    return sorted(key for key, owner in opened.items() if owner == turn_id)
+
+
+def scan_rollout(path, codex_home, turn_id):
+    try:
+        fd, info = open_rollout(path, codex_home)
+        return scan_lines(read_rollout(fd, info), turn_id)
+    except Unreadable as e:
+        return e.kind
+
+
+def wait_readable(fd, seconds):
+    ready, _, _ = select.select([fd], [], [], seconds)
+    return bool(ready)
+
+
+def pause(seconds):
+    time.sleep(seconds)
+
+
+def codex_home():
+    return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+
+
+def scan_reply(stop_input):
+    found = scan_rollout(stop_input.get("transcript_path"), codex_home(), stop_input["turn_id"])
+    if isinstance(found, list):
+        return json.dumps({"keys": found}).encode("ascii")
+    return json.dumps({"kind": found}).encode("ascii")
+
+
+def open_fd_limit():
+    try:
+        limit = os.sysconf("SC_OPEN_MAX")
+    except (ValueError, OSError):
+        return 1024
+    return limit if limit > 0 else 1024
+
+
+def run_scan_child(stop_input, write_fd):
+    status = 1
+    try:
+        null = os.open("/dev/null", os.O_RDWR)
+        for target in (0, 1, 2):
+            os.dup2(null, target)
+        os.dup2(write_fd, 3)
+        os.closerange(4, open_fd_limit())
+        data = scan_reply(stop_input)
+        while data:
+            data = data[os.write(3, data):]
+        status = 0
+    except BaseException:
+        status = 1
+    finally:
+        os._exit(status)
+
+
+def parse_reply(data):
+    try:
+        reply = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return "child"
+    if not isinstance(reply, dict) or len(reply) != 1:
+        return "child"
+    if "keys" in reply:
+        keys = reply["keys"]
+        if not isinstance(keys, list):
+            return "child"
+        previous = -1
+        for key in keys:
+            if type(key) is not int or not 0 <= key < KEY_LIMIT or key <= previous:
+                return "child"
+            previous = key
+        return keys
+    kind = reply.get("kind")
+    if isinstance(kind, str) and kind in SCAN_KINDS:
+        return kind
+    return "child"
+
+
+def end_child(pid):
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+    try:
+        os.waitpid(pid, os.WNOHANG)
+    except OSError:
+        pass
+
+
+def collect_reply(pid, read_fd, end):
+    chunks = []
+    total = 0
+    try:
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                end_child(pid)
+                return "time"
+            if not wait_readable(read_fd, left):
+                continue
+            chunk = os.read(read_fd, REPLY_MAX_BYTES + 1)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > REPLY_MAX_BYTES:
+                end_child(pid)
+                return "child"
+            chunks.append(chunk)
+        while True:
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                break
+            if end - time.monotonic() <= 0:
+                end_child(pid)
+                return "time"
+            pause(0.01)
+    except OSError:
+        end_child(pid)
+        return "child"
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        return "child"
+    return parse_reply(b"".join(chunks))
+
+
+def codex_leftovers(stop_input, deadline):
+    end = min(time.monotonic() + CODEX_SECONDS, deadline)
+    try:
+        read_fd, write_fd = os.pipe()
+    except OSError:
+        return "child"
+    try:
+        pid = os.fork()
+    except OSError:
+        os.close(read_fd)
+        os.close(write_fd)
+        return "child"
+    if pid == 0:
+        os.close(read_fd)
+        run_scan_child(stop_input, write_fd)
+    os.close(write_fd)
+    try:
+        return collect_reply(pid, read_fd, end)
+    finally:
+        os.close(read_fd)
+
+
+def codex_reason(keys):
+    shown = [str(key) for key in keys[:LISTED_KEYS]]
+    if len(keys) > LISTED_KEYS:
+        shown.append("ほか %d 件" % (len(keys) - LISTED_KEYS))
+    return "Codex の実行中のコマンドのセッション " + "、".join(shown)
 
 
 def pending_items(stop_input):
@@ -227,13 +599,13 @@ def clear_count(path):
         pass
 
 
-def log_no_action(task_id):
+def append_log(name, text):
     directory = state_dir()
     old_umask = os.umask(0o077)
     try:
         os.makedirs(directory, mode=0o700, exist_ok=True)
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
-        fd = os.open(os.path.join(directory, "stop-no-action.log"), flags, 0o600)
+        fd = os.open(os.path.join(directory, name), flags, 0o600)
         try:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
@@ -241,16 +613,31 @@ def log_no_action(task_id):
             if stat.S_IMODE(info.st_mode) != 0o600:
                 os.fchmod(fd, 0o600)
             stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            os.write(fd, f"{stamp} {task_id}\n".encode("ascii"))
+            os.write(fd, f"{stamp} {text}\n".encode("ascii"))
         finally:
             os.close(fd)
-    except OSError:
-        sys.stderr.write(f"{MARK}: no_action で通しましたが、記録を書けませんでした。\n")
     finally:
         os.umask(old_umask)
 
 
+def log_no_action(task_id):
+    try:
+        append_log("stop-no-action.log", task_id)
+    except OSError:
+        sys.stderr.write(f"{MARK}: no_action で通しましたが、記録を書けませんでした。\n")
+
+
+def log_codex_unread(task_id, kind):
+    sys.stderr.write(f"{MARK}: Codex の作業の記録を確認できず、残った処理を確認しませんでした（{kind}）\n")
+    run = task_id if isinstance(task_id, str) and SESSION_RE.match(task_id) else "-"
+    try:
+        append_log("stop-codex-unread.log", f"{run} {kind}")
+    except OSError:
+        sys.stderr.write(f"{MARK}: 確認できなかった記録を書けませんでした。\n")
+
+
 def main():
+    deadline = time.monotonic() + STOP_SECONDS
     from_file = bool(os.environ.get("MULTICA_TASK_ENV_FILE", "").strip())
     if not from_file and not os.environ.get("MULTICA_TASK_ID", "").strip():
         return 0
@@ -266,12 +653,16 @@ def main():
         stop_input = None
         problems.append("Stop の入力を JSON として読めず、バックグラウンドの処理を確認できませんでした")
 
+    codex = None
+    if isinstance(stop_input, dict) and isinstance(stop_input.get("turn_id"), str):
+        codex = codex_leftovers(stop_input, deadline)
+
     task_id = None
     result = None
     try:
         module = load_task_env()
         task_id = read_task_id(module)
-        result = completion(task_id, os.environ.get("MULTICA_AGENT_ID", ""))
+        result = completion(task_id, os.environ.get("MULTICA_AGENT_ID", ""), deadline)
     except Unconfirmed as e:
         problems.append(str(e))
 
@@ -289,6 +680,10 @@ def main():
         return 0
 
     pending = pending_items(stop_input)
+    if isinstance(codex, str):
+        log_codex_unread(task_id, codex)
+    elif codex:
+        pending.append(codex_reason(codex))
     if pending:
         problems.append("バックグラウンドの処理か定期実行が残っています（%s）" % "、".join(pending))
 
