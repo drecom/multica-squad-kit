@@ -19,6 +19,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Install missing tools
+        env:
+          CI_INSTALL_CACHE_DIR: ${{ runner.temp }}/ci-install-cache
         run: bash scripts/ci-install.sh "$RUNNER_OS"
       - name: Repeat run-stops-test with records
         env:
