@@ -160,6 +160,16 @@ def open_state_dir(create):
     return open_checked_dir(None, path, create)
 
 
+def open_created(name, flags, mode, dir_fd):
+    for attempt in range(5):
+        try:
+            return os.open(name, flags, mode, dir_fd=dir_fd)
+        except FileNotFoundError:
+            if attempt == 4:
+                raise
+            time.sleep(0.002)
+
+
 def open_checked_dir(parent_fd, name, create):
     flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -171,7 +181,7 @@ def open_checked_dir(parent_fd, name, create):
             os.mkdir(name, 0o700, dir_fd=parent_fd)
         except FileExistsError:
             pass
-        fd = os.open(name, flags, dir_fd=parent_fd)
+        fd = open_created(name, flags, 0o700, parent_fd)
     try:
         check_owned(os.fstat(fd), stat.S_ISDIR)
     except OSError:
@@ -197,7 +207,7 @@ def append_record(record, now_struct):
             os.close(state_fd)
         try:
             flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-            fd = os.open(time.strftime("%Y-%m", now_struct) + ".jsonl", flags, 0o600, dir_fd=dir_fd)
+            fd = open_created(time.strftime("%Y-%m", now_struct) + ".jsonl", flags, 0o600, dir_fd)
             try:
                 check_owned(os.fstat(fd), stat.S_ISREG)
                 os.write(fd, (json.dumps(record, ensure_ascii=True) + "\n").encode("ascii"))

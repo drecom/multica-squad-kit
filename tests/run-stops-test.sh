@@ -769,4 +769,66 @@ jq -se 'length == 10 and (map(.session) | unique | length == 10) and all(.[]; .r
 	"$state"/run-stops/*.jsonl >/dev/null || fail "StopFailure: 異なる実行の記録が 10 行必要: $(cat "$state"/run-stops/*.jsonl)"
 echo 'PASS 同時実行: SessionStart の始めの長さ、SessionEnd と StopFailure の理由がそれぞれ 10 件残る'
 
+run_with_enoent() {
+	local config_dir=
+	if [[ $1 != "$hook" ]]; then config_dir=$config; fi
+	hook_rc=0
+	env -i PATH="$PATH" HOME="$home" MULTICA_TASK_ID="$task_id" MULTICA_AGENT_ID="$agent_id" \
+		${config_dir:+CLAUDE_CONFIG_DIR="$config_dir"} SQUAD_KIT_STATE_DIR="$state" python3 -I -c '
+import os
+import re
+import runpy
+import sys
+
+script, target, failures = sys.argv[1:]
+remaining = int(failures)
+real_open = os.open
+pattern = re.compile(target)
+
+def open_with_enoent(name, flags, mode=0o777, *, dir_fd=None):
+    global remaining
+    if remaining and pattern.fullmatch(name):
+        remaining -= 1
+        raise FileNotFoundError(name)
+    return real_open(name, flags, mode, dir_fd=dir_fd)
+
+os.open = open_with_enoent
+runpy.run_path(script, run_name="__main__")
+' "$1" "$3" "$4" <<<"$2" >"$test_dir/out" 2>"$test_dir/err" || hook_rc=$?
+}
+
+month_file_pattern='[0-9]{4}-[0-9]{2}\.jsonl'
+fresh
+run_with_enoent "$hook" "$(input rate_limit "$uuid")" "$month_file_pattern" 4
+expect_silent_pass 'StopFailure: 月のファイルで ENOENT が 4 回'
+record_lines | jq -se --arg s "$uuid" 'length == 1 and .[0].session == $s and .[0].reason == "rate_limit"' >/dev/null ||
+	fail 'StopFailure: ENOENT が 4 回なら記録が 1 行残るはず'
+fresh
+run_with_enoent "$hook" "$(input rate_limit "$uuid")" "$month_file_pattern" 5
+expect_no_record 'StopFailure: 月のファイルで ENOENT が 5 回'
+echo 'PASS StopFailure: 月のファイルで ENOENT が 4 回なら記録し、5 回なら記録しない'
+
+fresh
+run_with_enoent "$start_hook" "$(start_input "$sid" "$transcript")" start 5
+expect_silent_pass 'SessionStart: start で ENOENT が 5 回'
+[[ -f $(start_file "$sid") && $(cat "$(start_file "$sid")") == 'task-1 0' ]] ||
+	fail 'SessionStart: ENOENT が 5 回なら始めの長さが残るはず'
+fresh
+run_with_enoent "$start_hook" "$(start_input "$sid" "$transcript")" start 6
+expect_silent_pass 'SessionStart: start で ENOENT が 6 回'
+[[ ! -e $(start_file "$sid") ]] || fail 'SessionStart: ENOENT が 6 回なら始めの長さは残らないはず'
+echo 'PASS SessionStart: start で ENOENT が 5 回なら記録し、6 回なら記録しない'
+
+fresh
+line_max "$sid" 5 >"$transcript"
+set_start "$sid" 0
+run_with_enoent "$end_hook" "$(end_input "$sid" "$transcript")" "$month_file_pattern" 4
+expect_record 'SessionEnd: 月のファイルで ENOENT が 4 回'
+fresh
+line_max "$sid" 5 >"$transcript"
+set_start "$sid" 0
+run_with_enoent "$end_hook" "$(end_input "$sid" "$transcript")" "$month_file_pattern" 5
+expect_no_record 'SessionEnd: 月のファイルで ENOENT が 5 回'
+echo 'PASS SessionEnd: 月のファイルで ENOENT が 4 回なら記録し、5 回なら記録しない'
+
 echo 'PASS suite run-stops: 止まった理由を残すフックの確認'
