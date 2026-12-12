@@ -231,13 +231,6 @@ elif name == 'getent':
     if not state.get('user_exists'):
         sys.exit(2)
     print(f'vm-user:x:1000:1000::{home}:/bin/bash')
-elif name == 'useradd':
-    assert args == ['--create-home', '--shell', '/bin/bash', 'vm-user'], args
-    state['user_exists'] = True
-    home.mkdir(parents=True, exist_ok=True)
-    for kind in ('subuid', 'subgid'):
-        with (root / 'etc' / kind).open('a') as target:
-            target.write('vm-user:100000:65536\n')
 elif name == 'usermod':
     option, span, user = args
     assert user == 'vm-user' and option in ('--add-subuids', '--add-subgids'), args
@@ -285,17 +278,9 @@ elif name == 'docker':
         print(json.dumps(state.get('security', ['name=seccomp,profile=builtin', 'name=rootless'])))
     else:
         assert args == ['run', '--rm', 'hello-world'], args
-        if state.get('post_mount_directory'):
-            (root / 'mnt/c').mkdir(parents=True, exist_ok=True)
         if state.get('post_mount'):
             with open(root / 'proc/self/mountinfo', 'a') as mountinfo:
-                mountinfo.write('11 1 0:2 / /mnt/c rw - 9p C:\\ rw\n')
-elif name == 'sudo':
-    assert args == ['-n', 'true'], args
-    sys.exit(0 if state.get('sudo') else 1)
-elif name == 'cmd.exe':
-    assert args == ['/c', 'exit', '0'], args
-    sys.exit(0 if state.get('windows_exec') else 1)
+                mountinfo.write('11 1 0:2 / /host rw - 9p host rw\n')
 elif name == 'bash':
     assert args == ['-lc', 'printf "%s\\n" "$PATH"'], args
     print(os.environ['PATH'])
@@ -310,7 +295,7 @@ else:
 state_file.write_text(json.dumps(state))
 PY
 chmod +x "$test_dir/guest-stub"
-for tool in id getent useradd usermod apt-get curl dpkg loginctl systemctl runuser dockerd-rootless-setuptool.sh docker sudo cmd.exe bash multica ps; do
+for tool in id getent usermod apt-get curl dpkg loginctl systemctl runuser dockerd-rootless-setuptool.sh docker bash multica ps; do
  ln -s ../guest-stub "$test_dir/guest-bin/$tool"
 done
 guest_root=$test_dir/guest-root
@@ -353,28 +338,28 @@ verify() {
  /bin/bash "$root/vm/guest/verify.sh" "$@" >"$test_dir/out" 2>"$test_dir/err"
 }
 reset_guest
-provision wsl vm-user
+find "$guest_root" -print | sort >"$test_dir/guest-paths-before"
+for script in provision verify; do
+ args=(unsupported)
+ if [[ $script == provision ]]; then args+=(vm-user); fi
+ if "$script" "${args[@]}"; then exit 1; fi
+ printf '%s: 対象は lima です。\n' "$script" >"$test_dir/expected-err"
+ cmp "$test_dir/expected-err" "$test_dir/err"
+ [[ ! -s $test_dir/guest-calls.jsonl ]]
+ find "$guest_root" -print | sort >"$test_dir/guest-paths-after"
+ cmp "$test_dir/guest-paths-before" "$test_dir/guest-paths-after"
+done
+echo 'PASS vm guest: 対象外の第 1 引数はゲストのコマンドを呼ばず、ファイルを作らずに拒む'
+
+reset_guest
+guest_state '{"user_exists":true,"groups":"vm-user sudo"}'
+provision lima vm-user
 python3 - "$test_dir" "$root" <<'PY'
 import json
 import sys
 from pathlib import Path
 base, source = map(Path, sys.argv[1:])
 root = base / 'guest-root'
-conf = (root / 'etc/wsl.conf').read_text()
-assert conf == '''[boot]
-systemd=true
-
-[automount]
-enabled=false
-mountFsTab=false
-
-[interop]
-enabled=false
-appendWindowsPath=false
-
-[user]
-default=vm-user
-''', conf
 unit = (root / 'etc/systemd/system/multica-squad-daemon.service').read_text()
 expected = (source / 'tests/fixtures/vm/multica-squad-daemon.service').read_text()
 assert unit == expected.replace('User=USER', 'User=vm-user'), unit
@@ -418,7 +403,7 @@ OnUnitActiveSec=1min
 [Install]
 WantedBy=timers.target
 ''', record_timer
-assert not any(item['command'] in ('multica', 'sudo') for item in calls)
+assert not any(item['command'] == 'multica' for item in calls)
 sources = (root / 'etc/apt/sources.list.d/docker.sources').read_text()
 assert 'URIs: https://download.docker.com/linux/ubuntu\n' in sources
 assert 'Architectures: arm64\n' in sources and 'Suites: noble\n' in sources
@@ -433,44 +418,41 @@ Architectures: arm64
 Signed-By: /etc/apt/keyrings/githubcli-archive-keyring.gpg
 ''', gh_sources
 PY
-cp "$guest_root/etc/wsl.conf" "$test_dir/first-wsl.conf"
+grep -qx 'vm-user:165536:65536' "$guest_root/etc/subuid"
+grep -qx 'vm-user:165536:65536' "$guest_root/etc/subgid"
 cp "$guest_root/etc/apt/sources.list.d/github-cli.sources" "$test_dir/first-gh-sources"
 cp "$guest_root/etc/systemd/system/multica-squad-daemon.service" "$test_dir/first-unit"
 cp "$guest_root/etc/systemd/system/multica-squad-record-server.service" "$test_dir/first-record-service"
 cp "$guest_root/etc/systemd/system/multica-squad-record-server.timer" "$test_dir/first-record-timer"
-provision_script=$guest_root/usr/local/lib/multica-squad-vm/provision.sh provision wsl vm-user
-cmp "$test_dir/first-wsl.conf" "$guest_root/etc/wsl.conf"
+provision_script=$guest_root/usr/local/lib/multica-squad-vm/provision.sh provision lima vm-user
 cmp "$test_dir/first-gh-sources" "$guest_root/etc/apt/sources.list.d/github-cli.sources"
 cmp "$test_dir/first-unit" "$guest_root/etc/systemd/system/multica-squad-daemon.service"
 cmp "$test_dir/first-record-service" "$guest_root/etc/systemd/system/multica-squad-record-server.service"
 cmp "$test_dir/first-record-timer" "$guest_root/etc/systemd/system/multica-squad-record-server.timer"
 [[ $(grep -c '^vm-user:' "$guest_root/etc/subuid") == 1 ]]
-echo 'PASS vm guest: WSL の使う人・道具・gh の公式の apt のリポジトリ・rootless Docker・linger・unit と記録の timer・閉じ込め設定を作り、配置済みから再実行しても同じになる'
+[[ $(grep -c '^vm-user:' "$guest_root/etc/subgid") == 1 ]]
+echo 'PASS vm guest: Lima で sudo の群にいる既存の使う人にも重ならない従属 ID を割り当て、道具・gh の公式の apt のリポジトリ・rootless Docker・linger・unit と記録の timer を設定する。配置済みから再実行しても同じになる'
 
 reset_guest
-guest_state '{"user_exists":true,"groups":"vm-user sudo"}'
-printf 'preserve Lima settings\n' >"$guest_root/etc/wsl.conf"
-provision lima vm-user
-grep -qx 'preserve Lima settings' "$guest_root/etc/wsl.conf"
-grep -qx 'vm-user:165536:65536' "$guest_root/etc/subuid"
-grep -qx 'vm-user:165536:65536' "$guest_root/etc/subgid"
-! grep -q '"command": "useradd"' "$test_dir/guest-calls.jsonl"
-provision lima vm-user
-[[ $(grep -c '^vm-user:' "$guest_root/etc/subuid") == 1 ]]
-echo 'PASS vm guest: Lima の既存の使う人と sudo を保ち、重ならない従属 ID を一度だけ割り当てる'
+if provision lima vm-user; then exit 1; fi
+printf 'provision: Lima の使う人が見つかりません。\n' >"$test_dir/expected-err"
+cmp "$test_dir/expected-err" "$test_dir/err"
+if grep -q '"command": "usermod"' "$test_dir/guest-calls.jsonl"; then exit 1; fi
+echo 'PASS vm guest: Lima の使う人がいないときは従属 ID の設定前に止まる'
 
-for state in '{"user_exists":true,"groups":"vm-user sudo"}' '{"user_exists":true,"groups":"vm-user docker"}' '{"uid":1000}'; do
+for state in '{"user_exists":true,"groups":"vm-user docker"}' '{"uid":1000}'; do
  reset_guest
  guest_state "$state"
- if provision wsl vm-user; then exit 1; fi
+ if provision lima vm-user; then exit 1; fi
  [[ -s $test_dir/err ]]
  ! grep -q '"command": "dockerd-rootless-setuptool.sh"' "$test_dir/guest-calls.jsonl"
 done
 for failure in 'apt-get update' 'curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o ROOT/etc/apt/keyrings/githubcli-archive-keyring.gpg' 'apt-get install -y gh' 'curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o ROOT/etc/apt/keyrings/docker.asc' 'systemctl start user@1000.service' 'dockerd-rootless-setuptool.sh install' 'docker context use rootless'; do
  reset_guest
+ guest_state '{"user_exists":true}'
  failure=${failure/ROOT/$guest_root}
  guest_state "{\"fail\":\"$failure\"}"
- if provision wsl vm-user; then exit 1; fi
+ if provision lima vm-user; then exit 1; fi
  [[ -s $test_dir/err ]]
  [[ ! -e $guest_root/etc/systemd/system/multica-squad-daemon.service ]]
 done
@@ -503,12 +485,6 @@ cmp "$test_dir/first-dns-conf" "$dns_conf"
 echo 'PASS vm guest: Lima は公開 DNS の設定を置き、最初の apt-get update より前に systemd-resolved を起動し直し、再実行しても同じになる'
 
 reset_guest
-provision wsl vm-user
-[[ ! -e $guest_root/etc/systemd/resolved.conf.d && ! -e $dns_conf ]]
-if calls_of | grep -q 'systemd-resolved'; then exit 1; fi
-echo 'PASS vm guest: WSL は公開 DNS の設定を置かず、systemd-resolved も起動し直さない'
-
-reset_guest
 guest_state '{"user_exists":true,"fail":"systemctl restart systemd-resolved"}'
 if provision lima vm-user; then exit 1; fi
 [[ -s $test_dir/err ]]
@@ -520,45 +496,32 @@ reset_guest
 guest_state '{"uid":1000}'
 verify lima
 grep -q '^SKIP verify: セットアップ前' "$test_dir/out"
-verify wsl
 grep -q '"command": "docker", "args": \["run", "--rm", "hello-world"\]' "$test_dir/guest-calls.jsonl"
 grep -q '^PASS verify: 接続先を記録する timer が有効' "$test_dir/out"
 ! grep -q '記録した接続先' "$test_dir/out"
 [[ ! -e $guest_home/.config/multica-squad-vm/server-url ]]
 finish_setup
-verify wsl
+verify lima
 grep -q '^PASS verify: 起動中のデーモンの環境' "$test_dir/out"
 grep -q '^PASS verify: 記録した接続先が起動中のデーモンと同じ' "$test_dir/out"
 [[ $(cat "$guest_home/.config/multica-squad-vm/server-url") == https://example.test ]]
-echo 'PASS vm guest: 両 VM の閉じ込め・Docker・自動起動を確認し、セットアップ後はデーモンの環境と記録した接続先も確認する'
+echo 'PASS vm guest: Lima の閉じ込め・Docker・自動起動を確認し、セットアップ後はデーモンの環境と記録した接続先も確認する'
 
 verify_denied() {
  if verify "$1"; then echo 'verify が失敗すべきケースで成功しました' >&2; exit 1; fi
  grep -q 'FAIL verify:' "$test_dir/err"
 }
-for state in '{"sudo":true}' '{"windows_exec":true}' '{"security":["name=seccomp"]}' '{"security":"invalid"}' '{"post_mount":true}' '{"enabled":false}' '{"timer_enabled":false}' '{"linger":"no"}' '{"fail":"docker run --rm hello-world"}' '{"fail":"docker info --format {{json .SecurityOptions}}"}'; do
+for state in '{"security":["name=seccomp"]}' '{"security":"invalid"}' '{"enabled":false}' '{"timer_enabled":false}' '{"linger":"no"}' '{"fail":"docker run --rm hello-world"}' '{"fail":"docker info --format {{json .SecurityOptions}}"}'; do
  reset_guest
  guest_state '{"uid":1000}'
  guest_state "$state"
- verify_denied wsl
-done
-for path in mnt/c/Users mnt/wsl/docker-desktop mnt/wsl/docker-desktop-bind-mounts proc/sys/fs/binfmt_misc/WSLInterop; do
- reset_guest
- guest_state '{"uid":1000}'
- mkdir -p "$guest_root/$path"
- verify_denied wsl
+ verify_denied lima
 done
 reset_guest
-guest_state '{"uid":1000}'
-mkdir -p "$guest_root/mnt/c"
-verify wsl
-guest_state '{"post_mount_directory":true}'
-verify wsl
-reset_guest
-guest_state '{"uid":1000}'
-mkdir -p "$guest_root/mnt"
-ln -s /elsewhere "$guest_root/mnt/c"
-verify_denied wsl
+guest_state '{"uid":1000,"post_mount":true}'
+verify_denied lima
+grep -Fxq 'PASS verify: ホストのファイルの共有がない' "$test_dir/out"
+grep -Fxq 'FAIL verify: ホストのファイルの共有がない' "$test_dir/err"
 reset_guest
 guest_state '{"uid":1000}'
 mkdir "$guest_root/Users"
@@ -570,20 +533,20 @@ for mount in '10 1 0:1 / /Users rw - virtiofs mount rw' '10 1 0:1 / /host rw - 9
  printf '%s\n' "$mount" >"$guest_root/proc/self/mountinfo"
  verify_denied lima
 done
-for mount in '10 1 0:1 / /mnt/c rw - ext4 /dev/sdb rw' '10 1 0:1 / /mnt/d rw - drvfs D: rw' '10 1 0:1 / /mnt/d rw - 9p D: rw' '10 1 0:1 / /mnt/d rw - 9p none rw,aname=drvfs;path=D:'; do
- printf '%s\n' "$mount" >"$guest_root/proc/self/mountinfo"
- verify_denied wsl
-done
+: >"$guest_root/proc/self/mountinfo"
+verify_denied lima
+grep -Fxq 'FAIL verify: ホストのファイルの共有がない' "$test_dir/err"
 rm "$guest_root/proc/self/mountinfo"
-verify_denied wsl
-echo 'PASS vm guest: 共有・鍵・Windows の実行・sudo・Desktop 統合・Docker・自動起動の各不一致と Docker 使用後の共有を検出する'
+verify_denied lima
+grep -Fxq 'FAIL verify: ホストのファイルの共有がない' "$test_dir/err"
+echo 'PASS vm guest: 共有・鍵・Docker・自動起動の各不一致、Docker 使用後の共有、mountinfo の空と欠落を検出する'
 
 for state in '{"daemon":{"status":"stopped","pid":null}}' '{"daemon_env":"multica CODEX_HOME=/wrong PATH=/usr/bin"}' '{"fail":"multica daemon status --output json"}' '{"fail":"ps eww -o command= -p 4242"}'; do
  reset_guest
  guest_state '{"uid":1000}'
  guest_state "$state"
  finish_setup
- verify_denied wsl
+ verify_denied lima
  [[ ! -e $guest_home/.config/multica-squad-vm/server-url ]]
 done
 echo 'PASS vm guest: セットアップ後の停止・違うデーモン環境・状態や環境の読み取り失敗を検出する'
@@ -593,14 +556,14 @@ guest_state '{"uid":1000,"server_url":"https://after.test/base/"}'
 finish_setup
 mkdir -p "$guest_home/.config/multica-squad-vm"
 printf 'https://stale.test\n' >"$guest_home/.config/multica-squad-vm/server-url"
-verify wsl
+verify lima
 [[ $(cat "$guest_home/.config/multica-squad-vm/server-url") == https://after.test/base ]]
 for state in '{"server_url":"http://bad.test"}' '{"server_url":5}' '{"daemon":{"status":"running","pid":4242}}'; do
  reset_guest
  guest_state '{"uid":1000}'
  guest_state "$state"
  finish_setup
- verify_denied wsl
+ verify_denied lima
  [[ ! -e $guest_home/.config/multica-squad-vm/server-url ]]
 done
 for fake in 'exit 0' 'mkdir -p "$HOME/.config/multica-squad-vm"; echo https://other.test >"$HOME/.config/multica-squad-vm/server-url"' 'exit 1'; do
@@ -608,7 +571,7 @@ for fake in 'exit 0' 'mkdir -p "$HOME/.config/multica-squad-vm"; echo https://ot
  guest_state '{"uid":1000}'
  printf '#!/bin/bash\n%s\n' "$fake" >"$test_dir/fake-record-server"
  record_server=$test_dir/fake-record-server finish_setup
- verify_denied wsl
+ verify_denied lima
  grep -q 'FAIL verify: 記録した接続先' "$test_dir/err"
 done
 echo 'PASS vm guest: verify は記録を今のデーモンの接続先にそろえ、記録できないときと記録が違うときは通さない'
