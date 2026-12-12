@@ -18,8 +18,8 @@ SquadKit は、Multica のスクワッドをプロジェクトごとに導入・
 | `setup.sh`、`lib/` | 質問、回答、ホスト準備、Multica への登録と導入の確認 |
 | `common/` | ロール・スクワッド・オートパイロット・共通スキルの原本、ガード、監視スクリプト、シェルと Codex の設定 |
 | `skeleton/` | 導入先で記入するリポジトリの指示、作業別のルール、プロジェクトの説明、検証スキルのひな形 |
-| `vm/` | Lima・WSL の VM とゲストの準備・起動・確認 |
-| `tests/` | シェルのテスト、CLI のスタブ、Python・PowerShell の補助 |
+| `vm/` | Lima の VM とゲストの準備・起動・確認 |
+| `tests/` | シェルのテスト、CLI のスタブ、Python の補助 |
 | `scripts/` | 構文確認、MANIFEST の生成、タグと Release の公開 |
 | `.github/` | CI と PR テンプレート |
 | `VERSION`、`CHANGELOG.md` | 配布するバージョンと変更点 |

@@ -5,6 +5,11 @@
 セットアップを再実行すると、StopFailure・SessionStart・SessionEnd の 3 フックが更新される。拡張を使うプロジェクトは `kit-version` をこのバージョンにそろえ、動いているタスクがないときに、同じホストのすべてのプロジェクトを再実行する（[更新の手順](manual.md#更新と途中で止まったあとの再実行)）。
 
 - macOS の同じホストで複数のエージェントが同時に止まったとき、ファイルの作成が競合して止まりの記録（StopFailure・SessionEnd）の行がまれに欠ける不具合を直した（#94）
+- Windows（WSL）への対応をやめ、配布物から `vm/wsl.ps1` を外した。WSL の中では Linux としてセットアップが進む
+
+  作成済みの WSL の VM は、Windows に対応していたバージョンの `wsl.ps1 delete` で消す。消すまで中に入るときは、[v1.6.1 の「中に入る」](https://github.com/drecom/multica-squad-kit/blob/v1.6.1/manual.md#中に入る)の手順どおりに `cmd /c "set WSLENV=&& wsl -d <名前>"` だけを使う。
+
+  `wsl -d` を直接実行すると、Windows の `WSLENV` に挙げた変数（トークンなど）が VM に渡ることがある。WSL に直接セットアップした場合、ホストへのアクセスにはそのディストリの設定がそのまま適用される。閉じ込めが有効になるのは専用 VM を使う場合に限る。
 
 ## v1.7.0
 

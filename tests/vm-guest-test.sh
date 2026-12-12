@@ -501,7 +501,10 @@ verify lima
 grep -q '^SKIP verify: セットアップ前' "$test_dir/out"
 grep -q '"command": "docker", "args": \["run", "--rm", "hello-world"\]' "$test_dir/guest-calls.jsonl"
 grep -q '^PASS verify: 接続先を記録する timer が有効' "$test_dir/out"
-! grep -q '記録した接続先' "$test_dir/out"
+if grep -Fq '記録した接続先' "$test_dir/out"; then
+ echo 'FAIL vm guest: セットアップ前に記録した接続先を確認しました' >&2
+ exit 1
+fi
 [[ ! -e $guest_home/.config/multica-squad-vm/server-url ]]
 finish_setup
 verify lima
