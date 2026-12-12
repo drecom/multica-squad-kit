@@ -76,31 +76,102 @@ show_failure() {
 	fi
 }
 
+summarize_diag() {
+	python3 -I - "$1" "$prefix" "$job" "$2" "$3" <<'PY'
+import errno
+import json
+import os
+import sys
+from pathlib import Path
+
+directory, prefix, job, copy, iteration = sys.argv[1:]
+
+
+def count_retried(events):
+    after_mkdir = None
+    pending = set()
+    retried = 0
+    for event in events:
+        if event["kind"] != "call" or event["fn"] not in ("open", "mkdir"):
+            continue
+        key = (event["args"][0], event["kwargs"].get("dir_fd", "None"))
+        error = event.get("error")
+        if event["fn"] == "mkdir":
+            pending.discard(key)
+            after_mkdir = key if error is None or error["errno"] == errno.EEXIST else None
+            continue
+        creates = int(event["args"][1]) & os.O_CREAT
+        if error and error["errno"] == errno.ENOENT:
+            if creates or key == after_mkdir:
+                pending.add(key)
+        elif key in pending:
+            if error is None:
+                retried += 1
+            pending.remove(key)
+        after_mkdir = None
+    return retried
+
+
+times = []
+retried = 0
+for hook in ("stop-failure", "session-start", "session-end"):
+    durations = []
+    for path in Path(directory).glob(f"{hook}-*.jsonl"):
+        with path.open(encoding="ascii") as handle:
+            first = handle.readline()
+            if not first:
+                continue
+            start = json.loads(first)
+            if start["kind"] != "start":
+                continue
+            events = [json.loads(line) for line in handle]
+        retried += count_retried(events)
+        session = start.get("session")
+        if isinstance(session, str) and session.startswith(prefix) and events and events[-1]["kind"] == "end":
+            durations.append((events[-1]["t"] - start["t0"]) / 1_000_000)
+    times.append(
+        f"REPRO TIME job={job} copy={copy} iter={iteration} hook={hook} "
+        f"count={len(durations)} max_ms={max(durations, default=0):.3f}"
+    )
+
+print(retried)
+print(*times, sep="\n")
+PY
+}
+
 run_copy() {
-	local index=$1 dir=$2 count=0 fails=0 deadline status out err
+	local index=$1 dir=$2 count=0 fails=0 total_retried=0 retried deadline status out err summary
 	deadline=$(($(date +%s) + seconds))
 	out=$work/out-$index
 	err=$work/err-$index
+	summary=$work/summary-$index
 	while [[ $(date +%s) -lt $deadline ]]; do
 		if [[ -n $iterations && $count -ge $iterations ]]; then break; fi
 		count=$((count + 1))
 		rm -rf "$dir/tmp/repro-diag"
 		mkdir -p "$dir/tmp/repro-diag"
 		status=0
+		retried=0
 		if [[ $mode == diag ]]; then
 			(cd "$dir" && PATH="$dir/tmp/repro-bin:$PATH" bash tests/run-stops-test.sh >"$out" 2>"$err") || status=$?
+			summarize_diag "$dir/tmp/repro-diag" "$index" "$count" >"$summary"
+			{
+				read -r retried
+				cat
+			} <"$summary"
+			total_retried=$((total_retried + retried))
 		else
 			(cd "$dir" && bash tests/run-stops-test.sh >"$out" 2>"$err") || status=$?
 		fi
 		if [[ $status -eq 0 ]]; then
-			printf 'REPRO PASS job=%s copy=%s iter=%s\n' "$job" "$index" "$count"
+			printf 'REPRO PASS job=%s copy=%s iter=%s retried=%s\n' "$job" "$index" "$count" "$retried"
 		else
 			fails=$((fails + 1))
-			printf 'REPRO FAIL job=%s copy=%s iter=%s status=%s\n' "$job" "$index" "$count" "$status"
+			printf 'REPRO FAIL job=%s copy=%s iter=%s status=%s retried=%s\n' "$job" "$index" "$count" "$status" "$retried"
 			show_failure "$dir" "$out" "$err"
 		fi
 	done
-	printf '%s %s\n' "$count" "$fails" >"$work/count-$index"
+	printf '%s %s %s\n' "$count" "$fails" "$total_retried" >"$work/count-$index"
 }
 
 index=1
@@ -118,12 +189,14 @@ wait
 
 runs=0
 fails=0
+total_retried=0
 index=1
 while [[ $index -le $copies ]]; do
-	read -r count failed <"$work/count-$index"
+	read -r count failed retried <"$work/count-$index"
 	runs=$((runs + count))
 	fails=$((fails + failed))
+	total_retried=$((total_retried + retried))
 	index=$((index + 1))
 done
-printf 'REPRO SUMMARY job=%s mode=%s commit=%s runs=%s fails=%s\n' "$job" "$mode" "$commit" "$runs" "$fails"
+printf 'REPRO SUMMARY job=%s mode=%s commit=%s runs=%s fails=%s retried=%s\n' "$job" "$mode" "$commit" "$runs" "$fails" "$total_retried"
 if [[ $fails -gt 0 ]]; then exit 1; fi
