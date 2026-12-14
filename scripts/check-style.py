@@ -244,7 +244,7 @@ def check_file(path):
         elif heading:
             flush()
             if heading_open:
-                report(number, '文書の種類ごとの構成', '見出しのすぐ後に見出しを続けず、節の結論を書く')
+                report(number, '文書の種類ごとの構成', '見出しのすぐ後に見出しを続けず、セクションの結論を書く')
             level = len(heading.group(1))
             if level == 1:
                 h1_count += 1

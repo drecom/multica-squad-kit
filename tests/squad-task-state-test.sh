@@ -174,7 +174,7 @@ open(path, "w", encoding="utf-8").write(text.replace(old, new))
 PY
 }
 expect_ends_with() {
-	[[ $(body) == *"$1" ]] || fail "$2: 節の下の本文が変わっています。本文: $(body)"
+	[[ $(body) == *"$1" ]] || fail "$2: セクションの下の本文が変わっています。本文: $(body)"
 }
 
 BODY=$'説明の文。\n\n## 手順\n\n1. 作る\n2. 確認する\n'
@@ -182,12 +182,12 @@ EMPTY_TABLE=$'\n| 日付 | 決めたこと | 決めた人 | 根拠 |\n| --- | --
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶ 実装を始めた "$C1"
-expect_status 0 '節がないとき起点から作る'
-[[ $out == '今の状態: 書いた 16 行' ]] || fail "節を作る: 出力が違います: $out"
-expect_body $'## 今の状態\n\n今の状態: 実装（エージェントの番）。人間がすること: なし\n\n| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 要件 | ⏭ | 節を作る前（記録なし） |  |\n| 設計 | ⏭ | 節を作る前（記録なし） |  |\n| 実装 | ▶ | 実装を始めた | [コメント](mention://comment/'"$C1"$') |\n| レビュー | — |  |  |\n| E2E | — |  |  |\n| マージの判断 | — |  |  |\n'"$EMPTY_TABLE"$'\n\n説明の文。\n\n## 手順\n\n1. 作る\n2. 確認する\n' '節を作る'
-expect_calls "multica issue update $TASK --description-file" '節を作る: 本文を書く'
-expect_calls '--description-base-revision 1' '節を作る: 読んだバージョンを渡す'
-expect_calls 'issue comment' '節を作る: コメントの呼び出しはない' not
+expect_status 0 'セクションがないとき起点から作る'
+[[ $out == '今の状態: 書いた 16 行' ]] || fail "セクションを作る: 出力が違います: $out"
+expect_body $'## 今の状態\n\n今の状態: 実装（エージェントの番）。人間がすること: なし\n\n| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 要件 | ⏭ | セクションを作る前（記録なし） |  |\n| 設計 | ⏭ | セクションを作る前（記録なし） |  |\n| 実装 | ▶ | 実装を始めた | [コメント](mention://comment/'"$C1"$') |\n| レビュー | — |  |  |\n| E2E | — |  |  |\n| マージの判断 | — |  |  |\n'"$EMPTY_TABLE"$'\n\n説明の文。\n\n## 手順\n\n1. 作る\n2. 確認する\n' 'セクションを作る'
+expect_calls "multica issue update $TASK --description-file" 'セクションを作る: 本文を書く'
+expect_calls '--description-base-revision 1' 'セクションを作る: 読んだバージョンを渡す'
+expect_calls 'issue comment' 'セクションを作る: コメントの呼び出しはない' not
 
 run stage "$TASK" 実装 ▶ 実装を始めた "$C1"
 expect_status 0 '同じ書き込みの繰り返し'
@@ -197,9 +197,9 @@ expect_status 0 '同じ書き込みの繰り返し'
 run now "$TASK" --turn human --human 'マージの判断を頼む' --comment "$C2"
 expect_status 0 '人間の番'
 expect_row "今の状態: 実装（人間の番）。人間がすること: マージの判断を頼む（[依頼](mention://comment/$C2)）" '人間の番'
-expect_calls 'issue update' '節があれば本文を書き換えない: 1 回目だけ'
-[[ $(calls | grep -c 'issue update') == 1 && $(calls | grep -c 'issue edit-description') == 1 ]] || fail "節があるとき edit-description で節だけを置き換えるはずです: $(calls)"
-[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '人間の番: 節の外が変わっています'
+expect_calls 'issue update' 'セクションがあれば本文を書き換えない: 1 回目だけ'
+[[ $(calls | grep -c 'issue update') == 1 && $(calls | grep -c 'issue edit-description') == 1 ]] || fail "セクションがあるとき edit-description でセクションだけを置き換えるはずです: $(calls)"
+[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '人間の番: セクションの外が変わっています'
 
 run now "$TASK" --turn agent
 expect_status 0 'エージェントの番'
@@ -231,7 +231,7 @@ expect_row '| 実装 | ▶ | コンフリクトを直す | [コメント](mentio
 expect_row '| レビュー | — |  |  |' '戻ると後の工程が — に戻る'
 expect_row '| E2E | — |  |  |' '戻ると後の工程が — に戻る'
 expect_row '| マージの判断 | — |  |  |' '戻ると後の工程が — に戻る'
-expect_row '| 要件 | ⏭ | 節を作る前（記録なし） |  |' '戻っても前の工程は変えない'
+expect_row '| 要件 | ⏭ | セクションを作る前（記録なし） |  |' '戻っても前の工程は変えない'
 [[ $(stage_rows) == 6 ]] || fail "工程の表が 6 行ではありません: $(stage_rows)"
 
 run stage "$TASK" 設計 ▶ '設計を変える' "$C1" --turn agent
@@ -245,12 +245,12 @@ for row in 設計 実装 レビュー E2E マージの判断; do
 	expect_row "| $row | — |  |  |" "要件へ戻ると ${row} が — に戻る"
 done
 expect_row '今の状態: 要件（エージェントの番）。人間がすること: なし' '要件へ戻る'
-[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '工程の移り: 節の外が変わっています'
+[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '工程の移り: セクションの外が変わっています'
 
 reset "$BODY"
 run stage "$TASK" 設計 ▶
 expect_status 0 '設計を起点に作る'
-expect_row '| 要件 | ⏭ | 節を作る前（記録なし） |  |' '設計を起点に作る: 要件は ▶ にならない'
+expect_row '| 要件 | ⏭ | セクションを作る前（記録なし） |  |' '設計を起点に作る: 要件は ▶ にならない'
 expect_row '| 設計 | ▶ |  |  |' '設計を起点に作る'
 run stage "$TASK" 設計 ⏭ '短縮フローの設計は飛ばす'
 expect_status 0 '短縮フロー: 設計を飛ばす'
@@ -268,16 +268,16 @@ reset "$BODY"
 run now "$TASK" --turn human --human 'マージの判断' --comment "$C1" --stage マージの判断
 expect_status 0 'マージの判断を起点に作る'
 [[ $out != *'今の状態の工程が合わない'* ]] || fail "マージの判断を起点に作る: 知らせてはいけません: $out"
-expect_row '| 実装 | ⏭ | 節を作る前（記録なし） |  |' 'マージの判断を起点に作る'
+expect_row '| 実装 | ⏭ | セクションを作る前（記録なし） |  |' 'マージの判断を起点に作る'
 reset "$BODY"
 run decision "$TASK" '合意した要件' 安藤 "$C2" --stage 設計
-expect_status 0 '決めたことで節を作る'
-expect_row '| 設計 | ▶ |  |  |' '決めたことで節を作る'
-expect_row "| 7/14 | 合意した要件 | 安藤 | [返事](mention://comment/$C2) |" '決めたことで節を作る: 日付は根拠のコメントの日'
+expect_status 0 '決めたことでセクションを作る'
+expect_row '| 設計 | ▶ |  |  |' '決めたことでセクションを作る'
+expect_row "| 7/14 | 合意した要件 | 安藤 | [返事](mention://comment/$C2) |" '決めたことでセクションを作る: 日付は根拠のコメントの日'
 reset "$BODY"
 run now "$TASK" --turn agent
 expect_status 1 '--stage がない'
-[[ $err == *'今の状態の節がない（--stage が要る）'* ]] || fail "--stage がない: 理由がありません: $err"
+[[ $err == *'今の状態のセクションがない（--stage が要る）'* ]] || fail "--stage がない: 理由がありません: $err"
 expect_calls 'issue update' '--stage がない: 何も書かない' not
 expect_calls 'issue edit-description' '--stage がない: 何も書かない' not
 expect_body "$BODY" '--stage がない'
@@ -315,7 +315,7 @@ done
 [[ $(decision_rows) == 30 ]] || fail "決めたことが 30 件で行が消えています: $(decision_rows)"
 [[ $out == *'今の状態: 書いた 46 行'* && $out == *'今の状態の行数: 46（目安 40 を超えた）'* ]] || fail "30 件の出力: $out"
 [[ $(stage_rows) == 6 ]] || fail '30 件でも工程の表は 6 行です'
-[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '30 件: 節の外が変わっています'
+[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] || fail '30 件: セクションの外が変わっています'
 
 for count in 20 120; do
 	reset "$BODY"
@@ -418,34 +418,34 @@ expect_status 2 'check の文が空'
 
 reset "$BODY"
 run show "$TASK"
-expect_status 1 '節がない show'
-[[ $out == '' && $err == *'今の状態の節がない'* ]] || fail "節がない show: 出力が違います: $out / $err"
+expect_status 1 'セクションがない show'
+[[ $out == '' && $err == *'今の状態のセクションがない'* ]] || fail "セクションがない show: 出力が違います: $out / $err"
 run stage "$TASK" 実装 ▶
 run show "$TASK"
 expect_status 0 'show'
-[[ $out == *'## 今の状態'* && $out == *'今の状態: 16 行'* ]] || fail "show: 節と行数が出るはずです: $out"
-[[ $out != *'説明の文。'* ]] || fail 'show: 節の外を出してはいけません'
+[[ $out == *'## 今の状態'* && $out == *'今の状態: 16 行'* ]] || fail "show: セクションと行数が出るはずです: $out"
+[[ $out != *'説明の文。'* ]] || fail 'show: セクションの外を出してはいけません'
 
-reset $'## 今の状態\n\nここは人間が書いた節で、目印がない。\n\n## 手順\n\n本文\n'
+reset $'## 今の状態\n\nここは人間が書いたセクションで、目印がない。\n\n## 手順\n\n本文\n'
 run stage "$TASK" 実装 ▶
-expect_status 0 '目印のない節（先頭）'
-[[ $out == '今の状態: 書いた 16 行' && $out != *作り直した* ]] || fail "目印のない節（先頭）: 作り直してはいけません: $out"
-[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail '目印のない節（先頭）: 節が本文に残るはずです'
-[[ $(body | head -n 1) == '## 今の状態' && $(body | sed -n 3p) == '今の状態: 実装（エージェントの番）。人間がすること: なし' ]] || fail '目印のない節（先頭）: 節が先頭に新しく作られるはずです'
-body | grep -qxF 'ここは人間が書いた節で、目印がない。' || fail '目印のない節（先頭）: 本文が消えています'
-expect_calls 'issue comment add' '目印のない節（先頭）: 添付しない' not
+expect_status 0 '目印のないセクション（先頭）'
+[[ $out == '今の状態: 書いた 16 行' && $out != *作り直した* ]] || fail "目印のないセクション（先頭）: 作り直してはいけません: $out"
+[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail '目印のないセクション（先頭）: セクションが本文に残るはずです'
+[[ $(body | head -n 1) == '## 今の状態' && $(body | sed -n 3p) == '今の状態: 実装（エージェントの番）。人間がすること: なし' ]] || fail '目印のないセクション（先頭）: セクションが先頭に新しく作られるはずです'
+body | grep -qxF 'ここは人間が書いたセクションで、目印がない。' || fail '目印のないセクション（先頭）: 本文が消えています'
+expect_calls 'issue comment add' '目印のないセクション（先頭）: 添付しない' not
 run now "$TASK" --turn agent
-[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail '目印のない節（先頭）: 2 回目も節が残るはずです'
-body | grep -qxF 'ここは人間が書いた節で、目印がない。' || fail '目印のない節（先頭）: 2 回目で本文が消えています'
+[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail '目印のないセクション（先頭）: 2 回目もセクションが残るはずです'
+body | grep -qxF 'ここは人間が書いたセクションで、目印がない。' || fail '目印のないセクション（先頭）: 2 回目で本文が消えています'
 
-reset $'説明の文。\n\n## 今の状態\n\n途中にある、目印のない節。\n\n## 手順\n\n本文\n'
+reset $'説明の文。\n\n## 今の状態\n\n途中にある、目印のないセクション。\n\n## 手順\n\n本文\n'
 run stage "$TASK" 実装 ▶
-expect_status 0 '目印のない節（途中）'
-[[ $out != *作り直した* ]] || fail "目印のない節（途中）: 作り直してはいけません: $out"
-[[ $(body | head -n 1) == '## 今の状態' ]] || fail '目印のない節（途中）: 節が先頭に作られるはずです'
-body | grep -qxF '途中にある、目印のない節。' || fail '目印のない節（途中）: 本文が消えています'
-[[ $(outside_section) == $(printf '説明の文。\n## 今の状態\n途中にある、目印のない節。\n## 手順\n本文') ]] || fail '目印のない節（途中）: ほかの本文が変わっています'
-expect_calls 'issue comment add' '目印のない節（途中）: 添付しない' not
+expect_status 0 '目印のないセクション（途中）'
+[[ $out != *作り直した* ]] || fail "目印のないセクション（途中）: 作り直してはいけません: $out"
+[[ $(body | head -n 1) == '## 今の状態' ]] || fail '目印のないセクション（途中）: セクションが先頭に作られるはずです'
+body | grep -qxF '途中にある、目印のないセクション。' || fail '目印のないセクション（途中）: 本文が消えています'
+[[ $(outside_section) == $(printf '説明の文。\n## 今の状態\n途中にある、目印のないセクション。\n## 手順\n本文') ]] || fail '目印のないセクション（途中）: ほかの本文が変わっています'
+expect_calls 'issue comment add' '目印のないセクション（途中）: 添付しない' not
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶ 結論 "$C1"
@@ -454,31 +454,31 @@ import sys
 
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-text = text.replace("| 設計 | ⏭ | 節を作る前（記録なし） |  |", "| 設計 | ✅ | 確認が通った | 壊れた根拠 |")
+text = text.replace("| 設計 | ⏭ | セクションを作る前（記録なし） |  |", "| 設計 | ✅ | 確認が通った | 壊れた根拠 |")
 text = text.replace("| E2E | — |  |  |", "| E2E | 謎 |  |  |")
 text = text.replace("| 日付 | 決めたこと | 決めた人 | 根拠 |\n| --- | --- | --- | --- |", "| 日付 | 決めたこと | 決めた人 | 根拠 |\n| --- | --- | --- | --- |\n| 7/9 | 読める決めたこと | 安藤 | [返事](mention://comment/" + sys.argv[2] + ") |\n| いつか | 読めない行 | 安藤 | x |")
-text = text.replace("説明の文。", "説明の文。\n\n人間が節に書いた文。".replace("人間が節に書いた文。", "説明の続き。"))
+text = text.replace("説明の文。", "説明の文。\n\n人間がセクションに書いた文。".replace("人間がセクションに書いた文。", "説明の続き。"))
 open(path, "w", encoding="utf-8").write(text)
 PY
 cp "$stub_dir/body.md" "$test_dir/malformed.md"
 before_outside=$(printf '説明の文。\n説明の続き。\n## 手順\n1. 作る\n2. 確認する')
 run now "$TASK" --turn agent
-expect_status 0 '形の合わない節の作り直し'
-[[ $out == *"今の状態の節を作り直した（前の節: ${NOTE1}）"* ]] || fail "作り直し: 知らせがありません: $out"
+expect_status 0 '形の合わないセクションの作り直し'
+[[ $out == *"今の状態のセクションを作り直した（前のセクション: ${NOTE1}）"* ]] || fail "作り直し: 知らせがありません: $out"
 [[ $out == *'今の状態: 書いた 17 行'* ]] || fail "作り直し: 行数が違います: $out"
-[[ $(<"$stub_dir/note-1.md") == '作り直す前の今の状態の節を添付した' ]] || fail '作り直し: コメントの本文が違います'
-grep -qF '読めない行' "$stub_dir/attachment-1" || fail '作り直し: 前の節が添付されていません'
-grep -qF '壊れた根拠' "$stub_dir/attachment-1" || fail '作り直し: 前の節が添付されていません（根拠）'
-! grep -qF '壊れた根拠' "$stub_dir/note-1.md" || fail '作り直し: 前の節を本文に写しています'
-body | grep -qF '壊れた根拠' && fail '作り直し: 前の節が本文に残っています'
+[[ $(<"$stub_dir/note-1.md") == '作り直す前の今の状態のセクションを添付した' ]] || fail '作り直し: コメントの本文が違います'
+grep -qF '読めない行' "$stub_dir/attachment-1" || fail '作り直し: 前のセクションが添付されていません'
+grep -qF '壊れた根拠' "$stub_dir/attachment-1" || fail '作り直し: 前のセクションが添付されていません（根拠）'
+! grep -qF '壊れた根拠' "$stub_dir/note-1.md" || fail '作り直し: 前のセクションを本文に写しています'
+body | grep -qF '壊れた根拠' && fail '作り直し: 前のセクションが本文に残っています'
 expect_row '| 設計 | — |  |  |' '作り直し: 根拠が読めない行は引き継がず — に戻す'
 expect_row '| 実装 | ▶ | 結論 | [コメント](mention://comment/'"$C1"') |' '作り直し: 読めた行の引き継ぎ'
 expect_row '| E2E | — |  |  |' '作り直し: 読めない行は — に戻す'
 expect_row "| 7/9 | 読める決めたこと | 安藤 | [返事](mention://comment/$C2) |" '作り直し: 読めた決めたことの引き継ぎ'
 [[ $(decision_rows) == 1 ]] || fail "作り直し: 読めない決めたことを引き継いでいます: $(decision_rows)"
 [[ $(stage_rows) == 6 ]] || fail '作り直し: 工程の表が 6 行ではありません'
-[[ $(outside_section) == "$before_outside" ]] || fail '作り直し: 節の外が変わっています'
-[[ $(calls | grep -c 'issue update') == 1 ]] || fail "作り直し（先頭）: edit-description で節だけを置き換えるはずです: $(calls)"
+[[ $(outside_section) == "$before_outside" ]] || fail '作り直し: セクションの外が変わっています'
+[[ $(calls | grep -c 'issue update') == 1 ]] || fail "作り直し（先頭）: edit-description でセクションだけを置き換えるはずです: $(calls)"
 expect_calls 'issue edit-description' '作り直し（先頭）: edit-description を呼ぶ'
 run now "$TASK" --turn agent
 expect_status 0 '2 回目'
@@ -498,21 +498,21 @@ rest = text[end:].lstrip("\n")
 head, tail = rest.split("## 手順", 1)
 open(path, "w", encoding="utf-8").write(head + "\n" + "## 手順" + tail.split("\n\n", 1)[0] + "\n\n" + section + "\n\n末尾の文。\n")
 PY
-[[ $(body | head -n 1) == '説明の文。' ]] || fail 'ずれた節の用意に失敗しました'
+[[ $(body | head -n 1) == '説明の文。' ]] || fail 'ずれたセクションの用意に失敗しました'
 before_outside=$(printf '説明の文。\n## 手順\n末尾の文。')
 run now "$TASK" --turn human --human '確認' --comment "$C3"
-expect_status 0 'ずれた節'
-[[ $out == *"今の状態の節を作り直した（前の節: ${NOTE1}）"* ]] || fail "ずれた節: 知らせがありません: $out"
-[[ $(body | head -n 1) == '## 今の状態' ]] || fail 'ずれた節: 先頭に移るはずです'
-[[ $(body | grep -c '^## 今の状態$') == 1 ]] || fail 'ずれた節: 元の節が残っています'
-expect_row '| 実装 | ▶ | 結論 | [コメント](mention://comment/'"$C1"') |' 'ずれた節: 読めた行の引き継ぎ'
-expect_row "今の状態: 実装（人間の番）。人間がすること: 確認（[依頼](mention://comment/$C3)）" 'ずれた節: 書き換えを当てる'
-body | grep -qxF '末尾の文。' || fail 'ずれた節: 本文が消えています'
-[[ $(outside_section) == "$before_outside" ]] || fail 'ずれた節: 節の外が変わっています'
-grep -qF '| 実装 | ▶ | 結論 |' "$stub_dir/attachment-1" || fail 'ずれた節: 前の節が添付されていません'
-expect_calls 'issue update' 'ずれた節: 本文を書き直す'
+expect_status 0 'ずれたセクション'
+[[ $out == *"今の状態のセクションを作り直した（前のセクション: ${NOTE1}）"* ]] || fail "ずれたセクション: 知らせがありません: $out"
+[[ $(body | head -n 1) == '## 今の状態' ]] || fail 'ずれたセクション: 先頭に移るはずです'
+[[ $(body | grep -c '^## 今の状態$') == 1 ]] || fail 'ずれたセクション: 元のセクションが残っています'
+expect_row '| 実装 | ▶ | 結論 | [コメント](mention://comment/'"$C1"') |' 'ずれたセクション: 読めた行の引き継ぎ'
+expect_row "今の状態: 実装（人間の番）。人間がすること: 確認（[依頼](mention://comment/$C3)）" 'ずれたセクション: 書き換えを当てる'
+body | grep -qxF '末尾の文。' || fail 'ずれたセクション: 本文が消えています'
+[[ $(outside_section) == "$before_outside" ]] || fail 'ずれたセクション: セクションの外が変わっています'
+grep -qF '| 実装 | ▶ | 結論 |' "$stub_dir/attachment-1" || fail 'ずれたセクション: 前のセクションが添付されていません'
+expect_calls 'issue update' 'ずれたセクション: 本文を書き直す'
 run now "$TASK" --turn human --human '確認' --comment "$C3"
-[[ $out == '今の状態: 変わらない' ]] || fail "ずれた節: 2 回目は作り直さない: $out"
+[[ $out == '今の状態: 変わらない' ]] || fail "ずれたセクション: 2 回目は作り直さない: $out"
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶
@@ -526,14 +526,14 @@ section = text[:end].rstrip("\n")
 open(path, "w", encoding="utf-8").write("説明の文。\n\n" + section + "\n\n## 手順\n\n本文\n\n" + section.replace("実装 | ▶", "実装 | ✅") + "\n")
 PY
 run now "$TASK" --turn agent
-expect_status 0 '節が 2 つ'
-[[ $(body | head -n 1) == '## 今の状態' ]] || fail '節が 2 つ: 先頭に近い節を使うはずです'
-[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail '節が 2 つ: ほかの節は本文に残るはずです'
-body | grep -qxF '| 実装 | ✅ |  |  |' || fail '節が 2 つ: 2 つ目の節は本文に残るはずです'
+expect_status 0 'セクションが 2 つ'
+[[ $(body | head -n 1) == '## 今の状態' ]] || fail 'セクションが 2 つ: 先頭に近いセクションを使うはずです'
+[[ $(body | grep -c '^## 今の状態$') == 2 ]] || fail 'セクションが 2 つ: ほかのセクションは本文に残るはずです'
+body | grep -qxF '| 実装 | ✅ |  |  |' || fail 'セクションが 2 つ: 2 つ目のセクションは本文に残るはずです'
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶
-sed -i.bak 's/^| 設計 | ⏭ | 節を作る前（記録なし） |  |$/| 設計 | ⏭ | 節を作る前（記録なし） | [PR #1](https:\/\/github.com\/other\/repo\/pull\/1) |/' "$stub_dir/body.md"
+sed -i.bak 's/^| 設計 | ⏭ | セクションを作る前（記録なし） |  |$/| 設計 | ⏭ | セクションを作る前（記録なし） | [PR #1](https:\/\/github.com\/other\/repo\/pull\/1) |/' "$stub_dir/body.md"
 rm -f "$stub_dir/body.md.bak"
 run now "$TASK" --turn agent
 expect_status 0 '許可されないリポジトリの根拠'
@@ -553,8 +553,8 @@ open(path, "w", encoding="utf-8").write("\n".join(lines))
 PY
 	run now "$TASK" --turn agent
 	expect_status 0 "状態の行が形と合わない: $malformed_line"
-	[[ $out == *作り直した* ]] || fail "状態の行が形と合わない節は作り直すはずです: $malformed_line: $out"
-	grep -qF "$malformed_line" "$stub_dir/attachment-1" || fail "状態の行が形と合わない: 前の節が添付されていません: $malformed_line"
+	[[ $out == *作り直した* ]] || fail "状態の行が形と合わないセクションは作り直すはずです: $malformed_line: $out"
+	grep -qF "$malformed_line" "$stub_dir/attachment-1" || fail "状態の行が形と合わない: 前のセクションが添付されていません: $malformed_line"
 	expect_row '今の状態: 実装（エージェントの番）。人間がすること: なし' "状態の行が形と合わない: 作り直した行: $malformed_line"
 done
 
@@ -591,7 +591,7 @@ expect_calls 'issue edit-description' '読める行も起点もない: 何も書
 run now "$TASK" --turn agent --stage レビュー
 expect_status 0 '読める行がなければ起点を使う'
 expect_row '| レビュー | ▶ |  |  |' '読める行がなければ起点を使う'
-expect_row '| 設計 | ⏭ | 節を作る前（記録なし） |  |' '読める行がなければ起点を使う'
+expect_row '| 設計 | ⏭ | セクションを作る前（記録なし） |  |' '読める行がなければ起点を使う'
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶
@@ -676,36 +676,36 @@ shapes=(
 for shape in "${shapes[@]}"; do
 	reset "$shape"
 	run stage "$TASK" 実装 ▶
-	expect_status 0 "本文の形: 節を作る: $shape"
-	expect_ends_with $'\n\n'"$shape" "本文の形: 節を作る: $shape"
+	expect_status 0 "本文の形: セクションを作る: $shape"
+	expect_ends_with $'\n\n'"$shape" "本文の形: セクションを作る: $shape"
 	run now "$TASK" --turn human --human '確認' --comment "$C1"
 	expect_status 0 "本文の形: もう一度書く: $shape"
 	[[ $out != *作り直した* && $(<"$stub_dir/notes") == 0 ]] || fail "本文の形: 2 回目を作り直しています: $shape: $out"
 	expect_ends_with $'\n\n'"$shape" "本文の形: もう一度書く: $shape"
 done
 
-BELOW=$'節のすぐ下の文。\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'
+BELOW=$'セクションのすぐ下の文。\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'
 reset "$BELOW"
 run stage "$TASK" 実装 ▶
-edit_body $'\n\n節のすぐ下の文。' $'\n節のすぐ下の文。'
+edit_body $'\n\nセクションのすぐ下の文。' $'\nセクションのすぐ下の文。'
 run now "$TASK" --turn human --human '確認' --comment "$C1"
-expect_status 0 '節のすぐ下: 上書き'
-[[ $out != *作り直した* ]] || fail "節のすぐ下: 上書きで作り直しています: $out"
-expect_ends_with $'\n'"$BELOW" '節のすぐ下: 上書き'
+expect_status 0 'セクションのすぐ下: 上書き'
+[[ $out != *作り直した* ]] || fail "セクションのすぐ下: 上書きで作り直しています: $out"
+expect_ends_with $'\n'"$BELOW" 'セクションのすぐ下: 上書き'
 edit_body '| 実装 | ▶ |  |  |' '| 実装 | 謎 |  |  |'
 run now "$TASK" --turn agent --stage 実装
-expect_status 0 '節のすぐ下: 作り直し'
-[[ $out == *作り直した* ]] || fail "節のすぐ下: 作り直すはずです: $out"
-expect_ends_with $'\n'"$BELOW" '節のすぐ下: 作り直し'
+expect_status 0 'セクションのすぐ下: 作り直し'
+[[ $out == *作り直した* ]] || fail "セクションのすぐ下: 作り直すはずです: $out"
+expect_ends_with $'\n'"$BELOW" 'セクションのすぐ下: 作り直し'
 
 reset ''
 run stage "$TASK" 実装 ▶
 section=$(body)
 printf '前の文。\n\n%s\n\n%s' "$section" "$BELOW" >"$stub_dir/body.md"
 run now "$TASK" --turn agent
-expect_status 0 '節のすぐ下: ずれた節の移動'
-[[ $(body | head -n 1) == '## 今の状態' ]] || fail '節のすぐ下: ずれた節は先頭に移るはずです'
-expect_ends_with $'\n\n前の文。\n\n'"$BELOW" '節のすぐ下: ずれた節の移動'
+expect_status 0 'セクションのすぐ下: ずれたセクションの移動'
+[[ $(body | head -n 1) == '## 今の状態' ]] || fail 'セクションのすぐ下: ずれたセクションは先頭に移るはずです'
+expect_ends_with $'\n\n前の文。\n\n'"$BELOW" 'セクションのすぐ下: ずれたセクションの移動'
 
 insert_between() {
 	reset "$BODY"
@@ -722,16 +722,59 @@ insert_between() {
 	[[ $out == '今の状態: 変わらない' ]] || fail "$4: 2 回目は作り直さない: $out"
 }
 insert_between $'なし\n\n| 工程 |' $'なし\n\n足した文。\n\n| 工程 |' '足した文。' '状態の行と工程の表のあいだの文'
-insert_between $'| 要件 | ⏭ | 節を作る前（記録なし） |  |\n' $'| 要件 | ⏭ | 節を作る前（記録なし） |  |\n足した文。\n' '足した文。' '工程の表の行のあいだの文'
+insert_between $'| 要件 | ⏭ | セクションを作る前（記録なし） |  |\n' $'| 要件 | ⏭ | セクションを作る前（記録なし） |  |\n足した文。\n' '足した文。' '工程の表の行のあいだの文'
 insert_between $'\n\n| 日付 |' $'\n\n足した文。\n\n| 日付 |' '足した文。' '工程の表と決めたことの表のあいだの文'
-insert_between '| 工程 | 状態 | 結論 | 根拠 |' '| 工程 | 状態 | 結論 | メモ |' '| 工程 | 状態 | 結論 | メモ |' '工程の表の見出しの行を変えた節'
-insert_between '| 日付 | 決めたこと | 決めた人 | 根拠 |' '| 日付 | 決めたこと | 決めた人 | メモ |' '| 日付 | 決めたこと | 決めた人 | メモ |' '決めたことの表の見出しの行を変えた節'
+insert_between '| 工程 | 状態 | 結論 | 根拠 |' '| 工程 | 状態 | 結論 | メモ |' '| 工程 | 状態 | 結論 | メモ |' '工程の表の見出しの行を変えたセクション'
+insert_between '| 日付 | 決めたこと | 決めた人 | 根拠 |' '| 日付 | 決めたこと | 決めた人 | メモ |' '| 日付 | 決めたこと | 決めた人 | メモ |' '決めたことの表の見出しの行を変えたセクション'
 insert_between $'なし\n\n| 工程 | 状態 | 結論 | 根拠 |' $'なし\n| 工程 | 状態 | 結論 | メモ |' '| 工程 | 状態 | 結論 | メモ |' '状態の行のすぐ下が縦棒で始まる行'
 expect_calls 'issue edit-description' '状態の行のすぐ下が縦棒で始まる行: edit-description で置き換える'
+
+NEW_MARK='セクションを作る前（記録なし）'
+OLD_MARK="$(python3 -I -c 'print(chr(0x7bc0))')を作る前（記録なし）"
+swap_mark() {
+	python3 -I - "$stub_dir/body.md" "$1" "$2" <<'PY'
+import sys
+
+path, old, new = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, new))
+PY
+}
+legacy_case() {
+	local kind=$1
+	shift
+	reset "$BODY"
+	run stage "$TASK" 実装 ▶ 実装を始めた "$C1"
+	if [[ $kind == old ]]; then swap_mark "$NEW_MARK" "$OLD_MARK"; fi
+	: >"$stub_dir/calls.log"
+	run "$@"
+	[[ $status == 0 ]] || fail "古い文言の本文: 終了コード ${status}: $out / $err"
+	[[ $out != *作り直した* ]] || fail "古い文言の本文: 作り直してはいけません: $out"
+	expect_calls 'issue comment add' '古い文言の本文: コメントを添付しない' not
+	printf '%s\n' "$out" >"$test_dir/legacy-out"
+}
+legacy_case new stage "$TASK" レビュー ▶ '1 回目を頼んだ' "$C2" --turn agent
+cp "$test_dir/legacy-out" "$test_dir/new-out"
+cp "$stub_dir/body.md" "$test_dir/new-body.md"
+legacy_case old stage "$TASK" レビュー ▶ '1 回目を頼んだ' "$C2" --turn agent
+cmp -s "$test_dir/legacy-out" "$test_dir/new-out" || fail "古い文言の本文: 出力が新しい文言の本文と違います: $(<"$test_dir/legacy-out") / $(<"$test_dir/new-out")"
+expect_row "| 要件 | ⏭ | $OLD_MARK |  |" '古い文言の本文: 古い行がそのまま残る'
+expect_row "| 設計 | ⏭ | $OLD_MARK |  |" '古い文言の本文: 古い行がそのまま残る'
+expect_no_row "| 要件 | ⏭ | $NEW_MARK |  |" '古い文言の本文: 古い行を書き換えない'
+expect_row '| レビュー | ▶ | 1 回目を頼んだ | [コメント](mention://comment/'"$C2"') |' '古い文言の本文: 更新した工程の行は書く'
+swap_mark "$OLD_MARK" "$NEW_MARK"
+cmp -s "$stub_dir/body.md" "$test_dir/new-body.md" || fail '古い文言の本文: 古い行のほかが新しい文言の本文と違います'
+reset "$BODY"
+run stage "$TASK" 実装 ▶ 実装を始めた "$C1"
+swap_mark "$NEW_MARK" "$OLD_MARK"
+run show "$TASK"
+expect_status 0 '古い文言の本文: show'
+[[ $out == *"$OLD_MARK"* ]] || fail "古い文言の本文: show が古い行を出しません: $out"
 
 reset ''
 run stage "$TASK" 実装 ▶
 expect_status 0 '本文が空'
-[[ $(body | head -n 1) == '## 今の状態' && $(body | tail -n 1) == '| --- | --- | --- | --- |' ]] || fail "本文が空: 節だけになるはずです: $(body)"
+[[ $(body | head -n 1) == '## 今の状態' && $(body | tail -n 1) == '| --- | --- | --- | --- |' ]] || fail "本文が空: セクションだけになるはずです: $(body)"
 
-echo 'PASS squad-task-state: 節を作り、上書きし、形の合わない節を作り直し、節の外の本文を変えず、引数を境界で拒む'
+echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、引数を境界で拒む'

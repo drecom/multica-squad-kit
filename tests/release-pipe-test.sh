@@ -21,7 +21,7 @@ grep -qF '公開しますか [y/N]: ' "$case_dir/err"
 grep -qF '新しいバージョンの 1 段落目。' "$case_dir/out"
 [[ $(cat "$GH_NOTES") == "$notes_expected" ]]
 ! grep -qF 'old-section-padding' "$case_dir/out"
-echo 'PASS release-pipe: 大きな古い節を読み切り、今の本文と問いを出す'
+echo 'PASS release-pipe: 大きな古いセクションを読み切り、今の本文と問いを出す'
 
 for parser in version notes; do
 	cp "$case_dir/fixed-release.sh" "$work/scripts/release.sh"

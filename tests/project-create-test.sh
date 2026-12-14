@@ -63,4 +63,4 @@ for repo in example/project example/second example/third; do
 done
 jq -e '.content|split("\n")|map(select(startswith("### コンフリクトを解消したときの検証（")))|length==3' "$TEST_DB/skills/verify.json" >/dev/null
 jq -e '.content|contains("[記入: 衝突したファイルと PR が変えたファイルから、関わるテストを選ぶ方法とコマンド。")' "$TEST_DB/skills/verify.json" >/dev/null
-echo 'PASS project: 全ロールへ全リポジトリを渡し、説明は各役割の行、検証スキルは各リポジトリの節へ展開する'
+echo 'PASS project: 全ロールへ全リポジトリを渡し、説明は各役割の行、検証スキルは各リポジトリのセクションへ展開する'

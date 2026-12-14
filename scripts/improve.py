@@ -391,7 +391,7 @@ def parse_task_index(text):
 def parse_baseline_events(text):
     lines = text.split("\n")
     if BASELINE_SECTION not in lines:
-        raise ValueError(f"{BASELINE_SECTION} の節がありません")
+        raise ValueError(f"{BASELINE_SECTION} のセクションがありません")
     events = []
     for line in lines[lines.index(BASELINE_SECTION) + 1:]:
         if line.startswith("## "):

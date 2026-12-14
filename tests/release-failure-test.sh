@@ -65,7 +65,7 @@ commit_work 'Empty section'
 tag_here
 changelog_default >"$work/CHANGELOG.md"
 commit_work 'Fill the section'
-expect_stop_keep '節が空です'
+expect_stop_keep 'セクションが空です'
 
 make_case published-tag-commit-version
 printf 'v1.5.9\n' >"$work/VERSION"
@@ -97,13 +97,13 @@ tag_here
 changelog_default >"$work/CHANGELOG.md"
 commit_work 'Fill the section'
 add_release false
-expect_stop_keep '節が空です'
+expect_stop_keep 'セクションが空です'
 ! grep -qF 'すでに出してあります' "$case_dir/out"
 before=$(snapshot)
 run_release_notty
 [[ $rc == 1 ]]
 [[ $(snapshot) == "$before" ]]
-grep -qF '節が空です' "$case_dir/err"
+grep -qF 'セクションが空です' "$case_dir/err"
 make_case published-after-main-moves
 tag_here
 add_release false

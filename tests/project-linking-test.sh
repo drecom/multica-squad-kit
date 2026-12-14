@@ -28,7 +28,7 @@ if SQUAD_KIT_ALLOWED_REPOS="$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a" "$TE
 : >"$TEST_DB/calls"; run
 ! jq -es 'any(.[]; .[0:2]==["agent","update"] or .[0:2]==["project","update"] or .[0:3]==["project","resource","add"])' "$TEST_DB/calls" >/dev/null
 cmp "$test_dir/other-before" "$TEST_DB/projects/other.json"
-echo 'PASS linking: 別プロジェクトの既存の GitHub の issue のコメントと Assignees を許し、登録・指示のコード作業先・検証の節を増やさず、再実行で設定を保つ'
+echo 'PASS linking: 別プロジェクトの既存の GitHub の issue のコメントと Assignees を許し、登録・指示のコード作業先・検証のセクションを増やさず、再実行で設定を保つ'
 
 rm "$TEST_DB/repo-read"
 TEST_REPO_REMOVED=yes deny

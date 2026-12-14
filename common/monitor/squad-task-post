@@ -59,11 +59,11 @@ printf '投稿: %s\n' "$comment"
 
 if [[ -n $human ]]; then
 	if [[ $comment == 未確認 ]]; then
-		echo '今の状態の節を書けない: 投稿のコメントの ID を読めない' >&2
+		echo '今の状態のセクションを書けない: 投稿のコメントの ID を読めない' >&2
 	elif out=$("$here/squad-task-state" now "$task" --turn human --human "$human" --comment "$comment" --stage "$stage" 2>&1); then
 		printf '%s\n' "$out"
 	else
-		echo "今の状態の節を書けない: ${out##*$'\n'}" >&2
+		echo "今の状態のセクションを書けない: ${out##*$'\n'}" >&2
 	fi
 fi
 

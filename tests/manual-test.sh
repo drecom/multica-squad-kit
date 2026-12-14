@@ -22,7 +22,7 @@ check_manual() {
   "8問の説明・例が手順書にある"'
 }
 check_manual "$root/manual.md" >"$test_dir/checked"
-echo 'PASS manual: CLIを差し替えた実際の8問の画面と、手で書いた各質問の節の説明・例が一致する'
+echo 'PASS manual: CLIを差し替えた実際の8問の画面と、手で書いた各質問のセクションの説明・例が一致する'
 sed '/^> このホストのデーモン/d' "$root/manual.md" >"$test_dir/no-description.md"
 if check_manual "$test_dir/no-description.md" >"$test_dir/out" 2>"$test_dir/check-error"; then exit 1; fi
 grep -q '説明がない: サーバーの URL' "$test_dir/check-error"

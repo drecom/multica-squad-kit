@@ -543,10 +543,10 @@ def procedure_sources(procedures, args):
         if not matches:
             matches = [(index, row) for index, row in enumerate(sections[name]) if row["title"] == title]
         if len(matches) != 1:
-            raise ValueError(f"節が存在しないか一意に決まりません: {name}: {title}")
+            raise ValueError(f"セクションが存在しないか一意に決まりません: {name}: {title}")
         index, section = matches[0]
         if section["content"].count(procedure["marker"]) != 1:
-            raise ValueError(f"目印が節の中にちょうど 1 回現れません: {name}: {title}")
+            raise ValueError(f"目印がセクションの中にちょうど 1 回現れません: {name}: {title}")
         covered.add((name, index))
     missing = [f"{name}: {row['path']}" for name, rows in sections.items()
                for index, row in enumerate(rows) if (name, index) not in covered]
@@ -576,7 +576,7 @@ def trace_procedures(definitions):
             raise ValueError("not_procedure は真偽値にしてください")
         trace = procedure["trace"]
         if not_procedure and (trace is not None or protection is not None):
-            raise ValueError("手順でない節に実績や守る手順の分類を付けないでください")
+            raise ValueError("手順でないセクションに実績や守る手順の分類を付けないでください")
         if trace is not None and trace["kind"] == "transition":
             fields(trace, ("from_status", "to_status"))
         if trace is not None and trace["kind"] == "run":
@@ -648,7 +648,7 @@ def traces_markdown(result):
     lines += table(("タスク", "ID", "作られた時刻"),
                    ((row["identifier"], row["id"], row["created_at"]) for row in result["issues"]))
     lines += ["## 判定の一覧", ""]
-    lines += table(("ID", "ファイル", "節", "目印", "実績", "20 件での回数", "判定", "守る手順の分類", "足したコミット"),
+    lines += table(("ID", "ファイル", "セクション", "目印", "実績", "20 件での回数", "判定", "守る手順の分類", "足したコミット"),
                    ((row["id"], row["file"], row["section"], row["marker"],
                      json.dumps(row["trace"], ensure_ascii=False, sort_keys=True),
                      row["count"], row["judgment"], row["protection"],

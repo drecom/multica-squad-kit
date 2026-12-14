@@ -10,7 +10,7 @@
 
 ZIP では本文を手で書く。行頭に `確認するコミット:` と名前・sha256 を置く。1 ロールでも `返事を待つロール:` の行だけでメンションする。投稿前は[手で書く依頼の確認](#手で書く依頼の確認)に従い、`squad-review-wait watch <タスク> <きっかけのコメント> <頼むロールの ID>...` を実行して投稿する。全員の返事がそろうまで、検証中の対象を変える依頼は出さない。
 
-手で頼んだ回は、依頼を投稿したあと、タスクの本文の「今の状態」の節を `request` と同じに書き換える。`squad-task-state show <タスク>` で実装が `▶` なら `squad-task-state stage <タスク> 実装 ✅ 直しを積んだ <その回のコメントの ID>` を実行し、続けて `squad-task-state stage <タスク> レビュー ▶ '<N> 回目を頼んだ' <依頼のコメントの ID>` を実行する。最後に、依頼に qa があれば `squad-task-state stage <タスク> E2E ▶ --turn agent`、なければ `squad-task-state stage <タスク> E2E ⏭ 'QA を選ばない変更' --turn agent` を実行する。
+手で頼んだ回は、依頼を投稿したあと、タスクの本文の「今の状態」のセクションを `request` と同じに書き換える。`squad-task-state show <タスク>` で実装が `▶` なら `squad-task-state stage <タスク> 実装 ✅ 直しを積んだ <その回のコメントの ID>` を実行し、続けて `squad-task-state stage <タスク> レビュー ▶ '<N> 回目を頼んだ' <依頼のコメントの ID>` を実行する。最後に、依頼に qa があれば `squad-task-state stage <タスク> E2E ▶ --turn agent`、なければ `squad-task-state stage <タスク> E2E ⏭ 'QA を選ばない変更' --turn agent` を実行する。
 
 画面の変更を人間のマージへ回す前に、PR の E2E 結果とスクリーンショットを確認する。なければ「このスクワッドのロール」の QA に頼む。
 

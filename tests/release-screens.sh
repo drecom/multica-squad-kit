@@ -32,7 +32,7 @@ source "$root/tests/release-test-lib.sh"
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
 printf 'y\n' >"$test_dir/answer"
 awk '$0 == "## v1.0.0" {found=1; next} found && /^## / {exit} found {print}' "$root/CHANGELOG.md" >"$test_dir/notes"
-[[ -n $(tr -d '[:space:]' <"$test_dir/notes") ]] || { printf 'CHANGELOG.md の v1.0.0 の節がありません。\n' >&2; exit 1; }
+[[ -n $(tr -d '[:space:]' <"$test_dir/notes") ]] || { printf 'CHANGELOG.md の v1.0.0 のセクションがありません。\n' >&2; exit 1; }
 
 for scene in 1 2 3 4 5; do
 	make_case "$scene"

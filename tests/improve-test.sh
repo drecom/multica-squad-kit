@@ -336,7 +336,7 @@ PY
 broken_case 番号の重複 "同じ番号" pdca-baseline-result.md '| R01-2 |' '| R01-1 |'
 broken_case 出どころの形 "出どころは" pdca-baseline-result.md '| #12 |' '| PR12 |'
 broken_case 類が空 "類の名前" pdca-baseline-result.md '| 使用上限に達して実行が止まった |' '|  |'
-broken_case 一覧の節がない "の節がありません" pdca-baseline-result.md '## 起きたことの一覧' '## 別の節'
+broken_case 一覧のセクションがない "のセクションがありません" pdca-baseline-result.md '## 起きたことの一覧' '## 別のセクション'
 broken_case 対応の一覧の重複 "対応の一覧" pdca-baseline-task-index.tsv 'R02	DEMO-2' 'R01	DEMO-2'
 broken_case 対応の一覧の識別子 "対応の一覧" pdca-baseline-task-index.tsv 'DEMO-2' 'demo'
 

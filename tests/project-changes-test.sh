@@ -100,7 +100,7 @@ echo 'PASS changes: 既存の検証スキルとの差から追加・削除をリ
 source "$root/lib/project-changes.sh"
 content=$(printf '%s\n' '## `Example/One`' '```text' '## `example/not-a-section`' '```' '### `example/not-a-repository`' '## `example/two`' '## `Example/One`')
 [[ $(project_verify_repositories "$(jq -nc --arg content "$content" '{content:$content}')") == '["example/one","example/two"]' ]]
-echo 'PASS changes: 検証スキルのリポジトリの節だけを読み、コードの中の見出しを対象にしない'
+echo 'PASS changes: 検証スキルのリポジトリのセクションだけを読み、コードの中の見出しを対象にしない'
 
 for failure in 'skill list' 'skill get'; do
  new_case "read-${failure// /-}"

@@ -201,13 +201,13 @@ invalid_error '囲みの記号を含む --human' "$TASK" --status in_review --co
 
 reset
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
-expect_status 0 '節を書く'
+expect_status 0 'セクションを書く'
 state_line=$(calls | grep -n '^squad-task-state' | head -n 1 | cut -d: -f1)
 post_line=$(calls | grep -n 'issue comment add' | head -n 1 | cut -d: -f1)
 status_line=$(calls | grep -n 'issue status' | head -n 1 | cut -d: -f1)
-[[ -n $state_line && $post_line -lt $state_line && $state_line -lt $status_line ]] || fail "節を書く: 投稿のあと、状態を変える前に書くはずです: $(calls)"
-expect_calls "squad-task-state now $TASK --turn human --human 確認してください --comment c-new --stage レビュー" '節を書く: 投稿の ID を渡す'
-[[ $(calls | grep -c '^squad-task-state') == 1 ]] || fail '節を書く: 書くのは 1 回です'
+[[ -n $state_line && $post_line -lt $state_line && $state_line -lt $status_line ]] || fail "セクションを書く: 投稿のあと、状態を変える前に書くはずです: $(calls)"
+expect_calls "squad-task-state now $TASK --turn human --human 確認してください --comment c-new --stage レビュー" 'セクションを書く: 投稿の ID を渡す'
+[[ $(calls | grep -c '^squad-task-state') == 1 ]] || fail 'セクションを書く: 書くのは 1 回です'
 
 reset
 run "$TASK" --status blocked --content-file "$body" --human 'API の鍵をください' --stage 実装
@@ -218,26 +218,26 @@ expect_calls "multica issue status $TASK blocked" 'in_review 以外でも書け�
 reset
 run "$TASK" --status blocked --content-file "$body"
 expect_status 0 '--human なし'
-expect_calls 'squad-task-state' '--human なしでは節を書かない' not
+expect_calls 'squad-task-state' '--human なしではセクションを書かない' not
 
 reset
 touch "$stub_dir/state-fail"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
-expect_status 0 '節を書けない'
-[[ $out == $'投稿: c-new\n状態: in_progress -> in_review' ]] || fail "節を書けない: 投稿と状態の変更は進みます: $out"
-[[ $err == *'今の状態の節を書けない: 本文が重なりました'* ]] || fail "節を書けない: 理由が標準エラーにありません: $err"
-expect_calls "multica issue status $TASK in_review" '節を書けない: 状態は変える'
+expect_status 0 'セクションを書けない'
+[[ $out == $'投稿: c-new\n状態: in_progress -> in_review' ]] || fail "セクションを書けない: 投稿と状態の変更は進みます: $out"
+[[ $err == *'今の状態のセクションを書けない: 本文が重なりました'* ]] || fail "セクションを書けない: 理由が標準エラーにありません: $err"
+expect_calls "multica issue status $TASK in_review" 'セクションを書けない: 状態は変える'
 reset
 touch "$stub_dir/state-fail" "$stub_dir/status-fail"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
-expect_status 3 '節も状態も書けない'
-[[ $err == *'今の状態の節を書けない'* && $err == *'multica issue status だけを再実行して'* ]] || fail "節も状態も書けない: 標準エラーが足りません: $err"
+expect_status 3 'セクションも状態も書けない'
+[[ $err == *'今の状態のセクションを書けない'* && $err == *'multica issue status だけを再実行して'* ]] || fail "セクションも状態も書けない: 標準エラーが足りません: $err"
 
 reset
 touch "$stub_dir/id-unreadable"
 run "$TASK" --status in_review --content-file "$body" "${human[@]}"
-expect_status 0 'ID を読めないとき節は書かない'
-[[ $err == *'今の状態の節を書けない: 投稿のコメントの ID を読めない'* ]] || fail "ID を読めないとき節は書かない: 理由がありません: $err"
-expect_calls 'squad-task-state' 'ID を読めないとき節は書かない' not
+expect_status 0 'ID を読めないときセクションは書かない'
+[[ $err == *'今の状態のセクションを書けない: 投稿のコメントの ID を読めない'* ]] || fail "ID を読めないときセクションは書かない: 理由がありません: $err"
+expect_calls 'squad-task-state' 'ID を読めないときセクションは書かない' not
 
-echo 'PASS squad-task-post: 投稿のあと状態の前に節を書き、投稿できなければ状態を変えず、状態の失敗は 3 で返す'
+echo 'PASS squad-task-post: 投稿のあと状態の前にセクションを書き、投稿できなければ状態を変えず、状態の失敗は 3 で返す'

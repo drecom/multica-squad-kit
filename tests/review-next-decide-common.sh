@@ -73,7 +73,7 @@ if [[ ${1-} != show ]]; then
 	[[ ! -f $dir/state-out ]] || cat "$dir/state-out"
 	exit 0
 fi
-[[ -f $dir/state-show ]] || { echo '今の状態の節がない' >&2; exit 1; }
+[[ -f $dir/state-show ]] || { echo '今の状態のセクションがない' >&2; exit 1; }
 cat "$dir/state-show"
 EOF
 chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-pr-watch" "$test_dir/monitor/squad-usage-wait" "$test_dir/monitor/squad-task-state"

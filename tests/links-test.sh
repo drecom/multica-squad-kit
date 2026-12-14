@@ -55,7 +55,7 @@ for ticks in '`' '``' '```' '````'; do
 done
 ok '# タイトル\n\n> 文中 `例\n> [先](none.md) <!--`\n\n[先](#タイトル)\n'
 deny '# タイトル\n\n文中 `例\n\n[先](missing.md)`\n' 5 'missing.md のファイルがない'
-deny '# タイトル\n\n文中 `例\n## 節\n[先](missing.md)`\n' 5 'missing.md のファイルがない'
+deny '# タイトル\n\n文中 `例\n## セクション\n[先](missing.md)`\n' 5 'missing.md のファイルがない'
 deny '# タイトル\n\n> 文中 `例\n[先](missing.md)`\n' 4 'missing.md のファイルがない'
 deny '# タイトル\n\n文中 `例\n```text\n`\n```\n[先](missing.md)\n' 7 'missing.md のファイルがない'
 echo 'PASS links: 単行と複数行のコードスパンを隠し、区切りの長さと段落・見出し・引用・フェンスの境界を守る'
@@ -86,4 +86,4 @@ ok '# 記録\n\n## 次のバージョン\n\n## v1.0.0\n\n[先](b.md#ない)\n' C
 deny '# 記録\n\n## 次のバージョン\n\n[先](b.md#ない)\n\n## v1.0.0\n' 5 'b.md#ない の見出しがない' CHANGELOG.md
 deny '# 記録\n\n## v1.0.0\n\n[先](none.md#ない)\n' 5 'none.md#ない のファイルがない' CHANGELOG.md
 deny '# タイトル\n\n## v1.0.0\n\n[先](b.md#ない)\n' 5 'b.md#ない の見出しがない'
-echo 'PASS links: CHANGELOG.md の公開済みのバージョンの節では、リンク先のファイルがあるかだけを検査し、見出しは検査しない'
+echo 'PASS links: CHANGELOG.md の公開済みのバージョンのセクションでは、リンク先のファイルがあるかだけを検査し、見出しは検査しない'

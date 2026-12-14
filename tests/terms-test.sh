@@ -42,6 +42,7 @@ words = {
     "@NAGARE@": chr(0x6d41),
     "@GAI@": chr(0x5bb3),
     "@YAKU@": chr(0x5f79),
+    "@SETSU@": chr(0x7bc0),
 }
 text = sys.argv[1]
 for mark, word in words.items():
@@ -87,6 +88,9 @@ deny '1 行目。\nこの@ISSUE@を直す。\n' 2 'Multica の `issue` は「タ
 deny 'Fix @ISSUE@ を直す。\n' 1 'Multica の `issue` は「タスク」、GitHub の `issue` は「GitHub の issue」と書く'
 deny '1 行目。\n結果の@SHIRUSHI@を付ける。\n' 2 '「@SHIRUSHI@」はマークにする'
 deny '目@SHIRUSHI@の横に@SHIRUSHI@を置く。\n' 1 '「@SHIRUSHI@」はマークにする'
+deny '@SETSU@を読む。\n' 1 '「@SETSU@」はセクションにする'
+deny '1 行目。\n@SETSU@を読む。\n' 2 '「@SETSU@」はセクションにする'
+deny '@SETSU@名を読む。\n' 1 '「@SETSU@」はセクションにする'
 echo 'PASS terms: 置き換える前の語を、場所と理由を添えて止める'
 
 allow '進行の記録と利用枠は残す。\n'
@@ -131,9 +135,9 @@ allow '作業の阻@GAI@を防ぐ。\n'
 allow '人の@YAKU@割を書く。\n'
 allow '調査に@YAKU@立つ。\n'
 allow '調査の@YAKU@に立つ。\n'
-allow '節の@YAKU@目を書く。\n'
+allow 'セクションの@YAKU@目を書く。\n'
 allow '3 回目の失敗を数える。\n'
-echo 'PASS terms: フェーズ 3 の語の許す形（普段の複合語・動詞の活用・節の名前・原則の番号）は止めない'
+echo 'PASS terms: フェーズ 3 の語の許す形（普段の複合語・動詞の活用・セクションの名前・原則の番号）は止めない'
 
 deny '短い@MICHI@で進める。\n' 1 '「@MICHI@」は、仕事の進め方ならフローに、通る先なら経路にする'
 deny '@KEITOU@を選ぶ。\n' 1 '「@KEITOU@」はランタイムにする'
@@ -158,19 +162,19 @@ deny '実装の@YAKU@へ頼む。\n' 1 '「@YAKU@」はロールにする'
 echo 'PASS terms: フェーズ 3 で置き換えた語を、場所と直し方を添えて止める'
 
 old='「@HAN@」は「バージョン」にする'
-published='## v1.0.0\n\n- 配る@HAN@\n\n## v0.9.0\n\n- 配る@HAN@\n'
+published='## v1.0.0\n\n- 配る@HAN@\n- 更新の@SETSU@\n\n## v0.9.0\n\n- 配る@HAN@\n'
 upcoming='## 次のバージョン\n\n- 配る@HAN@\n\n### 更新の注意\n\n- 配る@HAN@\n\n#### 内訳\n\n- 配る@HAN@\n'
 
 target=CHANGELOG.md
 allow "# 変更の記録\n\n$published"
-echo 'PASS terms: CHANGELOG.md の公開済みのバージョンの節は止めない'
+echo 'PASS terms: CHANGELOG.md の公開済みのバージョンのセクションは止めない'
 
 deny "$upcoming$published" 3 "$old"
 deny "$upcoming$published" 7 "$old"
 deny "$upcoming$published" 11 "$old"
 deny '## 次のバージョン\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
-deny '## ほかの節\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
-echo 'PASS terms: CHANGELOG.md でも、次のバージョンの節は、見出しの下も止める'
+deny '## ほかのセクション\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
+echo 'PASS terms: CHANGELOG.md でも、次のバージョンのセクションは、見出しの下も止める'
 
 target=input.md
 deny "$published" 3 "$old"

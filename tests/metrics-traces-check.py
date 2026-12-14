@@ -170,20 +170,20 @@ rejected_definition("trace-uncovered-parent", lambda value: value.update(procedu
 rejected_definition("trace-uncovered-file", lambda value: value.update(procedures=[
     row for row in value["procedures"] if row["id"] != "skill-reference"]), "覆わない見出し")
 rejected_definition("trace-absent-marker", lambda value: value["procedures"][0].update(marker="存在しない目印"), "ちょうど 1 回")
-rejected_definition("trace-absent-section", lambda value: value["procedures"][0].update(section="存在しない節"), "一意に決まりません")
+rejected_definition("trace-absent-section", lambda value: value["procedures"][0].update(section="存在しないセクション"), "一意に決まりません")
 rejected_definition("trace-outside-file", lambda value: value["procedures"][0].update(file="skeleton/example.md"), "範囲のファイル")
 rejected("trace-uncovered-new-heading", snapshot, revision=git("rev-parse", "HEAD"), expected="覆わない見出し")
 source("common/agents/example.md", agent_content + "合成の目印 candidate\n")
 duplicate = commit("Duplicate a marker (#4)")
 rejected("trace-duplicate-marker", snapshot, revision=duplicate, expected="ちょうど 1 回")
 source("common/agents/example.md", agent_content.replace("合成の目印 candidate\n", "")
-       + "# 別の節\n合成の目印 candidate\n")
+       + "# 別のセクション\n合成の目印 candidate\n")
 outside = commit("Move a marker to another section (#5)")
 rejected("trace-marker-outside-section", snapshot, revision=outside, expected="ちょうど 1 回")
 source("common/agents/example.md", agent_content + "# 合成の手順\n別の説明。\n")
 ambiguous = commit("Repeat a heading (#6)")
 rejected("trace-ambiguous-section", snapshot, revision=ambiguous, expected="一意に決まりません")
-print("PASS traces: 覆わない親見出し・ファイル、重なる目印、別の節の目印、曖昧な節、範囲外の指定で止まる")
+print("PASS traces: 覆わない親見出し・ファイル、重なる目印、別のセクションの目印、曖昧なセクション、範囲外の指定で止まる")
 
 
 sys.dont_write_bytecode = True

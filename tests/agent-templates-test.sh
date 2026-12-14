@@ -382,7 +382,7 @@ awk '/^## 画像を載せる$/ {inside=1; next} inside && /^## / {exit} inside {
 for text in 'gh pr comment' --attach 'multica issue comment add' --attachment; do
 	grep -qF -- "$text" "$test_dir/image-section"
 done
-echo 'PASS image templates: 共通スキルの画像の節の見出しと、添付のコマンドの形を保つ'
+echo 'PASS image templates: 共通スキルの画像のセクションの見出しと、添付のコマンドの形を保つ'
 
 preflight_section() {
 	awk '/^## 実行の始めの確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$1"
@@ -499,7 +499,7 @@ state_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## PR の状態を書く' "$state_skill"
 state_section=$(awk '/^## PR の状態を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$state_skill")
 grep -qF 'コンフリクト:' <<<"$state_section"
-echo 'PASS templates: 参照は状態の確認と規則の入れ直しを分け、squad-handoff は PR の状態の節を持つ'
+echo 'PASS templates: 参照は状態の確認と規則の入れ直しを分け、squad-handoff は PR の状態のセクションを持つ'
 
 link_section=$(awk '/^## PR の紐付けの確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_link_ref")
 grep -qF 'squad-pr-watch link-check <タスク>' <<<"$link_section"
@@ -508,7 +508,7 @@ for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	grep -qF 'link-check' "$dir/orchestrator"
 done
-echo 'PASS templates: 紐付けの確認の節に link-check の呼び方を残し、全構成のリーダーがこの手順へ向く'
+echo 'PASS templates: 紐付けの確認のセクションに link-check の呼び方を残し、全構成のリーダーがこの手順へ向く'
 
 review_request_section=$(awk '/^## レビューと E2E の依頼$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$root/common/skills/squad-handoff/references/leader-review-request.md")
 grep -qF 'squad-pr-watch link-check <タスク>' <<<"$review_request_section"
@@ -565,7 +565,7 @@ comment_section=$(awk '/^## 人間を呼ぶコメントに添える行$/ {inside
 for section in "$decide_section" "$rearm_section" "$comment_section"; do
 	grep -qF '`監視:`' <<<"$section"
 done
-echo 'PASS templates: 監視ロールなしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つの節が名前を持つ'
+echo 'PASS templates: 監視ロールなしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つのセクションが名前を持つ'
 
 for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
 	grep -qx 'model: claude-sonnet-5-5' "$test_dir/runtime-claude-only/$role"
@@ -702,7 +702,7 @@ for phrase in '`見る範囲:`' '`PR の差分全体`' '`<前の SHA>..<今の S
 done
 [[ ! -f $test_dir/runtime-claude-only/codex-principal && ! -f $test_dir/runtime-codex-only/claude-principal ]]
 [[ -f $test_dir/runtime-claude-only/claude-principal && -f $test_dir/runtime-codex-only/codex-principal && -f $test_dir/all/claude-principal && -f $test_dir/all/codex-principal ]]
-echo 'PASS templates: 最上位のロールは、ランタイムごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当の節と確認の節の両方）、使わないランタイムには置かない'
+echo 'PASS templates: 最上位のロールは、ランタイムごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当のセクションと確認のセクションの両方）、使わないランタイムには置かない'
 
 refs="$root/common/skills/squad-handoff/references"
 for heading in 判断するタイミング 重要のマークの記録 修正の依頼の数え方; do
@@ -823,7 +823,7 @@ done
 for role in claude-fixer codex-fixer code-reviewer designer; do
 	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
 done
-echo 'PASS templates: 実装のロールの参照のバグの再現のテストの節は、置き場所・記録の 2 つの行の形を保ち、実装のロールの指示・修正・コードレビュー・設計のロールには無い'
+echo 'PASS templates: 実装のロールの参照のバグの再現のテストのセクションは、置き場所・記録の 2 つの行の形を保ち、実装のロールの指示・修正・コードレビュー・設計のロールには無い'
 
 for role in code-reviewer ux-reviewer performance-reviewer; do
 	for dir in "$test_dir/"*/; do
@@ -984,7 +984,7 @@ grep -qF '本文に `フロー: 短縮（人間の同意を得た）` の行が�
 grep -qF 'どれかが当たらなければ、通常フローにする' <<<"$write_path"
 grep -qF '`フロー: 短縮` を書く前に、次のすべてを読む' <<<"$write_path"
 grep -qF 'フロー: 短縮（人間の同意を得た）' "$planner_ref"
-grep -qF '受け入れ条件」の節の末尾' "$planner_ref"
+grep -qF '受け入れ条件」のセクションの末尾' "$planner_ref"
 echo 'PASS templates: 同意の行がなければリーダーは `フロー: 短縮` を書かず、同意の行は要件を決めるロールが置く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常フローにする' <<<"$criteria"
@@ -1038,7 +1038,7 @@ done
 for call in 'squad-task-state decision <タスク>' 'squad-task-state now <タスク> --turn agent'; do
 	grep -qF "$call" <<<"$reply_section" || { echo "FAIL leader-receive.md: 返事を受けたリーダーが実行する $call がない" >&2; exit 1; }
 done
-echo 'PASS templates: 人間を呼ぶ所に --human と --stage があり、リーダーの手順が今の状態の節を書き換え、返事の経路の表を持つ'
+echo 'PASS templates: 人間を呼ぶ所に --human と --stage があり、リーダーの手順が今の状態のセクションを書き換え、返事の経路の表を持つ'
 
 fatal_ref="$root/common/skills/squad-handoff/references/fatal.md"
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
@@ -1459,7 +1459,7 @@ for role in code-reviewer ux-reviewer; do
 	grep -qxF '## 設計の見直しを頼まれたとき' "$view/all/$role"
 done
 grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
-echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しの節があり、リーダーの手順に画面や文言の判断の行がある'
+echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しのセクションがあり、リーダーの手順に画面や文言の判断の行がある'
 
 for scenario in all; do
 	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
@@ -1477,7 +1477,7 @@ for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa 
 		exit 1
 	fi
 done
-echo 'PASS templates: 未記入の報告を返す節が未実行の行を持ち、ロールのひな形は写さない'
+echo 'PASS templates: 未記入の報告を返すセクションが未実行の行を持ち、ロールのひな形は写さない'
 
 for scenario in all runtime-claude-only runtime-codex-only; do
 	if [[ -f $test_dir/$scenario/designer ]]; then
@@ -1651,7 +1651,7 @@ for phrase in \
 	'照合: <ロールの指示 | 共通スキル | 検証スキル | 割り当て> <変わった | 変わっていない | 読めなかった | 基準なし>'; do
 	grep -qF -- "$phrase" "$test_dir/reconcile-section"
 done
-echo 'PASS templates: 共通スキルの照合の節に、読むコマンド 6 つと照合の行の形がある'
+echo 'PASS templates: 共通スキルの照合のセクションに、読むコマンド 6 つと照合の行の形がある'
 
 type_skill="$root/common/skills/squad-handoff/references/comment.md"
 for phrase in '## コメントと本文の書式' '### 共通の項目名' '### タスクの本文'; do
@@ -1667,7 +1667,7 @@ for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し
 	[[ $(grep -c . <<<"$rule") == 1 ]]
 	[[ $(grep -cxF -- "$rule" "$phrasing_style") == 1 ]]
 done
-echo 'PASS templates: 共通スキルの小節「言い回し」は本文の書き方に属し、6 つの決まりの行が STYLE.md と同じ文字列で 1 行ずつある'
+echo 'PASS templates: 共通スキルの「本文の書き方」の中のセクション「言い回し」に、STYLE.md と同じ 6 つの決まりの行が 1 行ずつある'
 
 for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa planner; do
 	for phrase in 結果へのリンク 推す答え 確認した内容 '確認の行' '1,000 字以内を目安' '3 行以内' '1 件 5 行ほど'; do
@@ -1778,7 +1778,7 @@ parent_lines = text[parent:end]
 assert parent_lines.count(heading) == 1, "見出しが「PR を作る・実装を積む」の中に 1 つでない"
 order = parent_lines.index("### PR の本文の置き場所と順序")
 start = parent_lines.index(heading)
-assert order < start, "節が「PR の本文の置き場所と順序」より前にある"
+assert order < start, "セクションが「PR の本文の置き場所と順序」より前にある"
 body = []
 for line in parent_lines[start + 1:]:
     if line.startswith("#"):
@@ -1789,7 +1789,7 @@ assert body.count("- マージの前に決めること: <決まっていない�
 for value in ("要件の合意", "マージの前", "マージのあと"):
     assert any(value in line for line in body), value
 UNDECIDEDPY
-echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+echo 'PASS templates: 共通スキルに、設計の決まっていないことのセクションが置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
 python3 -I - "$refs/pr.md" <<'SEVERITYPY'
 import re
@@ -1882,7 +1882,7 @@ assert "設計のロールがスクワッドへ返すコメントの「決めて
 assert "`要件の合意`・`マージの前`・`マージのあと（<タイミング>）`" in undecided_text
 assert "設計の承認" not in undecided_text and "承認を頼" not in undecided_text
 SEVERITYPY
-echo 'PASS templates: pr.md に必須と推奨の基準・影響を受ける人と起きる問題の節と決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
+echo 'PASS templates: pr.md に必須と推奨の基準・影響を受ける人と起きる問題のセクションと決める順・実績の 6 件の当てはめ・推奨の扱いの書き方があり、採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
 
 python3 -I - "$root/common/agents" <<'SEVERITYROLES'
 import sys
@@ -2021,7 +2021,7 @@ assert "### 設計の確認" in req and "設計の確認: 通った <確認し�
 assert "今の設計の版で頼み直す" in req
 LEADERCONFIRM
 echo 'PASS templates: リーダーの指示の原則 1 が要件の合意・外部 I/F の合意・マージ・実行の停止・ラベルを外すことだけを人間が決めるとし、設計の確認の手順が人間の承認を待たず、見せ直しの場面名が揃っている'
-echo 'PASS templates: 共通スキルに、設計の決まっていないことの節が置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
+echo 'PASS templates: 共通スキルに、設計の決まっていないことのセクションが置き場所の位置に 1 つあり、表の列の見出しと期限の 3 つの値と、マージの前に決めること: の行の形を持つ'
 
 design_files=("$root/common/agents/designer.md" "$designer_ref" "$root/common/skills/squad-handoff/SKILL.md" "$root/common/skills/squad-handoff/references/comment.md" "$root/common/skills/squad-handoff/references/handoff.md" "$root/common/skills/squad-handoff/references/pr.md" "$root/common/skills/squad-handoff/references/run-cut.md")
 for design_file in "${design_files[@]}"; do

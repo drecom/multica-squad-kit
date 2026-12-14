@@ -269,7 +269,7 @@ top_version=$(printf '%s\n' "$changelog" | awk '!found && /^## / {print $2; foun
 [[ $top_version == "$version" ]] || stop "VERSION（${version}）と CHANGELOG.md の先頭のバージョン（${top_version:-なし}）が違います。"
 
 notes=$(printf '%s\n' "$changelog" | awk -v heading="## $version" '$0 == heading && !done {found = 1; next} found && /^## / {found = 0; done = 1} found')
-[[ -n $(printf '%s' "$notes" | tr -d '[:space:]') ]] || stop "CHANGELOG.md の $version の節が空です。"
+[[ -n $(printf '%s' "$notes" | tr -d '[:space:]') ]] || stop "CHANGELOG.md の $version のセクションが空です。"
 notes=$(printf '%s\n' "$notes" | awk 'NF {if (started) for (; blank > 0; blank--) print ""; started = 1; blank = 0; print; next} started {blank++}')
 add_check 一致 バージョン "VERSION ${commit_version}  CHANGELOG.md ${top_version}"
 if [[ -z $local_tag ]]; then
