@@ -93,7 +93,7 @@ for rid, rel, heading, want in table("sections.tsv"):
     else:
         text = section(lines, heading)
         if text is None:
-            errors.append("節がない、または複数ある: %s %s" % (rel, heading))
+            errors.append("セクションがない、または複数ある: %s %s" % (rel, heading))
             continue
     for count, new, old in replacements.get(rid, []):
         if text.count(new) != count:
@@ -109,7 +109,7 @@ PY
 check() { python3 -I "$test_dir/check.py" "$1" "$fixture"; }
 
 check "$root"
-echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短縮フローとマージの節が、許した置き換えのほかは main のままである'
+echo 'PASS human-line: 質問の順・回答の項目・ひな形の見出し・短縮フローとマージのセクションが、許した置き換えのほかは main のままである'
 
 copy_root() {
 	local dst=$1
@@ -183,8 +183,8 @@ run 'ひな形の見出しが変わる' 'ひな形の見出しの並びが違う
 run '短縮フローの文が変わる' '変えない手順が変わった（short-way）' sw_other
 run '短縮フローで許さない置き換えを戻す側へ変える' '許した置き換えの数が違う（short-way）' sw_word
 run 'マージの前の確認の文が変わる' '変えない手順が変わった（merge-before）' mb_other
-run 'マージの前の確認の下の節の見出しが変わる' '変えない手順が変わった（merge-before）' mb_sub
+run 'マージの前の確認の下のセクションの見出しが変わる' '変えない手順が変わった（merge-before）' mb_sub
 run '規則の入れ直しの文が変わる' '変えない手順が変わった（merge-reset）' mr_other
 run 'planner の短縮フローの項目が変わる' '変えない手順が変わった（planner-short-way）' pl_other
-run '節の見出しがない' '節がない、または複数ある' heading_gone
+run 'セクションの見出しがない' 'セクションがない、または複数ある' heading_gone
 echo 'PASS human-line: 質問・回答の項目・ひな形・短縮フロー・マージのどれかを許した置き換えのほかで変えると、場所を出して落ちる'

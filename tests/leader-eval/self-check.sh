@@ -265,7 +265,7 @@ grep -qxF 'over-limit: comment-approve-3' "$test_dir/limit-over/out/versions.txt
 echo "PASS leader-eval self-check: すべてのロールで、19 回以上は --over-limit がなければ何も実行せず終了コード 2 で止まる"
 
 jq -e -s 'all(.[]; has("diff") | not)' "$test_dir/default-claude/out/runs.jsonl" >/dev/null || fail "orchestrator の記録に diff が出ています"
-if grep -q '作業ディレクトリの差分' "$test_dir"/default-claude/log/scorer-prompt.*; then fail "orchestrator の採点の入力に差分の節が出ています"; fi
+if grep -q '作業ディレクトリの差分' "$test_dir"/default-claude/log/scorer-prompt.*; then fail "orchestrator の採点の入力に差分のセクションが出ています"; fi
 echo "PASS leader-eval self-check: 設計と実装のロールでなければ、差分を採点へ渡さず記録にも残さない"
 
 kit="$test_dir/kit"
@@ -345,7 +345,7 @@ for role in designer fixer implementer; do
 	prompts=$(find "$test_dir/$role/log" -name 'scorer-prompt.*' | wc -l | tr -d ' ')
 	((prompts == 2)) || fail "--role $role: 採点の入力が 2 件ではありません（${prompts}）"
 	for file in "$test_dir/$role"/log/scorer-prompt.*; do
-		grep -q '作業ディレクトリの差分' "$file" || fail "--role $role: 採点の入力に差分の節がありません: $file"
+		grep -q '作業ディレクトリの差分' "$file" || fail "--role $role: 採点の入力に差分のセクションがありません: $file"
 		grep -qxF '+エージェントの追記' "$file" || fail "--role $role: 採点の入力に差分の中身がありません: $file"
 	done
 	echo "PASS leader-eval self-check: --role $role は、作業ディレクトリの差分を採点の入力と runs.jsonl に残し、@KIT:…@ を今は baseline、新しいは作業ツリーで写す"
@@ -421,7 +421,7 @@ for which in old new; do
 	grep -qF "**You are: $planner_name**" "$test_dir/planner/out/instructions/$which/instructions.md" || fail "--role planner: ${which} の前置きの名前が agent.planner. の値になっていません"
 done
 jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/runs.jsonl" >/dev/null || fail "--role planner: runs.jsonl に diff が出ています"
-if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分の節が出ています"; fi
+if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分のセクションが出ています"; fi
 echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで実行し、差分を採点へ渡さない"
 
 run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex

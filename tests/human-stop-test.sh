@@ -73,7 +73,7 @@ for rel, heading in scopes:
     if heading is not None:
         starts = [i for i, l in enumerate(lines) if l == heading]
         if len(starts) != 1:
-            errors.append("節がない、または複数ある: %s %s" % (rel, heading))
+            errors.append("セクションがない、または複数ある: %s %s" % (rel, heading))
             continue
         first = starts[0] + 1
         end = len(lines)
@@ -184,7 +184,7 @@ head = "## コンフリクトの状態の確認\n"
 assert s.count(head) == 1
 open(p, "w", encoding="utf-8").write(s.replace(head, head + "\n3 回目は人間を呼んで止まる。\n"))
 PY
-expect_fail 'コンフリクトの節に許す語のない呼び方' "$d.next" "人間を呼ぶ文に許す語がない: $merge"
+expect_fail 'コンフリクトのセクションに許す語のない呼び方' "$d.next" "人間を呼ぶ文に許す語がない: $merge"
 rm -rf "$d.next"
 cp -R "$d" "$d.next"
 python3 -I - "$d.next/$merge" <<'PY'
@@ -196,11 +196,11 @@ head = "## 規則の入れ直し\n"
 assert s.count(head) == 1
 open(p, "w", encoding="utf-8").write(s.replace(head, head + "\n3 回目は人間を呼んで止まる。\n"))
 PY
-expect_pass 'ほかの節の呼び方は見ない' "$d.next"
+expect_pass 'ほかのセクションの呼び方は見ない' "$d.next"
 rm -rf "$d.next"
 
 cp -R "$d" "$d.next"
 sed -i.bak 's/^## コンフリクトの状態の確認$/## 別の見出し/' "$d.next/$merge" && rm -f "$d.next/$merge.bak"
-expect_fail '節の見出しがない' "$d.next" "節がない、または複数ある: $merge"
+expect_fail 'セクションの見出しがない' "$d.next" "セクションがない、または複数ある: $merge"
 rm -rf "$d.next"
-echo 'PASS human-stop: 語を置くと場面と場所を出して落ち、見ない行と許す語のある行と否定は通り、節の見出しが消えても落ちる'
+echo 'PASS human-stop: 語を置くと場面と場所を出して落ち、見ない行と許す語のある行と否定は通り、セクションの見出しが消えても落ちる'

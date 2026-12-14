@@ -29,7 +29,7 @@ assert len(blocks) == 1, '鍵を渡す手順の bash のコードブロックが
 block = blocks[0]
 assert 'trap' not in block, '手順に trap がある'
 assert not any(l.lstrip().startswith('#') for l in block.splitlines()), '手順にコメントの行がある'
-assert 'squad-custom-env.*' in section and 'ls ' in section, '節に、squad-custom-env. を探して消す案内がない'
+assert 'squad-custom-env.*' in section and 'ls ' in section, 'セクションに、squad-custom-env. を探して消す案内がない'
 procedure = block.replace('<エージェントの ID>', 'agent-1')
 
 SHELLS = ['bash', 'zsh']

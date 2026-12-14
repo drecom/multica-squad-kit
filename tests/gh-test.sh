@@ -593,7 +593,7 @@ echo 'PASS ヘルプ: クローンの外で gh pr comment --help・gh pr create 
 
 help_ok issue list --help
 calls_are '["issue","--help"]' '["issue","list","--help"]'
-echo 'PASS ヘルプ: 見出しが COMMANDS だけの節も、コマンドの節として読む'
+echo 'PASS ヘルプ: 見出しが COMMANDS だけのセクションも、コマンドのセクションとして読む'
 
 "$test_dir/bin/gh" pr --help >"$test_dir/parent-help"
 for flag in --help -h; do
@@ -614,7 +614,7 @@ for group in pr repo auth; do
 		cmp "$test_dir/parent-help" "$test_dir/output"
 	done
 done
-echo 'PASS ヘルプ: ALIAS COMMANDS の節にだけ載る 2 語目は、--help でも -h でも本物に渡さない'
+echo 'PASS ヘルプ: ALIAS COMMANDS のセクションにだけ載る 2 語目は、--help でも -h でも本物に渡さない'
 
 touch "$test_dir/fail-parent"
 for flag in --help -h; do

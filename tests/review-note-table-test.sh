@@ -151,7 +151,7 @@ samples = {"なしの見本": ["## 注意", "なし"], "作業のある見本": 
 reals = {"なしの本物": ["## 注意", "なし"], "作業のある本物": ["## 注意", "- 本物の作業"]}
 positions = {
     "本物の前": lambda sample, real: ["## 概要", "変更"] + sample + real,
-    "本物の節の中": lambda sample, real: real + sample + ["- 続き", "## 確認", "確認した"],
+    "本物のセクションの中": lambda sample, real: real + sample + ["- 続き", "## 確認", "確認した"],
     "本物の後": lambda sample, real: ["## 概要", "変更"] + real + ["## 確認", "確認した"] + sample,
 }
 combined = 0

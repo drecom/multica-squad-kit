@@ -145,8 +145,8 @@ expect_fail 'ロールの索引の読む所のファイルがない' size "$d" '
 
 d="$test_dir/scene-section-missing"
 copy_root "$d"
-add_index "$d/common/agents/planner.md" '' '`fatal.md` の「ない節」'
-expect_fail 'ロールの索引の読む所の節がない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 fatal.md の「ない節」がない'
+add_index "$d/common/agents/planner.md" '' '`fatal.md` の「ないセクション」'
+expect_fail 'ロールの索引の読む所のセクションがない' size "$d" 'FAIL 場面 planner テスト場面: 読む所 fatal.md の「ないセクション」がない'
 
 d="$test_dir/limit-bad"
 copy_root "$d"
@@ -250,7 +250,7 @@ j = next(k for k in range(i + 1, len(lines)) if lines[k].startswith('- ') and '�
 del lines[j]
 open(p, 'w').write('\n'.join(lines))
 PY
-expect_fail '見出しを残して節の中の文が消える' lines "$d" '減ったが、変えた行の一覧にない'
+expect_fail '見出しを残してセクションの中の文が消える' lines "$d" '減ったが、変えた行の一覧にない'
 
 d="$test_dir/count-lost"
 copy_root "$d"
@@ -301,7 +301,7 @@ for rule in '約 300 行を超えるファイルは' '同じファイルを、1 
 	[[ $n == 1 ]] || { echo "FAIL base-size: 読み方の決まりが ${n} か所にある（1 か所だけのはず）: $rule" >&2; exit 1; }
 	grep -qF -- "$rule" "$skill" || { echo "FAIL base-size: 読み方の決まりが共通スキルの comment.md にない: $rule" >&2; exit 1; }
 done
-[[ $(grep -c '^## 読み方$' "$skill") == 1 ]] || { echo 'FAIL base-size: 共通スキルの comment.md の「読み方」の節が 1 つでない' >&2; exit 1; }
+[[ $(grep -c '^## 読み方$' "$skill") == 1 ]] || { echo 'FAIL base-size: 共通スキルの comment.md の「読み方」のセクションが 1 つでない' >&2; exit 1; }
 for f in "$root"/common/agents/*.md; do
 	name=$(basename "$f" .md)
 	case $name in

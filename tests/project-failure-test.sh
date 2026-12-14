@@ -73,7 +73,7 @@ deny
 assert_no_final
 [[ ! -f $TEST_DB/projects/project-a.json && ! -e $TEMPLATE_AGENT_HOME/allowed-repos.d/project-a ]]
 cp "$test_dir/checks-before" "$TEST_PACKAGE/skeleton/verify-repository.md"
-echo 'PASS project: 検証の節の展開が不完全なら、プロジェクトやホスト・エージェントを書き込む前に止まる'
+echo 'PASS project: 検証のセクションの展開が不完全なら、プロジェクトやホスト・エージェントを書き込む前に止まる'
 
 reset_db
 TEST_GUARD_RESPONSE=403 deny

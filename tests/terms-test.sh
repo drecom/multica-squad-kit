@@ -131,9 +131,9 @@ allow '作業の阻@GAI@を防ぐ。\n'
 allow '人の@YAKU@割を書く。\n'
 allow '調査に@YAKU@立つ。\n'
 allow '調査の@YAKU@に立つ。\n'
-allow '節の@YAKU@目を書く。\n'
+allow 'セクションの@YAKU@目を書く。\n'
 allow '3 回目の失敗を数える。\n'
-echo 'PASS terms: フェーズ 3 の語の許す形（普段の複合語・動詞の活用・節の名前・原則の番号）は止めない'
+echo 'PASS terms: フェーズ 3 の語の許す形（普段の複合語・動詞の活用・セクションの名前・原則の番号）は止めない'
 
 deny '短い@MICHI@で進める。\n' 1 '「@MICHI@」は、仕事の進め方ならフローに、通る先なら経路にする'
 deny '@KEITOU@を選ぶ。\n' 1 '「@KEITOU@」はランタイムにする'
@@ -163,14 +163,14 @@ upcoming='## 次のバージョン\n\n- 配る@HAN@\n\n### 更新の注意\n\n- 
 
 target=CHANGELOG.md
 allow "# 変更の記録\n\n$published"
-echo 'PASS terms: CHANGELOG.md の公開済みのバージョンの節は止めない'
+echo 'PASS terms: CHANGELOG.md の公開済みのバージョンのセクションは止めない'
 
 deny "$upcoming$published" 3 "$old"
 deny "$upcoming$published" 7 "$old"
 deny "$upcoming$published" 11 "$old"
 deny '## 次のバージョン\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
-deny '## ほかの節\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
-echo 'PASS terms: CHANGELOG.md でも、次のバージョンの節は、見出しの下も止める'
+deny '## ほかのセクション\n\n### 前の名前と新しい名前\n\n- 配る@HAN@\n' 5 "$old"
+echo 'PASS terms: CHANGELOG.md でも、次のバージョンのセクションは、見出しの下も止める'
 
 target=input.md
 deny "$published" 3 "$old"
