@@ -146,7 +146,7 @@ for role, agent in agents.items():
     if provider == 'claude':
         model = 'claude-sonnet-5-5'
     if role == 'planner' or role.endswith('-principal'):
-        model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.2-astra'
+        model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
         model = 'claude-opus-5-5' if provider == 'claude' else 'gpt-6.2-sol'
     assert agent['model'] == model and agent['runtime_id'] == 'runtime-' + provider, role

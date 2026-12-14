@@ -1126,7 +1126,7 @@ GitHub Advisory Database の重大度は、タスクに書く 3 つの区分へ�
 
 もう一方のランタイムの CLI がないか、使用枠が上限の近くのときは止める。同じランタイムで採点するには人間の承認が要り、結果に書く。
 
-Claude で実行した結果は、Codex の最上位のロールの frontmatter のモデルと思考の深さで採点する。今は `gpt-6.2-astra` と `xhigh` で、`common/agents/codex-principal.md` で確認する。
+Claude で実行した結果は、Codex の最上位のロールの frontmatter のモデルと思考の深さで採点する。今は `gpt-6.3-astra` と `xhigh` で、`common/agents/codex-principal.md` で確認する。
 
 実行する人は、人間が頼んだときだけである。タスクのコメントで頼まれた評価は、実装のロールが頼まれたフェーズの中で実行する。1 件は 6 回で、18 回の上限に収まる。
 

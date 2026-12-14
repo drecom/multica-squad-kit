@@ -430,7 +430,7 @@ for runtime in claude codex; do
 		if [[ $role == *-principal ]]; then
 			[[ $model == "$(template_field "$test_dir/all/$role" model)" ]]
 		elif [[ $role == planner ]]; then
-			if [[ $runtime == claude ]]; then [[ $model == claude-fable-5-2 ]]; else [[ $model == gpt-6.2-astra ]]; fi
+			if [[ $runtime == claude ]]; then [[ $model == claude-fable-5-2 ]]; else [[ $model == gpt-6.3-astra ]]; fi
 			[[ $(template_field "$file" thinking_level) == high ]]
 		elif [[ $role == designer ]]; then
 			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-5 ]]; else [[ $model == gpt-6.2-sol ]]; fi
@@ -448,9 +448,9 @@ for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]
 	[[ $(template_field "$test_dir/$scenario/planner" thinking_level) == high ]]
 done
-[[ $(template_field "$test_dir/runtime-codex-only/planner" model) == gpt-6.2-astra ]]
+[[ $(template_field "$test_dir/runtime-codex-only/planner" model) == gpt-6.3-astra ]]
 [[ $(template_field "$test_dir/runtime-codex-only/planner" thinking_level) == high ]]
-echo 'PASS templates: 要件を決めるロールは Claude を使う構成で Fable 5.2、Codex だけで GPT-6.2 Astra の high にする'
+echo 'PASS templates: 要件を決めるロールは Claude を使う構成で Fable 5.2、Codex だけで GPT-6.3 Astra の high にする'
 
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
@@ -652,7 +652,7 @@ for scenario_dir in "$test_dir"/*/; do
 done
 principal_model() { awk -F': ' -v key="$2" '$1==key {print $2}' "$root/common/agents/$1.md"; }
 test "$(principal_model claude-principal model)" = claude-fable-5-2
-test "$(principal_model codex-principal model)" = gpt-6.2-astra
+test "$(principal_model codex-principal model)" = gpt-6.3-astra
 for role in claude-principal codex-principal; do
 	test "$(principal_model "$role" thinking_level)" = xhigh
 	test "$(principal_model "$role" skills)" = 'squad-handoff, verify'
@@ -676,7 +676,7 @@ absent -qF '最終レビューは、マークによらずすべてのタスク�
 echo 'PASS templates: 最上位のロールの説明・ロール・本文の始めと manual.md が、最終レビューを短縮フローのタスクを除くと書く'
 for scenario in all runtime-claude-only runtime-codex-only; do
 	[[ ! -f $test_dir/$scenario/claude-principal ]] || grep -qx 'model: claude-fable-5-2' "$test_dir/$scenario/claude-principal"
-	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.2-astra' "$test_dir/$scenario/codex-principal"
+	[[ ! -f $test_dir/$scenario/codex-principal ]] || grep -qx 'model: gpt-6.3-astra' "$test_dir/$scenario/codex-principal"
 	for role in claude-principal codex-principal; do
 		file="$test_dir/$scenario/$role"
 		[[ -f $file ]] || continue
@@ -1321,10 +1321,10 @@ for phrase in 'ci-wait <タスク>' 'ci-wait-clear <タスク>'; do
 	grep -qF -- "$phrase" "$refs/leader-pr-ci.md"
 done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
-grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |' "$root/manual.md"
+grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |' "$root/manual.md"
 ! grep -qF '人間の用意した要件を次のロールへ回す前に最上位のロールが見直す' "$root/manual.md"
 [[ $(grep -c '^| 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
-[[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.2 Astra |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
 

@@ -5,40 +5,39 @@ source "$root/tests/project-test-lib.sh"
 make_completed
 make_extension
 agent_snapshot() { for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do jq -c '[.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
-old_codex_models() {
- for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do
-  jq -e '.model|startswith("gpt-")' "$f" >/dev/null || continue
-  jq '.model=(if (.name=="demo-codex-principal-owner" or .name=="demo-planner-owner") then "gpt-6-astra" else "gpt-6.1-sol" end)' "$f" >"$TEST_DB/new"
-  mv "$TEST_DB/new" "$f"
- done
-}
 for selected in both codex; do
  export TEST_ROLE_COUNT=17
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
+ astra_agents=("$TEST_DB/agents/agent-demo-codex-principal-owner.json")
+ expected_count=1
  if [[ $selected == codex ]]; then
   export TEST_RUNTIMES='["codex"]'
   run
+  astra_agents+=("$TEST_DB/agents/agent-demo-planner-owner.json")
+  expected_count=2
  else
   unset TEST_RUNTIMES
  fi
- old_codex_models
- jq -e '.model|startswith("gpt-6.1-sol") or startswith("gpt-6-astra")' "$TEST_DB/agents/agent-demo-codex-principal-owner.json" >/dev/null
+ for agent in "${astra_agents[@]}"; do
+  jq '.model="gpt-6.2-astra"' "$agent" >"$TEST_DB/new"
+  mv "$TEST_DB/new" "$agent"
+ done
+ expected_updates=$(jq -cs 'map(.id) | sort' "${astra_agents[@]}")
  before=$(agent_snapshot)
  : >"$TEST_DB/calls"
  run
  after=$(agent_snapshot)
- [[ $(sed 's/gpt-6\.1-sol/gpt-6.2-sol/; s/gpt-6-astra/gpt-6.2-astra/' <<<"$before") == "$after" ]]
- ! grep -q 'gpt-6\.1-sol\|gpt-6-astra' <<<"$after"
- while IFS= read -r line; do
-  name=$(jq -r '.[0]' <<<"$line"); model=$(jq -r '.[1]' <<<"$line")
-  [[ $model == gpt-* ]] || continue
-  if [[ $name == demo-codex-principal-owner || $name == demo-planner-owner ]]; then [[ $model == gpt-6.2-astra ]]; else [[ $model == gpt-6.2-sol ]]; fi
- done <<<"$after"
- [[ $(grep -c 'gpt-6.2-astra' <<<"$after") -eq $(if [[ $selected == both ]]; then echo 1; else echo 2; fi) ]]
- ! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
- echo "PASS project runtimes: 前の世代の Codex のモデルで登録済みの $selected の再実行で、Codex のロールのモデルが同じ格の新しい ID になり、Claude のモデルと思考の深さは変わらず、エージェントとオートパイロットは作られない"
+ expected_snapshot=$(jq -c 'if .[1]=="gpt-6.2-astra" then .[1]="gpt-6.3-astra" else . end' <<<"$before")
+ [[ $expected_snapshot == "$after" ]]
+ after_models=$(jq -r '.[1]' <<<"$after")
+ if grep -qxF 'gpt-6.2-astra' <<<"$after_models"; then exit 1; fi
+ [[ $(grep -cxF 'gpt-6.3-astra' <<<"$after_models") -eq $expected_count ]]
+ actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
+ [[ $actual_updates == "$expected_updates" ]]
+ jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
+ echo "PASS project runtimes: gpt-6.2-astra で登録済みの $selected を再実行すると、astra のロール $expected_count 件だけが gpt-6.3-astra に更新される"
 done
 unset TEST_RUNTIMES
 export TEST_ROLE_COUNT=17
@@ -56,7 +55,7 @@ run
 for role in orchestrator claude-fixer; do jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null; done
 jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/dev/null
 [[ $(for role in codex-implementer codex-fixer; do jq -c '[.name,.thinking_level]' "$TEST_DB/agents/agent-demo-$role-owner.json"; done) == "$before_codex" ]]
-! jq -es 'any(.[]; .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
+jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
 echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正のロールが、再実行で medium になり、Codex のロールと QA は変わらない'
 export TEST_ROLE_COUNT=17 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
@@ -68,7 +67,7 @@ before=$(agent_snapshot)
 run
 after=$(agent_snapshot)
 [[ $before == "$after" ]]
-! jq -es 'any(.[]; .[0:2]==["agent","update"] or .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])' "$TEST_DB/calls" >/dev/null
+jq -es 'all(.[]; (.[0:2]==["agent","update"] or .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
 for role in orchestrator planner designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger claude-principal claude-implementer claude-fixer; do
  case $role in
   planner|claude-principal) role_model=claude-fable-5-2 ;;
@@ -77,6 +76,7 @@ for role in orchestrator planner designer qa code-reviewer security-reviewer ux-
  esac
  jq -e --arg model "$role_model" --arg runtime runtime-claude '.model==$model and .runtime_id==$runtime' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
-! grep -q 'gpt-6\.2' <(jq -s '.[]|select(.runtime_id=="runtime-claude")|.model' "$TEST_DB"/agents/agent-demo-*-owner.json)
+claude_models=$(jq -r 'select(.runtime_id=="runtime-claude") | .model' "$TEST_DB"/agents/agent-demo-*-owner.json)
+if grep -qF 'gpt-' <<<"$claude_models"; then exit 1; fi
 unset TEST_RUNTIMES
 echo 'PASS project runtimes: Claude Code だけへ移した登録の再実行で、エージェントは更新されず、どのロールも Claude の決まった ID のままである'
