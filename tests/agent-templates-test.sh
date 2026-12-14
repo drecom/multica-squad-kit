@@ -1667,7 +1667,7 @@ for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し
 	[[ $(grep -c . <<<"$rule") == 1 ]]
 	[[ $(grep -cxF -- "$rule" "$phrasing_style") == 1 ]]
 done
-echo 'PASS templates: 共通スキルの「言い回し」のセクションは本文の書き方に属し、6 つの決まりの行が STYLE.md と同じ文字列で 1 行ずつある'
+echo 'PASS templates: 共通スキルの「本文の書き方」の中のセクション「言い回し」に、STYLE.md と同じ 6 つの決まりの行が 1 行ずつある'
 
 for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa planner; do
 	for phrase in 結果へのリンク 推す答え 確認した内容 '確認の行' '1,000 字以内を目安' '3 行以内' '1 件 5 行ほど'; do

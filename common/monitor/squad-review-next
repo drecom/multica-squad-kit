@@ -1024,6 +1024,7 @@ DECIDE_PY="${MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${MARKUP_PY}"$'\n'"${NOTE_PY}"
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+legacy_section_word=$'\xe7\xaf\x80'
 
 for cmd in jq python3 multica gh; do
 	if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -1194,15 +1195,18 @@ state_write() {
 		printf '今の状態のセクションを書けない: %s\n' "${out##*$'\n'}"
 		return 0
 	fi
-	grep -E '^今の状態(のセクションを作り直した|の行数:|の工程が合わない:)' <<<"$out" || true
+	grep -E "^今の状態(の(セクション|${legacy_section_word})を作り直した|の行数:|の工程が合わない:)" <<<"$out" || true
 }
 
 state_round_requested() {
-	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 shown
+	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 shown last_line
 	if shown=$("$script_dir/squad-task-state" show "$issue" 2>&1); then
 		! grep -Eq '^\| *実装 *\| *▶ *\|' <<<"$shown" || state_write stage "$issue" 実装 ✅ 直しを積んだ "$url"
-	elif [[ ${shown##*$'\n'} != 今の状態のセクションがない ]]; then
-		printf '今の状態のセクションを書けない: %s\n' "${shown##*$'\n'}"
+	else
+		last_line=${shown##*$'\n'}
+		if [[ $last_line != 今の状態のセクションがない && $last_line != "今の状態の${legacy_section_word}がない" ]]; then
+			printf '今の状態のセクションを書けない: %s\n' "$last_line"
+		fi
 	fi
 	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id"
 	if jq -e 'index("qa")' <<<"$selected" >/dev/null; then

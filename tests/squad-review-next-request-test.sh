@@ -352,6 +352,16 @@ expect_status 0
 [[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
 echo 'PASS review-next: セクションの知らせの行を出し、セクションを書けなくても依頼の結果と終了コードは変えない'
 
+for section_word in セクション $'\xe7\xaf\x80'; do
+	reset
+	rebuild="今の状態の${section_word}を作り直した（前の${section_word}: note-1）"
+	printf '%s\n' "$rebuild" >"$test_dir/state-out"
+	REVIEW_NEXT_TEST_STATE_MISSING="今の状態の${section_word}がない" run
+	expect_status 0
+	[[ $(<"$test_dir/out") == "観点: code-reviewer（${reason}）"$'\n依頼: posted-comment\n'"$rebuild"$'\n'"$rebuild" ]] || fail "未作成と作り直しの出力が違う: $(<"$test_dir/out")"
+done
+echo 'PASS review-next: 新旧どちらの表示でも、未作成をエラーにせず、作り直しの控えのコメント ID を出す'
+
 source "$root/tests/task-state-real-lib.sh"
 reset
 use_real_task_state
