@@ -104,16 +104,16 @@ human_setup
 echo '本文を読めない' >"$test_dir/state-fail"
 run round-1
 expect_status 0
-[[ $(<"$test_dir/out") == $'今の状態の節を書けない: 本文を読めない\n次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "節を書けないときの出力が違う: $(<"$test_dir/out")"
+[[ $(<"$test_dir/out") == $'今の状態のセクションを書けない: 本文を読めない\n次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "セクションを書けないときの出力が違う: $(<"$test_dir/out")"
 expect_calls status-calls 'issue status test-issue in_review'
-echo 'PASS review-next-decide: 人間を呼ぶ回は、節がなければレビューを起点に書いてから in_review にし、書けなくても呼ぶ'
+echo 'PASS review-next-decide: 人間を呼ぶ回は、セクションがなければレビューを起点に書いてから in_review にし、書けなくても呼ぶ'
 source "$root/tests/task-state-real-lib.sh"
 human_setup
 use_real_task_state
 run round-1
 expect_status 0
-grep -qxF '今の状態: レビュー（人間の番）。人間がすること: 使用率の待ちの返事（[依頼](mention://comment/'"$posted_id"')）' "$task_body" || fail "節のない回で、人間の番の行がない: $(<"$task_body")"
+grep -qxF '今の状態: レビュー（人間の番）。人間がすること: 使用率の待ちの返事（[依頼](mention://comment/'"$posted_id"')）' "$task_body" || fail "セクションのない回で、人間の番の行がない: $(<"$task_body")"
 grep -q '^| レビュー | ▶ |' "$task_body" || fail "レビューを起点にしていない: $(<"$task_body")"
-grep -q '^| 実装 | ⏭ | 節を作る前（記録なし） |' "$task_body" || fail "前の工程が ⏭ でない: $(<"$task_body")"
+grep -q '^| 実装 | ⏭ | セクションを作る前（記録なし） |' "$task_body" || fail "前の工程が ⏭ でない: $(<"$task_body")"
 grep -qxF '依頼の本文。' "$task_body" || fail "もとの本文が消えた: $(<"$task_body")"
-echo 'PASS review-next-decide: 節のないタスクで人間を呼ぶと、レビューを起点にした節ができて人間の番になる'
+echo 'PASS review-next-decide: セクションのないタスクで人間を呼ぶと、レビューを起点にしたセクションができて人間の番になる'

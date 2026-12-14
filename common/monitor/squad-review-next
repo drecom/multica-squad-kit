@@ -1191,18 +1191,18 @@ state_write() {
 	local out status=0
 	out=$("$script_dir/squad-task-state" "$@" 2>&1) || status=$?
 	if ((status != 0)); then
-		printf '今の状態の節を書けない: %s\n' "${out##*$'\n'}"
+		printf '今の状態のセクションを書けない: %s\n' "${out##*$'\n'}"
 		return 0
 	fi
-	grep -E '^今の状態(の節を作り直した|の行数:|の工程が合わない:)' <<<"$out" || true
+	grep -E '^今の状態(のセクションを作り直した|の行数:|の工程が合わない:)' <<<"$out" || true
 }
 
 state_round_requested() {
 	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 shown
 	if shown=$("$script_dir/squad-task-state" show "$issue" 2>&1); then
 		! grep -Eq '^\| *実装 *\| *▶ *\|' <<<"$shown" || state_write stage "$issue" 実装 ✅ 直しを積んだ "$url"
-	elif [[ ${shown##*$'\n'} != 今の状態の節がない ]]; then
-		printf '今の状態の節を書けない: %s\n' "${shown##*$'\n'}"
+	elif [[ ${shown##*$'\n'} != 今の状態のセクションがない ]]; then
+		printf '今の状態のセクションを書けない: %s\n' "${shown##*$'\n'}"
 	fi
 	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id"
 	if jq -e 'index("qa")' <<<"$selected" >/dev/null; then

@@ -58,11 +58,11 @@ grep -qF 'v1.6.0' "$case_dir/err"
 make_case stop-empty-section
 printf '# 変更の記録\n\n## v1.6.0\n\n  \n\n## v1.5.0\n\n古いバージョンの本文。\n' >"$work/CHANGELOG.md"
 commit_work 'Empty section'
-expect_stop '節が空です'
+expect_stop 'セクションが空です'
 make_case stop-empty-last-section
 printf '# 変更の記録\n\n## v1.6.0\n' >"$work/CHANGELOG.md"
 commit_work 'Empty last section'
-expect_stop '節が空です'
+expect_stop 'セクションが空です'
 
 make_case stop-root
 mkdir -p "$case_dir/copy/scripts" "$case_dir/copy/lib"
@@ -163,4 +163,4 @@ grep -qF 'すでに出してあります' "$case_dir/out"
 no_write
 no_download
 no_leftover
-echo 'PASS release 検証: gh のバージョン、origin、ブランチ、未コミットの変更、origin/main との一致、VERSION の形、CHANGELOG.md の先頭と空の節、ルートでないところに置いたコピー、配布物の検証で止まり、何も変えないことと、そろった下書きと公開済みでは配布物の検証を省くことを検証した'
+echo 'PASS release 検証: gh のバージョン、origin、ブランチ、未コミットの変更、origin/main との一致、VERSION の形、CHANGELOG.md の先頭と空のセクション、ルートでないところに置いたコピー、配布物の検証で止まり、何も変えないことと、そろった下書きと公開済みでは配布物の検証を省くことを検証した'

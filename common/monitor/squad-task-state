@@ -27,7 +27,7 @@ SYMBOLS = {"—": "まだ", "▶": "進めている", "✅": "済み", "⏭": "�
 NOT_YET = "—"
 ACTIVE = "▶"
 SKIPPED = "⏭"
-BEFORE_SECTION = "節を作る前（記録なし）"
+BEFORE_SECTION = "セクションを作る前（記録なし）"
 MERGE = "マージの判断"
 HEADING = "## 今の状態"
 STATUS_PREFIX = "今の状態: "
@@ -369,7 +369,7 @@ def plan_command(op, body_path, outdir):
     origin = op["name"] if op["kind"] == "stage" else op["stage"]
     if found is None:
         if not origin:
-            return finish({"action": "error", "error": "今の状態の節がない（--stage が要る）"})
+            return finish({"action": "error", "error": "今の状態のセクションがない（--stage が要る）"})
         state = {"turn": "agent", "human": "", "comment": "", "rows": fresh_rows(origin), "decisions": []}
     else:
         start, end, placed = found
@@ -379,7 +379,7 @@ def plan_command(op, body_path, outdir):
             rebuilt = True
             if readable == 0:
                 if not origin:
-                    return finish({"action": "error", "error": "今の状態の節に読める工程の行がなく、--stage もない。何も書かない"})
+                    return finish({"action": "error", "error": "今の状態のセクションに読める工程の行がなく、--stage もない。何も書かない"})
                 state["rows"] = fresh_rows(origin)
     apply(state, op)
     notices = []
@@ -414,13 +414,13 @@ def show_command(op, body_path):
     raw, lines = split(read(body_path))
     found = locate(lines)
     if found is None:
-        fail(1, "今の状態の節がない")
+        fail(1, "今の状態のセクションがない")
     start, end, placed = found
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write("\n".join(lines[start:end]) + "\n")
     sys.stdout.write("今の状態: " + str(end - start + 1) + " 行\n")
     if placed != "top":
-        sys.stdout.write("今の状態の節が先頭にない（次に書くとき先頭へ移す）\n")
+        sys.stdout.write("今の状態のセクションが先頭にない（次に書くとき先頭へ移す）\n")
 
 
 def blank_free(lines):
@@ -574,7 +574,7 @@ failure=
 attempt=1
 while ((attempt <= 3)); do
 	read_body "$work/body"
-	plan=$(engine plan "$work/op.json" "$work/body" "$work") || { echo '今の状態の節を確認できません' >&2; exit 1; }
+	plan=$(engine plan "$work/op.json" "$work/body" "$work") || { echo '今の状態のセクションを確認できません' >&2; exit 1; }
 	action=$(jq -r .action <<<"$plan")
 	if [[ $action == error ]]; then
 		jq -r .error <<<"$plan" >&2
@@ -587,13 +587,13 @@ while ((attempt <= 3)); do
 	fi
 	if [[ $(jq -r .rebuilt <<<"$plan") == true && -z $note_id ]]; then
 		cp "$work/old" "$work/old-section.md"
-		echo '作り直す前の今の状態の節を添付した' >"$work/note.md"
+		echo '作り直す前の今の状態のセクションを添付した' >"$work/note.md"
 		response=$(multica issue comment add "$task" --content-file "$work/note.md" --attachment "$work/old-section.md" --output json) || {
-			echo '前の節を添付するコメントを投稿できません。何も書いていません' >&2
+			echo '前のセクションを添付するコメントを投稿できません。何も書いていません' >&2
 			exit 1
 		}
 		note_id=$(jq -er .id <<<"$response") || {
-			echo '前の節のコメントの ID を読めません。何も書いていません' >&2
+			echo '前のセクションのコメントの ID を読めません。何も書いていません' >&2
 			exit 1
 		}
 	fi
@@ -613,18 +613,18 @@ while ((attempt <= 3)); do
 	attempt=$((attempt + 1))
 done
 if [[ -z ${written:-} ]]; then
-	echo "今の状態の節を書けません（3 回重なった）: $failure" >&2
+	echo "今の状態のセクションを書けません（3 回重なった）: $failure" >&2
 	exit 1
 fi
 
 read_body "$work/after"
 if ! engine verify "$work/after" "$work/section" "$work/rest"; then
-	echo '書いたあとの本文が、書く前の本文と今の状態の節に合いません' >&2
+	echo '書いたあとの本文が、書く前の本文と今の状態のセクションに合いません' >&2
 	exit 1
 fi
 lines=$(jq -r .lines <<<"$plan")
 if [[ -n $note_id ]]; then
-	printf '今の状態の節を作り直した（前の節: %s）\n' "$note_id"
+	printf '今の状態のセクションを作り直した（前のセクション: %s）\n' "$note_id"
 fi
 printf '今の状態: 書いた %s 行\n' "$lines"
 if ((lines > 40)); then

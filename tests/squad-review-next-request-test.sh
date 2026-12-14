@@ -348,9 +348,9 @@ reset
 echo '本文を読めない' >"$test_dir/state-fail"
 run
 expect_status 0
-[[ $(<"$test_dir/out") == "観点: code-reviewer（${reason}）"$'\n依頼: posted-comment\n今の状態の節を書けない: 本文を読めない\n今の状態の節を書けない: 本文を読めない\n今の状態の節を書けない: 本文を読めない' ]] || fail "書けないときの出力が違う: $(<"$test_dir/out")"
+[[ $(<"$test_dir/out") == "観点: code-reviewer（${reason}）"$'\n依頼: posted-comment\n今の状態のセクションを書けない: 本文を読めない\n今の状態のセクションを書けない: 本文を読めない\n今の状態のセクションを書けない: 本文を読めない' ]] || fail "書けないときの出力が違う: $(<"$test_dir/out")"
 [[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
-echo 'PASS review-next: 節の知らせの行を出し、節を書けなくても依頼の結果と終了コードは変えない'
+echo 'PASS review-next: セクションの知らせの行を出し、セクションを書けなくても依頼の結果と終了コードは変えない'
 
 source "$root/tests/task-state-real-lib.sh"
 reset

@@ -38,11 +38,11 @@ final_ok
 echo '本文を読めない' >"$test_dir/state-fail"
 run final-1
 expect_status 0
-[[ $(posted_body) == "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")" ]] || fail "節を書けないときにマージの依頼の本文が変わった: $(posted_body)"
-failed='今の状態の節を書けない: 本文を読めない'
-[[ $(<"$test_dir/out") == "$failed"$'\n'"$failed"$'\n'"$failed"$'\n'"$failed"$'\n次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "節を書けないときの出力が違う: $(<"$test_dir/out")"
+[[ $(posted_body) == "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")" ]] || fail "セクションを書けないときにマージの依頼の本文が変わった: $(posted_body)"
+failed='今の状態のセクションを書けない: 本文を読めない'
+[[ $(<"$test_dir/out") == "$failed"$'\n'"$failed"$'\n'"$failed"$'\n'"$failed"$'\n次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "セクションを書けないときの出力が違う: $(<"$test_dir/out")"
 expect_calls status-calls 'issue status test-issue in_review'
-echo 'PASS review-next-decide: 節を書けなくても、マージの依頼と終了コードは変えず、理由の行を出す'
+echo 'PASS review-next-decide: セクションを書けなくても、マージの依頼と終了コードは変えず、理由の行を出す'
 reset
 final_ok
 unlinked
