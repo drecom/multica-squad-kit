@@ -53,8 +53,11 @@ cat >"$test_dir/bin/multica" <<'MULTICA'
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$PR_WATCH_TEST_DIR
-if [[ "${1-} ${2-} ${3-}" == 'issue get test-issue' && -f $dir/fail-reread ]]; then
-	[[ ! -f $dir/task-was-read ]] || { echo 'CLI mock failure' >&2; exit 1; }
+if [[ "${1-} ${2-} ${3-}" == 'issue get test-issue' ]]; then
+	if [[ -f $dir/task-was-read ]]; then
+		[[ ! -f $dir/fail-reread ]] || { echo 'CLI mock failure' >&2; exit 1; }
+		[[ ! -f $dir/reread-task.json ]] || cp "$dir/reread-task.json" "$dir/task.json"
+	fi
 	touch "$dir/task-was-read"
 fi
 exec "$dir/bin/multica-retry" "$@"
@@ -66,9 +69,14 @@ node() {
 		'{id: $id, body: $body, createdAt: $at, isMinimized: false, viewerDidAuthor: true, viewerCanMinimize: true}'
 }
 comments() { printf '%s\n' "$@" | jq -s . >"$test_dir/pr-comments.json"; }
-heads() {
-	jq -n --arg title "$1" --arg branch "$2" --argjson cross "$3" \
-		'{title: $title, headRefName: $branch, isCrossRepository: $cross} | {"67": ., "68": .}' >"$test_dir/pr-heads.json"
+head_of() {
+	jq --arg number "$1" --arg title "$2" --arg branch "$3" --argjson cross "$4" \
+		'.[$number] = {title: $title, headRefName: $branch, isCrossRepository: $cross}' \
+		"$test_dir/pr-heads.json" >"$test_dir/pr-heads.next"
+	mv "$test_dir/pr-heads.next" "$test_dir/pr-heads.json"
+}
+record_other() {
+	update_task ".metadata.pr_url = \"$other\" | .metadata.pr_link_pending = \"$other\" | .metadata.pr_link_no_integration = \"記録した $other\""
 }
 
 first=$(node IC_first '✅ demo-qa-test: 1 回目は成功' 1)
@@ -79,14 +87,16 @@ other_newer=$(node IC_other_newer '✅ demo-code-reviewer-test: 通った' 5)
 scenario() {
 	reset_retry
 	rm -rf -- "$PR_LINK_STATE_ROOT"
-	rm -f "$test_dir/page-size" "$test_dir/fail-reread" "$test_dir/task-was-read"
+	rm -f "$test_dir/page-size" "$test_dir/fail-reread" "$test_dir/reread-task.json" "$test_dir/task-was-read"
 	printf '404' >"$test_dir/api-status"
 	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
 	jq '. + [.[0] + {id: "qa", name: "demo-qa-test"}]' "$test_dir/agents.base.json" >"$test_dir/agents.json"
 	update_task ".identifier = \"TASK-7\" | .metadata.branch = \"$branch\" | .metadata.pr_link_no_integration = \"記録した $pr\""
 	printf 'example/repo\n' >"$allowed"
 	list=$allowed
-	heads "$title" "$branch" false
+	echo '{}' >"$test_dir/pr-heads.json"
+	head_of 67 "$title" "$branch" false
+	head_of 68 'fix: 別の修正' agent/demo/other-branch false
 	comments "$first" "$other_role" "$second" "$other_newer"
 }
 run_fold() {
@@ -129,23 +139,28 @@ expect_folded_first '続きのページ'
 scenario
 printf 'Example/Repo\n' >"$allowed"
 expect_folded_first '一覧の大文字と小文字'
+scenario
+record_other
+head_of 67 'fix: 別の修正' agent/demo/other-branch false
+head_of 68 "$title" "$branch" false
+expect_folded_first '記録した番号の PR を読む'
 echo 'PASS fold: 連携: なし でも、同じロールの前の回の結果だけを畳む'
 
 wrong_branch='PR がこのタスクのものと確認できない（ブランチがタスクの記録と違う）'
 wrong_title='PR がこのタスクのものと確認できない（タイトルの末尾にタスクの識別子がない）'
 cross='PR がこのタスクのものと確認できない（別のリポジトリから出ている）'
 scenario
-update_task ".metadata.pr_url = \"$other\" | .metadata.pr_link_pending = \"$other\" | .metadata.pr_link_no_integration = \"記録した $other\""
-heads "$title" agent/demo/other-branch false
+record_other
+head_of 68 "$title" agent/demo/other-branch false
 expect_skip '別の PR のブランチ' "$wrong_branch" read
 for wrong in 'fix: デモの修正' 'fix: デモの修正 (TASK-70)' 'fix: デモの修正 (TASK-7) の続き' 'fix: デモの修正(TASK-7)'; do
 	scenario
-	update_task ".metadata.pr_url = \"$other\" | .metadata.pr_link_pending = \"$other\" | .metadata.pr_link_no_integration = \"記録した $other\""
-	heads "$wrong" "$branch" false
+	record_other
+	head_of 68 "$wrong" "$branch" false
 	expect_skip "タイトル: $wrong" "$wrong_title" read
 done
 scenario
-heads "$title" "$branch" true
+head_of 67 "$title" "$branch" true
 expect_skip 'fork の PR' "$cross" read
 echo 'PASS fold: ブランチ・タイトル・出どころがタスクの記録と合わない PR は読むだけで畳まない'
 
@@ -163,10 +178,17 @@ update_task 'del(.metadata.branch)'
 expect_skip 'ブランチの記録がない' 'タスクにブランチの記録がない' no-gh
 scenario
 touch "$test_dir/fail-reread"
-expect_skip '紐付けの確認のあとにタスクを読めない' 'タスクを読めない' no-gh 2>/dev/null
+expect_skip '紐付けの確認のあとにタスクを読めない' 'タスクを読めない' no-gh 2>"$test_dir/stderr"
+[[ ! -s $test_dir/stderr ]] || fail '紐付けの確認のあとにタスクを読めない' '1 行だけを出す' "$(<"$test_dir/stderr")"
 echo 'PASS fold: タスクを読めないか、一覧かブランチの記録で確認できなければ、PR を読まず、畳まない'
 
 unlinked='PR がタスクに紐付いていると確認できない'
+for changed in ".metadata.pr_url = \"$other\"" '.metadata.repository = "example/another"' 'del(.metadata.pr_url)'; do
+	scenario
+	jq "$changed" "$test_dir/task.json" >"$test_dir/reread-task.json"
+	expect_skip "紐付けの確認のあとに記録が変わる: $changed" "${unlinked}（紐付けを確認できない）" no-gh
+done
+echo 'PASS fold: 紐付けの確認のあとに PR の記録が変われば、PR を読まず、畳まない'
 scenario
 update_task '.metadata.repository = "example/another"'
 expect_skip '作業先と違う' "${unlinked}（紐付け: 作業先と違う pr: ${pr} 作業先: example/another）" no-gh

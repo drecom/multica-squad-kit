@@ -1464,7 +1464,7 @@ fold_skip() {
 
 fold_results() {
 	local issue=$1 before=$2 cmd name link path repo number page cursor='' found='' pages=0
-	local response_page head task identifier='' branch='' unlinked=0
+	local response_page head task data identifier='' branch='' unlinked=0
 	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-}
 	local targets id allowed response count=0 failed=''
 	local query='query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){title headRefName isCrossRepository comments(last:100,before:$cursor){nodes{id body createdAt isMinimized viewerDidAuthor viewerCanMinimize} pageInfo{hasPreviousPage startCursor}}}}}'
@@ -1491,7 +1491,10 @@ fold_results() {
 		[[ -n $allowed_file ]] || { fold_skip 'プロジェクトのリポジトリの一覧を特定できない（SQUAD_KIT_ALLOWED_REPOS が空）'; return 0; }
 		[[ -f $allowed_file ]] || { fold_skip 'プロジェクトのリポジトリの一覧が見つからない'; return 0; }
 		pr_repository_allowed "$repo" "$allowed_file" || { fold_skip 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'; return 0; }
-		task=$(squad_cli_read issue-get "$issue") || { fold_skip 'タスクを読めない'; return 0; }
+		task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { fold_skip 'タスクを読めない'; return 0; }
+		data=$(pr_url_data "$task" 2>/dev/null) \
+			&& jq -e --arg url "https://github.com/$path" '.state == "valid" and .url == $url' <<<"$data" >/dev/null \
+			|| { fold_skip 'PR がタスクに紐付いていると確認できない（紐付けを確認できない）'; return 0; }
 		identifier=$(jq -r '.identifier // empty' <<<"$task")
 		branch=$(jq -r '.metadata.branch // empty' <<<"$task")
 		[[ -n $branch ]] || { fold_skip 'タスクにブランチの記録がない'; return 0; }
