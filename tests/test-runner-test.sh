@@ -401,6 +401,92 @@ echo 'PASS runner: 一覧で外してはならないテストを指定すると�
 )
 echo 'PASS runner: 実際の一覧の macos は指定の 2 つの glob'
 
+serial_state="$test_dir/serial-state"
+export TEST_RUNNER_SERIAL_STATE=$serial_state
+cat >"$fixtures/serial.sh" <<'FIXTURE'
+#!/usr/bin/env bash
+set -euo pipefail
+name=$(basename "$0" -test.sh)
+dir=$TEST_RUNNER_SERIAL_STATE
+for other in p1 p2; do [[ ! -e $dir/$other.started ]]; done
+for other in s1 s2; do [[ $other == "$name" || ! -e $dir/$other.started || -e $dir/$other.finished ]]; done
+touch "$dir/$name.started"
+echo run >>"$dir/$name.runs"
+touch "$dir/$name.finished"
+[[ ${TEST_RUNNER_FAIL-} != "$name" ]]
+echo "PASS fixture: $name"
+FIXTURE
+cat >"$fixtures/overlap.sh" <<'FIXTURE'
+#!/usr/bin/env bash
+set -euo pipefail
+name=$(basename "$0" -test.sh)
+dir=$TEST_RUNNER_SERIAL_STATE
+for other in ${TEST_RUNNER_SERIAL_EXPECT-s1 s2}; do [[ -e $dir/$other.finished ]]; done
+touch "$dir/$name.started"
+echo run >>"$dir/$name.runs"
+if [[ ${TEST_RUNNER_PARALLEL-} == 1 ]]; then
+	peer=p1
+	if [[ $name == p1 ]]; then peer=p2; fi
+	for ((wait_count = 0; wait_count < 300; wait_count++)); do
+		if [[ -e $dir/$peer.started ]]; then break; fi
+		sleep 0.1
+	done
+	[[ -e $dir/$peer.started ]]
+fi
+touch "$dir/$name.finished"
+echo "PASS fixture: $name"
+FIXTURE
+for name in s1 s2; do cp "$fixtures/serial.sh" "$kit/tests/$name-test.sh"; done
+for name in p1 p2; do cp "$fixtures/overlap.sh" "$kit/tests/$name-test.sh"; done
+printf 'all tests/s[12]-test.sh\n' >"$kit/tests/pre-release-tests"
+serial_suite() {
+	rm -rf "$serial_state"
+	mkdir -p "$serial_state"
+	run_suite "$@"
+}
+runs_of() {
+	if [[ -f $serial_state/$1.runs ]]; then wc -l <"$serial_state/$1.runs" | tr -d ' '; else printf '0'; fi
+}
+for prefix in '' './' "$kit/"; do
+	TEST_RUNNER_PARALLEL=1 serial_suite 0 4 "${prefix}tests/p1-test.sh" "${prefix}tests/s1-test.sh" "${prefix}tests/p2-test.sh" "${prefix}tests/s2-test.sh"
+	for name in s1 s2 p1 p2; do [[ $(runs_of "$name") == 1 ]]; done
+	grep -qxF 'PASS suite: すべてのテスト（4 本、並列 4、うち 2 本は 1 本ずつ）' "$test_dir/out"
+done
+echo 'PASS runner: 一覧の all のファイルを渡すと、どの書き方のパスでも 1 本ずつ先に実行し、ほかのファイルは並列数のまま重ねて 1 回ずつ実行する'
+
+TEST_RUNNER_FAIL=s2 TEST_RUNNER_PARALLEL=1 serial_suite 1 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+for name in s1 s2 p1 p2; do [[ $(runs_of "$name") == 1 ]]; done
+grep -qF '==== FAIL tests/s2-test.sh（終了コード 1、' "$test_dir/out"
+grep -qF '失敗した場所: tests/s2-test.sh:' "$test_dir/out"
+grep -qxF 'FAIL suite: 1 本が失敗: tests/s2-test.sh' "$test_dir/out"
+grep -qF '==== PASS tests/p1-test.sh（' "$test_dir/out"
+grep -qF '==== PASS tests/p2-test.sh（' "$test_dir/out"
+! grep -q '^PASS suite:' "$test_dir/out"
+echo 'PASS runner: 1 本ずつ実行するファイルが落ちても、ほかのファイルを実行し、失敗の記録と終了コード 1 を今と同じ形で出す'
+
+for shard in 1/2 2/2; do
+	if [[ $shard == 1/2 ]]; then expected=s1; else expected=s2; fi
+	TEST_RUNNER_SERIAL_EXPECT=$expected SQUAD_KIT_TEST_SHARD=$shard serial_suite 0 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+	if [[ $shard == 1/2 ]]; then
+		[[ $(runs_of s1) == 1 && $(runs_of p1) == 1 && $(runs_of s2) == 0 && $(runs_of p2) == 0 ]]
+		grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4、うち 1 本は 1 本ずつ、シャード 1/2）' "$test_dir/out"
+	else
+		[[ $(runs_of s2) == 1 && $(runs_of p2) == 1 && $(runs_of s1) == 0 && $(runs_of p1) == 0 ]]
+		grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4、うち 1 本は 1 本ずつ、シャード 2/2）' "$test_dir/out"
+	fi
+done
+echo 'PASS runner: シャードで選んだファイルは今と同じで、その中だけを 1 本ずつ実行するものとそれ以外に分ける'
+
+TEST_RUNNER_SERIAL_EXPECT= serial_suite 0 4 tests/p1-test.sh tests/p2-test.sh
+grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4）' "$test_dir/out"
+echo 'PASS runner: 一覧の all のファイルを渡さないときは、最後の行に 1 本ずつの本数を書かない'
+
+printf 'linux tests/s1-test.sh\n' >"$kit/tests/pre-release-tests"
+serial_suite 2 4 tests/p1-test.sh
+grep -qF '出す前のテストの一覧の行が正しくありません' "$test_dir/err"
+[[ ! -s $test_dir/out && $(runs_of p1) == 0 ]]
+echo 'PASS runner: ファイルを渡したときも、一覧が誤っていれば実行せず 2 で終わる'
+
 for bad in 'tests/a-test.sh' 'tests/a-test.sh abc' 'tests/a-test.sh -5' 'tests/a-test.sh 1.5' 'tests/a-test.sh 1 2' 'tests/a-test.sh 1234567890' $'tests/a-test.sh 5\ntests/a-test.sh 6'; do
 	printf '%b\n' "$bad" >"$kit/tests/test-weights"
 	run_suite 2 1 tests/a-test.sh
