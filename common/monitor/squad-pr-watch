@@ -1397,6 +1397,10 @@ design_version_stop() {
 	return 1
 }
 
+pr_repository_allowed() {
+	[[ -f $2 ]] && grep -qxiF -- "$1" "$2"
+}
+
 design_version() {
 	local issue=$1 task data repo number body version cmd
 	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
@@ -1411,7 +1415,7 @@ design_version() {
 	fi
 	repo=$(jq -r '.url | split("/") | "\(.[3])/\(.[4])"' <<<"$data")
 	number=$(jq -r '.url | split("/")[6]' <<<"$data")
-	if [[ ! -f $allowed_file ]] || ! grep -qxiF -- "$repo" "$allowed_file"; then
+	if ! pr_repository_allowed "$repo" "$allowed_file"; then
 		design_version_stop 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
 		return 1
 	fi
@@ -1460,8 +1464,10 @@ fold_skip() {
 
 fold_results() {
 	local issue=$1 before=$2 cmd name link path repo number page cursor='' found='' pages=0
+	local response_page head task data identifier='' branch='' unlinked=0
+	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-}
 	local targets id allowed response count=0 failed=''
-	local query='query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){comments(last:100,before:$cursor){nodes{id body createdAt isMinimized viewerDidAuthor viewerCanMinimize} pageInfo{hasPreviousPage startCursor}}}}}'
+	local query='query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){title headRefName isCrossRepository comments(last:100,before:$cursor){nodes{id body createdAt isMinimized viewerDidAuthor viewerCanMinimize} pageInfo{hasPreviousPage startCursor}}}}}'
 	local -a args
 	for cmd in jq python3 multica gh; do
 		command -v "$cmd" >/dev/null 2>&1 || { fold_skip "${cmd} が見つからない"; return 0; }
@@ -1469,18 +1475,45 @@ fold_results() {
 	[[ -n ${MULTICA_AGENT_ID:-} ]] || { fold_skip 'MULTICA_AGENT_ID がない'; return 0; }
 	name=$(squad_cli_read agent-get "$MULTICA_AGENT_ID" | jq -er .name) || { fold_skip '自分の名前を読めない'; return 0; }
 	link=$(link_check "$issue") || link=''
-	if [[ $link != '紐付け: 紐付いている pr: '* ]]; then
+	case $link in
+	'紐付け: 紐付いている pr: '*) ;;
+	'紐付け: 紐付いていない pr: '*' 連携: なし') unlinked=1 ;;
+	*)
 		fold_skip "PR がタスクに紐付いていると確認できない（${link:-紐付けを確認できない}）"
 		return 0
-	fi
-	path=${link#'紐付け: 紐付いている pr: https://github.com/'}
+		;;
+	esac
+	path=${link#*' pr: https://github.com/'}
+	path=${path%' 連携: なし'}
 	number=${path##*/}
 	repo=${path%/pull/*}
+	if ((unlinked)); then
+		[[ -n $allowed_file ]] || { fold_skip 'プロジェクトのリポジトリの一覧を特定できない（SQUAD_KIT_ALLOWED_REPOS が空）'; return 0; }
+		[[ -f $allowed_file ]] || { fold_skip 'プロジェクトのリポジトリの一覧が見つからない'; return 0; }
+		pr_repository_allowed "$repo" "$allowed_file" || { fold_skip 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'; return 0; }
+		task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { fold_skip 'タスクを読めない'; return 0; }
+		data=$(pr_url_data "$task" 2>/dev/null) \
+			&& jq -e --arg url "https://github.com/$path" '.state == "valid" and .url == $url' <<<"$data" >/dev/null \
+			|| { fold_skip 'PR がタスクに紐付いていると確認できない（紐付けを確認できない）'; return 0; }
+		identifier=$(jq -r '.identifier // empty' <<<"$task")
+		branch=$(jq -r '.metadata.branch // empty' <<<"$task")
+		[[ -n $branch ]] || { fold_skip 'タスクにブランチの記録がない'; return 0; }
+	fi
 	while ((pages < 10)); do
 		args=(-f "query=$query" -f "owner=${repo%/*}" -f "repo=${repo#*/}" -F "number=$number")
 		[[ -z $cursor ]] || args+=(-f "cursor=$cursor")
-		page=$(gh api graphql "${args[@]}" | jq -ce '.data.repository.pullRequest.comments | select(type == "object")') \
+		response_page=$(gh api graphql "${args[@]}") \
+			&& page=$(jq -ce '.data.repository.pullRequest.comments | select(type == "object")' <<<"$response_page") \
 			|| { fold_skip 'PR のコメントを読めない'; return 0; }
+		if ((unlinked && pages == 0)); then
+			head=$(jq -c '.data.repository.pullRequest | {title, headRefName, isCrossRepository}' <<<"$response_page")
+			jq -e '.isCrossRepository == false' <<<"$head" >/dev/null \
+				|| { fold_skip 'PR がこのタスクのものと確認できない（別のリポジトリから出ている）'; return 0; }
+			jq -e --arg branch "$branch" '.headRefName == $branch' <<<"$head" >/dev/null \
+				|| { fold_skip 'PR がこのタスクのものと確認できない（ブランチがタスクの記録と違う）'; return 0; }
+			jq -e --arg id "$identifier" '$id != "" and (.title | type == "string" and endswith(" (" + $id + ")"))' <<<"$head" >/dev/null \
+				|| { fold_skip 'PR がこのタスクのものと確認できない（タイトルの末尾にタスクの識別子がない）'; return 0; }
+		fi
 		found+=$page$'\n'
 		pages=$((pages + 1))
 		jq -e '.pageInfo.hasPreviousPage' <<<"$page" >/dev/null || break
