@@ -48,6 +48,19 @@ esac
 GH
 chmod +x "$test_dir/bin/gh"
 
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-retry"
+cat >"$test_dir/bin/multica" <<'MULTICA'
+#!/usr/bin/env bash
+set -euo pipefail
+dir=$PR_WATCH_TEST_DIR
+if [[ "${1-} ${2-} ${3-}" == 'issue get test-issue' && -f $dir/fail-reread ]]; then
+	[[ ! -f $dir/task-was-read ]] || { echo 'CLI mock failure' >&2; exit 1; }
+	touch "$dir/task-was-read"
+fi
+exec "$dir/bin/multica-retry" "$@"
+MULTICA
+chmod +x "$test_dir/bin/multica"
+
 node() {
 	jq -cn --arg id "$1" --arg body "$2" --arg at "2026-01-01T0$3:00:00Z" \
 		'{id: $id, body: $body, createdAt: $at, isMinimized: false, viewerDidAuthor: true, viewerCanMinimize: true}'
@@ -66,7 +79,7 @@ other_newer=$(node IC_other_newer '✅ demo-code-reviewer-test: 通った' 5)
 scenario() {
 	reset_retry
 	rm -rf -- "$PR_LINK_STATE_ROOT"
-	rm -f "$test_dir/page-size"
+	rm -f "$test_dir/page-size" "$test_dir/fail-reread" "$test_dir/task-was-read"
 	printf '404' >"$test_dir/api-status"
 	printf '{"pull_requests":[]}' >"$test_dir/pulls.json"
 	jq '. + [.[0] + {id: "qa", name: "demo-qa-test"}]' "$test_dir/agents.base.json" >"$test_dir/agents.json"
@@ -118,9 +131,9 @@ printf 'Example/Repo\n' >"$allowed"
 expect_folded_first '一覧の大文字と小文字'
 echo 'PASS fold: 連携: なし でも、同じロールの前の回の結果だけを畳む'
 
-wrong_branch='PR がこのタスクのものと確かめられない（ブランチがタスクの記録と違う）'
-wrong_title='PR がこのタスクのものと確かめられない（題名の末尾にタスクの識別子がない）'
-cross='PR がこのタスクのものと確かめられない（別のリポジトリから出ている）'
+wrong_branch='PR がこのタスクのものと確認できない（ブランチがタスクの記録と違う）'
+wrong_title='PR がこのタスクのものと確認できない（タイトルの末尾にタスクの識別子がない）'
+cross='PR がこのタスクのものと確認できない（別のリポジトリから出ている）'
 scenario
 update_task ".metadata.pr_url = \"$other\" | .metadata.pr_link_pending = \"$other\" | .metadata.pr_link_no_integration = \"記録した $other\""
 heads "$title" agent/demo/other-branch false
@@ -129,12 +142,12 @@ for wrong in 'fix: デモの修正' 'fix: デモの修正 (TASK-70)' 'fix: デ�
 	scenario
 	update_task ".metadata.pr_url = \"$other\" | .metadata.pr_link_pending = \"$other\" | .metadata.pr_link_no_integration = \"記録した $other\""
 	heads "$wrong" "$branch" false
-	expect_skip "題名: $wrong" "$wrong_title" read
+	expect_skip "タイトル: $wrong" "$wrong_title" read
 done
 scenario
 heads "$title" "$branch" true
 expect_skip 'fork の PR' "$cross" read
-echo 'PASS fold: ブランチ・題名・出どころがタスクの記録と合わない PR は読むだけで畳まない'
+echo 'PASS fold: ブランチ・タイトル・出どころがタスクの記録と合わない PR は読むだけで畳まない'
 
 scenario
 list=''
@@ -148,19 +161,22 @@ expect_skip '一覧にないリポジトリ' 'PR のリポジトリがプロジ�
 scenario
 update_task 'del(.metadata.branch)'
 expect_skip 'ブランチの記録がない' 'タスクにブランチの記録がない' no-gh
-echo 'PASS fold: 一覧かブランチの記録で確かめられなければ、PR を読まず、畳まない'
+scenario
+touch "$test_dir/fail-reread"
+expect_skip '紐付けの確認のあとにタスクを読めない' 'タスクを読めない' no-gh 2>/dev/null
+echo 'PASS fold: タスクを読めないか、一覧かブランチの記録で確認できなければ、PR を読まず、畳まない'
 
 unlinked='PR がタスクに紐付いていると確認できない'
 scenario
 update_task '.metadata.repository = "example/another"'
-expect_skip '作業先と違う' "$unlinked（紐付け: 作業先と違う pr: $pr 作業先: example/another）" no-gh
+expect_skip '作業先と違う' "${unlinked}（紐付け: 作業先と違う pr: ${pr} 作業先: example/another）" no-gh
 scenario
 update_task '.metadata.pr_url = "https://example.invalid/pull/67"'
-expect_skip '不正な pr_url' "$unlinked（紐付け: 不正な pr_url pr: 不明 理由: GitHub の PR の URL の形でない）" no-gh
+expect_skip '不正な pr_url' "${unlinked}（紐付け: 不正な pr_url pr: 表示しない 理由: GitHub の PR の URL の形でない）" no-gh
 scenario
 printf 'issue pull-requests test-issue' >"$test_dir/fail"
-expect_skip '紐付けを確認できない' "$unlinked（紐付け: 未確認 pr: $pr 理由: 紐付いた PR の一覧を読めない（CLI の失敗か欄の不正））" no-gh 2>/dev/null
+expect_skip '紐付けを確認できない' "${unlinked}（紐付け: 未確認 pr: ${pr} 理由: 紐付いた PR の一覧を読めない（CLI の失敗か欄の不正））" no-gh 2>/dev/null
 scenario
 update_task 'del(.metadata.pr_link_no_integration,.metadata.pr_link_pending)'
-expect_skip '連携なしの印がない' "$unlinked（紐付け: 紐付いていない pr: $pr）" no-gh
+expect_skip '連携なしのマークがない' "${unlinked}（紐付け: 紐付いていない pr: ${pr}）" no-gh
 echo 'PASS fold: 紐付けの確認が 連携: なし でも紐付いているでもなければ、今までどおり畳まない'
