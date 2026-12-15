@@ -125,6 +125,15 @@ expect_posted 'CI の待ち' "$(printf 'マージの前の CI の待ち: CI %s: 
 echo 'PASS review-next-decide: CI の待ちの記録は、きっかけの下に書き、前の回は回のコメントのままにする'
 
 reset
+ci_final_ok
+set_reply_run trigger-9
+printf 'CI %s: 実行中\n' "$sha" >"$test_dir/ciwait-out"
+run final-1 rule-9
+expect_posted 'CI の待ち' "$(printf 'マージの前の CI の待ち: CI %s: 実行中\n前の回: final-1\n' "$sha")" trigger-9
+expect_call_has pr-watch-calls 'ci-wait test-issue orchestrator trigger-9 rule-9'
+echo 'PASS review-next-decide: 起きた規則つきの再開でも、CI の待ちの親はきっかけ、前の回は回のコメントのまま'
+
+reset
 ok_round
 set_reply_run trigger-9
 printf 'Error: 409 squad leader recorded no_action; comments are not allowed for this task' >"$test_dir/reject-add"

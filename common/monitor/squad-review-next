@@ -1051,7 +1051,7 @@ post_comment_id() {
 	local out status=0
 	out=$(squad_cli_reply_post "$@") || status=$?
 	if ((status == 5)); then
-		printf '%s\n' "$out" >&4
+		[[ -e ${work-}/posted ]] || printf '%s\n' "$out" >&4
 		return 5
 	fi
 	((status == 0)) || return "$status"
