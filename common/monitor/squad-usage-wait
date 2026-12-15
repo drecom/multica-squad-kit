@@ -75,18 +75,28 @@ evaluate_usage() {
 				end) catch null) // null;
 		def percent: type == "number" and . >= 0;
 		def pct: (round | tostring) + "%";
+		def slot:
+			(.resets_at | timestamp) as $time
+			| if (.used_percent | percent | not) or (.resets_at != null and $time == null) then error("slot")
+			elif $time != null and $time <= $now then {used: 0, reset: null}
+			else {used: .used_percent, reset: $time} end;
 		def claude:
 			. as $c
 			| if ($c.error | type) == "string" then {ok: false, error: ("Claude: " + $c.error)}
-			elif ($c.week.used_percent | percent) and (($c.week.resets_at | timestamp) != null) and ($c.session.used_percent | percent) then
-				([if $c.week.used_percent >= 80 then {label: ("週 " + ($c.week.used_percent | pct)), reset: ($c.week.resets_at | timestamp)} else empty end,
-					if $c.session.used_percent >= 80 then {label: ("5 時間 " + ($c.session.used_percent | pct)), reset: (($c.session.resets_at | timestamp) // ($now + $fallback))} else empty end]) as $near
-				| {ok: true, near: ($near | length > 0),
-					reached: ($c.week.used_percent >= 100 or $c.session.used_percent >= 100),
-					resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
-					text: ("Claude " + ($near | map(.label) | join("・"))),
-					summary: ("Claude 週 " + ($c.week.used_percent | pct) + "・5 時間 " + ($c.session.used_percent | pct))}
-			else {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"} end;
+			else
+				try (
+					($c.week | slot) as $week
+					| (if $c.session == null then null else $c.session | slot end) as $session
+					| ([if $week.used >= 80 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
+						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end]) as $near
+					| if $near | any(.reset == null) then error("reset")
+					else {ok: true, near: ($near | length > 0),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100)),
+						resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
+						text: ("Claude " + ($near | map(.label) | join("・"))),
+						summary: ("Claude 週 " + ($week.used | pct) + (if $session != null then "・5 時間 " + ($session.used | pct) else "" end))} end
+				) catch {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"}
+			end;
 		def codex:
 			. as $x
 			| if ($x.error | type) == "string" then {ok: false, error: ("Codex: " + $x.error)}
@@ -337,16 +347,10 @@ pick() {
 						return 1 ;;
 					esac
 				fi
-				read_usage
-				evaluated=$(evaluate_usage) || return 1
-				if [[ $(jq -r '.claude.ok and .codex.ok' <<<"$evaluated") == true \
-					&& $(jq -r '.claude.near and .codex.near' <<<"$evaluated") == true ]]; then
-					resume=$(jq -r '[.claude.resume, .codex.resume] | min' <<<"$evaluated")
-					text=$(jq -r '"上限に近い枠: " + .claude.text + "、" + .codex.text' <<<"$evaluated")
-				else
-					resume=$((now + FAIL_SAFE_SECONDS))
-					text='両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
-				fi
+				resume=$(sed -n 's/^再開: //p' <<<"$out" | head -n 1)
+				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
+				[[ $resume =~ ^[0-9]+$ && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
+				text="両ランタイムが上限に近い: ${line}"
 				status=0
 				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 				return "$status" ;;

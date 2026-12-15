@@ -32,7 +32,7 @@ usage 100 $((now + 18000)) 90 $((now + 3600)) 100 $((now + 10800)) true
 put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) '上限に近い枠: Claude 週 100%・5 時間 90%、Codex 週 100%')"
 run implement 小さい
 expect_status 3
-expect_out "$(proceed_wait_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 '上限に近い枠: Claude 週 100%・5 時間 90%、Codex 週 100%')"
+expect_out "$(proceed_wait_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "$both_near")"
 [[ $(dispatch_calls) == 'implement 小さい|implement 小さい --allow-near' && $(wakeup_count) == 1 ]]
 expect_wake_at $((now + 5000))
 proceed_dual 2 ''

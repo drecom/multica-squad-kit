@@ -152,26 +152,36 @@ grep -qF 'タスクの担当がスクワッドではない' "$test_dir/err"
 cp "$test_dir/issue.saved.json" "$test_dir/issue.json"
 echo 'PASS usage-wait: 工程のロールがロールの一覧になければ、担当がスクワッドでなければ、終了 1'
 
-wait_setup -100
-run planner
+codex_setup() {
+	reset
+	set_roster designer
+	usage 10 $((now + 100000)) 10 $((now + 100000)) 90 $((now + $1)) true
+}
+codex_line() { "$@" | sed -e 's/planner/designer/' -e 's/Claude 週 90%/Codex 週 90%/'; }
+codex_setup -100
+run designer
 expect_status 3
-expect_out "$(wait_line planner $((now + 3600)) "$now")"
+expect_out "$(codex_line wait_line planner $((now + 3600)) "$now")"
 [[ $(wakeup_count) == 1 ]]
 assert_jq --arg at "$(iso $((now + 3600)))" '(.args | index("--at") as $k | .[$k + 1]) == $at' "$test_dir/wakeups.jsonl"
 start=$((now - 82800))
-wait_setup -100
-add_comment agent orchestrator c1 "$start" "$(wait_line planner $((now - 100)) "$start")"
-run planner
+codex_setup -100
+add_comment agent orchestrator c1 "$start" "$(codex_line wait_line planner $((now - 100)) "$start")"
+run designer
 expect_status 3
-expect_out "$(wait_line planner $((now + 3600)) "$start")"
+expect_out "$(codex_line wait_line planner $((now + 3600)) "$start")"
 start=$((now - 82900))
-wait_setup -100
-add_comment agent orchestrator c1 "$start" "$(wait_line planner $((now - 100)) "$start")"
-run planner
+codex_setup -100
+add_comment agent orchestrator c1 "$start" "$(codex_line wait_line planner $((now - 100)) "$start")"
+run designer
 expect_status 4
-expect_out "$(exceeded_line "$start" $((now + 3600)))"
+expect_out "$(codex_line exceeded_line "$start" $((now + 3600)))"
 [[ $(wakeup_count) == 0 ]]
-echo 'PASS usage-wait: リセットを過ぎても上限に近ければ、60 分後の再確認の時刻に再開の予約を置き、経過を 24 時間の判定に含める'
+wait_setup -100
+run planner
+expect_status 0
+[[ $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait: Codex がリセットを過ぎても上限に近ければ、60 分後の再確認の時刻に再開の予約を置き、経過を 24 時間の判定に含める。Claude はリセットを過ぎた枠を 0% として待たない'
 
 reset
 old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'

@@ -44,6 +44,45 @@ for exclusion in session claude_week codex_week allowed both session_and_codex; 
 done
 echo 'PASS 読み取り本体: CLI だけを差し替え、本体の usage-read と usage-lib から振り分ける'
 
+fixtures
+change '.claude.session = null'
+run_pick 0 claude-implementer implement
+assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）、Codex 週 50%（使ってよい量 40%）'
+if grep -Fq '読めな' "$test_dir/out"; then echo 'FAIL: 5 時間の枠がないだけで読めない扱いになった' >&2; exit 1; fi
+change '.claude.week.used_percent = 80'
+run_pick 0 codex-implementer implement
+assert_line 'Claude は週の使用率が 80% 以上'
+change '.codex.week.used_percent = 85'
+run_pick 2 なし implement
+assert_line 'Claude は週の使用率が 80% 以上'
+assert_line '再開: 1793361600'
+echo 'PASS 5 時間の枠がない: 週だけで決め、読めない扱いにしない（実読み取り）'
+
+for expired in '2026-10-26T23:59:40Z' '2026-10-27T00:00:00Z'; do
+	fixtures
+	change ".claude.session = {used_percent: 95, resets_at: \"$expired\"} | .claude.week = {used_percent: 95, resets_at: \"$expired\"}"
+	run_pick 0 claude-implementer implement
+	assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 0%'
+	if grep -Fq '読めな' "$test_dir/out" || grep -Fq '上限' "$test_dir/out"; then echo 'FAIL: リセット済みの枠が除外または読めない扱いになった' >&2; exit 1; fi
+done
+fixtures
+change '.claude.session = {used_percent: 95, resets_at: "2026-10-27T00:00:01Z"}'
+run_pick 0 codex-implementer implement
+assert_line 'Claude は 5 時間の枠が 80% 以上'
+echo 'PASS リセット済みの枠: 読んだ時刻以前にリセットされた 80% 以上の枠は 0% として除外せず、1 秒先なら除く（実読み取り）'
+
+fixtures
+change '.claude.session = {used_percent: 0, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line '5 時間 0%'
+change '.claude.session = {used_percent: 79, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line '5 時間 79%'
+change '.claude.week = {used_percent: 0, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 79%'
+echo 'PASS リセット時刻のない枠: 80% 未満なら読めない扱いにせず、使用率で決める（実読み取り）'
+
 mock_usage_read
 
 fixtures
@@ -69,11 +108,17 @@ echo 'PASS 計算: 同点は Claude、小数のまま比較して表示を丸め
 for reset in '2026-11-04T00:00:00Z' '2026-11-02T23:59:59Z' '2026-10-26T00:00:00Z'; do
 	fixtures
 	change ".claude.week.resets_at = \"$reset\" | .codex.week.resets_at = \"$reset\""
-	run_pick 0 claude-implementer implement
-	if [[ "$reset" == 2026-10-26* ]]; then budget=80; else budget=10; fi
-	assert_line "使ってよい量 $budget%"
+	if [[ "$reset" == 2026-10-26* ]]; then
+		run_pick 0 codex-implementer implement
+		assert_line 'Claude 週 0%（使ってよい量 10%）'
+		assert_line 'Codex 週 50%（使ってよい量 80%）'
+	else
+		run_pick 0 claude-implementer implement
+		assert_line 'Claude 週 20%（使ってよい量 10%）'
+		assert_line 'Codex 週 50%（使ってよい量 10%）'
+	fi
 done
-echo 'PASS 週の割合: 0〜1 に収め、使ってよい量は最小 10%'
+echo 'PASS 週の割合: 0〜1 に収め、使ってよい量は最小 10%。Claude はリセット済みの週を 0% とし使ってよい量は最小のまま'
 
 for failure in exit claude_error codex_error both_error invalid_json multiple_json stale bad_time bad_shape; do
 	fixtures
@@ -105,7 +150,7 @@ for failure in exit claude_error codex_error both_error invalid_json multiple_js
 done
 echo 'PASS 読めない: 終了 1・片側/両側 error・不正 JSON・古い時刻・不正な形、代わりの決まりと理由'
 
-for field in claude.week.used_percent claude.week.resets_at claude.session.used_percent codex.week.used_percent codex.week.resets_at codex.allowed read_at; do
+for field in claude.week.used_percent claude.session.used_percent codex.week.used_percent codex.week.resets_at codex.allowed read_at; do
 	fixtures
 	change "del(.${field})"
 	case "$field" in
@@ -322,6 +367,73 @@ for reached in both_week claude_session_codex_unavailable; do
 	done
 done
 echo 'PASS --allow-near: 片方が空いていれば出力が同じ、両方が上限に近いときだけ達していないランタイムを選び、両方が達していれば終了コード 2'
+
+for resume_case in claude_week_earlier codex_week_earlier claude_session_earlier codex_unavailable_hour codex_unavailable_week claude_latest claude_session_codex_later both_reached; do
+	fixtures
+	case "$resume_case" in
+	claude_week_earlier) change '.claude.week = {used_percent: 85, resets_at: "2026-10-30T12:00:00Z"} | .codex.week = {used_percent: 85, resets_at: "2026-10-31T12:00:00Z"}'; want=1793361600 ;;
+	codex_week_earlier) change '.claude.week = {used_percent: 85, resets_at: "2026-10-31T12:00:00Z"} | .codex.week = {used_percent: 85, resets_at: "2026-10-30T12:00:00Z"}'; want=1793361600 ;;
+	claude_session_earlier) change '.claude.session = {used_percent: 90, resets_at: "2026-10-27T00:30:00Z"} | .codex.allowed = false'; want=1793061000 ;;
+	codex_unavailable_hour) change '.claude.session = {used_percent: 90, resets_at: "2026-10-27T02:00:00Z"} | .codex.allowed = false'; want=1793062800 ;;
+	codex_unavailable_week) change '.claude.session = {used_percent: 90, resets_at: "2026-10-27T02:00:00Z"} | .codex.allowed = false | .codex.week.resets_at = "2026-10-27T00:20:00Z"'; want=1793060400 ;;
+	claude_latest) change '.claude.week = {used_percent: 85, resets_at: "2026-10-30T12:00:00Z"} | .claude.session = {used_percent: 90, resets_at: "2026-10-27T03:00:00Z"} | .codex.week = {used_percent: 80, resets_at: "2026-11-05T00:00:00Z"}'; want=1793361600 ;;
+	claude_session_codex_later) change '.claude.session = {used_percent: 90, resets_at: "2026-10-27T03:00:00Z"} | .codex.week = {used_percent: 80, resets_at: "2026-10-28T00:00:00Z"}'; want=1793070000 ;;
+	both_reached) change '.claude.week = {used_percent: 100, resets_at: "2026-10-31T00:00:00Z"} | .codex.week = {used_percent: 100, resets_at: "2026-10-29T00:00:00Z"}'; want=1793232000 ;;
+	esac
+	run_pick 2 なし implement 大きい
+	assert_line "再開: $want"
+	if [[ "$resume_case" == both_reached ]]; then
+		run_pick 2 なし fix --allow-near
+		assert_line "再開: $want"
+	fi
+done
+fixtures
+change '.claude.session = {used_percent: 90, resets_at: "2026-10-27T03:00:00Z"} | .codex.week.used_percent = 20'
+run_pick 0 codex-implementer implement 大きい
+if grep -Fq '再開:' "$test_dir/out"; then echo 'FAIL: 終了コード 0 で再開の行がある' >&2; exit 1; fi
+echo 'PASS 再開の行: 両方が上限のとき、各ランタイムの再開の早い方を同じ読み取りから出し、終了コード 0 では出さない'
+
+for slot in session week; do
+	for expired in '2026-10-26T23:59:40Z' '2026-10-27T00:00:00Z'; do
+		fixtures
+		change ".claude.$slot = {used_percent: 95, resets_at: \"$expired\"}"
+		run_pick 0 claude-implementer implement
+		if grep -Fq '読めな' "$test_dir/out" || grep -Fq '上限' "$test_dir/out" || grep -Fq '80% 以上' "$test_dir/out"; then
+			echo "FAIL: リセット済みの枠が除外または読めない扱いになった: $slot $expired" >&2; cat "$test_dir/out" >&2; exit 1
+		fi
+		if [[ "$slot" == session ]]; then assert_line 'Claude 週 20%（使ってよい量 40%）・5 時間 0%'; else assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 10%'; fi
+	done
+done
+fixtures
+change '.claude.week = {used_percent: 95, resets_at: "2026-10-27T00:00:01Z"} | .codex.week.used_percent = 20'
+run_pick 0 codex-implementer implement
+assert_line 'Claude は週の使用率が 80% 以上'
+echo 'PASS リセット済みの枠: 本体も読んだ時刻以前にリセットされた枠を 0% として除外せず、1 秒先なら除く'
+
+for unreadable in 'session: {used_percent: 90, resets_at: null}' 'week: {used_percent: 85, resets_at: null}' 'session: {used_percent: 90, resets_at: "不正"}' 'session: {used_percent: "x", resets_at: null}' 'session: "不正"'; do
+	fixtures
+	change ".claude.${unreadable%%:*} = ${unreadable#*: }"
+	run_pick 0 claude-implementer implement 大きい
+	assert_line '使用率を読めないため、見積もり「'
+	assert_line 'Claude: 使用率・リセット時刻・利用可否を読めなかった'
+done
+for fixed in 'claude の応答の形を読めなかった' 'claude の応答に全モデルの週の枠がない' 'claude の応答に同じ枠が 2 つある' 'claude の 80% 以上の枠にリセット時刻がない' 'claude の表示から使用率を読めなかった' 'claude の使用率の問い合わせに失敗した' 'claude がエラー応答を返した' 'claude のリセットの時刻を読めなかった'; do
+	fixtures
+	change ".claude = {error: \"$fixed\"}"
+	run_pick 0 claude-implementer implement 大きい
+	assert_line '使用率を読めないため、見積もり「'
+	assert_line "Claude: $fixed"
+	run_pick 0 codex-fixer fix
+	assert_line "Claude: $fixed"
+done
+fixtures
+change '.claude.session = {used_percent: 0, resets_at: null} | .claude.week = {used_percent: 0, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 0%'
+change '.claude.session = null | .claude.week = {used_percent: 20, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line 'Claude 週 20%（使ってよい量 10%）、Codex'
+echo 'PASS 読めない枠: 80% 以上でリセット時刻がない・不正な枠は代わりの決まり、固定の理由はそのまま出し、80% 未満の時刻なしは読める'
 
 for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude'; do
 	status=0

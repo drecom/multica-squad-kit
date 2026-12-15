@@ -235,6 +235,49 @@ USAGE_FIXTURE_NOW=$real_now
 future_epoch=$real_future
 echo 'PASS Claude リセット済み: 構造・日付のある表示・日付のない表示で、過ぎた幅が 600 秒以内は 0% と時刻なし、600 秒より前は時刻なしで 80% 以上は失敗、日付のない時刻は翌日へ送る'
 
+soon_epoch=$(( (USAGE_FIXTURE_NOW / 60 + 120) * 60 ))
+soon_at=$(epoch_rfc3339 "$soon_epoch")
+expected_of() {
+	jq -cn --argjson week "$1" --argjson session "$2" --arg week_at "$resets_at" --arg session_at "$soon_at" \
+		'{week: {used_percent: $week, resets_at: $week_at}, session: (if $session == null then null else {used_percent: $session, resets_at: (if $session == 0 then null else $session_at end)} end)}'
+}
+display_case() {
+	local label=$1 slots=$2 expected=$3 display
+	for display in structure old new; do
+		fixtures
+		jq -cn --argjson slots "$slots" --arg display "$display" '{slots: $slots} + (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+		run_read 0
+		jq -e --argjson expected "$expected" '.claude == $expected' "$test_dir/out.json" >/dev/null || {
+			echo "FAIL 表示の違い: $label $display" >&2; cat "$test_dir/out.json" >&2; exit 1; }
+	done
+}
+display_failure() {
+	local label=$1 slots=$2 reason=$3 display
+	for display in structure old new; do
+		fixtures
+		jq -cn --argjson slots "$slots" --arg display "$display" '{slots: $slots} + (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+		run_read 1
+		assert_error claude "$reason" || { echo "FAIL 表示の違い: $label $display" >&2; exit 1; }
+	done
+}
+week_at=$(jq -cn --argjson epoch "$future_epoch" '{kind: "weekly_all", epoch: $epoch}')
+session_at=$(jq -cn --argjson epoch "$soon_epoch" '{kind: "session", epoch: $epoch}')
+slots_of() { jq -cn --argjson week "$week_at" --argjson session "$session_at" "$1"; }
+display_case 'すべて 80% 未満' "$(slots_of '[($session + {percent: 10}), ($week + {percent: 20})]')" \
+	"$(expected_of 20 10)"
+display_case '5 時間の枠なし' "$(slots_of '[($week + {percent: 20})]')" \
+	"$(expected_of 20 null)"
+display_case '週が 80% 以上' "$(slots_of '[($session + {percent: 10}), ($week + {percent: 85})]')" \
+	"$(expected_of 85 10)"
+display_case '5 時間が 80% 以上' "$(slots_of '[($session + {percent: 90}), ($week + {percent: 20})]')" \
+	"$(expected_of 20 90)"
+display_case '5 時間が 0% で時刻なし' "$(slots_of '[{kind: "session", percent: 0}, ($week + {percent: 20})]')" \
+	"$(expected_of 20 0)"
+display_failure '80% 以上で時刻なし（5 時間）' "$(slots_of '[{kind: "session", percent: 90}, ($week + {percent: 20})]')" 'claude の 80% 以上の枠にリセット時刻がない'
+display_failure '80% 以上で時刻なし（週）' "$(slots_of '[($session + {percent: 10}), {kind: "weekly_all", percent: 85}]')" 'claude の 80% 以上の枠にリセット時刻がない'
+display_failure '同じ週の枠が時刻なし 85% と時刻つき 90%' "$(slots_of '[($session + {percent: 10}), {kind: "weekly_all", percent: 85}, ($week + {percent: 90})]')" 'claude の応答に同じ枠が 2 つある'
+echo 'PASS Claude 表示: 構造の応答がなくても、旧・新の表示から同じ値を読む。5 時間の枠なし・80% 以上・時刻なしの 0%、時刻なしの 80% 以上と同じ週の枠 2 つは失敗'
+
 for failure in exit is_error no_rows reset duplicate no_week no_time shape; do
 	fixtures
 	case "$failure" in
