@@ -681,7 +681,8 @@ assert [(item["name"], item["conclusion"]) for item in got["classes"]] == [
     (name("C"), "作る"), (name(first), "作る"), (name(second), "作らない:上限")], got
 
 def usage(week=31, session=0, codex=18):
-    return {"claude": {"week": {"used_percent": week, "resets_at": "x"}, "session": {"used_percent": session, "resets_at": "x"}},
+    return {"claude": {"week": {"used_percent": week, "resets_at": "x"},
+                       "session": None if session is None else {"used_percent": session, "resets_at": "x"}},
             "codex": {"week": {"used_percent": codex, "resets_at": "x"}, "allowed": True}}
 
 
@@ -697,6 +698,28 @@ for label, value, reason in (
 assert run(rows, usage=usage(week=80))["rows"][0].split("\t")[4:] == ["80", "18"]
 assert run(rows, usage={"claude": {"error": "x"}, "codex": {"error": "y"}})["rows"][0].split("\t")[4:] == ["不明", "不明"]
 assert verdicts(run(rows, usage=usage(week=79.9, session=79.9, codex=79.9))) == {name("午"): "作る"}
+assert verdicts(run(rows, usage=usage(session=None))) == {name("午"): "作る"}
+assert verdicts(run(rows, usage=usage(week=79.9, session=None, codex=79.9))) == {name("午"): "作る"}
+got = run(rows, usage=usage(week=80, session=None))
+assert verdicts(got) == {name("午"): "見送り"} and "Claude の週" in got["classes"][0]["reason"], got
+assert "5 時間" not in got["classes"][0]["reason"], got
+assert got["rows"][0].split("\t")[4:] == ["80", "18"], got["rows"]
+got = run(rows, usage=usage(week=10, session=None, codex=80))
+assert verdicts(got) == {name("午"): "見送り"} and "Claude" not in got["classes"][0]["reason"], got
+assert got["rows"][0].split("\t")[4:] == ["10", "80"], got["rows"]
+for label, value in (
+        ("session なし", {"claude": {"week": {"used_percent": 31}}, "codex": {"week": {"used_percent": 18}}}),
+        ("session が数でない", {"claude": {"week": {"used_percent": 31}, "session": {"used_percent": "x"}},
+                                "codex": {"week": {"used_percent": 18}}}),
+        ("session が空の枠", {"claude": {"week": {"used_percent": 31}, "session": {}}, "codex": {"week": {"used_percent": 18}}}),
+        ("session が文字列", {"claude": {"week": {"used_percent": 31}, "session": "x"}, "codex": {"week": {"used_percent": 18}}})):
+    got = run(rows, usage=value)
+    assert verdicts(got) == {name("午"): "見送り"} and "Claude の使用率を読めない" in got["classes"][0]["reason"], (label, got)
+    assert "Codex の使用率を読めない" not in got["classes"][0]["reason"], (label, got)
+    assert got["rows"][0].split("\t")[4:] == ["不明", "18"], (label, got["rows"])
+got = run(rows, usage={"claude": {"week": {"used_percent": 31}, "session": None}, "codex": {"error": "y"}})
+assert "Codex の使用率を読めない" in got["classes"][0]["reason"] and "Claude" not in got["classes"][0]["reason"], got
+assert got["rows"][0].split("\t")[4:] == ["31", "不明"], got["rows"]
 case = work / "no-usage"
 case.mkdir()
 improve.write_copy(case / "w.tsv", rows)

@@ -1,14 +1,18 @@
 import argparse
 import json
-import re
+import os
 import runpy
 import selectors
 import subprocess
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 
 DESCRIPTION = """モデルを呼ばず使用量を採取する。保存済みの実応答は --response-dir でも渡せる。"""
 
+CLAUDE_COMMAND = ["claude", "-p", "/usage", "--output-format", "stream-json", "--verbose"]
+CLAUDE_FAILURE = "Claude の使用量の応答を読めなかった"
 ROOT = Path(__file__).resolve().parents[1]
 capture = runpy.run_path(str(ROOT / "tests/capture-cli-fixtures.py"))
 
@@ -49,9 +53,7 @@ def codex_response():
             process.wait()
 
 
-def redact_usage(value, name, aliases=None):
-    if aliases is None:
-        aliases = capture["uuid_aliases"](value)
+def redact_usage(value, aliases):
     result = capture["redact"](value, id_aliases=aliases)
 
     def private_strings(item):
@@ -64,14 +66,77 @@ def redact_usage(value, name, aliases=None):
             return [private_strings(child) for child in item]
         return item
 
-    result = private_strings(result)
-    if name == "claude-usage":
-        pattern = r"Current (?:session|week \([^)]+\)): [0-9]+% used(?: · resets .+)?"
-        result["result"] = "\n".join(
-            line if re.fullmatch(pattern, line) else ("fixture" if line else "")
-            for line in value["result"].split("\n"))
-        result["result"] = capture["UUID"].sub(lambda match: aliases[match.group()], result["result"])
-    return result
+    return private_strings(result)
+
+
+def claude_stdout():
+    result = subprocess.run(CLAUDE_COMMAND, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if result.returncode:
+        raise SystemExit(CLAUDE_FAILURE)
+    return result.stdout
+
+
+def claude_slots(stdout):
+    with tempfile.TemporaryDirectory() as work:
+        directory = Path(work)
+        (directory / "response").write_text(stdout)
+        stub = directory / "claude"
+        stub.write_text('#!/bin/bash\ncat "$(dirname "$0")/response"\n')
+        stub.chmod(0o755)
+        result = subprocess.run(
+            ["bash", "-c", 'source "$1"; read_claude_usage', "bash", str(ROOT / "common/monitor/squad-usage-lib")],
+            capture_output=True, text=True, env=dict(os.environ, PATH=f"{work}:{os.environ['PATH']}"))
+    if result.returncode:
+        raise SystemExit(CLAUDE_FAILURE)
+    slots = []
+    for line in result.stdout.splitlines():
+        kind, name, percent, epoch = line.split("\t")
+        slots.append({"kind": kind, "name": name, "percent": int(percent), "epoch": int(epoch) if epoch else None})
+    return slots
+
+
+def has_usage_report(stdout):
+    for line in stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("type") != "system" and "usage_report" in row:
+            return True
+    return False
+
+
+def hour_after(epoch):
+    return epoch + (-epoch) % 3600
+
+
+def claude_fixture(stdout):
+    slots = claude_slots(stdout)
+    models = {}
+    limits = []
+    lines = []
+    for slot in slots:
+        name = slot["name"]
+        if slot["kind"] == "weekly_scoped":
+            model = models.setdefault(slot["name"][len("Current week ("):-1], f"fixture-model-{len(models) + 1}")
+            name = f"Current week ({model})"
+        limit = {"kind": slot["kind"], "percent": slot["percent"]}
+        line = f"{name}: {slot['percent']}% used"
+        if slot["kind"] == "weekly_all":
+            line += " · day 1 of 7"
+        if slot["epoch"] is not None:
+            moment = datetime.fromtimestamp(hour_after(slot["epoch"]), timezone.utc)
+            limit["resets_at"] = f"{moment:%Y-%m-%dT%H:00:00}+00:00"
+            line += f" · resets {moment:%b} {moment.day} at {moment.hour % 12 or 12}{'am' if moment.hour < 12 else 'pm'} (UTC)"
+        if slot["kind"] == "weekly_scoped":
+            limit["scope"] = {"model": {"display_name": model}}
+        limits.append(limit)
+        lines.append(line)
+    rows = []
+    if has_usage_report(stdout):
+        rows.append({"type": "assistant", "usage_report": {"rate_limits": {"limits": limits}}})
+    rows.append({"type": "result", "subtype": "success", "is_error": False, "result": "\n".join(lines)})
+    return rows
 
 
 def main():
@@ -82,11 +147,12 @@ def main():
     versions = {name: subprocess.check_output([name, "--version"], text=True).splitlines()[0]
                 for name in ("codex", "claude")}
     if args.response_dir:
-        values = {name: json.loads((args.response_dir / f"{name}.json").read_text())
-                  for name in ("codex-rate-limits", "claude-usage")}
+        codex = json.loads((args.response_dir / "codex-rate-limits.json").read_text())
+        stdout = (args.response_dir / "claude-usage.jsonl").read_text()
     else:
-        values = {"codex-rate-limits": codex_response(), "claude-usage": capture["command_json"](
-            ["claude", "-p", "/usage", "--output-format", "json"])}
+        codex = codex_response()
+        stdout = claude_stdout()
+    values = {"codex-rate-limits": codex}
     entry = capture["contracts"]()["codex-rate-limits"]
     result = subprocess.run(["bash", "-c", 'source "$1"; squad_cli_normalize codex-rate-limits "$2"',
                              "bash", str(ROOT / "common/monitor/squad-cli-lib"), versions["codex"]],
@@ -96,20 +162,21 @@ def main():
     selected, coverage, absent = capture["select_samples"]([values["codex-rate-limits"]], entry)
     if absent:
         raise ValueError(f"見本の形がありません: {absent}")
-    claude = values["claude-usage"]
-    if claude.get("is_error") is not False or not isinstance(claude.get("result"), str):
-        raise ValueError("Claude の使用量の表示を取れなかった")
+    claude_rows = claude_fixture(stdout)
     values["codex-rate-limits"] = selected[0]
     args.output_dir.mkdir(parents=True, exist_ok=True)
     aliases = capture["uuid_aliases"](values)
-    for name, value in values.items():
-        (args.output_dir / f"{name}.json").write_text(
-            json.dumps([redact_usage(value, name, aliases)], ensure_ascii=False, indent=2) + "\n")
+    (args.output_dir / "codex-rate-limits.json").write_text(
+        json.dumps([redact_usage(values["codex-rate-limits"], aliases)], ensure_ascii=False, indent=2) + "\n")
+    (args.output_dir / "claude-usage.json").write_text(
+        json.dumps([claude_rows], ensure_ascii=False, indent=2) + "\n")
     (args.output_dir / "USAGE-CAPTURE.json").write_text(json.dumps({
         "versions": versions,
         "sources": {"codex-rate-limits": "codex app-server: account/rateLimits/read の result",
-                    "claude-usage": "claude -p /usage --output-format json"},
-        "coverage": {"codex-rate-limits": coverage, "claude-usage": [{"name": "display", "count": 1}]},
+                    "claude-usage": " ".join(CLAUDE_COMMAND)},
+        "coverage": {"codex-rate-limits": coverage, "claude-usage": [
+            {"name": "usage_report", "count": int(claude_rows[0]["type"] == "assistant")},
+            {"name": "display", "count": 1}]},
     }, ensure_ascii=False, indent=2) + "\n")
     for record in coverage:
         if "unavailable" in record:

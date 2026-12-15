@@ -653,15 +653,34 @@ def usage_percent(value):
     return number if number.is_finite() and number >= 0 else None
 
 
+NO_SESSION = object()
+
+
+def usage_value(data, *path):
+    try:
+        for key in path:
+            data = data[key]
+    except (KeyError, TypeError):
+        return None
+    return usage_percent(data)
+
+
+def claude_session(data):
+    try:
+        window = data["claude"]["session"]
+    except (KeyError, TypeError):
+        return None
+    if window is None:
+        return NO_SESSION
+    return usage_value(window, "used_percent")
+
+
 def parse_usage(text):
     try:
         data = json.loads(text)
-        week = usage_percent(data["claude"]["week"]["used_percent"])
-        session = usage_percent(data["claude"]["session"]["used_percent"])
-        codex = usage_percent(data["codex"]["week"]["used_percent"])
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except ValueError:
         return None, None, None
-    return week, session, codex
+    return usage_value(data, "claude", "week", "used_percent"), claude_session(data), usage_value(data, "codex", "week", "used_percent")
 
 
 def read_usage(path):
@@ -691,14 +710,17 @@ def hold_back_values(week, session, codex):
     else:
         if week >= HIGH_USAGE:
             reasons.append("Claude の週の使用率が 80% 以上")
-        if session >= HIGH_USAGE:
+        if session is not NO_SESSION and session >= HIGH_USAGE:
             reasons.append("Claude の 5 時間の枠が 80% 以上")
     if codex is None:
         reasons.append("Codex の使用率を読めない")
     else:
         if codex >= HIGH_USAGE:
             reasons.append("Codex の週の使用率が 80% 以上")
-    claude = None if week is None or session is None else max(week, session)
+    if week is None or session is None:
+        claude = None
+    else:
+        claude = week if session is NO_SESSION else max(week, session)
     return "、".join(reasons), (usage_field(claude), usage_field(codex))
 
 

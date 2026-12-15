@@ -6,6 +6,7 @@ tests/autopilot-targets-test.sh 33
 tests/autopilot-targets-webhook-test.sh 20
 tests/base-size-test.sh 3
 tests/build-assets-test.sh 18
+tests/capture-usage-fixtures-test.sh 6
 tests/clock-test.sh 1
 tests/codex-check-test.sh 0
 tests/codex-hooks-pre-release-test.sh 1
@@ -234,7 +235,7 @@ tests/squad-task-read-test.sh 52
 tests/squad-task-state-test.sh 45
 tests/squad-usage-check-pre-release-test.sh 8
 tests/squad-usage-check-test.sh 115
-tests/squad-usage-read-test.sh 66
+tests/squad-usage-read-test.sh 90
 tests/squad-usage-wait-answer-cancel-test.sh 100
 tests/squad-usage-wait-answer-test.sh 122
 tests/squad-usage-wait-answer-tidy-test.sh 54

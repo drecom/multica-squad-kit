@@ -63,22 +63,22 @@ LC_ALL=C python3 - "$reset" <<'PYTIME'
 import sys
 from datetime import datetime, timezone
 reset = datetime.fromisoformat(sys.argv[1]).astimezone(timezone.utc)
-print(reset.strftime('%b %d at %I:%M%p (UTC)').replace('AM ', 'am ').replace('PM ', 'pm '))
+print(int(reset.timestamp()))
 PYTIME
 MOCK
 cat >"$test_dir/bin/claude" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
-[[ "$*" == '-p /usage --output-format json' ]]
+[[ "$*" == '-p /usage --output-format stream-json --verbose' ]]
 stub_args=("$@")
 stub() { recorded=1; python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$DISPATCH_TEST_DIR" claude - "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 recorded=
 trap '[[ -n $recorded ]] || stub record' EXIT
 echo read >>"$DISPATCH_TEST_DIR/calls"
 reset=$("$DISPATCH_TEST_DIR/bin/cli-reset")
-jq -c --arg reset "$reset" '{is_error:false,result:
-	("Current session: " + (.claude.session.used_percent | tostring) + "% used · resets Oct 27 at 1am (UTC)\n"
-	+ "Current week (all models): " + (.claude.week.used_percent | tostring) + "% used · resets " + $reset)}' "$DISPATCH_TEST_DIR/usage.json" >"$DISPATCH_TEST_DIR/claude.json"
+jq -c --argjson reset "$reset" '{slots: ([
+	(if .claude.session == null then empty else {kind: "session", percent: .claude.session.used_percent, epoch: 1793062800} end),
+	{kind: "weekly_all", percent: .claude.week.used_percent, epoch: $reset}])}' "$DISPATCH_TEST_DIR/usage.json" >"$DISPATCH_TEST_DIR/claude.json"
 stub emit claude-usage "$DISPATCH_TEST_DIR/claude.json"
 MOCK
 cat >"$test_dir/bin/codex" <<'MOCK'

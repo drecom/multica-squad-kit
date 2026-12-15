@@ -16,28 +16,242 @@ usage_tmpfile() {
 	mktemp "$PWD/tmp/squad-usage.XXXXXX"
 }
 
+IFS= read -r -d '' USAGE_CLAUDE_PY <<'PY' || true
+import json
+import math
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+NOT_OK = "claude -p /usage がエラーを返した"
+SHAPE = "/usage の応答の形を読めなかった"
+DISPLAY = "/usage の表示から使用率を読めなかった"
+EPOCH = "リセットの時刻を読めなかった"
+DUPLICATE = "/usage の応答に同じ枠が 2 つある"
+NO_WEEK = "/usage の応答に全モデルの週の枠がない"
+NO_TIME = "/usage の応答に、使えるリセット時刻のない 80% 以上の枠がある"
+MODEL = "[A-Za-z0-9][A-Za-z0-9 ._+-]{0,39}"
+STAMP = r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})"
+GRACE = 600
+
+
+class Fail(Exception):
+    pass
+
+
+def reset_epoch(text, now):
+    try:
+        match = re.fullmatch(r"(.+) \(([^()]+)\)", text)
+        body, zone = match.groups()
+        current = datetime.fromtimestamp(now, ZoneInfo(zone))
+        day = re.fullmatch(r"([A-Z][a-z]{2} [0-9]{1,2}) at (.+)", body)
+        date_text, time_text = day.groups() if day else (current.strftime("%b %d"), body)
+        if not re.fullmatch(r"[0-9]{1,2}(:[0-9]{2})?[ap]m", time_text):
+            raise ValueError("invalid time")
+        time_format = "%I:%M%p" if ":" in time_text else "%I%p"
+        reset = datetime.strptime(f"{current.year} {date_text} {time_text}", f"%Y %b %d {time_format}")
+        reset = reset.replace(tzinfo=current.tzinfo)
+        if day:
+            if reset.timestamp() < now - 86400:
+                reset = reset.replace(year=current.year + 1)
+        elif reset.timestamp() < now - GRACE:
+            reset += timedelta(days=1)
+        return int(reset.timestamp())
+    except (AttributeError, ValueError, KeyError, OverflowError, OSError):
+        raise Fail(EPOCH)
+
+
+def refuse(constant):
+    raise ValueError(constant)
+
+
+def read_rows(path):
+    with open(path, "rb") as stream:
+        lines = stream.read().split(b"\n")
+    rows = []
+    for line in lines:
+        flag = {"duplicate": False}
+
+        def pairs(items, flag=flag):
+            keys = [key for key, _ in items]
+            if len(set(keys)) != len(keys):
+                flag["duplicate"] = True
+            return dict(items)
+
+        try:
+            row = json.loads(line.decode("utf-8"), object_pairs_hook=pairs, parse_constant=refuse)
+        except (ValueError, RecursionError):
+            continue
+        rows.append((row, flag["duplicate"]))
+    return rows
+
+
+def percent_of(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Fail(SHAPE)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise Fail(SHAPE)
+    if value < 0:
+        raise Fail(SHAPE)
+    return math.ceil(value)
+
+
+def stamp_epoch(value):
+    match = re.fullmatch(STAMP, value) if isinstance(value, str) else None
+    if not match:
+        raise Fail(SHAPE)
+    year, month, day, hour, minute, second, zone = match.groups()
+    offset = timezone.utc
+    if zone != "Z":
+        sign = -1 if zone[0] == "-" else 1
+        offset = timezone(sign * timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6])))
+    try:
+        moment = datetime(int(year), int(month), int(day), int(hour), int(minute), int(second), tzinfo=offset)
+        return int(moment.timestamp())
+    except (ValueError, OverflowError, OSError):
+        raise Fail(SHAPE)
+
+
+def structure_slots(report):
+    limits = report.get("rate_limits") if isinstance(report, dict) else None
+    limits = limits.get("limits") if isinstance(limits, dict) else None
+    if not isinstance(limits, list):
+        raise Fail(SHAPE)
+    slots = []
+    for element in limits:
+        if not isinstance(element, dict) or not isinstance(element.get("kind"), str):
+            raise Fail(SHAPE)
+        percent = percent_of(element.get("percent"))
+        reset = element.get("resets_at")
+        epoch = None if reset is None else stamp_epoch(reset)
+        kind = element["kind"]
+        if kind == "weekly_scoped":
+            scope = element.get("scope")
+            model = scope.get("model") if isinstance(scope, dict) else None
+            name = model.get("display_name") if isinstance(model, dict) else None
+            if not isinstance(name, str):
+                raise Fail(SHAPE)
+            slots.append({"kind": kind, "model": name, "percent": percent, "epoch": epoch})
+        elif kind in ("session", "weekly_all"):
+            slots.append({"kind": kind, "model": None, "percent": percent, "epoch": epoch})
+    return slots
+
+
+def display_slots(result):
+    text = result.get("result")
+    if not isinstance(text, str):
+        raise Fail(DISPLAY)
+    slots = []
+    for line in text.split("\n"):
+        if "% used" not in line:
+            continue
+        head, *rest = line.split(" · ")
+        match = re.fullmatch(rf"(Current session|Current week \(({MODEL})\)): ([0-9]+)% used", head)
+        if not match:
+            raise Fail(DISPLAY)
+        label, model, percent = match.groups()
+        resets = [part[len("resets "):] for part in rest if part.startswith("resets ")]
+        if len(resets) > 1:
+            raise Fail(DISPLAY)
+        if label == "Current session":
+            kind = "session"
+        elif model == "all models":
+            kind = "weekly_all"
+        else:
+            kind = "weekly_scoped"
+        slots.append({"kind": kind, "model": model if kind == "weekly_scoped" else None,
+                      "percent": int(percent), "text": resets[0] if resets else None})
+    if not slots:
+        raise Fail(DISPLAY)
+    return slots
+
+
+def read_slots(path):
+    rows = read_rows(path)
+    results = [row for row, _ in rows if isinstance(row, dict) and row.get("type") == "result"]
+    if not results or results[-1].get("is_error") is not False:
+        raise Fail(NOT_OK)
+    visible = [(row, duplicate) for row, duplicate in rows
+               if not (isinstance(row, dict) and row.get("type") == "system")]
+    if any(not isinstance(row, dict) or duplicate for row, duplicate in visible):
+        raise Fail(SHAPE)
+    reports = [row for row, _ in visible if "usage_report" in row]
+    if not reports:
+        return display_slots(results[-1])
+    if len(reports) > 1 or reports[0].get("type") != "assistant":
+        raise Fail(SHAPE)
+    return structure_slots(reports[0]["usage_report"])
+
+
+def read_usage(path, now):
+    slots = read_slots(path)
+    for slot in slots:
+        model = slot["model"]
+        if slot["kind"] == "weekly_scoped" and (not re.fullmatch(MODEL, model) or model.lower() == "all models"):
+            raise Fail(SHAPE)
+        slot["name"] = {"session": "Current session", "weekly_all": "Current week (all models)"}.get(
+            slot["kind"], f"Current week ({model})")
+    if len({(slot["kind"], slot["name"]) for slot in slots}) != len(slots):
+        raise Fail(DUPLICATE)
+    if not any(slot["kind"] == "weekly_all" for slot in slots):
+        raise Fail(NO_WEEK)
+    for slot in slots:
+        epoch = slot.get("epoch")
+        if slot.get("text") is not None:
+            epoch = reset_epoch(slot["text"], now)
+        if epoch is not None and epoch <= now:
+            if epoch > now - GRACE:
+                slot["percent"] = 0
+            epoch = None
+        slot["epoch"] = epoch
+        if slot["percent"] >= 80 and epoch is None:
+            raise Fail(NO_TIME)
+    return slots
+
+
+def main(argv):
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        if argv[1] == "reset":
+            print(reset_epoch(argv[2], int(argv[3])))
+        else:
+            for slot in read_usage(argv[2], int(argv[3])):
+                epoch = "" if slot["epoch"] is None else slot["epoch"]
+                print(f"{slot['kind']}\t{slot['name']}\t{slot['percent']}\t{epoch}")
+    except Fail as failure:
+        print(failure)
+        return 1
+    except Exception:
+        print(SHAPE)
+        return 1
+    return 0
+
+
+sys.exit(main(sys.argv))
+PY
+
+claude_reset_epoch() {
+	LC_ALL=C python3 -I -c "$USAGE_CLAUDE_PY" reset "$1" "$2" 2>/dev/null
+}
+
 read_claude_usage() {
-	local out err_file
-	err_file=$(usage_tmpfile)
-	if ! out=$(claude -p "/usage" --output-format json 2>"$err_file"); then
-		echo "claude -p /usage が失敗した: ${out} $(cat "$err_file")" >&2
-		rm -f "$err_file"
+	local out_file status=0 read_at rows
+	command -v claude >/dev/null 2>&1 || { echo 'claude が見つからない' >&2; return 1; }
+	out_file=$(usage_tmpfile) || return 1
+	claude -p "/usage" --output-format stream-json --verbose >"$out_file" 2>/dev/null || status=$?
+	read_at=$(date '+%s')
+	if ((status != 0)); then
+		rm -f "$out_file"
+		echo "claude -p /usage が失敗した（終了 ${status}）" >&2
 		return 1
 	fi
-	rm -f "$err_file"
-	if ! jq -e '.is_error == false' <<<"$out" >/dev/null 2>&1; then
-		echo "claude -p /usage がエラーを返した: $(jq -r '.result // .' <<<"$out" 2>/dev/null || echo "$out")" >&2
+	if ! rows=$(LC_ALL=C python3 -I -c "$USAGE_CLAUDE_PY" read "$out_file" "$read_at" 2>/dev/null); then
+		rm -f "$out_file"
+		printf '%s\n' "${rows:-/usage の応答の形を読めなかった}" | head -n 1 >&2
 		return 1
 	fi
-	local rows
-	rows=$(jq -r '
-		.result | split("\n")[]
-		| capture("^(?<name>[^:]+): (?<percent>[0-9]+)% used · resets (?<reset>.+)$")
-		| [.name, .percent, .reset] | @tsv' <<<"$out")
-	if [[ -z "$rows" ]]; then
-		echo "/usage の表示から使用率を読めなかった: $(jq -r '.result' <<<"$out" | head -n 3)" >&2
-		return 1
-	fi
+	rm -f "$out_file"
 	printf '%s\n' "$rows"
 }
 

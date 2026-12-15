@@ -17,15 +17,13 @@ assert_fetch_error() {
 	diff -u "$test_dir/expected" "$test_dir/err"
 }
 
-jq -cn --arg result '使用量:
-Current session: 79% used · resets Oct 27 at 12:29pm (Asia/Tokyo)
-Current week (all models): 80% used · resets Oct 31 at 4:59am (Asia/Tokyo)
-Current week (Fable): 100% used · resets Oct 31 at 5am (Asia/Tokyo)' \
-	'{is_error: false, result: $result}' >"$test_dir/claude.json"
+cat >"$test_dir/claude.json" <<'MOCK'
+{"slots":[{"kind":"session","percent":79,"epoch":4102448400},{"kind":"weekly_all","percent":80,"epoch":4102963200},{"kind":"weekly_scoped","percent":100,"epoch":4102966800,"model":"Fable"}]}
+MOCK
 cat >"$test_dir/expected" <<'EXPECTED'
-claude:Current session	ok	Claude の Current session	79%（Oct 27 at 12:29pm (Asia/Tokyo) にリセット）
-claude:Current week (all models)	warn	Claude の Current week (all models)	80%（Oct 31 at 4:59am (Asia/Tokyo) にリセット）
-claude:Current week (Fable)	limited	Claude の Current week (Fable)	100%（Oct 31 at 5am (Asia/Tokyo) にリセット）
+claude:Current session	ok	Claude の Current session	79%（01/01 01:00 にリセット）
+claude:Current week (all models)	warn	Claude の Current week (all models)	80%（01/07 00:00 にリセット）
+claude:Current week (Fable)	limited	Claude の Current week (Fable)	100%（01/07 01:00 にリセット）
 EXPECTED
 echo '設定の警告' >"$test_dir/claude.err"
 assert_fetch claude
@@ -33,15 +31,15 @@ echo 'PASS Claude: 枠のキー・表示と 79/80/100% の判定、stderr の分
 
 echo 1 >"$test_dir/claude.status"
 echo '失敗' >"$test_dir/claude.json"
-echo 'claude -p /usage が失敗した: 失敗 設定の警告' >"$test_dir/expected"
+echo 'claude -p /usage が失敗した（終了 1）' >"$test_dir/expected"
 assert_fetch_error claude
 echo 0 >"$test_dir/claude.status"
 : >"$test_dir/claude.err"
 echo '{"is_error":true,"result":"ログインが必要"}' >"$test_dir/claude.json"
-echo 'claude -p /usage がエラーを返した: ログインが必要' >"$test_dir/expected"
+echo 'claude -p /usage がエラーを返した' >"$test_dir/expected"
 assert_fetch_error claude
 echo '{"is_error":false,"result":"使用率の表示がない"}' >"$test_dir/claude.json"
-echo '/usage の表示から使用率を読めなかった: 使用率の表示がない' >"$test_dir/expected"
+echo '/usage の表示から使用率を読めなかった' >"$test_dir/expected"
 assert_fetch_error claude
 echo 'PASS Claude: コマンド失敗・エラー応答・使用率なしの理由と終了コード'
 
@@ -100,7 +98,7 @@ for level in warn limited error; do
 	echo "PASS $level: タスクの作成時にプロジェクトと担当を渡し、状態を保存"
 done
 
-echo '{"is_error":false,"result":"Current session: 80% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 80 >"$test_dir/claude.json"
 echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 : >"$test_dir/calls.jsonl"
 (
@@ -150,7 +148,7 @@ echo 'PASS 記録の分離: プロジェクト・メンバーごとに通知し�
 	export USAGE_CHECK_STATE_ROOT="$test_dir/states"
 	state_file=$(usage_check_state_path)
 	: >"$test_dir/comments.jsonl"
-	echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 100 >"$test_dir/claude.json"
 	echo '[使用上限] Claude の Current session（claude:Current session）' >"$test_dir/get-title"
 	touch "$test_dir/fail-comment"
 	if (cd "$test_dir" && bash "$script") >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
@@ -162,7 +160,7 @@ echo 'PASS 記録の分離: プロジェクト・メンバーごとに通知し�
 	(cd "$test_dir" && bash "$script")
 	jq -se 'length == 1 and (.[0].body | contains("使用上限に達した"))' "$test_dir/comments.jsonl" >/dev/null
 	jq -e '."claude:Current session".level == "limited"' "$state_file" >/dev/null
-	echo '{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 0 >"$test_dir/claude.json"
 	(cd "$test_dir" && bash "$script")
 	jq -e '."claude:Current session" == {level:"ok"}' "$state_file" >/dev/null
 	for other in "$USAGE_CHECK_STATE_ROOT/test-project/member-b.state" "$USAGE_CHECK_STATE_ROOT/other-project/member-a.state"; do
@@ -189,7 +187,7 @@ for selected in claude codex; do
 	state_file=$(usage_check_state_path)
 	mkdir -p "${state_file%/*}"
 	jq -n --arg key "$disabled_key" '{($key):{level:"warn",issue: env.TEST_DISABLED_ID, labeled: true}}' >"$state_file"
-	echo '{"is_error":false,"result":"Current session: 80% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 80 >"$test_dir/claude.json"
 	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 	: >"$test_dir/calls.jsonl"; : >"$test_dir/runtime-calls"; : >"$test_dir/login-calls"
 	if [[ $selected == claude ]]; then
@@ -206,7 +204,7 @@ for selected in claude codex; do
 	: >"$test_dir/calls.jsonl"
 	PATH="$selected_bin" /bin/bash "$script"
 	[[ ! -s $test_dir/calls.jsonl ]]
-	echo '{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 0 >"$test_dir/claude.json"
 	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{}}}' >"$test_dir/codex.jsonl"
 	: >"$test_dir/comments.jsonl"
 	PATH="$selected_bin" /bin/bash "$script"
@@ -406,7 +404,7 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 	echo '[使用上限] Claude の Current session（claude:Current session）' >"$test_dir/get-title"
 	echo '{"project_id":"other-project"}' >"$test_dir/get-override.json"
 	jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_ISSUE_ID, labeled: true}}' >"$state_file"
-	echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 100 >"$test_dir/claude.json"
 	if (cd "$test_dir" && bash "$script") >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 	grep -qF '状態から外した' "$test_dir/err"
 	[[ $(comment_count) == 0 ]]
@@ -848,7 +846,7 @@ login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
 echo "$usage_title" >"$test_dir/get-title"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 claude_auth 0 "$(expiry_json 3)"
 touch "$test_dir/fail-comment"
 if login_run; then exit 1; fi
@@ -861,7 +859,7 @@ echo 'PASS 更新の失敗: 使用上限のタスクを更新できなくても�
 
 login_reset
 echo '[使用上限] Claude の Current session' >"$test_dir/fail-create-prefix"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 claude_auth 0 "$(expiry_json 3)"
 echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 rc=0
@@ -913,7 +911,7 @@ login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
 echo "$usage_title" >"$test_dir/get-title"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 login_run
 jq -se '[.[] | select(.[0:2] == ["issue", "get"])] == [["issue","get",env.TEST_LEGACY_ID,"--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 [[ $(comment_count) == 1 ]]
@@ -963,3 +961,24 @@ many=$(count_unconfirmed_jq 500)
 echo 'PASS 観測が確定しない実行: 処理済みの行が 1 行でも 500 行でも、jq の起動は同じ数（1 回）'
 [[ -n $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") && $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") == "$(sed -n 's/^claude_min_version=//p' "$script")" ]]
 echo 'PASS 最低のバージョン: 使用率の確認と lib/check.sh の Claude Code の最低のバージョンが同じ値'
+
+secret=mock-private-token-DO-NOT-PRINT
+secret_system='[{"type":"system","subtype":"init","cwd":"'$secret'","skills":["'$secret'"],"hook_output":"'$secret'"}]'
+for variant in exit error shape display; do
+	login_reset
+	echo "ログイン警告 $secret" >"$test_dir/claude.err"
+	case $variant in
+		exit) echo 1 >"$test_dir/claude.status"; echo "$secret" >"$test_dir/claude.json"; sentence='claude -p /usage が失敗した（終了 1）' ;;
+		error) printf '{"slots":[],"system":%s,"result":{"is_error":true,"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='claude -p /usage がエラーを返した' ;;
+		shape) printf '{"slots":[{"kind":"weekly_all","percent":1}],"break":"no_limits","system":%s,"result":{"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='/usage の応答の形を読めなかった' ;;
+		display) printf '{"slots":[],"display":"new","system":%s,"result":{"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='/usage の表示から使用率を読めなかった' ;;
+	esac
+	login_run claude
+	[[ $(created_title) == '[使用上限] Claude の使用量を取れない（claude:fetch）' ]]
+	grep -qxF "$sentence" "$test_dir/description.md"
+	for file in out err description.md comments.jsonl calls.jsonl; do
+		[[ ! -f $test_dir/$file ]] || ! grep -qF "$secret" "$test_dir/$file"
+	done
+	[[ ! -f $(login_state_file) ]] || ! grep -qF "$secret" "$(login_state_file)"
+	echo "PASS 取得の失敗の秘密: ${variant} の応答の秘密の文字列が、タスクのタイトル・本文・コメントと出力に出ない"
+done

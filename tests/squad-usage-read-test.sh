@@ -52,7 +52,7 @@ chmod +x "$test_dir/bin/date"
 cat >"$test_dir/bin/claude" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
-[[ "$*" == '-p /usage --output-format json' ]]
+[[ "$*" == '-p /usage --output-format stream-json --verbose' ]]
 python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$USAGE_TEST_DIR" claude - emit claude-usage "$USAGE_TEST_DIR/claude.json" -- "$@"
 cat "$USAGE_TEST_DIR/claude.stderr" >&2
 exit "$(cat "$USAGE_TEST_DIR/claude.status")"
@@ -91,16 +91,15 @@ MOCK
 chmod +x "$test_dir/bin/claude" "$test_dir/bin/codex" "$test_dir/bin/sleep" "$test_dir/bin/multica"
 export USAGE_TEST_DIR=$test_dir
 future_epoch=$(( (USAGE_FIXTURE_NOW / 60 + 2880) * 60 ))
-reset=$(LC_ALL=C usage_epoch_format "$future_epoch" '%b %d at %I:%M%p (UTC)' | sed -e 's/AM /am /' -e 's/PM /pm /')
 resets_at=$(epoch_rfc3339 "$future_epoch")
 
 fixtures() {
 	echo 0 >"$test_dir/claude.status"
 	: >"$test_dir/claude.stderr"
 	: >"$test_dir/codex.stderr"
-	jq -cn --arg reset "$reset" '{is_error: false, result:
-		("Current session: 20% used · resets " + $reset + "\nCurrent week (all models): 27% used · resets " + $reset
-		+ "\nCurrent week (Fable): 99% used · resets 不明")}' >"$test_dir/claude.json"
+	jq -cn --argjson epoch "$future_epoch" '{slots: [{kind: "session", percent: 20, epoch: $epoch},
+		{kind: "weekly_all", percent: 27, epoch: $epoch},
+		{kind: "weekly_scoped", percent: 99, epoch: $epoch, model: "Fable"}]}' >"$test_dir/claude.json"
 	jq -cn --argjson epoch "$future_epoch" '{id: 2, result: {ordinaryUsageAllowed: true,
 		rateLimitsByLimitId: {codex: {primary: {windowDurationMins: 300, usedPercent: 91, resetsAt: $epoch},
 		secondary: {windowDurationMins: 10080, usedPercent: 28.9, resetsAt: $epoch}}}}}' >"$test_dir/codex.jsonl"
@@ -128,13 +127,18 @@ assert_error() {
 	jq -e --arg tool "$1" --arg reason "$2" '.[$tool].error == $reason' "$test_dir/out.json" >/dev/null
 }
 fixtures
-equivalent_claude=$(jq -r '.[0].result | capture("Current week \\(all models\\): (?<percent>[0-9]+)%").percent' "$root/tests/fixtures/cli/claude-usage.json")
-jq -c '.[0]' "$root/tests/fixtures/cli/claude-usage.json" >"$test_dir/claude.json"
+real_now=$USAGE_FIXTURE_NOW
+claude_limits='.[0][0].usage_report.rate_limits.limits'
+USAGE_FIXTURE_NOW=$(jq -r "[$claude_limits[].resets_at | sub(\"\\\\+00:00$\"; \"Z\") | fromdateiso8601] | min - 3600" "$root/tests/fixtures/cli/claude-usage.json")
+jq -c '.[0][]' "$root/tests/fixtures/cli/claude-usage.json" >"$test_dir/claude.json"
 jq -c '.[0] | {id:2,result:.}' "$root/tests/fixtures/cli/codex-rate-limits.json" >"$test_dir/codex.jsonl"
 run_read 0
-jq -e --argjson percent "$equivalent_claude" '.claude.week.used_percent == $percent
-	and .claude.session == {used_percent:0,resets_at:null}' "$test_dir/out.json" >/dev/null
-echo 'PASS 実物: 匿名化した CLI の見本をそのまま読み、リセット表示のない session を保つ'
+jq -e --slurpfile fixture "$root/tests/fixtures/cli/claude-usage.json" '
+	($fixture[0][0][0].usage_report.rate_limits.limits | map({key: .kind, value: .}) | map(select(.key != "weekly_scoped")) | from_entries) as $limits
+	| .claude == {week: {used_percent: $limits.weekly_all.percent, resets_at: $limits.weekly_all.resets_at},
+		session: {used_percent: $limits.session.percent, resets_at: $limits.session.resets_at}}' "$test_dir/out.json" >/dev/null
+USAGE_FIXTURE_NOW=$real_now
+echo 'PASS 実物: 匿名化した CLI の見本の JSONL をそのまま読み、構造の値とリセット時刻を返す'
 
 fixtures
 run_read 0
@@ -143,7 +147,7 @@ jq -e --arg resets "$resets_at" '.claude == {week: {used_percent: 27, resets_at:
 	and .codex == {week: {used_percent: 28, resets_at: $resets}, allowed: true}' "$test_dir/out.json" >/dev/null
 echo 'PASS JSON: 値・リセット時刻・読んだ時刻、週の選択・切り捨て、状態と Multica に触れない'
 
-jq '.result |= sub("27%"; "31%")' "$test_dir/claude.json" >"$test_dir/changed"
+jq -c '.slots |= map(if .kind == "weekly_all" then .percent = 31 else . end)' "$test_dir/claude.json" >"$test_dir/changed"
 mv "$test_dir/changed" "$test_dir/claude.json"
 jq '.result.rateLimitsByLimitId.codex.secondary.usedPercent = 32' "$test_dir/codex.jsonl" >"$test_dir/changed"
 mv "$test_dir/changed" "$test_dir/codex.jsonl"
@@ -152,26 +156,103 @@ jq -e '.claude.week.used_percent == 31 and .codex.week.used_percent == 32' "$tes
 echo 'PASS fresh: 呼ぶたびに両方を読み直し、前の値を返さない'
 
 fixtures
-jq '.result |= split("\n") | .result |= map(select(startswith("Current session:") | not)) | .result |= join("\n")' \
-	"$test_dir/claude.json" >"$test_dir/changed"
+jq -c '.slots |= map(select(.kind != "session"))' "$test_dir/claude.json" >"$test_dir/changed"
 mv "$test_dir/changed" "$test_dir/claude.json"
 run_read 0
-jq -e '.claude.session == {used_percent: 0, resets_at: null} and .claude.week.used_percent == 27' "$test_dir/out.json" >/dev/null
-echo 'PASS Claude: 表示から消えた session は 0 と null'
+jq -e '.claude.session == null and .claude.week.used_percent == 27' "$test_dir/out.json" >/dev/null
+echo 'PASS Claude: 応答から消えた session は null'
 
-for failure in exit is_error no_rows reset; do
+for variant in no_limits limits_object element_not_object kind_not_string percent_string percent_bool percent_negative \
+	resets_unreadable resets_naive null_report non_object non_assistant two_reports null_and_valid same_key_twice; do
+	fixtures
+	jq -cn --arg variant "$variant" --argjson epoch "$future_epoch" '{slots: [{kind: "weekly_all", percent: 27, epoch: $epoch}], break: $variant}' >"$test_dir/claude.json"
+	run_read 1
+	assert_error claude 'claude の応答の形を読めなかった'
+	jq -e '.codex.week.used_percent == 28 and (.claude | keys) == ["error"]' "$test_dir/out.json" >/dev/null
+done
+echo 'PASS Claude 構造: limits の欠落・データ型の違い・負の値・読めない時刻、usage_report の null・2 行・assistant 以外・同じ欄 2 回は形の失敗'
+
+for model in 'all models' 'All Models' '-Fable' 'Fable (x)' 'Fable
+x' 'Fable/4' 'ＦａｂＬｅ' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; do
+	fixtures
+	jq -cn --arg model "$model" --argjson epoch "$future_epoch" '{slots: [{kind: "weekly_all", percent: 27, epoch: $epoch},
+		{kind: "weekly_scoped", percent: 10, epoch: $epoch, model: $model}]}' >"$test_dir/claude.json"
+	run_read 1
+	assert_error claude 'claude の応答の形を読めなかった'
+done
+fixtures
+jq -cn --argjson epoch "$future_epoch" '{slots: [{kind: "weekly_all", percent: 27, epoch: $epoch},
+	{kind: "weekly_scoped", percent: 10, epoch: $epoch, model: "Fable 4.5+_x-y"}, {kind: "weekly_scoped", percent: 11, epoch: $epoch, model: "Fable 4.5+_x-y"}]}' >"$test_dir/claude.json"
+run_read 1
+assert_error claude 'claude の応答に同じ枠が 2 つある'
+fixtures
+jq -cn --argjson epoch "$future_epoch" '{slots: [{kind: "weekly_all", percent: 27, epoch: $epoch},
+	{kind: "weekly_scoped", percent: 10, epoch: $epoch, model: "Fable 4.5+_x-y"}, {kind: "weekly_scoped", percent: 11, epoch: $epoch, model: "Other"}]}' >"$test_dir/claude.json"
+run_read 0
+jq -e '.claude.week.used_percent == 27' "$test_dir/out.json" >/dev/null
+echo 'PASS Claude 名前: 範囲外・all models・長すぎる表示名は形の失敗、同じ名前の枠は重複の失敗、条件に合う別の名前は読める'
+
+real_now=$USAGE_FIXTURE_NOW
+real_future=$future_epoch
+USAGE_FIXTURE_NOW=1793102400
+future_epoch=$((USAGE_FIXTURE_NOW + 172800))
+clock_text() { LC_ALL=C usage_epoch_format "$1" '%I:%M%p' | sed -e 's/^0//' -e 's/AM$/am/' -e 's/PM$/pm/'; }
+reset_case() {
+	local display=$1 percent=$2 offset=$3 expected=$4 slot
+	fixtures
+	if [[ "$display" == dateless ]]; then
+		slot=$(jq -cn --argjson percent "$percent" --arg text "$(clock_text $((USAGE_FIXTURE_NOW + offset))) (UTC)" '{percent: $percent, text: $text}')
+		display=old
+	else
+		slot=$(jq -cn --argjson percent "$percent" --argjson epoch $((USAGE_FIXTURE_NOW + offset)) '{percent: $percent, epoch: $epoch}')
+	fi
+	jq -cn --argjson slot "$slot" --argjson epoch "$future_epoch" --arg display "$display" '{slots: [{kind: "session", percent: 20, epoch: $epoch},
+		({kind: "weekly_all"} + $slot)]} + (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+	if [[ "$expected" == fail ]]; then
+		run_read 1
+		assert_error claude 'claude の 80% 以上の枠にリセット時刻がない'
+		return
+	fi
+	run_read 0
+	jq -e --argjson percent "${expected%%:*}" --argjson resets "$(jq -cn --arg value "${expected#*:}" 'if $value == "null" then null else $value end')" \
+		'.claude.week == {used_percent: $percent, resets_at: $resets}' "$test_dir/out.json" >/dev/null || {
+		echo "FAIL reset-done: $display $percent $offset $expected" >&2; cat "$test_dir/out.json" >&2; exit 1; }
+	jq -e '.claude.session.used_percent == 20 and .codex.week.used_percent == 28' "$test_dir/out.json" >/dev/null
+}
+for display in structure old new dateless; do
+	reset_case "$display" 90 -300 '0:null'
+done
+reset_case structure 90 0 '0:null'
+reset_case structure 90 -599 '0:null'
+reset_case structure 50 -600 '50:null'
+reset_case structure 90 -600 fail
+reset_case old 50 -900 '50:null'
+reset_case new 90 -900 fail
+reset_case old 90 -3600 fail
+reset_case dateless 90 -900 "90:$(epoch_rfc3339 $((USAGE_FIXTURE_NOW - 900 + 86400)))"
+reset_case dateless 50 -900 "50:$(epoch_rfc3339 $((USAGE_FIXTURE_NOW - 900 + 86400)))"
+USAGE_FIXTURE_NOW=$real_now
+future_epoch=$real_future
+echo 'PASS Claude リセット済み: 構造・日付のある表示・日付のない表示で、過ぎた幅が 600 秒以内は 0% と時刻なし、600 秒より前は時刻なしで 80% 以上は失敗、日付のない時刻は翌日へ送る'
+
+for failure in exit is_error no_rows reset duplicate no_week no_time shape; do
 	fixtures
 	case "$failure" in
 	exit) echo 1 >"$test_dir/claude.status"; reason='claude の使用率の問い合わせに失敗した' ;;
 	is_error) echo '{"is_error":true,"result":"ログインが必要"}' >"$test_dir/claude.json"; reason='claude がエラー応答を返した' ;;
 	no_rows) echo '{"is_error":false,"result":"使用率なし"}' >"$test_dir/claude.json"; reason='claude の表示から使用率を読めなかった' ;;
-	reset) echo '{"is_error":false,"result":"Current session: 20% used · resets 不明"}' >"$test_dir/claude.json"; reason='claude のリセットの時刻を読めなかった' ;;
+	reset) echo '{"is_error":false,"result":"Current week (all models): 20% used · resets 不明"}' >"$test_dir/claude.json"; reason='claude のリセットの時刻を読めなかった' ;;
+	duplicate) echo '{"slots":[{"kind":"session","percent":1},{"kind":"session","percent":2},{"kind":"weekly_all","percent":3}]}' >"$test_dir/claude.json"
+		reason='claude の応答に同じ枠が 2 つある' ;;
+	no_week) echo '{"slots":[{"kind":"session","percent":1}]}' >"$test_dir/claude.json"; reason='claude の応答に全モデルの週の枠がない' ;;
+	no_time) echo '{"slots":[{"kind":"weekly_all","percent":80}]}' >"$test_dir/claude.json"; reason='claude の 80% 以上の枠にリセット時刻がない' ;;
+	shape) echo '{"slots":[{"kind":"weekly_all","percent":3}],"break":"limits_object"}' >"$test_dir/claude.json"; reason='claude の応答の形を読めなかった' ;;
 	esac
 	run_read 1
 	assert_error claude "$reason"
 	jq -e '.codex.week.used_percent == 28 and (.claude | keys) == ["error"]' "$test_dir/out.json" >/dev/null
 done
-echo 'PASS Claude error: コマンド失敗・エラー応答・使用率なし・時刻不明でも Codex は返す'
+echo 'PASS Claude error: コマンド失敗・エラー応答・使用率なし・時刻不明・同じ枠・週の枠なし・時刻のない 80% 以上・形の不正でも Codex は返す'
 
 for failure in no_response error no_week; do
 	fixtures
@@ -236,28 +317,50 @@ jq -e '.claude.error != null and .codex.error == "codex がエラー応答を返
 echo 'PASS unavailable: コマンド欠落と両側の失敗を JSON にする'
 
 secret='mock-private-token-DO-NOT-PRINT'
-for failure in claude_exit claude_error claude_no_rows claude_reset claude_parse codex_error codex_parse; do
+system_row() {
+	jq -cn --arg secret "$secret" '{type: "system", subtype: "init", cwd: $secret, original_cwd: $secret, session_id: $secret,
+		skills: [$secret], plugins: [{name: $secret, path: $secret}], hook_output: $secret}'
+}
+week_text() {
+	jq -cn --arg text "$1" '{type: "result", subtype: "success", is_error: false, result: $text}'
+}
+for failure in claude_exit claude_error claude_no_rows claude_reset claude_parse claude_duplicate claude_no_week claude_no_time claude_system codex_error codex_parse; do
 	fixtures
 	printf '%s\n' "$secret" >"$test_dir/claude.stderr"
 	printf '%s\n' "$secret" >"$test_dir/codex.stderr"
 	tool=claude
+	status=1
 	case "$failure" in
 	claude_exit)
 		echo 1 >"$test_dir/claude.status"
-		printf '%s\n' "$secret" >"$test_dir/claude.json"
+		{ system_row; printf '%s\n' "$secret"; } >"$test_dir/claude.json"
 		reason='claude の使用率の問い合わせに失敗した' ;;
 	claude_error)
-		jq -cn --arg secret "$secret" '{is_error: true, result: $secret}' >"$test_dir/claude.json"
+		{ system_row; jq -cn --arg secret "$secret" '{type: "result", subtype: "error", is_error: true, result: $secret}'; } >"$test_dir/claude.json"
 		reason='claude がエラー応答を返した' ;;
 	claude_no_rows)
-		jq -cn --arg secret "$secret" '{is_error: false, result: $secret}' >"$test_dir/claude.json"
+		{ system_row; week_text "$secret"; } >"$test_dir/claude.json"
 		reason='claude の表示から使用率を読めなかった' ;;
 	claude_reset)
-		jq -cn --arg secret "$secret" '{is_error: false, result: ("Current session: 20% used · resets " + $secret)}' >"$test_dir/claude.json"
+		{ system_row; week_text "Current week (all models): 20% used · resets $secret"; } >"$test_dir/claude.json"
 		reason='claude のリセットの時刻を読めなかった' ;;
 	claude_parse)
-		jq -cn --arg secret "$secret" '{is_error: false, result: {private: $secret}}' >"$test_dir/claude.json"
-		reason='使用率の読み取りに失敗した' ;;
+		{ system_row; jq -cn --arg secret "$secret" '{type: "assistant", usage_report: {private: $secret}}'; week_text 'Current week (all models): 20% used'; } >"$test_dir/claude.json"
+		reason='claude の応答の形を読めなかった' ;;
+	claude_duplicate)
+		jq -cn --arg secret "$secret" '{slots: [{kind: "session", percent: 1}, {kind: "session", percent: 2}, {kind: "weekly_all", percent: 3}], system: [{type: "system", cwd: $secret}]}' >"$test_dir/claude.json"
+		reason='claude の応答に同じ枠が 2 つある' ;;
+	claude_no_week)
+		jq -cn --arg secret "$secret" '{slots: [{kind: "session", percent: 1}], system: [{type: "system", cwd: $secret}]}' >"$test_dir/claude.json"
+		reason='claude の応答に全モデルの週の枠がない' ;;
+	claude_no_time)
+		jq -cn --arg secret "$secret" '{slots: [{kind: "weekly_all", percent: 90}], system: [{type: "system", cwd: $secret}]}' >"$test_dir/claude.json"
+		reason='claude の 80% 以上の枠にリセット時刻がない' ;;
+	claude_system)
+		jq -cn --arg secret "$secret" --argjson epoch "$future_epoch" '{slots: [{kind: "session", percent: 20, epoch: $epoch}, {kind: "weekly_all", percent: 27, epoch: $epoch}],
+			system: [{type: "system", subtype: "init", cwd: $secret, original_cwd: $secret, skills: [$secret], plugins: [$secret], hook_output: $secret}],
+			result: {extra: $secret}}' >"$test_dir/claude.json"
+		status=0 ;;
 	codex_error)
 		tool=codex
 		jq -cn --arg secret "$secret" '{id: 2, error: {message: $secret}}' >"$test_dir/codex.jsonl"
@@ -267,16 +370,20 @@ for failure in claude_exit claude_error claude_no_rows claude_reset claude_parse
 		jq -cn --arg secret "$secret" '{id: 2, result: {rateLimitsByLimitId: {codex: $secret}}}' >"$test_dir/codex.jsonl"
 		reason='使用率の読み取りに失敗した' ;;
 	esac
-	run_read 1
-	assert_error "$tool" "$reason"
+	run_read "$status"
 	if grep -Fq "$secret" "$test_dir/out.json" "$test_dir/err"; then
 		echo "FAIL private diagnostics: $failure" >&2
 		exit 1
 	fi
+	if [[ "$status" == 0 ]]; then
+		jq -e '.claude.week.used_percent == 27 and .codex.week.used_percent == 28' "$test_dir/out.json" >/dev/null
+		continue
+	fi
+	assert_error "$tool" "$reason"
 	jq -e --arg tool "$tool" 'if $tool == "claude" then .codex.week.used_percent == 28 else .claude.week.used_percent == 27 end' \
 		"$test_dir/out.json" >/dev/null
 done
-echo 'PASS private diagnostics: CLI の出力・診断・応答・時刻表示・未知の解析エラーを固定文言にする'
+echo 'PASS private diagnostics: system 行・result・CLI の標準エラー・応答・時刻表示・未知の解析エラーを固定文言にし、読めた結果にも出さない'
 
 mv "$test_dir/bin/jq" "$test_dir/bin/jq.off"
 if PATH="$test_dir/bin" /bin/bash "$script" >"$test_dir/out.json" 2>"$test_dir/err"; then exit 1; fi
