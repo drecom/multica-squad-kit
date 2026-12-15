@@ -6,12 +6,14 @@ test_dir=$(mktemp -d "$PWD/tmp/review-next-decide-test.XXXXXX")
 source "$root/tests/arg-limit-lib.sh"
 trap 'arg_limit_finish $? "$test_dir"' EXIT
 export REVIEW_NEXT_TEST_DIR=$test_dir REVIEW_NEXT_TEST_ROOT=$root REVIEW_WAIT_TEST_DIR=$test_dir
+unset MULTICA_TASK_ID MULTICA_TASK_ENV_FILE
 source "$root/common/monitor/squad-cli-lib"
 squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
-mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
+mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
+cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$test_dir/monitor/"
+cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -114,6 +116,11 @@ case "${1-} ${2-} ${3-}" in
 	[[ ! -f $dir/post-fail ]] || { echo 'CLI mock comment add failure' >&2; exit 1; }
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	file=$(jq -er 'index("--content-file") as $i | .[$i+1]' <<<"$args")
+	if [[ -f $dir/reject-add ]]; then
+		jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/rejected.jsonl"
+		cat "$dir/reject-add" >&2
+		exit 1
+	fi
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
 	posted_id=posted-comment
 	if [[ -f $dir/report-author ]]; then
@@ -251,6 +258,9 @@ reset() {
 	: >"$test_dir/calls-gh.jsonl"
 	: >"$test_dir/watch-calls"
 	: >"$test_dir/posted.jsonl"
+	: >"$test_dir/rejected.jsonl"
+	rm -f "${test_dir:?}/reject-add"
+	unset MULTICA_TASK_ID
 	: >"$test_dir/pr-watch-calls"
 	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
@@ -299,6 +309,17 @@ set_merge_roster() {
 }
 set_ci_merge_roster() {
 	set_merge_roster
+}
+reply_run_id=fixture-id-000014
+reply_uuid=$(printf '%s-%s-%s-%s-%s' 0123abcd 4567 89ef 0123 456789abcdef)
+set_reply_run() {
+	local trigger=$1 ids=${2:-[]}
+	fixture issue-runs comment | jq --arg id "$reply_run_id" --arg trigger "$trigger" --argjson ids "$ids" \
+		'. + {id: $id, status: "running", trigger_comment_id: $trigger, delivered_comment_ids: [], coalesced_comment_ids: $ids}' | jq -s '.' >"$test_dir/runs.json"
+	export MULTICA_TASK_ID=$reply_run_id
+}
+reject_reply() {
+	printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$reply_uuid" >"$test_dir/reject-add"
 }
 run() {
 	status=0

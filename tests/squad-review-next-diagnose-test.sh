@@ -375,3 +375,44 @@ for design_args in "rework 同じ誤りが続いた" "mark 共通4 設計の変�
 		|| fail "重ねる依頼の回で、設計の見直しの回はリーダーが扱うを知らせる: $(<"$test_dir/posted.jsonl") 標準エラー: $(<"$test_dir/error")"
 done
 echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）は、最上位のロールだけへの 1 つで、decide が設計の見直しの回はリーダーが扱うでリーダーを起こす'
+
+prepare
+set_reply_run other-trigger
+run_diag --times 2 --failure 同じ誤り 検証
+expect_code 5 '親が今の実行のきっかけと合わない'
+[[ $out == '返信先: 合わない 親: trigger-1 きっかけ: other-trigger まとめて届いた: なし' ]] || fail "合わない行が違う: ${out}"
+[[ $(posted_count) == 0 && ! -s $test_dir/instructions.jsonl && $(deleted_rules) == 0 ]] || fail "何も書いてはいけない: $(<"$test_dir/posted.jsonl")"
+echo 'PASS diagnose: 親が今の実行のきっかけと合わなければ、監視も投稿もせず終了 5 で合わない行を出す'
+
+for spec in 'trigger-1|' 'other-trigger|["trigger-1"]'; do
+	prepare
+	set_reply_run "${spec%%|*}" "${spec#*|}"
+	run_diag --times 2 --failure 同じ誤り 検証
+	expect_code 0 "照らしが通る（${spec}）"
+	[[ $(posted_count) == 1 && $out == '依頼: posted-1' ]] || fail "依頼を 1 件書く: ${out}"
+done
+echo 'PASS diagnose: 親がきっかけかまとめて届いたコメントなら、今までどおり依頼を書く'
+
+prepare
+set_reply_run trigger-1
+reject_reply
+run_diag --times 2 --failure 同じ誤り 検証
+expect_code 5 '監視のあとの拒否'
+[[ $out == "返信先: 拒否 親: trigger-1 示された親: $reply_uuid" ]] || fail "拒否の行が違う: ${out}"
+[[ $(posted_count) == 0 && $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || fail '拒否された投稿だけが記録に残る'
+watched=$(jq -s length "$test_dir/instructions.jsonl")
+[[ $watched -ge 1 && $(deleted_rules) -ge 1 ]] || fail "監視を入れたあとで外していない: 登録 ${watched}・削除 $(deleted_rules)"
+rm -f "$test_dir/reject-add"
+run_diag --times 2 --failure 同じ誤り 検証
+expect_code 0 '拒否のあとのやり直し'
+[[ $(posted_count) == 1 && $(jq -s length "$test_dir/instructions.jsonl") == $((watched * 2)) ]] || fail 'やり直しで依頼を 1 件書き、監視をもう一度入れる'
+echo 'PASS diagnose: 監視を入れたあとの拒否は監視を外して終了 5 で拒否の行を出し、やり直しで依頼を書く'
+
+prepare
+set_reply_run trigger-1
+printf 'Error: 409 squad leader recorded no_action; comments are not allowed for this task' >"$test_dir/reject-add"
+run_diag --times 2 --failure 同じ誤り 検証
+expect_code 1 '返信先の拒否でない投稿の失敗'
+[[ $out != *'返信先:'* && $err == *'コメントの投稿に失敗した'* ]] || fail "拒否の行を出さず、投稿の失敗にする: ${out} ${err}"
+echo 'PASS diagnose: 返信先の拒否でない 409 は、今の投稿の失敗のとおり終了 1 にする'
+clear_reply_run
