@@ -115,7 +115,7 @@ GITHUB_ACTIONS=true run_suite 1 1 "$fixtures/fail.sh" "$fixtures/pass.sh"
 grep -qxF 'PASS fixture: after failure' "$test_dir/out"
 grep -qxF "失敗した場所: $fixtures/fail.sh:4: false" "$test_dir/out"
 grep -qxF "呼び出し: $fixtures/fail.sh:5: fail_case" "$test_dir/out"
-! grep -qF 'パイプの終了コード:' "$test_dir/out"
+if grep -qF 'パイプの終了コード:' "$test_dir/out"; then exit 1; fi
 grep -qxF '直前に通ったケース: PASS fixture: before failure' "$test_dir/out"
 grep -qF "::error file=$fixtures/fail.sh,line=4::" "$test_dir/out"
 [[ $(grep '^==== ' "$test_dir/out" | head -n 1) == "==== PASS $fixtures/pass.sh"* ]] || exit 1
@@ -143,7 +143,7 @@ for ifs_assignment in "IFS=\$'\\n\\t'" "IFS=''" "IFS=:"; do
 	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "$ifs_assignment" 'false' >"$fixtures/single-ifs.sh"
 	run_suite 1 1 "$fixtures/single-ifs.sh"
 	grep -qxF "失敗した場所: $fixtures/single-ifs.sh:4: false" "$test_dir/out"
-	! grep -qF 'パイプの終了コード:' "$test_dir/out"
+	if grep -qF 'パイプの終了コード:' "$test_dir/out"; then exit 1; fi
 	echo "PASS runner: $ifs_assignment でも、単独の失敗にパイプの終了コードを付けない"
 done
 
@@ -285,7 +285,7 @@ grep -qxF 'error of case' "$test_dir/trap-err"
 for file in "$root"/tests/*.sh; do
 	grep -q "^trap 'test_exit=" "$file" || continue
 	[[ $(grep -B1 "^trap 'test_exit=" "$file" | head -n 1) == 'exec 8>&2' ]] || exit 1
-	! grep "^trap 'test_exit=" "$file" | grep -qF '>&2'
+	if grep "^trap 'test_exit=" "$file" | grep -qF '>&2'; then exit 1; fi
 done
 echo 'PASS runner: 標準エラーを err に向けた中で止まっても、失敗の後始末は元の標準エラーへ出して終わる'
 
@@ -414,7 +414,7 @@ for other in s1 s2; do [[ $other == "$name" || ! -e $dir/$other.started || -e $d
 touch "$dir/$name.started"
 echo run >>"$dir/$name.runs"
 touch "$dir/$name.finished"
-[[ ${TEST_RUNNER_FAIL-} != "$name" ]]
+if [[ ${TEST_RUNNER_FAIL-} == "$name" ]]; then false; fi
 echo "PASS fixture: $name"
 FIXTURE
 cat >"$fixtures/overlap.sh" <<'FIXTURE'
