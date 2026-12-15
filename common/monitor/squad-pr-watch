@@ -84,7 +84,7 @@ link_record_post() (
 )
 
 link_check() {
-	local issue=$1 interval=${2:-300} parent=${3-} cmd task data pr_url prs line
+	local issue=$1 interval=${2:-300} parent=${3-} report=${4-} cmd task data pr_url prs line
 	local comments info='' result='' now pending=0 mark=0 kind tried='' retry=0
 	local project note note_status
 	for cmd in jq python3 multica; do
@@ -97,7 +97,6 @@ link_check() {
 		echo '紐付け: 未確認 pr: 不明 理由: タスクを読めない（CLI の失敗か欄の不正）'
 		return 0
 	fi
-	squad_cli_reply_parent "$issue" "$parent" || return $?
 	case $(jq -r .state <<<"$data") in
 	foreign | invalid) jq -r .line <<<"$data"; return 0 ;;
 	esac
@@ -170,12 +169,12 @@ link_check() {
 		if [[ -z $kind || $result == '紐付いた' ]]; then
 			note_status=0
 			note=$(link_record_post "$issue" "$parent" "$result" "$pr_url") || note_status=$?
-			if ((note_status == 5)); then printf '%s\n' "$note"; fi
+			if ((note_status == 5)) && [[ -n $report ]]; then printf '%s\n' "$note"; fi
 		fi
 	elif [[ $line == '紐付け: 紐付いている '* && -n $info ]] && ((mark)) && ! jq -e '.linked' <<<"$info" >/dev/null; then
 		note_status=0
 		note=$(link_record_post "$issue" "$parent" '紐付いていた' "$pr_url") || note_status=$?
-		if ((note_status == 5)); then printf '%s\n' "$note"; fi
+		if ((note_status == 5)) && [[ -n $report ]]; then printf '%s\n' "$note"; fi
 	fi
 
 	case $line in
@@ -1611,7 +1610,8 @@ fi
 case ${1:-} in
 link-check)
 	(($# == 2 || $# == 3)) || usage
-	link_check "$2" 300 "${3-}"
+	squad_cli_reply_parent "$2" "${3-}" || exit $?
+	link_check "$2" 300 "${3-}" report
 	;;
 conflicts)
 	(($# == 2)) || usage

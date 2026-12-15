@@ -58,3 +58,17 @@ touch "$test_dir/fail-post"
 run_link trigger-1
 [[ $status == 0 && $output == "紐付け: 紐付いていない pr: $pr" ]]
 echo 'PASS link-check: 返信先と関係のない投稿の失敗では行を足さない'
+
+reset_retry
+rm -f "$test_dir/trigger-comment"
+update_task '.status = "in_review"'
+set_reply_run other-trigger
+jq '.[0].agent_id = "monitor"' "$test_dir/runs.json" >"$test_dir/runs-agent.json"
+mv "$test_dir/runs-agent.json" "$test_dir/runs.json"
+status=0
+output=$(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator monitor) || status=$?
+[[ $status == 0 ]]
+[[ $output != *'返信先:'* ]]
+api_once
+assert_jq -s '[.[] | select(.body | startswith("/note\n紐付けの試み直し:"))] | length == 1 and (.[0].args | (index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
+echo 'PASS unlinked-check: 保存した返信先で書く経路は、きっかけと合わなくても照合せず、5 も返信先の行も出さない'
