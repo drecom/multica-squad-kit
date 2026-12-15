@@ -2594,11 +2594,25 @@ squad_cli_reply_rejected() {
 }
 
 squad_cli_reply_post() {
-	local task=$1 parent=$2 file=$3 err out shown status=0
-	shift 3
+	squad_cli_reply_send checked "$@"
+}
+
+squad_cli_reply_post_raw() {
+	squad_cli_reply_send raw "$@"
+}
+
+squad_cli_reply_send() {
+	local mode=$1 task=$2 parent=$3 file=$4 err out shown status=0
+	shift 4
 	mkdir -p tmp || return 1
 	err=$(mktemp "$PWD/tmp/squad-reply.XXXXXX") || return 1
-	out=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
+	if [[ $mode == checked ]]; then
+		out=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
+	else
+		local -a target=("$task")
+		[[ -z $parent ]] || target+=(--parent "$parent")
+		out=$(multica issue comment add "${target[@]}" --content-file "$file" "$@" --output json 2>"$err") || status=$?
+	fi
 	cat -- "$err" >&2
 	if ((status == 0)); then
 		rm -f -- "$err"
@@ -2607,7 +2621,7 @@ squad_cli_reply_post() {
 	fi
 	if shown=$(squad_cli_reply_rejected "$err"); then
 		rm -f -- "$err"
-		printf '返信先: 拒否 親: %s 示された親: %s\n' "$parent" "$shown"
+		printf '返信先: 拒否 親: %s 示された親: %s\n' "${parent:-なし}" "$shown"
 		return 5
 	fi
 	rm -f -- "$err"

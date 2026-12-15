@@ -15,15 +15,15 @@ new_line=$(answer_line 進める "$answer_t" $((now + 7200)))
 expect_out "$new_line"
 [[ $(posted_count) == 2 ]]
 assert_jq -s --arg cancel "$(cancel_body old1)" --arg line "$new_line" \
-	'.[0] == {issue: "task-old", parent: "old-answer", content: ($cancel + "\n")} and .[1] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
-[[ $(jq -s -j '.[0].content' "$test_dir/posted-comments.jsonl" | wc -l | tr -d ' ') == 1 ]]
-if jq -s -r '.[0].content' "$test_dir/posted-comments.jsonl" | grep -qE '^使用率の答え: |mention://'; then fail '取り消しの行が記録の行かメンションの形をしている'; fi
+	'.[1] == {issue: "task-old", parent: "old-answer", content: ($cancel + "\n")} and .[0] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
+[[ $(jq -s -j '.[1].content' "$test_dir/posted-comments.jsonl" | wc -l | tr -d ' ') == 1 ]]
+if jq -s -r '.[1].content' "$test_dir/posted-comments.jsonl" | grep -qE '^使用率の答え: |mention://'; then fail '取り消しの行が記録の行かメンションの形をしている'; fi
 answer_setup near 7200
 set_marked task-old:DEMO-1
 add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 1000)) "$(answer_line 待つ $((answer_t - 1000)) $((now + 5000)))"
 run_answer planner 進める ans1
 expect_status 0
-assert_jq -s '.[0].issue == "task-old" and .[0].parent == "old1"' "$test_dir/posted-comments.jsonl"
+assert_jq -s '.[1].issue == "task-old" and .[1].parent == "old1"' "$test_dir/posted-comments.jsonl"
 answer_setup near 7200
 set_marked task-old:DEMO-1 task-new:DEMO-2
 add_task_comment comments-task-old.json agent orchestrator exp1 $((answer_t - 3000)) "$(answer_line 待つ $((answer_t - 3000)) $((now - 10)))"
@@ -35,7 +35,7 @@ run_answer planner 進める ans1
 expect_status 0
 [[ $(posted_count) == 3 ]]
 assert_jq -s --arg c1 "$(cancel_body live1)" --arg c2 "$(cancel_body live2)" \
-	'(map(select(.issue != "test-issue")) | map({issue, content}) | sort_by(.issue)) == [{issue: "task-new", content: ($c2 + "\n")}, {issue: "task-old", content: ($c1 + "\n")}] and (.[-1].issue == "test-issue" and .[-1].parent == "ans1")' "$test_dir/posted-comments.jsonl"
+	'(map(select(.issue != "test-issue")) | map({issue, content}) | sort_by(.issue)) == [{issue: "task-new", content: ($c2 + "\n")}, {issue: "task-old", content: ($c1 + "\n")}] and (.[0].issue == "test-issue" and .[0].parent == "ans1")' "$test_dir/posted-comments.jsonl"
 answer_setup near 7200
 set_marked task-old:DEMO-1
 add_task_comment comments-task-old.json agent orchestrator live1 $((answer_t - 2000)) "$(answer_line 待つ $((answer_t - 2000)) $((now + 5000)))"
@@ -44,36 +44,38 @@ add_task_comment comments-task-old.json member member-test human-cancel $((answe
 run_answer planner 進める ans1
 expect_status 0
 [[ $(posted_count) == 2 ]]
-assert_jq -s --arg c1 "$(cancel_body live1)" '.[0] == {issue: "task-old", parent: "live1", content: ($c1 + "\n")}' "$test_dir/posted-comments.jsonl"
-echo 'PASS usage-wait answer: 答えを変えると、効いている記録のすべてを古い記録と同じタスクの同じ返信先で取り消してから、新しい記録を書く。期限切れと取り消し済みの記録は取り消さない'
+assert_jq -s --arg c1 "$(cancel_body live1)" '.[1] == {issue: "task-old", parent: "live1", content: ($c1 + "\n")}' "$test_dir/posted-comments.jsonl"
+echo 'PASS usage-wait answer: 答えを変えると、効いている記録のすべてを古い記録と同じタスクの同じ返信先で取り消す。新しい記録は最初に書く。期限切れと取り消し済みの記録は取り消さない'
 
 answer_setup near 7200
 set_marked task-old:DEMO-1 task-new:DEMO-2
 add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 2000)) "$(answer_line 待つ $((answer_t - 2000)) $((now + 5000)))"
 add_task_comment comments-task-new.json agent orchestrator old2 $((answer_t - 1000)) "$(answer_line 待つ $((answer_t - 1000)) $((now + 4000)))"
-touch "$test_dir/comment-add-fail-task-old"
+touch "$test_dir/comment-add-fail-task-old" "$test_dir/apply-writes"
 run_answer planner 進める ans1
 expect_status 1
-grep -qF '古い記録の取り消しを書けない' "$test_dir/err"
+grep -qF '古い記録の取り消しを書けなかった' "$test_dir/err"
+grep -qF '新しい記録は書いてある' "$test_dir/err"
 grep -qF 'もう一度返事すれば' "$test_dir/err"
 [[ $(<"$test_dir/out") == '' ]]
-[[ $(posted_count) == 1 && $(metadata_count) == 0 ]]
-assert_jq -s --arg c2 "$(cancel_body old2)" '.[0] == {issue: "task-new", parent: "old2", content: ($c2 + "\n")}' "$test_dir/posted-comments.jsonl"
+[[ $(metadata_count) == 1 ]]
+assert_jq -s --arg c2 "$(cancel_body old2)" '.[0].issue == "test-issue" and .[0].parent == "ans1" and .[1] == {issue: "task-new", parent: "old2", content: ($c2 + "\n")} and length == 2' "$test_dir/posted-comments.jsonl"
 rm -f "$test_dir/comment-add-fail-task-old"
-add_task_comment comments-task-new.json agent orchestrator c-old2 $((now - 100)) "$(cancel_body old2)"
+set_all task-old:DEMO-1:$now task-new:DEMO-2:$now test-issue:DEMO-9:$now
 run_answer planner 進める ans1
 expect_status 0
-expect_out "$(answer_line 進める "$answer_t" $((now + 7200)))"
-[[ $(posted_count) == 2 ]]
-assert_jq -s --arg c1 "$(cancel_body old1)" '.[0] == {issue: "task-old", parent: "old1", content: ($c1 + "\n")} and .[1].issue == "test-issue" and .[1].parent == "ans1"' "$test_dir/posted-comments.jsonl"
+expect_out '使用率の答え: 記録なし。答えのコメントの時刻以後の答えた時刻を持つ記録がある'
+[[ $(posted_count) == 1 ]]
+assert_jq -s '.[0].issue == "task-old" and .[0].parent == "old1" and (.[0].content | startswith("使用率の答えの取り消し: old1。新しい答えのタスク: DEMO-9"))' "$test_dir/posted-comments.jsonl"
 answer_setup near 7200
 set_marked task-old:DEMO-1
 add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 1000)) "$(answer_line 待つ $((answer_t - 1000)) $((now + 5000)))"
 touch "$test_dir/comment-add-fail-task-old"
 run_answer planner 進める ans1
 expect_status 1
-expect_no_write
-echo 'PASS usage-wait answer: 取り消しを書けなければ、新しい記録もマークも書かずに終了 1。再実行すると、残りの取り消しと新しい記録を書く'
+[[ $(posted_count) == 1 && $(metadata_count) == 1 ]]
+assert_jq -s '.[0].issue == "test-issue" and .[0].parent == "ans1"' "$test_dir/posted-comments.jsonl"
+echo 'PASS usage-wait answer: 取り消しを書けなければ、記録とマークは書いたまま終了 1。再実行すると、新しい記録を重ねず、残りの取り消しだけを書く'
 
 answer_setup near 7200
 set_all task-old:DEMO-1:$now
@@ -81,7 +83,7 @@ add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 10
 [[ $(jq -s length "$test_dir/metadata-calls.jsonl") == 0 ]]
 run_answer planner 進める ans1
 expect_status 0
-assert_jq -s --arg c1 "$(cancel_body old1)" '.[0] == {issue: "task-old", parent: "old1", content: ($c1 + "\n")} and (length == 2)' "$test_dir/posted-comments.jsonl"
+assert_jq -s --arg c1 "$(cancel_body old1)" '.[1] == {issue: "task-old", parent: "old1", content: ($c1 + "\n")} and (length == 2)' "$test_dir/posted-comments.jsonl"
 assert_jq -s 'map(select(.[0] == "issue" and .[1] == "list")) | length > 0 and (.[0] | index("--metadata") | not) and all(.[]; (index("--assignee") | not) and (index("--project") | not))' "$test_dir/calls.jsonl"
 answer_setup near 7200
 set_marked task-old:DEMO-1
