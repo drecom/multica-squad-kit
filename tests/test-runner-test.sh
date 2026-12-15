@@ -230,7 +230,7 @@ for fixture in fail pass; do
 	else
 		grep -qxF 'FAIL suite: 0 本が失敗:' "$test_dir/out"
 	fi
-	! grep -q '^PASS suite:' "$test_dir/out"
+	if grep -q '^PASS suite:' "$test_dir/out"; then exit 1; fi
 done
 echo 'PASS runner: 結果の並べ替えが失敗しても全ファイルを確認し、全体を失敗にする'
 
@@ -453,6 +453,21 @@ for prefix in '' './' "$kit/"; do
 	grep -qxF 'PASS suite: すべてのテスト（4 本、並列 4、うち 2 本は 1 本ずつ）' "$test_dir/out"
 done
 echo 'PASS runner: 一覧の all のファイルを渡すと、どの書き方のパスでも 1 本ずつ先に実行し、ほかのファイルは並列数のまま重ねて 1 回ずつ実行する'
+
+mkdir -p "$test_dir/xargs-bin"
+real_xargs=$(command -v xargs)
+cat >"$test_dir/xargs-bin/xargs" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"\$TEST_RUNNER_XARGS_LOG"
+exec "$real_xargs" "\$@"
+STUB
+chmod +x "$test_dir/xargs-bin/xargs"
+export TEST_RUNNER_XARGS_LOG="$test_dir/xargs-log"
+: >"$TEST_RUNNER_XARGS_LOG"
+PATH="$test_dir/xargs-bin:$PATH" TEST_RUNNER_PARALLEL=1 serial_suite 0 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+[[ $(grep -c . "$TEST_RUNNER_XARGS_LOG") == 2 ]]
+[[ $(sed -n 1p "$TEST_RUNNER_XARGS_LOG") == *' -P 1 '* && $(sed -n 2p "$TEST_RUNNER_XARGS_LOG") == *' -P 4 '* ]]
+echo 'PASS runner: 1 本ずつ実行するファイルは xargs の並列数 1、ほかのファイルは指定の並列数で起動する'
 
 TEST_RUNNER_FAIL=s2 TEST_RUNNER_PARALLEL=1 serial_suite 1 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
 for name in s1 s2 p1 p2; do [[ $(runs_of "$name") == 1 ]]; done
