@@ -98,6 +98,49 @@ recovery_status=$'返事の待ち: 集計できない結果の再報告を頼む
 check_status "$recovery_status" --early round
 check_status "$recovery_status" --timeout round
 check_status $'/note\n返事の待ち: 別の回の監視なので何もしない' --early previous-round
+cp "$test_dir/comments.json" "$test_dir/round-comments.json"
+jq 'map(if .parent_id == "round" then .parent_id = "trigger-comment" elif .id == "round" then .parent_id = "trigger-comment" else . end)' "$test_dir/round-comments.json" >"$test_dir/comments.json"
+check_status "$recovery_status" --early trigger-comment
+check_status "$recovery_status" --timeout trigger-comment
+check_status $'/note\n返事の待ち: 別の回の監視なので何もしない' --early previous-round
+cp "$test_dir/round-comments.json" "$test_dir/comments.json"
+echo 'PASS status: きっかけの下に書いた新しい回も、きっかけを目印にした監視で見つけて待つ'
+cp "$test_dir/runs.json" "$test_dir/recover-runs.json"
+recover_as_leader() { (cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment); }
+reply_run_json() {
+	jq --arg trigger "$1" --arg id "$reply_run_id" --argjson ids "${2:-null}" \
+		'map(select(.id == "completed-review")) + [(.[-1] | . + {id: $id, trigger_comment_id: $trigger}) | if $ids == null then . else . + {coalesced_comment_ids: $ids} end]' \
+		"$test_dir/recover-runs.json" >"$test_dir/runs.json"
+	export MULTICA_TASK_ID=$reply_run_id
+}
+reset_calls
+reply_run_json other-trigger
+status=0
+recover_as_leader >"$test_dir/recover-output" 2>"$test_dir/recover-error" || status=$?
+[[ $status == 5 && $(<"$test_dir/recover-output") == '返信先: 合わない 親: trigger-comment きっかけ: other-trigger まとめて届いた: なし' && ! -s $test_dir/posted.jsonl && ! -s $test_dir/instructions.jsonl && $(list_count) == 0 && -z $(slept) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS recover: 親が今の実行のきっかけと合わなければ、監視も投稿もせず終了 5 で合わない行を出す'
+
+for spec in 'trigger-comment|' 'other-trigger|["trigger-comment"]'; do
+	reset_calls
+	reply_run_json "${spec%%|*}" "${spec#*|}"
+	[[ $(recover_as_leader) == '再報告の依頼: posted-1' && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+done
+echo 'PASS recover: 親がきっかけかまとめて届いたコメントなら、今までどおり再報告を頼む'
+
+reset_calls
+unset MULTICA_TASK_ID
+cp "$test_dir/recover-runs.json" "$test_dir/runs.json"
+reject_reply
+status=0
+recover_as_leader >"$test_dir/recover-output" 2>"$test_dir/recover-error" || status=$?
+[[ $status == 5 && $(<"$test_dir/recover-output") == "返信先: 拒否 親: trigger-comment 示された親: $reply_uuid" && ! -s $test_dir/posted.jsonl && $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $(jq -s length "$test_dir/instructions.jsonl") -ge 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+rm -f "$test_dir/reject-add"
+[[ $(recover_as_leader) == '再報告の依頼: posted-1' && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS recover: 監視を置いたあとの拒否は終了 5 で拒否の行を出し、やり直しで依頼を投稿する'
+reset_calls
+cp "$test_dir/recover-runs.json" "$test_dir/runs.json"
+
 if bash "$script" recover test-issue trigger-comment >"$test_dir/recover-output" 2>"$test_dir/recover-error"; then exit 1; fi
 [[ ! -s $test_dir/posted.jsonl ]]
 (

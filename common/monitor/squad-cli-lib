@@ -393,6 +393,11 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": false,
             "when": ".kind == \"comment\""
+          },
+          {
+            "path": "coalesced_comment_ids",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -404,6 +409,15 @@ squad_cli_contracts() {
         {
           "name": "direct",
           "where": ".kind == \"direct\""
+        },
+        {
+          "name": "coalesced_comment_ids-present",
+          "where": ". | has(\"coalesced_comment_ids\")",
+          "unavailable": "Multica は、まとめて届いたコメントがない実行ではこの欄を返さない（omitempty）。採取したタスクの実行にはない。契約は、欄のある応答を読める形にしておき、照らす側のテストで見本を使う。"
+        },
+        {
+          "name": "coalesced_comment_ids-absent",
+          "where": ". | has(\"coalesced_comment_ids\") | not"
         }
       ]
     },
@@ -2533,6 +2547,71 @@ squad_cli_read() {
 		status=$?
 		return "$status"
 	fi
+}
+
+squad_cli_reply_trigger() {
+	local task=$1 lib_dir run_id runs
+	lib_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || return 0
+	run_id=$("$lib_dir/squad-task-id" 2>/dev/null) || return 0
+	[[ -n $run_id ]] || return 0
+	runs=$(squad_cli_read issue-runs "$task" 2>/dev/null) || return 0
+	jq -c --arg id "$run_id" '
+		(map(select(.id == $id)) | .[0]) // empty
+		| select((.trigger_comment_id | type) == "string" and .trigger_comment_id != "")
+		| (.coalesced_comment_ids // []) as $coalesced
+		| select(($coalesced | type) == "array" and all($coalesced[]; type == "string"))
+		| {trigger: .trigger_comment_id, coalesced: $coalesced}' <<<"$runs" 2>/dev/null || return 0
+}
+
+squad_cli_reply_parent() {
+	local task=$1 parent=${2-} info
+	[[ -n $parent ]] || return 0
+	info=$(squad_cli_reply_trigger "$task") || return 0
+	[[ -n $info ]] || return 0
+	if jq -e --arg parent "$parent" '.trigger == $parent or (.coalesced | index($parent)) != null' <<<"$info" >/dev/null; then
+		return 0
+	fi
+	jq -r --arg parent "$parent" '
+		"返信先: 合わない 親: \($parent) きっかけ: \(.trigger) まとめて届いた: \(if (.coalesced | length) == 0 then "なし" else (.coalesced | join(",")) end)"' <<<"$info"
+	return 5
+}
+
+squad_cli_reply_rejected() {
+	local text marker rest shown
+	text=$(<"$1")
+	for marker in \
+		'is not a comment this task may reply under; set parent_id (--parent) to ' \
+		'comment-triggered tasks cannot create top-level comments; set parent_id (--parent) to '; do
+		[[ $text == *"$marker"* ]] || continue
+		rest=${text#*"$marker"}
+		shown=${rest%%[[:space:]]*}
+		if [[ $shown =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+			printf '%s\n' "$shown"
+			return 0
+		fi
+	done
+	return 1
+}
+
+squad_cli_reply_post() {
+	local task=$1 parent=$2 file=$3 err out shown status=0
+	shift 3
+	mkdir -p tmp || return 1
+	err=$(mktemp "$PWD/tmp/squad-reply.XXXXXX") || return 1
+	out=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
+	cat -- "$err" >&2
+	if ((status == 0)); then
+		rm -f -- "$err"
+		printf '%s\n' "$out"
+		return 0
+	fi
+	if shown=$(squad_cli_reply_rejected "$err"); then
+		rm -f -- "$err"
+		printf '返信先: 拒否 親: %s 示された親: %s\n' "$parent" "$shown"
+		return 5
+	fi
+	rm -f -- "$err"
+	return "$status"
 }
 
 squad_cli_squad_for_leader() {
