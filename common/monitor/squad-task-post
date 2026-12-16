@@ -48,9 +48,15 @@ esac
 
 before=$(squad_cli_read issue-get "$task" | jq -er .status) || { echo "タスクの状態を読めません: $task" >&2; exit 1; }
 
-args=(issue comment add "$task" --content-file "$file" --output json)
-[[ -z $parent ]] || args+=(--parent "$parent")
-response=$(multica "${args[@]}") || { echo 'コメントを投稿できません。状態は変えていません' >&2; exit 1; }
+squad_cli_reply_parent "$task" "$parent" || exit $?
+post_status=0
+response=$(squad_cli_reply_post_raw "$task" "$parent" "$file") || post_status=$?
+if ((post_status == 5)); then
+	printf '%s\n' "$response"
+	echo '投稿していません。状態も変えていません' >&2
+	exit 5
+fi
+((post_status == 0)) || { echo 'コメントを投稿できません。状態は変えていません' >&2; exit 1; }
 if ! comment=$(jq -er .id <<<"$response" 2>/dev/null); then
 	comment=未確認
 	echo '投稿の応答からコメントの ID を読めません。投稿はできたので、状態は変えます。投稿は再実行しないでください' >&2

@@ -165,3 +165,46 @@ printf '[]' >"$test_dir/comments.json"
 if bash "$script" report test-issue round "$test_dir/result.md" 2>"$test_dir/error"; then exit 1; fi
 [[ ! -e $test_dir/fold-calls ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 echo 'PASS report: 結果を保存できないときは畳まない'
+
+reset_calls
+build_comments $both >"$test_dir/comments.json"
+set_reply_run other-trigger
+status=0
+bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == '返信先: 合わない 親: round きっかけ: other-trigger まとめて届いた: なし' && ! -s $test_dir/posted.jsonl && $(list_count) == 0 && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ -z $(find "$test_dir/tmp" -name 'review-wait-report.*' -print) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS report: 親が今の実行のきっかけと合わなければ、何も読まず書かず終了 5 で合わない行を出す'
+
+for spec in 'round|' 'other-trigger|["round"]'; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	set_reply_run "${spec%%|*}" "${spec#*|}"
+	bash "$script" report test-issue round "$test_dir/result.md"
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 2 && $(posted_decide_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+done
+echo 'PASS report: 親がきっかけかまとめて届いたコメントなら、今までどおり結果と記録を書く'
+
+reset_calls
+build_comments $both >"$test_dir/comments.json"
+clear_reply_run
+reject_reply
+status=0
+bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == "返信先: 拒否 親: round 示された親: $reply_uuid" && ! -s $test_dir/posted.jsonl && $(jq -s length "$test_dir/rejected.jsonl") == 1 && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+rm -f "$test_dir/reject-add"
+echo 'PASS report: 結果の投稿を拒否されたら、終了 5 で拒否の行を出し、決めない'
+
+reset_calls
+build_comments $both >"$test_dir/comments.1.json"
+cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+build_comments $both $own_record >"$test_dir/comments.json"
+reject_reply
+echo 2 >"$test_dir/reject-add-at"
+status=0
+bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status != 5 && $(jq -s length "$test_dir/posted.jsonl") == 1 && $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $(<"$test_dir/output") != *'返信先:'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+rm -f "$test_dir/reject-add" "$test_dir/reject-add-at"
+echo 'PASS report: 結果を書いたあとの拒否は、終了 5 にしない'

@@ -33,6 +33,9 @@ work = Path(os.environ["PR_WATCH_TEST_DIR"])
 args = sys.argv[1:]
 with (work / "calls.jsonl").open("a") as out:
     out.write(json.dumps(args) + "\n")
+if (work / "reject-add").exists():
+    sys.stderr.write((work / "reject-add").read_text())
+    sys.exit(1)
 if (work / "fail-post").exists():
     sys.exit(1)
 parent = args[args.index("--parent") + 1]
@@ -104,7 +107,7 @@ reset_retry() {
 	update_task ".metadata.pr_link_pending = \"$pr\""
 	: >"$test_dir/curl-calls.jsonl"
 	rm -f "$test_dir/api-called" "$test_dir/fail-after" "$test_dir/curl-config" "$test_dir/fail-post" "$test_dir/epoch" "$test_dir/fail-tried" \
-		"$test_dir/fail-delete" "$test_dir/hide-post" "$test_dir/fail-post-created"
+		"$test_dir/fail-delete" "$test_dir/hide-post" "$test_dir/fail-post-created" "$test_dir/reject-add"
 	printf 'trigger-1' >"$test_dir/trigger-comment"
 	printf '200' >"$test_dir/api-status"
 	printf '{"pull_requests":[]}' >"$test_dir/pulls-after.json"

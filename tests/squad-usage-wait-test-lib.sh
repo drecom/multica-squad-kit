@@ -39,7 +39,12 @@ echo x >>"$dir/usage-reads"
 cat "$dir/usage.json"
 exit "$(<"$dir/usage-status")"
 EOF
-chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read"
+cat >"$test_dir/monitor/squad-task-id" <<'TASKID'
+#!/usr/bin/env bash
+[[ -n ${MULTICA_TASK_ID-} ]] || exit 1
+printf '%s\n' "$MULTICA_TASK_ID"
+TASKID
+chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read" "$test_dir/monitor/squad-task-id"
 
 now=1793059200
 cat >"$test_dir/bin/date" <<'EOF'
@@ -87,6 +92,7 @@ case "${1-} ${2-} ${3-}" in
 	stub emit issue-comments "$file" ;;
 'issue comment add')
 	if [[ -f $dir/comment-add-fail-$4 ]]; then echo 'comment add failed' >&2; exit 1; fi
+	if [[ -f $dir/comment-add-reject-$4 ]]; then cat "$dir/comment-add-reject-$4" >&2; exit 1; fi
 	file=$(opt --content-file)
 	parent=$(opt --parent)
 	new_id=comment-new
@@ -271,7 +277,7 @@ reset() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
+	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/comment-add-reject-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
 		"$test_dir"/wakeup-delete-fail* "$test_dir/wakeup-list-fail" "$test_dir/wakeup-list-reads" "$test_dir/wakeup-create-fail" "$test_dir/wakeup-deletes"
 	cp "$test_dir/issue-list.base.json" "$test_dir/issue-list.json"
 	cp "$test_dir/issue-list-all.base.json" "$test_dir/issue-list-all.json"
@@ -322,9 +328,14 @@ run_answer() {
 	: >"$test_dir/usage-reads"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	(cd "$test_dir" && MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	(cd "$test_dir" && MULTICA_TASK_ID=${answer_run:-} MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+}
+set_answer_run() {
+	jq -n --argjson base "$run_item" --arg trigger "$1" --args '[$base + {id: "run-1", trigger_comment_id: $trigger, coalesced_comment_ids: $ARGS.positional, status: "running"}]' -- "${@:2}" >"$test_dir/runs.json"
+	answer_run=run-1
 }
 answer_setup() {
+	answer_run=''
 	reset
 	set_roster planner orchestrator
 	if [[ $1 == near ]]; then

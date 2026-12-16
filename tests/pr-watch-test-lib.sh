@@ -111,6 +111,11 @@ case "${1-} ${2-} ${3-}" in
 'issue comment add')
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	parent=$(jq -r 'index("--parent") as $i | if $i == null then "" else .[$i+1] end' <<<"$args")
+	if [[ -f $dir/reject-add ]]; then
+		jq -cn --argjson args "$args" '{args: $args}' >>"$dir/rejected.jsonl"
+		cat "$dir/reject-add" >&2
+		exit 1
+	fi
 	if [[ $parent != "$(<"$dir/allowed-parent")" ]]; then
 		echo "mock reply-scope rejection: parent=$parent" >&2
 		exit 1
@@ -120,7 +125,7 @@ case "${1-} ${2-} ${3-}" in
 			jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$2" >>"$dir/posted.jsonl"
 			jq --slurpfile base "$dir/comment-prototype.json" --rawfile body "$2" --arg parent "$parent" '. + [$base[0] + {author_type: "agent", content: $body, test_thread: $parent}]' "$dir/comments.json" >"$dir/updated.json"
 			mv "$dir/updated.json" "$dir/comments.json"
-			echo '{}'
+			stub base issue-comment-add
 			exit 0
 		fi
 		shift
@@ -184,7 +189,7 @@ reset_fixture() {
 	printf '[]' >"$test_dir/members.json"
 	printf 'ci-thread' >"$test_dir/allowed-parent"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
-	rm -f "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url"
+	rm -f "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url" "$test_dir/reject-add" "$test_dir/rejected.jsonl"
 	jq '.[0]' "$root/tests/fixtures/cli/issue-pull-requests.json" >"$test_dir/pulls.json"
 	fixture gh-pr-mergeable | jq '.state = "OPEN" | .headRefOid = "abcdef0123456789" | .mergeable = "MERGEABLE"' >"$test_dir/mergeable.json"
 	fixture squad-list | jq '[. + {id:"test-squad",name:"Demo-Test",leader_id:"orchestrator",creator_id:"owner",archived_at:null}]' >"$test_dir/squads.json"
@@ -220,4 +225,15 @@ check_held() {
 hold_fixture() {
 	jq --slurpfile base "$test_dir/comment-prototype.json" -n --arg content $'/note\nCI abcdef0: 失敗あり（demo-codex-fixer-test の作業中なので保留）\n' \
 		'[$base[0] + {author_type: "agent", content: $content}]' >"$test_dir/comments.json"
+}
+
+reply_uuid=$(printf '%s-%s-%s-%s-%s' 0123abcd 4567 89ef 0123 456789abcdef)
+set_reply_run() {
+	local trigger=$1 ids=${2:-[]}
+	fixture issue-runs comment | jq --arg trigger "$trigger" --argjson ids "$ids" \
+		'. + {id: "reply-run", status: "running", trigger_comment_id: $trigger} | if ($ids | length) > 0 then . + {coalesced_comment_ids: $ids} else . end' | jq -s '.' >"$test_dir/runs.json"
+	export MULTICA_TASK_ID=reply-run
+}
+reject_reply() {
+	printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$reply_uuid" >"$test_dir/reject-add"
 }
