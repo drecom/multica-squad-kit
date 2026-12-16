@@ -127,6 +127,18 @@ done_display() { if [[ $1 == structure ]]; then echo structure; else echo old; f
 			assert_fetch claude
 		done
 	done
+	claude_spec "$(done_slots structure 95 -599)" structure
+	{
+		claude_row 'Current session' ok '0%'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+	claude_spec "$(done_slots dateless 95 -900)" old
+	{
+		claude_row 'Current session' warn '95%（10/28 11:45 にリセット）'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
 	claude_spec "$(done_slots structure 50 -900)" structure
 	{
 		claude_row 'Current session' ok '50%'
@@ -135,8 +147,10 @@ done_display() { if [[ $1 == structure ]]; then echo structure; else echo old; f
 	assert_fetch claude
 	echo '/usage の応答に、使えるリセット時刻のない 80% 以上の枠がある' >"$test_dir/expected"
 	for form in structure dated; do
-		claude_spec "$(done_slots "$form" 95 -3600)" "$(done_display "$form")"
-		assert_fetch_error claude
+		for offset in -600 -3600; do
+			claude_spec "$(done_slots "$form" 95 "$offset")" "$(done_display "$form")"
+			assert_fetch_error claude
+		done
 	done
 )
 echo 'PASS Claude リセット済み: 95% でもリセット時刻の過ぎた 5 時間の枠は 0% の時刻なしで出し、取得の失敗にしない。600 秒より前の 80% 以上は失敗'
@@ -174,6 +188,8 @@ for display in structure old new; do
 	printf '%s\n' "$duplicate" >"$test_dir/expected"
 	assert_fetch_error claude
 done
+claude_fail "$duplicate" '{"slots":[{"kind":"weekly_all","percent":85,"epoch":4102963200},{"kind":"weekly_all","percent":90,"epoch":4102963200}]}'
+claude_fail "$duplicate" '{"slots":[{"kind":"weekly_all","percent":10,"epoch":4102963200},{"kind":"weekly_scoped","percent":20,"epoch":4102966800,"model":"Fable"},{"kind":"weekly_scoped","percent":30,"epoch":4102966800,"model":"Fable"}]}'
 echo 'PASS Claude 時刻のない枠: 80% 以上でリセット時刻のない枠と、同じ週の枠が 2 つある応答は、取得の失敗として固定の文を返す'
 
 cat >"$test_dir/codex.jsonl" <<'MOCK'
@@ -1157,3 +1173,15 @@ for variant in no_week no_time duplicate shape; do
 	assert_no_leak
 done
 echo 'PASS Claude 取得の失敗: 全モデルの週の枠なし・時刻のない枠・同じ枠が 2 つ・構造の崩れは、固定の文の使用量を取れないタスク 1 件にし、前回の枠の状態は動かさない'
+
+login_reset
+mkdir -p "$(dirname "$(login_state_file)")"
+jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
+echo "$usage_title" >"$test_dir/get-title"
+claude_spec '[{"kind":"weekly_all","percent":20,"epoch":4102963200}]' structure
+login_run claude
+jq -e '."claude:Current session" == {level: "ok"} and (has("claude:fetch") | not)' "$(login_state_file)" >/dev/null
+jq -se '[.[] | select(.[0:2] == ["issue", "create"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
+jq -se '[.[] | select(.[0:2] == ["issue", "status"])] == [["issue", "status", env.TEST_USAGE_ID, "done", "--no-start"]]' "$test_dir/calls.jsonl" >/dev/null
+jq -se 'length == 1 and (.[0].body | startswith("リセットされた") and contains("表示から消えた"))' "$test_dir/comments.jsonl" >/dev/null
+echo 'PASS Claude 5 時間の枠の消失: 前回が警告の 5 時間の行は、応答から 5 時間の枠がなくなると表示から消えた扱いで ok になり、回復の知らせが 1 回出る'
