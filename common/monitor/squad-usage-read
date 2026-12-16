@@ -8,12 +8,12 @@ epoch_rfc3339() {
 }
 
 read_claude_dispatch() {
-	local rows kind name percent epoch window
-	local week= session=null
+	local rows kind name percent epoch window model
+	local week= session=null models='{}'
 	rows=$(read_claude_usage) || return 1
 	while IFS=$'\t' read -r kind name percent epoch; do
 		case "$kind" in
-		weekly_all|session) ;;
+		weekly_all|session|weekly_scoped) ;;
 		*) continue ;;
 		esac
 		if [[ -n "$epoch" ]]; then
@@ -25,9 +25,15 @@ read_claude_dispatch() {
 		case "$kind" in
 		weekly_all) week=$window ;;
 		session) session=$window ;;
+		weekly_scoped)
+			model=${name#'Current week ('}
+			model=${model%')'}
+			models=$(jq -cn --argjson models "$models" --arg model "$model" --argjson window "$window" \
+				'$models + {($model): $window}') || return 1 ;;
 		esac
 	done <<<"$rows"
-	jq -cn --argjson week "$week" --argjson session "$session" '{week: $week, session: $session}'
+	jq -cn --argjson week "$week" --argjson session "$session" --argjson models "$models" \
+		'{week: $week, session: $session, models: $models}'
 }
 
 read_codex_dispatch() {

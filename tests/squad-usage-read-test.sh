@@ -135,15 +135,18 @@ jq -c '.[0] | {id:2,result:.}' "$root/tests/fixtures/cli/codex-rate-limits.json"
 run_read 0
 jq -e --slurpfile fixture "$root/tests/fixtures/cli/claude-usage.json" '
 	($fixture[0][0][0].usage_report.rate_limits.limits | map({key: .kind, value: .}) | map(select(.key != "weekly_scoped")) | from_entries) as $limits
+	| ($fixture[0][0][0].usage_report.rate_limits.limits | map(select(.kind == "weekly_scoped")
+		| {key: .scope.model.display_name, value: {used_percent: .percent, resets_at: .resets_at}}) | from_entries) as $models
 	| .claude == {week: {used_percent: $limits.weekly_all.percent, resets_at: $limits.weekly_all.resets_at},
-		session: {used_percent: $limits.session.percent, resets_at: $limits.session.resets_at}}' "$test_dir/out.json" >/dev/null
+		session: {used_percent: $limits.session.percent, resets_at: $limits.session.resets_at}, models: $models}
+	and ($models | keys) == ["fixture-model-1"]' "$test_dir/out.json" >/dev/null
 USAGE_FIXTURE_NOW=$real_now
 echo 'PASS 実物: 匿名化した CLI の見本の JSONL をそのまま読み、構造の値とリセット時刻を返す'
 
 fixtures
 run_read 0
 jq -e --arg resets "$resets_at" '.claude == {week: {used_percent: 27, resets_at: $resets},
-	session: {used_percent: 20, resets_at: $resets}}
+	session: {used_percent: 20, resets_at: $resets}, models: {Fable: {used_percent: 99, resets_at: $resets}}}
 	and .codex == {week: {used_percent: 28, resets_at: $resets}, allowed: true}' "$test_dir/out.json" >/dev/null
 echo 'PASS JSON: 値・リセット時刻・読んだ時刻、週の選択・切り捨て、状態と Multica に触れない'
 
@@ -189,7 +192,8 @@ fixtures
 jq -cn --argjson epoch "$future_epoch" '{slots: [{kind: "weekly_all", percent: 27, epoch: $epoch},
 	{kind: "weekly_scoped", percent: 10, epoch: $epoch, model: "Fable 4.5+_x-y"}, {kind: "weekly_scoped", percent: 11, epoch: $epoch, model: "Other"}]}' >"$test_dir/claude.json"
 run_read 0
-jq -e '.claude.week.used_percent == 27' "$test_dir/out.json" >/dev/null
+jq -e --arg resets "$resets_at" '.claude.week.used_percent == 27 and .claude.models == {
+	"Fable 4.5+_x-y": {used_percent: 10, resets_at: $resets}, Other: {used_percent: 11, resets_at: $resets}}' "$test_dir/out.json" >/dev/null
 echo 'PASS Claude 名前: 範囲外・all models・長すぎる表示名は形の失敗、同じ名前の枠は重複の失敗、条件に合う別の名前は読める'
 
 real_now=$USAGE_FIXTURE_NOW
@@ -237,9 +241,10 @@ echo 'PASS Claude リセット済み: 構造・日付のある表示・日付の
 
 soon_epoch=$(( (USAGE_FIXTURE_NOW / 60 + 120) * 60 ))
 soon_at=$(epoch_rfc3339 "$soon_epoch")
+no_models='{}'
 expected_of() {
-	jq -cn --argjson week "$1" --argjson session "$2" --arg week_at "$resets_at" --arg session_at "$soon_at" \
-		'{week: {used_percent: $week, resets_at: $week_at}, session: (if $session == null then null else {used_percent: $session, resets_at: (if $session == 0 then null else $session_at end)} end)}'
+	jq -cn --argjson week "$1" --argjson session "$2" --argjson models "${3:-$no_models}" --arg week_at "$resets_at" --arg session_at "$soon_at" \
+		'{week: {used_percent: $week, resets_at: $week_at}, session: (if $session == null then null else {used_percent: $session, resets_at: (if $session == 0 then null else $session_at end)} end), models: $models}'
 }
 display_case() {
 	local label=$1 slots=$2 expected=$3 display
@@ -273,6 +278,15 @@ display_case '5 時間が 80% 以上' "$(slots_of '[($session + {percent: 90}), 
 	"$(expected_of 20 90)"
 display_case '5 時間が 0% で時刻なし' "$(slots_of '[{kind: "session", percent: 0}, ($week + {percent: 20})]')" \
 	"$(expected_of 20 0)"
+scoped_at=$(jq -cn --argjson epoch "$future_epoch" '{kind: "weekly_scoped", model: "Fable", epoch: $epoch}')
+scoped_slots() { jq -cn --argjson week "$week_at" --argjson session "$session_at" --argjson scoped "$scoped_at" "$1"; }
+display_case 'モデル別の週が 80% 以上' "$(scoped_slots '[($session + {percent: 10}), ($week + {percent: 20}), ($scoped + {percent: 85})]')" \
+	"$(expected_of 20 10 "$(jq -cn --arg at "$resets_at" '{Fable: {used_percent: 85, resets_at: $at}}')")"
+display_case 'モデル別の週が 80% 未満で時刻なし' "$(scoped_slots '[($week + {percent: 20}), {kind: "weekly_scoped", model: "Fable", percent: 30}]')" \
+	"$(expected_of 20 null '{"Fable": {"used_percent": 30, "resets_at": null}}')"
+display_case 'モデル別の週が 2 つ' "$(scoped_slots '[($week + {percent: 20}), ($scoped + {percent: 85}), ($scoped + {model: "Opus", percent: 5})]')" \
+	"$(expected_of 20 null "$(jq -cn --arg at "$resets_at" '{Fable: {used_percent: 85, resets_at: $at}, Opus: {used_percent: 5, resets_at: $at}}')")"
+display_failure 'モデル別の週が 80% 以上で時刻なし' "$(scoped_slots '[($week + {percent: 20}), {kind: "weekly_scoped", model: "Fable", percent: 85}]')" 'claude の 80% 以上の枠にリセット時刻がない'
 display_failure '80% 以上で時刻なし（5 時間）' "$(slots_of '[{kind: "session", percent: 90}, ($week + {percent: 20})]')" 'claude の 80% 以上の枠にリセット時刻がない'
 display_failure '80% 以上で時刻なし（週）' "$(slots_of '[($session + {percent: 10}), {kind: "weekly_all", percent: 85}]')" 'claude の 80% 以上の枠にリセット時刻がない'
 display_failure '同じ週の枠が時刻なし 85% と時刻つき 90%' "$(slots_of '[($session + {percent: 10}), {kind: "weekly_all", percent: 85}, ($week + {percent: 90})]')" 'claude の応答に同じ枠が 2 つある'
