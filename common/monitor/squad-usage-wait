@@ -894,7 +894,7 @@ answer_state() {
 }
 
 answer_tidy() {
-	local squad=$1 leader=$2 records=$3 live keep others used utask marked id one found stale extra keep_identifier ids stale_ids
+	local squad=$1 leader=$2 records=$3 live keep others used utask marked id one found stale extra lines expired keep_identifier ids stale_ids
 	live=$(jq -c --argjson now "$now" '[.[] | select((.cancelled | not) and .expiry > $now)]' <<<"$records") || return 1
 	if (($(jq 'length' <<<"$live") >= 2)); then
 		keep=$(answer_latest "$live") || return 1
@@ -932,15 +932,19 @@ answer_tidy() {
 		[[ -n $id ]] || continue
 		[[ $id != "$utask" ]] || continue
 		found=$(jq -c --arg id "$id" '[.[] | select(.task == $id)]' <<<"$records") || continue
-		stale=$(jq -r --argjson now "$now" 'length > 0 and all(.[]; .cancelled or .expiry <= $now)' <<<"$found") || continue
+		stale=$(jq -r --argjson now "$now" 'all(.[]; .cancelled or .expiry <= $now)' <<<"$found") || continue
 		[[ $stale == true ]] || continue
 		one=$(jq -c --arg id "$id" '[.[] | select(.id == $id)]' <<<"$marked") || continue
-		if ! found=$(limit_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$found") == true ]]; then
+		expired=$(jq -r 'length' <<<"$found")
+		if ! lines=$(limit_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$lines") == true ]]; then
 			continue
 		fi
-		if ! found=$(topup_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$found") == true ]]; then
+		expired=$((expired + $(jq -r 'length' <<<"$lines")))
+		if ! lines=$(topup_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$lines") == true ]]; then
 			continue
 		fi
+		expired=$((expired + $(jq -r 'length' <<<"$lines")))
+		((expired > 0)) || continue
 		if ! multica issue metadata delete "$id" --key usage_answer_squad --output json >/dev/null 2>&1; then
 			echo "古いマークを外せなかった: $id" >&2
 			continue

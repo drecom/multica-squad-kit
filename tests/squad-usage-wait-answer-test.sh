@@ -381,6 +381,21 @@ add_task_comment comments-task-old.json agent orchestrator tu1 $((now - 300)) "$
 run_answer planner 待つ ans1
 assert_jq -s 'all(.[]; .[2] != "delete")' "$test_dir/metadata-calls.jsonl"
 echo 'PASS usage-wait answer: 効いている「利用枠を足した」の行を持つタスクのマークは外さない'
+only_line_task() {
+	ans_limit '' 85
+	touch "$test_dir/apply-writes"
+	set_marked task-old:DEMO-1
+}
+only_line_task
+add_task_comment comments-task-old.json agent orchestrator l1 $((now - 5000)) "$(t_line r1 "$f_at" $((now - 100)))"
+run_answer planner 待つ ans1
+assert_jq -s 'any(.[]; .[2] == "delete" and .[3] == "task-old")' "$test_dir/metadata-calls.jsonl"
+echo 'PASS usage-wait answer: 期限を過ぎた上限のエラーの期限の行だけを持つタスクのマークは外す'
+only_line_task
+add_task_comment comments-task-old.json agent orchestrator tu1 $((now - 5000)) "$(printf '使用率の答え: 利用枠を足した。答えた時刻: %s。期限: %s。スクワッド: squad-test。承認した人: member-test。' "$(iso $((now - 5400)))" "$(iso $((now - 100)))")"
+run_answer planner 待つ ans1
+assert_jq -s 'any(.[]; .[2] == "delete" and .[3] == "task-old")' "$test_dir/metadata-calls.jsonl"
+echo 'PASS usage-wait answer: 期限を過ぎた「利用枠を足した」の行だけを持つタスクのマークは外す'
 
 lp_roster=dual ans_limit "$reached_error" 85
 jq '.claude = {error: "表示を読めない"}' "$test_dir/usage.json" >"$test_dir/usage.tmp"
