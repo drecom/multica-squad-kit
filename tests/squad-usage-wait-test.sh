@@ -760,3 +760,18 @@ put_page orchestrator 1 "$(make_task r3 orchestrator "$f_at" "$reached_error")"
 limit_run
 expect_limit '[{"agent":"orchestrator","run":"r3","f":'"$f_at"',"reset":null}]' "$source_note"
 echo 'PASS usage-wait: 出所の注記は、ほかに記録が見つかっても添える'
+
+reset
+limit_roles_before=$limit_roles
+limit_roles='[{"id":"claude-principal","model":"claude-fable-5-2"},{"id":"fable-next","model":"claude-fable-5-3"},{"id":"fable-prefix","model":"claude-fablex-1"},{"id":"planner","model":"claude-opus-5-5"}]'
+put_page fable-next 1 "$(make_task r20 fable-next "$f_at" "$reached_error")"
+put_page fable-prefix 1 "$(make_task r21 fable-prefix "$f_at" "$reached_error")"
+limit_run
+expect_limit '[{"agent":"fable-next","run":"r20","f":'"$f_at"',"reset":null}]' '[]'
+[[ $(limit_pages claude-principal) == 1 && $(limit_pages fable-next) == 1 && $(limit_pages fable-prefix) == 0 && $(limit_pages planner) == 0 ]]
+limit_roles=$limit_roles_before
+echo 'PASS usage-wait: 読むロールは、選ぶロールと同じモデル名のものすべて（claude-fable-5-3 も含み、claude-fablex は含まない）。usage の照合は選ぶロールの model のまま'
+
+source_case '12/15 に導入先で出た時刻つきの全文' '.' '' "You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue." '' \
+	"$(record_json r1 "$(jq -nr '"2026-12-17T02:00:00Z" | fromdateiso8601')")" "$no_notes"
+echo 'PASS usage-wait: 日付つきの時刻と ?from=cc_cli_limit_message のついた全文から、再開の時刻を読む'

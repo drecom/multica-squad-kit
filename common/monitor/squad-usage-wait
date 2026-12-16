@@ -118,7 +118,7 @@ limit_records() {
 	fi
 	mkdir -p "$PWD/tmp" || return 1
 	tmp_dir=$(mktemp -d "$PWD/tmp/limit-records.XXXXXX") || return 1
-	agents_json=$(jq -c --arg m "$model" '[.[] | select(.model == $m) | .id] | unique' <<<"$roles") || { rm -rf "$tmp_dir"; return 1; }
+	agents_json=$(jq -c --arg name "$model_name" '[.[] | select(.model | ascii_downcase | test("^claude-" + ($name | ascii_downcase) + "(-|$)")) | .id] | unique' <<<"$roles") || { rm -rf "$tmp_dir"; return 1; }
 	jq -r '.[]' <<<"$agents_json" >"$tmp_dir/agents.txt" || { rm -rf "$tmp_dir"; return 1; }
 	: >"$tmp_dir/runs.jsonl"
 	while IFS= read -r agent; do
