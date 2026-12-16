@@ -358,6 +358,7 @@ exceeded_line() { printf '使用率の待ち: planner は %s まで待つと通�
 answer_t=$((now - 600))
 run_answer() {
 	status=0
+	rm -f "$test_dir"/tasks-calls-*
 	: >"$test_dir/usage-reads"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
@@ -429,3 +430,44 @@ proceed_note_line() {
 pick_none='なし（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上。Codex は週の使用率が 80% 以上）。Claude 週 85%（使ってよい量 40%）・5 時間 90%、Codex 週 82%（使ってよい量 40%）'
 printf '%s' "$pick_none" >"$test_dir/dispatch-none-line"
 both_near="両ランタイムが上限に近い: $pick_none"
+set_models() {
+	jq --argjson models "$1" '.claude.models = $models' "$test_dir/usage.json" >"$test_dir/usage.tmp"
+	mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+}
+fable_row() {
+	jq -n --argjson used "$1" --arg at "$(iso "$2")" '{Fable: {used_percent: $used, resets_at: $at}}'
+}
+set_model() {
+	jq --arg id "$1" --arg model "$2" 'map(if .id == $id then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+	mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+}
+fable_planner() {
+	reset
+	set_model planner claude-fable-5-2
+	set_roster planner
+	usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+}
+reached_error="You've reached your Fable limit. Switch to another model to continue."
+f_at=$((now - 3600))
+full_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."
+t_default=$((f_at + 604800))
+r_t=$((now + 7200))
+lp_setup() {
+	fable_planner
+	if [[ -n ${lp_roster-} ]]; then
+		set_roster "${dual[@]}"
+		printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+	fi
+	[[ -z ${1-} ]] || put_page planner 1 "$(make_task r1 planner "${lp_f:-$f_at}" "$1")"
+	case ${2-85} in
+	unreadable) unread_usage ;;
+	norow) ;;
+	*) set_models "$(fable_row "${2-85}" "${lp_r:-$((now + 7200))}")" ;;
+	esac
+}
+unread_usage() {
+	echo 1 >"$test_dir/usage-status"
+	: >"$test_dir/usage.json"
+}
+lp_text() { printf '上限のエラーの記録: Fable は %s まで' "$(iso "$1")"; }
+t_line() { printf '上限のエラーの期限: 実行: %s。モデル: Fable。失敗の時刻: %s。期限: %s。スクワッド: squad-test。\n' "$1" "$(iso "$2")" "$(iso "$3")"; }

@@ -220,7 +220,7 @@ limit_write() {
 }
 
 limit_apply() {
-	local issue=$1 leader=$2 roles=$3 model=$4 model_name=$5 evaluated=${6:-}
+	local issue=$1 leader=$2 roles=$3 model=$4 model_name=$5 evaluated=${6:-} save=${7:-save}
 	local records deadlines lines='[]' marked display_ok=false row=null can_save=false need_time note notes_file="$work_dir/limit-notes.txt"
 	limit_until=
 	limit_name=$model_name
@@ -243,7 +243,7 @@ limit_apply() {
 		display_ok=$(jq -r '.claude.ok // false' <<<"$evaluated")
 		row=$(jq -c '.claude.modelrow // null' <<<"$evaluated")
 		if marked=$(answer_marked_tasks "$squad_id") && lines=$(limit_lines "$marked" "$squad_id" "$leader"); then
-			can_save=true
+			[[ $save != save ]] || can_save=true
 		else
 			lines='[]'
 			limit_notes+=('上限のエラーの期限を読めなかった')
@@ -786,7 +786,7 @@ load_answer_record() {
 }
 
 answer_state() {
-	local roster=$1 process=$2 suffix='' roles evaluated has_claude has_codex role model lineage key
+	local roster=$1 process=$2 issue=$3 leader=$4 suffix='' roles evaluated has_claude has_codex role model lineage key claude_model limit_text
 	roles=$(jq -c '.roles' <<<"$roster")
 	case $process in
 	implement) suffix=implementer ;;
@@ -794,8 +794,27 @@ answer_state() {
 	principal) suffix=principal ;;
 	esac
 	state= resume= text= reason=
+	limit_until=
+	limit_notes=()
+	if [[ -n $suffix ]]; then
+		claude_model=$(jq -r --arg r "claude-$suffix" '.[$r].model // empty' <<<"$roles")
+	else
+		claude_model=$(jq -r --arg r "$process" '.[$r].model // empty' <<<"$roles")
+		[[ $claude_model == claude-* ]] || claude_model=
+	fi
+	watch_model=
+	[[ -z $claude_model ]] || watch_model=$(watched_model_name "$claude_model")
 	read_usage
 	evaluated=$(evaluate_usage) || return 1
+	if [[ -n $watch_model ]]; then
+		limit_apply "$issue" "$leader" "$roles" "$claude_model" "$watch_model" "$evaluated" nosave || return 1
+	fi
+	if [[ -n $limit_until ]]; then
+		limit_text="上限のエラーの記録: ${watch_model} は $(rfc3339 "$limit_until") まで"
+		evaluated=$(jq -c --argjson until "$limit_until" --arg text "$limit_text" '
+			.claude |= ((. + {ok: true, text: (if (.near // false) then .text + "。" + $text else "Claude の" + $text end),
+				resume: ([(.resume // 0), $until] | max), near: true}) | del(.error))' <<<"$evaluated") || return 1
+	fi
 	if [[ -n $suffix ]]; then
 		has_claude=$(jq --arg r "claude-$suffix" 'has($r)' <<<"$roles")
 		has_codex=$(jq --arg r "codex-$suffix" 'has($r)' <<<"$roles")
@@ -883,6 +902,10 @@ answer_tidy() {
 		found=$(jq -c --arg id "$id" '[.[] | select(.task == $id)]' <<<"$records") || continue
 		stale=$(jq -r --argjson now "$now" 'length > 0 and all(.[]; .cancelled or .expiry <= $now)' <<<"$found") || continue
 		[[ $stale == true ]] || continue
+		one=$(jq -c --arg id "$id" '[.[] | select(.id == $id)]' <<<"$marked") || continue
+		if ! found=$(limit_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$found") == true ]]; then
+			continue
+		fi
 		if ! multica issue metadata delete "$id" --key usage_answer_squad --output json >/dev/null 2>&1; then
 			echo "古いマークを外せなかった: $id" >&2
 			continue
@@ -954,7 +977,7 @@ answer() {
 		effective_answer=$(jq -r '.answer' <<<"$latest")
 		effective_expiry=$(jq -r '.expiry' <<<"$latest")
 	fi
-	answer_state "$roster" "$process" || return 1
+	answer_state "$roster" "$process" "$issue" "$caller" || return 1
 	case $state in
 	unreadable)
 		echo "使用率を読めないため、答えを記録していない（${reason}）。同じ答えをもう一度返事すれば、記録し直す" >&2

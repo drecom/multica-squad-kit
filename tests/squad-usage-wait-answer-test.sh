@@ -275,3 +275,104 @@ status=0
 expect_status 1
 grep -qF '使い方: squad-usage-wait' "$test_dir/err"
 echo 'PASS usage-wait answer reply parent: --parent の形が不正なら、使い方を出して終了 1'
+
+ans_limit() {
+	lp_setup "$@"
+	add_comment member member-test ans1 "$answer_t" '待つ'
+}
+expect_answer_row() {
+	expect_status 0
+	expect_out "$(answer_line "$1" "$answer_t" "$2" "$3")"
+	[[ $(posted_count) == 1 && $(metadata_count) == 1 ]] || fail "答えの記録だけを書くはずが、コメント $(posted_count) 件・マーク $(metadata_count) 件"
+	[[ $(jq -r '.content' "$test_dir/posted-comments.jsonl") == '使用率の答え: '* ]] || fail '答えの記録の行ではないコメントを書いた'
+}
+unread_text="上限に近い枠: Claude の$(lp_text "$t_default")"
+ans_limit "$reached_error" unreadable
+run_answer planner 待つ ans1
+expect_answer_row 待つ "$t_default" "$unread_text"
+set_marked test-issue:DEMO-4
+add_comment agent orchestrator rec1 "$now" "$(<"$test_dir/out")"
+run planner
+expect_status 3
+grep -qF '人間の答えで待つ' "$test_dir/out"
+expect_wake_at "$t_default"
+ans_limit "$reached_error" unreadable
+run_answer planner 進める ans1
+expect_answer_row 進める "$t_default" "$unread_text"
+echo 'PASS usage-wait answer: 上限のエラーの記録があり、表示を読めないときは、答えの「待つ」「進める」を期限 T で記録し、次の pick は終了 3'
+
+ans_limit "$reached_error" 85
+run_answer planner 待つ ans1
+expect_answer_row 待つ "$r_t" "上限に近い枠: Claude Fable 週 85%。$(lp_text "$r_t")"
+ans_limit '' 85
+run_answer planner 待つ ans1
+expect_answer_row 待つ "$r_t" '上限に近い枠: Claude Fable 週 85%'
+ans_limit '' 79
+run_answer planner 待つ ans1
+expect_none
+grep -qF '空きが戻っている' "$test_dir/out"
+echo 'PASS usage-wait answer: Fable の行が 80% 以上なら上限に近いとみなし、期限は表示のリセット。記録は期限の行を書かず、空きなら記録は要らない'
+
+real_now=$now
+now=$((1797472800 - 6 * 3600))
+export USAGE_WAIT_TEST_NOW=$now
+answer_t=$((now - 600))
+f12=$((now - 3600))
+t12=1797472800
+for display in 79 unreadable; do
+	lp_setup '' "$display"
+	put_page planner 1 "$(make_task r1 planner "$f12" "$full_error" | jq -c '.failure_reason = "agent_error.provider_quota_limit"')"
+	add_comment member member-test ans1 "$answer_t" '待つ'
+	run_answer planner 待つ ans1
+	expect_answer_row 待つ "$t12" "上限に近い枠: Claude の$(lp_text "$t12")"
+done
+now=$real_now
+export USAGE_WAIT_TEST_NOW=$now
+answer_t=$((now - 600))
+echo 'PASS usage-wait answer: error に時刻があれば、表示に空きがあっても記録の時刻まで上限に近いとみなし、答えを記録する'
+
+big=$((now + 100000))
+lp_roster=dual ans_limit "$reached_error" 85
+usage 20 "$big" 10 "$big" 90 $((now + 3000)) true
+set_models "$(fable_row 85 "$r_t")"
+run_answer principal 待つ ans1
+expect_answer_row 待つ $((now + 3000)) "上限に近い枠: Claude Fable 週 85%。$(lp_text "$r_t")、Codex 週 90%"
+lp_roster=dual ans_limit "$reached_error" 85
+run_answer principal 待つ ans1
+expect_none
+grep -qF '空きが戻っている' "$test_dir/out"
+lp_roster=dual ans_limit "$reached_error" unreadable
+run_answer principal 待つ ans1
+expect_status 1
+expect_no_write
+grep -qF '使用率を読めないため' "$test_dir/err"
+echo 'PASS usage-wait answer: 両ランタイムの構成では、記録のある Claude 側を近いとして、Codex と今までどおりに合わせる（両方近いと早い方、Codex が空きなら記録は要らない、読めないなら 1）'
+
+ans_limit '' unreadable
+set_roster claude-principal
+put_page claude-principal 1 "$(make_task r1 claude-principal "$f_at" "$reached_error")"
+run_answer principal 待つ ans1
+expect_answer_row 待つ "$t_default" "$unread_text"
+ans_limit '' 85
+set_roster claude-principal
+put_page claude-principal 1 "$(make_task r1 claude-principal "$f_at" "$reached_error")"
+run_answer principal 進める ans1
+expect_answer_row 進める "$r_t" "上限に近い枠: Claude Fable 週 85%。$(lp_text "$r_t")"
+echo 'PASS usage-wait answer: 片方のランタイムだけの構成でも、その側の記録を近いとして答えを記録する'
+
+tidy_task() {
+	ans_limit "$reached_error" unreadable
+	touch "$test_dir/apply-writes"
+	set_marked task-old:DEMO-1
+	add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 1000)) "$(answer_line 待つ $((answer_t - 1000)) $((now - 10)))"
+}
+tidy_task
+add_task_comment comments-task-old.json agent orchestrator l1 $((now - 300)) "$(t_line r1 "$f_at" $((now + 4000)))"
+run_answer planner 待つ ans1
+expect_answer_row 待つ $((now + 4000)) "上限に近い枠: Claude の$(lp_text $((now + 4000)))"
+assert_jq -s 'all(.[]; .[2] != "delete")' "$test_dir/metadata-calls.jsonl"
+tidy_task
+run_answer planner 待つ ans1
+expect_status 0
+assert_jq -s 'any(.[]; .[2] == "delete" and .[3] == "task-old")' "$test_dir/metadata-calls.jsonl"
+echo 'PASS usage-wait answer: 効いている期限の行を持つタスクのマークは外さず、期限の行がなければ今までどおり外す'

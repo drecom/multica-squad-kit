@@ -440,24 +440,6 @@ done
 [[ ${instructions[0]} == "${instructions[1]}" ]] || fail "欄のないコメントで再開の予約の指示が変わった: ${instructions[1]}"
 echo 'PASS usage-wait: source_task_id のないエージェントのコメントでも、pick は欄のあるときと同じ再開の予約を置く'
 
-set_models() {
-	jq --argjson models "$1" '.claude.models = $models' "$test_dir/usage.json" >"$test_dir/usage.tmp"
-	mv "$test_dir/usage.tmp" "$test_dir/usage.json"
-}
-fable_row() {
-	jq -n --argjson used "$1" --arg at "$(iso "$2")" '{Fable: {used_percent: $used, resets_at: $at}}'
-}
-set_model() {
-	jq --arg id "$1" --arg model "$2" 'map(if .id == $id then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
-	mv "$test_dir/agents.tmp" "$test_dir/agents.json"
-}
-fable_planner() {
-	reset
-	set_model planner claude-fable-5-2
-	set_roster planner
-	usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
-}
-
 fable_planner
 set_models "$(fable_row 85 $((now + 7200)))"
 run planner
@@ -605,9 +587,7 @@ expect_limit() {
 }
 limit_pages() { count_lines_of "$test_dir/tasks-calls-$1"; }
 count_lines_of() { [[ -f $1 ]] && wc -l <"$1" | tr -d ' ' || echo 0; }
-reached_error="You've reached your Fable limit. Switch to another model to continue."
 hit_error="You've hit your Fable limit · resets 3pm (UTC). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=fable_limit, to continue."
-f_at=$((now - 3600))
 record_json() { printf '[{"agent":"claude-principal","run":"%s","f":%s,"reset":%s}]' "$1" "${3:-$f_at}" "${2:-null}"; }
 reset_3pm=$((now + 54000))
 
@@ -776,25 +756,6 @@ source_case '12/15 に導入先で出た時刻つきの全文' '.' '' "You've hi
 	"$(record_json r1 "$(jq -nr '"2026-12-17T02:00:00Z" | fromdateiso8601')")" "$no_notes"
 echo 'PASS usage-wait: 日付つきの時刻と ?from=cc_cli_limit_message のついた全文から、再開の時刻を読む'
 
-lp_setup() {
-	fable_planner
-	if [[ -n ${lp_roster-} ]]; then
-		set_roster "${dual[@]}"
-		printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
-	fi
-	[[ -z ${1-} ]] || put_page planner 1 "$(make_task r1 planner "${lp_f:-$f_at}" "$1")"
-	case ${2-85} in
-	unreadable) unread_usage ;;
-	norow) ;;
-	*) set_models "$(fable_row "${2-85}" "${lp_r:-$((now + 7200))}")" ;;
-	esac
-}
-unread_usage() {
-	echo 1 >"$test_dir/usage-status"
-	: >"$test_dir/usage.json"
-}
-lp_text() { printf '上限のエラーの記録: Fable は %s まで' "$(iso "$1")"; }
-t_line() { printf '上限のエラーの期限: 実行: %s。モデル: Fable。失敗の時刻: %s。期限: %s。スクワッド: squad-test。\n' "$1" "$(iso "$2")" "$(iso "$3")"; }
 expect_t_line() {
 	[[ $(posted_count) == 1 && $(metadata_count) == 1 ]] || fail "期限の行を 1 件だけ書くはずが、コメント $(posted_count) 件・マーク $(metadata_count) 件"
 	[[ $(jq -r '.content' "$test_dir/posted-comments.jsonl") == "$(t_line "$1" "$2" "$3")" ]] || fail "期限の行が違う: $(jq -r '.content' "$test_dir/posted-comments.jsonl")"
@@ -808,7 +769,6 @@ same_as_none() {
 	run "$@"
 	[[ $status == "$code_before" && $(<"$test_dir/out") == "$out_before" ]] || { printf '記録なしと同じはずが違う\n記録あり(%s): %s\n記録なし(%s): %s\n' "$code_before" "$out_before" "$status" "$(<"$test_dir/out")" >&2; exit 1; }
 }
-r_t=$((now + 7200))
 
 lp_setup "$reached_error" 85
 run planner
@@ -830,7 +790,6 @@ echo 'PASS usage-wait pick: 時刻のない上限のエラーのあと、Fable �
 lp_setup "$reached_error" unreadable
 run planner
 expect_status 4
-t_default=$((f_at + 604800))
 grep -qF "$(lp_text "$t_default")" "$test_dir/out"
 [[ $(wakeup_count) == 0 ]]
 expect_no_write
@@ -1033,7 +992,6 @@ now=$((1797472800 - 6 * 3600))
 export USAGE_WAIT_TEST_NOW=$now
 f12=$((now - 3600))
 t12=1797472800
-full_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."
 short_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo)"
 for error in "$full_error" "$short_error"; do
 	for display in 79 85 unreadable; do

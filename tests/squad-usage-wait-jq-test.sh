@@ -18,7 +18,7 @@ while IFS= read -r value; do
 	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$post_parent"' | '"$process"' | '"$role"' | '"$watch_model"') ;;
 	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
 	'"$agents_json"' | '"$model"' | '"$model_name"' | '"$reset"' | '"$LIMIT_RECORD_WINDOW_SECONDS"') ;;
-	'"$row"' | '"$display_ok"' | '"$can_save"') ;;
+	'"$row"' | '"$display_ok"' | '"$can_save"' | '"$limit_text"' | '"$limit_until"') ;;
 	'"claude-$suffix"' | '"codex-$suffix"' | '"$([[ -n $carried ]] && echo true || echo false)"') ;;
 	*) fail "jq の引数に渡す値が、件数の増えない値の一覧にない: $value" ;;
 	esac
