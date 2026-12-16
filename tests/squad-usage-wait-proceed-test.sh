@@ -92,6 +92,15 @@ expect_status 0
 expect_out "ロール: planner
 振り分け: Claude（片ランタイムの構成）。Claude 週 90%・5 時間 10%。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner"
 [[ $(wakeup_count) == 0 ]]
+jq 'map(if .id == "planner" then .model = "claude-fable-5-2" else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+run planner
+expect_status 0
+expect_out "ロール: planner
+振り分け: Claude（片ランタイムの構成）。Claude 週 90%・5 時間 10%。Fable の週の枠の行がなかった。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner"
+jq 'map(if .id == "planner" then .model = "claude-opus-5-5" else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+echo 'PASS usage-wait pick: Fable のロールで Fable の行がないまま「進める」で選ぶとき、注記を進める注記の前に足す'
 reset
 set_roster planner
 usage 90 $((now + 100000)) 100 $((now + 3600)) 10 $((now + 100000)) true

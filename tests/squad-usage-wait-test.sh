@@ -310,7 +310,7 @@ set_roster claude-principal
 usage 10 $((now + 100000)) 10 $((now + 10000)) 95 $((now + 3600)) false
 run principal 最終レビュー
 expect_status 0
-expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: principal'
+expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。Fable の週の枠の行がなかった。工程: principal'
 [[ -z $(dispatch_calls) ]]
 echo 'PASS usage-wait: 片ランタイムの構成では、そのランタイムの使用率だけを見て、上限に近くなければそのロールを選ぶ'
 
@@ -439,3 +439,122 @@ for strip in no yes; do
 done
 [[ ${instructions[0]} == "${instructions[1]}" ]] || fail "欄のないコメントで再開の予約の指示が変わった: ${instructions[1]}"
 echo 'PASS usage-wait: source_task_id のないエージェントのコメントでも、pick は欄のあるときと同じ再開の予約を置く'
+
+set_models() {
+	jq --argjson models "$1" '.claude.models = $models' "$test_dir/usage.json" >"$test_dir/usage.tmp"
+	mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+}
+fable_row() {
+	jq -n --argjson used "$1" --arg at "$(iso "$2")" '{Fable: {used_percent: $used, resets_at: $at}}'
+}
+set_model() {
+	jq --arg id "$1" --arg model "$2" 'map(if .id == $id then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+	mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+}
+fable_planner() {
+	reset
+	set_model planner claude-fable-5-2
+	set_roster planner
+	usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+}
+
+fable_planner
+set_models "$(fable_row 85 $((now + 7200)))"
+run planner
+expect_status 3
+expect_out "使用率の待ち: planner を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude Fable 週 85%"
+[[ $(wakeup_count) == 1 && -z $(dispatch_calls) ]]
+expect_wake_at $((now + 7200))
+fable_planner
+usage 90 $((now + 3600)) 10 $((now + 100000)) 10 $((now + 100000)) true
+set_models "$(fable_row 85 $((now + 9000)))"
+run planner
+expect_status 3
+expect_out "使用率の待ち: planner を $(iso $((now + 9000))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%・Fable 週 85%"
+fable_planner
+set_models "$(fable_row 85 $((now + 100000)))"
+run planner
+expect_status 4
+grep -qF '上限に近い枠: Claude Fable 週 85%' "$test_dir/out"
+[[ $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait: Fable のロールは、Fable の週が 80% 以上なら待ち、そのリセット時刻を使う。24 時間を超えるなら終了 4'
+
+fable_planner
+set_models "$(fable_row 79 $((now + 7200)))"
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 10%・Fable 週 79%。工程: planner'
+[[ $(wakeup_count) == 0 ]]
+fable_planner
+set_models "$(fable_row 85 $((now - 20)))"
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 10%・Fable 週 0%。工程: planner'
+echo 'PASS usage-wait: Fable の週が 80% 未満、またはリセット済みなら待たずに選び、要約に Fable の週を出す'
+
+fable_planner
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 10%。Fable の週の枠の行がなかった。工程: planner'
+fable_planner
+set_models '{"Opus": {"used_percent": 10, "resets_at": "2026-12-20T00:00:00Z"}}'
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 10%。Fable の週の枠の行がなかった。工程: planner'
+fable_planner
+usage 90 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
+run planner
+expect_status 3
+expect_out "使用率の待ち: planner を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 90%"
+echo 'PASS usage-wait: Fable の行がなければ全モデルの週と 5 時間だけで決め、選ぶときの振り分けの行に注記を足す'
+
+reset
+set_model planner claude-opus-5-5
+set_roster planner
+set_models "$(fable_row 95 $((now + 7200)))"
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: planner'
+reset
+set_model designer claude-sonnet-5-5
+set_roster designer
+set_models "$(fable_row 95 $((now + 7200)))"
+run designer
+expect_status 0
+expect_out $'ロール: designer\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: designer'
+reset
+set_model designer gpt-6.2-sol
+set_roster designer
+usage 10 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+set_models "$(fable_row 95 $((now + 7200)))"
+run designer
+expect_status 0
+expect_out $'ロール: designer\n振り分け: Codex（片ランタイムの構成）。Codex 週 10%。工程: designer'
+echo 'PASS usage-wait: Opus・Sonnet・Codex のロールは、Fable の行があっても、行がなくても、今のとおり決め、注記も足さない'
+
+reset
+set_roster claude-principal
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+set_models "$(fable_row 85 $((now + 7200)))"
+run principal 診断
+expect_status 3
+expect_out "使用率の待ち: principal を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude Fable 週 85%"
+reset
+set_roster claude-principal
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+set_models "$(fable_row 79 $((now + 7200)))"
+run principal 診断
+expect_status 0
+expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 10%・Fable 週 79%。工程: principal'
+reset
+set_roster claude-principal
+run principal 診断
+expect_status 0
+expect_out $'ロール: claude-principal\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。Fable の週の枠の行がなかった。工程: principal'
+reset
+set_roster claude-implementer
+set_models "$(fable_row 95 $((now + 7200)))"
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: implement'
+echo 'PASS usage-wait: 片ランタイムの構成でも、ロールのモデルが Fable なら Fable の週を見て、行がなければ注記を足す。Sonnet のロールは見ない'

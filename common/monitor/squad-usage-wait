@@ -5,6 +5,7 @@ set -euo pipefail
 WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600
 LIMIT_SECONDS=86400
+WATCHED_MODELS=(Fable)
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
@@ -18,6 +19,7 @@ usage() {
 
 reader_pid=
 work_dir=
+watch_model=
 pick_comments=
 record_loaded=
 record_latest=
@@ -66,8 +68,23 @@ read_usage() {
 	return 0
 }
 
+watched_model_name() {
+	local name first watched
+	[[ $1 =~ ^claude-([a-z]+)- ]] || return 0
+	name=${BASH_REMATCH[1]}
+	first=$(printf '%s' "${name:0:1}" | tr 'a-z' 'A-Z')
+	name=${first}${name:1}
+	for watched in "${WATCHED_MODELS[@]}"; do
+		if [[ $watched == "$name" ]]; then
+			printf '%s' "$name"
+			return 0
+		fi
+	done
+	return 0
+}
+
 evaluate_usage() {
-	jq -cn --argjson usage "$usage" --argjson now "$now" --arg reason "$usage_reason" --argjson fallback "$FAIL_SAFE_SECONDS" '
+	jq -cn --argjson usage "$usage" --argjson now "$now" --arg reason "$usage_reason" --argjson fallback "$FAIL_SAFE_SECONDS" --arg watch "$watch_model" '
 		def timestamp:
 			(try (capture("^(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$")
 				| (.date + "Z" | fromdateiso8601) as $utc
@@ -89,14 +106,18 @@ evaluate_usage() {
 				try (
 					($c.week | slot) as $week
 					| (if $c.session == null then null else $c.session | slot end) as $session
+					| (if $watch != "" and (($c.models // {}) | has($watch)) then $c.models[$watch] | slot else null end) as $model
 					| ([if $week.used >= 80 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
-						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end]) as $near
+						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end,
+						if $model != null and $model.used >= 80 then {label: ($watch + " 週 " + ($model.used | pct)), reset: $model.reset} else empty end]) as $near
 					| if $near | any(.reset == null) then error("reset")
 					else {ok: true, near: ($near | length > 0),
-						reached: ($week.used >= 100 or ($session != null and $session.used >= 100)),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100) or ($model != null and $model.used >= 100)),
 						resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
 						text: ("Claude " + ($near | map(.label) | join("・"))),
-						summary: ("Claude 週 " + ($week.used | pct) + (if $session != null then "・5 時間 " + ($session.used | pct) else "" end))} end
+						note: (if $watch != "" and $model == null then $watch + " の週の枠の行がなかった" else null end),
+						summary: ("Claude 週 " + ($week.used | pct) + (if $session != null then "・5 時間 " + ($session.used | pct) else "" end)
+							+ (if $model != null then "・" + $watch + " 週 " + ($model.used | pct) else "" end))} end
 				) catch {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"}
 			end;
 		def codex:
@@ -278,7 +299,7 @@ emit_choice() {
 pick() {
 	local issue=$1 process=$2 extra=${3:-} round=${4:-}
 	local suffix='' comments squad roster leader roles claude_role codex_role model lineage implemented role dispatch_args=() out status=0
-	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster
+	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -371,6 +392,7 @@ pick() {
 			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
+		model=$(jq -r --arg r "$role" '.[$r].model // empty' <<<"$roles")
 	else
 		role=$process
 		if ! model=$(jq -er --arg r "$role" '.[$r].model' <<<"$roles"); then
@@ -379,11 +401,14 @@ pick() {
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
 	fi
+	watch_model=
+	[[ $lineage != Claude ]] || watch_model=$(watched_model_name "$model")
 	read_usage
 	evaluated=$(evaluate_usage) || return 1
 	key=$(printf '%s' "$lineage" | tr 'A-Z' 'a-z')
 	side_ok=$(jq -r --arg k "$key" '.[$k].ok' <<<"$evaluated")
 	side_near=$(jq -r --arg k "$key" '.[$k].near // false' <<<"$evaluated")
+	row_note=$(jq -r --arg k "$key" '.[$k].note // empty' <<<"$evaluated")
 	if [[ $side_ok != true ]]; then
 		reason=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
 		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。${reason}）" || return 1
@@ -395,14 +420,14 @@ pick() {
 		load_answer_record "$leader" || return 1
 		side_reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
 		if [[ $side_reached != true ]] && note=$(proceed_note); then
-			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
+			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")${row_note:+。$row_note}。${note}" || return 1
 			return 0
 		fi
 		status=0
 		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 		return "$status"
 	fi
-	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
+	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")${row_note:+。$row_note}"
 }
 
 ANSWER_JQ_TS='
