@@ -134,6 +134,7 @@ dispatch_pick_main() (
 			else {claude: ($usage.claude | side("Claude"; $read)), codex: ($usage.codex | side("Codex"; $read))} end) as $sides
 		| $sides.claude as $c | $sides.codex as $x
 		| ($status != 0 or $c.error != null or $x.error != null) as $fallback
+		| (($c.error != null) != ($x.error != null)) as $oneside
 		| ([$c.excluded, $x.excluded] | map(select(. != null and . != ""))) as $excluded
 		| ($near == "yes" and ($c.excluded // "") != "" and ($x.excluded // "") != "") as $relaxed
 		| (if $relaxed then
@@ -145,11 +146,17 @@ dispatch_pick_main() (
 			elif $c.excluded != null and $c.excluded != "" and $x.excluded != null and $x.excluded != "" then "なし"
 			elif $c.excluded != null and $c.excluded != "" then "Codex"
 			elif $x.excluded != null and $x.excluded != "" then "Claude"
+			elif $oneside then (if $c.error != null then "Codex" else "Claude" end)
 			elif $preferred != "" then $preferred
 			elif $fallback then (if $kind == "principal" then (if $c.error == null and $x.error != null then "Claude" else "Codex" end)
 				elif $kind == "fix" or $size == "小さい" then "Codex" else "Claude" end)
 			elif $c.margin >= $x.margin then "Claude" else "Codex" end) as $chosen
-		| ((if $fallback then
+		| (($c.excluded // "") + ($x.excluded // "") == "" and $oneside) as $rerouted
+		| ((if $rerouted then
+			[(if $c.error != null then "Claude" else "Codex" end) + " の使用率を読めないため、読めた " + $chosen + " へ回した"]
+				+ (if $preferred != "" and $chosen != $preferred then ["実装と同じランタイムへ回した"] else [] end)
+				+ [([$c.error, $x.error] | map(select(. != null)) | join("、"))]
+			elif $fallback then
 			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位のロールの代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
 				+ (if $global != "" then $global else
 					([$c.error, $x.error] | map(select(. != null)) | if length == 0 then ["使用率の読み取りに失敗した"] else . end | join("、")) end)]

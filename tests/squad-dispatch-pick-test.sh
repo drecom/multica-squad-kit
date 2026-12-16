@@ -85,11 +85,11 @@ echo 'PASS リセット時刻のない枠: 80% 未満なら読めない扱いに
 
 fixtures
 change '.claude.session = {used_percent: 90, resets_at: null}'
-run_pick 0 claude-implementer implement
+run_pick 0 codex-implementer implement
 assert_line 'Claude: claude の 80% 以上の枠にリセット時刻がない'
 fixtures
 change '.claude.week = {used_percent: 85, resets_at: null}'
-run_pick 0 claude-implementer implement
+run_pick 0 codex-implementer implement
 assert_line 'Claude: claude の 80% 以上の枠にリセット時刻がない'
 echo 'PASS リセット時刻のない 80% 以上の枠: 5 時間でも週でも読めない扱いにする（実読み取り）'
 
@@ -146,15 +146,31 @@ for failure in exit claude_error codex_error both_error invalid_json multiple_js
 	bad_shape) change '.claude.week = "不正"'; reason='Claude: 使用率・リセット時刻・利用可否を読めなかった' ;;
 	esac
 	old_small=$'\xe5\xb0\x8f\xe3\x81\x95\xe3\x81\xaa'
+	case "$failure" in
+	claude_error|bad_shape) unreadable=Claude; readable=Codex; readable_role=codex ;;
+	codex_error) unreadable=Codex; readable=Claude; readable_role=claude ;;
+	*) unreadable= ;;
+	esac
 	for size in 小さい 大きい 未知 "$old_small" ''; do
-		chosen=claude
-		[[ "$size" != 小さい ]] || chosen=codex
-		run_pick 0 "$chosen-implementer" implement "$size"
-		assert_line '使用率を読めないため、見積もり「'
+		if [[ -n "$unreadable" ]]; then
+			run_pick 0 "$readable_role-implementer" implement "$size"
+			assert_line "$unreadable の使用率を読めないため、読めた $readable へ回した"
+			if grep -Fq '見積もり「' "$test_dir/out"; then echo 'FAIL: 読めた方へ回したのに見積もりの決まりの理由がある' >&2; exit 1; fi
+		else
+			chosen=claude
+			[[ "$size" != 小さい ]] || chosen=codex
+			run_pick 0 "$chosen-implementer" implement "$size"
+			assert_line '使用率を読めないため、見積もり「'
+		fi
 		assert_line "$reason"
 	done
-	run_pick 0 codex-fixer fix
-	assert_line '使用率を読めないため、修正の代わりの決まりで決めた'
+	if [[ -n "$unreadable" ]]; then
+		run_pick 0 "$readable_role-fixer" fix
+		assert_line "$unreadable の使用率を読めないため、読めた $readable へ回した"
+	else
+		run_pick 0 codex-fixer fix
+		assert_line '使用率を読めないため、修正の代わりの決まりで決めた'
+	fi
 	assert_line "$reason"
 	if grep -q 'mock-private-diagnostic' "$test_dir/out" "$test_dir/err"; then exit 1; fi
 done
@@ -168,14 +184,26 @@ for field in claude.week.used_percent claude.session.used_percent codex.week.use
 	codex.*) reason='Codex: 使用率・リセット時刻・利用可否を読めなかった' ;;
 	read_at) reason='使用率を読んだ時刻を読めなかった' ;;
 	esac
-	run_pick 0 claude-implementer implement 大きい
-	assert_line '使用率を読めないため、見積もり「'
-	assert_line "$reason"
-	run_pick 0 codex-fixer fix
-	assert_line '使用率を読めないため、修正の代わりの決まりで決めた'
+	case "$field" in
+	claude.*)
+		run_pick 0 codex-implementer implement 大きい
+		assert_line 'Claude の使用率を読めないため、読めた Codex へ回した'
+		run_pick 0 codex-fixer fix
+		assert_line 'Claude の使用率を読めないため、読めた Codex へ回した' ;;
+	codex.*)
+		run_pick 0 claude-implementer implement 小さい
+		assert_line 'Codex の使用率を読めないため、読めた Claude へ回した'
+		run_pick 0 claude-fixer fix
+		assert_line 'Codex の使用率を読めないため、読めた Claude へ回した' ;;
+	*)
+		run_pick 0 claude-implementer implement 大きい
+		assert_line '使用率を読めないため、見積もり「'
+		run_pick 0 codex-fixer fix
+		assert_line '使用率を読めないため、修正の代わりの決まりで決めた' ;;
+	esac
 	assert_line "$reason"
 done
-echo 'PASS 読めない: 読む欄が 1 つ欠けたら、その側（read_at は全体）を読めないとして代わりの決まりに回す'
+echo 'PASS 読めない: 読む欄が 1 つ欠けたら、その側は読めた方へ回し、read_at は全体を読めないとして代わりの決まりに回す'
 
 fixtures
 change '.read_at = "2026-10-26T23:30:00Z"'
@@ -194,6 +222,83 @@ run_pick 0 codex-implementer implement 大きい
 assert_line 'Codex: codex が見つからない'
 assert_line 'Claude は 5 時間の枠が 80% 以上'
 echo 'PASS 部分的な読み取り: 30 分ちょうどは有効、読めた側が使用上限なら代わりの決まりより優先して除く'
+
+
+for unread in Claude Codex; do
+	if [[ "$unread" == Claude ]]; then
+		unread_change='.claude = {error: "claude が見つからない"}'; other=Codex; other_role=codex; other_path='.codex.week.used_percent'
+	else
+		unread_change='.codex = {error: "codex が見つからない"}'; other=Claude; other_role=claude; other_path='.claude.week.used_percent'
+	fi
+	for case_pair in 9:0 79:1; do
+		other_used=${case_pair%:*}
+		for status in ${case_pair#*:}; do
+			fixtures
+			change "$unread_change | $other_path = $other_used"
+			echo "$status" >"$test_dir/status"
+			for near in '' --allow-near; do
+				run_pick 0 "$other_role-implementer" implement 大きい $near
+				assert_line "$unread の使用率を読めないため、読めた $other へ回した"
+				run_pick 0 "$other_role-implementer" implement 小さい $near
+				assert_line "$unread の使用率を読めないため、読めた $other へ回した"
+				run_pick 0 "$other_role-fixer" fix $near
+				assert_line "$unread の使用率を読めないため、読めた $other へ回した"
+				run_pick 0 "$other_role-principal" principal $near
+				assert_line "$unread の使用率を読めないため、読めた $other へ回した"
+				for implemented in Claude Codex; do
+					run_pick 0 "$other_role-principal" principal "$implemented" $near
+					assert_line "$unread の使用率を読めないため、読めた $other へ回した"
+					if [[ "$implemented" == "$other" ]]; then
+						assert_line '実装と同じランタイムへ回した'
+					elif grep -Fq '実装と同じランタイムへ回した' "$test_dir/out"; then
+						echo 'FAIL: 優先するランタイムを選んだのに同じランタイムへ回した理由がある' >&2; exit 1
+					fi
+				done
+			done
+		done
+	done
+done
+echo 'PASS 片方だけ読めない: 読めた方が除かれなければ、見積もり・修正・最上位・優先するランタイムより先に読めた方を選び、理由を添える'
+
+for unread in Claude Codex; do
+	if [[ "$unread" == Claude ]]; then
+		unread_change='.claude = {error: "claude が見つからない"}'; other=Codex; other_path='.codex.week.used_percent'; role=claude
+	else
+		unread_change='.codex = {error: "codex が見つからない"}'; other=Claude; other_path='.claude.week.used_percent'; role=codex
+	fi
+	for other_used in 80 85; do
+		fixtures
+		change "$unread_change | $other_path = $other_used"
+		for near in '' --allow-near; do
+			for kind_args in 'implement 大きい' 'implement 小さい' fix principal 'principal Claude' 'principal Codex'; do
+				set -- $kind_args
+				case "$1" in fix) suffix=fixer ;; principal) suffix=principal ;; *) suffix=implementer ;; esac
+				run_pick 0 "$role-$suffix" "$@" $near
+				assert_line "$other は週の使用率が 80% 以上"
+				if grep -Fq '読めた' "$test_dir/out" || grep -Fq '再開:' "$test_dir/out"; then
+					echo 'FAIL: 読めた方が上限に近いのに読めた方へ回した、または待つ' >&2; cat "$test_dir/out" >&2; exit 1
+				fi
+			done
+		done
+	done
+done
+echo 'PASS 片方だけ読めない: 読めた方が上限に近い（80% 以上）なら、読めない方を選び、待たない'
+
+for kind_args in 'implement 大きい' 'implement 小さい' fix principal 'principal Claude' 'principal Codex'; do
+	fixtures
+	change '.claude = {error: "claude が見つからない"} | .codex = {error: "codex が見つからない"}'
+	echo 1 >"$test_dir/status"
+	set -- $kind_args
+	if [[ "$kind_args" == 'implement 大きい' ]]; then want=claude-implementer
+	elif [[ "$1" == implement || "$1" == fix ]]; then want=codex-$([[ "$1" == fix ]] && echo fixer || echo implementer)
+	elif [[ "$kind_args" == 'principal Claude' ]]; then want=codex-principal
+	elif [[ "$kind_args" == 'principal Codex' ]]; then want=claude-principal
+	else want=codex-principal; fi
+	run_pick 0 "$want" "$@"
+	if grep -Fq '読めた' "$test_dir/out"; then echo 'FAIL: 両方を読めないのに読めた方へ回した' >&2; cat "$test_dir/out" >&2; exit 1; fi
+	assert_line '使用率を読めないため、'
+done
+echo 'PASS 両方を読めない: 読めた方へ回す理由は出さず、代わりの決まりのまま'
 
 
 fixtures
@@ -233,13 +338,33 @@ for failure in exit claude_error codex_error both_error invalid_json stale bad_t
 	bad_time) change '.read_at = "読めない"'; reason='使用率を読んだ時刻を読めなかった'; chosen=codex ;;
 	bad_shape) change '.codex.week = "不正"'; reason='Codex: 使用率・リセット時刻・利用可否を読めなかった'; chosen=claude ;;
 	esac
+	case "$failure" in
+	claude_error) unreadable=Claude; readable=Codex ;;
+	codex_error|bad_shape) unreadable=Codex; readable=Claude ;;
+	*) unreadable= ;;
+	esac
 	run_pick 0 "$chosen-principal" principal
-	assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
+	if [[ -n "$unreadable" ]]; then
+		assert_line "$unreadable の使用率を読めないため、読めた $readable へ回した"
+		if grep -Fq '最上位のロールの代わりの決まり' "$test_dir/out"; then echo 'FAIL: 読めた方へ回したのに代わりの決まりの理由がある' >&2; exit 1; fi
+	else
+		assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
+	fi
 	assert_line "$reason"
 	for implemented in Claude Codex; do
-		if [[ "$implemented" == Claude ]]; then preferred=codex; else preferred=claude; fi
-		run_pick 0 "$preferred-principal" principal "$implemented"
-		assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
+		if [[ "$implemented" == Claude ]]; then preferred=codex; preferred_name=Codex; else preferred=claude; preferred_name=Claude; fi
+		if [[ -n "$unreadable" ]]; then
+			run_pick 0 "$chosen-principal" principal "$implemented"
+			assert_line "$unreadable の使用率を読めないため、読めた $readable へ回した"
+			if [[ "$preferred_name" == "$unreadable" ]]; then
+				assert_line '実装と同じランタイムへ回した'
+			elif grep -Fq '実装と同じランタイムへ回した' "$test_dir/out"; then
+				echo 'FAIL: 優先するランタイムを選んだのに同じランタイムへ回した理由がある' >&2; exit 1
+			fi
+		else
+			run_pick 0 "$preferred-principal" principal "$implemented"
+			assert_line '使用率を読めないため、最上位のロールの代わりの決まりで決めた。'
+		fi
 		assert_line "$reason"
 	done
 	if grep -q 'mock-private-diagnostic' "$test_dir/out" "$test_dir/err"; then exit 1; fi
@@ -423,15 +548,15 @@ echo 'PASS リセット済みの枠: 本体も読んだ時刻以前にリセッ�
 for unreadable in 'session: {used_percent: 90, resets_at: null}' 'week: {used_percent: 85, resets_at: null}' 'session: {used_percent: 90, resets_at: "不正"}' 'session: {used_percent: "x", resets_at: null}' 'session: "不正"'; do
 	fixtures
 	change ".claude.${unreadable%%:*} = ${unreadable#*: }"
-	run_pick 0 claude-implementer implement 大きい
-	assert_line '使用率を読めないため、見積もり「'
+	run_pick 0 codex-implementer implement 大きい
+	assert_line 'Claude の使用率を読めないため、読めた Codex へ回した'
 	assert_line 'Claude: 使用率・リセット時刻・利用可否を読めなかった'
 done
 for fixed in 'claude の応答の形を読めなかった' 'claude の応答に全モデルの週の枠がない' 'claude の応答に同じ枠が 2 つある' 'claude の 80% 以上の枠にリセット時刻がない' 'claude の表示から使用率を読めなかった' 'claude の使用率の問い合わせに失敗した' 'claude がエラー応答を返した' 'claude のリセットの時刻を読めなかった'; do
 	fixtures
 	change ".claude = {error: \"$fixed\"}"
-	run_pick 0 claude-implementer implement 大きい
-	assert_line '使用率を読めないため、見積もり「'
+	run_pick 0 codex-implementer implement 大きい
+	assert_line 'Claude の使用率を読めないため、読めた Codex へ回した'
 	assert_line "Claude: $fixed"
 	run_pick 0 codex-fixer fix
 	assert_line "Claude: $fixed"
@@ -443,7 +568,7 @@ assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 0%'
 change '.claude.session = null | .claude.week = {used_percent: 20, resets_at: null}'
 run_pick 0 claude-implementer implement
 assert_line 'Claude 週 20%（使ってよい量 10%）、Codex'
-echo 'PASS 読めない枠: 80% 以上でリセット時刻がない・不正な枠は代わりの決まり、固定の理由はそのまま出し、80% 未満の時刻なしは読める'
+echo 'PASS 読めない枠: 80% 以上でリセット時刻がない・不正な枠は読めた方、両方なら代わりの決まり、固定の理由はそのまま出し、80% 未満の時刻なしは読める'
 
 fable() {
 	change ".claude.models = {Fable: {used_percent: $1, resets_at: \"${2:-2026-11-02T00:00:00Z}\"}}"
