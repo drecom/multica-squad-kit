@@ -12,7 +12,7 @@ usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
 	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
-	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
+	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID> [--parent <親>]' >&2
 	exit 1
 }
 
@@ -21,6 +21,8 @@ work_dir=
 pick_comments=
 record_loaded=
 record_latest=
+answer_issue=
+answer_post_parent=
 
 stop_reader() {
 	kill -"$1" -- "-$reader_pid" 2>/dev/null || kill -"$1" -- "$reader_pid" 2>/dev/null || true
@@ -75,18 +77,28 @@ evaluate_usage() {
 				end) catch null) // null;
 		def percent: type == "number" and . >= 0;
 		def pct: (round | tostring) + "%";
+		def slot:
+			(.resets_at | timestamp) as $time
+			| if (.used_percent | percent | not) or (.resets_at != null and $time == null) then error("slot")
+			elif $time != null and $time <= $now then {used: 0, reset: null}
+			else {used: .used_percent, reset: $time} end;
 		def claude:
 			. as $c
 			| if ($c.error | type) == "string" then {ok: false, error: ("Claude: " + $c.error)}
-			elif ($c.week.used_percent | percent) and (($c.week.resets_at | timestamp) != null) and ($c.session.used_percent | percent) then
-				([if $c.week.used_percent >= 80 then {label: ("週 " + ($c.week.used_percent | pct)), reset: ($c.week.resets_at | timestamp)} else empty end,
-					if $c.session.used_percent >= 80 then {label: ("5 時間 " + ($c.session.used_percent | pct)), reset: (($c.session.resets_at | timestamp) // ($now + $fallback))} else empty end]) as $near
-				| {ok: true, near: ($near | length > 0),
-					reached: ($c.week.used_percent >= 100 or $c.session.used_percent >= 100),
-					resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
-					text: ("Claude " + ($near | map(.label) | join("・"))),
-					summary: ("Claude 週 " + ($c.week.used_percent | pct) + "・5 時間 " + ($c.session.used_percent | pct))}
-			else {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"} end;
+			else
+				try (
+					($c.week | slot) as $week
+					| (if $c.session == null then null else $c.session | slot end) as $session
+					| ([if $week.used >= 80 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
+						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end]) as $near
+					| if $near | any(.reset == null) then error("reset")
+					else {ok: true, near: ($near | length > 0),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100)),
+						resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
+						text: ("Claude " + ($near | map(.label) | join("・"))),
+						summary: ("Claude 週 " + ($week.used | pct) + (if $session != null then "・5 時間 " + ($session.used | pct) else "" end))} end
+				) catch {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"}
+			end;
 		def codex:
 			. as $x
 			| if ($x.error | type) == "string" then {ok: false, error: ("Codex: " + $x.error)}
@@ -337,16 +349,10 @@ pick() {
 						return 1 ;;
 					esac
 				fi
-				read_usage
-				evaluated=$(evaluate_usage) || return 1
-				if [[ $(jq -r '.claude.ok and .codex.ok' <<<"$evaluated") == true \
-					&& $(jq -r '.claude.near and .codex.near' <<<"$evaluated") == true ]]; then
-					resume=$(jq -r '[.claude.resume, .codex.resume] | min' <<<"$evaluated")
-					text=$(jq -r '"上限に近い枠: " + .claude.text + "、" + .codex.text' <<<"$evaluated")
-				else
-					resume=$((now + FAIL_SAFE_SECONDS))
-					text='両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
-				fi
+				resume=$(sed -n 's/^再開: //p' <<<"$out" | head -n 1)
+				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
+				[[ $resume =~ ^[0-9]+$ && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
+				text="両ランタイムが上限に近い: ${line}"
 				status=0
 				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 				return "$status" ;;
@@ -478,13 +484,14 @@ answer_cancel_records() {
 		[[ -n $target ]] || continue
 		task=$(jq -r '.task' <<<"$target")
 		parent=$(jq -r '.parent' <<<"$target")
+		if [[ $task == "$answer_issue" && -n $answer_post_parent ]]; then parent=$answer_post_parent; fi
 		comment=$(jq -r '.comment' <<<"$target")
 		printf '使用率の答えの取り消し: %s。新しい答えのタスク: %s\n' "$comment" "$new_task" >"$work_dir/cancel.txt"
 		squad_cli_read issue-comment-add "$task" "$parent" "$work_dir/cancel.txt" >/dev/null || {
 			if [[ $mode == tidy ]]; then
 				echo "重なった記録の取り消しを書けなかった: ${comment}（タスク ${task}）。同じ答えをもう一度返事すれば、続きから書く" >&2
 			else
-				echo "古い記録の取り消しを書けないため、新しい記録を書いていない: ${comment}（タスク ${task}）。同じ答えをもう一度返事すれば、続きから書く" >&2
+				echo "古い記録の取り消しを書けなかった: ${comment}（タスク ${task}）。新しい記録は書いてある。同じ答えをもう一度返事すれば、続きから取り消す" >&2
 			fi
 			return 1
 		}
@@ -665,7 +672,7 @@ answer_none() {
 }
 
 answer() {
-	local issue=$1 process=$2 verdict=$3 answer_id=$4
+	local issue=$1 process=$2 verdict=$3 answer_id=$4 post_parent=${5:-$4} post_status=0
 	local caller=${MULTICA_AGENT_ID:-} squad squad_id roster comments answer_comment answered active records latest task_now read_start recent fresh to_cancel new_record
 	local effective_answer='' effective_expiry='' expiry carried='' line response
 	trap cleanup EXIT
@@ -692,6 +699,9 @@ answer() {
 	fi
 	answered=$(jq -r "$ANSWER_JQ_TS"' .created_at | ts // empty' <<<"$answer_comment") || return 1
 	[[ -n $answered ]] || { echo '答えのコメントの時刻を読めないため、答えを記録していない' >&2; return 1; }
+	squad_cli_reply_parent "$issue" "$post_parent" || return $?
+	answer_issue=$issue
+	answer_post_parent=$post_parent
 	now=$(date '+%s')
 	roster=$(squad_cli_read_roster "$issue" "$squad_id") || return 1
 	read_start=$(date '+%s')
@@ -742,17 +752,22 @@ answer() {
 	task_now=$(squad_cli_read issue-get "$issue" | jq -r '.identifier') || return 1
 	[[ -n $task_now ]] || { echo 'このタスクの識別子を読めないため、答えを記録していない' >&2; return 1; }
 	to_cancel=$(jq -c --argjson now "$now" '[.[] | select((.cancelled | not) and .expiry > $now)]' <<<"$records") || return 1
-	answer_cancel_records "$records" "$task_now" || return 1
+	printf '%s\n' "$line" >"$work_dir/record.txt"
+	response=$(squad_cli_reply_post "$issue" "$post_parent" "$work_dir/record.txt") || post_status=$?
+	if ((post_status == 5)); then
+		printf '%s\n' "$response"
+		return 5
+	fi
+	((post_status == 0)) || return 1
+	jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '記録のコメントの ID を読めなかった' >&2; return 1; }
 	if ! multica issue metadata set "$issue" --key usage_answer_squad --value "$squad_id" --type string --output json >/dev/null; then
-		echo 'マーク（usage_answer_squad）を書けないため、答えを記録していない' >&2
+		echo '記録は書いたが、マーク（usage_answer_squad）を書けなかった。同じ答えをもう一度返事すれば、続きから書く' >&2
 		return 1
 	fi
-	printf '%s\n' "$line" >"$work_dir/record.txt"
-	response=$(squad_cli_read issue-comment-add "$issue" "$answer_id" "$work_dir/record.txt") || return 1
-	jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '記録のコメントの ID を読めなかった' >&2; return 1; }
+	answer_cancel_records "$records" "$task_now" || return 1
 	recent=$(answer_active_tasks "$((read_start - 600))") || return 1
 	fresh=$(answer_records "$recent" "$squad_id" "$caller") || return 1
-	new_record=$(jq -c --arg task "$issue" --arg identifier "$task_now" --arg parent "$answer_id" --argjson answered "$answered" --argjson expiry "$expiry" \
+	new_record=$(jq -c --arg task "$issue" --arg identifier "$task_now" --arg parent "$post_parent" --argjson answered "$answered" --argjson expiry "$expiry" \
 		--argjson now "$now" --arg verdict "$verdict" --argjson carried "$([[ -n $carried ]] && echo true || echo false)" \
 		'{task: $task, identifier: $identifier, comment: .id, parent: $parent, created: $now, answer: $verdict, answered: $answered, expiry: $expiry, carried: $carried, cancelled: false}' <<<"$response") || return 1
 	records=$(printf '%s\n%s\n%s\n%s\n' "$records" "$recent" "$fresh" "$to_cancel" | jq -cs --argjson new "$new_record" '
@@ -766,9 +781,14 @@ answer() {
 }
 
 answer_main() {
-	local issue=${1:-} process=${2:-} verdict=${3:-} answer_id=${4:-}
+	local issue=${1:-} process=${2:-} verdict=${3:-} answer_id=${4:-} post_parent=
+	if (($# == 6)) && [[ $5 == --parent && -n $6 ]]; then
+		post_parent=$6
+		set -- "${@:1:4}"
+	fi
 	(($# == 4)) || usage
 	[[ -n $issue && -n $answer_id ]] || usage
+	post_parent=${post_parent:-$answer_id}
 	case $process in
 	planner | designer | implement | fix | principal) ;;
 	*) usage ;;
@@ -780,7 +800,7 @@ answer_main() {
 	for cmd in jq python3 multica; do
 		command -v "$cmd" >/dev/null 2>&1 || { echo "${cmd} が見つからない。" >&2; return 1; }
 	done
-	answer "$issue" "$process" "$verdict" "$answer_id"
+	answer "$issue" "$process" "$verdict" "$answer_id" "$post_parent"
 }
 
 main() {

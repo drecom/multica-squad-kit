@@ -19,12 +19,18 @@ cat >"$test_dir/monitor/squad-dispatch-pick" <<'EOF'
 #!/usr/bin/env bash
 dir=$USAGE_WAIT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/dispatch-calls"
+code=$(<"$dir/dispatch-status")
+out=$dir/dispatch-out
 if [[ ${!#} == --allow-near && -f $dir/dispatch-near-status ]]; then
-	cat "$dir/dispatch-near-out" 2>/dev/null || true
-	exit "$(<"$dir/dispatch-near-status")"
+	code=$(<"$dir/dispatch-near-status")
+	out=$dir/dispatch-near-out
 fi
-cat "$dir/dispatch-out" 2>/dev/null || true
-exit "$(<"$dir/dispatch-status")"
+cat "$out" 2>/dev/null || true
+if [[ $code == 2 ]]; then
+	printf 'ロール: なし\n振り分け: %s\n' "$(<"$dir/dispatch-none-line")"
+	[[ ! -f $dir/dispatch-resume ]] || printf '再開: %s\n' "$(<"$dir/dispatch-resume")"
+fi
+exit "$code"
 EOF
 cat >"$test_dir/monitor/squad-usage-read" <<'EOF'
 #!/usr/bin/env bash
@@ -33,7 +39,12 @@ echo x >>"$dir/usage-reads"
 cat "$dir/usage.json"
 exit "$(<"$dir/usage-status")"
 EOF
-chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read"
+cat >"$test_dir/monitor/squad-task-id" <<'TASKID'
+#!/usr/bin/env bash
+[[ -n ${MULTICA_TASK_ID-} ]] || exit 1
+printf '%s\n' "$MULTICA_TASK_ID"
+TASKID
+chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read" "$test_dir/monitor/squad-task-id"
 
 now=1793059200
 cat >"$test_dir/bin/date" <<'EOF'
@@ -81,6 +92,7 @@ case "${1-} ${2-} ${3-}" in
 	stub emit issue-comments "$file" ;;
 'issue comment add')
 	if [[ -f $dir/comment-add-fail-$4 ]]; then echo 'comment add failed' >&2; exit 1; fi
+	if [[ -f $dir/comment-add-reject-$4 ]]; then cat "$dir/comment-add-reject-$4" >&2; exit 1; fi
 	file=$(opt --content-file)
 	parent=$(opt --parent)
 	new_id=comment-new
@@ -214,6 +226,12 @@ usage() {
 		'{read_at: $read, claude: {week: {used_percent: $cw, resets_at: $cwr}, session: {used_percent: $cs, resets_at: $csr}},
 			codex: {week: {used_percent: $xw, resets_at: $xwr}, allowed: $xa}}' >"$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
+	jq -r --argjson now "$now" '
+		[(.claude | [.week, .session | select(. != null and .used_percent >= 80) | .resets_at | fromdateiso8601] | max),
+			(.codex | if .week.used_percent >= 80 then (.week.resets_at | fromdateiso8601)
+				elif .allowed == false then ([$now + 3600, (.week.resets_at | fromdateiso8601)] | min) else null end)]
+		| map(select(. != null)) | if length > 0 then min else empty end' "$test_dir/usage.json" >"$test_dir/dispatch-resume"
+	[[ -s $test_dir/dispatch-resume ]] || rm -f "$test_dir/dispatch-resume"
 }
 
 fixture issue-list | jq '.issues = [] | .has_more = false | .total = 0' >"$test_dir/issue-list.base.json"
@@ -259,7 +277,7 @@ reset() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
+	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/comment-add-reject-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
 		"$test_dir"/wakeup-delete-fail* "$test_dir/wakeup-list-fail" "$test_dir/wakeup-list-reads" "$test_dir/wakeup-create-fail" "$test_dir/wakeup-deletes"
 	cp "$test_dir/issue-list.base.json" "$test_dir/issue-list.json"
 	cp "$test_dir/issue-list-all.base.json" "$test_dir/issue-list-all.json"
@@ -275,7 +293,7 @@ reset() {
 	cp "$test_dir/usage.base.json" "$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
 	echo 0 >"$test_dir/dispatch-status"
-	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status"
+	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status" "$test_dir/dispatch-resume"
 }
 run() {
 	status=0
@@ -310,9 +328,14 @@ run_answer() {
 	: >"$test_dir/usage-reads"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	(cd "$test_dir" && MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	(cd "$test_dir" && MULTICA_TASK_ID=${answer_run:-} MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+}
+set_answer_run() {
+	jq -n --argjson base "$run_item" --arg trigger "$1" --args '[$base + {id: "run-1", trigger_comment_id: $trigger, coalesced_comment_ids: $ARGS.positional, status: "running"}]' -- "${@:2}" >"$test_dir/runs.json"
+	answer_run=run-1
 }
 answer_setup() {
+	answer_run=''
 	reset
 	set_roster planner orchestrator
 	if [[ $1 == near ]]; then
@@ -370,4 +393,6 @@ near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の�
 proceed_note_line() {
 	printf '人間の答えで進める（期限 %s、答えのタスク %s）' "$(iso "$1")" "$2"
 }
-both_near='上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%'
+pick_none='なし（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上。Codex は週の使用率が 80% 以上）。Claude 週 85%（使ってよい量 40%）・5 時間 90%、Codex 週 82%（使ってよい量 40%）'
+printf '%s' "$pick_none" >"$test_dir/dispatch-none-line"
+both_near="両ランタイムが上限に近い: $pick_none"

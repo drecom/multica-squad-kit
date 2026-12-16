@@ -362,6 +362,47 @@ for section_word in セクション $'\xe7\xaf\x80'; do
 done
 echo 'PASS review-next: 新旧どちらの表示でも、未作成をエラーにせず、作り直しの控えのコメント ID を出す'
 
+reset
+set_reply_run other-trigger
+run
+expect_status 5
+[[ $(<"$test_dir/out") == '返信先: 合わない 親: trigger-1 きっかけ: other-trigger まとめて届いた: なし' ]] || fail "合わない行が違う: $(<"$test_dir/out")"
+[[ ! -s $test_dir/posted.jsonl && ! -s $test_dir/watch-calls ]] || fail "合わないのに書くか監視した"
+echo 'PASS review-next: request は、親がきっかけに合わなければ、何も書かず監視せずに 5 で止まる'
+
+reset
+set_reply_run trigger-1
+run
+expect_request code-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+reset
+set_reply_run other-trigger '["trigger-1"]'
+run
+[[ $status == 0 && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "まとめて届いた親で止まった: $(<"$test_dir/out")"
+echo 'PASS review-next: request は、親がきっかけか、まとめて届いたコメントなら、そのまま書く'
+
+reset
+set_reply_run trigger-1
+reject_reply
+run
+expect_status 5
+[[ $(<"$test_dir/out") == "返信先: 拒否 親: trigger-1 示された親: $reply_uuid" ]] || fail "拒否の行が違う: $(<"$test_dir/out")"
+[[ ! -s $test_dir/posted.jsonl ]] || fail "拒否されたのに書けている"
+[[ $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || fail "投稿の試みが 1 回でない: $(<"$test_dir/rejected.jsonl")"
+grep -q '^watch ' "$test_dir/watch-calls" && grep -q '^unwatch ' "$test_dir/watch-calls" || fail "監視を外していない: $(<"$test_dir/watch-calls")"
+rm "$test_dir/reject-add"
+: >"$test_dir/watch-calls"
+run
+[[ $status == 0 && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "拒否のあとにやり直せない: $(<"$test_dir/out")"
+echo 'PASS review-next: request は、投稿が返信先で拒まれたら、監視を外して 5 で止まり、やり直せる'
+
+reset
+set_reply_run trigger-1
+printf 'Error: 409 squad leader recorded no_action; comments are not allowed for this task' >"$test_dir/reject-add"
+run
+expect_status 1
+[[ $(<"$test_dir/out") != *返信先* ]] || fail "返信先の問題でないのに返信先の行が出た: $(<"$test_dir/out")"
+echo 'PASS review-next: request は、返信先と関係のない拒否では 5 にしない'
+
 source "$root/tests/task-state-real-lib.sh"
 reset
 use_real_task_state

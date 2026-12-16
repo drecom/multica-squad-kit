@@ -57,6 +57,10 @@
     {
       "name": "direct",
       "count": 4
+    },
+    {
+      "name": "coalesced_comment_ids-absent",
+      "count": 70
     }
   ],
   "issue-wakeups": [

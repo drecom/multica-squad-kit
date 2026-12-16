@@ -69,27 +69,45 @@ dispatch_pick_main() (
 					| $utc - ($offset * (if .zone[0:1] == "-" then -1 else 1 end))
 				end) catch null) // null;
 		def percent: type == "number" and . >= 0;
+		def slot:
+			(.resets_at | timestamp) as $time
+			| if (.used_percent | percent | not) or (.resets_at != null and $time == null) then error("slot")
+			elif $time != null and $time <= $now then {used: 0, reset: null}
+			else {used: .used_percent, reset: $time} end;
 		def side($name; $read):
-			try ((.week.resets_at | timestamp) as $reset
-			| if (.error | type) == "string" then {error: ($name + ": " + .error)}
-			elif ((.week.used_percent | percent) and $reset != null
-				and (if $name == "Claude" then (.session.used_percent | percent)
-					else (.allowed | type) == "boolean" end)) then
-				([0, ([1, (1 - ($reset - $read) / 604800)] | min)] | max) as $elapsed
+			try (
+			if (.error | type) == "string" then {error: ($name + ": " + .error)}
+			elif $name == "Claude" then
+				(.week | slot) as $week
+				| (if .session == null then null else .session | slot end) as $session
+				| ([$week, $session] | map(select(. != null and .used >= 80)) | map(.reset)) as $resets
+				| if $resets | any(. == null) then error("reset")
+				else
+					(if $week.reset == null then 0 else ([0, ([1, (1 - ($week.reset - $read) / 604800)] | min)] | max) end) as $elapsed
+					| ([10, (80 * $elapsed)] | max) as $budget
+					| {week: $week.used, session: ($session.used), budget: $budget,
+						margin: ($budget - $week.used),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100)),
+						resume: ($resets | max),
+						excluded: ([if $week.used >= 80 then "Claude は週の使用率が 80% 以上" else empty end,
+							if $session != null and $session.used >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end] | join("、"))}
+				end
+			elif ((.week.used_percent | percent) and (.week.resets_at | timestamp) != null and (.allowed | type) == "boolean") then
+				(.week.resets_at | timestamp) as $reset
+				| ([0, ([1, (1 - ($reset - $read) / 604800)] | min)] | max) as $elapsed
 				| ([10, (80 * $elapsed)] | max) as $budget
-				| {week: .week.used_percent, session: .session.used_percent, budget: $budget,
+				| {week: .week.used_percent, budget: $budget,
 					margin: ($budget - .week.used_percent),
-					reached: (.week.used_percent >= 100
-						or (if $name == "Claude" then .session.used_percent >= 100 else .allowed == false end)),
-					excluded: ([if .week.used_percent >= 80 then $name + " は週の使用率が 80% 以上" else empty end,
-						if $name == "Claude" and .session.used_percent >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end,
-						if $name == "Codex" and .allowed == false then "Codex は利用不可" else empty end] | join("、"))}
-			else {error: ($name + ": 使用率・リセット時刻・利用可否を読めなかった")} end)
+					reached: (.week.used_percent >= 100 or .allowed == false),
+					resume: (if .week.used_percent >= 80 then $reset elif .allowed == false then ([$now + 3600, $reset] | min) else null end),
+					excluded: ([if .week.used_percent >= 80 then "Codex は週の使用率が 80% 以上" else empty end,
+						if .allowed == false then "Codex は利用不可" else empty end] | join("、"))}
+			else error("codex") end)
 			catch {error: ($name + ": 使用率・リセット時刻・利用可否を読めなかった")};
 		def summary($name):
 			if has("error") then empty else
 				$name + " 週 \(.week | round)%（使ってよい量 \(.budget | round)%）"
-				+ (if $name == "Claude" then "・5 時間 \(.session | round)%" else "" end) end;
+				+ (if .session != null then "・5 時間 \(.session | round)%" else "" end) end;
 		($usage.read_at | timestamp) as $read
 		| (if $reason != "" then $reason
 			elif $read == null then "使用率を読んだ時刻を読めなかった"
@@ -122,9 +140,10 @@ dispatch_pick_main() (
 					. + " のため、実装と同じランタイムへ回した" else . end))
 			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
+			resume: (if $chosen == "なし" then ([$c.resume, $x.resume] | min) else null end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')
-	jq -r '"ロール: " + .role, .line' <<<"$result"
+	jq -r '"ロール: " + .role, .line, (if .chosen == "なし" then "再開: \(.resume)" else empty end)' <<<"$result"
 	[[ $(jq -r '.chosen' <<<"$result") != なし ]] || return 2
 )
 

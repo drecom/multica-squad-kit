@@ -53,10 +53,13 @@ level_of() {
 fetch_claude() {
 	local rows
 	rows=$(read_claude_usage) || return 1
-	local name percent reset
-	while IFS=$'\t' read -r name percent reset; do
-		printf 'claude:%s\t%s\tClaude の %s\t%s%%（%s にリセット）\n' \
-			"$name" "$(level_of "$percent")" "$name" "$percent" "$reset"
+	local kind name percent epoch detail
+	while IFS=$'\t' read -r kind name percent epoch; do
+		detail="${percent}%"
+		if [[ -n "$epoch" ]]; then
+			detail+="（$(usage_epoch_format "$epoch" '%m/%d %H:%M') にリセット）"
+		fi
+		printf 'claude:%s\t%s\tClaude の %s\t%s\n' "$name" "$(level_of "$percent")" "$name" "$detail"
 	done <<<"$rows"
 }
 

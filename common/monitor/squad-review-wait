@@ -35,6 +35,7 @@ done
 
 usage() {
 	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '終了 5: proceed・recover・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
 	exit 2
 }
 
@@ -93,7 +94,8 @@ review_runs() {
 
 recover() {
 	local issue=$1 trigger=$2 comments round round_id runs scoped role run result body name status squad
-	local candidates
+	local candidates posted=false post_status
+	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	[[ -n $round ]] || return 0
@@ -134,8 +136,17 @@ recover() {
 			fi
 			printf '確認結果と未確認の範囲をファイルに保存し、`squad-review-wait report %s <この再報告の依頼のコメント> <結果のファイル>` で返してください。\n' "$issue"
 		} >"$body" || return 1
-		status=$(squad_cli_read issue-comment-add "$issue" "$trigger" "$body" \
-			--idempotency-key "squad-review-recover-$round_id-$role") || return 1
+		post_status=0
+		status=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
+			--idempotency-key "squad-review-recover-$round_id-$role") || post_status=$?
+		if ((post_status != 0)); then
+			if ((post_status == 5)) && [[ $posted == false ]]; then
+				printf '%s\n' "$status"
+				return 5
+			fi
+			return 1
+		fi
+		posted=true
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
 }
@@ -355,8 +366,19 @@ post_ready() {
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
 	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
-	squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id || status=$?
+	post_body "$issue" "$parent" "$body" || status=$?
 	rm -f -- "$body" || return 1
+	return "$status"
+}
+
+post_body() {
+	local posted status=0
+	posted=$(squad_cli_reply_post "$1" "$2" "$3") || status=$?
+	if ((status == 0)); then
+		jq -r .id <<<"$posted"
+		return $?
+	fi
+	((status != 5)) || printf '%s\n' "$posted"
 	return "$status"
 }
 
@@ -365,7 +387,7 @@ post_note() {
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-note.XXXXXX) || return 1
 	printf '/note\n%s\n' "$line" >"$body" || { rm -f -- "$body"; return 1; }
-	squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id || status=$?
+	post_body "$issue" "$parent" "$body" || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
 }
@@ -397,6 +419,8 @@ run_decide() {
 		reason=$(grep -a -m1 '^次の依頼を決められません:' <<<"$out" || true)
 		reason=${reason#次の依頼を決められません:}
 		reason=${reason# }
+	elif ((status == 5)); then
+		reason=$(grep -a -m1 '^返信先:' <<<"$out" || true)
 	else
 		reason=$(grep -a -v '^[[:space:]]*$' "$err" | tail -n 1 || true)
 		reason=${reason#次の依頼を書けません:}
@@ -532,7 +556,7 @@ post_notice() {
 		printf '結果は、きっかけの依頼に付けて保存しました。\n'
 		printf '返したロール: %s\n' "$rolename"
 	} >"$body" || { rm -f -- "$body"; return 1; }
-	squad_cli_read issue-comment-add "$issue" "$parent" "$body" >/dev/null || status=$?
+	post_body "$issue" "$parent" "$body" >/dev/null || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
 }
@@ -677,6 +701,7 @@ report() {
 		return 1
 	}
 	check_report_file "$file" || return 1
+	squad_cli_reply_parent "$1" "$2" || return $?
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-report.XXXXXX) || return 1
 	report_with_body "$1" "$2" "$3" "$body" || status=$?
@@ -721,7 +746,12 @@ report_with_body() {
 		build_result_body "$file" "$round_id" "$body" || return 1
 		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
 	fi
-	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" squad_cli_read issue-comment-add "$issue" "$parent" "$body" | jq -r .id) || {
+	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" post_body "$issue" "$parent" "$body") || {
+		status=$?
+		if ((status == 5)); then
+			printf '%s\n' "$saved"
+			return 5
+		fi
 		echo "結果を投稿できませんでした。${HANDOFF_GUIDE}" >&2
 		return 1
 	}
@@ -746,7 +776,8 @@ report_with_body() {
 }
 
 proceed() {
-	local issue=$1 trigger=$2 comments round again own first attempt
+	local issue=$1 trigger=$2 comments round again own first attempt posted=false status out
+	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
@@ -766,9 +797,23 @@ proceed() {
 		return 0
 	fi
 	if [[ $(jq -r .ready <<<"$round") != true ]]; then
-		post_ready "$issue" "$trigger" "$round" "${READY_MARK}（監視で拾い直しました）。" >/dev/null
+		status=0
+		out=$(post_ready "$issue" "$trigger" "$round" "${READY_MARK}（監視で拾い直しました）。") || status=$?
+		if ((status != 0)); then
+			((status != 5)) || printf '%s\n' "$out"
+			return "$status"
+		fi
+		posted=true
 	fi
-	own=$(post_claim "$issue" "$trigger")
+	status=0
+	own=$(post_claim "$issue" "$trigger") || status=$?
+	if ((status != 0)); then
+		if ((status == 5)) && [[ $posted == false ]]; then
+			printf '%s\n' "$own"
+			return 5
+		fi
+		return "$(( status == 5 ? 1 : status ))"
+	fi
 	for attempt in 1 2; do
 		sleep "$REVIEW_WAIT_RECHECK_SECONDS"
 		comments=$(comments_of "$issue") || return 1

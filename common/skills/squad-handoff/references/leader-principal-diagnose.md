@@ -15,6 +15,8 @@
 
 依頼は `squad-review-next diagnose` で置く。制御の行はスクリプトが組み、根拠は囲みに入れる。監視の登録とコメントの投稿もスクリプトが行う。
 
+`diagnose` が終了 5 のときは、スキル squad-handoff の `references/reply-parent.md` の「返信先が合わなかったとき（終了 5）」に従い、`<きっかけのコメント>` を `返信先:` の行の ID に替えて 1 回だけ再実行する。
+
 - 診断の依頼には、`修正の依頼:`・`同じ誤り:`・`同じ箇所:` の行を置かない。診断のあとの修正の依頼に置く（[leader-repeat.md](leader-repeat.md) の「数え方の行」）
 
 ```text

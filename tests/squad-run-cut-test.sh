@@ -42,6 +42,7 @@ case "${1-} ${2-} ${3-}" in
 	cat "$dir/comments.json" ;;
 "issue comment add")
 	flag comment-add-fail && exit 1
+	flag reject-add && { cat "$dir/reject-add" >&2; exit 1; }
 	n=$(next comment)
 	body=
 	for ((i = 1; i <= $#; i++)); do
@@ -709,5 +710,90 @@ expect_status 0 'resume 欄のない区切り'
 [[ $(grep -c '^issue wakeup create' "$stub_dir/calls.log") == 1 ]] || fail "再開の予約が 1 件ではありません: $(calls)"
 grep -q '^issue wakeup delete TASK-1 w-watch ' "$stub_dir/calls.log" || fail "リーダーの時刻の監視を消していません: $(calls)"
 echo 'PASS run-cut: source_task_id のない区切りのコメントでも、state と resume は欄のあるときと同じ結果を返す'
+
+trigger_id=$(printf '%s-%s-%s-%s-%s' 0a1b2c3d 4e5f 6789 abcd ef0123456789)
+other_id=$(printf '%s-%s-%s-%s-%s' 9f8e7d6c 5b4a 3210 fedc ba9876543210)
+set_trigger_run() {
+	jq --arg trigger "$1" '.[0][0] + {id:"run-1", trigger_comment_id:$trigger, status:"running"}' tests/fixtures/cli/issue-runs.json | jq -s '.' >"$stub_dir/runs.json"
+}
+reject_add() {
+	printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$trigger_id" >"$stub_dir/reject-add"
+}
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+run post $TASK "$handoff" $SELF $LEADER
+expect_status 0 'post きっかけのある実行'
+grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- "--parent $trigger_id " || fail "きっかけのコメントの下へ投稿していません: $(calls)"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+comments \
+	<(comment c1 member user-1 2026-11-01T00:00:00Z '' 'はじめ') \
+	<(comment c2 agent leader 2026-11-01T01:00:00Z '' "[@自分](mention://agent/$SELF) 頼みます") \
+	>"$stub_dir/comments.json"
+run post $TASK "$handoff" $SELF $LEADER
+expect_status 0 'post きっかけと起点の両方'
+grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- "--parent $trigger_id " || fail "起点より、きっかけのコメントを優先していません: $(calls)"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+run post $TASK "$handoff" $SELF $LEADER --parent "$trigger_id"
+expect_status 0 'post --parent がきっかけと合う'
+grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- "--parent $trigger_id " || fail "--parent の親へ投稿していません: $(calls)"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+run post $TASK "$handoff" $SELF $LEADER --parent "$other_id"
+expect_status 5 'post --parent がきっかけと合わない'
+[[ $out == "返信先: 合わない 親: $other_id きっかけ: $trigger_id まとめて届いた: なし" ]] || fail "合わない親の出力が違います: $out"
+! grep -q '^issue comment add\|^issue wakeup create' "$stub_dir/calls.log" || fail "合わない親なのに書いています: $(calls)"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+reject_add
+run post $TASK "$handoff" $SELF $LEADER --parent "$trigger_id"
+expect_status 5 'post 投稿が拒否される'
+[[ $out == "返信先: 拒否 親: $trigger_id 示された親: $trigger_id" ]] || fail "拒否の出力が違います: $out"
+! grep -q '^issue wakeup create' "$stub_dir/calls.log" || fail "拒否されたのに予約を作っています: $(calls)"
+
+reset
+write_handoff
+printf 'Error: 409 comment-triggered tasks cannot create top-level comments; set parent_id (--parent) to %s or a coalesced comment id' "$trigger_id" >"$stub_dir/reject-add"
+run post $TASK "$handoff" $SELF $LEADER
+expect_status 5 'post 親なしの投稿が拒否される'
+[[ $out == "返信先: 拒否 親: なし 示された親: $trigger_id" ]] || fail "親なしの拒否の出力が違います: $out"
+! grep -q '^issue wakeup create' "$stub_dir/calls.log" || fail "拒否されたのに予約を作っています: $(calls)"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+echo 'Error: 409 squad leader recorded no_action; comments are not allowed for this task' >"$stub_dir/reject-add"
+run post $TASK "$handoff" $SELF $LEADER --parent "$trigger_id"
+expect_status 1 'post 返信先でない 409'
+[[ $out != *返信先:* ]] || fail "返信先でない 409 に返信先の行が出ています: $out"
+
+reset
+write_handoff
+set_trigger_run "$trigger_id"
+echo '[]' >"$stub_dir/comments.json"
+touch "$stub_dir/runs-fail"
+run post $TASK "$handoff" $SELF $LEADER --parent "$other_id"
+expect_status 0 'post 実行の一覧を読めないときは照らさない'
+grep '^issue comment add' "$stub_dir/calls.log" | grep -q -- "--parent $other_id " || fail "--parent の親へ投稿していません: $(calls)"
+echo 'PASS run-cut reply parent: きっかけの下へ投稿し、--parent をきっかけと照らし、合わないか拒否されたら 5 で、予約を作らない'
+
+reset
+resume_fixture
+set_trigger_run "$trigger_id"
+run resume $TASK c1 $SELF $LEADER
+expect_status 0 'resume きっかけのある実行'
+[[ $out == '続き: c1' ]] || fail "resume の出力が違います: $out"
+echo 'PASS run-cut reply parent: resume は親を使わない'
 
 echo 'squad-run-cut-test: ok'

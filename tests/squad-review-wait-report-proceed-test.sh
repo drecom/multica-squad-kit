@@ -213,3 +213,85 @@ for strip in no yes; do
 done
 [[ ${outputs[0]} == "${outputs[1]}" && ${outputs[1]} == '返事の待ち: 次に進む' ]] || { echo "欄のないコメントで結果が変わった: ${outputs[*]}" >&2; exit 1; }
 echo 'PASS proceed: source_task_id のないエージェントのコメントでも、欄のあるときと同じ結果を返す'
+
+proceed_ready() {
+	reset_calls
+	build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
+	build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:posted-2:91 >"$test_dir/comments.json"
+}
+mismatch_line='返信先: 合わない 親: watch-trigger きっかけ: other-trigger まとめて届いた: なし'
+
+proceed_ready
+set_reply_run other-trigger
+status=0
+bash "$script" proceed test-issue watch-trigger >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == "$mismatch_line" && ! -s $test_dir/posted.jsonl && $(list_count) == 0 && -z $(slept) && $(deleted_rules) == 0 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS proceed: 親が今の実行のきっかけと合わなければ、何も読まず書かず終了 5 で合わない行を出す'
+
+proceed_ready
+set_reply_run other-trigger '["watch-trigger","second-comment"]'
+output=$(bash "$script" proceed test-issue watch-trigger)
+[[ $output == '返事の待ち: 次に進む' && $(posted_ready_count) == 1 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+status=0
+proceed_ready
+set_reply_run other-trigger '["second-comment"]'
+bash "$script" proceed test-issue watch-trigger >"$test_dir/output" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == '返信先: 合わない 親: watch-trigger きっかけ: other-trigger まとめて届いた: second-comment' && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS proceed: まとめて届いたコメントの ID を親にすれば通り、合わないときはその一覧を出す'
+
+proceed_ready
+set_reply_run watch-trigger
+output=$(bash "$script" proceed test-issue watch-trigger)
+[[ $output == '返事の待ち: 次に進む' && $(posted_ready_count) == 1 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS proceed: 親が今の実行のきっかけなら、今までどおり書いて次に進む'
+
+proceed_ready
+clear_reply_run
+reject_reply
+status=0
+bash "$script" proceed test-issue watch-trigger >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == "返信先: 拒否 親: watch-trigger 示された親: $reply_uuid" && ! -s $test_dir/posted.jsonl && $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+rm -f "$test_dir/reject-add"
+echo 0 >"$test_dir/list-count"
+output=$(bash "$script" proceed test-issue watch-trigger)
+[[ $output == '返事の待ち: 次に進む' && $(posted_ready_count) == 1 && $(posted_claim_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS proceed: 最初の投稿の拒否は終了 5 で拒否の行を出し、やり直しで書いて次に進む'
+
+proceed_ready
+reject_reply
+echo 2 >"$test_dir/reject-add-at"
+status=0
+bash "$script" proceed test-issue watch-trigger >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 1 && $(posted_ready_count) == 1 && $(posted_claim_count) == 0 && $(jq -s length "$test_dir/rejected.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $(<"$test_dir/output") != *'返信先:'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+echo 'PASS proceed: 最初の投稿のあとの拒否は終了 5 にせず、失敗として返す'
+
+reset_calls
+build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 >"$test_dir/comments.1.json"
+build_comments result:a:r1:5 result:b:r2:6 ready:orch:k1:7 claim:orch:posted-1:8 >"$test_dir/comments.json"
+reject_reply
+status=0
+bash "$script" proceed test-issue k1 >"$test_dir/output" 2>"$test_dir/error" || status=$?
+[[ $status == 5 && $(<"$test_dir/output") == "返信先: 拒否 親: k1 示された親: $reply_uuid" && ! -s $test_dir/posted.jsonl ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+rm -f "$test_dir/reject-add"
+echo 'PASS proceed: 知らせが済んでいて記録が最初の投稿のときも、その拒否は終了 5'
+
+for kind in line noline; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	echo 5 >"$test_dir/decide-status"
+	case $kind in
+	line) printf '返信先: 合わない 親: round きっかけ: other まとめて届いた: なし\n' >"$test_dir/decide-out" ;;
+	noline) printf '経過\n' >"$test_dir/decide-out" ;;
+	esac
+	bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output"
+	if [[ $kind == line ]]; then
+		jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 返信先: 合わない 親: round きっかけ: other まとめて届いた: なし\n\n")' "$test_dir/posted.jsonl" >/dev/null
+	else
+		jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: squad-review-next decide が 5 で終わった\n\n")' "$test_dir/posted.jsonl" >/dev/null
+	fi
+done
+echo 'PASS report: 決める実行が終了 5 で返ったら、返信先の行を理由に知らせを書き、report は終了 5 にならない'
+clear_reply_run

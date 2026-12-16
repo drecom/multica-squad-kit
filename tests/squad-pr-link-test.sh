@@ -71,9 +71,12 @@ elif [[ $1 == issue && $2 == metadata && $3 == set ]]; then
 	*) exit 99 ;;
 	esac
 	/bin/mv "$dir/next.json" "$dir/issue.json"
+elif [[ $1 == issue && $2 == runs ]]; then
+	stub multica.jsonl emit issue-runs "$dir/runs.json"
 elif [[ $1 == issue && $2 == comment && $3 == add ]]; then
 	[[ $4 == task-id && $5 == --parent && $7 == --content-file ]]
 	echo attempt >>"$dir/comment-attempts"
+	[[ ! -f $dir/comment-reject ]] || { cat "$dir/comment-reject" >&2; exit 1; }
 	[[ ! -f $dir/comment-fail ]] || { echo 'comment add refused' >&2; exit 1; }
 	jq -cn --arg parent "$6" --rawfile body "$8" '{parent:$parent,body:$body}' >>"$dir/comments.jsonl"
 	jq '.[0]' "$PR_LINK_TEST_ROOT/tests/fixtures/cli/issue-comment-add.json"
@@ -700,7 +703,7 @@ expect_count() {
 }
 attempts() { if [[ -f $test_dir/comment-attempts ]]; then wc -l <"$test_dir/comment-attempts" | tr -d ' '; else echo 0; fi; }
 posted() { if [[ -f $test_dir/comments.jsonl ]]; then wc -l <"$test_dir/comments.jsonl" | tr -d ' '; else echo 0; fi; }
-reset_comments() { rm -f -- "$test_dir/comment-attempts" "$test_dir/comments.jsonl" "$test_dir/comment-fail"; }
+reset_comments() { rm -f -- "$test_dir/comment-attempts" "$test_dir/comments.jsonl" "$test_dir/comment-fail" "$test_dir/comment-reject"; }
 
 reset_comments
 integration_fixture
@@ -800,3 +803,46 @@ for missing in project repository; do
 	expect_count "${missing} がないときの知らせの試み" "$(attempts)" 0
 done
 echo 'PASS pr-link notice: project_id か repository がなくても、200 で pr_url を書けなければ 3 で終わり、知らせは出さない'
+
+other_parent=$(printf '%s-%s-%s-%s-%s' 9f8e7d6c 5b4a 3210 fedc ba9876543210)
+set_trigger_run() {
+	jq --arg trigger "$1" '[.[0][0] + {id:"run-id", trigger_comment_id:$trigger, status:"running"}] | [.]' \
+		"$root/tests/fixtures/cli/issue-runs.json" | jq '.[0]' >"$test_dir/runs.json"
+}
+run_in_run() { MULTICA_TASK_ID=run-id run_link "$@"; }
+
+reset_comments
+integration_fixture
+set_trigger_run "$trigger"
+: >"$test_dir/multica.jsonl"
+run_in_run 5 TASK-7 "$url" "$other_parent"
+[[ $(<"$test_dir/out") == "返信先: 合わない 親: $other_parent きっかけ: $trigger まとめて届いた: なし" ]]
+[[ ! -s $test_dir/curl.jsonl && ! -s $test_dir/write-order ]]
+jq -se 'all(.[]; .[0:3] != ["issue","metadata","set"] and .[0:3] != ["issue","comment","add"])' "$test_dir/multica.jsonl" >/dev/null
+expect_count '合わない親の知らせの試み' "$(attempts)" 0
+echo 'PASS pr-link reply parent: きっかけと合わない親は 5 で、紐付けも metadata も投稿も書かない'
+
+reset_comments
+integration_fixture
+set_trigger_run "$trigger"
+run_in_run 0 TASK-7 "$url" "$trigger"
+[[ $(<"$test_dir/out") == "連携なしにしました: TASK-7 $url" ]]
+expect_count '合う親の知らせの投稿' "$(posted)" 1
+
+reset_comments
+integration_fixture
+set_trigger_run "$trigger"
+run_in_run 0 TASK-7 "$url"
+[[ $(<"$test_dir/out") == "連携なしにしました: TASK-7 $url" ]]
+echo 'PASS pr-link reply parent: 合う親と、省いた親は通る'
+
+reset_comments
+integration_fixture
+set_trigger_run "$trigger"
+printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$other_parent" >"$test_dir/comment-reject"
+run_in_run 0 TASK-7 "$url" "$trigger"
+[[ $(<"$test_dir/out") == "返信先: 拒否 親: $trigger 示された親: $other_parent"$'\n'"連携なしにしました: TASK-7 $url" ]]
+expect_mark '記録した'
+expect_count '拒否された知らせの試み' "$(attempts)" 1
+expect_count '拒否された知らせの投稿' "$(posted)" 0
+echo 'PASS pr-link reply parent: 知らせの投稿が拒否されても終了コードは変えず、拒否の行だけを出力に足す'
