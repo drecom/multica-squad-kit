@@ -158,6 +158,15 @@ expect_out "使用率の待ち: implement を $(iso $((now + 9000))) まで待�
 echo 'PASS usage-wait: 複数の枠が上限に近ければ、遅い方のリセット時刻まで待つ'
 
 reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 90 $((now + 5400)) 10 $((now + 100000)) true
+run implement 小さい
+expect_status 3
+expect_out "使用率の待ち: implement を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 5 時間 90%"
+[[ -z $(dispatch_calls) ]]
+echo 'PASS usage-wait: 5 時間の枠だけが上限に近ければ、その枠のリセット時刻まで待つ'
+
+reset
 set_roster codex-implementer
 usage 10 $((now + 100000)) 10 $((now + 10000)) 50 $((now + 36000)) false
 run implement 小さい

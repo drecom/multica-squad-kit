@@ -83,6 +83,16 @@ run_pick 0 claude-implementer implement
 assert_line 'Claude 週 0%（使ってよい量 10%）・5 時間 79%'
 echo 'PASS リセット時刻のない枠: 80% 未満なら読めない扱いにせず、使用率で決める（実読み取り）'
 
+fixtures
+change '.claude.session = {used_percent: 90, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line 'Claude: claude の 80% 以上の枠にリセット時刻がない'
+fixtures
+change '.claude.week = {used_percent: 85, resets_at: null}'
+run_pick 0 claude-implementer implement
+assert_line 'Claude: claude の 80% 以上の枠にリセット時刻がない'
+echo 'PASS リセット時刻のない 80% 以上の枠: 5 時間でも週でも読めない扱いにする（実読み取り）'
+
 mock_usage_read
 
 fixtures
