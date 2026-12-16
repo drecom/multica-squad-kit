@@ -170,3 +170,12 @@ expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "$both_near")"
 assert_jq '(.instruction | contains("回:") | not) and (.instruction | contains("squad-review-next decide") | not)' "$test_dir/wakeups.jsonl"
 echo 'PASS usage-wait pick: --round なしの pick は、「進める」なら終了 0、「待つ」なら終了 3 で、待ちの再開の予約に回と decide の再実行を書かない'
+
+proceed_dual 0 "$near_out"
+jq 'map(if .id == "claude-implementer" then .model = "claude-fable-5-2" else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
+run implement 小さい
+expect_status 0
+[[ $(dispatch_calls) == 'implement 小さい --claude-model Fable|implement 小さい --claude-model Fable --allow-near' && $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait pick: Claude のロールが Fable なら、--allow-near で呼び直すときも --claude-model Fable を渡す'

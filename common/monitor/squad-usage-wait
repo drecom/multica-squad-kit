@@ -299,7 +299,7 @@ emit_choice() {
 pick() {
 	local issue=$1 process=$2 extra=${3:-} round=${4:-}
 	local suffix='' comments squad roster leader roles claude_role codex_role model lineage implemented role dispatch_args=() out status=0
-	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note
+	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note claude_watch
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -344,6 +344,9 @@ pick() {
 					dispatch_args=(principal)
 				fi ;;
 			esac
+			model=$(jq -r --arg r "$claude_role" '.[$r].model // empty' <<<"$roles")
+			claude_watch=$(watched_model_name "$model")
+			[[ -z $claude_watch ]] || dispatch_args+=(--claude-model "$claude_watch")
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
 			0)

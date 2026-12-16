@@ -445,7 +445,92 @@ run_pick 0 claude-implementer implement
 assert_line 'Claude 週 20%（使ってよい量 10%）、Codex'
 echo 'PASS 読めない枠: 80% 以上でリセット時刻がない・不正な枠は代わりの決まり、固定の理由はそのまま出し、80% 未満の時刻なしは読める'
 
-for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude'; do
+fable() {
+	change ".claude.models = {Fable: {used_percent: $1, resets_at: \"${2:-2026-11-02T00:00:00Z}\"}}"
+}
+for kind_args in 'claude-implementer implement 小さい' 'claude-fixer fix' 'claude-principal principal' 'claude-principal principal Codex'; do
+	set -- $kind_args
+	role=$1
+	shift
+	fixtures
+	fable 79
+	run_pick 0 "$role" "$@" --claude-model Fable
+	assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）・5 時間 10%・Fable 週 79%、Codex 週 50%（使ってよい量 40%）'
+	run_pick 0 "$role" "$@" --claude-model Fable --allow-near
+	assert_line 'Claude 週 20%（使ってよい量 40%）・5 時間 10%・Fable 週 79%'
+	fable 80
+	run_pick 0 "codex-${role#claude-}" "$@" --claude-model Fable
+	assert_line 'Claude は Fable の週の使用率が 80% 以上'
+	assert_line 'Claude 週 20%（使ってよい量 40%）・5 時間 10%・Fable 週 80%、Codex 週 50%（使ってよい量 40%）'
+	run_pick 0 "codex-${role#claude-}" "$@" --claude-model Fable --allow-near
+	assert_line 'Claude は Fable の週の使用率が 80% 以上'
+	run_pick 0 "$role" "$@"
+	assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+	if grep -Fq 'Fable' "$test_dir/out"; then echo 'FAIL: --claude-model がないのに Fable を見た' >&2; exit 1; fi
+done
+fixtures
+fable 85
+change '.claude.week.used_percent = 85 | .codex.week.used_percent = 85 | .codex.week.resets_at = "2026-11-10T00:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable
+assert_line '振り分け: なし（Claude は週の使用率が 80% 以上、Claude は Fable の週の使用率が 80% 以上。Codex は週の使用率が 80% 以上）'
+assert_line '再開: 1793577600'
+run_pick 2 なし implement 小さい
+assert_line '再開: 1793361600'
+change '.claude.models.Fable.resets_at = "2026-10-26T00:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable
+assert_line '再開: 1793361600'
+echo 'PASS Fable の週: --claude-model があれば Fable の週の 80% 以上で Claude を除き、再開の時刻に入れ、なければ見ない'
+
+fixtures
+fable 100
+run_pick 0 codex-implementer implement 小さい --claude-model Fable --allow-near
+change '.claude.week.used_percent = 85 | .codex.week.used_percent = 85'
+fable 90
+run_pick 0 claude-implementer implement 小さい --claude-model Fable --allow-near
+assert_line '両方のランタイムが上限に近いので、人間の答えで選んだ'
+assert_line 'Claude 週 85%'
+fable 100
+run_pick 0 codex-implementer implement 小さい --claude-model Fable --allow-near
+assert_line '両方のランタイムが上限に近いので、人間の答えで選んだ'
+change '.codex.week.used_percent = 100'
+run_pick 2 なし implement 小さい --claude-model Fable --allow-near
+run_pick 0 claude-implementer implement 小さい --allow-near
+echo 'PASS Fable の週が 100% 以上: --allow-near でも Claude は選ばず、両方が達していれば終了コード 2'
+
+fixtures
+run_pick 0 claude-implementer implement 小さい --claude-model Fable
+assert_line '振り分け: Claude（Fable の週の枠の行がなかった）。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+change '.claude.week.used_percent = 85'
+run_pick 0 codex-implementer implement 小さい --claude-model Fable
+assert_line '振り分け: Codex（Claude は週の使用率が 80% 以上。Fable の週の枠の行がなかった）。'
+change '.claude.models = {}'
+run_pick 0 codex-implementer implement 小さい --claude-model Fable
+assert_line 'Fable の週の枠の行がなかった'
+change '.claude.models = {Opus: {used_percent: 95, resets_at: "2026-11-02T00:00:00Z"}}'
+run_pick 0 codex-implementer implement 小さい --claude-model Fable
+assert_line 'Fable の週の枠の行がなかった'
+if grep -Fq 'Opus' "$test_dir/out"; then echo 'FAIL: 別のモデルの行を見た' >&2; exit 1; fi
+fixtures
+change '.claude = {error: "claude が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 codex-implementer implement 小さい --claude-model Fable
+if grep -Fq 'Fable' "$test_dir/out"; then echo 'FAIL: 読めない側に Fable の行の注記を付けた' >&2; exit 1; fi
+fixtures
+fable 95 2026-10-26T00:00:00Z
+run_pick 0 claude-implementer implement 小さい --claude-model Fable
+assert_line 'Fable 週 0%'
+fixtures
+fable 90
+change '.claude.models.Fable.resets_at = null'
+run_pick 0 codex-implementer implement 小さい --claude-model Fable
+assert_line 'Claude: 使用率・リセット時刻・利用可否を読めなかった'
+fable 79
+change '.claude.models.Fable.resets_at = null'
+run_pick 0 claude-implementer implement 小さい --claude-model Fable
+assert_line 'Fable 週 79%'
+echo 'PASS Fable の週の行: 行がなければ注記を足して週と 5 時間だけで決め、リセット済みは 0%、時刻のない 80% 以上は読めない扱い'
+
+for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude' '--claude-model' '--claude-model Fable' 'implement 小さい --claude-model' 'implement --claude-model fable' 'implement --claude-model Fable-5' 'implement --claude-model Fable2' 'implement --claude-model --allow-near' 'implement --claude-model Fable extra' 'fix 小さい --claude-model Fable' 'principal Claude Codex --claude-model Fable' 'implement --claude-model Fable --claude-model'; do
 	status=0
 	PATH="$test_dir/bin" /bin/bash "$script" $args >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ "$status" == 1 && ! -s "$test_dir/out" && -s "$test_dir/err" ]]

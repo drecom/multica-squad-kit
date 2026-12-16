@@ -19,7 +19,7 @@ expect_status 0
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: fix' "$test_dir/out"
 run principal 診断
 expect_status 0
-[[ $(dispatch_calls) == 'principal' ]]
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
 echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだロールと振り分けを、工程のマークを足して返す'
 unreadable_pick() {
@@ -54,7 +54,7 @@ scene_call() {
 scene_call claude-implementer:completed claude-fixer:completed codex-fixer:completed claude-implementer:failed codex-implementer:failed
 run principal 最終レビュー
 expect_status 0
-[[ $(dispatch_calls) == 'principal Claude' ]]
+[[ $(dispatch_calls) == 'principal Claude --claude-model Fable' ]]
 scene_call claude-implementer:completed
 set_roster claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal orchestrator
 jq '.[0] as $run | [range(500) | $run + {id: ("run-" + (tostring)), trigger_comment_id: ("result-" + (tostring)),
@@ -64,37 +64,37 @@ mv "$test_dir/large-runs.json" "$test_dir/runs.json"
 [[ $(wc -c <"$test_dir/runs.json") -gt 131072 ]]
 run principal 最終レビュー
 expect_status 0
-[[ $(dispatch_calls) == 'principal Claude' ]]
+[[ $(dispatch_calls) == 'principal Claude --claude-model Fable' ]]
 assert_no_rejected_calls
 set_runs
 run principal 最終レビュー
 expect_status 0
-[[ $(dispatch_calls) == 'principal' ]]
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 scene_call codex-implementer:completed codex-fixer:completed claude-fixer:completed
 run principal 最終レビュー
-[[ $(dispatch_calls) == 'principal Codex' ]]
+[[ $(dispatch_calls) == 'principal Codex --claude-model Fable' ]]
 scene_call claude-implementer:completed codex-fixer:completed
 run principal 最終レビュー
-[[ $(dispatch_calls) == 'principal' ]]
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 scene_call
 run principal 最終レビュー
-[[ $(dispatch_calls) == 'principal Codex' ]]
+[[ $(dispatch_calls) == 'principal Codex --claude-model Fable' ]]
 scene_call
 cp "$test_dir/agents.json" "$test_dir/agents.keep"
 jq 'map(if .id == "designer" then .model = "claude-opus-5-5" else . end)' "$test_dir/agents.keep" >"$test_dir/agents.json"
 run principal 最終レビュー
-[[ $(dispatch_calls) == 'principal Claude' ]]
+[[ $(dispatch_calls) == 'principal Claude --claude-model Fable' ]]
 mv "$test_dir/agents.keep" "$test_dir/agents.json"
 scene_call claude-implementer:completed
 touch "$test_dir/runs-fail"
 run principal 最終レビュー
 expect_status 0
-[[ $(dispatch_calls) == 'principal' ]]
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 for scene in 設計の見直し '設計と PR の見直し' 診断; do
 	scene_call claude-implementer:completed claude-fixer:completed
 	run principal "$scene"
 	expect_status 0
-	[[ $(dispatch_calls) == 'principal' ]]
+	[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 done
 scene_call
 run principal 見直し
@@ -558,3 +558,38 @@ run implement 小さい
 expect_status 0
 expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: implement'
 echo 'PASS usage-wait: 片ランタイムの構成でも、ロールのモデルが Fable なら Fable の週を見て、行がなければ注記を足す。Sonnet のロールは見ない'
+
+reset
+set_model claude-implementer claude-fable-5-2
+set_roster claude-implementer codex-implementer orchestrator
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+run implement 小さい
+expect_status 0
+[[ $(dispatch_calls) == 'implement 小さい --claude-model Fable' ]]
+reset
+set_model claude-fixer claude-fable-5-2
+set_roster claude-fixer codex-fixer orchestrator
+printf 'ロール: claude-fixer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+run fix
+expect_status 0
+[[ $(dispatch_calls) == 'fix --claude-model Fable' ]]
+reset
+set_model claude-implementer claude-opus-5-5
+set_roster claude-implementer codex-implementer orchestrator
+printf 'ロール: claude-implementer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+run implement 大きい
+expect_status 0
+[[ $(dispatch_calls) == 'implement 大きい' ]]
+reset
+set_model claude-implementer claude-fable-5-2
+set_roster claude-implementer codex-implementer orchestrator
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+echo $((now + 20000)) >"$test_dir/dispatch-resume"
+run implement 小さい
+expect_status 3
+[[ $(dispatch_calls) == 'implement 小さい --claude-model Fable' ]]
+expect_wake_at $((now + 20000))
+echo 'PASS usage-wait: 両ランタイムの構成で、Claude のロールのモデルが Fable なら --claude-model Fable を渡し、待つ再開の時刻は squad-dispatch-pick の値を使う。Fable でなければ渡さない'

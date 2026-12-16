@@ -3,16 +3,30 @@
 set -euo pipefail
 
 dispatch_pick_main() (
-	local near=
+	local near= claude_model= positional=() usage_error=
 	if (($# > 0)) && [[ "${!#}" == --allow-near ]]; then
 		near=yes
 		set -- "${@:1:$#-1}"
 	fi
+	while (($# > 0)); do
+		if [[ "$1" == --claude-model ]]; then
+			if (($# < 2)) || [[ ! "$2" =~ ^[A-Z][a-z]+$ ]]; then
+				usage_error=yes
+				break
+			fi
+			claude_model=$2
+			shift 2
+		else
+			positional+=("$1")
+			shift
+		fi
+	done
+	set -- ${positional[@]+"${positional[@]}"}
 	local kind=${1:-} size=${2:-大きい} preferred=
-	if [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
+	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
 		|| { [[ "$kind" == fix ]] && (($# != 1)); } \
 		|| { [[ "$kind" == principal ]] && (($# == 2)) && [[ "$2" != Claude && "$2" != Codex ]]; }; then
-		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--allow-near]、squad-dispatch-pick fix [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--allow-near]' >&2
+		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--allow-near]' >&2
 		return 1
 	fi
 	if [[ "$kind" == principal ]] && (($# == 2)); then
@@ -60,7 +74,7 @@ dispatch_pick_main() (
 	fi
 	now=$(date '+%s')
 	result=$(jq -cn --argjson usage "$usage" --argjson now "$now" --argjson status "$status" \
-		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" '
+		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" --arg cmodel "$claude_model" '
 		def timestamp:
 			(try (capture("^(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$")
 				| (.date + "Z" | fromdateiso8601) as $utc
@@ -80,17 +94,20 @@ dispatch_pick_main() (
 			elif $name == "Claude" then
 				(.week | slot) as $week
 				| (if .session == null then null else .session | slot end) as $session
-				| ([$week, $session] | map(select(. != null and .used >= 80)) | map(.reset)) as $resets
+				| (if $cmodel != "" and ((.models // {}) | has($cmodel)) then .models[$cmodel] | slot else null end) as $model
+				| ([$week, $session, $model] | map(select(. != null and .used >= 80)) | map(.reset)) as $resets
 				| if $resets | any(. == null) then error("reset")
 				else
 					(if $week.reset == null then 0 else ([0, ([1, (1 - ($week.reset - $read) / 604800)] | min)] | max) end) as $elapsed
 					| ([10, (80 * $elapsed)] | max) as $budget
-					| {week: $week.used, session: ($session.used), budget: $budget,
+					| {week: $week.used, session: ($session.used), model: ($model.used), budget: $budget,
 						margin: ($budget - $week.used),
-						reached: ($week.used >= 100 or ($session != null and $session.used >= 100)),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100) or ($model != null and $model.used >= 100)),
 						resume: ($resets | max),
+						note: (if $cmodel != "" and $model == null then $cmodel + " の週の枠の行がなかった" else null end),
 						excluded: ([if $week.used >= 80 then "Claude は週の使用率が 80% 以上" else empty end,
-							if $session != null and $session.used >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end] | join("、"))}
+							if $session != null and $session.used >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end,
+							if $model != null and $model.used >= 80 then "Claude は " + $cmodel + " の週の使用率が 80% 以上" else empty end] | join("、"))}
 				end
 			elif ((.week.used_percent | percent) and (.week.resets_at | timestamp) != null and (.allowed | type) == "boolean") then
 				(.week.resets_at | timestamp) as $reset
@@ -107,7 +124,8 @@ dispatch_pick_main() (
 		def summary($name):
 			if has("error") then empty else
 				$name + " 週 \(.week | round)%（使ってよい量 \(.budget | round)%）"
-				+ (if .session != null then "・5 時間 \(.session | round)%" else "" end) end;
+				+ (if .session != null then "・5 時間 \(.session | round)%" else "" end)
+				+ (if .model != null then "・" + $cmodel + " 週 \(.model | round)%" else "" end) end;
 		($usage.read_at | timestamp) as $read
 		| (if $reason != "" then $reason
 			elif $read == null then "使用率を読んだ時刻を読めなかった"
@@ -138,7 +156,8 @@ dispatch_pick_main() (
 			else [] end) + ($excluded | map(
 				if $preferred != "" and $chosen != "なし" and $chosen != $preferred and ($relaxed | not) then
 					. + " のため、実装と同じランタイムへ回した" else . end))
-			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
+			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)
+			+ (if $c.note != null then [$c.note] else [] end)) as $reasons
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
 			resume: (if $chosen == "なし" then ([$c.resume, $x.resume] | min) else null end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
