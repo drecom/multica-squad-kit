@@ -94,12 +94,14 @@ PR・コメントの `user`、チェックの `app` は、[GitHub の公開 Open
 
 ## 使用量の読み取り
 
-`codex-rate-limits.json` と `claude-usage.json` は、2026-11-11 に実物から採取した。バージョン・コマンド・形ごとの件数は `USAGE-CAPTURE.json` にある。Claude の使用率・リセットの表示は残し、診断・提案・作業パスを含む自由文は置き換えた。アカウントとクレジットの ID も匿名化している。
+`codex-rate-limits.json` は 2026-11-11 に、`claude-usage.json` は 2026-12-15 に実物から採取した。バージョン・コマンド・形ごとの件数は `USAGE-CAPTURE.json` にある。Codex の自由文と、アカウント・クレジットの ID は匿名化している。
 
-次のコマンドはモデルを呼ばず、使用量を読み直す。保存した実応答を使うときは、`codex-rate-limits.json`（JSON-RPC の `result`）と `claude-usage.json`（CLI の JSON 全体）を置いたディレクトリを `--response-dir` に渡す。
+`claude-usage.json` は、`claude -p /usage --output-format stream-json --verbose` の 1 回の応答を、許す行だけの配列にして、その配列を 1 つ持つ配列（`[[行, 行]]`）にした。実応答は保存せず、`squad-usage-lib` が検証して読んだ値（種類・使用率の整数・リセット時刻）から、決まった形で組み直している。`system` の行と、検証した値以外の欄は置かない。モデル名は `fixture-model-1`、`fixture-model-2` に置き換え、リセット時刻は時間単位に切り上げる。`usage_report` の行は、実応答にその鍵があったときだけ置く。`result` の行の本文は、枠ごとに `<名前>: <N>% used` の 1 行で、全モデルの週の行には `day 1 of 7` が、リセット時刻のある行には `resets <月> <日> at <時>am|pm (UTC)` が、いずれも ` · ` で区切って付く。
+
+次のコマンドはモデルを呼ばず、使用量を読み直す。保存した実応答を使うときは、`codex-rate-limits.json`（JSON-RPC の `result`）と `claude-usage.jsonl`（`claude` の標準出力そのもの）を置いたディレクトリを `--response-dir` に渡す。`--response-dir` の応答は採取のときに読むため、採取の時刻より前に過ぎたリセット時刻の枠は、リセット済みとして 0% で読む。80% 以上で、10 分より前に過ぎたリセット時刻の枠があると、読めない応答として何も書かずに止まる。Claude の応答を読めないときは、応答の中身を出さず、決まった 1 文で止まる。
 
 ```bash
 python3 tests/capture-usage-fixtures.py
 ```
 
-`values.path` は、名前が値で決まるオブジェクトの各値を検証・整形する。Codex の枠の名前を保ち、その中の `primary`・`secondary` と、null でない枠の各欄を検証する。`usage-fixture.py` は実物にケースの値を重ね、枠の名前以外の新しい鍵を拒否する。非 null の `secondary` は取れなかったため「見本なし」と記録し、同じ枠の形を持つ実物の `primary` からテスト用の値を作る。Claude の表示のテストも、実物の JSON の鍵を保ち、表示の値だけを変える。
+`values.path` は、名前が値で決まるオブジェクトの各値を検証・整形する。Codex の枠の名前を保ち、その中の `primary`・`secondary` と、null でない枠の各欄を検証する。`usage-fixture.py` は Codex の実物にケースの値を重ね、枠の名前以外の新しい鍵を拒否する。非 null の `secondary` は取れなかったため「見本なし」と記録し、同じ枠の形を持つ実物の `primary` からテスト用の値を作る。Claude のテストでは、`usage-fixture.py` が枠の種類・使用率・リセット時刻の有無・モデル名から、`usage_report` の行と `result` の行を組み立てる。`usage_report` を外して表示だけにする、`system` の行と秘密の文字列を足す、構造を壊す、といった変形も、この口から作る。

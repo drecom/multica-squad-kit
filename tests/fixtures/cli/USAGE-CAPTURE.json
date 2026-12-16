@@ -1,11 +1,11 @@
 {
   "versions": {
     "codex": "codex-cli 0.167.0",
-    "claude": "2.1.322 (Claude Code)"
+    "claude": "2.1.346 (Claude Code)"
   },
   "sources": {
     "codex-rate-limits": "codex app-server: account/rateLimits/read の result",
-    "claude-usage": "claude -p /usage --output-format json"
+    "claude-usage": "claude -p /usage --output-format stream-json --verbose"
   },
   "coverage": {
     "codex-rate-limits": [
@@ -42,6 +42,10 @@
       }
     ],
     "claude-usage": [
+      {
+        "name": "usage_report",
+        "count": 1
+      },
       {
         "name": "display",
         "count": 1

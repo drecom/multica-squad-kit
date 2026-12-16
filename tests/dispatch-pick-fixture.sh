@@ -58,27 +58,29 @@ cp "$root/common/monitor/squad-usage-read" "$root/common/monitor/squad-usage-lib
 cat >"$test_dir/bin/cli-reset" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
-reset=$(jq -r '.claude.week.resets_at' "$DISPATCH_TEST_DIR/usage.json" | sed -E 's/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/')
+reset=$(jq -r '.claude.week.resets_at' "$DISPATCH_TEST_DIR/usage.json")
+if [[ "$reset" == null ]]; then echo null; exit 0; fi
+reset=$(printf '%s' "$reset" | sed -E 's/Z$/+0000/; s/([+-][0-9]{2}):([0-9]{2})$/\1\2/')
 LC_ALL=C python3 - "$reset" <<'PYTIME'
 import sys
 from datetime import datetime, timezone
 reset = datetime.fromisoformat(sys.argv[1]).astimezone(timezone.utc)
-print(reset.strftime('%b %d at %I:%M%p (UTC)').replace('AM ', 'am ').replace('PM ', 'pm '))
+print(int(reset.timestamp()))
 PYTIME
 MOCK
 cat >"$test_dir/bin/claude" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
-[[ "$*" == '-p /usage --output-format json' ]]
+[[ "$*" == '-p /usage --output-format stream-json --verbose' ]]
 stub_args=("$@")
 stub() { recorded=1; python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$DISPATCH_TEST_DIR" claude - "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 recorded=
 trap '[[ -n $recorded ]] || stub record' EXIT
 echo read >>"$DISPATCH_TEST_DIR/calls"
 reset=$("$DISPATCH_TEST_DIR/bin/cli-reset")
-jq -c --arg reset "$reset" '{is_error:false,result:
-	("Current session: " + (.claude.session.used_percent | tostring) + "% used · resets Oct 27 at 1am (UTC)\n"
-	+ "Current week (all models): " + (.claude.week.used_percent | tostring) + "% used · resets " + $reset)}' "$DISPATCH_TEST_DIR/usage.json" >"$DISPATCH_TEST_DIR/claude.json"
+jq -c --argjson reset "$reset" '{slots: ([
+	(if .claude.session == null then empty else {kind: "session", percent: .claude.session.used_percent, epoch: (.claude.session.resets_at | if . == null then null else fromdateiso8601 end)} end),
+	{kind: "weekly_all", percent: .claude.week.used_percent, epoch: $reset}])}' "$DISPATCH_TEST_DIR/usage.json" >"$DISPATCH_TEST_DIR/claude.json"
 stub emit claude-usage "$DISPATCH_TEST_DIR/claude.json"
 MOCK
 cat >"$test_dir/bin/codex" <<'MOCK'
@@ -117,7 +119,7 @@ fixtures() {
   "read_at": "2026-10-27T00:00:00Z",
   "claude": {
     "week": {"used_percent": 20, "resets_at": "2026-10-30T12:00:00Z"},
-    "session": {"used_percent": 10, "resets_at": null}
+    "session": {"used_percent": 10, "resets_at": "2026-10-27T01:00:00Z"}
   },
   "codex": {"week": {"used_percent": 50, "resets_at": "2026-10-30T12:00:00Z"}, "allowed": true}
 }
@@ -128,7 +130,8 @@ change() {
 	mv "$test_dir/changed" "$test_dir/usage.json"
 }
 run_pick() {
-	local expected_status=$1 expected_role=$2 status=0
+	local expected_status=$1 expected_role=$2 status=0 expected_lines=2
+	[[ "$expected_status" != 2 ]] || expected_lines=3
 	shift 2
 	rm -f "$test_dir/usage-ready"
 	mkfifo "$test_dir/usage-ready"
@@ -136,13 +139,16 @@ run_pick() {
 		>"$test_dir/out" 2>"$test_dir/err" || status=$?
 	if [[ "$status" != "$expected_status" ]] \
 		|| [[ $(head -n 1 "$test_dir/out") != "ロール: $expected_role" ]] \
-		|| [[ $(wc -l <"$test_dir/out" | tr -d ' ') != 2 ]] \
+		|| [[ $(wc -l <"$test_dir/out" | tr -d ' ') != "$expected_lines" ]] \
 		|| [[ -s "$test_dir/err" ]]; then
 		echo "FAIL: $* status=$status (expected $expected_status), role=$expected_role" >&2
 		cat "$test_dir/out" "$test_dir/err" >&2
 		exit 1
 	fi
 	grep -q '^振り分け: ' "$test_dir/out"
+	if [[ "$expected_status" == 2 ]]; then
+		[[ $(sed -n 3p "$test_dir/out") =~ ^再開:\ [0-9]+$ ]] || { echo "FAIL: 再開の行: $*" >&2; cat "$test_dir/out" >&2; exit 1; }
+	fi
 	if compgen -G "$test_dir/tmp/dispatch-pick.*" >/dev/null; then
 		echo 'FAIL: 一時ファイルが残った' >&2; exit 1
 	fi

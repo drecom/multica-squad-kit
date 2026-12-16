@@ -24,8 +24,13 @@ expect_status 0
 expect_out "$(answer_line 進める "$answer_t" $((now + 7200)))"
 answer_setup near -100
 run_answer planner 待つ ans1
+expect_none
+answer_setup near
+set_roster codex-implementer orchestrator
+usage 10 $((now + 100000)) 10 $((now + 100000)) 90 $((now - 100)) true
+run_answer implement 待つ ans1
 expect_status 0
-expect_out "$(answer_line 待つ "$answer_t" $((now + 3600)))"
+expect_out "$(answer_line 待つ "$answer_t" $((now + 3600)) '上限に近い枠: Codex 週 90%')"
 answer_setup near
 set_roster "${dual[@]}"
 usage 90 $((now + 7200)) 10 $((now + 100000)) 90 $((now + 3000)) true

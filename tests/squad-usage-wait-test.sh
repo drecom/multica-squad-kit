@@ -132,7 +132,7 @@ usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
 run implement 小さい
 expect_status 3
 resume=$((now + 10800))
-expect_out "使用率の待ち: implement を $(iso "$resume") まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%"
+expect_out "使用率の待ち: implement を $(iso "$resume") まで待つ。待ち始め: $(iso "$now")。${both_near}"
 [[ $(wakeup_count) == 1 ]]
 assert_jq --arg at "$(iso "$resume")" --arg mark "$mark" '
 	.args[0:4] == ["issue", "wakeup", "create", "test-issue"] and
@@ -158,6 +158,15 @@ expect_out "使用率の待ち: implement を $(iso $((now + 9000))) まで待�
 echo 'PASS usage-wait: 複数の枠が上限に近ければ、遅い方のリセット時刻まで待つ'
 
 reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 90 $((now + 5400)) 10 $((now + 100000)) true
+run implement 小さい
+expect_status 3
+expect_out "使用率の待ち: implement を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 5 時間 90%"
+[[ -z $(dispatch_calls) ]]
+echo 'PASS usage-wait: 5 時間の枠だけが上限に近ければ、その枠のリセット時刻まで待つ'
+
+reset
 set_roster codex-implementer
 usage 10 $((now + 100000)) 10 $((now + 10000)) 50 $((now + 36000)) false
 run implement 小さい
@@ -177,14 +186,102 @@ expect_status 3
 expect_out "使用率の待ち: implement を $(iso $((now + 36000))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%・利用不可"
 echo 'PASS usage-wait: Codex が利用不可で週が 80% 未満なら 60 分後と週のリセットの早い方、週が 80% 以上なら週のリセットまで待つ'
 
-reset
-echo 2 >"$test_dir/dispatch-status"
+pick_wait() {
+	reset
+	echo 2 >"$test_dir/dispatch-status"
+	: >"$test_dir/dispatch-out"
+}
+expect_pick_wait() {
+	expect_status 3
+	expect_out "使用率の待ち: $1 を $(iso "$2") まで待つ。待ち始め: $(iso "$now")。両ランタイムが上限に近い: $pick_none"
+	[[ -z $(<"$test_dir/usage-reads") && $(wakeup_count) == 1 ]]
+	expect_wake_at "$2"
+}
+pick_wait
+echo $((now + 5000)) >"$test_dir/dispatch-resume"
 echo 1 >"$test_dir/usage-status"
 : >"$test_dir/usage.json"
 run fix
+expect_pick_wait fix $((now + 5000))
+pick_wait
+usage 85 $((now + 9000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+echo $((now + 7000)) >"$test_dir/dispatch-resume"
+run implement 小さい
+expect_pick_wait implement $((now + 7000))
+pick_wait
+echo $((now + 7000)) >"$test_dir/dispatch-resume"
+jq '.claude = {error: "claude が見つからない"}' "$test_dir/usage.base.json" >"$test_dir/usage.json"
+run implement 小さい
+expect_pick_wait implement $((now + 7000))
+pick_wait
+echo $((now - 100)) >"$test_dir/dispatch-resume"
+run implement 小さい
+expect_pick_wait implement $((now + 3600))
+echo 'PASS usage-wait: pick が終了 2 のときは、読み直さず、squad-dispatch-pick の 再開: の行の時刻で待つ。待ちが読んだ使用率が Claude を読めない・Codex が近くないときも同じ時刻で、60 分後にしない。時刻が過ぎていれば 60 分後'
+
+pick_wait
+rm -f "$test_dir/dispatch-resume"
+run implement 小さい
+expect_status 1
+[[ $(wakeup_count) == 0 && -z $(<"$test_dir/usage-reads") ]]
+grep -qF 'squad-dispatch-pick の出力を読めなかった' "$test_dir/err"
+for bad in '' abc 12x '-5' '1.5'; do
+	pick_wait
+	printf '%s\n' "$bad" >"$test_dir/dispatch-resume"
+	run implement 小さい
+	expect_status 1
+	[[ $(wakeup_count) == 0 ]]
+	grep -qF 'squad-dispatch-pick の出力を読めなかった' "$test_dir/err"
+done
+echo 'PASS usage-wait: pick が終了 2 で 再開: の行がない、または数でないときは、待たずに終了 1'
+
+reset
+set_roster claude-implementer
+usage 85 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
+jq '.claude.session = null' "$test_dir/usage.json" >"$test_dir/usage.tmp" && mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+run implement 小さい
 expect_status 3
-expect_out "使用率の待ち: fix を $(iso $((now + 3600))) まで待つ。待ち始め: $(iso "$now")。両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す"
-echo 'PASS usage-wait: 読み直しに失敗したときは、60 分後に読み直す'
+expect_out "使用率の待ち: implement を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude 週 85%"
+reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+jq '.claude.session = null' "$test_dir/usage.json" >"$test_dir/usage.tmp" && mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%。工程: implement'
+echo 'PASS usage-wait: Claude の session が null なら週の枠だけで判定し、要約に 5 時間を出さない'
+
+reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 95 $((now - 20)) 10 $((now + 100000)) true
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 20%・5 時間 0%。工程: implement'
+[[ $(wakeup_count) == 0 ]]
+reset
+set_roster claude-implementer
+usage 95 $((now - 20)) 10 $((now + 100000)) 10 $((now + 100000)) true
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 0%・5 時間 10%。工程: implement'
+reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+jq '.claude.week.used_percent = 0 | .claude.week.resets_at = null' "$test_dir/usage.json" >"$test_dir/usage.tmp" && mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（片ランタイムの構成）。Claude 週 0%・5 時間 10%。工程: implement'
+echo 'PASS usage-wait: Claude のリセット時刻が now 以前の枠は使用率 0 とみなし、待たない'
+
+reset
+set_roster claude-implementer
+usage 20 $((now + 100000)) 90 $((now + 100000)) 10 $((now + 100000)) true
+jq '.claude.session.resets_at = null' "$test_dir/usage.json" >"$test_dir/usage.tmp" && mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+run implement 小さい
+expect_status 0
+expect_out $'ロール: claude-implementer\n振り分け: Claude（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。Claude: 使用率・リセット時刻を読めなかった）。工程: implement'
+[[ $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait: Claude の 80% 以上の枠にリセット時刻がなければ、60 分後に待たず、読めなかったものとして扱う'
 
 reset
 echo 1 >"$test_dir/dispatch-status"

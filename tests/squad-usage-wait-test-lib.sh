@@ -19,12 +19,18 @@ cat >"$test_dir/monitor/squad-dispatch-pick" <<'EOF'
 #!/usr/bin/env bash
 dir=$USAGE_WAIT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/dispatch-calls"
+code=$(<"$dir/dispatch-status")
+out=$dir/dispatch-out
 if [[ ${!#} == --allow-near && -f $dir/dispatch-near-status ]]; then
-	cat "$dir/dispatch-near-out" 2>/dev/null || true
-	exit "$(<"$dir/dispatch-near-status")"
+	code=$(<"$dir/dispatch-near-status")
+	out=$dir/dispatch-near-out
 fi
-cat "$dir/dispatch-out" 2>/dev/null || true
-exit "$(<"$dir/dispatch-status")"
+cat "$out" 2>/dev/null || true
+if [[ $code == 2 ]]; then
+	printf 'ロール: なし\n振り分け: %s\n' "$(<"$dir/dispatch-none-line")"
+	[[ ! -f $dir/dispatch-resume ]] || printf '再開: %s\n' "$(<"$dir/dispatch-resume")"
+fi
+exit "$code"
 EOF
 cat >"$test_dir/monitor/squad-usage-read" <<'EOF'
 #!/usr/bin/env bash
@@ -220,6 +226,12 @@ usage() {
 		'{read_at: $read, claude: {week: {used_percent: $cw, resets_at: $cwr}, session: {used_percent: $cs, resets_at: $csr}},
 			codex: {week: {used_percent: $xw, resets_at: $xwr}, allowed: $xa}}' >"$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
+	jq -r --argjson now "$now" '
+		[(.claude | [.week, .session | select(. != null and .used_percent >= 80) | .resets_at | fromdateiso8601] | max),
+			(.codex | if .week.used_percent >= 80 then (.week.resets_at | fromdateiso8601)
+				elif .allowed == false then ([$now + 3600, (.week.resets_at | fromdateiso8601)] | min) else null end)]
+		| map(select(. != null)) | if length > 0 then min else empty end' "$test_dir/usage.json" >"$test_dir/dispatch-resume"
+	[[ -s $test_dir/dispatch-resume ]] || rm -f "$test_dir/dispatch-resume"
 }
 
 fixture issue-list | jq '.issues = [] | .has_more = false | .total = 0' >"$test_dir/issue-list.base.json"
@@ -281,7 +293,7 @@ reset() {
 	cp "$test_dir/usage.base.json" "$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
 	echo 0 >"$test_dir/dispatch-status"
-	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status"
+	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status" "$test_dir/dispatch-resume"
 }
 run() {
 	status=0
@@ -381,4 +393,6 @@ near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の�
 proceed_note_line() {
 	printf '人間の答えで進める（期限 %s、答えのタスク %s）' "$(iso "$1")" "$2"
 }
-both_near='上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%'
+pick_none='なし（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上。Codex は週の使用率が 80% 以上）。Claude 週 85%（使ってよい量 40%）・5 時間 90%、Codex 週 82%（使ってよい量 40%）'
+printf '%s' "$pick_none" >"$test_dir/dispatch-none-line"
+both_near="両ランタイムが上限に近い: $pick_none"
