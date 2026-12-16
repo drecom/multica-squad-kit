@@ -259,8 +259,11 @@ limit_apply() {
 }
 
 limit_note_text() {
-	local IFS=。
-	printf '%s' "${limit_notes[*]-}"
+	local text= note
+	for note in ${limit_notes[@]+"${limit_notes[@]}"}; do
+		text=${text:+${text}。}$note
+	done
+	printf '%s' "$text"
 }
 
 evaluate_usage() {

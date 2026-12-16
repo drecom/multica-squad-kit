@@ -983,6 +983,16 @@ expect_status 0
 [[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$t_default")" ]] || fail "dispatch の引数: $(dispatch_calls)"
 grep -qF '。上限のエラーの期限を読めなかった。工程: principal' "$test_dir/out"
 expect_no_write
+lp_roster=dual lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+touch "$test_dir/comments-fail-task-old"
+put_page claude-principal 1 "$(quiet_task q1 claude-principal $((now - 1000)))"
+put_guide claude-principal 1 "$(guide_for $((now - 1000)) page-1)"
+put_page claude-principal 2 "$(quiet_task q2 claude-principal $((now - 2000)))"
+put_guide claude-principal 2 "$(guide_for $((now - 1000)) page-1)"
+run principal 診断
+expect_status 0
+grep -qF '振り分け: Codex（理由）。Codex 週 10%。上限のエラーの記録を一部読めなかった。上限のエラーの期限を読めなかった。工程: principal' "$test_dir/out" || fail "注記が 2 件とも 。 でつながっていない: $(<"$test_dir/out")"
 echo 'PASS usage-wait pick: 期限の行を書けない、読めないときは、注記を添え、読めないときは書かず失敗の 7 日後を使う'
 
 lp_setup "$reached_error" 85
