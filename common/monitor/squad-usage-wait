@@ -259,7 +259,8 @@ limit_apply() {
 	done <"$notes_file"
 	if [[ $(jq -r '.records | length > 0' <<<"$records") == true ]]; then
 		if marked=$(answer_marked_tasks "$squad_id") && topups=$(topup_lines "$marked" "$squad_id" "$leader"); then
-			records=$(jq -c --argjson topups "$topups" '.records |= map(select(. as $r | any($topups[]; .answered > $r.f) | not))' <<<"$records") || return 1
+			printf '%s\n' "$topups" >"$work_dir/topup-lines.json"
+			records=$(jq -c --slurpfile topups "$work_dir/topup-lines.json" '.records |= map(select(. as $r | any($topups[0][]; .answered > $r.f) | not))' <<<"$records") || return 1
 			marked_ok=true
 		else
 			limit_notes+=('上限のエラーの期限を読めなかった')

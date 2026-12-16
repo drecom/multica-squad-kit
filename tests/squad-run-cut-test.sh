@@ -552,7 +552,7 @@ roster_fixture() {
 		name=${pair#*:}
 		agent_record "$id" "$name" >"$stub_dir/agent-$id.json"
 	done
-	echo "[{\"member_type\":\"agent\",\"member_id\":\"$LEADER\"},{\"member_type\":\"agent\",\"member_id\":\"$IMPL\"},{\"member_type\":\"agent\",\"member_id\":\"$FIXER\"},{\"member_type\":\"agent\",\"member_id\":\"$DESIGNER\"},{\"member_type\":\"agent\",\"member_id\":\"$CODEX\"}]" >"$stub_dir/members.json"
+	echo "[{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$LEADER\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$IMPL\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$FIXER\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$DESIGNER\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$CODEX\"}]" >"$stub_dir/members.json"
 }
 state_cut() { comment "$1" agent "$2" "$3" '' $'区切り: 1\n済んだこと: a\n残り: b\n次に読む場所: c'; }
 
