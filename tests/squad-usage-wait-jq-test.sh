@@ -15,7 +15,7 @@ bounded_values() {
 while IFS= read -r value; do
 	case $value in
 	'"$1"' | '"$FAIL_SAFE_SECONDS"' | '"$WAIT_MARK"' | '"$answer_id"' | '"$answered"' | '"$claude_role"' | '"$codex_role"' | '"$cutoff"' | '"$expiry"') ;;
-	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$process"' | '"$role"') ;;
+	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$post_parent"' | '"$process"' | '"$role"') ;;
 	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
 	'"claude-$suffix"' | '"codex-$suffix"' | '"$([[ -n $carried ]] && echo true || echo false)"') ;;
 	*) fail "jq の引数に渡す値が、件数の増えない値の一覧にない: $value" ;;
@@ -45,7 +45,7 @@ new_line=$(answer_line 進める "$answer_t" $((now + 7200)))
 expect_out "$new_line"
 [[ $(posted_count) == 2 ]]
 assert_jq -s --arg cancel "$(cancel_body eff1)" --arg line "$new_line" \
-	'.[0] == {issue: "task-act", parent: "eff1", content: ($cancel + "\n")} and .[1] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
+	'.[1] == {issue: "task-act", parent: "eff1", content: ($cancel + "\n")} and .[0] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
 assert_jq -s 'any(.[]; .[0] == "issue" and .[1] == "comment" and .[2] == "list" and .[3] == "task-old")' "$test_dir/calls.jsonl"
 assert_jq -s 'any(.[]; .[2:4] == ["delete", "task-old"])' "$test_dir/metadata-calls.jsonl"
 assert_no_rejected_calls

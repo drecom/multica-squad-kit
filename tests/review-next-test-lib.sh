@@ -7,13 +7,14 @@ test_dir=$(mktemp -d "$PWD/tmp/review-next-test.XXXXXX")
 source "$root/tests/arg-limit-lib.sh"
 trap 'arg_limit_finish $? "$test_dir"' EXIT
 export REVIEW_NEXT_TEST_DIR=$test_dir REVIEW_NEXT_TEST_ROOT=$root REVIEW_WAIT_TEST_DIR=$test_dir
-unset MULTICA_AGENT_ID
+unset MULTICA_AGENT_ID MULTICA_TASK_ID MULTICA_TASK_ENV_FILE
 source "$root/common/monitor/squad-cli-lib"
 squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
-mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
+mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
+cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$test_dir/monitor/"
+cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -57,10 +58,16 @@ case "${1-} ${2-} ${3-}" in
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
+"issue runs test-issue") stub emit issue-runs "$dir/runs.json" ;;
 'issue comment add')
 	[[ ! -f $dir/post-fail ]] || { echo 'CLI mock comment add failure' >&2; exit 1; }
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	file=$(jq -er 'index("--content-file") as $i | .[$i+1]' <<<"$args")
+	if [[ -f $dir/reject-add ]]; then
+		jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/rejected.jsonl"
+		cat "$dir/reject-add" >&2
+		exit 1
+	fi
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
 	stub posted issue-comment-add posted-comment ;;
 *) echo "Unexpected mock call: $*" >&2; exit 1 ;;
@@ -151,12 +158,16 @@ reset() {
 	: >"$test_dir/calls-gh.jsonl"
 	: >"$test_dir/watch-calls"
 	: >"$test_dir/posted.jsonl"
+	: >"$test_dir/rejected.jsonl"
+	printf '[]' >"$test_dir/runs.json"
+	unset MULTICA_TASK_ID
 	: >"$test_dir/paths-refs"
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/state-calls"
 	rm -f "$test_dir/state-fail" "$test_dir/state-show" "$test_dir/state-out"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	rm -f "$test_dir/compare-fail"
+	rm -f "$test_dir/reject-add"
 	rm -f "$test_dir/comments-fail" "$test_dir/labels-fail" "$test_dir/post-fail" "$test_dir/pr-fail" "$test_dir/files-fail"
 	echo 0 >"$test_dir/watch-status"
 	echo absent >"$test_dir/paths-mode"
@@ -166,6 +177,17 @@ reset() {
 	set_roster claude-implementer orchestrator "${all_roles[@]}" archived-qa other-ux-reviewer
 	set_issue_labels label-dev
 	set_files README.md
+}
+reply_run_id=fixture-id-000014
+reply_uuid=$(printf '%s-%s-%s-%s-%s' 0123abcd 4567 89ef 0123 456789abcdef)
+set_reply_run() {
+	local trigger=$1 ids=${2:-[]}
+	fixture issue-runs comment | jq --arg id "$reply_run_id" --arg trigger "$trigger" --argjson ids "$ids" \
+		'. + {id: $id, status: "running", trigger_comment_id: $trigger, delivered_comment_ids: [], coalesced_comment_ids: $ids}' | jq -s '.' >"$test_dir/runs.json"
+	export MULTICA_TASK_ID=$reply_run_id
+}
+reject_reply() {
+	printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$reply_uuid" >"$test_dir/reject-add"
 }
 run() {
 	status=0

@@ -36,6 +36,7 @@ if ! jq -e '(.id | type == "string" and length > 0)
 	warn 'タスクを読めない'
 	exit 1
 fi
+squad_cli_reply_parent "$task" "$trigger" || exit $?
 id=$(jq -r '.id' <<<"$issue")
 identifier=$(jq -r '.identifier' <<<"$issue")
 metadata=$(jq -c '.metadata' <<<"$issue")
@@ -53,14 +54,15 @@ fail_link() {
 }
 
 post_no_integration_notice() {
-	local repo=${url#https://github.com/} body
+	local repo=${url#https://github.com/} body notice notice_status=0
 	repo=${repo%/pull/*}
 	mkdir -p tmp || return 0
 	body=$(mktemp tmp/pr-link-notice.XXXXXX) || return 0
 	printf '/note\n連携なしの知らせ: %s\n\n%s を、このプロジェクトでは GitHub 連携なしとして扱います。サーバーが 120 秒待っても PR を見つけなかったためです。この PR をタスクの画面で紐付ける必要はなく、このあとの PR では紐付けを待ちません。マージのあとタスクが done にならなければ、人間が done にしてください。連携しているはずなら、ワークスペースの設定のコードの画面で %s がつながっていることを確認してください。このリポジトリの PR が 1 つでも紐付けば、次の PR から連携ありの扱いに戻ります。\n' \
 		"$url" "$repo" "$repo" >"$body" 2>/dev/null || { rm -f -- "$body"; return 0; }
-	squad_cli_read issue-comment-add "$id" "$trigger" "$body" >/dev/null 2>&1 || :
+	notice=$(squad_cli_reply_post "$id" "$trigger" "$body" 2>/dev/null) || notice_status=$?
 	rm -f -- "$body"
+	if ((notice_status == 5)); then printf '%s\n' "$notice"; fi
 	return 0
 }
 

@@ -25,7 +25,12 @@ if [[ -f $dir/state-fail ]]; then
 fi
 echo '今の状態: 書いた 16 行'
 STATE
-chmod +x "$test_dir/monitor/squad-cli-lib" "$test_dir/monitor/squad-task-post" "$test_dir/monitor/squad-task-state"
+cat >"$test_dir/monitor/squad-task-id" <<'TASKID'
+#!/bin/bash
+[[ -n ${MULTICA_TASK_ID-} ]] || exit 1
+printf '%s\n' "$MULTICA_TASK_ID"
+TASKID
+chmod +x "$test_dir/monitor/squad-cli-lib" "$test_dir/monitor/squad-task-post" "$test_dir/monitor/squad-task-state" "$test_dir/monitor/squad-task-id"
 export REAL_STATE=$real_state
 script=$test_dir/monitor/squad-task-post
 
@@ -41,8 +46,12 @@ case "${1-} ${2-} ${3-}" in
 	cat "$dir/issue.json" ;;
 "issue comment add")
 	flag post-fail && { echo 'multica: 投稿できません' >&2; exit 1; }
+	flag reject-add && { cat "$dir/reject-add" >&2; exit 1; }
 	[[ -f $4 || $* == *"--content-file "* ]] || exit 99
 	if flag id-unreadable; then echo '{"ok":true}'; else echo '{"id":"c-new"}'; fi ;;
+"issue runs "*)
+	flag runs-fail && { echo 'multica: 実行の一覧を読めません' >&2; exit 1; }
+	cat "$dir/runs.json" ;;
 "issue status "*)
 	if flag status-fail; then echo 'multica: 状態を変えられません' >&2; exit 1; fi ;;
 *)
@@ -241,3 +250,81 @@ expect_status 0 'ID を読めないときセクションは書かない'
 expect_calls 'squad-task-state' 'ID を読めないときセクションは書かない' not
 
 echo 'PASS squad-task-post: 投稿のあと状態の前にセクションを書き、投稿できなければ状態を変えず、状態の失敗は 3 で返す'
+
+trigger_id=$(printf '%s-%s-%s-%s-%s' 0123abcd 4567 89ef 0123 456789abcdef)
+run_id=fixture-id-000014
+set_run() {
+	local trigger=$1
+	jq --arg id "$run_id" --arg trigger "$trigger" '.[0][0] + {id: $id, trigger_comment_id: $trigger, status: "running"} | [.]' \
+		"$root/tests/fixtures/cli/issue-runs.json" >"$stub_dir/runs.json"
+	export MULTICA_TASK_ID=$run_id
+}
+reject_add() {
+	printf 'Error: 409 parent_id x is not a comment this task may reply under; set parent_id (--parent) to %s or a coalesced comment id' "$trigger_id" >"$stub_dir/reject-add"
+}
+mismatch_line="返信先: 合わない 親: c-parent きっかけ: $trigger_id まとめて届いた: なし"
+
+reset
+set_run "$trigger_id"
+run "$TASK" --status in_review --content-file "$body" --parent "$trigger_id" "${human[@]}"
+expect_status 0 '親がきっかけと合う'
+expect_calls "--parent $trigger_id" '親がきっかけと合う: 親の指定'
+expect_calls "multica issue status $TASK in_review" '親がきっかけと合う: 状態の変更'
+
+reset
+set_run "$trigger_id"
+run "$TASK" --status in_review --content-file "$body" --parent c-parent "${human[@]}"
+expect_status 5 '親がきっかけと合わない'
+[[ $out == "$mismatch_line" ]] || fail "親がきっかけと合わない: 出力が違います: $out"
+expect_calls 'issue comment add' '親がきっかけと合わない: 投稿しない' not
+expect_calls 'issue status' '親がきっかけと合わない: 状態は変えない' not
+expect_calls 'squad-task-state' '親がきっかけと合わない: セクションは書かない' not
+MULTICA_TASK_ID= run "$TASK" --status blocked --content-file "$body" --parent c-parent
+expect_status 0 '実行の ID がなければ照らさない'
+
+reset
+set_run "$trigger_id"
+run "$TASK" --status blocked --content-file "$body"
+expect_status 0 '親を省けば照らさない'
+expect_calls "multica issue comment add $TASK --content-file $body --output json" '親を省けば照らさない: 親なしの投稿'
+
+reset
+set_run "$trigger_id"
+touch "$stub_dir/runs-fail"
+run "$TASK" --status blocked --content-file "$body" --parent c-parent
+expect_status 0 '実行の一覧を読めなければ照らさない'
+
+reset
+set_run "$trigger_id"
+touch "$stub_dir/runs-fail"
+reject_add
+run "$TASK" --status in_review --content-file "$body" --parent c-parent "${human[@]}"
+expect_status 5 '投稿が拒否される'
+[[ $out == "返信先: 拒否 親: c-parent 示された親: $trigger_id" ]] || fail "投稿が拒否される: 出力が違います: $out"
+expect_calls 'issue status' '投稿が拒否される: 状態は変えない' not
+expect_calls 'squad-task-state' '投稿が拒否される: セクションは書かない' not
+[[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '投稿が拒否される: 投稿の試みは 1 回だけです'
+rm -f "$stub_dir/reject-add" "$stub_dir/runs-fail"
+run "$TASK" --status in_review --content-file "$body" --parent "$trigger_id" "${human[@]}"
+expect_status 0 '示された親でやり直す'
+expect_calls "--parent $trigger_id" '示された親でやり直す: 親の指定'
+expect_calls "multica issue status $TASK in_review" '示された親でやり直す: 状態の変更'
+
+reset
+set_run "$trigger_id"
+printf 'Error: 409 comment-triggered tasks cannot create top-level comments; set parent_id (--parent) to %s or a coalesced comment id' "$trigger_id" >"$stub_dir/reject-add"
+run "$TASK" --status blocked --content-file "$body"
+expect_status 5 '親なしの投稿が拒否される'
+[[ $out == "返信先: 拒否 親: なし 示された親: $trigger_id" ]] || fail "親なしの投稿が拒否される: 出力が違います: $out"
+expect_calls 'issue status' '親なしの投稿が拒否される: 状態は変えない' not
+
+reset
+set_run "$trigger_id"
+printf 'Error: 409 squad leader recorded no_action; comments are not allowed for this task' >"$stub_dir/reject-add"
+run "$TASK" --status blocked --content-file "$body" --parent "$trigger_id"
+expect_status 1 '返信先でない 409'
+[[ $out != *返信先:* ]] || fail "返信先でない 409: 返信先の行が出ています: $out"
+expect_calls 'issue status' '返信先でない 409: 状態は変えない' not
+unset MULTICA_TASK_ID
+
+echo 'PASS squad-task-post: 親をきっかけと照らし、合わないか拒否されたら 5 で、投稿も状態も書かない'

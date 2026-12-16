@@ -125,6 +125,7 @@ tests/squad-cli-lib-control-test.sh 10
 tests/squad-cli-lib-count-test.sh 1
 tests/squad-cli-lib-fence-test.sh 3
 tests/squad-cli-lib-gh-test.sh 95
+tests/squad-cli-lib-reply-parent-test.sh 10
 tests/squad-cli-lib-test.sh 71
 tests/squad-dependabot-merge-advance-ci-change-test.sh 60
 tests/squad-dependabot-merge-advance-ci-origin-test.sh 48
@@ -151,6 +152,7 @@ tests/squad-pr-watch-ci-arg-limit-test.sh 17
 tests/squad-pr-watch-ci-handoff-test.sh 94
 tests/squad-pr-watch-ci-monitor-test.sh 107
 tests/squad-pr-watch-ci-now-test.sh 41
+tests/squad-pr-watch-ci-reply-parent-test.sh 13
 tests/squad-pr-watch-ci-test.sh 89
 tests/squad-pr-watch-ci-wait-body-test.sh 31
 tests/squad-pr-watch-ci-wait-expect-test.sh 45
@@ -162,6 +164,7 @@ tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
 tests/squad-pr-watch-design-version-test.sh 6
 tests/squad-pr-watch-fold-no-integration-test.sh 25
 tests/squad-pr-watch-fold-test.sh 9
+tests/squad-pr-watch-link-reply-parent-test.sh 7
 tests/squad-pr-watch-link-retry-mark-test.sh 69
 tests/squad-pr-watch-link-retry-test.sh 105
 tests/squad-pr-watch-register-test.sh 58
@@ -203,6 +206,7 @@ tests/squad-review-next-decide-merge-test.sh 33
 tests/squad-review-next-decide-merge-update-test.sh 70
 tests/squad-review-next-decide-pr-test.sh 61
 tests/squad-review-next-decide-recognize-test.sh 104
+tests/squad-review-next-decide-reply-parent-test.sh 56
 tests/squad-review-next-decide-retry-test.sh 106
 tests/squad-review-next-decide-rework-record-merge-test.sh 95
 tests/squad-review-next-decide-rework-record-test.sh 61
