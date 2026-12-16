@@ -95,7 +95,7 @@ run_cmd ci-wait test-issue orchestrator trigger-comment
 [[ $status == 0 && $output == "CI $head: 失敗あり"$'\nCI / test' ]]
 assert_cleared
 assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
-echo 'PASS ci-wait: 失敗の投稿が拒否されたら 5 を返して待ちの記録と規則を残し、直した親で流し直せば片づく'
+echo 'PASS ci-wait: 失敗の投稿が拒否されたら 5 を返して待ちの記録と規則を残し、直した親で再実行すれば片づく'
 
 wait_fixture
 old_wait
