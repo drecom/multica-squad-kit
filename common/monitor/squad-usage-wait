@@ -813,7 +813,7 @@ answer_state() {
 		limit_text="上限のエラーの記録: ${watch_model} は $(rfc3339 "$limit_until") まで"
 		evaluated=$(jq -c --argjson until "$limit_until" --arg text "$limit_text" '
 			.claude |= ((. + {ok: true, text: (if (.near // false) then .text + "。" + $text else "Claude の" + $text end),
-				resume: ([(.resume // 0), $until] | max), near: true}) | del(.error))' <<<"$evaluated") || return 1
+				summary: (.summary // $text), resume: ([(.resume // 0), $until] | max), near: true}) | del(.error))' <<<"$evaluated") || return 1
 	fi
 	if [[ -n $suffix ]]; then
 		has_claude=$(jq --arg r "claude-$suffix" 'has($r)' <<<"$roles")

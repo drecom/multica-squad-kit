@@ -376,3 +376,13 @@ run_answer planner 待つ ans1
 expect_status 0
 assert_jq -s 'any(.[]; .[2] == "delete" and .[3] == "task-old")' "$test_dir/metadata-calls.jsonl"
 echo 'PASS usage-wait answer: 効いている期限の行を持つタスクのマークは外さず、期限の行がなければ今までどおり外す'
+
+lp_roster=dual ans_limit "$reached_error" 85
+jq '.claude = {error: "表示を読めない"}' "$test_dir/usage.json" >"$test_dir/usage.tmp"
+mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator old1 $((answer_t - 1000)) "$(answer_line 進める $((answer_t - 1000)) $((now + 5000)))"
+run_answer principal 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 5000)) "$(lp_text "$t_default")、Codex 週 10%。前の答えの期限を引き継いだ")"
+echo 'PASS usage-wait answer: 両ランタイムで Claude の表示だけ読めず記録があるとき、空きの文言は記録の文言から始まる'
