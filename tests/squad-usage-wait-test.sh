@@ -775,3 +775,288 @@ echo 'PASS usage-wait: 読むロールは、選ぶロールと同じモデル名
 source_case '12/15 に導入先で出た時刻つきの全文' '.' '' "You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue." '' \
 	"$(record_json r1 "$(jq -nr '"2026-12-17T02:00:00Z" | fromdateiso8601')")" "$no_notes"
 echo 'PASS usage-wait: 日付つきの時刻と ?from=cc_cli_limit_message のついた全文から、再開の時刻を読む'
+
+lp_setup() {
+	fable_planner
+	if [[ -n ${lp_roster-} ]]; then
+		set_roster "${dual[@]}"
+		printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+	fi
+	[[ -z ${1-} ]] || put_page planner 1 "$(make_task r1 planner "${lp_f:-$f_at}" "$1")"
+	case ${2-85} in
+	unreadable) unread_usage ;;
+	norow) ;;
+	*) set_models "$(fable_row "${2-85}" "${lp_r:-$((now + 7200))}")" ;;
+	esac
+}
+unread_usage() {
+	echo 1 >"$test_dir/usage-status"
+	: >"$test_dir/usage.json"
+}
+lp_text() { printf '上限のエラーの記録: Fable は %s まで' "$(iso "$1")"; }
+t_line() { printf '上限のエラーの期限: 実行: %s。モデル: Fable。失敗の時刻: %s。期限: %s。スクワッド: squad-test。\n' "$1" "$(iso "$2")" "$(iso "$3")"; }
+expect_t_line() {
+	[[ $(posted_count) == 1 && $(metadata_count) == 1 ]] || fail "期限の行を 1 件だけ書くはずが、コメント $(posted_count) 件・マーク $(metadata_count) 件"
+	[[ $(jq -r '.content' "$test_dir/posted-comments.jsonl") == "$(t_line "$1" "$2" "$3")" ]] || fail "期限の行が違う: $(jq -r '.content' "$test_dir/posted-comments.jsonl")"
+	assert_jq -s '.[0] | .issue == "test-issue" and .parent == ""' "$test_dir/posted-comments.jsonl"
+	assert_jq -s '.[0] | . as $a | ["issue", "metadata", "set", "test-issue", "--key", "usage_answer_squad", "--value", "squad-test", "--type", "string", "--output", "json"] | . == $a' "$test_dir/metadata-calls.jsonl"
+}
+same_as_none() {
+	local out_before code_before=$status
+	out_before=$(<"$test_dir/out")
+	rm -f "$test_dir"/tasks-*
+	run "$@"
+	[[ $status == "$code_before" && $(<"$test_dir/out") == "$out_before" ]] || { printf '記録なしと同じはずが違う\n記録あり(%s): %s\n記録なし(%s): %s\n' "$code_before" "$out_before" "$status" "$(<"$test_dir/out")" >&2; exit 1; }
+}
+r_t=$((now + 7200))
+
+lp_setup "$reached_error" 85
+run planner
+expect_status 3
+expect_out "使用率の待ち: planner を $(iso "$r_t") まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Claude Fable 週 85%。$(lp_text "$r_t")"
+expect_wake_at "$r_t"
+expect_t_line r1 "$f_at" "$r_t"
+lp_roster=dual lp_setup "$reached_error" 85
+printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+run principal 診断
+expect_status 0
+[[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$r_t")" ]] || fail "dispatch の引数: $(dispatch_calls)"
+grep -qx 'ロール: codex-principal' "$test_dir/out"
+expect_t_line r1 "$f_at" "$r_t"
+run planner
+expect_status 3
+echo 'PASS usage-wait pick: 時刻のない上限のエラーのあと、Fable の週が 80% 以上なら期限はその週のリセットで、期限の行を 1 件書く。planner は待ち、principal には --claude-limit-until を渡す'
+
+lp_setup "$reached_error" unreadable
+run planner
+expect_status 4
+t_default=$((f_at + 604800))
+grep -qF "$(lp_text "$t_default")" "$test_dir/out"
+[[ $(wakeup_count) == 0 ]]
+expect_no_write
+lp_setup "$reached_error" norow
+run planner
+expect_status 4
+grep -qF "$(lp_text "$t_default")" "$test_dir/out"
+expect_no_write
+lp_roster=dual lp_setup "$reached_error" unreadable
+run principal 診断
+[[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$t_default")" ]] || fail "dispatch の引数: $(dispatch_calls)"
+expect_no_write
+echo 'PASS usage-wait pick: 時刻がなく、表示を読めない（または Fable の行だけない）ときは、失敗の 7 日後を期限にして、書かない'
+
+lp_f=$((now - 604800 - 3600)) lp_setup "$reached_error" unreadable
+run planner
+expect_status 0
+grep -qF '使用率を読めないため' "$test_dir/out"
+same_as_none planner
+lp_roster=dual lp_f=$((now - 604800 - 3600)) lp_setup "$reached_error" unreadable
+run principal 診断
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
+echo 'PASS usage-wait pick: 期限が過ぎた記録は、記録がないときと同じに選び、--claude-limit-until を渡さない'
+
+lp_f=$((now - 604800 - 3600)) lp_setup "$reached_error" 85
+run planner
+expect_status 3
+! grep -qF '上限のエラーの記録' "$test_dir/out"
+expect_no_write
+same_as_none planner
+lp_setup "$reached_error" 79
+run planner
+expect_status 0
+expect_no_write
+same_as_none planner
+lp_roster=dual lp_setup "$reached_error" 79
+run principal 診断
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
+expect_no_write
+echo 'PASS usage-wait pick: 失敗が週のリセット前で今の週が 85%（7-3）、または今の週が 79%（11-1）なら、記録がないときと同じで、書かない'
+
+lp_setup '' 85
+run planner
+expect_status 3
+! grep -qF '上限のエラーの記録' "$test_dir/out"
+expect_no_write
+lp_setup '' unreadable
+run planner
+expect_status 0
+lp_roster=dual lp_setup '' unreadable
+run principal 診断
+expect_status 0
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
+lp_setup "$reached_error" unreadable
+: >"$test_dir/tasks-planner-1.fail"
+run planner
+expect_status 0
+grep -qF '。上限のエラーの記録を読めなかった' "$test_dir/out"
+echo 'PASS usage-wait pick: 記録がない、または記録を読めないときは、これまでどおりで終了 3 にならない'
+
+lp_setup "$reached_error" unreadable
+run planner
+expect_status 4
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator l1 $((now - 300)) "$(t_line r1 "$f_at" $((now + 4000)))"
+run planner
+expect_status 3
+grep -qF "$(lp_text $((now + 4000)))" "$test_dir/out"
+expect_wake_at $((now + 4000))
+add_task_comment comments-task-old.json agent orchestrator l0 $((now - 900)) "$(t_line r1 "$f_at" $((now + 3000)))"
+: >"$test_dir/wakeups.jsonl"
+cp "$test_dir/rules.base.json" "$test_dir/rules.json"
+run planner
+expect_status 3
+expect_wake_at $((now + 3000))
+tl_case() {
+	lp_setup "$reached_error" unreadable
+	set_marked task-old:DEMO-1
+	add_task_comment comments-task-old.json "$2" "$3" l1 $((now - 300)) "$1"
+	run planner
+	expect_status 4
+	grep -qF "$(lp_text "$t_default")" "$test_dir/out"
+}
+tl_case "$(t_line r1 "$f_at" $((now + 4000)))" agent other-agent
+tl_case "$(t_line r1 "$f_at" $((now + 4000)))" member orchestrator
+tl_case "$(t_line r1 "$f_at" $((now + 4000)) | sed 's/squad-test/squad-other/')" agent orchestrator
+tl_case "$(t_line r2 "$f_at" $((now + 4000)))" agent orchestrator
+tl_case "$(t_line r1 "$f_at" "$f_at")" agent orchestrator
+tl_case "$(t_line r1 "$f_at" $((f_at + 8 * 86400 + 1)))" agent orchestrator
+tl_case "$(t_line r1 "$f_at" $((now + 4000)) | sed 's/。$//')" agent orchestrator
+echo 'PASS usage-wait pick: 期限の行は、リーダーが書き、実行・スクワッドが合い、期限が失敗の後 8 日以内の行だけを使い、同じ実行では一番古い行を使う'
+
+lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator l1 $((now - 300)) "$(t_line r1 "$f_at" $((now + 4000)))"
+run planner
+expect_status 3
+grep -qF "$(lp_text "$r_t")" "$test_dir/out"
+expect_no_write
+echo 'PASS usage-wait pick: 表示が 80% 以上のときの期限は表示のリセットで、実行の期限の行があれば書き足さない'
+
+lp_setup "$reached_error" 85
+touch "$test_dir/apply-writes"
+run planner
+expect_status 3
+expect_t_line r1 "$f_at" "$r_t"
+run planner
+expect_status 3
+[[ $(posted_count) == 1 ]] || fail '2 回目の pick で期限の行を書き足した'
+unread_usage
+USAGE_WAIT_TEST_NOW=$((r_t - 1)) run planner
+expect_status 3
+grep -qF "$(lp_text "$r_t")" "$test_dir/out"
+expect_wake_at "$r_t"
+[[ $(posted_count) == 1 ]]
+USAGE_WAIT_TEST_NOW=$((r_t + 1)) run planner
+expect_status 0
+grep -qF '使用率を読めないため' "$test_dir/out"
+! grep -qF '上限のエラーの記録' "$test_dir/out"
+[[ $(posted_count) == 1 ]]
+rm -f "$test_dir"/tasks-*
+USAGE_WAIT_TEST_NOW=$((r_t + 1)) run planner
+expect_status 0
+echo 'PASS usage-wait pick: 期限の行は 1 件だけ書き、表示が読めなくなっても、リセット直前は効き、リセット直後は記録なしと同じになる'
+
+lp_setup "$reached_error" 85
+touch "$test_dir/comment-add-fail-test-issue"
+run planner
+expect_status 3
+grep -qF '。上限のエラーの期限を残せなかった' "$test_dir/out"
+expect_no_write
+lp_setup "$reached_error" 85
+touch "$test_dir/metadata-set-fail"
+run planner
+expect_status 3
+grep -qF '。上限のエラーの期限を残せなかった' "$test_dir/out"
+lp_roster=dual lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+touch "$test_dir/comments-fail-task-old"
+run principal 診断
+expect_status 0
+[[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$r_t")" ]] || fail "dispatch の引数: $(dispatch_calls)"
+grep -qF '。上限のエラーの期限を読めなかった。工程: principal' "$test_dir/out"
+expect_no_write
+lp_roster=dual lp_setup "$reached_error" unreadable
+set_marked task-old:DEMO-1
+touch "$test_dir/comments-fail-task-old"
+run principal 診断
+expect_status 0
+[[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$t_default")" ]] || fail "dispatch の引数: $(dispatch_calls)"
+grep -qF '。上限のエラーの期限を読めなかった。工程: principal' "$test_dir/out"
+expect_no_write
+echo 'PASS usage-wait pick: 期限の行を書けない、読めないときは、注記を添え、読めないときは書かず失敗の 7 日後を使う'
+
+lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
+run planner
+expect_status 3
+expect_out "$(wait_answer_line planner $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "上限に近い枠: Claude Fable 週 85%。$(lp_text "$r_t")")"
+expect_wake_at $((now + 5000))
+lp_r=$((now + 100000)) lp_setup "$reached_error" 85
+run planner
+expect_status 4
+lp_r=$((now + 100000)) lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator rec1 $((now - 500)) "$(answer_line 待つ $((now - 600)) $((now + 5000)))"
+run planner
+expect_status 3
+expect_out "$(wait_answer_line planner $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "上限に近い枠: Claude Fable 週 85%。$(lp_text $((now + 100000)))")"
+lp_r=$((now + 100000)) lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
+run planner
+expect_status 3
+expect_out "$(proceed_wait_line planner $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "上限に近い枠: Claude Fable 週 85%。$(lp_text $((now + 100000)))")"
+echo 'PASS usage-wait pick: 「待つ」「進める」の答えが効いているときは、期限が 24 時間より先でも終了 3 で、再開は答えの期限と上限のエラーの期限の早い方'
+
+lp_setup "$reached_error" unreadable
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)))"
+run planner
+expect_status 3
+grep -qF '人間の答えで進めるが、頼めるランタイムがないので待つ' "$test_dir/out"
+expect_wake_at $((now + 5000))
+echo 'PASS usage-wait pick: 「進める」の答えでも、上限のエラーの記録は外れない'
+
+real_now=$now
+now=$((1797472800 - 6 * 3600))
+export USAGE_WAIT_TEST_NOW=$now
+f12=$((now - 3600))
+t12=1797472800
+full_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."
+short_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo)"
+for error in "$full_error" "$short_error"; do
+	for display in 79 85 unreadable; do
+		fable_planner
+		put_page planner 1 "$(make_task r1 planner "$f12" "$error" | jq -c '.failure_reason = "agent_error.provider_quota_limit"')"
+		if [[ $display == unreadable ]]; then unread_usage; else set_models "$(fable_row "$display" $((now + 7200)))"; fi
+		run planner
+		expect_status 3
+		grep -qF "$(lp_text "$t12")" "$test_dir/out"
+		[[ $(iso "$t12") == 2026-12-17T02:00:00Z ]]
+		expect_wake_at "$t12"
+		expect_no_write
+	done
+done
+now=$real_now
+export USAGE_WAIT_TEST_NOW=$now
+echo 'PASS usage-wait pick: error に時刻があれば、表示が 79%・85%・読めないのどれでも、その時刻（2026-12-17 11:00 JST）が期限で、期限の行は書かない'
+
+lp_roster=dual lp_setup "$reached_error" 85
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+echo $((now + 20000)) >"$test_dir/dispatch-resume"
+run principal 診断
+expect_status 3
+grep -qF "。$(lp_text "$r_t")" "$test_dir/out"
+expect_wake_at $((now + 20000))
+[[ $(dispatch_calls) == "principal --claude-model Fable --claude-limit-until $(iso "$r_t")" ]]
+echo 'PASS usage-wait pick: 両ランタイムが上限に近いときの待ちの行に、上限のエラーの記録を添える'
+
+lp_roster=dual lp_setup "$reached_error" 79
+: >"$test_dir/tasks-claude-principal-1.fail"
+printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+run principal 診断
+expect_status 0
+grep -qxF '振り分け: Codex（理由）。Codex 週 10%。上限のエラーの記録を読めなかった。工程: principal' "$test_dir/out"
+echo 'PASS usage-wait pick: 両ランタイムの構成でも、記録の注記を振り分けの行に添える'

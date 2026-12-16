@@ -3,7 +3,7 @@
 set -euo pipefail
 
 dispatch_pick_main() (
-	local near= claude_model= positional=() usage_error=
+	local near= claude_model= limit_until= positional=() usage_error=
 	if (($# > 0)) && [[ "${!#}" == --allow-near ]]; then
 		near=yes
 		set -- "${@:1:$#-1}"
@@ -16,6 +16,13 @@ dispatch_pick_main() (
 			fi
 			claude_model=$2
 			shift 2
+		elif [[ "$1" == --claude-limit-until ]]; then
+			if (($# < 2)) || [[ ! "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]]; then
+				usage_error=yes
+				break
+			fi
+			limit_until=$2
+			shift 2
 		else
 			positional+=("$1")
 			shift
@@ -26,7 +33,7 @@ dispatch_pick_main() (
 	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
 		|| { [[ "$kind" == fix ]] && (($# != 1)); } \
 		|| { [[ "$kind" == principal ]] && (($# == 2)) && [[ "$2" != Claude && "$2" != Codex ]]; }; then
-		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--allow-near]' >&2
+		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]' >&2
 		return 1
 	fi
 	if [[ "$kind" == principal ]] && (($# == 2)); then
@@ -74,7 +81,7 @@ dispatch_pick_main() (
 	fi
 	now=$(date '+%s')
 	result=$(jq -cn --argjson usage "$usage" --argjson now "$now" --argjson status "$status" \
-		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" --arg cmodel "$claude_model" '
+		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" --arg cmodel "$claude_model" --arg limit "$limit_until" '
 		def timestamp:
 			(try (capture("^(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$")
 				| (.date + "Z" | fromdateiso8601) as $utc
@@ -132,7 +139,14 @@ dispatch_pick_main() (
 			elif $now - $read > 1800 then "使用率が 30 分より古い" else "" end) as $global
 		| (if $global != "" then {claude: {error: $global}, codex: {error: $global}}
 			else {claude: ($usage.claude | side("Claude"; $read)), codex: ($usage.codex | side("Codex"; $read))} end) as $sides
-		| $sides.claude as $c | $sides.codex as $x
+		| ($limit | if . == "" then null else timestamp end) as $limit_at
+		| (if $limit_at != null and $limit_at > $now then
+				$sides.claude + {reached: true,
+					resume: ([$sides.claude.resume, $limit_at] | map(select(. != null)) | max),
+					excluded: ([($sides.claude.excluded // "") | select(. != ""),
+						"Claude は " + (if $cmodel == "" then "Claude" else $cmodel end) + " の上限のエラーの記録がある（" + $limit + " まで）"] | join("、"))}
+			else $sides.claude end) as $c
+		| $sides.codex as $x
 		| ($status != 0 or $c.error != null or $x.error != null) as $fallback
 		| (($c.error != null) != ($x.error != null)) as $oneside
 		| ([$c.excluded, $x.excluded] | map(select(. != null and . != ""))) as $excluded

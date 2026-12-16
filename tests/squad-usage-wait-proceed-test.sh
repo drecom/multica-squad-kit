@@ -57,6 +57,21 @@ expect_status 4
 [[ $(dispatch_calls) == 'implement 小さい' && $(wakeup_count) == 0 ]]
 echo 'PASS usage-wait pick: 期限を過ぎた「進める」の記録は効かず、--allow-near で呼び直さない'
 
+proceed_dual 0 "$near_out"
+jq 'map(if .id == "claude-implementer" then .model = "claude-fable-5-2" else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+put_page claude-implementer 1 "$(make_task r1 claude-implementer $((now - 3600)) "You've reached your Fable limit. Switch to another model to continue.")"
+put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
+jq --arg at "$(iso $((now + 7200)))" '.claude.models = {Fable: {used_percent: 85, resets_at: $at}}' "$test_dir/usage.json" >"$test_dir/usage.tmp"
+mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+run implement 小さい
+expect_status 0
+fable_args="--claude-model Fable --claude-limit-until $(iso $((now + 7200)))"
+[[ $(dispatch_calls) == "implement 小さい $fable_args|implement 小さい $fable_args --allow-near" ]] || fail "dispatch の引数: $(dispatch_calls)"
+jq 'map(if .id == "claude-implementer" then .model = "claude-sonnet-5-5" else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+echo 'PASS usage-wait pick: 記録があるときの --allow-near の呼び直しにも、--claude-model と --claude-limit-until を同じ値で渡す'
+
 switch_records() {
 	proceed_dual 0 "$near_out"
 	set_marked task-old:DEMO-1 task-new:DEMO-2

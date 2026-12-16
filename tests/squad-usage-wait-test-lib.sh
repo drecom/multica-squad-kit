@@ -106,7 +106,7 @@ case "${1-} ${2-} ${3-}" in
 	if [[ -f $dir/comment-add-fail-$4 ]]; then echo 'comment add failed' >&2; exit 1; fi
 	if [[ -f $dir/comment-add-reject-$4 ]]; then cat "$dir/comment-add-reject-$4" >&2; exit 1; fi
 	file=$(opt --content-file)
-	parent=$(opt --parent)
+	parent=$(opt --parent || true)
 	new_id=comment-new
 	if [[ -f $dir/apply-writes ]]; then
 		new_id=written-$(($(count_lines "$dir/posted-comments.jsonl") + 1))
@@ -331,6 +331,7 @@ run() {
 	status=0
 	: >"$test_dir/dispatch-calls"
 	: >"$test_dir/usage-reads"
+	rm -f "$test_dir"/tasks-calls-*
 	(cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
 }
 expect_status() {

@@ -655,7 +655,53 @@ run_pick 0 claude-implementer implement 小さい --claude-model Fable
 assert_line 'Fable 週 79%'
 echo 'PASS Fable の週の行: 行がなければ注記を足して週と 5 時間だけで決め、リセット済みは 0%、時刻のない 80% 以上は読めない扱い'
 
-for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude' '--claude-model' '--claude-model Fable' 'implement 小さい --claude-model' 'implement --claude-model fable' 'implement --claude-model Fable-5' 'implement --claude-model Fable2' 'implement --claude-model --allow-near' 'implement --claude-model Fable extra' 'fix 小さい --claude-model Fable' 'principal Claude Codex --claude-model Fable' 'implement --claude-model Fable --claude-model'; do
+limit_t=2026-10-28T00:00:00Z
+limit_note='Claude は Fable の上限のエラーの記録がある（2026-10-28T00:00:00Z まで）'
+for kind_args in 'claude-implementer implement 小さい' 'claude-fixer fix' 'claude-principal principal' 'claude-principal principal Codex'; do
+	set -- $kind_args
+	role=$1
+	shift
+	fixtures
+	run_pick 0 "codex-${role#claude-}" "$@" --claude-model Fable --claude-limit-until "$limit_t"
+	assert_line "$limit_note"
+	run_pick 0 "codex-${role#claude-}" "$@" --claude-model Fable --claude-limit-until "$limit_t" --allow-near
+	assert_line "$limit_note"
+	run_pick 0 "$role" "$@" --claude-model Fable --claude-limit-until 2026-10-26T00:00:00Z
+	if grep -Fq '上限のエラーの記録' "$test_dir/out"; then echo 'FAIL: 過ぎた期限を効かせた' >&2; exit 1; fi
+done
+fixtures
+change '.codex.week.used_percent = 85 | .codex.week.resets_at = "2026-11-10T00:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+assert_line "$limit_note"
+assert_line '再開: 1793145600'
+change '.codex.week.used_percent = 85 | .codex.week.resets_at = "2026-10-27T12:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+assert_line '再開: 1793102400'
+run_pick 0 codex-implementer implement 小さい --claude-model Fable --claude-limit-until "$limit_t" --allow-near
+change '.codex.week.used_percent = 100'
+run_pick 2 なし implement 小さい --claude-model Fable --claude-limit-until "$limit_t" --allow-near
+fixtures
+change '.claude.week.used_percent = 85 | .claude.week.resets_at = "2026-11-03T00:00:00Z" | .codex.week.used_percent = 85 | .codex.week.resets_at = "2026-10-29T00:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+assert_line '再開: 1793232000'
+change '.claude.week.resets_at = "2026-10-27T06:00:00Z"'
+run_pick 2 なし implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+assert_line '再開: 1793145600'
+fixtures
+run_pick 0 codex-implementer implement 小さい --claude-limit-until "$limit_t"
+assert_line 'Claude は Claude の上限のエラーの記録がある（2026-10-28T00:00:00Z まで）'
+fixtures
+change '.claude = {error: "claude が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 codex-implementer implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+assert_line "$limit_note"
+fixtures
+change '.codex = {error: "codex が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 codex-implementer implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
+echo 'PASS 上限のエラーの記録: --claude-limit-until が先なら Claude を除き（--allow-near でも）、過ぎた期限は見ず、Codex を読めなくても Codex を選び、両方が除かれると再開は早い方'
+
+for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude' '--claude-model' '--claude-model Fable' 'implement 小さい --claude-model' 'implement --claude-model fable' 'implement --claude-model Fable-5' 'implement --claude-model Fable2' 'implement --claude-model --allow-near' 'implement --claude-model Fable extra' 'fix 小さい --claude-model Fable' 'principal Claude Codex --claude-model Fable' 'implement --claude-model Fable --claude-model' 'implement --claude-limit-until' 'implement --claude-limit-until 2026-10-28' 'implement --claude-limit-until 2026-10-28T00:00:00' 'implement --claude-limit-until x --claude-model Fable' 'fix 小さい --claude-limit-until 2026-10-28T00:00:00Z' 'implement --claude-limit-until --allow-near'; do
 	status=0
 	PATH="$test_dir/bin" /bin/bash "$script" $args >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ "$status" == 1 && ! -s "$test_dir/out" && -s "$test_dir/err" ]]
