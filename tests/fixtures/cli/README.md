@@ -105,3 +105,9 @@ python3 tests/capture-usage-fixtures.py
 ```
 
 `values.path` は、名前が値で決まるオブジェクトの各値を検証・整形する。Codex の枠の名前を保ち、その中の `primary`・`secondary` と、null でない枠の各欄を検証する。`usage-fixture.py` は Codex の実物にケースの値を重ね、枠の名前以外の新しい鍵を拒否する。非 null の `secondary` は取れなかったため「見本なし」と記録し、同じ枠の形を持つ実物の `primary` からテスト用の値を作る。Claude のテストでは、`usage-fixture.py` が枠の種類・使用率・リセット時刻の有無・モデル名から、`usage_report` の行と `result` の行を組み立てる。`usage_report` を外して表示だけにする、`system` の行と秘密の文字列を足す、構造を壊す、といった変形も、この口から作る。
+
+## 実行の一覧とランタイムの一覧の読み取り
+
+`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
+
+ID は採取内で共通の対応表を使い、`fixture-runs-id-` で始める。ほかの見本の ID とは比較しない。この 2 つは、ほかの見本とは別の実行で採取したため、`capture-cli-fixtures.py` で全体を採り直すと、同じ形のまま新しい実物に入れ替わる。

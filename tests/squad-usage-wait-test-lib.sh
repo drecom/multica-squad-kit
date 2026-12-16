@@ -11,7 +11,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-usage-lib" "$test_dir/monitor/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -82,6 +82,18 @@ case "${1-} ${2-} ${3-}" in
 	stub emit issue-runs "$dir/runs.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
+'agent tasks '*)
+	agent=$3
+	page=$(($(count_lines "$dir/tasks-calls-$agent") + 1))
+	printf '%s\n' "$(opt --before || true)" >>"$dir/tasks-calls-$agent"
+	[[ ! -f $dir/tasks-$agent-$page.fail ]] || { echo 'agent tasks failed' >&2; exit 1; }
+	[[ ! -f $dir/tasks-$agent-$page.guide ]] || printf 'More runs available; use --before "%s" to fetch the next page.\n' "$(<"$dir/tasks-$agent-$page.guide")" >&2
+	file=$dir/tasks-$agent-$page.json
+	[[ -f $file ]] || echo '[]' >"$file"
+	stub emit agent-tasks "$file" ;;
+'runtime list --output')
+	[[ ! -f $dir/runtimes-fail ]] || { echo 'runtime list failed' >&2; exit 1; }
+	stub emit runtime-list "$dir/runtimes.json" ;;
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
@@ -203,6 +215,25 @@ set_roster() {
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 }
 dual=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal planner designer orchestrator)
+fixture runtime-list | jq '[. + {id: "rt-claude", provider: "claude"}, . + {id: "rt-codex", provider: "codex"}]' >"$test_dir/runtimes.base.json"
+task_base=$(fixture agent-tasks)
+make_task() {
+	local id=$1 agent=$2 at=$3 error=$4
+	jq -cn --argjson base "$task_base" --arg id "$id" --arg agent "$agent" --arg at "$(iso "$at")" --arg created "$(iso "$((at - 60))")" --arg error "$error" \
+		'$base + {id: $id, agent_id: $agent, status: "failed", error: $error, created_at: $created, completed_at: $at, squad_id: "squad-test", runtime_id: "rt-claude",
+			failure_reason: "agent_error.unknown", usage: [($base.usage[0] + {provider: "claude", model: "claude-fable-5-2"})]}'
+}
+quiet_task() {
+	jq -cn --argjson base "$task_base" --arg id "$1" --arg agent "$2" --arg created "$(iso "$3")" \
+		'$base + {id: $id, agent_id: $agent, status: "completed", error: null, created_at: $created, completed_at: $created, squad_id: "squad-test", runtime_id: "rt-claude", failure_reason: null}'
+}
+put_page() {
+	local agent=$1 page=$2
+	shift 2
+	printf '%s\n' "$@" | jq -s . >"$test_dir/tasks-$agent-$page.json"
+}
+put_guide() { printf '%s' "$3" >"$test_dir/tasks-$1-$2.guide"; }
+guide_for() { printf '%s|%s' "$(iso "$1" | sed 's/Z$/.482319Z/')" "$2"; }
 
 fixture issue-wakeups | jq '. as $base | [$base + {id: "ci", enabled: true, agent_id: "orchestrator", instruction: "PR の CI が終わりました。"}]' >"$test_dir/rules.base.json"
 fixture issue-comments agent >"$test_dir/comment-agent.json"
@@ -287,7 +318,8 @@ reset() {
 	cp "$test_dir/rules.base.json" "$test_dir/rules.json"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
-	rm -f "$test_dir/runs-fail"
+	rm -f "$test_dir/runs-fail" "$test_dir"/tasks-* "$test_dir/runtimes-fail"
+	cp "$test_dir/runtimes.base.json" "$test_dir/runtimes.json"
 	cp "$test_dir/issue.json" "$test_dir/issue.current.json"
 	cp "$test_dir/members.base.json" "$test_dir/members.json"
 	cp "$test_dir/usage.base.json" "$test_dir/usage.json"

@@ -909,6 +909,137 @@ squad_cli_contracts() {
         }
       ]
     },
+    "agent-tasks": {
+      "command": [
+        "multica",
+        "agent",
+        "tasks",
+        "{agent}",
+        "--limit",
+        "200",
+        "--output",
+        "json"
+      ],
+      "shape": "array",
+      "items": {
+        "path": [],
+        "fields": [
+          {
+            "path": "id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "agent_id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "status",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "created_at",
+            "class": "required",
+            "nullable": false,
+            "validate": "type == \"string\" and test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\\\.[0-9]+)?Z$\")"
+          },
+          {
+            "path": "completed_at",
+            "class": "required",
+            "nullable": true
+          },
+          {
+            "path": "error",
+            "class": "required",
+            "nullable": true
+          },
+          {
+            "path": "runtime_id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "squad_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "failure_reason",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "usage",
+            "class": "optional",
+            "nullable": true,
+            "validate": "type == \"array\""
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "failed-with-usage",
+          "where": ".status == \"failed\" and has(\"usage\") and has(\"squad_id\") and has(\"failure_reason\")"
+        },
+        {
+          "name": "failed-without-usage",
+          "where": ".status == \"failed\" and (has(\"usage\") | not) and has(\"squad_id\")"
+        },
+        {
+          "name": "failed-without-squad",
+          "where": ".status == \"failed\" and has(\"usage\") and (has(\"squad_id\") | not)"
+        },
+        {
+          "name": "completed-with-usage",
+          "where": ".status == \"completed\" and has(\"usage\") and has(\"squad_id\")"
+        },
+        {
+          "name": "cancelled-without-reason",
+          "where": ".status == \"cancelled\" and (has(\"failure_reason\") | not)"
+        },
+        {
+          "name": "running",
+          "where": ".status == \"running\" and .completed_at == null"
+        }
+      ]
+    },
+    "runtime-list": {
+      "command": [
+        "multica",
+        "runtime",
+        "list",
+        "--output",
+        "json"
+      ],
+      "shape": "array",
+      "items": {
+        "path": [],
+        "fields": [
+          {
+            "path": "id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "provider",
+            "class": "required",
+            "nullable": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "claude",
+          "where": ".provider == \"claude\""
+        },
+        {
+          "name": "codex",
+          "where": ".provider == \"codex\""
+        }
+      ]
+    },
     "issue-list": {
       "command": [
         "multica",
@@ -2547,6 +2678,60 @@ squad_cli_read() {
 		status=$?
 		return "$status"
 	fi
+}
+
+squad_cli_run_cursor_key() {
+	local stamp=$1 epoch fraction=000000000
+	[[ $stamp =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.([0-9]{1,9}))?Z$ ]] || return 1
+	epoch=$(jq -rn --arg t "${BASH_REMATCH[1]}Z" '$t | fromdateiso8601') || return 1
+	if [[ -n ${BASH_REMATCH[3]} ]]; then
+		fraction=${BASH_REMATCH[3]}
+		while ((${#fraction} < 9)); do fraction+=0; done
+	fi
+	printf '%s\n' "$((epoch * 1000000000 + 10#$fraction))"
+}
+
+squad_cli_agent_runs() {
+	local agent=$1 floor=$2 out=$3
+	local before='' previous='' key guide oldest result=0 first=1 tmp_dir page_file err_file items_file
+	local -a args
+	mkdir -p "$PWD/tmp" || return 1
+	tmp_dir=$(mktemp -d "$PWD/tmp/agent-runs.XXXXXX") || return 1
+	page_file=$tmp_dir/page.json
+	err_file=$tmp_dir/err
+	items_file=$tmp_dir/items.jsonl
+	: >"$items_file"
+	while :; do
+		args=("$agent")
+		[[ -z $before ]] || args+=(--before "$before")
+		if ! squad_cli_read agent-tasks "${args[@]}" >"$page_file" 2>"$err_file"; then
+			if ((first)); then result=1; else result=2; fi
+			break
+		fi
+		first=0
+		jq -c '.[]' "$page_file" >>"$items_file" || { result=2; break; }
+		oldest=$(jq -r '[.[].created_at | sub("\\.[0-9]+"; "") | fromdateiso8601] | min // empty' "$page_file") || { result=2; break; }
+		if [[ -n $oldest ]] && ((oldest < floor)); then
+			break
+		fi
+		if [[ $(<"$err_file") =~ --before[\ =]\"?([^\"[:space:]]+)\"? ]]; then
+			guide=${BASH_REMATCH[1]}
+		else
+			break
+		fi
+		if ! key=$(squad_cli_run_cursor_key "${guide%%|*}") || { [[ -n $previous ]] && ((key >= previous)); }; then
+			result=2
+			break
+		fi
+		previous=$key
+		before=$guide
+	done
+	if ((result == 1)) || ! jq -s '.' "$items_file" >"$out"; then
+		[[ $result == 1 ]] || result=2
+		printf '[]\n' >"$out"
+	fi
+	rm -rf "$tmp_dir"
+	return "$result"
 }
 
 squad_cli_reply_trigger() {

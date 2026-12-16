@@ -6,8 +6,11 @@ WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600
 LIMIT_SECONDS=86400
 WATCHED_MODELS=(Fable)
+LIMIT_RECORD_READ_SECONDS=777600
+LIMIT_RECORD_WINDOW_SECONDS=691200
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-usage-lib"
 
 usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
@@ -81,6 +84,77 @@ watched_model_name() {
 		fi
 	done
 	return 0
+}
+
+LIMIT_RECORDS_JQ='
+	def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
+	def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
+	("^You(?:\\x27|’)ve reached your (?i:" + $name + ") limit\\. Switch to another model to continue\\.$") as $reached
+	| ("^You(?:\\x27|’)ve hit your (?i:" + $name + ") limit · resets (?<reset>[^.\\t\\r\\n]+)(?:\\. Switch to another model, or manage usage credits at https://claude\\.ai/settings/usage(?:\\?from=[a-z_]+)?, to continue\\.)?$") as $hit
+	| [.[]
+		| select(type == "object" and (.agent_id as $a | $agents | index($a) != null) and $squad != "" and .squad_id == $squad and .status == "failed")
+		| ((.completed_at // .created_at) | if type == "string" then (try epoch catch null) else null end) as $f
+		| select($f != null and $f < $now and $f >= $now - $window)
+		| (.error | if type == "string" then trimmed else "" end) as $error
+		| ([$error | capture($hit)] | .[0]) as $capture
+		| select(($error | test($reached)) or $capture != null)
+		| (if $providers[0] == null then null else $providers[0][.runtime_id] end) as $provider
+		| select($provider == null or $provider == "claude")
+		| if $provider == null
+				or ((.failure_reason | type == "string" and startswith("agent_error.")) | not)
+				or (((.usage | if type == "array" then . else [] end) | any(.[]; type == "object" and .provider == "claude" and .model == $model)) | not)
+			then {unverified: true}
+			else {record: {agent: .agent_id, run: .id, f: $f, reset: ($capture.reset // null)}} end]
+	| {records: [.[] | select(.record) | .record], unverified: any(.[]; .unverified)}
+'
+
+limit_records() {
+	local roles=$1 squad=$2 model=$3 model_name=$4 now=$5
+	local agent index=0 status tmp_dir f record reset reset_text unreadable=false partial=false unverified agents_json
+	local -a notes=()
+	if [[ ! $model_name =~ ^[A-Za-z]+$ ]]; then
+		printf '{"records":[],"notes":[]}\n'
+		return 0
+	fi
+	mkdir -p "$PWD/tmp" || return 1
+	tmp_dir=$(mktemp -d "$PWD/tmp/limit-records.XXXXXX") || return 1
+	agents_json=$(jq -c --arg m "$model" '[.[] | select(.model == $m) | .id] | unique' <<<"$roles") || { rm -rf "$tmp_dir"; return 1; }
+	jq -r '.[]' <<<"$agents_json" >"$tmp_dir/agents.txt" || { rm -rf "$tmp_dir"; return 1; }
+	: >"$tmp_dir/runs.jsonl"
+	while IFS= read -r agent; do
+		index=$((index + 1))
+		status=0
+		squad_cli_agent_runs "$agent" "$((now - LIMIT_RECORD_READ_SECONDS))" "$tmp_dir/runs-$index.json" || status=$?
+		case $status in
+		0) ;;
+		2) partial=true ;;
+		*) unreadable=true ;;
+		esac
+		jq -c '.[]' "$tmp_dir/runs-$index.json" >>"$tmp_dir/runs.jsonl"
+	done <"$tmp_dir/agents.txt"
+	if ! { squad_cli_read runtime-list >"$tmp_dir/runtimes.json" 2>/dev/null \
+		&& jq -c 'map({(.id): .provider}) | add // {}' "$tmp_dir/runtimes.json" >"$tmp_dir/providers.json"; }; then
+		printf 'null\n' >"$tmp_dir/providers.json"
+	fi
+	jq -s -c --arg squad "$squad" --arg model "$model" --arg name "$model_name" --argjson now "$now" \
+		--argjson window "$LIMIT_RECORD_WINDOW_SECONDS" --argjson agents "$agents_json" \
+		--slurpfile providers "$tmp_dir/providers.json" "$LIMIT_RECORDS_JQ" "$tmp_dir/runs.jsonl" >"$tmp_dir/result.json" || { rm -rf "$tmp_dir"; return 1; }
+	jq -r '.records[] | [.f, tojson, (.reset // "")] | map(tostring) | join("\t")' "$tmp_dir/result.json" >"$tmp_dir/found.tsv" || { rm -rf "$tmp_dir"; return 1; }
+	: >"$tmp_dir/records.jsonl"
+	while IFS=$'\t' read -r f record reset_text; do
+		reset=null
+		if [[ -n $reset_text ]]; then
+			reset=$(claude_reset_epoch "$reset_text" "$f") || continue
+			[[ $reset =~ ^[0-9]+$ ]] || continue
+		fi
+		jq -c --argjson reset "$reset" '. + {reset: $reset}' <<<"$record" >>"$tmp_dir/records.jsonl"
+	done <"$tmp_dir/found.tsv"
+	unverified=$(jq -r '.unverified' "$tmp_dir/result.json")
+	[[ $unreadable == false ]] || notes+=('上限のエラーの記録を読めなかった')
+	[[ $partial == false ]] || notes+=('上限のエラーの記録を一部読めなかった')
+	[[ $unverified == false ]] || notes+=('上限のエラーの出所を確認できなかった')
+	jq -sc '{records: ., notes: $ARGS.positional}' --args ${notes[@]+"${notes[@]}"} <"$tmp_dir/records.jsonl"
+	rm -rf "$tmp_dir"
 }
 
 evaluate_usage() {

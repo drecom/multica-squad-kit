@@ -1,0 +1,16 @@
+[
+  [
+    {
+      "id": "fixture-runs-id-000022",
+      "provider": "claude",
+      "name": "fixture",
+      "status": "online"
+    },
+    {
+      "id": "fixture-runs-id-000024",
+      "provider": "codex",
+      "name": "fixture",
+      "status": "online"
+    }
+  ]
+]
