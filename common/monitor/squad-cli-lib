@@ -895,6 +895,11 @@ squad_cli_contracts() {
             "path": "member_id",
             "class": "required",
             "nullable": false
+          },
+          {
+            "path": "squad_id",
+            "class": "required",
+            "nullable": false
           }
         ]
       },

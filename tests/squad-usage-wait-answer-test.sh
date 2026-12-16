@@ -376,6 +376,11 @@ run_answer planner 待つ ans1
 expect_status 0
 assert_jq -s 'any(.[]; .[2] == "delete" and .[3] == "task-old")' "$test_dir/metadata-calls.jsonl"
 echo 'PASS usage-wait answer: 効いている期限の行を持つタスクのマークは外さず、期限の行がなければ今までどおり外す'
+tidy_task
+add_task_comment comments-task-old.json agent orchestrator tu1 $((now - 300)) "$(printf '使用率の答え: 利用枠を足した。答えた時刻: %s。期限: %s。スクワッド: squad-test。承認した人: member-test。' "$(iso $((now - 400)))" "$(iso $((now + 600000)))")"
+run_answer planner 待つ ans1
+assert_jq -s 'all(.[]; .[2] != "delete")' "$test_dir/metadata-calls.jsonl"
+echo 'PASS usage-wait answer: 効いている「利用枠を足した」の行を持つタスクのマークは外さない'
 
 lp_roster=dual ans_limit "$reached_error" 85
 jq '.claude = {error: "表示を読めない"}' "$test_dir/usage.json" >"$test_dir/usage.tmp"
@@ -386,3 +391,69 @@ run_answer principal 待つ ans1
 expect_status 0
 expect_out "$(answer_line 待つ "$answer_t" $((now + 5000)) "$(lp_text "$t_default")、Codex 週 10%。前の答えの期限を引き継いだ")"
 echo 'PASS usage-wait answer: 両ランタイムで Claude の表示だけ読めず記録があるとき、空きの文言は記録の文言から始まる'
+
+topup_setup() {
+	answer_setup free
+	echo '[]' >"$test_dir/comments.json"
+	add_human_member member-test
+	add_comment "${2:-member}" "${3:-member-test}" ans1 "$answer_t" "$1"
+}
+topup_line() {
+	printf '使用率の答え: 利用枠を足した。答えた時刻: %s。期限: %s。スクワッド: squad-test。承認した人: member-test。' "$(iso "$answer_t")" "$(iso $((answer_t + 691200)))"
+}
+topup_expect_rejected() {
+	expect_status 1
+	expect_no_write
+	[[ ! -s $test_dir/out ]] || fail "拒否したのに標準出力に行を出した: $(<"$test_dir/out")"
+	grep -qF "$1" "$test_dir/err" || fail "拒否の理由が標準エラーにない: $(<"$test_dir/err")"
+}
+
+topup_setup '利用枠を足した'
+run_answer planner 利用枠を足した ans1
+expect_status 0
+expect_out "$(topup_line)"
+[[ $(posted_count) == 1 && $(metadata_count) == 1 ]] || fail "記録の行だけを書くはずが、コメント $(posted_count) 件・マーク $(metadata_count) 件"
+assert_jq --arg line "$(topup_line)" '.issue == "test-issue" and .parent == "ans1" and .content == ($line + "\n")' "$test_dir/posted-comments.jsonl"
+assert_jq '. == ["issue", "metadata", "set", "test-issue", "--key", "usage_answer_squad", "--value", "squad-test", "--type", "string", "--output", "json"]' "$test_dir/metadata-calls.jsonl"
+[[ ! -s $test_dir/usage-reads ]] || fail '利用枠を足した答えで使用率を読んだ'
+echo 'PASS usage-wait answer top-up: 人間のメンバーの「利用枠を足した」の返事は、承認した人を添えた行を答えへの返事に書き、マークを置く。使用率は読まない'
+
+add_comment agent orchestrator rec1 "$now" "$(topup_line)"
+set_marked test-issue:DEMO-4
+run_answer planner 利用枠を足した ans1
+expect_none_line
+[[ $(posted_count) == 0 ]] || fail '同じ答えの行を重ねて書いた'
+echo 'PASS usage-wait answer top-up: 同じ答えの行が書いてあれば、もう一度書かない'
+
+topup_setup $'[@安藤](mention://member/member-test) 利用枠を足した。'
+run_answer planner 利用枠を足した ans1
+expect_status 0
+expect_out "$(topup_line)"
+topup_setup '「利用枠を足しました」'
+run_answer planner 利用枠を足した ans1
+expect_status 0
+expect_out "$(topup_line)"
+topup_setup $'[@A](mention://member/a) \n[@B](mention://member/b)\n\n 利用枠を足しました！ '
+run_answer planner 利用枠を足した ans1
+expect_status 0
+expect_out "$(topup_line)"
+echo 'PASS usage-wait answer top-up: 宛先のメンションのあとの「利用枠を足した。」と「「利用枠を足しました」」は受け付ける'
+
+topup_setup '利用枠を足した' agent orchestrator
+run_answer planner 利用枠を足した ans1
+topup_expect_rejected '答えのコメントの作者がメンバーではない'
+topup_setup '利用枠を足した' member not-a-member
+run_answer planner 利用枠を足した ans1
+topup_expect_rejected 'スクワッドの人間のメンバーではない'
+topup_setup '利用枠を足した' member other-human
+add_human_member other-human other-squad
+run_answer planner 利用枠を足した ans1
+topup_expect_rejected 'スクワッドの人間のメンバーではない'
+echo 'PASS usage-wait answer top-up: 作者がエージェント、メンバーでない人、別のスクワッドのメンバーなら、行を書かず終了 1'
+
+for text in '確認します' 'まだ利用枠を足していない' '> 利用枠を足した' '利用枠を足した？' '利用枠を足したら進めますか' '利用枠を足したら再開して' '明日利用枠を足したら' $'利用枠を足した\nお願いします' '利用枠を足しました、お願いします' '利用枠を足した。。' ''; do
+	topup_setup "$text"
+	run_answer planner 利用枠を足した ans1
+	topup_expect_rejected '肯定の文に丸ごと合わない'
+done
+echo 'PASS usage-wait answer top-up: 確認・否定・引用・質問・条件付き・複数行・余分な語の返事は、行を書かず終了 1'

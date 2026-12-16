@@ -214,6 +214,10 @@ set_runs() {
 set_roster() {
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 }
+add_human_member() {
+	jq --arg id "$1" --arg squad "${2:-squad-test}" '. + [(first + {member_id: $id, squad_id: $squad, member_type: "member", role: "member"})]' "$test_dir/members.json" >"$test_dir/members.tmp"
+	mv "$test_dir/members.tmp" "$test_dir/members.json"
+}
 dual=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal planner designer orchestrator)
 fixture runtime-list | jq '[. + {id: "rt-claude", provider: "claude"}, . + {id: "rt-codex", provider: "codex"}]' >"$test_dir/runtimes.base.json"
 task_base=$(fixture agent-tasks)

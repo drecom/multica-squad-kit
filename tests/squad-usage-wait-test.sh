@@ -1028,3 +1028,40 @@ run principal 診断
 expect_status 0
 grep -qxF '振り分け: Codex（理由）。Codex 週 10%。上限のエラーの記録を読めなかった。工程: principal' "$test_dir/out"
 echo 'PASS usage-wait pick: 両ランタイムの構成でも、記録の注記を振り分けの行に添える'
+
+topup_pick_line() {
+	printf '使用率の答え: 利用枠を足した。答えた時刻: %s。期限: %s。スクワッド: %s。承認した人: member-test。\n' "$(iso "$1")" "$(iso $(($1 + 691200)))" "${2:-squad-test}"
+}
+topup_pick_case() {
+	lp_setup "$reached_error" unreadable
+	set_marked task-old:DEMO-1
+	add_task_comment comments-task-old.json "$2" "$3" tu1 $((now - 300)) "$1"
+	run planner
+}
+topup_pick_case "$(topup_pick_line $((now - 400)))" agent orchestrator
+expect_status 0
+expect_no_write
+same_as_none planner
+lp_roster=dual lp_setup "$reached_error" 85
+set_marked task-old:DEMO-1
+add_task_comment comments-task-old.json agent orchestrator tu1 $((now - 300)) "$(topup_pick_line $((now - 400)))"
+run principal 診断
+expect_status 0
+[[ $(dispatch_calls) == 'principal --claude-model Fable' ]] || fail "dispatch の引数: $(dispatch_calls)"
+! grep -qF '上限のエラーの記録' "$test_dir/out"
+echo 'PASS usage-wait pick: 失敗の後の「利用枠を足した」の行があれば、上限のエラーの記録は外れ、記録がないときと同じに選ぶ（7-1）'
+
+topup_pick_case "$(topup_pick_line $((f_at - 100)))" agent orchestrator
+expect_status 4
+grep -qF "$(lp_text "$t_default")" "$test_dir/out"
+topup_pick_case "$(topup_pick_line $((now - 400)))" agent other-agent
+expect_status 4
+topup_pick_case "$(topup_pick_line $((now - 400)))" member orchestrator
+expect_status 4
+topup_pick_case "$(topup_pick_line $((now - 400)) squad-other)" agent orchestrator
+expect_status 4
+topup_pick_case "$(topup_pick_line $((now - 200)))" agent orchestrator
+expect_status 4
+topup_pick_case "$(topup_pick_line $((now - 400)) | sed 's/。$//')" agent orchestrator
+expect_status 4
+echo 'PASS usage-wait pick: 「利用枠を足した」の行は、失敗より前の答えの時刻、リーダー以外の作者、別のスクワッド、答えのコメントより後の答えた時刻、行の形が違うものでは、記録を外さない'
