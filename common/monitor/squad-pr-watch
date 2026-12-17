@@ -946,7 +946,7 @@ ci_check() {
 		printf '\nPR: %s\n\n失敗したチェック:\n' "$pr_url"
 		jq -r '.[] | "- " + .' <<<"$failures"
 	} >"$body"
-	multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
+	SQUAD_KIT_REVIEW_REPORT_PARENT="$thread" multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
 	rm -f "$body"
 	trap - EXIT
 	if [[ $mode == now ]]; then
@@ -1106,7 +1106,7 @@ unlinked_post() {
 	body=$(mktemp tmp/pr-watch-unlinked-result.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$body")" EXIT
 	printf '%s\n' "$content" >"$body"
-	multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
+	SQUAD_KIT_REVIEW_REPORT_PARENT="$thread" multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
 	rm -f "$body"
 	trap - EXIT
 }

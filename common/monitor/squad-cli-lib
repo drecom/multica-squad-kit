@@ -2797,11 +2797,11 @@ squad_cli_reply_send() {
 	mkdir -p tmp || return 1
 	err=$(mktemp "$PWD/tmp/squad-reply.XXXXXX") || return 1
 	if [[ $mode == checked ]]; then
-		out=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
+		out=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
 	else
 		local -a target=("$task")
 		[[ -z $parent ]] || target+=(--parent "$parent")
-		out=$(multica issue comment add "${target[@]}" --content-file "$file" "$@" --output json 2>"$err") || status=$?
+		out=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" multica issue comment add "${target[@]}" --content-file "$file" "$@" --output json 2>"$err") || status=$?
 	fi
 	cat -- "$err" >&2
 	if ((status == 0)); then
