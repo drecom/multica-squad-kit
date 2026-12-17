@@ -129,7 +129,7 @@ mixed_replies() {
 mixed_rows=(
 	'返事の一覧:'
 	"- code-reviewer: ⚠️、確認したコミット ${sha}、コメント res-code"
-	'- performance-reviewer: 返っていない'
+	'- performance-reviewer: 返っていない（数えない位置の 返事の回 の行: コメント res-perf の 2 行目、引用）'
 	'- qa: 読めない（欠けた行: マークの行、設計への指摘（あり か なし））、コメント res-qa'
 	"- security-reviewer: ❌、確認したコミット ${sha}、コメント res-sec"
 	'- ux-reviewer: 未実行、コメント res-ux'
@@ -160,6 +160,17 @@ expect_stop '返事の結果がない: performance-reviewer' '返事の一覧:' 
 	"- qa: ✅、確認したコミット ${sha}、コメント res-qa-2"
 echo 'PASS review-next-decide: ❌・読めない・返っていない・未実行の混ざった回は、理由の行のあとにロールの名前の順の一覧を出し、読めないロールを理由の行にする'
 
+reset
+add pr-made orchestrator "PR を作りました ${pr_url}" ""
+review_round round-1 "$sha" performance-reviewer qa
+result round-1 qa ✅ "$sha" なし
+add res-perf performance-reviewer $'/note\n```\n返事の回: round-1\n確認したコミット: '"$sha"$'\n✅ demo-performance-reviewer-test: 結果\n設計への指摘: なし\n```' round-1
+run round-1
+expect_stop '返事の結果がない: performance-reviewer' '返事の一覧:' \
+	'- performance-reviewer: 返っていない（数えない位置の 返事の回 の行: コメント res-perf の 3 行目、囲み）' \
+	"- qa: ✅、確認したコミット ${sha}、コメント res-qa-2"
+echo 'PASS review-next-decide: 返事の回: を囲みの中に書いたロールは、返っていない の項目にコメントの ID・行・理由を添える'
+
 for case_ in '設計の見直し:設計の見直しの回はリーダーが扱う' '設計と PR の見直し:設計の見直しの回はリーダーが扱う' '診断:診断の回はリーダーが扱う'; do
 	reset
 	mixed_round round-1 "見直しの種類: ${case_%%:*}"$'\n'
@@ -189,8 +200,8 @@ expect_stop "コンフリクト: CONFLICTING head: $sha" '返事の一覧:' \
 echo 'PASS review-next-decide: 返事を集計したあとの止まりにも、一覧を出す'
 
 reset
-add pr-made orchestrator "PR を作りました ${pr_url}" ""
-add round-1 orchestrator "確認するコミット: ${sha}"$'\n'"対象の PR: ${pr_url}"
-run round-1
-expect_leader '回を認められない'
+ok_round
+add round-9 claude-fixer "確認するコミット: $sha"$'\n'"返事を待つロール: $(mentions qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-1"
+run round-9
+expect_stop '回を認められない（制御記録の種類を示す行がない）'
 echo 'PASS review-next-decide: 回を認める前の止まりには、一覧を出さない'

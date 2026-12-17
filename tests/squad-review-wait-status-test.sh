@@ -307,7 +307,7 @@ with_raw saved "$a" agent 5 $'/note\n以前の結果\n返事の回: 未定（読
 jq '.[0].content += "\n  読む範囲: 全部読む"' "$test_dir/edited-round.json" >"$test_dir/comments.json"
 printf '[]' >"$test_dir/runs.json"
 output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
-[[ $output == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+[[ $(without_reply_list "$output") == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' && $(<"$test_dir/status-err") == *'数えない行: round 3 行目: 行頭の空白か書式文字'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 
 cp "$test_dir/edited-round.json" "$test_dir/comments.json"
 printf '[]' >"$test_dir/runs.json"
@@ -494,6 +494,52 @@ jq -e 'any(.[]; .author_type == "agent" and has("source_task_id"))' "$test_dir/c
 with_field=$(REVIEW_WAIT_TEST_NOW=$((now + 870)) bash "$script" status test-issue)
 jq 'map(del(.source_task_id))' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
 jq -e 'any(.[]; .author_type == "agent") and all(.[]; has("source_task_id") | not)' "$test_dir/comments.json" >/dev/null
-REVIEW_WAIT_TEST_NOW=$((now + 870)) check_status "$with_field"
-[[ $with_field == '返事の待ち: 返事がそろっていて、まだ次へ回していない' ]] || { printf '欄のあるときの出力が想定と違う: %s\n' "$with_field" >&2; exit 1; }
+[[ $(REVIEW_WAIT_TEST_NOW=$((now + 870)) bash "$script" status test-issue) == "$with_field" ]] || { printf '欄のないときの出力が違う\n' >&2; exit 1; }
+[[ $(without_reply_list "$with_field") == '返事の待ち: 返事がそろっていて、まだ次へ回していない' ]] || { printf '欄のあるときの出力が想定と違う: %s\n' "$with_field" >&2; exit 1; }
 echo 'PASS status: source_task_id のないエージェントのコメントでも、欄のあるときと同じ判定を返す'
+
+reset_calls
+round_ts=$((now - 120))
+round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
+jq '.[0].name = "demo-test"' "$test_dir/squads.base.json" >"$test_dir/squads.json"
+jq --arg a "$a" '. + [.[] | select(.id == $a) | . + {id: "agent-c", name: "demo-security-reviewer-test"}]' \
+	"$test_dir/agents.json" >"$test_dir/agents.tmp" && mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+fixture squad-member-list | jq --arg a "$a" --arg b "$b" '. as $base | [$a, $b, "agent-c"] | map($base + {member_id: ., member_type: "agent"})' >"$test_dir/members.json"
+printf '[]' >"$test_dir/runs.json"
+round_body="返事を待つロール: [@security](mention://agent/agent-c) [@qa](mention://agent/$b) [@review](mention://agent/$a)"$'\n観点: qa（テスト）'
+printf '[]' | with_raw round orchestrator agent 0 "$round_body" \
+	| with_raw res-sec agent-c agent 5 $'/note\n返事の回: round\n確認したコミット: abc\n❌ demo-security-reviewer-test: 指摘\n設計への指摘: なし' \
+	| with_raw res-qa "$b" agent 6 $'/note\n返事の回: round\n確認したコミット: abc' \
+	| with_raw hidden "$a" agent 7 $'/note\n```\n返事の回: round\n```' >"$test_dir/mixed.json"
+cp "$test_dir/mixed.json" "$test_dir/comments.json"
+partial_list=$'返事の一覧:\n- code-reviewer: 返っていない（数えない位置の 返事の回 の行: コメント hidden の 3 行目、囲み）\n- qa: 読めない（欠けた行: マークの行、設計への指摘（あり か なし））、コメント res-qa\n- security-reviewer: ❌、確認したコミット abc、コメント res-sec'
+listed() {
+	local output
+	output=$(bash "$script" status test-issue "$@" 2>"$test_dir/status-err")
+	[[ $output == "$expected" ]] || { printf '期待した出力:\n%s\n実際の出力:\n%s\n' "$expected" "$output" >&2; exit 1; }
+}
+expected=$'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない\n\n'"$partial_list"
+listed
+expected=$'/note\n返事の待ち: 次へ回し済みなので何もしない\n\n'"$partial_list"
+with_raw claimed orchestrator agent 20 $'/note\n返事の待ち: この回を次へ回します' <"$test_dir/mixed.json" >"$test_dir/comments.json"
+listed
+echo 'PASS status: ❌・読めない・返っていないの混ざった回は、全ロールの一覧を出し、次へ回し済みでも出す'
+
+state=$(squad_cli_control state "$(<"$test_dir/mixed.json")" '["orchestrator"]' null)
+jq -e --arg a "$a" --arg b "$b" '
+	.unreadable == {($b): {comment: "res-qa", gaps: ["マークの行", "設計への指摘（あり か なし）"]}}
+	and (.replies | map({(.role): .state}) | add) == {"agent-c": "read", ($b): "unreadable", ($a): "unreturned"}
+	and (.replies[] | select(.role == $a) | .hidden == {comment: "hidden", line: 3, reason: "囲み"})' <<<"$state" >/dev/null \
+	|| { printf 'state の replies か unreadable が違う: %s\n' "$state" >&2; exit 1; }
+echo 'PASS state: replies にロールごとの状態を、unreadable に読めない返事の欠けた行を出す'
+
+with_raw next orchestrator agent 20 $'/note\n修正の依頼: 直してください\n前の回: round' <"$test_dir/mixed.json" >"$test_dir/comments.json"
+expected=$'/note\n返事の待ち: 次へ回し済みなので何もしない'
+listed
+cp "$test_dir/mixed.json" "$test_dir/comments.json"
+expected=$'/note\n返事の待ち: 別の回の監視なので何もしない'
+listed --early previous-round
+printf '[]' >"$test_dir/comments.json"
+expected=$'/note\n返事の待ち: 回がないので何もしない'
+listed
+echo 'PASS status: 次の依頼を書いた回、ほかの回の監視、回がないときは、一覧を出さない'

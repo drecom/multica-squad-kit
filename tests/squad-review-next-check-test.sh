@@ -152,7 +152,7 @@ fixture issue-comments agent | jq --arg a "$a" --arg b "$b" --arg time "$round_t
 printf '[]' >"$test_dir/runs.json"
 status_out=$(bash "$script" status test-issue 2>"$test_dir/status-err") || { cat "$test_dir/status-err" >&2; exit 1; }
 [[ $status_out != *'回がないので何もしない'* ]] || fail "status が回と読まなかった: $status_out"
-[[ $status_out == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない' ]] || fail "status の出力が回の待ちでない: $status_out"
+[[ $status_out == $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない\n\n返事の一覧:\n- code-reviewer: 返っていない\n- qa: 返っていない' ]] || fail "status の出力が回の待ちでない: $status_out"
 reset_calls
 fixture issue-comments agent | jq --arg a "$a" --arg b "$b" --arg time "$round_time" --rawfile content "$body_file" '. as $base | [$base + {
 	id: "round", author_type: "agent", author_id: "orchestrator", created_at: $time, content: $content}]' >"$test_dir/comments.json"

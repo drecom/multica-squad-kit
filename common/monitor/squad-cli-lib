@@ -2961,11 +2961,18 @@ def reply_rows(entries):
             text = "未実行"
         else:
             text = "返っていない"
+            hidden = entry.get("hidden")
+            if hidden:
+                text += f"（数えない位置の 返事の回 の行: コメント {hidden['comment']} の {hidden['line']} 行目、{hidden['reason']}）"
         tail = f"、コメント {entry['comment']}" if entry.get("comment") else ""
         rows.append(f"- {entry['name']}: {text}{tail}")
     return ["返事の一覧:", *rows] if rows else []
 
 SQUADCLIREVIEWRESULTPY
+
+squad_cli_reply_rows() {
+	python3 -I -c "$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'$'import json\nimport sys\nprint("\\n".join(reply_rows(json.load(sys.stdin))))'
+}
 
 read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true
 import bisect
@@ -4392,6 +4399,35 @@ def final_keeps(request, records):
     return list(verified.values())
 
 
+def reply_entries(r):
+    entries = []
+    after = [j for j in sequence if pos[j] > pos[r] and parsed[j]["agent"]]
+    for role in waited(r):
+        written = [j for j in after if parsed[j]["author"] == role]
+        results = [j for j in written if field(j, RESULT) == r]
+        entry = {"role": role, "state": "unreturned"}
+        entries.append(entry)
+        if not results:
+            hidden = [
+                (j, number, reason) for j in written for number, reason, text, head in parsed[j]["uncounted"]
+                if head == RESULT and text[len(RESULT):].strip() == r
+            ]
+            if hidden:
+                comment, line, reason = next(found for found in hidden if found[0] == hidden[-1][0])
+                entry["hidden"] = {"comment": comment, "line": line, "reason": reason}
+            continue
+        lines = parsed[results[-1]]["placed"]
+        entry["comment"] = results[-1]
+        result = parse_result(lines, r)
+        if is_unexecuted(lines):
+            entry["state"] = "unexecuted"
+        elif result is None:
+            entry.update(state="unreadable", gaps=result_gaps(lines, r))
+        else:
+            entry.update(state="read", mark=result["mark"], commit=result["commit"])
+    return entries
+
+
 def latest_round():
     found = [i for i in sequence if parsed[i]["agent"] and recognize(i)[0]]
     return found[-1] if found else None
@@ -4508,6 +4544,7 @@ if mode == "analyze":
         "short_path": short_path,
         "lines": lines, "raw": raw, "control_records": records,
         "keeps": keeps,
+        "replies": reply_entries(target) if target in parsed else [],
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,
@@ -4695,9 +4732,16 @@ elif mode == "state":
         controls = [j for j in agents if control_line_numbers(j, r, decider)]
         run_ids = set(args[1:])
         started = [j for j in controls if j in run_ids or mentions_outside_code(contents[j])]
+        replies = reply_entries(r)
+        unreadable = {
+            entry["role"]: {"comment": entry["comment"], "gaps": entry["gaps"]}
+            for entry in replies if entry["state"] == "unreadable" and entry["role"] in returned
+        }
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
             "returned": sorted(returned),
+            "replies": replies,
+            "unreadable": unreadable,
             "parent_id": parsed[r]["parent_id"],
             "recovery_requests": requested,
             "retry_triggers": retry_triggers,

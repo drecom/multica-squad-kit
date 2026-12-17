@@ -250,8 +250,7 @@ deciding() {
 }
 
 wait_status() {
-	local issue=$1 timeout=${2:-} anchor=${3:-} recovery_role=${4:-}
-	local comments round missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates scoped outstanding
+	local issue=$1 timeout=${2:-} anchor=${3:-} recovery_role=${4:-} comments round
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	if [[ -z $round ]]; then
@@ -263,6 +262,26 @@ wait_status() {
 		printf '/note\n返事の待ち: 別の回の監視なので何もしない\n'
 		return 0
 	fi
+	round_status "$issue" "$comments" "$round" "$timeout" "$recovery_role" || return 1
+	[[ $(jq '.next_ids | length' <<<"$round") != 0 ]] || reply_list "$issue" "$comments" "$round"
+}
+
+reply_list() {
+	local issue=$1 comments=$2 round=$3 squad roster=''
+	[[ $(jq '.replies | length' <<<"$round") != 0 ]] || return 0
+	if squad=$(squad_for_round "$comments" "$(jq -r .id <<<"$round")"); then
+		roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$squad")") || roster=''
+	fi
+	[[ -n $roster ]] || roster='{}'
+	echo
+	jq -c --argjson roster "$roster" '
+		(($roster.roles // {}) | to_entries | map({key: .value.id, value: .key}) | from_entries) as $key_of
+		| [.replies[] | . + {name: ($key_of[.role] // .role)}]' <<<"$round" | squad_cli_reply_rows
+}
+
+round_status() {
+	local issue=$1 comments=$2 round=$3 timeout=$4 recovery_role=$5
+	local missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates scoped outstanding
 	missing=$(missing_of "$round")
 	if [[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") != 0 ]]; then
 		printf '/note\n返事の待ち: 次へ回し済みなので何もしない\n'
@@ -357,7 +376,7 @@ wait_status() {
 }
 
 post_ready() {
-	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} id roster='' body status=0 name reason_line=''
+	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body status=0 name reason_line=''
 	while read -r id; do
 		name=$(agent_name "$id") || return 1
 		roster+="- ${name}"$'\n'
@@ -366,6 +385,7 @@ post_ready() {
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
 	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
+	[[ -z $replies ]] || printf '\n%s\n' "$replies" >>"$body" || { rm -f -- "$body"; return 1; }
 	post_body "$issue" "$parent" "$body" || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
@@ -406,7 +426,7 @@ one_line() {
 }
 
 run_decide() {
-	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason
+	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason replies=''
 	mkdir -p tmp || return 1
 	err=$(mktemp tmp/squad-review-decide.XXXXXX) || return 1
 	out=$("$script_dir/squad-review-next" decide "$issue" "$(jq -r .id <<<"$round")" 2>"$err") || status=$?
@@ -419,6 +439,7 @@ run_decide() {
 		reason=$(grep -a -m1 '^次の依頼を決められません:' <<<"$out" || true)
 		reason=${reason#次の依頼を決められません:}
 		reason=${reason# }
+		replies=$(sed -n '/^返事の一覧:$/,$p' <<<"$out")
 	elif ((status == 5)); then
 		reason=$(grep -a -m1 '^返信先:' <<<"$out" || true)
 	else
@@ -428,15 +449,15 @@ run_decide() {
 	fi
 	rm -f -- "$err"
 	[[ -n $reason ]] || reason="squad-review-next decide が ${status} で終わった"
-	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason"
+	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason" "$replies"
 }
 
 post_stop_notice() {
-	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 squad headline
+	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} squad headline
 	reason=$(one_line "$reason")
 	squad=$(squad_for_round "$comments" "$(jq -r .id <<<"$round")") || return 1
 	headline=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
-	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" >/dev/null || return 1
+	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" >/dev/null || return 1
 }
 
 wait_within_deadline() {

@@ -175,3 +175,39 @@ run_notice 2 test-issue
 run_notice 2 test-issue trigger extra
 run_notice 2 test-issue ''
 echo 'PASS notice: 読み取りの失敗は終了 1、使い方の誤りは終了 2'
+
+reset_calls
+printf '[]' >"$test_dir/runs.json"
+build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
+cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+build_comments result:a:r1:5 result:b:r2:6 decide:b:posted-2:90 >"$test_dir/comments.json"
+stop_list=$'返事の一覧:\n- code-reviewer: ✅、確認したコミット abc、コメント r1\n- qa: 読めない（欠けた行: マークの行）、コメント r2'
+printf '次の依頼を決められません: 返事の結果が読めない: qa（欠けた行: マークの行）\n%s\n' "$stop_list" >"$test_dir/decide-out"
+echo 3 >"$test_dir/decide-status"
+printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし' >"$test_dir/result.md"
+bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"
+stop_notice=$(jq -rs '[.[] | .body | select(startswith("[@"))] | if length == 1 then .[0] else error("知らせが 1 件でない") end' "$test_dir/posted.jsonl")
+expected=$'[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 返事の結果が読めない: qa（欠けた行: マークの行）\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n- demo-code-reviewer-test\n- demo-qa-test\n\n'"$stop_list"
+[[ $stop_notice == "$expected" ]] || { printf '期待した知らせ:\n%s\n実際の知らせ:\n%s\n' "$expected" "$stop_notice" >&2; exit 1; }
+echo 'PASS report: 決めるスクリプトが止まった知らせは、2 行目を変えず、返したロールの一覧のあとに返事の一覧を足す'
+
+reset_calls
+printf '[]' >"$test_dir/runs.json"
+round_comments
+with_raw res-sec "$a" agent 5 $'/note\n返事の回: round\n確認したコミット: abc\n❌ demo-code-reviewer-test: 指摘\n設計への指摘: なし' <"$test_dir/comments.json" \
+	| with_raw hidden "$b" agent 6 $'/note\n```\n返事の回: round\n```' >"$test_dir/list-base.json"
+cp "$test_dir/list-base.json" "$test_dir/comments.json"
+before=$(bash "$script" status test-issue 2>"$test_dir/status-before")
+[[ $before == *$'\n返事の一覧:\n- agent-a: ❌、確認したコミット abc、コメント res-sec\n- agent-b: 返っていない（数えない位置の 返事の回 の行: コメント hidden の 3 行目、囲み）' ]] \
+	|| { printf '一覧が違う: %s\n' "$before" >&2; exit 1; }
+with_raw noted-status orchestrator agent 20 "$before" <"$test_dir/list-base.json" \
+	| with_raw noted-stop orchestrator agent 21 $'/note\n'"$stop_notice" \
+	| with_raw noted-list orchestrator agent 22 $'/note\n'"${before#*$'\n\n'}"$'\n- demo-qa-test: 未実行、コメント res-qa' >"$test_dir/comments.json"
+after=$(bash "$script" status test-issue 2>"$test_dir/status-after")
+[[ $after == "$before" ]] || { printf '投稿で出力が変わった:\n%s\n%s\n' "$before" "$after" >&2; exit 1; }
+[[ $(<"$test_dir/status-after") == "$(<"$test_dir/status-before")" && $(<"$test_dir/status-after") != *noted-* ]] \
+	|| { printf '投稿した行が数えない行になった: %s\n' "$(<"$test_dir/status-after")" >&2; exit 1; }
+state=$(squad_cli_control state "$(<"$test_dir/comments.json")" '["orchestrator"]' null)
+jq -e '.returned == ["'"$a"'"] and .next_ids == [] and .claim_ids == [] and all(.uncounted[]; .id == "hidden")' <<<"$state" >/dev/null \
+	|| { printf '投稿した行が数える行か数えない行になった: %s\n' "$state" >&2; exit 1; }
+echo 'PASS status: status の出力と止まりの知らせを /note で投稿しても、数える行は増えず、数えない行の知らせも出ない'

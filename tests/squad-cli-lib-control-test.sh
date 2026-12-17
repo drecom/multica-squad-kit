@@ -246,7 +246,7 @@ agent result qa $'返事の回: r1\n> 返事を待つロール: qa'
 jq '.[3].created_at = .[2].created_at' "$file" >"$file.new"
 mv "$file.new" "$file"
 state | jq -e '
-	.id == "r1" and has("blocked") == false and has("unreadable") == false
+	.id == "r1" and has("blocked") == false and (.unreadable | keys) == ["qa"]
 	and .uncounted == [
 		{id: "quoted-round", line: 1, reason: "引用", kind: "round"},
 		{id: "record", line: 3, reason: "引用", kind: "record"},

@@ -395,22 +395,7 @@ kind = None
 
 
 def reply_entries():
-    entries = []
-    for role_id in waited(round_comment):
-        entry = {"name": key_of.get(role_id, role_id), "state": "unreturned"}
-        entries.append(entry)
-        latest = latest_reply(round_comment, role_id)
-        if latest is None:
-            continue
-        entry["comment"] = latest.get("id")
-        result = parse_result(lines_of(latest), round_id)
-        if is_unexecuted(lines_of(latest)):
-            entry["state"] = "unexecuted"
-        elif result is None:
-            entry.update(state="unreadable", gaps=result_gaps(lines_of(latest), round_id))
-        else:
-            entry.update(state="read", mark=result["mark"], commit=result["commit"])
-    return entries
+    return [{**entry, "name": key_of.get(entry["role"], entry["role"])} for entry in judge["replies"]]
 
 
 def emit(value):
