@@ -1,0 +1,12 @@
+#!/bin/sh
+# multica-squad-kit-managed
+if [ -z "${LC_ALL-}${LC_CTYPE-}${LANG-}" ]; then
+	for squad_ctype in C.UTF-8 en_US.UTF-8; do
+		if [ "$( (LC_CTYPE=$squad_ctype; export LC_CTYPE; locale charmap) 2>/dev/null)" = UTF-8 ]; then
+			LC_CTYPE=$squad_ctype
+			export LC_CTYPE
+			break
+		fi
+	done
+	unset squad_ctype
+fi

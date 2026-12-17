@@ -5,7 +5,7 @@ test_dir=$(mktemp -d "$PWD/tmp/dispatch-pick-test.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 export USAGE_FIXTURE_ROOT=$root
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-dispatch-pick" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-dispatch-pick" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 script=$test_dir/monitor/squad-dispatch-pick
 export DISPATCH_TEST_DIR=$test_dir
 for cmd in python3 bash dirname mkdir mktemp jq cat rm sed grep seq head ps tr; do

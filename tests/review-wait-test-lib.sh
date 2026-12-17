@@ -6,7 +6,7 @@ source "$root/tests/arg-limit-lib.sh"
 trap 'arg_limit_finish $? "$test_dir"' EXIT
 mkdir -p "$test_dir/monitor"
 mkdir -p "$test_dir/guard"
-cp "$root/common/monitor/squad-review-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-review-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 unset MULTICA_TASK_ID MULTICA_TASK_ENV_FILE
 script="$test_dir/monitor/squad-review-wait"

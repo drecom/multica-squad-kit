@@ -10,7 +10,7 @@ stub_dir=$test_dir/stub
 mkdir -p "$test_dir/bin" "$stub_dir"
 real_state=$root/common/monitor/squad-task-state
 mkdir -p "$test_dir/monitor"
-cp "$root"/common/monitor/squad-cli-lib "$root"/common/monitor/squad-task-post "$test_dir/monitor/"
+cp "$root"/common/monitor/squad-cli-lib "$root"/common/monitor/squad-task-post "$root"/common/monitor/squad-ctype-lib "$test_dir/monitor/"
 cat >"$test_dir/monitor/squad-task-state" <<'STATE'
 #!/bin/bash
 set -euo pipefail

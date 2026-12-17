@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/squad-ctype-lib"
 
 WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600

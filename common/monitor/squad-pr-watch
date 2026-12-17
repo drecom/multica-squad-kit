@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/squad-ctype-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-link-lib"
 PR_WATCH_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-pr-watch"
