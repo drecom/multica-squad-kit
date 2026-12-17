@@ -71,6 +71,8 @@ model と thinking_level の差し込み値は、マークを消したあとの 
 Claude のモデルのロールは、runtime-claude がなければ Codex の実装と同じモデルにする。
 Codex のモデルのロールは、runtime-codex がなければ Claude の実装と同じモデルにする。
 どちらも thinking_level は変えない。
+CI の監視と使用上限の監視は、この決まりの例外とし、使うランタイムの軽いモデル
+（Codex は gpt-6-luna、Claude は claude-haiku-5-5）を使う。思考の深さは変えない。
 スクワッドの外の監視には role を付けない。使用上限の監視は Claude の
 枠と一緒に止まらないよう、Codex を使うときは Codex のままにする。
 使用上限の監視は使うランタイムの枠だけを見る。3 つの監視の同時実行数は

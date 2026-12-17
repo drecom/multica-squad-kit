@@ -151,6 +151,8 @@ for role, agent in agents.items():
         model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
         model = 'claude-opus-5-5' if provider == 'claude' else 'gpt-6.2-sol'
+    if role in {'ci-monitor', 'usage-monitor'}:
+        model = 'claude-haiku-5-5' if provider == 'claude' else 'gpt-6-luna'
     assert agent['model'] == model and agent['runtime_id'] == 'runtime-' + provider, role
     claude_medium = provider == 'claude' and role in {'orchestrator', 'claude-fixer'}
     assert agent['thinking_level'] == ('low' if role in {'ci-monitor', 'usage-monitor'} else 'medium' if role in medium or claude_medium else 'xhigh' if role.endswith('-principal') else 'high'), role

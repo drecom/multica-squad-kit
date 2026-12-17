@@ -40,6 +40,36 @@ for selected in both codex; do
  echo "PASS project runtimes: gpt-6.2-astra で登録済みの $selected を再実行すると、astra のロール $expected_count 件だけが gpt-6.3-astra に更新される"
 done
 unset TEST_RUNTIMES
+for selected in both claude; do
+ export TEST_ROLE_COUNT=17
+ rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
+ cp -R "$test_dir/completed/db" "$TEST_DB"
+ cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
+ if [[ $selected == claude ]]; then
+  export TEST_RUNTIMES='["claude"]'
+  run
+  old_model=claude-sonnet-5-5 new_model=claude-haiku-5-5
+ else
+  unset TEST_RUNTIMES
+  old_model=gpt-6.2-sol new_model=gpt-6-luna
+ fi
+ monitor_agents=("$TEST_DB/agents/agent-demo-ci-monitor-owner.json" "$TEST_DB/agents/agent-demo-usage-monitor-owner.json")
+ for agent in "${monitor_agents[@]}"; do
+  jq --arg model "$old_model" '.model=$model' "$agent" >"$TEST_DB/new"
+  mv "$TEST_DB/new" "$agent"
+ done
+ expected_updates=$(jq -cs 'map(.id) | sort' "${monitor_agents[@]}")
+ before=$(agent_snapshot)
+ : >"$TEST_DB/calls"
+ run
+ after=$(agent_snapshot)
+ expected_snapshot=$(jq -c --arg model "$new_model" 'if .[0]=="demo-ci-monitor-owner" or .[0]=="demo-usage-monitor-owner" then .[1]=$model else . end' <<<"$before")
+ [[ $expected_snapshot == "$after" ]]
+ actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
+ [[ $actual_updates == "$expected_updates" ]]
+ jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
+ echo "PASS project runtimes: 監視が $old_model で登録済みの $selected を再実行すると、CI と使用上限の監視の 2 件だけが $new_model に更新される"
+done
 export TEST_ROLE_COUNT=17
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
@@ -72,6 +102,7 @@ for role in orchestrator planner designer qa code-reviewer security-reviewer ux-
  case $role in
   planner|claude-principal) role_model=claude-fable-5-2 ;;
   designer) role_model=claude-opus-5-5 ;;
+  ci-monitor|usage-monitor) role_model=claude-haiku-5-5 ;;
   *) role_model=claude-sonnet-5-5 ;;
  esac
  jq -e --arg model "$role_model" --arg runtime runtime-claude '.model==$model and .runtime_id==$runtime' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null

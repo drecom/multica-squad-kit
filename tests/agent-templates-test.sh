@@ -435,6 +435,9 @@ for runtime in claude codex; do
 		elif [[ $role == designer ]]; then
 			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-5 ]]; else [[ $model == gpt-6.2-sol ]]; fi
 			[[ $(template_field "$file" thinking_level) == high ]]
+		elif [[ $role == ci-monitor || $role == usage-monitor ]]; then
+			if [[ $runtime == claude ]]; then [[ $model == claude-haiku-5-5 ]]; else [[ $model == gpt-6-luna ]]; fi
+			[[ $(template_field "$file" thinking_level) == low ]]
 		else [[ $model == "$expected" ]]; fi
 		for field in thinking_level max_concurrent_tasks skills; do
 			[[ $role == orchestrator && $field == thinking_level && $runtime == codex ]] && continue
@@ -443,6 +446,13 @@ for runtime in claude codex; do
 	done
 done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
+
+for role in ci-monitor usage-monitor; do
+	[[ $(template_field "$test_dir/all/$role" model) == gpt-6-luna ]]
+	[[ $(template_field "$test_dir/all/$role" thinking_level) == low ]]
+done
+[[ $(template_field "$test_dir/all/dependabot-merger" model) == gpt-6.2-sol ]]
+echo 'PASS templates: 両方のランタイムでは CI と使用上限の監視を GPT-6 Luna の low にし、dependabot-merger のモデルは変えない'
 
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]

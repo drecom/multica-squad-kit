@@ -2,9 +2,9 @@
 name: "{{project_key}}-ci-monitor-{{member_key}}"
 description: PR の CI が終わるたびに記録のスレッドへ返し、今の head の CI の失敗だけをリーダーへ知らせる
 <!-- IF runtime-codex -->
-model: gpt-6.2-sol
+model: gpt-6-luna
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 <!-- ENDIF -->
 thinking_level: low
 max_concurrent_tasks: 1
