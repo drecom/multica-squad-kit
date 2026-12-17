@@ -13,7 +13,7 @@
     "member_key": "m-n",
     "project_id": "synthetic-project",
     "project_key": "foo-bar",
-    "snapshot_sha256": "c04d7621b21d3ad8dca222219ef9de610463c0b4c0725ab6a53f0dba59ae1d84",
+    "snapshot_sha256": "8146355c50d0af3aacbb82963c85ccd755069173fe165b82fe7f82bee7049335",
     "truncate": "2026-01-01T00:10:00Z"
   },
   "issues": [
@@ -38,7 +38,7 @@
           },
           "unconfirmed_runs": 0
         },
-        "planner": {
+        "claude-planner": {
           "agent_names": [],
           "confirmed_runs": 1,
           "run_count": 1,
@@ -75,7 +75,7 @@
         },
         "unconfirmed_runs": "0.0"
       },
-      "planner": {
+      "claude-planner": {
         "confirmed_runs": "1.0",
         "run_count": "1.0",
         "tokens": {
@@ -113,7 +113,7 @@
         },
         "unconfirmed_runs": 0
       },
-      "planner": {
+      "claude-planner": {
         "agent_names": [],
         "confirmed_runs": 1,
         "run_count": 1,

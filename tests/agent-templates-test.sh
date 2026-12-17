@@ -380,7 +380,7 @@ done
 for role in ci-monitor usage-monitor dependabot-merger; do
 	grep -qE -- "^- $role のメンションのリンク:" "$test_dir/all/orchestrator"
 done
-echo 'PASS templates: 13 のロールのメンションのリンクの行は「このプロジェクトの値」に戻らず、監視の 3 ロールのリンクは残る'
+echo 'PASS templates: 14 のロールのメンションのリンクの行は「このプロジェクトの値」に戻らず、監視の 3 ロールのリンクは残る'
 
 image_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## 画像を載せる' "$image_skill"
@@ -1342,10 +1342,10 @@ for phrase in 'ci-wait <タスク>' 'ci-wait-clear <タスク>'; do
 	grep -qF -- "$phrase" "$refs/leader-pr-ci.md"
 done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
-grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |' "$root/manual.md"
+grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |' "$root/manual.md"
 ! grep -qF '人間の用意した要件を次のロールへ回す前に最上位のロールが見直す' "$root/manual.md"
 [[ $(grep -c '^| 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
-[[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
 

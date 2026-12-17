@@ -11,10 +11,10 @@
 | project_key | "foo-bar" |
 | member_key | "m-n" |
 | project_id | "synthetic-project" |
-| snapshot_sha256 | "c04d7621b21d3ad8dca222219ef9de610463c0b4c0725ab6a53f0dba59ae1d84" |
+| snapshot_sha256 | "8146355c50d0af3aacbb82963c85ccd755069173fe165b82fe7f82bee7049335" |
 | collected_at | "2026-01-01T01:00:00Z" |
 | cli_version | "synthetic-1" |
-| compare | {"metrics": {"fixer_runs": 4, "human_calls": 3, "human_comments": 5, "in_review_transitions": 2, "issue_count": 2, "run_count": 6, "run_seconds": 240}, "roles": {"claude-fixer": {"total_tokens": 100}, "codex-fixer": {"total_tokens": null}, "designer": {"total_tokens": 10}, "planner": {"total_tokens": 20}}} |
+| compare | {"metrics": {"fixer_runs": 4, "human_calls": 3, "human_comments": 5, "in_review_transitions": 2, "issue_count": 2, "run_count": 6, "run_seconds": 240}, "roles": {"claude-fixer": {"total_tokens": 100}, "claude-planner": {"total_tokens": 20}, "codex-fixer": {"total_tokens": null}, "designer": {"total_tokens": 10}}} |
 
 ## タスクごと・合計・1 タスクあたり
 
@@ -38,16 +38,16 @@
 | EXAMPLE-A | codex-implementer |  | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 | EXAMPLE-A | その他 | foo-bar-plannerish-m-n, outside\|worker | 2 | 1 | 1 | 5 | 6 | 7 | 8 | 26 |
 | EXAMPLE-B | claude-fixer |  | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 4 |
-| EXAMPLE-B | planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
+| EXAMPLE-B | claude-planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
 | 合計 | claude-fixer |  | 2 | 2 | 0 | 12 | 23 | 34 | 45 | 114 |
+| 合計 | claude-planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
 | 合計 | codex-fixer |  | 1 | 0 | 1 | 未確認 | 未確認 | 未確認 | 未確認 | 未確認 |
 | 合計 | codex-implementer |  | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| 合計 | planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
 | 合計 | その他 | foo-bar-plannerish-m-n, outside\|worker | 2 | 1 | 1 | 5 | 6 | 7 | 8 | 26 |
 | 1 タスクあたり | claude-fixer |  | 1.0 | 1.0 | 0.0 | 6.0 | 11.5 | 17.0 | 22.5 | 57.0 |
+| 1 タスクあたり | claude-planner |  | 0.5 | 0.5 | 0.0 | 1.0 | 1.5 | 2.0 | 2.5 | 7.0 |
 | 1 タスクあたり | codex-fixer |  | 0.5 | 0.0 | 0.5 | 未確認 | 未確認 | 未確認 | 未確認 | 未確認 |
 | 1 タスクあたり | codex-implementer |  | 0.5 | 0.5 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| 1 タスクあたり | planner |  | 0.5 | 0.5 | 0.0 | 1.0 | 1.5 | 2.0 | 2.5 | 7.0 |
 | 1 タスクあたり | その他 |  | 1.0 | 0.5 | 0.5 | 2.5 | 3.0 | 3.5 | 4.0 | 13.0 |
 
 ## 計画の表との差
@@ -67,8 +67,8 @@
 | ロール | 計画のトークン合計 | 今回の確認済み合計 | 差 | 未確認の実行 |
 | --- | --- | --- | --- | --- |
 | claude-fixer | 100 | 114 | 14 | 0 |
+| claude-planner | 20 | 14 | -6 | 0 |
 | codex-fixer | 未確認 | 未確認 | 未確認 | 1 |
 | designer | 10 | 未確認 | 未確認 | 0 |
-| planner | 20 | 14 | -6 | 0 |
 | codex-implementer | 未確認 | 0 | 未確認 | 0 |
 | その他 | 未確認 | 26 | 未確認 | 1 |

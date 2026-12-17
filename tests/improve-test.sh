@@ -1102,7 +1102,7 @@ def run(case, tasks, watcher, sweep=(), out=False, at=AT):
     if not (case / "sweep.tsv").exists():
         tsv(case / "sweep.tsv", sweep)
     (case / "tasks.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
-    return improve.results(case / "watcher.tsv", case / "sweep.tsv", case / "tasks.json", PLANNER, "S-1", at,
+    return improve.results(case / "watcher.tsv", case / "sweep.tsv", case / "tasks.json", [PLANNER], "S-1", at,
                            case / "sweep.tsv" if out else None)
 
 
@@ -1193,7 +1193,7 @@ assert improve.hits(empty) == {"class": {"correct": 0, "false_alarm": 0, "undete
 bad = [dict(tasks[0], comments="x")]
 (work / "bad.json").write_text(json.dumps({"tasks": bad}), encoding="utf-8")
 try:
-    improve.results(case / "watcher.tsv", case / "sweep.tsv", work / "bad.json", PLANNER, "S-1", AT, None)
+    improve.results(case / "watcher.tsv", case / "sweep.tsv", work / "bad.json", [PLANNER], "S-1", AT, None)
 except ValueError as error:
     assert "comments" in str(error)
 else:
@@ -1202,7 +1202,7 @@ no_created = [dict(tasks[0])]
 del no_created[0]["created_at"]
 (work / "no-created.json").write_text(json.dumps({"tasks": no_created}), encoding="utf-8")
 try:
-    improve.results(case / "watcher.tsv", empty, work / "no-created.json", PLANNER, "S-1", AT, None)
+    improve.results(case / "watcher.tsv", empty, work / "no-created.json", [PLANNER], "S-1", AT, None)
 except ValueError as error:
     assert "created_at" in str(error)
 else:
@@ -1215,6 +1215,23 @@ result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improv
                          "--snapshot", str(case / "tasks.json"), "--planner", PLANNER, "--sweep-id", "S-9", "--at", AT],
                         capture_output=True, text=True)
 assert result.returncode == 0 and len(json.loads(result.stdout)["tasks"]) == 7, result
+
+second = [task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00:00Z",
+               [comment("k-6", OTHER, "agent", "類の判定: 正しい")])]
+(work / "second.json").write_text(json.dumps({"tasks": second}), encoding="utf-8")
+
+
+def judged(*planners):
+    command = [sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "results", "--watcher", str(case / "watcher.tsv"),
+               "--snapshot", str(work / "second.json"), "--sweep-id", "S-10", "--at", AT]
+    for planner in planners:
+        command += ["--planner", planner]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 0, done
+    return json.loads(done.stdout)["tasks"][0]["judgement"]
+
+
+assert judged(PLANNER) == "未判定" and judged(PLANNER, OTHER) == "正しい" and judged(OTHER, PLANNER) == "正しい"
 PY
 
 echo "== 監視の拾う側（watch）"
