@@ -25,6 +25,7 @@ issue=${1-}
 bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 set -- \
 	squad-cli-lib \
+	squad-ctype-lib \
 	squad-dependabot-merge \
 	squad-dispatch-pick \
 	squad-pr-link \

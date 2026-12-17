@@ -128,6 +128,7 @@ tests/squad-cli-lib-fence-test.sh 3
 tests/squad-cli-lib-gh-test.sh 95
 tests/squad-cli-lib-reply-parent-test.sh 10
 tests/squad-cli-lib-test.sh 71
+tests/squad-ctype-lib-test.sh 2
 tests/squad-dependabot-merge-advance-ci-change-test.sh 60
 tests/squad-dependabot-merge-advance-ci-origin-test.sh 48
 tests/squad-dependabot-merge-advance-ci-wait-test.sh 29
