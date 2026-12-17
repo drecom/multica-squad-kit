@@ -536,7 +536,7 @@ bash scripts/build-assets.sh --commit HEAD tmp/assets
 
 `MANIFEST` は、登録前にファイルの不足と改変を検出するための一覧である。PR の CI と Release は同じビルドを使い、対象のコミットから取り出したファイルで一覧とハッシュを生成し、配布物に入れる。Git は `MANIFEST` を追跡しない。
 
-開発用の作業ツリーで `setup.sh` を直接実行するときは、ルートで `bash scripts/manifest.sh` を実行してから実行する。原本を変更したら、開発用の一覧も生成し直す。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
+開発用の作業ツリーで `setup.sh` を直接実行するときは、ルートで `bash scripts/manifest.sh` を実行してから、`bash setup.sh --no-checkout` で実行する。`--no-checkout` を付けないと、最新のタグが今のコミットと違うとき、そのタグへ切り替わり、今のコミットを確認できない。原本を変更したら、開発用の一覧も生成し直す。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
 
 Release を公開する前に、タグから取り出したファイルで `MANIFEST` を生成し、配布物を展開したものと照合する。既に `MANIFEST` を含むタグは、その一覧を含めて従来の方法で照合する。
 
