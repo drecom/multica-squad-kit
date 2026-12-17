@@ -75,8 +75,10 @@ case "$*" in
 '--version') echo '2.1.322 (Claude Code)' ;;
 'auth status') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 'auth status --json') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
-'-p /usage --output-format json')
- printf '{"is_error":false,"result":"Current session: %s%% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}\n' "${TEST_USAGE_PERCENT:-0}" >"$scenario_dir/claude.json"
+'-p /usage --output-format stream-json --verbose')
+ now=$(date '+%s')
+ printf '{"slots":[{"kind":"weekly_all","percent":%s,"epoch":%s}]}\n' \
+  "${TEST_USAGE_PERCENT:-0}" "$((now + 86400))" >"$scenario_dir/claude.json"
  python3 "$fixture_root/tests/usage-fixture.py" claude-usage "$scenario_dir/claude.json" ;;
 *) echo 'Unexpected Claude invocation' >&2; exit 90 ;;
 esac

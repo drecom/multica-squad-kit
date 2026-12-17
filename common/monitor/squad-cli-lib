@@ -393,6 +393,11 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": false,
             "when": ".kind == \"comment\""
+          },
+          {
+            "path": "coalesced_comment_ids",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -404,6 +409,15 @@ squad_cli_contracts() {
         {
           "name": "direct",
           "where": ".kind == \"direct\""
+        },
+        {
+          "name": "coalesced_comment_ids-present",
+          "where": ". | has(\"coalesced_comment_ids\")",
+          "unavailable": "Multica は、まとめて届いたコメントがない実行ではこの欄を返さない（omitempty）。採取したタスクの実行にはない。契約は、欄のある応答を読める形にしておき、照らす側のテストで見本を使う。"
+        },
+        {
+          "name": "coalesced_comment_ids-absent",
+          "where": ". | has(\"coalesced_comment_ids\") | not"
         }
       ]
     },
@@ -881,6 +895,11 @@ squad_cli_contracts() {
             "path": "member_id",
             "class": "required",
             "nullable": false
+          },
+          {
+            "path": "squad_id",
+            "class": "required",
+            "nullable": false
           }
         ]
       },
@@ -892,6 +911,137 @@ squad_cli_contracts() {
         {
           "name": "member",
           "where": ".member_type == \"member\""
+        }
+      ]
+    },
+    "agent-tasks": {
+      "command": [
+        "multica",
+        "agent",
+        "tasks",
+        "{agent}",
+        "--limit",
+        "200",
+        "--output",
+        "json"
+      ],
+      "shape": "array",
+      "items": {
+        "path": [],
+        "fields": [
+          {
+            "path": "id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "agent_id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "status",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "created_at",
+            "class": "required",
+            "nullable": false,
+            "validate": "type == \"string\" and test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\\\.[0-9]+)?Z$\")"
+          },
+          {
+            "path": "completed_at",
+            "class": "required",
+            "nullable": true
+          },
+          {
+            "path": "error",
+            "class": "required",
+            "nullable": true
+          },
+          {
+            "path": "runtime_id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "squad_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "failure_reason",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "usage",
+            "class": "optional",
+            "nullable": true,
+            "validate": "type == \"array\""
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "failed-with-usage",
+          "where": ".status == \"failed\" and has(\"usage\") and has(\"squad_id\") and has(\"failure_reason\")"
+        },
+        {
+          "name": "failed-without-usage",
+          "where": ".status == \"failed\" and (has(\"usage\") | not) and has(\"squad_id\")"
+        },
+        {
+          "name": "failed-without-squad",
+          "where": ".status == \"failed\" and has(\"usage\") and (has(\"squad_id\") | not)"
+        },
+        {
+          "name": "completed-with-usage",
+          "where": ".status == \"completed\" and has(\"usage\") and has(\"squad_id\")"
+        },
+        {
+          "name": "cancelled-without-reason",
+          "where": ".status == \"cancelled\" and (has(\"failure_reason\") | not)"
+        },
+        {
+          "name": "running",
+          "where": ".status == \"running\" and .completed_at == null"
+        }
+      ]
+    },
+    "runtime-list": {
+      "command": [
+        "multica",
+        "runtime",
+        "list",
+        "--output",
+        "json"
+      ],
+      "shape": "array",
+      "items": {
+        "path": [],
+        "fields": [
+          {
+            "path": "id",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "provider",
+            "class": "required",
+            "nullable": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "name": "claude",
+          "where": ".provider == \"claude\""
+        },
+        {
+          "name": "codex",
+          "where": ".provider == \"codex\""
         }
       ]
     },
@@ -2533,6 +2683,139 @@ squad_cli_read() {
 		status=$?
 		return "$status"
 	fi
+}
+
+squad_cli_run_cursor_key() {
+	local stamp=$1 epoch fraction=000000000
+	[[ $stamp =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.([0-9]{1,9}))?Z$ ]] || return 1
+	epoch=$(jq -rn --arg t "${BASH_REMATCH[1]}Z" '$t | fromdateiso8601') || return 1
+	if [[ -n ${BASH_REMATCH[3]} ]]; then
+		fraction=${BASH_REMATCH[3]}
+		while ((${#fraction} < 9)); do fraction+=0; done
+	fi
+	printf '%s\n' "$((epoch * 1000000000 + 10#$fraction))"
+}
+
+squad_cli_agent_runs() {
+	local agent=$1 floor=$2 out=$3
+	local before='' previous='' key guide oldest result=0 first=1 tmp_dir page_file err_file items_file
+	local -a args
+	mkdir -p "$PWD/tmp" || return 1
+	tmp_dir=$(mktemp -d "$PWD/tmp/agent-runs.XXXXXX") || return 1
+	page_file=$tmp_dir/page.json
+	err_file=$tmp_dir/err
+	items_file=$tmp_dir/items.jsonl
+	: >"$items_file"
+	while :; do
+		args=("$agent")
+		[[ -z $before ]] || args+=(--before "$before")
+		if ! squad_cli_read agent-tasks "${args[@]}" >"$page_file" 2>"$err_file"; then
+			if ((first)); then result=1; else result=2; fi
+			break
+		fi
+		first=0
+		jq -c '.[]' "$page_file" >>"$items_file" || { result=2; break; }
+		oldest=$(jq -r '[.[].created_at | sub("\\.[0-9]+"; "") | fromdateiso8601] | min // empty' "$page_file") || { result=2; break; }
+		if [[ -n $oldest ]] && ((oldest < floor)); then
+			break
+		fi
+		if [[ $(<"$err_file") =~ --before[\ =]\"?([^\"[:space:]]+)\"? ]]; then
+			guide=${BASH_REMATCH[1]}
+		else
+			break
+		fi
+		if ! key=$(squad_cli_run_cursor_key "${guide%%|*}") || { [[ -n $previous ]] && ((key >= previous)); }; then
+			result=2
+			break
+		fi
+		previous=$key
+		before=$guide
+	done
+	if ((result == 1)) || ! jq -s '.' "$items_file" >"$out"; then
+		[[ $result == 1 ]] || result=2
+		printf '[]\n' >"$out"
+	fi
+	rm -rf "$tmp_dir"
+	return "$result"
+}
+
+squad_cli_reply_trigger() {
+	local task=$1 lib_dir run_id runs
+	lib_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || return 0
+	run_id=$("$lib_dir/squad-task-id" 2>/dev/null) || return 0
+	[[ -n $run_id ]] || return 0
+	runs=$(squad_cli_read issue-runs "$task" 2>/dev/null) || return 0
+	jq -c --arg id "$run_id" '
+		(map(select(.id == $id)) | .[0]) // empty
+		| select((.trigger_comment_id | type) == "string" and .trigger_comment_id != "")
+		| (.coalesced_comment_ids // []) as $coalesced
+		| select(($coalesced | type) == "array" and all($coalesced[]; type == "string"))
+		| {trigger: .trigger_comment_id, coalesced: $coalesced}' <<<"$runs" 2>/dev/null || return 0
+}
+
+squad_cli_reply_parent() {
+	local task=$1 parent=${2-} info
+	[[ -n $parent ]] || return 0
+	info=$(squad_cli_reply_trigger "$task") || return 0
+	[[ -n $info ]] || return 0
+	if jq -e --arg parent "$parent" '.trigger == $parent or (.coalesced | index($parent)) != null' <<<"$info" >/dev/null; then
+		return 0
+	fi
+	jq -r --arg parent "$parent" '
+		"返信先: 合わない 親: \($parent) きっかけ: \(.trigger) まとめて届いた: \(if (.coalesced | length) == 0 then "なし" else (.coalesced | join(",")) end)"' <<<"$info"
+	return 5
+}
+
+squad_cli_reply_rejected() {
+	local text marker rest shown
+	text=$(<"$1")
+	for marker in \
+		'is not a comment this task may reply under; set parent_id (--parent) to ' \
+		'comment-triggered tasks cannot create top-level comments; set parent_id (--parent) to '; do
+		[[ $text == *"$marker"* ]] || continue
+		rest=${text#*"$marker"}
+		shown=${rest%%[[:space:]]*}
+		if [[ $shown =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+			printf '%s\n' "$shown"
+			return 0
+		fi
+	done
+	return 1
+}
+
+squad_cli_reply_post() {
+	squad_cli_reply_send checked "$@"
+}
+
+squad_cli_reply_post_raw() {
+	squad_cli_reply_send raw "$@"
+}
+
+squad_cli_reply_send() {
+	local mode=$1 task=$2 parent=$3 file=$4 err out shown status=0
+	shift 4
+	mkdir -p tmp || return 1
+	err=$(mktemp "$PWD/tmp/squad-reply.XXXXXX") || return 1
+	if [[ $mode == checked ]]; then
+		out=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" "$@" 2>"$err") || status=$?
+	else
+		local -a target=("$task")
+		[[ -z $parent ]] || target+=(--parent "$parent")
+		out=$(multica issue comment add "${target[@]}" --content-file "$file" "$@" --output json 2>"$err") || status=$?
+	fi
+	cat -- "$err" >&2
+	if ((status == 0)); then
+		rm -f -- "$err"
+		printf '%s\n' "$out"
+		return 0
+	fi
+	if shown=$(squad_cli_reply_rejected "$err"); then
+		rm -f -- "$err"
+		printf '返信先: 拒否 親: %s 示された親: %s\n' "${parent:-なし}" "$shown"
+		return 5
+	fi
+	rm -f -- "$err"
+	return "$status"
 }
 
 squad_cli_squad_for_leader() {

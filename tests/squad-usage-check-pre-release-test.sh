@@ -23,7 +23,7 @@ echo 'PASS Codex のログイン: 時間切れは確認失敗'
 login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 claude_auth 0 "$(expiry_json 3)"
 touch "$test_dir/hang-get"
 rc=0

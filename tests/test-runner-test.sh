@@ -24,18 +24,18 @@ cat >"$fixtures/a.sh" <<'FIXTURE'
 #!/usr/bin/env bash
 set -euo pipefail
 name=$(basename "$0" .sh)
-[[ $PWD == "$TEST_RUNNER_KIT" ]]
-[[ -z $(ls -A "$HOME") && -z $(ls -A "$TMPDIR") ]]
-[[ ! ${BASH_ENV+x} && ! ${SQUAD_KIT_TEST_ERROR_FILE+x} ]]
+[[ $PWD == "$TEST_RUNNER_KIT" ]] || exit 1
+[[ -z $(ls -A "$HOME") && -z $(ls -A "$TMPDIR") ]] || exit 1
+[[ ! ${BASH_ENV+x} && ! ${SQUAD_KIT_TEST_ERROR_FILE+x} ]] || exit 1
 bash -c '[[ ! ${BASH_ENV+x} && ! ${SQUAD_KIT_TEST_ERROR_FILE+x} ]]'
 printf '%s\n%s\n' "$HOME" "$TMPDIR" >"$TEST_RUNNER_STATE/$name.env"
 touch "$HOME/marker"
 mktemp "$TMPDIR/probe.XXXXXX" >/dev/null
 touch "$TEST_RUNNER_STATE/$name.started"
 if [[ $name == a ]]; then
-	[[ ! -e $TEST_RUNNER_STATE/b.started ]]
+	[[ ! -e $TEST_RUNNER_STATE/b.started ]] || exit 1
 else
-	[[ -e $TEST_RUNNER_STATE/a.finished ]]
+	[[ -e $TEST_RUNNER_STATE/a.finished ]] || exit 1
 fi
 touch "$TEST_RUNNER_STATE/$name.finished"
 echo "PASS fixture: $name"
@@ -45,17 +45,18 @@ run_suite() {
 	local expected=$1 jobs=$2 result=0
 	shift 2
 	SQUAD_KIT_TEST_JOBS="$jobs" bash "$kit/tests/run.sh" "$@" >"$test_dir/out" 2>"$test_dir/err" || result=$?
-	[[ $result == "$expected" ]]
-	[[ -z $(find "$kit/tmp" -name 'test-run.*' -type d -print 2>/dev/null) ]]
+	[[ $result == "$expected" ]] || exit 1
+	if [[ $expected != 0 ]] && grep -q '^PASS suite:' "$test_dir/out"; then exit 1; fi
+	[[ -z $(find "$kit/tmp" -name 'test-run.*' -type d -print 2>/dev/null) ]] || exit 1
 }
 mkdir -p "$TEST_RUNNER_STATE"
 run_suite 0 1 "$fixtures/b.sh" "$fixtures/a.sh"
 grep -qxF 'PASS suite: すべてのテスト（2 本、並列 1）' "$test_dir/out"
 grep -qxF 'PASS fixture: a' "$test_dir/out"
 grep -qxF 'PASS fixture: b' "$test_dir/out"
-[[ $(sed -n '1p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '1p' "$TEST_RUNNER_STATE/b.env")" ]]
-[[ $(sed -n '2p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '2p' "$TEST_RUNNER_STATE/b.env")" ]]
-[[ $(awk '/^==== PASS/ {print; getline; print}' "$test_dir/out" | grep '^PASS fixture:') == $'PASS fixture: a\nPASS fixture: b' ]]
+[[ $(sed -n '1p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '1p' "$TEST_RUNNER_STATE/b.env")" ]] || exit 1
+[[ $(sed -n '2p' "$TEST_RUNNER_STATE/a.env") != "$(sed -n '2p' "$TEST_RUNNER_STATE/b.env")" ]] || exit 1
+[[ $(awk '/^==== PASS/ {print; getline; print}' "$test_dir/out" | grep '^PASS fixture:') == $'PASS fixture: a\nPASS fixture: b' ]] || exit 1
 echo 'PASS runner: 外のファイルを 1 本ずつ実行し、環境とログを分け、後片付けする'
 
 cat >"$fixtures/multica-env.sh" <<'FIXTURE'
@@ -91,7 +92,7 @@ chmod +x "$test_dir/real python/python3" "$test_dir/shim/python3"
 cat >"$fixtures/python.sh" <<'FIXTURE'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $(python3 'with space') == 'REAL with space' ]]
+[[ $(python3 'with space') == 'REAL with space' ]] || exit 1
 echo 'PASS fixture: python'
 FIXTURE
 HOME="$test_dir/real-home" PATH="$test_dir/shim:$PATH" TEST_RUNNER_REAL_PYTHON="$test_dir/real python/python3" run_suite 0 1 "$fixtures/python.sh"
@@ -114,11 +115,11 @@ GITHUB_ACTIONS=true run_suite 1 1 "$fixtures/fail.sh" "$fixtures/pass.sh"
 grep -qxF 'PASS fixture: after failure' "$test_dir/out"
 grep -qxF "失敗した場所: $fixtures/fail.sh:4: false" "$test_dir/out"
 grep -qxF "呼び出し: $fixtures/fail.sh:5: fail_case" "$test_dir/out"
-! grep -qF 'パイプの終了コード:' "$test_dir/out"
+if grep -qF 'パイプの終了コード:' "$test_dir/out"; then exit 1; fi
 grep -qxF '直前に通ったケース: PASS fixture: before failure' "$test_dir/out"
 grep -qF "::error file=$fixtures/fail.sh,line=4::" "$test_dir/out"
-[[ $(grep '^==== ' "$test_dir/out" | head -n 1) == "==== PASS $fixtures/pass.sh"* ]]
-[[ $(grep '^==== ' "$test_dir/out" | tail -n 1) == "==== FAIL $fixtures/fail.sh"* ]]
+[[ $(grep '^==== ' "$test_dir/out" | head -n 1) == "==== PASS $fixtures/pass.sh"* ]] || exit 1
+[[ $(grep '^==== ' "$test_dir/out" | tail -n 1) == "==== FAIL $fixtures/fail.sh"* ]] || exit 1
 grep -qxF "FAIL suite: 1 本が失敗: $fixtures/fail.sh" "$test_dir/out"
 echo 'PASS runner: 失敗しても最後まで実行し、失敗のログ・行・コマンド・呼び出し・ケース・注釈を出す'
 
@@ -142,7 +143,7 @@ for ifs_assignment in "IFS=\$'\\n\\t'" "IFS=''" "IFS=:"; do
 	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "$ifs_assignment" 'false' >"$fixtures/single-ifs.sh"
 	run_suite 1 1 "$fixtures/single-ifs.sh"
 	grep -qxF "失敗した場所: $fixtures/single-ifs.sh:4: false" "$test_dir/out"
-	! grep -qF 'パイプの終了コード:' "$test_dir/out"
+	if grep -qF 'パイプの終了コード:' "$test_dir/out"; then exit 1; fi
 	echo "PASS runner: $ifs_assignment でも、単独の失敗にパイプの終了コードを付けない"
 done
 
@@ -153,7 +154,7 @@ set +e
 false
 status=$?
 set -e
-[[ $status == 1 ]]
+[[ $status == 1 ]] || exit 1
 echo 'PASS fixture: expected status checked'
 actual_failure() { false; }
 actual_failure
@@ -216,7 +217,7 @@ chmod +x "$test_dir/bin/sort"
 TEST_RUNNER_SORT_PARTIAL="$fixtures/pass.sh" TEST_RUNNER_FAIL_SORT=-z PATH="$test_dir/bin:$PATH" \
 	run_suite 1 1 tests/project-test.sh "$fixtures/fail.sh" "$fixtures/pass.sh"
 grep -qxF '起こす順の並べ替えに失敗しました' "$test_dir/err"
-[[ ! -s $test_dir/out ]]
+[[ ! -s $test_dir/out ]] || exit 1
 echo 'PASS runner: 起こす順の並べ替えが失敗したら、テストを起こさず失敗する'
 
 for fixture in fail pass; do
@@ -230,7 +231,7 @@ for fixture in fail pass; do
 	else
 		grep -qxF 'FAIL suite: 0 本が失敗:' "$test_dir/out"
 	fi
-	! grep -q '^PASS suite:' "$test_dir/out"
+	if grep -q '^PASS suite:' "$test_dir/out"; then exit 1; fi
 done
 echo 'PASS runner: 結果の並べ替えが失敗しても全ファイルを確認し、全体を失敗にする'
 
@@ -251,21 +252,21 @@ echo 'PASS runner: 結果を残さないファイルを全体の失敗に数え�
 for invalid in '' 0 -1 invalid 1.5; do
 	run_suite 2 "$invalid" "$fixtures/pass.sh"
 	grep -qF 'SQUAD_KIT_TEST_JOBS は正の整数にしてください' "$test_dir/err"
-	[[ ! -s $test_dir/out ]]
+	[[ ! -s $test_dir/out ]] || exit 1
 done
 echo 'PASS runner: 並列数が正の整数でなければテストを実行せず 2 で終わる'
 
 for invalid in '' 0 -1 invalid 1.5; do
 	SQUAD_KIT_TEST_TIMEOUT="$invalid" run_suite 2 1 "$fixtures/pass.sh"
 	grep -qF 'SQUAD_KIT_TEST_TIMEOUT は正の整数（秒）にしてください' "$test_dir/err"
-	[[ ! -s $test_dir/out ]]
+	[[ ! -s $test_dir/out ]] || exit 1
 done
 echo 'PASS runner: 上限が正の整数でなければテストを実行せず 2 で終わる'
 
 rm "$kit/tests/project-test.sh"
 run_suite 2 1 "$fixtures/pass.sh"
 grep -qxF '重みの一覧にあるファイルがありません: tests/project-test.sh' "$test_dir/err"
-[[ ! -s $test_dir/out ]]
+[[ ! -s $test_dir/out ]] || exit 1
 printf ':\n' >"$kit/tests/project-test.sh"
 echo 'PASS runner: 重みの一覧が古ければテストを実行せず 2 で終わる'
 
@@ -277,14 +278,14 @@ FIXTURE
 } >"$fixtures/trap/tests/trap-test.sh"
 result=0
 perl -e 'alarm 20; exec @ARGV' bash "$fixtures/trap/tests/trap-test.sh" >"$test_dir/trap-out" 2>"$test_dir/trap-err" || result=$?
-[[ $result == 1 ]]
+[[ $result == 1 ]] || exit 1
 grep -qxF 'out of case' "$test_dir/trap-err"
 grep -qxF 'error of case' "$test_dir/trap-err"
-[[ -z $(find "$fixtures/trap/tmp" -mindepth 1 -print) ]]
+[[ -z $(find "$fixtures/trap/tmp" -mindepth 1 -print) ]] || exit 1
 for file in "$root"/tests/*.sh; do
 	grep -q "^trap 'test_exit=" "$file" || continue
-	[[ $(grep -B1 "^trap 'test_exit=" "$file" | head -n 1) == 'exec 8>&2' ]]
-	! grep "^trap 'test_exit=" "$file" | grep -qF '>&2'
+	[[ $(grep -B1 "^trap 'test_exit=" "$file" | head -n 1) == 'exec 8>&2' ]] || exit 1
+	if grep "^trap 'test_exit=" "$file" | grep -qF '>&2'; then exit 1; fi
 done
 echo 'PASS runner: 標準エラーを err に向けた中で止まっても、失敗の後始末は元の標準エラーへ出して終わる'
 
@@ -300,10 +301,10 @@ shard_suite() {
 	shift 2
 	: >"$TEST_RUNNER_ORDER"
 	SQUAD_KIT_TEST_SHARD="$shard" SQUAD_KIT_TEST_JOBS=1 bash "$kit/tests/run.sh" "$@" >"$test_dir/out" 2>"$test_dir/err" || result=$?
-	[[ $result == "$expected" ]]
+	[[ $result == "$expected" ]] || exit 1
 }
 SQUAD_KIT_TEST_JOBS=1 bash "$kit/tests/run.sh" >"$test_dir/out" 2>"$test_dir/err"
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a b c f g h d e ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a b c f g h d e ' ]] || exit 1
 grep -qxF 'PASS suite: すべてのテスト（8 本、並列 1）' "$test_dir/out"
 echo 'PASS runner: 重みの大きい順、同じ重みは名前の順に起動し、一覧にないファイルは 30 秒として扱う'
 
@@ -316,35 +317,35 @@ for count in 1 2 3 4 5 6; do
 		cat "$TEST_RUNNER_ORDER" >>"$test_dir/union"
 		shard_order=$(tr '\n' ' ' <"$TEST_RUNNER_ORDER")
 		expected_order=$(for name in a b c f g h d e; do grep -qx "$name" "$TEST_RUNNER_ORDER" && printf '%s ' "$name"; done; true)
-		[[ $shard_order == "$expected_order" ]]
+		[[ $shard_order == "$expected_order" ]] || exit 1
 	done
-	[[ $(LC_ALL=C sort "$test_dir/union" | tr '\n' ' ') == 'a b c d e f g h ' ]]
+	[[ $(LC_ALL=C sort "$test_dir/union" | tr '\n' ' ') == 'a b c d e f g h ' ]] || exit 1
 done
 echo 'PASS runner: N を 1〜6 にしたとき、各シャードのファイルが重ならず、合わせると選んだ全部になる'
 
 shard_suite 0 1/3 "${all_tests[@]}"
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a h ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a h ' ]] || exit 1
 shard_suite 0 2/3 "${all_tests[@]}"
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'b g e ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'b g e ' ]] || exit 1
 shard_suite 0 3/3 "${all_tests[@]}"
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f d ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f d ' ]] || exit 1
 echo 'PASS runner: 重みの大きい順に、合計がいちばん小さい（同じなら番号の小さい）シャードへ入れる'
 
 shard_suite 0 2/2 tests/c-test.sh tests/a-test.sh tests/b-test.sh
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'b c ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'b c ' ]] || exit 1
 shard_suite 0 1/2 tests/c-test.sh tests/a-test.sh tests/b-test.sh
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a ' ]] || exit 1
 echo 'PASS runner: 引数でファイルを選んだときは、選んだファイルを分ける'
 
 shard_suite 0 3/3 tests/a-test.sh
-[[ ! -s $TEST_RUNNER_ORDER ]]
+[[ ! -s $TEST_RUNNER_ORDER ]] || exit 1
 grep -qxF 'PASS suite: すべてのテスト（0 本、並列 1、シャード 3/3）' "$test_dir/out"
 echo 'PASS runner: 実行するファイルがないシャードは 0 本と書いて 0 で終わる'
 
 for invalid in '' 0 0/2 3/2 1/0 1 2/ /2 a/b 1/2/3 -1/2 1.5/2 ' 1/2' '1/2 ' 1234567/1234568; do
 	shard_suite 2 "$invalid"
 	grep -qF 'SQUAD_KIT_TEST_SHARD は k/N の形' "$test_dir/err"
-	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
+	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]] || exit 1
 done
 echo 'PASS runner: シャードの指定が k/N（1 ≦ k ≦ N の正の整数）でなければテストを実行せず 2 で終わる'
 
@@ -362,24 +363,24 @@ all tests/[ab]-test.sh # 両 OS で外す
 macos tests/c-test.sh
 LISTDATA
 PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'f g h d e ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'f g h d e ' ]] || exit 1
 PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 0 1/1
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f g h d e ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'c f g h d e ' ]] || exit 1
 PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 0 1/1 tests/a-test.sh tests/c-test.sh
-[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]]
+[[ $(tr '\n' ' ' <"$TEST_RUNNER_ORDER") == 'a c ' ]] || exit 1
 echo 'PASS runner: all は両 OS、macos は Darwin の引数なし実行から外し、引数で指定すれば実行する'
 
 for invalid in 'linux tests/a-test.sh' 'all tests/missing-*-test.sh' 'macos tests/missing-*-test.sh' 'all ./tests/a-test.sh' 'all tests/./a-test.sh' 'macos tests/./a-test.sh' 'all tests//a-test.sh' 'macos tests//a-test.sh' 'all tests/../tests/a-test.sh' 'macos tests/../tests/a-test.sh'; do
 	printf '%s\n' "$invalid" >"$kit/tests/pre-release-tests"
 	PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Linux shard_suite 2 1/1
 	grep -qF '出す前のテストの一覧' "$test_dir/err"
-	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
+	[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]] || exit 1
 done
 echo 'PASS runner: 未知の区分、当たるファイルがない glob、tests/ 直下以外の別表記の glob では、実行せず 2 で終わる'
 
 printf '%s\n' 'all tests/*-test.sh' >"$kit/tests/pre-release-tests"
 shard_suite 2 1/1
-[[ ! -s $TEST_RUNNER_ORDER && ! -s $test_dir/out ]]
+[[ ! -s $TEST_RUNNER_ORDER && ! -s $test_dir/out ]] || exit 1
 grep -qxF '出す前のテストの一覧がすべてのテストを外しているので、実行しません' "$test_dir/err"
 echo 'PASS runner: 一覧で全部を外せば、1 本も実行せず 2 で終わる'
 
@@ -389,7 +390,7 @@ for file in tests/test-runner-test.sh tests/pre-release-test.sh tests/workflow-r
 		printf '%s %s\n' "$scope" "$file" >"$kit/tests/pre-release-tests"
 		PATH="$test_dir/os-bin:$PATH" TEST_RUNNER_OS=Darwin shard_suite 2 1/1
 		grep -qxF "出す前のテストの一覧が、外してはならないテストを外しています: $file" "$test_dir/err"
-		[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]]
+		[[ ! -s $test_dir/out && ! -s $TEST_RUNNER_ORDER ]] || exit 1
 	done
 done
 echo 'PASS runner: 一覧で外してはならないテストを指定すると、実行せず 2 で終わる'
@@ -397,15 +398,115 @@ echo 'PASS runner: 一覧で外してはならないテストを指定すると�
 (
 	cd "$root"
 	macos_globs=$(LC_ALL=C awk '{sub(/#.*/, "")} $1 == "macos" {print $2}' tests/pre-release-tests | LC_ALL=C sort)
-	[[ $macos_globs == $'tests/pr-link-no-integration-test.sh\ntests/squad-*-test.sh' ]]
+	[[ $macos_globs == $'tests/pr-link-no-integration-test.sh\ntests/squad-*-test.sh' ]] || exit 1
 )
 echo 'PASS runner: 実際の一覧の macos は指定の 2 つの glob'
+
+serial_state="$test_dir/serial-state"
+export TEST_RUNNER_SERIAL_STATE=$serial_state
+cat >"$fixtures/serial.sh" <<'FIXTURE'
+#!/usr/bin/env bash
+set -euo pipefail
+name=$(basename "$0" -test.sh)
+dir=$TEST_RUNNER_SERIAL_STATE
+for other in p1 p2; do [[ ! -e $dir/$other.started ]] || exit 1; done
+for other in s1 s2; do [[ $other == "$name" || ! -e $dir/$other.started || -e $dir/$other.finished ]] || exit 1; done
+touch "$dir/$name.started"
+echo run >>"$dir/$name.runs"
+touch "$dir/$name.finished"
+if [[ ${TEST_RUNNER_FAIL-} == "$name" ]]; then false; fi
+echo "PASS fixture: $name"
+FIXTURE
+cat >"$fixtures/overlap.sh" <<'FIXTURE'
+#!/usr/bin/env bash
+set -euo pipefail
+name=$(basename "$0" -test.sh)
+dir=$TEST_RUNNER_SERIAL_STATE
+for other in ${TEST_RUNNER_SERIAL_EXPECT-s1 s2}; do [[ -e $dir/$other.finished ]] || exit 1; done
+touch "$dir/$name.started"
+echo run >>"$dir/$name.runs"
+if [[ ${TEST_RUNNER_PARALLEL-} == 1 ]]; then
+	peer=p1
+	if [[ $name == p1 ]]; then peer=p2; fi
+	for ((wait_count = 0; wait_count < 300; wait_count++)); do
+		if [[ -e $dir/$peer.started ]]; then break; fi
+		sleep 0.1
+	done
+	[[ -e $dir/$peer.started ]] || exit 1
+fi
+touch "$dir/$name.finished"
+echo "PASS fixture: $name"
+FIXTURE
+for name in s1 s2; do cp "$fixtures/serial.sh" "$kit/tests/$name-test.sh"; done
+for name in p1 p2; do cp "$fixtures/overlap.sh" "$kit/tests/$name-test.sh"; done
+printf 'all tests/s[12]-test.sh\n' >"$kit/tests/pre-release-tests"
+serial_suite() {
+	rm -rf "$serial_state"
+	mkdir -p "$serial_state"
+	run_suite "$@"
+}
+runs_of() {
+	if [[ -f $serial_state/$1.runs ]]; then wc -l <"$serial_state/$1.runs" | tr -d ' '; else printf '0'; fi
+}
+for prefix in '' './' "$kit/"; do
+	TEST_RUNNER_PARALLEL=1 serial_suite 0 4 "${prefix}tests/p1-test.sh" "${prefix}tests/s1-test.sh" "${prefix}tests/p2-test.sh" "${prefix}tests/s2-test.sh"
+	for name in s1 s2 p1 p2; do [[ $(runs_of "$name") == 1 ]] || exit 1; done
+	grep -qxF 'PASS suite: すべてのテスト（4 本、並列 4、うち 2 本は 1 本ずつ）' "$test_dir/out"
+done
+echo 'PASS runner: 一覧の all のファイルを渡すと、どの書き方のパスでも 1 本ずつ先に実行し、ほかのファイルは並列数のまま重ねて 1 回ずつ実行する'
+
+mkdir -p "$test_dir/xargs-bin"
+real_xargs=$(command -v xargs)
+cat >"$test_dir/xargs-bin/xargs" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"\$TEST_RUNNER_XARGS_LOG"
+exec "$real_xargs" "\$@"
+STUB
+chmod +x "$test_dir/xargs-bin/xargs"
+export TEST_RUNNER_XARGS_LOG="$test_dir/xargs-log"
+: >"$TEST_RUNNER_XARGS_LOG"
+PATH="$test_dir/xargs-bin:$PATH" TEST_RUNNER_PARALLEL=1 serial_suite 0 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+[[ $(grep -c . "$TEST_RUNNER_XARGS_LOG") == 2 ]] || exit 1
+[[ $(sed -n 1p "$TEST_RUNNER_XARGS_LOG") == *' -P 1 '* && $(sed -n 2p "$TEST_RUNNER_XARGS_LOG") == *' -P 4 '* ]] || exit 1
+echo 'PASS runner: 1 本ずつ実行するファイルは xargs の並列数 1、ほかのファイルは指定の並列数で起動する'
+
+TEST_RUNNER_FAIL=s2 TEST_RUNNER_PARALLEL=1 serial_suite 1 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+for name in s1 s2 p1 p2; do [[ $(runs_of "$name") == 1 ]] || exit 1; done
+grep -qF '==== FAIL tests/s2-test.sh（終了コード 1、' "$test_dir/out"
+grep -qF '失敗した場所: tests/s2-test.sh:' "$test_dir/out"
+grep -qxF 'FAIL suite: 1 本が失敗: tests/s2-test.sh' "$test_dir/out"
+grep -qF '==== PASS tests/p1-test.sh（' "$test_dir/out"
+grep -qF '==== PASS tests/p2-test.sh（' "$test_dir/out"
+echo 'PASS runner: 1 本ずつ実行するファイルが落ちても、ほかのファイルを実行し、失敗の記録と終了コード 1 を今と同じ形で出す'
+
+for shard in 1/2 2/2; do
+	if [[ $shard == 1/2 ]]; then expected=s1; else expected=s2; fi
+	TEST_RUNNER_SERIAL_EXPECT=$expected SQUAD_KIT_TEST_SHARD=$shard serial_suite 0 4 tests/p1-test.sh tests/s1-test.sh tests/p2-test.sh tests/s2-test.sh
+	if [[ $shard == 1/2 ]]; then
+		[[ $(runs_of s1) == 1 && $(runs_of p1) == 1 && $(runs_of s2) == 0 && $(runs_of p2) == 0 ]] || exit 1
+		grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4、うち 1 本は 1 本ずつ、シャード 1/2）' "$test_dir/out"
+	else
+		[[ $(runs_of s2) == 1 && $(runs_of p2) == 1 && $(runs_of s1) == 0 && $(runs_of p1) == 0 ]] || exit 1
+		grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4、うち 1 本は 1 本ずつ、シャード 2/2）' "$test_dir/out"
+	fi
+done
+echo 'PASS runner: シャードで選んだファイルは今と同じで、その中だけを 1 本ずつ実行するものとそれ以外に分ける'
+
+TEST_RUNNER_SERIAL_EXPECT= serial_suite 0 4 tests/p1-test.sh tests/p2-test.sh
+grep -qxF 'PASS suite: すべてのテスト（2 本、並列 4）' "$test_dir/out"
+echo 'PASS runner: 一覧の all のファイルを渡さないときは、最後の行に 1 本ずつの本数を書かない'
+
+printf 'linux tests/s1-test.sh\n' >"$kit/tests/pre-release-tests"
+serial_suite 2 4 tests/p1-test.sh
+grep -qF '出す前のテストの一覧の行が正しくありません' "$test_dir/err"
+[[ ! -s $test_dir/out && $(runs_of p1) == 0 ]] || exit 1
+echo 'PASS runner: ファイルを渡したときも、一覧が誤っていれば実行せず 2 で終わる'
 
 for bad in 'tests/a-test.sh' 'tests/a-test.sh abc' 'tests/a-test.sh -5' 'tests/a-test.sh 1.5' 'tests/a-test.sh 1 2' 'tests/a-test.sh 1234567890' $'tests/a-test.sh 5\ntests/a-test.sh 6'; do
 	printf '%b\n' "$bad" >"$kit/tests/test-weights"
 	run_suite 2 1 tests/a-test.sh
 	grep -qE '重みの一覧(の行が正しくありません|に同じファイルが 2 回あります)' "$test_dir/err"
-	[[ ! -s $test_dir/out ]]
+	[[ ! -s $test_dir/out ]] || exit 1
 done
 rm "$kit/tests/test-weights"
 run_suite 2 1 tests/a-test.sh
@@ -413,7 +514,7 @@ grep -qxF '重みの一覧がありません: tests/test-weights' "$test_dir/err
 echo 'PASS runner: 重みの一覧がないか書き方が正しくなければ、テストを実行せず 2 で終わる'
 
 weighted=$(LC_ALL=C grep -vE '^[[:space:]]*(#|$)' "$root/tests/test-weights" | LC_ALL=C awk '{print $1}' | LC_ALL=C sort)
-[[ -z $(printf '%s\n' "$weighted" | LC_ALL=C uniq -d) ]]
+[[ -z $(printf '%s\n' "$weighted" | LC_ALL=C uniq -d) ]] || exit 1
 actual=$(cd "$root" && ls tests/*-test.sh | LC_ALL=C sort)
 if [[ $weighted != "$actual" ]]; then
 	diff <(printf '%s\n' "$weighted") <(printf '%s\n' "$actual") >&2 || :
@@ -422,6 +523,6 @@ if [[ $weighted != "$actual" ]]; then
 fi
 while read -r name seconds extra; do
 	case $name in ''|'#'*) continue ;; esac
-	[[ -f $root/$name && -z $extra && $seconds =~ ^[0-9]+$ ]]
+	[[ -f $root/$name && -z $extra && $seconds =~ ^[0-9]+$ ]] || exit 1
 done <"$root/tests/test-weights"
 echo 'PASS runner: 重みの一覧の名前が tests/*-test.sh と一致し、重複や存在しないファイルがない'

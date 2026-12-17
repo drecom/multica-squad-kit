@@ -95,7 +95,7 @@ roster_fixture() {
 		id=${pair%%:*}
 		agent_record "$id" "${pair#*:}" >"$stub_dir/agent-$id.json"
 	done
-	echo "[{\"member_type\":\"agent\",\"member_id\":\"$LEADER\"},{\"member_type\":\"agent\",\"member_id\":\"$IMPL\"},{\"member_type\":\"agent\",\"member_id\":\"$FIXER\"},{\"member_type\":\"agent\",\"member_id\":\"$DESIGNER\"}]" >"$stub_dir/members.json"
+	echo "[{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$LEADER\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$IMPL\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$FIXER\"},{\"member_type\":\"agent\",\"squad_id\":\"squad-1\",\"member_id\":\"$DESIGNER\"}]" >"$stub_dir/members.json"
 }
 
 pr_fixture() {

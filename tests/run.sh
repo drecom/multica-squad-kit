@@ -72,9 +72,9 @@ weight_of() {
 	done
 	printf '%s' "$default_weight"
 }
+source tests/pre-release-list.sh
+load_pre_release_tests || exit $?
 if [[ $# == 0 ]]; then
-	source tests/pre-release-list.sh
-	load_pre_release_tests || exit $?
 	excluded=(${pre_release_all[@]+"${pre_release_all[@]}"})
 	if [[ $(uname -s) == Darwin ]]; then
 		excluded+=(${pre_release_macos[@]+"${pre_release_macos[@]}"})
@@ -146,17 +146,35 @@ if [[ ${#ordered[@]} == 0 ]]; then
 	printf 'PASS suite: すべてのテスト（0 本、並列 %s%s）\n' "$jobs" "$suite_note"
 	exit 0
 fi
+serial_count=0
 for ((i=0; i<${#ordered[@]}; i++)); do
 	mkdir -p "$run_dir/$i/home" "$run_dir/$i/tmp"
-	printf '%s\0%s\0' "$i" "${ordered[$i]}" >>"$run_dir/queue"
+	queue=queue
+	for listed in ${pre_release_all[@]+"${pre_release_all[@]}"}; do
+		if [[ ${ordered[$i]} -ef $listed ]]; then
+			queue=queue-serial
+			serial_count=$((serial_count + 1))
+			break
+		fi
+	done
+	printf '%s\0%s\0' "$i" "${ordered[$i]}" >>"$run_dir/$queue"
 done
-python3 -c 'import os, sys; os.setpgrp(); os.execvp(sys.argv[1], sys.argv[1:])' \
-	xargs -0 -n 2 -P "$jobs" bash "$root/tests/run-one.sh" "$root" "$run_dir" <"$run_dir/queue" &
-worker_pid=$!
 launch_status=0
-wait "$worker_pid" || launch_status=$?
-worker_pid=
-if [[ $launch_status != 0 ]]; then printf 'テストを起こす処理が失敗しました（終了コード %s）\n' "$launch_status" >&2; fi
+run_queue() {
+	local queue=$1 parallel=$2 stage_status=0
+	[[ -f $run_dir/$queue ]] || return 0
+	python3 -c 'import os, sys; os.setpgrp(); os.execvp(sys.argv[1], sys.argv[1:])' \
+		xargs -0 -n 2 -P "$parallel" bash "$root/tests/run-one.sh" "$root" "$run_dir" <"$run_dir/$queue" &
+	worker_pid=$!
+	wait "$worker_pid" || stage_status=$?
+	worker_pid=
+	if [[ $stage_status != 0 ]]; then
+		printf 'テストを起こす処理が失敗しました（終了コード %s）\n' "$stage_status" >&2
+		if [[ $launch_status == 0 ]]; then launch_status=$stage_status; fi
+	fi
+}
+run_queue queue-serial 1
+run_queue queue "$jobs"
 
 annotation_escape() {
 	local value=$1
@@ -224,4 +242,6 @@ if [[ ${#failed[@]} != 0 || $launch_status != 0 || $sort_status != 0 ]]; then
 	printf '\n'
 	exit 1
 fi
-printf 'PASS suite: すべてのテスト（%s 本、並列 %s%s）\n' "${#ordered[@]}" "$jobs" "$suite_note"
+serial_note=
+if ((serial_count > 0)); then serial_note="、うち $serial_count 本は 1 本ずつ"; fi
+printf 'PASS suite: すべてのテスト（%s 本、並列 %s%s%s）\n' "${#ordered[@]}" "$jobs" "$serial_note" "$suite_note"

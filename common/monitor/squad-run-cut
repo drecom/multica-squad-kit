@@ -9,7 +9,7 @@ usage() {
 	{
 		echo '使い方:'
 		echo '  squad-run-cut check <タスク> <自分のエージェントの ID> <圧縮の回数>'
-		echo '  squad-run-cut post <タスク> <ファイル> <自分のエージェントの ID> <リーダーのエージェントの ID>'
+		echo '  squad-run-cut post <タスク> <ファイル> <自分のエージェントの ID> <リーダーのエージェントの ID> [--parent <親>]'
 		echo '  squad-run-cut resume <タスク> <区切りのコメントの ID> <自分のエージェントの ID> <リーダーのエージェントの ID>'
 		echo '  squad-run-cut state <タスク>'
 	} >&2
@@ -75,24 +75,41 @@ cut_state() {
 }
 
 post() {
+	local explicit=
+	if (($# == 6)) && [[ ${5-} == --parent && -n ${6-} ]]; then
+		explicit=$6
+		set -- "${@:1:4}"
+	fi
 	[[ $# == 4 && -n $1 && -n $2 && -n $3 && -n $4 ]] || usage
 	value_ok || exit 1
-	local task=$1 file=$2 self=$3 leader=$4 comments state count parent comment watch wake instruction
+	local task=$1 file=$2 self=$3 leader=$4 comments state count parent info comment watch wake instruction response post_status=0
 	[[ -f $file && -r $file ]] || { echo "引き継ぎのファイルを読めません: $file" >&2; exit 2; }
 	lines_ok "$file" || exit 2
+	squad_cli_reply_parent "$task" "$explicit" || exit $?
 	comments=$(squad_cli_read issue-comments "$task") || { echo 'タスクのコメントを読めません' >&2; exit 1; }
 	state=$(cut_state "$self" <<<"$comments") || { echo 'コメントから区切った回数を数えられません' >&2; exit 1; }
 	count=$(jq -r .count <<<"$state")
 	parent=$(jq -r '.parent // empty' <<<"$state")
+	if [[ -n $explicit ]]; then
+		parent=$explicit
+	elif info=$(squad_cli_reply_trigger "$task") && [[ -n $info ]]; then
+		parent=$(jq -r .trigger <<<"$info")
+	fi
 	if ((count > MAX_CONSECUTIVE)); then
 		echo "続けて区切れる回数（${MAX_CONSECUTIVE}）を超えます。区切らずに、通常の引き継ぎでリーダーへ返してください" >&2
 		exit 4
 	fi
 	if [[ -n $parent ]]; then
-		comment=$(squad_cli_read issue-comment-add "$task" "$parent" "$file" | jq -er .id) || { echo '区切りのコメントを投稿できません' >&2; exit 1; }
+		response=$(squad_cli_reply_post "$task" "$parent" "$file") || post_status=$?
 	else
-		comment=$(multica issue comment add "$task" --content-file "$file" --output json | jq -er .id) || { echo '区切りのコメントを投稿できません' >&2; exit 1; }
+		response=$(squad_cli_reply_post_raw "$task" "" "$file") || post_status=$?
 	fi
+	if ((post_status == 5)); then
+		printf '%s\n' "$response"
+		exit 5
+	fi
+	((post_status == 0)) || { echo '区切りのコメントを投稿できません' >&2; exit 1; }
+	comment=$(jq -er .id <<<"$response") || { echo '区切りのコメントを投稿できません' >&2; exit 1; }
 	mkdir -p tmp
 	instruction=$(mktemp tmp/run-cut-wakeup.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT

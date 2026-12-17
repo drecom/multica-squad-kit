@@ -165,6 +165,24 @@ def reduce_skill_get(samples):
     return reduced
 
 
+AGENT_TASK_KEYS = (
+    "id", "agent_id", "issue_id", "workspace_id", "runtime_id", "squad_id", "kind", "status",
+    "attempt", "max_attempts", "priority", "failure_reason", "error", "usage",
+    "created_at", "dispatched_at", "started_at", "completed_at",
+)
+
+
+def reduce_agent_tasks(samples):
+    return [[{key: task[key] for key in AGENT_TASK_KEYS if key in task} for task in response]
+            for response in samples]
+
+
+def reduce_runtime_list(samples):
+    return [[{"id": runtime["id"], "provider": runtime["provider"], "name": "fixture",
+              "status": runtime.get("status", "online")} for runtime in response]
+            for response in samples]
+
+
 def capture(issue_ids, entries, write_samples, read_samples=None):
     responses = {name: [] for name in entries}
     issues = [command_json(["multica", "issue", "get", issue, "--output", "json"])
@@ -251,6 +269,8 @@ def main():
     fixtures = {name: redact(value, name, id_aliases=aliases)
                 for name, value in fixtures.items()}
     fixtures["skill-get"] = reduce_skill_get(fixtures["skill-get"])
+    fixtures["agent-tasks"] = reduce_agent_tasks(fixtures["agent-tasks"])
+    fixtures["runtime-list"] = reduce_runtime_list(fixtures["runtime-list"])
     versions = []
     for command in (["multica", "version"], ["gh", "--version"]):
         result = subprocess.run(command, check=True, capture_output=True, text=True)

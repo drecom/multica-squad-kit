@@ -7,58 +7,33 @@ epoch_rfc3339() {
 	usage_epoch_format "$1" '%Y-%m-%dT%H:%M:%S%z' | sed -E 's/([+-][0-9]{2})([0-9]{2})$/\1:\2/'
 }
 
-claude_reset_epoch() {
-	LC_ALL=C python3 - "$1" "$2" <<'PY'
-import re
-import sys
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-try:
-    match = re.fullmatch(r"(.+) \(([^()]+)\)", sys.argv[1])
-    text, zone = match.groups()
-    now = int(sys.argv[2])
-    current = datetime.fromtimestamp(now, ZoneInfo(zone))
-    day = re.fullmatch(r"([A-Z][a-z]{2} [0-9]{1,2}) at (.+)", text)
-    date_text, time_text = day.groups() if day else (current.strftime("%b %d"), text)
-    if not re.fullmatch(r"[0-9]{1,2}(:[0-9]{2})?[ap]m", time_text):
-        raise ValueError("invalid time")
-    time_format = "%I:%M%p" if ":" in time_text else "%I%p"
-    reset = datetime.strptime(f"{current.year} {date_text} {time_text}", f"%Y %b %d {time_format}")
-    reset = reset.replace(tzinfo=current.tzinfo)
-    if day:
-        if reset.timestamp() < now - 86400:
-            reset = reset.replace(year=current.year + 1)
-    elif reset.timestamp() < now:
-        reset += timedelta(days=1)
-    print(int(reset.timestamp()))
-except (AttributeError, ValueError, KeyError, OverflowError):
-    sys.exit(1)
-PY
-}
-
 read_claude_dispatch() {
-	local now=$1 rows name percent reset epoch window
-	local week='{"used_percent":0,"resets_at":null}' session='{"used_percent":0,"resets_at":null}'
-	command -v claude >/dev/null 2>&1 || { echo 'claude が見つからない' >&2; return 1; }
+	local rows kind name percent epoch window model
+	local week= session=null models='{}'
 	rows=$(read_claude_usage) || return 1
-	while IFS=$'\t' read -r name percent reset; do
-		case "$name" in
-		'Current week (all models)'|'Current session') ;;
+	while IFS=$'\t' read -r kind name percent epoch; do
+		case "$kind" in
+		weekly_all|session|weekly_scoped) ;;
 		*) continue ;;
 		esac
-		if ! epoch=$(claude_reset_epoch "$reset" "$now"); then
-			echo "リセットの時刻を読めなかった: $reset" >&2
-			return 1
+		if [[ -n "$epoch" ]]; then
+			window=$(jq -cn --arg percent "$percent" --arg resets "$(epoch_rfc3339 "$epoch")" \
+				'{used_percent: ($percent | tonumber), resets_at: $resets}') || return 1
+		else
+			window=$(jq -cn --arg percent "$percent" '{used_percent: ($percent | tonumber), resets_at: null}') || return 1
 		fi
-		window=$(jq -cn --arg percent "$percent" --arg resets "$(epoch_rfc3339 "$epoch")" \
-			'{used_percent: ($percent | tonumber), resets_at: $resets}') || return 1
-		case "$name" in
-		'Current week (all models)') week=$window ;;
-		'Current session') session=$window ;;
+		case "$kind" in
+		weekly_all) week=$window ;;
+		session) session=$window ;;
+		weekly_scoped)
+			model=${name#'Current week ('}
+			model=${model%')'}
+			models=$(jq -cn --argjson models "$models" --arg model "$model" --argjson window "$window" \
+				'$models + {($model): $window}') || return 1 ;;
 		esac
 	done <<<"$rows"
-	jq -cn --argjson week "$week" --argjson session "$session" '{week: $week, session: $session}'
+	jq -cn --argjson week "$week" --argjson session "$session" --argjson models "$models" \
+		'{week: $week, session: $session, models: $models}'
 }
 
 read_codex_dispatch() {
@@ -84,10 +59,14 @@ read_codex_dispatch() {
 dispatch_error_reason() {
 	case "$1" in
 	'claude が見つからない') echo 'claude が見つからない' ;;
-	'claude -p /usage が失敗した:'*) echo 'claude の使用率の問い合わせに失敗した' ;;
-	'claude -p /usage がエラーを返した:'*) echo 'claude がエラー応答を返した' ;;
-	'/usage の表示から使用率を読めなかった:'*) echo 'claude の表示から使用率を読めなかった' ;;
-	'リセットの時刻を読めなかった:'*) echo 'claude のリセットの時刻を読めなかった' ;;
+	'claude -p /usage が失敗した（終了 '*'）') echo 'claude の使用率の問い合わせに失敗した' ;;
+	'claude -p /usage がエラーを返した') echo 'claude がエラー応答を返した' ;;
+	'/usage の応答の形を読めなかった') echo 'claude の応答の形を読めなかった' ;;
+	'/usage の表示から使用率を読めなかった') echo 'claude の表示から使用率を読めなかった' ;;
+	'リセットの時刻を読めなかった') echo 'claude のリセットの時刻を読めなかった' ;;
+	'/usage の応答に同じ枠が 2 つある') echo 'claude の応答に同じ枠が 2 つある' ;;
+	'/usage の応答に全モデルの週の枠がない') echo 'claude の応答に全モデルの週の枠がない' ;;
+	'/usage の応答に、使えるリセット時刻のない 80% 以上の枠がある') echo 'claude の 80% 以上の枠にリセット時刻がない' ;;
 	'codex が見つからない') echo 'codex が見つからない' ;;
 	'codex app-server から使用量の応答がなかった') echo 'codex から使用量の応答がなかった' ;;
 	'codex app-server がエラーを返した:'*) echo 'codex がエラー応答を返した' ;;
@@ -115,7 +94,7 @@ usage_read_main() {
 	now=$(date '+%s')
 	read_at=$(epoch_rfc3339 "$now")
 	err_file=$(usage_tmpfile)
-	if ! claude=$(read_claude_dispatch "$now" 2>"$err_file"); then
+	if ! claude=$(read_claude_dispatch 2>"$err_file"); then
 		claude=$(jq -cn --arg error "$(dispatch_error_reason "$(cat "$err_file")")" '{error: $error}')
 		status=1
 	fi

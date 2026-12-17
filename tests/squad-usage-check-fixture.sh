@@ -56,7 +56,7 @@ if [[ "$*" == 'auth status --json' ]]; then
 	echo 'ログインの警告 fake.person@example.invalid' >&2
 	exit "$(cat "$USAGE_TEST_DIR/claude-auth.status")"
 fi
-[[ "$*" == '-p /usage --output-format json' ]]
+[[ "$*" == '-p /usage --output-format stream-json --verbose' ]]
 python3 "$USAGE_FIXTURE_ROOT/tests/cli-stub.py" usage "$USAGE_TEST_DIR" claude - emit claude-usage "$USAGE_TEST_DIR/claude.json" -- "$@"
 printf 'claude\n' >>"$USAGE_TEST_DIR/runtime-calls"
 cat "$USAGE_TEST_DIR/claude.err" >&2
@@ -214,7 +214,10 @@ reset_server() {
 	task_failed=false
 }
 login_state_file() { printf '%s/login-states/%s/%s.state\n' "$test_dir" "$USAGE_CHECK_PROJECT" "$USAGE_CHECK_MEMBER"; }
-usage_zero='{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}'
+claude_slots() {
+	printf '{"slots":[{"kind":"session","percent":%s,"epoch":4102448400},{"kind":"weekly_all","percent":%s,"epoch":4102963200}]}\n' "$1" "${2:-0}"
+}
+usage_zero=$(claude_slots 0)
 login_reset() {
 	reset_server
 	rm -f "$(login_state_file)" "$test_dir/description.md" "$test_dir/create-response.json" \

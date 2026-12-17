@@ -3,16 +3,37 @@
 set -euo pipefail
 
 dispatch_pick_main() (
-	local near=
+	local near= claude_model= limit_until= positional=() usage_error=
 	if (($# > 0)) && [[ "${!#}" == --allow-near ]]; then
 		near=yes
 		set -- "${@:1:$#-1}"
 	fi
+	while (($# > 0)); do
+		if [[ "$1" == --claude-model ]]; then
+			if (($# < 2)) || [[ ! "$2" =~ ^[A-Z][a-z]+$ ]]; then
+				usage_error=yes
+				break
+			fi
+			claude_model=$2
+			shift 2
+		elif [[ "$1" == --claude-limit-until ]]; then
+			if (($# < 2)) || [[ ! "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]]; then
+				usage_error=yes
+				break
+			fi
+			limit_until=$2
+			shift 2
+		else
+			positional+=("$1")
+			shift
+		fi
+	done
+	set -- ${positional[@]+"${positional[@]}"}
 	local kind=${1:-} size=${2:-大きい} preferred=
-	if [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
+	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
 		|| { [[ "$kind" == fix ]] && (($# != 1)); } \
 		|| { [[ "$kind" == principal ]] && (($# == 2)) && [[ "$2" != Claude && "$2" != Codex ]]; }; then
-		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--allow-near]、squad-dispatch-pick fix [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--allow-near]' >&2
+		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]' >&2
 		return 1
 	fi
 	if [[ "$kind" == principal ]] && (($# == 2)); then
@@ -60,7 +81,7 @@ dispatch_pick_main() (
 	fi
 	now=$(date '+%s')
 	result=$(jq -cn --argjson usage "$usage" --argjson now "$now" --argjson status "$status" \
-		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" '
+		--arg kind "$kind" --arg size "$size" --arg preferred "$preferred" --arg reason "$reason" --arg near "$near" --arg cmodel "$claude_model" --arg limit "$limit_until" '
 		def timestamp:
 			(try (capture("^(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$")
 				| (.date + "Z" | fromdateiso8601) as $utc
@@ -69,35 +90,65 @@ dispatch_pick_main() (
 					| $utc - ($offset * (if .zone[0:1] == "-" then -1 else 1 end))
 				end) catch null) // null;
 		def percent: type == "number" and . >= 0;
+		def slot:
+			(.resets_at | timestamp) as $time
+			| if (.used_percent | percent | not) or (.resets_at != null and $time == null) then error("slot")
+			elif $time != null and $time <= $now then {used: 0, reset: null}
+			else {used: .used_percent, reset: $time} end;
 		def side($name; $read):
-			try ((.week.resets_at | timestamp) as $reset
-			| if (.error | type) == "string" then {error: ($name + ": " + .error)}
-			elif ((.week.used_percent | percent) and $reset != null
-				and (if $name == "Claude" then (.session.used_percent | percent)
-					else (.allowed | type) == "boolean" end)) then
-				([0, ([1, (1 - ($reset - $read) / 604800)] | min)] | max) as $elapsed
+			try (
+			if (.error | type) == "string" then {error: ($name + ": " + .error)}
+			elif $name == "Claude" then
+				(.week | slot) as $week
+				| (if .session == null then null else .session | slot end) as $session
+				| (if $cmodel != "" and ((.models // {}) | has($cmodel)) then .models[$cmodel] | slot else null end) as $model
+				| ([$week, $session, $model] | map(select(. != null and .used >= 80)) | map(.reset)) as $resets
+				| if $resets | any(. == null) then error("reset")
+				else
+					(if $week.reset == null then 0 else ([0, ([1, (1 - ($week.reset - $read) / 604800)] | min)] | max) end) as $elapsed
+					| ([10, (80 * $elapsed)] | max) as $budget
+					| {week: $week.used, session: ($session.used), model: ($model.used), budget: $budget,
+						margin: ($budget - $week.used),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100) or ($model != null and $model.used >= 100)),
+						resume: ($resets | max),
+						note: (if $cmodel != "" and $model == null then $cmodel + " の週の枠の行がなかった" else null end),
+						excluded: ([if $week.used >= 80 then "Claude は週の使用率が 80% 以上" else empty end,
+							if $session != null and $session.used >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end,
+							if $model != null and $model.used >= 80 then "Claude は " + $cmodel + " の週の使用率が 80% 以上" else empty end] | join("、"))}
+				end
+			elif ((.week.used_percent | percent) and (.week.resets_at | timestamp) != null and (.allowed | type) == "boolean") then
+				(.week.resets_at | timestamp) as $reset
+				| ([0, ([1, (1 - ($reset - $read) / 604800)] | min)] | max) as $elapsed
 				| ([10, (80 * $elapsed)] | max) as $budget
-				| {week: .week.used_percent, session: .session.used_percent, budget: $budget,
+				| {week: .week.used_percent, budget: $budget,
 					margin: ($budget - .week.used_percent),
-					reached: (.week.used_percent >= 100
-						or (if $name == "Claude" then .session.used_percent >= 100 else .allowed == false end)),
-					excluded: ([if .week.used_percent >= 80 then $name + " は週の使用率が 80% 以上" else empty end,
-						if $name == "Claude" and .session.used_percent >= 80 then "Claude は 5 時間の枠が 80% 以上" else empty end,
-						if $name == "Codex" and .allowed == false then "Codex は利用不可" else empty end] | join("、"))}
-			else {error: ($name + ": 使用率・リセット時刻・利用可否を読めなかった")} end)
+					reached: (.week.used_percent >= 100 or .allowed == false),
+					resume: (if .week.used_percent >= 80 then $reset elif .allowed == false then ([$now + 3600, $reset] | min) else null end),
+					excluded: ([if .week.used_percent >= 80 then "Codex は週の使用率が 80% 以上" else empty end,
+						if .allowed == false then "Codex は利用不可" else empty end] | join("、"))}
+			else error("codex") end)
 			catch {error: ($name + ": 使用率・リセット時刻・利用可否を読めなかった")};
 		def summary($name):
 			if has("error") then empty else
 				$name + " 週 \(.week | round)%（使ってよい量 \(.budget | round)%）"
-				+ (if $name == "Claude" then "・5 時間 \(.session | round)%" else "" end) end;
+				+ (if .session != null then "・5 時間 \(.session | round)%" else "" end)
+				+ (if .model != null then "・" + $cmodel + " 週 \(.model | round)%" else "" end) end;
 		($usage.read_at | timestamp) as $read
 		| (if $reason != "" then $reason
 			elif $read == null then "使用率を読んだ時刻を読めなかった"
 			elif $now - $read > 1800 then "使用率が 30 分より古い" else "" end) as $global
 		| (if $global != "" then {claude: {error: $global}, codex: {error: $global}}
 			else {claude: ($usage.claude | side("Claude"; $read)), codex: ($usage.codex | side("Codex"; $read))} end) as $sides
-		| $sides.claude as $c | $sides.codex as $x
+		| ($limit | if . == "" then null else timestamp end) as $limit_at
+		| (if $limit_at != null and $limit_at > $now then
+				$sides.claude + {reached: true,
+					resume: ([$sides.claude.resume, $limit_at] | map(select(. != null)) | max),
+					excluded: ([($sides.claude.excluded // "") | select(. != ""),
+						"Claude は " + (if $cmodel == "" then "Claude" else $cmodel end) + " の上限のエラーの記録がある（" + $limit + " まで）"] | join("、"))}
+			else $sides.claude end) as $c
+		| $sides.codex as $x
 		| ($status != 0 or $c.error != null or $x.error != null) as $fallback
+		| (($c.error != null) != ($x.error != null)) as $oneside
 		| ([$c.excluded, $x.excluded] | map(select(. != null and . != ""))) as $excluded
 		| ($near == "yes" and ($c.excluded // "") != "" and ($x.excluded // "") != "") as $relaxed
 		| (if $relaxed then
@@ -109,22 +160,30 @@ dispatch_pick_main() (
 			elif $c.excluded != null and $c.excluded != "" and $x.excluded != null and $x.excluded != "" then "なし"
 			elif $c.excluded != null and $c.excluded != "" then "Codex"
 			elif $x.excluded != null and $x.excluded != "" then "Claude"
+			elif $oneside then (if $c.error != null then "Codex" else "Claude" end)
 			elif $preferred != "" then $preferred
 			elif $fallback then (if $kind == "principal" then (if $c.error == null and $x.error != null then "Claude" else "Codex" end)
 				elif $kind == "fix" or $size == "小さい" then "Codex" else "Claude" end)
 			elif $c.margin >= $x.margin then "Claude" else "Codex" end) as $chosen
-		| ((if $fallback then
+		| (($c.excluded // "") + ($x.excluded // "") == "" and $oneside) as $rerouted
+		| ((if $rerouted then
+			[(if $c.error != null then "Claude" else "Codex" end) + " の使用率を読めないため、読めた " + $chosen + " へ回した"]
+				+ (if $preferred != "" and $chosen != $preferred then ["実装と同じランタイムへ回した"] else [] end)
+				+ [([$c.error, $x.error] | map(select(. != null)) | join("、"))]
+			elif $fallback then
 			["使用率を読めないため、" + (if $kind == "fix" then "修正の代わりの決まり" elif $kind == "principal" then "最上位のロールの代わりの決まり" else "見積もり「" + $size + "」" end) + "で決めた。"
 				+ (if $global != "" then $global else
 					([$c.error, $x.error] | map(select(. != null)) | if length == 0 then ["使用率の読み取りに失敗した"] else . end | join("、")) end)]
 			else [] end) + ($excluded | map(
 				if $preferred != "" and $chosen != "なし" and $chosen != $preferred and ($relaxed | not) then
 					. + " のため、実装と同じランタイムへ回した" else . end))
-			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)) as $reasons
+			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)
+			+ (if $c.note != null then [$c.note] else [] end)) as $reasons
 		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
+			resume: (if $chosen == "なし" then ([$c.resume, $x.resume] | min) else null end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')
-	jq -r '"ロール: " + .role, .line' <<<"$result"
+	jq -r '"ロール: " + .role, .line, (if .chosen == "なし" then "再開: \(.resume)" else empty end)' <<<"$result"
 	[[ $(jq -r '.chosen' <<<"$result") != なし ]] || return 2
 )
 

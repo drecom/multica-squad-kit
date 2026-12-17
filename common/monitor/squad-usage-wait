@@ -5,22 +5,32 @@ set -euo pipefail
 WAIT_MARK='使用率の待ちの再開の予約で起きました。'
 FAIL_SAFE_SECONDS=3600
 LIMIT_SECONDS=86400
+WATCHED_MODELS=(Fable)
+LIMIT_RECORD_READ_SECONDS=777600
+LIMIT_RECORD_WINDOW_SECONDS=691200
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-usage-lib"
 
 usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
 	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
-	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める> <答えのコメントの ID>' >&2
+	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める|利用枠を足した> <答えのコメントの ID> [--parent <親>]' >&2
 	exit 1
 }
 
 reader_pid=
 work_dir=
+watch_model=
 pick_comments=
 record_loaded=
 record_latest=
+answer_issue=
+answer_post_parent=
+limit_until=
+limit_name=
+limit_notes=()
 
 stop_reader() {
 	kill -"$1" -- "-$reader_pid" 2>/dev/null || kill -"$1" -- "$reader_pid" 2>/dev/null || true
@@ -64,8 +74,232 @@ read_usage() {
 	return 0
 }
 
+watched_model_name() {
+	local name first watched
+	[[ $1 =~ ^claude-([a-z]+)- ]] || return 0
+	name=${BASH_REMATCH[1]}
+	first=$(printf '%s' "${name:0:1}" | tr 'a-z' 'A-Z')
+	name=${first}${name:1}
+	for watched in "${WATCHED_MODELS[@]}"; do
+		if [[ $watched == "$name" ]]; then
+			printf '%s' "$name"
+			return 0
+		fi
+	done
+	return 0
+}
+
+LIMIT_RECORDS_JQ='
+	def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
+	def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
+	("^You(?:\\x27|’)ve reached your (?i:" + $name + ") limit\\. Switch to another model to continue\\.$") as $reached
+	| ("^You(?:\\x27|’)ve hit your (?i:" + $name + ") limit · resets (?<reset>[^.\\t\\r\\n]+)(?:\\. Switch to another model, or manage usage credits at https://claude\\.ai/settings/usage(?:\\?from=[a-z_]+)?, to continue\\.)?$") as $hit
+	| [.[]
+		| select(type == "object" and (.agent_id as $a | $agents | index($a) != null) and $squad != "" and .squad_id == $squad and .status == "failed")
+		| ((.completed_at // .created_at) | if type == "string" then (try epoch catch null) else null end) as $f
+		| select($f != null and $f < $now and $f >= $now - $window)
+		| (.error | if type == "string" then trimmed else "" end) as $error
+		| ([$error | capture($hit)] | .[0]) as $capture
+		| select(($error | test($reached)) or $capture != null)
+		| (if $providers[0] == null then null else $providers[0][.runtime_id] end) as $provider
+		| select($provider == null or $provider == "claude")
+		| if $provider == null
+				or ((.failure_reason | type == "string" and startswith("agent_error.")) | not)
+				or (((.usage | if type == "array" then . else [] end) | any(.[]; type == "object" and .provider == "claude" and .model == $model)) | not)
+			then {unverified: true}
+			else {record: {agent: .agent_id, run: .id, f: $f, reset: ($capture.reset // null)}} end]
+	| {records: [.[] | select(.record) | .record], unverified: any(.[]; .unverified)}
+'
+
+limit_records() {
+	local roles=$1 squad=$2 model=$3 model_name=$4 now=$5
+	local agent index=0 status tmp_dir f record reset reset_text unreadable=false partial=false unverified agents_json
+	local -a notes=()
+	if [[ ! $model_name =~ ^[A-Za-z]+$ ]]; then
+		printf '{"records":[],"notes":[]}\n'
+		return 0
+	fi
+	mkdir -p "$PWD/tmp" || return 1
+	tmp_dir=$(mktemp -d "$PWD/tmp/limit-records.XXXXXX") || return 1
+	agents_json=$(jq -c --arg name "$model_name" '[.[] | select(.model | ascii_downcase | test("^claude-" + ($name | ascii_downcase) + "(-|$)")) | .id] | unique' <<<"$roles") || { rm -rf "$tmp_dir"; return 1; }
+	jq -r '.[]' <<<"$agents_json" >"$tmp_dir/agents.txt" || { rm -rf "$tmp_dir"; return 1; }
+	: >"$tmp_dir/runs.jsonl"
+	while IFS= read -r agent; do
+		index=$((index + 1))
+		status=0
+		squad_cli_agent_runs "$agent" "$((now - LIMIT_RECORD_READ_SECONDS))" "$tmp_dir/runs-$index.json" || status=$?
+		case $status in
+		0) ;;
+		2) partial=true ;;
+		*) unreadable=true ;;
+		esac
+		jq -c '.[]' "$tmp_dir/runs-$index.json" >>"$tmp_dir/runs.jsonl"
+	done <"$tmp_dir/agents.txt"
+	if ! { squad_cli_read runtime-list >"$tmp_dir/runtimes.json" 2>/dev/null \
+		&& jq -c 'map({(.id): .provider}) | add // {}' "$tmp_dir/runtimes.json" >"$tmp_dir/providers.json"; }; then
+		printf 'null\n' >"$tmp_dir/providers.json"
+	fi
+	jq -s -c --arg squad "$squad" --arg model "$model" --arg name "$model_name" --argjson now "$now" \
+		--argjson window "$LIMIT_RECORD_WINDOW_SECONDS" --argjson agents "$agents_json" \
+		--slurpfile providers "$tmp_dir/providers.json" "$LIMIT_RECORDS_JQ" "$tmp_dir/runs.jsonl" >"$tmp_dir/result.json" || { rm -rf "$tmp_dir"; return 1; }
+	jq -r '.records[] | [.f, tojson, (.reset // "")] | map(tostring) | join("\t")' "$tmp_dir/result.json" >"$tmp_dir/found.tsv" || { rm -rf "$tmp_dir"; return 1; }
+	: >"$tmp_dir/records.jsonl"
+	while IFS=$'\t' read -r f record reset_text; do
+		reset=null
+		if [[ -n $reset_text ]]; then
+			reset=$(claude_reset_epoch "$reset_text" "$f") || continue
+			[[ $reset =~ ^[0-9]+$ ]] || continue
+		fi
+		jq -c --argjson reset "$reset" '. + {reset: $reset}' <<<"$record" >>"$tmp_dir/records.jsonl"
+	done <"$tmp_dir/found.tsv"
+	unverified=$(jq -r '.unverified' "$tmp_dir/result.json")
+	[[ $unreadable == false ]] || notes+=('上限のエラーの記録を読めなかった')
+	[[ $partial == false ]] || notes+=('上限のエラーの記録を一部読めなかった')
+	[[ $unverified == false ]] || notes+=('上限のエラーの出所を確認できなかった')
+	jq -sc '{records: ., notes: $ARGS.positional}' --args ${notes[@]+"${notes[@]}"} <"$tmp_dir/records.jsonl"
+	rm -rf "$tmp_dir"
+}
+
+LIMIT_LINE_JQ='
+	"^上限のエラーの期限: 実行: (?<run>[^。\\s]+)。モデル: (?<model>[^。\\s]+)。失敗の時刻: (?<f>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)。期限: (?<t>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)。スクワッド: (?<squad>[^。\\s]+)。$"
+'
+
+LIMIT_DEADLINES_JQ='
+	def deadline($line):
+		if .reset != null then {t: .reset, save: false}
+		elif $ok and $row != null then
+			if $row.reset != null and .f <= $row.reset - $week then {t: null, save: false}
+			elif $row.used >= 80 then {t: $row.reset, save: ($line == null and $can_save)}
+			else {t: null, save: false} end
+		else {t: ($line // (.f + $week)), save: false} end;
+	[.records[]
+		| . as $r
+		| ([$lines[0][] | select(.run == $r.run and .expiry > $r.f and .expiry <= $r.f + $max)] | sort_by([.created, .comment]) | first | if . == null then null else .expiry end) as $line
+		| . + deadline($line)
+		| select(.t != null and .t > $now)
+		| {run, f, t, save}]
+'
+
+limit_lines() {
+	local tasks=$1 squad=$2 leader=$3 lines='[]' id comments found rows
+	rows=$(jq -r '.[].id' <<<"$tasks") || return 1
+	while IFS= read -r id; do
+		[[ -n $id ]] || continue
+		comments=$(squad_cli_read issue-comments "$id") || return 1
+		found=$(jq -c --arg leader "$leader" --arg squad "$squad" "$ANSWER_JQ_TS"'
+			[.[] | select(.author_type == "agent" and .author_id == $leader) | . as $c
+				| ((.content // "") | split("\n") | .[0]) as $line
+				| ($line | capture('"$LIMIT_LINE_JQ"')) as $m
+				| select($m.squad == $squad)
+				| {run: $m.run, comment: $c.id, created: ($c.created_at | ts), expiry: ($m.t | ts)}
+				| select(.created != null and .expiry != null)]' <<<"$comments") || return 1
+		lines=$(printf '%s\n%s\n' "$lines" "$found" | jq -cs '.[0] + .[1]') || return 1
+	done <<<"$rows"
+	printf '%s\n' "$lines"
+}
+
+TOPUP_LINE_JQ='
+	"^使用率の答え: 利用枠を足した。答えた時刻: (?<answered>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)。期限: (?<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)。スクワッド: (?<squad>[^。\\s]+)。承認した人: (?<approver>[^。\\s]+)。$"
+'
+
+topup_lines() {
+	local tasks=$1 squad=$2 leader=$3 lines='[]' id comments found rows
+	rows=$(jq -r '.[].id' <<<"$tasks") || return 1
+	while IFS= read -r id; do
+		[[ -n $id ]] || continue
+		comments=$(squad_cli_read issue-comments "$id") || return 1
+		found=$(jq -c --arg task "$id" --arg leader "$leader" --arg squad "$squad" "$ANSWER_JQ_TS"'
+			[.[] | select(.author_type == "agent" and .author_id == $leader) | . as $c
+				| ((.content // "") | split("\n") | .[0]) as $line
+				| ($line | capture('"$TOPUP_LINE_JQ"')) as $m
+				| select($m.squad == $squad)
+				| {task: $task, comment: $c.id, created: ($c.created_at | ts), answered: ($m.answered | ts), expiry: ($m.expiry | ts)}
+				| select(.created != null and .answered != null and .expiry != null)
+				| select(.expiry - .created <= 691200 and .answered <= .created)]' <<<"$comments") || return 1
+		lines=$(printf '%s\n%s\n' "$lines" "$found" | jq -cs '.[0] + .[1]') || return 1
+	done <<<"$rows"
+	printf '%s\n' "$lines"
+}
+
+limit_write() {
+	local issue=$1 deadlines=$2 run f t file posted=0 failed=0 response rows="$work_dir/limit-save.tsv"
+	file="$work_dir/limit-line.txt"
+	jq -r '.[] | select(.save) | [.run, .f, .t] | @tsv' <<<"$deadlines" >"$rows" || return 1
+	while IFS=$'\t' read -r run f t; do
+		[[ -n $run ]] || continue
+		printf '上限のエラーの期限: 実行: %s。モデル: %s。失敗の時刻: %s。期限: %s。スクワッド: %s。\n' \
+			"$run" "$limit_name" "$(rfc3339 "$f")" "$(rfc3339 "$t")" "$squad_id" >"$file"
+		if response=$(squad_cli_reply_post_raw "$issue" '' "$file" 2>/dev/null) && jq -e '.id | type == "string"' <<<"$response" >/dev/null 2>&1; then
+			posted=$((posted + 1))
+		else
+			failed=1
+		fi
+	done <"$rows"
+	if ((posted > 0)) && ! multica issue metadata set "$issue" --key usage_answer_squad --value "$squad_id" --type string --output json >/dev/null 2>&1; then
+		failed=1
+	fi
+	((failed == 0)) || limit_notes+=('上限のエラーの期限を残せなかった')
+	return 0
+}
+
+limit_apply() {
+	local issue=$1 leader=$2 roles=$3 model=$4 model_name=$5 evaluated=${6:-} save=${7:-save}
+	local records deadlines lines='[]' marked topups marked_ok=false display_ok=false row=null can_save=false need_time note notes_file="$work_dir/limit-notes.txt"
+	limit_until=
+	limit_name=$model_name
+	limit_notes=()
+	[[ -n $model_name ]] || return 0
+	if ! records=$(limit_records "$roles" "$squad_id" "$model" "$model_name" "$now"); then
+		limit_notes+=('上限のエラーの記録を読めなかった')
+		return 0
+	fi
+	jq -r '.notes[]' <<<"$records" >"$notes_file" || return 1
+	while IFS= read -r note; do
+		[[ -z $note ]] || limit_notes+=("$note")
+	done <"$notes_file"
+	if [[ $(jq -r '.records | length > 0' <<<"$records") == true ]]; then
+		if marked=$(answer_marked_tasks "$squad_id") && topups=$(topup_lines "$marked" "$squad_id" "$leader"); then
+			printf '%s\n' "$topups" >"$work_dir/topup-lines.json"
+			records=$(jq -c --slurpfile topups "$work_dir/topup-lines.json" '.records |= map(select(. as $r | any($topups[0][]; .answered > $r.f) | not))' <<<"$records") || return 1
+			marked_ok=true
+		else
+			limit_notes+=('上限のエラーの期限を読めなかった')
+		fi
+	fi
+	need_time=$(jq -r 'any(.records[]; .reset == null)' <<<"$records")
+	if [[ $need_time == true ]]; then
+		if [[ -z $evaluated ]]; then
+			read_usage
+			evaluated=$(evaluate_usage) || return 1
+		fi
+		display_ok=$(jq -r '.claude.ok // false' <<<"$evaluated")
+		row=$(jq -c '.claude.modelrow // null' <<<"$evaluated")
+		if [[ $marked_ok == true ]] && lines=$(limit_lines "$marked" "$squad_id" "$leader"); then
+			[[ $save != save ]] || can_save=true
+		else
+			lines='[]'
+			[[ $marked_ok != true ]] || limit_notes+=('上限のエラーの期限を読めなかった')
+		fi
+	fi
+	printf '%s\n' "$lines" >"$work_dir/limit-lines.json"
+	deadlines=$(jq -c --argjson row "$row" --argjson ok "$display_ok" --slurpfile lines "$work_dir/limit-lines.json" --argjson can_save "$can_save" \
+		--argjson now "$now" --argjson week 604800 --argjson max 691200 "$LIMIT_DEADLINES_JQ" <<<"$records") || return 1
+	limit_until=$(jq -r 'map(.t) | max // empty' <<<"$deadlines") || return 1
+	if [[ $(jq -r 'any(.[]; .save)' <<<"$deadlines") == true ]]; then
+		limit_write "$issue" "$deadlines"
+	fi
+}
+
+limit_note_text() {
+	local text= note
+	for note in ${limit_notes[@]+"${limit_notes[@]}"}; do
+		text=${text:+${text}。}$note
+	done
+	printf '%s' "$text"
+}
+
 evaluate_usage() {
-	jq -cn --argjson usage "$usage" --argjson now "$now" --arg reason "$usage_reason" --argjson fallback "$FAIL_SAFE_SECONDS" '
+	jq -cn --argjson usage "$usage" --argjson now "$now" --arg reason "$usage_reason" --argjson fallback "$FAIL_SAFE_SECONDS" --arg watch "$watch_model" '
 		def timestamp:
 			(try (capture("^(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$")
 				| (.date + "Z" | fromdateiso8601) as $utc
@@ -75,18 +309,33 @@ evaluate_usage() {
 				end) catch null) // null;
 		def percent: type == "number" and . >= 0;
 		def pct: (round | tostring) + "%";
+		def slot:
+			(.resets_at | timestamp) as $time
+			| if (.used_percent | percent | not) or (.resets_at != null and $time == null) then error("slot")
+			elif $time != null and $time <= $now then {used: 0, reset: null}
+			else {used: .used_percent, reset: $time} end;
 		def claude:
 			. as $c
 			| if ($c.error | type) == "string" then {ok: false, error: ("Claude: " + $c.error)}
-			elif ($c.week.used_percent | percent) and (($c.week.resets_at | timestamp) != null) and ($c.session.used_percent | percent) then
-				([if $c.week.used_percent >= 80 then {label: ("週 " + ($c.week.used_percent | pct)), reset: ($c.week.resets_at | timestamp)} else empty end,
-					if $c.session.used_percent >= 80 then {label: ("5 時間 " + ($c.session.used_percent | pct)), reset: (($c.session.resets_at | timestamp) // ($now + $fallback))} else empty end]) as $near
-				| {ok: true, near: ($near | length > 0),
-					reached: ($c.week.used_percent >= 100 or $c.session.used_percent >= 100),
-					resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
-					text: ("Claude " + ($near | map(.label) | join("・"))),
-					summary: ("Claude 週 " + ($c.week.used_percent | pct) + "・5 時間 " + ($c.session.used_percent | pct))}
-			else {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"} end;
+			else
+				try (
+					($c.week | slot) as $week
+					| (if $c.session == null then null else $c.session | slot end) as $session
+					| (if $watch != "" and (($c.models // {}) | has($watch)) then $c.models[$watch] | slot else null end) as $model
+					| ([if $week.used >= 80 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
+						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end,
+						if $model != null and $model.used >= 80 then {label: ($watch + " 週 " + ($model.used | pct)), reset: $model.reset} else empty end]) as $near
+					| if $near | any(.reset == null) then error("reset")
+					else {ok: true, near: ($near | length > 0),
+						reached: ($week.used >= 100 or ($session != null and $session.used >= 100) or ($model != null and $model.used >= 100)),
+						resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
+						text: ("Claude " + ($near | map(.label) | join("・"))),
+						note: (if $watch != "" and $model == null then $watch + " の週の枠の行がなかった" else null end),
+						modelrow: $model,
+						summary: ("Claude 週 " + ($week.used | pct) + (if $session != null then "・5 時間 " + ($session.used | pct) else "" end)
+							+ (if $model != null then "・" + $watch + " 週 " + ($model.used | pct) else "" end))} end
+				) catch {ok: false, error: "Claude: 使用率・リセット時刻を読めなかった"}
+			end;
 		def codex:
 			. as $x
 			| if ($x.error | type) == "string" then {ok: false, error: ("Codex: " + $x.error)}
@@ -266,7 +515,7 @@ emit_choice() {
 pick() {
 	local issue=$1 process=$2 extra=${3:-} round=${4:-}
 	local suffix='' comments squad roster leader roles claude_role codex_role model lineage implemented role dispatch_args=() out status=0
-	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster
+	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note claude_watch notes near_resume near_text
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -311,13 +560,20 @@ pick() {
 					dispatch_args=(principal)
 				fi ;;
 			esac
+			model=$(jq -r --arg r "$claude_role" '.[$r].model // empty' <<<"$roles")
+			claude_watch=$(watched_model_name "$model")
+			[[ -z $claude_watch ]] || dispatch_args+=(--claude-model "$claude_watch")
+			watch_model=$claude_watch
+			limit_apply "$issue" "$leader" "$roles" "$model" "$claude_watch" || return 1
+			notes=$(limit_note_text)
+			[[ -z $limit_until ]] || dispatch_args+=(--claude-limit-until "$(rfc3339 "$limit_until")")
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
 			0)
 				role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 				[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
-				emit_choice "$issue" "$process" "$leader" "$round" "$role" "$line" || return 1
+				emit_choice "$issue" "$process" "$leader" "$round" "$role" "${line}${notes:+。$notes}" || return 1
 				return 0 ;;
 			2)
 				load_answer_record "$leader" || return 1
@@ -329,7 +585,7 @@ pick() {
 						role=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 						line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
 						[[ -n $role && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
-						emit_choice "$issue" "$process" "$leader" "$round" "$role" "${line}。${note}" || return 1
+						emit_choice "$issue" "$process" "$leader" "$round" "$role" "${line}${notes:+。$notes}。${note}" || return 1
 						return 0 ;;
 					2) ;;
 					*)
@@ -337,16 +593,11 @@ pick() {
 						return 1 ;;
 					esac
 				fi
-				read_usage
-				evaluated=$(evaluate_usage) || return 1
-				if [[ $(jq -r '.claude.ok and .codex.ok' <<<"$evaluated") == true \
-					&& $(jq -r '.claude.near and .codex.near' <<<"$evaluated") == true ]]; then
-					resume=$(jq -r '[.claude.resume, .codex.resume] | min' <<<"$evaluated")
-					text=$(jq -r '"上限に近い枠: " + .claude.text + "、" + .codex.text' <<<"$evaluated")
-				else
-					resume=$((now + FAIL_SAFE_SECONDS))
-					text='両ランタイムが上限に近いと読んだが、読み直した使用率が揃わなかったため、60 分後に読み直す'
-				fi
+				resume=$(sed -n 's/^再開: //p' <<<"$out" | head -n 1)
+				line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
+				[[ $resume =~ ^[0-9]+$ && -n $line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
+				text="両ランタイムが上限に近い: ${line}${notes:+。$notes}"
+				[[ -z $limit_until ]] || text="${text}。上限のエラーの記録: ${claude_watch} は $(rfc3339 "$limit_until") まで"
 				status=0
 				wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 				return "$status" ;;
@@ -365,6 +616,7 @@ pick() {
 			echo "ロールの一覧に工程のロールがない: $process" >&2
 			return 1
 		fi
+		model=$(jq -r --arg r "$role" '.[$r].model // empty' <<<"$roles")
 	else
 		role=$process
 		if ! model=$(jq -er --arg r "$role" '.[$r].model' <<<"$roles"); then
@@ -373,14 +625,37 @@ pick() {
 		fi
 		if [[ $model == claude-* ]]; then lineage=Claude; else lineage=Codex; fi
 	fi
+	watch_model=
+	[[ $lineage != Claude ]] || watch_model=$(watched_model_name "$model")
 	read_usage
 	evaluated=$(evaluate_usage) || return 1
 	key=$(printf '%s' "$lineage" | tr 'A-Z' 'a-z')
 	side_ok=$(jq -r --arg k "$key" '.[$k].ok' <<<"$evaluated")
 	side_near=$(jq -r --arg k "$key" '.[$k].near // false' <<<"$evaluated")
+	row_note=$(jq -r --arg k "$key" '.[$k].note // empty' <<<"$evaluated")
+	limit_until=
+	limit_notes=()
+	if [[ -n $watch_model ]]; then
+		limit_apply "$issue" "$leader" "$roles" "$model" "$watch_model" "$evaluated" || return 1
+	fi
+	notes=$(limit_note_text)
+	if [[ -n $limit_until ]]; then
+		resume=$limit_until
+		text="上限のエラーの記録: ${watch_model} は $(rfc3339 "$limit_until") まで"
+		if [[ $side_near == true ]]; then
+			near_resume=$(jq -r --arg k "$key" '.[$k].resume' <<<"$evaluated")
+			((near_resume <= resume)) || resume=$near_resume
+			near_text=$(jq -r --arg k "$key" '"上限に近い枠: " + .[$k].text' <<<"$evaluated")
+			text="${near_text}。${text}"
+		fi
+		text="${text}${notes:+。$notes}"
+		status=0
+		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
+		return "$status"
+	fi
 	if [[ $side_ok != true ]]; then
 		reason=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
-		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。${reason}）" || return 1
+		emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（使用率を読めないため、片ランタイムの構成のそのランタイムに固定した。${reason}）${notes:+。$notes}" || return 1
 		return 0
 	fi
 	if [[ $side_near == true ]]; then
@@ -389,14 +664,14 @@ pick() {
 		load_answer_record "$leader" || return 1
 		side_reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
 		if [[ $side_reached != true ]] && note=$(proceed_note); then
-			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")。${note}" || return 1
+			emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")${row_note:+。$row_note}${notes:+。$notes}。${note}" || return 1
 			return 0
 		fi
 		status=0
 		wait_or_exceed "$issue" "$process" "$leader" "$round" "$resume" "$text" "${extra}" || status=$?
 		return "$status"
 	fi
-	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
+	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")${row_note:+。$row_note}${notes:+。$notes}"
 }
 
 ANSWER_JQ_TS='
@@ -478,13 +753,14 @@ answer_cancel_records() {
 		[[ -n $target ]] || continue
 		task=$(jq -r '.task' <<<"$target")
 		parent=$(jq -r '.parent' <<<"$target")
+		if [[ $task == "$answer_issue" && -n $answer_post_parent ]]; then parent=$answer_post_parent; fi
 		comment=$(jq -r '.comment' <<<"$target")
 		printf '使用率の答えの取り消し: %s。新しい答えのタスク: %s\n' "$comment" "$new_task" >"$work_dir/cancel.txt"
 		squad_cli_read issue-comment-add "$task" "$parent" "$work_dir/cancel.txt" >/dev/null || {
 			if [[ $mode == tidy ]]; then
 				echo "重なった記録の取り消しを書けなかった: ${comment}（タスク ${task}）。同じ答えをもう一度返事すれば、続きから書く" >&2
 			else
-				echo "古い記録の取り消しを書けないため、新しい記録を書いていない: ${comment}（タスク ${task}）。同じ答えをもう一度返事すれば、続きから書く" >&2
+				echo "古い記録の取り消しを書けなかった: ${comment}（タスク ${task}）。新しい記録は書いてある。同じ答えをもう一度返事すれば、続きから取り消す" >&2
 			fi
 			return 1
 		}
@@ -542,7 +818,7 @@ load_answer_record() {
 }
 
 answer_state() {
-	local roster=$1 process=$2 suffix='' roles evaluated has_claude has_codex role model lineage key
+	local roster=$1 process=$2 issue=$3 leader=$4 suffix='' roles evaluated has_claude has_codex role model lineage key claude_model limit_text
 	roles=$(jq -c '.roles' <<<"$roster")
 	case $process in
 	implement) suffix=implementer ;;
@@ -550,8 +826,27 @@ answer_state() {
 	principal) suffix=principal ;;
 	esac
 	state= resume= text= reason=
+	limit_until=
+	limit_notes=()
+	if [[ -n $suffix ]]; then
+		claude_model=$(jq -r --arg r "claude-$suffix" '.[$r].model // empty' <<<"$roles")
+	else
+		claude_model=$(jq -r --arg r "$process" '.[$r].model // empty' <<<"$roles")
+		[[ $claude_model == claude-* ]] || claude_model=
+	fi
+	watch_model=
+	[[ -z $claude_model ]] || watch_model=$(watched_model_name "$claude_model")
 	read_usage
 	evaluated=$(evaluate_usage) || return 1
+	if [[ -n $watch_model ]]; then
+		limit_apply "$issue" "$leader" "$roles" "$claude_model" "$watch_model" "$evaluated" nosave || return 1
+	fi
+	if [[ -n $limit_until ]]; then
+		limit_text="上限のエラーの記録: ${watch_model} は $(rfc3339 "$limit_until") まで"
+		evaluated=$(jq -c --argjson until "$limit_until" --arg text "$limit_text" '
+			.claude |= ((. + {ok: true, text: (if (.near // false) then .text + "。" + $text else "Claude の" + $text end),
+				summary: (.summary // $text), resume: ([(.resume // 0), $until] | max), near: true}) | del(.error))' <<<"$evaluated") || return 1
+	fi
 	if [[ -n $suffix ]]; then
 		has_claude=$(jq --arg r "claude-$suffix" 'has($r)' <<<"$roles")
 		has_codex=$(jq --arg r "codex-$suffix" 'has($r)' <<<"$roles")
@@ -599,7 +894,7 @@ answer_state() {
 }
 
 answer_tidy() {
-	local squad=$1 leader=$2 records=$3 live keep others used utask marked id one found stale extra keep_identifier ids stale_ids
+	local squad=$1 leader=$2 records=$3 live keep others used utask marked id one found stale extra lines expired keep_identifier ids stale_ids
 	live=$(jq -c --argjson now "$now" '[.[] | select((.cancelled | not) and .expiry > $now)]' <<<"$records") || return 1
 	if (($(jq 'length' <<<"$live") >= 2)); then
 		keep=$(answer_latest "$live") || return 1
@@ -637,8 +932,19 @@ answer_tidy() {
 		[[ -n $id ]] || continue
 		[[ $id != "$utask" ]] || continue
 		found=$(jq -c --arg id "$id" '[.[] | select(.task == $id)]' <<<"$records") || continue
-		stale=$(jq -r --argjson now "$now" 'length > 0 and all(.[]; .cancelled or .expiry <= $now)' <<<"$found") || continue
+		stale=$(jq -r --argjson now "$now" 'all(.[]; .cancelled or .expiry <= $now)' <<<"$found") || continue
 		[[ $stale == true ]] || continue
+		one=$(jq -c --arg id "$id" '[.[] | select(.id == $id)]' <<<"$marked") || continue
+		expired=$(jq -r 'length' <<<"$found")
+		if ! lines=$(limit_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$lines") == true ]]; then
+			continue
+		fi
+		expired=$((expired + $(jq -r 'length' <<<"$lines")))
+		if ! lines=$(topup_lines "$one" "$squad" "$leader") || [[ $(jq -r --argjson now "$now" 'any(.[]; .expiry > $now)' <<<"$lines") == true ]]; then
+			continue
+		fi
+		expired=$((expired + $(jq -r 'length' <<<"$lines")))
+		((expired > 0)) || continue
 		if ! multica issue metadata delete "$id" --key usage_answer_squad --output json >/dev/null 2>&1; then
 			echo "古いマークを外せなかった: $id" >&2
 			continue
@@ -660,13 +966,70 @@ answer_tidy() {
 	return 0
 }
 
+TOPUP_VERDICT=利用枠を足した
+TOPUP_SECONDS=691200
+
+TOPUP_AFFIRM_JQ='
+	def trimmed: sub("^[\\s\u3000]+"; "") | sub("[\\s\u3000]+$"; "");
+	def mention: "^(\\[@[^\\]]*\\]\\(mention://[^)]*\\)[\\s\u3000]*)+";
+	[(.content // "") | split("\n")[] | trimmed | sub(mention; "") | trimmed | select(length > 0)] as $lines
+	| ($lines | length == 1 and (.[0] | startswith(">") | not))
+		and ($lines[0] | gsub("[\\s\u3000]"; "") | sub("[。！!]$"; "")
+			| . == "利用枠を足した" or . == "利用枠を足しました" or . == "「利用枠を足した」" or . == "「利用枠を足しました」")
+'
+
+answer_topup_approver() {
+	local squad_id=$1 comment=$2 members approvers author
+	members=$(squad_cli_read squad-member-list "$squad_id") || return 1
+	approvers=$(jq -c --arg squad "$squad_id" '[.[] | select(type == "object" and .squad_id == $squad and .member_type == "member" and (.member_id | type == "string" and length > 0)) | .member_id]' <<<"$members") || return 1
+	author=$(jq -r '.author_id // empty' <<<"$comment") || return 1
+	if [[ -z $author ]] || [[ $(jq -r --arg a "$author" 'index($a) != null' <<<"$approvers") != true ]]; then
+		echo '答えのコメントの作者がスクワッドの人間のメンバーではないため、答えを記録していない。スクワッドの人間のメンバーが「利用枠を足した」だけを返事すれば、記録する' >&2
+		return 1
+	fi
+	if [[ $(jq -r "$TOPUP_AFFIRM_JQ" <<<"$comment") != true ]]; then
+		echo '答えのコメントの全体が「利用枠を足した」の肯定の文に丸ごと合わないため、答えを記録していない。「利用枠を足した」だけを返事すれば、記録する' >&2
+		return 1
+	fi
+	printf '%s\n' "$author"
+}
+
+answer_topup() {
+	local issue=$1 post_parent=$2 answered=$3 squad_id=$4 caller=$5 approver=$6 active lines line response post_status=0 mark_id
+	active=$(answer_active_tasks) || return 1
+	lines=$(topup_lines "$active" "$squad_id" "$caller") || return 1
+	mark_id=$(jq -r --argjson a "$answered" '[.[] | select(.answered >= $a)] | first | .task // empty' <<<"$lines") || return 1
+	if [[ -n $mark_id ]]; then
+		if ! multica issue metadata set "$mark_id" --key usage_answer_squad --value "$squad_id" --type string --output json >/dev/null; then
+			echo "利用枠の記録のタスクにマーク（usage_answer_squad）を置けなかった: $mark_id" >&2
+			return 1
+		fi
+		answer_none '答えのコメントの時刻以後の答えた時刻を持つ利用枠の記録がある'
+		return 0
+	fi
+	line=$(printf '使用率の答え: %s。答えた時刻: %s。期限: %s。スクワッド: %s。承認した人: %s。' "$TOPUP_VERDICT" "$(rfc3339 "$answered")" "$(rfc3339 "$((answered + TOPUP_SECONDS))")" "$squad_id" "$approver")
+	printf '%s\n' "$line" >"$work_dir/record.txt"
+	response=$(squad_cli_reply_post "$issue" "$post_parent" "$work_dir/record.txt") || post_status=$?
+	if ((post_status == 5)); then
+		printf '%s\n' "$response"
+		return 5
+	fi
+	((post_status == 0)) || return 1
+	jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '記録のコメントの ID を読めなかった' >&2; return 1; }
+	if ! multica issue metadata set "$issue" --key usage_answer_squad --value "$squad_id" --type string --output json >/dev/null; then
+		echo '記録は書いたが、マーク（usage_answer_squad）を書けなかった。同じ答えをもう一度返事すれば、続きから書く' >&2
+		return 1
+	fi
+	printf '%s\n' "$line"
+}
+
 answer_none() {
 	printf '使用率の答え: 記録なし。%s\n' "$1"
 }
 
 answer() {
-	local issue=$1 process=$2 verdict=$3 answer_id=$4
-	local caller=${MULTICA_AGENT_ID:-} squad squad_id roster comments answer_comment answered active records latest task_now read_start recent fresh to_cancel new_record
+	local issue=$1 process=$2 verdict=$3 answer_id=$4 post_parent=${5:-$4} post_status=0
+	local caller=${MULTICA_AGENT_ID:-} squad squad_id roster comments answer_comment answered approver active records latest task_now read_start recent fresh to_cancel new_record
 	local effective_answer='' effective_expiry='' expiry carried='' line response
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
@@ -692,7 +1055,17 @@ answer() {
 	fi
 	answered=$(jq -r "$ANSWER_JQ_TS"' .created_at | ts // empty' <<<"$answer_comment") || return 1
 	[[ -n $answered ]] || { echo '答えのコメントの時刻を読めないため、答えを記録していない' >&2; return 1; }
+	if [[ $verdict == "$TOPUP_VERDICT" ]]; then
+		approver=$(answer_topup_approver "$squad_id" "$answer_comment") || return 1
+	fi
+	squad_cli_reply_parent "$issue" "$post_parent" || return $?
+	answer_issue=$issue
+	answer_post_parent=$post_parent
 	now=$(date '+%s')
+	if [[ $verdict == "$TOPUP_VERDICT" ]]; then
+		answer_topup "$issue" "$post_parent" "$answered" "$squad_id" "$caller" "$approver"
+		return
+	fi
 	roster=$(squad_cli_read_roster "$issue" "$squad_id") || return 1
 	read_start=$(date '+%s')
 	active=$(answer_active_tasks) || return 1
@@ -707,7 +1080,7 @@ answer() {
 		effective_answer=$(jq -r '.answer' <<<"$latest")
 		effective_expiry=$(jq -r '.expiry' <<<"$latest")
 	fi
-	answer_state "$roster" "$process" || return 1
+	answer_state "$roster" "$process" "$issue" "$caller" || return 1
 	case $state in
 	unreadable)
 		echo "使用率を読めないため、答えを記録していない（${reason}）。同じ答えをもう一度返事すれば、記録し直す" >&2
@@ -742,17 +1115,22 @@ answer() {
 	task_now=$(squad_cli_read issue-get "$issue" | jq -r '.identifier') || return 1
 	[[ -n $task_now ]] || { echo 'このタスクの識別子を読めないため、答えを記録していない' >&2; return 1; }
 	to_cancel=$(jq -c --argjson now "$now" '[.[] | select((.cancelled | not) and .expiry > $now)]' <<<"$records") || return 1
-	answer_cancel_records "$records" "$task_now" || return 1
+	printf '%s\n' "$line" >"$work_dir/record.txt"
+	response=$(squad_cli_reply_post "$issue" "$post_parent" "$work_dir/record.txt") || post_status=$?
+	if ((post_status == 5)); then
+		printf '%s\n' "$response"
+		return 5
+	fi
+	((post_status == 0)) || return 1
+	jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '記録のコメントの ID を読めなかった' >&2; return 1; }
 	if ! multica issue metadata set "$issue" --key usage_answer_squad --value "$squad_id" --type string --output json >/dev/null; then
-		echo 'マーク（usage_answer_squad）を書けないため、答えを記録していない' >&2
+		echo '記録は書いたが、マーク（usage_answer_squad）を書けなかった。同じ答えをもう一度返事すれば、続きから書く' >&2
 		return 1
 	fi
-	printf '%s\n' "$line" >"$work_dir/record.txt"
-	response=$(squad_cli_read issue-comment-add "$issue" "$answer_id" "$work_dir/record.txt") || return 1
-	jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '記録のコメントの ID を読めなかった' >&2; return 1; }
+	answer_cancel_records "$records" "$task_now" || return 1
 	recent=$(answer_active_tasks "$((read_start - 600))") || return 1
 	fresh=$(answer_records "$recent" "$squad_id" "$caller") || return 1
-	new_record=$(jq -c --arg task "$issue" --arg identifier "$task_now" --arg parent "$answer_id" --argjson answered "$answered" --argjson expiry "$expiry" \
+	new_record=$(jq -c --arg task "$issue" --arg identifier "$task_now" --arg parent "$post_parent" --argjson answered "$answered" --argjson expiry "$expiry" \
 		--argjson now "$now" --arg verdict "$verdict" --argjson carried "$([[ -n $carried ]] && echo true || echo false)" \
 		'{task: $task, identifier: $identifier, comment: .id, parent: $parent, created: $now, answer: $verdict, answered: $answered, expiry: $expiry, carried: $carried, cancelled: false}' <<<"$response") || return 1
 	records=$(printf '%s\n%s\n%s\n%s\n' "$records" "$recent" "$fresh" "$to_cancel" | jq -cs --argjson new "$new_record" '
@@ -766,21 +1144,26 @@ answer() {
 }
 
 answer_main() {
-	local issue=${1:-} process=${2:-} verdict=${3:-} answer_id=${4:-}
+	local issue=${1:-} process=${2:-} verdict=${3:-} answer_id=${4:-} post_parent=
+	if (($# == 6)) && [[ $5 == --parent && -n $6 ]]; then
+		post_parent=$6
+		set -- "${@:1:4}"
+	fi
 	(($# == 4)) || usage
 	[[ -n $issue && -n $answer_id ]] || usage
+	post_parent=${post_parent:-$answer_id}
 	case $process in
 	planner | designer | implement | fix | principal) ;;
 	*) usage ;;
 	esac
 	case $verdict in
-	待つ | 進める) ;;
+	待つ | 進める | "$TOPUP_VERDICT") ;;
 	*) usage ;;
 	esac
 	for cmd in jq python3 multica; do
 		command -v "$cmd" >/dev/null 2>&1 || { echo "${cmd} が見つからない。" >&2; return 1; }
 	done
-	answer "$issue" "$process" "$verdict" "$answer_id"
+	answer "$issue" "$process" "$verdict" "$answer_id" "$post_parent"
 }
 
 main() {

@@ -46,12 +46,24 @@ expect_status 0
 expect_calls status-calls 'issue status test-issue in_review'
 expect_calls state-calls $'now test-issue --turn human --human 使用率の待ちの返事 --comment posted-comment --stage レビュー\nissue status test-issue in_review'
 body=$(posted_body)
-human_head=$'[@Owner](mention://member/human-1) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n'
-human_head+=$'「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。\n'
-human_head+=$'「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。\n'
-human_head+=$'「利用枠を足した」は、使用率を読み直して続けます。\n'
-human_head+=$'「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻まで効きます。\n'
-[[ $body == "$human_head"$'前の回: round-1\n使用率の待ち: fix を通算 24 時間待った。' ]] || fail "人間の呼びの先頭が違う: $body"
+human_call_text() {
+	printf '%s\n' '[@Owner](mention://member/human-1) 再開の時刻まで待つと通算 24 時間を超えます。理由と時刻は次の行のとおりです。「待つ」「進める」「利用枠を足した」のどれかを返事してください。'
+	printf '%s\n' "$1"
+	printf '%s\n' '「待つ」は、上の行の再開の時刻まで、人間を呼ばずに待ちます。'
+	printf '%s\n' "「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。$2"
+	printf '%s\n' "「利用枠を足した」は、$3"'スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効きます。'
+	printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
+	printf '前の回: round-1'
+}
+[[ $body == "$(human_call_text '使用率の待ち: fix を通算 24 時間待った。' '' '使用率を読み直します。ロールを選べれば、その工程から再開します。')" ]] || fail "人間の呼びの文が違う: $body"
+human_setup
+record_wait='使用率の待ち: fix は 2026-01-02T03:04:05Z まで待つと通算 24 時間を超える。待ち始め: 2026-01-01T00:00:00Z。上限のエラーの記録: Claude Fable は 2026-01-02T03:04:05Z まで'
+printf '%s\n' "$record_wait" >"$test_dir/pick-out"
+run round-1
+expect_status 0
+body=$(posted_body)
+[[ $body == "$(human_call_text "$record_wait" 'ただし、上限のエラーの記録がある Claude Fable のロールは 2026-01-02T03:04:05Z まで選びません。' '上限のエラーの記録を外し、使用率を読み直します。ロールを選べれば、その工程から再開します。')" ]] || fail "記録があるときの人間の呼びの文が違う: $body"
+[[ $body == *$'\n'"$record_wait"$'\n「待つ」は、'* ]] || fail "使用率の待ちの行が選ぶ肢の説明より前にない: $body"
 if grep -qE '^[[:space:]>]|^[-*+] ' <<<"$body"; then fail "人間の呼びに字下げ・引用・項目がある: $body"; fi
 [[ $body != *'紐付けの失敗:'* && $body != *'GitHub 連携'* && $body != *'ワークスペースの設定'* && $body != *'PR がタスクに紐付いていません'* ]] || fail "紐付いているのに、紐付けの依頼か段落か連携の案内がある: $body"
 expect_no_calls watch-calls

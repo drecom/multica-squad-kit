@@ -46,8 +46,9 @@ set_all task-act:DEMO-2:$now
 JQ_FAIL_ON='* .\[\] | select((.cancelled | not) and .expiry > $now)' run_answer planner 進める ans1
 expect_status 1
 injected
-expect_no_write
-echo 'PASS usage-wait jq 失敗 3: answer_cancel_records で取り消す記録を切り出せなければ、終了 1 で、何も書かない'
+[[ $(posted_count) == 1 && $(metadata_count) == 1 ]]
+assert_jq -s '.[0].issue == "test-issue"' "$test_dir/posted-comments.jsonl"
+echo 'PASS usage-wait jq 失敗 3: answer_cancel_records で取り消す記録を切り出せなければ、終了 1 で、書いた記録とマークは残し、取り消しを書かない'
 
 JQ_FAIL_ON='*@tsv*' run_answer planner 進める ans1
 expect_status 1

@@ -17,15 +17,13 @@ assert_fetch_error() {
 	diff -u "$test_dir/expected" "$test_dir/err"
 }
 
-jq -cn --arg result '使用量:
-Current session: 79% used · resets Oct 27 at 12:29pm (Asia/Tokyo)
-Current week (all models): 80% used · resets Oct 31 at 4:59am (Asia/Tokyo)
-Current week (Fable): 100% used · resets Oct 31 at 5am (Asia/Tokyo)' \
-	'{is_error: false, result: $result}' >"$test_dir/claude.json"
+cat >"$test_dir/claude.json" <<'MOCK'
+{"slots":[{"kind":"session","percent":79,"epoch":4102448400},{"kind":"weekly_all","percent":80,"epoch":4102963200},{"kind":"weekly_scoped","percent":100,"epoch":4102966800,"model":"Fable"}]}
+MOCK
 cat >"$test_dir/expected" <<'EXPECTED'
-claude:Current session	ok	Claude の Current session	79%（Oct 27 at 12:29pm (Asia/Tokyo) にリセット）
-claude:Current week (all models)	warn	Claude の Current week (all models)	80%（Oct 31 at 4:59am (Asia/Tokyo) にリセット）
-claude:Current week (Fable)	limited	Claude の Current week (Fable)	100%（Oct 31 at 5am (Asia/Tokyo) にリセット）
+claude:Current session	ok	Claude の Current session	79%（01/01 01:00 にリセット）
+claude:Current week (all models)	warn	Claude の Current week (all models)	80%（01/07 00:00 にリセット）
+claude:Current week (Fable)	limited	Claude の Current week (Fable)	100%（01/07 01:00 にリセット）
 EXPECTED
 echo '設定の警告' >"$test_dir/claude.err"
 assert_fetch claude
@@ -33,17 +31,166 @@ echo 'PASS Claude: 枠のキー・表示と 79/80/100% の判定、stderr の分
 
 echo 1 >"$test_dir/claude.status"
 echo '失敗' >"$test_dir/claude.json"
-echo 'claude -p /usage が失敗した: 失敗 設定の警告' >"$test_dir/expected"
+echo 'claude -p /usage が失敗した（終了 1）' >"$test_dir/expected"
 assert_fetch_error claude
 echo 0 >"$test_dir/claude.status"
 : >"$test_dir/claude.err"
 echo '{"is_error":true,"result":"ログインが必要"}' >"$test_dir/claude.json"
-echo 'claude -p /usage がエラーを返した: ログインが必要' >"$test_dir/expected"
+echo 'claude -p /usage がエラーを返した' >"$test_dir/expected"
 assert_fetch_error claude
 echo '{"is_error":false,"result":"使用率の表示がない"}' >"$test_dir/claude.json"
-echo '/usage の表示から使用率を読めなかった: 使用率の表示がない' >"$test_dir/expected"
+echo '/usage の表示から使用率を読めなかった' >"$test_dir/expected"
 assert_fetch_error claude
 echo 'PASS Claude: コマンド失敗・エラー応答・使用率なしの理由と終了コード'
+
+claude_spec() {
+	jq -cn --argjson slots "$1" --arg display "$2" '{slots: $slots} + (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+}
+claude_row() {
+	printf 'claude:%s\t%s\tClaude の %s\t%s\n' "$1" "$2" "$1" "$3"
+}
+session_at='01/01 01:00'
+week_at='01/07 00:00'
+scoped_at='01/07 01:00'
+{
+	claude_row 'Current session' ok "10%（$session_at にリセット）"
+	claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	claude_row 'Current week (Fable)' ok "30%（$scoped_at にリセット）"
+} >"$test_dir/expected"
+for display in structure old new; do
+	claude_spec '[{"kind":"session","percent":10,"epoch":4102448400},{"kind":"weekly_all","percent":20,"epoch":4102963200},{"kind":"weekly_scoped","percent":30,"epoch":4102966800,"model":"Fable"}]' "$display"
+	assert_fetch claude
+done
+echo 'PASS Claude 全枠 80% 未満: 構造・旧表示・新表示のどれでも、すべての枠が ok の行で出る'
+
+for display in structure old new; do
+	claude_spec '[{"kind":"weekly_all","percent":20,"epoch":4102963200},{"kind":"weekly_scoped","percent":30,"epoch":4102966800,"model":"Fable"}]' "$display"
+	{
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+		claude_row 'Current week (Fable)' ok "30%（$scoped_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+done
+echo 'PASS Claude 5 時間の枠なし: 5 時間の行を出さず、エラーにもしない'
+
+for display in structure old new; do
+	for pair in 0:ok 79:ok 80:warn 99:warn 100:limited; do
+		percent=${pair%%:*}
+		level=${pair#*:}
+		claude_spec "[{\"kind\":\"session\",\"percent\":10,\"epoch\":4102448400},{\"kind\":\"weekly_all\",\"percent\":$percent,\"epoch\":4102963200}]" "$display"
+		{
+			claude_row 'Current session' ok "10%（$session_at にリセット）"
+			claude_row 'Current week (all models)' "$level" "$percent%（$week_at にリセット）"
+		} >"$test_dir/expected"
+		assert_fetch claude
+		claude_spec "[{\"kind\":\"session\",\"percent\":$percent,\"epoch\":4102448400},{\"kind\":\"weekly_all\",\"percent\":10,\"epoch\":4102963200}]" "$display"
+		{
+			claude_row 'Current session' "$level" "$percent%（$session_at にリセット）"
+			claude_row 'Current week (all models)' ok "10%（$week_at にリセット）"
+		} >"$test_dir/expected"
+		assert_fetch claude
+	done
+done
+echo 'PASS Claude 判定: 週と 5 時間の枠が 80% で warn、100% で limited、79% 以下で ok。構造・旧表示・新表示で同じ'
+
+for display in structure old new; do
+	claude_spec '[{"kind":"session","percent":0},{"kind":"weekly_all","percent":20,"epoch":4102963200}]' "$display"
+	{
+		claude_row 'Current session' ok '0%'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+done
+echo 'PASS Claude 5 時間 0%: リセット時刻がなくても ok で、時刻なしの行になる'
+
+done_now=1793102400
+clock_text() { LC_ALL=C usage_epoch_format "$1" '%I:%M%p' | sed -e 's/^0//' -e 's/AM$/am/' -e 's/PM$/pm/'; }
+done_slots() {
+	local form=$1 percent=$2 offset=$3 session
+	if [[ $form == dateless ]]; then
+		session=$(jq -cn --argjson percent "$percent" --arg text "$(clock_text $((done_now + offset))) (UTC)" '{kind: "session", percent: $percent, text: $text}')
+	else
+		session=$(jq -cn --argjson percent "$percent" --argjson epoch $((done_now + offset)) '{kind: "session", percent: $percent, epoch: $epoch}')
+	fi
+	printf '[%s,{"kind":"weekly_all","percent":20,"epoch":4102963200}]\n' "$session"
+}
+done_display() { if [[ $1 == structure ]]; then echo structure; else echo old; fi; }
+(
+	date() { if [[ $* == '+%s' ]]; then echo "$done_now"; else command date "$@"; fi; }
+	for form in structure dated dateless; do
+		for offset in -300 0; do
+			claude_spec "$(done_slots "$form" 95 "$offset")" "$(done_display "$form")"
+			{
+				claude_row 'Current session' ok '0%'
+				claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+			} >"$test_dir/expected"
+			assert_fetch claude
+		done
+	done
+	claude_spec "$(done_slots structure 95 -599)" structure
+	{
+		claude_row 'Current session' ok '0%'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+	claude_spec "$(done_slots dateless 95 -900)" old
+	{
+		claude_row 'Current session' warn '95%（10/28 11:45 にリセット）'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+	claude_spec "$(done_slots structure 50 -900)" structure
+	{
+		claude_row 'Current session' ok '50%'
+		claude_row 'Current week (all models)' ok "20%（$week_at にリセット）"
+	} >"$test_dir/expected"
+	assert_fetch claude
+	echo '/usage の応答に、使えるリセット時刻のない 80% 以上の枠がある' >"$test_dir/expected"
+	for form in structure dated; do
+		for offset in -600 -3600; do
+			claude_spec "$(done_slots "$form" 95 "$offset")" "$(done_display "$form")"
+			assert_fetch_error claude
+		done
+	done
+)
+echo 'PASS Claude リセット済み: 95% でもリセット時刻の過ぎた 5 時間の枠は 0% の時刻なしで出し、取得の失敗にしない。600 秒より前の 80% 以上は失敗'
+
+claude_fail() {
+	printf '%s\n' "$1" >"$test_dir/expected"
+	printf '%s\n' "$2" >"$test_dir/claude.json"
+	assert_fetch_error claude
+}
+shape_failure='/usage の応答の形を読めなかった'
+for variant in no_limits limits_object element_not_object kind_not_string percent_string percent_bool percent_negative \
+	resets_unreadable resets_naive null_report non_object non_assistant two_reports null_and_valid same_key_twice; do
+	claude_fail "$shape_failure" "$(jq -cn --arg variant "$variant" '{slots: [{kind: "weekly_all", percent: 27, epoch: 4102963200}], break: $variant}')"
+done
+echo 'PASS Claude 構造の失敗: 欠けた・データ型の違う・二重の構造は、表示の週の行が読めても取得の失敗として固定の文を返す'
+
+no_week='/usage の応答に全モデルの週の枠がない'
+no_time='/usage の応答に、使えるリセット時刻のない 80% 以上の枠がある'
+duplicate='/usage の応答に同じ枠が 2 つある'
+claude_fail "$no_week" '{"slots":[{"kind":"session","percent":10,"epoch":4102448400}]}'
+claude_fail "$no_week" '{"slots":[{"kind":"session","percent":10,"epoch":4102448400},{"kind":"weekly_scoped","percent":10,"epoch":4102963200,"model":"Fable"}]}'
+claude_fail "$no_week" '{"slots":[]}'
+claude_fail "$no_week" '{"slots":[{"kind":"session","percent":10,"epoch":4102448400}],"display":"old"}'
+echo 'PASS Claude 全モデルの週の枠なし: 5 時間の枠や特定モデルの枠だけの応答は、取得の失敗として固定の文を返す'
+
+for display in structure old new; do
+	week='{"kind":"weekly_all","percent":20,"epoch":4102963200}'
+	for slot in '{"kind":"session","percent":80}' '{"kind":"session","percent":100}' '{"kind":"weekly_scoped","percent":85,"model":"Fable"}'; do
+		jq -cn --argjson week "$week" --argjson slot "$slot" --arg display "$display" '{slots: [$week, $slot]} + (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+		printf '%s\n' "$no_time" >"$test_dir/expected"
+		assert_fetch_error claude
+	done
+	jq -cn --arg display "$display" '{slots: [{kind: "weekly_all", percent: 85}, {kind: "weekly_all", percent: 90, epoch: 4102963200}]}
+		+ (if $display == "structure" then {} else {display: $display} end)' >"$test_dir/claude.json"
+	printf '%s\n' "$duplicate" >"$test_dir/expected"
+	assert_fetch_error claude
+done
+claude_fail "$duplicate" '{"slots":[{"kind":"weekly_all","percent":85,"epoch":4102963200},{"kind":"weekly_all","percent":90,"epoch":4102963200}]}'
+claude_fail "$duplicate" '{"slots":[{"kind":"weekly_all","percent":10,"epoch":4102963200},{"kind":"weekly_scoped","percent":20,"epoch":4102966800,"model":"Fable"},{"kind":"weekly_scoped","percent":30,"epoch":4102966800,"model":"Fable"}]}'
+echo 'PASS Claude 時刻のない枠: 80% 以上でリセット時刻のない枠と、同じ週の枠が 2 つある応答は、取得の失敗として固定の文を返す'
 
 cat >"$test_dir/codex.jsonl" <<'MOCK'
 {"id":1,"result":{}}
@@ -100,7 +247,7 @@ for level in warn limited error; do
 	echo "PASS $level: タスクの作成時にプロジェクトと担当を渡し、状態を保存"
 done
 
-echo '{"is_error":false,"result":"Current session: 80% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 80 >"$test_dir/claude.json"
 echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 : >"$test_dir/calls.jsonl"
 (
@@ -150,7 +297,7 @@ echo 'PASS 記録の分離: プロジェクト・メンバーごとに通知し�
 	export USAGE_CHECK_STATE_ROOT="$test_dir/states"
 	state_file=$(usage_check_state_path)
 	: >"$test_dir/comments.jsonl"
-	echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 100 >"$test_dir/claude.json"
 	echo '[使用上限] Claude の Current session（claude:Current session）' >"$test_dir/get-title"
 	touch "$test_dir/fail-comment"
 	if (cd "$test_dir" && bash "$script") >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
@@ -162,7 +309,7 @@ echo 'PASS 記録の分離: プロジェクト・メンバーごとに通知し�
 	(cd "$test_dir" && bash "$script")
 	jq -se 'length == 1 and (.[0].body | contains("使用上限に達した"))' "$test_dir/comments.jsonl" >/dev/null
 	jq -e '."claude:Current session".level == "limited"' "$state_file" >/dev/null
-	echo '{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 0 >"$test_dir/claude.json"
 	(cd "$test_dir" && bash "$script")
 	jq -e '."claude:Current session" == {level:"ok"}' "$state_file" >/dev/null
 	for other in "$USAGE_CHECK_STATE_ROOT/test-project/member-b.state" "$USAGE_CHECK_STATE_ROOT/other-project/member-a.state"; do
@@ -189,7 +336,7 @@ for selected in claude codex; do
 	state_file=$(usage_check_state_path)
 	mkdir -p "${state_file%/*}"
 	jq -n --arg key "$disabled_key" '{($key):{level:"warn",issue: env.TEST_DISABLED_ID, labeled: true}}' >"$state_file"
-	echo '{"is_error":false,"result":"Current session: 80% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 80 >"$test_dir/claude.json"
 	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 	: >"$test_dir/calls.jsonl"; : >"$test_dir/runtime-calls"; : >"$test_dir/login-calls"
 	if [[ $selected == claude ]]; then
@@ -206,7 +353,7 @@ for selected in claude codex; do
 	: >"$test_dir/calls.jsonl"
 	PATH="$selected_bin" /bin/bash "$script"
 	[[ ! -s $test_dir/calls.jsonl ]]
-	echo '{"is_error":false,"result":"Current session: 0% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 0 >"$test_dir/claude.json"
 	echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{}}}' >"$test_dir/codex.jsonl"
 	: >"$test_dir/comments.jsonl"
 	PATH="$selected_bin" /bin/bash "$script"
@@ -406,7 +553,7 @@ transition_case login:claude "$l" warn unverified 'ログインを確認でき�
 	echo '[使用上限] Claude の Current session（claude:Current session）' >"$test_dir/get-title"
 	echo '{"project_id":"other-project"}' >"$test_dir/get-override.json"
 	jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_ISSUE_ID, labeled: true}}' >"$state_file"
-	echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+	claude_slots 100 >"$test_dir/claude.json"
 	if (cd "$test_dir" && bash "$script") >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 	grep -qF '状態から外した' "$test_dir/err"
 	[[ $(comment_count) == 0 ]]
@@ -848,7 +995,7 @@ login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
 echo "$usage_title" >"$test_dir/get-title"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 claude_auth 0 "$(expiry_json 3)"
 touch "$test_dir/fail-comment"
 if login_run; then exit 1; fi
@@ -861,7 +1008,7 @@ echo 'PASS 更新の失敗: 使用上限のタスクを更新できなくても�
 
 login_reset
 echo '[使用上限] Claude の Current session' >"$test_dir/fail-create-prefix"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 claude_auth 0 "$(expiry_json 3)"
 echo '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":80,"resetsAt":604800},"secondary":null}}}}' >"$test_dir/codex.jsonl"
 rc=0
@@ -913,7 +1060,7 @@ login_reset
 mkdir -p "$(dirname "$(login_state_file)")"
 jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_LEGACY_ID}}' >"$(login_state_file)"
 echo "$usage_title" >"$test_dir/get-title"
-echo '{"is_error":false,"result":"Current session: 100% used · resets Oct 27 at 12:29pm (Asia/Tokyo)"}' >"$test_dir/claude.json"
+claude_slots 100 >"$test_dir/claude.json"
 login_run
 jq -se '[.[] | select(.[0:2] == ["issue", "get"])] == [["issue","get",env.TEST_LEGACY_ID,"--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 [[ $(comment_count) == 1 ]]
@@ -963,3 +1110,78 @@ many=$(count_unconfirmed_jq 500)
 echo 'PASS 観測が確定しない実行: 処理済みの行が 1 行でも 500 行でも、jq の起動は同じ数（1 回）'
 [[ -n $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") && $(sed -n 's/^claude_min_version=//p' "$root/lib/check.sh") == "$(sed -n 's/^claude_min_version=//p' "$script")" ]]
 echo 'PASS 最低のバージョン: 使用率の確認と lib/check.sh の Claude Code の最低のバージョンが同じ値'
+
+secret=mock-private-token-DO-NOT-PRINT
+secret_system='[{"type":"system","subtype":"init","cwd":"'$secret'","skills":["'$secret'"],"hook_output":"'$secret'"}]'
+for variant in exit error shape display; do
+	login_reset
+	echo "ログイン警告 $secret" >"$test_dir/claude.err"
+	case $variant in
+		exit) echo 1 >"$test_dir/claude.status"; echo "$secret" >"$test_dir/claude.json"; sentence='claude -p /usage が失敗した（終了 1）' ;;
+		error) printf '{"slots":[],"system":%s,"result":{"is_error":true,"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='claude -p /usage がエラーを返した' ;;
+		shape) printf '{"slots":[{"kind":"weekly_all","percent":1}],"break":"no_limits","system":%s,"result":{"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='/usage の応答の形を読めなかった' ;;
+		display) printf '{"slots":[],"display":"new","system":%s,"result":{"result":"%s"}}\n' "$secret_system" "$secret" >"$test_dir/claude.json"; sentence='/usage の表示から使用率を読めなかった' ;;
+	esac
+	login_run claude
+	[[ $(created_title) == '[使用上限] Claude の使用量を取れない（claude:fetch）' ]]
+	grep -qxF "$sentence" "$test_dir/description.md"
+	for file in out err description.md comments.jsonl calls.jsonl; do
+		[[ ! -f $test_dir/$file ]] || ! grep -qF "$secret" "$test_dir/$file"
+	done
+	[[ ! -f $(login_state_file) ]] || ! grep -qF "$secret" "$(login_state_file)"
+	echo "PASS 取得の失敗の秘密: ${variant} の応答の秘密の文字列が、タスクのタイトル・本文・コメントと出力に出ない"
+done
+
+(
+	date() { if [[ $* == '+%s' ]]; then echo "$done_now"; else command date "$@"; fi; }
+	export -f date
+	export done_now
+	for form in structure dated dateless; do
+		login_reset
+		mkdir -p "$(dirname "$(login_state_file)")"
+		jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
+		echo "$usage_title" >"$test_dir/get-title"
+		claude_spec "$(done_slots "$form" 95 -300)" "$(done_display "$form")"
+		login_run claude
+		jq -e '."claude:Current session" == {level: "ok"} and (has("claude:fetch") | not)' "$(login_state_file)" >/dev/null
+		jq -se '[.[] | select(.[0:2] == ["issue", "create"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
+		jq -se '[.[] | select(.[0:2] == ["issue", "status"])] == [["issue", "status", env.TEST_USAGE_ID, "done", "--no-start"]]' "$test_dir/calls.jsonl" >/dev/null
+		jq -se 'length == 1 and (.[0].body | startswith("リセットされた"))' "$test_dir/comments.jsonl" >/dev/null
+		! grep -qF '使用量を取れない' "$test_dir/out" "$test_dir/err" || exit 1
+	done
+)
+echo 'PASS Claude リセット済みの回復: 前回が警告の 5 時間の枠は、リセット時刻が過ぎていれば 0% の ok になって回復の知らせが 1 回出て、使用量を取れないとは知らせない'
+
+for variant in no_week no_time duplicate shape; do
+	login_reset
+	mkdir -p "$(dirname "$(login_state_file)")"
+	jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
+	echo "$usage_title" >"$test_dir/get-title"
+	case $variant in
+		no_week) spec='{"slots":[{"kind":"session","percent":10,"epoch":4102448400}]}'; sentence=$no_week ;;
+		no_time) spec='{"slots":[{"kind":"session","percent":90},{"kind":"weekly_all","percent":20,"epoch":4102963200}]}'; sentence=$no_time ;;
+		duplicate) spec='{"slots":[{"kind":"weekly_all","percent":85},{"kind":"weekly_all","percent":90,"epoch":4102963200}]}'; sentence=$duplicate ;;
+		shape) spec='{"slots":[{"kind":"weekly_all","percent":27,"epoch":4102963200}],"break":"limits_object"}'; sentence=$shape_failure ;;
+	esac
+	echo "$spec" >"$test_dir/claude.json"
+	login_run claude
+	[[ $(created_title) == '[使用上限] Claude の使用量を取れない（claude:fetch）' ]]
+	grep -qxF "$sentence" "$test_dir/description.md"
+	jq -se '[.[] | select(.[0:2] == ["issue", "create"])] | length == 1' "$test_dir/calls.jsonl" >/dev/null
+	jq -e '."claude:fetch".level == "error" and ."claude:Current session" == {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}' "$(login_state_file)" >/dev/null
+	[[ $(comment_count) == 0 ]]
+	assert_no_leak
+done
+echo 'PASS Claude 取得の失敗: 全モデルの週の枠なし・時刻のない枠・同じ枠が 2 つ・構造の崩れは、固定の文の使用量を取れないタスク 1 件にし、前回の枠の状態は動かさない'
+
+login_reset
+mkdir -p "$(dirname "$(login_state_file)")"
+jq -n '{"claude:Current session": {level: "warn", issue: env.TEST_USAGE_ID, labeled: true}}' >"$(login_state_file)"
+echo "$usage_title" >"$test_dir/get-title"
+claude_spec '[{"kind":"weekly_all","percent":20,"epoch":4102963200}]' structure
+login_run claude
+jq -e '."claude:Current session" == {level: "ok"} and (has("claude:fetch") | not)' "$(login_state_file)" >/dev/null
+jq -se '[.[] | select(.[0:2] == ["issue", "create"])] | length == 0' "$test_dir/calls.jsonl" >/dev/null
+jq -se '[.[] | select(.[0:2] == ["issue", "status"])] == [["issue", "status", env.TEST_USAGE_ID, "done", "--no-start"]]' "$test_dir/calls.jsonl" >/dev/null
+jq -se 'length == 1 and (.[0].body | startswith("リセットされた") and contains("表示から消えた"))' "$test_dir/comments.jsonl" >/dev/null
+echo 'PASS Claude 5 時間の枠の消失: 前回が警告の 5 時間の行は、応答から 5 時間の枠がなくなると表示から消えた扱いで ok になり、回復の知らせが 1 回出る'

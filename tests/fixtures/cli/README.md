@@ -42,6 +42,8 @@ bash tests/capture-cli-fixtures.sh --write-samples tmp/採取した応答 <タ�
 
 `issue-list-all.json` は、2026-11-17 に CLI 0.7.0 で、絞り込みのない `multica issue list --limit 100 --offset 0 --output json` から追加採取した（その後、約束のコマンドに `--sort created_at --direction asc` を足した。応答の鍵と形は同じなので、見本は採り直していない）。実物の応答は全件（採取時は 94 件）を返して大きいので、要素の見本は選んだ 1 件だけを残し、`total` などほかの鍵は実物のままにした。`last_activity_at` を欠く実物と、`has_more` が真の実物は採れず、「見本なし」を `CAPTURE.json` に記録した。採取のコマンドは約束から組み立てるため、`capture-cli-fixtures.sh` でも対象になる。
 
+`issue-runs.json` の 3 件目の実行（`coalesced_comment_ids` を持つもの）は、2026-12-15 に 1 件目の実行（`kind` が `comment`）を写し、`id`・`delivered_comment_ids` を置き換えて `coalesced_comment_ids` を足した合成の見本である。Multica は、まとめて届いたコメントのない実行ではこの欄を返さず、採取したタスクにもなかったため、実物ではない。照らす側のテストが、欄のある応答を読めることの確認に使う。取り直すと外れるので、実物が採れたら置き換える。
+
 書き込みも `squad_cli_read` を通せる。応答の検証が失敗しても書き込み自体は済んでいることがあるので、投稿を繰り返さない。
 
 監視スクリプトのテストで実物の見本からケースを作るときは、`tests/cli-fixture-lib.py` の `assert_fixture_response` に原本・ケース・その読み取りの約束を渡す。新しい鍵の追加と、必須の鍵の削除を拒否する。`allow_required_deletion=True` は、欠落時の失敗を確認するケースだけに使う。
@@ -92,12 +94,20 @@ PR・コメントの `user`、チェックの `app` は、[GitHub の公開 Open
 
 ## 使用量の読み取り
 
-`codex-rate-limits.json` と `claude-usage.json` は、2026-11-11 に実物から採取した。バージョン・コマンド・形ごとの件数は `USAGE-CAPTURE.json` にある。Claude の使用率・リセットの表示は残し、診断・提案・作業パスを含む自由文は置き換えた。アカウントとクレジットの ID も匿名化している。
+`codex-rate-limits.json` は 2026-11-11 に、`claude-usage.json` は 2026-12-15 に実物から採取した。バージョン・コマンド・形ごとの件数は `USAGE-CAPTURE.json` にある。Codex の自由文と、アカウント・クレジットの ID は匿名化している。
 
-次のコマンドはモデルを呼ばず、使用量を読み直す。保存した実応答を使うときは、`codex-rate-limits.json`（JSON-RPC の `result`）と `claude-usage.json`（CLI の JSON 全体）を置いたディレクトリを `--response-dir` に渡す。
+`claude-usage.json` は、`claude -p /usage --output-format stream-json --verbose` の 1 回の応答を、許す行だけの配列にして、その配列を 1 つ持つ配列（`[[行, 行]]`）にした。実応答は保存せず、`squad-usage-lib` が検証して読んだ値（種類・使用率の整数・リセット時刻）から、決まった形で組み直している。`system` の行と、検証した値以外の欄は置かない。モデル名は `fixture-model-1`、`fixture-model-2` に置き換え、リセット時刻は時間単位に切り上げる。`usage_report` の行は、実応答にその鍵があったときだけ置く。`result` の行の本文は、枠ごとに `<名前>: <N>% used` の 1 行で、全モデルの週の行には `day 1 of 7` が、リセット時刻のある行には `resets <月> <日> at <時>am|pm (UTC)` が、いずれも ` · ` で区切って付く。
+
+次のコマンドはモデルを呼ばず、使用量を読み直す。保存した実応答を使うときは、`codex-rate-limits.json`（JSON-RPC の `result`）と `claude-usage.jsonl`（`claude` の標準出力そのもの）を置いたディレクトリを `--response-dir` に渡す。`--response-dir` の応答は採取のときに読むため、採取の時刻より前に過ぎたリセット時刻の枠は、リセット済みとして 0% で読む。80% 以上で、10 分より前に過ぎたリセット時刻の枠があると、読めない応答として何も書かずに止まる。Claude の応答を読めないときは、応答の中身を出さず、決まった 1 文で止まる。
 
 ```bash
 python3 tests/capture-usage-fixtures.py
 ```
 
-`values.path` は、名前が値で決まるオブジェクトの各値を検証・整形する。Codex の枠の名前を保ち、その中の `primary`・`secondary` と、null でない枠の各欄を検証する。`usage-fixture.py` は実物にケースの値を重ね、枠の名前以外の新しい鍵を拒否する。非 null の `secondary` は取れなかったため「見本なし」と記録し、同じ枠の形を持つ実物の `primary` からテスト用の値を作る。Claude の表示のテストも、実物の JSON の鍵を保ち、表示の値だけを変える。
+`values.path` は、名前が値で決まるオブジェクトの各値を検証・整形する。Codex の枠の名前を保ち、その中の `primary`・`secondary` と、null でない枠の各欄を検証する。`usage-fixture.py` は Codex の実物にケースの値を重ね、枠の名前以外の新しい鍵を拒否する。非 null の `secondary` は取れなかったため「見本なし」と記録し、同じ枠の形を持つ実物の `primary` からテスト用の値を作る。Claude のテストでは、`usage-fixture.py` が枠の種類・使用率・リセット時刻の有無・モデル名から、`usage_report` の行と `result` の行を組み立てる。`usage_report` を外して表示だけにする、`system` の行と秘密の文字列を足す、構造を壊す、といった変形も、この口から作る。
+
+## 実行の一覧とランタイムの一覧の読み取り
+
+`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
+
+ID は採取内で共通の対応表を使い、`fixture-runs-id-` で始める。ほかの見本の ID とは比較しない。この 2 つは、ほかの見本とは別の実行で採取したため、`capture-cli-fixtures.py` で全体を採り直すと、同じ形のまま新しい実物に入れ替わる。

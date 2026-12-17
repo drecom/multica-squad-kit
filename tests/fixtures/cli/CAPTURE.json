@@ -57,6 +57,10 @@
     {
       "name": "direct",
       "count": 4
+    },
+    {
+      "name": "coalesced_comment_ids-absent",
+      "count": 70
     }
   ],
   "issue-wakeups": [
@@ -267,6 +271,42 @@
       "name": "element",
       "count": 0,
       "unavailable": "2026-11-13 時点で、このワークスペースに紐付いた PR を持つタスクがなく、要素の見本を取れなかった。紐付いたタスクができたら取り直す。"
+    }
+  ],
+  "agent-tasks": [
+    {
+      "name": "failed-with-usage",
+      "count": 48
+    },
+    {
+      "name": "failed-without-usage",
+      "count": 59
+    },
+    {
+      "name": "failed-without-squad",
+      "count": 7
+    },
+    {
+      "name": "completed-with-usage",
+      "count": 2159
+    },
+    {
+      "name": "cancelled-without-reason",
+      "count": 22
+    },
+    {
+      "name": "running",
+      "count": 1
+    }
+  ],
+  "runtime-list": [
+    {
+      "name": "claude",
+      "count": 2
+    },
+    {
+      "name": "codex",
+      "count": 2
     }
   ]
 }

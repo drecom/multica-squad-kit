@@ -15,8 +15,10 @@ bounded_values() {
 while IFS= read -r value; do
 	case $value in
 	'"$1"' | '"$FAIL_SAFE_SECONDS"' | '"$WAIT_MARK"' | '"$answer_id"' | '"$answered"' | '"$claude_role"' | '"$codex_role"' | '"$cutoff"' | '"$expiry"') ;;
-	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$process"' | '"$role"') ;;
-	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
+	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$post_parent"' | '"$process"' | '"$role"' | '"$watch_model"') ;;
+	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$squad_id"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
+	'"$agents_json"' | '"$model"' | '"$model_name"' | '"$reset"' | '"$LIMIT_RECORD_WINDOW_SECONDS"') ;;
+	'"$author"' | '"$row"' | '"$display_ok"' | '"$can_save"' | '"$limit_text"' | '"$limit_until"') ;;
 	'"claude-$suffix"' | '"codex-$suffix"' | '"$([[ -n $carried ]] && echo true || echo false)"') ;;
 	*) fail "jq の引数に渡す値が、件数の増えない値の一覧にない: $value" ;;
 	esac
@@ -45,7 +47,7 @@ new_line=$(answer_line 進める "$answer_t" $((now + 7200)))
 expect_out "$new_line"
 [[ $(posted_count) == 2 ]]
 assert_jq -s --arg cancel "$(cancel_body eff1)" --arg line "$new_line" \
-	'.[0] == {issue: "task-act", parent: "eff1", content: ($cancel + "\n")} and .[1] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
+	'.[1] == {issue: "task-act", parent: "eff1", content: ($cancel + "\n")} and .[0] == {issue: "test-issue", parent: "ans1", content: ($line + "\n")}' "$test_dir/posted-comments.jsonl"
 assert_jq -s 'any(.[]; .[0] == "issue" and .[1] == "comment" and .[2] == "list" and .[3] == "task-old")' "$test_dir/calls.jsonl"
 assert_jq -s 'any(.[]; .[2:4] == ["delete", "task-old"])' "$test_dir/metadata-calls.jsonl"
 assert_no_rejected_calls

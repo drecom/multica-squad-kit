@@ -11,7 +11,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-usage-lib" "$test_dir/monitor/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -19,12 +19,18 @@ cat >"$test_dir/monitor/squad-dispatch-pick" <<'EOF'
 #!/usr/bin/env bash
 dir=$USAGE_WAIT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/dispatch-calls"
+code=$(<"$dir/dispatch-status")
+out=$dir/dispatch-out
 if [[ ${!#} == --allow-near && -f $dir/dispatch-near-status ]]; then
-	cat "$dir/dispatch-near-out" 2>/dev/null || true
-	exit "$(<"$dir/dispatch-near-status")"
+	code=$(<"$dir/dispatch-near-status")
+	out=$dir/dispatch-near-out
 fi
-cat "$dir/dispatch-out" 2>/dev/null || true
-exit "$(<"$dir/dispatch-status")"
+cat "$out" 2>/dev/null || true
+if [[ $code == 2 ]]; then
+	printf 'ロール: なし\n振り分け: %s\n' "$(<"$dir/dispatch-none-line")"
+	[[ ! -f $dir/dispatch-resume ]] || printf '再開: %s\n' "$(<"$dir/dispatch-resume")"
+fi
+exit "$code"
 EOF
 cat >"$test_dir/monitor/squad-usage-read" <<'EOF'
 #!/usr/bin/env bash
@@ -33,7 +39,12 @@ echo x >>"$dir/usage-reads"
 cat "$dir/usage.json"
 exit "$(<"$dir/usage-status")"
 EOF
-chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read"
+cat >"$test_dir/monitor/squad-task-id" <<'TASKID'
+#!/usr/bin/env bash
+[[ -n ${MULTICA_TASK_ID-} ]] || exit 1
+printf '%s\n' "$MULTICA_TASK_ID"
+TASKID
+chmod +x "$test_dir/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-usage-read" "$test_dir/monitor/squad-task-id"
 
 now=1793059200
 cat >"$test_dir/bin/date" <<'EOF'
@@ -71,6 +82,18 @@ case "${1-} ${2-} ${3-}" in
 	stub emit issue-runs "$dir/runs.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
+'agent tasks '*)
+	agent=$3
+	page=$(($(count_lines "$dir/tasks-calls-$agent") + 1))
+	printf '%s\n' "$(opt --before || true)" >>"$dir/tasks-calls-$agent"
+	[[ ! -f $dir/tasks-$agent-$page.fail ]] || { echo 'agent tasks failed' >&2; exit 1; }
+	[[ ! -f $dir/tasks-$agent-$page.guide ]] || printf 'More runs available; use --before "%s" to fetch the next page.\n' "$(<"$dir/tasks-$agent-$page.guide")" >&2
+	file=$dir/tasks-$agent-$page.json
+	[[ -f $file ]] || echo '[]' >"$file"
+	stub emit agent-tasks "$file" ;;
+'runtime list --output')
+	[[ ! -f $dir/runtimes-fail ]] || { echo 'runtime list failed' >&2; exit 1; }
+	stub emit runtime-list "$dir/runtimes.json" ;;
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
@@ -81,8 +104,9 @@ case "${1-} ${2-} ${3-}" in
 	stub emit issue-comments "$file" ;;
 'issue comment add')
 	if [[ -f $dir/comment-add-fail-$4 ]]; then echo 'comment add failed' >&2; exit 1; fi
+	if [[ -f $dir/comment-add-reject-$4 ]]; then cat "$dir/comment-add-reject-$4" >&2; exit 1; fi
 	file=$(opt --content-file)
-	parent=$(opt --parent)
+	parent=$(opt --parent || true)
 	new_id=comment-new
 	if [[ -f $dir/apply-writes ]]; then
 		new_id=written-$(($(count_lines "$dir/posted-comments.jsonl") + 1))
@@ -190,7 +214,30 @@ set_runs() {
 set_roster() {
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
 }
+add_human_member() {
+	jq --arg id "$1" --arg squad "${2:-squad-test}" '. + [(first + {member_id: $id, squad_id: $squad, member_type: "member", role: "member"})]' "$test_dir/members.json" >"$test_dir/members.tmp"
+	mv "$test_dir/members.tmp" "$test_dir/members.json"
+}
 dual=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal planner designer orchestrator)
+fixture runtime-list | jq '[. + {id: "rt-claude", provider: "claude"}, . + {id: "rt-codex", provider: "codex"}]' >"$test_dir/runtimes.base.json"
+task_base=$(fixture agent-tasks)
+make_task() {
+	local id=$1 agent=$2 at=$3 error=$4
+	jq -cn --argjson base "$task_base" --arg id "$id" --arg agent "$agent" --arg at "$(iso "$at")" --arg created "$(iso "$((at - 60))")" --arg error "$error" \
+		'$base + {id: $id, agent_id: $agent, status: "failed", error: $error, created_at: $created, completed_at: $at, squad_id: "squad-test", runtime_id: "rt-claude",
+			failure_reason: "agent_error.unknown", usage: [($base.usage[0] + {provider: "claude", model: "claude-fable-5-2"})]}'
+}
+quiet_task() {
+	jq -cn --argjson base "$task_base" --arg id "$1" --arg agent "$2" --arg created "$(iso "$3")" \
+		'$base + {id: $id, agent_id: $agent, status: "completed", error: null, created_at: $created, completed_at: $created, squad_id: "squad-test", runtime_id: "rt-claude", failure_reason: null}'
+}
+put_page() {
+	local agent=$1 page=$2
+	shift 2
+	printf '%s\n' "$@" | jq -s . >"$test_dir/tasks-$agent-$page.json"
+}
+put_guide() { printf '%s' "$3" >"$test_dir/tasks-$1-$2.guide"; }
+guide_for() { printf '%s|%s' "$(iso "$1" | sed 's/Z$/.482319Z/')" "$2"; }
 
 fixture issue-wakeups | jq '. as $base | [$base + {id: "ci", enabled: true, agent_id: "orchestrator", instruction: "PR の CI が終わりました。"}]' >"$test_dir/rules.base.json"
 fixture issue-comments agent >"$test_dir/comment-agent.json"
@@ -214,6 +261,12 @@ usage() {
 		'{read_at: $read, claude: {week: {used_percent: $cw, resets_at: $cwr}, session: {used_percent: $cs, resets_at: $csr}},
 			codex: {week: {used_percent: $xw, resets_at: $xwr}, allowed: $xa}}' >"$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
+	jq -r --argjson now "$now" '
+		[(.claude | [.week, .session | select(. != null and .used_percent >= 80) | .resets_at | fromdateiso8601] | max),
+			(.codex | if .week.used_percent >= 80 then (.week.resets_at | fromdateiso8601)
+				elif .allowed == false then ([$now + 3600, (.week.resets_at | fromdateiso8601)] | min) else null end)]
+		| map(select(. != null)) | if length > 0 then min else empty end' "$test_dir/usage.json" >"$test_dir/dispatch-resume"
+	[[ -s $test_dir/dispatch-resume ]] || rm -f "$test_dir/dispatch-resume"
 }
 
 fixture issue-list | jq '.issues = [] | .has_more = false | .total = 0' >"$test_dir/issue-list.base.json"
@@ -259,7 +312,7 @@ reset() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
+	rm -f "$test_dir"/comments-*.json "$test_dir"/comments-fail-* "$test_dir"/comment-add-fail-* "$test_dir"/comment-add-reject-* "$test_dir"/issue-list-all-*.json "$test_dir"/list-reads-* "$test_dir/metadata-set-fail" "$test_dir/metadata-delete-fail" "$test_dir/issue-list-fail" "$test_dir/apply-writes" "$test_dir/metadata-set-noop" "$test_dir"/reveal-on-delete-* "$test_dir"/fail-comments-on-delete-* "$test_dir/fail-set-on-delete" \
 		"$test_dir"/wakeup-delete-fail* "$test_dir/wakeup-list-fail" "$test_dir/wakeup-list-reads" "$test_dir/wakeup-create-fail" "$test_dir/wakeup-deletes"
 	cp "$test_dir/issue-list.base.json" "$test_dir/issue-list.json"
 	cp "$test_dir/issue-list-all.base.json" "$test_dir/issue-list-all.json"
@@ -269,18 +322,20 @@ reset() {
 	cp "$test_dir/rules.base.json" "$test_dir/rules.json"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
-	rm -f "$test_dir/runs-fail"
+	rm -f "$test_dir/runs-fail" "$test_dir"/tasks-* "$test_dir/runtimes-fail"
+	cp "$test_dir/runtimes.base.json" "$test_dir/runtimes.json"
 	cp "$test_dir/issue.json" "$test_dir/issue.current.json"
 	cp "$test_dir/members.base.json" "$test_dir/members.json"
 	cp "$test_dir/usage.base.json" "$test_dir/usage.json"
 	echo 0 >"$test_dir/usage-status"
 	echo 0 >"$test_dir/dispatch-status"
-	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status"
+	rm -f "$test_dir/dispatch-out" "$test_dir/dispatch-near-out" "$test_dir/dispatch-near-status" "$test_dir/dispatch-resume"
 }
 run() {
 	status=0
 	: >"$test_dir/dispatch-calls"
 	: >"$test_dir/usage-reads"
+	rm -f "$test_dir"/tasks-calls-*
 	(cd "$test_dir" && bash monitor/squad-usage-wait pick test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
 }
 expect_status() {
@@ -307,12 +362,18 @@ exceeded_line() { printf '使用率の待ち: planner は %s まで待つと通�
 answer_t=$((now - 600))
 run_answer() {
 	status=0
+	rm -f "$test_dir"/tasks-calls-*
 	: >"$test_dir/usage-reads"
 	: >"$test_dir/posted-comments.jsonl"
 	: >"$test_dir/metadata-calls.jsonl"
-	(cd "$test_dir" && MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	(cd "$test_dir" && MULTICA_TASK_ID=${answer_run:-} MULTICA_AGENT_ID=${answer_caller:-orchestrator} bash monitor/squad-usage-wait answer test-issue "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+}
+set_answer_run() {
+	jq -n --argjson base "$run_item" --arg trigger "$1" --args '[$base + {id: "run-1", trigger_comment_id: $trigger, coalesced_comment_ids: $ARGS.positional, status: "running"}]' -- "${@:2}" >"$test_dir/runs.json"
+	answer_run=run-1
 }
 answer_setup() {
+	answer_run=''
 	reset
 	set_roster planner orchestrator
 	if [[ $1 == near ]]; then
@@ -370,4 +431,47 @@ near_out=$'ロール: codex-implementer\n振り分け: Codex（Claude は週の�
 proceed_note_line() {
 	printf '人間の答えで進める（期限 %s、答えのタスク %s）' "$(iso "$1")" "$2"
 }
-both_near='上限に近い枠: Claude 週 85%・5 時間 90%、Codex 週 82%'
+pick_none='なし（Claude は週の使用率が 80% 以上、Claude は 5 時間の枠が 80% 以上。Codex は週の使用率が 80% 以上）。Claude 週 85%（使ってよい量 40%）・5 時間 90%、Codex 週 82%（使ってよい量 40%）'
+printf '%s' "$pick_none" >"$test_dir/dispatch-none-line"
+both_near="両ランタイムが上限に近い: $pick_none"
+set_models() {
+	jq --argjson models "$1" '.claude.models = $models' "$test_dir/usage.json" >"$test_dir/usage.tmp"
+	mv "$test_dir/usage.tmp" "$test_dir/usage.json"
+}
+fable_row() {
+	jq -n --argjson used "$1" --arg at "$(iso "$2")" '{Fable: {used_percent: $used, resets_at: $at}}'
+}
+set_model() {
+	jq --arg id "$1" --arg model "$2" 'map(if .id == $id then .model = $model else . end)' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+	mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+}
+fable_planner() {
+	reset
+	set_model planner claude-fable-5-2
+	set_roster planner
+	usage 20 $((now + 100000)) 10 $((now + 100000)) 10 $((now + 100000)) true
+}
+reached_error="You've reached your Fable limit. Switch to another model to continue."
+f_at=$((now - 3600))
+full_error="You've hit your Fable limit · resets Dec 17 at 11am (Asia/Tokyo). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."
+t_default=$((f_at + 604800))
+r_t=$((now + 7200))
+lp_setup() {
+	fable_planner
+	if [[ -n ${lp_roster-} ]]; then
+		set_roster "${dual[@]}"
+		printf 'ロール: codex-principal\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+	fi
+	[[ -z ${1-} ]] || put_page planner 1 "$(make_task r1 planner "${lp_f:-$f_at}" "$1")"
+	case ${2-85} in
+	unreadable) unread_usage ;;
+	norow) ;;
+	*) set_models "$(fable_row "${2-85}" "${lp_r:-$((now + 7200))}")" ;;
+	esac
+}
+unread_usage() {
+	echo 1 >"$test_dir/usage-status"
+	: >"$test_dir/usage.json"
+}
+lp_text() { printf '上限のエラーの記録: Fable は %s まで' "$(iso "$1")"; }
+t_line() { printf '上限のエラーの期限: 実行: %s。モデル: Fable。失敗の時刻: %s。期限: %s。スクワッド: squad-test。\n' "$1" "$(iso "$2")" "$(iso "$3")"; }

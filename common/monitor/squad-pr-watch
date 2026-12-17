@@ -80,13 +80,13 @@ link_record_post() (
 	trap 'rm -f -- "$body"' EXIT
 	printf '/note\n紐付けの試み直し: %s pr: %s 時刻: %s\n' \
 		"$result" "$pr_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$body" || return 1
-	squad_cli_read issue-comment-add "$issue" "$parent" "$body" >/dev/null || return 1
+	squad_cli_reply_post "$issue" "$parent" "$body" 2>/dev/null || return $?
 )
 
 link_check() {
-	local issue=$1 interval=${2:-300} parent=${3-} cmd task data pr_url prs line
+	local issue=$1 interval=${2:-300} parent=${3-} report=${4-} cmd task data pr_url prs line
 	local comments info='' result='' now pending=0 mark=0 kind tried='' retry=0
-	local project
+	local project note note_status
 	for cmd in jq python3 multica; do
 		if ! command -v "$cmd" >/dev/null 2>&1; then
 			printf '紐付け: 未確認 pr: 不明 理由: %s が見つからない\n' "$cmd"
@@ -167,10 +167,14 @@ link_check() {
 		'紐付け: 食い違い '*) result='食い違い' ;;
 		esac
 		if [[ -z $kind || $result == '紐付いた' ]]; then
-			link_record_post "$issue" "$parent" "$result" "$pr_url" >/dev/null 2>&1 || :
+			note_status=0
+			note=$(link_record_post "$issue" "$parent" "$result" "$pr_url") || note_status=$?
+			if ((note_status == 5)) && [[ -n $report ]]; then printf '%s\n' "$note"; fi
 		fi
 	elif [[ $line == '紐付け: 紐付いている '* && -n $info ]] && ((mark)) && ! jq -e '.linked' <<<"$info" >/dev/null; then
-		link_record_post "$issue" "$parent" '紐付いていた' "$pr_url" >/dev/null 2>&1 || :
+		note_status=0
+		note=$(link_record_post "$issue" "$parent" '紐付いていた' "$pr_url") || note_status=$?
+		if ((note_status == 5)) && [[ -n $report ]]; then printf '%s\n' "$note"; fi
 	fi
 
 	case $line in
@@ -955,7 +959,7 @@ ci_check() {
 }
 
 ci_held() {
-	local issue=$1 trigger=$2 task thread pr_url pr head short failures comments received body data
+	local issue=$1 trigger=$2 task thread pr_url pr head short failures comments received body data post post_status
 	task=$(squad_cli_read issue-get "$issue")
 	case $(jq -r '.status_category' <<<"$task") in
 	done | cancelled) return 0 ;;
@@ -980,14 +984,20 @@ ci_held() {
 	if ci_handled "$comments" "$short"; then
 		return 0
 	fi
+	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	received="CI ${short}: 保留した失敗をリーダーが引き継ぎで受けた"
 	mkdir -p tmp
 	body=$(mktemp tmp/pr-watch-ci-held.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$body")" EXIT
 	ci_record "$received" >"$body"
-	multica issue comment add "$issue" --parent "$trigger" --content-file "$body" --output table >/dev/null
+	post_status=0
+	post=$(squad_cli_reply_post "$issue" "$trigger" "$body") || post_status=$?
 	rm -f "$body"
 	trap - EXIT
+	if ((post_status != 0)); then
+		[[ $post_status != 5 ]] || printf '%s\n' "$post"
+		return "$post_status"
+	fi
 	jq -r '.[]' <<<"$failures"
 }
 
@@ -1242,15 +1252,20 @@ ci_wait_line() {
 }
 
 ci_wait_finish() {
-	local issue=$1 task=$2 trigger=$3 comments=$4 head=$5 state=$6 failures=$7 body
+	local issue=$1 task=$2 trigger=$3 comments=$4 head=$5 state=$6 failures=$7 body post post_status
 	if [[ $state == 失敗あり ]] && ! ci_handled "$comments" "${head:0:7}"; then
 		mkdir -p tmp
 		body=$(mktemp tmp/pr-watch-ci-wait-held.XXXXXX)
 		trap "$(printf 'rm -f -- %q' "$body")" EXIT
 		ci_record "CI ${head:0:7}: 保留した失敗をリーダーが引き継ぎで受けた" >"$body"
-		multica issue comment add "$issue" --parent "$trigger" --content-file "$body" --output table >/dev/null || return 1
+		post_status=0
+		post=$(squad_cli_reply_post "$issue" "$trigger" "$body") || post_status=$?
 		rm -f "$body"
 		trap - EXIT
+		if ((post_status != 0)); then
+			if ((post_status == 5)); then printf '%s\n' "$post"; return 5; fi
+			return 1
+		fi
 	fi
 	ci_wait_clear "$issue" "$task" || return 1
 	ci_wait_line "$head" "$state"
@@ -1273,6 +1288,7 @@ ci_wait() {
 		echo 'CI 待ちの metadata の形式が不正です。' >&2
 		return 1
 	fi
+	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	head=$(jq -r '.metadata.ci_wait_head | select(. != null)' <<<"$task")
 	since=$(jq -r '.metadata.ci_wait_since | select(. != null)' <<<"$task")
 	expect_head=$(jq -r '.metadata.ci_wait_expect | select(type == "string")' <<<"$task")
@@ -1594,7 +1610,8 @@ fi
 case ${1:-} in
 link-check)
 	(($# == 2 || $# == 3)) || usage
-	link_check "$2" 300 "${3-}"
+	squad_cli_reply_parent "$2" "${3-}" || exit $?
+	link_check "$2" 300 "${3-}" report
 	;;
 conflicts)
 	(($# == 2)) || usage
