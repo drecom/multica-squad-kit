@@ -1850,19 +1850,33 @@ human_of_squad() {
 }
 
 human_call() {
-	local issue=$1 round=$2 wait_line=$3 task=$4 work=$5 creator name body id
+	local issue=$1 round=$2 wait_line=$3 task=$4 work=$5 creator name body id record record_model='' record_until=''
 	human_of_squad
 	creator=$HUMAN_ID name=$HUMAN_NAME
+	record=$(jq -Rr 'capture("上限のエラーの記録: (?<model>.+?) は (?<until>[0-9T:Z.+-]+) まで") | .model, .until' <<<"$wait_line" 2>/dev/null || true)
+	if [[ -n $record ]]; then
+		record_model=$(sed -n 1p <<<"$record")
+		record_until=$(sed -n 2p <<<"$record")
+	fi
 	mkdir -p tmp
 	body=$(mktemp tmp/squad-review-human.XXXXXX) || dfail '本文のファイルを作れない'
 	{
-		printf '[@%s](mention://member/%s) 使用率が上限に近く、再開の時刻まで待つと通算 24 時間を超えます。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n' "$name" "$creator"
-		printf '%s\n' '「待つ」は、下の行の再開の時刻まで、人間を呼ばずに待ちます。'
-		printf '%s\n' '「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。'
-		printf '%s\n' '「利用枠を足した」は、使用率を読み直して続けます。'
-		printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻まで効きます。'
-		printf '前の回: %s\n' "$round"
+		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えます。理由と時刻は次の行のとおりです。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n' "$name" "$creator"
 		printf '%s\n' "$wait_line"
+		printf '%s\n' '「待つ」は、上の行の再開の時刻まで、人間を呼ばずに待ちます。'
+		printf '%s' '「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。'
+		if [[ -n $record_model ]]; then
+			printf 'ただし、上限のエラーの記録がある %s のロールは %s まで選びません。' "$record_model" "$record_until"
+		fi
+		printf '\n'
+		if [[ -n $record_model ]]; then
+			printf '%s' '「利用枠を足した」は、上限のエラーの記録を外し、使用率を読み直します。ロールを選べれば、その工程から再開します。'
+		else
+			printf '%s' '「利用枠を足した」は、使用率を読み直します。ロールを選べれば、その工程から再開します。'
+		fi
+		printf '%s\n' 'スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効きます。'
+		printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
+		printf '前の回: %s\n' "$round"
 		if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
 			printf 'PR がタスクに紐付いていません。タスクの画面の PR の欄で `%s` を紐付けてください。\n' "$PR_URL"
 			print_linkfail "$work"

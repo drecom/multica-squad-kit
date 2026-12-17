@@ -15,8 +15,10 @@ bounded_values() {
 while IFS= read -r value; do
 	case $value in
 	'"$1"' | '"$FAIL_SAFE_SECONDS"' | '"$WAIT_MARK"' | '"$answer_id"' | '"$answered"' | '"$claude_role"' | '"$codex_role"' | '"$cutoff"' | '"$expiry"') ;;
-	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$post_parent"' | '"$process"' | '"$role"') ;;
-	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
+	'"$id"' | '"$identifier"' | '"$issue"' | '"$keep"' | '"$key"' | '"$leader"' | '"$new_record"' | '"$now"' | '"$post_parent"' | '"$process"' | '"$role"' | '"$watch_model"') ;;
+	'"$round"' | '"$scene"' | '"$since"' | '"$squad"' | '"$squad_id"' | '"$task_now"' | '"$usage"' | '"$usage_reason"' | '"$use_id"' | '"$utask"' | '"$verdict"') ;;
+	'"$agents_json"' | '"$model"' | '"$model_name"' | '"$reset"' | '"$LIMIT_RECORD_WINDOW_SECONDS"') ;;
+	'"$author"' | '"$row"' | '"$display_ok"' | '"$can_save"' | '"$limit_text"' | '"$limit_until"') ;;
 	'"claude-$suffix"' | '"codex-$suffix"' | '"$([[ -n $carried ]] && echo true || echo false)"') ;;
 	*) fail "jq の引数に渡す値が、件数の増えない値の一覧にない: $value" ;;
 	esac
