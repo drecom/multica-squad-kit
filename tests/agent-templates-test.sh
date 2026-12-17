@@ -1337,6 +1337,14 @@ grep -qF '| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |' "$root/manua
 [[ $(grep -c '^| 要件定義 | Fable 5.2 | Fable 5.2 | GPT-6.3 Astra |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+[[ $(grep -c '^| PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| Dependabot | Codex | Claude | Codex |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^CI の監視と使用上限の監視は、' "$root/manual.md") -eq 1 ]]
+manual_line=$(grep '^CI の監視と使用上限の監視は、' "$root/manual.md")
+for phrase in '実装のロールと同じものにする決まりの例外' 'GPT-6 Luna か Haiku 5.5' '思考の深さは `low` のまま'; do
+	[[ $manual_line == *"$phrase"* ]] || { echo "FAIL: manual.md の監視のモデルの段落に、次の句がない: $phrase" >&2; exit 1; }
+done
+echo 'PASS templates: 手引きの表と例外の段落が、CI の監視と使用上限の監視の軽いモデルを示し、Dependabot の行は実装と同じランタイムのまま'
 
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator
