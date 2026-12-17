@@ -11,7 +11,7 @@
 | project_key | "foo-bar" |
 | member_key | "m-n" |
 | project_id | "synthetic-project" |
-| snapshot_sha256 | "c04d7621b21d3ad8dca222219ef9de610463c0b4c0725ab6a53f0dba59ae1d84" |
+| snapshot_sha256 | "8146355c50d0af3aacbb82963c85ccd755069173fe165b82fe7f82bee7049335" |
 | collected_at | "2026-01-01T01:00:00Z" |
 | cli_version | "synthetic-1" |
 | compare | null |
@@ -33,11 +33,11 @@
 | タスク | ロール | その他のエージェント | 実行 | 確認済み | 未確認 | 入力 | キャッシュ作成 | キャッシュ読み出し | 出力 | 合計 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EXAMPLE-B | claude-fixer |  | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 4 |
-| EXAMPLE-B | planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
+| EXAMPLE-B | claude-planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
 | 合計 | claude-fixer |  | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 4 |
-| 合計 | planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
+| 合計 | claude-planner |  | 1 | 1 | 0 | 2 | 3 | 4 | 5 | 14 |
 | 1 タスクあたり | claude-fixer |  | 1.0 | 1.0 | 0.0 | 1.0 | 1.0 | 1.0 | 1.0 | 4.0 |
-| 1 タスクあたり | planner |  | 1.0 | 1.0 | 0.0 | 2.0 | 3.0 | 4.0 | 5.0 | 14.0 |
+| 1 タスクあたり | claude-planner |  | 1.0 | 1.0 | 0.0 | 2.0 | 3.0 | 4.0 | 5.0 | 14.0 |
 
 ## 計画の表との差
 

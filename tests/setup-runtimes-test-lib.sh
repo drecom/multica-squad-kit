@@ -133,21 +133,21 @@ answers = json.loads((scenario / 'answers/ws-a/demo.json').read_text())
 runtimes = db['runtimes']
 assert answers['schema'] == 1 and answers['runtimes'] == runtimes
 assert answers['excluded_roles'] == []
-roles = set('orchestrator planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
+roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
 for runtime in ('claude', 'codex'):
     if runtime not in runtimes:
-        roles -= {runtime + '-implementer', runtime + '-fixer', runtime + '-principal'}
+        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'}
 agents = {a['name'].removeprefix('demo-').removesuffix('-owner'): a for a in db['agents']}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
-claude_roles = {'orchestrator', 'planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal'}
+claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal'}
 medium = {'qa', 'ux-reviewer', 'performance-reviewer'}
 for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'
     if provider == 'claude':
         model = 'claude-sonnet-5-5'
-    if role == 'planner' or role.endswith('-principal'):
+    if role.endswith('-planner') or role.endswith('-principal'):
         model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
         model = 'claude-opus-5-5' if provider == 'claude' else 'gpt-6.2-sol'
@@ -353,6 +353,29 @@ PY
   jq -e "$large_issue_check" "$scenario_dir/db.json" >/dev/null
   jq -e '[.autopilots[] | select(.id=="autopilots-removed")] | length==1 and .[0].status=="paused"' "$scenario_dir/db.json" >/dev/null
   echo 'PASS setup changes: 更新を飛ばしたスキルの作成者への起票と既存の検証スキルとの差を入口から確認し、再実行で重ねない'
+  "$python" - "$scenario_dir" <<'PY'
+import json
+import sys
+from copy import deepcopy
+from pathlib import Path
+scenario = Path(sys.argv[1])
+db = json.loads((scenario / 'db.json').read_text())
+current = next(a for a in db['agents'] if a['name'] == 'demo-claude-planner-owner')
+entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
+db['agents'].append({**deepcopy(current), 'id': 'agents-old-planner', 'name': 'demo-planner-owner'})
+db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-planner'})
+(scenario / 'db.json').write_text(json.dumps(db))
+(scenario / 'agents-before').write_text(json.dumps([[a['id'], a['name']] for a in db['agents']]))
+PY
+  : >"$scenario_dir/calls.jsonl"
+  /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  cat "$scenario_dir/out" "$scenario_dir/err" | grep -F 'エージェントは残しています（削除は人間が判断）: demo-planner-owner' >/dev/null
+  jq -e --slurpfile before "$scenario_dir/agents-before" '([.agents[]|[.id,.name]]==$before[0]) and
+   all(.roster[]; .member_id!="agents-old-planner") and
+   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")))' "$scenario_dir/db.json" >/dev/null
+  if jq -es 'any(.[]; .[0:2]==["agent","create"] or (.[0:2]==["agent","update"] and index("--name")!=null))' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
+  echo 'PASS setup changes: 新旧の planner が両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
  fi
  if [[ $runtime_part != changes && $runtime_part != issues ]]; then
   echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した監視スクリプトが通り、使わない側を求めない"

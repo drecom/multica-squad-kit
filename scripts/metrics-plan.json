@@ -10,11 +10,12 @@
   },
   "roles": {
     "claude-implementer": {"total_tokens": 260100000},
+    "claude-planner": {"total_tokens": 62500000},
     "claude-principal": {"total_tokens": 14600000},
     "codex-implementer": {"total_tokens": null},
+    "codex-planner": {"total_tokens": 62500000},
     "codex-principal": {"total_tokens": 14500000},
     "designer": {"total_tokens": 118400000},
-    "orchestrator": {"total_tokens": 173000000},
-    "planner": {"total_tokens": 62500000}
+    "orchestrator": {"total_tokens": 173000000}
   }
 }

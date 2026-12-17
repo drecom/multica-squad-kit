@@ -44,6 +44,12 @@
         "plan": 100,
         "unconfirmed_runs": 0
       },
+      "claude-planner": {
+        "actual": 14,
+        "difference": -6,
+        "plan": 20,
+        "unconfirmed_runs": 0
+      },
       "codex-fixer": {
         "actual": null,
         "difference": null,
@@ -60,12 +66,6 @@
         "actual": null,
         "difference": null,
         "plan": 10,
-        "unconfirmed_runs": 0
-      },
-      "planner": {
-        "actual": 14,
-        "difference": -6,
-        "plan": 20,
         "unconfirmed_runs": 0
       },
       "その他": {
@@ -93,14 +93,14 @@
         "claude-fixer": {
           "total_tokens": 100
         },
+        "claude-planner": {
+          "total_tokens": 20
+        },
         "codex-fixer": {
           "total_tokens": null
         },
         "designer": {
           "total_tokens": 10
-        },
-        "planner": {
-          "total_tokens": 20
         }
       }
     },
@@ -113,7 +113,7 @@
     "member_key": "m-n",
     "project_id": "synthetic-project",
     "project_key": "foo-bar",
-    "snapshot_sha256": "c04d7621b21d3ad8dca222219ef9de610463c0b4c0725ab6a53f0dba59ae1d84",
+    "snapshot_sha256": "8146355c50d0af3aacbb82963c85ccd755069173fe165b82fe7f82bee7049335",
     "truncate": "2026-01-01T00:10:00Z"
   },
   "issues": [
@@ -200,7 +200,7 @@
           },
           "unconfirmed_runs": 0
         },
-        "planner": {
+        "claude-planner": {
           "agent_names": [],
           "confirmed_runs": 1,
           "run_count": 1,
@@ -237,6 +237,18 @@
         },
         "unconfirmed_runs": "0.0"
       },
+      "claude-planner": {
+        "confirmed_runs": "0.5",
+        "run_count": "0.5",
+        "tokens": {
+          "cache_read_tokens": "2.0",
+          "cache_write_tokens": "1.5",
+          "input_tokens": "1.0",
+          "output_tokens": "2.5",
+          "total_tokens": "7.0"
+        },
+        "unconfirmed_runs": "0.0"
+      },
       "codex-fixer": {
         "confirmed_runs": "0.0",
         "run_count": "0.5",
@@ -252,18 +264,6 @@
           "input_tokens": "0.0",
           "output_tokens": "0.0",
           "total_tokens": "0.0"
-        },
-        "unconfirmed_runs": "0.0"
-      },
-      "planner": {
-        "confirmed_runs": "0.5",
-        "run_count": "0.5",
-        "tokens": {
-          "cache_read_tokens": "2.0",
-          "cache_write_tokens": "1.5",
-          "input_tokens": "1.0",
-          "output_tokens": "2.5",
-          "total_tokens": "7.0"
         },
         "unconfirmed_runs": "0.0"
       },
@@ -305,6 +305,19 @@
         },
         "unconfirmed_runs": 0
       },
+      "claude-planner": {
+        "agent_names": [],
+        "confirmed_runs": 1,
+        "run_count": 1,
+        "tokens": {
+          "cache_read_tokens": 4,
+          "cache_write_tokens": 3,
+          "input_tokens": 2,
+          "output_tokens": 5,
+          "total_tokens": 14
+        },
+        "unconfirmed_runs": 0
+      },
       "codex-fixer": {
         "agent_names": [],
         "confirmed_runs": 0,
@@ -322,19 +335,6 @@
           "input_tokens": 0,
           "output_tokens": 0,
           "total_tokens": 0
-        },
-        "unconfirmed_runs": 0
-      },
-      "planner": {
-        "agent_names": [],
-        "confirmed_runs": 1,
-        "run_count": 1,
-        "tokens": {
-          "cache_read_tokens": 4,
-          "cache_write_tokens": 3,
-          "input_tokens": 2,
-          "output_tokens": 5,
-          "total_tokens": 14
         },
         "unconfirmed_runs": 0
       },
