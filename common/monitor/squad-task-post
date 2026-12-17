@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/squad-ctype-lib"
 here=$(dirname "${BASH_SOURCE[0]}")
 source "$here/squad-cli-lib"
 
