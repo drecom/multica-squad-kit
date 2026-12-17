@@ -62,6 +62,13 @@ skills: squad-handoff
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
 <!-- ENDIF -->
-- 要件を決めるロールの名前: {{agent.planner.name}}
-- 要件を決めるロールの ID: {{agent.planner.id}}
-- 要件を決めるロールのメンションのリンク: {{agent.planner.mention}}
+<!-- IF claude-planner -->
+- 要件を決めるロール（claude-planner）の名前: {{agent.claude-planner.name}}
+- 要件を決めるロール（claude-planner）の ID: {{agent.claude-planner.id}}
+- 要件を決めるロール（claude-planner）のメンションのリンク: {{agent.claude-planner.mention}}
+<!-- ENDIF -->
+<!-- IF codex-planner -->
+- 要件を決めるロール（codex-planner）の名前: {{agent.codex-planner.name}}
+- 要件を決めるロール（codex-planner）の ID: {{agent.codex-planner.id}}
+- 要件を決めるロール（codex-planner）のメンションのリンク: {{agent.codex-planner.mention}}
+<!-- ENDIF -->

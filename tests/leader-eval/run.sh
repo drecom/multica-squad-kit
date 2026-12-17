@@ -22,7 +22,7 @@ usage() {
                    （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で実行して比べる。
                    3 つのロールは、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点のロールへ渡し、
                    runs.jsonl にも残す。
-                   planner は要件を決めるロール（common/agents/planner.md）を planner-scenes の場面で、今と新しい指示で実行して比べる。
+                   planner は要件を決めるロール（common/agents/claude-planner.md。基準のコミットになければ planner.md）を planner-scenes の場面で、今と新しい指示で実行して比べる。
                    成果はタスクのコメントと本文だけなので、作業ディレクトリの差分は採点へ渡さない。
                    code-reviewer、designer、fixer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
   --thinking LEVEL 実行するロールの思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
@@ -263,7 +263,7 @@ prepare() {
 	designer) agent_file=designer.md ;;
 	fixer) agent_file=claude-fixer.md ;;
 	implementer) agent_file=claude-implementer.md ;;
-	planner) agent_file=planner.md ;;
+	planner) agent_file=claude-planner.md ;;
 	esac
 	if [[ -n $scene ]]; then
 		dest="$dest/scenes/$scene"
@@ -276,6 +276,7 @@ prepare() {
 	fi
 	if [[ $which == old ]]; then
 		git -C "$root" rev-parse --verify --quiet "$baseline^{commit}" >/dev/null || { echo "baseline が見つかりません: $baseline" >&2; exit 1; }
+		if [[ $eval_role == planner ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=planner.md; fi
 		source_file="$dest/${agent_file%.md}.template.md"
 		git -C "$root" show "$baseline:common/agents/$agent_file" >"$source_file"
 		if [[ $old_skills == new ]]; then
@@ -306,6 +307,7 @@ prepare() {
 		brief_key=$eval_role
 		[[ $eval_role != fixer ]] || brief_key=claude-fixer
 		[[ $eval_role != implementer ]] || brief_key=claude-implementer
+		[[ $eval_role != planner ]] || brief_key=claude-planner
 		sed "s/{{agent\.orchestrator\./{{agent.$brief_key./g" "$dest/brief.md" >"$dest/brief.role.md"
 		mv "$dest/brief.role.md" "$dest/brief.md"
 	fi

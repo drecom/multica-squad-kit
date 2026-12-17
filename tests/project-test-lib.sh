@@ -86,8 +86,10 @@ case "$event" in
 'agent env set') cp "$(option --custom-env-file "$@")" "$TEST_DB/env/$4.json"; echo '{}' ;;
 'agent update')
  id=$3
- if [[ " $* " == *' --instructions '* ]]; then
-  [[ $(find "$TEST_DB/agents" -name 'agent-demo-*.json' | wc -l | tr -d ' ') == "$TEST_ROLE_COUNT" ]]
+ if [[ " $* " == *' --name '* ]]; then
+  jq --arg name "$(option --name "$@")" '.name=$name' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
+ elif [[ " $* " == *' --instructions '* ]]; then
+  [[ $(jq -s '[.[] | select(.name|startswith("demo-"))] | length' "$TEST_DB"/agents/*.json) == "$TEST_ROLE_COUNT" ]]
   [[ -f $TEST_DB/squad.json ]]
   jq --arg instructions "$(option --instructions "$@")" --arg description "$(option --description "$@")" --arg model "$(option --model "$@")" --arg runtime "$(option --runtime-id "$@")" --arg thinking "$(option --thinking-level "$@")" --argjson max "$(option --max-concurrent-tasks "$@")" --argjson mcp "$(option --mcp-config "$@")" --argjson args "$(option --custom-args "$@")" '.+{instructions:$instructions,description:$description,model:$model,runtime_id:$runtime,thinking_level:$thinking,max_concurrent_tasks:$max,mcp_config:$mcp,custom_args:$args}' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
  else
@@ -106,6 +108,9 @@ case "$event" in
 'squad member list') cat "$TEST_DB/roster.json" ;;
 'squad member add')
  jq --arg id "$(option --member-id "$@")" --arg type "$(option --type "$@")" --arg role "$(option --role "$@")" '.+[{member_id:$id,member_type:$type,role:$role}]' "$TEST_DB/roster.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/roster.json"; echo '{}' ;;
+'squad member remove')
+ jq --arg id "$(option --member-id "$@")" --arg type "$(option --type "$@")" 'map(select(.member_id!=$id or .member_type!=$type))' "$TEST_DB/roster.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/roster.json"; echo '{}' ;;
 'autopilot list') jq '{autopilots:.,total:length}' "$TEST_DB/autopilots.json" ;;
 'autopilot get') jq --arg id "$3" --slurpfile triggers "$TEST_DB/triggers-$3.json" '{autopilot:(.[]|select(.id==$id)),triggers:$triggers[0]}' "$TEST_DB/autopilots.json" ;;
@@ -203,7 +208,7 @@ prepare_project "$selected_project_id"
 DRIVER
 export PATH="$test_dir/bin:$PATH" TEST_PACKAGE="$test_dir/package"
 export TEST_DB="$test_dir/db" TEMPLATE_AGENT_HOME="$test_dir/host"
-export TEST_ROLE_COUNT=17
+export TEST_ROLE_COUNT=18
 reset_db() {
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  mkdir -p "$TEST_DB/projects" "$TEST_DB/agents" "$TEST_DB/skills" "$TEST_DB/env" "$TEMPLATE_AGENT_HOME/bin" "$TEMPLATE_AGENT_HOME/git-hooks" "$TEMPLATE_AGENT_HOME/claude" "$TEMPLATE_AGENT_HOME/guard/gh-empty"

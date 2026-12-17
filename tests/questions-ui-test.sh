@@ -18,7 +18,7 @@ for entry in '✔ ワークスペース          Workspace A' '✔ プロジェ�
 ! grep -aqE $'\033\\[[0-9]*(A|J)' "$test_dir/err"
 awk '/^\? / {print "?"} /^› / {print "›"} /^✔ / {print "✔"}' "$test_dir/err" | tr -d '\n' >"$test_dir/question-order"
 [[ $(cat "$test_dir/question-order") == "?›$(printf '?›✔%.0s' 1 2 3 4 5 6 7)?›" ]]
-[[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 17 ]]
+[[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 18 ]]
 ! grep -qE '^エージェント:' "$test_dir/err"
 ! grep -qF '名前の規則:' "$test_dir/err"
 grep -qxF '    + SHOP-OWNER' "$test_dir/err"
@@ -145,8 +145,8 @@ cat >"$TEST_AUTOPILOTS_FILE" <<'AUTOS'
 ]}
 AUTOS
 deny; no_state
-[[ $(grep -c '^    ~ shop-.*-owner$' "$test_dir/err") == 17 ]]
-[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 20 ]]
+[[ $(grep -c '^    ~ shop-.*-owner$' "$test_dir/err") == 18 ]]
+[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 21 ]]
 ! grep -qF '保持する既存の設定:' "$test_dir/err"
 echo 'PASS display: 全件が既存のときも正しく集計し、作り直す予定と表示しない'
 cp "$TEST_AUTOPILOTS_FILE" "$test_dir/all-existing-autos"
@@ -154,7 +154,7 @@ former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a shop-owner"')
 jq --arg former "$former" '.autopilots|=map(if .id=="auto-usage" then .title=$former else . end)' "$test_dir/all-existing-autos" >"$TEST_AUTOPILOTS_FILE"
 deny; no_state
 grep -qxF '    ~ 使用上限の監視 shop-owner  前の名前のものの名前を変えて直す' "$test_dir/err"
-[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 20 ]]
+[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 21 ]]
 ! grep -qF '新しく作る' "$test_dir/err"
 ! grep -q '^    + 使用上限の監視' "$test_dir/err"
 echo 'PASS display: 管理する前の名前のオートパイロットは、名前を変えて直す予定として数える'

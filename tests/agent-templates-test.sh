@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/agent-templates.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
-roles='orchestrator planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
+roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 
 absent() {
 	if grep "$@" >/dev/null; then
@@ -66,9 +66,16 @@ orchestrator|codex-principal
 performance-reviewer|runtime-codex
 performance-reviewer|!runtime-codex
 performance-reviewer|orchestrator
-planner|runtime-claude
-planner|!runtime-claude
-planner|orchestrator
+claude-planner|orchestrator
+codex-planner|runtime-claude
+codex-planner|!runtime-claude
+codex-planner|orchestrator
+designer|claude-planner
+designer|codex-planner
+orchestrator|claude-planner
+orchestrator|codex-planner
+orchestrator|claude-planner
+orchestrator|codex-planner
 qa|runtime-claude
 qa|!runtime-claude
 qa|!runtime-claude
@@ -194,8 +201,8 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 	enabled=" $roles "
 	runtimes='["claude","codex"]'
 	case $scenario in
-	runtime-claude-only) enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / } ;;
-	runtime-codex-only) enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / } ;;
+	runtime-claude-only) enabled=${enabled/ codex-planner / }; enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / } ;;
+	runtime-codex-only) enabled=${enabled/ claude-planner / }; enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / } ;;
 	esac
 	case $scenario in runtime-claude-only) runtimes='["claude"]' ;; runtime-codex-only) runtimes='["codex"]' ;; esac
 	mkdir "$test_dir/$scenario"
@@ -364,7 +371,7 @@ for dir in "$test_dir/"*/; do
 	[[ -f $file ]] || continue
 	awk '/^## このプロジェクトの値$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/project-values"
 	grep -qF '「このスクワッドのロール」' "$test_dir/project-values"
-	for role in planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
+	for role in claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
 		if grep -qE -- "^- $role のメンションのリンク:" "$test_dir/project-values"; then
 			echo "$role のメンションのリンクの行が「このプロジェクトの値」に戻っています" >&2; exit 1
 		fi
@@ -427,11 +434,8 @@ for runtime in claude codex; do
 		case ${file##*/} in squad|autopilots) continue ;; esac
 		role=${file##*/}
 		model=$(template_field "$file" model)
-		if [[ $role == *-principal ]]; then
+		if [[ $role == *-principal || $role == *-planner ]]; then
 			[[ $model == "$(template_field "$test_dir/all/$role" model)" ]]
-		elif [[ $role == planner ]]; then
-			if [[ $runtime == claude ]]; then [[ $model == claude-fable-5-2 ]]; else [[ $model == gpt-6.3-astra ]]; fi
-			[[ $(template_field "$file" thinking_level) == high ]]
 		elif [[ $role == designer ]]; then
 			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-5 ]]; else [[ $model == gpt-6.2-sol ]]; fi
 			[[ $(template_field "$file" thinking_level) == high ]]
@@ -445,12 +449,29 @@ done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
 
 for scenario in all runtime-claude-only; do
-	[[ $(template_field "$test_dir/$scenario/planner" model) == claude-fable-5-2 ]]
-	[[ $(template_field "$test_dir/$scenario/planner" thinking_level) == high ]]
+	[[ $(template_field "$test_dir/$scenario/claude-planner" model) == claude-fable-5-2 ]]
+	[[ $(template_field "$test_dir/$scenario/claude-planner" thinking_level) == high ]]
 done
-[[ $(template_field "$test_dir/runtime-codex-only/planner" model) == gpt-6.3-astra ]]
-[[ $(template_field "$test_dir/runtime-codex-only/planner" thinking_level) == high ]]
-echo 'PASS templates: 要件を決めるロールは Claude を使う構成で Fable 5.2、Codex だけで GPT-6.3 Astra の high にする'
+for scenario in all runtime-codex-only; do
+	[[ $(template_field "$test_dir/$scenario/codex-planner" model) == gpt-6.3-astra ]]
+	[[ $(template_field "$test_dir/$scenario/codex-planner" thinking_level) == high ]]
+done
+[[ ! -f $test_dir/runtime-claude-only/codex-planner && ! -f $test_dir/runtime-codex-only/claude-planner ]]
+echo 'PASS templates: claude-planner は Claude を使う構成で Fable 5.2、codex-planner は Codex を使う構成で GPT-6.3 Astra の high にし、使わないランタイムの側は置かない'
+
+planner_role='要件定義とタスク分割。新しい要望は最初にここへ回す'
+[[ $(template_field "$test_dir/all/claude-planner" role) == "$planner_role" ]]
+[[ $(template_field "$test_dir/runtime-claude-only/claude-planner" role) == "$planner_role" ]]
+[[ $(template_field "$test_dir/all/codex-planner" role) == "${planner_role}。Fable の planner を選べないときに回す" ]]
+[[ $(template_field "$test_dir/runtime-codex-only/codex-planner" role) == "$planner_role" ]]
+for field in description thinking_level max_concurrent_tasks skills; do
+	[[ $(template_field "$test_dir/all/codex-planner" "$field") == "$(template_field "$test_dir/all/claude-planner" "$field")" ]]
+done
+template_body "$test_dir/all/claude-planner" >"$test_dir/claude-planner.body"
+template_body "$test_dir/all/codex-planner" >"$test_dir/codex-planner.body"
+[[ -s $test_dir/claude-planner.body ]]
+cmp "$test_dir/claude-planner.body" "$test_dir/codex-planner.body"
+echo 'PASS templates: 2 つの planner は本文・思考の深さ・スキルが同じで、両方のランタイムがあるときだけ codex-planner の role に回す順を足す'
 
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
@@ -462,7 +483,7 @@ done
 [[ $(template_field "$test_dir/all/orchestrator" model) == claude-sonnet-5-5 ]]
 echo 'PASS templates: 設計のロールは Claude を使う構成で Opus 5.5、Codex だけで GPT-6.2 Sol の high にし、ほかのロールのモデルは変えない'
 
-printf '<!-- IF runtime-claude -->\nclaude\n<!-- ELSE -->\ncodex\n<!-- ENDIF -->\n<!-- IF planner runtime-codex -->\neither\n<!-- ENDIF -->\n' >"$test_dir/runtime-conditions"
+printf '<!-- IF runtime-claude -->\nclaude\n<!-- ELSE -->\ncodex\n<!-- ENDIF -->\n<!-- IF claude-planner runtime-codex -->\neither\n<!-- ENDIF -->\n' >"$test_dir/runtime-conditions"
 runtimes='["codex"]' template_filter '' "$test_dir/runtime-conditions" >"$test_dir/runtime-result"
 printf 'codex\neither\n' >"$test_dir/runtime-want"
 cmp "$test_dir/runtime-result" "$test_dir/runtime-want"
@@ -646,7 +667,7 @@ for scenario_dir in "$test_dir"/*/; do
 		ux-reviewer) cat "$ux_reviewer_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		qa) cat "$qa_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
-		planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		claude-planner | codex-planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		esac
 	done
 done
@@ -731,8 +752,8 @@ for broken in unknown-role missing-value unclosed else-twice; do
 	case $broken in
 	unknown-role) printf '<!-- IF unknown-role -->\ntext\n<!-- ENDIF -->\n' ;;
 	missing-value) printf '%s\n' '{{missing_value}}' ;;
-	unclosed) printf '<!-- IF planner -->\ntext\n' ;;
-	else-twice) printf '<!-- IF planner -->\n<!-- ELSE -->\n<!-- ELSE -->\n<!-- ENDIF -->\n' ;;
+	unclosed) printf '<!-- IF claude-planner -->\ntext\n' ;;
+	else-twice) printf '<!-- IF claude-planner -->\n<!-- ELSE -->\n<!-- ELSE -->\n<!-- ENDIF -->\n' ;;
 	esac >"$test_dir/broken"
 	if render "$roles" "$test_dir/values" "$test_dir/broken" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 	[[ -s $test_dir/err ]]
@@ -740,7 +761,7 @@ done
 echo 'PASS templates: 未知のロール・値の不足・マークの不整合は展開を失敗させる'
 
 printf '%s\n' '{{project_name}}' >"$test_dir/literal"
-printf '%s\n' '{"project_name":"literal {{missing_value}} & $HOME \\ <!-- IF planner -->\nnext"}' >"$test_dir/literal.json"
+printf '%s\n' '{"project_name":"literal {{missing_value}} & $HOME \\ <!-- IF claude-planner -->\nnext"}' >"$test_dir/literal.json"
 template_apply "$test_dir/literal.json" "$test_dir/literal" >"$test_dir/literal.out"
 jq -jr '.project_name+"\n"' "$test_dir/literal.json" >"$test_dir/literal.want"
 cmp "$test_dir/literal.out" "$test_dir/literal.want"
@@ -1669,7 +1690,7 @@ for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し
 done
 echo 'PASS templates: 共通スキルの「本文の書き方」の中のセクション「言い回し」に、STYLE.md と同じ 6 つの決まりの行が 1 行ずつある'
 
-for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa planner; do
+for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa claude-planner codex-planner; do
 	for phrase in 結果へのリンク 推す答え 確認した内容 '確認の行' '1,000 字以内を目安' '3 行以内' '1 件 5 行ほど'; do
 		if grep -qF -- "$phrase" "$test_dir/all/$role"; then
 			echo "FAIL templates: $role に使わない名前「$phrase」がある" >&2
@@ -1679,8 +1700,9 @@ for role in claude-implementer codex-implementer claude-fixer codex-fixer code-r
 done
 echo 'PASS templates: ロールの指示は、使わない項目名を持たない'
 
-for scenario in all runtime-claude-only runtime-codex-only; do
-	absent -qF '質問は 1 つずつ' "$test_dir/$scenario/planner"
+for file in "$test_dir/all/claude-planner" "$test_dir/all/codex-planner" "$test_dir/runtime-claude-only/claude-planner" "$test_dir/runtime-codex-only/codex-planner"; do
+	[[ -f $file ]]
+	absent -qF '質問は 1 つずつ' "$file"
 done
 for dir in "$test_dir/"*/; do
 	if [[ -f $dir/orchestrator ]]; then
@@ -1957,7 +1979,7 @@ def read(role):
     return open("%s/%s" % (d, role), encoding="utf-8").read()
 
 
-for role in ("designer", "planner", "claude-implementer", "codex-implementer"):
+for role in ("designer", "claude-planner", "codex-planner", "claude-implementer", "codex-implementer"):
     t = read(role)
     for w in REMOVED:
         assert w not in t, (role, w)
@@ -1970,8 +1992,9 @@ for line in des.splitlines():
 assert "「呼ぶ人間」" not in des.replace("`references/human-ops.md` の「呼ぶ人間」", "")
 assert "人間を待たない" in des
 assert "squad-pr-watch design-version <タスク>" in des and "出力の `設計の版:` の行を返事に" in des
-plan = read("planner")
-assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認のロールとして" in plan
+for role in ("claude-planner", "codex-planner"):
+    plan = read(role)
+    assert "利用者に見える方針の選択は、要件の合意で聞く" in plan and "利用者に見えない選択は聞かない" in plan and "設計の確認のロールとして" in plan, role
 import os
 refs_dir = os.path.dirname(pr)
 ref_text = "".join(open(os.path.join(refs_dir, n), encoding="utf-8").read() for n in ("role-implementer.md", "work-check.md", "human-ops.md"))
