@@ -2944,6 +2944,27 @@ def review_result_matches_commit(result, commit):
     token = hex_token(result["commit"])
     return token is not None and (commit or "").lower().startswith(token.lower())
 
+
+def gap_note(gaps):
+    return f"（欠けた行: {'、'.join(gaps)}）"
+
+
+def reply_rows(entries):
+    marks = {"ng": "❌", "warn": "⚠️", "ok": "✅"}
+    rows = []
+    for entry in sorted(entries, key=lambda item: item["name"]):
+        if entry["state"] == "read":
+            text = f"{marks[entry['mark']]}、確認したコミット {entry['commit']}"
+        elif entry["state"] == "unreadable":
+            text = f"読めない{gap_note(entry['gaps'])}"
+        elif entry["state"] == "unexecuted":
+            text = "未実行"
+        else:
+            text = "返っていない"
+        tail = f"、コメント {entry['comment']}" if entry.get("comment") else ""
+        rows.append(f"- {entry['name']}: {text}{tail}")
+    return ["返事の一覧:", *rows] if rows else []
+
 SQUADCLIREVIEWRESULTPY
 
 read -r -d '' SQUAD_CLI_COMMENT_LEAF_PY <<'SQUADCLICOMMENTLEAFPY' || true

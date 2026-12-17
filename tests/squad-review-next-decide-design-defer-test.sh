@@ -10,7 +10,7 @@ fix_body() {
 }
 expect_reason_is() {
 	expect_leader "$1"
-	[[ $(<"$test_dir/out") == "次の依頼を決められません: $1" ]] || fail "理由が違う: $(<"$test_dir/out")"
+	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $1" ]] || fail "理由が違う: $(<"$test_dir/out")"
 }
 expect_merge_requested() {
 	expect_status 0

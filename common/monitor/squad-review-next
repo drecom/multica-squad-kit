@@ -394,8 +394,29 @@ if mode == "linkfail":
 kind = None
 
 
+def reply_entries():
+    entries = []
+    for role_id in waited(round_comment):
+        entry = {"name": key_of.get(role_id, role_id), "state": "unreturned"}
+        entries.append(entry)
+        latest = latest_reply(round_comment, role_id)
+        if latest is None:
+            continue
+        entry["comment"] = latest.get("id")
+        result = parse_result(lines_of(latest), round_id)
+        if is_unexecuted(lines_of(latest)):
+            entry["state"] = "unexecuted"
+        elif result is None:
+            entry.update(state="unreadable", gaps=result_gaps(lines_of(latest), round_id))
+        else:
+            entry.update(state="read", mark=result["mark"], commit=result["commit"])
+    return entries
+
+
 def emit(value):
     value["kind"] = kind
+    if (rounds.get(round_id) or {}).get("ok"):
+        value["replies"] = reply_rows(reply_entries())
     out(value)
 
 
@@ -427,14 +448,14 @@ def collect(comment, exclude, hops, found):
         name = key_of.get(role_id, role_id)
         latest = latest_reply(comment, role_id)
         if latest is None:
-            found["unread"].append(f"返事の結果がない: {name}")
+            found["unreturned"].append(name)
             continue
         if is_unexecuted(lines_of(latest)):
             found["unexecuted"].append(name)
             continue
         result = parse_result(lines_of(latest), comment.get("id"))
         if result is None:
-            found["unread"].append(f"返事の結果が読めない: {name}")
+            found["unreadable"].append(name + gap_note(result_gaps(lines_of(latest), comment.get("id"))))
             continue
         got.append({"id": role_id, "round": comment, "result": result, "reply": latest})
     info = rounds.get(comment.get("id")) or {}
@@ -470,15 +491,17 @@ if not waited(round_comment):
 commit = field(round_comment, "確認するコミット:")
 if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
     stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", True)
-found = {"unexecuted": [], "unread": []}
+found = {"unexecuted": [], "unreadable": [], "unreturned": []}
 try:
     results = collect(round_comment, set(), 0, found)
 except (Unread, Unrecognized) as error:
     stop(str(error), True)
 if found["unexecuted"]:
     stop(f"検証スキルが未記入で未実行（{'、'.join(found['unexecuted'])}）", True)
-if found["unread"]:
-    stop(found["unread"][0], True)
+if found["unreadable"]:
+    stop(f"返事の結果が読めない: {'、'.join(found['unreadable'])}", True)
+if found["unreturned"]:
+    stop(f"返事の結果がない: {found['unreturned'][0]}", True)
 
 
 def matches(result, round_of):
@@ -592,7 +615,7 @@ def final_pending(round_of):
             return f"検証スキルが未記入で未実行（{name}）"
         result = parse_result(lines_of(reply), round_of.get("id"))
         if result is None:
-            return f"返事の結果が読めない: {name}"
+            return f"返事の結果が読めない: {name}{gap_note(result_gaps(lines_of(reply), round_of.get('id')))}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
         if result["mark"] == "ng":
@@ -1332,9 +1355,11 @@ dfail() {
 }
 
 exec 4>&1
+STOP_REPLIES=''
 stop_leader() {
 	local reason=${1//$'\n'/ }
 	printf '次の依頼を決められません: %s\n' "$reason" >&4
+	[[ -z $STOP_REPLIES ]] || printf '%s\n' "$STOP_REPLIES" >&4
 	exit 3
 }
 
@@ -1972,6 +1997,7 @@ decide() {
 	marked=$(is_marked "$issue") || dfail 'タスクのラベルを読めない'
 	jq -n --arg round "$round" --argjson marked "$marked" '{round_id: $round, marked: $marked}' >"$work/params.json"
 	res=$(decide_py analyze "$work") || dfail '返事の組を読めない'
+	STOP_REPLIES=$(jq -r '.replies[]?' <<<"$res") || dfail '返事の一覧を読めない'
 	action=$(jq -r .action <<<"$res")
 	kind=$(jq -r .kind <<<"$res")
 	if [[ $action == leader && $(jq -r .early <<<"$res") == true ]]; then

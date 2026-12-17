@@ -51,7 +51,7 @@ for entry in ci unlinked cinow; do
 	echo 3 >"$test_dir/$entry-status"
 	run round-1
 	expect_leader "$reason"
-	[[ $(<"$test_dir/out") == "次の依頼を決められません: $reason" ]]
+	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $reason" ]]
 done
 reset
 set_roster orchestrator code-reviewer qa

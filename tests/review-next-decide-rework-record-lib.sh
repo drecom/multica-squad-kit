@@ -67,7 +67,7 @@ fix_body() {
 }
 expect_record_stop() {
 	expect_leader "$design_stop"
-	[[ $(<"$test_dir/out") == "次の依頼を決められません: $design_stop" ]] || fail '止まる理由の行が変わった'
+	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $design_stop" ]] || fail '止まる理由の行が変わった'
 	expect_no_calls pick-calls
 }
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-20}
