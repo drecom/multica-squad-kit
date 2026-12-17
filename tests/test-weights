@@ -223,6 +223,10 @@ tests/squad-review-next-test.sh 128
 tests/squad-review-wait-body-test.sh 21
 tests/squad-review-wait-contract-test.sh 20
 tests/squad-review-wait-notice-test.sh 47
+tests/squad-review-wait-recover-race-scenario-test.sh 65
+tests/squad-review-wait-recover-restart-failed-scenario-test.sh 285
+tests/squad-review-wait-recover-restart-scenario-test.sh 260
+tests/squad-review-wait-recover-states-scenario-test.sh 100
 tests/squad-review-wait-report-failure-test.sh 62
 tests/squad-review-wait-report-notice-pre-release-test.sh 10
 tests/squad-review-wait-report-notice-test.sh 67

@@ -164,15 +164,16 @@ check_status $'/note\n返事の待ち: 返っていないロールは待ちか�
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 なし）: 実行なし' --recovery-timeout round "$a"
 run_fixture "$a" failed "$((round_ts + 7))" '利用上限' requested | jq -s 'map(.id = "failed-recovery")' >"$test_dir/runs.json"
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 failed-recovery）: failed（利用上限）'
-[[ -z $(bash "$script" recover test-issue trigger-comment) ]]
+[[ $(bash "$script" recover test-issue trigger-comment) == $'再報告を頼まない: demo-code-reviewer-test は依頼済み（依頼 requested）\n再報告を頼まない: demo-qa-test の実行が終わっていない' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 with_result accepted "$a" 7 <"$test_dir/direct-review.json" >"$test_dir/comments.json"
-[[ -z $(bash "$script" recover test-issue trigger-comment) ]]
+[[ $(bash "$script" recover test-issue trigger-comment) == $'再報告を頼まない: demo-qa-test の実行が終わっていない\n再報告を頼まない: demo-code-reviewer-test の実行が終わっていない' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]]
 
 reset_calls
 { with_result accepted-b "$b" 4 <"$test_dir/requested.json"; } >"$test_dir/comments.1.json"
-with_result accepted-a "$a" 7 <"$test_dir/comments.1.json" | jq '.[-1].parent_id = "requested"' >"$test_dir/comments.2.json"
-with_raw deciding "$a" agent 8 $'/note\n返事の待ち: 次の依頼を決めます' <"$test_dir/comments.2.json" \
+with_raw accepted-a "$a" agent 7 $'/note\n確認したコミット: abc\n❌ reviewer: 要修正\n設計への指摘: なし\n\n返事の回: round\n' <"$test_dir/comments.1.json" \
+	| jq '.[-1].parent_id = "requested"' >"$test_dir/comments.2.json"
+with_raw deciding "$a" agent 8 $'/note\n返事の待ち: 次の依頼を決めます\n世代: requested' <"$test_dir/comments.2.json" \
 	| jq '.[-1] |= . + {id: "posted-2", parent_id: "requested"}' >"$test_dir/comments.json"
 printf '%s\n' '確認したコミット: abc' '❌ reviewer: 要修正' '設計への指摘: なし' >"$test_dir/recovered-result.md"
 MULTICA_AGENT_ID="$a" bash "$script" report test-issue requested "$test_dir/recovered-result.md"
@@ -197,7 +198,7 @@ check_status "$recovery_status" --timeout round
 (cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment)
 assert_jq -s '.[-1].body | contains("実行 silent-run は終わりましたが")' "$test_dir/posted.jsonl"
 reset_calls
-with_result late-b "$b" 10 <"$test_dir/comments.json" >"$test_dir/comments.2.json"
+with_raw late-b "$b" agent 10 $'/note\n確認したコミット: abc\n✅ qa: 指摘なし\n設計への指摘: なし\n\n返事の回: round\n' <"$test_dir/comments.json" >"$test_dir/comments.2.json"
 (cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment)
 [[ ! -s $test_dir/posted.jsonl && $(slept) == 10 ]]
 reset_calls

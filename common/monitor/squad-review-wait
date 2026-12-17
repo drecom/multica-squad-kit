@@ -77,7 +77,8 @@ review_runs() {
 		map(. + {ts: (.created_at | run_time)} | select(.ts >= $round.ts))
 		| group_by(.agent_id)
 		| map(.[0].agent_id as $role
-			| select(($round.waiting | index($role)) != null and ($round.returned | index($role)) == null)
+			| select(($round.waiting | index($role)) != null
+				and (($round.returned | index($role)) == null or $round.unreadable[$role] != null))
 			| $round.recovery_requests[$role] as $retry
 			| map(select(any(triggers[];
 				. as $id | $id != null and
@@ -94,17 +95,17 @@ review_runs() {
 
 recover() {
 	local issue=$1 trigger=$2 comments round round_id runs scoped role run result body name status squad
-	local candidates posted=false post_status
+	local candidates posted=false post_status gaps
 	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
-	[[ -n $round ]] || return 0
-	[[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") == 0 ]] || return 0
+	[[ -n $round ]] || { recovery_refusal '回がない'; return 0; }
+	[[ $(jq '.next_ids | length' <<<"$round") == 0 ]] || { recovery_refusal '次の依頼を書き済み'; return 0; }
 	round_id=$(jq -er .id <<<"$round") || return 1
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
 	scoped=$(review_runs "$comments" "$round" "$runs") || return 1
 	candidates=$(recovery_roles "$round" "$scoped") || return 1
-	[[ -n $candidates ]] || return 0
+	[[ -n $candidates ]] || { recovery_reasons "$round" "$scoped"; return $?; }
 	squad=$(squad_for_round "$comments" "$round_id") || return 1
 	if ! jq -e --arg agent "${MULTICA_AGENT_ID:-}" '.leader_id == $agent' <<<"$squad" >/dev/null; then
 		echo '再報告を頼めるのは、この回のスクワッドのリーダーです。' >&2
@@ -119,18 +120,21 @@ recover() {
 		recovery_watch "$issue" "$trigger" "$round_id" "$role" || return 1
 		comments=$(comments_of "$issue") || return 1
 		round=$(current_round "$issue" "$comments") || return 1
-		[[ -n $round ]] || return 0
-		jq -e --arg round_id "$round_id" '.id == $round_id and (.claim_ids + .next_ids | length) == 0' <<<"$round" >/dev/null || return 0
+		[[ -n $round ]] || { [[ $posted == true ]] || recovery_refusal '回がない'; return 0; }
+		jq -e --arg round_id "$round_id" '.id == $round_id and (.next_ids | length) == 0' <<<"$round" >/dev/null ||
+			{ [[ $posted == true ]] || recovery_refusal '次の依頼を書き済み'; return 0; }
 		runs=$(squad_cli_read issue-runs "$issue") || return 1
 		scoped=$(review_runs "$comments" "$round" "$runs") || return 1
 		run=$(jq -r --arg role "$role" 'select(.[$role].status == "completed") | .[$role].id' <<<"$scoped") || return 1
 		[[ -n $run ]] || continue
 		jq -e --arg role "$role" '.recovery_requests[$role] == null' <<<"$round" >/dev/null || continue
-		result=$(jq -r --arg role "$role" '.[$role].comment // empty' <<<"$scoped") || return 1
+		result=$(jq -r --arg role "$role" --argjson round "$round" '$round.unreadable[$role].comment // .[$role].comment // empty' <<<"$scoped") || return 1
+		gaps=$(jq -r --arg role "$role" '.unreadable[$role].gaps // [] | join("、")' <<<"$round") || return 1
 		{
 			printf '[@%s](mention://agent/%s) 結果を再報告してください。\n\nレビュー結果の再報告: %s %s\n\n' "$name" "$role" "$round_id" "$role"
 			if [[ -n $result ]]; then
 				printf '実行 %s のコメント %s は、この回の返事として集計されていません。\n' "$run" "$result"
+				[[ -z $gaps ]] || printf '欠けた行: %s\n' "$gaps"
 			else
 				printf '実行 %s は終わりましたが、この回の正式な結果を確認できません。\n' "$run"
 			fi
@@ -149,6 +153,36 @@ recover() {
 		posted=true
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
+	[[ $posted == true ]] || recovery_reasons "$round" "$scoped"
+}
+
+recovery_refusal() {
+	printf '再報告を頼まない: %s\n' "$1"
+}
+
+recovery_reasons() {
+	local round=$1 scoped=$2 rows id request state name
+	rows=$(jq -r --argjson scoped "$scoped" '
+		((.waiting - .returned) + (.unreadable | keys))[] as $id
+		| [$id, (.recovery_requests[$id] // "-"), ($scoped[$id].status // "-")] | @tsv' <<<"$round") || return 1
+	if [[ -z $rows ]]; then
+		recovery_refusal '頼むロールがいない'
+		return 0
+	fi
+	while IFS=$'\t' read -r id request state; do
+		name=$(agent_name "$id") || return 1
+		if [[ $request != - ]]; then
+			recovery_refusal "${name} は依頼済み（依頼 ${request}）"
+		elif [[ $state == failed || $state == cancelled ]]; then
+			recovery_refusal "${name} の実行が失敗か取り消しで終わっている"
+		else
+			recovery_refusal "${name} の実行が終わっていない"
+		fi
+	done <<<"$rows"
+}
+
+recovery_guide() {
+	printf '返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover %s <きっかけのコメント>` を実行する。\n' "$1"
 }
 
 recovery_roles() {
@@ -281,8 +315,18 @@ reply_list() {
 
 round_status() {
 	local issue=$1 comments=$2 round=$3 timeout=$4 recovery_role=$5
-	local missing runs latest id state lines='' failed=false retried=false now started name round_id started_ts tied candidates scoped outstanding
+	local missing runs latest id state lines='' failed=false retried=false guided=false now started name round_id started_ts tied candidates scoped outstanding
+	local request execution error unanswered=''
 	missing=$(missing_of "$round")
+	if [[ -z $missing && $(jq '(.next_ids | length) == 0 and (.unreadable | length) > 0' <<<"$round") == true ]] &&
+		{ [[ $(jq '(.claim_ids + .ready_ids) | length' <<<"$round") != 0 ]] || ! deciding "$round"; }; then
+		runs=$(squad_cli_read issue-runs "$issue") || return 1
+		scoped=$(review_runs "$comments" "$round" "$runs") || return 1
+		if [[ -n $(recovery_roles "$round" "$scoped") ]]; then
+			recovery_guide "$issue"
+			return 0
+		fi
+	fi
 	if [[ $(jq '(.claim_ids | length) + (.next_ids | length)' <<<"$round") != 0 ]]; then
 		printf '/note\n返事の待ち: 次へ回し済みなので何もしない\n'
 		return 0
@@ -310,18 +354,21 @@ round_status() {
 			else ($run.status == "failed" or $run.status == "cancelled" or $run.status == "completed") end)
 		| [$id, .value, ($run.id // "なし"), ($run.status // "実行なし"), ($run.error // "" | gsub("[\n\r\t]"; " "))] | @tsv' <<<"$scoped") || return 1
 	if [[ -n $outstanding ]]; then
-		local request execution error
-		printf '返事の待ち: 再報告でも正式な結果が届いていません（回 %s）\n' "$(jq -r .id <<<"$round")"
+		unanswered="返事の待ち: 再報告でも正式な結果が届いていません（回 $(jq -r .id <<<"$round")）"$'\n'
 		while IFS=$'\t' read -r id request execution state error; do
 			name=$(agent_name "$id") || return 1
-			printf -- '- %s（再報告の依頼 %s、実行 %s）: %s%s\n' "$name" "$request" "$execution" "$state" "${error:+（${error}）}"
+			unanswered+="- ${name}（再報告の依頼 ${request}、実行 ${execution}）: ${state}${error:+（${error}）}"$'\n'
 		done <<<"$outstanding"
-		return 0
+		if [[ -n $recovery_role ]]; then
+			printf '%s' "$unanswered"
+			return 0
+		fi
+		guided=true
 	fi
 	candidates=$(recovery_roles "$round" "$scoped") || return 1
 	if [[ -n $candidates ]]; then
-		printf '返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover %s <きっかけのコメント>` を実行する。\n' "$issue"
-		return 0
+		recovery_guide "$issue"
+		guided=true
 	fi
 	round_id=$(jq -r .id <<<"$round")
 	started_ts=$(jq .ts <<<"$round")
@@ -354,14 +401,16 @@ round_status() {
 			fi
 		fi
 	done <<<"$missing"
-	if [[ $failed == true ]]; then
-		if [[ $retried == true ]]; then
-			printf '返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる\n%s' "$lines"
-		else
-			printf '返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n%s' "$lines"
-		fi
-		return 0
+	if [[ $failed == true && $retried == false ]]; then
+		printf '返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n%s' "$lines"
+		guided=true
 	fi
+	printf '%s' "$unanswered"
+	if [[ $failed == true && $retried == true ]]; then
+		printf '返事の待ち: 頼み直しても失敗しました。致命的な問題（進められない）で止まる\n%s' "$lines"
+		guided=true
+	fi
+	[[ $guided == false ]] || return 0
 	if [[ $timeout == --timeout ]]; then
 		printf '/note\n返事の待ち: 待つ上限に達しても返っていないロールがいます\n%s' "$lines"
 		return 0
@@ -376,7 +425,7 @@ round_status() {
 }
 
 post_ready() {
-	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body status=0 name reason_line=''
+	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body status=0 name reason_line='' epoch
 	while read -r id; do
 		name=$(agent_name "$id") || return 1
 		roster+="- ${name}"$'\n'
@@ -386,6 +435,8 @@ post_ready() {
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
 	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
 	[[ -z $replies ]] || printf '\n%s\n' "$replies" >>"$body" || { rm -f -- "$body"; return 1; }
+	epoch=$(epoch_line "$round") || { rm -f -- "$body"; return 1; }
+	[[ -z $epoch ]] || printf '%s\n' "$epoch" >>"$body" || { rm -f -- "$body"; return 1; }
 	post_body "$issue" "$parent" "$body" || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
@@ -412,8 +463,14 @@ post_note() {
 	return "$status"
 }
 
+epoch_line() {
+	jq -r 'if .epoch == .id then "" else "\n世代: " + .epoch end' <<<"$1"
+}
+
 post_claim() {
-	post_note "$1" "$2" "$CLAIM_MARK"
+	local epoch
+	epoch=$(epoch_line "$3") || return 1
+	post_note "$1" "$2" "$CLAIM_MARK$epoch"
 }
 
 squad_for_round() {
@@ -469,7 +526,7 @@ wait_within_deadline() {
 }
 
 settle() {
-	local issue=$1 parent=$2 round_id=$3 comments round missing
+	local issue=$1 parent=$2 round_id=$3 comments round missing epoch
 	if [[ -n ${PREREAD_COMMENTS:-} ]]; then
 		comments=$PREREAD_COMMENTS
 		PREREAD_COMMENTS=''
@@ -478,17 +535,21 @@ settle() {
 	fi
 	round=$(latest_round <<<"$comments") || return 1
 	[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
-	missing=$(missing_of "$round") || return 1
-	[[ -z $missing ]] || return 2
 	if [[ -z $DECIDE_OWN ]]; then
+		missing=$(missing_of "$round") || return 1
+		[[ -z $missing ]] || return 2
 		if [[ $(jq '(.next_ids | length) + (.claim_ids | length) + (.decide_ids | length) + (.ready_ids | length)' <<<"$round") != 0 ]]; then
 			return 0
 		fi
-		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK") || return 1
+		DECIDE_EPOCH=$(jq -r .epoch <<<"$round") || return 1
+		epoch=$(epoch_line "$round") || return 1
+		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK$epoch") || return 1
 		comments=$(comments_of "$issue") || return 1
 		round=$(latest_round <<<"$comments") || return 1
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	fi
+	missing=$(missing_of "$round") || return 1
+	[[ -z $missing && $(jq -r .epoch <<<"$round") == "$DECIDE_EPOCH" ]] || return 0
 	jq -e --arg own "$DECIDE_OWN" '.decide_ids | index($own) != null' <<<"$round" >/dev/null || return 3
 	if [[ $(jq '(.next_ids | length) + (.claim_ids | length)' <<<"$round") != 0 ]]; then
 		return 0
@@ -690,6 +751,7 @@ PY
 settle_flow() {
 	local issue=$1 parent=$2 round_id=$3 attempt status peers_waited=false
 	DECIDE_OWN=''
+	DECIDE_EPOCH=''
 	for attempt in 1 2 3; do
 		if settle "$issue" "$parent" "$round_id"; then
 			return 0
@@ -832,7 +894,7 @@ proceed() {
 		posted=true
 	fi
 	status=0
-	own=$(post_claim "$issue" "$trigger") || status=$?
+	own=$(post_claim "$issue" "$trigger" "$round") || status=$?
 	if ((status != 0)); then
 		if ((status == 5)) && [[ $posted == false ]]; then
 			printf '%s\n' "$own"
@@ -846,6 +908,14 @@ proceed() {
 		again=$(current_round "$issue" "$comments" quiet) || return 1
 		if [[ -z $again || $(jq -r .id <<<"$again") != "$(jq -r .id <<<"$round")" ]]; then
 			printf '/note\n返事の待ち: 新しい回があるので何もしない\n'
+			return 0
+		fi
+		if [[ $(jq '.next_ids | length' <<<"$again") != 0 ]]; then
+			printf '/note\n返事の待ち: 回ごと済み\n'
+			return 0
+		fi
+		if [[ -n $(missing_of "$again") || $(jq -r .epoch <<<"$again") != "$(jq -r .epoch <<<"$round")" ]]; then
+			printf '/note\n返事の待ち: 再報告が頼まれたので何もしない\n'
 			return 0
 		fi
 		if jq -e --arg own "$own" '.claim_ids | index($own) != null' <<<"$again" >/dev/null; then

@@ -40,7 +40,7 @@ for state in failed cancelled; do
 		run_fixture "$a" completed "$round_ts"
 		run_fixture "$b" "$state" "$round_ts" '利用上限'
 	} | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
+	check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。\n'"返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
 done
 echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロールを除いて失敗・取り消しのロールだけを頼み直す'
 
@@ -48,7 +48,7 @@ echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロ�
 	run_fixture "$a" completed "$round_ts" | jq '. + {trigger_comment_id: "round"}'
 	run_fixture "$b" failed "$round_ts" | jq '. + {trigger_comment_id: "previous-round"}'
 } | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 同じ秒に始まったロールが返し済みでも、前の回の失敗を除外'
 
 reset_calls

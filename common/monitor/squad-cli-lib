@@ -3919,6 +3919,7 @@ READY = "返事がそろいました"
 UNREADABLE_STOP = "読めない制御記録で止まりました"
 NOMINATION = "数えない行の知らせ:"
 RECOVER = "レビュー結果の再報告:"
+EPOCH = "世代: "
 NOTICE_STOP = "数えない行があります"
 NOTICE_LINE = "数えない行:"
 SAVED_RESULT = "保存した結果:"
@@ -4399,6 +4400,11 @@ def final_keeps(request, records):
     return list(verified.values())
 
 
+def epoch_of(i, round_id):
+    lines = [line for line in split_comment_lines(contents[i]) if line.startswith(EPOCH)]
+    return lines[-1][len(EPOCH):].strip() if lines else round_id
+
+
 def reply_entries(r):
     entries = []
     after = [j for j in sequence if pos[j] > pos[r] and parsed[j]["agent"]]
@@ -4711,7 +4717,7 @@ elif mode == "state":
         after = [j for j in sequence if pos[j] > pos[r]]
         agents = [j for j in after if parsed[j]["agent"]]
         results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
-        returned = {parsed[j]["author"] for j in results if parsed[j]["author"] in roles}
+        last_result = {parsed[j]["author"]: j for j in results if parsed[j]["author"] in roles}
         requested = {}
         retry_triggers = {}
         leader = next((parsed[j]["author"] for j in chain_of(r) if parsed[j]["author"] in leaders), None)
@@ -4725,9 +4731,15 @@ elif mode == "state":
                 targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
                 if targets:
                     retry_triggers[j] = sorted(targets)
-        records = sorted((parsed[j]["ns"], j) for j in agents if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE))
+        returned = {role for role, j in last_result.items() if role not in requested or pos[j] > pos[requested[role]]}
+        epoch = max(requested.values(), key=pos.get) if requested else r
+        current = lambda j: epoch_of(j, r) == epoch
+        records = sorted(
+            (parsed[j]["ns"], j) for j in agents
+            if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE) and current(j)
+        )
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
-        ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"])
+        ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"] and current(j))
         decider = decide_role(r)[0] if decide_role(r) else None
         controls = [j for j in agents if control_line_numbers(j, r, decider)]
         run_ids = set(args[1:])
@@ -4740,13 +4752,14 @@ elif mode == "state":
         emit({
             "id": r, "author_id": parsed[r]["author"], "ts": parsed[r]["ns"] / 1e9, "waiting": roles,
             "returned": sorted(returned),
+            "epoch": epoch,
             "replies": replies,
             "unreadable": unreadable,
             "parent_id": parsed[r]["parent_id"],
             "recovery_requests": requested,
             "retry_triggers": retry_triggers,
             "ready_ids": ready_ids,
-            "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM)),
+            "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM) and current(j)),
             "decide_ids": [j for _, j in records],
             "decide_ts": records[0][0] / 1e9 if records else None,
             "next_ids": sort({j for j in agents if control(j)["kind"] and control(j)["prev"] == r} | set(started)),
@@ -4794,8 +4807,8 @@ elif mode == "report_target":
     if trigger in parsed and parsed[trigger]["agent"] and recognize(trigger)[0]:
         case = "none" if role not in waited(trigger) else "latest" if trigger == r else "earlier"
         if case != "none" and recovery and recovery[1] == role and any(
-            parsed[j]["agent"] and parsed[j]["author"] == role and f"{RESULT} {trigger}" in parsed[j]["placed"]
-            for j in sequence[pos[trigger] + 1:]
+            parsed[j]["agent"] and parsed[j]["author"] == role and not result_gaps(parsed[j]["placed"], trigger)
+            for j in sequence[pos[args[0]] + 1:]
         ):
             case = "already_reported"
     elif any(p["kind"] == "round" for p in rows):
