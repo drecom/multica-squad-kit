@@ -22,8 +22,8 @@ assert_no_final
 echo 'PASS project: スクワッド作成に失敗しても仮 ID を使わず、本指示・スキル・公開は反映しない'
 reset_db
 TEST_FAIL='agent create' deny
-grep -qF 'エージェント 0/17（ID の準備）' "$test_dir/err"
-! grep -qF 'エージェント 1/17（ID の準備' "$test_dir/err"
+grep -qF 'エージェント 0/18（ID の準備）' "$test_dir/err"
+! grep -qF 'エージェント 1/18（ID の準備' "$test_dir/err"
 [[ ! -f $TEST_DB/squad.json ]]
 assert_no_final
 echo 'PASS project: エージェント作成の失敗を成功扱いにせず、後続へ進まない'

@@ -51,10 +51,11 @@ TOKEN_FIELDS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "outp
 METRIC_FIELDS = ("human_comments", "human_calls", "run_seconds", "run_count",
                  "fixer_runs", "in_review_transitions")
 ROLES = frozenset((
-    "ci-monitor", "claude-fixer", "claude-implementer", "claude-principal",
-    "code-reviewer", "codex-fixer", "codex-implementer", "codex-principal",
-    "dependabot-merger", "designer", "orchestrator", "performance-reviewer",
-    "planner", "qa", "security-reviewer", "usage-monitor", "ux-reviewer",
+    "ci-monitor", "claude-fixer", "claude-implementer", "claude-planner",
+    "claude-principal", "code-reviewer", "codex-fixer", "codex-implementer",
+    "codex-planner", "codex-principal", "dependabot-merger", "designer",
+    "orchestrator", "performance-reviewer", "qa", "security-reviewer",
+    "usage-monitor", "ux-reviewer",
 ))
 
 
@@ -947,7 +948,7 @@ def run_category(role, review_kind):
         if review_kind in ("design", "design_pr"):
             return "design_review", None
         return "unknown", None
-    if role in ("designer", "planner"):
+    if role in ("designer", "claude-planner", "codex-planner"):
         return "design_requirements", None
     if role == "orchestrator":
         return "orchestrator", None

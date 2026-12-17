@@ -129,7 +129,7 @@ for change in '.squads[0].leader_id="other"' '.squads[0].instructions="old"' '.r
 done
 echo 'PASS installation: スクワッドのリーダー・指示・ロール・選んだ人間を確認し、手動の専門家を保つ'
 
-for role in usage-monitor dependabot-merger planner; do
+for role in usage-monitor dependabot-merger claude-planner; do
  new_case "roster-$role"
  edit ".agents += (if any(.agents[]; .id==\"agent-$role\") then [] else [{id:\"agent-$role\",name:\"demo-$role-owner\"}] end) | .roster += [{member_id:\"agent-$role\",member_type:\"agent\",role:\"unexpected\"}]"
  run

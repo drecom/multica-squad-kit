@@ -10,10 +10,14 @@ def fail(message):
     raise ValueError(message)
 
 
-class TargetsError(ValueError):
+class LinesError(ValueError):
     def __init__(self, lines):
         super().__init__('\n'.join(lines))
         self.lines = lines
+
+
+class TargetsError(LinesError):
+    pass
 
 
 def fields(text):
@@ -163,6 +167,38 @@ def key_name(value):
     return bool(re.fullmatch(r'[a-z][a-z0-9-]*', value))
 
 
+def old_planner_lines(extension):
+    found = []
+
+    def scan(path, marks):
+        for number, line in enumerate(path.read_text(errors='replace').split('\n'), 1):
+            condition = re.fullmatch(r'<!-- IF (.*) -->', line) if marks else None
+            if '{{agent.planner.' in line or (condition and 'planner' in condition[1].split()):
+                found.append((path, number))
+
+    for path in [*sorted((extension / 'agents').glob('*.md')), *sorted((extension / 'instructions').rglob('*')), extension / 'autopilots.md']:
+        if path.is_file():
+            scan(path, True)
+    skill = extension / 'skills/verify/SKILL.md'
+    if skill.is_file():
+        scan(skill, False)
+    additions = extension / 'additions.json'
+    if additions.is_file():
+        text = additions.read_text(errors='replace')
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            data = None
+        if isinstance(data, dict) and 'planner' in data:
+            numbers = (number for number, line in enumerate(text.split('\n'), 1) if re.search(r'"planner"\s*:', line))
+            found.append((additions, next(numbers, 1)))
+    role = extension / 'agents/planner.md'
+    if role.exists():
+        found.append((role, 1))
+    return [f'拡張: {path.relative_to(extension).as_posix()}:{number}: 古いロールのキー planner は使えません。claude-planner か codex-planner に直してください。'
+            for path, number in dict.fromkeys(found)]
+
+
 def materialize(kit, extension, target):
     if any(p.is_symlink() for p in extension.rglob('*')):
         fail('拡張にシンボリックリンクがあります')
@@ -171,6 +207,9 @@ def materialize(kit, extension, target):
     allowed = {'kit-version', 'agents', 'additions.json', 'instructions', 'autopilots.md', 'monitor', 'skills', 'link-repositories.json', 'autopilot-targets.json'}
     if any(p.name not in allowed for p in extension.iterdir()):
         fail('未知の拡張の項目です')
+    stale = old_planner_lines(extension)
+    if stale:
+        raise LinesError(stale)
     links_path = extension / 'link-repositories.json'
     links = json.loads(links_path.read_text()) if links_path.exists() else []
     if not isinstance(links, list) or any(
@@ -262,7 +301,7 @@ def materialize(kit, extension, target):
 if __name__ == '__main__':
     try:
         materialize(*(Path(p).resolve() for p in sys.argv[1:]))
-    except TargetsError as error:
+    except LinesError as error:
         print('\n'.join(error.lines), file=sys.stderr)
         sys.exit(1)
     except (OSError, ValueError, TypeError) as error:

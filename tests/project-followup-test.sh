@@ -29,11 +29,11 @@ grep -q '^✔ [^+]*$' "$test_dir/out"
 echo 'PASS followup: 同じ内容で再実行すると、スクワッド・メンバー・オートパイロット・トリガーを書かない'
 
 jq '.instructions="old"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"
-jq 'map(if .member_id=="agent-planner" then .role="old" else . end)' "$TEST_DB/roster.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/roster.json"
+jq 'map(if .member_id=="agent-claude-planner" then .role="old" else . end)' "$TEST_DB/roster.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/roster.json"
 jq 'map(.description="old" | .execution_mode="run_only" | .status="paused")' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 jq 'map(.cron_expression="0 0 * * *" | .timezone="UTC" | .enabled=false)+[{id:"webhook-a",kind:"webhook",enabled:true}]' "$TEST_DB/triggers-auto-1.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/triggers-auto-1.json"
 run
-jq -e 'any(.[]; .member_id=="agent-planner" and .role!="old")' "$TEST_DB/roster.json" >/dev/null
+jq -e 'any(.[]; .member_id=="agent-claude-planner" and .role!="old")' "$TEST_DB/roster.json" >/dev/null
 jq -e 'all(.[]; .status=="paused" and .description!="old") and .[0].execution_mode=="create_issue"' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'length==2 and .[0].cron_expression=="0 10 * * 1" and .[0].timezone=="Asia/Tokyo" and .[0].enabled==false and .[1].kind=="webhook"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 echo 'PASS followup: 既存の指示・ロール・担当の設定とスケジュールを更新し、停止状態と手動の Webhook を保つ'
@@ -50,7 +50,7 @@ echo 'PASS followup: 使わなくなったロールはロールの一覧から�
 unset TEST_DISABLED
 run
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
-jq -e 'any(.[]; .member_id=="agent-planner")' "$TEST_DB/roster.json" >/dev/null
+jq -e 'any(.[]; .member_id=="agent-claude-planner")' "$TEST_DB/roster.json" >/dev/null
 echo 'PASS followup: ロールを戻すと同じ実 ID をロールの一覧へ戻し、対応するオートパイロットを用意する'
 
 jq 'map(if .assignee_id!="agent-usage-monitor" then .assignee_id="other-member-agent" | .description="Other member" else .project_id="another-project" | .description="Other project" end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"

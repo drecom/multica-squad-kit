@@ -981,10 +981,10 @@ def read_improve_tasks(path):
     return tasks
 
 
-def class_judgement(task, planner):
+def class_judgement(task, planners):
     found = None
     for comment in task.get("comments", []):
-        if comment["author_type"] != "member" and comment["author_id"] != planner:
+        if comment["author_type"] != "member" and comment["author_id"] not in planners:
             continue
         for line in comment["content"].splitlines():
             matched = CLASS_JUDGEMENT_LINE.fullmatch(line.strip())
@@ -1002,7 +1002,7 @@ def ratio_text(hits, total):
     return "-" if total == 0 else format((Decimal(hits) / Decimal(total)).quantize(Decimal("0.0001")), "f")
 
 
-def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
+def results(watcher, sweep, snapshot, planners, sweep_id, at, out):
     watcher_rows, sweep_rows = load_logs(watcher, sweep)
     rows = watcher_rows + sweep_rows
     read = read_times(rows)
@@ -1021,7 +1021,7 @@ def results(watcher, sweep, snapshot, planner, sweep_id, at, out):
     output, report = [], []
     for task in sorted(tasks, key=lambda item: task_order(item["identifier"])):
         identifier, key = task["identifier"], task["class"]
-        verdict, comment = class_judgement(task, planner)
+        verdict, comment = class_judgement(task, planners)
         entry = {"task": identifier, "class": key, "judgement": verdict}
         if judged.get(identifier) != verdict:
             output.append(("類の判定", (sweep_id, key, identifier, verdict, comment)))
@@ -1847,7 +1847,8 @@ def main():
     resulter.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
     resulter.add_argument("--sweep", type=Path, help="掃除の記録の写し（前の判定と結果を読む）")
     resulter.add_argument("--snapshot", type=Path, required=True, help="改善のタスクの一覧（JSON。コメントと created_at を含む）")
-    resulter.add_argument("--planner", required=True, type=uuid_argument, help="要件を決めるロールのエージェントの ID")
+    resulter.add_argument("--planner", required=True, action="append", type=uuid_argument,
+                          help="要件を決めるロールのエージェントの ID。2 体なら繰り返す")
     resulter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
     resulter.add_argument("--at", type=time_argument, required=True, help="この掃除の時刻")
     resulter.add_argument("--out", type=Path, help="出した行を足す先")

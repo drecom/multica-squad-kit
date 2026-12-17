@@ -62,7 +62,15 @@ skills: squad-handoff
 
 ## このスクワッドのロール
 
-要件を決めるロール: {{agent.planner.mention}}
+要件を決めるロール（`squad-usage-wait pick <タスク> planner` の `ロール:` の行のロールへ頼む）:
+
+<!-- IF claude-planner -->
+- `claude-planner`: {{agent.claude-planner.mention}}
+<!-- ENDIF -->
+<!-- IF codex-planner -->
+- `codex-planner`: {{agent.codex-planner.mention}}
+<!-- ENDIF -->
+
 設計のロール: {{agent.designer.mention}}。モデルは `multica agent get {{agent.designer.id}} --output json` で確認する。
 <!-- IF claude-implementer -->
 <!-- IF codex-implementer -->
@@ -127,8 +135,14 @@ CI の監視（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 - 呼ぶ人間のメンションのリンク: {{owner_mention}}
 - リーダーのエージェントの名前: {{agent.orchestrator.name}}
 - リーダーのエージェントの ID: {{agent.orchestrator.id}}
-- planner の名前: {{agent.planner.name}}
-- planner の ID: {{agent.planner.id}}
+<!-- IF claude-planner -->
+- claude-planner の名前: {{agent.claude-planner.name}}
+- claude-planner の ID: {{agent.claude-planner.id}}
+<!-- ENDIF -->
+<!-- IF codex-planner -->
+- codex-planner の名前: {{agent.codex-planner.name}}
+- codex-planner の ID: {{agent.codex-planner.id}}
+<!-- ENDIF -->
 - designer の名前: {{agent.designer.name}}
 - designer の ID: {{agent.designer.id}}
 <!-- IF claude-implementer -->
