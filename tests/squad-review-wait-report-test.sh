@@ -64,17 +64,17 @@ jq --arg mark "$mark" '.[0] as $rule
 bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(list_count) == 3 && -z $(slept) && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 2 and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
 reset_calls
-printf '確認したコミット: abc\n返事の回: other\n結果です' >"$test_dir/plain-result.md"
+printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n返事の回: other\n設計への指摘: なし' >"$test_dir/plain-result.md"
 build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
 bash "$script" report test-issue round "$test_dir/plain-result.md"
-assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n結果です\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
+assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 echo 'PASS report: 返事の回の行は、スクリプトが 1 行だけ付ける'
 
 reset_calls

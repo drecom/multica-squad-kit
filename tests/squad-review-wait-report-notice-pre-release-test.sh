@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/review-wait-report-notice-fixture.sh"
-printf '/note\nqa result\n' >"$test_dir/result.md"
+printf '/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n' >"$test_dir/result.md"
 
 reset_calls
 printf '[]\n' | with_raw bad-record orchestrator agent 10 "$bad_body" >"$test_dir/comments.json"

@@ -299,4 +299,4 @@ deleted_rules() {
 	jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"])] | length' "$test_dir/calls.jsonl"
 }
 
-printf '/note\nqa result\n' >"$test_dir/result.md"
+printf '/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n' >"$test_dir/result.md"

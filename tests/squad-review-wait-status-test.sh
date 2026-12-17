@@ -174,7 +174,7 @@ reset_calls
 with_result accepted-a "$a" 7 <"$test_dir/comments.1.json" | jq '.[-1].parent_id = "requested"' >"$test_dir/comments.2.json"
 with_raw deciding "$a" agent 8 $'/note\n返事の待ち: 次の依頼を決めます' <"$test_dir/comments.2.json" \
 	| jq '.[-1] |= . + {id: "posted-2", parent_id: "requested"}' >"$test_dir/comments.json"
-printf '%s\n' '❌ reviewer: 要修正' >"$test_dir/recovered-result.md"
+printf '%s\n' '確認したコミット: abc' '❌ reviewer: 要修正' '設計への指摘: なし' >"$test_dir/recovered-result.md"
 MULTICA_AGENT_ID="$a" bash "$script" report test-issue requested "$test_dir/recovered-result.md"
 assert_jq -s 'length == 2 and all(.[]; .args[5] == "requested") and (.[0].body | endswith("返事の回: round\n"))' \
 	"$test_dir/posted.jsonl"

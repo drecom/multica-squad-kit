@@ -722,7 +722,12 @@ report_with_body() {
 	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest
 	build_result_body "$file" "$parent" "$body" || return 1
 	if ! problem=$(squad_cli_control check_report "$parent" <"$body"); then
-		echo "結果は投稿していません。投稿する本文（先頭に /note を足し、返事の回: の行を除いた結果）の ${problem}" >&2
+		local refusal='結果は投稿していません。投稿する本文（先頭に /note を足し、返事の回: の行を除いた結果）'
+		if [[ $problem == '欠けた行: '* ]]; then
+			printf '%sに、読める返事の行が足りません。\n%s\n' "$refusal" "$problem" >&2
+		else
+			echo "${refusal}の ${problem}" >&2
+		fi
 		return 1
 	fi
 	comments=$(comments_of "$issue") || return 1

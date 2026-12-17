@@ -2905,27 +2905,39 @@ def is_unexecuted(lines):
     return any(line == UNEXECUTED for line in lines)
 
 
-def parse_result(lines, wanted_round):
-    if review_result_field(lines, "返事の回:") != wanted_round:
-        return None
-    if is_unexecuted(lines):
-        return None
-    commit = review_result_field(lines, "確認したコミット:")
-    if commit is None:
-        return None
-    design = review_result_field(lines, "設計への指摘:")
-    if design not in ("あり", "なし"):
-        return None
+def mark_line(lines):
     for line in lines:
         text = line.strip()
         if not text or text.startswith(("返事の回:", "確認したコミット:", "設計への指摘:")):
             continue
-        found = MARK.match(text)
-        if not found:
-            return None
-        mark = {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn")
-        return {"commit": commit, "mark": mark, "name": found.group(2), "design": design == "あり", "line": text}
+        return MARK.match(text)
     return None
+
+
+def result_gaps(lines, wanted_round):
+    gaps = []
+    if review_result_field(lines, "返事の回:") != wanted_round:
+        gaps.append("返事の回")
+    if review_result_field(lines, "確認したコミット:") is None:
+        gaps.append("確認したコミット")
+    if mark_line(lines) is None:
+        gaps.append("マークの行")
+    if review_result_field(lines, "設計への指摘:") not in ("あり", "なし"):
+        gaps.append("設計への指摘（あり か なし）")
+    return gaps
+
+
+def parse_result(lines, wanted_round):
+    if result_gaps(lines, wanted_round) or is_unexecuted(lines):
+        return None
+    found = mark_line(lines)
+    return {
+        "commit": review_result_field(lines, "確認したコミット:"),
+        "mark": {"❌": "ng", "✅": "ok"}.get(found.group(1), "warn"),
+        "name": found.group(2),
+        "design": review_result_field(lines, "設計への指摘:") == "あり",
+        "line": found.string,
+    }
 
 
 def review_result_matches_commit(result, commit):
@@ -4737,11 +4749,14 @@ elif mode == "check_report":
         if problem is None and not any(line.startswith(head) for line in placed):
             hit = [u for u in uncounted if u[3] == head]
             problem = hit[0] if hit else None
-    if problem is None:
-        print("ok")
-    else:
+    if problem is not None:
         print(f"{problem[0]} 行目: {problem[1]}（{problem[3]}）")
         sys.exit(1)
+    gaps = result_gaps(placed, trigger)
+    if gaps:
+        print("欠けた行: " + "、".join(gaps))
+        sys.exit(1)
+    print("ok")
 elif mode == "check_notice":
     squad_id, trigger = args
     record, reason = read_notice(trigger, squad_id, results_by_execution())
