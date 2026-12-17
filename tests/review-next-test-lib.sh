@@ -13,7 +13,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
-cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"

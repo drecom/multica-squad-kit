@@ -23,6 +23,9 @@ case "${1-}" in --*) usage ;; esac
 issue=${1-}
 
 bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+if [ -n "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-ctype-lib" 2>/dev/null)" ]; then
+	. "$bin_dir/squad-ctype-lib"
+fi
 set -- \
 	squad-cli-lib \
 	squad-ctype-lib \
