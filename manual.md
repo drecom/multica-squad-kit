@@ -529,7 +529,7 @@ curl -fsSL https://github.com/drecom/multica-squad-kit/releases/latest/download/
 
 最初に、OS が macOS または Linux であることを確認する。続いて MANIFEST のファイル一覧とハッシュを確認する。ファイルの欠落・改変・余分なファイル・シンボリックリンクがあれば、登録やホストの変更を始めずに止まる。欠損した原本は直して通そうとせず、1 行のコマンドを再実行して、原本を取り直す。
 
-原本を開発する人が Git の作業ツリーから直接実行するときは、[MANIFEST と混入の検査](CONTRIBUTING.md#manifest-と混入の検査)に従って一覧を生成してから `setup.sh` を実行する。
+原本を開発する人が Git の作業ツリーから直接実行するときは、[MANIFEST と混入の検査](CONTRIBUTING.md#manifest-と混入の検査)に従って一覧を生成してから、`bash setup.sh --no-checkout` で実行する。`--no-checkout` を付けないと、最新のタグが今のコミットと違うとき、そのタグへ切り替わり、今のコミットを確認できない。
 
 初めての導入は、次の流れで進む。
 
