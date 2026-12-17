@@ -404,7 +404,7 @@ def check_record(predicate, calls):
 
 PICK_PROCESSES = {"planner", "designer", "implement", "fix", "principal"}
 ROLE_PROCESSES = {
-    "planner": "planner", "designer": "designer",
+    "planner": "planner", "claude-planner": "planner", "codex-planner": "planner", "designer": "designer",
     "claude-implementer": "implement", "codex-implementer": "implement",
     "claude-fixer": "fix", "codex-fixer": "fix",
     "claude-principal": "principal", "codex-principal": "principal",

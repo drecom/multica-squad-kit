@@ -22,6 +22,35 @@ expect_status 0
 [[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
 echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだロールと振り分けを、工程のマークを足して返す'
+planners=(claude-planner codex-planner orchestrator)
+for role in claude-planner codex-planner; do
+	reset
+	set_roster "${planners[@]}"
+	printf 'ロール: %s\n振り分け: 選んだ（理由）。Claude 週 20%%\n' "$role" >"$test_dir/dispatch-out"
+	run planner
+	expect_status 0
+	expect_out "ロール: ${role}"$'\n振り分け: 選んだ（理由）。Claude 週 20%。工程: planner'
+	[[ $(dispatch_calls) == 'planner --claude-model Fable' && ! -s $test_dir/usage-reads && $(wakeup_count) == 0 ]]
+done
+reset
+set_roster "${planners[@]}"
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
+run planner
+expect_status 3
+expect_out "使用率の待ち: planner を $(iso $((now + 10800))) まで待つ。待ち始め: $(iso "$now")。${both_near}"
+[[ $(wakeup_count) == 1 ]]
+assert_jq '.instruction | split("\n") | any(. == "工程: planner")' "$test_dir/wakeups.jsonl"
+reset
+set_roster "${planners[@]}"
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+usage 85 $((now + 100000)) 10 $((now + 3600)) 82 $((now + 100000)) true
+run planner
+expect_status 4
+[[ $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait: 両方の planner があれば squad-dispatch-pick に planner の種類で選ばせ、両方が上限に近ければ待ち、24 時間を超えるなら終了 4'
 unreadable_pick() {
 	reset
 	printf '%s振り分け: Claude（理由）。Claude 週 20%%\n' "$1" >"$test_dir/dispatch-out"
@@ -345,6 +374,34 @@ expect_status 3
 expect_out "使用率の待ち: designer を $(iso $((now + 5400))) まで待つ。待ち始め: $(iso "$now")。上限に近い枠: Codex 週 90%"
 [[ -z $(dispatch_calls) ]]
 echo 'PASS usage-wait: planner と designer は、ロールの一覧のロールのモデルのランタイムが上限に近いときだけ待つ。dispatch-pick は使わない'
+
+for role in claude-planner codex-planner; do
+	reset
+	set_roster "$role" orchestrator
+	run planner
+	expect_status 0
+	grep -qxF "ロール: ${role}" "$test_dir/out"
+	grep -qF '（片ランタイムの構成）' "$test_dir/out"
+	grep -qF '。工程: planner' "$test_dir/out"
+	[[ -z $(dispatch_calls) && $(wakeup_count) == 0 ]]
+	usage 90 $((now + 7200)) 10 $((now + 100000)) 90 $((now + 7200)) true
+	run planner
+	expect_status 3
+	grep -qF "使用率の待ち: planner を $(iso $((now + 7200))) まで待つ。待ち始め: $(iso "$now")。" "$test_dir/out"
+	[[ -z $(dispatch_calls) && $(wakeup_count) == 1 ]]
+done
+echo 'PASS usage-wait: 片方の planner だけなら、そのランタイムの使用率だけを見る今の経路で、ロールの名前だけが claude-planner か codex-planner になる'
+
+answer_setup free
+run planner
+expect_status 0
+expect_out $'ロール: planner\n振り分け: Claude（片ランタイムの構成）。Claude 週 10%・5 時間 10%。工程: planner'
+[[ -z $(dispatch_calls) && $(wakeup_count) == 0 ]]
+answer_setup near
+run_answer planner 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 7200)))"
+echo 'PASS usage-wait: planner だけの一覧では、pick と answer が今の経路のまま planner を扱う'
 
 reset
 set_roster claude-implementer

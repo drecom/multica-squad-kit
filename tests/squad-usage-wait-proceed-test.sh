@@ -194,3 +194,13 @@ run implement 小さい
 expect_status 0
 [[ $(dispatch_calls) == 'implement 小さい --claude-model Fable|implement 小さい --claude-model Fable --allow-near' && $(wakeup_count) == 0 ]]
 echo 'PASS usage-wait pick: Claude のロールが Fable なら、--allow-near で呼び直すときも --claude-model Fable を渡す'
+
+proceed_dual 0 $'ロール: claude-planner\n振り分け: Claude（両方のランタイムが上限に近いので、人間の答えで選んだ）。Claude 週 85%・5 時間 90%、Codex 週 82%\n'
+set_roster claude-planner codex-planner orchestrator
+put_record rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"
+run planner
+expect_status 0
+grep -qxF 'ロール: claude-planner' "$test_dir/out"
+grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: planner" "$test_dir/out"
+[[ $(dispatch_calls) == 'planner --claude-model Fable|planner --claude-model Fable --allow-near' && $(wakeup_count) == 0 ]]
+echo 'PASS usage-wait pick: 両方の planner でも「進める」が効いていれば、--allow-near で呼び直したロールを選ぶ'

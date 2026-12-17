@@ -1,12 +1,12 @@
 ---
-name: "{{project_key}}-planner-{{member_key}}"
+name: "{{project_key}}-codex-planner-{{member_key}}"
 description: ステークホルダーと要件を詰めて定義し、タスクに分ける
-role: 要件定義とタスク分割。新しい要望は最初にここへ回す
 <!-- IF runtime-claude -->
-model: claude-fable-5-2
+role: 要件定義とタスク分割。新しい要望は最初にここへ回す。Fable の planner を選べないときに回す
 <!-- ELSE -->
-model: gpt-6.3-astra
+role: 要件定義とタスク分割。新しい要望は最初にここへ回す
 <!-- ENDIF -->
+model: gpt-6.3-astra
 thinking_level: high
 skills: squad-handoff
 ---

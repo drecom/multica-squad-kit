@@ -16,3 +16,13 @@ for selected in claude codex; do
 done
 echo 'PASS extension runtimes: 選ばなかったランタイムのモデルを、全エージェントの作成前に拒否する'
 rm "$test_dir/extension/agents/helper.md"
+rm -rf "$test_dir/extension"
+make_extension
+mkdir -p "$test_dir/extension/skills/verify"
+printf '%s\n' '<!-- IF claude-planner codex-planner -->' 'Ask {{agent.claude-planner.name}}.' '<!-- ENDIF -->' >"$test_dir/extension/instructions/qa.md"
+printf '%s\n' '---' 'name: verify' 'description: Project verification' '---' '' 'Ask {{agent.codex-planner.name}}.' >"$test_dir/extension/skills/verify/SKILL.md"
+reset_db
+TEST_EXTENSION_DIR="$test_dir/extension" run
+jq -se 'any(.[]; (.name // "" | contains("-qa-")) and (.instructions | contains("-claude-planner-")))' "$TEST_DB"/agents/*.json >/dev/null
+jq -es 'any(.[]; .[0:2]==["skill","import"])' "$TEST_DB/calls" >/dev/null
+echo 'PASS extension runtimes: 拡張が claude-planner と codex-planner を指すと、登録が通る'

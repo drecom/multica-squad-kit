@@ -30,10 +30,10 @@ dispatch_pick_main() (
 	done
 	set -- ${positional[@]+"${positional[@]}"}
 	local kind=${1:-} size=${2:-大きい} preferred=
-	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal ]] || (($# > 2)) \
-		|| { [[ "$kind" == fix ]] && (($# != 1)); } \
+	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal && "$kind" != planner ]] || (($# > 2)) \
+		|| { [[ "$kind" == fix || "$kind" == planner ]] && (($# != 1)); } \
 		|| { [[ "$kind" == principal ]] && (($# == 2)) && [[ "$2" != Claude && "$2" != Codex ]]; }; then
-		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、または squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]' >&2
+		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、または squad-dispatch-pick planner [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]' >&2
 		return 1
 	fi
 	if [[ "$kind" == principal ]] && (($# == 2)); then
@@ -141,10 +141,12 @@ dispatch_pick_main() (
 			else {claude: ($usage.claude | side("Claude"; $read)), codex: ($usage.codex | side("Codex"; $read))} end) as $sides
 		| ($limit | if . == "" then null else timestamp end) as $limit_at
 		| (if $limit_at != null and $limit_at > $now then
+				"Claude は " + (if $cmodel == "" then "Claude" else $cmodel end) + " の上限のエラーの記録がある（" + $limit + " まで）"
+			else null end) as $limit_note
+		| (if $limit_note != null then
 				$sides.claude + {reached: true,
 					resume: ([$sides.claude.resume, $limit_at] | map(select(. != null)) | max),
-					excluded: ([($sides.claude.excluded // "") | select(. != ""),
-						"Claude は " + (if $cmodel == "" then "Claude" else $cmodel end) + " の上限のエラーの記録がある（" + $limit + " まで）"] | join("、"))}
+					excluded: ([($sides.claude.excluded // "") | select(. != ""), $limit_note] | join("、"))}
 			else $sides.claude end) as $c
 		| $sides.codex as $x
 		| ($status != 0 or $c.error != null or $x.error != null) as $fallback
@@ -153,20 +155,32 @@ dispatch_pick_main() (
 		| ($near == "yes" and ($c.excluded // "") != "" and ($x.excluded // "") != "") as $relaxed
 		| (if $relaxed then
 				(if ($c.reached | not) and ($x.reached | not) then
-					(if $preferred != "" then $preferred elif $c.margin >= $x.margin then "Claude" else "Codex" end)
+					(if $preferred != "" then $preferred elif $kind == "planner" or $c.margin >= $x.margin then "Claude" else "Codex" end)
 				elif ($c.reached | not) then "Claude"
 				elif ($x.reached | not) then "Codex"
 				else "なし" end)
 			elif $c.excluded != null and $c.excluded != "" and $x.excluded != null and $x.excluded != "" then "なし"
 			elif $c.excluded != null and $c.excluded != "" then "Codex"
 			elif $x.excluded != null and $x.excluded != "" then "Claude"
+			elif $kind == "planner" then "Claude"
 			elif $oneside then (if $c.error != null then "Codex" else "Claude" end)
 			elif $preferred != "" then $preferred
 			elif $fallback then (if $kind == "principal" then (if $c.error == null and $x.error != null then "Claude" else "Codex" end)
 				elif $kind == "fix" or $size == "小さい" then "Codex" else "Claude" end)
 			elif $c.margin >= $x.margin then "Claude" else "Codex" end) as $chosen
 		| (($c.excluded // "") + ($x.excluded // "") == "" and $oneside) as $rerouted
-		| ((if $rerouted then
+		| ((if $kind == "planner" then
+				(if $global != "" then [$global] else [$c.error, $x.error] | map(select(. != null)) end) as $errors
+				| if $chosen == "なし" then $excluded + $errors
+				elif $relaxed then $excluded + ["両方のランタイムが上限に近いので、人間の答えで選んだ"] + $errors
+				elif $chosen == "Codex" then
+					([["週", $c.week], ["5 時間", $c.session], [$cmodel + " 週", $c.model]]
+						| map(select(.[1] != null and .[1] >= 80) | "\(.[0]) \(.[1] | round)%")) as $over
+					| ([(if ($over | length) > 0 then "Claude " + ($over | join("・")) else empty end), ($limit_note // empty)] | join("、")) as $cause
+					| [$cause + " のため、Codex の planner へ回した"] + $errors
+				elif $c.error != null then ["Claude の使用率を読めないため、Fable の planner のままにした"] + $errors
+				else ["Fable の planner を選べるため、Claude の planner へ回した"] + $errors end
+		else (if $rerouted then
 			[(if $c.error != null then "Claude" else "Codex" end) + " の使用率を読めないため、読めた " + $chosen + " へ回した"]
 				+ (if $preferred != "" and $chosen != $preferred then ["実装と同じランタイムへ回した"] else [] end)
 				+ [([$c.error, $x.error] | map(select(. != null)) | join("、"))]
@@ -177,9 +191,9 @@ dispatch_pick_main() (
 			else [] end) + ($excluded | map(
 				if $preferred != "" and $chosen != "なし" and $chosen != $preferred and ($relaxed | not) then
 					. + " のため、実装と同じランタイムへ回した" else . end))
-			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end)
+			+ (if $relaxed and $chosen != "なし" then ["両方のランタイムが上限に近いので、人間の答えで選んだ"] else [] end) end)
 			+ (if $c.note != null then [$c.note] else [] end)) as $reasons
-		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" else "implementer" end) end),
+		| {chosen: $chosen, role: (if $chosen == "なし" then "なし" else ($chosen | ascii_downcase) + "-" + (if $kind == "fix" then "fixer" elif $kind == "principal" then "principal" elif $kind == "planner" then "planner" else "implementer" end) end),
 			resume: (if $chosen == "なし" then ([$c.resume, $x.resume] | min) else null end),
 			line: ("振り分け: " + $chosen + (if $reasons | length > 0 then "（" + ($reasons | join("。")) + "）" else "" end)
 				+ "。" + ([($c | summary("Claude")), ($x | summary("Codex"))] | join("、")))}')

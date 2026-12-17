@@ -119,6 +119,50 @@ assert index_added == index_original + '\n' + index_note + '\n'
 assert index_added.count(index_note) == 1
 assert index_added.index('## このプロジェクトの値') < index_added.index(index_note)
 print('PASS extensions: 索引の形のロールに instructions_file を足し、2 回実行しても足した文は指示の末尾に 1 回だけ入る')
+
+stale_ext = work / 'stale-extension'
+for directory in ('agents', 'instructions/nested', 'skills/verify/scripts', 'skills/browser-check', 'monitor'):
+    (stale_ext / directory).mkdir(parents=True)
+(stale_ext / 'kit-version').write_text((kit / 'VERSION').read_text())
+helper = '---\nname: "{{project_key}}-helper-{{member_key}}"\ndescription: planner helper\nmodel: gpt-6.2-sol\nthinking_level: high\nskills: squad-handoff\n---\n\n<!-- IF claude-planner planner -->\nAsk {{agent.planner.name}}.\n<!-- ENDIF -->\n'
+(stale_ext / 'agents/helper.md').write_text(helper)
+(stale_ext / 'agents/planner.md').write_text('Plan.\n')
+(stale_ext / 'instructions/nested/note.md').write_text('planner\n<!-- IF planner -->\nNote.\n<!-- ENDIF -->\n')
+(stale_ext / 'instructions/.DS_Store').write_bytes(b'\x00\xff\xfe')
+(stale_ext / 'autopilots.md').write_text('## Stale {{project_key}} {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.planner.name}}\n- 実行: `run_only`\n- スケジュール: `0 0 * * 1`（Asia/Tokyo）\n\n```text\nRun checks.\n```\n')
+verify_skill = '---\nname: verify\ndescription: Project verification\n---\n\n<!-- IF planner -->\nAsk {{agent.planner.name}}.\n'
+(stale_ext / 'skills/verify/SKILL.md').write_text(verify_skill)
+(stale_ext / 'skills/verify/scripts/check.sh').write_text('echo {{agent.planner.name}}\n')
+(stale_ext / 'skills/browser-check/SKILL.md').write_text('---\nname: browser-check\ndescription: Project browser checks\n---\n\nAsk {{agent.planner.name}}.\n')
+(stale_ext / 'monitor/squad-custom-check').write_text('#!/bin/bash\n# multica-squad-kit-managed\necho {{agent.planner.name}}\n')
+(stale_ext / 'additions.json').write_text('{\n  "qa": {},\n  "planner": {}\n}\n')
+
+def stale_lines(name):
+    try:
+        module.materialize(kit, stale_ext, work / name)
+    except module.LinesError as error:
+        assert not (work / name).exists()
+        return error.lines
+    raise AssertionError('extension was accepted: ' + name)
+
+def old_key(*places):
+    return [f'拡張: {place}: 古いロールのキー planner は使えません。claude-planner か codex-planner に直してください。' for place in places]
+
+assert stale_lines('stale') == old_key('agents/helper.md:9', 'agents/helper.md:10', 'instructions/nested/note.md:2', 'autopilots.md:4', 'skills/verify/SKILL.md:7', 'additions.json:3', 'agents/planner.md:1')
+(stale_ext / 'additions.json').write_text('{\n  "qa": {},\n  "plann\\u0065r": {}\n}\n')
+assert stale_lines('stale-escaped')[-2:] == old_key('additions.json:1', 'agents/planner.md:1')
+print('PASS extensions: 古いロールのキー planner は、ファイルと行をすべて示して、原本を写す前に止める')
+
+(stale_ext / 'agents/planner.md').unlink()
+(stale_ext / 'agents/helper.md').write_text(helper.replace('claude-planner planner', 'claude-planner codex-planner').replace('agent.planner.', 'agent.claude-planner.'))
+(stale_ext / 'instructions/nested/note.md').write_text('planner\n<!-- IF codex-planner -->\nNote.\n<!-- ENDIF -->\n')
+(stale_ext / 'autopilots.md').write_text((stale_ext / 'autopilots.md').read_text().replace('agent.planner.', 'agent.codex-planner.'))
+(stale_ext / 'skills/verify/SKILL.md').write_text(verify_skill.replace('agent.planner.', 'agent.claude-planner.'))
+(stale_ext / 'additions.json').write_text('{"claude-planner": {"max_concurrent_tasks": 2}, "codex-planner": {}}')
+module.materialize(kit, stale_ext, work / 'fixed')
+assert (work / 'fixed/skeleton/.agents/skills/browser-check/SKILL.md').read_text() == (stale_ext / 'skills/browser-check/SKILL.md').read_text()
+assert (work / 'fixed/skeleton/.agents/skills/verify/scripts/check.sh').exists()
+print('PASS extensions: 新しいキーに直すと通り、写すだけのスキルと監視スクリプトの planner は止めない')
 PY
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail

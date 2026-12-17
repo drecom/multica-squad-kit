@@ -539,6 +539,7 @@ pick() {
 	implement) suffix=implementer ;;
 	fix) suffix=fixer ;;
 	principal) suffix=principal ;;
+	planner) [[ $(jq 'has("claude-planner") or has("codex-planner")' <<<"$roles") != true ]] || suffix=planner ;;
 	esac
 	if [[ -n $suffix ]]; then
 		claude_role=claude-$suffix
@@ -549,6 +550,7 @@ pick() {
 			case $process in
 			implement) dispatch_args=(implement ${extra:+"$extra"}) ;;
 			fix) dispatch_args=(fix) ;;
+			planner) dispatch_args=(planner) ;;
 			principal)
 				if [[ $extra == 最終レビュー ]]; then
 					implemented=
@@ -824,6 +826,7 @@ answer_state() {
 	implement) suffix=implementer ;;
 	fix) suffix=fixer ;;
 	principal) suffix=principal ;;
+	planner) [[ $(jq 'has("claude-planner") or has("codex-planner")' <<<"$roles") != true ]] || suffix=planner ;;
 	esac
 	state= resume= text= reason=
 	limit_until=
