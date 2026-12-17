@@ -439,6 +439,9 @@ for runtime in claude codex; do
 		elif [[ $role == designer ]]; then
 			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-5 ]]; else [[ $model == gpt-6.2-sol ]]; fi
 			[[ $(template_field "$file" thinking_level) == high ]]
+		elif [[ $role == ci-monitor || $role == usage-monitor ]]; then
+			if [[ $runtime == claude ]]; then [[ $model == claude-haiku-5-5 ]]; else [[ $model == gpt-6-luna ]]; fi
+			[[ $(template_field "$file" thinking_level) == low ]]
 		else [[ $model == "$expected" ]]; fi
 		for field in thinking_level max_concurrent_tasks skills; do
 			[[ $role == orchestrator && $field == thinking_level && $runtime == codex ]] && continue
@@ -447,6 +450,13 @@ for runtime in claude codex; do
 	done
 done
 echo 'PASS templates: 片方だけのランタイムでは設計表のモデルへ移し、思考の深さ（Codex のリーダーを除く）・同時実行数・スキルを保つ'
+
+for role in ci-monitor usage-monitor; do
+	[[ $(template_field "$test_dir/all/$role" model) == gpt-6-luna ]]
+	[[ $(template_field "$test_dir/all/$role" thinking_level) == low ]]
+done
+[[ $(template_field "$test_dir/all/dependabot-merger" model) == gpt-6.2-sol ]]
+echo 'PASS templates: 両方のランタイムでは CI と使用上限の監視を GPT-6 Luna の low にし、dependabot-merger のモデルは変えない'
 
 for scenario in all runtime-claude-only; do
 	[[ $(template_field "$test_dir/$scenario/claude-planner" model) == claude-fable-5-2 ]]
@@ -1348,6 +1358,14 @@ grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の
 [[ $(grep -c '^| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+[[ $(grep -c '^| PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| Dependabot | Codex | Claude | Codex |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^CI の監視と使用上限の監視は、' "$root/manual.md") -eq 1 ]]
+manual_line=$(grep '^CI の監視と使用上限の監視は、' "$root/manual.md")
+for phrase in '実装のロールと同じものにする決まりの例外' 'GPT-6 Luna か Haiku 5.5' '思考の深さは `low` のまま'; do
+	[[ $manual_line == *"$phrase"* ]] || { echo "FAIL: manual.md の監視のモデルの段落に、次の句がない: $phrase" >&2; exit 1; }
+done
+echo 'PASS templates: 手引きの表と例外の段落が、CI の監視と使用上限の監視の軽いモデルを示し、Dependabot の行は実装と同じランタイムのまま'
 
 for dir in "$test_dir/"*/; do
 	file=$dir/orchestrator

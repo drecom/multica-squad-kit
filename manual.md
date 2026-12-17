@@ -400,10 +400,13 @@ Claude Code か Codex の片方だけのホストでも導入できる。質問�
 | Claude の実装・修正 | Claude | Claude | 外れる |
 | Codex の実装・修正 | Codex | 外れる | Codex |
 | レビューの 4 ロール | Codex | Claude | Codex |
-| PR の CI、Dependabot、使用上限の監視 | Codex | Claude | Codex |
+| PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |
+| Dependabot | Codex | Claude | Codex |
 | 最上位のロール | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |
 
 ある方へ移すロールのモデルは、そのランタイムの実装のロールと同じものにする。要件定義と最上位のロールは移さず、置いたランタイムの最上位のモデル（Fable 5.2 か GPT-6.3 Astra）で動かし、実装のロールのモデルには下げない。Claude の最上位を Codex のモデルで動かすと 2 体とも GPT-6.3 Astra になり、Fable 5.2 のロールがなくなるためである。
+
+CI の監視と使用上限の監視は、移すロールのモデルをそのランタイムの実装のロールと同じものにする決まりの例外である。2 つは決まった手順の仕事なので、どの構成でもそのランタイムの軽いモデル（GPT-6 Luna か Haiku 5.5）で動かし、思考の深さは `low` のままにする。
 
 思考の深さ・同時実行数・指示・スキル・環境はロールごとに変えない。原本で確認したモデルだけを使い、思考の深さは作業の重さに合わせた値なので、ランタイムが変わっても保つ。
 
