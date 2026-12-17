@@ -1597,7 +1597,7 @@ head_checks() {
 }
 
 design_version_check() {
-	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status
+	local issue=$1 leader=$2 watch="$script_dir/squad-pr-watch" approved out line status ws=$' \t\n\v\f\r'
 	approved=$(jq -r --arg leader "$leader" --slurpfile judge "$work/judge.json" '
 		[.[] | select(.author_type == "agent" and .author_id == $leader)] | sort_by(.created_at)
 		| [ .[] | ($judge[0].lines[.id] // [])[] | .[1] ]
@@ -1606,12 +1606,12 @@ design_version_check() {
 		' "$work/comments.json" 2>/dev/null) || stop_leader '設計の確認の行を、タスクのコメントから読めない'
 	[[ $approved != 旧形式 ]] || stop_leader '設計の確認: 通った の行がない。マージを頼まず、今の設計の版で確認を頼む'
 	if [[ -n $approved ]]; then
-		[[ $approved =~ ^設計の確認:\ 通った\ [^[:space:]　]+\ ([0-9a-f]{12})$ ]] || stop_leader "設計の確認の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
-		approved=${BASH_REMATCH[1]}
+		[[ $approved =~ ^設計の確認:\ 通った\ ([^$ws]+)\ ([0123456789abcdef]{12})$ && ${BASH_REMATCH[1]} != *　* ]] || stop_leader "設計の確認の行を読めない（${approved}）。マージを頼まず、設計の版を確認する"
+		approved=${BASH_REMATCH[2]}
 		status=0
 		out=$("$watch" design-version "$issue" 2>/dev/null) || status=$?
 		line=$(grep -m1 '^設計の版:' <<<"$out" || true)
-		((status == 0)) && [[ $line =~ ^設計の版:\ ([0-9a-f]{12})$ ]] || stop_leader "設計の版を読めない（${line:-出力に設計の版の行がない}）。マージを頼まず、設計の版を確認する"
+		((status == 0)) && [[ $line =~ ^設計の版:\ ([0123456789abcdef]{12})$ ]] || stop_leader "設計の版を読めない（${line:-出力に設計の版の行がない}）。マージを頼まず、設計の版を確認する"
 		[[ ${BASH_REMATCH[1]} == "$approved" ]] || stop_leader "PR の本文の設計の版（${BASH_REMATCH[1]}）が確認した設計の版（${approved}）と違う。マージを頼まず、設計との差として回す"
 	fi
 }
