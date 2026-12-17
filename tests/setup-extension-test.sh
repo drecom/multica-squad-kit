@@ -52,6 +52,38 @@ if run_extension "$test_dir" --extension ''; then exit 1; fi
 grep -qF '使い方: bash setup.sh [--extension' "$test_dir/err"
 [[ ! -e $test_dir/ext-state && ! -s $TEST_CALLS ]]
 echo 'PASS setup: 値のない・重なった --extension と、ほかの引数は使い方を出して止まる'
+stale=$test_dir/callers/stale
+old_key='古いロールのキー planner は使えません。claude-planner か codex-planner に直してください。'
+mkdir -p "$stale/instructions" "$stale/agents" "$stale/skills/verify" "$stale/skills/browser-check" "$stale/monitor"
+cp "$test_dir/package/VERSION" "$stale/kit-version"
+printf '%s\n' '{"qa":{"instructions_file":"instructions/qa.md"}}' >"$stale/additions.json"
+printf '%s\n' 'Ask {{agent.planner.name}}.' >"$stale/instructions/qa.md"
+ext_deny "$stale" "拡張: instructions/qa.md:1: $old_key"
+printf '%s\n' '<!-- IF planner -->' 'Ask.' '<!-- ENDIF -->' >"$stale/instructions/qa.md"
+ext_deny "$stale" "拡張: instructions/qa.md:1: $old_key"
+printf '%s\n' '<!-- IF claude-planner codex-planner -->' 'Ask {{agent.claude-planner.name}}.' '<!-- ENDIF -->' >"$stale/instructions/qa.md"
+printf '%s\n' '{"planner":{}}' >"$stale/additions.json"
+ext_deny "$stale" "拡張: additions.json:1: $old_key"
+printf '%s\n' '{"claude-planner":{"instructions_file":"instructions/qa.md"}}' >"$stale/additions.json"
+printf '%s\n' 'Plan.' >"$stale/agents/planner.md"
+ext_deny "$stale" "拡張: agents/planner.md:1: $old_key"
+rm "$stale/agents/planner.md"
+for role in claude-planner codex-planner; do
+ printf '%s\n' 'Plan.' >"$stale/agents/$role.md"
+ ext_deny "$stale" '原本のロールは置き換えられません'
+ rm "$stale/agents/$role.md"
+done
+printf '%s\n' '---' 'name: verify' 'description: Project verification' '---' '' 'Ask {{agent.planner.name}}.' >"$stale/skills/verify/SKILL.md"
+ext_deny "$stale" "拡張: skills/verify/SKILL.md:6: $old_key"
+echo 'PASS setup: 拡張の古いロールのキー planner は、ファイルと行を示して、CLI と保存の前に止まる'
+printf '%s\n' '---' 'name: verify' 'description: Project verification' '---' '' 'Ask {{agent.codex-planner.name}}.' >"$stale/skills/verify/SKILL.md"
+printf '%s\n' '---' 'name: browser-check' 'description: Project browser checks' '---' '' 'Ask {{agent.planner.name}}.' >"$stale/skills/browser-check/SKILL.md"
+printf '%s\n' '#!/bin/bash' '# multica-squad-kit-managed' 'echo {{agent.planner.name}}' >"$stale/monitor/squad-custom-check"
+TEMPLATE_STATE_ROOT="$test_dir/stale-state" run_extension "$test_dir" --extension "$stale"
+jq -e '.project_key=="demo"' "$test_dir/stale-state/ws-a/demo.json" >/dev/null
+grep -q TEST-project-prepared "$test_dir/out"
+echo 'PASS setup: 新しいキーに直すと通り、写すだけのスキルと監視スクリプトの planner では止まらない'
+: >"$TEST_CALLS"
 base_input yes
 run
 grep -qF '? 拡張のディレクトリ' "$test_dir/err"
