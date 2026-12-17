@@ -4582,6 +4582,8 @@ elif mode == "merge_requested":
             print("pending " + " ".join(unread))
             sys.exit(0)
     for entry in uncounted_list(r):
+        if entry["kind"] == "info":
+            continue
         print(f"{NOTICE_LINE} {entry['id']} {entry['line']} 行目: {entry['reason']}", file=sys.stderr)
     print(answer)
 elif mode == "second_line_counted":
@@ -4910,6 +4912,10 @@ squad_cli_state() {
 		state=$(squad_cli_control state "$comments" "$leaders" null '' $started) || return 1
 	fi
 	[[ -z $state ]] || printf '%s\n' "$state"
+}
+
+squad_cli_uncounted_lines() {
+	jq -r --arg own "${1-}" '.uncounted[]? | select(.kind != "info" or .id == $own) | "数えない行: \(.id) \(.line) 行目: \(.reason)"'
 }
 
 squad_cli_wakeups() {

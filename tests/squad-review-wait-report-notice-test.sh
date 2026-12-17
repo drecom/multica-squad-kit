@@ -66,11 +66,12 @@ build_comments $both |
 nominated_at_3 round3 round3
 run_report round3
 expect_exit 0
-for row in "human-note 1 行目: ${reason}" "role-result 3 行目: ${reason}" "round3 2 行目: ${reason}"; do
-	[[ $(<"$test_dir/error") == *"数えない行: ${row}"* ]] || { printf '標準エラーに「%s」がない: %s\n' "$row" "$(<"$test_dir/error")" >&2; exit 1; }
+[[ $(<"$test_dir/error") == *"数えない行: round3 2 行目: ${reason}"* ]] || { printf '標準エラーに字下げの依頼の行がない: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }
+for id in human-note role-result; do
+	[[ $(<"$test_dir/error") != *"数えない行: ${id} "* ]] || { printf '標準エラーに info の行 %s がある: %s\n' "$id" "$(<"$test_dir/error")" >&2; exit 1; }
 done
 expect_notice_posts round3 round3 "2:${reason}"
-echo 'PASS report: 人間のコメント・ロールの結果・字下げの依頼の数えない行を標準エラーに出し、知らせは 3 件目だけに書く'
+echo 'PASS report: 字下げの依頼の数えない行だけを標準エラーに出し、人間のコメントとロールの結果の行は出さず、知らせは 3 件目だけに書く'
 
 two_body="${bad_body}
 > 返事を待つロール: [@qa](mention://agent/$b)"
@@ -168,3 +169,24 @@ for value in null '""' '"  "'; do
 	expect_no_decide
 done
 echo 'PASS report: 前の知らせの実行 ID が null・空文字列・空白だけでも、止まらずに新しい知らせを書く'
+
+reset_calls
+build_comments $both >"$test_dir/comments.json"
+printf '/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n確認したこと: 依頼の範囲を使わず、ロールの指示のとおりに読んだ\n' >"$test_dir/result.md"
+run_report round
+expect_exit 0
+[[ $(<"$test_dir/error") != *'数えない行:'* ]] || { printf '新しい書き方の文が数えない行に挙がった: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }
+echo 'PASS report: 確認したことに依頼の範囲を使わず読んだと書いた結果は、数えない行に挙がらない'
+
+reset_calls
+build_comments $both >"$test_dir/comments.json"
+printf '/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n  確認したコミット: 字下げ\n' >"$test_dir/result.md"
+build_comments $both | with_raw posted-1 "$b" agent 11 $'/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n  確認したコミット: 字下げ\n\n返事の回: round\n' >"$test_dir/comments.2.json"
+cp "$test_dir/comments.2.json" "$test_dir/comments.json"
+build_comments $both >"$test_dir/comments.1.json"
+nominated_at_3 round round "$test_dir/comments.2.json" 17
+run_report round
+expect_exit 0
+own_lines=$(grep -c '^数えない行: ' "$test_dir/error" || true)
+[[ $own_lines == 1 && $(<"$test_dir/error") == *'数えない行: posted-1 '* ]] || { printf '自分が投稿した結果の info の行は 1 回だけ出る: %s\n' "$(<"$test_dir/error")" >&2; exit 1; }
+echo 'PASS report: 自分が投稿した結果の info の数えない行は、その実行の標準エラーに 1 回だけ出る'

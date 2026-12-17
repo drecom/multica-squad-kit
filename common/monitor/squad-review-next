@@ -1276,7 +1276,7 @@ request() {
 	done < <(jq -r '.[]' <<<"$selected")
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
-		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
+		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
 	local previous range_lines='' number
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
@@ -1974,7 +1974,7 @@ decide() {
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
 		stop_leader "回を認められない（$(jq -r --arg round "$round" '.rounds[$round].reason // "回のコメントでない"' "$work/judge.json")）"
 	fi
-	jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' "$work/judge.json" >&2 || dfail '数えない行を読めない'
+	squad_cli_uncounted_lines <"$work/judge.json" >&2 || dfail '数えない行を読めない'
 	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null || started_record "$issue" "$work"; then
 		echo '次の依頼: 書き済み'
 		return 0

@@ -211,3 +211,20 @@ state=$(squad_cli_control state "$(<"$test_dir/comments.json")" '["orchestrator"
 jq -e '.returned == ["'"$a"'"] and .next_ids == [] and .claim_ids == [] and all(.uncounted[]; .id == "hidden")' <<<"$state" >/dev/null \
 	|| { printf '投稿した行が数える行か数えない行になった: %s\n' "$state" >&2; exit 1; }
 echo 'PASS status: status の出力と止まりの知らせを /note で投稿しても、数える行は増えず、数えない行の知らせも出ない'
+
+reset_calls
+printf '[]' >"$test_dir/runs.json"
+round_comments
+with_raw info-result "$a" agent 5 $'/note\n結果\n  確認したコミット: abc\n返事の回: round' <"$test_dir/comments.json" \
+	| with_raw bad-round orchestrator agent 6 $'見直しの種類: 診断\n  返事を待つロール: [@qa](mention://agent/'"$b"')' >"$test_dir/info-comments.json"
+cp "$test_dir/info-comments.json" "$test_dir/comments.json"
+for pass in 1 2; do
+	bash "$script" status test-issue >/dev/null 2>"$test_dir/status-$pass"
+done
+for pass in 1 2; do
+	[[ $(<"$test_dir/status-$pass") != *'数えない行: info-result '* ]] \
+		|| { printf '%s 回目に info の行が出た: %s\n' "$pass" "$(<"$test_dir/status-$pass")" >&2; exit 1; }
+	[[ $(<"$test_dir/status-$pass") == *'数えない行: bad-round 2 行目: '* ]] \
+		|| { printf '%s 回目に依頼の行が出ない: %s\n' "$pass" "$(<"$test_dir/status-$pass")" >&2; exit 1; }
+done
+echo 'PASS status: 結果のコメントの info の数えない行は 2 回実行しても標準エラーに出ず、依頼の行は毎回出る'

@@ -1277,10 +1277,10 @@ assert not any(line.startswith("| ") and "`読む範囲:" in line for line in re
 
 reply = (refs / "review-reply.md").read_text().split("## レビューと E2E の返事を返す\n", 1)[1].split("\n## ", 1)[0]
 assert "`squad-review-wait scope <タスク> <依頼のコメント>`" in reply, "scope を実行する手順がない"
-assert reply.index("`squad-review-wait scope") < reply.index("読む範囲の行を使わなかった"), "scope の前に従わない場合の書き方がある"
+assert reply.index("`squad-review-wait scope") < reply.index("依頼の範囲を使わず、ロールの指示のとおりに読んだと書く"), "scope の前に従わない場合の書き方がある"
 follow = reply.split("`squad-review-wait scope <タスク> <依頼のコメント>`", 1)[1].split("\n\n", 1)[0]
-assert "終了コードが 0 のときだけ" in follow and "2 も含めて従わない" in follow, follow
-assert "`読む範囲の行を使わなかった`" in follow and "確認したこと" in follow, follow
+assert "終了コードが 0 のときだけ" in follow and "2 も含めて従わず" in follow, follow
+assert "確認したことに、依頼の範囲を使わず、ロールの指示のとおりに読んだと書く" in follow and "読む範囲" not in follow.split("確認したこと", 1)[1], follow
 assert "読み始める前に `squad-review-wait scope" in reply, "scope を読み始める前に実行する手順でない"
 assert not any(re.match(r"\d\. ", line) for line in reply.splitlines()), "返事の手順に条件の列がある"
 assert not any(line.startswith("| ") for line in reply.splitlines()), "返事の手順に確認の表がある"
