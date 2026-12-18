@@ -24,7 +24,7 @@ echo 'PASS followup: スクワッド更新の失敗を返し、再実行で続�
 reset_db
 TEST_FAIL='squad member add' deny; no_autopilot_writes
 run
-[[ $(jq length "$TEST_DB/roster.json") == 18 ]]
+[[ $(jq length "$TEST_DB/roster.json") == 19 ]]
 echo 'PASS followup: メンバー追加の失敗後も、再実行で重複なくロールの一覧がそろう'
 reset_db
 TEST_FAIL='autopilot trigger-add' deny
@@ -36,7 +36,7 @@ echo 'PASS followup: 作成後のトリガー追加で失敗しても、再実�
 echo 'PASS followup: 不正なオートパイロット一覧を未作成と扱わず、重ねて作らない'
 
 reset_db
-export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
+export TEST_DISABLED='codex-planner codex-implementer codex-fixer codex-principal'
 run
 jq -e 'length==15 and all(.[]; .member_id|startswith("agent-codex-")|not)' "$TEST_DB/roster.json" >/dev/null
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]

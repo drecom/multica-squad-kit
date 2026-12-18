@@ -153,7 +153,7 @@ elif event == ('agent', 'create'):
 elif event == ('agent', 'update'):
     result = record('agents', args[2])
     for flag in ('model', 'runtime-id', 'thinking-level', 'description',
-                 'instructions', 'permission-mode'):
+                 'instructions', 'permission-mode', 'name'):
         if f'--{flag}' in args:
             result[flag.replace('-', '_')] = option(f'--{flag}')
     if '--max-concurrent-tasks' in args:
@@ -186,6 +186,9 @@ elif tuple(args[:3]) == ('squad', 'member', 'list'):
 elif tuple(args[:3]) == ('squad', 'member', 'add'):
     db['roster'].append(dict(member_id=option('--member-id'),
                              member_type=option('--type'), role=option('--role')))
+elif tuple(args[:3]) == ('squad', 'member', 'remove'):
+    db['roster'] = [member for member in db['roster']
+                    if (member['member_id'], member['member_type']) != (option('--member-id'), option('--type'))]
 elif event == ('autopilot', 'list'):
     result = dict(autopilots=db['autopilots'])
 elif event == ('autopilot', 'create'):

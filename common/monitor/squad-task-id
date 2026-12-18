@@ -8,6 +8,9 @@ if [ "$#" -ne 0 ]; then
 fi
 
 bin_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+if [ -n "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-ctype-lib" 2>/dev/null)" ]; then
+	. "$bin_dir/squad-ctype-lib"
+fi
 unreadable() {
 	echo 'squad-task-id: 実行の ID を確認できません（モジュールを読み込めない）。' >&2
 	exit 1

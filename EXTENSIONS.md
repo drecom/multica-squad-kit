@@ -42,9 +42,11 @@ extension/
 
 `agents` は原本にないロールを、`common/agents/FORMAT` と同じ形式で置く。追加したロールは毎回登録し、指示を再実行する。
 
-- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 13 ロールだけで、拡張からは原本の共通スキルを変えられない
+- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 14 ロールだけで、拡張からは原本の共通スキルを変えられない
 - ファイル名をロールのキーにし、名前を `{{project_key}}-helper-{{member_key}}` の形にする
-- `claude-principal` と `codex-principal` は原本の最上位のロールが使うキーなので、拡張のロールには使えない。同じ名前のファイルを置くと、登録の前に止まる
+- `claude-planner` と `codex-planner` は要件を決めるロール、`claude-principal` と `codex-principal` は最上位のロールが使うキーなので、拡張のロールには使えない。同じ名前のファイルを置くと、登録の前に止まる
+- `planner` は要件を決めるロールの古いキーで、使えない。拡張に残っていると、登録の前にファイルと行を示して止まるので、`claude-planner` か `codex-planner` に直す
+  - 見る場所: `agents/`・`instructions/`・`autopilots.md` の差し込みと条件のマーク・`skills/verify/SKILL.md` の差し込み・`additions.json` のキー・`agents/planner.md`
 - モデルの条件分岐なども原本と同じ形式を使える。片方だけのランタイムで導入するプロジェクトでは、`runtime-claude` と `runtime-codex` のマークでモデルを分ける
 - 使うランタイムにないモデルのロールは、登録前に止まる
 

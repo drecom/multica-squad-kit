@@ -6,15 +6,15 @@ source "$root/tests/project-test-lib.sh"
 reset_db
 run
 grep -qx "followup after agents" "$test_dir/out"
-for index in $(seq 0 17); do grep -qF "エージェント $index/17（ID の準備" "$test_dir/err"; done
+for index in $(seq 0 18); do grep -qF "エージェント $index/18（ID の準備" "$test_dir/err"; done
 for phase in 設定 公開; do
- for index in $(seq 0 17); do grep -qF "エージェントの$phase $index/17" "$test_dir/err"; done
+ for index in $(seq 0 18); do grep -qF "エージェントの$phase $index/18" "$test_dir/err"; done
 done
-[[ $(grep -c '^エージェント [0-9]*/17（ID の準備' "$test_dir/err") == 18 ]]
-echo 'PASS progress: 17ロールのID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
+[[ $(grep -c '^エージェント [0-9]*/18（ID の準備' "$test_dir/err") == 19 ]]
+echo 'PASS progress: 18ロールのID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
 
-grep -qE "^✔ .*  \+17 エージェント  \+1 スクワッド\$" "$test_dir/out"
-[[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 18 ]]
+grep -qE "^✔ .*  \+18 エージェント  \+1 スクワッド\$" "$test_dir/out"
+[[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 19 ]]
 jq -es 'all(.[]|select(.name|startswith("demo-")); .permission_mode=="public_to" and (.instructions|contains("squad-a")) and (.instructions|contains("agent-demo-orchestrator-owner")) and (.instructions|contains("{{")|not))' "$TEST_DB"/agents/*.json >/dev/null
 jq -es --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
  all(.[]|select(.name|startswith("demo-"));
@@ -27,7 +27,7 @@ printf 'example/project\nexample/second\nexample/third\n' >"$test_dir/expected-r
 cmp "$test_dir/expected-repos" "$TEMPLATE_AGENT_HOME/allowed-repos.d/project-a"
 jq -e 'length==3 and .[1].resource_ref.url=="git@github.com:EXAMPLE/SECOND.git" and .[2].resource_ref.url=="https://github.com/example/third"' "$TEST_DB/resources.json" >/dev/null
 [[ $(jq -s '[.[]|select(.[0:3]==["project","resource","add"])]|length' "$TEST_DB/calls") == 2 ]]
-jq -e '.model=="gpt-6.2-sol" and .max_concurrent_tasks==1' "$TEST_DB/agents/agent-demo-usage-monitor-owner.json" >/dev/null
+jq -e '.model=="gpt-6-luna" and .max_concurrent_tasks==1' "$TEST_DB/agents/agent-demo-usage-monitor-owner.json" >/dev/null
 jq -e '.CLAUDE_CONFIG_DIR!=null and .CLAUDE_CODE_SHELL==null and .CLAUDE_ENV_FILE==null and .DISABLE_AUTOUPDATER=="1" and .CLAUDE_CODE_DISABLE_BACKGROUND_TASKS==null and .CLAUDE_CODE_DISABLE_CRON==null' "$TEST_DB/env/agent-demo-usage-monitor-owner.json" >/dev/null
 jq -e --arg env "$TEMPLATE_AGENT_HOME/template/shell/project-a/env.sh" '.CLAUDE_CODE_SHELL=="/bin/zsh" and .ENABLE_CLAUDEAI_MCP_SERVERS=="false" and .CLAUDE_ENV_FILE==$env and .CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=="1" and .CLAUDE_CODE_DISABLE_CRON=="1" and .DISABLE_AUTOUPDATER=="1"' "$TEST_DB/env/agent-demo-orchestrator-owner.json" >/dev/null
 jq -e '.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS==null and .CLAUDE_CODE_DISABLE_CRON==null and .DISABLE_AUTOUPDATER==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
@@ -42,7 +42,7 @@ jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-dem
 for role in security-reviewer performance-reviewer; do
  jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
-echo 'PASS completion: 成功したエージェント17件とスクワッド1件だけを作成件数に出す'
+echo 'PASS completion: 成功したエージェント18件とスクワッド1件だけを作成件数に出す'
 echo 'PASS project: 初回はホスト準備後に private と停止指示と環境を作り、全 ID と指示検証後に割り当て、最後に公開する'
 ! jq -es 'any(.[]; .[0:2]==["squad","update"] or .[0:2]==["squad","member"] or .[0]=="autopilot")' "$TEST_DB/calls" >/dev/null
 echo 'PASS project: プロジェクトの登録でスクワッドの器を作り、設定の反映を最後に行う'

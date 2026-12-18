@@ -172,3 +172,14 @@ expect_status 3
 expect_out "$(wait_answer_line implement $((now + 5000)) "$now" $((now + 5000)) DEMO-1 "$both_near")"
 expect_wake_at $((now + 5000))
 echo 'PASS usage-wait pick: 両ランタイムの構成でも、両方上限に近ければ「待つ」の記録で待つ'
+
+reset
+set_roster claude-planner codex-planner orchestrator
+put_page claude-planner 1 "$(make_task r1 claude-planner "$f_at" "$reached_error")"
+set_models "$(fable_row 85 "$r_t")"
+printf 'ロール: codex-planner\n振り分け: Codex（理由）。Codex 週 10%%\n' >"$test_dir/dispatch-out"
+run planner
+expect_status 0
+grep -qxF 'ロール: codex-planner' "$test_dir/out"
+[[ $(dispatch_calls) == "planner --claude-model Fable --claude-limit-until $(iso "$r_t")" ]] || fail "dispatch の引数: $(dispatch_calls)"
+echo 'PASS usage-wait pick: claude-planner の上限のエラーの記録が効いていれば、その期限を squad-dispatch-pick に渡す'

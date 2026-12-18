@@ -42,6 +42,22 @@ run_answer implement 待つ ans1
 expect_none
 echo 'PASS usage-wait answer: 上限に近いとき、答えのコメントへの返信に記録の行を書き、マークを置く。期限は pick と同じ再開の時刻'
 
+for role in claude-planner codex-planner; do
+	answer_setup near
+	set_roster "$role" orchestrator
+	usage 90 $((now + 7200)) 10 $((now + 100000)) 90 $((now + 7200)) true
+	run_answer planner 待つ ans1
+	expect_status 0
+	[[ $(posted_count) == 1 ]]
+done
+answer_setup near
+set_roster claude-planner codex-planner orchestrator
+usage 90 $((now + 7200)) 10 $((now + 100000)) 90 $((now + 3000)) true
+run_answer planner 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 3000)) '上限に近い枠: Claude 週 90%、Codex 週 90%')"
+echo 'PASS usage-wait answer: 片方だけの planner でも両方の planner があっても、planner の答えを記録する'
+
 answer_setup near 7200
 touch "$test_dir/apply-writes"
 set_all task-a:DEMO-1:$now task-b:DEMO-2:none

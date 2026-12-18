@@ -310,7 +310,7 @@ git -C "$kit" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false
 printf '%s\n' '貢献の決まり（新）' >"$kit/CONTRIBUTING.md"
 printf '%s\n' '規則 a（新）' >"$kit/.agents/rules/a.md"
 printf '%s\n' '規則 b（新）' >"$kit/.agents/rules/b.md"
-printf '\n%s\n' 'PLANNER_NEW_MARKER' >>"$kit/common/agents/planner.md"
+printf '\n%s\n' 'PLANNER_NEW_MARKER' >>"$kit/common/agents/claude-planner.md"
 rm "$kit/.agents/rules/baseline"
 ln -s private/secret.txt "$kit/AGENTS.md"
 ln -s ../../private "$kit/.agents/rules/linked"
@@ -412,17 +412,17 @@ echo "PASS leader-eval self-check: @KIT:…@ は、許可された原本のパ�
 STUB_EDIT=1 run planner --role planner --scenes plan-1 --runs 1
 [[ $code == 0 ]] || fail "--role planner の評価が失敗しました（${code}）: $(cat "$test_dir/planner/stderr")"
 [[ $(calls planner | grep -c '^leader claude ') == 2 ]] || fail "--role planner: 実行するロールが今と新しいの 2 回ではありません"
-calls planner | grep -q "^leader claude $(front planner model) $(front planner thinking_level) " || fail "--role planner: ロールの指示の front matter のモデルで実行していません"
+calls planner | grep -q "^leader claude $(front claude-planner model) $(front claude-planner thinking_level) " || fail "--role planner: ロールの指示の front matter のモデルで実行していません"
 grep -q '^role: planner$' "$test_dir/planner/out/versions.txt" || fail "--role planner: versions.txt に role が出ません"
-if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/old/instructions.md"; then fail "--role planner: 今の指示に作業ツリーの planner.md が入っています"; fi
-grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/new/instructions.md" || fail "--role planner: 新しい指示に作業ツリーの planner.md が入っていません"
-planner_name=$(jq -r '.["agent.planner.name"]' "$eval_dir/values.json")
+if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/old/instructions.md"; then fail "--role planner: 今の指示に作業ツリーの claude-planner.md が入っています"; fi
+grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner/out/instructions/new/instructions.md" || fail "--role planner: 新しい指示に作業ツリーの claude-planner.md が入っていません"
+planner_name=$(jq -r '.["agent.claude-planner.name"]' "$eval_dir/values.json")
 for which in old new; do
-	grep -qF "**You are: $planner_name**" "$test_dir/planner/out/instructions/$which/instructions.md" || fail "--role planner: ${which} の前置きの名前が agent.planner. の値になっていません"
+	grep -qF "**You are: $planner_name**" "$test_dir/planner/out/instructions/$which/instructions.md" || fail "--role planner: ${which} の前置きの名前が agent.claude-planner. の値になっていません"
 done
 jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/runs.jsonl" >/dev/null || fail "--role planner: runs.jsonl に diff が出ています"
 if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分のセクションが出ています"; fi
-echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの planner.md で、planner の値の前置きで実行し、差分を採点へ渡さない"
+echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの claude-planner.md で、claude-planner の値の前置きで実行し、差分を採点へ渡さない"
 
 run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex
 expect_stop planner-codex "--role planner --runtime codex"

@@ -126,7 +126,7 @@ flowchart TD
 
 ## ロールの指示の索引を書く
 
-ロールの指示（`common/agents/*.md`）は、入口と索引にする。毎回読む文が決まりを足すたびに増えないよう、場面でだけ使う本文は、原本の 13 ロールでは共通スキル squad-handoff の `references/` の参照に置く。共通スキルを持たない監視の 3 ロールと拡張の独自のロールには当てない。大きさの上限は `tests/fixtures/base-size/limits.tsv` が持ち、`tests/base-size-check.py` が見る。
+ロールの指示（`common/agents/*.md`）は、入口と索引にする。毎回読む文が決まりを足すたびに増えないよう、場面でだけ使う本文は、原本の 14 ロールでは共通スキル squad-handoff の `references/` の参照に置く。共通スキルを持たない監視の 3 ロールと拡張の独自のロールには当てない。大きさの上限は `tests/fixtures/base-size/limits.tsv` が持ち、`tests/base-size-check.py` が見る。
 
 - ロールの指示に残すセクションは 7 つで、順は [`common/agents/FORMAT`](common/agents/FORMAT) に従う
   - 前付け、見出しと前書き
@@ -135,7 +135,7 @@ flowchart TD
 - `## 場面と読む所` は、前書きの 1 文のあとに `| 場面 | 読む所 |` の表を置く。1 行は 1 つの場面にする
 - 読む所は、`` `ファイル名.md` の「セクションの名前」 `` で書く
   - セクションの名前は、そのファイルの見出しと同じにする。見出しに「」を入れない
-- この 7 つのセクションの形を当てるのは、原本の 13 ロールだけ。リーダーは今ある `## 場面と手順` の形、監視の 3 ロールと拡張の独自のロールは今の形でよい
+- この 7 つのセクションの形を当てるのは、原本の 14 ロールだけ。リーダーは今ある `## 場面と手順` の形、監視の 3 ロールと拡張の独自のロールは今の形でよい
 - 決まりを足すときは、本文を参照に置き、索引に 1 行を足す。今ある行の読む所にセクションを足すだけで済むなら、行は増やさない
 - ランタイムやロールで変わる本文は、参照の中の条件を使わず、条件を名前にしたセクションに分ける。参照はひな形として展開されない
 - 本文を参照へ移すときは、`python3 tests/base-size-check.py roles . tests/fixtures/base-size` で、もとの行が残っているかを確認する
@@ -536,7 +536,7 @@ bash scripts/build-assets.sh --commit HEAD tmp/assets
 
 `MANIFEST` は、登録前にファイルの不足と改変を検出するための一覧である。PR の CI と Release は同じビルドを使い、対象のコミットから取り出したファイルで一覧とハッシュを生成し、配布物に入れる。Git は `MANIFEST` を追跡しない。
 
-開発用の作業ツリーで `setup.sh` を直接実行するときは、ルートで `bash scripts/manifest.sh` を実行してから実行する。原本を変更したら、開発用の一覧も生成し直す。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
+開発用の作業ツリーで `setup.sh` を直接実行するときは、ルートで `bash scripts/manifest.sh` を実行してから、`bash setup.sh --no-checkout` で実行する。`--no-checkout` を付けないと、最新のタグが今のコミットと違うとき、そのタグへ切り替わり、今のコミットを確認できない。原本を変更したら、開発用の一覧も生成し直す。Git の管理領域と `tmp/`、Python の実行で生まれる `__pycache__/` と `*.pyc`（`.gitignore` と同じ）は一覧から除く。
 
 Release を公開する前に、タグから取り出したファイルで `MANIFEST` を生成し、配布物を展開したものと照合する。既に `MANIFEST` を含むタグは、その一覧を含めて従来の方法で照合する。
 
@@ -1206,7 +1206,7 @@ python3 scripts/improve.py watch --project <プロジェクトの ID> --squad <�
 1. ホストの `multica auth status` でアカウントを確認する。`multica workspace member list --output json` で同じメールアドレスの `user_id` を調べ、`--watcher` に指定する
 2. 最初のパスだけ `--store` を省いて実行する。`multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で新しい記録を探す
 3. 記録のタイトル・プロジェクト・`creator_id`・`improve_store=true` を確認する。確認した ID を `--store` に指定して監視を登録する
-4. 掃除のオートパイロットを次のセクションの指示で登録する。プロジェクト・記録のタスク・監視のアカウント・要件を決めるロール・基準値のタスク・検証のスキルの ID を書く
+4. 掃除のオートパイロットを次のセクションの指示で登録する。プロジェクト・記録のタスク・監視のアカウント・要件を決めるロール（2 体あれば両方）・基準値のタスク・検証のスキルの ID を書く
 5. 検証のスキルの ID は `multica skill list --output json` で確認する
 
 ### 掃除のオートパイロットを登録する
@@ -1229,7 +1229,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 2. python3 scripts/improve.py logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <監視のアカウントの ID> --sweep-agent <自分のロールの ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
 3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意し、python3 scripts/improve.py drift --skill <検証のスキルの ID> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く
 4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。python3 scripts/improve.py classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
-5. 改善のタスクの一覧を JSON にして、results を実行する。--planner には自分のロールの ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
+5. 改善のタスクの一覧を JSON にして、results を実行する。--planner には要件を決めるロールの ID を渡し、2 体あるときは --planner を繰り返して 2 体の ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
 6. 「掃除で測る値」の手順で測定する。python3 scripts/improve.py hits --sweep <過去の写しと今回の記録を合わせたもの> で 2 つの割合を出す。ハーネスの量は「ハーネスの量」の手順で数える
 7. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけ、測った値を書く。あわせて「ハーネスの量」の 5 つの値を表で書く。基準値のタスク <基準値のタスクの ID> の添付を使い、3 ファイルの SHA-256 が合うことを確認する
 8. tmp/improve/improve-log.tsv を添付し、呼ぶ人間をメンションして in_review にする。done にしない

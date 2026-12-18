@@ -2,9 +2,9 @@
 name: "{{project_key}}-usage-monitor-{{member_key}}"
 description: 使うランタイムの使用上限が近いときと戻ったときにタスクで知らせる
 <!-- IF runtime-codex -->
-model: gpt-6.2-sol
+model: gpt-6-luna
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-haiku-5-5
 <!-- ENDIF -->
 thinking_level: low
 max_concurrent_tasks: 1

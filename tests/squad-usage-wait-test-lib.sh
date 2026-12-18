@@ -11,7 +11,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin"
-cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-usage-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-usage-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-usage-lib" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
 
@@ -200,7 +200,8 @@ fixture agent-get | jq '. as $base | [
 	["claude-implementer", "claude-sonnet-5-5"], ["codex-implementer", "gpt-6.2-sol"],
 	["claude-fixer", "claude-sonnet-5-5"], ["codex-fixer", "gpt-6.2-sol"],
 	["claude-principal", "claude-fable-5-2"], ["codex-principal", "gpt-6.2-sol"],
-	["planner", "claude-opus-5-5"], ["designer", "gpt-6.2-sol"]
+	["planner", "claude-opus-5-5"], ["designer", "gpt-6.2-sol"],
+	["claude-planner", "claude-fable-5-2"], ["codex-planner", "gpt-6.2-sol"]
 	| . as [$role, $model] | $base + {id: $role, name: ("demo-" + $role + "-test"), model: $model, archived_at: null}
 ] + [
 	$base + {id: "archived-codex-implementer", name: "demo-codex-implementer-test", model: "gpt-6.2-sol", archived_at: "2026-01-01T00:00:00Z"},

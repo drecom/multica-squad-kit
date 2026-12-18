@@ -126,16 +126,31 @@ printf '設計の版: 読めない（本文に ## 設計 の行がない）\n' >
 run final-1
 expect_leader '設計の版を読めない'
 expect_nothing_written
-for bad in '0123456789abc' '0123456789AB' '0123456789a' '0123456789abx'; do
+approval_line() {
 	reset
 	final_ok
-	add dv-approved orchestrator $'設計の確認: 通った claude-principal '"$bad" ""
+	add dv-approved orchestrator "設計の確認: 通った $1" ""
 	printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
 	echo 0 >"$test_dir/dv-status"
 	run final-1
-	expect_leader '設計の確認の行を読めない'
-	expect_nothing_written
+}
+for locale in none C C.UTF-8; do
+	(
+		unset LANG "${!LC_@}"
+		[[ $locale == none ]] || export LC_ALL=$locale
+		for roles in 'claude-principal、codex-principal' 'code-reviewer、claude-principal、codex-principal' claude-principal; do
+			approval_line "$roles 0123456789ab"
+			expect_status 0
+			[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "ロケール ${locale}: ロール「${roles}」の行で依頼が書かれない: $(<"$test_dir/out")"
+		done
+		for line in 'claude-principal　codex-principal 0123456789ab' 'claude-principal、codex　principal 0123456789ab' \
+			'claude-principal 0123456789abc' 'claude-principal 0123456789AB' 'claude-principal 0123456789a' 'claude-principal 0123456789abx'; do
+			approval_line "$line"
+			expect_leader '設計の確認の行を読めない'
+		done
+	)
 done
+echo 'PASS review-next-decide: 設計の確認の行は、ロケールがなくても C でも UTF-8 でも、「、」でつないだロールを読み、全角空白のロールと形の違う設計の版で止まる'
 reset
 final_ok
 echo 1 >"$test_dir/dv-status"

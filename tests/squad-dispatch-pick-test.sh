@@ -701,7 +701,109 @@ echo 1 >"$test_dir/status"
 run_pick 0 codex-implementer implement 小さい --claude-model Fable --claude-limit-until "$limit_t"
 echo 'PASS 上限のエラーの記録: --claude-limit-until が先なら Claude を除き（--allow-near でも）、過ぎた期限は見ず、Codex を読めなくても Codex を選び、両方が除かれると再開は早い方'
 
-for args in '' 'other' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude' '--claude-model' '--claude-model Fable' 'implement 小さい --claude-model' 'implement --claude-model fable' 'implement --claude-model Fable-5' 'implement --claude-model Fable2' 'implement --claude-model --allow-near' 'implement --claude-model Fable extra' 'fix 小さい --claude-model Fable' 'principal Claude Codex --claude-model Fable' 'implement --claude-model Fable --claude-model' 'implement --claude-limit-until' 'implement --claude-limit-until 2026-10-28' 'implement --claude-limit-until 2026-10-28T00:00:00' 'implement --claude-limit-until x --claude-model Fable' 'fix 小さい --claude-limit-until 2026-10-28T00:00:00Z' 'implement --claude-limit-until --allow-near'; do
+fixtures
+fable 79
+run_pick 0 claude-planner planner --claude-model Fable
+assert_line '振り分け: Claude（Fable の planner を選べるため、Claude の planner へ回した）。Claude 週 20%（使ってよい量 40%）・5 時間 10%・Fable 週 79%、Codex 週 50%（使ってよい量 40%）'
+change '.claude.week.used_percent = 70 | .codex.week.used_percent = 20'
+run_pick 0 claude-planner planner --claude-model Fable
+change '.codex.week.used_percent = 85'
+run_pick 0 claude-planner planner --claude-model Fable
+assert_line '振り分け: Claude（Fable の planner を選べるため、Claude の planner へ回した）。'
+run_pick 0 claude-planner planner --claude-model Fable --allow-near
+assert_line '振り分け: Claude（Fable の planner を選べるため、Claude の planner へ回した）。'
+fixtures
+change '.codex.week.used_percent = 20'
+run_pick 0 claude-planner planner --claude-model Fable
+assert_line '振り分け: Claude（Fable の planner を選べるため、Claude の planner へ回した。Fable の週の枠の行がなかった）。'
+echo 'PASS planner: Claude が上限に近くなければ、余りの量と Codex の状態によらず Claude'
+
+for near in fable week session all; do
+	fixtures
+	fable 10
+	case "$near" in
+	fable) fable 85; cause='Claude Fable 週 85%' ;;
+	week) change '.claude.week.used_percent = 80'; cause='Claude 週 80%' ;;
+	session) change '.claude.session.used_percent = 90'; cause='Claude 5 時間 90%' ;;
+	all) fable 100; change '.claude.week.used_percent = 85 | .claude.session.used_percent = 90'; cause='Claude 週 85%・5 時間 90%・Fable 週 100%' ;;
+	esac
+	run_pick 0 codex-planner planner --claude-model Fable
+	assert_line "振り分け: Codex（${cause} のため、Codex の planner へ回した）。"
+	run_pick 0 codex-planner planner --claude-model Fable --allow-near
+	assert_line "振り分け: Codex（${cause} のため、Codex の planner へ回した）。"
+	change '.codex = {error: "codex が見つからない"}'
+	echo 1 >"$test_dir/status"
+	run_pick 0 codex-planner planner --claude-model Fable
+	assert_line "振り分け: Codex（${cause} のため、Codex の planner へ回した。Codex: codex が見つからない）。"
+done
+echo 'PASS planner: Claude の週・5 時間・Fable の週が 80% 以上なら Codex。Codex を読めなくても Codex'
+
+fixtures
+run_pick 0 codex-planner planner --claude-model Fable --claude-limit-until "$limit_t"
+assert_line "振り分け: Codex（${limit_note} のため、Codex の planner へ回した。Fable の週の枠の行がなかった）。"
+fable 85
+run_pick 0 codex-planner planner --claude-model Fable --claude-limit-until "$limit_t"
+assert_line "振り分け: Codex（Claude Fable 週 85%、${limit_note} のため、Codex の planner へ回した）。"
+for unread in '.claude = {error: "claude が見つからない"}' '.codex = {error: "codex が見つからない"}' '.claude = {error: "claude が見つからない"} | .codex = {error: "codex が見つからない"}'; do
+	fixtures
+	change "$unread"
+	echo 1 >"$test_dir/status"
+	run_pick 0 codex-planner planner --claude-model Fable --claude-limit-until "$limit_t"
+	assert_line "${limit_note} のため、Codex の planner へ回した。"
+done
+fixtures
+fable 10
+run_pick 0 claude-planner planner --claude-model Fable --claude-limit-until 2026-10-26T00:00:00Z
+if grep -Fq '上限のエラーの記録' "$test_dir/out"; then echo 'FAIL: 過ぎた期限を効かせた' >&2; exit 1; fi
+echo 'PASS planner: 上限のエラーの記録が効いていれば Codex で、理由に記録を書く。Claude を読めなくても同じ'
+
+for failure in claude_error both_error invalid_json stale codex_near; do
+	fixtures
+	case "$failure" in
+	claude_error) change '.claude = {error: "claude が見つからない"}'; reason='Claude: claude が見つからない' ;;
+	both_error) change '.claude = {error: "claude が見つからない"} | .codex = {error: "codex が見つからない"}'
+		echo 1 >"$test_dir/status"; reason='Claude: claude が見つからない。Codex: codex が見つからない' ;;
+	invalid_json) echo mock-private-diagnostic >"$test_dir/usage.json"; reason='使用率の出力を JSON として読めなかった' ;;
+	stale) change '.read_at = "2026-10-26T23:29:59Z"'; reason='使用率が 30 分より古い' ;;
+	codex_near) change '.claude = {error: "claude が見つからない"} | .codex.week.used_percent = 85'; reason='Claude: claude が見つからない' ;;
+	esac
+	run_pick 0 claude-planner planner --claude-model Fable
+	assert_line "振り分け: Claude（Claude の使用率を読めないため、Fable の planner のままにした。${reason}）。"
+	if grep -q 'mock-private-diagnostic' "$test_dir/out" "$test_dir/err"; then exit 1; fi
+done
+fixtures
+change '.codex = {error: "codex が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 claude-planner planner --claude-model Fable
+assert_line '振り分け: Claude（Fable の planner を選べるため、Claude の planner へ回した。Codex: codex が見つからない。Fable の週の枠の行がなかった）。'
+echo 'PASS planner: Claude を読めず記録がなければ Claude。Codex だけ読めないときは Fable を選べる扱い'
+
+fixtures
+fable 85
+change '.codex.week.used_percent = 85 | .codex.week.resets_at = "2026-11-10T00:00:00Z"'
+run_pick 2 なし planner --claude-model Fable
+assert_line '振り分け: なし（Claude は Fable の週の使用率が 80% 以上。Codex は週の使用率が 80% 以上）。'
+assert_line '再開: 1793577600'
+run_pick 0 claude-planner planner --claude-model Fable --allow-near
+assert_line '振り分け: Claude（Claude は Fable の週の使用率が 80% 以上。Codex は週の使用率が 80% 以上。両方のランタイムが上限に近いので、人間の答えで選んだ）。'
+change '.codex.week.used_percent = 80 | .claude.week.used_percent = 99'
+run_pick 0 claude-planner planner --claude-model Fable --allow-near
+fable 100
+run_pick 0 codex-planner planner --claude-model Fable --allow-near
+assert_line "$reason_near"
+change '.codex.week.used_percent = 100'
+run_pick 2 なし planner --claude-model Fable --allow-near
+fable 85
+run_pick 0 claude-planner planner --claude-model Fable --allow-near
+fixtures
+change '.claude = {error: "claude が見つからない"} | .codex.week.used_percent = 85'
+echo 1 >"$test_dir/status"
+run_pick 2 なし planner --claude-model Fable --claude-limit-until "$limit_t"
+assert_line "振り分け: なし（${limit_note}。Codex は週の使用率が 80% 以上。Claude: claude が見つからない）。"
+assert_line '再開: 1793145600'
+echo 'PASS planner: 両方が上限に近ければ終了コード 2 と再開の行、--allow-near は達していない方で両方なら Claude'
+
+for args in '' 'other' 'planner 小さい' 'planner Claude' '--allow-near' '--allow-near implement' 'fix 小さい --allow-near' 'implement 小さい extra --allow-near' 'principal 小さい --allow-near' 'fix 小さい' 'implement 小さい extra' 'principal 小さい' 'principal 大きい' 'principal extra' 'principal Claude extra' 'principal Codex Claude' '--claude-model' '--claude-model Fable' 'implement 小さい --claude-model' 'implement --claude-model fable' 'implement --claude-model Fable-5' 'implement --claude-model Fable2' 'implement --claude-model --allow-near' 'implement --claude-model Fable extra' 'fix 小さい --claude-model Fable' 'principal Claude Codex --claude-model Fable' 'implement --claude-model Fable --claude-model' 'implement --claude-limit-until' 'implement --claude-limit-until 2026-10-28' 'implement --claude-limit-until 2026-10-28T00:00:00' 'implement --claude-limit-until x --claude-model Fable' 'fix 小さい --claude-limit-until 2026-10-28T00:00:00Z' 'implement --claude-limit-until --allow-near'; do
 	status=0
 	PATH="$test_dir/bin" /bin/bash "$script" $args >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ "$status" == 1 && ! -s "$test_dir/out" && -s "$test_dir/err" ]]

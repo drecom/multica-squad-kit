@@ -12,7 +12,7 @@ work=$test_dir/work
 mkdir -p "$test_dir/bin" "$test_dir/guard" "$stub_dir" "$monitor" "$work"
 
 cp common/monitor/squad-run-cut common/monitor/squad-cli-lib common/monitor/squad-run-cut-values "$monitor/"
-cp common/monitor/squad-task-id "$monitor/"
+cp common/monitor/squad-task-id common/monitor/squad-ctype-lib "$monitor/"
 cp common/guard/task_env.py "$test_dir/guard/"
 script=$monitor/squad-run-cut
 

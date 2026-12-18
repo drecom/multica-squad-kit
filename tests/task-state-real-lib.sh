@@ -2,7 +2,7 @@ use_real_task_state() {
 	local dir=$test_dir/real-state
 	posted_id=$(printf 'aaaaaaaa-0000-4000-8000-%012d' 1)
 	mkdir -p "$dir/bin" "$dir/monitor"
-	cp "$root/common/monitor/squad-task-state" "$root/common/monitor/squad-cli-lib" "$dir/monitor/"
+	cp "$root/common/monitor/squad-task-state" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-ctype-lib" "$dir/monitor/"
 	printf '依頼の本文。\n' >"$dir/body.md"
 	echo 1 >"$dir/revision"
 	cat >"$dir/bin/multica" <<'MOCK'

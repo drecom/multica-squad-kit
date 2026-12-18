@@ -8,7 +8,7 @@
 # link:<置き場からの相対パス> は gh・pre-push・start-daemon・監視のスクリプトをシンボリックリンクにする、noexec:<相対パス> はマークのない gh か pre-push を実行できないファイルにする。
 # login-shell は信頼が合う人の設定の allow_login_shell を true にする（状態は unmarked-fresh。信頼の行が今のキットの値と合う人の設定）。
 # readonly:<相対パス> は置き先をマークのあるまま書き込み不可（444）にする、dirro:<相対パス> は置き先の親ディレクトリを書き込み不可（555）にする、special:<相対パス> は置き先を FIFO にする（読みに行って待ち続けないことも、30 秒の上限で確認する）。
-# 置き先は、6 本のガード・gh・pre-push・start-daemon・19 本の監視のスクリプト・Codex の設定（codex/config.toml）・Claude の共有設定（claude/settings.json）。マークのない既存のファイルは、ガードと実行ファイルだけが止める行で、共有のファイルと設定は人のものとして残す（止めない）ので、行にしない。
+# 置き先は、6 本のガード・gh・pre-push・start-daemon・20 本の監視のスクリプト・Codex の設定（codex/config.toml）・Claude の共有設定（claude/settings.json）。マークのない既存のファイルは、ガードと実行ファイルだけが止める行で、共有のファイルと設定は人のものとして残す（止めない）ので、行にしない。
 # 置き先の行は、ほかのガードを古い管理済みのファイルにしたまま、止めるファイルだけを変える。先に処理するファイルも後に処理するファイルも、止めたあとに変わらないことを見る。
 # 行ごとの確認は tests/host-order-body.sh が実行する。setup 以外の行は番号の余りで 14 に分け、1 本が 1 つのテストの時間の上限に収まるようにする。
 # 実時間で期限を待つ行は host-update-order-pre-release.tsv に置き、出す前に確認する。
@@ -73,6 +73,7 @@ managed-link-bin-gh	managed	link:bin/gh	シンボリックリンクは上書き�
 managed-link-git-hooks-pre-push	managed	link:git-hooks/pre-push	シンボリックリンクは上書きしません	何も変わらない（直して再実行するとそろう）
 managed-link-start-daemon	managed	link:start-daemon	シンボリックリンクは上書きしません	何も変わらない（直して再実行するとそろう）
 managed-link-bin-squad-cli-lib	managed	link:bin/squad-cli-lib	シンボリックリンクは上書きしません	何も変わらない（直して再実行するとそろう）
+managed-link-bin-squad-ctype-lib	managed	link:bin/squad-ctype-lib	シンボリックリンクは上書きしません	何も変わらない（直して再実行するとそろう）
 managed-link-monitor	managed	link:bin/squad-usage-wait	シンボリックリンクは上書きしません	何も変わらない（直して再実行するとそろう）
 managed-noexec-bin-gh	managed	noexec:bin/gh	既存のガードを利用できません	何も変わらない（直して再実行するとそろう）
 managed-noexec-git-hooks-pre-push	managed	noexec:git-hooks/pre-push	既存のガードを利用できません	何も変わらない（直して再実行するとそろう）
@@ -107,6 +108,9 @@ managed-special-start-daemon	managed	special:start-daemon	通常のファイル�
 managed-readonly-bin-squad-cli-lib	managed	readonly:bin/squad-cli-lib	更新するファイルが書けません	何も変わらない（直して再実行するとそろう）
 managed-dirro-bin-squad-cli-lib	managed	dirro:bin/squad-cli-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-special-bin-squad-cli-lib	managed	special:bin/squad-cli-lib	通常のファイルではありません	何も変わらない（直して再実行するとそろう）
+managed-readonly-bin-squad-ctype-lib	managed	readonly:bin/squad-ctype-lib	更新するファイルが書けません	何も変わらない（直して再実行するとそろう）
+managed-dirro-bin-squad-ctype-lib	managed	dirro:bin/squad-ctype-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
+managed-special-bin-squad-ctype-lib	managed	special:bin/squad-ctype-lib	通常のファイルではありません	何も変わらない（直して再実行するとそろう）
 managed-readonly-bin-squad-dependabot-merge	managed	readonly:bin/squad-dependabot-merge	更新するファイルが書けません	何も変わらない（直して再実行するとそろう）
 managed-dirro-bin-squad-dependabot-merge	managed	dirro:bin/squad-dependabot-merge	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-special-bin-squad-dependabot-merge	managed	special:bin/squad-dependabot-merge	通常のファイルではありません	何も変わらない（直して再実行するとそろう）
@@ -216,6 +220,9 @@ managed-000-start-daemon	managed	parent-000:start-daemon	置き場がないか�
 managed-200-bin-squad-cli-lib	managed	parent-200:bin/squad-cli-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-100-bin-squad-cli-lib	managed	parent-100:bin/squad-cli-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-000-bin-squad-cli-lib	managed	parent-000:bin/squad-cli-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
+managed-200-bin-squad-ctype-lib	managed	parent-200:bin/squad-ctype-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
+managed-100-bin-squad-ctype-lib	managed	parent-100:bin/squad-ctype-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
+managed-000-bin-squad-ctype-lib	managed	parent-000:bin/squad-ctype-lib	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-200-bin-squad-dependabot-merge	managed	parent-200:bin/squad-dependabot-merge	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-100-bin-squad-dependabot-merge	managed	parent-100:bin/squad-dependabot-merge	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
 managed-000-bin-squad-dependabot-merge	managed	parent-000:bin/squad-dependabot-merge	置き場がないか、書けません	何も変わらない（直して再実行するとそろう）
