@@ -121,7 +121,7 @@ jq '.[2] + {assignee_type: "squad", assignee_id: "squad-test"}
 	"$root/tests/fixtures/cli/issue-get.json" >"$test_dir/issue.base.json"
 fixture squad-list | jq '[. + {id: "squad-test", name: "DEMO-TEST", leader_id: "orchestrator", archived_at: null}]' >"$test_dir/squads.json"
 fixture agent-get | jq '. as $base | [
-	"code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa", "claude-implementer"
+	"code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa", "claude-implementer", "claude-principal"
 	| . as $role | $base + {id: $role, name: ("demo-" + $role + "-test"), model: "claude-sonnet-5-5", archived_at: null}
 ] + [
 	$base + {id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null},

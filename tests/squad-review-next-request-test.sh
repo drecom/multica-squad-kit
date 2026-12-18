@@ -275,6 +275,140 @@ run
 expect_request code-reviewer "$reason"
 [[ ! -s $test_dir/compare-calls ]] || fail '初回で比べた'
 echo 'PASS review-next: 再確認は前の回のコミットが祖先のときだけ見る範囲と再確認の読む範囲を置き、祖先でない・見つからない・読めないときは置かない'
+origin_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+code_mention='[@demo-code-reviewer-test](mention://agent/code-reviewer)'
+principal_mention='[@demo-claude-principal-test](mention://agent/claude-principal)'
+minor_pattern='^軽微の判定の範囲:'
+minor_line() { printf '軽微の判定の範囲: 起点: %s head: %s' "${1:-$origin_sha}" "${2:-$sha}"; }
+add_origin_rounds() {
+	local mark=${1:-✅} flow=${2:-通常}
+	add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: '"$code_mention"$'\n確認するコミット: '"$origin_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'
+	add_comment review-result 2026-11-10T12:02:00Z $'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '"$origin_sha" code-reviewer
+	add_comment final 2026-11-10T12:03:00Z $'見直しの種類: 最終レビュー\n確認するコミット: '"$origin_sha"$'\n見る範囲: PR の差分全体\n返事を待つロール: '"$principal_mention"$'\n振り分け: Claude で足りる。工程: principal\n前の回: review\n対象の PR: https://github.com/demo/project/pull/7'
+	add_comment final-result 2026-11-10T12:04:00Z $'/note\n'"$mark"$' claude-principal: 結果\n設計への指摘: なし\n返事の回: final\n確認したコミット: '"$origin_sha" claude-principal
+	[[ $flow == 通常 ]] || add_comment flow 2026-11-10T11:00:00Z "フロー: ${flow}"
+}
+set_principal_roster() { set_roster claude-implementer orchestrator claude-principal "$@"; }
+posted_minor() { jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep "$minor_pattern" || true; }
+expect_minor() {
+	expect_status 0
+	[[ $(posted_minor) == "$1" ]] || fail "軽微の判定の範囲の行が違う。期待: $1 実際: $(posted_minor)"
+}
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+run
+expect_minor "$(minor_line)"
+[[ $(<"$test_dir/compare-calls") == "${origin_sha}...${sha}" ]] || fail "比べる範囲が違う: $(<"$test_dir/compare-calls")"
+jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -q '^観点: code-reviewer（' || fail 'code-reviewer だけを頼んでいない'
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+add_comment fix 2026-11-10T12:05:00Z $'修正の依頼: 1 回目\n前の回: review'
+run
+expect_minor "$(minor_line)"
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -n -e '^見る範囲:' -e "$minor_pattern" | cut -d: -f2 | tr '\n' ' ') == '見る範囲 軽微の判定の範囲 ' ]] \
+	|| fail "見る範囲の行の次に軽微の判定の範囲を置いていない: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
+echo 'PASS review-next: request は、通常フローの最終レビューが通った起点があり、起点が head の祖先なら、見る範囲の次に軽微の判定の範囲を置く'
+
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+set_issue_labels label-imp
+run
+expect_minor ''
+echo 'PASS review-next: request は、重要のタスクに軽微の判定の範囲を置かない'
+
+for mark in ❌ ⚠️; do
+	reset
+	set_principal_roster "${all_roles[@]}"
+	add_origin_rounds "$mark"
+	run
+	if [[ $mark == ❌ ]]; then expect_minor ''; else expect_minor "$(minor_line)"; fi
+done
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+add_comment later-final 2026-11-10T12:06:00Z $'見直しの種類: 最終レビュー\n確認するコミット: '"$origin_sha"$'\n見る範囲: PR の差分全体\n返事を待つロール: '"$principal_mention"$'\n振り分け: Claude で足りる。工程: principal\n前の回: review\n対象の PR: https://github.com/demo/project/pull/7'
+run
+expect_minor ''
+reset
+set_principal_roster "${all_roles[@]}"
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: '"$code_mention"$'\n確認するコミット: '"$origin_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'
+run
+expect_minor ''
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+add_comment final-result-other 2026-11-10T12:04:30Z $'/note\n✅ claude-principal: 結果\n設計への指摘: なし\n返事の回: final\n確認したコミット: bbbbbbbbbbbbbbbb' claude-principal
+run
+expect_minor ''
+echo 'PASS review-next: request は、最終レビューに ❌ か、返事がないか、確認したコミットが合わない結果があれば起点を決めず、軽微の判定の範囲を置かない'
+
+second_sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+add_comment review-2 2026-11-10T12:05:00Z $'返事を待つロール: '"$code_mention"$'\n確認するコミット: '"$second_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 再確認'
+add_comment review-2-result 2026-11-10T12:06:00Z $'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review-2\n確認したコミット: '"$second_sha" code-reviewer
+add_comment final-2 2026-11-10T12:07:00Z $'見直しの種類: 最終レビュー\n確認するコミット: '"$second_sha"$'\n見る範囲: PR の差分全体\n返事を待つロール: '"$principal_mention"$'\n振り分け: Claude で足りる。工程: principal\n前の回: review-2\n対象の PR: https://github.com/demo/project/pull/7'
+add_comment final-2-result 2026-11-10T12:08:00Z $'/note\n✅ claude-principal: 結果\n設計への指摘: なし\n返事の回: final-2\n確認したコミット: '"$second_sha" claude-principal
+run
+expect_minor "$(minor_line "$second_sha")"
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+add_comment skipped-merge 2026-11-10T12:06:00Z $'マージの依頼: 人間へ\n確認するコミット: '"$sha"
+run
+expect_minor "$(minor_line)"
+echo 'PASS review-next: request は、起点を最後の最終レビューの回から決め、最終レビューの回を足さない後の動きでは動かさない'
+
+for state in diverged behind identical; do
+	reset
+	set_principal_roster "${all_roles[@]}"
+	add_origin_rounds
+	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
+	run
+	expect_minor ''
+done
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+touch "$test_dir/compare-fail"
+run
+expect_minor ''
+echo 'PASS review-next: request は、起点と head の比べが ahead でないか読めないとき、軽微の判定の範囲を置かない'
+
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+set_files web/run.tsx
+run
+expect_minor "$(minor_line)"
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds
+set_files src/run.sh:web/run.tsx
+run
+expect_minor "$(minor_line)"
+reset
+set_principal_roster qa
+add_origin_rounds
+set_files src/run.sh
+run
+expect_minor ''
+reset
+set_roster claude-implementer orchestrator "${all_roles[@]}"
+add_origin_rounds
+run
+expect_minor ''
+reset
+set_principal_roster "${all_roles[@]}"
+add_origin_rounds ✅ 短縮
+run
+expect_minor ''
+echo 'PASS review-next: request は、code-reviewer を頼まないか、最上位のロールがないか、短縮フローなら、軽微の判定の範囲を置かない'
+
 for scope in '頼む範囲: 種類単位' '頼む範囲: 個別（箇所）' '頼む範囲: 種類単位（）'; do
 	reset
 	add_comment fix 2026-11-10T12:01:00Z $'修正の依頼: 2 回目\n'"$scope"

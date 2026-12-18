@@ -3840,7 +3840,7 @@ def count_lines(text):
 
 FIXED_LINE_HEADS = (
     "返事を待つロール:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:",
-    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
@@ -3946,7 +3946,7 @@ def stamp(text):
     return value
 
 
-REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:")
 CONTROL_HEADS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "フロー:")
 KEEP_HEAD = "残す指摘:"
@@ -4499,7 +4499,36 @@ def read_notice(i, squad_id, results):
     return (cand, saved.group(1), {(int(m.group(2)), m.group(3).strip()) for m in found}), ""
 
 
-if mode == "analyze":
+def final_origin():
+    found = [
+        i for i in sequence
+        if parsed[i]["agent"] and not is_result(i) and (field(i, "見直しの種類:") or "").startswith("最終レビュー") and final_check(i)[0]
+    ]
+    if not found:
+        return None
+    commit = field(found[-1], "確認するコミット:")
+    if not commit or not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+        return None
+    entries = reply_entries(found[-1])
+    if not entries:
+        return None
+    for entry in entries:
+        if entry["state"] != "read" or entry["mark"] == "ng" or not review_result_matches_commit(entry, commit):
+            return None
+    return commit.lower()
+
+
+def flow_is_short():
+    short = False
+    for i in sequence:
+        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "フロー:"):
+            short = field(i, "フロー:") == "短縮"
+    return short
+
+
+if mode == "origin":
+    emit({"origin": final_origin() if principals is not None else None, "short_path": flow_is_short()})
+elif mode == "analyze":
     rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
     keeps = list(keep_records())
     rework_reviewed = False
