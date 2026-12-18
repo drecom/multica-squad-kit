@@ -170,18 +170,57 @@ assert_unfetched_pass() {
 )
 echo 'PASS multica guard: 集計する回では、1 行目にスクワッドか人間のメンションがない投稿を止める'
 
-guarded_posts=0
-while IFS= read -r line; do
-	if [[ $line == *--parent* || $line == *'target[@]'* || $line == *'squad_cli_read issue-comment-add'* ]]; then
-		if [[ $line != *'SQUAD_KIT_REVIEW_REPORT_PARENT='* ]]; then
-			echo "FAIL multica guard: スクリプトの投稿に SQUAD_KIT_REVIEW_REPORT_PARENT がない: ${line#"$root/"}" >&2
-			exit 1
-		fi
-		guarded_posts=$((guarded_posts + 1))
+parentless_posts=(
+	'squad-task-state:response=$(multica issue comment add "$task" --content-file "$work/note.md" --attachment "$work/old-section.md" --output json) || {'
+	'squad-usage-check:multica issue comment add "$1" --content-file "$body" --output table >/dev/null || code=$?'
+)
+
+check_posts() {
+	local dir=$1 file name line post known allowed
+	guarded_posts=0
+	while IFS= read -r -d '' file; do
+		name=${file#"$dir/"}
+		while IFS= read -r line; do
+			[[ $line == *'issue comment add'* || $line == *'squad_cli_read issue-comment-add'* ]] || continue
+			if [[ $line == *'SQUAD_KIT_REVIEW_REPORT_PARENT='* ]]; then
+				guarded_posts=$((guarded_posts + 1))
+				continue
+			fi
+			post="$name:${line#"${line%%[![:space:]]*}"}"
+			allowed=
+			for known in "${parentless_posts[@]}"; do
+				[[ $post != "$known" ]] || allowed=1
+			done
+			if [[ -z $allowed ]]; then
+				echo "FAIL multica guard: スクリプトの投稿に SQUAD_KIT_REVIEW_REPORT_PARENT がない: ${post}（親のない投稿なら parentless_posts に行を足す）" >&2
+				exit 1
+			fi
+		done < <(awk '{ if (sub(/\\$/, "")) { joined = joined $0; next } print joined $0; joined = "" }' "$file")
+	done < <(find "$dir" -type f -print0)
+}
+
+assert_unguarded_post() {
+	local name=$1 status=0
+	mkdir "$test_dir/$name"
+	cat >"$test_dir/$name/squad-usage-check"
+	(check_posts "$test_dir/$name") 2>"$test_dir/err" || status=$?
+	if [[ $status != 1 ]] || ! grep -Fq 'SQUAD_KIT_REVIEW_REPORT_PARENT がない: squad-usage-check:' "$test_dir/err"; then
+		echo "FAIL multica guard: 変数のない親付きの投稿を見逃した: $name" >&2
+		exit 1
 	fi
-done < <(grep -rn --binary-files=without-match -e 'issue comment add' -e 'squad_cli_read issue-comment-add' "$root/common/monitor")
+}
+
+check_posts "$root/common/monitor"
 ((guarded_posts >= 5))
-echo 'PASS multica guard: common/monitor の親付きの投稿は、すべて SQUAD_KIT_REVIEW_REPORT_PARENT を付ける'
+assert_unguarded_post other-array <<'EOF'
+local -a where=("$1" --parent "$2")
+multica issue comment add "${where[@]}" --content-file "$body" --output table >/dev/null || code=$?
+EOF
+assert_unguarded_post continued-line <<'EOF'
+multica issue comment add "$1" --content-file "$body" \
+	--parent "$2" --output table >/dev/null || code=$?
+EOF
+echo 'PASS multica guard: common/monitor の投稿は、決まった親なしの行を除き、すべて SQUAD_KIT_REVIEW_REPORT_PARENT を付ける'
 
 for action in create update; do
 	issue_args=(issue "$action")
