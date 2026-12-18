@@ -54,7 +54,7 @@ base_round
 unexec_result round-1 qa ⚠️ "$sha"
 unexec_result round-1 code-reviewer ⚠️ "$sha"
 stops round-1 '検証スキルが未記入で未実行（code-reviewer、qa）'
-[[ $(<"$test_dir/out") == '次の依頼を決められません: 検証スキルが未記入で未実行（code-reviewer、qa）' ]] || fail "理由が決めた形でない: $(<"$test_dir/out")"
+[[ $(head -n 1 "$test_dir/out") == '次の依頼を決められません: 検証スキルが未記入で未実行（code-reviewer、qa）' ]] || fail "理由が決めた形でない: $(<"$test_dir/out")"
 reset
 base_round
 unexec_result round-1 code-reviewer ⚠️ "$sha"

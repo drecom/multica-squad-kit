@@ -759,7 +759,7 @@ answer_cancel_records() {
 		if [[ $task == "$answer_issue" && -n $answer_post_parent ]]; then parent=$answer_post_parent; fi
 		comment=$(jq -r '.comment' <<<"$target")
 		printf '使用率の答えの取り消し: %s。新しい答えのタスク: %s\n' "$comment" "$new_task" >"$work_dir/cancel.txt"
-		squad_cli_read issue-comment-add "$task" "$parent" "$work_dir/cancel.txt" >/dev/null || {
+		SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" squad_cli_read issue-comment-add "$task" "$parent" "$work_dir/cancel.txt" >/dev/null || {
 			if [[ $mode == tidy ]]; then
 				echo "重なった記録の取り消しを書けなかった: ${comment}（タスク ${task}）。同じ答えをもう一度返事すれば、続きから書く" >&2
 			else

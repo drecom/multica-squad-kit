@@ -36,7 +36,7 @@ expect_notice_posts() {
 	notice_var "$id" posted-1 "$@"
 	assert_jq -s --arg value "$value" --arg id "$id" --arg notice "$notice_value" '
 		length == 3
-		and .[0].body == "/note\nqa result\n\n返事の回: " + $value + "\n"
+		and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: " + $value + "\n"
 		and .[1].body == "/note\n数えない行の知らせ: " + $id + " squad-test\n"
 		and .[2].body == $notice
 		and (.[2].body | (contains("返事がそろいました") or contains("次の依頼を決められません:")) | not)

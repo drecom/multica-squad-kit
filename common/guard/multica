@@ -211,7 +211,7 @@ def report_match(location, first_lines, count):
           "（点 2 つのすぐあとにスラッシュ）があるため、送らずに止めた。", file=sys.stderr)
 
 
-def review_reply_head(label, kind, value, stdin_file):
+def lacks_mention(label, kind, value, stdin_file):
     if label != "本文":
         return False
     if kind == "inline":
@@ -226,9 +226,10 @@ def review_reply_head(label, kind, value, stdin_file):
         except OSError:
             return False
     for line in head.decode("utf-8", errors="replace").splitlines():
-        if not line.strip() or line == "/note" or line.startswith(("確認したコミット:", "設計への指摘:", "返事の回:")):
+        if not line.strip():
             continue
-        return re.match(r"^(❌|⚠️?|✅)\s+[^\s:：]+[:：]\s*\S", line) is not None
+        outside = re.sub(r"(`+).*?\1", "", line)
+        return "](mention://squad/" not in outside and "](mention://member/" not in outside
     return False
 
 
@@ -305,11 +306,12 @@ if blocked:
 agent = os.environ.get("MULTICA_AGENT_ID")
 if (target == "comment-add" and issue and parent and agent
         and os.environ.get("SQUAD_KIT_REVIEW_REPORT_PARENT") != parent
-        and any(review_reply_head(label, kind, value, stdin_file)
+        and any(lacks_mention(label, kind, value, stdin_file)
                 for label, kind, value in zip(checks[::3], checks[1::3], checks[2::3]))
         and waits_for_reviewer(cli, connection, issue, parent, agent)):
-    sys.exit("multica のガード: このレビュー依頼は返事を集計するため、結果を送らずに止めた。"
-             "\n同じ結果のファイルを `squad-review-wait report <タスク> <依頼のコメント> <結果のファイル>` で送る。")
+    sys.exit("multica のガード: このレビュー依頼は返事を集計するため、1 行目にスクワッドか人間のメンションがない投稿を、送らずに止めた。"
+             "\n結果は `squad-review-wait report <タスク> <依頼のコメント> <結果のファイル>` で送る。"
+             "結果でない質問や失敗の報告は、1 行目でスクワッドか人間をメンションして書く。")
 PY
 }
 

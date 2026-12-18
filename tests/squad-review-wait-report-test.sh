@@ -40,7 +40,7 @@ for state in failed cancelled; do
 		run_fixture "$a" completed "$round_ts"
 		run_fixture "$b" "$state" "$round_ts" '利用上限'
 	} | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
+	check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。\n'"返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
 done
 echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロールを除いて失敗・取り消しのロールだけを頼み直す'
 
@@ -48,7 +48,7 @@ echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロ�
 	run_fixture "$a" completed "$round_ts" | jq '. + {trigger_comment_id: "round"}'
 	run_fixture "$b" failed "$round_ts" | jq '. + {trigger_comment_id: "previous-round"}'
 } | jq -s '.' >"$test_dir/runs.json"
-check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 同じ秒に始まったロールが返し済みでも、前の回の失敗を除外'
 
 reset_calls
@@ -64,17 +64,17 @@ jq --arg mark "$mark" '.[0] as $rule
 bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(list_count) == 3 && -z $(slept) && $(posted_ready_count) == 0 && $(posted_decide_count) == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-assert_jq -s 'length == 2 and .[0].body == "/note\nqa result\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 2 and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
 reset_calls
-printf '確認したコミット: abc\n返事の回: other\n結果です' >"$test_dir/plain-result.md"
+printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n返事の回: other\n設計への指摘: なし' >"$test_dir/plain-result.md"
 build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
 bash "$script" report test-issue round "$test_dir/plain-result.md"
-assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n結果です\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
+assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 echo 'PASS report: 返事の回の行は、スクリプトが 1 行だけ付ける'
 
 reset_calls

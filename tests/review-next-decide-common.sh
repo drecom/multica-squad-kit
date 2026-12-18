@@ -335,8 +335,8 @@ expect_nothing_written() {
 }
 expect_leader() {
 	expect_status 3
-	[[ $(<"$test_dir/out") == '次の依頼を決められません: '*"$1"* ]] || fail "理由に「$1」がない: $(<"$test_dir/out")"
-	[[ $(wc -l <"$test_dir/out") -eq 1 ]] || fail "出力が 1 行でない: $(<"$test_dir/out")"
+	[[ $(head -n 1 "$test_dir/out") == '次の依頼を決められません: '*"$1"* ]] || fail "理由に「$1」がない: $(<"$test_dir/out")"
+	[[ -z $(awk 'NR == 2 && $0 != "返事の一覧:" || NR > 2 && !/^- /' "$test_dir/out") ]] || fail "理由の行と返事の一覧のほかの行がある: $(<"$test_dir/out")"
 	expect_nothing_written
 }
 expect_failure() {

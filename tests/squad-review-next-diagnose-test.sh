@@ -303,7 +303,7 @@ set_replied() {
 	cp "$test_dir/comments.json" "$test_dir/comments.1.json"
 	jq --slurpfile comment "$test_dir/comment-prototype.json" \
 		--arg result_time "$(jq -nr --argjson ts "$((round_ts + 30))" '$ts | todateiso8601')" \
-		'. + [$comment[0] + {id: "posted-1", author_type: "agent", author_id: "claude-principal", created_at: $result_time, content: "/note\nqa result\n返事の回: diagnosis\n"}]' \
+		'. + [$comment[0] + {id: "posted-1", author_type: "agent", author_id: "claude-principal", created_at: $result_time, content: "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n返事の回: diagnosis\n"}]' \
 		"$test_dir/comments.1.json" >"$test_dir/comments.2.json"
 	jq --slurpfile comment "$test_dir/comment-prototype.json" \
 		--arg decide_time "$(jq -nr --argjson ts "$((round_ts + 40))" '$ts | todateiso8601')" \
@@ -352,7 +352,7 @@ write_and_report --times 2 --failure 同じ誤り 検証
 report_code=$code
 [[ $report_code == 0 ]] || fail "report が終了 ${report_code}: $(<"$test_dir/error")"
 assert_jq -s 'length == 3
-	and .[0].body == "/note\nqa result\n\n返事の回: diagnosis\n"
+	and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: diagnosis\n"
 	and (.[0].args | index("--parent") as $i | .[$i + 1]) == "diagnosis"
 	and (.[1].body | startswith("/note\n返事の待ち: 次の依頼を決めます"))
 	and (.[2].body | startswith("[@") and contains("mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 診断の回はリーダーが扱う"))

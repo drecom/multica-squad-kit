@@ -93,38 +93,95 @@ printf '%s\n' "$review_body" >"$test_dir/review"
 cat >"$test_dir/comments.json" <<'EOF'
 [
   {"id":"round","author_type":"agent","author_id":"leader","content":"返事を待つロール: [@reviewer](mention://agent/reviewer-id)"},
+  {"id":"recover","author_type":"agent","author_id":"leader","content":"レビュー結果の再報告: abc123 reviewer-id"},
   {"id":"other","author_type":"agent","author_id":"leader","content":"通常の依頼"},
   {"id":"former","author_type":"agent","author_id":"leader","content":"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: [@reviewer](mention://agent/reviewer-id)"}
 ]
 EOF
+squad_link='[@SQUADKIT](mention://squad/squad-id)'
+member_link='[@人間](mention://member/member-id)'
+assert_guarded() {
+	local parent=$1 input=$2
+	shift 2
+	rm -f -- "$test_dir/real-args" "$test_dir/comment-list-args"
+	if multica --workspace-id example issue comment add 123 "--parent=$parent" "$@" <"$input" >"$test_dir/out" 2>"$test_dir/err"; then
+		echo 'FAIL multica guard: メンションのない投稿を、待つロールの親へ送った' >&2
+		exit 1
+	fi
+	[[ ! -e $test_dir/real-args ]]
+	grep -Fq 'squad-review-wait report' "$test_dir/err"
+	grep -Fq '1 行目でスクワッドか人間をメンションして書く' "$test_dir/err"
+	[[ -z $(find "$TMPDIR" -type f -print) ]]
+}
+assert_unfetched_pass() {
+	rm -f -- "$test_dir/comment-list-args"
+	assert_pass "$@"
+	[[ ! -e $test_dir/comment-list-args ]]
+}
 (
 	export MULTICA_AGENT_ID=reviewer-id
-	for mode in inline file stdin; do
-		input=/dev/null
-		case $mode in
-		inline) body=(--content "$review_body") ;;
-		file) body=(--content-file "$test_dir/review") ;;
-		stdin) body=(--content-stdin); input=$test_dir/review ;;
-		esac
-		rm -f "$test_dir/real-args"
-		if multica --workspace-id example issue comment add 123 --parent=round "${body[@]}" <"$input" >"$test_dir/out" 2>"$test_dir/err"; then
-			echo 'FAIL multica guard: レビュー結果を通常のコメントで送った' >&2
-			exit 1
-		fi
-		[[ ! -e $test_dir/real-args ]]
-		grep -Fq 'squad-review-wait report' "$test_dir/err"
-		[[ -z $(find "$TMPDIR" -type f -print) ]]
+	for parent in round recover; do
+		for mode in inline file stdin; do
+			input=/dev/null
+			case $mode in
+			inline) body=(--content "$review_body") ;;
+			file) body=(--content-file "$test_dir/review") ;;
+			stdin) body=(--content-stdin); input=$test_dir/review ;;
+			esac
+			assert_guarded "$parent" "$input" "${body[@]}"
+		done
 	done
 	printf '%s\0' --workspace-id=example issue comment list 123 --full --output json >"$test_dir/expected-lookup"
 	cmp "$test_dir/expected-lookup" "$test_dir/comment-list-args"
+	for text in \
+		'確認中です' \
+		'質問です。次のどれですか' \
+		$'/note\n'"$squad_link"' へ報告' \
+		$'\n\n確認中です\n'"$squad_link" \
+		'`'"$squad_link"'` を参照' \
+		$'```\n'"$squad_link"$'\n```' \
+		'[@reviewer](mention://agent/reviewer-id) へ' \
+		'[MUL-1](mention://issue/issue-id) の件'; do
+		assert_guarded round /dev/null --content "$text"
+	done
+	printf '失敗しました\n' >"$test_dir/failure"
+	assert_guarded round "$test_dir/failure" --content-stdin
+	assert_unfetched_pass /dev/null issue comment add 123 --parent round --content "$squad_link 確認中です"
+	assert_unfetched_pass /dev/null issue comment add 123 --parent round --content "$member_link 確認中です"
+	assert_unfetched_pass /dev/null issue comment add 123 --parent recover --content $'\n'"$squad_link"$'\n結果は送れません'
+	assert_unfetched_pass /dev/null issue comment add 123 --parent round --content '`コード` '"$squad_link"
+	printf '%s\n本文\n' "$squad_link" >"$test_dir/mention-file"
+	assert_unfetched_pass /dev/null issue comment add 123 --parent round --content-file "$test_dir/mention-file"
+	assert_unfetched_pass "$test_dir/mention-file" issue comment add 123 --parent round --content-stdin
 	assert_pass /dev/null issue comment add 123 --parent other --content "$review_body"
 	assert_pass /dev/null issue comment add 123 --parent former --content "$review_body"
-	assert_pass /dev/null issue comment add 123 --parent round --content '確認中です'
+	assert_pass /dev/null issue comment add 123 --parent other --content '確認中です'
+	assert_pass /dev/null issue comment add 123 --content '確認中です'
+	assert_pass /dev/null issue comment add 123 --parent missing --content '確認中です'
 	assert_pass /dev/null issue comment update 123 --content "$review_body"
-	SQUAD_KIT_REVIEW_REPORT_PARENT=round assert_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+	SQUAD_KIT_REVIEW_REPORT_PARENT=round assert_unfetched_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+	SQUAD_KIT_REVIEW_REPORT_PARENT=round assert_unfetched_pass /dev/null issue comment add 123 --parent round --content '確認中です'
+	SQUAD_KIT_REVIEW_REPORT_PARENT=other assert_guarded round /dev/null --content '確認中です'
 	MULTICA_AGENT_ID=another assert_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+	(
+		unset MULTICA_AGENT_ID
+		assert_unfetched_pass /dev/null issue comment add 123 --parent round --content "$review_body"
+	)
 )
-echo 'PASS multica guard: 集計する回のレビュー結果に限って report へ案内する'
+echo 'PASS multica guard: 集計する回では、1 行目にスクワッドか人間のメンションがない投稿を止める'
+
+guarded_posts=0
+while IFS= read -r line; do
+	if [[ $line == *--parent* || $line == *'target[@]'* || $line == *'squad_cli_read issue-comment-add'* ]]; then
+		if [[ $line != *'SQUAD_KIT_REVIEW_REPORT_PARENT='* ]]; then
+			echo "FAIL multica guard: スクリプトの投稿に SQUAD_KIT_REVIEW_REPORT_PARENT がない: ${line#"$root/"}" >&2
+			exit 1
+		fi
+		guarded_posts=$((guarded_posts + 1))
+	fi
+done < <(grep -rn --binary-files=without-match -e 'issue comment add' -e 'squad_cli_read issue-comment-add' "$root/common/monitor")
+((guarded_posts >= 5))
+echo 'PASS multica guard: common/monitor の親付きの投稿は、すべて SQUAD_KIT_REVIEW_REPORT_PARENT を付ける'
 
 for action in create update; do
 	issue_args=(issue "$action")

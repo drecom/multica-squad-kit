@@ -145,6 +145,7 @@ fixture issue-wakeups | jq --arg mark "$mark" '. as $base | [
 
 fixture squad-list | jq '[. + {id:"squad-test", name:"demo-squad", leader_id:"orchestrator", archived_at:null}]' >"$test_dir/squads.base.json"
 cp "$test_dir/squads.base.json" "$test_dir/squads.json"
+printf '[]' >"$test_dir/members.json"
 fixture issue-get | jq '. + {assignee_type: "squad", assignee_id: "squad-test"}' >"$test_dir/issue.base.json"
 set_assignee() {
 	jq --arg type "$1" --arg id "$2" '. + {assignee_type: $type, assignee_id: $id}' "$test_dir/issue.base.json" >"$test_dir/issue.json"
@@ -211,10 +212,21 @@ coalesced_run() {
 	run_fixture "${@:2}" | jq --argjson ids "$ids" '. + {coalesced_comment_ids: $ids}'
 }
 
+without_reply_list() {
+	local head list
+	head=${1%%$'\n\n返事の一覧:\n'*}
+	if [[ $head != "$1" ]]; then
+		list=${1#"$head"$'\n\n返事の一覧:\n'}
+		[[ -z $(grep -v '^- ' <<<"$list") ]] || { printf '一覧の行でない行がある: %s\n' "$list" >&2; return 1; }
+	fi
+	printf '%s' "$head"
+}
+
 check_status() {
 	local expected=$1 output
 	shift
 	output=$(bash "$script" status test-issue "$@")
+	output=$(without_reply_list "$output") || exit 1
 	[[ $output == "$expected" ]] || {
 		printf '期待した出力:\n%s\n実際の出力:\n%s\n' "$expected" "$output" >&2
 		exit 1
@@ -224,6 +236,7 @@ check_status() {
 check_status_noted() {
 	local output
 	output=$(bash "$script" status test-issue 2>"$test_dir/status-err")
+	output=$(without_reply_list "$output") || exit 1
 	[[ $output == "$1" ]] || { printf '期待した出力:\n%s\n実際の出力:\n%s\n' "$1" "$output" >&2; exit 1; }
 	[[ $(<"$test_dir/status-err") == *"$2"* ]] || { printf '標準エラーに「%s」がない: %s\n' "$2" "$(<"$test_dir/status-err")" >&2; exit 1; }
 	[[ ! -s $test_dir/posted.jsonl ]] || { printf 'コメントを書いてはいけない: %s\n' "$(<"$test_dir/posted.jsonl")" >&2; exit 1; }
@@ -299,4 +312,4 @@ deleted_rules() {
 	jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"])] | length' "$test_dir/calls.jsonl"
 }
 
-printf '/note\nqa result\n' >"$test_dir/result.md"
+printf '/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n' >"$test_dir/result.md"

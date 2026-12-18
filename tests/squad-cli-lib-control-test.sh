@@ -246,7 +246,7 @@ agent result qa $'返事の回: r1\n> 返事を待つロール: qa'
 jq '.[3].created_at = .[2].created_at' "$file" >"$file.new"
 mv "$file.new" "$file"
 state | jq -e '
-	.id == "r1" and has("blocked") == false and has("unreadable") == false
+	.id == "r1" and has("blocked") == false and (.unreadable | keys) == ["qa"]
 	and .uncounted == [
 		{id: "quoted-round", line: 1, reason: "引用", kind: "round"},
 		{id: "record", line: 3, reason: "引用", kind: "record"},
@@ -373,6 +373,13 @@ agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
 [[ $(raw) == yes ]] || { echo "数える依頼があるのに pending にした: $(raw)" >&2; exit 1; }
 echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があればマークなしで読む'
 
+base
+agent record L $'/note\r\n修正の依頼: 直す\r> 前の回: r1'
+agent result qa $'返事の回: r1\n> 返事を待つロール: qa'
+[[ $(raw -- other) == no ]] || { echo "数えない行だけで依頼済みと読んだ: $(raw -- other)" >&2; exit 1; }
+[[ $(<"$file.err") == '数えない行: record 3 行目: 引用' ]] || { echo "標準エラーが record の行だけでない: $(<"$file.err")" >&2; exit 1; }
+echo 'PASS merge_requested: 結果のコメントの info の数えない行は標準エラーに出さず、リーダーの record の行は出す'
+
 notice_state() {
 	squad_cli_control notice "$(<"$file")" '["L"]' null sq "" "$1"
 }
@@ -442,8 +449,8 @@ agent info human-x $'  返事を待つロール: x'
 echo 'PASS report_target: 数える最新の回・前の回・数えない round の行・当たらない P を、結果を付ける回の表の行に当てる'
 
 check_report() { printf '%s' "$1" | squad_cli_control check_report r1; }
-[[ $(check_report $'/note\n結果\n\n返事の回: r1\n') == ok ]] || { echo "ok になる本文" >&2; exit 1; }
-[[ $(check_report $'/note\n確認したコミット: abc\n> 確認したコミット: def\n\n返事の回: r1\n') == ok ]] || { echo "正式な行と引用の両方がある結果の頭は ok" >&2; exit 1; }
+[[ $(check_report $'/note\n確認したコミット: abc\n✅ qa: 結果\n設計への指摘: なし\n\n返事の回: r1\n') == ok ]] || { echo "ok になる本文" >&2; exit 1; }
+[[ $(check_report $'/note\n確認したコミット: abc\n✅ qa: 結果\n設計への指摘: なし\n> 確認したコミット: def\n\n返事の回: r1\n') == ok ]] || { echo "正式な行と引用の両方がある結果の頭は ok" >&2; exit 1; }
 status=0
 out=$(check_report $'/note\n結果\n```\nfoo\n\n返事の回: r1\n') || status=$?
 [[ $status == 1 && $out == *閉じない囲み* ]] || { echo "閉じない囲みは終了 1: $status $out" >&2; exit 1; }
@@ -451,3 +458,17 @@ status=0
 out=$(check_report $'/note\n  確認したコミット: abc\n\n返事の回: r1\n') || status=$?
 [[ $status == 1 && $out == *'2 行目'* ]] || { echo "数える行のない結果の頭は終了 1: $status $out" >&2; exit 1; }
 echo 'PASS check_report: 足す返事の回: と結果の頭が数える行なら ok、閉じない囲みや数える行のない結果の頭は行と理由を出して終了 1'
+
+expect_gaps() {
+	status=0
+	out=$(check_report "$1") || status=$?
+	[[ $status == 1 && $out == "欠けた行: $2" ]] || { echo "欠けた行は $2: $status $out" >&2; exit 1; }
+}
+expect_gaps $'/note\n## 結果\n\n| 条件 | 結果 |\n| --- | --- |\n| 1 | ok |\n\n返事の回: r1\n' '確認したコミット、マークの行、設計への指摘（あり か なし）'
+expect_gaps $'/note\n確認したコミット: abc\n設計への指摘: なし\n\n返事の回: r1\n' 'マークの行'
+expect_gaps $'/note\n確認したコミット: abc\n結果の説明\n✅ qa: 結果\n設計への指摘: なし\n\n返事の回: r1\n' 'マークの行'
+expect_gaps $'/note\n確認したコミット: abc\n✅ qa: 結果\n\n返事の回: r1\n' '設計への指摘（あり か なし）'
+expect_gaps $'/note\n確認したコミット: abc\n✅ qa: 結果\n設計への指摘: 軽微\n\n返事の回: r1\n' '設計への指摘（あり か なし）'
+expect_gaps $'/note\n✅ qa: 結果\n設計への指摘: あり\n\n返事の回: r1\n' '確認したコミット'
+[[ $(check_report $'/note\n確認したコミット: abc\n⚠️ qa: 未実行\n設計への指摘: なし\n未実行: 検証スキルが未記入\n\n返事の回: r1\n') == ok ]] || { echo "正しい未実行の返事は ok" >&2; exit 1; }
+echo 'PASS check_report: 読める返事の行が欠けた本文は欠けた行の名前を出して終了 1、正しい未実行の返事は ok'

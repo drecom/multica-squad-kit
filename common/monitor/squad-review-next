@@ -395,8 +395,14 @@ if mode == "linkfail":
 kind = None
 
 
+def reply_entries():
+    return [{**entry, "name": key_of.get(entry["role"], entry["role"])} for entry in judge["replies"]]
+
+
 def emit(value):
     value["kind"] = kind
+    if (rounds.get(round_id) or {}).get("ok"):
+        value["replies"] = reply_rows(reply_entries())
     out(value)
 
 
@@ -428,14 +434,14 @@ def collect(comment, exclude, hops, found):
         name = key_of.get(role_id, role_id)
         latest = latest_reply(comment, role_id)
         if latest is None:
-            found["unread"].append(f"返事の結果がない: {name}")
+            found["unreturned"].append(name)
             continue
         if is_unexecuted(lines_of(latest)):
             found["unexecuted"].append(name)
             continue
         result = parse_result(lines_of(latest), comment.get("id"))
         if result is None:
-            found["unread"].append(f"返事の結果が読めない: {name}")
+            found["unreadable"].append(name + gap_note(result_gaps(lines_of(latest), comment.get("id"))))
             continue
         got.append({"id": role_id, "round": comment, "result": result, "reply": latest})
     info = rounds.get(comment.get("id")) or {}
@@ -471,15 +477,17 @@ if not waited(round_comment):
 commit = field(round_comment, "確認するコミット:")
 if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
     stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", True)
-found = {"unexecuted": [], "unread": []}
+found = {"unexecuted": [], "unreadable": [], "unreturned": []}
 try:
     results = collect(round_comment, set(), 0, found)
 except (Unread, Unrecognized) as error:
     stop(str(error), True)
 if found["unexecuted"]:
     stop(f"検証スキルが未記入で未実行（{'、'.join(found['unexecuted'])}）", True)
-if found["unread"]:
-    stop(found["unread"][0], True)
+if found["unreadable"]:
+    stop(f"返事の結果が読めない: {'、'.join(found['unreadable'])}", True)
+if found["unreturned"]:
+    stop(f"返事の結果がない: {found['unreturned'][0]}", True)
 
 
 def matches(result, round_of):
@@ -593,7 +601,7 @@ def final_pending(round_of):
             return f"検証スキルが未記入で未実行（{name}）"
         result = parse_result(lines_of(reply), round_of.get("id"))
         if result is None:
-            return f"返事の結果が読めない: {name}"
+            return f"返事の結果が読めない: {name}{gap_note(result_gaps(lines_of(reply), round_of.get('id')))}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
         if result["mark"] == "ng":
@@ -1269,7 +1277,7 @@ request() {
 	done < <(jq -r '.[]' <<<"$selected")
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
-		| jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' >&2 || fail '数えない行を読めない'
+		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
 	local previous range_lines='' number
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
@@ -1333,9 +1341,11 @@ dfail() {
 }
 
 exec 4>&1
+STOP_REPLIES=''
 stop_leader() {
 	local reason=${1//$'\n'/ }
 	printf '次の依頼を決められません: %s\n' "$reason" >&4
+	[[ -z $STOP_REPLIES ]] || printf '%s\n' "$STOP_REPLIES" >&4
 	exit 3
 }
 
@@ -1965,7 +1975,7 @@ decide() {
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
 		stop_leader "回を認められない（$(jq -r --arg round "$round" '.rounds[$round].reason // "回のコメントでない"' "$work/judge.json")）"
 	fi
-	jq -r '.uncounted[]? | "数えない行: \(.id) \(.line) 行目: \(.reason)"' "$work/judge.json" >&2 || dfail '数えない行を読めない'
+	squad_cli_uncounted_lines <"$work/judge.json" >&2 || dfail '数えない行を読めない'
 	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null || started_record "$issue" "$work"; then
 		echo '次の依頼: 書き済み'
 		return 0
@@ -1973,6 +1983,7 @@ decide() {
 	marked=$(is_marked "$issue") || dfail 'タスクのラベルを読めない'
 	jq -n --arg round "$round" --argjson marked "$marked" '{round_id: $round, marked: $marked}' >"$work/params.json"
 	res=$(decide_py analyze "$work") || dfail '返事の組を読めない'
+	STOP_REPLIES=$(jq -r '.replies[]?' <<<"$res") || dfail '返事の一覧を読めない'
 	action=$(jq -r .action <<<"$res")
 	kind=$(jq -r .kind <<<"$res")
 	if [[ $action == leader && $(jq -r .early <<<"$res") == true ]]; then
