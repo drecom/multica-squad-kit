@@ -170,18 +170,33 @@ assert_unfetched_pass() {
 )
 echo 'PASS multica guard: 集計する回では、1 行目にスクワッドか人間のメンションがない投稿を止める'
 
+parentless_posts=(
+	'squad-task-state:response=$(multica issue comment add "$task" --content-file "$work/note.md" --attachment "$work/old-section.md" --output json) || {'
+	'squad-usage-check:multica issue comment add "$1" --content-file "$body" --output table >/dev/null || code=$?'
+)
+
 check_posts() {
-	local dir=$1 line
+	local dir=$1 file name line post known allowed
 	guarded_posts=0
-	while IFS= read -r line; do
-		if [[ $line == *--parent* || $line == *'target[@]'* || $line == *'squad_cli_read issue-comment-add'* ]]; then
-			if [[ $line != *'SQUAD_KIT_REVIEW_REPORT_PARENT='* ]]; then
-				echo "FAIL multica guard: スクリプトの投稿に SQUAD_KIT_REVIEW_REPORT_PARENT がない: ${line#"$dir/"}" >&2
+	while IFS= read -r -d '' file; do
+		name=${file#"$dir/"}
+		while IFS= read -r line; do
+			[[ $line == *'issue comment add'* || $line == *'squad_cli_read issue-comment-add'* ]] || continue
+			if [[ $line == *'SQUAD_KIT_REVIEW_REPORT_PARENT='* ]]; then
+				guarded_posts=$((guarded_posts + 1))
+				continue
+			fi
+			post="$name:${line#"${line%%[![:space:]]*}"}"
+			allowed=
+			for known in "${parentless_posts[@]}"; do
+				[[ $post != "$known" ]] || allowed=1
+			done
+			if [[ -z $allowed ]]; then
+				echo "FAIL multica guard: スクリプトの投稿に SQUAD_KIT_REVIEW_REPORT_PARENT がない: ${post}（親のない投稿なら parentless_posts に行を足す）" >&2
 				exit 1
 			fi
-			guarded_posts=$((guarded_posts + 1))
-		fi
-	done < <(grep -rn --binary-files=without-match -e 'issue comment add' -e 'squad_cli_read issue-comment-add' "$dir")
+		done < <(awk '{ if (sub(/\\$/, "")) { joined = joined $0; next } print joined $0; joined = "" }' "$file")
+	done < <(find "$dir" -type f -print0)
 }
 
 assert_unguarded_post() {
@@ -205,7 +220,7 @@ assert_unguarded_post continued-line <<'EOF'
 multica issue comment add "$1" --content-file "$body" \
 	--parent "$2" --output table >/dev/null || code=$?
 EOF
-echo 'PASS multica guard: common/monitor の親付きの投稿は、すべて SQUAD_KIT_REVIEW_REPORT_PARENT を付ける'
+echo 'PASS multica guard: common/monitor の投稿は、決まった親なしの行を除き、すべて SQUAD_KIT_REVIEW_REPORT_PARENT を付ける'
 
 for action in create update; do
 	issue_args=(issue "$action")
