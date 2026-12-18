@@ -373,6 +373,13 @@ agent pm L $'```\nマージの依頼: '"$sha"$'\n前の回: r1\n```'
 [[ $(raw) == yes ]] || { echo "数える依頼があるのに pending にした: $(raw)" >&2; exit 1; }
 echo 'PASS merge_requested: 着手の確認が要る数えない制御記録は pending を出し、着手した記録の ID を渡せば読み、数える依頼があればマークなしで読む'
 
+base
+agent record L $'/note\r\n修正の依頼: 直す\r> 前の回: r1'
+agent result qa $'返事の回: r1\n> 返事を待つロール: qa'
+[[ $(raw -- other) == no ]] || { echo "数えない行だけで依頼済みと読んだ: $(raw -- other)" >&2; exit 1; }
+[[ $(<"$file.err") == '数えない行: record 3 行目: 引用' ]] || { echo "標準エラーが record の行だけでない: $(<"$file.err")" >&2; exit 1; }
+echo 'PASS merge_requested: 結果のコメントの info の数えない行は標準エラーに出さず、リーダーの record の行は出す'
+
 notice_state() {
 	squad_cli_control notice "$(<"$file")" '["L"]' null sq "" "$1"
 }
