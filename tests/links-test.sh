@@ -6,6 +6,18 @@ test_dir=$(mktemp -d "$root/tmp/links.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 check() { python3 "$root/scripts/check-links.py" "$@"; }
 
+template=.github/pull_request_template.md
+grep -Fq '[足す条件](https://github.com/drecom/multica-squad-kit/blob/main/CONTRIBUTING.md#手順を足す条件)' "$root/$template" || {
+    echo "FAIL links: $template の「足す条件」が main の CONTRIBUTING.md の見出しを指していない" >&2
+    exit 1
+}
+printf '# 確認\n\n[足す条件](../../CONTRIBUTING.md#手順を足す条件)\n' >"$test_dir/heading.md"
+check "$test_dir/heading.md" >/dev/null || {
+    echo "FAIL links: $template が指す CONTRIBUTING.md の見出し「手順を足す条件」がない" >&2
+    exit 1
+}
+echo 'PASS links: PR テンプレートの絶対リンクが指す見出しがある'
+
 markdown=()
 while IFS= read -r -d '' file; do
 	[[ ! -f $root/$file ]] || markdown+=("$root/$file")
