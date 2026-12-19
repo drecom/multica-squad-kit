@@ -11,7 +11,8 @@ grep -Fq '[足す条件](https://github.com/drecom/multica-squad-kit/blob/main/C
     echo "FAIL links: $template の「足す条件」が main の CONTRIBUTING.md の見出しを指していない" >&2
     exit 1
 }
-grep -Fxq '## 手順を足す条件' "$root/CONTRIBUTING.md" || {
+printf '# 確認\n\n[足す条件](../../CONTRIBUTING.md#手順を足す条件)\n' >"$test_dir/heading.md"
+check "$test_dir/heading.md" >/dev/null || {
     echo "FAIL links: $template が指す CONTRIBUTING.md の見出し「手順を足す条件」がない" >&2
     exit 1
 }
