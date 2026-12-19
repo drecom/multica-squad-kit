@@ -223,6 +223,25 @@ expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮
 expect_record 0 '本文: 読める' 'フロー: 通常' 'フロー: 通常'
 expect_record 1 'マージの依頼: の行の形が違う。置く行: マージの依頼: <head>' 'マージの依頼の head がない' 'マージの依頼:'
 expect_record 0 '本文: 読める' 'マージの依頼: head' $'マージの依頼: abc1234\n前の回: round-1'
+omit_origin=0123456789abcdef0123456789abcdef01234567
+omit_head=fedcba9876543210fedcba9876543210fedcba98
+omit_line="最終レビューの省略: 起点: $omit_origin head: $omit_head 種類: 人が読む文書、OpenAPI の説明 判定: demo-code-reviewer-test"
+omit_merge="マージの依頼: $omit_head"
+omit_shape='最終レビューの省略: の行の形が違う。置く行: 最終レビューの省略: 起点: <40 桁の SHA> head: <マージの依頼: の SHA> 種類: <人が読む文書、コメント、OpenAPI の説明 のいくつか> 判定: <コードレビューのロールの名前>（ちょうど 1 つ）'
+expect_record 0 '本文: 読める' '最終レビューの省略の行' "$omit_merge"$'\n前の回: round-1\n'"$omit_line"
+expect_record 0 '本文: 読める' '種類が 1 つ' "$omit_merge"$'\n'"${omit_line/人が読む文書、OpenAPI の説明/コメント}"
+expect_record 0 '本文: 読める' '最終レビューの省略がない本文' "$omit_merge"
+expect_record 1 "$omit_shape" '最終レビューの省略が 2 つ' "$omit_merge"$'\n'"$omit_line"$'\n'"$omit_line"
+expect_record 1 "$omit_shape" 'head が マージの依頼 と違う' "$omit_merge"$'\n'"${omit_line/head: $omit_head/head: $omit_origin}"
+expect_record 1 "$omit_shape" 'マージの依頼がない' "$omit_line"
+expect_record 1 "$omit_shape" '起点が 40 桁でない' "$omit_merge"$'\n'"${omit_line/起点: $omit_origin/起点: ${omit_origin:0:7}}"
+expect_record 1 "$omit_shape" 'head が 40 桁でない' "マージの依頼: ${omit_head:0:7}"$'\n'"${omit_line/head: $omit_head/head: ${omit_head:0:7}}"
+expect_record 1 "$omit_shape" '種類が知らない語' "$omit_merge"$'\n'"${omit_line/人が読む文書、OpenAPI の説明/コード}"
+expect_record 1 "$omit_shape" '種類が同じ語の繰り返し' "$omit_merge"$'\n'"${omit_line/人が読む文書、OpenAPI の説明/コメント、コメント}"
+expect_record 1 "$omit_shape" '種類がない' "$omit_merge"$'\n'"${omit_line/種類: 人が読む文書、OpenAPI の説明 /種類: }"
+expect_record 1 "$omit_shape" '判定が空' "$omit_merge"$'\n'"${omit_line% demo-code-reviewer-test}"
+expect_record 1 '3 行目: 囲み（最終レビューの省略:）' '最終レビューの省略が囲みの中' "$omit_merge"$'\n```\n'"$omit_line"$'\n```'
+echo 'PASS review-next check --record: 最終レビューの省略: の行は、ちょうど 1 つ、起点と head が 40 桁、head が マージの依頼: と同じ、種類が決めた語の組み合わせ、判定が空でないときだけ読め、囲みの中は数えない'
 run_record "$test_dir/none.md"
 [[ $code == 2 && -z $out && $err == *'本文のファイルを読めません'* ]] || fail "check --record が存在しないファイルで終了 2 でない: $code $out $err"
 code=0

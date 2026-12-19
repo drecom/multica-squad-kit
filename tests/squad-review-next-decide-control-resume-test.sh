@@ -106,7 +106,7 @@ import sys
 from pathlib import Path
 source, target, value = sys.argv[1:]
 text = Path(source).read_text()
-line = '        "short_path": short_path,\n'
+line = '        "short_path": flow_is_short(),\n'
 assert text.count(line) == 1
 value = 'None' if value == 'null' else value
 replacement = '' if value == 'missing' else f'        "short_path": {value},\n'

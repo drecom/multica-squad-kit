@@ -64,6 +64,53 @@ result round-1 qa ✅ "$old" なし
 run round-1
 [[ $(posted_body | grep -c '^読む範囲:') == 0 ]] || fail "E2E を含む頼み直しに読む範囲の行がある: $(posted_body)"
 echo 'PASS review-next-decide: E2E を含まない頼み直しにだけ、読む範囲の行を前の回の行のあとに 1 回置く'
+minor_origin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+minor_text="軽微の判定の範囲: 起点: ${minor_origin} head: ${sha}"
+add_minor_line() {
+	jq --arg line "$1" 'map(if .id == "round-1" then .content += "\n" + $line else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	mv "$test_dir/comments.new" "$test_dir/comments.json"
+}
+reset
+base_round
+add_minor_line "$minor_text"
+result round-1 code-reviewer ✅ "$old" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$minor_text" "$read_range")"
+reset
+base_round
+add_minor_line "レビューの回: 再確認"
+add_minor_line "列挙を頼む箇所: src/cart/Badge.tsx:formatCount"
+add_minor_line "$minor_text"
+result round-1 code-reviewer ✅ "$old" なし
+result round-1 qa ✅ "$old" なし
+run round-1
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n%s' "$sha" "$(mention code-reviewer) $(mention qa)" "$pr_url" "$minor_text")"
+reset
+base_round
+add_minor_line "$minor_text"
+result round-1 code-reviewer ✅ "$sha" なし
+result round-1 qa ✅ "$old" なし
+run round-1
+[[ $(posted_body | grep -c '^軽微の判定の範囲:') == 0 ]] || fail "code-reviewer を頼み直さないのに軽微の判定の範囲を写した: $(posted_body)"
+for malformed in "軽微の判定の範囲: 起点: ${minor_origin}" "軽微の判定の範囲: 起点: abc head: ${sha}" "軽微の判定の範囲: 起点: ${minor_origin^^} head: ${sha}"; do
+	reset
+	base_round
+	add_minor_line "$malformed"
+	result round-1 code-reviewer ✅ "$old" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	[[ $(posted_body | grep -c '^軽微の判定の範囲:') == 0 ]] || fail "形が違う軽微の判定の範囲を写した: $(posted_body)"
+done
+reset
+ok_round
+final_round final-1 "$sha" round-1 "$old..$sha"
+jq 'map(if .id == "final-1" then .content += "\n" + $line else . end)' --arg line "$minor_text" "$test_dir/comments.json" >"$test_dir/comments.new"
+mv "$test_dir/comments.new" "$test_dir/comments.json"
+result final-1 claude-principal ✅ "$old" なし
+run final-1
+[[ $(posted_body | grep -c '^軽微の判定の範囲:') == 0 ]] || fail "最終レビューの頼み直しに軽微の判定の範囲を写した: $(posted_body)"
+echo 'PASS review-next-decide: 頼み直しは、code-reviewer を頼み直す通常の依頼にだけ、元の回の軽微の判定の範囲の行を写す'
 reset
 ok_round
 result round-1 qa ✅ 0123456789ABCDEF なし

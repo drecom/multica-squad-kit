@@ -192,6 +192,7 @@ tests/squad-review-next-decide-design-defer-test.sh 40
 tests/squad-review-next-decide-design-retained-test.sh 60
 tests/squad-review-next-decide-final-done-test.sh 48
 tests/squad-review-next-decide-final-scope-test.sh 42
+tests/squad-review-next-decide-final-skip-test.sh 90
 tests/squad-review-next-decide-final-test.sh 78
 tests/squad-review-next-decide-fix-rework-test.sh 94
 tests/squad-review-next-decide-fix-test.sh 93

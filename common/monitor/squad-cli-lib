@@ -3840,7 +3840,7 @@ def count_lines(text):
 
 FIXED_LINE_HEADS = (
     "返事を待つロール:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:",
-    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
@@ -3946,13 +3946,15 @@ def stamp(text):
     return value
 
 
-REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:")
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:")
 CONTROL_HEADS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "フロー:")
 KEEP_HEAD = "残す指摘:"
 KEEP_LINE = re.compile(r"残す指摘: (\S+) 指示: (\S+)")
 KEPT_LINE = re.compile(r"残した ❌: (\S+) 指示: (\S+)")
 FINAL_KIND = "見直しの種類: 最終レビュー"
+OMIT_LINE = re.compile(r"最終レビューの省略: 起点: ([0-9a-fA-F]{40}) head: ([0-9a-fA-F]{40}) 種類: (.+?) 判定: (\S.*)")
+OMIT_TYPES = ("人が読む文書", "コメント", "OpenAPI の説明")
 
 BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
 HANDLING_LINE = re.compile(r"設計への指摘の扱い: ([0-9]+) (設計を変える|変えない)")
@@ -4499,16 +4501,43 @@ def read_notice(i, squad_id, results):
     return (cand, saved.group(1), {(int(m.group(2)), m.group(3).strip()) for m in found}), ""
 
 
-if mode == "analyze":
+def final_origin():
+    found = [
+        i for i in sequence
+        if parsed[i]["agent"] and not is_result(i) and (field(i, "見直しの種類:") or "").startswith("最終レビュー") and final_check(i)[0]
+    ]
+    if not found:
+        return None
+    commit = field(found[-1], "確認するコミット:")
+    if not commit or not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+        return None
+    entries = reply_entries(found[-1])
+    if not entries:
+        return None
+    for entry in entries:
+        if entry["state"] != "read" or entry["mark"] == "ng" or not review_result_matches_commit(entry, commit):
+            return None
+    return {"round": found[-1], "commit": commit.lower()}
+
+
+def flow_is_short():
+    short = False
+    for i in sequence:
+        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "フロー:"):
+            short = field(i, "フロー:") == "短縮"
+    return short
+
+
+if mode == "origin":
+    found_origin = final_origin() if principals is not None else None
+    emit({"origin": found_origin["commit"] if found_origin else None, "short_path": flow_is_short()})
+elif mode == "analyze":
     rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
     keeps = list(keep_records())
     rework_reviewed = False
-    short_path = False
     for i in sequence:
         if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "手戻りの見直し:"):
             rework_reviewed = True
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "フロー:"):
-            short_path = field(i, "フロー:") == "短縮"
         if parsed[i]["agent"] and parsed[i]["author"] in leaders:
             kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
             if kinds:
@@ -4547,7 +4576,8 @@ if mode == "analyze":
     emit({
         "rounds": rounds, "controls": controls, "finals": finals,
         "rework_reviewed": rework_reviewed,
-        "short_path": short_path,
+        "short_path": flow_is_short(),
+        "origin": final_origin() if principals is not None else None,
         "lines": lines, "raw": raw, "control_records": records,
         "keeps": keeps,
         "replies": reply_entries(target) if target in parsed else [],
@@ -4618,6 +4648,9 @@ elif mode == "check_record":
     fixes = [line for line in placed if line.startswith("修正の依頼:")]
     paths = [line for line in placed if line.startswith("フロー:")]
     merges = [line for line in placed if line.startswith("マージの依頼:")]
+    omits = [line for line in placed if line.startswith("最終レビューの省略:")]
+    omit = OMIT_LINE.fullmatch(omits[0]) if len(omits) == 1 else None
+    omit_types = omit.group(3).split("、") if omit else []
     if uncounted:
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif round_line(placed) is not None:
@@ -4628,6 +4661,11 @@ elif mode == "check_record":
         print("フロー: の行の形が違う。置く行: フロー: 短縮 か フロー: 通常（ちょうど 1 つ）")
     elif any(not re.fullmatch(r"マージの依頼: \S.*", line) for line in merges):
         print("マージの依頼: の行の形が違う。置く行: マージの依頼: <head>")
+    elif omits and (
+        omit is None or len(merges) != 1 or merges[0][len("マージの依頼:"):].strip().lower() != omit.group(2).lower()
+        or len(set(omit_types)) != len(omit_types) or any(item not in OMIT_TYPES for item in omit_types)
+    ):
+        print("最終レビューの省略: の行の形が違う。置く行: 最終レビューの省略: 起点: <40 桁の SHA> head: <マージの依頼: の SHA> 種類: <人が読む文書、コメント、OpenAPI の説明 のいくつか> 判定: <コードレビューのロールの名前>（ちょうど 1 つ）")
     else:
         print("本文: 読める")
         sys.exit(0)
