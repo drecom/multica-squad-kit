@@ -139,3 +139,17 @@ run round-3
 expect_status 0
 [[ $(posted_body) == *$'\n最終レビューの省略: 起点: '"$sha"' head: '"$new"$' 種類: コメント 判定: demo-code-reviewer-test\n'* ]] || fail "頼み直した回で、元の回のコードレビューの判定を読んでいない: $(<"$test_dir/out") $(posted_body)"
 echo 'PASS review-next-decide-final-skip: コードレビュー以外を頼み直した回は、前の回のコードレビューの判定を読む'
+
+reset
+setup_final
+review_round round-2 "$new" code-reviewer qa
+result round-2 code-reviewer ✅ "$new" なし 結果 "$(judge_line "$sha" "$new" コメント)"
+result round-2 qa ❌ "$new" なし
+qa_ng=$(jq -r '.[-1].id' "$test_dir/comments.json")
+add human-keep human-1 'この指摘は直さず残してください'
+add keep-1 orchestrator "残す指摘: ${qa_ng} 指示: human-keep"
+printf '{"headRefOid": "%s"}\n' "$new" >"$test_dir/head.json"
+printf 'コンフリクト: MERGEABLE head: %s\n' "$new" >"$test_dir/conf-out"
+run round-2
+not_skipped '起点の回の指摘の記録と違う' "$new"
+echo 'PASS review-next-decide-final-skip: 起点の回が残した指摘の記録と今の回の記録が違うときは、最終レビューを頼む'
