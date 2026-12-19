@@ -153,3 +153,16 @@ printf 'コンフリクト: MERGEABLE head: %s\n' "$new" >"$test_dir/conf-out"
 run round-2
 not_skipped '起点の回の指摘の記録と違う' "$new"
 echo 'PASS review-next-decide-final-skip: 起点の回が残した指摘の記録と今の回の記録が違うときは、最終レビューを頼む'
+
+reset
+setup_final
+review_round round-2 "$new" code-reviewer qa
+result round-2 code-reviewer ✅ "$new" なし 結果 "$(judge_line "$sha" "$newer" コメント)"
+result round-2 qa ✅ "$new" なし
+add round-3 orchestrator "確認するコミット: ${newer}"$'\n'"返事を待つロール: $(mention qa)"$'\n'"観点: qa（テスト）"$'\n'"前の回: round-2"$'\n'"対象の PR: ${pr_url}"
+result round-3 qa ✅ "$newer" なし
+printf '{"headRefOid": "%s"}\n' "$newer" >"$test_dir/head.json"
+printf 'コンフリクト: MERGEABLE head: %s\n' "$newer" >"$test_dir/conf-out"
+run round-3
+not_skipped '判定のある回のコミットが今の回と違う' "$newer"
+echo 'PASS review-next-decide-final-skip: コードレビューの結果がある回の確認するコミットが今の回と違うときは、最終レビューを頼む'
