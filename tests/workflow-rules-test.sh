@@ -51,7 +51,7 @@ def check(directory):
         'private-terms-pr.yml': 'pull_request_target:',
     }
     secret_environments = {
-        'private-terms.yml': ['    environment: private-terms'],
+        'private-terms.yml': ['    environment:', '      name: private-terms', '      deployment: false'],
         'private-terms-pr.yml': ['    environment:', '      name: private-terms', '      deployment: false'],
     }
     for path in files:
@@ -301,8 +301,11 @@ mutate('extend-limit', 'check.yml', '    timeout-minutes: 25\n',
 mutate('rerun-step', 'check.yml', '        run: /bin/bash tests/run.sh\n', '        run: /bin/bash tests/run.sh || /bin/bash tests/run.sh\n      - run: gh run rerun "$GITHUB_RUN_ID"\n', '再実行の手順')
 mutate('ignore-failure', 'check.yml', '              exit 1', '              :', 'まとめの判定が違う')
 mutate('secret-outside', 'check.yml', 'name: Checks', 'name: ${{ secrets.FORBIDDEN_TERMS }}', '秘密の参照が専用のワークフローの外')
-mutate('missing-environment', 'private-terms.yml', '    environment: private-terms\n', '', 'Environment が違う')
-mutate('wrong-environment', 'private-terms.yml', 'environment: private-terms', 'environment: other', 'Environment が違う')
+mutate('missing-environment', 'private-terms.yml',
+       '    environment:\n      name: private-terms\n      deployment: false\n', '', 'Environment が違う')
+mutate('wrong-environment', 'private-terms.yml', '      name: private-terms\n', '      name: other\n', 'Environment が違う')
+mutate('private-deployment-missing', 'private-terms.yml', '      deployment: false\n', '', 'Environment が違う')
+mutate('private-deployment-true', 'private-terms.yml', '      deployment: false\n', '      deployment: true\n', 'Environment が違う')
 mutate('secret-global', 'private-terms.yml', 'name: Private terms', 'name: ${{ secrets.FORBIDDEN_TERMS }}', '保護されたジョブの外')
 mutate('secret-unguarded-job', 'private-terms.yml', 'jobs:', 'jobs:\n  other:\n    env:\n      VALUE: ${{ secrets.FORBIDDEN_TERMS }}', 'Environment が違う')
 mutate('private-pr', 'private-terms.yml', 'on:', 'on:\n  pull_request:', 'きっかけが違う')
