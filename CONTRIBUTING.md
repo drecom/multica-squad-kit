@@ -540,7 +540,9 @@ bash scripts/build-assets.sh --commit HEAD tmp/assets
 
 Release を公開する前に、タグから取り出したファイルで `MANIFEST` を生成し、配布物を展開したものと照合する。既に `MANIFEST` を含むタグは、その一覧を含めて従来の方法で照合する。
 
-混入の検査の一覧は、公開リポジトリに置かない。管理者が Environment `private-terms` の Secret `FORBIDDEN_TERMS` に一行一語で設定する。Environment は main のブランチだけに限り、main にマージ済みの検査コードだけが一覧を読む。設定と確認の方法は[リポジトリの設定](#リポジトリの設定)に従う。
+混入の検査の一覧は、公開リポジトリに置かない。
+
+管理者が Environment `private-terms` の Secret `FORBIDDEN_TERMS` に一行一語で設定する。Environment は main のブランチだけに限り、main にマージ済みの検査コードだけが一覧を読む。設定と確認の方法は[リポジトリの設定](#リポジトリの設定)に従う。`Private terms` と `Private terms PR` は、一覧を読むためだけに Environment を使い、デプロイの記録を作らない。
 
 PR の CI は、一覧を受け取らず、公開の検査だけを実行する。公開の検査は UUID の混入とシンボリックリンクを調べ、秘密の語は見ない。fork の PR も同じ公開の検査を実行する。
 
@@ -938,7 +940,14 @@ SHA で固定したアクションは、Dependabot の警告の対象になら�
 一覧が渡らないことの確認用の PR は、同じリポジトリのブランチで、次の 2 つの変更を入れて作る。どちらも値ではなく長さだけを出し、マージせずに閉じ、ブランチを消す。
 
 1. `check.yml` の `content` に、`env: FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}` と、その長さを出す手順を足す。出る長さが 0 になる
-2. `private-terms.yml` のきっかけに `pull_request` を足す。`private-terms` のジョブが、Environment の決まりで始まらない
+2. `private-terms.yml` のきっかけに `pull_request`（`branches: [main]`）を足し、`deployment: false` を残す。checkout と `Check private terms` を外し、`Check assignment` だけを実行する
+
+   `Check assignment` は `env:` の `FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}` で一覧を受け取り、その長さだけを `length=<長さ>` の形で出す。次のどちらかを確認できれば合格とする。
+
+   - ジョブが手順を実行せずに失敗し、注釈が Environment `private-terms` の規則による拒否を示す
+   - 実行したコミットの `Check assignment` に上の割り当てがあり、その手順が成功して `length=0` だけを出す
+
+   長さが 0 より大きければ、作業を止めてリーダーへ返す。どちらの根拠も確認できなければ「未確認」とし、見た出力を添えてリーダーへ返す。
 
 検出の確認用の PR は、同じリポジトリのブランチで作る。例には、勧告 GHSA-cxww-7g56-2vh6 の `actions/download-artifact` を使う。効くのは 4.0.0 以上 4.1.3 未満で、4.1.3 で直っている。
 
