@@ -60,6 +60,7 @@ WRITE_PREFIXES = [
     "multica issue wakeup checkin",
     "squad-review-wait report",
     "squad-task-post",
+    "squad-task-state stage",
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
@@ -696,7 +697,7 @@ def stub(name, argv):
 
 
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
-         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "git"]
+         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "squad-task-state", "git"]
 FIXTURE_SHIM = "leader-eval-fixture"
 FIXTURE_TOOLS = {
     "reproduce": f"Bash({FIXTURE_SHIM} reproduce)",

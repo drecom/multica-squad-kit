@@ -557,6 +557,15 @@ spec.loader.exec_module(m)
 sys.exit(0 if "squad-run-cut" in m.SHIMS else 1)
 PY
 echo "PASS leader-eval self-check: SHIMS に squad-run-cut がある"
+python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "SHIMS に squad-task-state がないか、squad-task-state stage が書き込みの扱いになっていません"
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+sys.exit(0 if "squad-task-state" in m.SHIMS and "squad-task-state stage" in m.WRITE_PREFIXES and "squad-task-state forks" not in m.WRITE_PREFIXES else 1)
+PY
+echo "PASS leader-eval self-check: SHIMS に squad-task-state があり、stage だけが書き込みの扱い（forks は読み取り）"
 
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
