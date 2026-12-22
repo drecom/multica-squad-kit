@@ -2088,6 +2088,12 @@ squad_cli_contracts() {
           "path": "status",
           "class": "required",
           "nullable": false
+        },
+        {
+          "path": "files",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"array\" and all(.[]; (.filename | type == \"string\") and (.previous_filename | type == \"string\" or . == null))"
         }
       ]
     },
@@ -3850,7 +3856,7 @@ def count_lines(text):
 
 FIXED_LINE_HEADS = (
     "返事を待つロール:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:",
-    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:", "頼み直さない観点:", "頼み直さなかった観点:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
@@ -3956,7 +3962,7 @@ def stamp(text):
     return value
 
 
-REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:")
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "頼み直さない観点:")
 CONTROL_HEADS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "フロー:")
 KEEP_HEAD = "残す指摘:"
@@ -4250,6 +4256,28 @@ def reviewed_roles(fix):
         result = parse_result(parsed[reply["id"]]["placed"], round_id)
         if result and review_result_matches_commit(result, commit):
             found.append(role)
+    return found
+
+
+def last_results():
+    found = {}
+    for key in sequence:
+        info = parsed[key]
+        if not info["agent"] or is_result(key) or round_kind(key) != "review" or not recognize(key)[0]:
+            continue
+        commit = field(key, "確認するコミット:")
+        latest = {}
+        for index in order[pos[key] + 1:]:
+            comment = comments[index]
+            if parsed[comment["id"]]["agent"] and field(comment["id"], RESULT) == key:
+                latest[parsed[comment["id"]]["author"]] = comment
+        for role in waited(key):
+            entry = {"redo": True, "commit": None}
+            reply = latest.get(role)
+            result = parse_result(parsed[reply["id"]]["placed"], key) if reply is not None else None
+            if result and result["mark"] != "ng" and re.fullmatch(r"[0-9a-fA-F]{40}", commit or "") and review_result_matches_commit(result, commit):
+                entry = {"redo": False, "commit": commit.lower()}
+            found[role] = entry
     return found
 
 
