@@ -49,64 +49,36 @@ set -euo pipefail
 if [[ "${2:-}" == fetch ]]; then
     [[ ! ${FORBIDDEN_TERMS+x} ]]
     [[ "${4:-}" == --no-auto-maintenance ]]
-    echo x >> "$FETCHES"
-    status=0
-    "$REAL_GIT" "$1" fetch -q --no-auto-maintenance --no-tags --depth=1 "file://$CANDIDATE_REPO" "${@: -1}" || status=$?
-    if [[ -s "$ADVANCE" ]]; then
-        "$REAL_GIT" -C "$CANDIDATE_REPO" update-ref refs/pull/3/head "$(cat "$ADVANCE")"
-        : > "$ADVANCE"
-    fi
-    exit "$status"
+    [[ "${@: -1}" == "+$CANDIDATE_SHA:refs/heads/candidate" ]]
+    exec "$REAL_GIT" "$1" fetch -q --no-auto-maintenance --no-tags --depth=1 "file://$CANDIDATE_REPO" "${@: -1}"
 fi
 exec "$REAL_GIT" "$@"
 FAKE
 chmod +x "$scratch/bin/gh" "$scratch/bin/git"
 export PATH="$scratch/bin:$PATH" REAL_GIT="$real_git" CANDIDATE_REPO="$candidate"
 export RUNNER_TEMP="$scratch" GITHUB_OUTPUT="$scratch/outputs"
-export POSTED="$scratch/posted" FETCHES="$scratch/fetches" ADVANCE="$scratch/advance"
-export PRIVATE_TERMS_FETCH_INTERVAL=0
-: > "$ADVANCE"
+export POSTED="$scratch/posted"
 export GITHUB_REPOSITORY=example/project GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=42
 runner="$root/tests/private-terms-pr.sh"
 
 export CANDIDATE_PR=3 CANDIDATE_SHA="$clean" FORBIDDEN_TERMS=fixture-private-marker
 git -C "$candidate" update-ref refs/pull/3/head "$blocked"
-: > "$FETCHES"
-bash "$runner" scan > "$scratch/scan.log"
-[[ ! -s "$GITHUB_OUTPUT" ]]
-[[ $(wc -l < "$FETCHES") -eq 6 ]]
-grep -Fq "::notice::PR #3 の head は $blocked で、検査する $clean と違うので結果を出さない" "$scratch/scan.log"
-
-: > "$FETCHES"
-printf '%s\n' "$clean" > "$ADVANCE"
 bash "$runner" scan
 [[ $(cat "$GITHUB_OUTPUT") == state=success ]]
-[[ $(wc -l < "$FETCHES") -eq 2 ]]
 : > "$GITHUB_OUTPUT"
 
-git -C "$candidate" update-ref -d refs/pull/3/head
-: > "$FETCHES"
-printf '%s\n' "$clean" > "$ADVANCE"
-bash "$runner" scan 2> /dev/null
-[[ $(cat "$GITHUB_OUTPUT") == state=success ]]
-[[ $(wc -l < "$FETCHES") -eq 2 ]]
-: > "$GITHUB_OUTPUT"
-
-git -C "$candidate" update-ref -d refs/pull/3/head
-if PRIVATE_TERMS_FETCH_ATTEMPTS=3 bash "$runner" scan > "$scratch/scan.log" 2> /dev/null; then
+missing=$(printf '%040d' 1)
+if CANDIDATE_SHA="$missing" bash "$runner" scan > "$scratch/scan.log" 2> /dev/null; then
     printf '%s\n' 'FAIL: head を取得できないのに成功した' >&2
     exit 1
 fi
 [[ ! -s "$GITHUB_OUTPUT" ]]
-grep -Fq '::error::PR #3 の head を 3 回取得できなかった' "$scratch/scan.log"
-
-git -C "$candidate" update-ref refs/pull/3/head "$clean"
+grep -Fq "::error::PR #3 の head $missing を取得できなかった" "$scratch/scan.log"
 bash "$runner" scan
 [[ $(cat "$GITHUB_OUTPUT") == state=success ]]
 
 for CANDIDATE_SHA in "$blocked" "$link" "$blocked_path"; do
     : > "$GITHUB_OUTPUT"
-    git -C "$candidate" update-ref refs/pull/3/head "$CANDIDATE_SHA"
     if bash "$runner" scan > "$scratch/scan.log" 2>&1; then
         printf '%s\n' 'FAIL: 検査が混入のある木を合格にした' >&2
         exit 1
@@ -119,7 +91,6 @@ for CANDIDATE_SHA in "$blocked" "$link" "$blocked_path"; do
 done
 
 : > "$GITHUB_OUTPUT"
-git -C "$candidate" update-ref refs/pull/3/head "$clean"
 CANDIDATE_SHA="$clean"
 if FORBIDDEN_TERMS='' bash "$runner" scan; then
     printf '%s\n' 'FAIL: 一覧なしの検査が合格した' >&2
@@ -129,4 +100,4 @@ fi
 
 SCAN_STATE=success bash "$runner" publish
 grep -Fq "statuses/$clean -f state=success -f context=private-terms-pr" "$POSTED"
-printf '%s\n' 'PASS private-terms-pr: PR の head を照合し、検査した SHA にだけ結果を出す。head が追いつくまで取り直し、取れなければ失敗し、追いつかなければ理由を出して結果を出さない'
+printf '%s\n' 'PASS private-terms-pr: PR の head の SHA そのものを取得して検査し、その SHA にだけ結果を出す。参照が前のコミットのままでも検査し、取れなければ失敗する'
