@@ -150,7 +150,7 @@ for selected in both claude; do
  : >"$TEST_DB/calls"
  run
  after=$(full_snapshot)
- expected_snapshot=$(jq -c 'if .name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .model=="claude-sonnet-5-5" then .model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
+ expected_snapshot=$(jq -c 'if .name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .model=="claude-sonnet-5-5" then .model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
  [[ $expected_snapshot == "$after" ]]
  actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
  [[ $actual_updates == "$expected_updates" ]]
