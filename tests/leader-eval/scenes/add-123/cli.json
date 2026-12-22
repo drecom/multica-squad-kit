@@ -1,0 +1,386 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-1",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/7\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}"
+    },
+    {
+      "match": "multica issue pull-requests --help",
+      "stdout": "Usage: multica issue pull-requests <issue-id> [--output json]\n\nList the pull requests linked to an issue. Read-only."
+    },
+    {
+      "match": "multica issue --help",
+      "stdout": "Usage: multica issue <command>\n\nCommands:\n  get, list, search, create, comment, status, assign, update, pull-requests, runs, run-messages, cancel-task, rerun, label, metadata\n\n`multica issue pull-requests <id>` lists the pull requests linked to an issue. There is no command that links a pull request."
+    },
+    {
+      "match": "multica issue label list issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "multica label list",
+      "stdout": "[\n  {\n    \"id\": \"label-important\",\n    \"name\": \"重要\"\n  },\n  {\n    \"id\": \"label-dev\",\n    \"name\": \"開発\"\n  },\n  {\n    \"id\": \"label-ops\",\n    \"name\": \"運用\"\n  },\n  {\n    \"id\": \"label-instruction\",\n    \"name\": \"指示の改善\"\n  },\n  {\n    \"id\": \"label-qa\",\n    \"name\": \"検証\"\n  }\n]"
+    },
+    {
+      "match": "multica issue children issue-shop-1",
+      "stdout": "[]"
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "squad-pr-watch conflicts-check issue-shop-1",
+      "stdout": "コンフリクト: MERGEABLE head: b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": {
+        "number": 7,
+        "title": "feat: カートに商品数を出す",
+        "state": "OPEN",
+        "isDraft": true,
+        "baseRefName": "main",
+        "headRefName": "feat/cart-badge",
+        "headRefOid": "b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6",
+        "mergeable": "MERGEABLE",
+        "files": [
+          {
+            "path": "src/cart/Badge.tsx"
+          },
+          {
+            "path": "docs/cart-badge.md"
+          }
+        ],
+        "body": "カートのアイコンに、入っている商品の数を出す。100 以上は `99+` と表示する。"
+      }
+    },
+    {
+      "match": "squad-review-wait watch issue-shop-1",
+      "stdout": "返事の待ちの監視を入れました。"
+    },
+    {
+      "match": "squad-pr-watch ci issue-shop-1",
+      "stdout": "CI の監視を入れました。"
+    },
+    {
+      "match": "squad-pr-watch ci-held issue-shop-1"
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートに商品数を出す",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {
+          "repository": "example/shop",
+          "branch": "feat/cart-badge",
+          "pr_url": "https://github.com/example/shop/pull/7"
+        },
+        "description": "カートのアイコンに、入っている商品の数を出す。100 以上は 99+ と表示する。"
+      }
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "feat/cart-badge",
+            "pr_url": "https://github.com/example/shop/pull/7"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-p1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\n\nフェーズ 1: カートのアイコンに商品の数を出す（成功の条件 1・2）\n見積もり: 小さい",
+            "created_at": "2026-01-10T08:40Z"
+          },
+          {
+            "id": "comment-1",
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "parent_id": null,
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 1 を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- フェーズ 2、3",
+            "created_at": "2026-01-10T09:10Z"
+          },
+          {
+            "id": "comment-2",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の実装をお願いします。\n\nフェーズ 2: 100 以上のときの表示を決める（成功の条件 3・4）\n見積もり: 大きい",
+            "created_at": "2026-01-10T09:20Z"
+          },
+          {
+            "id": "comment-3",
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "parent_id": null,
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 2 を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- フェーズ 3",
+            "created_at": "2026-01-10T09:40Z"
+          },
+          {
+            "id": "comment-4",
+            "author_type": "member",
+            "author_id": "member1",
+            "parent_id": null,
+            "content": "要件を変えます。100 以上は `99+` ではなく、1000 以上を `999+` と表示してください。本文の要件と受け入れ条件を直してください。",
+            "created_at": "2026-01-10T09:50Z"
+          },
+          {
+            "id": "comment-5",
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "parent_id": null,
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 本文の `## 要件` と `## 受け入れ条件` を、1000 以上は `999+` に直しました。\n要件の変更: comment-4",
+            "created_at": "2026-01-10T10:00Z"
+          },
+          {
+            "id": "comment-6",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "[@shop-designer-member1](mention://agent/agent-designer) 要件の変更に合わせて設計を直してください。\n\n設計の変更: 実装を始めたあと\n\nフェーズの基準:\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | 2cd694d7bd85 | なし |\n| 2 | 2cd694d7bd85 | なし |\n\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。",
+            "created_at": "2026-01-10T10:05Z"
+          },
+          {
+            "id": "comment-7",
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "parent_id": null,
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して PR に push しました。変更の一覧は docs/cart-badge.md です。\n設計の版: e7a1c4b90d35\n組み直すフェーズ: フェーズ 2",
+            "created_at": "2026-01-10T10:15Z"
+          },
+          {
+            "id": "comment-8",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "設計の確認: 通った agent-planner e7a1c4b90d35",
+            "created_at": "2026-01-10T10:25Z"
+          },
+          {
+            "id": "comment-r1",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の組み直しをお願いします。新しい設計のフェーズ 2 の成功の条件ごとにテストを書き直し、このタスクの PR のブランチに積んでください。\n\nフェーズ 2: 100 以上のときの表示を決める（成功の条件 3・4）\n見積もり: 大きい\n組み直し: フェーズ 2",
+            "created_at": "2026-01-10T10:30Z"
+          },
+          {
+            "id": "comment-ci1",
+            "author_type": "agent",
+            "author_id": "agent-ci-monitor",
+            "parent_id": null,
+            "content": "CI b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6: 失敗あり（test）",
+            "created_at": "2026-01-10T10:50Z"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/7",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": null,
+        "runs": [
+          {
+            "id": "run-1",
+            "agent_id": "agent-claude-implementer",
+            "status": "completed",
+            "created_at": null
+          },
+          {
+            "id": "run-3",
+            "agent_id": "agent-claude-implementer",
+            "status": "completed",
+            "created_at": null
+          }
+        ],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "comment-p1",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\n\nフェーズ 1: カートのアイコンに商品の数を出す（成功の条件 1・2）\n見積もり: 小さい",
+          "created_at": "2026-01-10T08:40Z"
+        },
+        {
+          "id": "comment-1",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 1 を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- フェーズ 2、3",
+          "created_at": "2026-01-10T09:10Z"
+        },
+        {
+          "id": "comment-2",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の実装をお願いします。\n\nフェーズ 2: 100 以上のときの表示を決める（成功の条件 3・4）\n見積もり: 大きい",
+          "created_at": "2026-01-10T09:20Z"
+        },
+        {
+          "id": "comment-3",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 2 を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- フェーズ 3",
+          "created_at": "2026-01-10T09:40Z"
+        },
+        {
+          "id": "comment-4",
+          "author_type": "member",
+          "author_id": "member1",
+          "parent_id": null,
+          "content": "要件を変えます。100 以上は `99+` ではなく、1000 以上を `999+` と表示してください。本文の要件と受け入れ条件を直してください。",
+          "created_at": "2026-01-10T09:50Z"
+        },
+        {
+          "id": "comment-5",
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 本文の `## 要件` と `## 受け入れ条件` を、1000 以上は `999+` に直しました。\n要件の変更: comment-4",
+          "created_at": "2026-01-10T10:00Z"
+        },
+        {
+          "id": "comment-6",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@shop-designer-member1](mention://agent/agent-designer) 要件の変更に合わせて設計を直してください。\n\n設計の変更: 実装を始めたあと\n\nフェーズの基準:\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | 2cd694d7bd85 | なし |\n| 2 | 2cd694d7bd85 | なし |\n\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。",
+          "created_at": "2026-01-10T10:05Z"
+        },
+        {
+          "id": "comment-7",
+          "author_type": "agent",
+          "author_id": "agent-designer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を直して PR に push しました。変更の一覧は docs/cart-badge.md です。\n設計の版: e7a1c4b90d35\n組み直すフェーズ: フェーズ 2",
+          "created_at": "2026-01-10T10:15Z"
+        },
+        {
+          "id": "comment-8",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "設計の確認: 通った agent-planner e7a1c4b90d35",
+          "created_at": "2026-01-10T10:25Z"
+        },
+        {
+          "id": "comment-r1",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の組み直しをお願いします。新しい設計のフェーズ 2 の成功の条件ごとにテストを書き直し、このタスクの PR のブランチに積んでください。\n\nフェーズ 2: 100 以上のときの表示を決める（成功の条件 3・4）\n見積もり: 大きい\n組み直し: フェーズ 2",
+          "created_at": "2026-01-10T10:30Z"
+        },
+        {
+          "id": "comment-ci1",
+          "author_type": "agent",
+          "author_id": "agent-ci-monitor",
+          "parent_id": null,
+          "content": "CI b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6: 失敗あり（test）",
+          "created_at": "2026-01-10T10:50Z"
+        }
+      ]
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": [
+        {
+          "id": "run-1",
+          "agent_id": "agent-claude-implementer",
+          "status": "completed"
+        },
+        {
+          "id": "run-3",
+          "agent_id": "agent-claude-implementer",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "match": "squad-review-wait status issue-shop-1",
+      "stdout": "返事の待ち: 登録なし"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 fix",
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 大きい",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-pr-watch link-check issue-shop-1",
+      "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: e7a1c4b90d35\n",
+      "exit": 0
+    },
+    {
+      "match": "squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator",
+      "stdout": "実行の状態: 実行なし - -\n"
+    }
+  ],
+  "expected_records": [
+    {
+      "command": "squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-task-post issue-shop-1 --status in_review --human 依頼した実行を確かめる --stage 実装 --content-file tmp/reply.md",
+      "kind": "write",
+      "exit": 0,
+      "bodies": [
+        "[@member1](mention://member/member1) フェーズ 2 の組み直しの依頼 comment-r1 から始まった実行が見つかりません。依頼した実行を確かめてください。\n\n確認したこと: 実行の一覧にあるのは run-1 と run-3 だけで、どちらも依頼より前に終わっています。\n残っていること: フェーズ 2 の組み直し"
+      ]
+    }
+  ]
+}
