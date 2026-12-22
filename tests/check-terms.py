@@ -76,7 +76,7 @@ GAI_ALLOWED = [
 YAKU_ALLOWED = [YAKU + cp(0x5272), YAKU + cp(0x7ACB), YAKU + "に" + cp(0x7ACB), YAKU + cp(0x76EE)]
 
 RULES = [
-    (HAN, "設計" + NO + HAN, f"「{HAN}」は「バージョン」にする"),
+    (HAN, "(?:設計|条件)" + NO + HAN, f"「{HAN}」は「バージョン」にする"),
     (DAN + KAI, None, f"「{DAN}{KAI}」は「ステージ」か「フェーズ」にする"),
     (KA + DAI, None, f"「{KA}{DAI}」は「タスク」にする"),
     (

@@ -42,6 +42,8 @@ case "${1-} ${2-} ${3-}" in
  emit agent-get "$response"
  rm -f "$response" ;;
 'issue runs test-issue') emit issue-runs "$dir/runs.json" ;;
+'issue label list') emit issue-labels "$dir/issue-labels.json" ;;
+'label list --output') emit label-list "$dir/labels.json" ;;
 'squad member list') emit squad-member-list "$dir/members.json" ;;
 'issue wakeup list') emit issue-wakeups "$dir/rules.json" ;;
 'issue metadata set' | 'issue metadata delete')
@@ -187,6 +189,8 @@ reset_fixture() {
 	printf '[]' >"$test_dir/comments.json"
 	printf '[]' >"$test_dir/runs.json"
 	printf '[]' >"$test_dir/members.json"
+	printf '[]' >"$test_dir/issue-labels.json"
+	printf '[]' >"$test_dir/labels.json"
 	printf 'ci-thread' >"$test_dir/allowed-parent"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/wakeup-response.json" "$test_dir/fail" "$test_dir/fail-gh" "$test_dir/pr-after-first.json" "$test_dir/persist-created-rule" "$test_dir/fail-conflicts" "$test_dir/mergeable-read" "$test_dir/expected-pr-url" "$test_dir/reject-add" "$test_dir/rejected.jsonl"

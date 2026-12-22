@@ -2222,3 +2222,14 @@ grep -qF '`重要` のマークがあるタスク' <<<"$principal_skip"
 grep -qF '`最終レビューの省略:`' "$refs/leader-hand-check.md"
 grep -qF '`最終レビューの省略:`' "$root/manual.md"
 echo 'PASS templates: コードレビューのロールの軽微の判定の手順、マージの依頼の最終レビューを省くとき、最上位のロールの記録がある'
+condition_section=$(awk '/^### 条件の照合$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
+grep -qF '`squad-pr-watch condition-check <タスク>`' <<<"$condition_section"
+grep -qF '設計の確認を頼まない' <<<"$condition_section"
+grep -qF '`設計の確認: 通った 条件の照合 <新しい設計の版>` と `条件の版: <同じ条件の版>`' <<<"$condition_section"
+grep -qF '今までどおり設計の確認を頼む' <<<"$condition_section"
+confirm_section=$(awk '/^### 設計の確認$/ {inside=1; next} inside && /^##/ {exit} inside {print}' "$refs/leader-request.md")
+grep -qF '`squad-pr-watch condition-version <タスク>`' <<<"$confirm_section"
+grep -qF '`条件の版: <条件の版>`' <<<"$confirm_section"
+grep -qF '「条件の照合」' "$refs/leader-design-diff.md"
+grep -qF '`条件の変更: なし` の行を' "$designer_ref"
+echo 'PASS templates: リーダーの設計の確認に条件の照合の手順があり、設計のロールの指示と設計との差の手順が同じ行を指している'

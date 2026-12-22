@@ -163,6 +163,7 @@ tests/squad-pr-watch-ci-wait-rule-test.sh 35
 tests/squad-pr-watch-ci-wait-started-record-test.sh 30
 tests/squad-pr-watch-ci-wait-test.sh 84
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 24
+tests/squad-pr-watch-condition-test.sh 45
 tests/squad-pr-watch-design-version-test.sh 6
 tests/squad-pr-watch-fold-no-integration-test.sh 25
 tests/squad-pr-watch-fold-test.sh 9
