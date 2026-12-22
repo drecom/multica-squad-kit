@@ -1012,6 +1012,11 @@ squad_cli_contracts() {
         {
           "name": "running",
           "where": ".status == \"running\" and .completed_at == null"
+        },
+        {
+          "name": "issue_id-absent",
+          "where": ". | has(\"issue_id\") | not",
+          "unavailable": "採取した実行には issue_id がある。欄がない実行は、上限で止まったリーダーの再開の対象にしない。再開のテストで確認する。"
         }
       ]
     },

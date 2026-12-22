@@ -88,14 +88,15 @@ set_tasks "$(run_task r1 issue-a failed $((now - 600)) "$hour")" \
 	"$(run_task r4 issue-d failed $((now - 900)) "$hour")" \
 	"$(run_task r5 issue-d queued $((now - 300)))" \
 	"$(run_task r6 issue-e failed $((now - 700000)) "$hour")" \
-	"$(run_task r7 issue-f failed $((now - 600)) 'Some other failure')"
+	"$(run_task r7 issue-f failed $((now - 600)) 'Some other failure')" \
+	"$(run_task r8 issue-g failed $((now - 600)) "$hour" | jq -c 'del(.issue_id)')"
 resume_run || fail "終了コードが 0 でない: $(<"$test_dir/err")"
 [[ $(created) == 1 ]] || fail "予約の数が違う: $(<"$test_dir/created.jsonl")"
 jq -e --arg at "$(iso $((now + 60)))" --arg failed "$(iso $((now - 600)))" --arg hour "$hour" '
 	.issue == "issue-a" and .agent == "leader-1" and .at == $at
 	and .instruction == ("上限で止まったリーダーの再開の予約で起きました。\n止まった実行: r1（" + $failed + "、" + $hour + "）\nタスクとコメントを読み、止まった工程から続けてください。\n")' "$test_dir/created.jsonl" >/dev/null \
 	|| fail "予約の中身が違う: $(<"$test_dir/created.jsonl")"
-echo 'PASS usage-check resume: 最後の実行が上限のエラーで失敗したタスクだけに、枠が空いていれば 1 分後の再開の予約を置く。引用や途中の一致、あとの実行、8 日より古い失敗、ほかのエラーには置かない'
+echo 'PASS usage-check resume: 最後の実行が上限のエラーで失敗したタスクだけに、枠が空いていれば 1 分後の再開の予約を置く。引用や途中の一致、あとの実行、8 日より古い失敗、ほかのエラー、タスクのない実行には置かない'
 
 resume_reset
 set_tasks "$(run_task r1 issue-a failed $((now - 600)) "$hour")"

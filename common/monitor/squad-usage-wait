@@ -419,8 +419,9 @@ proceed_note() {
 }
 
 wake_targets() {
-	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-}
-	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" --arg via "$(review_via_name "$round")" '
+	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-} via
+	via=$(review_via_name "$round")
+	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" --arg via "$via" '
 		def lines: (.instruction // "") | split("\n");
 		[.[] | select(.enabled == true and .agent_id == $leader
 				and (lines | .[0]) == $mark
@@ -727,13 +728,13 @@ pick() {
 }
 
 review_sides() {
-	local roles=$1 arg key model name
+	local roles=$1 role key model name
 	shift
 	review_keys=()
 	review_side_list=()
-	for arg in "$@"; do
-		key=$(jq -r --arg a "$arg" 'if has($a) then $a else ([to_entries[] | select(.value.id == $a) | .key] | first // empty) end' <<<"$roles") || return 1
-		[[ -n $key ]] || { echo "ロールの一覧に頼むロールがない: $arg" >&2; return 1; }
+	for role in "$@"; do
+		key=$(jq -r --arg a "$role" 'if has($a) then $a else ([to_entries[] | select(.value.id == $a) | .key] | first // empty) end' <<<"$roles") || return 1
+		[[ -n $key ]] || { echo "ロールの一覧に頼むロールがない: $role" >&2; return 1; }
 		model=$(jq -r --arg r "$key" '.[$r].model // empty' <<<"$roles") || return 1
 		[[ -n $model ]] || { echo "ロールのモデルを読めない: $key" >&2; return 1; }
 		review_keys+=("$key")
