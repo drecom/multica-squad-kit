@@ -35,12 +35,16 @@ bump() { echo $(($(revision) + 1)) >"$dir/revision"; }
 case "${1-} ${2-} ${3-}" in
 "issue get "*)
 	flag get-fail && { echo 'multica: 読めません' >&2; exit 1; }
-	jq -n --rawfile body "$dir/body.md" --arg rev "$(revision)" '{
+	jq -n --rawfile body "$dir/body.md" --arg rev "$(revision)" --arg type "$(flag no-squad && echo agent || echo squad)" '{
 		id: "i-1", identifier: "TASK-1", title: "件名", status: "in_progress", status_category: "started",
-		labels: [], metadata: {}, assignee_type: "squad", assignee_id: "squad-1",
+		labels: [], metadata: {}, assignee_type: $type, assignee_id: "squad-1",
 		description: $body, description_revision: ($rev | tonumber)}' ;;
 "issue comment list")
+	flag comments-fail && { echo 'multica: 読めません' >&2; exit 1; }
 	cat "$dir/comments.json" ;;
+"squad member list")
+	flag members-fail && { echo 'multica: 読めません' >&2; exit 1; }
+	cat "$dir/members.json" ;;
 "issue status "*) ;;
 "issue comment add")
 	flag note-fail && { echo 'multica: 投稿できません' >&2; exit 1; }
@@ -117,6 +121,9 @@ reset() {
 	echo 1 >"$stub_dir/revision"
 	echo 0 >"$stub_dir/notes"
 	comments_json 4 >"$stub_dir/comments.json"
+	jq -n '[{member_type: "member", member_id: "m-1", squad_id: "squad-1"},
+		{member_type: "member", member_id: "m-2", squad_id: "squad-1"},
+		{member_type: "agent", member_id: "a-1", squad_id: "squad-1"}]' >"$stub_dir/members.json"
 	printf '%s' "${1-}" >"$stub_dir/body.md"
 }
 run() {
@@ -777,4 +784,92 @@ run stage "$TASK" 実装 ▶
 expect_status 0 '本文が空'
 [[ $(body | head -n 1) == '## 今の状態' && $(body | tail -n 1) == '| --- | --- | --- | --- |' ]] || fail "本文が空: セクションだけになるはずです: $(body)"
 
-echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、引数を境界で拒む'
+fork_comment() {
+	jq -n --arg id "$1" --arg type "$2" --arg author "$3" --arg content "$4" --arg parent "${5-}" '{
+		id: $id, author_type: $type, author_id: $author, content: $content,
+		parent_id: (if $parent == "" then null else $parent end), created_at: "2026-07-09T10:00:00Z"}'
+}
+fork_comments() { jq -s '.' "$@"; }
+fork_case() {
+	reset "$2"
+	[[ -z ${3-} ]] || printf '%s' "$3" >"$stub_dir/comments.json"
+	run forks "$TASK"
+	expect_status "$1" "$4"
+	[[ $out == "$5" ]] || fail "$4: 出力が違います: $out（期待 $5）"
+	expect_calls 'issue update' "$4: 本文を書かない" not
+	expect_calls 'issue edit-description' "$4: 本文を書かない" not
+	expect_calls 'issue comment add' "$4: コメントを投稿しない" not
+}
+HUMAN_COMMENTS=$(fork_comments <(fork_comment "$C1" member m-1 '2 つ目は B で') <(fork_comment "$C2" member m-2 '推奨で') <(fork_comment "$C3" agent a-1 '合意しました'))
+FORK_A=$'## 概要\n\n説明。\n\n## 要件\n\n- 通知する\n\n案の分かれ目: 失効日の扱い（合意: 翌日に失効）\n案の分かれ目: 通知の宛先（合意: 本人だけ）\n'
+FORK_NONE=$'## 要件\n\n- 通知する\n\n案の分かれ目: ない\n'
+GOOD=$'分かれ目の確認: 通る -'
+
+fork_case 1 $'## 要件\n\n- 通知する\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '分かれ目なし' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n- 通知する\n\n## 設計\n\n案の分かれ目: 外のセクション\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '要件のセクションの外の行' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n  案の分かれ目: 字下げ\n- 案の分かれ目: 箇条書き\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げと箇条書きの行' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n案の分かれ目:\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '値が空' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n案の分かれ目: 失効日の扱い\n案の分かれ目:  \n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '空の行が 1 つ混じる' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n```\n案の分かれ目: 引用の中\n```\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" 'コードの囲みの中の行' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 '' "$HUMAN_COMMENTS" '本文が空' '分かれ目の確認: 戻す 記載がない'
+
+fork_case 0 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" 'ない と人間のコメント 1 つ' "$GOOD"
+fork_case 0 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$HUMAN_COMMENTS" '分かれ目 2 つと人間のコメント 2 つ' "$GOOD"
+fork_case 0 "${FORK_A}"$'\n合意の根拠: '"$C1, $C2"$'\n' "$HUMAN_COMMENTS" '根拠の区切りが , と空白' "$GOOD"
+fork_case 0 $'## 要件\r\n\r\n案の分かれ目: ない\r\n\r\n合意の根拠: '"$C1"$'\r\n' "$HUMAN_COMMENTS" '行末が CRLF' "$GOOD"
+fork_case 0 $'## 概要\n\n合意の根拠: '"$C1"$'\n\n## 要件\n\n案の分かれ目: ない\n\n## 設計\n' "$HUMAN_COMMENTS" '根拠の行が要件のセクションの外' "$GOOD"
+
+fork_case 1 "$FORK_NONE" "$HUMAN_COMMENTS" '根拠の行がない' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n合意の根拠: '"$C2"$'\n' "$HUMAN_COMMENTS" '根拠の行が 2 つ' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠:\n' "$HUMAN_COMMENTS" '根拠の ID が空' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: 、 ,\n' "$HUMAN_COMMENTS" '根拠が区切りだけ' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n  合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げした根拠の行' '分かれ目の確認: 戻す 根拠の行がない'
+
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C3"$'\n' "$HUMAN_COMMENTS" '根拠がエージェントのコメント' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C3"
+OUTSIDER=$(fork_comments <(fork_comment "$C1" member m-1 '返事') <(fork_comment "$C2" member m-9 '外の人の返事'))
+fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$OUTSIDER" '根拠の 2 つのうち 1 つがスクワッドの外の人' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C2"
+AGENT_MEMBER=$(fork_comments <(fork_comment "$C1" member a-1 'メンバーの種類だが作者がエージェント'))
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$AGENT_MEMBER" '作者の種類が member でも ID が人間のメンバーにない' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C1"
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C4"$'\n' "$HUMAN_COMMENTS" '根拠の ID がコメントにない' "分かれ目の確認: 戻す 根拠のコメントがない $C4"
+fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C4}"$'\n' "$HUMAN_COMMENTS" '根拠の 2 つのうち 1 つがコメントにない' "分かれ目の確認: 戻す 根拠のコメントがない $C4"
+fork_case 1 "${FORK_NONE}"$'\n```\n合意の根拠: '"$C1"$'\n```\n' "$HUMAN_COMMENTS" 'コードの囲みの中の根拠の行' '分かれ目の確認: 戻す 根拠の行がない'
+
+DISTRACT=$(fork_comments <(fork_comment "$C1" member m-1 '対象範囲をもう一度教えて' "$C4") <(fork_comment "$C2" member m-2 '別の話です' "$C3") <(fork_comment "$C3" agent a-1 '合意の問いです'))
+fork_case 0 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$DISTRACT" '文面・返信先・ほかのコメントを読まない' "$GOOD"
+
+reset "$FORK_NONE"$'\n合意の根拠: '"$C1"$'\n'
+jq '[.[] | .squad_id = "squad-2"]' "$stub_dir/members.json" >"$test_dir/members-other.json"
+cp "$test_dir/members-other.json" "$stub_dir/members.json"
+run forks "$TASK"
+expect_status 1 '別のスクワッドの人間のメンバーは数えない'
+[[ $out == "分かれ目の確認: 戻す 根拠が人間のコメントでない $C1" ]] || fail "別のスクワッドの人間のメンバーは数えない: 出力が違います: $out"
+reset "$FORK_NONE"$'\n合意の根拠: '"$C1"$'\n'
+touch "$stub_dir/no-squad"
+run forks "$TASK"
+expect_status 3 '担当がスクワッドでないタスク'
+reset "$FORK_NONE"$'\n合意の根拠: '"$C1"$'\n'
+touch "$stub_dir/get-fail"
+run forks "$TASK"
+expect_status 3 'タスクの読み取りの失敗'
+rm "$stub_dir/get-fail"
+touch "$stub_dir/comments-fail"
+run forks "$TASK"
+expect_status 3 'コメントの読み取りの失敗'
+rm "$stub_dir/comments-fail"
+touch "$stub_dir/members-fail"
+run forks "$TASK"
+expect_status 3 'メンバーの読み取りの失敗'
+rm "$stub_dir/members-fail"
+run forks "$TASK"
+expect_status 0 '読み取りが戻ったあと'
+
+run forks
+expect_status 2 'forks のタスクがない'
+run forks "$TASK" "$TASK"
+expect_status 2 'forks の引数が多い'
+run forks "$TASK" --stage 実装
+expect_status 2 'forks に --stage'
+run forks "$TASK" --turn agent
+expect_status 2 'forks に --turn'
+
+echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、分かれ目の記載と根拠が人間のコメントかだけを読み、引数を境界で拒む'
