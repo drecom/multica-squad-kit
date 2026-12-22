@@ -98,7 +98,7 @@ for code in 3 4; do
 	usage_status=0
 	usage_output=$(in_dir env MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment 2>"$test_dir/leader-error") || usage_status=$?
 	[[ $usage_status == "$code" ]] || fail "recover の終了コード: $usage_status $(<"$test_dir/leader-error")"
-	[[ $usage_output == $'再報告を頼まない: 頼むロールのランタイムが上限に達している\n使用率の待ち: review を '* ]] || fail "recover: $usage_output"
+	[[ $usage_output == '使用率の待ち: review を '* && $usage_output != *再報告を頼まない:* ]] || fail "recover: $usage_output"
 	[[ $(request_count "$a") == 0 ]] || fail '上限に達しているのに再報告を頼んだ'
 	[[ $(tail -n 1 "$test_dir/usage-calls") == "pick test-issue review $a --via recover" ]] || fail "使用率の確認の引数: $(<"$test_dir/usage-calls")"
 done

@@ -96,3 +96,29 @@ run review nobody
 expect_status 1
 grep -qF 'ロールの一覧に頼むロールがない: nobody' "$test_dir/err"
 echo 'PASS usage-wait review: 引数の誤りと、ロールの一覧にないロールで終了 1'
+run review code-reviewer nobody --via recover
+expect_status 0
+run review nobody --via recover
+expect_status 0
+expect_out '使用率の確認: review は待たない（ロールの一覧にない頼むロール: nobody）'
+echo 'PASS usage-wait review: recover では、ロールの一覧にないロールを飛ばし、残りのロールだけを見る'
+
+live_vias() { jq -r '[.[] | select(.enabled == true) | .instruction | split("\n")[] | select(startswith("経路: "))] | sort | join(",")' "$test_dir/rules.json"; }
+review_setup 10 $((now + 100000)) 10 $((now + 3600)) 60 $((now + 100000)) false
+run review code-reviewer
+expect_status 3
+[[ $(live_vias) == '経路: 手で書く依頼' ]] || fail "手で書く依頼の予約: $(live_vias)"
+run review code-reviewer --via request --commit "$(printf 'a%.0s' {1..40})"
+expect_status 3
+[[ $(live_vias) == '経路: request' ]] || fail "request で置き直していない: $(live_vias)"
+run review code-reviewer --via recover
+expect_status 3
+[[ $(live_vias) == '経路: recover,経路: request' ]] || fail "recover の予約を別に置いていない: $(live_vias)"
+run review code-reviewer
+expect_status 3
+[[ $(live_vias) == '経路: recover,経路: 手で書く依頼' ]] || fail "手で書く依頼で置き直していない: $(live_vias)"
+usage 10 $((now + 100000)) 10 $((now + 3600)) 60 $((now + 100000)) true
+run review code-reviewer --via request --commit "$(printf 'a%.0s' {1..40})"
+expect_status 0
+[[ $(live_vias) == '経路: recover' ]] || fail "依頼の経路の予約を消していない: $(live_vias)"
+echo 'PASS usage-wait review: 手で書く依頼と request は同じ組として置き直し・消し、recover の予約は残す'

@@ -499,3 +499,22 @@ for text in '確認します' 'まだ利用枠を足していない' '> 利用�
 	topup_expect_rejected '肯定の文に丸ごと合わない'
 done
 echo 'PASS usage-wait answer top-up: 確認・否定・引用・質問・条件付き・複数行・余分な語の返事は、行を書かず終了 1'
+
+jq '. as $all | ($all | map(select(.id == "planner")) | first) as $base | $all + [
+	["code-reviewer", "gpt-6.2-sol"], ["ux-reviewer", "claude-fable-5-2"]
+	| . as [$role, $model] | $base + {id: $role, name: ("demo-" + $role + "-test"), model: $model}]' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+answer_setup none
+set_roster ux-reviewer orchestrator
+usage 20 $((now + 100000)) 10 $((now + 3600)) 10 $((now + 100000)) true
+set_models "$(fable_row 100 $((now + 5000)))"
+run_answer review 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 5000)) '上限に達した枠: Claude Fable 週 100%')"
+answer_setup none
+set_roster code-reviewer orchestrator
+usage 20 $((now + 100000)) 10 $((now + 3600)) 60 $((now + 100000)) false
+run_answer review 待つ ans1
+expect_status 0
+[[ $(<"$test_dir/out") == *'上限に達した枠: Codex は利用不可'* ]] || fail "Codex の利用不可を記録していない: $(<"$test_dir/out")"
+echo 'PASS usage-wait answer: 工程 review は、ロールの一覧のロールが使うモデルの週の枠と Codex の利用不可も見る'

@@ -171,7 +171,7 @@ recovery_usage() {
 	3 | 4)
 		wait_line=$(grep -m1 '^使用率の待ち:' <<<"$out" || true)
 		[[ -n $wait_line ]] || { echo '使用率の待ちの行を読めない（squad-usage-wait pick）' >&2; return 1; }
-		printf '再報告を頼まない: 頼むロールのランタイムが上限に達している\n%s\n' "$wait_line"
+		printf '%s\n' "$wait_line"
 		return "$status" ;;
 	*)
 		echo "頼むロールの使用率を確認できない（squad-usage-wait pick が ${status} で終わった）" >&2

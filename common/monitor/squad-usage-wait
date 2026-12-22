@@ -40,6 +40,12 @@ review_commit=
 review_names=
 review_keys=()
 review_side_list=()
+review_skipped=
+review_text=
+review_resume=0
+review_summary=
+review_notes=
+review_readable=0
 
 stop_reader() {
 	kill -"$1" -- "-$reader_pid" 2>/dev/null || kill -"$1" -- "$reader_pid" 2>/dev/null || true
@@ -419,14 +425,15 @@ proceed_note() {
 }
 
 wake_targets() {
-	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-} via
+	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-} group=${6:-} via
 	via=$(review_via_name "$round")
-	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" --arg via "$via" '
+	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" --arg via "$via" --arg group "$group" '
 		def lines: (.instruction // "") | split("\n");
+		def vias: if $group == "" then [$via] elif $via == "request" or $via == "手で書く依頼" then ["request", "手で書く依頼"] else [$via] end;
 		[.[] | select(.enabled == true and .agent_id == $leader
 				and (lines | .[0]) == $mark
 				and (lines | any(. == "工程: " + $process))
-				and ($via == "" or (lines | any(. == "経路: " + $via)))
+				and ($via == "" or (lines | any(. as $l | vias | any("経路: " + . == $l))))
 				and (if $round == "" then (lines | any(startswith("回:")) | not) else (lines | any(. == "回: " + $round)) end))
 			| (lines | map(select(startswith("再開の時刻: "))) | first // "") as $line
 			| ($line | sub("^再開の時刻: "; "")) as $time
@@ -476,7 +483,7 @@ delete_wakeups() {
 clear_wakeups() {
 	local issue=$1 process=$2 leader=$3 round=$4 rules targets ids
 	rules=$(squad_cli_wakeups "$issue") || return 1
-	targets=$(wake_targets "$rules" "$process" "$leader" "$round") || return 1
+	targets=$(wake_targets "$rules" "$process" "$leader" "$round" '' group) || return 1
 	ids=$(jq -c '[.[].id]' <<<"$targets") || return 1
 	delete_wakeups "$issue" "$ids"
 }
@@ -484,7 +491,7 @@ clear_wakeups() {
 wait_or_exceed() {
 	local issue=$1 process=$2 leader=$3 round=$4 resume=$5 text=$6 scene=${7:-}
 	local comments start rules targets candidate use_id instruction response resume_text start_text
-	local cutoff=0 answered_wait='' expiry others_ids
+	local cutoff=0 answered_wait='' expiry others_ids group_targets
 	[[ $process == principal ]] || scene=
 	load_answer_record "$leader" || return 1
 	if [[ -n $record_latest ]]; then
@@ -510,6 +517,7 @@ wait_or_exceed() {
 	fi
 	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene") || return 1
+	group_targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene" group) || return 1
 	candidate=$(jq -c '[.[] | select(.epoch != null)] | sort_by(.epoch) | first // empty' <<<"$targets") || return 1
 	if [[ -n $candidate && -n $answered_wait ]] && (($(jq -r '.epoch' <<<"$candidate") > resume)); then candidate=; fi
 	if [[ -n $candidate ]]; then
@@ -536,7 +544,7 @@ wait_or_exceed() {
 		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '再開の予約の ID を読めなかった' >&2; return 1; }
 		use_id=$(jq -r '.id' <<<"$response")
 	fi
-	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$targets") || return 1
+	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$group_targets") || return 1
 	delete_wakeups "$issue" "$others_ids" || return 1
 	if [[ -n $answered_wait ]]; then
 		if [[ $(jq -r '.answer' <<<"$record_latest") == 進める ]]; then
@@ -732,8 +740,13 @@ review_sides() {
 	shift
 	review_keys=()
 	review_side_list=()
+	review_skipped=
 	for role in "$@"; do
 		key=$(jq -r --arg a "$role" 'if has($a) then $a else ([to_entries[] | select(.value.id == $a) | .key] | first // empty) end' <<<"$roles") || return 1
+		if [[ -z $key && $review_via == recover ]]; then
+			review_skipped="${review_skipped:+${review_skipped}、}${role}"
+			continue
+		fi
 		[[ -n $key ]] || { echo "ロールの一覧に頼むロールがない: $role" >&2; return 1; }
 		model=$(jq -r --arg r "$key" '.[$r].model // empty' <<<"$roles") || return 1
 		[[ -n $model ]] || { echo "ロールのモデルを読めない: $key" >&2; return 1; }
@@ -755,10 +768,38 @@ add_side() {
 	review_side_list+=("$1")
 }
 
+review_evaluate() {
+	local side key name evaluated ok reached error side_resume piece
+	review_text= review_resume=0 review_summary= review_notes= review_readable=0
+	for side in "${review_side_list[@]}"; do
+		key=${side%%:*}
+		name=${side#*:}
+		watch_model=$name
+		evaluated=$(evaluate_usage) || return 1
+		ok=$(jq -r --arg k "$key" '.[$k].ok' <<<"$evaluated")
+		if [[ $ok != true ]]; then
+			error=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
+			[[ $review_notes == *"$error"* ]] || review_notes="${review_notes:+${review_notes}。}使用率を読めないため、待たない: ${error}"
+			continue
+		fi
+		review_readable=$((review_readable + 1))
+		reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
+		if [[ $reached == true ]]; then
+			piece=$(jq -r --arg k "$key" '.[$k].reached_text' <<<"$evaluated")
+			case "、${review_text}、" in *"、${piece}、"*) ;; *) review_text="${review_text:+${review_text}、}${piece}" ;; esac
+			side_resume=$(jq -r --arg k "$key" '.[$k].reached_resume' <<<"$evaluated")
+			((side_resume <= review_resume)) || review_resume=$side_resume
+		else
+			piece=$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")
+			case "、${review_summary}、" in *"、${piece}、"*) ;; *) review_summary="${review_summary:+${review_summary}、}${piece}" ;; esac
+		fi
+	done
+}
+
 pick_review() {
 	local issue=$1 round=$2
 	shift 2
-	local comments squad squad_id_for_roster roster leader roles side key name evaluated ok reached error text='' summary='' notes='' resume=0 side_resume status=0
+	local comments squad squad_id_for_roster roster leader roles text='' summary='' notes='' resume=0 status=0
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -779,28 +820,14 @@ pick_review() {
 	roles=$(jq -c '.roles' <<<"$roster")
 	now=$(date '+%s')
 	review_sides "$roles" "$@" || return 1
+	if ((${#review_keys[@]} == 0)); then
+		printf '使用率の確認: review は待たない（ロールの一覧にない頼むロール: %s）\n' "$review_skipped"
+		return 0
+	fi
 	review_names=$(printf '%s\n' "${review_keys[@]}" | jq -Rrs 'split("\n") | map(select(. != "")) | unique | join("、")')
 	read_usage
-	for side in "${review_side_list[@]}"; do
-		key=${side%%:*}
-		name=${side#*:}
-		watch_model=$name
-		evaluated=$(evaluate_usage) || return 1
-		ok=$(jq -r --arg k "$key" '.[$k].ok' <<<"$evaluated")
-		if [[ $ok != true ]]; then
-			error=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
-			[[ $notes == *"$error"* ]] || notes="${notes:+${notes}。}使用率を読めないため、待たない: ${error}"
-			continue
-		fi
-		reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
-		if [[ $reached == true ]]; then
-			text="${text:+${text}、}$(jq -r --arg k "$key" '.[$k].reached_text' <<<"$evaluated")"
-			side_resume=$(jq -r --arg k "$key" '.[$k].reached_resume' <<<"$evaluated")
-			((side_resume <= resume)) || resume=$side_resume
-		else
-			summary="${summary:+${summary}、}$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")"
-		fi
-	done
+	review_evaluate || return 1
+	text=$review_text resume=$review_resume summary=$review_summary notes=$review_notes
 	if [[ -n $text ]]; then
 		text="上限に達した枠: ${text}（頼むロール: ${review_names}）${notes:+。$notes}"
 		wait_or_exceed "$issue" review "$leader" "$round" "$resume" "$text" || status=$?
@@ -955,6 +982,8 @@ load_answer_record() {
 
 answer_state() {
 	local roster=$1 process=$2 issue=$3 leader=$4 suffix='' roles evaluated has_claude has_codex role model lineage key claude_model limit_text
+	local model_list
+	local -a model_keys=()
 	roles=$(jq -c '.roles' <<<"$roster")
 	case $process in
 	implement) suffix=implementer ;;
@@ -966,19 +995,26 @@ answer_state() {
 	limit_until=
 	limit_notes=()
 	if [[ $process == review ]]; then
-		watch_model=
+		model_keys=()
+		model_list=$(jq -r 'to_entries[] | select(.value.model | type == "string" and . != "") | .key' <<<"$roles") || return 1
+		while IFS= read -r key; do
+			[[ -z $key ]] || model_keys+=("$key")
+		done <<<"$model_list"
+		review_keys=()
+		review_side_list=()
+		((${#model_keys[@]} == 0)) || review_sides "$roles" "${model_keys[@]}" || return 1
 		read_usage
-		evaluated=$(evaluate_usage) || return 1
-		if [[ $(jq -r '.claude.ok or .codex.ok' <<<"$evaluated") != true ]]; then
-			state=unreadable
-			reason=$(jq -r '[.claude.error, .codex.error] | map(select(. != null)) | join("、")' <<<"$evaluated")
-		elif [[ $(jq -r '[.claude, .codex] | any(.[]; .ok and .reached)' <<<"$evaluated") == true ]]; then
+		if ((${#review_keys[@]} > 0)); then review_evaluate || return 1; else review_text= review_readable=0 review_notes=; fi
+		if [[ -n $review_text ]]; then
 			state=near
-			resume=$(jq -r '[.claude, .codex] | map(select(.ok and .reached) | .reached_resume) | max' <<<"$evaluated")
-			text=$(jq -r '"上限に達した枠: " + ([.claude, .codex] | map(select(.ok and .reached) | .reached_text) | join("、"))' <<<"$evaluated")
+			resume=$review_resume
+			text="上限に達した枠: ${review_text}"
+		elif ((review_readable == 0)); then
+			state=unreadable
+			reason=${review_notes#使用率を読めないため、待たない: }
 		else
 			state=free
-			text=$(jq -r '[.claude, .codex] | map(select(.ok) | .summary) | join("、")' <<<"$evaluated")
+			text=$review_summary
 		fi
 		return 0
 	fi
