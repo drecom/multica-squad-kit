@@ -225,7 +225,7 @@ tests/squad-review-next-machine-check-continuation-test.sh 60
 tests/squad-review-next-machine-check-request-test.sh 110
 tests/squad-review-next-machine-check-result-test.sh 75
 tests/squad-review-next-machine-check-test.sh 60
-tests/squad-review-next-machine-check-walk-test.sh 8
+tests/squad-review-next-machine-check-walk-test.sh 14
 tests/squad-review-next-request-test.sh 95
 tests/squad-review-next-test.sh 128
 tests/squad-review-wait-body-test.sh 21
