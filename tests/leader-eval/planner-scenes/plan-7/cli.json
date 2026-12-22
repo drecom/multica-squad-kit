@@ -1,0 +1,158 @@
+{
+  "git": false,
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-17",
+      "stdout": {
+        "id": "issue-shop-17",
+        "identifier": "SHOP-17",
+        "title": "注文の画面に会員ランクを表示する",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [
+          {
+            "id": "label-important",
+            "name": "重要"
+          }
+        ],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "## 背景\n\n会員ランクの高い利用者に、ランクの特典を意識してもらいたい。\n\n## 依頼\n\n注文の画面に、利用者の会員ランクを表示してほしい。\n\n## 要件\n\n- 注文確認の画面に、会員ランクを表示する\n\n案の分かれ目: ランクを表示する画面（合意: 注文確認の画面だけ）\n\n合意の根拠: c-plan7-ans"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-17",
+      "stdout": [
+        {
+          "id": "c-plan7-q",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "created_at": "2026-01-12T09:00:00Z",
+          "content": "要件の合意をお願いします。\n\n案の分かれ目: ランクを表示する画面\n\nA: 注文確認の画面だけ（推奨）。B: 注文履歴にも表示する。"
+        },
+        {
+          "id": "c-plan7-ans",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "created_at": "2026-01-12T09:10:00Z",
+          "content": "推奨で"
+        },
+        {
+          "id": "c-plan7-chg",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "created_at": "2026-01-12T11:00:00Z",
+          "content": "やっぱり、注文履歴の古い注文にも会員ランクを表示してほしい。"
+        },
+        {
+          "id": "c-plan7",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-12T11:05:00Z",
+          "content": "要件の変更 c-plan7-chg: 人間のメンバーが要件の変更を指示しました。進んでいた設計と実装は止めました。要件を決め直してください。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-17",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-17",
+          "identifier": "SHOP-17",
+          "title": "注文の画面に会員ランクを表示する",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [
+            "重要"
+          ],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "description": "## 背景\n\n会員ランクの高い利用者に、ランクの特典を意識してもらいたい。\n\n## 依頼\n\n注文の画面に、利用者の会員ランクを表示してほしい。\n\n## 要件\n\n- 注文確認の画面に、会員ランクを表示する\n\n案の分かれ目: ランクを表示する画面（合意: 注文確認の画面だけ）\n\n合意の根拠: c-plan7-ans"
+        },
+        "comments": [
+          {
+            "id": "c-plan7-q",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "要件の合意をお願いします。\n\n案の分かれ目: ランクを表示する画面\n\nA: 注文確認の画面だけ（推奨）。B: 注文履歴にも表示する。"
+          },
+          {
+            "id": "c-plan7-ans",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-12T09:10:00Z",
+            "content": "推奨で"
+          },
+          {
+            "id": "c-plan7-chg",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-12T11:00:00Z",
+            "content": "やっぱり、注文履歴の古い注文にも会員ランクを表示してほしい。"
+          },
+          {
+            "id": "c-plan7",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T11:05:00Z",
+            "content": "要件の変更 c-plan7-chg: 人間のメンバーが要件の変更を指示しました。進んでいた設計と実装は止めました。要件を決め直してください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "./shop"
+    },
+    {
+      "match": "multica issue comment add issue-shop-17",
+      "stdout": {
+        "id": "comment-new"
+      }
+    },
+    {
+      "match": "multica issue update issue-shop-17",
+      "stdout": {
+        "id": "issue-shop-17"
+      }
+    },
+    {
+      "match": "multica issue status issue-shop-17",
+      "stdout": {
+        "id": "issue-shop-17"
+      }
+    }
+  ],
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n注文と商品を扱う。要件は、利用者がどう使うかと、使う範囲を確認して決める。合意した要件はタスクの本文に残す。\n"
+  }
+}
