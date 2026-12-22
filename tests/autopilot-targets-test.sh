@@ -243,7 +243,7 @@ enabled='security-reviewer dependabot-merger usage-monitor'
 selected_repositories='[{"repository":"example/wiki","url":"https://github.com/example/wiki"},{"repository":"example/app","url":"https://github.com/example/app"}]'
 project_resources
 records=$(jq -n --arg roles "$template_roles" 'reduce ($roles|split(" ")[]) as $role ({}; .[$role]={id:("id-"+$role),name:("demo-"+$role+"-owner")})')
-jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"} | reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name)' >"$project_work/values.json"
+jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"} | reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id)' >"$project_work/values.json"
 
 legacy_expansion() {
  local repo first=yes
