@@ -20,6 +20,8 @@
 
 ロールが `squad-review-wait report` で結果を返すと、全員がそろった回は `report` を実行したロールが `squad-review-next decide` で次の依頼を決めて書く。`decide` が決められなければ、知らせの 2 行目に `次の依頼を決められません: <理由>` の行がある。理由は [leader-review-stuck.md](leader-review-stuck.md) の表で扱う。`decide` が `書く本文の行を数えられない（…）` を返した場合は、同じ表の `数えない行` の行で扱う。
 
+`decide` が終了 4 で終わったとき（知らせでは `squad-review-next decide が 4 で終わった`）は、依頼は書かれていない。[機械検査で止まったとき](leader-review-request.md#機械検査で止まったとき)に従う。
+
 監視ロールの専用の行に当たるときは、同じスレッドで知らせの投稿者が直前に返した結果の `返事の回:` を控える。拾い直しの `decide` が `次の依頼を書けません: CI の監視ロールを読めない` で止まったときも、専用の行に進む。回の ID は `decide` に渡したものを使う。
 
 使用率の待ちと CI の待ちは、`decide` が再開の予約と待ちの記録を書き、リーダーを起こさずに終わる。待ちが明けると再開の予約や規則で起きるので、それぞれ [leader-dispatch.md](leader-dispatch.md) と [leader-pr-ci.md](leader-pr-ci.md) で扱う。

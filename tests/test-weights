@@ -62,6 +62,7 @@ tests/install-test.sh 22
 tests/installation-test.sh 68
 tests/link-scope-questions-test.sh 13
 tests/links-test.sh 5
+tests/machine-check-procedure-test.sh 3
 tests/manual-test.sh 18
 tests/multica-guard-test.sh 12
 tests/pr-link-no-integration-test.sh 35

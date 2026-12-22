@@ -47,6 +47,7 @@ skills: squad-handoff
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
 | レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を実行する。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
+| `request`・`decide`・`machine-check` が終了 4 で止まった | `機械検査で止めた:` の理由で、ロールへ回すか呼び直す。依頼は書かれていない | `leader-review-request.md` |
 | 指示に `squad-review-wait status` を含む行がある | `squad-review-wait status` に監視が示す引数を渡し、判定に従う | `leader-review-request.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | `request`・`diagnose`・`decide`・`proceed`・`link-check` などが終了 5 で止まった | 出力の `返信先:` の行の ID で、1 回だけ再実行する | `reply-parent.md` |
