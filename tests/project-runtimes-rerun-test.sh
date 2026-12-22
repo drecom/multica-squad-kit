@@ -155,10 +155,10 @@ for selected in both claude; do
  actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
  [[ $actual_updates == "$expected_updates" ]]
  jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
- [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-opus-5-5') -eq 0 ]]
- [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-opus-5-6') -eq 1 ]]
- [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-sonnet-5-5') -eq 0 ]]
- [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-sonnet-5-6') -eq $((expected_count - 1)) ]]
+ [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-opus-5-5') -eq 0 ]]
+ [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-opus-5-6') -eq 1 ]]
+ [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-sonnet-5-5') -eq 0 ]]
+ [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-sonnet-5-6') -eq $((expected_count - 1)) ]]
  echo "PASS project runtimes: Opus 5.5 と Sonnet 5.5 で登録済みの $selected を再実行すると、Claude の対象の $expected_count 件だけが ID を変えずに Opus 5.6 と Sonnet 5.6 に更新され、ほかの登録と作成は起きない"
 done
 
