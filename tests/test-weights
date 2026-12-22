@@ -181,6 +181,7 @@ tests/squad-preflight-test.sh 14
 tests/squad-review-next-arg-limit-test.sh 63
 tests/squad-review-next-check-test.sh 3
 tests/squad-review-next-decide-body-test.sh 57
+tests/squad-review-next-decide-carry-test.sh 20
 tests/squad-review-next-decide-ci-monitor-test.sh 15
 tests/squad-review-next-decide-ciwait-fail-test.sh 50
 tests/squad-review-next-decide-ciwait-test.sh 88
@@ -205,7 +206,7 @@ tests/squad-review-next-decide-merge-note-body-test.sh 44
 tests/squad-review-next-decide-merge-note-depth-test.sh 64
 tests/squad-review-next-decide-merge-note-test.sh 69
 tests/squad-review-next-decide-merge-short-test.sh 43
-tests/squad-review-next-decide-merge-test.sh 33
+tests/squad-review-next-decide-merge-test.sh 51
 tests/squad-review-next-decide-merge-update-test.sh 70
 tests/squad-review-next-decide-pr-test.sh 61
 tests/squad-review-next-decide-recognize-test.sh 104
@@ -220,6 +221,7 @@ tests/squad-review-next-decide-unlinked-test.sh 120
 tests/squad-review-next-decide-unreadable-scenario-test.sh 90
 tests/squad-review-next-decide-written-test.sh 11
 tests/squad-review-next-diagnose-test.sh 25
+tests/squad-review-next-request-recheck-test.sh 55
 tests/squad-review-next-request-test.sh 95
 tests/squad-review-next-request-usage-test.sh 35
 tests/squad-review-next-test.sh 128
