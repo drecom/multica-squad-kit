@@ -37,6 +37,7 @@ done
 usage() {
 	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
 	echo '終了 5: proceed・recover・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
+	echo 'recover の終了 3: 頼むロールのランタイムが上限に達していて、再報告を頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
 	exit 2
 }
 
@@ -112,6 +113,7 @@ recover() {
 		echo '再報告を頼めるのは、この回のスクワッドのリーダーです。' >&2
 		return 1
 	fi
+	recovery_usage "$issue" "$candidates" || return $?
 	sleep "$REVIEW_WAIT_HOLDBACK_SECONDS" || return 1
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/review-wait-recover.XXXXXX) || return 1
@@ -155,6 +157,26 @@ recover() {
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
 	[[ $posted == true ]] || recovery_reasons "$round" "$scoped"
+}
+
+recovery_usage() {
+	local issue=$1 candidates=$2 out status=0 wait_line
+	local -a ids=()
+	while IFS= read -r role; do
+		[[ -z $role ]] || ids+=("$role")
+	done <<<"$candidates"
+	out=$("$script_dir/squad-usage-wait" pick "$issue" review "${ids[@]}" --via recover) || status=$?
+	case $status in
+	0) return 0 ;;
+	3 | 4)
+		wait_line=$(grep -m1 '^使用率の待ち:' <<<"$out" || true)
+		[[ -n $wait_line ]] || { echo '使用率の待ちの行を読めない（squad-usage-wait pick）' >&2; return 1; }
+		printf '再報告を頼まない: 頼むロールのランタイムが上限に達している\n%s\n' "$wait_line"
+		return "$status" ;;
+	*)
+		echo "頼むロールの使用率を確認できない（squad-usage-wait pick が ${status} で終わった）" >&2
+		return 1 ;;
+	esac
 }
 
 recovery_refusal() {

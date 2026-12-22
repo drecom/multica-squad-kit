@@ -111,9 +111,11 @@ PR の結果の先頭の 1 行:
 - 範囲: `member`
 - 担当: {{agent.usage-monitor.name}}
 - 実行: `run_only`
-- スケジュール: `*/30 * * * *`（Asia/Tokyo）
+- スケジュール: `0 * * * *`（Asia/Tokyo）
 
 上限に近いとき、達したとき、戻ったときの判定とタスクの操作は `squad-usage-check` に任せる。状態はプロジェクトとメンバーごとに持ち、重複する実行を避ける。上限で実行そのものが失敗した間は Multica の失敗通知を見て、リセット後の最初の実行で復旧を記録する。
+
+リーダーの最後の実行が上限のエラーで失敗したまま止まっているタスクには、`squad-usage-check` が、枠が戻る時刻にリーダーを起こす再開の予約を置く。監視はタスクへのコメントも状態の変更もしない。枠の単位は 5 時間と週なので、1 時間おきに動かす。
 
 <!-- IF runtime-codex -->
 監視は Codex / low で動かす。Claude の枠も使う場合、その上限と一緒に止まるのを避けるため。
@@ -142,5 +144,8 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- ENDIF -->
 
 1. ホストの squad-usage-check を実行する。環境変数 USAGE_CHECK_PROJECT に {{project_id}}、USAGE_CHECK_MEMBER に {{member_key}}、USAGE_CHECK_ASSIGNEE に指示末尾の呼ぶ人間の名前と、USAGE_CHECK_RUNTIMES に上記の値を、それぞれ正しくシェルの引用符で囲んで渡す。リポジトリを checkout してスクリプトを探さない
+<!-- IF orchestrator -->
+   環境変数 USAGE_CHECK_LEADER に、スクワッドのリーダーのエージェントの ID {{agent.orchestrator.id}} も渡す
+<!-- ENDIF -->
 2. 0 なら「なし」とだけ返す。0 以外なら標準エラーの内容をそのまま返す。タスクの作成・コメント・done はスクリプトだけに任せる
 ```

@@ -164,7 +164,7 @@ jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="�
 [[ $(jq -sr '[.[][] | select(.kind=="schedule" and .timezone=="Asia/Tokyo")]|length' "$TEST_DB"/triggers-*.json) == 3 ]]
 jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 jq -e '.[0].cron_expression=="0 10 * * 2"' "$TEST_DB/triggers-auto-2.json" >/dev/null
-jq -e '.[0].cron_expression=="*/30 * * * *"' "$TEST_DB/triggers-auto-3.json" >/dev/null
+jq -e '.[0].cron_expression=="0 * * * *"' "$TEST_DB/triggers-auto-3.json" >/dev/null
 grep -qE '^✔ .*  \+3 オートパイロット$' "$test_dir/out"
 ! grep -qE '^✔ .*(エージェント|スクワッド)' "$test_dir/out"
 for index in $(seq 0 3); do grep -qF "オートパイロット $index/3" "$test_dir/err"; done
