@@ -109,6 +109,7 @@ claude_models=$(jq -r 'select(.runtime_id=="runtime-claude") | .model' "$TEST_DB
 if grep -qF 'gpt-' <<<"$claude_models"; then exit 1; fi
 unset TEST_RUNTIMES
 echo 'PASS project runtimes: Claude Code だけへ移した登録の再実行で、エージェントは更新されず、どのロールも Claude の決まった ID のままである'
+full_snapshot() { for f in "$TEST_DB"/agents/agent-*.json; do jq -cS . "$f"; done | sort; }
 registration_snapshot() { for f in "$TEST_DB"/agents/agent-*.json; do jq -c '[.id,.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
 register_as_old_planner() {
  local key=$1 part
@@ -145,11 +146,11 @@ for selected in both claude; do
  expected_count=$(if [[ $selected == claude ]]; then echo 10; else echo 5; fi)
  [[ ${#old_targets[@]} -eq $expected_count ]]
  expected_updates=$(jq -cs 'map(.id) | sort' "${old_targets[@]}")
- before=$(registration_snapshot)
+ before=$(full_snapshot)
  : >"$TEST_DB/calls"
  run
- after=$(registration_snapshot)
- expected_snapshot=$(jq -c 'if .[1]=="demo-designer-owner" and .[2]=="claude-opus-5-5" then .[2]="claude-opus-5-6" elif (.[1] | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .[2]=="claude-sonnet-5-5" then .[2]="claude-sonnet-5-6" else . end' <<<"$before" | sort)
+ after=$(full_snapshot)
+ expected_snapshot=$(jq -c 'if .name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .model=="claude-sonnet-5-5" then .model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
  [[ $expected_snapshot == "$after" ]]
  actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
  [[ $actual_updates == "$expected_updates" ]]
