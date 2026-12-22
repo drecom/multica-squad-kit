@@ -109,7 +109,14 @@ claude_models=$(jq -r 'select(.runtime_id=="runtime-claude") | .model' "$TEST_DB
 if grep -qF 'gpt-' <<<"$claude_models"; then exit 1; fi
 unset TEST_RUNTIMES
 echo 'PASS project runtimes: Claude Code だけへ移した登録の再実行で、エージェントは更新されず、どのロールも Claude の決まった ID のままである'
-full_snapshot() { for f in "$TEST_DB"/agents/agent-*.json; do jq -cS . "$f"; done | sort; }
+full_snapshot() {
+ local f env
+ for f in "$TEST_DB"/agents/agent-*.json; do
+  env="$TEST_DB/env/$(basename "$f")"
+  [[ -f $env ]] || env=/dev/null
+  jq -cS --slurpfile env "$env" '{agent:., env:$env}' "$f"
+ done | sort
+}
 registration_snapshot() { for f in "$TEST_DB"/agents/agent-*.json; do jq -c '[.id,.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
 register_as_old_planner() {
  local key=$1 part
@@ -150,15 +157,15 @@ for selected in both claude; do
  : >"$TEST_DB/calls"
  run
  after=$(full_snapshot)
- expected_snapshot=$(jq -c 'if .name=="demo-designer-owner" and .model=="claude-opus-5-5" then .model="claude-opus-5-6" elif (.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .model=="claude-sonnet-5-5" then .model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
+ expected_snapshot=$(jq -c 'if .agent.name=="demo-designer-owner" and .agent.model=="claude-opus-5-5" then .agent.model="claude-opus-5-6" elif (.agent.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .agent.model=="claude-sonnet-5-5" then .agent.model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
  [[ $expected_snapshot == "$after" ]]
  actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
  [[ $actual_updates == "$expected_updates" ]]
  jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
- [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-opus-5-5') -eq 0 ]]
- [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-opus-5-6') -eq 1 ]]
- [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-sonnet-5-5') -eq 0 ]]
- [[ $(jq -r '.model' <<<"$after" | grep -cxF 'claude-sonnet-5-6') -eq $((expected_count - 1)) ]]
+ [[ $(jq -r '.agent.model' <<<"$after" | grep -cxF 'claude-opus-5-5') -eq 0 ]]
+ [[ $(jq -r '.agent.model' <<<"$after" | grep -cxF 'claude-opus-5-6') -eq 1 ]]
+ [[ $(jq -r '.agent.model' <<<"$after" | grep -cxF 'claude-sonnet-5-5') -eq 0 ]]
+ [[ $(jq -r '.agent.model' <<<"$after" | grep -cxF 'claude-sonnet-5-6') -eq $((expected_count - 1)) ]]
  echo "PASS project runtimes: Opus 5.5 と Sonnet 5.5 で登録済みの $selected を再実行すると、Claude の対象の $expected_count 件だけが ID を変えずに Opus 5.6 と Sonnet 5.6 に更新され、ほかの登録と作成は起きない"
 done
 

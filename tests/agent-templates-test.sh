@@ -1361,6 +1361,9 @@ echo 'PASS templates: 手引きの表の設計の行が Opus 5.6・Opus 5.6・GP
 grep -qxF -- '- 設計のロールの Opus 5.6' "$root/manual.md"
 grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー、QA、Claude の実装と修正に加え、Claude Code だけの構成では 4 つのレビューと Dependabot の確認も含む' "$root/manual.md"
 ! grep -qF 'ほかの Claude のロールの Sonnet 5.6' "$root/manual.md"
+[[ $(grep -cF 'Sonnet 5.6' "$root/manual.md") -eq 2 ]]
+grep -qxF -- '更新を見送っても、要件定義と最上位の Fable 5.2 は条件の対象のままである。拡張ではロールのモデルを置き換えられない。Sonnet 5.6 で動くロールは、この条件の対象ではない。' "$root/manual.md"
+! grep -F 'Sonnet 5.6' "$root/manual.md" | grep -qF 'ほかの Claude'
 grep -qF '[対象モデルの一覧](https://support.claude.com/en/articles/15425695-covered-models)' "$root/manual.md"
 for phrase in 'ゼロデータ保持（ZDR）' '- 保持を有効にした Anthropic のワークスペースで、スクワッドの Claude のロールを動かす' '- この変更を含む原本のバージョンへの更新を見送る' 'Sonnet 5.6 で動くロールは、この条件の対象ではない'; do
 	[[ $(grep -cF -- "$phrase" "$root/manual.md") -eq 1 ]]
