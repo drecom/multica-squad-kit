@@ -5,7 +5,7 @@ role: UX レビュー。画面や文言を変える PR を受ける
 <!-- IF runtime-codex -->
 model: gpt-6.2-sol
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 <!-- ENDIF -->
 thinking_level: medium
 skills: squad-handoff, verify

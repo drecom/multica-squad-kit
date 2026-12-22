@@ -5,7 +5,7 @@ role: セキュリティレビュー。認証・認可、入力、秘密情報�
 <!-- IF runtime-codex -->
 model: gpt-6.2-sol
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 <!-- ENDIF -->
 thinking_level: high
 skills: squad-handoff, verify

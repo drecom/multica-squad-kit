@@ -220,7 +220,7 @@ claude-fixer	---
 claude-fixer	name: "{{project_key}}-claude-fixer-{{member_key}}"
 claude-fixer	description: レビューの指摘、main とのコンフリクト、CI の失敗を直す
 claude-fixer	role: 修正（Claude）。レビューの指摘、main とのコンフリクト、CI の失敗を受ける
-claude-fixer	model: claude-sonnet-5-5
+claude-fixer	model: claude-sonnet-5-6
 claude-fixer	thinking_level: medium
 claude-fixer	skills: squad-handoff, verify
 claude-fixer	あなたは {{project_name}} の修正担当です。
@@ -439,7 +439,7 @@ claude-implementer	---
 claude-implementer	name: "{{project_key}}-claude-implementer-{{member_key}}"
 claude-implementer	description: 確認が通った設計の実装のフェーズを実装・テストし、バグを直す
 claude-implementer	role: 実装とテスト（Claude）。確認が通った設計の実装のフェーズと、バグのタスクを受ける
-claude-implementer	model: claude-sonnet-5-5
+claude-implementer	model: claude-sonnet-5-6
 claude-implementer	thinking_level: high
 claude-implementer	skills: squad-handoff, verify
 claude-implementer	あなたは {{project_name}} の実装者です。
@@ -548,7 +548,7 @@ orchestrator	---
 orchestrator	name: "{{project_key}}-orchestrator-{{member_key}}"
 orchestrator	description: プロジェクトの進行を管理し、仕事を有効なロールへ振り分ける
 orchestrator	role: スクワッドのリーダー
-orchestrator	model: claude-sonnet-5-5
+orchestrator	model: claude-sonnet-5-6
 orchestrator	thinking_level: medium
 orchestrator	model: gpt-6.2-sol
 orchestrator	thinking_level: high
@@ -663,7 +663,7 @@ designer	---
 designer	name: "{{project_key}}-designer-{{member_key}}"
 designer	description: 要件をもとに設計し、PR の本文に書いてスクワッドへ返し、設計の確認を受ける
 designer	role: 設計。要件が合意されたタスクを受け、設計を PR の本文に書いた draft PR にする
-designer	model: claude-opus-5-5
+designer	model: claude-opus-5-6
 designer	model: gpt-6.2-sol
 designer	thinking_level: high
 designer	skills: squad-handoff
@@ -757,7 +757,7 @@ security-reviewer	name: "{{project_key}}-security-reviewer-{{member_key}}"
 security-reviewer	description: 最新のコードが本番で使えるかを、セキュリティの観点でレビューする
 security-reviewer	role: セキュリティレビュー。認証・認可、入力、秘密情報、依存に触れる PR やリリース前のコードを受ける
 security-reviewer	model: gpt-6.2-sol
-security-reviewer	model: claude-sonnet-5-5
+security-reviewer	model: claude-sonnet-5-6
 security-reviewer	thinking_level: high
 security-reviewer	skills: squad-handoff, verify
 security-reviewer	あなたは {{project_name}}のセキュリティレビュアーです。
@@ -828,7 +828,7 @@ code-reviewer	name: "{{project_key}}-code-reviewer-{{member_key}}"
 code-reviewer	description: PR の正しさ、設計との一致、保守性、リポジトリのルールをレビューする
 code-reviewer	role: コードレビュー。実装が終わった PR を受ける
 code-reviewer	model: gpt-6.2-sol
-code-reviewer	model: claude-sonnet-5-5
+code-reviewer	model: claude-sonnet-5-6
 code-reviewer	thinking_level: high
 code-reviewer	skills: squad-handoff, verify
 code-reviewer	あなたは {{project_name}}のコードレビュアーです。
@@ -883,7 +883,7 @@ qa	---
 qa	name: "{{project_key}}-qa-{{member_key}}"
 qa	description: E2E のテストケースを作って実行し、結果を記録してバグのタスクを出す
 qa	role: E2E テスト。レビューが通った PR を、起動したアプリで確認する
-qa	model: claude-sonnet-5-5
+qa	model: claude-sonnet-5-6
 qa	model: gpt-6.2-sol
 qa	thinking_level: medium
 qa	skills: squad-handoff, verify
@@ -929,7 +929,7 @@ ux-reviewer	name: "{{project_key}}-ux-reviewer-{{member_key}}"
 ux-reviewer	description: プロジェクトの画面と文言が、利用者に伝わるかをレビューする
 ux-reviewer	role: UX レビュー。画面や文言を変える PR を受ける
 ux-reviewer	model: gpt-6.2-sol
-ux-reviewer	model: claude-sonnet-5-5
+ux-reviewer	model: claude-sonnet-5-6
 ux-reviewer	thinking_level: medium
 ux-reviewer	skills: squad-handoff, verify
 ux-reviewer	あなたは {{project_name}}の UX レビュアーです。
@@ -981,7 +981,7 @@ performance-reviewer	name: "{{project_key}}-performance-reviewer-{{member_key}}"
 performance-reviewer	description: 最新のコードが本番で使えるかを、パフォーマンスの観点でレビューする
 performance-reviewer	role: パフォーマンスレビュー。クエリ、件数とともに重くなる処理、同時実行に触れる PR やリリース前のコードを受ける
 performance-reviewer	model: gpt-6.2-sol
-performance-reviewer	model: claude-sonnet-5-5
+performance-reviewer	model: claude-sonnet-5-6
 performance-reviewer	thinking_level: medium
 performance-reviewer	skills: squad-handoff, verify
 performance-reviewer	あなたは {{project_name}}のパフォーマンスレビュアーです。

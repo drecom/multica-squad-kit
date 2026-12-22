@@ -339,7 +339,7 @@ for dir in "$test_dir/"*/; do
 	[[ -f $dir/orchestrator ]] || continue
 	if [[ $scenario == runtime-codex-only ]]; then want=high; else want=medium; fi
 	[[ $(template_field "$dir/orchestrator" thinking_level) == "$want" ]]
-	[[ $(template_field "$dir/orchestrator" model) == "$(if [[ $want == high ]]; then echo gpt-6.2-sol; else echo claude-sonnet-5-5; fi)" ]]
+	[[ $(template_field "$dir/orchestrator" model) == "$(if [[ $want == high ]]; then echo gpt-6.2-sol; else echo claude-sonnet-5-6; fi)" ]]
 	[[ ! -f $dir/claude-fixer ]] || [[ $(template_field "$dir/claude-fixer" thinking_level) == medium ]]
 	[[ ! -f $dir/codex-fixer ]] || [[ $(template_field "$dir/codex-fixer" thinking_level) == high ]]
 	[[ ! -f $dir/qa ]] || [[ $(template_field "$dir/qa" thinking_level) == medium ]]
@@ -431,7 +431,7 @@ done
 echo 'PASS preflight templates: 共通スキルと全構成のリーダー・監視に、開始時の確認の見出しと呼び方を残す'
 
 for runtime in claude codex; do
-	if [[ $runtime == claude ]]; then expected=claude-sonnet-5-5; else expected=gpt-6.2-sol; fi
+	if [[ $runtime == claude ]]; then expected=claude-sonnet-5-6; else expected=gpt-6.2-sol; fi
 	for file in "$test_dir/runtime-$runtime-only/"*; do
 		case ${file##*/} in squad|autopilots) continue ;; esac
 		role=${file##*/}
@@ -439,7 +439,7 @@ for runtime in claude codex; do
 		if [[ $role == *-principal || $role == *-planner ]]; then
 			[[ $model == "$(template_field "$test_dir/all/$role" model)" ]]
 		elif [[ $role == designer ]]; then
-			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-5 ]]; else [[ $model == gpt-6.2-sol ]]; fi
+			if [[ $runtime == claude ]]; then [[ $model == claude-opus-5-6 ]]; else [[ $model == gpt-6.2-sol ]]; fi
 			[[ $(template_field "$file" thinking_level) == high ]]
 		elif [[ $role == ci-monitor || $role == usage-monitor ]]; then
 			if [[ $runtime == claude ]]; then [[ $model == claude-haiku-5-5 ]]; else [[ $model == gpt-6-luna ]]; fi
@@ -486,14 +486,14 @@ cmp "$test_dir/claude-planner.body" "$test_dir/codex-planner.body"
 echo 'PASS templates: 2 つの planner は本文・思考の深さ・スキルが同じで、両方のランタイムがあるときだけ codex-planner の role に回す順を足す'
 
 for scenario in all runtime-claude-only; do
-	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-5 ]]
+	[[ $(template_field "$test_dir/$scenario/designer" model) == claude-opus-5-6 ]]
 	[[ $(template_field "$test_dir/$scenario/designer" thinking_level) == high ]]
 done
 [[ $(template_field "$test_dir/runtime-codex-only/designer" model) == gpt-6.2-sol ]]
 [[ $(template_field "$test_dir/runtime-codex-only/designer" thinking_level) == high ]]
-[[ $(template_field "$test_dir/all/qa" model) == claude-sonnet-5-5 ]]
-[[ $(template_field "$test_dir/all/orchestrator" model) == claude-sonnet-5-5 ]]
-echo 'PASS templates: 設計のロールは Claude を使う構成で Opus 5.5、Codex だけで GPT-6.2 Sol の high にし、ほかのロールのモデルは変えない'
+[[ $(template_field "$test_dir/all/qa" model) == claude-sonnet-5-6 ]]
+[[ $(template_field "$test_dir/all/orchestrator" model) == claude-sonnet-5-6 ]]
+echo 'PASS templates: 設計のロールは Claude を使う構成で Opus 5.6、Codex だけで GPT-6.2 Sol の high にし、ほかのロールのモデルは変えない'
 
 printf '<!-- IF runtime-claude -->\nclaude\n<!-- ELSE -->\ncodex\n<!-- ENDIF -->\n<!-- IF claude-planner runtime-codex -->\neither\n<!-- ENDIF -->\n' >"$test_dir/runtime-conditions"
 runtimes='["codex"]' template_filter '' "$test_dir/runtime-conditions" >"$test_dir/runtime-result"
@@ -601,7 +601,7 @@ done
 echo 'PASS templates: 監視ロールなしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つのセクションが名前を持つ'
 
 for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
-	grep -qx 'model: claude-sonnet-5-5' "$test_dir/runtime-claude-only/$role"
+	grep -qx 'model: claude-sonnet-5-6' "$test_dir/runtime-claude-only/$role"
 	grep -qx 'model: gpt-6.2-sol' "$test_dir/all/$role"
 	grep -qx 'model: gpt-6.2-sol' "$test_dir/runtime-codex-only/$role"
 	[[ $(grep -c '^model:' "$test_dir/runtime-claude-only/$role") == 1 ]]
@@ -1356,10 +1356,21 @@ done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
 grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |' "$root/manual.md"
 ! grep -qF '人間の用意した要件を次のロールへ回す前に最上位のロールが見直す' "$root/manual.md"
-[[ $(grep -c '^| 設計 | Opus 5.5 | Opus 5.5 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| 設計 | Opus 5.6 | Opus 5.6 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
-echo 'PASS templates: 手引きの表の設計の行が Opus 5.5・Opus 5.5・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+echo 'PASS templates: 手引きの表の設計の行が Opus 5.6・Opus 5.6・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+grep -qxF -- '- 設計のロールの Opus 5.6' "$root/manual.md"
+grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー、QA、Claude の実装と修正に加え、Claude Code だけの構成では 4 つのレビューと Dependabot の確認も含む' "$root/manual.md"
+absent -F 'ほかの Claude のロールの Sonnet 5.6' "$root/manual.md"
+[[ $(grep -cF 'Sonnet 5.6' "$root/manual.md") -eq 2 ]]
+grep -qxF -- '更新を見送っても、要件定義と最上位の Fable 5.2 は条件の対象のままである。拡張ではロールのモデルを置き換えられない。Sonnet 5.6 で動くロールは、この条件の対象ではない。' "$root/manual.md"
+absent -F 'ほかの Claude' <<<"$(grep -F 'Sonnet 5.6' "$root/manual.md")"
+grep -qF '[対象モデルの一覧](https://support.claude.com/en/articles/15425695-covered-models)' "$root/manual.md"
+for phrase in 'ゼロデータ保持（ZDR）' '- 保持を有効にした Anthropic のワークスペースで、スクワッドの Claude のロールを動かす' '- この変更を含む原本のバージョンへの更新を見送る' 'Sonnet 5.6 で動くロールは、この条件の対象ではない'; do
+	[[ $(grep -cF -- "$phrase" "$root/manual.md") -eq 1 ]]
+done
+echo 'PASS templates: 手引きが Sonnet 5.6 のロールを構成ごとに限り、保持の条件の対象と 2 つの経路を書く'
 [[ $(grep -c '^| PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| Dependabot | Codex | Claude | Codex |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^CI の監視と使用上限の監視は、' "$root/manual.md") -eq 1 ]]

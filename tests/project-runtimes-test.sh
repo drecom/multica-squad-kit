@@ -15,7 +15,7 @@ jq '.+{CLAUDE_CODE_AUTO_COMPACT_WINDOW:"100000"}' "$TEST_DB/env/agent-demo-claud
 mv "$TEST_DB/new" "$TEST_DB/env/agent-demo-claude-planner-owner.json"
 for selected in claude codex; do
  export TEST_RUNTIMES="[\"$selected\"]"
- if [[ $selected == claude ]]; then absent=codex; expected=claude-sonnet-5-5; else absent=claude; expected=gpt-6.2-sol; fi
+ if [[ $selected == claude ]]; then absent=codex; expected=claude-sonnet-5-6; else absent=claude; expected=gpt-6.2-sol; fi
  : >"$TEST_DB/calls"
  run
  grep -qF 'エージェント 14 件の既存設定' "$test_dir/err"
@@ -26,7 +26,7 @@ for selected in claude codex; do
  for role in orchestrator "$planner" designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger; do
   role_model=$expected
   if [[ $role == "$planner" ]]; then role_model=$(if [[ $selected == claude ]]; then echo claude-fable-5-2; else echo gpt-6.3-astra; fi); fi
-  if [[ $role == designer ]]; then role_model=$(if [[ $selected == claude ]]; then echo claude-opus-5-5; else echo gpt-6.2-sol; fi); fi
+  if [[ $role == designer ]]; then role_model=$(if [[ $selected == claude ]]; then echo claude-opus-5-6; else echo gpt-6.2-sol; fi); fi
   if [[ $role == ci-monitor || $role == usage-monitor ]]; then role_model=$(if [[ $selected == claude ]]; then echo claude-haiku-5-5; else echo gpt-6-luna; fi); fi
   jq -e --arg role "$role" --arg model "$role_model" --arg runtime "runtime-$selected" '.id==("agent-demo-"+$role+"-owner") and .model==$model and .runtime_id==$runtime' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
   if [[ $role == "$planner" || $role == designer ]]; then jq -e '.thinking_level=="high"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null; fi
