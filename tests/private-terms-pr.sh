@@ -11,11 +11,29 @@ case "${1:-}" in
         trap 'rm -rf -- "$scratch"' EXIT
         printf '%s\n' "$FORBIDDEN_TERMS" > "$scratch/terms"
         unset FORBIDDEN_TERMS
+        attempts=${PRIVATE_TERMS_FETCH_ATTEMPTS:-6}
+        interval=${PRIVATE_TERMS_FETCH_INTERVAL:-10}
+        [[ "$attempts" =~ ^[1-9][0-9]*$ && "$interval" =~ ^[0-9]+$ ]]
         git init -q --bare "$scratch/repo"
-        git --git-dir="$scratch/repo" fetch -q --no-auto-maintenance --no-tags --depth=1 \
-            "https://github.com/$GITHUB_REPOSITORY.git" "+refs/pull/$CANDIDATE_PR/head:refs/heads/candidate"
-        actual=$(git --git-dir="$scratch/repo" rev-parse refs/heads/candidate)
-        [[ "$actual" == "$CANDIDATE_SHA" ]] || exit 0
+        actual=
+        fetched=false
+        for ((attempt = 1; attempt <= attempts; attempt++)); do
+            ((attempt == 1)) || sleep "$interval"
+            if git --git-dir="$scratch/repo" fetch -q --no-auto-maintenance --no-tags --depth=1 \
+                "https://github.com/$GITHUB_REPOSITORY.git" "+refs/pull/$CANDIDATE_PR/head:refs/heads/candidate"; then
+                fetched=true
+                actual=$(git --git-dir="$scratch/repo" rev-parse refs/heads/candidate)
+                [[ "$actual" != "$CANDIDATE_SHA" ]] || break
+            fi
+        done
+        if [[ $fetched == false ]]; then
+            printf '::error::PR #%s の head を %s 回取得できなかった\n' "$CANDIDATE_PR" "$attempts"
+            exit 1
+        fi
+        if [[ "$actual" != "$CANDIDATE_SHA" ]]; then
+            printf '::notice::PR #%s の head は %s で、検査する %s と違うので結果を出さない。新しい head の実行が結果を出す\n' "$CANDIDATE_PR" "$actual" "$CANDIDATE_SHA"
+            exit 0
+        fi
         if python3 -I "$root/tests/check-content.py" --commit "$CANDIDATE_SHA" "$scratch/repo" "$scratch/terms"; then
             printf 'state=success\n' >> "$GITHUB_OUTPUT"
         else
