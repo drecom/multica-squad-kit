@@ -1358,6 +1358,14 @@ grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の
 [[ $(grep -c '^| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.6・Opus 5.6・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+grep -qxF -- '- 設計のロールの Opus 5.6' "$root/manual.md"
+grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー、QA、Claude の実装と修正に加え、Claude Code だけの構成では 4 つのレビューと Dependabot の確認も含む' "$root/manual.md"
+! grep -qF 'ほかの Claude のロールの Sonnet 5.6' "$root/manual.md"
+grep -qF '[対象モデルの一覧](https://support.claude.com/en/articles/15425695-covered-models)' "$root/manual.md"
+for phrase in 'ゼロデータ保持（ZDR）' '- 保持を有効にした Anthropic のワークスペースで、スクワッドの Claude のロールを動かす' '- この変更を含む原本のバージョンへの更新を見送る' 'Sonnet 5.6 で動くロールは、この条件の対象ではない'; do
+	[[ $(grep -cF -- "$phrase" "$root/manual.md") -eq 1 ]]
+done
+echo 'PASS templates: 手引きが Sonnet 5.6 のロールを構成ごとに限り、保持の条件の対象と 2 つの経路を書く'
 [[ $(grep -c '^| PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| Dependabot | Codex | Claude | Codex |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^CI の監視と使用上限の監視は、' "$root/manual.md") -eq 1 ]]
