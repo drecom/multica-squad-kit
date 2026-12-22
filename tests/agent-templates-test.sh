@@ -574,7 +574,7 @@ for phrase in 'PR を作ったロールへ戻し' '`squad-pr-link` で直して�
 done
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_ci_ref"
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_merge_ref"
-merge_item3='3. ⚠️ の `指摘の一覧:` は `- <ロール> <番号>. <重大度>: <場所>。扱い: <扱い>。影響: <影響>` で 1 件ずつ写す。写す前に `review-reply.md` の書き方と照らす。合わなければ依頼を書かず、[理由の表](leader-review-stuck.md#decide-が決められないときの理由)の `直さない扱いを照らせない` の行に従う'
+merge_item3='3. ⚠️ の `指摘の一覧:` は `- <ロール> <番号>. <重大度>: <場所>。影響: <影響>（結果: [<結果のコメントの ID>](#comment-<結果のコメントの ID>)）` で 1 件ずつ写す。人間が返事で番号を挙げられるよう、番号は結果の一覧のままにする。一覧を読めなければ `- <ロール>: 指摘の行を読めない。結果を読む（結果: …）` と書く。設計の確認の回の ⚠️ は、同じ形の項目を `設計の確認の指摘: <K> 件` の行に続けて、`直さずに残した指摘:` の項目のあと、`前からある不具合:` の行の前に置く。⚠️ がなければこの行を置かず、回の結果を読めなければ `設計の確認の指摘: 読めない（<理由>）` と書く。どれも、マージの依頼を止める理由にしない'
 grep -qxF -- "$merge_item3" "$pr_merge_ref"
 for ref in leader-pr-link.md leader-pr-ci.md; do
 	while IFS= read -r line; do
@@ -1413,6 +1413,21 @@ grep -qF '❌ がない' "$refs/leader-principal-final.md"
 for f in "$refs"/leader-*.md; do
 	absent -qE '扱い: 直(す|さない)' "$f"
 done
+absent -qF '扱い: <扱い>' "$refs/leader-pr-merge.md"
+absent -qF '照らせない' "$refs/leader-pr-merge.md"
+grep -qxF '直すものがあれば、番号を返事に書く' "$refs/leader-pr-merge.md"
+grep -qF '設計の確認の指摘: <K> 件' "$refs/leader-pr-merge.md"
+grep -qF '### マージの依頼への返事に番号があるとき' "$refs/leader-receive.md"
+grep -qF '「人間が番号を挙げたときの依頼」' "$refs/leader-receive.md"
+grep -qF '呼ぶ人間かタスクの人間のメンバーが書いた返事のときだけ' "$refs/leader-receive.md"
+grep -qF '「人間が番号を挙げたときの依頼」' "$refs/leader-dispatch.md"
+absent -qF 'decide` だけが書く' "$refs/leader-dispatch.md"
+absent -qF 'decide` だけが書く' "$refs/leader-fix-request.md"
+human_fix=$(awk '/^## 人間が番号を挙げたときの依頼$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-fix-request.md")
+[[ -n $human_fix ]]
+grep -qF -- '挙がっていない項目は、写さず、回さない' <<<"$human_fix"
+grep -qxF '直す指摘: <挙がった項目の数> 件（指示: <返事のコメントの ID>）' <<<"$human_fix"
+grep -qxF '修正の依頼: <N> 回目' <<<"$human_fix"
 grep -qxF '見る範囲: <PR の差分全体 | <前の SHA>..<今の SHA>>' "$refs/leader-principal-final.md"
 for ref in leader-request leader-design-diff leader-fix-request leader-repeat leader-dispatch; do
 	absent -qF '共通 4' "$refs/$ref.md"
