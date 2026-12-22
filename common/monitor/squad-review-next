@@ -421,6 +421,8 @@ def result(comments, meta):
     parsed = parse_list(lines)
     if parsed is None or parsed["unclassified"] or parsed["detections"]:
         raise Stop(UNREADABLE + " " + url)
+    if url != main.get("html_url"):
+        raise Stop(UNREADABLE + " " + url)
     return {"html_url": url, "targets": parsed["targets"]}
 
 

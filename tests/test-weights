@@ -221,7 +221,7 @@ tests/squad-review-next-decide-unreadable-scenario-test.sh 90
 tests/squad-review-next-decide-written-test.sh 11
 tests/squad-review-next-diagnose-test.sh 25
 tests/squad-review-next-machine-check-continuation-test.sh 60
-tests/squad-review-next-machine-check-result-test.sh 65
+tests/squad-review-next-machine-check-result-test.sh 75
 tests/squad-review-next-machine-check-test.sh 60
 tests/squad-review-next-request-test.sh 95
 tests/squad-review-next-test.sh 128

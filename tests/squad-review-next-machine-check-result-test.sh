@@ -98,4 +98,51 @@ ready
 echo '[]' >"$test_dir/pr-comments.json"
 add_pr_comment 9001 "$viewer" "$stamp" "$stamp" "$(result_body 通った "$sha" "$base" なし $'対象の一覧:\n- 25 25 README.md → 文書\n種類ごとの扱い:\n- 文書: 対象外\n検出の一覧: なし')"
 expect_stop "結果を読めない $(url_of 9001)"
-echo 'PASS machine-check: 種類なし・検出がある、節が足りない・順が違う一覧は、通ったでも読めない'
+echo 'PASS machine-check: 種類なし・検出がある、セクションが足りない・順が違う一覧は、通ったでも読めない'
+
+ready
+set_files README.md vendor/sub
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9001 "$viewer" "$stamp" "$stamp" "$(result_body 通った "$sha" "$base" なし $'種類ごとの扱い:\n- 文書: 対象外\n対象の一覧:\n- 25 25 README.md → 文書\n- 25 25 vendor/sub → 文書\n検出の一覧: なし')"
+expect_mc 0 "機械検査: 通った $(url_of 9001)"
+ready
+hand_comment 失敗
+set_files README.md vendor/sub
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9001 "$viewer" "$stamp" "$stamp" "$(result_body 失敗 "$sha" "$base" なし $'種類ごとの扱い:\n- 文書: 対象外\n- シェル: `bash -n`\n対象の一覧:\n- 25 25 README.md → 文書\n- 25 25 vendor/sub → シェル\n検出の一覧:\n- vendor/sub:-: 検査できない項目（サブモジュール）')"
+expect_stop "結果が失敗 $(url_of 9001)"
+echo 'PASS machine-check: サブモジュールの項目は種類とともに一覧に載せて通り、検査のある種類で検出があれば失敗で止まる'
+
+ready
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9000 "$viewer" "$stamp" "$stamp" "$(result_body)"
+add_pr_comment 9001 "$viewer" "$stamp" "$later" "$(result_body)"
+expect_stop "引き継ぎの結果を使えない $(url_of 9001)"
+ready
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9000 "$viewer" "$stamp" "$stamp" "$(result_body)"
+add_pr_comment 9001 someone-else "$stamp" "$stamp" "$(result_body)"
+expect_stop "引き継ぎの結果を使えない $(url_of 9001)"
+ready
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9000 "$viewer" "$stamp" "$stamp" "$(result_body)"
+add_pr_comment 9001 "$viewer" "$stamp" "$stamp" "$(result_body | sed 's/^続き: なし$/続き: /')"
+expect_stop "結果を読めない $(url_of 9001)"
+echo 'PASS machine-check: 引き継ぎが指す結果が編集済み・別の人・形違いなら、古い通った結果があっても止まる'
+
+ready
+set_files README.md src/a.sh
+echo '[]' >"$test_dir/pr-comments.json"
+add_pr_comment 9001 "$viewer" "$stamp" "$stamp" "$(result_body 通った "$sha" "$base" なし $'種類ごとの扱い:\n- 文書: 対象外\n- シェル: 対象外\n対象の一覧:\n- 25 25 src/a.sh → シェル\n- 25 25 README.md → 文書\n検出の一覧: なし')"
+expect_stop "対象の一覧が PR の差分と違う $(url_of 9001): src/a.sh（ほか 1 件）"
+echo 'PASS machine-check: 数とパスが同じでも、並びが差分と違えば止まる'
+
+ready
+jq '.[0].html_url = null' "$test_dir/pr-comments.json" >"$test_dir/pr-comments.next"
+mv "$test_dir/pr-comments.next" "$test_dir/pr-comments.json"
+expect_read_failure
+ready
+jq '.[0].html_url = "http://example.com/x"' "$test_dir/pr-comments.json" >"$test_dir/pr-comments.next"
+mv "$test_dir/pr-comments.next" "$test_dir/pr-comments.json"
+expect_stop "結果を読めない $(url_of 9001)"
+echo 'PASS machine-check: 結果のコメントの html_url が null なら読めず、引き継ぎの URL と違えば通った行を返さない'
