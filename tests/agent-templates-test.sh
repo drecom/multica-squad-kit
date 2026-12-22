@@ -90,6 +90,7 @@ usage-monitor|runtime-claude & runtime-codex
 usage-monitor|runtime-claude & !runtime-codex
 usage-monitor|!runtime-claude
 usage-monitor|orchestrator
+usage-monitor|orchestrator
 ux-reviewer|runtime-codex
 ux-reviewer|runtime-codex
 ux-reviewer|!runtime-codex
@@ -106,6 +107,7 @@ autopilots|runtime-claude
 autopilots|runtime-claude & runtime-codex
 autopilots|runtime-claude & !runtime-codex
 autopilots|!runtime-claude
+autopilots|orchestrator
 BRANCH_TABLE
 branch_scan() {
 	awk -v mode="$1" '

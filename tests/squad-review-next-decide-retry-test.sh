@@ -227,3 +227,36 @@ run round-1
 [[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "修正の依頼でない: $(<"$test_dir/out")"
 grep -qx '修正の依頼: 1 回目' <<<"$(posted_body)" || fail "診断の依頼が数えられた: $(posted_body)"
 echo 'PASS review-next-decide: 診断の依頼を修正の依頼に数えない'
+
+reset
+base_round
+result round-1 code-reviewer ✅ "$sha" なし
+result round-1 qa ✅ "$old" なし
+printf '使用率の待ち: review を 2026-01-02T03:04:05Z まで待つ。待ち始め: 2026-01-01T00:00:00Z。上限に達した枠: Claude 週 100%%（頼むロール: qa）\n' >"$test_dir/review-pick-out"
+echo 3 >"$test_dir/review-pick-status"
+run round-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 使用率の待ち\n依頼: posted-comment' ]] || fail "待ちの出力が違う: $(<"$test_dir/out")"
+[[ $(posted_body) == $'使用率の待ち: review を 2026-01-02T03:04:05Z まで待つ。待ち始め: 2026-01-01T00:00:00Z。上限に達した枠: Claude 週 100%（頼むロール: qa）\n前の回: round-1' ]] || fail "待ちのコメントが違う: $(posted_body)"
+[[ $(<"$test_dir/review-pick-calls") == 'pick test-issue review qa --round round-1' ]] || fail "使用率の確認の引数: $(<"$test_dir/review-pick-calls")"
+expect_no_calls watch-calls
+expect_no_calls pick-calls
+reset
+base_round
+result round-1 code-reviewer ✅ "$sha" なし
+result round-1 qa ✅ "$old" なし
+printf '使用率の待ち: review は 2026-01-03T03:04:05Z まで待つと通算 24 時間を超える。待ち始め: 2026-01-01T00:00:00Z。上限に達した枠: Claude 週 100%%（頼むロール: qa）\n' >"$test_dir/review-pick-out"
+echo 4 >"$test_dir/review-pick-status"
+run round-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 人間の確認\n依頼: posted-comment' ]] || fail "人間の呼びの出力が違う: $(<"$test_dir/out")"
+expect_calls status-calls 'issue status test-issue in_review'
+expect_no_calls watch-calls
+reset
+ok_round
+final_round final-1 "$sha" round-1 "$old..$sha"
+result final-1 claude-principal ✅ "$old" なし
+echo 3 >"$test_dir/review-pick-status"
+run final-1
+[[ ! -f $test_dir/review-pick-calls ]] || fail "最終レビューの頼み直しで review の確認をした: $(<"$test_dir/review-pick-calls")"
+echo 'PASS review-next-decide: コミットが合わないレビューの頼み直しは、頼むロールが上限に達していれば待ちの行だけを書き、24 時間を超えるなら人間を呼ぶ。最終レビューの頼み直しは確認しない'

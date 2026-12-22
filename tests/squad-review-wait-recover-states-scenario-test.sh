@@ -91,6 +91,18 @@ expect_returned false
 label='状態 終了・結果なし / status'
 status_is
 [[ $status_output == "$guide"* ]] || fail "status: $status_output"
+label='状態 終了・結果なし / 上限に達したランタイムでは recover が頼まずに待つ'
+for code in 3 4; do
+	echo "$code" >"$test_dir/usage-status"
+	printf '使用率の待ち: review を 2026-12-23T00:00:00Z まで待つ。待ち始め: 2026-12-22T00:00:00Z。上限に達した枠: Codex は利用不可（週 60%%）（頼むロール: code-reviewer）\n' >"$test_dir/usage-out"
+	usage_status=0
+	usage_output=$(in_dir env MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue trigger-comment 2>"$test_dir/leader-error") || usage_status=$?
+	[[ $usage_status == "$code" ]] || fail "recover の終了コード: $usage_status $(<"$test_dir/leader-error")"
+	[[ $usage_output == '使用率の待ち: review を '* && $usage_output != *再報告を頼まない:* ]] || fail "recover: $usage_output"
+	[[ $(request_count "$a") == 0 ]] || fail '上限に達しているのに再報告を頼んだ'
+	[[ $(tail -n 1 "$test_dir/usage-calls") == "pick test-issue review $a --via recover" ]] || fail "使用率の確認の引数: $(<"$test_dir/usage-calls")"
+done
+rm -f "$test_dir/usage-status" "$test_dir/usage-out"
 label='状態 終了・結果なし / recover'
 expect_request
 [[ $(comment_count '欠けた行:') == 0 ]] || fail '結果がないロールに欠けた行を付けた'

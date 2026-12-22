@@ -1076,6 +1076,7 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
+	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
@@ -1316,6 +1317,7 @@ request() {
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	local selected=$SELECTED reason=$SELECT_REASON
+	review_usage "$issue" "$selected" --via request --commit "$commit"
 
 	while IFS= read -r id; do
 		name=$(jq -r --arg role "$id" '.roles[$role].name' <<<"$roster")
@@ -1383,6 +1385,39 @@ request() {
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
 	state_round_requested "$issue" "$number" "$line" "$url" "$selected"
+}
+
+review_usage() {
+	local issue=$1 selected=$2 out status=0 wait_line id
+	shift 2
+	local -a keys=()
+	while IFS= read -r id; do
+		keys+=("$id")
+	done < <(jq -r '.[]' <<<"$selected")
+	out=$("$script_dir/squad-usage-wait" pick "$issue" review "${keys[@]}" "$@" 2>"$PWD/tmp/review-next-usage.$$") || status=$?
+	case $status in
+	0)
+		rm -f -- "$PWD/tmp/review-next-usage.$$"
+		REVIEW_USAGE_LINE=$(grep -m1 '^使用率の確認: ' <<<"$out" || true)
+		return 0 ;;
+	3 | 4)
+		rm -f -- "$PWD/tmp/review-next-usage.$$"
+		wait_line=$(grep -m1 '^使用率の待ち:' <<<"$out" || true)
+		[[ -n $wait_line ]] || fail '使用率の待ちの行を読めない（squad-usage-wait pick）'
+		REVIEW_USAGE_WAIT=$wait_line
+		REVIEW_USAGE_STATUS=$status
+		[[ ${REVIEW_USAGE_RETURN-} == 1 ]] && return "$status"
+		printf '%s\n' "$wait_line"
+		exit "$status" ;;
+	*)
+		local reason
+		reason=$(tail -n 1 "$PWD/tmp/review-next-usage.$$" 2>/dev/null || true)
+		rm -f -- "$PWD/tmp/review-next-usage.$$"
+		if [[ ${REVIEW_USAGE_RETURN-} == 1 ]]; then
+			dfail "頼むロールの使用率を確認できない（squad-usage-wait pick が ${status} で終わった${reason:+: $reason}）"
+		fi
+		fail "頼むロールの使用率を確認できない（squad-usage-wait pick が ${status} で終わった${reason:+: $reason}）" ;;
+	esac
 }
 
 dfail() {
@@ -1993,6 +2028,24 @@ pick_role() {
 	esac
 }
 
+retry_usage() {
+	local issue=$1 round=$2 selected=$3 task=$4 work=$5 status=0 body id
+	REVIEW_USAGE_RETURN=1 review_usage "$issue" "$selected" --round "$round" || status=$?
+	case $status in
+	0) return 0 ;;
+	3)
+		body=$(mktemp tmp/squad-review-wait-note.XXXXXX) || dfail '本文のファイルを作れない'
+		printf '%s\n前の回: %s\n' "$REVIEW_USAGE_WAIT" "$round" >"$body"
+		id=$(post_request "$issue" "$post_parent" "$body")
+		printf '次の依頼: 使用率の待ち\n依頼: %s\n' "$id"
+		exit 0 ;;
+	4)
+		leave_ci_wait "$issue" "$task"
+		human_call "$issue" "$round" "$REVIEW_USAGE_WAIT" "$task" "$work"
+		exit 0 ;;
+	esac
+}
+
 started_record() {
 	local issue=$1 work=$2 status=0
 	[[ $(jq '(.control_records // []) | length' "$work/judge.json") != 0 ]] || return 1
@@ -2104,6 +2157,9 @@ decide() {
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
 		done < <(jq -r '.roles[].key' <<<"$res")
+		if [[ $form != final ]]; then
+			retry_usage "$issue" "$round" "$(jq -c '[.roles[].key]' <<<"$res")" "$task" "$work"
+		fi
 		leave_ci_wait "$issue" "$task"
 		"$script_dir/squad-review-wait" watch "$issue" "$post_parent" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
