@@ -11,9 +11,9 @@ for selected in both claude codex; do
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
  if [[ $selected == both ]]; then
-  unset TEST_RUNTIMES; old_model=claude-fable-5-2; new_model=claude-opus-5-5
+  unset TEST_RUNTIMES; old_model=claude-fable-5-2; new_model=claude-opus-5-6
  elif [[ $selected == claude ]]; then
-  export TEST_RUNTIMES='["claude"]'; old_model=claude-fable-5-2; new_model=claude-opus-5-5
+  export TEST_RUNTIMES='["claude"]'; old_model=claude-fable-5-2; new_model=claude-opus-5-6
  else
   export TEST_RUNTIMES='["codex"]'; old_model=gpt-6.2-astra; new_model=gpt-6.2-sol
  fi

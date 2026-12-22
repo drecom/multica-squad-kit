@@ -21,7 +21,7 @@ if [[ ! $USAGE_LOGIN_WARN_DAYS =~ ^[0-9]{1,4}$ ]]; then
 	echo 'USAGE_LOGIN_WARN_DAYS には、日数を 0 から 9999 の整数で渡す' >&2
 	exit 1
 fi
-claude_min_version=2.1.322
+claude_min_version=2.1.354
 LABEL_NAME=運用
 
 case ${USAGE_CHECK_RUNTIMES-claude codex} in

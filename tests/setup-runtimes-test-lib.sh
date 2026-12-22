@@ -72,7 +72,7 @@ STUB
    if [[ $runtime == claude ]]; then
     cat <<'STUB'
 case "$*" in
-'--version') echo '2.1.322 (Claude Code)' ;;
+'--version') echo '2.1.354 (Claude Code)' ;;
 'auth status') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 'auth status --json') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 '-p /usage --output-format stream-json --verbose')
@@ -146,11 +146,11 @@ for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'
     if provider == 'claude':
-        model = 'claude-sonnet-5-5'
+        model = 'claude-sonnet-5-6'
     if role.endswith('-planner') or role.endswith('-principal'):
         model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
-        model = 'claude-opus-5-5' if provider == 'claude' else 'gpt-6.2-sol'
+        model = 'claude-opus-5-6' if provider == 'claude' else 'gpt-6.2-sol'
     if role in {'ci-monitor', 'usage-monitor'}:
         model = 'claude-haiku-5-5' if provider == 'claude' else 'gpt-6-luna'
     assert agent['model'] == model and agent['runtime_id'] == 'runtime-' + provider, role

@@ -99,9 +99,9 @@ jq -es 'all(.[]; (.[0:2]==["agent","update"] or .[0:2]==["agent","create"] or .[
 for role in orchestrator claude-planner designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger claude-principal claude-implementer claude-fixer; do
  case $role in
   claude-planner|claude-principal) role_model=claude-fable-5-2 ;;
-  designer) role_model=claude-opus-5-5 ;;
+  designer) role_model=claude-opus-5-6 ;;
   ci-monitor|usage-monitor) role_model=claude-haiku-5-5 ;;
-  *) role_model=claude-sonnet-5-5 ;;
+  *) role_model=claude-sonnet-5-6 ;;
  esac
  jq -e --arg model "$role_model" --arg runtime runtime-claude '.model==$model and .runtime_id==$runtime' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
@@ -120,6 +120,46 @@ renamed_snapshot() {
  jq -c --arg name "demo-$1-owner" 'if .[0]=="agent-demo-planner-owner" then .[1]=$name else . end' <<<"$2" | sort
 }
 creations() { jq -cs '[.[] | select(.[0:2]==["agent","create"]) | .[.|index("--name")+1]]' "$TEST_DB/calls"; }
+claude_model_roles=(orchestrator designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer dependabot-merger claude-implementer claude-fixer)
+for selected in both claude; do
+ export TEST_ROLE_COUNT=18
+ rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
+ cp -R "$test_dir/completed/db" "$TEST_DB"
+ cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
+ if [[ $selected == claude ]]; then
+  export TEST_RUNTIMES='["claude"]'
+  run
+ else
+  unset TEST_RUNTIMES
+ fi
+ old_targets=()
+ for role in "${claude_model_roles[@]}"; do
+  agent="$TEST_DB/agents/agent-demo-$role-owner.json"
+  jq -e '.runtime_id=="runtime-claude"' "$agent" >/dev/null || continue
+  old_model=claude-sonnet-5-5
+  if [[ $role == designer ]]; then old_model=claude-opus-5-5; fi
+  jq --arg model "$old_model" '.model=$model' "$agent" >"$TEST_DB/new"
+  mv "$TEST_DB/new" "$agent"
+  old_targets+=("$agent")
+ done
+ expected_count=$(if [[ $selected == claude ]]; then echo 10; else echo 5; fi)
+ [[ ${#old_targets[@]} -eq $expected_count ]]
+ expected_updates=$(jq -cs 'map(.id) | sort' "${old_targets[@]}")
+ before=$(registration_snapshot)
+ : >"$TEST_DB/calls"
+ run
+ after=$(registration_snapshot)
+ expected_snapshot=$(jq -c 'if .[1]=="demo-designer-owner" and .[2]=="claude-opus-5-5" then .[2]="claude-opus-5-6" elif (.[1] | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .[2]=="claude-sonnet-5-5" then .[2]="claude-sonnet-5-6" else . end' <<<"$before" | sort)
+ [[ $expected_snapshot == "$after" ]]
+ actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
+ [[ $actual_updates == "$expected_updates" ]]
+ jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
+ [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-opus-5-5') -eq 0 ]]
+ [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-opus-5-6') -eq 1 ]]
+ [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-sonnet-5-5') -eq 0 ]]
+ [[ $(jq -r '.[2]' <<<"$after" | grep -cxF 'claude-sonnet-5-6') -eq $((expected_count - 1)) ]]
+ echo "PASS project runtimes: Opus 5.5 と Sonnet 5.5 で登録済みの $selected を再実行すると、Claude の対象の $expected_count 件だけが ID を変えずに Opus 5.6 と Sonnet 5.6 に更新され、ほかの登録と作成は起きない"
+done
 
 export TEST_ROLE_COUNT=18
 unset TEST_RUNTIMES
