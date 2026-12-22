@@ -44,7 +44,7 @@ run round-2
 expect_merged
 original=$(reply_id code-reviewer round-1)
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n- demo-code-reviewer-test 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
+[[ $body == *$'\n直さずに残した指摘: 1 件\n直すものがあれば、番号を返事に書く\n- demo-code-reviewer-test 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
 [[ $body == *'残した指摘 1 件'* ]] || fail "読む深さに残した指摘が入らない: $body"
 echo 'PASS review-next-decide-retained: 変えない と決めた設計への指摘は、再確認で ✅ になってもマージの依頼に件数・行・読む深さ・元の結果で載る'
 

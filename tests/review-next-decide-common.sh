@@ -254,6 +254,11 @@ final_round() {
 	jq -e --arg id "$3" 'any(.[]; .id == $id)' "$test_dir/comments.json" >/dev/null || review_round "$3" "$2" code-reviewer qa
 	add "$1" orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $2"$'\n'"見る範囲: ${4-PR の差分全体}"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
 }
+link_of() {
+	local id
+	id=$(jq -r --arg role "$1" '[.[] | select(.author_id == $role and (.id | startswith("res-")))] | last | .id' "$test_dir/comments.json")
+	printf '（結果: [%s](#comment-%s)）' "$id" "$id"
+}
 posted_body() { jq -rs '.[0].body' "$test_dir/posted.jsonl"; }
 
 principal_line='振り分け: Claude で足りる。工程: principal'
@@ -391,7 +396,7 @@ merge_depth='読む深さ: このコメントだけ（重要でない。注意�
 merge_findings='直さずに残した指摘: 0 件'
 merge_pre='前からある不具合: 0 件'
 merge_body() {
-	local round=$1 head=$2 line placed=false
+	local round=$1 head=$2 line placed=false finding
 	shift 2
 	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
 	local has_ci=false arg
@@ -400,7 +405,15 @@ merge_body() {
 		case $line in
 		'✅ '* | '⚠️ '* | '❌ '*)
 			if [[ $placed == false ]]; then
-				printf '%s\n%s\n%s\n%s\n' "$merge_depth" "$merge_note" "$merge_findings" "$merge_pre"
+				printf '%s\n%s\n' "$merge_depth" "$merge_note"
+				printf '%s\n直すものがあれば、番号を返事に書く\n' "${merge_findings%%$'\n'*}"
+				if [[ $merge_findings == *$'\n'* ]]; then
+					while IFS= read -r finding; do
+						[[ ! $finding =~ ^-\ demo-(.+)-test\  ]] || finding+=$(link_of "${BASH_REMATCH[1]}")
+						printf '%s\n' "$finding"
+					done <<<"${merge_findings#*$'\n'}"
+				fi
+				printf '%s\n' "$merge_pre"
 				placed=true
 			fi
 			;;
