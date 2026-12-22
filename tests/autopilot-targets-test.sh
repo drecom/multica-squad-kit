@@ -237,6 +237,7 @@ mc() {
   printf '%s\n' '[{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/Example/wiki.git"}},{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/Example/app.git"}}]'
 }
 project_id=project-a
+workspace_id=workspace-a
 project_work=$test_dir/expansion
 mkdir -p "$project_work"
 enabled='security-reviewer dependabot-merger usage-monitor'
@@ -247,7 +248,7 @@ jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",m
 
 legacy_expansion() {
  local repo first=yes
- template_filter "$enabled" "$root/common/autopilots.md" >"$project_work/legacy.filtered"
+ template_filter "$enabled" "$root/common/autopilots.md" | autopilot_schedule_mark >"$project_work/legacy.filtered"
  printf '[]\n' >"$project_work/legacy.json"
  while IFS= read -r repo; do
   jq --arg repo "$repo" --arg url "https://github.com/Example/${repo#*/}.git" '.+{repository:$repo,repository_url:$url}' "$project_work/values.json" >"$project_work/legacy.values"
@@ -257,6 +258,7 @@ legacy_expansion() {
   mv "$project_work/legacy.new" "$project_work/legacy.json"
   first=no
  done < <(jq -r '.[].repository' <<<"$selected_repositories")
+ autopilot_schedule_minutes "$project_work/legacy.json"
 }
 legacy_expansion
 prepare_autopilots
@@ -269,6 +271,42 @@ jq -e '
 echo 'PASS autopilot-targets: 拡張がなければ、名前・指示・スケジュールが変更前の展開と一致する'
 jq -e 'all(.[]; has("shared_title")) and ([.[]|select(.scope=="repository")|.shared_title]|all) and ([.[]|select(.scope=="member")|.shared_title]|any|not)' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 範囲が repository の原本の定義はタイトルが共通、member の定義は共通でない'
+
+expected=$(python3 -I -c 'import hashlib, sys; print(int(hashlib.sha256((sys.argv[1] + "\n" + sys.argv[2]).encode()).hexdigest()[:8], 16) % 59 + 1)' workspace-a '使用上限の監視 demo-owner')
+[[ $(autopilot_schedule_minute workspace-a '使用上限の監視 demo-owner') == "$expected" ]]
+jq -e --arg cron "$expected * * * *" 'any(.[]; .title=="使用上限の監視 demo-owner" and .cron==$cron)' "$project_work/autopilots.json" >/dev/null
+for title in a b c d e f g h i j k l m n o p q r s t; do
+ minute=$(autopilot_schedule_minute workspace-a "$title")
+ ((minute >= 1 && minute <= 59))
+done
+[[ $(autopilot_schedule_minute workspace-a '使用上限の監視 demo-owner') != $(autopilot_schedule_minute workspace-b '使用上限の監視 demo-owner') ]]
+jq -e 'all(.[]; .cron | test("^[0-9]+ ") and (test("\\{|\\}|SCHEDULE_MINUTE") | not))' "$project_work/autopilots.json" >/dev/null
+echo 'PASS autopilot-targets: スケジュールの分は、ワークスペースと名前の SHA-256 から決まる 1〜59 の値で、ワークスペースが違えば変わる'
+
+minute_root=$test_dir/minute-root
+mkdir -p "$minute_root/common"
+cat >"$minute_root/common/autopilots.md" <<'DEFINITION'
+## Minute check {{project_key}}-{{member_key}}
+
+- 範囲: `member`
+- 担当: {{agent.usage-monitor.name}}
+- 実行: `run_only`
+- スケジュール: `{{schedule_minute}} 9 * * *`（Asia/Tokyo）
+
+指示:
+
+```text
+- スケジュール: `{{schedule_minute}}` は指示の中では使えない。
+```
+DEFINITION
+if (root=$minute_root; autopilots_known_source=$minute_root/common/autopilots.md; prepare_autopilots) >/dev/null 2>"$test_dir/minute-err"; then exit 1; fi
+grep -qF 'オートパイロットを展開できませんでした。' "$test_dir/minute-err"
+sed -i.bak 's/^- スケジュール: `{{schedule_minute}}` は指示の中では使えない。$/分は決まっている。/' "$minute_root/common/autopilots.md"
+(root=$minute_root; autopilots_known_source=$minute_root/common/autopilots.md; prepare_autopilots)
+jq -e --arg cron "$(autopilot_schedule_minute workspace-a 'Minute check demo-owner') 9 * * *" 'length==1 and .[0].cron==$cron and .[0].instructions=="分は決まっている。\n"' "$project_work/autopilots.json" >/dev/null
+if (root=$minute_root; autopilots_known_source=$minute_root/common/autopilots.md; workspace_id=''; prepare_autopilots) >/dev/null 2>"$test_dir/minute-err"; then exit 1; fi
+grep -qF 'オートパイロットのスケジュールの分を決めるワークスペースがありません。' "$test_dir/minute-err"
+echo 'PASS autopilot-targets: {{schedule_minute}} はスケジュールの行だけで置き換え、指示の中やワークスペースのないときは登録の前に止まる'
 
 exp_ext=$test_dir/exp-extension
 mkdir -p "$exp_ext"

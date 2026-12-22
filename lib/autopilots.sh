@@ -46,6 +46,35 @@ autopilot_templates() {
 		end' "$1"
 }
 
+autopilot_schedule_mark() {
+	awk '
+		code { if ($0 == "```") code = 0; print; next }
+		$0 == "```text" { code = 1; print; next }
+		index($0, "- スケジュール: ") == 1 { gsub(/\{\{schedule_minute\}\}/, "SCHEDULE_MINUTE") }
+		{ print }
+	'
+}
+
+autopilot_schedule_minute() {
+	local hash
+	hash=$(printf '%s\n%s' "$1" "$2" | shasum -a 256) || return 1
+	hash=${hash:0:8}
+	[[ $hash =~ ^[0-9a-f]{8}$ ]] || return 1
+	printf '%s\n' "$((16#$hash % 59 + 1))"
+}
+
+autopilot_schedule_minutes() {
+	local file=$1 title minute minutes='{}'
+	while IFS= read -r title; do
+		[[ -n ${workspace_id:-} ]] || die 'オートパイロットのスケジュールの分を決めるワークスペースがありません。'
+		minute=$(autopilot_schedule_minute "$workspace_id" "$title") || die 'オートパイロットのスケジュールの分を決められませんでした。'
+		minutes=$(jq -c --arg title "$title" --arg minute "$minute" '.+{($title):$minute}' <<<"$minutes")
+	done < <(jq -r '.[] | select(.cron // "" | contains("SCHEDULE_MINUTE")) | .title' "$file")
+	jq --argjson minutes "$minutes" 'map(if (.cron // "" | contains("SCHEDULE_MINUTE")) then .title as $title | .cron |= gsub("SCHEDULE_MINUTE"; $minutes[$title]) else . end)' "$file" >"$file.new" || die 'オートパイロットのスケジュールの分を書けませんでした。'
+	jq -e 'all(.[]; .cron // "" | test("SCHEDULE_MINUTE|\\{|\\}") | not)' "$file.new" >/dev/null || die 'オートパイロットのスケジュールに差し込みが残っています。'
+	mv "$file.new" "$file"
+}
+
 prepare_autopilots() {
 	local definitions section role title entry repo repo_url name scope shared_list targets='{}' first=yes
 	jq -e 'type=="array" and length>0 and all(.[]; .repository|type=="string" and test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")) and ([.[].repository]|length==(unique|length))' >/dev/null <<<"$selected_repositories" || die 'オートパイロットのリポジトリの一覧が不正です。'
@@ -68,7 +97,7 @@ prepare_autopilots() {
 			if [[ -n $name ]] && jq -e --arg name "$name" --arg repo "$repo" 'has($name) and (.[$name]|has($repo)|not)' >/dev/null <<<"$targets"; then continue; fi
 			shared_list+="${shared_list:+,}$(jq -r '.shared' <<<"$section")"
 			jq --arg repo "$repo" --arg repo_url "$repo_url" --arg name "$name" --argjson targets "$targets" '.+{repository:$repo,repository_url:$repo_url}+(if $name=="" then {} else ($targets[$name][$repo] // {}) end)' "$project_work/values.json" >"$project_work/autopilot.values" || die 'オートパイロットの値を読めませんでした。'
-			jq -jr '.text' <<<"$section" >"$project_work/autopilot.template"
+			jq -jr '.text' <<<"$section" | autopilot_schedule_mark >"$project_work/autopilot.template" || die 'オートパイロットのスケジュールを読めませんでした。'
 			template_apply "$project_work/autopilot.values" "$project_work/autopilot.template" >>"$project_work/autopilots.rendered" || die 'オートパイロットを展開できませんでした。'
 			printf '\n' >>"$project_work/autopilots.rendered"
 		done < <(jq -c '.[]' "$project_work/autopilots.templates")
@@ -81,6 +110,7 @@ prepare_autopilots() {
 	done < <(jq -c '.[]' <<<"$selected_repositories")
 	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効なロールではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
+	autopilot_schedule_minutes "$project_work/autopilots.json"
 	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
 	definitions=$(autopilot_sections "$project_work/autopilots.all") || die '元のオートパイロットの定義を読めませんでした。'
 	printf '[]\n' >"$project_work/autopilots.known"
