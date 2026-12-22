@@ -398,6 +398,16 @@ squad_cli_contracts() {
             "path": "coalesced_comment_ids",
             "class": "optional",
             "nullable": true
+          },
+          {
+            "path": "attribution.evidence.kind",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "attribution.evidence.ref_id",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -418,6 +428,16 @@ squad_cli_contracts() {
         {
           "name": "coalesced_comment_ids-absent",
           "where": ". | has(\"coalesced_comment_ids\") | not"
+        },
+        {
+          "name": "attribution.evidence.kind-absent",
+          "where": "(.attribution.evidence // {}) | has(\"kind\") | not",
+          "unavailable": "Multica は attribution の evidence を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "attribution.evidence.ref_id-absent",
+          "where": "(.attribution.evidence // {}) | has(\"ref_id\") | not",
+          "unavailable": "Multica は attribution の evidence を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
         }
       ]
     },
@@ -491,6 +511,36 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": false,
             "when": ".condition.type == \"pull_request\""
+          },
+          {
+            "path": "kind",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "event_types",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "filter_task_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "expires_at",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "source_task_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "last_task_id",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -502,6 +552,36 @@ squad_cli_contracts() {
         {
           "name": "pull-request",
           "where": ".condition.type == \"pull_request\""
+        },
+        {
+          "name": "kind-absent",
+          "where": ". | has(\"kind\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "event_types-absent",
+          "where": ". | has(\"event_types\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "filter_task_id-absent",
+          "where": ". | has(\"filter_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "expires_at-absent",
+          "where": ". | has(\"expires_at\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "source_task_id-absent",
+          "where": ". | has(\"source_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "last_task_id-absent",
+          "where": ". | has(\"last_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
         }
       ]
     },

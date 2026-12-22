@@ -796,4 +796,226 @@ expect_status 0 'resume きっかけのある実行'
 [[ $out == '続き: c1' ]] || fail "resume の出力が違います: $out"
 echo 'PASS run-cut reply parent: resume は親を使わない'
 
+REQ=req-1
+all_events='["task.completed","task.failed","task.cancelled"]'
+reserve_text='組み直しの記録の判定。 request-state を実行し直す'
+later() { jq -nr --argjson s "$1" '(now + $s) | strftime("%Y-%m-%dT%H:%M:%SZ")'; }
+rs_run() {
+	jq -n --arg id "$1" --arg agent "$2" --arg status "$3" --arg at "$4" --arg trigger "${5-}" --arg delivered "${6-}" --arg ref "${7-}" '
+		{id: $id, agent_id: $agent, kind: (if $trigger == "" then "direct" else "comment" end), status: $status,
+		 created_at: $at, delivered_comment_ids: (if $delivered == "" then [] else [$delivered] end), error: null}
+		+ (if $trigger == "" then {} else {trigger_comment_id: $trigger} end)
+		+ (if $ref == "" then {} else {attribution: {evidence: {kind: "issue_wakeup", ref_id: $ref}}} end)'
+}
+rs_bound() { rs_run "$1" "$IMPL" "$2" "$3" "$REQ"; }
+rs_cut() { state_cut "$1" "${3-$IMPL}" "$2" | jq --arg run "$4" '. + {source_task_id: $run}'; }
+rs_handoff() { comment "$1" agent "$IMPL" "$2" '' '引き継ぎです'; }
+rs_resume() {
+	wakeup "$1" "$IMPL" "区切りの続きで起きました。 $2" null | jq --arg last "${3-}" '. + {last_task_id: (if $last == "" then null else $last end)}'
+}
+rs_res() {
+	wakeup "$1" "${2-$LEADER}" "${8-$reserve_text}" null | jq --arg task "$3" --arg exp "$4" \
+		--argjson enabled "${5-true}" --arg kind "${6-event}" --argjson types "${7-$all_events}" '
+		. + {kind: $kind, event_types: $types, filter_task_id: $task, expires_at: $exp, enabled: $enabled}'
+}
+rs_files() {
+	printf '%s\n' "$1" >"$stub_dir/runs.json"
+	printf '%s\n' "$2" >"$stub_dir/comments.json"
+	printf '%s\n' "$3" >"$stub_dir/wakeups.json"
+}
+rs_expect() {
+	run request-state $TASK $REQ $IMPL $LEADER
+	expect_status 0 "request-state $1"
+	[[ $out == "実行の状態: $2" ]] || fail "request-state $1: 出力が違います（期待 ${2}）: $out"
+}
+j() { jq -sc '.'; }
+
+reset
+rs_expect 'ひとつもない' '実行なし - -'
+rs_files "$(rs_run r1 "$FIXER" running "$(ago 600)" "$REQ" | j)" '[]' '[]'
+rs_expect '別のロールの実行は数えない' '実行なし - -'
+rs_files "$(rs_run r1 "$IMPL" completed "$(ago 600)" other-req | j)" '[]' '[]'
+rs_expect '依頼に結び付かない終わった実行は対象にしない' '実行なし - -'
+
+for status in running queued dispatched paused unknown-status; do
+	rs_files "$(rs_bound r1 "$status" "$(ago 600)" | j)" '[]' '[]'
+	rs_expect "動いている（${status}）" '保留 r1 -'
+done
+rs_files "$({ rs_run r0 "$IMPL" running "$(ago 9000)" older-req; rs_bound r1 completed "$(ago 600)"; } | j)" '[]' '[]'
+rs_expect '結び付かない同じロールの動いている実行があれば判定の前に保留する' '保留 r0 -'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" running "$(ago 600)"; } | j)" \
+	"$(rs_handoff c2 "$(ago 2000)" | j)" '[]'
+rs_expect '前の実行の引き継ぎが動いている実行の created_at より前にある' '保留 r2 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_cut c1 "$(ago 2000)" "$IMPL" r1 | j)" '[]'
+rs_expect '区切りのコメントは引き継ぎに数えない' '保留 r1 -'
+echo 'PASS run-cut request-state: 動いている実行があり、そのあとに引き継ぎがなければ保留する（知らない status と結び付かない実行を含む）'
+
+future=$(later 3600)
+past=$(ago 600)
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" "$(rs_res w-1 "$LEADER" r1 "$future" | j)"
+rs_expect '有効な予約がある' '予約済み r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" '[]'
+rs_expect '予約がない' '完了待ち r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$({ rs_cut c1 "$(ago 2000)" "$IMPL" r1; rs_handoff c2 "$(ago 1000)"; } | j)" '[]'
+rs_expect '区切りのあとに引き継ぎがあり実行がまだ動いている' '完了待ち r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$({ rs_res w-1 "$LEADER" r1 "$past"; rs_res w-2 "$LEADER" r1 "$past"; } | j)"
+rs_expect '切れた予約が 2 つ' '完了待ち r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$({ rs_res w-1 "$LEADER" r1 "$past"; rs_res w-2 "$LEADER" r1 "$past"; rs_res w-3 "$LEADER" r1 "$past"; } | j)"
+rs_expect '切れた予約が 3 つ' '長く動いている r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$({ rs_res w-1 "$LEADER" r1 "$past"; rs_res w-2 "$LEADER" r1 "$past"; rs_res w-3 "$LEADER" r1 "$past"; rs_res w-4 "$LEADER" r1 "$future"; } | j)"
+rs_expect '切れた予約が 3 つあっても有効な予約がある' '予約済み r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" "$(rs_res w-1 "$LEADER" r1 "$future" false | j)"
+rs_expect 'enabled が偽の予約は切れた予約' '完了待ち r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$({ rs_res w-1 "$LEADER" r1 "$future" false; rs_res w-2 "$LEADER" r1 "$future" false; rs_res w-3 "$LEADER" r1 "$future" false; } | j)"
+rs_expect 'enabled が偽の予約が 3 つ' '長く動いている r1 -'
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$(rs_res w-1 "$LEADER" r1 "$future" | jq '.expires_at = null' | j)"
+rs_expect 'expires_at のない予約は切れた予約' '完了待ち r1 -'
+
+for variant in other-run self-wake completed-only at-kind other-text; do
+	for when in "$future" "$past"; do
+		case $variant in
+		other-run) mk() { rs_res "$1" "$LEADER" r9 "$when"; } ;;
+		self-wake) mk() { rs_res "$1" "$IMPL" r1 "$when"; } ;;
+		completed-only) mk() { rs_res "$1" "$LEADER" r1 "$when" true event '["task.completed"]'; } ;;
+		at-kind) mk() { rs_res "$1" "$LEADER" r1 "$when" true at; } ;;
+		other-text) mk() { rs_res "$1" "$LEADER" r1 "$when" true event "$all_events" 'ほかの予約'; } ;;
+		esac
+		rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" "$({ mk w-1; mk w-2; mk w-3; } | j)"
+		case $when in
+		"$future") rs_expect "数えない予約（${variant}、期限内）" '完了待ち r1 -' ;;
+		*) rs_expect "数えない予約（${variant}、期限切れ）" '完了待ち r1 -' ;;
+		esac
+	done
+done
+rs_files "$(rs_bound r1 running "$(ago 3000)" | j)" "$(rs_handoff c2 "$(ago 1000)" | j)" \
+	"$(rs_res w-1 "$LEADER" r1 "$future" true event '["task.completed","task.failed","task.cancelled","task.started"]' | j)"
+rs_expect '終わりの 3 つに加えて別のイベントがある予約も数える' '予約済み r1 -'
+
+two_runs=$({ rs_bound r1 running "$(ago 3000)"; rs_run r2 "$IMPL" running "$(ago 2500)"; } | j)
+two_handoff=$(rs_handoff c2 "$(ago 1000)" | j)
+rs_files "$two_runs" "$two_handoff" "$(rs_res w-1 "$LEADER" r1 "$future" | j)"
+rs_expect '動いている実行が 2 つで先の 1 つだけに予約がある' '完了待ち r2 -'
+rs_files "$two_runs" "$two_handoff" "$(rs_res w-2 "$LEADER" r2 "$future" | j)"
+rs_expect '動いている実行が 2 つで後の 1 つだけに予約がある' '完了待ち r1 -'
+rs_files "$two_runs" "$two_handoff" "$({ rs_res w-1 "$LEADER" r1 "$future"; rs_res w-2 "$LEADER" r2 "$future"; } | j)"
+rs_expect '動いている実行 2 つの両方に予約がある' '予約済み r2 -'
+rs_files "$two_runs" "$two_handoff" \
+	"$({ rs_res w-1 "$LEADER" r1 "$future"; rs_res w-2 "$LEADER" r2 "$past"; rs_res w-3 "$LEADER" r2 "$past"; rs_res w-4 "$LEADER" r2 "$past"; } | j)"
+rs_expect '予約のない実行に切れた予約が 3 つ' '長く動いている r2 -'
+rs_files "$two_runs" "$(rs_handoff c2 "$(ago 2800)" | j)" "$(rs_res w-1 "$LEADER" r1 "$future" | j)"
+rs_expect '引き継ぎが最も新しい動いている実行の前にある' '保留 r2 -'
+echo 'PASS run-cut request-state: 予約は起こす相手・イベント・実行 ID・指示の語・期限・enabled がすべて合うものだけを数え、完了待ち・予約済み・長く動いているを決める'
+
+rs_files "$(rs_bound r1 completed "$(ago 3000)" | j)" '[]' '[]'
+rs_expect '判定' '判定 r1 -'
+rs_files "$(rs_run r1 "$IMPL" completed "$(ago 3000)" '' "$REQ" | j)" '[]' '[]'
+rs_expect 'delivered_comment_ids だけで結び付く' '判定 r1 -'
+rs_files "$(rs_bound r1 failed "$(ago 3000)" | j)" '[]' '[]'
+rs_expect '失敗' '失敗 r1 -'
+rs_files "$(rs_bound r1 cancelled "$(ago 3000)" | j)" '[]' '[]'
+rs_expect '止めた' '止めた r1 -'
+rs_files "$({ rs_bound r1 failed "$(ago 3000)"; rs_bound r2 failed "$(ago 2000)"; } | j)" '[]' '[]'
+rs_expect '再試行も結び付く実行に入る' '失敗 r2 -'
+rs_files "$({ rs_bound r1 failed "$(ago 3000)"; rs_run r2 "$IMPL" completed "$(ago 1000)" other-req; } | j)" '[]' '[]'
+rs_expect '結び付いた実行が failed のあとに完了した依頼と関係のない実行' '失敗 r1 -'
+rs_files "$({ rs_bound r1 cancelled "$(ago 3000)"; rs_run r2 "$IMPL" completed "$(ago 1000)" other-req; } | j)" '[]' '[]'
+rs_expect '結び付いた実行が cancelled のあとに完了した依頼と関係のない実行' '止めた r1 -'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" failed "$(ago 1000)" other-req; } | j)" '[]' '[]'
+rs_expect '完了した結び付いた実行のあとの関係のない失敗' '判定 r1 -'
+rs_files "$(rs_bound r1 completed "$(ago 3000)" | j)" "$({ rs_cut c9 "$(ago 2900)" "$IMPL" r-other; rs_cut c8 "$(ago 2900)" "$FIXER" r1; } | j)" '[]'
+rs_expect '別の実行の区切りのコメントと別のロールの区切りは使わない' '判定 r1 -'
+echo 'PASS run-cut request-state: 判定・失敗・止めたと、関係のない同じロールの実行や別の実行の区切りに引きずられない'
+
+rs_files "$(rs_bound r1 completed "$(ago 600)" | j)" "$(rs_cut c1 "$(ago 600)" "$IMPL" r1 | j)" '[]'
+rs_expect '続き待ち' '続き待ち r1 c1'
+rs_files "$(rs_bound r1 completed "$(ago 2400)" | j)" "$(rs_cut c1 "$(ago 2400)" "$IMPL" r1 | j)" '[]'
+rs_expect '続きが始まらない' '続きが始まらない r1 c1'
+sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=60/' "$monitor/squad-run-cut-values"
+rs_expect 'START_WAIT を 60 にした' '続き待ち r1 c1'
+cp common/monitor/squad-run-cut-values "$monitor/"
+rs_files "$(rs_bound r1 completed "$(ago 2400)" | j)" "$(rs_cut c1 "$(ago 2400)" "$IMPL" r1 | j)" "$(rs_resume w-r c1 | j)"
+rs_expect '再開の予約はあるが続きの実行がない' '続きが始まらない r1 c1'
+
+cut_c1=$(rs_cut c1 "$(ago 2900)" "$IMPL" r1 | j)
+for status in completed failed cancelled; do
+	rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" "$status" "$(ago 1500)" '' '' w-r; } | j)" "$cut_c1" "$(rs_resume w-r c1 | j)"
+	case $status in
+	completed) expected='判定 r2 -' ;;
+	failed) expected='続きが失敗 r2 c1' ;;
+	cancelled) expected='止めた r2 -' ;;
+	esac
+	rs_expect "ref_id で結び付く続き（${status}）" "$expected"
+done
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" failed "$(ago 1500)"; } | j)" "$cut_c1" "$(rs_resume w-r c1 r2 | j)"
+rs_expect 'last_task_id で結び付く続き（ref_id がない）' '続きが失敗 r2 c1'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" completed "$(ago 1500)" '' '' w-other; } | j)" "$cut_c1" "$(rs_resume w-r c1 r2 | j)"
+rs_expect 'ref_id が別の予約を指していれば last_task_id では足さない' '続きが始まらない r1 c1'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" completed "$(ago 1500)"; } | j)" "$cut_c1" "$(rs_resume w-r c1 | j)"
+rs_expect 'ref_id も last_task_id もない続きは足さない' '続きが始まらない r1 c1'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$IMPL" completed "$(ago 1500)" '' '' w-r; } | j)" "$cut_c1" '[]'
+rs_expect '再開の予約がなければ続きは足さない' '続きが始まらない r1 c1'
+rs_files "$({ rs_bound r1 completed "$(ago 3000)"; rs_run r2 "$FIXER" completed "$(ago 1500)" '' '' w-r; } | j)" "$cut_c1" "$(rs_resume w-r c1 | j)"
+rs_expect '別のロールの実行は続きにしない' '続きが始まらない r1 c1'
+
+chain_runs() {
+	rs_bound r1 completed "$(ago 6000)"
+	rs_run r2 "$IMPL" completed "$(ago 4000)" '' '' w-1
+	rs_run r3 "$IMPL" "$1" "$(ago 2000)" '' '' w-2
+}
+chain_cuts=$({ rs_cut c1 "$(ago 5900)" "$IMPL" r1; rs_cut c2 "$(ago 3900)" "$IMPL" r2; } | j)
+chain_wakes=$({ rs_resume w-1 c1; rs_resume w-2 c2; } | j)
+rs_files "$(chain_runs completed | j)" "$chain_cuts" "$chain_wakes"
+rs_expect '2 回続いた区切り（最後が完了）' '判定 r3 -'
+rs_files "$(chain_runs failed | j)" "$chain_cuts" "$chain_wakes"
+rs_expect '2 回続いた区切り（最後が失敗）' '続きが失敗 r3 c2'
+rs_files "$(chain_runs cancelled | j)" "$chain_cuts" "$chain_wakes"
+rs_expect '2 回続いた区切り（最後が止めた）' '止めた r3 -'
+rs_files "$(chain_runs running | j)" "$chain_cuts" "$chain_wakes"
+rs_expect '2 回続いた区切りの最後が動いている' '保留 r3 -'
+rs_files "$({ rs_bound r1 completed "$(ago 6000)"; rs_run r2 "$IMPL" completed "$(ago 700)" '' '' w-1; } | j)" \
+	"$({ rs_cut c1 "$(ago 5900)" "$IMPL" r1; rs_cut c2 "$(ago 600)" "$IMPL" r2; } | j)" "$chain_wakes"
+rs_expect '2 回目の区切りの続きを待つ' '続き待ち r2 c2'
+echo 'PASS run-cut request-state: 区切りの続きを ref_id か last_task_id でたどり、続き待ち・続きが始まらない・続きが失敗を決める'
+
+for flag in runs-fail comment-list-fail wakeups-fail; do
+	rs_files "$(rs_bound r1 completed "$(ago 3000)" | j)" '[]' '[]'
+	touch "$stub_dir/$flag"
+	run request-state $TASK $REQ $IMPL $LEADER
+	expect_status 1 "request-state 読み取りの失敗（${flag}）"
+	[[ -z $out ]] || fail "読み取りに失敗したのに出力しています（${flag}）: $out"
+	rm "$stub_dir/$flag"
+done
+reset
+echo 'not json' >"$stub_dir/runs.json"
+run request-state $TASK $REQ $IMPL $LEADER
+expect_status 1 'request-state 実行の一覧が JSON でない'
+reset
+sed -i.bak -e 's/^START_WAIT=.*/START_WAIT=abc/' "$monitor/squad-run-cut-values"
+run request-state $TASK $REQ $IMPL $LEADER
+expect_status 1 'request-state 値のファイルの誤り'
+cp common/monitor/squad-run-cut-values "$monitor/"
+for args in '' "$TASK" "$TASK $REQ" "$TASK $REQ $IMPL" "$TASK $REQ $IMPL $LEADER extra"; do
+	reset
+	run request-state $args
+	expect_status 2 "request-state 使い方の誤り（${args}）"
+	no_calls "request-state 使い方の誤り（${args}）"
+done
+reset
+run request-state $TASK '' $IMPL $LEADER
+expect_status 2 'request-state 空の引数'
+no_calls 'request-state 空の引数'
+reset
+rs_files "$(rs_bound r1 completed "$(ago 3000)" | j)" '[]' '[]'
+run request-state $TASK $REQ $IMPL $LEADER
+expect_status 0 'request-state 読む回数'
+[[ $(grep -c '^issue runs' "$stub_dir/calls.log") == 1 && $(grep -c '^issue comment list' "$stub_dir/calls.log") == 1 && $(grep -c '^issue wakeup list' "$stub_dir/calls.log") == 1 ]] \
+	|| fail "実行・コメント・予約を 1 回ずつ読んでいません: $(calls)"
+[[ $(wc -l <"$stub_dir/calls.log" | tr -d ' ') == 3 ]] || fail "request-state が読む 3 回のほかに CLI を呼んでいます: $(calls)"
+echo 'PASS run-cut request-state: 読み取りの失敗は 1、使い方の誤りは 2、実行・コメント・予約を 1 回ずつ読み、書かない'
+
 echo 'squad-run-cut-test: ok'
