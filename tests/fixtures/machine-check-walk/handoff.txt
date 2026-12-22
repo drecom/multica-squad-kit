@@ -1,0 +1,2 @@
+実地の確認の引き継ぎ（フェーズ 4）。仮の欄で手順を行い、通った結果を置いた。
+機械検査: 通った https://github.com/drecom/multica-squad-kit/pull/125#issuecomment-7963477687

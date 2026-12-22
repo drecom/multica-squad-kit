@@ -1,0 +1,48 @@
+機械検査: 通った
+確認したコミット: 3d3cf64dbe2e32a820cff713f6c8d056e7ba765d
+base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
+続き: なし
+
+```text
+種類ごとの扱い:
+- `*.go`（1 ファイル）: 検査 `grep -n 'WALK-NG' <ファイル>`。成功の基準: 出力が 0 行。例外: なし
+- `*.sql`（1 ファイル）: 検査 `grep -n 'WALK-NG' <ファイル>`。成功の基準: 出力が 0 行。例外: なし
+- `*.md`、`common/`、`skeleton/`、`tests/`（33 ファイル）: 対象外。仮の確認のため
+対象の一覧:
+- 10 0 CHANGELOG.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 1 0 common/agents/orchestrator.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 47 1 common/monitor/squad-cli-lib → `*.md`、`common/`、`skeleton/`、`tests/`
+- 440 1 common/monitor/squad-review-next → `*.md`、`common/`、`skeleton/`、`tests/`
+- 1 1 common/skills/squad-handoff/references/leader-pr-merge.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 2 0 common/skills/squad-handoff/references/leader-review-reply.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 31 0 common/skills/squad-handoff/references/leader-review-request.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 2 1 common/skills/squad-handoff/references/role-fixer.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 2 1 common/skills/squad-handoff/references/role-implementer.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 102 0 common/skills/squad-handoff/references/work-check.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 22 0 manual.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 15 0 skeleton/verify-repository.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 6 0 tests/capture-cli-fixtures.py → `*.md`、`common/`、`skeleton/`、`tests/`
+- 7 0 tests/fixtures/cli/CAPTURE.json → `*.md`、`common/`、`skeleton/`、`tests/`
+- 2 0 tests/fixtures/cli/README.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 7 0 tests/fixtures/cli/skill-get-content.json → `*.md`、`common/`、`skeleton/`、`tests/`
+- 1 1 tests/fixtures/human-line/replacements.tsv → `*.md`、`common/`、`skeleton/`、`tests/`
+- 75 0 tests/machine-check-procedure-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 32 3 tests/review-next-decide-common.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 81 0 tests/review-next-machine-check-lib.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 27 2 tests/review-next-test-lib.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 14 0 tests/squad-review-next-check-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 1 1 tests/squad-review-next-decide-final-done-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 10 0 tests/squad-review-next-decide-final-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 31 10 tests/squad-review-next-decide-retry-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 2 2 tests/squad-review-next-decide-unlinked-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 93 0 tests/squad-review-next-machine-check-continuation-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 86 0 tests/squad-review-next-machine-check-request-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 148 0 tests/squad-review-next-machine-check-result-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 99 0 tests/squad-review-next-machine-check-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 4 4 tests/squad-review-next-request-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
+- 5 0 tests/test-weights → `*.md`、`common/`、`skeleton/`、`tests/`
+- 3 0 walk/machine-check/readme.md → `*.md`、`common/`、`skeleton/`、`tests/`
+- 3 0 walk/machine-check/sample.go → `*.go`
+- 2 0 walk/machine-check/sample.sql → `*.sql`
+検出の一覧: なし
+```
