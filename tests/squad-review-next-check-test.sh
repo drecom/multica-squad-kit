@@ -39,6 +39,17 @@ echo 'PASS review-next check: 待つロールにエージェントのメンシ�
 expect_check 0 '本文: 読める' '種類の行がなくても読める' "$(jq -Rs . <<<"$role_line"$'\n観点: qa（テスト）')"
 echo 'PASS review-next check: 依頼の種類の行がなくても終了 0'
 
+pr_line='対象の PR: https://github.com/demo/project/pull/7'
+gate_missing='本文: 機械検査の行がない'
+expect_check 1 "$gate_missing" '対象の PR: の行があって機械検査の行がない' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line")"
+expect_check 0 '本文: 読める' '機械検査: 定義なし' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line"$'\n機械検査: 定義なし')"
+expect_check 0 '本文: 読める' '機械検査: 通った とコメントの URL' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line"$'\n機械検査: 通った https://github.com/demo/project/pull/7#issuecomment-9001')"
+expect_check 1 "$gate_missing" '機械検査: 失敗 は依頼に書かない' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line"$'\n機械検査: 失敗 https://github.com/demo/project/pull/7#issuecomment-9001')"
+expect_check 1 "$gate_missing" '機械検査: 通った の URL がコメントでない' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line"$'\n機械検査: 通った 結果')"
+expect_check 1 "$gate_missing" '機械検査: 定義なし のあとに文字がある' "$(jq -Rs . <<<"$role_line"$'\n'"$pr_line"$'\n機械検査: 定義なし（理由）')"
+expect_check 0 '本文: 読める' '対象の PR: がない本文（ZIP の依頼）は機械検査の行を要らない' "$(jq -Rs . <<<"$role_line"$'\n対象の成果物: artifact.zip sha256:0000')"
+echo 'PASS review-next check: 対象の PR: の行がある依頼は、機械検査の行（定義なし、または通ったとコメントの URL）がないと終了 1。PR のない依頼は要らない'
+
 range_design='読む範囲: タスクの本文と、設計のロールが返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 [[ $SQUAD_READ_RANGE_DESIGN == "$range_design" ]] || fail '設計の見直しの定数が変わっている'
 for value in "$SQUAD_READ_RANGE_REVIEW" "$SQUAD_READ_RANGE_FINAL" "$SQUAD_READ_RANGE_DESIGN"; do
@@ -104,6 +115,9 @@ for roles in "$design_roles_3" "$design_roles_4"; do
 	expect_check 1 "読む範囲: の行がない。制御の行の最後に置く行: $SQUAD_READ_RANGE_DESIGN" "設計の見直しを 3 ロールか 4 ロールに頼む本文に読む範囲の行がない" "$(jq -Rs . <<<"$design_request_base"$'\n'"$roles")"
 done
 echo 'PASS review-next check: 3 ロールと 4 ロールに頼む設計の見直しの依頼の本文は終了 0 で、読む範囲の行がなければ終了 1'
+expect_check 0 '本文: 読める' '設計の見直しは対象の PR: があっても機械検査の行を要らない' \
+	"$(jq -Rs . <<<"$design_request_base"$'\n'"$pr_line"$'\n'"$design_roles_3"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
+echo 'PASS review-next check: 設計の見直しは、対象の PR: の行があっても機械検査の行を要らない'
 
 expect_check 0 '本文: 読める' '修正の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n修正の依頼: 指摘 1')"
 expect_check 0 '本文: 読める' '診断の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n見直しの種類: 診断')"

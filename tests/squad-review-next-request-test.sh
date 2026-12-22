@@ -35,17 +35,17 @@ expect_request "$all" "$(all_reason '変えたファイルの一覧が GitHub �
 echo 'PASS review-next: ファイルの一覧を読めない、または上限で切れているときは、有効な観点をすべて頼む'
 
 reset
-set_roster orchestrator code-reviewer qa
+set_roster claude-implementer orchestrator code-reviewer qa
 set_issue_labels label-imp
 run
 expect_request 'code-reviewer、qa' 'マーク「重要」があるため、有効な観点をすべて頼む'
 reset
-set_roster orchestrator code-reviewer qa
+set_roster claude-implementer orchestrator code-reviewer qa
 set_files web/App.tsx src/auth/login.py
 run
 expect_request 'code-reviewer、qa' '変えたファイル 2 件が対応に当たった（プロジェクト 0 件・既定 2 件）'
 reset
-set_roster orchestrator qa
+set_roster claude-implementer orchestrator qa
 set_files README.md
 run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
@@ -434,7 +434,7 @@ expect_request code-reviewer '変えたファイル 1 件が対応に当たっ�
 [[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 1 ]] || fail '読む範囲の行が 1 回でない'
 [[ $(jq -rs '.[0].body | rtrimstr("\n") | split("\n") | last' "$test_dir/posted.jsonl") == "$read_range_review" ]] || fail '読む範囲の行が最後にない'
 reset
-set_roster orchestrator qa
+set_roster claude-implementer orchestrator qa
 set_files README.md
 run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'

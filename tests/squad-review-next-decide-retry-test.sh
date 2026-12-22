@@ -8,9 +8,30 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
+reset
+base_round
+result round-1 code-reviewer ✅ "$sha" なし
+result round-1 qa ✅ "$old" なし
+set_metadata ci_wait_head "$sha"
+set_unfilled_skill
+run round-1
+expect_gate_stop '機械検査の欄が未記入（demo/project）'
+expect_no_calls pick-calls
+expect_call_lacks pr-watch-calls ci-wait-clear
+reset
+ok_round
+final_round final-1 "$sha" round-1 "$old..$sha"
+result final-1 claude-principal ✅ "$old" なし
+set_metadata ci_wait_head "$sha"
+set_unfilled_skill
+run final-1
+expect_gate_stop '機械検査の欄が未記入（demo/project）'
+expect_no_calls pick-calls
+expect_call_lacks pr-watch-calls ci-wait-clear
+echo 'PASS review-next-decide: 頼み直しは、機械検査を確認し直し、止まるときは投稿も監視も CI の待ちの解除もしない'
 for review_round in 初回 再確認; do
 	reset
 	base_round
@@ -19,7 +40,7 @@ for review_round in 初回 再確認; do
 	result round-1 code-reviewer ✅ "$sha" なし
 	result round-1 qa ✅ "$old" なし
 	run round-1
-	expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\nレビューの回: %s' "$sha" "$(mention qa)" "$pr_url" "$review_round")"
+	expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\nレビューの回: %s' "$sha" "$(mention qa)" "$pr_url" "$review_round")"
 done
 reset
 ok_round
@@ -28,7 +49,7 @@ jq 'map(if .id == "final-1" then .content += "\nレビューの回: 初回" else
 mv "$test_dir/comments.new" "$test_dir/comments.json"
 result final-1 claude-principal ✅ "$old" なし
 run final-1
-expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直すロール: claude-principal\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
+expect_posted 頼み直し "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: Claude で足りる。工程: principal\nコミットが合わず頼み直すロール: claude-principal\n前の回: final-1\n対象の PR: %s\n機械検査: 定義なし\n%s' "$sha" "$old..$sha" "$(mention claude-principal)" "$pr_url" "$read_range_final")" final-1
 echo 'PASS review-next-decide: 頼み直しのレビューの回は通常の依頼にだけ写し、元の行がなければ置かない'
 reset
 base_round
@@ -37,7 +58,7 @@ mv "$test_dir/comments.new" "$test_dir/comments.json"
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon' "$sha" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator qa'
 expect_no_calls pick-calls
 read_range='読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
@@ -46,7 +67,7 @@ base_round
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer'
 reset
 base_round
@@ -55,7 +76,7 @@ mv "$test_dir/comments.new" "$test_dir/comments.json"
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/cart/CartIcon.tsx:CartIcon\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$read_range")"
 [[ $(posted_body | grep -c '^読む範囲:') == 1 ]] || fail '読む範囲の行が 1 回でない'
 reset
 base_round
@@ -76,7 +97,7 @@ add_minor_line "$minor_text"
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n%s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$minor_text" "$read_range")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\n%s\n%s' "$sha" "$(mention code-reviewer)" "$pr_url" "$minor_text" "$read_range")"
 reset
 base_round
 add_minor_line "レビューの回: 再確認"
@@ -85,7 +106,7 @@ add_minor_line "$minor_text"
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n%s' "$sha" "$(mention code-reviewer) $(mention qa)" "$pr_url" "$minor_text")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\nレビューの回: 再確認\n列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n%s' "$sha" "$(mention code-reviewer) $(mention qa)" "$pr_url" "$minor_text")"
 reset
 base_round
 add_minor_line "$minor_text"
@@ -122,13 +143,13 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ 012345 なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし' "$sha" "$(mention qa)" "$pr_url")"
 reset
 base_round
 result round-1 code-reviewer ✅ "$old" なし
 result round-1 qa ✅ "$old" なし
 run round-1
-expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s' "$sha" "$(mention code-reviewer)" "$(mention qa)" "$pr_url")"
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s %s\nコミットが合わず頼み直すロール: code-reviewer、qa\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし' "$sha" "$(mention code-reviewer)" "$(mention qa)" "$pr_url")"
 expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator code-reviewer qa'
 echo 'PASS review-next-decide: 確認したコミットが合わないロールだけを、同じコミットの新しい回で頼み直す'
 

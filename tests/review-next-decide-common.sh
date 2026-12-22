@@ -112,6 +112,9 @@ case "${1-} ${2-} ${3-}" in
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
+'skill get skill-demo')
+	[[ ! -f $dir/skill-fail ]] || { echo 'CLI mock skill failure' >&2; exit 1; }
+	stub emit skill-get-content "$dir/skill.json" ;;
 'issue comment add')
 	[[ ! -f $dir/post-fail ]] || { echo 'CLI mock comment add failure' >&2; exit 1; }
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
@@ -145,8 +148,15 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ ${1-} == api ]]; then
+if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
+	echo x >>"$dir/state-reads"
+	stub emit gh-pr-branch-state "$dir/branch-state.json"
+elif [[ ${1-} == api ]]; then
 	case "${2-}" in
+	user) stub emit gh-viewer "$dir/viewer.json" ;;
+	'repos/demo/project/issues/7/comments?per_page=100')
+		[[ ${3-} == --paginate ]]
+		stub emit gh-pr-comments "$dir/pr-comments.json" ;;
 	--help)
 		printf 'FLAGS\n      --paginate        Make additional HTTP requests to fetch all pages of results\n  -X, --method string   The HTTP method for the request\n' ;;
 	'repos/demo/project/compare/'*)
@@ -199,7 +209,8 @@ fixture label-list | jq '. as $base | [
 agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer)
 agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
-fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
+fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}
+	| if .id == "claude-implementer" then .skills = [{description: "fixture", enabled: true, id: "skill-demo", name: "demo-verify"}] else . end]' >"$test_dir/agents.base.json"
 set_roster() {
 	local instructions='CI の監視（`squad-pr-watch ci` の ID）: ci-monitor'
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
@@ -293,6 +304,12 @@ reset() {
 	echo 0 >"$test_dir/pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
+	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
+	fixture gh-pr-branch-state >"$test_dir/branch-state.json"
+	fixture gh-viewer >"$test_dir/viewer.json"
+	echo '[]' >"$test_dir/pr-comments.json"
+	: >"$test_dir/state-reads"
+	rm -f "${test_dir:?}/skill-fail"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
@@ -339,6 +356,18 @@ expect_leader() {
 	[[ -z $(awk 'NR == 2 && $0 != "返事の一覧:" || NR > 2 && !/^- /' "$test_dir/out") ]] || fail "理由の行と返事の一覧のほかの行がある: $(<"$test_dir/out")"
 	expect_nothing_written
 }
+set_unfilled_skill() {
+	local table
+	table=$(printf '| 種類 | 検査のコマンド | 成功の基準・対象外の理由 | 例外の形と理由 |\n| --- | --- | --- | --- |\n| [記入: 種類] | [記入: 検査のコマンド] | [記入: 基準] | [記入: 例外] |')
+	jq --arg content "$(printf '# demo-verify\n\n## `demo/project`\n\n### 機械検査（demo/project）\n\n%s\n' "$table")" '.content = $content' "$test_dir/skill.json" >"$test_dir/skill.new"
+	mv "$test_dir/skill.new" "$test_dir/skill.json"
+}
+expect_gate_stop() {
+	expect_status 4
+	[[ $(<"$test_dir/out") == "機械検査で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
+	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
+	expect_nothing_written
+}
 expect_failure() {
 	expect_status 1
 	[[ $(<"$test_dir/err") == *'次の依頼を書けません: '*"$1"* ]] || fail "標準エラーに「$1」がない: $(<"$test_dir/err")"
@@ -377,7 +406,7 @@ ok_round() {
 }
 read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 final_request_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
 merge_note='マージの前に人間がすること: なし'

@@ -73,7 +73,7 @@ expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位のロールの ❌ が修正でない: $(<"$test_dir/out")"
 grep -q '直す指摘: claude-principal（' <<<"$(posted_body)" || fail "直す指摘が最上位のロールでない: $(posted_body)"
 final_retry_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: %s\nコミットが合わず頼み直すロール: %s\n前の回: final-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "$3")" "$2" "$3" "$pr_url" "$read_range_final"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n振り分け: %s\nコミットが合わず頼み直すロール: %s\n前の回: final-1\n対象の PR: %s\n機械検査: 定義なし\n%s' "$sha" "$1" "$(mention "$3")" "$2" "$3" "$pr_url" "$read_range_final"
 }
 reset
 ok_round

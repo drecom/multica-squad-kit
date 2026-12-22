@@ -15,6 +15,16 @@ expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator codex
 reset
 ok_round
 set_principal_pick codex-principal
+set_metadata ci_wait_head "$sha"
+set_unfilled_skill
+run round-1
+expect_gate_stop '機械検査の欄が未記入（demo/project）'
+expect_no_calls pick-calls
+expect_call_lacks pr-watch-calls ci-wait-clear
+echo 'PASS review-next-decide: 最終レビューの依頼は、機械検査を確認し直し、止まるときは最上位のロールを選ばず、投稿も監視もしない'
+reset
+ok_round
+set_principal_pick codex-principal
 touch "$test_dir/post-fail"
 run round-1
 expect_failure 'コメントの投稿に失敗した'
