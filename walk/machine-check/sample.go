@@ -1,3 +1,0 @@
-package walk
-
-func Sample() {}
