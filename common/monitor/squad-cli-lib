@@ -5075,6 +5075,12 @@ squad_cli_read_roster() {
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
 }
 
+SQUAD_CLI_VIEWPOINT_JQ='def viewpoint_of: if test("^(claude|codex)-(code|ux|security|performance)-reviewer$") then sub("^(claude|codex)-"; "") else . end;'
+
+squad_cli_viewpoint_of() {
+	jq -rn --arg key "$1" "$SQUAD_CLI_VIEWPOINT_JQ \$key | viewpoint_of"
+}
+
 squad_cli_implemented_lineage() {
 	jq -r --argjson roster "$2" '
 		($roster.roles // {}) as $roles

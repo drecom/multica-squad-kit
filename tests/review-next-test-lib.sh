@@ -132,7 +132,8 @@ jq '.[2] + {assignee_type: "squad", assignee_id: "squad-test"}
 	"$root/tests/fixtures/cli/issue-get.json" >"$test_dir/issue.base.json"
 fixture squad-list | jq '[. + {id: "squad-test", name: "DEMO-TEST", leader_id: "orchestrator", archived_at: null}]' >"$test_dir/squads.json"
 fixture agent-get | jq '. as $base | [
-	"code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa", "claude-implementer", "claude-principal"
+	"code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa", "claude-implementer", "claude-principal",
+	(("claude-", "codex-") as $side | ("code", "ux", "security", "performance") as $view | $side + $view + "-reviewer")
 	| . as $role | $base + {id: $role, name: ("demo-" + $role + "-test"), model: "claude-sonnet-5-5", archived_at: null}
 ] + [
 	$base + {id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null},
@@ -162,6 +163,7 @@ set_paths() {
 	echo present >"$test_dir/paths-mode"
 }
 all_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa)
+side_roles=(claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa)
 
 status=0
 reset() {
@@ -209,10 +211,15 @@ expect_status() {
 }
 read_range_rereview=$SQUAD_READ_RANGE_REREVIEW
 read_range_review='読む範囲: レビューのロールは、対象の差分か成果物と、それが触れる箇所を読む。タスクと PR のコメントは、この依頼と、成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメントと、実装・修正のロールの確認の結果と、自分の前の結果と、そのあとの修正の依頼のほかは読まない'
+expect_key() {
+	if [[ $1 == qa || -z ${EXPECT_KEY_PREFIX-} ]]; then printf '%s' "$1"; else printf '%s%s' "$EXPECT_KEY_PREFIX" "$1"; fi
+}
 expect_request() {
-	local roles=$1 reason=$2 mentions='' role id
+	local roles=$1 reason=$2 mentions='' role id watch=''
 	for role in ${roles//、/ }; do
-		mentions+="${mentions:+ }[@demo-${role}-test](mention://agent/${role})"
+		id=$(expect_key "$role")
+		mentions+="${mentions:+ }[@demo-${id}-test](mention://agent/${id})"
+		watch+="${watch:+ }${id}"
 	done
 	expect_status 0
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
@@ -227,7 +234,6 @@ expect_request() {
 	fi
 	actual=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
 	[[ $actual == "$expected" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$expected" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
-	local watch=${roles//、/ }
 	[[ $(<"$test_dir/watch-calls") == "watch test-issue trigger-1 $watch" ]] || fail "監視の引数が違う: $(<"$test_dir/watch-calls")"
 	[[ $(<"$test_dir/out") == $'観点: '"${roles}（${reason}）"$'\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 }

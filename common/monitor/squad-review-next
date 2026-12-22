@@ -312,6 +312,16 @@ def tidy(text, mentions=True):
 roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
+VIEWPOINT_KEY = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
+
+
+def viewpoint_of(key):
+    found = VIEWPOINT_KEY.fullmatch(key)
+    return found.group(1) if found else key
+
+
+def role_ids_of(viewpoint):
+    return [value["id"] for key, value in roles.items() if viewpoint_of(key) == viewpoint]
 
 if mode not in ("analyze", "linkfail"):
     die("mode が不正")
@@ -464,22 +474,23 @@ def result_of(round_of, role_id, found):
 def carried_results(comment, exclude, found):
     got, seen = [], set()
     for matched in carry_lines(comment):
-        role = roles.get(matched.group(1))
-        if role is None:
+        candidates = role_ids_of(matched.group(1))
+        if not candidates:
             raise Unread(f"頼み直さない観点のロールがロールの一覧にない: {matched.group(1)}")
-        role_id = role["id"]
-        if role_id in exclude or role_id in waited(comment) or role_id in seen:
+        if any(role_id in exclude or role_id in waited(comment) for role_id in candidates) or matched.group(1) in seen:
             continue
-        seen.add(role_id)
+        seen.add(matched.group(1))
         earlier = [
             item for item in comments
             if order[id(item)] < order[id(comment)] and (rounds.get(item.get("id")) or {}).get("ok")
-            and round_kind(item) == "review" and role_id in waited(item)
+            and round_kind(item) == "review" and any(role_id in waited(item) for role_id in candidates)
         ]
         if not earlier:
             found["unreturned"].append(matched.group(1))
             continue
-        entry = result_of(max(earlier, key=lambda item: order[id(item)]), role_id, found)
+        latest_round = max(earlier, key=lambda item: order[id(item)])
+        role_id = next(role_id for role_id in candidates if role_id in waited(latest_round))
+        entry = result_of(latest_round, role_id, found)
         if entry is None:
             continue
         if not review_result_matches_commit(entry["result"], matched.group(2)):
@@ -947,7 +958,7 @@ def merge(final_round, extra=None):
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
         and has_line(comment, "観点:")
     )
-    carried = [{"key": key_of.get(entry["id"], entry["id"]), "commit": entry["carried"]} for entry in results if entry.get("carried")]
+    carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
     emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {}), **reading(pairs), "design_findings": design_review_findings()})
 
 
@@ -991,10 +1002,10 @@ MINOR_TYPES = ("人が読む文書", "コメント", "OpenAPI の説明")
 
 def minor_skip():
     origin = judge.get("origin")
-    reviewer = (roles.get("code-reviewer") or {}).get("id")
-    if marked or not origin or reviewer is None:
+    reviewers = role_ids_of("code-reviewer")
+    if marked or not origin or not reviewers:
         return None
-    entry = next((item for item in results if item["id"] == reviewer), None)
+    entry = next((item for item in results if item["id"] in reviewers), None)
     if entry is None or (field(entry["round"], "確認するコミット:") or "").lower() != commit.lower():
         return None
     judged = [line for line in lines_of(entry["reply"]) if line.startswith("軽微の判定:")]
@@ -1007,7 +1018,7 @@ def minor_skip():
     round_of = by_id.get(origin["round"])
     if round_of is None or not snapshot_current((finals.get(origin["round"]) or {}).get("kept", [])):
         return None
-    return round_of, {"origin": origin["commit"], "judged": commit.lower(), "types": found.group(3), "judge": reviewer}
+    return round_of, {"origin": origin["commit"], "judged": commit.lower(), "types": found.group(3), "judge": entry["id"]}
 
 
 skipped = minor_skip()
@@ -1210,7 +1221,11 @@ all_reason() {
 }
 
 valid_of() {
-	jq -c --argjson order "$(printf '%s\n' "${ROLES[@]}" | jq -R . | jq -sc .)" '.roles as $r | [$order[] | select($r[.] != null)]' <<<"$1"
+	jq -c --argjson order "$(printf '%s\n' "${ROLES[@]}" | jq -R . | jq -sc .)" "$SQUAD_CLI_VIEWPOINT_JQ"' [.roles | keys[] | viewpoint_of] as $have | [$order[] | select(. as $name | $have | index($name))]' <<<"$1"
+}
+
+role_keys_of() {
+	jq -ec --argjson viewpoints "$2" '.roles as $r | [$viewpoints[] as $v | first([$v, "codex-" + $v, "claude-" + $v][] | select($r[.] != null))]' <<<"$1"
 }
 
 match_roles() {
@@ -1489,25 +1504,27 @@ request() {
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	CARRIED='[]'
 	if ((number > 1)); then
-		last=$(jq -c --argjson roster "$roster" '(.last // {}) as $last | [$roster.roles | to_entries[] | select($last[.value.id] != null) | {key: .key, value: $last[.value.id]}] | from_entries' <<<"$request_lines") \
+		last=$(jq -c --argjson roster "$roster" "$SQUAD_CLI_VIEWPOINT_JQ"' (.last // {}) as $last | [$roster.roles | to_entries[] | select($last[.value.id] != null) | {key: (.key | viewpoint_of), value: $last[.value.id]}] | from_entries' <<<"$request_lines") \
 			|| fail '前の回の結果を読めない'
 		select_again "$pr" "$valid" "$last" "$commit" || fail "$SELECT_ERROR"
 	else
 		select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	fi
 	local selected=$SELECTED reason=$SELECT_REASON carried=$CARRIED
-	review_usage "$issue" "$selected" --via request --commit "$commit"
+	local role_keys
+	role_keys=$(role_keys_of "$roster" "$selected") || fail '観点のロールをロールの一覧から決められない'
+	review_usage "$issue" "$role_keys" --via request --commit "$commit"
 
 	while IFS= read -r id; do
 		name=$(jq -r --arg role "$id" '.roles[$role].name' <<<"$roster")
 		mentions+="${mentions:+ }[@${name}](mention://agent/$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster"))"
-		names+="${names:+、}${id}"
-	done < <(jq -r '.[]' <<<"$selected")
+	done < <(jq -r '.[]' <<<"$role_keys")
+	names=$(jq -r 'join("、")' <<<"$selected")
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
 	if [[ -n $previous ]]; then
 		local reviewed_by unmatched
 		reviewed_by=$(jq -c '.reviewed_by // []' <<<"$request_lines")
-		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$selected" --argjson reviewed "$reviewed_by" \
+		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$role_keys" --argjson reviewed "$reviewed_by" \
 			'[$selected[] | $roster.roles[.].id | select(. as $id | $reviewed | index($id) | not)] | length')
 		[[ $unmatched == 0 ]] || previous=
 	fi
@@ -1527,7 +1544,7 @@ request() {
 	local -a ids=()
 	while IFS= read -r id; do
 		ids+=("$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster")")
-	done < <(jq -r '.[]' <<<"$selected")
+	done < <(jq -r '.[]' <<<"$role_keys")
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
@@ -2327,7 +2344,7 @@ decide() {
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1
-			[[ $role_key != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
+			[[ $(squad_cli_viewpoint_of "$role_key") != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
 			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"

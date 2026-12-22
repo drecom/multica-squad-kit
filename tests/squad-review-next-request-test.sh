@@ -51,6 +51,41 @@ run
 expect_request qa '対応で選んだ観点が有効な観点にないため、有効な観点をすべて頼む'
 echo 'PASS review-next: ロールの一覧にあるロールだけを有効な観点とし、重なりが空なら有効な観点をすべて頼む'
 
+for side in claude- codex-; do
+	export EXPECT_KEY_PREFIX=$side
+	reset
+	set_roster orchestrator "${side}code-reviewer" "${side}ux-reviewer" "${side}security-reviewer" "${side}performance-reviewer" qa
+	set_files src/run.sh:web/run.tsx
+	run
+	expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+	[[ $(<"$test_dir/review-pick-calls") == "pick test-issue review ${side}code-reviewer ${side}ux-reviewer qa --via request --commit $sha" ]] || fail "使用率の確認の引数: $(<"$test_dir/review-pick-calls")"
+	reset
+	set_roster orchestrator "${side}code-reviewer" "${side}ux-reviewer" "${side}security-reviewer" "${side}performance-reviewer" qa
+	set_files src/run.sh:data/old.bin
+	run
+	expect_request "$all" '対応に当たらないファイルが 1 件あるため、有効な観点をすべて頼む'
+	reset
+	set_roster orchestrator "${side}code-reviewer" "${side}security-reviewer" qa
+	set_issue_labels label-imp
+	run
+	expect_request 'code-reviewer、security-reviewer、qa' 'マーク「重要」があるため、有効な観点をすべて頼む'
+	reset
+	set_roster orchestrator "${side}code-reviewer" "${side}ux-reviewer"
+	set_paths <<'DATA'
+*.sh ux-reviewer
+DATA
+	set_files src/run.sh
+	run
+	expect_request ux-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 1 件・既定 0 件）'
+done
+unset EXPECT_KEY_PREFIX
+reset
+set_roster orchestrator codex-code-reviewer claude-implementer
+set_files src/run.sh
+run
+EXPECT_KEY_PREFIX=codex- expect_request code-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+echo 'PASS review-next: 新しいキーのロールの一覧でも、対応を書き換えずに、観点が旧キーと同じに選ばれ、有効な観点を決める'
+
 reset
 echo 1 >"$test_dir/watch-status"
 run

@@ -159,7 +159,7 @@ same_setup() {
 
 same_setup
 design_comment "$table" '条件の変更: なし'
-expect '条件の変更: なし と同じ版は同じ' 0 "条件の照合: 同じ ${v}" condition-check
+expect '条件の変更: なし と同じ条件の版は同じ' 0 "条件の照合: 同じ ${v}" condition-check
 echo 'PASS condition-check: 条件の変更: なし があり、条件の版が同じなら、条件の照合: 同じ を出して終了 0'
 
 same_setup
@@ -261,7 +261,7 @@ fresh
 design_comment
 approve "設計の確認: 通った ${approval_role} ${design_sha}"$'\n'"条件の版: 000000000000"
 design_comment "$table" '条件の変更: なし'
-expect_asked '条件の版: が今の版と違う'
+expect_asked '条件の版: が今の条件の版と違う'
 fresh
 design_comment
 approve "設計の確認: 通った ${approval_role} ${design_sha}"
@@ -284,7 +284,7 @@ approve "設計の確認: 通った ${approval_role} ${design_sha}"$'\n'"条件�
 put other agent "条件の版: 000000000000"
 design_comment "$table" '条件の変更: なし'
 expect 'ほかの作者が別の 条件の版: を置いても読まない' 0 "条件の照合: 同じ ${v}" condition-check
-echo 'PASS condition-check: 設計の確認: 通った と同じコメントのリーダーの 条件の版: だけを読み、足りない・重複・桁違い・別の版・別のコメント・字下げ・別の作者は終了 2'
+echo 'PASS condition-check: 設計の確認: 通った と同じコメントのリーダーの 条件の版: だけを読み、足りない・重複・桁違い・別の条件の版・別のコメント・字下げ・別の作者は終了 2'
 
 same_setup
 design_comment "$table" '条件の変更: なし'
