@@ -48,6 +48,7 @@ dispatch_pick_main() (
 	if [[ -n "$usage_error" ]] || [[ "$kind" != implement && "$kind" != fix && "$kind" != principal && "$kind" != planner && "$kind" != review ]] || (($# > 2)) \
 		|| { [[ "$kind" == fix || "$kind" == planner || "$kind" == review ]] && (($# != 1)); } \
 		|| { [[ -n "$prefer" && "$kind" != review ]]; } \
+		|| { [[ -n "$claude_model" && "$kind" == review ]]; } \
 		|| { [[ "$kind" == principal ]] && (($# == 2)) && [[ "$2" != Claude && "$2" != Codex ]]; }; then
 		echo '使い方: squad-dispatch-pick implement [小さい|大きい] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick fix [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick principal [Claude|Codex] [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、squad-dispatch-pick planner [--claude-model <モデル名>] [--claude-limit-until <RFC 3339>] [--allow-near]、または squad-dispatch-pick review [--prefer Claude|Codex] [--claude-limit-until <RFC 3339>] [--codex-limit-until <RFC 3339>] [--allow-near]' >&2
 		return 1

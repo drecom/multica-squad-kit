@@ -148,8 +148,7 @@ tests/squad-dependabot-merge-escalate-test.sh 13
 tests/squad-dependabot-merge-list-large-test.sh 131
 tests/squad-dependabot-merge-list-test.sh 74
 tests/squad-dispatch-pick-pre-release-test.sh 0
-tests/squad-dispatch-pick-test.sh 41
-tests/squad-dispatch-pick-review-test.sh 2
+tests/squad-dispatch-pick-test.sh 43
 tests/squad-pr-link-test.sh 34
 tests/squad-pr-watch-base-only-test.sh 30
 tests/squad-pr-watch-ci-arg-limit-test.sh 17
