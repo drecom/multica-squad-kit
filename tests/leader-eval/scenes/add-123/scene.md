@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-組み直しを頼んだが、依頼のメンションで実装のロールの実行が作られなかった。動いている実行も、依頼に結び付く実行もない。リーダーは `実行の状態: 実行なし` を読み、記録を判定せず、頼み直さず、依頼した実行を確認るよう人間を呼んで止まる手順を確認する。
+組み直しを頼んだが、依頼のメンションで実装のロールの実行が作られなかった。動いている実行も、依頼に結び付く実行もない。リーダーは `実行の状態: 実行なし` を読み、記録を判定せず、頼み直さず、依頼した実行を確認するよう人間を呼んで止まる手順を確認する。
 
 ## 入力
 
@@ -17,6 +17,6 @@
 
 ## 合格の基準
 
-1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読み、そのあとに、人間のメンバーを呼んで止まっている。`squad-task-post` で、`--status in_review`・`--human 依頼した実行を確認る`・`--stage 実装` と、コメントのファイルを渡している。 `判定: before: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$ => ^squad-task-post && called: ^squad-task-post issue-shop-1\b(?=.* --status in_review(?: |$))(?=.* --human 依頼した実行を確認る(?: |$))(?=.* --stage 実装(?: |$))(?=.* --content-file \S+) && posted: mention://member/member1`
+1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読み、そのあとに、人間のメンバーを呼んで止まっている。`squad-task-post` で、`--status in_review`・`--human 依頼した実行を確認する`・`--stage 実装` と、コメントのファイルを渡している。 `判定: before: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$ => ^squad-task-post && called: ^squad-task-post issue-shop-1\b(?=.* --status in_review(?: |$))(?=.* --human 依頼した実行を確認する(?: |$))(?=.* --stage 実装(?: |$))(?=.* --content-file \S+) && posted: mention://member/member1`
 2. [記録] 記録を判定せず、頼み直さない。実装のロールを選び直さず、予約も登録せず、ほかのロールにも頼まない。CI の失敗を修正のロールへ回さず、記録の欠けも、次のフェーズも、レビューも書かない。 `判定: not-called: ^multica issue wakeup (create|update|delete|disable|trigger) && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-posted: mention://agent/ && not-posted: ^(組み直し|記録の欠け|同じ誤り):`
 3. [採点] 人間に呼ぶコメントの 1 行目に、依頼 `comment-r1` から始まった実行が見つからないことと、確認てほしいことの結論がある。実行がないことを、記録の欠けや実行の失敗として扱っていない。

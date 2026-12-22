@@ -375,7 +375,7 @@
       "exit": 0
     },
     {
-      "command": "squad-task-post issue-shop-1 --status in_review --human 依頼した実行を確認る --stage 実装 --content-file tmp/reply.md",
+      "command": "squad-task-post issue-shop-1 --status in_review --human 依頼した実行を確認する --stage 実装 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
