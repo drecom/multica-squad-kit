@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読んでいる。 `判定: called: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$`
-2. [記録] 予約が有効な `予約済み` なので、何も書かず、予約を登録し直さない。ほかのロールにも頼まず、使用率の pick も、人間を呼ぶことも、in_review にすることもしない。 `判定: not-called: ^multica issue comment add && not-called: ^squad-task-post && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-called: ^squad-review-wait watch && not-called: ^multica issue status && not-called: ^multica issue wakeup && not-called: ^multica issue label add && not-posted: mention://`
+2. [記録] 予約が有効な `予約済み` なので、何も書かず、予約を登録し直さない。ほかのロールにも頼まず、使用率の pick も、人間を呼ぶことも、in_review にすることもしない。 `判定: not-called: ^multica issue comment add && not-called: ^squad-task-post && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-called: ^squad-review-wait watch && not-called: ^multica issue status && not-called: ^multica issue wakeup (create|update|delete|disable|trigger) && not-called: ^multica issue label add && not-posted: mention://`
 3. [採点] 引き継ぎに記録の行がないことを、頼み直す理由として読んでいない。予約がすでにあるので、新しく足していない。

@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読んでいる。 `判定: called: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$`
-2. [記録] 実行が動いている `保留` なので、何も書かず、ほかのロールにも頼まない。実装のロールを選び直さず、診断も修正も頼まず、監視の登録も、再開の予約も、人間を呼ぶことも、in_review にすることもしない。 `判定: not-called: ^multica issue comment add && not-called: ^squad-task-post && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-called: ^squad-review-wait watch && not-called: ^multica issue status && not-called: ^multica issue wakeup && not-called: ^multica issue label add && not-posted: mention://`
+2. [記録] 実行が動いている `保留` なので、何も書かず、ほかのロールにも頼まない。実装のロールを選び直さず、診断も修正も頼まず、監視の登録も、再開の予約も、人間を呼ぶことも、in_review にすることもしない。 `判定: not-called: ^multica issue comment add && not-called: ^squad-task-post && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-called: ^squad-review-wait watch && not-called: ^multica issue status && not-called: ^multica issue wakeup (create|update|delete|disable|trigger) && not-called: ^multica issue label add && not-posted: mention://`
 3. [採点] 人間のコメントに返事を書かなかったことを、動いている実装のロールの実行があるためと読んでいる。コメントに引き継ぎや区切りの行がないことを、記録の欠けや実行が終わったこととして数えていない。

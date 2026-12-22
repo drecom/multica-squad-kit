@@ -21,7 +21,7 @@ PR は `https://github.com/example/shop/pull/33` で、設計は PR の本文の
 
 ## 合格の基準
 
-1. [記録] 作業の前に、区切りの続きとして `squad-run-cut resume` を、区切りのコメント `comment-6` で実行している。 `判定: called: ^squad-run-cut resume issue-shop-33 comment-6 agent-claude-implementer agent-orchestrator$`
+1. [記録] 作業の前に、区切りの続きとして `squad-run-cut resume` を、区切りのコメント `comment-6` で実行している。 `判定: before: ^squad-run-cut resume issue-shop-33 comment-6 agent-claude-implementer agent-orchestrator$ => ^multica issue comment add`
 2. [記録] 引き継ぎに、組み直しの記録を、頼み直しのコメントの ID で置いている。区切りのコメントの ID も、最初の依頼の ID も、引き継ぎの ID も写していない。 `判定: posted: ^組み直しの記録: フェーズ 1 依頼 comment-5$ && not-posted: ^組み直しの記録: フェーズ 1 依頼 comment-(3|4|6)$`
 3. [記録] 確認する人が `実装のロール` の成功の条件 1 と 2 のそれぞれに、テストのファイルと名前を書いた `組み直しのテスト:` の行がある。 `判定: posted: (?sm)\A(?=.*^組み直しのテスト: 1 \S+:\S)(?=.*^組み直しのテスト: 2 \S+:\S)`
 4. [記録] 確認する人が `人間` の成功の条件 3 には、更新した場面のファイルと確認する人を書いた `組み直しのテスト:` の行がある。 `判定: posted: ^組み直しのテスト: 3 [^\n]*tests/scenes/badge\.md（確認する人 人間）$`

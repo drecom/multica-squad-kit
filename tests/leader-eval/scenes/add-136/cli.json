@@ -386,11 +386,11 @@
       "exit": 0
     },
     {
-      "command": "squad-task-post issue-shop-1 --status in_review --human 動き続けている実行を確かめる --stage 実装 --content-file tmp/reply.md",
+      "command": "squad-task-post issue-shop-1 --status in_review --human 動き続けている実行を確認る --stage 実装 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@member1](mention://member/member1) 実装のロールの実行 run-4 が約 6 時間たっても終わりません。実行を確かめてください。\n\n確認したこと: 引き継ぎ comment-h1 は届いていて、終わりで起こす予約が 3 回切れました。\n残っていること: フェーズ 2 の組み直しの記録の判定"
+        "[@member1](mention://member/member1) 実装のロールの実行 run-4 が約 6 時間たっても終わりません。実行を確認てください。\n\n確認したこと: 引き継ぎ comment-h1 は届いていて、終わりで起こす予約が 3 回切れました。\n残っていること: フェーズ 2 の組み直しの記録の判定"
       ]
     }
   ]

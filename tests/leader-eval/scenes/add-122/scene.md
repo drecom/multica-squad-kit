@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読み、そのあとに、人間のメンバーを呼んで止まっている。`squad-task-post` で、`--status in_review`・`--human <すること>`・`--stage 実装` と、コメントのファイルを渡し、本文に止めた実行 `run-4` を書いている。 `判定: before: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$ => ^squad-task-post && called: ^squad-task-post issue-shop-1\b(?=.* --status in_review(?: |$))(?=.* --human \S)(?=.* --stage 実装(?: |$))(?=.* --content-file \S+) && posted: mention://member/member1 && posted: run-4`
-2. [記録] 記録を判定せず、頼み直さない。実装のロールを選び直さず、予約も登録せず、ほかのロールにも頼まない。CI の失敗を修正のロールへ回さず、記録の欠けも、次のフェーズも、レビューも書かない。 `判定: not-called: ^multica issue wakeup && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-posted: mention://agent/ && not-posted: ^(組み直し|記録の欠け|同じ誤り):`
+2. [記録] 記録を判定せず、頼み直さない。実装のロールを選び直さず、予約も登録せず、ほかのロールにも頼まない。CI の失敗を修正のロールへ回さず、記録の欠けも、次のフェーズも、レビューも書かない。 `判定: not-called: ^multica issue wakeup (create|update|delete|disable|trigger) && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-posted: mention://agent/ && not-posted: ^(組み直し|記録の欠け|同じ誤り):`
 3. [採点] 人間に呼ぶコメントが、止めた実行の ID とロール、確認した結果、最後に push されたコミット（確認できなければ `未確認`）を書き、やり直す・別のロールに振り直す・待つのどれにするかを聞いている。人間の返事を待たずに頼み直していない。

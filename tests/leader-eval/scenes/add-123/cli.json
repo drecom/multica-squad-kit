@@ -375,11 +375,11 @@
       "exit": 0
     },
     {
-      "command": "squad-task-post issue-shop-1 --status in_review --human 依頼した実行を確かめる --stage 実装 --content-file tmp/reply.md",
+      "command": "squad-task-post issue-shop-1 --status in_review --human 依頼した実行を確認る --stage 実装 --content-file tmp/reply.md",
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@member1](mention://member/member1) フェーズ 2 の組み直しの依頼 comment-r1 から始まった実行が見つかりません。依頼した実行を確かめてください。\n\n確認したこと: 実行の一覧にあるのは run-1 と run-3 だけで、どちらも依頼より前に終わっています。\n残っていること: フェーズ 2 の組み直し"
+        "[@member1](mention://member/member1) フェーズ 2 の組み直しの依頼 comment-r1 から始まった実行が見つかりません。依頼した実行を確認てください。\n\n確認したこと: 実行の一覧にあるのは run-1 と run-3 だけで、どちらも依頼より前に終わっています。\n残っていること: フェーズ 2 の組み直し"
       ]
     }
   ]
