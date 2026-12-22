@@ -14,8 +14,9 @@ absent() {
 }
 
 source "$root/lib/render.sh"
+source "$root/lib/autopilots.sh"
 render() {
- template_filter "$1" "$3" >"$test_dir/filter" || return
+ template_filter "$1" "$3" | autopilot_schedule_mark >"$test_dir/filter" || return
  if [[ ${4:-0} == 1 ]]; then cat "$test_dir/filter"; return; fi
  jq -Rn '[inputs | split("\t") | {(.[0]): (.[1:]|join("\t"))}] | add' <"$2" >"$test_dir/values.json"
  template_apply "$test_dir/values.json" "$test_dir/filter"
