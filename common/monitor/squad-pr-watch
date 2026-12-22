@@ -1572,8 +1572,8 @@ def current_version():
     if not mine:
         raise Stop("設計のロールのコメントがない")
     task = load("task.json")
-    payload = json.dumps([acceptance(task.get("description")), success_table(comments[mine[-1]].get("content"))], ensure_ascii=False)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+    lines = acceptance(task.get("description")) + success_table(comments[mine[-1]].get("content"))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12]
 
 
 def counted(k):
