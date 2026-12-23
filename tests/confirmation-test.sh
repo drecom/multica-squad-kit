@@ -144,7 +144,7 @@ echo 'PASS confirmation: 端末では聞き直した入力と理由だけを消�
 
 /bin/bash -s -- "$root" 2>"$test_dir/only.err" <<'ONLY'
 source "${DRAW_UI:-$1/lib/ui.sh}"
-source "$1/lib/render.sh"
+source "$1/lib/questions.sh"
 confirmation_show '[{"group":"リポジトリ","mark":"keep","name":"example/one","value":""}]'
 ONLY
 printf '\n  リポジトリ\n    · example/one\n\n  ·1\n' >"$test_dir/only.expected"
