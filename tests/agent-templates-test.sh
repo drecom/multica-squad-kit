@@ -394,7 +394,7 @@ done
 for role in ci-monitor usage-monitor dependabot-merger; do
 	grep -qE -- "^- $role のメンションのリンク:" "$test_dir/all/orchestrator"
 done
-echo 'PASS templates: 14 のロールのメンションのリンクの行は「このプロジェクトの値」に戻らず、監視の 3 ロールのリンクは残る'
+echo 'PASS templates: 18 のロールのメンションのリンクの行は「このプロジェクトの値」に戻らず、監視の 3 ロールのリンクは残る'
 
 image_skill="$root/common/skills/squad-handoff/references/pr.md"
 grep -qxF '## 画像を載せる' "$image_skill"
