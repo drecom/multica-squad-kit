@@ -523,7 +523,7 @@ run_decide() {
 	elif ((status == 5)); then
 		reason=$(grep -a -m1 '^返信先:' <<<"$out" || true)
 	elif ((status == 6)); then
-		reason=$(grep -a -m1 '^機械検査で止めた:' <<<"$out" || true)
+		reason=$(grep -a -m1 '^レビュー前の検証で止めた:' <<<"$out" || true)
 	else
 		reason=$(grep -a -v '^[[:space:]]*$' "$err" | tail -n 1 || true)
 		reason=${reason#次の依頼を書けません:}

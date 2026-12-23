@@ -10,7 +10,7 @@ url_of() { printf 'https://github.com/demo/project/pull/7#issuecomment-%s' "$1";
 
 skill_content() {
 	local repo=${1:-demo/project} rows=${2:-yes}
-	printf '# demo-verify\n\n## `%s`\n\n### 機械検査（%s）\n\n| 種類 | 検査のコマンド | 成功の基準・対象外の理由 | 例外の形と理由 |\n| --- | --- | --- | --- |\n' "$repo" "$repo"
+	printf '# demo-verify\n\n## `%s`\n\n### レビュー前の検証（%s）\n\n| 種類 | 検査のコマンド | 成功の基準・対象外の理由 | 例外の形と理由 |\n| --- | --- | --- | --- |\n' "$repo" "$repo"
 	[[ $rows != yes ]] || printf '| `*.md` | 対象外 | 文書のため | なし |\n'
 	printf '\n記入の例です。\n\n```text\n| `*.go` | `go vet ./...` | 終了コード 0 | なし |\n```\n\n### 結果の報告（%s）\n\n実行したコマンドを書く。\n' "$repo"
 }
@@ -36,14 +36,14 @@ add_pr_comment() {
 default_list=$'種類ごとの扱い:\n- 文書: 対象外\n対象の一覧:\n- 25 25 README.md → 文書\n検出の一覧: なし'
 result_body() {
 	local conclusion=${1:-通った} commit=${2:-$sha} on=${3:-$base} follow=${4:-なし} list=${5:-$default_list} fence='```'
-	printf '機械検査: %s\n確認したコミット: %s\nbase のコミット: %s\n続き: %s\n\n%stext\n%s\n%s' "$conclusion" "$commit" "$on" "$follow" "$fence" "$list" "$fence"
+	printf 'レビュー前の検証: %s\n確認したコミット: %s\nbase のコミット: %s\n続き: %s\n\n%stext\n%s\n%s' "$conclusion" "$commit" "$on" "$follow" "$fence" "$list" "$fence"
 }
 part_body() {
 	local number=$1 total=$2 list=$3 fence='```'
-	printf '機械検査の続き: %s/%s\n確認したコミット: %s\nbase のコミット: %s\n\n%stext\n%s\n%s' "$number" "$total" "$sha" "$base" "$fence" "$list" "$fence"
+	printf 'レビュー前の検証の続き: %s/%s\n確認したコミット: %s\nbase のコミット: %s\n\n%stext\n%s\n%s' "$number" "$total" "$sha" "$base" "$fence" "$list" "$fence"
 }
 hand_comment() {
-	add_task_comment "${3:-handoff-1}" agent "${4:-claude-implementer}" "${5:-$stamp}" "実装を積みました。"$'\n'"機械検査: ${1:-通った} $(url_of "${2:-9001}")"
+	add_task_comment "${3:-handoff-1}" agent "${4:-claude-implementer}" "${5:-$stamp}" "実装を積みました。"$'\n'"レビュー前の検証: ${1:-通った} $(url_of "${2:-9001}")"
 }
 
 ready() {
@@ -57,7 +57,7 @@ ready() {
 
 run_mc() {
 	status=0
-	(cd "$test_dir" && bash monitor/squad-review-next machine-check test-issue "${1:-$sha}") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	(cd "$test_dir" && bash monitor/squad-review-next verify test-issue "${1:-$sha}") >"$test_dir/out" 2>"$test_dir/err" || status=$?
 }
 expect_mc() {
 	local code=$1 line=$2
@@ -66,7 +66,7 @@ expect_mc() {
 	[[ $(<"$test_dir/out") == "$line" ]] || { printf '標準出力が違う。期待:\n%s\n実際:\n%s\n標準エラー:\n%s\n' "$line" "$(<"$test_dir/out")" "$(<"$test_dir/err")" >&2; exit 1; }
 }
 expect_stop() {
-	expect_mc 6 "機械検査で止めた: $1" "${2:-$sha}"
+	expect_mc 6 "レビュー前の検証で止めた: $1" "${2:-$sha}"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 }
 expect_read_failure() {

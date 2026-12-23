@@ -365,12 +365,12 @@ expect_leader() {
 set_unfilled_skill() {
 	local table
 	table=$(printf '| 種類 | 検査のコマンド | 成功の基準・対象外の理由 | 例外の形と理由 |\n| --- | --- | --- | --- |\n| [記入: 種類] | [記入: 検査のコマンド] | [記入: 基準] | [記入: 例外] |')
-	jq --arg content "$(printf '# demo-verify\n\n## `demo/project`\n\n### 機械検査（demo/project）\n\n%s\n' "$table")" '.content = $content' "$test_dir/skill.json" >"$test_dir/skill.new"
+	jq --arg content "$(printf '# demo-verify\n\n## `demo/project`\n\n### レビュー前の検証（demo/project）\n\n%s\n' "$table")" '.content = $content' "$test_dir/skill.json" >"$test_dir/skill.new"
 	mv "$test_dir/skill.new" "$test_dir/skill.json"
 }
 expect_gate_stop() {
 	expect_status 6
-	[[ $(<"$test_dir/out") == "機械検査で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
+	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 	expect_nothing_written
 }
@@ -412,7 +412,7 @@ ok_round() {
 }
 read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 final_request_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\n機械検査: 定義なし\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\nレビュー前の検証: 定義なし\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
 merge_note='マージの前に人間がすること: なし'

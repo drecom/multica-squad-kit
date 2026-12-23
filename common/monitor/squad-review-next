@@ -167,7 +167,7 @@ total = project_count + default_count
 result("select", roles, f"変えたファイル {total} 件が対応に当たった（プロジェクト {project_count} 件・既定 {default_count} 件）")
 MATCHPY
 
-read -r -d '' MACHINE_CHECK_PY <<'MCPY' || true
+read -r -d '' VERIFY_PY <<'VERIFYPY' || true
 import difflib
 import json
 import re
@@ -205,7 +205,7 @@ def show(path):
 
 def column(skill, repo):
     wanted = "## `" + repo.lower() + "`"
-    heading = "### 機械検査（" + repo.lower() + "）"
+    heading = "### レビュー前の検証（" + repo.lower() + "）"
     in_repo = reading = found = blank = False
     rows = 0
     for line in outside_code(skill["content"]):
@@ -231,7 +231,7 @@ def handoff(comments, meta):
     for index, comment in enumerate(comments):
         if comment.get("author_type") != "agent" or comment.get("author_id") not in ids:
             continue
-        lines = [line for line in outside_code(comment.get("content") or "") if line.startswith("機械検査: ")]
+        lines = [line for line in outside_code(comment.get("content") or "") if line.startswith("レビュー前の検証: ")]
         if lines:
             key = (stamp(comment["created_at"]), index)
             if chosen is None or key > chosen[0]:
@@ -241,7 +241,7 @@ def handoff(comments, meta):
     lines = chosen[1]
     if len(lines) != 1:
         raise Stop(UNREADABLE + "（引き継ぎの行の形が違う）")
-    found = re.fullmatch(r"機械検査: (通った|失敗) " + URL, lines[0])
+    found = re.fullmatch(r"レビュー前の検証: (通った|失敗) " + URL, lines[0])
     if not found:
         raise Stop(UNREADABLE + "（引き継ぎの行の形が違う）")
     url = lines[0].split(" ", 2)[2]
@@ -358,7 +358,7 @@ def result(comments, meta):
         raise Stop("引き継ぎの結果を使えない " + (link(main, hand["url"]) if main else hand["url"]))
     url = link(main, hand["url"])
     head, rest = body_lines(main, 4)
-    first = re.fullmatch(r"機械検査: (通った|失敗)", head[0]) if len(head) == 4 else None
+    first = re.fullmatch(r"レビュー前の検証: (通った|失敗)", head[0]) if len(head) == 4 else None
     second = re.fullmatch(r"確認したコミット: (" + SHA + ")", head[1]) if first else None
     third = re.fullmatch(r"base のコミット: (" + SHA + ")", head[2]) if second else None
     fourth = re.fullmatch(r"続き: (なし|\S+(?: \S+)*)", head[3]) if third else None
@@ -384,7 +384,7 @@ def result(comments, meta):
         if comment is main or (comment.get("user") or {}).get("login") != viewer:
             continue
         lines = (comment.get("body") or "").split("\n")
-        if len(lines) < 2 or lines[0] not in ("機械検査: 通った", "機械検査: 失敗"):
+        if len(lines) < 2 or lines[0] not in ("レビュー前の検証: 通った", "レビュー前の検証: 失敗"):
             continue
         if lines[1].lower() != ("確認したコミット: " + commit).lower():
             continue
@@ -408,7 +408,7 @@ def result(comments, meta):
         if part is None or not usable(part):
             raise Stop(UNREADABLE + " " + url)
         part_head, part_rest = body_lines(part, 3)
-        expected = ["機械検査の続き: %d/%d" % (number, len(follow)), head[1], head[2]]
+        expected = ["レビュー前の検証の続き: %d/%d" % (number, len(follow)), head[1], head[2]]
         if part_head != expected:
             raise Stop(UNREADABLE + " " + url)
         pieces.append(content_of(part_rest))
@@ -465,7 +465,7 @@ def main():
 
 
 main()
-MCPY
+VERIFYPY
 
 read -r -d '' MARKUP_PY <<'MARKUPPY' || true
 import bisect
@@ -1376,8 +1376,8 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット> [--rework-none]' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
-	echo '        squad-review-next machine-check <タスク> <確認するコミット>' >&2
-	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・machine-check の終了 6: 機械検査で止めた。「機械検査で止めた:」の行を出す' >&2
+	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
+	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
@@ -1605,7 +1605,7 @@ minor_range_line() {
 }
 
 gate_python() {
-	python3 -I -c "$MACHINE_CHECK_PY" "$1"
+	python3 -I -c "$VERIFY_PY" "$1"
 }
 
 lower() {
@@ -1619,7 +1619,7 @@ gate_stop() {
 	return 6
 }
 
-machine_check_gate() {
+verify_gate() {
 	local issue=$1 pr=$2 commit=$3 roster=$4 known=${5-} repo number url role id agent key name skill_name skill_id skill verdict state head base
 	local comments ids hand pr_comments viewer result files listing
 	repo=$(jq -r .repo <<<"$pr") number=$(jq -r .number <<<"$pr") url=$(jq -r .url <<<"$pr")
@@ -1637,14 +1637,14 @@ machine_check_gate() {
 	skill_id=$(jq -r --arg name "$skill_name" '[(.skills // [])[] | select(.name == $name)] | if length == 1 then .[0].id else empty end' <<<"$agent")
 	[[ -n $skill_id ]] || "$GATE_FAILER" "検証のスキル ${skill_name} がロールの割り当てにない"
 	skill=$(squad_cli_read skill-get-content "$skill_id") || "$GATE_FAILER" "検証のスキルを読めない: $skill_name"
-	verdict=$({ printf '%s\n' "$skill" | jq -c .; jq -nc --arg repo "$repo" '$repo'; } | gate_python column | jq -er .verdict) || "$GATE_FAILER" '検証のスキルの機械検査の欄を判定できない'
+	verdict=$({ printf '%s\n' "$skill" | jq -c .; jq -nc --arg repo "$repo" '$repo'; } | gate_python column | jq -er .verdict) || "$GATE_FAILER" '検証のスキルのレビュー前の検証の欄を判定できない'
 	case $verdict in
 	none)
-		GATE_LINE='機械検査: 定義なし'
+		GATE_LINE='レビュー前の検証: 定義なし'
 		return 0 ;;
-	blank) gate_stop "機械検査の欄が未記入（${repo}）"; return ;;
+	blank) gate_stop "レビュー前の検証の欄が未記入（${repo}）"; return ;;
 	defined) ;;
-	*) "$GATE_FAILER" '検証のスキルの機械検査の欄を判定できない' ;;
+	*) "$GATE_FAILER" '検証のスキルのレビュー前の検証の欄を判定できない' ;;
 	esac
 
 	state=$(squad_cli_read gh-pr-branch-state "$url") || "$GATE_FAILER" 'PR を読めない'
@@ -1658,7 +1658,7 @@ machine_check_gate() {
 	comments=$(squad_cli_read issue-comments "$issue") || "$GATE_FAILER" 'コメントを読めない'
 	ids=$(jq -c '[.roles | to_entries[] | select(.key == "claude-implementer" or .key == "codex-implementer" or .key == "claude-fixer" or .key == "codex-fixer") | .value.id]' <<<"$roster")
 	hand=$({ printf '%s\n' "$comments" | jq -c .; jq -nc --argjson ids "$ids" --arg repo "$repo" --argjson number "$number" --arg commit "$commit" \
-		'{ids: $ids, repo: $repo, number: $number, commit: $commit}'; } | gate_python handoff) || "$GATE_FAILER" '機械検査の引き継ぎの行を照合できない'
+		'{ids: $ids, repo: $repo, number: $number, commit: $commit}'; } | gate_python handoff) || "$GATE_FAILER" 'レビュー前の検証の引き継ぎの行を照合できない'
 	if jq -e 'has("stop")' >/dev/null <<<"$hand"; then
 		gate_stop "$(jq -r .stop <<<"$hand")"
 		return
@@ -1668,7 +1668,7 @@ machine_check_gate() {
 	pr_comments=$(squad_cli_read gh-pr-comments "repos/${repo}/issues/${number}/comments?per_page=100") || "$GATE_FAILER" 'PR のコメントを読めない'
 	viewer=$(squad_cli_read gh-viewer | jq -er '.login | select(type == "string" and length > 0)') || "$GATE_FAILER" 'GitHub のアカウントを読めない'
 	result=$({ printf '%s\n' "$pr_comments" | jq -c .; jq -nc --arg viewer "$viewer" --argjson handoff "$hand" --arg commit "$commit" --arg base "$base" \
-		--arg repo "$repo" --argjson number "$number" '{viewer: $viewer, handoff: $handoff, commit: $commit, base: $base, repo: $repo, number: $number}'; } | gate_python result) || "$GATE_FAILER" '機械検査の結果のコメントを照合できない'
+		--arg repo "$repo" --argjson number "$number" '{viewer: $viewer, handoff: $handoff, commit: $commit, base: $base, repo: $repo, number: $number}'; } | gate_python result) || "$GATE_FAILER" 'レビュー前の検証の結果のコメントを照合できない'
 	if jq -e 'has("stop")' >/dev/null <<<"$result"; then
 		gate_stop "$(jq -r .stop <<<"$result")"
 		return
@@ -1678,7 +1678,7 @@ machine_check_gate() {
 	listing=$known
 	[[ -n $listing ]] || listing=$(squad_cli_read gh-pr-files "repos/${repo}/pulls/${number}/files?per_page=100") || "$GATE_FAILER" '変えたファイルの一覧を読めない'
 	(($(jq length <<<"$listing") < FILES_LIMIT)) || "$GATE_FAILER" '変えたファイルの一覧が GitHub の上限で切れている'
-	files=$({ printf '%s\n' "$listing" | jq -c .; jq -c --arg url "$(jq -r .html_url <<<"$result")" '{targets: .targets, url: $url}' <<<"$result"; } | gate_python files) || "$GATE_FAILER" '機械検査の結果と PR の差分を照合できない'
+	files=$({ printf '%s\n' "$listing" | jq -c .; jq -c --arg url "$(jq -r .html_url <<<"$result")" '{targets: .targets, url: $url}' <<<"$result"; } | gate_python files) || "$GATE_FAILER" 'レビュー前の検証の結果と PR の差分を照合できない'
 	if jq -e 'has("stop")' >/dev/null <<<"$files"; then
 		gate_stop "$(jq -r .stop <<<"$files")"
 		return
@@ -1689,19 +1689,19 @@ machine_check_gate() {
 		gate_stop '確認の間に PR が変わった'
 		return
 	fi
-	GATE_LINE="機械検査: 通った $(jq -r .html_url <<<"$result")"
+	GATE_LINE="レビュー前の検証: 通った $(jq -r .html_url <<<"$result")"
 }
 
-machine_check() {
+verify_command() {
 	local issue=$1 commit=$2 task pr roster status=0
 	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
 	mkdir -p tmp
 	task=$(squad_cli_read issue-get "$issue") || fail 'タスクを読めない'
 	pr=$(pr_of "$task") || fail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
-	machine_check_gate "$issue" "$pr" "$commit" "$roster" || status=$?
+	verify_gate "$issue" "$pr" "$commit" "$roster" || status=$?
 	if ((status == 6)); then
-		printf '機械検査で止めた: %s\n' "$GATE_STOP"
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
 		exit 6
 	fi
 	((status == 0)) || exit "$status"
@@ -1723,9 +1723,9 @@ request() {
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	local selected=$SELECTED reason=$SELECT_REASON
-	machine_check_gate "$issue" "$pr" "$commit" "$roster" "$SELECT_FILES" || status=$?
+	verify_gate "$issue" "$pr" "$commit" "$roster" "$SELECT_FILES" || status=$?
 	if ((status == 6)); then
-		printf '機械検査で止めた: %s\n' "$GATE_STOP"
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
 		exit 6
 	fi
 	((status == 0)) || exit "$status"
@@ -2347,9 +2347,9 @@ decide_gate() {
 	local issue=$1 task=$2 commit=$3 roster=$4 pr status=0
 	pr=$(pr_of "$task") || dfail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	GATE_FAILER=dfail
-	machine_check_gate "$issue" "$pr" "$commit" "$roster" || status=$?
+	verify_gate "$issue" "$pr" "$commit" "$roster" || status=$?
 	if ((status == 6)); then
-		printf '機械検査で止めた: %s\n' "$GATE_STOP"
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
 		exit 6
 	fi
 	((status == 0)) || exit "$status"
@@ -2901,8 +2901,8 @@ check_body() {
 		exit "$code"
 	fi
 	if grep -q '^対象の PR:' "$file" && ! grep -qx '見直しの種類: 設計の見直し' "$file" \
-		&& ! grep -Eq '^機械検査: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
-		echo '本文: 機械検査の行がない'
+		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
+		echo '本文: レビュー前の検証の行がない'
 		exit 1
 	fi
 	echo '本文: 読める'
@@ -2925,9 +2925,9 @@ decide)
 	FIRED=${4-}
 	decide "$2" "$3"
 	;;
-machine-check)
+verify)
 	(($# == 3)) || usage
-	machine_check "$2" "$3"
+	verify_command "$2" "$3"
 	;;
 check)
 	if (($# == 3)) && [[ $2 == --record ]]; then

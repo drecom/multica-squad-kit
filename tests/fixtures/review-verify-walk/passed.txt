@@ -1,5 +1,5 @@
-機械検査: 失敗
-確認したコミット: c926bc529f24addd1e1fd156509fb6cdb7dbb680
+レビュー前の検証: 通った
+確認したコミット: 3d3cf64dbe2e32a820cff713f6c8d056e7ba765d
 base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
 続き: なし
 
@@ -42,8 +42,7 @@ base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
 - 4 4 tests/squad-review-next-request-test.sh → `*.md`、`common/`、`skeleton/`、`tests/`
 - 5 0 tests/test-weights → `*.md`、`common/`、`skeleton/`、`tests/`
 - 3 0 walk/machine-check/readme.md → `*.md`、`common/`、`skeleton/`、`tests/`
-- 4 0 walk/machine-check/sample.go → `*.go`
+- 3 0 walk/machine-check/sample.go → `*.go`
 - 2 0 walk/machine-check/sample.sql → `*.sql`
-検出の一覧:
-- walk/machine-check/sample.go:3: // WALK-NG
+検出の一覧: なし
 ```

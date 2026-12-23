@@ -62,7 +62,6 @@ tests/install-test.sh 23
 tests/installation-test.sh 227
 tests/link-scope-questions-test.sh 10
 tests/links-test.sh 6
-tests/machine-check-procedure-test.sh 0
 tests/manual-test.sh 17
 tests/multica-guard-test.sh 9
 tests/pr-link-no-integration-test.sh 83
@@ -104,6 +103,7 @@ tests/release-pipe-test.sh 8
 tests/release-test.sh 67
 tests/release-workflow-test.sh 9
 tests/review-note-table-test.sh 5
+tests/review-verify-procedure-test.sh 0
 tests/role-choices-test.sh 0
 tests/run-stops-test.sh 12
 tests/runtime-selection-test.sh 18
@@ -221,16 +221,16 @@ tests/squad-review-next-decide-unlinked-test.sh 142
 tests/squad-review-next-decide-unreadable-scenario-test.sh 121
 tests/squad-review-next-decide-written-test.sh 17
 tests/squad-review-next-diagnose-test.sh 93
-tests/squad-review-next-machine-check-continuation-test.sh 66
-tests/squad-review-next-machine-check-request-test.sh 63
-tests/squad-review-next-machine-check-result-test.sh 101
-tests/squad-review-next-machine-check-test.sh 59
-tests/squad-review-next-machine-check-walk-test.sh 18
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
 tests/squad-review-next-request-test.sh 72
 tests/squad-review-next-request-usage-test.sh 18
 tests/squad-review-next-test.sh 110
+tests/squad-review-next-verify-continuation-test.sh 66
+tests/squad-review-next-verify-request-test.sh 63
+tests/squad-review-next-verify-result-test.sh 101
+tests/squad-review-next-verify-test.sh 59
+tests/squad-review-next-verify-walk-test.sh 18
 tests/squad-review-wait-body-test.sh 32
 tests/squad-review-wait-contract-test.sh 33
 tests/squad-review-wait-notice-test.sh 47

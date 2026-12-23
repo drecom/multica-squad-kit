@@ -244,7 +244,7 @@ expect_request() {
 	jq -e '.args[0:3] == ["issue", "comment", "add"] and .args[3] == "test-issue" and (.args | index("--parent") as $i | .[$i + 1]) == "trigger-1"' "$test_dir/posted.jsonl" >/dev/null \
 		|| fail "投稿の引数が違う: $(<"$test_dir/posted.jsonl")"
 	local expected actual
-	expected=$(printf '確認するコミット: %s\n返事を待つロール: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\n%s\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${expect_gate:-機械検査: 定義なし}" "${4:-初回}")
+	expected=$(printf '確認するコミット: %s\n返事を待つロール: %s\n観点: %s（%s）\n対象の PR: https://github.com/demo/project/pull/7\n%s\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${expect_gate:-レビュー前の検証: 定義なし}" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
 	[[ -z ${5-} ]] || expected+=$'\n'"$5"
 	if [[ " ${roles//、/ } " != *' qa '* ]]; then

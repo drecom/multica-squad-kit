@@ -1,5 +1,5 @@
-機械検査: 通った
-確認したコミット: 3d3cf64dbe2e32a820cff713f6c8d056e7ba765d
+レビュー前の検証: 失敗
+確認したコミット: 6dc98684849c1907089a654c779360f57663abb2
 base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
 続き: なし
 
@@ -8,6 +8,7 @@ base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
 - `*.go`（1 ファイル）: 検査 `grep -n 'WALK-NG' <ファイル>`。成功の基準: 出力が 0 行。例外: なし
 - `*.sql`（1 ファイル）: 検査 `grep -n 'WALK-NG' <ファイル>`。成功の基準: 出力が 0 行。例外: なし
 - `*.md`、`common/`、`skeleton/`、`tests/`（33 ファイル）: 対象外。仮の確認のため
+- 種類なし（1 ファイル）: 欄のどの種類にも当たらない
 対象の一覧:
 - 10 0 CHANGELOG.md → `*.md`、`common/`、`skeleton/`、`tests/`
 - 1 0 common/agents/orchestrator.md → `*.md`、`common/`、`skeleton/`、`tests/`
@@ -44,5 +45,6 @@ base のコミット: 449df24cb55a5236638e8e5ba4d79ac73450adcf
 - 3 0 walk/machine-check/readme.md → `*.md`、`common/`、`skeleton/`、`tests/`
 - 3 0 walk/machine-check/sample.go → `*.go`
 - 2 0 walk/machine-check/sample.sql → `*.sql`
+- 1 0 walk/machine-check/sample.yaml → 種類なし
 検出の一覧: なし
 ```
