@@ -2031,7 +2031,7 @@ for role in ("claude-code-reviewer", "codex-code-reviewer", "qa"):
     assert "成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメント" in read(role), (role, "表を読む文")
 for role in ("claude-security-reviewer", "codex-security-reviewer", "claude-principal", "codex-principal"):
     t = read(role)
-    assert "必須の指摘にして ❌ で返す。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t, (role, "高い指摘")
+    assert "指摘の重大度は、スキル squad-handoff の `references/pr.md` の「必須と推奨の基準」に従って付ける。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t and "重大度が高い指摘を見つけたとき" not in t, (role, "高い指摘")
 for role in ("claude-performance-reviewer", "codex-performance-reviewer", "qa"):
     assert "人間を呼ばず、リーダーへ返す。リーダーが要件を決めるロールへ回す" in read(role), (role, "想定規模・受け入れ条件")
 for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
