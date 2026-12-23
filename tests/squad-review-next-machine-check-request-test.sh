@@ -5,7 +5,7 @@ mark() { if [[ $1 == marked ]]; then set_issue_labels label-imp; fi; }
 pass_reason() { if [[ $1 == marked ]]; then printf 'マーク「重要」があるため、有効な観点をすべて頼む'; else printf '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'; fi; }
 expect_request_stop() {
 	run
-	expect_status 4
+	expect_status 6
 	[[ $(<"$test_dir/out") == "機械検査で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ $(wc -l <"$test_dir/out" | tr -d ' ') == 1 ]] || fail "標準出力が 1 行でない: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
@@ -21,7 +21,7 @@ for kind in marked unmarked; do
 	echo '[]' >"$test_dir/comments.json"
 	expect_request_stop "確認するコミットの結果がない（${sha}）"
 done
-echo 'PASS machine-check request: 結果がないときは、重要のマークの有無に依らず、投稿も監視もせず、止めた行を出して終了 4'
+echo 'PASS machine-check request: 結果がないときは、重要のマークの有無に依らず、投稿も監視もせず、止めた行を出して終了 6'
 
 for kind in marked unmarked; do
 	ready

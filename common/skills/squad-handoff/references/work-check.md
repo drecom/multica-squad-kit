@@ -140,11 +140,11 @@ base のコミット: <手順 2 の baseRefOid の完全な SHA>
 ```text
 種類ごとの扱い:
 - `*.go`（4 ファイル）: 検査 `bash scripts/check-go.sh`。成功の基準: 終了コード 0。例外: `//nolint:<名前>`（消すと動作が変わる行に限る）
-- `*.md`、`docs/`（2 ファイル）: 対象外。文書のため
+- `*.md`（2 ファイル）: 対象外。文書のため
 対象の一覧:
 - 12 3 internal/order/service.go → `*.go`
 - 0 0 assets/logo.png → 種類なし
-- 1 0 "docs/a\tb.md" → `*.md`、`docs/`
+- 1 0 "notes/a\tb.md" → `*.md`
 検出の一覧:
 - db/migrations/0042_add.sql:7: -- 一時的な列
 ```

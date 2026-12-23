@@ -66,7 +66,7 @@ expect_mc() {
 	[[ $(<"$test_dir/out") == "$line" ]] || { printf '標準出力が違う。期待:\n%s\n実際:\n%s\n標準エラー:\n%s\n' "$line" "$(<"$test_dir/out")" "$(<"$test_dir/err")" >&2; exit 1; }
 }
 expect_stop() {
-	expect_mc 4 "機械検査で止めた: $1" "${2:-$sha}"
+	expect_mc 6 "機械検査で止めた: $1" "${2:-$sha}"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 }
 expect_read_failure() {

@@ -1377,7 +1377,7 @@ usage() {
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
 	echo '        squad-review-next machine-check <タスク> <確認するコミット>' >&2
-	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
+	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・machine-check の終了 6: 機械検査で止めた。「機械検査で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
@@ -1616,7 +1616,7 @@ GATE_FAILER=fail
 
 gate_stop() {
 	GATE_STOP=$1
-	return 4
+	return 6
 }
 
 machine_check_gate() {
@@ -1700,9 +1700,9 @@ machine_check() {
 	pr=$(pr_of "$task") || fail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
 	machine_check_gate "$issue" "$pr" "$commit" "$roster" || status=$?
-	if ((status == 4)); then
+	if ((status == 6)); then
 		printf '機械検査で止めた: %s\n' "$GATE_STOP"
-		exit 4
+		exit 6
 	fi
 	((status == 0)) || exit "$status"
 	printf '%s\n' "$GATE_LINE"
@@ -1724,9 +1724,9 @@ request() {
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	local selected=$SELECTED reason=$SELECT_REASON
 	machine_check_gate "$issue" "$pr" "$commit" "$roster" "$SELECT_FILES" || status=$?
-	if ((status == 4)); then
+	if ((status == 6)); then
 		printf '機械検査で止めた: %s\n' "$GATE_STOP"
-		exit 4
+		exit 6
 	fi
 	((status == 0)) || exit "$status"
 	local gate_line=$GATE_LINE
@@ -2347,9 +2347,9 @@ decide_gate() {
 	pr=$(pr_of "$task") || dfail 'PR を決められない（metadata の pr_url と repository を確認する）'
 	GATE_FAILER=dfail
 	machine_check_gate "$issue" "$pr" "$commit" "$roster" || status=$?
-	if ((status == 4)); then
+	if ((status == 6)); then
 		printf '機械検査で止めた: %s\n' "$GATE_STOP"
-		exit 4
+		exit 6
 	fi
 	((status == 0)) || exit "$status"
 }

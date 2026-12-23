@@ -369,7 +369,7 @@ set_unfilled_skill() {
 	mv "$test_dir/skill.new" "$test_dir/skill.json"
 }
 expect_gate_stop() {
-	expect_status 4
+	expect_status 6
 	[[ $(<"$test_dir/out") == "機械検査で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 	expect_nothing_written

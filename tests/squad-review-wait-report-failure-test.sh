@@ -43,6 +43,17 @@ for failure in stderr empty long exit3; do
 done
 echo 'PASS report: 決める実行が失敗したときは、標準エラーの最後の行か終了コードを理由にして知らせる'
 
+reset_calls
+build_comments $both >"$test_dir/comments.1.json"
+cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+build_comments $both $own_record >"$test_dir/comments.json"
+echo 6 >"$test_dir/decide-status"
+printf '別の行\n機械検査で止めた: 確認するコミットの結果がない（abc123）\n' >"$test_dir/decide-out"
+printf '標準エラーの行\n' >"$test_dir/decide-err"
+bash "$script" report test-issue round "$test_dir/result.md"
+jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 機械検査で止めた: 確認するコミットの結果がない（abc123）\n\n")' "$test_dir/posted.jsonl" >/dev/null
+echo 'PASS report: 決める実行が終了 6 のときは、標準出力の「機械検査で止めた:」の行を理由にして知らせる'
+
 for shape in japanese mixed invalid; do
 	case $shape in
 	japanese) printf '次の依頼を書けません: %s\n' "$(printf 'あ%.0s' $(seq 1 400))" >"$test_dir/decide-err.src"

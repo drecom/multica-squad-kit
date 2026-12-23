@@ -46,7 +46,7 @@ for reason in '機械検査で止めた:' '機械検査の欄が未記入' 'PR �
 	need "$test_dir/leader" "$reason" 'leader-review-request.md の止まったときの表を読むリーダー'
 done
 
-need "$test_dir/leader" 'squad-review-next decide が 4 で終わった' 'squad-review-wait の知らせを読むリーダー'
+need "$test_dir/leader" '知らせの理由に `機械検査で止めた: <理由>` の行が出る' 'squad-review-wait の知らせを読むリーダー'
 need "$root/common/monitor/squad-review-wait" 'squad-review-next decide が ${status} で終わった' 'squad-review-wait の知らせを読むリーダー'
 
 for file in role-implementer.md role-fixer.md; do
