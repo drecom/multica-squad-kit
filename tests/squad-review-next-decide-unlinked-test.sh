@@ -5,7 +5,7 @@ reset
 
 unlinked() { printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"; }
 reset
-set_roster orchestrator code-reviewer qa claude-principal
+set_roster orchestrator claude-implementer code-reviewer qa claude-principal
 ok_round
 unlinked
 set_principal_pick claude-principal
@@ -110,7 +110,7 @@ reset
 ok_round
 printf '紐付け: 紐付いている pr: https://github.com/demo/project/pull/99\n' >"$test_dir/link-out"
 run round-1
-[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
+[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\nレビュー前の検証: 定義なし\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
 echo 'PASS review-next-decide: 紐付いていない PR は、その場の CI（監視のロールがある構成は ci-wait）とコンフリクトを確認し、止まる値ならリーダーに任せる'
 
 retry_merge_setup() {

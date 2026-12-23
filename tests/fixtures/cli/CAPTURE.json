@@ -312,5 +312,12 @@
       "name": "codex",
       "count": 2
     }
+  ],
+  "skill-get-content": [
+    {
+      "name": "element",
+      "count": 1,
+      "scope": "2026-12-22 の追加採取（1 つのスキル）"
+    }
   ]
 }

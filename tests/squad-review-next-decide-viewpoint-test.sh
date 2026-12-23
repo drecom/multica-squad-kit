@@ -7,7 +7,7 @@ for side in claude- codex-; do
 	code=${side}code-reviewer
 	ux=${side}ux-reviewer
 	reset
-	set_roster orchestrator qa "$code" "$ux" claude-principal designer ci-monitor
+	set_roster claude-implementer orchestrator qa "$code" "$ux" claude-principal designer ci-monitor
 	add pr-made orchestrator "PR を作りました ${pr_url}" ""
 	review_round round-1 "$old" "$code" "$ux"
 	result round-1 "$code" ✅ "$old" なし
@@ -23,7 +23,7 @@ done
 echo 'PASS review-next-decide-viewpoint: 頼み直さない観点は観点の名前から、新しいキーのロールの前の回の結果を指す'
 
 reset
-set_roster orchestrator qa claude-code-reviewer claude-principal designer ci-monitor
+set_roster claude-implementer orchestrator qa claude-code-reviewer claude-principal designer ci-monitor
 add pr-made orchestrator "PR を作りました ${pr_url}" ""
 review_round round-1 "$old" claude-code-reviewer qa
 result round-1 claude-code-reviewer ✅ "$old" なし
@@ -36,7 +36,7 @@ expect_nothing_written
 echo 'PASS review-next-decide-viewpoint: 前の回に結果がない観点は、新しいキーのロールでも返事なしとして止まる'
 
 reset
-set_roster orchestrator qa claude-ux-reviewer claude-principal designer ci-monitor
+set_roster claude-implementer orchestrator qa claude-ux-reviewer claude-principal designer ci-monitor
 add pr-made orchestrator "PR を作りました ${pr_url}" ""
 review_round round-1 "$old" claude-ux-reviewer
 result round-1 claude-ux-reviewer ✅ "$old" なし
@@ -51,7 +51,7 @@ echo 'PASS review-next-decide-viewpoint: 頼み直さない観点に当たるロ
 for side in claude- codex-; do
 	code=${side}code-reviewer
 	reset
-	set_roster orchestrator qa "$code" claude-principal designer ci-monitor
+	set_roster claude-implementer orchestrator qa "$code" claude-principal designer ci-monitor
 	set_changed_files README.md
 	add pr-made orchestrator "PR を作りました ${pr_url}" ""
 	review_round round-1 "$sha" "$code" qa

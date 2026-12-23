@@ -165,6 +165,11 @@ def reduce_skill_get(samples):
     return reduced
 
 
+def reduce_skill_get_content(samples):
+    return [{key: sample[key] for key in ("id", "name", "content") if key in sample}
+            for sample in samples]
+
+
 AGENT_TASK_KEYS = (
     "id", "agent_id", "issue_id", "workspace_id", "runtime_id", "squad_id", "kind", "status",
     "attempt", "max_attempts", "priority", "failure_reason", "error", "usage",
@@ -269,6 +274,7 @@ def main():
     fixtures = {name: redact(value, name, id_aliases=aliases)
                 for name, value in fixtures.items()}
     fixtures["skill-get"] = reduce_skill_get(fixtures["skill-get"])
+    fixtures["skill-get-content"] = reduce_skill_get_content(fixtures["skill-get-content"])
     fixtures["agent-tasks"] = reduce_agent_tasks(fixtures["agent-tasks"])
     fixtures["runtime-list"] = reduce_runtime_list(fixtures["runtime-list"])
     versions = []

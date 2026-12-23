@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/review-next-test-lib.sh"
-
 add_comment() {
 	local base
 	base=$(fixture issue-comments agent)
@@ -9,148 +8,168 @@ add_comment() {
 		"$test_dir/comments.json" >"$test_dir/comments.new"
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 }
-prev_sha=fedcba9876543210fedcba9876543210fedcba98
-mention_of() { printf '[@demo-%s-test](mention://agent/%s)' "$1" "$1"; }
-add_first_round() {
-	local roles=$1 waited='' role
-	for role in ${roles//、/ }; do waited+="${waited:+ }$(mention_of "$role")"; done
-	add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: '"$waited"$'\n確認するコミット: '"$prev_sha"$'\n観点: '"$roles"$'（テスト）\nレビューの回: 初回'
-}
-add_result() {
-	local role=$1 mark=$2 at=$3 commit=${4:-$prev_sha}
-	add_comment "result-$role" "$at" $'/note\n'"$mark $role: 結果"$'\n設計への指摘: なし\n返事の回: review\n確認したコミット: '"$commit" "$role"
-}
-add_fix_round() { add_comment fix 2026-11-10T12:10:00Z $'修正の依頼: 1 回目\n前の回: review'; }
-set_diff_files() {
-	local base
-	base=$(fixture gh-pr-files)
-	fixture gh-compare | jq --argjson base "$base" --args '.status = "ahead" | .files = [$ARGS.positional[] | $base + {filename: ., status: "modified"}]' -- "$@" >"$test_dir/compare.json"
-}
-carry() {
-	local line out=''
-	for line in "$@"; do out+="${out:+$'\n'}頼み直さない観点: $line $prev_sha"; done
-	printf '%s' "$out"
-}
-redo_head='2 回目から選び直した。前の回が ❌・読めない・返事なし: '
-range_line="見る範囲: ${prev_sha}..${sha}"
-
-reset
-set_files src/run.sh:web/run.tsx
-set_diff_files docs/run.md
-add_first_round 'code-reviewer、ux-reviewer、qa'
-add_result code-reviewer ❌ 2026-11-10T12:02:00Z
-add_result ux-reviewer ✅ 2026-11-10T12:03:00Z
-add_result qa ✅ 2026-11-10T12:04:00Z
-add_fix_round
-run
-EXPECT_CARRY=$(carry ux-reviewer qa) expect_request code-reviewer "${redo_head}code-reviewer" '' 再確認 "$range_line"
-[[ $(<"$test_dir/compare-calls") == $'fedcba9876543210fedcba9876543210fedcba98...0123456789abcdef0123456789abcdef01234567\nfedcba9876543210fedcba9876543210fedcba98...0123456789abcdef0123456789abcdef01234567\nfedcba9876543210fedcba9876543210fedcba98...0123456789abcdef0123456789abcdef01234567' ]] || fail "観点ごとの比べ方が違う: $(<"$test_dir/compare-calls")"
+reason='変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+reason_redo='2 回目から選び直した。前の回が ❌・読めない・返事なし: code-reviewer'
+reason_diff='2 回目から選び直した。直しの差分が対応に当たるか、差分を読めない: code-reviewer'
 expect_state_calls() {
-	grep -qxF "$1" "$test_dir/state-calls" || fail "state-calls に行がない: $1 / 実際: $(<"$test_dir/state-calls")"
+	[[ $(<"$test_dir/state-calls") == "$1" ]] || fail "state-calls が違う。期待: $1 実際: $(<"$test_dir/state-calls")"
 }
-expect_state_calls 'stage test-issue レビュー ▶ 2 回目を頼んだ posted-comment'
-expect_state_calls 'stage test-issue E2E ✅ 前の回の結果を使う --turn agent'
-echo 'PASS review-next: 2 回目は、前の回が ❌ の観点だけを頼み、直しの差分が対応に当たらない ✅ の観点は頼み直さずに前の回のコミットを行にして残す（3-1）'
+reset
+add_comment fix-latest 2026-11-10T12:02:00Z $'/note 修正の依頼: 2 回目\r\n頼む範囲: 種類単位（src/cart/Badge.tsx:formatCount）\r\n頼む範囲: 種類単位（src/別の箇所.ts:規則 A）'
+add_comment fix-old 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（古い箇所）'
+run
+expect_request code-reviewer "$reason" $'列挙を頼む箇所: src/cart/Badge.tsx:formatCount\n列挙を頼む箇所: src/別の箇所.ts:規則 A' 再確認
+add_comment fix-next 2026-11-10T12:03:00Z '修正の依頼: 3 回目'
+: >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
+run
+expect_request code-reviewer "$reason" '' 再確認
+reset
+add_comment note 2026-11-10T12:01:00Z $'頼む範囲: 種類単位（箇所）\n```text\n修正の依頼: 1 回目\n```'
+add_comment other-role 2026-11-10T12:02:00Z '修正の依頼: 1 回目' qa
+run
+expect_request code-reviewer "$reason"
+reset
+add_comment leader-fix 2026-11-10T12:01:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（リーダーの箇所）'
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（QA の箇所）' qa
+run
+expect_request code-reviewer "$reason" '列挙を頼む箇所: リーダーの箇所' 再確認
+reset
+add_comment qa-note 2026-11-10T12:02:00Z $'修正の依頼: 1 回目\n頼む範囲: 種類単位（QA の箇所）' qa
+run
+expect_request code-reviewer "$reason"
+reset
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
+add_comment review-old 2026-11-10T12:01:00Z '返事を待つロール: reviewer'
+run
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
+add_comment review-new 2026-11-10T12:03:00Z '返事を待つロール: reviewer'
+: >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
+run
+expect_request code-reviewer "$reason" '' 再確認
+echo 'PASS review-next: 最新の修正の依頼の範囲を同じ順で写し、範囲なし・依頼なし・再確認済みでは足さない'
 
 reset
-set_files src/run.sh:src/auth/login.py
-set_diff_files src/auth/login.py
-add_first_round 'code-reviewer、ux-reviewer、security-reviewer'
-add_result code-reviewer ❌ 2026-11-10T12:02:00Z
-add_result ux-reviewer ✅ 2026-11-10T12:03:00Z
-add_result security-reviewer ✅ 2026-11-10T12:04:00Z
-add_fix_round
+add_comment fix 2026-11-10T12:02:00Z $'修正の依頼: 2 回目\n頼む範囲: 種類単位（箇所）'
+add_comment review-former 2026-11-10T12:03:00Z "$(jq -nr '"\u8fd4\u4e8b\u3092\u5f85\u3064\u5f79: reviewer"')"
 run
-EXPECT_CARRY=$(carry ux-reviewer) expect_request 'code-reviewer、security-reviewer' "${redo_head}code-reviewer。直しの差分が対応に当たるか、差分を読めない: security-reviewer" '' 再確認 "$range_line"
-echo 'PASS review-next: 直しの差分が対応に当たる ✅ の観点も、前の回が ❌ の観点といっしょに頼む（4-1）'
+expect_request code-reviewer "$reason" '列挙を頼む箇所: 箇所' 再確認
+echo 'PASS review-next: 前の名前の回の行は、行がないコメントと同じに扱う'
 
 reset
-set_issue_labels label-imp
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）'
+add_comment decide 2026-11-10T12:02:00Z '返事の待ち: 次の依頼を決めます' qa
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review' qa
 run
-expect_request "$all" 'マーク「重要」があるため、有効な観点をすべて頼む'
-reset
-set_issue_labels label-imp
-set_files src/run.sh:web/run.tsx
-set_diff_files docs/run.md
-add_first_round "$all"
-add_result code-reviewer ❌ 2026-11-10T12:02:00Z
-add_result ux-reviewer ✅ 2026-11-10T12:03:00Z
-add_result security-reviewer ✅ 2026-11-10T12:04:00Z
-add_result performance-reviewer ✅ 2026-11-10T12:05:00Z
-add_result qa ✅ 2026-11-10T12:06:00Z
-add_fix_round
-run
-EXPECT_CARRY=$(carry ux-reviewer security-reviewer performance-reviewer qa) expect_request code-reviewer "${redo_head}code-reviewer" '' 再確認 "$range_line"
-echo 'PASS review-next: マーク「重要」は、1 回目はすべての観点を頼み、2 回目は同じ選び方で選び直す（5-1）'
-
-reset
-set_files web/run.tsx
-set_diff_files docs/run.md
-add_first_round code-reviewer
-add_result code-reviewer ❌ 2026-11-10T12:02:00Z
-add_fix_round
-run
-expect_request 'code-reviewer、ux-reviewer、qa' "${redo_head}code-reviewer。前の回で選ばなかった観点が PR 全体の対応に当たる: ux-reviewer、qa" '' 再確認
-echo 'PASS review-next: 前の回で頼まなかった観点は、PR 全体の一覧で初回と同じに照らし、当たれば頼む'
-
-reset
-set_files src/run.sh:web/run.tsx
-set_diff_files
-fixture gh-compare | jq '.status = "identical" | .files = []' >"$test_dir/compare.json"
-add_first_round 'code-reviewer、ux-reviewer、qa'
-add_result code-reviewer ✅ 2026-11-10T12:02:00Z
-add_result ux-reviewer ✅ 2026-11-10T12:03:00Z
-add_result qa ✅ 2026-11-10T12:04:00Z
-add_fix_round
-run
-EXPECT_CARRY=$(carry ux-reviewer qa) expect_request code-reviewer '2 回目から選び直した。頼み直す観点がないため code-reviewer を選ぶ' '' 再確認 "$range_line"
-echo 'PASS review-next: 頼み直す観点がないときは code-reviewer を選び、code-reviewer の頼み直さない観点の行は置かない'
-
-for broken in compare-fail diverged files-cut no-files redo-commit; do
+expect_request 'code-reviewer、qa' '2 回目から選び直した。前の回が ❌・読めない・返事なし: qa。前の回で選ばなかった観点が PR 全体の対応に当たる: code-reviewer' '' 再確認
+echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
+prev_sha=fedcba9876543210fedcba9876543210fedcba98
+add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
+review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
+add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
+add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
+for state in ahead identical; do
 	reset
-	set_files src/run.sh:web/run.tsx
-	set_diff_files docs/run.md
-	add_first_round 'code-reviewer、ux-reviewer、qa'
-	add_result code-reviewer ✅ 2026-11-10T12:02:00Z
-	add_result qa ✅ 2026-11-10T12:04:00Z
-	if [[ $broken == redo-commit ]]; then
-		add_result ux-reviewer ✅ 2026-11-10T12:03:00Z "$sha"
-	else
-		add_result ux-reviewer ✅ 2026-11-10T12:03:00Z
-	fi
+	add_review_round
+	add_review_result
 	add_fix_round
-	case $broken in
-	compare-fail) touch "$test_dir/compare-fail" ;;
-	diverged) fixture gh-compare | jq '.status = "diverged"' >"$test_dir/compare.json" ;;
-	files-cut) fixture gh-compare | jq '.status = "ahead" | .files = [range(300) as $n | {filename: "docs/file\($n).md", status: "modified"}]' >"$test_dir/compare.json" ;;
-	no-files) fixture gh-compare | jq 'del(.files) | .status = "ahead"' >"$test_dir/compare.json" ;;
-	esac
+	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
 	run
-	expect_status 0
-	if [[ $broken == redo-commit ]]; then
-		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
-			|| fail "コミットが合わない結果の扱いが違う: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
-	else
-		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer、qa（2 回目から選び直した。直しの差分が対応に当たるか、差分を読めない: code-reviewer、ux-reviewer、qa）' \
-			|| fail "$broken: 観点の行が違う: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
-	fi
-	if [[ $broken == redo-commit ]]; then
-		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF "頼み直さない観点: qa $prev_sha" || fail "qa の頼み直さない観点の行がない"
-	else
-		[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^頼み直さない観点:') == 0 ]] || fail "$broken: 頼み直さない観点の行がある"
-	fi
+	expect_request code-reviewer "$reason_diff" '' 再確認 "見る範囲: ${prev_sha}..${sha}"
+	[[ $(<"$test_dir/compare-calls") == "${prev_sha}...${sha}"$'\n'"${prev_sha}...${sha}" ]] || fail "比べる範囲が違う: $(<"$test_dir/compare-calls")"
 done
-echo 'PASS review-next: 差分を読めない、祖先でない、一覧が上限で切れている、一覧がない、確認したコミットが合わない結果は、頼み直す側に倒す'
-
 reset
-set_files src/run.sh
-add_first_round 'code-reviewer、ux-reviewer'
-add_result code-reviewer ✅ 2026-11-10T12:02:00Z
-add_comment result-ux-reviewer-other 2026-11-10T12:03:00Z $'/note\n✅ ux-reviewer: 結果\n設計への指摘: なし\n返事の回: review\n確認したコミット: '"$prev_sha" qa
+add_review_round
+add_review_result
+add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review\n頼む範囲: 種類単位（箇所）'
+run
+expect_request code-reviewer "$reason_diff" '列挙を頼む箇所: 箇所' 再確認 "見る範囲: ${prev_sha}..${sha}"
+reset
+add_review_round
+add_review_result
 add_fix_round
-set_diff_files docs/run.md
+set_files web/run.tsx
 run
 expect_status 0
-jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
-	|| fail "ほかのロールの返事を数えた: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
-echo 'PASS review-next: 観点のロールの返事でないコメントは、前の回の結果に数えない'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^見る範囲: ') == 0 ]] || fail '前の回にいない qa を含む再確認に見る範囲がある'
+[[ $(jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -c '^読む範囲:') == 0 ]] || fail 'qa を含む依頼に読む範囲の行がある'
+reset
+add_review_round
+add_fix_round
+run
+expect_request code-reviewer "$reason_redo" '' 再確認
+reset
+add_review_round
+add_review_result 2026-11-10T12:00:00Z
+add_fix_round
+run
+expect_request code-reviewer "$reason_redo" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）' code-reviewer
+add_review_result
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+for correction in "$review_result$sha" "$review_result$prev_sha"$'\n未実行: 検証スキルが未記入' \
+	"${review_result/✅/結果}$prev_sha"; do
+	reset
+	add_review_round
+	add_review_result
+	add_comment correction 2026-11-10T12:02:30Z "$correction" code-reviewer
+	add_fix_round
+	run
+	expect_request code-reviewer "$reason_redo" '' 再確認
+done
+reset
+add_review_round
+add_comment old-result 2026-11-10T12:01:30Z "$review_result$sha" code-reviewer
+add_comment review-result 2026-11-10T12:02:00Z "$review_result$prev_sha"$'\n> 修正の依頼: 前に頼まれた箇所' code-reviewer
+add_fix_round
+run
+expect_request code-reviewer "$reason_diff" '' 再確認 "見る範囲: ${prev_sha}..${sha}"
+for state in diverged behind; do
+	reset
+	add_review_round
+	add_review_result
+	add_fix_round
+	fixture gh-compare | jq --arg state "$state" '.status = $state' >"$test_dir/compare.json"
+	run
+	expect_request code-reviewer "$reason_diff" '' 再確認
+done
+reset
+add_review_round
+add_review_result
+add_fix_round
+touch "$test_dir/compare-fail"
+run
+expect_request code-reviewer "$reason_diff" '' 再確認
+reset
+add_review_round
+add_fix_round gone
+run
+expect_request code-reviewer "$reason_redo" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n観点: code-reviewer（テスト）'
+add_fix_round
+run
+expect_request code-reviewer "$reason_redo" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: 不明\n観点: code-reviewer（テスト）'
+add_fix_round
+run
+expect_request code-reviewer "$reason_redo" '' 再確認
+reset
+add_comment review 2026-11-10T12:01:00Z $'見直しの種類: 最終レビュー\n返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"
+add_fix_round
+run
+expect_request code-reviewer "$reason" '' 再確認
+add_comment fix-noprev 2026-11-10T12:04:00Z '修正の依頼: 2 回目'
+: >"$test_dir/posted.jsonl"; : >"$test_dir/watch-calls"
+run
+expect_request code-reviewer "$reason" '' 再確認
+[[ ! -s $test_dir/compare-calls ]] || fail "前の回を決められないのに比べた: $(<"$test_dir/compare-calls")"
+reset
+add_review_round
+run
+expect_request code-reviewer "$reason_redo"
+[[ ! -s $test_dir/compare-calls ]] || fail '初回で比べた'
+echo 'PASS review-next: 再確認は前の回のコミットが祖先のときだけ見る範囲と再確認の読む範囲を置き、祖先でない・見つからない・読めないときは置かない'

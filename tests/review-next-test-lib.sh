@@ -78,6 +78,9 @@ case "${1-} ${2-} ${3-}" in
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
 "issue runs test-issue") stub emit issue-runs "$dir/runs.json" ;;
+'skill get skill-demo')
+	[[ ! -f $dir/skill-fail ]] || { echo 'CLI mock skill failure' >&2; exit 1; }
+	stub emit skill-get-content "$dir/skill.json" ;;
 'issue comment add')
 	[[ ! -f $dir/post-fail ]] || { echo 'CLI mock comment add failure' >&2; exit 1; }
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
@@ -100,12 +103,27 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ ${1-} == pr && ${2-} == view ]]; then
+if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
+	[[ ! -f $dir/state-pr-fail ]] || { echo 'gh mock pr state failure' >&2; exit 1; }
+	echo x >>"$dir/state-reads"
+	if [[ -f $dir/state-second.json && $(wc -l <"$dir/state-reads") -gt 1 ]]; then
+		stub emit gh-pr-branch-state "$dir/state-second.json"
+	else
+		stub emit gh-pr-branch-state "$dir/state.json"
+	fi
+elif [[ ${1-} == pr && ${2-} == view ]]; then
 	[[ ${3-} == 7 && ${4-} == --repo && ${5-} == demo/project ]] || { echo "Unexpected mock call: $*" >&2; exit 1; }
 	[[ ! -f $dir/pr-fail ]] || { echo 'gh mock pr failure' >&2; exit 1; }
 	stub emit gh-dependabot-pr "$dir/pr.json"
 elif [[ ${1-} == api ]]; then
 	case "${2-}" in
+	user)
+		[[ ! -f $dir/viewer-fail ]] || { echo 'gh mock viewer failure' >&2; exit 1; }
+		stub emit gh-viewer "$dir/viewer.json" ;;
+	'repos/demo/project/issues/7/comments?per_page=100')
+		[[ ${3-} == --paginate ]]
+		[[ ! -f $dir/pr-comments-fail ]] || { echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1; }
+		stub emit gh-pr-comments "$dir/pr-comments.json" ;;
 	--help)
 		printf 'FLAGS\n      --paginate        Make additional HTTP requests to fetch all pages of results\n  -X, --method string   The HTTP method for the request\n' ;;
 	'repos/demo/project/compare/'*)
@@ -143,6 +161,7 @@ fixture agent-get | jq '. as $base | [
 	"code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa", "claude-implementer", "claude-principal",
 	(("claude-", "codex-") as $side | ("code", "ux", "security", "performance") as $view | $side + $view + "-reviewer")
 	| . as $role | $base + {id: $role, name: ("demo-" + $role + "-test"), model: "claude-sonnet-5-5", archived_at: null}
+		| if $role == "claude-implementer" then .skills = [{description: "fixture", enabled: true, id: "skill-demo", name: "demo-verify"}] else . end
 ] + [
 	$base + {id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null},
 	$base + {id: "archived-qa", name: "demo-qa-test", model: "claude-sonnet-5-5", archived_at: "2026-01-01T00:00:00Z"},
@@ -185,6 +204,12 @@ reset() {
 	: >"$test_dir/paths-refs"
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/state-calls"
+	: >"$test_dir/state-reads"
+	rm -f "$test_dir/state-second.json" "$test_dir/state-pr-fail" "$test_dir/viewer-fail" "$test_dir/pr-comments-fail" "$test_dir/skill-fail"
+	fixture gh-pr-branch-state >"$test_dir/state.json"
+	fixture gh-viewer >"$test_dir/viewer.json"
+	echo '[]' >"$test_dir/pr-comments.json"
+	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
 	rm -f "$test_dir/state-fail" "$test_dir/state-show" "$test_dir/state-out" "$test_dir/review-pick-calls" "$test_dir/review-pick-out" "$test_dir/review-pick-status"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	rm -f "$test_dir/compare-fail"
@@ -234,7 +259,7 @@ expect_request() {
 	jq -e '.args[0:3] == ["issue", "comment", "add"] and .args[3] == "test-issue" and (.args | index("--parent") as $i | .[$i + 1]) == "trigger-1"' "$test_dir/posted.jsonl" >/dev/null \
 		|| fail "投稿の引数が違う: $(<"$test_dir/posted.jsonl")"
 	local expected actual
-	expected=$(printf '確認するコミット: %s\n返事を待つロール: %s\n観点: %s（%s）\n%s対象の PR: https://github.com/demo/project/pull/7\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${EXPECT_CARRY:+${EXPECT_CARRY}$'\n'}" "${4:-初回}")
+	expected=$(printf '確認するコミット: %s\n返事を待つロール: %s\n観点: %s（%s）\n%s対象の PR: https://github.com/demo/project/pull/7\n%s\nレビューの回: %s\n' "$sha" "$mentions" "$roles" "$reason" "${EXPECT_CARRY:+${EXPECT_CARRY}$'\n'}" "${expect_gate:-レビュー前の検証: 定義なし}" "${4:-初回}")
 	[[ -z ${3-} ]] || expected+=$'\n'"$3"
 	[[ -z ${5-} ]] || expected+=$'\n'"$5"
 	if [[ " ${roles//、/ } " != *' qa '* ]]; then

@@ -47,6 +47,7 @@ skills: squad-handoff
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
 | レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を実行する。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
+| `request`・`decide`・`verify` が終了 6 で止まった | `レビュー前の検証で止めた:` の理由で、ロールへ回すか呼び直す。依頼は書かれていない | `leader-review-request.md` |
 | 指示に `squad-review-wait status` を含む行がある | `squad-review-wait status` に監視が示す引数を渡し、判定に従う | `leader-review-request.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | `request`・`diagnose`・`decide`・`proceed`・`link-check` などが終了 5 で止まった | 出力の `返信先:` の行の ID で、1 回だけ再実行する | `reply-parent.md` |
@@ -111,28 +112,28 @@ skills: squad-handoff
 レビューと E2E のロール:
 
 <!-- IF claude-code-reviewer -->
-- `claude-code-reviewer`: {{agent.claude-code-reviewer.mention}}（ID: {{agent.claude-code-reviewer.id}}）
+- `claude-code-reviewer`: {{agent.claude-code-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF codex-code-reviewer -->
-- `codex-code-reviewer`: {{agent.codex-code-reviewer.mention}}（ID: {{agent.codex-code-reviewer.id}}）
+- `codex-code-reviewer`: {{agent.codex-code-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF claude-ux-reviewer -->
-- `claude-ux-reviewer`: {{agent.claude-ux-reviewer.mention}}（ID: {{agent.claude-ux-reviewer.id}}）
+- `claude-ux-reviewer`: {{agent.claude-ux-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF codex-ux-reviewer -->
-- `codex-ux-reviewer`: {{agent.codex-ux-reviewer.mention}}（ID: {{agent.codex-ux-reviewer.id}}）
+- `codex-ux-reviewer`: {{agent.codex-ux-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF claude-security-reviewer -->
-- `claude-security-reviewer`: {{agent.claude-security-reviewer.mention}}（ID: {{agent.claude-security-reviewer.id}}）
+- `claude-security-reviewer`: {{agent.claude-security-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF codex-security-reviewer -->
-- `codex-security-reviewer`: {{agent.codex-security-reviewer.mention}}（ID: {{agent.codex-security-reviewer.id}}）
+- `codex-security-reviewer`: {{agent.codex-security-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF claude-performance-reviewer -->
-- `claude-performance-reviewer`: {{agent.claude-performance-reviewer.mention}}（ID: {{agent.claude-performance-reviewer.id}}）
+- `claude-performance-reviewer`: {{agent.claude-performance-reviewer.mention}}
 <!-- ENDIF -->
 <!-- IF codex-performance-reviewer -->
-- `codex-performance-reviewer`: {{agent.codex-performance-reviewer.mention}}（ID: {{agent.codex-performance-reviewer.id}}）
+- `codex-performance-reviewer`: {{agent.codex-performance-reviewer.mention}}
 <!-- ENDIF -->
 - `qa`: {{agent.qa.mention}}
 

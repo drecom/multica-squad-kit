@@ -42,6 +42,7 @@ NAGARE = cp(0x6D41)
 SA_SHI_SU_SE_SO = cp(0x3055, 0x3057, 0x3059, 0x305B, 0x305D)
 GAI = cp(0x5BB3)
 SETSU = cp(0x7BC0)
+KIKAI_KENSA = cp(0x6A5F, 0x68B0, 0x691C, 0x67FB)
 
 JAPANESE = "[" + cp(0x3040) + "-" + cp(0x30FF) + cp(0x3400) + "-" + cp(0x4DBF) + cp(0x4E00) + "-" + cp(0x9FFF) + "]"
 ISSUE = r"(?<![A-Za-z0-9_/.-])(?i:issue)(?![A-Za-z0-9_/.-])"
@@ -121,6 +122,7 @@ RULES = [
     (GAI, "|".join(GAI_ALLOWED), f"「{GAI}」は起きる問題にする"),
     (YAKU, "|".join(YAKU_ALLOWED), f"「{YAKU}」はロールにする"),
     (SETSU, None, f"「{SETSU}」はセクションにする"),
+    (KIKAI_KENSA, None, f"「{KIKAI_KENSA}」は「レビュー前の検証」にする"),
 ]
 
 PUBLISHED = re.compile(r"## v[0-9]")
