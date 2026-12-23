@@ -1798,6 +1798,8 @@ if [[ $command == ci || $command == conflicts || $command == unlinked ]]; then
 	set -- "$command" ${positional[@]+"${positional[@]}"}
 fi
 
+export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-}
+
 case ${1:-} in
 link-check)
 	(($# == 2 || $# == 3)) || usage
