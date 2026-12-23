@@ -398,6 +398,16 @@ squad_cli_contracts() {
             "path": "coalesced_comment_ids",
             "class": "optional",
             "nullable": true
+          },
+          {
+            "path": "attribution.evidence.kind",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "attribution.evidence.ref_id",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -418,6 +428,16 @@ squad_cli_contracts() {
         {
           "name": "coalesced_comment_ids-absent",
           "where": ". | has(\"coalesced_comment_ids\") | not"
+        },
+        {
+          "name": "attribution.evidence.kind-absent",
+          "where": "(.attribution.evidence // {}) | has(\"kind\") | not",
+          "unavailable": "Multica は attribution の evidence を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "attribution.evidence.ref_id-absent",
+          "where": "(.attribution.evidence // {}) | has(\"ref_id\") | not",
+          "unavailable": "Multica は attribution の evidence を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
         }
       ]
     },
@@ -491,6 +511,36 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": false,
             "when": ".condition.type == \"pull_request\""
+          },
+          {
+            "path": "kind",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "event_types",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "filter_task_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "expires_at",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "source_task_id",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "last_task_id",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -502,6 +552,36 @@ squad_cli_contracts() {
         {
           "name": "pull-request",
           "where": ".condition.type == \"pull_request\""
+        },
+        {
+          "name": "kind-absent",
+          "where": ". | has(\"kind\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "event_types-absent",
+          "where": ". | has(\"event_types\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "filter_task_id-absent",
+          "where": ". | has(\"filter_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "expires_at-absent",
+          "where": ". | has(\"expires_at\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "source_task_id-absent",
+          "where": ". | has(\"source_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
+        },
+        {
+          "name": "last_task_id-absent",
+          "where": ". | has(\"last_task_id\") | not",
+          "unavailable": "Multica は予約の一覧に、この欄を常に返すため、採取にはない。契約は、欄のない応答（古いサーバーや代用品）を読める形にしておく。"
         }
       ]
     },
@@ -3901,7 +3981,7 @@ FIXED_LINE_HEADS = (
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "機械検査:", "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:",
-    "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
+    "組み直し:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
 
@@ -4060,6 +4140,16 @@ def has_result_line(lines):
 
 def is_result(i):
     return has_result_line(parsed[i]["placed"])
+
+
+REWORK_LINE = re.compile(r"組み直し: (なし|フェーズ [0-9]+(?:、[0-9]+)*)")
+
+
+def rework_line_problem(lines):
+    rework = [line for line in lines if line.startswith("組み直し:")]
+    if len(rework) > 1 or any(not REWORK_LINE.fullmatch(line) for line in rework):
+        return "組み直し: の行の形が違う。置く行: 組み直し: フェーズ <N> か 組み直し: フェーズ <N>、<N> か 組み直し: なし（ちょうど 1 つ）"
+    return None
 
 
 def recovery_request(i):
@@ -4695,6 +4785,8 @@ elif mode == "check":
         print("返事の回: の行がある")
     elif is_final_request(placed) and not any(line.startswith(PREV) for line in placed):
         print("前の回: の行がない。最終レビューの依頼に置く行: 前の回: <レビューと E2E の回のコメントの ID>")
+    elif rework_line_problem(placed):
+        print(rework_line_problem(placed))
     else:
         print("本文: 読める")
         sys.exit(0)
@@ -4711,6 +4803,8 @@ elif mode == "check_record":
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}（{uncounted[0][3]}）")
     elif round_line(placed) is not None:
         print("返事を待つロール: の行がある。check を実行する")
+    elif rework_line_problem(placed):
+        print(rework_line_problem(placed))
     elif len(fixes) > 1 or any(not re.fullmatch(r"修正の依頼: [0-9]+ 回目", line) for line in fixes):
         print("修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）")
     elif len(paths) > 1 or any(line not in ("フロー: 短縮", "フロー: 通常") for line in paths):

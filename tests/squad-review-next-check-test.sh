@@ -195,6 +195,7 @@ record_lines=(
 	'手戻りの見直し|手戻りの見直し: 要る'
 	'設計の変更|設計の変更: 実装を始めたあと'
 	'フロー|フロー: 短縮'
+	'組み直し|組み直し: フェーズ 2'
 	'使用率の待ち|使用率の待ち: 5 時間'
 	'マージの前の CI の待ち|マージの前の CI の待ち: abc1234'
 )
@@ -226,7 +227,7 @@ for entry in "${record_lines[@]}"; do
 			|| fail "（${label}: ${reason}）check は「$((number + 2)) 行目: ${reason}（${head}）」で終了 1 を期待。実際は終了 ${code}・「${out}」・標準エラー「${err}」"
 	done
 done
-echo 'PASS review-next check と check --record: 修正の依頼・マージの依頼・手戻りの見直し・設計の変更・フロー・使用率の待ち・CI の待ちの固定の行が、囲み・引用・項目・字下げ・HTML の位置にあれば、行・理由・固定の行の頭を出して終了 1'
+echo 'PASS review-next check と check --record: 修正の依頼・マージの依頼・手戻りの見直し・設計の変更・フロー・組み直し・使用率の待ち・CI の待ちの固定の行が、囲み・引用・項目・字下げ・HTML の位置にあれば、行・理由・固定の行の頭を出して終了 1'
 
 expect_record 1 '返事を待つロール: の行がある。check を実行する' '返事を待つロール: の行がある' "$role_line"$'\n修正の依頼: 1 回目'
 expect_record 1 '修正の依頼: の行の形が違う。置く行: 修正の依頼: <N> 回目（ちょうど 1 つ）' '修正の依頼の形' '修正の依頼: 指摘 1'
@@ -237,6 +238,53 @@ expect_record 1 'フロー: の行の形が違う。置く行: フロー: 短縮
 expect_record 0 '本文: 読める' 'フロー: 通常' 'フロー: 通常'
 expect_record 1 'マージの依頼: の行の形が違う。置く行: マージの依頼: <head>' 'マージの依頼の head がない' 'マージの依頼:'
 expect_record 0 '本文: 読める' 'マージの依頼: head' $'マージの依頼: abc1234\n前の回: round-1'
+rework_shape='組み直し: の行の形が違う。置く行: 組み直し: フェーズ <N> か 組み直し: フェーズ <N>、<N> か 組み直し: なし（ちょうど 1 つ）'
+rework_ok=('組み直し: なし' '組み直し: フェーズ 1' '組み直し: フェーズ 12' '組み直し: フェーズ 1、2' '組み直し: フェーズ 1、3、10')
+for line in "${rework_ok[@]}"; do
+	expect_record 0 '本文: 読める' "check --record: $line" "$line"
+	expect_record 0 '本文: 読める' "check --record: 前の行があっても $line" $'確認するコミット: abc\n'"$line"
+done
+rework_bad=(
+	'組み直し:'
+	'組み直し: '
+	'組み直し: フェーズ'
+	'組み直し: フェーズ 1、'
+	'組み直し: フェーズ 1、、2'
+	'組み直し: フェーズ 一'
+	'組み直し: フェーズ 1 2'
+	'組み直し: フェーズ 1,2'
+	'組み直し: フェーズ 1。'
+	'組み直し: なし。'
+	'組み直し: なし フェーズ 1'
+	'組み直し: ない'
+	'組み直し: フェーズ 1、なし'
+	'組み直し: フェーズ１'
+	'組み直し:なし'
+)
+for line in "${rework_bad[@]}"; do
+	expect_record 1 "$rework_shape" "check --record: 形が違う「${line}」" "$line"
+done
+expect_record 1 "$rework_shape" 'check --record: 2 つある' $'組み直し: なし\n組み直し: フェーズ 1'
+expect_record 1 "$rework_shape" 'check --record: 同じ行が 2 つある' $'組み直し: フェーズ 1\n組み直し: フェーズ 1'
+expect_record 1 "$rework_shape" 'check --record: 良い行と形が違う行' $'組み直し: なし\n組み直し: フェーズ'
+expect_record 0 '本文: 読める' 'check --record: 組み直しの記録の行は組み直しの行でない' $'組み直しの記録: フェーズ 1 依頼 comment-1'
+expect_record 1 "$rework_shape" 'check --record: 組み直しの記録があっても組み直しの行の形を見る' $'組み直しの記録: フェーズ 1 依頼 comment-1\n組み直し: フェーズ'
+expect_record 1 '返事を待つロール: の行がある。check を実行する' 'check --record: 返事を待つロール: があれば形の前に check を案内する' "$role_line"$'\n組み直し: フェーズ'
+echo 'PASS review-next check --record: 組み直し: の行は、ちょうど 1 つで、フェーズ <N>・フェーズ <N>、<N>…・なし のどれかのときだけ読め、2 つある行・形が違う行・空の行は同じ文で終了 1'
+
+for line in "${rework_ok[@]}"; do
+	expect_check 0 '本文: 読める' "check: $line" "$(jq -Rs . <<<"$role_line"$'\n'"$line")"
+done
+for line in "${rework_bad[@]}"; do
+	expect_check 1 "$rework_shape" "check: 形が違う「${line}」" "$(jq -Rs . <<<"$role_line"$'\n'"$line")"
+done
+expect_check 1 "$rework_shape" 'check: 2 つある' "$(jq -Rs . <<<"$role_line"$'\n組み直し: なし\n組み直し: フェーズ 1')"
+expect_check 0 '本文: 読める' 'check: 組み直しの記録の行は組み直しの行でない' "$(jq -Rs . <<<"$role_line"$'\n組み直しの記録: フェーズ 1 依頼 comment-1')"
+expect_check 0 '本文: 読める' 'check: 確認するコミットの次の行にも置ける' "$(jq -Rs . <<<$'確認するコミット: abc\n組み直し: なし\n'"$role_line")"
+expect_check 1 '返事の回: の行がある' 'check: 返事の回の判定が先' "$(jq -Rs . <<<"$role_line"$'\n返事の回: round\n組み直し: フェーズ')"
+expect_check 1 '3 行目: 行頭の空白か書式文字（組み直し:）' 'check: 字下げした組み直しは数えない' "$(jq -Rs . <<<$'確認するコミット: abc\n'"$role_line"$'\n  組み直し: なし')"
+echo 'PASS review-next check: 返事を待つロール: の行がある依頼でも、組み直し: の行は check --record と同じ形と同じ文で読め、形が違えば終了 1'
+
 omit_origin=0123456789abcdef0123456789abcdef01234567
 omit_head=fedcba9876543210fedcba9876543210fedcba98
 omit_line="最終レビューの省略: 起点: $omit_origin head: $omit_head 種類: 人が読む文書、OpenAPI の説明 判定: demo-code-reviewer-test"

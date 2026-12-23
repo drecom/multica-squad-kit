@@ -1373,7 +1373,7 @@ for cmd in jq python3 multica gh; do
 done
 
 usage() {
-	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット>' >&2
+	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット> [--rework-none]' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
 	echo '        squad-review-next machine-check <タスク> <確認するコミット>' >&2
@@ -1709,7 +1709,7 @@ machine_check() {
 }
 
 request() {
-	local issue=$1 parent=$2 commit=$3 task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines
+	local issue=$1 parent=$2 commit=$3 rework_none=${4-} task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines
 	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
 	squad_cli_reply_parent "$issue" "$parent" || exit $?
 	mkdir -p tmp
@@ -1773,6 +1773,7 @@ request() {
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
 	{
 		printf '確認するコミット: %s\n' "$commit"
+		[[ -z $rework_none ]] || printf '組み直し: なし\n'
 		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
@@ -2909,8 +2910,9 @@ check_body() {
 
 case ${1:-} in
 request)
-	(($# == 4)) || usage
-	request "$2" "$3" "$4"
+	(($# == 4 || $# == 5)) || usage
+	(($# == 4)) || [[ $5 == --rework-none ]] || usage
+	request "$2" "$3" "$4" "${5-}"
 	;;
 decide)
 	REPLY_PARENT=''
