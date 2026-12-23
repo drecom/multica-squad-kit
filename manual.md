@@ -418,8 +418,8 @@ Claude Code か Codex の片方だけのホストでも導入できる。質問�
 | 設計 | Opus 5.6 | Opus 5.6 | GPT-6.2 Sol |
 | Claude の実装・修正 | Claude | Claude | 外れる |
 | Codex の実装・修正 | Codex | 外れる | Codex |
-| Claude 側のレビューの 4 ロール | Sonnet 5.6 | Sonnet 5.6 | 外れる |
-| Codex 側のレビューの 4 ロール | GPT-6.2 Sol | 外れる | GPT-6.2 Sol |
+| Claude 側のレビューの 4 ロール | Claude | Claude | 外れる |
+| Codex 側のレビューの 4 ロール | Codex | 外れる | Codex |
 | PR の CI と使用上限の監視 | GPT-6 Luna | Haiku 5.5 | GPT-6 Luna |
 | Dependabot | Codex | Claude | Codex |
 | 最上位のロール | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |
@@ -1133,7 +1133,7 @@ flowchart TD
 
   設計の見直しは、呼ぶたびに使用率を読み、空いているランタイムを選ぶ。片ランタイムでは、そのランタイムの枠を読む。上限に近いランタイムしかなければ、終了 3 で自動で待って再開する。待ちが通算 24 時間を超える見込みで終了 4 になったときは、致命的な問題（進められない）として人間を呼ぶ。
 
-- 共通 2 の設計の見直し: 共通 2 でマークを付けたタスクは、最上位のロールとセキュリティのレビューのロール（`claude-security-reviewer` か `codex-security-reviewer`）の両方に頼む。セキュリティのレビューのロールの ❌ は、設計のロールが直したあと 1 回だけ見せ直す
+- 共通 2 の設計の見直し: 共通 2 でマークを付けたタスクは、最上位のロールと security-reviewer の両方に頼む。security-reviewer の ❌ は、設計のロールが直したあと 1 回だけ見せ直す
 
   見せ直しの結果が ❌ のときは、見せ直さず、両方の結果を添えて設計のロールに直しを頼み、続く失敗の扱いに従う。
 

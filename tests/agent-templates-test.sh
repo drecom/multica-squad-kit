@@ -1386,7 +1386,7 @@ grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
 echo 'PASS templates: 手引きの表の設計の行が Opus 5.6・Opus 5.6・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
 grep -qxF -- '- 設計のロールの Opus 5.6' "$root/manual.md"
-grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー、QA、Claude の実装と修正に加え、Claude Code だけの構成では 4 つのレビューと Dependabot の確認も含む' "$root/manual.md"
+grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー・QA・Claude の実装と修正・Claude 側の 4 つのレビューと、Claude Code だけの構成の Dependabot の確認' "$root/manual.md"
 absent -F 'ほかの Claude のロールの Sonnet 5.6' "$root/manual.md"
 [[ $(grep -cF 'Sonnet 5.6' "$root/manual.md") -eq 2 ]]
 grep -qxF -- '更新を見送っても、要件定義と最上位の Fable 5.2 は条件の対象のままである。拡張ではロールのモデルを置き換えられない。Sonnet 5.6 で動くロールは、この条件の対象ではない。' "$root/manual.md"
