@@ -157,27 +157,58 @@ fixture issue-runs comment | jq '[. + {trigger_comment_id:"merge-1",delivered_co
 check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 echo 'PASS update-branch: 引用だけのマージの依頼は、実行の一覧で着手を確認してから依頼済みとする'
 
-prepare
-jq '.[0] as $base | [
-	$base + {id:"codex-sec",name:"demo-codex-security-reviewer-test",model:"gpt-5",archived_at:null},
-	$base + {id:"claude-sec",name:"demo-claude-security-reviewer-test",model:"claude-opus-4",archived_at:null}]' "$test_dir/agents.base.json" >"$test_dir/agents.json"
-fixture squad-member-list | jq '. as $base | [
-	$base + {member_type:"agent",member_id:"codex-sec"},
-	$base + {member_type:"agent",member_id:"claude-sec"}]' >"$test_dir/members.json"
-jq -s --arg head "$old_head" '
-	def comment($id; $time; $author; $text):
-		.[0] + {id:$id, author_type:"agent", author_id:$author, created_at:$time, content:$text};
-	[comment("final-1"; "2026-01-01T00:00:00Z"; "orchestrator";
-		"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つロール: [@s](mention://agent/codex-sec)"),
-	 (comment("retry-1"; "2026-01-01T00:01:00Z"; "orchestrator";
-		"[@s](mention://agent/claude-sec) 頼み直します。\n\n代わりのロール: codex-sec claude-sec") + {parent_id:"final-1"}),
-	 comment("decide-1"; "2026-01-01T00:02:00Z"; "claude-sec"; "返事の待ち: 次の依頼を決めます"),
-	 comment("merge-1"; "2026-01-01T00:03:00Z"; "claude-sec";
-		"> マージの依頼: " + $head + "\n> 前の回: final-1")]' \
-	"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
-fixture issue-runs comment | jq '[. + {trigger_comment_id:"merge-1",delivered_comment_ids:[]}]' >"$test_dir/runs.json"
+substitute_decided_round() {
+	prepare
+	jq '.[0] as $base | [
+		$base + {id:"codex-sec",name:"demo-codex-security-reviewer-test",model:"gpt-5",archived_at:null},
+		$base + {id:"claude-sec",name:"demo-claude-security-reviewer-test",model:"claude-opus-4",archived_at:null}]' "$test_dir/agents.base.json" >"$test_dir/agents.json"
+	fixture squad-member-list | jq '. as $base | [
+		$base + {member_type:"agent",member_id:"codex-sec"},
+		$base + {member_type:"agent",member_id:"claude-sec"}]' >"$test_dir/members.json"
+	jq -s --arg head "$old_head" '
+		def comment($id; $time; $author; $text):
+			.[0] + {id:$id, author_type:"agent", author_id:$author, created_at:$time, content:$text};
+		[comment("final-1"; "2026-01-01T00:00:00Z"; "orchestrator";
+			"見直しの種類: 最終レビュー\n確認するコミット: " + $head + "\n返事を待つロール: [@s](mention://agent/codex-sec)"),
+		 (comment("retry-1"; "2026-01-01T00:01:00Z"; "orchestrator";
+			"[@s](mention://agent/claude-sec) 頼み直します。\n\n代わりのロール: codex-sec claude-sec") + {parent_id:"final-1"}),
+		 comment("decide-1"; "2026-01-01T00:02:00Z"; "claude-sec"; "返事の待ち: 次の依頼を決めます"),
+		 comment("merge-1"; "2026-01-01T00:03:00Z"; "claude-sec";
+			"> マージの依頼: " + $head + "\n> 前の回: final-1")]' \
+		"$test_dir/comment-prototype.json" >"$test_dir/comments.json"
+	fixture issue-runs comment | jq '[. + {trigger_comment_id:"merge-1",delivered_comment_ids:[]}]' >"$test_dir/runs.json"
+}
+
+substitute_decided_round
 check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 echo 'PASS update-branch: 代わりのロールが決めた回のあとに、そのロールが書いたマージの依頼も、実行の一覧で着手を確認して依頼済みと読む'
+
+unreadable_expect="取り込み: 未確認 head: $old_head"
+cp "$test_dir/squads.json" "$test_dir/squads.saved.json"
+cp "$test_dir/task.json" "$test_dir/task.saved.json"
+
+substitute_decided_round
+rm "$test_dir/members.json"
+check_update "$unreadable_expect" 0 --leader orchestrator
+echo 'PASS update-branch: 代わりのロールの回で、ロールの一覧の読み取り（メンバー一覧）が失敗したら、取り込まず未確認'
+
+substitute_decided_round
+rm "$test_dir/agents.json"
+check_update "$unreadable_expect" 0 --leader orchestrator
+echo 'PASS update-branch: 代わりのロールの回で、ロールの一覧の読み取り（エージェント）が失敗したら、取り込まず未確認'
+
+substitute_decided_round
+rm "$test_dir/squads.json"
+check_update "$unreadable_expect" 0 --leader orchestrator
+cp "$test_dir/squads.saved.json" "$test_dir/squads.json"
+echo 'PASS update-branch: 代わりのロールの回で、スクワッドの一覧を読めなければ、取り込まず未確認'
+
+substitute_decided_round
+jq '.assignee_type = "agent" | .assignee_id = "implementer"' "$test_dir/task.json" >"$test_dir/agent-task.json"
+mv "$test_dir/agent-task.json" "$test_dir/task.json"
+MULTICA_AGENT_ID=implementer check_update "$unreadable_expect" 0 --leader orchestrator
+cp "$test_dir/task.saved.json" "$test_dir/task.json"
+echo 'PASS update-branch: 代わりのロールの回で、担当がロールのタスクをリーダーでないロールが実行したら、取り込まず未確認'
 
 prepare
 jq '. += [ (.[0] | .id="second-squad" | .leader_id="other-leader") ]' "$test_dir/squads.json" >"$test_dir/two-squads.json"

@@ -1586,8 +1586,11 @@ diff_roles() {
 }
 
 join_keys() {
-	local IFS=、
-	printf '%s' "$*"
+	local key out=''
+	for key in "$@"; do
+		out+=${out:+、}$key
+	done
+	printf '%s' "$out"
 }
 
 select_again() {
