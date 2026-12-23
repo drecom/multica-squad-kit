@@ -37,6 +37,7 @@ skills: squad-handoff, verify
 | --- | --- |
 | タスクを受け取った | `role-implementer.md` の「受け取ったら最初に確認すること」 |
 | 短縮フローのタスクを実装する | `role-implementer.md` の「短縮フローの実装」 |
+| `組み直し: フェーズ <N>` の依頼を受けた | `role-implementer.md` の「組み直しの実装」 |
 | バグのタスクを直す | `role-implementer.md` の「バグの再現のテスト」 |
 | コードやテストを書く・push の前 | `work-check.md` の「コメントを書かない」「落ちたテストを書き換えるとき」、`code-principles.md` |
 | コミットしたあと、push の前に見直す | `role-implementer.md` の「push の前の照合」、`work-check.md` の「push の前の設計との照合」「見直し」「見直しロールの呼び方（Codex）」 |

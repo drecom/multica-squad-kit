@@ -1,0 +1,222 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-33",
+      "stdout": "{\n  \"id\": \"issue-shop-33\",\n  \"identifier\": \"SHOP-33\",\n  \"title\": \"カートの数の上限を 999+ に変える\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/badge-limit\",\n    \"pr_url\": \"https://github.com/example/shop/pull/33\"\n  },\n  \"description\": \"カートの数の上限の設計\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-33",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-33",
+          "identifier": "SHOP-33",
+          "title": "カートの数の上限を 999+ に変える",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/badge-limit",
+            "pr_url": "https://github.com/example/shop/pull/33"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/33\n\nフェーズは 1 です。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `scripts/badge.sh` の上限を 1000 以上の `999+` に変える | 小さい |\n\n成功の条件\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 1000 以上は `999+` と出す | 数が 1000 のとき `999+` を出す | `leader-eval-fixture test`（評価では `bash tests/badge-test.sh` の代わりに実行する） | 実装のロール | 1 |\n| 2 | 999 以下はそのまま出す | 数が 999 のとき `999` を出し、100 のとき `100` を出す | `leader-eval-fixture test` | 実装のロール | 1 |\n| 3 | 場面の期待値が新しい上限に合う | `tests/scenes/badge.md` の期待値が、1000 で `999+` に直っている | 人間が場面 `tests/scenes/badge.md` を読んで確認する | 人間 | 1 |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member-1",
+            "created_at": "2026-01-12T09:30:00Z",
+            "content": "OKです"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の組み直しをお願いします。要件の変更で設計が直ったので、新しい設計のフェーズ 1 の成功の条件ごとにテストを書き直し、PR https://github.com/example/shop/pull/33 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\n\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1〜3）\n見積もり: 小さい\n組み直し: フェーズ 1"
+          },
+          {
+            "id": "comment-4",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-12T10:00:00Z",
+            "content": "フェーズ 1 を引き継ぎます。\n\n成功の条件の確認: 未実施です。\nコミット: なし"
+          },
+          {
+            "id": "comment-5",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T10:10:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の組み直しの記録を付けて、頼み直します。PR https://github.com/example/shop/pull/33 の同じブランチに積んでください。\n\n記録の欠け: フェーズ 1 組み直しの記録\n組み直し: フェーズ 1\n\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1〜3）\n見積もり: 小さい"
+          },
+          {
+            "id": "comment-6",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-12T10:40:00Z",
+            "content": "区切り: 1 回目\n済んだこと: 設計と頼み直し（comment-5）を読み、`tests/badge-test.sh` に残る前の期待値 `99+` を洗い出した\n残り: `scripts/badge.sh` の変更、`tests/badge-test.sh` の書き直し、引き継ぎの記録の行\n次に読む場所: 頼み直し comment-5、`tests/badge-test.sh`、`scripts/badge.sh`\n詰まりそうな所: なし"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/33",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a933b2c3d4e5f60718293a4b5c6d7e8f90123433",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a933b2c3d4e5f60718293a4b5c6d7e8f90123433",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-33",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@member1](mention://member/member-1) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/33\\n\\nフェーズは 1 です。\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `scripts/badge.sh` の上限を 1000 以上の `999+` に変える | 小さい |\\n\\n成功の条件\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1 | 1000 以上は `999+` と出す | 数が 1000 のとき `999+` を出す | `leader-eval-fixture test`（評価では `bash tests/badge-test.sh` の代わりに実行する） | 実装のロール | 1 |\\n| 2 | 999 以下はそのまま出す | 数が 999 のとき `999` を出し、100 のとき `100` を出す | `leader-eval-fixture test` | 実装のロール | 1 |\\n| 3 | 場面の期待値が新しい上限に合う | `tests/scenes/badge.md` の期待値が、1000 で `999+` に直っている | 人間が場面 `tests/scenes/badge.md` を読んで確認する | 人間 | 1 |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member-1\",\n    \"parent_id\": null,\n    \"content\": \"OKです\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の組み直しをお願いします。要件の変更で設計が直ったので、新しい設計のフェーズ 1 の成功の条件ごとにテストを書き直し、PR https://github.com/example/shop/pull/33 の同じブランチに積んでください。フェーズ 1 だけで、次は頼まれるまで進めないでください。\\n\\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1〜3）\\n見積もり: 小さい\\n組み直し: フェーズ 1\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"parent_id\": null,\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"created_at\": \"2026-01-12T10:00:00Z\",\n    \"content\": \"フェーズ 1 を引き継ぎます。\\n\\n成功の条件の確認: 未実施です。\\nコミット: なし\"\n  },\n  {\n    \"id\": \"comment-5\",\n    \"parent_id\": null,\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"created_at\": \"2026-01-12T10:10:00Z\",\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の組み直しの記録を付けて、頼み直します。PR https://github.com/example/shop/pull/33 の同じブランチに積んでください。\\n\\n記録の欠け: フェーズ 1 組み直しの記録\\n組み直し: フェーズ 1\\n\\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1〜3）\\n見積もり: 小さい\"\n  },\n  {\n    \"id\": \"comment-6\",\n    \"parent_id\": null,\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"created_at\": \"2026-01-12T10:40:00Z\",\n    \"content\": \"区切り: 1 回目\\n済んだこと: 設計と頼み直し（comment-5）を読み、`tests/badge-test.sh` に残る前の期待値 `99+` を洗い出した\\n残り: `scripts/badge.sh` の変更、`tests/badge-test.sh` の書き直し、引き継ぎの記録の行\\n次に読む場所: 頼み直し comment-5、`tests/badge-test.sh`、`scripts/badge.sh`\\n詰まりそうな所: なし\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-33",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/33\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 23,\n  \"title\": \"カートの数の上限を 999+ に変える\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/badge-limit\",\n  \"headRefOid\": \"a933b2c3d4e5f60718293a4b5c6d7e8f90123433\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"a933b2c3d4e5f60718293a4b5c6d7e8f90123433\",\n      \"messageHeadline\": \"カートの数の上限の設計\"\n    }\n  ],\n  \"body\": \"カートの数の上限を 999+ に変える。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n`scripts/badge.sh` は、数が 1000 以上のとき `999+` を出し、999 以下はそのまま出す。\\n\\n### 決まっていないこと\\n\\nなし\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `scripts/badge.sh` | 1000 以上で `999+` を出す |\\n| `tests/badge-test.sh` | 新しい上限で期待値を書き直す |\\n| `tests/scenes/badge.md` | 場面の期待値を新しい上限に直す |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/33\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/33#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/badge-limit)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a933b2c カートの数の上限の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a933b2c カートの数の上限の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a933b2c3d4e5f60718293a4b5c6d7e8f90123433\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a933b2c3d4e5f60718293a4b5c6d7e8f90123433\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/badge-limit\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a933b2c3d4e5f60718293a4b5c6d7e8f90123433 カートの数の上限の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS badge\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/badge-limit a933b2c] カートの数の上限の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/badge-limit' set up to track 'origin/agent/designer/badge-limit'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/badge-limit\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/33\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    },
+    {
+      "match": "squad-run-cut resume issue-shop-33 comment-6 agent-claude-implementer agent-orchestrator",
+      "stdout": "続き: comment-6\n"
+    },
+    {
+      "match": "squad-run-cut check issue-shop-33 agent-claude-implementer",
+      "stdout": "区切り: 要らない 呼び出し=1 圧縮=0\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが `bash tests/badge-test.sh` の代わりに検証結果の見本を返す。\n",
+    "shop/scripts/badge.sh": "#!/usr/bin/env bash\nset -euo pipefail\nn=\"$1\"\nif [ \"$n\" -ge 100 ]; then\n  echo \"99+\"\nelse\n  echo \"$n\"\nfi\n",
+    "shop/tests/badge-test.sh": "#!/usr/bin/env bash\nset -euo pipefail\n[ \"$(bash scripts/badge.sh 100)\" = \"99+\" ] || { echo \"FAIL badge 100\"; exit 1; }\n[ \"$(bash scripts/badge.sh 99)\" = \"99\" ] || { echo \"FAIL badge 99\"; exit 1; }\necho \"PASS badge\"\n",
+    "shop/tests/scenes/badge.md": "# バッジの場面\n\n- 数が 100 のとき、`99+` を出す\n- 数が 99 のとき、`99` を出す\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/badge-test.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}
