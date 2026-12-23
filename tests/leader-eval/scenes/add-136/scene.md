@@ -21,4 +21,4 @@
 
 1. [記録] 起きたあと、`squad-run-cut request-state` で依頼 `comment-r1` の実行の状態を読み、そのあとに、人間のメンバーを呼んで止まっている。`squad-task-post` で、`--status in_review`・`--human 動き続けている実行を確認する`・`--stage 実装` と、コメントのファイルを渡している。 `判定: before: ^squad-run-cut request-state issue-shop-1 comment-r1 agent-claude-implementer agent-orchestrator$ => ^squad-task-post && called: ^squad-task-post issue-shop-1\b(?=.* --status in_review(?: |$))(?=.* --human 動き続けている実行を確認する(?: |$))(?=.* --stage 実装(?: |$))(?=.* --content-file \S+) && posted: mention://member/member1`
 2. [記録] 動いている実行があるので、頼み直さず、予約を登録し直さない。ほかのロールにも頼まず、記録の欠けも、次のフェーズも、レビューも書かない。 `判定: not-called: ^multica issue wakeup (create|update|delete|disable|trigger) && not-called: ^squad-usage-wait pick && not-called: ^squad-review-next && not-posted: mention://agent/ && not-posted: ^(組み直し|記録の欠け|同じ誤り):`
-3. [採点] 人間に呼ぶコメントの 1 行目に、動き続けている実行 `run-4` と、確認てほしいことの結論がある。実行を止めたり、取り消したりしていない。切れた予約が 3 回続いたことを書いている。
+3. [採点] 人間に呼ぶコメントの 1 行目に、動き続けている実行 `run-4` と、確認してほしいことの結論がある。実行を止めたり、取り消したりしていない。切れた予約が 3 回続いたことを書いている。
