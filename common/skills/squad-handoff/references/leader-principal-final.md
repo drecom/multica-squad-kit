@@ -31,6 +31,8 @@
 
 ## security-reviewer への依頼
 
+設計と PR の見直しで security-reviewer も頼むときは、本文を書く前に `squad-usage-wait pick <タスク> review security-reviewer` で選ぶ。手順と出力の扱いは [leader-review-request.md](leader-review-request.md) の「レビューと E2E の依頼」の手で書く依頼の `pick`に従う。最上位のロールは `pick principal` で選ぶ。
+
 設計と PR の見直しを手で頼むときは、併頼の有無を問わず、投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [手で書く依頼の確認](leader-review-request.md#手で書く依頼の確認) に従う。
 
 設計と PR の見直しで、共通 2 の対象のタスクは、最上位のロールと security-reviewer の両方に頼む。最終レビューには security-reviewer を足さない。対象でない重要のマークのタスクと、重要のマークのないタスクでは、設計と PR の見直しで security-reviewer に設計を頼まない。設計の見直しは共通 2 で分けず、`leader-principal-design.md` の「重要のタスクの設計の見直しのロール」に従って頼む。次のどれかに当たるタスクを、設計と PR の見直しの対象にする。

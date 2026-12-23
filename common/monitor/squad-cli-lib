@@ -398,6 +398,11 @@ squad_cli_contracts() {
             "path": "coalesced_comment_ids",
             "class": "optional",
             "nullable": true
+          },
+          {
+            "path": "failure_reason",
+            "class": "optional",
+            "nullable": true
           }
         ]
       },
@@ -418,6 +423,15 @@ squad_cli_contracts() {
         {
           "name": "coalesced_comment_ids-absent",
           "where": ". | has(\"coalesced_comment_ids\") | not"
+        },
+        {
+          "name": "failure_reason-present",
+          "where": ". | has(\"failure_reason\")",
+          "unavailable": "採取したタスクの実行に、失敗したものがなかった。同じ形のタスクの一覧（agent-tasks）は、失敗した実行にこの欄を持つ。契約は、欄のある応答を読める形にしておき、照らす側のテストで見本を使う。"
+        },
+        {
+          "name": "failure_reason-absent",
+          "where": ". | has(\"failure_reason\") | not"
         }
       ]
     },
@@ -3856,7 +3870,7 @@ def count_lines(text):
 
 FIXED_LINE_HEADS = (
     "返事を待つロール:", "見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:",
-    "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:", "頼み直さない観点:", "頼み直さなかった観点:",
+    "レビューの回:", "頼む範囲:", "振り分け:", "前の結果:", "代わりのロール:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:", "頼み直さない観点:", "頼み直さなかった観点:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
@@ -3962,7 +3976,7 @@ def stamp(text):
     return value
 
 
-REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "頼み直さない観点:")
+REQUEST_HEADS = ("見直しの種類:", "前の回:", "確認するコミット:", "観点:", "読む範囲:", "列挙を頼む箇所:", "レビューの回:", "頼む範囲:", "振り分け:", "前の結果:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "頼み直さない観点:")
 CONTROL_HEADS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
 LEADER_RECORD_HEADS = ("修正の依頼:", "手戻りの見直し:", "設計の変更:", "フロー:")
 KEEP_HEAD = "残す指摘:"
@@ -4062,12 +4076,47 @@ def mentions(i):
     return mentioned_agents(round_line(parsed[i]["placed"]))
 
 
+SUBSTITUTE = re.compile(r"代わりのロール: (\S+) (\S+)")
+substitution_cache = {}
+
+
+def round_leader(i):
+    return next((parsed[j]["author"] for j in chain_of(i) if parsed[j]["author"] in leaders), None)
+
+
+def substitutions(i):
+    if i not in substitution_cache:
+        base = []
+        for value in mentions(i):
+            if value not in base:
+                base.append(value)
+        views = data.get("viewpoints") or {}
+        leader = round_leader(i)
+        current = list(base)
+        swapped = []
+        seen = set()
+        for j in sequence:
+            info = parsed[j]
+            if pos[j] <= pos[i] or info["parent_id"] not in (i, parsed[i]["parent_id"]) or info["parent_id"] is None or not info["agent"] or info["author"] != leader or is_result(j):
+                continue
+            named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
+            for line in info["placed"]:
+                found = SUBSTITUTE.fullmatch(line)
+                if not found:
+                    continue
+                failed, new = found.groups()
+                view = views.get(failed)
+                if view is None or views.get(new) != view or view in seen or failed not in base or failed not in current or new in current or new not in named:
+                    continue
+                seen.add(view)
+                current[current.index(failed)] = new
+                swapped.append({"failed": failed, "new": new, "comment": j, "viewpoint": view})
+        substitution_cache[i] = (current, swapped)
+    return substitution_cache[i]
+
+
 def waited(i):
-    found = []
-    for value in mentions(i):
-        if value not in found:
-            found.append(value)
-    return found
+    return list(substitutions(i)[0])
 
 
 def round_kind(i):
@@ -4798,7 +4847,7 @@ elif mode == "state":
         last_result = {parsed[j]["author"]: j for j in results if parsed[j]["author"] in roles}
         requested = {}
         retry_triggers = {}
-        leader = next((parsed[j]["author"] for j in chain_of(r) if parsed[j]["author"] in leaders), None)
+        leader = round_leader(r)
         for j in agents:
             info = parsed[j]
             recovery = recovery_request(j)
@@ -4809,6 +4858,8 @@ elif mode == "state":
                 targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
                 if targets:
                     retry_triggers[j] = sorted(targets)
+        for entry in substitutions(r)[1]:
+            retry_triggers[entry["comment"]] = sorted(set(retry_triggers.get(entry["comment"], [])) | {entry["new"]})
         returned = {role for role, j in last_result.items() if role not in requested or pos[j] > pos[requested[role]]}
         epoch = max(requested.values(), key=pos.get) if requested else r
         current = lambda j: epoch_of(j, r) == epoch
@@ -4836,6 +4887,7 @@ elif mode == "state":
             "parent_id": parsed[r]["parent_id"],
             "recovery_requests": requested,
             "retry_triggers": retry_triggers,
+            "substitutions": substitutions(r)[1],
             "ready_ids": ready_ids,
             "claim_ids": sort(j for j in agents if not is_result(j) and has(j, CLAIM) and current(j)),
             "decide_ids": [j for _, j in records],
@@ -4847,6 +4899,19 @@ elif mode == "state":
         })
     elif problems:
         emit({"uncounted": problems})
+elif mode == "latest_result":
+    wanted = args[0]
+    views = data.get("viewpoints") or {}
+    found = None
+    for j in sequence:
+        info = parsed[j]
+        if not info["agent"] or views.get(info["author"]) != wanted:
+            continue
+        round_id = field(j, RESULT)
+        if round_id is not None and round_id in parsed and parse_result(info["placed"], round_id) is not None:
+            found = j
+    if found is not None:
+        emit({"id": found, "author": parsed[found]["author"]})
 elif mode == "notice":
     squad_id, trigger, wanted = args[0], args[1] or None, args[2:]
     claim_line = re.compile(NOMINATION + r" (\S+) (\S+)")
@@ -4947,11 +5012,31 @@ squad_cli_control() {
 		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_record
 		return
 	fi
-	local mode=$1 comments=$2 leaders=$3 principals=$4
+	local mode=$1 comments=$2 leaders=$3 principals=$4 viewpoints
 	shift 4
-	jq -c --argjson leaders "$leaders" --argjson principals "$principals" \
-		'{comments: ., leaders: $leaders, principals: $principals}' <<<"$comments" \
+	viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
+	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments")
+	jq -c --argjson leaders "$leaders" --argjson principals "$principals" --argjson viewpoints "$viewpoints" \
+		'{comments: ., leaders: $leaders, principals: $principals, viewpoints: $viewpoints}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
+}
+
+squad_cli_viewpoints_of_roster() {
+	jq -c "$SQUAD_CLI_VIEWPOINT_JQ"' [.roles | to_entries[] | {key: .value.id, value: (.key | viewpoint_of)}] | from_entries' <<<"$1"
+}
+
+squad_cli_viewpoints_of_comments() {
+	local issue roster
+	if ! jq -e 'any(.[]?; (.content // "") | contains("代わりのロール:"))' <<<"$1" >/dev/null 2>&1; then
+		printf '{}\n'
+		return 0
+	fi
+	issue=${SQUAD_CLI_VIEWPOINT_ISSUE:-}
+	if [[ -n $issue ]] && roster=$(squad_cli_read_roster_for_caller "$issue" 2>/dev/null); then
+		squad_cli_viewpoints_of_roster "$roster"
+	else
+		printf '{}\n'
+	fi
 }
 
 squad_cli_merge_requested() {
@@ -5014,10 +5099,12 @@ squad_cli_read_range_check() {
 
 squad_cli_scope() {
 	local comments=$1 leaders=$2 request=$3 role=$4
-	jq -c --argjson leaders "$leaders" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
+	local viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
+	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments")
+	jq -c --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
 		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
+		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 

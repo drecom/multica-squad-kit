@@ -1511,9 +1511,14 @@ request() {
 		select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	fi
 	local selected=$SELECTED reason=$SELECT_REASON carried=$CARRIED
-	local role_keys
-	role_keys=$(role_keys_of "$roster" "$selected") || fail '観点のロールをロールの一覧から決められない'
-	review_usage "$issue" "$role_keys" --via request --commit "$commit"
+	local role_keys switched_lines='' pick_lines=''
+	review_usage "$issue" "$selected" --via request --commit "$commit"
+	role_keys=$(jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$selected" --argjson roster "$roster" \
+		'[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
+		| [$selected[] as $v | first($rows[] | select(.[0] == $v) | .[1]) | select($roster.roles[.] != null)]
+		| select(length == ($selected | length))') || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+	switched_lines=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true)
+	pick_lines=$(grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
 
 	while IFS= read -r id; do
 		name=$(jq -r --arg role "$id" '.roles[$role].name' <<<"$roster")
@@ -1529,6 +1534,12 @@ request() {
 		[[ $unmatched == 0 ]] || previous=
 	fi
 	request_lines=$(jq -c .lines <<<"$request_lines")
+	local switched_views
+	switched_views=$(jq -Rn '[inputs | capture("^前の結果: (?<v>[^ ]+) ").v]' <<<"$switched_lines" 2>/dev/null || echo '[]')
+	[[ -n $switched_lines ]] || switched_views='[]'
+	if [[ -n $previous && $(jq length <<<"$switched_views") != 0 ]]; then
+		previous=
+	fi
 	if [[ -n $previous ]]; then
 		local repo compare cmp_status
 		repo=$(jq -r .repo <<<"$pr")
@@ -1553,6 +1564,8 @@ request() {
 		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		jq -r '.[] | "頼み直さない観点: \(.key) \(.commit)"' <<<"$carried"
+		[[ -z $switched_lines ]] || printf '%s\n' "$switched_lines"
+		[[ -z $pick_lines ]] || printf '%s\n' "$pick_lines"
 		printf '対象の PR: %s\n' "$url"
 		jq -r '.[]' <<<"$request_lines"
 		[[ -z $range_lines ]] || printf '%s\n' "$range_lines"
@@ -1590,6 +1603,7 @@ review_usage() {
 	0)
 		rm -f -- "$PWD/tmp/review-next-usage.$$"
 		REVIEW_USAGE_LINE=$(grep -m1 '^使用率の確認: ' <<<"$out" || true)
+		REVIEW_USAGE_OUT=$out
 		return 0 ;;
 	3 | 4)
 		rm -f -- "$PWD/tmp/review-next-usage.$$"
@@ -2664,6 +2678,10 @@ check_body() {
 	fi
 	echo '本文: 読める'
 }
+
+case ${1:-} in
+request | decide | diagnose) export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-} ;;
+esac
 
 case ${1:-} in
 request)

@@ -19,6 +19,7 @@
 `直したあとの返し先: スクワッド` の依頼を受けた設計のロールは、直したあとスクワッドへ返す。受け取ったら、security-reviewer だけに直した設計を見せ直す。
 
 - 依頼のコメントに、元の依頼と同じ `見直しの種類:` の行、`見せ直し: 1 回目` の行、security-reviewer だけの `返事を待つロール:` の行、直したコミットの `確認するコミット:` と、直した設計の `設計の版:` の行を置く
+- 本文を書く前に `squad-usage-wait pick <タスク> review security-reviewer` を実行する。手順と出力の扱いは [leader-review-request.md](leader-review-request.md) の「レビューと E2E の依頼」の手で書く依頼の `pick`に従う
 - 投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う
 - 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <security-reviewer の ID>` を実行する
 

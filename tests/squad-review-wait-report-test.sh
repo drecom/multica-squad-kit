@@ -40,7 +40,7 @@ for state in failed cancelled; do
 		run_fixture "$a" completed "$round_ts"
 		run_fixture "$b" "$state" "$round_ts" '利用上限'
 	} | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。\n'"返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"
+	check_status $'返事の待ち: 集計できない結果の再報告を頼む\n`squad-review-wait recover test-issue <きっかけのコメント>` を実行する。\n'"返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-qa-test: ${state}（利用上限）"$'\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 done
 echo 'PASS status: 同じ秒に始まった 2 ロールのうち、返したロールを除いて失敗・取り消しのロールだけを頼み直す'
 

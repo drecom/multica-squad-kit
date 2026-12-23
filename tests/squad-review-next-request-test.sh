@@ -58,7 +58,7 @@ for side in claude- codex-; do
 	set_files src/run.sh:web/run.tsx
 	run
 	expect_request 'code-reviewer、ux-reviewer、qa' '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
-	[[ $(<"$test_dir/review-pick-calls") == "pick test-issue review ${side}code-reviewer ${side}ux-reviewer qa --via request --commit $sha" ]] || fail "使用率の確認の引数: $(<"$test_dir/review-pick-calls")"
+	[[ $(<"$test_dir/review-pick-calls") == "pick test-issue review code-reviewer ux-reviewer qa --via request --commit $sha" ]] || fail "使用率の確認の引数: $(<"$test_dir/review-pick-calls")"
 	reset
 	set_roster orchestrator "${side}code-reviewer" "${side}ux-reviewer" "${side}security-reviewer" "${side}performance-reviewer" qa
 	set_files src/run.sh:data/old.bin

@@ -35,9 +35,9 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
-	echo '終了 5: proceed・recover・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
-	echo 'recover の終了 3: 頼むロールのランタイムが上限に達していて、再報告を頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | retry <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '終了 5: proceed・recover・retry・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
+	echo 'recover と retry の終了 3: 頼むロールのランタイムが上限に達していて、頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
 	exit 2
 }
 
@@ -157,6 +157,84 @@ recover() {
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
 	[[ $posted == true ]] || recovery_reasons "$round" "$scoped"
+}
+
+retry() {
+	local issue=$1 trigger=$2 comments round round_id runs counts candidates squad roster views plan out err status=0 wait_line
+	local body mentions='' name id post_status posted ids_json watching
+	local -a ids=() watch_ids=()
+	squad_cli_reply_parent "$issue" "$trigger" || return $?
+	comments=$(comments_of "$issue") || return 1
+	round=$(current_round "$issue" "$comments") || return 1
+	[[ -n $round ]] || { retry_refusal '回がない'; return 0; }
+	[[ $(jq '.next_ids | length' <<<"$round") == 0 ]] || { retry_refusal '次の依頼を書き済み'; return 0; }
+	round_id=$(jq -er .id <<<"$round") || return 1
+	runs=$(squad_cli_read issue-runs "$issue") || return 1
+	counts=$(failed_counts "$comments" "$round" "$runs") || return 1
+	candidates=$(jq -r '.[] | select(.count < 2) | .id' <<<"$counts") || return 1
+	[[ -n $candidates ]] || { retry_refusal '頼み直すロールがいない（実行が失敗か取り消しで終わり、まだ頼み直していないロールがない）'; return 0; }
+	squad=$(squad_for_round "$comments" "$round_id") || return 1
+	if ! jq -e --arg agent "${MULTICA_AGENT_ID:-}" '.leader_id == $agent' <<<"$squad" >/dev/null; then
+		echo '頼み直しを頼めるのは、この回のスクワッドのリーダーです。' >&2
+		return 1
+	fi
+	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$squad")") || return 1
+	while IFS= read -r id; do
+		[[ -z $id ]] || ids+=("$id")
+	done <<<"$candidates"
+	mkdir -p tmp || return 1
+	err=$(mktemp tmp/review-wait-retry.XXXXXX) || return 1
+	out=$("$script_dir/squad-usage-wait" pick "$issue" review "${ids[@]}" --via retry 2>"$err") || status=$?
+	case $status in
+	0) rm -f -- "$err" ;;
+	3 | 4)
+		rm -f -- "$err"
+		wait_line=$(grep -m1 '^使用率の待ち:' <<<"$out" || true)
+		[[ -n $wait_line ]] || { echo '使用率の待ちの行を読めない（squad-usage-wait pick）' >&2; return 1; }
+		printf '%s\n' "$wait_line"
+		return "$status" ;;
+	*)
+		cat -- "$err" >&2
+		rm -f -- "$err"
+		echo "頼むロールの使用率を確認できない（squad-usage-wait pick が ${status} で終わった）" >&2
+		return 1 ;;
+	esac
+	views=$(squad_cli_viewpoints_of_roster "$roster") || return 1
+	ids_json=$(printf '%s\n' "${ids[@]}" | jq -R . | jq -sc .) || return 1
+	plan=$(jq -nec --arg out "$out" --argjson roster "$roster" --argjson views "$views" --argjson ids "$ids_json" '
+		[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ") | {viewpoint: .[0], key: .[1]}] as $rows
+		| [$rows[] | . as $r | {viewpoint, key, new: $roster.roles[.key].id, name: $roster.roles[.key].name,
+			failed: first($ids[] | select($views[.] == $r.viewpoint))}]
+		| select(length == ([$ids[] | $views[.]] | unique | length) and all(.[]; .new != null and .failed != null))') ||
+		{ echo '頼み直すロールを決められない（squad-usage-wait pick の ロール: の行）' >&2; return 1; }
+	while IFS=$'\t' read -r id name; do
+		mentions+="${mentions:+ }[@${name}](mention://agent/${id})"
+	done < <(jq -r '[.[] | [.new, .name]] | unique[] | @tsv' <<<"$plan")
+	body=$(mktemp tmp/review-wait-retry.XXXXXX) || return 1
+	trap "$(printf 'rm -f -- %q' "$body")" EXIT
+	{
+		printf '%s 実行が失敗か取り消しで終わったため、頼み直します。\n\n' "$mentions"
+		jq -r '.[] | select(.failed != .new) | "代わりのロール: \(.failed) \(.new)"' <<<"$plan"
+		grep '^前の結果: ' <<<"$out" || true
+	} >"$body" || return 1
+	post_status=0
+	posted=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
+		--idempotency-key "squad-review-retry-$round_id-$(printf '%s' "$candidates" | cksum | cut -d' ' -f1)") || post_status=$?
+	if ((post_status != 0)); then
+		((post_status != 5)) || printf '%s\n' "$posted"
+		return "$post_status"
+	fi
+	while IFS= read -r id; do
+		[[ -n $id ]] || continue
+		watching=$(jq -r --arg id "$id" --argjson plan "$plan" '(first($plan[] | select(.failed == $id) | .new)) // $id' <<<'null') || return 1
+		watch_ids+=("$watching")
+	done < <(jq -r '.waiting[]' <<<"$round")
+	watch "$issue" "$trigger" "${watch_ids[@]}" >/dev/null || { echo '頼み直しは書いたが、返事の待ちの監視を入れ直せない（squad-review-wait watch が失敗した）' >&2; return 1; }
+	jq -r '"頼み直しの依頼: " + .id' <<<"$posted"
+}
+
+retry_refusal() {
+	printf '頼み直しを頼まない: %s\n' "$1"
 }
 
 recovery_usage() {
@@ -336,10 +414,35 @@ reply_list() {
 		| [.replies[] | . + {name: ($key_of[.role] // .role)}]' <<<"$round" | squad_cli_reply_rows
 }
 
+tied_comments() {
+	jq -c --argjson round "$2" '
+		reduce (.[] | select(.ts >= $round.ts)) as $c ([$round.id];
+			if ($c.parent_id != null and index($c.parent_id) != null) then . + [$c.id] else . end)
+		| . + [($round.substitutions // [])[].comment] | unique' <<<"$1"
+}
+
+failed_counts() {
+	local comments=$1 round=$2 runs=$3 tied
+	tied=$(tied_comments "$comments" "$round") || return 1
+	jq -c --argjson round "$round" --argjson tied "$tied" '
+		def ts: . as $t
+			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
+			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
+		def tied_run: ((.trigger_comment_id as $t | $tied | index($t) != null)
+			or (.delivered_comment_ids | any(. as $d | $tied | index($d) != null)));
+		def bad: .status == "failed" or .status == "cancelled";
+		map(. + {ts: (.created_at | ts)}) as $runs
+		| [($round.waiting - $round.returned)[] as $id
+			| ([$id] + [($round.substitutions // [])[] | select(.new == $id) | .failed]) as $group
+			| ([$runs[] | select(.agent_id == $id and tied_run)] | sort_by(.ts) | last) as $latest
+			| select($latest != null and ($latest | bad) and $round.recovery_requests[$id] == null)
+			| {id: $id, count: ([$runs[] | select((.agent_id as $a | $group | index($a) != null) and bad and tied_run)] | length)}]' <<<"$runs"
+}
+
 round_status() {
 	local issue=$1 comments=$2 round=$3 timeout=$4 recovery_role=$5
-	local missing runs latest id state lines='' failed=false retried=false guided=false now started name round_id started_ts tied candidates scoped outstanding
-	local request execution error unanswered=''
+	local missing runs latest id state lines='' failed=false retried=false guided=false now started name round_id tied candidates scoped outstanding
+	local request execution error unanswered='' counts
 	missing=$(missing_of "$round")
 	if [[ -z $missing && $(jq '(.next_ids | length) == 0 and (.unreadable | length) > 0' <<<"$round") == true ]] &&
 		{ [[ $(jq '(.claim_ids + .ready_ids) | length' <<<"$round") != 0 ]] || ! deciding "$round"; }; then
@@ -394,10 +497,7 @@ round_status() {
 		guided=true
 	fi
 	round_id=$(jq -r .id <<<"$round")
-	started_ts=$(jq .ts <<<"$round")
-	tied=$(jq -c --arg round "$round_id" --argjson started "$started_ts" '
-		reduce (.[] | select(.ts >= $started)) as $c ([$round];
-			if ($c.parent_id != null and index($c.parent_id) != null) then . + [$c.id] else . end)' <<<"$comments")
+	tied=$(tied_comments "$comments" "$round") || return 1
 	latest=$(jq --argjson tied "$tied" '
 		def ts: . as $t
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
@@ -413,19 +513,13 @@ round_status() {
 			  else .status + (if .error != null and .error != "" then "（" + .error + "）" else "" end) end' <<<"$latest")
 		name=$(agent_name "$id") || return 1
 		lines+="- ${name}: ${state}"$'\n'
-		if jq -e --arg id "$id" '.recovery_requests[$id] == null' <<<"$round" >/dev/null &&
-			jq -e --arg id "$id" 'any(.[]; .agent_id == $id and (.status == "failed" or .status == "cancelled"))' <<<"$latest" >/dev/null; then
-			failed=true
-			if jq -e --arg id "$id" --argjson tied "$tied" '
-				[.[] | select(.agent_id == $id and (.status == "failed" or .status == "cancelled")
-					and ((.trigger_comment_id as $t | $tied | index($t) != null)
-						or (.delivered_comment_ids | any(. as $d | $tied | index($d) != null))))] | length >= 2' <<<"$runs" >/dev/null; then
-				retried=true
-			fi
-		fi
 	done <<<"$missing"
+	counts=$(failed_counts "$comments" "$round" "$runs") || return 1
+	[[ $(jq length <<<"$counts") == 0 ]] || failed=true
+	[[ $(jq 'any(.[]; .count >= 2)' <<<"$counts") != true ]] || retried=true
 	if [[ $failed == true && $retried == false ]]; then
 		printf '返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n%s' "$lines"
+		printf '`squad-review-wait retry %s <きっかけのコメント>` を実行する。\n' "$issue"
 		guided=true
 	fi
 	printf '%s' "$unanswered"
@@ -957,6 +1051,10 @@ proceed() {
 }
 
 case ${1:-} in
+watch | unwatch | status | proceed | notice | recover | retry | scope | report) export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-} ;;
+esac
+
+case ${1:-} in
 watch)
 	(($# >= 4)) || usage
 	watch "${@:2}" || { status=$?; ((status != 2)) || usage; exit "$status"; }
@@ -983,6 +1081,10 @@ notice)
 recover)
 	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
 	recover "$2" "$3"
+	;;
+retry)
+	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage
+	retry "$2" "$3"
 	;;
 scope)
 	[[ $# == 3 && -n $2 && -n $3 && $2 != -* && $3 != -* ]] || usage

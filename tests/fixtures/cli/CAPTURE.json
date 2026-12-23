@@ -61,6 +61,10 @@
     {
       "name": "coalesced_comment_ids-absent",
       "count": 70
+    },
+    {
+      "name": "failure_reason-absent",
+      "count": 70
     }
   ],
   "issue-wakeups": [

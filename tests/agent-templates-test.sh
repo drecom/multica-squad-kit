@@ -1235,7 +1235,15 @@ dispatch = section("leader-dispatch", "`principal` では、依頼に `前の回
 assert "(leader-principal-final.md#見る範囲)" in dispatch
 manual = section("leader-review-request", "## 手で書く依頼の確認", "## 他のきっかけで起きたとき")
 assert manual.count(check) == 1
-zip_request = section("leader-review-request", "ZIP では本文を手で書く", "## 確認したコミットの照合")
+pick_review = "squad-usage-wait pick <タスク> review"
+for name in ("leader-principal-design", "leader-principal-final", "leader-principal-reshow", "leader-principal-pick", "leader-review-request"):
+    text = (refs / (name + ".md")).read_text()
+    assert pick_review in text, name
+retry_section = section("leader-review-request", "`失敗か取り消しのロールを 1 回だけ頼み直す` と出たら", "\n## ")
+assert "squad-review-wait retry <タスク> <きっかけのコメント>" in retry_section and "代わりのロール:" in retry_section
+assert "squad-review-wait retry" in section("leader-dispatch", "経路:", "\n\n") or "squad-review-wait retry" in (refs / "leader-dispatch.md").read_text()
+assert "前の結果:" in (refs / "review-common.md").read_text()
+zip_request = section("leader-review-request", "ZIP では、上の `pick` を実行してから本文を手で書く", "## 確認したコミットの照合")
 assert zip_request.index("(#手で書く依頼の確認)") < zip_request.index("squad-review-wait watch")
 
 assert "squad-review-next diagnose" in section("leader-principal-diagnose", "## 診断を頼む")

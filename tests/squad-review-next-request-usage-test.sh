@@ -31,3 +31,16 @@ expect_status 1
 expect_no_comment
 grep -qF '頼むロールの使用率を確認できない' "$test_dir/err" || fail "理由が違う: $(<"$test_dir/err")"
 echo 'PASS review-next: request は、使用率の確認が失敗したら依頼を書かずに終了 1'
+
+reset
+set_roster orchestrator claude-code-reviewer codex-code-reviewer
+set_files src/run.sh:docs/run.md
+printf '%s\n' 'ロール: code-reviewer claude-code-reviewer' '前の結果: code-reviewer [comment-9](#comment-comment-9)' '振り分け: code-reviewer Claude 側を選んだ（Codex は週 85%）' '使用率の確認: review は待たない（頼むロール: code-reviewer）。上限に達した枠はない' >"$test_dir/review-pick-out"
+run
+expect_status 0
+body=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
+[[ $body == *'返事を待つロール: [@demo-claude-code-reviewer-test](mention://agent/claude-code-reviewer)'$'\n'* ]] || fail "ロールの行が違う: $body"
+[[ $body == *$'\n前の結果: code-reviewer [comment-9](#comment-comment-9)\n振り分け: code-reviewer Claude 側を選んだ（Codex は週 85%）\n対象の PR:'* ]] || fail "前の結果と振り分けの行を写していない: $body"
+[[ $body != *'見る範囲:'* ]] || fail "側が変わったのに見る範囲を書いた: $body"
+[[ $(<"$test_dir/watch-calls") == 'watch test-issue trigger-1 claude-code-reviewer' ]] || fail "監視の引数が違う: $(<"$test_dir/watch-calls")"
+echo 'PASS review-next: request は、振り分けの ロール: の行のエージェントを呼んで監視し、前の結果と振り分けの行を依頼に写し、側が変わるときは見る範囲を書かない'

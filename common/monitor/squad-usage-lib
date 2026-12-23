@@ -2,6 +2,19 @@
 # multica-squad-kit-managed
 source "$(dirname "${BASH_SOURCE[0]}")/squad-cli-lib"
 
+LIMIT_ERROR_JQ='
+	def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
+	"(?:\\x27|’)" as $q
+	| ("^You" + $q + "ve hit your (?<model>5-hour|weekly|[A-Za-z][A-Za-z0-9 .-]*) limit · resets [^.\\t\\r\\n]+(?:\\. Switch to another model, or manage usage credits at https://claude\\.ai/settings/usage(?:\\?from=[a-z_]+)?, to continue\\.)?$") as $hit
+	| ("^You" + $q + "ve reached your (?<model>[A-Za-z][A-Za-z0-9 .-]*) limit\\. Switch to another model to continue\\.$") as $reached
+	| "^Your workspace is out of credits\\. Ask your workspace owner to refill in order to continue\\.$" as $credits
+	| (if type == "string" then trimmed else "" end) as $e
+	| if ($e | test($credits)) then {runtime: "codex", model: ""}
+	elif ($e | test($hit)) then {runtime: "claude", model: ($e | capture($hit) | .model)}
+	elif ($e | test($reached)) then {runtime: "claude", model: ($e | capture($reached) | .model)}
+	else null end
+'
+
 usage_epoch_format() {
 	python3 - "$1" "$2" <<'PY'
 import sys
