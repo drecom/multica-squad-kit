@@ -1376,13 +1376,13 @@ sys.path.insert(0, str(work))
 from helpers import *
 
 roles = {name: improve.ROLE_LINE.search((root / "common" / "agents" / f"{name}.md").read_text(encoding="utf-8")).group(1).strip()
-         for name in ("orchestrator", "claude-implementer", "code-reviewer", "claude-planner")}
+         for name in ("orchestrator", "claude-implementer", "claude-code-reviewer", "claude-planner")}
 project, other, squad = uid(1), uid(2), uid(3)
 leader, implementer, reviewer, stranger, planner, watcher, sweeper, human = (uid(n) for n in (4, 5, 6, 7, 8, 9, 10, 11))
 world = {"counter": 0, "serial": 0, "run_page": 2, "watcher": watcher, "squad": {"id": squad, "leader_id": leader},
          "members": [{"member_id": leader, "member_type": "agent", "role": roles["orchestrator"]},
                      {"member_id": implementer, "member_type": "agent", "role": roles["claude-implementer"]},
-                     {"member_id": reviewer, "member_type": "agent", "role": roles["code-reviewer"]},
+                     {"member_id": reviewer, "member_type": "agent", "role": roles["claude-code-reviewer"]},
                      {"member_id": planner, "member_type": "agent", "role": roles["claude-planner"]},
                      {"member_id": human, "member_type": "member", "role": "member"}],
          "runs": {}, "issues": {}, "comments": {}, "attachments": {}, "repository": "drecom/multica-squad-kit", "pulls": []}

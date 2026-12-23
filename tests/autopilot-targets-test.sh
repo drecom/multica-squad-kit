@@ -239,7 +239,7 @@ mc() {
 project_id=project-a
 project_work=$test_dir/expansion
 mkdir -p "$project_work"
-enabled='security-reviewer dependabot-merger usage-monitor'
+enabled='codex-security-reviewer dependabot-merger usage-monitor'
 selected_repositories='[{"repository":"example/wiki","url":"https://github.com/example/wiki"},{"repository":"example/app","url":"https://github.com/example/app"}]'
 project_resources
 records=$(jq -n --arg roles "$template_roles" 'reduce ($roles|split(" ")[]) as $role ({}; .[$role]={id:("id-"+$role),name:("demo-"+$role+"-owner")})')
@@ -277,7 +277,7 @@ cat >"$exp_ext/autopilots.md" <<'DEFINITION'
 ## Extra check {{project_key}} {{repository}}
 
 - 範囲: `repository`
-- 担当: {{agent.security-reviewer.name}}
+- 担当: {{agent.codex-security-reviewer.name}}
 - 実行: `run_only`
 - スケジュール: `0 9 * * 3`（Asia/Tokyo）
 
@@ -305,7 +305,7 @@ ext = Path(sys.argv[1])
 scan = """## DAST の結果の確認 {{project_key}} {{repository}}
 
 - 範囲: `repository`
-- 担当: {{agent.security-reviewer.name}}
+- 担当: {{agent.codex-security-reviewer.name}}
 - 実行: `run_only`
 - スケジュール: `0 9 * * 4`（Asia/Tokyo）
 

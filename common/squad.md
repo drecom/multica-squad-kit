@@ -23,12 +23,34 @@
 - Codex の最上位: {{agent.codex-principal.name}}
 <!-- ENDIF -->
 <!-- ENDIF -->
-- まず {{agent.code-reviewer.name}} がレビューし、修正のロールが直す
+- まずコードレビューがレビューし、修正のロールが直す
+<!-- IF claude-code-reviewer -->
+- コードレビュー（Claude）: {{agent.claude-code-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF codex-code-reviewer -->
+- コードレビュー（Codex）: {{agent.codex-code-reviewer.name}}
+<!-- ENDIF -->
 - 次のうち変更に合う観点だけを並行で頼み、指摘を修正のロールへ回す。全員の返事をそろえてから判断する
 - E2E: {{agent.qa.name}}
-- UX: {{agent.ux-reviewer.name}}。画面に触れない変更では頼まない
-- セキュリティ: {{agent.security-reviewer.name}}
-- パフォーマンス: {{agent.performance-reviewer.name}}
+- UX は画面に触れない変更では頼まない
+<!-- IF claude-ux-reviewer -->
+- UX（Claude）: {{agent.claude-ux-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF codex-ux-reviewer -->
+- UX（Codex）: {{agent.codex-ux-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF claude-security-reviewer -->
+- セキュリティ（Claude）: {{agent.claude-security-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF codex-security-reviewer -->
+- セキュリティ（Codex）: {{agent.codex-security-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF claude-performance-reviewer -->
+- パフォーマンス（Claude）: {{agent.claude-performance-reviewer.name}}
+<!-- ENDIF -->
+<!-- IF codex-performance-reviewer -->
+- パフォーマンス（Codex）: {{agent.codex-performance-reviewer.name}}
+<!-- ENDIF -->
 - Dependabot の週次の確認はスクワッドの外の {{agent.dependabot-merger.name}} が行う。条件はオートパイロットの指示に従う
 
 ## ブランチと PR

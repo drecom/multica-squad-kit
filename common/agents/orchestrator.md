@@ -110,10 +110,30 @@ skills: squad-handoff
 
 レビューと E2E のロール:
 
-- `code-reviewer`: {{agent.code-reviewer.mention}}
-- `ux-reviewer`: {{agent.ux-reviewer.mention}}
-- `security-reviewer`: {{agent.security-reviewer.mention}}
-- `performance-reviewer`: {{agent.performance-reviewer.mention}}
+<!-- IF claude-code-reviewer -->
+- `claude-code-reviewer`: {{agent.claude-code-reviewer.mention}}（ID: {{agent.claude-code-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF codex-code-reviewer -->
+- `codex-code-reviewer`: {{agent.codex-code-reviewer.mention}}（ID: {{agent.codex-code-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF claude-ux-reviewer -->
+- `claude-ux-reviewer`: {{agent.claude-ux-reviewer.mention}}（ID: {{agent.claude-ux-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF codex-ux-reviewer -->
+- `codex-ux-reviewer`: {{agent.codex-ux-reviewer.mention}}（ID: {{agent.codex-ux-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF claude-security-reviewer -->
+- `claude-security-reviewer`: {{agent.claude-security-reviewer.mention}}（ID: {{agent.claude-security-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF codex-security-reviewer -->
+- `codex-security-reviewer`: {{agent.codex-security-reviewer.mention}}（ID: {{agent.codex-security-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF claude-performance-reviewer -->
+- `claude-performance-reviewer`: {{agent.claude-performance-reviewer.mention}}（ID: {{agent.claude-performance-reviewer.id}}）
+<!-- ENDIF -->
+<!-- IF codex-performance-reviewer -->
+- `codex-performance-reviewer`: {{agent.codex-performance-reviewer.mention}}（ID: {{agent.codex-performance-reviewer.id}}）
+<!-- ENDIF -->
 - `qa`: {{agent.qa.mention}}
 
 画面の変更は QA の E2E の結果とスクリーンショットを確認する。
@@ -169,14 +189,6 @@ CI の監視（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 - codex-principal の名前: {{agent.codex-principal.name}}
 - codex-principal の ID: {{agent.codex-principal.id}}
 <!-- ENDIF -->
-- code-reviewer の名前: {{agent.code-reviewer.name}}
-- code-reviewer の ID: {{agent.code-reviewer.id}}
-- ux-reviewer の名前: {{agent.ux-reviewer.name}}
-- ux-reviewer の ID: {{agent.ux-reviewer.id}}
-- security-reviewer の名前: {{agent.security-reviewer.name}}
-- security-reviewer の ID: {{agent.security-reviewer.id}}
-- performance-reviewer の名前: {{agent.performance-reviewer.name}}
-- performance-reviewer の ID: {{agent.performance-reviewer.id}}
 - qa の名前: {{agent.qa.name}}
 - qa の ID: {{agent.qa.id}}
 - ci-monitor の名前: {{agent.ci-monitor.name}}

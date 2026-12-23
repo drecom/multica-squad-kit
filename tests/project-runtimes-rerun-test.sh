@@ -6,7 +6,7 @@ make_completed
 make_extension
 agent_snapshot() { for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do jq -c '[.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
 for selected in both codex; do
- export TEST_ROLE_COUNT=18
+ export TEST_ROLE_COUNT=22
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -39,7 +39,7 @@ for selected in both codex; do
 done
 unset TEST_RUNTIMES
 for selected in both claude; do
- export TEST_ROLE_COUNT=18
+ export TEST_ROLE_COUNT=22
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -68,7 +68,7 @@ for selected in both claude; do
  jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
  echo "PASS project runtimes: 監視が $old_model で登録済みの $selected を再実行すると、CI と使用上限の監視の 2 件だけが $new_model に更新される"
 done
-export TEST_ROLE_COUNT=18
+export TEST_ROLE_COUNT=22
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -85,7 +85,7 @@ jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/d
 [[ $(for role in codex-implementer codex-fixer; do jq -c '[.name,.thinking_level]' "$TEST_DB/agents/agent-demo-$role-owner.json"; done) == "$before_codex" ]]
 jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
 echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正のロールが、再実行で medium になり、Codex のロールと QA は変わらない'
-export TEST_ROLE_COUNT=18 TEST_RUNTIMES='["claude"]'
+export TEST_ROLE_COUNT=22 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
 cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -96,7 +96,7 @@ run
 after=$(agent_snapshot)
 [[ $before == "$after" ]]
 jq -es 'all(.[]; (.[0:2]==["agent","update"] or .[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
-for role in orchestrator claude-planner designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger claude-principal claude-implementer claude-fixer; do
+for role in orchestrator claude-planner designer qa claude-code-reviewer claude-security-reviewer claude-ux-reviewer claude-performance-reviewer ci-monitor usage-monitor dependabot-merger claude-principal claude-implementer claude-fixer; do
  case $role in
   claude-planner|claude-principal) role_model=claude-fable-5-2 ;;
   designer) role_model=claude-opus-5-6 ;;
@@ -128,9 +128,9 @@ renamed_snapshot() {
  jq -c --arg name "demo-$1-owner" 'if .[0]=="agent-demo-planner-owner" then .[1]=$name else . end' <<<"$2" | sort
 }
 creations() { jq -cs '[.[] | select(.[0:2]==["agent","create"]) | .[.|index("--name")+1]]' "$TEST_DB/calls"; }
-claude_model_roles=(orchestrator designer qa code-reviewer security-reviewer ux-reviewer performance-reviewer dependabot-merger claude-implementer claude-fixer)
+claude_model_roles=(orchestrator designer qa claude-code-reviewer claude-security-reviewer claude-ux-reviewer claude-performance-reviewer dependabot-merger claude-implementer claude-fixer)
 for selected in both claude; do
- export TEST_ROLE_COUNT=18
+ export TEST_ROLE_COUNT=22
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -150,14 +150,14 @@ for selected in both claude; do
   mv "$TEST_DB/new" "$agent"
   old_targets+=("$agent")
  done
- expected_count=$(if [[ $selected == claude ]]; then echo 10; else echo 5; fi)
+ expected_count=$(if [[ $selected == claude ]]; then echo 10; else echo 9; fi)
  [[ ${#old_targets[@]} -eq $expected_count ]]
  expected_updates=$(jq -cs 'map(.id) | sort' "${old_targets[@]}")
  before=$(full_snapshot)
  : >"$TEST_DB/calls"
  run
  after=$(full_snapshot)
- expected_snapshot=$(jq -c 'if .agent.name=="demo-designer-owner" and .agent.model=="claude-opus-5-5" then .agent.model="claude-opus-5-6" elif (.agent.name | test("^demo-(orchestrator|qa|code-reviewer|security-reviewer|ux-reviewer|performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .agent.model=="claude-sonnet-5-5" then .agent.model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
+ expected_snapshot=$(jq -c 'if .agent.name=="demo-designer-owner" and .agent.model=="claude-opus-5-5" then .agent.model="claude-opus-5-6" elif (.agent.name | test("^demo-(orchestrator|qa|claude-code-reviewer|claude-security-reviewer|claude-ux-reviewer|claude-performance-reviewer|dependabot-merger|claude-implementer|claude-fixer)-owner$")) and .agent.model=="claude-sonnet-5-5" then .agent.model="claude-sonnet-5-6" else . end' <<<"$before" | sort)
  [[ $expected_snapshot == "$after" ]]
  actual_updates=$(jq -cs '[.[] | select(.[0:2]==["agent","update"]) | .[2]] | unique' "$TEST_DB/calls")
  [[ $actual_updates == "$expected_updates" ]]
@@ -169,7 +169,7 @@ for selected in both claude; do
  echo "PASS project runtimes: Opus 5.5 と Sonnet 5.5 で登録済みの $selected を再実行すると、Claude の対象の $expected_count 件だけが ID を変えずに Opus 5.6 と Sonnet 5.6 に更新され、ほかの登録と作成は起きない"
 done
 
-export TEST_ROLE_COUNT=18
+export TEST_ROLE_COUNT=22
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -203,7 +203,7 @@ for selected in claude codex; do
  echo "PASS project runtimes: $selected だけの更新で、古い planner は同じ ID のまま $selected-planner になり、エージェントは増えない"
 done
 
-export TEST_ROLE_COUNT=18
+export TEST_ROLE_COUNT=22
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"

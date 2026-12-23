@@ -7,11 +7,15 @@ role	codex-implementer	20000	適用
 role	claude-implementer	20000	適用	
 role	orchestrator	20000	適用	
 role	designer	20000	適用	
-role	security-reviewer	20000	適用	
-role	code-reviewer	20000	適用	
+role	claude-security-reviewer	20000	適用	
+role	codex-security-reviewer	20000	適用	
+role	claude-code-reviewer	20000	適用	
+role	codex-code-reviewer	20000	適用	
 role	qa	20000	適用	
-role	ux-reviewer	20000	適用	
-role	performance-reviewer	20000	適用	
+role	claude-ux-reviewer	20000	適用	
+role	codex-ux-reviewer	20000	適用	
+role	claude-performance-reviewer	20000	適用	
+role	codex-performance-reviewer	20000	適用	
 role	claude-planner	20000	適用	
 role	codex-planner	20000	適用	
 role	dependabot-merger	20000	対象外	監視のロール。共通スキルを持たず、毎回読む文の対象にしない

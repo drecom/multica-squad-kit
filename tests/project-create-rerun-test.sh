@@ -22,18 +22,18 @@ cmp "$test_dir/resources-before" "$TEST_DB/resources.json"
 grep -q "^✔ [^+]*\$" "$test_dir/out"
 echo 'PASS project: 再実行は実 ID・説明・プロジェクトのスキル・追加の環境と別人の設定を保ち、同じ内容は書かない'
 
-for role in security-reviewer performance-reviewer; do
+for role in codex-security-reviewer codex-performance-reviewer; do
  jq '.skills=[{id:"handoff-a"}]' "$TEST_DB/agents/agent-demo-$role-owner.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/agents/agent-demo-$role-owner.json"
 done
 : >"$TEST_DB/calls"
 run
-for role in security-reviewer performance-reviewer; do
+for role in codex-security-reviewer codex-performance-reviewer; do
  jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
 jq -e '.content=="Edited skill"' "$TEST_DB/skills/verify.json" >/dev/null
-jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["agent-demo-performance-reviewer-owner","agent-demo-security-reviewer-owner"]' "$TEST_DB/calls" >/dev/null
+jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["agent-demo-codex-performance-reviewer-owner","agent-demo-codex-security-reviewer-owner"]' "$TEST_DB/calls" >/dev/null
 ! jq -es 'any(.[]; .[0:2]==["skill","import"] or .[0:2]==["skill","update"])' "$TEST_DB/calls" >/dev/null
-echo 'PASS project: 検証スキルの割り当てがない登録の再実行で、security-reviewer と performance-reviewer にだけ割り当て、既存の検証スキルの本文は変えない'
+echo 'PASS project: 検証スキルの割り当てがない登録の再実行で、codex-security-reviewer と codex-performance-reviewer にだけ割り当て、既存の検証スキルの本文は変えない'
 echo 'PASS custom args: 作成時にモデルとロールに合う引数を渡し、同じ内容の再実行では設定を書かない'
 echo 'PASS project: HTTPS・SSH・大小文字・末尾の違いは重ねて紐付けず、既存の ref と別種のリソースも保つ'
 

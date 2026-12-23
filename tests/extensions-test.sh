@@ -82,7 +82,7 @@ deny('replace-monitor')
 (ext / 'monitor/squad-pr-watch').unlink()
 print('PASS extensions: バージョンの違いは配置前に止め、指示・ロール・監視スクリプトの置き換えを拒否する')
 
-comment_roles = ('claude-implementer', 'codex-implementer', 'claude-fixer', 'codex-fixer', 'code-reviewer')
+comment_roles = ('claude-implementer', 'codex-implementer', 'claude-fixer', 'codex-fixer', 'claude-code-reviewer', 'codex-code-reviewer')
 comment_ext = work / 'comment-extension'
 (comment_ext / 'instructions').mkdir(parents=True)
 (comment_ext / 'kit-version').write_text((kit / 'VERSION').read_text())
@@ -94,14 +94,14 @@ agents = Path('common/agents')
 for role in comment_roles:
     original = (kit / agents / (role + '.md')).read_text()
     added = (work / 'comment-types' / agents / (role + '.md')).read_text()
-    rule = (kit / 'common/skills/squad-handoff/references/' / ('role-code-reviewer.md' if role == 'code-reviewer' else 'work-check.md')).read_text()
+    rule = (kit / 'common/skills/squad-handoff/references/' / ('role-code-reviewer.md' if role.endswith('code-reviewer') else 'work-check.md')).read_text()
     assert '`## 残すコメントの型` のセクションの形' in rule or '拡張の指示の `## 残すコメントの型` のセクションにある形' in rule, role
     assert '\n## 残すコメントの型\n' not in original, role
     assert added == original + '\n' + comment_types + '\n', role
 for original in sorted((kit / agents).glob('*.md')):
     if original.stem not in comment_roles:
         assert (work / 'comment-types' / agents / original.name).read_bytes() == original.read_bytes(), original.name
-print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 5 つのロールの指示の末尾に足され、ほかのロールは変わらない')
+print('PASS extensions: 残すコメントの型は、実装・修正・コードレビューの 6 つのロールの指示の末尾に足され、ほかのロールは変わらない')
 
 index_ext = work / 'index-extension'
 (index_ext / 'instructions').mkdir(parents=True)

@@ -32,8 +32,8 @@ prepare_project() (
 	for role in $template_roles; do
 		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
 		case $role in
-			claude-planner|claude-implementer|claude-fixer|claude-principal) uses_runtime claude || continue ;;
-			codex-planner|codex-implementer|codex-fixer|codex-principal) uses_runtime codex || continue ;;
+			claude-planner|claude-implementer|claude-fixer|claude-principal|claude-*-reviewer) uses_runtime claude || continue ;;
+			codex-planner|codex-implementer|codex-fixer|codex-principal|codex-*-reviewer) uses_runtime codex || continue ;;
 		esac
 		enabled+=" $role"
 	done

@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/agent-templates.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
-roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
+roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 
 absent() {
 	if grep "$@" >/dev/null; then
@@ -29,9 +29,6 @@ ci-monitor|orchestrator
 claude-fixer|orchestrator
 claude-implementer|orchestrator
 claude-principal|orchestrator
-code-reviewer|runtime-codex
-code-reviewer|!runtime-codex
-code-reviewer|orchestrator
 codex-fixer|orchestrator
 codex-implementer|orchestrator
 codex-principal|orchestrator
@@ -63,9 +60,6 @@ orchestrator|claude-fixer
 orchestrator|codex-fixer
 orchestrator|claude-principal
 orchestrator|codex-principal
-performance-reviewer|runtime-codex
-performance-reviewer|!runtime-codex
-performance-reviewer|orchestrator
 claude-planner|orchestrator
 codex-planner|runtime-claude
 codex-planner|!runtime-claude
@@ -80,10 +74,6 @@ qa|runtime-claude
 qa|!runtime-claude
 qa|!runtime-claude
 qa|orchestrator
-security-reviewer|runtime-codex
-security-reviewer|!runtime-codex
-security-reviewer|!runtime-codex
-security-reviewer|orchestrator
 usage-monitor|runtime-codex
 usage-monitor|!runtime-codex
 usage-monitor|runtime-claude & runtime-codex
@@ -91,10 +81,6 @@ usage-monitor|runtime-claude & !runtime-codex
 usage-monitor|!runtime-claude
 usage-monitor|orchestrator
 usage-monitor|orchestrator
-ux-reviewer|runtime-codex
-ux-reviewer|runtime-codex
-ux-reviewer|!runtime-codex
-ux-reviewer|orchestrator
 squad|orchestrator
 squad|claude-implementer
 squad|codex-implementer
@@ -108,6 +94,32 @@ autopilots|runtime-claude & runtime-codex
 autopilots|runtime-claude & !runtime-codex
 autopilots|!runtime-claude
 autopilots|orchestrator
+claude-code-reviewer|orchestrator
+codex-code-reviewer|orchestrator
+claude-ux-reviewer|orchestrator
+codex-ux-reviewer|orchestrator
+claude-security-reviewer|orchestrator
+codex-security-reviewer|orchestrator
+claude-performance-reviewer|orchestrator
+codex-performance-reviewer|orchestrator
+orchestrator|claude-code-reviewer
+orchestrator|codex-code-reviewer
+orchestrator|claude-ux-reviewer
+orchestrator|codex-ux-reviewer
+orchestrator|claude-security-reviewer
+orchestrator|codex-security-reviewer
+orchestrator|claude-performance-reviewer
+orchestrator|codex-performance-reviewer
+squad|claude-code-reviewer
+squad|codex-code-reviewer
+squad|claude-ux-reviewer
+squad|codex-ux-reviewer
+squad|claude-security-reviewer
+squad|codex-security-reviewer
+squad|claude-performance-reviewer
+squad|codex-performance-reviewer
+autopilots|runtime-codex
+autopilots|!runtime-codex
 BRANCH_TABLE
 branch_scan() {
 	awk -v mode="$1" '
@@ -203,8 +215,8 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 	enabled=" $roles "
 	runtimes='["claude","codex"]'
 	case $scenario in
-	runtime-claude-only) enabled=${enabled/ codex-planner / }; enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / } ;;
-	runtime-codex-only) enabled=${enabled/ claude-planner / }; enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / } ;;
+	runtime-claude-only) enabled=${enabled/ codex-planner / }; enabled=${enabled/ codex-implementer / }; enabled=${enabled/ codex-fixer / }; enabled=${enabled/ codex-principal / }; for viewpoint in code ux security performance; do enabled=${enabled/ codex-$viewpoint-reviewer / }; done ;;
+	runtime-codex-only) enabled=${enabled/ claude-planner / }; enabled=${enabled/ claude-implementer / }; enabled=${enabled/ claude-fixer / }; enabled=${enabled/ claude-principal / }; for viewpoint in code ux security performance; do enabled=${enabled/ claude-$viewpoint-reviewer / }; done ;;
 	esac
 	case $scenario in runtime-claude-only) runtimes='["claude"]' ;; runtime-codex-only) runtimes='["codex"]' ;; esac
 	mkdir "$test_dir/$scenario"
@@ -238,7 +250,7 @@ EOF
 		grep -qx -- '- プロジェクトのリポジトリの一覧: `example/project`、`example/client`' "$test_dir/$scenario/$role"
 		if grep -Eq '\{\{|<!-- (IF|ELSE|ENDIF)' "$test_dir/$scenario/$role"; then exit 1; fi
 		case $role in
-			claude-principal|code-reviewer)
+			claude-principal|*-code-reviewer)
 				[[ $role != claude-principal ]] || grep -q '^model: claude-' "$test_dir/filtered"
 				if grep -qF '/code-review medium' "$test_dir/$scenario/$role"; then
 					printf '%s\n' '外したコードレビューの呼び出しが残っています' >&2
@@ -250,14 +262,14 @@ EOF
 					printf '%s\n' '外したアドバイザーの指示が残っています' >&2
 					exit 1
 				fi ;;
-			security-reviewer)
+			*-security-reviewer)
 				if grep -q '^model: claude-' "$test_dir/filtered"; then
 					grep -qF '`role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Claude のモデルの指示に /security-review の呼び出しの行がありません' >&2; exit 1; }
 				elif grep -qF '組み込みのセキュリティレビューを呼ぶとき' "$test_dir/$scenario/$role"; then
 					printf '%s\n' 'Claude でないモデルの指示に /security-review の呼び出しの行が出ています' >&2
 					exit 1
 				fi ;;
-			ux-reviewer|qa)
+			*-ux-reviewer|qa)
 				if grep -q '^model: gpt-' "$test_dir/filtered"; then
 					grep -qF '`screen-check.md` の「スクショを読むとき（ロールのモデルが Codex のとき）」' "$test_dir/$scenario/$role" || { printf '%s\n' 'Codex のモデルの指示にスクショを読む行がありません' >&2; exit 1; }
 				elif grep -qF 'スクショを読むとき' "$test_dir/$scenario/$role"; then
@@ -373,7 +385,7 @@ for dir in "$test_dir/"*/; do
 	[[ -f $file ]] || continue
 	awk '/^## このプロジェクトの値$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$file" >"$test_dir/project-values"
 	grep -qF '「このスクワッドのロール」' "$test_dir/project-values"
-	for role in claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
+	for role in claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa; do
 		if grep -qE -- "^- $role のメンションのリンク:" "$test_dir/project-values"; then
 			echo "$role のメンションのリンクの行が「このプロジェクトの値」に戻っています" >&2; exit 1
 		fi
@@ -600,13 +612,18 @@ for section in "$decide_section" "$rearm_section" "$comment_section"; do
 done
 echo 'PASS templates: 監視ロールなしの確認・保留の取得・定期確認に、squad-pr-watch の呼び方と記録の行を残し、監視: の行を写す 3 つのセクションが名前を持つ'
 
-for role in code-reviewer security-reviewer performance-reviewer ux-reviewer; do
-	grep -qx 'model: claude-sonnet-5-6' "$test_dir/runtime-claude-only/$role"
-	grep -qx 'model: gpt-6.2-sol' "$test_dir/all/$role"
-	grep -qx 'model: gpt-6.2-sol' "$test_dir/runtime-codex-only/$role"
-	[[ $(grep -c '^model:' "$test_dir/runtime-claude-only/$role") == 1 ]]
+for viewpoint in code security performance ux; do
+	grep -qx 'model: claude-sonnet-5-6' "$test_dir/all/claude-$viewpoint-reviewer"
+	grep -qx 'model: gpt-6.2-sol' "$test_dir/all/codex-$viewpoint-reviewer"
+	grep -qx 'model: claude-sonnet-5-6' "$test_dir/runtime-claude-only/claude-$viewpoint-reviewer"
+	grep -qx 'model: gpt-6.2-sol' "$test_dir/runtime-codex-only/codex-$viewpoint-reviewer"
+	[[ ! -f $test_dir/runtime-claude-only/codex-$viewpoint-reviewer ]]
+	[[ ! -f $test_dir/runtime-codex-only/claude-$viewpoint-reviewer ]]
+	for file in "$test_dir/all/claude-$viewpoint-reviewer" "$test_dir/all/codex-$viewpoint-reviewer"; do
+		[[ $(grep -c '^model:' "$file") == 1 ]]
+	done
 done
-echo 'PASS templates: Claude だけのときだけレビュー 4 ロールを Claude にする'
+echo 'PASS templates: レビュー 8 ロールは Claude 側が Claude、Codex 側が Codex のモデルで、使わないランタイムの側は置かない'
 
 for role in ci-monitor usage-monitor dependabot-merger; do
 	if grep -q '^role:' "$test_dir/all/$role"; then exit 1; fi
@@ -673,10 +690,10 @@ for scenario_dir in "$test_dir"/*/; do
 		cp "$rendered" "$view/$scenario/$(basename "$rendered")"
 		case $(basename "$rendered") in
 		claude-principal | codex-principal) cat "$principal_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
-		code-reviewer) cat "$code_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
-		security-reviewer) cat "$security_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
-		performance-reviewer) cat "$performance_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
-		ux-reviewer) cat "$ux_reviewer_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		*-code-reviewer) cat "$code_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		*-security-reviewer) cat "$security_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		*-performance-reviewer) cat "$performance_reviewer_ref" "$review_common_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
+		*-ux-reviewer) cat "$ux_reviewer_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		qa) cat "$qa_ref" "$review_common_ref" "$screen_check_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		designer) cat "$designer_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
 		claude-planner | codex-planner) cat "$planner_ref" >>"$view/$scenario/$(basename "$rendered")" ;;
@@ -692,7 +709,7 @@ for role in claude-principal codex-principal; do
 	[[ $(principal_model "$role" role) == 最上位のレビュー* ]]
 	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$review_common_ref"
 	grep -qF '`role-principal.md` の「結果の出し方」' "$root/common/agents/$role.md"
-	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|security-reviewer|designer'; then exit 1; fi
+	if grep -E '<!-- IF' "$root/common/agents/$role.md" | grep -vqE 'orchestrator|planner|designer'; then exit 1; fi
 	grep -qF '`重要`' "$root/common/agents/$role.md"
 	grep -qF '診断:' "$root/common/agents/$role.md"
 	grep -qF '直すロール:' "$principal_ref"
@@ -853,12 +870,12 @@ review_line=$(grep -nx -- '## push の前の照合' "$file" | cut -d: -f1)
 for role in claude-implementer codex-implementer; do
 	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
 done
-for role in claude-fixer codex-fixer code-reviewer designer; do
+for role in claude-fixer codex-fixer claude-code-reviewer codex-code-reviewer designer; do
 	absent -F -- '再現のテスト:' "$root/common/agents/$role.md"
 done
 echo 'PASS templates: 実装のロールの参照のバグの再現のテストのセクションは、置き場所・記録の 2 つの行の形を保ち、実装のロールの指示・修正・コードレビュー・設計のロールには無い'
 
-for role in code-reviewer ux-reviewer performance-reviewer; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-performance-reviewer codex-performance-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
@@ -866,7 +883,7 @@ for role in code-reviewer ux-reviewer performance-reviewer; do
 done
 echo 'PASS templates: code・ux・performance のレビューの指示は全構成で 12KB 以内に収まる'
 
-for role in security-reviewer; do
+for role in claude-security-reviewer codex-security-reviewer; do
 	for dir in "$test_dir/"*/; do
 		[[ -f $dir/$role ]] || continue
 		[[ $(wc -c <"$dir/$role") -le 12288 ]]
@@ -1164,7 +1181,7 @@ for file in "$root/lib/setup-issues.sh" "$draft_ref" "$refs/leader-request.md"; 
 	grep -qF '検証の下書きの許可:' "$file"
 done
 [[ $(grep -cF '`references/verify-draft.md`' "$refs/role-implementer.md") == 1 ]]
-for role in claude-fixer codex-fixer designer code-reviewer qa; do
+for role in claude-fixer codex-fixer designer claude-code-reviewer codex-code-reviewer qa; do
 	absent -qF 'references/verify-draft.md' "$test_dir/all/$role"
 done
 echo 'PASS templates: 下書きの参照が結果の 3 つの始まりを持ち、リーダーと実装のロールの 2 つのひな形が参照を指す'
@@ -1464,7 +1481,7 @@ echo 'PASS templates: リーダーは振り分け前に metadata を読む古い
 handoff_skill="$root/common/skills/squad-handoff/SKILL.md"
 refs_skill="$root/common/skills/squad-handoff/references"
 grep -qF -- '設計への指摘: <あり | なし>' "$refs_skill/review-reply.md"
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa; do
 	grep -qF 'squad-review-wait report <タスク> <きっかけのコメント> <ファイル>' "$view/all/$role"
 	grep -qF '`設計への指摘: あり`' "$view/all/$role"
 	grep -qF '`設計への指摘: なし`' "$view/all/$role"
@@ -1503,7 +1520,8 @@ for symbol in ('❌', '⚠️', '✅'):
 reply = reply_ref.read_text().split('## レビューと E2E の返事を返す\n', 1)[1].split('\n## ', 1)[0]
 assert any(commit in p and mark in p and p.index(commit) < p.index(mark)
            for p in reply.split('\n\n')), '共通スキル: コミット・マークの順'
-for role in ('code-reviewer', 'ux-reviewer', 'security-reviewer', 'performance-reviewer',
+for role in ('claude-code-reviewer', 'codex-code-reviewer', 'claude-ux-reviewer', 'codex-ux-reviewer',
+             'claude-security-reviewer', 'codex-security-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer',
              'qa', 'claude-principal', 'codex-principal'):
     text = (agents / role).read_text()
     assert mark in text, role
@@ -1517,7 +1535,7 @@ criteria_section=$(awk '/^#### 必須の指摘の根拠$/ {inside=1; next} insid
 grep -qE '^起きる問題: <.+>。<.+>$' <<<"$criteria_section"
 grep -qE '^経路: <.+>$' <<<"$criteria_section"
 grep -qF '[必須と推奨の基準](pr.md#必須と推奨の基準)' "$reply_skill"
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer claude-principal codex-principal; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer claude-principal codex-principal; do
 	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$view/all/$role"
 done
 echo 'PASS templates: 必須の指摘の 2 行と、6 つのロール・返事の手順からの参照がある'
@@ -1532,7 +1550,7 @@ for scenario in all; do
 done
 echo 'PASS templates: 設計のロールの指示に、出す前の確認の 3 つと前提の表の列がある'
 
-for role in code-reviewer ux-reviewer; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer; do
 	grep -qxF '## 設計の見直しを頼まれたとき' "$view/all/$role"
 done
 grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
@@ -1548,7 +1566,7 @@ echo 'PASS templates: リーダーの手順に設計への指摘のまとめの�
 
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa claude-principal codex-principal; do
 	if grep -qF '未実行: 検証スキルが未記入' "$test_dir/all/$role"; then
 		echo "FAIL templates: $role のひな形に、共通スキルが持つ未実行の行を写している" >&2
 		exit 1
@@ -1677,9 +1695,10 @@ echo 'PASS templates: 監査するロールの指示と週次の指示に、4 �
 
 for scenario in all runtime-claude-only runtime-codex-only; do
 	pilots=$test_dir/$scenario/autopilots
-	for role in security-reviewer dependabot-merger; do
+	if [[ -f $test_dir/$scenario/codex-security-reviewer ]]; then security_role=codex-security-reviewer; else security_role=claude-security-reviewer; fi
+	for role in "$security_role" dependabot-merger; do
 		[[ -f $test_dir/$scenario/$role ]] || continue
-		if [[ $role == security-reviewer ]]; then heading='^## 週 1 回の依存ライブラリの脆弱性チェック '
+		if [[ $role == "$security_role" ]]; then heading='^## 週 1 回の依存ライブラリの脆弱性チェック '
 		else heading='^## Dependabot の PR の週次の確認 '; fi
 		awk -v heading="$heading" '$0 ~ heading {inside=1; next} inside && /^## / {exit} inside {print}' "$pilots" >"$test_dir/default-branch-pilot"
 		pilot=$test_dir/default-branch-pilot
@@ -1693,7 +1712,7 @@ for scenario in all runtime-claude-only runtime-codex-only; do
 			grep -qF -- "$token" "$pilot"
 		done
 		absent -qE 'main の最新|--ref main|git fetch origin main|git checkout --detach origin/main|FETCH_HEAD|「なし」とだけ返' "$pilot"
-		if [[ $role == security-reviewer ]]; then
+		if [[ $role == "$security_role" ]]; then
 			grep -qF '依存を監査せず、チェックを done にしない' "$pilot"
 			grep -qF '対象ブランチ: <ブランチ名>' "$pilot"
 			grep -qF '確認したコミット: <40 桁の SHA>' "$pilot"
@@ -1746,7 +1765,7 @@ for name in 事実 足さないもの 確かさ 語 文の分け方 読み直し
 done
 echo 'PASS templates: 共通スキルの「本文の書き方」の中のセクション「言い回し」に、STYLE.md と同じ 6 つの決まりの行が 1 行ずつある'
 
-for role in claude-implementer codex-implementer claude-fixer codex-fixer code-reviewer performance-reviewer security-reviewer ux-reviewer claude-principal codex-principal qa claude-planner codex-planner; do
+for role in claude-implementer codex-implementer claude-fixer codex-fixer claude-code-reviewer codex-code-reviewer claude-performance-reviewer codex-performance-reviewer claude-security-reviewer codex-security-reviewer claude-ux-reviewer codex-ux-reviewer claude-principal codex-principal qa claude-planner codex-planner; do
 	for phrase in 結果へのリンク 推す答え 確認した内容 '確認の行' '1,000 字以内を目安' '3 行以内' '1 件 5 行ほど'; do
 		if grep -qF -- "$phrase" "$test_dir/all/$role"; then
 			echo "FAIL templates: $role に使わない名前「$phrase」がある" >&2
@@ -1764,9 +1783,11 @@ for dir in "$test_dir/"*/; do
 	if [[ -f $dir/orchestrator ]]; then
 		absent -qF '空なら止まる' "$dir/orchestrator"
 	fi
-	if [[ -f $dir/security-reviewer ]]; then
-		absent -qF 'コードではなく' "$dir/security-reviewer"
-	fi
+	for role in claude-security-reviewer codex-security-reviewer; do
+		if [[ -f $dir/$role ]]; then
+			absent -qF 'コードではなく' "$dir/$role"
+		fi
+	done
 	for role in claude-principal codex-principal; do
 		if [[ -f $dir/$role ]]; then
 			absent -qF '再確認は前の最終レビューからの差分だけを見る' "$dir/$role"
@@ -1776,7 +1797,7 @@ done
 for role in claude-fixer codex-fixer; do
 	absent -qF '{{' "$test_dir/all/$role"
 done
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-principal codex-principal; do
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa claude-principal codex-principal; do
 	absent -qF 'の形と順序にそろえる。`確認したコミット:` の行の形と置き場所は' "$test_dir/all/$role"
 done
 absent -qF '人間の承認を得てから修正に戻る' "$refs/leader-principal.md"
@@ -1969,22 +1990,26 @@ agents = sys.argv[1]
 SENT1 = "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
 SENT2 = "推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める"
 SCOPE = "`見る範囲: <前の回のコミット>..<確認するコミット>`"
-reviewers = ["code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa"]
+reviewers = ["%s-%s-reviewer" % (side, viewpoint) for viewpoint in ("code", "ux", "security", "performance") for side in ("claude", "codex")] + ["qa"]
 principals = ["claude-principal", "codex-principal"]
 fixers = ["claude-fixer", "codex-fixer"]
+
+
+def kind(role):
+    return re.sub(r"^(claude|codex)-(?=(code|ux|security|performance)-reviewer$)", "", role)
 
 
 def read(role):
     text = open("%s/%s.md" % (agents, role), encoding="utf-8").read()
     refs = "%s/../skills/squad-handoff/references" % agents
     own = {"claude-principal": "role-principal.md", "codex-principal": "role-principal.md", "code-reviewer": "role-code-reviewer.md", "security-reviewer": "role-security-reviewer.md", "performance-reviewer": "role-performance-reviewer.md", "ux-reviewer": "role-ux-reviewer.md", "qa": "role-qa.md"}
-    if role in own:
-        text += open("%s/%s" % (refs, own[role]), encoding="utf-8").read()
+    if kind(role) in own:
+        text += open("%s/%s" % (refs, own[kind(role)]), encoding="utf-8").read()
         common = open("%s/review-common.md" % refs, encoding="utf-8").read()
-        if role == "security-reviewer":
+        if kind(role) == "security-reviewer":
             common = re.sub(r"## 重大度の決め方\n.*?(?=\n## )", "", common, flags=re.S)
         text += common
-    if role in ("ux-reviewer", "qa"):
+    if kind(role) in ("ux-reviewer", "qa"):
         text += open("%s/screen-check.md" % refs, encoding="utf-8").read()
     return text
 
@@ -1994,21 +2019,21 @@ for role in reviewers + principals:
     assert t.count("- " + SENT1 + "\n") == 1, (role, "影響を受ける人と起きる問題の 1 文")
     assert t.count(SENT2) == 1, (role, "品質を先にする 1 文")
     assert "「必須と推奨の基準」" in t and "`references/pr.md`" in t, (role, "基準の参照")
-    assert role == "security-reviewer" or "「推奨の書き方」" in t, (role, "推奨の書き方の参照")
+    assert kind(role) == "security-reviewer" or "「推奨の書き方」" in t, (role, "推奨の書き方の参照")
     assert "squad-review-wait scope" in t or "見る範囲:" in t, (role, "見る範囲")
     assert "`references/fatal.md`" in t, (role, "人間に確認するとき")
 for role in reviewers:
     t = read(role)
     assert t.count(SCOPE) == 1 and "`squad-review-wait scope <タスク> <依頼のコメント>` が終了コード 0 を返したときだけ従い" in t, (role, "見る範囲の従い方")
     assert "承認された最新のタスクのコメント" not in t, (role, "表を読む文")
-for role in ("code-reviewer", "qa"):
+for role in ("claude-code-reviewer", "codex-code-reviewer", "qa"):
     assert "成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメント" in read(role), (role, "表を読む文")
-for role in ("security-reviewer", "claude-principal", "codex-principal"):
+for role in ("claude-security-reviewer", "codex-security-reviewer", "claude-principal", "codex-principal"):
     t = read(role)
     assert "必須の指摘にして ❌ で返す。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t, (role, "高い指摘")
-for role in ("performance-reviewer", "qa"):
+for role in ("claude-performance-reviewer", "codex-performance-reviewer", "qa"):
     assert "人間を呼ばず、リーダーへ返す。リーダーが要件を決めるロールへ回す" in read(role), (role, "想定規模・受け入れ条件")
-for role in ("ux-reviewer", "qa"):
+for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
     assert "`致命的な問題: 進められない。<不足を 1 文>` の行を添えてリーダーへ返す" in read(role), (role, "起動とログイン")
 for role in fixers:
     t = read(role)
@@ -2132,7 +2157,7 @@ grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_r
 grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
 echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、設計の確認: 通った の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'
 
-role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer security-reviewer)
+role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-security-reviewer codex-security-reviewer)
 for role_name in "${role_design_files[@]}"; do
 	role_file="$root/common/agents/$role_name.md"
 	if [[ $role_name == *-implementer ]]; then
@@ -2141,8 +2166,8 @@ for role_name in "${role_design_files[@]}"; do
 	elif [[ $role_name == *-fixer ]]; then
 		cat "$role_file" "$leader_refs/role-fixer.md" "$leader_refs/work-check.md" >"$test_dir/role-design-file"
 		role_file=$test_dir/role-design-file
-	elif [[ $role_name == code-reviewer || $role_name == security-reviewer ]]; then
-		cat "$role_file" "$leader_refs/role-$role_name.md" >"$test_dir/role-design-file"
+	elif [[ $role_name == *-code-reviewer || $role_name == *-security-reviewer ]]; then
+		cat "$role_file" "$leader_refs/role-${role_name#*-}.md" >"$test_dir/role-design-file"
 		role_file=$test_dir/role-design-file
 	fi
 	if grep -nE -- 'docs/|設計文書|設計の文書' "$role_file"; then

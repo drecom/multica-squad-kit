@@ -6,7 +6,7 @@ source "$root/tests/project-followup-test-lib.sh"
 reset_db
 run
 run
-for role in security-reviewer dependabot-merger; do
+for role in codex-security-reviewer dependabot-merger; do
 	jq -er --arg role "agent-$role" '[.[] | select(.assignee_id==$role and .project_id=="project-a")]
 		| if length==1 then .[0].description else error("対象の登録が一意ではありません") end
 		| select(type=="string" and length>0)' "$TEST_DB/autopilots.json" >"$test_dir/registered-$role"
@@ -19,7 +19,7 @@ for role in security-reviewer dependabot-merger; do
 		exit 1
 	fi
 done
-grep -qF '確認したコミット:' "$test_dir/registered-security-reviewer"
+grep -qF '確認したコミット:' "$test_dir/registered-codex-security-reviewer"
 grep -qF 'squad-dependabot-merge example/project project-a list --base <対象ブランチ>' "$test_dir/registered-dependabot-merger"
 echo 'PASS followup: セットアップを 2 回実行したあとの監査と Dependabot の登録に、デフォルトブランチの取得と結果の行が残る'
 
@@ -42,7 +42,7 @@ cp "$TEST_DB/agents.json" "$test_dir/agents-before"
 export TEST_DISABLED='codex-implementer codex-fixer codex-principal'
 : >"$TEST_DB/calls"; run
 jq -e 'all(.[]; .member_id!="agent-codex-implementer" and .member_id!="agent-codex-fixer" and .member_id!="agent-codex-principal") and any(.[]; .member_id=="other-agent")' "$TEST_DB/roster.json" >/dev/null
-jq -e 'length==3 and all(.[]; .assignee_id|IN("agent-security-reviewer","agent-dependabot-merger","agent-usage-monitor"))' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'length==3 and all(.[]; .assignee_id|IN("agent-codex-security-reviewer","agent-dependabot-merger","agent-usage-monitor"))' "$TEST_DB/autopilots.json" >/dev/null
 cmp "$TEST_DB/agents.json" "$test_dir/agents-before"
 for role in codex-implementer codex-fixer codex-principal; do grep -q "demo-$role-owner" "$test_dir/err"; done
 jq -e 'length==3 and all(.[]; startswith("demo-codex-"))' "$TEST_DB/removed-targets.json" >/dev/null

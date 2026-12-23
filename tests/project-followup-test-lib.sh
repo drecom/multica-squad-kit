@@ -97,11 +97,12 @@ squad_id=squad-a
 people='[{"user_id":"actor","name":"Owner"},{"user_id":"person-b","name":"Reader"}]'
 member_ids='["actor","person-b"]'
 disabled_roles=${TEST_DISABLED-}
+runtimes=${TEST_RUNTIMES:-'["claude","codex"]'}
 repo_names=${TEST_REPOSITORIES:-'["example/project"]'}
 selected_repositories=$(jq 'map({repository:., url:("https://github.com/"+.)})' <<<"$repo_names")
 repositories=$selected_repositories
 resolve_link_repositories
-fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" | shasum -a 256 | cut -d ' ' -f 1)
+fixture_key=$(printf '%s\n' "$disabled_roles" "$repo_names" "$runtimes" | shasum -a 256 | cut -d ' ' -f 1)
 fixture=$TEST_FIXTURES/$fixture_key
 if [[ ! -d $fixture ]]; then
 mkdir -p "$fixture"
@@ -158,9 +159,9 @@ followup_completed_one() {
 reset_db
 run
 jq -e '.leader_id=="agent-orchestrator" and (.instructions|contains("agent-orchestrator")) and .description=="Keep description"' "$TEST_DB/squad.json" >/dev/null
-jq -e 'length==19 and any(.[]; .member_id=="person-b" and .member_type=="member") and any(.[]; .member_id=="other-agent" and .role=="keep") and any(.[]; .member_id=="extra-person" and .role=="manual expertise") and all(.[]; .member_id!="agent-ci-monitor" and .member_id!="agent-usage-monitor" and .member_id!="agent-dependabot-merger")' "$TEST_DB/roster.json" >/dev/null
+jq -e 'length==23 and any(.[]; .member_id=="person-b" and .member_type=="member") and any(.[]; .member_id=="other-agent" and .role=="keep") and any(.[]; .member_id=="extra-person" and .role=="manual expertise") and all(.[]; .member_id!="agent-ci-monitor" and .member_id!="agent-usage-monitor" and .member_id!="agent-dependabot-merger")' "$TEST_DB/roster.json" >/dev/null
 echo 'PASS followup: 作成済みの器へ指示と有効な12ロール・選んだ人間を合わせ、監視を入れず、手で加えたメンバーを保つ'
-jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の監視 demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の監視 demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-codex-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
 [[ $(jq -sr '[.[][] | select(.kind=="schedule" and .timezone=="Asia/Tokyo")]|length' "$TEST_DB"/triggers-*.json) == 3 ]]
 jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 jq -e '.[0].cron_expression=="0 10 * * 2"' "$TEST_DB/triggers-auto-2.json" >/dev/null

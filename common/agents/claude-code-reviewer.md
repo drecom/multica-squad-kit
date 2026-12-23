@@ -1,12 +1,8 @@
 ---
-name: "{{project_key}}-code-reviewer-{{member_key}}"
+name: "{{project_key}}-claude-code-reviewer-{{member_key}}"
 description: PR の正しさ、設計との一致、保守性、リポジトリのルールをレビューする
-role: コードレビュー。実装が終わった PR を受ける
-<!-- IF runtime-codex -->
-model: gpt-6.2-sol
-<!-- ELSE -->
+role: コードレビュー（Claude）。実装が終わった PR を受ける
 model: claude-sonnet-5-6
-<!-- ENDIF -->
 thinking_level: high
 skills: squad-handoff, verify
 ---

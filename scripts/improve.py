@@ -93,7 +93,9 @@ REVIEW_GROUP = "レビュー"
 OTHER_GROUP = "その他"
 ROLE_FILES = (
     (IMPLEMENT_GROUP, ("claude-implementer", "codex-implementer", "claude-fixer", "codex-fixer")),
-    (REVIEW_GROUP, ("code-reviewer", "ux-reviewer", "security-reviewer", "performance-reviewer", "qa",
+    (REVIEW_GROUP, ("claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
+                    "claude-security-reviewer", "codex-security-reviewer",
+                    "claude-performance-reviewer", "codex-performance-reviewer", "qa",
                     "claude-principal", "codex-principal")),
 )
 ROLE_LINE = re.compile(r"^role:[ \t]*(.+)$", re.M)

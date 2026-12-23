@@ -40,7 +40,7 @@ source "$root/lib/autopilots.sh"
 die() { echo "$*" >&2; exit 1; }
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger codex-security-reviewer usage-monitor'
 selected_repositories='[{"repository":"example/wiki","url":"https://github.com/Example/wiki.git"},{"repository":"example/app","url":"https://github.com/Example/app.git"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id)' >"$project_work/values.json"
 prepare_autopilots
@@ -90,7 +90,7 @@ squad_id=squad-a; squad_name=DEMO-OWNER
 member_ids='["actor"]'; runtimes='["codex"]'; codex_runtime_id=runtime-codex
 project_work=$TEST_DB/work
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger codex-security-reviewer usage-monitor'
 setup_installation_rows='[]'; setup_issue_rows='[]'; setup_issue_failures='[]'
 verify_project_installation
 project_installation_completion
@@ -119,7 +119,7 @@ server_url=https://example.test; workspace_id=workspace-a; project_id=project-a
 project_key=demo; member_key=owner; question_actor_id=actor
 question_squads=$(jq '.squads' "$TEST_DB/db.json")
 question_people=$(jq '.members' "$TEST_DB/db.json")
-template_roles='orchestrator security-reviewer dependabot-merger usage-monitor'
+template_roles='orchestrator codex-security-reviewer dependabot-merger usage-monitor'
 runtimes='["codex"]'
 repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 link_repositories='[]'; member_ids='["actor"]'
@@ -161,7 +161,7 @@ project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
 project_work=$TEST_DB/sync-work
 rm -rf "$project_work"; cp -R "$TEST_DB/work" "$project_work"
 records=$(cat "$project_work/records.json")
-enabled='orchestrator codex-implementer ci-monitor dependabot-merger security-reviewer usage-monitor'
+enabled='orchestrator codex-implementer ci-monitor dependabot-merger codex-security-reviewer usage-monitor'
 selected_repositories='[{"repository":"example/wiki","url":"https://github.com/Example/wiki.git"},{"repository":"example/app","url":"https://github.com/Example/app.git"}]'
 jq -n --argjson records "$records" '{project_id:"project-a",project_key:"demo",member_key:"owner",squad_id:"squad-a"}|reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id)' >"$project_work/values.json"
 prepare_autopilots

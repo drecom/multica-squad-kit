@@ -8,14 +8,14 @@ reset_db
 run
 jq -e 'length==5 and ([.[]|select(.title=="使用上限の監視 demo-owner")]|length)==1' "$TEST_DB/autopilots.json" >/dev/null
 for repo in example/project example/client; do
- for role in security-reviewer dependabot-merger; do
+ for role in codex-security-reviewer dependabot-merger; do
   jq -e --arg repo "$repo" --arg role "agent-$role" 'any(.[]; (.title|endswith(" "+$repo)) and .assignee_id==$role and (.description|startswith($repo+" の")))' "$TEST_DB/autopilots.json" >/dev/null
  done
 done
 [[ $(jq -sr '[.[][] | select(.kind=="schedule")]|length' "$TEST_DB"/triggers-*.json) == 5 ]]
 cmp "$TEST_DB/triggers-auto-1.json" <(jq 'map(.id="schedule-auto-1")' "$TEST_DB/triggers-auto-4.json")
 cmp "$TEST_DB/triggers-auto-2.json" <(jq 'map(.id="schedule-auto-2")' "$TEST_DB/triggers-auto-5.json")
-jq -e 'all(.[]|select(.assignee_id=="agent-security-reviewer"); (.description|contains("--key repository --value example/")) and (.description|contains("--status backlog")))' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'all(.[]|select(.assignee_id=="agent-codex-security-reviewer"); (.description|contains("--key repository --value example/")) and (.description|contains("--status backlog")))' "$TEST_DB/autopilots.json" >/dev/null
 grep -qE '^✔ .*  \+5 オートパイロット$' "$test_dir/out"
 ! grep -qE '^✔ .*(エージェント|スクワッド)' "$test_dir/out"
 grep -qF 'オートパイロット 5/5 を設定中' "$test_dir/err"

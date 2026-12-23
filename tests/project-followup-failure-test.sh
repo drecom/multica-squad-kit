@@ -24,7 +24,7 @@ echo 'PASS followup: スクワッド更新の失敗を返し、再実行で続�
 reset_db
 TEST_FAIL='squad member add' deny; no_autopilot_writes
 run
-[[ $(jq length "$TEST_DB/roster.json") == 19 ]]
+[[ $(jq length "$TEST_DB/roster.json") == 23 ]]
 echo 'PASS followup: メンバー追加の失敗後も、再実行で重複なくロールの一覧がそろう'
 reset_db
 TEST_FAIL='autopilot trigger-add' deny
@@ -36,22 +36,22 @@ echo 'PASS followup: 作成後のトリガー追加で失敗しても、再実�
 echo 'PASS followup: 不正なオートパイロット一覧を未作成と扱わず、重ねて作らない'
 
 reset_db
-export TEST_DISABLED='codex-planner codex-implementer codex-fixer codex-principal'
+export TEST_DISABLED='codex-planner codex-implementer codex-fixer codex-principal codex-code-reviewer codex-ux-reviewer codex-security-reviewer codex-performance-reviewer' TEST_RUNTIMES='["claude"]'
 run
 jq -e 'length==15 and all(.[]; .member_id|startswith("agent-codex-")|not)' "$TEST_DB/roster.json" >/dev/null
 [[ $(jq length "$TEST_DB/autopilots.json") == 3 ]]
 echo 'PASS followup: 使わないランタイムのロールはロールの一覧に入れず、定期確認は全部作る'
-unset TEST_DISABLED
+unset TEST_DISABLED TEST_RUNTIMES
 reset_db
 jq '.creator_id="another"' "$TEST_DB/squad.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/squad.json"
 deny; no_writes
 echo 'PASS followup: スクワッドの所有者が変わったときは設定の書き込みを行わない'
 
 restore_completed one
-jq 'map(if .assignee_id=="agent-security-reviewer" then .assignee_id="agent-codex-fixer" | .description="old" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+jq 'map(if .assignee_id=="agent-codex-security-reviewer" then .assignee_id="agent-codex-fixer" | .description="old" else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
 export TEST_DISABLED='codex-fixer'
 run
-jq -e 'any(.[]; .assignee_id=="agent-security-reviewer" and .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'any(.[]; .assignee_id=="agent-codex-security-reviewer" and .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
 echo 'PASS followup: 共有の現在の担当が使わなくなったロールでも、自分のものと照合して有効な担当へ直す'
 unset TEST_DISABLED
 jq 'map(.description="old")' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"

@@ -133,15 +133,15 @@ answers = json.loads((scenario / 'answers/ws-a/demo.json').read_text())
 runtimes = db['runtimes']
 assert answers['schema'] == 1 and answers['runtimes'] == runtimes
 assert answers['excluded_roles'] == []
-roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
+roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
 for runtime in ('claude', 'codex'):
     if runtime not in runtimes:
-        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'}
+        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'} | {runtime + '-' + v + '-reviewer' for v in ('code', 'ux', 'security', 'performance')}
 agents = {a['name'].removeprefix('demo-').removesuffix('-owner'): a for a in db['agents']}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
-claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal'}
-medium = {'qa', 'ux-reviewer', 'performance-reviewer'}
+claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal', 'claude-code-reviewer', 'claude-ux-reviewer', 'claude-security-reviewer', 'claude-performance-reviewer'}
+medium = {'qa', 'claude-ux-reviewer', 'codex-ux-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer'}
 for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'
@@ -185,7 +185,7 @@ assert db['squads'][0]['leader_id'] == agents['orchestrator']['id']
 assert {m['member_id'] for m in db['roster']} == {a['id'] for r, a in agents.items() if r not in monitors} | {'member-a'}
 assert len(db['roster']) == len(roles) - 2
 assert len(db['autopilots']) == 3
-assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('security-reviewer', 'usage-monitor', 'dependabot-merger')}
+assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('codex-security-reviewer' if 'codex' in runtimes else 'claude-security-reviewer', 'usage-monitor', 'dependabot-merger')}
 for pilot in db['autopilots']:
     kinds = sorted(t['kind'] for t in db['triggers'][pilot['id']])
     assert kinds == ['schedule']
