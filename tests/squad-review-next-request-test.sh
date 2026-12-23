@@ -139,6 +139,45 @@ expect_status 2
 grep -q '使い方' "$test_dir/err"
 echo 'PASS review-next: 監視が入らない、投稿に失敗する、ロールがない、タスクを読めない、PR を決められない、SHA が不正なときは、依頼を書かず標準エラーに理由を出して終わる'
 
+reset
+run
+expect_request code-reviewer '変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
+plain_body=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
+plain_out=$(<"$test_dir/out")
+plain_watch=$(<"$test_dir/watch-calls")
+[[ $plain_body != *'組み直し'* ]] || fail "付けないのに組み直しの行がある: $plain_body"
+reset
+run --rework-none
+expect_status 0
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
+rework_body=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
+expected_body=$(printf '%s\n組み直し: なし\n%s' "$(sed -n 1p <<<"$plain_body")" "$(sed -n '2,$p' <<<"$plain_body")")
+[[ $rework_body == "$expected_body" ]] || { printf '期待した本文:\n%s\n実際の本文:\n%s\n' "$expected_body" "$rework_body" >&2; exit 1; }
+[[ $(sed -n 1p <<<"$rework_body") == "確認するコミット: $sha" && $(sed -n 2p <<<"$rework_body") == '組み直し: なし' ]] || fail "組み直しの行が確認するコミットの次にない: $rework_body"
+[[ $(grep -c '^組み直し:' <<<"$rework_body") == 1 && $(grep -c '組み直し' <<<"$rework_body") == 1 ]] || fail "組み直しの行が 1 つでない: $rework_body"
+[[ $(<"$test_dir/out") == "$plain_out" && $(<"$test_dir/watch-calls") == "$plain_watch" ]] || fail "--rework-none で出力か監視が変わった: $(<"$test_dir/out") $(<"$test_dir/watch-calls")"
+for extra in --rework --rework-none= rework-none ''; do
+	reset
+	status=0
+	(cd "$test_dir" && bash monitor/squad-review-next request test-issue trigger-1 "$sha" "$extra") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+	expect_status 2
+	expect_no_comment
+	[[ ! -s $test_dir/watch-calls ]] || fail "使い方の誤りで監視を入れた: $(<"$test_dir/watch-calls")"
+	grep -q '使い方' "$test_dir/err" && grep -qF -- '[--rework-none]' "$test_dir/err" || fail "使い方の文が出ない: $(<"$test_dir/err")"
+done
+reset
+status=0
+(cd "$test_dir" && bash monitor/squad-review-next request test-issue trigger-1 "$sha" --rework-none --rework-none) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+expect_status 2
+expect_no_comment
+reset
+status=0
+(cd "$test_dir" && bash monitor/squad-review-next request test-issue trigger-1 --rework-none) >"$test_dir/out" 2>"$test_dir/err" || status=$?
+expect_status 1
+expect_no_comment
+grep -q '完全な SHA' "$test_dir/err"
+echo 'PASS review-next: request の末尾に --rework-none を付けると、確認するコミット: の次の列 0 に 組み直し: なし を 1 行だけ書き、ほかの本文・出力・監視は変えない。付けなければ行はなく、ほかの引数は終了 2、確認するコミットの位置に置いたときは SHA の誤りで終了 1'
+
 add_comment() {
 	local base
 	base=$(fixture issue-comments agent)

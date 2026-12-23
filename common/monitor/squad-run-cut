@@ -13,6 +13,7 @@ usage() {
 		echo '  squad-run-cut post <タスク> <ファイル> <自分のエージェントの ID> <リーダーのエージェントの ID> [--parent <親>]'
 		echo '  squad-run-cut resume <タスク> <区切りのコメントの ID> <自分のエージェントの ID> <リーダーのエージェントの ID>'
 		echo '  squad-run-cut state <タスク>'
+		echo '  squad-run-cut request-state <タスク> <依頼のコメントの ID> <ロールの ID> <リーダーのエージェントの ID>'
 	} >&2
 	exit 2
 }
@@ -190,6 +191,75 @@ state() {
 		|| { echo '区切りの状態を決められません' >&2; exit 1; }
 }
 
+request_state() {
+	[[ $# == 4 && -n $1 && -n $2 && -n $3 && -n $4 ]] || usage
+	value_ok || exit 1
+	local task=$1 request=$2 role=$3 leader=$4 runs comments wakeups
+	runs=$(squad_cli_read issue-runs "$task") || { echo 'タスクの実行の一覧を読めません' >&2; exit 1; }
+	comments=$(squad_cli_read issue-comments "$task") || { echo 'タスクのコメントを読めません' >&2; exit 1; }
+	wakeups=$(squad_cli_read issue-wakeups "$task") || { echo 'タスクの予約の一覧を読めません' >&2; exit 1; }
+	jq -nr --arg request "$request" --arg role "$role" --arg leader "$leader" --argjson wait "$START_WAIT" \
+		--slurpfile runs_f <(printf '%s' "$runs") --slurpfile comments_f <(printf '%s' "$comments") \
+		--slurpfile wakeups_f <(printf '%s' "$wakeups") '
+		def ts: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
+		def is_cut: .content | test("(^|\n)区切り:");
+		def finished: . == "completed" or . == "failed" or . == "cancelled";
+		def line($state; $run; $cut): "実行の状態: \($state) \($run) \($cut)";
+		$runs_f[0] as $runs | $comments_f[0] as $comments | $wakeups_f[0] as $wakes
+		| ($runs | map(select(.agent_id == $role) | . + {t: (.created_at | ts)}) | sort_by(.t)) as $mine
+		| ($comments | map(select(.author_type == "agent" and .author_id == $role) | . + {t: (.created_at | ts)})) as $own
+		| ($own | map(select(is_cut))) as $cuts
+		| ($own | map(select(is_cut | not))) as $handoffs
+		| ($mine | map(select(.trigger_comment_id == $request
+			or any((.delivered_comment_ids // [])[]; . == $request)) | .id)) as $bound
+		| def cut_of($r): [$cuts[] | select(.source_task_id == $r.id)] | sort_by(.t) | last;
+		def starts($r):
+			cut_of($r) as $c
+			| if $c == null then []
+				else [$wakes[] | select(.agent_id == $role
+						and (.instruction | rtrimstr("\n")) == ("区切りの続きで起きました。 " + $c.id)) as $w
+					| $mine[] | select(
+						(.attribution.evidence.kind == "issue_wakeup" and .attribution.evidence.ref_id == $w.id)
+						or (.id == $w.last_task_id and .attribution.evidence.ref_id == null))]
+				end;
+		def chain($ids):
+			([$mine[] | select(.id as $i | any($ids[]; . == $i)) | starts(.)[].id] + $ids | unique) as $next
+			| if ($next | length) == ($ids | length) then $ids else chain($next) end;
+		def reservations($id): [$wakes[] | select(.agent_id == $leader and .kind == "event"
+			and ((.event_types // []) as $types
+				| all("task.completed", "task.failed", "task.cancelled"; . as $type | any($types[]; . == $type)))
+			and .filter_task_id == $id
+			and ((.instruction // "") | contains("組み直しの記録の判定。")))];
+		def valid: .enabled == true and .expires_at != null and (.expires_at | ts) > now;
+		(chain($bound) as $ids | $mine | map(select(.id as $i | any($ids[]; . == $i)))) as $targets
+		| ($mine | map(select(.status | finished | not))) as $running
+		| if ($running | length) > 0 then
+			($running | last) as $latest
+			| if ($handoffs | any(.t > $latest.t)) | not then line("保留"; $latest.id; "-")
+			else
+				($running | map(. + {valid: (reservations(.id) | any(valid)), expired: (reservations(.id) | map(select(valid | not)) | length)})) as $checked
+				| ($checked | map(select(.valid | not))) as $open
+				| if ($open | length) == 0 then line("予約済み"; $latest.id; "-")
+				elif any($open[]; .expired >= 3) then line("長く動いている"; ($open | map(select(.expired >= 3)) | first | .id); "-")
+				else line("完了待ち"; $open[0].id; "-")
+				end
+			end
+		elif ($targets | length) == 0 then line("実行なし"; "-"; "-")
+		else
+			($targets | last) as $newest
+			| cut_of($newest) as $cut
+			| if $newest.status == "completed" and $cut != null and (starts($newest) | length) == 0 then
+				line((if now - $cut.t > $wait * 60 then "続きが始まらない" else "続き待ち" end); $newest.id; $cut.id)
+			elif $newest.status == "failed" and ($bound | any(. == $newest.id) | not) then
+				line("続きが失敗"; $newest.id;
+					([$targets[] | select(.id != $newest.id) | cut_of(.) as $c | select($c != null and any(starts(.)[]; .id == $newest.id)) | $c.id] | last // "-"))
+			elif $newest.status == "completed" then line("判定"; $newest.id; "-")
+			elif $newest.status == "failed" then line("失敗"; $newest.id; "-")
+			else line("止めた"; $newest.id; "-")
+			end
+		end' || { echo '実行の状態を決められません' >&2; exit 1; }
+}
+
 (($# > 0)) || usage
 command=$1
 shift
@@ -198,5 +268,6 @@ check) check "$@" ;;
 post) post "$@" ;;
 resume) resume "$@" ;;
 state) state "$@" ;;
+request-state) request_state "$@" ;;
 *) usage ;;
 esac

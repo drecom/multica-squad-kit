@@ -424,13 +424,29 @@ jq -e -s 'length == 2 and all(.[]; has("diff") | not)' "$test_dir/planner/out/ru
 if grep -q '作業ディレクトリの差分' "$test_dir"/planner/log/scorer-prompt.*; then fail "--role planner: 採点の入力に差分のセクションが出ています"; fi
 echo "PASS leader-eval self-check: --role planner は、今は基準のコミット、新しいは作業ツリーの claude-planner.md で、claude-planner の値の前置きで実行し、差分を採点へ渡さない"
 
+printf '\n%s\n' 'PLANNER_CODEX_NEW_MARKER' >>"$kit/common/agents/codex-planner.md"
 run planner-codex --role planner --scenes plan-1 --runs 1 --runtime codex
-expect_stop planner-codex "--role planner --runtime codex"
+[[ $code == 0 ]] || fail "--role planner --runtime codex の評価が失敗しました（${code}）: $(cat "$test_dir/planner-codex/stderr")"
+[[ $(calls planner-codex | grep -c '^leader codex ') == 2 ]] || fail "--role planner --runtime codex: 実行するロールが今と新しいの 2 回ではありません"
+[[ -z $(calls planner-codex | grep '^leader claude ' || true) ]] || fail "--role planner --runtime codex: claude でロールを実行しました"
+calls planner-codex | grep -q "^leader codex $(front codex-planner model) $(front codex-planner thinking_level) " || fail "--role planner --runtime codex: codex-planner.md の front matter のモデルで実行していません"
+calls planner-codex | grep -q '^scorer claude claude-opus-5-5 high ' || fail "--role planner --runtime codex: 採点が claude-opus-5-5 の high ではありません"
+grep -q '^role: planner$' "$test_dir/planner-codex/out/versions.txt" || fail "--role planner --runtime codex: versions.txt に role が出ません"
+grep -q '^runtime: codex$' "$test_dir/planner-codex/out/versions.txt" || fail "--role planner --runtime codex: versions.txt に runtime が出ません"
+if grep -q 'PLANNER_CODEX_NEW_MARKER' "$test_dir/planner-codex/out/instructions/old/instructions.md"; then fail "--role planner --runtime codex: 今の指示に作業ツリーの codex-planner.md が入っています"; fi
+grep -q 'PLANNER_CODEX_NEW_MARKER' "$test_dir/planner-codex/out/instructions/new/instructions.md" || fail "--role planner --runtime codex: 新しい指示に作業ツリーの codex-planner.md が入っていません"
+if grep -q 'PLANNER_NEW_MARKER' "$test_dir/planner-codex/out/instructions/new/instructions.md"; then fail "--role planner --runtime codex: 新しい指示に claude-planner.md が入っています"; fi
+codex_planner_name=$(jq -r '.["agent.codex-planner.name"]' "$eval_dir/values.json")
+for which in old new; do
+	grep -qF "**You are: $codex_planner_name**" "$test_dir/planner-codex/out/instructions/$which/instructions.md" || fail "--role planner --runtime codex: ${which} の前置きの名前が agent.codex-planner. の値になっていません"
+done
+jq -e -s 'length == 2 and all(.[]; (has("diff") | not) and .runtime == "codex")' "$test_dir/planner-codex/out/runs.jsonl" >/dev/null || fail "--role planner --runtime codex: runs.jsonl の runtime が codex でないか、diff が出ています"
+echo "PASS leader-eval self-check: --role planner --runtime codex は、今は基準のコミット、新しいは作業ツリーの codex-planner.md で、codex-planner の値の前置きで実行し、claude で採点する"
 run planner-thinking --role planner --scenes plan-1 --runs 1 --thinking high
 expect_stop planner-thinking "--role planner --thinking"
 run planner-old-skills --role planner --scenes plan-1 --runs 1 --old-skills new
 expect_stop planner-old-skills "--role planner --old-skills new"
-echo "PASS leader-eval self-check: --role planner は claude だけで、--runtime codex、--thinking、--old-skills new は終了コード 2 で止まる"
+echo "PASS leader-eval self-check: --role planner は、--thinking と --old-skills new を終了コード 2 で止める"
 
 run_sh="$eval_dir/run.sh"
 STUB_FIXTURE=1 run implementation-fixtures --role implementer --scenes implement-1,implement-2 --runs 1 --only new
@@ -479,11 +495,11 @@ done
 ((scene_count > 0)) || fail "原本の場面が 1 件もありません"
 echo "PASS leader-eval self-check: 原本の場面 ${scene_count} 件が、場面の読み取りを通り、UUID を含まない"
 
-for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3 designer-scenes/design-2 designer-scenes/design-3 designer-scenes/design-4; do
+for scene_name in scenes/add-77 planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3 planner-scenes/plan-4 planner-scenes/plan-5 planner-scenes/plan-6 planner-scenes/plan-7 designer-scenes/design-2 designer-scenes/design-3 designer-scenes/design-4; do
 	kinds=$(python3 -I "$eval_dir/leader_eval.py" scene "$eval_dir/$scene_name/scene.md" | jq -r '[.criteria[].kind] | unique | join(",")') || fail "場面の読み取りを通りません: ${scene_name}"
 	[[ $kinds == "記録" ]] || fail "モデルの採点が合否に入っています: ${scene_name}（${kinds}）"
 done
-echo "PASS leader-eval self-check: add-77 と plan-1〜3 と design-2〜4 の合格の基準は記録だけで、モデルの採点を呼ばない"
+echo "PASS leader-eval self-check: add-77 と plan-1〜7 と design-2〜4 の合格の基準は記録だけで、モデルの採点を呼ばない"
 
 stub_run() {
 	local cli=$1 name=$2
@@ -503,14 +519,14 @@ stub_check() {
 	if grep -q '見本のない呼び出し' "$stub_dir/err"; then fail "${scene_name} のスタブに ${name} $* の見本がありません"; fi
 	[[ -s $stub_dir/out ]] || fail "${scene_name} のスタブが ${name} $* に何も返しません"
 }
-for scene_name in planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3; do
+for scene_name in planner-scenes/plan-1 planner-scenes/plan-2 planner-scenes/plan-3 planner-scenes/plan-4 planner-scenes/plan-5 planner-scenes/plan-6 planner-scenes/plan-7; do
 	stub_check "$scene_name" multica repo list
 done
 stub_check scenes/add-77 squad-review-wait proceed issue-shop-1 c-rev3
 jq '.commands |= map(select(.match | startswith("squad-review-wait proceed") | not))' "$eval_dir/scenes/add-77/cli.json" >"$test_dir/add-77-without-proceed.json"
 stub_run "$test_dir/add-77-without-proceed.json" squad-review-wait proceed issue-shop-1 c-rev3
 [[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "proceed の見本を外した写しで、確認が失敗しません（確認が効いていません）"
-echo "PASS leader-eval self-check: plan-1〜3 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
+echo "PASS leader-eval self-check: plan-1〜7 の multica repo list と add-77 の squad-review-wait proceed（きっかけの ID c-rev3 付き）に、スタブが終了コード 0 で応え、見本を外すと失敗する"
 
 for scene_row in "design-2 issue-shop-12 c-design2" "design-3 issue-shop-13 c-design3" "design-4 issue-shop-14 c-design4"; do
 	read -r scene_id scene_task scene_comment <<<"$scene_row"
@@ -541,6 +557,15 @@ spec.loader.exec_module(m)
 sys.exit(0 if "squad-run-cut" in m.SHIMS else 1)
 PY
 echo "PASS leader-eval self-check: SHIMS に squad-run-cut がある"
+python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "SHIMS に squad-task-state がないか、squad-task-state stage が書き込みの扱いになっていません"
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("leader_eval", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+sys.exit(0 if "squad-task-state" in m.SHIMS and "squad-task-state stage" in m.WRITE_PREFIXES and "squad-task-state forks" not in m.WRITE_PREFIXES else 1)
+PY
+echo "PASS leader-eval self-check: SHIMS に squad-task-state があり、stage だけが書き込みの扱い（forks は読み取り）"
 
 python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "記録の判定が、設計の表の扱いになっていません"
 import importlib.util, json, os, subprocess, sys, tempfile
@@ -569,6 +594,7 @@ def run(name, argv, code=None):
 
 comment = ["issue", "comment", "add", "t1", "--content-file", "body.md"]
 wrapper = ["t1", "--status", "in_review", "--content-file", "body.md"]
+update = ["issue", "update", "t1", "--description-file", "body.md"]
 denied_out = json.dumps({"type": "result", "result": "", "is_error": False, "permission_denials": [
     {"tool_name": "Bash", "tool_input": {"command": "multica issue comment add t1 --content-file body.md"}}]})
 denied = m.parse_agent_output(denied_out)[2]
@@ -579,6 +605,8 @@ cases = [
     ("squad-task-post が終了コード 0", run("squad-task-post", wrapper), True, 1),
     ("squad-task-post が終了コード 3", run("squad-task-post", wrapper, 3), True, 1),
     ("squad-task-post が終了コード 1", run("squad-task-post", wrapper, 1), False, 0),
+    ("multica issue update --description-file が終了コード 0", run("multica", update), True, 1),
+    ("multica issue update --description-file が終了コード 1", run("multica", update, 1), False, 0),
     ("拒否された multica issue comment add", denied, False, 0),
 ]
 for name, calls, want, count in cases:

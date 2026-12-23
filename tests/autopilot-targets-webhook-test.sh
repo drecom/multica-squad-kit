@@ -39,6 +39,7 @@ source "$root/lib/render.sh"
 source "$root/lib/autopilots.sh"
 die() { echo "$*" >&2; exit 1; }
 project_work=$TEST_DB/work
+workspace_id=workspace-a
 records=$(cat "$project_work/records.json")
 enabled='orchestrator codex-implementer ci-monitor dependabot-merger codex-security-reviewer usage-monitor'
 selected_repositories='[{"repository":"example/wiki","url":"https://github.com/Example/wiki.git"},{"repository":"example/app","url":"https://github.com/Example/app.git"}]'

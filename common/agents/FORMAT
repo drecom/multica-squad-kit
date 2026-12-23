@@ -35,6 +35,8 @@ claude-planner と codex-planner、claude-principal と codex-principal、claude
   {{repository}} は一つの対象。オートパイロットの指示や検証のセクションに使う
   {{agent.ロールのキー.name}}、{{agent.ロールのキー.id}}、{{agent.ロールのキー.mention}}
   {{model}}、{{thinking_level}} は、そのファイルの front matter の値
+  {{schedule_minute}} はオートパイロットの「スケジュール:」の行の cron の分の欄だけに書ける。
+  値は 1〜59 で、ワークスペースの ID と展開したオートパイロットの名前から決まる
 メンションは完成したリンクを渡す。テンプレートの中で ID からリンクを組み立てない。
 
 展開の順:
@@ -81,5 +83,8 @@ common/squad.md と common/autopilots.md もこの記法で展開する。
 autopilots.md の各セクションの「範囲」は repository または member。
 repository のセクションは選んだ各リポジトリで展開し、名前を「 {{repository}}」で終える。
 member のセクションはプロジェクトとメンバーごとに一度だけ展開する。
+{{schedule_minute}} は、名前を展開したあと、<ワークスペースの ID>、改行、<名前> を
+UTF-8 にした SHA-256 の先頭 8 文字を 16 進の整数として読み、59 で割った余りに 1 を足した値にする。
+同じワークスペースと名前なら、何度展開しても同じ値になる。
 member_name はセットアップを実行するメンバー（呼ぶ人間）の Multica 上の名前。
 labels はコメントと空行以外を 名前|色|説明 の 3 列として読む。

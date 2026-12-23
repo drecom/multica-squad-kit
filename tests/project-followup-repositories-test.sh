@@ -13,14 +13,19 @@ for repo in example/project example/client; do
  done
 done
 [[ $(jq -sr '[.[][] | select(.kind=="schedule")]|length' "$TEST_DB"/triggers-*.json) == 5 ]]
-cmp "$TEST_DB/triggers-auto-1.json" <(jq 'map(.id="schedule-auto-1")' "$TEST_DB/triggers-auto-4.json")
-cmp "$TEST_DB/triggers-auto-2.json" <(jq 'map(.id="schedule-auto-2")' "$TEST_DB/triggers-auto-5.json")
+for repo in example/project example/client; do
+ for pair in '週 1 回の依存ライブラリの脆弱性チェック|10 * * 1' 'Dependabot の PR の週次の確認|10 * * 2'; do
+  title="${pair%%|*} demo $repo"
+  id=$(jq -r --arg title "$title" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")
+  jq -e --arg cron "$(schedule_cron "$title" "${pair#*|}")" 'length==1 and .[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo"' "$TEST_DB/triggers-$id.json" >/dev/null
+ done
+done
 jq -e 'all(.[]|select(.assignee_id=="agent-codex-security-reviewer"); (.description|contains("--key repository --value example/")) and (.description|contains("--status backlog")))' "$TEST_DB/autopilots.json" >/dev/null
 grep -qE '^✔ .*  \+5 オートパイロット$' "$test_dir/out"
 ! grep -qE '^✔ .*(エージェント|スクワッド)' "$test_dir/out"
 grep -qF 'オートパイロット 5/5 を設定中' "$test_dir/err"
 echo 'PASS completion: 二リポジトリの実作成5件を数え、予定数や更新した数に置き換えない'
-echo 'PASS autopilots: リポジトリごとに二種類を一つずつ作り、指示と実 ID・モード・スケジュールを分け、使用上限は一つに保つ'
+echo 'PASS autopilots: リポジトリごとに二種類を一つずつ作り、指示と実 ID・モード・スケジュールの分を分け、使用上限は一つに保つ'
 cp -R "$TEST_DB" "$test_dir/completed-two"
 
 cp "$TEST_DB/autopilots.json" "$test_dir/two-repos"
