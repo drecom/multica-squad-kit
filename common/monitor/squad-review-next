@@ -167,6 +167,306 @@ total = project_count + default_count
 result("select", roles, f"変えたファイル {total} 件が対応に当たった（プロジェクト {project_count} 件・既定 {default_count} 件）")
 MATCHPY
 
+read -r -d '' VERIFY_PY <<'VERIFYPY' || true
+import difflib
+import json
+import re
+import sys
+from datetime import datetime
+
+URL = r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)/pull/([0-9]+)#issuecomment-([0-9]+)"
+SHA = r"[0-9a-fA-F]{40}"
+HEADINGS = ("種類ごとの扱い:", "対象の一覧:", "検出の一覧:", "検出の一覧: なし")
+UNREADABLE = "結果を読めない"
+
+
+class Stop(Exception):
+    pass
+
+
+def outside_code(text):
+    code = False
+    for line in text.split("\n"):
+        if line.startswith("```") or line.startswith("~~~"):
+            code = not code
+        elif not code:
+            yield line.rstrip("\r")
+
+
+def stamp(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def show(path):
+    if re.search(r"[\x00-\x1f\x7f\\\"]", path) or path != path.strip() or " → " in path:
+        return json.dumps(path, ensure_ascii=False)
+    return path
+
+
+def column(skill, repo):
+    wanted = "## `" + repo.lower() + "`"
+    heading = "### レビュー前の検証（" + repo.lower() + "）"
+    in_repo = reading = found = blank = False
+    rows = 0
+    for line in outside_code(skill["content"]):
+        if line.startswith("## "):
+            in_repo = line.rstrip().lower() == wanted
+            reading = False
+        elif in_repo and line.startswith("### "):
+            reading = line.rstrip().lower() == heading
+            found = found or reading
+        elif reading:
+            blank = blank or "[記入:" in line
+            rows += line.startswith("|")
+    if not found:
+        return "none"
+    if blank:
+        return "blank"
+    return "defined" if rows - 2 > 0 else "none"
+
+
+def handoff(comments, meta):
+    ids = set(meta["ids"])
+    chosen = None
+    for index, comment in enumerate(comments):
+        if comment.get("author_type") != "agent" or comment.get("author_id") not in ids:
+            continue
+        lines = [line for line in outside_code(comment.get("content") or "") if line.startswith("レビュー前の検証: ")]
+        if lines:
+            key = (stamp(comment["created_at"]), index)
+            if chosen is None or key > chosen[0]:
+                chosen = (key, lines)
+    if chosen is None:
+        raise Stop("確認するコミットの結果がない（" + meta["commit"] + "）")
+    lines = chosen[1]
+    if len(lines) != 1:
+        raise Stop(UNREADABLE + "（引き継ぎの行の形が違う）")
+    found = re.fullmatch(r"レビュー前の検証: (通った|失敗) " + URL, lines[0])
+    if not found:
+        raise Stop(UNREADABLE + "（引き継ぎの行の形が違う）")
+    url = lines[0].split(" ", 2)[2]
+    if found.group(2).lower() != meta["repo"].lower() or int(found.group(3)) != meta["number"]:
+        raise Stop(UNREADABLE + " " + url)
+    return {"conclusion": found.group(1), "url": url, "id": int(found.group(4))}
+
+
+def body_lines(comment, count):
+    lines = comment["body"].split("\n")
+    return lines[:count], lines[count:]
+
+
+def content_of(rest):
+    if len(rest) < 3 or rest[0] != "":
+        return None
+    opening = re.fullmatch(r"(`{3,})(text)?", rest[1])
+    if not opening:
+        return None
+    tail = rest[2:]
+    if tail and tail[-1] == "":
+        tail = tail[:-1]
+    fence = opening.group(1)
+    if not tail or tail[-1] != fence:
+        return None
+    inner = tail[:-1]
+    longest = max((len(run) for run in re.findall("`+", "\n".join(inner))), default=0)
+    return inner if longest < len(fence) else None
+
+
+def split_path(rest, separator):
+    if rest.startswith('"'):
+        try:
+            path, end = json.JSONDecoder(strict=True).raw_decode(rest)
+        except ValueError:
+            return None
+        if not isinstance(path, str) or not rest[end:].startswith(separator):
+            return None
+        return path, rest[end + len(separator):]
+    index = rest.find(separator)
+    if index <= 0:
+        return None
+    path = rest[:index]
+    if re.search(r"[\x00-\x1f\x7f\\\"]", path) or path != path.strip():
+        return None
+    return path, rest[index + len(separator):]
+
+
+def parse_list(lines):
+    merged = []
+    for line in lines:
+        if line.startswith("+ "):
+            if not merged or merged[-1] in HEADINGS:
+                return None
+            merged[-1] += line[2:]
+        else:
+            merged.append(line)
+    sections = {}
+    current = None
+    order = []
+    for line in merged:
+        if line in HEADINGS:
+            current = line.rstrip(":").replace(": なし", "")
+            if current in sections:
+                return None
+            sections[current] = {"items": [], "none": line == "検出の一覧: なし"}
+            order.append(current)
+        elif current is not None and line.startswith("- "):
+            sections[current]["items"].append(line[2:])
+        else:
+            return None
+    if order != ["種類ごとの扱い", "対象の一覧", "検出の一覧"]:
+        return None
+    if sections["検出の一覧"]["none"] == bool(sections["検出の一覧"]["items"]):
+        return None
+    targets = []
+    for item in sections["対象の一覧"]["items"]:
+        found = re.fullmatch(r"([0-9]+) ([0-9]+) (.+)", item)
+        parts = split_path(found.group(3), " → ") if found else None
+        if not parts or not parts[1]:
+            return None
+        targets.append([int(found.group(1)), int(found.group(2)), parts[0], parts[1]])
+    for item in sections["検出の一覧"]["items"]:
+        if item.startswith('"'):
+            parts = split_path(item, ":")
+            if not parts or not re.fullmatch(r"([0-9]+|-): .*", parts[1], re.S):
+                return None
+        elif not re.fullmatch(r".+?:([0-9]+|-): .*", item, re.S):
+            return None
+    kinds = sections["種類ごとの扱い"]["items"]
+    return {
+        "targets": targets,
+        "detections": len(sections["検出の一覧"]["items"]),
+        "unclassified": any(target[3] == "種類なし" for target in targets)
+        or any(item.startswith("種類なし（") for item in kinds),
+    }
+
+
+def result(comments, meta):
+    viewer, hand, commit, base = meta["viewer"], meta["handoff"], meta["commit"], meta["base"]
+    by_id = {str(comment.get("id")): comment for comment in comments}
+
+    def usable(comment):
+        user = comment.get("user") or {}
+        created, updated = comment.get("created_at"), comment.get("updated_at")
+        return user.get("login") == viewer and isinstance(created, str) and created != "" and created == updated
+
+    def link(comment, fallback):
+        url = comment.get("html_url")
+        return url if isinstance(url, str) and re.fullmatch(r"https://\S+", url) else fallback
+
+    main = by_id.get(str(hand["id"]))
+    if main is None or not usable(main):
+        raise Stop("引き継ぎの結果を使えない " + (link(main, hand["url"]) if main else hand["url"]))
+    url = link(main, hand["url"])
+    head, rest = body_lines(main, 4)
+    first = re.fullmatch(r"レビュー前の検証: (通った|失敗)", head[0]) if len(head) == 4 else None
+    second = re.fullmatch(r"確認したコミット: (" + SHA + ")", head[1]) if first else None
+    third = re.fullmatch(r"base のコミット: (" + SHA + ")", head[2]) if second else None
+    fourth = re.fullmatch(r"続き: (なし|\S+(?: \S+)*)", head[3]) if third else None
+    if not fourth or first.group(1) != hand["conclusion"]:
+        raise Stop(UNREADABLE + " " + url)
+    if second.group(1).lower() != commit.lower():
+        raise Stop("確認するコミットの結果がない（" + commit + "）")
+    if third.group(1).lower() != base.lower():
+        raise Stop("base が今の PR と違う " + url)
+
+    def key(comment):
+        return (stamp(comment["created_at"]), int(comment["id"]))
+
+    def order(comment):
+        try:
+            return key(comment)
+        except (ValueError, TypeError, KeyError):
+            return None
+
+    mine = key(main)
+    newer = []
+    for comment in comments:
+        if comment is main or (comment.get("user") or {}).get("login") != viewer:
+            continue
+        lines = (comment.get("body") or "").split("\n")
+        if len(lines) < 2 or lines[0] not in ("レビュー前の検証: 通った", "レビュー前の検証: 失敗"):
+            continue
+        if lines[1].lower() != ("確認したコミット: " + commit).lower():
+            continue
+        value = order(comment)
+        if value is None or value > mine:
+            newer.append((value, comment))
+    if newer:
+        known = [pair for pair in newer if pair[0] is not None]
+        newest = max(known, key=lambda pair: pair[0])[1] if known else newer[0][1]
+        raise Stop("新しい結果が引き継ぎにない " + link(newest, hand["url"]))
+
+    lines = []
+    inner = content_of(rest)
+    follow = [] if fourth.group(1) == "なし" else fourth.group(1).split(" ")
+    pieces = [inner]
+    for number, target in enumerate(follow, 1):
+        found = re.fullmatch(URL, target)
+        part = by_id.get(found.group(3)) if found else None
+        if not found or found.group(1).lower() != meta["repo"].lower() or int(found.group(2)) != meta["number"]:
+            raise Stop(UNREADABLE + " " + url)
+        if part is None or not usable(part):
+            raise Stop(UNREADABLE + " " + url)
+        part_head, part_rest = body_lines(part, 3)
+        expected = ["レビュー前の検証の続き: %d/%d" % (number, len(follow)), head[1], head[2]]
+        if part_head != expected:
+            raise Stop(UNREADABLE + " " + url)
+        pieces.append(content_of(part_rest))
+    if first.group(1) == "失敗":
+        raise Stop("結果が失敗 " + url)
+    if any(piece is None for piece in pieces):
+        raise Stop(UNREADABLE + " " + url)
+    for piece in pieces:
+        lines.extend(piece)
+    parsed = parse_list(lines)
+    if parsed is None or parsed["unclassified"] or parsed["detections"]:
+        raise Stop(UNREADABLE + " " + url)
+    if url != main.get("html_url"):
+        raise Stop(UNREADABLE + " " + url)
+    return {"html_url": url, "targets": parsed["targets"]}
+
+
+def files(listing, meta):
+    actual = []
+    for item in listing:
+        actual.append((item["additions"], item["deletions"], item["filename"]))
+        if item["status"] == "renamed" and item.get("previous_filename") is not None:
+            actual.append((0, 0, item["previous_filename"]))
+    listed = [(target[0], target[1], target[2]) for target in meta["targets"]]
+    count = 0
+    first = None
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, actual, listed, autojunk=False).get_opcodes():
+        if tag != "equal":
+            count += max(i2 - i1, j2 - j1)
+            if first is None:
+                first = actual[i1][2] if i1 < i2 else listed[j1][2]
+    if count:
+        raise Stop("対象の一覧が PR の差分と違う %s: %s（ほか %d 件）" % (meta["url"], show(first), count - 1))
+    return {"ok": True}
+
+
+def main():
+    mode = sys.argv[1]
+    docs = [json.loads(line) for line in sys.stdin.read().split("\n") if line]
+    try:
+        if mode == "column":
+            print(json.dumps({"verdict": column(docs[0], docs[1])}))
+        elif mode == "handoff":
+            print(json.dumps({"ok": handoff(docs[0], docs[1])}, ensure_ascii=False))
+        elif mode == "result":
+            print(json.dumps({"ok": result(docs[0], docs[1])}, ensure_ascii=False))
+        else:
+            print(json.dumps({"ok": files(docs[0], docs[1])}, ensure_ascii=False))
+    except Stop as stop:
+        print(json.dumps({"stop": str(stop)}, ensure_ascii=False))
+    except (ValueError, TypeError, KeyError) as error:
+        print("読めない値がある: %s" % error, file=sys.stderr)
+        sys.exit(3)
+
+
+main()
+VERIFYPY
+
 read -r -d '' MARKUP_PY <<'MARKUPPY' || true
 import bisect
 import re
@@ -1076,7 +1376,8 @@ usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット> [--rework-none]' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル>' >&2
-	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
+	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
+	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
 	exit 2
 }
@@ -1155,7 +1456,7 @@ valid_of() {
 select_roles() {
 	local pr=$1 valid=$2 marked=$3 repo number files project out status=0 found
 	repo=$(jq -r .repo <<<"$pr") number=$(jq -r .number <<<"$pr")
-	SELECT_MODE=all SELECTED=$valid
+	SELECT_MODE=all SELECTED=$valid SELECT_FILES=
 	if [[ $marked == true ]]; then
 		SELECT_REASON='マーク「重要」があるため、有効な観点をすべて頼む'
 		return 0
@@ -1166,6 +1467,7 @@ select_roles() {
 	elif (($(jq length <<<"$files") >= FILES_LIMIT)); then
 		SELECT_REASON=$(all_reason '変えたファイルの一覧が GitHub の上限で切れている')
 	else
+		SELECT_FILES=$files
 		found=1
 		project=$(read_project_paths "$repo" "$number" 2>"$PWD/tmp/review-next-reason.$$") || status=$?
 		((status != 4)) || { found=0 status=0; }
@@ -1302,6 +1604,110 @@ minor_range_line() {
 	printf '軽微の判定の範囲: 起点: %s head: %s\n' "$origin" "$commit"
 }
 
+gate_python() {
+	python3 -I -c "$VERIFY_PY" "$1"
+}
+
+lower() {
+	printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'
+}
+
+GATE_FAILER=fail
+
+gate_stop() {
+	GATE_STOP=$1
+	return 6
+}
+
+verify_gate() {
+	local issue=$1 pr=$2 commit=$3 roster=$4 known=${5-} repo number url role id agent key name skill_name skill_id skill verdict state head base
+	local comments ids hand pr_comments viewer result files listing
+	repo=$(jq -r .repo <<<"$pr") number=$(jq -r .number <<<"$pr") url=$(jq -r .url <<<"$pr")
+	GATE_LINE='' GATE_STOP=''
+	id=''
+	for role in claude-implementer codex-implementer claude-fixer codex-fixer; do
+		id=$(jq -r --arg role "$role" '.roles[$role].id // empty' <<<"$roster")
+		[[ -z $id ]] || break
+	done
+	[[ -n $id ]] || "$GATE_FAILER" '検証のスキルを決められない（実装と修正のロールがない）'
+	name=$(jq -r --arg role "$role" '.roles[$role].name' <<<"$roster")
+	key=$(jq -rn --arg name "$name" '$name | ascii_downcase | split("-")[0]')
+	skill_name="${key}-verify"
+	agent=$(squad_cli_read agent-get "$id") || "$GATE_FAILER" "ロールのエージェントを読めない: $role"
+	skill_id=$(jq -r --arg name "$skill_name" '[(.skills // [])[] | select(.name == $name)] | if length == 1 then .[0].id else empty end' <<<"$agent")
+	[[ -n $skill_id ]] || "$GATE_FAILER" "検証のスキル ${skill_name} がロールの割り当てにない"
+	skill=$(squad_cli_read skill-get-content "$skill_id") || "$GATE_FAILER" "検証のスキルを読めない: $skill_name"
+	verdict=$({ printf '%s\n' "$skill" | jq -c .; jq -nc --arg repo "$repo" '$repo'; } | gate_python column | jq -er .verdict) || "$GATE_FAILER" '検証のスキルのレビュー前の検証の欄を判定できない'
+	case $verdict in
+	none)
+		GATE_LINE='レビュー前の検証: 定義なし'
+		return 0 ;;
+	blank) gate_stop "レビュー前の検証の欄が未記入（${repo}）"; return ;;
+	defined) ;;
+	*) "$GATE_FAILER" '検証のスキルのレビュー前の検証の欄を判定できない' ;;
+	esac
+
+	state=$(squad_cli_read gh-pr-branch-state "$url") || "$GATE_FAILER" 'PR を読めない'
+	head=$(jq -er '.headRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$state") || "$GATE_FAILER" 'PR の head のコミットを読めない'
+	base=$(jq -er '.baseRefOid | select(type == "string" and test("^[0-9a-fA-F]{40}$"))' <<<"$state") || "$GATE_FAILER" 'PR の base のコミットを読めない'
+	if [[ $(lower "$head") != "$(lower "$commit")" ]]; then
+		gate_stop "PR の head が確認するコミットと違う（head ${head}）"
+		return
+	fi
+
+	comments=$(squad_cli_read issue-comments "$issue") || "$GATE_FAILER" 'コメントを読めない'
+	ids=$(jq -c '[.roles | to_entries[] | select(.key == "claude-implementer" or .key == "codex-implementer" or .key == "claude-fixer" or .key == "codex-fixer") | .value.id]' <<<"$roster")
+	hand=$({ printf '%s\n' "$comments" | jq -c .; jq -nc --argjson ids "$ids" --arg repo "$repo" --argjson number "$number" --arg commit "$commit" \
+		'{ids: $ids, repo: $repo, number: $number, commit: $commit}'; } | gate_python handoff) || "$GATE_FAILER" 'レビュー前の検証の引き継ぎの行を照合できない'
+	if jq -e 'has("stop")' >/dev/null <<<"$hand"; then
+		gate_stop "$(jq -r .stop <<<"$hand")"
+		return
+	fi
+	hand=$(jq -c .ok <<<"$hand")
+
+	pr_comments=$(squad_cli_read gh-pr-comments "repos/${repo}/issues/${number}/comments?per_page=100") || "$GATE_FAILER" 'PR のコメントを読めない'
+	viewer=$(squad_cli_read gh-viewer | jq -er '.login | select(type == "string" and length > 0)') || "$GATE_FAILER" 'GitHub のアカウントを読めない'
+	result=$({ printf '%s\n' "$pr_comments" | jq -c .; jq -nc --arg viewer "$viewer" --argjson handoff "$hand" --arg commit "$commit" --arg base "$base" \
+		--arg repo "$repo" --argjson number "$number" '{viewer: $viewer, handoff: $handoff, commit: $commit, base: $base, repo: $repo, number: $number}'; } | gate_python result) || "$GATE_FAILER" 'レビュー前の検証の結果のコメントを照合できない'
+	if jq -e 'has("stop")' >/dev/null <<<"$result"; then
+		gate_stop "$(jq -r .stop <<<"$result")"
+		return
+	fi
+	result=$(jq -c .ok <<<"$result")
+
+	listing=$known
+	[[ -n $listing ]] || listing=$(squad_cli_read gh-pr-files "repos/${repo}/pulls/${number}/files?per_page=100") || "$GATE_FAILER" '変えたファイルの一覧を読めない'
+	(($(jq length <<<"$listing") < FILES_LIMIT)) || "$GATE_FAILER" '変えたファイルの一覧が GitHub の上限で切れている'
+	files=$({ printf '%s\n' "$listing" | jq -c .; jq -c --arg url "$(jq -r .html_url <<<"$result")" '{targets: .targets, url: $url}' <<<"$result"; } | gate_python files) || "$GATE_FAILER" 'レビュー前の検証の結果と PR の差分を照合できない'
+	if jq -e 'has("stop")' >/dev/null <<<"$files"; then
+		gate_stop "$(jq -r .stop <<<"$files")"
+		return
+	fi
+
+	state=$(squad_cli_read gh-pr-branch-state "$url") || "$GATE_FAILER" 'PR を読めない'
+	if [[ $(jq -r '.headRefOid | ascii_downcase' <<<"$state") != $(lower "$head") || $(jq -r '.baseRefOid | ascii_downcase' <<<"$state") != $(lower "$base") ]]; then
+		gate_stop '確認の間に PR が変わった'
+		return
+	fi
+	GATE_LINE="レビュー前の検証: 通った $(jq -r .html_url <<<"$result")"
+}
+
+verify_command() {
+	local issue=$1 commit=$2 task pr roster status=0
+	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
+	mkdir -p tmp
+	task=$(squad_cli_read issue-get "$issue") || fail 'タスクを読めない'
+	pr=$(pr_of "$task") || fail 'PR を決められない（metadata の pr_url と repository を確認する）'
+	roster=$(squad_cli_read_roster_for_caller "$issue") || fail 'スクワッドのロールの一覧を読めない'
+	verify_gate "$issue" "$pr" "$commit" "$roster" || status=$?
+	if ((status == 6)); then
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
+		exit 6
+	fi
+	((status == 0)) || exit "$status"
+	printf '%s\n' "$GATE_LINE"
+}
+
 request() {
 	local issue=$1 parent=$2 commit=$3 rework_none=${4-} task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines
 	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
@@ -1317,6 +1723,13 @@ request() {
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
 	local selected=$SELECTED reason=$SELECT_REASON
+	verify_gate "$issue" "$pr" "$commit" "$roster" "$SELECT_FILES" || status=$?
+	if ((status == 6)); then
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
+		exit 6
+	fi
+	((status == 0)) || exit "$status"
+	local gate_line=$GATE_LINE
 	review_usage "$issue" "$selected" --via request --commit "$commit"
 
 	while IFS= read -r id; do
@@ -1364,6 +1777,7 @@ request() {
 		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
 		printf '対象の PR: %s\n' "$url"
+		printf '%s\n' "$gate_line"
 		jq -r '.[]' <<<"$request_lines"
 		[[ -z $range_lines ]] || printf '%s\n' "$range_lines"
 		[[ -z $minor_line ]] || printf '%s\n' "$minor_line"
@@ -1929,6 +2343,18 @@ leave_ci_wait() {
 	"$script_dir/squad-pr-watch" ci-wait-clear "$issue" >/dev/null 2>&1 || dfail 'CI の待ちの規則を消せない（squad-pr-watch ci-wait-clear が失敗した）'
 }
 
+decide_gate() {
+	local issue=$1 task=$2 commit=$3 roster=$4 pr status=0
+	pr=$(pr_of "$task") || dfail 'PR を決められない（metadata の pr_url と repository を確認する）'
+	GATE_FAILER=dfail
+	verify_gate "$issue" "$pr" "$commit" "$roster" || status=$?
+	if ((status == 6)); then
+		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
+		exit 6
+	fi
+	((status == 0)) || exit "$status"
+}
+
 post_request() {
 	local issue=$1 parent=$2 body=$3 cleanup=${4-} id status=0 read_why
 	read_why=$(squad_cli_control body '[]' '[]' null "$(<"$body")") || dfail '書く本文を確認できない'
@@ -2158,6 +2584,7 @@ decide() {
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
 		done < <(jq -r '.roles[].key' <<<"$res")
+		decide_gate "$issue" "$task" "$commit" "$roster"
 		if [[ $form != final ]]; then
 			retry_usage "$issue" "$round" "$(jq -c '[.roles[].key]' <<<"$res")" "$task" "$work"
 		fi
@@ -2174,6 +2601,7 @@ decide() {
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
+			printf '%s\n' "$GATE_LINE"
 			jq -r '.[]' <<<"$request_lines"
 			[[ -z $minor_line ]] || printf '%s\n' "$minor_line"
 			if [[ $form == final ]]; then
@@ -2202,6 +2630,7 @@ decide() {
 		printf '次の依頼: 修正\n依頼: %s\n' "$id"
 		;;
 	final)
+		decide_gate "$issue" "$task" "$commit" "$roster"
 		pick_role "$issue" "$round" principal 最終レビュー "$task" "$work"
 		role_id=$(jq -r --arg key "$PICK_ROLE" '.roles[$key].id // empty' <<<"$roster")
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "最上位のロールがロールの一覧にない: $PICK_ROLE"
@@ -2228,6 +2657,7 @@ decide() {
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
+			printf '%s\n' "$GATE_LINE"
 			printf '%s\n' "$SQUAD_READ_RANGE_FINAL"
 		} >"$body"
 		id=$(post_request "$issue" "$post_parent" "$body" unwatch)
@@ -2470,6 +2900,11 @@ check_body() {
 		printf '%s\n' "$out"
 		exit "$code"
 	fi
+	if grep -q '^対象の PR:' "$file" && ! grep -qx '見直しの種類: 設計の見直し' "$file" \
+		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
+		echo '本文: レビュー前の検証の行がない'
+		exit 1
+	fi
 	echo '本文: 読める'
 }
 
@@ -2489,6 +2924,10 @@ decide)
 	(($# == 3 || $# == 4)) || usage
 	FIRED=${4-}
 	decide "$2" "$3"
+	;;
+verify)
+	(($# == 3)) || usage
+	verify_command "$2" "$3"
 	;;
 check)
 	if (($# == 3)) && [[ $2 == --record ]]; then
