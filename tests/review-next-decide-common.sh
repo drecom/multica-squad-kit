@@ -62,6 +62,11 @@ EOF
 cat >"$test_dir/monitor/squad-usage-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
+if [[ ${3-} == review ]]; then
+	printf '%s\n' "$*" >>"$dir/review-pick-calls"
+	if [[ -f $dir/review-pick-out ]]; then cat "$dir/review-pick-out"; else echo '使用率の確認: review は待たない（頼むロール: テスト）。上限に達した枠はない'; fi
+	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
+fi
 printf '%s\n' "$*" >>"$dir/pick-calls"
 cat "$dir/pick-out"
 exit "$(<"$dir/pick-status")"
@@ -275,6 +280,7 @@ reset() {
 	: >"$test_dir/pr-watch-calls"
 	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
+	rm -f "$test_dir/review-pick-calls" "$test_dir/review-pick-out" "$test_dir/review-pick-status"
 	: >"$test_dir/status-calls"
 	: >"$test_dir/state-calls"
 	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"

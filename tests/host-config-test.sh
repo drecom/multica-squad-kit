@@ -68,7 +68,7 @@ set_mode running
 agent_env
 snapshot() { (cd "$TEMPLATE_AGENT_HOME" && find . | LC_ALL=C sort && find . -type f -exec cksum {} +); }
 snapshot >"$test_dir/before-version"
-for version in '2.1.321 (Claude Code)' '2.0.999' '1.99.1' 'unknown' ''; do
+for version in '2.1.353 (Claude Code)' '2.0.999' '1.99.1' 'unknown' ''; do
  : >"$test_dir/calls"
  TEST_CLAUDE_VERSION=$version deny
  grep -q '最低\|読めません' "$test_dir/err"

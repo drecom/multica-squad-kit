@@ -154,6 +154,12 @@ restore_completed() {
  cp -R "$test_dir/completed-$1" "$TEST_DB"
 }
 
+schedule_cron() {
+ local minute
+ minute=$(bash -c 'source "$1/lib/autopilots.sh"; autopilot_schedule_minute workspace-a "$2"' _ "$root" "$1")
+ printf '%s %s\n' "$minute" "$2"
+}
+
 followup_completed_one() {
 reset_db
 run
@@ -162,9 +168,11 @@ jq -e 'length==19 and any(.[]; .member_id=="person-b" and .member_type=="member"
 echo 'PASS followup: 作成済みの器へ指示と有効な12ロール・選んだ人間を合わせ、監視を入れず、手で加えたメンバーを保つ'
 jq -e 'length==3 and all(.[]; .project_id=="project-a") and any(.[]; .title=="使用上限の監視 demo-owner" and .execution_mode=="run_only") and any(.[]; .assignee_id=="agent-security-reviewer" and .execution_mode=="create_issue") and any(.[]; .assignee_id=="agent-dependabot-merger" and .execution_mode=="run_only")' "$TEST_DB/autopilots.json" >/dev/null
 [[ $(jq -sr '[.[][] | select(.kind=="schedule" and .timezone=="Asia/Tokyo")]|length' "$TEST_DB"/triggers-*.json) == 3 ]]
-jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
-jq -e '.[0].cron_expression=="0 10 * * 2"' "$TEST_DB/triggers-auto-2.json" >/dev/null
-jq -e '.[0].cron_expression=="*/30 * * * *"' "$TEST_DB/triggers-auto-3.json" >/dev/null
+jq -e --arg cron "$(schedule_cron '週 1 回の依存ライブラリの脆弱性チェック demo example/project' '10 * * 1')" '.[0].cron_expression==$cron' "$TEST_DB/triggers-auto-1.json" >/dev/null
+jq -e --arg cron "$(schedule_cron 'Dependabot の PR の週次の確認 demo example/project' '10 * * 2')" '.[0].cron_expression==$cron' "$TEST_DB/triggers-auto-2.json" >/dev/null
+jq -e --arg cron "$(schedule_cron '使用上限の監視 demo-owner' '* * * *')" '.[0].cron_expression==$cron' "$TEST_DB/triggers-auto-3.json" >/dev/null
+jq -sre '[.[][0].cron_expression | split(" ")[0] | tonumber] | all(.[]; . >= 1 and . <= 59)' "$TEST_DB"/triggers-auto-[123].json >/dev/null
+echo 'PASS autopilots: 原本の 3 つのスケジュールの分を、ワークスペースと名前から決まる 1〜59 の値にし、曜日と時を保つ'
 grep -qE '^✔ .*  \+3 オートパイロット$' "$test_dir/out"
 ! grep -qE '^✔ .*(エージェント|スクワッド)' "$test_dir/out"
 for index in $(seq 0 3); do grep -qF "オートパイロット $index/3" "$test_dir/err"; done

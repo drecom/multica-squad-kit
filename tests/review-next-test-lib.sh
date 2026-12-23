@@ -36,7 +36,18 @@ fi
 [[ -f $dir/state-show ]] || { printf '%s\n' "${REVIEW_NEXT_TEST_STATE_MISSING:-今の状態のセクションがない}" >&2; exit 1; }
 cat "$dir/state-show"
 EOF
-chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-task-state"
+cat >"$test_dir/monitor/squad-usage-wait" <<'EOF'
+#!/usr/bin/env bash
+dir=$REVIEW_NEXT_TEST_DIR
+if [[ ${3-} == review ]]; then
+	printf '%s\n' "$*" >>"$dir/review-pick-calls"
+	if [[ -f $dir/review-pick-out ]]; then cat "$dir/review-pick-out"; else echo '使用率の確認: review は待たない（頼むロール: テスト）。上限に達した枠はない'; fi
+	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
+fi
+echo "予期しない呼び出し: $*" >&2
+exit 1
+EOF
+chmod +x "$test_dir/monitor/squad-review-wait" "$test_dir/monitor/squad-task-state" "$test_dir/monitor/squad-usage-wait"
 
 cat >"$test_dir/bin/multica" <<'EOF'
 #!/usr/bin/env bash
@@ -189,7 +200,7 @@ reset() {
 	fixture gh-viewer >"$test_dir/viewer.json"
 	echo '[]' >"$test_dir/pr-comments.json"
 	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
-	rm -f "$test_dir/state-fail" "$test_dir/state-show" "$test_dir/state-out"
+	rm -f "$test_dir/state-fail" "$test_dir/state-show" "$test_dir/state-out" "$test_dir/review-pick-calls" "$test_dir/review-pick-out" "$test_dir/review-pick-status"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	rm -f "$test_dir/compare-fail"
 	rm -f "$test_dir/reject-add"

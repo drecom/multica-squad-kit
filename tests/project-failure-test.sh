@@ -62,7 +62,7 @@ reset_db
 export TEST_RUNTIMES='["claude"]' TEST_ROLE_COUNT=14
 run
 for role in code-reviewer ux-reviewer security-reviewer performance-reviewer; do
- jq -e '.model=="claude-sonnet-5-5" and .runtime_id=="runtime-claude"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
+ jq -e '.model=="claude-sonnet-5-6" and .runtime_id=="runtime-claude"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
 echo 'PASS project: Claude だけを選ぶと、マークの評価後のモデルと Claude ランタイムでレビューを登録する'
 

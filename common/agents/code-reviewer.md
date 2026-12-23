@@ -5,7 +5,7 @@ role: コードレビュー。実装が終わった PR を受ける
 <!-- IF runtime-codex -->
 model: gpt-6.2-sol
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 <!-- ENDIF -->
 thinking_level: high
 skills: squad-handoff, verify

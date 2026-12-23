@@ -35,8 +35,13 @@ jq 'map(.cron_expression="0 0 * * *" | .timezone="UTC" | .enabled=false)+[{id:"w
 run
 jq -e 'any(.[]; .member_id=="agent-claude-planner" and .role!="old")' "$TEST_DB/roster.json" >/dev/null
 jq -e 'all(.[]; .status=="paused" and .description!="old") and .[0].execution_mode=="create_issue"' "$TEST_DB/autopilots.json" >/dev/null
-jq -e 'length==2 and .[0].cron_expression=="0 10 * * 1" and .[0].timezone=="Asia/Tokyo" and .[0].enabled==false and .[1].kind=="webhook"' "$TEST_DB/triggers-auto-1.json" >/dev/null
+jq -e --arg cron "$(schedule_cron '週 1 回の依存ライブラリの脆弱性チェック demo example/project' '10 * * 1')" 'length==2 and .[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo" and .[0].enabled==false and .[1].kind=="webhook"' "$TEST_DB/triggers-auto-1.json" >/dev/null
 echo 'PASS followup: 既存の指示・ロール・担当の設定とスケジュールを更新し、停止状態と手動の Webhook を保つ'
+jq 'map(.cron_expression="0 * * * *")' "$TEST_DB/triggers-auto-3.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/triggers-auto-3.json"
+run
+jq -e --arg cron "$(schedule_cron '使用上限の監視 demo-owner' '* * * *')" 'length==1 and .[0].id=="schedule-auto-3" and .[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo"' "$TEST_DB/triggers-auto-3.json" >/dev/null
+jq -e 'any(.[]; .id=="auto-3" and .title=="使用上限の監視 demo-owner")' "$TEST_DB/autopilots.json" >/dev/null
+echo 'PASS followup: 毎時 0 分の既存のスケジュールを、同じトリガーのまま計算した分へ更新する'
 
 cp "$TEST_DB/agents.json" "$test_dir/agents-before"
 export TEST_DISABLED='codex-implementer codex-fixer codex-principal'

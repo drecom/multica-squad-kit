@@ -2,7 +2,7 @@
 name: "{{project_key}}-claude-implementer-{{member_key}}"
 description: 確認が通った設計の実装のフェーズを実装・テストし、バグを直す
 role: 実装とテスト（Claude）。確認が通った設計の実装のフェーズと、バグのタスクを受ける
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 thinking_level: high
 skills: squad-handoff, verify
 ---

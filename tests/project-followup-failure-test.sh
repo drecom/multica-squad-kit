@@ -62,5 +62,5 @@ jq -e 'all(.[]; .description!="old")' "$TEST_DB/autopilots.json" >/dev/null
 jq 'map(.cron_expression="0 0 * * *")' "$TEST_DB/triggers-auto-1.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/triggers-auto-1.json"
 TEST_FAIL='autopilot trigger-update' deny
 run
-jq -e '.[0].cron_expression=="0 10 * * 1"' "$TEST_DB/triggers-auto-1.json" >/dev/null
+jq -e --arg cron "$(schedule_cron '週 1 回の依存ライブラリの脆弱性チェック demo example/project' '10 * * 1')" '.[0].cron_expression==$cron' "$TEST_DB/triggers-auto-1.json" >/dev/null
 echo 'PASS followup: オートパイロットとスケジュールの更新失敗を返し、再実行で ID を保って直す'

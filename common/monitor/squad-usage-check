@@ -21,8 +21,12 @@ if [[ ! $USAGE_LOGIN_WARN_DAYS =~ ^[0-9]{1,4}$ ]]; then
 	echo 'USAGE_LOGIN_WARN_DAYS には、日数を 0 から 9999 の整数で渡す' >&2
 	exit 1
 fi
-claude_min_version=2.1.322
+claude_min_version=2.1.354
 LABEL_NAME=運用
+RESUME_MARK='上限で止まったリーダーの再開の予約で起きました。'
+WAIT_MARK='使用率の待ちの再開の予約で起きました。'
+RESUME_READ_SECONDS=691200
+RESUME_FALLBACK_SECONDS=3600
 
 case ${USAGE_CHECK_RUNTIMES-claude codex} in
 'claude codex') usage_check_runtimes=(claude codex) ;;
@@ -40,6 +44,14 @@ done
 
 source "$(dirname "${BASH_SOURCE[0]}")/squad-usage-lib"
 
+reach_dir=
+cleanup_reach() {
+	[[ -z $reach_dir ]] || rm -rf -- "$reach_dir"
+}
+trap cleanup_reach EXIT
+mkdir -p "$PWD/tmp" || exit 1
+reach_dir=$(mktemp -d "$PWD/tmp/usage-reach.XXXXXX") || exit 1
+
 level_of() {
 	local percent=$1
 	if ((percent >= 100)); then
@@ -55,6 +67,7 @@ fetch_claude() {
 	local rows
 	rows=$(read_claude_usage) || return 1
 	local kind name percent epoch detail
+	[[ -z ${reach_dir-} ]] || printf '%s\n' "$rows" >"$reach_dir/claude.part" || return 1
 	while IFS=$'\t' read -r kind name percent epoch; do
 		detail="${percent}%"
 		if [[ -n "$epoch" ]]; then
@@ -69,6 +82,8 @@ fetch_codex() {
 	res=$(read_codex_usage) || return 1
 
 	local limit_id window_mins percent resets_at window_name
+	[[ -z ${reach_dir-} ]] || jq -r '[(.rateLimitsByLimitId | to_entries[] | .value | (.primary, .secondary) | select(. != null) | "window\t\(.usedPercent | floor)\t\(.resetsAt)"),
+		(if .ordinaryUsageAllowed == false then "allowed\tfalse\t" else empty end)] | .[]' <<<"$res" >"$reach_dir/codex.part" || return 1
 	while IFS=$'\t' read -r limit_id window_mins percent resets_at; do
 		case "$window_mins" in
 		300) window_name="5 時間" ;;
@@ -483,6 +498,7 @@ check() {
 		return
 	fi
 	rm -f "$err_file"
+	[[ -z ${reach_dir-} ]] || mv -f -- "$reach_dir/${tool}.part" "$reach_dir/${tool}" 2>/dev/null || :
 	usage_read_ok=true
 	apply "${tool}:fetch" ok "${label} の使用量を取れない" "" || task_failed=true
 
@@ -529,6 +545,113 @@ check_login() {
 	apply "$key" "$level" "$title" "$detail" || task_failed=true
 }
 
+LIMIT_ERROR_JQ='
+	def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
+	"(?:\\x27|’)" as $q
+	| ("^You" + $q + "ve hit your (?<model>5-hour|weekly|[A-Za-z][A-Za-z0-9 .-]*) limit · resets [^.\\t\\r\\n]+(?:\\. Switch to another model, or manage usage credits at https://claude\\.ai/settings/usage(?:\\?from=[a-z_]+)?, to continue\\.)?$") as $hit
+	| ("^You" + $q + "ve reached your (?<model>[A-Za-z][A-Za-z0-9 .-]*) limit\\. Switch to another model to continue\\.$") as $reached
+	| "^Your workspace is out of credits\\. Ask your workspace owner to refill in order to continue\\.$" as $credits
+	| (if type == "string" then trimmed else "" end) as $e
+	| if ($e | test($credits)) then {runtime: "codex", model: ""}
+	elif ($e | test($hit)) then {runtime: "claude", model: ($e | capture($hit) | .model)}
+	elif ($e | test($reached)) then {runtime: "claude", model: ($e | capture($reached) | .model)}
+	else null end
+'
+
+stopped_runs() {
+	jq -c --argjson floor "$1" "def limit_error: $LIMIT_ERROR_JQ;"'
+		def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
+		[.[] | select(type == "object" and (.issue_id | type == "string" and length > 0) and (.created_at | type == "string"))
+			| . + {c: (.created_at | try epoch catch null)} | select(.c != null)]
+		| group_by(.issue_id)
+		| map(sort_by([.c, .id]) | last)
+		| map(select(.status == "failed" and .c >= $floor)
+			| (.error | limit_error) as $limit
+			| select($limit != null)
+			| {issue: .issue_id, run: .id, runtime: $limit.runtime, model: $limit.model,
+				failed: (.completed_at // .created_at), line: (.error | sub("^\\s+"; "") | split("\n") | .[0])})
+		| .[]' "$2"
+}
+
+resume_time() {
+	local runtime=$1 model=$2 now=$3 file="$reach_dir/$1"
+	if [[ ! -f $file ]]; then
+		printf '%s\n' "$((now + RESUME_FALLBACK_SECONDS))"
+		return 0
+	fi
+	if [[ $runtime == claude ]]; then
+		jq -Rrs --arg model "$model" --argjson now "$now" --argjson fallback "$RESUME_FALLBACK_SECONDS" '
+			[split("\n")[] | select(length > 0) | split("\t") | {kind: .[0], name: .[1], percent: (.[2] | tonumber? // 0), epoch: (.[3] | tonumber? // null)}
+				| select(.percent >= 100 and (.kind == "session" or .kind == "weekly_all"
+					or (.kind == "weekly_scoped" and ($model | ascii_downcase) as $m | (.name | ascii_downcase | contains($m)) and ($m | length) > 0
+						and $m != "5-hour" and $m != "weekly")))
+				| if .epoch == null then $now + $fallback else .epoch end]
+			| (max // $now) | if . < $now then $now else . end' "$file"
+	else
+		jq -Rrs --argjson now "$now" --argjson fallback "$RESUME_FALLBACK_SECONDS" '
+			[split("\n")[] | select(length > 0) | split("\t")] as $rows
+			| [$rows[] | select(.[0] == "window" and (.[1] | tonumber? // 0) >= 100) | (.[2] | tonumber? // ($now + $fallback))] as $full
+			| if ($full | length) > 0 then ($full | max)
+			elif any($rows[]; .[0] == "allowed") then $now + $fallback
+			else $now end | if . < $now then $now else . end' "$file"
+	fi
+}
+
+resume_leader() {
+	local leader=${USAGE_CHECK_LEADER-} now runs_file status=0 stopped issue run runtime model failed line task rules at instruction response
+	[[ -n $leader ]] || return 0
+	now=$(date '+%s')
+	runs_file="$reach_dir/leader-runs.json"
+	squad_cli_agent_runs "$leader" "$((now - RESUME_READ_SECONDS))" "$runs_file" || status=$?
+	case $status in
+	0) ;;
+	2) echo 'リーダーの実行の一覧を一部読めなかった。読めた分で、上限で止まったタスクを探した' >&2; task_failed=true ;;
+	*) echo 'リーダーの実行の一覧を読めなかった。上限で止まったリーダーの再開の予約を置いていない' >&2; return 1 ;;
+	esac
+	stopped=$(stopped_runs "$((now - RESUME_READ_SECONDS))" "$runs_file") || { echo 'リーダーの実行の一覧を読み分けられなかった' >&2; return 1; }
+	while IFS= read -r line; do
+		[[ -n $line ]] || continue
+		issue=$(jq -r .issue <<<"$line")
+		run=$(jq -r .run <<<"$line")
+		if ! task=$(squad_cli_read issue-get "$issue" 2>/dev/null); then
+			echo "タスク ${issue} を読めなかった。上限で止まったリーダーの再開の予約を置いていない" >&2
+			task_failed=true
+			continue
+		fi
+		case $(jq -r '.status // empty' <<<"$task") in
+		done | cancelled) continue ;;
+		esac
+		if ! rules=$(squad_cli_wakeups "$issue" 2>/dev/null); then
+			echo "タスク ${issue} の再開の予約を読めなかった。上限で止まったリーダーの再開の予約を置いていない" >&2
+			task_failed=true
+			continue
+		fi
+		if jq -e --arg leader "$leader" --arg run "$run" --arg resume "$RESUME_MARK" --arg wait "$WAIT_MARK" '
+			def lines: (.instruction // "") | split("\n");
+			any(.[]; .agent_id == $leader and (
+				(lines | any(startswith("止まった実行: " + $run + "（")))
+				or (.enabled == true and ((lines | .[0]) == $resume or (lines | .[0]) == $wait))))' <<<"$rules" >/dev/null; then
+			continue
+		fi
+		runtime=$(jq -r .runtime <<<"$line")
+		model=$(jq -r .model <<<"$line")
+		failed=$(jq -r .failed <<<"$line")
+		at=$(resume_time "$runtime" "$model" "$now") || { task_failed=true; continue; }
+		((at > now)) || at=$((now + 60))
+		instruction=$(usage_tmpfile) || { task_failed=true; continue; }
+		printf '%s\n止まった実行: %s（%s、%s）\nタスクとコメントを読み、止まった工程から続けてください。\n' \
+			"$RESUME_MARK" "$run" "$failed" "$(jq -r .line <<<"$line")" >"$instruction"
+		if response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --at "$(jq -rn --argjson t "$at" '$t | todateiso8601')" --agent-id "$leader" 2>/dev/null) \
+			&& jq -e '.id | type == "string"' <<<"$response" >/dev/null 2>&1; then
+			:
+		else
+			echo "タスク ${issue} に、上限で止まったリーダーの再開の予約を置けなかった（実行 ${run}）" >&2
+			task_failed=true
+		fi
+		rm -f -- "$instruction"
+	done <<<"$stopped"
+}
+
 drop_malformed_rows || exit 1
 for runtime in "${usage_check_runtimes[@]}"; do
 	case $runtime in
@@ -536,6 +659,7 @@ for runtime in "${usage_check_runtimes[@]}"; do
 	codex) check_login codex Codex Codex ;;
 	esac
 done
+resume_leader || task_failed=true
 if $task_failed; then
 	exit 1
 fi

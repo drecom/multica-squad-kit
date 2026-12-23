@@ -197,7 +197,7 @@ echo 'PASS usage-wait answer: リーダーでない実行、タスクにない�
 
 answer_setup near 7200
 : >"$test_dir/calls.jsonl"
-for bad in '' 'planner' 'planner 待つ' 'planner 中くらい ans1' 'review 待つ ans1' 'planner 待つ ans1 余分'; do
+for bad in '' 'planner' 'planner 待つ' 'planner 中くらい ans1' 'merge 待つ ans1' 'planner 待つ ans1 余分'; do
 	status=0
 	# shellcheck disable=SC2086
 	(cd "$test_dir" && MULTICA_AGENT_ID=orchestrator bash monitor/squad-usage-wait answer test-issue $bad) >"$test_dir/out" 2>"$test_dir/err" || status=$?
@@ -206,6 +206,17 @@ for bad in '' 'planner' 'planner 待つ' 'planner 中くらい ans1' 'review 待
 done
 [[ ! -s $test_dir/calls.jsonl ]]
 echo 'PASS usage-wait answer: 工程・判断・引数が不正なら、CLI を呼ばずに終了 1'
+
+answer_setup near 7200
+run_answer review 待つ ans1
+expect_none_line
+grep -qF '空きが戻っている' "$test_dir/out"
+answer_setup none
+usage 100 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
+run_answer review 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 7200)) '上限に達した枠: Claude 週 100%')"
+echo 'PASS usage-wait answer: 工程 review は、上限に達した枠があるときだけ記録し、80% 台では記録しない'
 
 trig=$(printf '%s-%s-%s-%s-%s' 0123abcd 4567 89ef 0123 456789abcdef)
 shown=$(printf '%s-%s-%s-%s-%s' 9f8e7d6c 5b4a 3210 fedc ba9876543210)
@@ -488,3 +499,22 @@ for text in '確認します' 'まだ利用枠を足していない' '> 利用�
 	topup_expect_rejected '肯定の文に丸ごと合わない'
 done
 echo 'PASS usage-wait answer top-up: 確認・否定・引用・質問・条件付き・複数行・余分な語の返事は、行を書かず終了 1'
+
+jq '. as $all | ($all | map(select(.id == "planner")) | first) as $base | $all + [
+	["code-reviewer", "gpt-6.2-sol"], ["ux-reviewer", "claude-fable-5-2"]
+	| . as [$role, $model] | $base + {id: $role, name: ("demo-" + $role + "-test"), model: $model}]' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+answer_setup none
+set_roster ux-reviewer orchestrator
+usage 20 $((now + 100000)) 10 $((now + 3600)) 10 $((now + 100000)) true
+set_models "$(fable_row 100 $((now + 5000)))"
+run_answer review 待つ ans1
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 5000)) '上限に達した枠: Claude Fable 週 100%')"
+answer_setup none
+set_roster code-reviewer orchestrator
+usage 20 $((now + 100000)) 10 $((now + 3600)) 60 $((now + 100000)) false
+run_answer review 待つ ans1
+expect_status 0
+[[ $(<"$test_dir/out") == *'上限に達した枠: Codex は利用不可'* ]] || fail "Codex の利用不可を記録していない: $(<"$test_dir/out")"
+echo 'PASS usage-wait answer: 工程 review は、ロールの一覧のロールが使うモデルの週の枠と Codex の利用不可も見る'

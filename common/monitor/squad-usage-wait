@@ -17,7 +17,10 @@ usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
 	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
+	echo '使い方: squad-usage-wait pick <タスク> review <ロール>... [--via request --commit <確認するコミット> | --via recover] [--round <回のコメント>]' >&2
+	echo 'review: レビューと E2E を頼む前に、頼むロールのランタイムが上限に達していないかを確認する。ロールは、ロールの一覧の名前か ID で渡す' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める|利用枠を足した> <答えのコメントの ID> [--parent <親>]' >&2
+	echo '答えの工程: planner、designer、implement、fix、principal、review' >&2
 	exit 1
 }
 
@@ -32,6 +35,17 @@ answer_post_parent=
 limit_until=
 limit_name=
 limit_notes=()
+review_via=
+review_commit=
+review_names=
+review_keys=()
+review_side_list=()
+review_skipped=
+review_text=
+review_resume=0
+review_summary=
+review_notes=
+review_readable=0
 
 stop_reader() {
 	kill -"$1" -- "-$reader_pid" 2>/dev/null || kill -"$1" -- "$reader_pid" 2>/dev/null || true
@@ -326,9 +340,14 @@ evaluate_usage() {
 					| ([if $week.used >= 80 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
 						if $session != null and $session.used >= 80 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end,
 						if $model != null and $model.used >= 80 then {label: ($watch + " 週 " + ($model.used | pct)), reset: $model.reset} else empty end]) as $near
+					| ([if $week.used >= 100 then {label: ("週 " + ($week.used | pct)), reset: $week.reset} else empty end,
+						if $session != null and $session.used >= 100 then {label: ("5 時間 " + ($session.used | pct)), reset: $session.reset} else empty end,
+						if $model != null and $model.used >= 100 then {label: ($watch + " 週 " + ($model.used | pct)), reset: $model.reset} else empty end]) as $full
 					| if $near | any(.reset == null) then error("reset")
 					else {ok: true, near: ($near | length > 0),
-						reached: ($week.used >= 100 or ($session != null and $session.used >= 100) or ($model != null and $model.used >= 100)),
+						reached: ($full | length > 0),
+						reached_resume: (if ($full | length) > 0 then ($full | map(.reset) | max) else null end),
+						reached_text: ("Claude " + ($full | map(.label) | join("・"))),
 						resume: (if ($near | length) > 0 then ($near | map(.reset) | max) else null end),
 						text: ("Claude " + ($near | map(.label) | join("・"))),
 						note: (if $watch != "" and $model == null then $watch + " の週の枠の行がなかった" else null end),
@@ -346,6 +365,9 @@ evaluate_usage() {
 				| ($x.allowed == false) as $off
 				| {ok: true, near: ($week or $off),
 					reached: ($x.week.used_percent >= 100 or $off),
+					reached_resume: (if $x.week.used_percent >= 100 then $reset elif $off then ([$now + $fallback, $reset] | min) else null end),
+					reached_text: (if $x.week.used_percent >= 100 then "Codex 週 " + ($x.week.used_percent | pct) + (if $off then "・利用不可" else "" end)
+						else "Codex は利用不可（週 " + ($x.week.used_percent | pct) + "）" end),
 					resume: (if $week then $reset elif $off then ([$now + $fallback, $reset] | min) else null end),
 					text: (if $week then "Codex 週 " + ($x.week.used_percent | pct) + (if $off then "・利用不可" else "" end)
 						else "Codex は利用不可（週 " + ($x.week.used_percent | pct) + "）" end),
@@ -369,6 +391,7 @@ wait_start() {
 			else
 				($c | lines) as $lines
 				| (if ($lines | any(startswith("振り分け: ") and endswith("。工程: " + $process))) then .start = null | .exceeded = false else . end)
+				| (if $process == "review" and ($lines | any(startswith("返事を待つロール: "))) then .start = null | .exceeded = false else . end)
 				| (if .exceeded and $c.author_id == $leader
 					and ($lines | any(startswith("使用率の待ちの延長: " + $process + "。決めた人: ")))
 					then .start = null | .exceeded = false else . end)
@@ -402,17 +425,47 @@ proceed_note() {
 }
 
 wake_targets() {
-	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-}
-	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" '
+	local rules=$1 process=$2 leader=$3 round=$4 scene=${5:-} group=${6:-} via
+	via=$(review_via_name "$round")
+	jq -c --arg mark "$WAIT_MARK" --arg process "$process" --arg leader "$leader" --arg round "$round" --arg scene "$scene" --arg via "$via" --arg group "$group" '
 		def lines: (.instruction // "") | split("\n");
+		def vias: if $group == "" then [$via] elif $via == "request" or $via == "手で書く依頼" then ["request", "手で書く依頼"] else [$via] end;
 		[.[] | select(.enabled == true and .agent_id == $leader
 				and (lines | .[0]) == $mark
 				and (lines | any(. == "工程: " + $process))
+				and ($via == "" or (lines | any(. as $l | vias | any("経路: " + . == $l))))
 				and (if $round == "" then (lines | any(startswith("回:")) | not) else (lines | any(. == "回: " + $round)) end))
 			| (lines | map(select(startswith("再開の時刻: "))) | first // "") as $line
 			| ($line | sub("^再開の時刻: "; "")) as $time
 			| {id, time: $time, epoch: (if $line == "" or ($scene != "" and (lines | any(. == "場面: " + $scene) | not))
 				then null else ($time | try fromdateiso8601 catch null) end)}]' <<<"$rules"
+}
+
+review_via_name() {
+	[[ -n $review_names ]] || return 0
+	if [[ -n $1 ]]; then
+		printf 'decide'
+	else
+		printf '%s' "${review_via:-手で書く依頼}"
+	fi
+}
+
+review_instruction() {
+	local issue=$1 round=$2 via
+	via=$(review_via_name "$round")
+	printf '経路: %s\n' "$via"
+	printf '頼むロール: %s\n' "$review_names"
+	[[ -z $review_commit ]] || printf '確認するコミット: %s\n' "$review_commit"
+	case $via in
+	request)
+		printf '止めたレビューと E2E の依頼をもう一度頼んでください。squad-review-next request %s <きっかけのコメント> <確認するコミット> を再実行してください。PR の head が上のコミットから変わっていれば、今の head を渡してください。\n' "$issue" ;;
+	recover)
+		printf '止めた再報告の依頼をもう一度頼んでください。squad-review-wait recover %s <きっかけのコメント> を再実行してください。\n' "$issue" ;;
+	decide)
+		printf 'コミットが合わないロールの頼み直しを止めた回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round" ;;
+	*)
+		printf '止めたレビューの依頼をもう一度頼んでください。依頼の前に squad-usage-wait pick %s review <頼むロール> を実行し、終了 0 なら依頼を投稿し、終了 3 ならもう一度待ってください。\n' "$issue" ;;
+	esac
 }
 
 delete_wakeups() {
@@ -430,7 +483,7 @@ delete_wakeups() {
 clear_wakeups() {
 	local issue=$1 process=$2 leader=$3 round=$4 rules targets ids
 	rules=$(squad_cli_wakeups "$issue") || return 1
-	targets=$(wake_targets "$rules" "$process" "$leader" "$round") || return 1
+	targets=$(wake_targets "$rules" "$process" "$leader" "$round" '' group) || return 1
 	ids=$(jq -c '[.[].id]' <<<"$targets") || return 1
 	delete_wakeups "$issue" "$ids"
 }
@@ -438,7 +491,7 @@ clear_wakeups() {
 wait_or_exceed() {
 	local issue=$1 process=$2 leader=$3 round=$4 resume=$5 text=$6 scene=${7:-}
 	local comments start rules targets candidate use_id instruction response resume_text start_text
-	local cutoff=0 answered_wait='' expiry others_ids
+	local cutoff=0 answered_wait='' expiry others_ids group_targets
 	[[ $process == principal ]] || scene=
 	load_answer_record "$leader" || return 1
 	if [[ -n $record_latest ]]; then
@@ -464,6 +517,7 @@ wait_or_exceed() {
 	fi
 	rules=$(squad_cli_wakeups "$issue") || return 1
 	targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene") || return 1
+	group_targets=$(wake_targets "$rules" "$process" "$leader" "$round" "$scene" group) || return 1
 	candidate=$(jq -c '[.[] | select(.epoch != null)] | sort_by(.epoch) | first // empty' <<<"$targets") || return 1
 	if [[ -n $candidate && -n $answered_wait ]] && (($(jq -r '.epoch' <<<"$candidate") > resume)); then candidate=; fi
 	if [[ -n $candidate ]]; then
@@ -477,8 +531,12 @@ wait_or_exceed() {
 			[[ -z $scene ]] || printf '場面: %s\n' "$scene"
 			[[ -z $round ]] || printf '回: %s\n' "$round"
 			printf '再開の時刻: %s\n' "$resume_text"
-			printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を実行し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
-			if [[ -n $round ]]; then
+			if [[ $process == review ]]; then
+				review_instruction "$issue" "$round"
+			else
+				printf '止めた工程をもう一度頼んでください。工程の依頼の前に squad-usage-wait pick を実行し、空きが戻っていればその工程から続け、まだ上限に近ければもう一度待ってください。\n'
+			fi
+			if [[ -n $round && $process != review ]]; then
 				printf 'decide から待った回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round"
 			fi
 		} >"$instruction"
@@ -486,7 +544,7 @@ wait_or_exceed() {
 		jq -e '.id | type == "string"' <<<"$response" >/dev/null || { echo '再開の予約の ID を読めなかった' >&2; return 1; }
 		use_id=$(jq -r '.id' <<<"$response")
 	fi
-	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$targets") || return 1
+	others_ids=$(jq -c --arg keep "$use_id" '[.[] | select(.id != $keep) | .id]' <<<"$group_targets") || return 1
 	delete_wakeups "$issue" "$others_ids" || return 1
 	if [[ -n $answered_wait ]]; then
 		if [[ $(jq -r '.answer' <<<"$record_latest") == 進める ]]; then
@@ -677,6 +735,108 @@ pick() {
 	emit_choice "$issue" "$process" "$leader" "$round" "$role" "${lineage}（片ランタイムの構成）。$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")${row_note:+。$row_note}${notes:+。$notes}"
 }
 
+review_sides() {
+	local roles=$1 role key model name
+	shift
+	review_keys=()
+	review_side_list=()
+	review_skipped=
+	for role in "$@"; do
+		key=$(jq -r --arg a "$role" 'if has($a) then $a else ([to_entries[] | select(.value.id == $a) | .key] | first // empty) end' <<<"$roles") || return 1
+		if [[ -z $key && $review_via == recover ]]; then
+			review_skipped="${review_skipped:+${review_skipped}、}${role}"
+			continue
+		fi
+		[[ -n $key ]] || { echo "ロールの一覧に頼むロールがない: $role" >&2; return 1; }
+		model=$(jq -r --arg r "$key" '.[$r].model // empty' <<<"$roles") || return 1
+		[[ -n $model ]] || { echo "ロールのモデルを読めない: $key" >&2; return 1; }
+		review_keys+=("$key")
+		if [[ $model == claude-* ]]; then
+			name=$(watched_model_name "$model")
+			add_side "claude:${name}"
+		else
+			add_side codex:
+		fi
+	done
+}
+
+add_side() {
+	local side
+	for side in ${review_side_list[@]+"${review_side_list[@]}"}; do
+		[[ $side != "$1" ]] || return 0
+	done
+	review_side_list+=("$1")
+}
+
+review_evaluate() {
+	local side key name evaluated ok reached error side_resume piece
+	review_text= review_resume=0 review_summary= review_notes= review_readable=0
+	for side in "${review_side_list[@]}"; do
+		key=${side%%:*}
+		name=${side#*:}
+		watch_model=$name
+		evaluated=$(evaluate_usage) || return 1
+		ok=$(jq -r --arg k "$key" '.[$k].ok' <<<"$evaluated")
+		if [[ $ok != true ]]; then
+			error=$(jq -r --arg k "$key" '.[$k].error' <<<"$evaluated")
+			[[ $review_notes == *"$error"* ]] || review_notes="${review_notes:+${review_notes}。}使用率を読めないため、待たない: ${error}"
+			continue
+		fi
+		review_readable=$((review_readable + 1))
+		reached=$(jq -r --arg k "$key" '.[$k].reached' <<<"$evaluated")
+		if [[ $reached == true ]]; then
+			piece=$(jq -r --arg k "$key" '.[$k].reached_text' <<<"$evaluated")
+			case "、${review_text}、" in *"、${piece}、"*) ;; *) review_text="${review_text:+${review_text}、}${piece}" ;; esac
+			side_resume=$(jq -r --arg k "$key" '.[$k].reached_resume' <<<"$evaluated")
+			((side_resume <= review_resume)) || review_resume=$side_resume
+		else
+			piece=$(jq -r --arg k "$key" '.[$k].summary' <<<"$evaluated")
+			case "、${review_summary}、" in *"、${piece}、"*) ;; *) review_summary="${review_summary:+${review_summary}、}${piece}" ;; esac
+		fi
+	done
+}
+
+pick_review() {
+	local issue=$1 round=$2
+	shift 2
+	local comments squad squad_id_for_roster roster leader roles text='' summary='' notes='' resume=0 status=0
+	trap cleanup EXIT
+	trap 'exit 1' HUP INT TERM
+	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
+	script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+	mkdir -p "$PWD/tmp"
+	work_dir=$(mktemp -d "$PWD/tmp/usage-wait.XXXXXX")
+	if [[ -n $round ]]; then
+		comments=$(squad_cli_read issue-comments "$issue") || return 1
+		pick_comments=$comments
+		squad=$(squad_cli_squad_for_round "$comments" "$round") || return 1
+		squad_id_for_roster=$(jq -r .id <<<"$squad") || return 1
+		roster=$(squad_cli_read_roster "$issue" "$squad_id_for_roster") || return 1
+	else
+		roster=$(squad_cli_read_roster_for_caller "$issue") || return 1
+	fi
+	leader=$(jq -r '.leader' <<<"$roster")
+	squad_id=$(jq -r '.squad // empty' <<<"$roster")
+	roles=$(jq -c '.roles' <<<"$roster")
+	now=$(date '+%s')
+	review_sides "$roles" "$@" || return 1
+	if ((${#review_keys[@]} == 0)); then
+		printf '使用率の確認: review は待たない（ロールの一覧にない頼むロール: %s）\n' "$review_skipped"
+		return 0
+	fi
+	review_names=$(printf '%s\n' "${review_keys[@]}" | jq -Rrs 'split("\n") | map(select(. != "")) | unique | join("、")')
+	read_usage
+	review_evaluate || return 1
+	text=$review_text resume=$review_resume summary=$review_summary notes=$review_notes
+	if [[ -n $text ]]; then
+		text="上限に達した枠: ${text}（頼むロール: ${review_names}）${notes:+。$notes}"
+		wait_or_exceed "$issue" review "$leader" "$round" "$resume" "$text" || status=$?
+		return "$status"
+	fi
+	clear_wakeups "$issue" review "$leader" "$round" || return 1
+	printf '使用率の確認: review は待たない（頼むロール: %s）。%s%s\n' "$review_names" "${summary:-上限に達した枠はない}" "${notes:+。$notes}"
+}
+
 ANSWER_JQ_TS='
 	def ts:
 		if type != "string" then null else
@@ -822,6 +982,8 @@ load_answer_record() {
 
 answer_state() {
 	local roster=$1 process=$2 issue=$3 leader=$4 suffix='' roles evaluated has_claude has_codex role model lineage key claude_model limit_text
+	local model_list
+	local -a model_keys=()
 	roles=$(jq -c '.roles' <<<"$roster")
 	case $process in
 	implement) suffix=implementer ;;
@@ -832,6 +994,30 @@ answer_state() {
 	state= resume= text= reason=
 	limit_until=
 	limit_notes=()
+	if [[ $process == review ]]; then
+		model_keys=()
+		model_list=$(jq -r 'to_entries[] | select(.value.model | type == "string" and . != "") | .key' <<<"$roles") || return 1
+		while IFS= read -r key; do
+			[[ -z $key ]] || model_keys+=("$key")
+		done <<<"$model_list"
+		review_keys=()
+		review_side_list=()
+		((${#model_keys[@]} == 0)) || review_sides "$roles" "${model_keys[@]}" || return 1
+		read_usage
+		if ((${#review_keys[@]} > 0)); then review_evaluate || return 1; else review_text= review_readable=0 review_notes=; fi
+		if [[ -n $review_text ]]; then
+			state=near
+			resume=$review_resume
+			text="上限に達した枠: ${review_text}"
+		elif ((review_readable == 0)); then
+			state=unreadable
+			reason=${review_notes#使用率を読めないため、待たない: }
+		else
+			state=free
+			text=$review_summary
+		fi
+		return 0
+	fi
 	if [[ -n $suffix ]]; then
 		claude_model=$(jq -r --arg r "claude-$suffix" '.[$r].model // empty' <<<"$roles")
 	else
@@ -1157,7 +1343,7 @@ answer_main() {
 	[[ -n $issue && -n $answer_id ]] || usage
 	post_parent=${post_parent:-$answer_id}
 	case $process in
-	planner | designer | implement | fix | principal) ;;
+	planner | designer | implement | fix | principal | review) ;;
 	*) usage ;;
 	esac
 	case $verdict in
@@ -1171,7 +1357,7 @@ answer_main() {
 }
 
 main() {
-	local issue process extra='' round='' args=()
+	local issue process extra='' round='' args=() via='' commit=''
 	case ${1:-} in
 	pick) shift ;;
 	answer)
@@ -1186,13 +1372,39 @@ main() {
 			(($# >= 2)) || usage
 			round=$2
 			shift 2 ;;
+		--via)
+			(($# >= 2)) || usage
+			via=$2
+			shift 2 ;;
+		--commit)
+			(($# >= 2)) || usage
+			commit=$2
+			shift 2 ;;
 		--*) usage ;;
 		*)
 			args+=("$1")
 			shift ;;
 		esac
 	done
-	((${#args[@]} >= 2 && ${#args[@]} <= 3)) || usage
+	((${#args[@]} >= 2)) || usage
+	if [[ ${args[1]} == review ]]; then
+		((${#args[@]} >= 3)) || usage
+		case $via in
+		'') [[ -z $commit ]] || usage ;;
+		request) [[ -z $round && $commit =~ ^[0-9a-fA-F]{40}$ ]] || usage ;;
+		recover) [[ -z $round && -z $commit ]] || usage ;;
+		*) usage ;;
+		esac
+		for cmd in jq python3 multica; do
+			command -v "$cmd" >/dev/null 2>&1 || { echo "${cmd} が見つからない。" >&2; return 1; }
+		done
+		review_via=$via
+		review_commit=$commit
+		pick_review "${args[0]}" "$round" "${args[@]:2}"
+		return
+	fi
+	[[ -z $via && -z $commit ]] || usage
+	((${#args[@]} <= 3)) || usage
 	issue=${args[0]}
 	process=${args[1]}
 	extra=${args[2]:-}
