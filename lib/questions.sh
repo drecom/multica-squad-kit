@@ -465,7 +465,7 @@ confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
 	local plan_rows='[]'
-	local excluded_roles value planner_heir=codex-planner former security_role=claude-security-reviewer
+	local excluded_roles value planner_heir=codex-planner former former_key reviewer_heirs='' planned_roles='' security_role=claude-security-reviewer
 	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-planner","\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal","\($runtime)-code-reviewer","\($runtime)-ux-reviewer","\($runtime)-security-reviewer","\($runtime)-performance-reviewer"] | unique')
 	agents=$(question_list エージェント agent list)
 	skills=$(question_list スキル skill list)
@@ -481,13 +481,20 @@ confirmation_plan() {
 	for role in $template_roles; do
 		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
 		jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles" && continue
+		planned_roles+=" $role"
+	done
+	reviewer_heirs=$(reviewer_heir_roles "$planned_roles" | tr '\n' ' ')
+	for role in $template_roles; do
+		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
+		jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles" && continue
 		name=$project_key-$role-$member_key
 		action=$(plan_action "$agents" name "$name" change) || return 1
 		value=''
 		if [[ $action == 新しく作る ]]; then
 			action=add
-			if [[ $role == "$planner_heir" ]]; then
-				former=$project_key-planner-$member_key
+			former_key=$(role_former_key "$role" "$planner_heir" "$reviewer_heirs")
+			if [[ -n $former_key ]]; then
+				former=$project_key-$former_key-$member_key
 				if jq -e --arg name "$former" --arg owner "$question_actor_id" '[.[]|select(.name==$name)] | length==1 and .[0].owner_id==$owner' >/dev/null <<<"$agents"; then
 					action=change value=前の名前のものの名前を変えて直す
 				fi

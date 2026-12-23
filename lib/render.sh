@@ -1,5 +1,25 @@
 template_roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
 
+reviewer_heir_roles() {
+	local viewpoint
+	for viewpoint in code ux security performance; do
+		if [[ " $1 " == *" codex-$viewpoint-reviewer "* ]]; then
+			printf 'codex-%s-reviewer\n' "$viewpoint"
+		elif [[ " $1 " == *" claude-$viewpoint-reviewer "* ]]; then
+			printf 'claude-%s-reviewer\n' "$viewpoint"
+		fi
+	done
+}
+
+role_former_key() {
+	local role=$1 planner_heir=$2 heirs=$3
+	if [[ $role == "$planner_heir" ]]; then
+		printf 'planner\n'
+	elif [[ $role == *-reviewer && " $heirs " == *" $role "* ]]; then
+		printf '%s\n' "${role#*-}"
+	fi
+}
+
 template_filter() {
 	local runtime_flags
 	runtime_flags=$(jq -er '

@@ -76,6 +76,28 @@ done
 printf '%s\n' '---' 'name: verify' 'description: Project verification' '---' '' 'Ask {{agent.planner.name}}.' >"$stale/skills/verify/SKILL.md"
 ext_deny "$stale" "拡張: skills/verify/SKILL.md:6: $old_key"
 echo 'PASS setup: 拡張の古いロールのキー planner は、ファイルと行を示して、CLI と保存の前に止まる'
+rm "$stale/skills/verify/SKILL.md"
+for old in code-reviewer ux-reviewer security-reviewer performance-reviewer; do
+ old_reviewer="古いロールのキー $old は使えません。claude-$old か codex-$old に直してください。"
+ printf '%s\n' '{"claude-planner":{"instructions_file":"instructions/qa.md"}}' >"$stale/additions.json"
+ printf '%s\n' "Ask {{agent.$old.name}}." >"$stale/instructions/qa.md"
+ ext_deny "$stale" "拡張: instructions/qa.md:1: $old_reviewer"
+ printf '%s\n' "<!-- IF $old -->" 'Ask.' '<!-- ENDIF -->' >"$stale/instructions/qa.md"
+ ext_deny "$stale" "拡張: instructions/qa.md:1: $old_reviewer"
+ printf '%s\n' '<!-- IF claude-planner codex-planner -->' 'Ask.' '<!-- ENDIF -->' >"$stale/instructions/qa.md"
+ printf '%s\n' "{\"$old\":{}}" >"$stale/additions.json"
+ ext_deny "$stale" "拡張: additions.json:1: $old_reviewer"
+ printf '%s\n' '{"claude-planner":{"instructions_file":"instructions/qa.md"}}' >"$stale/additions.json"
+ printf '%s\n' 'Review.' >"$stale/agents/$old.md"
+ ext_deny "$stale" "拡張: agents/$old.md:1: $old_reviewer"
+ rm "$stale/agents/$old.md"
+done
+for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer; do
+ printf '%s\n' 'Review.' >"$stale/agents/$role.md"
+ ext_deny "$stale" '原本のロールは置き換えられません'
+ rm "$stale/agents/$role.md"
+done
+echo 'PASS setup: 拡張の古いレビューのキー 4 つは止まり、新しい 8 つのキーのロールは置き換えとして止まる'
 printf '%s\n' '---' 'name: verify' 'description: Project verification' '---' '' 'Ask {{agent.codex-planner.name}}.' >"$stale/skills/verify/SKILL.md"
 printf '%s\n' '---' 'name: browser-check' 'description: Project browser checks' '---' '' 'Ask {{agent.planner.name}}.' >"$stale/skills/browser-check/SKILL.md"
 printf '%s\n' '#!/bin/bash' '# multica-squad-kit-managed' 'echo {{agent.planner.name}}' >"$stale/monitor/squad-custom-check"

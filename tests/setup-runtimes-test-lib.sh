@@ -364,6 +364,11 @@ current = next(a for a in db['agents'] if a['name'] == 'demo-claude-planner-owne
 entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
 db['agents'].append({**deepcopy(current), 'id': 'agents-old-planner', 'name': 'demo-planner-owner'})
 db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-planner'})
+for viewpoint in ('code', 'ux', 'security', 'performance'):
+    current = next(a for a in db['agents'] if a['name'] == 'demo-codex-' + viewpoint + '-reviewer-owner')
+    entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
+    db['agents'].append({**deepcopy(current), 'id': 'agents-old-' + viewpoint, 'name': 'demo-' + viewpoint + '-reviewer-owner'})
+    db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-' + viewpoint})
 (scenario / 'db.json').write_text(json.dumps(db))
 (scenario / 'agents-before').write_text(json.dumps([[a['id'], a['name']] for a in db['agents']]))
 PY
@@ -371,11 +376,15 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F 'エージェントは残しています（削除は人間が判断）: demo-planner-owner' >/dev/null
+  for viewpoint in code ux security performance; do
+   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F "エージェントは残しています（削除は人間が判断）: demo-$viewpoint-reviewer-owner" >/dev/null
+  done
   jq -e --slurpfile before "$scenario_dir/agents-before" '([.agents[]|[.id,.name]]==$before[0]) and
-   all(.roster[]; .member_id!="agents-old-planner") and
-   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")))' "$scenario_dir/db.json" >/dev/null
+   all(.roster[]; .member_id!="agents-old-planner" and (.member_id|startswith("agents-old-")|not)) and
+   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")) and
+    (.metadata.squad_kit_targets as $targets | all(["code","ux","security","performance"][]; ("demo-"+.+"-reviewer-owner") as $name | $targets|contains($name))))' "$scenario_dir/db.json" >/dev/null
   if jq -es 'any(.[]; .[0:2]==["agent","create"] or (.[0:2]==["agent","update"] and index("--name")!=null))' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
-  echo 'PASS setup changes: 新旧の planner が両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
+  echo 'PASS setup changes: 新旧の planner とレビューが両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
  fi
  if [[ $runtime_part != changes && $runtime_part != issues ]]; then
   echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した監視スクリプトが通り、使わない側を求めない"

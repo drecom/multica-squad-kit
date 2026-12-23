@@ -153,6 +153,52 @@ assert stale_lines('stale') == old_key('agents/helper.md:9', 'agents/helper.md:1
 assert stale_lines('stale-escaped')[-2:] == old_key('additions.json:1', 'agents/planner.md:1')
 print('PASS extensions: 古いロールのキー planner は、ファイルと行をすべて示して、原本を写す前に止める')
 
+reviewer_ext = work / 'stale-reviewer-extension'
+for directory in ('agents', 'instructions'):
+    (reviewer_ext / directory).mkdir(parents=True)
+(reviewer_ext / 'kit-version').write_text((kit / 'VERSION').read_text())
+old_reviewers = ('code-reviewer', 'ux-reviewer', 'security-reviewer', 'performance-reviewer')
+
+def reviewer_lines(name):
+    try:
+        module.materialize(kit, reviewer_ext, work / name)
+    except module.LinesError as error:
+        assert not (work / name).exists()
+        return error.lines
+    raise AssertionError('extension was accepted: ' + name)
+
+def old_reviewer_key(old, *places):
+    return [f'拡張: {place}: 古いロールのキー {old} は使えません。claude-{old} か codex-{old} に直してください。' for place in places]
+
+for old in old_reviewers:
+    (reviewer_ext / 'instructions/note.md').write_text(f'Ask {{{{agent.{old}.name}}}}.\n<!-- IF {old} -->\nNote.\n<!-- ENDIF -->\n')
+    (reviewer_ext / 'agents' / (old + '.md')).write_text('Review.\n')
+    (reviewer_ext / 'additions.json').write_text('{\n  "qa": {},\n  "%s": {}\n}\n' % old)
+    assert reviewer_lines('stale-' + old) == old_reviewer_key(old, 'instructions/note.md:1', 'instructions/note.md:2', 'additions.json:3', f'agents/{old}.md:1')
+    (reviewer_ext / 'agents' / (old + '.md')).unlink()
+(reviewer_ext / 'instructions/note.md').write_text('Ask {{agent.code-reviewer.name}} and {{agent.ux-reviewer.name}}.\n')
+(reviewer_ext / 'additions.json').write_text('{}')
+assert reviewer_lines('stale-both') == old_reviewer_key('code-reviewer', 'instructions/note.md:1') + old_reviewer_key('ux-reviewer', 'instructions/note.md:1')
+print('PASS extensions: 古いレビューのキー 4 つも、ファイルと行を示して、原本を写す前に止める')
+
+(reviewer_ext / 'instructions/note.md').write_text('<!-- IF claude-code-reviewer codex-code-reviewer -->\nAsk {{agent.claude-code-reviewer.name}}.\n<!-- ENDIF -->\n')
+(reviewer_ext / 'additions.json').write_text('{"claude-ux-reviewer": {"instructions_file": "instructions/note.md"}}')
+module.materialize(kit, reviewer_ext, work / 'reviewer-fixed')
+for role in ('claude', 'codex'):
+    for viewpoint in ('code', 'ux', 'security', 'performance'):
+        key = f'{role}-{viewpoint}-reviewer'
+        (reviewer_ext / 'agents' / (key + '.md')).write_text('Review.\n')
+        try:
+            module.materialize(kit, reviewer_ext, work / ('replace-' + key))
+        except module.LinesError as error:
+            raise AssertionError('new key must stop as replacement, not as old key: ' + key) from error
+        except Exception as error:
+            assert '原本のロールは置き換えられません' in str(error), str(error)
+        else:
+            raise AssertionError('replacement was accepted: ' + key)
+        (reviewer_ext / 'agents' / (key + '.md')).unlink()
+print('PASS extensions: 新しい 8 つのキーに直すと通り、新しいキーのロールは原本の置き換えとして止める')
+
 (stale_ext / 'agents/planner.md').unlink()
 (stale_ext / 'agents/helper.md').write_text(helper.replace('claude-planner planner', 'claude-planner codex-planner').replace('agent.planner.', 'agent.claude-planner.'))
 (stale_ext / 'instructions/nested/note.md').write_text('planner\n<!-- IF codex-planner -->\nNote.\n<!-- ENDIF -->\n')

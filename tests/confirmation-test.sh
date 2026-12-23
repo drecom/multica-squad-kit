@@ -9,6 +9,7 @@ source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/check.sh"
 source "$root/lib/answers.sh"
 source "$root/lib/questions.sh"
+source "$root/lib/render.sh"
 ui_init
 server_url=https://example.test workspace_id=ws-a project_id=project-a project_key=shop member_key=owner question_actor_id=member-a
 question_squads='[{"id":"squad-a","name":"SHOP-OWNER"}]'
@@ -143,7 +144,7 @@ echo 'PASS confirmation: 端末では聞き直した入力と理由だけを消�
 
 /bin/bash -s -- "$root" 2>"$test_dir/only.err" <<'ONLY'
 source "${DRAW_UI:-$1/lib/ui.sh}"
-source "$1/lib/questions.sh"
+source "$1/lib/render.sh"
 confirmation_show '[{"group":"リポジトリ","mark":"keep","name":"example/one","value":""}]'
 ONLY
 printf '\n  リポジトリ\n    · example/one\n\n  ·1\n' >"$test_dir/only.expected"
