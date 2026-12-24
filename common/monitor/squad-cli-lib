@@ -4243,7 +4243,9 @@ def attached(j, i):
 
 def retry_comment(j, i, leader):
     info = parsed[j]
-    return info["agent"] and info["author"] == leader and not is_result(j) and attached(j, i)
+    if not (info["agent"] and info["author"] == leader and not is_result(j) and attached(j, i)):
+        return False
+    return not any(pos[i] < pos[k] < pos[j] and round_line(parsed[k]["placed"]) and attached(j, k) for k in parsed)
 
 
 def substitutions(i):

@@ -131,6 +131,7 @@ tests/squad-cli-lib-count-test.sh 4
 tests/squad-cli-lib-fence-test.sh 7
 tests/squad-cli-lib-gh-test.sh 66
 tests/squad-cli-lib-reply-parent-test.sh 7
+tests/squad-cli-lib-retry-round-test.sh 5
 tests/squad-cli-lib-test.sh 88
 tests/squad-cli-lib-viewpoint-test.sh 1
 tests/squad-cli-viewpoints-table-test.sh 70
