@@ -418,7 +418,7 @@ tied_comments() {
 	jq -c --argjson round "$2" '
 		reduce (.[] | select(.ts >= $round.ts)) as $c ([$round.id];
 			if ($c.parent_id != null and index($c.parent_id) != null) then . + [$c.id] else . end)
-		| . + [($round.substitutions // [])[].comment] | unique' <<<"$1"
+		| . + [($round.substitutions // [])[].comment] + (($round.retry_triggers // {}) | keys) | unique' <<<"$1"
 }
 
 failed_counts() {

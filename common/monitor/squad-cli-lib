@@ -4220,6 +4220,32 @@ def round_leader(i):
     return next((parsed[j]["author"] for j in chain_of(i) if parsed[j]["author"] in leaders), None)
 
 
+def ancestors(j):
+    found, seen, cur = [], set(), parsed[j]["parent_id"]
+    while cur is not None and cur not in seen:
+        seen.add(cur)
+        found.append(cur)
+        cur = parsed[cur]["parent_id"] if cur in parsed else None
+    return found
+
+
+def attached(j, i):
+    if pos[j] <= pos[i]:
+        return False
+    anchor = parsed[i]["parent_id"]
+    for k in ancestors(j):
+        if k == i or (anchor is not None and k == anchor):
+            return True
+        if k in parsed and pos[k] > pos[i] and round_line(parsed[k]["placed"]):
+            return False
+    return False
+
+
+def retry_comment(j, i, leader):
+    info = parsed[j]
+    return info["agent"] and info["author"] == leader and not is_result(j) and attached(j, i)
+
+
 def substitutions(i):
     if i not in substitution_cache:
         base = []
@@ -4233,7 +4259,7 @@ def substitutions(i):
         seen = set()
         for j in sequence:
             info = parsed[j]
-            if pos[j] <= pos[i] or info["parent_id"] not in (i, parsed[i]["parent_id"]) or info["parent_id"] is None or not info["agent"] or info["author"] != leader or is_result(j):
+            if not retry_comment(j, i, leader):
                 continue
             named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
             for line in info["placed"]:
@@ -4993,7 +5019,7 @@ elif mode == "state":
             recovery = recovery_request(j)
             if recovery and recovery[0] == r and recovery[1] in roles:
                 requested[recovery[1]] = j
-            elif info["parent_id"] == r and info["author"] == leader and not is_result(j):
+            elif retry_comment(j, r, leader) and not round_line(info["placed"]):
                 links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
                 targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
                 if targets:

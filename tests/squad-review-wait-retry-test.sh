@@ -117,3 +117,63 @@ bash "$script" status test-issue >"$test_dir/status-output" || fail
 [[ $(<"$test_dir/status-output") != *'頼み直し'* ]] || fail "$(<"$test_dir/status-output")"
 [[ $(retry_now) == '頼み直しを頼まない: 頼み直すロールがいない'* ]] || fail
 echo 'PASS retry: 代わりのロールが動いている間は、待つだけで頼み直さない'
+
+with_notice() {
+	local id=$1 parent=$2 sec=$3
+	jq --slurpfile comment "$test_dir/comment-prototype.json" --arg id "$id" --arg parent "$parent" \
+		--arg time "$(jq -nr --argjson ts "$((round_ts + sec))" '$ts | todateiso8601')" \
+		'. + [$comment[0] + {id: $id, parent_id: $parent, author_type: "system", author_id: "system", created_at: $time, content: "実行が失敗しました。"}]' \
+		"$test_dir/comments.json" >"$test_dir/comments.next"
+	mv "$test_dir/comments.next" "$test_dir/comments.json"
+}
+with_retry_under() {
+	local parent=$1 content=$2
+	jq --slurpfile comment "$test_dir/comment-prototype.json" --arg parent "$parent" --arg content "$content" \
+		--arg time "$(jq -nr --argjson ts "$((round_ts + 21))" '$ts | todateiso8601')" \
+		'. + [$comment[0] + {id: "retry-comment", parent_id: $parent, author_type: "agent", author_id: "orchestrator", created_at: $time, content: $content}]' \
+		"$test_dir/comments.json" >"$test_dir/comments.next"
+	mv "$test_dir/comments.next" "$test_dir/comments.json"
+}
+status_text() { bash "$script" status test-issue 2>&1; }
+
+for parent in notice notice-2; do
+	subs=$'\n\n'"代わりのロール: $a $x"
+	build() {
+		with_notice notice trigger-comment 10
+		if [[ $parent == notice-2 ]]; then with_notice notice-2 notice 15; fi
+		with_retry_under "$parent" "[@${2:-demo-codex-code-reviewer-squad}](mention://agent/${3:-$x}) ${retry_text}${1}"
+	}
+
+	prepare a:failed:1:利用上限 x:running:25::retry-comment
+	build "$subs"
+	out=$(status_text) || fail "$out"
+	[[ $out != *'頼み直'* ]] || fail "$parent 動いている: $out"
+	[[ $(retry_now) == '頼み直しを頼まない: 頼み直すロールがいない'* && ! -s $test_dir/posted.jsonl ]] || fail "$parent 動いている"
+
+	prepare a:failed:1:利用上限 x:failed:25:利用上限:retry-comment
+	build "$subs"
+	out=$(status_text) || fail "$out"
+	[[ $out == *'頼み直しても失敗しました。致命的な問題（進められない）で止まる'* ]] || fail "$parent 側が変わって失敗: $out"
+	[[ $(retry_now) == '頼み直しを頼まない: 頼み直すロールがいない'* && ! -s $test_dir/posted.jsonl ]] || fail "$parent 側が変わって失敗"
+
+	prepare a:failed:1:利用上限 a:failed:25:利用上限:retry-comment
+	build "" demo-claude-code-reviewer-squad "$a"
+	out=$(status_text) || fail "$out"
+	[[ $out == *'頼み直しても失敗しました。致命的な問題（進められない）で止まる'* ]] || fail "$parent 同じロールで失敗: $out"
+	[[ $(retry_now) == '頼み直しを頼まない: 頼み直すロールがいない'* && ! -s $test_dir/posted.jsonl ]] || fail "$parent 同じロールで失敗"
+
+	prepare a:failed:1:利用上限 x:failed:25:利用上限:retry-comment
+	build "$subs"
+	with_raw result-x "$x" agent 30 $'/note\n返事の回: round\n確認したコミット: abc\n設計への指摘: なし' <"$test_dir/comments.json" >"$test_dir/comments.next"
+	mv "$test_dir/comments.next" "$test_dir/comments.json"
+	out=$(status_text) || fail "$out"
+	[[ $out == *'codex-code-reviewer: '*'result-x'* && $out != *'頼み直しても失敗しました'* ]] || fail "$parent 結果: $out"
+done
+echo 'PASS retry: 失敗の知らせの下に頼み直しを投稿しても（知らせの入れ子も）、回に結び付けて数える'
+
+prepare a:failed:1:利用上限 x:running:25::retry-comment
+with_notice notice missing-comment 10
+with_retry_under notice "[@demo-codex-code-reviewer-squad](mention://agent/$x) ${retry_text}"$'\n\n'"代わりのロール: $a $x"
+out=$(status_text) || fail "$out"
+[[ $out == *'1 回だけ頼み直す'* ]] || fail "回に結び付かない頼み直しを数えた: $out"
+echo 'PASS retry: 親をたどっても回に着かない頼み直しは、止まらずに回へ結び付けない'

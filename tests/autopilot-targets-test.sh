@@ -448,6 +448,19 @@ prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Braced {Demo} "))]|length==2 and all(.[]; .shared_title==true)) and ([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false))' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 波括弧付きの共通のタイトルは共通、同じ回のメンバーごとのタイトルは共通でない'
 
+old_role_stop() {
+ local key=$1 nk=$project_work/nk-work
+ shift
+ (
+  unset autopilots_known_source
+  root=$project_work/no-known
+  mkdir -p "$nk"
+  jq --arg k "$key" '.["agent."+$k+".name"]="Old "+$k | .["agent."+$k+".id"]="old-"+$k' "$project_work/values.json" >"$nk/values.json"
+  project_work=$nk
+  records=$(jq -c --arg k "$key" '.+{($k):{name:("Old "+$k),id:("old-"+$k)}}' <<<"$records")
+  "$@"
+ )
+}
 for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer planner; do
  cp "$root/common/autopilots.md" "$project_work/known.base"
  {
@@ -461,7 +474,9 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Old " + $key))|not)' "$project_work/autopilots.json" >/dev/null
  mkdir -p "$project_work/no-known/common"
  cp "$project_work/known.with-old" "$project_work/no-known/common/autopilots.md"
- if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
+ [[ ! -f $root/extension-autopilot-targets.json ]] || cp "$root/extension-autopilot-targets.json" "$project_work/no-known/"
+ if old_role_stop "$old_key" prepare_autopilots >/dev/null 2>"$test_dir/no-known-err"; then exit 1; fi
+ [[ $(<"$test_dir/no-known-err") == *'未知のロールがオートパイロットの担当です。'* ]]
 done
 echo 'PASS autopilot-targets: 以前の拡張の記録に古いキーの担当があっても、オートパイロットの準備は止まらず通知する。記録がなければ未知のロールで止まる'
 for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer planner; do
@@ -479,6 +494,7 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Marked " + $key))|not)' "$project_work/autopilots.known" >/dev/null
  mkdir -p "$project_work/no-known/common"
  cp "$project_work/known.with-mark" "$project_work/no-known/common/autopilots.md"
+ [[ ! -f $root/extension-autopilot-targets.json ]] || cp "$root/extension-autopilot-targets.json" "$project_work/no-known/"
  cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
  printf '\n' >>"$root/common/autopilots.md"
  sed -n '/^## Marked /,/^<!-- ENDIF -->$/p' "$project_work/known.with-mark" | sed '$d' >>"$root/common/autopilots.md"
@@ -492,8 +508,10 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  jq -e --arg key "$old_key" 'any(.[]; .title|contains("Marked " + $key))' "$project_work/autopilots.known" >/dev/null
  (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') 2>"$test_dir/old-mark-plan-err"
  [[ ! -s $test_dir/old-mark-plan-err ]]
- if (unset autopilots_known_source; root=$project_work/no-known; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') >/dev/null 2>&1; then exit 1; fi
- if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
+ if (unset autopilots_known_source; root=$project_work/no-known; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') >/dev/null 2>"$test_dir/no-known-err"; then exit 1; fi
+ [[ $(<"$test_dir/no-known-err") == *'未知のロール'*'のマークが不正です。'* ]]
+ if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>"$test_dir/no-known-err"; then exit 1; fi
+ [[ $(<"$test_dir/no-known-err") == *'未知のロール'*'のマークが不正です。'* ]]
 done
 echo 'PASS autopilot-targets: 以前の拡張の記録の条件のマークに古いキーがあっても、準備は止まらず記録の場所を通知する。記録がなければ未知のロールで止まる'
 for old_key in security-reviewer planner; do

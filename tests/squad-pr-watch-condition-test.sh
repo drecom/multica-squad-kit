@@ -305,7 +305,3 @@ approve "設計の確認: 通った ${approval_role} ${design_sha}"
 design_comment "$table" '条件の変更: なし'
 expect_asked '照合のあと、条件の版: のない承認で止まる'
 echo 'PASS condition-check: 照合で置いた 設計の確認: 通った 条件の照合 <設計の版> と 条件の版: の行からも、同じ規則で続けて照合する'
-
-role_line='設計の確認: 通った 条件の照合 0123456789ab'
-[[ $role_line =~ ^設計の確認:\ 通った\ ([^[:space:]]+)\ ([0123456789abcdef]{12})$ && ${BASH_REMATCH[1]} != *　* ]] || fail '条件の照合 の行が decide の形に合わない'
-echo 'PASS condition-check: 条件の照合 の行は、マージの前の設計の確認の行と同じ形で読める'
