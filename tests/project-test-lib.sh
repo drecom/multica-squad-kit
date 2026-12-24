@@ -125,7 +125,7 @@ case "$event" in
  jq --arg id "schedule-$3" --arg cron "$(option --cron "$@")" --arg timezone "$(option --timezone "$@")" '.+[{id:$id,kind:"schedule",cron_expression:$cron,timezone:$timezone,enabled:true}]' "$TEST_DB/triggers-$3.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/triggers-$3.json"; echo '{}' ;;
 'label list') jq -Rn '[inputs | select(length>0 and (startswith("#")|not)) | split("|") | {id:.[0],name:.[0]}]' "$TEST_PACKAGE/common/labels" ;;
-'runtime list') echo '[{"id":"runtime-claude","provider":"claude","status":"online"},{"id":"runtime-codex","provider":"codex","status":"online"}]' ;;
+'runtime list') echo '[{"id":"runtime-claude","provider":"claude","status":"online","owner_id":"actor","daemon_id":"daemon-a"},{"id":"runtime-codex","provider":"codex","status":"online","owner_id":"actor","daemon_id":"daemon-a"},{"id":"runtime-pc-b","provider":"claude","status":"online","owner_id":"actor","daemon_id":"daemon-b"},{"id":"runtime-person-b","provider":"claude","status":"online","owner_id":"other","daemon_id":"daemon-a"}]' ;;
 'squad create')
  [[ -f $TEST_DB/agents/$(option --leader "$@").json ]]
  jq -n --arg name "$(option --name "$@")" --arg leader "$(option --leader "$@")" '{id:"squad-a",name:$name,creator_id:"actor",leader_id:$leader,instructions:"",members:[]}' >"$TEST_DB/squad.json"
@@ -204,6 +204,12 @@ if [[ ${TEST_COMPLETE:-no} == yes ]]; then
  source "$root/lib/autopilots.sh"
  source "$root/lib/installation.sh"
  member_ids='["actor"]'
+fi
+if [[ ${TEST_PC_ROLES:-no} == yes ]]; then
+ daemon_id=daemon-a
+ project_replace_pc_roles
+ printf '%s\n' "$pc_role_changed" >"$TEST_DB/pc-role-changed"
+ printf '%s' "$pc_role_failures" >"$TEST_DB/pc-role-failures"
 fi
 prepare_project "$selected_project_id"
 DRIVER

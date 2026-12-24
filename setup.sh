@@ -122,6 +122,7 @@ ui_phase_done "$(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSI
 ui_phase_start 2
 prepare_host
 ui_phase_done "$(host_gate_summary)"
+project_replace_pc_roles
 ui_phase_start 3
 prepare_workspace
 ui_phase_done

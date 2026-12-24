@@ -46,3 +46,47 @@ grep -qx '許すリポジトリから外しました: example/third' "$test_dir/
 cmp "$test_dir/resources-before" "$TEST_DB/resources.json"
 ! jq -es 'any(.[]; .[0:3]==["project","resource","remove"])' "$TEST_DB/calls" >/dev/null
 echo 'PASS project: 選択を一つに減らすと外した全件を許可から消して表示し、過去の紐付けは消さない'
+
+echo '{"id":"handoff-old","name":"squad-handoff"}' >"$TEST_DB/skills/handoff-old.json"
+echo '{"id":"handoff-prev","name":"squad-handoff-v1-8-0"}' >"$TEST_DB/skills/handoff-prev.json"
+echo '{"id":"skill-other","name":"other-project-verify"}' >"$TEST_DB/skills/other.json"
+add_agent() {
+ jq -n --arg id "$1" --arg runtime "$2" --arg archived "$3" --argjson skills "$4" '{id:$id,name:$id,runtime_id:$runtime,skills:($skills|map({id:.}))} + (if $archived == "" then {} else {archived_at:$archived} end)' >"$TEST_DB/agents/$1.json"
+}
+add_agent pc-old runtime-claude '' '["handoff-old","skill-other"]'
+add_agent pc-prev runtime-codex '' '["skill-other","handoff-prev"]'
+add_agent pc-twice runtime-claude '' '["handoff-old","handoff-prev","skill-other"]'
+add_agent pc-plain runtime-claude '' '["skill-other"]'
+add_agent pc-archived runtime-claude '2026-01-01T00:00:00Z' '["handoff-old"]'
+add_agent other-pc runtime-pc-b '' '["handoff-old","skill-other"]'
+add_agent other-person runtime-person-b '' '["handoff-old"]'
+for id in pc-old pc-prev pc-twice pc-plain pc-archived other-pc other-person; do cp "$TEST_DB/agents/$id.json" "$test_dir/before-$id.json"; done
+: >"$TEST_DB/calls"
+TEST_PC_ROLES=yes run
+for id in pc-old pc-prev pc-twice; do
+ jq -e '[.skills[].id]|sort==["handoff-a","skill-other"]' "$TEST_DB/agents/$id.json" >/dev/null
+done
+for id in pc-plain pc-archived other-pc other-person; do
+ cmp "$test_dir/before-$id.json" "$TEST_DB/agents/$id.json"
+done
+jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["pc-old","pc-prev","pc-twice"]' "$TEST_DB/calls" >/dev/null
+[[ $(cat "$TEST_DB/pc-role-changed") == 3 && ! -s $TEST_DB/pc-role-failures ]]
+jq -es --arg name "squad-handoff-$(sed 's/\./-/g' "$root/VERSION")" '(.[]|select(.id=="handoff-a")|.name)==$name' "$TEST_DB"/skills/handoff.json >/dev/null
+grep -q 'ロールの付け替え.*このホストのロール 3 件を squad-handoff-v1-9-1 に付け替えました' "$test_dir/out"
+echo 'PASS project: 同じホストのほかのプロジェクトのロールは共通スキルだけを今のバージョンに替え、ほかのスキルを残し、別のホスト・別の人・アーカイブ済み・共通スキルのないロールには触れない'
+
+TEST_PC_ROLES=yes run
+[[ $(cat "$TEST_DB/pc-role-changed") == 0 ]]
+! grep -q 'ロールの付け替え' "$test_dir/out"
+echo 'PASS project: 付け替え済みの再実行は何も書かず、表示もしない'
+
+cp "$test_dir/before-pc-old.json" "$TEST_DB/agents/pc-old.json"
+cp "$test_dir/before-pc-prev.json" "$TEST_DB/agents/pc-prev.json"
+: >"$TEST_DB/calls"
+TEST_FAIL='agent skills set' TEST_PC_ROLES=yes run
+[[ $(cat "$TEST_DB/pc-role-changed") == 0 ]]
+[[ $(cat "$TEST_DB/pc-role-failures") == $'pc-old\npc-prev' ]]
+cmp "$test_dir/before-pc-old.json" "$TEST_DB/agents/pc-old.json"
+grep -q 'ロールの付け替え.*pc-old、pc-prev を付け替えられませんでした' "$test_dir/out"
+grep -q '付け替えられなかったロールのプロジェクトを、このホストで再実行してください' "$test_dir/out"
+echo 'PASS project: 付け替えに失敗したロールの名前を表示し、プロジェクトの作成は続ける'

@@ -320,6 +320,14 @@ project_version_completion() {
 		lines+="__watcher__ ${name}"$'\037'"セットアップが置いたものではない ${name} を置き換えていません"$'\n'
 		steps+="ガードのディレクトリの ${name} の中身を確認し、要らなければ別の名前に移してから再実行してください。それまで、このホストのロールは実行の始めで止まります。"$'\n'
 	done
+	if [[ -n ${pc_role_failures:-} ]]; then
+		name=${pc_role_failures%$'\n'}
+		lines+="__roles__"$'\037'"${name//$'\n'/、} を付け替えられませんでした"$'\n'
+		steps+="付け替えられなかったロールのプロジェクトを、このホストで再実行してください。それまで、そのロールは実行の始めで止まります。"$'\n'
+	fi
+	if [[ ${pc_role_changed:-0} != 0 ]]; then
+		lines+="__changed__"$'\037'"このホストのロール ${pc_role_changed} 件を $(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSION")}") に付け替えました"$'\n'
+	fi
 	[[ -n $lines ]] || return 0
 	printf '\n'
 	while IFS=$'\037' read -r name text; do
@@ -328,6 +336,8 @@ project_version_completion() {
 		case $name in
 		__record__) ui_mark out warn 'ホストのバージョンの記録' "$text" ;;
 		__watcher__\ *) ui_mark out warn 'ホストの監視スクリプト' "$text" ;;
+		__roles__) ui_mark out warn 'ロールの付け替え' "$text" ;;
+		__changed__) ui_mark out change 'ロールの付け替え' "$text" ;;
 		*) ui_mark out warn "共通スキル $name" "$text" ;;
 		esac
 	done <<<"$lines"
@@ -503,6 +513,44 @@ project_desired_env() {
 		if ($model|startswith("claude-")) then .+{CLAUDE_CONFIG_DIR:$c,ENABLE_CLAUDEAI_MCP_SERVERS:"false",CLAUDE_CODE_SHELL:"/bin/zsh",CLAUDE_CODE_AUTO_COMPACT_WINDOW:"150000",CLAUDE_ENV_FILE:($z+"/env.sh"),CLAUDE_CODE_DISABLE_BACKGROUND_TASKS:"1",CLAUDE_CODE_DISABLE_CRON:"1",DISABLE_AUTOUPDATER:"1",CLAUDE_CODE_MAX_TURNS:(if ($role|IN("ci-monitor","usage-monitor","dependabot-merger")) then "300" else "2500" end),BASH_DEFAULT_TIMEOUT_MS:"600000"} else . end |
 		if $role=="usage-monitor" and $use_claude then .+{CLAUDE_CONFIG_DIR:$c,DISABLE_AUTOUPDATER:"1"} else . end |
 		if $role=="dependabot-merger" then .+{SQUAD_KIT_GH_DEPENDABOT_MERGE:"1"} else . end'
+}
+
+project_replace_pc_roles() {
+	local target target_id skills runtimes agents id name current desired targets
+	pc_role_changed=0
+	pc_role_failures=''
+	[[ -n ${daemon_id:-} ]] || return 0
+	target=$(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSION")}") || die 'バージョンのスキルの名前を作れません。'
+	skills=$(mc skill list --output json) || die 'スキルを取得できませんでした。'
+	target_id=$(jq -er --arg name "$target" '[.[] | select(.name==$name)] | select(length==1) | .[0].id | strings | select(length>0)' <<<"$skills") || die "バージョンのスキルを読めませんでした: $target"
+	runtimes=$(mc runtime list --output json) || die 'ランタイムを取得できませんでした。'
+	agents=$(mc agent list --output json) || die 'エージェントを取得できませんでした。'
+	targets=$(jq -r --arg owner "$host_owner_id" --arg daemon "$daemon_id" --argjson runtimes "$runtimes" '
+		[$runtimes[] | select(.owner_id==$owner and .daemon_id==$daemon) | .id] as $mine |
+		.[] | select((.archived_at // null) == null and (.runtime_id as $runtime | $mine | index($runtime) != null)) | [.id, .name] | @tsv' <<<"$agents") || die 'この PC のロールを選べませんでした。'
+	while IFS=$'\t' read -r id name; do
+		[[ -n $id ]] || continue
+		if ! current=$(mc agent get "$id" --output json 2>/dev/null); then
+			pc_role_failures+="${name}"$'\n'
+			continue
+		fi
+		if ! desired=$(jq -r --arg target "$target_id" --argjson skills "$skills" '
+			[.skills[]?.id] as $ids |
+			($skills | map(select(.name | strings | test("\\Asquad-handoff(-v[0-9]+-[0-9]+-[0-9]+)?\\z")) | .id)) as $handoff |
+			if any($ids[]; . as $id | $handoff | index($id) != null)
+			then ([$ids[] | select(. as $id | $handoff | index($id) == null)] + [$target] | unique | join(","))
+			else empty end' <<<"$current"); then
+			pc_role_failures+="${name}"$'\n'
+			continue
+		fi
+		[[ -n $desired ]] || continue
+		[[ $(jq -r '[.skills[]?.id] | sort | join(",")' <<<"$current") != "$desired" ]] || continue
+		if mc agent skills set "$id" --skill-ids "$desired" --output json >/dev/null 2>&1; then
+			pc_role_changed=$((pc_role_changed+1))
+		else
+			pc_role_failures+="${name}"$'\n'
+		fi
+	done <<<"$targets"
 }
 
 project_skills() {
