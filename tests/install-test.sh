@@ -224,7 +224,7 @@ expect_stop 1 '印字できる ASCII ではない文字'
 not_run 0
 
 new_case args
-for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray"; do
+for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray" "$version --skill-only --skill-only" "$version --skill-only --extension ext" "$version --extension ext --skill-only" "--verify $version $assets --skill-only" "--check-listing $version $assets/$asset --skill-only"; do
 	# shellcheck disable=SC2086
 	run_install $args
 	[[ $rc == 2 ]] || {
@@ -305,6 +305,11 @@ run_install "$version" --extension "$case_dir/ext dir"
 [[ $(cat "$case_dir/setup.log") == "args:--extension $case_dir/ext dir
 pwd:$case_dir" ]]
 [[ -z $(ls -A "$case_dir/tmp") && ! -e $case_dir/ext && ! -e "$case_dir/ext dir" ]]
+run_install "$version" --skill-only
+[[ $rc == 0 ]]
+[[ $(cat "$case_dir/setup.log") == "args:--skill-only
+pwd:$case_dir" ]]
+[[ -z $(ls -A "$case_dir/tmp") ]]
 for code in 1 2 7 130; do
 	SETUP_EXIT=$code run_install "$version"
 	[[ $rc == "$code" ]] || {
@@ -348,6 +353,11 @@ run_install "$version"
 run_install --extension ext
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension ext
+pwd:$case_dir" ]]
+run_install --skill-only
+[[ $rc == 0 ]]
+grep -qxF "使うバージョン: $version" "$case_dir/out"
+[[ $(cat "$case_dir/setup.log") == "args:--skill-only
 pwd:$case_dir" ]]
 GH_LATEST_FAIL=1 run_install
 expect_stop 1 '最新のバージョンを読めませんでした'

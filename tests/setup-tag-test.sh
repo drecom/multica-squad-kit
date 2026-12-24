@@ -45,6 +45,12 @@ head_is v1.11.0
 echo 'PASS setup-tag: main で実行すると、origin の最新のリリースのタグを取り出し、拡張の絶対パスだけを渡して再実行する'
 
 fresh
+run --skill-only
+grep -qxF "STUB v1.11.0|v1.11.0|--skill-only" "$test_dir/out"
+head_is v1.11.0
+echo 'PASS setup-tag: --skill-only も、最新のタグを取り出した再実行へ渡す'
+
+fresh
 if run --no-checkout; then exit 1; fi
 grep -qF 'MANIFEST がありません' "$test_dir/err"
 ! grep -qF '取り出しました' "$test_dir/err"

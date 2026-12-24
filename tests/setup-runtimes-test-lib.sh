@@ -294,6 +294,59 @@ PY
   echo "PASS setup skill denied: $selected はスキルを作る権限がないと何も変えずに止まり、管理者へのタスクをバージョンごとに 1 件だけ作る"
   continue
  fi
+ if [[ $runtime_part == skill-only ]]; then
+  printf '1\n' >"$scenario_dir/input-skill-only"
+  new_version=v99.0.0
+  printf '%s\n' "$new_version" >"$test_dir/package/VERSION"
+  (
+   cd "$test_dir/package"
+   rm MANIFEST
+   manifest_files=()
+   while IFS= read -r file; do manifest_files+=("$file"); done < <(find . -type f | LC_ALL=C sort)
+   shasum -a 256 "${manifest_files[@]}" >"$test_dir/new-manifest"
+  )
+  cp "$test_dir/new-manifest" "$test_dir/package/MANIFEST"
+  snapshot_host() { (cd "$scenario_dir" && while IFS= read -r file; do shasum -a 256 "$file"; done < <(find host -type f | LC_ALL=C sort)); }
+  snapshot_db() { jq -S 'del(.skills)' "$scenario_dir/db.json"; }
+  snapshot_host >"$scenario_dir/host-before"
+  snapshot_db >"$scenario_dir/db-before"
+  record_before=$(cat "$scenario_dir/host/bin/kit-version")
+  : >"$scenario_dir/calls.jsonl"
+  /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  snapshot_host >"$scenario_dir/host-after"
+  snapshot_db >"$scenario_dir/db-after"
+  cmp "$scenario_dir/host-before" "$scenario_dir/host-after"
+  cmp "$scenario_dir/db-before" "$scenario_dir/db-after"
+  [[ $(cat "$scenario_dir/host/bin/kit-version") == "$record_before" ]]
+  jq -e 'any(.skills[]; .name=="squad-handoff-v99-0-0")' "$scenario_dir/db.json" >/dev/null
+  jq -es 'any(.[]; .[0:2]==["skill","create"]) and all(.[]; (.[0:2]==["skill","create"] or .[0:2]==["skill","update"] or .[0:3]==["skill","files","upsert"]) or (.[0:2]|IN(["config","show"],["auth","status"],["workspace","list"],["skill","list"],["skill","get"])))' "$scenario_dir/calls.jsonl" >/dev/null
+  grep -qF 'squad-handoff-v99-0-0' "$scenario_dir/err"
+  grep -qF 'セットアップを再実行' "$scenario_dir/err"
+  : >"$scenario_dir/calls.jsonl"
+  /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  cmp "$scenario_dir/host-before" <(snapshot_host)
+  jq -es 'all(.[]; .[0:2]!=["skill","create"])' "$scenario_dir/calls.jsonl" >/dev/null
+  jq -e '[.skills[]|select(.name=="squad-handoff-v99-0-0")]|length==1' "$scenario_dir/db.json" >/dev/null
+  : >"$scenario_dir/deny-skill-create"
+  jq 'del(.skills[]|select(.name=="squad-handoff-v99-0-0"))' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  snapshot_db >"$scenario_dir/db-before"
+  jq -S .issues "$scenario_dir/db.json" >"$scenario_dir/issues-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  grep -qF '権限がありません' "$scenario_dir/err"
+  grep -qF 'ワークスペースのオーナーか管理者の権限で実行してください' "$scenario_dir/err"
+  cmp "$scenario_dir/host-before" <(snapshot_host)
+  snapshot_db >"$scenario_dir/db-after"
+  cmp "$scenario_dir/db-before" "$scenario_dir/db-after"
+  cmp "$scenario_dir/issues-before" <(jq -S .issues "$scenario_dir/db.json")
+  jq -es 'all(.[]; .[0:2]!=["issue","create"])' "$scenario_dir/calls.jsonl" >/dev/null
+  echo "PASS setup skill only: $selected はバージョンのスキルだけを作って照らし、ホスト・kit-version・エージェント・プロジェクトに書かず、権限がなければタスクも作らず止まる"
+  continue
+ fi
  if [[ $runtime_part == record-link ]]; then
   record_path=$scenario_dir/host/bin/kit-version
   cp "$record_path" "$scenario_dir/record-target"
