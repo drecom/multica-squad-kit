@@ -89,9 +89,9 @@ tests/project-runtimes-env-failure-test.sh 36
 tests/project-runtimes-extension-test.sh 22
 tests/project-runtimes-first-test.sh 52
 tests/project-runtimes-hook-path-test.sh 24
-tests/project-runtimes-rerun-claude-test.sh 109
-tests/project-runtimes-rerun-reviewer-test.sh 85
-tests/project-runtimes-rerun-test.sh 105
+tests/project-runtimes-rerun-claude-test.sh 197
+tests/project-runtimes-rerun-reviewer-test.sh 156
+tests/project-runtimes-rerun-test.sh 192
 tests/project-runtimes-test.sh 49
 tests/project-select-test.sh 42
 tests/questions-fold-test.sh 33
