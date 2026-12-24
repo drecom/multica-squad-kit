@@ -149,6 +149,7 @@ server_url=https://example.test
 workspace_id=ws-a
 kit_version=${TEST_KIT_VERSION:-v1.0.0}
 workspace_result_file=$TEST_DB/results
+: >"$workspace_result_file"
 if [[ ${TEST_LOCAL:-no} == yes ]]; then
  sync_local_project_skill "$root/common/skills/squad-check" squad-check skill-a
 else prepare_workspace; fi
@@ -177,6 +178,14 @@ run
 [[ ! -s $TEST_DB/writes ]]
 if grep -q '^user profile\|^workspace member' "$TEST_DB/calls"; then exit 1; fi
 echo 'PASS workspace: 中身が同じなら権限によらず書き込まず、二度目の取り込みもしない'
+mkdir -p "$test_dir/package/common/skills/squad-handoff"
+printf '%s\n' '---' 'name: squad-handoff' 'description: Handoff test skill' '---' '' 'handoff body' >"$test_dir/package/common/skills/squad-handoff/SKILL.md"
+: >"$TEST_DB/writes"; : >"$TEST_DB/calls"
+run
+[[ ! -s $TEST_DB/writes ]]
+refute grep -q 'squad-handoff' "$TEST_DB/calls"
+rm -rf "$test_dir/package/common/skills/squad-handoff"
+echo 'PASS workspace: 共通スキルの取り込みは squad-handoff を読み書きせず、バージョンのスキルだけが置く'
 for role in owner admin importer; do
  new_case "$role"; old_skill
  if [[ $role == importer ]]; then
@@ -256,7 +265,10 @@ cp "$code_root/common/guard/task_env.py" "$test_dir/guard/"
 printf '#!/bin/sh\nexit 0\n' >"$test_dir/pf-guard/gh"
 chmod +x "$test_dir/pf-guard/"*
 for cmd in bash dirname cat jq python3 sed; do ln -s "$(command -v "$cmd")" "$test_dir/pf-tools/$cmd"; done
-jq '.[0] | .skills[0] as $sample | .skills = [($sample | .id = "skill-a" | .name = "squad-handoff")]' "$code_root/tests/fixtures/cli/agent-get.json" >"$test_dir/pf-agent.json"
+pf_name() { local name="squad-handoff-v${1#v}"; printf '%s\n' "${name//./-}"; }
+write_pf_agent() {
+ jq --arg name "$(pf_name "$1")" '.[0] | .skills[0] as $sample | .skills = [($sample | .id = "skill-a" | .name = $name)]' "$code_root/tests/fixtures/cli/agent-get.json" >"$test_dir/pf-agent.json"
+}
 jq '.[0]' "$code_root/tests/fixtures/cli/squad-list.json" >"$test_dir/pf-squad.json"
 cat >"$test_dir/pf-tools/multica" <<'STUB'
 #!/bin/bash
@@ -266,17 +278,21 @@ case "$1 $2" in
 'agent get') cat "$PF_DIR/pf-agent.json" ;;
 'skill get')
  PATH=$PF_PATH MULTICA_WORKSPACE_ID=ws-a MULTICA_SERVER_URL=https://example.test "$PF_DIR/bin/multica" skill get skill-a --output json |
-  jq '.name="squad-handoff" | .config.origin.source_url|=sub("/squad-check$";"/squad-handoff")' ;;
+  jq --arg name "$(cat "$PF_DIR/pf-name")" '.name=$name | .config.origin.source_url|=sub("/squad-check$";"/squad-handoff")' ;;
 *) exit 90 ;;
 esac
 STUB
 chmod +x "$test_dir/pf-tools/multica"
 write_pf_record() {
+ local name
+ name=$(pf_name "$1")
+ write_pf_agent "$1"
+ printf '%s\n' "$name" >"$test_dir/pf-name"
  {
-  printf '# multica-squad-kit-managed\n%s\n' "$1"
-  printf '%s  squad-handoff/SKILL.md\n' "$(shasum -a 256 <"$TEST_SKILL_DIR/SKILL.md" | awk '{print $1}')"
+  printf '# multica-squad-kit-managed\n%s\nskill  %s\n' "$1" "$name"
+  printf '%s  %s/SKILL.md\n' "$(shasum -a 256 <"$TEST_SKILL_DIR/SKILL.md" | awk '{print $1}')" "$name"
   find "$TEST_SKILL_DIR" -type f ! -name SKILL.md -print | LC_ALL=C sort | while IFS= read -r file; do
-   printf '%s  squad-handoff/%s\n' "$(shasum -a 256 <"$file" | awk '{print $1}')" "${file#"$TEST_SKILL_DIR"/}"
+   printf '%s  %s/%s\n' "$(shasum -a 256 <"$file" | awk '{print $1}')" "$name" "${file#"$TEST_SKILL_DIR"/}"
   done
  } >"$test_dir/pf-guard/kit-version"
 }
@@ -284,7 +300,7 @@ write_pf_work() {
  rm -rf "$test_dir/pf-work"
  mkdir -p "$test_dir/pf-work/.multica" "$test_dir/pf-work/.claude/skills"
  printf '{"managed_by":"multica-daemon-task","agent_id":"fixture-agent"}\n' >"$test_dir/pf-work/.multica/daemon_task_context.json"
- cp -R "$TEST_SKILL_DIR" "$test_dir/pf-work/.claude/skills/squad-handoff"
+ cp -R "$TEST_SKILL_DIR" "$test_dir/pf-work/.claude/skills/$(cat "$test_dir/pf-name")"
 }
 preflight() {
  write_pf_record "$1"

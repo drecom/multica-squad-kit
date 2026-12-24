@@ -69,7 +69,7 @@ ensure_setup_issue() (
 	if [[ -z $repository ]] && jq -e '.title|contains("{{repository}}")' >/dev/null <<<"$definition"; then
 		setup_issue_error 'タスクのリポジトリがありません。'; return 1
 	fi
-	case $(jq -r '.assignee' <<<"$definition") in squad) final_status=backlog ;; actor|skill-creator) final_status=todo ;; *) setup_issue_error 'タスクの担当の定義が不正です。'; return 1 ;; esac
+	case $(jq -r '.assignee' <<<"$definition") in squad) final_status=backlog ;; actor) final_status=todo ;; *) setup_issue_error 'タスクの担当の定義が不正です。'; return 1 ;; esac
 	manual_url="https://github.com/drecom/multica-squad-kit/blob/${kit_version:-$(cat "$root/VERSION")}/manual.md"
 	title=$(jq -r --arg repository "$repository" '.title | split("{{repository}}") | join($repository)' <<<"$definition") || return 1
 	issues=$(setup_issue_list "$kind") || return 1

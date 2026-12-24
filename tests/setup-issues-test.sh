@@ -135,10 +135,10 @@ seed() {
 assert_count() { [[ $(jq length "$TEST_DB/issues.json") == "$1" ]]; }
 
 new_case definitions
-[[ $(jq length common/setup-issues.json) == 8 ]]
+[[ $(jq length common/setup-issues.json) == 7 ]]
 while IFS= read -r kind; do
  assignee=actor
- case $kind in repository-rules|verify-draft) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
+ case $kind in repository-rules|verify-draft) assignee=squad-a ;; esac
  run "$kind" '["対象の名前"]' "$assignee" example/repo
  jq -e --arg kind "$kind" --arg assignee "$assignee" '
  .[-1] | .metadata.squad_kit_task==$kind and (.metadata.squad_kit_targets|type=="string") and
@@ -155,7 +155,7 @@ done < <(jq -r 'keys[]' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 8 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 7 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 jq -e '
  .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |

@@ -175,13 +175,13 @@ sync_common_skills() {
 	local skills skill_dir skill_name skill_description matches id skill_files remote_skill result url config
 	local kit_body_hash kit_file_hashes target_version remote_version prev_origin prev_hashes
 	local workspace_actor_id='' workspace_people='[]'
-	[[ -z ${workspace_result_file:-} ]] || : >"$workspace_result_file" || die '共通スキルの結果を記録できません。'
 	target_version=${kit_version:-$(cat "$root/VERSION")}
 	skills=$(mc skill list --output json) || die '共通スキルの一覧を取得できませんでした。'
 	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string" and length>0))' >/dev/null <<<"$skills" || die '共通スキル一覧の応答が不正です。'
 	for skill_dir in "$root/common/skills/"*/; do
 		[[ -d $skill_dir ]] || continue
 		skill_dir=${skill_dir%/}; skill_name=$(basename "$skill_dir")
+		[[ $skill_name != squad-handoff ]] || continue
 		[[ $skill_name =~ ^squad-[a-z0-9]+(-[a-z0-9]+)*$ && $(workspace_skill_field "$skill_dir/SKILL.md" name) == "$skill_name" ]] || die '共通スキルの名前が不正です。'
 		workspace_local_description
 		workspace_kit_hashes
@@ -241,8 +241,7 @@ sync_local_project_skill() {
 }
 
 workspace_version_skill_name() {
-	version_valid "$1" || return 1
-	[[ $1 =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
+	[[ $1 =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
 	printf 'squad-handoff-v%s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
 }
 

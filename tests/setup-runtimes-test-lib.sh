@@ -313,8 +313,8 @@ PY
  fi
  if [[ $selected == both && $runtime_part != main && $runtime_part != issues ]]; then
   jq '.members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"creator",name:"Creator",role:"member"}] |
-   .skills |= map(if .name=="squad-handoff" then .content="older content" | .created_by="creator"
-    elif .name=="demo-verify" then .content += "\n## `example/removed`\n前からある検証手順\n" else . end)' "$scenario_dir/db.json" >"$scenario_dir/new"
+   .skills |= map(if .name=="demo-verify" then .content += "\n## `example/removed`\n前からある検証手順\n" else . end) |
+   .skills += [{id:"skills-old-handoff",name:"squad-handoff",description:"old",content:"older content",created_by:"creator",config:{},files:[]}]' "$scenario_dir/db.json" >"$scenario_dir/new"
   mv "$scenario_dir/new" "$scenario_dir/db.json"
   "$python" - "$scenario_dir" <<'PY'
 import json
@@ -335,12 +335,17 @@ db['issues'].append(dict(id='issues-large', identifier='TEST-large', title='exam
 PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  grep -qF '! squad-handoff  更新を飛ばしました。更新できる人' "$scenario_dir/err"
-  grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので '"$(cat "$test_dir/package/VERSION")"' のままです' "$scenario_dir/out"
-  grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。' "$scenario_dir/out"
-  jq -e 'any(.issues[]; .metadata.squad_kit_task=="handoff-skill-update" and .assignee_id=="creator" and .status=="todo") and
+  ! grep -qF '更新を飛ばしました' "$scenario_dir/err"
+  ! grep -qF '更新できる人でないので' "$scenario_dir/out"
+  jq -e 'all(.issues[]; .metadata.squad_kit_task!="handoff-skill-update") and
    any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
    any(.skills[]; .name=="demo-verify" and (.content|contains("前からある検証手順")))' "$scenario_dir/db.json" >/dev/null
+  jq -e '([.skills[] | select(.name|test("^squad-handoff-v[0-9]+-[0-9]+-[0-9]+$")) | .id]) as $ids |
+   (.skills[] | select(.name=="squad-handoff")) == {id:"skills-old-handoff",name:"squad-handoff",description:"old",content:"older content",created_by:"creator",config:{},files:[]} and
+   ($ids|length)==1 and
+   all(.agents[]; (.skills|map(.id)|index("skills-old-handoff"))==null) and
+   any(.agents[]; (.skills|map(.id)|index($ids[0]))!=null)' "$scenario_dir/db.json" >/dev/null
+  jq -e -s 'all(.[]; (index("skills-old-handoff")==null) and (. as $call | ($call[0:2]!=["skill","create"]) or ($call|index("squad-handoff")==null)))' "$scenario_dir/calls.jsonl" >/dev/null
   large_issue_check='[.issues[] | select(.title=="example/removed の増減を説明と検証スキルに反映する")] |
    length==1 and .[0].id=="issues-large" and (.[0].description|length)>140000 and .[0].metadata.squad_kit_task=="repository-change" and
    .[0].metadata.repository=="example/removed" and .[0].metadata.squad_kit_targets=="[\"removed:example/removed\"]" and .[0].status=="todo" and (.[0].labels|length)>0'
@@ -352,7 +357,7 @@ PY
   [[ $(jq '.issues|length' "$scenario_dir/db.json") == "$before_issues" ]]
   jq -e "$large_issue_check" "$scenario_dir/db.json" >/dev/null
   jq -e '[.autopilots[] | select(.id=="autopilots-removed")] | length==1 and .[0].status=="paused"' "$scenario_dir/db.json" >/dev/null
-  echo 'PASS setup changes: 更新を飛ばしたスキルの作成者への起票と既存の検証スキルとの差を入口から確認し、再実行で重ねない'
+  echo 'PASS setup changes: 古い squad-handoff に触れず作成者へも頼まず、既存の検証スキルとの差を入口から確認し、再実行で重ねない'
   "$python" - "$scenario_dir" <<'PY'
 import json
 import sys

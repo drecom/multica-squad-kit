@@ -192,11 +192,12 @@ if [[ -n ${TEST_EXTENSION_DIR:-} ]]; then
 fi
 if [[ ${TEST_STEPS:-no} == yes ]]; then
  ui_init
- ui_steps_begin err 2 "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
+ ui_steps_begin err 2 "共通スキルのバージョン" "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
  ui_steps_notice_file=$(mktemp "$TEST_DB/notice.XXXXXX")
  trap ui_steps_cleanup EXIT
  ui_phase_start 1; ui_phase_done
  ui_phase_start 2; ui_phase_done
+ ui_phase_start 3; ui_phase_done
 fi
 if [[ ${TEST_COMPLETE:-no} == yes ]]; then
  source "$root/lib/squad.sh"
@@ -218,7 +219,7 @@ reset_db() {
  chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/bin/multica" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
  echo '{"id":"unrelated-project","title":"Other","description":"keep"}' >"$TEST_DB/projects/other.json"
  echo '{"id":"other-agent","name":"other-role-person","owner_id":"other","instructions":"keep"}' >"$TEST_DB/agents/other.json"
- echo '{"id":"handoff-a","name":"squad-handoff"}' >"$TEST_DB/skills/handoff.json"
+ jq -n --arg name "squad-handoff-$(sed 's/\./-/g' "$root/VERSION")" '{id:"handoff-a",name:$name}' >"$TEST_DB/skills/handoff.json"
  : >"$TEST_DB/calls"
  if [[ ${TEST_COMPLETE:-no} == yes ]]; then
   echo '[]' >"$TEST_DB/roster.json"

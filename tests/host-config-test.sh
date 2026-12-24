@@ -307,7 +307,7 @@ echo ok >"$test_dir/codex-strict"
 echo 'PASS host: Codex の検証が 0 以外で書き換えずに止まり、ログインの確認は設定の検証より先に止める'
 
 mkdir -p "$test_dir/extension-work"
-cp -R "$root/common" "$root/skeleton" "$test_dir/extension-work/"
+cp -R "$root/common" "$root/skeleton" "$root/VERSION" "$test_dir/extension-work/"
 [[ ! -e $test_dir/extension-work/lib ]]
 : >"$test_dir/codex-checks"
 echo ok >"$test_dir/codex-strict"

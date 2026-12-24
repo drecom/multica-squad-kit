@@ -98,7 +98,7 @@ check_autopilot_targets
 load_extension_inventory
 confirm_answers
 printf '\n' >&2
-ui_steps_begin err 2 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' '導入の確認' 'タスクの起票'
+ui_steps_begin err 2 '共通スキルのバージョン' 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' '導入の確認' 'タスクの起票'
 mkdir -p "$root/tmp" || die '作業用の置き場を作れませんでした。'
 ui_steps_notice_file=$(mktemp "$root/tmp/notices.XXXXXX") || die '作業用の置き場を作れませんでした。'
 workspace_result_file=$(mktemp "$root/tmp/workspace-result.XXXXXX") || die '作業用の置き場を作れませんでした。'
@@ -109,9 +109,20 @@ if [[ -n $selected_project_id ]]; then
 	recheck_selected_project "$selected_project_id"
 fi
 save_answers
+place_status=0
+workspace_place_skill "${kit_version:-$(cat "$root/VERSION")}" || place_status=$?
+case $place_status in
+0) ;;
+10) die '共通スキルのバージョンを置けませんでした。同じ名前のスキルが原本と違う中身で、別の人が作ったものです。何も変更していません。作った人かワークスペースの管理者に確認してください。' ;;
+11) die '共通スキルのバージョンを作る権限がありません。何も変更していません。ワークスペースのオーナーか管理者にセットアップを実行してもらってください。' ;;
+12) die '共通スキルのバージョンが原本と一致しませんでした。何も変更していません。時間を空けて再実行してください。' ;;
+*) exit 1 ;;
+esac
+ui_phase_done "$(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSION")}")"
+ui_phase_start 2
 prepare_host
 ui_phase_done "$(host_gate_summary)"
-ui_phase_start 2
+ui_phase_start 3
 prepare_workspace
 ui_phase_done
 prepare_project "$selected_project_id"

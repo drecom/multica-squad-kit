@@ -12,7 +12,7 @@ prepare_project() (
 	local setup_installation_rows='[]'
 	local -a allowed_repo_names=()
 	local squad_member_count=0 summary_repos
-	ui_phase_start 3
+	ui_phase_start 4
 	ui_phase_subject "$project_name"
 	selected_repositories=$(jq -ce "$repository_filter"'
 		if type=="array" and length>0 then . else error("リポジトリがありません") end |
@@ -75,7 +75,7 @@ prepare_project() (
 	summary_repos=''
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
 	ui_phase_done "$project_name$summary_repos"
-	ui_phase_start 4
+	ui_phase_start 5
 	for role in $enabled; do
 		ui_phase_subject "$role"
 		template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/$role.filtered" || die "ロールのマークが不正です: $role"
@@ -151,7 +151,7 @@ prepare_project() (
 	done
 	ui_phase_done_counted "$agent_total"
 	squad_name=$(printf '%s-%s' "$project_key" "$member_key" | LC_ALL=C tr '[:lower:]' '[:upper:]')
-	ui_phase_start 5
+	ui_phase_start 6
 	ui_phase_subject "$squad_name"
 	ui_phase_active || printf 'スクワッドを準備しています: %s\n' "$squad_name" >&2
 	result=$(mc squad list --output json) || die 'スクワッドを取得できませんでした。'
@@ -171,7 +171,7 @@ prepare_project() (
 		.["agent."+$r.key+".id"]=$r.value.id | .["agent."+$r.key+".name"]=$r.value.name |
 		.["agent."+$r.key+".mention"]=("[@"+$r.value.name+"](mention://agent/"+$r.value.id+")"))' <<<"$values")
 	ui_phase_done "$squad_name"
-	ui_phase_start 6
+	ui_phase_start 7
 	ui_phase_progress 0 "$agent_total"
 	progress=0
 	ui_phase_active || printf 'エージェント %s 件の指示を展開・検証しています。\n' "$agent_total" >&2
@@ -195,7 +195,7 @@ prepare_project() (
 	project_skills
 	ui_phase_done_counted "$agent_total"
 	progress=0
-	ui_phase_start 7
+	ui_phase_start 8
 	ui_phase_progress 0 "$agent_total"
 	ui_phase_active || printf 'エージェントの設定 0/%s\n' "$agent_total" >&2
 	for role in $enabled; do
@@ -232,7 +232,7 @@ prepare_project() (
 	if uses_runtime claude; then host_claude_settings write; fi
 	ui_phase_done_counted "$agent_total"
 	progress=0
-	ui_phase_start 8
+	ui_phase_start 9
 	ui_phase_progress 0 "$agent_total"
 	ui_phase_active || printf 'エージェントの公開 0/%s\n' "$agent_total" >&2
 	for role in $enabled; do
@@ -246,12 +246,12 @@ prepare_project() (
 		ui_phase_active || printf 'エージェントの公開 %s/%s: %s\n' "$progress" "$agent_total" "$name" >&2
 	done
 	ui_phase_done_counted "$agent_total"
-	ui_phase_start 9
+	ui_phase_start 10
 	complete_project
-	ui_phase_start 11
+	ui_phase_start 12
 	verify_project_installation
 	ui_phase_done "$(jq length <<<"$setup_installation_rows")"
-	ui_phase_start 12
+	ui_phase_start 13
 	prepare_project_issues
 	if [[ $(jq length <<<"$setup_issue_failures") == 0 ]]; then
 		ui_phase_done "+$(jq '[.[]|select(.action=="created")]|length' <<<"$setup_issue_rows")"
@@ -512,7 +512,11 @@ project_skills() {
 		wanted='[]'
 		while IFS= read -r key; do
 			[[ -n $key ]] || continue
-			case $key in squad-*) target=$key ;; *) target=$project_key-$key ;; esac
+			case $key in
+			squad-handoff) target=$(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSION")}") || die 'バージョンのスキルの名前を作れません。' ;;
+			squad-*) target=$key ;;
+			*) target=$project_key-$key ;;
+			esac
 			project_named "$skills" name "$target"
 			if [[ $(jq length <<<"$matches") == 0 ]]; then
 				[[ $key != squad-* && -f $root/skeleton/.agents/skills/$key/SKILL.md ]] || die "必要なスキルがありません: $target"

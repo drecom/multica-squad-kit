@@ -601,20 +601,40 @@ host_record_remove() {
 	[[ ! -e $record ]] || rm -f -- "$record" || die "バージョンの記録を消せません: $record"
 }
 
+host_record_hashes() {
+	local skill_name=$1 file hash
+	local -a files=()
+	[[ -d $root/common/skills ]] || die '共通スキルの置き場がありません。'
+	[[ $(sed -n 2p "$root/common/skills/squad-handoff/SKILL.md") == 'name: squad-handoff' ]] || die '共通スキルの SKILL.md の 2 行目が想定と違います。'
+	while IFS= read -r -d '' file; do files+=("${file#./}"); done < <(cd "$root/common/skills" && find . -type f -print0 | LC_ALL=C sort -z)
+	[[ ${#files[@]} -gt 0 ]] || die '共通スキルのファイルがありません。'
+	for file in "${files[@]}"; do
+		if [[ $file == squad-handoff/SKILL.md ]]; then
+			hash=$({ sed -n 1p "$root/common/skills/$file"; printf 'name: %s\n' "$skill_name"; sed -n '3,$p' "$root/common/skills/$file"; } | shasum -a 256 | awk '{print $1}')
+		else
+			hash=$(shasum -a 256 <"$root/common/skills/$file" | awk '{print $1}')
+		fi
+		[[ $hash =~ ^[0-9a-f]{64}$ ]] || die 'スキルのハッシュを計算できません。'
+		case $file in
+		squad-handoff/*) printf '%s  %s/%s\n' "$hash" "$skill_name" "${file#squad-handoff/}" ;;
+		*) printf '%s  %s\n' "$hash" "$file" ;;
+		esac
+	done
+}
+
 host_record_content() {
-	local -a kept=("$@") files=()
-	local file name hash
+	local -a kept=("$@")
+	local name version
 	printf '# multica-squad-kit-managed\n'
 	if [[ ${#kept[@]} -gt 0 ]]; then
 		printf 'incomplete\n'
 		for name in "${kept[@]}"; do printf 'kept  %s\n' "$name"; done
 		return 0
 	fi
-	printf '%s\n' "${kit_version:-$(cat "$root/VERSION")}"
-	[[ -d $root/common/skills ]] || die '共通スキルの置き場がありません。'
-	while IFS= read -r -d '' file; do files+=("${file#./}"); done < <(cd "$root/common/skills" && find . -type f -print0 | LC_ALL=C sort -z)
-	[[ ${#files[@]} -gt 0 ]] || die '共通スキルのファイルがありません。'
-	(cd "$root/common/skills" && shasum -a 256 -- "${files[@]}")
+	version=${kit_version:-$(cat "$root/VERSION")}
+	name=$(workspace_version_skill_name "$version") || die "バージョンの形が不正です: $version"
+	printf '%s\nskill  %s\n' "$version" "$name"
+	host_record_hashes "$name"
 }
 
 host_record_write() {

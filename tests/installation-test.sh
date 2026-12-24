@@ -94,8 +94,19 @@ new_case duplicates
 edit '.skills += [(.skills[0]|.id="duplicate-skill")] | .labels += [{id:"duplicate-label",name:"開発"}] |
  .agents += [(.agents[1]|.id="duplicate-agent")] | .autopilots += [(.autopilots[0]|.id="duplicate-pilot")]'
 run
-[[ $(grep -c '^  ! ' "$test_dir/out") == 4 ]]
-echo 'PASS installation: 共通スキル・ラベル・エージェント・オートパイロットの同名の重複を要確認にする'
+[[ $(grep -c '^  ! ' "$test_dir/out") == 3 ]]
+! grep -q '^  ! 共通スキル' "$test_dir/out"
+echo 'PASS installation: ラベル・エージェント・オートパイロットの同名の重複を要確認にし、バージョンごとの共通スキルが複数あっても導入済みとする'
+
+new_case versioned-skill
+edit '.skills[0].name="squad-handoff-v1-10-0"'
+run
+grep -q '^  ✔ 共通スキル squad-handoff' "$test_dir/out"
+! grep -q '^  ! 共通スキル' "$test_dir/out"
+edit '.skills[0].name="squad-handoff-v1-10"'
+run
+grep -q '^  ! 共通スキル squad-handoff' "$test_dir/out"
+echo 'PASS installation: バージョンごとの名前の共通スキルだけでも導入済みとし、形の違う名前は導入済みにしない'
 
 new_case drift
 edit '.labels |= map(select(.name!="開発")) | .skills=[] | .agents[1].model="changed" |

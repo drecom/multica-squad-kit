@@ -12,7 +12,7 @@ cp "$root/lib/"*.sh "$test_dir/package/lib/"
 cp "$root/lib/extensions.py" "$root/lib/renamed-titles.json" "$test_dir/package/lib/"
 cp -R "$root/common" "$root/skeleton" "$test_dir/package/"
 printf 'prepare_host() { :; }\nhost_check_project_targets() { :; }\nhost_gate_summary() { :; }\n' >"$test_dir/package/lib/host.sh"
-printf 'prepare_workspace() { :; }\n' >"$test_dir/package/lib/workspace.sh"
+printf 'workspace_place_skill() { :; }\nprepare_workspace() { :; }\n' >"$test_dir/package/lib/workspace.sh"
 printf 'prepare_project() { echo TEST-project-prepared; }\n' >"$test_dir/package/lib/project.sh"
 printf payload >"$test_dir/package/file with spaces"
 cat >"$test_dir/bin/uname" <<'STUB'

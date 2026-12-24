@@ -114,6 +114,7 @@ root=$1
 source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/check.sh"
 source "$root/lib/host.sh"
+source "$root/lib/workspace.sh"
 die() { ui_phase_fail; ui_error "$*"; exit 1; }
 mc() { multica "$@"; }
 server_url=https://example.test

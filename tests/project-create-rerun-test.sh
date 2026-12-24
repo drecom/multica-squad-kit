@@ -33,6 +33,8 @@ done
 jq -e '.content=="Edited skill"' "$TEST_DB/skills/verify.json" >/dev/null
 jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["agent-demo-performance-reviewer-owner","agent-demo-security-reviewer-owner"]' "$TEST_DB/calls" >/dev/null
 ! jq -es 'any(.[]; .[0:2]==["skill","import"] or .[0:2]==["skill","update"])' "$TEST_DB/calls" >/dev/null
+jq -es --arg id handoff-a '[.[]|select(.[0:3]==["agent","skills","set"])]|length>0 and all(.[]; (index("--skill-ids") as $i | .[$i+1]|split(",")|index($id)!=null))' "$TEST_DB/calls" >/dev/null
+! jq -es 'any(.[]; .[0:2]==["issue","create"] or .[0:2]==["skill","create"])' "$TEST_DB/calls" >/dev/null
 echo 'PASS project: 検証スキルの割り当てがない登録の再実行で、security-reviewer と performance-reviewer にだけ割り当て、既存の検証スキルの本文は変えない'
 echo 'PASS custom args: 作成時にモデルとロールに合う引数を渡し、同じ内容の再実行では設定を書かない'
 echo 'PASS project: HTTPS・SSH・大小文字・末尾の違いは重ねて紐付けず、既存の ref と別種のリソースも保つ'
