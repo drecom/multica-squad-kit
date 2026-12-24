@@ -45,12 +45,30 @@ check_update() {
 		printf '導入済みのバージョンは %s です。この実行で最新のバージョン %s に更新します。\n' "$installed" "$latest"
 	fi
 }
-record_installed_version() {
-	local file tmp
-	file=$(version_record_file)
+target_version_file() { printf '%s.version' "${1%.json}"; }
+target_installed_version() {
+	local answers=$1 record value extra
+	record=$(target_version_file "$answers")
+	[[ -f $record && ! -L $record && -O $record ]] || return 1
+	{ IFS= read -r value && ! IFS= read -r extra; } <"$record" 2>/dev/null || return 1
+	version_valid "$value" || return 1
+	[[ ! $answers -nt $record ]] || return 1
+	printf '%s' "$value"
+}
+write_version_record() {
+	local file=$1 tmp
 	tmp=$file.tmp.$$
 	if ! { (umask 077; mkdir -p "$(dirname "$file")") && printf '%s\n' "$(version_running)" >"$tmp" && mv -f "$tmp" "$file"; }; then
 		rm -f -- "$tmp" 2>/dev/null || true
-		ui_warning "導入済みのバージョンを記録できませんでした: ${file}。セットアップ自体は終わっています。"
+		return 1
 	fi
+}
+record_installed_version() {
+	local file
+	file=$(version_record_file)
+	write_version_record "$file" || ui_warning "導入済みのバージョンを記録できませんでした: ${file}。セットアップ自体は終わっています。"
+	[[ -z ${answers_file:-} ]] && return 0
+	file=$(target_version_file "$answers_file")
+	{ [[ ! -d $file ]] && write_version_record "$file"; } || ui_warning "導入先のバージョンを記録できませんでした: ${file}。セットアップ自体は終わっています。"
+	return 0
 }

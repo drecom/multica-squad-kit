@@ -1,12 +1,16 @@
-question_order='ワークスペース
-プロジェクト
-プロジェクトの区別
-リポジトリ
-メンバーの区別
-スクワッドに入れる人間
-使うランタイム'
+question_fields='ワークスペース	workspace_id
+プロジェクト	project_name
+プロジェクトの区別	project_key
+リポジトリ	repositories
+メンバーの区別	member_key
+スクワッドに入れる人間	member_ids
+使うランタイム	runtimes'
+question_order=''
 question_dots=0
-while IFS= read -r _; do question_dots=$((question_dots+1)); done <<<"$question_order"
+while IFS=$'	' read -r question_name _; do
+	question_order+=${question_order:+$'\n'}$question_name
+	question_dots=$((question_dots+1))
+done <<<"$question_fields"
 question_offset=0
 question_begin() {
 	question_number=$((${question_number:-0}+1))
@@ -170,8 +174,17 @@ key_default() {
 	if valid_key "$value"; then printf '%s' "$value"; fi
 	return 0
 }
+squad_owned_by_other() {
+	local matches existing
+	owned_squad_name=$(printf '%s-%s' "$project_key" "$1" | LC_ALL=C tr '[:lower:]' '[:upper:]')
+	squad_named "$question_squads" "$owned_squad_name"
+	[[ $(jq length <<<"$matches") == 1 ]] || return 1
+	existing=$(mc squad get "$(jq -r '.[0].id' <<<"$matches")" --output json) || die 'スクワッドの所有者を取得できませんでした。'
+	jq -e '(.creator_id|type=="string" and length>0)' >/dev/null <<<"$existing" || die 'スクワッドの所有者の応答が不正です。'
+	[[ $(jq -r '.creator_id' <<<"$existing") != "$question_actor_id" ]]
+}
 ask_key() {
-	local default=$1 previous=$2 kind=$3 matches existing candidate
+	local default=$1 previous=$2 kind=$3
 	if [[ -n $previous ]] && valid_key "$previous"; then default=$previous
 	elif [[ -n $previous ]]; then
 		question_notice="前回の目印「${previous}」は今の形に合いません。既存の一式は残し、今回の新しい名前を確認します。"; question_notice_kind=warning
@@ -182,31 +195,28 @@ ask_key() {
 			question_reject '英小文字で始まる英小文字と数字の2〜12文字にしてください。大文字・ハイフン・記号は使えません。'
 			continue
 		fi
-		if [[ $kind == member ]]; then
-			candidate=$(printf '%s-%s' "$project_key" "$answer" | LC_ALL=C tr '[:lower:]' '[:upper:]')
-			squad_named "$question_squads" "$candidate"
-			if [[ $(jq length <<<"$matches") == 1 ]]; then
-				existing=$(mc squad get "$(jq -r '.[0].id' <<<"$matches")" --output json) || die 'スクワッドの所有者を取得できませんでした。'
-				jq -e '(.creator_id|type=="string" and length>0)' >/dev/null <<<"$existing" || die 'スクワッドの所有者の応答が不正です。'
-				if [[ $(jq -r '.creator_id' <<<"$existing") != "$question_actor_id" ]]; then
-					question_reject "「${candidate}」はほかの人が作ったスクワッドです。別のメンバーの目印を入力してください。"
-					continue
-				fi
-			fi
+		if [[ $kind == member ]] && squad_owned_by_other "$answer"; then
+			question_reject "「${owned_squad_name}」はほかの人が作ったスクワッドです。別のメンバーの目印を入力してください。"
+			continue
 		fi
 		break
 	done
 }
 valid_server() { [[ $1 =~ ^https://[^/?#[:space:]@]+(:[0-9]+)?(/[^?#[:space:]]*)?$ ]]; }
-choose_server() {
+read_server_setting() {
 	local config configured
-	question_number=0; question_offset=0; question_title_width=; question_titles=$question_order; question_total=$(grep -c "" <<<"$question_titles"); question_server_checked=no
 	config=$(multica config show) || die 'CLI の設定を読めませんでした。'
 	configured=$(printf '%s\n' "$config" | awk '$1=="server_url:" && $2!="(not" {print $2}')
 	server_url=${MULTICA_SERVER_URL:-$configured}
 	if [[ -n $server_url ]]; then
 		valid_server "$server_url" || die 'CLI のサーバー設定を確認し、https:// で始まる URL に直してください。'
 		server_url=${server_url%/}
+	fi
+}
+choose_server() {
+	question_number=0; question_offset=0; question_title_width=; question_titles=$question_order; question_total=$(grep -c "" <<<"$question_titles"); question_server_checked=no
+	read_server_setting
+	if [[ -n $server_url ]]; then
 		printf '設定済みのサーバーを使います: %s\n' "$server_url" >&2
 		return
 	fi
@@ -328,8 +338,14 @@ pick_runtimes() {
 	done
 	question_answer "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 }
+read_actor() {
+	local profile
+	profile=$(mc user profile get --output json) || die '導入する人の情報を取得できませんでした。'
+	question_actor_id=$(jq -er '.id|select(type=="string" and length>0)' <<<"$profile") || die '導入する人の ID が不正です。'
+	question_email=$(jq -r '.email // empty' <<<"$profile")
+}
 ask_questions() {
-	local workspaces projects repos members profile cached='{}' raw files=0 candidate default index token previous_key selected i choice
+	local workspaces projects repos members cached='{}' raw files=0 candidate default index token previous_key selected i choice
 	workspace_id=''
 	workspaces=$(read_list ワークスペース workspace list)
 	question_begin 'ワークスペース' 'エージェントのチームを作る置き場です。自分が入っているものから選びます。' '1（一覧の番号）'
@@ -347,9 +363,7 @@ ask_questions() {
 	workspace_id=$(jq -r --argjson i "$index" '.[$i-1].id' <<<"$workspaces")
 	workspace_name=$(jq -r --argjson i "$index" '.[$i-1].name' <<<"$workspaces")
 	question_answer "$workspace_name"
-	profile=$(mc user profile get --output json) || die '導入する人の情報を取得できませんでした。'
-	question_actor_id=$(jq -er '.id|select(type=="string" and length>0)' <<<"$profile") || die '導入する人の ID が不正です。'
-	question_email=$(jq -r '.email // empty' <<<"$profile")
+	read_actor
 	projects=$(read_list プロジェクト project list)
 	cached=$(latest_answers "$server_url" "$workspace_id" '')
 	pick_project "$projects" "$cached"
@@ -403,9 +417,12 @@ ask_questions() {
 	member_ids=$(printf '%s\n%s\n' "$members" "$picked_numbers" | jq -sc '. as [$members,$numbers] | [$numbers[] as $i | $members[$i-1].user_id]|unique')
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
+	compose_answers
+	question_people=$members
+}
+compose_answers() {
 	excluded_roles='[]'
 	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles}')
-	question_people=$members
 }
 question_prompt_no_input() {
 	question_open
@@ -581,6 +598,7 @@ confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
 	confirmation_show "$plan"
+	if [[ ${saved_option:-no} == yes ]]; then saved_answers_notice; fi
 	{ ui_paint err question '? 保存して作りますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'; } >&2
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; ui_size err; question_size="$ui_lines $ui_columns"; fi
 	while :; do

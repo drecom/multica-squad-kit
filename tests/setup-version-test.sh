@@ -139,6 +139,73 @@ grep -qF '警告: 新しいバージョン v9.0.0 があります。' "$test_dir
 [[ $(cat "$record") == "$running" ]]
 echo 'PASS version-notice: 壊れた記録は記録がないときと同じに扱い、終わったあとに書き直す'
 
+target_record=$test_dir/state/ws-a/demo.version
+fresh
+run
+[[ $(cat "$target_record") == "$running" && $(cat "$record") == "$running" ]]
+[[ -f $target_record && ! -L $target_record && -O $target_record && -f $test_dir/state/ws-a/demo.json ]]
+[[ -z $(find "$test_dir/state/ws-a" -name '*.tmp.*' -print) ]]
+echo 'PASS version-record: 終わったセットアップは導入先の記録とホストの記録に、実行したバージョンを書く'
+
+fresh
+mkdir -p "$test_dir/state/ws-a"
+printf '%s\n' v0.9.0 >"$target_record"
+TEST_SAVE_FAIL=yes deny
+[[ $(cat "$target_record") == v0.9.0 ]]
+fresh
+TEST_SAVE_FAIL=yes deny
+[[ ! -e $target_record ]]
+fresh
+printf '1\nOther project\nnext\n1\nmembera\n0\n1\nno\n' >"$test_dir/input"
+deny
+[[ ! -e $target_record ]]
+base_input yes
+echo 'PASS version-record: 保存の失敗やキャンセルで止まったときは導入先の記録を書かず、前の記録を残す'
+
+fresh
+mkdir -p "$test_dir/state/ws-a"
+mkdir "$target_record"
+run
+grep -qF '導入先のバージョンを記録できませんでした' "$test_dir/err"
+grep -qF '/demo.version。セットアップ自体は終わっています。' "$test_dir/err"
+grep -qF TEST-project-prepared "$test_dir/out"
+[[ $(cat "$record") == "$running" ]]
+echo 'PASS version-record: 導入先の記録を書けなくても警告にとどめ、終わったセットアップは失敗にしない'
+
+reader_dir=$test_dir/reader
+mkdir -p "$reader_dir"
+answers=$reader_dir/demo.json
+reader_record=$reader_dir/demo.version
+: >"$answers"
+printf '%s\n' v1.2.3 >"$reader_record"
+touch -t 202001010000 "$answers"
+[[ $(target_installed_version "$answers") == v1.2.3 ]]
+touch -t 202001010000 "$reader_record"
+[[ $(target_installed_version "$answers") == v1.2.3 ]]
+touch -t 202101010000 "$answers"
+! target_installed_version "$answers"
+touch -t 202001010000 "$answers"
+rm "$reader_record"
+! target_installed_version "$answers"
+printf '%s\n' v1.2.3 >"$reader_dir/real"
+ln -s "$reader_dir/real" "$reader_record"
+touch -t 202101010000 "$reader_dir/real"
+! target_installed_version "$answers"
+rm "$reader_record" "$reader_dir/real"
+for bad in '' garbage v1.2 'v1.2.3 ' v1.2.3-rc1; do
+	printf '%s\n' "$bad" >"$reader_record"
+	touch -t 202101010000 "$reader_record"
+	! target_installed_version "$answers"
+done
+printf '%s\n%s\n' v1.2.3 v1.2.4 >"$reader_record"
+! target_installed_version "$answers"
+printf '%s' v1.2.3 >"$reader_record"
+! target_installed_version "$answers"
+rm "$reader_record"
+mkdir "$reader_record"
+! target_installed_version "$answers"
+echo 'PASS version-record: 導入先の記録は、通常のファイルで形が正しく回答より新しくないときだけ読み、それ以外は記録なしにする'
+
 python3 -I - "$(cd "$(dirname "$0")/.." && pwd)" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
