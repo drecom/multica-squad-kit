@@ -598,6 +598,7 @@ confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
 	confirmation_show "$plan"
+	if [[ ${saved_option:-no} == yes ]]; then saved_answers_notice; fi
 	{ ui_paint err question '? 保存して作りますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'; } >&2
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; ui_size err; question_size="$ui_lines $ui_columns"; fi
 	while :; do

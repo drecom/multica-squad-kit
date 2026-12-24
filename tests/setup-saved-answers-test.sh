@@ -308,3 +308,97 @@ edit_answers '.runtimes=["claude"]'
 TEST_CLAUDE_VERSION='1.0.0 (Claude Code)' mismatch '答えのランタイムのコマンドが使えません。'
 grep -qF '2.1.354' "$test_dir/err"
 echo 'PASS saved-mismatch: 答えのランタイムのコマンドが使えないときは、何も登録せず止まる'
+
+current_version=$(cat "$test_dir/package/VERSION")
+notice_lines() { sed -n '/更新していない導入先が/,/^? 保存して作りますか/p' "$test_dir/err"; }
+notice_before_question() {
+ local notice question
+ notice=$(grep -n '更新していない導入先が' "$test_dir/err" | head -1 | cut -d: -f1)
+ question=$(grep -n '^? 保存して作りますか' "$test_dir/err" | head -1 | cut -d: -f1)
+ [[ -n $notice && -n $question ]] && ((notice < question))
+}
+no_notice() { ! grep -qE '更新していない導入先|監視スクリプトとガード|止まるワークスペース' "$test_dir/err"; }
+same_workspace_destination() {
+ jq '.project_name="Other project"|.project_id="project-b"|.project_key="shop"' "$test_dir/state/ws-a/demo.json" >"$test_dir/state/ws-a/shop.json"
+ cp "$test_dir/state/ws-a/demo-membera.extensions.json" "$test_dir/state/ws-a/shop-membera.extensions.json"
+ printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-b","title":"Other project"}]' >"$test_dir/projects.json"
+ export TEST_PROJECTS_FILE="$test_dir/projects.json"
+}
+
+fresh
+second_destination
+rm "$test_dir/state/ws-a/demo.version"
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+grep -q TEST-project-prepared "$test_dir/out"
+notice_before_question
+notice_lines | grep -qF '! 更新していない導入先が 1 件残ります。'
+notice_lines | grep -qF '    Existing project（Workspace A）  記録なし'
+notice_lines | grep -qF "! このホストの監視スクリプトとガードが、今のバージョン ${current_version} に変わります。"
+notice_lines | grep -qF '! 止まるワークスペース: Workspace A  そのワークスペースのロールは、更新するまで実行の始めの確認で止まります。'
+! notice_lines | grep -qE '^    Other project（Workspace B）'
+echo 'PASS saved-notice: 別のワークスペースに古い導入先が残るとき、確認の前に残る導入先・監視スクリプトとガード・止まるワークスペースを出す'
+
+fresh
+second_destination
+printf 'v0.0.1\n' >"$test_dir/state/ws-a/demo.version"
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+notice_lines | grep -qF '    Existing project（Workspace A）  v0.0.1'
+grep -qF '導入済みのバージョン v0.0.1' "$test_dir/err"
+echo 'PASS saved-notice: 残る導入先には、記録のバージョンを出す'
+
+fresh
+second_destination
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+no_notice
+echo 'PASS saved-notice: 残る導入先がなければ、何も出さない'
+
+fresh
+same_workspace_destination
+rm "$test_dir/state/ws-a/demo.version"
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+notice_before_question
+notice_lines | grep -qF '! 更新していない導入先が 1 件残ります。'
+notice_lines | grep -qF '! このホストの監視スクリプトとガードが、今のバージョン'
+! grep -qF '止まるワークスペース' "$test_dir/err"
+echo 'PASS saved-notice: 残る導入先が選んだのと同じワークスペースだけなら、止まるワークスペースの行は出さない'
+
+fresh
+second_destination
+printf '%s\n' "$current_version" >"$test_dir/state/ws-b/shop.version"
+rm "$test_dir/state/ws-a/demo.version"
+jq '.project_name="Third project"|.project_id="project-c"|.project_key="third"' "$test_dir/state/ws-a/demo.json" >"$test_dir/state/ws-a/third.json"
+cp "$test_dir/state/ws-a/demo-membera.extensions.json" "$test_dir/state/ws-a/third-membera.extensions.json"
+printf '%s\n' "$current_version" >"$test_dir/state/ws-a/third.version"
+printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-b","title":"Other project"},{"id":"project-c","title":"Third project"}]' >"$test_dir/projects.json"
+printf '3\nyes\n' >"$test_dir/input"
+saved_run
+notice_lines | grep -qF '! 更新していない導入先が 1 件残ります。'
+! grep -qF '止まるワークスペース' "$test_dir/err"
+echo 'PASS saved-notice: 同じワークスペースに今のバージョンの導入先があれば、そのワークスペースは止まるワークスペースに入れない'
+
+fresh
+second_destination
+touch -t 203001010000 "$test_dir/state/ws-a/demo.json"
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+grep -qF '導入済みのバージョン 記録なし' "$test_dir/err"
+notice_lines | grep -qF '    Existing project（Workspace A）  記録なし'
+echo 'PASS saved-notice: 今のバージョンの記録があっても答えのファイルのほうが新しい導入先は、記録なしとして残る導入先に入る'
+
+touch -t 203001010001 "$test_dir/state/ws-a/demo.version"
+printf '2\nyes\n' >"$test_dir/input"
+saved_run
+no_notice
+echo 'PASS saved-notice: 記録のほうが新しければ、同じ導入先は残る導入先に入らない'
+
+fresh
+second_destination
+rm "$test_dir/state/ws-a/demo.version"
+base_input yes
+run
+no_notice
+echo 'PASS saved-notice: 引数なしの実行では、残る導入先の注意を出さない'

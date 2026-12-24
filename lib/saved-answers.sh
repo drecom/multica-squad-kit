@@ -10,32 +10,36 @@ saved_answers_stop_unrecorded() {
 	saved_answers_stop 'この導入先は、拡張を使うかの記録がありません。' \
 		'このバージョンで一度、引数なしで実行してください。拡張を使う導入先は `--extension <拡張のディレクトリ>` を付けます。次からは保存の実行で使えます。'
 }
-saved_answers_candidates() {
-	local file loaded server skipped=0 entries='[]' entry
+saved_answers_scan() {
+	local file loaded server entries='[]' entry
+	saved_skipped=0
 	for file in "$state_root"/*/*.json; do
 		[[ -e $file || -L $file ]] || continue
 		[[ $file != *.extensions.json ]] || continue
 		if [[ ! -f $file || -L $file || ! -O $file ]] || ! loaded=$(load_answers "$file" 2>/dev/null); then
-			skipped=$((skipped + 1))
+			saved_skipped=$((saved_skipped + 1))
 			continue
 		fi
 		if [[ ${file%/*} != "$state_root/$(jq -r '.workspace_id' <<<"$loaded")" || ${file##*/} != "$(jq -r '.project_key' <<<"$loaded").json" ]]; then
-			skipped=$((skipped + 1))
+			saved_skipped=$((saved_skipped + 1))
 			continue
 		fi
 		server=$(jq -r '.server_url' <<<"$loaded")
 		server=${server%/}
-		if [[ -n $server_url ]]; then
+		if [[ $1 == filtered && -n $server_url ]]; then
 			[[ $server == "$server_url" ]] || continue
 		else
 			valid_server "$server" || continue
 		fi
-		entry=$(jq -c --arg file "$file" --arg server "$server" '{file:$file,server_url:$server,workspace_name,project_name,project_key,member_key}' <<<"$loaded")
+		entry=$(jq -c --arg file "$file" --arg server "$server" '{file:$file,server_url:$server,workspace_id,workspace_name,project_name,project_key,member_key}' <<<"$loaded")
 		entries=$(jq -c --argjson entry "$entry" '. + [$entry]' <<<"$entries")
 	done
 	saved_candidates=$(jq -c 'sort_by([.workspace_name,.project_name,.project_key,.member_key])' <<<"$entries")
-	if ((skipped > 0)); then
-		ui_warning "保存済みの答えのうち ${skipped} 件は、持ち主・形・置き場所が合わないため候補に出していません。"
+}
+saved_answers_candidates() {
+	saved_answers_scan filtered
+	if ((saved_skipped > 0)); then
+		ui_warning "保存済みの答えのうち ${saved_skipped} 件は、持ち主・形・置き場所が合わないため候補に出していません。"
 	fi
 }
 saved_answers_choose() {
@@ -187,4 +191,33 @@ saved_answers_show() {
 	printf '    ' >&2; ui_mark err keep '人間' "${humans:-なし}"
 	printf '    ' >&2; ui_mark err keep 'ランタイム' "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 	printf '    ' >&2; ui_mark err keep '拡張のディレクトリ' "${extension_dir:-使わない}"
+}
+saved_answers_notice() {
+	local current entry file version rows='[]' count pairs
+	current=$(version_running)
+	saved_answers_scan all
+	while IFS= read -r entry; do
+		file=$(jq -r '.file' <<<"$entry")
+		version=$(target_installed_version "$file") || version='記録なし'
+		rows=$(jq -c --argjson entry "$entry" --arg version "$version" --arg selected "$answers_file" '. + [$entry + {version:$version,selected:($entry.file==$selected)}]' <<<"$rows")
+	done < <(jq -c '.[]' <<<"$saved_candidates")
+	rows=$(jq -c --arg current "$current" 'map(.stale=(.version!=$current))' <<<"$rows")
+	count=$(jq '[.[]|select(.stale and (.selected|not))]|length' <<<"$rows")
+	((count > 0)) || return 0
+	printf '\n' >&2
+	ui_mark err warn "更新していない導入先が ${count} 件残ります。"
+	jq -r '.[]|select(.stale and (.selected|not))|"    \(.project_name)（\(.workspace_name)）  \(.version)"' <<<"$rows" | while IFS= read -r entry; do ui_line err default "$entry"; done
+	ui_mark err warn "このホストの監視スクリプトとガードが、今のバージョン ${current} に変わります。"
+	pairs=$(jq -r --arg server "$server_url" --arg workspace "$workspace_id" '
+		. as $all
+		| [.[]|select(.stale and (.selected|not))]
+		| map({server_url,workspace_id,workspace_name})
+		| unique
+		| map(select(.workspace_id!=$workspace or .server_url!=$server))
+		| map(. as $pair | select([$all[]|select(.server_url==$pair.server_url and .workspace_id==$pair.workspace_id and (.stale|not))]|length==0))
+		| map(.workspace_name)
+		| join("  ")' <<<"$rows")
+	if [[ -n $pairs ]]; then
+		ui_mark err warn "止まるワークスペース: ${pairs}" 'そのワークスペースのロールは、更新するまで実行の始めの確認で止まります。'
+	fi
 }
