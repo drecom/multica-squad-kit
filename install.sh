@@ -75,13 +75,13 @@ usage() {
 	cat <<'USAGE'
 使い方:
   bash install.sh [<バージョン>] [--extension <拡張のディレクトリ>]
-  bash install.sh [<バージョン>] --saved-answers
+  bash install.sh [<バージョン>] --update
   bash install.sh --verify <バージョン> <置き場>
   bash install.sh --check-listing <バージョン> <配布物>
   bash install.sh --help
 <バージョン> は vX.Y.Z の形で渡す。省いたときは、最新の Release のバージョンを使う。
 標準入力から実行するときは、bash -s -- のあとに引数を渡す。セットアップの質問には、端末（/dev/tty）から答える。
---saved-answers は、保存済みの答えでセットアップを更新する。--extension とは一緒に使えない。
+--update は保存済みの答えを使う。引数なしは全項目を答え直す。--extension とは一緒に使えない。
 --verify は、置き場にある配布物と SHA256SUMS を検証するだけで、展開も実行もしない。
 --check-listing は、配布物の一覧だけを検証する。証明とチェックサムは検証せず、展開も実行もしない。
 USAGE
@@ -281,7 +281,7 @@ install_release() {
 	if [[ -n $extension ]]; then
 		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --extension "$extension" || setup_rc=$?
 	elif [[ $saved == yes ]]; then
-		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --saved-answers || setup_rc=$?
+		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --update || setup_rc=$?
 	else
 		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" || setup_rc=$?
 	fi
@@ -331,15 +331,15 @@ parse_args() {
 				extension=$2
 				shift 2
 				;;
-			--saved-answers)
-				[[ $saved == no ]] || usage_error '--saved-answers は 1 回だけ渡せます。'
+			--update)
+				[[ $saved == no ]] || usage_error '--update は 1 回だけ渡せます。'
 				saved=yes
 				shift
 				;;
 			*) usage_error "知らない指定です: $1" ;;
 			esac
 		done
-		[[ $saved == no || -z $extension ]] || usage_error '--saved-answers と --extension は一緒に使えません。'
+		[[ $saved == no || -z $extension ]] || usage_error '--update と --extension は一緒に使えません。'
 		;;
 	esac
 	if [[ $have_version == yes ]]; then

@@ -8,7 +8,7 @@ saved_answers_stop() {
 }
 saved_answers_stop_unrecorded() {
 	saved_answers_stop 'この導入先は、拡張を使うかの記録がありません。' \
-		'このバージョンで一度、引数なしで実行してください。拡張を使う導入先は `--extension <拡張のディレクトリ>` を付けます。次からは保存の実行で使えます。'
+		'このバージョンで一度、引数なしで実行してください。拡張を使う導入先は `--extension <拡張のディレクトリ>` を付けます。次からは `--update` で使えます。'
 }
 saved_answers_scan() {
 	local file loaded server entries='[]' entry
@@ -101,7 +101,7 @@ saved_answers_extension() {
 			'拡張をその場所に戻して同じ実行をし直すか、引数なしで `--extension <新しい場所>` を付けて実行してください。'
 	fi
 	extension_option=$directory
-	extension_fix_hint=' 拡張を直してから、同じ --saved-answers の実行をし直してください。'
+	extension_fix_hint=' 拡張を直してから、同じ --update の実行をし直してください。'
 	choose_extension
 }
 saved_answers_mismatch() {

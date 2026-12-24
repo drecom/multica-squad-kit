@@ -24,7 +24,7 @@ echo 'PASS marks: エラー: と警告: のマークは色の有無によらず�
 
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/package/setup.sh" x || true
 ! grep -qF "$esc" "$test_dir/err"
-tr -d '\r' <"$test_dir/err" | grep -qxF 'エラー: 使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]、または bash setup.sh --saved-answers [--no-checkout]（ほかの値は質問に答えて入力する）'
+tr -d '\r' <"$test_dir/err" | grep -qxF 'エラー: 使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]、または bash setup.sh --update [--no-checkout]（--update は保存済みの答えを使う。引数なしは全項目を答え直す。ほかの値は質問に答えて入力する）'
 mv "$test_dir/package/MANIFEST" "$test_dir/MANIFEST.saved"
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/package/setup.sh" </dev/null || true
 ! grep -qF "$esc" "$test_dir/err"

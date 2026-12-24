@@ -2,7 +2,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
 die() { printf 'エラー: %s\n' "$*" >&2; exit 1; }
-usage='使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]、または bash setup.sh --saved-answers [--no-checkout]（ほかの値は質問に答えて入力する）'
+usage='使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]、または bash setup.sh --update [--no-checkout]（--update は保存済みの答えを使う。引数なしは全項目を答え直す。ほかの値は質問に答えて入力する）'
 extension_option=''
 checkout_option=yes
 saved_option=no
@@ -11,7 +11,7 @@ while [[ $# -gt 0 ]]; do
 	--extension) [[ $# -ge 2 && -n $2 && -z $extension_option ]] || die "$usage"; extension_option=$2; shift 2 ;;
 	--extension=*) [[ -n ${1#--extension=} && -z $extension_option ]] || die "$usage"; extension_option=${1#--extension=}; shift ;;
 	--no-checkout) [[ $checkout_option == yes ]] || die "$usage"; checkout_option=no; shift ;;
-	--saved-answers) [[ $saved_option == no ]] || die "$usage"; saved_option=yes; shift ;;
+	--update) [[ $saved_option == no ]] || die "$usage"; saved_option=yes; shift ;;
 	*) die "$usage" ;;
 	esac
 done
@@ -39,7 +39,7 @@ use_latest_tag() {
 	printf '最新のタグ %s を取り出しました。そのバージョンで再実行します。\n' "$tag" >&2
 	export SQUAD_KIT_TAG_CHECKED_OUT=$tag
 	if [[ -n $extension_option ]]; then pass+=(--extension "$extension_option"); fi
-	if [[ $saved_option == yes ]]; then pass+=(--saved-answers); fi
+	if [[ $saved_option == yes ]]; then pass+=(--update); fi
 	exec "$BASH" "$root/setup.sh" ${pass[@]+"${pass[@]}"}
 }
 use_latest_tag

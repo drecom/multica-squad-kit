@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
 
-saved_run() { /bin/bash "$test_dir/package/setup.sh" "--saved-answers" "$@" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"; }
+saved_run() { /bin/bash "$test_dir/package/setup.sh" "--update" "$@" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"; }
 extension_run() { /bin/bash "$test_dir/package/setup.sh" "$@" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"; }
 fresh() {
  rm -rf "$test_dir/state" "$test_dir/host-home"
@@ -134,7 +134,7 @@ tree_before=$(tree_sum)
 printf '1\nyes\n' >"$test_dir/input"
 if saved_run; then exit 1; fi
 grep -qF '拡張が求める原本のバージョンと、実行しているバージョンが違います' "$test_dir/err"
-grep -qF '拡張を直してから、同じ --saved-answers の実行をし直してください' "$test_dir/err"
+grep -qF '拡張を直してから、同じ --update の実行をし直してください' "$test_dir/err"
 ! grep -qF '引数なし' "$test_dir/err"
 only_config_show
 [[ $(tree_sum) == "$tree_before" ]]
@@ -209,22 +209,29 @@ saved_run
 ! grep -qF '警告' "$test_dir/err"
 echo 'PASS saved: 拡張の記録だけのファイルと、別のサーバーの答えは、警告の件数に入れない'
 
-for args in '--saved-answers' '--saved-answers --extension x' '--extension x --saved-answers' '--saved-answers --extension=x'; do
+for args in '--update' '--update --extension x' '--extension x --update' '--update --extension=x'; do
  : >"$TEST_CALLS"
  # shellcheck disable=SC2086
- if /bin/bash "$test_dir/package/setup.sh" $args </dev/null >"$test_dir/out" 2>"$test_dir/err"; then [[ $args == '--saved-answers' ]] || exit 1; fi
- if [[ $args != '--saved-answers' ]]; then
+ if /bin/bash "$test_dir/package/setup.sh" $args </dev/null >"$test_dir/out" 2>"$test_dir/err"; then [[ $args == '--update' ]] || exit 1; fi
+ if [[ $args != '--update' ]]; then
   grep -qF '使い方: bash setup.sh' "$test_dir/err"
-  grep -qF 'bash setup.sh --saved-answers [--no-checkout]' "$test_dir/err"
+  grep -qF 'bash setup.sh --update [--no-checkout]' "$test_dir/err"
  fi
 done
-if /bin/bash "$test_dir/package/setup.sh" --saved-answers --saved-answers </dev/null >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+if /bin/bash "$test_dir/package/setup.sh" --update --update </dev/null >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 grep -qF '使い方: bash setup.sh' "$test_dir/err"
 fresh
 printf '1\nyes\n' >"$test_dir/input"
-/bin/bash "$test_dir/package/setup.sh" --no-checkout --saved-answers <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"
+/bin/bash "$test_dir/package/setup.sh" --no-checkout --update <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"
 grep -q TEST-project-prepared "$test_dir/out"
-echo 'PASS saved: --saved-answers は 1 回だけ、--extension とは一緒に使えず、--no-checkout とは使える'
+echo 'PASS saved: --update は 1 回だけ、--extension とは一緒に使えず、--no-checkout とは使える'
+
+: >"$TEST_CALLS"
+if /bin/bash "$test_dir/package/setup.sh" --saved-answers </dev/null >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+grep -qF '使い方: bash setup.sh' "$test_dir/err"
+grep -qF -- '--update は保存済みの答えを使う。引数なしは全項目を答え直す' "$test_dir/err"
+[[ ! -s $TEST_CALLS ]]
+echo 'PASS saved: 前の名前 --saved-answers は使い方を出して止まり、何も呼ばない'
 
 mismatch() {
  local reason=$1
