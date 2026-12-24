@@ -4,13 +4,15 @@
       "id": "fixture-runs-id-000022",
       "provider": "claude",
       "name": "fixture",
-      "status": "online"
+      "status": "online",
+      "daemon_id": "fixture-daemon-id-000001"
     },
     {
       "id": "fixture-runs-id-000024",
       "provider": "codex",
       "name": "fixture",
-      "status": "online"
+      "status": "online",
+      "daemon_id": "fixture-daemon-id-000001"
     }
   ]
 ]

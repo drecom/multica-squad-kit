@@ -110,6 +110,6 @@ python3 tests/capture-usage-fixtures.py
 
 ## 実行の一覧とランタイムの一覧の読み取り
 
-`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
+`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。`daemon_id`（同じ PC の Claude と Codex のランタイムで同じ値）は、`squad-preflight` の新しいバージョンの知らせの鍵に使うため、`runtime-list` の契約の欄（null を許す必須）として残し、見本では `fixture-daemon-id-000001` に置いた。`agent-get` の `runtime_id` も、同じ目的で契約の欄（null を許す必須）にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
 
 ID は採取内で共通の対応表を使い、`fixture-runs-id-` で始める。ほかの見本の ID とは比較しない。この 2 つは、ほかの見本とは別の実行で採取したため、`capture-cli-fixtures.py` で全体を採り直すと、同じ形のまま新しい実物に入れ替わる。

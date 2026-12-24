@@ -759,6 +759,11 @@ squad_cli_contracts() {
           "class": "required",
           "nullable": false,
           "validate": "type == \"string\" and length > 0"
+        },
+        {
+          "path": "runtime_id",
+          "class": "required",
+          "nullable": true
         }
       ],
       "items": {
@@ -1157,6 +1162,11 @@ squad_cli_contracts() {
             "path": "provider",
             "class": "required",
             "nullable": false
+          },
+          {
+            "path": "daemon_id",
+            "class": "required",
+            "nullable": true
           }
         ]
       },

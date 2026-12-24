@@ -9,7 +9,7 @@ mkdir -p "$test_dir/guard bin" "$test_dir/guard" "$test_dir/tools" "$test_dir/ot
 guard_bin="$test_dir/guard bin"
 cp "$root/common/monitor/squad-preflight" "$guard_bin/squad-preflight"
 chmod +x "$guard_bin/squad-preflight"
-for cmd in bash dirname cat jq python3 sed; do
+for cmd in bash dirname cat jq python3 sed mkdir rmdir rm find mktemp; do
 	ln -s "$(command -v "$cmd")" "$test_dir/tools/$cmd"
 done
 cat >"$test_dir/stub" <<'STUB'
@@ -80,6 +80,10 @@ write_record() {
 
 reset_responses() {
 	local name
+	jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-3-0"}, {name: $name}, {name: "squadkit-verify"}]' >"$test_dir/responses/skill-list.json"
+	jq --arg id "$(jq -r .runtime_id "$test_dir/agent.json")" '.[0] | .[0].id = $id' "$root/tests/fixtures/cli/runtime-list.json" >"$test_dir/responses/runtime-list.json"
+	jq '.[0] | .issues = [] | .total = 0 | .has_more = false' "$root/tests/fixtures/cli/issue-list.json" >"$test_dir/responses/issue-list.json"
+	jq '.[0]' "$root/tests/fixtures/cli/issue-create.json" >"$test_dir/responses/issue-create.json"
 	for name in squad-list issue-get issue-comments issue-runs issue-wakeups; do
 		jq '.[0]' "$root/tests/fixtures/cli/$name.json" >"$test_dir/responses/$name.json"
 	done
@@ -119,11 +123,20 @@ case "${1-} ${2-} ${3-}" in
 'issue comment list') name=issue-comments ;;
 'issue runs fixture-issue') name=issue-runs ;;
 'issue wakeup list') name=issue-wakeups ;;
+'skill list --output') name=skill-list ;;
+'runtime list --output') name=runtime-list ;;
+'issue list --metadata') name=issue-list ;;
+'issue create --title') name=issue-create ;;
+'issue metadata set') name=issue-metadata-set ;;
 *) echo "Unexpected mock call: $*" >&2; exit 99 ;;
 esac
 if [[ -f $work/cli-fail && $(cat "$work/cli-fail") == "$name" ]]; then
 	echo 'mock CLI failure' >&2; exit 19
 fi
+case $name in
+skill-list) stub record; cat "$work/responses/$name.json"; exit 0 ;;
+issue-metadata-set) stub record; echo '{}'; exit 0 ;;
+esac
 stub emit "$name" "$work/responses/$name.json"
 STUB
 chmod +x "$test_dir/tools/multica"
@@ -198,8 +211,96 @@ jq -se --arg id "$skill_id" '. == [
  ["issue","get","fixture-issue","--output","json"],
  ["issue","comment","list","fixture-issue","--full","--output","json"],
  ["issue","runs","fixture-issue","--output","json"],
- ["issue","wakeup","list","fixture-issue","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
+ ["issue","wakeup","list","fixture-issue","--output","json"],
+ ["skill","list","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: バージョンとハッシュがそろっていればタスクを読み、正常な省略と null を受け入れる'
+
+notice_dir="$test_dir/update-notice"
+notice_setup() {
+	reset_responses
+	rm -rf -- "$notice_dir"
+	jq '.project_id = "fixture-project"' "$test_dir/responses/issue-get.json" >"$test_dir/responses/issue-get.next"
+	mv "$test_dir/responses/issue-get.next" "$test_dir/responses/issue-get.json"
+	jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-5-0"}, {name: "squad-handoff-v1-10-0"}, {name: "squad-handoff-v1-9-3"}, {name: $name}]' >"$test_dir/responses/skill-list.json"
+	notice_key="$(jq -r ".[0][0].daemon_id" "$root/tests/fixtures/cli/runtime-list.json")@v1.10.0"
+}
+notice_calls() { jq -c --arg cmd "$1" 'select(.[0:2] == ($cmd | split(" ")))' "$test_dir/calls.jsonl"; }
+assert_notice_warning() {
+	[[ $(wc -l <"$test_dir/err") -eq 1 ]]
+	grep -qF 'squad-preflight: 新しいバージョンの知らせを作れませんでした（' "$test_dir/err"
+}
+
+notice_setup
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+grep -qxF 'squad-preflight: 新しいバージョン v1.10.0 の知らせのタスクを作りました。' "$test_dir/out"
+[[ ! -s $test_dir/err ]]
+jq -se --arg key "$notice_key" --arg owner "$(jq -r .owner_id "$test_dir/agent.json")" '
+ (map(select(.[0:2] == ["issue","create"])) | length == 1) and
+ (map(select(.[0:2] == ["issue","create"])) | .[0] | . as $a | ($a | index("--project") | $a[. + 1]) == "fixture-project"
+   and ($a | index("--assignee-id") | $a[. + 1]) == $owner and ($a[1:] | index("--status")) == null) and
+ (map(select(.[0:3] == ["issue","metadata","set"])) | length == 1 and
+   (.[0] | . as $a | ($a | index("--key") | $a[. + 1]) == "squad_update_notice" and ($a | index("--value") | $a[. + 1]) == $key) ) and
+ (map(select(.[0:2] == ["issue","list"])) | length == 1 and (.[0] | index("squad_update_notice=" + $key) != null)) and
+ (map(select(.[0] == "runtime")) | length == 1) and
+ (map(select(.[0:2] == ["issue","update"] or .[0:2] == ["issue","assign"] or .[0:2] == ["issue","status"] or .[0:3] == ["issue","comment","add"])) | length == 0)
+' "$test_dir/calls.jsonl" >/dev/null
+[[ -f $notice_dir/$notice_key && ! -e $notice_dir/lock ]]
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && ! -s $test_dir/err ]]
+echo 'PASS preflight: 新しいバージョンがあれば、同じプロジェクトで持ち主に知らせのタスクを 1 件作り、マークを書く。2 回目は作らない'
+
+notice_setup
+jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-3-0"}, {name: $name}]' >"$test_dir/responses/skill-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'runtime list') && -z $(notice_calls 'issue create') && ! -e $notice_dir && ! -s $test_dir/err ]]
+jq -n '[{name: "squad-handoff-v1-3-9"}, {name: "squad-handoff-v0-99-0"}, {name: "squad-handoff"}]' >"$test_dir/responses/skill-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'runtime list') && -z $(notice_calls 'issue create') && ! -e $notice_dir && ! -s $test_dir/err ]]
+echo 'PASS preflight: この PC が最新かそれ以上なら、ランタイムの一覧も読まず、知らせを作らない'
+
+notice_setup
+mkdir -p "$notice_dir"
+: >"$notice_dir/$notice_key"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: マークがあれば、何も作らない'
+
+notice_setup
+mkdir -p "$notice_dir/lock"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && -d $notice_dir/lock && ! -e $notice_dir/$notice_key && ! -s $test_dir/err ]]
+touch -t 200001010000 "$notice_dir/lock"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -n $(notice_calls 'issue create') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: lock が新しければ何も作らず、10 分より古ければ消して取り直す'
+
+notice_setup
+jq '.[0]' "$root/tests/fixtures/cli/issue-list.json" >"$test_dir/responses/issue-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue metadata') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: 同じ鍵のタスクが既にあれば、マークだけ書いて作らない'
+
+for failing in skill-list runtime-list issue-list issue-create invalid-skill-list; do
+	notice_setup
+	if [[ $failing == invalid-skill-list ]]; then
+		printf 'not json\n' >"$test_dir/responses/skill-list.json"
+	else
+		echo "$failing" >"$test_dir/cli-fail"
+	fi
+	run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+	grep -qF 'issue-wakeups の欄を確認しました' "$test_dir/out"
+	grep -c '知らせを作れませんでした' "$test_dir/err" | grep -qx 1
+	[[ -z $(notice_calls 'issue metadata') && ! -e $notice_dir/lock && ! -e $notice_dir/$notice_key ]]
+done
+echo 'PASS preflight: 知らせの読み取りか作成に失敗しても、警告を 1 行出して終了 0 になり、lock を残さずマークも書かない'
+
+notice_setup
+echo issue-metadata-set >"$test_dir/cli-fail"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+grep -c '知らせを作れませんでした' "$test_dir/err" | grep -qx 1
+[[ -n $(notice_calls 'issue create') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock ]]
+reset_responses
+echo 'PASS preflight: 鍵を書けなかったときも、警告を出して終了 0 になり、マークは残る'
 
 cat >"$test_dir/child-env.sh" <<'STUB'
 echo repaired >"$PREFLIGHT_TEST_DIR/repaired"
@@ -376,7 +477,8 @@ for mode in task explicit-task no-task explicit-no-task; do
 			["issue","get","fixture-issue","--output","json"],
 			["issue","comment","list","fixture-issue","--full","--output","json"],
 			["issue","runs","fixture-issue","--output","json"],
-			["issue","wakeup","list","fixture-issue","--output","json"]] end)' "$test_dir/calls.jsonl" >/dev/null
+			["issue","wakeup","list","fixture-issue","--output","json"],
+			["skill","list","--output","json"]] end)' "$test_dir/calls.jsonl" >/dev/null
 done
 echo 'PASS preflight: バージョンとハッシュがそろえば、どの呼び方でも付いたスキルを一度比べてから進む'
 
