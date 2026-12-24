@@ -56,7 +56,11 @@ ROLES = frozenset((
     "codex-planner", "codex-principal", "dependabot-merger", "designer",
     "orchestrator", "performance-reviewer", "qa", "security-reviewer",
     "usage-monitor", "ux-reviewer",
+    "claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
+    "claude-security-reviewer", "codex-security-reviewer",
+    "claude-performance-reviewer", "codex-performance-reviewer",
 ))
+SIDE_REVIEWER = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
 
 
 def cli(arguments, cursor=False, version=False):
@@ -413,12 +417,17 @@ def add_usage(role, usage):
             role["tokens"]["total_tokens"] += value
 
 
+def role_group(role):
+    side = SIDE_REVIEWER.fullmatch(role)
+    return side.group(1) if side else role
+
+
 def role_name(name, project_key, member_key):
     prefix, suffix = project_key + "-", "-" + member_key
     if name.startswith(prefix) and name.endswith(suffix):
         role = name[len(prefix):-len(suffix)]
         if role in ROLES:
-            return role
+            return role_group(role)
     return "その他"
 
 
@@ -619,7 +628,7 @@ def traces(snapshot, raw, definitions, definitions_sha256, args):
                 count = sum(row["from_status"] == trace["from_status"]
                             and row["to_status"] == trace["to_status"] for row in groups["transitions"])
             else:
-                count = sum(role_name(agents[row["agent_id"]], args.project_key, args.member_key) == trace["role"]
+                count = sum(role_name(agents[row["agent_id"]], args.project_key, args.member_key) == role_group(trace["role"])
                             and row["status"] == trace["status"] for row in groups["runs"])
         protection = procedure.get("protection")
         if procedure.get("not_procedure", False):

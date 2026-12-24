@@ -5,7 +5,7 @@ prepare_project() (
 	local profile people member_name owner_mention squad_name squad_id records='{}' values
 	local selected_repositories selected_repo
 	local created_agents=0 created_squads=0 created_autopilots=0
-	local agent_total progress agent_action found planner_heir renamed_role=''
+	local agent_total progress agent_action found planner_heir former_key reviewer_heirs renamed_roles=''
 	local project_host_recheck=yes
 	local setup_issue_rows='[]' setup_issue_failures='[]'
 	local setup_removed_targets='[]' project_previous_repositories=null
@@ -32,8 +32,8 @@ prepare_project() (
 	for role in $template_roles; do
 		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
 		case $role in
-			claude-planner|claude-implementer|claude-fixer|claude-principal) uses_runtime claude || continue ;;
-			codex-planner|codex-implementer|codex-fixer|codex-principal) uses_runtime codex || continue ;;
+			claude-planner|claude-implementer|claude-fixer|claude-principal|claude-code-reviewer|claude-ux-reviewer|claude-security-reviewer|claude-performance-reviewer) uses_runtime claude || continue ;;
+			codex-planner|codex-implementer|codex-fixer|codex-principal|codex-code-reviewer|codex-ux-reviewer|codex-security-reviewer|codex-performance-reviewer) uses_runtime codex || continue ;;
 		esac
 		enabled+=" $role"
 	done
@@ -108,16 +108,18 @@ prepare_project() (
 	ui_phase_active || printf 'エージェント %s 件の既存設定を確認しています。\n' "$agent_total" >&2
 	planner_heir=codex-planner
 	[[ " $enabled " != *' claude-planner '* ]] || planner_heir=claude-planner
+	reviewer_heirs=$(reviewer_heir_roles "$enabled" | tr '\n' ' ')
 	for role in $enabled; do
 		IFS=$'\t' read -r name model <<<"$(jq -r --arg role "$role" '.[$role] | [.name,.model] | @tsv' <<<"$records")"
 		found=$name
 		project_named "$result" name "$found"
 		id=$(jq -r '.[0].id // empty' <<<"$matches")
-		if [[ -z $id && $role == "$planner_heir" ]]; then
-			found=$project_key-planner-$member_key
+		former_key=$(role_former_key "$role" "$planner_heir" "$reviewer_heirs")
+		if [[ -z $id && -n $former_key ]]; then
+			found=$project_key-$former_key-$member_key
 			project_named "$result" name "$found"
 			id=$(jq -r '.[0].id // empty' <<<"$matches")
-			[[ -z $id ]] || renamed_role=$role
+			[[ -z $id ]] || renamed_roles+=" $role"
 		fi
 		if [[ -n $id ]]; then
 			current=$(mc agent get "$id" --output json) || die "エージェントを読めませんでした: $found"
@@ -140,7 +142,7 @@ prepare_project() (
 			id=$(project_result_id "$result") || die 'エージェント作成の応答が不正です。'
 			created_agents=$((created_agents+1))
 			records=$(jq -c --arg role "$role" --arg id "$id" '.[$role].id=$id' <<<"$records")
-		elif [[ $role == "$renamed_role" ]]; then
+		elif [[ " $renamed_roles " == *" $role "* ]]; then
 			mc agent update "$id" --name "$name" --output json >/dev/null || die "エージェントの名前を変えられませんでした: $name"
 			agent_action=改名
 		else

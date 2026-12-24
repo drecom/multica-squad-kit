@@ -18,7 +18,7 @@ for entry in '✔ ワークスペース          Workspace A' '✔ プロジェ�
 ! grep -aqE $'\033\\[[0-9]*(A|J)' "$test_dir/err"
 awk '/^\? / {print "?"} /^› / {print "›"} /^✔ / {print "✔"}' "$test_dir/err" | tr -d '\n' >"$test_dir/question-order"
 [[ $(cat "$test_dir/question-order") == "?›$(printf '?›✔%.0s' 1 2 3 4 5 6 7)?›" ]]
-[[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 18 ]]
+[[ $(grep -c '^    + shop-.*-owner$' "$test_dir/err") == 22 ]]
 ! grep -qE '^エージェント:' "$test_dir/err"
 ! grep -qF '名前の規則:' "$test_dir/err"
 grep -qxF '    + SHOP-OWNER' "$test_dir/err"
@@ -145,8 +145,8 @@ cat >"$TEST_AUTOPILOTS_FILE" <<'AUTOS'
 ]}
 AUTOS
 deny; no_state
-[[ $(grep -c '^    ~ shop-.*-owner$' "$test_dir/err") == 18 ]]
-[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 21 ]]
+[[ $(grep -c '^    ~ shop-.*-owner$' "$test_dir/err") == 22 ]]
+[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 24 ]]
 ! grep -qF '保持する既存の設定:' "$test_dir/err"
 echo 'PASS display: 全件が既存のときも正しく集計し、作り直す予定と表示しない'
 cp "$TEST_AUTOPILOTS_FILE" "$test_dir/all-existing-autos"
@@ -154,7 +154,7 @@ former=$(jq -rn '"\u4f7f\u7528\u4e0a\u9650\u306e\u898b\u5f35\u308a shop-owner"')
 jq --arg former "$former" '.autopilots|=map(if .id=="auto-usage" then .title=$former else . end)' "$test_dir/all-existing-autos" >"$TEST_AUTOPILOTS_FILE"
 deny; no_state
 grep -qxF '    ~ 使用上限の監視 shop-owner  前の名前のものの名前を変えて直す' "$test_dir/err"
-[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 21 ]]
+[[ $(grep -c '^    ~ .*shop' "$test_dir/err") == 24 ]]
 ! grep -qF '新しく作る' "$test_dir/err"
 ! grep -q '^    + 使用上限の監視' "$test_dir/err"
 echo 'PASS display: 管理する前の名前のオートパイロットは、名前を変えて直す予定として数える'
@@ -185,6 +185,26 @@ deny; no_state
 grep -qxF '    + shop-claude-planner-owner' "$test_dir/err"
 ! grep -qF "shop-claude-planner-owner$rename" "$test_dir/err"
 echo 'PASS display: ほかの人の前の名前の planner は、直す予定にしない'
+jq 'map(select(.name|test("-(claude|codex)-(code|ux|security|performance)-reviewer-")|not)) + [("code","ux","security","performance") as $v | {id:("existing-"+$v),name:("shop-"+$v+"-reviewer-owner"),owner_id:"member-a"}]' "$test_dir/all-existing-agents" >"$TEST_AGENTS_FILE"
+for case in '1 codex claude' '2 claude -' '3 codex -'; do
+ read -r choice heir added <<<"$case"
+ printf '1\n1\nshop\n1\nowner\n1\n%s\nno\n' "$choice" >"$test_dir/input"
+ deny; no_state
+ for viewpoint in code ux security performance; do
+  grep -qxF "    ~ shop-$heir-$viewpoint-reviewer-owner$rename" "$test_dir/err"
+  ! grep -qF "+ shop-$heir-$viewpoint-reviewer-owner" "$test_dir/err"
+  [[ $added == - ]] || grep -qxF "    + shop-$added-$viewpoint-reviewer-owner" "$test_dir/err"
+ done
+ [[ $(grep -c '^    + shop-.*-reviewer-owner$' "$test_dir/err") == $([[ $added == - ]] && echo 0 || echo 4) ]]
+done
+echo 'PASS display: 改名するレビューの 4 体は、どの構成でも前の名前のものを直す予定にする'
+jq 'map(if (.name|test("^shop-(code|ux|security|performance)-reviewer-owner$")) then .owner_id="someone-else" else . end)' "$TEST_AGENTS_FILE" >"$test_dir/foreign-reviewer"
+mv "$test_dir/foreign-reviewer" "$TEST_AGENTS_FILE"
+printf '1\n1\nshop\n1\nowner\n1\n1\nno\n' >"$test_dir/input"
+deny; no_state
+grep -qxF '    + shop-codex-code-reviewer-owner' "$test_dir/err"
+! grep -qF "shop-codex-code-reviewer-owner$rename" "$test_dir/err"
+echo 'PASS display: ほかの人の前の名前のレビューは、直す予定にしない'
 cp "$test_dir/all-existing-agents" "$TEST_AGENTS_FILE"
 printf '1\n1\nshop\n1\nowner\n1\n1\nno\n' >"$test_dir/input"
 echo '[{"id":"squad-a","name":"Shop-owner"}]' >"$TEST_SQUADS_FILE"

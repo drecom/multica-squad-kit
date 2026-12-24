@@ -12,7 +12,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | fold <タスク> --before <時刻>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | condition-version <タスク> | condition-check <タスク> | fold <タスク> --before <時刻>' >&2
 	exit 2
 }
 
@@ -1475,6 +1475,196 @@ print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
 	printf '設計の版: %s\n' "$version"
 }
 
+CONDITION_PY='
+import hashlib
+import json
+import os
+import re
+import sys
+
+mode, directory = sys.argv[1], sys.argv[2]
+HEADER = "| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |"
+APPROVED = "設計の確認: 通った"
+
+
+class Stop(Exception):
+    pass
+
+
+def load(name):
+    with open(os.path.join(directory, name), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def split(text):
+    return [line.rstrip() for line in (text or "").replace("\r\n", "\n").split("\n")]
+
+
+def outside(lines):
+    fence = ""
+    flags = []
+    for line in lines:
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+            mark = stripped[:3]
+            run = len(stripped) - len(stripped.lstrip(mark[0]))
+            if not fence:
+                fence = mark[0] * run
+                flags.append(False)
+                continue
+            if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+                fence = ""
+                flags.append(False)
+                continue
+        flags.append(not fence)
+    return flags
+
+
+def single(lines, flags, wanted, label):
+    starts = [i for i, line in enumerate(lines) if flags[i] and line == wanted]
+    if len(starts) != 1:
+        raise Stop(label + ("がない" if not starts else "が 2 つ以上ある"))
+    return starts[0]
+
+
+def acceptance(text):
+    lines = split(text)
+    flags = outside(lines)
+    start = single(lines, flags, "## 受け入れ条件", "タスクの本文の ## 受け入れ条件 の行")
+    section = [lines[start]]
+    for i in range(start + 1, len(lines)):
+        if flags[i] and lines[i].startswith("## "):
+            break
+        section.append(lines[i])
+    while section and section[-1] == "":
+        section.pop()
+    return section
+
+
+def success_table(text):
+    lines = split(text)
+    flags = outside(lines)
+    start = single(lines, flags, HEADER, "設計のロールの最新のコメントの成功の条件の表の見出し")
+    rows = [lines[start]]
+    for line in lines[start + 1:]:
+        if not line.startswith("|"):
+            break
+        rows.append(line)
+    if len(rows) < 3:
+        raise Stop("成功の条件の表に行がない")
+    return rows
+
+
+comments = load("comments.json")
+roster = load("roster.json")
+order = sorted(range(len(comments)), key=lambda k: (str(comments[k].get("created_at") or ""), k))
+rank = {k: n for n, k in enumerate(order)}
+designer = (roster.get("roles", {}).get("designer") or {}).get("id")
+leader = roster.get("leader")
+
+
+def written_by(who):
+    return [k for k in order if who and comments[k].get("author_type") == "agent" and comments[k].get("author_id") == who]
+
+
+def current_version():
+    mine = written_by(designer)
+    if not mine:
+        raise Stop("設計のロールのコメントがない")
+    task = load("task.json")
+    lines = acceptance(task.get("description")) + success_table(comments[mine[-1]].get("content"))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12]
+
+
+def counted(k):
+    return [text for _, text in load("judge.json").get("lines", {}).get(comments[k].get("id"), [])]
+
+
+def check():
+    if load("marked.json") is True:
+        raise Stop("ラベル 重要 がある")
+    approval = None
+    for k in written_by(leader):
+        for text in counted(k):
+            if text.startswith(APPROVED):
+                approval = k
+    if approval is None:
+        raise Stop("リーダーの数える 設計の確認: 通った の行がない")
+    versions = [text for text in counted(approval) if text.startswith("条件の版:")]
+    found = re.fullmatch(r"条件の版: ([0-9a-f]{12})", versions[0]) if len(versions) == 1 else None
+    if not found:
+        raise Stop("設計の確認: 通った と同じコメントの 条件の版: の行が、ちょうど 1 つの正しい形でない")
+    mine = written_by(designer)
+    if not mine or rank[mine[-1]] <= rank[approval]:
+        raise Stop("設計の確認: 通った のあとの設計のロールのコメントがない")
+    if [text for text in counted(mine[-1]) if text.startswith("条件の変更:")] != ["条件の変更: なし"]:
+        raise Stop("設計のロールの最新のコメントに 条件の変更: なし の行が、ちょうど 1 つない")
+    now = current_version()
+    if now != found.group(1):
+        raise Stop("条件の版が設計の確認のときと違う（確認のとき " + found.group(1) + "、今 " + now + "）")
+    return now
+
+
+try:
+    if mode == "version":
+        print("条件の版: " + current_version())
+    else:
+        print("条件の照合: 同じ " + check())
+except Stop as stop:
+    if mode == "version":
+        print("条件の版: 読めない（" + str(stop) + "）")
+        sys.exit(1)
+    print("条件の照合: 頼み直す（" + str(stop) + "）")
+    sys.exit(2)
+except Exception:
+    if mode == "version":
+        print("条件の版: 読めない（タスクかコメントの形を読めない）")
+        sys.exit(1)
+    print("条件の照合: 頼み直す（タスクかコメントの形を読めない）")
+    sys.exit(2)
+'
+
+condition_stop() {
+	if [[ $1 == version ]]; then
+		printf '条件の版: 読めない（%s）\n' "$2"
+		return 1
+	fi
+	printf '条件の照合: 頼み直す（%s）\n' "$2"
+	return 2
+}
+
+condition_collect() {
+	local mode=$1 issue=$2 work=$3 task roster comments leader labels all
+	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { condition_stop "$mode" 'タスクを読めない'; return; }
+	roster=$(squad_cli_read_roster_for_caller "$issue" 2>/dev/null) || { condition_stop "$mode" 'ロールの一覧を読めない'; return; }
+	comments=$(squad_cli_read issue-comments "$issue" 2>/dev/null) || { condition_stop "$mode" 'コメントを読めない'; return; }
+	leader=$(jq -er '.leader' <<<"$roster") || { condition_stop "$mode" 'リーダーを読めない'; return; }
+	printf '%s' "$task" >"$work/task.json"
+	printf '%s' "$roster" >"$work/roster.json"
+	printf '%s' "$comments" >"$work/comments.json"
+	if [[ $mode == check ]]; then
+		labels=$(squad_cli_read issue-labels "$issue" 2>/dev/null) || { condition_stop "$mode" 'タスクのラベルを読めない'; return; }
+		all=$(squad_cli_read label-list 2>/dev/null) || { condition_stop "$mode" 'ラベルの一覧を読めない'; return; }
+		printf '%s\n%s\n' "$labels" "$all" | jq -s \
+			'.[0] as $labels | .[1] as $all | any($all[]; .name == "重要" and .resource_type == "issue" and (.id as $id | any($labels[]; .id == $id)))' >"$work/marked.json" \
+			|| { condition_stop "$mode" 'ラベルを読めない'; return; }
+		squad_cli_control analyze "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" null >"$work/judge.json" 2>/dev/null \
+			|| { condition_stop "$mode" '制御記録を判定できない'; return; }
+	fi
+	python3 -I -c "$CONDITION_PY" "$mode" "$work"
+}
+
+condition_run() {
+	local mode=$1 issue=$2 work status=0 cmd
+	for cmd in jq python3 multica; do
+		command -v "$cmd" >/dev/null 2>&1 || { condition_stop "$mode" "${cmd} が見つからない"; return; }
+	done
+	work=$(mktemp -d "${TMPDIR:-/tmp}/squad-condition.XXXXXX") || { condition_stop "$mode" '作業用のディレクトリを作れない'; return; }
+	condition_collect "$mode" "$issue" "$work" || status=$?
+	rm -rf "$work"
+	return "$status"
+}
+
 fold_skip() {
 	printf '古い結果を畳めない: %s\n' "$1"
 }
@@ -1608,6 +1798,8 @@ if [[ $command == ci || $command == conflicts || $command == unlinked ]]; then
 	set -- "$command" ${positional[@]+"${positional[@]}"}
 fi
 
+export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-}
+
 case ${1:-} in
 link-check)
 	(($# == 2 || $# == 3)) || usage
@@ -1694,6 +1886,14 @@ ci-wait-clear)
 design-version)
 	(($# == 2)) || usage
 	design_version "$2"
+	;;
+condition-version)
+	(($# == 2)) || usage
+	condition_run version "$2"
+	;;
+condition-check)
+	(($# == 2)) || usage
+	condition_run check "$2"
 	;;
 fold)
 	(($# == 4)) && [[ $3 == --before && -n $4 ]] || usage

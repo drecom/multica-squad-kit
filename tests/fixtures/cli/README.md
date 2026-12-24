@@ -46,6 +46,8 @@ bash tests/capture-cli-fixtures.sh --write-samples tmp/採取した応答 <タ�
 
 `issue-runs.json` の 3 件目の実行（`coalesced_comment_ids` を持つもの）は、2026-12-15 に 1 件目の実行（`kind` が `comment`）を写し、`id`・`delivered_comment_ids` を置き換えて `coalesced_comment_ids` を足した合成の見本である。Multica は、まとめて届いたコメントのない実行ではこの欄を返さず、採取したタスクにもなかったため、実物ではない。照らす側のテストが、欄のある応答を読めることの確認に使う。取り直すと外れるので、実物が採れたら置き換える。
 
+`issue-runs.json` の 4 件目の実行（`failure_reason` を持つもの）は、1 件目の実行を写し、`id`・`delivered_comment_ids`・`status`・`error`・`failure_reason` を置き換えた合成の見本である。採取したタスクの実行に失敗したものがなく、同じ形の `agent-tasks` が失敗した実行にだけ持つ欄を、`issue-runs` の契約でも読めるようにするために置いた。実物が採れたら置き換える。
+
 書き込みも `squad_cli_read` を通せる。応答の検証が失敗しても書き込み自体は済んでいることがあるので、投稿を繰り返さない。
 
 監視スクリプトのテストで実物の見本からケースを作るときは、`tests/cli-fixture-lib.py` の `assert_fixture_response` に原本・ケース・その読み取りの約束を渡す。新しい鍵の追加と、必須の鍵の削除を拒否する。`allow_required_deletion=True` は、欠落時の失敗を確認するケースだけに使う。

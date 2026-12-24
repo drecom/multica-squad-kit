@@ -302,7 +302,7 @@ recheck_selected_project() {
 }
 autopilot_title() {
 	case $1 in
-	security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
+	*-security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
 	dependabot-merger) printf 'Dependabot の PR の週次の確認 %s %s' "$project_key" "$2" ;;
 	usage-monitor) printf '使用上限の監視 %s-%s' "$project_key" "$member_key" ;;
 	esac
@@ -463,7 +463,7 @@ plan_item() {
 plan_paused_autopilots() {
 	local name=$1 agents=$2 autopilots=$3 filtered section role agent_id title prefix
 	[[ -n $project_id ]] || return 0
-	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}") || die '元のオートパイロットのマークが不正です。'
+	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+inactive}") || die '元のオートパイロットのマークが不正です。'
 	section=$(autopilot_sections <(printf '%s\n' "$filtered")) || die '元のオートパイロットの定義を読めませんでした。'
 	section=$(jq -c --arg name "$name" '[.[]|select(.scope=="repository" and (.title|endswith(" {{repository}}")) and (.title|split(" {{")[0])==$name)][0] // empty' <<<"$section")
 	[[ -n $section ]] || return 0
@@ -482,8 +482,8 @@ confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
 	local plan_rows='[]'
-	local excluded_roles value planner_heir=codex-planner former
-	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-planner","\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal"] | unique')
+	local excluded_roles value planner_heir=codex-planner former former_key reviewer_heirs='' planned_roles='' security_role=claude-security-reviewer
+	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-planner","\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal","\($runtime)-code-reviewer","\($runtime)-ux-reviewer","\($runtime)-security-reviewer","\($runtime)-performance-reviewer"] | unique')
 	agents=$(question_list エージェント agent list)
 	skills=$(question_list スキル skill list)
 	autopilots=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
@@ -494,6 +494,13 @@ confirmation_plan() {
 		bound=$(jq -c "$repository_filter"'[.[]|select(.resource_type=="github_repo")|.resource_ref.url|repository_name]' <<<"$resources") || die '既存の紐付けの URL が不正です。'
 	fi
 	if jq -e 'index("claude")!=null' >/dev/null <<<"$runtimes" && [[ " ${extension_disabled_roles:-} " != *' claude-planner '* ]]; then planner_heir=claude-planner; fi
+	if jq -e 'index("codex")!=null' >/dev/null <<<"$runtimes"; then security_role=codex-security-reviewer; fi
+	for role in $template_roles; do
+		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
+		jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles" && continue
+		planned_roles+=" $role"
+	done
+	reviewer_heirs=$(reviewer_heir_roles "$planned_roles" | tr '\n' ' ')
 	for role in $template_roles; do
 		[[ " ${extension_disabled_roles:-} " != *" $role "* ]] || continue
 		jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles" && continue
@@ -502,8 +509,9 @@ confirmation_plan() {
 		value=''
 		if [[ $action == 新しく作る ]]; then
 			action=add
-			if [[ $role == "$planner_heir" ]]; then
-				former=$project_key-planner-$member_key
+			former_key=$(role_former_key "$role" "$planner_heir" "$reviewer_heirs")
+			if [[ -n $former_key ]]; then
+				former=$project_key-$former_key-$member_key
 				if jq -e --arg name "$former" --arg owner "$question_actor_id" '[.[]|select(.name==$name)] | length==1 and .[0].owner_id==$owner' >/dev/null <<<"$agents"; then
 					action=change value=前の名前のものの名前を変えて直す
 				fi
@@ -526,7 +534,7 @@ confirmation_plan() {
 	while IFS= read -r repo; do
 		if jq -e --arg repo "$repo" 'index($repo)!=null' >/dev/null <<<"$bound"; then action=keep; else action=add; fi
 		plan_item リポジトリ "$action" "$repo" || return 1
-		for role in security-reviewer dependabot-merger; do
+		for role in "$security_role" dependabot-merger; do
 			jq -e --arg role "$role" 'index($role)!=null' >/dev/null <<<"$excluded_roles" && continue
 			autopilot_repository_targeted "$role" "$repo" || continue
 			title=$(autopilot_title "$role" "$repo")

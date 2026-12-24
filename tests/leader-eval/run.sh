@@ -16,7 +16,7 @@ usage() {
   --role ROLE      orchestrator、principal、code-reviewer、designer、fixer、implementer、planner のどれか（既定: orchestrator）。
                    principal は最上位のロール（<runtime>-principal）を、principal-scenes の場面で実行する。
                    今のバージョンとの比べはなく、新しい指示だけを実行する。
-                   code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で実行して比べる。
+                   code-reviewer はコードレビュアー（common/agents/claude-code-reviewer.md。基準のコミットになければ code-reviewer.md）を、reviewer-scenes の場面で、今と新しい指示で実行して比べる。
                    designer は設計のロール（common/agents/designer.md）を designer-scenes の場面で、implementer は実装のロール
                    （common/agents/claude-implementer.md）を implementer-scenes の場面で、fixer は修正のロール
                    （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で実行して比べる。
@@ -261,7 +261,7 @@ prepare() {
 	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" values="$here/values.json" scene_cli=
 	local agent_file=orchestrator.md
 	case $eval_role in
-	code-reviewer) agent_file=code-reviewer.md ;;
+	code-reviewer) agent_file=claude-code-reviewer.md ;;
 	designer) agent_file=designer.md ;;
 	fixer) agent_file=claude-fixer.md ;;
 	implementer) agent_file=claude-implementer.md ;;
@@ -279,6 +279,7 @@ prepare() {
 	if [[ $which == old ]]; then
 		git -C "$root" rev-parse --verify --quiet "$baseline^{commit}" >/dev/null || { echo "baseline が見つかりません: $baseline" >&2; exit 1; }
 		if [[ $eval_role == planner && $runtime == claude ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=planner.md; fi
+		if [[ $eval_role == code-reviewer ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=code-reviewer.md; fi
 		source_file="$dest/${agent_file%.md}.template.md"
 		git -C "$root" show "$baseline:common/agents/$agent_file" >"$source_file"
 		if [[ $old_skills == new ]]; then
@@ -307,6 +308,7 @@ prepare() {
 		mv "$dest/brief.principal.md" "$dest/brief.md"
 	elif [[ -n $compare_role ]]; then
 		brief_key=$eval_role
+		[[ $eval_role != code-reviewer ]] || brief_key=claude-code-reviewer
 		[[ $eval_role != fixer ]] || brief_key=claude-fixer
 		[[ $eval_role != implementer ]] || brief_key=claude-implementer
 		[[ $eval_role != planner ]] || brief_key=$runtime-planner

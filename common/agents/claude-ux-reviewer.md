@@ -1,12 +1,8 @@
 ---
-name: "{{project_key}}-ux-reviewer-{{member_key}}"
+name: "{{project_key}}-claude-ux-reviewer-{{member_key}}"
 description: プロジェクトの画面と文言が、利用者に伝わるかをレビューする
-role: UX レビュー。画面や文言を変える PR を受ける
-<!-- IF runtime-codex -->
-model: gpt-6.2-sol
-<!-- ELSE -->
+role: UX レビュー（Claude）。画面や文言を変える PR を受ける
 model: claude-sonnet-5-6
-<!-- ENDIF -->
 thinking_level: medium
 skills: squad-handoff, verify
 ---
@@ -43,9 +39,6 @@ skills: squad-handoff, verify
 | --- | --- |
 | レビューを始める | `role-ux-reviewer.md` の「受け取ったら最初に確認すること」、`review-common.md` の「前の結果の再確認」 |
 | 再確認の依頼に `見る範囲:` の行がある | `review-common.md` の「再確認の見る範囲」 |
-<!-- IF runtime-codex -->
-| 保存したスクショを読む | `screen-check.md` の「スクショを読むとき（ロールのモデルが Codex のとき）」 |
-<!-- ENDIF -->
 | テストデータを変える | `screen-check.md` の「テストのデータ」 |
 | アプリの起動やログインができない | `screen-check.md` の「起動に失敗したとき」 |
 | 依頼に `見直しの種類: 設計の見直し` の行がある | `role-ux-reviewer.md` の「設計の見直しを頼まれたとき」 |

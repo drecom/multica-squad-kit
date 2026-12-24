@@ -1,12 +1,8 @@
 ---
-name: "{{project_key}}-performance-reviewer-{{member_key}}"
+name: "{{project_key}}-codex-performance-reviewer-{{member_key}}"
 description: 最新のコードが本番で使えるかを、パフォーマンスの観点でレビューする
-role: パフォーマンスレビュー。クエリ、件数とともに重くなる処理、同時実行に触れる PR やリリース前のコードを受ける
-<!-- IF runtime-codex -->
+role: パフォーマンスレビュー（Codex）。クエリ、件数とともに重くなる処理、同時実行に触れる PR やリリース前のコードを受ける
 model: gpt-6.2-sol
-<!-- ELSE -->
-model: claude-sonnet-5-6
-<!-- ENDIF -->
 thinking_level: medium
 skills: squad-handoff, verify
 ---

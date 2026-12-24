@@ -8,11 +8,11 @@ printf '\n' >>"$TEST_PACKAGE/lib/render.sh"
 cat "$root/tests/project-failure-render-cache.sh" >>"$TEST_PACKAGE/lib/render.sh"
 
 reset_db
-printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/agents/ux-reviewer.md"
+printf '\n{{missing_value}}\n' >>"$TEST_PACKAGE/common/agents/codex-ux-reviewer.md"
 deny
 assert_no_final
 jq -es 'all(.[]|select(.name|startswith("demo-")); .permission_mode=="private" and (.instructions|contains("初期化中")))' "$TEST_DB"/agents/*.json >/dev/null
-cp "$root/common/agents/ux-reviewer.md" "$TEST_PACKAGE/common/agents/ux-reviewer.md"
+cp "$root/common/agents/codex-ux-reviewer.md" "$TEST_PACKAGE/common/agents/codex-ux-reviewer.md"
 run
 echo 'PASS project: 全指示の検証失敗は初期化で止まり、直して再実行すると ID を再利用して完成する'
 
@@ -22,8 +22,8 @@ assert_no_final
 echo 'PASS project: スクワッド作成に失敗しても仮 ID を使わず、本指示・スキル・公開は反映しない'
 reset_db
 TEST_FAIL='agent create' deny
-grep -qF 'エージェント 0/18（ID の準備）' "$test_dir/err"
-! grep -qF 'エージェント 1/18（ID の準備' "$test_dir/err"
+grep -qF 'エージェント 0/22（ID の準備）' "$test_dir/err"
+! grep -qF 'エージェント 1/22（ID の準備' "$test_dir/err"
 [[ ! -f $TEST_DB/squad.json ]]
 assert_no_final
 echo 'PASS project: エージェント作成の失敗を成功扱いにせず、後続へ進まない'
@@ -61,7 +61,7 @@ echo 'PASS project: 同名のスクワッドが別の所有者なら指示や割
 reset_db
 export TEST_RUNTIMES='["claude"]' TEST_ROLE_COUNT=14
 run
-for role in code-reviewer ux-reviewer security-reviewer performance-reviewer; do
+for role in claude-code-reviewer claude-ux-reviewer claude-security-reviewer claude-performance-reviewer; do
  jq -e '.model=="claude-sonnet-5-6" and .runtime_id=="runtime-claude"' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
 echo 'PASS project: Claude だけを選ぶと、マークの評価後のモデルと Claude ランタイムでレビューを登録する'
