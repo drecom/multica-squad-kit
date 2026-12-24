@@ -417,7 +417,28 @@ for failure in 'issue list' 'label list' 'issue create' 'issue label add'; do
  if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
  [[ -s $test_dir/err ]]
 done
+for failure in 'issue metadata set:squad_skill_place' 'issue metadata set:squad_kit_task' 'issue label add' 'issue status'; do
+ new_case "skill-place-rerun-${failure//[ :]/-}"
+ echo "$failure" >"$TEST_DB/fail"
+ if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+ rm "$TEST_DB/fail"
+ ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+ jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+ jq -e 'length==1 and .[0].metadata.squad_skill_place=="v9.8.7" and .[0].metadata.squad_kit_task=="handoff-skill-place" and .[0].status=="todo" and .[0].labels==[{id:"ops"}]' "$TEST_DB/issues.json" >/dev/null
+done
+new_case skill-place-closed
+ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq '.[0].status="done"' "$TEST_DB/issues.json" >"$test_dir/closed" && mv "$test_dir/closed" "$TEST_DB/issues.json"
+before=$(cat "$TEST_DB/issues.json")
+ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+[[ $(cat "$TEST_DB/issues.json") == "$before" ]]
+new_case skill-place-duplicate-orphans
+seed 1 backlog '' '[]' '共通スキルのバージョン v9.8.7 を置く'
+seed 2 backlog '' '[]' '共通スキルのバージョン v9.8.7 を置く'
+if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+[[ -s $test_dir/err ]] && jq -e 'length==2' "$TEST_DB/issues.json" >/dev/null
 new_case skill-place-invalid
 if ensure_skill_place_issue v9.8.7 '' >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 [[ ! -e $TEST_DB/calls ]]
-echo 'PASS setup issues: スキルを置くタスクは、読み取りや書き込みの失敗と担当の欠けで止まり、理由を出す'
+echo 'PASS setup issues: スキルを置くタスクは、読み取りや書き込みの失敗と担当の欠けで止まり、理由を出す。途中で止まったあとの再実行は同じタスクを仕上げ、閉じたタスクには触れない'
