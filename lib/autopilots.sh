@@ -112,11 +112,12 @@ prepare_autopilots() {
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
 	autopilot_schedule_minutes "$project_work/autopilots.json"
 	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+inactive}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
+	: >"$project_work/autopilots.notified"
 	autopilot_known_entries "$project_work/autopilots.all" "$project_work/autopilots.known" notify
 	if [[ -n ${autopilots_known_source:-} ]]; then
 		template_filter "$template_roles" "$autopilots_known_source" active >"$project_work/autopilots.marked" || die '元のオートパイロットのマークが不正です。'
 		autopilot_known_entries "$project_work/autopilots.marked" "$project_work/autopilots.marked.known" quiet
-		jq -c --slurpfile known "$project_work/autopilots.known" --slurpfile current "$project_work/autopilots.json" '.[] | . as $entry | select(($known[0]|any(.[]; .title==$entry.title))|not) | select(($current[0]|any(.[]; if $entry.scope=="repository" then (.title|startswith($entry.title)) else .title==$entry.title end))|not)' "$project_work/autopilots.marked.known" >"$project_work/autopilots.dropped"
+		jq -c --slurpfile known "$project_work/autopilots.known" --slurpfile current "$project_work/autopilots.json" --rawfile notified "$project_work/autopilots.notified" '.[] | . as $entry | select(($notified|split("\n")|index($entry.raw))==null) | select(($known[0]|any(.[]; .title==$entry.title))|not) | select(($current[0]|any(.[]; if $entry.scope=="repository" then (.title|startswith($entry.title)) else .title==$entry.title end))|not)' "$project_work/autopilots.marked.known" >"$project_work/autopilots.dropped"
 		autopilot_report_dropped "$project_work/autopilots.dropped"
 	fi
 }
@@ -137,18 +138,23 @@ autopilot_known_entries() {
 		role=$(jq -er '.agent | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role' <<<"$section") || die '元のオートパイロットの担当が不正です。'
 		if [[ " $template_roles " != *" $role "* ]]; then
 			[[ -n ${autopilots_known_source:-} ]] || die '未知のロールがオートパイロットの担当です。'
-			[[ $mode == notify ]] || continue
+			if [[ $mode == notify ]]; then
 			title=$(jq -r '.title' <<<"$section")
+			printf '%s\n' "$title" >>"$project_work/autopilots.notified"
 			ui_notice warn "$title" "以前の拡張の記録のロール ${role} は今は無いため対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません" || printf '以前の拡張の記録のロール %s は今は無いため、オートパイロット「%s」を対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません（%s）\n' "$role" "$title" "${extension_inventory:-$autopilots_known_source}" >&2
 			continue
+			fi
 		fi
 		if [[ $(jq -r '.scope' <<<"$section") == repository ]]; then
 			jq -er '.title|select(endswith(" {{repository}}"))|rtrimstr("{{repository}}")' <<<"$section" >"$project_work/autopilot.title" || die 'リポジトリごとの名前は repository で終えてください。'
 		else
 			jq -jr '.title' <<<"$section" >"$project_work/autopilot.title"
 		fi
-		title=$(template_apply "$project_work/values.json" "$project_work/autopilot.title") || die 'オートパイロットの名前を展開できませんでした。'
-		jq --arg role "$role" --arg title "$title" --arg scope "$(jq -r '.scope' <<<"$section")" '.+[{role:$role,title:$title,scope:$scope}]' "$out" >"$project_work/known.new"
+		title=$(template_apply "$project_work/values.json" "$project_work/autopilot.title") || {
+			[[ -n ${autopilots_known_source:-} ]] || die 'オートパイロットの名前を展開できませんでした。'
+			title=$(cat "$project_work/autopilot.title")
+		}
+		jq --arg role "$role" --arg title "$title" --arg raw "$(jq -r '.title' <<<"$section")" --arg scope "$(jq -r '.scope' <<<"$section")" '.+[{role:$role,title:$title,raw:$raw,scope:$scope}]' "$out" >"$project_work/known.new"
 		mv "$project_work/known.new" "$out"
 	done < <(jq -c 'reduce .[] as $item ([]; if any(.[]; .title==$item.title) then . else .+[$item] end) | .[]' <<<"$definitions")
 }

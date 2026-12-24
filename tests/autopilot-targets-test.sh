@@ -495,4 +495,28 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
 done
 echo 'PASS autopilot-targets: 以前の拡張の記録の条件のマークに古いキーがあっても、準備は止まらず記録の場所を通知する。記録がなければ未知のロールで止まる'
+for old_key in security-reviewer planner; do
+ cp "$root/common/autopilots.md" "$project_work/known.base"
+ {
+  cat "$project_work/known.base"
+  printf '\n<!-- IF %s -->\n## Both %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.%s.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nold\n```\n<!-- ENDIF -->\n' "$old_key" "$old_key" "$old_key"
+ } >"$project_work/known.both"
+ (autopilots_known_source=$project_work/known.both; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/both-err"
+ [[ $(grep -c "Both ${old_key} check" "$test_dir/both-err") == 1 ]]
+ grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/both-err"
+ jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Both " + $key))|not)' "$project_work/autopilots.json" >/dev/null
+ {
+  cat "$project_work/known.base"
+  printf '\n<!-- IF %s -->\n## Interp {{member_key}} {{agent.%s.name}}\n\n- 範囲: `member`\n- 担当: {{agent.usage-monitor.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nold\n```\n<!-- ENDIF -->\n' "$old_key" "$old_key"
+ } >"$project_work/known.interp"
+ (autopilots_known_source=$project_work/known.interp; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/interp-err"
+ grep -qF "Interp" "$test_dir/interp-err"
+ grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/interp-err"
+ cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
+ printf '\n## Both %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.usage-monitor.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nnew\n```\n' "$old_key" >>"$root/common/autopilots.md"
+ (autopilots_known_source=$project_work/known.both; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/both-same-err"
+ cp "$project_work/autopilots.backup" "$root/common/autopilots.md"
+ [[ ! -s $test_dir/both-same-err ]]
+done
+echo 'PASS autopilot-targets: マークも担当も古い定義と、名前に古いロールの差し込みがある定義は、止まらず名前つきで通知し、同じ名前の定義が今あれば通知しない'
 )
