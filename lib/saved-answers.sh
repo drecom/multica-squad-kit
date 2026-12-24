@@ -1,0 +1,139 @@
+saved_answers_stop() {
+	local line
+	ui_phase_fail
+	ui_error "$1"
+	shift
+	for line; do ui_line err default "  $line"; done
+	exit 1
+}
+saved_answers_stop_unrecorded() {
+	saved_answers_stop 'この導入先は、拡張を使うかの記録がありません。' \
+		'このバージョンで一度、引数なしで実行してください。拡張を使う導入先は `--extension <拡張のディレクトリ>` を付けます。次からは保存の実行で使えます。'
+}
+saved_answers_candidates() {
+	local file loaded server skipped=0 entries='[]' entry
+	for file in "$state_root"/*/*.json; do
+		[[ -e $file || -L $file ]] || continue
+		[[ $file != *.extensions.json ]] || continue
+		if [[ ! -f $file || -L $file || ! -O $file ]] || ! loaded=$(load_answers "$file" 2>/dev/null); then
+			skipped=$((skipped + 1))
+			continue
+		fi
+		if [[ ${file%/*} != "$state_root/$(jq -r '.workspace_id' <<<"$loaded")" || ${file##*/} != "$(jq -r '.project_key' <<<"$loaded").json" ]]; then
+			skipped=$((skipped + 1))
+			continue
+		fi
+		server=$(jq -r '.server_url' <<<"$loaded")
+		server=${server%/}
+		if [[ -n $server_url ]]; then
+			[[ $server == "$server_url" ]] || continue
+		else
+			valid_server "$server" || continue
+		fi
+		entry=$(jq -c --arg file "$file" --arg server "$server" '{file:$file,server_url:$server,workspace_name,project_name,project_key,member_key}' <<<"$loaded")
+		entries=$(jq -c --argjson entry "$entry" '. + [$entry]' <<<"$entries")
+	done
+	saved_candidates=$(jq -c 'sort_by([.workspace_name,.project_name,.project_key,.member_key])' <<<"$entries")
+	if ((skipped > 0)); then
+		ui_warning "保存済みの答えのうち ${skipped} 件は、持ち主・形・置き場所が合わないため候補に出していません。"
+	fi
+}
+saved_answers_choose() {
+	local count index entry version text items='[]' dots=$question_dots
+	question_server_checked=no
+	read_server_setting
+	saved_answers_candidates
+	count=$(jq length <<<"$saved_candidates")
+	if ((count == 0)); then
+		saved_answers_stop '使える保存済みの答えがありません。' \
+			'引数なしの実行（`bash setup.sh`、または 1 行のコマンドを引数なしで）で、答えを保存してください。'
+	fi
+	index=0
+	while ((index < count)); do
+		entry=$(jq -c --argjson i "$index" '.[$i]' <<<"$saved_candidates")
+		index=$((index + 1))
+		version=$(target_installed_version "$(jq -r '.file' <<<"$entry")") || version='記録なし'
+		text=$(jq -r --arg version "$version" --arg configured "$server_url" '"\(.project_name)（\(.workspace_name)）\n  プロジェクトの区別 \(.project_key)  メンバーの区別 \(.member_key)\n  導入済みのバージョン \($version)" + (if $configured=="" then "\n  サーバー \(.server_url)" else "" end)' <<<"$entry")
+		items=$(jq -c --arg text "$text" '. + [$text]' <<<"$items")
+	done
+	question_number=0; question_offset=0; question_title_width=; question_titles='導入先'; question_total=1; question_dots=0
+	question_begin '導入先' '保存済みの答えから、導入し直す先を選びます。' '1（一覧の番号）'
+	question_items=$items
+	while :; do
+		pick_numbers '' no
+		if [[ $(jq length <<<"$picked_numbers") == 1 ]]; then break; fi
+		question_reject '導入先は一つの番号だけを選んでください。'
+	done
+	entry=$(jq -c --argjson i "$(jq -r '.[0]' <<<"$picked_numbers")" '.[$i-1]' <<<"$saved_candidates")
+	answers_file=$(jq -r '.file' <<<"$entry")
+	saved_loaded=$(load_answers "$answers_file")
+	question_answer "$(jq -r '"\(.project_name)（\(.workspace_name)）"' <<<"$entry")"
+	question_dots=$dots; question_title_width=; question_titles=$question_order; question_total=$(grep -c "" <<<"$question_titles")
+	server_url=$(jq -r '.server_url' <<<"$entry")
+	workspace_id=$(jq -r '.workspace_id' <<<"$saved_loaded")
+	workspace_name=$(jq -r '.workspace_name' <<<"$saved_loaded")
+	project_id=$(jq -r '.project_id' <<<"$saved_loaded")
+	project_name=$(jq -r '.project_name' <<<"$saved_loaded")
+	project_key=$(jq -r '.project_key' <<<"$saved_loaded")
+	member_key=$(jq -r '.member_key' <<<"$saved_loaded")
+	repositories=$(jq -c '.repositories' <<<"$saved_loaded")
+	member_ids=$(jq -c '.member_ids' <<<"$saved_loaded")
+	runtimes=$(jq -c '.runtimes' <<<"$saved_loaded")
+}
+saved_answers_extension() {
+	local record=$state_root/$workspace_id/$project_key-$member_key.extensions.json inventory directory
+	if [[ ! -e $record && ! -L $record ]]; then saved_answers_stop_unrecorded; fi
+	if [[ ! -f $record || -L $record || ! -O $record ]] || ! inventory=$(cat "$record") || ! valid_extension_inventory "$inventory"; then
+		saved_answers_stop '拡張の管理対象が不正です。' "記録 ${record} を確認してから、引数なしで実行してください。"
+	fi
+	if ! jq -e 'has("directory")' >/dev/null <<<"$inventory"; then saved_answers_stop_unrecorded; fi
+	directory=$(jq -r '.directory // empty' <<<"$inventory")
+	if [[ -z $directory ]]; then
+		extension_kit_init
+		return 0
+	fi
+	if [[ ! -d $directory ]]; then
+		saved_answers_stop "保存済みの拡張のディレクトリがありません: ${directory}" \
+			'拡張をその場所に戻して同じ実行をし直すか、引数なしで `--extension <新しい場所>` を付けて実行してください。'
+	fi
+	extension_option=$directory
+	extension_fix_hint=' 拡張を直してから、同じ --saved-answers の実行をし直してください。'
+	choose_extension
+}
+saved_answers_resolve() {
+	local raw index row name field
+	raw=$(cat "$answers_file")
+	read_actor
+	question_squads=$(question_list スクワッド squad list)
+	question_people=$(read_list メンバー workspace member list)
+	question_number=0; question_offset=0; question_title_width=; question_titles=$question_order
+	index=0
+	while ((index < question_dots)); do
+		index=$((index + 1))
+		row=$(sed -n "${index}p" <<<"$question_fields")
+		name=${row%%$'\t'*}
+		field=${row#*$'\t'}
+		question_number=$((index - 1))
+		if jq -e --arg field "$field" 'has($field)' >/dev/null <<<"$raw"; then continue; fi
+		case $name in
+		使うランタイム) pick_runtimes "$saved_loaded" ;;
+		*) die "保存済みの答えに「${name}」がありません。" ;;
+		esac
+	done
+	compose_answers
+}
+saved_answers_show() {
+	local humans
+	humans=$(jq -r --argjson ids "$member_ids" '[$ids[] as $id | ((.[]|select(.user_id==$id)|.name) // $id)]|join("  ")' <<<"$question_people")
+	printf '\n' >&2
+	ui_line err strong '  使う答え'
+	printf '    ' >&2; ui_mark err keep 'サーバー' "$server_url"
+	printf '    ' >&2; ui_mark err keep 'ワークスペース' "$workspace_name"
+	printf '    ' >&2; ui_mark err keep 'プロジェクト' "$project_name"
+	printf '    ' >&2; ui_mark err keep 'プロジェクトの区別' "$project_key"
+	printf '    ' >&2; ui_mark err keep 'リポジトリ' "$(jq -r 'map(.repository)|join("  ")' <<<"$repositories")"
+	printf '    ' >&2; ui_mark err keep 'メンバーの区別' "$member_key"
+	printf '    ' >&2; ui_mark err keep '人間' "${humans:-なし}"
+	printf '    ' >&2; ui_mark err keep 'ランタイム' "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
+	printf '    ' >&2; ui_mark err keep '拡張のディレクトリ' "${extension_dir:-使わない}"
+}

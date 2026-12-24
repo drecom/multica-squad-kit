@@ -61,10 +61,10 @@ def digest(text):
 
 
 questions = read(root, "lib/questions.sh")
-m = re.search(r"^question_order='([^']*)'", questions, re.M)
+m = re.search(r"^question_fields='([^']*)'", questions, re.M)
 want = read(fixture, "question-order.txt").splitlines()
-if m is None or m.group(1).split("\n") != want:
-    errors.append("セットアップの質問の名前か順が違う: lib/questions.sh の question_order")
+if m is None or [row.split("\t")[0] for row in m.group(1).split("\n")] != want:
+    errors.append("セットアップの質問の名前か順が違う: lib/questions.sh の question_fields")
 
 m = re.search(r"\{schema:(\d+),((?:[a-z_]+:\$[a-z_]+,?)+)\}", questions)
 want = read(fixture, "answer-keys.txt").splitlines()
@@ -148,11 +148,8 @@ run() {
 	expect_fail "$label" "$d.next" "$needle"
 	rm -rf "$d.next"
 }
-q_swap() { swap "$1/lib/questions.sh" 'リポジトリ
-メンバーの区別' 'メンバーの区別
-リポジトリ'; }
-q_drop() { swap "$1/lib/questions.sh" 'スクワッドに入れる人間
-使うランタイム' '使うランタイム'; }
+q_swap() { swap "$1/lib/questions.sh" $'リポジトリ\trepositories\nメンバーの区別\tmember_key' $'メンバーの区別\tmember_key\nリポジトリ\trepositories'; }
+q_drop() { swap "$1/lib/questions.sh" $'スクワッドに入れる人間\tmember_ids\n使うランタイム\truntimes' $'使うランタイム\truntimes'; }
 k_add() { swap "$1/lib/questions.sh" 'excluded_roles:$excluded_roles}' 'excluded_roles:$excluded_roles,extra:$extra}'; }
 k_schema() { swap "$1/lib/questions.sh" '{schema:1,' '{schema:2,'; }
 k_drop() { swap "$1/lib/questions.sh" 'member_key:$member_key,' ''; }

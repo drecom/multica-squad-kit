@@ -2,17 +2,20 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
 die() { printf 'エラー: %s\n' "$*" >&2; exit 1; }
-usage='使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]（ほかの値は質問に答えて入力する）'
+usage='使い方: bash setup.sh [--extension <拡張のディレクトリ>] [--no-checkout]、または bash setup.sh --saved-answers [--no-checkout]（ほかの値は質問に答えて入力する）'
 extension_option=''
 checkout_option=yes
+saved_option=no
 while [[ $# -gt 0 ]]; do
 	case $1 in
 	--extension) [[ $# -ge 2 && -n $2 && -z $extension_option ]] || die "$usage"; extension_option=$2; shift 2 ;;
 	--extension=*) [[ -n ${1#--extension=} && -z $extension_option ]] || die "$usage"; extension_option=${1#--extension=}; shift ;;
 	--no-checkout) [[ $checkout_option == yes ]] || die "$usage"; checkout_option=no; shift ;;
+	--saved-answers) [[ $saved_option == no ]] || die "$usage"; saved_option=yes; shift ;;
 	*) die "$usage" ;;
 	esac
 done
+[[ $saved_option == no || -z $extension_option ]] || die "$usage"
 [[ -z $extension_option || $extension_option == /* ]] || extension_option=$PWD/$extension_option
 case $(uname -s) in
 Darwin | Linux) ;;
@@ -22,7 +25,7 @@ for tool in find sort shasum; do
 	command -v "$tool" >/dev/null || die "$tool がありません。manual.md の「受け取る人の準備」に従って導入してください。Ubuntu では sudo apt-get install coreutils findutils libdigest-sha-perl、macOS では標準の道具と PATH を確認してください。何も変更していません。"
 done
 use_latest_tag() {
-	local checked=${SQUAD_KIT_TAG_CHECKED_OUT:-} tag target
+	local checked=${SQUAD_KIT_TAG_CHECKED_OUT:-} tag target pass=()
 	unset SQUAD_KIT_TAG_CHECKED_OUT
 	[[ $checkout_option == yes && -e $root/.git && -z $checked ]] || return 0
 	command -v git >/dev/null || die 'git がありません。manual.md の「受け取る人の準備」に従って導入してください。何も変更していません。'
@@ -35,10 +38,9 @@ use_latest_tag() {
 	git -C "$root" -c advice.detachedHead=false checkout --quiet --detach "$target" || die "タグ $tag を取り出せません。git status で原本の状態を確認してください。"
 	printf '最新のタグ %s を取り出しました。そのバージョンで再実行します。\n' "$tag" >&2
 	export SQUAD_KIT_TAG_CHECKED_OUT=$tag
-	if [[ -n $extension_option ]]; then
-		exec "$BASH" "$root/setup.sh" --extension "$extension_option"
-	fi
-	exec "$BASH" "$root/setup.sh"
+	if [[ -n $extension_option ]]; then pass+=(--extension "$extension_option"); fi
+	if [[ $saved_option == yes ]]; then pass+=(--saved-answers); fi
+	exec "$BASH" "$root/setup.sh" ${pass[@]+"${pass[@]}"}
 }
 use_latest_tag
 cd "$root"
@@ -63,6 +65,7 @@ source "$root/lib/ui.sh"
 source "$root/lib/check.sh"
 source "$root/lib/questions.sh"
 source "$root/lib/answers.sh"
+source "$root/lib/saved-answers.sh"
 source "$root/lib/host.sh"
 source "$root/lib/workspace.sh"
 source "$root/lib/render.sh"
@@ -87,15 +90,24 @@ trap setup_cleanup EXIT
 ui_init
 die() { ui_phase_fail; ui_error "$*"; exit 1; }
 check_tools
-choose_extension
-choose_server
-check_login
-check_update
-ask_questions
+if [[ $saved_option == yes ]]; then
+	saved_answers_choose
+	saved_answers_extension
+	check_login
+	check_update
+	saved_answers_resolve
+else
+	choose_extension
+	choose_server
+	check_login
+	check_update
+	ask_questions
+fi
 readonly selected_project_id=$project_id
 resolve_link_repositories
 check_autopilot_targets
 load_extension_inventory
+if [[ $saved_option == yes ]]; then saved_answers_show; fi
 confirm_answers
 printf '\n' >&2
 ui_steps_begin err 2 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' '導入の確認' 'タスクの起票'
