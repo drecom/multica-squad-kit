@@ -1636,7 +1636,7 @@ condition_stop() {
 condition_collect() {
 	local mode=$1 issue=$2 work=$3 task roster comments leader labels all
 	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { condition_stop "$mode" 'タスクを読めない'; return; }
-	roster=$(squad_cli_read_roster "$issue" 2>/dev/null) || { condition_stop "$mode" 'ロールの一覧を読めない'; return; }
+	roster=$(squad_cli_read_roster_for_caller "$issue" 2>/dev/null) || { condition_stop "$mode" 'ロールの一覧を読めない'; return; }
 	comments=$(squad_cli_read issue-comments "$issue" 2>/dev/null) || { condition_stop "$mode" 'コメントを読めない'; return; }
 	leader=$(jq -er '.leader' <<<"$roster") || { condition_stop "$mode" 'リーダーを読めない'; return; }
 	printf '%s' "$task" >"$work/task.json"

@@ -132,6 +132,7 @@ tests/squad-cli-lib-gh-test.sh 66
 tests/squad-cli-lib-reply-parent-test.sh 7
 tests/squad-cli-lib-test.sh 88
 tests/squad-cli-lib-viewpoint-test.sh 1
+tests/squad-cli-viewpoints-table-test.sh 70
 tests/squad-ctype-lib-test.sh 17
 tests/squad-dependabot-merge-advance-ci-change-test.sh 41
 tests/squad-dependabot-merge-advance-ci-origin-test.sh 35

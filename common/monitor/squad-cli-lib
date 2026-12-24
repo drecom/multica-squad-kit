@@ -5155,7 +5155,10 @@ squad_cli_control() {
 	local mode=$1 comments=$2 leaders=$3 principals=$4 viewpoints
 	shift 4
 	viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
-	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
+	case $mode in
+	second_line_counted | squad_author | body) [[ -n $viewpoints ]] || viewpoints='{}' ;;
+	*) [[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1 ;;
+	esac
 	jq -c --argjson leaders "$leaders" --argjson principals "$principals" --argjson viewpoints "$viewpoints" \
 		'{comments: ., leaders: $leaders, principals: $principals, viewpoints: $viewpoints}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" "$mode" "$@"
@@ -5166,17 +5169,42 @@ squad_cli_viewpoints_of_roster() {
 }
 
 squad_cli_viewpoints_of_comments() {
-	local issue roster
+	local issue=${SQUAD_CLI_VIEWPOINT_ISSUE:-} caller=${MULTICA_AGENT_ID:-} squads task squad_id='' writers roster
 	if ! jq -e 'any(.[]?; (.content // "") | contains("代わりのロール:"))' <<<"$1" >/dev/null 2>&1; then
 		printf '{}\n'
 		return 0
 	fi
-	issue=${SQUAD_CLI_VIEWPOINT_ISSUE:-}
-	if [[ -z $issue ]]; then
-		echo '代わりのロールの行があるが、タスクを渡されていないため、ロールの一覧を読めない' >&2
+	squads=$(squad_cli_read squad-list 2>/dev/null) || {
+		echo '代わりのロールの行があるが、スクワッドの一覧を読めない' >&2
 		return 1
+	}
+	if [[ -n $caller ]]; then
+		squad_id=$(jq -r --arg leader "$caller" '[.[] | select(.leader_id == $leader and .archived_at == null)] | if length == 1 then .[0].id else "" end' <<<"$squads") || return 1
 	fi
-	if ! roster=$(squad_cli_read_roster_for_caller "$issue" 2>/dev/null); then
+	if [[ -z $squad_id && -n $issue ]]; then
+		task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || {
+			echo '代わりのロールの行があるが、タスクを読めないため、ロールの一覧のスクワッドを決められない' >&2
+			return 1
+		}
+		squad_id=$(jq -r 'if .assignee_type == "squad" then .assignee_id else "" end' <<<"$task") || return 1
+	fi
+	if [[ -z $squad_id ]]; then
+		writers=$(jq -c --argjson squads "$squads" '
+			[.[]? | select(.author_type == "agent" and ((.content // "") | contains("代わりのロール:"))) | .author_id] | unique as $authors
+			| [$squads[] | select(.archived_at == null and (.leader_id as $l | $authors | index($l) != null)) | .id]' <<<"$1") || return 1
+		case $(jq length <<<"$writers") in
+		0)
+			printf '{}\n'
+			return 0
+			;;
+		1) squad_id=$(jq -r '.[0]' <<<"$writers") ;;
+		*)
+			echo '代わりのロールの行を書いたリーダーのスクワッドを 1 つに決められない' >&2
+			return 1
+			;;
+		esac
+	fi
+	if ! roster=$(squad_cli_read_roster "$issue" "$squad_id" 2>/dev/null); then
 		echo '代わりのロールの行があるが、ロールの一覧を読めない' >&2
 		return 1
 	fi

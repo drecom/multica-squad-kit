@@ -206,9 +206,9 @@ echo 'PASS update-branch: 代わりのロールの回で、スクワッドの一
 substitute_decided_round
 jq '.assignee_type = "agent" | .assignee_id = "implementer"' "$test_dir/task.json" >"$test_dir/agent-task.json"
 mv "$test_dir/agent-task.json" "$test_dir/task.json"
-MULTICA_AGENT_ID=implementer check_update "$unreadable_expect" 0 --leader orchestrator
+MULTICA_AGENT_ID=implementer check_update "取り込み: 書かない（マージを依頼済み） head: $old_head" 0 --leader orchestrator
 cp "$test_dir/task.saved.json" "$test_dir/task.json"
-echo 'PASS update-branch: 代わりのロールの回で、担当がロールのタスクをリーダーでないロールが実行したら、取り込まず未確認'
+echo 'PASS update-branch: 代わりのロールの回で、担当がロールのタスクをリーダーでないロールが実行しても、行を書いたリーダーのスクワッドの一覧で読み、担当がスクワッドのときと同じ結果になる'
 
 prepare
 jq '. += [ (.[0] | .id="second-squad" | .leader_id="other-leader") ]' "$test_dir/squads.json" >"$test_dir/two-squads.json"
