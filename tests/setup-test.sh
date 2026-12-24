@@ -64,6 +64,7 @@ grep -qF '✔ ワークスペース' "$test_dir/err"
 grep -qF '✔ 共通スキルのバージョン' "$test_dir/err"
 grep -qF 'セットアップを再実行' "$test_dir/err"
 if grep -qF '拡張のディレクトリ' "$test_dir/err"; then exit 1; fi
+if grep -q 'TEST-cleanup-called' "$test_dir/out"; then exit 1; fi
 no_state
 [[ ! -e $TEMPLATE_AGENT_HOME ]]
 [[ $(cut -d'|' -f3 "$TEST_CALLS" | sort -u | tr '\n' ';') == 'auth status;config show;workspace list --output json;' ]]
@@ -85,6 +86,7 @@ saved="$test_dir/state/ws-a/demo.json"
 jq -e '.workspace_id=="ws-a" and .project_id=="project-a" and .repositories[0].repository=="example/two" and .repositories[0].url=="git@github.com:example/two.git" and .member_ids==["member-a","member-b"] and .excluded_roles==[] and has("dependabot_webhook")==false' "$saved" >/dev/null
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$saved") == 600 ]]
 grep -q 'TEST-project-prepared' "$test_dir/out"
+[[ $(grep -n 'TEST-' "$test_dir/out" | tail -n 1 | cut -d: -f2-) == "TEST-cleanup-called $(cat "$test_dir/package/VERSION")" ]]
 grep -qF '✔ ホストを準備' "$test_dir/err"
 grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 ! grep -qF -e '答えを保存しました。' -e 'ホストを準備しています。' -e 'プロジェクトの設定を始めます' "$test_dir/err"

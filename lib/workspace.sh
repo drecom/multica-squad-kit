@@ -365,3 +365,72 @@ workspace_place_skill() (
 	trap 'rm -rf -- "$place_work"' EXIT
 	workspace_place_main
 )
+
+workspace_cleanup_candidates() {
+	local current=$1 skills agents
+	skills=$(mc skill list --output json) || return 1
+	agents=$(mc agent list --output json) || return 1
+	jq -r --arg current "$current" --argjson agents "$agents" '
+		def parts: capture("^squad-handoff-v(?<a>[0-9]+)-(?<b>[0-9]+)-(?<c>[0-9]+)$") | [.a, .b, .c | tonumber];
+		if (type == "array" and ($agents | type) == "array") then . else error("応答が不正です") end |
+		($current | parts) as $now |
+		[$agents[] | select((.archived_at // null) == null) | .skills[]? | .id] as $used |
+		[.[] | select((.id | type) == "string" and (.id | length) > 0 and (.name | type) == "string") |
+			select(.name == "squad-handoff" or ((.name | parts) < $now)) |
+			select(.id as $id | $used | index($id) | not)] |
+		sort_by(.name) | .[] | [.id, .name] | @tsv' <<<"$skills"
+}
+
+workspace_skill_attached() {
+	local agents
+	agents=$(mc agent list --output json) || return 2
+	jq -e --arg id "$1" 'type == "array" and ([.[] | select((.archived_at // null) == null) | .skills[]? | .id] | index($id) != null)' <<<"$agents" >/dev/null
+}
+
+workspace_cleanup_skills() {
+	local current candidates id name answer='' status deleted='' attached='' kept=''
+	current=$(workspace_version_skill_name "$1") || return 0
+	if ! candidates=$(workspace_cleanup_candidates "$current"); then
+		ui_warning '使われていないバージョンのスキルを調べられませんでした。片付けは行っていません。'
+		return 0
+	fi
+	[[ -n $candidates ]] || return 0
+	{
+		printf '\n'
+		ui_paint err default 'どのエージェントにも付いていない、古い共通スキルがあります。'; printf '\n'
+		while IFS=$'\t' read -r id name; do printf '  %s\n' "$name"; done <<<"$candidates"
+		ui_paint err question '? 消しますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'
+		ui_paint err active '›'; printf ' '
+	} >&2
+	IFS= ui_tty_read -r answer || { printf '\n' >&2; answer=no; }
+	ui_tty in || printf '\n' >&2
+	if [[ $answer != yes ]]; then
+		ui_mark err warn '共通スキルの片付け' '消していません。次のセットアップでもう一度聞きます'
+		return 0
+	fi
+	while IFS=$'\t' read -r id name; do
+		[[ -n $id ]] || continue
+		status=0
+		workspace_skill_attached "$id" || status=$?
+		case $status in
+		0) attached+="${name}"$'\n'; continue ;;
+		1) ;;
+		*) kept+="${name}"$'\n'; continue ;;
+		esac
+		if mc skill delete "$id" --yes >/dev/null 2>&1; then deleted+="${name}"$'\n'; else kept+="${name}"$'\n'; fi
+	done <<<"$candidates"
+	if [[ -n $deleted ]]; then
+		deleted=${deleted%$'\n'}
+		ui_mark err change '共通スキルの片付け' "${deleted//$'\n'/、} を消しました"
+	fi
+	if [[ -n $attached ]]; then
+		attached=${attached%$'\n'}
+		ui_mark err warn '共通スキルの片付け' "${attached//$'\n'/、} は、消す直前にエージェントに付いていたので消していません"
+	fi
+	if [[ -n $kept ]]; then
+		kept=${kept%$'\n'}
+		ui_mark err warn '共通スキルの片付け' "${kept//$'\n'/、} は消せませんでした"
+		ui_line err description 'スキルを作った人か、ワークスペースのオーナー・管理者に消してもらってください。'
+	fi
+	return 0
+}

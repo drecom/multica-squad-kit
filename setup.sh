@@ -163,3 +163,4 @@ ui_phase_done
 prepare_project "$selected_project_id"
 save_extension_inventory
 record_installed_version
+workspace_cleanup_skills "${kit_version:-$(cat "$root/VERSION")}" || :

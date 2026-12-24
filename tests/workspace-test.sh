@@ -563,6 +563,15 @@ case $command_key in
  mv "$file.new" "$file"; mutate "$(name_of "$4")"; echo '{}' ;;
 'user profile') echo '{"id":"actor"}' ;;
 'workspace member') echo '[{"id":"membership-row","user_id":"actor","role":"member","name":"Runner"},{"id":"creator-row","user_id":"creator","role":"member","name":"Original Creator"}]' ;;
+'agent list')
+ echo x >>"$TEST_DB/agent-list-count"
+ agents_file=$TEST_DB/agents.json
+ if [[ -f $TEST_DB/agents-late.json && $(wc -l <"$TEST_DB/agent-list-count") -ge 2 ]]; then agents_file=$TEST_DB/agents-late.json; fi
+ if [[ -f $agents_file ]]; then cat "$agents_file"; else echo '[]'; fi ;;
+'skill delete')
+ [[ $4 == --yes && -f $(skill_file "$3") ]]
+ if [[ -f $TEST_DB/delete-deny && $(cat "$TEST_DB/delete-deny") == "$3" ]]; then echo 'Request forbidden: only the creator or an admin can delete this skill' >&2; exit 1; fi
+ mutate "$(name_of "$3")"; rm -f "$(skill_file "$3")" ;;
 *) printf '%s\t%s\n' "$command_key" "${3-}" >>"$TEST_DB/unexpected"; echo "unexpected command: $*" >&2; exit 90 ;;
 esac
 STUB
@@ -715,3 +724,110 @@ place_status 1.2
 [[ $place_status_code == 1 && ! -s $TEST_DB/calls ]]
 grep -q 'バージョンの形が不正です' "$test_dir/err"
 echo 'PASS workspace: バージョンの形が不正なら、CLI を呼ばずに止まる'
+
+cat >"$test_dir/clean-run.sh" <<'RUN'
+#!/bin/bash
+set -euo pipefail
+code_root=$1; root=$2; clean_version=$3
+source "$code_root/lib/ui.sh"
+source "$code_root/lib/check.sh"
+source "$code_root/lib/version.sh"
+source "$code_root/lib/workspace.sh"
+die() { echo "$*" >&2; exit 1; }
+server_url=https://example.test
+workspace_id=ws-a
+workspace_cleanup_skills "$clean_version" <"$TEST_DB/answer"
+RUN
+clean_status() { clean_status_code=0; PATH="$test_dir/place-bin:$PATH" /bin/bash "$test_dir/clean-run.sh" "$code_root" "$test_dir/handoff-package" "${1:-v1.2.3}" >"$test_dir/out" 2>"$test_dir/err" || clean_status_code=$?; }
+clean_case() {
+ export TEST_DB="$test_dir/$1"
+ mkdir -p "$TEST_DB/skills"
+ local name
+ for name in squad-handoff squad-handoff-v1-0-0 squad-handoff-v1-0-5 squad-handoff-v1-1-0 squad-handoff-v1-2-0 squad-handoff-v1-2-3 squad-handoff-v1-3-0; do
+  jq -n --arg id "id-$name" --arg name "$name" '{id:$id,name:$name,created_by:"creator",content:"body",files:[],config:{}}' >"$TEST_DB/skills/id-$name.json"
+ done
+ jq -n '[{id:"agent-a",name:"A",archived_at:null,skills:[{id:"id-squad-handoff-v1-1-0",name:"squad-handoff-v1-1-0"}]},{id:"agent-b",name:"B",archived_at:"2026-01-01T00:00:00Z",skills:[{id:"id-squad-handoff-v1-0-5",name:"squad-handoff-v1-0-5"}]},{id:"agent-c",name:"C",archived_at:null,skills:[{id:"id-squad-handoff-v1-3-0",name:"squad-handoff-v1-3-0"}]}]' >"$TEST_DB/agents.json"
+ echo yes >"$TEST_DB/answer"
+}
+clean_deleted() { cut -f2 "$TEST_DB/writes" | sort | paste -sd, -; }
+clean_untouched() { [[ ! -e $TEST_DB/unexpected ]]; }
+
+clean_case clean-yes
+clean_status
+[[ $clean_status_code == 0 ]]
+[[ $(clean_deleted) == 'squad-handoff,squad-handoff-v1-0-0,squad-handoff-v1-0-5,squad-handoff-v1-2-0' ]]
+[[ $(grep -c '^skill delete' "$TEST_DB/writes") == 4 ]]
+for kept in squad-handoff-v1-1-0 squad-handoff-v1-2-3 squad-handoff-v1-3-0; do [[ -f $TEST_DB/skills/id-$kept.json ]]; done
+[[ ! -f $TEST_DB/skills/id-squad-handoff-v1-0-0.json && ! -f $TEST_DB/skills/id-squad-handoff.json ]]
+grep -q '? 消しますか' "$test_dir/err"
+grep -q 'squad-handoff-v1-0-5' "$test_dir/err"
+clean_untouched
+echo 'PASS workspace: どのエージェントにも付いていない古いバージョンと squad-handoff だけを、確認のあとに消し、付いている・同じ・新しいバージョンは消さない'
+
+clean_case clean-archived
+clean_status
+grep -q 'squad-handoff-v1-0-5' "$test_dir/err"
+[[ -f $TEST_DB/skills/id-squad-handoff-v1-1-0.json ]]
+echo 'PASS workspace: アーカイブされたエージェントに付いているだけのバージョンは、使われていないものとして一覧に入れる'
+
+clean_case clean-no
+echo no >"$TEST_DB/answer"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+grep -q '消していません' "$test_dir/err"
+clean_case clean-eof
+: >"$TEST_DB/answer"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+grep -q '消していません' "$test_dir/err"
+clean_case clean-other
+echo y >"$TEST_DB/answer"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+echo 'PASS workspace: yes 以外の答えと入力の終わりでは何も消さず、止まらない'
+
+clean_case clean-reread
+jq '.[0].skills += [{id:"id-squad-handoff-v1-0-0",name:"squad-handoff-v1-0-0"}]' "$TEST_DB/agents.json" >"$TEST_DB/agents-late.json"
+clean_status
+[[ $clean_status_code == 0 ]]
+[[ $(clean_deleted) == 'squad-handoff,squad-handoff-v1-0-5,squad-handoff-v1-2-0' ]]
+[[ -f $TEST_DB/skills/id-squad-handoff-v1-0-0.json ]]
+grep -q 'squad-handoff-v1-0-0 は、消す直前にエージェントに付いていた' "$test_dir/err"
+clean_untouched
+echo 'PASS workspace: 消す直前に読み直し、確認のあとで付けられたスキルは消さない'
+
+clean_case clean-denied
+echo id-squad-handoff-v1-2-0 >"$TEST_DB/delete-deny"
+clean_status
+[[ $clean_status_code == 0 ]]
+[[ $(clean_deleted) == 'squad-handoff,squad-handoff-v1-0-0,squad-handoff-v1-0-5' ]]
+[[ -f $TEST_DB/skills/id-squad-handoff-v1-2-0.json ]]
+grep -q 'squad-handoff-v1-2-0 は消せませんでした' "$test_dir/err"
+grep -q 'オーナー・管理者' "$test_dir/err"
+clean_untouched
+echo 'PASS workspace: 消す権限がないスキルは残して案内を出し、ほかは消して止まらない'
+
+clean_case clean-read-fail
+echo 'agent list' >"$TEST_DB/fail"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+grep -q '片付けは行っていません' "$test_dir/err"
+if grep -q '? 消しますか' "$test_dir/err"; then exit 1; fi
+clean_case clean-read-fail-skill
+echo 'skill list' >"$TEST_DB/fail"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+grep -q '片付けは行っていません' "$test_dir/err"
+echo 'PASS workspace: 読み取りに失敗したら、何も消さず警告だけで止まらない'
+
+clean_case clean-none
+rm -f "$TEST_DB/skills/id-squad-handoff.json" "$TEST_DB/skills/id-squad-handoff-v1-0-0.json" "$TEST_DB/skills/id-squad-handoff-v1-0-5.json" "$TEST_DB/skills/id-squad-handoff-v1-2-0.json"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+if grep -q '共通スキル\|消しますか\|片付け' "$test_dir/err"; then exit 1; fi
+echo 'PASS workspace: 片付ける対象がなければ、何も出さず何も消さない'
+
+clean_case clean-bad-version
+clean_status 1.2
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes && ! -e $TEST_DB/calls ]]
+echo 'PASS workspace: バージョンの形が不正なら、CLI を呼ばず何も消さない'
