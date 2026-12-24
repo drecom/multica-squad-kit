@@ -100,10 +100,58 @@ saved_answers_extension() {
 	extension_fix_hint=' 拡張を直してから、同じ --saved-answers の実行をし直してください。'
 	choose_extension
 }
+saved_answers_mismatch() {
+	saved_answers_stop "保存済みの答えが今の一覧と合いません: $1" \
+		'引数なしの実行（`bash setup.sh`、または 1 行のコマンドを引数なしで）で、答えを選び直して保存してください。'
+}
+saved_answers_verify() {
+	local matches repos
+	case $1 in
+	ワークスペース)
+		jq -e --arg id "$workspace_id" 'any(.[]; .id==$id)' >/dev/null <<<"$saved_workspaces" ||
+			saved_answers_mismatch "ワークスペース「${workspace_name}」が一覧にありません。"
+		;;
+	プロジェクト)
+		if [[ -n $project_id ]]; then
+			jq -e --arg id "$project_id" --arg title "$project_name" 'any(.[]; .id==$id and .title==$title)' >/dev/null <<<"$saved_projects" ||
+				saved_answers_mismatch "プロジェクト「${project_name}」が一覧にありません。"
+		else
+			matches=$(jq -c --arg title "$project_name" '[.[]|select(.title==$title)]' <<<"$saved_projects")
+			[[ $(jq length <<<"$matches") == 1 ]] ||
+				saved_answers_mismatch "プロジェクト「${project_name}」と同じ名前のものが 1 つではありません。"
+			project_id=$(jq -r '.[0].id' <<<"$matches")
+		fi
+		;;
+	プロジェクトの区別) ;;
+	リポジトリ)
+		repos=$(read_list リポジトリ repo list)
+		repository_choices "$repos" "$saved_projects" "$project_id"
+		jq -e --argjson eligible "$eligible_repos" 'all(.[]; .repository as $name | any($eligible[]; .repository==$name))' >/dev/null <<<"$repositories" ||
+			saved_answers_mismatch '答えのリポジトリが、登録されていないか、ほかのプロジェクトで使われています。'
+		;;
+	メンバーの区別)
+		if squad_owned_by_other "$member_key"; then
+			saved_answers_mismatch "「${owned_squad_name}」はほかの人が作ったスクワッドです。"
+		fi
+		;;
+	スクワッドに入れる人間)
+		jq -e --arg id "$question_actor_id" 'any(.[]; .user_id==$id)' >/dev/null <<<"$question_people" ||
+			saved_answers_mismatch '自分がワークスペースのメンバーの一覧にいません。'
+		jq -e --argjson ids "$member_ids" '. as $members | $ids|all(.[]; . as $id | any($members[]; .user_id==$id))' >/dev/null <<<"$question_people" ||
+			saved_answers_mismatch '答えの人間が、ワークスペースのメンバーの一覧にいません。'
+		;;
+	使うランタイム)
+		check_runtime_tools || saved_answers_mismatch '答えのランタイムのコマンドが使えません。'
+		;;
+	*) die "保存済みの答えの「$1」の照合が定義されていません。" ;;
+	esac
+}
 saved_answers_resolve() {
-	local raw index row name field
+	local raw index row name field saved_workspaces saved_projects
 	raw=$(cat "$answers_file")
 	read_actor
+	saved_workspaces=$(read_list ワークスペース workspace list)
+	saved_projects=$(read_list プロジェクト project list)
 	question_squads=$(question_list スクワッド squad list)
 	question_people=$(read_list メンバー workspace member list)
 	question_number=0; question_offset=0; question_title_width=; question_titles=$question_order
@@ -114,7 +162,10 @@ saved_answers_resolve() {
 		name=${row%%$'\t'*}
 		field=${row#*$'\t'}
 		question_number=$((index - 1))
-		if jq -e --arg field "$field" 'has($field)' >/dev/null <<<"$raw"; then continue; fi
+		if jq -e --arg field "$field" 'has($field)' >/dev/null <<<"$raw"; then
+			saved_answers_verify "$name"
+			continue
+		fi
 		case $name in
 		使うランタイム) pick_runtimes "$saved_loaded" ;;
 		*) die "保存済みの答えに「${name}」がありません。" ;;

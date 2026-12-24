@@ -16,8 +16,10 @@ tree_sum() {
 }
 second_destination() {
  mkdir -p "$test_dir/state/ws-b"
- jq '.workspace_id="ws-b"|.workspace_name="Workspace B"|.project_name="Other project"|.project_id=""|.project_key="shop"' "$test_dir/state/ws-a/demo.json" >"$test_dir/state/ws-b/shop.json"
+ jq '.workspace_id="ws-b"|.workspace_name="Workspace B"|.project_name="Other project"|.project_id="project-b"|.project_key="shop"' "$test_dir/state/ws-a/demo.json" >"$test_dir/state/ws-b/shop.json"
  cp "$test_dir/state/ws-a/demo-membera.extensions.json" "$test_dir/state/ws-b/shop-membera.extensions.json"
+ printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-b","title":"Other project"}]' >"$test_dir/projects.json"
+ export TEST_PROJECTS_FILE="$test_dir/projects.json"
 }
 only_config_show() { [[ -z $(grep -v '|config show$' "$TEST_CALLS") ]]; }
 question_titles_asked() { grep '^? ' "$test_dir/err" | sed 's/^? //; s/ .*//'; }
@@ -223,3 +225,86 @@ printf '1\nyes\n' >"$test_dir/input"
 /bin/bash "$test_dir/package/setup.sh" --no-checkout --saved-answers <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"
 grep -q TEST-project-prepared "$test_dir/out"
 echo 'PASS saved: --saved-answers は 1 回だけ、--extension とは一緒に使えず、--no-checkout とは使える'
+
+mismatch() {
+ local reason=$1
+ : >"$TEST_CALLS"
+ tree_before=$(tree_sum)
+ printf '1\nyes\n' >"$test_dir/input"
+ if saved_run; then exit 1; fi
+ grep -qF "保存済みの答えが今の一覧と合いません: $reason" "$test_dir/err"
+ grep -qF '引数なしの実行（`bash setup.sh`、または 1 行のコマンドを引数なしで）で、答えを選び直して保存してください。' "$test_dir/err"
+ ! grep -qE ' (create|update|add|delete|set)( |$)' "$TEST_CALLS"
+ ! grep -q 'agent list' "$TEST_CALLS"
+ ! grep -q TEST-project-prepared "$test_dir/out"
+ [[ $(tree_sum) == "$tree_before" ]]
+}
+edit_answers() { jq "$1" "$test_dir/state/ws-a/demo.json" >"$test_dir/answers.json" && cp "$test_dir/answers.json" "$test_dir/state/ws-a/demo.json"; }
+
+fresh
+printf '%s\n' '[{"id":"ws-z","name":"Workspace Z"}]' >"$test_dir/workspaces.json"
+TEST_WORKSPACES_FILE="$test_dir/workspaces.json" mismatch 'ワークスペース「Workspace A」が一覧にありません。'
+fresh
+printf '%s\n' '[{"id":"project-z","title":"Existing project"}]' >"$test_dir/mismatch-projects.json"
+TEST_PROJECTS_FILE="$test_dir/mismatch-projects.json" mismatch 'プロジェクト「Existing project」が一覧にありません。'
+fresh
+edit_answers '.project_id=""'
+printf '%s\n' '[]' >"$test_dir/mismatch-projects.json"
+TEST_PROJECTS_FILE="$test_dir/mismatch-projects.json" mismatch 'プロジェクト「Existing project」と同じ名前のものが 1 つではありません。'
+fresh
+edit_answers '.project_id=""'
+printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-c","title":"Existing project"}]' >"$test_dir/mismatch-projects.json"
+TEST_PROJECTS_FILE="$test_dir/mismatch-projects.json" mismatch 'プロジェクト「Existing project」と同じ名前のものが 1 つではありません。'
+echo 'PASS saved-mismatch: ワークスペースとプロジェクトが今の一覧と合わないときは、何も登録せず引数なしの実行を案内する'
+
+fresh
+edit_answers '.project_id=""'
+printf '1\nyes\n' >"$test_dir/input"
+saved_run
+grep -q TEST-project-prepared "$test_dir/out"
+jq -e '.project_id=="project-a"' "$test_dir/state/ws-a/demo.json" >/dev/null
+echo 'PASS saved-mismatch: project_id が空の答えは、同じ名前のプロジェクトが 1 つなら、その ID を使い保存する答えにも書く'
+
+fresh
+mv "$test_dir/state/ws-a/demo.json" "$test_dir/state/ws-a/other.json"
+mv "$test_dir/state/ws-a/demo-membera.extensions.json" "$test_dir/state/ws-a/other-membera.extensions.json"
+: >"$TEST_CALLS"
+printf '1\nyes\n' >"$test_dir/input"
+if saved_run; then exit 1; fi
+grep -qF '使える保存済みの答えがありません。' "$test_dir/err"
+grep -qF '引数なしの実行（`bash setup.sh`、または 1 行のコマンドを引数なしで）で、答えを保存してください。' "$test_dir/err"
+grep -qF '警告: 保存済みの答えのうち 1 件は' "$test_dir/err"
+only_config_show
+echo 'PASS saved-mismatch: 置き場の名前が答えと合わないものは候補にせず、登録せずに止まる'
+
+fresh
+printf '%s\n' '[{"url":"https://github.com/example/one.git"}]' >"$test_dir/repos.json"
+TEST_REPOS_FILE="$test_dir/repos.json" mismatch '答えのリポジトリが、登録されていないか、ほかのプロジェクトで使われています。'
+fresh
+printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-x","title":"Busy project"}]' >"$test_dir/mismatch-projects.json"
+mkdir -p "$test_dir/resources"
+printf '%s\n' '[{"resource_type":"github_repo","resource_ref":{"url":"https://github.com/example/two"}}]' >"$test_dir/resources/project-x.json"
+TEST_PROJECTS_FILE="$test_dir/mismatch-projects.json" TEST_RESOURCES_DIR="$test_dir/resources" mismatch '答えのリポジトリが、登録されていないか、ほかのプロジェクトで使われています。'
+echo 'PASS saved-mismatch: リポジトリの登録が消えたとき、ほかのプロジェクトが使っているときは、何も登録せず止まる'
+
+fresh
+printf '%s\n' '[{"id":"squad-a","name":"DEMO-MEMBERA"}]' >"$test_dir/squads.json"
+TEST_SQUADS_FILE="$test_dir/squads.json" TEST_SQUAD_OWNER=member-z mismatch '「DEMO-MEMBERA」はほかの人が作ったスクワッドです。'
+printf '1\nyes\n' >"$test_dir/input"
+TEST_SQUADS_FILE="$test_dir/squads.json" saved_run
+grep -q TEST-project-prepared "$test_dir/out"
+echo 'PASS saved-mismatch: 自分が作っていないスクワッドがあるときだけ止まる'
+
+fresh
+printf '%s\n' '{"id":"member-z","name":"Member Z","email":"z@example.test"}' >"$test_dir/profile.json"
+TEST_PROFILE_FILE="$test_dir/profile.json" mismatch '自分がワークスペースのメンバーの一覧にいません。'
+fresh
+edit_answers '.member_ids=["member-a","member-zz"]'
+mismatch '答えの人間が、ワークスペースのメンバーの一覧にいません。'
+echo 'PASS saved-mismatch: 自分か答えの人間がメンバーの一覧にいないときは、何も登録せず止まる'
+
+fresh
+edit_answers '.runtimes=["claude"]'
+TEST_CLAUDE_VERSION='1.0.0 (Claude Code)' mismatch '答えのランタイムのコマンドが使えません。'
+grep -qF '2.1.354' "$test_dir/err"
+echo 'PASS saved-mismatch: 答えのランタイムのコマンドが使えないときは、何も登録せず止まる'

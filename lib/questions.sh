@@ -174,8 +174,17 @@ key_default() {
 	if valid_key "$value"; then printf '%s' "$value"; fi
 	return 0
 }
+squad_owned_by_other() {
+	local matches existing
+	owned_squad_name=$(printf '%s-%s' "$project_key" "$1" | LC_ALL=C tr '[:lower:]' '[:upper:]')
+	squad_named "$question_squads" "$owned_squad_name"
+	[[ $(jq length <<<"$matches") == 1 ]] || return 1
+	existing=$(mc squad get "$(jq -r '.[0].id' <<<"$matches")" --output json) || die 'スクワッドの所有者を取得できませんでした。'
+	jq -e '(.creator_id|type=="string" and length>0)' >/dev/null <<<"$existing" || die 'スクワッドの所有者の応答が不正です。'
+	[[ $(jq -r '.creator_id' <<<"$existing") != "$question_actor_id" ]]
+}
 ask_key() {
-	local default=$1 previous=$2 kind=$3 matches existing candidate
+	local default=$1 previous=$2 kind=$3
 	if [[ -n $previous ]] && valid_key "$previous"; then default=$previous
 	elif [[ -n $previous ]]; then
 		question_notice="前回の目印「${previous}」は今の形に合いません。既存の一式は残し、今回の新しい名前を確認します。"; question_notice_kind=warning
@@ -186,17 +195,9 @@ ask_key() {
 			question_reject '英小文字で始まる英小文字と数字の2〜12文字にしてください。大文字・ハイフン・記号は使えません。'
 			continue
 		fi
-		if [[ $kind == member ]]; then
-			candidate=$(printf '%s-%s' "$project_key" "$answer" | LC_ALL=C tr '[:lower:]' '[:upper:]')
-			squad_named "$question_squads" "$candidate"
-			if [[ $(jq length <<<"$matches") == 1 ]]; then
-				existing=$(mc squad get "$(jq -r '.[0].id' <<<"$matches")" --output json) || die 'スクワッドの所有者を取得できませんでした。'
-				jq -e '(.creator_id|type=="string" and length>0)' >/dev/null <<<"$existing" || die 'スクワッドの所有者の応答が不正です。'
-				if [[ $(jq -r '.creator_id' <<<"$existing") != "$question_actor_id" ]]; then
-					question_reject "「${candidate}」はほかの人が作ったスクワッドです。別のメンバーの目印を入力してください。"
-					continue
-				fi
-			fi
+		if [[ $kind == member ]] && squad_owned_by_other "$answer"; then
+			question_reject "「${owned_squad_name}」はほかの人が作ったスクワッドです。別のメンバーの目印を入力してください。"
+			continue
 		fi
 		break
 	done
