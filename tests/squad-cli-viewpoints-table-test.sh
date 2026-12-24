@@ -136,3 +136,34 @@ done
 run_input "${inputs[7]}"
 [[ $(squad_cli_viewpoints_of_comments "$(<"$test_dir/table-comments.json")") == '{}' ]] || fail 'リーダーでない行が候補になった'
 echo 'PASS table: 対応表は、リーダーの行なら担当に関わらず同じ、リーダーでない行なら空'
+
+run_input "${inputs[0]}"
+base_comments=$(comments_by orchestrator)
+base_map=$(jq -cn --arg a "$a" --arg x "$x" --arg b "$b" --arg impl "$impl" '{($a): "code-reviewer", ($x): "code-reviewer", ($b): "qa", ($impl): "claude-implementer"}')
+
+waiting_of() {
+	SQUAD_CLI_VIEWPOINTS=$2 squad_cli_state test-issue "$1" "$leaders" | jq -c '.waiting | sort'
+}
+
+expect_waiting() {
+	local label=$1 filter=$2 map=$3 want=$4 comments got
+	comments=$(jq --arg a "$a" --arg x "$x" --arg b "$b" --arg impl "$impl" "$filter" <<<"$base_comments")
+	got=$(waiting_of "$comments" "$map") || fail "${label}: 待つロールを読めない"
+	[[ $got == "$want" ]] || fail "${label}: 待つロールが違う（期待 ${want}、実際 ${got}）"
+}
+
+unchanged=$(jq -cn --arg a "$a" --arg b "$b" '[$a, $b] | sort')
+swapped=$(jq -cn --arg x "$x" --arg b "$b" '[$x, $b] | sort')
+other_map=$(jq -c --arg x "$x" '.[$x] = "claude-implementer"' <<<"$base_map")
+failed_map=$(jq -c --arg impl "$impl" '.[$impl] = "code-reviewer"' <<<"$base_map")
+waited_map=$(jq -c --arg b "$b" '.[$b] = "code-reviewer"' <<<"$base_map")
+
+expect_waiting '代わりのロール（対照）: リーダーの行は数える' '.' "$base_map" "$swapped"
+expect_waiting '数えない: リーダーでない作者' '(.[] | select(.id == "retry") | .author_id) = $impl' "$base_map" "$unchanged"
+expect_waiting '数えない: 代わりのロールへのメンションがない' '(.[] | select(.id == "retry") | .content) |= sub("\\[@codex\\]\\(mention://agent/[^)]*\\) "; "")' "$base_map" "$unchanged"
+expect_waiting '数えない: 観点が違う' '.' "$other_map" "$unchanged"
+expect_waiting '数えない: 待つロールにない失敗したロール' '(.[] | select(.id == "retry") | .content) |= sub("代わりのロール: \\S+"; "代わりのロール: " + $impl)' "$failed_map" "$unchanged"
+expect_waiting '数えない: 回のスレッドの外（親がない）' '(.[] | select(.id == "retry")) |= del(.parent_id)' "$base_map" "$unchanged"
+expect_waiting '数えない: 回のスレッドの外（別のスレッド）' '. + [.[0] + {id: "other", created_at: "2026-12-01T00:00:30.000Z", content: "別の話"}] | (.[] | select(.id == "retry") | .parent_id) = "other"' "$base_map" "$unchanged"
+expect_waiting '数えない: 頼むロールがすでに待つロール' '(.[] | select(.id == "retry") | .content) |= (sub("\\[@codex\\]\\(mention://agent/[^)]*\\)"; "[@qa](mention://agent/" + $b + ")") | sub("代わりのロール: \\S+ \\S+"; "代わりのロール: " + $a + " " + $b))' "$waited_map" "$unchanged"
+echo 'PASS table: 担当がスクワッドのタスクで、代わりのロールの行を数えない 6 つの条件が、それぞれ待つロールを変えない'
