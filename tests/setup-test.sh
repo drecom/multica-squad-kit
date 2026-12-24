@@ -63,7 +63,7 @@ run_skill_only --skill-only
 grep -qF '✔ ワークスペース' "$test_dir/err"
 grep -qF '✔ 共通スキルのバージョン' "$test_dir/err"
 grep -qF 'セットアップを再実行' "$test_dir/err"
-! grep -qF '拡張のディレクトリ' "$test_dir/err"
+if grep -qF '拡張のディレクトリ' "$test_dir/err"; then exit 1; fi
 no_state
 [[ ! -e $TEMPLATE_AGENT_HOME ]]
 [[ $(cut -d'|' -f3 "$TEST_CALLS" | sort -u | tr '\n' ';') == 'auth status;config show;workspace list --output json;' ]]
