@@ -31,7 +31,7 @@ load_extension_inventory() {
 	previous='{"roles":[],"autopilots":""}'
 	if [[ -f $extension_inventory ]]; then
 		previous=$(cat "$extension_inventory") || die '拡張の管理対象を読めません。'
-		jq -e '(.roles|type=="array" and all(.[]; type=="string" and test("^[a-z]+(-[a-z]+)*$"))) and (.autopilots|type=="string")' >/dev/null <<<"$previous" || die '拡張の管理対象が不正です。'
+		jq -e '(.roles|type=="array" and all(.[]; type=="string" and test("^[a-z]+(-[a-z]+)*$"))) and (.autopilots|type=="string") and ((has("directory")|not) or .directory==null or (.directory|type=="string" and startswith("/")))' >/dev/null <<<"$previous" || die '拡張の管理対象が不正です。'
 	fi
 	if [[ -z ${extension_work:-} && $(jq '.roles|length' <<<"$previous") != 0 || -z ${extension_work:-} && $(jq -r '.autopilots' <<<"$previous") != '' ]]; then
 		mkdir -p "$kit_root/tmp"
@@ -59,6 +59,6 @@ save_extension_inventory() {
 	local definitions=''
 	[[ -z ${extension_dir:-} || ! -f $extension_dir/autopilots.md ]] || definitions=$(cat "$extension_dir/autopilots.md")
 	mkdir -p "${extension_inventory%/*}"
-	printf '%s' "$definitions" | jq -Rs --arg roles "${extension_current_roles:-}" '{roles:($roles|split(" ")|map(select(length>0))),autopilots:.}' >"$extension_inventory.new"
+	printf '%s' "$definitions" | jq -Rs --arg roles "${extension_current_roles:-}" --arg directory "${extension_dir:-}" '{roles:($roles|split(" ")|map(select(length>0))),autopilots:.,directory:(if $directory=="" then null else $directory end)}' >"$extension_inventory.new"
 	mv "$extension_inventory.new" "$extension_inventory"
 }
