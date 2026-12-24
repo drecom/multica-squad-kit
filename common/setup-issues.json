@@ -41,5 +41,11 @@
     "assignee": "actor",
     "label": "運用",
     "body": "次の、導入の確認で要確認になった項目か読み直せなかった項目を確認してください。定義と現在の設定を合わせてから、セットアップを再実行して確認してください。\n\n{{targets}}\n\n手順: [導入の確認]({{manual_url}}#導入の確認)"
+  },
+  "handoff-skill-place": {
+    "title": "共通スキルのバージョン {{version}} を置く",
+    "assignee": "actor",
+    "label": "運用",
+    "body": "SquadKit のセットアップが、共通スキルのバージョン {{version}} を作る権限がなく止まりました。ワークスペースのオーナーか管理者が、次のコマンドを実行して、このバージョンのスキルを置いてください。自分の PC のバージョンは上げず、スキルだけを置きます。\n\n```\ncurl -fsSL https://github.com/drecom/multica-squad-kit/releases/latest/download/install.sh | bash -s -- {{version}} --skill-only\n```\n\n置いたら、止まったメンバーにセットアップの再実行を頼み、このタスクを閉じてください。"
   }
 }

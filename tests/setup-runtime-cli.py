@@ -129,6 +129,9 @@ elif event == ('skill', 'import'):
     result = dict(status='created', skill=item)
 elif event == ('skill', 'create'):
     name = option('--name')
+    if (scenario / 'deny-skill-create').exists():
+        print('Forbidden: you do not have permission to create skills in this workspace', file=sys.stderr)
+        sys.exit(1)
     if any(item['name'] == name for item in db['skills']):
         print('Request conflict: a skill with this name already exists', file=sys.stderr)
         sys.exit(1)
@@ -268,7 +271,7 @@ elif event == ('issue', 'update'):
     if '--description-file' in args:
         result['description'] = content('--description-file')
 elif event == ('issue', 'list'):
-    issues = [i for i in db['issues'] if i['project_id'] == option('--project')]
+    issues = [i for i in db['issues'] if '--project' not in args or i['project_id'] == option('--project')]
     metadata = option('--metadata')
     if metadata:
         key, value = metadata.split('=', 1)

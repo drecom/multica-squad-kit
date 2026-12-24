@@ -30,6 +30,11 @@ kit_version=${TEST_TAG:-$(cat "$root/VERSION")}
 selected_repositories='[{"repository":"example/current"},{"repository":"example/added"}]'
 setup_removed_targets=${TEST_REMOVED:-[]}
 project_previous_repositories=${TEST_BEFORE:-null}
+if [[ -n ${TEST_PLACE:-} ]]; then
+	[[ -z ${TEST_PLACE_FAIL:-} ]] || printf '%s' "$TEST_PLACE_FAIL" >"$TEST_DB/fail-read"
+	request_skill_place "$kit_version"
+	exit 0
+fi
 setup_issue_rows='[]'; setup_issue_failures='[]'
 prepare_project_change_issues
 project_issue_completion
@@ -85,3 +90,26 @@ source "$root/lib/project-changes.sh"
 content=$(printf '%s\n' '## `Example/One`' '```text' '## `example/not-a-section`' '```' '### `example/not-a-repository`' '## `example/two`' '## `Example/One`')
 [[ $(project_verify_repositories "$(jq -nc --arg content "$content" '{content:$content}')") == '["example/one","example/two"]' ]]
 echo 'PASS changes: 検証スキルのリポジトリのセクションだけを読み、コードの中の見出しを対象にしない'
+
+new_case skill-place
+edit '.members=[{user_id:"member-x",name:"X",role:"member"},{user_id:"admin-y",name:"Y",role:"admin"},{user_id:"owner-z",name:"Z",role:"owner"}]'
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+count 1
+jq -e '.issues[0] | .metadata.squad_kit_task=="handoff-skill-place" and .metadata.squad_skill_place=="v9.8.7" and .assignee_id=="owner-z" and .project_id=="project-a" and .status=="todo"' "$TEST_DB/db.json" >/dev/null
+grep -qF '共通スキルのバージョン v9.8.7 を置く' "$test_dir/err"
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+count 1
+TEST_PLACE=1 TEST_TAG=v9.8.8 run
+count 2
+echo 'PASS changes: スキルを置くタスクを、オーナーの担当で、バージョンごとに 1 件だけ作る'
+
+new_case skill-place-admin
+edit '.members=[{user_id:"member-x",name:"X",role:"member"},{user_id:"admin-y",name:"Y",role:"admin"}]'
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+jq -e '.issues | length==1 and .[0].assignee_id=="admin-y"' "$TEST_DB/db.json" >/dev/null
+echo 'PASS changes: オーナーがいなければ管理者の担当で、スキルを置くタスクを作る'
+
+new_case skill-place-unreadable
+TEST_PLACE=1 TEST_PLACE_FAIL='workspace member' TEST_TAG=v9.8.7 run
+jq -e '.issues | length==1 and .[0].assignee_id=="member-a"' "$TEST_DB/db.json" >/dev/null
+echo 'PASS changes: メンバーを読めないときは、実行した人の担当でスキルを置くタスクを作る'

@@ -1,18 +1,24 @@
 setup_issue_error() { printf '%s\n' "$*" >&2; return 1; }
 
 setup_issue_description() {
-	jq -r --arg repository "$2" --arg manual_url "$3" --argjson targets "$4" '
-		.body | split("{{repository}}") | join($repository) | split("{{manual_url}}") | join($manual_url) |
+	jq -r --arg repository "$2" --arg manual_url "$3" --argjson targets "$4" --arg version "${5:-}" '
+		.body | split("{{repository}}") | join($repository) | split("{{version}}") | join($version) | split("{{manual_url}}") | join($manual_url) |
 		split("{{targets}}") | join($targets|map("- "+.)|join("\n"))
 	' <<<"$1"
 }
 
 setup_issue_list() {
-	local kind=$1 page count offset=0 issues='[]'
+	local kind=$1
+	setup_issue_read "${kind:+squad_kit_task=$kind}" --project "$project_id"
+}
+
+setup_issue_read() {
+	local metadata=$1 page count offset=0 issues='[]'
 	local -a filter=()
-	[[ -z $kind ]] || filter=(--metadata "squad_kit_task=$kind")
+	shift
+	[[ -z $metadata ]] || filter=(--metadata "$metadata")
 	while :; do
-		page=$(mc issue list --project "$project_id" ${filter[@]+"${filter[@]}"} --limit 100 --offset "$offset" --output json) || { setup_issue_error '起票済みのタスクを読めませんでした。'; return 1; }
+		page=$(mc issue list ${@+"$@"} ${filter[@]+"${filter[@]}"} --limit 100 --offset "$offset" --output json) || { setup_issue_error '起票済みのタスクを読めませんでした。'; return 1; }
 		jq -e '(.issues|type=="array") and all(.issues[];
 			(.id|type=="string" and length>0) and (.identifier|type=="string" and length>0) and
 			(.title|type=="string") and (.status|type=="string") and
@@ -140,4 +146,33 @@ ensure_setup_issue() (
 		permission=$(setup_issue_permission_found "$issue" "$repository")
 	fi
 	printf '%s\n%s\n%s\n' "$rows" "$issue" "$stored_targets" | jq -sc --arg action "$action" --argjson permission "$permission" '. as [$rows,$issue,$targets] | $rows+[$issue | {id,identifier,title,action:$action,permission:$permission,targets:$targets}]'
+)
+
+ensure_skill_place_issue() (
+	umask 077
+	local version=$1 assignee=$2 definition title label_id result issue id work
+	local -a scope=()
+	[[ -n $assignee ]] || { setup_issue_error 'タスクの担当 ID がありません。'; return 1; }
+	definition=$(jq -ce '.["handoff-skill-place"] | select(type=="object")' "$root/common/setup-issues.json") || { setup_issue_error 'タスクの種類が定義にありません。'; return 1; }
+	title=$(jq -r --arg version "$version" '.title | split("{{version}}") | join($version)' <<<"$definition") || return 1
+	result=$(setup_issue_read "squad_skill_place=$version") || return 1
+	issue=$(jq -c --arg version "$version" '[.[] | select(.metadata.squad_skill_place==$version)][0] // empty' <<<"$result") || return 1
+	if [[ -n $issue ]]; then
+		jq -c '[{id,identifier,title,action:"existing"}]' <<<"$issue"
+		return 0
+	fi
+	result=$(mc label list --resource-type issue --output json) || { setup_issue_error 'タスクのラベルを読めませんでした。'; return 1; }
+	label_id=$(jq -er --arg name "$(jq -r '.label' <<<"$definition")" '[.[] | select(.name==$name)] | select(length==1) | .[0].id | select(type=="string" and length>0)' <<<"$result") || { setup_issue_error 'タスクのラベルを一つに決められません。'; return 1; }
+	[[ -z ${project_id:-} ]] || scope=(--project "$project_id")
+	mkdir -p "$root/tmp" || return 1
+	work=$(mktemp -d "$root/tmp/setup-issue.XXXXXX") || return 1
+	trap 'rm -rf -- "$work"' EXIT
+	setup_issue_description "$definition" '' '' '[]' "$version" >"$work/description" || return 1
+	issue=$(mc issue create --title "$title" --description-file "$work/description" ${scope[@]+"${scope[@]}"} --assignee-id "$assignee" --status backlog --allow-duplicate --output json) || { setup_issue_error 'タスクを作れませんでした。'; return 1; }
+	id=$(jq -er 'select((.identifier|type=="string" and length>0) and (.status|type=="string")) | .id | select(type=="string" and length>0)' <<<"$issue") || { setup_issue_error 'タスク作成の応答が不正です。'; return 1; }
+	mc issue metadata set "$id" --key squad_skill_place --value "$version" --type string >/dev/null || { setup_issue_error 'タスクのバージョンのマークを書けませんでした。'; return 1; }
+	mc issue metadata set "$id" --key squad_kit_task --value handoff-skill-place --type string >/dev/null || { setup_issue_error 'タスクの種類のマークを書けませんでした。'; return 1; }
+	mc issue label add "$id" "$label_id" >/dev/null || { setup_issue_error 'タスクのラベルを書けませんでした。'; return 1; }
+	mc issue status "$id" todo >/dev/null || { setup_issue_error 'タスクの状態を書けませんでした。'; return 1; }
+	jq -c '[{id,identifier,title,action:"created"}]' <<<"$issue"
 )

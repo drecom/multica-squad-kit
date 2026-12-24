@@ -236,6 +236,64 @@ PY
   check_setup_order
   continue
  fi
+ if [[ $runtime_part == skill-denied ]]; then
+  cp "$scenario_dir/input" "$scenario_dir/input-existing"
+  printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\nyes\n' "$choice" >"$scenario_dir/input-new"
+  jq -c .projects "$scenario_dir/db.json" >"$scenario_dir/projects.json"
+  jq '.projects=[] | .issues=[] | .members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"admin-b",name:"Admin",role:"admin"}]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  new_version=v99.0.0
+  printf '%s\n' "$new_version" >"$test_dir/package/VERSION"
+  (
+   cd "$test_dir/package"
+   rm MANIFEST
+   manifest_files=()
+   while IFS= read -r file; do manifest_files+=("$file"); done < <(find . -type f | LC_ALL=C sort)
+   shasum -a 256 "${manifest_files[@]}" >"$test_dir/new-manifest"
+  )
+  cp "$test_dir/new-manifest" "$test_dir/package/MANIFEST"
+  : >"$scenario_dir/deny-skill-create"
+  snapshot_host() { (cd "$scenario_dir" && while IFS= read -r file; do shasum -a 256 "$file"; done < <(find host -type f | LC_ALL=C sort)); }
+  snapshot_db() { jq -S 'del(.issues)' "$scenario_dir/db.json"; }
+  snapshot_host >"$scenario_dir/host-before"
+  snapshot_db >"$scenario_dir/db-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-new" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  grep -qF '共通スキルのバージョンを作る権限がありません' "$scenario_dir/err"
+  grep -qF '何も変更していません' "$scenario_dir/err"
+  grep -qF "共通スキルのバージョン $new_version を置く" "$scenario_dir/err"
+  jq -es --arg v "$new_version" 'all(.[]; (.[0:3]!=["skill","files","upsert"]) and (.[0:2]!=["skill","update"]) and (.[0:3]!=["agent","skills","set"]) and (.[0:2]!=["project","create"]) and (.[0:2]!=["agent","create"]) and (.[0:2]!=["agent","update"])) and
+   ([.[] | select(.[0:2]==["issue","create"])] | length==1 and all(.[]; index("--project")==null)) and
+   ([.[] | select(.[0:2]==["issue","list"])] | length>=1 and all(.[]; index("--project")==null))' "$scenario_dir/calls.jsonl" >/dev/null
+  jq -e '[.labels[] | select(.name=="運用")] | length==1' "$scenario_dir/db.json" >/dev/null
+  jq -e --arg v "$new_version" '.issues | length==1 and .[0].metadata.squad_kit_task=="handoff-skill-place" and .[0].metadata.squad_skill_place==$v and
+   .[0].project_id==null and .[0].assignee_id=="admin-b" and .[0].status=="todo" and (.[0].labels|length)==1 and
+   (.[0].description|contains($v) and contains("--skill-only") and contains("releases/latest/download/install.sh"))' "$scenario_dir/db.json" >/dev/null
+  jq --slurpfile projects "$scenario_dir/projects.json" '.projects=$projects[0]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  snapshot_db >"$scenario_dir/db-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-existing" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  jq -e '.issues|length==1' "$scenario_dir/db.json" >/dev/null
+  if jq -es 'any(.[]; .[0:2]==["issue","create"] or .[0:2]==["project","create"] or .[0:2]==["skill","update"] or .[0:3]==["agent","skills","set"])' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
+  grep -qF '共通スキルのバージョン '"$new_version"' を置く' "$scenario_dir/err"
+  jq '.issues=[]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-existing" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  jq -e '.issues | length==1 and .[0].project_id=="projects-1" and .[0].assignee_id=="admin-b"' "$scenario_dir/db.json" >/dev/null
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  echo "PASS setup skill denied: $selected はスキルを作る権限がないと何も変えずに止まり、管理者へのタスクをバージョンごとに 1 件だけ作る"
+  continue
+ fi
  if [[ $runtime_part == record-link ]]; then
   record_path=$scenario_dir/host/bin/kit-version
   cp "$record_path" "$scenario_dir/record-target"
@@ -337,8 +395,7 @@ PY
   assert_no_rejected_calls
   ! grep -qF '更新を飛ばしました' "$scenario_dir/err"
   ! grep -qF '更新できる人でないので' "$scenario_dir/out"
-  jq -e 'all(.issues[]; .metadata.squad_kit_task!="handoff-skill-update") and
-   any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
+  jq -e 'any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
    any(.skills[]; .name=="demo-verify" and (.content|contains("前からある検証手順")))' "$scenario_dir/db.json" >/dev/null
   jq -e '([.skills[] | select(.name|test("^squad-handoff-v[0-9]+-[0-9]+-[0-9]+$")) | .id]) as $ids |
    (.skills[] | select(.name=="squad-handoff")) == {id:"skills-old-handoff",name:"squad-handoff",description:"old",content:"older content",created_by:"creator",config:{},files:[]} and
