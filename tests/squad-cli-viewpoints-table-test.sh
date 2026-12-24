@@ -4,7 +4,6 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 
-# 入口ごとに、代わりのロールの対応表を読むか、入力ごとにどう終わるかを 1 つの表で確かめる
 fail() { echo "失敗: ${0##*/}: $*" >&2; exit 1; }
 
 x=agent-x
@@ -33,7 +32,6 @@ comments_by() {
 			content: ("[@codex](mention://agent/" + $x + ") 頼み直します。\n\n" + $sub)}]'
 }
 
-# 入力: 名前、担当、実行者、行を書く人、壊すファイル
 inputs=(
 	'担当がスクワッド|squad|b|orchestrator|'
 	'担当がロールで実行者がリーダーでない|agent|b|orchestrator|'
@@ -45,7 +43,6 @@ inputs=(
 	'行をリーダーでないエージェントが書いた|agent|b|agent-impl|'
 )
 
-# 入口と、その入口が使う呼び出し。読む入口は read、読まない入口は skip
 entries=(
 	'ci-check|skip|second_line'
 	'ci-now|skip|squad_author'
@@ -97,8 +94,8 @@ run_input() {
 	comments_by "$writer" >"$test_dir/table-comments.json"
 }
 
-declare -A baseline
 for entry in "${entries[@]}"; do
+	squad_result=
 	IFS='|' read -r label mode what <<<"$entry"
 	for spec in "${inputs[@]}"; do
 		IFS='|' read -r name _ <<<"$spec"
@@ -120,22 +117,16 @@ for entry in "${entries[@]}"; do
 		fi
 		[[ $what != scope || $unreadable == 1 ]] || [[ $out == '読む範囲: 従う' ]] || fail "${label} / ${name}: 従うと出さなかった: $out"
 		((code == 0)) || fail "${label} / ${name}: 終了 ${code}（標準エラー: $(<"$test_dir/table-error")）"
-		# 読める入力は、担当がスクワッドのときと同じ結果になる。行を書いたのがリーダーでなければ、行がないときと同じ結果になる
-		if [[ $name == 行をリーダーでないエージェントが書いた ]]; then
-			key=none
-		else
-			key=lead
-		fi
+		[[ $name != 行をリーダーでないエージェントが書いた ]] || continue
 		if [[ $name == 担当がスクワッド ]]; then
-			baseline[$label/$key]=$out
-		elif [[ $key == lead && -n ${baseline[$label/lead]+x} ]]; then
-			[[ $out == "${baseline[$label/lead]}" ]] || fail "${label} / ${name}: 担当がスクワッドのときと結果が違う"
+			squad_result=$out
+		else
+			[[ $out == "$squad_result" ]] || fail "${label} / ${name}: 担当がスクワッドのときと結果が違う"
 		fi
 	done
 	echo "PASS table: ${label}（${mode}）"
 done
 
-# 対応表そのもの: 読める 4 つの入力は同じ表になり、リーダーでない行は空の表になる
 for spec in "${inputs[@]:0:4}"; do
 	run_input "$spec"
 	map=$(squad_cli_viewpoints_of_comments "$(<"$test_dir/table-comments.json")") || fail "対応表を読めない: $spec"
