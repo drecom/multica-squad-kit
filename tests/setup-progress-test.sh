@@ -125,8 +125,7 @@ ui_steps_begin err 2 "手順 一" "手順 二"
 ui_steps_notice_file=$(mktemp "$1/tmp/${2}/notice.XXXXXX")
 trap ui_steps_cleanup EXIT
 ui_phase_start 1
-printf '%s\n' '{"title":"Dropped check membera","scope":"member"}' >"$1/tmp/${2}/dropped.json"
-autopilot_report_dropped "$1/tmp/${2}/dropped.json"
+autopilot_notice_dropped "Dropped check membera" mark ""
 ui_phase_done "値 一"
 ui_phase_start 2
 ui_phase_done "値 二"

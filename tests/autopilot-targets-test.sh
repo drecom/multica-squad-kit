@@ -482,7 +482,8 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
  printf '\n' >>"$root/common/autopilots.md"
  sed -n '/^## Marked /,/^<!-- ENDIF -->$/p' "$project_work/known.with-mark" | sed '$d' >>"$root/common/autopilots.md"
- (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/same-name-err"
+ { cat "$root/common/autopilots.md"; tail -c "+$(($(wc -c <"$project_work/known.base")+1))" "$project_work/known.with-mark"; } >"$project_work/known.with-mark-same"
+ (autopilots_known_source=$project_work/known.with-mark-same; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/same-name-err"
  cp "$project_work/autopilots.backup" "$root/common/autopilots.md"
  [[ ! -s $test_dir/same-name-err ]]
  sed "s/^<!-- IF $old_key -->\$/<!-- IF $old_key qa -->/" "$project_work/known.with-mark" >"$project_work/known.multi"
@@ -514,9 +515,109 @@ for old_key in security-reviewer planner; do
  grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/interp-err"
  cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
  printf '\n## Both %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.usage-monitor.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nnew\n```\n' "$old_key" >>"$root/common/autopilots.md"
- (autopilots_known_source=$project_work/known.both; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/both-same-err"
+ { cat "$root/common/autopilots.md"; tail -c "+$(($(wc -c <"$project_work/known.base")+1))" "$project_work/known.both"; } >"$project_work/known.both-same"
+ (autopilots_known_source=$project_work/known.both-same; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/both-same-err"
  cp "$project_work/autopilots.backup" "$root/common/autopilots.md"
  [[ ! -s $test_dir/both-same-err ]]
 done
 echo 'PASS autopilot-targets: マークも担当も古い定義と、名前に古いロールの差し込みがある定義は、止まらず名前つきで通知し、同じ名前の定義が今あれば通知しない'
+ui_notice() { return 1; }
+sec() { printf '## %s\n\n- 範囲: `%s`\n- 担当: {{agent.%s.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\n%s\n```\n\n' "$1" "$2" "$3" "${4:-x}"; }
+mark() { printf '<!-- IF %s -->\n' "$1"; }
+endmark() { printf '<!-- ENDIF -->\n'; }
+otherwise() { printf '<!-- ELSE -->\n'; }
+old=security-reviewer
+cp "$root/common/autopilots.md" "$project_work/table.base"
+{
+ cat "$project_work/table.base"
+ printf '\n'
+ sec 'Rs4 Long {{repository}}' repository usage-monitor
+ sec 'Rw Long {{member_key}}' member usage-monitor
+ sec 'Rs2 Long {{member_key}}' member usage-monitor
+ sec 'Rs3 Long {{repository}}' repository usage-monitor
+ sec 'Rs1 {{member_key}}' member usage-monitor
+ sec 'Rs5 {{member_key}}' member usage-monitor
+ mark qa; sec 'Rs6 {{member_key}}' member usage-monitor; endmark
+ sec 'Rt owner' member usage-monitor
+ sec 'Rt3 owner' member usage-monitor
+ sec 'Rv1 demo {{repository}}' repository usage-monitor
+ sec 'Rt2 owner' member usage-monitor
+ sec 'Rv2 demo {{repository}}' repository usage-monitor
+} >"$project_work/table.common"
+{
+ sec 'Ra {{member_key}}' member usage-monitor
+ sec 'Rb {{repository}}' repository usage-monitor
+ sec 'Ra2 {{member_key}}' member qa
+ mark usage-monitor; sec 'Rq {{member_key}}' member usage-monitor; endmark
+ mark qa; sec 'Rq2 {{member_key}}' member qa; endmark
+ mark "$old usage-monitor"; sec 'Rp {{member_key}}' member usage-monitor; endmark
+ sec 'Rr {{member_key}}' member usage-monitor "{{agent.$old.name}}"
+ mark "$old"; sec 'Rn1 {{member_key}}' member usage-monitor; otherwise; sec 'Rn2 {{member_key}}' member usage-monitor; endmark
+ mark "$old"; sec 'Rc {{member_key}}' member usage-monitor; endmark
+ mark "$old"; sec 'Rd {{repository}}' repository usage-monitor; endmark
+ mark usage-monitor; mark "$old"; sec 'Ro {{member_key}}' member usage-monitor; endmark; endmark
+ mark "$old"; mark usage-monitor; sec 'Ro2 {{member_key}}' member usage-monitor; endmark; endmark
+ mark "$old planner"; sec 'Rpp {{member_key}}' member usage-monitor; endmark
+ sec 'Re {{member_key}}' member "$old"
+ sec 'Rf {{repository}}' repository "$old"
+ mark "$old"; sec 'Rg {{member_key}}' member "$old"; endmark
+ mark "$old"; sec 'Rh {{repository}}' repository "$old"; endmark
+ mark "$old"; sec "Rk {{member_key}} {{agent.$old.name}}" member usage-monitor; endmark
+ sec "Rl {{member_key}} {{agent.$old.name}}" member "$old"
+ sec 'Rs4 {{repository}}' repository "$old"
+ sec 'Rw {{repository}}' repository "$old"
+ sec "Ri {{member_key}} {{agent.$old.name}}" member usage-monitor
+ sec "Rj {{agent.$old.name}} {{repository}}" repository usage-monitor
+ sec 'Rm {{member_key}} {{no_such_key}}' member usage-monitor
+ mark "$old"; sec 'Rs2 {{repository}}' repository usage-monitor; endmark
+ mark "$old"; sec 'Rs3 {{repository}}' repository usage-monitor; endmark
+ mark "$old"; sec 'Rs1 {{member_key}}' member usage-monitor; endmark
+ sec 'Rs5 {{member_key}}' member "$old"
+ mark "$old"; sec 'Rs6 {{member_key}}' member usage-monitor; endmark
+ mark "$old"; sec 'Rt {{member_key}}' member usage-monitor; endmark
+ mark "$old"; sec 'Rt3 {{member_key}}' member "$old"; endmark
+ mark "$old"; sec 'Rv1 {{project_key}} {{repository}}' repository usage-monitor; endmark
+ sec 'Rt2 {{member_key}}' member "$old"
+ sec 'Rv2 {{project_key}} {{repository}}' repository "$old"
+} >"$project_work/table.record"
+{ cat "$project_work/table.common"; cat "$project_work/table.record"; } >"$project_work/table.source"
+cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
+cp "$project_work/table.common" "$root/common/autopilots.md"
+(autopilots_known_source=$project_work/table.source; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/table-err"
+cp "$project_work/autopilots.backup" "$root/common/autopilots.md"
+notice_line() {
+ local text
+ case $1 in
+  mark) text='以前の拡張の記録の条件のマークに今は無いロールのキーがあるため対象から外しました' ;;
+  agent) text="以前の拡張の記録のロール ${old} は今は無いため対象から外しました" ;;
+  *) text='以前の拡張の記録の名前を展開できないため対象から外しました' ;;
+ esac
+ printf '%s。オートパイロット「%s」の登録済みの同じ名前のものは更新も一時停止もされません。不要なら手で止めてください（%s）\n' "$text" "$2" "$test_dir/record.json"
+}
+{
+ for name in 'Rn1 owner' 'Rc owner' Rd 'Ro owner' 'Ro2 owner' 'Rpp owner' 'Rg owner' Rh "Rk {{member_key}} {{agent.$old.name}}" Rs2 Rs3; do notice_line mark "$name"; done
+ for name in 'Re owner' Rf "Rl {{member_key}} {{agent.$old.name}}" Rs4 Rw; do notice_line agent "$name"; done
+ for name in "Ri {{member_key}} {{agent.$old.name}}" "Rj {{agent.$old.name}} {{repository}}" 'Rm {{member_key}} {{no_such_key}}'; do notice_line name "$name"; done
+} | sort >"$test_dir/table-expected"
+sort "$test_dir/table-err" >"$test_dir/table-actual"
+cmp "$test_dir/table-expected" "$test_dir/table-actual"
+[[ $(wc -l <"$test_dir/table-err") -eq 19 ]]
+jq -e '[.[]|select(.current|not)|.title]|sort == (["Ra owner","Rb ","Ra2 owner","Rq owner","Rq2 owner","Rp owner","Rr owner","Rn2 owner"]|sort)' "$project_work/autopilots.known" >/dev/null
+jq -e 'all(.[]; .title|contains("{{")|not)' "$project_work/autopilots.known" >/dev/null
+echo 'PASS autopilot-targets: 古いキーが残る以前の拡張の記録の 35 種類のセクションを 1 つの記録に並べて 1 回準備すると、対象 8・通知 19・引き継ぎ 8 になり、標準エラーは名前つきの通知 19 行だけで、known に差し込みの残る名前がない'
+
+mkdir -p "$project_work/stop-root/common"
+[[ ! -f $root/extension-autopilot-targets.json ]] || cp "$root/extension-autopilot-targets.json" "$project_work/stop-root/"
+{
+ cat "$project_work/table.base"
+ printf '\n'
+ mark qa; sec "Ru {{agent.$old.name}}" member usage-monitor; endmark
+} >"$project_work/stop-root/common/autopilots.md"
+if (unset autopilots_known_source; root=$project_work/stop-root; prepare_autopilots) >/dev/null 2>"$test_dir/stop-plain-err"; then exit 1; fi
+{ cat "$project_work/stop-root/common/autopilots.md"; sec 'Rx {{member_key}}' member usage-monitor; } >"$project_work/stop-root.source"
+if (autopilots_known_source=$project_work/stop-root.source; root=$project_work/stop-root; extension_inventory=$test_dir/record.json; prepare_autopilots) >/dev/null 2>"$test_dir/stop-record-err"; then exit 1; fi
+grep -qF 'オートパイロットの名前を展開できませんでした。' "$test_dir/stop-plain-err"
+grep -qF 'オートパイロットの名前を展開できませんでした。' "$test_dir/stop-record-err"
+[[ $(wc -l <"$test_dir/stop-plain-err") -eq 1 && $(wc -l <"$test_dir/stop-record-err") -eq 1 ]]
+echo 'PASS autopilot-targets: 今の定義の名前を展開できないときは、記録があってもなくても同じ文で止まり、jq の行は出ない'
 )
