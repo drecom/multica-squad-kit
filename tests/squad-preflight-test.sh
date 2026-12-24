@@ -225,10 +225,6 @@ notice_setup() {
 	notice_key="$(jq -r ".[0][0].daemon_id" "$root/tests/fixtures/cli/runtime-list.json")@v1.10.0"
 }
 notice_calls() { jq -c --arg cmd "$1" 'select(.[0:2] == ($cmd | split(" ")))' "$test_dir/calls.jsonl"; }
-assert_notice_warning() {
-	[[ $(wc -l <"$test_dir/err") -eq 1 ]]
-	grep -qF 'squad-preflight: 新しいバージョンの知らせを作れませんでした（' "$test_dir/err"
-}
 
 notice_setup
 run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
