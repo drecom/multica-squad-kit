@@ -57,3 +57,56 @@ grep -q 'TEST-project-prepared' "$test_dir/out"
 jq -e '.schema==1 and .workspace_id=="ws-a" and .project_key=="demo"' "$TEMPLATE_STATE_ROOT/ws-a/demo.json" >/dev/null
 cmp "$TEMPLATE_STATE_ROOT/ws-a/other.json" "$test_dir/other-answer"
 echo 'PASS manual: 入れ直しで対象の保存済み回答を片付けると設定が成功し、別プロジェクトの回答を保つ'
+
+python3 - "$root" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+manual = (root / 'manual.md').read_text()
+changelog = (root / 'CHANGELOG.md').read_text()
+
+def section(text, heading):
+    level = heading.split(' ')[0]
+    body = text.split('\n' + heading + '\n')[1]
+    return re.split(r'\n#{1,%d} ' % len(level), body)[0]
+
+update = section(manual, '## 更新と、途中で止まったあとの再実行')
+stopped = section(manual, '### 止まったときに見ること')
+rollback = section(manual, '### 監視スクリプトと共通スキルのバージョンを戻す')
+admin = section(manual, '### 共通スキルのバージョンを管理者が置く')
+
+for needle in (
+    'squad-handoff-v<主>-<副>-<修正>',
+    'squad-handoff-v1-10-0',
+    'ホストの準備より前に行う',
+    'ほかのプロジェクトのロールも含む',
+    '名前にバージョンのない `squad-handoff` は、セットアップが変えない',
+    '自分で閉じる',
+    '消すかを聞き',
+):
+    assert needle in update, needle
+assert 'GITHUB_TOKEN' not in update
+assert '共通スキルは、実行した配布物のバージョンのタグの URL から更新する' not in update
+
+for needle in ('--skill-only', 'curl -fsSL', '共通スキルのバージョン X を置く', '実行した人のホストのバージョンは上がらない'):
+    assert needle in admin, needle
+assert re.search(r'install\.sh \| bash -s -- v\d+\.\d+\.\d+ --skill-only', admin)
+
+for needle in ('共通スキルを作る権限がありません', '付け替えられなかったロール', '複数のバージョンが付いている'):
+    assert needle in stopped, needle
+assert '共通スキルの更新を飛ばした' not in stopped
+
+for needle in ('戻し先のバージョンのスキル', 'ほかのプロジェクトのロールも付け替わる', '共通スキルを直す作業は要らない'):
+    assert needle in rollback, needle
+
+assert '共通スキル squad-handoff を更新する' not in manual
+assert '| 共通スキルのバージョン X を置く |' in manual
+
+top = changelog.split('\n## ')[1]
+assert top.startswith('次のバージョン')
+for needle in ('squad-handoff-v<主>-<副>-<修正>', '再実行だけである', '書き直さない', '自作のスクリプトや手順は', '--skill-only'):
+    assert needle in top, needle
+PY
+echo 'PASS manual: 更新・止まったとき・バージョンを戻すのセクションと管理者の手順、CHANGELOG が、バージョンごとの共通スキルの動きと合う'
