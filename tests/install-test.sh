@@ -224,7 +224,7 @@ expect_stop 1 '印字できる ASCII ではない文字'
 not_run 0
 
 new_case args
-for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray"; do
+for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray" "$version --saved-answers --saved-answers" "$version --saved-answers --extension ext" "$version --extension ext --saved-answers" "--saved-answers --extension ext" "$version --saved-answers stray" "$version --saved-answers --no-checkout" "$version --no-checkout"; do
 	# shellcheck disable=SC2086
 	run_install $args
 	[[ $rc == 2 ]] || {
@@ -260,11 +260,18 @@ run_install --verify "$version" ''
 [[ $rc == 2 ]]
 run_install "$version" --extension ''
 [[ $rc == 2 ]]
+run_install --saved-answers --extension ext
+[[ $rc == 2 && ! -s $case_dir/gh.log ]]
+grep -qF -- '--saved-answers と --extension は一緒に使えません' "$case_dir/err"
+run_install "$version" --saved-answers --saved-answers
+[[ $rc == 2 && ! -s $case_dir/gh.log ]]
+grep -qF -- '--saved-answers は 1 回だけ渡せます' "$case_dir/err"
 [[ ! -s $case_dir/gh.log ]]
 for flag in --help -h; do
 	run_install "$flag"
 	[[ $rc == 0 ]]
 	grep -qF '使い方:' "$case_dir/out"
+	grep -qF -- '[<バージョン>] --saved-answers' "$case_dir/out"
 	grep -qF -- '--verify <バージョン> <置き場>' "$case_dir/out"
 	grep -qF -- '--check-listing <バージョン> <配布物>' "$case_dir/out"
 	[[ ! -s $case_dir/err && ! -s $case_dir/gh.log ]]
@@ -300,6 +307,11 @@ run_install "$version" --extension ext
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension ext
 pwd:$case_dir" ]]
+run_install "$version" --saved-answers
+[[ $rc == 0 ]]
+[[ $(cat "$case_dir/setup.log") == "args:--saved-answers
+pwd:$case_dir" ]]
+[[ -z $(ls -A "$case_dir/tmp") ]]
 run_install "$version" --extension "$case_dir/ext dir"
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension $case_dir/ext dir
@@ -348,6 +360,10 @@ run_install "$version"
 run_install --extension ext
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension ext
+pwd:$case_dir" ]]
+run_install --saved-answers
+[[ $rc == 0 ]]
+[[ $(cat "$case_dir/setup.log") == "args:--saved-answers
 pwd:$case_dir" ]]
 GH_LATEST_FAIL=1 run_install
 expect_stop 1 '最新のバージョンを読めませんでした'
