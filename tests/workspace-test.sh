@@ -796,6 +796,14 @@ grep -q 'squad-handoff-v1-0-0 は、消す直前にエージェントに付い�
 clean_untouched
 echo 'PASS workspace: 消す直前に読み直し、確認のあとで付けられたスキルは消さない'
 
+clean_case clean-reread-bad
+echo '{}' >"$TEST_DB/agents-late.json"
+clean_status
+[[ $clean_status_code == 0 && ! -s $TEST_DB/writes ]]
+[[ $(grep -c '^skill list' "$TEST_DB/calls") == 1 ]]
+grep -q '消せませんでした' "$test_dir/err"
+echo 'PASS workspace: 消す直前の読み直しで応答が不正なら、付いていないとみなさず消さない'
+
 clean_case clean-denied
 echo id-squad-handoff-v1-2-0 >"$TEST_DB/delete-deny"
 clean_status

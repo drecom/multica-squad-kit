@@ -383,8 +383,8 @@ workspace_cleanup_candidates() {
 
 workspace_skill_attached() {
 	local agents
-	agents=$(mc agent list --output json) || return 2
-	jq -e --arg id "$1" 'type == "array" and ([.[] | select((.archived_at // null) == null) | .skills[]? | .id] | index($id) != null)' <<<"$agents" >/dev/null
+	agents=$(mc agent list --output json </dev/null) || return 2
+	jq -e --arg id "$1" 'if type == "array" then [.[] | select((.archived_at // null) == null) | .skills[]? | .id] | index($id) != null else error("応答が不正です") end' <<<"$agents" >/dev/null 2>&1
 }
 
 workspace_cleanup_skills() {
@@ -417,7 +417,7 @@ workspace_cleanup_skills() {
 		1) ;;
 		*) kept+="${name}"$'\n'; continue ;;
 		esac
-		if mc skill delete "$id" --yes >/dev/null 2>&1; then deleted+="${name}"$'\n'; else kept+="${name}"$'\n'; fi
+		if mc skill delete "$id" --yes </dev/null >/dev/null 2>&1; then deleted+="${name}"$'\n'; else kept+="${name}"$'\n'; fi
 	done <<<"$candidates"
 	if [[ -n $deleted ]]; then
 		deleted=${deleted%$'\n'}
