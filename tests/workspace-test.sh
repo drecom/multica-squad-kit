@@ -478,3 +478,224 @@ for changed in "${changed_cases[@]}"; do
  refute grep -q '^updated' "$TEST_DB/results"
 done
 echo 'PASS workspace: 取り込み元の type か source_url が自分の書いた値と違えば、戻さずに「取り込み元を戻していません」を足す'
+
+place_src=$test_dir/handoff-package/common/skills/squad-handoff
+mkdir -p "$place_src/scripts" "$place_src/references" "$test_dir/place-bin"
+cat >"$place_src/SKILL.md" <<'SKILL'
+---
+name: squad-handoff
+description: Handoff test skill
+---
+
+handoff body
+SKILL
+printf 'handoff script\n' >"$place_src/scripts/run.sh"
+printf 'reference & literal $HOME\n' >"$place_src/references/file with spaces.txt"
+cat >"$test_dir/place-bin/multica" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+[[ $MULTICA_WORKSPACE_ID == ws-a && $MULTICA_SERVER_URL == https://example.test ]] || exit 95
+printf '%s\n' "$*" >>"$TEST_DB/calls"
+command_key="$1 $2"
+[[ $command_key != 'skill files' ]] || command_key="$1 $2 $3"
+if [[ -f $TEST_DB/fail && $(cat "$TEST_DB/fail") == "$command_key" ]]; then echo 'intentional CLI failure' >&2; exit 77; fi
+option() { local key=$1; shift; while (($#)); do if [[ $1 == "$key" ]]; then printf '%s\n' "$2"; return; fi; shift; done; return 1; }
+sha() { shasum -a 256 | awk '{print $1}'; }
+hashed() {
+ local body fh
+ body=$(jq -j '.content' "$1" | sha)
+ fh=$(for i in $(jq -r '.files|keys[]' "$1"); do jq -j ".files[$i].content" "$1" | sha; done | jq -R . | jq -s .)
+ jq --arg body "$body" --argjson fh "$fh" '.content_hash=$body | .files=[.files|to_entries[]|.value+{content_hash:$fh[.key]}]' "$1"
+}
+skill_file() { printf '%s/skills/%s.json' "$TEST_DB" "$1"; }
+name_of() { jq -r '.name' "$(skill_file "$1")"; }
+mutate() { printf '%s\t%s\n' "$command_key" "$1" >>"$TEST_DB/writes"; }
+case $command_key in
+'skill list')
+ listing=$(jq -sc '[.[]|{id,name}] + [{id:"unrelated-id",name:"personal-skill"}]' "$TEST_DB"/skills/*.json)
+ if [[ -f $TEST_DB/hide-list ]]; then
+  read -r hide_name hide_count <"$TEST_DB/hide-list"
+  if ((hide_count > 0)); then
+   listing=$(jq -c --arg name "$hide_name" 'map(select(.name!=$name))' <<<"$listing")
+   echo "$hide_name $((hide_count-1))" >"$TEST_DB/hide-list"
+  fi
+ fi
+ echo "$listing" ;;
+'skill get')
+ [[ $4 == --output && -f $(skill_file "$3") ]]
+ hashed "$(skill_file "$3")" | jq 'del(.content) | .files|=map(del(.content))' ;;
+'skill create')
+ name=$(option --name "$@")
+ if [[ -f $TEST_DB/create-mode && $(cat "$TEST_DB/create-mode") == deny ]]; then echo 'Request forbidden: only workspace admins can create skills' >&2; exit 1; fi
+ if jq -e --arg name "$name" 'select(.name==$name)' "$TEST_DB"/skills/*.json >/dev/null; then echo 'Request conflict: a skill with this name already exists' >&2; exit 1; fi
+ jq -n --arg id "id-$name" --arg name "$name" --arg description "$(option --description "$@")" '{id:$id,name:$name,description:$description,created_by:"actor",content:"",files:[],config:{}}' >"$(skill_file "id-$name")"
+ mutate "$name"; jq -nc --arg id "id-$name" --arg name "$name" '{id:$id,name:$name}' ;;
+'skill update')
+ [[ $* != *--name* ]]
+ file=$(skill_file "$3"); [[ -f $file ]]
+ if [[ $* == *--config* ]]; then
+  jq --argjson config "$(option --config "$@")" '.config=$config' "$file" >"$file.new"
+ else
+  jq --rawfile content "$(option --content-file "$@")" '.content=$content' "$file" >"$file.new"
+ fi
+ mv "$file.new" "$file"; mutate "$(name_of "$3")"; echo '{}' ;;
+'skill files upsert')
+ file=$(skill_file "$4"); [[ -f $file ]]
+ path=$(option --path "$@"); [[ $path != SKILL.md ]]
+ file_id=$(jq -r --arg path "$path" '[.files[]|select(.path==$path)][0].id // ("file-"+((.files|length)+1|tostring))' "$file")
+ jq --arg path "$path" --arg id "$file_id" --rawfile content "$(option --content-file "$@")" '.files=([.files[]|select(.path!=$path)]+[{id:$id,path:$path,content:$content}])' "$file" >"$file.new"
+ mv "$file.new" "$file"; mutate "$(name_of "$4")"; echo '{}' ;;
+'user profile') echo '{"id":"actor"}' ;;
+'workspace member') echo '[{"id":"membership-row","user_id":"actor","role":"member","name":"Runner"},{"id":"creator-row","user_id":"creator","role":"member","name":"Original Creator"}]' ;;
+*) printf '%s\t%s\n' "$command_key" "${3-}" >>"$TEST_DB/unexpected"; echo "unexpected command: $*" >&2; exit 90 ;;
+esac
+STUB
+chmod +x "$test_dir/place-bin/multica"
+cat >"$test_dir/place-run.sh" <<'RUN'
+#!/bin/bash
+set -euo pipefail
+code_root=$1; root=$2; place_version=$3
+source "$code_root/lib/ui.sh"
+source "$code_root/lib/check.sh"
+source "$code_root/lib/version.sh"
+source "$code_root/lib/workspace.sh"
+die() { echo "$*" >&2; exit 1; }
+server_url=https://example.test
+workspace_id=ws-a
+workspace_result_file=$TEST_DB/results
+workspace_place_attempts=3
+workspace_place_interval=0
+: >"$workspace_result_file"
+workspace_place_skill "$place_version"
+RUN
+place_run() { PATH="$test_dir/place-bin:$PATH" /bin/bash "$test_dir/place-run.sh" "$code_root" "$test_dir/handoff-package" "${1:-v1.2.3}" >"$test_dir/out" 2>"$test_dir/err"; }
+place_status() { place_status_code=0; place_run "$@" || place_status_code=$?; }
+place_case() {
+ export TEST_DB="$test_dir/$1"
+ mkdir -p "$TEST_DB/skills"
+ jq -n '{id:"id-squad-handoff",name:"squad-handoff",created_by:"creator",content:"current body",files:[{id:"f1",path:"keep.txt",content:"keep"}],config:{origin:{type:"github",source_url:"https://example.test/current"}}}' >"$TEST_DB/skills/id-squad-handoff.json"
+ jq -n '{id:"id-squad-handoff-v1-0-0",name:"squad-handoff-v1-0-0",created_by:"creator",content:"old version",files:[],config:{}}' >"$TEST_DB/skills/id-squad-handoff-v1-0-0.json"
+ cp "$TEST_DB/skills/id-squad-handoff.json" "$TEST_DB/current.before"
+ cp "$TEST_DB/skills/id-squad-handoff-v1-0-0.json" "$TEST_DB/old.before"
+}
+place_good() {
+ local version=$1 creator=$2 name files='[]' file path n=0 body
+ name=$(printf 'squad-handoff-v%s' "${version#v}"); name=${name//./-}
+ body=$test_dir/place-body.md; sed "2s/.*/name: $name/" "$place_src/SKILL.md" >"$body"
+ while IFS= read -r -d '' file; do
+  [[ $file != "$place_src/SKILL.md" ]] || continue
+  n=$((n+1)); path=${file#"$place_src"/}
+  files=$(jq -c --arg id "file-$n" --arg path "$path" --rawfile content "$file" '.+[{id:$id,path:$path,content:$content}]' <<<"$files")
+ done < <(find "$place_src" -type f -print0)
+ jq -n --arg id "id-$name" --arg name "$name" --arg by "$creator" --arg url "https://github.com/drecom/multica-squad-kit/tree/$version/common/skills/squad-handoff" --rawfile content "$body" --argjson files "$files" '{id:$id,name:$name,description:"Handoff test skill",created_by:$by,content:$content,files:$files,config:{origin:{type:"github",source_url:$url}}}' >"$TEST_DB/skills/id-$name.json"
+}
+place_untouched() {
+ cmp "$TEST_DB/skills/id-squad-handoff.json" "$TEST_DB/current.before"
+ cmp "$TEST_DB/skills/id-squad-handoff-v1-0-0.json" "$TEST_DB/old.before"
+ [[ ! -e $TEST_DB/unexpected ]]
+}
+place_writes_only() { [[ ! -s $TEST_DB/writes ]] || awk -F'\t' -v name="$1" '$2!=name {bad=1} END {exit bad}' "$TEST_DB/writes"; }
+
+place_case place-new
+place_status
+[[ $place_status_code == 0 ]]
+good=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq -e '.config.origin=={type:"github",source_url:"https://github.com/drecom/multica-squad-kit/tree/v1.2.3/common/skills/squad-handoff"} and .created_by=="actor"' "$good" >/dev/null
+[[ $(jq -r '.content' "$good" | sed -n 2p) == 'name: squad-handoff-v1-2-3' ]]
+[[ $(jq -r '.content' "$good" | sed -n '1p;3,$p') == "$(sed -n '1p;3,$p' "$place_src/SKILL.md")" ]]
+jq -e '(.files|map(.path)|sort)==["references/file with spaces.txt","scripts/run.sh"] and (.files|map(select(.path=="scripts/run.sh").content)==["handoff script\n"])' "$good" >/dev/null
+place_writes_only squad-handoff-v1-2-3
+[[ $(grep -c '^skill create' "$TEST_DB/writes") == 1 && $(grep -c '^skill files upsert' "$TEST_DB/writes") == 2 && $(grep -c '^skill update' "$TEST_DB/writes") == 2 ]]
+place_untouched
+grep -q '^created	squad-handoff-v1-2-3	v1.2.3	v1.2.3' "$TEST_DB/results"
+echo 'PASS workspace: バージョンのスキルを作り、SKILL.md の 2 行目だけを替えて全ファイルと取り込み元を置き、ほかの名前に書き込まない'
+
+: >"$TEST_DB/writes"; : >"$TEST_DB/calls"
+place_status
+[[ $place_status_code == 0 && ! -s $TEST_DB/writes ]]
+if grep -q '^user profile\|^workspace member' "$TEST_DB/calls"; then exit 1; fi
+place_untouched
+grep -q '^used	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 全ファイルのハッシュと取り込み元が合うバージョンのスキルは、書き込まずそのまま使う'
+
+place_case place-other-creator; place_good v1.2.3 creator
+place_status
+[[ $place_status_code == 0 && ! -s $TEST_DB/writes ]]
+place_untouched
+echo 'PASS workspace: 作った人が違っても、中身が合うバージョンのスキルは書き込まずに使う'
+
+place_case place-no-origin; place_good v1.2.3 creator
+jq 'del(.config.origin)' "$TEST_DB/skills/id-squad-handoff-v1-2-3.json" >"$TEST_DB/no-origin.json"; mv "$TEST_DB/no-origin.json" "$TEST_DB/skills/id-squad-handoff-v1-2-3.json"
+place_status
+[[ $place_status_code == 0 && ! -s $TEST_DB/writes ]]
+place_untouched
+echo 'PASS workspace: 取り込み元がなくても、全ファイルのハッシュが合うバージョンのスキルは書き込まずに使う'
+
+place_case place-resume; place_good v1.2.3 actor
+resume=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq '.files|=map(select(.path!="scripts/run.sh")) | (.files[]|select(.path=="references/file with spaces.txt")|.content)="broken" | del(.config.origin)' "$resume" >"$resume.new"; mv "$resume.new" "$resume"
+place_status
+[[ $place_status_code == 0 ]]
+[[ $(jq -r '.content' "$resume") == "$(sed '2s/.*/name: squad-handoff-v1-2-3/' "$place_src/SKILL.md")" ]]
+jq -e '.files|length==2 and any(.[]; .path=="scripts/run.sh" and .content=="handoff script\n")' "$resume" >/dev/null
+jq -e '.config.origin.source_url|endswith("/v1.2.3/common/skills/squad-handoff")' "$resume" >/dev/null
+place_writes_only squad-handoff-v1-2-3
+[[ $(grep -c '^skill files upsert' "$TEST_DB/writes") == 2 && $(grep -c '^skill update' "$TEST_DB/writes") == 1 && $(grep -c '^skill create' "$TEST_DB/writes" || true) == 0 ]]
+place_untouched
+grep -q '^resumed	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 自分が作って途中で止まったバージョンは、足りない・違うファイルと取り込み元だけを置き直して合わせる'
+
+place_case place-foreign; place_good v1.2.3 creator
+foreign=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq '(.files[]|select(.path=="scripts/run.sh")|.content)="tampered"' "$foreign" >"$foreign.new"; mv "$foreign.new" "$foreign"
+cp "$foreign" "$TEST_DB/foreign.before"
+place_status
+[[ $place_status_code == 10 && ! -s $TEST_DB/writes ]]
+cmp "$foreign" "$TEST_DB/foreign.before"
+place_untouched
+grep -q 'Original Creator' "$test_dir/err"
+grep -q '^foreign	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 作った人が自分でなく中身が合わないバージョンのスキルは、何も変えずに止まって作った人を出す'
+
+place_case place-conflict-match; place_good v1.2.3 creator
+echo 'squad-handoff-v1-2-3 1' >"$TEST_DB/hide-list"
+place_status
+[[ $place_status_code == 0 && ! -s $TEST_DB/writes ]]
+[[ $(grep -c '^skill create' "$TEST_DB/calls") == 1 ]]
+place_untouched
+grep -q '^used	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 名前の衝突で作れなかったら、間を空けて照合し直し、合えばそのまま使う'
+
+place_case place-conflict-mismatch; place_good v1.2.3 creator
+conflict=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq '.files=[]' "$conflict" >"$conflict.new"; mv "$conflict.new" "$conflict"
+echo 'squad-handoff-v1-2-3 1' >"$TEST_DB/hide-list"
+place_status
+[[ $place_status_code == 12 && ! -s $TEST_DB/writes ]]
+place_untouched
+grep -q '^conflict	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 名前の衝突のあと、数回照合しても合わなければ何も変えずに止まる'
+
+place_case place-denied
+echo deny >"$TEST_DB/create-mode"
+place_status
+[[ $place_status_code == 11 && ! -s $TEST_DB/writes ]]
+[[ $(grep -c '^skill create' "$TEST_DB/calls") == 1 ]]
+place_untouched
+[[ ! -e $TEST_DB/skills/id-squad-handoff-v1-2-3.json ]]
+grep -q '^denied	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 作る権限がなく断られたら、何も変えずに権限の終了コードで止まる'
+
+place_case place-create-fail
+echo 'skill create' >"$TEST_DB/fail"
+place_status
+[[ $place_status_code != 0 && $place_status_code != 10 && $place_status_code != 11 && $place_status_code != 12 && ! -s $TEST_DB/writes ]]
+grep -q 'バージョンのスキルを作れませんでした' "$test_dir/err"
+place_untouched
+echo 'PASS workspace: 衝突でも権限でもない作成の失敗は、権限で断られたことにせず、何も変えずに止まる'
+
+place_case place-bad-version
+place_status 1.2
+[[ $place_status_code == 1 && ! -s $TEST_DB/calls ]]
+grep -q 'バージョンの形が不正です' "$test_dir/err"
+echo 'PASS workspace: バージョンの形が不正なら、CLI を呼ばずに止まる'

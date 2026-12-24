@@ -239,3 +239,130 @@ sync_local_project_skill() {
 	read_workspace_skill "$id"
 	workspace_skill_same || die '更新したプロジェクトのスキルが手元と一致しません。'
 }
+
+workspace_version_skill_name() {
+	version_valid "$1" || return 1
+	[[ $1 =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
+	printf 'squad-handoff-v%s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+}
+
+workspace_place_stage() {
+	local source=$root/common/skills/squad-handoff stage=$1
+	[[ $(sed -n 2p "$source/SKILL.md") == 'name: squad-handoff' ]] || die '共通スキルの SKILL.md の 2 行目が想定と違います。'
+	mkdir -p "$stage" && cp -R "$source/." "$stage/" || die 'バージョンのスキルの作業用の写しを作れませんでした。'
+	{ sed -n 1p "$source/SKILL.md"; printf 'name: %s\n' "$skill_name"; sed -n '3,$p' "$source/SKILL.md"; } >"$stage/SKILL.md" || die 'バージョンのスキルの SKILL.md を作れませんでした。'
+	skill_dir=$stage
+}
+
+workspace_place_same() {
+	workspace_common_same && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"
+}
+
+workspace_place_find() {
+	local skills matches
+	skills=$(mc skill list --output json) || die '共通スキルの一覧を取得できませんでした。'
+	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string" and length>0))' >/dev/null <<<"$skills" || die '共通スキル一覧の応答が不正です。'
+	matches=$(jq -c --arg name "$skill_name" '[.[] | select(.name==$name)]' <<<"$skills")
+	[[ $(jq length <<<"$matches") -le 1 ]] || die '同名の共通スキルが複数あります。'
+	id=$(jq -r '.[0].id // empty' <<<"$matches")
+}
+
+workspace_place_files() {
+	local file path config
+	[[ $(jq -r '.content_hash // ""' <<<"$remote_skill") == "$kit_body_hash" ]] ||
+		mc skill update "$id" --content-file "$skill_dir/SKILL.md" --output json >/dev/null || die "バージョンのスキルの SKILL.md を置けませんでした: $skill_name"
+	while IFS= read -r -d '' file; do
+		[[ $file != "$skill_dir/SKILL.md" ]] || continue
+		path=${file#"$skill_dir"/}
+		jq -e --arg path "$path" --arg hash "$(workspace_file_hash "$file")" 'any(.files[]; .path==$path and .content_hash==$hash)' >/dev/null <<<"$remote_skill" && continue
+		mc skill files upsert "$id" --path "$path" --content-file "$file" --output json >/dev/null || die "バージョンのスキルの補助ファイルを置けませんでした: $path"
+	done < <(find "$skill_dir" -type f -print0)
+	if ! jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then
+		config=$(jq -c --arg url "$url" '(.config // {}) | .origin={type:"github",source_url:$url}' <<<"$remote_skill") || die 'バージョンのスキルの取り込み元を作れませんでした。'
+		mc skill update "$id" --config "$config" --output json >/dev/null || die "バージョンのスキルの取り込み元を置けませんでした: $skill_name"
+	fi
+	read_workspace_skill "$id" workspace_read_common_skill
+	workspace_place_same || die "置いたバージョンのスキルが原本と一致しません。時間を空けて再実行してください: $skill_name"
+}
+
+workspace_place_create() {
+	local err_file=$place_work/create.err result
+	if result=$(mc skill create --name "$skill_name" --description "$skill_description" --output json 2>"$err_file"); then
+		id=$(jq -er --arg name "$skill_name" 'select(.name==$name) | .id | select(type=="string" and length>0)' <<<"$result") || die 'バージョンのスキル作成の応答が不正です。'
+		return 0
+	fi
+	if grep -qiE 'conflict|already exists' "$err_file"; then return 20; fi
+	if grep -qiE 'forbidden|permission|not allowed|unauthorized|403' "$err_file"; then return 11; fi
+	cat "$err_file" >&2
+	die "バージョンのスキルを作れませんでした: $skill_name"
+}
+
+workspace_place_wait_match() {
+	local attempt=0
+	while ((attempt < ${workspace_place_attempts:-5})); do
+		attempt=$((attempt+1))
+		sleep "${workspace_place_interval:-2}"
+		workspace_place_find
+		[[ -n $id ]] || continue
+		read_workspace_skill "$id" workspace_read_common_skill
+		if workspace_common_same; then return 0; fi
+	done
+	return 1
+}
+
+workspace_place_main() {
+	local id status=0 creator_name
+	workspace_place_stage "$place_work/stage"
+	workspace_local_description
+	workspace_kit_hashes
+	workspace_place_find
+	if [[ -z $id ]]; then
+		workspace_place_create || status=$?
+		case $status in
+		0)
+			read_workspace_skill "$id" workspace_read_common_skill
+			workspace_place_files
+			workspace_record created "$target_version" "$target_version"
+			return 0 ;;
+		11)
+			ui_warning "共通スキルを作る権限がありません。何も変えずに止まります: ${skill_name}"
+			workspace_record denied "$target_version" "$target_version"
+			return 11 ;;
+		20)
+			if workspace_place_wait_match; then
+				workspace_record used "$target_version" "$target_version"
+				return 0
+			fi
+			ui_warning "ほかのメンバーが置いているバージョンのスキルが原本と一致するまで待ちましたが、合いませんでした。時間を空けて再実行してください: ${skill_name}"
+			workspace_record conflict "$target_version" "$target_version"
+			return 12 ;;
+		*) return "$status" ;;
+		esac
+	fi
+	read_workspace_skill "$id" workspace_read_common_skill
+	if workspace_common_same; then
+		workspace_record used "$target_version" "$target_version"
+		return 0
+	fi
+	workspace_actor
+	if [[ $(jq -r '.created_by // empty' <<<"$remote_skill") != "$workspace_actor_id" ]]; then
+		creator_name=$(jq -r --arg id "$(jq -r '.created_by // empty' <<<"$remote_skill")" '[.[] | select(.user_id==$id) | .name][0] // "作った人"' <<<"$workspace_people")
+		ui_warning "バージョンのスキルの中身が原本と一致せず、作った人が自分ではないため、何も変えずに止まります: ${skill_name}。作った人（${creator_name}）かワークスペースの管理者に確認してもらってください。"
+		workspace_record foreign "$target_version" "$target_version" "$creator_name"
+		return 10
+	fi
+	workspace_place_files
+	workspace_record resumed "$target_version" "$target_version"
+}
+
+workspace_place_skill() (
+	local version=$1 skill_name url skill_dir skill_description remote_skill target_version place_work
+	local kit_body_hash kit_file_hashes workspace_actor_id='' workspace_people='[]'
+	skill_name=$(workspace_version_skill_name "$version") || die "バージョンの形が不正です: $version"
+	target_version=$version
+	url="https://github.com/drecom/multica-squad-kit/tree/$version/common/skills/squad-handoff"
+	mkdir -p "$root/tmp" || die '作業用の置き場を作れませんでした。'
+	place_work=$(mktemp -d "$root/tmp/place.XXXXXX") || die '作業用の置き場を作れませんでした。'
+	trap 'rm -rf -- "$place_work"' EXIT
+	workspace_place_main
+)
