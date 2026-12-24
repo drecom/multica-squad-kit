@@ -4457,11 +4457,11 @@ def last_results():
             if parsed[comment["id"]]["agent"] and field(comment["id"], RESULT) == key:
                 latest[parsed[comment["id"]]["author"]] = comment
         for role in waited(key):
-            entry = {"redo": True, "commit": None}
+            entry = {"redo": True, "commit": None, "round": pos[key]}
             reply = latest.get(role)
             result = parse_result(parsed[reply["id"]]["placed"], key) if reply is not None else None
             if result and result["mark"] != "ng" and re.fullmatch(r"[0-9a-fA-F]{40}", commit or "") and review_result_matches_commit(result, commit):
-                entry = {"redo": False, "commit": commit.lower()}
+                entry = {"redo": False, "commit": commit.lower(), "round": pos[key]}
             found[role] = entry
     return found
 

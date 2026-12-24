@@ -116,7 +116,11 @@ prepare_autopilots() {
 	printf '[]\n' >"$project_work/autopilots.known"
 	while IFS= read -r section; do
 		role=$(jq -er '.agent | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role' <<<"$section") || die '元のオートパイロットの担当が不正です。'
-		[[ " $template_roles " == *" $role "* ]] || die '未知のロールがオートパイロットの担当です。'
+		if [[ " $template_roles " != *" $role "* ]]; then
+			[[ -n ${autopilots_known_source:-} ]] || die '未知のロールがオートパイロットの担当です。'
+			ui_notice warn "$role" '以前の拡張の記録にある、今は無いロールのオートパイロットは対象から外しました' || printf '以前の拡張の記録にある、今は無いロールのオートパイロットは対象から外しました: %s（%s）\n' "$role" "$autopilots_known_source" >&2
+			continue
+		fi
 		if [[ $(jq -r '.scope' <<<"$section") == repository ]]; then
 			jq -er '.title|select(endswith(" {{repository}}"))|rtrimstr("{{repository}}")' <<<"$section" >"$project_work/autopilot.title" || die 'リポジトリごとの名前は repository で終えてください。'
 		else

@@ -1913,7 +1913,7 @@ request() {
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	CARRIED='[]' SELECT_FILES=
 	if ((number > 1)); then
-		last=$(jq -c --argjson roster "$roster" "$SQUAD_CLI_VIEWPOINT_JQ"' (.last // {}) as $last | [$roster.roles | to_entries[] | select($last[.value.id] != null) | {key: (.key | viewpoint_of), value: $last[.value.id]}] | from_entries' <<<"$request_lines") \
+		last=$(jq -c --argjson roster "$roster" "$SQUAD_CLI_VIEWPOINT_JQ"' (.last // {}) as $last | [$roster.roles | to_entries[] | select($last[.value.id] != null) | {key: (.key | viewpoint_of), value: $last[.value.id]}] | group_by(.key) | map(max_by([.value.round, (if .value.redo then 1 else 0 end)]) | {key, value}) | from_entries' <<<"$request_lines") \
 			|| fail '前の回の結果を読めない'
 		select_again "$pr" "$valid" "$last" "$commit" || fail "$SELECT_ERROR"
 	else

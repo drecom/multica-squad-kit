@@ -446,4 +446,19 @@ BRACED
 prepare_autopilots
 jq -e '([.[]|select(.title|startswith("Braced {Demo} "))]|length==2 and all(.[]; .shared_title==true)) and ([.[]|select(.title|startswith("Per member owner "))]|length==2 and all(.[]; .shared_title==false))' "$project_work/autopilots.json" >/dev/null
 echo 'PASS autopilot-targets: 波括弧付きの共通のタイトルは共通、同じ回のメンバーごとのタイトルは共通でない'
+
+for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer planner; do
+ cp "$root/common/autopilots.md" "$project_work/known.base"
+ {
+  cat "$project_work/known.base"
+  printf '\n## Old %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.%s.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nold\n```\n' "$old_key" "$old_key"
+ } >"$project_work/known.with-old"
+ (autopilots_known_source=$project_work/known.with-old; prepare_autopilots) 2>"$test_dir/old-key-err"
+ grep -qF "$old_key" "$test_dir/old-key-err"
+ jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Old " + $key))|not)' "$project_work/autopilots.json" >/dev/null
+ mkdir -p "$project_work/no-known/common"
+ cp "$project_work/known.with-old" "$project_work/no-known/common/autopilots.md"
+ if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
+done
+echo 'PASS autopilot-targets: 以前の拡張の記録に古いキーの担当があっても、オートパイロットの準備は止まらず通知する。記録がなければ未知のロールで止まる'
 )

@@ -154,3 +154,52 @@ expect_status 0
 jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
 	|| fail "ほかのロールの返事を数えた: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
 echo 'PASS review-next: 観点のロールの返事でないコメントは、前の回の結果に数えない'
+
+mid_sha=1111111111111111111111111111111111111111
+add_round_for() {
+	local id=$1 commit=$2 waited='' role
+	shift 2
+	for role in "$@"; do waited+="${waited:+ }$(mention_of "$role")"; done
+	add_comment "$id" "$3" $'返事を待つロール: '"$waited"$'\n確認するコミット: '"$commit"$'\n観点: '"$*"$'（テスト）\nレビューの回: 再確認'
+}
+add_result_in() {
+	local round=$1 role=$2 mark=$3 at=$4 commit=$5
+	add_comment "result-$round-$role" "$at" $'/note\n'"$mark $role: 結果"$'\n設計への指摘: なし\n返事の回: '"$round"$'\n確認したコミット: '"$commit" "$role"
+}
+both_sides_setup() {
+	reset
+	set_roster orchestrator claude-implementer claude-code-reviewer claude-ux-reviewer codex-ux-reviewer qa
+	set_files web/run.tsx
+	set_diff_files docs/run.md
+	add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: '"$(mention_of claude-code-reviewer) $(mention_of "$1") $(mention_of qa)"$'\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer、ux-reviewer、qa（テスト）\nレビューの回: 初回'
+	add_result_in review claude-code-reviewer ✅ 2026-11-10T12:02:00Z "$prev_sha"
+	add_result_in review "$1" "$2" 2026-11-10T12:03:00Z "$prev_sha"
+	add_result_in review qa ✅ 2026-11-10T12:04:00Z "$prev_sha"
+	add_comment fix 2026-11-10T12:10:00Z $'修正の依頼: 1 回目\n前の回: review'
+	add_comment review2 2026-11-10T12:20:00Z $'返事を待つロール: '"$(mention_of "$3")"$'\n確認するコミット: '"$mid_sha"$'\n観点: ux-reviewer（テスト）\nレビューの回: 再確認\n前の回: fix'
+	add_result_in review2 "$3" "$4" 2026-11-10T12:21:00Z "$mid_sha"
+	add_comment fix2 2026-11-10T12:30:00Z $'修正の依頼: 2 回目\n前の回: review2'
+	run
+	expect_status 0
+	body=$(jq -rs '.[0].body' "$test_dir/posted.jsonl")
+}
+both_sides_setup codex-ux-reviewer ❌ claude-ux-reviewer ✅
+grep -qxF "頼み直さない観点: ux-reviewer $mid_sha" <<<"$body" || fail "新しい回で ✅ の側の結果を使わない: $body"
+grep -qE '^観点: .*ux-reviewer' <<<"$body" && fail "新しい回で ✅ の観点を頼み直した: $body"
+both_sides_setup claude-ux-reviewer ✅ codex-ux-reviewer ❌
+! grep -q '^頼み直さない観点: ux-reviewer' <<<"$body" || fail "新しい回の ❌ を見ずに頼み直さない: $body"
+grep -qE '^観点: .*ux-reviewer' <<<"$body" || fail "新しい回で ❌ の観点を頼み直さない: $body"
+echo 'PASS review-next: 1 つの観点に Claude と Codex の両側の結果があるときは、新しい回の結果で頼み直しを決める'
+
+reset
+set_files src/run.sh:web/run.tsx
+set_diff_files docs/run.md
+add_first_round 'code-reviewer、ux-reviewer、qa'
+add_result code-reviewer ❌ 2026-11-10T12:02:00Z
+add_result ux-reviewer ⚠️ 2026-11-10T12:03:00Z
+add_result qa ✅ 2026-11-10T12:04:00Z
+add_fix_round
+run
+EXPECT_CARRY=$(carry ux-reviewer qa) expect_request code-reviewer "${redo_head}code-reviewer" '' 再確認 "$range_line"
+grep -qxF "頼み直さない観点: ux-reviewer $prev_sha" <<<"$(jq -rs '.[0].body' "$test_dir/posted.jsonl")" || fail "⚠️ の観点を頼み直さない観点の行にしていない"
+echo 'PASS review-next: 前の回が ⚠️ の観点も、直しの差分が対応に当たらなければ頼み直さず、頼み直さない観点の行を置く'

@@ -137,9 +137,16 @@ expect_unreadable 'タスクの本文の ## 受け入れ条件 の行がない'
 
 fresh
 design_comment
+failing_message() {
+	case $1 in
+		'issue get'*) echo 'タスクを読めない' ;;
+		'issue comment'*) echo 'コメントを読めない' ;;
+		*) echo 'ロールの一覧を読めない' ;;
+	esac
+}
 for failing in 'issue get test-issue' 'issue comment list' 'squad list --output' 'squad member list'; do
 	printf '%s' "$failing" >"$test_dir/fail"
-	expect_unreadable "$(case $failing in 'issue get'*) echo 'タスクを読めない' ;; 'issue comment'*) echo 'コメントを読めない' ;; *) echo 'ロールの一覧を読めない' ;; esac)"
+	expect_unreadable "$(failing_message "$failing")"
 done
 rm -f "$test_dir/fail"
 status=0
