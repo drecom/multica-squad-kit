@@ -14,6 +14,7 @@ grep -qF 'ワークスペース' "$test_dir/err"
 grep -qF '? 保存して作りますか' "$test_dir/err"
 jq -e '.workspace_id=="ws-a" and .project_key=="demo"' "$test_dir/ext-state/ws-a/demo.json" >/dev/null
 jq -e '.roles==[]' "$test_dir/ext-state/ws-a/demo-membera.extensions.json" >/dev/null
+jq -e --arg d "$test_dir/callers/extension" '.directory==$d' "$test_dir/ext-state/ws-a/demo-membera.extensions.json" >/dev/null
 [[ -z $(find "$test_dir/package/tmp" -mindepth 1 -print) ]]
 echo 'PASS setup: --extension で渡すと拡張の質問を出さず、ワークスペースと最後の確認は聞いてから保存する'
 rm -rf "$test_dir/ext-state"
@@ -111,3 +112,21 @@ run
 grep -qF '? 拡張のディレクトリ' "$test_dir/err"
 ! grep -qF '引数で指定' "$test_dir/err"
 echo 'PASS setup: 引数がないときは、今と同じく拡張のディレクトリを質問で聞く'
+jq -e '.directory==null and has("directory")' "$test_dir/state/ws-a/demo-membera.extensions.json" >/dev/null
+echo 'PASS setup: 拡張を使わない実行も、拡張の記録の directory に null を書く'
+inventory=$test_dir/state/ws-a/demo-membera.extensions.json
+for bad in '"directory":"relative/path"' '"directory":""' '"directory":1' '"directory":["/a"]'; do
+ printf '{"roles":[],"autopilots":"",%s}\n' "$bad" >"$inventory"
+ base_input yes
+ if run; then exit 1; fi
+ grep -qF '拡張の管理対象が不正です。' "$test_dir/err"
+ ! grep -q TEST-project-prepared "$test_dir/out"
+done
+for ok in '"directory":null' '"directory":"/abs/path"' ''; do
+ printf '{"roles":[],"autopilots":""%s}\n' "${ok:+,$ok}" >"$inventory"
+ base_input yes
+ run
+ ! grep -qF '拡張の管理対象が不正です。' "$test_dir/err"
+ jq -e '.directory==null and has("directory")' "$inventory" >/dev/null
+done
+echo 'PASS setup: 拡張の記録の directory が null か絶対パスの文字列でなければ止まり、directory のない古い記録は受ける'

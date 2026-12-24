@@ -118,6 +118,7 @@ tests/setup-runtimes-both-issues-test.sh 148
 tests/setup-runtimes-both-test.sh 171
 tests/setup-runtimes-claude-record-link-test.sh 89
 tests/setup-runtimes-webhook-answer-test.sh 99
+tests/setup-saved-answers-test.sh 90
 tests/setup-tag-test.sh 1
 tests/setup-test.sh 92
 tests/setup-version-test.sh 39
