@@ -111,14 +111,15 @@ prepare_autopilots() {
 	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効なロールではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
 	autopilot_schedule_minutes "$project_work/autopilots.json"
-	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
+	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+${extension_inventory:-以前の拡張の記録}}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
 	definitions=$(autopilot_sections "$project_work/autopilots.all") || die '元のオートパイロットの定義を読めませんでした。'
 	printf '[]\n' >"$project_work/autopilots.known"
 	while IFS= read -r section; do
 		role=$(jq -er '.agent | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role' <<<"$section") || die '元のオートパイロットの担当が不正です。'
 		if [[ " $template_roles " != *" $role "* ]]; then
 			[[ -n ${autopilots_known_source:-} ]] || die '未知のロールがオートパイロットの担当です。'
-			ui_notice warn "$role" '以前の拡張の記録にある、今は無いロールのオートパイロットは対象から外しました' || printf '以前の拡張の記録にある、今は無いロールのオートパイロットは対象から外しました: %s（%s）\n' "$role" "$autopilots_known_source" >&2
+			title=$(jq -r '.title' <<<"$section")
+			ui_notice warn "$title" "以前の拡張の記録のロール ${role} は今は無いため対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません" || printf '以前の拡張の記録のロール %s は今は無いため、オートパイロット「%s」を対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません（%s）\n' "$role" "$title" "${extension_inventory:-$autopilots_known_source}" >&2
 			continue
 		fi
 		if [[ $(jq -r '.scope' <<<"$section") == repository ]]; then

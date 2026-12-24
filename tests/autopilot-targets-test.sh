@@ -229,6 +229,7 @@ echo 'PASS setup: 設定がなければ、今までどおり保存する'
 kit=$root
 source "$kit/lib/render.sh"
 source "$kit/lib/autopilots.sh"
+source "$kit/lib/questions.sh"
 source "$kit/lib/answers.sh"
 source "$kit/lib/project.sh"
 die() { echo "$*" >&2; exit 1; }
@@ -455,10 +456,32 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
  } >"$project_work/known.with-old"
  (autopilots_known_source=$project_work/known.with-old; prepare_autopilots) 2>"$test_dir/old-key-err"
  grep -qF "$old_key" "$test_dir/old-key-err"
+ grep -qF "Old $old_key check" "$test_dir/old-key-err"
+ grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/old-key-err"
  jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Old " + $key))|not)' "$project_work/autopilots.json" >/dev/null
  mkdir -p "$project_work/no-known/common"
  cp "$project_work/known.with-old" "$project_work/no-known/common/autopilots.md"
  if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
 done
 echo 'PASS autopilot-targets: 以前の拡張の記録に古いキーの担当があっても、オートパイロットの準備は止まらず通知する。記録がなければ未知のロールで止まる'
+for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer planner; do
+ cp "$root/common/autopilots.md" "$project_work/known.base"
+ {
+  cat "$project_work/known.base"
+  printf '\n<!-- IF %s -->\n## Marked %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.usage-monitor.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nold\n```\n<!-- ENDIF -->\n' "$old_key" "$old_key"
+ } >"$project_work/known.with-mark"
+ (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/old-mark-err"
+ grep -qF "「${old_key}」" "$test_dir/old-mark-err"
+ grep -qF "$test_dir/record.json" "$test_dir/old-mark-err"
+ grep -qF '登録済みのものは更新も一時停止もされません' "$test_dir/old-mark-err"
+ jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Marked " + $key))|not)' "$project_work/autopilots.json" >/dev/null
+ jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Marked " + $key))|not)' "$project_work/autopilots.known" >/dev/null
+ mkdir -p "$project_work/no-known/common"
+ cp "$project_work/known.with-mark" "$project_work/no-known/common/autopilots.md"
+ (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') 2>"$test_dir/old-mark-plan-err"
+ [[ ! -s $test_dir/old-mark-plan-err ]]
+ if (unset autopilots_known_source; root=$project_work/no-known; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') >/dev/null 2>&1; then exit 1; fi
+ if (unset autopilots_known_source; root=$project_work/no-known; prepare_autopilots) >/dev/null 2>&1; then exit 1; fi
+done
+echo 'PASS autopilot-targets: 以前の拡張の記録の条件のマークに古いキーがあっても、準備は止まらず記録の場所を通知する。記録がなければ未知のロールで止まる'
 )

@@ -26,7 +26,7 @@ template_filter() {
 		if type=="array" and length>0 and all(.[]; .=="claude" or .=="codex")
 		then map("runtime-"+.) | join(" ") else error("使うランタイムが不正です") end
 	' <<<"${runtimes:-[\"claude\",\"codex\"]}") || return 1
-	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex" '
+	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex" -v lenient="${3-}" -v quiet="${4-}" '
 		function fail(message) {print FILENAME ":" FNR ": " message > "/dev/stderr"; bad=1; exit 1}
 		BEGIN {
 			n=split(known, keys, " "); for(i=1;i<=n;i++) valid[keys[i]]=1
@@ -36,7 +36,14 @@ template_filter() {
 		/^<!-- IF .* -->$/ {
 			line=$0; sub(/^<!-- IF /,"",line); sub(/ -->$/,"",line)
 			n=split(line, keys, " "); yes=0
-			for(i=1;i<=n;i++) {if(!(keys[i] in valid)) fail("未知のロール"); if(keys[i] in active) yes=1}
+			for(i=1;i<=n;i++) {
+				if(!(keys[i] in valid)) {
+					if(lenient == "") fail("未知のロール")
+					if(quiet == "") print "以前の拡張の記録（" lenient "）の条件のマークにある、今は無いロールのキー「" keys[i] "」は、条件を満たさない扱いにしました。そのマークの中のオートパイロットは対象から外し、登録済みのものは更新も一時停止もされません。拡張の autopilots.md のキーを直して再実行してください" > "/dev/stderr"
+					continue
+				}
+				if(keys[i] in active) yes=1
+			}
 			depth++; condition[depth]=yes; otherwise[depth]=0; keep[depth]=keep[depth-1] && yes; next
 		}
 		/^<!-- ELSE -->$/ {if(depth==0 || otherwise[depth]) fail("ELSE の不整合"); otherwise[depth]=1; keep[depth]=keep[depth-1] && !condition[depth]; next}
