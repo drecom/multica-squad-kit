@@ -471,13 +471,24 @@ for old_key in security-reviewer code-reviewer ux-reviewer performance-reviewer 
   printf '\n<!-- IF %s -->\n## Marked %s check {{member_key}}\n\n- 範囲: `member`\n- 担当: {{agent.usage-monitor.name}}\n- 実行: `run_only`\n- スケジュール: `0 5 * * 1`（Asia/Tokyo）\n\n```text\nold\n```\n<!-- ENDIF -->\n' "$old_key" "$old_key"
  } >"$project_work/known.with-mark"
  (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/old-mark-err"
- grep -qF "「${old_key}」" "$test_dir/old-mark-err"
+ grep -qF "Marked $old_key check" "$test_dir/old-mark-err"
+ grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/old-mark-err"
  grep -qF "$test_dir/record.json" "$test_dir/old-mark-err"
- grep -qF '登録済みのものは更新も一時停止もされません' "$test_dir/old-mark-err"
+ [[ $(grep -c "^[^+].*Marked $old_key check" "$test_dir/old-mark-err") == 1 ]]
  jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Marked " + $key))|not)' "$project_work/autopilots.json" >/dev/null
  jq -e --arg key "$old_key" 'all(.[]; (.title|contains("Marked " + $key))|not)' "$project_work/autopilots.known" >/dev/null
  mkdir -p "$project_work/no-known/common"
  cp "$project_work/known.with-mark" "$project_work/no-known/common/autopilots.md"
+ cp "$root/common/autopilots.md" "$project_work/autopilots.backup"
+ printf '\n' >>"$root/common/autopilots.md"
+ sed -n '/^## Marked /,/^<!-- ENDIF -->$/p' "$project_work/known.with-mark" | sed '$d' >>"$root/common/autopilots.md"
+ (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/same-name-err"
+ cp "$project_work/autopilots.backup" "$root/common/autopilots.md"
+ [[ ! -s $test_dir/same-name-err ]]
+ sed "s/^<!-- IF $old_key -->\$/<!-- IF $old_key qa -->/" "$project_work/known.with-mark" >"$project_work/known.multi"
+ (autopilots_known_source=$project_work/known.multi; extension_inventory=$test_dir/record.json; prepare_autopilots) 2>"$test_dir/multi-key-err"
+ [[ ! -s $test_dir/multi-key-err ]]
+ jq -e --arg key "$old_key" 'any(.[]; .title|contains("Marked " + $key))' "$project_work/autopilots.known" >/dev/null
  (autopilots_known_source=$project_work/known.with-mark; extension_inventory=$test_dir/record.json; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') 2>"$test_dir/old-mark-plan-err"
  [[ ! -s $test_dir/old-mark-plan-err ]]
  if (unset autopilots_known_source; root=$project_work/no-known; project_id=project-1; question_actor_id=owner-1; plan_paused_autopilots 'Per owner' '[]' '[]') >/dev/null 2>&1; then exit 1; fi

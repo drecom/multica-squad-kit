@@ -111,13 +111,33 @@ prepare_autopilots() {
 	jq -e --argjson records "$records" 'all(.[]; .agent as $name | any($records[]; .name==$name and (.id|length>0)))' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの担当が有効なロールではありません。'
 	jq -e '[.[].title] | length==(unique|length)' "$project_work/autopilots.json" >/dev/null || die 'オートパイロットの名前が重複しています。'
 	autopilot_schedule_minutes "$project_work/autopilots.json"
-	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+${extension_inventory:-以前の拡張の記録}}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
-	definitions=$(autopilot_sections "$project_work/autopilots.all") || die '元のオートパイロットの定義を読めませんでした。'
-	printf '[]\n' >"$project_work/autopilots.known"
+	template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+inactive}" >"$project_work/autopilots.all" || die '元のオートパイロットのマークが不正です。'
+	autopilot_known_entries "$project_work/autopilots.all" "$project_work/autopilots.known" notify
+	if [[ -n ${autopilots_known_source:-} ]]; then
+		template_filter "$template_roles" "$autopilots_known_source" active >"$project_work/autopilots.marked" || die '元のオートパイロットのマークが不正です。'
+		autopilot_known_entries "$project_work/autopilots.marked" "$project_work/autopilots.marked.known" quiet
+		jq -c --slurpfile known "$project_work/autopilots.known" --slurpfile current "$project_work/autopilots.json" '.[] | . as $entry | select(($known[0]|any(.[]; .title==$entry.title))|not) | select(($current[0]|any(.[]; if $entry.scope=="repository" then (.title|startswith($entry.title)) else .title==$entry.title end))|not)' "$project_work/autopilots.marked.known" >"$project_work/autopilots.dropped"
+		autopilot_report_dropped "$project_work/autopilots.dropped"
+	fi
+}
+
+autopilot_report_dropped() {
+	local section title
+	while IFS= read -r section; do
+		title=$(jq -r '.title' <<<"$section")
+		ui_notice warn "$title" '以前の拡張の記録の条件のマークに今は無いロールのキーがあるため対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません。不要なら手で止めてください' || printf '以前の拡張の記録の条件のマークに今は無いロールのキーがあるため、オートパイロット「%s」を対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません。不要なら手で止めてください（%s）\n' "$title" "${extension_inventory:-$autopilots_known_source}" >&2
+	done <"$1"
+}
+
+autopilot_known_entries() {
+	local source=$1 out=$2 mode=$3 definitions section role title
+	definitions=$(autopilot_sections "$source") || die '元のオートパイロットの定義を読めませんでした。'
+	printf '[]\n' >"$out"
 	while IFS= read -r section; do
 		role=$(jq -er '.agent | capture("^\\{\\{agent\\.(?<role>[a-z-]+)\\.name\\}\\}$").role' <<<"$section") || die '元のオートパイロットの担当が不正です。'
 		if [[ " $template_roles " != *" $role "* ]]; then
 			[[ -n ${autopilots_known_source:-} ]] || die '未知のロールがオートパイロットの担当です。'
+			[[ $mode == notify ]] || continue
 			title=$(jq -r '.title' <<<"$section")
 			ui_notice warn "$title" "以前の拡張の記録のロール ${role} は今は無いため対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません" || printf '以前の拡張の記録のロール %s は今は無いため、オートパイロット「%s」を対象から外しました。登録済みの同じ名前のものは更新も一時停止もされません（%s）\n' "$role" "$title" "${extension_inventory:-$autopilots_known_source}" >&2
 			continue
@@ -128,8 +148,8 @@ prepare_autopilots() {
 			jq -jr '.title' <<<"$section" >"$project_work/autopilot.title"
 		fi
 		title=$(template_apply "$project_work/values.json" "$project_work/autopilot.title") || die 'オートパイロットの名前を展開できませんでした。'
-		jq --arg role "$role" --arg title "$title" --arg scope "$(jq -r '.scope' <<<"$section")" '.+[{role:$role,title:$title,scope:$scope}]' "$project_work/autopilots.known" >"$project_work/known.new"
-		mv "$project_work/known.new" "$project_work/autopilots.known"
+		jq --arg role "$role" --arg title "$title" --arg scope "$(jq -r '.scope' <<<"$section")" '.+[{role:$role,title:$title,scope:$scope}]' "$out" >"$project_work/known.new"
+		mv "$project_work/known.new" "$out"
 	done < <(jq -c 'reduce .[] as $item ([]; if any(.[]; .title==$item.title) then . else .+[$item] end) | .[]' <<<"$definitions")
 }
 

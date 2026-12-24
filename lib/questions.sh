@@ -463,7 +463,7 @@ plan_item() {
 plan_paused_autopilots() {
 	local name=$1 agents=$2 autopilots=$3 filtered section role agent_id title prefix
 	[[ -n $project_id ]] || return 0
-	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+${extension_inventory:-以前の拡張の記録}}" quiet) || die '元のオートパイロットのマークが不正です。'
+	filtered=$(template_filter "$template_roles" "${autopilots_known_source:-$root/common/autopilots.md}" "${autopilots_known_source:+inactive}") || die '元のオートパイロットのマークが不正です。'
 	section=$(autopilot_sections <(printf '%s\n' "$filtered")) || die '元のオートパイロットの定義を読めませんでした。'
 	section=$(jq -c --arg name "$name" '[.[]|select(.scope=="repository" and (.title|endswith(" {{repository}}")) and (.title|split(" {{")[0])==$name)][0] // empty' <<<"$section")
 	[[ -n $section ]] || return 0

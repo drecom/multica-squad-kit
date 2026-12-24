@@ -116,3 +116,24 @@ assert any(f in data for f in '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'), 'スピナー�
 assert f'{esc}[38;5;28m✔{esc}[0m 手順 一' in data
 PY
 echo 'PASS setup-progress: 端末では ○ からスピナーを経て ✔ になり、サブシェルの通知は手順の下に出る'
+
+cat >"$test_dir/dropped.sh" <<'SH'
+source "${DRAW_UI:-$1/lib/ui.sh}"
+source "$1/lib/autopilots.sh"
+ui_init
+ui_steps_begin err 2 "手順 一" "手順 二"
+ui_steps_notice_file=$(mktemp "$1/tmp/${2}/notice.XXXXXX")
+trap ui_steps_cleanup EXIT
+ui_phase_start 1
+printf '%s\n' '{"title":"Dropped check membera","scope":"member"}' >"$1/tmp/${2}/dropped.json"
+autopilot_report_dropped "$1/tmp/${2}/dropped.json"
+ui_phase_done "値 一"
+ui_phase_start 2
+ui_phase_done "値 二"
+SH
+env -i PATH="$PATH" HOME="$test_dir" TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/out" "$test_dir/err" --ui "$draw_root/lib/ui.sh" -- bash "$test_dir/dropped.sh" "$root" "${test_dir##*/}"
+python3 "$root/tests/ansi-to-png.py" "$test_dir/err" --text >"$test_dir/screen"
+grep -qF '! Dropped check membera' "$test_dir/screen"
+grep -qF '登録済みの同じ名前のものは更新も一時停止もされません' "$test_dir/screen"
+grep -qE '^  ✔ 手順 二' "$test_dir/screen"
+echo 'PASS setup-progress: 条件のマークで外したオートパイロットの通知は、手順の描き直しのあとも画面に残る'

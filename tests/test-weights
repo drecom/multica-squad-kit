@@ -2,7 +2,7 @@ tests/add-78-criteria-test.sh 0
 tests/agent-templates-test.sh 28
 tests/audit-targets-test.sh 1
 tests/autopilot-targets-registration-test.sh 84
-tests/autopilot-targets-test.sh 54
+tests/autopilot-targets-test.sh 61
 tests/autopilot-targets-webhook-test.sh 35
 tests/base-size-test.sh 7
 tests/build-assets-test.sh 29
