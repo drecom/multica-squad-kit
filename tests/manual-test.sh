@@ -82,9 +82,9 @@ for needle in (
     'squad-handoff-v1-10-0',
     'ホストの準備より前に行う',
     'ほかのプロジェクトのロールも含む',
-    '名前にバージョンのない `squad-handoff` は、セットアップが変えない',
+    '名前にバージョンのない `squad-handoff` は、セットアップが書き換えない',
     '自分で閉じる',
-    '消すかを聞き',
+    '`yes` と答えたときだけ消す',
 ):
     assert needle in update, needle
 assert 'GITHUB_TOKEN' not in update
