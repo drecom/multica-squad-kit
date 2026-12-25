@@ -75,12 +75,14 @@ usage() {
 	cat <<'USAGE'
 使い方:
   bash install.sh [<バージョン>] [--extension <拡張のディレクトリ>]
+  bash install.sh [<バージョン>] --skill-only
   bash install.sh [<バージョン>] --update
   bash install.sh --verify <バージョン> <置き場>
   bash install.sh --check-listing <バージョン> <配布物>
   bash install.sh --help
 <バージョン> は vX.Y.Z の形で渡す。省いたときは、最新の Release のバージョンを使う。
 標準入力から実行するときは、bash -s -- のあとに引数を渡す。セットアップの質問には、端末（/dev/tty）から答える。
+--skill-only は、そのバージョンの共通スキルをワークスペースに置くだけで終える。--extension と --update とは一緒に使えない。
 --update は保存済みの答えを使う。引数なしは全項目を答え直す。--extension とは一緒に使えない。
 --verify は、置き場にある配布物と SHA256SUMS を検証するだけで、展開も実行もしない。
 --check-listing は、配布物の一覧だけを検証する。証明とチェックサムは検証せず、展開も実行もしない。
@@ -264,7 +266,7 @@ run_setup() {
 }
 
 install_release() {
-	local version=$1 extension=${2-} saved=${3-no} asset=multica-squad-kit-$1.tar.gz setup_rc=0
+	local version=$1 extension=${2-} saved=${3-no} skill_only=${4-no} asset=multica-squad-kit-$1.tar.gz setup_rc=0 setup_args=()
 	trap cleanup EXIT
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
@@ -278,13 +280,10 @@ install_release() {
 	tar -xzf "$work_dir/assets/$asset" -C "$work_dir/src" || stop '配布物を展開できませんでした。'
 	check_extracted "$work_dir/src" "$version"
 	echo "セットアップを実行します。"
-	if [[ -n $extension ]]; then
-		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --extension "$extension" || setup_rc=$?
-	elif [[ $saved == yes ]]; then
-		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" --update || setup_rc=$?
-	else
-		run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" || setup_rc=$?
-	fi
+	[[ -z $extension ]] || setup_args=(--extension "$extension")
+	[[ $saved == no ]] || setup_args+=(--update)
+	[[ $skill_only == no ]] || setup_args+=(--skill-only)
+	run_setup "$work_dir/src/multica-squad-kit-$version/setup.sh" ${setup_args[@]+"${setup_args[@]}"} || setup_rc=$?
 	exit "$setup_rc"
 }
 
@@ -293,6 +292,7 @@ version=
 have_version=no
 place=
 extension=
+skill_only=no
 saved=no
 parse_args() {
 	case ${1-} in
@@ -331,6 +331,11 @@ parse_args() {
 				extension=$2
 				shift 2
 				;;
+			--skill-only)
+				[[ $skill_only == no ]] || usage_error '--skill-only は 1 回だけ渡してください。'
+				skill_only=yes
+				shift
+				;;
 			--update)
 				[[ $saved == no ]] || usage_error '--update は 1 回だけ渡せます。'
 				saved=yes
@@ -339,7 +344,9 @@ parse_args() {
 			*) usage_error "知らない指定です: $1" ;;
 			esac
 		done
+		[[ $skill_only == no || -z $extension ]] || usage_error '--skill-only と --extension は一緒に使えません。'
 		[[ $saved == no || -z $extension ]] || usage_error '--update と --extension は一緒に使えません。'
+		[[ $skill_only == no || $saved == no ]] || usage_error '--skill-only と --update は一緒に使えません。'
 		;;
 	esac
 	if [[ $have_version == yes ]]; then
@@ -367,7 +374,7 @@ main() {
 		version=$(latest_version)
 		echo "使うバージョン: $version"
 	fi
-	install_release "$version" "$extension" "$saved"
+	install_release "$version" "$extension" "$saved" "$skill_only"
 }
 
 {

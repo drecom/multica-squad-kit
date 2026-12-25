@@ -179,7 +179,7 @@ autopilot_known_entries() {
 sync_project_autopilots() {
 	local managed=$1 list current record title id role assignee mode instructions cron timezone triggers schedule result known prefix former wanted repo action
 	local auto_total progress=0
-	ui_phase_start 10
+	ui_phase_start 11
 	auto_total=$(jq length "$project_work/autopilots.json") || die 'オートパイロットの件数を読めませんでした。'
 	ui_phase_progress 0 "$auto_total"
 	ui_phase_active || printf 'オートパイロット 0/%s（既存の設定を確認中）\n' "$auto_total" >&2

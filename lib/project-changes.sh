@@ -6,30 +6,8 @@ project_verify_repositories() {
 		| .repositories | unique' <<<"$1"
 }
 
-project_handoff_update_assignee() (
-	local skills matches id remote_skill skill_files skill_description
-	local skill_name=squad-handoff skill_dir="$root/common/skills/squad-handoff" url
-	skills=$(mc skill list --output json) || die '共通スキルの一覧を読み直せませんでした。'
-	project_named "$skills" name "$skill_name"
-	id=$(jq -er 'select(length==1) | .[0].id' <<<"$matches") || die '共通スキル squad-handoff が見つかりません。'
-	read_workspace_skill "$id"
-	workspace_local_files
-	url="https://github.com/drecom/multica-squad-kit/tree/${kit_version:-$(cat "$root/VERSION")}/common/skills/squad-handoff"
-	if workspace_skill_same && jq -e --arg url "$url" '.config.origin.type=="github" and .config.origin.source_url==$url' >/dev/null <<<"$remote_skill"; then return 0; fi
-	printf '%s\n%s\n' "$remote_skill" "$people" | jq -sr --arg fallback "$host_owner_id" '. as [$skill,$people] | $skill.created_by as $creator |
-		if any($people[]; .user_id==$creator) then $creator else $fallback end'
-)
-
 prepare_project_change_issues() {
-	local assignee target repo selected changes
-	if assignee=$(ui_color_err=no; project_handoff_update_assignee 2>"$project_work/issue-error"); then
-		if [[ -n $assignee ]]; then
-			target=$(jq -nc --arg tag "${kit_version:-$(cat "$root/VERSION")}" '["squad-handoff@"+$tag]')
-			queue_project_issue handoff-skill-update "$target" "$assignee"
-		fi
-	else
-		record_project_issue_failure handoff-skill-update '' '共通スキルを読み直せなかったため、更新を頼む対象を確認できませんでした。'
-	fi
+	local target repo selected changes
 	if [[ $(jq length <<<"${setup_removed_targets:-[]}") != 0 ]]; then
 		queue_project_issue removed-roles "$setup_removed_targets" "$host_owner_id"
 	fi
@@ -42,4 +20,28 @@ prepare_project_change_issues() {
 			queue_project_issue repository-change "$(jq -nc --arg target "$target" '[$target]')" "$host_owner_id" "$repo"
 		done < <(jq -r '.[]' <<<"$changes")
 	fi
+}
+
+request_skill_place() {
+	local version=$1 profile people actor='' assignee='' rows row error_file
+	ui_phase_fail
+	profile=$(mc user profile get --output json 2>/dev/null) || profile=''
+	actor=$(jq -r '.id // empty' <<<"$profile" 2>/dev/null) || actor=''
+	people=$(mc workspace member list --output json 2>/dev/null) || people='[]'
+	assignee=$(jq -r '([.[] | select(.role=="owner")] + [.[] | select(.role=="admin")])[0].user_id // empty' <<<"$people" 2>/dev/null) || assignee=''
+	[[ -n $assignee ]] || assignee=$actor
+	mkdir -p "$root/tmp" || return 0
+	error_file=$(mktemp "$root/tmp/skill-place.XXXXXX") || return 0
+	if rows=$(ui_color_err=no; ensure_skill_place_issue "$version" "$assignee" 2>"$error_file"); then
+		row=$(jq -c '.[0]' <<<"$rows")
+		if [[ $(jq -r '.action' <<<"$row") == created ]]; then
+			ui_mark err add "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
+		else
+			ui_mark err keep "$(jq -r '.identifier' <<<"$row")  $(jq -r '.title' <<<"$row")"
+		fi
+	else
+		ui_mark err fail "共通スキルのバージョン ${version} を置くタスク" "$(tail -n 1 "$error_file")"
+	fi
+	rm -f -- "$error_file"
+	return 0
 }

@@ -9,7 +9,7 @@ mkdir -p "$test_dir/guard bin" "$test_dir/guard" "$test_dir/tools" "$test_dir/ot
 guard_bin="$test_dir/guard bin"
 cp "$root/common/monitor/squad-preflight" "$guard_bin/squad-preflight"
 chmod +x "$guard_bin/squad-preflight"
-for cmd in bash dirname cat jq python3 sed; do
+for cmd in bash dirname cat jq python3 sed mkdir rmdir rm find mktemp; do
 	ln -s "$(command -v "$cmd")" "$test_dir/tools/$cmd"
 done
 cat >"$test_dir/stub" <<'STUB'
@@ -27,11 +27,12 @@ skill_response="$test_dir/responses/skill-get.json"
 agent_response="$test_dir/responses/agent-get.json"
 skill_id=fixture-skill-id-000012
 skill_version=v1.4.1
+handoff_name=squad-handoff-v1-4-1
 skill_url="https://github.com/drecom/multica-squad-kit/tree/$skill_version/common/skills/squad-handoff"
-jq --arg url "$skill_url" '.[0] | .config.origin.source_url = $url | .files |= .[:2]' \
+jq --arg url "$skill_url" --arg name "$handoff_name" '.[0] | .name = $name | .config.origin.source_url = $url | .files |= .[:2]' \
 	"$root/tests/fixtures/cli/skill-get.json" >"$test_dir/skill.json"
 work_dir="$test_dir/work/workdir"
-copy_dir="$work_dir/.claude/skills/squad-handoff"
+copy_dir="$work_dir/.claude/skills/$handoff_name"
 sha256_of() { python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
 write_copy() {
 	rm -rf -- "$1"
@@ -51,21 +52,38 @@ jq --arg body "$(sha256_of "$copy_dir/SKILL.md")" --arg a "$(sha256_of "$copy_di
 	'.content_hash = $body | .files[0].content_hash = $a | .files[1].content_hash = $b' \
 	"$test_dir/skill.json" >"$test_dir/skill-copy.json"
 mv "$test_dir/skill-copy.json" "$test_dir/skill.json"
-jq --arg id "$skill_id" '.[0] | .skills[0] as $sample | .skills = [
+jq --arg id "$skill_id" --arg name "$handoff_name" '.[0] | .skills[0] as $sample | .skills = [
 	($sample | .id = "other-skill" | .name = "unrelated"),
-	($sample | .id = $id | .name = "squad-handoff")]' \
+	($sample | .id = $id | .name = $name)]' \
 	"$root/tests/fixtures/cli/agent-get.json" >"$test_dir/agent.json"
 
+versioned_name() {
+	local name="squad-handoff-v${1#v}"
+	printf '%s\n' "${name//./-}"
+}
+
 write_record() {
+	local name attached
+	name=$(versioned_name "$1")
+	attached=$name
+	[[ $name =~ ^squad-handoff-v[0-9]+-[0-9]+-[0-9]+$ ]] || attached=$handoff_name
 	{
-		printf '# multica-squad-kit-managed\n%s\n' "$1"
-		jq -r '.files[] | "\(.content_hash)  squad-handoff/\(.path)"' "$test_dir/skill.json" | LC_ALL=C sort
-		jq -r '"\(.content_hash)  squad-handoff/SKILL.md"' "$test_dir/skill.json"
+		printf '# multica-squad-kit-managed\n%s\nskill  %s\n' "$1" "$name"
+		jq -r --arg name "$name" '.files[] | "\(.content_hash)  \($name)/\(.path)"' "$test_dir/skill.json" | LC_ALL=C sort
+		jq -r --arg name "$name" '"\(.content_hash)  \($name)/SKILL.md"' "$test_dir/skill.json"
 	} >"$record"
+	jq --arg name "$attached" --arg id "$skill_id" '.skills |= map(if .id == $id then .name = $name else . end)' "$agent_response" >"$agent_response.next"
+	mv "$agent_response.next" "$agent_response"
+	jq --arg name "$attached" '.name = $name' "$skill_response" >"$skill_response.next"
+	mv "$skill_response.next" "$skill_response"
 }
 
 reset_responses() {
 	local name
+	jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-3-0"}, {name: $name}, {name: "squadkit-verify"}]' >"$test_dir/responses/skill-list.json"
+	jq --arg id "$(jq -r .runtime_id "$test_dir/agent.json")" '.[0] | .[0].id = $id' "$root/tests/fixtures/cli/runtime-list.json" >"$test_dir/responses/runtime-list.json"
+	jq '.[0] | .issues = [] | .total = 0 | .has_more = false' "$root/tests/fixtures/cli/issue-list.json" >"$test_dir/responses/issue-list.json"
+	jq '.[0]' "$root/tests/fixtures/cli/issue-create.json" >"$test_dir/responses/issue-create.json"
 	for name in squad-list issue-get issue-comments issue-runs issue-wakeups; do
 		jq '.[0]' "$root/tests/fixtures/cli/$name.json" >"$test_dir/responses/$name.json"
 	done
@@ -105,11 +123,20 @@ case "${1-} ${2-} ${3-}" in
 'issue comment list') name=issue-comments ;;
 'issue runs fixture-issue') name=issue-runs ;;
 'issue wakeup list') name=issue-wakeups ;;
+'skill list --output') name=skill-list ;;
+'runtime list --output') name=runtime-list ;;
+'issue list --metadata') name=issue-list ;;
+'issue create --title') name=issue-create ;;
+'issue metadata set') name=issue-metadata-set ;;
 *) echo "Unexpected mock call: $*" >&2; exit 99 ;;
 esac
 if [[ -f $work/cli-fail && $(cat "$work/cli-fail") == "$name" ]]; then
 	echo 'mock CLI failure' >&2; exit 19
 fi
+case $name in
+skill-list) stub record; cat "$work/responses/$name.json"; exit 0 ;;
+issue-metadata-set) stub record; echo '{}'; exit 0 ;;
+esac
 stub emit "$name" "$work/responses/$name.json"
 STUB
 chmod +x "$test_dir/tools/multica"
@@ -184,8 +211,92 @@ jq -se --arg id "$skill_id" '. == [
  ["issue","get","fixture-issue","--output","json"],
  ["issue","comment","list","fixture-issue","--full","--output","json"],
  ["issue","runs","fixture-issue","--output","json"],
- ["issue","wakeup","list","fixture-issue","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
+ ["issue","wakeup","list","fixture-issue","--output","json"],
+ ["skill","list","--output","json"]]' "$test_dir/calls.jsonl" >/dev/null
 echo 'PASS preflight: バージョンとハッシュがそろっていればタスクを読み、正常な省略と null を受け入れる'
+
+notice_dir="$test_dir/update-notice"
+notice_setup() {
+	reset_responses
+	rm -rf -- "$notice_dir"
+	jq '.project_id = "fixture-project"' "$test_dir/responses/issue-get.json" >"$test_dir/responses/issue-get.next"
+	mv "$test_dir/responses/issue-get.next" "$test_dir/responses/issue-get.json"
+	jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-5-0"}, {name: "squad-handoff-v1-10-0"}, {name: "squad-handoff-v1-9-3"}, {name: $name}]' >"$test_dir/responses/skill-list.json"
+	notice_key="$(jq -r ".[0][0].daemon_id" "$root/tests/fixtures/cli/runtime-list.json")@v1.10.0"
+}
+notice_calls() { jq -c --arg cmd "$1" 'select(.[0:2] == ($cmd | split(" ")))' "$test_dir/calls.jsonl"; }
+
+notice_setup
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+grep -qxF 'squad-preflight: 新しいバージョン v1.10.0 の知らせのタスクを作りました。' "$test_dir/out"
+[[ ! -s $test_dir/err ]]
+jq -se --arg key "$notice_key" --arg owner "$(jq -r .owner_id "$test_dir/agent.json")" '
+ (map(select(.[0:2] == ["issue","create"])) | length == 1) and
+ (map(select(.[0:2] == ["issue","create"])) | .[0] | . as $a | ($a | index("--project") | $a[. + 1]) == "fixture-project"
+   and ($a | index("--assignee-id") | $a[. + 1]) == $owner and ($a[1:] | index("--status")) == null) and
+ (map(select(.[0:3] == ["issue","metadata","set"])) | length == 1 and
+   (.[0] | . as $a | ($a | index("--key") | $a[. + 1]) == "squad_update_notice" and ($a | index("--value") | $a[. + 1]) == $key) ) and
+ (map(select(.[0:2] == ["issue","list"])) | length == 1 and (.[0] | index("squad_update_notice=" + $key) != null)) and
+ (map(select(.[0] == "runtime")) | length == 1) and
+ (map(select(.[0:2] == ["issue","update"] or .[0:2] == ["issue","assign"] or .[0:2] == ["issue","status"] or .[0:3] == ["issue","comment","add"])) | length == 0)
+' "$test_dir/calls.jsonl" >/dev/null
+[[ -f $notice_dir/$notice_key && ! -e $notice_dir/lock ]]
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && ! -s $test_dir/err ]]
+echo 'PASS preflight: 新しいバージョンがあれば、同じプロジェクトで持ち主に知らせのタスクを 1 件作り、マークを書く。2 回目は作らない'
+
+notice_setup
+jq -n --arg name "$handoff_name" '[{name: "squad-handoff-v1-3-0"}, {name: $name}]' >"$test_dir/responses/skill-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'runtime list') && -z $(notice_calls 'issue create') && ! -e $notice_dir && ! -s $test_dir/err ]]
+jq -n '[{name: "squad-handoff-v1-3-9"}, {name: "squad-handoff-v0-99-0"}, {name: "squad-handoff"}]' >"$test_dir/responses/skill-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'runtime list') && -z $(notice_calls 'issue create') && ! -e $notice_dir && ! -s $test_dir/err ]]
+echo 'PASS preflight: この PC が最新かそれ以上なら、ランタイムの一覧も読まず、知らせを作らない'
+
+notice_setup
+mkdir -p "$notice_dir"
+: >"$notice_dir/$notice_key"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: マークがあれば、何も作らない'
+
+notice_setup
+mkdir -p "$notice_dir/lock"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue list') && -d $notice_dir/lock && ! -e $notice_dir/$notice_key && ! -s $test_dir/err ]]
+touch -t 200001010000 "$notice_dir/lock"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -n $(notice_calls 'issue create') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: lock が新しければ何も作らず、10 分より古ければ消して取り直す'
+
+notice_setup
+jq '.[0]' "$root/tests/fixtures/cli/issue-list.json" >"$test_dir/responses/issue-list.json"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+[[ -z $(notice_calls 'issue create') && -z $(notice_calls 'issue metadata') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock && ! -s $test_dir/err ]]
+echo 'PASS preflight: 同じ鍵のタスクが既にあれば、マークだけ書いて作らない'
+
+for failing in skill-list runtime-list issue-list issue-create invalid-skill-list; do
+	notice_setup
+	if [[ $failing == invalid-skill-list ]]; then
+		printf 'not json\n' >"$test_dir/responses/skill-list.json"
+	else
+		echo "$failing" >"$test_dir/cli-fail"
+	fi
+	run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+	grep -qF 'issue-wakeups の欄を確認しました' "$test_dir/out"
+	grep -c '知らせを作れませんでした' "$test_dir/err" | grep -qx 1
+	[[ -z $(notice_calls 'issue metadata') && ! -e $notice_dir/lock && ! -e $notice_dir/$notice_key ]]
+done
+echo 'PASS preflight: 知らせの読み取りか作成に失敗しても、警告を 1 行出して終了 0 になり、lock を残さずマークも書かない'
+
+notice_setup
+echo issue-metadata-set >"$test_dir/cli-fail"
+run_preflight 0 "$guard_bin:$test_dir/tools" fixture-issue
+grep -c '知らせを作れませんでした' "$test_dir/err" | grep -qx 1
+[[ -n $(notice_calls 'issue create') && -f $notice_dir/$notice_key && ! -e $notice_dir/lock ]]
+reset_responses
+echo 'PASS preflight: 鍵を書けなかったときも、警告を出して終了 0 になり、マークは残る'
 
 cat >"$test_dir/child-env.sh" <<'STUB'
 echo repaired >"$PREFLIGHT_TEST_DIR/repaired"
@@ -353,8 +464,8 @@ for mode in task explicit-task no-task explicit-no-task; do
 	no-task) run_preflight 0 "$guard_bin:$test_dir/tools" ;;
 	explicit-no-task) run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff ;;
 	esac
-	grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
-	grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
+	grep -qxF "squad-preflight: 監視スクリプトと共通スキル ${handoff_name} のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+	grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル ${handoff_name}）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 	[[ ! -s $test_dir/err ]]
 	jq -es --arg id "$skill_id" --arg mode "$mode" '
 		.[0:3] == [["squad","list","--output","json"],["agent","get","fixture-agent","--output","json"],["skill","get",$id,"--output","json"]]
@@ -362,14 +473,15 @@ for mode in task explicit-task no-task explicit-no-task; do
 			["issue","get","fixture-issue","--output","json"],
 			["issue","comment","list","fixture-issue","--full","--output","json"],
 			["issue","runs","fixture-issue","--output","json"],
-			["issue","wakeup","list","fixture-issue","--output","json"]] end)' "$test_dir/calls.jsonl" >/dev/null
+			["issue","wakeup","list","fixture-issue","--output","json"],
+			["skill","list","--output","json"]] end)' "$test_dir/calls.jsonl" >/dev/null
 done
 echo 'PASS preflight: バージョンとハッシュがそろえば、どの呼び方でも付いたスキルを一度比べてから進む'
 
 for host_version in v1.3.9 v1.4.0; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: このホストの監視スクリプトが、共通スキル squad-handoff より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "squad-preflight: このホストの監視スクリプトが、共通スキル $(versioned_name "$host_version") より古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
 	grep -qxF "直し方: このホストで、動いているタスクがないときにセットアップを再実行する。バージョンは ${skill_version} にする。" "$test_dir/err"
 done
 run_preflight 1 "$guard_bin:$test_dir/tools"
@@ -379,7 +491,7 @@ echo 'PASS preflight: 古いホストはパッチの差でも止まり、両方�
 for host_version in v1.4.2 v1.10.0; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: 共通スキル squad-handoff が、このホストの監視スクリプトより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "squad-preflight: 共通スキル $(versioned_name "$host_version") が、このホストの監視スクリプトより古いバージョンです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
 	grep -qxF "直し方: このホストを再実行しても直りません。共通スキルを更新できる人（ワークスペースのオーナー・管理者、スキルを最初に取り込んだ人）が、${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed '直し方: このホストで'
 done
@@ -388,7 +500,7 @@ echo 'PASS preflight: ホストが新しいときは、共通スキルを更新�
 for host_version in v1.04.1 v01.4.1; do
 	write_record "$host_version"
 	run_skill_failure
-	grep -qxF "squad-preflight: 共通スキル squad-handoff のバージョンが、このホストの監視スクリプトと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
+	grep -qxF "squad-preflight: 共通スキル $(versioned_name "$host_version") のバージョンが、このホストの監視スクリプトと別のタグです（ホスト: ${host_version}、共通スキル: ${skill_version}）。" "$test_dir/err"
 	grep -qxF "直し方: 共通スキルを更新できる人が、このホストと同じ ${host_version} でセットアップを実行する。" "$test_dir/err"
 	assert_not_printed 'そろっています'
 done
@@ -401,7 +513,7 @@ grep -qxF '直し方: このホストで、動いているタスクがないと�
 for invalid in version hash; do
 	case $invalid in
 	version) write_record v1.4 ;;
-	hash) printf '# multica-squad-kit-managed\n%s\nwrong  squad-handoff/SKILL.md\n' "$skill_version" >"$record" ;;
+	hash) printf '# multica-squad-kit-managed\n%s\nskill  %s\nwrong  %s/SKILL.md\n' "$skill_version" "$handoff_name" "$handoff_name" >"$record" ;;
 	esac
 	run_skill_failure
 	grep -qF '監視スクリプトのバージョンを読めません（記録の形が違います）' "$test_dir/err"
@@ -487,7 +599,7 @@ for expression in \
 	'del(.content_hash)' 'del(.files[0].content_hash)' 'del(.files)' 'del(.files[0].path)'; do
 	jq "$expression" "$test_dir/skill.json" >"$skill_response"
 	run_skill_failure
-	grep -qF "共通スキル squad-handoff の中身が、バージョン ${skill_version} のものと合いません" "$test_dir/err"
+	grep -qF "共通スキル ${handoff_name} の中身が、バージョン ${skill_version} のものと合いません" "$test_dir/err"
 	grep -qF "更新できる人が ${skill_version} でセットアップを再実行する" "$test_dir/err"
 	assert_not_printed 'references/' "$body_hash" "$file_hash"
 done
@@ -496,7 +608,7 @@ echo 'PASS preflight: 本文や補助ファイルのハッシュ、パスの集�
 cp "$test_dir/skill.json" "$skill_response"
 write_record "$skill_version"
 codex_home="$test_dir/work/codex-home"
-codex_copy="$codex_home/skills/squad-handoff"
+codex_copy="$codex_home/skills/$handoff_name"
 restore_copy() {
 	rm -rf -- "$work_dir/.claude" "$codex_home" "$test_dir/work/outside"
 	write_copy "$copy_dir"
@@ -504,14 +616,14 @@ restore_copy() {
 }
 
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
-grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
+grep -qxF "squad-preflight: 監視スクリプトと共通スキル ${handoff_name} のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル ${handoff_name}）: $(cd "$copy_dir" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 rm -rf -- "$work_dir/.claude"
 write_copy "$codex_copy"
 run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
-grep -qxF "squad-preflight: 監視スクリプトと共通スキル squad-handoff のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
-grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル squad-handoff）: $(cd "$codex_copy" && pwd -P)" "$test_dir/out"
+grep -qxF "squad-preflight: 監視スクリプトと共通スキル ${handoff_name} のバージョンがそろっています（${skill_version}）。" "$test_dir/out"
+grep -qxF "squad-preflight: 手順を読む場所（照合した共通スキル ${handoff_name}）: $(cd "$codex_copy" && pwd -P)" "$test_dir/out"
 [[ ! -s $test_dir/err ]]
 restore_copy
 mkdir -p "$work_dir/multica-squad-kit/lib"
@@ -528,7 +640,7 @@ for change in body file extra missing; do
 	missing) rm -- "$copy_dir/references/fixture-2.md" ;;
 	esac
 	run_skill_failure
-	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff の中身が、このホストの監視スクリプトのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
+	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル ${handoff_name} の中身が、このホストの監視スクリプトのバージョン ${skill_version} のものと合いません（実行が始まったあとに、共通スキルが更新されたか写しが変わっています）。
 直し方: この実行では進まない。呼ぶ人間が、ロールを動かし直す。" ]]
 	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/' 'extra.md'
 	jq -se 'any(.[]; .[0] == "skill")' "$test_dir/calls.jsonl" >/dev/null
@@ -538,7 +650,7 @@ echo 'PASS preflight: サーバーの中身が記録と同じで、写しのフ�
 
 assert_copy_not_found() {
 	run_skill_failure "$@"
-	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル squad-handoff を見つけられません。
+	[[ $(cat "$test_dir/err") == "squad-preflight: この実行に配られた共通スキル ${handoff_name} を見つけられません。
 直し方: 実行の作業ディレクトリの中で呼んだかを確認する。中で呼んでも出るときは、この出力を原本を変える人に知らせる。" ]]
 	assert_not_printed 'そろっています' "$test_dir" "$body_hash" "$file_hash" 'references/'
 }
@@ -573,7 +685,7 @@ run_preflight 0 "$guard_bin:$test_dir/tools" --skill squad-handoff
 echo 'PASS preflight: 作業ディレクトリのマークがない・agent_id が違う・候補が 2 つとも・どちらもない・写しにシンボリックリンクがあると、見つけられない案内で 1 で終わる'
 
 assert_origin_failure() {
-	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル squad-handoff のバージョンを読めません（${1}）。
+	[[ $(cat "$test_dir/err") == "squad-preflight: 共通スキル ${handoff_name} のバージョンを読めません（${1}）。
 直し方: 共通スキルを更新できる人が、このホストと同じ ${skill_version} でセットアップを実行する。" ]]
 	[[ $(cat "$test_dir/out") == 'squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。
 squad-preflight: フックが、この実行をロールの実行と見分けられます（読み方: 環境変数）。
@@ -581,7 +693,7 @@ squad-preflight: squad-list の欄を確認しました。
 squad-preflight: agent-get の欄を確認しました。' ]]
 }
 
-jq '.[1] | .name = "squad-handoff"' "$root/tests/fixtures/cli/skill-get.json" >"$skill_response"
+jq --arg name "$handoff_name" '.[1] | .name = $name' "$root/tests/fixtures/cli/skill-get.json" >"$skill_response"
 run_skill_failure
 assert_origin_failure '取り込み元がありません'
 for expression in '.name = "unrelated"' '.config.origin.type = "other"' \
@@ -626,12 +738,45 @@ done
 run_skill_failure --skill squad-handoff
 grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
 grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' "$test_dir/err"
-for expression in '.skills += [.skills[1]]' 'del(.skills[1].id)' '.skills[1].id = ""'; do
+write_record "$skill_version"
+for expression in 'del(.skills[1].id)' '.skills[1].id = ""'; do
 	jq "$expression" "$test_dir/agent.json" >"$agent_response"
 	run_skill_failure
-	grep -qF 'このエージェントに共通スキル squad-handoff が付いていません' "$test_dir/err"
+	grep -qF "このエージェントに付いている共通スキル ${handoff_name} の ID を読めません" "$test_dir/err"
 done
 echo 'PASS preflight: 共通スキルがなければ比較を飛ばし、明示したスキルの未付与や ID の不備は止める'
+
+write_record "$skill_version"
+old_name=squad-handoff-v1-4-0
+for expression in \
+	'.skills[1].name = "squad-handoff"' \
+	".skills[1].name = \"$old_name\"" \
+	".skills += [.skills[1] | .id = \"second-skill\" | .name = \"$old_name\"]" \
+	'.skills += [.skills[1] | .id = "second-skill" | .name = "squad-handoff"]' \
+	'.skills += [.skills[1] | .id = "second-skill"]'; do
+	jq "$expression" "$test_dir/agent.json" >"$agent_response"
+	run_skill_failure
+	case $expression in
+	'.skills += '*)
+		grep -qF 'このエージェントに共通スキルの複数のバージョンが付いています' "$test_dir/err"
+		grep -qxF "直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。付くのは ${handoff_name} だけになる。" "$test_dir/err" ;;
+	*)
+		grep -qF "このホストの監視スクリプトのバージョンのもの（${handoff_name}）と違います" "$test_dir/err"
+		grep -qxF '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' "$test_dir/err" ;;
+	esac
+	assert_not_printed 'そろっています'
+done
+cp "$test_dir/agent.json" "$agent_response"
+echo 'PASS preflight: 別のバージョンや古い名前が付いているか、複数のバージョンが付いていると止まる'
+
+jq --arg url "https://github.com/drecom/multica-squad-kit/tree/v1.4.0/common/skills/squad-handoff" '.config.origin.source_url = $url' "$test_dir/skill.json" >"$skill_response"
+run_skill_failure
+grep -qxF "squad-preflight: 共通スキル ${handoff_name} が、このホストの監視スクリプトより古いバージョンです（ホスト: ${skill_version}、共通スキル: v1.4.0）。" "$test_dir/err"
+jq --arg url "https://github.com/drecom/multica-squad-kit/tree/v1.4.2/common/skills/squad-handoff" '.config.origin.source_url = $url' "$test_dir/skill.json" >"$skill_response"
+run_skill_failure
+grep -qxF "squad-preflight: このホストの監視スクリプトが、共通スキル ${handoff_name} より古いバージョンです（ホスト: ${skill_version}、共通スキル: v1.4.2）。" "$test_dir/err"
+cp "$test_dir/skill.json" "$skill_response"
+echo 'PASS preflight: 名前のバージョンと取り込み元のバージョンが違うと止まる'
 
 cp "$test_dir/stub" "$test_dir/other/gh"
 chmod +x "$test_dir/other/gh"

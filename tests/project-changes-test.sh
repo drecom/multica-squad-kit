@@ -30,6 +30,11 @@ kit_version=${TEST_TAG:-$(cat "$root/VERSION")}
 selected_repositories='[{"repository":"example/current"},{"repository":"example/added"}]'
 setup_removed_targets=${TEST_REMOVED:-[]}
 project_previous_repositories=${TEST_BEFORE:-null}
+if [[ -n ${TEST_PLACE:-} ]]; then
+	[[ -z ${TEST_PLACE_FAIL:-} ]] || printf '%s' "$TEST_PLACE_FAIL" >"$TEST_DB/fail-read"
+	request_skill_place "$kit_version"
+	exit 0
+fi
 setup_issue_rows='[]'; setup_issue_failures='[]'
 prepare_project_change_issues
 project_issue_completion
@@ -50,31 +55,15 @@ count() { [[ $(jq '.issues|length' "$TEST_DB/db.json") == "$1" ]]; }
 new_case current
 run
 count 0
-echo 'PASS changes: 原本と同じ共通スキルと、今回作った検証スキルでは起票しない'
+echo 'PASS changes: 今回作った検証スキルでは起票しない'
 
-new_case skipped
-edit '.skills[0].content="old" | .skills[0].created_by="creator"'
+new_case old-skill
+edit '.skills[0].content="old" | .skills[0].created_by="creator" | .skills[0].config.origin.source_url="old-tag"'
 run
-count 1
-jq -e --arg target "squad-handoff@$(cat "$root/VERSION")" '.issues[0] | .metadata.squad_kit_task=="handoff-skill-update" and (.metadata.squad_kit_targets|fromjson)==[$target] and .assignee_id=="creator" and .status=="todo" and .labels[0].id=="instructions"' "$TEST_DB/db.json" >/dev/null
-run
-count 1
-grep -q '^  · TEST-' "$test_dir/out"
-echo 'PASS changes: 更新できなかった共通スキルは作成者に頼み、同じタグでは二重に起票しない'
-
-new_case creator-left
-edit '.skills[0].content="old" | .skills[0].created_by="absent-member"'
-run
-jq -e '.issues[0].assignee_id=="actor"' "$TEST_DB/db.json" >/dev/null
-echo 'PASS changes: 共通スキルの作成者がメンバーにいないときは実行した人を担当にする'
-
-new_case tags
-edit '.skills[0].config.origin.source_url="old-tag"'
-run
+count 0
 TEST_TAG=v9.8.7 run
-count 2
-jq -e '.issues[1].metadata.squad_kit_targets=="[\"squad-handoff@v9.8.7\"]"' "$TEST_DB/db.json" >/dev/null
-echo 'PASS changes: 本文が同じでも取り込み元のタグが違えば起票し、対象をタグごとに分ける'
+count 0
+echo 'PASS changes: 古い共通スキルが残っていても、作成者への更新の依頼を起票しない'
 
 new_case removed
 TEST_REMOVED='["demo-planner-owner","停止したオートパイロット"]' run
@@ -102,11 +91,25 @@ content=$(printf '%s\n' '## `Example/One`' '```text' '## `example/not-a-section`
 [[ $(project_verify_repositories "$(jq -nc --arg content "$content" '{content:$content}')") == '["example/one","example/two"]' ]]
 echo 'PASS changes: 検証スキルのリポジトリのセクションだけを読み、コードの中の見出しを対象にしない'
 
-for failure in 'skill list' 'skill get'; do
- new_case "read-${failure// /-}"
- printf '%s\n' "$failure" >"$TEST_DB/fail-read"
- deny
- count 0
- grep -qF '共通スキルを読み直せなかったため' "$test_dir/out"
-done
-echo 'PASS changes: 読み直しの失敗を未更新や不存在とみなして起票せず、完了の失敗一覧へ出す'
+new_case skill-place
+edit '.members=[{user_id:"member-x",name:"X",role:"member"},{user_id:"admin-y",name:"Y",role:"admin"},{user_id:"owner-z",name:"Z",role:"owner"}]'
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+count 1
+jq -e '.issues[0] | .metadata.squad_kit_task=="handoff-skill-place" and .metadata.squad_skill_place=="v9.8.7" and .assignee_id=="owner-z" and .project_id=="project-a" and .status=="todo"' "$TEST_DB/db.json" >/dev/null
+grep -qF '共通スキルのバージョン v9.8.7 を置く' "$test_dir/err"
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+count 1
+TEST_PLACE=1 TEST_TAG=v9.8.8 run
+count 2
+echo 'PASS changes: スキルを置くタスクを、オーナーの担当で、バージョンごとに 1 件だけ作る'
+
+new_case skill-place-admin
+edit '.members=[{user_id:"member-x",name:"X",role:"member"},{user_id:"admin-y",name:"Y",role:"admin"}]'
+TEST_PLACE=1 TEST_TAG=v9.8.7 run
+jq -e '.issues | length==1 and .[0].assignee_id=="admin-y"' "$TEST_DB/db.json" >/dev/null
+echo 'PASS changes: オーナーがいなければ管理者の担当で、スキルを置くタスクを作る'
+
+new_case skill-place-unreadable
+TEST_PLACE=1 TEST_PLACE_FAIL='workspace member' TEST_TAG=v9.8.7 run
+jq -e '.issues | length==1 and .[0].assignee_id=="member-a"' "$TEST_DB/db.json" >/dev/null
+echo 'PASS changes: メンバーを読めないときは、実行した人の担当でスキルを置くタスクを作る'

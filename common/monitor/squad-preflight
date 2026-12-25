@@ -186,13 +186,23 @@ def read_record(path, watchers):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
         return {"error": "malformed"}
 
+    skill = None
+    if lines:
+        match = re.fullmatch(r"skill  (squad-handoff-v([0-9]+)-([0-9]+)-([0-9]+))", lines[0])
+        if not match or version != "v%s.%s.%s" % match.group(2, 3, 4):
+            return {"error": "malformed"}
+        skill = match[1]
+        lines = lines[1:]
+    if skill is None:
+        return {"error": "malformed"}
+
     hashes = {}
     for line in lines:
         match = re.fullmatch(r"([0-9a-f]{64})  ([^/\x00\r]+/[^\x00\r]+)", line)
         if not match or match[2] in hashes or any(part in ("", ".", "..") for part in match[2].split("/")):
             return {"error": "malformed"}
         hashes[match[2]] = match[1]
-    return {"version": version, "hashes": hashes}
+    return {"version": version, "skill": skill, "hashes": hashes}
 
 
 print(json.dumps(read_record(sys.argv[1], sys.argv[2:])))
@@ -243,7 +253,7 @@ version_newer() {
 read_skill_version() {
 	jq -er --arg skill "$1" '
 		"https://github.com/drecom/multica-squad-kit/tree/" as $prefix
-		| "/common/skills/\($skill)" as $suffix
+		| "/common/skills/squad-handoff" as $suffix
 		| select(.name == $skill and .config.origin.type == "github")
 		| .config.origin.source_url | strings
 		| select(startswith($prefix) and endswith($suffix))
@@ -396,22 +406,124 @@ check_skill() {
 }
 
 check_skills() {
-	local skill matches id record=''
-	for skill in $skill_names; do
-		matches=$(jq -c --arg skill "$skill" '[.skills[]? | select(.name == $skill)]' <<<"$reading_response")
-		if [[ $matches == '[]' && $skill != "$required_skill" ]]; then continue; fi
-		if ! id=$(jq -er 'select(length == 1) | .[0].id | strings | select(length > 0 and index("\u0000") == null) | . + "."' <<<"$matches"); then
-			printf 'squad-preflight: このエージェントに共通スキル %s が付いていません。\n' "$skill" >&2
-			echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' >&2
-			return 1
+	local attached count id name expected record=''
+	attached=$(jq -c '[.skills[]? | select(.name | strings | test("\\Asquad-handoff(-v[0-9]+-[0-9]+-[0-9]+)?\\z"))]' <<<"$reading_response")
+	count=$(jq 'length' <<<"$attached")
+	if [[ $count == 0 ]]; then
+		[[ -n $required_skill ]] || return 0
+		printf 'squad-preflight: このエージェントに共通スキル %s が付いていません。\n' "$required_skill" >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' >&2
+		return 1
+	fi
+	record=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null) || record='{"error":"unreadable"}'
+	check_host_record "$record" || return 1
+	expected=$(jq -r '.skill' <<<"$record")
+	if [[ $count != 1 ]]; then
+		printf 'squad-preflight: このエージェントに共通スキルの複数のバージョンが付いています（%s）。\n' "$(jq -r 'map(.name) | join("、")' <<<"$attached")" >&2
+		printf '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。付くのは %s だけになる。\n' "$expected" >&2
+		return 1
+	fi
+	name=$(jq -r '.[0].name' <<<"$attached")
+	if [[ $name != "$expected" ]]; then
+		printf 'squad-preflight: このエージェントに付いている共通スキル %s が、このホストの監視スクリプトのバージョンのもの（%s）と違います。\n' "$name" "$expected" >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' >&2
+		return 1
+	fi
+	if ! id=$(jq -er '.[0].id | strings | select(length > 0 and index("\u0000") == null) | . + "."' <<<"$attached"); then
+		printf 'squad-preflight: このエージェントに付いている共通スキル %s の ID を読めません。\n' "$name" >&2
+		echo '直し方: 動いているタスクがないときに、同じプロジェクトでセットアップを再実行する。' >&2
+		return 1
+	fi
+	id=${id%.}
+	check_skill "$name" "$id" "$record"
+}
+
+notice_warn() {
+	printf 'squad-preflight: 新しいバージョンの知らせを作れませんでした（%s）。\n' "$1" >&2
+}
+
+notice_latest_version() {
+	local list
+	list=$(multica skill list --output json) || return 1
+	jq -r '[arrays | .[] | objects | .name | strings
+		| capture("^squad-handoff-v(?<a>[0-9]+)-(?<b>[0-9]+)-(?<c>[0-9]+)$")
+		| [.a, .b, .c | tonumber]]
+		| if length == 0 then empty else "v" + (max | map(tostring) | join(".")) end' <<<"$list"
+}
+
+notice_create() {
+	local key=$1 latest=$2 current=$3 dir=$4 mark=$5 found body created id
+	[[ ! -e $mark ]] || return 0
+	found=$(squad_cli_read issue-list "squad_update_notice=$key" 0) || return 1
+	if jq -e '.issues | length > 0' >/dev/null <<<"$found"; then
+		: >"$mark" || return 1
+		return 0
+	fi
+	body=$(mktemp "$dir/body.XXXXXX") || return 1
+	printf 'ワークスペースに、共通スキルの新しいバージョン %s が置かれています。この PC のバージョンは %s です。\n\n要る作業: この PC の担当が、動いているタスクがないときにセットアップを再実行して、バージョンをそろえてください。\n\nこのタスクは、そろえたあとに自分で閉じてください。セットアップも確認も、このタスクの状態と担当を変えません。\n' \
+		"$latest" "$current" >"$body" || { rm -f -- "$body"; return 1; }
+	if ! created=$(squad_cli_read issue-create "新しいバージョン ${latest} が出ています（この PC: ${current}）" "$body" \
+		--assignee-id "$notice_owner" --project "$notice_project"); then
+		rm -f -- "$body"
+		return 1
+	fi
+	rm -f -- "$body"
+	id=$(jq -er '.id | select(type == "string" and length > 0)' <<<"$created") || return 1
+	: >"$mark" || return 1
+	multica issue metadata set "$id" --key squad_update_notice --value "$key" --type string --output json >/dev/null || return 1
+	printf 'squad-preflight: 新しいバージョン %s の知らせのタスクを作りました。\n' "$latest"
+}
+
+notify_update() {
+	local current latest runtimes daemon key dir mark
+	[[ -n $issue ]] || return 0
+	current=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null | jq -r '.version // empty') || current=
+	[[ -n $current ]] || return 0
+	if ! latest=$(notice_latest_version); then
+		notice_warn 'ワークスペースのスキルの一覧を読めません'
+		return 0
+	fi
+	if [[ -z $latest ]] || ! version_newer "$latest" "$current"; then return 0; fi
+	if [[ -z $notice_owner || -z $notice_project ]]; then
+		notice_warn 'エージェントの持ち主か、タスクのプロジェクトを読めません'
+		return 0
+	fi
+	if ! runtimes=$(squad_cli_read runtime-list); then
+		notice_warn 'ランタイムの一覧を読めません'
+		return 0
+	fi
+	daemon=$(jq -r --arg id "$notice_runtime" '[.[] | select(.id == $id) | .daemon_id | strings
+		| select(test("^[0-9A-Za-z._-]+$"))] | .[0] // empty' <<<"$runtimes") || daemon=
+	if [[ -z $daemon ]]; then
+		notice_warn 'この実行のランタイムのデーモンの ID を読めません'
+		return 0
+	fi
+	key="$daemon@$latest"
+	dir="$notice_home/update-notice"
+	mark="$dir/$key"
+	if ! mkdir -p "$dir" 2>/dev/null; then
+		notice_warn "マークの置き場 $dir を作れません"
+		return 0
+	fi
+	[[ ! -e $mark ]] || return 0
+	notice_lock="$dir/lock"
+	if ! mkdir "$notice_lock" 2>/dev/null; then
+		if [[ -d $notice_lock && -n $(find "$notice_lock" -maxdepth 0 -mmin +10 2>/dev/null) ]]; then
+			rmdir "$notice_lock" 2>/dev/null || return 0
+			mkdir "$notice_lock" 2>/dev/null || return 0
+		elif [[ -d $notice_lock ]]; then
+			return 0
+		else
+			notice_warn "lock を作れません（$dir）"
+			return 0
 		fi
-		id=${id%.}
-		if [[ -z $record ]]; then
-			record=$(read_host_record "$bin_dir/kit-version" "$@" 2>/dev/null) || record='{"error":"unreadable"}'
-			check_host_record "$record" || return 1
-		fi
-		check_skill "$skill" "$id" "$record" || return 1
-	done
+	fi
+	trap 'rmdir "$notice_lock" 2>/dev/null || :' EXIT
+	if ! notice_create "$key" "$latest" "$current" "$dir" "$mark"; then
+		notice_warn '読み取り、作成、記録のどれかに失敗しました'
+	fi
+	rmdir "$notice_lock" 2>/dev/null || :
+	trap - EXIT
 }
 
 if [[ -z $(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-cli-lib" 2>/dev/null) ]]; then
@@ -425,11 +537,18 @@ source "$bin_dir/squad-cli-lib"
 
 check_reading squad-list
 check_reading agent-get "$MULTICA_AGENT_ID"
+notice_owner=$(jq -r '.owner_id // empty' <<<"$reading_response")
+notice_runtime=$(jq -r '.runtime_id // empty' <<<"$reading_response")
+notice_project=
+notice_lock=
+notice_home=${bin_dir%/*}
 check_skills "$@"
 if [[ -n $issue ]]; then
 	check_reading issue-get "$issue"
+	notice_project=$(jq -r '.project_id // empty' <<<"$reading_response")
 	check_reading issue-comments "$issue"
 	check_reading issue-runs "$issue"
 	check_reading issue-wakeups "$issue"
 fi
+notify_update "$@" || :
 PREFLIGHT_CLI

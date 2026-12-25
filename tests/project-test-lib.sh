@@ -125,7 +125,7 @@ case "$event" in
  jq --arg id "schedule-$3" --arg cron "$(option --cron "$@")" --arg timezone "$(option --timezone "$@")" '.+[{id:$id,kind:"schedule",cron_expression:$cron,timezone:$timezone,enabled:true}]' "$TEST_DB/triggers-$3.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/triggers-$3.json"; echo '{}' ;;
 'label list') jq -Rn '[inputs | select(length>0 and (startswith("#")|not)) | split("|") | {id:.[0],name:.[0]}]' "$TEST_PACKAGE/common/labels" ;;
-'runtime list') echo '[{"id":"runtime-claude","provider":"claude","status":"online"},{"id":"runtime-codex","provider":"codex","status":"online"}]' ;;
+'runtime list') echo '[{"id":"runtime-claude","provider":"claude","status":"online","owner_id":"actor","daemon_id":"daemon-a"},{"id":"runtime-codex","provider":"codex","status":"online","owner_id":"actor","daemon_id":"daemon-a"},{"id":"runtime-pc-b","provider":"claude","status":"online","owner_id":"actor","daemon_id":"daemon-b"},{"id":"runtime-person-b","provider":"claude","status":"online","owner_id":"other","daemon_id":"daemon-a"}]' ;;
 'squad create')
  [[ -f $TEST_DB/agents/$(option --leader "$@").json ]]
  jq -n --arg name "$(option --name "$@")" --arg leader "$(option --leader "$@")" '{id:"squad-a",name:$name,creator_id:"actor",leader_id:$leader,instructions:"",members:[]}' >"$TEST_DB/squad.json"
@@ -192,17 +192,24 @@ if [[ -n ${TEST_EXTENSION_DIR:-} ]]; then
 fi
 if [[ ${TEST_STEPS:-no} == yes ]]; then
  ui_init
- ui_steps_begin err 2 "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
+ ui_steps_begin err 2 "共通スキルのバージョン" "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
  ui_steps_notice_file=$(mktemp "$TEST_DB/notice.XXXXXX")
  trap ui_steps_cleanup EXIT
  ui_phase_start 1; ui_phase_done
  ui_phase_start 2; ui_phase_done
+ ui_phase_start 3; ui_phase_done
 fi
 if [[ ${TEST_COMPLETE:-no} == yes ]]; then
  source "$root/lib/squad.sh"
  source "$root/lib/autopilots.sh"
  source "$root/lib/installation.sh"
  member_ids='["actor"]'
+fi
+if [[ ${TEST_PC_ROLES:-no} == yes ]]; then
+ daemon_id=daemon-a
+ project_replace_pc_roles
+ printf '%s\n' "$pc_role_changed" >"$TEST_DB/pc-role-changed"
+ printf '%s' "$pc_role_failures" >"$TEST_DB/pc-role-failures"
 fi
 prepare_project "$selected_project_id"
 DRIVER
@@ -218,7 +225,7 @@ reset_db() {
  chmod +x "$TEMPLATE_AGENT_HOME/bin/gh" "$TEMPLATE_AGENT_HOME/bin/multica" "$TEMPLATE_AGENT_HOME/git-hooks/pre-push"
  echo '{"id":"unrelated-project","title":"Other","description":"keep"}' >"$TEST_DB/projects/other.json"
  echo '{"id":"other-agent","name":"other-role-person","owner_id":"other","instructions":"keep"}' >"$TEST_DB/agents/other.json"
- echo '{"id":"handoff-a","name":"squad-handoff"}' >"$TEST_DB/skills/handoff.json"
+ jq -n --arg name "squad-handoff-$(sed 's/\./-/g' "$root/VERSION")" '{id:"handoff-a",name:$name}' >"$TEST_DB/skills/handoff.json"
  : >"$TEST_DB/calls"
  if [[ ${TEST_COMPLETE:-no} == yes ]]; then
   echo '[]' >"$TEST_DB/roster.json"

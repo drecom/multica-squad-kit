@@ -8,6 +8,7 @@ valid_extension_inventory() {
 }
 choose_extension() {
 	extension_kit_init
+	[[ ${skill_only:-no} != yes ]] || return 0
 	if [[ -n ${extension_option:-} ]]; then
 		extension_dir=$extension_option
 		ui_mark err keep '拡張のディレクトリ' "$extension_dir"

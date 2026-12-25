@@ -51,6 +51,28 @@ grep -q 'Python 3.11' "$test_dir/err"
 no_state
 [[ ! -e $TEST_CALLS ]]
 echo 'PASS setup: tomllib を使えない Python では設定の保存・登録前に止まり、入れ方を案内する'
+ printf '1\n' >"$test_dir/input-skill-only"
+run_skill_only() { /bin/bash "$test_dir/package/setup.sh" "$@" <"$test_dir/input-skill-only" >"$test_dir/out" 2>"$test_dir/err"; }
+for bad_args in '--skill-only --extension ext' '--extension ext --skill-only' '--skill-only --skill-only' '--skill-only=yes'; do
+ # shellcheck disable=SC2086
+ if run_skill_only $bad_args; then exit 1; fi
+ grep -qF '使い方: bash setup.sh' "$test_dir/err"
+done
+[[ ! -e $TEST_CALLS ]]
+run_skill_only --skill-only
+grep -qF '✔ ワークスペース' "$test_dir/err"
+grep -qF '✔ 共通スキルのバージョン' "$test_dir/err"
+grep -qF 'セットアップを再実行' "$test_dir/err"
+if grep -qF '拡張のディレクトリ' "$test_dir/err"; then exit 1; fi
+if grep -q 'TEST-cleanup-called' "$test_dir/out"; then exit 1; fi
+no_state
+[[ ! -e $TEMPLATE_AGENT_HOME ]]
+[[ $(cut -d'|' -f3 "$TEST_CALLS" | sort -u | tr '\n' ';') == 'auth status;config show;workspace list --output json;' ]]
+rm -f "$TEST_CALLS"
+if TEST_LOGIN=no run_skill_only --skill-only; then exit 1; fi
+grep -q 'login' "$test_dir/err"
+no_state
+echo 'PASS setup: --skill-only は拡張と一緒に使えず、ワークスペースの選択のあとにバージョンのスキルを置くだけで、答え・ホスト・プロジェクトに書かない'
 TEST_LOGIN=no deny
 grep -q 'login' "$test_dir/err"
 no_state
@@ -64,6 +86,7 @@ saved="$test_dir/state/ws-a/demo.json"
 jq -e '.workspace_id=="ws-a" and .project_id=="project-a" and .repositories[0].repository=="example/two" and .repositories[0].url=="git@github.com:example/two.git" and .member_ids==["member-a","member-b"] and .excluded_roles==[] and has("dependabot_webhook")==false' "$saved" >/dev/null
 [[ $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$saved") == 600 ]]
 grep -q 'TEST-project-prepared' "$test_dir/out"
+[[ $(grep -n 'TEST-' "$test_dir/out" | tail -n 1 | cut -d: -f2-) == "TEST-cleanup-called $(cat "$test_dir/package/VERSION")" ]]
 grep -qF '✔ ホストを準備' "$test_dir/err"
 grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 ! grep -qF -e '答えを保存しました。' -e 'ホストを準備しています。' -e 'プロジェクトの設定を始めます' "$test_dir/err"

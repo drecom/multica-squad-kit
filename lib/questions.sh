@@ -338,14 +338,8 @@ pick_runtimes() {
 	done
 	question_answer "$(jq -r 'map(if .=="claude" then "Claude Code" else "Codex" end)|join("  ")' <<<"$runtimes")"
 }
-read_actor() {
-	local profile
-	profile=$(mc user profile get --output json) || die '導入する人の情報を取得できませんでした。'
-	question_actor_id=$(jq -er '.id|select(type=="string" and length>0)' <<<"$profile") || die '導入する人の ID が不正です。'
-	question_email=$(jq -r '.email // empty' <<<"$profile")
-}
-ask_questions() {
-	local workspaces projects repos members cached='{}' raw files=0 candidate default index token previous_key selected i choice
+choose_workspace() {
+	local workspaces index
 	workspace_id=''
 	workspaces=$(read_list ワークスペース workspace list)
 	question_begin 'ワークスペース' 'エージェントのチームを作る置き場です。自分が入っているものから選びます。' '1（一覧の番号）'
@@ -363,6 +357,16 @@ ask_questions() {
 	workspace_id=$(jq -r --argjson i "$index" '.[$i-1].id' <<<"$workspaces")
 	workspace_name=$(jq -r --argjson i "$index" '.[$i-1].name' <<<"$workspaces")
 	question_answer "$workspace_name"
+}
+read_actor() {
+	local profile
+	profile=$(mc user profile get --output json) || die '導入する人の情報を取得できませんでした。'
+	question_actor_id=$(jq -er '.id|select(type=="string" and length>0)' <<<"$profile") || die '導入する人の ID が不正です。'
+	question_email=$(jq -r '.email // empty' <<<"$profile")
+}
+ask_questions() {
+	local projects repos members cached='{}' raw files=0 candidate default index token previous_key selected i choice
+	choose_workspace
 	read_actor
 	projects=$(read_list プロジェクト project list)
 	cached=$(latest_answers "$server_url" "$workspace_id" '')

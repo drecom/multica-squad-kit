@@ -184,7 +184,7 @@ def reduce_agent_tasks(samples):
 
 def reduce_runtime_list(samples):
     return [[{"id": runtime["id"], "provider": runtime["provider"], "name": "fixture",
-              "status": runtime.get("status", "online")} for runtime in response]
+              "status": runtime.get("status", "online"), "daemon_id": runtime.get("daemon_id")} for runtime in response]
             for response in samples]
 
 
