@@ -497,6 +497,7 @@ echo 'PASS workspace: 取り込み元の type か source_url が自分の書い�
 
 place_src=$test_dir/handoff-package/common/skills/squad-handoff
 mkdir -p "$place_src/scripts" "$place_src/references" "$test_dir/place-bin"
+printf 'v1.2.3\n' >"$test_dir/handoff-package/VERSION"
 cat >"$place_src/SKILL.md" <<'SKILL'
 ---
 name: squad-handoff

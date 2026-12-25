@@ -608,13 +608,28 @@ host_record_hashes() {
 	[[ $(sed -n 2p "$root/common/skills/squad-handoff/SKILL.md") == 'name: squad-handoff' ]] || die '共通スキルの SKILL.md の 2 行目が想定と違います。'
 	while IFS= read -r -d '' file; do files+=("${file#./}"); done < <(cd "$root/common/skills" && find . -type f -print0 | LC_ALL=C sort -z)
 	[[ ${#files[@]} -gt 0 ]] || die '共通スキルのファイルがありません。'
+	local -a others=() others_hashes=()
+	local skill_hash other_count=0 line rest
+	for file in "${files[@]}"; do
+		[[ $file == squad-handoff/SKILL.md ]] || others+=("$file")
+	done
+	skill_hash=$({ sed -n 1p "$root/common/skills/squad-handoff/SKILL.md"; printf 'name: %s\n' "$skill_name"; sed -n '3,$p' "$root/common/skills/squad-handoff/SKILL.md"; } | shasum -a 256 | awk '{print $1}')
+	[[ $skill_hash =~ ^[0-9a-f]{64}$ ]] || die 'スキルのハッシュを計算できません。'
+	if [[ ${#others[@]} -gt 0 ]]; then
+		while IFS= read -r line; do
+			rest=${line:0:64}
+			[[ $rest =~ ^[0-9a-f]{64}$ && ${line:64:2} == '  ' ]] || die 'スキルのハッシュを計算できません。'
+			others_hashes+=("$rest")
+		done < <(cd "$root/common/skills" && shasum -a 256 -- "${others[@]}")
+		[[ ${#others_hashes[@]} -eq ${#others[@]} ]] || die 'スキルのハッシュを計算できません。'
+	fi
 	for file in "${files[@]}"; do
 		if [[ $file == squad-handoff/SKILL.md ]]; then
-			hash=$({ sed -n 1p "$root/common/skills/$file"; printf 'name: %s\n' "$skill_name"; sed -n '3,$p' "$root/common/skills/$file"; } | shasum -a 256 | awk '{print $1}')
+			hash=$skill_hash
 		else
-			hash=$(shasum -a 256 <"$root/common/skills/$file" | awk '{print $1}')
+			hash=${others_hashes[$other_count]}
+			other_count=$((other_count + 1))
 		fi
-		[[ $hash =~ ^[0-9a-f]{64}$ ]] || die 'スキルのハッシュを計算できません。'
 		case $file in
 		squad-handoff/*) printf '%s  %s/%s\n' "$hash" "$skill_name" "${file#squad-handoff/}" ;;
 		*) printf '%s  %s\n' "$hash" "$file" ;;
