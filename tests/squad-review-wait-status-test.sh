@@ -207,7 +207,7 @@ echo 'PASS status: 同じ回で未集計のロールに一度だけ再報告を�
 
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$((round_ts + 1))" '利用上限' | jq -s '.' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 done
 echo 'PASS status: 失敗・取り消しは 1 回だけ頼み直す、ロールの名前・理由・実行なしを表示'
 
@@ -224,14 +224,14 @@ echo 'PASS status: 同じロールが同じ回で 2 度失敗・取り消しに�
 	run_fixture "$a" failed "$((round_ts - 60))" '' previous-round
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 } | jq -s 'reverse' >"$test_dir/runs.json"
-check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 前の回の失敗は頼み直しの数に入れない'
 
 {
 	run_fixture "$a" failed "$((round_ts + 1))" '利用上限'
 	run_fixture "$a" failed "$((round_ts + 2))" '別のコメントでの失敗' other-comment
 } | jq -s 'reverse' >"$test_dir/runs.json"
-check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし'
+check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n- demo-code-reviewer-test: failed（利用上限）\n- demo-qa-test: 実行なし\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 別のきっかけの失敗は、頼み直しても失敗した数に入れない'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 1))" '$ts | todateiso8601')" '. + [
@@ -269,7 +269,7 @@ check_status $'/note\n返事の待ち: 回から 61 分たっても返ってい�
 echo 'PASS status: 60 分の上限では /note でロールと実行状態を記録'
 
 run_fixture "$b" failed "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed'
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: failed\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 上限を過ぎても失敗は 1 回だけ頼み直す'
 
 after=$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')
@@ -328,7 +328,7 @@ round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
 round_comments
 for state in failed cancelled; do
 	run_fixture "$a" "$state" "$round_ts" '利用上限' | jq -s 'map(. + {trigger_comment_id: "round"})' >"$test_dir/runs.json"
-	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし'
+	check_status "返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す"$'\n'"- demo-code-reviewer-test: ${state}（利用上限）"$'\n- demo-qa-test: 実行なし\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 done
 echo 'PASS status: 依頼と同じ秒に始まった当該実行の失敗・取り消しを検出'
 
@@ -337,7 +337,7 @@ check_status $'/note\n返事の待ち: 返っていないロールは待ちか�
 echo 'PASS status: 同じ秒の前の回の実行を除外'
 
 run_fixture "$a" failed "$((round_ts - 1))" | jq -s 'map(. + {trigger_comment_id: "previous-round", delivered_comment_ids: ["round"]})' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし'
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: failed\n- demo-qa-test: 実行なし\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。'
 echo 'PASS status: 実行中に届いた依頼コメントとの対応も使用'
 
 round_ts=$((now - 3590))
@@ -349,7 +349,7 @@ check_status $'/note\n返事の待ち: 待つ上限に達しても返ってい�
 echo 'PASS status: 登録とコメントに 10 秒差があっても上限用の起床でロールと状態を記録'
 
 run_fixture "$b" cancelled "$((round_ts + 1))" | jq -s '.' >"$test_dir/runs.json"
-check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled' --timeout
+check_status $'返事の待ち: 失敗か取り消しのロールを 1 回だけ頼み直す\n- demo-code-reviewer-test: 実行なし\n- demo-qa-test: cancelled\n`squad-review-wait retry test-issue <きっかけのコメント>` を実行する。' --timeout
 echo 'PASS status: 上限用の起床でも失敗・取り消しは 1 回だけ頼み直す'
 
 jq --slurpfile comment "$test_dir/comment-prototype.json" --arg a "$a" --arg b "$b" --arg time "$(jq -nr --argjson ts "$((round_ts + 2))" '$ts | todateiso8601')" '. + [

@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/squad-ctype-lib"
 
 FILES_LIMIT=3000
+COMPARE_FILES_LIMIT=300
 FIRED=''
 REPLY_PARENT=''
 PATHS_FILE='.agents/review-paths'
@@ -611,6 +612,16 @@ def tidy(text, mentions=True):
 roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
+VIEWPOINT_KEY = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
+
+
+def viewpoint_of(key):
+    found = VIEWPOINT_KEY.fullmatch(key)
+    return found.group(1) if found else key
+
+
+def role_ids_of(viewpoint):
+    return [value["id"] for key, value in roles.items() if viewpoint_of(key) == viewpoint]
 
 if mode not in ("analyze", "linkfail"):
     die("mode が不正")
@@ -726,24 +737,78 @@ class Unrecognized(Exception):
     pass
 
 
+CARRY_HEAD = "頼み直さない観点:"
+CARRY = re.compile(r"頼み直さない観点: (\S+) ([0-9a-fA-F]{40})")
+
+
+def carry_lines(comment):
+    if comment.get("author_type") != "agent" or comment.get("author_id") != roster.get("leader"):
+        return []
+    found = []
+    for line in lines_of(comment):
+        if not line.startswith(CARRY_HEAD):
+            continue
+        matched = CARRY.fullmatch(line)
+        if matched is None:
+            raise Unread("頼み直さない観点: の行の形が違う")
+        found.append(matched)
+    return found
+
+
+def result_of(round_of, role_id, found):
+    name = key_of.get(role_id, role_id)
+    latest = latest_reply(round_of, role_id)
+    if latest is None:
+        found["unreturned"].append(name)
+        return None
+    if is_unexecuted(lines_of(latest)):
+        found["unexecuted"].append(name)
+        return None
+    result = parse_result(lines_of(latest), round_of.get("id"))
+    if result is None:
+        found["unreadable"].append(name + gap_note(result_gaps(lines_of(latest), round_of.get("id"))))
+        return None
+    return {"id": role_id, "round": round_of, "result": result, "reply": latest}
+
+
+def carried_results(comment, exclude, found):
+    got, seen = [], set()
+    for matched in carry_lines(comment):
+        candidates = role_ids_of(matched.group(1))
+        if not candidates:
+            raise Unread(f"頼み直さない観点のロールがロールの一覧にない: {matched.group(1)}")
+        if any(role_id in exclude or role_id in waited(comment) for role_id in candidates) or matched.group(1) in seen:
+            continue
+        seen.add(matched.group(1))
+        earlier = [
+            item for item in comments
+            if order[id(item)] < order[id(comment)] and (rounds.get(item.get("id")) or {}).get("ok")
+            and round_kind(item) == "review" and any(role_id in waited(item) for role_id in candidates)
+        ]
+        if not earlier:
+            found["unreturned"].append(matched.group(1))
+            continue
+        latest_round = max(earlier, key=lambda item: order[id(item)])
+        role_id = next(role_id for role_id in candidates if role_id in waited(latest_round))
+        entry = result_of(latest_round, role_id, found)
+        if entry is None:
+            continue
+        if not review_result_matches_commit(entry["result"], matched.group(2)):
+            found["unreturned"].append(matched.group(1))
+            continue
+        got.append({**entry, "carried": matched.group(2).lower()})
+    return got
+
+
 def collect(comment, exclude, hops, found):
     got = []
     for role_id in waited(comment):
         if role_id in exclude:
             continue
-        name = key_of.get(role_id, role_id)
-        latest = latest_reply(comment, role_id)
-        if latest is None:
-            found["unreturned"].append(name)
-            continue
-        if is_unexecuted(lines_of(latest)):
-            found["unexecuted"].append(name)
-            continue
-        result = parse_result(lines_of(latest), comment.get("id"))
-        if result is None:
-            found["unreadable"].append(name + gap_note(result_gaps(lines_of(latest), comment.get("id"))))
-            continue
-        got.append({"id": role_id, "round": comment, "result": result, "reply": latest})
+        entry = result_of(comment, role_id, found)
+        if entry is not None:
+            got.append(entry)
+    got += carried_results(comment, exclude, found)
     info = rounds.get(comment.get("id")) or {}
     if info.get("prev_line") and not info.get("prev"):
         raise Unread("前の回: の行が読めない")
@@ -819,7 +884,7 @@ def snapshot_current(snapshot):
     }
 
 
-mismatched = [entry for entry in results if not matches(entry["result"], entry["round"])]
+mismatched = [entry for entry in results if not entry.get("carried") and not matches(entry["result"], entry["round"])]
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
@@ -914,7 +979,6 @@ def final_pending(round_of):
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 LIST_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
 MAX_ITEM_CHARS = 200
-DISPOSITION_KINDS = ("要件の外", "基準と食い違う", "直すと悪くなる")
 
 
 def safe_name(name):
@@ -947,52 +1011,6 @@ def finding_list(reply):
     return int(found.group(1)), items, dropped
 
 
-def disposition_problem(item):
-    marker = "。扱い: "
-    at = item.find(marker)
-    if at < 0:
-        return "扱いがない"
-    start = at + len(marker)
-    kind = next((name for name in DISPOSITION_KINDS if item.startswith(f"直さない（{name}:", start)), None)
-    if kind is None:
-        return "扱いが 直さない（要件の外: か 基準と食い違う: か 直すと悪くなる: で始まらない"
-    depth = 0
-    for index in range(start + len("直さない"), len(item)):
-        if item[index] == "（":
-            depth += 1
-        elif item[index] == "）":
-            depth -= 1
-            if depth == 0:
-                if index + 1 > MAX_ITEM_CHARS:
-                    return f"扱いの閉じ括弧までが {MAX_ITEM_CHARS} 字を超える"
-                reason = item[start + len(f"直さない（{kind}:"):index]
-                if not reason.strip():
-                    return "直さない扱いを照らせない（理由が空）"
-                return None
-    return "扱いの括弧が閉じない"
-
-
-def disposition_check(pairs):
-    found = []
-    for result, reply in pairs:
-        if result["mark"] != "warn":
-            continue
-        name = safe_name(result["name"])
-        listed = finding_list(reply)
-        if listed is None:
-            found.append((name, "指摘の一覧がない、2 回以上ある、件数が読めない"))
-            continue
-        declared, items, dropped = listed
-        if dropped:
-            found.append((name, "囲みか < で始まる項目があり、捨てた項目がある"))
-        if declared != len(items) + dropped:
-            found.append((name, f"件数 {declared} 件と項目の数 {len(items) + dropped} が合わない"))
-        for item in items:
-            problem = disposition_problem(item)
-            if problem:
-                found.append((name, problem))
-                break
-    return found
 def finding_key(text):
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
 
@@ -1014,7 +1032,7 @@ def reading(pairs):
     for result, reply, *origin in pairs:
         name = safe_name(result["name"])
         kept_one = bool(origin and origin[0])
-        tail = f"（元の結果: [{reply.get('id')}](#comment-{reply.get('id')})）" if kept_one else ""
+        tail = f"（{'元の結果' if kept_one else '結果'}: [{reply.get('id')}](#comment-{reply.get('id')})）"
         found = None if kept_one else PRE_COUNT.search(result["line"])
         if found and int(found.group(1)):
             pre_total += int(found.group(1))
@@ -1053,6 +1071,62 @@ def reading(pairs):
         rows.append(f"- {DROPPED}")
     pre_line = f"前からある不具合: {pre_total} 件" + (f"（{'、'.join(pre_parts)}）" if pre_total else "")
     return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
+
+
+def design_review_findings():
+    leader_id = roster.get("leader")
+    passed = [
+        comment for comment in comments
+        if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
+        and any(line.startswith("設計の確認: 通った") for line in lines_of(comment))
+    ]
+    if not passed:
+        return None
+    limit = max(order[id(comment)] for comment in passed)
+    asked = [
+        comment for comment in comments
+        if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
+        and round_kind(comment) == "design" and order[id(comment)] < limit
+    ]
+    if not asked:
+        return None
+    request = max(asked, key=lambda comment: order[id(comment)])
+    info = rounds.get(request.get("id")) or {}
+    if not info.get("ok"):
+        return {"line": f"設計の確認の指摘: 読めない（回を認められない: {info.get('reason') or '回のコメントでない'}）", "rows": []}
+    missing = {"unexecuted": [], "unreadable": [], "unreturned": []}
+    try:
+        got = collect(request, set(), 0, missing)
+    except (Unread, Unrecognized) as error:
+        return {"line": f"設計の確認の指摘: 読めない（{error}）", "rows": []}
+    for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
+        if missing[key]:
+            return {"line": f"設計の確認の指摘: 読めない（{label}: {'、'.join(missing[key])}）", "rows": []}
+    count, rows, dropped_any = 0, [], False
+    for entry in got:
+        if entry["result"]["mark"] != "warn":
+            continue
+        name, reply = safe_name(entry["result"]["name"]), entry["reply"]
+        tail = f"（結果: [{reply.get('id')}](#comment-{reply.get('id')})）"
+        listed = finding_list(reply)
+        if listed is None:
+            count += 1
+            rows.append(f"- {name}: 指摘の行を読めない。結果を読む{tail}")
+            continue
+        declared, items, dropped = listed
+        dropped_any = dropped_any or dropped > 0
+        count += max(declared, len(items) + dropped)
+        for text in items:
+            if len(text) > MAX_ITEM_CHARS:
+                text = text[:MAX_ITEM_CHARS] + "…"
+            rows.append(f"- {name} {text}{tail}")
+        if declared - len(items) - dropped > 0:
+            rows.append(f"- {name}: ほか {declared - len(items) - dropped} 件は結果を読む{tail}")
+    if dropped_any:
+        rows.append(f"- {DROPPED}")
+    if not count:
+        return None
+    return {"line": f"設計の確認の指摘: {count} 件", "rows": rows}
 
 
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
@@ -1177,9 +1251,6 @@ def merge(final_round, extra=None):
             keys.append(key_of.get(role_id, role_id))
             lines.append(result["line"])
             pairs.append((result, reply))
-    problems = disposition_check(pairs)
-    if problems:
-        stop("直さない扱いを照らせない（" + "、".join(f"{name}: {why}" for name, why in problems) + "）")
     shown = {id(reply) for _, reply in pairs}
     pairs += [entry for entry in kept if id(entry[1]) not in shown]
     asked = sum(
@@ -1187,7 +1258,8 @@ def merge(final_round, extra=None):
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
         and has_line(comment, "観点:")
     )
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {}), **reading(pairs)})
+    carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {}), **reading(pairs), "design_findings": design_review_findings()})
 
 
 if short_path or not principal_ids:
@@ -1230,10 +1302,10 @@ MINOR_TYPES = ("人が読む文書", "コメント", "OpenAPI の説明")
 
 def minor_skip():
     origin = judge.get("origin")
-    reviewer = (roles.get("code-reviewer") or {}).get("id")
-    if marked or not origin or reviewer is None:
+    reviewers = role_ids_of("code-reviewer")
+    if marked or not origin or not reviewers:
         return None
-    entry = next((item for item in results if item["id"] == reviewer), None)
+    entry = next((item for item in results if item["id"] in reviewers), None)
     if entry is None or (field(entry["round"], "確認するコミット:") or "").lower() != commit.lower():
         return None
     judged = [line for line in lines_of(entry["reply"]) if line.startswith("軽微の判定:")]
@@ -1246,7 +1318,7 @@ def minor_skip():
     round_of = by_id.get(origin["round"])
     if round_of is None or not snapshot_current((finals.get(origin["round"]) or {}).get("kept", [])):
         return None
-    return round_of, {"origin": origin["commit"], "judged": commit.lower(), "types": found.group(3), "judge": reviewer}
+    return round_of, {"origin": origin["commit"], "judged": commit.lower(), "types": found.group(3), "judge": entry["id"]}
 
 
 skipped = minor_skip()
@@ -1450,7 +1522,17 @@ all_reason() {
 }
 
 valid_of() {
-	jq -c --argjson order "$(printf '%s\n' "${ROLES[@]}" | jq -R . | jq -sc .)" '.roles as $r | [$order[] | select($r[.] != null)]' <<<"$1"
+	jq -c --argjson order "$(printf '%s\n' "${ROLES[@]}" | jq -R . | jq -sc .)" "$SQUAD_CLI_VIEWPOINT_JQ"' [.roles | keys[] | viewpoint_of] as $have | [$order[] | select(. as $name | $have | index($name))]' <<<"$1"
+}
+
+role_keys_of() {
+	jq -ec --argjson viewpoints "$2" '.roles as $r | [$viewpoints[] as $v | first([$v, "codex-" + $v, "claude-" + $v][] | select($r[.] != null))]' <<<"$1"
+}
+
+match_roles() {
+	local files=$1 project=$2 found=$3 valid=$4
+	{ printf '%s\n' "$files"; printf '%s' "$project" | jq -Rs .; } | jq -s --arg defaults "$DEFAULT_PATHS" --argjson found "$found" --argjson valid "$valid" \
+		'.[0] as $files | .[1] as $project | {defaults: $defaults, project: (if $found == 1 then $project else null end), files: $files, valid: $valid}' | python3 -I -c "$MATCH_PY"
 }
 
 select_roles() {
@@ -1474,13 +1556,113 @@ select_roles() {
 		if ((status != 0)); then
 			SELECT_REASON=$(all_reason "$(<"$PWD/tmp/review-next-reason.$$")")
 		else
-			out=$({ printf '%s\n' "$files"; printf '%s' "$project" | jq -Rs .; } | jq -s --arg defaults "$DEFAULT_PATHS" --argjson found "$found" --argjson valid "$valid" \
-				'.[0] as $files | .[1] as $project | {defaults: $defaults, project: (if $found == 1 then $project else null end), files: $files, valid: $valid}' | python3 -I -c "$MATCH_PY") \
+			out=$(match_roles "$files" "$project" "$found" "$valid") \
 				|| { rm -f -- "$PWD/tmp/review-next-reason.$$"; SELECT_ERROR='対応の照合に失敗した'; return 1; }
 			SELECT_MODE=$(jq -r .mode <<<"$out") SELECTED=$(jq -c .roles <<<"$out") SELECT_REASON=$(jq -r .reason <<<"$out")
 		fi
 		rm -f -- "$PWD/tmp/review-next-reason.$$"
 	fi
+}
+
+diff_roles() {
+	local repo=$1 valid=$2 origin=$3 commit=$4 project=$5 found=$6 compare cmp_status files out
+	compare=$(squad_cli_read gh-compare "repos/${repo}/compare/${origin}...${commit}" 2>/dev/null) || { printf '%s' "$valid"; return 0; }
+	cmp_status=$(jq -r '.status // empty' <<<"$compare" 2>/dev/null) || cmp_status=
+	case $cmp_status in
+	ahead | identical) ;;
+	*) printf '%s' "$valid"; return 0 ;;
+	esac
+	files=$(jq -c 'if (.files | type) == "array" then .files else empty end' <<<"$compare" 2>/dev/null) || files=
+	if [[ -z $files ]] || (($(jq length <<<"$files") >= COMPARE_FILES_LIMIT)); then
+		printf '%s' "$valid"
+		return 0
+	fi
+	if (($(jq length <<<"$files") == 0)); then
+		printf '[]'
+		return 0
+	fi
+	out=$(match_roles "$files" "$project" "$found" "$valid") || { printf '%s' "$valid"; return 0; }
+	jq -c .roles <<<"$out"
+}
+
+join_keys() {
+	local key out=''
+	for key in "$@"; do
+		out+=${out:+、}$key
+	done
+	printf '%s' "$out"
+}
+
+select_again() {
+	local pr=$1 valid=$2 last=$3 commit=$4 repo number key entry sha project='' found=1 status=0 loaded=0 hit picked reason
+	local -a redo_keys=() diff_keys=() wide_keys=() carried=() chosen=()
+	repo=$(jq -r .repo <<<"$pr") number=$(jq -r .number <<<"$pr")
+	while IFS= read -r key; do
+		entry=$(jq -c --arg key "$key" '.[$key] // empty' <<<"$last")
+		if [[ -z $entry ]]; then
+			wide_keys+=("$key")
+			continue
+		fi
+		sha=$(jq -r '.commit // empty' <<<"$entry")
+		if [[ -z $sha ]]; then
+			redo_keys+=("$key")
+			continue
+		fi
+		if ((loaded == 0)); then
+			loaded=1
+			project=$(read_project_paths "$repo" "$number" 2>/dev/null) || status=$?
+			((status != 4)) || { found=0 status=0 project=''; }
+		fi
+		if ((status != 0)); then
+			hit=$valid
+		else
+			hit=$(diff_roles "$repo" "$valid" "$sha" "$commit" "$project" "$found")
+		fi
+		if jq -e --arg key "$key" 'index($key)' <<<"$hit" >/dev/null; then
+			diff_keys+=("$key")
+		else
+			carried+=("${key} ${sha}")
+		fi
+	done < <(jq -r '.[]' <<<"$valid")
+	if ((${#wide_keys[@]} > 0)); then
+		select_roles "$pr" "$valid" false || return 1
+		local -a keep=()
+		for key in "${wide_keys[@]}"; do
+			if jq -e --arg key "$key" 'index($key)' <<<"$SELECTED" >/dev/null; then
+				keep+=("$key")
+			fi
+		done
+		wide_keys=(${keep[@]+"${keep[@]}"})
+	fi
+	chosen=(${redo_keys[@]+"${redo_keys[@]}"} ${diff_keys[@]+"${diff_keys[@]}"} ${wide_keys[@]+"${wide_keys[@]}"})
+	CARRIED='[]'
+	if ((${#chosen[@]} == 0)); then
+		if jq -e 'index("code-reviewer")' <<<"$valid" >/dev/null; then
+			chosen=(code-reviewer)
+			reason='2 回目から選び直した。頼み直す観点がないため code-reviewer を選ぶ'
+			local -a rest=()
+			for key in ${carried[@]+"${carried[@]}"}; do
+				[[ $key == code-reviewer\ * ]] || rest+=("$key")
+			done
+			carried=(${rest[@]+"${rest[@]}"})
+		else
+			SELECTED=$valid SELECT_MODE=all
+			SELECT_REASON='2 回目から選び直したが、頼み直す観点がなく code-reviewer もないため、有効な観点をすべて頼む'
+			return 0
+		fi
+	else
+		reason='2 回目から選び直した。'
+		((${#redo_keys[@]} == 0)) || reason+="前の回が ❌・読めない・返事なし: $(join_keys "${redo_keys[@]}")。"
+		((${#diff_keys[@]} == 0)) || reason+="直しの差分が対応に当たるか、差分を読めない: $(join_keys "${diff_keys[@]}")。"
+		((${#wide_keys[@]} == 0)) || reason+="前の回で選ばなかった観点が PR 全体の対応に当たる: $(join_keys "${wide_keys[@]}")。"
+		reason=${reason%。}
+	fi
+	picked=$(printf '%s\n' "${chosen[@]}" | jq -R . | jq -sc .)
+	SELECTED=$(jq -c --argjson picked "$picked" '[.[] | select(. as $key | $picked | index($key))]' <<<"$valid")
+	if ((${#carried[@]} > 0)); then
+		CARRIED=$(printf '%s\n' "${carried[@]}" | jq -R 'split(" ") | {key: .[0], commit: .[1]}' | jq -sc .)
+	fi
+	SELECT_MODE=select SELECT_REASON=$reason
 }
 
 review_request_lines() {
@@ -1538,7 +1720,7 @@ asked = sum(
     if parsed[key]["agent"] and parsed[key]["author"] in shared["leaders"]
     and any(line.startswith("観点:") for line in parsed[key]["placed"])
 )
-print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by, "rounds": asked}, ensure_ascii=False))
+print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": reviewed_by, "rounds": asked, "last": shared["last_results"]()}, ensure_ascii=False))
 ' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
 }
 
@@ -1553,7 +1735,7 @@ state_write() {
 }
 
 state_round_requested() {
-	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 shown last_line
+	local issue=$1 number=$2 request_id=$3 url=$4 selected=$5 carried=${6-[]} shown last_line
 	if shown=$("$script_dir/squad-task-state" show "$issue" 2>&1); then
 		! grep -Eq '^\| *実装 *\| *▶ *\|' <<<"$shown" || state_write stage "$issue" 実装 ✅ 直しを積んだ "$url"
 	else
@@ -1565,6 +1747,8 @@ state_round_requested() {
 	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id"
 	if jq -e 'index("qa")' <<<"$selected" >/dev/null; then
 		state_write stage "$issue" E2E ▶ --turn agent
+	elif jq -e 'any(.[]; .key == "qa")' <<<"$carried" >/dev/null; then
+		state_write stage "$issue" E2E ✅ 前の回の結果を使う --turn agent
 	else
 		state_write stage "$issue" E2E ⏭ 'QA を選ばない変更' --turn agent
 	fi
@@ -1721,8 +1905,21 @@ request() {
 	[[ $(jq length <<<"$valid") != 0 ]] || fail 'スクワッドにレビューと E2E のロールがない'
 
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
-	select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
-	local selected=$SELECTED reason=$SELECT_REASON
+	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
+	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
+		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
+	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
+	local previous range_lines='' number last
+	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
+	CARRIED='[]' SELECT_FILES=
+	if ((number > 1)); then
+		last=$(jq -c --argjson roster "$roster" "$SQUAD_CLI_VIEWPOINT_JQ"' (.last // {}) as $last | [$roster.roles | to_entries[] | select($last[.value.id] != null) | {key: (.key | viewpoint_of), value: $last[.value.id]}] | group_by(.key) | map(max_by([.value.round, (if .value.redo then 1 else 0 end)]) | {key, value}) | from_entries' <<<"$request_lines") \
+			|| fail '前の回の結果を読めない'
+		select_again "$pr" "$valid" "$last" "$commit" || fail "$SELECT_ERROR"
+	else
+		select_roles "$pr" "$valid" "$marked" || fail "$SELECT_ERROR"
+	fi
+	local selected=$SELECTED reason=$SELECT_REASON carried=$CARRIED
 	verify_gate "$issue" "$pr" "$commit" "$roster" "$SELECT_FILES" || status=$?
 	if ((status == 6)); then
 		printf 'レビュー前の検証で止めた: %s\n' "$GATE_STOP"
@@ -1730,28 +1927,35 @@ request() {
 	fi
 	((status == 0)) || exit "$status"
 	local gate_line=$GATE_LINE
+	local role_keys switched_lines='' pick_lines=''
 	review_usage "$issue" "$selected" --via request --commit "$commit"
+	role_keys=$(jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$selected" --argjson roster "$roster" \
+		'[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
+		| [$selected[] as $v | first($rows[] | select(.[0] == $v) | .[1]) | select($roster.roles[.] != null)]
+		| select(length == ($selected | length))') || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+	switched_lines=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true)
+	pick_lines=$(grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
 
 	while IFS= read -r id; do
 		name=$(jq -r --arg role "$id" '.roles[$role].name' <<<"$roster")
 		mentions+="${mentions:+ }[@${name}](mention://agent/$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster"))"
-		names+="${names:+、}${id}"
-	done < <(jq -r '.[]' <<<"$selected")
-	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
-	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
-		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
-	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
-	local previous range_lines='' number
-	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
+	done < <(jq -r '.[]' <<<"$role_keys")
+	names=$(jq -r 'join("、")' <<<"$selected")
 	previous=$(jq -r '.previous // empty' <<<"$request_lines")
 	if [[ -n $previous ]]; then
 		local reviewed_by unmatched
 		reviewed_by=$(jq -c '.reviewed_by // []' <<<"$request_lines")
-		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$selected" --argjson reviewed "$reviewed_by" \
+		unmatched=$(jq -n --argjson roster "$roster" --argjson selected "$role_keys" --argjson reviewed "$reviewed_by" \
 			'[$selected[] | $roster.roles[.].id | select(. as $id | $reviewed | index($id) | not)] | length')
 		[[ $unmatched == 0 ]] || previous=
 	fi
 	request_lines=$(jq -c .lines <<<"$request_lines")
+	local switched_views
+	switched_views=$(jq -Rn '[inputs | capture("^前の結果: (?<v>[^ ]+) ").v]' <<<"$switched_lines" 2>/dev/null || echo '[]')
+	[[ -n $switched_lines ]] || switched_views='[]'
+	if [[ -n $previous && $(jq length <<<"$switched_views") != 0 ]]; then
+		previous=
+	fi
 	if [[ -n $previous ]]; then
 		local repo compare cmp_status
 		repo=$(jq -r .repo <<<"$pr")
@@ -1767,7 +1971,7 @@ request() {
 	local -a ids=()
 	while IFS= read -r id; do
 		ids+=("$(jq -r --arg role "$id" '.roles[$role].id' <<<"$roster")")
-	done < <(jq -r '.[]' <<<"$selected")
+	done < <(jq -r '.[]' <<<"$role_keys")
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" "${ids[@]}" >/dev/null || fail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 
 	body=$(mktemp tmp/squad-review-request.XXXXXX) || fail '本文のファイルを作れない'
@@ -1776,6 +1980,9 @@ request() {
 		[[ -z $rework_none ]] || printf '組み直し: なし\n'
 		printf '返事を待つロール: %s\n' "$mentions"
 		printf '観点: %s（%s）\n' "$names" "$reason"
+		jq -r '.[] | "頼み直さない観点: \(.key) \(.commit)"' <<<"$carried"
+		[[ -z $switched_lines ]] || printf '%s\n' "$switched_lines"
+		[[ -z $pick_lines ]] || printf '%s\n' "$pick_lines"
 		printf '対象の PR: %s\n' "$url"
 		printf '%s\n' "$gate_line"
 		jq -r '.[]' <<<"$request_lines"
@@ -1799,7 +2006,7 @@ request() {
 	fi
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
-	state_round_requested "$issue" "$number" "$line" "$url" "$selected"
+	state_round_requested "$issue" "$number" "$line" "$url" "$selected" "$carried"
 }
 
 review_usage() {
@@ -1814,6 +2021,7 @@ review_usage() {
 	0)
 		rm -f -- "$PWD/tmp/review-next-usage.$$"
 		REVIEW_USAGE_LINE=$(grep -m1 '^使用率の確認: ' <<<"$out" || true)
+		REVIEW_USAGE_OUT=$out
 		return 0 ;;
 	3 | 4)
 		rm -f -- "$PWD/tmp/review-next-usage.$$"
@@ -2290,10 +2498,12 @@ write_merge_body() {
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
 		depth_line "$marked" "$note" "$(jq -r .findings_count <<<"$res")" "$(jq -r .pre_total <<<"$res")"
 		printf '%s\n' "$note"
-		printf '直さずに残した指摘: %s 件\n' "$(jq -r .findings_count <<<"$res")"
+		printf '直さずに残した指摘: %s 件\n直すものがあれば、番号を返事に書く\n' "$(jq -r .findings_count <<<"$res")"
 		[[ $form == short ]] || jq -r '.findings[]' <<<"$res"
+		[[ $form == short ]] || jq -r '.design_findings // empty | .line, .rows[]' <<<"$res"
 		jq -r .pre_line <<<"$res"
 		jq -r '.lines[]' <<<"$res"
+		jq -r 'select((.carried // []) | length > 0) | "頼み直さなかった観点: " + ([.carried[] | "\(.key) \(.commit)"] | join("、"))' <<<"$res"
 		if [[ $LINKED == false ]]; then
 			if [[ $NO_INTEGRATION == true ]]; then
 				printf 'このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: `%s`\n' "$PR_URL"
@@ -2578,7 +2788,7 @@ decide() {
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
 			[[ $role_key != qa ]] || has_qa=1
-			[[ $role_key != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
+			[[ $(squad_cli_viewpoint_of "$role_key") != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
 			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
@@ -2907,6 +3117,10 @@ check_body() {
 	fi
 	echo '本文: 読める'
 }
+
+case ${1:-} in
+request | decide | diagnose) export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-} ;;
+esac
 
 case ${1:-} in
 request)

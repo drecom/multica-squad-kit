@@ -11,7 +11,12 @@
 - セットアップの最初の質問でディレクトリを指定する
 - 起動時の引数 `bash setup.sh --extension <拡張のディレクトリ>` で渡すと、この質問を出さず、答えたときと同じく存在と形式を確認し、`kit-version` を原本と照合する
 - 相対パスは `setup.sh` を実行したディレクトリから見る
-- ワークスペースの選択と最後の確認は、引数があっても人が入れる
+- `--extension` を渡しても、ワークスペースの選択と最後の確認は人が入れる
+- 渡したディレクトリは、セットアップが最後まで終わったときに、拡張の記録（`<project-key>-<member-key>.extensions.json` の `directory`。拡張を使わないときは `null`）へ絶対パスで保存する
+- `bash setup.sh --update` の実行は、この保存したディレクトリを `--extension` に渡したのと同じに扱い、同じ確認をする。ワークスペースも保存した答えから決める
+- 拡張について人が入れるのは、最後の確認だけである
+- `--update` と `--extension` は一緒に使えない。保存したディレクトリがなくなっていると、登録を変えずに止まる
+- ディレクトリを変えるときと、毎回別の一時フォルダに拡張を組み立てるときは、引数なしの実行で `--extension` を渡す
 - 原本のロールの指示、モデル、共通スキル、ガードは置き換えられない。指示は末尾への追記、スキルと MCP は追加だけを行う
 
 拡張のディレクトリには、次のファイルを置ける。`kit-version` 以外は、必要なものだけ置く。
@@ -42,11 +47,13 @@ extension/
 
 `agents` は原本にないロールを、`common/agents/FORMAT` と同じ形式で置く。追加したロールは毎回登録し、指示を再実行する。
 
-- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 14 ロールだけで、拡張からは原本の共通スキルを変えられない
+- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 18 ロールだけで、拡張からは原本の共通スキルを変えられない
 - ファイル名をロールのキーにし、名前を `{{project_key}}-helper-{{member_key}}` の形にする
-- `claude-planner` と `codex-planner` は要件を決めるロール、`claude-principal` と `codex-principal` は最上位のロールが使うキーなので、拡張のロールには使えない。同じ名前のファイルを置くと、登録の前に止まる
+- `claude-planner` と `codex-planner` は要件を決めるロール、`claude-principal` と `codex-principal` は最上位のロール、`claude-<観点>-reviewer` と `codex-<観点>-reviewer`（観点は `code`・`ux`・`security`・`performance`）はレビューのロールが使うキーなので、拡張のロールには使えない。同じ名前のファイルを置くと、登録の前に止まる
 - `planner` は要件を決めるロールの古いキーで、使えない。拡張に残っていると、登録の前にファイルと行を示して止まるので、`claude-planner` か `codex-planner` に直す
-  - 見る場所: `agents/`・`instructions/`・`autopilots.md` の差し込みと条件のマーク・`skills/verify/SKILL.md` の差し込み・`additions.json` のキー・`agents/planner.md`
+- `code-reviewer`・`ux-reviewer`・`security-reviewer`・`performance-reviewer` はレビューのロールの古いキーで、使えない。`claude-<観点>-reviewer` か `codex-<観点>-reviewer` に書き換える
+  - 直さなくてよいもの: `.agents/review-paths` と観点の名前
+  - 見る場所（古いキーに共通）: `agents/`・`instructions/`・`autopilots.md` の差し込みと条件のマーク・`skills/verify/SKILL.md` の差し込み・`additions.json` のキー・`agents/<古いキー>.md`
 - モデルの条件分岐なども原本と同じ形式を使える。片方だけのランタイムで導入するプロジェクトでは、`runtime-claude` と `runtime-codex` のマークでモデルを分ける
 - 使うランタイムにないモデルのロールは、登録前に止まる
 
@@ -72,7 +79,7 @@ extension/
 
 #### 残すコメントの型を足す
 
-実装・修正・コードレビューのロールは、コードとテストにコメントを書かず、書かれたコメントを指摘する。例外は、消すとプログラムやツールの動作が変わる行（シバン、lint の抑止、ひな形の条件の行など）とライセンスの表記である。導入先のツールが読む行など、ほかに残す形があるときは、拡張で足す。対象のロールは、実装の `claude-implementer` と `codex-implementer`、修正の `claude-fixer` と `codex-fixer`、コードレビューの `code-reviewer` である。
+実装・修正・コードレビューのロールは、コードとテストにコメントを書かず、書かれたコメントを指摘する。例外は、消すとプログラムやツールの動作が変わる行（シバン、lint の抑止、ひな形の条件の行など）とライセンスの表記である。導入先のツールが読む行など、ほかに残す形があるときは、拡張で足す。対象のロールは、実装の `claude-implementer` と `codex-implementer`、修正の `claude-fixer` と `codex-fixer`、コードレビューの `claude-code-reviewer` と `codex-code-reviewer` である。
 
 1. `instructions/` の下のファイルに `## 残すコメントの型` のセクションを書き、コメントの種類ごとに 1 行で、形と読む側を書く
 2. そのファイルを、実装・修正・コードレビューのロールの `instructions_file` に指す。同じファイルを複数のロールから指せる

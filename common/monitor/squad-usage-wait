@@ -17,8 +17,8 @@ usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
 	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
-	echo '使い方: squad-usage-wait pick <タスク> review <ロール>... [--via request --commit <確認するコミット> | --via recover] [--round <回のコメント>]' >&2
-	echo 'review: レビューと E2E を頼む前に、頼むロールのランタイムが上限に達していないかを確認する。ロールは、ロールの一覧の名前か ID で渡す' >&2
+	echo '使い方: squad-usage-wait pick <タスク> review <観点かロール>... [--via request --commit <確認するコミット> | --via recover | --via retry] [--round <回のコメント>]' >&2
+	echo 'review: レビューと E2E を頼む前に、頼むロールのランタイムが上限に達していないかを確認する。観点の名前か、ロールの一覧の名前か ID で渡す。両方のランタイムのロールがある観点は、側を決めて「ロール: <観点> <キー>」で出す' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める|利用枠を足した> <答えのコメントの ID> [--parent <親>]' >&2
 	echo '答えの工程: planner、designer、implement、fix、principal、review' >&2
 	exit 1
@@ -461,6 +461,8 @@ review_instruction() {
 		printf '止めたレビューと E2E の依頼をもう一度頼んでください。squad-review-next request %s <きっかけのコメント> <確認するコミット> を再実行してください。PR の head が上のコミットから変わっていれば、今の head を渡してください。\n' "$issue" ;;
 	recover)
 		printf '止めた再報告の依頼をもう一度頼んでください。squad-review-wait recover %s <きっかけのコメント> を再実行してください。\n' "$issue" ;;
+	retry)
+		printf '止めた頼み直しをもう一度頼んでください。squad-review-wait retry %s <きっかけのコメント> を再実行してください。\n' "$issue" ;;
 	decide)
 		printf 'コミットが合わないロールの頼み直しを止めた回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round" ;;
 	*)
@@ -796,10 +798,48 @@ review_evaluate() {
 	done
 }
 
+review_plan() {
+	local roles=$1
+	shift
+	jq -cn --argjson roles "$roles" "$SQUAD_CLI_VIEWPOINT_JQ"'
+		def side: if ((.model // "") | startswith("claude-")) then "claude" else "codex" end;
+		($roles | to_entries | map({key, id: .value.id, viewpoint: (.key | viewpoint_of), side: (.value | side)})) as $rows
+		| [$ARGS.positional[] as $arg
+			| (first($rows[] | select(.key == $arg or .id == $arg)) // null) as $given
+			| {arg: $arg, given: $given, viewpoint: ($given.viewpoint // (if any($rows[]; .viewpoint == $arg) then $arg else null end))}] as $items
+		| def choose($v; $s): ([$rows[] | select(.viewpoint == $v and .side == $s)] | (map(select(.key == $s + "-" + $v)) + .) | first // null);
+		if any($items[]; .viewpoint == null) then {error: ([$items[] | select(.viewpoint == null) | .arg] | first)}
+		else {viewpoints: (reduce $items[].viewpoint as $v ([]; if index($v) != null then . else . + [$v] end)
+			| map(. as $v | {viewpoint: $v, claude: (choose($v; "claude").key), codex: (choose($v; "codex").key),
+				given: [$items[] | select(.viewpoint == $v and .given != null) | .given]}))} end' --args "$@"
+}
+
+review_failure_until() {
+	local issue=$1 roles=$2 plan=$3 sides runs
+	runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null) || return 1
+	sides=$(jq -c --argjson roles "$roles" '
+		[.viewpoints[] | select(.claude != null and .codex != null) | (.claude, .codex)] as $keys
+		| $roles | to_entries | map(select(.key as $k | $keys | index($k) != null)
+			| {key: .value.id, value: (if (.value.model // "" | startswith("claude-")) then "claude" else "codex" end)}) | from_entries' <<<"$plan") || return 1
+	jq -c --argjson now "$now" --argjson window "$FAIL_SAFE_SECONDS" --argjson sides "$sides" "def limit_error: $LIMIT_ERROR_JQ;"'
+		def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
+		[.[] | select(type == "object" and .status == "failed" and ($sides[.agent_id // ""] != null)
+				and ((.failure_reason // "") | type == "string" and startswith("agent_error.")))
+			| ((.completed_at // .created_at) | if type == "string" then (try epoch catch null) else null end) as $f
+			| select($f != null and $f <= $now and $f + $window > $now)
+			| select((.error | limit_error) as $limit | $limit != null and $limit.runtime == $sides[.agent_id])
+			| {side: $sides[.agent_id], until: ($f + $window)}]
+		| group_by(.side) | map({key: .[0].side, value: (map(.until) | max)}) | from_entries' <<<"$runs"
+}
+
 pick_review() {
 	local issue=$1 round=$2
 	shift 2
-	local comments squad squad_id_for_roster roster leader roles text='' summary='' notes='' resume=0 status=0
+	local comments='' squad squad_id_for_roster roster leader roles text='' summary='' notes='' resume=0 status=0
+	local plan vp_map failure='{}' failure_unread='' prev_unread='' row viewpoint claude_key codex_key given_side prefer prev_id prev_author prev_side
+	local -a dispatch_args
+	local out dstatus chosen_side chosen_key role_line choice_line epoch piece role_lines='' prev_lines='' choice_lines='' latest rows
+	local -a one_keys=() names=()
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -819,21 +859,132 @@ pick_review() {
 	squad_id=$(jq -r '.squad // empty' <<<"$roster")
 	roles=$(jq -c '.roles' <<<"$roster")
 	now=$(date '+%s')
-	review_sides "$roles" "$@" || return 1
-	if ((${#review_keys[@]} == 0)); then
-		printf '使用率の確認: review は待たない（ロールの一覧にない頼むロール: %s）\n' "$review_skipped"
+	if [[ $review_via == recover ]]; then
+		review_sides "$roles" "$@" || return 1
+		if ((${#review_keys[@]} == 0)); then
+			printf '使用率の確認: review は待たない（ロールの一覧にない頼むロール: %s）\n' "$review_skipped"
+			return 0
+		fi
+		review_names=$(printf '%s\n' "${review_keys[@]}" | jq -Rrs 'split("\n") | map(select(. != "")) | unique | join("、")')
+		read_usage
+		review_evaluate || return 1
+		text=$review_text resume=$review_resume summary=$review_summary notes=$review_notes
+		if [[ -n $text ]]; then
+			text="上限に達した枠: ${text}（頼むロール: ${review_names}）${notes:+。$notes}"
+			wait_or_exceed "$issue" review "$leader" "$round" "$resume" "$text" || status=$?
+			return "$status"
+		fi
+		clear_wakeups "$issue" review "$leader" "$round" || return 1
+		printf '使用率の確認: review は待たない（頼むロール: %s）。%s%s\n' "$review_names" "${summary:-上限に達した枠はない}" "${notes:+。$notes}"
 		return 0
 	fi
-	review_names=$(printf '%s\n' "${review_keys[@]}" | jq -Rrs 'split("\n") | map(select(. != "")) | unique | join("、")')
-	read_usage
-	review_evaluate || return 1
+	plan=$(review_plan "$roles" "$@") || return 1
+	if [[ $(jq -r 'has("error")' <<<"$plan") == true ]]; then
+		echo "ロールの一覧に頼むロールがない: $(jq -r .error <<<"$plan")" >&2
+		return 1
+	fi
+	rows=$(jq -r '.viewpoints[] | [.viewpoint, (.claude // ""), (.codex // "")] | @tsv' <<<"$plan")
+	while IFS=$'\t' read -r viewpoint claude_key codex_key; do
+		[[ -n $viewpoint ]] || continue
+		if [[ -n $claude_key && -n $codex_key ]]; then
+			names+=("$viewpoint")
+		else
+			one_keys+=("${claude_key:-$codex_key}")
+			names+=("${claude_key:-$codex_key}")
+		fi
+	done <<<"$rows"
+	review_names=$(printf '%s\n' "${names[@]}" | jq -Rrs 'split("\n") | map(select(. != "")) | unique | join("、")')
+	review_keys=()
+	review_side_list=()
+	review_text= review_resume=0 review_summary= review_notes= review_readable=0
+	if ((${#one_keys[@]} > 0)); then
+		review_sides "$roles" "${one_keys[@]}" || return 1
+		read_usage
+		review_evaluate || return 1
+	fi
 	text=$review_text resume=$review_resume summary=$review_summary notes=$review_notes
+	if jq -e 'any(.viewpoints[]; .claude != null and .codex != null)' >/dev/null <<<"$plan"; then
+		vp_map=$(squad_cli_viewpoints_of_roster "$roster") || return 1
+		if [[ -z $comments ]]; then
+			comments=$(squad_cli_read issue-comments "$issue" 2>/dev/null) || { comments=; prev_unread=yes; }
+		fi
+		if failure=$(review_failure_until "$issue" "$roles" "$plan"); then
+			:
+		else
+			failure='{}'
+			failure_unread=yes
+		fi
+	fi
+	while IFS=$'\t' read -r viewpoint claude_key codex_key; do
+		[[ -n $viewpoint ]] || continue
+		if [[ -z $claude_key || -z $codex_key ]]; then
+			role_lines+="ロール: ${viewpoint} ${claude_key:-$codex_key}"$'\n'
+			continue
+		fi
+		row=$(jq -c --arg v "$viewpoint" '.viewpoints[] | select(.viewpoint == $v)' <<<"$plan")
+		prev_id='' prev_side=''
+		if [[ -n $comments ]]; then
+			latest=$(SQUAD_CLI_VIEWPOINTS=$vp_map squad_cli_control latest_result "$comments" '[]' null "$viewpoint") || latest=
+			if [[ -n $latest ]]; then
+				prev_id=$(jq -r .id <<<"$latest")
+				prev_author=$(jq -r .author <<<"$latest")
+				prev_side=$(jq -r --arg id "$prev_author" '
+					[to_entries[] | select(.value.id == $id)] | first // null
+					| if . == null then empty elif ((.value.model // "") | startswith("claude-")) then "claude" else "codex" end' <<<"$roles")
+			fi
+		fi
+		given_side=$(jq -r '[.given[].side] | first // empty' <<<"$row")
+		if [[ $review_via == retry && -n $given_side ]]; then
+			prefer=$given_side
+		else
+			prefer=$prev_side
+		fi
+		dispatch_args=(review)
+		case $prefer in
+		claude) dispatch_args+=(--prefer Claude) ;;
+		codex) dispatch_args+=(--prefer Codex) ;;
+		esac
+		epoch=$(jq -r '.claude // empty' <<<"$failure")
+		[[ -z $epoch ]] || dispatch_args+=(--claude-limit-until "$(rfc3339 "$epoch")")
+		epoch=$(jq -r '.codex // empty' <<<"$failure")
+		[[ -z $epoch ]] || dispatch_args+=(--codex-limit-until "$(rfc3339 "$epoch")")
+		dstatus=0
+		out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || dstatus=$?
+		case $dstatus in
+		0 | 2) ;;
+		*)
+			echo "squad-dispatch-pick が失敗した（終了 ${dstatus}）" >&2
+			return 1 ;;
+		esac
+		role_line=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
+		choice_line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
+		choice_line="${choice_line}${failure_unread:+。失敗の記録を読めなかった}${prev_unread:+。前の結果を読めなかった}"
+		if ((dstatus == 2)); then
+			epoch=$(sed -n 's/^再開: //p' <<<"$out" | head -n 1)
+			[[ $epoch =~ ^[0-9]+$ && -n $choice_line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
+			piece="${viewpoint}: 両方のランタイムが上限に達した（${choice_line}）"
+			case "、${text}、" in *"、${piece}、"*) ;; *) text="${text:+${text}、}${piece}" ;; esac
+			((epoch <= resume)) || resume=$epoch
+			continue
+		fi
+		case $role_line in
+		claude-reviewer) chosen_side=claude chosen_key=$claude_key ;;
+		codex-reviewer) chosen_side=codex chosen_key=$codex_key ;;
+		*) echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1 ;;
+		esac
+		role_lines+="ロール: ${viewpoint} ${chosen_key}"$'\n'
+		choice_lines+="振り分け: ${viewpoint} ${choice_line}"$'\n'
+		if [[ -n $prev_id && $prev_side != "$chosen_side" ]]; then
+			prev_lines+="前の結果: ${viewpoint} [${prev_id}](#comment-${prev_id})"$'\n'
+		fi
+	done <<<"$rows"
 	if [[ -n $text ]]; then
 		text="上限に達した枠: ${text}（頼むロール: ${review_names}）${notes:+。$notes}"
 		wait_or_exceed "$issue" review "$leader" "$round" "$resume" "$text" || status=$?
 		return "$status"
 	fi
 	clear_wakeups "$issue" review "$leader" "$round" || return 1
+	printf '%s%s%s' "$role_lines" "$prev_lines" "$choice_lines"
 	printf '使用率の確認: review は待たない（頼むロール: %s）。%s%s\n' "$review_names" "${summary:-上限に達した枠はない}" "${notes:+。$notes}"
 }
 
@@ -1392,7 +1543,7 @@ main() {
 		case $via in
 		'') [[ -z $commit ]] || usage ;;
 		request) [[ -z $round && $commit =~ ^[0-9a-fA-F]{40}$ ]] || usage ;;
-		recover) [[ -z $round && -z $commit ]] || usage ;;
+		recover | retry) [[ -z $round && -z $commit ]] || usage ;;
 		*) usage ;;
 		esac
 		for cmd in jq python3 multica; do
@@ -1400,6 +1551,7 @@ main() {
 		done
 		review_via=$via
 		review_commit=$commit
+		export SQUAD_CLI_VIEWPOINT_ISSUE=${args[0]}
 		pick_review "${args[0]}" "$round" "${args[@]:2}"
 		return
 	fi

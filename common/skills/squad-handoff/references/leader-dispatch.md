@@ -49,7 +49,7 @@ Fable で動くロールは、全モデルの週と 5 時間の枠に加えて�
 1. 止めた工程が実装か修正なら、この手順で `squad-usage-wait pick` を再実行する。終了 0 なら依頼を書き、終了 3 なら、また待つ行を写して終える
 2. 要件を決めるロールと設計のロールの工程は、[leader-request.md](leader-request.md) の `pick` から頼み直し、要件を決めるロールは出力の `ロール:` の行の planner へ頼む。最上位のロールの工程は、[leader-principal-pick.md](leader-principal-pick.md) の `pick` に `場面:` の値を 1 つの引数として渡して頼み直す。古い再開の予約で場面がないときは、待ちに入った依頼で場面を確認する
 3. `decide` から待った回は、`squad-review-next decide <タスク> <回のコメント>` を再実行する。出力の `次の依頼:` の行を最後の返答にする。ただし、その回を指す人間を呼ぶコメント（`前の回:` の行がその回の ID）があれば、`decide` を再実行せず、「`decide` が人間を呼んだ回の続き」の手順で進める
-4. 工程が `review` なら、指示の `経路:` の行の経路を再実行する。`request` は、指示の `確認するコミット:` で `squad-review-next request` を実行する。PR の head が変わっていれば、今の head を渡す。`recover` は `squad-review-wait recover` を、`decide` は手順 3 を実行する。`手で書く依頼` は、[leader-review-request.md](leader-review-request.md) の手で書く依頼の前の `pick` からやり直す。どれも、終了 3 ならまた待つ行を写して終える
+4. 工程が `review` なら、指示の `経路:` の行の経路を再実行する。`request` は、指示の `確認するコミット:` で `squad-review-next request` を実行する。PR の head が変わっていれば、今の head を渡す。`recover` は `squad-review-wait recover` を、`retry` は `squad-review-wait retry` を、`decide` は手順 3 を実行する。`手で書く依頼` は、[leader-review-request.md](leader-review-request.md) の手で書く依頼の前の `pick` からやり直す。どれも、終了 3 ならまた待つ行を写して終える
 
 空きが戻っていれば、`pick` がロールを選ぶので、そのまま工程が続く。まだ上限に近ければ、`pick` が再開の予約を置き直す。
 
@@ -89,7 +89,7 @@ Fable で動くロールは、全モデルの週と 5 時間の枠に加えて�
 | 3 | 待つ行を写して終える。`前の回:` の行は置かない |
 | 4 | 行を写し、3 つの答えを示して致命的な問題（進められない）で止まる |
 
-`fix` では、回の ❌ の結果を読み、`leader-fix-request.md` の「修正の依頼の前に確認する順」で確認して、修正の依頼を書くか、診断か手戻りの見直しを頼む。`修正の依頼: <N> 回目` の行は、`leader-principal.md` の「修正の依頼の数え方」で数える。`直す指摘:` の行は `decide` だけが書くので、置かない。
+`fix` では、回の ❌ の結果を読み、`leader-fix-request.md` の「修正の依頼の前に確認する順」で確認して、修正の依頼を書くか、診断か手戻りの見直しを頼む。`修正の依頼: <N> 回目` の行は、`leader-principal.md` の「修正の依頼の数え方」で数える。`直す指摘:` の行は、`decide` が書く。人間が番号を挙げたときだけ、`leader-fix-request.md` の「人間が番号を挙げたときの依頼」で置く。
 
 `principal` では、依頼に `前の回: <頼む回のコメントの ID>` の行を置く。依頼の確認は[最終レビューの手順](leader-principal-final.md#見る範囲)に従う。`返事を待つロール:` と `確認するコミット:` の行と `squad-review-wait watch` は、`leader-principal-final.md` の手順のとおりにする。
 

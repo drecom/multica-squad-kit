@@ -42,7 +42,7 @@ set_principal_roster "${all_roles[@]}"
 add_origin_rounds
 run
 expect_minor "$(minor_line)"
-[[ $(<"$test_dir/compare-calls") == "${origin_sha}...${sha}" ]] || fail "比べる範囲が違う: $(<"$test_dir/compare-calls")"
+[[ $(<"$test_dir/compare-calls") == "${origin_sha}...${sha}"$'\n'"${origin_sha}...${sha}" ]] || fail "比べる範囲が違う: $(<"$test_dir/compare-calls")"
 jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -q '^観点: code-reviewer（' || fail 'code-reviewer だけを頼んでいない'
 reset
 set_principal_roster "${all_roles[@]}"

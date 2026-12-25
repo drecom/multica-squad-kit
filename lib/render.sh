@@ -1,4 +1,24 @@
-template_roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
+template_roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
+
+reviewer_heir_roles() {
+	local viewpoint
+	for viewpoint in code ux security performance; do
+		if [[ " $1 " == *" codex-$viewpoint-reviewer "* ]]; then
+			printf 'codex-%s-reviewer\n' "$viewpoint"
+		elif [[ " $1 " == *" claude-$viewpoint-reviewer "* ]]; then
+			printf 'claude-%s-reviewer\n' "$viewpoint"
+		fi
+	done
+}
+
+role_former_key() {
+	local role=$1 planner_heir=$2 heirs=$3
+	if [[ $role == "$planner_heir" ]]; then
+		printf 'planner\n'
+	elif [[ $role == *-reviewer && " $heirs " == *" $role "* ]]; then
+		printf '%s\n' "${role#*-}"
+	fi
+}
 
 template_filter() {
 	local runtime_flags
@@ -6,7 +26,7 @@ template_filter() {
 		if type=="array" and length>0 and all(.[]; .=="claude" or .=="codex")
 		then map("runtime-"+.) | join(" ") else error("使うランタイムが不正です") end
 	' <<<"${runtimes:-[\"claude\",\"codex\"]}") || return 1
-	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex" '
+	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex" -v lenient="${3-}" '
 		function fail(message) {print FILENAME ":" FNR ": " message > "/dev/stderr"; bad=1; exit 1}
 		BEGIN {
 			n=split(known, keys, " "); for(i=1;i<=n;i++) valid[keys[i]]=1
@@ -16,7 +36,14 @@ template_filter() {
 		/^<!-- IF .* -->$/ {
 			line=$0; sub(/^<!-- IF /,"",line); sub(/ -->$/,"",line)
 			n=split(line, keys, " "); yes=0
-			for(i=1;i<=n;i++) {if(!(keys[i] in valid)) fail("未知のロール"); if(keys[i] in active) yes=1}
+			for(i=1;i<=n;i++) {
+				if(!(keys[i] in valid)) {
+					if(lenient == "") fail("未知のロール")
+					if(lenient == "active") yes=1
+					continue
+				}
+				if(keys[i] in active) yes=1
+			}
 			depth++; condition[depth]=yes; otherwise[depth]=0; keep[depth]=keep[depth-1] && yes; next
 		}
 		/^<!-- ELSE -->$/ {if(depth==0 || otherwise[depth]) fail("ELSE の不整合"); otherwise[depth]=1; keep[depth]=keep[depth-1] && !condition[depth]; next}

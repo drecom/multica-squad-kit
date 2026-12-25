@@ -167,14 +167,18 @@ def key_name(value):
     return bool(re.fullmatch(r'[a-z][a-z0-9-]*', value))
 
 
-def old_planner_lines(extension):
+OLD_ROLE_KEYS = ('planner', 'code-reviewer', 'ux-reviewer', 'security-reviewer', 'performance-reviewer')
+
+
+def old_role_lines(extension):
     found = []
 
     def scan(path, marks):
         for number, line in enumerate(path.read_text(errors='replace').split('\n'), 1):
             condition = re.fullmatch(r'<!-- IF (.*) -->', line) if marks else None
-            if '{{agent.planner.' in line or (condition and 'planner' in condition[1].split()):
-                found.append((path, number))
+            for old in OLD_ROLE_KEYS:
+                if '{{agent.' + old + '.' in line or (condition and old in condition[1].split()):
+                    found.append((path, number, old))
 
     for path in [*sorted((extension / 'agents').glob('*.md')), *sorted((extension / 'instructions').rglob('*')), extension / 'autopilots.md']:
         if path.is_file():
@@ -189,14 +193,17 @@ def old_planner_lines(extension):
             data = json.loads(text)
         except json.JSONDecodeError:
             data = None
-        if isinstance(data, dict) and 'planner' in data:
-            numbers = (number for number, line in enumerate(text.split('\n'), 1) if re.search(r'"planner"\s*:', line))
-            found.append((additions, next(numbers, 1)))
-    role = extension / 'agents/planner.md'
-    if role.exists():
-        found.append((role, 1))
-    return [f'拡張: {path.relative_to(extension).as_posix()}:{number}: 古いロールのキー planner は使えません。claude-planner か codex-planner に直してください。'
-            for path, number in dict.fromkeys(found)]
+        if isinstance(data, dict):
+            for old in OLD_ROLE_KEYS:
+                if old in data:
+                    numbers = (number for number, line in enumerate(text.split('\n'), 1) if re.search(r'"' + re.escape(old) + r'"\s*:', line))
+                    found.append((additions, next(numbers, 1), old))
+    for old in OLD_ROLE_KEYS:
+        role = extension / 'agents' / (old + '.md')
+        if role.exists():
+            found.append((role, 1, old))
+    return [f'拡張: {path.relative_to(extension).as_posix()}:{number}: 古いロールのキー {old} は使えません。claude-{old} か codex-{old} に直してください。'
+            for path, number, old in dict.fromkeys(found)]
 
 
 def materialize(kit, extension, target):
@@ -207,7 +214,7 @@ def materialize(kit, extension, target):
     allowed = {'kit-version', 'agents', 'additions.json', 'instructions', 'autopilots.md', 'monitor', 'skills', 'link-repositories.json', 'autopilot-targets.json'}
     if any(p.name not in allowed for p in extension.iterdir()):
         fail('未知の拡張の項目です')
-    stale = old_planner_lines(extension)
+    stale = old_role_lines(extension)
     if stale:
         raise LinesError(stale)
     links_path = extension / 'link-repositories.json'

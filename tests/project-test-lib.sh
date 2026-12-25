@@ -215,7 +215,7 @@ prepare_project "$selected_project_id"
 DRIVER
 export PATH="$test_dir/bin:$PATH" TEST_PACKAGE="$test_dir/package"
 export TEST_DB="$test_dir/db" TEMPLATE_AGENT_HOME="$test_dir/host"
-export TEST_ROLE_COUNT=18
+export TEST_ROLE_COUNT=22
 reset_db() {
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  mkdir -p "$TEST_DB/projects" "$TEST_DB/agents" "$TEST_DB/skills" "$TEST_DB/env" "$TEMPLATE_AGENT_HOME/bin" "$TEMPLATE_AGENT_HOME/git-hooks" "$TEMPLATE_AGENT_HOME/claude" "$TEMPLATE_AGENT_HOME/guard/gh-empty"

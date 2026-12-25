@@ -224,7 +224,7 @@ expect_stop 1 '印字できる ASCII ではない文字'
 not_run 0
 
 new_case args
-for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray" "$version --skill-only --skill-only" "$version --skill-only --extension ext" "$version --extension ext --skill-only" "--verify $version $assets --skill-only" "--check-listing $version $assets/$asset --skill-only"; do
+for args in "--verify" "--verify $version" "--verify $version $assets extra" "$version --bogus" "--bogus" "$version --extension" "$version --extension a --extension b" "$version stray" "$version --update --update" "$version --saved-answers" "--saved-answers" "$version --saved-answers --extension ext" "$version --update --extension ext" "$version --extension ext --update" "--update --extension ext" "$version --update stray" "$version --update --no-checkout" "$version --no-checkout" "$version --skill-only --skill-only" "$version --skill-only --extension ext" "$version --extension ext --skill-only" "$version --skill-only --update" "$version --update --skill-only" "--verify $version $assets --skill-only" "--check-listing $version $assets/$asset --skill-only"; do
 	# shellcheck disable=SC2086
 	run_install $args
 	[[ $rc == 2 ]] || {
@@ -260,11 +260,20 @@ run_install --verify "$version" ''
 [[ $rc == 2 ]]
 run_install "$version" --extension ''
 [[ $rc == 2 ]]
+run_install --update --extension ext
+[[ $rc == 2 && ! -s $case_dir/gh.log ]]
+grep -qF -- '--update と --extension は一緒に使えません' "$case_dir/err"
+run_install "$version" --update --update
+[[ $rc == 2 && ! -s $case_dir/gh.log ]]
+grep -qF -- '--update は 1 回だけ渡せます' "$case_dir/err"
 [[ ! -s $case_dir/gh.log ]]
 for flag in --help -h; do
 	run_install "$flag"
 	[[ $rc == 0 ]]
 	grep -qF '使い方:' "$case_dir/out"
+	grep -qF -- '[<バージョン>] --update' "$case_dir/out"
+	grep -qF -- '--update は保存済みの答えを使う。引数なしは全項目を答え直す' "$case_dir/out"
+	! grep -qF -- '--saved-answers' "$case_dir/out"
 	grep -qF -- '--verify <バージョン> <置き場>' "$case_dir/out"
 	grep -qF -- '--check-listing <バージョン> <配布物>' "$case_dir/out"
 	[[ ! -s $case_dir/err && ! -s $case_dir/gh.log ]]
@@ -300,6 +309,11 @@ run_install "$version" --extension ext
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension ext
 pwd:$case_dir" ]]
+run_install "$version" --update
+[[ $rc == 0 ]]
+[[ $(cat "$case_dir/setup.log") == "args:--update
+pwd:$case_dir" ]]
+[[ -z $(ls -A "$case_dir/tmp") ]]
 run_install "$version" --extension "$case_dir/ext dir"
 [[ $rc == 0 ]]
 [[ $(cat "$case_dir/setup.log") == "args:--extension $case_dir/ext dir
@@ -358,6 +372,10 @@ run_install --skill-only
 [[ $rc == 0 ]]
 grep -qxF "使うバージョン: $version" "$case_dir/out"
 [[ $(cat "$case_dir/setup.log") == "args:--skill-only
+pwd:$case_dir" ]]
+run_install --update
+[[ $rc == 0 ]]
+[[ $(cat "$case_dir/setup.log") == "args:--update
 pwd:$case_dir" ]]
 GH_LATEST_FAIL=1 run_install
 expect_stop 1 '最新のバージョンを読めませんでした'

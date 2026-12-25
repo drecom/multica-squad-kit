@@ -2,7 +2,7 @@ tests/add-78-criteria-test.sh 0
 tests/agent-templates-test.sh 28
 tests/audit-targets-test.sh 1
 tests/autopilot-targets-registration-test.sh 84
-tests/autopilot-targets-test.sh 29
+tests/autopilot-targets-test.sh 137
 tests/autopilot-targets-webhook-test.sh 35
 tests/base-size-test.sh 7
 tests/build-assets-test.sh 29
@@ -89,7 +89,9 @@ tests/project-runtimes-env-failure-test.sh 36
 tests/project-runtimes-extension-test.sh 22
 tests/project-runtimes-first-test.sh 52
 tests/project-runtimes-hook-path-test.sh 24
-tests/project-runtimes-rerun-test.sh 197
+tests/project-runtimes-rerun-claude-test.sh 197
+tests/project-runtimes-rerun-reviewer-test.sh 156
+tests/project-runtimes-rerun-test.sh 192
 tests/project-runtimes-test.sh 49
 tests/project-select-test.sh 42
 tests/questions-fold-test.sh 33
@@ -118,6 +120,7 @@ tests/setup-runtimes-claude-record-link-test.sh 89
 tests/setup-runtimes-skill-denied-test.sh 90
 tests/setup-runtimes-skill-only-test.sh 90
 tests/setup-runtimes-webhook-answer-test.sh 99
+tests/setup-saved-answers-test.sh 90
 tests/setup-tag-test.sh 1
 tests/setup-test.sh 92
 tests/setup-version-test.sh 39
@@ -130,7 +133,10 @@ tests/squad-cli-lib-count-test.sh 4
 tests/squad-cli-lib-fence-test.sh 7
 tests/squad-cli-lib-gh-test.sh 66
 tests/squad-cli-lib-reply-parent-test.sh 7
+tests/squad-cli-lib-retry-round-test.sh 5
 tests/squad-cli-lib-test.sh 88
+tests/squad-cli-lib-viewpoint-test.sh 1
+tests/squad-cli-viewpoints-table-test.sh 70
 tests/squad-ctype-lib-test.sh 17
 tests/squad-dependabot-merge-advance-ci-change-test.sh 41
 tests/squad-dependabot-merge-advance-ci-origin-test.sh 35
@@ -166,6 +172,7 @@ tests/squad-pr-watch-ci-wait-rule-test.sh 43
 tests/squad-pr-watch-ci-wait-started-record-test.sh 45
 tests/squad-pr-watch-ci-wait-test.sh 81
 tests/squad-pr-watch-ci-wait-unreadable-test.sh 26
+tests/squad-pr-watch-condition-test.sh 45
 tests/squad-pr-watch-design-version-test.sh 13
 tests/squad-pr-watch-fold-no-integration-test.sh 35
 tests/squad-pr-watch-fold-test.sh 9
@@ -184,6 +191,7 @@ tests/squad-preflight-test.sh 51
 tests/squad-review-next-arg-limit-test.sh 58
 tests/squad-review-next-check-test.sh 161
 tests/squad-review-next-decide-body-test.sh 59
+tests/squad-review-next-decide-carry-test.sh 20
 tests/squad-review-next-decide-ci-monitor-test.sh 76
 tests/squad-review-next-decide-ciwait-fail-test.sh 76
 tests/squad-review-next-decide-ciwait-test.sh 99
@@ -221,10 +229,12 @@ tests/squad-review-next-decide-started-record-test.sh 131
 tests/squad-review-next-decide-unexecuted-test.sh 110
 tests/squad-review-next-decide-unlinked-test.sh 142
 tests/squad-review-next-decide-unreadable-scenario-test.sh 121
+tests/squad-review-next-decide-viewpoint-test.sh 25
 tests/squad-review-next-decide-written-test.sh 17
 tests/squad-review-next-diagnose-test.sh 93
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
+tests/squad-review-next-request-reselect-test.sh 128
 tests/squad-review-next-request-test.sh 72
 tests/squad-review-next-request-usage-test.sh 18
 tests/squad-review-next-test.sh 110
@@ -248,6 +258,7 @@ tests/squad-review-wait-report-proceed-test.sh 68
 tests/squad-review-wait-report-test.sh 70
 tests/squad-review-wait-report-unreadable-pre-release-test.sh 9
 tests/squad-review-wait-report-unreadable-test.sh 12
+tests/squad-review-wait-retry-test.sh 36
 tests/squad-review-wait-scope-test.sh 68
 tests/squad-review-wait-status-test.sh 146
 tests/squad-run-cut-test.sh 51

@@ -7,7 +7,11 @@
 ## 週 1 回の依存ライブラリの脆弱性チェック {{project_key}} {{repository}}
 
 - 範囲: `repository`
-- 担当: {{agent.security-reviewer.name}}
+<!-- IF runtime-codex -->
+- 担当: {{agent.codex-security-reviewer.name}}
+<!-- ELSE -->
+- 担当: {{agent.claude-security-reviewer.name}}
+<!-- ENDIF -->
 - 実行: `create_issue`
 - スケジュール: `{{schedule_minute}} 10 * * 1`（Asia/Tokyo）
 

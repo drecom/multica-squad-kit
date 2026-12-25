@@ -1,7 +1,13 @@
-choose_extension() {
+extension_kit_init() {
 	kit_root=$root
 	kit_version=$(cat "$kit_root/VERSION") || die 'VERSION を読めません。'
 	[[ $kit_version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'VERSION が不正です。'
+}
+valid_extension_inventory() {
+	jq -e '(.roles|type=="array" and all(.[]; type=="string" and test("^[a-z]+(-[a-z]+)*$"))) and (.autopilots|type=="string") and ((has("directory")|not) or .directory==null or (.directory|type=="string" and startswith("/")))' >/dev/null <<<"$1"
+}
+choose_extension() {
+	extension_kit_init
 	[[ ${skill_only:-no} != yes ]] || return 0
 	if [[ -n ${extension_option:-} ]]; then
 		extension_dir=$extension_option
@@ -19,7 +25,7 @@ choose_extension() {
 	mkdir -p "$kit_root/tmp"
 	extension_work=$(mktemp -d "$kit_root/tmp/extension.XXXXXX") || die '拡張の作業場所を作れません。'
 	[[ ${setup_cleanup_enabled:-no} == yes ]] || trap 'rm -rf -- "$extension_work"' EXIT
-	python3 "$kit_root/lib/extensions.py" "$kit_root" "$extension_dir" "$extension_work" || die '拡張の確認に失敗しました。何も登録していません。'
+	python3 "$kit_root/lib/extensions.py" "$kit_root" "$extension_dir" "$extension_work" || die "拡張の確認に失敗しました。何も登録していません。${extension_fix_hint:-}"
 	root=$extension_work
 	extension_current_roles=$(cat "$root/extension-roles")
 	template_roles+=" $extension_current_roles"
@@ -32,7 +38,7 @@ load_extension_inventory() {
 	previous='{"roles":[],"autopilots":""}'
 	if [[ -f $extension_inventory ]]; then
 		previous=$(cat "$extension_inventory") || die '拡張の管理対象を読めません。'
-		jq -e '(.roles|type=="array" and all(.[]; type=="string" and test("^[a-z]+(-[a-z]+)*$"))) and (.autopilots|type=="string")' >/dev/null <<<"$previous" || die '拡張の管理対象が不正です。'
+		valid_extension_inventory "$previous" || die '拡張の管理対象が不正です。'
 	fi
 	if [[ -z ${extension_work:-} && $(jq '.roles|length' <<<"$previous") != 0 || -z ${extension_work:-} && $(jq -r '.autopilots' <<<"$previous") != '' ]]; then
 		mkdir -p "$kit_root/tmp"
@@ -60,6 +66,6 @@ save_extension_inventory() {
 	local definitions=''
 	[[ -z ${extension_dir:-} || ! -f $extension_dir/autopilots.md ]] || definitions=$(cat "$extension_dir/autopilots.md")
 	mkdir -p "${extension_inventory%/*}"
-	printf '%s' "$definitions" | jq -Rs --arg roles "${extension_current_roles:-}" '{roles:($roles|split(" ")|map(select(length>0))),autopilots:.}' >"$extension_inventory.new"
+	printf '%s' "$definitions" | jq -Rs --arg roles "${extension_current_roles:-}" --arg directory "${extension_dir:-}" '{roles:($roles|split(" ")|map(select(length>0))),autopilots:.,directory:(if $directory=="" then null else $directory end)}' >"$extension_inventory.new"
 	mv "$extension_inventory.new" "$extension_inventory"
 }

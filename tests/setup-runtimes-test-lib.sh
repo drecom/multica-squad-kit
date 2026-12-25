@@ -133,15 +133,15 @@ answers = json.loads((scenario / 'answers/ws-a/demo.json').read_text())
 runtimes = db['runtimes']
 assert answers['schema'] == 1 and answers['runtimes'] == runtimes
 assert answers['excluded_roles'] == []
-roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
+roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
 for runtime in ('claude', 'codex'):
     if runtime not in runtimes:
-        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'}
+        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'} | {runtime + '-' + v + '-reviewer' for v in ('code', 'ux', 'security', 'performance')}
 agents = {a['name'].removeprefix('demo-').removesuffix('-owner'): a for a in db['agents']}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
-claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal'}
-medium = {'qa', 'ux-reviewer', 'performance-reviewer'}
+claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal', 'claude-code-reviewer', 'claude-ux-reviewer', 'claude-security-reviewer', 'claude-performance-reviewer'}
+medium = {'qa', 'claude-ux-reviewer', 'codex-ux-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer'}
 for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'
@@ -185,7 +185,7 @@ assert db['squads'][0]['leader_id'] == agents['orchestrator']['id']
 assert {m['member_id'] for m in db['roster']} == {a['id'] for r, a in agents.items() if r not in monitors} | {'member-a'}
 assert len(db['roster']) == len(roles) - 2
 assert len(db['autopilots']) == 3
-assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('security-reviewer', 'usage-monitor', 'dependabot-merger')}
+assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('codex-security-reviewer' if 'codex' in runtimes else 'claude-security-reviewer', 'usage-monitor', 'dependabot-merger')}
 for pilot in db['autopilots']:
     kinds = sorted(t['kind'] for t in db['triggers'][pilot['id']])
     assert kinds == ['schedule']
@@ -479,6 +479,11 @@ current = next(a for a in db['agents'] if a['name'] == 'demo-claude-planner-owne
 entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
 db['agents'].append({**deepcopy(current), 'id': 'agents-old-planner', 'name': 'demo-planner-owner'})
 db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-planner'})
+for viewpoint in ('code', 'ux', 'security', 'performance'):
+    current = next(a for a in db['agents'] if a['name'] == 'demo-codex-' + viewpoint + '-reviewer-owner')
+    entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
+    db['agents'].append({**deepcopy(current), 'id': 'agents-old-' + viewpoint, 'name': 'demo-' + viewpoint + '-reviewer-owner'})
+    db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-' + viewpoint})
 (scenario / 'db.json').write_text(json.dumps(db))
 (scenario / 'agents-before').write_text(json.dumps([[a['id'], a['name']] for a in db['agents']]))
 PY
@@ -486,11 +491,15 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F 'エージェントは残しています（削除は人間が判断）: demo-planner-owner' >/dev/null
+  for viewpoint in code ux security performance; do
+   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F "エージェントは残しています（削除は人間が判断）: demo-$viewpoint-reviewer-owner" >/dev/null
+  done
   jq -e --slurpfile before "$scenario_dir/agents-before" '([.agents[]|[.id,.name]]==$before[0]) and
-   all(.roster[]; .member_id!="agents-old-planner") and
-   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")))' "$scenario_dir/db.json" >/dev/null
+   all(.roster[]; .member_id!="agents-old-planner" and (.member_id|startswith("agents-old-")|not)) and
+   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")) and
+    (.metadata.squad_kit_targets as $targets | all(["code","ux","security","performance"][]; ("demo-"+.+"-reviewer-owner") as $name | $targets|contains($name))))' "$scenario_dir/db.json" >/dev/null
   if jq -es 'any(.[]; .[0:2]==["agent","create"] or (.[0:2]==["agent","update"] and index("--name")!=null))' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
-  echo 'PASS setup changes: 新旧の planner が両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
+  echo 'PASS setup changes: 新旧の planner とレビューが両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
  fi
  if [[ $runtime_part != changes && $runtime_part != issues ]]; then
   echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した監視スクリプトが通り、使わない側を求めない"

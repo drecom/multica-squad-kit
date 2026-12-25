@@ -94,3 +94,18 @@ expect_call_lacks pr-watch-calls unlinked
 expect_call_lacks pr-watch-calls ci-now
 expect_call_lacks pr-watch-calls ci-held
 echo 'PASS review-next-decide: unlinked は、紐付け: の行なら止まり、0 以外や行なしなら監視なしで進み、紐付いていれば実行しない'
+reset
+set_merge_roster
+base_round
+all_ok round-1 "$sha" code-reviewer qa
+jq --arg old "$old" 'map(if .id == "round-1" then .content = (.content | gsub("確認するコミット: [0-9a-f]+"; "確認するコミット: " + $old)) else . end)
+	| map(if (.id | startswith("res-")) then .content |= gsub("確認したコミット: [0-9a-f]+"; "確認したコミット: " + $old) else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+mv "$test_dir/comments.new" "$test_dir/comments.json"
+add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つロール: $(mention code-reviewer)"$'\n'"観点: code-reviewer（テスト）"$'\n'"頼み直さない観点: qa ${old}"$'\n'"対象の PR: ${pr_url}"$'\n'"レビューの回: 再確認"
+result round-2 code-reviewer ✅ "$sha" なし
+set_principal_pick claude-principal
+final_round final-1 "$sha" round-2
+result final-1 claude-principal ✅ "$sha" なし
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果' "頼み直さなかった観点: qa ${old}")" final-1
+echo 'PASS review-next-decide: 前の回の結果を使った観点は、マージの依頼に頼み直さなかった観点の行として、観点と確認したコミットを並べる（6-1）'

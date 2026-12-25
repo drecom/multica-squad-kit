@@ -246,6 +246,11 @@ done < <(find "$test_dir/blind/log" -name 'scorer-prompt.*')
 if calls blind | grep '^scorer ' | grep -Eq '(old|new)-[0-9]+|leader-eval-self-check'; then fail "採点の作業ディレクトリの名前に、バージョンか結果のディレクトリが出ています"; fi
 echo "PASS leader-eval self-check: 採点の入力と作業ディレクトリに、今と新しいのどちらかが分かる名前が出ない"
 
+run reviewer-role --role code-reviewer --scenes review-1 --runs 1
+[[ $code == 0 ]] || fail "--role code-reviewer の評価が失敗しました（${code}）: $(cat "$test_dir/reviewer-role/stderr")"
+[[ $(calls reviewer-role | grep -c '^leader ') == 2 ]] || fail "--role code-reviewer で、今と新しいロールの実行が 2 回になりません"
+echo "PASS leader-eval self-check: --role code-reviewer は、分けた後の claude-code-reviewer.md を読んで終了 0 になる"
+
 run limit-orchestrator --scenes 1-1,1-2,2-1 --runs 4
 expect_stop limit-orchestrator "orchestrator の 24 回"
 run limit-principal --role principal --scenes diag-1,diag-2 --runs 10

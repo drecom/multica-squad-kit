@@ -8,7 +8,7 @@ reset_db
 run
 jq -e 'length==5 and ([.[]|select(.title=="使用上限の監視 demo-owner")]|length)==1' "$TEST_DB/autopilots.json" >/dev/null
 for repo in example/project example/client; do
- for role in security-reviewer dependabot-merger; do
+ for role in codex-security-reviewer dependabot-merger; do
   jq -e --arg repo "$repo" --arg role "agent-$role" 'any(.[]; (.title|endswith(" "+$repo)) and .assignee_id==$role and (.description|startswith($repo+" の")))' "$TEST_DB/autopilots.json" >/dev/null
  done
 done
@@ -20,7 +20,7 @@ for repo in example/project example/client; do
   jq -e --arg cron "$(schedule_cron "$title" "${pair#*|}")" 'length==1 and .[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo"' "$TEST_DB/triggers-$id.json" >/dev/null
  done
 done
-jq -e 'all(.[]|select(.assignee_id=="agent-security-reviewer"); (.description|contains("--key repository --value example/")) and (.description|contains("--status backlog")))' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'all(.[]|select(.assignee_id=="agent-codex-security-reviewer"); (.description|contains("--key repository --value example/")) and (.description|contains("--status backlog")))' "$TEST_DB/autopilots.json" >/dev/null
 grep -qE '^✔ .*  \+5 オートパイロット$' "$test_dir/out"
 ! grep -qE '^✔ .*(エージェント|スクワッド)' "$test_dir/out"
 grep -qF 'オートパイロット 5/5 を設定中' "$test_dir/err"
