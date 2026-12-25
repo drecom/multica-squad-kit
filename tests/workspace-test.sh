@@ -549,6 +549,7 @@ case $command_key in
 'skill update')
  [[ $* != *--name* ]]
  file=$(skill_file "$3"); [[ -f $file ]]
+ if [[ $* == *--config* && -f $TEST_DB/fail-config-once ]]; then rm "$TEST_DB/fail-config-once"; echo 'intentional CLI failure' >&2; exit 77; fi
  if [[ $* == *--config* ]]; then
   jq --argjson config "$(option --config "$@")" '.config=$config' "$file" >"$file.new"
  else
@@ -651,10 +652,53 @@ echo 'PASS workspace: 作った人が違っても、中身が合うバージョ�
 
 place_case place-no-origin; place_good v1.2.3 creator
 jq 'del(.config.origin)' "$TEST_DB/skills/id-squad-handoff-v1-2-3.json" >"$TEST_DB/no-origin.json"; mv "$TEST_DB/no-origin.json" "$TEST_DB/skills/id-squad-handoff-v1-2-3.json"
+cp "$TEST_DB/skills/id-squad-handoff-v1-2-3.json" "$TEST_DB/no-origin.before"
 place_status
-[[ $place_status_code == 0 && ! -s $TEST_DB/writes ]]
+[[ $place_status_code == 10 && ! -s $TEST_DB/writes ]]
+cmp "$TEST_DB/skills/id-squad-handoff-v1-2-3.json" "$TEST_DB/no-origin.before"
 place_untouched
-echo 'PASS workspace: 取り込み元がなくても、全ファイルのハッシュが合うバージョンのスキルは書き込まずに使う'
+grep -q 'Original Creator' "$test_dir/err"
+grep -q '^foreign	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 作った人が自分でなく取り込み元がないバージョンのスキルは、何も書かずに止まって作った人を出す'
+
+place_case place-origin-resume; place_good v1.2.3 actor
+origin_resume=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq 'del(.config.origin)' "$origin_resume" >"$origin_resume.new"; mv "$origin_resume.new" "$origin_resume"
+place_status
+[[ $place_status_code == 0 ]]
+jq -e '.config.origin.source_url|endswith("/v1.2.3/common/skills/squad-handoff")' "$origin_resume" >/dev/null
+place_writes_only squad-handoff-v1-2-3
+[[ $(wc -l <"$TEST_DB/writes") -eq 1 && $(grep -c '^skill update' "$TEST_DB/writes") == 1 ]]
+grep -q -- '--config' "$TEST_DB/calls"
+place_untouched
+grep -q '^resumed	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 自分が作って取り込み元だけがないバージョンのスキルは、取り込み元だけを置き直す'
+
+place_case place-origin-fail-once; place_good v1.2.3 actor
+origin_once=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq 'del(.config.origin)' "$origin_once" >"$origin_once.new"; mv "$origin_once.new" "$origin_once"
+: >"$TEST_DB/fail-config-once"
+place_status
+[[ $place_status_code == 1 && ! -s $TEST_DB/writes ]]
+jq -e '.config.origin==null' "$origin_once" >/dev/null
+: >"$TEST_DB/writes"
+place_status
+[[ $place_status_code == 0 ]]
+jq -e '.config.origin.source_url|endswith("/v1.2.3/common/skills/squad-handoff")' "$origin_once" >/dev/null
+[[ $(wc -l <"$TEST_DB/writes") -eq 1 && $(grep -c '^skill update' "$TEST_DB/writes") == 1 ]]
+place_untouched
+grep -q '^resumed	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 取り込み元を置く 1 回だけが失敗しても、同じ人の再実行で取り込み元だけを置いて使える'
+
+place_case place-conflict-no-origin; place_good v1.2.3 creator
+conflict_origin=$TEST_DB/skills/id-squad-handoff-v1-2-3.json
+jq 'del(.config.origin)' "$conflict_origin" >"$conflict_origin.new"; mv "$conflict_origin.new" "$conflict_origin"
+echo 'squad-handoff-v1-2-3 1' >"$TEST_DB/hide-list"
+place_status
+[[ $place_status_code == 12 && ! -s $TEST_DB/writes ]]
+place_untouched
+grep -q '^conflict	squad-handoff-v1-2-3' "$TEST_DB/results"
+echo 'PASS workspace: 名前の衝突で待つ相手に取り込み元がなければ、合ったとみなさず何も書かずに止まる'
 
 place_case place-resume; place_good v1.2.3 actor
 resume=$TEST_DB/skills/id-squad-handoff-v1-2-3.json

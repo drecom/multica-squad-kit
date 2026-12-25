@@ -304,7 +304,7 @@ workspace_place_wait_match() {
 		workspace_place_find
 		[[ -n $id ]] || continue
 		read_workspace_skill "$id" workspace_read_common_skill
-		if workspace_common_same; then return 0; fi
+		if workspace_place_same; then return 0; fi
 	done
 	return 1
 }
@@ -339,14 +339,14 @@ workspace_place_main() {
 		esac
 	fi
 	read_workspace_skill "$id" workspace_read_common_skill
-	if workspace_common_same; then
+	if workspace_place_same; then
 		workspace_record used "$target_version" "$target_version"
 		return 0
 	fi
 	workspace_actor
 	if [[ $(jq -r '.created_by // empty' <<<"$remote_skill") != "$workspace_actor_id" ]]; then
 		creator_name=$(jq -r --arg id "$(jq -r '.created_by // empty' <<<"$remote_skill")" '[.[] | select(.user_id==$id) | .name][0] // "作った人"' <<<"$workspace_people")
-		ui_warning "バージョンのスキルの中身が原本と一致せず、作った人が自分ではないため、何も変えずに止まります: ${skill_name}。作った人（${creator_name}）かワークスペースの管理者に確認してもらってください。"
+		ui_warning "バージョンのスキルの中身か取り込み元が原本と一致せず、作った人が自分ではないため、何も変えずに止まります: ${skill_name}。作った人（${creator_name}）かワークスペースの管理者に確認してもらってください。"
 		workspace_record foreign "$target_version" "$target_version" "$creator_name"
 		return 10
 	fi
