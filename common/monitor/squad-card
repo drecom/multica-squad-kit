@@ -22,6 +22,15 @@ CHOICE_ROWS = (
 
 ACTION_ROWS = (("action", "すること"), ("reason", "理由"), ("done", "終わったら"))
 
+MERGE_RESULTS = {
+    "failed": ("失敗", "M3.3 3.3l5.4 5.4M8.7 3.3l-5.4 5.4"),
+    "decide": ("判断が要る", "M6 2.6v4.1M6 9.3v.01"),
+    "unchecked": ("未確認", "M4.1 4.5a1.9 1.9 0 1 1 3 1.5c-.7.5-1.1.8-1.1 1.5M6 9.6v.01"),
+    "passed": ("通った", "M2.6 6.4l2.2 2.2 4.6-4.9"),
+    "na": ("対象外", "M8.1 2.9L3.9 9.1"),
+}
+MERGE_PENDING = ("failed", "decide", "unchecked")
+
 CARD_CSS = """
 .squad-card{container-type:inline-size;color-scheme:light dark;
   background:var(--background,Canvas);color:var(--foreground,CanvasText);
@@ -72,6 +81,28 @@ CHOICE_CSS = """
 ACTION_CSS = """
 @container (max-width:480px){
   .squad-action .row-label{width:74px;padding-left:0}
+}
+"""
+
+MERGE_CSS = """
+.squad-merge .result-column{width:122px}
+.squad-merge .check-column{width:104px}
+.squad-merge .result-cell{padding-left:0;font-weight:700}
+.squad-merge .result-label,.squad-merge .attention-all{display:inline-flex;align-items:center;gap:6px}
+.squad-merge .result-symbol{display:flex;align-items:center;justify-content:center;flex:none;
+  box-sizing:border-box;width:18px;height:18px;border-radius:50%}
+.squad-merge svg{display:block;flex:none;width:12px;height:12px}
+.squad-merge .failed{background:#dc2626;color:#fff}
+.squad-merge .decide{background:#f59e0b;color:#1c1917}
+.squad-merge .unchecked{border:1.5px dashed currentColor;color:var(--muted-foreground,CanvasText)}
+.squad-merge .passed{background:#15803d;color:#fff}
+.squad-merge .na{background:var(--muted,ButtonFace);color:var(--muted-foreground,CanvasText)}
+.squad-merge .grouped{color:var(--muted-foreground,CanvasText)}
+.squad-merge .attention-all{background:none;color:var(--foreground,CanvasText);border:1px solid var(--border,GrayText)}
+.squad-merge .footer b{color:var(--foreground,CanvasText)}
+@container (max-width:480px){
+  .squad-merge .result-column{width:106px}
+  .squad-merge .check-column{width:98px}
 }
 """
 
@@ -126,6 +157,87 @@ def read_action(data):
     return question, cells, read_replies(data.get("replies"))
 
 
+def merge_item_summary(items, name, field):
+    numbers = []
+    for index, item in enumerate(items, 1):
+        item_field = f"{field}.items[{index}]"
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+            raise ValueError(f"{item_field}.text は空でない文字列にしてください")
+        number = item.get("number")
+        if number is None or number == "":
+            continue
+        if isinstance(number, str) and re.fullmatch(r"[0-9]+", number):
+            number = int(number)
+        if type(number) is not int or number < 1:
+            raise ValueError(f"{item_field}.number は正の整数か空にしてください")
+        numbers.append(number)
+    if name == "マージ前の作業":
+        return f"PR の「注意」{len(items)} 項目（下の一覧）"
+    if not numbers:
+        return f"{len(items)} 項目（下の一覧）"
+
+    ranges = []
+    for number in sorted(set(numbers)):
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    labels = "・".join(str(start) if start == end else f"{start}〜{end}" for start, end in ranges)
+    summary = f"指摘 {len(numbers)} 件（下の {labels}）"
+    if len(summary) > 40:
+        summary = f"指摘 {len(numbers)} 件（番号 {ranges[0][0]}〜{ranges[-1][1]}。下の一覧）"
+    if len(summary) > 40:
+        raise ValueError(f"{field}.items の番号を 40 字以内で表示できません")
+    return summary
+
+
+def read_merge(data):
+    rows = data.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("rows は確認の行を 1 つ以上含む配列にしてください")
+    checked = []
+    for index, row in enumerate(rows, 1):
+        field = f"rows[{index}]"
+        if not isinstance(row, dict):
+            raise ValueError(f"{field} はオブジェクトにしてください")
+        name = text_field(row.get("name"), f"{field}.name")
+        result = row.get("result")
+        if not isinstance(result, str) or result not in MERGE_RESULTS:
+            raise ValueError(f"{field}.result が確認の結果と合いません")
+        scope = row.get("scope")
+        if result in ("failed", "decide") or scope is not None:
+            if scope not in ("this", "outside", "kept"):
+                raise ValueError(f"{field}.scope は this・outside・kept のいずれかにしてください")
+        if scope == "outside" or "basis" in row:
+            if (name, result, scope) != ("CI", "failed", "outside"):
+                raise ValueError(f"{field}.basis と outside は CI の失敗だけに使えます")
+            basis = row.get("basis")
+            if not isinstance(basis, dict):
+                raise ValueError(f"{field}.basis に base と check が必要です")
+            base = basis.get("base")
+            if not isinstance(base, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", base):
+                raise ValueError(f"{field}.basis.base は 40 桁のコミットにしてください")
+            text_field(basis.get("check"), f"{field}.basis.check")
+        items = row.get("items", [])
+        if not isinstance(items, list):
+            raise ValueError(f"{field}.items は配列にしてください")
+        remaining = row.get("remaining", "")
+        if items:
+            remaining = merge_item_summary(items, name, field)
+        elif remaining != "" or result in MERGE_PENDING:
+            remaining = text_field(remaining, f"{field}.remaining", 40)
+        preexisting = row.get("preexisting", 0)
+        if type(preexisting) is not int or preexisting < 0:
+            raise ValueError(f"{field}.preexisting は 0 以上の整数にしてください")
+        checked.append({
+            "name": name, "result": result, "scope": scope, "remaining": remaining, "preexisting": preexisting,
+        })
+    important = data.get("important", False)
+    if type(important) is not bool:
+        raise ValueError("important は true または false にしてください")
+    return checked, read_replies(data.get("replies")), important
+
+
 def choice_label(label, tone, path):
     if not path:
         return (
@@ -141,7 +253,7 @@ def choice_label(label, tone, path):
     )
 
 
-def render_card(kind, css, question, attention, table, replies, footer=""):
+def render_card(kind, css, question, attention, table, replies, footer="", attention_class="attention"):
     styles = " ".join(line.strip() for line in (CARD_CSS + css).splitlines())
     examples = "".join(f"<kbd>{reply}</kbd>" for reply in replies)
     return "\n".join((
@@ -149,7 +261,7 @@ def render_card(kind, css, question, attention, table, replies, footer=""):
         f'<div data-squad-card="{kind}" class="squad-card squad-{kind}">',
         f'<style>{styles}</style>',
         '<div class="card-body">',
-        f'<div class="heading"><h3>{question}</h3><span class="attention">{attention}</span></div>',
+        f'<div class="heading"><h3>{question}</h3><span class="{attention_class}">{attention}</span></div>',
         *table,
         f'<div class="footer">{footer}<span class="replies">返事の例{examples}</span></div>',
         '</div></div>',
@@ -188,6 +300,93 @@ def render_action(question, cells, replies):
         table.append(f'<tr><th scope="row" class="row-label">{label}</th><td>{cell}</td></tr>')
     table.append("</tbody></table>")
     return render_card("action", ACTION_CSS, question, "要対応 1 件", table, replies)
+
+
+def merge_symbol(result):
+    path = MERGE_RESULTS[result][1]
+    return (
+        '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f'<path d="{path}"/></svg>'
+    )
+
+
+def merge_result_cell(result, count=None):
+    label = MERGE_RESULTS[result][0]
+    if count is not None:
+        label += f" {count} 件"
+    return (
+        '<td class="result-cell"><span class="result-label">'
+        f'<span class="result-symbol {result}">{merge_symbol(result)}</span>{label}</span></td>'
+    )
+
+
+def merge_subject(rows):
+    names = "・".join(row["name"] for row in rows)
+    return names + (" " if re.search(r"[a-zA-Z0-9]$", names) else "")
+
+
+def merge_recommendation(groups):
+    failures = [row for row in groups["failed"] if row["scope"] == "this"]
+    if failures:
+        name = merge_subject(failures)
+        return f"待って。{name}を直してからマージ", f"{name}が今回の変更で失敗しているため"
+
+    decisions = [row for row in groups["decide"] if row["scope"] == "this"]
+    ci = [row["remaining"] for row in decisions if row["name"] == "CI"]
+    if ci:
+        detail = "・".join(ci)
+        return "待って。CI を再実行してからマージ", f"CI に{detail}が残り、今回の変更を確認できていないため"
+    if decisions:
+        name = merge_subject(decisions)
+        return f"待って。{name}を決めてからマージ", f"{name}が今回の変更で判断を待っているため"
+
+    unchecked = groups["unchecked"]
+    recommendation = f"{merge_subject(unchecked)}のあとにマージ" if unchecked else "マージ"
+    outside = [row for row in groups["failed"] if row["scope"] == "outside"]
+    kept = any(row["scope"] == "kept" for result in MERGE_PENDING for row in groups[result])
+    if outside:
+        reason = f"{merge_subject(outside)}の失敗は base でも起き"
+        return recommendation, reason + ("、指摘は直さない扱いに決まったため" if kept else "るため")
+    if kept:
+        return recommendation, "指摘は直さない扱いに決まったため"
+    return recommendation, "ほかの確認は通ったため" if unchecked else "すべての確認が通ったため"
+
+
+def render_merge(rows, replies, important):
+    groups = {result: [] for result in MERGE_RESULTS}
+    for row in rows:
+        groups[row["result"]].append(row)
+    table = [
+        '<table aria-label="結果、確認の名前、残っていること">',
+        '<colgroup><col class="result-column"/><col class="check-column"/><col/></colgroup><tbody>',
+    ]
+    for result in MERGE_PENDING:
+        for row in groups[result]:
+            detail = row["remaining"]
+            if row["preexisting"]:
+                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
+            table.append(f'<tr>{merge_result_cell(result)}<th scope="row">{row["name"]}</th><td>{detail}</td></tr>')
+    for result in ("passed", "na"):
+        if not groups[result]:
+            continue
+        labels = []
+        for row in groups[result]:
+            detail = row["remaining"] if result == "na" else ""
+            if row["preexisting"]:
+                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
+            labels.append(f'{row["name"]}（{detail}）' if detail else row["name"])
+        status = merge_result_cell(result, len(labels))
+        table.append(f'<tr class="grouped">{status}<td colspan="2">{"・".join(labels)}</td></tr>')
+    table.append('</tbody></table>')
+
+    pending_count = sum(len(groups[result]) for result in MERGE_PENDING)
+    attention = f"要対応 {pending_count} 件" if pending_count else merge_symbol("passed") + "すべて通った"
+    attention_class = "attention" if pending_count else "attention attention-all"
+    recommendation, reason = merge_recommendation(groups)
+    notice = "<br/>重要のタスク。PR の概要と本文の設計も読む" if important else ""
+    footer = f'<span>推奨: <b>{recommendation}</b>。{reason}{notice}</span>'
+    return render_card("merge", MERGE_CSS, "この PR をマージしてよいか", attention, table, replies, footer, attention_class)
 
 
 LIMIT = 300
@@ -304,9 +503,13 @@ def count_main(args):
 
 
 def main(args):
-    commands = {"choice": (read_choice, render_choice), "action": (read_action, render_action)}
+    commands = {
+        "choice": (read_choice, render_choice),
+        "action": (read_action, render_action),
+        "merge": (read_merge, render_merge),
+    }
     if len(args) != 2 or args[0] not in commands:
-        print("使い方: squad-card {choice|action} <JSON> | squad-card count [--human] <本文>", file=sys.stderr)
+        print("使い方: squad-card {choice|action|merge} <JSON> | squad-card count [--human] <本文>", file=sys.stderr)
         return 2
     try:
         data = json.loads(args[1])

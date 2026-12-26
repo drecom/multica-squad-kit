@@ -32,6 +32,22 @@ cat >"$test_dir/action.json" <<'JSON'
 }
 JSON
 
+cat >"$test_dir/merge.json" <<'JSON'
+{
+  "rows": [
+    {"result": "passed", "name": "コードレビュー"},
+    {"result": "unchecked", "name": "実機確認", "remaining": "VM での確認は人間が行う"},
+    {"result": "failed", "name": "CI", "scope": "outside", "remaining": "依存の取得が 1 件失敗",
+      "basis": {"base": "0123456789abcdef0123456789abcdef01234567", "check": "依存の取得"}},
+    {"result": "na", "name": "UX", "remaining": "画面に触れない変更のため"},
+    {"result": "decide", "name": "セキュリティ", "scope": "kept", "remaining": "指摘 1 件を、次のタスクへ回した"},
+    {"result": "passed", "name": "E2E"},
+    {"result": "passed", "name": "最終レビュー"}
+  ],
+  "replies": ["マージで", "待って"]
+}
+JSON
+
 "$card" choice "$(<"$proposal")" >"$test_dir/two.md"
 jq '.total = 2 | .options += [{name:"案 C", content:"現状を維持", merit:"書く時間が同じ", demerit:"判断に時間がかかる"}]' 	"$proposal" >"$test_dir/first.json"
 "$card" choice "$(<"$test_dir/first.json")" >"$test_dir/first.md"
@@ -41,6 +57,27 @@ jq '.index = 2' "$test_dir/first.json" >"$test_dir/second.json"
 jq '.replies += ["確認した"] | .action += " <script>\u0000\r\n&\"\u0027</script>"' \
 	"$test_dir/action.json" >"$test_dir/action-untrusted.json"
 "$card" action "$(<"$test_dir/action-untrusted.json")" >"$test_dir/action-untrusted.md"
+"$card" merge "$(<"$test_dir/merge.json")" >"$test_dir/merge.md"
+jq '.rows |= (map(select(.result == "passed" or .result == "na")) + [{result:"passed", name:"CI"}])' \
+	"$test_dir/merge.json" >"$test_dir/merge-passed.json"
+jq '(.rows[] | select(.name == "CI")) |= (.scope = "this" | del(.basis)) |
+	(.rows[] | select(.name == "セキュリティ")).scope = "this"' \
+	"$test_dir/merge.json" >"$test_dir/merge-failed.json"
+jq '.rows = [{result:"decide", name:"コンフリクト", scope:"this", remaining:"解消の方針を選ぶ"}]' \
+	"$test_dir/merge.json" >"$test_dir/merge-decide.json"
+jq '.rows = [{result:"decide", name:"CI", scope:"this", remaining:"取り消し 1 件"}]' \
+	"$test_dir/merge.json" >"$test_dir/merge-ci.json"
+jq -s '.[0].rows += .[1].rows | .[0]' "$test_dir/merge-ci.json" "$test_dir/merge-decide.json" >"$test_dir/merge-ci-and-other.json"
+jq '.important = true | .rows = [
+	{result:"decide", name:"コードレビュー", scope:"kept", items:[1,2,3,5] | map({number:., text:"修正は別のタスクで行う"})},
+	{result:"decide", name:"セキュリティ", scope:"kept", items:[range(1;16) * 100] | map({number:., text:"残す指摘"})},
+	{result:"unchecked", name:"マージ前の作業", items:[{number:"", text:"確認する"},{text:"結果を報告する"}]},
+	{result:"passed", name:"E2E", preexisting:2}]' "$test_dir/merge.json" >"$test_dir/merge-items.json"
+jq '.rows[1].name = "<script>&\u0027</script>\u0000\nCI abc:"' \
+	"$test_dir/merge.json" >"$test_dir/merge-untrusted.json"
+for suffix in passed failed decide ci ci-and-other items untrusted; do
+	"$card" merge "$(<"$test_dir/merge-$suffix.json")" >"$test_dir/merge-$suffix.md"
+done
 
 python3 -I - "$test_dir" <<'PY'
 import json
@@ -119,10 +156,52 @@ for name in ("action", "action-untrusted"):
     assert "推奨" not in "".join(body.itertext()), name
     style = card.findtext("style")
     assert "overflow-wrap:anywhere" in style and ".squad-action .row-label{width:74px" in style, name
+
+card, body = read_card("merge", "merge")
+assert body.findtext("./div/h3") == "この PR をマージしてよいか"
+assert body.findtext("./div/span") == "要対応 3 件"
+rows = body.findall("./table/tbody/tr")
+assert ["".join(row[0].itertext()) for row in rows] == ["失敗", "判断が要る", "未確認", "通った 3 件", "対象外 1 件"]
+assert ["".join(row[1].itertext()) for row in rows] == [
+    "CI", "セキュリティ", "実機確認", "コードレビュー・E2E・最終レビュー", "UX（画面に触れない変更のため）",
+]
+assert [len(row) for row in rows] == [3, 3, 3, 2, 2]
+assert all(row[1].get("colspan") == "2" for row in rows[-2:])
+symbols = [row.find("./td/span/span/svg/path").get("d") for row in rows]
+assert len(set(symbols)) == 5
+assert all(row.find("./td/span/span/svg").get("aria-hidden") == "true" for row in rows)
+assert [element.text for element in card.iter("kbd")] == ["マージで", "待って"]
+
+card, body = read_card("merge-passed", "merge")
+badge = body.find("./div/span")
+assert "".join(badge.itertext()) == "すべて通った" and "attention-all" in badge.get("class").split()
+assert len(body.findall("./table/tbody/tr")) == 2
+
+for name, advice in {
+    "merge-passed": "マージ。すべての確認が通ったため",
+    "merge": "実機確認のあとにマージ。CI の失敗は base でも起き、指摘は直さない扱いに決まったため",
+    "merge-failed": "待って。CI を直してからマージ。CI が今回の変更で失敗しているため",
+    "merge-decide": "待って。コンフリクトを決めてからマージ。コンフリクトが今回の変更で判断を待っているため",
+    "merge-ci": "待って。CI を再実行してからマージ。CI に取り消し 1 件が残り、今回の変更を確認できていないため",
+    "merge-ci-and-other": "待って。CI を再実行してからマージ。CI に取り消し 1 件が残り、今回の変更を確認できていないため",
+    "merge-items": "マージ前の作業のあとにマージ。指摘は直さない扱いに決まったため重要のタスク。PR の概要と本文の設計も読む",
+}.items():
+    _, body = read_card(name, "merge")
+    assert "".join(body.find("./div[@class='footer']/span").itertext()) == "推奨: " + advice, name
+
+_, body = read_card("merge-items", "merge")
+rows = body.findall("./table/tbody/tr")
+assert rows[0][2].text == "指摘 4 件（下の 1〜3・5）"
+assert rows[1][2].text == "指摘 15 件（番号 100〜1500。下の一覧）" and len(rows[1][2].text) <= 40
+assert rows[2][2].text == "PR の「注意」2 項目（下の一覧）"
+assert rows[3][1].text == "E2E（前からある不具合 2 件）"
+_, body = read_card("merge-untrusted", "merge")
+assert body.findall("./table/tbody/tr")[2][1].text == "<script>&'</script> CI abc:"
 PY
 echo 'PASS card: 案が 2 個と 3 個の比較表は、左端の推奨と 3 行の比較、理由と返事の例を出す'
 echo 'PASS card: 問いごとの囲みは、それぞれの要対応の番号を出す'
 echo 'PASS card: することのカードは、要対応 1 件と 3 行の表と返事の例を出す'
+echo 'PASS card: マージの判断の表は要対応の行を上に並べ、結果の記号、件数、推奨、指摘の番号を出す'
 
 invalid_json() {
 	local field=$1 input=$2 kind=${3:-choice} status=0
@@ -166,6 +245,24 @@ jq '.action = ("あ" * 60) | .reason = ("&" * 60) | .done = ("終" * 60)' \
 	"$test_dir/action.json" >"$test_dir/action-limit.json"
 "$card" action "$(<"$test_dir/action-limit.json")" >"$test_dir/action-limit.md"
 echo 'PASS card: することのカードの空欄とセルの字数を検査する'
+
+invalid rows '.rows = []' merge
+invalid result '.rows[0].result = "running"' merge
+invalid scope 'del(.rows[2].scope)' merge
+invalid scope '.rows[2].scope = "guess"' merge
+invalid basis 'del(.rows[2].basis)' merge
+invalid basis.base '.rows[2].basis.base = ("a" * 39)' merge
+invalid basis.check '.rows[2].basis.check = ""' merge
+invalid basis '.rows[2].name = "セキュリティ"' merge
+invalid basis '.rows[2].result = "decide"' merge
+invalid basis '.rows[4].basis = .rows[2].basis' merge
+invalid remaining '.rows[1].remaining = ("あ" * 41)' merge
+invalid number '.rows[4].items = [{number:false,text:"指摘"}]' merge
+"$card" count --human "$(<"$test_dir/merge.md")"
+merge_body=$'マージの判断をお願いします。\nhead の取り込み: base の取り込みだけ\nCI abcdef0: 失敗あり\n\n'"$(<"$test_dir/merge-failed.md")"
+"$card" count --human "$merge_body"
+grep -qF '待って。CI を直してからマージ' <<<"$merge_body"
+echo 'PASS card: マージの判断の表は結果・scope・basis・字数・番号を検査し、人間向けの本文として通る'
 
 jq '.question = "<script>\"&\u0027</script>\u0000\u001b\r\n```\nCI abc:\n前の回: inner"' 	"$proposal" >"$test_dir/untrusted.json"
 "$card" choice "$(<"$test_dir/untrusted.json")" >"$test_dir/untrusted.md"
