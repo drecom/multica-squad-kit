@@ -2949,6 +2949,96 @@ squad_cli_reply_rejected() {
 	return 1
 }
 
+squad_cli_prepare_attachment() {
+	python3 -I - "$1" <<'PY'
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+
+ATTACHMENT_DIR = ("tmp", "attachments")
+ATTACHMENT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*(?:-r[0-9]+)?\.(?:md|txt|png|json)")
+MAX_BYTES = 1024 * 1024
+SECRET = re.compile(
+    rb"(?<![a-z0-9_])(?:gh[pousr]_|github_pat_|glpat-|xox[aboprs]-|sk-(?:ant-|proj-|svcacct-))[a-z0-9_-]+"
+    rb"|(?<![a-z0-9_])(?:AKIA|ASIA)[a-z0-9]{16}"
+    rb"|(?<![a-z0-9_])sk-[a-z0-9_-]{16,}"
+    rb"|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"
+    rb"|https?://hooks\.slack(?:\.com|\.gov)/services/"
+    rb"|https?://(?:[a-z0-9-]+\.)*webhooks?(?:-[a-z0-9-]+)?\.[a-z0-9.-]+/[\w%.-]+"
+    rb"|https?://[^/\s?#]+/(?:[^/\s?#]+/)*webhooks?(?:b2)?/[\w%.-]+",
+    re.IGNORECASE,
+)
+
+
+def read_attachment(cwd, source):
+    if ".." in source.parts:
+        raise ValueError("添付のパスで親のディレクトリへ上れません")
+    if source.is_absolute():
+        try:
+            source = source.relative_to(cwd)
+        except ValueError:
+            raise ValueError("添付は作業ディレクトリの tmp/attachments/ に置いてください") from None
+    if source.parts[:2] != ATTACHMENT_DIR or len(source.parts) <= len(ATTACHMENT_DIR):
+        raise ValueError("添付は作業ディレクトリの tmp/attachments/ に置いてください")
+    if not ATTACHMENT_NAME.fullmatch(source.name):
+        raise ValueError("添付の名前は <ロール>-<内容>[-r<回>].<md|txt|png|json> の形にしてください")
+
+    with ExitStack() as opened:
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        directory = os.open(cwd, dir_flags)
+        opened.callback(os.close, directory)
+        for part in source.parts[:-1]:
+            directory = os.open(part, dir_flags, dir_fd=directory)
+            opened.callback(os.close, directory)
+        fd = os.open(source.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, "rb") as attachment:
+            info = os.fstat(attachment.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("添付は通常のファイルにしてください")
+            if info.st_size > MAX_BYTES:
+                raise ValueError("添付は 1 MiB 以下にしてください")
+            content = attachment.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("添付は 1 MiB 以下にしてください")
+    if SECRET.search(content):
+        raise ValueError("添付に秘密に見える文字列があります")
+    return source.name, content
+
+
+def stage_attachment(cwd, name, content):
+    directory = Path(tempfile.mkdtemp(prefix="squad-attachment.", dir=cwd / "tmp"))
+    copy = directory / name
+    try:
+        copy.write_bytes(content)
+    except OSError:
+        copy.unlink(missing_ok=True)
+        directory.rmdir()
+        raise
+    return copy
+
+
+try:
+    cwd = Path.cwd()
+    name, content = read_attachment(cwd, Path(sys.argv[1]))
+    print(stage_attachment(cwd, name, content))
+except ValueError as error:
+    print(error, file=sys.stderr)
+    sys.exit(2)
+except OSError:
+    print("添付を読めないか、パスにシンボリックリンクがあります", file=sys.stderr)
+    sys.exit(2)
+PY
+}
+
+squad_cli_remove_attachment() {
+	rm -f -- "$1"
+	rmdir -- "${1%/*}"
+}
+
 squad_cli_reply_post() {
 	squad_cli_reply_send checked "$@"
 }

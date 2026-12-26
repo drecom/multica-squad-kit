@@ -35,7 +35,7 @@ for cmd in jq python3 multica; do
 done
 
 usage() {
-	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | retry <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル>' >&2
+	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | retry <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル> [--attachment <ファイル>]' >&2
 	echo '終了 5: proceed・recover・retry・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
 	echo 'recover と retry の終了 3: 頼むロールのランタイムが上限に達していて、頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
 	exit 2
@@ -561,7 +561,7 @@ post_ready() {
 
 post_body() {
 	local posted status=0
-	posted=$(squad_cli_reply_post "$1" "$2" "$3") || status=$?
+	posted=$(squad_cli_reply_post "$@") || status=$?
 	if ((status == 0)); then
 		jq -r .id <<<"$posted"
 		return $?
@@ -893,7 +893,13 @@ settle_flow() {
 }
 
 report() {
-	local file=$3 body status=0
+	local file=$3 attachment=${4-} body status=0
+	local -a post_args=()
+	if [[ -n $attachment ]]; then
+		report_attachment=$(squad_cli_prepare_attachment "$attachment") || return 2
+		trap 'squad_cli_remove_attachment "$report_attachment"' EXIT
+		post_args+=(--attachment "$report_attachment")
+	fi
 	[[ -r $file ]] || {
 		echo "結果のファイルが読めない: ${file}" >&2
 		exit 1
@@ -906,7 +912,7 @@ report() {
 	squad_cli_reply_parent "$1" "$2" || return $?
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-report.XXXXXX) || return 1
-	report_with_body "$1" "$2" "$3" "$body" || status=$?
+	report_with_body "$1" "$2" "$3" "$body" ${post_args[@]+"${post_args[@]}"} || status=$?
 	rm -f -- "$body" || return 1
 	return "$status"
 }
@@ -922,6 +928,7 @@ fold_old_results() {
 
 report_with_body() {
 	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest
+	shift 4
 	build_result_body "$file" "$parent" "$body" || return 1
 	if ! problem=$(squad_cli_control check_report "$parent" <"$body"); then
 		local refusal='結果は投稿していません。投稿する本文（先頭に /note を足し、返事の回: の行を除いた結果）'
@@ -953,7 +960,7 @@ report_with_body() {
 		build_result_body "$file" "$round_id" "$body" || return 1
 		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
 	fi
-	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" post_body "$issue" "$parent" "$body") || {
+	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" post_body "$issue" "$parent" "$body" "$@") || {
 		status=$?
 		if ((status == 5)); then
 			printf '%s\n' "$saved"
@@ -1093,8 +1100,13 @@ scope)
 	scope "$2" "$3"
 	;;
 report)
-	(($# == 4)) || usage
-	report "$2" "$3" "$4"
+	if (($# == 4)); then
+		report "$2" "$3" "$4"
+	elif (($# == 6)) && [[ $5 == --attachment && -n $6 ]]; then
+		report "$2" "$3" "$4" "$6"
+	else
+		usage
+	fi
 	;;
 *) usage ;;
 esac

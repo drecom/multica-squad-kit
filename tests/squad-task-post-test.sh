@@ -15,7 +15,7 @@ cat >"$test_dir/monitor/squad-task-state" <<'STATE'
 #!/bin/bash
 set -euo pipefail
 dir=$TASK_POST_TEST_DIR/stub
-if [[ $1 == check ]]; then
+if [[ $1 == check || -f $dir/state-real ]]; then
 	exec "$REAL_STATE" "$@"
 fi
 printf 'squad-task-state %s\n' "$*" >>"$dir/calls.log"
@@ -48,7 +48,23 @@ case "${1-} ${2-} ${3-}" in
 	flag post-fail && { echo 'multica: 投稿できません' >&2; exit 1; }
 	flag reject-add && { cat "$dir/reject-add" >&2; exit 1; }
 	[[ -f $4 || $* == *"--content-file "* ]] || exit 99
-	if flag id-unreadable; then echo '{"ok":true}'; else echo '{"id":"c-new"}'; fi ;;
+	if [[ $* == *'--attachment '* ]]; then
+		args=$(jq -cn --args '$ARGS.positional' -- "$@")
+		attached=$(jq -er 'index("--attachment") as $i | .[$i+1]' <<<"$args")
+		printf '%s\n' "$attached" >"$dir/upload-path"
+		cp -- "$attached" "$dir/upload-content"
+	fi
+	if flag id-unreadable; then
+		echo '{"ok":true}'
+	elif flag state-real; then
+		jq -cn --arg id "$(<"$dir/comment-id")" '{id:$id}'
+	else
+		echo '{"id":"c-new"}'
+	fi ;;
+"issue update "*)
+	[[ $4 == --description-file && $6 == --description-base-revision && $7 == 1 ]] || exit 99
+	jq --rawfile body "$5" '.description = $body | .description_revision += 1' "$dir/issue.json" >"$dir/updated.json"
+	mv "$dir/updated.json" "$dir/issue.json" ;;
 "issue runs "*)
 	flag runs-fail && { echo 'multica: 実行の一覧を読めません' >&2; exit 1; }
 	cat "$dir/runs.json" ;;
@@ -328,3 +344,87 @@ expect_calls 'issue status' '返信先でない 409: 状態は変えない' not
 unset MULTICA_TASK_ID
 
 echo 'PASS squad-task-post: 親をきっかけと照らし、合わないか拒否されたら 5 で、投稿も状態も書かない'
+
+reset
+touch "$stub_dir/state-real"
+printf '%s\n' "$trigger_id" >"$stub_dir/comment-id"
+jq '.description = "## 要件\n\n確認してください。" | .description_revision = 1' "$stub_dir/issue.json" >"$stub_dir/updated.json"
+mv "$stub_dir/updated.json" "$stub_dir/issue.json"
+run "$TASK" --status in_review --content-file "$body" "${human[@]}"
+expect_status 0 '本文へのリンク'
+[[ -z $err ]] || fail "本文へのリンク: 標準エラーが出ています: $err"
+jq -e --arg link "[依頼](mention://comment/$trigger_id)" '
+	.description | startswith("## 今の状態\n") and contains($link) and endswith("## 要件\n\n確認してください。")
+' "$stub_dir/issue.json" >/dev/null
+echo 'PASS squad-task-post: 実際の状態更新が投稿したコメントへのリンクを本文に置く'
+
+(
+	cd "$test_dir"
+	mkdir -p tmp/attachments
+	attachment=tmp/attachments/qa-report-r1.txt
+	printf '検査に成功しました。\n' >"$attachment"
+
+	reset
+	run "$TASK" --status keep --content-file "$body" --parent c-parent --attachment "$attachment"
+	expect_status 0 '添付付きで状態を維持'
+	[[ $out == '投稿: c-new' ]] || fail "添付付きで状態を維持: 出力が違います: $out"
+	expect_calls 'issue comment add' '添付の投稿'
+	expect_calls '--parent c-parent' '添付の返信先'
+	[[ $(calls | grep -c 'issue comment add') == 1 ]] || fail '添付の投稿は 1 件のはずです'
+	expect_calls 'issue status' 'keep は状態を書かない' not
+	expect_calls 'squad-task-state' 'keep は今の状態を書かない' not
+	uploaded=$(<"$stub_dir/upload-path")
+	[[ ${uploaded##*/} == ${attachment##*/} && ! -e $uploaded ]] || fail '添付の名前か一時ファイルの片付けが違います'
+	cmp "$attachment" "$stub_dir/upload-content"
+
+	reset
+	run "$TASK" --status keep --content-file "$body"
+	expect_status 0 '添付なしで状態を維持'
+	[[ $(calls | grep -c 'issue comment add') == 1 ]] || fail 'keep の投稿は 1 件のはずです'
+	expect_calls 'issue status' '添付なしの keep も状態を書かない' not
+	reset
+	run "$TASK" --status blocked --content-file "$body" --attachment "$attachment"
+	expect_status 0 '添付と状態の指定'
+	expect_calls "multica issue status $TASK blocked" '添付と状態の指定: 状態の変更'
+	cmp "$attachment" "$stub_dir/upload-content"
+	usage_error 'keep と --human' "$TASK" --status keep --content-file "$body" "${human[@]}"
+	usage_error '--human と --attachment' "$TASK" --status in_review --content-file "$body" "${human[@]}" --attachment "$attachment"
+	usage_error '添付に値がない' "$TASK" --status keep --content-file "$body" --attachment
+	usage_error '添付の指定が重複' "$TASK" --status keep --content-file "$body" --attachment "$attachment" --attachment "$attachment"
+
+	invalid_attachment() {
+		invalid_error "$1" "$TASK" --status keep --content-file "$body" --parent c-parent --attachment "$2"
+	}
+	cp "$attachment" tmp/attachments/QA-report.txt
+	cp "$attachment" tmp/attachments/qa-report.log
+	cp "$attachment" tmp/qa-outside.txt
+	ln -s "$test_dir/$attachment" tmp/attachments/qa-link.txt
+	ln -s "$test_dir/tmp/attachments" tmp/attachments/subdir
+	mkdir tmp/attachments/qa-folder.txt
+	mkfifo tmp/attachments/qa-pipe.txt
+	invalid_attachment '名前の大文字' tmp/attachments/QA-report.txt
+	invalid_attachment '対象外の拡張子' tmp/attachments/qa-report.log
+	invalid_attachment '外にある添付' tmp/qa-outside.txt
+	invalid_attachment '親のディレクトリをたどる添付' tmp/attachments/../attachments/qa-report-r1.txt
+	invalid_attachment 'リンクの添付' tmp/attachments/qa-link.txt
+	invalid_attachment '途中がリンクの添付' tmp/attachments/subdir/qa-report-r1.txt
+	invalid_attachment 'ディレクトリを添付' tmp/attachments/qa-folder.txt
+	invalid_attachment 'パイプを添付' tmp/attachments/qa-pipe.txt
+	invalid_attachment '存在しない添付' tmp/attachments/qa-missing.txt
+	python3 -I -c 'from pathlib import Path; Path("tmp/attachments/qa-size.txt").write_bytes(b"A" * (1024 * 1024))'
+	reset
+	run "$TASK" --status keep --content-file "$body" --attachment "$test_dir/tmp/attachments/qa-size.txt"
+	expect_status 0 '1 MiB の添付'
+	cmp tmp/attachments/qa-size.txt "$stub_dir/upload-content"
+	printf 'A' >>tmp/attachments/qa-size.txt
+	invalid_attachment '1 MiB を超える添付' tmp/attachments/qa-size.txt
+	printf '%s%s\n' 'ghp_' 'fixture-value' >tmp/attachments/qa-secret.txt
+	invalid_attachment 'トークンに見える内容' tmp/attachments/qa-secret.txt
+	printf '%s%s\n' '-----BEGIN ' 'PRIVATE KEY-----' >tmp/attachments/qa-secret.txt
+	invalid_attachment '秘密鍵に見える内容' tmp/attachments/qa-secret.txt
+	printf '%s%s\n' 'https://example.test/' 'webhooks/fixture-value' >tmp/attachments/qa-secret.txt
+	invalid_attachment 'Webhook URL に見える内容' tmp/attachments/qa-secret.txt
+	printf '%s%s\n' 'https://' 'webhook-canary.example.test/fixture-value' >tmp/attachments/qa-secret.txt
+	invalid_attachment 'Webhook のホストを含む URL' tmp/attachments/qa-secret.txt
+)
+echo 'PASS squad-task-post: 添付は検査してから返信に付け、keep で状態を書かない'
