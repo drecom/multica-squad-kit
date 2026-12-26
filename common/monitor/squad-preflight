@@ -27,6 +27,7 @@ if [ -n "$(sed -n '/^# multica-squad-kit-managed$/p' "$bin_dir/squad-ctype-lib" 
 	. "$bin_dir/squad-ctype-lib"
 fi
 set -- \
+	squad-card \
 	squad-cli-lib \
 	squad-ctype-lib \
 	squad-dependabot-merge \

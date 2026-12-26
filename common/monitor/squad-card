@@ -1,0 +1,173 @@
+#!/bin/sh
+# multica-squad-kit-managed
+exec python3 -I - "$@" <<'PY'
+import html
+import json
+import re
+import sys
+import unicodedata
+
+
+CHOICE_ROWS = (
+    ("content", "内容", "", ""),
+    ("merit", "メリット", "merit", "M6 2.4v7.2M2.4 6h7.2"),
+    ("demerit", "デメリット", "demerit", "M2.4 6h7.2"),
+)
+
+CHOICE_CSS = """
+.squad-choice{container-type:inline-size;color-scheme:light dark;
+  background:var(--background,Canvas);color:var(--foreground,CanvasText);
+  font:13px/1.55 var(--font-sans,system-ui,sans-serif);overflow-wrap:anywhere}
+.squad-choice .card-body{padding:14px}
+.squad-choice .heading,.squad-choice .footer,.squad-choice .replies{
+  display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.squad-choice .heading{margin-bottom:10px}
+.squad-choice h3{font-size:16px;line-height:1.35;margin:0;flex:1;min-width:0}
+.squad-choice .attention,.squad-choice .recommended-badge{border-radius:999px;font-size:11px;font-weight:700}
+.squad-choice .attention{background:#f59e0b;color:#1c1917;padding:2px 9px}
+.squad-choice table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:12.5px}
+.squad-choice th,.squad-choice td{padding:6px 8px;text-align:left;vertical-align:top;
+  border-bottom:1px solid var(--border,GrayText)}
+.squad-choice tbody tr:last-child>*{border-bottom:0}
+.squad-choice .row-label{box-sizing:border-box;width:92px;padding-left:0;padding-right:4px;
+  color:var(--muted-foreground,CanvasText);font-size:12px;font-weight:400}
+.squad-choice .label-with-icon{display:flex;align-items:center;gap:5px}
+.squad-choice .label-with-icon svg{display:block;flex:none;width:12px;height:12px}
+.squad-choice .merit{color:color-mix(in srgb,var(--foreground,CanvasText) 43%,#16a34a)}
+.squad-choice .demerit{color:color-mix(in srgb,var(--foreground,CanvasText) 43%,#ef4444)}
+.squad-choice .recommended{background:var(--muted,ButtonFace);
+  border-inline:1.5px solid var(--primary,CanvasText)}
+.squad-choice thead .recommended{border-top:1.5px solid var(--primary,CanvasText);border-radius:10px 10px 0 0}
+.squad-choice tbody tr:last-child .recommended{
+  border-bottom:1.5px solid var(--primary,CanvasText);border-radius:0 0 10px 10px}
+.squad-choice .option-heading{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+.squad-choice .recommended-badge{background:var(--primary,CanvasText);
+  color:var(--primary-foreground,var(--background,Canvas));padding:0 7px;white-space:nowrap}
+.squad-choice .footer{margin-top:10px;font-size:12px;color:var(--muted-foreground,CanvasText)}
+.squad-choice .replies{margin-left:auto}
+.squad-choice kbd{font:inherit;color:var(--foreground,CanvasText);
+  border:1px solid var(--border,GrayText);border-radius:6px;padding:1px 8px}
+@container (max-width:480px){
+  .squad-choice .card-body{padding:8px}
+  .squad-choice table{font-size:12px;line-height:1.35}
+  .squad-choice th,.squad-choice td{padding:4px}
+  .squad-choice .row-label{width:22px;padding-left:0}
+  .squad-choice .row-label .label-text{display:none}
+}
+"""
+
+
+def text_field(value, field, limit=None):
+    if not isinstance(value, str):
+        raise ValueError(f"{field} は空でない文字列にしてください")
+    value = re.sub(r"\r\n|[\r\n\u0085\u2028\u2029]", " ", value)
+    value = "".join(char for char in value if unicodedata.category(char) not in {"Cc", "Cs"})
+    if not value.strip():
+        raise ValueError(f"{field} は空にできません")
+    if limit is not None and len(value) > limit:
+        raise ValueError(f"{field} は {limit} 字以内にしてください")
+    return html.escape(value)
+
+
+def read_choice(data):
+    if not isinstance(data, dict):
+        raise ValueError("JSON はオブジェクトにしてください")
+    question = text_field(data.get("question"), "question")
+    index, total = data.get("index"), data.get("total")
+    if type(total) is not int or total < 1:
+        raise ValueError("total は 1 以上の整数にしてください")
+    if type(index) is not int or not 1 <= index <= total:
+        raise ValueError("index は 1 以上 total 以下の整数にしてください")
+
+    options = data.get("options")
+    if not isinstance(options, list) or not 2 <= len(options) <= 3:
+        raise ValueError("options は案を 2〜3 個にしてください")
+    fields = ("name", *(field for field, *_ in CHOICE_ROWS))
+    checked_options = []
+    for number, option in enumerate(options, 1):
+        if not isinstance(option, dict):
+            raise ValueError(f"options[{number}] はオブジェクトにしてください")
+        checked_options.append({
+            field: text_field(option.get(field), f"options[{number}].{field}", 60)
+            for field in fields
+        })
+
+    reason = text_field(data.get("reason"), "reason")
+    replies = data.get("replies")
+    if not isinstance(replies, list) or not replies:
+        raise ValueError("replies は返事の例を 1 個以上含む配列にしてください")
+    checked_replies = [text_field(reply, f"replies[{number}]") for number, reply in enumerate(replies, 1)]
+    attention = "要対応 1 件" if total == 1 else f"要対応 {index}／{total}"
+    return question, attention, checked_options, reason, checked_replies
+
+
+def choice_label(label, tone, path):
+    if not path:
+        return (
+            f'<th scope="row" class="row-label" aria-label="{label}">'
+            f'<span class="label-text">{label}</span></th>'
+        )
+    return (
+        f'<th scope="row" class="row-label" aria-label="{label}">'
+        f'<span class="label-with-icon {tone}">'
+        '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" aria-hidden="true">'
+        f'<path d="{path}"/></svg><span class="label-text">{label}</span></span></th>'
+    )
+
+
+def render_choice(question, attention, options, reason, replies):
+    css = " ".join(line.strip() for line in CHOICE_CSS.splitlines())
+    lines = [
+        '```html',
+        '<div data-squad-card="choice" class="squad-choice">',
+        f'<style>{css}</style>',
+        '<div class="card-body">',
+        f'<div class="heading"><h3>{question}</h3><span class="attention">{attention}</span></div>',
+        '<table>',
+        '<thead><tr><td class="row-label"></td>',
+        '<th scope="col" class="recommended"><span class="option-heading">'
+        f'{options[0]["name"]}<span class="recommended-badge">推奨</span></span></th>',
+    ]
+    lines.extend(f'<th scope="col">{option["name"]}</th>' for option in options[1:])
+    lines.append('</tr></thead><tbody>')
+    for field, label, tone, path in CHOICE_ROWS:
+        lines.append('<tr>' + choice_label(label, tone, path))
+        for number, option in enumerate(options):
+            cell = option[field]
+            if field == "content":
+                cell = f"<strong>{cell}</strong>"
+            tag = '<td class="recommended">' if number == 0 else "<td>"
+            lines.append(f"{tag}{cell}</td>")
+        lines.append("</tr>")
+    examples = "".join(f"<kbd>{reply}</kbd>" for reply in replies)
+    lines.extend((
+        '</tbody></table>',
+        f'<div class="footer"><span><b>推奨の理由:</b> {reason}</span>'
+        f'<span class="replies">返事の例{examples}</span></div>',
+        '</div></div>',
+        '```',
+    ))
+    return "\n".join(lines)
+
+
+def main(args):
+    if len(args) != 2 or args[0] != "choice":
+        print("使い方: squad-card choice <JSON>", file=sys.stderr)
+        return 2
+    try:
+        data = json.loads(args[1])
+    except (ValueError, RecursionError):
+        print("squad-card: JSON を読めません", file=sys.stderr)
+        return 2
+    try:
+        choice = read_choice(data)
+    except ValueError as error:
+        print(f"squad-card: {error}", file=sys.stderr)
+        return 2
+    print(render_choice(*choice))
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))
+PY

@@ -147,7 +147,7 @@ for file in "$root/common/monitor/"squad-*; do
 	monitors+=("$cmd")
 done
 for cmd in gh "${monitors[@]}"; do
-	if [[ $cmd == squad-task-id || $cmd == squad-ctype-lib ]]; then
+	if [[ $cmd == squad-task-id || $cmd == squad-ctype-lib || $cmd == squad-card ]]; then
 		cp "$root/common/monitor/$cmd" "$guard_bin/$cmd"
 	else
 		cp "$test_dir/stub" "$guard_bin/$cmd"
