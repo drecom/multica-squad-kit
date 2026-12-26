@@ -75,33 +75,71 @@ jq '.important = true | .rows = [
 	{result:"passed", name:"E2E", preexisting:2}]' "$test_dir/merge.json" >"$test_dir/merge-items.json"
 jq '.rows[1].name = "<script>&\u0027</script>\u0000\nCI abc:"' \
 	"$test_dir/merge.json" >"$test_dir/merge-untrusted.json"
-for suffix in passed failed decide ci ci-and-other items untrusted; do
+jq '.rows = [
+	{result:"unchecked", name:"マージ前の作業", items:[{text:"セットアップを再実行する"},{text:"起動を確認する"}]},
+	{result:"decide", name:"コードレビュー", scope:"kept", items:[1,2,5] | map({number:., text:"設定を見直す"})},
+	{result:"decide", name:"セキュリティ", scope:"kept", items:[3,4] | map({number:., text:"ログを見直す"})},
+	{result:"decide", name:"パフォーマンス", scope:"kept", items:[6,7] | map({number:., text:"一覧を見直す"})},
+	{result:"passed", name:"CI"}]' "$test_dir/merge.json" >"$test_dir/merge-details.json"
+jq '.rows = [
+	{result:"decide", name:"設計・コード", scope:"kept", items:[1,2,5] | map({number:.,text:"設計の指摘"})},
+	{result:"decide", name:"設計・セキュリティ", scope:"kept", items:[range(1;16)*100] | map({number:.,text:"設計の指摘"})},
+	{result:"decide", name:"設計・UX", scope:"kept", items:[{number:"1",text:"設計の指摘"}]},
+	{result:"decide", name:"コード", scope:"kept", items:[{number:1,text:"コードの指摘"}]}]' \
+	"$test_dir/merge.json" >"$test_dir/merge-design.json"
+for suffix in passed failed decide ci ci-and-other items untrusted details design; do
 	"$card" merge "$(<"$test_dir/merge-$suffix.json")" >"$test_dir/merge-$suffix.md"
 done
+
+list_case() {
+	local name=$1 items=$2
+	jq --ascii-output --argjson items "$items" \
+		'.rows = [{result:"decide", name:"コードレビュー", scope:"kept", items:$items}]' \
+		"$test_dir/merge.json" >"$test_dir/$name.json"
+	"$card" merge "$(<"$test_dir/$name.json")" >"$test_dir/$name.md"
+}
+list_case list-wide "$(jq -cn '[{number:1,text:("あ"*800)}]')"
+list_case list-narrow "$(jq -cn '[{number:2,text:("abcD"*500)}]')"
+list_case list-many "$(jq -cn '[range(1;61) | {number:.,text:"残す指摘"}]')"
+list_case list-boundaries "$(jq -cn '[
+	{number:3,text:(("あ"*200)+"。"+("い"*10)+"、"+("う"*30))},
+	{number:4,text:(("あ"*217)+"）"+("い"*20))},
+	{number:5,text:(("&"*454)+"\ud83d\ude00<>\u0027\"終")}]')"
+list_case list-untrusted "$(jq -cn '[{number:6,text:"<script>&\u0027\"</script>\u0000\r\n```\nCI abc:\n前の回: inner"}]')"
 
 python3 -I - "$test_dir" <<'PY'
 import json
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 folder = Path(sys.argv[1])
 
 
+def read_cards(name):
+    text = (folder / f"{name}.md").read_text(encoding="utf-8").strip()
+    for block in text.split("\n\n"):
+        lines = block.splitlines()
+        assert lines[0] == "```html" and lines[-1] == "```", name
+        assert all(line.startswith("<") for line in lines[1:-1]), name
+        card = ET.fromstring("\n".join(lines[1:-1]))
+        assert [child.tag for child in card] == ["style", "div"], name
+        body = card.find("div")
+        assert [child.tag for child in body] == ["div", "table", "div"], name
+        interactive = {"button", "a", "input", "select", "textarea", "script"}
+        for element in card.iter():
+            assert element.tag not in interactive, (name, element.tag)
+            assert not any(attr.startswith("on") for attr in element.attrib), (name, element.attrib)
+        yield card
+
+
 def read_card(name, kind):
-    lines = (folder / f"{name}.md").read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "```html" and lines[-1] == "```", name
-    assert all(line.startswith("<") for line in lines[1:-1]), name
-    card = ET.fromstring("\n".join(lines[1:-1]))
-    assert card.get("data-squad-card") == kind, name
-    assert [child.tag for child in card] == ["style", "div"], name
-    body = card.find("div")
-    assert [child.tag for child in body] == ["div", "table", "div"], name
-    interactive = {"button", "a", "input", "select", "textarea", "script"}
-    for element in card.iter():
-        assert element.tag not in interactive, (name, element.tag)
-        assert not any(attr.startswith("on") for attr in element.attrib), (name, element.attrib)
-    return card, body
+    cards = list(read_cards(name))
+    assert kind == "merge" or len(cards) == 1, name
+    assert cards[0].get("data-squad-card") == kind, name
+    assert all(card.get("data-squad-card") == "list" for card in cards[1:]), name
+    return cards[0], cards[0].find("div")
 
 
 for name, source, badge in (
@@ -173,6 +211,7 @@ assert all(row.find("./td/span/span/svg").get("aria-hidden") == "true" for row i
 assert [element.text for element in card.iter("kbd")] == ["マージで", "待って"]
 
 card, body = read_card("merge-passed", "merge")
+assert [part.get("data-squad-card") for part in read_cards("merge-passed")] == ["merge"]
 badge = body.find("./div/span")
 assert "".join(badge.itertext()) == "すべて通った" and "attention-all" in badge.get("class").split()
 assert len(body.findall("./table/tbody/tr")) == 2
@@ -185,6 +224,7 @@ for name, advice in {
     "merge-ci": "待って。CI を再実行してからマージ。CI に取り消し 1 件が残り、今回の変更を確認できていないため",
     "merge-ci-and-other": "待って。CI を再実行してからマージ。CI に取り消し 1 件が残り、今回の変更を確認できていないため",
     "merge-items": "マージ前の作業のあとにマージ。指摘は直さない扱いに決まったため重要のタスク。PR の概要と本文の設計も読む",
+    "merge-details": "マージ前の作業のあとにマージ。指摘は直さない扱いに決まったため",
 }.items():
     _, body = read_card(name, "merge")
     assert "".join(body.find("./div[@class='footer']/span").itertext()) == "推奨: " + advice, name
@@ -197,6 +237,96 @@ assert rows[2][2].text == "PR の「注意」2 項目（下の一覧）"
 assert rows[3][1].text == "E2E（前からある不具合 2 件）"
 _, body = read_card("merge-untrusted", "merge")
 assert body.findall("./table/tbody/tr")[2][1].text == "<script>&'</script> CI abc:"
+
+def detail_cards(name):
+    cards = list(read_cards(name))
+    assert cards[0].get("data-squad-card") == "merge" and len(cards) >= 2, name
+    assert all(card.get("data-squad-card") == "list" for card in cards[1:]), name
+    bodies = [card.find("div") for card in cards[1:]]
+    for index, body in enumerate(bodies, 1):
+        heading = "残した指摘と、マージの前にすること"
+        if len(bodies) > 1:
+            heading += f"（{index}／{len(bodies)}）"
+        assert body.findtext("./div/h3") == heading, name
+        assert body.findtext("./div/span") == "中身の一覧", name
+        assert not any("attention" in node.get("class", "").split() for node in body.iter()), name
+        assert body.findtext("./div[@class='footer']/span") == "直してほしい指摘は、名前と番号で返す", name
+        assert [node.text for node in body.findall("./table/thead/tr/th")] == ["確認の名前", "番号", "残した指摘・すること"], name
+        assert body.find("./table/tbody/tr/td").text, name
+    return bodies
+
+
+details, = detail_cards("merge-details")
+detail_rows = details.findall("./table/tbody/tr")
+assert [row[0].text for row in detail_rows] == [
+    "コードレビュー", None, None, "セキュリティ", None, "パフォーマンス", None, "マージ前の作業", None,
+]
+assert [row[1].text for row in detail_rows] == ["1", "2", "5", "3", "4", "6", "7", "・", "・"]
+assert [index for index, row in enumerate(detail_rows) if row.get("class") == "continues"] == [0, 1, 3, 5, 7]
+assert details.findtext("./div[@class='footer']/span/kbd") == "コードレビュー 1 を直して"
+assert "overflow-wrap:anywhere" in list(read_cards("merge-details"))[1].findtext("style")
+assert details.findall("./table/colgroup/col")[1].get("class") == "detail-number"
+_, decision = read_card("merge-details", "merge")
+decision_rows = decision.findall("./table/tbody/tr")
+assert [(row[1].text, row[2].text) for row in decision_rows[:-1]] == [
+    ("コードレビュー", "指摘 3 件（下の 1〜2・5）"),
+    ("セキュリティ", "指摘 2 件（下の 3〜4）"),
+    ("パフォーマンス", "指摘 2 件（下の 6〜7）"),
+    ("マージ前の作業", "PR の「注意」2 項目（下の一覧）"),
+]
+
+
+def cell_lines(text, columns):
+    units = sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1 for char in text)
+    return (units + columns * 2 - 1) // (columns * 2)
+
+
+def detail_items(name):
+    items = []
+    for body in detail_cards(name):
+        group = None
+        height = 130
+        for row in body.findall("./table/tbody/tr"):
+            title, label, text = (cell.text or "" for cell in row)
+            group = title or group
+            assert group, name
+            height += 20 * max(cell_lines(title, 7), cell_lines(text, 19)) + 10
+            if label.endswith(" 続き"):
+                last_group, last_label, previous = items.pop()
+                assert (last_group, last_label) == (group, label.removesuffix(" 続き")), name
+                items.append((group, last_label, previous + text))
+            else:
+                items.append((group, label, text))
+        assert height <= 440, (name, height)
+    return items
+
+
+for name in ("list-wide", "list-narrow", "list-many", "list-boundaries"):
+    data = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+    source = data["rows"][0]["items"]
+    assert detail_items(name) == [("コードレビュー", str(item["number"]), item["text"]) for item in source], name
+for name in ("list-wide", "list-narrow", "list-many"):
+    assert len(detail_cards(name)) > 1, name
+assert detail_cards("list-wide")[1].findall("./table/colgroup/col")[1].get("class") == "detail-number-wide"
+text_by_label = {
+    row[1].text: row[2].text for body in detail_cards("list-boundaries") for row in body.findall("./table/tbody/tr")
+    if not row[1].text.endswith(" 続き")
+}
+assert text_by_label == {"3": "あ" * 200 + "。", "4": "あ" * 217 + "）", "5": "&" * 454 + "😀"}
+
+design = detail_items("merge-design")
+assert design == ([('設計・コード', str(n), '設計の指摘') for n in (1, 2, 5)]
+                  + [('設計・セキュリティ', str(n), '設計の指摘') for n in range(100, 1501, 100)]
+                  + [('設計・UX', '1', '設計の指摘'), ('コード', '1', 'コードの指摘')])
+_, design_table = read_card("merge-design", "merge")
+design_rows = design_table.findall("./table/tbody/tr")
+assert [(row[1].text, row[2].text) for row in design_rows] == [
+    ("設計・コード", "指摘 3 件（下の 1〜2・5）"),
+    ("設計・セキュリティ", "指摘 15 件（番号 100〜1500。下の一覧）"),
+    ("設計・UX", "指摘 1 件（下の 1）"), ("コード", "指摘 1 件（下の 1）"),
+]
+assert all(len(row[2].text) <= 40 for row in design_rows)
+assert detail_items("list-untrusted") == [("コードレビュー", "6", "<script>&'\"</script> ``` CI abc: 前の回: inner")]
 PY
 echo 'PASS card: 案が 2 個と 3 個の比較表は、左端の推奨と 3 行の比較、理由と返事の例を出す'
 echo 'PASS card: 問いごとの囲みは、それぞれの要対応の番号を出す'
@@ -258,7 +388,10 @@ invalid basis '.rows[2].result = "decide"' merge
 invalid basis '.rows[4].basis = .rows[2].basis' merge
 invalid remaining '.rows[1].remaining = ("あ" * 41)' merge
 invalid number '.rows[4].items = [{number:false,text:"指摘"}]' merge
+invalid name '.rows[4].items = [{number:1,text:"保留"}] | .rows += [.rows[4]]' merge
+invalid name '.rows[4] |= (.name = ("あ" * 106) | .items = [{number:1,text:"保留"}])' merge
 "$card" count --human "$(<"$test_dir/merge.md")"
+"$card" count --human "$(<"$test_dir/list-untrusted.md")"
 merge_body=$'マージの判断をお願いします。\nhead の取り込み: base の取り込みだけ\nCI abcdef0: 失敗あり\n\n'"$(<"$test_dir/merge-failed.md")"
 "$card" count --human "$merge_body"
 grep -qF '待って。CI を直してからマージ' <<<"$merge_body"
@@ -277,7 +410,11 @@ body="$fixed"$'\n\n'"$(<"$test_dir/untrusted.md")$suffix"
 baseline="$fixed"$'\n\n'"$(<"$test_dir/two.md")$suffix"
 [[ $(squad_cli_control body '[]' '[]' null "$body") == ok ]]
 [[ $(squad_cli_description_lines "$body") == "$(squad_cli_description_lines "$baseline")" ]]
+body="$fixed"$'\n\n'"$(<"$test_dir/list-untrusted.md")$suffix"
+[[ $(squad_cli_control body '[]' '[]' null "$body") == ok ]]
+[[ $(squad_cli_description_lines "$body" | jq -c 'map(.[1])') == "$(squad_cli_description_lines "$baseline" | jq -c 'map(.[1])')" ]]
 echo 'PASS card: 入力を文字として置き、囲みと固定の行の読み取りに影響しない'
+echo 'PASS card: 中身の一覧は番号と名前を合わせ、上限で分け、続きの文を保つ'
 
 expect_count() {
 	local expected=$1 diagnostic=$2 status=0

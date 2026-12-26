@@ -30,6 +30,14 @@ MERGE_RESULTS = {
     "na": ("対象外", "M8.1 2.9L3.9 9.1"),
 }
 MERGE_PENDING = ("failed", "decide", "unchecked")
+LIST_NAME_COLUMNS = 7
+LIST_TEXT_COLUMNS = 19
+LIST_LINE_HEIGHT = 20
+LIST_ROW_PADDING = 10
+LIST_HEADER_FOOTER = 130
+LIST_CARD_HEIGHT = 440
+LIST_CONTINUATION_LINES = 12
+LIST_SPLIT_MARKS = "、)）]］}｝」』】〉》〕〗〙〛"
 
 CARD_CSS = """
 .squad-card{container-type:inline-size;color-scheme:light dark;
@@ -106,8 +114,23 @@ MERGE_CSS = """
 }
 """
 
+LIST_CSS = """
+.squad-list .detail-name{width:110px}
+.squad-list .detail-number{width:30px}
+.squad-list .detail-number-wide{width:58px}
+.squad-list tbody td,.squad-list tbody th{padding-top:5px;padding-bottom:5px}
+.squad-list .item-number{text-align:center;color:var(--muted-foreground,CanvasText);padding-inline:1px}
+.squad-list .item-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.squad-list .continues td{border-bottom-color:transparent}
+.squad-list .detail-label{border:1px solid var(--border,GrayText);border-radius:999px;
+  padding:1px 9px;font-size:11px;font-weight:600;color:var(--muted-foreground,CanvasText)}
+@container (max-width:480px){
+  .squad-list .detail-name{width:104px}
+}
+"""
 
-def text_field(value, field, limit=None):
+
+def plain_text_field(value, field, limit=None):
     if not isinstance(value, str):
         raise ValueError(f"{field} は空でない文字列にしてください")
     value = re.sub(r"\r\n|[\r\n\u0085\u2028\u2029]", " ", value)
@@ -116,7 +139,11 @@ def text_field(value, field, limit=None):
         raise ValueError(f"{field} は空にできません")
     if limit is not None and len(value) > limit:
         raise ValueError(f"{field} は {limit} 字以内にしてください")
-    return html.escape(value)
+    return value
+
+
+def text_field(value, field, limit=None):
+    return html.escape(plain_text_field(value, field, limit))
 
 
 def read_replies(replies):
@@ -157,20 +184,29 @@ def read_action(data):
     return question, cells, read_replies(data.get("replies"))
 
 
-def merge_item_summary(items, name, field):
-    numbers = []
+def read_merge_items(items, field):
+    if not isinstance(items, list):
+        raise ValueError(f"{field}.items は配列にしてください")
+    checked = []
     for index, item in enumerate(items, 1):
         item_field = f"{field}.items[{index}]"
-        if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
-            raise ValueError(f"{item_field}.text は空でない文字列にしてください")
+        if not isinstance(item, dict):
+            raise ValueError(f"{item_field} はオブジェクトにしてください")
+        text = plain_text_field(item.get("text"), f"{item_field}.text")
         number = item.get("number")
         if number is None or number == "":
-            continue
-        if isinstance(number, str) and re.fullmatch(r"[0-9]+", number):
-            number = int(number)
-        if type(number) is not int or number < 1:
-            raise ValueError(f"{item_field}.number は正の整数か空にしてください")
-        numbers.append(number)
+            number = None
+        else:
+            if isinstance(number, str) and re.fullmatch(r"[0-9]+", number):
+                number = int(number)
+            if type(number) is not int or number < 1:
+                raise ValueError(f"{item_field}.number は正の整数か空にしてください")
+        checked.append((number, text))
+    return checked
+
+
+def merge_item_summary(items, name, field):
+    numbers = [number for number, _ in items if number is not None]
     if name == "マージ前の作業":
         return f"PR の「注意」{len(items)} 項目（下の一覧）"
     if not numbers:
@@ -196,6 +232,7 @@ def read_merge(data):
     if not isinstance(rows, list) or not rows:
         raise ValueError("rows は確認の行を 1 つ以上含む配列にしてください")
     checked = []
+    detail_names = set()
     for index, row in enumerate(rows, 1):
         field = f"rows[{index}]"
         if not isinstance(row, dict):
@@ -218,11 +255,16 @@ def read_merge(data):
             if not isinstance(base, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", base):
                 raise ValueError(f"{field}.basis.base は 40 桁のコミットにしてください")
             text_field(basis.get("check"), f"{field}.basis.check")
-        items = row.get("items", [])
-        if not isinstance(items, list):
-            raise ValueError(f"{field}.items は配列にしてください")
+        items = read_merge_items(row.get("items", []), field)
         remaining = row.get("remaining", "")
         if items:
+            list_name = html.unescape(name)
+            group_key = " ".join(list_name.split())
+            if group_key in detail_names:
+                raise ValueError(f"{field}.name が中身の一覧で重なっています")
+            detail_names.add(group_key)
+            if LIST_HEADER_FOOTER + detail_height(list_name, LIST_NAME_COLUMNS) + LIST_ROW_PADDING > LIST_CARD_HEIGHT:
+                raise ValueError(f"{field}.name が中身の一覧の高さに収まりません")
             remaining = merge_item_summary(items, name, field)
         elif remaining != "" or result in MERGE_PENDING:
             remaining = text_field(remaining, f"{field}.remaining", 40)
@@ -231,6 +273,7 @@ def read_merge(data):
             raise ValueError(f"{field}.preexisting は 0 以上の整数にしてください")
         checked.append({
             "name": name, "result": result, "scope": scope, "remaining": remaining, "preexisting": preexisting,
+            "items": items,
         })
     important = data.get("important", False)
     if type(important) is not bool:
@@ -256,6 +299,7 @@ def choice_label(label, tone, path):
 def render_card(kind, css, question, attention, table, replies, footer="", attention_class="attention"):
     styles = " ".join(line.strip() for line in (CARD_CSS + css).splitlines())
     examples = "".join(f"<kbd>{reply}</kbd>" for reply in replies)
+    reply_box = f'<span class="replies">返事の例{examples}</span>' if replies else ""
     return "\n".join((
         '```html',
         f'<div data-squad-card="{kind}" class="squad-card squad-{kind}">',
@@ -263,7 +307,7 @@ def render_card(kind, css, question, attention, table, replies, footer="", atten
         '<div class="card-body">',
         f'<div class="heading"><h3>{question}</h3><span class="{attention_class}">{attention}</span></div>',
         *table,
-        f'<div class="footer">{footer}<span class="replies">返事の例{examples}</span></div>',
+        f'<div class="footer">{footer}{reply_box}</div>',
         '</div></div>',
         '```',
     ))
@@ -353,6 +397,88 @@ def merge_recommendation(groups):
     return recommendation, "ほかの確認は通ったため" if unchecked else "すべての確認が通ったため"
 
 
+def detail_char_width(char):
+    return 2 if unicodedata.east_asian_width(char) in {"F", "W"} else 1
+
+
+def detail_height(text, columns):
+    width = sum(detail_char_width(char) for char in text)
+    units_per_line = columns * 2
+    return ((width + units_per_line - 1) // units_per_line) * LIST_LINE_HEIGHT
+
+
+def detail_chunks(text):
+    capacity = LIST_TEXT_COLUMNS * LIST_CONTINUATION_LINES * 2
+    start = 0
+    while start < len(text):
+        width = 0
+        end = start
+        sentence_end = delimiter_end = None
+        while end < len(text):
+            char = text[end]
+            width += detail_char_width(char)
+            if width > capacity:
+                break
+            end += 1
+            if char == "。":
+                sentence_end = end
+            elif char.isspace() or char in LIST_SPLIT_MARKS:
+                delimiter_end = end
+        cut = end if end == len(text) else sentence_end or delimiter_end or end
+        yield text[start:cut]
+        start = cut
+
+
+def render_merge_details(rows):
+    pages, page = [], []
+    height = LIST_HEADER_FOOTER
+    replies = []
+    for row in rows:
+        if not row["items"]:
+            continue
+        name = row["name"]
+        name_height = detail_height(html.unescape(name), LIST_NAME_COLUMNS)
+        show_name = True
+        for number, text in row["items"]:
+            if number is not None and not replies:
+                replies.append(f"{name} {number} を直して")
+            label = "・" if number is None else str(number)
+            for index, chunk in enumerate(detail_chunks(text)):
+                text_height = detail_height(chunk, LIST_TEXT_COLUMNS)
+                row_height = max(text_height, name_height if show_name else 0) + LIST_ROW_PADDING
+                if height + row_height > LIST_CARD_HEIGHT:
+                    pages.append(page)
+                    page = []
+                    height = LIST_HEADER_FOOTER
+                    show_name = True
+                    row_height = max(text_height, name_height) + LIST_ROW_PADDING
+                number_text = label if index == 0 else f"{label} 続き"
+                page.append((name if show_name else "", number_text, chunk))
+                height += row_height
+                show_name = False
+    if page:
+        pages.append(page)
+
+    for number, page in enumerate(pages, 1):
+        heading = "残した指摘と、マージの前にすること"
+        if len(pages) > 1:
+            heading += f"（{number}／{len(pages)}）"
+        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _ in page)
+        number_class = "detail-number-wide" if wide_number else "detail-number"
+        table = [
+            f'<table><colgroup><col class="detail-name"/><col class="{number_class}"/><col/></colgroup>',
+            '<thead><tr><th scope="col">確認の名前</th><th scope="col">番号</th><th scope="col">残した指摘・すること</th></tr></thead><tbody>',
+        ]
+        for index, (name, label, chunk) in enumerate(page):
+            row_tag = '<tr class="continues">' if index + 1 < len(page) and not page[index + 1][0] else '<tr>'
+            table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{html.escape(chunk)}</td></tr>')
+        table.append('</tbody></table>')
+        yield render_card(
+            "list", LIST_CSS, heading, "中身の一覧", table, replies,
+            '<span>直してほしい指摘は、名前と番号で返す</span>', "detail-label",
+        )
+
+
 def render_merge(rows, replies, important):
     groups = {result: [] for result in MERGE_RESULTS}
     for row in rows:
@@ -372,7 +498,7 @@ def render_merge(rows, replies, important):
             continue
         labels = []
         for row in groups[result]:
-            detail = row["remaining"] if result == "na" else ""
+            detail = row["remaining"] if result == "na" or row["items"] else ""
             if row["preexisting"]:
                 detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
             labels.append(f'{row["name"]}（{detail}）' if detail else row["name"])
@@ -386,7 +512,9 @@ def render_merge(rows, replies, important):
     recommendation, reason = merge_recommendation(groups)
     notice = "<br/>重要のタスク。PR の概要と本文の設計も読む" if important else ""
     footer = f'<span>推奨: <b>{recommendation}</b>。{reason}{notice}</span>'
-    return render_card("merge", MERGE_CSS, "この PR をマージしてよいか", attention, table, replies, footer, attention_class)
+    decision = render_card("merge", MERGE_CSS, "この PR をマージしてよいか", attention, table, replies, footer, attention_class)
+    details = render_merge_details(row for group in groups.values() for row in group)
+    return "\n\n".join((decision, *details))
 
 
 LIMIT = 300
