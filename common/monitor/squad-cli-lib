@@ -4034,12 +4034,14 @@ def fixed_head(text):
     return next((head for head in FIXED_LINE_HEADS if text.startswith(head)), None)
 
 
-def read_lines(content):
+def read_lines(content, verdicts=None):
     if not any(head in content for head in FIXED_LINE_HEADS):
         return [], []
     lines = split_comment_lines(content)
+    if verdicts is None:
+        verdicts = count_lines(content)
     counted, uncounted = [], []
-    for index, ((ok, reason), text) in enumerate(zip(count_lines(content), lines)):
+    for index, ((ok, reason), text) in enumerate(zip(verdicts, lines)):
         if ok:
             if index == 0:
                 found = NOTE_LINE.match(text)
@@ -4060,7 +4062,123 @@ def read_lines(content):
                     uncounted.append((index + 1, reason, shown, head))
                     break
     return counted, uncounted
+
+
+HUMAN_OUTSIDE_LINE_HEADS = tuple(map(re.escape, FIXED_LINE_HEADS + (
+    "コンフリクト:", "取り込み:", "head の取り込み:", "監視:", "致命的な問題:",
+))) + (r"CI(?: [0-9a-fA-F]{40}| 不明)?:", r"最終レビューなし（短縮フロー）\Z")
+HUMAN_OUTSIDE_LINE = re.compile("|".join(HUMAN_OUTSIDE_LINE_HEADS))
 SQUADCLICOMMENTLEAFPY
+
+read -r -d '' SQUAD_CLI_REVIEW_MARKUP_PY <<'MARKUPPY' || true
+import bisect
+import re
+
+FENCE = re.compile(r"(`{3,}|~{3,})")
+SPECIAL = re.compile(r"\\|`+|<!--")
+DROPPED = "（コードの囲みや HTML は PR の本文の注意を読む）"
+
+
+def markup_fence_closes(line, fence):
+    return re.fullmatch(re.escape(fence[0]) + "{" + str(len(fence)) + ",}[ ]*", line) is not None
+
+
+def comment_start(text, pos, index):
+    while True:
+        found = SPECIAL.search(text, pos)
+        if not found:
+            return -1
+        mark = found.group(0)
+        if mark == "\\":
+            pos = found.start() + 2
+        elif mark == "<!--":
+            return found.start()
+        else:
+            if not index:
+                runs = {}
+                for run in re.finditer("`+", text):
+                    runs.setdefault(len(run.group(0)), []).append(run.start())
+                index.append(runs)
+            after = found.end()
+            starts = index[0].get(len(mark), [])
+            at = bisect.bisect_left(starts, after)
+            pos = starts[at] + len(mark) if at < len(starts) else after
+
+
+def markup_step(text, state):
+    if state not in (None, "comment"):
+        return True, (None if markup_fence_closes(text, state) else state)
+    if state is None:
+        opened = FENCE.match(text)
+        if opened:
+            return True, opened.group(1)
+    touched, pos, index = state == "comment", 0, []
+    while True:
+        if state == "comment":
+            end = text.find("-->", pos)
+            if end < 0:
+                return True, "comment"
+            pos, state = end + 3, None
+        else:
+            start = comment_start(text, pos, index)
+            if start < 0:
+                return touched, None
+            touched, pos, state = True, start + 2, "comment"
+
+
+MENTION_HEAD = re.compile(r"\]\(mention://", re.IGNORECASE)
+
+
+def unlink_mentions(text):
+    out, pos, end = [], 0, -1
+    for head in MENTION_HEAD.finditer(text):
+        if head.start() < pos:
+            continue
+        if end < head.end():
+            end = text.find(")", head.end())
+            if end < 0:
+                break
+        close = text.rfind("]", pos, head.start())
+        opened = text.find("[", pos if close < 0 else close + 1, head.start())
+        if opened < 0:
+            continue
+        out.append(text[pos:opened])
+        out.append(text[opened + 1:head.start()])
+        pos = end + 1
+    out.append(text[pos:])
+    return "".join(out).replace("mention://", "mention: //")
+
+
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
+def tidy(text, mentions=True):
+    text = CONTROL.sub("", text.replace("\t", " "))
+    pos = 0
+    while pos < len(text):
+        if text[pos].isspace() or text[pos] == ">":
+            pos += 1
+        else:
+            found = LEAD.match(text, pos)
+            if not found:
+                break
+            pos = found.end()
+    text = text[pos:]
+    if not mentions:
+        return text.strip()
+    return unlink_mentions(text.strip())
+
+
+FINDING_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
+FINDING_ITEM = re.compile(r"-[ \t]")
+
+
+def review_finding_item(row, state):
+    touched, state = markup_step(tidy(row[2:], False), state)
+    if touched:
+        return None, state
+    text = tidy(row[2:])
+    return (None if text.startswith("<") else text), state
+MARKUPPY
 
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
 import calendar

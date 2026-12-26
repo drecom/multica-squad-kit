@@ -181,3 +181,77 @@ baseline="$fixed"$'\n\n'"$(<"$test_dir/two.md")$suffix"
 [[ $(squad_cli_control body '[]' '[]' null "$body") == ok ]]
 [[ $(squad_cli_description_lines "$body") == "$(squad_cli_description_lines "$baseline")" ]]
 echo 'PASS card: 入力を文字として置き、囲みと固定の行の読み取りに影響しない'
+
+expect_count() {
+	local expected=$1 diagnostic=$2 status=0
+	shift 2
+	"$card" count "$@" >"$test_dir/count.out" 2>"$test_dir/count.err" || status=$?
+	if [[ $status != "$expected" || -s $test_dir/count.out ]]; then
+		printf 'FAIL card count: 終了 %s（期待 %s）\n' "$status" "$expected" >&2
+		cat "$test_dir/count.out" "$test_dir/count.err" >&2
+		return 1
+	fi
+	if [[ -n $diagnostic ]]; then
+		grep -qF "$diagnostic" "$test_dir/count.err"
+	else
+		[[ ! -s $test_dir/count.err ]]
+	fi
+}
+
+limit=$(python3 -I -c 'print("あ" * 300)')
+over="${limit}い"
+expect_count 0 '' "$limit"
+expect_count 1 '1 字超えています（301 字）' "$over"
+expect_count 0 '' "前の回: $over"$'\n'"$limit"
+expect_count 0 '' "/note 前の回: $over"$'\n'"$limit"
+expect_count 0 '' "指摘の一覧: 1 件"$'\n'"- $over"$'\n'"$limit"
+expect_count 1 '超えています' "指摘の一覧: 1 件"$'\n'"- 読む"$'\n'"- $over"
+expect_count 1 '超えています' "指摘の一覧: 1 件"$'\n\n'"- $over"
+expect_count 1 '超えています' $'指摘の一覧: 2 件\n- \n'"- $over"
+expect_count 1 '超えています' "指摘の一覧: 1 件"$'\n'"- 説明 <!-- $over -->"
+expect_count 1 '超えています' $'指摘の一覧: 3 件\n- ```text\n'"- $over"$'\n- ```'
+expect_count 0 '' $'| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n'"| 1 | $over | 小さい |"$'\n'"$limit"
+expect_count 1 '超えています' "| 1 | $over | 小さい |"
+expect_count 1 '超えています' "> 前の回: $over"
+expect_count 1 '超えています' $'<div>\n'"前の回: $over"$'\n</div>'
+expect_count 1 '超えています' $'```html\n'"前の回: $over"$'\n```'
+expect_count 1 '超えています' "$(<"$test_dir/action.md")"
+echo 'PASS card: 300 字で通り、固定の行と表と指摘を除き、囲みの中は数える'
+
+outer=$'関係者への結論\nマージの依頼: abcdef0\n前の回: round-1\nCI: 未確認\nCI 不明: 未確認\nCI 0123456789abcdef0123456789abcdef01234567: 成功\nコンフリクト: なし\n取り込み: しない\nhead の取り込み: base の取り込みだけ\n最終レビューなし（短縮フロー）\n監視: 登録した\n致命的な問題: 対応が要る\n\n紐付けの失敗: PR を紐付けられなかった\n監視: 登録した\nGitHub 連携を確認する\n\n'
+expect_count 0 '' --human "$outer$(<"$test_dir/action.md")"
+expect_count 0 '' --human "$outer$(<"$test_dir/action.md")"$'\n\n'"$(<"$test_dir/two.md")"
+expect_count 1 '外に置けない文' --human "${outer}別の説明"$'\n'"$(<"$test_dir/action.md")"
+expect_count 1 '外に置けない文' --human $'結論\nCI の説明: 結果は以下\n'"$(<"$test_dir/action.md")"
+expect_count 1 '外に置けない文' --human $'結論\nCI abcdef0: 成功\n'"$(<"$test_dir/action.md")"
+expect_count 1 '添付を指す行' --human "添付: x.md"$'\n'"$(<"$test_dir/action.md")"
+expect_count 1 '添付を指す行' --human "$outer"$'成果物: 添付 x.md\n'"$(<"$test_dir/action.md")"
+expect_count 1 '添付を指す行' --human $'結論\n紐付けの失敗: 例\n添付: x.md\n'"$(<"$test_dir/action.md")"
+expect_count 1 'data-squad-card' --human $'結論\n```html\n<div>カード</div>\n<div data-squad-card="action"></div>\n```'
+expect_count 1 'data-squad-card' --human $'```html\n<div title=\x27data-squad-card="action"\x27></div>\n```'
+expect_count 1 'data-squad-card' --human $'```html\n<div data-squad-card="unknown"></div>\n```'
+expect_count 1 '閉じていません' --human $'```html\n<div data-squad-card="action"></div>'
+expect_count 1 'html の囲み' --human $'```text\n見出し\n```'
+expect_count 2 '使い方' --human
+echo 'PASS card: 人間を呼ぶ本文はカードと所定の外の行を通し、添付を指す行と手書きの囲みを止める'
+
+(
+	source "$root/tests/pr-watch-test-lib.sh"
+	reset_fixture
+	jq --slurpfile base <(fixture agent-get) '. + [$base[0] + {id: "designer", name: "demo-designer-test"}]' \
+		"$test_dir/agents.json" >"$test_dir/designer-agents.json"
+	mv "$test_dir/designer-agents.json" "$test_dir/agents.json"
+	fixture squad-member-list | jq '[. + {member_type: "agent", member_id: "designer"}]' >"$test_dir/members.json"
+	jq '.description = "## 受け入れ条件\n\n1. 条件 A\n"' "$test_dir/task.json" >"$test_dir/condition-task.json"
+	mv "$test_dir/condition-task.json" "$test_dir/task.json"
+	header='| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |'
+	rule='| --- | --- | --- | --- | --- | --- |'
+	reply=$'設計を返します。\n\n'"${header}"$'\n'"${rule}"$'\n'"| 1-1 | 条件 A | $over | 確認 A | 実装 | 1 |"
+	expect_count 0 '' "$reply"
+	expect_count 1 '超えています' $'```html\n'"$reply"$'\n```'
+	jq -n --slurpfile base "$test_dir/comment-prototype.json" --arg body "$reply" \
+		'[$base[0] + {author_type:"agent",author_id:"designer",content:$body}]' >"$test_dir/comments.json"
+	condition_version=$(env -u BASH_ENV bash "$script" condition-version test-issue)
+	[[ $condition_version =~ ^条件の版:\ [0-9a-f]{12}$ ]]
+)
+echo 'PASS card: 300 字を超える成功の条件の表がある設計の返事を通し、condition-version が同じ返事を読める'

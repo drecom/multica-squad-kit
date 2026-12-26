@@ -1,6 +1,12 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # multica-squad-kit-managed
-exec python3 -I - "$@" <<'PY'
+card_support=
+if [[ ${1-} == count ]]; then
+	source "$(dirname "$0")/squad-cli-lib" || exit 2
+	card_support="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_MARKUP_PY"$'\n'
+fi
+
+read -r -d '' card_program <<'PY' || true
 import html
 import json
 import re
@@ -184,10 +190,121 @@ def render_action(question, cells, replies):
     return render_card("action", ACTION_CSS, question, "要対応 1 件", table, replies)
 
 
+LIMIT = 300
+RECORD_TABLE_HEADERS = (
+    "| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |",
+    "| フェーズ | 内容 | 見積もり |",
+)
+ATTACHMENT_LINE = re.compile(r"添付:|成果物:[ \t]*添付")
+CARD_KINDS = {"choice", "action", "merge", "list"}
+
+
+def count_comment(body):
+    lines = split_comment_lines(body)
+    verdicts = count_lines(body)
+    fixed = {number: line for number, line in read_lines(body, verdicts)[0] if fixed_head(line)}
+    table = False
+    findings_left = 0
+    finding_markup = None
+    kept = []
+    for number, (line, (ok, reason)) in enumerate(zip(lines, verdicts), 1):
+        table = (ok or reason == LEAF_REASONS["table"]) and (
+            (table and line.startswith("|")) or line.rstrip() in RECORD_TABLE_HEADERS
+        )
+        if table:
+            findings_left = 0
+            continue
+        row = line.rstrip()
+        if findings_left and FINDING_ITEM.match(row):
+            findings_left -= 1
+            text, finding_markup = review_finding_item(row, finding_markup)
+            if not text:
+                kept.append(line)
+            continue
+        findings_left = 0
+        finding_markup = None
+        if number in fixed:
+            finding = FINDING_HEAD.fullmatch(fixed[number])
+            if finding:
+                digits = finding[1].lstrip("0")
+                findings_left = len(lines) if len(digits) > len(str(len(lines))) else int(digits or "0")
+            continue
+        kept.append(line)
+    return len("\n".join(kept))
+
+
+def card_start(line):
+    opening = re.match(HTML_OPEN_TAG, line.lstrip(" \t"))
+    if not opening:
+        return False
+    attributes = rf"[ \t]+({HTML_ATTR_NAME})(?:[ \t]*=[ \t]*({HTML_ATTR_VALUE}))?"
+    for name, value in re.findall(attributes, opening[0]):
+        if name == "data-squad-card":
+            return value.strip("\"'") in CARD_KINDS
+    return False
+
+
+def human_error(body):
+    lines = split_comment_lines(body)
+    fence = None
+    needs_card = link_failure = False
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip(" \t")
+        if fence:
+            if fence_closes(line, fence):
+                if needs_card:
+                    return f"{number} 行目: 囲みにカードがありません"
+                fence = None
+            elif needs_card and line:
+                if not card_start(line):
+                    return f"{number} 行目: 囲みの先頭に data-squad-card が必要です"
+                needs_card = False
+            continue
+        if not line:
+            link_failure = False
+            continue
+        if ATTACHMENT_LINE.match(head_text(line)):
+            return f"{number} 行目: カードの外に添付を指す行があります"
+        fence = fence_open(line)
+        if fence:
+            info = fence_run(line)[2].split()
+            if not info or info[0] != "html":
+                return f"{number} 行目: カードは html の囲みで書いてください"
+            needs_card = True
+            link_failure = False
+        elif CONTROL_LINE.search(line):
+            return f"{number} 行目: カードの外の行に制御文字があります"
+        elif HUMAN_OUTSIDE_LINE.match(line):
+            link_failure = link_failure or line.startswith("紐付けの失敗:")
+        elif not link_failure and (number != 1 or not count_lines(line)[0][0]):
+            return f"{number} 行目: カードの外に置けない文があります"
+    if fence:
+        return "html の囲みが閉じていません"
+    return None
+
+
+def count_main(args):
+    human = args[:1] == ["--human"]
+    if human:
+        args = args[1:]
+    if len(args) != 1:
+        print("使い方: squad-card count [--human] <本文>", file=sys.stderr)
+        return 2
+    if human:
+        problem = human_error(args[0])
+    else:
+        size = count_comment(args[0])
+        problem = f"{LIMIT} 字を {size - LIMIT} 字超えています（{size} 字）" if size > LIMIT else None
+    if problem:
+        print(f"squad-card: {problem}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(args):
     commands = {"choice": (read_choice, render_choice), "action": (read_action, render_action)}
     if len(args) != 2 or args[0] not in commands:
-        print("使い方: squad-card {choice|action} <JSON>", file=sys.stderr)
+        print("使い方: squad-card {choice|action} <JSON> | squad-card count [--human] <本文>", file=sys.stderr)
         return 2
     try:
         data = json.loads(args[1])
@@ -206,5 +323,7 @@ def main(args):
     return 0
 
 
-sys.exit(main(sys.argv[1:]))
+args = sys.argv[1:]
+sys.exit(count_main(args[1:]) if args[:1] == ["count"] else main(args))
 PY
+exec python3 -I -c "$card_support$card_program" "$@"
