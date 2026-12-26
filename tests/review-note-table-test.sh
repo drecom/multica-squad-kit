@@ -13,6 +13,7 @@ import sys
 
 root = Path(sys.argv[1])
 source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
+library = (root / "common/monitor/squad-cli-lib").read_text(encoding="utf-8")
 TABLE = "tests/review-note-table.tsv"
 
 
@@ -25,22 +26,14 @@ def extract(source, variable, marker):
     return match[1]
 
 
-markup = extract(source, "MARKUP_PY", "MARKUPPY")
+markup = extract(library, "SQUAD_CLI_REVIEW_MARKUP_PY", "MARKUPPY")
 note_code = compile(markup + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
-needed_defs = {"tidy", "finding_list"}
-needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
 tree = ast.parse(extract(source, "DECIDE_PY", "DECIDEPY"))
-picked = []
-for node in tree.body:
-    if isinstance(node, ast.FunctionDef) and node.name in needed_defs:
-        picked.append(node)
-    elif isinstance(node, ast.Assign) and {n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name)} & needed_values:
-        picked.append(node)
-names = {node.name for node in picked if isinstance(node, ast.FunctionDef)}
-assert names == needed_defs, f"DECIDE_PY から取り出せない定義: {needed_defs - names}"
+picked = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "finding_list"]
+assert len(picked) == 1, "DECIDE_PY から finding_list を取り出せない"
 list_namespace = {}
-exec(compile(markup, "squad-review-next:MARKUP_PY", "exec"), list_namespace)
+exec(compile(markup, "squad-cli-lib:SQUAD_CLI_REVIEW_MARKUP_PY", "exec"), list_namespace)
 exec(compile(ast.Module(body=picked, type_ignores=[]), "squad-review-next:DECIDE_PY", "exec"), list_namespace)
 
 

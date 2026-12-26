@@ -1834,21 +1834,25 @@ list_head=$(grep -m1 -oE '`指摘の一覧: <N> 件`' <<<"$reply_section")
 [[ -n $list_head ]]
 grep -qF -- '`- <番号>. <重大度>: <場所>。影響: <影響>`' <<<"$reply_section"
 absent -qF -- '10 件までにする' <<<"$reply_section"
-python3 -I - "$decide_script" "$sample_mark" "$list_head" <<'READPY'
+python3 -I - "$decide_script" "$root/common/monitor/squad-cli-lib" "$sample_mark" "$list_head" <<'READPY'
+from pathlib import Path
 import re
 import sys
 
-script, mark, head = sys.argv[1:4]
-patterns = {}
-for line in open(script, encoding="utf-8"):
-    for name in ("PRE_COUNT", "LIST_HEAD"):
+script, library, mark, head = sys.argv[1:5]
+
+
+def record_pattern(path, name):
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if line.startswith(name + " = re.compile("):
-            patterns[name] = eval(line.split("=", 1)[1], {"re": re})
-assert set(patterns) == {"PRE_COUNT", "LIST_HEAD"}, patterns
-found = patterns["PRE_COUNT"].search(mark)
+            return eval(line.split("=", 1)[1], {"re": re})
+    raise AssertionError((path, name))
+
+
+found = record_pattern(script, "PRE_COUNT").search(mark)
 assert found and found.group(1) == "1", mark
 row = head.strip("`").replace("<N>", "2")
-found = patterns["LIST_HEAD"].fullmatch(row)
+found = record_pattern(library, "FINDING_HEAD").fullmatch(row)
 assert found and found.group(1) == "2", row
 READPY
 echo 'PASS templates: 共通スキルの見本のマークの行と指摘の一覧の行が、decide の件数の読み方で読め、見本に前からある不具合の欄がある'
