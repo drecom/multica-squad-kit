@@ -187,9 +187,10 @@ echo 3 >"$test_dir/decide-status"
 printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし' >"$test_dir/result.md"
 bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"
 stop_notice=$(jq -rs '[.[] | .body | select(startswith("[@"))] | if length == 1 then .[0] else error("知らせが 1 件でない") end' "$test_dir/posted.jsonl")
-expected=$'[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 返事の結果が読めない: qa（欠けた行: マークの行）\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n- demo-code-reviewer-test\n- demo-qa-test\n\n'"$stop_list"
+expected=$'[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: 返事の結果が読めない: qa（欠けた行: マークの行）\n\n成果物: 添付 orchestrator-review-stop.txt'
 [[ $stop_notice == "$expected" ]] || { printf '期待した知らせ:\n%s\n実際の知らせ:\n%s\n' "$expected" "$stop_notice" >&2; exit 1; }
-echo 'PASS report: 決めるスクリプトが止まった知らせは、2 行目を変えず、返したロールの一覧のあとに返事の一覧を足す'
+tail -n 3 "$test_dir/posted-attachment-3.txt" | diff - <(printf '%s\n' "$stop_list")
+echo 'PASS report: 止まった理由を本文の 2 行目に、返事の一覧を添付に置く'
 
 reset_calls
 printf '[]' >"$test_dir/runs.json"

@@ -1306,8 +1306,13 @@ fail() {
 }
 
 post_comment_id() {
-	local out status=0
-	out=$(squad_cli_reply_post "$@") || status=$?
+	local audience=$1 out status=0
+	shift
+	if [[ $audience == agent ]]; then
+		out=$(squad_cli_agent_reply "$@") || status=$?
+	else
+		out=$(squad_cli_reply_post "$@") || status=$?
+	fi
 	if ((status == 5)); then
 		[[ -e ${work-}/posted ]] || printf '%s\n' "$out" >&4
 		return 5
@@ -1842,7 +1847,7 @@ request() {
 		fi
 	} >"$body"
 	status=0
-	line=$(post_comment_id "$issue" "$parent" "$body") || status=$?
+	line=$(post_comment_id agent "$issue" "$parent" "$body") || status=$?
 	rm -f -- "$body"
 	if ((status != 0)); then
 		"$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
@@ -2437,7 +2442,7 @@ decide_gate() {
 }
 
 post_request() {
-	local issue=$1 parent=$2 body=$3 cleanup=${4-} id status=0 read_why
+	local issue=$1 parent=$2 body=$3 cleanup=${4-} id status=0 read_why audience=agent
 	read_why=$(squad_cli_control body_file <"$body") || dfail '書く本文を確認できない'
 	if [[ $read_why != ok ]]; then
 		rm -f -- "$body"
@@ -2455,7 +2460,8 @@ post_request() {
 		post_merge_request "$issue" "$parent" "$body"
 		return $?
 	fi
-	id=$(post_comment_id "$issue" "$parent" "$body") || status=$?
+	[[ $cleanup != usage-human ]] || audience=human
+	id=$(post_comment_id "$audience" "$issue" "$parent" "$body") || status=$?
 	rm -f -- "$body"
 	if ((status != 0)); then
 		[[ $cleanup != unwatch ]] || "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
@@ -2524,7 +2530,7 @@ human_call() {
 			print_linkfail "$work"
 		fi
 	} >"$body"
-	id=$(post_request "$issue" "$post_parent" "$body")
+	id=$(post_request "$issue" "$post_parent" "$body" usage-human)
 	state_write now "$issue" --turn human --human '使用率の待ちの返事' --comment "$id" --stage レビュー
 	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
 	printf '次の依頼: 人間の確認\n依頼: %s\n' "$id"
@@ -2861,11 +2867,9 @@ if mode == "validate":
     sys.exit(0)
 
 evidence = MENTION_LINK.sub("mention-disabled://", evidence)
-lines = evidence.split("\n")
-if lines and lines[-1] == "":
-    lines.pop()
-runs = [len(run) for run in re.findall(r"`+", evidence)]
-fence = "`" * max(3, max(runs, default=0) + 1)
+if mode == "evidence":
+    sys.stdout.write(evidence)
+    sys.exit(0)
 head = [
     "見直しの種類: " + ("診断" if design is None else "設計と PR の見直し"),
 ]
@@ -2880,7 +2884,7 @@ if design is not None:
         head.append(f"重要のマーク: 付けた。基準: {design[1]}。理由: {design[2]}")
 head.append(split)
 head.append(cfg["read_range"] if design is None else cfg["read_range_design"])
-body = head + ["", "続いた失敗の根拠:", "", fence + "text"] + ["  " + line for line in lines] + [fence]
+body = head + ["", "成果物: 添付 orchestrator-diagnosis.txt" if evidence else "続いた失敗の根拠: なし"]
 text = "\n".join(body) + "\n"
 links = re.findall(r"mention://[^\s)]*", text, re.IGNORECASE)
 if links != ["mention://agent/" + cfg["id"]]:
@@ -2893,9 +2897,10 @@ dgfail() {
 	exit 1
 }
 
-diagnose() {
+diagnose() (
 	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' cfg role roster mention id body status=0 expect_kind out
-	local -a failures=()
+	local attachment=''
+	local -a failures=() post_args=()
 	shift 5
 	while (($#)); do
 		case $1 in
@@ -2948,7 +2953,14 @@ diagnose() {
 		'. + {mention: $mention, id: $id, read_range: $range, read_range_design: $range_design}' <<<"$cfg")
 
 	body=$(mktemp tmp/squad-review-diagnose.XXXXXX) || dgfail '本文のファイルを作れない'
-	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || { status=$?; rm -f -- "$body"; exit "$status"; }
+	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
+	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || exit $?
+	if [[ -s $evidence ]]; then
+		attachment=$(python3 -I -c "$DIAGNOSE_PY" evidence <<<"$cfg" |
+			squad_cli_write_attachment orchestrator-diagnosis.txt) || dgfail '診断の根拠を添付できない'
+		post_args=(--attachment "$attachment")
+	fi
+	"$script_dir/squad-card" count - <"$body" || dgfail '診断の依頼が 300 字を超える'
 
 	status=0
 	out=$(squad_cli_control check <"$body") || status=$?
@@ -2966,15 +2978,14 @@ diagnose() {
 
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
 	status=0
-	out=$(post_comment_id "$issue" "$parent" "$body") || status=$?
-	rm -f -- "$body"
+	out=$(post_comment_id agent "$issue" "$parent" "$body" ${post_args[@]+"${post_args[@]}"}) || status=$?
 	if ((status != 0)); then
 		"$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
 		((status != 5)) || exit 5
 		dgfail 'コメントの投稿に失敗した'
 	fi
 	printf '依頼: %s\n' "$out"
-}
+)
 
 check_body() {
 	local file=$1 mode=${2:-} code=0 out leader squad roster qa

@@ -6,7 +6,7 @@ here=$(dirname "${BASH_SOURCE[0]}")
 source "$here/squad-cli-lib"
 
 usage() {
-	echo '使い方: squad-task-post <タスク> --status <状態|keep> --content-file <ファイル> [--parent <コメントの ID>] [--human <すること> --stage <工程>] [--attachment <ファイル>]' >&2
+	echo '使い方: squad-task-post <タスク> --status <状態|keep> --content-file <ファイル> [--parent <コメントの ID>] [--human <すること> --stage <工程>] [--attachment <ファイル>] [--idempotency-key <キー>]' >&2
 	echo '--status in_review のときは --human と --stage が要ります' >&2
 	exit 2
 }
@@ -18,9 +18,10 @@ parent=
 human=
 stage=
 attachment=
+idempotency_key=
 while (($# > 0)); do
 	case $1 in
-	--status | --content-file | --parent | --human | --stage | --attachment)
+	--status | --content-file | --parent | --human | --stage | --attachment | --idempotency-key)
 		(($# >= 2)) && [[ -n $2 ]] || usage
 		case $1 in
 		--status) [[ -z $state ]] || usage; state=$2 ;;
@@ -29,6 +30,7 @@ while (($# > 0)); do
 		--human) [[ -z $human ]] || usage; human=$2 ;;
 		--stage) [[ -z $stage ]] || usage; stage=$2 ;;
 		--attachment) [[ -z $attachment ]] || usage; attachment=$2 ;;
+		--idempotency-key) [[ -z $idempotency_key ]] || usage; idempotency_key=$2 ;;
 		esac
 		shift 2 ;;
 	-*) usage ;;
@@ -54,6 +56,7 @@ fi
 [[ -f $file && -r $file && -s $file ]] || { echo "コメントのファイルを読めないか、空です: $file" >&2; usage; }
 
 post_args=()
+[[ -z $idempotency_key ]] || post_args+=(--idempotency-key "$idempotency_key")
 if [[ -n $attachment ]]; then
 	staged_attachment=$(squad_cli_prepare_attachment "$attachment") || exit 2
 	trap 'squad_cli_remove_attachment "$staged_attachment"' EXIT

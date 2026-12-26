@@ -172,9 +172,11 @@ return_role "$b" U
 [[ $(state_now | jq --arg role "$b" '.returned | index($role) != null') == true ]] || fail '返ったと数えない'
 label='5-2 読めない再報告がそろった知らせ'
 [[ $(decides_of "$request") == 1 ]] || fail "decide が $(decides_of "$request") 回"
-jq -e --arg epoch "$request" 'any(.[]; (.content | contains("返事がそろいました")) and (.content | contains("返事の一覧:"))
-	and (.content | endswith("\n\n世代: " + $epoch + "\n")))' "$test_dir/comments.json" >/dev/null ||
-	fail '一覧と世代の行のある知らせがない'
+notice=$(jq -er --arg epoch "$request" '.[] | select((.content | contains("返事がそろいました")) and
+	(.content | contains("成果物: 添付 orchestrator-review-stop.txt")) and
+	(.content | endswith("\n\n世代: " + $epoch + "\n"))) | .id' "$test_dir/comments.json") ||
+	fail '添付と世代の行のある知らせがない'
+grep -qxF '返事の一覧:' "$test_dir/posted-attachment-${notice#posted-}.txt" || fail '返事の一覧が添付にない'
 label='状態 再報告も読めない / recover'
 recover_now
 [[ $recover_output == *"再報告を頼まない: demo-qa-test は依頼済み（依頼 ${request}）"* && $(request_count "$b") == 1 ]] ||

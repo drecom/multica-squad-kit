@@ -365,7 +365,8 @@ echo 'PASS squad-task-post: 実際の状態更新が投稿したコメントへ�
 	printf '検査に成功しました。\n' >"$attachment"
 
 	reset
-	run "$TASK" --status keep --content-file "$body" --parent c-parent --attachment "$attachment"
+	run "$TASK" --status keep --content-file "$body" --parent c-parent --attachment "$attachment" --idempotency-key retry-001
+	expect_calls '--idempotency-key retry-001' '添付の再投稿を防ぐキー'
 	expect_status 0 '添付付きで状態を維持'
 	[[ $out == '投稿: c-new' ]] || fail "添付付きで状態を維持: 出力が違います: $out"
 	expect_calls 'issue comment add' '添付の投稿'

@@ -74,6 +74,26 @@ assert_jq -s --arg x "$x" --arg a "$a" --arg b "$b" '.[0].body | contains("menti
 	and contains("代わりのロール: " + $a + " " + $x) and (contains("代わりのロール: " + $b) | not)' "$test_dir/posted.jsonl"
 echo 'PASS retry: 失敗した観点が複数あれば 1 回の投稿でまとめて頼む'
 
+
+cp "$test_dir/agents.json" "$test_dir/agents.normal.json"
+cp "$test_dir/squads.base.json" "$test_dir/squads.normal.json"
+long_member=$(python3 -I -c 'print("member" * 25)')
+jq --arg name "$long_member" 'map(.name |= sub("-squad$"; "-" + $name))' \
+	"$test_dir/agents.normal.json" >"$test_dir/agents.json"
+jq --arg name "$long_member" '.[0].name = ("demo-" + $name)' \
+	"$test_dir/squads.normal.json" >"$test_dir/squads.base.json"
+prepare a:cancelled:1: b:failed:2:利用上限
+printf 'ロール: code-reviewer claude-code-reviewer\nロール: qa qa\n' >"$test_dir/usage-out"
+[[ $(retry_now) == '頼み直しの依頼: posted-1' ]] || fail '長い名前のロールを頼み直せない'
+jq -rs '.[0].body' "$test_dir/posted.jsonl" | "$root/common/monitor/squad-card" count -
+assert_jq -s --arg a "$a" --arg b "$b" 'length == 1 and (.[0].body | contains("返事の待ち: 頼み直すロール ") and contains("mention://agent/" + $a) and contains("mention://agent/" + $b))' "$test_dir/posted.jsonl"
+with_retry_comment "$(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
+squad_cli_control state "$(<"$test_dir/comments.json")" '["orchestrator"]' null |
+	jq -e --arg a "$a" --arg b "$b" '.retry_triggers["retry-comment"] == ([$a, $b] | sort)' >/dev/null
+mv "$test_dir/agents.normal.json" "$test_dir/agents.json"
+mv "$test_dir/squads.normal.json" "$test_dir/squads.base.json"
+echo 'PASS retry: ロールの名前が長くても、すべてのロールに 300 字以内の 1 件で頼む'
+
 for code in 3 4; do
 	prepare a:failed:1:利用上限
 	printf '使用率の待ち: 両方のランタイムが上限に達した\n再開: 2026-12-23T00:00:00Z\n' >"$test_dir/usage-out"

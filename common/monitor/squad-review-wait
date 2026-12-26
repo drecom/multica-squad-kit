@@ -105,9 +105,9 @@ review_runs() {
 	' <<<"$runs"
 }
 
-recover() {
+recover() (
 	local issue=$1 trigger=$2 comments round round_id runs scoped role run result body name status squad
-	local candidates posted=false post_status gaps detail
+	local candidates posted=false post_status gaps detail attachment=''
 	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
@@ -132,7 +132,8 @@ recover() {
 	sleep "$REVIEW_WAIT_HOLDBACK_SECONDS" || return 1
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/review-wait-recover.XXXXXX) || return 1
-	trap "$(printf 'rm -f -- %q' "$body")" EXIT
+	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
+	local -a post_args=()
 	while IFS= read -r role; do
 		name=$(agent_name "$role") || return 1
 		recovery_watch "$issue" "$trigger" "$round_id" "$role" || return 1
@@ -151,16 +152,28 @@ recover() {
 		{
 			printf '[@%s](mention://agent/%s) 結果を再報告してください。\n\nレビュー結果の再報告: %s %s\n\n' "$name" "$role" "$round_id" "$role"
 			if [[ -n $result ]]; then
-				printf '実行 %s のコメント %s は、この回の返事として集計されていません。\n' "$run" "$result"
+				printf '実行 %s の結果 %s を集計できません。\n' "$run" "$result"
 				[[ -z $gaps ]] || printf '欠けた行: %s\n' "$gaps"
 			else
-				printf '実行 %s は終わりましたが、この回の正式な結果を確認できません。\n' "$run"
+				printf '実行 %s は終わりましたが、結果がありません。\n' "$run"
 			fi
-			printf '確認結果と未確認の範囲をファイルに保存し、`squad-review-wait report %s <この再報告の依頼のコメント> <結果のファイル>` で返してください。\n' "$issue"
+			printf '`squad-review-wait report %s <この依頼> <結果ファイル>` で確認結果と未確認の範囲を返してください。\n' "$issue"
 		} >"$body" || return 1
+		post_args=(--idempotency-key "squad-review-recover-$round_id-$role")
+		if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+			attachment=$(sed -n '5,$p' "$body" | squad_cli_write_attachment orchestrator-recover.txt) || return 1
+			post_args+=(--attachment "$attachment")
+			{
+				printf '[@%s](mention://agent/%s) 結果を再報告してください。\n' "$name" "$role"
+				printf 'レビュー結果の再報告: %s %s\n成果物: 添付 orchestrator-recover.txt\n' "$round_id" "$role"
+			} >"$body" || return 1
+		fi
 		post_status=0
-		status=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
-			--idempotency-key "squad-review-recover-$round_id-$role") || post_status=$?
+		status=$(squad_cli_agent_reply "$issue" "$trigger" "$body" "${post_args[@]}") || post_status=$?
+		if [[ -n $attachment ]]; then
+			squad_cli_remove_attachment "$attachment" || return 1
+			attachment=''
+		fi
 		if ((post_status != 0)); then
 			if ((post_status == 5)) && [[ $posted == false ]]; then
 				printf '%s\n' "$status"
@@ -172,7 +185,7 @@ recover() {
 		jq -r '"再報告の依頼: " + .id' <<<"$status" || return 1
 	done <<<"$candidates"
 	[[ $posted == true ]] || recovery_reasons "$round" "$scoped"
-}
+)
 
 detail_target() {
 	local leaders
@@ -220,9 +233,17 @@ recover_detail() (
 		warn) printf '理由: 指摘の一覧を読めない（%s）\n' "$result" ;;
 		esac
 		printf '欠けた行: 指摘の一覧:\n'
-		printf '同じコミットで、`squad-review-wait report %s <この依頼> <結果のファイル>` で返してください。\n' "$issue"
+		printf '同じコミットの結果を `squad-review-wait report %s <この依頼> <結果ファイル>` で返してください。\n' "$issue"
 	} >"$body" || return 1
-	posted=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
+	if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+		{
+			printf '[@%s](mention://agent/%s) 指摘の一覧を添えて再報告してください。\n' "$name" "$role"
+			printf 'レビュー結果の再報告: %s %s\n' "$origin" "$role"
+			printf '返事の待ち: 明細の再報告 %s %s %s %s\n' "$stopped" "$result" "$mark" "$label"
+			printf '欠けた行: 指摘の一覧:\n同じコミットの結果を report で返してください。\n'
+		} >"$body" || return 1
+	fi
+	posted=$(squad_cli_agent_reply "$issue" "$trigger" "$body" \
 		--idempotency-key "squad-review-recover-$origin-$role") || status=$?
 	if ((status == 5)); then
 		printf '%s\n' "$posted"
@@ -285,13 +306,25 @@ retry() {
 	done < <(jq -r '[.[] | [.new, .name]] | unique[] | @tsv' <<<"$plan")
 	body=$(mktemp tmp/review-wait-retry.XXXXXX) || return 1
 	trap "$(printf 'rm -f -- %q' "$body")" EXIT
+	local text='実行が失敗か取り消しで終わったため、頼み直します。' records previous
+	records=$(jq -r '.[] | select(.failed != .new) | "代わりのロール: \(.failed) \(.new)"' <<<"$plan") || return 1
+	previous=$(grep '^前の結果: ' <<<"$out" || true)
+	local first="$mentions $text"
 	{
-		printf '%s 実行が失敗か取り消しで終わったため、頼み直します。\n\n' "$mentions"
-		jq -r '.[] | select(.failed != .new) | "代わりのロール: \(.failed) \(.new)"' <<<"$plan"
-		grep '^前の結果: ' <<<"$out" || true
+		printf '%s\n\n' "$first"
+		[[ -z $records ]] || printf '%s\n' "$records"
+		[[ -z $previous ]] || printf '%s\n' "$previous"
 	} >"$body" || return 1
+	if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+		{
+			printf '%s\n\n返事の待ち: 頼み直すロール %s\n' "$text" "$mentions"
+			[[ -z $records ]] || printf '%s\n' "$records"
+			[[ -z $previous ]] || printf '%s\n' "$previous"
+		} >"$body" || return 1
+	fi
+
 	post_status=0
-	posted=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
+	posted=$(squad_cli_agent_reply "$issue" "$trigger" "$body" \
 		--idempotency-key "squad-review-retry-$round_id-$(printf '%s' "$candidates" | cksum | cut -d' ' -f1)") || post_status=$?
 	if ((post_status != 0)); then
 		((post_status != 5)) || printf '%s\n' "$posted"
@@ -614,32 +647,49 @@ round_status() {
 	fi
 }
 
-post_ready() {
-	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body status=0 name reason_line='' epoch
+post_ready() (
+	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body name reason_line='' epoch attachment=''
 	while read -r id; do
 		name=$(agent_name "$id") || return 1
 		roster+="- ${name}"$'\n'
 	done < <(jq -r '.waiting[]' <<<"$round")
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
+	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
+	local detail_line=''
 	case $reason in
 	'残した ❌ の明細がない（'* | '指摘の一覧を読めない（'*)
-		reason_line+=$'\n'"返事の待ち: 明細で止まった回 $(jq -r .id <<<"$round")"
+		detail_line=$'\n'"返事の待ち: 明細で止まった回 $(jq -r .id <<<"$round")"
 		;;
 	esac
-	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
-	[[ -z $replies ]] || printf '\n%s\n' "$replies" >>"$body" || { rm -f -- "$body"; return 1; }
-	epoch=$(epoch_line "$round") || { rm -f -- "$body"; return 1; }
-	[[ -z $epoch ]] || printf '%s\n' "$epoch" >>"$body" || { rm -f -- "$body"; return 1; }
-	post_body "$issue" "$parent" "$body" || status=$?
-	rm -f -- "$body" || return 1
-	return "$status"
-}
+	epoch=$(epoch_line "$round") || return 1
+	attachment=$(
+		printf '%s\n\n返したロール:\n%s\n%s\n' "$reason" "$roster" "$replies" |
+			squad_cli_write_attachment orchestrator-review-stop.txt
+	) || return 1
+	{
+		printf '%s%s%s\n\n成果物: 添付 orchestrator-review-stop.txt\n' "$headline" "$reason_line" "$detail_line"
+		[[ -z $epoch ]] || printf '%s\n' "$epoch"
+	} >"$body" || return 1
+	if [[ -z $detail_line && -n $reason ]] && ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+		{
+			printf '%s\n次の依頼を決められません。理由は添付を読んでください。\n成果物: 添付 orchestrator-review-stop.txt\n' "$headline"
+			[[ -z $epoch ]] || printf '%s\n' "$epoch"
+		} >"$body" || return 1
+	fi
+	post_body "$issue" "$parent" "$body" --attachment "$attachment"
+)
 
 post_body() {
-	local posted status=0
-	posted=$(squad_cli_reply_post "$@") || status=$?
+	local issue=$1 parent=$2 body=$3 posted status=0
+	shift 3
+	posted=$(squad_cli_agent_reply "$issue" "$parent" "$body" "$@") || status=$?
+	print_post "$status" "$posted"
+}
+
+print_post() {
+	local status=$1 posted=$2
 	if ((status == 0)); then
 		jq -r .id <<<"$posted"
 		return $?
@@ -670,11 +720,6 @@ post_claim() {
 
 squad_for_round() {
 	squad_cli_squad_for_round "$1" "$2"
-}
-
-one_line() {
-	local text=${1//$'\n'/ }
-	printf '%s' "$text" | jq -Rrj 'if length <= 300 then . else .[0:300] + "…" end'
 }
 
 run_decide() {
@@ -708,7 +753,7 @@ run_decide() {
 
 post_stop_notice() {
 	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} squad headline
-	reason=$(one_line "$reason")
+	reason=$(printf '%s' "${reason//$'\n'/ }" | jq -Rrj .) || return 1
 	squad=$(squad_for_round "$comments" "$(jq -r .id <<<"$round")") || return 1
 	headline=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
 	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" >/dev/null || return 1
@@ -1038,7 +1083,9 @@ report_with_body() {
 		build_result_body "$file" "$round_id" "$body" || return 1
 		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
 	fi
-	saved=$(SQUAD_KIT_REVIEW_REPORT_PARENT="$parent" post_body "$issue" "$parent" "$body" "$@") || {
+	local posted post_status=0
+	posted=$(squad_cli_reply_post "$issue" "$parent" "$body" "$@") || post_status=$?
+	saved=$(print_post "$post_status" "$posted") || {
 		status=$?
 		if ((status == 5)); then
 			printf '%s\n' "$saved"

@@ -450,6 +450,9 @@ expect_count 1 '超えています' "> 前の回: $over"
 expect_count 1 '超えています' $'<div>\n'"前の回: $over"$'\n</div>'
 expect_count 1 '超えています' $'```html\n'"前の回: $over"$'\n```'
 expect_count 1 '超えています' "$(<"$test_dir/action.md")"
+printf '%s' "$limit" | "$card" count -
+printf '%s' "$over" >"$test_dir/count-over.txt"
+expect_count 1 '超えています' - <"$test_dir/count-over.txt"
 echo 'PASS card: 300 字で通り、固定の行と表と指摘を除き、囲みの中は数える'
 
 outer=$'関係者への結論\nマージの依頼: abcdef0\n前の回: round-1\nCI: 未確認\nCI 不明: 未確認\nCI 0123456789abcdef0123456789abcdef01234567: 成功\nコンフリクト: なし\n取り込み: しない\nhead の取り込み: base の取り込みだけ\n最終レビューなし（短縮フロー）\n監視: 登録した\n致命的な問題: 対応が要る\n\n紐付けの失敗: PR を紐付けられなかった\n監視: 登録した\nGitHub 連携を確認する\n\n'

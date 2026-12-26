@@ -3034,6 +3034,17 @@ except OSError:
 PY
 }
 
+squad_cli_write_attachment() {
+	local name=$1 work
+	mkdir -p tmp/attachments || return 1
+	work=$(mktemp -d tmp/attachments/squad-comment.XXXXXX) || return 1
+	if ! cat >"$work/$name"; then
+		squad_cli_remove_attachment "$work/$name"
+		return 1
+	fi
+	printf '%s\n' "$work/$name"
+}
+
 squad_cli_remove_attachment() {
 	rm -f -- "$1"
 	rmdir -- "${1%/*}"
@@ -3041,6 +3052,23 @@ squad_cli_remove_attachment() {
 
 squad_cli_reply_post() {
 	squad_cli_reply_send checked "$@"
+}
+
+squad_cli_agent_reply() {
+	local issue=$1 parent=$2 file=$3 dir="${BASH_SOURCE[0]%/*}" arg out status=0
+	shift 3
+	"$dir/squad-card" count - <"$file" || return 1
+	for arg in "$@"; do
+		[[ $arg == --attachment ]] || continue
+		out=$("$dir/squad-task-post" "$issue" --status keep --parent "$parent" --content-file "$file" "$@") || status=$?
+		case $status in
+		0) jq -n --arg id "${out#投稿: }" 'select($id != "" and $id != "未確認") | {id: $id}' -e ;;
+		5) printf '%s\n' "$out"; return 5 ;;
+		*) return "$status" ;;
+		esac
+		return $?
+	done
+	squad_cli_reply_post "$issue" "$parent" "$file" "$@"
 }
 
 squad_cli_reply_post_raw() {
@@ -4480,6 +4508,13 @@ def retry_comment(j, i, leader):
     return not any(pos[i] < pos[k] < pos[j] and round_line(parsed[k]["placed"]) and attached(j, k) for k in parsed)
 
 
+def retry_mentions(j):
+    explicit = field(j, "返事の待ち: 頼み直すロール ")
+    if explicit is not None:
+        return set(mentioned_agents(explicit))
+    return None
+
+
 def substitutions(i):
     if i not in substitution_cache:
         base = []
@@ -4495,7 +4530,9 @@ def substitutions(i):
             info = parsed[j]
             if not retry_comment(j, i, leader):
                 continue
-            named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
+            named = retry_mentions(j)
+            if named is None:
+                named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
             for line in info["placed"]:
                 found = SUBSTITUTE.fullmatch(line)
                 if not found:
@@ -5315,8 +5352,11 @@ elif mode in ("state", "round_state"):
             if recovery and recovery[0] == r and recovery[1] in roles:
                 requested[recovery[1]] = j
             elif retry_comment(j, r, leader) and not round_line(info["placed"]):
-                links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
-                targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
+                named = retry_mentions(j)
+                if named is None:
+                    links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
+                    named = {agent for link in links for agent in mentioned_agents(link)}
+                targets = named.intersection(roles)
                 if targets:
                     retry_triggers[j] = sorted(targets)
         for entry in substitutions(r)[1]:

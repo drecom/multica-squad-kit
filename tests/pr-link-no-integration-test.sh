@@ -149,8 +149,10 @@ expect_notice_form() {
 		([.[] | select(.body | startswith("/note\n連携なしの知らせ: "))]) as $n
 		| ($n | length) == 1
 		and ($n[0].body | startswith("/note\n連携なしの知らせ: " + $url + "\n\n"))
-		and ($n[0].body | contains("タスクの画面で紐付ける必要はなく") and contains("done にならなければ"))
+		and ($n[0].body | contains("紐付けは不要です") and contains("マージ後はタスクを done に"))
 		and ($n[0].args | (index("--parent") as $i | if $i == null then "" else .[$i+1] end) == $parent)' "$test_dir/posted.jsonl" >/dev/null || fail "知らせの形か返信先が違う（返信先 '$1'）"
+	jq -sj '.[] | select(.body | startswith("/note\n連携なしの知らせ: ")) | .body' \
+		"$test_dir/posted.jsonl" | "$root/common/monitor/squad-card" count -
 }
 expect_mark() {
 	assert_jq --arg value "記録した $pr" '.metadata.pr_link_no_integration == $value' "$test_dir/task.json" || fail 'マークが「記録した」でない'
