@@ -763,6 +763,10 @@ def matches(result, round_of):
 principal_ids = [roles[key]["id"] for key in ("claude-principal", "codex-principal") if key in roles]
 
 
+def role_key(entry):
+    return key_of.get(entry["id"], entry["id"])
+
+
 def mention_role(role_id):
     return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
 
@@ -805,15 +809,15 @@ if mismatched:
         emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick, "kept": final_snapshot})
     emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
 
+keep_records = judge.get("keeps") or []
 kept_replies = []
 if kind == "final":
     if not snapshot_matches(final_snapshot):
         stop(keep_change, True)
     kept_replies = final_snapshot
 else:
-    keeps = judge.get("keeps") or []
     latest = {}
-    for line in keeps:
+    for line in keep_records:
         entry = review_ng.get(line["target"])
         if entry is not None and order[id(by_id[line["id"]])] > order[id(entry["reply"])]:
             latest[line["target"]] = line
@@ -838,7 +842,23 @@ if flagged:
 if judge["short_path"] and marked:
     stop("短縮フローに重要のマークがある（通常フローへ戻して設計を頼む）")
 
+def previous_keep(entry):
+    reply = entry["reply"]
+    previous = {
+        candidate["id"] for candidate in replies_after(entry["round"], entry["id"])
+        if order[id(candidate)] < order[id(reply)]
+        and (result := parse_result(lines_of(candidate), entry["round"]["id"])) is not None
+        and result["mark"] == "ng" and matches(result, entry["round"])
+    }
+    return any(line["valid"] and line["target"] in previous
+               and order[id(by_id[line["id"]])] > order[id(by_id[line["target"]])]
+               for line in keep_records)
+
+
 failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
+for entry in failed:
+    if round_kind(entry["round"]) == "review" and previous_keep(entry):
+        stop(f"残した ❌ の照合を待つ（{role_key(entry)}: {entry['reply']['id']}）", True)
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
@@ -878,7 +898,12 @@ def final_pending(round_of):
 
 
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
-MAX_ITEM_CHARS = 200
+FINDING_NUMBER = re.compile(r"([0-9]+)[.．][ \t]*(.+)")
+REVIEW_LABELS = {
+    "code-reviewer": "コード", "security-reviewer": "セキュリティ", "ux-reviewer": "UX",
+    "performance-reviewer": "性能", "qa": "実機確認",
+    "claude-principal": "最終レビュー", "codex-principal": "最終レビュー",
+}
 
 
 def safe_name(name):
@@ -910,62 +935,72 @@ def finding_key(text):
     return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
 
 
-def kept_reading():
-    count, rows = 0, []
-    for item in kept_entries:
-        listed = finding_list(item["entry"]["reply"])
-        number = listed[0] if listed else 1
-        count += number
-        rows.append(f"- {safe_name(item['entry']['result']['name'])}: ❌ を直さずに残した {number} 件（指示: {item['instruction']}）。結果を読む")
-    return count, rows
+def review_name(entry):
+    key = viewpoint_of(role_key(entry))
+    return REVIEW_LABELS.get(key, safe_name(entry["result"]["name"]))
 
 
-def reading(pairs):
-    count, rows = kept_reading()
-    pre_total, pre_parts, dropped_any = 0, [], False
+def detail_items(entry, reason):
+    reply = entry["reply"]
+    listed = finding_list(reply)
+    if listed is not None:
+        declared, texts, dropped = listed
+        found = [FINDING_NUMBER.fullmatch(text) for text in texts]
+        if not dropped and declared == len(found) and all(found):
+            numbers = [int(item[1]) for item in found]
+            if all(numbers) and len(set(numbers)) == len(numbers):
+                return [{"number": number, "text": item[2]} for number, item in zip(numbers, found)]
+    stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
+
+
+def kept_row(name, items, preexisting=0):
+    return {"name": name, "result": "decide", "scope": "kept", "items": items, "preexisting": preexisting}
+
+
+def review_rows(entries, rollup):
+    rows = []
     seen = set()
-    for result, reply, *origin in pairs:
-        name = safe_name(result["name"])
-        kept_one = bool(origin and origin[0])
-        tail = f"（{'元の結果' if kept_one else '結果'}: [{reply.get('id')}](#comment-{reply.get('id')})）"
-        found = None if kept_one else PRE_COUNT.search(result["line"])
-        if found and int(found.group(1)):
-            pre_total += int(found.group(1))
-            pre_parts.append(f"{name} {int(found.group(1))} 件")
-        if result["mark"] != "warn":
+    for entry in entries:
+        result = entry["result"]
+        name = review_name(entry)
+        found = PRE_COUNT.search(result["line"])
+        preexisting = int(found[1]) if found else 0
+        if id(entry) in kept_ids:
+            items = detail_items(entry, "残した ❌ の明細がない")
+            rows.append(kept_row(name, [{"text": "人間の指示で ❌ を残した"}, *items], preexisting))
+        elif result["mark"] == "warn":
+            items = detail_items(entry, "指摘の一覧を読めない")
+            seen.update((name, item["text"]) for item in items)
+            rows.append(kept_row(name, items, preexisting))
+        else:
+            rows.append({"name": name, "result": "passed", "preexisting": preexisting})
+    shown = {id(entry["reply"]) for entry in entries}
+    current_rows = {row["name"]: row for row in rows}
+    historical = {}
+    for entry, named, unread in rollup:
+        if id(entry["reply"]) in shown:
             continue
-        listed = finding_list(reply)
-        if listed is None:
-            count += 1
-            rows.append(f"- {name}: 指摘の行を読めない。結果を読む{tail}")
+        name = review_name(entry)
+        if unread:
+            stop(f"指摘の一覧を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+        items = [item for item in detail_items(entry, "指摘の一覧を読めない")
+                 if (named is None or item["text"] in named) and (name, item["text"]) not in seen]
+        seen.update((name, item["text"]) for item in items)
+        if not items:
             continue
-        declared, items, dropped = listed
-        total = max(declared, len(items) + dropped)
-        extra = declared - len(items) - dropped
-        if origin and origin[0]:
-            named, unread = (origin[0][1], origin[0][2]) if isinstance(origin[0], tuple) else (None, 0)
-            if named is None:
-                fresh = [text for text in items if (name, finding_key(text)) not in seen]
-                total -= len(items) - len(fresh)
-            else:
-                fresh = [text for text in items if (name, finding_key(text)) not in seen and finding_key(text) in named]
-                total, extra = len(fresh) + unread, unread
-            items = fresh
-            if total <= 0:
-                continue
-        seen.update((name, finding_key(text)) for text in items)
-        dropped_any = dropped_any or dropped > 0
-        count += total
-        for text in items:
-            if len(text) > MAX_ITEM_CHARS:
-                text = text[:MAX_ITEM_CHARS] + "…"
-            rows.append(f"- {name} {text}{tail}")
-        if extra > 0:
-            rows.append(f"- {name}: ほか {extra} 件は結果を読む{tail}")
-    if dropped_any:
-        rows.append(f"- {DROPPED}")
-    pre_line = f"前からある不具合: {pre_total} 件" + (f"（{'、'.join(pre_parts)}）" if pre_total else "")
-    return {"findings_count": count, "findings": rows, "pre_total": pre_total, "pre_line": pre_line}
+        current = current_rows.get(name)
+        if current is None:
+            current_rows[name] = kept_row(name, items)
+            rows.append(current_rows[name])
+            continue
+        previous_items = current.get("items", [])
+        if {item.get("number") for item in previous_items}.isdisjoint(item["number"] for item in items):
+            current.update(kept_row(name, previous_items + items, current["preexisting"]))
+        else:
+            historical[name] = number = historical.get(name, 0) + 1
+            label = f"{name}（前の結果）" if number == 1 else f"{name}（前の結果 {number}）"
+            rows.append(kept_row(label, items))
+    return rows
 
 
 def design_review_findings():
@@ -976,7 +1011,7 @@ def design_review_findings():
         and any(line.startswith("設計の確認: 通った") for line in lines_of(comment))
     ]
     if not passed:
-        return None
+        return []
     limit = max(order[id(comment)] for comment in passed)
     asked = [
         comment for comment in comments
@@ -984,44 +1019,32 @@ def design_review_findings():
         and round_kind(comment) == "design" and order[id(comment)] < limit
     ]
     if not asked:
-        return None
+        return [{"name": "設計の確認", "result": "passed"}]
     request = max(asked, key=lambda comment: order[id(comment)])
     info = rounds.get(request.get("id")) or {}
     if not info.get("ok"):
-        return {"line": f"設計の確認の指摘: 読めない（回を認められない: {info.get('reason') or '回のコメントでない'}）", "rows": []}
+        stop(f"設計の確認の指摘を読めない（回を認められない: {info.get('reason') or '回のコメントでない'}）", True)
     missing = {"unexecuted": [], "unreadable": [], "unreturned": []}
     try:
         got = collect(request, set(), 0, missing)
     except (Unread, Unrecognized) as error:
-        return {"line": f"設計の確認の指摘: 読めない（{error}）", "rows": []}
+        stop(f"設計の確認の指摘を読めない（{error}）", True)
     for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
         if missing[key]:
-            return {"line": f"設計の確認の指摘: 読めない（{label}: {'、'.join(missing[key])}）", "rows": []}
-    count, rows, dropped_any = 0, [], False
+            stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
+    rows = []
+    passed_names = []
     for entry in got:
-        if entry["result"]["mark"] != "warn":
-            continue
-        name, reply = safe_name(entry["result"]["name"]), entry["reply"]
-        tail = f"（結果: [{reply.get('id')}](#comment-{reply.get('id')})）"
-        listed = finding_list(reply)
-        if listed is None:
-            count += 1
-            rows.append(f"- {name}: 指摘の行を読めない。結果を読む{tail}")
-            continue
-        declared, items, dropped = listed
-        dropped_any = dropped_any or dropped > 0
-        count += max(declared, len(items) + dropped)
-        for text in items:
-            if len(text) > MAX_ITEM_CHARS:
-                text = text[:MAX_ITEM_CHARS] + "…"
-            rows.append(f"- {name} {text}{tail}")
-        if declared - len(items) - dropped > 0:
-            rows.append(f"- {name}: ほか {declared - len(items) - dropped} 件は結果を読む{tail}")
-    if dropped_any:
-        rows.append(f"- {DROPPED}")
-    if not count:
-        return None
-    return {"line": f"設計の確認の指摘: {count} 件", "rows": rows}
+        name = review_name(entry)
+        if entry["result"]["mark"] == "warn":
+            rows.append(kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")))
+        elif entry["result"]["mark"] == "ok":
+            passed_names.append(name)
+        else:
+            stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+    if passed_names:
+        rows.append({"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)})
+    return rows
 
 
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
@@ -1112,16 +1135,16 @@ def design_rollup():
                 waiting = True
             else:
                 if not asked_any:
-                    kept.append((result, reply, (True, None, 0)))
+                    kept.append(({"id": role_id, "result": result, "reply": reply}, None, 0))
                 elif refs and None in refs:
                     if verdict.get((reply.get("id"), None)) != "設計を変える":
-                        kept.append((result, reply, (True, None, 0)))
+                        kept.append(({"id": role_id, "result": result, "reply": reply}, None, 0))
                 elif refs:
                     live = [key for key in refs if verdict.get((reply.get("id"), key)) != "設計を変える"]
                     named = {key for key in live if not isinstance(key, tuple)}
                     unread = sum(1 for key in live if isinstance(key, tuple))
                     if named or unread:
-                        kept.append((result, reply, (True, named, unread)))
+                        kept.append(({"id": role_id, "result": result, "reply": reply}, named, unread))
     if waiting:
         stop("設計への指摘のまとめの扱いを待つ")
     return kept
@@ -1132,29 +1155,22 @@ def merge(final_round, extra=None):
         snapshot = finals[final_round["id"]]["kept"]
         if not snapshot_current(snapshot):
             stop(keep_change, True)
-    kept = design_rollup()
-    confirmed, keys, lines, pairs = [], [], [], []
-    for entry in results:
-        keys.append(key_of.get(entry["id"], entry["id"]))
-        lines.append(entry["result"]["line"])
-        pairs.append((entry["result"], entry["reply"]))
+    confirmed, entries = [], list(results)
     for role_id in waited(final_round) if final_round else []:
         reply = latest_reply(final_round, role_id)
         result = parse_result(lines_of(reply), final_round.get("id"))
         confirmed.append(hex_token(result["commit"]))
-        if result["line"] not in lines:
-            keys.append(key_of.get(role_id, role_id))
-            lines.append(result["line"])
-            pairs.append((result, reply))
-    shown = {id(reply) for _, reply in pairs}
-    pairs += [entry for entry in kept if id(entry[1]) not in shown]
+        if all(reply["id"] != entry["reply"]["id"] for entry in entries):
+            entries.append({"id": role_id, "result": result, "reply": reply})
+    keys = [role_key(entry) for entry in entries]
+    rows = review_rows(entries, design_rollup()) + design_review_findings()
     asked = sum(
         1 for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
         and has_line(comment, "観点:")
     )
     carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "lines": lines, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {}), **reading(pairs), "design_findings": design_review_findings()})
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})})
 
 
 if short_path or not principal_ids:
@@ -1216,6 +1232,13 @@ def minor_skip():
     return round_of, {"origin": origin["commit"], "judged": commit.lower(), "types": found.group(3), "judge": entry["id"]}
 
 
+for entry in results:
+    if id(entry) in kept_ids:
+        detail_items(entry, "残した ❌ の明細がない")
+    elif entry["result"]["mark"] == "warn":
+        detail_items(entry, "指摘の一覧を読めない")
+design_review_findings()
+
 skipped = minor_skip()
 if skipped is not None:
     merge(skipped[0], {"skip": skipped[1], "fallback": fallback})
@@ -1223,111 +1246,39 @@ emit({"action": "final", **fallback})
 DECIDEPY
 
 read -r -d '' NOTE_PY <<'NOTEPY' || true
-import re
+import json
 import sys
 
-HEAD = "マージの前に人間がすること: "
-MAX_LINES, MAX_CHARS = 10, 800
-CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-BULLET = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=\s|\Z)")
+BULLET = re.compile(r"^\s*(?:[-*+]|[0-9]{1,9}[.)])\s+")
 
 
 def section(body):
-    found = None
-    result = []
-    state = None
-    for line in body.splitlines():
-        if state is None:
-            if found is None:
-                if re.fullmatch(r"##[ \t]+注意[ \t]*", line):
-                    found = True
-                    continue
-            elif re.match(r"##(?:[ \t]|\Z)", line):
-                break
-        if found:
-            result.append(line)
-        _, state = markup_step(strip_marks(CONTROL.sub("", line.replace("\t", " "))), state)
-    return result if found else None
-
-
-def strip_marks(line):
-    pos = 0
-    while pos < len(line):
-        if line[pos].isspace():
-            pos += 1
-        elif line[pos] == ">":
-            pos += 1
-        else:
-            found = BULLET.match(line, pos)
-            if not found:
-                break
-            pos = found.end()
-    return line[pos:].strip()
-
-
-def heading_shaped(body):
-    return sum(
-        re.fullmatch(r"#+[ ]*注意[ #]*", strip_marks(CONTROL.sub("", line.replace("\t", " ")))) is not None
-        for line in body.splitlines()
-    )
-
-
-def shape(raw_lines):
-    kept, dropped, state = [], False, None
-    for raw in raw_lines:
-        line = strip_marks(CONTROL.sub("", raw.replace("\t", " ")))
-        touched, state = markup_step(line, state)
-        if touched:
-            dropped = True
+    found = False
+    lines = body.splitlines()
+    kinds = block_line_kinds(lines)
+    for line, (outer, kind) in zip(lines, kinds):
+        heading = outer is None and kind == "atx"
+        if not found:
+            if heading and re.fullmatch(r"##[ \t]+注意[ \t]*", line):
+                found = True
             continue
-        if line == "":
-            continue
-        if line.startswith("<"):
-            dropped = True
-            continue
-        kept.append(unlink_mentions(line))
-    if dropped:
-        kept.append(DROPPED)
-    return kept
-
-
-body = sys.stdin.read()
-raw = section(body)
-if raw is None:
-    print(HEAD + "読めない（PR の本文に注意の見出しがない）")
-    sys.exit(0)
-lines = shape(raw)
-if not lines:
-    print(HEAD + "読めない（PR の本文の注意が空）")
-elif lines in (["なし"], ["なし。"]):
-    count = heading_shaped(body)
-    if count == 1:
-        print(HEAD + "なし")
-    else:
-        print(f"{HEAD}読めない（PR の本文に注意の見出しの形の行が {count} 個ある）")
-else:
-    shown, chars = [], 0
-    for line in lines:
-        if len(shown) >= MAX_LINES or chars + len(line) > MAX_CHARS:
+        if heading and re.match(r"#{1,2}(?:[ \t]|\Z)", line):
             break
-        shown.append(line)
-        chars += len(line)
-    if not shown:
-        shown = [lines[0][:MAX_CHARS - 1] + "…"]
-    if len(lines) == 1:
-        print(HEAD + shown[0])
-    else:
-        print(f"{HEAD}PR の注意の {len(lines)} 行")
-        for line in shown:
-            print("- " + line)
-        if len(shown) < len(lines):
-            print(f"- 続きは PR の本文の注意を読む（残り {len(lines) - len(shown)} 行）")
+        if line.strip():
+            if kind not in ("fence", "unclosed_fence", "indented_code", "html"):
+                line = BULLET.sub("", line, count=1)
+            if line.strip():
+                yield line.strip()
+
+
+lines = list(section(sys.stdin.read()))
+print(json.dumps([] if lines in (["なし"], ["なし。"]) else lines, ensure_ascii=False))
 NOTEPY
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 
 DECIDE_PY="${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
-NOTE_PY="${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${NOTE_PY}"
+NOTE_PY="${SQUAD_CLI_COMMENT_LEAF_PY}"$'\n'"${NOTE_PY}"
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 legacy_section_word=$'\xe7\xaf\x80'
@@ -1649,7 +1600,7 @@ state_round_requested() {
 	fi
 }
 
-state_merge_requested() {
+state_merge_stages() {
 	local issue=$1 round=$2 res=$3 request_id=$4 number
 	number=$(jq -r .rounds <<<"$res")
 	if ((number > 0)); then
@@ -1663,7 +1614,6 @@ state_merge_requested() {
 		state_write stage "$issue" E2E ⏭ 'QA を選ばない変更'
 	fi
 	state_write stage "$issue" マージの判断 ▶ マージを頼む "$request_id"
-	state_write now "$issue" --turn human --human マージの判断 --comment "$request_id" --stage マージの判断
 }
 
 minor_range_line() {
@@ -2348,35 +2298,81 @@ pr_note() {
 	local repo number pr text
 	[[ $PR_URL =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]] || dfail "PR の正規形を読めない: ${PR_URL}"
 	repo=${BASH_REMATCH[1]} number=${BASH_REMATCH[2]}
-	if pr=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) && text=$(jq -er '.body | select(type == "string")' <<<"$pr" 2>/dev/null); then
-		printf '%s\n' "$text" | python3 -I -c "$NOTE_PY" || dfail 'PR の本文の注意を整えられない'
-	else
-		printf 'マージの前に人間がすること: 読めない（PR の本文を読めなかった）\n'
+	if ! pr=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) ||
+		! text=$(jq -er '.body | select(type == "string")' <<<"$pr" 2>/dev/null); then
+		stop_leader "PR の本文を読めない（${PR_URL}）"
 	fi
+	printf '%s\n' "$text" | python3 -I -c "$NOTE_PY" || dfail 'PR の本文の注意を整えられない'
 }
 
-depth_line() {
-	local marked=$1 note=$2 findings=$3 pre=$4 state depth label
-	case ${note#マージの前に人間がすること: } in
-	なし) state=注意なし ;;
-	読めない（*) state=注意を読めない ;;
-	*) state=注意あり ;;
+merge_card_rows() {
+	local work=$1 marked=$2 integration=$3 after='' watch_error='' integration_note='' ci ci_result conflict_result update_result
+	ci=${CI_LEAD_LINE:-$CI_LINES}
+	ci=${ci#*: }
+	case $ci in
+	成功) ci_result=passed ;;
+	チェックなし*) ci_result=na ;;
+	判断が要る結果あり*) ci_result=decide ;;
+	*) ci_result=unchecked ;;
 	esac
-	if [[ $marked == true ]]; then
-		depth='PR の概要と本文の設計まで' label=重要のタスク
-	else
-		label=重要でない
-		if [[ $state != 注意なし ]] || ((findings >= 1 || pre >= 1)); then
-			depth='このコメントと PR の注意'
+	case $CONF_LINE in
+	'コンフリクト: MERGEABLE'*) conflict_result=passed ;;
+	*) conflict_result=unchecked ;;
+	esac
+	case $UPDATE_LINE in
+	'取り込み: 未確認'*) update_result=unchecked ;;
+	'取り込み: しない'*) update_result=na ;;
+	*) update_result=passed ;;
+	esac
+	if [[ $LINKED == false ]]; then
+		if [[ $NO_INTEGRATION == true ]]; then
+			after="このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを done にしてください。PR: $PR_URL"
 		else
-			depth='このコメントだけ'
+			after="紐付いていないので、マージのあとにタスクを done にしてほしい（または先に紐付けてほしい）。PR: $PR_URL"
+		fi
+		if [[ $WATCH_FAILED == true ]]; then
+			watch_error='紐付いていない PR の監視を登録できませんでした。ホストでセットアップを再実行してください。'
+		fi
+		if [[ $integration == true ]]; then
+			integration_note='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
 		fi
 	fi
-	printf '読む深さ: %s（%s。%s、残した指摘 %s 件、前からある不具合 %s 件）\n' "$depth" "$label" "$state" "$findings" "$pre"
+	jq -cn --slurpfile res "$work/merge-results.json" --slurpfile notes "$work/merge-notes.json" \
+		--arg ci "$ci" --arg ci_result "$ci_result" --arg conflict "$conflict_result" --arg update "$update_result" \
+		--arg after "$after" --arg watch_error "$watch_error" --arg integration "$integration_note" --argjson important "$marked" '
+		def ci_detail:
+			$ci | ltrimstr("判断が要る結果あり（") | rtrimstr("）")
+			| gsub("CANCELLED"; "取り消し") | gsub("ACTION_REQUIRED"; "操作が必要") | gsub("STALE"; "期限切れ")
+			| if length <= 40 then . else "複数の判断が要る結果" end;
+		def check($name; $result; $remaining):
+			{name: $name, result: $result, remaining: $remaining}
+			+ if ($result == "decide" or $result == "unchecked") then {scope: "this"} else {} end;
+		$notes[0] as $items
+		| {important: $important, replies: ["マージしてよい", "直してからマージ"], rows: (
+			[check("CI"; $ci_result; if $ci_result == "decide" then ci_detail
+				elif $ci_result == "unchecked" then "待つ上限を超えた"
+				elif $ci_result == "na" then "チェックなし" else "" end),
+			check("取り込み"; $update; if $update == "unchecked" then "取り込みを確認できない" else "" end),
+			check("コンフリクト"; $conflict; if $conflict == "unchecked" then "状態を確認できない" else "" end)]
+			+ $res[0].rows
+			+ [if ($items | length) > 0 then
+				check("マージ前の作業"; "unchecked"; "") + {items: [$items[] | {text: .}]}
+			  else check("マージ前の作業"; "passed"; "注意なし") end]
+			+ ([$after, $watch_error, $integration | select(length > 0) | {text: .}]
+				| if length > 0 then [check("マージのあと"; "na"; "") + {items: .}] else [] end)
+		)}'
 }
 
 write_merge_body() {
-	local body=$1 round=$2 res=$3 work=$4 note=$5 marked=$6 form=${7:-full}
+	local body=$1 round=$2 res=$3 work=$4 marked=$5 linkfail='{}' paragraph
+	if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
+		linkfail=$(decide_py linkfail "$work") || dfail '紐付けの失敗の段落を読めない'
+	fi
+	paragraph=$(jq -r '.paragraph // empty' <<<"$linkfail")
+	merge_card_rows "$work" "$marked" "$(jq -r .integration <<<"$linkfail")" >"$work/merge-card.json" ||
+		dfail 'マージの依頼の確認の行を作れない'
+	"$script_dir/squad-card" merge - <"$work/merge-card.json" >"$work/merge-card.md" ||
+		stop_leader 'マージの依頼のカードを作れない'
 	{
 		printf '[@%s](mention://member/%s) レビューと確認が済みました。PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
@@ -2391,41 +2387,22 @@ write_merge_body() {
 		printf '%s\n' "$CONF_LINE"
 		[[ -z ${UPDATE_LINE:-} ]] || printf '%s\n' "$UPDATE_LINE"
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
-		depth_line "$marked" "$note" "$(jq -r .findings_count <<<"$res")" "$(jq -r .pre_total <<<"$res")"
-		printf '%s\n' "$note"
-		printf '直さずに残した指摘: %s 件\n直すものがあれば、番号を返事に書く\n' "$(jq -r .findings_count <<<"$res")"
-		[[ $form == short ]] || jq -r '.findings[]' <<<"$res"
-		[[ $form == short ]] || jq -r '.design_findings // empty | .line, .rows[]' <<<"$res"
-		jq -r .pre_line <<<"$res"
-		jq -r '.lines[]' <<<"$res"
 		jq -r 'select((.carried // []) | length > 0) | "頼み直さなかった観点: " + ([.carried[] | "\(.key) \(.commit)"] | join("、"))' <<<"$res"
-		if [[ $LINKED == false ]]; then
-			if [[ $NO_INTEGRATION == true ]]; then
-				printf 'このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: `%s`\n' "$PR_URL"
-			else
-				printf '紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `%s`\n' "$PR_URL"
-			fi
-			if [[ $WATCH_FAILED == true ]]; then
-				printf '紐付いていない PR の監視を登録できませんでした。ホストでセットアップを再実行してください。\n'
-			else
-				printf '%s\n' "$WATCH_LINE"
-			fi
-			if [[ $NO_INTEGRATION == false ]]; then print_linkfail "$work"; fi
-		fi
+		[[ -z $WATCH_LINE ]] || printf '%s\n' "$WATCH_LINE"
+		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"
+		printf '\n'
+		cat "$work/merge-card.md"
 	} >"$body"
 }
 
 merge_request() {
-	local issue=$1 round=$2 res=$3 work=$4 marked=$5 body id note read_why checked=$MERGE_HEAD
+	local issue=$1 round=$2 res=$3 work=$4 marked=$5 body id checked=$MERGE_HEAD
 	human_of_squad
-	note=$(pr_note) || exit
+	pr_note >"$work/merge-notes.json"
+	printf '%s\n' "$res" >"$work/merge-results.json"
 	mkdir -p tmp
-	body=$(mktemp tmp/squad-review-merge.XXXXXX) || dfail '本文のファイルを作れない'
-	write_merge_body "$body" "$round" "$res" "$work" "$note" "$marked"
-	read_why=$(squad_cli_control body '[]' '[]' null "$(<"$body")") || dfail '書く本文を確認できない'
-	if [[ $read_why != ok ]]; then
-		write_merge_body "$body" "$round" "$res" "$work" 'マージの前に人間がすること: 読めない（写すと読めない本文になる）' "$marked" short
-	fi
+	body="$work/merge-body.md"
+	write_merge_body "$body" "$round" "$res" "$work" "$marked"
 	if ! read_merge_head; then
 		rm -f -- "$body"
 		stop_leader 'マージの依頼の直前に head を読めない'
@@ -2436,9 +2413,8 @@ merge_request() {
 		return 0
 	fi
 	MERGE_HEAD=$checked
-	id=$(post_request "$issue" "$post_parent" "$body")
-	state_merge_requested "$issue" "$round" "$res" "$id"
-	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
+	id=$(post_request "$issue" "$post_parent" "$body" human)
+	state_write stage "$issue" マージの判断 ▶ マージを頼む "$id"
 	printf '次の依頼: マージの依頼\n依頼: %s\n' "$id"
 }
 
@@ -2462,7 +2438,7 @@ decide_gate() {
 
 post_request() {
 	local issue=$1 parent=$2 body=$3 cleanup=${4-} id status=0 read_why
-	read_why=$(squad_cli_control body '[]' '[]' null "$(<"$body")") || dfail '書く本文を確認できない'
+	read_why=$(squad_cli_control body_file <"$body") || dfail '書く本文を確認できない'
 	if [[ $read_why != ok ]]; then
 		rm -f -- "$body"
 		[[ $cleanup != unwatch ]] || "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
@@ -2470,6 +2446,14 @@ post_request() {
 			stop_leader "書く本文の行を数えられない（${read_why}）"
 		fi
 		stop_leader "書く本文を読めない（${read_why}）"
+	fi
+	if [[ $cleanup == human ]]; then
+		if ! "$script_dir/squad-card" count --human - <"$body"; then
+			rm -f -- "$body"
+			stop_leader 'マージの依頼の本文を人間に送れない'
+		fi
+		post_merge_request "$issue" "$parent" "$body"
+		return $?
 	fi
 	id=$(post_comment_id "$issue" "$parent" "$body") || status=$?
 	rm -f -- "$body"
@@ -2479,6 +2463,22 @@ post_request() {
 		dfail 'コメントの投稿に失敗した'
 	fi
 	: >"$work/posted"
+	printf '%s\n' "$id"
+}
+
+post_merge_request() {
+	local issue=$1 parent=$2 body=$3 out id status=0
+	state_merge_stages "$issue" "$round" "$res" "$PR_URL" >&4
+	out=$("$script_dir/squad-task-post" "$issue" --status in_review --human マージの判断 --stage マージの判断 --parent "$parent" --content-file "$body") || status=$?
+	rm -f -- "$body"
+	forward_reply_parent "$status" "$out"
+	id=$(sed -n 's/^投稿: //p' <<<"$out")
+	if [[ -n $id ]]; then : >"$work/posted"; fi
+	if ((status != 0)); then
+		[[ -z $id ]] || dfail 'タスクを in_review にできない（コメントは書いた）'
+		dfail 'コメントの投稿に失敗した'
+	fi
+	[[ -n $id && $id != 未確認 ]] || dfail 'マージの依頼の ID を読めない（コメントは書いた）'
 	printf '%s\n' "$id"
 }
 

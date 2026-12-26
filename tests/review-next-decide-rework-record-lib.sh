@@ -4,7 +4,7 @@ printf '%s\0' "$SQUAD_CLI_CONTROL_PY" >"$test_dir/control-source"
 extract_py() { sed -n "/^read -r -d '' $1 <</,/^$2\$/p" "$test_dir/monitor/squad-review-next"; }
 note_source=$(
 	eval "$(extract_py NOTE_PY NOTEPY)"
-	printf '%s' "${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${NOTE_PY}"
+	printf '%s' "${SQUAD_CLI_COMMENT_LEAF_PY}"$'\n'"${NOTE_PY}"
 )
 [[ -n $note_source ]] || fail '注意を整える処理のソースを取り出せない'
 printf '%s\0' "$note_source" >"$test_dir/note-source"

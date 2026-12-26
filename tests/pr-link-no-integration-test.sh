@@ -198,11 +198,12 @@ watch_dir=$test_dir
 	run final-1
 	expect_status 0
 	body=$(posted_body)
-	[[ $(grep -c '^このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: ' <<<"$body") == 1 ]]
+	merge_card_text | python3 -I -c 'import sys; assert sys.stdin.read().count(sys.argv[1]) == 1' \
+		"このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを done にしてください。PR: $pr_url"
 	[[ $body != *'紐付けの失敗:'* && $body != *'先に紐付けてほしい'* ]]
 )
 test_dir=$watch_dir
-echo 'PASS pr-link-no-integration: B の紐付けで記録だけ消え、A は連携なしのまま decide は done の 1 行。知らせは切り替えの 1 件'
+echo 'PASS pr-link-no-integration: B の紐付けで記録だけ消え、A は連携なしのまま decide の一覧に done の案内が 1 件。知らせは切り替えの 1 件'
 new_task
 [[ $(link "$third" "$trigger") == "連携なしにしました: DEMO-4 $third" ]]
 waited_once

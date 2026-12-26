@@ -13,10 +13,12 @@ keep_final_body() {
 }
 human_instruction() { add "$1" human-1 'この指摘は直さず残してください'; }
 keep_line() { add "$1" orchestrator "残す指摘: $2 指示: $3"; }
+code_findings=$'指摘の一覧: 2 件\n- 1. 必須: a.js:3 値がずれる\n- 2. 必須: b.js:9 落ちる'
+
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -29,18 +31,17 @@ expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator claud
 echo 'PASS review-next-decide-keep: 回の ❌ がすべて残した ❌ なら、前の回つきの最終レビューの依頼に残した ❌ の行を置く'
 
 conf_line="コンフリクト: MERGEABLE head: $sha"
-depth_line() { printf '読む深さ: このコメントと PR の注意（重要でない。注意なし、残した指摘 %s 件、前からある不具合 0 件）' "$1"; }
 
 reset
 set_roster orchestrator code-reviewer qa
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
-merge_depth=$(depth_line 1)
-merge_findings=$'直さずに残した指摘: 1 件\n- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む'
+
+
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
 expect_no_calls pick-calls
@@ -49,20 +50,25 @@ echo 'PASS review-next-decide-keep: 最上位のロールのいないロール�
 reset
 set_roster orchestrator code-reviewer qa
 base_round
-result round-1 code-reviewer ❌ "$sha" なし 結果 $'指摘の一覧: 2 件\n- 1. 必須: a.js:3 値がずれる\n- 2. 必須: b.js:9 落ちる'
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
-merge_depth=$(depth_line 3)
-merge_findings=$'直さずに残した指摘: 3 件\n- demo-code-reviewer-test: ❌ を直さずに残した 2 件（指示: human-1-ok）。結果を読む\n- demo-qa-test 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
+
+
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
-echo 'PASS review-next-decide-keep: マージの依頼の残した指摘は、残した ❌ の件数（指摘の一覧があればその件数）と指示の ID を行にして数える'
+expect_merge_detail '人間の指示で ❌ を残した'
+expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
+expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
+expect_merge_numbered_detail 1 '推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
+[[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* && $(posted_body) == *'指摘 1 件（下の 1）'* ]] || fail '指摘の数と番号が表にない'
+echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件と ⚠️ の明細 1 件を一覧に置く'
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -78,21 +84,21 @@ done
 ! grep -q '効かない行: keep-ok' "$test_dir/err" || fail "効いた行に知らせを出している: $(<"$test_dir/err")"
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 human_instruction human-1-ok
 keep_line keep-old "$cr" human-1-ok
 result round-1 code-reviewer ❌ "$sha" なし 結果
+newest=$(last_id)
 run round-1
-expect_status 0
-[[ $(<"$test_dir/out") == $'次の依頼: 修正\n依頼: posted-comment' ]] || fail "前の結果を指す行が効いている: $(<"$test_dir/out")"
+expect_leader "残した ❌ の照合を待つ（code-reviewer: ${newest}）"
 grep -qxF '効かない行: keep-old 残す指摘: 回の最新の ❌ の結果を指さない' "$test_dir/err" || fail "前の結果を指す行の知らせがない: $(<"$test_dir/err")"
-echo 'PASS review-next-decide-keep: 効かない行は標準エラーに知らせ、判断は変えない。結果の返事がもう一度来たら、前の結果を指す行は効かない'
+echo 'PASS review-next-decide-keep: 前の結果を指す行があれば人間の指示との照合を待つ'
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ❌ "$sha" なし
 set_principal_pick claude-principal
@@ -108,7 +114,7 @@ echo 'PASS review-next-decide-keep: 一部だけ残した回は、残してい�
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -119,7 +125,7 @@ expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 修正\n依頼: posted-comment' ]] || fail "リーダー以外の行が効いている: $(<"$test_dir/out")"
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 human_instruction human-1-ok
@@ -132,7 +138,7 @@ echo 'PASS review-next-decide-keep: リーダー以外の作者の行と、引�
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -142,7 +148,7 @@ run round-1
 expect_leader "残す指摘: の指示が、このタスクの人間のコメントでない（code-reviewer: agent-instruction）"
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 keep_line keep-1 "$cr" no-such-comment
@@ -155,7 +161,7 @@ run round-1
 expect_leader "残す指摘: の指示が、このタスクの人間のコメントでない（code-reviewer: no-such-comment）"
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -170,7 +176,7 @@ echo 'PASS review-next-decide-keep: 同じ結果への最新の行を照合す�
 reset
 set_merge_roster
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 human_instruction human-1-ok
@@ -186,8 +192,8 @@ add retry-1 orchestrator "$(posted_body)"
 result retry-1 claude-principal ✅ "$sha" なし
 human_instruction human-2-ok
 keep_line keep-2 "$cr" human-2-ok
-merge_depth=$(depth_line 1)
-merge_findings="直さずに残した指摘: 1 件"$'\n'"- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む"
+
+
 run retry-1
 expect_merge_posted "$(merge_body retry-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" retry-1
 : >"$test_dir/posted.jsonl"
@@ -201,7 +207,7 @@ echo 'PASS review-next-decide-keep: 頼み直しとマージは最終レビュ�
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" あり
+result round-1 code-reviewer ❌ "$sha" あり 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -211,7 +217,7 @@ run round-1
 expect_posted 最終レビュー "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" あり
+result round-1 code-reviewer ❌ "$sha" あり 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 add path orchestrator 'フロー: 短縮'
@@ -223,7 +229,7 @@ echo 'PASS review-next-decide-keep: 残した ❌ は設計への指摘: あり 
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -249,7 +255,7 @@ echo 'PASS review-next-decide-keep: 最終レビューの ❌ は行で外せな
 
 reset
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -259,7 +265,7 @@ add final-1 orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-
 result final-1 claude-principal ✅ "$sha" なし
 result round-1 code-reviewer ❌ "$sha" なし 差し替えた結果
 review_round round-2 "$sha" code-reviewer qa
-result round-2 code-reviewer ❌ "$sha" なし
+result round-2 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr2=$(last_id)
 result round-2 qa ✅ "$sha" なし
 human_instruction human-2-ok
@@ -273,7 +279,7 @@ echo 'PASS review-next-decide-keep: 同じ SHA で結果が差し替わった新
 reset
 set_merge_roster
 base_round
-result round-1 code-reviewer ❌ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
 set_principal_pick claude-principal
@@ -293,7 +299,7 @@ old_final_scenario() {
 	reset
 	set_merge_roster
 	base_round
-	result round-1 code-reviewer ❌ "$sha" なし
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 	cr=$(last_id)
 	result round-1 qa ✅ "$sha" なし
 	set_principal_pick claude-principal
@@ -312,8 +318,8 @@ for kind in missing absent; do
 	result final-old claude-principal ✅ "$sha" なし
 	add final-1 orchestrator "$good"
 	result final-1 claude-principal ✅ "$sha" なし
-	merge_depth=$(depth_line 1)
-	merge_findings="直さずに残した指摘: 1 件"$'\n'"- demo-code-reviewer-test: ❌ を直さずに残した 1 件（指示: human-1-ok）。結果を読む"
+
+
 	run final-1
 	expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" final-1
 	echo "PASS review-next-decide-keep: 同じ SHA の古い最終レビューの前の回が誤記（${kind}）でも、新しい正しい最終レビューが ✅ ならマージの依頼を書く"
@@ -327,3 +333,91 @@ for kind in missing absent; do
 	expect_leader '最終レビューを認められない'
 	echo "PASS review-next-decide-keep: 同じ SHA の最新の最終レビューの前の回が誤記（${kind}）なら、古い正しい最終レビューがあっても止まる"
 done
+
+save_merge() {
+	add merge-written orchestrator "$(posted_body)" "$1"
+	: >"$test_dir/posted.jsonl"
+}
+
+for principal in present absent; do
+	reset
+	if [[ $principal == absent ]]; then set_roster orchestrator code-reviewer qa; fi
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし '明細なし'
+	cr=$(last_id)
+	result round-1 qa ✅ "$sha" なし
+	human_instruction human-1-ok
+	keep_line original-keep "$cr" human-1-ok
+	run round-1
+	expect_leader "残した ❌ の明細がない（code-reviewer: ${cr}）"
+	result round-1 code-reviewer ❌ "$sha" なし 再報告 "$code_findings"
+	newest=$(last_id)
+	run round-1
+	expect_leader "残した ❌ の照合を待つ（code-reviewer: ${newest}）"
+	keep_line keep-new "$newest" human-1-ok
+	target=round-1
+	if [[ $principal == present ]]; then
+		set_principal_pick claude-principal
+		run round-1
+		expect_posted 最終レビュー "$(keep_final_body "残した ❌: $newest 指示: human-1-ok")"
+		add final-1 orchestrator "$(posted_body)" round-1
+		: >"$test_dir/posted.jsonl"
+		in_scope=$(cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash "$root/common/monitor/squad-review-wait" scope test-issue final-1)
+		grep -qxF "照合した ❌: $newest 指示: human-1-ok" <<<"$in_scope" || fail "scope が新しい結果を指さない: $in_scope"
+		result final-1 claude-principal ✅ "$sha" なし
+		target=final-1
+	fi
+	run "$target"
+	expect_merge_posted "$(merge_body "$target" "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" "$target"
+	expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
+	expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
+	save_merge "$target"
+	run "$target"
+	expect_status 0
+	[[ $(<"$test_dir/out") == '次の依頼: 書き済み' && ! -s $test_dir/posted.jsonl ]] || fail "マージの依頼が増えた: $(<"$test_dir/out")"
+done
+echo 'PASS review-next-decide-keep: 同じ履歴で明細の再報告、照合、scope、マージの依頼の再実行までを確認する'
+
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+human_instruction human-1-ok
+keep_line keep-old "$cr" human-1-ok
+add final-old orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")" round-1
+result final-old claude-principal ✅ "$sha" なし
+result round-1 code-reviewer ❌ "$sha" なし 再報告 "$code_findings"
+newest=$(last_id)
+run final-old
+expect_leader '最終レビューの依頼と残した ❌ が合わない'
+keep_line keep-new "$newest" human-1-ok
+add final-new orchestrator "$(keep_final_body "残した ❌: $newest 指示: human-1-ok")" round-1
+in_scope=$(cd "$test_dir" && MULTICA_AGENT_ID=claude-principal bash "$root/common/monitor/squad-review-wait" scope test-issue final-new)
+grep -qxF "照合した ❌: $newest 指示: human-1-ok" <<<"$in_scope" || fail "scope が新しい結果を指さない: $in_scope"
+result final-new claude-principal ✅ "$sha" なし
+run final-new
+expect_merge_posted "$(merge_body final-new "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')" final-new
+expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
+expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
+save_merge final-new
+: >"$test_dir/status-calls"
+run final-old
+expect_leader '最終レビューの依頼と残した ❌ が合わない'
+run final-new
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' && ! -s $test_dir/posted.jsonl ]] || fail "マージの依頼が増えた: $(<"$test_dir/out")"
+echo 'PASS review-next-decide-keep: 前の最終レビューの ✅ は使わず、新しい ID を照合した回がマージを一度だけ頼む'
+
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし '必須 1 件' $'指摘の一覧: 1 件\n- 1. 必須: a.js。影響: 表示のずれ'
+cr=$(last_id)
+result round-1 qa ✅ "$sha" なし
+add instruction human-1 '表示のずれを残す'
+keep_line keep-old "$cr" instruction
+result round-1 code-reviewer ❌ "$sha" なし '必須 1 件' $'指摘の一覧: 1 件\n- 1. 必須: b.js。影響: 入力消失'
+newest=$(last_id)
+run round-1
+expect_leader "残した ❌ の照合を待つ（code-reviewer: ${newest}）"
+echo 'PASS review-next-decide-keep: 同じ必須の件数でも指摘が変わると前の指示は移らない'

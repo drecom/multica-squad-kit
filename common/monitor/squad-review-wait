@@ -37,7 +37,7 @@ done
 usage() {
 	echo '使い方: squad-review-wait watch <タスク> <きっかけのコメント> [--agent-id <起こす宛先の ID>] <ロールの ID>... | unwatch <タスク> | status <タスク> [--early <登録の親> | --timeout [<登録の親>] | --recovery-timeout <回> <ロール>] | recover <タスク> <きっかけのコメント> | retry <タスク> <きっかけのコメント> | proceed <タスク> <きっかけのコメント> | notice <タスク> <きっかけのコメント> | scope <タスク> <依頼のコメント> | report <タスク> <親のコメント> <結果のファイル> [--attachment <ファイル>]' >&2
 	echo '終了 5: proceed・recover・retry・report の親が今の実行のきっかけと合わない、または Multica が返信先を拒否した。標準出力の「返信先:」の行の ID を親にして、同じコマンドを 1 回だけやり直す' >&2
-	echo 'recover と retry の終了 3: 頼むロールのランタイムが上限に達していて、頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す' >&2
+	echo 'recover と retry の終了 3: 頼むロールのランタイムが上限に達していて、頼まずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。明細の再報告の回を決められない recover も終了 3 で、理由の行を出す' >&2
 	exit 2
 }
 
@@ -47,6 +47,16 @@ comments_of() {
 			| ($t | sub("\\.[0-9]+"; "") | sub("[+-]00:00$"; "Z") | fromdateiso8601)
 			+ ((($t | capture("\\.(?<f>[0-9]+)") | .f) // "0") | ("0." + .) | tonumber);
 		map(. + {ts: (.created_at | ts)}) | sort_by(.ts)'
+}
+
+settle_round() {
+	local comments=$1 round_id=$2 fixed=${3-} leaders
+	if [[ -z $fixed ]]; then
+		latest_round <<<"$comments"
+		return
+	fi
+	leaders=$(leaders_json) || return 1
+	squad_cli_control round_state "$comments" "$leaders" null "$round_id"
 }
 
 latest_round() {
@@ -97,11 +107,16 @@ review_runs() {
 
 recover() {
 	local issue=$1 trigger=$2 comments round round_id runs scoped role run result body name status squad
-	local candidates posted=false post_status gaps
+	local candidates posted=false post_status gaps detail
 	squad_cli_reply_parent "$issue" "$trigger" || return $?
 	comments=$(comments_of "$issue") || return 1
 	round=$(current_round "$issue" "$comments") || return 1
 	[[ -n $round ]] || { recovery_refusal '回がない'; return 0; }
+	detail=$(detail_target "$comments" "$trigger" "$(jq -r .id <<<"$round")") || return 1
+	if [[ $detail != '{}' ]]; then
+		recover_detail "$issue" "$trigger" "$detail"
+		return $?
+	fi
 	[[ $(jq '.next_ids | length' <<<"$round") == 0 ]] || { recovery_refusal '次の依頼を書き済み'; return 0; }
 	round_id=$(jq -er .id <<<"$round") || return 1
 	runs=$(squad_cli_read issue-runs "$issue") || return 1
@@ -158,6 +173,64 @@ recover() {
 	done <<<"$candidates"
 	[[ $posted == true ]] || recovery_reasons "$round" "$scoped"
 }
+
+detail_target() {
+	local leaders
+	leaders=$(leaders_json) || return 1
+	squad_cli_control detail_target "$1" "$leaders" null "$2" "$3"
+}
+
+recover_detail() (
+	local issue=$1 trigger=$2 target=$3 role origin stopped result mark name label squad body status=0 posted comments requested
+	if [[ $(jq -r '.invalid // false' <<<"$target") == true ]]; then
+		jq -r '"再報告の回を決められない（\(.name): \(.result)）"' <<<"$target"
+		return 3
+	fi
+	role=$(jq -r .role <<<"$target") origin=$(jq -r .origin <<<"$target") stopped=$(jq -r .stopped <<<"$target")
+	result=$(jq -r .result <<<"$target") mark=$(jq -r .mark <<<"$target") label=$(jq -r .name <<<"$target")
+	comments=$(comments_of "$issue") || return 1
+	squad=$(squad_for_round "$comments" "$origin") || return 1
+	if ! jq -e --arg agent "${MULTICA_AGENT_ID:-}" '.leader_id == $agent' <<<"$squad" >/dev/null; then
+		echo '再報告を頼めるのは、この回のスクワッドのリーダーです。' >&2
+		return 1
+	fi
+	target=$(detail_target "$comments" "$trigger" "$stopped") || return 1
+	requested=$(jq -r '.requested // empty' <<<"$target")
+	if [[ -n $requested ]]; then
+		recovery_refusal "${role} は依頼済み（依頼 ${requested}）"
+		return 0
+	fi
+	if [[ $(jq -r .newer <<<"$target") == true ]]; then
+		recovery_refusal '新しい結果がある'
+		return 0
+	fi
+	recovery_usage "$issue" "$role" || return $?
+	name=$(agent_name "$role") || return 1
+	mkdir -p tmp || return 1
+	recovery_watch "$issue" "$trigger" "$origin" "$role" || return 1
+	body=$(mktemp tmp/review-wait-recover.XXXXXX) || return 1
+	trap 'rm -f -- "$body"' EXIT
+	{
+		printf '[@%s](mention://agent/%s) 指摘の一覧を添えて再報告してください。\n\n' "$name" "$role"
+		printf 'レビュー結果の再報告: %s %s\n' "$origin" "$role"
+		printf '返事の待ち: 明細の再報告 %s %s %s %s\n' "$stopped" "$result" "$mark" "$label"
+		printf '止まった回: %s\n' "$stopped"
+		case $mark in
+		ng) printf '理由: 残した ❌ の明細がない（%s）\n' "$result" ;;
+		warn) printf '理由: 指摘の一覧を読めない（%s）\n' "$result" ;;
+		esac
+		printf '欠けた行: 指摘の一覧:\n'
+		printf '同じコミットで、`squad-review-wait report %s <この依頼> <結果のファイル>` で返してください。\n' "$issue"
+	} >"$body" || return 1
+	posted=$(squad_cli_reply_post "$issue" "$trigger" "$body" \
+		--idempotency-key "squad-review-recover-$origin-$role") || status=$?
+	if ((status == 5)); then
+		printf '%s\n' "$posted"
+		return 5
+	fi
+	((status == 0)) || return 1
+	jq -r '"再報告の依頼: " + .id' <<<"$posted"
+)
 
 retry() {
 	local issue=$1 trigger=$2 comments round round_id runs counts candidates squad roster views plan out err status=0 wait_line
@@ -238,7 +311,7 @@ retry_refusal() {
 }
 
 recovery_usage() {
-	local issue=$1 candidates=$2 out status=0 wait_line
+	local issue=$1 candidates=$2 out status=0 wait_line role
 	local -a ids=()
 	while IFS= read -r role; do
 		[[ -z $role ]] || ids+=("$role")
@@ -550,6 +623,11 @@ post_ready() {
 	mkdir -p tmp || return 1
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
+	case $reason in
+	'残した ❌ の明細がない（'* | '指摘の一覧を読めない（'*)
+		reason_line+=$'\n'"返事の待ち: 明細で止まった回 $(jq -r .id <<<"$round")"
+		;;
+	esac
 	printf '%s%s\n\n%s\n\n返したロール:\n%s' "$headline" "$reason_line" "待っていたロールの結果が、すべてそろいました。" "$roster" >"$body" || { rm -f -- "$body"; return 1; }
 	[[ -z $replies ]] || printf '\n%s\n' "$replies" >>"$body" || { rm -f -- "$body"; return 1; }
 	epoch=$(epoch_line "$round") || { rm -f -- "$body"; return 1; }
@@ -645,14 +723,14 @@ wait_within_deadline() {
 }
 
 settle() {
-	local issue=$1 parent=$2 round_id=$3 comments round missing epoch
+	local issue=$1 parent=$2 round_id=$3 fixed=${4-} comments round missing epoch
 	if [[ -n ${PREREAD_COMMENTS:-} ]]; then
 		comments=$PREREAD_COMMENTS
 		PREREAD_COMMENTS=''
 	else
 		comments=$(comments_of "$issue") || return 1
 	fi
-	round=$(latest_round <<<"$comments") || return 1
+	round=$(settle_round "$comments" "$round_id" "$fixed") || return 1
 	[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	if [[ -z $DECIDE_OWN ]]; then
 		missing=$(missing_of "$round") || return 1
@@ -664,7 +742,7 @@ settle() {
 		epoch=$(epoch_line "$round") || return 1
 		DECIDE_OWN=$(post_note "$issue" "$parent" "$DECIDE_MARK$epoch") || return 1
 		comments=$(comments_of "$issue") || return 1
-		round=$(latest_round <<<"$comments") || return 1
+		round=$(settle_round "$comments" "$round_id" "$fixed") || return 1
 		[[ -n $round && $(jq -r '.id // empty' <<<"$round") == "$round_id" ]] || return 0
 	fi
 	missing=$(missing_of "$round") || return 1
@@ -868,11 +946,11 @@ PY
 }
 
 settle_flow() {
-	local issue=$1 parent=$2 round_id=$3 attempt status peers_waited=false
+	local issue=$1 parent=$2 round_id=$3 fixed=${4-} attempt status peers_waited=false
 	DECIDE_OWN=''
 	DECIDE_EPOCH=''
 	for attempt in 1 2 3; do
-		if settle "$issue" "$parent" "$round_id"; then
+		if settle "$issue" "$parent" "$round_id" "$fixed"; then
 			return 0
 		else
 			status=$?
@@ -927,7 +1005,7 @@ fold_old_results() {
 }
 
 report_with_body() {
-	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest
+	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest detail stopped mark
 	shift 4
 	build_result_body "$file" "$parent" "$body" || return 1
 	if ! problem=$(squad_cli_control check_report "$parent" <"$body"); then
@@ -978,6 +1056,18 @@ report_with_body() {
 	case $kind in
 	unreadable) ;;
 	earlier)
+		detail=$(jq -c '.detail // empty' <<<"$target")
+		if [[ -n $detail ]]; then
+			stopped=$(jq -r .stopped <<<"$detail") mark=$(jq -r .mark <<<"$detail")
+			if [[ $mark == ng ]]; then
+				latest=$(squad_cli_control round_state "$comments" "$leaders" null "$stopped") || return 1
+				[[ -n $latest ]] || return 1
+				post_stop_notice "$issue" "$parent" "$latest" "$comments" "残した ❌ の照合を待つ（$(jq -r .name <<<"$detail"): ${saved}）" || status=$?
+			else
+				settle_flow "$issue" "$parent" "$stopped" 固定 || status=$?
+			fi
+			return "$status"
+		fi
 		latest=$(latest_round <<<"$comments" | jq -r '.id // empty') || latest=''
 		printf 'この結果は前の回（%s）に付けて保存しました。最新の回%sの返事ではないので、次の依頼は決めていません。\n' "$round_id" "${latest:+（${latest}）}" >&2
 		;;

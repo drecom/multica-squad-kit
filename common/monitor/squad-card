@@ -471,7 +471,8 @@ def render_merge_details(rows):
         ]
         for index, (name, label, chunk) in enumerate(page):
             row_tag = '<tr class="continues">' if index + 1 < len(page) and not page[index + 1][0] else '<tr>'
-            table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{html.escape(chunk)}</td></tr>')
+            escaped = html.escape(chunk).replace("mention://", "mention&#58;//")
+            table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{escaped}</td></tr>')
         table.append('</tbody></table>')
         yield render_card(
             "list", LIST_CSS, heading, "中身の一覧", table, replies,
@@ -498,7 +499,7 @@ def render_merge(rows, replies, important):
             continue
         labels = []
         for row in groups[result]:
-            detail = row["remaining"] if result == "na" or row["items"] else ""
+            detail = row["remaining"]
             if row["preexisting"]:
                 detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
             labels.append(f'{row["name"]}（{detail}）' if detail else row["name"])
@@ -620,7 +621,7 @@ def count_main(args):
         print("使い方: squad-card count [--human] <本文>", file=sys.stderr)
         return 2
     if human:
-        problem = human_error(args[0])
+        problem = human_error(sys.stdin.read() if args[0] == "-" else args[0])
     else:
         size = count_comment(args[0])
         problem = f"{LIMIT} 字を {size - LIMIT} 字超えています（{size} 字）" if size > LIMIT else None
@@ -640,7 +641,7 @@ def main(args):
         print("使い方: squad-card {choice|action|merge} <JSON> | squad-card count [--human] <本文>", file=sys.stderr)
         return 2
     try:
-        data = json.loads(args[1])
+        data = json.load(sys.stdin) if args == ["merge", "-"] else json.loads(args[1])
     except (ValueError, RecursionError):
         print("squad-card: JSON を読めません", file=sys.stderr)
         return 2

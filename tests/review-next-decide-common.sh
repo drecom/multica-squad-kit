@@ -12,7 +12,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
-cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-card" "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
@@ -75,6 +75,7 @@ cat >"$test_dir/monitor/squad-task-state" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/state-calls"
+if [[ ${1-} == check ]]; then exit 0; fi
 if [[ -f $dir/state-fail ]]; then cat "$dir/state-fail" >&2; exit 1; fi
 if [[ ${1-} != show ]]; then
 	[[ ! -f $dir/state-out ]] || cat "$dir/state-out"
@@ -306,10 +307,10 @@ reset() {
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"
 	printf '{"headRefOid": "%s"}\n' "$sha" >"$test_dir/head.json"
-	merge_note='マージの前に人間がすること: なし'
-	merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
-	merge_findings='直さずに残した指摘: 0 件'
-	merge_pre='前からある不具合: 0 件'
+
+
+
+
 	set_pr_body $'## 概要\n\n変更。\n\n## 注意\n\nなし\n\n## 確認\n\n確認した。'
 	printf '{"id": "rule-1"}\n監視: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
 	printf 'ロール: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
@@ -421,12 +422,12 @@ final_request_body() {
 	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\nレビュー前の検証: 定義なし\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
-merge_note='マージの前に人間がすること: なし'
-merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
-merge_findings='直さずに残した指摘: 0 件'
-merge_pre='前からある不具合: 0 件'
+
+
+
+
 merge_body() {
-	local round=$1 head=$2 line placed=false finding
+	local round=$1 head=$2 line
 	shift 2
 	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
 	local has_ci=false arg
@@ -434,32 +435,69 @@ merge_body() {
 	for line in "$@"; do
 		case $line in
 		'✅ '* | '⚠️ '* | '❌ '*)
-			if [[ $placed == false ]]; then
-				printf '%s\n%s\n' "$merge_depth" "$merge_note"
-				printf '%s\n直すものがあれば、番号を返事に書く\n' "${merge_findings%%$'\n'*}"
-				if [[ $merge_findings == *$'\n'* ]]; then
-					while IFS= read -r finding; do
-						[[ ! $finding =~ ^-\ demo-(.+)-test\  ]] || finding+=$(link_of "${BASH_REMATCH[1]}")
-						printf '%s\n' "$finding"
-					done <<<"${merge_findings#*$'\n'}"
-				fi
-				printf '%s\n' "$merge_pre"
-				placed=true
-			fi
+			case $line in
+			*demo-code-reviewer-test:*) printf 'カードの確認名: コード\n' ;;
+			*demo-qa-test:*) printf 'カードの確認名: 実機確認\n' ;;
+			*demo-claude-principal-test:*) printf 'カードの確認名: 最終レビュー\n' ;;
+			esac
 			;;
+		'紐付いていないので、'*) printf 'カードの確認名: マージのあと\n' ;;
+		*) printf '%s\n' "$line" ;;
 		esac
-		printf '%s\n' "$line"
 		case $line in
 		'コンフリクト: '*) [[ $has_ci == true ]] || printf 'CI %s: 成功\n' "$head" ;;
 		esac
 	done
 }
+
+merge_outside() {
+	awk '/^```/ {in_card = !in_card; next} !in_card && NF'
+}
+
+merge_card_text() {
+	posted_body | python3 -I -c 'from html import unescape; import re, sys; print("".join(unescape(text) for text in re.findall(r"<td class=\"item-text\">(.*?)</td>", sys.stdin.read())))'
+}
+
+expect_merge_detail() {
+	local text
+	text=$(merge_card_text)
+	[[ $text == *"$1"* ]] || fail "カードの中身がない: $1 / $text"
+}
+
+expect_merge_numbered_detail() {
+	local number=$1 expected=$2
+	posted_body | python3 -I -c '
+import html
+import re
+import sys
+
+number, expected = sys.argv[1:]
+items = []
+for label, text in re.findall(r"<td class=\"item-number\">([^<]*)</td><td class=\"item-text\">(.*?)</td>", sys.stdin.read()):
+    if label == number:
+        items.append(html.unescape(text))
+    elif label == number + " 続き" and items:
+        items[-1] += html.unescape(text)
+assert expected in items, (number, expected, items)
+' "$number" "$expected"
+}
+
+expect_merge_content() {
+	local expected=$1 actual name
+	actual=$(posted_body)
+	[[ $(merge_outside <<<"$actual") == "$(awk '!/^カードの確認名: /' <<<"$expected")" ]] ||
+		fail "カードの外の行が違う: $actual"
+	[[ $(grep -c 'data-squad-card="merge"' <<<"$actual") == 1 ]] || fail '判断の表は 1 枚必要'
+	"$root/common/monitor/squad-card" count --human "$actual" || fail '人間へ書けない本文'
+	while IFS= read -r name; do
+		[[ $actual == *"$name"* ]] || fail "カードの確認名がない: $name"
+	done < <(sed -n 's/^カードの確認名: //p' <<<"$expected")
+}
+
 expect_merge_posted() {
 	expect_status 0
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
-	local actual
-	actual=$(posted_body)
-	[[ $actual == "$1" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$1" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
+	expect_merge_content "$1"
 	jq -e --arg parent "${2-round-1}" '.args | index("--parent") as $i | .[$i + 1] == $parent' "$test_dir/posted.jsonl" >/dev/null || fail "返信先が違う: $(<"$test_dir/posted.jsonl")"
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	expect_calls status-calls 'issue status test-issue in_review'

@@ -297,3 +297,85 @@ for other in U N; do
 	status_is
 	[[ $status_output == "$guide"*"$retry"* ]] || fail "status: $status_output"
 done
+
+sha=0123456789abcdef0123456789abcdef01234567
+detail_case() {
+	local failed_role=$1 round=$2 stopped=$3 mark=$4 missing=$5 stopped_role=${6-$b}
+	new_round
+	jq --arg sha "$sha" '.[0].id = "round-1" | .[0].content += "\n確認するコミット: " + $sha' "$test_dir/comments.json" >"$test_dir/comments.next"
+	mv "$test_dir/comments.next" "$test_dir/comments.json"
+	post_as orchestrator round-1 "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n返事を待つロール: [@qa](mention://agent/%s)\n前の回: round-1' "$sha" "$b")"
+	jq '.[-1].id = "final-1"' "$test_dir/comments.json" >"$test_dir/comments.next"
+	mv "$test_dir/comments.next" "$test_dir/comments.json"
+	if [[ $stopped != final-1 ]]; then
+		post_as orchestrator final-1 "$(printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n返事を待つロール: [@qa](mention://agent/%s)\nコミットが合わず頼み直すロール: qa\n前の回: final-1' "$sha" "$stopped_role")"
+		jq '.[-1].id = "retry-1"' "$test_dir/comments.json" >"$test_dir/comments.next"
+		mv "$test_dir/comments.next" "$test_dir/comments.json"
+	fi
+	local checked=$sha
+	[[ $missing != commit ]] || checked=deadbeef
+	post_as "$failed_role" "$round" "$(printf '/note\n%s role: 明細がない\n設計への指摘: なし\n確認したコミット: %s\n返事の回: %s' "$mark" "$checked" "$round")"
+	detail_result=$(jq -r '.[-1].id' "$test_dir/comments.json")
+	if [[ $mark == ❌ ]]; then detail_reason='残した ❌ の明細がない'; else detail_reason='指摘の一覧を読めない'; fi
+	if [[ $round != "$stopped" ]]; then
+		post_as "$stopped_role" "$stopped" "$(printf '/note\n✅ qa: 通った\n設計への指摘: なし\n確認したコミット: %s\n返事の回: %s' "$sha" "$stopped")"
+	fi
+	post_as "$stopped_role" "$stopped" "$(printf '返事がそろいました。\n次の依頼を決められません: %s（%s: %s）\n返事の待ち: 明細で止まった回 %s' "$detail_reason" "$failed_role" "$detail_result" "$stopped")"
+	detail_stop=$(jq -r '.[-1].id' "$test_dir/comments.json")
+}
+
+detail_ask_once() {
+	local role=$1 round=$2 stopped=$3 output request body
+	output=$(leader recover test-issue "$detail_stop")
+	[[ $output == '再報告の依頼: '* ]] || fail "明細の recover: $output"
+	request=${output#再報告の依頼: }
+	body=$(jq -r --arg id "$request" '.[] | select(.id == $id) | .content' "$test_dir/comments.json")
+	[[ $body == *"レビュー結果の再報告: $round $role"* && $body == *"止まった回: $stopped"* &&
+		$body == *"$detail_reason"* && $body == *'欠けた行: 指摘の一覧:'* ]] || fail "明細の依頼が違う: $body"
+	output=$(leader recover test-issue "$detail_stop")
+	[[ $output == '再報告を頼まない: '* && $(comment_count "レビュー結果の再報告: $round $role") == 1 ]] ||
+		fail "明細の再報告が重なった: $output"
+	detail_request=$request
+}
+
+detail_case "$a" round-1 retry-1 ❌ none
+label='11-9 頼み直した最終レビューから、書き済みの元の回に明細を一度だけ頼む'
+detail_ask_once "$a" round-1 retry-1
+printf '確認したコミット: %s\n❌ code: 必須 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 必須: x。影響: 値がずれる\n' "$sha" >"$test_dir/readable.md"
+report_as "$a" "$detail_request" R >"$test_dir/report-output" 2>&1 || fail "再報告が失敗: $(<"$test_dir/report-output")"
+[[ $(comment_count '残した ❌ の照合を待つ（') == 1 && ! -s $test_dir/decide-calls ]] || fail '照合待ちの前に次の依頼を決めた'
+jq -e --arg parent "$detail_request" 'any(.[]; .parent_id == $parent and (.content | contains("返事の回: round-1")))' "$test_dir/comments.json" >/dev/null ||
+	fail '元の回への再報告にならない'
+echo 'PASS review-wait: 以前の回の ❌ の明細の再報告は、元の回に保存して照合待ちを知らせる'
+
+detail_case "$b" final-1 retry-1 ⚠️ none "$a"
+label='11-9 最終レビュー自身の ⚠️ の明細が返ると、止まった回を一度だけ決め直す'
+detail_ask_once "$b" final-1 retry-1
+post_as orchestrator retry-1 "$(printf '確認するコミット: %s\n返事を待つロール: [@qa](mention://agent/%s)\n観点: qa（テスト）' "$sha" "$a")"
+printf '確認したコミット: %s\n⚠️ qa: 推奨 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 推奨: x。影響: 値がずれる\n' "$sha" >"$test_dir/readable.md"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/decide-calls"\n' "$test_dir" >"$test_dir/monitor/squad-review-next"
+report_as "$b" "$detail_request" R >"$test_dir/report-output" 2>&1 || fail "再報告が失敗: $(<"$test_dir/report-output")"
+report_as "$b" "$detail_request" R >"$test_dir/report-output" 2>&1 || fail "同じ再報告が失敗: $(<"$test_dir/report-output")"
+[[ $(<"$test_dir/decide-calls") == 'decide test-issue retry-1' ]] || fail '止まった回の decide が 1 回でない'
+jq -e --arg parent "$detail_request" 'any(.[]; .parent_id == $parent and (.content | contains("返事の回: final-1")))' "$test_dir/comments.json" >/dev/null ||
+	fail '最終レビューの回への再報告にならない'
+post_as "$b" "$detail_request" "$(printf 'マージの依頼: %s\n前の回: retry-1' "$sha")"
+(
+	source "$root/common/monitor/squad-cli-lib"
+	squad_cli_control analyze "$(<"$test_dir/comments.json")" '["orchestrator"]' null retry-1
+) | jq -e 'any(.controls[]; .kind == "merge" and .prev == "retry-1" and .written)' >/dev/null ||
+	fail '再報告のロールが決めた制御記録を数えない'
+echo 'PASS review-wait: 最終レビューの ⚠️ を結果の回に保存し、止まった回を決め直す'
+
+for mismatch in role commit; do
+	role=$b
+	[[ $mismatch != role ]] || role=$a
+	detail_case "$role" final-1 final-1 ⚠️ "$mismatch"
+	label="11-9 再報告の回と $mismatch が合わない"
+	before=$(jq -s length "$test_dir/posted.jsonl")
+	recovery_status=0
+	output=$(in_dir env MULTICA_AGENT_ID=orchestrator bash "$script" recover test-issue "$detail_stop") || recovery_status=$?
+	[[ $recovery_status == 3 && $output == "再報告の回を決められない（$role: ${detail_result}）" ]] || fail "recover の結果: $output / $recovery_status"
+	[[ $(jq -s length "$test_dir/posted.jsonl") == "$before" ]] || fail '合わないのに再報告を頼んだ'
+done
+echo 'PASS review-wait: 結果の回にロールがいないかコミットが違うと、再報告を頼まずに止まる'

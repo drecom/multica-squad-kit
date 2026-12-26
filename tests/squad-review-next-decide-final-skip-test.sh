@@ -144,7 +144,7 @@ reset
 setup_final
 review_round round-2 "$new" code-reviewer qa
 result round-2 code-reviewer ✅ "$new" なし 結果 "$(judge_line "$sha" "$new" コメント)"
-result round-2 qa ❌ "$new" なし
+result round-2 qa ❌ "$new" なし 結果 $'指摘の一覧: 1 件\n- 1. 必須: 表示。影響: 入力が消える'
 qa_ng=$(jq -r '.[-1].id' "$test_dir/comments.json")
 add human-keep human-1 'この指摘は直さず残してください'
 add keep-1 orchestrator "残す指摘: ${qa_ng} 指示: human-keep"

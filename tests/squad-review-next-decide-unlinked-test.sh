@@ -136,7 +136,7 @@ run final-1
 expect_status 0
 body=$(posted_body)
 [[ $body == "[@Owner]"*'マージの依頼: '* ]] || fail "マージの依頼を書いていない: $body"
-[[ $body == *'紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `'"$pr_url"'`'* ]] || fail "紐付けの依頼の行がない: $body"
+expect_merge_detail "マージのあとにタスクを done にしてほしい（または先に紐付けてほしい）。PR: $pr_url"
 [[ $body == *$'\n紐付けの失敗: PR をタスクに紐付けられなかった。\n404 で待ち切れなかったため、連携を確認してほしい。'* ]] || fail "紐付けの失敗の段落がない: $body"
 expect_call_has pr-watch-calls 'link-check test-issue final-1'
 expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'
@@ -148,7 +148,7 @@ printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 run final-1
 expect_status 0
 body=$(posted_body)
-[[ $(grep -c '^このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: ' <<<"$body") == 1 ]]
+expect_merge_detail "このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを done にしてください。PR: $pr_url"
 [[ $(grep -E '^(コンフリクト|CI )' <<<"$body") == "$plain_lines" ]]
 [[ $body != *'紐付けの失敗:'* && $body != *'先に紐付けてほしい'* && $body != *'ワークスペースの設定'* ]]
 expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'

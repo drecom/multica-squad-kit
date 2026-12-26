@@ -42,11 +42,10 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-original=$(reply_id code-reviewer round-1)
-body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n直すものがあれば、番号を返事に書く\n- demo-code-reviewer-test 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる（元の結果: ['"$original"'](#comment-'"$original"$')）\n'* ]] || fail "残した指摘が載らない: $body"
-[[ $body == *'残した指摘 1 件'* ]] || fail "読む深さに残した指摘が入らない: $body"
-echo 'PASS review-next-decide-retained: 変えない と決めた設計への指摘は、再確認で ✅ になってもマージの依頼に件数・行・読む深さ・元の結果で載る'
+expect_merge_detail '推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
+[[ $(posted_body) == *'コード</th><td>指摘 1 件（下の 1）'* ]] || fail '前の結果の群と番号がない'
+echo 'PASS review-next-decide-retained: 変えないと決めた設計への指摘は、再確認が ✅ でも前の結果の一覧に残る'
+
 
 reset
 base_round
@@ -73,8 +72,8 @@ result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "同じ指摘を重ねて数えた: $body"
-[[ $(grep -c '1. 推奨: a.js:3' <<<"$body") == 1 ]] || fail "同じ指摘の行が重なった: $body"
+[[ $body == *'指摘 1 件（下の '* ]] || fail "同じ指摘を重ねて数えた: $body"
+[[ $(grep -c '推奨: a.js:3' <<<"$body") == 1 ]] || fail "同じ指摘の行が重なった: $body"
 echo 'PASS review-next-decide-retained: 最新の結果にもある同じ指摘は重ねて数えない'
 
 reset
@@ -139,7 +138,7 @@ result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 2 件\n'* ]] || fail "番号の繰り上がりで件数がずれた: $body"
+[[ $body == *'コード（前の結果）</th><td>指摘 1 件'* ]] || fail "番号の繰り上がりで件数がずれた: $body"
 [[ $(grep -c 'b.js:9' <<<"$body") == 1 ]] || fail "繰り上がった同じ指摘が重なった: $body"
 [[ $(grep -c 'a.js:3' <<<"$body") == 1 ]] || fail "初回だけの指摘が載らない: $body"
 echo 'PASS review-next-decide-retained: 番号が繰り上がっても、同じ指摘はロールと本文で 1 件に数える'
@@ -158,7 +157,8 @@ result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n前からある不具合: 1 件（demo-code-reviewer-test 1 件）\n'* ]] || fail "前からある不具合を重ねて数えた: $body"
+[[ $body == *'<th scope="row">コード</th><td>指摘 1 件（下の 1） 前からある不具合 1 件</td>'* &&
+	$(grep -c '前からある不具合' <<<"$body") == 1 ]] || fail "前からある不具合を重ねて数えた: $body"
 echo 'PASS review-next-decide-retained: 前からある不具合は、過去の結果から重ねて数えない'
 
 reset
@@ -174,7 +174,7 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "設計を変えた指摘が残った、または変えない指摘が消えた: $body"
+[[ $body == *'指摘 1 件（下の '* ]] || fail "設計を変えた指摘が残った、または変えない指摘が消えた: $body"
 echo 'PASS review-next-decide-retained: 設計を変えて直した指摘は残さず、変えない指摘だけを引き継ぐ'
 reset
 no_principal
@@ -189,7 +189,7 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 0 件\n'* ]] || fail "設計を変えて直した指摘が残った: $body"
+[[ $body != *'data-squad-card="list"'* ]] || fail "設計を変えて直した指摘が残った: $body"
 echo 'PASS review-next-decide-retained: すべて設計を変えて直したときは、残した指摘が 0 件になる'
 
 reset
@@ -205,7 +205,7 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "設計のロールでない扱いの行を読んだ: $body"
+[[ $body == *'指摘 1 件（下の '* ]] || fail "設計のロールでない扱いの行を読んだ: $body"
 echo 'PASS review-next-decide-retained: 設計のロールでない作者の扱いの行は読まない'
 
 reset
@@ -221,7 +221,7 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "回していない指摘を数えた: $body"
+[[ $body == *'指摘 1 件（下の '* ]] || fail "回していない指摘を数えた: $body"
 [[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "回していない指摘が載った: $body"
 echo 'PASS review-next-decide-retained: 回していない指摘は、マージの依頼に載せない'
 
@@ -238,7 +238,7 @@ all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
 body=$(posted_body)
-[[ $body == *$'\n直さずに残した指摘: 1 件\n'* ]] || fail "変えない 1 件が数えられない: $body"
+[[ $body == *'指摘 1 件（下の '* ]] || fail "変えない 1 件が数えられない: $body"
 [[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "変えない の指摘が載らないか、設計を変えた指摘が載った: $body"
 echo 'PASS review-next-decide-retained: 要約にない番号の指摘があっても、変えない の 1 件が載る'
 
