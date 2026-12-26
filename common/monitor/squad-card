@@ -263,7 +263,9 @@ def human_error(body):
         if not line:
             link_failure = False
             continue
-        if ATTACHMENT_LINE.match(head_text(line)):
+        note = NOTE_LINE.match(line) if number == 1 else None
+        attachment_text = line[note.end():] if note else line
+        if ATTACHMENT_LINE.match(head_text(attachment_text)):
             return f"{number} 行目: カードの外に添付を指す行があります"
         fence = fence_open(line)
         if fence:

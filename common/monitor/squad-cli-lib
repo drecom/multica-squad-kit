@@ -4156,7 +4156,7 @@ def read_lines(content, verdicts=None):
 
 HUMAN_OUTSIDE_LINE_HEADS = tuple(map(re.escape, FIXED_LINE_HEADS + (
     "コンフリクト:", "取り込み:", "head の取り込み:", "監視:", "致命的な問題:",
-))) + (r"CI(?: [0-9a-fA-F]{40}| 不明)?:", r"最終レビューなし（短縮フロー）\Z")
+))) + (r"CI(?: (?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40}|不明))?:", r"最終レビューなし（短縮フロー）\Z")
 HUMAN_OUTSIDE_LINE = re.compile("|".join(HUMAN_OUTSIDE_LINE_HEADS))
 SQUADCLICOMMENTLEAFPY
 

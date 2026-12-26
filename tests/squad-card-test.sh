@@ -221,11 +221,14 @@ echo 'PASS card: 300 字で通り、固定の行と表と指摘を除き、囲�
 outer=$'関係者への結論\nマージの依頼: abcdef0\n前の回: round-1\nCI: 未確認\nCI 不明: 未確認\nCI 0123456789abcdef0123456789abcdef01234567: 成功\nコンフリクト: なし\n取り込み: しない\nhead の取り込み: base の取り込みだけ\n最終レビューなし（短縮フロー）\n監視: 登録した\n致命的な問題: 対応が要る\n\n紐付けの失敗: PR を紐付けられなかった\n監視: 登録した\nGitHub 連携を確認する\n\n'
 expect_count 0 '' --human "$outer$(<"$test_dir/action.md")"
 expect_count 0 '' --human "$outer$(<"$test_dir/action.md")"$'\n\n'"$(<"$test_dir/two.md")"
+expect_count 0 '' --human $'結論\nCI abcdef0: 失敗なし\n'"$(<"$test_dir/action.md")"
 expect_count 1 '外に置けない文' --human "${outer}別の説明"$'\n'"$(<"$test_dir/action.md")"
 expect_count 1 '外に置けない文' --human $'結論\nCI の説明: 結果は以下\n'"$(<"$test_dir/action.md")"
-expect_count 1 '外に置けない文' --human $'結論\nCI abcdef0: 成功\n'"$(<"$test_dir/action.md")"
+expect_count 1 '外に置けない文' --human $'結論\nCI abcdef01: 失敗なし\n'"$(<"$test_dir/action.md")"
 expect_count 1 '添付を指す行' --human "添付: x.md"$'\n'"$(<"$test_dir/action.md")"
 expect_count 1 '添付を指す行' --human "$outer"$'成果物: 添付 x.md\n'"$(<"$test_dir/action.md")"
+expect_count 1 '添付を指す行' --human $'/note 成果物: 添付 x.md\n'"$(<"$test_dir/action.md")"
+expect_count 1 '添付を指す行' --human $'/note\t添付: x.md\n'"$(<"$test_dir/action.md")"
 expect_count 1 '添付を指す行' --human $'結論\n紐付けの失敗: 例\n添付: x.md\n'"$(<"$test_dir/action.md")"
 expect_count 1 'data-squad-card' --human $'結論\n```html\n<div>カード</div>\n<div data-squad-card="action"></div>\n```'
 expect_count 1 'data-squad-card' --human $'```html\n<div title=\x27data-squad-card="action"\x27></div>\n```'
