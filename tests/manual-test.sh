@@ -105,7 +105,7 @@ assert '共通スキル squad-handoff を更新する' not in manual
 assert '| 共通スキルのバージョン X を置く |' in manual
 
 top = changelog.split('\n## ')[1]
-assert top.startswith('次のバージョン')
+assert top.split('\n', 1)[0] in ('次のバージョン', (root / 'VERSION').read_text().strip())
 for needle in ('squad-handoff-v<主>-<副>-<修正>', '再実行だけである', '書き直さない', '自作のスクリプトや手順は', '--skill-only'):
     assert needle in top, needle
 PY

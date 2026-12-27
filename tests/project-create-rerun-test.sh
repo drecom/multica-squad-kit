@@ -72,7 +72,7 @@ done
 jq -es '[.[]|select(.[0:3]==["agent","skills","set"])|.[3]]|sort==["pc-old","pc-prev","pc-twice"]' "$TEST_DB/calls" >/dev/null
 [[ $(cat "$TEST_DB/pc-role-changed") == 3 && ! -s $TEST_DB/pc-role-failures ]]
 jq -es --arg name "squad-handoff-$(sed 's/\./-/g' "$root/VERSION")" '(.[]|select(.id=="handoff-a")|.name)==$name' "$TEST_DB"/skills/handoff.json >/dev/null
-grep -q 'ロールの付け替え.*このホストのロール 3 件を squad-handoff-v1-9-1 に付け替えました' "$test_dir/out"
+grep -q 'ロールの付け替え.*このホストのロール 3 件を squad-handoff-v1-10-0 に付け替えました' "$test_dir/out"
 echo 'PASS project: 同じホストのほかのプロジェクトのロールは共通スキルだけを今のバージョンに替え、ほかのスキルを残し、別のホスト・別の人・アーカイブ済み・共通スキルのないロールには触れない'
 
 TEST_PC_ROLES=yes run
