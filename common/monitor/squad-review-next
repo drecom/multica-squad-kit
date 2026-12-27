@@ -1291,8 +1291,8 @@ def visible_lines(lines, kinds, paragraphs):
         start = end
 
 
-def section(body):
-    found = False
+def note_sections(body):
+    items = None
     lines = split_comment_lines(body)
     parser = BlockParser(lines, footnote=True, table=True, math=True)
     kinds = parser.run(record_states=False)
@@ -1300,8 +1300,8 @@ def section(body):
     rows = zip(lines, kinds)
     for is_code, group in groupby(rows, key=lambda row: row[1][1] in CODE_LINES):
         if is_code:
-            if found:
-                yield "\n".join(line for line, _ in group)
+            if items is not None:
+                items.append("\n".join(line for line, _ in group))
             continue
         setext = []
         for line, (outer, kind) in group:
@@ -1318,19 +1318,24 @@ def section(body):
                     heading = (1 if line.lstrip().startswith("=") else 2, "\n".join(setext))
                     setext.clear()
             if heading and heading[0] <= 2:
-                if found:
-                    return
-                found = heading == (2, "注意")
+                if items is not None:
+                    yield items
+                items = [] if heading == (2, "注意") else None
                 continue
-            if found:
+            if items is not None:
                 if kind != "html":
                     line = BULLET.sub("", line, count=1)
                 if line.strip():
-                    yield line.strip()
+                    items.append(line.strip())
+    if items is not None:
+        yield items
 
 
-lines = list(section(sys.stdin.read()))
-print(json.dumps([] if lines in (["なし"], ["なし。"]) else lines, ensure_ascii=False))
+notes = []
+for items in note_sections(sys.stdin.read()):
+    if items not in (["なし"], ["なし。"]):
+        notes.extend(items)
+print(json.dumps(notes, ensure_ascii=False))
 NOTEPY
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"

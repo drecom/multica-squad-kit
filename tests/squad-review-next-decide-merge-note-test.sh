@@ -10,6 +10,12 @@ note_case $'## 注意\n\n## 確認\n確認だけ'
 note_case $'## 注意\nなし'
 note_case $'## 注意\nなし。'
 
+note_case $'## 注意\nなし\n\n## 確認\n- 一覧から除く作業\n\n注意\n---\n- 設定を確認する\n\n## 注意 ###\n- 結果を記録する' \
+	'設定を確認する' '結果を記録する'
+[[ $(merge_card_text) == '設定を確認する結果を記録する' && $(posted_body) == *'PR の「注意」2 項目（下の一覧）'* ]] ||
+	fail '複数の注意の内容・順序・件数が合わない'
+echo 'PASS review-next-decide: 先頭の注意が「なし」でも、後の注意の作業を本文順に表示する'
+
 reset
 set_roster orchestrator code-reviewer qa security-reviewer
 set_changed_files README.md
