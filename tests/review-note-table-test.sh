@@ -46,6 +46,10 @@ def run_note(body):
         with contextlib.redirect_stdout(output):
             try:
                 exec(note_code, {})
+            except ValueError as error:
+                if str(error) != "閉じない HTML コメント":
+                    raise
+                return None
             except SystemExit as error:
                 assert error.code == 0, f"NOTE_PY が失敗した: {error.code}"
     finally:

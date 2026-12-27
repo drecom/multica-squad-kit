@@ -1280,7 +1280,14 @@ def visible_lines(lines, kinds, paragraphs):
                     parts.extend((text[offset:left], "\n" * text.count("\n", left, right)))
                     offset = right
                 parts.append(text[offset:])
-                lines[start:end] = "".join(parts).split("\n")
+                visible = "".join(parts).split("\n")
+                for index, line in enumerate(visible, start):
+                    outer, kind = kinds[index]
+                    prefix, opening, _ = lines[index].partition("<!--")
+                    if (outer is not None and kind == "html" and opening and not head_text(prefix)
+                            and line.rstrip(" \t") == prefix.rstrip(" \t")):
+                        line = ""
+                    lines[index] = line
         start = end
 
 
