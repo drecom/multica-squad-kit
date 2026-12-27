@@ -71,4 +71,7 @@ output=$(cd "$test_dir" && bash "$script" unlinked-check test-issue orchestrator
 [[ $output != *'返信先:'* ]]
 api_once
 assert_jq -s '[.[] | select(.body | startswith("/note\n紐付けの試み直し:"))] | length == 1 and (.[0].args | (index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
+assert_jq -s '[.[] | select(.body | contains("CI の失敗を検出しました。"))] |
+	length == 1 and (.[0].body | contains("失敗の詳細は PR のチェックで確認してください。"))
+	and (.[0].args | index("--attachment") == null)' "$test_dir/posted.jsonl"
 echo 'PASS unlinked-check: 保存した返信先で書く経路は、きっかけと合わなくても照合せず、5 も返信先の行も出さない'

@@ -95,6 +95,8 @@ touch "$test_dir/post-fail"
 run final-1
 expect_failure 'コメントの投稿に失敗した'
 expect_no_calls status-calls
+expect_call_lacks state-calls 'stage test-issue'
+expect_call_lacks state-calls 'now test-issue'
 echo 'PASS review-next-decide: 書けないときはタスクの状態を変えない'
 
 dv_approved() { add dv-approved orchestrator $'設計を確認しました。\n設計の確認: 通った claude-principal 0123456789ab' ""; }

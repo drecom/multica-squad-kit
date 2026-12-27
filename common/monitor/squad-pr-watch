@@ -818,8 +818,9 @@ ci_handled() {
 	' <<<"$1" >/dev/null
 }
 
-ci_check() {
+ci_check() (
 	local issue=$1 id=$2 monitor_id=$3 task thread pr_url pr checks failures head short comments body runs active cuts names role name agent squad handoffs notice
+	local attachment='' base details post_status=0
 	local mode=${4:-watch} trigger=${5-} full_head=${6:-0} data recovery='' monitor_status=0 display_head
 	if ! task=$(squad_cli_read issue-get "$issue"); then
 		echo 'CI の監視ロールを読めない' >&2
@@ -939,17 +940,29 @@ ci_check() {
 	fi
 	mkdir -p tmp
 	body=$(mktemp tmp/pr-watch-ci-result.XXXXXX)
-	trap "$(printf 'rm -f -- %q' "$body")" EXIT
-	{
+	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
+	base=$(
 		printf 'head: %s\nCI の失敗を検出しました。\n' "$short"
 		if [[ -n $notice ]]; then printf '\n%s\n' "$notice"; fi
 		ci_recovery_notice "$recovery"
-		printf '\nPR: %s\n\n失敗したチェック:\n' "$pr_url"
-		jq -r '.[] | "- " + .' <<<"$failures"
-	} >"$body"
-	SQUAD_KIT_REVIEW_REPORT_PARENT="$thread" multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
-	rm -f "$body"
-	trap - EXIT
+		printf '\nPR: %s\n' "$pr_url"
+	)
+	details=$(jq -r '.[] | "- " + .' <<<"$failures")
+	if [[ $mode == watch ]] && ! squad_cli_reply_parent "$issue" "$thread" >/dev/null; then
+		printf '%s\n失敗の詳細は PR のチェックで確認してください。\n' "$base" >"$body"
+		"${PR_WATCH_SCRIPT%/*}/squad-card" count - <"$body"
+		SQUAD_KIT_REVIEW_REPORT_PARENT="$thread" multica issue comment add "$issue" --parent "$thread" --content-file "$body" --output table >/dev/null
+	else
+		attachment=$(printf '失敗したチェック:\n%s\n' "$details" | squad_cli_write_attachment ci-monitor-failed-checks.txt) || return 1
+		printf '%s\n成果物: 添付 ci-monitor-failed-checks.txt\n' "$base" >"$body"
+		squad_cli_agent_reply "$issue" "$thread" "$body" --attachment "$attachment" >/dev/null || post_status=$?
+		if ((post_status == 2)); then
+			printf '%s\n添付なし: 検査に通らないため。PR のチェックを確認してください。\n' "$base" >"$body"
+			squad_cli_agent_reply "$issue" "$thread" "$body" >/dev/null
+		elif ((post_status != 0)); then
+			return "$post_status"
+		fi
+	fi
 	if [[ $mode == now ]]; then
 		ci_record "CI ${display_head}: 失敗あり"
 	elif [[ -n $notice ]]; then
@@ -957,7 +970,7 @@ ci_check() {
 	else
 		ci_record "CI ${display_head}: 失敗を記録した" "$recovery"
 	fi
-}
+)
 
 ci_held() {
 	local issue=$1 trigger=$2 task thread pr_url pr head short failures comments received body data post post_status

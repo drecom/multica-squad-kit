@@ -6,7 +6,7 @@ here=$(dirname "${BASH_SOURCE[0]}")
 source "$here/squad-cli-lib"
 
 usage() {
-	echo '使い方: squad-task-post <タスク> --status <状態> --content-file <ファイル> [--parent <コメントの ID>] [--human <すること> --stage <工程>]' >&2
+	echo '使い方: squad-task-post <タスク> --status <状態|keep> --content-file <ファイル> [--parent <コメントの ID>] [--human <すること> --stage <工程>] [--attachment <ファイル>] [--idempotency-key <キー>]' >&2
 	echo '--status in_review のときは --human と --stage が要ります' >&2
 	exit 2
 }
@@ -17,9 +17,11 @@ file=
 parent=
 human=
 stage=
+attachment=
+idempotency_key=
 while (($# > 0)); do
 	case $1 in
-	--status | --content-file | --parent | --human | --stage)
+	--status | --content-file | --parent | --human | --stage | --attachment | --idempotency-key)
 		(($# >= 2)) && [[ -n $2 ]] || usage
 		case $1 in
 		--status) [[ -z $state ]] || usage; state=$2 ;;
@@ -27,6 +29,8 @@ while (($# > 0)); do
 		--parent) [[ -z $parent ]] || usage; parent=$2 ;;
 		--human) [[ -z $human ]] || usage; human=$2 ;;
 		--stage) [[ -z $stage ]] || usage; stage=$2 ;;
+		--attachment) [[ -z $attachment ]] || usage; attachment=$2 ;;
+		--idempotency-key) [[ -z $idempotency_key ]] || usage; idempotency_key=$2 ;;
 		esac
 		shift 2 ;;
 	-*) usage ;;
@@ -38,20 +42,33 @@ while (($# > 0)); do
 done
 [[ -n $task && -n $state && -n $file ]] || usage
 case $state in
-todo | in_progress | in_review | done | blocked | backlog | cancelled) ;;
-*) echo "状態は todo・in_progress・in_review・done・blocked・backlog・cancelled のどれかにしてください: $state" >&2; usage ;;
+todo | in_progress | in_review | done | blocked | backlog | cancelled | keep) ;;
+*) echo "状態は todo・in_progress・in_review・done・blocked・backlog・cancelled・keep のどれかにしてください: $state" >&2; usage ;;
 esac
+if [[ -n $human && ( -n $attachment || $state == keep ) ]]; then
+	echo '--human と --attachment または --status keep は一緒に使えません' >&2
+	usage
+fi
 [[ -z $human ]] || [[ -n $stage ]] || usage
 [[ -z $stage ]] || [[ -n $human ]] || usage
 [[ $state != in_review || -n $human ]] || { echo '--status in_review には --human と --stage が要ります' >&2; usage; }
 [[ -z $human ]] || "$here/squad-task-state" check "$stage" "$human" || exit 2
 [[ -f $file && -r $file && -s $file ]] || { echo "コメントのファイルを読めないか、空です: $file" >&2; usage; }
 
-before=$(squad_cli_read issue-get "$task" | jq -er .status) || { echo "タスクの状態を読めません: $task" >&2; exit 1; }
+post_args=()
+[[ -z $idempotency_key ]] || post_args+=(--idempotency-key "$idempotency_key")
+if [[ -n $attachment ]]; then
+	staged_attachment=$(squad_cli_prepare_attachment "$attachment") || exit 2
+	trap 'squad_cli_remove_attachment "$staged_attachment"' EXIT
+	post_args+=(--attachment "$staged_attachment")
+fi
+if [[ $state != keep ]]; then
+	before=$(squad_cli_read issue-get "$task" | jq -er .status) || { echo "タスクの状態を読めません: $task" >&2; exit 1; }
+fi
 
 squad_cli_reply_parent "$task" "$parent" || exit $?
 post_status=0
-response=$(squad_cli_reply_post_raw "$task" "$parent" "$file") || post_status=$?
+response=$(squad_cli_reply_post_raw "$task" "$parent" "$file" ${post_args[@]+"${post_args[@]}"}) || post_status=$?
 if ((post_status == 5)); then
 	printf '%s\n' "$response"
 	echo '投稿していません。状態も変えていません' >&2
@@ -60,9 +77,14 @@ fi
 ((post_status == 0)) || { echo 'コメントを投稿できません。状態は変えていません' >&2; exit 1; }
 if ! comment=$(jq -er .id <<<"$response" 2>/dev/null); then
 	comment=未確認
-	echo '投稿の応答からコメントの ID を読めません。投稿はできたので、状態は変えます。投稿は再実行しないでください' >&2
+	if [[ $state == keep ]]; then
+		echo '投稿の応答からコメントの ID を読めません。投稿は再実行しないでください' >&2
+	else
+		echo '投稿の応答からコメントの ID を読めません。投稿はできたので、状態は変えます。投稿は再実行しないでください' >&2
+	fi
 fi
 printf '投稿: %s\n' "$comment"
+[[ $state != keep ]] || exit 0
 
 if [[ -n $human ]]; then
 	if [[ $comment == 未確認 ]]; then

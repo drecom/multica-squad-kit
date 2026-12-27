@@ -35,11 +35,17 @@ for failure in stderr empty long exit3; do
 	case $failure in
 	stderr) printf '途中の経過\n次の依頼を書けません: コメントの投稿に失敗した\n\n' >"$test_dir/decide-err"; expect='コメントの投稿に失敗した' ;;
 	empty) expect='squad-review-next decide が 1 で終わった' ;;
-	long) printf '次の依頼を書けません: %s\n' "$(printf 'あ%.0s' $(seq 1 400))" >"$test_dir/decide-err"; expect="$(printf 'あ%.0s' $(seq 1 300))…" ;;
+	long) expect=$(python3 -I -c 'print("あ" * 400)')
+		printf '次の依頼を書けません: %s\n' "$expect" >"$test_dir/decide-err" ;;
 	exit3) echo 3 >"$test_dir/decide-status"; printf '別の出力\n' >"$test_dir/decide-out"; expect='squad-review-next decide が 3 で終わった' ;;
 	esac
 	bash "$script" report test-issue round "$test_dir/result.md"
-	jq -s -e --arg reason "$expect" '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n")' "$test_dir/posted.jsonl" >/dev/null
+	if [[ $failure == long ]]; then
+		jq -sj '.[2].body' "$test_dir/posted.jsonl" | "$root/common/monitor/squad-card" count -
+		grep -qxF "$expect" "$test_dir/posted-attachment-3.txt"
+	else
+		jq -s -e --arg reason "$expect" '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n")' "$test_dir/posted.jsonl" >/dev/null
+	fi
 done
 echo 'PASS report: 決める実行が失敗したときは、標準エラーの最後の行か終了コードを理由にして知らせる'
 
@@ -57,11 +63,11 @@ echo 'PASS report: 決める実行が終了 6 のときは、標準出力の「�
 for shape in japanese mixed invalid; do
 	case $shape in
 	japanese) printf '次の依頼を書けません: %s\n' "$(printf 'あ%.0s' $(seq 1 400))" >"$test_dir/decide-err.src"
-		expect=$(python3 -I -c 'print("あ" * 300 + "…", end="")') ;;
+		expect=$(python3 -I -c 'print("あ" * 400, end="")') ;;
 	mixed) printf '次の依頼を書けません: 理由: %s\n' "$(printf 'あ%.0s' $(seq 1 400))" >"$test_dir/decide-err.src"
-		expect=$(python3 -I -c 'print(("理由: " + "あ" * 400)[:300] + "…", end="")') ;;
+		expect=$(python3 -I -c 'print("理由: " + "あ" * 400, end="")') ;;
 	invalid) { printf '次の依頼を書けません: 理由: '; printf '\377\376'; printf 'あ%.0s' $(seq 1 400); printf '\n'; } >"$test_dir/decide-err.src"
-		expect=$(python3 -I -c 'print(("理由: \ufffd\ufffd" + "あ" * 400)[:300] + "…", end="")') ;;
+		expect=$(python3 -I -c 'print("理由: \ufffd\ufffd" + "あ" * 400, end="")') ;;
 	esac
 	for locale in C C.UTF-8 en_US.UTF-8; do
 		reset_calls
@@ -72,16 +78,16 @@ for shape in japanese mixed invalid; do
 		cp "$test_dir/decide-err.src" "$test_dir/decide-err"
 		LC_ALL=$locale bash "$script" report test-issue round "$test_dir/result.md"
 		jq -s -j '.[2].body' "$test_dir/posted.jsonl" >"$test_dir/body.$shape.$locale"
-		python3 -I -c 'import sys
-body = open(sys.argv[1], "rb").read().decode("utf-8")
-expect = sys.argv[2]
-prefix = "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: "
-assert body.startswith(prefix + expect + "\n\n"), "理由の行が期待と違う"' "$test_dir/body.$shape.$locale" "$expect"
+		"$root/common/monitor/squad-card" count - <"$test_dir/body.$shape.$locale"
+		grep -qxF '成果物: 添付 orchestrator-review-stop.txt' "$test_dir/body.$shape.$locale"
+		grep -qxF '次の依頼を決められません。理由は添付を読んでください。' "$test_dir/body.$shape.$locale"
+		head -n 1 "$test_dir/posted-attachment-3.txt" | grep -qxF "$expect"
+		grep -qxF '返したロール:' "$test_dir/posted-attachment-3.txt"
 	done
 	cmp "$test_dir/body.$shape.C" "$test_dir/body.$shape.C.UTF-8"
 	cmp "$test_dir/body.$shape.C" "$test_dir/body.$shape.en_US.UTF-8"
 done
-echo 'PASS report: 理由の 300 字切りは、C と UTF-8 のロケールで同じ本文になり、不正な UTF-8 を作らない'
+echo 'PASS report: 長い理由は添付で全文を届け、C と UTF-8 のロケールで同じ 300 字以内の本文になる'
 
 reset_calls
 build_comments $both >"$test_dir/comments.1.json"

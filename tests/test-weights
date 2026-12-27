@@ -125,6 +125,7 @@ tests/setup-tag-test.sh 1
 tests/setup-test.sh 92
 tests/setup-version-test.sh 39
 tests/shell-test.sh 1
+tests/squad-card-test.sh 2
 tests/squad-cli-lib-body-table-test.sh 70
 tests/squad-cli-lib-check-runs-test.sh 35
 tests/squad-cli-lib-ci-monitor-test.sh 4

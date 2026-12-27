@@ -713,7 +713,7 @@ expect_mark '記録した'
 expect_count '知らせの試み' "$(attempts)" 1
 expect_count '知らせの投稿' "$(posted)" 1
 jq -e --arg parent "$trigger" --arg prefix "${notice_prefix}${url}"$'\n\n' \
-	'.parent == $parent and (.body | startswith($prefix) and contains("タスクの画面で紐付ける必要はなく") and contains("done にならなければ"))' \
+	'.parent == $parent and (.body | startswith($prefix) and contains("紐付けは不要です") and contains("マージ後はタスクを done に"))' \
 	"$test_dir/comments.jsonl" >/dev/null
 [[ $(<"$test_dir/write-order") == $'pr_link_pending\npr_url\nrecord\npr_link_no_integration' ]]
 jq -se '[to_entries[] | select(.value[0:3] == ["issue","metadata","set"] and .value[5] == "pr_link_no_integration") | .key][0] as $mark

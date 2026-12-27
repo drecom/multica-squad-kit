@@ -58,7 +58,7 @@ assert len(holders) == 1 and len(comments) == count
 base = sum(len(c['content'].replace(marker, '').encode('utf-8')) for c in comments)
 prefix = '1. 推奨: x。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: '
 long = long_line(max(minimum - base - len(prefix), 3))
-item = long + prefix if scene in ('quote', 'bullet', 'number', 'space') else prefix + long
+item = prefix + long
 holders[0]['content'] = holders[0]['content'].replace(marker, item)
 size = sum(len(c['content'].encode('utf-8')) for c in comments)
 assert size >= minimum
@@ -117,7 +117,7 @@ for scene in closed unclosed quote bullet number space bracket; do
 	posted=$(posted_body)
 	[[ $posted == '[@Owner](mention://member/human-1) レビューと確認が済みました。'* ]] || fail "マージの依頼でない: ${posted:0:300}"
 	[[ $(sed -n 2p <<<"$posted") == "マージの依頼: $sha" ]] || fail "マージの依頼の行が違う: ${posted:0:300}"
-	[[ $posted != *'読む深さ: このコメントだけ'* ]] || fail "長い 1 行の注意を「なし」として、読む深さを縮めた"
+	[[ $posted == *'PR の「注意」1 項目（下の一覧）'* ]] || fail "長い 1 行の注意を「なし」として、読む深さを縮めた"
 	check_merge_counts
 	read -r shared_time decide_time note_time total_time <"$test_dir/metrics"
 	printf 'PASS merge-scale: コメント %s 件、本文 %s バイト、PR の本文 %s 字、マージ %s、行き先はマージの依頼、処理の数が一致\n' "$count" "$bytes" "$body_chars" "$label"

@@ -70,6 +70,35 @@ assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == 
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
+(
+	cd "$test_dir"
+	mkdir -p tmp/attachments
+	attachment=tmp/attachments/qa-report.txt
+	printf '検査に成功しました。\n' >"$attachment"
+	printf '%s%s\n' 'github_pat_' 'fixture-value' >tmp/attachments/qa-secret.txt
+
+	reset_calls
+	build_comments $both >"$test_dir/comments.json"
+	status=0
+	bash "$script" report test-issue round "$test_dir/result.md" --attachment tmp/attachments/qa-secret.txt >"$test_dir/output" 2>"$test_dir/error" || status=$?
+	[[ $status == 2 && ! -s $test_dir/posted.jsonl && $(list_count) == 0 ]]
+	grep -qF '添付に秘密に見える文字列' "$test_dir/error"
+
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	bash "$script" report test-issue round "$test_dir/result.md" --attachment "$attachment"
+	assert_jq -s 'length == 2
+		and (.[0].body | endswith("返事の回: round\n"))
+		and (.[0].args | (index("--parent") + 1) as $i | .[$i] == "round")
+		and (.[0].args | (index("--attachment") + 1) as $i | .[$i] | endswith("/qa-report.txt"))
+		and (.[1].args | index("--attachment") == null)' "$test_dir/posted.jsonl"
+	uploaded=$(jq -ers '.[0].args | (index("--attachment") + 1) as $i | .[$i]' "$test_dir/posted.jsonl")
+	[[ ! -e $uploaded ]]
+)
+echo 'PASS report: 検査に通った添付だけを同じ親と回の結果に付け、次の依頼には添えない'
+
 reset_calls
 printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n返事の回: other\n設計への指摘: なし' >"$test_dir/plain-result.md"
 build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
@@ -134,11 +163,13 @@ for reason in '設計の見直しの回はリーダーが扱う' '設計への�
 	echo 3 >"$test_dir/decide-status"
 	bash "$script" report test-issue round "$test_dir/result.md"
 	[[ $(posted_ready_count) == 1 && $(jq -s length "$test_dir/posted.jsonl") == 3 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
-	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n- demo-code-reviewer-test\n- demo-qa-test\n"
+	jq -s -e --arg reason "$reason" '.[2].body == "[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: " + $reason + "\n\n成果物: 添付 orchestrator-review-stop.txt\n"
 		and (.[2].body | contains("mention://agent/") | not)
 		and (.[2].args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl" >/dev/null
 done
-echo 'PASS report: 決められないときは、理由の行を足した知らせでスクワッドのリーダーを起こす'
+grep -qxF -- '- demo-code-reviewer-test' "$test_dir/posted-attachment-3.txt"
+grep -qxF -- '- demo-qa-test' "$test_dir/posted-attachment-3.txt"
+echo 'PASS report: 理由でリーダーを起動し、返したロールを添付する'
 
 for fold_failure in 0 1; do
 	reset_calls

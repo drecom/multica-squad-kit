@@ -587,15 +587,13 @@ for phrase in 'PR を作ったロールへ戻し' '`squad-pr-link` で直して�
 done
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_ci_ref"
 grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_merge_ref"
-merge_item3='3. ⚠️ の `指摘の一覧:` は `- <ロール> <番号>. <重大度>: <場所>。影響: <影響>（結果: [<結果のコメントの ID>](#comment-<結果のコメントの ID>)）` で 1 件ずつ写す。人間が返事で番号を挙げられるよう、番号は結果の一覧のままにする。一覧を読めなければ `- <ロール>: 指摘の行を読めない。結果を読む（結果: …）` と書く。設計の確認の回の ⚠️ は、同じ形の項目を `設計の確認の指摘: <K> 件` の行に続けて、`直さずに残した指摘:` の項目のあと、`前からある不具合:` の行の前に置く。⚠️ がなければこの行を置かず、回の結果を読めなければ `設計の確認の指摘: 読めない（<理由>）` と書く。どれも、マージの依頼を止める理由にしない'
-grep -qxF -- "$merge_item3" "$pr_merge_ref"
 for ref in leader-pr-link.md leader-pr-ci.md; do
 	while IFS= read -r line; do
 		grep -qE '致命的な問題|fatal\.md|要件の合意|マージの依頼|マージを頼む' <<<"$line"
 	done < <(grep -F '人間を呼' "$leader_refs/$ref")
 done
 grep -qF '取り消した実行は戻せないので、致命的な問題（外へ出る変更）と同じに、人間が決める。' "$leader_refs/leader-run-stop.md"
-echo 'PASS templates: PR の紐付け・CI・マージの前の確認が、食い違いを PR を作ったロールへ戻し、直らないときは続く失敗の扱いに従い、手で書くマージの依頼の 3 の項目と実行の停止が設計のとおりである'
+echo 'PASS templates: PR の紐付け・CI・マージの前の確認が、食い違いを PR を作ったロールへ戻し、直らないときは続く失敗の扱いに従い、実行の停止が設計のとおりである'
 
 now_section=$(awk '/^## 紐付いていない PR のその場の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$pr_ci_ref")
 for phrase in 'squad-pr-watch ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID>' 'squad-pr-watch conflicts-check <タスク>' '`紐付け:`'; do
@@ -1441,8 +1439,6 @@ for f in "$refs"/leader-*.md; do
 done
 absent -qF '扱い: <扱い>' "$refs/leader-pr-merge.md"
 absent -qF '照らせない' "$refs/leader-pr-merge.md"
-grep -qxF '直すものがあれば、番号を返事に書く' "$refs/leader-pr-merge.md"
-grep -qF '設計の確認の指摘: <K> 件' "$refs/leader-pr-merge.md"
 grep -qF '### マージの依頼への返事に番号があるとき' "$refs/leader-receive.md"
 grep -qF '「人間が番号を挙げたときの依頼」' "$refs/leader-receive.md"
 grep -qF '呼ぶ人間かタスクの人間のメンバーが書いた返事のときだけ' "$refs/leader-receive.md"
@@ -1834,34 +1830,42 @@ list_head=$(grep -m1 -oE '`指摘の一覧: <N> 件`' <<<"$reply_section")
 [[ -n $list_head ]]
 grep -qF -- '`- <番号>. <重大度>: <場所>。影響: <影響>`' <<<"$reply_section"
 absent -qF -- '10 件までにする' <<<"$reply_section"
-python3 -I - "$decide_script" "$sample_mark" "$list_head" <<'READPY'
+python3 -I - "$decide_script" "$root/common/monitor/squad-cli-lib" "$sample_mark" "$list_head" <<'READPY'
+from pathlib import Path
 import re
 import sys
 
-script, mark, head = sys.argv[1:4]
-patterns = {}
-for line in open(script, encoding="utf-8"):
-    for name in ("PRE_COUNT", "LIST_HEAD"):
+script, library, mark, head = sys.argv[1:5]
+
+
+def record_pattern(path, name):
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if line.startswith(name + " = re.compile("):
-            patterns[name] = eval(line.split("=", 1)[1], {"re": re})
-assert set(patterns) == {"PRE_COUNT", "LIST_HEAD"}, patterns
-found = patterns["PRE_COUNT"].search(mark)
+            return eval(line.split("=", 1)[1], {"re": re})
+    raise AssertionError((path, name))
+
+
+found = record_pattern(script, "PRE_COUNT").search(mark)
 assert found and found.group(1) == "1", mark
 row = head.strip("`").replace("<N>", "2")
-found = patterns["LIST_HEAD"].fullmatch(row)
+found = record_pattern(library, "FINDING_HEAD").fullmatch(row)
 assert found and found.group(1) == "2", row
 READPY
 echo 'PASS templates: 共通スキルの見本のマークの行と指摘の一覧の行が、decide の件数の読み方で読め、見本に前からある不具合の欄がある'
 
 manual_section=$(awk '/^### 手で書くマージの依頼の行$/ {inside=1; next} inside && /^#{1,3} / {exit} inside {print}' "$refs/leader-pr-merge.md")
 [[ -n $manual_section ]]
-for name in '読む深さ: ' 'マージの前に人間がすること: ' '直さずに残した指摘: ' '前からある不具合: '; do
-	[[ $(grep -c -- "^$name" <<<"$manual_section") == 1 ]]
-	grep -qF -- "$name" "$decide_script"
-done
-grep -qF -- '指摘の一覧:' <<<"$manual_section"
-grep -qF -- '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
-echo 'PASS templates: リーダーの手順に、手で書くマージの依頼の 4 行の名前が行頭の形で 1 回ずつあり、指摘を要約の指摘の一覧から写すと書いてある'
+grep -qF 'squad-card merge <JSON>' <<<"$manual_section"
+grep -qF 'squad-card count --human <本文>' <<<"$manual_section"
+grep -qF '指摘の一覧:' <<<"$manual_section"
+grep -qF '「手で書くマージの依頼の行」' "$refs/leader-pr-merge.md"
+manual_merge_json=$(awk '/^```json$/ {inside=1; next} inside && /^```$/ {exit} inside {print}' <<<"$manual_section")
+manual_merge_card=$("$root/common/monitor/squad-card" merge "$manual_merge_json")
+[[ $manual_merge_card == *'待って。CI・コンフリクトを直してからマージ'* ]] ||
+	fail '手順の判断表に CI とコンフリクトの推奨が出ない'
+manual_merge_body=$'[@担当者](mention://member/example-owner) PR のマージを判断してください。\nCI 0123456: 失敗あり\nコンフリクト: CONFLICTING\n\n'"$manual_merge_card"
+"$root/common/monitor/squad-card" count --human "$manual_merge_body"
+echo 'PASS templates: 手で書くマージの依頼の見本に、判断表の CI とコンフリクト、外の固定の行がそろう'
 
 undecided_skill="$root/common/skills/squad-handoff/references/pr.md"
 undecided_heading='### 設計の決まっていないこと'
@@ -2155,8 +2159,8 @@ for leader_name in leader-request leader-design-diff; do
 done
 grep -qF -- '設計の確認: 通った` の行があるときだけ' "$leader_refs/leader-design-diff.md"
 grep -qxF -- '## 次の依頼を決める道具が決めない条件' "$leader_refs/leader-fix-request.md"
-grep -qF -- 'PR の概要と本文の設計まで' "$leader_refs/leader-pr-merge.md"
-echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、設計の確認: 通った の行と設計の版の照合（行があるタスクだけ）、読む深さの語、review-next-step の条件の移し先がある'
+grep -qF -- 'PR の概要と本文の設計も読む' "$leader_refs/leader-pr-merge.md"
+echo 'PASS templates: リーダーの参照に docs/ と設計文書の語がなく、設計の確認: 通った の行と設計の版の照合（行があるタスクだけ）、重要のタスクの補足、review-next-step の条件の移し先がある'
 
 role_design_files=(claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-security-reviewer codex-security-reviewer)
 for role_name in "${role_design_files[@]}"; do

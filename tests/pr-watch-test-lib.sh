@@ -122,6 +122,8 @@ case "${1-} ${2-} ${3-}" in
 		echo "mock reply-scope rejection: parent=$parent" >&2
 		exit 1
 	fi
+	attachment=$(jq -r 'index("--attachment") as $i | if $i != null then .[$i+1] else "" end' <<<"$args")
+	[[ -z $attachment ]] || cp "$attachment" "$dir/posted-attachment.txt"
 	while (($#)); do
 		if [[ $1 == --content-file ]]; then
 			jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$2" >>"$dir/posted.jsonl"

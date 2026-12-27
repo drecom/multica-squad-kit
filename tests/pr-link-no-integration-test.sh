@@ -149,8 +149,10 @@ expect_notice_form() {
 		([.[] | select(.body | startswith("/note\n連携なしの知らせ: "))]) as $n
 		| ($n | length) == 1
 		and ($n[0].body | startswith("/note\n連携なしの知らせ: " + $url + "\n\n"))
-		and ($n[0].body | contains("タスクの画面で紐付ける必要はなく") and contains("done にならなければ"))
+		and ($n[0].body | contains("紐付けは不要です") and contains("マージ後はタスクを done に"))
 		and ($n[0].args | (index("--parent") as $i | if $i == null then "" else .[$i+1] end) == $parent)' "$test_dir/posted.jsonl" >/dev/null || fail "知らせの形か返信先が違う（返信先 '$1'）"
+	jq -sj '.[] | select(.body | startswith("/note\n連携なしの知らせ: ")) | .body' \
+		"$test_dir/posted.jsonl" | "$root/common/monitor/squad-card" count -
 }
 expect_mark() {
 	assert_jq --arg value "記録した $pr" '.metadata.pr_link_no_integration == $value' "$test_dir/task.json" || fail 'マークが「記録した」でない'
@@ -198,11 +200,12 @@ watch_dir=$test_dir
 	run final-1
 	expect_status 0
 	body=$(posted_body)
-	[[ $(grep -c '^このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: ' <<<"$body") == 1 ]]
+	merge_card_text | python3 -I -c 'import sys; assert sys.stdin.read().count(sys.argv[1]) == 1' \
+		"このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを done にしてください。PR: $pr_url"
 	[[ $body != *'紐付けの失敗:'* && $body != *'先に紐付けてほしい'* ]]
 )
 test_dir=$watch_dir
-echo 'PASS pr-link-no-integration: B の紐付けで記録だけ消え、A は連携なしのまま decide は done の 1 行。知らせは切り替えの 1 件'
+echo 'PASS pr-link-no-integration: B の紐付けで記録だけ消え、A は連携なしのまま decide の一覧に done の案内が 1 件。知らせは切り替えの 1 件'
 new_task
 [[ $(link "$third" "$trigger") == "連携なしにしました: DEMO-4 $third" ]]
 waited_once

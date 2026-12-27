@@ -2949,8 +2949,126 @@ squad_cli_reply_rejected() {
 	return 1
 }
 
+squad_cli_prepare_attachment() {
+	python3 -I - "$1" <<'PY'
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+
+ATTACHMENT_DIR = ("tmp", "attachments")
+ATTACHMENT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*(?:-r[0-9]+)?\.(?:md|txt|png|json)")
+MAX_BYTES = 1024 * 1024
+SECRET = re.compile(
+    rb"(?<![a-z0-9_])(?:gh[pousr]_|github_pat_|glpat-|xox[aboprs]-|sk-(?:ant-|proj-|svcacct-))[a-z0-9_-]+"
+    rb"|(?<![a-z0-9_])(?:AKIA|ASIA)[a-z0-9]{16}"
+    rb"|(?<![a-z0-9_])sk-[a-z0-9_-]{16,}"
+    rb"|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"
+    rb"|https?://hooks\.slack(?:\.com|\.gov)/services/"
+    rb"|https?://(?:[a-z0-9-]+\.)*webhooks?(?:-[a-z0-9-]+)?\.[a-z0-9.-]+/[\w%.-]+"
+    rb"|https?://[^/\s?#]+/(?:[^/\s?#]+/)*webhooks?(?:b2)?/[\w%.-]+",
+    re.IGNORECASE,
+)
+
+
+def read_attachment(cwd, source):
+    if ".." in source.parts:
+        raise ValueError("添付のパスで親のディレクトリへ上れません")
+    if source.is_absolute():
+        try:
+            source = source.relative_to(cwd)
+        except ValueError:
+            raise ValueError("添付は作業ディレクトリの tmp/attachments/ に置いてください") from None
+    if source.parts[:2] != ATTACHMENT_DIR or len(source.parts) <= len(ATTACHMENT_DIR):
+        raise ValueError("添付は作業ディレクトリの tmp/attachments/ に置いてください")
+    if not ATTACHMENT_NAME.fullmatch(source.name):
+        raise ValueError("添付の名前は <ロール>-<内容>[-r<回>].<md|txt|png|json> の形にしてください")
+
+    with ExitStack() as opened:
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        directory = os.open(cwd, dir_flags)
+        opened.callback(os.close, directory)
+        for part in source.parts[:-1]:
+            directory = os.open(part, dir_flags, dir_fd=directory)
+            opened.callback(os.close, directory)
+        fd = os.open(source.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, "rb") as attachment:
+            info = os.fstat(attachment.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("添付は通常のファイルにしてください")
+            if info.st_size > MAX_BYTES:
+                raise ValueError("添付は 1 MiB 以下にしてください")
+            content = attachment.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("添付は 1 MiB 以下にしてください")
+    if SECRET.search(content):
+        raise ValueError("添付に秘密に見える文字列があります")
+    return source.name, content
+
+
+def stage_attachment(cwd, name, content):
+    directory = Path(tempfile.mkdtemp(prefix="squad-attachment.", dir=cwd / "tmp"))
+    copy = directory / name
+    try:
+        copy.write_bytes(content)
+    except OSError:
+        copy.unlink(missing_ok=True)
+        directory.rmdir()
+        raise
+    return copy
+
+
+try:
+    cwd = Path.cwd()
+    name, content = read_attachment(cwd, Path(sys.argv[1]))
+    print(stage_attachment(cwd, name, content))
+except ValueError as error:
+    print(error, file=sys.stderr)
+    sys.exit(2)
+except OSError:
+    print("添付を読めないか、パスにシンボリックリンクがあります", file=sys.stderr)
+    sys.exit(2)
+PY
+}
+
+squad_cli_write_attachment() {
+	local name=$1 work
+	mkdir -p tmp/attachments || return 1
+	work=$(mktemp -d tmp/attachments/squad-comment.XXXXXX) || return 1
+	if ! cat >"$work/$name"; then
+		squad_cli_remove_attachment "$work/$name"
+		return 1
+	fi
+	printf '%s\n' "$work/$name"
+}
+
+squad_cli_remove_attachment() {
+	rm -f -- "$1"
+	rmdir -- "${1%/*}"
+}
+
 squad_cli_reply_post() {
 	squad_cli_reply_send checked "$@"
+}
+
+squad_cli_agent_reply() {
+	local issue=$1 parent=$2 file=$3 dir="${BASH_SOURCE[0]%/*}" arg out status=0
+	shift 3
+	"$dir/squad-card" count - <"$file" || return 1
+	for arg in "$@"; do
+		[[ $arg == --attachment ]] || continue
+		out=$("$dir/squad-task-post" "$issue" --status keep --parent "$parent" --content-file "$file" "$@") || status=$?
+		case $status in
+		0) jq -n --arg id "${out#投稿: }" 'select($id != "" and $id != "未確認") | {id: $id}' -e ;;
+		5) printf '%s\n' "$out"; return 5 ;;
+		*) return "$status" ;;
+		esac
+		return $?
+	done
+	squad_cli_reply_post "$issue" "$parent" "$file" "$@"
 }
 
 squad_cli_reply_post_raw() {
@@ -3222,7 +3340,6 @@ HTML_COMPLETE_TAG = re.compile(
 BLANK_LINE = re.compile(r"[ \t]*\Z")
 ATX_HEADING = re.compile(r"#{1,6}(?=[ \t]|\Z)")
 SETEXT_UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*\Z")
-THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*\Z")
 
 
 def html_block_end_marker(text, paragraph_open):
@@ -3423,7 +3540,7 @@ def inline_link_end(text, close, scan):
     return None
 
 
-def inline_ranges(text):
+def inline_ranges(text, only_comments=False):
     ranges = []
     runs = None
     dead = set()
@@ -3453,7 +3570,7 @@ def inline_ranges(text):
             index = bisect.bisect_left(starts, opening)
             if index < len(starts):
                 end = starts[index] + (opening - pos)
-                if "\n" in text[pos:end]:
+                if not only_comments and "\n" in text[pos:end]:
                     ranges.append((pos, end, "code"))
                 pos = end
             else:
@@ -3465,7 +3582,11 @@ def inline_ranges(text):
                 end = autolink.end()
             else:
                 end = inline_html_end(text, pos, dead)
-                if end is not None and "\n" in text[pos:end]:
+                if only_comments and text.startswith("<!--", pos):
+                    if end is None:
+                        raise ValueError("閉じない HTML コメント")
+                    ranges.append((pos, end, "html"))
+                elif not only_comments and end is not None and "\n" in text[pos:end]:
                     ranges.append((pos, end, "html"))
             pos = pos + 1 if end is None else end
         elif char == "[":
@@ -3485,7 +3606,7 @@ def inline_ranges(text):
             if link is None:
                 continue
             title_start, title_end, pos = link
-            if title_start is not None and "\n" in text[title_start:title_end]:
+            if not only_comments and title_start is not None and "\n" in text[title_start:title_end]:
                 ranges.append((title_start, title_end, "title"))
             if not image:
                 for bracket in brackets:
@@ -3574,6 +3695,23 @@ def skip_spaces(line, pos):
     return pos
 
 
+def thematic_break_bounds(line):
+    line = line.rstrip(" ")
+    mark = line[-1:]
+    if mark not in ("-", "*", "_"):
+        return 0, -1
+    cursor = len(line) - 1
+    count = 0
+    last = -1
+    while cursor >= 0 and line[cursor] in (mark, " "):
+        if line[cursor] == mark:
+            count += 1
+            if count == 3:
+                last = cursor
+        cursor -= 1
+    return cursor + 1, last
+
+
 class BlockParser:
 
     def __init__(self, raw_lines, footnote, table=False, math=False):
@@ -3632,8 +3770,12 @@ class BlockParser:
                 return ("html", end)
         if container_para and char in "=-" and SETEXT_UNDERLINE.fullmatch(line, at):
             return ("setext",)
-        if char in "-*_" and THEMATIC_BREAK.fullmatch(line, at):
-            return ("thematic_break",)
+        if char in "-*_":
+            if self.thematic_bounds is None:
+                self.thematic_bounds = thematic_break_bounds(line)
+            first, last = self.thematic_bounds
+            if first <= at <= last:
+                return ("thematic_break",)
         item = ITEM_MARKER.match(line, at) if char in "-+*0123456789" else None
         if item:
             empty = skip_spaces(line, item.end()) >= len(line)
@@ -3647,14 +3789,15 @@ class BlockParser:
 
     def match_containers(self, line):
         pos = matched = 0
+        at = skip_spaces(line, pos)
         for container in self.stack:
-            at = skip_spaces(line, pos)
             if container["t"] == "quote":
                 if at - pos > 3 or at >= len(line) or line[at] != ">":
                     break
                 pos = at + 1
                 if line.startswith(" ", pos):
                     pos += 1
+                at = skip_spaces(line, pos)
             elif at >= len(line):
                 if not container["child"]:
                     break
@@ -3681,6 +3824,7 @@ class BlockParser:
         return after + consumed
 
     def line(self, index, line):
+        self.thematic_bounds = None
         matched, pos = self.match_containers(line)
         self.pos = pos
         all_matched = matched == len(self.stack)
@@ -3747,8 +3891,8 @@ class BlockParser:
             if start is None:
                 break
             self.close_unmatched(matched)
-            for container in self.stack:
-                container["child"] = True
+            if self.stack:
+                self.stack[-1]["child"] = True
             self.finish_tip()
             tip, para_open, container_para = None, False, False
             kind = start[0]
@@ -3802,21 +3946,21 @@ class BlockParser:
         self.tip = {"t": "table"}
         return True
 
-    def run(self):
+    def run(self, record_states=True):
         for index, line in enumerate(self.lines):
             pos = self.line(index, line)
             self.content[index] = line[pos:]
             self.outers[index] = self.outer()
-            self.states[index] = (tuple(container["t"] for container in self.stack), self.tip["t"] if self.tip else None)
-            if skip_spaces(line, pos) < len(line):
-                for container in self.stack:
-                    container["child"] = True
+            if record_states:
+                self.states[index] = (tuple(container["t"] for container in self.stack), self.tip["t"] if self.tip else None)
+            if self.stack and skip_spaces(line, pos) < len(line):
+                self.stack[-1]["child"] = True
         self.finish_tip()
         return [(None if kind == "blank" else outer, kind) for outer, kind in zip(self.outers, self.kinds)]
 
 
 def block_line_kinds(raw_lines, footnote=False):
-    return BlockParser(raw_lines, footnote).run()
+    return BlockParser(raw_lines, footnote).run(record_states=False)
 
 
 def leaf_line_kinds(raw_lines, footnote=False):
@@ -4034,12 +4178,14 @@ def fixed_head(text):
     return next((head for head in FIXED_LINE_HEADS if text.startswith(head)), None)
 
 
-def read_lines(content):
+def read_lines(content, verdicts=None):
     if not any(head in content for head in FIXED_LINE_HEADS):
         return [], []
     lines = split_comment_lines(content)
+    if verdicts is None:
+        verdicts = count_lines(content)
     counted, uncounted = [], []
-    for index, ((ok, reason), text) in enumerate(zip(count_lines(content), lines)):
+    for index, ((ok, reason), text) in enumerate(zip(verdicts, lines)):
         if ok:
             if index == 0:
                 found = NOTE_LINE.match(text)
@@ -4060,7 +4206,122 @@ def read_lines(content):
                     uncounted.append((index + 1, reason, shown, head))
                     break
     return counted, uncounted
+
+
+HUMAN_OUTSIDE_LINE_HEADS = tuple(map(re.escape, FIXED_LINE_HEADS + (
+    "コンフリクト:", "取り込み:", "head の取り込み:", "監視:", "致命的な問題:",
+))) + (r"CI(?: (?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40}|不明))?:", r"最終レビューなし（短縮フロー）\Z")
+HUMAN_OUTSIDE_LINE = re.compile("|".join(HUMAN_OUTSIDE_LINE_HEADS))
 SQUADCLICOMMENTLEAFPY
+
+read -r -d '' SQUAD_CLI_REVIEW_MARKUP_PY <<'MARKUPPY' || true
+import bisect
+import re
+
+FENCE = re.compile(r"(`{3,}|~{3,})")
+SPECIAL = re.compile(r"\\|`+|<!--")
+
+
+def markup_fence_closes(line, fence):
+    return re.fullmatch(re.escape(fence[0]) + "{" + str(len(fence)) + ",}[ ]*", line) is not None
+
+
+def comment_start(text, pos, index):
+    while True:
+        found = SPECIAL.search(text, pos)
+        if not found:
+            return -1
+        mark = found.group(0)
+        if mark == "\\":
+            pos = found.start() + 2
+        elif mark == "<!--":
+            return found.start()
+        else:
+            if not index:
+                runs = {}
+                for run in re.finditer("`+", text):
+                    runs.setdefault(len(run.group(0)), []).append(run.start())
+                index.append(runs)
+            after = found.end()
+            starts = index[0].get(len(mark), [])
+            at = bisect.bisect_left(starts, after)
+            pos = starts[at] + len(mark) if at < len(starts) else after
+
+
+def markup_step(text, state):
+    if state not in (None, "comment"):
+        return True, (None if markup_fence_closes(text, state) else state)
+    if state is None:
+        opened = FENCE.match(text)
+        if opened:
+            return True, opened.group(1)
+    touched, pos, index = state == "comment", 0, []
+    while True:
+        if state == "comment":
+            end = text.find("-->", pos)
+            if end < 0:
+                return True, "comment"
+            pos, state = end + 3, None
+        else:
+            start = comment_start(text, pos, index)
+            if start < 0:
+                return touched, None
+            touched, pos, state = True, start + 2, "comment"
+
+
+MENTION_HEAD = re.compile(r"\]\(mention://", re.IGNORECASE)
+
+
+def unlink_mentions(text):
+    out, pos, end = [], 0, -1
+    for head in MENTION_HEAD.finditer(text):
+        if head.start() < pos:
+            continue
+        if end < head.end():
+            end = text.find(")", head.end())
+            if end < 0:
+                break
+        close = text.rfind("]", pos, head.start())
+        opened = text.find("[", pos if close < 0 else close + 1, head.start())
+        if opened < 0:
+            continue
+        out.append(text[pos:opened])
+        out.append(text[opened + 1:head.start()])
+        pos = end + 1
+    out.append(text[pos:])
+    return "".join(out).replace("mention://", "mention: //")
+
+
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+LEAD = re.compile(r"(?:[-*+]|[0-9]{1,9}\))(?=\s|\Z)")
+def tidy(text, mentions=True):
+    text = CONTROL.sub("", text.replace("\t", " "))
+    pos = 0
+    while pos < len(text):
+        if text[pos].isspace() or text[pos] == ">":
+            pos += 1
+        else:
+            found = LEAD.match(text, pos)
+            if not found:
+                break
+            pos = found.end()
+    text = text[pos:]
+    if not mentions:
+        return text.strip()
+    return unlink_mentions(text.strip())
+
+
+FINDING_HEAD = re.compile(r"指摘の一覧:[ \t]*([0-9]+)[ \t]*件")
+FINDING_ITEM = re.compile(r"-[ \t]")
+
+
+def review_finding_item(row, state):
+    touched, state = markup_step(tidy(row[2:], False), state)
+    if touched:
+        return None, state
+    text = tidy(row[2:])
+    return (None if text.startswith("<") else text), state
+MARKUPPY
 
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
 import calendar
@@ -4194,6 +4455,21 @@ def recovery_request(i):
     return (round_id, role) if leader == info["author"] else None
 
 
+DETAIL_STOP = re.compile(r"(?:次の依頼を決められません: )?(残した ❌ の明細がない|指摘の一覧を読めない)（([^:\s]+): ([^\s）]+)）")
+DETAIL_REQUEST = re.compile(r"返事の待ち: 明細の再報告 (\S+) (\S+) (ng|warn) (\S+)")
+DETAIL_ROUND = "返事の待ち: 明細で止まった回"
+
+
+def detail_recovery(i):
+    if not recovery_request(i):
+        return None
+    for line in parsed[i]["placed"]:
+        found = DETAIL_REQUEST.fullmatch(line)
+        if found:
+            return dict(zip(("stopped", "result", "mark", "name"), found.groups()))
+    return None
+
+
 def prev_of(i):
     for line in parsed[i]["placed"]:
         if line.startswith(PREV):
@@ -4258,6 +4534,13 @@ def retry_comment(j, i, leader):
     return not any(pos[i] < pos[k] < pos[j] and round_line(parsed[k]["placed"]) and attached(j, k) for k in parsed)
 
 
+def retry_mentions(j):
+    explicit = field(j, "返事の待ち: 頼み直すロール ")
+    if explicit is not None:
+        return set(mentioned_agents(explicit))
+    return None
+
+
 def substitutions(i):
     if i not in substitution_cache:
         base = []
@@ -4273,7 +4556,9 @@ def substitutions(i):
             info = parsed[j]
             if not retry_comment(j, i, leader):
                 continue
-            named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
+            named = retry_mentions(j)
+            if named is None:
+                named = {agent for link in MENTION_LINK.findall(CODE_SPAN.sub("", contents[j])) for agent in mentioned_agents(link)}
             for line in info["placed"]:
                 found = SUBSTITUTE.fullmatch(line)
                 if not found:
@@ -4328,17 +4613,40 @@ def control_kind(i):
 decide_cache = {}
 
 
-def decide_role(i):
+def detail_decide_record(j, round_id):
+    request = parsed[j]["parent_id"]
+    if request not in parsed or epoch_of(j, round_id) != request:
+        return False
+    detail = detail_recovery(request)
+    if not detail or (detail["stopped"], detail["mark"]) != (round_id, "warn"):
+        return False
+    origin, role = recovery_request(request)
+    if pos[request] <= pos[round_id] or parsed[j]["author"] != role or round_leader(origin) != round_leader(round_id):
+        return False
+    return any(parsed[k]["parent_id"] == request and parsed[k]["agent"] and parsed[k]["author"] == role
+               and not result_gaps(parsed[k]["placed"], origin)
+               for k in sequence[pos[request] + 1:pos[j]])
+
+
+def decide_role(i, before=None):
     if i not in decide_cache:
         roles = waited(i)
-        records = sorted(
-            (parsed[j]["ns"], j) for j in sequence
-            if parsed[j]["agent"] and parsed[j]["author"] in roles and pos[j] > pos[i]
-            and not is_result(j) and has(j, DECIDE)
-        )
-        decide_cache[i] = (parsed[records[0][1]]["author"], records[0][1]) if records else None
-    return decide_cache[i]
-
+        normal, detail = [], []
+        for j in sequence[pos[i] + 1:]:
+            if not parsed[j]["agent"] or is_result(j) or not has(j, DECIDE):
+                continue
+            if detail_decide_record(j, i):
+                detail.append(j)
+            elif parsed[j]["author"] in roles:
+                normal.append(j)
+        normal.sort(key=time_and_id)
+        detail.sort(key=lambda j: (-pos[parsed[j]["parent_id"]], *time_and_id(j)))
+        decide_cache[i] = normal, detail
+    normal, detail = decide_cache[i]
+    chosen = next((j for j in detail if before is None or pos[j] < pos[before]), None)
+    if chosen is None and normal:
+        chosen = normal[0]
+    return (parsed[chosen]["author"], chosen) if chosen is not None else None
 
 recognize_cache = {}
 control_cache = {}
@@ -4405,7 +4713,7 @@ def control_now(i):
         return no("指す回がレビューと E2E の回でも最終レビューの回でもない")
     if data_i["author"] in leaders:
         return {"kind": kind, "prev": pid, "role": "leader", "reason": ""}
-    role = decide_role(pid)
+    role = decide_role(pid, i)
     if role is None or role[0] != data_i["author"]:
         return no("作者が指す回の決める実行のロールでもリーダーでもない")
     if pos[i] <= pos[role[1]]:
@@ -4416,7 +4724,7 @@ def control_now(i):
 def final_check(i, hops=0):
     author = parsed[i]["author"]
     pid, present = prev_of(i)
-    role = decide_role(pid) if pid in parsed else None
+    role = decide_role(pid, i) if pid in parsed else None
     if author not in leaders and not (role and author == role[0] and pos[i] > pos[role[1]]):
         return False, "作者がリーダーでも前の回の決める実行のロールでもない"
     if pid is None or pid not in parsed:
@@ -4879,8 +5187,8 @@ elif mode == "merge_requested":
     print(answer)
 elif mode == "second_line_counted":
     emit([i for i in sequence if dict(zip(parsed[i]["numbers"], parsed[i]["placed"])).get(2, "").startswith(args[0])])
-elif mode == "body":
-    placed, _, uncounted, _ = parse(args[0])
+elif mode in ("body", "body_file"):
+    placed, _, uncounted, _ = parse(args[0] if args else data["body"])
     if uncounted:
         print(f"{uncounted[0][0]} 行目: {uncounted[0][1]}")
     elif not any(line.startswith(KINDS) for line in placed) or not any(line.startswith(PREV) for line in placed):
@@ -5014,8 +5322,42 @@ elif mode == "squad_author":
         if not author or author in leaders:
             break
     print(author or "")
-elif mode == "state":
-    r = latest_round()
+elif mode == "detail_target":
+    trigger, current = args
+    info = parsed.get(trigger)
+    if not info or not info["agent"]:
+        emit({})
+        sys.exit(0)
+    detail = next((found for line in info["placed"] if (found := DETAIL_STOP.fullmatch(line))), None)
+    if detail is None:
+        emit({})
+        sys.exit(0)
+    reason, name, result_id = detail.groups()
+    stopped = field(trigger, DETAIL_ROUND) or current
+    mark = "ng" if reason.startswith("残した") else "warn"
+    if stopped not in parsed or not recognize(stopped)[0] or info["author"] not in [round_leader(stopped), *waited(stopped)]:
+        emit({})
+        sys.exit(0)
+    result_info = parsed.get(result_id)
+    role = result_info["author"] if result_info and result_info["agent"] else None
+    origin = field(result_id, RESULT) if role else None
+    result = parse_result(result_info["placed"], origin) if origin else None
+    target = {"name": name, "result": result_id, "stopped": stopped, "mark": mark}
+    if not (origin in parsed and recognize(origin)[0] and pos[origin] < pos[result_id] < pos[trigger]
+            and round_leader(origin) == round_leader(stopped) and role in waited(origin)
+            and result and result["mark"] == mark and review_result_matches_commit(result, field(origin, "確認するコミット:"))):
+        emit({**target, "invalid": True})
+        sys.exit(0)
+    requested = next((j for j in sequence[pos[origin] + 1:] if recovery_request(j) == (origin, role)), None)
+    newer = any(parsed[j]["agent"] and parsed[j]["author"] == role and field(j, RESULT) == origin
+                for j in sequence[pos[result_id] + 1:])
+    emit({**target, "role": role, "origin": origin, "requested": requested, "newer": newer})
+elif mode in ("state", "round_state"):
+    r = latest_round() if mode == "state" else args[0]
+    if mode == "round_state":
+        args = []
+        if r not in parsed or not recognize(r)[0]:
+            r = None
     problems = uncounted_list(r, args[0] if args and args[0] else None, data.get("description"))
     if r is not None:
         roles = sorted(set(waited(r)))
@@ -5024,26 +5366,34 @@ elif mode == "state":
         results = [j for j in agents if f"{RESULT} {r}" in parsed[j]["placed"]]
         last_result = {parsed[j]["author"]: j for j in results if parsed[j]["author"] in roles}
         requested = {}
+        detail_epochs = []
         retry_triggers = {}
         leader = round_leader(r)
         for j in agents:
             info = parsed[j]
             recovery = recovery_request(j)
+            detail = detail_recovery(j) if recovery else None
+            if detail and detail["stopped"] == r:
+                detail_epochs.append(j)
             if recovery and recovery[0] == r and recovery[1] in roles:
                 requested[recovery[1]] = j
             elif retry_comment(j, r, leader) and not round_line(info["placed"]):
-                links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
-                targets = {agent for link in links for agent in mentioned_agents(link)}.intersection(roles)
+                named = retry_mentions(j)
+                if named is None:
+                    links = MENTION_LINK.findall(CODE_SPAN.sub("", info["first_line"]))
+                    named = {agent for link in links for agent in mentioned_agents(link)}
+                targets = named.intersection(roles)
                 if targets:
                     retry_triggers[j] = sorted(targets)
         for entry in substitutions(r)[1]:
             retry_triggers[entry["comment"]] = sorted(set(retry_triggers.get(entry["comment"], [])) | {entry["new"]})
         returned = {role for role, j in last_result.items() if role not in requested or pos[j] > pos[requested[role]]}
-        epoch = max(requested.values(), key=pos.get) if requested else r
+        epoch = max([r, *requested.values(), *detail_epochs], key=pos.get)
         current = lambda j: epoch_of(j, r) == epoch
         records = sorted(
             (parsed[j]["ns"], j) for j in agents
-            if parsed[j]["author"] in roles and not is_result(j) and has(j, DECIDE) and current(j)
+            if not is_result(j) and has(j, DECIDE) and current(j)
+            and (parsed[j]["author"] in roles or detail_decide_record(j, r))
         )
         sort = lambda ids: [j for _, j in sorted((parsed[j]["ns"], j) for j in ids)]
         ready_ids = sort(j for j in agents if READY in parsed[j]["first_line"] and current(j))
@@ -5136,7 +5486,8 @@ elif mode == "report_target":
         case = "unreadable"
     else:
         case = "none"
-    emit({"case": case, "round": trigger, "rows": rows if case == "none" else []})
+    detail = detail_recovery(args[0]) if recovery and recovery[1] == role else None
+    emit({"case": case, "round": trigger, "detail": detail, "rows": rows if case == "none" else []})
 elif mode == "check_report":
     trigger = args[0]
     placed, _, uncounted, _ = parse(data["body"])
@@ -5184,6 +5535,10 @@ squad_cli_control() {
 	fi
 	if [[ $1 == check || $1 == check_counted ]]; then
 		jq -Rs --argjson strict "$([[ $1 == check_counted ]] && echo true || echo false)" '{body: ., strict: $strict}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" check
+		return
+	fi
+	if [[ $1 == body_file ]]; then
+		jq -Rs '{body: .}' | python3 -I -c "$SQUAD_CLI_CONTROL_PY" body_file
 		return
 	fi
 	if [[ $1 == check_record ]]; then
