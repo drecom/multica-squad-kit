@@ -117,3 +117,32 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "リーダーの 手戻りの見直し: があるのに修正でない: $(<"$test_dir/out")"
+
+reset
+reviewers=(claude-code-reviewer claude-ux-reviewer claude-security-reviewer claude-performance-reviewer qa)
+fixer_id=$reply_uuid
+set_roster orchestrator claude-implementer claude-fixer "${reviewers[@]}"
+jq 'map(if .id == "squad-test" then .name = "MARKETFRONT2-MAINTAINER01" else . end)' \
+	"$test_dir/squads.json" >"$test_dir/squads.new"
+mv "$test_dir/squads.new" "$test_dir/squads.json"
+jq --arg fixer "$fixer_id" 'map(if .member_id == "claude-fixer" then .member_id = $fixer else . end)' \
+	"$test_dir/members.json" >"$test_dir/members.new"
+mv "$test_dir/members.new" "$test_dir/members.json"
+jq --arg fixer "$fixer_id" 'map(.name = ("marketfront2-" + .id + "-maintainer01")
+	| if .id == "claude-fixer" then .id = $fixer else . end)' \
+	"$test_dir/agents.json" >"$test_dir/agents.new"
+mv "$test_dir/agents.new" "$test_dir/agents.json"
+repo=$(printf '%039d/%0100d' 0 0 | tr 0 p)
+pr_url="https://github.com/$repo/pull/12345"
+set_metadata repository "$repo"
+set_metadata pr_url "$pr_url"
+printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
+add pr-made orchestrator "PR を作りました $pr_url" ""
+review_round round-1 "$sha" "${reviewers[@]}"
+for reviewer in "${reviewers[@]}"; do result round-1 "$reviewer" ❌ "$sha" なし; done
+run round-1
+expect_status 0
+expected=$(printf '[@修正担当](mention://agent/%s) PR の ❌ の指摘を直してください。前の回の返事とタスクの PR URL を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: claude-code-reviewer、claude-ux-reviewer、claude-security-reviewer、claude-performance-reviewer、qa' "$fixer_id")
+expect_posted 修正 "$expected"
+posted_body | "$test_dir/monitor/squad-card" count -
+echo 'PASS review-next-decide: 長い名前と PR URL で 5 ロールが ❌ を返しても、対象・宛先・回を保って 300 字以内で投稿する'
