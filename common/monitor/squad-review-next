@@ -1248,27 +1248,78 @@ DECIDEPY
 read -r -d '' NOTE_PY <<'NOTEPY' || true
 import json
 import sys
+from itertools import groupby
 
 BULLET = re.compile(r"^\s*(?:[-*+]|[0-9]{1,9}[.)])\s+")
+CODE_LINES = {"fence", "unclosed_fence", "indented_code"}
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+
+
+def visible_lines(lines, kinds, paragraphs):
+    paragraph_ends = dict(paragraphs)
+    start = 0
+    while start < len(lines):
+        _, kind = kinds[start]
+        end = paragraph_ends.get(start, start + 1)
+        if kind == "html":
+            while end < len(lines) and kinds[end][1] == "html":
+                end += 1
+        if kind not in CODE_LINES:
+            text = "\n".join(lines[start:end])
+            if "<!--" in text:
+                if kind == "html":
+                    matches = list(HTML_COMMENT.finditer(text))
+                    if any(not match[0].endswith("-->") for match in matches):
+                        raise ValueError("閉じない HTML コメント")
+                    ranges = [(match.start(), match.end(), "html") for match in matches]
+                else:
+                    ranges = inline_ranges(text, only_comments=True)
+                parts = []
+                offset = 0
+                for left, right, _ in ranges:
+                    parts.extend((text[offset:left], "\n" * text.count("\n", left, right)))
+                    offset = right
+                parts.append(text[offset:])
+                lines[start:end] = "".join(parts).split("\n")
+        start = end
 
 
 def section(body):
     found = False
-    lines = body.splitlines()
-    kinds = block_line_kinds(lines)
-    for line, (outer, kind) in zip(lines, kinds):
-        heading = outer is None and kind == "atx"
-        if not found:
-            if heading and re.fullmatch(r"##[ \t]+注意[ \t]*", line):
-                found = True
+    lines = split_comment_lines(body)
+    parser = BlockParser(lines, footnote=True, table=True, math=True)
+    kinds = parser.run(record_states=False)
+    visible_lines(lines, kinds, parser.paragraphs)
+    rows = zip(lines, kinds)
+    for is_code, group in groupby(rows, key=lambda row: row[1][1] in CODE_LINES):
+        if is_code:
+            if found:
+                yield "\n".join(line for line, _ in group)
             continue
-        if heading and re.match(r"#{1,2}(?:[ \t]|\Z)", line):
-            break
-        if line.strip():
-            if kind not in ("fence", "unclosed_fence", "indented_code", "html"):
-                line = BULLET.sub("", line, count=1)
-            if line.strip():
-                yield line.strip()
+        setext = []
+        for line, (outer, kind) in group:
+            heading = None
+            if outer is None:
+                if kind == "atx":
+                    line = line.lstrip(" \t")
+                    mark = ATX_HEADING.match(line)
+                    heading = (len(mark[0]), re.sub(r"[ \t]+#+[ \t]*\Z", "", line[mark.end():]).strip(" \t"))
+                elif kind == "setext":
+                    setext.append(line.strip(" \t"))
+                    continue
+                elif kind == "setext_underline":
+                    heading = (1 if line.lstrip().startswith("=") else 2, "\n".join(setext))
+                    setext.clear()
+            if heading and heading[0] <= 2:
+                if found:
+                    return
+                found = heading == (2, "注意")
+                continue
+            if found:
+                if kind != "html":
+                    line = BULLET.sub("", line, count=1)
+                if line.strip():
+                    yield line.strip()
 
 
 lines = list(section(sys.stdin.read()))
@@ -1306,13 +1357,8 @@ fail() {
 }
 
 post_comment_id() {
-	local audience=$1 out status=0
-	shift
-	if [[ $audience == agent ]]; then
-		out=$(squad_cli_agent_reply "$@") || status=$?
-	else
-		out=$(squad_cli_reply_post "$@") || status=$?
-	fi
+	local out status=0
+	out=$(squad_cli_agent_reply "$@") || status=$?
 	if ((status == 5)); then
 		[[ -e ${work-}/posted ]] || printf '%s\n' "$out" >&4
 		return 5
@@ -1847,7 +1893,7 @@ request() {
 		fi
 	} >"$body"
 	status=0
-	line=$(post_comment_id agent "$issue" "$parent" "$body") || status=$?
+	line=$(post_comment_id "$issue" "$parent" "$body") || status=$?
 	rm -f -- "$body"
 	if ((status != 0)); then
 		"$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
@@ -2288,17 +2334,6 @@ qa_check() {
 	jq -e 'any(.keys[]; . == "qa")' <<<"$res" >/dev/null || stop_leader 'QA が選ばれる変更なのに、組に QA の結果がない。画面に触れる変更を E2E なしで人間へ回さない'
 }
 
-print_linkfail() {
-	local linkfail paragraph
-	linkfail=$(decide_py linkfail "$1") || dfail '紐付けの失敗の段落を読めない'
-	paragraph=$(jq -r '.paragraph // empty' <<<"$linkfail")
-	[[ -n $paragraph ]] || return 0
-	printf '\n%s\n' "$paragraph"
-	if [[ $(jq -r .integration <<<"$linkfail") == true ]]; then
-		printf '\nワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。\n'
-	fi
-}
-
 pr_note() {
 	local repo number pr text
 	[[ $PR_URL =~ ^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)$ ]] || dfail "PR の正規形を読めない: ${PR_URL}"
@@ -2307,7 +2342,7 @@ pr_note() {
 		! text=$(jq -er '.body | select(type == "string")' <<<"$pr" 2>/dev/null); then
 		stop_leader "PR の本文を読めない（${PR_URL}）"
 	fi
-	printf '%s\n' "$text" | python3 -I -c "$NOTE_PY" || dfail 'PR の本文の注意を整えられない'
+	printf '%s\n' "$text" | python3 -I -c "$NOTE_PY" 2>/dev/null || stop_leader "PR の本文を読めない（${PR_URL}）"
 }
 
 merge_card_rows() {
@@ -2418,8 +2453,8 @@ merge_request() {
 		return 0
 	fi
 	MERGE_HEAD=$checked
-	id=$(post_request "$issue" "$post_parent" "$body" human)
-	state_write stage "$issue" マージの判断 ▶ マージを頼む "$id"
+	id=$(post_request "$issue" "$post_parent" "$body" human マージの判断 マージの判断)
+	state_merge_stages "$issue" "$round" "$res" "$id"
 	printf '次の依頼: マージの依頼\n依頼: %s\n' "$id"
 }
 
@@ -2442,7 +2477,7 @@ decide_gate() {
 }
 
 post_request() {
-	local issue=$1 parent=$2 body=$3 cleanup=${4-} id status=0 read_why audience=agent
+	local issue=$1 parent=$2 body=$3 cleanup=${4-} human=${5-} stage=${6-} id status=0 read_why
 	read_why=$(squad_cli_control body_file <"$body") || dfail '書く本文を確認できない'
 	if [[ $read_why != ok ]]; then
 		rm -f -- "$body"
@@ -2455,13 +2490,12 @@ post_request() {
 	if [[ $cleanup == human ]]; then
 		if ! "$script_dir/squad-card" count --human - <"$body"; then
 			rm -f -- "$body"
-			stop_leader 'マージの依頼の本文を人間に送れない'
+			stop_leader '依頼の本文を人間に送れない'
 		fi
-		post_merge_request "$issue" "$parent" "$body"
+		post_human_request "$issue" "$parent" "$body" "$human" "$stage"
 		return $?
 	fi
-	[[ $cleanup != usage-human ]] || audience=human
-	id=$(post_comment_id "$audience" "$issue" "$parent" "$body") || status=$?
+	id=$(post_comment_id "$issue" "$parent" "$body") || status=$?
 	rm -f -- "$body"
 	if ((status != 0)); then
 		[[ $cleanup != unwatch ]] || "$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
@@ -2472,10 +2506,9 @@ post_request() {
 	printf '%s\n' "$id"
 }
 
-post_merge_request() {
-	local issue=$1 parent=$2 body=$3 out id status=0
-	state_merge_stages "$issue" "$round" "$res" "$PR_URL" >&4
-	out=$("$script_dir/squad-task-post" "$issue" --status in_review --human マージの判断 --stage マージの判断 --parent "$parent" --content-file "$body") || status=$?
+post_human_request() {
+	local issue=$1 parent=$2 body=$3 human=$4 stage=$5 out id status=0
+	out=$("$script_dir/squad-task-post" "$issue" --status in_review --human "$human" --stage "$stage" --parent "$parent" --content-file "$body") || status=$?
 	rm -f -- "$body"
 	forward_reply_parent "$status" "$out"
 	id=$(sed -n 's/^投稿: //p' <<<"$out")
@@ -2484,7 +2517,7 @@ post_merge_request() {
 		[[ -z $id ]] || dfail 'タスクを in_review にできない（コメントは書いた）'
 		dfail 'コメントの投稿に失敗した'
 	fi
-	[[ -n $id && $id != 未確認 ]] || dfail 'マージの依頼の ID を読めない（コメントは書いた）'
+	[[ -n $id && $id != 未確認 ]] || dfail '人間への依頼の ID を読めない（コメントは書いた）'
 	printf '%s\n' "$id"
 }
 
@@ -2498,41 +2531,45 @@ human_of_squad() {
 }
 
 human_call() {
-	local issue=$1 round=$2 wait_line=$3 task=$4 work=$5 creator name body id record record_model='' record_until=''
+	local issue=$1 round=$2 wait_line=$3 work=$4 body id record reason resume linkfail paragraph='' card
 	human_of_squad
-	creator=$HUMAN_ID name=$HUMAN_NAME
+	reason='「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
+	resume='使用率を読み直す'
 	record=$(jq -Rr 'capture("上限のエラーの記録: (?<model>.+?) は (?<until>[0-9T:Z.+-]+) まで") | .model, .until' <<<"$wait_line" 2>/dev/null || true)
 	if [[ -n $record ]]; then
-		record_model=$(sed -n 1p <<<"$record")
-		record_until=$(sed -n 2p <<<"$record")
+		resume='上限のエラーの記録を外し、使用率を読み直す'
+		reason+="「進める」を選んでも、上限のエラーの記録がある ${record%%$'\n'*} のロールは ${record#*$'\n'} まで選びません。"
 	fi
+	if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
+		reason+="PR がタスクに紐付いていません。タスクの画面の PR の欄で ${PR_URL} を紐付けてください。"
+		linkfail=$(decide_py linkfail "$work") || dfail '紐付けの失敗の段落を読めない'
+		paragraph=$(jq -r '.paragraph // empty' <<<"$linkfail")
+		if [[ $(jq -r '.integration' <<<"$linkfail") == true ]]; then
+			reason+='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+		fi
+	fi
+	card=$(jq -cn --arg resume "$resume" --arg reason "$reason" '{
+		question: "利用枠の再開まで 24 時間を超えるとき、どう進めるか",
+		index: 1, total: 1,
+		options: [
+			{name: "待つ", content: "再開の時刻まで待つ", merit: "時刻が来ると自動で再開する", demerit: "再開までの待ちが通算 24 時間を超える"},
+			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達するとロールの実行が止まることがある"},
+			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効く"}
+		],
+		reason: ("「待つ」と、実行途中に利用上限で止まるのを避けられます。" + $reason),
+		replies: ["待つ", "進める", "利用枠を足した"]
+	}') || stop_leader '使用率の待ちのカードの入力を作れない'
+	card=$("$script_dir/squad-card" choice "$card") || stop_leader '使用率の待ちのカードを作れない'
 	mkdir -p tmp
 	body=$(mktemp tmp/squad-review-human.XXXXXX) || dfail '本文のファイルを作れない'
 	{
-		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えます。理由と時刻は次の行のとおりです。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n' "$name" "$creator"
+		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えます。進め方を選んでください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		printf '%s\n' "$wait_line"
-		printf '%s\n' '「待つ」は、上の行の再開の時刻まで、人間を呼ばずに待ちます。'
-		printf '%s' '「進める」は、上限に近いままロールを選んで頼みます。使用上限に達すると、ロールの実行が止まることがあります。'
-		if [[ -n $record_model ]]; then
-			printf 'ただし、上限のエラーの記録がある %s のロールは %s まで選びません。' "$record_model" "$record_until"
-		fi
-		printf '\n'
-		if [[ -n $record_model ]]; then
-			printf '%s' '「利用枠を足した」は、上限のエラーの記録を外し、使用率を読み直します。ロールを選べれば、その工程から再開します。'
-		else
-			printf '%s' '「利用枠を足した」は、使用率を読み直します。ロールを選べれば、その工程から再開します。'
-		fi
-		printf '%s\n' 'スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効きます。'
-		printf '%s\n' '「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
 		printf '前の回: %s\n' "$round"
-		if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
-			printf 'PR がタスクに紐付いていません。タスクの画面の PR の欄で `%s` を紐付けてください。\n' "$PR_URL"
-			print_linkfail "$work"
-		fi
+		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"
+		printf '\n%s\n' "$card"
 	} >"$body"
-	id=$(post_request "$issue" "$post_parent" "$body" usage-human)
-	state_write now "$issue" --turn human --human '使用率の待ちの返事' --comment "$id" --stage レビュー
-	multica issue status "$issue" in_review >/dev/null || dfail 'タスクを in_review にできない（コメントは書いた）'
+	id=$(post_request "$issue" "$post_parent" "$body" human '使用率の待ちの返事' レビュー)
 	printf '次の依頼: 人間の確認\n依頼: %s\n' "$id"
 }
 
@@ -2559,7 +2596,7 @@ pick_role() {
 		wait_line=$(grep -m1 '^使用率の待ち:' <<<"$out" || true)
 		[[ -n $wait_line ]] || dfail '使用率の待ちの行を読めない（squad-usage-wait pick）'
 		leave_ci_wait "$issue" "$task"
-		human_call "$issue" "$round" "$wait_line" "$task" "$work"
+		human_call "$issue" "$round" "$wait_line" "$work"
 		exit 0
 		;;
 	*) dfail "ロールを選べない（squad-usage-wait pick が ${status} で終わった）" ;;
@@ -2579,7 +2616,7 @@ retry_usage() {
 		exit 0 ;;
 	4)
 		leave_ci_wait "$issue" "$task"
-		human_call "$issue" "$round" "$REVIEW_USAGE_WAIT" "$task" "$work"
+		human_call "$issue" "$round" "$REVIEW_USAGE_WAIT" "$work"
 		exit 0 ;;
 	esac
 }
@@ -2978,7 +3015,7 @@ diagnose() (
 
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
 	status=0
-	out=$(post_comment_id agent "$issue" "$parent" "$body" ${post_args[@]+"${post_args[@]}"}) || status=$?
+	out=$(post_comment_id "$issue" "$parent" "$body" ${post_args[@]+"${post_args[@]}"}) || status=$?
 	if ((status != 0)); then
 		"$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
 		((status != 5)) || exit 5

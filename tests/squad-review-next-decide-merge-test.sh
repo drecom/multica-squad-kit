@@ -17,8 +17,8 @@ expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")
 expect_calls pr-watch-calls $'link-check test-issue final-1\nconflicts-check test-issue\nci test-issue ci-monitor final-1 --leader orchestrator\nci-wait test-issue orchestrator final-1\nconflicts test-issue --leader orchestrator'
 expect_calls head-calls $'pr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid\npr view 7 --repo demo/project --json headRefOid'
 echo 'PASS review-next-decide: 紐付いているマージの依頼は、head とコンフリクトを確認し、CI を待ち、コンフリクトの規則を入れてから書く'
-expect_calls state-calls "$(printf 'stage test-issue レビュー ✅ 1 回目で通った final-1\nstage test-issue E2E ✅ 通った final-1\nstage test-issue マージの判断 ▶ マージを頼む %s\ncheck マージの判断 マージの判断\nnow test-issue --turn human --human マージの判断 --comment posted-comment --stage マージの判断\nissue status test-issue in_review\nstage test-issue マージの判断 ▶ マージを頼む posted-comment' "$pr_url")"
-echo 'PASS review-next-decide: 工程をそろえて squad-task-post でマージを頼み、今の状態と工程に依頼へのリンクを置く'
+expect_calls state-calls $'check マージの判断 マージの判断\nnow test-issue --turn human --human マージの判断 --comment posted-comment --stage マージの判断\nissue status test-issue in_review\nstage test-issue レビュー ✅ 1 回目で通った final-1\nstage test-issue E2E ✅ 通った final-1\nstage test-issue マージの判断 ▶ マージを頼む posted-comment'
+echo 'PASS review-next-decide: squad-task-post でマージを頼んでから工程をそろえ、今の状態と工程に依頼へのリンクを置く'
 
 reset
 set_merge_roster
@@ -41,7 +41,7 @@ run final-1
 expect_status 0
 expect_merge_content "$(merge_body final-1 "$sha" "$conf_line" "${lines_all[@]}")"
 failed='今の状態のセクションを書けない: 本文を読めない'
-[[ $(<"$test_dir/out") == "$failed"$'\n'"$failed"$'\n'"$failed"$'\n'"$failed"$'\n次の依頼: マージの依頼\n依頼: posted-comment' &&
+[[ $(<"$test_dir/out") == "$failed"$'\n'"$failed"$'\n'"$failed"$'\n次の依頼: マージの依頼\n依頼: posted-comment' &&
 	$(<"$test_dir/err") == *"$failed"* ]] || fail "セクションを書けないときの出力が違う: $(<"$test_dir/out")"
 expect_calls status-calls 'issue status test-issue in_review'
 echo 'PASS review-next-decide: セクションを書けなくても、マージの依頼と終了コードは変えず、理由の行を出す'

@@ -169,7 +169,7 @@ run round-1
 expect_status 0
 body=$(posted_body)
 [[ $body == *'再開の時刻まで待つと通算 24 時間を超えます'* && $body != *'連携なし'* && $body != *'紐付け'* && $body != *'`done`'* ]]
-[[ $body == *$'次の行のとおりです。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n使用率の待ち: fix を通算 24 時間待った。\n「待つ」は、'* ]]
+[[ $body == *$'\n使用率の待ち: fix を通算 24 時間待った。\n前の回: round-1\n'* && $body == *'data-squad-card="choice"'* ]]
 echo 'PASS review-next-decide: マージ以外で人間を呼ぶときは連携なしの案内を添えない'
 
 

@@ -120,7 +120,7 @@ LIST_CSS = """
 .squad-list .detail-number-wide{width:58px}
 .squad-list tbody td,.squad-list tbody th{padding-top:5px;padding-bottom:5px}
 .squad-list .item-number{text-align:center;color:var(--muted-foreground,CanvasText);padding-inline:1px}
-.squad-list .item-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.squad-list .item-text{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .squad-list .continues td{border-bottom-color:transparent}
 .squad-list .detail-label{border:1px solid var(--border,GrayText);border-radius:999px;
   padding:1px 9px;font-size:11px;font-weight:600;color:var(--muted-foreground,CanvasText)}
@@ -130,11 +130,12 @@ LIST_CSS = """
 """
 
 
-def plain_text_field(value, field, limit=None):
+def plain_text_field(value, field, limit=None, multiline=False):
     if not isinstance(value, str):
         raise ValueError(f"{field} は空でない文字列にしてください")
-    value = re.sub(r"\r\n|[\r\n\u0085\u2028\u2029]", " ", value)
-    value = "".join(char for char in value if unicodedata.category(char) not in {"Cc", "Cs"})
+    value = re.sub(r"\r\n|[\r\n\u0085\u2028\u2029]", "\n" if multiline else " ", value)
+    value = "".join(char for char in value if
+                    (multiline and char in "\n\t") or unicodedata.category(char) not in {"Cc", "Cs"})
     if not value.strip():
         raise ValueError(f"{field} は空にできません")
     if limit is not None and len(value) > limit:
@@ -184,15 +185,16 @@ def read_action(data):
     return question, cells, read_replies(data.get("replies"))
 
 
-def read_merge_items(items, field):
+def read_merge_items(items, field, multiline):
     if not isinstance(items, list):
         raise ValueError(f"{field}.items は配列にしてください")
     checked = []
+    numbers = set()
     for index, item in enumerate(items, 1):
         item_field = f"{field}.items[{index}]"
         if not isinstance(item, dict):
             raise ValueError(f"{item_field} はオブジェクトにしてください")
-        text = plain_text_field(item.get("text"), f"{item_field}.text")
+        text = plain_text_field(item.get("text"), f"{item_field}.text", multiline=multiline)
         number = item.get("number")
         if number is None or number == "":
             number = None
@@ -201,6 +203,9 @@ def read_merge_items(items, field):
                 number = int(number)
             if type(number) is not int or number < 1:
                 raise ValueError(f"{item_field}.number は正の整数か空にしてください")
+            if number in numbers:
+                raise ValueError(f"{item_field}.number が確認の中で重なっています")
+            numbers.add(number)
         checked.append((number, text))
     return checked
 
@@ -213,7 +218,7 @@ def merge_item_summary(items, name, field):
         return f"{len(items)} 項目（下の一覧）"
 
     ranges = []
-    for number in sorted(set(numbers)):
+    for number in sorted(numbers):
         if ranges and number == ranges[-1][1] + 1:
             ranges[-1][1] = number
         else:
@@ -255,7 +260,13 @@ def read_merge(data):
             if not isinstance(base, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", base):
                 raise ValueError(f"{field}.basis.base は 40 桁のコミットにしてください")
             text_field(basis.get("check"), f"{field}.basis.check")
-        items = read_merge_items(row.get("items", []), field)
+        items = read_merge_items(row.get("items", []), field, multiline=name == "マージ前の作業")
+        if scope == "kept" and (
+            result not in ("failed", "decide")
+            or " ".join(name.split()) in ("CI", "コンフリクト", "取り込み", "マージ前の作業", "マージのあと")
+            or not any(number is not None for number, _ in items)
+        ):
+            raise ValueError(f"{field}.scope の kept は直さずに残した指摘だけに使えます")
         remaining = row.get("remaining", "")
         if items:
             list_name = html.unescape(name)
@@ -398,26 +409,34 @@ def merge_recommendation(groups):
 
 
 def detail_char_width(char):
+    if char == "\t":
+        return 4
     return 2 if unicodedata.east_asian_width(char) in {"F", "W"} else 1
 
 
 def detail_height(text, columns):
-    width = sum(detail_char_width(char) for char in text)
     units_per_line = columns * 2
-    return ((width + units_per_line - 1) // units_per_line) * LIST_LINE_HEIGHT
+    widths = (sum(detail_char_width(char) for char in line) for line in text.split("\n"))
+    return sum(max(1, (width + units_per_line - 1) // units_per_line) for width in widths) * LIST_LINE_HEIGHT
 
 
 def detail_chunks(text):
-    capacity = LIST_TEXT_COLUMNS * LIST_CONTINUATION_LINES * 2
+    units_per_line = LIST_TEXT_COLUMNS * 2
+    capacity = units_per_line * LIST_CONTINUATION_LINES
     start = 0
     while start < len(text):
         width = 0
         end = start
+        completed = 0
         sentence_end = delimiter_end = None
         while end < len(text):
             char = text[end]
-            width += detail_char_width(char)
-            if width > capacity:
+            if char == "\n":
+                completed += max(units_per_line, (width + units_per_line - 1) // units_per_line * units_per_line)
+                width = 0
+            else:
+                width += detail_char_width(char)
+            if completed + max(width, 1) > capacity:
                 break
             end += 1
             if char == "。":
@@ -432,7 +451,6 @@ def detail_chunks(text):
 def render_merge_details(rows):
     pages, page = [], []
     height = LIST_HEADER_FOOTER
-    replies = []
     for row in rows:
         if not row["items"]:
             continue
@@ -440,8 +458,6 @@ def render_merge_details(rows):
         name_height = detail_height(html.unescape(name), LIST_NAME_COLUMNS)
         show_name = True
         for number, text in row["items"]:
-            if number is not None and not replies:
-                replies.append(f"{name} {number} を直して")
             label = "・" if number is None else str(number)
             for index, chunk in enumerate(detail_chunks(text)):
                 text_height = detail_height(chunk, LIST_TEXT_COLUMNS)
@@ -453,7 +469,7 @@ def render_merge_details(rows):
                     show_name = True
                     row_height = max(text_height, name_height) + LIST_ROW_PADDING
                 number_text = label if index == 0 else f"{label} 続き"
-                page.append((name if show_name else "", number_text, chunk))
+                page.append((name if show_name else "", number_text, chunk, f"{name} {number} を直して" if number is not None else ""))
                 height += row_height
                 show_name = False
     if page:
@@ -463,20 +479,23 @@ def render_merge_details(rows):
         heading = "残した指摘と、マージの前にすること"
         if len(pages) > 1:
             heading += f"（{number}／{len(pages)}）"
-        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _ in page)
+        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _, _ in page)
         number_class = "detail-number-wide" if wide_number else "detail-number"
         table = [
             f'<table><colgroup><col class="detail-name"/><col class="{number_class}"/><col/></colgroup>',
             '<thead><tr><th scope="col">確認の名前</th><th scope="col">番号</th><th scope="col">残した指摘・すること</th></tr></thead><tbody>',
         ]
-        for index, (name, label, chunk) in enumerate(page):
+        for index, (name, label, chunk, _) in enumerate(page):
             row_tag = '<tr class="continues">' if index + 1 < len(page) and not page[index + 1][0] else '<tr>'
             escaped = html.escape(chunk).replace("mention://", "mention&#58;//")
+            escaped = escaped.replace("\n", "&#10;").replace("\t", "&#9;")
             table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{escaped}</td></tr>')
         table.append('</tbody></table>')
+        reply = next((example for _, _, _, example in page if example), "")
+        footer = '<span>直してほしい指摘は、名前と番号で返す</span>' if reply else ""
         yield render_card(
-            "list", LIST_CSS, heading, "中身の一覧", table, replies,
-            '<span>直してほしい指摘は、名前と番号で返す</span>', "detail-label",
+            "list", LIST_CSS, heading, "中身の一覧", table, [reply] if reply else [],
+            footer, "detail-label",
         )
 
 

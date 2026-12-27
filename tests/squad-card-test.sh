@@ -40,7 +40,8 @@ cat >"$test_dir/merge.json" <<'JSON'
     {"result": "failed", "name": "CI", "scope": "outside", "remaining": "依存の取得が 1 件失敗",
       "basis": {"base": "0123456789abcdef0123456789abcdef01234567", "check": "依存の取得"}},
     {"result": "na", "name": "UX", "remaining": "画面に触れない変更のため"},
-    {"result": "decide", "name": "セキュリティ", "scope": "kept", "remaining": "指摘 1 件を、次のタスクへ回した"},
+    {"result": "decide", "name": "セキュリティ", "scope": "kept",
+      "items": [{"number": 1, "text": "指摘 1 件を、次のタスクへ回した"}]},
     {"result": "passed", "name": "E2E"},
     {"result": "passed", "name": "最終レビュー"}
   ],
@@ -90,6 +91,10 @@ jq '.rows = [
 for suffix in passed failed decide ci ci-and-other items untrusted details design; do
 	"$card" merge "$(<"$test_dir/merge-$suffix.json")" >"$test_dir/merge-$suffix.md"
 done
+jq '.rows = [
+	{result:"decide", name:"コード", scope:"kept", items:[{number:1,text:"指摘"}]},
+	{result:"unchecked", name:"マージ前の作業", items:[{text:("    確認する\n\n" * 25)}]}
+]' "$test_dir/merge.json" | "$card" merge - >"$test_dir/merge-work-pages.md"
 
 list_case() {
 	local name=$1 items=$2
@@ -250,7 +255,13 @@ def detail_cards(name):
         assert body.findtext("./div/h3") == heading, name
         assert body.findtext("./div/span") == "中身の一覧", name
         assert not any("attention" in node.get("class", "").split() for node in body.iter()), name
-        assert body.findtext("./div[@class='footer']/span") == "直してほしい指摘は、名前と番号で返す", name
+        numbered = any(row[1].text[0].isdigit() for row in body.findall("./table/tbody/tr"))
+        footer = body.find("./div[@class='footer']")
+        if numbered:
+            assert footer.findtext("span") == "直してほしい指摘は、名前と番号で返す", name
+            assert footer.find("span/kbd") is not None, name
+        else:
+            assert len(footer) == 0, name
         assert [node.text for node in body.findall("./table/thead/tr/th")] == ["確認の名前", "番号", "残した指摘・すること"], name
         assert body.find("./table/tbody/tr/td").text, name
     return bodies
@@ -266,6 +277,10 @@ assert [index for index, row in enumerate(detail_rows) if row.get("class") == "c
 assert details.findtext("./div[@class='footer']/span/kbd") == "コードレビュー 1 を直して"
 assert "overflow-wrap:anywhere" in list(read_cards("merge-details"))[1].findtext("style")
 assert details.findall("./table/colgroup/col")[1].get("class") == "detail-number"
+work_pages = detail_cards("merge-work-pages")
+assert len(work_pages) > 1
+work = [row[2].text for page in work_pages for row in page.findall("./table/tbody/tr") if row[1].text.startswith("・")]
+assert "".join(work) == "    確認する\n\n" * 25
 _, decision = read_card("merge-details", "merge")
 decision_rows = decision.findall("./table/tbody/tr")
 assert [(row[1].text, row[2].text) for row in decision_rows[:-1]] == [
@@ -380,6 +395,11 @@ invalid rows '.rows = []' merge
 invalid result '.rows[0].result = "running"' merge
 invalid scope 'del(.rows[2].scope)' merge
 invalid scope '.rows[2].scope = "guess"' merge
+invalid kept '.rows[2] |= (.scope = "kept" | del(.basis) | .items = [{number:1,text:"CI を直す"}])' merge
+invalid kept '.rows[2] |= (.name = "コンフリクト" | .scope = "kept" | del(.basis) | .items = [{number:1,text:"衝突を解消する"}])' merge
+invalid kept '.rows[4].items = [{text:"番号なし"}]' merge
+invalid kept '.rows[4].result = "unchecked"' merge
+invalid number '.rows[4].items += [{number:"01",text:"重複した番号"}]' merge
 invalid basis 'del(.rows[2].basis)' merge
 invalid basis.base '.rows[2].basis.base = ("a" * 39)' merge
 invalid basis.check '.rows[2].basis.check = ""' merge
