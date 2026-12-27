@@ -2774,20 +2774,24 @@ decide() {
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
 		;;
 	fix)
-		local fix_records fix_roles
+		local fix_records fix_roles fix_count
 		pick_role "$issue" "$round" fix '' "$task" "$work"
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
-		leave_ci_wait "$issue" "$task"
 		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
-		body=$(mktemp tmp/squad-review-fix.XXXXXX) || dfail '本文のファイルを作れない'
+		body="$work/fix-body.md"
 		printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
 			"$mention" "$fix_records" "$fix_roles" "$PR_URL" >"$body"
 		if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
 			role_id=$(jq -er --arg key "$PICK_ROLE" '.roles[$key].id' <<<"$roster") || dfail '修正のロールの ID を読めない'
-			printf '[@修正担当](mention://agent/%s) PR の ❌ の指摘を直してください。前の回の返事とタスクの PR URL を確認してください。\n%s\n直す指摘: %s\n' \
+			printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n%s\n直す指摘: %s\n' \
 				"$role_id" "$fix_records" "$fix_roles" >"$body"
+			if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+				fix_count=$(jq -r '.roles | length' <<<"$res")
+				stop_leader "修正の依頼が 300 字に収まらない（直す指摘 ${fix_count} 件）"
+			fi
 		fi
+		leave_ci_wait "$issue" "$task"
 		id=$(post_request "$issue" "$post_parent" "$body")
 		printf '次の依頼: 修正\n依頼: %s\n' "$id"
 		;;

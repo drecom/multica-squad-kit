@@ -4,7 +4,7 @@ source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
 fix_body() {
-	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention "$1")" "$2" "$3" "$pr_url"
+	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$1" "$2" "$3" "$pr_url"
 }
 
 reset
@@ -12,7 +12,7 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ❌ "$sha" なし
 run round-1
-expect_posted 修正 "$(fix_body claude-fixer 1 'code-reviewer、qa')"
+expect_posted 修正 "$(fix_body "$(mention claude-fixer)" 1 'code-reviewer、qa')"
 expect_calls pick-calls 'pick test-issue fix --round round-1'
 expect_no_calls watch-calls
 reset
@@ -118,31 +118,76 @@ run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "リーダーの 手戻りの見直し: があるのに修正でない: $(<"$test_dir/out")"
 
-reset
-reviewers=(claude-code-reviewer claude-ux-reviewer claude-security-reviewer claude-performance-reviewer qa)
-fixer_id=$reply_uuid
-set_roster orchestrator claude-implementer claude-fixer "${reviewers[@]}"
-jq 'map(if .id == "squad-test" then .name = "MARKETFRONT2-MAINTAINER01" else . end)' \
-	"$test_dir/squads.json" >"$test_dir/squads.new"
-mv "$test_dir/squads.new" "$test_dir/squads.json"
-jq --arg fixer "$fixer_id" 'map(if .member_id == "claude-fixer" then .member_id = $fixer else . end)' \
-	"$test_dir/members.json" >"$test_dir/members.new"
-mv "$test_dir/members.new" "$test_dir/members.json"
-jq --arg fixer "$fixer_id" 'map(.name = ("marketfront2-" + .id + "-maintainer01")
-	| if .id == "claude-fixer" then .id = $fixer else . end)' \
-	"$test_dir/agents.json" >"$test_dir/agents.new"
-mv "$test_dir/agents.new" "$test_dir/agents.json"
-repo=$(printf '%039d/%0100d' 0 0 | tr 0 p)
-pr_url="https://github.com/$repo/pull/12345"
-set_metadata repository "$repo"
-set_metadata pr_url "$pr_url"
-printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
-add pr-made orchestrator "PR を作りました $pr_url" ""
-review_round round-1 "$sha" "${reviewers[@]}"
-for reviewer in "${reviewers[@]}"; do result round-1 "$reviewer" ❌ "$sha" なし; done
-run round-1
-expect_status 0
-expected=$(printf '[@修正担当](mention://agent/%s) PR の ❌ の指摘を直してください。前の回の返事とタスクの PR URL を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: claude-code-reviewer、claude-ux-reviewer、claude-security-reviewer、claude-performance-reviewer、qa' "$fixer_id")
-expect_posted 修正 "$expected"
-posted_body | "$test_dir/monitor/squad-card" count -
-echo 'PASS review-next-decide: 長い名前と PR URL で 5 ロールが ❌ を返しても、対象・宛先・回を保って 300 字以内で投稿する'
+current_reviewers=(claude-code-reviewer claude-ux-reviewer claude-security-reviewer claude-performance-reviewer qa)
+historical_reviewers=()
+for i in 1 2 3 4 5 6; do
+	historical_reviewers+=("$(printf '%s-%012d' "${reply_uuid%-*}" "$i")")
+done
+short_pr_url=$pr_url
+long_repo=$(printf '%039d/%0100d' 0 0 | tr 0 p)
+while read -r roles names url form; do
+	pr_url=$short_pr_url
+	reset
+	case $roles in
+	one) reviewers=(qa);;
+	current) reviewers=("${current_reviewers[@]}");;
+	mixed) reviewers=("${historical_reviewers[@]:0:4}" qa);;
+	*) reviewers=("${historical_reviewers[@]:0:$roles}");;
+	esac
+	set_roster orchestrator claude-implementer claude-fixer "${current_reviewers[@]}"
+	jq --arg fixer "$reply_uuid" 'map(if .member_id == "claude-fixer" then .member_id = $fixer else . end)' \
+		"$test_dir/members.json" >"$test_dir/members.new"
+	mv "$test_dir/members.new" "$test_dir/members.json"
+	jq --arg fixer "$reply_uuid" --arg names "$names" 'map(
+		if $names == "long" then .name = ("marketfront2-" + .id + "-maintainer01") else . end
+		| if .id == "claude-fixer" then .id = $fixer else . end)' \
+		"$test_dir/agents.json" >"$test_dir/agents.new"
+	mv "$test_dir/agents.new" "$test_dir/agents.json"
+	jq --arg names "$names" 'map(if .id == "squad-test" then
+		.name = (if $names == "long" then "MARKETFRONT2-MAINTAINER01" else "DEMO-TEST" end)
+		else . end)' "$test_dir/squads.json" >"$test_dir/squads.new"
+	mv "$test_dir/squads.new" "$test_dir/squads.json"
+	if [[ $url == long ]]; then
+		pr_url="https://github.com/$long_repo/pull/12345"
+		set_metadata repository "$long_repo"
+		set_metadata pr_url "$pr_url"
+		printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
+	fi
+	set_metadata ci_wait_head "$sha"
+	add pr-made orchestrator "PR を作りました $pr_url" ""
+	review_round round-1 "$sha" "${reviewers[@]}"
+	for reviewer in "${reviewers[@]}"; do result round-1 "$reviewer" ❌ "$sha" なし; done
+	keys=''
+	for reviewer in "${reviewers[@]}"; do keys+="${keys:+、}$reviewer"; done
+	echo "CASE review-next-decide: 修正依頼 $roles / 名前 $names / PR URL $url / $form"
+	run round-1
+	case $form in
+	full)
+		fixer_mention=$(printf '[@demo-claude-fixer-test](mention://agent/%s)' "$reply_uuid")
+		expect_posted 修正 "$(fix_body "$fixer_mention" 1 "$keys")"
+		;;
+	short)
+		expect_status 0
+		expected=$(printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s' "$reply_uuid" "$keys")
+		expect_posted 修正 "$expected"
+		;;
+	stop)
+		expect_leader '修正の依頼が 300 字に収まらない（直す指摘 6 件）'
+		expect_call_lacks pr-watch-calls ci-wait-clear
+		continue
+		;;
+	esac
+	posted_body | "$test_dir/monitor/squad-card" count -
+	expect_call_has pr-watch-calls 'ci-wait-clear test-issue'
+done <<'CASES'
+one short short full
+5 long long short
+current long long short
+4 short short short
+4 long short short
+4 short long short
+5 short short short
+mixed long long short
+6 long long stop
+CASES
+echo 'PASS review-next-decide: 名前と URL が長くても、5 件の ID までを残して投稿し、字数を超えたら CI の待ちを保って止まる'
