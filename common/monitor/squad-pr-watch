@@ -12,7 +12,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | condition-version <タスク> | condition-check <タスク> | fold <タスク> --before <時刻>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | list-add <タスク> <ファイル> <変えること> | condition-version <タスク> | condition-check <タスク> | fold <タスク> --before <時刻>' >&2
 	exit 2
 }
 
@@ -1431,60 +1431,187 @@ pr_repository_allowed() {
 	[[ -f $2 ]] && grep -qxiF -- "$1" "$2"
 }
 
-design_version() {
-	local issue=$1 task data repo number body version cmd
+DESIGN_BODY_PY='
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+
+
+class Stop(Exception):
+    pass
+
+
+def split(body):
+    return [x.rstrip() for x in body.replace("\r\n", "\n").split("\n")]
+
+
+def outside(lines):
+    fence = ""
+    flags = []
+    for line in lines:
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+            mark = stripped[:3]
+            run = len(stripped) - len(stripped.lstrip(mark[0]))
+            if not fence:
+                fence = mark[0] * run
+                flags.append(False)
+                continue
+            if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+                fence = ""
+                flags.append(False)
+                continue
+        flags.append(not fence)
+    return flags
+
+
+def design_start(lines, flags):
+    return next((i for i, line in enumerate(lines) if flags[i] and line == "## 設計"), None)
+
+
+def version_of(body):
+    lines = split(body)
+    flags = outside(lines)
+    start = design_start(lines, flags)
+    if start is None:
+        return None
+    section = []
+    for i in range(start, len(lines)):
+        line = lines[i]
+        if section and flags[i] and (line == "### 変更の一覧" or line.startswith("## ")):
+            break
+        section.append(line)
+    while section and section[-1] == "":
+        section.pop()
+    return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
+
+
+def check_input(label, value):
+    if not value.strip():
+        raise Stop(label + " が空")
+    if "|" in value or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in value):
+        raise Stop(label + " に改行か | か制御文字がある")
+
+
+def cells(line):
+    text = line.strip()[1:]
+    if text.endswith("|") and not text.endswith("\\|"):
+        text = text[:-1]
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", text)]
+
+
+def change_table(lines, flags):
+    missing = "## 設計 に ### 変更の一覧 の表がない"
+    start = design_start(lines, flags)
+    if start is None:
+        raise Stop("本文に ## 設計 の行がない")
+
+    def row(i):
+        return flags[i] and re.match(r" {0,3}\|", lines[i])
+
+    heading = None
+    for i in range(start + 1, len(lines)):
+        if flags[i] and lines[i].startswith("## "):
+            break
+        if flags[i] and lines[i] == "### 変更の一覧":
+            heading = i
+            break
+    if heading is None:
+        raise Stop(missing)
+    i = heading + 1
+    while i < len(lines) and not row(i):
+        if flags[i] and re.match(r" {0,3}#{1,3}( |$)", lines[i]):
+            raise Stop(missing)
+        i += 1
+    rows = []
+    while i < len(lines) and row(i):
+        rows.append(i)
+        i += 1
+    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", cell) for cell in cells(lines[rows[1]])):
+        raise Stop(missing)
+    if len(cells(lines[rows[0]])) != 2 or len(cells(lines[rows[1]])) != 2:
+        raise Stop("変更の一覧の表が 2 列でない")
+    return rows
+
+
+def add(approved, name, change, out):
+    body = json.load(sys.stdin)["body"]
+    lines = split(body)
+    rows = change_table(lines, outside(lines))
+    for i in rows[2:]:
+        cell = cells(lines[i])[0]
+        if name in [cell] + re.findall(r"`([^`]*)`", cell):
+            raise Stop("変更の一覧に同じファイルの行がある")
+    raw = body.split("\n")
+    last = rows[-1]
+    added = "| `" + name + "` | " + change + " |"
+    if raw[last].endswith("\r"):
+        added += "\r"
+    elif last == len(raw) - 1 and "\r\n" in body:
+        raw[last] += "\r"
+    raw.insert(last + 1, added)
+    new = "\n".join(raw)
+    for label, text in (("今の本文", body), ("行を足した本文", new)):
+        version = version_of(text)
+        if version != approved:
+            raise Stop(label + "の設計の版（" + version + "）が確認した設計の版（" + approved + "）と違う")
+    with open(out, "w", encoding="utf-8", newline="") as handle:
+        handle.write(new)
+
+
+mode = sys.argv[1]
+if mode == "version":
+    version = version_of(json.load(sys.stdin)["body"])
+    if version is None:
+        sys.exit(3)
+    print(version)
+elif mode == "same":
+    with open(sys.argv[2], encoding="utf-8", newline="") as handle:
+        sys.exit(0 if json.load(sys.stdin)["body"] == handle.read() else 1)
+else:
+    try:
+        if mode == "input":
+            check_input("<ファイル>", sys.argv[2])
+            check_input("<変えること>", sys.argv[3])
+            if "`" in sys.argv[2]:
+                raise Stop("<ファイル> にバッククォートがある")
+        else:
+            add(*sys.argv[2:6])
+    except Stop as stop:
+        print(stop)
+        sys.exit(1)
+    except Exception:
+        print("本文を書き換えられない")
+        sys.exit(1)
+'
+
+design_pr_target() {
+	local issue=$1 task data repo cmd
 	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
 	for cmd in jq python3 multica gh; do
-		command -v "$cmd" >/dev/null 2>&1 || { design_version_stop "${cmd} が見つからない"; return 1; }
+		command -v "$cmd" >/dev/null 2>&1 || { echo "${cmd} が見つからない"; return 1; }
 	done
-	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { design_version_stop 'タスクを読めない'; return 1; }
-	data=$(pr_url_data "$task") || { design_version_stop 'タスクの欄を読めない'; return 1; }
+	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { echo 'タスクを読めない'; return 1; }
+	data=$(pr_url_data "$task") || { echo 'タスクの欄を読めない'; return 1; }
 	if [[ $(jq -r .state <<<"$data") != valid ]]; then
-		design_version_stop "$(jq -r .reason <<<"$data")"
+		jq -r .reason <<<"$data"
 		return 1
 	fi
 	repo=$(jq -r '.url | split("/") | "\(.[3])/\(.[4])"' <<<"$data")
-	number=$(jq -r '.url | split("/")[6]' <<<"$data")
 	if ! pr_repository_allowed "$repo" "$allowed_file"; then
-		design_version_stop 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
+		echo 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
 		return 1
 	fi
-	body=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { design_version_stop 'PR の本文を読めない'; return 1; }
-	version=$(python3 -I -c '
-import hashlib
-import json
-import sys
+	printf '%s %s\n' "$(jq -r '.url | split("/")[6]' <<<"$data")" "$repo"
+}
 
-lines = [x.rstrip() for x in json.load(sys.stdin)["body"].replace("\r\n", "\n").split("\n")]
-fence = ""
-outside = []
-for line in lines:
-    stripped = line.lstrip(" ")
-    if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
-        mark = stripped[:3]
-        run = len(stripped) - len(stripped.lstrip(mark[0]))
-        if not fence:
-            fence = mark[0] * run
-            outside.append(False)
-            continue
-        if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
-            fence = ""
-            outside.append(False)
-            continue
-    outside.append(not fence)
-start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
-if start is None:
-    sys.exit(3)
-section = []
-for i in range(start, len(lines)):
-    line = lines[i]
-    if section and outside[i] and (line == "### 変更の一覧" or line.startswith("## ")):
-        break
-    section.append(line)
-while section and section[-1] == "":
-    section.pop()
-print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
-' <<<"$body") || { design_version_stop '本文に ## 設計 の行がない'; return 1; }
+design_version() {
+	local issue=$1 target body version
+	target=$(design_pr_target "$issue") || { design_version_stop "$target"; return 1; }
+	body=$(squad_cli_read gh-pr-body "${target% *}" "${target#* }" 2>/dev/null) || { design_version_stop 'PR の本文を読めない'; return 1; }
+	version=$(python3 -I -c "$DESIGN_BODY_PY" version <<<"$body") || { design_version_stop '本文に ## 設計 の行がない'; return 1; }
 	printf '設計の版: %s\n' "$version"
 }
 
@@ -1593,16 +1720,27 @@ def counted(k):
     return [text for _, text in load("judge.json").get("lines", {}).get(comments[k].get("id"), [])]
 
 
+def approvals():
+    return [(k, text) for k in written_by(leader) for text in counted(k) if text.startswith(APPROVED)]
+
+
+def approved_design():
+    found = approvals()
+    if not found:
+        raise Stop("リーダーの数える 設計の確認: 通った の行がない")
+    version = re.fullmatch(APPROVED + r" \S+ ([0-9a-f]{12})", found[-1][1])
+    if not version:
+        raise Stop("リーダーの最新の 設計の確認: 通った の行の形が正しくない")
+    return version.group(1)
+
+
 def check():
     if load("marked.json") is True:
         raise Stop("ラベル 重要 がある")
-    approval = None
-    for k in written_by(leader):
-        for text in counted(k):
-            if text.startswith(APPROVED):
-                approval = k
-    if approval is None:
+    found_approvals = approvals()
+    if not found_approvals:
         raise Stop("リーダーの数える 設計の確認: 通った の行がない")
+    approval = found_approvals[-1][0]
     versions = [text for text in counted(approval) if text.startswith("条件の版:")]
     found = re.fullmatch(r"条件の版: ([0-9a-f]{12})", versions[0]) if len(versions) == 1 else None
     if not found:
@@ -1621,11 +1759,16 @@ def check():
 try:
     if mode == "version":
         print("条件の版: " + current_version())
+    elif mode == "approved":
+        print(approved_design())
     else:
         print("条件の照合: 同じ " + check())
 except Stop as stop:
     if mode == "version":
         print("条件の版: 読めない（" + str(stop) + "）")
+        sys.exit(1)
+    if mode == "approved":
+        print(stop)
         sys.exit(1)
     print("条件の照合: 頼み直す（" + str(stop) + "）")
     sys.exit(2)
@@ -1633,15 +1776,24 @@ except Exception:
     if mode == "version":
         print("条件の版: 読めない（タスクかコメントの形を読めない）")
         sys.exit(1)
+    if mode == "approved":
+        print("タスクかコメントの形を読めない")
+        sys.exit(1)
     print("条件の照合: 頼み直す（タスクかコメントの形を読めない）")
     sys.exit(2)
 '
 
 condition_stop() {
-	if [[ $1 == version ]]; then
+	case $1 in
+	version)
 		printf '条件の版: 読めない（%s）\n' "$2"
 		return 1
-	fi
+		;;
+	approved)
+		printf '%s\n' "$2"
+		return 1
+		;;
+	esac
 	printf '条件の照合: 頼み直す（%s）\n' "$2"
 	return 2
 }
@@ -1661,6 +1813,8 @@ condition_collect() {
 		printf '%s\n%s\n' "$labels" "$all" | jq -s \
 			'.[0] as $labels | .[1] as $all | any($all[]; .name == "重要" and .resource_type == "issue" and (.id as $id | any($labels[]; .id == $id)))' >"$work/marked.json" \
 			|| { condition_stop "$mode" 'ラベルを読めない'; return; }
+	fi
+	if [[ $mode != version ]]; then
 		squad_cli_control analyze "$comments" "$(jq -cn --arg leader "$leader" '[$leader]')" null >"$work/judge.json" 2>/dev/null \
 			|| { condition_stop "$mode" '制御記録を判定できない'; return; }
 	fi
@@ -1674,6 +1828,42 @@ condition_run() {
 	done
 	work=$(mktemp -d "${TMPDIR:-/tmp}/squad-condition.XXXXXX") || { condition_stop "$mode" '作業用のディレクトリを作れない'; return; }
 	condition_collect "$mode" "$issue" "$work" || status=$?
+	rm -rf "$work"
+	return "$status"
+}
+
+list_add_stop() {
+	printf '変更の一覧: 足せない（%s）\n' "$1"
+	return 1
+}
+
+list_add_differs() {
+	printf '変更の一覧: 書いたあとの本文が違う（%s）\n' "$1"
+	return 1
+}
+
+list_add_write() {
+	local issue=$1 name=$2 change=$3 new_body=$4 target number repo approved body again reason
+	target=$(design_pr_target "$issue") || { list_add_stop "$target"; return 1; }
+	number=${target% *}
+	repo=${target#* }
+	approved=$(condition_run approved "$issue") || { list_add_stop "$approved"; return 1; }
+	body=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { list_add_stop 'PR の本文を読めない'; return 1; }
+	reason=$(python3 -I -c "$DESIGN_BODY_PY" add "$approved" "$name" "$change" "$new_body" <<<"$body") || { list_add_stop "$reason"; return 1; }
+	again=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { list_add_stop 'PR の本文を読み直せない'; return 1; }
+	[[ $again == "$body" ]] || { list_add_stop '読み直した PR の本文が変わっている'; return 1; }
+	gh pr edit "$number" --repo "$repo" --body-file "$new_body" >/dev/null || { list_add_stop 'gh が PR の本文を書き込めない'; return 1; }
+	again=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { list_add_differs 'PR の本文を読み直せない'; return 1; }
+	python3 -I -c "$DESIGN_BODY_PY" same "$new_body" <<<"$again" || { list_add_differs '読んだ本文が書いた本文と一致しない'; return 1; }
+	printf '変更の一覧: 足した %s\n設計の版: %s\n' "$name" "$approved"
+}
+
+list_add() {
+	local issue=$1 name=$2 change=$3 work reason status=0
+	command -v python3 >/dev/null 2>&1 || { list_add_stop 'python3 が見つからない'; return 1; }
+	reason=$(python3 -I -c "$DESIGN_BODY_PY" input "$name" "$change") || { list_add_stop "$reason"; return 1; }
+	work=$(mktemp -d "${TMPDIR:-/tmp}/squad-list-add.XXXXXX") || { list_add_stop '作業用のディレクトリを作れない'; return 1; }
+	list_add_write "$issue" "$name" "$change" "$work/body.md" || status=$?
 	rm -rf "$work"
 	return "$status"
 }
@@ -1899,6 +2089,10 @@ ci-wait-clear)
 design-version)
 	(($# == 2)) || usage
 	design_version "$2"
+	;;
+list-add)
+	(($# == 4)) || usage
+	list_add "$2" "$3" "$4"
 	;;
 condition-version)
 	(($# == 2)) || usage
