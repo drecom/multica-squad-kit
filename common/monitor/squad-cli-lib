@@ -5422,7 +5422,7 @@ elif mode == "scope":
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
-        elif lines[0] == ranges["design_recheck"] and scope_kind(request) == "design" and (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
+        elif lines[0] == ranges["design_recheck"] and (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
             reason, state = design_recheck_state(waited(request), parsed[request]["placed"], request)
             if state:
                 previous_version = state["confirmed"][role]
