@@ -59,6 +59,6 @@ card=$(squad-card action '{
 } >"$body_file"
 ```
 
-本文を `squad-card count --human` で検査し、`squad-task-post --human` で投稿してタスクを `in_review` にする。投稿の引数は [共通スキルの手順](../SKILL.md#人間を呼んで止まるとき)を使う。
+本文を `squad-card count --human` で検査し、`squad-task-post --human` で投稿してタスクを `in_review` にする。投稿の引数は squad-handoff の「人間を呼んで止まるとき」を使う。
 
 人間がその変更を認めたら、リーダーがタスクを `in_progress` に戻して続ける。
