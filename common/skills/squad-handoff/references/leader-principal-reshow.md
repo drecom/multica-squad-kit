@@ -24,6 +24,8 @@
 - 投稿前に `squad-review-next check <本文のファイル> <タスク>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う
 - 依頼の前に `squad-review-wait watch <タスク> <きっかけのコメント> <security-reviewer の ID>` を実行する
 
+見せ直しの結果には、下の扱いより先に、[leader-principal-design.md の結果の扱い](leader-principal-design.md#結果の扱い) の `読めない` と `設計を読んだ範囲: 版が違う` の行を、同じ順で当てる。
+
 結果に ❌ がなければ（✅ か ⚠️ だけなら）、`leader-request.md` の「設計の確認」のとおり、今の設計の版を依頼の設計の版と照らして確認の行を置き、次へ進む。❌ なら、見せ直さず、両方の結果を添えて、設計のロールに直しを頼む。直しの扱いは `leader-repeat.md` の「続く失敗の扱い」に従う。見せ直すのは security の ❌ を直したときだけである。
 
 見せ直しは 1 タスクにつき 1 回だけにする。見せ直しのあとの人間の直しは、見せ直さず、設計の確認で確認する。
