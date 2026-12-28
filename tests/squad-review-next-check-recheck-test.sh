@@ -21,6 +21,7 @@ recheck='読む範囲: 前の回からの設計の差分と、自分の前の回
 
 version=0123456789ab
 all_whole="設計を読んだ範囲: 全体 ${version}"
+mismatch_line="設計を読んだ範囲: $(printf '\xe7\x89\x88')が違う ${version}"
 upper_version=0123456789AB
 older=aaaaaaaaaaaa
 roles="返事を待つロール: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
@@ -111,20 +112,20 @@ follow '前の回がない' '前の設計の見直しの回がない'
 echo 'PASS review-next check: 前の回がないか、待つロールの結果が前の回に欠けていれば、再確認の行は従わず、今の行を案内して終了 1'
 
 lacking() { echo "前の回のロール $1 の結果に確認した設計の版がない"; }
-confirmed_comments "$all_whole" "設計を読んだ範囲: 版が違う ${version}" "$all_whole"
-follow '版が違う' "$(lacking "$a")"
+confirmed_comments "$all_whole" "$mismatch_line" "$all_whole"
+follow '確認できなかったとの行' "$(lacking "$a")"
 confirmed_comments "$all_whole" "$all_whole" ""
 follow '行がない' "$(lacking security)"
 confirmed_comments "設計を読んだ範囲: 全体 ffffffffffff" "$all_whole" "$all_whole"
-follow '全体の版が前の回の依頼と違う' "$(lacking principal)"
+follow '全体のバージョンが前の回の依頼と違う' "$(lacking principal)"
 confirmed_comments "$all_whole" "設計を読んだ範囲: 差分 ${older}..ffffffffffff" "$all_whole"
-follow '差分の版が前の回の依頼と違う' "$(lacking "$a")"
+follow '差分のバージョンが前の回の依頼と違う' "$(lacking "$a")"
 confirmed_comments "$all_whole" "$all_whole" "設計を読んだ範囲: 差分と全体 ${older}..ffffffffffff"
-follow '差分と全体の版が前の回の依頼と違う' "$(lacking security)"
+follow '差分と全体のバージョンが前の回の依頼と違う' "$(lacking security)"
 confirmed_comments "$all_whole" "$all_whole" "$all_whole"$'\n'"$all_whole"
 follow '行が 2 つある' "$(lacking security)"
-confirmed_comments "$all_whole" "$all_whole" "$all_whole"$'\n'"設計を読んだ範囲: 版が違う ${version}"
-follow '確認した行と版が違うの行が並ぶ' "$(lacking security)"
+confirmed_comments "$all_whole" "$all_whole" "$all_whole"$'\n'"$mismatch_line"
+follow '確認した行と確認できなかったとの行が並ぶ' "$(lacking security)"
 for wrong in "設計を読んだ範囲: ${version}" "設計を読んだ範囲: 全体 ${older}..${version}" "設計を読んだ範囲: 差分 ${version}" "設計を読んだ範囲: 差分 ${older}...${version}" \
 	"設計を読んだ範囲: 全体 ${upper_version}" "設計を読んだ範囲: 全体 0123456789a" "設計を読んだ範囲: 全体 0123456789abc" "設計を読んだ範囲: 全体 ${version}（理由）" \
 	"設計を読んだ範囲: 差分 ${older}..${version} 余分" "設計を読んだ範囲: 前の回 ${version}" "設計を読んだ範囲: 全体  ${version}"; do
@@ -135,7 +136,7 @@ confirmed_comments "$all_whole" "$all_whole" "  $all_whole"
 follow '字下げした行は数えない' "$(lacking security)"
 confirmed_comments "$all_whole" "$all_whole" $'```\n'"$all_whole"$'\n```'
 follow '囲みの中の行は数えない' "$(lacking security)"
-echo 'PASS review-next check: 確認した設計の版がない結果（版が違う、行なし、版の不一致、2 つ以上、形の違い、字下げ、囲み）が 1 ロールでもあれば、再確認の行は従わず終了 1'
+echo 'PASS review-next check: 確認した設計の版がない結果（確認できなかったとの行、行なし、バージョンの不一致、2 つ以上、形の違い、字下げ、囲み）が 1 ロールでもあれば、再確認の行は従わず終了 1'
 
 with_malformed_version() {
 	build_comments "$1" prev "$all_whole" "$all_whole" "$all_whole" >"$test_dir/comments.json"
