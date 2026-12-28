@@ -146,10 +146,10 @@ prepare "$plain"
 refused '確認の記録がない' '設計の確認: 通った の行がない'
 prepare "$plain"
 approve 0123456789ab
-refused '版が違う' '確認した設計の版（0123456789ab）と違う'
+refused '設計の版が違う' '確認した設計の版（0123456789ab）と違う'
 fresh
 approve 0123456789ab
-refused '最新の確認の版が違う' '確認した設計の版（0123456789ab）と違う'
+refused '最新の確認の設計の版が違う' '確認した設計の版（0123456789ab）と違う'
 fresh
 put orchestrator "設計の確認: 通った $current"
 refused '最新の確認の行の形が違う' '行の形が正しくない'
@@ -161,7 +161,7 @@ refused '制御文字' '<変えること> に改行か | か制御文字があ�
 refused '空のファイル' '<ファイル> が空' '' b
 refused '空白だけの変えること' '<変えること> が空' lib/new.sh '   '
 refused 'ファイルにバッククォート' 'バッククォートがある' 'lib/`new`.sh' b
-echo 'PASS list-add: 表がない・同じファイルの行がある・確認の記録がない・版が違う・表を壊す入力は、本文を書かずに終了 1'
+echo 'PASS list-add: 表がない・同じファイルの行がある・確認の記録がない・設計の版が違う・表を壊す入力は、本文を書かずに終了 1'
 
 prepare "$plain"
 put designer "設計の確認: 通った claude-principal $current"
