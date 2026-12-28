@@ -42,6 +42,7 @@ skills: squad-handoff, verify
 | テストデータを変える | `screen-check.md` の「テストのデータ」 |
 | アプリの起動やログインができない | `screen-check.md` の「起動に失敗したとき」 |
 | 依頼に `見直しの種類: 設計の見直し` の行がある | `role-ux-reviewer.md` の「設計の見直しを頼まれたとき」 |
+| 依頼に `見直しの種類: 設計の見直し` の行がある | `review-common.md` の「設計の再確認の読む範囲」 |
 | 結果を出す・引き継ぐ | `role-ux-reviewer.md` の「結果の出し方」、`review-common.md` の「重大度の決め方」「結果の出し方」 |
 
 ## このプロジェクトの値
