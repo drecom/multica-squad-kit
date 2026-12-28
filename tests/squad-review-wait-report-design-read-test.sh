@@ -66,6 +66,12 @@ refuse() {
 		|| fail "理由「${reason}」を期待したが、標準エラーは「$(<"$test_dir/error")」（結果: $(<"$test_dir/result.md")）"
 }
 now_request=$(current_request "$newer" "$recheck")
+fixture squad-member-list | jq --arg a "$a" '[. + {member_id: $a, member_type: "agent"}]' >"$test_dir/members.json"
+cp "$test_dir/agents.json" "$test_dir/agents.base.json"
+name_writer() {
+	jq --arg a "$a" --arg name "demo-$1-squad" 'map(if .id == $a then .name = $name else . end)' "$test_dir/agents.base.json" >"$test_dir/agents.json"
+}
+name_writer claude-code-reviewer
 
 put "$now_request"
 for line in "$whole" "$both_line" "$diff_line" "$mismatch_line"; do
@@ -258,3 +264,58 @@ code=0
 MULTICA_AGENT_ID=other-agent bash "$script" report test-issue now "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error" || code=$?
 [[ $code == 1 ]] || fail "待つロールにいないロールは拒否されるはずが、終了 ${code}"
 echo 'PASS report: 待つロールにいないロールは投稿できない'
+
+put "$now_request"
+for key in claude-planner codex-planner; do
+	name_writer "$key"
+	for mark in '✅' '⚠️' '❌'; do
+		write_result "$mark"
+		accept "$a"
+	done
+done
+echo 'PASS report: 要件を決めるロールの結果は、設計を読んだ範囲の行がなくても投稿する'
+
+for key in designer claude-code-reviewer codex-principal; do
+	name_writer "$key"
+	write_result '✅'
+	refuse "$a" '行がない'
+done
+echo 'PASS report: 要件を決めるロールでないロールの行のない結果は投稿しない'
+
+name_writer claude-planner
+write_result '✅' "$whole"
+accept "$a"
+write_result '✅' "設計を読んだ範囲: 全体 ${version}"
+refuse "$a" '今の設計の版が依頼の設計の版と違う'
+write_result '✅' "$diff_line"
+refuse "$a" '差分は ❌ のときだけ返せる'
+write_result '❌' "設計を読んだ範囲: ${newer}"
+refuse "$a" '行の形が違う'
+write_result '❌' "$whole"$'\n'"$whole"
+refuse "$a" '行が 2 つ以上ある'
+echo 'PASS report: 要件を決めるロールが書いた行は、ほかのロールと同じに照らす'
+
+for unreadable in 'squad member list' "agent get $a"; do
+	printf '%s' "$unreadable" >"$test_dir/fail"
+	write_result '✅'
+	refuse "$a" '行がない。ロールを決められない'
+	write_result '✅' "$whole"
+	accept "$a"
+done
+rm -f "$test_dir/fail"
+printf '[]' >"$test_dir/members.json"
+write_result '✅'
+refuse "$a" '行がない。ロールを決められない'
+echo 'PASS report: ロールの一覧を読めないか、ID が一覧になければ、行のない結果は投稿しない'
+
+fixture squad-member-list | jq --arg a "$a" '[. + {member_id: $a, member_type: "agent"}]' >"$test_dir/members.json"
+put "$now_request"
+jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 200))" '$ts | todateiso8601')" --arg content "$now_request" \
+	'. + [$comment[0] + {id: "later", author_type: "agent", author_id: "orchestrator", parent_id: null, created_at: $time, content: $content}]' \
+	"$test_dir/comments.json" >"$test_dir/comments.next.json"
+mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+write_result '✅'
+accept "$a"
+jq '. + [.[0] + {id: "squad-twin", name: "twin-squad"}]' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+refuse "$a" '行がない。ロールを決められない'
+echo 'PASS report: 回のスクワッドを決められなければ、行のない結果は投稿しない'
