@@ -14,6 +14,10 @@ import sys
 import unicodedata
 
 
+QUESTION_LIMIT = 20
+TEXT_LIMIT = 30
+ITEM_COUNT_LIMIT = 3
+
 CHOICE_ROWS = (
     ("content", "内容", "", ""),
     ("merit", "メリット", "merit", "M6 2.4v7.2M2.4 6h7.2"),
@@ -80,6 +84,9 @@ CHOICE_CSS = """
 .squad-choice .option-heading{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
 .squad-choice .recommended-badge{border-radius:999px;font-size:11px;font-weight:700;background:var(--primary,CanvasText);
   color:var(--primary-foreground,var(--background,Canvas));padding:0 7px;white-space:nowrap}
+.squad-choice .background{margin:0 0 10px;font-size:12px;color:var(--muted-foreground,CanvasText)}
+.squad-choice .background ul,.squad-choice .reasons ul{margin:2px 0 0;padding-left:18px}
+.squad-choice .reasons{min-width:0}
 @container (max-width:480px){
   .squad-choice .row-label{width:22px;padding-left:0}
   .squad-choice .row-label .label-text{display:none}
@@ -147,14 +154,24 @@ def text_field(value, field, limit=None):
     return html.escape(plain_text_field(value, field, limit))
 
 
-def read_replies(replies):
+def text_items(items, field, limit=None):
+    return [text_field(item, f"{field}[{number}]", limit) for number, item in enumerate(items, 1)]
+
+
+def short_list(items, field):
+    if not isinstance(items, list) or not 1 <= len(items) <= ITEM_COUNT_LIMIT:
+        raise ValueError(f"{field} は 1〜{ITEM_COUNT_LIMIT} 項目の配列にしてください")
+    return text_items(items, field, TEXT_LIMIT)
+
+
+def read_replies(replies, limit=None):
     if not isinstance(replies, list) or not replies:
         raise ValueError("replies は返事の例を 1 個以上含む配列にしてください")
-    return [text_field(reply, f"replies[{number}]") for number, reply in enumerate(replies, 1)]
+    return text_items(replies, "replies", limit)
 
 
 def read_choice(data):
-    question = text_field(data.get("question"), "question")
+    question = text_field(data.get("question"), "question", QUESTION_LIMIT)
     index, total = data.get("index"), data.get("total")
     if type(total) is not int or total < 1:
         raise ValueError("total は 1 以上の整数にしてください")
@@ -170,19 +187,21 @@ def read_choice(data):
         if not isinstance(option, dict):
             raise ValueError(f"options[{number}] はオブジェクトにしてください")
         checked_options.append({
-            field: text_field(option.get(field), f"options[{number}].{field}", 60)
+            field: text_field(option.get(field), f"options[{number}].{field}", TEXT_LIMIT)
             for field in fields
         })
 
-    reason = text_field(data.get("reason"), "reason")
+    background = short_list(data["background"], "background") if "background" in data else []
+    reasons = short_list(data.get("reason"), "reason")
     attention = "要対応 1 件" if total == 1 else f"要対応 {index}／{total}"
-    return question, attention, checked_options, reason, read_replies(data.get("replies"))
+    replies = read_replies(data.get("replies"), TEXT_LIMIT)
+    return question, attention, checked_options, background, reasons, replies
 
 
 def read_action(data):
-    question = text_field(data.get("question"), "question")
-    cells = [text_field(data.get(field), field, 60) for field, _ in ACTION_ROWS]
-    return question, cells, read_replies(data.get("replies"))
+    question = text_field(data.get("question"), "question", QUESTION_LIMIT)
+    cells = [text_field(data.get(field), field, TEXT_LIMIT) for field, _ in ACTION_ROWS]
+    return question, cells, read_replies(data.get("replies"), TEXT_LIMIT)
 
 
 def read_merge_items(items, field, multiline):
@@ -324,8 +343,14 @@ def render_card(kind, css, question, attention, table, replies, footer="", atten
     ))
 
 
-def render_choice(question, attention, options, reason, replies):
-    table = [
+def labeled_list(kind, label, items):
+    rows = "".join(f"<li>{item}</li>" for item in items)
+    return f'<div class="{kind}"><b>{label}:</b><ul>{rows}</ul></div>'
+
+
+def render_choice(question, attention, options, background, reasons, replies):
+    table = [labeled_list("background", "背景", background)] if background else []
+    table += [
         '<table>',
         '<thead><tr><td class="row-label"></td>',
         '<th scope="col" class="recommended"><span class="option-heading">'
@@ -343,7 +368,7 @@ def render_choice(question, attention, options, reason, replies):
             table.append(f"{tag}{cell}</td>")
         table.append("</tr>")
     table.append('</tbody></table>')
-    footer = f'<span><b>推奨の理由:</b> {reason}</span>'
+    footer = labeled_list("reasons", "推奨の理由", reasons)
     return render_card("choice", CHOICE_CSS, question, attention, table, replies, footer)
 
 

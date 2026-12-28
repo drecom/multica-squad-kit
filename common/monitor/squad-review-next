@@ -2543,32 +2543,37 @@ human_of_squad() {
 }
 
 human_call() {
-	local issue=$1 round=$2 wait_line=$3 work=$4 body id record reason resume linkfail paragraph='' card
+	local issue=$1 round=$2 wait_line=$3 work=$4 body id record='' resume guide linkfail paragraph='' card
 	human_of_squad
-	reason='「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
 	resume='使用率を読み直す'
-	record=$(jq -Rr 'capture("上限のエラーの記録: (?<model>.+?) は (?<until>[0-9T:Z.+-]+) まで") | .model, .until' <<<"$wait_line" 2>/dev/null || true)
-	if [[ -n $record ]]; then
+	if [[ $wait_line == *'上限のエラーの記録: '* ]]; then
+		record=1
 		resume='上限のエラーの記録を外し、使用率を読み直す'
-		reason+="「進める」を選んでも、上限のエラーの記録がある ${record%%$'\n'*} のロールは ${record#*$'\n'} まで選びません。"
 	fi
 	if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
-		reason+="PR がタスクに紐付いていません。タスクの画面の PR の欄で ${PR_URL} を紐付けてください。"
+		guide="PR がタスクに紐付いていません。タスクの画面の PR の欄で ${PR_URL} を紐付けてください。"
 		linkfail=$(decide_py linkfail "$work") || dfail '紐付けの失敗の段落を読めない'
 		paragraph=$(jq -r '.paragraph // empty' <<<"$linkfail")
 		if [[ $(jq -r '.integration' <<<"$linkfail") == true ]]; then
-			reason+='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+			guide+='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+		fi
+		if [[ -n $paragraph ]]; then
+			paragraph+=$'\n'"$guide"
+		else
+			paragraph="紐付けの失敗: $guide"
 		fi
 	fi
-	card=$(jq -cn --arg resume "$resume" --arg reason "$reason" '{
-		question: "利用枠の再開まで 24 時間を超えるとき、どう進めるか",
+	card=$(jq -cn --arg resume "$resume" --arg record "$record" '{
+		question: "再開まで待つか、進めるか",
 		index: 1, total: 1,
+		background: (["「待つ」「進める」は全タスクに効きます", "効くのは枠のリセットか記録の期限までです"]
+			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選びません"] end)),
 		options: [
 			{name: "待つ", content: "再開の時刻まで待つ", merit: "時刻が来ると自動で再開する", demerit: "再開までの待ちが通算 24 時間を超える"},
-			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達するとロールの実行が止まることがある"},
-			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効く"}
+			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達すると実行が止まることがある"},
+			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "人間のメンバーがこの語だけを返すと効く"}
 		],
-		reason: ("「待つ」と、実行途中に利用上限で止まるのを避けられます。" + $reason),
+		reason: ["途中で利用上限に達して止まるのを避けられる"],
 		replies: ["待つ", "進める", "利用枠を足した"]
 	}') || stop_leader '使用率の待ちのカードの入力を作れない'
 	card=$("$script_dir/squad-card" choice "$card") || stop_leader '使用率の待ちのカードを作れない'

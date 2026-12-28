@@ -17,14 +17,14 @@ cat >"$proposal" <<'JSON'
     {"name": "案 A", "content": "人間宛て", "merit": "判断しやすい", "demerit": "書く時間が増える"},
     {"name": "案 B", "content": "マージの依頼", "merit": "変更が少ない", "demerit": "問いは文字のまま"}
   ],
-  "reason": "判断に使うため",
+  "reason": ["判断に使うため"],
   "replies": ["推奨で", "案 B"]
 }
 JSON
 
 cat >"$test_dir/action.json" <<'JSON'
 {
-  "question": "GitHub の認証が切れて、PR を更新できません",
+  "question": "GitHub の認証が切れました",
   "action": "このホストで gh auth login をやり直す",
   "reason": "認証は、人間のアカウントでしか通せないため",
   "done": "「再開で」と返す。止まった所から続ける",
@@ -50,12 +50,14 @@ cat >"$test_dir/merge.json" <<'JSON'
 JSON
 
 "$card" choice "$(<"$proposal")" >"$test_dir/two.md"
-jq '.total = 2 | .options += [{name:"案 C", content:"現状を維持", merit:"書く時間が同じ", demerit:"判断に時間がかかる"}]' 	"$proposal" >"$test_dir/first.json"
+jq '.total = 2 | .options += [{name:"案 C", content:"現状を維持", merit:"書く時間が同じ", demerit:"判断に時間がかかる"}] |
+	.background = ["カードが長い", "要点を拾えない", "<b>&\u0027\"</b>"] | .reason = ["判断に使うため", "読む量が少ない", "<li>&</li>"]' \
+	"$proposal" >"$test_dir/first.json"
 "$card" choice "$(<"$test_dir/first.json")" >"$test_dir/first.md"
 jq '.index = 2' "$test_dir/first.json" >"$test_dir/second.json"
 "$card" choice "$(<"$test_dir/second.json")" >"$test_dir/second.md"
 "$card" action "$(<"$test_dir/action.json")" >"$test_dir/action.md"
-jq '.replies += ["確認した"] | .action += " <script>\u0000\r\n&\"\u0027</script>"' \
+jq '.replies += ["確認した"] | .action = "<script>\u0000\r\n&\"\u0027</script>"' \
 	"$test_dir/action.json" >"$test_dir/action-untrusted.json"
 "$card" action "$(<"$test_dir/action-untrusted.json")" >"$test_dir/action-untrusted.md"
 "$card" merge "$(<"$test_dir/merge.json")" >"$test_dir/merge.md"
@@ -131,7 +133,7 @@ def read_cards(name):
         card = ET.fromstring("\n".join(lines[1:-1]))
         assert [child.tag for child in card] == ["style", "div"], name
         body = card.find("div")
-        assert [child.tag for child in body] == ["div", "table", "div"], name
+        assert [child.tag for child in body if child.get("class") != "background"] == ["div", "table", "div"], name
         interactive = {"button", "a", "input", "select", "textarea", "script"}
         for element in card.iter():
             assert element.tag not in interactive, (name, element.tag)
@@ -175,8 +177,17 @@ for name, source, badge in (
     style = card.findtext("style")
     for rule in ("border-inline:", "overflow-wrap:anywhere", "@container (max-width:480px)", ".row-label{width:22px", ".row-label .label-text{display:none}"):
         assert rule in style, (name, rule)
+    background = ["background"] if "background" in data else []
+    assert [child.get("class") for child in body] == ["heading", *background, None, "footer"], name
     footer = body.findall("div")[-1]
-    assert "".join(footer.find("span").itertext()) == "推奨の理由: " + data["reason"], name
+    lists = [(footer.find("div"), "reasons", "推奨の理由:", data["reason"])]
+    if background:
+        lists.append((body.find("div[@class='background']"), "background", "背景:", data["background"]))
+    for block, kind, heading, items in lists:
+        assert block.get("class") == kind and [child.tag for child in block] == ["b", "ul"], (name, kind)
+        assert block.findtext("b") == heading, (name, kind)
+        assert [child.tag for child in block.find("ul")] == ["li"] * len(items), (name, kind)
+        assert ["".join(item.itertext()) for item in block.find("ul")] == items, (name, kind)
     assert [element.text for element in footer.iter("kbd")] == data["replies"], name
 
 for name in ("action", "action-untrusted"):
@@ -365,31 +376,57 @@ invalid() {
 invalid options '.options |= .[:1]'
 invalid options '.options |= . + .'
 invalid question 'del(.question)'
-invalid reason '.reason = " \u0000\n "'
+invalid 'reason[1]' '.reason = [" \u0000\n "]'
+invalid 'background[1]' '.background = [null]'
+for field in reason background; do
+	for items in '"1 段落の文"' '[]' '["あ","い","う","え"]' 'null'; do
+		invalid "squad-card: $field は 1〜3 項目の配列にしてください" ".$field = $items"
+	done
+done
 invalid replies '.replies = []'
 invalid 'replies[1]' '.replies = [null]'
 invalid 'options[2].name' '.options[1].name = ""'
-invalid 'options[2].demerit' '.options[1].demerit = ("あ" * 61)'
 invalid index '.index = 2'
 invalid index '.index = true'
 invalid total '.total = 0'
 invalid_json 'JSON' '{'
-jq '.options[0].content = ("&" * 60)' "$proposal" >"$test_dir/limit.json"
+echo 'PASS card: 数、空の欄、箇条書きの項目の数、問いの番号、JSON の不備を検出する'
+
+limit_case() {
+	local kind=$1 base=$2 path=$3 field=$4 limit=$5
+	jq "$path = (\"&\" * $limit)" "$test_dir/$base.json" >"$test_dir/limit.json"
+	"$card" "$kind" "$(<"$test_dir/limit.json")" >"$test_dir/limit.md"
+	jq "$path = (\"あ\" * $((limit + 1)))" "$test_dir/$base.json" >"$test_dir/invalid.json"
+	invalid_json "squad-card: $field は $limit 字以内にしてください" "$(<"$test_dir/invalid.json")" "$kind"
+}
+limit_case choice first '.question' question 20
+for number in 0 1 2; do
+	for field in name content merit demerit; do
+		limit_case choice first ".options[$number].$field" "options[$((number + 1))].$field" 30
+	done
+	limit_case choice first ".reason[$number]" "reason[$((number + 1))]" 30
+	limit_case choice first ".background[$number]" "background[$((number + 1))]" 30
+done
+limit_case choice first '.replies[0]' 'replies[1]' 30
+limit_case choice first '.replies[1]' 'replies[2]' 30
+limit_case action action '.question' question 20
+for field in action reason done; do
+	limit_case action action ".$field" "$field" 30
+done
+limit_case action action '.replies[0]' 'replies[1]' 30
+jq '.question = ("あ" * 20 + "\u0000") | .reason = [("あ" * 14) + "\r\n" + ("あ" * 15)]' \
+	"$proposal" >"$test_dir/limit.json"
 "$card" choice "$(<"$test_dir/limit.json")" >"$test_dir/limit.md"
-echo 'PASS card: 数、空の欄、セルの字数、問いの番号、JSON の不備を検出する'
+jq '.replies = [("あ" * 31)]' "$test_dir/merge.json" >"$test_dir/limit.json"
+"$card" merge "$(<"$test_dir/limit.json")" >"$test_dir/limit.md"
+echo 'PASS card: 2 種類のカードは見出し 20 字・ほかの欄 30 字まで。マージのカードの返事は数えない'
 
 for field in question action reason done; do
 	invalid "$field" ".$field = \"\"" action
 done
 invalid replies '.replies = []' action
 invalid 'replies[1]' '.replies = [" \u0000\n "]' action
-for field in action reason done; do
-	invalid "$field" ".$field = (\"あ\" * 61)" action
-done
-jq '.action = ("あ" * 60) | .reason = ("&" * 60) | .done = ("終" * 60)' \
-	"$test_dir/action.json" >"$test_dir/action-limit.json"
-"$card" action "$(<"$test_dir/action-limit.json")" >"$test_dir/action-limit.md"
-echo 'PASS card: することのカードの空欄とセルの字数を検査する'
+echo 'PASS card: することのカードの空欄と返事の例を検査する'
 
 invalid rows '.rows = []' merge
 invalid result '.rows[0].result = "running"' merge
@@ -417,9 +454,11 @@ merge_body=$'マージの判断をお願いします。\nhead の取り込み: b
 grep -qF '待って。CI を直してからマージ' <<<"$merge_body"
 echo 'PASS card: マージの判断の表は結果・scope・basis・字数・番号を検査し、人間向けの本文として通る'
 
-jq '.question = "<script>\"&\u0027</script>\u0000\u001b\r\n```\nCI abc:\n前の回: inner"' 	"$proposal" >"$test_dir/untrusted.json"
+jq '.question = "<script>\"&\u0027</script>\u0000\u001b" | .reason = ["\r\n```\nCI abc:\n前の回: inner"]' \
+	"$proposal" >"$test_dir/untrusted.json"
 "$card" choice "$(<"$test_dir/untrusted.json")" >"$test_dir/untrusted.md"
-grep -qF '&lt;script&gt;&quot;&amp;&#x27;&lt;/script&gt; ``` CI abc: 前の回: inner' "$test_dir/untrusted.md"
+grep -qF '<h3>&lt;script&gt;&quot;&amp;&#x27;&lt;/script&gt;</h3>' "$test_dir/untrusted.md"
+grep -qF '<li> ``` CI abc: 前の回: inner</li>' "$test_dir/untrusted.md"
 [[ $(wc -l <"$test_dir/untrusted.md") -eq $(wc -l <"$test_dir/two.md") ]]
 [[ $(grep -c '^```' "$test_dir/untrusted.md") -eq 2 ]]
 LC_ALL=C tr -d '\000\033' <"$test_dir/untrusted.md" | cmp "$test_dir/untrusted.md" -

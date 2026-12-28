@@ -1119,6 +1119,17 @@ absent -qxF '## 呼ぶ人間' "$handoff_skill"
 grep -qxF '## 呼ぶ人間' "$root/common/skills/squad-handoff/references/human-ops.md"
 echo 'PASS templates: fatal.md が 3 つの種類・② の範囲の 5 つの対象・3 つのタイミング・止まるときの行を持ち、共通スキルの索引が指す'
 
+fatal_sample_json=$(awk '/squad-card action \047\{$/ {inside=1; print "{"; next} inside && /^\}\047\)/ {print "}"; exit} inside {print}' "$fatal_ref")
+"$root/common/monitor/squad-card" action "$fatal_sample_json" >"$test_dir/fatal-card"
+grep -qF '<h3>どの担当も PR を読めません</h3>' "$test_dir/fatal-card"
+for sample in cards.md leader-dispatch.md; do
+	sample_json=$(awk '/^```json$/ {inside=1; next} inside && /^```$/ {exit} inside {print}' "$root/common/skills/squad-handoff/references/$sample")
+	"$root/common/monitor/squad-card" choice "$sample_json" >"$test_dir/sample-card"
+	grep -qF '<b>推奨の理由:</b><ul><li>' "$test_dir/sample-card"
+	grep -qF '<b>背景:</b><ul><li>' "$test_dir/sample-card"
+done
+echo 'PASS templates: 手順の action と choice の見本がカードになる'
+
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/squad ]] || continue
 	awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/squad" >"$test_dir/squad-wait"
