@@ -465,6 +465,45 @@ cat "$CLI_LIB_TEST_DIR/response.json"
         assert result.returncode == 1 and result.stdout == '' and 'gh-compare-diff' in result.stderr, result
     print('PASS gh-compare-diff: 差分本文を保ち、空と差分以外の応答を拒む')
 
+    edits_entry = entries['gh-pr-body-edits']
+    edits = {'data': {'repository': {'pullRequest': {'userContentEdits': {
+        'pageInfo': {'hasNextPage': True, 'endCursor': 'Y3Vyc29yOnYyOpHPAAAAAWeoqlg='},
+        'nodes': [{'createdAt': '2026-12-28T05:27:55Z', 'diff': '## 設計\n\n本文\n'},
+                  {'createdAt': '2026-12-28T05:21:45Z', 'diff': None}]}}}}}
+    edits_path = ['data', 'repository', 'pullRequest', 'userContentEdits']
+    edits_args = ('owner=example', 'name=public', 'number=1')
+    (work / 'response.json').write_text(json.dumps(edits))
+    result = gh_read('gh-pr-body-edits', *edits_args)
+    assert result.returncode == 0 and json.loads(result.stdout) == edits, result
+    call = json.loads((work / 'gh-call.json').read_text())
+    assert call[:3] == ['api', 'graphql', '-f'] and call[3].startswith('query=query(') and 'userContentEdits(first:100,after:$after)' in call[3]
+    assert call[4:] == ['-f', 'owner=example', '-f', 'name=public', '-F', 'number=1'], call
+    result = gh_read('gh-pr-body-edits', *edits_args, '-f', 'after=cursor')
+    assert result.returncode == 0 and json.loads((work / 'gh-call.json').read_text())[-2:] == ['-f', 'after=cursor']
+    assert gh_read('gh-pr-body-edits', 'owner=example').returncode == 1
+    for path in (edits_path + ['pageInfo', 'hasNextPage'], edits_path + ['pageInfo', 'endCursor'], edits_path + ['nodes']):
+        changed = copy.deepcopy(edits)
+        mutate(changed, path, delete=True)
+        failure('gh-pr-body-edits', changed, next(f for f in edits_entry['fields'] if f['path'] == '.'.join(path)))
+    for path, replacement in ((edits_path + ['pageInfo', 'hasNextPage'], 'true'), (edits_path + ['nodes'], 'x'), (edits_path + ['pageInfo', 'hasNextPage'], None)):
+        changed = copy.deepcopy(edits)
+        mutate(changed, path, replacement=replacement)
+        assert normalize('gh-pr-body-edits', changed).returncode == 1
+    changed = copy.deepcopy(edits)
+    mutate(changed, edits_path + ['pageInfo', 'endCursor'], replacement=None)
+    assert success('gh-pr-body-edits', changed) == changed
+    for key in ('createdAt', 'diff'):
+        changed = copy.deepcopy(edits)
+        del changed['data']['repository']['pullRequest']['userContentEdits']['nodes'][0][key]
+        assert normalize('gh-pr-body-edits', changed).returncode == 1
+    changed = copy.deepcopy(edits)
+    changed['data']['repository']['pullRequest']['userContentEdits']['nodes'][0]['createdAt'] = None
+    assert normalize('gh-pr-body-edits', changed).returncode == 1
+    changed = copy.deepcopy(edits)
+    changed['data']['repository']['pullRequest'] = None
+    assert normalize('gh-pr-body-edits', changed).returncode == 1
+    print('PASS gh-pr-body-edits: 本文の編集の履歴の 1 ページを読み、ページ情報・編集の時刻と本文の欠落、PR のない応答を拒む（diff の null は受ける）')
+
     entry = entries['codex-rate-limits']
     codex = json.loads((fixtures / 'codex-rate-limits.json').read_text())[0]
     window = copy.deepcopy(codex['rateLimitsByLimitId']['codex']['primary'])

@@ -1892,6 +1892,65 @@ squad_cli_contracts() {
         }
       ]
     },
+    "gh-pr-body-edits": {
+      "command": [
+        "gh",
+        "api",
+        "graphql",
+        "-f",
+        "query=query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){userContentEdits(first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{createdAt diff}}}}}",
+        "-f",
+        "{owner_field}",
+        "-f",
+        "{name_field}",
+        "-F",
+        "{number_field}"
+      ],
+      "shape": "object",
+      "capture": "manual",
+      "samples": [],
+      "fields": [
+        {
+          "path": "data.repository.pullRequest.userContentEdits.pageInfo.hasNextPage",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"boolean\""
+        },
+        {
+          "path": "data.repository.pullRequest.userContentEdits.pageInfo.endCursor",
+          "class": "required",
+          "nullable": true
+        },
+        {
+          "path": "data.repository.pullRequest.userContentEdits.nodes",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"array\""
+        }
+      ],
+      "items": {
+        "path": [
+          "data",
+          "repository",
+          "pullRequest",
+          "userContentEdits",
+          "nodes"
+        ],
+        "fields": [
+          {
+            "path": "createdAt",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "diff",
+            "class": "required",
+            "nullable": true,
+            "validate": "type == \"string\""
+          }
+        ]
+      }
+    },
     "gh-pr-mergeable": {
       "command": [
         "gh",
