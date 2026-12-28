@@ -16,6 +16,7 @@ whole="設計を読んだ範囲: 全体 ${newer}"
 diff_line="設計を読んだ範囲: 差分 ${version}..${newer}"
 both_line="設計を読んだ範囲: 差分と全体 ${version}..${newer}"
 mismatch_line="設計を読んだ範囲: ${mismatch} ${newer}"
+unreadable_line='設計を読んだ範囲: 読めない'
 previous_whole="設計を読んだ範囲: 全体 ${version}"
 roles="返事を待つロール: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
 role_ids=(principal "$a" security)
@@ -165,6 +166,80 @@ put "$(printf '観点: qa（テスト）\n%s\n%s' "$roles" "$design")"
 write_result '✅'
 accept "$a"
 echo 'PASS report: 設計の見直しでない回の結果は、設計を読んだ範囲の行を求めない'
+
+without_version=$(printf '%s' "$now_request" | grep -v '^設計の版:')
+malformed_version=$(current_request "${newer}（理由）" "$recheck")
+for request in "$now_request" "$without_version" "$malformed_version" "$(current_request "$newer" "$design")"; do
+	put "$request"
+	write_result '❌' "$unreadable_line"
+	accept "$a"
+	for mark in '✅' '⚠️'; do
+		write_result "$mark" "$unreadable_line"
+		refuse "$a" '読めないは ❌ のときだけ返せる'
+	done
+done
+printf '%s' "$(with_raw now orchestrator agent 100 "$now_request" <<<'[]')" >"$test_dir/comments.json"
+write_result '❌' "$unreadable_line"
+accept "$a"
+put "$now_request"
+for wrong in "${unreadable_line} ${newer}" "${unreadable_line} ${version}..${newer}" "${unreadable_line}（理由）" "設計を読んだ範囲: 全体 読めない"; do
+	write_result '❌' "$wrong"
+	refuse "$a" '行の形が違う'
+done
+write_result '❌' "$unreadable_line"$'\n'"$whole"
+refuse "$a" '行が 2 つ以上ある'
+write_result '❌' "  ${unreadable_line}"
+refuse "$a" '行がない'
+put "$without_version"
+write_result '❌' "$whole"
+refuse "$a" '依頼に設計の版の行がない'
+echo 'PASS report: 読めないの行は、依頼に読める設計の版の行がなくても ❌ の結果だけ投稿し、うしろに何かを書いた形は投稿しない'
+
+jq '. + [.[0] + {id: "squad-other", name: "other-squad", leader_id: "other-leader"}]' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+their_range="設計を読んだ範囲: 差分 ${older}..${newer}"
+mixed() {
+	local own_skip=$1 their_skip=$2 request_author=${3:-orchestrator} out='[]' sec=10 spec who skip round_version role
+	for spec in "orchestrator:$own_skip" "other-leader:$their_skip"; do
+		who=${spec%%:*}
+		skip=${spec#*:}
+		[[ $skip != absent ]] || continue
+		case $who in
+		orchestrator) round_version=$version ;;
+		*) round_version=$older ;;
+		esac
+		out=$(with_raw "$who" "$who" agent "$sec" "$(previous_request "$round_version")" <<<"$out")
+		for role in "${role_ids[@]}"; do
+			sec=$((sec + 1))
+			[[ $role != "$skip" && $skip != all ]] || continue
+			out=$(with_raw "result-${who}-${role}" "$role" agent "$sec" "$(printf '返事の回: %s\n確認したコミット: abc1234\n✅ %s: 問題なし\n設計への指摘: なし\n設計を読んだ範囲: 全体 %s' "$who" "$role" "$round_version")" <<<"$out")
+		done
+		sec=$((sec + 30))
+	done
+	printf '%s' "$(with_raw now "$request_author" agent 100 "$now_request" <<<"$out")" >"$test_dir/comments.json"
+}
+mixed none all
+write_result '❌' "$diff_line"
+accept "$a"
+write_result '❌' "$their_range"
+refuse "$a" '前の設計の版が、前の回に確認した設計の版と違う'
+mixed security none
+for line in "$their_range" "$diff_line" "$both_line"; do
+	write_result '❌' "$line"
+	refuse "$a" '前の回にロール security の結果がない'
+done
+mixed absent none
+for line in "$their_range" "設計を読んだ範囲: 差分と全体 ${older}..${newer}"; do
+	write_result '❌' "$line"
+	refuse "$a" '前の設計の見直しの回がない'
+done
+write_result '❌' "$whole"
+accept "$a"
+mixed none none other-leader
+write_result '❌' "$their_range"
+accept "$a"
+write_result '❌' "$diff_line"
+refuse "$a" '前の設計の版が、前の回に確認した設計の版と違う'
+echo 'PASS report: 2 つのスクワッドのリーダーの回が混じるタスクでは、依頼と同じリーダーの回の確認した設計の版だけを差分の起点にする'
 
 put "$now_request"
 write_result '❌' "$whole"

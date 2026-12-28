@@ -15,6 +15,7 @@ all_whole="設計を読んだ範囲: 全体 ${version}"
 all_diff="設計を読んだ範囲: 差分 ${older}..${version}"
 all_both="設計を読んだ範囲: 差分と全体 ${older}..${version}"
 mismatch_line="設計を読んだ範囲: $(printf '\xe7\x89\x88')が違う ${version}"
+unreadable_line='設計を読んだ範囲: 読めない'
 roles="返事を待つロール: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
 role_ids=(principal "$a" security)
 follow='読む範囲: 従う'
@@ -90,6 +91,9 @@ echo 'PASS scope: 実行しているロール以外の結果が前の回に欠�
 put "$now" "$all_whole" "$mismatch_line" "$all_whole"
 run_scope 1 "$(refuse "$(lacking "$a")")" principal now
 run_scope 1 "$(refuse "$(lacking "$a")")" "$a" now
+put "$now" "$all_whole" "$unreadable_line" "$all_whole"
+run_scope 1 "$(refuse "$(lacking "$a")")" principal now
+run_scope 1 "$(refuse "$(lacking "$a")")" "$a" now
 put "$now" "$all_whole" "$all_whole" ""
 run_scope 1 "$(refuse "$(lacking security)")" principal now
 put "$now" "設計を読んだ範囲: 全体 ffffffffffff" "$all_whole" "$all_whole"
@@ -106,7 +110,7 @@ for wrong in "設計を読んだ範囲: ${version}" "設計を読んだ範囲: �
 done
 put "$now" "$all_whole" "$all_whole" "  $all_whole"
 run_scope 1 "$(refuse "$(lacking security)")" principal now
-echo 'PASS scope: 確認した設計の版がない前の結果（確認できなかったとの行・行なし・バージョンの不一致・2 つ以上・形の違い・字下げ）が 1 ロールでもあれば従わない'
+echo 'PASS scope: 確認した設計の版がない前の結果（確認できなかったとの行・読めないの行・行なし・バージョンの不一致・2 つ以上・形の違い・字下げ）が 1 ロールでもあれば従わない'
 
 previous_without=$(previous_request "$version" | grep -v '^設計の版:')
 for variant in "$previous_without" "$(previous_request "$version" | sed 's/^設計の版:.*/設計の版: 0123456789AB/')" "$(previous_request "$version"; printf '\n設計の版: %s' "$older")"; do
@@ -175,6 +179,52 @@ with_raw later orchestrator agent 200 "$(previous_request "$newer")" <"$test_dir
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow"$'\n'"前の設計の版: ${version}" "$a" now
 echo 'PASS scope: この依頼より後の設計の見直しの回は、前の回に数えない'
+
+jq '. + [.[0] + {id: "squad-other", name: "other-squad", leader_id: "other-leader"}]' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+their_whole="設計を読んだ範囲: 全体 ${older}"
+mixed() {
+	local request_author=$1 first=$2 second=$3 out='[]' sec=10 spec who round_version
+	for spec in "$first" "$second"; do
+		who=${spec%%:*}
+		case $who in
+		orchestrator) round_version=$version ;;
+		*) round_version=$older ;;
+		esac
+		out=$(with_raw "$who" "$who" agent "$sec" "$(previous_request "$round_version")" <<<"$out")
+		case ${spec#*:} in
+		whole) out=$(add_results "$out" "$who" "$sec" "設計を読んだ範囲: 全体 ${round_version}" "設計を読んだ範囲: 全体 ${round_version}" "設計を読んだ範囲: 全体 ${round_version}") ;;
+		none) out=$(add_results "$out" "$who" "$sec" @none) ;;
+		esac
+		sec=$((sec + 30))
+	done
+	printf '%s' "$(with_raw now "$request_author" agent 100 "$now" <<<"$out")" >"$test_dir/comments.json"
+}
+only_theirs() {
+	local out
+	out=$(with_raw other-leader other-leader agent 10 "$(previous_request "$older")" <<<'[]')
+	out=$(add_results "$out" other-leader 10 "$their_whole" "$their_whole" "$their_whole")
+	printf '%s' "$(with_raw now orchestrator agent 100 "$now" <<<"$out")" >"$test_dir/comments.json"
+}
+mixed orchestrator orchestrator:whole other-leader:none
+run_scope 0 "$follow"$'\n'"前の設計の版: ${version}" "$a" now
+mixed orchestrator orchestrator:none other-leader:whole
+run_scope 1 "$(refuse '前の回にロール principal の結果がない')" "$a" now
+only_theirs
+run_scope 1 "$(refuse '前の設計の見直しの回がない')" "$a" now
+mixed other-leader other-leader:whole orchestrator:whole
+run_scope 0 "$follow"$'\n'"前の設計の版: ${older}" "$a" now
+mixed other-leader other-leader:none orchestrator:whole
+run_scope 1 "$(refuse '前の回にロール principal の結果がない')" "$a" now
+echo 'PASS scope: 2 つのスクワッドのリーダーの回が混じるタスクでは、依頼と同じリーダーの最新の回だけを前の回にする'
+
+mixed orchestrator orchestrator:whole other-leader:whole
+jq 'map(select(.id != "now"))' "$test_dir/comments.json" >"$test_dir/comments.next.json"
+review_round="$roles"$'\n観点: qa（テスト）\n'"$SQUAD_READ_RANGE_REVIEW"
+with_raw now orchestrator agent 100 "$review_round" <"$test_dir/comments.next.json" \
+	| with_raw decide-a "$a" agent 110 '返事の待ち: 次の依頼を決めます' \
+	| with_raw retry "$a" agent 120 $'コミットが合わず頼み直すロール: [@review]\n前の回: now\n'"$now" >"$test_dir/comments.json"
+run_scope 0 "$follow"$'\n'"前の設計の版: ${version}" "$a" retry
+echo 'PASS scope: 作者がリーダーでない頼み直しの依頼は、前の回: をたどって着いたリーダーの回を前の回にする'
 
 put "$now" @whole
 run_usage() {

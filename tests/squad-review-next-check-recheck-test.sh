@@ -22,6 +22,7 @@ recheck='読む範囲: 前の回からの設計の差分と、自分の前の回
 version=0123456789ab
 all_whole="設計を読んだ範囲: 全体 ${version}"
 mismatch_line="設計を読んだ範囲: $(printf '\xe7\x89\x88')が違う ${version}"
+unreadable_line='設計を読んだ範囲: 読めない'
 upper_version=0123456789AB
 older=aaaaaaaaaaaa
 roles="返事を待つロール: [@principal](mention://agent/principal) [@review](mention://agent/$a) [@security](mention://agent/security)"
@@ -42,7 +43,7 @@ build_comments() {
 	@whole) set -- "$all_whole" "$all_whole" "$all_whole" ;;
 	@none) set -- - - - ;;
 	esac
-	out=$(with_raw "$round" orchestrator agent "${round_sec:-10}" "$request" <<<"${prior:-[]}")
+	out=$(with_raw "$round" "${round_author:-orchestrator}" agent "${round_sec:-10}" "$request" <<<"${prior:-[]}")
 	for who in "${role_ids[@]}"; do
 		line=${1-}
 		shift || true
@@ -114,6 +115,8 @@ echo 'PASS review-next check: 前の回がないか、待つロールの結果�
 lacking() { echo "前の回のロール $1 の結果に確認した設計の版がない"; }
 confirmed_comments "$all_whole" "$mismatch_line" "$all_whole"
 follow '確認できなかったとの行' "$(lacking "$a")"
+confirmed_comments "$all_whole" "$unreadable_line" "$all_whole"
+follow '読めないの行' "$(lacking "$a")"
 confirmed_comments "$all_whole" "$all_whole" ""
 follow '行がない' "$(lacking security)"
 confirmed_comments "設計を読んだ範囲: 全体 ffffffffffff" "$all_whole" "$all_whole"
@@ -136,7 +139,7 @@ confirmed_comments "$all_whole" "$all_whole" "  $all_whole"
 follow '字下げした行は数えない' "$(lacking security)"
 confirmed_comments "$all_whole" "$all_whole" $'```\n'"$all_whole"$'\n```'
 follow '囲みの中の行は数えない' "$(lacking security)"
-echo 'PASS review-next check: 確認した設計の版がない結果（確認できなかったとの行、行なし、バージョンの不一致、2 つ以上、形の違い、字下げ、囲み）が 1 ロールでもあれば、再確認の行は従わず終了 1'
+echo 'PASS review-next check: 確認した設計の版がない結果（確認できなかったとの行、読めないの行、行なし、バージョンの不一致、2 つ以上、形の違い、字下げ、囲み）が 1 ロールでもあれば、再確認の行は従わず終了 1'
 
 with_malformed_version() {
 	build_comments "$1" prev "$all_whole" "$all_whole" "$all_whole" >"$test_dir/comments.json"
@@ -201,6 +204,22 @@ passes '最新の前の回がそろっていれば、その前の回に結果が
 two_rounds "${version}" @whole $'確認するコミット: abc1234\n見直しの種類: 設計と PR の見直し\n設計の版: '"${older}"$'\n'"$roles"$'\n'"$SQUAD_READ_RANGE_DESIGN" @none
 passes '設計と PR の見直しの回は前の回に数えない'
 echo 'PASS review-next check: 前の回は、この依頼より前で最新の設計の見直しの回で、設計と PR の見直しの回は数えない'
+
+jq '. + [.[0] + {id: "squad-other", name: "other-squad", leader_id: "other-leader"}]' "$test_dir/squads.base.json" >"$test_dir/squads.base.tmp" && mv "$test_dir/squads.base.tmp" "$test_dir/squads.base.json"
+reset_calls
+mixed() {
+	local own=$1 theirs=$2
+	prior=''
+	prior=$(build_comments "$(previous_request "${version}")" prev "$own")
+	round_author=other-leader round_sec=30 prior=$prior build_comments "$(previous_request "${version}")" theirs "$theirs" >"$test_dir/comments.json"
+}
+mixed @whole @none
+passes '新しいほかのリーダーの回に結果がなくても、自分の回がそろう'
+mixed @none @whole
+follow '新しいほかのリーダーの回がそろっていても、自分の回に結果がない' '前の回にロール principal の結果がない'
+prior='' round_author=other-leader build_comments "$(previous_request "${version}")" theirs @whole >"$test_dir/comments.json"
+follow 'ほかのリーダーの回しかない' '前の設計の見直しの回がない'
+echo 'PASS review-next check: 2 つのスクワッドのリーダーの回が混じるタスクでは、実行したリーダーの最新の回だけを前の回にする'
 
 confirmed_comments @whole
 for case_name in agent-not-leader human other-round other-author missing-round-line; do

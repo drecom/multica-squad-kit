@@ -5087,11 +5087,11 @@ def confirmed_design_version(lines, version):
     return seen if seen is not None and seen == version else None
 
 
-def previous_design_round(before=None):
+def previous_design_round(leader, before=None):
     earlier = sequence if before is None else sequence[:pos[before]]
     found = [
         i for i in earlier
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders and recognize(i)[0]
+        if parsed[i]["agent"] and parsed[i]["author"] == leader and recognize(i)[0]
         and (request_kind_value(parsed[i]["placed"]) or "").startswith("設計の見直し")
     ]
     return found[-1] if found else None
@@ -5102,8 +5102,8 @@ def has_substitute_line(i):
     return any(has(j, "代わりのロール:") for j in sequence if retry_comment(j, i, leader))
 
 
-def design_recheck_state(roles, request_lines, before=None):
-    previous = previous_design_round(before)
+def design_recheck_state(leader, roles, request_lines, before=None):
+    previous = previous_design_round(leader, before)
     if previous is None:
         return "前の設計の見直しの回がない", None
     if any(line.startswith("代わりのロール:") for line in request_lines) or has_substitute_line(previous):
@@ -5143,6 +5143,11 @@ def design_read_problem(request, role, result_lines, recheck_line):
         return "行がない"
     if len(found) > 1:
         return "行が 2 つ以上ある"
+    found_mark = mark_line(result_lines)
+    if found[0] == "設計を読んだ範囲: 読めない":
+        if found_mark is None or found_mark.group(1) != "❌":
+            return "読めないは ❌ のときだけ返せる"
+        return None
     matched = DESIGN_READ_FORMS.fullmatch(found[0])
     if not matched:
         return "行の形が違う"
@@ -5153,14 +5158,13 @@ def design_read_problem(request, role, result_lines, recheck_line):
     seen = matched.group(2) or matched.group(5)
     if seen != version:
         return "今の設計の版が依頼の設計の版と違う"
-    found_mark = mark_line(result_lines)
     if kind in ("差分", "\u7248が違う") and (found_mark is None or found_mark.group(1) != "❌"):
         return f"{kind}は ❌ のときだけ返せる"
     if kind in ("差分", "差分と全体"):
         ranges = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
         if ranges != [recheck_line]:
             return "前の回からの差分で読む回でない"
-        reason, state = design_recheck_state(waited(request), parsed[request]["placed"], request)
+        reason, state = design_recheck_state(round_leader(request), waited(request), parsed[request]["placed"], request)
         if reason:
             return reason
         if state["confirmed"][role] != matched.group(4):
@@ -5431,7 +5435,8 @@ elif mode == "read_range":
             for agent in mentioned_agents(round_line(placed)):
                 if agent not in roles:
                     roles.append(agent)
-            reason, _ = design_recheck_state(roles, placed)
+            executing = next(iter(leaders)) if len(leaders) == 1 else None
+            reason, _ = design_recheck_state(executing, roles, placed)
         if reason:
             print("読む範囲: 従わない（" + reason + "）。置き換える行: " + ranges["design"])
             sys.exit(1)
@@ -5465,7 +5470,7 @@ elif mode == "scope":
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
         elif lines[0] == ranges["design_recheck"] and (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
-            reason, state = design_recheck_state(waited(request), parsed[request]["placed"], request)
+            reason, state = design_recheck_state(round_leader(request), waited(request), parsed[request]["placed"], request)
             if state:
                 previous_version = state["confirmed"][role]
         elif lines[0] not in ranges.get(scope_kind(request), []):
