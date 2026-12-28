@@ -534,6 +534,20 @@ expect_count 1 'html の囲み' --human $'```text\n見出し\n```'
 expect_count 2 '使い方' --human
 echo 'PASS card: 人間を呼ぶ本文はカードと所定の外の行を通し、添付を指す行と手書きの囲みを止める'
 
+mention='[@担当者](mention://member/example-owner)'
+many='1 行目: 結論は 1 文にしてください'
+for line in '結論' '結論。' "$mention マージを判断してください。" "$mention マージを判断してください。  " \
+	'「止まった。再開する？」の返事を選んでください。' '「外の「内。」の語。」を選んでください。' \
+	'[@A. 担当。](mention://member/example-owner) 選んでください。' '前の回: 一つ。二つ。'; do
+	expect_count 0 '' --human "$line"$'\n'"$(<"$test_dir/action.md")"
+done
+for line in '一つ目です。二つ目です。' "$mention レビューが済みました。判断してください。" "$mention 止まりました！選んでください。" \
+	"$mention 待ちますか？選んでください" '「止まった」。「選んで」ください。' "$mention どれにしますか？" '/note 一つ。二つ。'; do
+	expect_count 1 "$many" --human "$line"$'\n'"$(<"$test_dir/action.md")"
+done
+expect_count 0 '' --human "$(<"$test_dir/action.md")"
+echo 'PASS card: 人間を呼ぶ 1 行目は結論の 1 文だけを通す'
+
 (
 	source "$root/tests/pr-watch-test-lib.sh"
 	reset_fixture

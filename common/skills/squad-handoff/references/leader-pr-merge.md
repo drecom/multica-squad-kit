@@ -46,7 +46,7 @@
 判断が要る結果ありと上限超過は、次の 3 行で始める。宛先・CI 出力・完全な SHA はそのタスクから取る。CI 出力はそのまま写す。
 
 ```text
-[@担当者](mention://member/example-owner) レビューと確認が済みました。PR のマージを判断してください。
+[@担当者](mention://member/example-owner) レビューと確認が済んだ PR のマージを判断してください。
 CI <完全な SHA>: 判断が要る結果あり（STALE 2 件）
 マージの依頼: <head の完全な SHA>
 ```

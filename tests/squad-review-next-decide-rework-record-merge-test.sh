@@ -115,7 +115,7 @@ for scene in closed unclosed quote bullet number space bracket; do
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "行き先がマージの依頼でない: $(<"$test_dir/out")"
 	posted=$(posted_body)
-	[[ $posted == '[@Owner](mention://member/human-1) レビューと確認が済みました。'* ]] || fail "マージの依頼でない: ${posted:0:300}"
+	[[ $posted == '[@Owner](mention://member/human-1) レビューと確認が済んだ PR のマージを判断してください。'* ]] || fail "マージの依頼でない: ${posted:0:300}"
 	[[ $(sed -n 2p <<<"$posted") == "マージの依頼: $sha" ]] || fail "マージの依頼の行が違う: ${posted:0:300}"
 	[[ $posted == *'PR の「注意」1 項目（下の一覧）'* ]] || fail "長い 1 行の注意を「なし」として、読む深さを縮めた"
 	check_merge_counts

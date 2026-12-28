@@ -2426,7 +2426,7 @@ write_merge_body() {
 	"$script_dir/squad-card" merge - <"$work/merge-card.json" >"$work/merge-card.md" ||
 		stop_leader 'マージの依頼のカードを作れない'
 	{
-		printf '[@%s](mention://member/%s) レビューと確認が済みました。PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		printf '[@%s](mention://member/%s) レビューと確認が済んだ PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
@@ -2580,7 +2580,7 @@ human_call() {
 	mkdir -p tmp
 	body=$(mktemp tmp/squad-review-human.XXXXXX) || dfail '本文のファイルを作れない'
 	{
-		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えます。進め方を選んでください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えるため、進め方を選んでください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		printf '%s\n' "$wait_line"
 		printf '前の回: %s\n' "$round"
 		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"

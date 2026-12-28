@@ -1130,6 +1130,11 @@ for sample in cards.md leader-dispatch.md; do
 done
 echo 'PASS templates: 手順の action と choice の見本がカードになる'
 
+cards_ref="$root/common/skills/squad-handoff/references/cards.md"
+grep -qF '1 行目の人間のメンションと結論の 1 文だけ' "$cards_ref"
+grep -qF '目的と困りごとの読みは 1 行目に足さず、カードの背景の欄に書く' "$cards_ref"
+echo 'PASS templates: カードの手順が 1 行目を結論の 1 文だけにし、読みを背景の欄に書かせる'
+
 for dir in "$test_dir/"*/; do
 	[[ -f $dir/squad ]] || continue
 	awk '/^## 人間を待つところ$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$dir/squad" >"$test_dir/squad-wait"

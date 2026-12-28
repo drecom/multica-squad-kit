@@ -616,6 +616,17 @@ def card_start(line):
     return False
 
 
+def several_sentences(text):
+    text = re.sub(r"\[[^\]]*\]\(mention://[^)]*\)", "", text)
+    quoted = 1
+    while quoted:
+        text, quoted = re.subn("「[^「」]*」", "", text)
+    text = text.rstrip()
+    if text.endswith("。"):
+        text = text[:-1]
+    return re.search("[。！？]", text) is not None
+
+
 def human_error(body):
     lines = split_comment_lines(body)
     fence = None
@@ -652,6 +663,8 @@ def human_error(body):
             link_failure = link_failure or line.startswith("紐付けの失敗:")
         elif not link_failure and (number != 1 or not count_lines(line)[0][0]):
             return f"{number} 行目: カードの外に置けない文があります"
+        elif number == 1 and several_sentences(attachment_text):
+            return "1 行目: 結論は 1 文にしてください"
     if fence:
         return "html の囲みが閉じていません"
     return None

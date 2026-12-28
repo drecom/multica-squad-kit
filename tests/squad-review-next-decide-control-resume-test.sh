@@ -43,7 +43,7 @@ expect_status 0
 [[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
 body=$(posted_body)
 [[ $body == *$'\n'"$proceed_line"$'\n'* || $body == *$'\n'"$proceed_line" ]] || fail "依頼に 1 文を足した振り分けの行がない: $body"
-[[ $body != *'通算 24 時間を超えます'* ]] || fail "「進める」なのに人間を呼んでいる: $body"
+[[ $body != *'通算 24 時間を超えるため'* ]] || fail "「進める」なのに人間を呼んでいる: $body"
 expect_no_calls status-calls
 echo 'PASS review-next-decide: 「進める」の記録が効いている回は、人間を呼ばずに次の依頼を書き、振り分けの行に答えの 1 文を足す'
 
