@@ -92,6 +92,16 @@ run_diff "$without_version"
 [[ $status == 0 && $out == $'## 設計\n\n### 決めたこと\n\n設計の中身。' && $out != *'変更の一覧'* ]] || fail "前のバージョンなし: 一覧を消した本文の出力が違う: $out"
 echo 'PASS design-diff: 前のバージョンがなければ、変更の一覧を含む ## 設計 の全体を標準出力へ出して 0 で終わる'
 
+spaced_design=$'## 設計\n\n1 行目  \n2 行目\t\n\n```text\nコードの行   \n```'
+body "${head}${spaced_design}"$'\n\n  \n'"${tail}"
+spaced_version=$(env -u BASH_ENV bash "$script" design-version test-issue | sed 's/^設計の版: //')
+run_diff "$spaced_version"
+[[ $status == 0 && $out == "$spaced_design" && -z $err ]] || fail "前のバージョンなし: 行末の空白が落ちた: $status $out / $err"
+body "${head//$'\n'/$'\r\n'}${spaced_design//$'\n'/$'\r\n'}"$'\r\n'"${tail}"
+run_diff "$spaced_version"
+[[ $status == 0 && $out == "$spaced_design" && -z $err ]] || fail "前のバージョンなし: CRLF の本文の出力かバージョンが違う: $status $out / $err"
+echo 'PASS design-diff: 全体は行末の空白とコードの行をそのまま出し、バージョンは行末を除いて計算する'
+
 body "$current"
 edits_page 1 false end-1 "$current" "$older"
 run_diff "$now" "$before"

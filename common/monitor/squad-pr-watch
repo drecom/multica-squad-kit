@@ -1458,21 +1458,22 @@ def outside(lines):
     return flags
 
 
-def section(text, with_list):
-    lines = [x.rstrip() for x in (text or "").replace("\r\n", "\n").split("\n")]
+def section(text, with_list, original=False):
+    source = (text or "").replace("\r\n", "\n").split("\n")
+    lines = [x.rstrip() for x in source]
     flags = outside(lines)
     start = next((i for i, line in enumerate(lines) if flags[i] and line == "## 設計"), None)
     if start is None:
         return None
-    result = []
-    for i in range(start, len(lines)):
-        line = lines[i]
-        if result and flags[i] and ((not with_list and line == "### 変更の一覧") or line.startswith("## ")):
+    end = start + 1
+    while end < len(lines):
+        line = lines[end]
+        if flags[end] and ((not with_list and line == "### 変更の一覧") or line.startswith("## ")):
             break
-        result.append(line)
-    while result and result[-1] == "":
-        result.pop()
-    return result
+        end += 1
+    while end > start and lines[end - 1] == "":
+        end -= 1
+    return (source if original else lines)[start:end]
 
 
 def version(text):
@@ -1506,7 +1507,7 @@ if mode == "version":
         sys.exit(3)
     print(found)
 else:
-    lines = section(data["body"], True)
+    lines = section(data["body"], True, original=True)
     if lines is None:
         sys.exit(3)
     print("\n".join(lines))

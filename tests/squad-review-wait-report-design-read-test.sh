@@ -155,6 +155,17 @@ write_result '❌' "$diff_line"
 refuse "$a" '代わりのロールの行がある'
 write_result '❌' "$whole"
 accept "$a"
+put "$now_request"
+jq --slurpfile comment "$test_dir/comment-prototype.json" --arg time "$(jq -nr --argjson ts "$((round_ts + 120))" '$ts | todateiso8601')" \
+	'. + [$comment[0] + {id: "swap-now", author_type: "agent", author_id: "orchestrator", parent_id: "now", created_at: $time, content: "代わりのロール: security principal"}]' \
+	"$test_dir/comments.json" >"$test_dir/comments.next.json"
+mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+for line in "$diff_line" "$both_line"; do
+	write_result '❌' "$line"
+	refuse "$a" '代わりのロールの行がある'
+done
+write_result '❌' "$whole"
+accept "$a"
 echo 'PASS report: 代わりのロールの行がある回では、差分は投稿しない'
 
 put "$(current_request "$newer" "$recheck" '設計と PR の見直し')"

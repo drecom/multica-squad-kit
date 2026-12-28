@@ -5106,7 +5106,11 @@ def design_recheck_state(leader, roles, request_lines, before=None):
     previous = previous_design_round(leader, before)
     if previous is None:
         return "前の設計の見直しの回がない", None
-    if any(line.startswith("代わりのロール:") for line in request_lines) or has_substitute_line(previous):
+    if (
+        any(line.startswith("代わりのロール:") for line in request_lines)
+        or (before is not None and has_substitute_line(before))
+        or has_substitute_line(previous)
+    ):
         return "代わりのロールの行がある", None
     version = design_version_of(parsed[previous]["placed"])
     if version is None:

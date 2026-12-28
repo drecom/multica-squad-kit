@@ -3043,7 +3043,7 @@ diagnose() (
 )
 
 check_body() {
-	local file=$1 mode=${2:-} task=${3:-} code=0 out leader squad roster qa comments=null leaders='[]'
+	local file=$1 mode=${2:-} task=${3:-} code=0 out leader squad roster qa comments leaders text
 	if [[ ! -f $file || ! -r $file ]]; then
 		echo "本文のファイルを読めません: ${file}" >&2
 		exit 2
@@ -3066,17 +3066,20 @@ check_body() {
 	squad=$(squad_cli_squad_for_leader "$leader") || exit 2
 	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
 	qa=$(jq -c '[.roles.qa.id // empty]' <<<"$roster") || exit 2
-	if [[ -n $task ]] && grep -qxF -- "$SQUAD_READ_RANGE_DESIGN_RECHECK" "$file"; then
+	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
+	if [[ -n $task && $out == *'（タスクが指定されていない）'* ]]; then
 		comments=$(squad_cli_read issue-comments "$task") || exit 2
 		leaders=$(jq -c '[.leader]' <<<"$roster") || exit 2
+		code=0
+		out=$(squad_cli_read_range_check "$qa" "$comments" "$leaders" <"$file") || code=$?
 	fi
-	out=$(squad_cli_read_range_check "$qa" "$comments" "$leaders" <"$file") || code=$?
 	if ((code != 0)); then
 		printf '%s\n' "$out"
 		exit "$code"
 	fi
-	if grep -q '^対象の PR:' "$file" && ! grep -qx '見直しの種類: 設計の見直し' "$file" \
-		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
+	text=$(tr '\r' '\n' <"$file") || exit 2
+	if grep -q '^対象の PR:' <<<"$text" && ! grep -qx '見直しの種類: 設計の見直し' <<<"$text" \
+		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' <<<"$text"; then
 		echo '本文: レビュー前の検証の行がない'
 		exit 1
 	fi

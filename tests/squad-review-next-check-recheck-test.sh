@@ -102,6 +102,16 @@ confirmed_comments "$all_diff" "$all_diff" "$all_diff"
 passes '3 つとも差分'
 echo 'PASS review-next check: 前の回がそろい、どのロールの結果にも確認した設計の版があれば、再確認の行は終了 0'
 
+confirmed_comments @whole
+crlf_body=$(request_body "$SQUAD_READ_RANGE_DESIGN_RECHECK")
+printf '%s\r\n' "${crlf_body//$'\n'/$'\r\n'}" >"$body_file"
+expect 'CRLF の依頼' 0 '本文: 読める' "$body_file" test-issue
+[[ $(list_calls) == 1 ]] || fail "CRLF の依頼でコメントを 1 回読むはず: $(<"$test_dir/calls.jsonl")"
+crlf_body=$(printf '対象の PR: https://github.com/example/repo/pull/1\n%s' "$crlf_body")
+printf '%s\r\n' "${crlf_body//$'\n'/$'\r\n'}" >"$body_file"
+expect 'CRLF の対象の PR のある依頼' 0 '本文: 読める' "$body_file" test-issue
+echo 'PASS review-next check: 改行が CRLF の依頼も、LF の依頼と同じ結果になる'
+
 confirmed_comments - - -
 follow '3 ロールとも結果がない' "前の回にロール principal の結果がない"
 confirmed_comments "$all_whole" "$all_whole" -
