@@ -132,7 +132,7 @@ run_scope 1 "$(refuse '見る範囲の行が 2 つ以上ある')" "$a" rr1
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 jq 'map(if .id == "fix1" then .content = "修正の依頼: 1 回目\n前の回: なし" else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
-run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+run_scope 0 "$follow" "$a" rr1
 jq 'map(select(.id != "fix1"))' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 1 "$(refuse "$mismatch")" "$a" rr1
@@ -163,6 +163,68 @@ mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow" "$a" rr1
 echo 'PASS scope: 前の回の結果がないロールは、絞った範囲に従わない'
 echo 'PASS scope: 再確認の見る範囲は、前の回と今の回のコミットに合うときだけ従い、合わない・形が違う・2 つある・前の回がないときは従わない'
+
+edit_content() {
+	jq --arg id "$1" --arg content "$2" 'map(if .id == $id then .content = $content else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
+	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+}
+add_raw() {
+	with_raw "$@" <"$test_dir/comments.json" >"$test_dir/comments.next.json"
+	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+}
+expect_from_rr1() {
+	run_scope 0 "$follow" "$a" rr2
+	run_scope 0 "$follow" "$b" rr2
+}
+expect_off_rr1() {
+	run_scope 1 "$(refuse "$mismatch")" "$a" rr2
+}
+put_rr2_from() {
+	put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $1..$sha3"
+}
+
+put_rr2_from "$sha2"
+edit_content fix1 '修正の依頼: 1 回目'
+edit_content fix2 '修正の依頼: 2 回目'
+run_scope 0 "$follow" "$a" rr1
+run_scope 0 "$follow" "$b" rr1
+expect_from_rr1
+put_rr2_from "$sha1"
+edit_content fix2 '修正の依頼: 2 回目'
+expect_off_rr1
+echo 'PASS scope: 前の回: のない修正の依頼のあとは、最新のレビューの回を起点にした見る範囲だけに従う'
+
+for pointed in $'見直しの種類: 最終レビュー\n'"$wait_line" 'マージの前の CI の待ち: 開始' $'見直しの種類: 診断\n'"$wait_line"; do
+	for start in "$sha2" "$sha1"; do
+		put_rr2_from "$start"
+		add_raw pointed orchestrator agent 80 "$pointed"$'\n確認するコミット: '"$sha3"
+		edit_content fix2 $'修正の依頼: 2 回目\n前の回: pointed'
+		if [[ $start == "$sha2" ]]; then expect_from_rr1; else expect_off_rr1; fi
+	done
+done
+echo 'PASS scope: 前の回: が最終レビュー・CI・診断の回を指すときも、最新のレビューの回を起点にした見る範囲だけに従う'
+
+put_rr2_from "$sha1"
+edit_content fix2 $'修正の依頼: 2 回目\n前の回: round'
+expect_from_rr1
+put_rr2_from "$sha2"
+edit_content fix2 $'修正の依頼: 2 回目\n前の回: round'
+expect_off_rr1
+echo 'PASS scope: 前の回: がレビューの回を指すときは、指した回を起点にした見る範囲だけに従う'
+
+sha_other=ddddddd4444
+for start in "$sha2" "$sha_other"; do
+	put_rr2_from "$start"
+	jq '. + [.[0] + {id: "squad-other", name: "other-squad", leader_id: "other-leader"}]' "$test_dir/squads.base.json" >"$test_dir/squads.json"
+	add_raw other-rr other-leader agent 75 "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha_other"$'\n'"$review"
+	add_raw other-res-a "$a" agent 76 "${review_result}other-rr"$'\n確認したコミット: '"$sha_other"
+	add_raw other-res-b "$b" agent 77 "${review_result}other-rr"$'\n確認したコミット: '"$sha_other"
+	edit_content fix2 '修正の依頼: 2 回目'
+	run_scope 0 "$follow" "$a" other-rr
+	if [[ $start == "$sha2" ]]; then expect_from_rr1; else expect_off_rr1; fi
+done
+reset_calls
+echo 'PASS scope: ほかのスクワッドのリーダーの回が間にあっても、同じリーダーの回を起点にする'
 
 for kind in '設計の見直し' '設計と PR の見直し'; do
 	for sentence in "$design" "$both"; do

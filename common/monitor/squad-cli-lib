@@ -4760,9 +4760,18 @@ def authorized_fixes(before=None):
     ]
 
 
-def reviewed_commit(fix):
+def reviewed_round(fix):
     round_id, _ = prev_of(fix)
-    if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
+    if round_id in parsed and round_kind(round_id) == "review":
+        return round_id if recognize(round_id)[0] else None
+    leader = round_leader(fix)
+    return next((key for key in reversed(sequence[:pos[fix]])
+                 if round_kind(key) == "review" and recognize(key)[0] and round_leader(key) == leader), None)
+
+
+def reviewed_commit(fix):
+    round_id = reviewed_round(fix)
+    if round_id is not None:
         found = field(round_id, "確認するコミット:")
         if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つロール:"):
             return found
@@ -4770,7 +4779,7 @@ def reviewed_commit(fix):
 
 
 def reviewed_roles(fix):
-    round_id, _ = prev_of(fix)
+    round_id = reviewed_round(fix)
     commit = reviewed_commit(fix)
     if not commit:
         return []
