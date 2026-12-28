@@ -150,7 +150,7 @@
     },
     {
       "match": "squad-task-state forks issue-shop-1",
-      "stdout": "分かれ目の確認: 戻す 記載がない",
+      "stdout": "決めることの確認: 戻す 記載がない",
       "exit": 1
     }
   ],
