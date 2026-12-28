@@ -42,6 +42,7 @@ final_ok
 run final-1
 expect_status 0
 [[ $(posted_body) == *$'\nコンフリクト: 未確認 head: '"$sha"$' 理由: 判定の行が出なかった\n'* ]] || fail "未確認の行がない: $(posted_body)"
+[[ $(posted_body) == *'<th scope="row">コンフリクト</th><td>状態を確認できない</td>'* ]] || fail '判断表にコンフリクトの未確認がない'
 echo 'PASS review-next-decide: マージの依頼の確認で止まる値は、書かず、状態も変えずにリーダーに任せる'
 
 resume_after_conflict() {

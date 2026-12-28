@@ -3,7 +3,7 @@ name: "{{project_key}}-designer-{{member_key}}"
 description: 要件をもとに設計し、PR の本文に書いてスクワッドへ返し、設計の確認を受ける
 role: 設計。要件が合意されたタスクを受け、設計を PR の本文に書いた draft PR にする
 <!-- IF runtime-claude -->
-model: claude-opus-5-5
+model: claude-opus-5-6
 <!-- ELSE -->
 model: gpt-6.2-sol
 <!-- ENDIF -->

@@ -16,15 +16,17 @@ usage() {
   --role ROLE      orchestrator、principal、code-reviewer、designer、fixer、implementer、planner のどれか（既定: orchestrator）。
                    principal は最上位のロール（<runtime>-principal）を、principal-scenes の場面で実行する。
                    今のバージョンとの比べはなく、新しい指示だけを実行する。
-                   code-reviewer はコードレビュアーを、reviewer-scenes の場面で、今と新しい指示で実行して比べる。
+                   code-reviewer はコードレビュアー（common/agents/claude-code-reviewer.md。基準のコミットになければ code-reviewer.md）を、reviewer-scenes の場面で、今と新しい指示で実行して比べる。
                    designer は設計のロール（common/agents/designer.md）を designer-scenes の場面で、implementer は実装のロール
                    （common/agents/claude-implementer.md）を implementer-scenes の場面で、fixer は修正のロール
                    （common/agents/claude-fixer.md）を fixer-scenes の場面で、今と新しい指示で実行して比べる。
                    3 つのロールは、実行のあとの作業ディレクトリの差分（場面の files からの unified diff）を採点のロールへ渡し、
                    runs.jsonl にも残す。
-                   planner は要件を決めるロール（common/agents/claude-planner.md。基準のコミットになければ planner.md）を planner-scenes の場面で、今と新しい指示で実行して比べる。
+                   planner は要件を決めるロール（--runtime claude は common/agents/claude-planner.md。基準のコミットになければ planner.md。
+                   --runtime codex は common/agents/codex-planner.md）を planner-scenes の場面で、今と新しい指示で実行して比べる。
                    成果はタスクのコメントと本文だけなので、作業ディレクトリの差分は採点へ渡さない。
-                   code-reviewer、designer、fixer、implementer、planner は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない
+                   code-reviewer、designer、fixer、implementer は claude だけで、--runtime codex、--old-skills new、--thinking は受け付けない。
+                   planner は --runtime codex を受け付けるが、--old-skills new と --thinking は受け付けない
   --thinking LEVEL 実行するロールの思考の深さを、ひな形の値ではなく LEVEL にする（high、xhigh など。既定はひな形の値）
   --only WHICH     old か new だけを実行する（既定: 両方）
   --old-skills S   base か new（既定: base）。new は、今のバージョンの指示の作業場所にも、
@@ -125,7 +127,7 @@ fi
 compare_role=
 case $eval_role in code-reviewer | designer | fixer | implementer | planner) compare_role=1 ;; esac
 if [[ -n $compare_role ]]; then
-	[[ $runtime == claude ]] || { echo "--role $eval_role は --runtime claude だけです" >&2; exit 2; }
+	[[ $runtime == claude || $eval_role == planner ]] || { echo "--role $eval_role は --runtime claude だけです" >&2; exit 2; }
 	[[ $old_skills == base ]] || { echo "--role $eval_role は --old-skills を使いません" >&2; exit 2; }
 	[[ -z $thinking ]] || { echo "--role $eval_role は --thinking を使いません（指示の front matter の値で実行します）" >&2; exit 2; }
 fi
@@ -259,11 +261,11 @@ prepare() {
 	local which=$1 dest="$out/instructions/$1" source_file scene=${2:-} enabled="$enabled" values="$here/values.json" scene_cli=
 	local agent_file=orchestrator.md
 	case $eval_role in
-	code-reviewer) agent_file=code-reviewer.md ;;
+	code-reviewer) agent_file=claude-code-reviewer.md ;;
 	designer) agent_file=designer.md ;;
 	fixer) agent_file=claude-fixer.md ;;
 	implementer) agent_file=claude-implementer.md ;;
-	planner) agent_file=claude-planner.md ;;
+	planner) agent_file=$runtime-planner.md ;;
 	esac
 	if [[ -n $scene ]]; then
 		dest="$dest/scenes/$scene"
@@ -276,7 +278,8 @@ prepare() {
 	fi
 	if [[ $which == old ]]; then
 		git -C "$root" rev-parse --verify --quiet "$baseline^{commit}" >/dev/null || { echo "baseline が見つかりません: $baseline" >&2; exit 1; }
-		if [[ $eval_role == planner ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=planner.md; fi
+		if [[ $eval_role == planner && $runtime == claude ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=planner.md; fi
+		if [[ $eval_role == code-reviewer ]] && ! git -C "$root" cat-file -e "$baseline:common/agents/$agent_file" 2>/dev/null; then agent_file=code-reviewer.md; fi
 		source_file="$dest/${agent_file%.md}.template.md"
 		git -C "$root" show "$baseline:common/agents/$agent_file" >"$source_file"
 		if [[ $old_skills == new ]]; then
@@ -305,9 +308,10 @@ prepare() {
 		mv "$dest/brief.principal.md" "$dest/brief.md"
 	elif [[ -n $compare_role ]]; then
 		brief_key=$eval_role
+		[[ $eval_role != code-reviewer ]] || brief_key=claude-code-reviewer
 		[[ $eval_role != fixer ]] || brief_key=claude-fixer
 		[[ $eval_role != implementer ]] || brief_key=claude-implementer
-		[[ $eval_role != planner ]] || brief_key=claude-planner
+		[[ $eval_role != planner ]] || brief_key=$runtime-planner
 		sed "s/{{agent\.orchestrator\./{{agent.$brief_key./g" "$dest/brief.md" >"$dest/brief.role.md"
 		mv "$dest/brief.role.md" "$dest/brief.md"
 	fi

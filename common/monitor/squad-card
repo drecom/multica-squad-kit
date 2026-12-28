@@ -1,0 +1,683 @@
+#!/usr/bin/env bash
+# multica-squad-kit-managed
+card_support=
+if [[ ${1-} == count ]]; then
+	source "$(dirname "$0")/squad-cli-lib" || exit 2
+	card_support="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_MARKUP_PY"$'\n'
+fi
+
+read -r -d '' card_program <<'PY' || true
+import html
+import json
+import re
+import sys
+import unicodedata
+
+
+CHOICE_ROWS = (
+    ("content", "内容", "", ""),
+    ("merit", "メリット", "merit", "M6 2.4v7.2M2.4 6h7.2"),
+    ("demerit", "デメリット", "demerit", "M2.4 6h7.2"),
+)
+
+ACTION_ROWS = (("action", "すること"), ("reason", "理由"), ("done", "終わったら"))
+
+MERGE_RESULTS = {
+    "failed": ("失敗", "M3.3 3.3l5.4 5.4M8.7 3.3l-5.4 5.4"),
+    "decide": ("判断が要る", "M6 2.6v4.1M6 9.3v.01"),
+    "unchecked": ("未確認", "M4.1 4.5a1.9 1.9 0 1 1 3 1.5c-.7.5-1.1.8-1.1 1.5M6 9.6v.01"),
+    "passed": ("通った", "M2.6 6.4l2.2 2.2 4.6-4.9"),
+    "na": ("対象外", "M8.1 2.9L3.9 9.1"),
+}
+MERGE_PENDING = ("failed", "decide", "unchecked")
+LIST_NAME_COLUMNS = 7
+LIST_TEXT_COLUMNS = 19
+LIST_LINE_HEIGHT = 20
+LIST_ROW_PADDING = 10
+LIST_HEADER_FOOTER = 130
+LIST_CARD_HEIGHT = 440
+LIST_CONTINUATION_LINES = 12
+LIST_SPLIT_MARKS = "、)）]］}｝」』】〉》〕〗〙〛"
+
+CARD_CSS = """
+.squad-card{container-type:inline-size;color-scheme:light dark;
+  background:var(--background,Canvas);color:var(--foreground,CanvasText);
+  font:13px/1.55 var(--font-sans,system-ui,sans-serif);overflow-wrap:anywhere}
+.squad-card .card-body{padding:14px}
+.squad-card .heading,.squad-card .footer,.squad-card .replies{
+  display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.squad-card .heading{margin-bottom:10px}
+.squad-card h3{font-size:16px;line-height:1.35;margin:0;flex:1;min-width:0}
+.squad-card .attention{border-radius:999px;font-size:11px;font-weight:700;
+  background:#f59e0b;color:#1c1917;padding:2px 9px}
+.squad-card table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:12.5px}
+.squad-card th,.squad-card td{padding:6px 8px;text-align:left;vertical-align:top;
+  border-bottom:1px solid var(--border,GrayText)}
+.squad-card tbody tr:last-child>*{border-bottom:0}
+.squad-card .row-label{box-sizing:border-box;width:92px;padding-left:0;padding-right:4px;
+  color:var(--muted-foreground,CanvasText);font-size:12px;font-weight:400}
+.squad-card .footer{margin-top:10px;font-size:12px;color:var(--muted-foreground,CanvasText)}
+.squad-card .replies{margin-left:auto}
+.squad-card kbd{font:inherit;color:var(--foreground,CanvasText);
+  border:1px solid var(--border,GrayText);border-radius:6px;padding:1px 8px}
+@container (max-width:480px){
+  .squad-card .card-body{padding:8px}
+  .squad-card table{font-size:12px;line-height:1.35}
+  .squad-card th,.squad-card td{padding:4px}
+}
+"""
+
+CHOICE_CSS = """
+.squad-choice .label-with-icon{display:flex;align-items:center;gap:5px}
+.squad-choice .label-with-icon svg{display:block;flex:none;width:12px;height:12px}
+.squad-choice .merit{color:color-mix(in srgb,var(--foreground,CanvasText) 43%,#16a34a)}
+.squad-choice .demerit{color:color-mix(in srgb,var(--foreground,CanvasText) 43%,#ef4444)}
+.squad-choice .recommended{background:var(--muted,ButtonFace);
+  border-inline:1.5px solid var(--primary,CanvasText)}
+.squad-choice thead .recommended{border-top:1.5px solid var(--primary,CanvasText);border-radius:10px 10px 0 0}
+.squad-choice tbody tr:last-child .recommended{
+  border-bottom:1.5px solid var(--primary,CanvasText);border-radius:0 0 10px 10px}
+.squad-choice .option-heading{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+.squad-choice .recommended-badge{border-radius:999px;font-size:11px;font-weight:700;background:var(--primary,CanvasText);
+  color:var(--primary-foreground,var(--background,Canvas));padding:0 7px;white-space:nowrap}
+@container (max-width:480px){
+  .squad-choice .row-label{width:22px;padding-left:0}
+  .squad-choice .row-label .label-text{display:none}
+}
+"""
+
+ACTION_CSS = """
+@container (max-width:480px){
+  .squad-action .row-label{width:74px;padding-left:0}
+}
+"""
+
+MERGE_CSS = """
+.squad-merge .result-column{width:122px}
+.squad-merge .check-column{width:104px}
+.squad-merge .result-cell{padding-left:0;font-weight:700}
+.squad-merge .result-label,.squad-merge .attention-all{display:inline-flex;align-items:center;gap:6px}
+.squad-merge .result-symbol{display:flex;align-items:center;justify-content:center;flex:none;
+  box-sizing:border-box;width:18px;height:18px;border-radius:50%}
+.squad-merge svg{display:block;flex:none;width:12px;height:12px}
+.squad-merge .failed{background:#dc2626;color:#fff}
+.squad-merge .decide{background:#f59e0b;color:#1c1917}
+.squad-merge .unchecked{border:1.5px dashed currentColor;color:var(--muted-foreground,CanvasText)}
+.squad-merge .passed{background:#15803d;color:#fff}
+.squad-merge .na{background:var(--muted,ButtonFace);color:var(--muted-foreground,CanvasText)}
+.squad-merge .grouped{color:var(--muted-foreground,CanvasText)}
+.squad-merge .attention-all{background:none;color:var(--foreground,CanvasText);border:1px solid var(--border,GrayText)}
+.squad-merge .footer b{color:var(--foreground,CanvasText)}
+@container (max-width:480px){
+  .squad-merge .result-column{width:106px}
+  .squad-merge .check-column{width:98px}
+}
+"""
+
+LIST_CSS = """
+.squad-list .detail-name{width:110px}
+.squad-list .detail-number{width:30px}
+.squad-list .detail-number-wide{width:58px}
+.squad-list tbody td,.squad-list tbody th{padding-top:5px;padding-bottom:5px}
+.squad-list .item-number{text-align:center;color:var(--muted-foreground,CanvasText);padding-inline:1px}
+.squad-list .item-text{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.squad-list .continues td{border-bottom-color:transparent}
+.squad-list .detail-label{border:1px solid var(--border,GrayText);border-radius:999px;
+  padding:1px 9px;font-size:11px;font-weight:600;color:var(--muted-foreground,CanvasText)}
+@container (max-width:480px){
+  .squad-list .detail-name{width:104px}
+}
+"""
+
+
+def plain_text_field(value, field, limit=None, multiline=False):
+    if not isinstance(value, str):
+        raise ValueError(f"{field} は空でない文字列にしてください")
+    value = re.sub(r"\r\n|[\r\n\u0085\u2028\u2029]", "\n" if multiline else " ", value)
+    value = "".join(char for char in value if
+                    (multiline and char in "\n\t") or unicodedata.category(char) not in {"Cc", "Cs"})
+    if not value.strip():
+        raise ValueError(f"{field} は空にできません")
+    if limit is not None and len(value) > limit:
+        raise ValueError(f"{field} は {limit} 字以内にしてください")
+    return value
+
+
+def text_field(value, field, limit=None):
+    return html.escape(plain_text_field(value, field, limit))
+
+
+def read_replies(replies):
+    if not isinstance(replies, list) or not replies:
+        raise ValueError("replies は返事の例を 1 個以上含む配列にしてください")
+    return [text_field(reply, f"replies[{number}]") for number, reply in enumerate(replies, 1)]
+
+
+def read_choice(data):
+    question = text_field(data.get("question"), "question")
+    index, total = data.get("index"), data.get("total")
+    if type(total) is not int or total < 1:
+        raise ValueError("total は 1 以上の整数にしてください")
+    if type(index) is not int or not 1 <= index <= total:
+        raise ValueError("index は 1 以上 total 以下の整数にしてください")
+
+    options = data.get("options")
+    if not isinstance(options, list) or not 2 <= len(options) <= 3:
+        raise ValueError("options は案を 2〜3 個にしてください")
+    fields = ("name", *(field for field, *_ in CHOICE_ROWS))
+    checked_options = []
+    for number, option in enumerate(options, 1):
+        if not isinstance(option, dict):
+            raise ValueError(f"options[{number}] はオブジェクトにしてください")
+        checked_options.append({
+            field: text_field(option.get(field), f"options[{number}].{field}", 60)
+            for field in fields
+        })
+
+    reason = text_field(data.get("reason"), "reason")
+    attention = "要対応 1 件" if total == 1 else f"要対応 {index}／{total}"
+    return question, attention, checked_options, reason, read_replies(data.get("replies"))
+
+
+def read_action(data):
+    question = text_field(data.get("question"), "question")
+    cells = [text_field(data.get(field), field, 60) for field, _ in ACTION_ROWS]
+    return question, cells, read_replies(data.get("replies"))
+
+
+def read_merge_items(items, field, multiline):
+    if not isinstance(items, list):
+        raise ValueError(f"{field}.items は配列にしてください")
+    checked = []
+    numbers = set()
+    for index, item in enumerate(items, 1):
+        item_field = f"{field}.items[{index}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{item_field} はオブジェクトにしてください")
+        text = plain_text_field(item.get("text"), f"{item_field}.text", multiline=multiline)
+        number = item.get("number")
+        if number is None or number == "":
+            number = None
+        else:
+            if isinstance(number, str) and re.fullmatch(r"[0-9]+", number):
+                number = int(number)
+            if type(number) is not int or number < 1:
+                raise ValueError(f"{item_field}.number は正の整数か空にしてください")
+            if number in numbers:
+                raise ValueError(f"{item_field}.number が確認の中で重なっています")
+            numbers.add(number)
+        checked.append((number, text))
+    return checked
+
+
+def merge_item_summary(items, name, field):
+    numbers = [number for number, _ in items if number is not None]
+    if name == "マージ前の作業":
+        return f"PR の「注意」{len(items)} 項目（下の一覧）"
+    if not numbers:
+        return f"{len(items)} 項目（下の一覧）"
+
+    ranges = []
+    for number in sorted(numbers):
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    labels = "・".join(str(start) if start == end else f"{start}〜{end}" for start, end in ranges)
+    summary = f"指摘 {len(numbers)} 件（下の {labels}）"
+    if len(summary) > 40:
+        summary = f"指摘 {len(numbers)} 件（番号 {ranges[0][0]}〜{ranges[-1][1]}。下の一覧）"
+    if len(summary) > 40:
+        raise ValueError(f"{field}.items の番号を 40 字以内で表示できません")
+    return summary
+
+
+def read_merge(data):
+    rows = data.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("rows は確認の行を 1 つ以上含む配列にしてください")
+    checked = []
+    detail_names = set()
+    for index, row in enumerate(rows, 1):
+        field = f"rows[{index}]"
+        if not isinstance(row, dict):
+            raise ValueError(f"{field} はオブジェクトにしてください")
+        name = text_field(row.get("name"), f"{field}.name")
+        result = row.get("result")
+        if not isinstance(result, str) or result not in MERGE_RESULTS:
+            raise ValueError(f"{field}.result が確認の結果と合いません")
+        scope = row.get("scope")
+        if result in ("failed", "decide") or scope is not None:
+            if scope not in ("this", "outside", "kept"):
+                raise ValueError(f"{field}.scope は this・outside・kept のいずれかにしてください")
+        if scope == "outside" or "basis" in row:
+            if (name, result, scope) != ("CI", "failed", "outside"):
+                raise ValueError(f"{field}.basis と outside は CI の失敗だけに使えます")
+            basis = row.get("basis")
+            if not isinstance(basis, dict):
+                raise ValueError(f"{field}.basis に base と check が必要です")
+            base = basis.get("base")
+            if not isinstance(base, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", base):
+                raise ValueError(f"{field}.basis.base は 40 桁のコミットにしてください")
+            text_field(basis.get("check"), f"{field}.basis.check")
+        items = read_merge_items(row.get("items", []), field, multiline=name == "マージ前の作業")
+        if scope == "kept" and (
+            result not in ("failed", "decide")
+            or " ".join(name.split()) in ("CI", "コンフリクト", "取り込み", "マージ前の作業", "マージのあと")
+            or not any(number is not None for number, _ in items)
+        ):
+            raise ValueError(f"{field}.scope の kept は直さずに残した指摘だけに使えます")
+        remaining = row.get("remaining", "")
+        if items:
+            list_name = html.unescape(name)
+            group_key = " ".join(list_name.split())
+            if group_key in detail_names:
+                raise ValueError(f"{field}.name が中身の一覧で重なっています")
+            detail_names.add(group_key)
+            if LIST_HEADER_FOOTER + detail_height(list_name, LIST_NAME_COLUMNS) + LIST_ROW_PADDING > LIST_CARD_HEIGHT:
+                raise ValueError(f"{field}.name が中身の一覧の高さに収まりません")
+            remaining = merge_item_summary(items, name, field)
+        elif remaining != "" or result in MERGE_PENDING:
+            remaining = text_field(remaining, f"{field}.remaining", 40)
+        preexisting = row.get("preexisting", 0)
+        if type(preexisting) is not int or preexisting < 0:
+            raise ValueError(f"{field}.preexisting は 0 以上の整数にしてください")
+        checked.append({
+            "name": name, "result": result, "scope": scope, "remaining": remaining, "preexisting": preexisting,
+            "items": items,
+        })
+    important = data.get("important", False)
+    if type(important) is not bool:
+        raise ValueError("important は true または false にしてください")
+    return checked, read_replies(data.get("replies")), important
+
+
+def choice_label(label, tone, path):
+    if not path:
+        return (
+            f'<th scope="row" class="row-label" aria-label="{label}">'
+            f'<span class="label-text">{label}</span></th>'
+        )
+    return (
+        f'<th scope="row" class="row-label" aria-label="{label}">'
+        f'<span class="label-with-icon {tone}">'
+        '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" aria-hidden="true">'
+        f'<path d="{path}"/></svg><span class="label-text">{label}</span></span></th>'
+    )
+
+
+def render_card(kind, css, question, attention, table, replies, footer="", attention_class="attention"):
+    styles = " ".join(line.strip() for line in (CARD_CSS + css).splitlines())
+    examples = "".join(f"<kbd>{reply}</kbd>" for reply in replies)
+    reply_box = f'<span class="replies">返事の例{examples}</span>' if replies else ""
+    return "\n".join((
+        '```html',
+        f'<div data-squad-card="{kind}" class="squad-card squad-{kind}">',
+        f'<style>{styles}</style>',
+        '<div class="card-body">',
+        f'<div class="heading"><h3>{question}</h3><span class="{attention_class}">{attention}</span></div>',
+        *table,
+        f'<div class="footer">{footer}{reply_box}</div>',
+        '</div></div>',
+        '```',
+    ))
+
+
+def render_choice(question, attention, options, reason, replies):
+    table = [
+        '<table>',
+        '<thead><tr><td class="row-label"></td>',
+        '<th scope="col" class="recommended"><span class="option-heading">'
+        f'{options[0]["name"]}<span class="recommended-badge">推奨</span></span></th>',
+    ]
+    table.extend(f'<th scope="col">{option["name"]}</th>' for option in options[1:])
+    table.append('</tr></thead><tbody>')
+    for field, label, tone, path in CHOICE_ROWS:
+        table.append('<tr>' + choice_label(label, tone, path))
+        for number, option in enumerate(options):
+            cell = option[field]
+            if field == "content":
+                cell = f"<strong>{cell}</strong>"
+            tag = '<td class="recommended">' if number == 0 else "<td>"
+            table.append(f"{tag}{cell}</td>")
+        table.append("</tr>")
+    table.append('</tbody></table>')
+    footer = f'<span><b>推奨の理由:</b> {reason}</span>'
+    return render_card("choice", CHOICE_CSS, question, attention, table, replies, footer)
+
+
+def render_action(question, cells, replies):
+    table = ["<table><tbody>"]
+    for (field, label), cell in zip(ACTION_ROWS, cells):
+        if field == "action":
+            cell = f"<strong>{cell}</strong>"
+        table.append(f'<tr><th scope="row" class="row-label">{label}</th><td>{cell}</td></tr>')
+    table.append("</tbody></table>")
+    return render_card("action", ACTION_CSS, question, "要対応 1 件", table, replies)
+
+
+def merge_symbol(result):
+    path = MERGE_RESULTS[result][1]
+    return (
+        '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f'<path d="{path}"/></svg>'
+    )
+
+
+def merge_result_cell(result, count=None):
+    label = MERGE_RESULTS[result][0]
+    if count is not None:
+        label += f" {count} 件"
+    return (
+        '<td class="result-cell"><span class="result-label">'
+        f'<span class="result-symbol {result}">{merge_symbol(result)}</span>{label}</span></td>'
+    )
+
+
+def merge_subject(rows):
+    names = "・".join(row["name"] for row in rows)
+    return names + (" " if re.search(r"[a-zA-Z0-9]$", names) else "")
+
+
+def merge_recommendation(groups):
+    failures = [row for row in groups["failed"] if row["scope"] == "this"]
+    if failures:
+        name = merge_subject(failures)
+        return f"待って。{name}を直してからマージ", f"{name}が今回の変更で失敗しているため"
+
+    decisions = [row for row in groups["decide"] if row["scope"] == "this"]
+    ci = [row["remaining"] for row in decisions if row["name"] == "CI"]
+    if ci:
+        detail = "・".join(ci)
+        return "待って。CI を再実行してからマージ", f"CI に{detail}が残り、今回の変更を確認できていないため"
+    if decisions:
+        name = merge_subject(decisions)
+        return f"待って。{name}を決めてからマージ", f"{name}が今回の変更で判断を待っているため"
+
+    unchecked = groups["unchecked"]
+    recommendation = f"{merge_subject(unchecked)}のあとにマージ" if unchecked else "マージ"
+    outside = [row for row in groups["failed"] if row["scope"] == "outside"]
+    kept = any(row["scope"] == "kept" for result in MERGE_PENDING for row in groups[result])
+    if outside:
+        reason = f"{merge_subject(outside)}の失敗は base でも起き"
+        return recommendation, reason + ("、指摘は直さない扱いに決まったため" if kept else "るため")
+    if kept:
+        return recommendation, "指摘は直さない扱いに決まったため"
+    return recommendation, "ほかの確認は通ったため" if unchecked else "すべての確認が通ったため"
+
+
+def detail_char_width(char):
+    if char == "\t":
+        return 4
+    return 2 if unicodedata.east_asian_width(char) in {"F", "W"} else 1
+
+
+def detail_height(text, columns):
+    units_per_line = columns * 2
+    widths = (sum(detail_char_width(char) for char in line) for line in text.split("\n"))
+    return sum(max(1, (width + units_per_line - 1) // units_per_line) for width in widths) * LIST_LINE_HEIGHT
+
+
+def detail_chunks(text):
+    units_per_line = LIST_TEXT_COLUMNS * 2
+    capacity = units_per_line * LIST_CONTINUATION_LINES
+    start = 0
+    while start < len(text):
+        width = 0
+        end = start
+        completed = 0
+        sentence_end = delimiter_end = None
+        while end < len(text):
+            char = text[end]
+            if char == "\n":
+                completed += max(units_per_line, (width + units_per_line - 1) // units_per_line * units_per_line)
+                width = 0
+            else:
+                width += detail_char_width(char)
+            if completed + max(width, 1) > capacity:
+                break
+            end += 1
+            if char == "。":
+                sentence_end = end
+            elif char.isspace() or char in LIST_SPLIT_MARKS:
+                delimiter_end = end
+        cut = end if end == len(text) else sentence_end or delimiter_end or end
+        yield text[start:cut]
+        start = cut
+
+
+def render_merge_details(rows):
+    pages, page = [], []
+    height = LIST_HEADER_FOOTER
+    for row in rows:
+        if not row["items"]:
+            continue
+        name = row["name"]
+        name_height = detail_height(html.unescape(name), LIST_NAME_COLUMNS)
+        show_name = True
+        for number, text in row["items"]:
+            label = "・" if number is None else str(number)
+            for index, chunk in enumerate(detail_chunks(text)):
+                text_height = detail_height(chunk, LIST_TEXT_COLUMNS)
+                row_height = max(text_height, name_height if show_name else 0) + LIST_ROW_PADDING
+                if height + row_height > LIST_CARD_HEIGHT:
+                    pages.append(page)
+                    page = []
+                    height = LIST_HEADER_FOOTER
+                    show_name = True
+                    row_height = max(text_height, name_height) + LIST_ROW_PADDING
+                number_text = label if index == 0 else f"{label} 続き"
+                page.append((name if show_name else "", number_text, chunk, f"{name} {number} を直して" if number is not None else ""))
+                height += row_height
+                show_name = False
+    if page:
+        pages.append(page)
+
+    for number, page in enumerate(pages, 1):
+        heading = "残した指摘と、マージの前にすること"
+        if len(pages) > 1:
+            heading += f"（{number}／{len(pages)}）"
+        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _, _ in page)
+        number_class = "detail-number-wide" if wide_number else "detail-number"
+        table = [
+            f'<table><colgroup><col class="detail-name"/><col class="{number_class}"/><col/></colgroup>',
+            '<thead><tr><th scope="col">確認の名前</th><th scope="col">番号</th><th scope="col">残した指摘・すること</th></tr></thead><tbody>',
+        ]
+        for index, (name, label, chunk, _) in enumerate(page):
+            row_tag = '<tr class="continues">' if index + 1 < len(page) and not page[index + 1][0] else '<tr>'
+            escaped = html.escape(chunk).replace("mention://", "mention&#58;//")
+            escaped = escaped.replace("\n", "&#10;").replace("\t", "&#9;")
+            table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{escaped}</td></tr>')
+        table.append('</tbody></table>')
+        reply = next((example for _, _, _, example in page if example), "")
+        footer = '<span>直してほしい指摘は、名前と番号で返す</span>' if reply else ""
+        yield render_card(
+            "list", LIST_CSS, heading, "中身の一覧", table, [reply] if reply else [],
+            footer, "detail-label",
+        )
+
+
+def render_merge(rows, replies, important):
+    groups = {result: [] for result in MERGE_RESULTS}
+    for row in rows:
+        groups[row["result"]].append(row)
+    table = [
+        '<table aria-label="結果、確認の名前、残っていること">',
+        '<colgroup><col class="result-column"/><col class="check-column"/><col/></colgroup><tbody>',
+    ]
+    for result in MERGE_PENDING:
+        for row in groups[result]:
+            detail = row["remaining"]
+            if row["preexisting"]:
+                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
+            table.append(f'<tr>{merge_result_cell(result)}<th scope="row">{row["name"]}</th><td>{detail}</td></tr>')
+    for result in ("passed", "na"):
+        if not groups[result]:
+            continue
+        labels = []
+        for row in groups[result]:
+            detail = row["remaining"]
+            if row["preexisting"]:
+                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
+            labels.append(f'{row["name"]}（{detail}）' if detail else row["name"])
+        status = merge_result_cell(result, len(labels))
+        table.append(f'<tr class="grouped">{status}<td colspan="2">{"・".join(labels)}</td></tr>')
+    table.append('</tbody></table>')
+
+    pending_count = sum(len(groups[result]) for result in MERGE_PENDING)
+    attention = f"要対応 {pending_count} 件" if pending_count else merge_symbol("passed") + "すべて通った"
+    attention_class = "attention" if pending_count else "attention attention-all"
+    recommendation, reason = merge_recommendation(groups)
+    notice = "<br/>重要のタスク。PR の概要と本文の設計も読む" if important else ""
+    footer = f'<span>推奨: <b>{recommendation}</b>。{reason}{notice}</span>'
+    decision = render_card("merge", MERGE_CSS, "この PR をマージしてよいか", attention, table, replies, footer, attention_class)
+    details = render_merge_details(row for group in groups.values() for row in group)
+    return "\n\n".join((decision, *details))
+
+
+LIMIT = 300
+RECORD_TABLE_HEADERS = (
+    "| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |",
+    "| フェーズ | 内容 | 見積もり |",
+)
+ATTACHMENT_LINE = re.compile(r"添付:|成果物:[ \t]*添付")
+CARD_KINDS = {"choice", "action", "merge", "list"}
+
+
+def count_comment(body):
+    lines = split_comment_lines(body)
+    verdicts = count_lines(body)
+    fixed = {number: line for number, line in read_lines(body, verdicts)[0] if fixed_head(line)}
+    table = False
+    findings_left = 0
+    finding_markup = None
+    kept = []
+    for number, (line, (ok, reason)) in enumerate(zip(lines, verdicts), 1):
+        table = (ok or reason == LEAF_REASONS["table"]) and (
+            (table and line.startswith("|")) or line.rstrip() in RECORD_TABLE_HEADERS
+        )
+        if table:
+            findings_left = 0
+            continue
+        row = line.rstrip()
+        if findings_left and FINDING_ITEM.match(row):
+            findings_left -= 1
+            text, finding_markup = review_finding_item(row, finding_markup)
+            if not text:
+                kept.append(line)
+            continue
+        findings_left = 0
+        finding_markup = None
+        if number in fixed:
+            finding = FINDING_HEAD.fullmatch(fixed[number])
+            if finding:
+                digits = finding[1].lstrip("0")
+                findings_left = len(lines) if len(digits) > len(str(len(lines))) else int(digits or "0")
+            continue
+        kept.append(line)
+    return len("\n".join(kept))
+
+
+def card_start(line):
+    opening = re.match(HTML_OPEN_TAG, line.lstrip(" \t"))
+    if not opening:
+        return False
+    attributes = rf"[ \t]+({HTML_ATTR_NAME})(?:[ \t]*=[ \t]*({HTML_ATTR_VALUE}))?"
+    for name, value in re.findall(attributes, opening[0]):
+        if name == "data-squad-card":
+            return value.strip("\"'") in CARD_KINDS
+    return False
+
+
+def human_error(body):
+    lines = split_comment_lines(body)
+    fence = None
+    needs_card = link_failure = False
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip(" \t")
+        if fence:
+            if fence_closes(line, fence):
+                if needs_card:
+                    return f"{number} 行目: 囲みにカードがありません"
+                fence = None
+            elif needs_card and line:
+                if not card_start(line):
+                    return f"{number} 行目: 囲みの先頭に data-squad-card が必要です"
+                needs_card = False
+            continue
+        if not line:
+            link_failure = False
+            continue
+        note = NOTE_LINE.match(line) if number == 1 else None
+        attachment_text = line[note.end():] if note else line
+        if ATTACHMENT_LINE.match(head_text(attachment_text)):
+            return f"{number} 行目: カードの外に添付を指す行があります"
+        fence = fence_open(line)
+        if fence:
+            info = fence_run(line)[2].split()
+            if not info or info[0] != "html":
+                return f"{number} 行目: カードは html の囲みで書いてください"
+            needs_card = True
+            link_failure = False
+        elif CONTROL_LINE.search(line):
+            return f"{number} 行目: カードの外の行に制御文字があります"
+        elif HUMAN_OUTSIDE_LINE.match(line):
+            link_failure = link_failure or line.startswith("紐付けの失敗:")
+        elif not link_failure and (number != 1 or not count_lines(line)[0][0]):
+            return f"{number} 行目: カードの外に置けない文があります"
+    if fence:
+        return "html の囲みが閉じていません"
+    return None
+
+
+def count_main(args):
+    human = args[:1] == ["--human"]
+    if human:
+        args = args[1:]
+    if len(args) != 1:
+        print("使い方: squad-card count [--human] <本文>", file=sys.stderr)
+        return 2
+    body = sys.stdin.read() if args[0] == "-" else args[0]
+    if human:
+        problem = human_error(body)
+    else:
+        size = count_comment(body)
+        problem = f"{LIMIT} 字を {size - LIMIT} 字超えています（{size} 字）" if size > LIMIT else None
+    if problem:
+        print(f"squad-card: {problem}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(args):
+    commands = {
+        "choice": (read_choice, render_choice),
+        "action": (read_action, render_action),
+        "merge": (read_merge, render_merge),
+    }
+    if len(args) != 2 or args[0] not in commands:
+        print("使い方: squad-card {choice|action|merge} <JSON> | squad-card count [--human] <本文>", file=sys.stderr)
+        return 2
+    try:
+        data = json.load(sys.stdin) if args == ["merge", "-"] else json.loads(args[1])
+    except (ValueError, RecursionError):
+        print("squad-card: JSON を読めません", file=sys.stderr)
+        return 2
+    try:
+        if not isinstance(data, dict):
+            raise ValueError("JSON はオブジェクトにしてください")
+        read, render = commands[args[0]]
+        card = read(data)
+    except ValueError as error:
+        print(f"squad-card: {error}", file=sys.stderr)
+        return 2
+    print(render(*card))
+    return 0
+
+
+args = sys.argv[1:]
+sys.exit(count_main(args[1:]) if args[:1] == ["count"] else main(args))
+PY
+exec python3 -I -c "$card_support$card_program" "$@"

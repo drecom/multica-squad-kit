@@ -33,7 +33,7 @@ if event == "issue list":
     if (db / "bad-list").exists():
         print('{"issues":null}')
         sys.exit()
-    issues = [i for i in issues if i["project_id"] == option("--project")]
+    issues = [i for i in issues if "--project" not in args or i["project_id"] == option("--project")]
     metadata = option("--metadata")
     if metadata:
         key, value = metadata.split("=", 1)
@@ -93,7 +93,8 @@ else:
         sys.exit()
     elif event == "issue status":
         assert issue["metadata"]["squad_kit_task"]
-        assert isinstance(json.loads(issue["metadata"]["squad_kit_targets"]), list)
+        if issue["metadata"]["squad_kit_task"] != "handoff-skill-place":
+            assert isinstance(json.loads(issue["metadata"]["squad_kit_targets"]), list)
         assert issue["labels"]
         issue["status"] = args[3]
     else:
@@ -138,7 +139,7 @@ new_case definitions
 [[ $(jq length common/setup-issues.json) == 8 ]]
 while IFS= read -r kind; do
  assignee=actor
- case $kind in repository-rules|verify-draft) assignee=squad-a ;; handoff-skill-update) assignee=creator ;; esac
+ case $kind in repository-rules|verify-draft) assignee=squad-a ;; esac
  run "$kind" '["対象の名前"]' "$assignee" example/repo
  jq -e --arg kind "$kind" --arg assignee "$assignee" '
  .[-1] | .metadata.squad_kit_task==$kind and (.metadata.squad_kit_targets|type=="string") and
@@ -151,11 +152,11 @@ while IFS= read -r kind; do
    (.description|contains("/blob/v9.8.7/manual.md#検証の手順の下書きを写す"))
   else .status=="todo" end)
  ' "$TEST_DB/issues.json" >/dev/null
-done < <(jq -r 'keys[]' common/setup-issues.json)
+done < <(jq -r 'keys[] | select(.!="handoff-skill-place")' common/setup-issues.json)
 jq -es '.[0].event=="issue create" and .[1].event=="issue metadata set:squad_kit_targets" and
  .[2].event=="issue metadata set:repository" and .[3].event=="issue metadata set:squad_kit_task" and
  .[4].event=="issue label add" and .[5].event=="issue status"' "$TEST_DB/writes" >/dev/null
-echo 'PASS setup issues: 8 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
+echo 'PASS setup issues: 7 種のタイトル・本文・タグの手順・担当・ラベルと、backlog → マーク → ラベル → 最終状態'
 
 jq -e '
  .[] | select(.metadata.squad_kit_task=="verify-draft") | .description as $body |
@@ -385,3 +386,59 @@ deny project-instructions '["project"]' ''
 [[ ! -e $TEST_DB/calls && ! -e $TEST_DB/writes ]]
 [[ -z $(find "$root/tmp" -maxdepth 1 -name 'setup-issue.*' -print) ]]
 echo 'PASS setup issues: 読み取り失敗・不正なマーク・重複ページ・採用候補の重複・不正な入力では新規起票しない'
+
+new_case skill-place
+ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="created"' "$test_dir/out" >/dev/null
+jq -e '.[-1] | .metadata.squad_skill_place=="v9.8.7" and .metadata.squad_kit_task=="handoff-skill-place" and .assignee_id=="admin-a" and
+ .project_id=="project-a" and .status=="todo" and .labels==[{id:"ops"}] and .title=="共通スキルのバージョン v9.8.7 を置く" and
+ (.description|contains("install.sh | bash -s -- v9.8.7 --skill-only")) and ([.title,.description]|all(.[]; contains("{{")|not))' "$TEST_DB/issues.json" >/dev/null
+jq -es 'map(.event) == ["issue create","issue metadata set:squad_skill_place","issue metadata set:squad_kit_task","issue label add","issue status"]' "$TEST_DB/writes" >/dev/null
+before=$(cat "$TEST_DB/issues.json")
+: >"$TEST_DB/writes"
+project_id=project-b ensure_skill_place_issue v9.8.7 admin-b >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="existing" and .[0].identifier=="TEST-1"' "$test_dir/out" >/dev/null
+[[ ! -s $TEST_DB/writes && $(cat "$TEST_DB/issues.json") == "$before" ]]
+project_id=project-b ensure_skill_place_issue v9.8.8 admin-b >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="created"' "$test_dir/out" >/dev/null
+jq -e 'length==2 and .[1].project_id=="project-b" and .[1].assignee_id=="admin-b" and .[1].metadata.squad_skill_place=="v9.8.8"' "$TEST_DB/issues.json" >/dev/null
+echo 'PASS setup issues: スキルを置くタスクはバージョンごとに 1 件で、別のプロジェクトにあっても重ねて作らない'
+
+new_case skill-place-no-project
+project_id= ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="created"' "$test_dir/out" >/dev/null
+jq -e '.[0].project_id==""' "$TEST_DB/issues.json" >/dev/null
+jq -es '[.[] | select(.event=="issue list" or .event=="issue create") | .args] | length>=2 and all(.[]; index("--project")==null)' "$TEST_DB/calls" >/dev/null
+echo 'PASS setup issues: プロジェクトがないときのスキルを置くタスクは、プロジェクトを指定せずに探して作る'
+
+for failure in 'issue list' 'label list' 'issue create' 'issue label add'; do
+ new_case "skill-place-${failure// /-}"
+ echo "$failure" >"$TEST_DB/fail"
+ if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+ [[ -s $test_dir/err ]]
+done
+for failure in 'issue metadata set:squad_skill_place' 'issue metadata set:squad_kit_task' 'issue label add' 'issue status'; do
+ new_case "skill-place-rerun-${failure//[ :]/-}"
+ echo "$failure" >"$TEST_DB/fail"
+ if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+ rm "$TEST_DB/fail"
+ ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+ jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+ jq -e 'length==1 and .[0].metadata.squad_skill_place=="v9.8.7" and .[0].metadata.squad_kit_task=="handoff-skill-place" and .[0].status=="todo" and .[0].labels==[{id:"ops"}]' "$TEST_DB/issues.json" >/dev/null
+done
+new_case skill-place-closed
+ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq '.[0].status="done"' "$TEST_DB/issues.json" >"$test_dir/closed" && mv "$test_dir/closed" "$TEST_DB/issues.json"
+before=$(cat "$TEST_DB/issues.json")
+ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"
+jq -e '.[0].action=="existing"' "$test_dir/out" >/dev/null
+[[ $(cat "$TEST_DB/issues.json") == "$before" ]]
+new_case skill-place-duplicate-orphans
+seed 1 backlog '' '[]' '共通スキルのバージョン v9.8.7 を置く'
+seed 2 backlog '' '[]' '共通スキルのバージョン v9.8.7 を置く'
+if ensure_skill_place_issue v9.8.7 admin-a >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+[[ -s $test_dir/err ]] && jq -e 'length==2' "$TEST_DB/issues.json" >/dev/null
+new_case skill-place-invalid
+if ensure_skill_place_issue v9.8.7 '' >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
+[[ ! -e $TEST_DB/calls ]]
+echo 'PASS setup issues: スキルを置くタスクは、読み取りや書き込みの失敗と担当の欠けで止まり、理由を出す。途中で止まったあとの再実行は同じタスクを仕上げ、閉じたタスクには触れない'

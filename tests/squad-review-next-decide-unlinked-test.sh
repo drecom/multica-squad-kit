@@ -5,7 +5,7 @@ reset
 
 unlinked() { printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"; }
 reset
-set_roster orchestrator code-reviewer qa claude-principal
+set_roster orchestrator claude-implementer code-reviewer qa claude-principal
 ok_round
 unlinked
 set_principal_pick claude-principal
@@ -110,7 +110,7 @@ reset
 ok_round
 printf '紐付け: 紐付いている pr: https://github.com/demo/project/pull/99\n' >"$test_dir/link-out"
 run round-1
-[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
+[[ $(posted_body) == *$'\n対象の PR: https://github.com/demo/project/pull/99\nレビュー前の検証: 定義なし\n'"$read_range_final" ]] || fail "対象の PR が紐付けの URL でない: $(posted_body)"
 echo 'PASS review-next-decide: 紐付いていない PR は、その場の CI（監視のロールがある構成は ci-wait）とコンフリクトを確認し、止まる値ならリーダーに任せる'
 
 retry_merge_setup() {
@@ -136,7 +136,7 @@ run final-1
 expect_status 0
 body=$(posted_body)
 [[ $body == "[@Owner]"*'マージの依頼: '* ]] || fail "マージの依頼を書いていない: $body"
-[[ $body == *'紐付いていないので、マージのあとにタスクを `done` にしてほしい（または先に紐付けてほしい）。PR: `'"$pr_url"'`'* ]] || fail "紐付けの依頼の行がない: $body"
+expect_merge_detail "マージのあとにタスクを done にしてほしい（または先に紐付けてほしい）。PR: $pr_url"
 [[ $body == *$'\n紐付けの失敗: PR をタスクに紐付けられなかった。\n404 で待ち切れなかったため、連携を確認してほしい。'* ]] || fail "紐付けの失敗の段落がない: $body"
 expect_call_has pr-watch-calls 'link-check test-issue final-1'
 expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'
@@ -148,7 +148,7 @@ printf 'CI %s: 成功\n' "$sha" >"$test_dir/cinow-out"
 run final-1
 expect_status 0
 body=$(posted_body)
-[[ $(grep -c '^このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを `done` にしてください。PR: ' <<<"$body") == 1 ]]
+expect_merge_detail "このリポジトリは GitHub 連携なしとして扱っています。マージのあとに、タスクを done にしてください。PR: $pr_url"
 [[ $(grep -E '^(コンフリクト|CI )' <<<"$body") == "$plain_lines" ]]
 [[ $body != *'紐付けの失敗:'* && $body != *'先に紐付けてほしい'* && $body != *'ワークスペースの設定'* ]]
 expect_call_has pr-watch-calls 'unlinked test-issue final-1 ci-monitor --leader orchestrator'
@@ -169,7 +169,7 @@ run round-1
 expect_status 0
 body=$(posted_body)
 [[ $body == *'再開の時刻まで待つと通算 24 時間を超えます'* && $body != *'連携なし'* && $body != *'紐付け'* && $body != *'`done`'* ]]
-[[ $body == *$'次の行のとおりです。「待つ」「進める」「利用枠を足した」のどれかを返事してください。\n使用率の待ち: fix を通算 24 時間待った。\n「待つ」は、'* ]]
+[[ $body == *$'\n使用率の待ち: fix を通算 24 時間待った。\n前の回: round-1\n'* && $body == *'data-squad-card="choice"'* ]]
 echo 'PASS review-next-decide: マージ以外で人間を呼ぶときは連携なしの案内を添えない'
 
 

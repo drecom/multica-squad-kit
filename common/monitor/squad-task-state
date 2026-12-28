@@ -13,6 +13,7 @@ usage() {
 	echo '  squad-task-state stage <タスク> <工程> <記号> [<結論> [<根拠>]] [--turn agent]' >&2
 	echo '  squad-task-state decision <タスク> <決めたこと> <決めた人> <根拠のコメントの ID> [--stage <工程>]' >&2
 	echo '  squad-task-state check <工程> <すること>' >&2
+	echo '  squad-task-state forks <タスク>' >&2
 	exit 2
 }
 
@@ -428,6 +429,57 @@ def blank_free(lines):
     return [x for x in lines if x.strip()]
 
 
+FORKS_LABEL = "案の分かれ目:"
+BASIS_LABEL = "合意の根拠:"
+REQUIREMENT_HEADING = "## 要件"
+BASIS_SEPARATOR = re.compile(r"[、,，\s]+")
+
+
+def forks_command(body_path, comments_path, humans_path):
+    sys.stdout.reconfigure(encoding="utf-8")
+    lines = [x.rstrip("\r") for x in read(body_path).split("\n")]
+    comments = json.loads(read(comments_path))
+    humans = set(json.loads(read(humans_path)))
+    fork_values = []
+    basis_lines = []
+    in_requirement = False
+    fence = ""
+    for line in lines:
+        stripped = line.lstrip()
+        if fence:
+            if stripped.startswith(fence):
+                fence = ""
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            fence = stripped[:3]
+            continue
+        if line.startswith("## "):
+            in_requirement = line.rstrip() == REQUIREMENT_HEADING
+            continue
+        if in_requirement and line.startswith(FORKS_LABEL):
+            fork_values.append(line[len(FORKS_LABEL):].strip())
+        if line.startswith(BASIS_LABEL):
+            basis_lines.append(line[len(BASIS_LABEL):].strip())
+
+    def verdict(code, reason):
+        sys.stdout.write("分かれ目の確認: " + ("通る" if code == 0 else "戻す") + " " + reason + "\n")
+        sys.exit(code)
+
+    if not fork_values or any(not value for value in fork_values):
+        verdict(1, "記載がない")
+    ids = [x for x in BASIS_SEPARATOR.split(basis_lines[0]) if x] if len(basis_lines) == 1 else []
+    if not ids:
+        verdict(1, "根拠の行がない")
+    by_id = {x.get("id"): x for x in comments if isinstance(x, dict)}
+    for comment_id in ids:
+        comment = by_id.get(comment_id)
+        if comment is None:
+            verdict(1, "根拠のコメントがない " + comment_id)
+        if comment.get("author_type") != "member" or comment.get("author_id") not in humans:
+            verdict(1, "根拠が人間のコメントでない " + comment_id)
+    verdict(0, "-")
+
+
 def verify_command(after_path, section_path, rest_path):
     raw, lines = split(read(after_path))
     found = locate(lines)
@@ -446,6 +498,9 @@ def main():
     command = sys.argv[1]
     if command == "verify":
         verify_command(sys.argv[2], sys.argv[3], sys.argv[4])
+        return
+    if command == "forks":
+        forks_command(sys.argv[2], sys.argv[3], sys.argv[4])
         return
     op = json.loads(read(sys.argv[2]))
     if command == "validate":
@@ -523,6 +578,9 @@ check)
 	((${#pos[@]} == 2)) && [[ -z $turn$human$comment$stage_opt ]] || usage
 	name=${pos[0]}
 	human=${pos[1]} ;;
+forks)
+	((${#pos[@]} == 1)) && [[ -z $turn$human$comment$stage_opt ]] || usage
+	task=${pos[0]} ;;
 *) usage ;;
 esac
 
@@ -558,6 +616,23 @@ if [[ $sub == show ]]; then
 	read_body "$work/body"
 	engine show "$work/op.json" "$work/body"
 	exit
+fi
+
+if [[ $sub == forks ]]; then
+	get=$(squad_cli_read issue-get "$task") || { echo "タスクを読めません: $task" >&2; exit 3; }
+	squad_id=$(jq -r 'if .assignee_type == "squad" then .assignee_id else "" end' <<<"$get") || exit 3
+	if [[ -z $squad_id ]]; then
+		echo "タスクの担当がスクワッドではないため、人間のメンバーを読めません: $task" >&2
+		exit 3
+	fi
+	comments=$(squad_cli_read issue-comments "$task") || { echo "コメントを読めません: $task" >&2; exit 3; }
+	members=$(squad_cli_read squad-member-list "$squad_id") || { echo "スクワッドのメンバーを読めません: $squad_id" >&2; exit 3; }
+	jq -j '.description // ""' <<<"$get" >"$work/body"
+	printf '%s' "$comments" >"$work/comments.json"
+	jq -c --arg squad "$squad_id" '[.[] | select(type == "object" and .squad_id == $squad and .member_type == "member" and (.member_id | type == "string" and length > 0)) | .member_id]' <<<"$members" >"$work/humans.json" || exit 3
+	status=0
+	engine forks "$work/body" "$work/comments.json" "$work/humans.json" || status=$?
+	exit "$status"
 fi
 
 if [[ $sub == decision ]]; then

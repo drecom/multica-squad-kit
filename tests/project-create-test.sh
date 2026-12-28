@@ -6,15 +6,15 @@ source "$root/tests/project-test-lib.sh"
 reset_db
 run
 grep -qx "followup after agents" "$test_dir/out"
-for index in $(seq 0 18); do grep -qF "エージェント $index/18（ID の準備" "$test_dir/err"; done
+for index in $(seq 0 22); do grep -qF "エージェント $index/22（ID の準備" "$test_dir/err"; done
 for phase in 設定 公開; do
- for index in $(seq 0 18); do grep -qF "エージェントの$phase $index/18" "$test_dir/err"; done
+ for index in $(seq 0 22); do grep -qF "エージェントの$phase $index/22" "$test_dir/err"; done
 done
-[[ $(grep -c '^エージェント [0-9]*/18（ID の準備' "$test_dir/err") == 19 ]]
-echo 'PASS progress: 18ロールのID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
+[[ $(grep -c '^エージェント [0-9]*/22（ID の準備' "$test_dir/err") == 23 ]]
+echo 'PASS progress: 22ロールのID準備・指示設定・公開を0から順に表示し、未公開のID準備を全体完了と表示しない'
 
-grep -qE "^✔ .*  \+18 エージェント  \+1 スクワッド\$" "$test_dir/out"
-[[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 19 ]]
+grep -qE "^✔ .*  \+22 エージェント  \+1 スクワッド\$" "$test_dir/out"
+[[ $(jq -s 'length' "$TEST_DB"/agents/*.json) == 23 ]]
 jq -es 'all(.[]|select(.name|startswith("demo-")); .permission_mode=="public_to" and (.instructions|contains("squad-a")) and (.instructions|contains("agent-demo-orchestrator-owner")) and (.instructions|contains("{{")|not))' "$TEST_DB"/agents/*.json >/dev/null
 jq -es --arg g "$TEMPLATE_AGENT_HOME/guard" "$HOOK_ARGS_DEF$CLAUDE_ARGS_DEF"'
  all(.[]|select(.name|startswith("demo-"));
@@ -39,10 +39,10 @@ done
 echo 'PASS env limits: 手数の上限とコマンドの時間切れの既定は Claude のモデルのロールにだけ付き、Codex のロールには付かない'
 jq -e '.SQUAD_KIT_GH_DEPENDABOT_MERGE==null' "$TEST_DB/env/agent-demo-codex-implementer-owner.json" >/dev/null
 jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-codex-implementer-owner.json" >/dev/null
-for role in security-reviewer performance-reviewer; do
+for role in codex-security-reviewer codex-performance-reviewer; do
  jq -e '[.skills[].id]|sort==["handoff-a","verify-a"]' "$TEST_DB/agents/agent-demo-$role-owner.json" >/dev/null
 done
-echo 'PASS completion: 成功したエージェント18件とスクワッド1件だけを作成件数に出す'
+echo 'PASS completion: 成功したエージェント22件とスクワッド1件だけを作成件数に出す'
 echo 'PASS project: 初回はホスト準備後に private と停止指示と環境を作り、全 ID と指示検証後に割り当て、最後に公開する'
 ! jq -es 'any(.[]; .[0:2]==["squad","update"] or .[0:2]==["squad","member"] or .[0]=="autopilot")' "$TEST_DB/calls" >/dev/null
 echo 'PASS project: プロジェクトの登録でスクワッドの器を作り、設定の反映を最後に行う'

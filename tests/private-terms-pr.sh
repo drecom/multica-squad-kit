@@ -12,10 +12,13 @@ case "${1:-}" in
         printf '%s\n' "$FORBIDDEN_TERMS" > "$scratch/terms"
         unset FORBIDDEN_TERMS
         git init -q --bare "$scratch/repo"
-        git --git-dir="$scratch/repo" fetch -q --no-auto-maintenance --no-tags --depth=1 \
-            "https://github.com/$GITHUB_REPOSITORY.git" "+refs/pull/$CANDIDATE_PR/head:refs/heads/candidate"
+        if ! git --git-dir="$scratch/repo" fetch -q --no-auto-maintenance --no-tags --depth=1 \
+            "https://github.com/$GITHUB_REPOSITORY.git" "+$CANDIDATE_SHA:refs/heads/candidate"; then
+            printf '::error::PR #%s の head %s を取得できなかった\n' "$CANDIDATE_PR" "$CANDIDATE_SHA"
+            exit 1
+        fi
         actual=$(git --git-dir="$scratch/repo" rev-parse refs/heads/candidate)
-        [[ "$actual" == "$CANDIDATE_SHA" ]] || exit 0
+        [[ "$actual" == "$CANDIDATE_SHA" ]]
         if python3 -I "$root/tests/check-content.py" --commit "$CANDIDATE_SHA" "$scratch/repo" "$scratch/terms"; then
             printf 'state=success\n' >> "$GITHUB_OUTPUT"
         else

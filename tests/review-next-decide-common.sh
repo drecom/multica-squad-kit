@@ -12,7 +12,7 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
-cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-card" "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
@@ -62,6 +62,11 @@ EOF
 cat >"$test_dir/monitor/squad-usage-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
+if [[ ${3-} == review ]]; then
+	printf '%s\n' "$*" >>"$dir/review-pick-calls"
+	if [[ -f $dir/review-pick-out ]]; then cat "$dir/review-pick-out"; else echo '使用率の確認: review は待たない（頼むロール: テスト）。上限に達した枠はない'; fi
+	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
+fi
 printf '%s\n' "$*" >>"$dir/pick-calls"
 cat "$dir/pick-out"
 exit "$(<"$dir/pick-status")"
@@ -70,6 +75,7 @@ cat >"$test_dir/monitor/squad-task-state" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/state-calls"
+if [[ ${1-} == check ]]; then exit 0; fi
 if [[ -f $dir/state-fail ]]; then cat "$dir/state-fail" >&2; exit 1; fi
 if [[ ${1-} != show ]]; then
 	[[ ! -f $dir/state-out ]] || cat "$dir/state-out"
@@ -112,6 +118,9 @@ case "${1-} ${2-} ${3-}" in
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
+'skill get skill-demo')
+	[[ ! -f $dir/skill-fail ]] || { echo 'CLI mock skill failure' >&2; exit 1; }
+	stub emit skill-get-content "$dir/skill.json" ;;
 'issue comment add')
 	[[ ! -f $dir/post-fail ]] || { echo 'CLI mock comment add failure' >&2; exit 1; }
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
@@ -145,8 +154,15 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ ${1-} == api ]]; then
+if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
+	echo x >>"$dir/state-reads"
+	stub emit gh-pr-branch-state "$dir/branch-state.json"
+elif [[ ${1-} == api ]]; then
 	case "${2-}" in
+	user) stub emit gh-viewer "$dir/viewer.json" ;;
+	'repos/demo/project/issues/7/comments?per_page=100')
+		[[ ${3-} == --paginate ]]
+		stub emit gh-pr-comments "$dir/pr-comments.json" ;;
 	--help)
 		printf 'FLAGS\n      --paginate        Make additional HTTP requests to fetch all pages of results\n  -X, --method string   The HTTP method for the request\n' ;;
 	'repos/demo/project/compare/'*)
@@ -197,9 +213,11 @@ fixture label-list | jq '. as $base | [
 	$base + {id: "label-dev", name: "開発", resource_type: "issue"}
 ]' >"$test_dir/labels.json"
 agent_roles=(code-reviewer ux-reviewer security-reviewer performance-reviewer qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal designer)
-agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
+side_agent_roles=(claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer)
+agent_values=$(jq -n --argjson roles "$(printf '%s\n' "${agent_roles[@]}" "${side_agent_roles[@]}" ci-monitor | jq -R . | jq -sc .)" '[$roles[] | {id: ., name: ("demo-" + . + "-test"), model: (if startswith("codex-") then "gpt-5.5" else "claude-sonnet-5-5" end), archived_at: null}
 	] + [{id: "orchestrator", name: "demo-orchestrator-test", model: "claude-fable-5-2", archived_at: null}]')
-fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}]' >"$test_dir/agents.base.json"
+fixture agent-get | jq --argjson values "$agent_values" '. as $base | [$values[] | $base + . + {owner_id: "human-1"}
+	| if .id == "claude-implementer" then .skills = [{description: "fixture", enabled: true, id: "skill-demo", name: "demo-verify"}] else . end]' >"$test_dir/agents.base.json"
 set_roster() {
 	local instructions='CI の監視（`squad-pr-watch ci` の ID）: ci-monitor'
 	fixture squad-member-list | jq --args '. as $base | [$ARGS.positional[] | $base + {member_id: ., member_type: "agent"}]' -- "$@" >"$test_dir/members.json"
@@ -249,6 +267,11 @@ final_round() {
 	jq -e --arg id "$3" 'any(.[]; .id == $id)' "$test_dir/comments.json" >/dev/null || review_round "$3" "$2" code-reviewer qa
 	add "$1" orchestrator "見直しの種類: 最終レビュー"$'\n'"確認するコミット: $2"$'\n'"見る範囲: ${4-PR の差分全体}"$'\n'"返事を待つロール: $(mentions claude-principal)"$'\n'"$principal_line"$'\n'"前の回: $3"$'\n'"対象の PR: ${pr_url}"
 }
+link_of() {
+	local id
+	id=$(jq -r --arg role "$1" '[.[] | select(.author_id == $role and (.id | startswith("res-")))] | last | .id' "$test_dir/comments.json")
+	printf '（結果: [%s](#comment-%s)）' "$id" "$id"
+}
 posted_body() { jq -rs '.[0].body' "$test_dir/posted.jsonl"; }
 
 principal_line='振り分け: Claude で足りる。工程: principal'
@@ -264,6 +287,7 @@ reset() {
 	: >"$test_dir/pr-watch-calls"
 	: >"$test_dir/update-calls"
 	: >"$test_dir/pick-calls"
+	rm -f "$test_dir/review-pick-calls" "$test_dir/review-pick-out" "$test_dir/review-pick-status"
 	: >"$test_dir/status-calls"
 	: >"$test_dir/state-calls"
 	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"
@@ -283,16 +307,22 @@ reset() {
 	printf '紐付け: 紐付いている pr: %s\n' "$pr_url" >"$test_dir/link-out"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha" >"$test_dir/conf-out"
 	printf '{"headRefOid": "%s"}\n' "$sha" >"$test_dir/head.json"
-	merge_note='マージの前に人間がすること: なし'
-	merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
-	merge_findings='直さずに残した指摘: 0 件'
-	merge_pre='前からある不具合: 0 件'
+
+
+
+
 	set_pr_body $'## 概要\n\n変更。\n\n## 注意\n\nなし\n\n## 確認\n\n確認した。'
 	printf '{"id": "rule-1"}\n監視: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
 	printf 'ロール: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
 	echo 0 >"$test_dir/pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
+	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
+	fixture gh-pr-branch-state >"$test_dir/branch-state.json"
+	fixture gh-viewer >"$test_dir/viewer.json"
+	echo '[]' >"$test_dir/pr-comments.json"
+	: >"$test_dir/state-reads"
+	rm -f "${test_dir:?}/skill-fail"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
@@ -339,6 +369,18 @@ expect_leader() {
 	[[ -z $(awk 'NR == 2 && $0 != "返事の一覧:" || NR > 2 && !/^- /' "$test_dir/out") ]] || fail "理由の行と返事の一覧のほかの行がある: $(<"$test_dir/out")"
 	expect_nothing_written
 }
+set_unfilled_skill() {
+	local table
+	table=$(printf '| 種類 | 検査のコマンド | 成功の基準・対象外の理由 | 例外の形と理由 |\n| --- | --- | --- | --- |\n| [記入: 種類] | [記入: 検査のコマンド] | [記入: 基準] | [記入: 例外] |')
+	jq --arg content "$(printf '# demo-verify\n\n## `demo/project`\n\n### レビュー前の検証（demo/project）\n\n%s\n' "$table")" '.content = $content' "$test_dir/skill.json" >"$test_dir/skill.new"
+	mv "$test_dir/skill.new" "$test_dir/skill.json"
+}
+expect_gate_stop() {
+	expect_status 6
+	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
+	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
+	expect_nothing_written
+}
 expect_failure() {
 	expect_status 1
 	[[ $(<"$test_dir/err") == *'次の依頼を書けません: '*"$1"* ]] || fail "標準エラーに「$1」がない: $(<"$test_dir/err")"
@@ -377,15 +419,15 @@ ok_round() {
 }
 read_range_final='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 final_request_body() {
-	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
+	printf '見直しの種類: 最終レビュー\n確認するコミット: %s\n見る範囲: %s\n返事を待つロール: %s\n%s\n前の回: round-1\n対象の PR: %s\nレビュー前の検証: 定義なし\n%s' "$sha" "$1" "$(mention "${2-claude-principal}")" "$principal_line" "$pr_url" "$read_range_final"
 }
 set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
-merge_note='マージの前に人間がすること: なし'
-merge_depth='読む深さ: このコメントだけ（重要でない。注意なし、残した指摘 0 件、前からある不具合 0 件）'
-merge_findings='直さずに残した指摘: 0 件'
-merge_pre='前からある不具合: 0 件'
+
+
+
+
 merge_body() {
-	local round=$1 head=$2 line placed=false
+	local round=$1 head=$2 line
 	shift 2
 	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
 	local has_ci=false arg
@@ -393,24 +435,69 @@ merge_body() {
 	for line in "$@"; do
 		case $line in
 		'✅ '* | '⚠️ '* | '❌ '*)
-			if [[ $placed == false ]]; then
-				printf '%s\n%s\n%s\n%s\n' "$merge_depth" "$merge_note" "$merge_findings" "$merge_pre"
-				placed=true
-			fi
+			case $line in
+			*demo-code-reviewer-test:*) printf 'カードの確認名: コード\n' ;;
+			*demo-qa-test:*) printf 'カードの確認名: 実機確認\n' ;;
+			*demo-claude-principal-test:*) printf 'カードの確認名: 最終レビュー\n' ;;
+			esac
 			;;
+		'紐付いていないので、'*) printf 'カードの確認名: マージのあと\n' ;;
+		*) printf '%s\n' "$line" ;;
 		esac
-		printf '%s\n' "$line"
 		case $line in
 		'コンフリクト: '*) [[ $has_ci == true ]] || printf 'CI %s: 成功\n' "$head" ;;
 		esac
 	done
 }
+
+merge_outside() {
+	awk '/^```/ {in_card = !in_card; next} !in_card && NF'
+}
+
+merge_card_text() {
+	posted_body | python3 -I -c 'from html import unescape; import re, sys; print("".join(unescape(text) for text in re.findall(r"<td class=\"item-text\">(.*?)</td>", sys.stdin.read())))'
+}
+
+expect_merge_detail() {
+	local text
+	text=$(merge_card_text)
+	[[ $text == *"$1"* ]] || fail "カードの中身がない: $1 / $text"
+}
+
+expect_merge_numbered_detail() {
+	local number=$1 expected=$2
+	posted_body | python3 -I -c '
+import html
+import re
+import sys
+
+number, expected = sys.argv[1:]
+items = []
+for label, text in re.findall(r"<td class=\"item-number\">([^<]*)</td><td class=\"item-text\">(.*?)</td>", sys.stdin.read()):
+    if label == number:
+        items.append(html.unescape(text))
+    elif label == number + " 続き" and items:
+        items[-1] += html.unescape(text)
+assert expected in items, (number, expected, items)
+' "$number" "$expected"
+}
+
+expect_merge_content() {
+	local expected=$1 actual name
+	actual=$(posted_body)
+	[[ $(merge_outside <<<"$actual") == "$(awk '!/^カードの確認名: /' <<<"$expected")" ]] ||
+		fail "カードの外の行が違う: $actual"
+	[[ $(grep -c 'data-squad-card="merge"' <<<"$actual") == 1 ]] || fail '判断の表は 1 枚必要'
+	"$root/common/monitor/squad-card" count --human "$actual" || fail '人間へ書けない本文'
+	while IFS= read -r name; do
+		[[ $actual == *"$name"* ]] || fail "カードの確認名がない: $name"
+	done < <(sed -n 's/^カードの確認名: //p' <<<"$expected")
+}
+
 expect_merge_posted() {
 	expect_status 0
 	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
-	local actual
-	actual=$(posted_body)
-	[[ $actual == "$1" ]] || { printf '期待したコメント:\n%s\n実際のコメント:\n%s\n標準エラー:\n%s\n' "$1" "$actual" "$(<"$test_dir/err")" >&2; exit 1; }
+	expect_merge_content "$1"
 	jq -e --arg parent "${2-round-1}" '.args | index("--parent") as $i | .[$i + 1] == $parent' "$test_dir/posted.jsonl" >/dev/null || fail "返信先が違う: $(<"$test_dir/posted.jsonl")"
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	expect_calls status-calls 'issue status test-issue in_review'

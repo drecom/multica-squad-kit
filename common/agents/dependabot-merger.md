@@ -4,7 +4,7 @@ description: Dependabot の PR を週 1 回まとめて確認し、条件を満�
 <!-- IF runtime-codex -->
 model: gpt-6.2-sol
 <!-- ELSE -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 <!-- ENDIF -->
 thinking_level: high
 max_concurrent_tasks: 1

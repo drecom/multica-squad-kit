@@ -188,3 +188,12 @@ for action in ci-check unlinked-check; do
 			and (.args | index("--parent") as $i | .[$i+1] == "ci-thread"))' "$test_dir/posted.jsonl"
 done
 echo 'PASS ci-check と unlinked-check: リーダーを読めなくても、メンションを付けずに失敗と復旧理由を記録する'
+
+reset_fixture
+change task '.status = "in_review"'
+change pr '.statusCheckRollup[0].name = ("failed-check-" + ("long" * 100))'
+(cd "$test_dir" && MULTICA_AGENT_ID=monitor bash "$script" ci-check test-issue orchestrator monitor) >"$test_dir/output"
+assert_jq -s 'length == 1 and (.[0].body | contains("成果物: 添付 ci-monitor-failed-checks.txt") and contains("mention://squad/test-squad"))' "$test_dir/posted.jsonl"
+jq -sj '.[0].body' "$test_dir/posted.jsonl" | "$root/common/monitor/squad-card" count -
+grep -qF "$(jq -r '.statusCheckRollup[0].name' "$test_dir/pr.json")" "$test_dir/posted-attachment.txt"
+echo 'PASS ci-check: 長いチェックの名前を切らずに添付し、300 字以内でリーダーを呼ぶ'

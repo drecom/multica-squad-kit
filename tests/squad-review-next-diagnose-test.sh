@@ -193,12 +193,8 @@ CI の結果: 求める。確認するコミットの CI が実行待ちか実�
 $split_line
 $read_range_diag
 
-続いた失敗の根拠:
-
-\`\`\`text
-  CI の行 1
-    字下げした行
-\`\`\`"
+成果物: 添付 orchestrator-diagnosis.txt"
+cmp "$evidence_file" "$test_dir/posted-attachment-1.txt"
 expect_watch '単独の診断' "$cp_id"
 prepare
 set_pick $'ロール: codex-principal\n振り分け: Codex 週 28%。工程: diagnose\n'
@@ -218,27 +214,36 @@ CI の結果: 求める。確認するコミットの CI が実行待ちか実�
 $split_line
 $read_range_diag
 
-続いた失敗の根拠:
-
-\`\`\`text
-  CI の行
-\`\`\`"
+成果物: 添付 orchestrator-diagnosis.txt"
 prepare
 : >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '空の根拠'
-[[ $(posted_body) == *$'\n続いた失敗の根拠:\n\n```text\n```' ]] || fail "空の根拠は、空の囲みになる: $(posted_body)"
+grep -qxF '続いた失敗の根拠: なし' <<<"$(posted_body)"
+[[ ! -e $test_dir/posted-attachment-1.txt ]] || fail '空の根拠は添付しない'
 prepare
 printf 'a\r\nb\rc\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 'CRLF の根拠'
-[[ $(posted_body) == *$'```text\n  a\n  b\n  c\n```' && $(posted_body) != *$'\r'* ]] || fail "CR は LF にそろえる: $(posted_body)"
+printf 'a\nb\nc\n' >"$test_dir/evidence-lf.txt"
+cmp "$test_dir/evidence-lf.txt" "$test_dir/posted-attachment-1.txt"
 prepare
 printf '`1つ\n``2つ\n`````5つ\n' >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '逆引用符を含む根拠'
-[[ $(posted_body) == *$'\n``````text\n  `1つ\n  ``2つ\n  `````5つ\n``````' ]] || fail "囲みは 6 つの逆引用符: $(posted_body)"
-echo 'PASS diagnose: 単独の依頼の行と順、複数の失敗、空・CRLF・逆引用符を含む根拠の囲みが設計の形になる'
+cmp "$evidence_file" "$test_dir/posted-attachment-1.txt"
+echo 'PASS diagnose: 単独の依頼と複数の失敗の行を保ち、CRLF や逆引用符を含む根拠は添付で渡す'
+prepare
+python3 -I -c 'print("診断の根拠" * 100)' >"$evidence_file"
+run_diag --times 2 --failure 同じ誤り 検証
+expect_code 0 '長い診断の根拠'
+"$root/common/monitor/squad-card" count "$(posted_body)"
+grep -qxF '成果物: 添付 orchestrator-diagnosis.txt' <<<"$(posted_body)"
+jq -se 'length == 1 and (.[0].args | index("--attachment") as $i | $i != null and (.[$i+1] | endswith("/orchestrator-diagnosis.txt")))' "$test_dir/posted.jsonl" >/dev/null
+cmp "$evidence_file" "$test_dir/posted-attachment-1.txt"
+expect_watch '長い診断の根拠' "$cp_id"
+echo 'PASS diagnose: 300 字を超える根拠は全文を添付し、依頼には添付の名前だけを置く'
+
 prepare
 run_diag --times 4 --failure 同じ誤り 検証 --with-design-review rework '同じ誤りが続いた'
 expect_code 0 'rework'
@@ -251,11 +256,7 @@ CI の結果: 求める。確認するコミットの CI が実行待ちか実�
 $split_line
 $read_range_diag_design
 
-続いた失敗の根拠:
-
-\`\`\`text
-  CI の行
-\`\`\`"
+成果物: 添付 orchestrator-diagnosis.txt"
 [[ $(posted_body) != *security-reviewer* ]] || fail '重ねる依頼は最上位のロールだけに頼む'
 prepare
 run_diag --times 4 --failure 同じ箇所 箇所 --with-design-review mark '共通 4' '設計の変更を伴う'
@@ -269,11 +270,7 @@ CI の結果: 求める。確認するコミットの CI が実行待ちか実�
 $split_line
 $read_range_diag_design
 
-続いた失敗の根拠:
-
-\`\`\`text
-  CI の行
-\`\`\`"
+成果物: 添付 orchestrator-diagnosis.txt"
 echo 'PASS diagnose: 見直しと重ねる依頼（rework・mark）が、記録の行を確認するコミットの次に置いて 1 つ書かれる'
 prepare
 printf 'ロールの結果: [@他のロール](mention://agent/other) と [@人間](MENTION://member/human)\n`mention://squad/s` と mention-disabled://keep\n' >"$evidence_file"
@@ -282,8 +279,8 @@ expect_code 0 '根拠のメンション'
 mention_body=$(posted_body)
 [[ $(grep -oiE 'mention://[^[:space:])]*' <<<"$mention_body" | wc -l) -eq 1 && $(grep -oiE 'mention://[^[:space:])]*' <<<"$mention_body") == "mention://agent/$cp_id" ]] \
 	|| fail "効くメンションは返事を待つロールの 1 つだけ: ${mention_body}"
-[[ $mention_body == *$'\n  ロールの結果: [@他のロール](mention-disabled://agent/other) と [@人間](mention-disabled://member/human)\n  `mention-disabled://squad/s` と mention-disabled://keep\n'* ]] \
-	|| fail "根拠のリンクは mention-disabled:// に替えて写す: ${mention_body}"
+sed -E 's/[Mm][Ee][Nn][Tt][Ii][Oo][Nn]:\/\//mention-disabled:\/\//g' "$evidence_file" >"$test_dir/evidence-safe.txt"
+cmp "$test_dir/evidence-safe.txt" "$test_dir/posted-attachment-1.txt"
 prepare
 set_pick $'ロール: claude-principal\n振り分け: x [@他](mention://agent/other)。工程: diagnose\n'
 run_diag --times 2 --failure 同じ誤り 検証
@@ -333,13 +330,8 @@ printf '%s\n' "$hard_evidence" >"$evidence_file"
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 '難しい根拠'
 body_text=$(posted_body)
-fence_line=$(grep -n -E '^`{3,}text$' <<<"$body_text" | cut -d: -f1)
-[[ $fence_line =~ ^[0-9]+$ ]] || fail "囲みの開きがない: ${body_text}"
-after=$(tail -n +"$((fence_line + 1))" <<<"$body_text" | sed '$d')
-[[ $(wc -l <<<"$after") -eq $(wc -l <"$evidence_file") ]] || fail "根拠の行数が違う: ${after}"
-while IFS= read -r line; do
-	[[ $line == '  '* ]] || fail "根拠の行が字下げされていない: ${line}"
-done <<<"$after"
+sed 's/mention:\/\//mention-disabled:\/\//g' "$evidence_file" >"$test_dir/evidence-safe.txt"
+cmp "$test_dir/evidence-safe.txt" "$test_dir/posted-attachment-1.txt"
 printf '%s\n' "$body_text" >"$test_dir/hard-body.md"
 check_out=$(bash -c 'source "$1"; squad_cli_control check <"$2"' -- "$root/common/monitor/squad-cli-lib" "$test_dir/hard-body.md") || fail "check が読めない: ${check_out}"
 [[ $check_out == '本文: 読める' ]] || fail "check の出力が違う: ${check_out}"

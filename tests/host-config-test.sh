@@ -68,7 +68,7 @@ set_mode running
 agent_env
 snapshot() { (cd "$TEMPLATE_AGENT_HOME" && find . | LC_ALL=C sort && find . -type f -exec cksum {} +); }
 snapshot >"$test_dir/before-version"
-for version in '2.1.321 (Claude Code)' '2.0.999' '1.99.1' 'unknown' ''; do
+for version in '2.1.353 (Claude Code)' '2.0.999' '1.99.1' 'unknown' ''; do
  : >"$test_dir/calls"
  TEST_CLAUDE_VERSION=$version deny
  grep -q '最低\|読めません' "$test_dir/err"
@@ -307,7 +307,7 @@ echo ok >"$test_dir/codex-strict"
 echo 'PASS host: Codex の検証が 0 以外で書き換えずに止まり、ログインの確認は設定の検証より先に止める'
 
 mkdir -p "$test_dir/extension-work"
-cp -R "$root/common" "$root/skeleton" "$test_dir/extension-work/"
+cp -R "$root/common" "$root/skeleton" "$root/VERSION" "$test_dir/extension-work/"
 [[ ! -e $test_dir/extension-work/lib ]]
 : >"$test_dir/codex-checks"
 echo ok >"$test_dir/codex-strict"

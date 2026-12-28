@@ -6,7 +6,7 @@ source "$root/tests/arg-limit-lib.sh"
 trap 'arg_limit_finish $? "$test_dir"' EXIT
 mkdir -p "$test_dir/monitor"
 mkdir -p "$test_dir/guard"
-cp "$root/common/monitor/squad-review-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-card" "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-review-wait" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 unset MULTICA_TASK_ID MULTICA_TASK_ENV_FILE
 script="$test_dir/monitor/squad-review-wait"
@@ -26,6 +26,15 @@ cat >"$test_dir/monitor/squad-pr-watch" <<'EOF2'
 [[ $1 == fold ]] || { echo "想定外のサブコマンド: $1" >&2; exit 1; }
 EOF2
 chmod +x "$test_dir/monitor/squad-pr-watch"
+cat >"$test_dir/monitor/squad-usage-wait" <<'EOF2'
+#!/usr/bin/env bash
+dir=$REVIEW_WAIT_TEST_DIR
+[[ ${1-} == pick && ${3-} == review ]] || { echo "想定外の呼び出し: $*" >&2; exit 1; }
+printf '%s\n' "$*" >>"$dir/usage-calls"
+[[ ! -f $dir/usage-out ]] || cat "$dir/usage-out"
+exit "$(cat "$dir/usage-status" 2>/dev/null || echo 0)"
+EOF2
+chmod +x "$test_dir/monitor/squad-usage-wait"
 export REVIEW_WAIT_TEST_DIR="$test_dir"
 export REVIEW_WAIT_TEST_ROOT="$root"
 source "$root/common/monitor/squad-cli-lib"
@@ -83,6 +92,10 @@ case "${1-} ${2-} ${3-}" in
 	fi
 	args=$(jq -cn --args '$ARGS.positional' -- "$@")
 	file=$(jq -er 'index("--content-file") as $i | .[$i+1]' <<<"$args")
+	local_attachment=$(jq -r 'index("--attachment") as $i | if $i != null then .[$i+1] else "" end' <<<"$args")
+	if [[ -n $local_attachment ]]; then
+		cp "$local_attachment" "$dir/posted-attachment-$n.txt"
+	fi
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
 	emit posted issue-comment-add "posted-$n"
 	;;
@@ -163,7 +176,7 @@ reset_calls() {
 	[[ -f $test_dir/runs.json ]] || printf '[]' >"$test_dir/runs.json"
 	rm -f "$test_dir"/comments.[0-9]*.json
 	rm -f "$test_dir/fail-list-at" "$test_dir/fail-add-at" "$test_dir/reject-add" "$test_dir/reject-add-at"
-	rm -f "$test_dir/decide-calls" "$test_dir/decide-posted-at" "$test_dir/decide-err" "$test_dir/decide-out" "$test_dir/decide-status"
+	rm -f "$test_dir"/posted-attachment-*.txt "$test_dir/decide-calls" "$test_dir/decide-posted-at" "$test_dir/decide-err" "$test_dir/decide-out" "$test_dir/decide-status" "$test_dir/usage-calls" "$test_dir/usage-out" "$test_dir/usage-status"
 	rm -f "$test_dir/allow-missing-fields" "$test_dir/issue-comment-add-response.json" "$test_dir/issue-wakeup-create-response.json"
 }
 

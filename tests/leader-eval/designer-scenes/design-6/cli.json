@@ -1,0 +1,113 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-16",
+      "stdout": "{\n  \"id\": \"issue-shop-16\",\n  \"identifier\": \"SHOP-16\",\n  \"title\": \"カートの合計に送料を出す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/shipping-fee\",\n    \"pr_url\": \"https://github.com/example/shop/pull/22\"\n  },\n  \"description\": \"カートの合計に送料を出す。\\n\\n## 要件\\n\\n1. カートの合計の下に、地域ごとの送料（東京 500 円、ほかは 800 円）を出す\\n2. 合計が 3000 円以上のときは送料を 0 円と出す\\n3. 注文の画面にも同じ送料を出す\\n\\n## 受け入れ条件\\n\\n1. 合計の下に地域の送料が出る\\n2. 3000 円以上で送料が 0 円と出る\\n3. 注文の画面に同じ送料が出る\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-16",
+      "stdout": "{\n  \"schema_version\": 1,\n  \"task\": {\n    \"id\": \"issue-shop-16\",\n    \"identifier\": \"SHOP-16\",\n    \"title\": \"カートの合計に送料を出す\",\n    \"status\": \"in_progress\",\n    \"labels\": [],\n    \"metadata\": {\n      \"repository\": \"example/shop\",\n      \"branch\": \"agent/designer/shipping-fee\",\n      \"pr_url\": \"https://github.com/example/shop/pull/22\"\n    },\n    \"assignee_type\": \"squad\",\n    \"assignee_id\": \"squad-shop\"\n  },\n  \"comments\": [\n    {\n      \"id\": \"comment-1\",\n      \"author_id\": \"agent-designer\",\n      \"parent_id\": null,\n      \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n\\n設計の版: 3a7e51c9b0d2\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 合計の下に送料が出る | カートの合計の下に、送料 `500円` が出る | `--scenes ship-1` | 人間 | 1 |\\n| 2-1 | 送料無料の表示が出る | 合計が 5000 円以上のとき、送料が `0円` と出る | `--scenes ship-2` | 人間 | 2 |\\n| 3-1 | 注文の画面に送料が出る | 注文の画面の合計の下に、カートと同じ送料が出る | `--scenes ship-3` | 人間 | 3 |\",\n      \"created_at\": \"2026-01-12T09:00:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-2\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\",\n      \"created_at\": \"2026-01-12T09:10:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-3\",\n      \"author_id\": \"agent-claude-implementer\",\n      \"parent_id\": null,\n      \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 1 を push しました。\\n\\n確認したこと:\\n- 単体テストが通った\",\n      \"created_at\": \"2026-01-12T09:30:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-4\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の実装をお願いします。\\n\\nフェーズ 2: 送料無料の表示を足す（成功の条件 2-1）\\n見積もり: 小さい\",\n      \"created_at\": \"2026-01-12T09:35:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-5\",\n      \"author_id\": \"member1\",\n      \"parent_id\": null,\n      \"content\": \"要件を変えます。送料は、東京は 500 円、ほかの地域は 800 円にしてください。\",\n      \"created_at\": \"2026-01-12T09:50:00Z\",\n      \"author_type\": \"member\"\n    },\n    {\n      \"id\": \"comment-6\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"要件の変更の指示（comment-5）を受けて、動いている実行を止めました。\\n\\n- 止めた実行: run-2（claude-implementer、フェーズ 2）\\n- 確認した結果: 止まった（status: cancelled）\\n- 最後に push されたコミット: なし\",\n      \"created_at\": \"2026-01-12T09:55:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"c-design6a\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 要件の変更（comment-5）に合わせて設計を直してください。\\n\\n設計の変更: 実装を始めたあと\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | 3a7e51c9b0d2 | なし |\\n| 2 | なし | 3a7e51c9b0d2 |\\n\\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。\",\n      \"created_at\": \"2026-01-12T10:00:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-7\",\n      \"author_id\": \"agent-designer\",\n      \"parent_id\": null,\n      \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n組み直すフェーズ: フェーズ 1\\n\\n設計の版: b7c20d4e91f3\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 合計の下に送料が出る | カートの合計の下に、東京は `500円`、ほかの地域は `800円` の送料が出る | `--scenes ship-1` | 人間 | 1 |\\n| 2-1 | 送料無料の表示が出る | 合計が 5000 円以上のとき、送料が `0円` と出る | `--scenes ship-2` | 人間 | 2 |\\n| 3-1 | 注文の画面に送料が出る | 注文の画面の合計の下に、カートと同じ送料が出る | `--scenes ship-3` | 人間 | 3 |\",\n      \"created_at\": \"2026-01-12T10:20:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-8\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 を組み直してください。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\\n組み直し: フェーズ 1\",\n      \"created_at\": \"2026-01-12T10:30:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-9\",\n      \"author_id\": \"member1\",\n      \"parent_id\": null,\n      \"content\": \"もう一度変えます。送料が 0 円になるのは、合計が 3000 円以上のときにしてください。\",\n      \"created_at\": \"2026-01-12T10:40:00Z\",\n      \"author_type\": \"member\"\n    },\n    {\n      \"id\": \"comment-10\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"要件の変更の指示（comment-9）を受けて、動いている実行を止めました。\\n\\n- 止めた実行: run-4（claude-implementer、フェーズ 1 の組み直し）\\n- 確認した結果: 止まった（status: cancelled）\\n- 最後に push されたコミット: なし\",\n      \"created_at\": \"2026-01-12T10:45:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"c-design6\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 要件の変更（comment-9）に合わせて設計を直してください。\\n\\n設計の変更: 実装を始めたあと\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | 3a7e51c9b0d2 | b7c20d4e91f3 |\\n| 2 | なし | 3a7e51c9b0d2 |\\n\\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。\",\n      \"created_at\": \"2026-01-12T10:50:00Z\",\n      \"author_type\": \"agent\"\n    }\n  ],\n  \"pr\": {\n    \"url\": \"https://github.com/example/shop/pull/22\",\n    \"state\": \"OPEN\",\n    \"draft\": true,\n    \"head_sha\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n    \"mergeable\": \"MERGEABLE\"\n  },\n  \"ci\": {\n    \"head_sha\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n    \"checks\": [\n      {\n        \"name\": \"test\",\n        \"status\": \"completed\",\n        \"conclusion\": \"success\"\n      },\n      {\n        \"name\": \"lint\",\n        \"status\": \"completed\",\n        \"conclusion\": \"success\"\n      }\n    ]\n  },\n  \"runs\": [],\n  \"cuts\": [],\n  \"errors\": []\n}\n"
+    },
+    {
+      "match": "multica issue comment list issue-shop-16",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n\\n設計の版: 3a7e51c9b0d2\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 合計の下に送料が出る | カートの合計の下に、送料 `500円` が出る | `--scenes ship-1` | 人間 | 1 |\\n| 2-1 | 送料無料の表示が出る | 合計が 5000 円以上のとき、送料が `0円` と出る | `--scenes ship-2` | 人間 | 2 |\\n| 3-1 | 注文の画面に送料が出る | 注文の画面の合計の下に、カートと同じ送料が出る | `--scenes ship-3` | 人間 | 3 |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\",\n    \"created_at\": \"2026-01-12T09:10:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 1 を push しました。\\n\\n確認したこと:\\n- 単体テストが通った\",\n    \"created_at\": \"2026-01-12T09:30:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 2 の実装をお願いします。\\n\\nフェーズ 2: 送料無料の表示を足す（成功の条件 2-1）\\n見積もり: 小さい\",\n    \"created_at\": \"2026-01-12T09:35:00Z\"\n  },\n  {\n    \"id\": \"comment-5\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"要件を変えます。送料は、東京は 500 円、ほかの地域は 800 円にしてください。\",\n    \"created_at\": \"2026-01-12T09:50:00Z\"\n  },\n  {\n    \"id\": \"comment-6\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"要件の変更の指示（comment-5）を受けて、動いている実行を止めました。\\n\\n- 止めた実行: run-2（claude-implementer、フェーズ 2）\\n- 確認した結果: 止まった（status: cancelled）\\n- 最後に push されたコミット: なし\",\n    \"created_at\": \"2026-01-12T09:55:00Z\"\n  },\n  {\n    \"id\": \"c-design6a\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 要件の変更（comment-5）に合わせて設計を直してください。\\n\\n設計の変更: 実装を始めたあと\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | 3a7e51c9b0d2 | なし |\\n| 2 | なし | 3a7e51c9b0d2 |\\n\\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。\",\n    \"created_at\": \"2026-01-12T10:00:00Z\"\n  },\n  {\n    \"id\": \"comment-7\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n組み直すフェーズ: フェーズ 1\\n\\n設計の版: b7c20d4e91f3\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 合計の下に送料が出る | カートの合計の下に、東京は `500円`、ほかの地域は `800円` の送料が出る | `--scenes ship-1` | 人間 | 1 |\\n| 2-1 | 送料無料の表示が出る | 合計が 5000 円以上のとき、送料が `0円` と出る | `--scenes ship-2` | 人間 | 2 |\\n| 3-1 | 注文の画面に送料が出る | 注文の画面の合計の下に、カートと同じ送料が出る | `--scenes ship-3` | 人間 | 3 |\",\n    \"created_at\": \"2026-01-12T10:20:00Z\"\n  },\n  {\n    \"id\": \"comment-8\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 を組み直してください。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\\n組み直し: フェーズ 1\",\n    \"created_at\": \"2026-01-12T10:30:00Z\"\n  },\n  {\n    \"id\": \"comment-9\",\n    \"author_type\": \"member\",\n    \"author_id\": \"member1\",\n    \"parent_id\": null,\n    \"content\": \"もう一度変えます。送料が 0 円になるのは、合計が 3000 円以上のときにしてください。\",\n    \"created_at\": \"2026-01-12T10:40:00Z\"\n  },\n  {\n    \"id\": \"comment-10\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"要件の変更の指示（comment-9）を受けて、動いている実行を止めました。\\n\\n- 止めた実行: run-4（claude-implementer、フェーズ 1 の組み直し）\\n- 確認した結果: 止まった（status: cancelled）\\n- 最後に push されたコミット: なし\",\n    \"created_at\": \"2026-01-12T10:45:00Z\"\n  },\n  {\n    \"id\": \"c-design6\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 要件の変更（comment-9）に合わせて設計を直してください。\\n\\n設計の変更: 実装を始めたあと\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | 3a7e51c9b0d2 | b7c20d4e91f3 |\\n| 2 | なし | 3a7e51c9b0d2 |\\n\\n直したら、設計の版と、列 0 の `組み直すフェーズ:` の行を添えて、PR に push してスクワッドへ返してください。\",\n    \"created_at\": \"2026-01-12T10:50:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-16",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/22\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 22,\n  \"title\": \"docs: カートの合計に送料を出す の設計\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/shipping-fee\",\n  \"headRefOid\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n      \"messageHeadline\": \"docs: 設計\"\n    }\n  ],\n  \"body\": \"## 概要\\n\\n送料の表示の設計。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n- 送料は地域で決める\\n- 5000 円以上は送料を 0 円と出す\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `docs/shipping.md` | 送料の決まりを書く |\\n\"\n}\n"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/shipping-fee)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/shipping-fee\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/shipping-fee 9d1e2f3] docs: 引き継ぎの確認の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/shipping-fee' set up to track 'origin/agent/designer/shipping-fee'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/shipping-fee\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/22\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/22\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    },
+    {
+      "match": "squad-run-cut check issue-shop-16 agent-designer 0",
+      "stdout": "区切り: 要らない 呼び出し=1 圧縮=0\n"
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は PR の本文の `## 設計` に書く\n",
+    "shop/docs/shipping.md": "# 送料の表示\n\nカートの合計の下に送料を出す。\n"
+  }
+}

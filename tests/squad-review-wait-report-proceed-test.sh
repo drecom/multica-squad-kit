@@ -44,7 +44,8 @@ echo 3 >"$test_dir/decide-status"
 printf '次の依頼を決められません: テスト\n' >"$test_dir/decide-out"
 echo 3 >"$test_dir/fail-add-at"
 if bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output" 2>"$test_dir/error"; then exit 1; fi
-[[ $(<"$test_dir/error") == 'CLI mock comment add failure' && ! -s $test_dir/output && $(decide_calls) == 'decide test-issue round' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+grep -qxF 'CLI mock comment add failure' "$test_dir/error"
+[[ ! -s $test_dir/output && $(decide_calls) == 'decide test-issue round' ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2' "$test_dir/posted.jsonl"
 echo 'PASS report: 知らせの投稿の失敗を返し、再投稿しない'
 
@@ -54,7 +55,7 @@ build_comments result:a:r1:5 result:b:r2:6 ready:orch:posted-1:90 claim:orch:pos
 output=$(bash "$script" proceed test-issue watch-trigger)
 [[ $output == '返事の待ち: 次に進む' && $(slept) == 20 && $(deleted_rules) == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and all(.[]; .args | index("--parent") as $i | .[$i+1] == "watch-trigger")
-	and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n\n待っていたロールの結果が、すべてそろいました。\n\n返したロール:\n"))
+	and (.[0].body | startswith("返事がそろいました（監視で拾い直しました）。\n\n成果物: 添付 orchestrator-review-stop.txt\n"))
 	and (.[0].body | contains("mention://") | not)
 	and .[1].body == "/note\n返事の待ち: この回を次へ回します\n"' "$test_dir/posted.jsonl"
 echo 'PASS proceed: 知らせがなければ拾い直しの知らせと記録を書き、監視を消して次に進む'

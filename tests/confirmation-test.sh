@@ -9,6 +9,7 @@ source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/check.sh"
 source "$root/lib/answers.sh"
 source "$root/lib/questions.sh"
+source "$root/lib/render.sh"
 ui_init
 server_url=https://example.test workspace_id=ws-a project_id=project-a project_key=shop member_key=owner question_actor_id=member-a
 question_squads='[{"id":"squad-a","name":"SHOP-OWNER"}]'

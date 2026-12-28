@@ -127,6 +127,33 @@ elif event == ('skill', 'import'):
         config = {}
     item = create('skills', **skill_data(files, config))
     result = dict(status='created', skill=item)
+elif event == ('skill', 'create'):
+    name = option('--name')
+    if (scenario / 'deny-skill-create').exists():
+        print('Forbidden: you do not have permission to create skills in this workspace', file=sys.stderr)
+        sys.exit(1)
+    if any(item['name'] == name for item in db['skills']):
+        print('Request conflict: a skill with this name already exists', file=sys.stderr)
+        sys.exit(1)
+    item = create('skills', name=name, description=option('--description'),
+                  content='', created_by='member-a', config={}, files=[])
+    result = dict(id=item['id'], name=name)
+elif event == ('skill', 'update'):
+    item = record('skills', args[2])
+    if '--config' in args:
+        item['config'] = json.loads(option('--config'))
+    if '--description' in args:
+        item['description'] = option('--description')
+    if '--content-file' in args:
+        item['content'] = content('--content-file')
+    result = dict(id=item['id'])
+elif tuple(args[:3]) == ('skill', 'files', 'upsert'):
+    item = record('skills', args[3])
+    file_path = option('--path')
+    item['files'] = [entry for entry in item['files'] if entry['path'] != file_path]
+    item['files'].append(dict(id=f'file-{len(item["files"]) + 1}', path=file_path,
+                              content=content('--content-file')))
+    result = dict(id=item['id'])
 elif event == ('project', 'list'):
     result = visible_projects()
 elif event == ('project', 'create'):
@@ -244,7 +271,7 @@ elif event == ('issue', 'update'):
     if '--description-file' in args:
         result['description'] = content('--description-file')
 elif event == ('issue', 'list'):
-    issues = [i for i in db['issues'] if i['project_id'] == option('--project')]
+    issues = [i for i in db['issues'] if '--project' not in args or i['project_id'] == option('--project')]
     metadata = option('--metadata')
     if metadata:
         key, value = metadata.split('=', 1)
