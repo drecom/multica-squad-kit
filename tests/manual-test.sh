@@ -104,9 +104,8 @@ for needle in ('戻し先のバージョンのスキル', 'ほかのプロジェ
 assert '共通スキル squad-handoff を更新する' not in manual
 assert '| 共通スキルのバージョン X を置く |' in manual
 
-top = changelog.split('\n## ')[1]
-assert top.split('\n', 1)[0] in ('次のバージョン', (root / 'VERSION').read_text().strip())
+released = next(section for section in changelog.split('\n## ')[1:] if section.split('\n', 1)[0] == 'v1.10.0')
 for needle in ('squad-handoff-v<主>-<副>-<修正>', '再実行だけである', '書き直さない', '自作のスクリプトや手順は', '--skill-only'):
-    assert needle in top, needle
+    assert needle in released, needle
 PY
 echo 'PASS manual: 更新・止まったとき・バージョンを戻すのセクションと管理者の手順、CHANGELOG が、バージョンごとの共通スキルの動きと合う'

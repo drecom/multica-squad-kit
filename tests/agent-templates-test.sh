@@ -2271,3 +2271,9 @@ grep -qF '`条件の版: <条件の版>`' <<<"$confirm_section"
 grep -qF '「条件の照合」' "$refs/leader-design-diff.md"
 grep -qF '`条件の変更: なし` の行を' "$designer_ref"
 echo 'PASS templates: リーダーの設計の確認に条件の照合の手順があり、設計のロールの指示と設計との差の手順が同じ行を指している'
+
+if parent_refs=$(grep -rnF '../' "$root/common/skills"); then
+	printf 'FAIL skills: 共通スキルのファイルが ../ を含む。ワークスペースの手前の WAF が書き込みを 403 で拒むため、置けない\n%s\n' "$parent_refs" >&2
+	exit 1
+fi
+echo 'PASS templates: 共通スキルのファイルが、ワークスペースに置けない ../ を含まない'
