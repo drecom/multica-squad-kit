@@ -1471,18 +1471,23 @@ def design_start(lines, flags):
     return next((i for i, line in enumerate(lines) if flags[i] and line == "## 設計"), None)
 
 
-def version_of(body):
-    lines = split(body)
+def version_range(lines):
     flags = outside(lines)
     start = design_start(lines, flags)
     if start is None:
         return None
-    section = []
-    for i in range(start, len(lines)):
-        line = lines[i]
-        if section and flags[i] and (line == "### 変更の一覧" or line.startswith("## ")):
-            break
-        section.append(line)
+    for end in range(start + 1, len(lines)):
+        if flags[end] and (lines[end] == "### 変更の一覧" or lines[end].startswith("## ")):
+            return start, end
+    return start, len(lines)
+
+
+def version_of(body):
+    lines = split(body)
+    found = version_range(lines)
+    if found is None:
+        return None
+    section = lines[found[0]:found[1]]
     while section and section[-1] == "":
         section.pop()
     return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
@@ -1506,21 +1511,31 @@ def change_table(lines):
     def top(i, kind):
         return kinds[i] == (None, kind)
 
+    def heading_line(i, level):
+        kind = kinds[i][1]
+        if kind == "atx":
+            return bool(re.match(r" {0,3}#{1,%d}([ \t]|$)" % level, lines[i]))
+        if kind == "html":
+            return bool(re.match(r" {0,3}<h[1-%d]([ \t>/]|$)" % level, lines[i], re.IGNORECASE))
+        return kind == "setext_underline" and not lines[i].lstrip(" ").startswith(">")
+
     start = next((i for i, line in enumerate(lines) if top(i, "atx") and line == "## 設計"), None)
     if start is None:
         raise Stop("本文に ## 設計 の行がない")
     heading = None
     for i in range(start + 1, len(lines)):
-        if top(i, "atx") and lines[i].startswith("## "):
-            break
         if top(i, "atx") and lines[i] == "### 変更の一覧":
             heading = i
             break
+        if heading_line(i, 2):
+            break
     if heading is None:
         raise Stop(missing)
+    if version_range(lines) != (start, heading):
+        raise Stop("設計の版を照合した範囲と、変更の一覧の場所が合わない")
     i = heading + 1
     while i < len(lines) and not top(i, "table"):
-        if (top(i, "atx") and re.match(r" {0,3}#{1,3}([ \t]|$)", lines[i])) or top(i, "setext_underline"):
+        if heading_line(i, 3):
             raise Stop(missing)
         i += 1
     rows = []

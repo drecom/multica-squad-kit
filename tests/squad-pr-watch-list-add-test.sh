@@ -177,6 +177,69 @@ refused '空白だけの変えること' '<変えること> が空' lib/new.sh '
 refused 'ファイルにバッククォート' 'バッククォートがある' 'lib/`new`.sh' b
 echo 'PASS list-add: 表がない・同じファイルの行がある・確認の記録がない・設計の版が違う・表を壊す入力は、本文を書かずに終了 1'
 
+list_head=$'### 変更の一覧\n\n'
+list_body=${table#"$list_head"}
+decided_head=$'## 概要\n\n前置き。\n\n## 設計\n\n### 決めたこと\n\n'
+new_design=$'## 設計\n\n### 決めたこと\n\n変えた中身。\n\n'"$table$tail_part"
+mismatch='設計の版を照合した範囲と、変更の一覧の場所が合わない'
+stale() {
+	local name=$1 before=$2 after=$3
+	prepare "$before"
+	approve "$current"
+	set_body "$after"
+	[[ $(design_version_now) == "$current" ]] || fail "$name: 設計の版の照合が通る入力になっていない"
+	: >"$test_dir/body-calls"
+	refused "$name" "$mismatch"
+}
+overview=$'## 概要\n\n前置き。\n\n'
+stale 'T2 旧設計が HTML コメントの中' "$plain" "$overview"$'<!--\n'"${top#"$overview"}$list_head"$'-->\n\n'"$new_design"
+stale 'T2 本文の先頭から一覧の見出しまで HTML コメントの中' "$plain" $'<!--\n'"$top$list_head"$'-->\n\n'"$new_design"
+commented_heading="$top"$'<!--\n### 変更の一覧\n-->\n\n'
+stale 'T3 設計の版の範囲の終わりが HTML コメントの中の一覧の見出し' "$commented_heading$table$tail_part" "$commented_heading"$'変えた中身。\n\n'"$table$tail_part"
+commented_section="$top"$'<!--\n## 旧\n-->\n\n'
+stale 'T3 設計の版の範囲の終わりが HTML コメントの中の ## の行' "$commented_section$table$tail_part" "$commented_section"$'変えた中身。\n\n'"$table$tail_part"
+compact=$'## 設計\n設計の中身。\n'"$list_head"
+stale 'T4 ## 設計 が HTML の塊の中' "$compact$list_body$tail_part" $'<div>\n'"${compact/$'\n\n'/$'\n'}"$'</div>\n\n'"$new_design"
+stale 'T4 ## 設計 が数式の囲みの中' "$plain" $'$$\n'"$top$list_head"$'$$\n\n'"$new_design"
+stale 'T5 囲みの判定が設計の版の計算と違う' "$plain" $'```a`b\n'"${new_design}"$'```\n\n'"$plain"
+echo 'PASS list-add: 設計の版を照合した範囲と追加先の一覧の場所が違う本文は、書かずに終了 1'
+
+kept() {
+	local name=$1 between=$2
+	fresh "$top$between$table$tail_part"
+	added "$name" "$top$between$table$row"$'\n'"$tail_part"
+}
+kept 'T6 コードの囲みの中の見出し' $'```\n## 見本\n### 変更の一覧\n確認\n---\n```\n\n'
+kept 'T7 引用の中の見出し' $'> ## 確認\n> ### 変更の一覧\n>\n> 確認\n> ---\n\n'
+kept 'T8 レベル 3 以下の見出し' $'### ほか\n\n  ### 字下げ\n\n#### 細目\n\n'
+kept 'T9 字下げ 4 以上の ## の行' $'    ## 確認\n\n'
+kept 'T10 水平線' $'---\n\n'
+echo 'PASS list-add: コードの囲み・引用・レベル 3 以下の見出し・字下げ 4 以上・水平線は、設計の境界にしない'
+
+headings=(
+	'T11 字下げした ##' $'  ## 確認\n\n'
+	'T12 タブ区切りの ##' $'##\t確認\n\n'
+	'T13 --- の下線形式' $'確認\n---\n\n'
+	'T14 === の下線形式' $'確認\n===\n\n'
+	'T15 レベル 1' $'# 補足\n\n'
+	'T15 字下げしたレベル 1' $'   # 補足\n\n'
+	'T16 リストの項目の下の字下げした ##' $'- 項目\n\n  ## 確認\n\n'
+	'T16 リストの項目の下の下線形式' $'- 項目\n\n  確認\n  ---\n\n'
+	'T17 HTML の h2' $'<h2>確認</h2>\n\n'
+	'T17 HTML の h1' $'<H1 align="left">確認</H1>\n\n'
+)
+for ((i = 0; i < ${#headings[@]}; i += 2)); do
+	fresh "$top${headings[i + 1]}$table$tail_part"
+	refused "${headings[i]}: 一覧の見出しの前" '表がない'
+	fresh "$top$list_head${headings[i + 1]}$list_body$tail_part"
+	refused "${headings[i]}: 一覧の見出しと表の間" '表がない'
+done
+fresh "$top$list_head"$'### ほか\n\n'"$list_body$tail_part"
+refused 'T18 一覧の見出しと表の間のレベル 3' '表がない'
+fresh "$decided_head"$'設計の中身。\n\n  '"$table$tail_part"
+refused 'T19 字下げした一覧の見出し' '表がない'
+echo 'PASS list-add: 字下げ・タブ・下線形式・レベル 1・リストの中・HTML の見出しの先の表には足さない'
+
 prepare "$plain"
 put designer "設計の確認: 通った claude-principal $current"
 refused 'リーダー以外の確認の行' '設計の確認: 通った の行がない'
