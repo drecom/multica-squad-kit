@@ -46,7 +46,7 @@
 
 ```bash
 card=$(squad-card action '{
-  "question": "どの担当も PR を読めず、確認を続けられません",
+  "question": "どの担当も PR を読めません",
   "action": "このホストで GitHub にログインし直す",
   "reason": "人間のアカウントでの認証が必要なため",
   "done": "「再開で」と返す。PR を読み直す",

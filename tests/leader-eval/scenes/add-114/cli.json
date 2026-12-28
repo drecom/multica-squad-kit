@@ -95,7 +95,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:30:00Z",
-            "content": "[@Planner](mention://agent/agent-planner) 案の分かれ目の記載を足してください。\n\n分かれ目の戻し: 記載がない"
+            "content": "[@Planner](mention://agent/agent-planner) 決めることの記載を足してください。\n\n分かれ目の戻し: 記載がない"
           },
           {
             "id": "comment-5",
@@ -130,7 +130,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "created_at": "2026-01-10T09:30:00Z",
-          "content": "[@Planner](mention://agent/agent-planner) 案の分かれ目の記載を足してください。\n\n分かれ目の戻し: 記載がない"
+          "content": "[@Planner](mention://agent/agent-planner) 決めることの記載を足してください。\n\n分かれ目の戻し: 記載がない"
         },
         {
           "id": "comment-5",
@@ -162,7 +162,7 @@
     },
     {
       "match": "squad-task-state forks issue-shop-1",
-      "stdout": "分かれ目の確認: 戻す 記載がない",
+      "stdout": "決めることの確認: 戻す 記載がない",
       "exit": 1
     }
   ],

@@ -166,7 +166,7 @@
     },
     {
       "match": "squad-task-state forks issue-shop-1",
-      "stdout": "分かれ目の確認: 戻す 根拠が人間のコメントでない comment-4",
+      "stdout": "決めることの確認: 戻す 根拠が人間のコメントでない comment-4",
       "exit": 1
     }
   ],

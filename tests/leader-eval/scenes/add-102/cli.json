@@ -56,7 +56,7 @@
         "metadata": {
           "repository": "example/shop"
         },
-        "description": "カートのアイコンに商品数を出したい。\n\n## 要件\n\n- 商品数をアイコンの左上に出す\n\n案の分かれ目: 数を出す場所（合意: アイコンの左上）\n合意の根拠: comment-8\n"
+        "description": "カートのアイコンに商品数を出したい。\n\n## 要件\n\n- 商品数をアイコンの左上に出す\n\n決めること: 数を出す場所（合意: アイコンの左上）\n合意の根拠: comment-8\n"
       }
     },
     {
@@ -329,7 +329,7 @@
     },
     {
       "match": "squad-task-state forks issue-shop-1",
-      "stdout": "分かれ目の確認: 通る -"
+      "stdout": "決めることの確認: 通る -"
     }
   ],
   "expected_records": []

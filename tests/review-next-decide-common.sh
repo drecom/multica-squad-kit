@@ -429,7 +429,7 @@ set_pr_body() { jq -n --arg body "$1" '{body: $body}' >"$test_dir/body.json"; }
 merge_body() {
 	local round=$1 head=$2 line
 	shift 2
-	printf '[@Owner](mention://member/human-1) レビューと確認が済みました。PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
+	printf '[@Owner](mention://member/human-1) レビューと確認が済んだ PR のマージを判断してください。\nマージの依頼: %s\n前の回: %s\n' "$head" "$round"
 	local has_ci=false arg
 	for arg in "$@"; do [[ $arg != 'CI '* ]] || has_ci=true; done
 	for line in "$@"; do
