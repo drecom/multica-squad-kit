@@ -1035,6 +1035,18 @@ grep -qF '`フロー: 短縮` を書く前に、次のすべてを読む' <<<"$w
 grep -qF 'フロー: 短縮（人間の同意を得た）' "$planner_ref"
 grep -qF '受け入れ条件」のセクションの末尾' "$planner_ref"
 echo 'PASS templates: 同意の行がなければリーダーは `フロー: 短縮` を書かず、同意の行は要件を決めるロールが置く'
+for text in '見出しを `決めること: <要点>` に' '`この要件で進めてよいか`' '`決めること: <要点>（合意: <選んだ案>）`' '`決めること: ない`'; do
+	grep -qF "$text" "$planner_ref" || { echo "FAIL templates: squad-task-state が読む行と合意の問いの書き方が role-planner.md にない: $text" >&2; exit 1; }
+done
+absent -qF '案の分かれ目' "$planner_ref"
+grep -qF '`決めることの確認: <通る|戻す> <理由>`' "$refs/leader-request.md" || { echo 'FAIL templates: leader-request.md が squad-task-state forks の出力の形を持たない' >&2; exit 1; }
+grep -qF 'squad-task-state stage <タスク> 要件 ▶ 決めることの記載がない <コメントの ID>' "$refs/leader-request.md" || { echo 'FAIL templates: leader-request.md が squad-task-state stage に渡す結論がない' >&2; exit 1; }
+grep -qF -- '--human <決めることの記載を確認する>' "$refs/leader-request.md" || { echo 'FAIL templates: leader-request.md が squad-task-post --human に渡す文がない' >&2; exit 1; }
+if sed 's/分かれ目の戻し://g' "$refs/leader-request.md" | grep -qF '分かれ目'; then
+	echo 'FAIL templates: leader-request.md に `分かれ目の戻し:` の行のほかの「分かれ目」が残る' >&2
+	exit 1
+fi
+echo 'PASS templates: 合意の問いと本文の行と今の状態の結論は「決めること」で書く'
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常フローにする' <<<"$criteria"
 for n in 1 2 3 4; do
