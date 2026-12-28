@@ -65,7 +65,7 @@ host_cli_library() (
 	IFS= read -r version <"$fixture_root/tests/fixtures/cli/VERSION" || die 'CLI の見本のバージョンを読めませんでした。'
 	printf -v quoted '%q' "$version"
 	content=$(<"$root/common/monitor/squad-cli-lib") || die 'CLI のライブラリを読めませんでした。'
-	printf '%s\n' "${content//'{{SQUAD_CLI_VERIFIED_VERSION}}'/$quoted}" >"$generated"
+	(LC_ALL=C; printf '%s\n' "${content//'{{SQUAD_CLI_VERIFIED_VERSION}}'/$quoted}") >"$generated" || die 'CLI のライブラリを書けませんでした。'
 	host_shared_file "$generated" "$agent_home/bin/squad-cli-lib" yes || result=$?
 	return "$result"
 )
