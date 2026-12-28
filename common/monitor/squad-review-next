@@ -513,7 +513,7 @@ def has_line(comment, prefix):
 roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
-VIEWPOINT_KEY = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
+VIEWPOINT_KEY = re.compile(r"(?:claude-(?!qa)|codex-)((?:code|ux|security|performance)-reviewer|qa)")
 
 
 def viewpoint_of(key):

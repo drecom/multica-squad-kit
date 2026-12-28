@@ -3,6 +3,8 @@ set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 new=1111111111111111111111111111111111111111
 judge_line() { printf '軽微の判定: 軽微 起点: %s head: %s 種類: %s' "$1" "$2" "$3"; }
+jq '. + [map(select(.id == "codex-code-reviewer"))[0] + {id: "codex-qa", name: "demo-codex-qa-test"}]' "$test_dir/agents.base.json" >"$test_dir/agents.new"
+mv "$test_dir/agents.new" "$test_dir/agents.base.json"
 for side in claude- codex-; do
 	code=${side}code-reviewer
 	ux=${side}ux-reviewer
@@ -47,6 +49,20 @@ expect_status 3
 [[ $(head -n 1 "$test_dir/out") == '次の依頼を決められません: '*'頼み直さない観点のロールがロールの一覧にない'* ]] || fail "一覧にない観点で止まらない: $(<"$test_dir/out")"
 expect_nothing_written
 echo 'PASS review-next-decide-viewpoint: 頼み直さない観点に当たるロールがロールの一覧になければ止まる'
+
+reset
+set_roster claude-implementer orchestrator codex-qa claude-code-reviewer claude-principal designer ci-monitor
+add pr-made orchestrator "PR を作りました ${pr_url}" ""
+review_round round-1 "$old" claude-code-reviewer codex-qa
+result round-1 claude-code-reviewer ✅ "$old" なし
+result round-1 codex-qa ✅ "$old" なし
+add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つロール: $(mention claude-code-reviewer)"$'\n'"観点: code-reviewer（テスト）"$'\n'"頼み直さない観点: qa ${old}"$'\n'"対象の PR: ${pr_url}"$'\n'"レビューの回: 再確認"
+result round-2 claude-code-reviewer ✅ "$sha" なし
+set_principal_pick claude-principal
+run round-2
+expect_status 0
+[[ $(posted_body) == '見直しの種類: 最終レビュー'* ]] || fail "codex-qa の結果が E2E の結果として数えられない: $(<"$test_dir/out") $(posted_body)"
+echo 'PASS review-next-decide-viewpoint: codex-qa の前の回の結果は E2E の観点の結果として数える'
 
 for side in claude- codex-; do
 	code=${side}code-reviewer

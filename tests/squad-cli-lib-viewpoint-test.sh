@@ -9,14 +9,14 @@ keys=(
 	claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer
 	claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer
 	qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal
-	designer ci-monitor claude-qa claude-planner claude-code-reviewer-2 other-code-reviewer claude-claude-code-reviewer ''
+	designer ci-monitor claude-qa claude-planner claude-code-reviewer-2 other-code-reviewer claude-claude-code-reviewer '' codex-qa
 )
 expected=(
 	code-reviewer ux-reviewer security-reviewer performance-reviewer
 	code-reviewer code-reviewer ux-reviewer ux-reviewer
 	security-reviewer security-reviewer performance-reviewer performance-reviewer
 	qa claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal
-	designer ci-monitor claude-qa claude-planner claude-code-reviewer-2 other-code-reviewer claude-claude-code-reviewer ''
+	designer ci-monitor claude-qa claude-planner claude-code-reviewer-2 other-code-reviewer claude-claude-code-reviewer '' qa
 )
 for i in "${!keys[@]}"; do
 	[[ $(squad_cli_viewpoint_of "${keys[$i]}") == "${expected[$i]}" ]] || {
@@ -24,7 +24,7 @@ for i in "${!keys[@]}"; do
 		exit 1
 	}
 done
-echo 'PASS squad-cli-lib-viewpoint: 観点のキーは、claude- か codex- を外して 4 つの観点になるときだけ変わり、ほかのキーはそのまま返す'
+echo 'PASS squad-cli-lib-viewpoint: 観点のキーは、claude- か codex- を外して 4 つの観点になるキーと codex-qa だけが変わり、ほかのキーはそのまま返す'
 
 for key in "${keys[@]}"; do
 	printf '%s\t%s\n' "$key" "$(squad_cli_viewpoint_of "$key")"
