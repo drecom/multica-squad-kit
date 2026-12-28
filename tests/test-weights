@@ -192,6 +192,7 @@ tests/squad-pr-watch-url-test.sh 30
 tests/squad-preflight-test.sh 51
 tests/squad-review-next-arg-limit-test.sh 58
 tests/squad-review-next-check-test.sh 161
+tests/squad-review-next-check-recheck-test.sh 60
 tests/squad-review-next-decide-body-test.sh 59
 tests/squad-review-next-decide-carry-test.sh 20
 tests/squad-review-next-decide-ci-monitor-test.sh 76
