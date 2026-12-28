@@ -224,3 +224,110 @@ both_setup claude
 run review code-reviewer --via recover
 expect_status 0
 echo 'PASS usage-wait review: 両方の側に届いたら、ロールの行を出さずに今までどおり待って終了 3。recover は側を変えない'
+
+pair_viewpoints=(code-reviewer ux-reviewer security-reviewer performance-reviewer)
+jq '. as $all | ($all | map(select(.id == "planner")) | first) as $base | $all + [
+	["claude-ux-reviewer", "claude-sonnet-5-5"], ["codex-ux-reviewer", "gpt-6.2-sol"],
+	["claude-security-reviewer", "claude-sonnet-5-5"], ["codex-security-reviewer", "gpt-6.2-sol"],
+	["claude-performance-reviewer", "claude-sonnet-5-5"], ["codex-performance-reviewer", "gpt-6.2-sol"],
+	["codex-qa", "gpt-6.2-sol"]
+	| . as [$role, $model] | $base + {id: $role, name: ("demo-" + $role + "-test"), model: $model}]' "$test_dir/agents.json" >"$test_dir/agents.tmp"
+mv "$test_dir/agents.tmp" "$test_dir/agents.json"
+cp "$root/common/monitor/squad-dispatch-pick" "$test_dir/monitor/squad-dispatch-pick"
+implementers=(claude-implementer codex-implementer claude-fixer codex-fixer)
+opposite_setup() {
+	reset
+	set_roster "${implementers[@]}" claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer \
+		claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa codex-qa orchestrator
+	usage "$1" $((now + 100000)) 10 $((now + 3600)) "$2" $((now + 100000)) true
+}
+chosen() { sed -n 's/^ロール: \([^ ]*\) \(.*\)/\2/p' "$test_dir/out" | paste -sd' ' -; }
+expect_chosen() {
+	expect_status 0
+	[[ $(chosen) == "$*" ]] || fail "選んだロール: $(<"$test_dir/out")"
+}
+side_keys() { local side=$1 v; for v in "${pair_viewpoints[@]}"; do printf '%s-%s ' "$side" "$v"; done | sed 's/ $//'; }
+
+opposite_setup 10 40
+set_runs claude-implementer:completed
+run review "${pair_viewpoints[@]}"
+expect_chosen "$(side_keys codex)"
+opposite_setup 40 10
+set_runs codex-implementer:completed
+run review "${pair_viewpoints[@]}"
+expect_chosen "$(side_keys claude)"
+echo 'PASS usage-wait review: 4 観点は、使用率の余裕に関係なく、実装した側と別の側を選ぶ（1-1）'
+
+opposite_setup 10 40
+set_runs claude-implementer:completed
+run review "${pair_viewpoints[@]}" --design
+expect_chosen "$(side_keys claude)"
+opposite_setup 40 10
+set_runs claude-implementer:completed
+result_comment r1 claude-code-reviewer res1
+run review code-reviewer --design
+expect_chosen claude-code-reviewer
+echo 'PASS usage-wait review: --design では、前の結果の側、なければ使用率の余裕が大きい側を選ぶ（1-2）'
+
+opposite_setup 10 10
+set_runs claude-implementer:completed
+result_comment r1 claude-code-reviewer res1
+run review code-reviewer
+expect_chosen codex-code-reviewer
+grep -qxF '前の結果: code-reviewer [res1](#comment-res1)' "$test_dir/out"
+echo 'PASS usage-wait review: 前の結果が実装と同じ側でも、見直しは実装と別の側を選ぶ（2-1）'
+
+opposite_setup 10 85
+set_runs claude-implementer:completed
+run review code-reviewer
+expect_chosen claude-code-reviewer
+grep -q '^振り分け: code-reviewer .*Codex は週の使用率が 80% 以上.*優先する側と別の側へ回した' "$test_dir/out" || fail "理由がない: $(<"$test_dir/out")"
+echo 'PASS usage-wait review: 別の側だけが上限に近ければ同じ側を選び、理由に使用率と「優先する側と別の側へ回した」を書く（3-1）'
+
+opposite_setup 10 40
+set_runs claude-implementer:completed
+run review qa
+expect_chosen qa
+opposite_setup 40 10
+set_runs claude-implementer:completed
+run review qa
+expect_chosen codex-qa
+set_runs codex-implementer:completed
+run review qa
+expect_chosen codex-qa
+opposite_setup 10 40
+set_runs codex-implementer:completed
+run review qa
+expect_chosen qa
+echo 'PASS usage-wait review: E2E は実装した側に関係なく、使用率の余裕が大きい側を選ぶ（7-1）'
+
+opposite_setup 10 40
+set_runs claude-implementer:completed
+set_roster "${implementers[@]}" claude-code-reviewer codex-code-reviewer orchestrator
+touch "$test_dir/runs-fail"
+run review code-reviewer
+expect_chosen claude-code-reviewer
+grep -q '^振り分け: code-reviewer .*実装した側を読めなかった' "$test_dir/out" || fail "読めなかった注記がない: $(<"$test_dir/out")"
+run review code-reviewer --design
+expect_status 0
+! grep -qF '実装した側を読めなかった' "$test_dir/out"
+echo 'PASS usage-wait review: 実装した側を読めなければ、今の決め方で選んで振り分けの行に書く'
+
+opposite_setup 10 10
+set_failed_run claude-code-reviewer $((now - 4000)) "$claude_error" agent_error.provider_quota_limit
+run review claude-code-reviewer --via retry
+expect_chosen claude-code-reviewer
+echo 'PASS usage-wait review: --via retry は、実装した側に関係なく、失敗したロールの側を優先する'
+
+opposite_setup 100 100
+usage 100 $((now + 7200)) 10 $((now + 3600)) 100 $((now + 9000)) true
+run review code-reviewer --design
+expect_status 3
+wake_lines | grep -qF 'squad-usage-wait pick test-issue review <頼むロール> --design'
+for args in "review code-reviewer --design --via recover" "review code-reviewer --design --via retry" "review code-reviewer --design --via request --commit $(printf 'a%.0s' {1..40})" "implement --design" "fix --design"; do
+	read -ra argv <<<"$args"
+	run "${argv[@]}"
+	expect_status 1
+	[[ $(<"$test_dir/err") == 使い方:* ]] || fail "使い方を出していない: $args"
+done
+echo 'PASS usage-wait review: --design の待ちは --design を付けた依頼を指示し、--via やレビューでない工程との組は終了 1'

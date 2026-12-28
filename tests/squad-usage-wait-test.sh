@@ -15,13 +15,70 @@ expect_status 0
 [[ $(dispatch_calls) == 'implement 大きい' ]]
 run fix
 expect_status 0
-[[ $(dispatch_calls) == 'fix' ]]
+[[ $(dispatch_calls) == 'fix --prefer Codex' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: fix' "$test_dir/out"
 run principal 診断
 expect_status 0
 [[ $(dispatch_calls) == 'principal --claude-model Fable' ]]
 grep -qxF '振り分け: Claude（理由）。Claude 週 20%。工程: principal' "$test_dir/out"
 echo 'PASS usage-wait: 両ランタイムの構成では squad-dispatch-pick の選んだロールと振り分けを、工程のマークを足して返す'
+fix_call() {
+	reset
+	printf 'ロール: claude-fixer\n振り分け: Claude（理由）。Claude 週 20%%\n' >"$test_dir/dispatch-out"
+	[[ $# -eq 0 ]] || set_runs "$@"
+}
+fix_call claude-implementer:completed claude-fixer:completed codex-fixer:completed codex-implementer:failed
+run fix
+expect_status 0
+[[ $(dispatch_calls) == 'fix --prefer Claude' ]] || fail "実装した側を渡していない: $(dispatch_calls)"
+fix_call codex-implementer:completed codex-fixer:completed claude-fixer:completed
+run fix
+expect_status 0
+[[ $(dispatch_calls) == 'fix --prefer Codex' ]] || fail "実装した側を渡していない: $(dispatch_calls)"
+fix_call claude-implementer:completed codex-fixer:completed
+run fix
+expect_status 0
+[[ $(dispatch_calls) == fix ]] || fail "側が決まらないのに渡している: $(dispatch_calls)"
+! grep -qF '実装した側を読めなかった' "$test_dir/out"
+fix_call claude-implementer:completed
+touch "$test_dir/runs-fail"
+run fix
+expect_status 0
+[[ $(dispatch_calls) == fix ]] || fail "読めないのに側を渡している: $(dispatch_calls)"
+expect_out $'ロール: claude-fixer\n振り分け: Claude（理由）。Claude 週 20%。実装した側を読めなかった。工程: fix'
+fix_call claude-implementer:completed
+touch "$test_dir/runs-fail"
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
+run fix
+expect_status 3
+expect_out "使用率の待ち: fix を $(iso $((now + 10800))) まで待つ。待ち始め: $(iso "$now")。${both_near}。実装した側を読めなかった"
+echo 'PASS usage-wait: fix は実装した側を --prefer に渡す。側が決まらなければ渡さず、読めなければ振り分けと待ちの行に書く（4-1）'
+
+designers=(designer codex-designer orchestrator)
+for role in designer codex-designer; do
+	reset
+	set_model designer claude-opus-5-5
+	set_roster "${designers[@]}"
+	printf 'ロール: %s\n振り分け: 選んだ（理由）。Claude 週 20%%\n' "$role" >"$test_dir/dispatch-out"
+	run designer
+	expect_status 0
+	expect_out "ロール: ${role}"$'\n振り分け: 選んだ（理由）。Claude 週 20%。工程: designer'
+	[[ $(dispatch_calls) == designer && ! -s $test_dir/usage-reads && $(wakeup_count) == 0 ]]
+done
+reset
+set_roster "${designers[@]}"
+echo 2 >"$test_dir/dispatch-status"
+: >"$test_dir/dispatch-out"
+usage 85 $((now + 18000)) 90 $((now + 3600)) 82 $((now + 10800)) true
+run designer
+expect_status 3
+expect_out "使用率の待ち: designer を $(iso $((now + 10800))) まで待つ。待ち始め: $(iso "$now")。${both_near}"
+assert_jq '.instruction | split("\n") | any(. == "工程: designer")' "$test_dir/wakeups.jsonl"
+set_model designer gpt-6.2-sol
+echo 'PASS usage-wait: 両方の designer があれば squad-dispatch-pick に designer の種類で選ばせ、両方が上限に近ければ待つ（6-1）'
+
 planners=(claude-planner codex-planner orchestrator)
 for role in claude-planner codex-planner; do
 	reset
