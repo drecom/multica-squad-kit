@@ -88,6 +88,17 @@ for entry in "${kind_lines[@]}"; do
 	expect_check 0 '本文: 読める' "$label: QA だけを待つ依頼に行がない" "$(jq -Rs . <<<"$qa_only")"
 	expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' "$label: QA だけを待つ依頼に行がある" "$(jq -Rs . <<<"$qa_only"$'\n'"$line")"
 done
+cp "$test_dir/agents.json" "$test_dir/agents.saved.json"
+cp "$test_dir/members.json" "$test_dir/members.saved.json"
+jq '. + [map(select(.name == "demo-qa-test" and .archived_at == null))[0] + {id: "agent-c", name: "demo-codex-qa-test"}]' "$test_dir/agents.saved.json" >"$test_dir/agents.json"
+jq '. + [.[0] + {member_id: "agent-c"}]' "$test_dir/members.saved.json" >"$test_dir/members.json"
+codex_qa_base=$'確認するコミット: abc\n返事を待つロール: [@qa](mention://agent/agent-c)\n見直しの種類: 設計の見直し'
+expect_check 0 '本文: 読める' 'codex-qa を待つ依頼に行がない' "$(jq -Rs . <<<"$codex_qa_base")"
+expect_check 1 '読む範囲: の行がある。QA を待つ依頼には置かない' 'codex-qa を待つ依頼に行がある' "$(jq -Rs . <<<"$codex_qa_base"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
+mv "$test_dir/agents.saved.json" "$test_dir/agents.json"
+mv "$test_dir/members.saved.json" "$test_dir/members.json"
+echo 'PASS review-next check: codex-qa を待つ依頼も、QA を待つ依頼として読む範囲: の行を置かせない'
+
 final_base=$'確認するコミット: abc\n'"$plain_role"
 missing_prev='前の回: の行がない。最終レビューの依頼に置く行: 前の回: <レビューと E2E の回のコメントの ID>'
 for kind_line in '見直しの種類: 最終レビュー' '見直しの種類:最終レビュー' '見直しの種類:  最終レビュー（再確認）'; do

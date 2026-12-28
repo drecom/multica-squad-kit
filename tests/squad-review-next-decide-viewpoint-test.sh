@@ -64,6 +64,25 @@ expect_status 0
 [[ $(posted_body) == '見直しの種類: 最終レビュー'* ]] || fail "codex-qa の結果が E2E の結果として数えられない: $(<"$test_dir/out") $(posted_body)"
 echo 'PASS review-next-decide-viewpoint: codex-qa の前の回の結果は E2E の観点の結果として数える'
 
+codex_qa_merge() {
+	reset
+	set_roster orchestrator claude-code-reviewer codex-qa claude-principal
+	add pr-made orchestrator "PR を作りました ${pr_url}" ""
+	review_round round-1 "$sha" claude-code-reviewer "$@"
+	all_ok round-1 "$sha" claude-code-reviewer "$@"
+	set_principal_pick claude-principal
+	final_round final-1 "$sha" round-1
+	result final-1 claude-principal ✅ "$sha" なし
+	set_changed_files web/App.tsx
+	run final-1
+}
+codex_qa_merge
+expect_leader 'QA が選ばれる変更なのに、組に QA の結果がない'
+codex_qa_merge codex-qa
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "codex-qa の結果がある組で止まっている: $(<"$test_dir/out")"
+echo 'PASS review-next-decide-viewpoint: 画面に触れる変更は、codex-qa の結果があればマージの依頼へ進み、なければ止まる'
+
 for side in claude- codex-; do
 	code=${side}code-reviewer
 	reset

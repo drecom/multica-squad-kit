@@ -305,3 +305,20 @@ approve "設計の確認: 通った ${approval_role} ${design_sha}"
 design_comment "$table" '条件の変更: なし'
 expect_asked '照合のあと、条件の版: のない承認で止まる'
 echo 'PASS condition-check: 照合で置いた 設計の確認: 通った 条件の照合 <設計の版> と 条件の版: の行からも、同じ規則で続けて照合する'
+
+fresh
+jq --slurpfile base <(fixture agent-get) '. + [$base[0] + {id: "codex-designer", name: "demo-codex-designer-test"}]' "$test_dir/agents.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/agents.json"
+jq '. + [.[0] + {member_id: "codex-designer"}]' "$test_dir/members.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/members.json"
+codex_comment() { put codex-designer agent "$(printf '設計を返します。\n\n%s\n%s\n%s\n\n%s' "$header" "$rule" "${1:-$table}" "${2:-}")"; }
+codex_comment
+v=$(version_of)
+approve "設計の確認: 通った ${approval_role} ${design_sha}"$'\n'"条件の版: ${v}"
+codex_comment "$table" '条件の変更: なし'
+expect 'Codex の設計のロールの照合' 0 "条件の照合: 同じ ${v}" condition-check
+design_comment "${table/a が起きる/a が起きない}" '条件の変更: なし'
+expect_asked 'あとから書いた Claude の設計のロールの表を読む'
+codex_comment "$table" '条件の変更: なし'
+expect 'あとから書いた Codex の設計のロールの表を読む' 0 "条件の照合: 同じ ${v}" condition-check
+echo 'PASS condition-check: Codex の設計のロールのコメントも読み、2 体のうち新しいコメントの表と 条件の変更: を使う'

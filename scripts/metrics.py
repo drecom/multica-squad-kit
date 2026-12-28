@@ -52,15 +52,15 @@ METRIC_FIELDS = ("human_comments", "human_calls", "run_seconds", "run_count",
                  "fixer_runs", "in_review_transitions")
 ROLES = frozenset((
     "ci-monitor", "claude-fixer", "claude-implementer", "claude-planner",
-    "claude-principal", "code-reviewer", "codex-fixer", "codex-implementer",
+    "claude-principal", "code-reviewer", "codex-designer", "codex-fixer", "codex-implementer",
     "codex-planner", "codex-principal", "dependabot-merger", "designer",
     "orchestrator", "performance-reviewer", "qa", "security-reviewer",
     "usage-monitor", "ux-reviewer",
     "claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
     "claude-security-reviewer", "codex-security-reviewer",
-    "claude-performance-reviewer", "codex-performance-reviewer",
+    "claude-performance-reviewer", "codex-performance-reviewer", "codex-qa",
 ))
-SIDE_REVIEWER = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
+SIDE_ROLE = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)|codex-(designer|qa)")
 
 
 def cli(arguments, cursor=False, version=False):
@@ -418,8 +418,8 @@ def add_usage(role, usage):
 
 
 def role_group(role):
-    side = SIDE_REVIEWER.fullmatch(role)
-    return side.group(1) if side else role
+    side = SIDE_ROLE.fullmatch(role)
+    return side.group(side.lastindex) if side else role
 
 
 def role_name(name, project_key, member_key):

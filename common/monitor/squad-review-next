@@ -1093,7 +1093,7 @@ def design_rollup():
             requested = at if requested is None or at > requested else requested
         if "済み" in kind_of:
             done = at if done is None or at > done else done
-    designer_id = (roles.get("designer") or {}).get("id")
+    designer_ids = [roles[key]["id"] for key in ("designer", "codex-designer") if key in roles]
     asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
     verdict = {}
     turned = {(reply_id, key) for _, entry in asked for refs in entry.values() for reply_id, key in refs}
@@ -1102,7 +1102,7 @@ def design_rollup():
         until = asked[index + 1][0] if index + 1 < len(asked) else None
         for handling in judge.get("handlings") or []:
             handled = by_id.get(handling["id"])
-            if handled is None or designer_id is None or handling.get("author") != designer_id:
+            if handled is None or handling.get("author") not in designer_ids:
                 continue
             when = order[id(handled)]
             if when <= at or (until is not None and when >= until):
@@ -1162,7 +1162,7 @@ def merge(final_round, extra=None):
         confirmed.append(hex_token(result["commit"]))
         if all(reply["id"] != entry["reply"]["id"] for entry in entries):
             entries.append({"id": role_id, "result": result, "reply": reply})
-    keys = [role_key(entry) for entry in entries]
+    keys = [viewpoint_of(role_key(entry)) for entry in entries]
     rows = review_rows(entries, design_rollup()) + design_review_findings()
     asked = sum(
         1 for comment in comments
@@ -2737,7 +2737,7 @@ decide() {
 		request_lines=$(jq -c .lines <<<"$request_all")
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do
-			[[ $role_key != qa ]] || has_qa=1
+			[[ $(squad_cli_viewpoint_of "$role_key") != qa ]] || has_qa=1
 			[[ $(squad_cli_viewpoint_of "$role_key") != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
 			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
@@ -3065,7 +3065,7 @@ check_body() {
 	fi
 	squad=$(squad_cli_squad_for_leader "$leader") || exit 2
 	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
-	qa=$(jq -c '[.roles.qa.id // empty]' <<<"$roster") || exit 2
+	qa=$(jq -c '[.roles.qa.id, .roles["codex-qa"].id | values]' <<<"$roster") || exit 2
 	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
 	if ((code != 0)); then
 		printf '%s\n' "$out"
