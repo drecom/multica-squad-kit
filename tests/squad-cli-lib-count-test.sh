@@ -460,3 +460,10 @@ for head in FIXED_LINE_HEADS:
     assert head.endswith(":") and head == head.strip(), head
 print(f"PASS count: 3 つの実行ファイルが比べる行の頭 {len(found)} 個と必須の頭が、固定の行の頭の一覧に入っている")
 PY
+
+limit=$(python3 -I -c 'print("あ" * 300)')
+sha=$(python3 -I -c 'print("a" * 40)')
+for scope_line in "確認の範囲: 差分（${sha}..${sha}）" "確認の範囲: 差分と全体の見直し（${sha}..${sha}）" '確認の範囲: PR の全体'; do
+    printf '%s\n%s' "$scope_line" "$limit" | "$root/common/monitor/squad-card" count -
+done
+echo 'PASS count: 確認の範囲: の行は、300 字に数えない'

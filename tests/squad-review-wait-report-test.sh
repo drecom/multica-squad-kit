@@ -106,6 +106,15 @@ bash "$script" report test-issue round "$test_dir/plain-result.md"
 assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 echo 'PASS report: 返事の回の行は、スクリプトが 1 行だけ付ける'
 
+for scope_line in '確認の範囲: 差分と全体の見直し（abc1234..def5678）' '確認の範囲: 形の違う行'; do
+	reset_calls
+	printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n%s\n' "$scope_line" >"$test_dir/scope-result.md"
+	build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
+	bash "$script" report test-issue round "$test_dir/scope-result.md"
+	assert_jq -s --arg line "$scope_line" '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n\($line)\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
+done
+echo 'PASS report: 確認の範囲: の行は、形が違っても結果と一緒に投稿する'
+
 reset_calls
 build_comments result:a:r1:5 >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
