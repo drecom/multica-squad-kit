@@ -1496,42 +1496,40 @@ def check_input(label, value):
 
 
 def cells(line):
-    text = line.strip()[1:]
-    if text.endswith("|") and not text.endswith("\\|"):
-        text = text[:-1]
-    return [cell.strip() for cell in re.split(r"(?<!\\)\|", text)]
+    return [cell.strip() for cell in table_cells(line)]
 
 
-def change_table(lines, flags):
+def change_table(lines):
     missing = "## 設計 に ### 変更の一覧 の表がない"
-    start = design_start(lines, flags)
+    kinds = BlockParser(lines, footnote=True, table=True, math=True).run(record_states=False)
+
+    def top(i, kind):
+        return kinds[i] == (None, kind)
+
+    start = next((i for i, line in enumerate(lines) if top(i, "atx") and line == "## 設計"), None)
     if start is None:
         raise Stop("本文に ## 設計 の行がない")
-
-    def row(i):
-        return flags[i] and re.match(r" {0,3}\|", lines[i])
-
     heading = None
     for i in range(start + 1, len(lines)):
-        if flags[i] and lines[i].startswith("## "):
+        if top(i, "atx") and lines[i].startswith("## "):
             break
-        if flags[i] and lines[i] == "### 変更の一覧":
+        if top(i, "atx") and lines[i] == "### 変更の一覧":
             heading = i
             break
     if heading is None:
         raise Stop(missing)
     i = heading + 1
-    while i < len(lines) and not row(i):
-        if flags[i] and re.match(r" {0,3}#{1,3}( |$)", lines[i]):
+    while i < len(lines) and not top(i, "table"):
+        if (top(i, "atx") and re.match(r" {0,3}#{1,3}([ \t]|$)", lines[i])) or top(i, "setext_underline"):
             raise Stop(missing)
         i += 1
     rows = []
-    while i < len(lines) and row(i):
+    while i < len(lines) and top(i, "table"):
         rows.append(i)
         i += 1
-    if len(rows) < 2 or not all(re.fullmatch(r":?-+:?", cell) for cell in cells(lines[rows[1]])):
+    if not rows:
         raise Stop(missing)
-    if len(cells(lines[rows[0]])) != 2 or len(cells(lines[rows[1]])) != 2:
+    if len(cells(lines[rows[0]])) != 2:
         raise Stop("変更の一覧の表が 2 列でない")
     return rows
 
@@ -1539,7 +1537,7 @@ def change_table(lines, flags):
 def add(approved, name, change, out):
     body = json.load(sys.stdin)["body"]
     lines = split(body)
-    rows = change_table(lines, outside(lines))
+    rows = change_table(lines)
     for i in rows[2:]:
         cell = cells(lines[i])[0]
         if name in [cell] + re.findall(r"`([^`]*)`", cell):
@@ -1586,6 +1584,7 @@ else:
         print("本文を書き換えられない")
         sys.exit(1)
 '
+DESIGN_BODY_PY="${SQUAD_CLI_COMMENT_LEAF_PY}"$'\n'"${DESIGN_BODY_PY}"
 
 design_pr_target() {
 	local issue=$1 task data repo cmd

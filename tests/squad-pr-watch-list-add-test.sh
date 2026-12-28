@@ -127,6 +127,20 @@ fresh "$top$table$second$tail_part"
 added '最初の表' "$top$table$row"$'\n'"$second$tail_part"
 echo 'PASS list-add: CRLF・本文の末尾の表・コードの囲み・2 つ目の表があっても、最初の表に足す'
 
+bare_row='`lib/bare.sh` | 既存の説明 |'
+fresh "$top$table$bare_row"$'\n'"$tail_part"
+added '行頭の | がない行の後ろ' "$top$table$bare_row"$'\n'"$row"$'\n'"$tail_part"
+bare_table=$'### 変更の一覧\n\nファイル | 変えること\n--- | ---\n`lib/old.sh` | 直す\n'
+fresh "$top$bare_table$second$tail_part"
+added '行頭の | がない表' "$top$bare_table$row"$'\n'"$second$tail_part"
+fresh "$top"$'### 変更の一覧\n\n<!--\n| 見本 | 表 |\n| --- | --- |\n| c | d |\n-->\n\n'"${table#*$'\n\n'}$tail_part"
+added 'HTML コメントの見本の後ろの表' "$top"$'### 変更の一覧\n\n<!--\n| 見本 | 表 |\n| --- | --- |\n| c | d |\n-->\n\n'"${table#*$'\n\n'}$row"$'\n'"$tail_part"
+echo 'PASS list-add: 行頭の | がない行も表の行として扱い、HTML コメントの中の表は飛ばす'
+
+fresh "$top$table$bare_row"$'\n'"$tail_part"
+refused '行頭の | がない同じファイルの行' '同じファイルの行がある' lib/bare.sh
+fresh "$top"$'### 変更の一覧\n\n<!--\n| ファイル | 変えること |\n| --- | --- |\n| a | b |\n-->\n'"$tail_part"
+refused '表が HTML コメントの中だけ' '表がない'
 fresh "$top$tail_part"
 refused '表がない' '表がない'
 fresh "$top"$'### 変更の一覧\n\n後で書く。\n'"$tail_part"
