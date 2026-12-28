@@ -13,7 +13,7 @@ cat >"$phase3_extension/autopilots.md" <<'DEFINITION'
 ## DAST の結果の確認 {{project_key}} {{repository}}
 
 - 範囲: `repository`
-- 担当: {{agent.security-reviewer.name}}
+- 担当: {{agent.codex-security-reviewer.name}}
 - 実行: `run_only`
 - スケジュール: `0 9 * * 4`（Asia/Tokyo）
 
@@ -133,7 +133,7 @@ reset_db
 run
 jq -e 'length==3 and all(.[]; .status=="active") and all(.[]; (.title|startswith("週 1 回の依存ライブラリの脆弱性チェック ")|not) and (.title|startswith("Dependabot の PR の週次の確認 ")|not))' "$TEST_DB/autopilots.json" >/dev/null
 jq -e '[.[]|select(.title|startswith("DAST の結果の確認 "))]|length==2' "$TEST_DB/autopilots.json" >/dev/null
-jq -e 'any(.[]; .member_id=="agent-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
+jq -e 'any(.[]; .member_id=="agent-codex-security-reviewer")' "$TEST_DB/roster.json" >/dev/null
 echo 'PASS autopilot-targets: 原本の 2 つを {} にした新規の導入は、どちらの定期確認も作らず、ロールはスクワッドに加え、DAST は作る'
 
 restore_completed unfiltered

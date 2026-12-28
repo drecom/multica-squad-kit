@@ -72,7 +72,7 @@ STUB
    if [[ $runtime == claude ]]; then
     cat <<'STUB'
 case "$*" in
-'--version') echo '2.1.322 (Claude Code)' ;;
+'--version') echo '2.1.354 (Claude Code)' ;;
 'auth status') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 'auth status --json') [[ $CLAUDE_CONFIG_DIR == "$scenario_dir/host/claude" ]]; echo '{"loggedIn":true}' ;;
 '-p /usage --output-format stream-json --verbose')
@@ -133,24 +133,24 @@ answers = json.loads((scenario / 'answers/ws-a/demo.json').read_text())
 runtimes = db['runtimes']
 assert answers['schema'] == 1 and answers['runtimes'] == runtimes
 assert answers['excluded_roles'] == []
-roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal code-reviewer ux-reviewer security-reviewer performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
+roles = set('orchestrator claude-planner codex-planner designer qa claude-implementer claude-fixer codex-implementer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
 for runtime in ('claude', 'codex'):
     if runtime not in runtimes:
-        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'}
+        roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'} | {runtime + '-' + v + '-reviewer' for v in ('code', 'ux', 'security', 'performance')}
 agents = {a['name'].removeprefix('demo-').removesuffix('-owner'): a for a in db['agents']}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
-claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal'}
-medium = {'qa', 'ux-reviewer', 'performance-reviewer'}
+claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal', 'claude-code-reviewer', 'claude-ux-reviewer', 'claude-security-reviewer', 'claude-performance-reviewer'}
+medium = {'qa', 'claude-ux-reviewer', 'codex-ux-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer'}
 for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'
     if provider == 'claude':
-        model = 'claude-sonnet-5-5'
+        model = 'claude-sonnet-5-6'
     if role.endswith('-planner') or role.endswith('-principal'):
         model = 'claude-fable-5-2' if provider == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
-        model = 'claude-opus-5-5' if provider == 'claude' else 'gpt-6.2-sol'
+        model = 'claude-opus-5-6' if provider == 'claude' else 'gpt-6.2-sol'
     if role in {'ci-monitor', 'usage-monitor'}:
         model = 'claude-haiku-5-5' if provider == 'claude' else 'gpt-6-luna'
     assert agent['model'] == model and agent['runtime_id'] == 'runtime-' + provider, role
@@ -185,7 +185,7 @@ assert db['squads'][0]['leader_id'] == agents['orchestrator']['id']
 assert {m['member_id'] for m in db['roster']} == {a['id'] for r, a in agents.items() if r not in monitors} | {'member-a'}
 assert len(db['roster']) == len(roles) - 2
 assert len(db['autopilots']) == 3
-assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('security-reviewer', 'usage-monitor', 'dependabot-merger')}
+assert {a['assignee_id'] for a in db['autopilots']} == {agents[r]['id'] for r in ('codex-security-reviewer' if 'codex' in runtimes else 'claude-security-reviewer', 'usage-monitor', 'dependabot-merger')}
 for pilot in db['autopilots']:
     kinds = sorted(t['kind'] for t in db['triggers'][pilot['id']])
     assert kinds == ['schedule']
@@ -234,6 +234,117 @@ PY
  printf '\n1\n1\ndemo\n1\nowner\n1\n\nyes\n' >"$scenario_dir/input"
  if [[ $runtime_part == host-order ]]; then
   check_setup_order
+  continue
+ fi
+ if [[ $runtime_part == skill-denied ]]; then
+  cp "$scenario_dir/input" "$scenario_dir/input-existing"
+  printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\nyes\n' "$choice" >"$scenario_dir/input-new"
+  jq -c .projects "$scenario_dir/db.json" >"$scenario_dir/projects.json"
+  jq '.projects=[] | .issues=[] | .members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"admin-b",name:"Admin",role:"admin"}]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  new_version=v99.0.0
+  printf '%s\n' "$new_version" >"$test_dir/package/VERSION"
+  (
+   cd "$test_dir/package"
+   rm MANIFEST
+   manifest_files=()
+   while IFS= read -r file; do manifest_files+=("$file"); done < <(find . -type f | LC_ALL=C sort)
+   shasum -a 256 "${manifest_files[@]}" >"$test_dir/new-manifest"
+  )
+  cp "$test_dir/new-manifest" "$test_dir/package/MANIFEST"
+  : >"$scenario_dir/deny-skill-create"
+  snapshot_host() { (cd "$scenario_dir" && while IFS= read -r file; do shasum -a 256 "$file"; done < <(find host -type f | LC_ALL=C sort)); }
+  snapshot_db() { jq -S 'del(.issues)' "$scenario_dir/db.json"; }
+  snapshot_host >"$scenario_dir/host-before"
+  snapshot_db >"$scenario_dir/db-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-new" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  grep -qF '共通スキルのバージョンを作る権限がありません' "$scenario_dir/err"
+  grep -qF '何も変更していません' "$scenario_dir/err"
+  grep -qF "共通スキルのバージョン $new_version を置く" "$scenario_dir/err"
+  jq -es --arg v "$new_version" 'all(.[]; (.[0:3]!=["skill","files","upsert"]) and (.[0:2]!=["skill","update"]) and (.[0:3]!=["agent","skills","set"]) and (.[0:2]!=["project","create"]) and (.[0:2]!=["agent","create"]) and (.[0:2]!=["agent","update"])) and
+   ([.[] | select(.[0:2]==["issue","create"])] | length==1 and all(.[]; index("--project")==null)) and
+   ([.[] | select(.[0:2]==["issue","list"])] | length>=1 and all(.[]; index("--project")==null))' "$scenario_dir/calls.jsonl" >/dev/null
+  jq -e '[.labels[] | select(.name=="運用")] | length==1' "$scenario_dir/db.json" >/dev/null
+  jq -e --arg v "$new_version" '.issues | length==1 and .[0].metadata.squad_kit_task=="handoff-skill-place" and .[0].metadata.squad_skill_place==$v and
+   .[0].project_id==null and .[0].assignee_id=="admin-b" and .[0].status=="todo" and (.[0].labels|length)==1 and
+   (.[0].description|contains($v) and contains("--skill-only") and contains("releases/latest/download/install.sh"))' "$scenario_dir/db.json" >/dev/null
+  jq --slurpfile projects "$scenario_dir/projects.json" '.projects=$projects[0]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  snapshot_db >"$scenario_dir/db-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-existing" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  jq -e '.issues|length==1' "$scenario_dir/db.json" >/dev/null
+  if jq -es 'any(.[]; .[0:2]==["issue","create"] or .[0:2]==["project","create"] or .[0:2]==["skill","update"] or .[0:3]==["agent","skills","set"])' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
+  grep -qF '共通スキルのバージョン '"$new_version"' を置く' "$scenario_dir/err"
+  jq '.issues=[]' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input-existing" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  jq -e '.issues | length==1 and .[0].project_id=="projects-1" and .[0].assignee_id=="admin-b"' "$scenario_dir/db.json" >/dev/null
+  snapshot_host | cmp - "$scenario_dir/host-before"
+  snapshot_db | cmp - "$scenario_dir/db-before"
+  echo "PASS setup skill denied: $selected はスキルを作る権限がないと何も変えずに止まり、管理者へのタスクをバージョンごとに 1 件だけ作る"
+  continue
+ fi
+ if [[ $runtime_part == skill-only ]]; then
+  printf '1\n' >"$scenario_dir/input-skill-only"
+  new_version=v99.0.0
+  printf '%s\n' "$new_version" >"$test_dir/package/VERSION"
+  (
+   cd "$test_dir/package"
+   rm MANIFEST
+   manifest_files=()
+   while IFS= read -r file; do manifest_files+=("$file"); done < <(find . -type f | LC_ALL=C sort)
+   shasum -a 256 "${manifest_files[@]}" >"$test_dir/new-manifest"
+  )
+  cp "$test_dir/new-manifest" "$test_dir/package/MANIFEST"
+  snapshot_host() { (cd "$scenario_dir" && while IFS= read -r file; do shasum -a 256 "$file"; done < <(find host -type f | LC_ALL=C sort)); }
+  snapshot_db() { jq -S 'del(.skills)' "$scenario_dir/db.json"; }
+  snapshot_host >"$scenario_dir/host-before"
+  snapshot_db >"$scenario_dir/db-before"
+  record_before=$(cat "$scenario_dir/host/bin/kit-version")
+  : >"$scenario_dir/calls.jsonl"
+  /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  snapshot_host >"$scenario_dir/host-after"
+  snapshot_db >"$scenario_dir/db-after"
+  cmp "$scenario_dir/host-before" "$scenario_dir/host-after"
+  cmp "$scenario_dir/db-before" "$scenario_dir/db-after"
+  [[ $(cat "$scenario_dir/host/bin/kit-version") == "$record_before" ]]
+  jq -e 'any(.skills[]; .name=="squad-handoff-v99-0-0")' "$scenario_dir/db.json" >/dev/null
+  jq -es 'any(.[]; .[0:2]==["skill","create"]) and all(.[]; (.[0:2]==["skill","create"] or .[0:2]==["skill","update"] or .[0:3]==["skill","files","upsert"]) or (.[0:2]|IN(["config","show"],["auth","status"],["workspace","list"],["skill","list"],["skill","get"])))' "$scenario_dir/calls.jsonl" >/dev/null
+  grep -qF 'squad-handoff-v99-0-0' "$scenario_dir/err"
+  grep -qF 'セットアップを再実行' "$scenario_dir/err"
+  : >"$scenario_dir/calls.jsonl"
+  /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"
+  assert_no_rejected_calls
+  cmp "$scenario_dir/host-before" <(snapshot_host)
+  jq -es 'all(.[]; .[0:2]!=["skill","create"])' "$scenario_dir/calls.jsonl" >/dev/null
+  jq -e '[.skills[]|select(.name=="squad-handoff-v99-0-0")]|length==1' "$scenario_dir/db.json" >/dev/null
+  : >"$scenario_dir/deny-skill-create"
+  jq 'del(.skills[]|select(.name=="squad-handoff-v99-0-0"))' "$scenario_dir/db.json" >"$scenario_dir/new"
+  mv "$scenario_dir/new" "$scenario_dir/db.json"
+  snapshot_db >"$scenario_dir/db-before"
+  jq -S .issues "$scenario_dir/db.json" >"$scenario_dir/issues-before"
+  : >"$scenario_dir/calls.jsonl"
+  if /bin/bash "$test_dir/package/setup.sh" --skill-only <"$scenario_dir/input-skill-only" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
+  assert_no_rejected_calls
+  grep -qF '権限がありません' "$scenario_dir/err"
+  grep -qF 'ワークスペースのオーナーか管理者の権限で実行してください' "$scenario_dir/err"
+  cmp "$scenario_dir/host-before" <(snapshot_host)
+  snapshot_db >"$scenario_dir/db-after"
+  cmp "$scenario_dir/db-before" "$scenario_dir/db-after"
+  cmp "$scenario_dir/issues-before" <(jq -S .issues "$scenario_dir/db.json")
+  jq -es 'all(.[]; .[0:2]!=["issue","create"])' "$scenario_dir/calls.jsonl" >/dev/null
+  echo "PASS setup skill only: $selected はバージョンのスキルだけを作って照らし、ホスト・kit-version・エージェント・プロジェクトに書かず、権限がなければタスクも作らず止まる"
   continue
  fi
  if [[ $runtime_part == record-link ]]; then
@@ -313,8 +424,8 @@ PY
  fi
  if [[ $selected == both && $runtime_part != main && $runtime_part != issues ]]; then
   jq '.members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"creator",name:"Creator",role:"member"}] |
-   .skills |= map(if .name=="squad-handoff" then .content="older content" | .created_by="creator"
-    elif .name=="demo-verify" then .content += "\n## `example/removed`\n前からある検証手順\n" else . end)' "$scenario_dir/db.json" >"$scenario_dir/new"
+   .skills |= map(if .name=="demo-verify" then .content += "\n## `example/removed`\n前からある検証手順\n" else . end) |
+   .skills += [{id:"skills-old-handoff",name:"squad-handoff",description:"old",content:"older content",created_by:"creator",config:{},files:[]}]' "$scenario_dir/db.json" >"$scenario_dir/new"
   mv "$scenario_dir/new" "$scenario_dir/db.json"
   "$python" - "$scenario_dir" <<'PY'
 import json
@@ -335,12 +446,16 @@ db['issues'].append(dict(id='issues-large', identifier='TEST-large', title='exam
 PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
-  grep -qF '! squad-handoff  更新を飛ばしました。更新できる人' "$scenario_dir/err"
-  grep -qxF '  ! 共通スキル squad-handoff  更新できる人でないので '"$(cat "$test_dir/package/VERSION")"' のままです' "$scenario_dir/out"
-  grep -qxF '  › 共通スキルを更新できる人（ワークスペースのオーナー・管理者、Creator）に、'"$(cat "$test_dir/package/VERSION")"' でセットアップを実行するよう頼んでください。それまで、このホストのロールは実行の始めで止まります。' "$scenario_dir/out"
-  jq -e 'any(.issues[]; .metadata.squad_kit_task=="handoff-skill-update" and .assignee_id=="creator" and .status=="todo") and
-   any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
+  ! grep -qF '更新を飛ばしました' "$scenario_dir/err"
+  ! grep -qF '更新できる人でないので' "$scenario_dir/out"
+  jq -e 'any(.issues[]; .metadata.squad_kit_task=="repository-change" and .metadata.squad_kit_targets=="[\"removed:example/removed\"]") and
    any(.skills[]; .name=="demo-verify" and (.content|contains("前からある検証手順")))' "$scenario_dir/db.json" >/dev/null
+  jq -e '([.skills[] | select(.name|test("^squad-handoff-v[0-9]+-[0-9]+-[0-9]+$")) | .id]) as $ids |
+   (.skills[] | select(.name=="squad-handoff")) == {id:"skills-old-handoff",name:"squad-handoff",description:"old",content:"older content",created_by:"creator",config:{},files:[]} and
+   ($ids|length)==1 and
+   all(.agents[]; (.skills|map(.id)|index("skills-old-handoff"))==null) and
+   any(.agents[]; (.skills|map(.id)|index($ids[0]))!=null)' "$scenario_dir/db.json" >/dev/null
+  jq -e -s 'all(.[]; (index("skills-old-handoff")==null) and (. as $call | ($call[0:2]!=["skill","create"]) or ($call|index("squad-handoff")==null)))' "$scenario_dir/calls.jsonl" >/dev/null
   large_issue_check='[.issues[] | select(.title=="example/removed の増減を説明と検証スキルに反映する")] |
    length==1 and .[0].id=="issues-large" and (.[0].description|length)>140000 and .[0].metadata.squad_kit_task=="repository-change" and
    .[0].metadata.repository=="example/removed" and .[0].metadata.squad_kit_targets=="[\"removed:example/removed\"]" and .[0].status=="todo" and (.[0].labels|length)>0'
@@ -352,7 +467,7 @@ PY
   [[ $(jq '.issues|length' "$scenario_dir/db.json") == "$before_issues" ]]
   jq -e "$large_issue_check" "$scenario_dir/db.json" >/dev/null
   jq -e '[.autopilots[] | select(.id=="autopilots-removed")] | length==1 and .[0].status=="paused"' "$scenario_dir/db.json" >/dev/null
-  echo 'PASS setup changes: 更新を飛ばしたスキルの作成者への起票と既存の検証スキルとの差を入口から確認し、再実行で重ねない'
+  echo 'PASS setup changes: 古い squad-handoff に触れず作成者へも頼まず、既存の検証スキルとの差を入口から確認し、再実行で重ねない'
   "$python" - "$scenario_dir" <<'PY'
 import json
 import sys
@@ -364,6 +479,11 @@ current = next(a for a in db['agents'] if a['name'] == 'demo-claude-planner-owne
 entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
 db['agents'].append({**deepcopy(current), 'id': 'agents-old-planner', 'name': 'demo-planner-owner'})
 db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-planner'})
+for viewpoint in ('code', 'ux', 'security', 'performance'):
+    current = next(a for a in db['agents'] if a['name'] == 'demo-codex-' + viewpoint + '-reviewer-owner')
+    entry = next(m for m in db['roster'] if m['member_id'] == current['id'])
+    db['agents'].append({**deepcopy(current), 'id': 'agents-old-' + viewpoint, 'name': 'demo-' + viewpoint + '-reviewer-owner'})
+    db['roster'].append({**deepcopy(entry), 'member_id': 'agents-old-' + viewpoint})
 (scenario / 'db.json').write_text(json.dumps(db))
 (scenario / 'agents-before').write_text(json.dumps([[a['id'], a['name']] for a in db['agents']]))
 PY
@@ -371,11 +491,15 @@ PY
   /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"
   assert_no_rejected_calls
   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F 'エージェントは残しています（削除は人間が判断）: demo-planner-owner' >/dev/null
+  for viewpoint in code ux security performance; do
+   cat "$scenario_dir/out" "$scenario_dir/err" | grep -F "エージェントは残しています（削除は人間が判断）: demo-$viewpoint-reviewer-owner" >/dev/null
+  done
   jq -e --slurpfile before "$scenario_dir/agents-before" '([.agents[]|[.id,.name]]==$before[0]) and
-   all(.roster[]; .member_id!="agents-old-planner") and
-   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")))' "$scenario_dir/db.json" >/dev/null
+   all(.roster[]; .member_id!="agents-old-planner" and (.member_id|startswith("agents-old-")|not)) and
+   any(.issues[]; .metadata.squad_kit_task=="removed-roles" and (.metadata.squad_kit_targets|contains("demo-planner-owner")) and
+    (.metadata.squad_kit_targets as $targets | all(["code","ux","security","performance"][]; ("demo-"+.+"-reviewer-owner") as $name | $targets|contains($name))))' "$scenario_dir/db.json" >/dev/null
   if jq -es 'any(.[]; .[0:2]==["agent","create"] or (.[0:2]==["agent","update"] and index("--name")!=null))' "$scenario_dir/calls.jsonl" >/dev/null; then exit 1; fi
-  echo 'PASS setup changes: 新旧の planner が両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
+  echo 'PASS setup changes: 新旧の planner とレビューが両方あるときは改名せず、古い方をスクワッドから外して削除の確認の対象にする'
  fi
  if [[ $runtime_part != changes && $runtime_part != issues ]]; then
   echo "PASS setup runtimes: $selected の入口・ホスト・登録・再実行・配置した監視スクリプトが通り、使わない側を求めない"

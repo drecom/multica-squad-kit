@@ -29,7 +29,7 @@ uses_runtime() {
 	jq -e --arg runtime "$1" 'index($runtime)!=null' >/dev/null <<<"${runtimes:-[\"claude\",\"codex\"]}"
 }
 
-claude_min_version=2.1.322
+claude_min_version=2.1.354
 
 check_claude_version() {
 	local output version_re='^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})([^0-9.]|$)' min_major min_minor min_patch

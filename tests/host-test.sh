@@ -432,12 +432,24 @@ assert stat.S_IMODE(record.stat().st_mode) == 0o644
 lines = record.read_text().split("\n")
 assert lines.pop() == "", lines
 skills = root / "common" / "skills"
+version = (root / "VERSION").read_text().strip()
+versioned = "squad-handoff-" + version.replace(".", "-")
 expected = []
 for path in sorted((p for p in skills.rglob("*") if p.is_file()), key=lambda p: p.relative_to(skills).as_posix().encode()):
-    expected.append("%s  %s" % (hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(skills).as_posix()))
+    relative = path.relative_to(skills).as_posix()
+    data = path.read_bytes()
+    if relative.startswith("squad-handoff/"):
+        if relative == "squad-handoff/SKILL.md":
+            rows = data.split(b"\n")
+            assert rows[1] == b"name: squad-handoff", rows[1]
+            rows[1] = ("name: " + versioned).encode()
+            data = b"\n".join(rows)
+        relative = versioned + relative[len("squad-handoff"):]
+    expected.append("%s  %s" % (hashlib.sha256(data).hexdigest(), relative))
 assert lines[0] == "# multica-squad-kit-managed", lines[:3]
-assert lines[1] == (root / "VERSION").read_text().strip(), lines[:3]
-assert lines[2:] == expected, (lines[2:], expected)
+assert lines[1] == version, lines[:3]
+assert lines[2] == "skill  " + versioned, lines[:3]
+assert lines[3:] == expected, (lines[3:], expected)
 assert expected and not any(line.startswith("kept") for line in lines), lines
 PY
 printf 'fail\n' >"$test_dir/codex-strict"

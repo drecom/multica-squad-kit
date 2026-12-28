@@ -8,7 +8,7 @@ installation_workspace() {
 	local skills labels name color description matched reason=''
 	skills=$(mc skill list --output json 2>/dev/null | jq -ce 'select(type=="array") | map({id,name})' 2>/dev/null) || { skills='[]'; reason='CLI の読み直しに失敗しました。'; }
 	matched=no
-	if jq -e '[.[]|select(.name=="squad-handoff" and (.id|type=="string" and length>0))]|length==1' >/dev/null <<<"$skills"; then matched=yes; fi
+	if jq -e '[.[]|select((.name=="squad-handoff" or (.name|test("^squad-handoff-v[0-9]+-[0-9]+-[0-9]+$"))) and (.id|type=="string" and length>0))]|length>=1' >/dev/null <<<"$skills"; then matched=yes; fi
 	installation_result '共通スキル squad-handoff' "$matched" "$reason"
 	reason=''
 	labels=$(mc label list --resource-type issue --output json 2>/dev/null | jq -ce 'select(type=="array") | map({id,name})' 2>/dev/null) || { labels='[]'; reason='CLI の読み直しに失敗しました。'; }

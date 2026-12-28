@@ -279,8 +279,8 @@ mutate('missing-always', 'check.yml', '    if: always()\n', '', 'always() がな
 mutate('missing-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs: [scripts, assets]', 'needs がほかの全ジョブと違う')
 mutate('extra-needs', 'check.yml', 'needs: [scripts, assets, content]', 'needs: [scripts, assets, content, other]', 'needs がほかの全ジョブと違う')
 mutate('new-job', 'check.yml', '  scripts:', '  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  scripts:', 'needs がほかの全ジョブと違う')
-macos_rows = ''.join(f"          - {{ os: macos-latest, shard: {i}/4 }}\n" for i in range(1, 5))
-ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/4, lc_all: C }}\n" for i in range(1, 5))
+macos_rows = ''.join(f"          - {{ os: macos-latest, shard: {i}/5 }}\n" for i in range(1, 6))
+ubuntu_rows = ''.join(f"          - {{ os: ubuntu-24.04, shard: {i}/5, lc_all: C }}\n" for i in range(1, 6))
 mutate('no-macos', 'check.yml', macos_rows, '', 'macOS の仕事がない')
 mutate('no-ubuntu', 'check.yml', ubuntu_rows, '', 'Ubuntu の仕事がない')
 mutate('integrity-shard', 'check.yml', "matrix.os == 'macos-latest' && ", '', '構文の確認が macOS のシャード 1 だけではない')
@@ -288,8 +288,8 @@ mutate('long-timeout', 'check.yml', '  scripts:\n    timeout-minutes: 25', '  sc
 mutate('long-other-timeout', 'check.yml', '    timeout-minutes: 10\n    runs-on: ubuntu-24.04', '    timeout-minutes: 16\n    runs-on: ubuntu-24.04', 'timeout-minutes が 15 を超える')
 mutate('no-timeout', 'check.yml', '    timeout-minutes: 25\n', '', '時間の上限がないか複数ある')
 mutate('continue-on-error', 'check.yml', '    timeout-minutes: 25\n', '    timeout-minutes: 25\n    continue-on-error: true\n', 'continue-on-error')
-mutate('macos-locale', 'check.yml', '{ os: macos-latest, shard: 1/4 }', '{ os: macos-latest, shard: 1/4, lc_all: C }', 'LC_ALL=C が Ubuntu の行だけにない')
-mutate('ubuntu-no-locale', 'check.yml', '{ os: ubuntu-24.04, shard: 1/4, lc_all: C }', '{ os: ubuntu-24.04, shard: 1/4 }', 'LC_ALL=C が Ubuntu の行だけにない')
+mutate('macos-locale', 'check.yml', '{ os: macos-latest, shard: 1/5 }', '{ os: macos-latest, shard: 1/5, lc_all: C }', 'LC_ALL=C が Ubuntu の行だけにない')
+mutate('ubuntu-no-locale', 'check.yml', '{ os: ubuntu-24.04, shard: 1/5, lc_all: C }', '{ os: ubuntu-24.04, shard: 1/5 }', 'LC_ALL=C が Ubuntu の行だけにない')
 locale_env_line = '          LC_ALL: ${{ matrix.lc_all }}\n'
 mutate('locale-not-passed', 'check.yml', locale_env_line, '', 'lc_all の値を LC_ALL に渡していない')
 mutate('locale-in-other-step', 'check.yml',

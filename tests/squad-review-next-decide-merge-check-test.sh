@@ -95,6 +95,8 @@ touch "$test_dir/post-fail"
 run final-1
 expect_failure 'コメントの投稿に失敗した'
 expect_no_calls status-calls
+expect_call_lacks state-calls 'stage test-issue'
+expect_call_lacks state-calls 'now test-issue'
 echo 'PASS review-next-decide: 書けないときはタスクの状態を変えない'
 
 dv_approved() { add dv-approved orchestrator $'設計を確認しました。\n設計の確認: 通った claude-principal 0123456789ab' ""; }
@@ -138,7 +140,7 @@ for locale in none C C.UTF-8; do
 	(
 		unset LANG "${!LC_@}"
 		[[ $locale == none ]] || export LC_ALL=$locale
-		for roles in 'claude-principal、codex-principal' 'code-reviewer、claude-principal、codex-principal' claude-principal; do
+		for roles in 'claude-principal、codex-principal' 'code-reviewer、claude-principal、codex-principal' claude-principal 条件の照合; do
 			approval_line "$roles 0123456789ab"
 			expect_status 0
 			[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼'* ]] || fail "ロケール ${locale}: ロール「${roles}」の行で依頼が書かれない: $(<"$test_dir/out")"
@@ -150,7 +152,7 @@ for locale in none C C.UTF-8; do
 		done
 	)
 done
-echo 'PASS review-next-decide: 設計の確認の行は、ロケールがなくても C でも UTF-8 でも、「、」でつないだロールを読み、全角空白のロールと形の違う設計の版で止まる'
+echo 'PASS review-next-decide: 設計の確認の行は、ロケールがなくても C でも UTF-8 でも、「、」でつないだロールと 条件の照合 を読み、全角空白のロールと形の違う設計の版で止まる'
 reset
 final_ok
 echo 1 >"$test_dir/dv-status"

@@ -15,14 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shard: 1/4 }
-          - { os: macos-latest, shard: 2/4 }
-          - { os: macos-latest, shard: 3/4 }
-          - { os: macos-latest, shard: 4/4 }
-          - { os: ubuntu-24.04, shard: 1/4, lc_all: C }
-          - { os: ubuntu-24.04, shard: 2/4, lc_all: C }
-          - { os: ubuntu-24.04, shard: 3/4, lc_all: C }
-          - { os: ubuntu-24.04, shard: 4/4, lc_all: C }
+          - { os: macos-latest, shard: 1/5 }
+          - { os: macos-latest, shard: 2/5 }
+          - { os: macos-latest, shard: 3/5 }
+          - { os: macos-latest, shard: 4/5 }
+          - { os: macos-latest, shard: 5/5 }
+          - { os: ubuntu-24.04, shard: 1/5, lc_all: C }
+          - { os: ubuntu-24.04, shard: 2/5, lc_all: C }
+          - { os: ubuntu-24.04, shard: 3/5, lc_all: C }
+          - { os: ubuntu-24.04, shard: 4/5, lc_all: C }
+          - { os: ubuntu-24.04, shard: 5/5, lc_all: C }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -43,6 +43,7 @@ words = {
     "@GAI@": chr(0x5bb3),
     "@YAKU@": chr(0x5f79),
     "@SETSU@": chr(0x7bc0),
+    "@KIKAIKENSA@": chr(0x6a5f) + chr(0x68b0) + chr(0x691c) + chr(0x67fb),
 }
 text = sys.argv[1]
 for mark, word in words.items():
@@ -91,6 +92,8 @@ deny '目@SHIRUSHI@の横に@SHIRUSHI@を置く。\n' 1 '「@SHIRUSHI@」はマ�
 deny '@SETSU@を読む。\n' 1 '「@SETSU@」はセクションにする'
 deny '1 行目。\n@SETSU@を読む。\n' 2 '「@SETSU@」はセクションにする'
 deny '@SETSU@名を読む。\n' 1 '「@SETSU@」はセクションにする'
+deny '1 行目。\n@KIKAIKENSA@の欄を足す。\n' 2 '「@KIKAIKENSA@」は「レビュー前の検証」にする'
+deny '@KIKAIKENSA@で止める。\n' 1 '「@KIKAIKENSA@」は「レビュー前の検証」にする'
 echo 'PASS terms: 置き換える前の語を、場所と理由を添えて止める'
 
 allow '進行の記録と利用枠は残す。\n'

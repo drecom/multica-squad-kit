@@ -19,20 +19,19 @@ db, home, output = map(Path, sys.argv[1:4])
 selected = sys.argv[4]
 agents = {p.stem.removeprefix('agent-demo-').removesuffix('-owner'): json.loads(p.read_text())
           for p in (db / 'agents').glob('agent-demo-*.json')}
-roles = set('orchestrator designer qa code-reviewer ux-reviewer security-reviewer '
-            'performance-reviewer ci-monitor usage-monitor dependabot-merger'.split())
-roles |= {selected + suffix for suffix in ('-planner', '-implementer', '-fixer', '-principal')}
+roles = set('orchestrator designer qa ci-monitor usage-monitor dependabot-merger'.split())
+roles |= {selected + suffix for suffix in ('-planner', '-implementer', '-fixer', '-principal', '-code-reviewer', '-ux-reviewer', '-security-reviewer', '-performance-reviewer')}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
-medium = {'qa', 'ux-reviewer', 'performance-reviewer'}
+medium = {'qa', selected + '-ux-reviewer', selected + '-performance-reviewer'}
 for role, agent in agents.items():
     model = 'gpt-6.2-sol'
     if selected == 'claude':
-        model = 'claude-sonnet-5-5'
+        model = 'claude-sonnet-5-6'
     if role.endswith('-planner') or role.endswith('-principal'):
         model = 'claude-fable-5-2' if selected == 'claude' else 'gpt-6.3-astra'
     if role == 'designer':
-        model = 'claude-opus-5-5' if selected == 'claude' else 'gpt-6.2-sol'
+        model = 'claude-opus-5-6' if selected == 'claude' else 'gpt-6.2-sol'
     if role in {'ci-monitor', 'usage-monitor'}:
         model = 'claude-haiku-5-5' if selected == 'claude' else 'gpt-6-luna'
     assert agent['model'] == model and agent['runtime_id'] == 'runtime-' + selected, role
@@ -94,7 +93,7 @@ assert planner_roles == ['要件定義とタスク分割。新しい要望は最
 assert not {'demo-planner-owner', 'demo-' + ('codex' if selected == 'claude' else 'claude') + '-planner-owner'} & {a['name'] for a in agents.values()}
 pilots = json.loads((db / 'autopilots.json').read_text())
 assert len(pilots) == 3
-assert {p['assignee_id'] for p in pilots} == {agents[r]['id'] for r in ('security-reviewer', 'usage-monitor', 'dependabot-merger')}
+assert {p['assignee_id'] for p in pilots} == {agents[r]['id'] for r in (selected + '-security-reviewer', 'usage-monitor', 'dependabot-merger')}
 for pilot in pilots:
     triggers = json.loads((db / ('triggers-' + pilot['id'] + '.json')).read_text())
     assert len(triggers) == 1 and triggers[0]['kind'] == 'schedule'

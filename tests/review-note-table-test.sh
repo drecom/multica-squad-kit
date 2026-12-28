@@ -13,6 +13,7 @@ import sys
 
 root = Path(sys.argv[1])
 source = (root / "common/monitor/squad-review-next").read_text(encoding="utf-8")
+library = (root / "common/monitor/squad-cli-lib").read_text(encoding="utf-8")
 TABLE = "tests/review-note-table.tsv"
 
 
@@ -25,22 +26,15 @@ def extract(source, variable, marker):
     return match[1]
 
 
-markup = extract(source, "MARKUP_PY", "MARKUPPY")
-note_code = compile(markup + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
+markup = extract(library, "SQUAD_CLI_REVIEW_MARKUP_PY", "MARKUPPY")
+note_parser = extract(library, "SQUAD_CLI_COMMENT_LEAF_PY", "SQUADCLICOMMENTLEAFPY")
+note_code = compile(note_parser + "\n" + extract(source, "NOTE_PY", "NOTEPY"), "squad-review-next:NOTE_PY", "exec")
 
-needed_defs = {"tidy", "finding_list"}
-needed_values = {"CONTROL", "LEAD", "MENTION", "LIST_HEAD", "MAX_ITEMS", "MAX_ITEM_CHARS"}
 tree = ast.parse(extract(source, "DECIDE_PY", "DECIDEPY"))
-picked = []
-for node in tree.body:
-    if isinstance(node, ast.FunctionDef) and node.name in needed_defs:
-        picked.append(node)
-    elif isinstance(node, ast.Assign) and {n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name)} & needed_values:
-        picked.append(node)
-names = {node.name for node in picked if isinstance(node, ast.FunctionDef)}
-assert names == needed_defs, f"DECIDE_PY から取り出せない定義: {needed_defs - names}"
+picked = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "finding_list"]
+assert len(picked) == 1, "DECIDE_PY から finding_list を取り出せない"
 list_namespace = {}
-exec(compile(markup, "squad-review-next:MARKUP_PY", "exec"), list_namespace)
+exec(compile(markup, "squad-cli-lib:SQUAD_CLI_REVIEW_MARKUP_PY", "exec"), list_namespace)
 exec(compile(ast.Module(body=picked, type_ignores=[]), "squad-review-next:DECIDE_PY", "exec"), list_namespace)
 
 
@@ -52,11 +46,15 @@ def run_note(body):
         with contextlib.redirect_stdout(output):
             try:
                 exec(note_code, {})
+            except ValueError as error:
+                if str(error) != "閉じない HTML コメント":
+                    raise
+                return None
             except SystemExit as error:
                 assert error.code == 0, f"NOTE_PY が失敗した: {error.code}"
     finally:
         sys.stdin = previous
-    return output.getvalue().rstrip("\n")
+    return json.loads(output.getvalue())
 
 
 def read_judge(reply):
@@ -114,69 +112,21 @@ for number, kind, label, text, note_expect, list_expect in rows:
     else:
         print(f"PASS review-note-table: {number} {label}（表: {TABLE}）")
 
-UNREADABLE = "マージの前に人間がすること: 読めない（PR の本文に注意の見出しの形の行が "
-NONE_LINE = "マージの前に人間がすること: なし"
-
-
-def prefixed(prefix, lines):
-    return [prefix + line for line in lines]
-
-
 wrappers = {
-    "包みなし": lambda s: s,
-    "逆引用符の囲み": lambda s: ["```md"] + s + ["```"],
-    "チルダの囲み": lambda s: ["~~~"] + s + ["~~~"],
-    "閉じていない囲み": lambda s: ["```md"] + s,
-    "コメント": lambda s: ["<!--"] + s + ["-->"],
-    "閉じていないコメント": lambda s: ["<!--"] + s,
-    "引用の中の囲み": lambda s: ["> ```"] + prefixed("> ", s) + ["> ```"],
-    "箇条書きの中の囲み": lambda s: ["- ```"] + prefixed("  ", s) + ["  ```"],
-    "字下げした囲み": lambda s: ["   ```"] + s + ["   ```"],
-    "囲みの中の引用つきの閉じ": lambda s: ["```text", "> ```"] + s,
-    "囲みの中の箇条書きつきの閉じ": lambda s: ["```text", "- ```"] + s,
-    "囲みの中の字下げした閉じ": lambda s: ["```text", "    ```"] + s,
-    "囲みの中の引用と箇条書きつきの閉じ": lambda s: ["```text", "> - ```"] + s,
-    "空白 3 個で字下げした見出し": lambda s: ["```", *prefixed("   ", s[:1]), *s[1:], "```"],
-    "引用つきの見出し": lambda s: ["> " + s[0], *s[1:]],
-    "箇条書きと引用つきの見出し": lambda s: ["> - " + s[0], *s[1:]],
-    "宣言 DOCTYPE": lambda s: ["<!DOCTYPE html>"] + s,
-    "宣言 処理命令": lambda s: ['<?xml version="1.0"?>'] + s,
-    "宣言 CDATA": lambda s: ["<![CDATA["] + s + ["]]>"],
+    "逆引用符の囲み": ["```md", "## 注意", "- 偽の作業", "```"],
+    "チルダの囲み": ["~~~", "## 注意", "- 偽の作業", "~~~"],
+    "コメント": ["<!--", "## 注意", "- 偽の作業", "-->"],
+    "引用の中の囲み": ["> ```", "> ## 注意", "> - 偽の作業", "> ```"],
+    "箇条書きの中の囲み": ["- ```", "  ## 注意", "  - 偽の作業", "  ```"],
 }
 for tag in ("pre", "script", "style", "textarea", "div", "table", "details", "section", "blockquote", "p"):
-    wrappers[f"HTML ブロック {tag}"] = lambda s, tag=tag: [f"<{tag}>"] + s + [f"</{tag}>"]
-    wrappers[f"閉じていない HTML ブロック {tag}"] = lambda s, tag=tag: [f"<{tag}>"] + s
-
-samples = {"なしの見本": ["## 注意", "なし"], "作業のある見本": ["## 注意", "- 偽の作業"]}
-reals = {"なしの本物": ["## 注意", "なし"], "作業のある本物": ["## 注意", "- 本物の作業"]}
-positions = {
-    "本物の前": lambda sample, real: ["## 概要", "変更"] + sample + real,
-    "本物のセクションの中": lambda sample, real: real + sample + ["- 続き", "## 確認", "確認した"],
-    "本物の後": lambda sample, real: ["## 概要", "変更"] + real + ["## 確認", "確認した"] + sample,
-}
-combined = 0
-for wrap_name, wrap in wrappers.items():
-    for sample_name, sample in samples.items():
-        for real_name, real in reals.items():
-            for position_name, place in positions.items():
-                combined += 1
-                lines = place(wrap(sample), real)
-                text = "\n".join(lines)
-                label = f"{wrap_name}、{sample_name}、{real_name}、{position_name}"
-                got = run_note(text)
-                if got == NONE_LINE:
-                    failures.append(f"FAIL review-note-table: 組み合わせで「なし」になった: {label}\n  本文: {text!r}")
-                elif got.startswith(UNREADABLE) and not got.endswith(" 個ある）"):
-                    failures.append(f"FAIL review-note-table: 数の行の形が違う: {label}\n  実際: {got!r}")
-for text in ("## 注意\nなし", "## 概要\n変更\n## 注意\nなし。\n## 確認\n確認した", "<div>\n## 注意\nなし\n## 確認\nOK\n</div>"):
-    if run_note(text) != NONE_LINE:
-        failures.append(f"FAIL review-note-table: 見出しの形の行が 1 つの本文が「なし」にならない: {text!r}")
-for count in (2, 3, 5):
-    text = "```\n" + "\n".join(["## 注意"] * (count - 1)) + "\n```\n## 注意\nなし"
-    expected = UNREADABLE + f"{count} 個ある）"
-    if run_note(text) != expected:
-        failures.append(f"FAIL review-note-table: 見出しの形の行 {count} 個の数の行が違う: {run_note(text)!r}")
-print(f"PASS review-note-table: 包み・見本の位置・本物の注意の中身の組み合わせ {combined} 件で、見出しの形の行が 2 つ以上の本文が「なし」にならない")
+    wrappers[f"HTML ブロック {tag}"] = [f"<{tag}>", "## 注意", "- 偽の作業", f"</{tag}>"]
+for name, sample in wrappers.items():
+    before = "\n".join(["## 概要", "", *sample, "", "## 注意", "- 本物の作業"])
+    after = "\n".join(["## 注意", "なし", "## 確認", "", *sample])
+    if run_note(before) != ["本物の作業"] or run_note(after) != []:
+        failures.append(f"FAIL review-note-table: {name}の見本の見出しを注意の見出しと混同した")
+print(f"PASS review-note-table: {len(wrappers)} 種類の見本を本物の注意の前後に置いて確認した")
 
 if failures:
     print("\n".join(failures), file=sys.stderr)

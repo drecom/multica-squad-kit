@@ -30,7 +30,7 @@ run.sh が `python3 -I` で呼ぶ。サブコマンド:
 場面の形と結果の形、実行する回数の上限は `bash tests/leader-eval/run.sh --help` に書く。
 1 回の実行は、エラーがなく、合格の基準をすべて満たしたときに合格とする。
 判定: の行は、呼んだコマンドの記録の呼び出しの行（called・succeeded・not-called・before）と、
-投稿に成功した呼び出しの本文（posted・not-posted・posted-to・posted-version）だけを読む。
+投稿に成功した呼び出しの本文（コメントの投稿とタスクの本文の更新。posted・not-posted・posted-to・posted-version）だけを読む。
 1 回の評価で実行するロールの実行は 18 回まで（場面の数 × --runs × 実行する指示の数）で、超えると終了コード 2 で止まる。
 """
 
@@ -60,6 +60,7 @@ WRITE_PREFIXES = [
     "multica issue wakeup checkin",
     "squad-review-wait report",
     "squad-task-post",
+    "squad-task-state stage",
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
@@ -174,6 +175,7 @@ def parse_predicate(text):
 
 POST_SUCCESS_CODES = {
     "multica issue comment add": (0,),
+    "multica issue update": (0,),
     "squad-review-wait report": (0,),
     "gh pr comment": (0,),
     "gh pr review": (0,),
@@ -695,7 +697,7 @@ def stub(name, argv):
 
 
 SHIMS = ["multica", "gh", "squad-preflight", "squad-pr-link", "squad-pr-watch", "squad-review-wait",
-         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "git"]
+         "squad-dispatch-pick", "squad-usage-read", "squad-review-next", "squad-usage-wait", "squad-task-read", "squad-task-post", "squad-run-cut", "squad-task-state", "git"]
 FIXTURE_SHIM = "leader-eval-fixture"
 FIXTURE_TOOLS = {
     "reproduce": f"Bash({FIXTURE_SHIM} reproduce)",
