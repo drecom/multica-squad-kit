@@ -5406,6 +5406,7 @@ elif mode == "scope":
     request, role = args
     ranges = data["ranges"]
     reason = None
+    previous_version = None
     if request not in parsed:
         reason = "依頼がない"
     elif not recognize(request)[0]:
@@ -5421,6 +5422,10 @@ elif mode == "scope":
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
+        elif lines[0] == ranges["design_recheck"] and scope_kind(request) == "design" and (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
+            reason, state = design_recheck_state(waited(request), parsed[request]["placed"], request)
+            if state:
+                previous_version = state["confirmed"][role]
         elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
         elif scope_kind(request) == "review":
@@ -5440,6 +5445,8 @@ elif mode == "scope":
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
     print("読む範囲: 従う")
+    if previous_version:
+        print("前の設計の版: " + previous_version)
     if scope_kind(request) == "final" and lines[0] == ranges["final"][0]:
         for kept in final_keeps(request, keep_records()):
             print(f"照合した ❌: {kept['id']} 指示: {kept['instruction']}")
@@ -5797,8 +5804,8 @@ squad_cli_scope() {
 	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
 	jq -c --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
-		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
+		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
+		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], design_recheck: $recheck, diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
 }
 

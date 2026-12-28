@@ -263,6 +263,7 @@ tests/squad-review-wait-report-unreadable-pre-release-test.sh 9
 tests/squad-review-wait-report-unreadable-test.sh 12
 tests/squad-review-wait-retry-test.sh 36
 tests/squad-review-wait-scope-test.sh 68
+tests/squad-review-wait-scope-recheck-test.sh 60
 tests/squad-review-wait-status-test.sh 146
 tests/squad-run-cut-test.sh 51
 tests/squad-task-post-test.sh 7
