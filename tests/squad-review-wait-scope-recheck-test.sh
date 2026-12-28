@@ -75,7 +75,7 @@ for role in principal "$a" security; do
 done
 put "$now" "$all_diff" "$all_diff" "$all_diff"
 run_scope 0 "$follow"$'\n'"前の設計の版: ${version}" "$a" now
-echo 'PASS scope: 再確認の行は、待つロールのすべての前の結果に確認した設計の版があれば従い、前の依頼の設計の版を前の設計の版として出す（今の依頼の版は写さない）'
+echo 'PASS scope: 再確認の行は、待つロールのすべての前の結果に確認した設計の版があれば従い、前の依頼の設計の版を前の設計の版として出す（今の依頼の設計の版は写さない）'
 
 put "$now" "$all_whole" "$all_whole" -
 for role in principal "$a" security; do
@@ -106,7 +106,7 @@ for wrong in "設計を読んだ範囲: ${version}" "設計を読んだ範囲: �
 done
 put "$now" "$all_whole" "$all_whole" "  $all_whole"
 run_scope 1 "$(refuse "$(lacking security)")" principal now
-echo 'PASS scope: 確認した設計の版がない前の結果（版が違う・行なし・バージョンの不一致・2 つ以上・形の違い・字下げ）が 1 ロールでもあれば従わない'
+echo 'PASS scope: 確認した設計の版がない前の結果（確認できなかったとの行・行なし・バージョンの不一致・2 つ以上・形の違い・字下げ）が 1 ロールでもあれば従わない'
 
 previous_without=$(previous_request "$version" | grep -v '^設計の版:')
 for variant in "$previous_without" "$(previous_request "$version" | sed 's/^設計の版:.*/設計の版: 0123456789AB/')" "$(previous_request "$version"; printf '\n設計の版: %s' "$older")"; do
