@@ -1083,6 +1083,10 @@ report_with_body() {
 		build_result_body "$file" "$round_id" "$body" || return 1
 		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
 	fi
+	if ! problem=$(squad_cli_check_design_read "$comments" "$leaders" "$round_id" "$role" <"$body"); then
+		printf '結果は投稿していません。投稿する本文に、読める返事の行が足りません。\n%s\n' "$problem" >&2
+		return 1
+	fi
 	local posted post_status=0
 	posted=$(squad_cli_reply_post "$issue" "$parent" "$body" "$@") || post_status=$?
 	saved=$(print_post "$post_status" "$posted") || {

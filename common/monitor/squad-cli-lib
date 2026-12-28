@@ -5126,6 +5126,48 @@ def design_recheck_state(roles, request_lines, before=None):
     return None, {"round": previous, "version": version, "confirmed": confirmed}
 
 
+DESIGN_READ_FORMS = re.compile(
+    r"設計を読んだ範囲: (?:(全体|\u7248が違う) ([0-9a-f]{12})|(差分|差分と全体) ([0-9a-f]{12})\.\.([0-9a-f]{12}))"
+)
+
+
+def design_read_problem(request, role, result_lines, recheck_line):
+    if request not in parsed or not recognize(request)[0]:
+        return None
+    if not (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
+        return None
+    if role not in waited(request):
+        return "待つロールにいない"
+    found = [line for line in result_lines if line.startswith("設計を読んだ範囲:")]
+    if not found:
+        return "行がない"
+    if len(found) > 1:
+        return "行が 2 つ以上ある"
+    matched = DESIGN_READ_FORMS.fullmatch(found[0])
+    if not matched:
+        return "行の形が違う"
+    version = design_version_of(parsed[request]["placed"])
+    if version is None:
+        return "依頼に設計の版の行がない"
+    kind = matched.group(1) or matched.group(3)
+    seen = matched.group(2) or matched.group(5)
+    if seen != version:
+        return "今の設計の版が依頼の設計の版と違う"
+    found_mark = mark_line(result_lines)
+    if kind in ("差分", "\u7248が違う") and (found_mark is None or found_mark.group(1) != "❌"):
+        return f"{kind}は ❌ のときだけ返せる"
+    if kind in ("差分", "差分と全体"):
+        ranges = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
+        if ranges != [recheck_line]:
+            return "前の回からの差分で読む回でない"
+        reason, state = design_recheck_state(waited(request), parsed[request]["placed"], request)
+        if reason:
+            return reason
+        if state["confirmed"][role] != matched.group(4):
+            return "前の設計の版が、前の回に確認した設計の版と違う"
+    return None
+
+
 def notice_problems(r, trigger=None):
     return [entry for entry in uncounted_list(r, trigger) if entry["kind"] != "info"]
 
@@ -5642,6 +5684,14 @@ elif mode == "check_report":
         print("欠けた行: " + "、".join(gaps))
         sys.exit(1)
     print("ok")
+elif mode == "check_design_read":
+    request, role = args
+    placed, _, _, _ = parse(data["body"])
+    problem = design_read_problem(request, role, placed, data["ranges"]["design_recheck"])
+    if problem:
+        print(f"欠けた行: 設計を読んだ範囲（{problem}）")
+        sys.exit(1)
+    print("ok")
 elif mode == "check_notice":
     squad_id, trigger = args
     record, reason = read_notice(trigger, squad_id, results_by_execution())
@@ -5807,6 +5857,15 @@ squad_cli_scope() {
 		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
 		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], design_recheck: $recheck, diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
+}
+
+squad_cli_check_design_read() {
+	local comments=$1 leaders=$2 request=$3 role=$4
+	local viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
+	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
+	jq -Rs --slurpfile comments <(printf '%s' "$comments") --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
+		'{body: ., comments: $comments[0], leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {design_recheck: $recheck}}' \
+		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_design_read "$request" "$role"
 }
 
 squad_cli_read_roster_for_caller() {
