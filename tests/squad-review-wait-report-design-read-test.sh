@@ -77,7 +77,7 @@ for mark in '✅' '⚠️'; do
 		accept "$a"
 	done
 done
-echo 'PASS report: 設計の見直しの回の結果は、4 つの形の行を 1 つだけ持てば投稿する。差分と版が違うは ❌ のときだけ'
+echo 'PASS report: 設計の見直しの回の結果は、4 つの形の行を 1 つだけ持てば投稿する。差分と確認できなかったとの行は ❌ のときだけ'
 
 write_result '❌'
 refuse "$a" '行がない'
@@ -112,7 +112,7 @@ for mark in '✅' '⚠️'; do
 	write_result "$mark" "$mismatch_line"
 	refuse "$a" "${mismatch}は ❌ のときだけ返せる"
 done
-echo 'PASS report: ✅ か ⚠️ の結果に、差分か版が違うの行があれば投稿しない'
+echo 'PASS report: ✅ か ⚠️ の結果に、差分か確認できなかったとの行があれば投稿しない'
 
 put "$now_request" security
 write_result '❌' "$whole"
@@ -123,7 +123,7 @@ write_result '❌' "$both_line"
 refuse principal '前の回にロール security の結果がない'
 write_result '❌' "$mismatch_line"
 accept "$a"
-echo 'PASS report: 前の回がそろっていなければ差分は投稿せず、全体と版が違うは投稿する'
+echo 'PASS report: 前の回がそろっていなければ差分は投稿せず、全体と確認できなかったとの行は投稿する'
 
 put "$(current_request "$newer" "$design")"
 write_result '❌' "$whole"
