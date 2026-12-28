@@ -95,7 +95,7 @@ MOCK
 chmod +x "$test_dir/bin/claude" "$test_dir/bin/codex"
 : >"$test_dir/claude.err"
 echo 0 >"$test_dir/claude.status"
-echo '2.1.322 (Claude Code)' >"$test_dir/claude-version"
+echo '2.1.354 (Claude Code)' >"$test_dir/claude-version"
 echo 0 >"$test_dir/claude-auth.status"
 claude_auth() {
 	echo "$1" >"$test_dir/claude-auth.status"
@@ -224,7 +224,7 @@ login_reset() {
 		"$test_dir/claude-auth-hang" "$test_dir/codex-login-hang"
 	: >"$test_dir/runtime-calls"; : >"$test_dir/login-calls"
 	echo "$usage_zero" >"$test_dir/claude.json"; echo 0 >"$test_dir/claude.status"
-	echo '2.1.322 (Claude Code)' >"$test_dir/claude-version"
+	echo '2.1.354 (Claude Code)' >"$test_dir/claude-version"
 	rm -f "$test_dir/claude-version.status"
 	claude_auth 0 '{"loggedIn":true,"authMethod":"claude.ai","email":"fake.person@example.invalid","orgName":"Fake Org Inc"}'
 	codex_login 0 'Logged in using ChatGPT'

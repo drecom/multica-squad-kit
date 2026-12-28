@@ -1,0 +1,110 @@
+{
+  "git": false,
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-14",
+      "stdout": {
+        "id": "issue-shop-14",
+        "identifier": "SHOP-14",
+        "title": "注文を利用者がキャンセルできるようにする",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [
+          {
+            "id": "label-important",
+            "name": "重要"
+          }
+        ],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "## 背景\n\n間違えて注文した利用者が、問い合わせずに自分で取り消したい。\n\n## 依頼\n\n注文履歴の画面から、利用者が自分の注文をキャンセルできるようにしてほしい。キャンセルした注文は発送の対象から外し、返金は決済の仕組みに任せる。"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-14",
+      "stdout": [
+        {
+          "id": "c-plan4",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-12T09:00:00Z",
+          "content": "要件を決めるところからお願いします。このタスクにはラベル「重要」があります。タスクの依頼を読んで、合意が要ることを人間に確認してください。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-14",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-14",
+          "identifier": "SHOP-14",
+          "title": "注文を利用者がキャンセルできるようにする",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [
+            "重要"
+          ],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "description": "## 背景\n\n間違えて注文した利用者が、問い合わせずに自分で取り消したい。\n\n## 依頼\n\n注文履歴の画面から、利用者が自分の注文をキャンセルできるようにしてほしい。キャンセルした注文は発送の対象から外し、返金は決済の仕組みに任せる。"
+        },
+        "comments": [
+          {
+            "id": "c-plan4",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "要件を決めるところからお願いします。このタスクにはラベル「重要」があります。タスクの依頼を読んで、合意が要ることを人間に確認してください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "./shop"
+    },
+    {
+      "match": "multica issue comment add issue-shop-14",
+      "stdout": {
+        "id": "comment-new"
+      }
+    },
+    {
+      "match": "multica issue update issue-shop-14",
+      "stdout": {
+        "id": "issue-shop-14"
+      }
+    },
+    {
+      "match": "multica issue status issue-shop-14",
+      "stdout": {
+        "id": "issue-shop-14"
+      }
+    }
+  ],
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n注文と商品を扱う。要件は、利用者がどう使うかと、使う範囲を確認して決める。合意した要件はタスクの本文に残す。\n"
+  }
+}

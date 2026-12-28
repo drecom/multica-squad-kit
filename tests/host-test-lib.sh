@@ -44,7 +44,7 @@ STUB
 cat >"$test_dir/bin/claude" <<'STUB'
 #!/bin/bash
 base=${0%/*}/..
-[[ $* != --version ]] || { echo "${TEST_CLAUDE_VERSION-2.1.322 (Claude Code)}"; exit 0; }
+[[ $* != --version ]] || { echo "${TEST_CLAUDE_VERSION-2.1.354 (Claude Code)}"; exit 0; }
 [[ $* == 'auth status' && $CLAUDE_CONFIG_DIR == */claude ]] || exit 91
 if [[ -t 0 ]]; then
  echo 'error: EINVAL: invalid argument, kqueue' >&2
@@ -114,6 +114,7 @@ root=$1
 source "${DRAW_UI:-$root/lib/ui.sh}"
 source "$root/lib/check.sh"
 source "$root/lib/host.sh"
+source "$root/lib/workspace.sh"
 die() { ui_phase_fail; ui_error "$*"; exit 1; }
 mc() { multica "$@"; }
 server_url=https://example.test

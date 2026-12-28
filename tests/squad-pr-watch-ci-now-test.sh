@@ -17,8 +17,9 @@ jq --slurpfile base "$test_dir/run-prototype.json" -n '[$base[0] + {agent_id:"or
 	$base[0] + {agent_id:"monitor",status:"running"}]' >"$test_dir/runs.json"
 check_now $'/note\nCI abcdef0: 失敗あり'
 assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\nCI の失敗を検出しました。\n"))
-	and (.[0].body | contains("mention://") | not) and (.[0].body | contains("- CI / test\n- external\n"))
+	and (.[0].body | contains("mention://") | not) and (.[0].body | contains("成果物: 添付 ci-monitor-failed-checks.txt"))
 	and (.[0].args | index("--parent") as $i | .[$i+1] == "trigger-comment")' "$test_dir/posted.jsonl"
+printf '失敗したチェック:\n- CI / test\n- external\n' | diff - "$test_dir/posted-attachment.txt"
 [[ $(metadata_writes) == 0 && ! -s $test_dir/wakeups.jsonl ]]
 assert_jq -s 'map(select(.[0:2] == ["squad","list"])) | length == 1' "$test_dir/calls.jsonl"
 check_now $'/note\nCI abcdef0: 失敗は知らせ済み'

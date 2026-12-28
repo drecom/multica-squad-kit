@@ -61,6 +61,10 @@
     {
       "name": "coalesced_comment_ids-absent",
       "count": 70
+    },
+    {
+      "name": "failure_reason-absent",
+      "count": 70
     }
   ],
   "issue-wakeups": [
@@ -307,6 +311,13 @@
     {
       "name": "codex",
       "count": 2
+    }
+  ],
+  "skill-get-content": [
+    {
+      "name": "element",
+      "count": 1,
+      "scope": "2026-12-22 の追加採取（1 つのスキル）"
     }
   ]
 }

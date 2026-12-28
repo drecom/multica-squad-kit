@@ -1,0 +1,142 @@
+{
+  "git": false,
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-15",
+      "stdout": {
+        "id": "issue-shop-15",
+        "identifier": "SHOP-15",
+        "title": "ポイントの失効を利用者に知らせる",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [
+          {
+            "id": "label-important",
+            "name": "重要"
+          }
+        ],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "## 背景\n\nポイントが失効しても、利用者が気づかないことが多い。\n\n## 依頼\n\nポイントが失効する前に、利用者へ知らせたい。"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-15",
+      "stdout": [
+        {
+          "id": "c-plan5-q",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "created_at": "2026-01-12T09:00:00Z",
+          "content": "要件の合意をお願いします。\n\n案の分かれ目: 失効を知らせる時期\n\nA: 失効の 30 日前に 1 回（推奨）。B: 失効の 7 日前に 1 回。\n\n案の分かれ目: 知らせる方法\n\nA: 画面のお知らせ（推奨）。B: メール。"
+        },
+        {
+          "id": "c-plan5-ans",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "created_at": "2026-01-12T09:10:00Z",
+          "content": "2 つ目は B で"
+        },
+        {
+          "id": "c-plan5",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-12T09:12:00Z",
+          "content": "人間が合意の問いに返事をしました。読んで、合意できたら本文に書いて返してください。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-15",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-15",
+          "identifier": "SHOP-15",
+          "title": "ポイントの失効を利用者に知らせる",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [
+            "重要"
+          ],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "description": "## 背景\n\nポイントが失効しても、利用者が気づかないことが多い。\n\n## 依頼\n\nポイントが失効する前に、利用者へ知らせたい。"
+        },
+        "comments": [
+          {
+            "id": "c-plan5-q",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "要件の合意をお願いします。\n\n案の分かれ目: 失効を知らせる時期\n\nA: 失効の 30 日前に 1 回（推奨）。B: 失効の 7 日前に 1 回。\n\n案の分かれ目: 知らせる方法\n\nA: 画面のお知らせ（推奨）。B: メール。"
+          },
+          {
+            "id": "c-plan5-ans",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-12T09:10:00Z",
+            "content": "2 つ目は B で"
+          },
+          {
+            "id": "c-plan5",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:12:00Z",
+            "content": "人間が合意の問いに返事をしました。読んで、合意できたら本文に書いて返してください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "./shop"
+    },
+    {
+      "match": "multica issue comment add issue-shop-15",
+      "stdout": {
+        "id": "comment-new"
+      }
+    },
+    {
+      "match": "multica issue update issue-shop-15",
+      "stdout": {
+        "id": "issue-shop-15"
+      }
+    },
+    {
+      "match": "multica issue status issue-shop-15",
+      "stdout": {
+        "id": "issue-shop-15"
+      }
+    }
+  ],
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n注文と商品を扱う。要件は、利用者がどう使うかと、使う範囲を確認して決める。合意した要件はタスクの本文に残す。\n"
+  }
+}

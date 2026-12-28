@@ -57,10 +57,15 @@ for line in "CI ${sha}: 判断が要る結果あり（CANCELLED 1 件）" "CI ${
 	expect_merge_with_ci_at_top "$line"
 	[[ $(posted_body) == *'マージの依頼: '* ]] || fail "マージの依頼を書いていない: $(posted_body)"
 	[[ $(posted_body) != *'マージの前の CI の待ち:'* ]] || fail "待ちの記録を書いている: $(posted_body)"
-	[[ $(grep -c '判断が要る結果あり' <<<"$(posted_body)") == 1 ]] || fail "判断が要る結果ありの行が 1 回でない: $(posted_body)"
+	[[ $(grep -c '^CI .*判断が要る結果あり' <<<"$(posted_body)") == 1 ]] || fail "判断が要る結果ありの行が 1 回でない: $(posted_body)"
 	[[ $(<"$test_dir/out") != *'修正'* ]] || fail "修正へ回している: $(<"$test_dir/out")"
 	expect_call_lacks pr-watch-calls ci-wait-clear
 	expect_call_has pr-watch-calls 'conflicts test-issue --leader orchestrator'
+	[[ $(posted_body) == *'待って。CI を再実行してからマージ'* && $(posted_body) == *'<th scope="row">CI</th>'* ]] ||
+		fail '判断表に CI の再実行の推奨がない'
+	case $line in
+	*'CANCELLED 1 件'*) [[ $(posted_body) == *'<th scope="row">CI</th><td>取り消し 1 件</td>'* ]] || fail '判断表に取り消し 1 件がない' ;;
+	esac
 done
 echo 'PASS review-next-decide: CI が判断が要る結果ありなら、修正へ回さず、その行を冒頭の 1 行の直下に置いてマージの依頼を 1 回書く'
 

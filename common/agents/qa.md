@@ -3,7 +3,7 @@ name: "{{project_key}}-qa-{{member_key}}"
 description: E2E のテストケースを作って実行し、結果を記録してバグのタスクを出す
 role: E2E テスト。レビューが通った PR を、起動したアプリで確認する
 <!-- IF runtime-claude -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 <!-- ELSE -->
 model: gpt-6.2-sol
 <!-- ENDIF -->

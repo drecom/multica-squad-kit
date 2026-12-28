@@ -26,9 +26,10 @@ for status in none completed failed cancelled; do
 	assert_jq -s 'length == 1 and (.[0].body | startswith("head: abcdef0\nCI の失敗を検出しました。\n"))
 		and (.[0].body | contains("[@Demo-Test](mention://squad/test-squad)"))
 		and (.[0].body | contains("mention://agent/") | not)
-		and (.[0].body | contains("- CI / test\n- external\n"))
+		and (.[0].body | contains("成果物: 添付 ci-monitor-failed-checks.txt"))
 		and (.[0].body | contains("cancelled") | not)
 		and (.[0].args | index("--parent") as $i | .[$i+1] == "ci-thread")' "$test_dir/posted.jsonl"
+	printf '失敗したチェック:\n- CI / test\n- external\n' | diff - "$test_dir/posted-attachment.txt"
 	check_ci $'/note\nCI abcdef0: 失敗は知らせ済み'
 	check_held ''
 	assert_jq -s 'length == 1' "$test_dir/posted.jsonl"
@@ -112,7 +113,8 @@ set_checks '[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"TIMED_O
 	{"__typename":"StatusContext","state":"FAILURE","context":"ctx"},
 	{"__typename":"CheckRun","status":"IN_PROGRESS","conclusion":"FAILURE","workflowName":"CI","name":"running"}]'
 check_ci $'/note\nCI abcdef0: 失敗をリーダーに知らせた'
-assert_jq -s 'length == 1 and (.[0].body | contains("- CI / a\n- b\n- ctx\n")) and (.[0].body | contains("running") | not)' "$test_dir/posted.jsonl"
+assert_jq -s 'length == 1 and (.[0].body | contains("成果物: 添付 ci-monitor-failed-checks.txt"))' "$test_dir/posted.jsonl"
+printf '失敗したチェック:\n- CI / a\n- b\n- ctx\n' | diff - "$test_dir/posted-attachment.txt"
 echo 'PASS ci-check: TIMED_OUT・STARTUP_FAILURE・StatusContext の FAILURE を失敗として名前つきで知らせ、実行中は数えない'
 
 reset_fixture

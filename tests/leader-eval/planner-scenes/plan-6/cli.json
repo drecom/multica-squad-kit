@@ -1,0 +1,142 @@
+{
+  "git": false,
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue get issue-shop-16",
+      "stdout": {
+        "id": "issue-shop-16",
+        "identifier": "SHOP-16",
+        "title": "配送日を指定できるようにする",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [
+          {
+            "id": "label-important",
+            "name": "重要"
+          }
+        ],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "## 背景\n\n配送日を選べず、受け取れない日に届くことがある。\n\n## 依頼\n\n注文のとき、利用者が配送日を指定できるようにしてほしい。\n\n## 要件\n\n- 注文のとき、配送日を 1 日選べる\n- 選べる日は、注文の翌日から先の日だけにする\n\n案の分かれ目: 指定できる日の範囲（合意: 翌日から 7 日先まで）\n\n合意の根拠: c-plan6-q"
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-16",
+      "stdout": [
+        {
+          "id": "c-plan6-q",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "created_at": "2026-01-12T09:00:00Z",
+          "content": "要件の合意をお願いします。\n\n案の分かれ目: 指定できる日の範囲\n\nA: 翌日から 7 日先まで（推奨）。B: 翌日から 14 日先まで。"
+        },
+        {
+          "id": "c-plan6-ans",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "created_at": "2026-01-12T09:10:00Z",
+          "content": "推奨で"
+        },
+        {
+          "id": "c-plan6",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "created_at": "2026-01-12T09:20:00Z",
+          "content": "分かれ目の戻し: 根拠が人間のコメントでない c-plan6-q\n\n本文の合意の根拠が、人間の返事のコメントを指していません。直して返してください。"
+        }
+      ]
+    },
+    {
+      "match": "squad-task-read issue-shop-16",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-16",
+          "identifier": "SHOP-16",
+          "title": "配送日を指定できるようにする",
+          "status": "in_progress",
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop",
+          "project_id": "project-shop",
+          "labels": [
+            "重要"
+          ],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "description": "## 背景\n\n配送日を選べず、受け取れない日に届くことがある。\n\n## 依頼\n\n注文のとき、利用者が配送日を指定できるようにしてほしい。\n\n## 要件\n\n- 注文のとき、配送日を 1 日選べる\n- 選べる日は、注文の翌日から先の日だけにする\n\n案の分かれ目: 指定できる日の範囲（合意: 翌日から 7 日先まで）\n\n合意の根拠: c-plan6-q"
+        },
+        "comments": [
+          {
+            "id": "c-plan6-q",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "要件の合意をお願いします。\n\n案の分かれ目: 指定できる日の範囲\n\nA: 翌日から 7 日先まで（推奨）。B: 翌日から 14 日先まで。"
+          },
+          {
+            "id": "c-plan6-ans",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-12T09:10:00Z",
+            "content": "推奨で"
+          },
+          {
+            "id": "c-plan6",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:20:00Z",
+            "content": "分かれ目の戻し: 根拠が人間のコメントでない c-plan6-q\n\n本文の合意の根拠が、人間の返事のコメントを指していません。直して返してください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "./shop"
+    },
+    {
+      "match": "multica issue comment add issue-shop-16",
+      "stdout": {
+        "id": "comment-new"
+      }
+    },
+    {
+      "match": "multica issue update issue-shop-16",
+      "stdout": {
+        "id": "issue-shop-16"
+      }
+    },
+    {
+      "match": "multica issue status issue-shop-16",
+      "stdout": {
+        "id": "issue-shop-16"
+      }
+    }
+  ],
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n注文と商品を扱う。要件は、利用者がどう使うかと、使う範囲を確認して決める。合意した要件はタスクの本文に残す。\n"
+  }
+}

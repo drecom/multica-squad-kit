@@ -12,7 +12,7 @@ complete_project() {
 	jq -e 'type=="array" and all(.[]; (.id|type=="string" and length>0) and (.name|type=="string"))' >/dev/null <<<"$agents" || die 'エージェント一覧の応答が不正です。'
 	jq -e 'type=="array" and all(.[]; type=="string" and length>0)' >/dev/null <<<"$member_ids" || die '選んだ人間の ID が不正です。'
 	managed='{}'
-	for role in $template_roles planner; do
+	for role in $template_roles planner code-reviewer ux-reviewer security-reviewer performance-reviewer; do
 		name=$project_key-$role-$member_key
 		project_named "$agents" name "$name"
 		current=$(jq -c '.[0] // empty' <<<"$matches")
@@ -56,7 +56,7 @@ complete_project() {
 			mc squad member add "$squad_id" --member-id "$person" --type member --role member --output json >/dev/null || die '人間をスクワッドに追加できませんでした。'
 		fi
 	done < <(jq -r 'unique[]' <<<"$member_ids")
-	for role in $template_roles planner; do
+	for role in $template_roles planner code-reviewer ux-reviewer security-reviewer performance-reviewer; do
 		current=$(jq -c --arg role "$role" '.[$role] // empty' <<<"$managed")
 		[[ -n $current ]] || continue
 		wanted=''

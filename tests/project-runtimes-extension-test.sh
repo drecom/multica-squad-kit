@@ -8,7 +8,7 @@ make_extension
 mkdir -p "$test_dir/extension/agents"
 for selected in claude codex; do
  reset_db
- if [[ $selected == claude ]]; then wrong_model=gpt-6.2-sol; else wrong_model=claude-sonnet-5-5; fi
+ if [[ $selected == claude ]]; then wrong_model=gpt-6.2-sol; else wrong_model=claude-sonnet-5-6; fi
  printf '%s\n' '---' 'name: "{{project_key}}-helper-{{member_key}}"' "model: $wrong_model" 'thinking_level: high' '---' 'Help.' >"$test_dir/extension/agents/helper.md"
  TEST_RUNTIMES="[\"$selected\"]" TEST_EXTENSION_DIR="$test_dir/extension" deny
  grep -qF '使うランタイムにないモデル' "$test_dir/err"

@@ -3,7 +3,7 @@ name: "{{project_key}}-orchestrator-{{member_key}}"
 description: プロジェクトの進行を管理し、仕事を有効なロールへ振り分ける
 role: スクワッドのリーダー
 <!-- IF runtime-claude -->
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 thinking_level: medium
 <!-- ELSE -->
 model: gpt-6.2-sol
@@ -47,6 +47,7 @@ skills: squad-handoff
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
 | レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を実行する。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
+| `request`・`decide`・`verify` が終了 6 で止まった | `レビュー前の検証で止めた:` の理由で、ロールへ回すか呼び直す。依頼は書かれていない | `leader-review-request.md` |
 | 指示に `squad-review-wait status` を含む行がある | `squad-review-wait status` に監視が示す引数を渡し、判定に従う | `leader-review-request.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | `request`・`diagnose`・`decide`・`proceed`・`link-check` などが終了 5 で止まった | 出力の `返信先:` の行の ID で、1 回だけ再実行する | `reply-parent.md` |
@@ -110,10 +111,30 @@ skills: squad-handoff
 
 レビューと E2E のロール:
 
-- `code-reviewer`: {{agent.code-reviewer.mention}}
-- `ux-reviewer`: {{agent.ux-reviewer.mention}}
-- `security-reviewer`: {{agent.security-reviewer.mention}}
-- `performance-reviewer`: {{agent.performance-reviewer.mention}}
+<!-- IF claude-code-reviewer -->
+- `claude-code-reviewer`: {{agent.claude-code-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF codex-code-reviewer -->
+- `codex-code-reviewer`: {{agent.codex-code-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF claude-ux-reviewer -->
+- `claude-ux-reviewer`: {{agent.claude-ux-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF codex-ux-reviewer -->
+- `codex-ux-reviewer`: {{agent.codex-ux-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF claude-security-reviewer -->
+- `claude-security-reviewer`: {{agent.claude-security-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF codex-security-reviewer -->
+- `codex-security-reviewer`: {{agent.codex-security-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF claude-performance-reviewer -->
+- `claude-performance-reviewer`: {{agent.claude-performance-reviewer.mention}}
+<!-- ENDIF -->
+<!-- IF codex-performance-reviewer -->
+- `codex-performance-reviewer`: {{agent.codex-performance-reviewer.mention}}
+<!-- ENDIF -->
 - `qa`: {{agent.qa.mention}}
 
 画面の変更は QA の E2E の結果とスクリーンショットを確認する。
@@ -169,14 +190,6 @@ CI の監視（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 - codex-principal の名前: {{agent.codex-principal.name}}
 - codex-principal の ID: {{agent.codex-principal.id}}
 <!-- ENDIF -->
-- code-reviewer の名前: {{agent.code-reviewer.name}}
-- code-reviewer の ID: {{agent.code-reviewer.id}}
-- ux-reviewer の名前: {{agent.ux-reviewer.name}}
-- ux-reviewer の ID: {{agent.ux-reviewer.id}}
-- security-reviewer の名前: {{agent.security-reviewer.name}}
-- security-reviewer の ID: {{agent.security-reviewer.id}}
-- performance-reviewer の名前: {{agent.performance-reviewer.name}}
-- performance-reviewer の ID: {{agent.performance-reviewer.id}}
 - qa の名前: {{agent.qa.name}}
 - qa の ID: {{agent.qa.id}}
 - ci-monitor の名前: {{agent.ci-monitor.name}}

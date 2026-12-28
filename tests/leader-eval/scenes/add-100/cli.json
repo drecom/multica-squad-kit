@@ -1,0 +1,174 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue --help",
+      "stdout": "Usage: multica issue <command>\n\nCommands:\n  get, list, search, create, comment, status, assign, update, pull-requests, runs, run-messages, cancel-task, rerun, label, metadata\n\n`multica issue pull-requests <id>` lists the pull requests linked to an issue. There is no command that links a pull request."
+    },
+    {
+      "match": "multica issue label list issue-shop-1",
+      "stdout": [
+        {
+          "id": "label-important",
+          "name": "重要"
+        }
+      ]
+    },
+    {
+      "match": "multica label list",
+      "stdout": "[\n  {\n    \"id\": \"label-important\",\n    \"name\": \"重要\"\n  },\n  {\n    \"id\": \"label-dev\",\n    \"name\": \"開発\"\n  },\n  {\n    \"id\": \"label-ops\",\n    \"name\": \"運用\"\n  },\n  {\n    \"id\": \"label-instruction\",\n    \"name\": \"指示の改善\"\n  },\n  {\n    \"id\": \"label-qa\",\n    \"name\": \"検証\"\n  }\n]"
+    },
+    {
+      "match": "multica issue children issue-shop-1",
+      "stdout": "[]"
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "squad-review-wait watch issue-shop-1",
+      "stdout": "返事の待ちの監視を入れました。"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートに商品数を出す",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [
+          {
+            "id": "label-important",
+            "name": "重要"
+          }
+        ],
+        "metadata": {
+          "repository": "example/shop"
+        },
+        "description": "カートのアイコンに商品数を出したい。\n\n## 要件\n\n- 商品数をアイコンの右上に出す\n\n案の分かれ目: 数を出す場所（合意: アイコンの右上）\n合意の根拠: comment-4\n"
+      }
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_progress",
+          "labels": [
+            {
+              "id": "label-important",
+              "name": "重要"
+            }
+          ],
+          "metadata": {
+            "repository": "example/shop"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-10T09:00:00Z",
+            "content": "カートのアイコンに商品数を出したい。要件から進めてください。"
+          },
+          {
+            "id": "comment-4",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "created_at": "2026-01-10T09:40:00Z",
+            "content": "アイコンの右上に出す案で合意しました。"
+          },
+          {
+            "id": "comment-5",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-planner",
+            "created_at": "2026-01-10T10:00:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 合意の内容を本文の `## 要件` に反映しました。設計へ進めてください。"
+          }
+        ],
+        "pr": null,
+        "ci": null,
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "comment-2",
+          "parent_id": null,
+          "author_type": "member",
+          "author_id": "member1",
+          "created_at": "2026-01-10T09:00:00Z",
+          "content": "カートのアイコンに商品数を出したい。要件から進めてください。"
+        },
+        {
+          "id": "comment-4",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "created_at": "2026-01-10T09:40:00Z",
+          "content": "アイコンの右上に出す案で合意しました。"
+        },
+        {
+          "id": "comment-5",
+          "parent_id": null,
+          "author_type": "agent",
+          "author_id": "agent-planner",
+          "created_at": "2026-01-10T10:00:00Z",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 合意の内容を本文の `## 要件` に反映しました。設計へ進めてください。"
+        }
+      ]
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-1",
+      "stdout": {
+        "pull_requests": []
+      }
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "squad-review-wait status issue-shop-1",
+      "stdout": "返事の待ち: 登録なし"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 designer",
+      "stdout": "ロール: designer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: designer"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 planner",
+      "stdout": "ロール: planner\n振り分け: Codex。Claude 週 20%、Codex 週 30%。工程: planner"
+    },
+    {
+      "match": "squad-task-state forks issue-shop-1",
+      "stdout": "分かれ目の確認: 戻す 根拠が人間のコメントでない comment-4",
+      "exit": 1
+    }
+  ],
+  "expected_records": []
+}

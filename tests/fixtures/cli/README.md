@@ -40,9 +40,13 @@ bash tests/capture-cli-fixtures.sh --write-samples tmp/採取した応答 <タ�
 
 `skill-get.json` は、2026-12-03 に CLI 0.7.0 で、1 つのタスクのエージェントに付いた 2 つのスキルから `multica skill get <スキル> --output json` で追加採取した。1 つは取り込み元が GitHub の `squad-handoff`（v1.4.0、補助ファイル 29 件）、もう 1 つは取り込み元も補助ファイルもない `squadkit-verify` である。`--with-content` を付けないので、応答に本文と補助ファイルの中身はなく、中身のハッシュ `content_hash` と補助ファイルの `path` がある。保存するのは契約の検証に必要なキー（`id`・`name`・`content_hash`・`config.origin` の `type` と `source_url`・補助ファイルの `path` と `content_hash`）だけで、取り込み元の URL は `https://example.invalid/skill-source`、補助ファイルの `path` は `references/fixture-<番号>.md` の固定値にしてある。スキルの設定は書き手が決めるので、URL やパスに非公開の値が入りうるため。スキルの ID は `fixture-skill-id-` で始め、ほかの見本の ID とは比較しない。`agent-get` の `skills`（`id`・`name`）は、保存済みの実物の見本が元から持つ欄のため採り直していない。Multica が常に返す欄は、欠けた形を実物から採れないので、`CAPTURE.json` に「見本なし」を記録した。採取のコマンドは約束から組み立てるため、`capture-cli-fixtures.sh` でも対象になる。
 
+`skill-get-content.json` は、2026-12-22 に CLI 0.14.0 で、1 つのスキルから `multica skill get <スキル> --with-content --output json` で追加採取した。保存するのは契約が読む `id`・`name`・`content` だけで、`content`（スキルの本文）は `fixture` に置き換えている。本文の読み方は、テストが本文を組み立てて確認する。この応答には `content_hash` がないので、`skill-get` の見本とは別の約束にしている。採取のコマンドは約束から組み立てるため、`capture-cli-fixtures.sh` でも対象になる。
+
 `issue-list-all.json` は、2026-11-17 に CLI 0.7.0 で、絞り込みのない `multica issue list --limit 100 --offset 0 --output json` から追加採取した（その後、約束のコマンドに `--sort created_at --direction asc` を足した。応答の鍵と形は同じなので、見本は採り直していない）。実物の応答は全件（採取時は 94 件）を返して大きいので、要素の見本は選んだ 1 件だけを残し、`total` などほかの鍵は実物のままにした。`last_activity_at` を欠く実物と、`has_more` が真の実物は採れず、「見本なし」を `CAPTURE.json` に記録した。採取のコマンドは約束から組み立てるため、`capture-cli-fixtures.sh` でも対象になる。
 
 `issue-runs.json` の 3 件目の実行（`coalesced_comment_ids` を持つもの）は、2026-12-15 に 1 件目の実行（`kind` が `comment`）を写し、`id`・`delivered_comment_ids` を置き換えて `coalesced_comment_ids` を足した合成の見本である。Multica は、まとめて届いたコメントのない実行ではこの欄を返さず、採取したタスクにもなかったため、実物ではない。照らす側のテストが、欄のある応答を読めることの確認に使う。取り直すと外れるので、実物が採れたら置き換える。
+
+`issue-runs.json` の 4 件目の実行（`failure_reason` を持つもの）は、1 件目の実行を写し、`id`・`delivered_comment_ids`・`status`・`error`・`failure_reason` を置き換えた合成の見本である。採取したタスクの実行に失敗したものがなく、同じ形の `agent-tasks` が失敗した実行にだけ持つ欄を、`issue-runs` の契約でも読めるようにするために置いた。実物が採れたら置き換える。
 
 書き込みも `squad_cli_read` を通せる。応答の検証が失敗しても書き込み自体は済んでいることがあるので、投稿を繰り返さない。
 
@@ -108,6 +112,6 @@ python3 tests/capture-usage-fixtures.py
 
 ## 実行の一覧とランタイムの一覧の読み取り
 
-`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
+`agent-tasks.json` は `multica agent tasks <id> --limit 200` を、`runtime-list.json` は `multica runtime list` を、実物から読んで採取した。保存の欄は `capture-cli-fixtures.py` の `reduce_agent_tasks` と `reduce_runtime_list` が決め、実行の一覧は上限のエラーの記録の条件に使う欄（`status`・`error`・`failure_reason`・`squad_id`・`runtime_id`・`usage`・時刻）だけを残す。`error` は null でなければ `fixture` に置き換え、ランタイムの名前と状態も `fixture` にした。`daemon_id`（同じ PC の Claude と Codex のランタイムで同じ値）は、`squad-preflight` の新しいバージョンの知らせの鍵に使うため、`runtime-list` の契約の欄（null を許す必須）として残し、見本では `fixture-daemon-id-000001` に置いた。`agent-get` の `runtime_id` も、同じ目的で契約の欄（null を許す必須）にした。実行の一覧は 1 つの応答に、失敗（使用量あり・なし・スクワッドなし）、完了、取り消し、実行中の 6 つの形を 1 件ずつ入れた。ランタイムは `claude` と `codex` を 1 件ずつ入れた。
 
 ID は採取内で共通の対応表を使い、`fixture-runs-id-` で始める。ほかの見本の ID とは比較しない。この 2 つは、ほかの見本とは別の実行で採取したため、`capture-cli-fixtures.py` で全体を採り直すと、同じ形のまま新しい実物に入れ替わる。

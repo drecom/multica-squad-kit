@@ -43,15 +43,15 @@ jq -e '.==["claude"]' "$test_dir/out" >/dev/null
 [[ $(grep -cF 'codex がありません' "$test_dir/err") == 2 ]]
 grep -qF 'codex: コマンドが見つかりません' "$test_dir/err"
 echo 'PASS runtimes: 保存値を既定にし、複数の番号と未導入のランタイムを同じ質問で直す'
-for version in '2.1.322' '2.1.322 (Claude Code)' '2.1.323' '2.2.0' '3.0.0' '10.0.0 extra' '2.1.1000'; do
+for version in '2.1.354' '2.1.354 (Claude Code)' '2.1.355' '2.2.0' '3.0.0' '10.0.0 extra' '2.1.1000'; do
  printf '2\n' >"$test_dir/input"
  TEST_AVAILABLE=claude TEST_CLAUDE_VERSION=$version pick
  jq -e '.==["claude"]' "$test_dir/out" >/dev/null
 done
-for version in '2.1.321 (Claude Code)' '2.0.999' '1.99.999' '0.0.1' '2.1' '2.1.322.1' 'v2.1.322' 'Claude 2.1.322' 'error' $'\n2.1.322'; do
+for version in '2.1.353 (Claude Code)' '2.0.999' '1.99.999' '0.0.1' '2.1' '2.1.354.1' 'v2.1.354' 'Claude 2.1.354' 'error' $'\n2.1.354'; do
  printf '2\n' >"$test_dir/input"
  if TEST_AVAILABLE=claude TEST_CLAUDE_VERSION=$version pick; then cat "$test_dir/out" "$test_dir/err"; exit 1; fi
- grep -qF '2.1.322' "$test_dir/err"
+ grep -qF '2.1.354' "$test_dir/err"
  grep -qF 'Claude Code を' "$test_dir/err"
  [[ ! -s $test_dir/out && ! -e $TEST_CALLS ]]
 done
@@ -59,8 +59,8 @@ printf '2\n' >"$test_dir/input"
 if TEST_AVAILABLE=claude TEST_CLAUDE_VERSION= pick; then exit 1; fi
 grep -qF '読めません' "$test_dir/err"
 printf '2\n' >"$test_dir/input"
-if TEST_AVAILABLE=claude TEST_CLAUDE_VERSION='2.1.321 secret-token' pick; then exit 1; fi
-grep -qF 'Claude Code 2.1.321 は、最低のバージョン 2.1.322 より古いです' "$test_dir/err"
+if TEST_AVAILABLE=claude TEST_CLAUDE_VERSION='2.1.353 secret-token' pick; then exit 1; fi
+grep -qF 'Claude Code 2.1.353 は、最低のバージョン 2.1.354 より古いです' "$test_dir/err"
 ! grep -qF 'secret-token' "$test_dir/err"
 printf '3\n' >"$test_dir/input"
 TEST_CLAUDE_VERSION=1.0.0 pick
@@ -74,8 +74,8 @@ jq -e '.==["codex"]' "$test_dir/out" >/dev/null
 [[ $(grep -cF '最低のバージョン' "$test_dir/err") == 1 ]]
 echo 'PASS runtimes: Claude を使うとき、最低より古いか読めないバージョンは受け付けず、使わないときは見ない'
 printf '1\n1\ndemo\n1\nmembera\n0\n2\n' >"$test_dir/input"
-TEST_CLAUDE_VERSION=2.1.321 deny
-grep -qF '最低のバージョン 2.1.322' "$test_dir/err"
+TEST_CLAUDE_VERSION=2.1.353 deny
+grep -qF '最低のバージョン 2.1.354' "$test_dir/err"
 no_state
 [[ ! -e $TEST_CALLS ]] || ! grep -qvE '^(workspace|project|repo|runtime|squad|agent|autopilot) (list|get|member)' "$TEST_CALLS"
 echo 'PASS runtimes: セットアップ全体でも、古い Claude Code では保存も登録もせずに止まる'
