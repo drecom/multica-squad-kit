@@ -4,7 +4,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/squad-ctype-lib"
 
 REVIEW_WAIT_LIMIT_MINUTES=${REVIEW_WAIT_LIMIT_MINUTES:-60}
-REVIEW_WAIT_EARLY_MINUTES=10
 
 REVIEW_WAIT_RECHECK_SECONDS=${REVIEW_WAIT_RECHECK_SECONDS:-20}
 
@@ -406,14 +405,11 @@ check_agent() {
 }
 
 unwatch() {
-	local issue=$1 instruction=${2:-} rules=${3:-} keep_early=${4:-} ids id
-	[[ -n $rules ]] || rules=$(squad_cli_wakeups "$issue") || return 1
-	ids=$(jq -r --arg mark "$WATCH_MARK" --arg instruction "$instruction" --arg keep_early "$keep_early" '
+	local issue=$1 mode=${2:-} rules ids id
+	rules=$(squad_cli_wakeups "$issue") || return 1
+	ids=$(jq -r --arg mark "$WATCH_MARK" --arg mode "$mode" '
 		.[] | select(.instruction | startswith($mark))
-		| select(if $instruction == "" then true
-			elif $instruction == "--keep-recovery" then
-				(.instruction | (contains(" --recovery-timeout ") | not) and rtrimstr("\n") != $keep_early)
-			else (.instruction | rtrimstr("\n")) == $instruction end) | .id' <<<"$rules") || return 1
+		| select($mode != "--keep-recovery" or (.instruction | contains(" --recovery-timeout ") | not)) | .id' <<<"$rules") || return 1
 	while IFS= read -r id; do
 		[[ -n $id ]] || continue
 		multica issue wakeup delete "$issue" "$id" --output json >/dev/null
@@ -441,7 +437,7 @@ recovery_watch() (
 )
 
 watch() {
-	local issue=$1 parent=$2 id ids='' instruction response rules early
+	local issue=$1 parent=$2 id ids='' instruction response
 	local -a target=()
 	shift 2
 	if [[ ${1:-} == --agent-id ]]; then
@@ -454,9 +450,7 @@ watch() {
 		check_agent "$id" || return 1
 		ids+="${id}"$'\n'
 	done
-	early=$(watch_instruction "$issue" --early "$parent") || return 1
-	rules=$(squad_cli_wakeups "$issue") || return 1
-	unwatch "$issue" --keep-recovery "$rules" "$early" || return 1
+	unwatch "$issue" --keep-recovery || return 1
 	mkdir -p tmp
 	instruction=$(mktemp tmp/review-wait-watch.XXXXXX)
 	trap "$(printf 'rm -f -- %q' "$instruction")" EXIT
@@ -471,13 +465,6 @@ watch() {
 	response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --after "${REVIEW_WAIT_LIMIT_MINUTES}m" \
 		--parent "$parent" ${target[@]+"${target[@]}"}) || return 1
 	jq '{id}' <<<"$response"
-	if ((REVIEW_WAIT_EARLY_MINUTES < REVIEW_WAIT_LIMIT_MINUTES)) &&
-		! jq -e --arg early "$early" 'any(.[]; (.instruction | rtrimstr("\n")) == $early)' <<<"$rules" >/dev/null; then
-		printf '%s\n' "$early" >"$instruction"
-		response=$(squad_cli_read issue-wakeup-create "$issue" "$instruction" --kind at --after "${REVIEW_WAIT_EARLY_MINUTES}m" \
-			--parent "$parent" ${target[@]+"${target[@]}"}) || return 1
-		jq '{id}' <<<"$response"
-	fi
 	rm -f "$instruction"
 	trap - EXIT
 }
@@ -797,11 +784,6 @@ settle() {
 		return 0
 	fi
 	[[ $(jq -r '.decide_ids[0]' <<<"$round") == "$DECIDE_OWN" ]] || return 0
-	local watch_parent
-	watch_parent=$(jq -r '.parent_id // empty' <<<"$round") || return 1
-	if [[ -n $watch_parent ]]; then
-		unwatch "$issue" "$(watch_instruction "$issue" --early "$watch_parent")" || true
-	fi
 	run_decide "$issue" "$parent" "$round" "$comments"
 }
 

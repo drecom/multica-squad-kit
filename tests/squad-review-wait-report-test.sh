@@ -66,7 +66,7 @@ bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
-assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
+assert_jq -s 'all(.[]; .[0:3] != ["issue", "wakeup", "delete"])' "$test_dir/calls.jsonl"
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
