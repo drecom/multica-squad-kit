@@ -1400,10 +1400,11 @@ done
 grep -qF -- 'マージの依頼: <head の完全な SHA>' "$refs/leader-pr-merge.md"
 grep -qF '| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |' "$root/manual.md"
 ! grep -qF '人間の用意した要件を次のロールへ回す前に最上位のロールが見直す' "$root/manual.md"
-[[ $(grep -c '^| 設計 | Opus 5.6 | Opus 5.6 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| 設計 | Opus 5.6 と GPT-6.2 Sol の 2 体 | Opus 5.6 | GPT-6.2 Sol |$' "$root/manual.md") -eq 1 ]]
+[[ $(grep -c '^| QA | Claude と Codex の 2 体 | Claude | Codex |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '^| 要件定義 | Fable 5.2 と GPT-6.3 Astra の 2 体 | Fable 5.2 の 1 体 | GPT-6.3 Astra の 1 体 |$' "$root/manual.md") -eq 1 ]]
 [[ $(grep -c '要件定義のロールと設計のロール' "$root/manual.md") -eq 0 ]]
-echo 'PASS templates: 手引きの表の設計の行が Opus 5.6・Opus 5.6・GPT-6.2 Sol で、最上位のモデルで動かすロールは要件定義のロールだけ'
+echo 'PASS templates: 手引きの表で両方の構成の設計と QA が 2 体ずつで、最上位のモデルで動かすロールは要件定義のロールだけ'
 grep -qxF -- '- 設計のロールの Opus 5.6' "$root/manual.md"
 grep -qxF -- '- Sonnet 5.6 で動くロール。リーダー・QA・Claude の実装と修正・Claude 側の 4 つのレビューと、Claude Code だけの構成の Dependabot の確認' "$root/manual.md"
 absent -F 'ほかの Claude のロールの Sonnet 5.6' "$root/manual.md"
