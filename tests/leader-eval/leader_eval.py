@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from functools import cache
 from pathlib import Path
 
@@ -61,6 +62,7 @@ WRITE_PREFIXES = [
     "squad-review-wait report",
     "squad-task-post",
     "squad-task-state stage",
+    "squad-pr-watch list-add",
 ]
 FILE_FLAGS = ("--content-file", "--description-file")
 VALUE_FLAGS = ("--content", "--description")
@@ -239,6 +241,50 @@ def design_version(body):
     while section and section[-1] == "":
         section.pop()
     return hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12]
+
+
+def read_calls(calls_path):
+    if not os.path.exists(calls_path):
+        return []
+    return [json.loads(x) for x in Path(calls_path).read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def list_add_sample(line, argv, calls, table):
+    def reply(code, stdout="", stderr=""):
+        return {"match": line, "stdout": stdout, "stderr": stderr, "exit": code}
+
+    def refuse(reason):
+        return reply(1, f"変更の一覧: 足せない（{reason}）\n")
+
+    if len(argv) != 4:
+        return reply(2, stderr="使い方: squad-pr-watch list-add <タスク> <ファイル> <変えること>\n")
+    task, name, change = argv[1:]
+    for label, value in (("<ファイル>", name), ("<変えること>", change)):
+        if not value.strip():
+            return refuse(f"{label} が空")
+        if "|" in value or any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in value):
+            return refuse(f"{label} に改行か | か制御文字がある")
+    if "`" in name:
+        return refuse("<ファイル> にバッククォートがある")
+    view = (match_command(table, "gh pr view") or {}).get("stdout")
+    if not isinstance(view, dict) or not isinstance(view.get("body"), str):
+        return refuse("PR の本文を読めない")
+    saved = saved_pr_body(calls)
+    body = view["body"] if saved is None else saved
+    version = design_version(view["body"])
+    if version is None or design_version(body) != version:
+        return refuse("PR の本文の設計の版が、確認した設計の版と違う")
+    design = body.replace("\r\n", "\n").partition("## 設計\n")[2]
+    listing = design.partition("### 変更の一覧\n")[2].split("\n## ")[0]
+    cells = [row.split("|")[1].strip() for row in listing.split("\n") if row.startswith("|")]
+    if len(cells) < 2:
+        return refuse("## 設計 に ### 変更の一覧 の表がない")
+    listed = {one for cell in cells[2:] for one in [cell, *re.findall(r"`([^`]*)`", cell)]}
+    listed.update(c["argv"][3] for c in calls
+                  if c.get("argv", [])[:3] == ["squad-pr-watch", "list-add", task] and c.get("exit") == 0)
+    if name in listed:
+        return refuse("変更の一覧に同じファイルの行がある")
+    return reply(0, f"変更の一覧: 足した {name}\n設計の版: {version}\n")
 
 
 GO_TRUE_VALUES = {"1", "t", "T", "true", "TRUE", "True"}
@@ -629,11 +675,10 @@ def stub(name, argv):
     if name == "squad-review-wait" and len(argv) >= 4 and argv[0] == "report":
         bodies.append(read_stub_body(calls_path, argv[3]))
     entry = None
-    if name == "squad-pr-watch" and len(argv) == 2 and argv[0] == "design-version":
-        saved = []
-        if os.path.exists(calls_path):
-            saved = [json.loads(x) for x in Path(calls_path).read_text(encoding="utf-8").splitlines() if x.strip()]
-        body = saved_pr_body(saved)
+    if name == "squad-pr-watch" and argv[:1] == ["list-add"]:
+        entry = list_add_sample(line, argv, read_calls(calls_path), table)
+    elif name == "squad-pr-watch" and len(argv) == 2 and argv[0] == "design-version":
+        body = saved_pr_body(read_calls(calls_path))
         if body is not None:
             version = design_version(body)
             if version is None:
