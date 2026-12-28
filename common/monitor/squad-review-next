@@ -1575,8 +1575,9 @@ select_again() {
 }
 
 review_request_lines() {
-	local comments=$1 leader=$2 round=${3-} form=${4-}
-	jq -c --arg leader "$leader" '{comments: ., leaders: [$leader], principals: null}' <<<"$comments" | python3 -I -c '
+	local comments=$1 leader=$2 roster=$3 round=${4-} form=${5-} viewpoints
+	viewpoints=$(squad_cli_viewpoints_of_roster "$roster") || return 1
+	jq -c --arg leader "$leader" --argjson viewpoints "$viewpoints" '{comments: ., leaders: [$leader], principals: null, viewpoints: $viewpoints}' <<<"$comments" | python3 -I -c '
 import contextlib
 import io
 import json
@@ -1816,7 +1817,7 @@ request() {
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
-	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")") || fail 'レビューの回と列挙を頼む箇所を読めない'
+	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")" "$roster") || fail 'レビューの回と列挙を頼む箇所を読めない'
 	local previous range_lines='' number last
 	number=$(($(jq -r .rounds <<<"$request_lines") + 1))
 	CARRIED='[]' SELECT_FILES=
@@ -2733,7 +2734,7 @@ decide() {
 		form=$(jq -r .form <<<"$res")
 		local request_lines
 		local request_all minor_line=''
-		request_all=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
+		request_all=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$roster" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
 		request_lines=$(jq -c .lines <<<"$request_all")
 		keys='' mentions='' has_qa=0
 		while IFS= read -r role_key; do

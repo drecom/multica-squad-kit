@@ -142,6 +142,26 @@ put_rereviews '' "見る範囲: $sha2..$sha3" "$review"
 jq 'map(if .id == "rr1" then .content |= gsub("\n\n"; "\n") else . end)' "$test_dir/comments.json" >"$test_dir/comments.next.json"
 mv "$test_dir/comments.next.json" "$test_dir/comments.json"
 run_scope 0 "$follow" "$a" rr1
+jq '. + [.[0] + {id: "squad-other", name: "demo-other", leader_id: "other-leader"}]' "$test_dir/squads.base.json" >"$test_dir/squads.json"
+interleave_other_leader() {
+	with_raw other-round other-leader agent "$1" "$wait_line"$'\n観点: qa（テスト）\n確認するコミット: '"$sha3" <"$test_dir/comments.json" \
+		| with_raw other-result "$a" agent "$(($1 + 1))" "${review_result}other-round"$'\n確認したコミット: '"$sha3" \
+		| with_raw other-fix other-leader agent "$(($1 + 2))" '修正の依頼: 1 回目' \
+		| jq 'map(if .id == "fix1" or .id == "fix2" then .content |= split("\n")[0] else . end)' >"$test_dir/comments.next.json"
+	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+}
+for at in 40 100; do
+	request=rr1
+	[[ $at == 40 ]] || request=rr2
+	put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
+	interleave_other_leader "$at"
+	run_scope 0 "$follow" "$a" "$request"
+done
+put_rereviews "見る範囲: $sha3..$sha2" "見る範囲: $sha2..$sha3"
+interleave_other_leader 40
+run_scope 1 "$(refuse "$mismatch")" "$a" rr1
+cp "$test_dir/squads.base.json" "$test_dir/squads.json"
+echo 'PASS scope: ほかのリーダーの修正の依頼が間にあっても、依頼と同じリーダーの修正の依頼を起点にする'
 no_result_b=1
 put_rereviews "見る範囲: $sha1..$sha2" "見る範囲: $sha2..$sha3"
 run_scope 0 "$follow" "$a" rr1

@@ -5310,7 +5310,7 @@ elif mode == "scope":
                 reason = "見る範囲の行が 2 つ以上ある"
             elif seen:
                 found = re.fullmatch(r"見る範囲: ([0-9a-fA-F]{7,64})\.\.([0-9a-fA-F]{7,64})", seen[0])
-                fixes = authorized_fixes(request)
+                fixes = [key for key in authorized_fixes(request) if round_leader(key) == round_leader(request)]
                 before = reviewed_commit(fixes[-1]) if fixes else None
                 now = field(request, "確認するコミット:")
                 if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
