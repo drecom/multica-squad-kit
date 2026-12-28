@@ -21,6 +21,9 @@ codex-fixer は、それぞれランタイムごとに一緒に有効・無効�
 使わないランタイムの方は無効にする。
 claude-planner と codex-planner、claude-principal と codex-principal、claude-code-reviewer と codex-code-reviewer、claude-ux-reviewer と codex-ux-reviewer、claude-security-reviewer と codex-security-reviewer、claude-performance-reviewer と codex-performance-reviewer は、それぞれランタイムごとに 1 体ずつ置く。
 使わないランタイムの方だけ無効にし、ない方のモデルへは移さない。
+codex-designer と codex-qa は、両方のランタイムを使うときだけ有効にする。
+そのときの designer と qa は Claude の側を受け持つ。片方のランタイムだけを使うときは、
+designer と qa を、使うランタイムのモデルで有効にする。
 
 ランタイムのマーク:
   IF にはロールのキーのほか、使うランタイムを表す runtime-claude と runtime-codex を書ける。
@@ -48,12 +51,12 @@ claude-planner と codex-planner、claude-principal と codex-principal、claude
 ロールの指示に置くセクションは、次の 7 つで、この順にする。
 前付け、見出しと前書き、「## 担当すること・しないこと」、「## 変えてよいもの」、
 「## 人間に確認するとき」、「## 場面と読む所」、「## このプロジェクトの値」。
-場面でだけ使う本文は、原本の 18 ロールでは共通スキル squad-handoff の references/ に置く。共通スキルを持たない監視の 3 ロールと拡張の独自のロールには当てない。
+場面でだけ使う本文は、原本の 20 ロールでは共通スキル squad-handoff の references/ に置く。共通スキルを持たない監視の 3 ロールと拡張の独自のロールには当てない。
 「## 場面と読む所」は、前書きの 1 文のあとに「| 場面 | 読む所 |」の表を置く。
 1 行を 1 つの場面にし、読む所は `ファイル名.md` の「セクションの名前」で書く。
 読む所のセクションの名前は、そのファイルの見出しと同じにする。
 IF と ELSE の行は、表の行の間に置ける。
-この 7 つのセクションの形を当てるのは、原本の 18 ロールだけ。リーダーは今ある「## 場面と手順」の形、監視の 3 ロールと拡張の独自のロールは今の形でよく、7 つのセクションに書き直さなくてよい。
+この 7 つのセクションの形を当てるのは、原本の 20 ロールだけ。リーダーは今ある「## 場面と手順」の形、監視の 3 ロールと拡張の独自のロールは今の形でよく、7 つのセクションに書き直さなくてよい。
 
 各指示の末尾に「このプロジェクトの値」を置く。共通のスキルはここを参照する。
 repositories は選んだ全 OWNER/REPO をバッククォートで囲み、読点で区切った一覧。

@@ -7,6 +7,9 @@
 <!-- IF orchestrator -->
 - {{agent.orchestrator.name}} がリーダーとして進める。不足している要件や設計は人間に補ってもらう
 <!-- ENDIF -->
+<!-- IF codex-designer -->
+- 設計: {{agent.designer.name}}、{{agent.codex-designer.name}}。`squad-usage-wait pick <タスク> designer` で選んだ方へ頼む
+<!-- ENDIF -->
 - 設計の確認が通った設計のフェーズを 1 つずつ頼む。全部のフェーズが積まれてからレビューへ回す。バグは再現手順と期待する動作を確認し、不足は起票者へ返す
 - 新しいコードとバグの修正は実装のロール、レビューの指摘・main とのコンフリクト・CI の失敗は修正のロールへ回す。設計変更や新機能が必要として戻った仕事は実装のロールへ回す
 <!-- IF claude-implementer -->
@@ -31,7 +34,11 @@
 - コードレビュー（Codex）: {{agent.codex-code-reviewer.name}}
 <!-- ENDIF -->
 - 次のうち変更に合う観点だけを並行で頼み、指摘を修正のロールへ回す。全員の返事をそろえてから判断する
+<!-- IF codex-qa -->
+- E2E: {{agent.qa.name}}、{{agent.codex-qa.name}}。`squad-usage-wait pick <タスク> review qa` で選んだ方へ頼む
+<!-- ELSE -->
 - E2E: {{agent.qa.name}}
+<!-- ENDIF -->
 - UX は画面に触れない変更では頼まない
 <!-- IF claude-ux-reviewer -->
 - UX（Claude）: {{agent.claude-ux-reviewer.name}}

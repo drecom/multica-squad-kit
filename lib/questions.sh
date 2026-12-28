@@ -487,7 +487,7 @@ confirmation_plan() {
 	local auto_plan='[]' kind id
 	local plan_rows='[]'
 	local excluded_roles value planner_heir=codex-planner former former_key reviewer_heirs='' planned_roles='' security_role=claude-security-reviewer
-	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-planner","\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal","\($runtime)-code-reviewer","\($runtime)-ux-reviewer","\($runtime)-security-reviewer","\($runtime)-performance-reviewer"] | unique')
+	excluded_roles=$(jq -nc --argjson runtimes "$runtimes" '["claude","codex" | . as $runtime | select($runtimes|index($runtime)==null) | "\($runtime)-planner","\($runtime)-implementer","\($runtime)-fixer","\($runtime)-principal","\($runtime)-code-reviewer","\($runtime)-ux-reviewer","\($runtime)-security-reviewer","\($runtime)-performance-reviewer"] | unique + (if (["claude","codex"] - $runtimes) == [] then [] else ["codex-designer","codex-qa"] end)')
 	agents=$(question_list エージェント agent list)
 	skills=$(question_list スキル skill list)
 	autopilots=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'

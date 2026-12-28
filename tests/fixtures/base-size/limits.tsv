@@ -7,11 +7,13 @@ role	codex-implementer	20000	適用
 role	claude-implementer	20000	適用	
 role	orchestrator	20000	適用	
 role	designer	20000	適用	
+role	codex-designer	20000	適用	
 role	claude-security-reviewer	20000	適用	
 role	codex-security-reviewer	20000	適用	
 role	claude-code-reviewer	20000	適用	
 role	codex-code-reviewer	20000	適用	
 role	qa	20000	適用	
+role	codex-qa	20000	適用	
 role	claude-ux-reviewer	20000	適用	
 role	codex-ux-reviewer	20000	適用	
 role	claude-performance-reviewer	20000	適用	

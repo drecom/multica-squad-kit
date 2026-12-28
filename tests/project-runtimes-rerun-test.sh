@@ -6,7 +6,7 @@ make_completed
 make_extension
 agent_snapshot() { for f in "$TEST_DB"/agents/agent-demo-*-owner.json; do jq -c '[.name,.model,.thinking_level,.runtime_id]' "$f"; done | sort; }
 for selected in both codex; do
- export TEST_ROLE_COUNT=22
+ export TEST_ROLE_COUNT=24
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -39,7 +39,7 @@ for selected in both codex; do
 done
 unset TEST_RUNTIMES
 for selected in both claude; do
- export TEST_ROLE_COUNT=22
+ export TEST_ROLE_COUNT=24
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -68,7 +68,7 @@ for selected in both claude; do
  jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
  echo "PASS project runtimes: 監視が $old_model で登録済みの $selected を再実行すると、CI と使用上限の監視の 2 件だけが $new_model に更新される"
 done
-export TEST_ROLE_COUNT=22
+export TEST_ROLE_COUNT=24
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -85,7 +85,25 @@ jq -e '.thinking_level=="medium"' "$TEST_DB/agents/agent-demo-qa-owner.json" >/d
 [[ $(for role in codex-implementer codex-fixer; do jq -c '[.name,.thinking_level]' "$TEST_DB/agents/agent-demo-$role-owner.json"; done) == "$before_codex" ]]
 jq -es 'all(.[]; (.[0:2]==["agent","create"] or .[0:2]==["autopilot","create"])|not)' "$TEST_DB/calls" >/dev/null
 echo 'PASS project runtimes: 思考の深さが high で登録済みの Claude のリーダーと修正のロールが、再実行で medium になり、Codex のロールと QA は変わらない'
-export TEST_ROLE_COUNT=22 TEST_RUNTIMES='["claude"]'
+export TEST_ROLE_COUNT=24
+unset TEST_RUNTIMES
+rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
+cp -R "$test_dir/completed/db" "$TEST_DB"
+cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
+for role in codex-designer codex-qa; do
+ rm "$TEST_DB/agents/agent-demo-$role-owner.json" "$TEST_DB/env/agent-demo-$role-owner.json"
+done
+kept_identity() { for role in designer qa; do jq -c '[.id,.name,.model,.thinking_level,.runtime_id]' "$TEST_DB/agents/agent-demo-$role-owner.json"; done; }
+before=$(kept_identity)
+: >"$TEST_DB/calls"
+run
+[[ $(kept_identity) == "$before" ]]
+[[ $(jq -s '[.[] | select(.[0:2]==["agent","create"])] | length' "$TEST_DB/calls") == 2 ]]
+jq -e '.name=="demo-codex-designer-owner" and .model=="gpt-6.2-sol" and .thinking_level=="high" and .runtime_id=="runtime-codex"' "$TEST_DB/agents/agent-demo-codex-designer-owner.json" >/dev/null
+jq -e '.name=="demo-codex-qa-owner" and .model=="gpt-6.2-sol" and .thinking_level=="medium" and .runtime_id=="runtime-codex"' "$TEST_DB/agents/agent-demo-codex-qa-owner.json" >/dev/null
+jq -es 'all(.[]; .[0:2]!=["autopilot","create"])' "$TEST_DB/calls" >/dev/null
+echo 'PASS project runtimes: codex-designer と codex-qa がない登録の再実行は、この 2 体だけを作り、designer と qa の ID・名前・モデルを保つ'
+export TEST_ROLE_COUNT=24 TEST_RUNTIMES='["claude"]'
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
 cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
