@@ -5099,7 +5099,7 @@ def previous_design_round(leader, before=None):
 
 def has_substitute_line(i):
     leader = round_leader(i)
-    return any(has(j, "代わりのロール:") for j in sequence if retry_comment(j, i, leader))
+    return has(i, "代わりのロール:") or any(has(j, "代わりのロール:") for j in sequence if retry_comment(j, i, leader))
 
 
 def design_recheck_state(leader, roles, request_lines, before=None):
