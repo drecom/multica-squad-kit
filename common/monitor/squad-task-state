@@ -130,8 +130,7 @@ def validate(op):
         fail(2, "\n".join(problems))
 
 
-def heading_lines(lines):
-    found = []
+def unfenced(lines):
     fence = ""
     for index, line in enumerate(lines):
         stripped = line.lstrip()
@@ -142,9 +141,11 @@ def heading_lines(lines):
         if stripped.startswith("```") or stripped.startswith("~~~"):
             fence = stripped[:3]
             continue
-        if line.startswith("## "):
-            found.append(index)
-    return found
+        yield index, line
+
+
+def heading_lines(lines):
+    return [index for index, line in unfenced(lines) if line.startswith("## ")]
 
 
 def part_of(line):
@@ -433,26 +434,29 @@ FORKS_LABELS = ("決めること:", "案の分かれ目:")
 BASIS_LABEL = "合意の根拠:"
 REQUIREMENT_HEADING = "## 要件"
 BASIS_SEPARATOR = re.compile(r"[、,，\s]+")
+ORIGIN_LABEL = "残った指摘の元:"
+ORIGIN_VALUE = re.compile(r"[A-Za-z0-9]+-[0-9]+")
+NO_CHOICE = "ない"
 
 
-def forks_command(body_path, comments_path, humans_path):
+def body_lines(body_path):
+    return [line for _, line in unfenced([x.rstrip("\r") for x in read(body_path).split("\n")])]
+
+
+def origin_command(body_path):
+    values = [x[len(ORIGIN_LABEL):].strip() for x in body_lines(body_path) if x.startswith(ORIGIN_LABEL)]
+    if values:
+        print(values[0] if len(values) == 1 and ORIGIN_VALUE.fullmatch(values[0]) else "-")
+
+
+def forks_command(body_path, comments_path, humans_path, origin):
     sys.stdout.reconfigure(encoding="utf-8")
-    lines = [x.rstrip("\r") for x in read(body_path).split("\n")]
     comments = json.loads(read(comments_path))
     humans = set(json.loads(read(humans_path)))
     fork_values = []
     basis_lines = []
     in_requirement = False
-    fence = ""
-    for line in lines:
-        stripped = line.lstrip()
-        if fence:
-            if stripped.startswith(fence):
-                fence = ""
-            continue
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            fence = stripped[:3]
-            continue
+    for line in body_lines(body_path):
         if line.startswith("## "):
             in_requirement = line.rstrip() == REQUIREMENT_HEADING
             continue
@@ -465,8 +469,15 @@ def forks_command(body_path, comments_path, humans_path):
         sys.stdout.write("決めることの確認: " + ("通る" if code == 0 else "戻す") + " " + reason + "\n")
         sys.exit(code)
 
+    if origin == "mismatch":
+        verdict(1, "残った指摘の元と合わない")
     if not fork_values or any(not value for value in fork_values):
         verdict(1, "記載がない")
+    if origin == "match":
+        if all(value == NO_CHOICE for value in fork_values):
+            verdict(0, "残った指摘の別タスク")
+        if not basis_lines:
+            verdict(1, "方針の選択がある")
     ids = [x for x in BASIS_SEPARATOR.split(basis_lines[0]) if x] if len(basis_lines) == 1 else []
     if not ids:
         verdict(1, "根拠の行がない")
@@ -499,8 +510,11 @@ def main():
     if command == "verify":
         verify_command(sys.argv[2], sys.argv[3], sys.argv[4])
         return
+    if command == "origin":
+        origin_command(sys.argv[2])
+        return
     if command == "forks":
-        forks_command(sys.argv[2], sys.argv[3], sys.argv[4])
+        forks_command(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
         return
     op = json.loads(read(sys.argv[2]))
     if command == "validate":
@@ -630,8 +644,24 @@ if [[ $sub == forks ]]; then
 	jq -j '.description // ""' <<<"$get" >"$work/body"
 	printf '%s' "$comments" >"$work/comments.json"
 	jq -c --arg squad "$squad_id" '[.[] | select(type == "object" and .squad_id == $squad and .member_type == "member" and (.member_id | type == "string" and length > 0)) | .member_id]' <<<"$members" >"$work/humans.json" || exit 3
+	origin=$(engine origin "$work/body") || exit 3
+	match=
+	if [[ -n $origin ]]; then
+		match=mismatch
+		if [[ $origin != - ]]; then
+			squads=$(squad_cli_read squad-list) || { echo 'スクワッドを読めません' >&2; exit 3; }
+			leader=$(jq -er --arg squad "$squad_id" 'first(.[] | select(.id == $squad)) | .leader_id' <<<"$squads") || { echo "スクワッドのリーダーを読めません: $squad_id" >&2; exit 3; }
+			if jq -e --arg leader "$leader" '.creator_type == "agent" and .creator_id == $leader' <<<"$get" >/dev/null; then
+				original=$(squad_cli_read issue-comments "$origin") || { echo "残った指摘の元のタスクのコメントを読めません: $origin" >&2; exit 3; }
+				listed=$(squad_cli_remaining_task "$leader" <<<"$original") || exit 3
+				if [[ $listed == "$(jq -r '.identifier' <<<"$get")" ]]; then
+					match=match
+				fi
+			fi
+		fi
+	fi
 	status=0
-	engine forks "$work/body" "$work/comments.json" "$work/humans.json" || status=$?
+	engine forks "$work/body" "$work/comments.json" "$work/humans.json" "$match" || status=$?
 	exit "$status"
 fi
 

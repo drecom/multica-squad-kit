@@ -38,10 +38,18 @@ case "${1-} ${2-} ${3-}" in
 	jq -n --rawfile body "$dir/body.md" --arg rev "$(revision)" --arg type "$(flag no-squad && echo agent || echo squad)" '{
 		id: "i-1", identifier: "TASK-1", title: "件名", status: "in_progress", status_category: "started",
 		labels: [], metadata: {}, assignee_type: $type, assignee_id: "squad-1",
-		description: $body, description_revision: ($rev | tonumber)}' ;;
+		description: $body, description_revision: ($rev | tonumber)}' |
+		if flag creator.json; then jq --slurpfile creator "$dir/creator.json" '. + $creator[0]'; else cat; fi ;;
 "issue comment list")
 	flag comments-fail && { echo 'multica: 読めません' >&2; exit 1; }
-	cat "$dir/comments.json" ;;
+	if [[ $4 == TASK-1 ]]; then
+		cat "$dir/comments.json"
+	else
+		cat "$dir/comments-$4.json" 2>/dev/null || { echo 'multica: 読めません' >&2; exit 1; }
+	fi ;;
+"squad list "*)
+	flag squads-fail && { echo 'multica: 読めません' >&2; exit 1; }
+	cat "$dir/squads.json" ;;
 "squad member list")
 	flag members-fail && { echo 'multica: 読めません' >&2; exit 1; }
 	cat "$dir/members.json" ;;
@@ -124,6 +132,8 @@ reset() {
 	jq -n '[{member_type: "member", member_id: "m-1", squad_id: "squad-1"},
 		{member_type: "member", member_id: "m-2", squad_id: "squad-1"},
 		{member_type: "agent", member_id: "a-1", squad_id: "squad-1"}]' >"$stub_dir/members.json"
+	jq -n '[{id: "squad-2", name: "別", leader_id: "a-1", creator_id: "m-1", archived_at: null},
+		{id: "squad-1", name: "担当", leader_id: "leader-1", creator_id: "m-1", archived_at: null}]' >"$stub_dir/squads.json"
 	printf '%s' "${1-}" >"$stub_dir/body.md"
 }
 run() {
@@ -873,6 +883,87 @@ rm "$stub_dir/members-fail"
 run forks "$TASK"
 expect_status 0 '読み取りが戻ったあと'
 
+record_comment() {
+	jq -n --arg type "$1" --arg author "$2" --arg content "$3" --arg at "${4-2026-07-09T10:00:00Z}" --arg id "$C4" '{
+		id: $id, author_type: $type, author_id: $author, content: $content, parent_id: null, created_at: $at}'
+}
+leader_record() { record_comment agent leader-1 "$@"; }
+listed() { printf '残った指摘の扱い: 別タスク %s 結果: %s、%s' "$1" "$C1" "$C2"; }
+NONE_RECORD="残った指摘の扱い: なし 結果: $C1"
+LEADER_CREATOR='{"creator_type": "agent", "creator_id": "leader-1"}'
+origin_case() {
+	reset "$2"
+	printf '%s' "$HUMAN_COMMENTS" >"$stub_dir/comments.json"
+	printf '%s' "$3" >"$stub_dir/creator.json"
+	printf '%s' "$4" >"$stub_dir/comments-TASK-9.json"
+	run forks "$TASK"
+	expect_status "$1" "$5"
+	[[ $out == "$6" ]] || fail "$5: 出力が違います: ${out}（期待 $6）"
+	expect_calls 'issue update' "$5: 本文を書かない" not
+	expect_calls 'issue edit-description' "$5: 本文を書かない" not
+	expect_calls 'issue comment add' "$5: コメントを投稿しない" not
+}
+ORIGIN_LINE='残った指摘の元: TASK-9'
+PLAIN=$ORIGIN_LINE$'\n\n'$NEW_NONE
+CHOICE=$ORIGIN_LINE$'\n\n'$NEW_A
+LISTED=$(fork_comments <(leader_record $'## 結果\n\n'"$(listed TASK-1)"))
+PASSED='決めることの確認: 通る 残った指摘の別タスク'
+CHOOSE='決めることの確認: 戻す 方針の選択がある'
+MISMATCH='決めることの確認: 戻す 残った指摘の元と合わない'
+
+origin_case 0 "$PLAIN" "$LEADER_CREATOR" "$LISTED" '別タスクで決めることがない' "$PASSED"
+origin_case 0 "${ORIGIN_LINE}"$'\r\n\r\n## 要件\r\n\r\n決めること: ない\r\n' "$LEADER_CREATOR" "$LISTED" '別タスクの本文が CRLF' "$PASSED"
+origin_case 1 "$CHOICE" "$LEADER_CREATOR" "$LISTED" '別タスクに方針の選択がある' "$CHOOSE"
+origin_case 1 "${PLAIN}"$'決めること: 通知の宛先\n' "$LEADER_CREATOR" "$LISTED" 'ない と選択が混ざる' "$CHOOSE"
+origin_case 1 "${CHOICE}"$'\n合意の根拠:\n' "$LEADER_CREATOR" "$LISTED" '選択の根拠の ID が空' '決めることの確認: 戻す 根拠の行がない'
+origin_case 0 "${CHOICE}"$'\n合意の根拠: '"$C1"$'\n' "$LEADER_CREATOR" "$LISTED" '選択の答えが根拠にある' "$GOOD"
+origin_case 1 "${CHOICE}"$'\n合意の根拠: '"$C3"$'\n' "$LEADER_CREATOR" "$LISTED" '選択の根拠がエージェント' "決めることの確認: 戻す 根拠が人間のコメントでない $C3"
+origin_case 1 "${ORIGIN_LINE}"$'\n\n## 要件\n\n- 通知する\n' "$LEADER_CREATOR" "$LISTED" '別タスクに決めることの行がない' '決めることの確認: 戻す 記載がない'
+origin_case 1 "${ORIGIN_LINE}"$'\n\n## 要件\n\n決めること:\n' "$LEADER_CREATOR" "$LISTED" '別タスクの決めることが空' '決めることの確認: 戻す 記載がない'
+
+origin_case 1 "$PLAIN" '{"creator_type": "member", "creator_id": "leader-1"}' "$LISTED" '作成者の種類が違う' "$MISMATCH"
+origin_case 1 "$PLAIN" '{"creator_type": "agent", "creator_id": "a-1"}' "$LISTED" '作成者がリーダーでない' "$MISMATCH"
+expect_calls 'issue comment list TASK-9' '作成者が合わなければ元のタスクを読まない' not
+origin_case 1 "$PLAIN" '{}' "$LISTED" '作成者の欄がない' "$MISMATCH"
+origin_case 1 "${CHOICE}"$'\n合意の根拠: '"$C1"$'\n' '{"creator_type": "member", "creator_id": "m-1"}' "$LISTED" '照合が合わなければ根拠があっても戻す' "$MISMATCH"
+
+for value in '' 'TASK-9 と TASK-8' '--help' $'TASK-9\n残った指摘の元: TASK-9'; do
+	origin_case 1 "残った指摘の元: ${value}"$'\n\n'"$NEW_NONE" "$LEADER_CREATOR" "$LISTED" "元の行が形に合わない: $value" "$MISMATCH"
+	expect_calls 'issue comment list TASK-9' "元の行が形に合わなければ元のタスクを読まない: $value" not
+done
+
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" '[]' '元のタスクに記録がない' "$MISMATCH"
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$(listed TASK-2)"))" '記録が別の識別子を指す' "$MISMATCH"
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$NONE_RECORD"))" '記録が別タスクなし' "$MISMATCH"
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(record_comment member leader-1 "$(listed TASK-1)"))" '記録がメンバーのコメント' "$MISMATCH"
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(record_comment agent a-1 "$(listed TASK-1)"))" '記録がリーダーでないエージェント' "$MISMATCH"
+for content in "  $(listed TASK-1)" "> $(listed TASK-1)" "- $(listed TASK-1)" $'```\n'"$(listed TASK-1)"$'\n```' \
+	'残った指摘の扱い: 別タスク TASK-1' "$(listed TASK-1)"$'\n'"$NONE_RECORD"; do
+	origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$content"))" "数えない記録の行: $content" "$MISMATCH"
+done
+origin_case 1 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$NONE_RECORD" 2026-07-11T00:00:00Z) <(leader_record "$(listed TASK-1)" 2026-07-10T00:00:00Z))" '新しい記録が別タスクなし' "$MISMATCH"
+origin_case 0 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$(listed TASK-1)" 2026-07-11T00:00:00Z) <(leader_record "$NONE_RECORD" 2026-07-10T00:00:00Z))" '新しい記録がこのタスクを指す' "$PASSED"
+origin_case 0 "$PLAIN" "$LEADER_CREATOR" "$(fork_comments <(leader_record "$(listed TASK-1)") <(record_comment agent a-1 "$NONE_RECORD" 2026-07-12T00:00:00Z) <(leader_record '記録の行のない報告' 2026-07-12T00:00:00Z))" 'ほかの人の行と記録の行のないコメントは数えない' "$PASSED"
+
+for body in $'```\n'"$ORIGIN_LINE"$'\n```\n\n'"$NEW_NONE" "  $ORIGIN_LINE"$'\n\n'"$NEW_NONE"; do
+	origin_case 1 "$body" "$LEADER_CREATOR" "$LISTED" "元の行として読まない行: $body" '決めることの確認: 戻す 根拠の行がない'
+	expect_calls 'squad list' '元の行のないタスクはスクワッドの一覧を読まない' not
+done
+
+for failure in squads-fail no-leader origin-comments; do
+	reset "$PLAIN"
+	printf '%s' "$LEADER_CREATOR" >"$stub_dir/creator.json"
+	printf '%s' "$LISTED" >"$stub_dir/comments-TASK-9.json"
+	case $failure in
+	squads-fail) touch "$stub_dir/squads-fail" ;;
+	no-leader) echo '[]' >"$stub_dir/squads.json" ;;
+	origin-comments) rm "$stub_dir/comments-TASK-9.json" ;;
+	esac
+	run forks "$TASK"
+	expect_status 3 "別タスクの照合の読み取りの失敗: $failure"
+	[[ -z $out ]] || fail "別タスクの照合の読み取りの失敗では判定を出さない: $out"
+done
+
 run forks
 expect_status 2 'forks のタスクがない'
 run forks "$TASK" "$TASK"
@@ -882,4 +973,4 @@ expect_status 2 'forks に --stage'
 run forks "$TASK" --turn agent
 expect_status 2 'forks に --turn'
 
-echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、決めることの記載（前の語の行も）と根拠が人間のコメントかだけを読み、引数を境界で拒む'
+echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、決めることの記載（前の語の行も）と根拠が人間のコメントかだけを読み、残った指摘の別タスクは作成者と元のタスクの記録の照合が合うときだけ合意なしで通し、引数を境界で拒む'
