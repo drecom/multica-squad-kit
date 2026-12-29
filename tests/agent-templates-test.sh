@@ -1525,7 +1525,7 @@ stop_card_json() {
 for number in 1 2; do
 	"$root/common/monitor/squad-card" choice "$(stop_card_json "$number")" >"$test_dir/stop-card"
 done
-stop_card_json 1 | jq -e '(.background | length <= 3) and ([.background[] | select(startswith("push後の編集:"))] | length == 1) and ([.background[] | select(startswith("状況:"))] | length == 1)' >/dev/null
+stop_card_json 1 | jq -e '(.background | length <= 3) and ([.background[] | select(startswith("push後の編集:"))] | length == 1) and ([.background[] | select(startswith("状況:"))] | length == 1) and any(.background[]; . == "止めると未 push の作業を失う")' >/dev/null
 stop_card_json 2 | jq -e '([.options[].name] == .replies) and all(.replies[]; test("^(claude|codex)-[a-z-]+( [0-9a-f]{8})?$")) and ([.replies[] | split(" ")] | group_by(.[0]) | any(.[]; length > 1) and all(.[]; length == 1 or all(.[]; length == 2)))' >/dev/null
 grep -qF '確認した結果（`cancelled`）は、続けてカードで聞くときはカードの背景に書く' "$refs/leader-run-stop.md"
 grep -qF '聞かずに頼み直すときは、コメントの本文に書く' "$refs/leader-run-stop.md"
