@@ -194,7 +194,7 @@
     },
     {
       "match": "squad-task-state forks issue-shop-1",
-      "stdout": "分かれ目の確認: 通る -"
+      "stdout": "決めることの確認: 通る -"
     }
   ],
   "expected_records": []

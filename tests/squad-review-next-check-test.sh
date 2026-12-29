@@ -145,7 +145,7 @@ expect_usage() {
 }
 printf '%s\n' "$role_line" >"$body_file"
 expect_usage '引数なし'
-expect_usage '引数が多い' "$body_file" "$body_file"
+expect_usage '引数が多い' "$body_file" test-issue extra
 expect_usage '存在しないファイル' "$test_dir/none.md"
 expect_usage 'ディレクトリ' "$test_dir"
 if [[ $(id -u) != 0 ]]; then

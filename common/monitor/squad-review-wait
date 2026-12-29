@@ -1031,6 +1031,13 @@ fold_old_results() {
 	bash "$script_dir/squad-pr-watch" fold "$issue" --before "$before" || echo '古い結果を畳めない: squad-pr-watch fold が失敗した'
 }
 
+role_key_of_agent() {
+	local issue=$1 comments=$2 round_id=$3 agent=$4 squad roster
+	squad=$(squad_for_round "$comments" "$round_id") || return 1
+	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$squad")") || return 1
+	jq -er --arg id "$agent" 'first(.roles | to_entries[] | select(.value.id == $id) | .key)' <<<"$roster"
+}
+
 report_with_body() {
 	local issue=$1 parent=$2 file=$3 body=$4 role=${MULTICA_AGENT_ID:-} problem comments leaders target kind round_id saved notice_failed=0 status=0 latest detail stopped mark
 	shift 4
@@ -1064,6 +1071,19 @@ report_with_body() {
 	if [[ $round_id != "$parent" ]]; then
 		build_result_body "$file" "$round_id" "$body" || return 1
 		squad_cli_control check_report "$round_id" <"$body" >/dev/null || return 1
+	fi
+	if ! problem=$(squad_cli_check_design_read "$comments" "$leaders" "$round_id" "$role" <"$body"); then
+		local role_key=''
+		if [[ $problem == *'（行がない）' ]]; then
+			role_key=$(role_key_of_agent "$issue" "$comments" "$round_id" "$role") || {
+				role_key=''
+				problem="${problem%'）'}。ロールを決められない）"
+			}
+		fi
+		if [[ $role_key != claude-planner && $role_key != codex-planner ]]; then
+			printf '結果は投稿していません。投稿する本文に、読める返事の行が足りません。\n%s\n' "$problem" >&2
+			return 1
+		fi
 	fi
 	local posted post_status=0
 	posted=$(squad_cli_reply_post "$issue" "$parent" "$body" "$@") || post_status=$?
