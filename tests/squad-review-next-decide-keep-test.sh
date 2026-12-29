@@ -62,9 +62,32 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-rev
 expect_merge_detail '人間の指示で ❌ を残した'
 expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
 expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
-expect_merge_numbered_detail 1 '推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
-[[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* && $(posted_body) == *'指摘 1 件（下の 1）'* ]] || fail '指摘の数と番号が表にない'
-echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件と ⚠️ の明細 1 件を一覧に置く'
+[[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* && $(merge_card_text) != *'c.js:1'* ]] || fail '指摘の数と番号が表にない、または記録のみの指摘が並んだ'
+expect_recorded 1 '実機確認 1'
+echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件を一覧に置き、⚠️ の記録のみは件数にする'
+
+for findings in $'指摘の一覧: 2 件\n- 1. 必須: a.js:3 値がずれる\n- 2. 推奨: c.js:1 名前' $'指摘の一覧: 2 件\n- 1. 記録のみ: a.js:3 値がずれる\n- 2. 推奨: c.js:1 名前'; do
+	reset
+	set_roster orchestrator code-reviewer qa
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$findings"
+	cr=$(last_id)
+	result round-1 qa ✅ "$sha" なし
+	human_instruction human-1-ok
+	keep_line keep-1 "$cr" human-1-ok
+	run round-1
+	expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')"
+	expect_merge_detail '人間の指示で ❌ を残した'
+	expect_merge_detail 'a.js:3 値がずれる'
+	if [[ $findings == *必須* ]]; then
+		[[ $(merge_card_text) != *'c.js:1'* ]] || fail '残した ❌ の記録のみの指摘が並んだ'
+		expect_recorded 1 'コード 1'
+	else
+		expect_merge_numbered_detail 2 '推奨: c.js:1 名前'
+		[[ $(posted_body) != *'class="recorded"'* ]] || fail '並べた指摘を件数にも数えた'
+	fi
+done
+echo 'PASS review-next-decide-keep: 残した ❌ は修正対象の項目を並べ、修正対象がなければ全項目を並べる'
 
 reset
 base_round

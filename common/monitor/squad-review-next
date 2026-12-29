@@ -899,6 +899,8 @@ def final_pending(round_of):
 
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 FINDING_NUMBER = re.compile(r"([0-9]+)[.．][ \t]*(.+)")
+CATEGORY_HEAD = re.compile(r"(修正対象|必須|高|中|記録のみ|推奨|低)(?:（[^（）]*）|\([^()]*\))?[:：]")
+RECORD_ONLY_WORDS = ("記録のみ", "推奨", "低")
 REVIEW_LABELS = {
     "code-reviewer": "コード", "security-reviewer": "セキュリティ", "ux-reviewer": "UX",
     "performance-reviewer": "性能", "qa": "実機確認",
@@ -940,6 +942,11 @@ def review_name(entry):
     return REVIEW_LABELS.get(key, safe_name(entry["result"]["name"]))
 
 
+def record_only(text, mark):
+    found = CATEGORY_HEAD.match(text)
+    return found[1] in RECORD_ONLY_WORDS if found else mark == "warn"
+
+
 def detail_items(entry, reason):
     reply = entry["reply"]
     listed = finding_list(reply)
@@ -949,7 +956,8 @@ def detail_items(entry, reason):
         if not dropped and declared == len(found) and all(found):
             numbers = [int(item[1]) for item in found]
             if all(numbers) and len(set(numbers)) == len(numbers):
-                return [{"number": number, "text": item[2]} for number, item in zip(numbers, found)]
+                mark = entry["result"]["mark"]
+                return [{"number": number, "text": item[2], "record_only": record_only(item[2], mark)} for number, item in zip(numbers, found)]
     stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
 
 
@@ -967,6 +975,8 @@ def review_rows(entries, rollup):
         preexisting = int(found[1]) if found else 0
         if id(entry) in kept_ids:
             items = detail_items(entry, "残した ❌ の明細がない")
+            if all(item["record_only"] for item in items):
+                items = [{**item, "record_only": False} for item in items]
             rows.append(kept_row(name, [{"text": "人間の指示で ❌ を残した"}, *items], preexisting))
         elif result["mark"] == "warn":
             items = detail_items(entry, "指摘の一覧を読めない")
@@ -990,7 +1000,7 @@ def review_rows(entries, rollup):
             continue
         current = current_rows.get(name)
         if current is None:
-            current_rows[name] = kept_row(name, items)
+            current_rows[name] = {**kept_row(name, items), "past": True}
             rows.append(current_rows[name])
             continue
         previous_items = current.get("items", [])
@@ -999,7 +1009,7 @@ def review_rows(entries, rollup):
         else:
             historical[name] = number = historical.get(name, 0) + 1
             label = f"{name}（前の結果）" if number == 1 else f"{name}（前の結果 {number}）"
-            rows.append(kept_row(label, items))
+            rows.append({**kept_row(label, items), "past": True})
     return rows
 
 
@@ -1033,18 +1043,37 @@ def design_review_findings():
         if missing[key]:
             stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
     rows = []
-    passed_names = []
     for entry in got:
         name = review_name(entry)
         if entry["result"]["mark"] == "warn":
-            rows.append(kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")))
+            rows.append({**kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")), "design": name})
         elif entry["result"]["mark"] == "ok":
-            passed_names.append(name)
+            rows.append({"name": "設計・" + name, "result": "passed", "design": name})
         else:
             stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
-    if passed_names:
-        rows.append({"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)})
     return rows
+
+
+def set_aside_recorded(rows):
+    shown, counts, design_passed = [], {}, []
+    for row in rows:
+        past = row.pop("past", False)
+        design = row.pop("design", None)
+        items = row.get("items", [])
+        listed = [item for item in items if not item.get("record_only")]
+        if len(listed) < len(items):
+            counts[row["name"]] = counts.get(row["name"], 0) + len(items) - len(listed)
+        if listed:
+            shown.append({**row, "items": listed})
+        elif design:
+            design_passed.append(design)
+        elif not items:
+            shown.append(row)
+        elif not past:
+            shown.append({"name": row["name"], "result": "passed", "preexisting": row["preexisting"]})
+    if design_passed:
+        shown.append({"name": "設計の確認", "result": "passed", "remaining": "・".join(design_passed)})
+    return shown, [{"name": name, "count": count} for name, count in counts.items()]
 
 
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
@@ -1163,14 +1192,14 @@ def merge(final_round, extra=None):
         if all(reply["id"] != entry["reply"]["id"] for entry in entries):
             entries.append({"id": role_id, "result": result, "reply": reply})
     keys = [role_key(entry) for entry in entries]
-    rows = review_rows(entries, design_rollup()) + design_review_findings()
+    rows, recorded = set_aside_recorded(review_rows(entries, design_rollup()) + design_review_findings())
     asked = sum(
         1 for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
         and has_line(comment, "観点:")
     )
     carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})})
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "recorded": recorded, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})})
 
 
 if short_path or not principal_ids:
@@ -2400,7 +2429,7 @@ merge_card_rows() {
 			{name: $name, result: $result, remaining: $remaining}
 			+ if ($result == "decide" or $result == "unchecked") then {scope: "this"} else {} end;
 		$notes[0] as $items
-		| {important: $important, replies: ["マージしてよい", "直してからマージ"], rows: (
+		| {important: $important, replies: ["マージしてよい", "直してからマージ"], recorded: $res[0].recorded, rows: (
 			[check("CI"; $ci_result; if $ci_result == "decide" then ci_detail
 				elif $ci_result == "unchecked" then "待つ上限を超えた"
 				elif $ci_result == "na" then "チェックなし" else "" end),

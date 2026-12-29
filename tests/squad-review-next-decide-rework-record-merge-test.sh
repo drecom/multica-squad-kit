@@ -56,7 +56,7 @@ for i in range(count - len(comments)):
 holders = [c for c in comments if marker in c['content']]
 assert len(holders) == 1 and len(comments) == count
 base = sum(len(c['content'].replace(marker, '').encode('utf-8')) for c in comments)
-prefix = '1. 推奨: x。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: '
+prefix = '1. 中: x。影響: '
 long = long_line(max(minimum - base - len(prefix), 3))
 item = prefix + long
 holders[0]['content'] = holders[0]['content'].replace(marker, item)
