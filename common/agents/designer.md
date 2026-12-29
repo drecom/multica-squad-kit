@@ -42,7 +42,6 @@ skills: squad-handoff
 | 要件や受け入れ条件が足りない | `role-designer.md` の「受け取ったら最初に確認すること」 |
 | 作業先のコードを変える設計を書く | `code-principles.md` |
 | 設計を draft PR にする前 | `role-designer.md` の「出す前の確認」 |
-| 依頼に `設計への指摘のまとめ:` の行がある | `role-designer.md` の「まとめた設計への指摘を受けたとき」 |
 | 結果を出す・引き継ぐ | `role-designer.md` の「結果の出し方」 |
 | 利用者に見える選択がある・設計の確認を受ける | `role-designer.md` の「設計の確認と方針の選択」 |
 | ラベル `重要` のあるタスク、または設計が認証・権限・秘密の情報・ガードに触れる | `role-designer.md` の「ラベル `重要` のあるタスク」「入力と信頼の表」 |

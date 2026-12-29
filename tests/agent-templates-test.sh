@@ -1581,11 +1581,6 @@ done
 grep -qxF '画面や文言の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-design.md"
 echo 'PASS templates: コードレビューと UX レビューの指示に設計の見直しのセクションがあり、リーダーの手順に画面や文言の判断の行がある'
 
-for scenario in all; do
-	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
-done
-echo 'PASS templates: 設計のロールの指示に設計への指摘の扱いの行がある'
-
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
 for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa claude-principal codex-principal; do
@@ -2067,14 +2062,14 @@ for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
     assert "`致命的な問題: 進められない。<不足を 1 文>` の行を添えてリーダーへ返す" in read(role), (role, "起動とログイン")
 for role in fixers:
     t = read(role)
-    assert "❌ の指摘を直す。⚠️ の指摘は、依頼が番号で挙げたものだけを直す" in t, (role, "直す扱い")
+    assert "❌ と ⚠️ のどちらも直す" in t, (role, "直す扱い")
     work_check = open("%s/../skills/squad-handoff/references/work-check.md" % agents, encoding="utf-8").read()
     assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t + work_check, (role, "表を読む文")
     assert "設計の確認が通った最新の設計のロールのコメントから、成功の条件の表を読む" in work_check, (role, "表を読む文")
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, (role, "人間に確認する")
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
-echo 'PASS templates: レビューのロール 5 つ・最上位のロール 2 つの指示に、基準の参照・品質を先にする 1 文・影響を受ける人と起きる問題の 1 文・見る範囲・移し先の待ちがあり、修正のロール 2 つが ❌ と番号で挙げられた ⚠️ だけを直し、表を読む文と移し先の待ちが替わっている'
+echo 'PASS templates: レビューのロール 5 つ・最上位のロール 2 つの指示に、基準の参照・品質を先にする 1 文・影響を受ける人と起きる問題の 1 文・見る範囲・移し先の待ちがあり、修正のロール 2 つが ❌ と ⚠️ のどちらも直し、表を読む文と移し先の待ちが替わっている'
 
 python3 -I - "$view/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
 import re
