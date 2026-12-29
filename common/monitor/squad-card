@@ -113,6 +113,7 @@ MERGE_CSS = """
 .squad-merge .passed{background:#15803d;color:#fff}
 .squad-merge .na{background:var(--muted,ButtonFace);color:var(--muted-foreground,CanvasText)}
 .squad-merge .grouped{color:var(--muted-foreground,CanvasText)}
+.squad-merge .recorded{flex-basis:100%}
 .squad-merge .attention-all{background:none;color:var(--foreground,CanvasText);border:1px solid var(--border,GrayText)}
 .squad-merge .footer b{color:var(--foreground,CanvasText)}
 @container (max-width:480px){
@@ -252,6 +253,27 @@ def merge_item_summary(items, name, field):
     return summary
 
 
+def read_merge_recorded(recorded):
+    if not isinstance(recorded, list):
+        raise ValueError("recorded は配列にしてください")
+    checked = []
+    names = set()
+    for index, entry in enumerate(recorded, 1):
+        field = f"recorded[{index}]"
+        if not isinstance(entry, dict) or set(entry) - {"name", "count"}:
+            raise ValueError(f"{field} は name と count だけのオブジェクトにしてください")
+        name = text_field(entry.get("name"), f"{field}.name")
+        key = " ".join(html.unescape(name).split())
+        if key in names:
+            raise ValueError(f"{field}.name が重なっています")
+        names.add(key)
+        count = entry.get("count")
+        if type(count) is not int or count < 1:
+            raise ValueError(f"{field}.count は 1 以上の整数にしてください")
+        checked.append((name, count))
+    return checked
+
+
 def read_merge(data):
     rows = data.get("rows")
     if not isinstance(rows, list) or not rows:
@@ -309,7 +331,8 @@ def read_merge(data):
     important = data.get("important", False)
     if type(important) is not bool:
         raise ValueError("important は true または false にしてください")
-    return checked, read_replies(data.get("replies")), important
+    recorded = read_merge_recorded(data.get("recorded", []))
+    return checked, read_replies(data.get("replies")), important, recorded
 
 
 def choice_label(label, tone, path):
@@ -527,7 +550,18 @@ def render_merge_details(rows):
         )
 
 
-def render_merge(rows, replies, important):
+def merge_recorded_note(recorded):
+    if not recorded:
+        return ""
+    total = sum(count for _, count in recorded)
+    checks = "、".join(f"{name} {count}" for name, count in recorded)
+    return (
+        f'<span class="recorded">記録のみ {total} 件（{checks}）<br/>'
+        '中身は各結果のコメントの「指摘の一覧:」にある。名前と番号で返せば直る</span>'
+    )
+
+
+def render_merge(rows, replies, important, recorded):
     groups = {result: [] for result in MERGE_RESULTS}
     for row in rows:
         groups[row["result"]].append(row)
@@ -560,6 +594,7 @@ def render_merge(rows, replies, important):
     recommendation, reason = merge_recommendation(groups)
     notice = "<br/>重要のタスク。PR の概要と本文の設計も読む" if important else ""
     footer = f'<span>推奨: <b>{recommendation}</b>。{reason}{notice}</span>'
+    footer += merge_recorded_note(recorded)
     decision = render_card("merge", MERGE_CSS, "この PR をマージしてよいか", attention, table, replies, footer, attention_class)
     details = render_merge_details(row for group in groups.values() for row in group)
     return "\n\n".join((decision, *details))

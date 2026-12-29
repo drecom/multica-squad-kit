@@ -472,6 +472,9 @@ expect_merge_detail() {
 	[[ $text == *"$1"* ]] || fail "カードの中身がない: $1 / $text"
 }
 
+expect_recorded() {
+	[[ $(posted_body) == *"<span class=\"recorded\">記録のみ $1 件（$2）<br/>"* ]] || fail "記録のみの件数がない: $1 $2 / $(posted_body)"
+}
 expect_merge_numbered_detail() {
 	local number=$1 expected=$2
 	posted_body | python3 -I -c '

@@ -148,7 +148,8 @@ _OLD_VERB = "".join(chr(code) for code in (0x78BA, 0x304B, 0x3081))
 MARKS_VERSION = 2
 REVIEW_KINDS = {"最終レビュー": "final", "設計の見直し": "design", "設計と PR の見直し": "design_pr"}
 BRANCH_TYPES = frozenset(("feat", "feature", "fix", "docs", "release", "test", "chore", "refactor", "agent"))
-FINDING_WORDS = (("必須", "required"), ("推奨", "recommended"), ("高", "high"), ("中", "medium"), ("低", "low"))
+FINDING_WORDS = (("修正対象", "required"), ("必須", "required"), ("記録のみ", "recommended"), ("推奨", "recommended"),
+                 ("高", "high"), ("中", "medium"), ("低", "low"))
 LIMIT_PATTERNS = (
     re.compile(r"^You(?:'|\u2019)ve hit your [\w -]*limit", re.MULTILINE),
     re.compile(r"^Claude (?:AI )?usage limit reached", re.MULTILINE),
@@ -162,7 +163,8 @@ MARK_LINES = (
         r"^(?:確認した|" + _OLD_VERB + r"た)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
 )
 RESULT_MARK = re.compile("^(?:(\u274c)|(\u26a0)\ufe0f?|(\u2705))", re.MULTILINE)
-FINDING_COUNT = re.compile(r"(?<![0-9A-Za-z\u3400-\u9fff])(必須|推奨|高|中|低)[ \t]*([0-9]+)[ \t]*件")
+FINDING_COUNT = re.compile(
+    r"(?<![0-9A-Za-z\u3400-\u9fff])(" + "|".join(word for word, _ in FINDING_WORDS) + r")[ \t]*([0-9]+)[ \t]*件")
 WAIT_LINES = (
     ("usage_wait", re.compile(r"^使用率の待ち(?:の延長)?:", re.MULTILINE)),
     ("ci_wait", re.compile(r"^マージの前の CI の待ち:", re.MULTILINE)),
@@ -1387,7 +1389,7 @@ def hours(seconds):
 
 def findings_markdown(findings):
     headers = ("工程", "通ったタスク（重複を除く）", "結果", "指摘のある", "指摘のない", "指摘を読めない", "修正につながった",
-               "うち重なる", "その工程だけの修正の依頼", "必須・高・中の件数", "推奨・低の件数", "件数を読めなかった結果")
+               "うち重なる", "その工程だけの修正の依頼", "修正対象・高・中の件数", "記録のみ・低の件数", "件数を読めなかった結果")
 
     def line(label, row):
         counts = row.get("finding_counts")

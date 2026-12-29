@@ -280,7 +280,7 @@ agent_comment[0]["content"] = "You've hit your usage limit. PRIVATE-LIMIT-TEXT\n
 save(marked, "comments-synthetic-a-next.json", agent_comment)
 extra = copy.deepcopy(member_comment[0])
 extra.update(id="synthetic-comment-2", issue_id="synthetic-b", created_at="2026-01-01T00:05:00Z",
-             content="✅ PRIVATE-RESULT: 必須 0 件、推奨 3 件、実行中 9 件、高 1 件、性能は中 2 件、Level低 4 件\n⚠️ later\n"
+             content="✅ PRIVATE-RESULT: 修正対象 0 件、記録のみ 3 件、実行中 9 件、高 1 件、性能は中 2 件、Level低 4 件\n⚠️ later\n"
                      + old_verb + "た" + "コミット: 0123ABCD4567ef\n")
 save(marked, "comments-synthetic-b-first.json", [extra])
 runs_a = read(marked, "runs-synthetic-a.json")

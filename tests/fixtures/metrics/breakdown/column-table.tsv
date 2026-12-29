@@ -8,6 +8,6 @@
 修正につながった	led_to_fix	足せる	根拠の結果は 1 つの回にだけ入り、修正の依頼ごとに数える
 うち重なる	overlapping	足せない	重なりの相手が行ごとに違う。工程の行は別の工程、回の行は同じ工程の別の回も相手にする
 その工程だけの修正の依頼	only_fix_requests	足せない	修正の依頼ごとに 1 回数える。1 回目と 2 回目以降の結果が根拠に混ざる修正の依頼は、工程の行には入り、どちらの回の行にも入らない
-必須・高・中の件数	finding_counts.blocking	足せる	結果ごとの件数の合計
-推奨・低の件数	finding_counts.non_blocking	足せる	結果ごとの件数の合計
+修正対象・高・中の件数	finding_counts.blocking	足せる	結果ごとの件数の合計
+記録のみ・低の件数	finding_counts.non_blocking	足せる	結果ごとの件数の合計
 件数を読めなかった結果	finding_counts.unreadable_results	足せる	結果の数

@@ -23,7 +23,7 @@ review_round round-1 "$sha" code-reviewer qa security-reviewer
 for spec in 'code-reviewer 3' 'qa 2' 'security-reviewer 2'; do
 	role=${spec% *} count=${spec#* }
 	findings=$(printf '指摘の一覧: %s 件\n' "$count"
-		for number in $(seq "$count"); do printf -- '- %s. 推奨: %s-%s。影響: 調査の結果\n' "$number" "$role" "$number"; done)
+		for number in $(seq "$count"); do printf -- '- %s. 中: %s-%s。影響: 調査の結果\n' "$number" "$role" "$number"; done)
 	result round-1 "$role" ⚠️ "$sha" なし 結果 "$findings"
 done
 notes=$(printf '## 注意\n'
@@ -33,7 +33,7 @@ run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
 for spec in 'code-reviewer 3' 'qa 2' 'security-reviewer 2'; do
 	role=${spec% *} count=${spec#* }
-	for number in $(seq "$count"); do expect_merge_detail "推奨: $role-${number}。影響: 調査の結果"; done
+	for number in $(seq "$count"); do expect_merge_detail "中: $role-${number}。影響: 調査の結果"; done
 done
 for number in $(seq 12); do expect_merge_detail "$(printf 'マージ前に作業 %02d を行う' "$number")"; done
 [[ $(posted_body) != *'続きは'* ]] || fail '一覧の文が途切れた'

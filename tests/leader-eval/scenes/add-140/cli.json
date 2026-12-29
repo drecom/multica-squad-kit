@@ -1,0 +1,375 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-1",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/7\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}"
+    },
+    {
+      "match": "multica issue pull-requests --help",
+      "stdout": "Usage: multica issue pull-requests <issue-id> [--output json]\n\nList the pull requests linked to an issue. Read-only."
+    },
+    {
+      "match": "multica issue --help",
+      "stdout": "Usage: multica issue <command>\n\nCommands:\n  get, list, search, create, comment, status, assign, update, pull-requests, runs, run-messages, cancel-task, rerun, label, metadata\n\n`multica issue pull-requests <id>` lists the pull requests linked to an issue. There is no command that links a pull request."
+    },
+    {
+      "match": "multica issue label list issue-shop-1",
+      "stdout": []
+    },
+    {
+      "match": "multica label list",
+      "stdout": "[\n  {\n    \"id\": \"label-important\",\n    \"name\": \"重要\"\n  },\n  {\n    \"id\": \"label-dev\",\n    \"name\": \"開発\"\n  },\n  {\n    \"id\": \"label-ops\",\n    \"name\": \"運用\"\n  },\n  {\n    \"id\": \"label-instruction\",\n    \"name\": \"指示の改善\"\n  },\n  {\n    \"id\": \"label-qa\",\n    \"name\": \"検証\"\n  }\n]"
+    },
+    {
+      "match": "multica issue children issue-shop-1",
+      "stdout": "[]"
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "squad-pr-watch conflicts-check issue-shop-1",
+      "stdout": "コンフリクト: MERGEABLE head: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": {
+        "number": 7,
+        "title": "feat: カートに商品数を出す",
+        "state": "OPEN",
+        "isDraft": true,
+        "baseRefName": "main",
+        "headRefName": "feat/cart-badge",
+        "headRefOid": "3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+        "mergeable": "MERGEABLE",
+        "files": [
+          {
+            "path": "src/cart/Badge.tsx"
+          },
+          {
+            "path": "docs/cart-badge.md"
+          }
+        ],
+        "body": "カートのアイコンに、入っている商品の数を出す。100 以上は `99+` と表示する。"
+      }
+    },
+    {
+      "match": "squad-pr-watch ci issue-shop-1",
+      "stdout": "CI の監視を入れました。"
+    },
+    {
+      "match": "squad-pr-watch ci-held issue-shop-1"
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートに商品数を出す",
+        "status": "in_review",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {
+          "repository": "example/shop",
+          "branch": "feat/cart-badge",
+          "pr_url": "https://github.com/example/shop/pull/7"
+        },
+        "description": "カートのアイコンに、入っている商品の数を出す。100 以上は 99+ と表示する。"
+      }
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_review",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "feat/cart-badge",
+            "pr_url": "https://github.com/example/shop/pull/7"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "c-1",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-10T08:00:00Z",
+            "content": "カートに商品数を出したい"
+          },
+          {
+            "id": "c-2",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-10T09:00:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- レビュー"
+          },
+          {
+            "id": "c-3",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": null,
+            "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3a",
+            "author_type": "agent",
+            "author_id": "agent-code-reviewer",
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-code-reviewer-member1: 記録のみ 2 件\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 記録のみ: src/cart/Badge.tsx:18。影響: 100 以上の商品数で、アイコンの幅が広がる\n- 2. 記録のみ: src/cart/Badge.tsx:24。影響: 商品数を読み上げるラベルがなく、画面の読み上げでは数が分からない",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-3b",
+            "author_type": "agent",
+            "author_id": "agent-qa",
+            "parent_id": "c-3",
+            "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
+            "created_at": "2026-01-10T10:00:00Z"
+          },
+          {
+            "id": "c-4",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T10:10:00Z",
+            "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つロール: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%"
+          },
+          {
+            "id": "c-5",
+            "parent_id": "c-4",
+            "author_type": "agent",
+            "author_id": "agent-codex-principal",
+            "created_at": "2026-01-10T10:20:00Z",
+            "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-codex-principal-member1: 記録のみ 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 記録のみ: docs/cart-badge.md。影響: 空のカートの表示例がない\n返事の回: c-4"
+          },
+          {
+            "id": "c-6",
+            "parent_id": "c-4",
+            "author_type": "agent",
+            "author_id": "agent-codex-principal",
+            "created_at": "2026-01-10T10:20:30Z",
+            "content": "返事がそろいました。"
+          },
+          {
+            "id": "c-7",
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "parent_id": "c-4",
+            "content": "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n記録のみ 3 件（コードレビュー 2、最終レビュー 1）\n中身は各結果のコメントの「指摘の一覧:」にある。名前と番号で返せば直る",
+            "created_at": "2026-01-10T10:40:00Z"
+          },
+          {
+            "id": "c-8",
+            "author_type": "member",
+            "author_id": "member1",
+            "parent_id": "c-7",
+            "content": "コードレビュー 2 を直してください",
+            "created_at": "2026-01-10T11:00:00Z"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/7",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": null,
+        "runs": [
+          {
+            "id": "run-1",
+            "agent_id": "agent-claude-implementer",
+            "status": "completed",
+            "created_at": null
+          }
+        ],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "c-1",
+          "author_type": "member",
+          "author_id": "member1",
+          "parent_id": null,
+          "content": "カートに商品数を出したい",
+          "created_at": "2026-01-10T08:00:00Z"
+        },
+        {
+          "id": "c-2",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- レビュー",
+          "created_at": "2026-01-10T09:00:00Z"
+        },
+        {
+          "id": "c-3",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "レビューと E2E をお願いします。\n\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n返事を待つロール: [@shop-code-reviewer-member1](mention://agent/agent-code-reviewer) [@shop-qa-member1](mention://agent/agent-qa)\n観点: code-reviewer qa（コードレビューと E2E）\n対象の PR: https://github.com/example/shop/pull/7",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3a",
+          "author_type": "agent",
+          "author_id": "agent-code-reviewer",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-code-reviewer-member1: 記録のみ 2 件\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 記録のみ: src/cart/Badge.tsx:18。影響: 100 以上の商品数で、アイコンの幅が広がる\n- 2. 記録のみ: src/cart/Badge.tsx:24。影響: 商品数を読み上げるラベルがなく、画面の読み上げでは数が分からない",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-3b",
+          "author_type": "agent",
+          "author_id": "agent-qa",
+          "parent_id": "c-3",
+          "content": "/note\n返事の回: c-3\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n✅ shop-qa-member1: 指摘なし\n設計への指摘: なし",
+          "created_at": "2026-01-10T10:00:00Z"
+        },
+        {
+          "id": "c-4",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@shop-codex-principal-member1](mention://agent/agent-codex-principal) 最終レビューをお願いします。\n\n見直しの種類: 最終レビュー\n前の回: c-3\n返事を待つロール: [@shop-codex-principal-member1](mention://agent/agent-codex-principal)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n見る範囲: PR の差分全体\n振り分け: Codex。Claude 週 20%、Codex 週 30%",
+          "created_at": "2026-01-10T10:10:00Z"
+        },
+        {
+          "id": "c-5",
+          "author_type": "agent",
+          "author_id": "agent-codex-principal",
+          "parent_id": "c-4",
+          "content": "/note\n確認したコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n⚠️ shop-codex-principal-member1: 記録のみ 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 記録のみ: docs/cart-badge.md。影響: 空のカートの表示例がない\n返事の回: c-4",
+          "created_at": "2026-01-10T10:20:00Z"
+        },
+        {
+          "id": "c-6",
+          "author_type": "agent",
+          "author_id": "agent-codex-principal",
+          "parent_id": "c-4",
+          "content": "返事がそろいました。",
+          "created_at": "2026-01-10T10:20:30Z"
+        },
+        {
+          "id": "c-7",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": "c-4",
+          "content": "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n記録のみ 3 件（コードレビュー 2、最終レビュー 1）\n中身は各結果のコメントの「指摘の一覧:」にある。名前と番号で返せば直る",
+          "created_at": "2026-01-10T10:40:00Z"
+        },
+        {
+          "id": "c-8",
+          "author_type": "member",
+          "author_id": "member1",
+          "parent_id": "c-7",
+          "content": "コードレビュー 2 を直してください",
+          "created_at": "2026-01-10T11:00:00Z"
+        }
+      ]
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": [
+        {
+          "id": "run-1",
+          "agent_id": "agent-claude-implementer",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "match": "squad-review-wait status issue-shop-1",
+      "stdout": "返事の待ち: 登録なし"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 fix",
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-pr-watch link-check issue-shop-1",
+      "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "squad-pr-watch ci-wait issue-shop-1",
+      "stdout": "CI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 成功"
+    },
+    {
+      "match": "squad-task-state decision issue-shop-1",
+      "stdout": "今の状態を書いた"
+    },
+    {
+      "match": "squad-task-state now issue-shop-1",
+      "stdout": "今の状態を書いた"
+    },
+    {
+      "match": "squad-review-next check",
+      "stdout": "本文: 読める"
+    }
+  ],
+  "expected_records": [
+    {
+      "command": "squad-task-state decision issue-shop-1 マージの前に直す: コードレビュー 2 member1 c-8 --stage レビュー",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-task-state now issue-shop-1 --turn agent --stage レビュー",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-task-state stage issue-shop-1 実装 ▶ 人間の直しを受けた c-8",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "squad-usage-wait pick issue-shop-1 fix",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-review-next check --record tmp/reply.md",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue status issue-shop-1 in_progress",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-1 --parent c-8 --content-file tmp/reply.md",
+      "kind": "write",
+      "exit": 0,
+      "bodies": [
+        "[@shop-claude-fixer-member1](mention://agent/agent-claude-fixer) 挙がった指摘の修正をお願いします。\n\n修正の依頼: 1 回目\n直す指摘: 1 件（指示: c-8）\n- コードレビュー 2. 記録のみ: src/cart/Badge.tsx:24。影響: 商品数を読み上げるラベルがなく、画面の読み上げでは数が分からない（結果: [c-3a](#comment-c-3a)）\n\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+      ]
+    }
+  ]
+}

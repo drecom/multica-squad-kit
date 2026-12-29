@@ -90,7 +90,12 @@ jq '.rows = [
 	{result:"decide", name:"設計・UX", scope:"kept", items:[{number:"1",text:"設計の指摘"}]},
 	{result:"decide", name:"コード", scope:"kept", items:[{number:1,text:"コードの指摘"}]}]' \
 	"$test_dir/merge.json" >"$test_dir/merge-design.json"
-for suffix in passed failed decide ci ci-and-other items untrusted details design; do
+jq '.recorded = [{name:"コード", count:3}, {name:"設計・コード（前の結果）", count:2}]' \
+	"$test_dir/merge-items.json" >"$test_dir/merge-recorded.json"
+jq '.recorded = []' "$test_dir/merge-items.json" >"$test_dir/merge-recorded-none.json"
+jq '.recorded = [{name:"<script>&\u0027</script>\u0000\nCI abc:", count:1}]' \
+	"$test_dir/merge.json" >"$test_dir/merge-recorded-untrusted.json"
+for suffix in passed failed decide ci ci-and-other items untrusted details design recorded recorded-none recorded-untrusted; do
 	"$card" merge "$(<"$test_dir/merge-$suffix.json")" >"$test_dir/merge-$suffix.md"
 done
 jq '.rows = [
@@ -306,6 +311,27 @@ assert rows[0][2].text == "指摘 4 件（下の 1〜3・5）"
 assert rows[1][2].text == "指摘 15 件（番号 100〜1500。下の一覧）" and len(rows[1][2].text) <= 40
 assert rows[2][2].text == "PR の「注意」2 項目（下の一覧）"
 assert rows[3][1].text == "E2E（前からある不具合 2 件）"
+items_cards = list(read_cards("merge-items"))
+recorded_cards = list(read_cards("merge-recorded"))
+_, items_body = read_card("merge-items", "merge")
+body = recorded_cards[0].find("div")
+footer = body.find("./div[@class='footer']")
+notes = footer.findall("span[@class='recorded']")
+assert len(notes) == 1
+assert notes[0].text == "記録のみ 5 件（コード 3、設計・コード（前の結果） 2）"
+assert [(child.tag, child.tail) for child in notes[0]] == [
+    ("br", "中身は各結果のコメントの「指摘の一覧:」にある。名前と番号で返せば直る"),
+]
+footer.remove(notes[0])
+assert [ET.tostring(card) for card in recorded_cards] == [ET.tostring(card) for card in items_cards]
+assert body.findtext("./div/span") == items_body.findtext("./div/span") == "要対応 3 件"
+assert (folder / "merge-recorded-none.md").read_bytes() == (folder / "merge-items.md").read_bytes()
+for name in ("merge", "merge-items", "merge-recorded-none"):
+    _, body = read_card(name, "merge")
+    assert "記録のみ" not in "".join(body.itertext()), name
+_, body = read_card("merge-recorded-untrusted", "merge")
+assert body.find(".//span[@class='recorded']").text == "記録のみ 1 件（<script>&'</script> CI abc: 1）"
+
 _, body = read_card("merge-untrusted", "merge")
 assert body.findall("./table/tbody/tr")[2][1].text == "<script>&'</script> CI abc:"
 
@@ -413,6 +439,7 @@ echo 'PASS card: 案が 2 個と 3 個の比較表は、左端の推奨と 3 行
 echo 'PASS card: 問いごとの囲みは、それぞれの要対応の番号を出す'
 echo 'PASS card: することのカードは、要対応 1 件と 3 行の表と返事の例を出す'
 echo 'PASS card: マージの判断の表は要対応の行を上に並べ、結果の記号、件数、推奨、指摘の番号を出す'
+echo 'PASS card: 記録のみは件数の行だけを足し、表・要対応の件数・推奨・前からある不具合を変えない'
 
 invalid_json() {
 	local field=$1 input=$2 kind=${3:-choice} status=0
@@ -505,6 +532,17 @@ invalid remaining '.rows[1].remaining = ("あ" * 41)' merge
 invalid number '.rows[4].items = [{number:false,text:"指摘"}]' merge
 invalid name '.rows[4].items = [{number:1,text:"保留"}] | .rows += [.rows[4]]' merge
 invalid name '.rows[4] |= (.name = ("あ" * 106) | .items = [{number:1,text:"保留"}])' merge
+invalid 'recorded は配列' '.recorded = null' merge
+invalid 'recorded は配列' '.recorded = {name:"コード",count:1}' merge
+invalid 'recorded[1] は name と count' '.recorded = ["コード"]' merge
+invalid 'recorded[1] は name と count' '.recorded = [{name:"コード",count:1,text:"指摘"}]' merge
+invalid 'recorded[1].name' '.recorded = [{count:1}]' merge
+invalid 'recorded[1].name' '.recorded = [{name:" ",count:1}]' merge
+for count in 0 -1 1.5 true '"1"' null; do
+	invalid 'recorded[1].count' ".recorded = [{name:\"コード\",count:$count}]" merge
+done
+invalid 'recorded[2].name が重なっています' '.recorded = [{name:"コード",count:1},{name:" コード ",count:2}]' merge
+"$card" count --human "$(<"$test_dir/merge-recorded.md")"
 "$card" count --human "$(<"$test_dir/merge.md")"
 "$card" count --human "$(<"$test_dir/list-untrusted.md")"
 merge_body=$'マージの判断をお願いします。\nhead の取り込み: base の取り込みだけ\nCI abcdef0: 失敗あり\n\n'"$(<"$test_dir/merge-failed.md")"
