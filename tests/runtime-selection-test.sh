@@ -87,6 +87,8 @@ jq -e '.schema==1 and .runtimes==["claude"] and .excluded_roles==[]' "$saved" >/
 printf '1\n1\ndemo\n1\nmembera\n0\n3\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["codex"] and .excluded_roles==[]' "$saved" >/dev/null
+[[ $(grep -c '^    + demo-.*-membera$' "$test_dir/err") == 14 ]]
+! grep -qE '^    \+ demo-codex-(designer|qa)-membera$' "$test_dir/err"
 echo 'PASS runtimes: 外すロールは聞かず空の一覧を保存する'
 source "$root/lib/answers.sh"
 jq 'del(.runtimes)' "$saved" >"$test_dir/legacy.json"
@@ -96,6 +98,8 @@ cp "$test_dir/legacy.json" "$saved"
 printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.runtimes==["claude","codex"] and .excluded_roles==[]' "$saved" >/dev/null
+[[ $(grep -c '^    + demo-.*-membera$' "$test_dir/err") == 24 ]]
+for role in codex-designer codex-qa; do grep -qxF "    + demo-$role-membera" "$test_dir/err"; done
 for value in '[]' 'null' '"claude"' '["other"]' '["claude","claude"]'; do
  jq --argjson value "$value" '.runtimes=$value' "$saved" >"$test_dir/invalid.json"
  if valid_answers "$test_dir/invalid.json"; then exit 1; fi

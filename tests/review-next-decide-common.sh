@@ -64,7 +64,15 @@ cat >"$test_dir/monitor/squad-usage-wait" <<'EOF'
 dir=$REVIEW_NEXT_TEST_DIR
 if [[ ${3-} == review ]]; then
 	printf '%s\n' "$*" >>"$dir/review-pick-calls"
-	if [[ -f $dir/review-pick-out ]]; then cat "$dir/review-pick-out"; else echo '使用率の確認: review は待たない（頼むロール: テスト）。上限に達した枠はない'; fi
+	if [[ -f $dir/review-pick-out ]]; then
+		cat "$dir/review-pick-out"
+	else
+		for key in "${@:4}"; do
+			[[ $key != --* ]] || break
+			printf 'ロール: %s %s\n' "$(sed -E 's/^(claude|codex)-((code|ux|security|performance)-reviewer|qa)$/\2/' <<<"$key")" "$key"
+		done
+		echo '使用率の確認: review は待たない（頼むロール: テスト）。上限に達した枠はない'
+	fi
 	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
 fi
 printf '%s\n' "$*" >>"$dir/pick-calls"

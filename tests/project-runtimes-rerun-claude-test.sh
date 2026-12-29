@@ -25,7 +25,7 @@ renamed_snapshot() {
 creations() { jq -cs '[.[] | select(.[0:2]==["agent","create"]) | .[.|index("--name")+1]]' "$TEST_DB/calls"; }
 claude_model_roles=(orchestrator designer qa claude-code-reviewer claude-security-reviewer claude-ux-reviewer claude-performance-reviewer dependabot-merger claude-implementer claude-fixer)
 for selected in both claude; do
- export TEST_ROLE_COUNT=22
+ export TEST_ROLE_COUNT=24
  rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
  cp -R "$test_dir/completed/db" "$TEST_DB"
  cp -R "$test_dir/completed/host" "$TEMPLATE_AGENT_HOME"
@@ -64,7 +64,7 @@ for selected in both claude; do
  echo "PASS project runtimes: Opus 5.5 と Sonnet 5.5 で登録済みの $selected を再実行すると、Claude の対象の $expected_count 件だけが ID を変えずに Opus 5.6 と Sonnet 5.6 に更新され、ほかの登録と作成は起きない"
 done
 
-export TEST_ROLE_COUNT=22
+export TEST_ROLE_COUNT=24
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -98,7 +98,7 @@ for selected in claude codex; do
  echo "PASS project runtimes: $selected だけの更新で、古い planner は同じ ID のまま $selected-planner になり、エージェントは増えない"
 done
 
-export TEST_ROLE_COUNT=22
+export TEST_ROLE_COUNT=24
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"

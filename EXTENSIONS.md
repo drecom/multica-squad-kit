@@ -47,9 +47,10 @@ extension/
 
 `agents` は原本にないロールを、`common/agents/FORMAT` と同じ形式で置く。追加したロールは毎回登録し、指示を再実行する。
 
-- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 18 ロールだけで、拡張からは原本の共通スキルを変えられない
+- 独自のロールは、7 つのセクションの形と索引の形に書き直さなくてよい。7 つのセクションの形を当てるのは原本の 20 ロールだけで、拡張からは原本の共通スキルを変えられない
 - ファイル名をロールのキーにし、名前を `{{project_key}}-helper-{{member_key}}` の形にする
 - `claude-planner` と `codex-planner` は要件を決めるロール、`claude-principal` と `codex-principal` は最上位のロール、`claude-<観点>-reviewer` と `codex-<観点>-reviewer`（観点は `code`・`ux`・`security`・`performance`）はレビューのロールが使うキーなので、拡張のロールには使えない。同じ名前のファイルを置くと、登録の前に止まる
+- `codex-designer` と `codex-qa` は、両方のランタイムを使うときの設計と E2E のロールが使うキーなので、拡張のロールには使えない。使っていた拡張は、登録の前に止まるので、別のキーに改めて再実行する
 - `planner` は要件を決めるロールの古いキーで、使えない。拡張に残っていると、登録の前にファイルと行を示して止まるので、`claude-planner` か `codex-planner` に直す
 - `code-reviewer`・`ux-reviewer`・`security-reviewer`・`performance-reviewer` はレビューのロールの古いキーで、使えない。`claude-<観点>-reviewer` か `codex-<観点>-reviewer` に書き換える
   - 直さなくてよいもの: `.agents/review-paths` と観点の名前
@@ -72,6 +73,7 @@ extension/
 }
 ```
 
+- `qa` と `designer` への追記は、`codex-qa` と `codex-designer` には付かない。両方のランタイムを使う導入で同じ追記が要るときは、`codex-qa` と `codex-designer` のキーにも同じ内容を書く
 - 追加するスキルにはプロジェクトの接頭辞を付けない。`skills/browser-check/SKILL.md` の `name` は `browser-check` にし、登録時にプロジェクトの接頭辞を付ける
 - 共通のスキルを外す指定は受け付けない
 - MCP の設定はロールごとに足す
