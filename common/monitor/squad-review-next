@@ -956,12 +956,12 @@ def detail_items(entry, reason):
     stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
 
 
-RECOMMENDED = re.compile(r"推奨[:：]")
+REMAINING_LABEL = re.compile(r"(?:推奨|低)[:：]")
 
 
 def kept_items(entry):
     reason = "残した ❌ の明細がない"
-    required = [item for item in detail_items(entry, reason) if not RECOMMENDED.match(item["text"])]
+    required = [item for item in detail_items(entry, reason) if not REMAINING_LABEL.match(item["text"])]
     if not required:
         stop(f"{reason}（{role_key(entry)}: {entry['reply']['id']}）", True)
     return required
@@ -995,7 +995,7 @@ def left_open(entry):
     found = PRE_EXISTING.search(entry["result"]["line"])
     if entry["result"]["mark"] == "warn" or (found and int(found[1])):
         return True
-    return id(entry) in kept_ids and any(RECOMMENDED.match(item["text"]) for item in detail_items(entry, "残した ❌ の明細がない"))
+    return id(entry) in kept_ids and any(REMAINING_LABEL.match(item["text"]) for item in detail_items(entry, "残した ❌ の明細がない"))
 
 
 def remaining_ids(entries, rollup):
