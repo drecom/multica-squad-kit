@@ -1517,6 +1517,20 @@ for ref in leader-request leader-design-diff leader-fix-request leader-repeat; d
 done
 echo 'PASS templates: 最上位のロール・流れの参照が、スクリプトの呼び方と記録の行（見る範囲: の行を含む）を持ち、使わない共通 4 の語を持たない'
 
+assumption_row=$(grep -E '^\| 2 \| 先に分ける仮定 \|' "$refs/role-planner.md")
+[[ $(awk -F'|' '{print $(NF-1)}' <<<"$assumption_row") == ' `仮定 1 を直す: <直し方>` ' ]]
+stop_card_json() {
+	awk -v wanted="$1" '/^```json$/ {block++; inside=1; next} inside && /^```$/ {inside=0} inside && block == wanted' "$refs/leader-run-stop.md"
+}
+for number in 1 2; do
+	"$root/common/monitor/squad-card" choice "$(stop_card_json "$number")" >"$test_dir/stop-card"
+done
+stop_card_json 1 | jq -e '(.background | length <= 3) and ([.background[] | select(startswith("push後の編集:"))] | length == 1) and ([.background[] | select(startswith("状況:"))] | length == 1)' >/dev/null
+stop_card_json 2 | jq -e '([.options[].name] == .replies) and all(.replies[]; test("^(claude|codex)-[a-z-]+( [0-9a-f]{8})?$")) and ([.replies[] | split(" ")] | group_by(.[0]) | any(.[]; length > 1) and all(.[]; length == 1 or all(.[]; length == 2)))' >/dev/null
+grep -qF '確認した結果（`cancelled`）は、続けてカードで聞くときはカードの背景に書く' "$refs/leader-run-stop.md"
+grep -qF '聞かずに頼み直すときは、コメントの本文に書く' "$refs/leader-run-stop.md"
+echo 'PASS templates: 仮定を分けたカードの返事の例が直す例だけで、実行を止めるカードの例がロール名と背景の 3 項目を持ち、確認結果の書き先が分かれている'
+
 for heading in 'security-reviewer への依頼' '2 つのロールの結果の扱い'; do
 	grep -qxF "## $heading" "$refs/leader-principal-final.md"
 done
