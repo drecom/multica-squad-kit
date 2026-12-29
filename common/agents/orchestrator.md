@@ -73,6 +73,9 @@ skills: squad-handoff
 <!-- ENDIF -->
 
 設計のロール: {{agent.designer.mention}}。モデルは `multica agent get {{agent.designer.id}} --output json` で確認する。
+<!-- IF codex-qa -->
+設計は {{agent.codex-designer.mention}}、E2E は {{agent.codex-qa.mention}} にも、`pick` の `ロール:` で頼む。
+<!-- ENDIF -->
 <!-- IF claude-implementer -->
 <!-- IF codex-implementer -->
 実装・修正は両ランタイムがある。
@@ -192,6 +195,10 @@ CI の監視（`squad-pr-watch ci` の ID）: {{agent.ci-monitor.id}}
 <!-- ENDIF -->
 - qa の名前: {{agent.qa.name}}
 - qa の ID: {{agent.qa.id}}
+<!-- IF codex-qa -->
+- codex-designer の名前と ID: {{agent.codex-designer.name}}、{{agent.codex-designer.id}}
+- codex-qa の名前と ID: {{agent.codex-qa.name}}、{{agent.codex-qa.id}}
+<!-- ENDIF -->
 - ci-monitor の名前: {{agent.ci-monitor.name}}
 - ci-monitor の ID: {{agent.ci-monitor.id}}
 - ci-monitor のメンションのリンク: {{agent.ci-monitor.mention}}

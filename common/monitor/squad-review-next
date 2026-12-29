@@ -513,7 +513,7 @@ def has_line(comment, prefix):
 roster = load("roster.json")
 roles = roster.get("roles") or {}
 key_of = {value["id"]: key for key, value in roles.items()}
-VIEWPOINT_KEY = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)")
+VIEWPOINT_KEY = re.compile(r"(?:claude-(?!qa)|codex-)((?:code|ux|security|performance)-reviewer|qa)")
 
 
 def viewpoint_of(key):
@@ -701,6 +701,10 @@ def carried_results(comment, exclude, found):
     return got
 
 
+def both_sides(role_ids):
+    return set(role_ids) | {other for role_id in role_ids for other in role_ids_of(viewpoint_of(key_of.get(role_id, role_id)))}
+
+
 def collect(comment, exclude, hops, found):
     got = []
     for role_id in waited(comment):
@@ -723,7 +727,7 @@ def collect(comment, exclude, hops, found):
         parent_info = rounds.get(previous) or {}
         if not parent_info.get("ok"):
             raise Unrecognized(f"回を認められない（前の回 {previous}: {parent_info.get('reason') or '回のコメントでない'}）")
-        got += collect(parent, exclude | set(waited(comment)), hops + 1, found)
+        got += collect(parent, exclude | both_sides(waited(comment)), hops + 1, found)
     return got
 
 
@@ -1093,7 +1097,7 @@ def design_rollup():
             requested = at if requested is None or at > requested else requested
         if "済み" in kind_of:
             done = at if done is None or at > done else done
-    designer_id = (roles.get("designer") or {}).get("id")
+    designer_ids = [roles[key]["id"] for key in ("designer", "codex-designer") if key in roles]
     asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
     verdict = {}
     turned = {(reply_id, key) for _, entry in asked for refs in entry.values() for reply_id, key in refs}
@@ -1102,7 +1106,7 @@ def design_rollup():
         until = asked[index + 1][0] if index + 1 < len(asked) else None
         for handling in judge.get("handlings") or []:
             handled = by_id.get(handling["id"])
-            if handled is None or designer_id is None or handling.get("author") != designer_id:
+            if handled is None or handling.get("author") not in designer_ids:
                 continue
             when = order[id(handled)]
             if when <= at or (until is not None and when >= until):
@@ -1162,7 +1166,7 @@ def merge(final_round, extra=None):
         confirmed.append(hex_token(result["commit"]))
         if all(reply["id"] != entry["reply"]["id"] for entry in entries):
             entries.append({"id": role_id, "result": result, "reply": reply})
-    keys = [role_key(entry) for entry in entries]
+    keys = [viewpoint_of(role_key(entry)) for entry in entries]
     rows = review_rows(entries, design_rollup()) + design_review_findings()
     asked = sum(
         1 for comment in comments
@@ -1838,10 +1842,7 @@ request() {
 	local gate_line=$GATE_LINE
 	local role_keys switched_lines='' pick_lines=''
 	review_usage "$issue" "$selected" --via request --commit "$commit"
-	role_keys=$(jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$selected" --argjson roster "$roster" \
-		'[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
-		| [$selected[] as $v | first($rows[] | select(.[0] == $v) | .[1]) | select($roster.roles[.] != null)]
-		| select(length == ($selected | length))') || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+	role_keys=$(picked_roles "$selected" "$roster") || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
 	switched_lines=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true)
 	pick_lines=$(grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
 
@@ -1916,6 +1917,13 @@ request() {
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
 	state_round_requested "$issue" "$number" "$line" "$url" "$selected" "$carried"
+}
+
+picked_roles() {
+	jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$1" --argjson roster "$2" "$SQUAD_CLI_VIEWPOINT_JQ"'
+		[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
+		| [$selected[] as $s | first($rows[] | select(.[0] == ($s | viewpoint_of)) | .[1]) | select($roster.roles[.] != null)]
+		| select(length == ($selected | length))'
 }
 
 review_usage() {
@@ -2567,12 +2575,12 @@ human_call() {
 	card=$(jq -cn --arg resume "$resume" --arg record "$record" '{
 		question: "再開まで待つか、進めるか",
 		index: 1, total: 1,
-		background: (["「待つ」「進める」は全タスクに効きます", "効くのは枠のリセットか記録の期限までです"]
-			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選びません"] end)),
+		background: (["「待つ」「進める」はこのスクワッドの全タスクに効く", "効くのは枠のリセットか記録の期限まで"]
+			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選ばない"] end)),
 		options: [
 			{name: "待つ", content: "再開の時刻まで待つ", merit: "時刻が来ると自動で再開する", demerit: "再開までの待ちが通算 24 時間を超える"},
 			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達すると実行が止まることがある"},
-			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "人間のメンバーがこの語だけを返すと効く"}
+			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "スクワッドの人間がこの語だけを返すと効く"}
 		],
 		reason: ["途中で利用上限に達して止まるのを避けられる"],
 		replies: ["待つ", "進める", "利用枠を足した"]
@@ -2741,19 +2749,23 @@ decide() {
 		local request_all minor_line=''
 		request_all=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$roster" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
 		request_lines=$(jq -c .lines <<<"$request_all")
+		local retry_keys pick_notes=''
+		retry_keys=$(jq -c '[.roles[].key]' <<<"$res")
 		keys='' mentions='' has_qa=0
+		decide_gate "$issue" "$task" "$commit" "$roster"
+		if [[ $form != final ]]; then
+			retry_usage "$issue" "$round" "$retry_keys" "$task" "$work"
+			retry_keys=$(picked_roles "$retry_keys" "$roster") || dfail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+			pick_notes=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true; grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
+		fi
 		while IFS= read -r role_key; do
-			[[ $role_key != qa ]] || has_qa=1
+			[[ $(squad_cli_viewpoint_of "$role_key") != qa ]] || has_qa=1
 			[[ $(squad_cli_viewpoint_of "$role_key") != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
 			mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
-		done < <(jq -r '.roles[].key' <<<"$res")
-		decide_gate "$issue" "$task" "$commit" "$roster"
-		if [[ $form != final ]]; then
-			retry_usage "$issue" "$round" "$(jq -c '[.roles[].key]' <<<"$res")" "$task" "$work"
-		fi
+		done < <(jq -r '.[]' <<<"$retry_keys")
 		leave_ci_wait "$issue" "$task"
 		"$script_dir/squad-review-wait" watch "$issue" "$post_parent" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
@@ -2766,6 +2778,7 @@ decide() {
 			printf 'コミットが合わず頼み直すロール: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
+			[[ -z $pick_notes ]] || printf '%s\n' "$pick_notes"
 			printf '対象の PR: %s\n' "$PR_URL"
 			printf '%s\n' "$GATE_LINE"
 			jq -r '.[]' <<<"$request_lines"
@@ -3071,7 +3084,7 @@ check_body() {
 	fi
 	squad=$(squad_cli_squad_for_leader "$leader") || exit 2
 	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
-	qa=$(jq -c '[.roles.qa.id // empty]' <<<"$roster") || exit 2
+	qa=$(jq -c '[.roles.qa.id, .roles["codex-qa"].id | values]' <<<"$roster") || exit 2
 	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
 	if [[ -n $task && $out == *'（タスクが指定されていない）'* ]]; then
 		comments=$(squad_cli_read issue-comments "$task") || exit 2

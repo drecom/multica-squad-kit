@@ -137,11 +137,13 @@ roles = set('orchestrator claude-planner codex-planner designer qa claude-implem
 for runtime in ('claude', 'codex'):
     if runtime not in runtimes:
         roles -= {runtime + '-planner', runtime + '-implementer', runtime + '-fixer', runtime + '-principal'} | {runtime + '-' + v + '-reviewer' for v in ('code', 'ux', 'security', 'performance')}
+if len(runtimes) == 2:
+    roles |= {'codex-designer', 'codex-qa'}
 agents = {a['name'].removeprefix('demo-').removesuffix('-owner'): a for a in db['agents']}
 assert set(agents) == roles
 monitors = {'ci-monitor', 'usage-monitor', 'dependabot-merger'}
 claude_roles = {'orchestrator', 'claude-planner', 'designer', 'qa', 'claude-implementer', 'claude-fixer', 'claude-principal', 'claude-code-reviewer', 'claude-ux-reviewer', 'claude-security-reviewer', 'claude-performance-reviewer'}
-medium = {'qa', 'claude-ux-reviewer', 'codex-ux-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer'}
+medium = {'qa', 'codex-qa', 'claude-ux-reviewer', 'codex-ux-reviewer', 'claude-performance-reviewer', 'codex-performance-reviewer'}
 for role, agent in agents.items():
     provider = runtimes[0] if len(runtimes) == 1 else ('claude' if role in claude_roles else 'codex')
     model = 'gpt-6.2-sol'

@@ -18,7 +18,7 @@ run fix
 expect_status 0
 grep -qxF "ロール: claude-fixer" "$test_dir/out"
 grep -qF "。$(proceed_note_line $((now + 5000)) DEMO-1)。工程: fix" "$test_dir/out"
-[[ $(dispatch_calls) == 'fix|fix --allow-near' && $(wakeup_count) == 0 ]]
+[[ $(dispatch_calls) == 'fix --prefer Codex|fix --prefer Codex --allow-near' && $(wakeup_count) == 0 ]]
 proceed_dual 0 "$near_out"
 set_marked test-issue:DEMO-4
 add_comment agent orchestrator rec1 $((now - 500)) "$(answer_line 進める $((now - 600)) $((now + 5000)) "$both_near")"

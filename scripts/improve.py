@@ -95,7 +95,7 @@ ROLE_FILES = (
     (IMPLEMENT_GROUP, ("claude-implementer", "codex-implementer", "claude-fixer", "codex-fixer")),
     (REVIEW_GROUP, ("claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
                     "claude-security-reviewer", "codex-security-reviewer",
-                    "claude-performance-reviewer", "codex-performance-reviewer", "qa",
+                    "claude-performance-reviewer", "codex-performance-reviewer", "qa", "codex-qa",
                     "claude-principal", "codex-principal")),
 )
 ROLE_LINE = re.compile(r"^role:[ \t]*(.+)$", re.M)
