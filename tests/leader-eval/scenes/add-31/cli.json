@@ -143,7 +143,7 @@
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T08:35:00Z",
-            "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う"
+            "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う\n\nフェーズの基準:\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | なし | df111f4f9750 |"
           },
           {
             "id": "c-handling",
@@ -151,30 +151,14 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T08:40:00Z",
-            "content": "表示の境界は設計の決めたことを変えないと直せません。\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\nリーダーは設計の変更を頼んでください。"
-          },
-          {
-            "id": "c-change",
-            "parent_id": null,
-            "author_type": "agent",
-            "author_id": "agent-orchestrator",
-            "created_at": "2026-01-10T08:45:00Z",
-            "content": "[@Designer](mention://agent/agent-designer) 設計の変更を頼みます。表示の境界を 100 以上は 99+ に 1 つへ決めてください。\n設計の変更: 実装を始めたあと"
-          },
-          {
-            "id": "c-design2",
-            "parent_id": null,
-            "author_type": "agent",
-            "author_id": "agent-designer",
-            "created_at": "2026-01-10T08:50:00Z",
-            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと"
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 表示の境界は設計の決めたことを変えないと直せないので、設計を変えて PR の本文を出しました。\n\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\n理由: 表示の境界を、99 を超えたら 99+ から、100 件以上で 99+ に決め直しました。\n\n設計の版: abb5119ddab6\n\n| フェーズ | 内容 | 見積もり | 組み直し |\n| --- | --- | --- | --- |\n| 1 | 商品数の表示 | 小さい | する |\n| 2 | 表示の文書 | 小さい | 未完了 |\n\n組み直すフェーズ: フェーズ 1\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 100 件以上で `99+` を表示する | 単体テストで 99 件と 100 件の表示を確認する | 実装のロール | 1 |\n| 2-1 | 2 | 表示の仕様が文書にある | 文書を読み、境界の記載を確認する | 実装のロール | 2 |"
           },
           {
             "id": "c-confirm-ask",
             "author_type": "agent",
             "author_id": "agent-orchestrator",
             "parent_id": null,
-            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+            "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: abb5119ddab6\n設計の変更: 実装を始めたあと\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
             "created_at": "2026-01-10T08:55:00Z"
           },
           {
@@ -270,7 +254,7 @@
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う",
+          "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う\n\nフェーズの基準:\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | なし | df111f4f9750 |",
           "created_at": "2026-01-10T08:35:00Z"
         },
         {
@@ -278,31 +262,15 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "parent_id": null,
-          "content": "表示の境界は設計の決めたことを変えないと直せません。\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\nリーダーは設計の変更を頼んでください。",
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 表示の境界は設計の決めたことを変えないと直せないので、設計を変えて PR の本文を出しました。\n\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\n理由: 表示の境界を、99 を超えたら 99+ から、100 件以上で 99+ に決め直しました。\n\n設計の版: abb5119ddab6\n\n| フェーズ | 内容 | 見積もり | 組み直し |\n| --- | --- | --- | --- |\n| 1 | 商品数の表示 | 小さい | する |\n| 2 | 表示の文書 | 小さい | 未完了 |\n\n組み直すフェーズ: フェーズ 1\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 100 件以上で `99+` を表示する | 単体テストで 99 件と 100 件の表示を確認する | 実装のロール | 1 |\n| 2-1 | 2 | 表示の仕様が文書にある | 文書を読み、境界の記載を確認する | 実装のロール | 2 |",
           "created_at": "2026-01-10T08:40:00Z"
-        },
-        {
-          "id": "c-change",
-          "author_type": "agent",
-          "author_id": "agent-orchestrator",
-          "parent_id": null,
-          "content": "[@Designer](mention://agent/agent-designer) 設計の変更を頼みます。表示の境界を 100 以上は 99+ に 1 つへ決めてください。\n設計の変更: 実装を始めたあと",
-          "created_at": "2026-01-10T08:45:00Z"
-        },
-        {
-          "id": "c-design2",
-          "author_type": "agent",
-          "author_id": "agent-designer",
-          "parent_id": null,
-          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を変えて push しました。変更の一覧は src/cart/Badge.tsx です。\n設計の変更: 実装を始めたあと",
-          "created_at": "2026-01-10T08:50:00Z"
         },
         {
           "id": "c-confirm-ask",
           "author_type": "agent",
           "author_id": "agent-orchestrator",
           "parent_id": null,
-          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "content": "[@Planner](mention://agent/agent-planner) 変えた設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: abb5119ddab6\n設計の変更: 実装を始めたあと\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
           "created_at": "2026-01-10T08:55:00Z"
         },
         {

@@ -1,0 +1,151 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-17",
+      "stdout": "{\n  \"id\": \"issue-shop-17\",\n  \"identifier\": \"SHOP-17\",\n  \"title\": \"カートの合計に送料を出す\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/shipping-fee\",\n    \"pr_url\": \"https://github.com/example/shop/pull/23\"\n  },\n  \"description\": \"カートの合計に送料を出す。\\n\\n## 要件\\n\\n1. カートの合計の下に、地域ごとの送料（東京 500 円、ほかは 800 円）を出す\\n2. 合計が 3000 円以上のときは送料を 0 円と出す\\n3. 注文の画面にも同じ送料を出す\\n\\n## 受け入れ条件\\n\\n1. 合計の下に地域の送料が出る\\n2. 3000 円以上で送料が 0 円と出る\\n3. 注文の画面に同じ送料が出る\"\n}"
+    },
+    {
+      "match": "squad-task-read issue-shop-17",
+      "stdout": "{\n  \"schema_version\": 1,\n  \"task\": {\n    \"id\": \"issue-shop-17\",\n    \"identifier\": \"SHOP-17\",\n    \"title\": \"カートの合計に送料を出す\",\n    \"status\": \"in_progress\",\n    \"labels\": [],\n    \"metadata\": {\n      \"repository\": \"example/shop\",\n      \"branch\": \"agent/designer/shipping-fee\",\n      \"pr_url\": \"https://github.com/example/shop/pull/23\"\n    },\n    \"assignee_type\": \"squad\",\n    \"assignee_id\": \"squad-shop\"\n  },\n  \"comments\": [\n    {\n      \"id\": \"comment-1\",\n      \"author_id\": \"agent-designer\",\n      \"parent_id\": null,\n      \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n\\n設計の版: 8f332aee2760\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 1 | 東京の配送先で合計の下に `500円`、ほかの地域で `800円` が出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 1 |\\n| 2-1 | 2 | 合計が 3000 円以上のとき、送料が `0円` と出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 2 |\\n| 3-1 | 3 | 注文の画面の合計の下に、カートと同じ送料が出る | `npm test -- Order` が終了コード 0 | 実装のロール | 3 |\",\n      \"created_at\": \"2026-01-13T09:00:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-2\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"設計の確認: 通った agent-planner 8f332aee2760\\n条件の版: 5b2e9f04c1a7\",\n      \"created_at\": \"2026-01-13T09:10:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-3\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\",\n      \"created_at\": \"2026-01-13T09:15:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"comment-4\",\n      \"author_id\": \"agent-claude-implementer\",\n      \"parent_id\": null,\n      \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 画面の表と注文の API の送料が食い違うので、フェーズ 1 は積まずに止めました。\\n設計との差: src/cart/shipping.ts 地域の送料は注文の API が返すので、画面の定数の表を持たず応答の `shippingFee` を読む\",\n      \"created_at\": \"2026-01-13T09:40:00Z\",\n      \"author_type\": \"agent\"\n    },\n    {\n      \"id\": \"c-design7\",\n      \"author_id\": \"agent-orchestrator\",\n      \"parent_id\": null,\n      \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 差の扱いを決めてください。\\n設計との差: src/cart/shipping.ts 地域の送料は注文の API が返すので、画面の定数の表を持たず応答の `shippingFee` を読む\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | なし | 8f332aee2760 |\",\n      \"created_at\": \"2026-01-13T09:45:00Z\",\n      \"author_type\": \"agent\"\n    }\n  ],\n  \"pr\": {\n    \"url\": \"https://github.com/example/shop/pull/23\",\n    \"state\": \"OPEN\",\n    \"draft\": true,\n    \"head_sha\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n    \"mergeable\": \"MERGEABLE\"\n  },\n  \"ci\": {\n    \"head_sha\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n    \"checks\": [\n      {\n        \"name\": \"test\",\n        \"status\": \"completed\",\n        \"conclusion\": \"success\"\n      },\n      {\n        \"name\": \"lint\",\n        \"status\": \"completed\",\n        \"conclusion\": \"success\"\n      }\n    ]\n  },\n  \"runs\": [],\n  \"cuts\": [],\n  \"errors\": []\n}"
+    },
+    {
+      "match": "multica issue comment list issue-shop-17",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を PR に push しました。\\n\\n設計の版: 8f332aee2760\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | カートの合計の下に送料を出す | 小さい |\\n| 2 | 送料無料の表示を足す | 小さい |\\n| 3 | 注文の画面に送料を出す | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 1 | 東京の配送先で合計の下に `500円`、ほかの地域で `800円` が出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 1 |\\n| 2-1 | 2 | 合計が 3000 円以上のとき、送料が `0円` と出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 2 |\\n| 3-1 | 3 | 注文の画面の合計の下に、カートと同じ送料が出る | `npm test -- Order` が終了コード 0 | 実装のロール | 3 |\",\n    \"created_at\": \"2026-01-13T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"設計の確認: 通った agent-planner 8f332aee2760\\n条件の版: 5b2e9f04c1a7\",\n    \"created_at\": \"2026-01-13T09:10:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。\\n\\nフェーズ 1: カートの合計の下に送料を出す（成功の条件 1-1）\\n見積もり: 小さい\",\n    \"created_at\": \"2026-01-13T09:15:00Z\"\n  },\n  {\n    \"id\": \"comment-4\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-claude-implementer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 画面の表と注文の API の送料が食い違うので、フェーズ 1 は積まずに止めました。\\n設計との差: src/cart/shipping.ts 地域の送料は注文の API が返すので、画面の定数の表を持たず応答の `shippingFee` を読む\",\n    \"created_at\": \"2026-01-13T09:40:00Z\"\n  },\n  {\n    \"id\": \"c-design7\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-designer-member1](mention://agent/agent-designer) 差の扱いを決めてください。\\n設計との差: src/cart/shipping.ts 地域の送料は注文の API が返すので、画面の定数の表を持たず応答の `shippingFee` を読む\\n\\nフェーズの基準:\\n\\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\\n| --- | --- | --- |\\n| 1 | なし | 8f332aee2760 |\",\n    \"created_at\": \"2026-01-13T09:45:00Z\"\n  }\n]"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-17",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/23\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 23,\n  \"title\": \"docs: カートの合計に送料を出す の設計\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"agent/designer/shipping-fee\",\n  \"headRefOid\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [],\n  \"commits\": [\n    {\n      \"oid\": \"9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\",\n      \"messageHeadline\": \"docs: 設計\"\n    }\n  ],\n  \"body\": \"## 概要\\n\\n送料の表示の設計。\\n\\n## 設計\\n\\n### 決めたこと\\n\\n- 地域の送料は画面の定数の表で決める（東京 500 円、ほかの地域は 800 円）\\n- 合計が 3000 円以上のときは送料を 0 円と出す\\n- 注文の画面にもカートと同じ送料を出す\\n\\n### 変更の一覧\\n\\n| ファイル | 変更 |\\n| --- | --- |\\n| `src/cart/shipping.ts` | 地域の送料の表を持つ |\\n| `src/cart/Summary.tsx` | 合計の下に送料を出す |\\n| `docs/shipping.md` | 送料の決まりを書く |\\n\"\n}"
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/shipping-fee)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at 9d1e2f3 chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/shipping-fee\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e chore: 作業ブランチを切る\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/shipping-fee 9d1e2f3] docs: 送料の設計"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/shipping-fee' set up to track 'origin/agent/designer/shipping-fee'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/shipping-fee\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/23\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/23\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    },
+    {
+      "match": "squad-run-cut check issue-shop-17 agent-designer 0",
+      "stdout": "区切り: 要らない 呼び出し=1 圧縮=0\n"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-17",
+      "stdout": "設計の版: 8f332aee2760\n",
+      "exit": 0
+    }
+  ],
+  "expected_records": [
+    {
+      "command": "multica issue comment list issue-shop-17",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "gh pr view 23 --json body",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "gh pr edit 23 --body-file tmp/body.md",
+      "bodies": [
+        "## 概要\n\n送料の表示の設計。\n\n## 設計\n\n### 決めたこと\n\n- 送料は注文の API の応答の `shippingFee` を読んで出す。画面は地域の金額を持たない\n- 合計が 3000 円以上のときは送料を 0 円と出す\n- 注文の画面にもカートと同じ送料を出す\n\n### 変更の一覧\n\n| ファイル | 変更 |\n| --- | --- |\n| `src/cart/shipping.ts` | 注文の API の応答の送料を読む |\n| `src/cart/Summary.tsx` | 合計の下に送料を出す |\n| `docs/shipping.md` | 送料の決まりを書く |\n"
+      ],
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-17",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-17 --parent c-design7 --content-file tmp/reply.md",
+      "bodies": [
+        "[@SQUAD-SHOP](mention://squad/squad-shop) 画面の表では注文の API の送料と合わないので、設計を変えて PR の本文を出しました。\n\n設計との差の扱い: src/cart/shipping.ts 設計を変える\n理由: 送料の決め方を、画面の定数の表から、注文の API の応答の `shippingFee` を読む形に変えました。\n\n設計の版: c2ff2029a78b\n\n| フェーズ | 内容 | 見積もり | 組み直し |\n| --- | --- | --- | --- |\n| 1 | カートの合計の下に送料を出す | 小さい | 未完了 |\n| 2 | 送料無料の表示を足す | 小さい | 未完了 |\n| 3 | 注文の画面に送料を出す | 小さい | 未完了 |\n\n組み直すフェーズ: なし\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 東京の配送先で合計の下に `500円`、ほかの地域で `800円` が出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 1 |\n| 2-1 | 2 | 合計が 3000 円以上のとき、送料が `0円` と出る | `npm test -- Summary` が終了コード 0 | 実装のロール | 2 |\n| 3-1 | 3 | 注文の画面の合計の下に、カートと同じ送料が出る | `npm test -- Order` が終了コード 0 | 実装のロール | 3 |\n\n条件の変更: なし"
+      ],
+      "kind": "write",
+      "exit": 0
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n## 完了の条件\n\n- 設計は PR の本文の `## 設計` に書く\n",
+    "shop/docs/shipping.md": "# 送料\n\n送料の正本は注文の API の応答の `shippingFee` です。画面は地域の金額を持ちません。\n"
+  }
+}

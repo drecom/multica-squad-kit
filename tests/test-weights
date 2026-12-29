@@ -181,6 +181,7 @@ tests/squad-pr-watch-fold-test.sh 9
 tests/squad-pr-watch-link-reply-parent-test.sh 14
 tests/squad-pr-watch-link-retry-mark-test.sh 97
 tests/squad-pr-watch-link-retry-test.sh 105
+tests/squad-pr-watch-list-add-test.sh 48
 tests/squad-pr-watch-register-test.sh 53
 tests/squad-pr-watch-unlinked-check-test.sh 44
 tests/squad-pr-watch-unlinked-concurrent-test.sh 22
