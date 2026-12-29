@@ -1494,6 +1494,9 @@ done
 grep -qxF '## 見せ直し' "$refs/leader-principal-reshow.md"
 grep -qF -- '共通 2 の判断: <当たる | 当たらない>。理由: <1 文>' "$refs/leader-principal-final.md"
 grep -qF -- '直したあとの返し先: スクワッド' "$refs/leader-principal-design.md"
+for ref in leader-design-diff leader-principal-design; do
+	grep -qF '(pr.md#修正対象と記録のみの基準)' "$refs/$ref.md"
+done
 grep -qF -- '見せ直し: 1 回目' "$refs/leader-principal-reshow.md"
 absent -qF -- '入力と信頼の表の確認' "$refs/leader-principal-final.md"
 echo 'PASS templates: 最上位のロールの参照が、security-reviewer への依頼の見出しと記録の行を持つ'
@@ -2073,7 +2076,7 @@ for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
     assert "`致命的な問題: 進められない。<不足を 1 文>` の行を添えてリーダーへ返す" in read(role), (role, "起動とログイン")
 for role in fixers:
     t = read(role)
-    assert "❌ の指摘を直す。⚠️ の指摘は、依頼が番号で挙げたものだけを直す" in t, (role, "直す扱い")
+    assert "❌ の結果の修正対象の指摘を直す。記録のみと ⚠️ の結果の指摘は、依頼が番号で挙げたものだけを直す" in t, (role, "直す扱い")
     work_check = open("%s/../skills/squad-handoff/references/work-check.md" % agents, encoding="utf-8").read()
     assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t + work_check, (role, "表を読む文")
     assert "設計の確認が通った最新の設計のロールのコメントから、成功の条件の表を読む" in work_check, (role, "表を読む文")
