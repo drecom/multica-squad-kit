@@ -4447,9 +4447,6 @@ FINAL_KIND = "見直しの種類: 最終レビュー"
 OMIT_LINE = re.compile(r"最終レビューの省略: 起点: ([0-9a-fA-F]{40}) head: ([0-9a-fA-F]{40}) 種類: (.+?) 判定: (\S.*)")
 OMIT_TYPES = ("人が読む文書", "コメント", "OpenAPI の説明")
 
-BUNDLE_LINE = re.compile(r"設計への指摘のまとめ: (依頼|済み) [0-9]+ 件")
-HANDLING_LINE = re.compile(r"設計への指摘の扱い: ([0-9]+) (設計を変える|変えない)")
-
 
 def parse(content):
     counted, uncounted = read_lines(content or "")
@@ -5271,27 +5268,12 @@ if mode == "origin":
     found_origin = final_origin() if principals is not None else None
     emit({"origin": found_origin["commit"] if found_origin else None, "short_path": flow_is_short()})
 elif mode == "analyze":
-    rounds, controls, finals, bundles, handlings = {}, [], {}, [], []
+    rounds, controls, finals = {}, [], {}
     keeps = list(keep_records())
     rework_reviewed = False
     for i in sequence:
         if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "手戻りの見直し:"):
             rework_reviewed = True
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders:
-            kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
-            if kinds:
-                items = []
-                if "依頼" in kinds:
-                    body = note_document(split_comment_lines(contents[i]))
-                    items = [
-                        line.rstrip(" \t") for line, (container, leaf) in zip(body, block_line_kinds(body))
-                        if (container, leaf) == ("項目", "paragraph") and re.match(r"[-*][ \t]+指摘 ", line)
-                    ]
-                bundles.append({"id": i, "kinds": kinds, "placed": items})
-        if parsed[i]["agent"]:
-            handled = [(m.group(1), m.group(2)) for m in map(HANDLING_LINE.fullmatch, parsed[i]["placed"]) if m]
-            if handled:
-                handlings.append({"id": i, "author": parsed[i]["author"], "items": handled})
         ok, why, _ = recognize(i)
         pid, present = prev_of(i)
         rounds[i] = {
@@ -5322,8 +5304,6 @@ elif mode == "analyze":
         "replies": reply_entries(target) if target in parsed else [],
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
-        "bundles": bundles,
-        "handlings": handlings,
     })
 elif mode == "description_lines":
     emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])

@@ -2,256 +2,151 @@
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
 
+v1=0123456789ab
+v2=ba9876543210
 sha2=89abcdef0123456789abcdef0123456789abcdef
-no_principal() { set_roster orchestrator designer code-reviewer qa; }
-second_round() {
-	review_round round-2 "$sha2" code-reviewer qa
-	jq 'map(if .id == "round-2" then .content += "\n前の回: round-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
-	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha2" >"$test_dir/conf-out"
+roles_both='code-reviewer、security-reviewer'
+no_principal() { set_roster orchestrator designer code-reviewer security-reviewer claude-fixer qa; }
+design_round() {
+	local id=$1 version=$2
+	shift 2
+	add "$id" orchestrator "見直しの種類: 設計の見直し${nl}確認するコミット: ${sha}${nl}返事を待つロール: $(mentions "$@")${version:+${nl}設計の版: ${version}}"
 }
-reply_id() { jq -r --arg role "$1" --arg round "$2" '[.[] | select(.author_id == $role and (.content | contains("返事の回: " + $round + "\n")))][0].id' "$test_dir/comments.json"; }
+design_results() {
+	local id=$1 code=$2 security=$3
+	result "$id" code-reviewer "$code" "$sha" あり 設計
+	result "$id" security-reviewer "$security" "$sha" あり 設計
+}
+approve() {
+	add dv-approved orchestrator "設計を確認しました。${nl}設計の確認: 通った $1${2:+ $2}" ""
+	printf '設計の版: %s\n' "${2:-$v1}" >"$test_dir/dv-out"
+}
+reviewed() {
+	reset
+	no_principal
+	base_round
+	design_round design-1 "$1" code-reviewer security-reviewer
+}
+code_review_passed() {
+	all_ok round-1 "$sha" code-reviewer qa
+	run round-1
+}
 expect_merged() {
 	expect_status 0
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
 }
-run_after_redo() {
-	second_round
-	all_ok round-2 "$sha2" code-reviewer qa
-	run round-2
+expect_design_row() {
+	local body
+	body=$(posted_body)
+	[[ $body == *'設計の確認'* ]] || fail "設計の確認の行がない: $body"
+	[[ $body != *'設計・'* && $body != *'data-squad-card="list"'* ]] || fail "設計の指摘の行が出た: $body"
 }
-keep_last_result() {
-	local target
-	target=$(jq -r '.[-1].id' "$test_dir/comments.json")
-	add "human-$target" human-1 'この指摘は直さず残してください'
-	add "keep-$target" orchestrator "残す指摘: $target 指示: human-$target"
-}
-request_body() {
-	local count=$1 index=1 body id number
-	shift
-	body="設計への指摘のまとめ: 依頼 $count 件"
-	for id; do
-		number=$index
-		[[ $id == *:* ]] && number=${id#*:} id=${id%%:*}
-		body+=$'\n'"- 指摘 $index: code-reviewer https://example.test/issue#comment-${id}（結果の ${number} 番）"
-		index=$((index + 1))
-	done
-	printf '%s' "$body"
-}
-list_one=$'指摘の一覧: 1 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
-list_two=$'指摘の一覧: 2 件\n- 1. 推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる\n- 2. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
-list_b=$'指摘の一覧: 1 件\n- 1. 推奨: b.js:9。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 順がずれる'
 
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer '設計への指摘の扱い: 1 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-run_after_redo
-expect_merged
-expect_merge_detail '推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
-[[ $(posted_body) == *'コード</th><td>指摘 1 件（下の 1）'* ]] || fail '前の結果の群と番号がない'
-echo 'PASS review-next-decide-retained: 変えないと決めた設計への指摘は、再確認が ✅ でも前の結果の一覧に残る'
-
-
-reset
-base_round
-request=$'設計への指摘のまとめ: 依頼 1 件\n* 指摘 1: code-reviewer https://example.test/issue#comment-real（結果の 1 番）\n\n<!--\n- 指摘 1: code-reviewer https://example.test/issue#comment-html（結果の 1 番）\n-->\n\n```\n- 指摘 1: code-reviewer https://example.test/issue#comment-fence（結果の 1 番）\n```'
-add bundle-request orchestrator "$request"
-(
-	source "$root/common/monitor/squad-cli-lib"
-	squad_cli_control analyze "$(<"$test_dir/comments.json")" '["orchestrator"]' null
-) | jq -e '[.bundles[] | select(.id == "bundle-request") | .placed[]] == [$line]' \
-	--arg line "$(sed -n '2p' <<<"$request")" >/dev/null || fail 'HTML や囲みの中の指摘を数えている'
-echo 'PASS review-next-decide-retained: 設計への指摘のまとめは HTML と囲みの中の項目を読まない'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer '設計への指摘の扱い: 1 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_one"
-keep_last_result
-result round-2 qa ✅ "$sha2" なし
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "同じ指摘を重ねて数えた: $body"
-[[ $(grep -c '推奨: a.js:3' <<<"$body") == 1 ]] || fail "同じ指摘の行が重なった: $body"
-echo 'PASS review-next-decide-retained: 最新の結果にもある同じ指摘は重ねて数えない'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merged
-echo 'PASS review-next-decide-retained: まとめを回していない指摘だけなら止まらない'
-
-for scene in fence quote indent; do
-	reset
-	no_principal
-	base_round
-	result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-	result round-1 qa ✅ "$sha" なし
-	case $scene in
-	fence) record=$'```\n設計への指摘のまとめ: 依頼 1 件\n設計への指摘のまとめ: 済み 1 件\n```' ;;
-	quote) record=$'> 設計への指摘のまとめ: 依頼 1 件\n> 設計への指摘のまとめ: 済み 1 件' ;;
-	indent) record=$'  設計への指摘のまとめ: 依頼 1 件\n  設計への指摘のまとめ: 済み 1 件' ;;
-	esac
-	add bundle-fake orchestrator "$record"
-	run_after_redo
-	expect_merged
-	echo "PASS review-next-decide-retained: 設計への指摘のまとめの行が $scene の中にあるときは読まない"
+for marks in '⚠️ ✅ code-reviewer' '❌ ✅ code-reviewer' '✅ ⚠️ security-reviewer' '⚠️ ⚠️ code-reviewer、security-reviewer'; do
+	read -r code security named <<<"$marks"
+	reviewed "$v1"
+	design_results design-1 "$code" "$security"
+	approve "$roles_both" "$v1"
+	code_review_passed
+	expect_leader "設計への指摘: あり（設計の確認の ${named}）"
 done
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-real orchestrator $'設計への指摘のまとめ: 依頼 1 件\n```\nコード\n```\n設計への指摘のまとめ: 済み 1 件'
-run_after_redo
-expect_leader '設計への指摘のまとめの扱いを待つ'
-echo 'PASS review-next-decide-retained: 囲みの外の行は読む。同じコメントの依頼と済みは、扱いを待つ'
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator $'設計への指摘のまとめ: 依頼 1 件\n```\nコード\n```'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-run_after_redo
+echo 'PASS review-next-decide-design: 通した設計の版の回に ❌ か ⚠️ があると、指摘のロールを挙げて止まる'
+
+reviewed "$v1"
+set_merge_roster
+design_results design-1 ⚠️ ✅
+approve "$roles_both" "$v1"
+all_ok round-1 "$sha" code-reviewer qa
+set_principal_pick claude-principal
+run round-1
+expect_leader '設計への指摘: あり（設計の確認の code-reviewer）'
+echo 'PASS review-next-decide-design: 最終レビューを頼む前にも止まる'
+
+for version in '' "$v1"; do
+	reviewed "$version"
+	design_results design-1 ⚠️ ✅
+	approve "$roles_both"
+	code_review_passed
+	expect_leader '設計への指摘: あり（設計の確認の code-reviewer）'
+done
+echo 'PASS review-next-decide-design: 通った行に設計の版がない前の形は、同じ設計の版と読む'
+
+for approved in "$roles_both" 条件の照合; do
+	reviewed "$v1"
+	design_results design-1 ⚠️ ✅
+	approve "$approved" "$v2"
+	code_review_passed
+	expect_merged
+	expect_design_row
+done
+echo 'PASS review-next-decide-design: 設計の版が進んだあとに通していれば止まらず、設計の指摘の行を出さない'
+
+reviewed "$v1"
+design_results design-1 ✅ ✅
+approve "$roles_both" "$v1"
+code_review_passed
 expect_merged
-echo 'PASS review-next-decide-retained: 依頼より後の別のコメントの済みで完了する'
+expect_design_row
+echo 'PASS review-next-decide-design: 指摘のない設計の確認は、✅ の行を出す'
 
+for carried in "$v2 merge" "$v1 stop"; do
+	read -r version outcome <<<"$carried"
+	reviewed "$v1"
+	design_results design-1 ⚠️ ✅
+	design_round design-2 "$version" security-reviewer
+	jq 'map(if .id == "design-2" then .content += "\n前の回: design-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+	result design-2 security-reviewer ✅ "$sha" なし 設計
+	approve security-reviewer "$version"
+	code_review_passed
+	if [[ $outcome == merge ]]; then
+		expect_merged
+		expect_design_row
+	else
+		expect_leader '設計への指摘: あり（設計の確認の code-reviewer）'
+	fi
+done
+echo 'PASS review-next-decide-design: 前の回から引き継いだ指摘は、返した回の設計の版が、通した設計の版と同じときだけ止める'
+
+for version in '' 0123 "${v1}${nl}設計の版: ${v1}"; do
+	reviewed "$version"
+	design_results design-1 ✅ ✅
+	approve "$roles_both" "$v1"
+	code_review_passed
+	expect_leader '設計の確認の指摘を読めない（設計の版: の行が読めない'
+done
+echo 'PASS review-next-decide-design: 設計の回の設計の版が読めないときは止まる'
+
+reviewed "$v1"
+result design-1 code-reviewer ✅ "$sha" あり 設計
+approve "$roles_both" "$v1"
+code_review_passed
+expect_leader '設計の確認の指摘を読めない（返事の結果がない'
+echo 'PASS review-next-decide-design: 設計の回の結果がそろわないときは止まる'
+
+reviewed "$v1"
+design_results design-1 ⚠️ ✅
+approve "$roles_both" "$v1"
+result round-1 code-reviewer ⚠️ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_status 0
+[[ $(head -n 1 "$test_dir/out") == '次の依頼: 修正' ]] || fail "修正の依頼でない: $(<"$test_dir/out")"
+echo 'PASS review-next-decide-design: 直していない指摘があるときは、設計の確認より先に修正を頼む'
 
 reset
 no_principal
 base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
+result round-1 code-reviewer ⚠️ "$sha" あり
 result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 2 "$(reply_id code-reviewer round-1)" "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer $'設計への指摘の扱い: 1 変えない\n設計への指摘の扱い: 2 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
-second_round
-result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_b"
-keep_last_result
-result round-2 qa ✅ "$sha2" なし
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'コード（前の結果）</th><td>指摘 1 件'* ]] || fail "番号の繰り上がりで件数がずれた: $body"
-[[ $(grep -c 'b.js:9' <<<"$body") == 1 ]] || fail "繰り上がった同じ指摘が重なった: $body"
-[[ $(grep -c 'a.js:3' <<<"$body") == 1 ]] || fail "初回だけの指摘が載らない: $body"
-echo 'PASS review-next-decide-retained: 番号が繰り上がっても、同じ指摘はロールと本文で 1 件に数える'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり "結果。前からある不具合 1 件" "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer '設計への指摘の扱い: 1 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-result round-2 code-reviewer ✅ "$sha2" なし "結果。前からある不具合 1 件"
-result round-2 qa ✅ "$sha2" なし
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'<th scope="row">コード</th><td>指摘 1 件（下の 1） 前からある不具合 1 件</td>'* &&
-	$(grep -c '前からある不具合' <<<"$body") == 1 ]] || fail "前からある不具合を重ねて数えた: $body"
-echo 'PASS review-next-decide-retained: 前からある不具合は、過去の結果から重ねて数えない'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 2 "$(reply_id code-reviewer round-1)" "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer $'設計への指摘の扱い: 1 設計を変える\n設計への指摘の扱い: 2 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
-second_round
+add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
+review_round round-2 "$sha2" code-reviewer qa
+jq 'map(if .id == "round-2" then .content += "\n前の回: round-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+printf 'コンフリクト: MERGEABLE head: %s\n' "$sha2" >"$test_dir/conf-out"
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "設計を変えた指摘が残った、または変えない指摘が消えた: $body"
-echo 'PASS review-next-decide-retained: 設計を変えて直した指摘は残さず、変えない指摘だけを引き継ぐ'
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
-add bundle-handled designer '設計への指摘の扱い: 1 設計を変える'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body != *'data-squad-card="list"'* ]] || fail "設計を変えて直した指摘が残った: $body"
-echo 'PASS review-next-decide-retained: すべて設計を変えて直したときは、残した指摘が 0 件になる'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
-add bundle-handled qa '設計への指摘の扱い: 1 設計を変える'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "設計のロールでない扱いの行を読んだ: $body"
-echo 'PASS review-next-decide-retained: 設計のロールでない作者の扱いの行は読まない'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1):1")"
-add bundle-handled designer '設計への指摘の扱い: 1 変えない'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "回していない指摘を数えた: $body"
-[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "回していない指摘が載った: $body"
-echo 'PASS review-next-decide-retained: 回していない指摘は、マージの依頼に載せない'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_two"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator "$(request_body 2 "$(reply_id code-reviewer round-1):1" "$(reply_id code-reviewer round-1):11")"
-add bundle-handled designer $'設計への指摘の扱い: 1 変えない\n設計への指摘の扱い: 2 設計を変える'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "変えない 1 件が数えられない: $body"
-[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "変えない の指摘が載らないか、設計を変えた指摘が載った: $body"
-echo 'PASS review-next-decide-retained: 要約にない番号の指摘があっても、変えない の 1 件が載る'
+[[ $(posted_body) != *'data-squad-card="list"'* ]] || fail "前の結果の指摘が載った: $(posted_body)"
+echo 'PASS review-next-decide-design: 前のバージョンのまとめの行は読まず、前の結果の指摘を載せない'
 
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-60}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-60000}
@@ -288,4 +183,4 @@ run "$last"
 elapsed=$((SECONDS - started))
 expect_merged
 [[ $(jq length "$test_dir/comments.json") -ge $scale_comments ]] || fail "コメントの数が足りない"
-echo "PASS review-next-decide-retained: コメント $scale_comments 件、回 $scale_rounds 回でもマージの依頼へ進む（${elapsed} 秒）"
+echo "PASS review-next-decide-design: コメント $scale_comments 件、回 $scale_rounds 回でもマージの依頼へ進む（${elapsed} 秒）"

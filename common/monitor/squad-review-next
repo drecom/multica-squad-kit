@@ -936,10 +936,6 @@ def finding_list(reply):
     return int(found.group(1)), items, dropped
 
 
-def finding_key(text):
-    return re.sub(r"^[0-9]+[.．][ \t]*", "", text)
-
-
 def review_name(entry):
     key = viewpoint_of(role_key(entry))
     return REVIEW_LABELS.get(key, safe_name(entry["result"]["name"]))
@@ -966,9 +962,8 @@ def kept_row(name, items, preexisting=0):
     return {"name": name, "result": "decide", "scope": "kept", "items": items, "preexisting": preexisting}
 
 
-def review_rows(entries, rollup):
+def review_rows(entries):
     rows = []
-    seen = set()
     for entry in entries:
         result = entry["result"]
         name = review_name(entry)
@@ -976,42 +971,19 @@ def review_rows(entries, rollup):
         preexisting = int(found[1]) if found else 0
         if id(entry) in kept_ids:
             items = kept_detail_items(entry)
-            if result["mark"] == "warn":
-                seen.update((name, item["text"]) for item in items)
             rows.append(kept_row(name, [{"text": f"人間の指示で {mark_icon(result)} を残した"}, *items], preexisting))
-        elif result["mark"] == "warn":
-            items = detail_items(entry, "指摘の一覧を読めない")
-            seen.update((name, item["text"]) for item in items)
-            rows.append(kept_row(name, items, preexisting))
         else:
             rows.append({"name": name, "result": "passed", "preexisting": preexisting})
-    shown = {id(entry["reply"]) for entry in entries}
-    current_rows = {row["name"]: row for row in rows}
-    historical = {}
-    for entry, named, unread in rollup:
-        if id(entry["reply"]) in shown:
-            continue
-        name = review_name(entry)
-        if unread:
-            stop(f"指摘の一覧を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
-        items = [item for item in detail_items(entry, "指摘の一覧を読めない")
-                 if (named is None or item["text"] in named) and (name, item["text"]) not in seen]
-        seen.update((name, item["text"]) for item in items)
-        if not items:
-            continue
-        current = current_rows.get(name)
-        if current is None:
-            current_rows[name] = kept_row(name, items)
-            rows.append(current_rows[name])
-            continue
-        previous_items = current.get("items", [])
-        if {item.get("number") for item in previous_items}.isdisjoint(item["number"] for item in items):
-            current.update(kept_row(name, previous_items + items, current["preexisting"]))
-        else:
-            historical[name] = number = historical.get(name, 0) + 1
-            label = f"{name}（前の結果）" if number == 1 else f"{name}（前の結果 {number}）"
-            rows.append(kept_row(label, items))
     return rows
+
+
+PASSED_DESIGN_VERSION = re.compile(r"設計の確認: 通った.* ([0-9a-f]{12})[ \t]*")
+
+
+def design_round_version(round_of):
+    found = [line for line in lines_of(round_of) if line.startswith("設計の版:")]
+    matched = re.fullmatch(r"設計の版: ([0-9a-f]{12})", found[0].rstrip(" \t")) if len(found) == 1 else None
+    return matched[1] if matched else None
 
 
 def design_review_findings():
@@ -1023,11 +995,15 @@ def design_review_findings():
     ]
     if not passed:
         return []
-    limit = max(order[id(comment)] for comment in passed)
+    approved = max(passed, key=lambda comment: order[id(comment)])
+    matched = PASSED_DESIGN_VERSION.fullmatch(
+        [line for line in lines_of(approved) if line.startswith("設計の確認: 通った")][-1]
+    )
+    approved_version = matched[1] if matched else None
     asked = [
         comment for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
-        and round_kind(comment) == "design" and order[id(comment)] < limit
+        and round_kind(comment) == "design" and order[id(comment)] < order[id(approved)]
     ]
     if not asked:
         return [{"name": "設計の確認", "result": "passed"}]
@@ -1043,122 +1019,30 @@ def design_review_findings():
     for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
         if missing[key]:
             stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
-    rows = []
+
+    def version_of(round_of):
+        version = design_round_version(round_of)
+        if approved_version is not None and version is None:
+            stop(f"設計の確認の指摘を読めない（設計の版: の行が読めない: {round_of.get('id')}）", True)
+        return version
+
+    version_of(request)
+    unresolved = []
     passed_names = []
     for entry in got:
-        name = review_name(entry)
-        if entry["result"]["mark"] == "warn":
-            rows.append(kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")))
-        elif entry["result"]["mark"] == "ok":
-            passed_names.append(name)
+        mark = entry["result"]["mark"]
+        if has_findings(mark):
+            if approved_version is None or version_of(entry["round"]) == approved_version:
+                unresolved.append(role_key(entry))
+        elif mark == "ok":
+            passed_names.append(review_name(entry))
         else:
             stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+    if unresolved:
+        stop(f"設計への指摘: あり（設計の確認の {'、'.join(unresolved)}）")
     if passed_names:
-        rows.append({"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)})
-    return rows
-
-
-bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
-ITEM_LINE = re.compile(r"[-*][ \t]+指摘 ([0-9]+):")
-ITEM_NO = re.compile(r"結果の ([0-9]+) 番")
-
-
-def _items_of(entry):
-    mapping = {}
-    for line in entry.get("placed") or []:
-        found = ITEM_LINE.match(line)
-        if not found:
-            continue
-        which = ITEM_NO.search(line)
-        for reply_id in reply_ids:
-            if re.search(r"(?<![0-9A-Za-z_])" + re.escape(reply_id) + r"(?![0-9A-Za-z_])", line):
-                mapping.setdefault(found.group(1), []).append((reply_id, finding_in(reply_id, which.group(1)) if which else None))
-    return mapping
-
-
-def finding_in(reply_id, number):
-    reply = by_id.get(reply_id)
-    listed = finding_list(reply) if reply is not None else None
-    for text in (listed[1] if listed else []):
-        found = re.match(r"([0-9]+)[.．]", text)
-        if found and found.group(1) == number:
-            return finding_key(text)
-    return ("?", number)
-
-
-reply_ids = [reply.get("id") for replies in replies_of.values() for reply in replies]
-bundle_items = {entry["id"]: _items_of(entry) for entry in judge.get("bundles") or [] if "依頼" in entry["kinds"]}
-
-
-
-
-def design_rollup():
-    leader_id = roster.get("leader")
-    requested, done = None, None
-    for comment in comments:
-        kind_of = bundles.get(comment.get("id"))
-        if leader_id is None or kind_of is None or comment.get("author_type") != "agent" or comment.get("author_id") != leader_id:
-            continue
-        at = order[id(comment)]
-        if "依頼" in kind_of:
-            requested = at if requested is None or at > requested else requested
-        if "済み" in kind_of:
-            done = at if done is None or at > done else done
-    designer_id = (roles.get("designer") or {}).get("id")
-    asked = sorted((order[id(c)], entry) for c in comments for entry in [bundle_items.get(c.get("id"))] if entry is not None)
-    verdict = {}
-    turned = {(reply_id, key) for _, entry in asked for refs in entry.values() for reply_id, key in refs}
-    asked_any = bool(turned)
-    for index, (at, entry) in enumerate(asked):
-        until = asked[index + 1][0] if index + 1 < len(asked) else None
-        for handling in judge.get("handlings") or []:
-            handled = by_id.get(handling["id"])
-            if handled is None or designer_id is None or handling.get("author") != designer_id:
-                continue
-            when = order[id(handled)]
-            if when <= at or (until is not None and when >= until):
-                continue
-            for number, treatment in handling["items"]:
-                for reply_id, key in entry.get(number, []):
-                    verdict[(reply_id, key)] = treatment
-    if requested is None:
-        return []
-    waiting, seen, kept = False, set(), []
-    for round_of in comments:
-        info = rounds.get(round_of.get("id")) or {}
-        if not info.get("ok") or info.get("kind") not in ("review", "final"):
-            continue
-        if info["kind"] == "final" and not (finals.get(round_of.get("id")) or {}).get("ok"):
-            continue
-        for role_id in waited(round_of):
-            reply = latest_reply(round_of, role_id)
-            if reply is None or reply.get("id") in seen:
-                continue
-            result = parse_result(lines_of(reply), round_of.get("id"))
-            if result is None or not matches(result, round_of) or result["mark"] != "warn" or not result["design"]:
-                continue
-            seen.add(reply.get("id"))
-            at = order[id(reply)]
-            refs = [key for rid, key in turned if rid == reply.get("id")]
-            if at > requested or (asked_any and not refs):
-                continue
-            if done is None or done <= requested:
-                waiting = True
-            else:
-                if not asked_any:
-                    kept.append(({"id": role_id, "result": result, "reply": reply}, None, 0))
-                elif refs and None in refs:
-                    if verdict.get((reply.get("id"), None)) != "設計を変える":
-                        kept.append(({"id": role_id, "result": result, "reply": reply}, None, 0))
-                elif refs:
-                    live = [key for key in refs if verdict.get((reply.get("id"), key)) != "設計を変える"]
-                    named = {key for key in live if not isinstance(key, tuple)}
-                    unread = sum(1 for key in live if isinstance(key, tuple))
-                    if named or unread:
-                        kept.append(({"id": role_id, "result": result, "reply": reply}, named, unread))
-    if waiting:
-        stop("設計への指摘のまとめの扱いを待つ")
-    return kept
+        return [{"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)}]
+    return []
 
 
 def merge(final_round, extra=None):
@@ -1174,7 +1058,7 @@ def merge(final_round, extra=None):
         if all(reply["id"] != entry["reply"]["id"] for entry in entries):
             entries.append({"id": role_id, "result": result, "reply": reply})
     keys = [role_key(entry) for entry in entries]
-    rows = review_rows(entries, design_rollup()) + design_review_findings()
+    rows = review_rows(entries) + design_review_findings()
     asked = sum(
         1 for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
@@ -1246,8 +1130,6 @@ def minor_skip():
 for entry in results:
     if id(entry) in kept_ids:
         kept_detail_items(entry)
-    elif entry["result"]["mark"] == "warn":
-        detail_items(entry, "指摘の一覧を読めない")
 design_review_findings()
 
 skipped = minor_skip()

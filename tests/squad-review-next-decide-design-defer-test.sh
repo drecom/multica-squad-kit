@@ -4,7 +4,6 @@ source "$(dirname "$0")/review-next-decide-common.sh"
 
 sha2=89abcdef0123456789abcdef0123456789abcdef
 list=$'指摘の一覧: 1 件\n- 1. 推奨: a.js。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 表示順が限られる'
-waiting_reason='設計への指摘のまとめの扱いを待つ'
 expect_reason_is() {
 	expect_leader "$1"
 	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $1" ]] || fail "理由が違う: $(<"$test_dir/out")"
@@ -66,65 +65,19 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merge_requested
-echo 'PASS review-next-decide: 再確認で ✅ になっても、初回の ⚠️ の設計への指摘を新しいまとめに回さない'
+echo 'PASS review-next-decide: 再確認で ✅ になれば、初回の ⚠️ の設計への指摘では止まらずマージの依頼へ進む'
 
 reset
 no_principal
 base_round
 result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_reason_is "$waiting_reason"
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-run round-2
-expect_merge_requested
-echo 'PASS review-next-decide: 依頼の行だけなら扱いを待ち、済みの行があればマージの依頼へ進む'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
-add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ✅ "$sha2" なし
 result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
 expect_reason_is '設計への指摘: あり（qa）'
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
-result round-1 qa ✅ "$sha" なし
-add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
-second_round
-result round-2 code-reviewer ✅ "$sha2" なし
-result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
-run round-2
-expect_reason_is '設計への指摘: あり（qa）'
-echo 'PASS review-next-decide: 今の回の ⚠️ の設計への指摘は、前の回のまとめの済みの行があってもなくても止まる'
-
-reset
-no_principal
-base_round
-result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
-result round-1 qa ✅ "$sha" なし
-add bundle-request claude-implementer '設計への指摘のまとめ: 依頼 1 件'
-add bundle-done claude-implementer '設計への指摘のまとめ: 済み 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
-expect_merge_requested
-add bundle-request-2 orchestrator '設計への指摘のまとめ: 依頼 1 件'
-add bundle-done-2 orchestrator '設計への指摘のまとめ: 済み 1 件'
-jq 'map(if .id == "bundle-request-2" or .id == "bundle-done-2" then .author_type = "member" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
-run round-2
-expect_merge_requested
-echo 'PASS review-next-decide: リーダー以外と、エージェントでない作者の依頼と済みの行は読まない'
+echo 'PASS review-next-decide: 再確認の回の ⚠️ の設計への指摘は止まる'
 
 reset
 base_round
