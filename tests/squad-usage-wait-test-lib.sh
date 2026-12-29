@@ -476,3 +476,17 @@ unread_usage() {
 }
 lp_text() { printf '上限のエラーの記録: Fable は %s まで' "$(iso "$1")"; }
 t_line() { printf '上限のエラーの期限: 実行: %s。モデル: Fable。失敗の時刻: %s。期限: %s。スクワッド: squad-test。\n' "$1" "$(iso "$2")" "$(iso "$3")"; }
+
+expect_t_line() {
+	[[ $(posted_count) == 1 && $(metadata_count) == 1 ]] || fail "期限の行を 1 件だけ書くはずが、コメント $(posted_count) 件・マーク $(metadata_count) 件"
+	[[ $(jq -r '.content' "$test_dir/posted-comments.jsonl") == "$(t_line "$1" "$2" "$3")" ]] || fail "期限の行が違う: $(jq -r '.content' "$test_dir/posted-comments.jsonl")"
+	assert_jq -s '.[0] | .issue == "test-issue" and .parent == ""' "$test_dir/posted-comments.jsonl"
+	assert_jq -s '.[0] | . as $a | ["issue", "metadata", "set", "test-issue", "--key", "usage_answer_squad", "--value", "squad-test", "--type", "string", "--output", "json"] | . == $a' "$test_dir/metadata-calls.jsonl"
+}
+same_as_none() {
+	local out_before code_before=$status
+	out_before=$(<"$test_dir/out")
+	rm -f "$test_dir"/tasks-*
+	run "$@"
+	[[ $status == "$code_before" && $(<"$test_dir/out") == "$out_before" ]] || { printf '記録なしと同じはずが違う\n記録あり(%s): %s\n記録なし(%s): %s\n' "$code_before" "$out_before" "$status" "$(<"$test_dir/out")" >&2; exit 1; }
+}
