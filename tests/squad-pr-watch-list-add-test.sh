@@ -82,14 +82,14 @@ refused() {
 	local name=$1 want=$2
 	shift 2
 	add "$@"
-	[[ $status == 1 && $out == "変更の一覧: 足せない（"*"$want"*"）" ]] || fail "$name: 終了コード $status、出力 $out"
+	[[ $status == 1 && $out == "変更の一覧: 足せない（"*"$want"*"）" ]] || fail "$name: 終了コード ${status}、出力 $out"
 	(($(wc -l <<<"$out") == 1)) || fail "$name: 出力が 1 行でない: $out"
 	[[ $(edits) == 0 ]] || fail "$name: 本文を書いた"
 }
 added() {
 	local name=$1 expected=$2
 	add
-	[[ $status == 0 && $out == $'変更の一覧: 足した lib/new.sh\n設計の版: '"$current" ]] || fail "$name: 終了コード $status、出力 $out"
+	[[ $status == 0 && $out == $'変更の一覧: 足した lib/new.sh\n設計の版: '"$current" ]] || fail "$name: 終了コード ${status}、出力 $out"
 	[[ $(edits) == 1 ]] || fail "$name: 本文を書いた回数が 1 でない"
 	printf '%s' "$expected" >"$test_dir/expected"
 	read_body "$test_dir/actual"
@@ -270,17 +270,17 @@ refused '読み直せない' 'PR の本文を読み直せない'
 fresh
 : >"$test_dir/fail-edit"
 add
-[[ $status == 1 && $out == '変更の一覧: 足せない（gh が PR の本文を書き込めない）' && $(edits) == 1 ]] || fail "gh の書き込みの失敗: 終了コード $status、出力 $out"
+[[ $status == 1 && $out == '変更の一覧: 足せない（gh が PR の本文を書き込めない）' && $(edits) == 1 ]] || fail "gh の書き込みの失敗: 終了コード ${status}、出力 $out"
 fresh
 jq -n --arg body "$plain" '{body: $body}' >"$test_dir/edited.json"
 add
-[[ $status == 1 && $out == '変更の一覧: 書いたあとの本文が違う（読んだ本文が書いた本文と一致しない）' && $(edits) == 1 ]] || fail "書いたあとの本文が違う: 終了コード $status、出力 $out"
+[[ $status == 1 && $out == '変更の一覧: 書いたあとの本文が違う（読んだ本文が書いた本文と一致しない）' && $(edits) == 1 ]] || fail "書いたあとの本文が違う: 終了コード ${status}、出力 $out"
 read_body "$test_dir/actual"
 printf '%s' "$plain" | cmp -s - "$test_dir/actual" || fail '書いたあとの本文が違うときに本文を戻そうとした'
 fresh
 : >"$test_dir/fail-view-3"
 add
-[[ $status == 1 && $out == '変更の一覧: 書いたあとの本文が違う（PR の本文を読み直せない）' && $(edits) == 1 ]] || fail "書いたあとに読めない: 終了コード $status、出力 $out"
+[[ $status == 1 && $out == '変更の一覧: 書いたあとの本文が違う（PR の本文を読み直せない）' && $(edits) == 1 ]] || fail "書いたあとに読めない: 終了コード ${status}、出力 $out"
 echo 'PASS list-add: 書く直前に本文が変われば書かず、書いたあとの本文が違えば戻さずに知らせる'
 
 fresh
@@ -288,7 +288,7 @@ for count in 2 4; do
 	args=(test-issue lib/new.sh b extra)
 	status=0
 	out=$(run list-add "${args[@]:0:count}" 2>&1) || status=$?
-	[[ $status == 2 && $out == '使い方: '*'list-add <タスク> <ファイル> <変えること>'* ]] || fail "引数 $count 個: 終了コード $status、出力 $out"
+	[[ $status == 2 && $out == '使い方: '*'list-add <タスク> <ファイル> <変えること>'* ]] || fail "引数 $count 個: 終了コード ${status}、出力 $out"
 done
 [[ $(edits) == 0 ]] || fail '引数の数が違うのに本文を書いた'
 echo 'PASS list-add: 引数の数が違えば使い方を出して終了 2'
