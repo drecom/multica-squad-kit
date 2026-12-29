@@ -73,9 +73,9 @@ expect_body() {
 expect_watch() {
 	jq -es --arg id "$2" '
 		[.[] | select(.[0:3] == ["issue", "wakeup", "create"] and (index("--parent") as $i | .[$i + 1]) == "trigger-1")] as $created
-		| ($created | length) == 3
+		| ($created | length) == 2
 		and any($created[]; (index("--filter-agent-id") as $i | .[$i + 1]) == $id)
-		and ([$created[] | select(index("--kind") as $i | $i != null and .[$i + 1] == "at") | (index("--after") as $i | .[$i + 1])] | sort) == ["10m", "60m"]' "$test_dir/calls.jsonl" >/dev/null \
+		and ([$created[] | select(index("--kind") as $i | $i != null and .[$i + 1] == "at") | (index("--after") as $i | .[$i + 1])] | sort) == ["60m"]' "$test_dir/calls.jsonl" >/dev/null \
 		|| fail "（$1）監視が、きっかけのコメントとロール $2 で入っていない: $(cat "$test_dir/calls.jsonl")"
 }
 prepare
