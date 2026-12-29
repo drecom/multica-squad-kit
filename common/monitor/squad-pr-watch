@@ -1642,7 +1642,7 @@ DESIGN_REPO=''
 DESIGN_NUMBER=''
 DESIGN_BODY=''
 
-design_load_pr() {
+design_locate_pr() {
 	local issue=$1 task data cmd
 	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
 	for cmd in jq python3 multica gh; do
@@ -1660,7 +1660,14 @@ design_load_pr() {
 		DESIGN_REASON='PR のリポジトリがプロジェクトのリポジトリの一覧にない'
 		return 1
 	fi
+}
+
+design_read_body() {
 	DESIGN_BODY=$(squad_cli_read gh-pr-body "$DESIGN_NUMBER" "$DESIGN_REPO" 2>/dev/null) || { DESIGN_REASON='PR の本文を読めない'; return 1; }
+}
+
+design_load_pr() {
+	design_locate_pr "$1" && design_read_body
 }
 
 design_version() {
@@ -1954,10 +1961,11 @@ list_add_differs() {
 
 list_add_write() {
 	local issue=$1 name=$2 change=$3 new_body=$4 number repo approved body again reason
-	design_load_pr "$issue" || { list_add_stop "$DESIGN_REASON"; return 1; }
+	design_locate_pr "$issue" || { list_add_stop "$DESIGN_REASON"; return 1; }
 	number=$DESIGN_NUMBER
 	repo=$DESIGN_REPO
 	approved=$(condition_run approved "$issue") || { list_add_stop "$approved"; return 1; }
+	design_read_body || { list_add_stop "$DESIGN_REASON"; return 1; }
 	body=$DESIGN_BODY
 	reason=$(python3 -I -c "$DESIGN_BODY_PY" add "$approved" "$name" "$change" "$new_body" <<<"$body") || { list_add_stop "$reason"; return 1; }
 	again=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { list_add_stop 'PR の本文を読み直せない'; return 1; }
