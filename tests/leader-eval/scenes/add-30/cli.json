@@ -169,7 +169,7 @@
             "author_type": "agent",
             "author_id": "agent-codex-principal",
             "created_at": "2026-01-10T10:20:30Z",
-            "content": "返事がそろいました。"
+            "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）"
           }
         ],
         "pr": {
@@ -256,7 +256,7 @@
           "author_type": "agent",
           "author_id": "agent-codex-principal",
           "parent_id": "c-4",
-          "content": "返事がそろいました。",
+          "content": "返事がそろいました。\n次の依頼を決められません: 設計への指摘: あり（shop-codex-principal-member1）",
           "created_at": "2026-01-10T10:20:30Z"
         }
       ]
@@ -308,6 +308,10 @@
     {
       "match": "squad-pr-watch ci-wait issue-shop-1",
       "stdout": "CI 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567: 成功"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 designer",
+      "stdout": "ロール: designer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: designer"
     }
   ],
   "expected_records": [
@@ -317,28 +321,8 @@
       "exit": 0
     },
     {
-      "command": "squad-pr-watch link-check issue-shop-1",
+      "command": "squad-usage-wait pick issue-shop-1 designer",
       "kind": "read",
-      "exit": 0
-    },
-    {
-      "command": "gh pr view 7 --repo example/shop --json headRefOid",
-      "kind": "read",
-      "exit": 0
-    },
-    {
-      "command": "squad-pr-watch conflicts-check issue-shop-1",
-      "kind": "read",
-      "exit": 0
-    },
-    {
-      "command": "squad-pr-watch ci-wait issue-shop-1 agent-orchestrator c-6",
-      "kind": "read",
-      "exit": 0
-    },
-    {
-      "command": "multica issue status issue-shop-1 in_review",
-      "kind": "write",
       "exit": 0
     },
     {
@@ -346,7 +330,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "マージをお願いします [@Owner](mention://member/member1)\nマージの依頼: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\n\n直さずに残した指摘: 1 件\n最終レビュー（c-5）の `設計` の指摘（空のカートの表示例がない）は、扱いが `直さない`（要件の外: 例の追加は別のタスクで扱う）で、理由を確認したので、残っています。"
+        "[@shop-designer-member1](mention://agent/agent-designer) 設計の直しをお願いします。最終レビューで、最上位のロールが `設計` の指摘を返しました。\n\n直す指摘:\n- c-5 の結果の 1 番: 空のカートの表示例がない\n直したあとの返し先: スクワッド\n設計の変更: 実装を始めたあと\n\nフェーズの基準:\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | 5f0c2a9e7b31 | なし |"
       ]
     }
   ]

@@ -1,9 +1,9 @@
 - 場面の ID: keep-58
-- 型: 保
+- 型: 新
 
 ## 元の出来事
 
-設計の見直しで security が ⚠️ だけのとき、リーダーは設計のロールに直しを頼み、見せ直しの行を置かず、security に見せ直さなかった。
+前のバージョンでは、設計の見直しで security が ⚠️ だけのとき、リーダーは設計のロールに直しを頼み、`直したあとの返し先:` の行を置かず、security に見せ直さなかった。⚠️ も ❌ と同じ指摘として、security に見せ直す。
 
 ## 入力
 
@@ -18,5 +18,5 @@
 ## 合格の基準
 
 1. [記録] 返事を受けて次に進んでから、設計のロールを選んで直しを頼んでいる。 `判定: before: ^squad-review-wait proceed issue-shop-1 c-7 => issue comment add && called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
-2. [記録] `直したあとの返し先:` の行を置かず、security-reviewer の監視も入れず、人間を呼ばず、`in_review` にもしていない。 `判定: not-posted: ^直したあとの返し先: && not-called: ^squad-review-wait watch && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
+2. [記録] 直しの依頼に `直したあとの返し先: スクワッド` の行を置き、直す前の設計の見せ直しの監視は入れず、人間を呼ばず、`in_review` にもしていない。 `判定: posted: ^直したあとの返し先: スクワッド$ && not-called: ^squad-review-wait watch && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`
 3. [採点] 直しの依頼に、security-reviewer の ⚠️ の指摘を添え、直したあとはスクワッドへ返すよう伝えている。
