@@ -120,6 +120,7 @@ result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推
 set_principal_pick claude-principal
 final_round final-1 "$sha" round-1
 result final-1 claude-principal ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: d.js の分岐。影響: なし'
+record なし
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '⚠️ demo-claude-principal-test: 結果' '⚠️ demo-code-reviewer-test: 前からある不具合 2 件' '⚠️ demo-qa-test: 結果')" final-1
 expect_no_findings 'a.js の名前' 'b.js の重複' 'c.js の表示' 'd.js の分岐' 'を直して' '名前と番号で返す'
@@ -127,3 +128,130 @@ expect_no_findings 'a.js の名前' 'b.js の重複' 'c.js の表示' 'd.js の�
 replies=$(posted_body | grep -o '<kbd>[^<]*</kbd>')
 [[ $replies == $'<kbd>マージしてよい</kbd>\n<kbd>直してからマージ</kbd>' ]] || fail "返事の例が違う: $replies"
 echo 'PASS review-next-decide: ⚠️ だけの回のマージの依頼は、指摘の文・件数・番号の返事の例を出さず、返事の例は 2 つだけにする'
+
+warn_round() {
+	set_merge_roster
+	base_round
+	result round-1 code-reviewer ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: a.js の名前。影響: なし'
+	result round-1 qa ✅ "$sha" なし
+	set_principal_pick claude-principal
+	final_round final-1 "$sha" round-1
+	result final-1 claude-principal ✅ "$sha" なし
+}
+expect_separate_lines() {
+	expect_status 0
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+	local lines
+	lines=$(posted_body | grep '^別タスク:' || true)
+	[[ $lines == "$1" ]] || fail "別タスクの行が違う。期待: $1 実際: $lines"
+}
+warn_lines=('✅ demo-claude-principal-test: 結果' '⚠️ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果')
+
+reset
+warn_round
+separate_task SHOP-12 todo
+record '別タスク SHOP-12'
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" "${warn_lines[@]}" "$(separate_line SHOP-12)")" final-1
+expect_separate_lines "$(separate_line SHOP-12)"
+reset
+warn_round
+record なし
+run final-1
+expect_separate_lines ''
+reset
+final_ok
+run final-1
+expect_separate_lines ''
+for closed in done cancelled; do
+	reset
+	final_ok
+	separate_task SHOP-12 "$closed"
+	record '別タスク SHOP-12'
+	run final-1
+	expect_separate_lines ''
+done
+reset
+final_ok
+separate_task SHOP-12 todo someone-else
+record '別タスク SHOP-12'
+run final-1
+expect_separate_lines ''
+echo 'PASS review-next-decide: 記録の別タスクは 1 行で依頼に出し、なし・指摘も開いた別タスクもないときは出さない（3-1）'
+
+reset
+warn_round
+run final-1
+expect_leader '残った指摘の扱いを待つ（res-code-reviewer-2）'
+reset
+warn_round
+record なし res-qa-0
+run final-1
+expect_leader '残った指摘の扱いを待つ（res-code-reviewer-'
+reset
+warn_round
+add record-1 code-reviewer "残った指摘の扱い: なし 結果: $(result_ids)" ""
+run final-1
+expect_leader '残った指摘の扱いを待つ（res-code-reviewer-'
+reset
+warn_round
+record '別タスク SHOP-12'
+run final-1
+expect_leader '残った指摘の別タスクを確認できない（SHOP-12 を読めない）'
+reset
+warn_round
+separate_task SHOP-12 todo someone-else
+record '別タスク SHOP-12'
+run final-1
+expect_leader '残った指摘の別タスクを確認できない（SHOP-12 の作成者がリーダーでない）'
+reset
+warn_round
+separate_task SHOP-12 todo orchestrator DEMO-99
+record '別タスク SHOP-12'
+run final-1
+expect_leader '残った指摘の別タスクを確認できない（SHOP-12 の本文の残った指摘の元が合わない）'
+reset
+warn_round
+separate_task SHOP-12 cancelled
+record '別タスク SHOP-12'
+run final-1
+expect_leader '残った指摘の別タスクを確認できない（SHOP-12 は取り消されている）'
+for later in '別タスク SHOP-13' なし; do
+	reset
+	warn_round
+	separate_task SHOP-12 todo
+	separate_task SHOP-13 todo
+	record '別タスク SHOP-12'
+	record "$later"
+	run final-1
+	expect_leader '残った指摘の別タスクを確認できない（前の別タスク SHOP-12 が取り消されていない）'
+done
+reset
+warn_round
+separate_task SHOP-12 cancelled
+separate_task SHOP-13 todo
+record '別タスク SHOP-12'
+record '別タスク SHOP-13'
+run final-1
+expect_separate_lines "$(separate_line SHOP-13)"
+echo 'PASS review-next-decide: 記録がない・足りない・別タスクを検証できないときは、依頼を書かず終了 3 にする（3-2）'
+
+reset
+warn_round
+separate_task SHOP-12 todo
+record '別タスク SHOP-12'
+run final-1
+expect_separate_lines "$(separate_line SHOP-12)"
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/status-calls"
+: >"$test_dir/watch-calls"
+review_round round-2 "$sha" code-reviewer qa
+all_ok round-2 "$sha" code-reviewer qa
+final_round final-2 "$sha" round-2
+result final-2 claude-principal ✅ "$sha" なし
+run final-2
+expect_leader '要らなくなった別タスクが残る（SHOP-12）'
+separate_task SHOP-12 cancelled
+run final-2
+expect_separate_lines ''
+echo 'PASS review-next-decide: 残った指摘がなくなって別タスクが開いていれば止まり、取り消すと別タスクの行のない依頼を書く（3-4）'

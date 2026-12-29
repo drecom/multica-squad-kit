@@ -106,6 +106,9 @@ case "${1-} ${2-} ${3-}" in
 	jq 'del(.metadata.ci_wait_head)' "$dir/issue.json" >"$dir/issue-checked.json"
 	stub emit issue-get "$dir/issue-checked.json" >/dev/null
 	cat "$dir/issue.json" ;;
+"issue get $3")
+	[[ -f $dir/issue-$3.json ]] || { echo "CLI mock issue not found: $3" >&2; exit 1; }
+	stub emit issue-get "$dir/issue-$3.json" ;;
 'issue label list') stub emit issue-labels "$dir/issue-labels.json" ;;
 'label list --output') stub emit label-list "$dir/labels.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
@@ -281,6 +284,19 @@ link_of() {
 	printf '（結果: [%s](#comment-%s)）' "$id" "$id"
 }
 posted_body() { jq -rs '.[0].body' "$test_dir/posted.jsonl"; }
+result_ids() {
+	jq -r '[.[] | select(.id | startswith("res-")) | .id] | join("、")' "$test_dir/comments.json"
+}
+record() {
+	add "record-$n" orchestrator "残った指摘の扱い: ${1} 結果: ${2-$(result_ids)}" ""
+}
+separate_id() { printf '00000000-0000-4000-8000-%012d' "${1#SHOP-}"; }
+separate_task() {
+	jq --arg identifier "$1" --arg id "$(separate_id "$1")" --arg status "$2" --arg creator "${3-orchestrator}" --arg origin "${4-DEMO-4}" \
+		'. + {identifier: $identifier, id: $id, status: $status, status_category: $status, creator_type: "agent", creator_id: $creator,
+			description: ("残った指摘の元: " + $origin + "\n\n## 要件\n")}' "$test_dir/issue.base.json" >"$test_dir/issue-$1.json"
+}
+separate_line() { printf '別タスク: [%s](mention://issue/%s)' "$1" "$(separate_id "$1")"; }
 
 principal_line='振り分け: Claude で足りる。工程: principal'
 status=0
@@ -291,6 +307,7 @@ reset() {
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/rejected.jsonl"
 	rm -f "${test_dir:?}/reject-add"
+	rm -f "${test_dir:?}"/issue-SHOP-*.json
 	unset MULTICA_TASK_ID
 	: >"$test_dir/pr-watch-calls"
 	: >"$test_dir/update-calls"

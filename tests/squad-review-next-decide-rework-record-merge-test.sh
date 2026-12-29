@@ -104,6 +104,7 @@ for scene in closed unclosed quote bullet number space bracket; do
 	ok_round
 	final_round final-1 "$sha" round-1
 	result final-1 claude-principal ⚠️ "$sha" なし 推奨 $'指摘の一覧: 1 件\n- @@ITEM@@'
+	record なし
 	make_merge_scale "$scene" >"$test_dir/scale-size"
 	read -r count bytes <"$test_dir/scale-size"
 	set_pr_body "$(<"$test_dir/scale-body")"

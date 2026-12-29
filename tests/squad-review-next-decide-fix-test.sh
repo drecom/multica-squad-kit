@@ -20,6 +20,7 @@ set_roster orchestrator code-reviewer qa
 base_round
 result round-1 code-reviewer ✅ "$sha" なし '前からある不具合 2 件'
 result round-1 qa ✅ "$sha" なし
+record なし
 merge_depth='読む深さ: このコメントと PR の注意（重要でない。注意なし、残した指摘 0 件、前からある不具合 2 件）'
 merge_pre='前からある不具合: 2 件（demo-code-reviewer-test 2 件）'
 run round-1

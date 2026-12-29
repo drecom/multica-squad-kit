@@ -467,3 +467,15 @@ for scope_line in "確認の範囲: 差分（${sha}..${sha}）" "確認の範囲
     printf '%s\n%s' "$scope_line" "$limit" | "$root/common/monitor/squad-card" count -
 done
 echo 'PASS count: 確認の範囲: の行は、300 字に数えない'
+
+issue_id() { printf '%08d-0000-4000-8000-%012d' 0 "$1"; }
+separate="別タスク: [SHOP-12](mention://issue/$(issue_id 12))"
+card=$("$root/common/monitor/squad-card" action '{"question": "確認", "action": "返事を書く", "reason": "依頼を読むため", "done": "返事で終わる", "replies": ["済んだ"]}')
+"$root/common/monitor/squad-card" count --human "結論"$'\n'"$separate"$'\n'"$card" >/dev/null
+for extra in '（2 件）' '。推奨が 2 件残る' ' 2 件' " [SHOP-13](mention://issue/$(issue_id 13))"; do
+    if "$root/common/monitor/squad-card" count --human "結論"$'\n'"$separate$extra"$'\n'"$card" >/dev/null 2>&1; then
+        echo "別タスク: の行の後ろに文を足せた: $extra" >&2
+        exit 1
+    fi
+done
+echo 'PASS count: 別タスク: の行はリンクだけの形を通し、後ろに件数や文を足すと count --human が断る'

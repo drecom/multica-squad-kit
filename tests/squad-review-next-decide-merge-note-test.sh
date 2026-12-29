@@ -29,6 +29,7 @@ done
 notes=$(printf '## 注意\n'
 	for number in $(seq 12); do printf -- '- マージ前に作業 %02d を行う\n' "$number"; done)
 set_pr_body "$notes"
+record なし
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
 [[ $(posted_body) != *'影響: 調査の結果'* && $(posted_body) != *'指摘 '*' 件'* ]] || fail "⚠️ の指摘の文か件数がある: $(posted_body)"

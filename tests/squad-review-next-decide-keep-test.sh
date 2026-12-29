@@ -55,8 +55,7 @@ cr=$(last_id)
 result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
-
-
+record なし
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
 expect_merge_detail '人間の指示で ❌ を残した'

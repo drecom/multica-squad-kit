@@ -4297,7 +4297,9 @@ HUMAN_OUTSIDE_LINE_HEADS = tuple(map(re.escape, FIXED_LINE_HEADS + (
        r"(?:止める実行|止めた実行): [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
        + PARENTHESIZED + r"\Z",
        r"最後に push されたコミット: (?:[0-9a-fA-F]{7,40}|未確認" + PARENTHESIZED + r")\Z",
-       r"PR の紐付け: 未確認" + PARENTHESIZED + r"\Z")
+       r"PR の紐付け: 未確認" + PARENTHESIZED + r"\Z",
+       r"別タスク: \[[A-Za-z0-9]+-[0-9]+\]\(mention://issue/"
+       r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\)\Z")
 HUMAN_OUTSIDE_LINE = re.compile("|".join(HUMAN_OUTSIDE_LINE_HEADS))
 
 REMAINING_HEAD = "残った指摘の扱い:"
@@ -4321,29 +4323,67 @@ def stamp(text):
     return value
 
 
-def remaining_record(comments, leader):
-    latest = None
+def remaining_records(comments, leader):
+    found = []
     for index, comment in enumerate(comments):
         if not isinstance(comment, dict) or comment.get("author_type") != "agent" or comment.get("author_id") != leader:
             continue
         rows = [text for _, text in read_lines(str(comment.get("content") or ""))[0] if text.startswith(REMAINING_HEAD)]
         if not rows:
             continue
-        key = (stamp(comment.get("created_at")), index)
-        if latest is None or key > latest[0]:
-            latest = (key, rows)
-    if latest is None or len(latest[1]) != 1:
-        return None
-    found = REMAINING_LINE.fullmatch(latest[1][0])
-    if not found:
-        return None
-    return {"task": found.group(1), "results": found.group(2).split("、")}
+        line = REMAINING_LINE.fullmatch(rows[0]) if len(rows) == 1 else None
+        record = {"task": line.group(1), "results": line.group(2).split("、")} if line else None
+        found.append(((stamp(comment.get("created_at")), index), record))
+    return [record for _, record in sorted(found, key=lambda item: item[0])]
+
+
+def remaining_record(comments, leader):
+    records = remaining_records(comments, leader)
+    return records[-1] if records else None
+
+
+def remaining_history(comments, leader):
+    records = remaining_records(comments, leader)
+    latest = records[-1] if records else None
+    current = latest["task"] if latest else None
+    named = [record["task"] for record in records if record and record["task"]]
+    others = list(dict.fromkeys(task for task in named if task != current))
+    return {"latest": latest, "named": named[-1] if named else None, "others": others}
+
+
+ORIGIN_LABEL = "残った指摘の元:"
+ORIGIN_VALUE = re.compile(r"[A-Za-z0-9]+-[0-9]+")
+
+
+def origin_of(description):
+    fence, values = "", []
+    for line in description.split("\n"):
+        line = line.rstrip("\r")
+        stripped = line.lstrip()
+        if fence:
+            if stripped.startswith(fence):
+                fence = ""
+        elif stripped.startswith("```") or stripped.startswith("~~~"):
+            fence = stripped[:3]
+        elif line.startswith(ORIGIN_LABEL):
+            values.append(line[len(ORIGIN_LABEL):].strip())
+    if not values:
+        return ""
+    return values[0] if len(values) == 1 and ORIGIN_VALUE.fullmatch(values[0]) else "-"
 
 
 SQUADCLICOMMENTLEAFPY
 
 squad_cli_remaining_task() {
 	python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'$'import json\nimport sys\nrecord = remaining_record(json.load(sys.stdin), sys.argv[1])\nprint((record or {}).get("task") or "")' "$1"
+}
+
+squad_cli_remaining_history() {
+	python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'$'import json\nimport sys\nprint(json.dumps(remaining_history(json.load(sys.stdin), sys.argv[1])))' "$1"
+}
+
+squad_cli_origin_of() {
+	python3 -I -c "$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'$'import sys\nprint(origin_of(sys.stdin.buffer.read().decode("utf-8")))'
 }
 
 read -r -d '' SQUAD_CLI_REVIEW_MARKUP_PY <<'MARKUPPY' || true

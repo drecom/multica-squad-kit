@@ -977,6 +977,20 @@ def review_rows(entries, rollup):
     return rows
 
 
+PRE_EXISTING = re.compile(r"前からある不具合 ([0-9]+) 件")
+
+
+def left_open(entry):
+    found = PRE_EXISTING.search(entry["result"]["line"])
+    return entry["result"]["mark"] == "warn" or bool(found and int(found[1]))
+
+
+def remaining_ids(entries, rollup):
+    replies = [entry["reply"] for entry in entries if left_open(entry)]
+    replies += [entry["reply"] for entry, _, _ in rollup]
+    return list(dict.fromkeys(reply["id"] for reply in sorted(replies, key=lambda reply: order[id(reply)])))
+
+
 def design_review_findings():
     leader_id = roster.get("leader")
     passed = [
@@ -985,7 +999,7 @@ def design_review_findings():
         and any(line.startswith("設計の確認: 通った") for line in lines_of(comment))
     ]
     if not passed:
-        return []
+        return [], []
     limit = max(order[id(comment)] for comment in passed)
     asked = [
         comment for comment in comments
@@ -993,7 +1007,7 @@ def design_review_findings():
         and round_kind(comment) == "design" and order[id(comment)] < limit
     ]
     if not asked:
-        return [{"name": "設計の確認", "result": "passed"}]
+        return [{"name": "設計の確認", "result": "passed"}], []
     request = max(asked, key=lambda comment: order[id(comment)])
     info = rounds.get(request.get("id")) or {}
     if not info.get("ok"):
@@ -1013,7 +1027,8 @@ def design_review_findings():
         elif entry["result"]["mark"] != "ok":
             stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
         passed_names.append(review_name(entry))
-    return [{"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)}] if passed_names else []
+    rows = [{"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)}] if passed_names else []
+    return rows, got
 
 
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}
@@ -1132,14 +1147,17 @@ def merge(final_round, extra=None):
         if all(reply["id"] != entry["reply"]["id"] for entry in entries):
             entries.append({"id": role_id, "result": result, "reply": reply})
     keys = [viewpoint_of(role_key(entry)) for entry in entries]
-    rows = review_rows(entries, design_rollup()) + design_review_findings()
+    rollup = design_rollup()
+    rows = review_rows(entries, rollup)
+    design_rows, design_entries = design_review_findings()
+    rows += design_rows
     asked = sum(
         1 for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == roster.get("leader")
         and has_line(comment, "観点:")
     )
     carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})})
+    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, "remaining": remaining_ids(entries + design_entries, rollup), **(extra or {})})
 
 
 if short_path or not principal_ids:
@@ -2415,14 +2433,64 @@ write_merge_body() {
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
 		jq -r 'select((.carried // []) | length > 0) | "頼み直さなかった観点: " + ([.carried[] | "\(.key) \(.commit)"] | join("、"))' <<<"$res"
 		[[ -z $WATCH_LINE ]] || printf '%s\n' "$WATCH_LINE"
+		[[ -z $SEPARATE_LINE ]] || printf '%s\n' "$SEPARATE_LINE"
 		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"
 		printf '\n'
 		cat "$work/merge-card.md"
 	} >"$body"
 }
 
+stop_unverified_task() {
+	stop_leader "残った指摘の別タスクを確認できない（$1）"
+}
+
+read_separate_task() {
+	local identifier=$1 origin=$2 got
+	got=$(squad_cli_read issue-get "$identifier") || stop_unverified_task "${identifier} を読めない"
+	SEPARATE_NAME=$(jq -r '.identifier // empty' <<<"$got")
+	SEPARATE_ID=$(jq -r '.id // empty' <<<"$got")
+	SEPARATE_STATUS=$(jq -r '.status // empty' <<<"$got")
+	[[ -n $SEPARATE_NAME && -n $SEPARATE_ID && -n $SEPARATE_STATUS ]] || stop_unverified_task "${identifier} の状態を読めない"
+	SEPARATE_MISMATCH=''
+	if ! jq -e --arg leader "$leader" '.creator_type == "agent" and .creator_id == $leader' <<<"$got" >/dev/null; then
+		SEPARATE_MISMATCH="${identifier} の作成者がリーダーでない"
+	elif [[ $(jq -j '.description // ""' <<<"$got" | squad_cli_origin_of) != "$origin" ]]; then
+		SEPARATE_MISMATCH="${identifier} の本文の残った指摘の元が合わない"
+	fi
+}
+
+check_remaining() {
+	local res=$1 work=$2 history origin named current other others
+	SEPARATE_LINE=''
+	history=$(squad_cli_remaining_history "$leader" <"$work/comments.json") || dfail '残った指摘の扱いの記録を読めない'
+	origin=$(jq -r '.identifier' "$work/task.json")
+	if jq -e '.remaining | length == 0' <<<"$res" >/dev/null; then
+		named=$(jq -r '.named // empty' <<<"$history")
+		[[ -n $named ]] || return 0
+		read_separate_task "$named" "$origin"
+		[[ -n $SEPARATE_MISMATCH || $SEPARATE_STATUS == done || $SEPARATE_STATUS == cancelled ]] ||
+			stop_leader "要らなくなった別タスクが残る（${SEPARATE_NAME}）"
+		return 0
+	fi
+	jq -e --argjson history "$history" '$history.latest != null and (.remaining - $history.latest.results) == []' <<<"$res" >/dev/null ||
+		stop_leader "残った指摘の扱いを待つ（$(jq -r '.remaining | join("、")' <<<"$res")）"
+	current=$(jq -r '.latest.task // empty' <<<"$history")
+	others=$(jq -r '.others[]' <<<"$history")
+	for other in $others; do
+		read_separate_task "$other" "$origin"
+		[[ -n $SEPARATE_MISMATCH || $SEPARATE_STATUS == cancelled ]] ||
+			stop_unverified_task "前の別タスク ${SEPARATE_NAME} が取り消されていない"
+	done
+	[[ -n $current ]] || return 0
+	read_separate_task "$current" "$origin"
+	[[ -z $SEPARATE_MISMATCH ]] || stop_unverified_task "$SEPARATE_MISMATCH"
+	[[ $SEPARATE_STATUS != cancelled ]] || stop_unverified_task "${SEPARATE_NAME} は取り消されている"
+	SEPARATE_LINE="別タスク: [${SEPARATE_NAME}](mention://issue/${SEPARATE_ID})"
+}
+
 merge_request() {
 	local issue=$1 round=$2 res=$3 work=$4 marked=$5 body id checked=$MERGE_HEAD
+	check_remaining "$res" "$work"
 	human_of_squad
 	pr_note >"$work/merge-notes.json"
 	printf '%s\n' "$res" >"$work/merge-results.json"

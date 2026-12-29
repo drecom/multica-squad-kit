@@ -45,6 +45,7 @@ no_principal
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
+record なし
 run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位のロールがなければマージの依頼へ進む'
@@ -54,6 +55,7 @@ set_merge_roster
 ok_round
 final_round final-1 "$sha" older
 result final-1 claude-principal ⚠️ "$sha" あり 結果 "$list"
+record なし
 run round-1
 expect_merge_requested
 expect_no_calls pick-calls
@@ -66,6 +68,7 @@ result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ❌ "$sha" なし
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merge_requested
 echo 'PASS review-next-decide: 再確認で ✅ になっても、初回の ⚠️ の設計への指摘を新しいまとめに回さない'
@@ -79,6 +82,7 @@ add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
 run round-1
 expect_reason_is "$waiting_reason"
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
+record なし
 run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: 依頼の行だけなら扱いを待ち、済みの行があればマージの依頼へ進む'
@@ -93,6 +97,7 @@ add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ✅ "$sha2" なし
 result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
+record なし
 run round-2
 expect_merge_requested
 reset
@@ -115,11 +120,13 @@ result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request claude-implementer '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done claude-implementer '設計への指摘のまとめ: 済み 1 件'
+record なし
 run round-1
 expect_merge_requested
 add bundle-request-2 orchestrator '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done-2 orchestrator '設計への指摘のまとめ: 済み 1 件'
 jq 'map(if .id == "bundle-request-2" or .id == "bundle-done-2" then .author_type = "member" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
+record なし
 run round-1
 expect_merge_requested
 echo 'PASS review-next-decide: リーダー以外と、エージェントでない作者の依頼と済みの行は読まない'

@@ -40,6 +40,7 @@ add bundle-handled designer '設計への指摘の扱い: 1 変えない'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3' '（前の結果）'
@@ -69,6 +70,7 @@ add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_one"
 result round-2 qa ✅ "$sha2" なし
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3'
@@ -97,6 +99,7 @@ for scene in fence quote indent; do
 	indent) record=$'  設計への指摘のまとめ: 依頼 1 件\n  設計への指摘のまとめ: 済み 1 件' ;;
 	esac
 	add bundle-fake orchestrator "$record"
+	record なし
 	run round-1
 	expect_merged
 	echo "PASS review-next-decide-retained: 設計への指摘のまとめの行が $scene の中にあるときは読まない"
@@ -117,6 +120,7 @@ result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator $'設計への指摘のまとめ: 依頼 1 件\n```\nコード\n```'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
+record なし
 run round-1
 expect_merged
 echo 'PASS review-next-decide-retained: 依頼より後の別のコメントの済みで完了する'
@@ -133,6 +137,7 @@ add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
 second_round
 result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_b"
 result round-2 qa ✅ "$sha2" なし
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3' 'b.js:9' '（前の結果）'
@@ -149,6 +154,7 @@ add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ✅ "$sha2" なし "結果。前からある不具合 1 件"
 result round-2 qa ✅ "$sha2" なし
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3'
@@ -164,6 +170,7 @@ add bundle-handled designer $'設計への指摘の扱い: 1 設計を変える\
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3' 'b.js:9'
@@ -193,6 +200,7 @@ add bundle-handled qa '設計への指摘の扱い: 1 設計を変える'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3'
@@ -208,6 +216,7 @@ add bundle-handled designer '設計への指摘の扱い: 1 変えない'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3' 'b.js:9'
@@ -223,6 +232,7 @@ add bundle-handled designer $'設計への指摘の扱い: 1 変えない\n設�
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
 second_round
 all_ok round-2 "$sha2" code-reviewer qa
+record なし
 run round-2
 expect_merged
 expect_no_findings 'a.js:3' 'b.js:9'

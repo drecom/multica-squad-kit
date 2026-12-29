@@ -605,7 +605,8 @@ run=$(printf '00000000-0000-4000-8000-%012x' 1)
 sha=0123456789abcdef0123456789abcdef01234567
 for line in "止める実行: ${run}（claude-implementer）" "止めた実行: ${run}（コードレビュー（Claude））" \
 	"最後に push されたコミット: $sha" "最後に push されたコミット: ${sha:0:7}" \
-	'最後に push されたコミット: 未確認（PR がない）' 'PR の紐付け: 未確認（link-check が終了 3）'; do
+	'最後に push されたコミット: 未確認（PR がない）' 'PR の紐付け: 未確認（link-check が終了 3）' \
+	"別タスク: [SHOP-12](mention://issue/$run)"; do
 	expect_count 0 '' --human $'結論\n'"$line"$'\n'"$(<"$test_dir/action.md")"
 done
 for line in "止める実行: ${run:0:8}（claude-implementer）" "止めた実行: $run" "止めた実行: ${run}（）" \

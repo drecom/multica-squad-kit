@@ -434,19 +434,11 @@ FORKS_LABELS = ("決めること:", "案の分かれ目:")
 BASIS_LABEL = "合意の根拠:"
 REQUIREMENT_HEADING = "## 要件"
 BASIS_SEPARATOR = re.compile(r"[、,，\s]+")
-ORIGIN_LABEL = "残った指摘の元:"
-ORIGIN_VALUE = re.compile(r"[A-Za-z0-9]+-[0-9]+")
 NO_CHOICE = "ない"
 
 
 def body_lines(body_path):
     return [line for _, line in unfenced([x.rstrip("\r") for x in read(body_path).split("\n")])]
-
-
-def origin_command(body_path):
-    values = [x[len(ORIGIN_LABEL):].strip() for x in body_lines(body_path) if x.startswith(ORIGIN_LABEL)]
-    if values:
-        print(values[0] if len(values) == 1 and ORIGIN_VALUE.fullmatch(values[0]) else "-")
 
 
 def forks_command(body_path, comments_path, humans_path, origin):
@@ -509,9 +501,6 @@ def main():
     command = sys.argv[1]
     if command == "verify":
         verify_command(sys.argv[2], sys.argv[3], sys.argv[4])
-        return
-    if command == "origin":
-        origin_command(sys.argv[2])
         return
     if command == "forks":
         forks_command(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
@@ -644,7 +633,7 @@ if [[ $sub == forks ]]; then
 	jq -j '.description // ""' <<<"$get" >"$work/body"
 	printf '%s' "$comments" >"$work/comments.json"
 	jq -c --arg squad "$squad_id" '[.[] | select(type == "object" and .squad_id == $squad and .member_type == "member" and (.member_id | type == "string" and length > 0)) | .member_id]' <<<"$members" >"$work/humans.json" || exit 3
-	origin=$(engine origin "$work/body") || exit 3
+	origin=$(squad_cli_origin_of <"$work/body") || exit 3
 	match=
 	if [[ -n $origin ]]; then
 		match=mismatch

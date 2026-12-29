@@ -14,6 +14,7 @@ warn_run() {
 	two_roles_round
 	result round-1 code-reviewer ⚠️ "$sha" なし 結果 "$1"
 	result round-1 qa ✅ "$sha" なし
+	record なし
 	run round-1
 }
 expect_merges() {
@@ -62,6 +63,7 @@ design_review_round() {
 	printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
 	result round-1 code-reviewer ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: 通常のコード。影響: 値がずれる'
 	result round-1 qa ✅ "$sha" なし
+	record なし
 }
 design_review_round $'指摘の一覧: 1 件\n- 1. 推奨: 設計の入力。影響: 語が違う'
 run round-1
@@ -98,6 +100,7 @@ for order in '変えない 設計を変える' '設計を変える 変えない'
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha2" >"$test_dir/conf-out"
 	all_ok round-2 "$sha2" code-reviewer qa
+	record なし
 	run round-2
 	expect_status 0
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"

@@ -28,6 +28,7 @@ set_roster orchestrator code-reviewer qa
 base_round
 result round-1 code-reviewer ✅ "$sha" なし '前からある不具合 2 件'
 result round-1 qa ✅ "$sha" なし '前からある不具合 1 件'
+record なし
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
 expect_no_findings
