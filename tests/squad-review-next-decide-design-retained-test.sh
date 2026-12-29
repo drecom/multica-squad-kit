@@ -292,6 +292,64 @@ expect_recorded 2 '設計・コード 2'
 	fail "記録のみだけの設計の確認の行がまとまらない: $body"
 echo 'PASS review-next-decide-retained: 設計の確認の記録のみは並べず、設計・<名前> の件数にして 1 行にまとめる'
 
+for later in reshow with-pr with-pr-fixed; do
+	reset
+	no_principal
+	set_roster orchestrator designer code-reviewer qa security-reviewer
+	base_round
+	security_mark=✅
+	[[ $later != reshow ]] || security_mark=❌
+	add design-round orchestrator $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions code-reviewer security-reviewer)"
+	if [[ $later == with-pr* ]]; then
+		result design-round code-reviewer ✅ "$sha" なし 設計
+	else
+		result design-round code-reviewer ⚠️ "$sha" あり 設計 $'指摘の一覧: 1 件\n- 1. 記録のみ: 設計の表。影響: 表がずれる'
+	fi
+	result design-round security-reviewer "$security_mark" "$sha" なし 設計 $'指摘の一覧: 1 件\n- 1. 必須: 設計の入力。影響: 通る'
+	if [[ $later == reshow ]]; then
+		add design-reshow orchestrator $'見直しの種類: 設計の見直し\n見せ直し: 1 回目\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions security-reviewer)"
+		result design-reshow security-reviewer ✅ "$sha" なし 設計
+	fi
+	add dv-approved orchestrator $'設計を確認しました。\n設計の確認: 通った code-reviewer、security-reviewer 0123456789ab' ""
+	if [[ $later == with-pr* ]]; then
+		add design-pr orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions code-reviewer)"
+		if [[ $later == with-pr ]]; then
+			result design-pr code-reviewer ⚠️ "$sha" あり 設計 $'指摘の一覧: 1 件\n- 1. 記録のみ: 設計の表。影響: 表がずれる'
+		else
+			result design-pr code-reviewer ❌ "$sha" あり 設計 $'指摘の一覧: 2 件\n- 1. 必須: 設計の入力。影響: 通る\n- 2. 記録のみ: 設計の表。影響: 表がずれる'
+		fi
+	fi
+	printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
+	result round-1 code-reviewer ✅ "$sha" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	expect_merged
+	body=$(posted_body)
+	expect_recorded 1 '設計・コード 1'
+	names='コード・セキュリティ'
+	[[ $later != reshow ]] || names='セキュリティ・コード'
+	[[ $body == *"設計の確認（${names}）"* && $body != *'>設計・コード</th>'* && $body != *'設計の入力'* ]] ||
+		fail "$later: 前の回の記録のみが件数に入らない: $body"
+done
+echo 'PASS review-next-decide-retained: 見せ直しの前の回と、設計と PR の見直しの記録のみも件数にする'
+
+reset
+no_principal
+set_roster orchestrator designer code-reviewer qa security-reviewer
+base_round
+add design-round orchestrator $'見直しの種類: 設計の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions code-reviewer)"
+result design-round code-reviewer ⚠️ "$sha" あり 設計 $'指摘の一覧: 1 件\n- 1. 記録のみ: 設計の表。影響: 表がずれる'
+add dv-approved orchestrator $'設計を確認しました。\n設計の確認: 通った code-reviewer 0123456789ab' ""
+add design-pr orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$sha"$'\n返事を待つロール: '"$(mentions code-reviewer)"
+result design-pr code-reviewer ⚠️ "$sha" あり 設計 $'指摘の一覧: 2 件\n- 1. 記録のみ: 設計の図。影響: 図がずれる\n- 2. 記録のみ: 設計の表。影響: 表がずれる'
+printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
+result round-1 code-reviewer ✅ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_merged
+expect_recorded 2 '設計・コード 2'
+echo 'PASS review-next-decide-retained: 設計の見直しと、設計と PR の見直しの同じ指摘は 1 件に数える'
+
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-60}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-60000}
 scale_rounds=${REVIEW_NEXT_TEST_SCALE_ROUNDS:-20}

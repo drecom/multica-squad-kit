@@ -1017,24 +1017,7 @@ def review_rows(entries, rollup):
     return rows
 
 
-def design_review_findings():
-    leader_id = roster.get("leader")
-    passed = [
-        comment for comment in comments
-        if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
-        and any(line.startswith("設計の確認: 通った") for line in lines_of(comment))
-    ]
-    if not passed:
-        return []
-    limit = max(order[id(comment)] for comment in passed)
-    asked = [
-        comment for comment in comments
-        if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
-        and round_kind(comment) == "design" and order[id(comment)] < limit
-    ]
-    if not asked:
-        return [{"name": "設計の確認", "result": "passed"}]
-    request = max(asked, key=lambda comment: order[id(comment)])
+def design_results(request):
     info = rounds.get(request.get("id")) or {}
     if not info.get("ok"):
         stop(f"設計の確認の指摘を読めない（回を認められない: {info.get('reason') or '回のコメントでない'}）", True)
@@ -1046,15 +1029,71 @@ def design_review_findings():
     for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
         if missing[key]:
             stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
-    rows = []
+    return got
+
+
+def earlier_design_results(request):
+    if not (rounds.get(request.get("id")) or {}).get("ok"):
+        return []
+    ignored = {"unexecuted": [], "unreadable": [], "unreturned": []}
+    got = [result_of(request, role_id, ignored) for role_id in waited(request)]
+    uncounted = ("設計を読んだ範囲: 読めない", "設計を読んだ範囲: \u7248が違う")
+    return [entry for entry in got if entry and not any(line.startswith(uncounted) for line in lines_of(entry["reply"]))]
+
+
+def design_review_findings():
+    leader_id = roster.get("leader")
+    led = sorted(
+        (comment for comment in comments if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id),
+        key=lambda comment: order[id(comment)],
+    )
+    passed = [comment for comment in led if any(line.startswith("設計の確認: 通った") for line in lines_of(comment))]
+    limit = order[id(passed[-1])] if passed else None
+    with_pr, design_only = [], []
+    for comment in led:
+        if round_kind(comment) != "design":
+            continue
+        if field(comment, "見直しの種類:").startswith("設計と PR の見直し"):
+            with_pr.append(comment)
+        elif limit is not None and order[id(comment)] < limit:
+            design_only.append(comment)
+    latest = design_only[-1] if design_only else None
+    taken, got = set(), []
+    for request in sorted(design_only + with_pr, key=lambda comment: order[id(comment)], reverse=True):
+        combined = request in with_pr
+        for entry in design_results(request) if request is latest else earlier_design_results(request):
+            slot = (combined, review_name(entry))
+            if slot in taken:
+                continue
+            taken.add(slot)
+            mark = entry["result"]["mark"]
+            if mark not in ("ok", "warn") and request is latest:
+                stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+            got.append(entry)
+    rows, current, historical, seen = [], {}, {}, set()
     for entry in got:
         name = review_name(entry)
-        if entry["result"]["mark"] == "warn":
-            rows.append({**kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")), "design": name})
-        elif entry["result"]["mark"] == "ok":
-            rows.append({"name": "設計・" + name, "result": "passed", "design": name})
-        else:
-            stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+        label = "設計・" + name
+        mark = entry["result"]["mark"]
+        items = [] if mark == "ok" else detail_items(entry, "設計の確認の指摘を読めない")
+        if mark != "warn":
+            items = [item for item in items if item["record_only"]]
+        items = [item for item in items if (name, item["text"]) not in seen]
+        seen.update((name, item["text"]) for item in items)
+        row = current.get(name)
+        if row is None:
+            current[name] = {**(kept_row(label, items) if items else {"name": label, "result": "passed"}), "design": name}
+            rows.append(current[name])
+        elif items:
+            previous_items = row.get("items", [])
+            if {item["number"] for item in previous_items}.isdisjoint(item["number"] for item in items):
+                row.update(kept_row(label, previous_items + items))
+            else:
+                historical[name] = number = historical.get(name, 0) + 1
+                suffix = "（前の結果）" if number == 1 else f"（前の結果 {number}）"
+                rows.append({**kept_row(label + suffix, items), "past": True})
+    if passed and not design_only and all(any(not item["record_only"] for item in row.get("items", [])) for row in rows):
+        rows.append({"name": "設計の確認", "result": "passed"})
     return rows
 
 
