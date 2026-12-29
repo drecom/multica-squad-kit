@@ -701,6 +701,10 @@ def carried_results(comment, exclude, found):
     return got
 
 
+def both_sides(role_ids):
+    return set(role_ids) | {other for role_id in role_ids for other in role_ids_of(viewpoint_of(key_of.get(role_id, role_id)))}
+
+
 def collect(comment, exclude, hops, found):
     got = []
     for role_id in waited(comment):
@@ -723,7 +727,7 @@ def collect(comment, exclude, hops, found):
         parent_info = rounds.get(previous) or {}
         if not parent_info.get("ok"):
             raise Unrecognized(f"回を認められない（前の回 {previous}: {parent_info.get('reason') or '回のコメントでない'}）")
-        got += collect(parent, exclude | set(waited(comment)), hops + 1, found)
+        got += collect(parent, exclude | both_sides(waited(comment)), hops + 1, found)
     return got
 
 
@@ -1837,10 +1841,7 @@ request() {
 	local gate_line=$GATE_LINE
 	local role_keys switched_lines='' pick_lines=''
 	review_usage "$issue" "$selected" --via request --commit "$commit"
-	role_keys=$(jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$selected" --argjson roster "$roster" \
-		'[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
-		| [$selected[] as $v | first($rows[] | select(.[0] == $v) | .[1]) | select($roster.roles[.] != null)]
-		| select(length == ($selected | length))') || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+	role_keys=$(picked_roles "$selected" "$roster") || fail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
 	switched_lines=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true)
 	pick_lines=$(grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
 
@@ -1915,6 +1916,13 @@ request() {
 	printf '観点: %s（%s）\n' "$names" "$reason"
 	printf '依頼: %s\n' "$line"
 	state_round_requested "$issue" "$number" "$line" "$url" "$selected" "$carried"
+}
+
+picked_roles() {
+	jq -nec --arg out "$REVIEW_USAGE_OUT" --argjson selected "$1" --argjson roster "$2" "$SQUAD_CLI_VIEWPOINT_JQ"'
+		[$out | split("\n")[] | select(startswith("ロール: ")) | ltrimstr("ロール: ") | split(" ")] as $rows
+		| [$selected[] as $s | first($rows[] | select(.[0] == ($s | viewpoint_of)) | .[1]) | select($roster.roles[.] != null)]
+		| select(length == ($selected | length))'
 }
 
 review_usage() {
@@ -2735,7 +2743,15 @@ decide() {
 		local request_all minor_line=''
 		request_all=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'
 		request_lines=$(jq -c .lines <<<"$request_all")
+		local retry_keys pick_notes=''
+		retry_keys=$(jq -c '[.roles[].key]' <<<"$res")
 		keys='' mentions='' has_qa=0
+		decide_gate "$issue" "$task" "$commit" "$roster"
+		if [[ $form != final ]]; then
+			retry_usage "$issue" "$round" "$retry_keys" "$task" "$work"
+			retry_keys=$(picked_roles "$retry_keys" "$roster") || dfail '振り分けのロールをロールの一覧から決められない（squad-usage-wait pick の ロール: の行）'
+			pick_notes=$(grep '^前の結果: ' <<<"$REVIEW_USAGE_OUT" || true; grep '^振り分け: ' <<<"$REVIEW_USAGE_OUT" || true)
+		fi
 		while IFS= read -r role_key; do
 			[[ $(squad_cli_viewpoint_of "$role_key") != qa ]] || has_qa=1
 			[[ $(squad_cli_viewpoint_of "$role_key") != code-reviewer || $form == final ]] || minor_line=$(jq -r '.minor[0] // empty' <<<"$request_all")
@@ -2743,11 +2759,7 @@ decide() {
 			ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
 			mentions+="${mentions:+ }${mention}"
 			keys+="${keys:+、}${role_key}"
-		done < <(jq -r '.roles[].key' <<<"$res")
-		decide_gate "$issue" "$task" "$commit" "$roster"
-		if [[ $form != final ]]; then
-			retry_usage "$issue" "$round" "$(jq -c '[.roles[].key]' <<<"$res")" "$task" "$work"
-		fi
+		done < <(jq -r '.[]' <<<"$retry_keys")
 		leave_ci_wait "$issue" "$task"
 		"$script_dir/squad-review-wait" watch "$issue" "$post_parent" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
@@ -2760,6 +2772,7 @@ decide() {
 			printf 'コミットが合わず頼み直すロール: %s\n' "$keys"
 			printf '前の回: %s\n' "$round"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
+			[[ -z $pick_notes ]] || printf '%s\n' "$pick_notes"
 			printf '対象の PR: %s\n' "$PR_URL"
 			printf '%s\n' "$GATE_LINE"
 			jq -r '.[]' <<<"$request_lines"

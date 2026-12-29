@@ -105,3 +105,39 @@ for side in claude- codex-; do
 	[[ $body == *$'\n最終レビューの省略: 起点: '"$sha"' head: '"$new"$' 種類: コメント 判定: demo-'"$code"$'-test\n'* ]] || fail "省略の行がない: $body"
 done
 echo 'PASS review-next-decide-viewpoint: 軽微の判定は、新しいキーの code-reviewer のロールの結果から読む'
+
+switch_roster() {
+	reset
+	set_roster claude-implementer claude-fixer orchestrator qa codex-qa claude-code-reviewer codex-code-reviewer claude-principal designer ci-monitor
+	add pr-made orchestrator "PR を作りました ${pr_url}" ""
+}
+switch_roster
+review_round round-1 "$sha" codex-code-reviewer codex-qa
+result round-1 codex-code-reviewer ✅ "$old" なし
+result round-1 codex-qa ✅ "$old" なし
+printf 'ロール: code-reviewer claude-code-reviewer\nロール: qa qa\n前の結果: qa [res-x](#comment-res-x)\n振り分け: code-reviewer Claude に余裕がある。工程: review\n振り分け: qa Claude に余裕がある。工程: review\n使用率の確認: review は待たない（頼むロール: code-reviewer、qa）。上限に達した枠はない\n' >"$test_dir/review-pick-out"
+run round-1
+expect_posted 頼み直し "$(printf '確認するコミット: %s\n返事を待つロール: %s\nコミットが合わず頼み直すロール: claude-code-reviewer、qa\n前の回: round-1\n前の結果: qa [res-x](#comment-res-x)\n振り分け: code-reviewer Claude に余裕がある。工程: review\n振り分け: qa Claude に余裕がある。工程: review\n対象の PR: %s\nレビュー前の検証: 定義なし' "$sha" "$(mentions claude-code-reviewer qa)" "$pr_url")"
+expect_calls watch-calls 'watch test-issue round-1 --agent-id orchestrator claude-code-reviewer qa'
+echo 'PASS review-next-decide-viewpoint: 頼み直しは、使用率の確認が選んだロールを宛先と監視先にし、振り分けと前の結果の行を写す'
+
+switched_round() {
+	switch_roster
+	review_round round-1 "$sha" claude-code-reviewer codex-qa
+	result round-1 claude-code-reviewer ✅ "$sha" なし
+	result round-1 codex-qa ✅ "$old" なし
+	add round-2 orchestrator "確認するコミット: ${sha}"$'\n'"返事を待つロール: $(mention qa)"$'\n'"コミットが合わず頼み直すロール: qa"$'\n'"前の回: round-1"$'\n'"対象の PR: ${pr_url}"
+}
+switched_round
+result round-2 qa ✅ "$sha" なし
+set_principal_pick claude-principal
+run round-2
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 最終レビュー'* ]] || fail "担当を替えた ✅ のあとで最終レビューへ進まない: $(<"$test_dir/out") $(posted_body)"
+switched_round
+result round-2 qa ❌ "$sha" なし
+run round-2
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "担当を替えた ❌ のあとで修正へ進まない: $(<"$test_dir/out") $(posted_body)"
+grep -q '直す指摘: qa（' <<<"$(posted_body)" || fail "直す指摘が qa でない: $(posted_body)"
+echo 'PASS review-next-decide-viewpoint: 担当を替えて頼み直した観点は、前の担当の結果を拾わない'
