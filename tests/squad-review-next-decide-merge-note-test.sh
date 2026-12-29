@@ -31,11 +31,8 @@ notes=$(printf '## 注意\n'
 set_pr_body "$notes"
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '⚠️ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
-for spec in 'code-reviewer 3' 'qa 2' 'security-reviewer 2'; do
-	role=${spec% *} count=${spec#* }
-	for number in $(seq "$count"); do expect_merge_detail "推奨: $role-${number}。影響: 調査の結果"; done
-done
+[[ $(posted_body) != *'影響: 調査の結果'* && $(posted_body) != *'指摘 '*' 件'* ]] || fail "⚠️ の指摘の文か件数がある: $(posted_body)"
 for number in $(seq 12); do expect_merge_detail "$(printf 'マージ前に作業 %02d を行う' "$number")"; done
 [[ $(posted_body) != *'続きは'* ]] || fail '一覧の文が途切れた'
 jq -e 'all(.args[]; . != "--attachment")' "$test_dir/posted.jsonl" >/dev/null || fail 'マージの依頼に添付がある'
-echo 'PASS review-next-decide: 3 ロール 7 件の指摘と PR の注意全 12 項目が一覧にあり、添付を付けない'
+echo 'PASS review-next-decide: ⚠️ の 3 ロール 7 件の指摘は出さず、PR の注意全 12 項目が一覧にあり、添付を付けない'

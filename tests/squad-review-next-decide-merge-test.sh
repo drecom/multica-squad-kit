@@ -112,3 +112,18 @@ result final-1 claude-principal ✅ "$sha" なし
 run final-1
 expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '✅ demo-claude-principal-test: 結果' '✅ demo-code-reviewer-test: 結果' '✅ demo-qa-test: 結果' "頼み直さなかった観点: qa ${old}")" final-1
 echo 'PASS review-next-decide: 前の回の結果を使った観点は、マージの依頼に頼み直さなかった観点の行として、観点と確認したコミットを並べる（6-1）'
+reset
+set_merge_roster
+base_round
+result round-1 code-reviewer ⚠️ "$sha" なし '前からある不具合 2 件' $'指摘の一覧: 2 件\n- 1. 推奨: a.js の名前。影響: なし\n- 2. 推奨: b.js の重複。影響: なし'
+result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: c.js の表示。影響: なし'
+set_principal_pick claude-principal
+final_round final-1 "$sha" round-1
+result final-1 claude-principal ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: d.js の分岐。影響: なし'
+run final-1
+expect_merge_posted "$(merge_body final-1 "$sha" "$conf_line" '⚠️ demo-claude-principal-test: 結果' '⚠️ demo-code-reviewer-test: 前からある不具合 2 件' '⚠️ demo-qa-test: 結果')" final-1
+expect_no_findings 'a.js の名前' 'b.js の重複' 'c.js の表示' 'd.js の分岐' 'を直して' '名前と番号で返す'
+[[ $(posted_body) == *'すべて通った'* ]] || fail "⚠️ だけの回が通った扱いでない: $(posted_body)"
+replies=$(posted_body | grep -o '<kbd>[^<]*</kbd>')
+[[ $replies == $'<kbd>マージしてよい</kbd>\n<kbd>直してからマージ</kbd>' ]] || fail "返事の例が違う: $replies"
+echo 'PASS review-next-decide: ⚠️ だけの回のマージの依頼は、指摘の文・件数・番号の返事の例を出さず、返事の例は 2 つだけにする'

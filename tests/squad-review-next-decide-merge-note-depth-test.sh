@@ -30,8 +30,7 @@ result round-1 code-reviewer ✅ "$sha" なし '前からある不具合 2 件'
 result round-1 qa ✅ "$sha" なし '前からある不具合 1 件'
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" "${plain_lines[@]}")"
-[[ $(posted_body) == *'コード（前からある不具合 2 件）'*'実機確認（前からある不具合 1 件）'* ]] ||
-	fail '前からある不具合の件数がロールの行と合わない'
+expect_no_findings
 
 reset
 final_ok
@@ -40,4 +39,4 @@ run final-1
 expect_status 0
 [[ $(posted_body) == *'重要のタスク。PR の概要と本文の設計も読む'* ]] || fail '重要の補足が判断表にない'
 [[ $(merge_outside <<<"$(posted_body)") != *'重要のタスク'* ]] || fail '重要の補足がカードの外にある'
-echo 'PASS review-next-decide: 前からある不具合の件数と重要の補足を判断表に置く'
+echo 'PASS review-next-decide: 前からある不具合の件数は出さず、重要の補足を判断表に置く'

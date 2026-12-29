@@ -901,7 +901,6 @@ def final_pending(round_of):
     return None
 
 
-PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
 FINDING_NUMBER = re.compile(r"([0-9]+)[.．][ \t]*(.+)")
 REVIEW_LABELS = {
     "code-reviewer": "コード", "security-reviewer": "セキュリティ", "ux-reviewer": "UX",
@@ -957,53 +956,24 @@ def detail_items(entry, reason):
     stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
 
 
-def kept_row(name, items, preexisting=0):
-    return {"name": name, "result": "decide", "scope": "kept", "items": items, "preexisting": preexisting}
-
-
 def review_rows(entries, rollup):
     rows = []
-    seen = set()
     for entry in entries:
-        result = entry["result"]
         name = review_name(entry)
-        found = PRE_COUNT.search(result["line"])
-        preexisting = int(found[1]) if found else 0
         if id(entry) in kept_ids:
-            items = detail_items(entry, "残した ❌ の明細がない")
-            rows.append(kept_row(name, [{"text": "人間の指示で ❌ を残した"}, *items], preexisting))
-        elif result["mark"] == "warn":
-            items = detail_items(entry, "指摘の一覧を読めない")
-            seen.update((name, item["text"]) for item in items)
-            rows.append(kept_row(name, items, preexisting))
-        else:
-            rows.append({"name": name, "result": "passed", "preexisting": preexisting})
+            items = [{"text": "人間の指示で ❌ を残した"}, *detail_items(entry, "残した ❌ の明細がない")]
+            rows.append({"name": name, "result": "decide", "scope": "kept", "items": items})
+            continue
+        if entry["result"]["mark"] == "warn":
+            detail_items(entry, "指摘の一覧を読めない")
+        rows.append({"name": name, "result": "passed"})
     shown = {id(entry["reply"]) for entry in entries}
-    current_rows = {row["name"]: row for row in rows}
-    historical = {}
-    for entry, named, unread in rollup:
+    for entry, _, unread in rollup:
         if id(entry["reply"]) in shown:
             continue
-        name = review_name(entry)
         if unread:
             stop(f"指摘の一覧を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
-        items = [item for item in detail_items(entry, "指摘の一覧を読めない")
-                 if (named is None or item["text"] in named) and (name, item["text"]) not in seen]
-        seen.update((name, item["text"]) for item in items)
-        if not items:
-            continue
-        current = current_rows.get(name)
-        if current is None:
-            current_rows[name] = kept_row(name, items)
-            rows.append(current_rows[name])
-            continue
-        previous_items = current.get("items", [])
-        if {item.get("number") for item in previous_items}.isdisjoint(item["number"] for item in items):
-            current.update(kept_row(name, previous_items + items, current["preexisting"]))
-        else:
-            historical[name] = number = historical.get(name, 0) + 1
-            label = f"{name}（前の結果）" if number == 1 else f"{name}（前の結果 {number}）"
-            rows.append(kept_row(label, items))
+        detail_items(entry, "指摘の一覧を読めない")
     return rows
 
 
@@ -1036,19 +1006,14 @@ def design_review_findings():
     for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
         if missing[key]:
             stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
-    rows = []
     passed_names = []
     for entry in got:
-        name = review_name(entry)
         if entry["result"]["mark"] == "warn":
-            rows.append(kept_row("設計・" + name, detail_items(entry, "設計の確認の指摘を読めない")))
-        elif entry["result"]["mark"] == "ok":
-            passed_names.append(name)
-        else:
+            detail_items(entry, "設計の確認の指摘を読めない")
+        elif entry["result"]["mark"] != "ok":
             stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
-    if passed_names:
-        rows.append({"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)})
-    return rows
+        passed_names.append(review_name(entry))
+    return [{"name": "設計の確認", "result": "passed", "remaining": "・".join(passed_names)}] if passed_names else []
 
 
 bundles = {entry["id"]: set(entry["kinds"]) for entry in judge.get("bundles") or []}

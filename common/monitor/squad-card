@@ -34,6 +34,7 @@ MERGE_RESULTS = {
     "na": ("対象外", "M8.1 2.9L3.9 9.1"),
 }
 MERGE_PENDING = ("failed", "decide", "unchecked")
+KEPT_MARK = "人間の指示で ❌ を残した"
 LIST_NAME_COLUMNS = 7
 LIST_TEXT_COLUMNS = 19
 LIST_LINE_HEIGHT = 20
@@ -284,9 +285,10 @@ def read_merge(data):
         if scope == "kept" and (
             result not in ("failed", "decide")
             or " ".join(name.split()) in ("CI", "コンフリクト", "取り込み", "マージ前の作業", "マージのあと")
+            or items[:1] != [(None, KEPT_MARK)]
             or not any(number is not None for number, _ in items)
         ):
-            raise ValueError(f"{field}.scope の kept は直さずに残した指摘だけに使えます")
+            raise ValueError(f"{field}.scope の kept は人間が残した ❌ だけに使えます。items の先頭は番号なしの「{KEPT_MARK}」にしてください")
         remaining = row.get("remaining", "")
         if items:
             list_name = html.unescape(name)
@@ -299,13 +301,9 @@ def read_merge(data):
             remaining = merge_item_summary(items, name, field)
         elif remaining != "" or result in MERGE_PENDING:
             remaining = text_field(remaining, f"{field}.remaining", 40)
-        preexisting = row.get("preexisting", 0)
-        if type(preexisting) is not int or preexisting < 0:
-            raise ValueError(f"{field}.preexisting は 0 以上の整数にしてください")
-        checked.append({
-            "name": name, "result": result, "scope": scope, "remaining": remaining, "preexisting": preexisting,
-            "items": items,
-        })
+        if "preexisting" in row:
+            raise ValueError(f"{field}.preexisting は受け取りません")
+        checked.append({"name": name, "result": result, "scope": scope, "remaining": remaining, "items": items})
     important = data.get("important", False)
     if type(important) is not bool:
         raise ValueError("important は true または false にしてください")
@@ -497,7 +495,7 @@ def render_merge_details(rows):
                     show_name = True
                     row_height = max(text_height, name_height) + LIST_ROW_PADDING
                 number_text = label if index == 0 else f"{label} 続き"
-                page.append((name if show_name else "", number_text, chunk, f"{name} {number} を直して" if number is not None else ""))
+                page.append((name if show_name else "", number_text, chunk))
                 height += row_height
                 show_name = False
     if page:
@@ -507,24 +505,19 @@ def render_merge_details(rows):
         heading = "残した指摘と、マージの前にすること"
         if len(pages) > 1:
             heading += f"（{number}／{len(pages)}）"
-        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _, _ in page)
+        wide_number = any(len(label) > 4 or label.endswith(" 続き") for _, label, _ in page)
         number_class = "detail-number-wide" if wide_number else "detail-number"
         table = [
             f'<table><colgroup><col class="detail-name"/><col class="{number_class}"/><col/></colgroup>',
             '<thead><tr><th scope="col">確認の名前</th><th scope="col">番号</th><th scope="col">残した指摘・すること</th></tr></thead><tbody>',
         ]
-        for index, (name, label, chunk, _) in enumerate(page):
+        for index, (name, label, chunk) in enumerate(page):
             row_tag = '<tr class="continues">' if index + 1 < len(page) and not page[index + 1][0] else '<tr>'
             escaped = html.escape(chunk).replace("mention://", "mention&#58;//")
             escaped = escaped.replace("\n", "&#10;").replace("\t", "&#9;")
             table.append(f'{row_tag}<td>{name}</td><td class="item-number">{label}</td><td class="item-text">{escaped}</td></tr>')
         table.append('</tbody></table>')
-        reply = next((example for _, _, _, example in page if example), "")
-        footer = '<span>直してほしい指摘は、名前と番号で返す</span>' if reply else ""
-        yield render_card(
-            "list", LIST_CSS, heading, "中身の一覧", table, [reply] if reply else [],
-            footer, "detail-label",
-        )
+        yield render_card("list", LIST_CSS, heading, "中身の一覧", table, [], attention_class="detail-label")
 
 
 def render_merge(rows, replies, important):
@@ -537,19 +530,11 @@ def render_merge(rows, replies, important):
     ]
     for result in MERGE_PENDING:
         for row in groups[result]:
-            detail = row["remaining"]
-            if row["preexisting"]:
-                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
-            table.append(f'<tr>{merge_result_cell(result)}<th scope="row">{row["name"]}</th><td>{detail}</td></tr>')
+            table.append(f'<tr>{merge_result_cell(result)}<th scope="row">{row["name"]}</th><td>{row["remaining"]}</td></tr>')
     for result in ("passed", "na"):
         if not groups[result]:
             continue
-        labels = []
-        for row in groups[result]:
-            detail = row["remaining"]
-            if row["preexisting"]:
-                detail = f'{detail} 前からある不具合 {row["preexisting"]} 件'.lstrip()
-            labels.append(f'{row["name"]}（{detail}）' if detail else row["name"])
+        labels = [f'{row["name"]}（{row["remaining"]}）' if row["remaining"] else row["name"] for row in groups[result]]
         status = merge_result_cell(result, len(labels))
         table.append(f'<tr class="grouped">{status}<td colspan="2">{"・".join(labels)}</td></tr>')
     table.append('</tbody></table>')

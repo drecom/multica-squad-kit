@@ -1892,7 +1892,6 @@ python3 "$command_forms_check" check "$root/tests/command-forms-table.tsv" "$roo
 python3 "$command_forms_check" table "$root/tests/command-forms-table.tsv" "$root" >"$test_dir/command-forms-table.out"
 echo "PASS templates: 機械やほかのファイルが読むコマンドの形を、読む側が実行する指示が持つ。参照のコマンドの名前と形は、表の行ごとに 1 か所だけ変えた写しで照合する（$(<"$test_dir/command-forms-table.out")）"
 
-decide_script="$root/common/monitor/squad-review-next"
 result_section=$(awk '/^## PR にレビューやテストの結果を書く$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/pr.md")
 sample_mark=$(grep -m1 -E '^⚠️ example-code-reviewer: ' <<<"$result_section")
 [[ -n $sample_mark ]]
@@ -1903,12 +1902,12 @@ list_head=$(grep -m1 -oE '`指摘の一覧: <N> 件`' <<<"$reply_section")
 [[ -n $list_head ]]
 grep -qF -- '`- <番号>. <重大度>: <場所>。影響: <影響>`' <<<"$reply_section"
 absent -qF -- '10 件までにする' <<<"$reply_section"
-python3 -I - "$decide_script" "$root/common/monitor/squad-cli-lib" "$sample_mark" "$list_head" <<'READPY'
+python3 -I - "$root/common/monitor/squad-cli-lib" "$list_head" <<'READPY'
 from pathlib import Path
 import re
 import sys
 
-script, library, mark, head = sys.argv[1:5]
+library, head = sys.argv[1:3]
 
 
 def record_pattern(path, name):
@@ -1918,13 +1917,11 @@ def record_pattern(path, name):
     raise AssertionError((path, name))
 
 
-found = record_pattern(script, "PRE_COUNT").search(mark)
-assert found and found.group(1) == "1", mark
 row = head.strip("`").replace("<N>", "2")
 found = record_pattern(library, "FINDING_HEAD").fullmatch(row)
 assert found and found.group(1) == "2", row
 READPY
-echo 'PASS templates: 共通スキルの見本のマークの行と指摘の一覧の行が、decide の件数の読み方で読め、見本に前からある不具合の欄がある'
+echo 'PASS templates: 共通スキルの指摘の一覧の行が decide の件数の読み方で読め、結果の見本にマークの行と前からある不具合の欄がある'
 
 manual_section=$(awk '/^### 手で書くマージの依頼の行$/ {inside=1; next} inside && /^#{1,3} / {exit} inside {print}' "$refs/leader-pr-merge.md")
 [[ -n $manual_section ]]

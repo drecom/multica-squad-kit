@@ -41,7 +41,7 @@ cat >"$test_dir/merge.json" <<'JSON'
       "basis": {"base": "0123456789abcdef0123456789abcdef01234567", "check": "依存の取得"}},
     {"result": "na", "name": "UX", "remaining": "画面に触れない変更のため"},
     {"result": "decide", "name": "セキュリティ", "scope": "kept",
-      "items": [{"number": 1, "text": "指摘 1 件を、次のタスクへ回した"}]},
+      "items": [{"text": "人間の指示で ❌ を残した"}, {"number": 1, "text": "指摘 1 件を、次のタスクへ回した"}]},
     {"result": "passed", "name": "E2E"},
     {"result": "passed", "name": "最終レビュー"}
   ],
@@ -71,37 +71,38 @@ jq '.rows = [{result:"decide", name:"コンフリクト", scope:"this", remainin
 jq '.rows = [{result:"decide", name:"CI", scope:"this", remaining:"取り消し 1 件"}]' \
 	"$test_dir/merge.json" >"$test_dir/merge-ci.json"
 jq -s '.[0].rows += .[1].rows | .[0]' "$test_dir/merge-ci.json" "$test_dir/merge-decide.json" >"$test_dir/merge-ci-and-other.json"
-jq '.important = true | .rows = [
-	{result:"decide", name:"コードレビュー", scope:"kept", items:[1,2,3,5] | map({number:., text:"修正は別のタスクで行う"})},
-	{result:"decide", name:"セキュリティ", scope:"kept", items:[range(1;16) * 100] | map({number:., text:"残す指摘"})},
+kept='def kept(items): [{text:"人間の指示で ❌ を残した"}] + items; '
+jq "$kept"'.important = true | .rows = [
+	{result:"decide", name:"コードレビュー", scope:"kept", items:kept([1,2,3,5] | map({number:., text:"修正は別のタスクで行う"}))},
+	{result:"decide", name:"セキュリティ", scope:"kept", items:kept([range(1;16) * 100] | map({number:., text:"残す指摘"}))},
 	{result:"unchecked", name:"マージ前の作業", items:[{number:"", text:"確認する"},{text:"結果を報告する"}]},
-	{result:"passed", name:"E2E", preexisting:2}]' "$test_dir/merge.json" >"$test_dir/merge-items.json"
+	{result:"passed", name:"E2E"}]' "$test_dir/merge.json" >"$test_dir/merge-items.json"
 jq '.rows[1].name = "<script>&\u0027</script>\u0000\nCI abc:"' \
 	"$test_dir/merge.json" >"$test_dir/merge-untrusted.json"
-jq '.rows = [
+jq "$kept"'.rows = [
 	{result:"unchecked", name:"マージ前の作業", items:[{text:"セットアップを再実行する"},{text:"起動を確認する"}]},
-	{result:"decide", name:"コードレビュー", scope:"kept", items:[1,2,5] | map({number:., text:"設定を見直す"})},
-	{result:"decide", name:"セキュリティ", scope:"kept", items:[3,4] | map({number:., text:"ログを見直す"})},
-	{result:"decide", name:"パフォーマンス", scope:"kept", items:[6,7] | map({number:., text:"一覧を見直す"})},
+	{result:"decide", name:"コードレビュー", scope:"kept", items:kept([1,5] | map({number:., text:"設定を見直す"}))},
+	{result:"decide", name:"セキュリティ", scope:"kept", items:kept([3,4] | map({number:., text:"ログを見直す"}))},
+	{result:"decide", name:"パフォーマンス", scope:"kept", items:kept([6] | map({number:., text:"一覧を見直す"}))},
 	{result:"passed", name:"CI"}]' "$test_dir/merge.json" >"$test_dir/merge-details.json"
-jq '.rows = [
-	{result:"decide", name:"設計・コード", scope:"kept", items:[1,2,5] | map({number:.,text:"設計の指摘"})},
-	{result:"decide", name:"設計・セキュリティ", scope:"kept", items:[range(1;16)*100] | map({number:.,text:"設計の指摘"})},
-	{result:"decide", name:"設計・UX", scope:"kept", items:[{number:"1",text:"設計の指摘"}]},
-	{result:"decide", name:"コード", scope:"kept", items:[{number:1,text:"コードの指摘"}]}]' \
+jq "$kept"'.rows = [
+	{result:"decide", name:"設計・コード", scope:"kept", items:kept([1,2,5] | map({number:.,text:"設計の指摘"}))},
+	{result:"decide", name:"設計・セキュリティ", scope:"kept", items:kept([range(1;16)*100] | map({number:.,text:"設計の指摘"}))},
+	{result:"decide", name:"設計・UX", scope:"kept", items:kept([{number:"1",text:"設計の指摘"}])},
+	{result:"decide", name:"コード", scope:"kept", items:kept([{number:1,text:"コードの指摘"}])}]' \
 	"$test_dir/merge.json" >"$test_dir/merge-design.json"
 for suffix in passed failed decide ci ci-and-other items untrusted details design; do
 	"$card" merge "$(<"$test_dir/merge-$suffix.json")" >"$test_dir/merge-$suffix.md"
 done
-jq '.rows = [
-	{result:"decide", name:"コード", scope:"kept", items:[{number:1,text:"指摘"}]},
+jq "$kept"'.rows = [
+	{result:"decide", name:"コード", scope:"kept", items:kept([{number:1,text:"指摘"}])},
 	{result:"unchecked", name:"マージ前の作業", items:[{text:("    確認する\n\n" * 25)}]}
 ]' "$test_dir/merge.json" | "$card" merge - >"$test_dir/merge-work-pages.md"
 
 list_case() {
 	local name=$1 items=$2
 	jq --ascii-output --argjson items "$items" \
-		'.rows = [{result:"decide", name:"コードレビュー", scope:"kept", items:$items}]' \
+		"$kept"'.rows = [{result:"decide", name:"コードレビュー", scope:"kept", items:kept($items)}]' \
 		"$test_dir/merge.json" >"$test_dir/$name.json"
 	"$card" merge "$(<"$test_dir/$name.json")" >"$test_dir/$name.md"
 }
@@ -305,7 +306,7 @@ rows = body.findall("./table/tbody/tr")
 assert rows[0][2].text == "指摘 4 件（下の 1〜3・5）"
 assert rows[1][2].text == "指摘 15 件（番号 100〜1500。下の一覧）" and len(rows[1][2].text) <= 40
 assert rows[2][2].text == "PR の「注意」2 項目（下の一覧）"
-assert rows[3][1].text == "E2E（前からある不具合 2 件）"
+assert rows[3][1].text == "E2E"
 _, body = read_card("merge-untrusted", "merge")
 assert body.findall("./table/tbody/tr")[2][1].text == "<script>&'</script> CI abc:"
 
@@ -321,13 +322,8 @@ def detail_cards(name):
         assert body.findtext("./div/h3") == heading, name
         assert body.findtext("./div/span") == "中身の一覧", name
         assert not any("attention" in node.get("class", "").split() for node in body.iter()), name
-        numbered = any(row[1].text[0].isdigit() for row in body.findall("./table/tbody/tr"))
-        footer = body.find("./div[@class='footer']")
-        if numbered:
-            assert footer.findtext("span") == "直してほしい指摘は、名前と番号で返す", name
-            assert footer.find("span/kbd") is not None, name
-        else:
-            assert len(footer) == 0, name
+        assert len(body.find("./div[@class='footer']")) == 0, name
+        assert not list(body.iter("kbd")), name
         assert [node.text for node in body.findall("./table/thead/tr/th")] == ["確認の名前", "番号", "残した指摘・すること"], name
         assert body.find("./table/tbody/tr/td").text, name
     return bodies
@@ -336,25 +332,27 @@ def detail_cards(name):
 details, = detail_cards("merge-details")
 detail_rows = details.findall("./table/tbody/tr")
 assert [row[0].text for row in detail_rows] == [
-    "コードレビュー", None, None, "セキュリティ", None, "パフォーマンス", None, "マージ前の作業", None,
+    "コードレビュー", None, None, "セキュリティ", None, None, "パフォーマンス", None, "マージ前の作業", None,
 ]
-assert [row[1].text for row in detail_rows] == ["1", "2", "5", "3", "4", "6", "7", "・", "・"]
-assert [index for index, row in enumerate(detail_rows) if row.get("class") == "continues"] == [0, 1, 3, 5, 7]
-assert details.findtext("./div[@class='footer']/span/kbd") == "コードレビュー 1 を直して"
+assert [row[1].text for row in detail_rows] == ["・", "1", "5", "・", "3", "4", "・", "6", "・", "・"]
+assert [index for index, row in enumerate(detail_rows) if row.get("class") == "continues"] == [0, 1, 3, 4, 6, 8]
 assert "overflow-wrap:anywhere" in list(read_cards("merge-details"))[1].findtext("style")
 assert details.findall("./table/colgroup/col")[1].get("class") == "detail-number"
 work_pages = detail_cards("merge-work-pages")
 assert len(work_pages) > 1
 work = [row[2].text for page in work_pages for row in page.findall("./table/tbody/tr") if row[1].text.startswith("・")]
-assert "".join(work) == "    確認する\n\n" * 25
+assert "".join(work) == "人間の指示で ❌ を残した" + "    確認する\n\n" * 25
 _, decision = read_card("merge-details", "merge")
 decision_rows = decision.findall("./table/tbody/tr")
 assert [(row[1].text, row[2].text) for row in decision_rows[:-1]] == [
-    ("コードレビュー", "指摘 3 件（下の 1〜2・5）"),
+    ("コードレビュー", "指摘 2 件（下の 1・5）"),
     ("セキュリティ", "指摘 2 件（下の 3〜4）"),
-    ("パフォーマンス", "指摘 2 件（下の 6〜7）"),
+    ("パフォーマンス", "指摘 1 件（下の 6）"),
     ("マージ前の作業", "PR の「注意」2 項目（下の一覧）"),
 ]
+
+
+mark = "人間の指示で ❌ を残した"
 
 
 def cell_lines(text, columns):
@@ -384,8 +382,10 @@ def detail_items(name):
 
 for name in ("list-wide", "list-narrow", "list-many", "list-boundaries"):
     data = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
-    source = data["rows"][0]["items"]
-    assert detail_items(name) == [("コードレビュー", str(item["number"]), item["text"]) for item in source], name
+    source = data["rows"][0]["items"][1:]
+    assert detail_items(name) == [("コードレビュー", "・", mark)] + [
+        ("コードレビュー", str(item["number"]), item["text"]) for item in source
+    ], name
 for name in ("list-wide", "list-narrow", "list-many"):
     assert len(detail_cards(name)) > 1, name
 assert detail_cards("list-wide")[1].findall("./table/colgroup/col")[1].get("class") == "detail-number-wide"
@@ -393,12 +393,14 @@ text_by_label = {
     row[1].text: row[2].text for body in detail_cards("list-boundaries") for row in body.findall("./table/tbody/tr")
     if not row[1].text.endswith(" 続き")
 }
-assert text_by_label == {"3": "あ" * 200 + "。", "4": "あ" * 217 + "）", "5": "&" * 454 + "😀"}
+assert text_by_label == {"・": mark, "3": "あ" * 200 + "。", "4": "あ" * 217 + "）", "5": "&" * 454 + "😀"}
 
 design = detail_items("merge-design")
-assert design == ([('設計・コード', str(n), '設計の指摘') for n in (1, 2, 5)]
+assert design == ([('設計・コード', '・', mark)] + [('設計・コード', str(n), '設計の指摘') for n in (1, 2, 5)]
+                  + [('設計・セキュリティ', '・', mark)]
                   + [('設計・セキュリティ', str(n), '設計の指摘') for n in range(100, 1501, 100)]
-                  + [('設計・UX', '1', '設計の指摘'), ('コード', '1', 'コードの指摘')])
+                  + [('設計・UX', '・', mark), ('設計・UX', '1', '設計の指摘'),
+                     ('コード', '・', mark), ('コード', '1', 'コードの指摘')])
 _, design_table = read_card("merge-design", "merge")
 design_rows = design_table.findall("./table/tbody/tr")
 assert [(row[1].text, row[2].text) for row in design_rows] == [
@@ -407,7 +409,7 @@ assert [(row[1].text, row[2].text) for row in design_rows] == [
     ("設計・UX", "指摘 1 件（下の 1）"), ("コード", "指摘 1 件（下の 1）"),
 ]
 assert all(len(row[2].text) <= 40 for row in design_rows)
-assert detail_items("list-untrusted") == [("コードレビュー", "6", "<script>&'\"</script> ``` CI abc: 前の回: inner")]
+assert detail_items("list-untrusted") == [("コードレビュー", "・", mark), ("コードレビュー", "6", "<script>&'\"</script> ``` CI abc: 前の回: inner")]
 PY
 echo 'PASS card: 案が 2 個と 3 個の比較表は、左端の推奨と 3 行の比較、理由と返事の例を出す'
 echo 'PASS card: 問いごとの囲みは、それぞれの要対応の番号を出す'
@@ -490,9 +492,14 @@ invalid rows '.rows = []' merge
 invalid result '.rows[0].result = "running"' merge
 invalid scope 'del(.rows[2].scope)' merge
 invalid scope '.rows[2].scope = "guess"' merge
-invalid kept '.rows[2] |= (.scope = "kept" | del(.basis) | .items = [{number:1,text:"CI を直す"}])' merge
-invalid kept '.rows[2] |= (.name = "コンフリクト" | .scope = "kept" | del(.basis) | .items = [{number:1,text:"衝突を解消する"}])' merge
-invalid kept '.rows[4].items = [{text:"番号なし"}]' merge
+invalid kept '.rows[2] |= (.scope = "kept" | del(.basis) | .items = [{text:"人間の指示で ❌ を残した"},{number:1,text:"CI を直す"}])' merge
+invalid kept '.rows[2] |= (.name = "コンフリクト" | .scope = "kept" | del(.basis) | .items = [{text:"人間の指示で ❌ を残した"},{number:1,text:"衝突を解消する"}])' merge
+invalid kept '.rows[4].items |= .[:1]' merge
+invalid kept '.rows[4].items |= .[1:]' merge
+invalid kept '.rows[4].items |= reverse' merge
+invalid kept '.rows[4].items[0].text = "推奨の指摘"' merge
+invalid preexisting '.rows[5].preexisting = 2' merge
+invalid preexisting '.rows[5].preexisting = 0' merge
 invalid kept '.rows[4].result = "unchecked"' merge
 invalid number '.rows[4].items += [{number:"01",text:"重複した番号"}]' merge
 invalid basis 'del(.rows[2].basis)' merge
@@ -503,8 +510,8 @@ invalid basis '.rows[2].result = "decide"' merge
 invalid basis '.rows[4].basis = .rows[2].basis' merge
 invalid remaining '.rows[1].remaining = ("あ" * 41)' merge
 invalid number '.rows[4].items = [{number:false,text:"指摘"}]' merge
-invalid name '.rows[4].items = [{number:1,text:"保留"}] | .rows += [.rows[4]]' merge
-invalid name '.rows[4] |= (.name = ("あ" * 106) | .items = [{number:1,text:"保留"}])' merge
+invalid name '.rows += [.rows[4]]' merge
+invalid name '.rows[4].name = ("あ" * 106)' merge
 "$card" count --human "$(<"$test_dir/merge.md")"
 "$card" count --human "$(<"$test_dir/list-untrusted.md")"
 merge_body=$'マージの判断をお願いします。\nhead の取り込み: base の取り込みだけ\nCI abcdef0: 失敗あり\n\n'"$(<"$test_dir/merge-failed.md")"

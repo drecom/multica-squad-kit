@@ -472,6 +472,14 @@ expect_merge_detail() {
 	[[ $text == *"$1"* ]] || fail "カードの中身がない: $1 / $text"
 }
 
+expect_no_findings() {
+	local body text
+	body=$(posted_body)
+	[[ $body != *'data-squad-card="list"'* && $body != *'指摘 '*' 件'* && $body != *'前からある不具合'* ]] ||
+		fail "指摘の一覧か件数がある: $body"
+	for text; do [[ $body != *"$text"* ]] || fail "指摘の文がある: $body"; done
+}
+
 expect_merge_numbered_detail() {
 	local number=$1 expected=$2
 	posted_body | python3 -I -c '

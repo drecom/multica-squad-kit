@@ -36,9 +36,9 @@ for treatment in '' '。扱い: 直す' "。扱い: 直さない（基準と食�
 	text="推奨: a.js:3${treatment}。影響: 値がずれる"
 	warn_run "$(printf '指摘の一覧: 1 件\n- 1. %s' "$text")"
 	expect_merges
-	expect_merge_detail "$text"
+	expect_no_findings "$text" 'a.js:3'
 done
-echo 'PASS review-next-decide: ⚠️ の扱いの文と影響を元の番号のまま一覧に残す'
+echo 'PASS review-next-decide: ⚠️ の扱いの文と影響がどれでも、マージの依頼は通った扱いで指摘を出さない'
 
 for listing in '' '指摘の一覧: 0 件' '指摘の一覧: 多い 件' $'指摘の一覧: 2 件\n- 1. 推奨: a.js。影響: x' 	$'指摘の一覧: 1 件\n- 1. 推奨: a.js。影響: x\n- 2. 推奨: b.js。影響: y' 	$'指摘の一覧: 2 件\n- 1. 推奨: a.js。影響: x\n- 1. 推奨: b.js。影響: y' 	$'指摘の一覧: 2 件\n- 1. 推奨: a.js。影響: x\n- <b>html</b>' 	$'指摘の一覧: 1 件\n- 1. x\n\n指摘の一覧: 1 件\n- 1. y'; do
 	warn_run "$listing"
@@ -49,8 +49,8 @@ echo 'PASS review-next-decide: 明細がない ⚠️、件数や番号が合わ
 long=$(printf 'あ%.0s' $(seq 250))
 warn_run "$(printf '指摘の一覧: 2 件\n- 1. %s\n- 5. 推奨: 長い文。影響: %s' "$item" "$long")"
 expect_merges
-expect_merge_detail "推奨: 長い文。影響: $long"
-[[ $(posted_body) == *'指摘 2 件（下の 1・5）'* ]] || fail '一覧の番号が表と合わない'
+expect_no_findings '推奨: 長い文' 'a.js:3'
+echo 'PASS review-next-decide: 長い指摘や飛び番号の ⚠️ の一覧も読んで、マージの依頼には出さない'
 
 design_review_round() {
 	two_roles_round
@@ -66,16 +66,9 @@ design_review_round() {
 design_review_round $'指摘の一覧: 1 件\n- 1. 推奨: 設計の入力。影響: 語が違う'
 run round-1
 expect_merges
-for name in 'コード' '設計・コード' '設計・セキュリティ'; do
-	[[ $(posted_body) == *"<th scope=\"row\">$name</th><td>指摘 1 件（下の 1）</td>"* ]] ||
-		fail "判断表の群と番号が合わない: $name"
-	[[ $(posted_body) == *"<td>$name</td><td class=\"item-number\">1</td>"* ]] ||
-		fail "一覧の群と番号が判断表と合わない: $name"
-done
-expect_merge_detail '推奨: 設計の表。影響: 表がずれる'
-expect_merge_detail '推奨: 設計の入力。影響: 語が違う'
-expect_merge_detail '推奨: 通常のコード。影響: 値がずれる'
-echo 'PASS review-next-decide: 設計の確認 2 ロールと通常のコードレビューは、別の 3 群でそれぞれの番号が合う'
+expect_no_findings '推奨: 設計の表' '推奨: 設計の入力' '推奨: 通常のコード' '設計・コード' '設計・セキュリティ'
+[[ $(posted_body) == *'コード・実機確認・設計の確認（コード・セキュリティ）'* ]] || fail "通った行が違う: $(posted_body)"
+echo 'PASS review-next-decide: 設計の確認の ⚠️ と通常のコードレビューの ⚠️ は、通った行にまとめて指摘を出さない'
 
 for listing in '' 指摘なしの文 $'指摘の一覧: 2 件\n- 1. 推奨: 設計の入力。影響: 語が違う'; do
 	design_review_round "$listing"
@@ -108,10 +101,6 @@ for order in '変えない 設計を変える' '設計を変える 変えない'
 	run round-2
 	expect_status 0
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
-	if [[ $last == 変えない ]]; then
-		expect_merge_detail "$flagged"
-	else
-		[[ $(posted_body) != *"$flagged"* ]] || fail 'Codex の設計のロールが設計を変えると決めた指摘が一覧に残る'
-	fi
+	expect_no_findings "$flagged" 'a.js:3'
 done
-echo 'PASS review-next-decide: Codex の設計のロールの扱いも数え、2 体の扱いは新しいコメントを使う'
+echo 'PASS review-next-decide: 2 体の設計のロールの扱いがどの順でも、指摘を出さずにマージの依頼へ進む'

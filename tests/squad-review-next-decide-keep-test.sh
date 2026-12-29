@@ -62,9 +62,9 @@ expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-rev
 expect_merge_detail '人間の指示で ❌ を残した'
 expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
 expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
-expect_merge_numbered_detail 1 '推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
-[[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* && $(posted_body) == *'指摘 1 件（下の 1）'* ]] || fail '指摘の数と番号が表にない'
-echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件と ⚠️ の明細 1 件を一覧に置く'
+[[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* ]] || fail '残した ❌ の指摘の数と番号が表にない'
+[[ $(posted_body) != *'推奨: c.js'* && $(posted_body) != *'指摘 1 件'* ]] || fail "⚠️ の指摘の文か件数がある: $(posted_body)"
+echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件を一覧に置き、⚠️ の指摘の文と件数は出さない'
 
 reset
 base_round

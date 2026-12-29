@@ -42,9 +42,9 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-expect_merge_detail '推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
-[[ $(posted_body) == *'コード</th><td>指摘 1 件（下の 1）'* ]] || fail '前の結果の群と番号がない'
-echo 'PASS review-next-decide-retained: 変えないと決めた設計への指摘は、再確認が ✅ でも前の結果の一覧に残る'
+expect_no_findings 'a.js:3' '（前の結果）'
+[[ $(posted_body) == *'すべて通った'* ]] || fail "通った扱いでない: $(posted_body)"
+echo 'PASS review-next-decide-retained: 変えないと決めた設計への指摘は、再確認が ✅ のマージの依頼に出さない'
 
 
 reset
@@ -71,10 +71,8 @@ result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_one"
 result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "同じ指摘を重ねて数えた: $body"
-[[ $(grep -c '推奨: a.js:3' <<<"$body") == 1 ]] || fail "同じ指摘の行が重なった: $body"
-echo 'PASS review-next-decide-retained: 最新の結果にもある同じ指摘は重ねて数えない'
+expect_no_findings 'a.js:3'
+echo 'PASS review-next-decide-retained: 最新の結果にもある同じ指摘も、マージの依頼に出さない'
 
 reset
 no_principal
@@ -137,11 +135,8 @@ result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_b"
 result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'コード（前の結果）</th><td>指摘 1 件'* ]] || fail "番号の繰り上がりで件数がずれた: $body"
-[[ $(grep -c 'b.js:9' <<<"$body") == 1 ]] || fail "繰り上がった同じ指摘が重なった: $body"
-[[ $(grep -c 'a.js:3' <<<"$body") == 1 ]] || fail "初回だけの指摘が載らない: $body"
-echo 'PASS review-next-decide-retained: 番号が繰り上がっても、同じ指摘はロールと本文で 1 件に数える'
+expect_no_findings 'a.js:3' 'b.js:9' '（前の結果）'
+echo 'PASS review-next-decide-retained: 番号が繰り上がった指摘も、初回だけの指摘も、マージの依頼に出さない'
 
 reset
 no_principal
@@ -156,10 +151,8 @@ result round-2 code-reviewer ✅ "$sha2" なし "結果。前からある不具�
 result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'<th scope="row">コード</th><td>指摘 1 件（下の 1） 前からある不具合 1 件</td>'* &&
-	$(grep -c '前からある不具合' <<<"$body") == 1 ]] || fail "前からある不具合を重ねて数えた: $body"
-echo 'PASS review-next-decide-retained: 前からある不具合は、過去の結果から重ねて数えない'
+expect_no_findings 'a.js:3'
+echo 'PASS review-next-decide-retained: 前からある不具合の件数は、今の結果と過去の結果のどちらからも出さない'
 
 reset
 no_principal
@@ -173,9 +166,8 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "設計を変えた指摘が残った、または変えない指摘が消えた: $body"
-echo 'PASS review-next-decide-retained: 設計を変えて直した指摘は残さず、変えない指摘だけを引き継ぐ'
+expect_no_findings 'a.js:3' 'b.js:9'
+echo 'PASS review-next-decide-retained: 設計を変える指摘と変えない指摘が混じっても、どちらもマージの依頼に出さない'
 reset
 no_principal
 base_round
@@ -188,9 +180,8 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body != *'data-squad-card="list"'* ]] || fail "設計を変えて直した指摘が残った: $body"
-echo 'PASS review-next-decide-retained: すべて設計を変えて直したときは、残した指摘が 0 件になる'
+expect_no_findings 'a.js:3'
+echo 'PASS review-next-decide-retained: すべて設計を変えて直したときも、指摘を出さずにマージの依頼へ進む'
 
 reset
 no_principal
@@ -204,9 +195,8 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "設計のロールでない扱いの行を読んだ: $body"
-echo 'PASS review-next-decide-retained: 設計のロールでない作者の扱いの行は読まない'
+expect_no_findings 'a.js:3'
+echo 'PASS review-next-decide-retained: 設計のロールでない作者の扱いの行があっても、指摘を出さずに進む'
 
 reset
 no_principal
@@ -220,10 +210,8 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "回していない指摘を数えた: $body"
-[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "回していない指摘が載った: $body"
-echo 'PASS review-next-decide-retained: 回していない指摘は、マージの依頼に載せない'
+expect_no_findings 'a.js:3' 'b.js:9'
+echo 'PASS review-next-decide-retained: 回していない指摘も、マージの依頼に載せない'
 
 reset
 no_principal
@@ -237,10 +225,8 @@ second_round
 all_ok round-2 "$sha2" code-reviewer qa
 run round-2
 expect_merged
-body=$(posted_body)
-[[ $body == *'指摘 1 件（下の '* ]] || fail "変えない 1 件が数えられない: $body"
-[[ $body == *'a.js:3'* && $body != *'b.js:9'* ]] || fail "変えない の指摘が載らないか、設計を変えた指摘が載った: $body"
-echo 'PASS review-next-decide-retained: 要約にない番号の指摘があっても、変えない の 1 件が載る'
+expect_no_findings 'a.js:3' 'b.js:9'
+echo 'PASS review-next-decide-retained: 要約にない番号の指摘があっても止まらず、指摘を出さない'
 
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-60}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-60000}
