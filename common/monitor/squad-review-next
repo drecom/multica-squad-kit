@@ -956,12 +956,23 @@ def detail_items(entry, reason):
     stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
 
 
+RECOMMENDED = re.compile(r"推奨[:：]")
+
+
+def kept_items(entry):
+    reason = "残した ❌ の明細がない"
+    required = [item for item in detail_items(entry, reason) if not RECOMMENDED.match(item["text"])]
+    if not required:
+        stop(f"{reason}（{role_key(entry)}: {entry['reply']['id']}）", True)
+    return required
+
+
 def review_rows(entries, rollup):
     rows = []
     for entry in entries:
         name = review_name(entry)
         if id(entry) in kept_ids:
-            items = [{"text": "人間の指示で ❌ を残した"}, *detail_items(entry, "残した ❌ の明細がない")]
+            items = [{"text": "人間の指示で ❌ を残した"}, *kept_items(entry)]
             rows.append({"name": name, "result": "decide", "scope": "kept", "items": items})
             continue
         if entry["result"]["mark"] == "warn":
@@ -982,7 +993,9 @@ PRE_EXISTING = re.compile(r"前からある不具合 ([0-9]+) 件")
 
 def left_open(entry):
     found = PRE_EXISTING.search(entry["result"]["line"])
-    return entry["result"]["mark"] == "warn" or bool(found and int(found[1]))
+    if entry["result"]["mark"] == "warn" or (found and int(found[1])):
+        return True
+    return id(entry) in kept_ids and any(RECOMMENDED.match(item["text"]) for item in detail_items(entry, "残した ❌ の明細がない"))
 
 
 def remaining_ids(entries, rollup):
@@ -1221,7 +1234,7 @@ def minor_skip():
 
 for entry in results:
     if id(entry) in kept_ids:
-        detail_items(entry, "残した ❌ の明細がない")
+        kept_items(entry)
     elif entry["result"]["mark"] == "warn":
         detail_items(entry, "指摘の一覧を読めない")
 design_review_findings()
