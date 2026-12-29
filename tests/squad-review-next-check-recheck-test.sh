@@ -174,6 +174,10 @@ jq --slurpfile comment "$test_dir/comment-prototype.json" --arg who orchestrator
 	'. + [$comment[0] + {id: "swap", author_type: "agent", author_id: $who, parent_id: "prev", created_at: $time, content: $content}]' "$test_dir/comments.json" >"$test_dir/comments.swap.json"
 mv "$test_dir/comments.swap.json" "$test_dir/comments.json"
 follow '前の回に代わりのロールの行がある' '代わりのロールの行がある'
+for swapped in "principal $a" 'qa performance'; do
+	build_comments "$(previous_request "${version}")"$'\n'"代わりのロール: ${swapped}" prev @whole >"$test_dir/comments.json"
+	follow "前の回の依頼本文だけに代わりのロールの行がある（${swapped}）" '代わりのロールの行がある'
+done
 echo 'PASS review-next check: この依頼か前の回に代わりのロールの行があれば、再確認の行は従わず終了 1'
 
 confirmed_comments @whole
