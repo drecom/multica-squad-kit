@@ -238,6 +238,7 @@ tests/squad-review-next-diagnose-test.sh 93
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
 tests/squad-review-next-request-reselect-test.sh 128
+tests/squad-review-next-request-substitute-test.sh 50
 tests/squad-review-next-request-test.sh 72
 tests/squad-review-next-request-usage-test.sh 18
 tests/squad-review-next-test.sh 110

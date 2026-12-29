@@ -1542,6 +1542,30 @@ grep -qF 'squad-usage-wait pick <タスク> designer' "$refs/leader-request.md"
 grep -qF '`squad-review-next request`' "$test_dir/all/orchestrator"
 echo 'PASS templates: 返事のロールは report と設計への指摘の行で返し、リーダーは decide と squad-usage-wait の呼び方を持つ'
 
+python3 - "$refs_skill" <<'PY_RECHECK'
+import sys
+from pathlib import Path
+
+refs = Path(sys.argv[1])
+
+
+def headings(name):
+    return (refs / name).read_text().split("\n")
+
+
+assert "## 再確認の見る範囲" in headings("review-common.md"), (
+    "FAIL: templates: role-code-reviewer.md と common/agents のレビューのロールが参照する review-common.md の見出しがない"
+)
+lines = headings("review-reply.md")
+for form in (
+    "確認の範囲: 差分（<前の回のコミット>..<確認するコミット>）",
+    "確認の範囲: 差分と全体の見直し（<前の回のコミット>..<確認するコミット>）",
+    "確認の範囲: PR の全体",
+):
+    assert form in lines, f"FAIL: templates: common/monitor/squad-cli-lib が 300 字に数えない行の形が review-reply.md にない: {form}"
+PY_RECHECK
+echo 'PASS templates: 再確認の見る範囲の見出しと、確認の範囲: の行の 3 つの形を持つ'
+
 [[ $(grep -cF -- '- 共通 2 の設計の見直し:' "$root/manual.md") -eq 1 ]]
 manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
 for phrase in '最上位のロールと security-reviewer の両方' 'security-reviewer の ❌' '1 回' '設計のロールが直した'; do
