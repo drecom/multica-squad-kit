@@ -63,6 +63,7 @@ tests/installation-test.sh 227
 tests/link-scope-questions-test.sh 10
 tests/links-test.sh 6
 tests/manual-test.sh 17
+tests/metrics-finding-words-test.sh 1
 tests/multica-guard-test.sh 9
 tests/pr-link-no-integration-test.sh 83
 tests/pre-push-test.sh 2
