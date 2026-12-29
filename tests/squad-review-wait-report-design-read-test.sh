@@ -172,6 +172,16 @@ for line in "$diff_line" "$both_line"; do
 done
 write_result '❌' "$whole"
 accept "$a"
+for swapped in "principal $a" 'qa performance'; do
+	put "$now_request"
+	jq --arg line "代わりのロール: ${swapped}" '(.[] | select(.id == "prev") | .content) += "\n" + $line' \
+		"$test_dir/comments.json" >"$test_dir/comments.next.json"
+	mv "$test_dir/comments.next.json" "$test_dir/comments.json"
+	write_result '❌' "$diff_line"
+	refuse "$a" '代わりのロールの行がある'
+	write_result '❌' "$whole"
+	accept "$a"
+done
 echo 'PASS report: 代わりのロールの行がある回では、差分は投稿しない'
 
 put "$(current_request "$newer" "$recheck" '設計と PR の見直し')"

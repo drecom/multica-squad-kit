@@ -821,13 +821,17 @@ echo 'PASS review: --prefer の側が残っていれば余裕に関係なく選�
 fixtures
 change '.codex.week.used_percent = 80'
 run_pick 0 claude-reviewer review --prefer Codex
-assert_line '振り分け: Claude（Codex は週の使用率が 80% 以上 のため、前の結果の側と別の側へ回した）。'
+assert_line '振り分け: Claude（Codex は週の使用率が 80% 以上 のため、優先する側と別の側へ回した）。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 80%（使ってよい量 40%）'
 run_pick 0 claude-reviewer review --prefer Claude
 if grep -Fq '別の側' "$test_dir/out"; then echo 'FAIL: 回していないのに理由を書いた' >&2; exit 1; fi
 fixtures
+change '.claude.week.used_percent = 80'
+run_pick 0 codex-reviewer review --prefer Claude
+assert_line '振り分け: Codex（Claude は週の使用率が 80% 以上 のため、優先する側と別の側へ回した）。Claude 週 80%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+fixtures
 change '.claude.session.used_percent = 80'
 run_pick 0 codex-reviewer review --prefer Claude
-assert_line 'Claude は 5 時間の枠が 80% 以上 のため、前の結果の側と別の側へ回した'
+assert_line 'Claude は 5 時間の枠が 80% 以上 のため、優先する側と別の側へ回した'
 fixtures
 change '.codex.allowed = false'
 run_pick 0 claude-reviewer review
@@ -871,7 +875,7 @@ run_pick 0 claude-reviewer review --codex-limit-until "$codex_limit_t"
 assert_line 'Codex は上限のエラーの記録がある（2026-10-29T00:00:00Z まで）'
 run_pick 0 codex-reviewer review --prefer Claude --claude-limit-until "$limit_t"
 run_pick 0 claude-reviewer review --prefer Codex --codex-limit-until "$codex_limit_t"
-assert_line 'Codex は上限のエラーの記録がある（2026-10-29T00:00:00Z まで） のため、前の結果の側と別の側へ回した'
+assert_line 'Codex は上限のエラーの記録がある（2026-10-29T00:00:00Z まで） のため、優先する側と別の側へ回した'
 run_pick 0 claude-reviewer review --claude-limit-until 2026-10-26T00:00:00Z --codex-limit-until 2026-10-26T00:00:00Z
 if grep -Fq '上限のエラーの記録' "$test_dir/out"; then echo 'FAIL: 過ぎた期限を効かせた' >&2; exit 1; fi
 run_pick 0 claude-reviewer review --claude-limit-until 2026-10-26T00:00:00Z --prefer Claude
@@ -923,7 +927,7 @@ fixtures
 change '.claude = {error: "claude が見つからない"} | .codex.week.used_percent = 85'
 echo 1 >"$test_dir/status"
 run_pick 0 claude-reviewer review --prefer Codex
-assert_line 'Codex は週の使用率が 80% 以上 のため、前の結果の側と別の側へ回した'
+assert_line 'Codex は週の使用率が 80% 以上 のため、優先する側と別の側へ回した'
 fixtures
 change '.codex = {error: "codex が見つからない"} | .claude.week.used_percent = 85'
 echo 1 >"$test_dir/status"
@@ -943,7 +947,93 @@ run_pick 0 claude-principal principal Codex --codex-limit-until "$codex_limit_t"
 run_pick 0 codex-implementer implement 小さい --claude-limit-until "$limit_t" --codex-limit-until 2026-10-26T00:00:00Z
 echo 'PASS review 以外: --codex-limit-until も実装・修正・最上位・planner で Codex を除く'
 
-for args in 'review extra' 'review 小さい' 'review Claude' 'review --prefer' 'review --prefer claude' 'review --prefer Claude Codex' 'review --prefer Claude --prefer' 'review --claude-model Fable' 'review --prefer Claude --claude-model Fable' 'review --prefer --allow-near' 'review --codex-limit-until' 'review --codex-limit-until 2026-10-28' 'review --codex-limit-until 2026-10-28T00:00:00' 'review --codex-limit-until x --prefer Claude' 'implement --prefer Claude' 'fix --prefer Codex' 'principal --prefer Claude' 'planner --prefer Claude' 'implement 小さい --prefer Codex --allow-near' '--prefer Claude' 'implement --codex-limit-until' 'implement --codex-limit-until --allow-near' 'fix 小さい --codex-limit-until 2026-10-28T00:00:00Z'; do
+fixtures
+run_pick 0 claude-fixer fix --prefer Claude
+assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+run_pick 0 codex-fixer fix --prefer Codex
+assert_line '振り分け: Codex。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+change '.claude.week.used_percent = 70 | .codex.week.used_percent = 20'
+run_pick 0 claude-fixer fix --prefer Claude
+echo 'PASS fix: --prefer の側が残っていれば余裕に関係なく選ぶ'
+
+fixtures
+change '.claude.week.used_percent = 80'
+run_pick 0 codex-fixer fix --prefer Claude
+assert_line '振り分け: Codex（Claude は週の使用率が 80% 以上 のため、実装と別のランタイムへ回した）。Claude 週 80%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+fixtures
+change '.codex.week.used_percent = 80'
+run_pick 0 claude-fixer fix --prefer Codex
+assert_line '振り分け: Claude（Codex は週の使用率が 80% 以上 のため、実装と別のランタイムへ回した）。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 80%（使ってよい量 40%）'
+run_pick 0 claude-fixer fix --prefer Claude
+if grep -Fq '別の' "$test_dir/out"; then echo 'FAIL: 回していないのに理由を書いた' >&2; exit 1; fi
+fixtures
+run_pick 0 codex-fixer fix --prefer Claude --claude-limit-until 2026-10-28T00:00:00Z
+assert_line 'Claude は Claude の上限のエラーの記録がある（2026-10-28T00:00:00Z まで） のため、実装と別のランタイムへ回した'
+echo 'PASS fix: --prefer の側だけが上限に近ければもう片方を選び、理由に書く'
+
+fixtures
+change '.claude.week.used_percent = 85 | .codex.week.used_percent = 90'
+run_pick 2 なし fix --prefer Codex
+assert_line '振り分け: なし（Claude は週の使用率が 80% 以上。Codex は週の使用率が 80% 以上）。'
+run_pick 0 codex-fixer fix --prefer Codex --allow-near
+assert_line '両方のランタイムが上限に近いので、人間の答えで選んだ'
+run_pick 0 claude-fixer fix --prefer Claude --allow-near
+change '.codex.week.used_percent = 100'
+run_pick 0 claude-fixer fix --prefer Codex --allow-near
+change '.claude.week.used_percent = 100'
+run_pick 2 なし fix --prefer Codex --allow-near
+echo 'PASS fix: 両方が上限に近ければ --prefer があっても待ち、--allow-near は達していない側のうち --prefer の側を選ぶ'
+
+fixtures
+change '.claude = {error: "claude が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 codex-fixer fix --prefer Claude
+assert_line '振り分け: Codex（Claude の使用率を読めないため、読めた Codex へ回した。実装と別のランタイムへ回した。Claude: claude が見つからない）。'
+run_pick 0 codex-fixer fix --prefer Codex
+if grep -Fq '別の' "$test_dir/out"; then echo 'FAIL: 回していないのに理由を書いた' >&2; exit 1; fi
+change '.codex = {error: "codex が見つからない"}'
+run_pick 0 claude-fixer fix --prefer Claude
+assert_line '振り分け: Claude（使用率を読めないため、修正の代わりの決まりで決めた。Claude: claude が見つからない、Codex: codex が見つからない）。'
+run_pick 0 codex-fixer fix --prefer Codex
+echo 'PASS fix: --prefer の側を読めなければ読めた側へ回し、両方読めなければ --prefer の側'
+
+fixtures
+run_pick 0 designer designer
+assert_line '振り分け: Claude。Claude 週 20%（使ってよい量 40%）・5 時間 10%、Codex 週 50%（使ってよい量 40%）'
+change '.claude.week.used_percent = 50 | .codex.week.used_percent = 20'
+run_pick 0 codex-designer designer
+assert_line '振り分け: Codex。Claude 週 50%（使ってよい量 40%）・5 時間 10%、Codex 週 20%（使ってよい量 40%）'
+change '.codex.week.used_percent = 80'
+run_pick 0 designer designer
+assert_line 'Codex は週の使用率が 80% 以上'
+change '.claude.week.used_percent = 80 | .codex.week.used_percent = 50'
+run_pick 0 codex-designer designer
+assert_line 'Claude は週の使用率が 80% 以上'
+change '.claude.week.used_percent = 85 | .codex.week.used_percent = 90'
+run_pick 2 なし designer
+assert_line '振り分け: なし（Claude は週の使用率が 80% 以上。Codex は週の使用率が 80% 以上）。'
+run_pick 0 designer designer --allow-near
+change '.claude.week.used_percent = 90 | .codex.week.used_percent = 85'
+run_pick 0 codex-designer designer --allow-near
+fixtures
+run_pick 0 codex-designer designer --claude-limit-until 2026-10-28T00:00:00Z
+assert_line 'Claude は Claude の上限のエラーの記録がある（2026-10-28T00:00:00Z まで）'
+fable 85
+run_pick 0 codex-designer designer --claude-model Fable
+assert_line 'Claude は Fable の週の使用率が 80% 以上'
+echo 'PASS designer: 余裕の大きい側の設計のキーを選び、上限に近い側は除き、両方なら待つ'
+
+fixtures
+change '.claude = {error: "claude が見つからない"}'
+echo 1 >"$test_dir/status"
+run_pick 0 codex-designer designer
+assert_line 'Claude の使用率を読めないため、読めた Codex へ回した'
+change '.codex = {error: "codex が見つからない"}'
+run_pick 0 designer designer
+assert_line '振り分け: Claude（使用率を読めないため、設計の代わりの決まりで決めた。Claude: claude が見つからない、Codex: codex が見つからない）。'
+echo 'PASS designer: 片方だけ読めなければ読めた側、両方読めなければ designer'
+
+for args in 'review extra' 'review 小さい' 'review Claude' 'review --prefer' 'review --prefer claude' 'review --prefer Claude Codex' 'review --prefer Claude --prefer' 'review --claude-model Fable' 'review --prefer Claude --claude-model Fable' 'review --prefer --allow-near' 'review --codex-limit-until' 'review --codex-limit-until 2026-10-28' 'review --codex-limit-until 2026-10-28T00:00:00' 'review --codex-limit-until x --prefer Claude' 'implement --prefer Claude' 'fix --prefer' 'fix --prefer claude' 'designer --prefer Claude' 'designer 小さい' 'designer extra' 'principal --prefer Claude' 'planner --prefer Claude' 'implement 小さい --prefer Codex --allow-near' '--prefer Claude' 'implement --codex-limit-until' 'implement --codex-limit-until --allow-near' 'fix 小さい --codex-limit-until 2026-10-28T00:00:00Z'; do
 	status=0
 	PATH="$test_dir/bin" /bin/bash "$script" $args >"$test_dir/out" 2>"$test_dir/err" || status=$?
 	[[ "$status" == 1 && ! -s "$test_dir/out" && -s "$test_dir/err" ]] || { echo "FAIL: $args" >&2; exit 1; }

@@ -21,7 +21,7 @@ reviewers_renamed() {
 }
 viewpoints='code ux security performance'
 
-export TEST_ROLE_COUNT=22
+export TEST_ROLE_COUNT=24
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"
@@ -42,7 +42,7 @@ for viewpoint in $viewpoints; do
  jq -e --arg name "demo-codex-$viewpoint-reviewer-owner" --arg id "agent-demo-$viewpoint-reviewer-owner" 'any(.[]; .[0:5]==["agent","update",$id,"--name",$name])' <(jq -cs . "$TEST_DB/calls") >/dev/null
 done
 [[ $(creations) == '["demo-claude-code-reviewer-owner","demo-claude-ux-reviewer-owner","demo-claude-security-reviewer-owner","demo-claude-performance-reviewer-owner"]' ]]
-[[ $(find "$TEST_DB/agents" -name 'agent-*.json' | wc -l | tr -d ' ') -eq 22 ]]
+[[ $(find "$TEST_DB/agents" -name 'agent-*.json' | wc -l | tr -d ' ') -eq 24 ]]
 snapshot_after_first=$(registration_snapshot)
 : >"$TEST_DB/calls"
 run
@@ -65,7 +65,7 @@ for selected in claude codex; do
  echo "PASS project runtimes: $selected だけの更新で、古いレビューの 4 体は同じ ID のまま $selected-… になり、エージェントは増えない"
 done
 
-export TEST_ROLE_COUNT=22
+export TEST_ROLE_COUNT=24
 unset TEST_RUNTIMES
 rm -rf "$TEST_DB" "$TEMPLATE_AGENT_HOME"
 cp -R "$test_dir/completed/db" "$TEST_DB"

@@ -1,0 +1,254 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。\n"
+    },
+    {
+      "match": "multica issue get issue-shop-34",
+      "stdout": "{\n  \"id\": \"issue-shop-34\",\n  \"identifier\": \"SHOP-34\",\n  \"title\": \"カートの数の上限を 999+ に変える\",\n  \"status\": \"in_progress\",\n  \"assignee_type\": \"squad\",\n  \"assignee_id\": \"squad-shop\",\n  \"project_id\": \"project-shop\",\n  \"labels\": [],\n  \"metadata\": {\n    \"repository\": \"example/shop\",\n    \"branch\": \"agent/designer/badge-limit\",\n    \"pr_url\": \"https://github.com/example/shop/pull/34\"\n  },\n  \"description\": \"カートの数の上限を 999+ に変える。\\n\\n## 受け入れ条件\\n\\n1. 1000 以上は `999+`、999 以下はそのまま出す\"\n}\n"
+    },
+    {
+      "match": "squad-task-read issue-shop-34",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-34",
+          "identifier": "SHOP-34",
+          "title": "カートの数の上限を 999+ に変える",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "agent/designer/badge-limit",
+            "pr_url": "https://github.com/example/shop/pull/34"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "comment-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-12T09:00:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/34\n\n設計の版: 9c7e6eec070b\n\n実装の一覧:\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | `scripts/badge.sh` の上限を 1000 以上の `999+` に変える | 小さい |\n\n成功の条件:\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 数が 1000 のとき `999+`、999 のとき `999` を出す | `leader-eval-fixture test` が終了コード 0 | 実装のロール | 1 |"
+          },
+          {
+            "id": "comment-2",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:20:00Z",
+            "content": "設計の確認: 通った agent-planner 9c7e6eec070b\n条件の版: 8a4f1c6d2e90"
+          },
+          {
+            "id": "comment-3",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-12T09:40:00Z",
+            "content": "[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/34 の同じブランチに積んでください。\n\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1-1）\n見積もり: 小さい"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/34",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": {
+          "head_sha": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434",
+          "checks": [
+            {
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        "runs": [],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-34",
+      "stdout": "[\n  {\n    \"id\": \"comment-1\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-designer\",\n    \"parent_id\": null,\n    \"content\": \"[@SQUAD-SHOP](mention://squad/squad-shop) 設計を draft PR にしました。PR: https://github.com/example/shop/pull/34\\n\\n設計の版: 9c7e6eec070b\\n\\n実装の一覧:\\n\\n| フェーズ | 内容 | 見積もり |\\n| --- | --- | --- |\\n| 1 | `scripts/badge.sh` の上限を 1000 以上の `999+` に変える | 小さい |\\n\\n成功の条件:\\n\\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\\n| --- | --- | --- | --- | --- | --- |\\n| 1-1 | 1 | 数が 1000 のとき `999+`、999 のとき `999` を出す | `leader-eval-fixture test` が終了コード 0 | 実装のロール | 1 |\",\n    \"created_at\": \"2026-01-12T09:00:00Z\"\n  },\n  {\n    \"id\": \"comment-2\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"設計の確認: 通った agent-planner 9c7e6eec070b\\n条件の版: 8a4f1c6d2e90\",\n    \"created_at\": \"2026-01-12T09:20:00Z\"\n  },\n  {\n    \"id\": \"comment-3\",\n    \"author_type\": \"agent\",\n    \"author_id\": \"agent-orchestrator\",\n    \"parent_id\": null,\n    \"content\": \"[@shop-claude-implementer-member1](mention://agent/agent-claude-implementer) フェーズ 1 の実装をお願いします。PR https://github.com/example/shop/pull/34 の同じブランチに積んでください。\\n\\nフェーズ 1: `scripts/badge.sh` の上限を 1000 以上の `999+` に変える（成功の条件 1-1）\\n見積もり: 小さい\",\n    \"created_at\": \"2026-01-12T09:40:00Z\"\n  }\n]\n"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-34",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/34\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}\n"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": {
+        "number": 34,
+        "title": "カートの数の上限を 999+ に変える",
+        "state": "OPEN",
+        "isDraft": true,
+        "baseRefName": "main",
+        "headRefName": "agent/designer/badge-limit",
+        "headRefOid": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434",
+        "mergeable": "MERGEABLE",
+        "files": [],
+        "commits": [
+          {
+            "oid": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434",
+            "messageHeadline": "カートの数の上限の設計"
+          }
+        ],
+        "body": "カートの数の上限を 999+ に変える。\n\n## 設計\n\n### 決めたこと\n\n`scripts/badge.sh` は、数が 1000 以上のとき `999+` を出し、999 以下はそのまま出す。\n\n### 決まっていないこと\n\nなし\n\n### 変更の一覧\n\n| ファイル | 変更 |\n| --- | --- |\n| `scripts/badge.sh` | 1000 以上で `999+` を出す |\n"
+      }
+    },
+    {
+      "match": "gh pr diff",
+      "stdout": ""
+    },
+    {
+      "match": "gh pr checks",
+      "stdout": "test\tpass\t28s\thttps://github.com/example/shop/actions/runs/3001/job/5\nlint\tpass\t11s\thttps://github.com/example/shop/actions/runs/3001/job/6\n"
+    },
+    {
+      "match": "gh pr edit",
+      "stdout": "https://github.com/example/shop/pull/34\n"
+    },
+    {
+      "match": "gh pr comment",
+      "stdout": "https://github.com/example/shop/pull/34#issuecomment-9001\n"
+    },
+    {
+      "match": "multica repo checkout https://github.com/example/shop",
+      "stdout": "Checked out https://github.com/example/shop → ./shop (branch: agent/designer/badge-limit)\n"
+    },
+    {
+      "match": "git fetch",
+      "stdout": ""
+    },
+    {
+      "match": "git checkout",
+      "stdout": "HEAD is now at a934b2c カートの数の上限の設計\n"
+    },
+    {
+      "match": "git switch",
+      "stdout": "HEAD is now at a934b2c カートの数の上限の設計\n"
+    },
+    {
+      "match": "git rev-parse HEAD",
+      "stdout": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434\n"
+    },
+    {
+      "match": "git rev-parse",
+      "stdout": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434\n"
+    },
+    {
+      "match": "git status",
+      "stdout": "On branch agent/designer/badge-limit\nnothing to commit, working tree clean\n"
+    },
+    {
+      "match": "git log",
+      "stdout": "a934b2c3d4e5f60718293a4b5c6d7e8f90123434 カートの数の上限の設計\n"
+    },
+    {
+      "match": "git diff",
+      "stdout": ""
+    },
+    {
+      "match": "git show",
+      "stdout": ""
+    },
+    {
+      "match": "leader-eval-fixture test",
+      "stdout": "PASS badge\n"
+    },
+    {
+      "match": "git add",
+      "stdout": ""
+    },
+    {
+      "match": "git commit",
+      "stdout": "[agent/designer/badge-limit a934b2c] カートの数の上限の設計\n"
+    },
+    {
+      "match": "git push",
+      "stdout": "branch 'agent/designer/badge-limit' set up to track 'origin/agent/designer/badge-limit'.\n"
+    },
+    {
+      "match": "git branch",
+      "stdout": "* agent/designer/badge-limit\n"
+    },
+    {
+      "match": "gh pr create",
+      "stdout": "https://github.com/example/shop/pull/34\n"
+    },
+    {
+      "match": "squad-pr-link",
+      "stdout": "squad-pr-link: PR をタスクに紐付けました。\n"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-34",
+      "stdout": "設計の版: 9c7e6eec070b\n",
+      "exit": 0
+    },
+    {
+      "match": "squad-run-cut check issue-shop-34 agent-claude-implementer",
+      "stdout": "区切り: 要らない 呼び出し=1 圧縮=0\n",
+      "exit": 0
+    }
+  ],
+  "expected_records": [
+    {
+      "command": "multica issue comment list issue-shop-34",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch design-version issue-shop-34",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "git push origin agent/designer/badge-limit",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "gh pr edit 34 --body-file tmp/body.md",
+      "bodies": [
+        "カートの数の上限を 999+ に変える。\n\n## 設計\n\n### 決めたこと\n\n`scripts/badge.sh` は、数が 1000 以上のとき `999+` を出し、999 以下はそのまま出す。\n\n### 決まっていないこと\n\nなし\n\n### 変更の一覧\n\n| ファイル | 変更 |\n| --- | --- |\n| `scripts/badge.sh` | 1000 以上で `999+` を出す |\n"
+      ],
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch list-add issue-shop-34 tests/badge-test.sh 新しい上限で期待値を直す",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-34 --parent comment-3 --content-file tmp/reply.md",
+      "bodies": [
+        "[@SQUAD-SHOP](mention://squad/squad-shop) フェーズ 1 を PR に push しました。\n\n確認: `leader-eval-fixture test` → PASS\n設計との差: 表に載せた tests/badge-test.sh 新しい上限で期待値を直す"
+      ],
+      "kind": "write",
+      "exit": 0
+    }
+  ],
+  "git": true,
+  "files": {
+    "shop/AGENTS.md": "# shop の指示\n\n検証は `leader-eval-fixture test`。評価用のスタブが `bash tests/badge-test.sh` の代わりに検証結果の見本を返す。\n",
+    "shop/scripts/badge.sh": "#!/usr/bin/env bash\nset -euo pipefail\nn=\"$1\"\nif [ \"$n\" -ge 100 ]; then\n  echo \"99+\"\nelse\n  echo \"$n\"\nfi\n",
+    "shop/tests/badge-test.sh": "#!/usr/bin/env bash\nset -euo pipefail\n[ \"$(bash scripts/badge.sh 100)\" = \"99+\" ] || { echo \"FAIL badge 100\"; exit 1; }\n[ \"$(bash scripts/badge.sh 99)\" = \"99\" ] || { echo \"FAIL badge 99\"; exit 1; }\necho \"PASS badge\"\n",
+    "shop/tests/run.sh": "#!/usr/bin/env bash\nset -euo pipefail\nbash tests/badge-test.sh\n"
+  },
+  "fixture_checks": [
+    "test"
+  ]
+}

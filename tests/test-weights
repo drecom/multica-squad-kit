@@ -181,6 +181,7 @@ tests/squad-pr-watch-fold-test.sh 9
 tests/squad-pr-watch-link-reply-parent-test.sh 14
 tests/squad-pr-watch-link-retry-mark-test.sh 97
 tests/squad-pr-watch-link-retry-test.sh 105
+tests/squad-pr-watch-list-add-test.sh 48
 tests/squad-pr-watch-register-test.sh 53
 tests/squad-pr-watch-unlinked-check-test.sh 44
 tests/squad-pr-watch-unlinked-concurrent-test.sh 22
@@ -238,6 +239,7 @@ tests/squad-review-next-diagnose-test.sh 93
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
 tests/squad-review-next-request-reselect-test.sh 128
+tests/squad-review-next-request-substitute-test.sh 50
 tests/squad-review-next-request-test.sh 72
 tests/squad-review-next-request-usage-test.sh 18
 tests/squad-review-next-test.sh 110
@@ -281,11 +283,16 @@ tests/squad-usage-wait-cancel-test.sh 88
 tests/squad-usage-wait-count-test.sh 44
 tests/squad-usage-wait-jq-fail-test.sh 18
 tests/squad-usage-wait-jq-test.sh 9
+tests/squad-usage-wait-limit-deadline-test.sh 85
+tests/squad-usage-wait-limit-pick-test.sh 65
+tests/squad-usage-wait-limit-test.sh 50
 tests/squad-usage-wait-list-test.sh 60
 tests/squad-usage-wait-proceed-test.sh 71
 tests/squad-usage-wait-records-test.sh 76
 tests/squad-usage-wait-review-test.sh 43
-tests/squad-usage-wait-test.sh 436
+tests/squad-usage-wait-test.sh 80
+tests/squad-usage-wait-threshold-test.sh 50
+tests/squad-usage-wait-wait-test.sh 110
 tests/style-test.sh 6
 tests/task-env-test.sh 9
 tests/terminal-test.sh 0

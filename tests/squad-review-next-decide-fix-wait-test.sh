@@ -55,7 +55,7 @@ expect_wait_choice() {
 }
 expect_wait_choice "$body" '使用率の待ち: fix を通算 24 時間待った。'
 [[ $body == *'<strong>使用率を読み直す</strong>'* ]] || fail "利用枠を足したときの動作がない: $body"
-[[ $body == *'<h3>再開まで待つか、進めるか</h3>'* && $body == *'<b>背景:</b><ul><li>「待つ」「進める」は全タスクに効きます</li><li>効くのは枠のリセットか記録の期限までです</li></ul>'* ]] || fail "見出しか背景が違う: $body"
+[[ $body == *'<h3>再開まで待つか、進めるか</h3>'* && $body == *'<b>背景:</b><ul><li>「待つ」「進める」はこのスクワッドの全タスクに効く</li><li>効くのは枠のリセットか記録の期限まで</li></ul>'* ]] || fail "見出しか背景が違う: $body"
 human_setup
 record_wait='使用率の待ち: fix は 2026-01-02T03:04:05Z まで待つと通算 24 時間を超える。待ち始め: 2026-01-01T00:00:00Z。上限のエラーの記録: Claude Fable は 2026-01-02T03:04:05Z まで'
 printf '%s\n' "$record_wait" >"$test_dir/pick-out"
@@ -63,7 +63,7 @@ run round-1
 expect_status 0
 body=$(posted_body)
 expect_wait_choice "$body" "$record_wait"
-[[ $body == *'<li>「進める」でも記録のあるロールは選びません</li></ul>'* && $body == *"上限のエラーの記録を外し、使用率を読み直す"* ]] || fail "上限のエラーを記録したときの案内がない: $body"
+[[ $body == *'<li>「進める」でも記録のあるロールは選ばない</li></ul>'* && $body == *"上限のエラーの記録を外し、使用率を読み直す"* ]] || fail "上限のエラーを記録したときの案内がない: $body"
 if grep -qE '^[[:space:]>]|^[-*+] ' <<<"$body"; then fail "人間の呼びに字下げ・引用・項目がある: $body"; fi
 [[ $body != *'紐付けの失敗:'* && $body != *'GitHub 連携'* && $body != *'ワークスペースの設定'* && $body != *'PR がタスクに紐付いていません'* ]] || fail "紐付いているのに、紐付けの依頼か段落か連携の案内がある: $body"
 expect_no_calls watch-calls
@@ -91,6 +91,43 @@ run round-1
 body=$(posted_body)
 [[ $(merge_outside <<<"$body") == *$'\n紐付けの失敗: タイムアウトでした。\n再実行してください。\n'"PR がタスクに紐付いていません。タスクの画面の PR の欄で $pr_url を紐付けてください。" &&
 	$body != *'ワークスペースの設定'* ]] || fail "連携に触れない段落の扱いが違う: $body"
+sample_choice() {
+	python3 -I - "$root/common/skills/squad-handoff/references/leader-dispatch.md" "$1" <<'PY'
+import json
+import re
+import sys
+
+path, record = sys.argv[1:]
+with open(path, encoding="utf-8") as file:
+    section = file.read().split("### 使用率の待ちで人間を呼ぶ文\n")[1].split("\n## ")[0]
+card = json.loads(section.split("```json\n")[1].split("\n```")[0])
+if record:
+    rule = re.search(r"^行に `上限のエラーの記録:` があるときは.*$", section, re.M).group(0)
+    _, _, item, _, resume = re.findall(r"`([^`]*)`", rule)
+    card["background"].append(item)
+    next(option for option in card["options"] if option["name"] == "利用枠を足した")["content"] = resume
+print(json.dumps(card, ensure_ascii=False))
+PY
+}
+for record in '' 1; do
+	for link in linked unlinked; do
+		human_setup
+		[[ -z $record ]] || printf '%s\n' "$record_wait" >"$test_dir/pick-out"
+		[[ $link == linked ]] || printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
+		run round-1
+		expect_status 0
+		body=$(posted_body)
+		background='<li>「待つ」「進める」はこのスクワッドの全タスクに効く</li><li>効くのは枠のリセットか記録の期限まで</li>'
+		[[ -z $record ]] || background+='<li>「進める」でも記録のあるロールは選ばない</li>'
+		[[ $body == *"<b>背景:</b><ul>$background</ul>"* && $body == *'<td>スクワッドの人間がこの語だけを返すと効く</td>'* ]] ||
+			fail "使用率の待ちのカードの文が違う（記録: ${record:-なし}、${link}）: $body"
+		card=$(awk '/^```html$/ {in_card = 1} in_card; in_card && /^```$/ {exit}' <<<"$body")
+		sample=$("$test_dir/monitor/squad-card" choice "$(sample_choice "$record")")
+		[[ $card == "$sample" ]] ||
+			fail "leader-dispatch.md の見本（リーダーが写して投稿する入力）と squad-review-next のカードが違う（記録: ${record:-なし}、${link}）: $card"
+	done
+done
+echo 'PASS review-next-decide: 使用率の待ちのカードは、記録と紐付けのどの組でも、leader-dispatch.md の見本から作ったカードと同じになる'
 human_setup
 set_metadata ci_wait_head "$sha"
 run round-1

@@ -108,3 +108,29 @@ assert ('CODEX_HOME=' in display) == (selected == 'codex')
 print(f'PASS project runtimes first: {selected} だけの完了の ✔ の行数とログインの案内を表示する')
 PY
 done
+unset TEST_RUNTIMES
+export TEST_ROLE_COUNT=24
+reset_db
+run
+python3 - "$TEST_DB" "$test_dir/out" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+db, output = map(Path, sys.argv[1:3])
+agents = {p.stem.removeprefix('agent-demo-').removesuffix('-owner'): json.loads(p.read_text())
+          for p in (db / 'agents').glob('agent-demo-*.json')}
+assert len(agents) == 24
+for role, model, thinking, runtime in (('codex-designer', 'gpt-6.2-sol', 'high', 'codex'),
+                                       ('codex-qa', 'gpt-6.2-sol', 'medium', 'codex'),
+                                       ('designer', 'claude-opus-5-6', 'high', 'claude'),
+                                       ('qa', 'claude-sonnet-5-6', 'medium', 'claude')):
+    agent = agents[role]
+    assert agent['name'] == 'demo-' + role + '-owner', role
+    assert (agent['model'], agent['thinking_level'], agent['runtime_id'], agent['max_concurrent_tasks']) == (model, thinking, 'runtime-' + runtime, 6), role
+    assert agent['skills'], role
+roster = {m['member_id'] for m in json.loads((db / 'roster.json').read_text())}
+assert {agents[r]['id'] for r in ('designer', 'codex-designer', 'qa', 'codex-qa')} <= roster
+assert '+24 エージェント  +1 スクワッド  +3 オートパイロット' in output.read_text()
+print('PASS project runtimes first: 両方の初回登録は codex-designer と codex-qa を決まったモデルで登録し、designer と qa は Claude の側になる')
+PY

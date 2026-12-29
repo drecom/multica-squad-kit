@@ -34,6 +34,7 @@ prepare_project() (
 		case $role in
 			claude-planner|claude-implementer|claude-fixer|claude-principal|claude-code-reviewer|claude-ux-reviewer|claude-security-reviewer|claude-performance-reviewer) uses_runtime claude || continue ;;
 			codex-planner|codex-implementer|codex-fixer|codex-principal|codex-code-reviewer|codex-ux-reviewer|codex-security-reviewer|codex-performance-reviewer) uses_runtime codex || continue ;;
+			codex-designer|codex-qa) uses_runtime claude && uses_runtime codex || continue ;;
 		esac
 		enabled+=" $role"
 	done
