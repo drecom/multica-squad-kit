@@ -55,6 +55,7 @@ expect_wait_choice() {
 }
 expect_wait_choice "$body" '使用率の待ち: fix を通算 24 時間待った。'
 [[ $body == *'<strong>使用率を読み直す</strong>'* ]] || fail "利用枠を足したときの動作がない: $body"
+[[ $body == *'<h3>再開まで待つか、進めるか</h3>'* && $body == *'<b>背景:</b><ul><li>「待つ」「進める」は全タスクに効きます</li><li>効くのは枠のリセットか記録の期限までです</li></ul>'* ]] || fail "見出しか背景が違う: $body"
 human_setup
 record_wait='使用率の待ち: fix は 2026-01-02T03:04:05Z まで待つと通算 24 時間を超える。待ち始め: 2026-01-01T00:00:00Z。上限のエラーの記録: Claude Fable は 2026-01-02T03:04:05Z まで'
 printf '%s\n' "$record_wait" >"$test_dir/pick-out"
@@ -62,7 +63,7 @@ run round-1
 expect_status 0
 body=$(posted_body)
 expect_wait_choice "$body" "$record_wait"
-[[ $body == *"Claude Fable のロールは 2026-01-02T03:04:05Z まで選びません。"* && $body == *"上限のエラーの記録を外し、使用率を読み直す"* ]] || fail "上限のエラーを記録したときの案内がない: $body"
+[[ $body == *'<li>「進める」でも記録のあるロールは選びません</li></ul>'* && $body == *"上限のエラーの記録を外し、使用率を読み直す"* ]] || fail "上限のエラーを記録したときの案内がない: $body"
 if grep -qE '^[[:space:]>]|^[-*+] ' <<<"$body"; then fail "人間の呼びに字下げ・引用・項目がある: $body"; fi
 [[ $body != *'紐付けの失敗:'* && $body != *'GitHub 連携'* && $body != *'ワークスペースの設定'* && $body != *'PR がタスクに紐付いていません'* ]] || fail "紐付いているのに、紐付けの依頼か段落か連携の案内がある: $body"
 expect_no_calls watch-calls
@@ -71,9 +72,10 @@ printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-ou
 run round-1
 expect_status 0
 body=$(posted_body)
-[[ $body == *"PR がタスクに紐付いていません。タスクの画面の PR の欄で $pr_url を紐付けてください。"* ]] || fail "紐付けの案内がない: $body"
-[[ $body == *$'\n紐付けの失敗: PR をタスクに紐付けられませんでした。\nGitHub 連携が見つかりません。\n'* ]] || fail "紐付けの失敗の段落がない: $body"
-[[ $body == *'ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。'* ]] || fail "連携の案内がない: $body"
+guide="PR がタスクに紐付いていません。タスクの画面の PR の欄で $pr_url を紐付けてください。"
+integration_guide='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+[[ $(merge_outside <<<"$body") == *$'\n紐付けの失敗: PR をタスクに紐付けられませんでした。\nGitHub 連携が見つかりません。\n'"$guide$integration_guide" ]] || fail "紐付けの失敗の段落の末尾に案内がない: $body"
+"$test_dir/monitor/squad-card" count --human - <<<"$body"
 human_setup
 printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
 add pr-made2 orchestrator "PR の確認 ${pr_url}" ""
@@ -81,13 +83,13 @@ jq 'map(if .id == "pr-made" then .content = "PR を作りました https://githu
 run round-1
 expect_status 0
 body=$(posted_body)
-[[ $body != *'紐付けの失敗:'* && $body != *'GitHub 連携'* ]] || fail "段落がないのに案内がある: $body"
+[[ $(merge_outside <<<"$body") == *$'\n紐付けの失敗: '"PR がタスクに紐付いていません。タスクの画面の PR の欄で $pr_url を紐付けてください。" && $body != *'GitHub 連携'* ]] || fail "段落がないときの紐付けの案内が違う: $body"
 human_setup
 printf '紐付け: 紐付いていない pr: %s\n' "$pr_url" >"$test_dir/link-out"
 jq 'map(if .id == "pr-made" then .content = "PR を作りました https://github.com/demo/project/pull/7\n紐付けの失敗: タイムアウトでした。\n再実行してください。" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
 run round-1
 body=$(posted_body)
-[[ $(merge_outside <<<"$body") == *$'\n紐付けの失敗: タイムアウトでした。\n再実行してください。' &&
+[[ $(merge_outside <<<"$body") == *$'\n紐付けの失敗: タイムアウトでした。\n再実行してください。\n'"PR がタスクに紐付いていません。タスクの画面の PR の欄で $pr_url を紐付けてください。" &&
 	$body != *'ワークスペースの設定'* ]] || fail "連携に触れない段落の扱いが違う: $body"
 human_setup
 set_metadata ci_wait_head "$sha"

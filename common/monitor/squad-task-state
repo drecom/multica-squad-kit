@@ -429,7 +429,7 @@ def blank_free(lines):
     return [x for x in lines if x.strip()]
 
 
-FORKS_LABEL = "案の分かれ目:"
+FORKS_LABELS = ("決めること:", "案の分かれ目:")
 BASIS_LABEL = "合意の根拠:"
 REQUIREMENT_HEADING = "## 要件"
 BASIS_SEPARATOR = re.compile(r"[、,，\s]+")
@@ -456,13 +456,13 @@ def forks_command(body_path, comments_path, humans_path):
         if line.startswith("## "):
             in_requirement = line.rstrip() == REQUIREMENT_HEADING
             continue
-        if in_requirement and line.startswith(FORKS_LABEL):
-            fork_values.append(line[len(FORKS_LABEL):].strip())
+        if in_requirement:
+            fork_values.extend(line[len(x):].strip() for x in FORKS_LABELS if line.startswith(x))
         if line.startswith(BASIS_LABEL):
             basis_lines.append(line[len(BASIS_LABEL):].strip())
 
     def verdict(code, reason):
-        sys.stdout.write("分かれ目の確認: " + ("通る" if code == 0 else "戻す") + " " + reason + "\n")
+        sys.stdout.write("決めることの確認: " + ("通る" if code == 0 else "戻す") + " " + reason + "\n")
         sys.exit(code)
 
     if not fork_values or any(not value for value in fork_values):
