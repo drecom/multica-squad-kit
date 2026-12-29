@@ -9,25 +9,22 @@ reset_calls
 (cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
 jq -s '.' "$test_dir/calls.jsonl" >"$test_dir/watch-calls.json"
 assert_jq '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/watch-calls.json"
-early_instruction=$(jq -rs '.[3].instruction' "$test_dir/instructions.jsonl")
 assert_jq --arg a "$a" --arg b "$b" '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
-	| ($creates | length) == 4
+	| ($creates | length) == 3
 	and ([$creates[] | select(value("--event") != null) | value("--filter-agent-id")] == [$a, $b])
 	and (all($creates[]; .[3] == "test-issue" and value("--parent") == "trigger-comment"
 		and value("--agent-id") == null and value("--mode") == null and value("--on-timeout") == null))
 	and (all($creates[] | select(value("--event") != null);
 		value("--event") == "task.failed,task.cancelled" and value("--expires-in") == "60m"))
-	and ([$creates[] | select(value("--kind") == "at" and value("--after") == "60m")] | length) == 1
-	and ([$creates[] | select(value("--kind") == "at" and value("--after") == "10m" and value("--filter-agent-id") == null)] | length) == 1
+	and ([$creates[] | select(value("--kind") == "at") | value("--after")] == ["60m"])
 ' "$test_dir/watch-calls.json"
-assert_jq -s --arg mark "$mark" 'length == 4 and all(.[];
+assert_jq -s --arg mark "$mark" 'length == 3 and all(.[];
 	(.instruction | startswith($mark + "\n"))
 	and (.instruction | contains("squad-review-wait status test-issue")))
 	and (.[0:2] | all(.[]; .instruction | contains("--timeout") | not))
-	and (.[2].instruction | contains("status test-issue --timeout trigger-comment"))
-	and (.[3].instruction | contains("status test-issue --early trigger-comment"))' "$test_dir/instructions.jsonl"
+	and (.[2].instruction | contains("status test-issue --timeout trigger-comment"))' "$test_dir/instructions.jsonl"
 timeout_option=--timeout
 while IFS= read -r path; do [[ ! -e $path ]]; done < <(jq -r .path "$test_dir/instructions.jsonl")
 echo 'PASS watch: 古い規則だけを削除、ロールごとの once と上限 1 個、返信先と指示ファイルの片付け'
@@ -38,7 +35,7 @@ jq -s '.' "$test_dir/calls.jsonl" >"$test_dir/watch-calls.json"
 assert_jq '
 	def value($flag): . as $args | index($flag) as $i | if $i == null then null else $args[$i+1] end;
 	[.[] | select(.[0:3] == ["issue", "wakeup", "create"])] as $creates
-	| ($creates | length) == 4 and all($creates[]; value("--agent-id") == "leader-id" and value("--parent") == "trigger-comment")
+	| ($creates | length) == 3 and all($creates[]; value("--agent-id") == "leader-id" and value("--parent") == "trigger-comment")
 ' "$test_dir/watch-calls.json"
 echo 'PASS watch: --agent-id を、ロールごとの規則と上限の規則のすべてに渡す'
 
@@ -49,6 +46,7 @@ echo 'PASS unwatch: CI とコンフリクトの規則を保存'
 
 cp "$test_dir/rules.json" "$test_dir/rules.current.json"
 former=$(jq -rn '"レビューと E2E の返事の待ちの\u898b\u5f35\u308aで起きました。"')
+early_instruction="$mark"$'\n''`squad-review-wait status test-issue --early trigger-comment` を実行し、`leader-review-request.md` の「他のきっかけで起きたとき」に従ってください。'
 jq --arg mark "$mark" --arg former "$former" --arg early "$early_instruction" '
 	. + [.[0] + {id: "former-early", instruction: $early}]
 	| map(.instruction |= if startswith($mark) then $former + ltrimstr($mark) else . end)' "$test_dir/rules.current.json" >"$test_dir/rules.json"
@@ -57,10 +55,10 @@ bash "$script" unwatch test-issue
 assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled", "former-early"]' "$test_dir/calls.jsonl"
 reset_calls
 (cd "$test_dir" && bash "$script" watch test-issue trigger-comment "$a" "$b") >"$test_dir/output"
-assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled"]' "$test_dir/calls.jsonl"
+assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["old-active", "old-disabled", "former-early"]' "$test_dir/calls.jsonl"
 assert_jq -s --arg mark "$mark" 'length == 3 and all(.[]; .instruction | startswith($mark + "\n"))' "$test_dir/instructions.jsonl"
 cp "$test_dir/rules.current.json" "$test_dir/rules.json"
-echo 'PASS watch: 前の文の規則も新しい文の規則と同じに消し、同じ内容の早い規則は重ねず、新しい規則は新しい文で書く'
+echo 'PASS watch: 前の文の規則も新しい文の規則と同じに消し、残った 10 分後の予約も消し、新しい規則は新しい文で書く'
 
 reset_calls
 for invalid_id in missing-role archived; do
@@ -161,6 +159,7 @@ with_raw requested orchestrator agent 6 "レビュー結果の再報告: round $
 	| jq '.[-1].parent_id = "trigger-comment"' >"$test_dir/requested.json"
 cp "$test_dir/requested.json" "$test_dir/comments.json"
 check_status $'/note\n返事の待ち: 返っていないロールは待ちか実行中なので何もしない'
+[[ $(bash "$script" status test-issue --timeout round) != *'squad-review-wait recover'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 なし）: 実行なし' --recovery-timeout round "$a"
 run_fixture "$a" failed "$((round_ts + 7))" '利用上限' requested | jq -s 'map(.id = "failed-recovery")' >"$test_dir/runs.json"
 check_status $'返事の待ち: 再報告でも正式な結果が届いていません（回 round）\n- demo-code-reviewer-test（再報告の依頼 requested、実行 failed-recovery）: failed（利用上限）'
