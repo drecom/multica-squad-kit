@@ -322,3 +322,107 @@ expect_asked 'あとから書いた Claude の設計のロールの表を読む'
 codex_comment "$table" '条件の変更: なし'
 expect 'あとから書いた Codex の設計のロールの表を読む' 0 "条件の照合: 同じ ${v}" condition-check
 echo 'PASS condition-check: Codex の設計のロールのコメントも読み、2 体のうち新しいコメントの表と 条件の変更: を使う'
+
+round_setup() {
+	local id
+	fresh
+	for id in code-reviewer security-reviewer; do
+		jq --slurpfile base <(fixture agent-get) --arg id "$id" '. + [$base[0] + {id: $id, name: ("demo-" + $id + "-test")}]' "$test_dir/agents.json" >"$test_dir/updated.json"
+		mv "$test_dir/updated.json" "$test_dir/agents.json"
+		jq --arg id "$id" '. + [.[0] + {member_id: $id}]' "$test_dir/members.json" >"$test_dir/updated.json"
+		mv "$test_dir/updated.json" "$test_dir/members.json"
+	done
+	design_comment
+	v=$(version_of)
+}
+design_round() {
+	put orchestrator agent "見直しの種類: $1"$'\n'"確認するコミット: ${design_sha}"$'\n'"返事を待つロール: [@a](mention://agent/code-reviewer) [@b](mention://agent/security-reviewer)${2:+$'\n'設計の版: $2}"
+	round_id=comment-$sequence
+}
+reply() {
+	put "$1" agent "返事の回: ${round_id}"$'\n'"確認したコミット: ${design_sha}"$'\n'"$2 demo-$1-test: 結果"$'\n'"設計への指摘: $3"
+}
+passed() {
+	approve "設計の確認: 通った ${approval_role} ${design_sha}"$'\n'"条件の版: ${v}"
+	design_comment "$table" '条件の変更: なし'
+}
+expect_same() { expect "$1" 0 "条件の照合: 同じ ${v}" condition-check; }
+expect_finding() { expect "$1" 2 "条件の照合: 頼み直す（直近の設計の確認$2" condition-check; }
+
+round_setup
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+reply security-reviewer ✅ なし
+passed
+expect_same '直近の設計の確認がすべて通る'
+echo 'PASS condition-check: 直近の設計の回がすべて ✅ なら、条件の照合を続ける'
+
+for mark in ⚠️ ❌; do
+	for flag in あり なし; do
+		round_setup
+		design_round 設計の見直し "$design_sha"
+		reply code-reviewer "$mark" "$flag"
+		reply security-reviewer ✅ なし
+		passed
+		expect_finding "設計の見直しの ${mark}（設計への指摘: ${flag}）" 'に指摘がある: code-reviewer'
+	done
+done
+round_setup
+passed
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+reply security-reviewer ⚠️ あり
+expect_finding '承認より後の回の指摘' 'に指摘がある: '
+round_setup
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ❌ あり
+reply security-reviewer ✅ なし
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+reply security-reviewer ✅ なし
+passed
+expect_same '指摘のある回より後の回がすべて通る'
+echo 'PASS condition-check: 直近の設計の回に指摘があれば、承認の前後によらず終了 2 で頼み直す'
+
+for version in "$design_sha" ''; do
+	round_setup
+	design_round '設計と PR の見直し' "$version"
+	reply code-reviewer ❌ なし
+	reply security-reviewer ✅ なし
+	passed
+	expect_same "設計と PR の見直し（バージョン: ${version:-なし}）のコードだけの指摘"
+	round_setup
+	design_round '設計と PR の見直し' "$version"
+	reply code-reviewer ❌ あり
+	reply security-reviewer ✅ なし
+	passed
+	expect_finding "設計と PR の見直し（バージョン: ${version:-なし}）の設計への指摘" 'に指摘がある: '
+done
+echo 'PASS condition-check: 設計と PR の見直しは、バージョンの有無によらず、設計への指摘がある結果だけで頼み直す'
+
+round_setup
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+passed
+expect_finding '返事がない' 'の返事がない: '
+round_setup
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+put security-reviewer agent "返事の回: ${round_id}"$'\n'"確認したコミット: ${design_sha}"
+passed
+expect_finding '結果が読めない' 'の返事の結果が読めない: '
+round_setup
+design_round 設計の見直し "$design_sha"
+reply code-reviewer ✅ なし
+put other agent "返事の回: ${round_id}"$'\n'"確認したコミット: ${design_sha}"$'\n''✅ demo-security-test: 結果'$'\n''設計への指摘: なし'
+passed
+expect_finding '別の作者の結果は数えない' 'の返事がない: '
+round_setup
+put orchestrator agent "見直しの種類: 設計の見直し"$'\n'"確認するコミット: ${design_sha}"
+passed
+expect_finding '返事を待つロールのない設計の回' 'の回を認められない: '
+round_setup
+passed
+put other agent "見直しの種類: 設計の見直し"$'\n''返事を待つロール: [@a](mention://agent/code-reviewer)'
+expect_same 'リーダーでない作者の設計の回は読まない'
+echo 'PASS condition-check: 直近の設計の回の結果を読めなければ終了 2、リーダーでない作者の回は読まない'

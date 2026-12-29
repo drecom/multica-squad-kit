@@ -148,6 +148,56 @@ expect_merged
 [[ $(posted_body) != *'data-squad-card="list"'* ]] || fail "前の結果の指摘が載った: $(posted_body)"
 echo 'PASS review-next-decide-design: 前のバージョンのまとめの行は読まず、前の結果の指摘を載せない'
 
+rework_round() {
+	local id=$1 version=$2
+	shift 2
+	add "$id" orchestrator "見直しの種類: 設計と PR の見直し${nl}確認するコミット: ${sha}${nl}返事を待つロール: $(mentions "$@")${version:+${nl}設計の版: ${version}}"
+}
+
+reviewed "$v1"
+design_results design-1 ✅ ✅
+rework_round rework-1 '' code-reviewer security-reviewer
+result rework-1 code-reviewer ❌ "$sha" あり 設計
+approve "$roles_both" "$v1"
+code_review_passed
+expect_merged
+expect_design_row
+reset
+no_principal
+base_round
+rework_round rework-1 '' code-reviewer
+approve "$roles_both" "$v1"
+code_review_passed
+expect_merged
+expect_design_row
+echo 'PASS review-next-decide-design: 設計のバージョンのない設計と PR の見直しは、設計の確認の回と数えない'
+
+reviewed "$v1"
+design_results design-1 ⚠️ ✅
+rework_round rework-1 '' code-reviewer
+result rework-1 code-reviewer ✅ "$sha" なし コード
+approve "$roles_both" "$v1"
+code_review_passed
+expect_leader '設計への指摘: あり（設計の確認の code-reviewer）'
+echo 'PASS review-next-decide-design: バージョンのない手戻りの見直しの前の設計の確認に、同じバージョンの指摘があれば止まる'
+
+for flag in 'なし merge' 'あり stop'; do
+	read -r design outcome <<<"$flag"
+	reviewed "$v1"
+	rework_round rework-1 "$v1" code-reviewer security-reviewer
+	result rework-1 code-reviewer ⚠️ "$sha" "$design" 指摘
+	result rework-1 security-reviewer ✅ "$sha" なし 指摘
+	approve "$roles_both" "$v1"
+	code_review_passed
+	if [[ $outcome == merge ]]; then
+		expect_merged
+		expect_design_row
+	else
+		expect_leader '設計への指摘: あり（設計の確認の code-reviewer）'
+	fi
+done
+echo 'PASS review-next-decide-design: バージョンのある設計と PR の見直しでは、設計への指摘がある結果だけで止まる'
+
 scale_comments=${REVIEW_NEXT_TEST_SCALE_COMMENTS:-60}
 scale_bytes=${REVIEW_NEXT_TEST_SCALE_BYTES:-60000}
 scale_rounds=${REVIEW_NEXT_TEST_SCALE_ROUNDS:-20}

@@ -879,6 +879,10 @@ if failed:
         stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
+for entry in (item["entry"] for item in kept_entries):
+    if not matches(entry["result"], round_comment):
+        stop(f"残した指摘が前のコミットの結果（{role_key(entry)}: {entry['reply']['id']}）", True)
+
 def mark_icon(result):
     return "❌" if result["mark"] == "ng" else "⚠️"
 
@@ -1008,6 +1012,10 @@ def design_review_findings():
         comment for comment in comments
         if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id
         and round_kind(comment) == "design" and order[id(comment)] < order[id(approved)]
+        and not (
+            (field(comment, "見直しの種類:") or "").startswith("設計と PR の見直し")
+            and not any(line.startswith("設計の版:") for line in lines_of(comment))
+        )
     ]
     if not asked:
         return [{"name": "設計の確認", "result": "passed"}]
@@ -1036,7 +1044,7 @@ def design_review_findings():
     for entry in got:
         mark = entry["result"]["mark"]
         if has_findings(mark):
-            if approved_version is None or version_of(entry["round"]) == approved_version:
+            if design_has_findings(mark, entry["result"]["design"], field(entry["round"], "見直しの種類:")) and (approved_version is None or version_of(entry["round"]) == approved_version):
                 unresolved.append(role_key(entry))
         elif mark == "ok":
             passed_names.append(review_name(entry))

@@ -1852,6 +1852,24 @@ def approved_design():
     return version.group(1)
 
 
+def check_design_round():
+    found = load("judge.json").get("design_round")
+    if found is None:
+        return
+    if not found["ok"]:
+        raise Stop("直近の設計の確認の回を認められない: " + str(found["reason"]))
+    names = {value.get("id"): key for key, value in roster.get("roles", {}).items()}
+    for wanted, label in (
+        (lambda entry: entry["finding"], "直近の設計の確認に指摘がある"),
+        (lambda entry: entry["state"] == "unreturned", "直近の設計の確認の返事がない"),
+        (lambda entry: entry["state"] == "unreadable", "直近の設計の確認の返事の結果が読めない"),
+        (lambda entry: entry["state"] == "unexecuted", "直近の設計の確認が検証スキル未記入で未実行"),
+    ):
+        picked = [names.get(entry["role"], entry["role"]) for entry in found["replies"] if wanted(entry)]
+        if picked:
+            raise Stop(label + ": " + "、".join(picked))
+
+
 def check():
     if load("marked.json") is True:
         raise Stop("ラベル 重要 がある")
@@ -1871,6 +1889,7 @@ def check():
     now = current_version()
     if now != found.group(1):
         raise Stop("条件の版が設計の確認のときと違う（確認のとき " + found.group(1) + "、今 " + now + "）")
+    check_design_round()
     return now
 
 

@@ -481,3 +481,48 @@ newest=$(last_id)
 run round-1
 expect_leader "残した ❌ の照合を待つ（code-reviewer: ${newest}）"
 echo 'PASS review-next-decide-keep: 同じ必須の件数でも指摘が変わると前の指示は移らない'
+
+warn_findings=$'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。影響: なし'
+inherited_round() {
+	add "$1" orchestrator "確認するコミット: ${sha}${nl}返事を待つロール: $(mention "$2")${nl}観点: $2（テスト）${nl}頼み直さない観点: $3${nl}対象の PR: ${pr_url}${nl}レビューの回: 再確認"
+}
+inherited_keep() {
+	add pr-made orchestrator "PR を作りました ${pr_url}" ""
+	review_round round-1 "$old" code-reviewer qa
+	result round-1 code-reviewer "$1" "$old" なし 結果 "$warn_findings"
+	cr=$(last_id)
+	result round-1 qa ✅ "$old" なし
+	human_instruction human-1-ok
+	keep_line keep-1 "$cr" human-1-ok
+	inherited_round round-2 qa "code-reviewer ${old}"
+	result round-2 qa ✅ "$sha" なし
+}
+asked_again() {
+	inherited_round round-3 code-reviewer "qa ${sha}"
+	result round-3 code-reviewer "$1" "$sha" なし 結果 "$warn_findings"
+	cr=$(last_id)
+	keep_line keep-2 "$cr" human-1-ok
+}
+
+for case_spec in 'principal ❌' 'none ⚠️'; do
+	read -r roster mark <<<"$case_spec"
+	reset
+	if [[ $roster == none ]]; then
+		set_roster orchestrator code-reviewer qa
+	else
+		set_principal_pick claude-principal
+	fi
+	inherited_keep "$mark"
+	run round-2
+	expect_leader "残した指摘が前のコミットの結果（code-reviewer: ${cr}）"
+	expect_no_calls pick-calls
+	asked_again "$mark"
+	run round-3
+	expect_status 0
+	if [[ $roster == none ]]; then
+		[[ $(head -n 1 "$test_dir/out") == '次の依頼: マージの依頼' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
+	else
+		[[ $(posted_body) == '見直しの種類: 最終レビュー'* ]] || fail "最終レビューの依頼でない: $(<"$test_dir/out")"
+	fi
+done
+echo 'PASS review-next-decide-keep: 前のコミットから引き継いだ結果を残すと止まり、今のコミットの結果を残すと進む'

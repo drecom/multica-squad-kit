@@ -3288,6 +3288,10 @@ def has_findings(mark):
     return mark in ("ng", "warn")
 
 
+def design_has_findings(mark, design, kind):
+    return has_findings(mark) and (design or not (kind or "").startswith("設計と PR の見直し"))
+
+
 def review_result_matches_commit(result, commit):
     token = hex_token(result["commit"])
     return token is not None and (commit or "").lower().startswith(token.lower())
@@ -5076,13 +5080,26 @@ def reply_entries(r):
         elif result is None:
             entry.update(state="unreadable", gaps=result_gaps(lines, r))
         else:
-            entry.update(state="read", mark=result["mark"], commit=result["commit"])
+            entry.update(state="read", mark=result["mark"], commit=result["commit"], design=result["design"])
     return entries
 
 
 def latest_round():
     found = [i for i in sequence if parsed[i]["agent"] and recognize(i)[0]]
     return found[-1] if found else None
+
+
+def latest_design_round():
+    found = [i for i in sequence if parsed[i]["agent"] and parsed[i]["author"] in leaders and round_kind(i) == "design"]
+    if not found:
+        return None
+    ok, why, _ = recognize(found[-1])
+    kind = field(found[-1], "見直しの種類:")
+    replies = [
+        {**entry, "finding": entry["state"] == "read" and design_has_findings(entry["mark"], entry["design"], kind)}
+        for entry in (reply_entries(found[-1]) if ok else [])
+    ]
+    return {"ok": ok, "reason": why, "replies": replies}
 
 
 DESIGN_VERSION_LINE = re.compile(r"設計の版: ([0-9a-f]{12})")
@@ -5316,6 +5333,7 @@ elif mode == "analyze":
         "lines": lines, "raw": raw, "control_records": records,
         "keeps": keeps,
         "replies": reply_entries(target) if target in parsed else [],
+        "design_round": latest_design_round(),
         "uncounted": uncounted_list(latest_round()),
         "fixed_heads": list(FIXED_LINE_HEADS),
     })
