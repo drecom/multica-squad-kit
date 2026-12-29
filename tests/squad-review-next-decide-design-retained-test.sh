@@ -14,6 +14,17 @@ expect_merged() {
 	expect_status 0
 	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
 }
+run_after_redo() {
+	second_round
+	all_ok round-2 "$sha2" code-reviewer qa
+	run round-2
+}
+keep_last_result() {
+	local target
+	target=$(jq -r '.[-1].id' "$test_dir/comments.json")
+	add "human-$target" human-1 'この指摘は直さず残してください'
+	add "keep-$target" orchestrator "残す指摘: $target 指示: human-$target"
+}
 request_body() {
 	local count=$1 index=1 body id number
 	shift
@@ -38,9 +49,7 @@ result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator "$(request_body 1 "$(reply_id code-reviewer round-1)")"
 add bundle-handled designer '設計への指摘の扱い: 1 変えない'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-second_round
-all_ok round-2 "$sha2" code-reviewer qa
-run round-2
+run_after_redo
 expect_merged
 expect_merge_detail '推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
 [[ $(posted_body) == *'コード</th><td>指摘 1 件（下の 1）'* ]] || fail '前の結果の群と番号がない'
@@ -68,6 +77,7 @@ add bundle-handled designer '設計への指摘の扱い: 1 変えない'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
 second_round
 result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_one"
+keep_last_result
 result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged
@@ -99,7 +109,7 @@ for scene in fence quote indent; do
 	indent) record=$'  設計への指摘のまとめ: 依頼 1 件\n  設計への指摘のまとめ: 済み 1 件' ;;
 	esac
 	add bundle-fake orchestrator "$record"
-	run round-1
+	run_after_redo
 	expect_merged
 	echo "PASS review-next-decide-retained: 設計への指摘のまとめの行が $scene の中にあるときは読まない"
 done
@@ -109,7 +119,7 @@ base_round
 result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
 result round-1 qa ✅ "$sha" なし
 add bundle-real orchestrator $'設計への指摘のまとめ: 依頼 1 件\n```\nコード\n```\n設計への指摘のまとめ: 済み 1 件'
-run round-1
+run_after_redo
 expect_leader '設計への指摘のまとめの扱いを待つ'
 echo 'PASS review-next-decide-retained: 囲みの外の行は読む。同じコメントの依頼と済みは、扱いを待つ'
 reset
@@ -119,7 +129,7 @@ result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list_one"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator $'設計への指摘のまとめ: 依頼 1 件\n```\nコード\n```'
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-run round-1
+run_after_redo
 expect_merged
 echo 'PASS review-next-decide-retained: 依頼より後の別のコメントの済みで完了する'
 
@@ -134,6 +144,7 @@ add bundle-handled designer $'設計への指摘の扱い: 1 変えない\n設�
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 2 件'
 second_round
 result round-2 code-reviewer ⚠️ "$sha2" なし 結果 "$list_b"
+keep_last_result
 result round-2 qa ✅ "$sha2" なし
 run round-2
 expect_merged

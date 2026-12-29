@@ -99,3 +99,20 @@ add path-normal orchestrator 'フロー: 通常'
 run round-1
 expect_posted 最終レビュー "$(final_request_body 'PR の差分全体')"
 echo 'PASS review-next-decide: 短縮フローだけ最終レビューを飛ばし、重要が付いた短縮フローは止め、通常フローでは頼む'
+
+reset
+ok_round
+final_round final-1 "$sha" round-1
+result final-1 claude-principal ⚠️ "$sha" なし
+run final-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位のロールの ⚠️ が修正でない: $(<"$test_dir/out")"
+grep -q '直す指摘: claude-principal（' <<<"$(posted_body)" || fail "直す指摘が最上位のロールでない: $(posted_body)"
+reset
+ok_round
+final_round final-1 "$sha" older
+result final-1 claude-principal ⚠️ "$sha" なし
+run round-1
+expect_leader '⚠️ の結果がある'
+expect_no_calls pick-calls
+echo 'PASS review-next-decide: 最終レビューの ⚠️ は修正の依頼を書き、マージの依頼を書かない'

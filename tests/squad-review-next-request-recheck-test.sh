@@ -9,7 +9,7 @@ add_comment() {
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
 }
 reason='変えたファイル 1 件が対応に当たった（プロジェクト 0 件・既定 1 件）'
-reason_redo='2 回目から選び直した。前の回が ❌・読めない・返事なし: code-reviewer'
+reason_redo='2 回目から選び直した。前の回が ❌・⚠️・読めない・返事なし: code-reviewer'
 reason_diff='2 回目から選び直した。直しの差分が対応に当たるか、差分を読めない: code-reviewer'
 expect_state_calls() {
 	[[ $(<"$test_dir/state-calls") == "$1" ]] || fail "state-calls が違う。期待: $1 実際: $(<"$test_dir/state-calls")"
@@ -60,7 +60,7 @@ add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@qa](mentio
 add_comment decide 2026-11-10T12:02:00Z '返事の待ち: 次の依頼を決めます' qa
 add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: review' qa
 run
-expect_request 'code-reviewer、qa' '2 回目から選び直した。前の回が ❌・読めない・返事なし: qa。前の回で選ばなかった観点が PR 全体の対応に当たる: code-reviewer' '' 再確認
+expect_request 'code-reviewer、qa' '2 回目から選び直した。前の回が ❌・⚠️・読めない・返事なし: qa。前の回で選ばなかった観点が PR 全体の対応に当たる: code-reviewer' '' 再確認
 echo 'PASS review-next: 頼まれた回の決める実行が書いた修正の依頼も再確認にする'
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
 add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }

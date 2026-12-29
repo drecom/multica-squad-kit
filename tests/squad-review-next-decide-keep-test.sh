@@ -53,18 +53,78 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
+qa=$(last_id)
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
-
-
+keep_line keep-2 "$qa" human-1-ok
 run round-1
 expect_merge_posted "$(merge_body round-1 "$sha" "$conf_line" '❌ demo-code-reviewer-test: 結果' '⚠️ demo-qa-test: 結果')"
 expect_merge_detail '人間の指示で ❌ を残した'
+expect_merge_detail '人間の指示で ⚠️ を残した'
 expect_merge_numbered_detail 1 '必須: a.js:3 値がずれる'
 expect_merge_numbered_detail 2 '必須: b.js:9 落ちる'
 expect_merge_numbered_detail 1 '推奨: c.js:1 名前。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: なし'
 [[ $(posted_body) == *'指摘 2 件（下の 1〜2）'* && $(posted_body) == *'指摘 1 件（下の 1）'* ]] || fail '指摘の数と番号が表にない'
-echo 'PASS review-next-decide-keep: 残した ❌ の明細 2 件と ⚠️ の明細 1 件を一覧に置く'
+echo 'PASS review-next-decide-keep: 人間が残した ❌ の明細 2 件と ⚠️ の明細 1 件を一覧に置く'
+
+fix_body() {
+	printf '%s PR の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$1" "$2" "$3" "$pr_url"
+}
+warn_round() {
+	reset
+	base_round
+	result round-1 code-reviewer ✅ "$sha" なし
+	result round-1 qa ⚠️ "$sha" なし 結果 "${1-$'指摘の一覧: 1 件\n- 1. 推奨: c.js:1 名前。影響: なし'}"
+	qa=$(last_id)
+}
+
+warn_round
+run round-1
+expect_posted 修正 "$(fix_body "$(mention claude-fixer)" 1 'qa')"
+warn_round
+human_instruction human-1-ok
+add by-reviewer code-reviewer "残す指摘: $qa 指示: human-1-ok"
+run round-1
+expect_posted 修正 "$(fix_body "$(mention claude-fixer)" 1 'qa')"
+warn_round
+add agent-instruction code-reviewer '直さず残してください'
+keep_line keep-1 "$qa" agent-instruction
+run round-1
+expect_leader '残す指摘: の指示が、このタスクの人間のコメントでない（qa: agent-instruction）'
+echo 'PASS review-next-decide-keep: ⚠️ は、リーダーの行と人間のコメントの指示がそろわなければ残さない'
+
+warn_round 明細なし
+human_instruction human-1-ok
+keep_line keep-1 "$qa" human-1-ok
+run round-1
+expect_leader "指摘の一覧を読めない（qa: ${qa}）"
+echo 'PASS review-next-decide-keep: 残した ⚠️ の明細を読めなければ止まる'
+
+reset
+ok_round
+final_round final-1 "$sha" older
+result final-1 claude-principal ⚠️ "$sha" なし
+fr=$(last_id)
+human_instruction human-1-ok
+keep_line keep-1 "$fr" human-1-ok
+run round-1
+expect_leader '⚠️ の結果がある'
+echo 'PASS review-next-decide-keep: 最終レビューの ⚠️ は行で外せない'
+
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
+cr=$(last_id)
+result round-1 qa ⚠️ "$sha" なし
+set_principal_pick claude-principal
+human_instruction human-1-ok
+keep_line keep-1 "$cr" human-1-ok
+add final-1 orchestrator "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
+result final-1 claude-principal ✅ "$sha" なし
+run final-1
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 修正\n依頼: posted-comment' && $(posted_body) == *'直す指摘: qa（'* ]] || fail "残していない ⚠️ を修正へ回していない: $(<"$test_dir/out")"
+echo 'PASS review-next-decide-keep: 最終レビューの依頼の後でも、残していない ⚠️ は修正へ回す'
 
 reset
 base_round

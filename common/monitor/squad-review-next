@@ -772,15 +772,16 @@ def mention_role(role_id):
 
 
 keep_change = "最終レビューの依頼と残した ❌ が合わない。結果と指示の再確認が要る"
-review_ng = {
+review_found = {
     entry["reply"]["id"]: entry for entry in results
-    if entry["result"]["mark"] == "ng" and round_kind(entry["round"]) == "review"
+    if has_findings(entry["result"]["mark"]) and round_kind(entry["round"]) == "review"
 }
 final_snapshot = finals.get(round_id, {}).get("kept", [])
 
 
 def snapshot_matches(snapshot):
-    return {item["id"] for item in snapshot} == set(review_ng)
+    required = {key for key, entry in review_found.items() if entry["result"]["mark"] == "ng"}
+    return required <= {item["id"] for item in snapshot} <= set(review_found)
 
 
 def snapshot_current(snapshot):
@@ -818,24 +819,24 @@ if kind == "final":
 else:
     latest = {}
     for line in keep_records:
-        entry = review_ng.get(line["target"])
+        entry = review_found.get(line["target"])
         if entry is not None and order[id(by_id[line["id"]])] > order[id(entry["reply"])]:
             latest[line["target"]] = line
         elif order[id(by_id[line["id"]])] > order[id(round_comment)]:
             print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
-    for target, entry in review_ng.items():
+    for target, entry in review_found.items():
         line = latest.get(target)
         if line is None:
             continue
         if not line["valid"]:
             stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {line['instruction']}）", True)
         kept_replies.append({"id": target, "instruction": line["instruction"]})
-kept_entries = [{"entry": review_ng[item["id"]], "instruction": item["instruction"]} for item in kept_replies]
+kept_entries = [{"entry": review_found[item["id"]], "instruction": item["instruction"]} for item in kept_replies]
 kept_ids = {id(item["entry"]) for item in kept_entries}
 
 flagged = [
     key_of.get(entry["id"], entry["id"]) for entry in results
-    if entry["result"]["design"] and (judge["short_path"] or (entry["result"]["mark"] == "ng" and id(entry) not in kept_ids))
+    if entry["result"]["design"] and (judge["short_path"] or (has_findings(entry["result"]["mark"]) and id(entry) not in kept_ids))
 ]
 if flagged:
     stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
@@ -848,14 +849,14 @@ def previous_keep(entry):
         candidate["id"] for candidate in replies_after(entry["round"], entry["id"])
         if order[id(candidate)] < order[id(reply)]
         and (result := parse_result(lines_of(candidate), entry["round"]["id"])) is not None
-        and result["mark"] == "ng" and matches(result, entry["round"])
+        and has_findings(result["mark"]) and matches(result, entry["round"])
     }
     return any(line["valid"] and line["target"] in previous
                and order[id(by_id[line["id"]])] > order[id(by_id[line["target"]])]
                for line in keep_records)
 
 
-failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
+failed = [entry for entry in results if has_findings(entry["result"]["mark"]) and id(entry) not in kept_ids]
 for entry in failed:
     if round_kind(entry["round"]) == "review" and previous_keep(entry):
         stop(f"残した ❌ の照合を待つ（{role_key(entry)}: {entry['reply']['id']}）", True)
@@ -874,6 +875,10 @@ if failed:
         stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
     emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
 
+def mark_icon(result):
+    return "❌" if result["mark"] == "ng" else "⚠️"
+
+
 def final_pending(round_of):
     ids = waited(round_of)
     if not ids:
@@ -890,10 +895,10 @@ def final_pending(round_of):
             return f"返事の結果が読めない: {name}{gap_note(result_gaps(lines_of(reply), round_of.get('id')))}"
         if not matches(result, round_of):
             return f"確認したコミットが合わない: {name}"
-        if result["mark"] == "ng":
+        if has_findings(result["mark"]):
             if result["design"]:
                 return f"設計への指摘: あり（{name}）"
-            return f"❌ の結果がある（{name}）"
+            return f"{mark_icon(result)} の結果がある（{name}）"
     return None
 
 
@@ -953,6 +958,10 @@ def detail_items(entry, reason):
     stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
 
 
+def kept_detail_items(entry):
+    return detail_items(entry, "残した ❌ の明細がない" if entry["result"]["mark"] == "ng" else "指摘の一覧を読めない")
+
+
 def kept_row(name, items, preexisting=0):
     return {"name": name, "result": "decide", "scope": "kept", "items": items, "preexisting": preexisting}
 
@@ -966,8 +975,10 @@ def review_rows(entries, rollup):
         found = PRE_COUNT.search(result["line"])
         preexisting = int(found[1]) if found else 0
         if id(entry) in kept_ids:
-            items = detail_items(entry, "残した ❌ の明細がない")
-            rows.append(kept_row(name, [{"text": "人間の指示で ❌ を残した"}, *items], preexisting))
+            items = kept_detail_items(entry)
+            if result["mark"] == "warn":
+                seen.update((name, item["text"]) for item in items)
+            rows.append(kept_row(name, [{"text": f"人間の指示で {mark_icon(result)} を残した"}, *items], preexisting))
         elif result["mark"] == "warn":
             items = detail_items(entry, "指摘の一覧を読めない")
             seen.update((name, item["text"]) for item in items)
@@ -1234,7 +1245,7 @@ def minor_skip():
 
 for entry in results:
     if id(entry) in kept_ids:
-        detail_items(entry, "残した ❌ の明細がない")
+        kept_detail_items(entry)
     elif entry["result"]["mark"] == "warn":
         detail_items(entry, "指摘の一覧を読めない")
 design_review_findings()
@@ -1561,7 +1572,7 @@ select_again() {
 		fi
 	else
 		reason='2 回目から選び直した。'
-		((${#redo_keys[@]} == 0)) || reason+="前の回が ❌・読めない・返事なし: $(join_keys "${redo_keys[@]}")。"
+		((${#redo_keys[@]} == 0)) || reason+="前の回が ❌・⚠️・読めない・返事なし: $(join_keys "${redo_keys[@]}")。"
 		((${#diff_keys[@]} == 0)) || reason+="直しの差分が対応に当たるか、差分を読めない: $(join_keys "${diff_keys[@]}")。"
 		((${#wide_keys[@]} == 0)) || reason+="前の回で選ばなかった観点が PR 全体の対応に当たる: $(join_keys "${wide_keys[@]}")。"
 		reason=${reason%。}
@@ -2785,11 +2796,11 @@ decide() {
 		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
 		body="$work/fix-body.md"
-		printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
+		printf '%s PR の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
 			"$mention" "$fix_records" "$fix_roles" "$PR_URL" >"$body"
 		if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
 			role_id=$(jq -er --arg key "$PICK_ROLE" '.roles[$key].id' <<<"$roster") || dfail '修正のロールの ID を読めない'
-			printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n%s\n直す指摘: %s\n' \
+			printf '[@修正担当](mention://agent/%s) 指摘を直してください。前の回の返事とタスクの PR を確認してください。\n%s\n直す指摘: %s\n' \
 				"$role_id" "$fix_records" "$fix_roles" >"$body"
 			if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
 				fix_count=$(jq -r '.roles | length' <<<"$res")

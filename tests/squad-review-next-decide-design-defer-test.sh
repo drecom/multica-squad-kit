@@ -5,9 +5,6 @@ source "$(dirname "$0")/review-next-decide-common.sh"
 sha2=89abcdef0123456789abcdef0123456789abcdef
 list=$'指摘の一覧: 1 件\n- 1. 推奨: a.js。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 表示順が限られる'
 waiting_reason='設計への指摘のまとめの扱いを待つ'
-fix_body() {
-	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention "$1")" "$2" "$3" "$pr_url"
-}
 expect_reason_is() {
 	expect_leader "$1"
 	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $1" ]] || fail "理由が違う: $(<"$test_dir/out")"
@@ -29,9 +26,9 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_posted 修正 "$(fix_body claude-fixer 1 'code-reviewer')"
-expect_calls pick-calls 'pick test-issue fix --round round-1'
-echo 'PASS review-next-decide: ⚠️ の設計への指摘は、同じ回の ❌ のコードの指摘の修正の依頼を止めない'
+expect_reason_is '設計への指摘: あり（qa）'
+expect_no_calls pick-calls
+echo 'PASS review-next-decide: ⚠️ の設計への指摘は、同じ回の ❌ のコードの指摘があっても止まる'
 
 reset
 base_round
@@ -39,15 +36,16 @@ result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 set_principal_pick claude-principal
 run round-1
-expect_posted 最終レビュー "$(final_request_body 'PR の差分全体' claude-principal)"
+expect_reason_is '設計への指摘: あり（qa）'
+expect_no_calls pick-calls
 reset
 no_principal
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_merge_requested
-echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最終レビューの依頼へ進み、最上位のロールがなければマージの依頼へ進む'
+expect_reason_is '設計への指摘: あり（qa）'
+echo 'PASS review-next-decide: ⚠️ の設計への指摘だけの回は、最上位のロールがあってもなくても止まる'
 
 reset
 set_merge_roster
@@ -55,9 +53,9 @@ ok_round
 final_round final-1 "$sha" older
 result final-1 claude-principal ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_merge_requested
+expect_leader '設計への指摘: あり'
 expect_no_calls pick-calls
-echo 'PASS review-next-decide: 最終レビューの ⚠️ の設計への指摘は、理由を添えてマージの依頼へ進む'
+echo 'PASS review-next-decide: 最終レビューの ⚠️ の設計への指摘は止まる'
 
 reset
 no_principal
@@ -76,10 +74,12 @@ base_round
 result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request orchestrator '設計への指摘のまとめ: 依頼 1 件'
-run round-1
+second_round
+all_ok round-2 "$sha2" code-reviewer qa
+run round-2
 expect_reason_is "$waiting_reason"
 add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
-run round-1
+run round-2
 expect_merge_requested
 echo 'PASS review-next-decide: 依頼の行だけなら扱いを待ち、済みの行があればマージの依頼へ進む'
 
@@ -94,7 +94,7 @@ second_round
 result round-2 code-reviewer ✅ "$sha2" なし
 result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
-expect_merge_requested
+expect_reason_is '設計への指摘: あり（qa）'
 reset
 no_principal
 base_round
@@ -105,8 +105,8 @@ second_round
 result round-2 code-reviewer ✅ "$sha2" なし
 result round-2 qa ⚠️ "$sha2" あり 結果 "$list"
 run round-2
-expect_reason_is "$waiting_reason"
-echo 'PASS review-next-decide: 済みの行より後の新しい ⚠️ の設計への指摘は、新しいまとめに回さない'
+expect_reason_is '設計への指摘: あり（qa）'
+echo 'PASS review-next-decide: 今の回の ⚠️ の設計への指摘は、前の回のまとめの済みの行があってもなくても止まる'
 
 reset
 no_principal
@@ -115,12 +115,14 @@ result round-1 code-reviewer ⚠️ "$sha" あり 結果 "$list"
 result round-1 qa ✅ "$sha" なし
 add bundle-request claude-implementer '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done claude-implementer '設計への指摘のまとめ: 済み 1 件'
-run round-1
+second_round
+all_ok round-2 "$sha2" code-reviewer qa
+run round-2
 expect_merge_requested
 add bundle-request-2 orchestrator '設計への指摘のまとめ: 依頼 1 件'
 add bundle-done-2 orchestrator '設計への指摘のまとめ: 済み 1 件'
 jq 'map(if .id == "bundle-request-2" or .id == "bundle-done-2" then .author_type = "member" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new" && mv "$test_dir/comments.new" "$test_dir/comments.json"
-run round-1
+run round-2
 expect_merge_requested
 echo 'PASS review-next-decide: リーダー以外と、エージェントでない作者の依頼と済みの行は読まない'
 
@@ -129,7 +131,7 @@ base_round
 result round-1 code-reviewer ❌ "$sha" あり
 result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 run round-1
-expect_reason_is '設計への指摘: あり（code-reviewer）'
+expect_reason_is '設計への指摘: あり（code-reviewer、qa）'
 expect_no_calls pick-calls
 reset
 no_principal
@@ -139,4 +141,4 @@ result round-1 qa ⚠️ "$sha" あり 結果 "$list"
 add path orchestrator 'フロー: 短縮'
 run round-1
 expect_reason_is '設計への指摘: あり（qa）'
-echo 'PASS review-next-decide: ❌ の設計への指摘と、短縮フローの設計への指摘は止まる'
+echo 'PASS review-next-decide: ❌ と ⚠️ の設計への指摘と、短縮フローの設計への指摘は止まる'

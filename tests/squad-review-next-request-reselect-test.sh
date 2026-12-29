@@ -31,7 +31,7 @@ carry() {
 	for line in "$@"; do out+="${out:+$'\n'}頼み直さない観点: $line $prev_sha"; done
 	printf '%s' "$out"
 }
-redo_head='2 回目から選び直した。前の回が ❌・読めない・返事なし: '
+redo_head='2 回目から選び直した。前の回が ❌・⚠️・読めない・返事なし: '
 range_line="見る範囲: ${prev_sha}..${sha}"
 
 reset
@@ -128,7 +128,7 @@ for broken in compare-fail diverged files-cut no-files redo-commit; do
 	run
 	expect_status 0
 	if [[ $broken == redo-commit ]]; then
-		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
+		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・⚠️・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
 			|| fail "コミットが合わない結果の扱いが違う: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
 	else
 		jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer、qa（2 回目から選び直した。直しの差分が対応に当たるか、差分を読めない: code-reviewer、ux-reviewer、qa）' \
@@ -151,7 +151,7 @@ add_fix_round
 set_diff_files docs/run.md
 run
 expect_status 0
-jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
+jq -rs '.[0].body' "$test_dir/posted.jsonl" | grep -qxF '観点: code-reviewer、ux-reviewer（2 回目から選び直した。前の回が ❌・⚠️・読めない・返事なし: ux-reviewer。直しの差分が対応に当たるか、差分を読めない: code-reviewer）' \
 	|| fail "ほかのロールの返事を数えた: $(jq -rs '.[0].body' "$test_dir/posted.jsonl")"
 echo 'PASS review-next: 観点のロールの返事でないコメントは、前の回の結果に数えない'
 
@@ -200,6 +200,5 @@ add_result ux-reviewer ⚠️ 2026-11-10T12:03:00Z
 add_result qa ✅ 2026-11-10T12:04:00Z
 add_fix_round
 run
-EXPECT_CARRY=$(carry ux-reviewer qa) expect_request code-reviewer "${redo_head}code-reviewer" '' 再確認 "$range_line"
-grep -qxF "頼み直さない観点: ux-reviewer $prev_sha" <<<"$(jq -rs '.[0].body' "$test_dir/posted.jsonl")" || fail "⚠️ の観点を頼み直さない観点の行にしていない"
-echo 'PASS review-next: 前の回が ⚠️ の観点も、直しの差分が対応に当たらなければ頼み直さず、頼み直さない観点の行を置く'
+EXPECT_CARRY=$(carry qa) expect_request 'code-reviewer、ux-reviewer' "${redo_head}code-reviewer、ux-reviewer" '' 再確認 "$range_line"
+echo 'PASS review-next: 前の回が ⚠️ の観点は、直しの差分が対応に当たらなくても頼み直す'

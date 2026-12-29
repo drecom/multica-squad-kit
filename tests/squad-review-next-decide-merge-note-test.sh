@@ -25,6 +25,9 @@ for spec in 'code-reviewer 3' 'qa 2' 'security-reviewer 2'; do
 	findings=$(printf '指摘の一覧: %s 件\n' "$count"
 		for number in $(seq "$count"); do printf -- '- %s. 推奨: %s-%s。影響: 調査の結果\n' "$number" "$role" "$number"; done)
 	result round-1 "$role" ⚠️ "$sha" なし 結果 "$findings"
+	target=$(jq -r '.[-1].id' "$test_dir/comments.json")
+	add "human-$role" human-1 'この指摘は直さず残してください'
+	add "keep-$role" orchestrator "残す指摘: $target 指示: human-$role"
 done
 notes=$(printf '## 注意\n'
 	for number in $(seq 12); do printf -- '- マージ前に作業 %02d を行う\n' "$number"; done)
@@ -38,4 +41,4 @@ done
 for number in $(seq 12); do expect_merge_detail "$(printf 'マージ前に作業 %02d を行う' "$number")"; done
 [[ $(posted_body) != *'続きは'* ]] || fail '一覧の文が途切れた'
 jq -e 'all(.args[]; . != "--attachment")' "$test_dir/posted.jsonl" >/dev/null || fail 'マージの依頼に添付がある'
-echo 'PASS review-next-decide: 3 ロール 7 件の指摘と PR の注意全 12 項目が一覧にあり、添付を付けない'
+echo 'PASS review-next-decide: 人間が残した 3 ロール 7 件の指摘と PR の注意全 12 項目が一覧にあり、添付を付けない'

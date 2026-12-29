@@ -3284,6 +3284,10 @@ def parse_result(lines, wanted_round):
     }
 
 
+def has_findings(mark):
+    return mark in ("ng", "warn")
+
+
 def review_result_matches_commit(result, commit):
     token = hex_token(result["commit"])
     return token is not None and (commit or "").lower().startswith(token.lower())
@@ -4866,7 +4870,7 @@ def last_results():
             entry = {"redo": True, "commit": None, "round": pos[key]}
             reply = latest.get(role)
             result = parse_result(parsed[reply["id"]]["placed"], key) if reply is not None else None
-            if result and result["mark"] != "ng" and re.fullmatch(r"[0-9a-fA-F]{40}", commit or "") and review_result_matches_commit(result, commit):
+            if result and not has_findings(result["mark"]) and re.fullmatch(r"[0-9a-fA-F]{40}", commit or "") and review_result_matches_commit(result, commit):
                 entry = {"redo": False, "commit": commit.lower(), "round": pos[key]}
             found[role] = entry
     return found
@@ -5026,7 +5030,7 @@ def final_keeps(request, records):
                 or not parsed[target]["agent"] or parsed[target]["author"] not in waited(reply_round)):
             continue
         result = parse_result(parsed[target]["placed"], reply_round)
-        if result and result["mark"] == "ng" and review_result_matches_commit(result, field(reply_round, "確認するコミット:")):
+        if result and has_findings(result["mark"]) and review_result_matches_commit(result, field(reply_round, "確認するコミット:")):
             verified[target] = {"id": target, "instruction": instruction}
     return list(verified.values())
 
@@ -5250,7 +5254,7 @@ def final_origin():
     if not entries:
         return None
     for entry in entries:
-        if entry["state"] != "read" or entry["mark"] == "ng" or not review_result_matches_commit(entry, commit):
+        if entry["state"] != "read" or has_findings(entry["mark"]) or not review_result_matches_commit(entry, commit):
             return None
     return {"round": found[-1], "commit": commit.lower()}
 

@@ -4,7 +4,7 @@ source "$(dirname "$0")/review-next-decide-common.sh"
 reset
 
 fix_body() {
-	printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$1" "$2" "$3" "$pr_url"
+	printf '%s PR の指摘を直してください。\n前の回: round-1\n修正の依頼: %s 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$1" "$2" "$3" "$pr_url"
 }
 
 reset
@@ -15,6 +15,27 @@ run round-1
 expect_posted 修正 "$(fix_body "$(mention claude-fixer)" 1 'code-reviewer、qa')"
 expect_calls pick-calls 'pick test-issue fix --round round-1'
 expect_no_calls watch-calls
+for warned in code-reviewer qa; do
+	reset
+	base_round
+	for role in code-reviewer qa; do
+		if [[ $role == "$warned" ]]; then mark=⚠️; else mark=✅; fi
+		result round-1 "$role" "$mark" "$sha" なし
+	done
+	run round-1
+	expect_posted 修正 "$(fix_body "$(mention claude-fixer)" 1 "$warned")"
+	expect_calls pick-calls 'pick test-issue fix --round round-1'
+done
+echo 'PASS review-next-decide: ⚠️ だけの回は修正の依頼を書き、E2E の ⚠️ も同じ'
+reset
+base_round
+add fix-1 orchestrator $'修正の依頼: 1 回目\n前の回: older-1'
+result round-1 code-reviewer ⚠️ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_leader '修正の依頼が 2 回目から'
+expect_no_calls pick-calls
+echo 'PASS review-next-decide: ⚠️ だけの修正も回数に数える'
 reset
 set_roster orchestrator code-reviewer qa
 base_round
@@ -168,7 +189,7 @@ while read -r roles names url form; do
 		;;
 	short)
 		expect_status 0
-		expected=$(printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s' "$reply_uuid" "$keys")
+		expected=$(printf '[@修正担当](mention://agent/%s) 指摘を直してください。前の回の返事とタスクの PR を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s' "$reply_uuid" "$keys")
 		expect_posted 修正 "$expected"
 		;;
 	stop)

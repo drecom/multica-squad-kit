@@ -67,7 +67,7 @@ for mark in ❌ ⚠️; do
 	set_principal_roster "${all_roles[@]}"
 	add_origin_rounds "$mark"
 	run
-	if [[ $mark == ❌ ]]; then expect_minor ''; else expect_minor "$(minor_line)"; fi
+	expect_minor ''
 done
 reset
 set_principal_roster "${all_roles[@]}"
@@ -86,7 +86,7 @@ add_origin_rounds
 add_comment final-result-other 2026-11-10T12:04:30Z $'/note\n✅ claude-principal: 結果\n設計への指摘: なし\n返事の回: final\n確認したコミット: bbbbbbbbbbbbbbbb' claude-principal
 run
 expect_minor ''
-echo 'PASS review-next: request は、最終レビューに ❌ か、返事がないか、確認したコミットが合わない結果があれば起点を決めず、軽微の判定の範囲を置かない'
+echo 'PASS review-next: request は、最終レビューに ❌ か ⚠️ があるか、返事がないか、確認したコミットが合わない結果があれば起点を決めず、軽微の判定の範囲を置かない'
 
 second_sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 reset

@@ -51,7 +51,7 @@ not_skipped() {
 	[[ $(posted_body) != *'最終レビューの省略:'* ]] || fail "${name}: 省略の行がある"
 	[[ $(posted_body) == *"確認するコミット: ${2}"* ]] || fail "${name}: 最終レビューの確認するコミットが違う: $(posted_body)"
 }
-for case_name in 軽微でない 行なし 形が違う 別の起点 '別の head' 種類が違う 種類の重複 '行が 2 つ' 別のロール 最新でない 重要 '最後の最終が ❌'; do
+for case_name in 軽微でない 行なし 形が違う 別の起点 '別の head' 種類が違う 種類の重複 '行が 2 つ' 別のロール 最新でない 重要 '最後の最終が ❌' '最後の最終が ⚠️'; do
 	reset
 	setup_final
 	case $case_name in
@@ -82,13 +82,20 @@ for case_name in 軽微でない 行なし 形が違う 別の起点 '別の hea
 		final_round final-1 "$sha" round-1
 		result final-1 claude-principal ❌ "$sha" あり
 		minor_round round-2 "$new" "$(judge_line "$sha" "$new" コメント)" ;;
+	'最後の最終が ⚠️')
+		reset
+		set_merge_roster
+		ok_round
+		final_round final-1 "$sha" round-1
+		result final-1 claude-principal ⚠️ "$sha" なし
+		minor_round round-2 "$new" "$(judge_line "$sha" "$new" コメント)" ;;
 	esac
 	run round-2
 	[[ $case_name != 最新でない ]] || run round-3
 	not_skipped "$case_name" "$new"
 	[[ $case_name != 最新でない ]] || new=1111111111111111111111111111111111111111
 done
-echo 'PASS review-next-decide-final-skip: 軽微でない・行がない・形が違う・起点か head が違う・別のロール・最新でない・重要・最後の最終が ❌ のとき、最終レビューを頼む'
+echo 'PASS review-next-decide-final-skip: 軽微でない・行がない・形が違う・起点か head が違う・別のロール・最新でない・重要・最後の最終が ❌ か ⚠️ のとき、最終レビューを頼む'
 
 reset
 setup_final
