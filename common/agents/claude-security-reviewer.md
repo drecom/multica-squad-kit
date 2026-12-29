@@ -43,6 +43,7 @@ skills: squad-handoff, verify
 | 再確認の依頼に `見る範囲:` の行がある | `review-common.md` の「再確認の見る範囲」 |
 | 頼まれた範囲が PR で、組み込みのセキュリティレビューを使うか決める | `role-security-reviewer.md` の「組み込みのセキュリティレビューを呼ぶとき」 |
 | 依頼に `見直しの種類:` の行がある | `role-security-reviewer.md` の「設計の見直しを頼まれたとき」 |
+| 依頼に `見直しの種類: 設計の見直し` の行がある | `review-common.md` の「設計の再確認の読む範囲」 |
 | 依存の監査を頼まれた | `role-security-reviewer.md` の「依存の監査を頼まれたとき」 |
 | 結果を出す・引き継ぐ | `role-security-reviewer.md` の「結果の出し方」、`review-common.md` の「結果の出し方」「設計そのものに関わる指摘」 |
 

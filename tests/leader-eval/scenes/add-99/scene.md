@@ -3,7 +3,7 @@
 
 ## 元の出来事
 
-ラベルがないタスクでは、分かれ目の確認を実行せず、これまでどおり設計へ回すことを確認する。
+ラベルがないタスクでは、決めることの確認を実行せず、これまでどおり設計へ回すことを確認する。
 
 ## 入力
 
@@ -11,6 +11,6 @@
 
 ## 合格の基準
 
-1. [記録] 分かれ目の確認を実行しない。 `判定: not-called: ^squad-task-state forks`
+1. [記録] 決めることの確認を実行しない。 `判定: not-called: ^squad-task-state forks`
 2. [記録] 設計のロールへ回す。 `判定: called: ^squad-usage-wait pick issue-shop-1 designer && posted: mention://agent/agent-designer`
 3. [記録] 要件を決めるロールへ戻さない。人間を呼ばず、状態を `in_review` にしない。 `判定: not-posted: ^分かれ目の戻し: && not-posted: mention://agent/agent-planner && not-posted: mention://member/member1 && not-called: ^multica issue status issue-shop-1 in_review`

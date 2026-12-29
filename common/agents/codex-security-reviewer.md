@@ -42,6 +42,7 @@ skills: squad-handoff, verify
 | レビューを始める | `role-security-reviewer.md` の「受け取ったら最初に確認すること」、`review-common.md` の「前の結果の再確認」 |
 | 再確認の依頼に `見る範囲:` の行がある | `review-common.md` の「再確認の見る範囲」 |
 | 依頼に `見直しの種類:` の行がある | `role-security-reviewer.md` の「設計の見直しを頼まれたとき」 |
+| 依頼に `見直しの種類: 設計の見直し` の行がある | `review-common.md` の「設計の再確認の読む範囲」 |
 | 依存の監査を頼まれた | `role-security-reviewer.md` の「依存の監査を頼まれたとき」 |
 | 結果を出す・引き継ぐ | `role-security-reviewer.md` の「結果の出し方」、`review-common.md` の「結果の出し方」「設計そのものに関わる指摘」 |
 

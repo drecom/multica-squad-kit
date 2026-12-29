@@ -12,7 +12,7 @@ UNLINKED_LIMIT_HOURS=72
 UNLINKED_MAX_FIRES=100
 
 usage() {
-	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | condition-version <タスク> | condition-check <タスク> | fold <タスク> --before <時刻>' >&2
+	echo '使い方: squad-pr-watch link-check <タスク> [<きっかけのコメント>] | conflicts <タスク> [--leader <リーダーの ID>] | conflicts-check <タスク> | update-branch <タスク> <PR の URL> <head> [--rule <起きた規則>] [--leader <リーダーの ID>] | base-only <タスク> <PR の URL> <head> <照合先の値>... | ci <タスク> <監視ロールの ID> <きっかけのコメント> [--leader <リーダーの ID>] | ci-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-now <タスク> <リーダーの ID> <きっかけのコメント> <監視ロールの ID> [--full-head] | ci-held <タスク> <きっかけのコメント> | unlinked <タスク> <きっかけのコメント> <監視ロールの ID> [--leader <リーダーの ID>] | unlinked-check <タスク> <リーダーの ID> <監視ロールの ID> | ci-wait <タスク> <リーダー> <きっかけのコメント> [<起きた規則>] [--expect-checks[=<head>]] | ci-wait-clear <タスク> | design-version <タスク> | design-diff <タスク> <依頼の設計の版> [<前の設計の版>] | condition-version <タスク> | condition-check <タスク> | fold <タスク> --before <時刻>' >&2
 	exit 2
 }
 
@@ -1431,61 +1431,174 @@ pr_repository_allowed() {
 	[[ -f $2 ]] && grep -qxiF -- "$1" "$2"
 }
 
-design_version() {
-	local issue=$1 task data repo number body version cmd
-	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
-	for cmd in jq python3 multica gh; do
-		command -v "$cmd" >/dev/null 2>&1 || { design_version_stop "${cmd} が見つからない"; return 1; }
-	done
-	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { design_version_stop 'タスクを読めない'; return 1; }
-	data=$(pr_url_data "$task") || { design_version_stop 'タスクの欄を読めない'; return 1; }
-	if [[ $(jq -r .state <<<"$data") != valid ]]; then
-		design_version_stop "$(jq -r .reason <<<"$data")"
-		return 1
-	fi
-	repo=$(jq -r '.url | split("/") | "\(.[3])/\(.[4])"' <<<"$data")
-	number=$(jq -r '.url | split("/")[6]' <<<"$data")
-	if ! pr_repository_allowed "$repo" "$allowed_file"; then
-		design_version_stop 'PR のリポジトリがプロジェクトのリポジトリの一覧にない'
-		return 1
-	fi
-	body=$(squad_cli_read gh-pr-body "$number" "$repo" 2>/dev/null) || { design_version_stop 'PR の本文を読めない'; return 1; }
-	version=$(python3 -I -c '
+DESIGN_PY='
+import difflib
 import hashlib
 import json
 import sys
 
-lines = [x.rstrip() for x in json.load(sys.stdin)["body"].replace("\r\n", "\n").split("\n")]
-fence = ""
-outside = []
-for line in lines:
-    stripped = line.lstrip(" ")
-    if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
-        mark = stripped[:3]
-        run = len(stripped) - len(stripped.lstrip(mark[0]))
-        if not fence:
-            fence = mark[0] * run
-            outside.append(False)
-            continue
-        if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
-            fence = ""
-            outside.append(False)
-            continue
-    outside.append(not fence)
-start = next((i for i, line in enumerate(lines) if outside[i] and line == "## 設計"), None)
-if start is None:
-    sys.exit(3)
-section = []
-for i in range(start, len(lines)):
-    line = lines[i]
-    if section and outside[i] and (line == "### 変更の一覧" or line.startswith("## ")):
-        break
-    section.append(line)
-while section and section[-1] == "":
-    section.pop()
-print(hashlib.sha256("\n".join(section).encode("utf-8")).hexdigest()[:12])
-' <<<"$body") || { design_version_stop '本文に ## 設計 の行がない'; return 1; }
+
+def outside(lines):
+    fence = ""
+    flags = []
+    for line in lines:
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) <= 3 and stripped[:3] in ("```", "~~~"):
+            mark = stripped[:3]
+            run = len(stripped) - len(stripped.lstrip(mark[0]))
+            if not fence:
+                fence = mark[0] * run
+                flags.append(False)
+                continue
+            if mark[0] == fence[0] and run >= len(fence) and stripped.strip(mark[0]) == "":
+                fence = ""
+                flags.append(False)
+                continue
+        flags.append(not fence)
+    return flags
+
+
+def section(text, with_list, original=False):
+    source = (text or "").replace("\r\n", "\n").split("\n")
+    lines = [x.rstrip() for x in source]
+    flags = outside(lines)
+    start = next((i for i, line in enumerate(lines) if flags[i] and line == "## 設計"), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines):
+        line = lines[end]
+        if flags[end] and ((not with_list and line == "### 変更の一覧") or line.startswith("## ")):
+            break
+        end += 1
+    while end > start and lines[end - 1] == "":
+        end -= 1
+    return (source if original else lines)[start:end]
+
+
+def version(text):
+    lines = section(text, False)
+    if lines is None:
+        return None
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12]
+
+
+mode = sys.argv[1]
+if mode == "diff":
+    with open(sys.argv[3], encoding="utf-8") as handle:
+        body = json.load(handle)["body"]
+    edits = []
+    for path in sys.argv[4:]:
+        with open(path, encoding="utf-8") as handle:
+            edits.extend(node["diff"] for node in json.load(handle)["data"]["repository"]["pullRequest"]["userContentEdits"]["nodes"])
+    current = section(body, False)
+    if current is None:
+        sys.exit(3)
+    for edit in edits:
+        if edit is not None and version(edit) == sys.argv[2]:
+            for line in difflib.unified_diff(section(edit, False), current, "前の設計", "今の設計", lineterm=""):
+                print(line)
+            sys.exit(0)
+    sys.exit(4)
+data = json.load(sys.stdin)
+if mode == "version":
+    found = version(data["body"])
+    if found is None:
+        sys.exit(3)
+    print(found)
+else:
+    lines = section(data["body"], True, original=True)
+    if lines is None:
+        sys.exit(3)
+    print("\n".join(lines))
+'
+
+DESIGN_REASON=''
+DESIGN_REPO=''
+DESIGN_NUMBER=''
+DESIGN_BODY=''
+
+design_load_pr() {
+	local issue=$1 task data cmd
+	local allowed_file=${SQUAD_KIT_ALLOWED_REPOS:-$HOME/.multica-agent/allowed-repos}
+	for cmd in jq python3 multica gh; do
+		command -v "$cmd" >/dev/null 2>&1 || { DESIGN_REASON="${cmd} が見つからない"; return 1; }
+	done
+	task=$(squad_cli_read issue-get "$issue" 2>/dev/null) || { DESIGN_REASON='タスクを読めない'; return 1; }
+	data=$(pr_url_data "$task") || { DESIGN_REASON='タスクの欄を読めない'; return 1; }
+	if [[ $(jq -r .state <<<"$data") != valid ]]; then
+		DESIGN_REASON=$(jq -r .reason <<<"$data")
+		return 1
+	fi
+	DESIGN_REPO=$(jq -r '.url | split("/") | "\(.[3])/\(.[4])"' <<<"$data")
+	DESIGN_NUMBER=$(jq -r '.url | split("/")[6]' <<<"$data")
+	if ! pr_repository_allowed "$DESIGN_REPO" "$allowed_file"; then
+		DESIGN_REASON='PR のリポジトリがプロジェクトのリポジトリの一覧にない'
+		return 1
+	fi
+	DESIGN_BODY=$(squad_cli_read gh-pr-body "$DESIGN_NUMBER" "$DESIGN_REPO" 2>/dev/null) || { DESIGN_REASON='PR の本文を読めない'; return 1; }
+}
+
+design_version() {
+	local version
+	design_load_pr "$1" || { design_version_stop "$DESIGN_REASON"; return 1; }
+	version=$(python3 -I -c "$DESIGN_PY" version <<<"$DESIGN_BODY") || { design_version_stop '本文に ## 設計 の行がない'; return 1; }
 	printf '設計の版: %s\n' "$version"
+}
+
+design_diff_stop() {
+	printf '設計の差分: 読めない（%s）\n' "$1" >&2
+	return 1
+}
+
+DESIGN_EDITS_PAGES=10
+
+design_diff() {
+	local issue=$1 requested=$2 previous=${3-} current dir status=0 has_previous=$(($# >= 3))
+	[[ $requested =~ ^[0-9a-f]{12}$ ]] || { design_diff_stop '依頼の設計の版が 12 桁の 16 進数でない'; return 1; }
+	((! has_previous)) || [[ $previous =~ ^[0-9a-f]{12}$ ]] || { design_diff_stop '前の設計の版が 12 桁の 16 進数でない'; return 1; }
+	design_load_pr "$issue" || { design_diff_stop "$DESIGN_REASON"; return 1; }
+	current=$(python3 -I -c "$DESIGN_PY" version <<<"$DESIGN_BODY") || { design_diff_stop '本文に ## 設計 の行がない'; return 1; }
+	if [[ $current != "$requested" ]]; then
+		printf '設計の版が依頼と違う: 依頼 %s 今 %s\n' "$requested" "$current" >&2
+		return 3
+	fi
+	if ((! has_previous)); then
+		python3 -I -c "$DESIGN_PY" full <<<"$DESIGN_BODY" || { design_diff_stop '本文に ## 設計 の行がない'; return 1; }
+		return 0
+	fi
+	mkdir -p tmp
+	dir=$(mktemp -d "$PWD/tmp/design-diff.XXXXXX") || { design_diff_stop '作業のディレクトリを作れない'; return 1; }
+	design_diff_history "$previous" "$dir" || status=$?
+	rm -rf -- "$dir"
+	return "$status"
+}
+
+design_diff_history() {
+	local previous=$1 dir=$2 owner name page response result
+	local -a files=() after=()
+	owner=${DESIGN_REPO%%/*}
+	name=${DESIGN_REPO#*/}
+	printf '%s\n' "$DESIGN_BODY" >"$dir/body.json"
+	for ((page = 1; page <= DESIGN_EDITS_PAGES; page++)); do
+		response=$(printf '%s/page-%02d.json' "$dir" "$page")
+		squad_cli_read gh-pr-body-edits "owner=$owner" "name=$name" "number=$DESIGN_NUMBER" ${after[@]+"${after[@]}"} >"$response" 2>/dev/null || { design_diff_stop '本文の編集の履歴を読めない'; return 1; }
+		files+=("$response")
+		result=0
+		python3 -I -c "$DESIGN_PY" diff "$previous" "$dir/body.json" "${files[@]}" >"$dir/diff.txt" || result=$?
+		if ((result == 0)); then
+			cat "$dir/diff.txt"
+			return 0
+		fi
+		((result == 4)) || { design_diff_stop '本文の差分を作れない'; return 1; }
+		if [[ $(jq -r '.data.repository.pullRequest.userContentEdits.pageInfo.hasNextPage' "$response") != true ]]; then
+			design_diff_stop "前の設計の版 $previous が本文の編集の履歴にない"
+			return 1
+		fi
+		after=(-f "after=$(jq -r '.data.repository.pullRequest.userContentEdits.pageInfo.endCursor' "$response")")
+	done
+	design_diff_stop "前の設計の版 $previous が本文の編集の履歴の先頭 $DESIGN_EDITS_PAGES ページ（1 ページ 100 件）にない"
+	return 1
 }
 
 CONDITION_PY='
@@ -1900,6 +2013,10 @@ ci-wait-clear)
 design-version)
 	(($# == 2)) || usage
 	design_version "$2"
+	;;
+design-diff)
+	(($# == 3 || $# == 4)) || usage
+	design_diff "${@:2}"
 	;;
 condition-version)
 	(($# == 2)) || usage

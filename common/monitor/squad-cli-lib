@@ -5,6 +5,7 @@ SQUAD_READ_RANGE_REVIEW='読む範囲: レビューのロールは、対象の�
 SQUAD_READ_RANGE_REREVIEW='読む範囲: 見る範囲の差分とそれが触れるところ・自分の前の回の結果・修正の依頼・設計の確認が通ったコメントを読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_FINAL='読む範囲: 見る範囲の差分と、確認するコミットでのほかのロールの結果と実行の証拠と、前の最終レビューの結果と、照合した残した ❌ の結果と指示を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DESIGN='読む範囲: タスクの本文と、設計のロールが返したコメントと、PR の本文の `## 設計` と PR の差分を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
+SQUAD_READ_RANGE_DESIGN_RECHECK='読む範囲: 前の回からの設計の差分と、自分の前の回の結果と、前の回のあとの設計のロールのコメントを読む。差分で返せるのは ❌ だけで、✅ か ⚠️ を返すときは、返す前に PR の本文の `## 設計` の全体を読む。タスクと PR のコメントは、それらと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 SQUAD_READ_RANGE_DIAGNOSE_DESIGN='読む範囲: 続いた失敗の根拠と、根拠が挙げる箇所・ログ・差分と、PR の本文の `## 設計` の差分を読む。タスクと PR のコメントは、根拠が挙げたものと、この依頼のほかは読まない'
 SQUAD_FORMER_WAKE_MARKS='{"紐付いていない PR のマージ待ちの監視で起きました。":"紐付いていない PR のマージ待ちの\u898b\u5f35\u308aで起きました。","レビューと E2E の返事の待ちの監視で起きました。":"レビューと E2E の返事の待ちの\u898b\u5f35\u308aで起きました。","使用率の待ちの再開の予約で起きました。":"使用率の待ちの\u8d77\u3053\u3057で起きました。"}'
@@ -1891,6 +1892,65 @@ squad_cli_contracts() {
           "where": "true"
         }
       ]
+    },
+    "gh-pr-body-edits": {
+      "command": [
+        "gh",
+        "api",
+        "graphql",
+        "-f",
+        "query=query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){userContentEdits(first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{createdAt diff}}}}}",
+        "-f",
+        "{owner_field}",
+        "-f",
+        "{name_field}",
+        "-F",
+        "{number_field}"
+      ],
+      "shape": "object",
+      "capture": "manual",
+      "samples": [],
+      "fields": [
+        {
+          "path": "data.repository.pullRequest.userContentEdits.pageInfo.hasNextPage",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"boolean\""
+        },
+        {
+          "path": "data.repository.pullRequest.userContentEdits.pageInfo.endCursor",
+          "class": "required",
+          "nullable": true
+        },
+        {
+          "path": "data.repository.pullRequest.userContentEdits.nodes",
+          "class": "required",
+          "nullable": false,
+          "validate": "type == \"array\""
+        }
+      ],
+      "items": {
+        "path": [
+          "data",
+          "repository",
+          "pullRequest",
+          "userContentEdits",
+          "nodes"
+        ],
+        "fields": [
+          {
+            "path": "createdAt",
+            "class": "required",
+            "nullable": false
+          },
+          {
+            "path": "diff",
+            "class": "required",
+            "nullable": true,
+            "validate": "type == \"string\""
+          }
+        ]
+      }
     },
     "gh-pr-mergeable": {
       "command": [
@@ -5010,6 +5070,112 @@ def latest_round():
     return found[-1] if found else None
 
 
+DESIGN_VERSION_LINE = re.compile(r"設計の版: ([0-9a-f]{12})")
+DESIGN_READ_LINE = re.compile(r"設計を読んだ範囲: (?:全体 ([0-9a-f]{12})|差分 [0-9a-f]{12}\.\.([0-9a-f]{12})|差分と全体 [0-9a-f]{12}\.\.([0-9a-f]{12}))")
+
+
+def design_version_of(lines):
+    found = [line for line in lines if line.startswith("設計の版:")]
+    matched = DESIGN_VERSION_LINE.fullmatch(found[0]) if len(found) == 1 else None
+    return matched.group(1) if matched else None
+
+
+def confirmed_design_version(lines, version):
+    found = [line for line in lines if line.startswith("設計を読んだ範囲:")]
+    matched = DESIGN_READ_LINE.fullmatch(found[0]) if len(found) == 1 else None
+    seen = next((group for group in matched.groups() if group), None) if matched else None
+    return seen if seen is not None and seen == version else None
+
+
+def previous_design_round(leader, before=None):
+    earlier = sequence if before is None else sequence[:pos[before]]
+    found = [
+        i for i in earlier
+        if parsed[i]["agent"] and parsed[i]["author"] == leader and recognize(i)[0]
+        and (request_kind_value(parsed[i]["placed"]) or "").startswith("設計の見直し")
+    ]
+    return found[-1] if found else None
+
+
+def has_substitute_line(i):
+    leader = round_leader(i)
+    return any(has(j, "代わりのロール:") for j in sequence if retry_comment(j, i, leader))
+
+
+def design_recheck_state(leader, roles, request_lines, before=None):
+    previous = previous_design_round(leader, before)
+    if previous is None:
+        return "前の設計の見直しの回がない", None
+    if (
+        any(line.startswith("代わりのロール:") for line in request_lines)
+        or (before is not None and has_substitute_line(before))
+        or has_substitute_line(previous)
+    ):
+        return "代わりのロールの行がある", None
+    version = design_version_of(parsed[previous]["placed"])
+    if version is None:
+        return "前の回の依頼に設計の版の行がない", None
+    if not roles:
+        return "待つロールがない", None
+    entries = {entry["role"]: entry for entry in reply_entries(previous)}
+    confirmed = {}
+    for role in roles:
+        entry = entries.get(role)
+        if entry is None or entry["state"] != "read":
+            return f"前の回にロール {role} の結果がない", None
+        seen = confirmed_design_version(parsed[entry["comment"]]["placed"], version)
+        if seen is None:
+            return f"前の回のロール {role} の結果に確認した設計の版がない", None
+        confirmed[role] = seen
+    return None, {"round": previous, "version": version, "confirmed": confirmed}
+
+
+DESIGN_READ_FORMS = re.compile(
+    r"設計を読んだ範囲: (?:(全体|\u7248が違う) ([0-9a-f]{12})|(差分|差分と全体) ([0-9a-f]{12})\.\.([0-9a-f]{12}))"
+)
+
+
+def design_read_problem(request, role, result_lines, recheck_line):
+    if request not in parsed or not recognize(request)[0]:
+        return None
+    if not (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
+        return None
+    if role not in waited(request):
+        return "待つロールにいない"
+    found = [line for line in result_lines if line.startswith("設計を読んだ範囲:")]
+    if not found:
+        return "行がない"
+    if len(found) > 1:
+        return "行が 2 つ以上ある"
+    found_mark = mark_line(result_lines)
+    if found[0] == "設計を読んだ範囲: 読めない":
+        if found_mark is None or found_mark.group(1) != "❌":
+            return "読めないは ❌ のときだけ返せる"
+        return None
+    matched = DESIGN_READ_FORMS.fullmatch(found[0])
+    if not matched:
+        return "行の形が違う"
+    version = design_version_of(parsed[request]["placed"])
+    if version is None:
+        return "依頼に設計の版の行がない"
+    kind = matched.group(1) or matched.group(3)
+    seen = matched.group(2) or matched.group(5)
+    if seen != version:
+        return "今の設計の版が依頼の設計の版と違う"
+    if kind in ("差分", "\u7248が違う") and (found_mark is None or found_mark.group(1) != "❌"):
+        return f"{kind}は ❌ のときだけ返せる"
+    if kind in ("差分", "差分と全体"):
+        ranges = [line for line in parsed[request]["placed"] if line.startswith("読む範囲:")]
+        if ranges != [recheck_line]:
+            return "前の回からの差分で読む回でない"
+        reason, state = design_recheck_state(round_leader(request), waited(request), parsed[request]["placed"], request)
+        if reason:
+            return reason
+        if state["confirmed"][role] != matched.group(4):
+            return "前の設計の版が、前の回に確認した設計の版と違う"
+    return None
+
+
 def notice_problems(r, trigger=None):
     return [entry for entry in uncounted_list(r, trigger) if entry["kind"] != "info"]
 
@@ -5265,6 +5431,19 @@ elif mode == "read_range":
     elif not lines:
         print("読む範囲: の行がない。制御の行の最後に置く行: " + ranges[kind])
         sys.exit(1)
+    elif kind == "design" and lines == [ranges["design_recheck"]] and (value or "").startswith("設計の見直し"):
+        if not data.get("task"):
+            reason = "タスクが指定されていない"
+        else:
+            roles = []
+            for agent in mentioned_agents(round_line(placed)):
+                if agent not in roles:
+                    roles.append(agent)
+            executing = next(iter(leaders)) if len(leaders) == 1 else None
+            reason, _ = design_recheck_state(executing, roles, placed)
+        if reason:
+            print("読む範囲: 従わない（" + reason + "）。置き換える行: " + ranges["design"])
+            sys.exit(1)
     elif len(lines) > 1 or lines[0] != ranges[kind]:
         print("読む範囲: の行の文が違う。置き換える行: " + ranges[kind])
         sys.exit(1)
@@ -5278,6 +5457,7 @@ elif mode == "scope":
     request, role = args
     ranges = data["ranges"]
     reason = None
+    previous_version = None
     if request not in parsed:
         reason = "依頼がない"
     elif not recognize(request)[0]:
@@ -5293,6 +5473,10 @@ elif mode == "scope":
             reason = "行がない"
         elif len(lines) > 1:
             reason = "行が 2 つ以上ある"
+        elif lines[0] == ranges["design_recheck"] and (request_kind_value(parsed[request]["placed"]) or "").startswith("設計の見直し"):
+            reason, state = design_recheck_state(round_leader(request), waited(request), parsed[request]["placed"], request)
+            if state:
+                previous_version = state["confirmed"][role]
         elif lines[0] not in ranges.get(scope_kind(request), []):
             reason = "行の文が違う"
         elif scope_kind(request) == "review":
@@ -5312,6 +5496,8 @@ elif mode == "scope":
         print("読む範囲: 従わない（" + reason + "）")
         sys.exit(1)
     print("読む範囲: 従う")
+    if previous_version:
+        print("前の設計の版: " + previous_version)
     if scope_kind(request) == "final" and lines[0] == ranges["final"][0]:
         for kept in final_keeps(request, keep_records()):
             print(f"照合した ❌: {kept['id']} 指示: {kept['instruction']}")
@@ -5507,6 +5693,14 @@ elif mode == "check_report":
         print("欠けた行: " + "、".join(gaps))
         sys.exit(1)
     print("ok")
+elif mode == "check_design_read":
+    request, role = args
+    placed, _, _, _ = parse(data["body"])
+    problem = design_read_problem(request, role, placed, data["ranges"]["design_recheck"])
+    if problem:
+        print(f"欠けた行: 設計を読んだ範囲（{problem}）")
+        sys.exit(1)
+    print("ok")
 elif mode == "check_notice":
     squad_id, trigger = args
     record, reason = read_notice(trigger, squad_id, results_by_execution())
@@ -5655,10 +5849,11 @@ squad_cli_wakeups() {
 }
 
 squad_cli_read_range_check() {
-	jq -Rs --argjson qa "$1" \
+	local comments=${2:-null} leaders=${3:-[]}
+	jq -Rs --argjson qa "$1" --slurpfile comments <(printf '%s' "$comments") --argjson leaders "$leaders" \
 		--arg review "$SQUAD_READ_RANGE_REVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
-		--arg design "$SQUAD_READ_RANGE_DESIGN" \
-		'{body: ., qa: $qa, ranges: {review: $review, final: $final, design: $design}}' \
+		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
+		'{body: ., qa: $qa, task: ($comments[0] != null), comments: $comments[0], leaders: $leaders, ranges: {review: $review, final: $final, design: $design, design_recheck: $recheck}}' \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" read_range
 }
 
@@ -5668,9 +5863,18 @@ squad_cli_scope() {
 	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
 	jq -c --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" --arg review "$SQUAD_READ_RANGE_REVIEW" --arg rereview "$SQUAD_READ_RANGE_REREVIEW" --arg final "$SQUAD_READ_RANGE_FINAL" \
 		--arg design "$SQUAD_READ_RANGE_DESIGN" --arg both "$SQUAD_READ_RANGE_DIAGNOSE_DESIGN" \
-		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" \
-		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], diagnosis: [$diagnose]}}' <<<"$comments" \
+		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
+		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], design_recheck: $recheck, diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
+}
+
+squad_cli_check_design_read() {
+	local comments=$1 leaders=$2 request=$3 role=$4
+	local viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
+	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
+	jq -Rs --slurpfile comments <(printf '%s' "$comments") --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
+		'{body: ., comments: $comments[0], leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {design_recheck: $recheck}}' \
+		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_design_read "$request" "$role"
 }
 
 squad_cli_read_roster_for_caller() {

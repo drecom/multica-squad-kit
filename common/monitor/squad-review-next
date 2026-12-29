@@ -1360,7 +1360,7 @@ done
 usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット> [--rework-none]' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
-	echo '        squad-review-next check [--record] <本文のファイル>' >&2
+	echo '        squad-review-next check [--record] <本文のファイル> [<タスク>]' >&2
 	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
 	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
@@ -2434,7 +2434,7 @@ write_merge_body() {
 	"$script_dir/squad-card" merge - <"$work/merge-card.json" >"$work/merge-card.md" ||
 		stop_leader 'マージの依頼のカードを作れない'
 	{
-		printf '[@%s](mention://member/%s) レビューと確認が済みました。PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		printf '[@%s](mention://member/%s) レビューと確認が済んだ PR のマージを判断してください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		[[ -z $CI_LEAD_LINE ]] || printf '%s\n' "$CI_LEAD_LINE"
 		printf 'マージの依頼: %s\n' "$MERGE_HEAD"
 		printf '前の回: %s\n' "$round"
@@ -2551,39 +2551,44 @@ human_of_squad() {
 }
 
 human_call() {
-	local issue=$1 round=$2 wait_line=$3 work=$4 body id record reason resume linkfail paragraph='' card
+	local issue=$1 round=$2 wait_line=$3 work=$4 body id record='' resume guide linkfail paragraph='' card
 	human_of_squad
-	reason='「待つ」と「進める」は、このスクワッドのすべてのタスクに、上限に近い枠のリセット時刻（上限のエラーの記録があれば、その期限）まで効きます。'
 	resume='使用率を読み直す'
-	record=$(jq -Rr 'capture("上限のエラーの記録: (?<model>.+?) は (?<until>[0-9T:Z.+-]+) まで") | .model, .until' <<<"$wait_line" 2>/dev/null || true)
-	if [[ -n $record ]]; then
+	if [[ $wait_line == *'上限のエラーの記録: '* ]]; then
+		record=1
 		resume='上限のエラーの記録を外し、使用率を読み直す'
-		reason+="「進める」を選んでも、上限のエラーの記録がある ${record%%$'\n'*} のロールは ${record#*$'\n'} まで選びません。"
 	fi
 	if [[ $LINKED == false && $NO_INTEGRATION == false ]]; then
-		reason+="PR がタスクに紐付いていません。タスクの画面の PR の欄で ${PR_URL} を紐付けてください。"
+		guide="PR がタスクに紐付いていません。タスクの画面の PR の欄で ${PR_URL} を紐付けてください。"
 		linkfail=$(decide_py linkfail "$work") || dfail '紐付けの失敗の段落を読めない'
 		paragraph=$(jq -r '.paragraph // empty' <<<"$linkfail")
 		if [[ $(jq -r '.integration' <<<"$linkfail") == true ]]; then
-			reason+='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+			guide+='ワークスペースの設定のコードの画面で、作業先のリポジトリが GitHub 連携につながっていることを確認してください。連携がないと、タスクの画面からも紐付けられません。'
+		fi
+		if [[ -n $paragraph ]]; then
+			paragraph+=$'\n'"$guide"
+		else
+			paragraph="紐付けの失敗: $guide"
 		fi
 	fi
-	card=$(jq -cn --arg resume "$resume" --arg reason "$reason" '{
-		question: "利用枠の再開まで 24 時間を超えるとき、どう進めるか",
+	card=$(jq -cn --arg resume "$resume" --arg record "$record" '{
+		question: "再開まで待つか、進めるか",
 		index: 1, total: 1,
+		background: (["「待つ」「進める」は全タスクに効きます", "効くのは枠のリセットか記録の期限までです"]
+			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選びません"] end)),
 		options: [
 			{name: "待つ", content: "再開の時刻まで待つ", merit: "時刻が来ると自動で再開する", demerit: "再開までの待ちが通算 24 時間を超える"},
-			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達するとロールの実行が止まることがある"},
-			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "スクワッドの人間のメンバーが「利用枠を足した」だけを返事したときだけ効く"}
+			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達すると実行が止まることがある"},
+			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "人間のメンバーがこの語だけを返すと効く"}
 		],
-		reason: ("「待つ」と、実行途中に利用上限で止まるのを避けられます。" + $reason),
+		reason: ["途中で利用上限に達して止まるのを避けられる"],
 		replies: ["待つ", "進める", "利用枠を足した"]
 	}') || stop_leader '使用率の待ちのカードの入力を作れない'
 	card=$("$script_dir/squad-card" choice "$card") || stop_leader '使用率の待ちのカードを作れない'
 	mkdir -p tmp
 	body=$(mktemp tmp/squad-review-human.XXXXXX) || dfail '本文のファイルを作れない'
 	{
-		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えます。進め方を選んでください。\n' "$HUMAN_NAME" "$HUMAN_ID"
+		printf '[@%s](mention://member/%s) 再開の時刻まで待つと通算 24 時間を超えるため、進め方を選んでください。\n' "$HUMAN_NAME" "$HUMAN_ID"
 		printf '%s\n' "$wait_line"
 		printf '前の回: %s\n' "$round"
 		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"
@@ -3056,7 +3061,7 @@ diagnose() (
 )
 
 check_body() {
-	local file=$1 mode=${2:-} code=0 out leader squad roster qa
+	local file=$1 mode=${2:-} task=${3:-} code=0 out leader squad roster qa comments leaders text
 	if [[ ! -f $file || ! -r $file ]]; then
 		echo "本文のファイルを読めません: ${file}" >&2
 		exit 2
@@ -3080,12 +3085,19 @@ check_body() {
 	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
 	qa=$(jq -c '[.roles.qa.id, .roles["codex-qa"].id | values]' <<<"$roster") || exit 2
 	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
+	if [[ -n $task && $out == *'（タスクが指定されていない）'* ]]; then
+		comments=$(squad_cli_read issue-comments "$task") || exit 2
+		leaders=$(jq -c '[.leader]' <<<"$roster") || exit 2
+		code=0
+		out=$(squad_cli_read_range_check "$qa" "$comments" "$leaders" <"$file") || code=$?
+	fi
 	if ((code != 0)); then
 		printf '%s\n' "$out"
 		exit "$code"
 	fi
-	if grep -q '^対象の PR:' "$file" && ! grep -qx '見直しの種類: 設計の見直し' "$file" \
-		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
+	text=$(tr '\r' '\n' <"$file") || exit 2
+	if grep -q '^対象の PR:' <<<"$text" && ! grep -qx '見直しの種類: 設計の見直し' <<<"$text" \
+		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' <<<"$text"; then
 		echo '本文: レビュー前の検証の行がない'
 		exit 1
 	fi
@@ -3121,8 +3133,8 @@ check)
 	if (($# == 3)) && [[ $2 == --record ]]; then
 		check_body "$3" record
 	else
-		(($# == 2)) || usage
-		check_body "$2"
+		(($# == 2 || $# == 3)) || usage
+		check_body "$2" '' "${3-}"
 	fi
 	;;
 diagnose)

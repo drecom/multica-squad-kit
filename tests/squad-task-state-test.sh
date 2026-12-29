@@ -795,7 +795,7 @@ fork_case() {
 	[[ -z ${3-} ]] || printf '%s' "$3" >"$stub_dir/comments.json"
 	run forks "$TASK"
 	expect_status "$1" "$4"
-	[[ $out == "$5" ]] || fail "$4: 出力が違います: $out（期待 $5）"
+	[[ $out == "$5" ]] || fail "$4: 出力が違います: ${out}（期待 $5）"
 	expect_calls 'issue update' "$4: 本文を書かない" not
 	expect_calls 'issue edit-description' "$4: 本文を書かない" not
 	expect_calls 'issue comment add' "$4: コメントを投稿しない" not
@@ -803,36 +803,46 @@ fork_case() {
 HUMAN_COMMENTS=$(fork_comments <(fork_comment "$C1" member m-1 '2 つ目は B で') <(fork_comment "$C2" member m-2 '推奨で') <(fork_comment "$C3" agent a-1 '合意しました'))
 FORK_A=$'## 概要\n\n説明。\n\n## 要件\n\n- 通知する\n\n案の分かれ目: 失効日の扱い（合意: 翌日に失効）\n案の分かれ目: 通知の宛先（合意: 本人だけ）\n'
 FORK_NONE=$'## 要件\n\n- 通知する\n\n案の分かれ目: ない\n'
-GOOD=$'分かれ目の確認: 通る -'
+NEW_A=$'## 要件\n\n- 通知する\n\n決めること: 失効日の扱い（合意: 翌日に失効）\n決めること: 通知の宛先（合意: 本人だけ）\n'
+NEW_NONE=$'## 要件\n\n- 通知する\n\n決めること: ない\n'
+MIXED=$'## 要件\n\n- 通知する\n\n案の分かれ目: 失効日の扱い（合意: 翌日に失効）\n決めること: 通知の宛先（合意: 本人だけ）\n'
+GOOD=$'決めることの確認: 通る -'
 
-fork_case 1 $'## 要件\n\n- 通知する\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '分かれ目なし' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 $'## 要件\n\n- 通知する\n\n## 設計\n\n案の分かれ目: 外のセクション\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '要件のセクションの外の行' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 $'## 要件\n\n  案の分かれ目: 字下げ\n- 案の分かれ目: 箇条書き\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げと箇条書きの行' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 $'## 要件\n\n案の分かれ目:\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '値が空' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 $'## 要件\n\n案の分かれ目: 失効日の扱い\n案の分かれ目:  \n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '空の行が 1 つ混じる' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 $'## 要件\n\n```\n案の分かれ目: 引用の中\n```\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" 'コードの囲みの中の行' '分かれ目の確認: 戻す 記載がない'
-fork_case 1 '' "$HUMAN_COMMENTS" '本文が空' '分かれ目の確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n- 通知する\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '分かれ目なし' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n- 通知する\n\n## 設計\n\n案の分かれ目: 外のセクション\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '要件のセクションの外の行' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n  案の分かれ目: 字下げ\n- 案の分かれ目: 箇条書き\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げと箇条書きの行' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n案の分かれ目:\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '値が空' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n案の分かれ目: 失効日の扱い\n案の分かれ目:  \n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '空の行が 1 つ混じる' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n```\n案の分かれ目: 引用の中\n```\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" 'コードの囲みの中の行' '決めることの確認: 戻す 記載がない'
+fork_case 1 '' "$HUMAN_COMMENTS" '本文が空' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n決めること:\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '新しい語の値が空' '決めることの確認: 戻す 記載がない'
+fork_case 1 "${MIXED}"$'決めること:  \n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '混ざった本文に新しい語の空の行' '決めることの確認: 戻す 記載がない'
+fork_case 1 "${MIXED}"$'案の分かれ目:\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '混ざった本文に前の語の空の行' '決めることの確認: 戻す 記載がない'
+fork_case 1 $'## 要件\n\n- 通知する\n\n## 設計\n\n決めること: 外のセクション\n\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '要件のセクションの外の新しい語の行' '決めることの確認: 戻す 記載がない'
 
 fork_case 0 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" 'ない と人間のコメント 1 つ' "$GOOD"
+fork_case 0 "${NEW_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '新しい語の ない' "$GOOD"
+fork_case 0 "${NEW_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$HUMAN_COMMENTS" '新しい語の決めること 2 つ' "$GOOD"
+fork_case 0 "${MIXED}"$'\n合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '前の語と新しい語が混ざった本文' "$GOOD"
 fork_case 0 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$HUMAN_COMMENTS" '分かれ目 2 つと人間のコメント 2 つ' "$GOOD"
 fork_case 0 "${FORK_A}"$'\n合意の根拠: '"$C1, $C2"$'\n' "$HUMAN_COMMENTS" '根拠の区切りが , と空白' "$GOOD"
 fork_case 0 $'## 要件\r\n\r\n案の分かれ目: ない\r\n\r\n合意の根拠: '"$C1"$'\r\n' "$HUMAN_COMMENTS" '行末が CRLF' "$GOOD"
 fork_case 0 $'## 概要\n\n合意の根拠: '"$C1"$'\n\n## 要件\n\n案の分かれ目: ない\n\n## 設計\n' "$HUMAN_COMMENTS" '根拠の行が要件のセクションの外' "$GOOD"
 
-fork_case 1 "$FORK_NONE" "$HUMAN_COMMENTS" '根拠の行がない' '分かれ目の確認: 戻す 根拠の行がない'
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n合意の根拠: '"$C2"$'\n' "$HUMAN_COMMENTS" '根拠の行が 2 つ' '分かれ目の確認: 戻す 根拠の行がない'
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠:\n' "$HUMAN_COMMENTS" '根拠の ID が空' '分かれ目の確認: 戻す 根拠の行がない'
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠: 、 ,\n' "$HUMAN_COMMENTS" '根拠が区切りだけ' '分かれ目の確認: 戻す 根拠の行がない'
-fork_case 1 "${FORK_NONE}"$'\n  合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げした根拠の行' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "$FORK_NONE" "$HUMAN_COMMENTS" '根拠の行がない' '決めることの確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n合意の根拠: '"$C2"$'\n' "$HUMAN_COMMENTS" '根拠の行が 2 つ' '決めることの確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠:\n' "$HUMAN_COMMENTS" '根拠の ID が空' '決めることの確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: 、 ,\n' "$HUMAN_COMMENTS" '根拠が区切りだけ' '決めることの確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n  合意の根拠: '"$C1"$'\n' "$HUMAN_COMMENTS" '字下げした根拠の行' '決めることの確認: 戻す 根拠の行がない'
 
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C3"$'\n' "$HUMAN_COMMENTS" '根拠がエージェントのコメント' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C3"
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C3"$'\n' "$HUMAN_COMMENTS" '根拠がエージェントのコメント' "決めることの確認: 戻す 根拠が人間のコメントでない $C3"
 OUTSIDER=$(fork_comments <(fork_comment "$C1" member m-1 '返事') <(fork_comment "$C2" member m-9 '外の人の返事'))
-fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$OUTSIDER" '根拠の 2 つのうち 1 つがスクワッドの外の人' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C2"
+fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C2}"$'\n' "$OUTSIDER" '根拠の 2 つのうち 1 つがスクワッドの外の人' "決めることの確認: 戻す 根拠が人間のコメントでない $C2"
 AGENT_MEMBER=$(fork_comments <(fork_comment "$C1" member a-1 'メンバーの種類だが作者がエージェント'))
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$AGENT_MEMBER" '作者の種類が member でも ID が人間のメンバーにない' "分かれ目の確認: 戻す 根拠が人間のコメントでない $C1"
-fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C4"$'\n' "$HUMAN_COMMENTS" '根拠の ID がコメントにない' "分かれ目の確認: 戻す 根拠のコメントがない $C4"
-fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C4}"$'\n' "$HUMAN_COMMENTS" '根拠の 2 つのうち 1 つがコメントにない' "分かれ目の確認: 戻す 根拠のコメントがない $C4"
-fork_case 1 "${FORK_NONE}"$'\n```\n合意の根拠: '"$C1"$'\n```\n' "$HUMAN_COMMENTS" 'コードの囲みの中の根拠の行' '分かれ目の確認: 戻す 根拠の行がない'
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$AGENT_MEMBER" '作者の種類が member でも ID が人間のメンバーにない' "決めることの確認: 戻す 根拠が人間のコメントでない $C1"
+fork_case 1 "${FORK_NONE}"$'\n合意の根拠: '"$C4"$'\n' "$HUMAN_COMMENTS" '根拠の ID がコメントにない' "決めることの確認: 戻す 根拠のコメントがない $C4"
+fork_case 1 "${FORK_A}"$'\n合意の根拠: '"${C1}、${C4}"$'\n' "$HUMAN_COMMENTS" '根拠の 2 つのうち 1 つがコメントにない' "決めることの確認: 戻す 根拠のコメントがない $C4"
+fork_case 1 "${FORK_NONE}"$'\n```\n合意の根拠: '"$C1"$'\n```\n' "$HUMAN_COMMENTS" 'コードの囲みの中の根拠の行' '決めることの確認: 戻す 根拠の行がない'
 
 DISTRACT=$(fork_comments <(fork_comment "$C1" member m-1 '対象範囲をもう一度教えて' "$C4") <(fork_comment "$C2" member m-2 '別の話です' "$C3") <(fork_comment "$C3" agent a-1 '合意の問いです'))
 fork_case 0 "${FORK_NONE}"$'\n合意の根拠: '"$C1"$'\n' "$DISTRACT" '文面・返信先・ほかのコメントを読まない' "$GOOD"
@@ -842,7 +852,7 @@ jq '[.[] | .squad_id = "squad-2"]' "$stub_dir/members.json" >"$test_dir/members-
 cp "$test_dir/members-other.json" "$stub_dir/members.json"
 run forks "$TASK"
 expect_status 1 '別のスクワッドの人間のメンバーは数えない'
-[[ $out == "分かれ目の確認: 戻す 根拠が人間のコメントでない $C1" ]] || fail "別のスクワッドの人間のメンバーは数えない: 出力が違います: $out"
+[[ $out == "決めることの確認: 戻す 根拠が人間のコメントでない $C1" ]] || fail "別のスクワッドの人間のメンバーは数えない: 出力が違います: $out"
 reset "$FORK_NONE"$'\n合意の根拠: '"$C1"$'\n'
 touch "$stub_dir/no-squad"
 run forks "$TASK"
@@ -872,4 +882,4 @@ expect_status 2 'forks に --stage'
 run forks "$TASK" --turn agent
 expect_status 2 'forks に --turn'
 
-echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、分かれ目の記載と根拠が人間のコメントかだけを読み、引数を境界で拒む'
+echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、決めることの記載（前の語の行も）と根拠が人間のコメントかだけを読み、引数を境界で拒む'
