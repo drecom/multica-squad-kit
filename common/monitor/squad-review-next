@@ -2449,7 +2449,7 @@ read_separate_task() {
 	got=$(squad_cli_read issue-get "$identifier") || stop_unverified_task "${identifier} を読めない"
 	SEPARATE_NAME=$(jq -r '.identifier // empty' <<<"$got")
 	SEPARATE_ID=$(jq -r '.id // empty' <<<"$got")
-	SEPARATE_STATUS=$(jq -r '.status // empty' <<<"$got")
+	SEPARATE_STATUS=$(jq -r '.status_category // .status // empty' <<<"$got")
 	[[ -n $SEPARATE_NAME && -n $SEPARATE_ID && -n $SEPARATE_STATUS ]] || stop_unverified_task "${identifier} の状態を読めない"
 	SEPARATE_MISMATCH=''
 	if ! jq -e --arg leader "$leader" '.creator_type == "agent" and .creator_id == $leader' <<<"$got" >/dev/null; then

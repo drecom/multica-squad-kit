@@ -173,6 +173,14 @@ for closed in done cancelled; do
 done
 reset
 final_ok
+separate_task SHOP-12 done
+jq '.status = "released"' "$test_dir/issue-SHOP-12.json" >"$test_dir/updated.json"
+mv "$test_dir/updated.json" "$test_dir/issue-SHOP-12.json"
+record '別タスク SHOP-12'
+run final-1
+expect_separate_lines ''
+reset
+final_ok
 separate_task SHOP-12 todo someone-else
 record '別タスク SHOP-12'
 run final-1
