@@ -39,6 +39,7 @@ skills: squad-handoff, verify
 | 場面 | 読む所 |
 | --- | --- |
 | 見直しの依頼を受け取った | `role-principal.md` の「受け取ったら最初に確認すること」 |
+| 依頼に `見直しの種類: 設計の見直し` の行がある | `review-common.md` の「設計の再確認の読む範囲」 |
 | 結果を出す・引き継ぐ | `role-principal.md` の「結果の出し方」、`review-common.md` の「重大度の決め方」「結果の出し方」 |
 | 診断を返す（依頼に `診断の依頼:` の行がある、または診断だけの依頼） | `role-principal.md` の「診断で返すこと」 |
 

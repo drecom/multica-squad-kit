@@ -1356,7 +1356,7 @@ done
 usage() {
 	echo '使い方: squad-review-next request <タスク> <きっかけのコメント> <確認するコミット> [--rework-none]' >&2
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
-	echo '        squad-review-next check [--record] <本文のファイル>' >&2
+	echo '        squad-review-next check [--record] <本文のファイル> [<タスク>]' >&2
 	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
 	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
@@ -3048,7 +3048,7 @@ diagnose() (
 )
 
 check_body() {
-	local file=$1 mode=${2:-} code=0 out leader squad roster qa
+	local file=$1 mode=${2:-} task=${3:-} code=0 out leader squad roster qa comments leaders text
 	if [[ ! -f $file || ! -r $file ]]; then
 		echo "本文のファイルを読めません: ${file}" >&2
 		exit 2
@@ -3072,12 +3072,19 @@ check_body() {
 	roster=$(squad_cli_read_roster '' "$(jq -r .id <<<"$squad")") || exit 2
 	qa=$(jq -c '[.roles.qa.id // empty]' <<<"$roster") || exit 2
 	out=$(squad_cli_read_range_check "$qa" <"$file") || code=$?
+	if [[ -n $task && $out == *'（タスクが指定されていない）'* ]]; then
+		comments=$(squad_cli_read issue-comments "$task") || exit 2
+		leaders=$(jq -c '[.leader]' <<<"$roster") || exit 2
+		code=0
+		out=$(squad_cli_read_range_check "$qa" "$comments" "$leaders" <"$file") || code=$?
+	fi
 	if ((code != 0)); then
 		printf '%s\n' "$out"
 		exit "$code"
 	fi
-	if grep -q '^対象の PR:' "$file" && ! grep -qx '見直しの種類: 設計の見直し' "$file" \
-		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' "$file"; then
+	text=$(tr '\r' '\n' <"$file") || exit 2
+	if grep -q '^対象の PR:' <<<"$text" && ! grep -qx '見直しの種類: 設計の見直し' <<<"$text" \
+		&& ! grep -Eq '^レビュー前の検証: (定義なし$|通った https://github\.com/[^ ]+$)' <<<"$text"; then
 		echo '本文: レビュー前の検証の行がない'
 		exit 1
 	fi
@@ -3113,8 +3120,8 @@ check)
 	if (($# == 3)) && [[ $2 == --record ]]; then
 		check_body "$3" record
 	else
-		(($# == 2)) || usage
-		check_body "$2"
+		(($# == 2 || $# == 3)) || usage
+		check_body "$2" '' "${3-}"
 	fi
 	;;
 diagnose)
