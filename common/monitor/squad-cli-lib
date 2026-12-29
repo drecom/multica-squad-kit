@@ -4213,7 +4213,7 @@ FIXED_LINE_HEADS = (
     "レビューの回:", "頼む範囲:", "振り分け:", "前の結果:", "代わりのロール:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:", "頼み直さない観点:", "頼み直さなかった観点:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
-    "レビュー前の検証:", "設計への指摘:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
+    "レビュー前の検証:", "設計への指摘:", "確認の範囲:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:", "条件の版:", "条件の変更:",
     "組み直し:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
@@ -4268,9 +4268,14 @@ def read_lines(content, verdicts=None):
     return counted, uncounted
 
 
+PARENTHESIZED = r"（(?:[^（）]|（[^（）]*）)+）"
 HUMAN_OUTSIDE_LINE_HEADS = tuple(map(re.escape, FIXED_LINE_HEADS + (
     "コンフリクト:", "取り込み:", "head の取り込み:", "監視:", "致命的な問題:",
-))) + (r"CI(?: (?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40}|不明))?:", r"最終レビューなし（短縮フロー）\Z")
+))) + (r"CI(?: (?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40}|不明))?:", r"最終レビューなし（短縮フロー）\Z",
+       r"(?:止める実行|止めた実行): [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+       + PARENTHESIZED + r"\Z",
+       r"最後に push されたコミット: (?:[0-9a-fA-F]{7,40}|未確認" + PARENTHESIZED + r")\Z",
+       r"PR の紐付け: 未確認" + PARENTHESIZED + r"\Z")
 HUMAN_OUTSIDE_LINE = re.compile("|".join(HUMAN_OUTSIDE_LINE_HEADS))
 SQUADCLICOMMENTLEAFPY
 
@@ -4820,9 +4825,18 @@ def authorized_fixes(before=None):
     ]
 
 
-def reviewed_commit(fix):
+def reviewed_round(fix):
     round_id, _ = prev_of(fix)
-    if round_id in parsed and round_kind(round_id) == "review" and recognize(round_id)[0]:
+    if round_id in parsed and round_kind(round_id) == "review":
+        return round_id if recognize(round_id)[0] else None
+    leader = round_leader(fix)
+    return next((key for key in reversed(sequence[:pos[fix]])
+                 if round_kind(key) == "review" and recognize(key)[0] and round_leader(key) == leader), None)
+
+
+def reviewed_commit(fix):
+    round_id = reviewed_round(fix)
+    if round_id is not None:
         found = field(round_id, "確認するコミット:")
         if re.fullmatch(r"[0-9a-fA-F]{7,64}", found or "") and has(round_id, "返事を待つロール:"):
             return found
@@ -4830,7 +4844,7 @@ def reviewed_commit(fix):
 
 
 def reviewed_roles(fix):
-    round_id, _ = prev_of(fix)
+    round_id = reviewed_round(fix)
     commit = reviewed_commit(fix)
     if not commit:
         return []
@@ -5485,7 +5499,7 @@ elif mode == "scope":
                 reason = "見る範囲の行が 2 つ以上ある"
             elif seen:
                 found = re.fullmatch(r"見る範囲: ([0-9a-fA-F]{7,64})\.\.([0-9a-fA-F]{7,64})", seen[0])
-                fixes = authorized_fixes(request)
+                fixes = [key for key in authorized_fixes(request) if round_leader(key) == round_leader(request)]
                 before = reviewed_commit(fixes[-1]) if fixes else None
                 now = field(request, "確認するコミット:")
                 if not found or not before or not now or (found[1].lower(), found[2].lower()) != (before.lower(), now.lower()):
@@ -5931,7 +5945,7 @@ squad_cli_read_roster() {
 	jq -c --argjson roles "$roles" '{leader: .leader_id, squad: .id, roles: $roles}' <<<"$squad"
 }
 
-SQUAD_CLI_VIEWPOINT_JQ='def viewpoint_of: if test("^(claude|codex)-(code|ux|security|performance)-reviewer$") then sub("^(claude|codex)-"; "") else . end;'
+SQUAD_CLI_VIEWPOINT_JQ='def viewpoint_of: if test("^(claude|codex)-(code|ux|security|performance)-reviewer$") then sub("^(claude|codex)-"; "") elif . == "codex-qa" then "qa" else . end;'
 
 squad_cli_viewpoint_of() {
 	jq -rn --arg key "$1" "$SQUAD_CLI_VIEWPOINT_JQ \$key | viewpoint_of"

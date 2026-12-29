@@ -194,9 +194,10 @@ def read_choice(data):
 
     background = short_list(data["background"], "background") if "background" in data else []
     reasons = short_list(data.get("reason"), "reason")
+    assumptions = short_list(data["assumptions"], "assumptions") if "assumptions" in data else []
     attention = "要対応 1 件" if total == 1 else f"要対応 {index}／{total}"
     replies = read_replies(data.get("replies"), TEXT_LIMIT)
-    return question, attention, checked_options, background, reasons, replies
+    return question, attention, checked_options, background, assumptions, reasons, replies
 
 
 def read_action(data):
@@ -371,8 +372,10 @@ def labeled_list(kind, label, items):
     return f'<div class="{kind}"><b>{label}:</b><ul>{rows}</ul></div>'
 
 
-def render_choice(question, attention, options, background, reasons, replies):
+def render_choice(question, attention, options, background, assumptions, reasons, replies):
     table = [labeled_list("background", "背景", background)] if background else []
+    if assumptions:
+        table.append(labeled_list("background", "仮定", assumptions))
     table += [
         '<table>',
         '<thead><tr><td class="row-label"></td>',

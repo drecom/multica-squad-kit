@@ -1,4 +1,4 @@
-template_roles='orchestrator claude-planner codex-planner designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa ci-monitor usage-monitor dependabot-merger'
+template_roles='orchestrator claude-planner codex-planner designer codex-designer claude-implementer codex-implementer claude-fixer codex-fixer claude-principal codex-principal claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer qa codex-qa ci-monitor usage-monitor dependabot-merger'
 
 reviewer_heir_roles() {
 	local viewpoint

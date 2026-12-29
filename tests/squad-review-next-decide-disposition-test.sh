@@ -92,3 +92,35 @@ for listing in '' 指摘なしの文 $'指摘の一覧: 2 件\n- 1. 推奨: 設�
 	expect_leader '設計の確認の指摘を読めない（'
 done
 echo 'PASS review-next-decide: 設計の確認の結果がないか指摘を読めないときは、投稿せずに止まる'
+
+jq '. + [map(select(.id == "designer"))[0] + {id: "codex-designer", name: "demo-codex-designer-test", model: "gpt-5.5"}]' "$test_dir/agents.base.json" >"$test_dir/agents.new"
+mv "$test_dir/agents.new" "$test_dir/agents.base.json"
+sha2=89abcdef0123456789abcdef0123456789abcdef
+flagged='推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
+for order in '変えない 設計を変える' '設計を変える 変えない'; do
+	read -r first last <<<"$order"
+	reset
+	set_roster orchestrator designer codex-designer code-reviewer qa
+	base_round
+	result round-1 code-reviewer ⚠️ "$sha" あり 結果 $'指摘の一覧: 1 件\n- 1. '"$flagged"
+	result round-1 qa ✅ "$sha" なし
+	reply=$(jq -r '[.[] | select(.author_id == "code-reviewer" and (.content | contains("返事の回: round-1\n")))][0].id' "$test_dir/comments.json")
+	add bundle-request orchestrator "$(printf '設計への指摘のまとめ: 依頼 1 件\n- 指摘 1: code-reviewer https://example.test/issue#comment-%s（結果の 1 番）' "$reply")"
+	add bundle-handled designer "設計への指摘の扱い: 1 $first"
+	add bundle-handled-codex codex-designer "設計への指摘の扱い: 1 $last"
+	add bundle-done orchestrator '設計への指摘のまとめ: 済み 1 件'
+	review_round round-2 "$sha2" code-reviewer qa
+	jq 'map(if .id == "round-2" then .content += "\n前の回: round-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	mv "$test_dir/comments.new" "$test_dir/comments.json"
+	printf 'コンフリクト: MERGEABLE head: %s\n' "$sha2" >"$test_dir/conf-out"
+	all_ok round-2 "$sha2" code-reviewer qa
+	run round-2
+	expect_status 0
+	[[ $(<"$test_dir/out") == $'次の依頼: マージの依頼\n依頼: posted-comment' ]] || fail "マージの依頼でない: $(<"$test_dir/out")"
+	if [[ $last == 変えない ]]; then
+		expect_merge_detail "$flagged"
+	else
+		[[ $(posted_body) != *"$flagged"* ]] || fail 'Codex の設計のロールが設計を変えると決めた指摘が一覧に残る'
+	fi
+done
+echo 'PASS review-next-decide: Codex の設計のロールの扱いも数え、2 体の扱いは新しいコメントを使う'

@@ -370,15 +370,16 @@ workspace_cleanup_candidates() {
 	local current=$1 skills agents
 	skills=$(mc skill list --output json) || return 1
 	agents=$(mc agent list --output json) || return 1
-	jq -r --arg current "$current" --argjson agents "$agents" '
+	printf '%s\n%s\n' "$skills" "$agents" | jq -rs --arg current "$current" '
 		def parts: capture("^squad-handoff-v(?<a>[0-9]+)-(?<b>[0-9]+)-(?<c>[0-9]+)$") | [.a, .b, .c | tonumber];
-		if (type == "array" and ($agents | type) == "array") then . else error("応答が不正です") end |
+		if length == 2 and all(.[]; type == "array") then . else error("応答が不正です") end |
+		. as [$skills, $agents] |
 		($current | parts) as $now |
 		[$agents[] | select((.archived_at // null) == null) | .skills[]? | .id] as $used |
-		[.[] | select((.id | type) == "string" and (.id | length) > 0 and (.name | type) == "string") |
+		[$skills[] | select((.id | type) == "string" and (.id | length) > 0 and (.name | type) == "string") |
 			select(.name == "squad-handoff" or ((.name | parts) < $now)) |
 			select(.id as $id | $used | index($id) | not)] |
-		sort_by(.name) | .[] | [.id, .name] | @tsv' <<<"$skills"
+		sort_by(.name) | .[] | [.id, .name] | @tsv'
 }
 
 workspace_skill_attached() {

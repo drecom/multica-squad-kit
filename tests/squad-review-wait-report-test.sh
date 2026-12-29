@@ -66,7 +66,7 @@ bash "$script" report test-issue round "$test_dir/result.md"
 [[ $(decide_calls) == 'decide test-issue round' && $(<"$test_dir/decide-posted-at") == 2 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 assert_jq -s 'length == 2 and .[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: qa result\n設計への指摘: なし\n\n返事の回: round\n" and .[1].body == "/note\n返事の待ち: 次の依頼を決めます\n"' "$test_dir/posted.jsonl"
 assert_jq -s 'all(.[]; .args | index("--parent") as $i | .[$i+1] == "round")' "$test_dir/posted.jsonl"
-assert_jq -s '[.[] | select(.[0:3] == ["issue", "wakeup", "delete"]) | .[4]] == ["early-check"]' "$test_dir/calls.jsonl"
+assert_jq -s 'all(.[]; .[0:3] != ["issue", "wakeup", "delete"])' "$test_dir/calls.jsonl"
 mv "$test_dir/rules.backup.json" "$test_dir/rules.json"
 echo 'PASS report: 結果、同じロールの決める記録、決めるスクリプトの順に進み、知らせは書かない'
 
@@ -105,6 +105,18 @@ build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
 bash "$script" report test-issue round "$test_dir/plain-result.md"
 assert_jq -s '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n\n返事の回: round\n"' "$test_dir/posted.jsonl"
 echo 'PASS report: 返事の回の行は、スクリプトが 1 行だけ付ける'
+
+for scope_line in '' '確認の範囲: 差分と全体の見直し（abc1234..def5678）' '確認の範囲: 形の違う行'; do
+	reset_calls
+	{
+		printf '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n'
+		if [[ -n "$scope_line" ]]; then printf '%s\n' "$scope_line"; fi
+	} >"$test_dir/scope-result.md"
+	build_comments $both ready:orch:k1:7 >"$test_dir/comments.json"
+	bash "$script" report test-issue round "$test_dir/scope-result.md"
+	assert_jq -s --arg line "$scope_line" '.[0].body == "/note\n確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n" + (if $line == "" then "" else $line + "\n" end) + "\n返事の回: round\n"' "$test_dir/posted.jsonl"
+done
+echo 'PASS report: 確認の範囲: の行がある結果もない結果も投稿する'
 
 reset_calls
 build_comments result:a:r1:5 >"$test_dir/comments.1.json"

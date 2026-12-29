@@ -17,8 +17,10 @@ usage() {
 	echo '使い方: squad-usage-wait pick <タスク> <工程> [小さい|大きい|<場面>] [--round <回のコメント>]' >&2
 	echo "場面（principal では必須）: 最終レビュー、設計の見直し、'設計と PR の見直し'、診断。空白を含む場面名は引用符で囲む。最終レビューのときだけ、実装したランタイムを決めて、違うランタイムを優先する" >&2
 	echo '工程: planner、designer、implement、fix、principal' >&2
-	echo '使い方: squad-usage-wait pick <タスク> review <観点かロール>... [--via request --commit <確認するコミット> | --via recover | --via retry] [--round <回のコメント>]' >&2
+	echo 'fix は実装した側を優先する。designer は使用率の余裕が大きい側を選ぶ' >&2
+	echo '使い方: squad-usage-wait pick <タスク> review <観点かロール>... [--via request --commit <確認するコミット> | --via recover | --via retry | --design] [--round <回のコメント>]' >&2
 	echo 'review: レビューと E2E を頼む前に、頼むロールのランタイムが上限に達していないかを確認する。観点の名前か、ロールの一覧の名前か ID で渡す。両方のランタイムのロールがある観点は、側を決めて「ロール: <観点> <キー>」で出す' >&2
+	echo 'レビューは実装した側の反対を優先し、E2E は使用率の余裕が大きい側を選ぶ。設計だけを見る依頼には --design を付ける（前の結果の側、なければ使用率で選ぶ）' >&2
 	echo '使い方: squad-usage-wait answer <タスク> <工程> <待つ|進める|利用枠を足した> <答えのコメントの ID> [--parent <親>]' >&2
 	echo '答えの工程: planner、designer、implement、fix、principal、review' >&2
 	exit 1
@@ -37,6 +39,7 @@ limit_name=
 limit_notes=()
 review_via=
 review_commit=
+review_design=
 review_names=
 review_keys=()
 review_side_list=()
@@ -466,7 +469,7 @@ review_instruction() {
 	decide)
 		printf 'コミットが合わないロールの頼み直しを止めた回なので、squad-review-next decide %s %s を再実行してください。\n' "$issue" "$round" ;;
 	*)
-		printf '止めたレビューの依頼をもう一度頼んでください。依頼の前に squad-usage-wait pick %s review <頼むロール> を実行し、終了 0 なら依頼を投稿し、終了 3 ならもう一度待ってください。\n' "$issue" ;;
+		printf '止めたレビューの依頼をもう一度頼んでください。依頼の前に squad-usage-wait pick %s review <頼むロール>%s を実行し、終了 0 なら依頼を投稿し、終了 3 ならもう一度待ってください。\n' "$issue" "${review_design:+ --design}" ;;
 	esac
 }
 
@@ -573,10 +576,31 @@ emit_choice() {
 	print_choice "$process" "$role" "$line"
 }
 
+process_roles() {
+	local process=$1 roles=$2
+	claude_role=
+	codex_role=
+	case $process in
+	implement) claude_role=claude-implementer codex_role=codex-implementer ;;
+	fix) claude_role=claude-fixer codex_role=codex-fixer ;;
+	principal) claude_role=claude-principal codex_role=codex-principal ;;
+	planner)
+		[[ $(jq 'has("claude-planner") or has("codex-planner")' <<<"$roles") != true ]] || claude_role=claude-planner codex_role=codex-planner ;;
+	designer)
+		[[ $(jq 'has("codex-designer")' <<<"$roles") != true ]] || claude_role=designer codex_role=codex-designer ;;
+	esac
+}
+
+implemented_side() {
+	local issue=$1 roster=$2 runs
+	runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null) || return 1
+	squad_cli_implemented_lineage "$runs" "$roster"
+}
+
 pick() {
 	local issue=$1 process=$2 extra=${3:-} round=${4:-}
-	local suffix='' comments squad roster leader roles claude_role codex_role model lineage implemented role dispatch_args=() out status=0
-	local runs evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note claude_watch notes near_resume near_text
+	local comments squad roster leader roles claude_role codex_role model lineage implemented implemented_unread='' role dispatch_args=() out status=0
+	local evaluated side_ok side_near side_reached resume text other reason line squad_id note squad_id_for_roster row_note claude_watch notes near_resume near_text
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 	command -v python3 >/dev/null 2>&1 || { echo 'python3 が見つからない' >&2; return 1; }
@@ -596,28 +620,20 @@ pick() {
 	squad_id=$(jq -r '.squad // empty' <<<"$roster")
 	roles=$(jq -c '.roles' <<<"$roster")
 	now=$(date '+%s')
-	case $process in
-	implement) suffix=implementer ;;
-	fix) suffix=fixer ;;
-	principal) suffix=principal ;;
-	planner) [[ $(jq 'has("claude-planner") or has("codex-planner")' <<<"$roles") != true ]] || suffix=planner ;;
-	esac
-	if [[ -n $suffix ]]; then
-		claude_role=claude-$suffix
-		codex_role=codex-$suffix
+	process_roles "$process" "$roles"
+	if [[ -n $claude_role ]]; then
 		has_claude=$(jq --arg r "$claude_role" 'has($r)' <<<"$roles")
 		has_codex=$(jq --arg r "$codex_role" 'has($r)' <<<"$roles")
 		if [[ $has_claude == true && $has_codex == true ]]; then
 			case $process in
 			implement) dispatch_args=(implement ${extra:+"$extra"}) ;;
-			fix) dispatch_args=(fix) ;;
-			planner) dispatch_args=(planner) ;;
+			fix)
+				implemented=$(implemented_side "$issue" "$roster") || { implemented=; implemented_unread=yes; }
+				dispatch_args=(fix ${implemented:+--prefer "$implemented"}) ;;
+			planner | designer) dispatch_args=("$process") ;;
 			principal)
 				if [[ $extra == 最終レビュー ]]; then
-					implemented=
-					if runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null); then
-						implemented=$(squad_cli_implemented_lineage "$runs" "$roster") || implemented=
-					fi
+					implemented=$(implemented_side "$issue" "$roster") || implemented=
 					dispatch_args=(principal ${implemented:+"$implemented"})
 				else
 					dispatch_args=(principal)
@@ -629,6 +645,7 @@ pick() {
 			watch_model=$claude_watch
 			limit_apply "$issue" "$leader" "$roles" "$model" "$claude_watch" || return 1
 			notes=$(limit_note_text)
+			[[ -z $implemented_unread ]] || notes="${notes:+${notes}。}実装した側を読めなかった"
 			[[ -z $limit_until ]] || dispatch_args+=(--claude-limit-until "$(rfc3339 "$limit_until")")
 			out=$("$script_dir/squad-dispatch-pick" "${dispatch_args[@]}") || status=$?
 			case $status in
@@ -815,8 +832,7 @@ review_plan() {
 }
 
 review_failure_until() {
-	local issue=$1 roles=$2 plan=$3 sides runs
-	runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null) || return 1
+	local runs=$1 roles=$2 plan=$3 sides
 	sides=$(jq -c --argjson roles "$roles" '
 		[.viewpoints[] | select(.claude != null and .codex != null) | (.claude, .codex)] as $keys
 		| $roles | to_entries | map(select(.key as $k | $keys | index($k) != null)
@@ -836,7 +852,7 @@ pick_review() {
 	local issue=$1 round=$2
 	shift 2
 	local comments='' squad squad_id_for_roster roster leader roles text='' summary='' notes='' resume=0 status=0
-	local plan vp_map failure='{}' failure_unread='' prev_unread='' row viewpoint claude_key codex_key given_side prefer prev_id prev_author prev_side
+	local plan vp_map runs failure='{}' failure_unread='' prev_unread='' implemented='' implemented_unread='' side_unread row viewpoint claude_key codex_key given_side prefer prev_id prev_author prev_side
 	local -a dispatch_args
 	local out dstatus chosen_side chosen_key role_line choice_line epoch piece role_lines='' prev_lines='' choice_lines='' latest rows
 	local -a one_keys=() names=()
@@ -908,11 +924,12 @@ pick_review() {
 		if [[ -z $comments ]]; then
 			comments=$(squad_cli_read issue-comments "$issue" 2>/dev/null) || { comments=; prev_unread=yes; }
 		fi
-		if failure=$(review_failure_until "$issue" "$roles" "$plan"); then
-			:
+		if runs=$(squad_cli_read issue-runs "$issue" 2>/dev/null); then
+			failure=$(review_failure_until "$runs" "$roles" "$plan") || { failure='{}'; failure_unread=yes; }
+			implemented=$(squad_cli_implemented_lineage "$runs" "$roster") || { implemented=; implemented_unread=yes; }
 		else
-			failure='{}'
 			failure_unread=yes
+			implemented_unread=yes
 		fi
 	fi
 	while IFS=$'\t' read -r viewpoint claude_key codex_key; do
@@ -934,10 +951,20 @@ pick_review() {
 			fi
 		fi
 		given_side=$(jq -r '[.given[].side] | first // empty' <<<"$row")
-		if [[ $review_via == retry && -n $given_side ]]; then
-			prefer=$given_side
-		else
-			prefer=$prev_side
+		prefer=$prev_side
+		side_unread=
+		if [[ $review_via == retry ]]; then
+			prefer=${given_side:-$prev_side}
+		elif [[ -z $review_design ]]; then
+			if [[ $viewpoint == qa ]]; then
+				prefer=
+			else
+				case $implemented in
+				Claude) prefer=codex ;;
+				Codex) prefer=claude ;;
+				esac
+				side_unread=$implemented_unread
+			fi
 		fi
 		dispatch_args=(review)
 		case $prefer in
@@ -958,7 +985,7 @@ pick_review() {
 		esac
 		role_line=$(sed -n 's/^ロール: //p' <<<"$out" | head -n 1)
 		choice_line=$(sed -n 's/^振り分け: //p' <<<"$out" | head -n 1)
-		choice_line="${choice_line}${failure_unread:+。失敗の記録を読めなかった}${prev_unread:+。前の結果を読めなかった}"
+		choice_line="${choice_line}${failure_unread:+。失敗の記録を読めなかった}${prev_unread:+。前の結果を読めなかった}${side_unread:+。実装した側を読めなかった}"
 		if ((dstatus == 2)); then
 			epoch=$(sed -n 's/^再開: //p' <<<"$out" | head -n 1)
 			[[ $epoch =~ ^[0-9]+$ && -n $choice_line ]] || { echo 'squad-dispatch-pick の出力を読めなかった' >&2; return 1; }
@@ -1132,16 +1159,11 @@ load_answer_record() {
 }
 
 answer_state() {
-	local roster=$1 process=$2 issue=$3 leader=$4 suffix='' roles evaluated has_claude has_codex role model lineage key claude_model limit_text
+	local roster=$1 process=$2 issue=$3 leader=$4 claude_role codex_role roles evaluated has_claude has_codex model lineage key claude_model limit_text
 	local model_list
 	local -a model_keys=()
 	roles=$(jq -c '.roles' <<<"$roster")
-	case $process in
-	implement) suffix=implementer ;;
-	fix) suffix=fixer ;;
-	principal) suffix=principal ;;
-	planner) [[ $(jq 'has("claude-planner") or has("codex-planner")' <<<"$roles") != true ]] || suffix=planner ;;
-	esac
+	process_roles "$process" "$roles"
 	state= resume= text= reason=
 	limit_until=
 	limit_notes=()
@@ -1169,8 +1191,8 @@ answer_state() {
 		fi
 		return 0
 	fi
-	if [[ -n $suffix ]]; then
-		claude_model=$(jq -r --arg r "claude-$suffix" '.[$r].model // empty' <<<"$roles")
+	if [[ -n $claude_role ]]; then
+		claude_model=$(jq -r --arg r "$claude_role" '.[$r].model // empty' <<<"$roles")
 	else
 		claude_model=$(jq -r --arg r "$process" '.[$r].model // empty' <<<"$roles")
 		[[ $claude_model == claude-* ]] || claude_model=
@@ -1188,9 +1210,9 @@ answer_state() {
 			.claude |= ((. + {ok: true, text: (if (.near // false) then .text + "。" + $text else "Claude の" + $text end),
 				summary: (.summary // $text), resume: ([(.resume // 0), $until] | max), near: true}) | del(.error))' <<<"$evaluated") || return 1
 	fi
-	if [[ -n $suffix ]]; then
-		has_claude=$(jq --arg r "claude-$suffix" 'has($r)' <<<"$roles")
-		has_codex=$(jq --arg r "codex-$suffix" 'has($r)' <<<"$roles")
+	if [[ -n $claude_role ]]; then
+		has_claude=$(jq --arg r "$claude_role" 'has($r)' <<<"$roles")
+		has_codex=$(jq --arg r "$codex_role" 'has($r)' <<<"$roles")
 		if [[ $has_claude == true && $has_codex == true ]]; then
 			if [[ $(jq -r '.claude.ok and .codex.ok' <<<"$evaluated") != true ]]; then
 				state=unreadable
@@ -1508,7 +1530,7 @@ answer_main() {
 }
 
 main() {
-	local issue process extra='' round='' args=() via='' commit=''
+	local issue process extra='' round='' args=() via='' commit='' design=''
 	case ${1:-} in
 	pick) shift ;;
 	answer)
@@ -1531,6 +1553,9 @@ main() {
 			(($# >= 2)) || usage
 			commit=$2
 			shift 2 ;;
+		--design)
+			design=1
+			shift ;;
 		--*) usage ;;
 		*)
 			args+=("$1")
@@ -1546,16 +1571,18 @@ main() {
 		recover | retry) [[ -z $round && -z $commit ]] || usage ;;
 		*) usage ;;
 		esac
+		[[ -z $design || -z $via ]] || usage
 		for cmd in jq python3 multica; do
 			command -v "$cmd" >/dev/null 2>&1 || { echo "${cmd} が見つからない。" >&2; return 1; }
 		done
 		review_via=$via
 		review_commit=$commit
+		review_design=$design
 		export SQUAD_CLI_VIEWPOINT_ISSUE=${args[0]}
 		pick_review "${args[0]}" "$round" "${args[@]:2}"
 		return
 	fi
-	[[ -z $via && -z $commit ]] || usage
+	[[ -z $via && -z $commit && -z $design ]] || usage
 	((${#args[@]} <= 3)) || usage
 	issue=${args[0]}
 	process=${args[1]}

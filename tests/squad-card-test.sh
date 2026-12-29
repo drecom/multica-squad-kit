@@ -119,6 +119,44 @@ list_case list-boundaries "$(jq -cn '[
 	{number:5,text:(("&"*454)+"\ud83d\ude00<>\u0027\"終")}]')"
 list_case list-untrusted "$(jq -cn '[{number:6,text:"<script>&\u0027\"</script>\u0000\r\n```\nCI abc:\n前の回: inner"}]')"
 
+jq '.background = ["設定はまだ確認していない"] | .assumptions = ["<b>&\u0027\"</b>"]' "$proposal" >"$test_dir/assume-one.json"
+jq '.assumptions = ["1. 通知は平日だけ送る", "2. 宛先は担当者だけ", "3. 文面は今のまま"]' "$proposal" >"$test_dir/assume-three.json"
+for name in assume-one assume-three; do
+	"$card" choice "$(<"$test_dir/$name.json")" >"$test_dir/$name.md"
+done
+
+ask_card() {
+	local name=$1 place=$2 question=$3 background=$4 assumptions=$5 options=$6 replies=$7
+	jq -n --arg question "$question" --argjson index "${place%/*}" --argjson total "${place#*/}" \
+		--argjson background "$background" --argjson assumptions "$assumptions" \
+		--argjson options "$options" --argjson replies "$replies" \
+		'{question:$question, index:$index, total:$total, reason:["合意の材料がそろった"], replies:$replies,
+		options:($options | map({name:., content:"要件を確定する", merit:"早く着手できる", demerit:"直すと手戻りになる"}))} +
+		(if $background == [] then {} else {background:$background} end) +
+		(if $assumptions == [] then {} else {assumptions:$assumptions} end)' >"$test_dir/$name.json"
+	"$card" choice "$(<"$test_dir/$name.json")"
+}
+approve='["この要件で進める","直してから進める"]'
+ask_card ask-two 1/1 'この要件で進めてよいか' '["目的: 通知の漏れを防ぐ","決めること: ない"]' \
+	'["1. 通知は平日だけ送る","2. 宛先は担当者だけ"]' "$approve" '["推奨で","仮定 1 を直す: <直し方>"]' >"$test_dir/ask-two.md"
+{
+	ask_card ask-four-1 1/2 '仮定 1〜3 でよいか' '["目的: 通知の漏れを防ぐ"]' \
+		'["1. 通知は平日だけ送る","2. 宛先は担当者だけ","3. 文面は今のまま"]' \
+		'["仮定 1〜3 でよい","仮定を直す"]' '["仮定 1〜3 でよい","仮定 1 を直す: <直し方>"]'
+	echo
+	ask_card ask-four-2 2/2 'この要件で進めてよいか' '["決めること: ない"]' '["4. 再送はしない"]' \
+		"$approve" '["推奨で","仮定 4 を直す: <直し方>"]'
+} >"$test_dir/ask-four.md"
+{
+	ask_card ask-decide-1 1/3 '決めること: 通知の時刻' '["目的: 通知の漏れを防ぐ"]' '[]' \
+		'["朝","夜"]' '["通知の時刻は 朝","通知の時刻は 夜"]'
+	echo
+	ask_card ask-decide-2 2/3 '決めること: 通知の方法' '[]' '[]' \
+		'["メール","アプリ"]' '["通知の方法は メール","通知の方法は アプリ"]'
+	echo
+	ask_card ask-decide-3 3/3 'この要件で進めてよいか' '[]' '[]' "$approve" '["推奨で","要件を直す: <直し方>"]'
+} >"$test_dir/ask-decide.md"
+
 python3 -I - "$test_dir" <<'PY'
 import json
 import sys
@@ -194,6 +232,23 @@ for name, source, badge in (
         assert [child.tag for child in block.find("ul")] == ["li"] * len(items), (name, kind)
         assert ["".join(item.itertext()) for item in block.find("ul")] == items, (name, kind)
     assert [element.text for element in footer.iter("kbd")] == data["replies"], name
+
+for name, labels in (("assume-one", ["背景:", "仮定:"]), ("assume-three", ["仮定:"])):
+    data = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+    _, body = read_card(name, "choice")
+    assert [child.get("class") for child in body] == ["heading", *["background"] * len(labels), None, "footer"], name
+    blocks = body.findall("div[@class='background']")
+    assert [block.findtext("b") for block in blocks] == labels, name
+    assert ["".join(item.itertext()) for item in blocks[-1].find("ul")] == data["assumptions"], name
+
+for name, count in (("ask-two", 1), ("ask-four", 2), ("ask-decide", 3)):
+    cards = list(read_cards(name))
+    assert len(cards) == count, name
+    headings = [card.findtext("./div/div/h3") for card in cards]
+    assert headings.index("この要件で進めてよいか") == count - 1, (name, headings)
+    assert len(set(headings)) == count, (name, headings)
+    replies = [element.text for card in cards for element in card.iter("kbd")]
+    assert len(set(replies)) == len(replies), (name, replies)
 
 for name in ("action", "action-untrusted"):
     data = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
@@ -405,7 +460,7 @@ invalid options '.options |= . + .'
 invalid question 'del(.question)'
 invalid 'reason[1]' '.reason = [" \u0000\n "]'
 invalid 'background[1]' '.background = [null]'
-for field in reason background; do
+for field in reason background assumptions; do
 	for items in '"1 段落の文"' '[]' '["あ","い","う","え"]' 'null'; do
 		invalid "squad-card: $field は 1〜3 項目の配列にしてください" ".$field = $items"
 	done
@@ -433,6 +488,9 @@ for number in 0 1 2; do
 	done
 	limit_case choice first ".reason[$number]" "reason[$((number + 1))]" 30
 	limit_case choice first ".background[$number]" "background[$((number + 1))]" 30
+done
+for number in 0 1 2; do
+	limit_case choice assume-three ".assumptions[$number]" "assumptions[$((number + 1))]" 30
 done
 limit_case choice first '.replies[0]' 'replies[1]' 30
 limit_case choice first '.replies[1]' 'replies[2]' 30
@@ -570,6 +628,23 @@ expect_count 1 'data-squad-card' --human $'```html\n<div data-squad-card="unknow
 expect_count 1 '閉じていません' --human $'```html\n<div data-squad-card="action"></div>'
 expect_count 1 'html の囲み' --human $'```text\n見出し\n```'
 expect_count 2 '使い方' --human
+for name in ask-two ask-four ask-decide; do
+	expect_count 0 '' --human $'要件の合意を求めます\n'"$(<"$test_dir/$name.md")"
+done
+echo 'PASS card: 合意の問いは 1〜3 枚で作れ、承認を尋ねるカードは最後の 1 枚で、見出しと返事の例が重ならない'
+run=$(printf '00000000-0000-4000-8000-%012x' 1)
+sha=0123456789abcdef0123456789abcdef01234567
+for line in "止める実行: ${run}（claude-implementer）" "止めた実行: ${run}（コードレビュー（Claude））" \
+	"最後に push されたコミット: $sha" "最後に push されたコミット: ${sha:0:7}" \
+	'最後に push されたコミット: 未確認（PR がない）' 'PR の紐付け: 未確認（link-check が終了 3）'; do
+	expect_count 0 '' --human $'結論\n'"$line"$'\n'"$(<"$test_dir/action.md")"
+done
+for line in "止める実行: ${run:0:8}（claude-implementer）" "止めた実行: $run" "止めた実行: ${run}（）" \
+	"止めた実行: ${run}（claude-implementer）。次の担当を待つ" "止めた実行: ${run}（claude-implementer）続き（あり）" \
+	"最後に push されたコミット: ${sha:0:6}" "最後に push されたコミット: ${sha}8" "最後に push されたコミット: ${sha} を確認した" \
+	'最後に push されたコミット: 未確認' 'PR の紐付け: 未確認' 'PR の紐付け: 未確認（理由）。続き' 'PR の紐付け: 確認した'; do
+	expect_count 1 '外に置けない文' --human $'結論\n'"$line"$'\n'"$(<"$test_dir/action.md")"
+done
 echo 'PASS card: 人間を呼ぶ本文はカードと所定の外の行を通し、添付を指す行と手書きの囲みを止める'
 
 mention='[@担当者](mention://member/example-owner)'

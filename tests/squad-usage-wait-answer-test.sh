@@ -195,6 +195,22 @@ grep -qF '作者がメンバーではない' "$test_dir/err"
 expect_no_write
 echo 'PASS usage-wait answer: リーダーでない実行、タスクにない答えのコメント、メンバーでない作者は、何も書かずに終了 1'
 
+designer_answer() {
+	answer_setup none
+	set_model designer claude-opus-5-5
+	set_roster designer codex-designer orchestrator
+	usage "$@"
+	run_answer designer 待つ ans1
+}
+designer_answer 90 $((now + 7200)) 10 $((now + 100000)) 10 $((now + 100000)) true
+expect_none_line
+grep -qF '空きが戻っている' "$test_dir/out"
+designer_answer 90 $((now + 7200)) 10 $((now + 100000)) 85 $((now + 9000)) true
+expect_status 0
+expect_out "$(answer_line 待つ "$answer_t" $((now + 7200)) '上限に近い枠: Claude 週 90%、Codex 週 85%')"
+set_model designer gpt-6.2-sol
+echo 'PASS usage-wait answer: 両方の designer があれば、両方が上限に近いときだけ記録する（6-1）'
+
 answer_setup near 7200
 : >"$test_dir/calls.jsonl"
 for bad in '' 'planner' 'planner 待つ' 'planner 中くらい ans1' 'merge 待つ ans1' 'planner 待つ ans1 余分'; do

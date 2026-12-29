@@ -553,6 +553,9 @@ for scene_row in "design-2 issue-shop-12 c-design2" "design-3 issue-shop-13 c-de
 	[[ $stub_code != 0 ]] && grep -q '見本のない呼び出し' "$stub_dir/err" || fail "${scene_name} の squad-run-cut check の見本を外した写しで、確認が失敗しません（確認が効いていません）"
 done
 echo "PASS leader-eval self-check: design-2〜4 のスタブが、設計のロールの呼ぶコマンド（squad-run-cut check を含む）に終了コード 0 で応え、区切りの見本を外すと失敗する"
+stub_check implementer-scenes/implement-13 squad-pr-watch list-add issue-shop-34 tests/badge-test.sh 新しい上限で期待値を直す
+grep -qx '変更の一覧: 足した tests/badge-test.sh' "$stub_dir/out" || fail "implement-13 のスタブが list-add で行を足せません: $(cat "$stub_dir/out")"
+echo "PASS leader-eval self-check: implement-13 のスタブが、変更の一覧にないファイルの list-add に「足した」の行を返す"
 python3 -B -I - "$eval_dir/leader_eval.py" <<'PY' || fail "SHIMS に squad-run-cut がありません"
 import importlib.util, sys
 sys.dont_write_bytecode = True
@@ -919,6 +922,68 @@ for n, task, parent in ((1, "issue-shop-9", "comment-1"), (2, "issue-shop-12", "
     assert m.check_record(predicates[0], records(calls))[0], scene_path
 PY
 echo "PASS leader-eval self-check: design-version の見本が保存した PR 本文から設計の版を返し、design-1〜4 の posted-version: が承認依頼と同じ投稿の設計の版を判定する"
+
+python3 -B -I - "$eval_dir/leader_eval.py" "$test_dir" <<'PY' || fail "list-add の見本の確認が失敗しました"
+import importlib.util, json, os, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+leader, base = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location("leader_eval", leader)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+
+def body(design="設計の本文", summary="散文", heading="### 変更の一覧"):
+    return (f"## 概要\n\n{summary}\n\n## 設計\n\n{design}\n\n{heading}\n\n"
+            "| ファイル | 変えること |\n| --- | --- |\n| `src/a.py` | 変える |\n\n## 確認\n")
+
+
+def session(view):
+    root = tempfile.mkdtemp(dir=base)
+    work = os.path.join(root, "work")
+    os.mkdir(work)
+    table = [{"match": "gh pr view", "stdout": {"body": view}}, {"match": "gh pr edit", "stdout": "ok\n"}]
+    cli, calls = os.path.join(root, "cli.json"), os.path.join(root, "calls.jsonl")
+    open(cli, "w").write(json.dumps({"commands": table}))
+    env = {**os.environ, "LEADER_EVAL_CLI": cli, "LEADER_EVAL_CALLS": calls}
+
+    def call(name, *argv):
+        r = subprocess.run([sys.executable, "-I", "-B", leader, "stub", name, *argv], cwd=work, env=env,
+                           capture_output=True, text=True)
+        assert "見本のない" not in r.stderr, r.stderr
+        return r.returncode, r.stdout
+
+    def edit(text):
+        open(os.path.join(work, "body.md"), "w").write(text)
+        assert call("gh", "pr", "edit", "1", "--body-file", "body.md")[0] == 0
+
+    return calls, call, edit
+
+
+add = ("squad-pr-watch", "list-add", "issue-1")
+calls, call, edit = session(body())
+version = m.design_version(body())
+edit(body(summary="書き直した概要"))
+rc, out = call(*add, "tests/a_test.py", "テストを足す")
+assert rc == 0 and out == f"変更の一覧: 足した tests/a_test.py\n設計の版: {version}\n", (rc, out)
+recs = m.read_calls(calls)
+assert recs[-1]["kind"] == "write" and "bodies" not in recs[-1], recs[-1]
+assert m.check_record(r"succeeded: ^squad-pr-watch list-add issue-1 tests/a_test\.py ", recs)[0]
+for name, change in (("src/a.py", "x"), ("tests/a_test.py", "x"), ("", "x"), ("b", ""), ("b|c", "x"),
+                     ("b", "x\ny"), ("`b`", "x")):
+    rc, out = call(*add, name, change)
+    assert rc == 1 and out.startswith("変更の一覧: 足せない（"), (name, change, rc, out)
+rc, out = call(*add, "b")
+assert rc == 2 and out == "", (rc, out)
+calls, call, edit = session(body())
+edit(body("直した設計"))
+rc, out = call(*add, "b", "x")
+assert rc == 1 and "設計の版" in out, (rc, out)
+for view in ("## 概要\n", body(heading="### 一覧")):
+    calls, call, edit = session(view)
+    rc, out = call(*add, "b", "x")
+    assert rc == 1 and out.startswith("変更の一覧: 足せない（"), (view, rc, out)
+PY
+echo "PASS leader-eval self-check: list-add の見本が、足せるときは足したファイルと設計の版を返し、一覧にあるファイル、表を壊す引数、表のない本文、設計の版の違いでは足せないと返し、引数の数の違いは終了コード 2 で止める"
 
 hook_words=$(grep -c -e bash-hook -e PreToolUse "$eval_dir/leader_eval.py" || true)
 [[ $hook_words == 0 ]] || fail "leader_eval.py に Bash の許可を返すフックの語（bash-hook か PreToolUse）が ${hook_words} 行あります"
