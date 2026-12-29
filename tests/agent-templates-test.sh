@@ -1456,7 +1456,7 @@ done
 for h in '### 続く失敗の扱い' '診断' '手戻りの見直し' '設計のやり直し' '致命的な問題'; do
 	grep -qF -- "$h" "$refs/leader-repeat.md"
 done
-quality_sentence='推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める'
+quality_sentence='指摘の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める'
 grep -qF -- "$quality_sentence" "$refs/leader-principal.md"
 grep -qF -- "$quality_sentence" "$refs/leader-principles.md"
 absent -qF '直さない扱いを照らせない' "$refs/leader-review-stuck.md"
@@ -1556,14 +1556,15 @@ assert '`前の回: <レビューと E2E の回のコメントの ID>`' in princ
 PY_RESULT
 echo 'PASS templates: 通常の結果のマーク・記録の並びと最終レビューの前の回の形を保つ'
 
-criteria_section=$(awk '/^#### 必須の指摘の根拠$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
+criteria_section=$(awk '/^#### 修正対象の指摘の根拠$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$pr_skill")
 grep -qE '^起きる問題: <.+>。<.+>$' <<<"$criteria_section"
-grep -qE '^経路: <.+>$' <<<"$criteria_section"
-grep -qF '[必須と推奨の基準](pr.md#必須と推奨の基準)' "$reply_skill"
+grep -qE '^操作: <.+>$' <<<"$criteria_section"
+grep -qF '`基準: <当たる基準>`' "$pr_skill"
+grep -qF '[修正対象と記録のみの基準](pr.md#修正対象と記録のみの基準)' "$reply_skill"
 for role in claude-code-reviewer codex-code-reviewer claude-ux-reviewer codex-ux-reviewer claude-security-reviewer codex-security-reviewer claude-performance-reviewer codex-performance-reviewer claude-principal codex-principal; do
-	grep -qE '`references/pr\.md`.*「必須と推奨の基準」' "$view/all/$role"
+	grep -qE '`references/pr\.md`.*「修正対象と記録のみの基準」' "$view/all/$role"
 done
-echo 'PASS templates: 必須の指摘の 2 行と、6 つのロール・返事の手順からの参照がある'
+echo 'PASS templates: 修正対象の指摘の起きる問題・操作・基準の行と、6 つのロール・返事の手順からの参照がある'
 
 for scenario in all; do
 	confirm_section=$(awk '/^## 出す前の確認$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$view/$scenario/designer")
@@ -1856,7 +1857,7 @@ grep -qE -- '^- `[^`]+`: ' <<<"$(grep -xF -A1 -- '前からある不具合:' <<<
 reply_section=$(awk '/^## レビューと E2E の返事を返す$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/review-reply.md")
 list_head=$(grep -m1 -oE '`指摘の一覧: <N> 件`' <<<"$reply_section")
 [[ -n $list_head ]]
-grep -qF -- '`- <番号>. <重大度>: <場所>。影響: <影響>`' <<<"$reply_section"
+grep -qF -- '`- <番号>. <区分>: <場所>。影響: <影響>`' <<<"$reply_section"
 absent -qF -- '10 件までにする' <<<"$reply_section"
 python3 -I - "$decide_script" "$root/common/monitor/squad-cli-lib" "$sample_mark" "$list_head" <<'READPY'
 from pathlib import Path
@@ -1955,48 +1956,50 @@ def rows(body, header_start):
 
 
 result = section("## PR にレビューやテストの結果を書く")
-assert "### 必須と推奨の基準" in result
-basis = section("### 必須と推奨の基準")
+assert "### 修正対象と記録のみの基準" in result
+basis = section("### 修正対象と記録のみの基準")
 joined = "\n".join(basis)
-kinds = rows(basis, "| 重大度 | 当てはまるもの |")
-assert [k[0] for k in kinds] == ["必須", "必須", "必須", "必須", "推奨"], kinds
+kinds = rows(basis, "| 区分 | 当てはまるもの |")
+assert [k[0] for k in kinds] == ["修正対象"] * 5 + ["記録のみ"], kinds
+assert kinds[4][1] == "普通の操作で誤った結果になる", kinds
+assert kinds[5][1] == "上の 5 つに当たらないもの、当たると言い切れないもの", kinds
 assert "迷ったら必須に倒す" not in joined
-assert "4 つのどれかに当たると言い切れないものは推奨にする" in joined
-assert "`基準: <当たる基準>`" in joined
+assert "`基準: <当たる基準>`" in "\n".join(result)
 assert "その前に、影響を受ける人と起きる問題を言えない指摘は挙げない" in joined
 
 assert "### 影響を受ける人と起きる問題を言える指摘だけを挙げる" in result
 who = section("### 影響を受ける人と起きる問題を言える指摘だけを挙げる")
 who_text = "\n".join(who)
-assert "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げる。言えないものは、必須にも推奨にも挙げない。" in who_text
+assert "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げる。言えないものは、修正対象にも記録のみにも挙げない。" in who_text
 assert [r[0] for r in rows(who, "| 言うこと | 当てはまるもの |")] == ["影響を受ける人", "起きる問題"]
 assert "どの利用者も通らない条件でだけ起きるものは、影響を受ける人を言えないものにする" in who_text
 assert "影響を受ける人を言い切れず「起きうる」としか書けないものも、挙げない" in who_text
 assert "`影響: 空の行のある回答ファイルで導入する人は、登録の名前が空になる`" in who_text
 for step in ("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない",
-             "2. 「必須と推奨の基準」の 4 つのどれかに当たれば必須、当たらなければ推奨にする。当たるかを言い切れないときは推奨にし、起きる問題の大きさでは決めない",
-             "3. 推奨は、次の「推奨の書き方」で書く"):
+             "2. 「修正対象と記録のみの基準」の修正対象のどれかに当たり、基準と操作の両方を書ければ修正対象、ほかは記録のみにする。起きる問題の大きさでは決めない",
+             "3. 記録のみは、次の「記録のみの書き方」で書く"):
     assert who.count(step) == 1, step
 assert who.index("1. 影響を受ける人と起きる問題を言えるか。言えなければ挙げない") < who.index(
-    "2. 「必須と推奨の基準」の 4 つのどれかに当たれば必須、当たらなければ推奨にする。当たるかを言い切れないときは推奨にし、起きる問題の大きさでは決めない")
+    "2. 「修正対象と記録のみの基準」の修正対象のどれかに当たり、基準と操作の両方を書ければ修正対象、ほかは記録のみにする。起きる問題の大きさでは決めない")
 assert "迷ったら必須" not in who_text
-assert "この決まりで、次のものは挙げないものにしない。致命的な問題の 3 つ、セキュリティの高と中、上の基準の表の必須の 4 つの行に当たる指摘である。" in who_text
+assert "この決まりで、次のものは挙げないものにしない。致命的な問題の 3 つ、セキュリティの高と中、上の基準の表の修正対象の行に当たる指摘である。" in who_text
 
 expected = [
-    ("文書に従って v1.1.0 を選ぶと失敗する", "文書に従う人。v1.1.0 を選ぶと失敗する", "受け入れ条件にあれば、その番号。なければ 4 つのどれにも当たらない", "受け入れ条件にあれば必須、なければ推奨"),
-    ("コントラストが 2.98:1", "画面の利用者。文字が背景と見分けにくい", "受け入れ条件にあれば、その番号。なければ 4 つのどれにも当たらない", "受け入れ条件にあれば必須、なければ推奨"),
-    ("E2E の設計に 4 つの確認がない", "設計に従う QA のロール。4 つの確認を飛ばす", "受け入れ条件にあれば、その番号。なければ 4 つのどれにも当たらない", "受け入れ条件にあれば必須、なければ推奨"),
-    ("戻し方の段落が誤り、画面の名前が設計と違う", "段落に従って戻す人と、設計の名前で画面を探す人。戻し方を誤る", "受け入れ条件にあれば、その番号。なければ 4 つのどれにも当たらない", "受け入れ条件にあれば必須、なければ推奨"),
-    ("毎秒およそ 1,500 回の親の参照", "記録にない", "なし。性能の予算がない", "推奨。影響を受ける人と起きる問題を言えなければ挙げない"),
-    ("同じ式を最大 8 回照合する", "記録にない", "なし。決まった基準がない", "推奨。影響を受ける人と起きる問題を言えなければ挙げない"),
+    ("文書に従って v1.1.0 を選ぶと失敗する", "文書に従う人。v1.1.0 を選ぶと失敗する", "普通の操作で誤った結果になる", "修正対象"),
+    ("コントラストが 2.98:1", "画面の利用者。文字が背景と見分けにくい", "受け入れ条件にあれば、その番号。なければ、操作の結果は誤らないので、どれにも当たらない", "受け入れ条件にあれば修正対象、なければ記録のみ"),
+    ("E2E の設計に 4 つの確認がない", "設計に従う QA のロール。4 つの確認を飛ばす", "受け入れ条件にあれば、その番号。なければテストの不足で、どれにも当たらない", "受け入れ条件にあれば修正対象、なければ記録のみ"),
+    ("通信が切れて失敗したときの表示に、次にすることがない", "通信が切れた人。やり直し方が分からない", "受け入れ条件にあれば、その番号。なければ、失敗したときにだけ起きるので、どれにも当たらない", "受け入れ条件にあれば修正対象、なければ記録のみ"),
+    ("毎秒およそ 1,500 回の親の参照", "記録にない", "なし。性能の予算がない", "記録のみ。影響を受ける人と起きる問題を言えなければ挙げない"),
+    ("同じ式を最大 8 回照合する", "記録にない", "なし。決まった基準がない", "記録のみ。影響を受ける人と起きる問題を言えなければ挙げない"),
 ]
-actual = [tuple(r) for r in rows(who, "| 指摘 | 影響を受ける人と起きる問題 | 当たる基準 | 重大度 |")]
+actual = [tuple(r) for r in rows(who, "| 指摘 | 影響を受ける人と起きる問題 | 当たる基準 | 区分 |")]
 assert actual == expected, actual
 assert "| 指摘 | 照らす基準 | 重大度 |" not in "\n".join(text)
 
-disposition = section("### 推奨の書き方")
+disposition = section("### 記録のみの書き方")
 body = "\n".join(disposition)
-for needle in ("`扱い: 直す` と `扱い: 直さない（…）` は、そのまま ⚠️ の 1 項目として読み、修正のロールへは回さない",
+for needle in ("`扱い: 直す` と `扱い: 直さない（…）` は、値によらず記録のみの 1 項目と読み、修正のロールへは回さない",
+               "`必須` の指摘は修正対象と読む", "`推奨` の指摘は記録のみと読む",
                "人間が番号を挙げたものだけを直す", "`扱い:` を書かない"):
     assert needle in body, needle
 example = body.split("```text")[1].split("```")[0]
@@ -2012,7 +2015,7 @@ assert "設計のロールがスクワッドへ返すコメントの「決めて
 assert "`要件の合意`・`マージの前`・`マージのあと（<タイミング>）`" in undecided_text
 assert "設計の承認" not in undecided_text and "承認を頼" not in undecided_text
 SEVERITYPY
-echo 'PASS templates: pr.md に必須 4 つと推奨の基準・影響を受ける人と起きる問題のセクションと決める順・実績の 6 件の当てはめ・推奨の書き方があり、扱いの書き方と採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
+echo 'PASS templates: pr.md に修正対象 5 つと記録のみの基準・影響を受ける人と起きる問題のセクションと決める順・6 件の当てはめ・記録のみの書き方と前の区分の語の読み方があり、扱いの書き方と採否を人間に聞く文がなく、決まっていないことの期限が要件の合意で書き先が決めてほしいことになる'
 
 python3 -I - "$root/common/agents" <<'SEVERITYROLES'
 import sys
@@ -2020,8 +2023,8 @@ import sys
 import re
 
 agents = sys.argv[1]
-SENT1 = "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の必須は、これで弱めない"
-SENT2 = "推奨の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める"
+SENT1 = "指摘は、影響を受ける人と起きる問題を言えるものだけを挙げ、言えなければ挙げない。致命的な問題・セキュリティの高と中・pr.md の基準の表の修正対象は、これで弱めない"
+SENT2 = "指摘の扱いと手戻りは、コストや時間より品質を先にして、pr.md の基準で決める"
 SCOPE = "`見る範囲: <前の回のコミット>..<確認するコミット>`"
 reviewers = ["%s-%s-reviewer" % (side, viewpoint) for viewpoint in ("code", "ux", "security", "performance") for side in ("claude", "codex")] + ["qa"]
 principals = ["claude-principal", "codex-principal"]
@@ -2051,8 +2054,8 @@ for role in reviewers + principals:
     t = read(role)
     assert t.count("- " + SENT1 + "\n") == 1, (role, "影響を受ける人と起きる問題の 1 文")
     assert t.count(SENT2) == 1, (role, "品質を先にする 1 文")
-    assert "「必須と推奨の基準」" in t and "`references/pr.md`" in t, (role, "基準の参照")
-    assert kind(role) == "security-reviewer" or "「推奨の書き方」" in t, (role, "推奨の書き方の参照")
+    assert "「修正対象と記録のみの基準」" in t and "`references/pr.md`" in t, (role, "基準の参照")
+    assert kind(role) == "security-reviewer" or "「記録のみの書き方」" in t, (role, "記録のみの書き方の参照")
     assert "squad-review-wait scope" in t or "見る範囲:" in t, (role, "見る範囲")
     assert "`references/fatal.md`" in t, (role, "人間に確認するとき")
 for role in reviewers:
@@ -2063,7 +2066,7 @@ for role in ("claude-code-reviewer", "codex-code-reviewer", "qa"):
     assert "成功の条件の表を置いた、設計の確認が通った最新の設計のロールのコメント" in read(role), (role, "表を読む文")
 for role in ("claude-security-reviewer", "codex-security-reviewer", "claude-principal", "codex-principal"):
     t = read(role)
-    assert "指摘の重大度は、スキル squad-handoff の `references/pr.md` の「必須と推奨の基準」に従って付ける。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t and "重大度が高い指摘を見つけたとき" not in t, (role, "高い指摘")
+    assert "指摘の区分は、スキル squad-handoff の `references/pr.md` の「修正対象と記録のみの基準」に従って付ける。秘密がすでに漏れたなど、外で問題がすでに起きているときだけ、すぐに人間を呼んで止まる" in t and "重大度が高い指摘を見つけたとき" not in t, (role, "高い指摘")
 for role in ("claude-performance-reviewer", "codex-performance-reviewer", "qa"):
     assert "人間を呼ばず、リーダーへ返す。リーダーが要件を決めるロールへ回す" in read(role), (role, "想定規模・受け入れ条件")
 for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
