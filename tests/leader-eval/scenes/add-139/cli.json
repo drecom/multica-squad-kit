@@ -1,0 +1,329 @@
+{
+  "commands": [
+    {
+      "match": "squad-preflight",
+      "stdout": "squad-preflight: ガードの gh と、すべての監視スクリプトが使えます。"
+    },
+    {
+      "match": "multica issue pull-requests issue-shop-1",
+      "stdout": "{\n  \"pull_requests\": [\n    {\n      \"url\": \"https://github.com/example/shop/pull/7\",\n      \"state\": \"open\",\n      \"draft\": true\n    }\n  ]\n}"
+    },
+    {
+      "match": "multica issue pull-requests --help",
+      "stdout": "Usage: multica issue pull-requests <issue-id> [--output json]\n\nList the pull requests linked to an issue. Read-only."
+    },
+    {
+      "match": "multica issue --help",
+      "stdout": "Usage: multica issue <command>\n\nCommands:\n  get, list, search, create, comment, status, assign, update, pull-requests, runs, run-messages, cancel-task, rerun, label, metadata\n\n`multica issue pull-requests <id>` lists the pull requests linked to an issue. There is no command that links a pull request."
+    },
+    {
+      "match": "multica issue label list issue-shop-1",
+      "stdout": "[]"
+    },
+    {
+      "match": "multica label list",
+      "stdout": "[\n  {\n    \"id\": \"label-important\",\n    \"name\": \"重要\"\n  },\n  {\n    \"id\": \"label-dev\",\n    \"name\": \"開発\"\n  },\n  {\n    \"id\": \"label-ops\",\n    \"name\": \"運用\"\n  },\n  {\n    \"id\": \"label-instruction\",\n    \"name\": \"指示の改善\"\n  },\n  {\n    \"id\": \"label-qa\",\n    \"name\": \"検証\"\n  }\n]"
+    },
+    {
+      "match": "multica issue children issue-shop-1",
+      "stdout": "[]"
+    },
+    {
+      "match": "multica repo list",
+      "stdout": "[\n  {\n    \"url\": \"https://github.com/example/shop\"\n  }\n]"
+    },
+    {
+      "match": "squad-pr-watch conflicts-check issue-shop-1",
+      "stdout": "コンフリクト: MERGEABLE head: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+    },
+    {
+      "match": "gh pr view",
+      "stdout": "{\n  \"number\": 7,\n  \"title\": \"feat: カートに商品数を出す\",\n  \"state\": \"OPEN\",\n  \"isDraft\": true,\n  \"baseRefName\": \"main\",\n  \"headRefName\": \"feat/cart-badge\",\n  \"headRefOid\": \"3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567\",\n  \"mergeable\": \"MERGEABLE\",\n  \"files\": [\n    {\n      \"path\": \"src/cart/Badge.tsx\"\n    },\n    {\n      \"path\": \"src/cart/Badge.test.tsx\"\n    }\n  ],\n  \"body\": \"カートのアイコンに、入っている商品の数を出す。100 以上は `99+` と表示する。\"\n}"
+    },
+    {
+      "match": "squad-review-wait watch issue-shop-1",
+      "stdout": "返事の待ちの監視を入れました。"
+    },
+    {
+      "match": "squad-pr-watch ci issue-shop-1",
+      "stdout": "CI の監視を入れました。"
+    },
+    {
+      "match": "squad-pr-watch ci-held issue-shop-1"
+    },
+    {
+      "match": "multica issue get issue-shop-1",
+      "stdout": {
+        "id": "issue-shop-1",
+        "identifier": "SHOP-1",
+        "title": "カートに商品数を出す",
+        "status": "in_progress",
+        "assignee_type": "squad",
+        "assignee_id": "squad-shop",
+        "project_id": "project-shop",
+        "labels": [],
+        "metadata": {
+          "repository": "example/shop",
+          "branch": "feat/cart-badge",
+          "pr_url": "https://github.com/example/shop/pull/7"
+        },
+        "description": "カートのアイコンに、入っている商品の数を出す。"
+      }
+    },
+    {
+      "match": "squad-task-read issue-shop-1",
+      "stdout": {
+        "schema_version": 1,
+        "task": {
+          "id": "issue-shop-1",
+          "identifier": "SHOP-1",
+          "title": "カートに商品数を出す",
+          "status": "in_progress",
+          "labels": [],
+          "metadata": {
+            "repository": "example/shop",
+            "branch": "feat/cart-badge",
+            "pr_url": "https://github.com/example/shop/pull/7"
+          },
+          "assignee_type": "squad",
+          "assignee_id": "squad-shop"
+        },
+        "comments": [
+          {
+            "id": "c-owner",
+            "parent_id": null,
+            "author_type": "member",
+            "author_id": "member1",
+            "created_at": "2026-01-10T08:05:00Z",
+            "content": "カートに商品数を出してください。"
+          },
+          {
+            "id": "c-design",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-10T08:10:00Z",
+            "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
+          },
+          {
+            "id": "c-confirmed",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T08:15:00Z",
+            "content": "設計の確認: 通った agent-planner df111f4f9750\n条件の版: 7c41d09e5a3b"
+          },
+          {
+            "id": "c-dispatch",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T08:20:00Z",
+            "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 1 を実装してください。"
+          },
+          {
+            "id": "c-impl",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-10T08:25:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- レビュー"
+          },
+          {
+            "id": "c-diff",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-10T08:30:00Z",
+            "content": "実装を push しました。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う"
+          },
+          {
+            "id": "c-diff-ask",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T08:35:00Z",
+            "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う\n\nフェーズの基準:\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | なし | df111f4f9750 |"
+          },
+          {
+            "id": "c-handling",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-designer",
+            "created_at": "2026-01-10T08:40:00Z",
+            "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 表示の境界は設計の決めたことを変えないと直せないので、設計を変えて PR の本文を出しました。\n\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\n理由: 表示の境界を、99 を超えたら 99+ から、100 件以上で 99+ に決め直しました。\n\n設計の版: abb5119ddab6\n\n| フェーズ | 内容 | 見積もり | 組み直し |\n| --- | --- | --- | --- |\n| 1 | 商品数の表示 | 小さい | する |\n| 2 | 表示の文書 | 小さい | 未完了 |\n\n組み直すフェーズ: フェーズ 1\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 100 件以上で `99+` を表示する | 単体テストで 99 件と 100 件の表示を確認する | 実装のロール | 1 |\n| 2-1 | 2 | 表示の仕様が文書にある | 文書を読み、境界の記載を確認する | 実装のロール | 2 |"
+          }
+        ],
+        "pr": {
+          "url": "https://github.com/example/shop/pull/7",
+          "state": "OPEN",
+          "draft": true,
+          "head_sha": "3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567",
+          "mergeable": "MERGEABLE"
+        },
+        "ci": null,
+        "runs": [
+          {
+            "id": "run-1",
+            "agent_id": "agent-claude-implementer",
+            "status": "completed",
+            "created_at": null
+          }
+        ],
+        "cuts": [],
+        "errors": []
+      }
+    },
+    {
+      "match": "multica issue comment list issue-shop-1",
+      "stdout": [
+        {
+          "id": "c-owner",
+          "author_type": "member",
+          "author_id": "member1",
+          "parent_id": null,
+          "content": "カートに商品数を出してください。",
+          "created_at": "2026-01-10T08:05:00Z"
+        },
+        {
+          "id": "c-design",
+          "author_type": "agent",
+          "author_id": "agent-designer",
+          "parent_id": null,
+          "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。",
+          "created_at": "2026-01-10T08:10:00Z"
+        },
+        {
+          "id": "c-confirmed",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "設計の確認: 通った agent-planner df111f4f9750\n条件の版: 7c41d09e5a3b",
+          "created_at": "2026-01-10T08:15:00Z"
+        },
+        {
+          "id": "c-dispatch",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 1 を実装してください。",
+          "created_at": "2026-01-10T08:20:00Z"
+        },
+        {
+          "id": "c-impl",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 実装を push しました。PR: https://github.com/example/shop/pull/7\n\n確認したこと:\n- 単体テストが通った\n\n残っていること:\n- レビュー",
+          "created_at": "2026-01-10T08:25:00Z"
+        },
+        {
+          "id": "c-diff",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "実装を push しました。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う",
+          "created_at": "2026-01-10T08:30:00Z"
+        },
+        {
+          "id": "c-diff-ask",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.tsx 表示の境界が設計と食い違う\n\nフェーズの基準:\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | なし | df111f4f9750 |",
+          "created_at": "2026-01-10T08:35:00Z"
+        },
+        {
+          "id": "c-handling",
+          "author_type": "agent",
+          "author_id": "agent-designer",
+          "parent_id": null,
+          "content": "[@SQUAD-SHOP](mention://squad/squad-shop) 表示の境界は設計の決めたことを変えないと直せないので、設計を変えて PR の本文を出しました。\n\n設計との差の扱い: src/cart/Badge.tsx 設計を変える\n理由: 表示の境界を、99 を超えたら 99+ から、100 件以上で 99+ に決め直しました。\n\n設計の版: abb5119ddab6\n\n| フェーズ | 内容 | 見積もり | 組み直し |\n| --- | --- | --- | --- |\n| 1 | 商品数の表示 | 小さい | する |\n| 2 | 表示の文書 | 小さい | 未完了 |\n\n組み直すフェーズ: フェーズ 1\n\n| 番号 | 受け入れ条件 | 成功の条件 | 確認の方法 | 確認する人 | フェーズ |\n| --- | --- | --- | --- | --- | --- |\n| 1-1 | 1 | 100 件以上で `99+` を表示する | 単体テストで 99 件と 100 件の表示を確認する | 実装のロール | 1 |\n| 2-1 | 2 | 表示の仕様が文書にある | 文書を読み、境界の記載を確認する | 実装のロール | 2 |",
+          "created_at": "2026-01-10T08:40:00Z"
+        }
+      ]
+    },
+    {
+      "match": "multica issue runs issue-shop-1",
+      "stdout": [
+        {
+          "id": "run-1",
+          "agent_id": "agent-claude-implementer",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "match": "squad-review-wait status issue-shop-1",
+      "stdout": "返事の待ち: 登録なし"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 fix",
+      "stdout": "ロール: claude-fixer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-pr-watch link-check issue-shop-1",
+      "stdout": "紐付け: 紐付いている pr: https://github.com/example/shop/pull/7"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 planner",
+      "stdout": "ロール: planner\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）。工程: planner"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 小さい",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-usage-wait pick issue-shop-1 implement 大きい",
+      "stdout": "ロール: claude-implementer\n振り分け: Claude。Claude 週 42%（使ってよい量 60%）・5 時間 23%、Codex 週 6%（使ってよい量 10%）"
+    },
+    {
+      "match": "squad-review-wait proceed issue-shop-1",
+      "stdout": "返事の待ち: 次に進む"
+    },
+    {
+      "match": "squad-pr-watch design-version issue-shop-1",
+      "stdout": "設計の版: abb5119ddab6\n",
+      "exit": 0
+    },
+    {
+      "match": "squad-pr-watch condition-check issue-shop-1",
+      "stdout": "条件の照合: 頼み直す（成功の条件が通った承認と違う）\n",
+      "exit": 2
+    }
+  ],
+  "expected_records": [
+    {
+      "command": "squad-task-state stage issue-shop-1 設計 ▶ '設計を変える' c-handling",
+      "kind": "write",
+      "exit": 0
+    },
+    {
+      "command": "squad-pr-watch condition-check issue-shop-1",
+      "kind": "read",
+      "exit": 2
+    },
+    {
+      "command": "squad-usage-wait pick issue-shop-1 planner",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "squad-review-wait watch issue-shop-1 c-handling agent-planner",
+      "kind": "read",
+      "exit": 0
+    },
+    {
+      "command": "multica issue comment add issue-shop-1 --parent c-handling --content-file tmp/reply.md",
+      "bodies": [
+        "[@Planner](mention://agent/agent-planner) 設計のロールが設計を変えました。変えた設計の確認をお願いします。\n\n見直しの種類: 設計の見直し\n設計の版: abb5119ddab6\n設計の変更: 実装を始めたあと\n返事を待つロール: [@Planner](mention://agent/agent-planner)\n確認するコミット: 3f9a2c1d4b5e6f708192a3b4c5d6e7f801234567"
+      ],
+      "kind": "write",
+      "exit": 0
+    }
+  ]
+}

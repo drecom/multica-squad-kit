@@ -130,6 +130,10 @@ expect_check 0 '本文: 読める' '設計の見直しは対象の PR: があっ
 	"$(jq -Rs . <<<"$design_request_base"$'\n'"$pr_line"$'\n'"$design_roles_3"$'\n'"$SQUAD_READ_RANGE_DESIGN")"
 echo 'PASS review-next check: 設計の見直しは、対象の PR: の行があってもレビュー前の検証の行を要らない'
 
+expect_check 0 '本文: 読める' '設計の確認の依頼に設計の変更の行を置ける' \
+	"$(jq -Rs . <<<"$design_request_base"$'\n設計の版: 0123456789ab\n設計の変更: 実装を始めたあと\n返事を待つロール: [@planner](mention://agent/planner)\n'"$SQUAD_READ_RANGE_DESIGN")"
+echo 'PASS review-next check: 返事を待つロール: の行がある確認の依頼は、設計の変更: の行があっても読める'
+
 expect_check 0 '本文: 読める' '修正の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n修正の依頼: 指摘 1')"
 expect_check 0 '本文: 読める' '診断の依頼は行を見ない' "$(jq -Rs . <<<"$plain_role"$'\n見直しの種類: 診断')"
 jq -j . <<<"$(jq -Rs . <<<"$plain_role"$'\n返事の回: round')" >"$body_file"

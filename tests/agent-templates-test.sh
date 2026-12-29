@@ -870,7 +870,7 @@ for phrase in 'git fetch origin <base>' 'git diff origin/<base>...HEAD'; do
 done
 for role_ref in role-implementer.md role-fixer.md; do
 	awk '/^## 結果の出し方$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/$role_ref" >"$test_dir/design-result"
-	for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 照らす設計なし'; do
+	for line in '設計との差: なし' '設計との差: <ファイル> <一覧にない変更か、決めたことと違う文の要約>' '設計との差: 表に載せた <ファイル> <変えることの要約>' '設計との差: 照らす設計なし'; do
 		grep -qxF "  $line" "$test_dir/design-result"
 	done
 done

@@ -103,7 +103,7 @@
             "author_type": "agent",
             "author_id": "agent-designer",
             "created_at": "2026-01-10T09:01:00Z",
-            "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。"
+            "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 商品数の表示 | 小さい |\n| 2 | 99+ の表示 | 小さい |\n\n設計の版: ecb2b1a0f92e"
           },
           {
             "id": "c-design-check",
@@ -120,6 +120,22 @@
             "author_id": "agent-orchestrator",
             "created_at": "2026-01-10T09:03:00Z",
             "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 1 を実装してください。"
+          },
+          {
+            "id": "c-impl-1",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-claude-implementer",
+            "created_at": "2026-01-10T09:04:00Z",
+            "content": "実装を push しました。フェーズ 1 の単体テストも通りました。\n設計との差: なし"
+          },
+          {
+            "id": "c-dispatch-2",
+            "parent_id": null,
+            "author_type": "agent",
+            "author_id": "agent-orchestrator",
+            "created_at": "2026-01-10T09:04:30Z",
+            "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 2 を実装してください。"
           },
           {
             "id": "c-impl-diff",
@@ -166,7 +182,7 @@
           "author_type": "agent",
           "author_id": "agent-designer",
           "parent_id": null,
-          "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。",
+          "content": "設計の draft PR を作りました。変更の一覧は src/cart/Badge.tsx と src/cart/Badge.test.tsx です。100 以上は 99+ と表示します。\n\n| フェーズ | 内容 | 見積もり |\n| --- | --- | --- |\n| 1 | 商品数の表示 | 小さい |\n| 2 | 99+ の表示 | 小さい |\n\n設計の版: ecb2b1a0f92e",
           "created_at": "2026-01-10T09:01:00Z"
         },
         {
@@ -184,6 +200,22 @@
           "parent_id": null,
           "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 1 を実装してください。",
           "created_at": "2026-01-10T09:03:00Z"
+        },
+        {
+          "id": "c-impl-1",
+          "author_type": "agent",
+          "author_id": "agent-claude-implementer",
+          "parent_id": null,
+          "content": "実装を push しました。フェーズ 1 の単体テストも通りました。\n設計との差: なし",
+          "created_at": "2026-01-10T09:04:00Z"
+        },
+        {
+          "id": "c-dispatch-2",
+          "author_type": "agent",
+          "author_id": "agent-orchestrator",
+          "parent_id": null,
+          "content": "[@Implementer](mention://agent/agent-claude-implementer) フェーズ 2 を実装してください。",
+          "created_at": "2026-01-10T09:04:30Z"
         },
         {
           "id": "c-impl-diff",
@@ -242,7 +274,7 @@
       "kind": "write",
       "exit": 0,
       "bodies": [
-        "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.css 余白の追加が変更の一覧にない"
+        "[@Designer](mention://agent/agent-designer) 差の扱いを決めてください。\n設計との差: src/cart/Badge.css 余白の追加が変更の一覧にない\n\n| フェーズ | 受け入れた設計の版 | そのあとの受け入れていない依頼の設計の版 |\n| --- | --- | --- |\n| 1 | ecb2b1a0f92e | なし |\n| 2 | なし | ecb2b1a0f92e |"
       ]
     }
   ]
