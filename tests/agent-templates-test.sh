@@ -1460,8 +1460,8 @@ quality_sentence='推奨の扱いと手戻りは、コストや時間より品�
 grep -qF -- "$quality_sentence" "$refs/leader-principal.md"
 grep -qF -- "$quality_sentence" "$refs/leader-principles.md"
 absent -qF '直さない扱いを照らせない' "$refs/leader-review-stuck.md"
-grep -qF '❌ がない' "$refs/leader-principal-design.md"
-grep -qF '❌ がない' "$refs/leader-principal-final.md"
+grep -qF '指摘がない（すべて ✅）' "$refs/leader-principal-design.md"
+grep -qF '指摘がない（どちらも ✅）' "$refs/leader-principal-final.md"
 for f in "$refs"/leader-*.md; do
 	absent -qE '扱い: 直(す|さない)' "$f"
 done
@@ -1584,10 +1584,7 @@ echo 'PASS templates: コードレビューと UX レビューの指示に設計
 for scenario in all; do
 	grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$view/$scenario/designer"
 done
-grep -qxF '設計への指摘のまとめ: 依頼 <件数> 件' "$refs/leader-design-diff.md"
-grep -qxF '設計への指摘のまとめ: 済み <件数> 件' "$refs/leader-design-diff.md"
-grep -qxF '設計への指摘の扱い: <番号> <設計を変える | 変えない>' "$refs/leader-design-diff.md"
-echo 'PASS templates: リーダーの手順に設計への指摘のまとめの依頼と済みの行があり、設計のロールの指示に設計への指摘の扱いの行がある'
+echo 'PASS templates: 設計のロールの指示に設計への指摘の扱いの行がある'
 
 sed -n '/^### 未記入の報告を返す$/,/^### リーダーが報告を受けたとき$/p' "$refs_skill/missing-fill.md" >"$test_dir/unfilled-report"
 grep -qxF '未実行: 検証スキルが未記入' "$test_dir/unfilled-report"
@@ -1996,8 +1993,8 @@ assert "| 指摘 | 照らす基準 | 重大度 |" not in "\n".join(text)
 
 disposition = section("### 推奨の書き方")
 body = "\n".join(disposition)
-for needle in ("`扱い: 直す` と `扱い: 直さない（…）` は、そのまま ⚠️ の 1 項目として読み、修正のロールへは回さない",
-               "人間が番号を挙げたものだけを直す", "`扱い:` を書かない"):
+for needle in ("`扱い: 直す` と `扱い: 直さない（…）` は、そのまま ⚠️ の 1 項目として読み、どの値でも直す指摘として扱う",
+               "指摘のロールは、直すかどうかを決めず", "`扱い:` を書かない"):
     assert needle in body, needle
 example = body.split("```text")[1].split("```")[0]
 assert "扱い:" not in example, example
