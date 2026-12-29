@@ -1488,17 +1488,25 @@ for f in "$refs"/leader-*.md; do
 done
 absent -qF '扱い: <扱い>' "$refs/leader-pr-merge.md"
 absent -qF '照らせない' "$refs/leader-pr-merge.md"
-grep -qF '### マージの依頼への返事に番号があるとき' "$refs/leader-receive.md"
-grep -qF '「人間が番号を挙げたときの依頼」' "$refs/leader-receive.md"
+grep -qF '### マージの依頼への直しの返事' "$refs/leader-receive.md"
+grep -qF '`マージの前に直す: <要点>`' "$refs/leader-receive.md"
 grep -qF '呼ぶ人間かタスクの人間のメンバーが書いた返事のときだけ' "$refs/leader-receive.md"
-grep -qF '「人間が番号を挙げたときの依頼」' "$refs/leader-dispatch.md"
+for f in "$refs"/*.md "$root"/common/agents/*.md "$root/common/squad.md"; do
+	absent -qE '番号を挙げた|返事に番号がある|番号で挙げた|名前と番号で返す' "$f"
+done
 absent -qF 'decide` だけが書く' "$refs/leader-dispatch.md"
 absent -qF 'decide` だけが書く' "$refs/leader-fix-request.md"
-human_fix=$(awk '/^## 人間が番号を挙げたときの依頼$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-fix-request.md")
-[[ -n $human_fix ]]
-grep -qF -- '挙がっていない項目は、写さず、回さない' <<<"$human_fix"
-grep -qxF '直す指摘: <挙がった項目の数> 件（指示: <返事のコメントの ID>）' <<<"$human_fix"
-grep -qxF '修正の依頼: <N> 回目' <<<"$human_fix"
+grep -qF '直すと決めた指摘がなくなった' "$refs/handoff.md"
+grep -qF '元のタスクが閉じていて、元の PR がマージされていない' "$refs/handoff.md"
+grep -qF '| 開いている | どちらでも | 設計へ進まず、取り下げもしない。' "$refs/leader-request.md"
+grep -qF '自分が作った残った指摘の別タスクだけ' "$refs/handoff.md"
+grep -qF '照合が合う別タスクは、要件の合意を聞かずに始め、利用者に見える選択だけを聞く' "$root/common/squad.md"
+grep -qF '残った指摘の別タスクは照合が合えば合意不要、利用者に見える選択だけ聞く' "$root/common/agents/orchestrator.md"
+grep -qF '要件の合意を聞かず、通常フローで設計へ進む' "$refs/leader-request.md"
+grep -qF '利用者に見える選択のカードだけを聞いてもらう' "$refs/leader-request.md"
+grep -qF '合意の問いの代わりに、利用者に見える選択だけを聞く' "$refs/role-planner.md"
+grep -qF '`残った指摘の元:`' "$refs/leader-request.md"
+grep -qF '`残った指摘の元:`' "$refs/role-planner.md"
 grep -qxF '見る範囲: <PR の差分全体 | <前の SHA>..<今の SHA>>' "$refs/leader-principal-final.md"
 for ref in leader-request leader-design-diff leader-fix-request leader-repeat leader-dispatch; do
 	absent -qF '共通 4' "$refs/$ref.md"
@@ -2039,7 +2047,7 @@ assert "| 指摘 | 照らす基準 | 重大度 |" not in "\n".join(text)
 disposition = section("### 推奨の書き方")
 body = "\n".join(disposition)
 for needle in ("`扱い: 直す` と `扱い: 直さない（…）` は、そのまま ⚠️ の 1 項目として読み、修正のロールへは回さない",
-               "人間が番号を挙げたものだけを直す", "`扱い:` を書かない"):
+               "直すと決めたものは、リーダーが別タスクにする", "`扱い:` を書かない"):
     assert needle in body, needle
 example = body.split("```text")[1].split("```")[0]
 assert "扱い:" not in example, example
@@ -2112,14 +2120,14 @@ for role in ("claude-ux-reviewer", "codex-ux-reviewer", "qa"):
     assert "`致命的な問題: 進められない。<不足を 1 文>` の行を添えてリーダーへ返す" in read(role), (role, "起動とログイン")
 for role in fixers:
     t = read(role)
-    assert "❌ の指摘を直す。⚠️ の指摘は、依頼が番号で挙げたものだけを直す" in t, (role, "直す扱い")
+    assert "❌ の指摘と、依頼の `マージの前に直す: <要点>` の項目を直す。⚠️ の指摘は直さない" in t, (role, "直す扱い")
     work_check = open("%s/../skills/squad-handoff/references/work-check.md" % agents, encoding="utf-8").read()
     assert "承認された最新のタスクのコメントから、成功の条件の表を読む" not in t + work_check, (role, "表を読む文")
     assert "設計の確認が通った最新の設計のロールのコメントから、成功の条件の表を読む" in work_check, (role, "表を読む文")
     assert t.replace("## 人間に確認するとき", "").count("人間に確認する") == 0, (role, "人間に確認する")
     assert "`references/fatal.md` の ③" in t, (role, "③")
 SEVERITYROLES
-echo 'PASS templates: レビューのロール 5 つ・最上位のロール 2 つの指示に、基準の参照・品質を先にする 1 文・影響を受ける人と起きる問題の 1 文・見る範囲・移し先の待ちがあり、修正のロール 2 つが ❌ と番号で挙げられた ⚠️ だけを直し、表を読む文と移し先の待ちが替わっている'
+echo 'PASS templates: レビューのロール 5 つ・最上位のロール 2 つの指示に、基準の参照・品質を先にする 1 文・影響を受ける人と起きる問題の 1 文・見る範囲・移し先の待ちがあり、修正のロール 2 つが ❌ と依頼の直す項目だけを直し、表を読む文と移し先の待ちが替わっている'
 
 python3 -I - "$view/all" "$root/common/skills/squad-handoff/references/pr.md" <<'DESIGNCONFIRM'
 import re

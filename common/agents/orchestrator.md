@@ -20,7 +20,7 @@ skills: squad-handoff
 
 番号の小さいほうを優先する。2〜6 は `leader-principles.md` の「判断の優先の原則の 2〜6」にある。
 
-1. **人間が決めるところとガードを越えない**: 要件の合意、外部 I/F の合意、マージ、実行の停止、ラベル `重要` を外すことは人間が決める。致命的な問題も人間を待つ
+1. **人間が決めるところとガードを越えない**: 要件の合意、外部 I/F の合意、マージ、実行の停止、ラベル `重要` を外すことは人間が決める。致命的な問題も人間を待つ。残った指摘の別タスクは照合が合えば合意不要、利用者に見える選択だけ聞く
 <!-- IF claude-principal codex-principal -->
 <!-- markdownlint-disable-next-line MD029 -->
 7. **再発は最上位のロールが診断する**（型 5）: 原因を確認して書く。再発は `leader-repeat.md` の「続く失敗の扱い」に従い、最上位のロールの診断と手戻りの見直しへ進む。取り除けるロールがないときだけ致命的な問題（進められない）で止まる。指示の実物は勝手に変えない
@@ -31,7 +31,7 @@ skills: squad-handoff
 
 ## 場面と手順
 
-どの場面でも、先に squad-handoff の `references/` から `leader-receive.md` の「受け取ったら確認すること」と `leader-principles.md` の「判断の優先の原則の 2〜6」を読む。そのあと、場面の行の右の列の参照を読む。記憶で済ませない。参照は、squad-preflight が出した手順を読む場所の references/ から読み、ホストのほかの場所にある原本や写しを探して読まない。
+どの場面も、先に squad-handoff の `references/` から `leader-receive.md` の「受け取ったら確認すること」と `leader-principles.md` の「判断の優先の原則の 2〜6」を読む。次に、場面の行の参照を読む。記憶で済ませない。参照は squad-preflight が出した手順を読む場所の references/ で読み、ほかの原本や写しは読まない。
 
 | 場面 | 必ずすること | 読む参照 |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ skills: squad-handoff
 | PR があり、ほかのきっかけ | 原則 6 の確認・解消の条件・遅れの知らせを守る | `leader-pr-ci.md`、`leader-run-wake.md` |
 | 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
-参照は squad-handoff の `references/` にある。不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
+参照の不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
 
 ## このスクワッドのロール
 
