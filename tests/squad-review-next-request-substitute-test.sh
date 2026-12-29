@@ -10,9 +10,7 @@ add_comment() {
 }
 reason_diff='2 回目から選び直した。直しの差分が対応に当たるか、差分を読めない: code-reviewer'
 prev_sha=fedcba9876543210fedcba9876543210fedcba98
-add_review_round() { add_comment review 2026-11-10T12:01:00Z $'返事を待つロール: [@code-reviewer](mention://agent/code-reviewer)\n確認するコミット: '"$prev_sha"$'\n観点: code-reviewer（テスト）\nレビューの回: 初回'; }
 review_result=$'/note\n✅ code-reviewer: 指摘なし\n設計への指摘: なし\n返事の回: review\n確認したコミット: '
-add_review_result() { add_comment review-result "${1:-2026-11-10T12:02:00Z}" "$review_result$prev_sha" code-reviewer; }
 add_fix_round() { add_comment fix 2026-11-10T12:03:00Z $'修正の依頼: 1 回目\n前の回: '"${1:-review}"; }
 
 link_of() { printf '[@demo-%s-test](mention://agent/%s)' "$1" "$1"; }

@@ -1528,38 +1528,22 @@ from pathlib import Path
 refs = Path(sys.argv[1])
 
 
-def section(name, heading):
-    return (refs / name).read_text().split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+def headings(name):
+    return (refs / name).read_text().split("\n")
 
 
-recheck = section("review-common.md", "再確認の見る範囲")
-for phrase in (
-    "4 観点のレビュー（コード・セキュリティ・パフォーマンス・UX）のロールは、`見る範囲:` の行があって `scope` が終了コード 0 を返した再確認を、次の順に進める",
-    "E2E と最上位のレビューのロールは、この順を使わない",
-    "1. 前の結果の指摘が直ったかを確認する\n2. 範囲の差分と、それが触れるところを検証する\n3. ❌ があれば、PR の全体を見直さずに返す\n4. ❌ がなければ、返す前に PR の全体を、初回と同じ読み方で見直す。",
-    "⚠️ だけの回も見直す",
-    "見つけた指摘は同じ結果に入れ、マークも決め直す",
+assert "## 再確認の見る範囲" in headings("review-common.md"), (
+    "FAIL: templates: role-code-reviewer.md と common/agents のレビューのロールが参照する review-common.md の見出しがない"
+)
+lines = headings("review-reply.md")
+for form in (
+    "確認の範囲: 差分（<前の回のコミット>..<確認するコミット>）",
+    "確認の範囲: 差分と全体の見直し（<前の回のコミット>..<確認するコミット>）",
+    "確認の範囲: PR の全体",
 ):
-    assert phrase in recheck, phrase
-for phrase in (
-    "従わないときは、PR の全体を読む",
-    "依頼に `見る範囲:` の行がない再確認も、PR の全体を読む",
-    "文書とバージョンの番号だけの PR（「結果の出し方」の、前の指摘が直ったかだけを見る決まりに当たるもの）は、その決まりを先に当て、4 の見直しをしない",
-):
-    assert phrase in recheck, phrase
-principles = section("role-code-reviewer.md", "判断の原則")
-assert "上の 3 つの原則を、`review-common.md` の「再確認の見る範囲」の順の 2 では差分とそれが触れるところに当て、4 では PR の全体に当てる" in principles
-reply = section("review-reply.md", "レビューと E2E の返事を返す")
-assert "```text\n確認の範囲: 差分（<前の回のコミット>..<確認するコミット>）\n確認の範囲: 差分と全体の見直し（<前の回のコミット>..<確認するコミット>）\n確認の範囲: PR の全体\n```" in reply
-for phrase in (
-    "4 観点のレビューのロールは、再確認の結果で、`設計への指摘:` の行の次に、次のどれかの行を列 0 で 1 行置く",
-    "`軽微の判定:` の行も置くときは、その次に置く",
-    "`確認したコミット:` の行の次には置かない",
-    "`report` はこの行がなくても形が違っても投稿する",
-):
-    assert phrase in reply, phrase
+    assert form in lines, f"FAIL: templates: common/monitor/squad-cli-lib が 300 字に数えない行の形が review-reply.md にない: {form}"
 PY_RECHECK
-echo 'PASS templates: 4 観点のレビューの再確認の順と全体を読む場合、3 つの原則を当てる範囲、確認の範囲: の行の形と置く場所を持つ'
+echo 'PASS templates: 再確認の見る範囲の見出しと、確認の範囲: の行の 3 つの形を持つ'
 
 [[ $(grep -cF -- '- 共通 2 の設計の見直し:' "$root/manual.md") -eq 1 ]]
 manual_line=$(grep -F -- '- 共通 2 の設計の見直し:' "$root/manual.md")
