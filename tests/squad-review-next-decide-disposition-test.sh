@@ -96,7 +96,7 @@ echo 'PASS review-next-decide: 設計の確認の結果がないか指摘を読�
 jq '. + [map(select(.id == "designer"))[0] + {id: "codex-designer", name: "demo-codex-designer-test", model: "gpt-5.5"}]' "$test_dir/agents.base.json" >"$test_dir/agents.new"
 mv "$test_dir/agents.new" "$test_dir/agents.base.json"
 sha2=89abcdef0123456789abcdef0123456789abcdef
-flagged='推奨: a.js:3。扱い: 直さない（要件の外: 別のタスクで扱う）。影響: 値がずれる'
+flagged='修正対象: a.js:3。影響: 値がずれる'
 for order in '変えない 設計を変える' '設計を変える 変えない'; do
 	read -r first last <<<"$order"
 	reset
