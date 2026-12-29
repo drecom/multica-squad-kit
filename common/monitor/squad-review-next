@@ -2575,12 +2575,12 @@ human_call() {
 	card=$(jq -cn --arg resume "$resume" --arg record "$record" '{
 		question: "再開まで待つか、進めるか",
 		index: 1, total: 1,
-		background: (["「待つ」「進める」は全タスクに効きます", "効くのは枠のリセットか記録の期限までです"]
-			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選びません"] end)),
+		background: (["「待つ」「進める」はこのスクワッドの全タスクに効く", "効くのは枠のリセットか記録の期限まで"]
+			+ (if $record == "" then [] else ["「進める」でも記録のあるロールは選ばない"] end)),
 		options: [
 			{name: "待つ", content: "再開の時刻まで待つ", merit: "時刻が来ると自動で再開する", demerit: "再開までの待ちが通算 24 時間を超える"},
 			{name: "進める", content: "上限に近いままロールを選んで頼む", merit: "再開の時刻を待たずに進められる", demerit: "使用上限に達すると実行が止まることがある"},
-			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "人間のメンバーがこの語だけを返すと効く"}
+			{name: "利用枠を足した", content: $resume, merit: "ロールを選べれば、その工程から再開する", demerit: "スクワッドの人間がこの語だけを返すと効く"}
 		],
 		reason: ["途中で利用上限に達して止まるのを避けられる"],
 		replies: ["待つ", "進める", "利用枠を足した"]
