@@ -823,7 +823,7 @@ else:
         if entry is not None and order[id(by_id[line["id"]])] > order[id(entry["reply"])]:
             latest[line["target"]] = line
         elif order[id(by_id[line["id"]])] > order[id(round_comment)]:
-            print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌ の結果を指さない", file=sys.stderr)
+            print(f"効かない行: {line['id']} 残す指摘: 回の最新の ❌・⚠️ の結果を指さない", file=sys.stderr)
     for target, entry in review_found.items():
         line = latest.get(target)
         if line is None:

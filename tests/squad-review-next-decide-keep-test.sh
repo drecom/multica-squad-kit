@@ -139,7 +139,7 @@ add keep-self orchestrator '残す指摘: 書き方が違う'
 run round-1
 expect_posted 最終レビュー "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
 for stray in keep-stray keep-self; do
-	grep -qxF "効かない行: $stray 残す指摘: 回の最新の ❌ の結果を指さない" "$test_dir/err" || fail "$stray の効かない行の知らせがない: $(<"$test_dir/err")"
+	grep -qxF "効かない行: $stray 残す指摘: 回の最新の ❌・⚠️ の結果を指さない" "$test_dir/err" || fail "$stray の効かない行の知らせがない: $(<"$test_dir/err")"
 done
 ! grep -q '効かない行: keep-ok' "$test_dir/err" || fail "効いた行に知らせを出している: $(<"$test_dir/err")"
 reset
@@ -153,7 +153,7 @@ result round-1 code-reviewer ❌ "$sha" なし 結果
 newest=$(last_id)
 run round-1
 expect_leader "残した ❌ の照合を待つ（code-reviewer: ${newest}）"
-grep -qxF '効かない行: keep-old 残す指摘: 回の最新の ❌ の結果を指さない' "$test_dir/err" || fail "前の結果を指す行の知らせがない: $(<"$test_dir/err")"
+grep -qxF '効かない行: keep-old 残す指摘: 回の最新の ❌・⚠️ の結果を指さない' "$test_dir/err" || fail "前の結果を指す行の知らせがない: $(<"$test_dir/err")"
 echo 'PASS review-next-decide-keep: 前の結果を指す行があれば人間の指示との照合を待つ'
 
 reset
