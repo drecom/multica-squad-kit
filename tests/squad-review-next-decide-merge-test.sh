@@ -263,3 +263,18 @@ separate_task SHOP-12 cancelled
 run final-2
 expect_separate_lines ''
 echo 'PASS review-next-decide: 残った指摘がなくなって別タスクが開いていれば止まり、取り消すと別タスクの行のない依頼を書く（3-4）'
+reset
+set_merge_roster
+add pr-made orchestrator "PR を作りました ${pr_url}" ""
+add design-ask orchestrator $'確認するコミット: '"$sha"$'\n見直しの種類: 設計の見直し\n返事を待つロール: '"$(mentions code-reviewer)"
+result design-ask code-reviewer ⚠️ "$sha" なし 結果 $'指摘の一覧: 1 件\n- 1. 推奨: design.md:1 食い違う'
+design_reply=$(jq -r '.[-1].id' "$test_dir/comments.json")
+add design-ok orchestrator '設計の確認: 通った code-reviewer 0123456789ab' ""
+printf '設計の版: 0123456789ab\n' >"$test_dir/dv-out"
+echo 0 >"$test_dir/dv-status"
+ok_round
+final_round final-1 "$sha" round-1
+result final-1 claude-principal ✅ "$sha" なし
+run final-1
+expect_leader "残った指摘の扱いを待つ（${design_reply}）"
+echo 'PASS review-next-decide: 設計の確認の ⚠️ だけが残るときも、扱いを待つ'
