@@ -574,7 +574,7 @@ def latest_reply(round_of, role_id):
     return max(found, key=lambda reply: order[id(reply)]) if found else None
 
 
-if mode == "linkfail":
+def link_failure():
     url = (task.get("metadata") or {}).get("pr_url") or ""
     found = [comment for comment in comments if comment.get("author_type") == "agent" and url and url in (comment.get("content") or "")]
     if not found:
@@ -604,6 +604,10 @@ if mode == "linkfail":
             tidied.append(text)
     out({"paragraph": "\n".join(tidied), "integration": integration})
 
+
+if mode == "linkfail":
+    link_failure()
+
 kind = None
 
 
@@ -618,8 +622,16 @@ def emit(value):
     out(value)
 
 
-def stop(reason, early=False):
-    emit({"action": "leader", "reason": reason, "early": early})
+def stop(reason, detail="", early=False):
+    emit({"action": "leader", "reason": reason + detail, "early": early})
+
+
+def advance(value, transition, *following):
+    emit(value)
+
+
+def reply_ref(entry):
+    return f"（{role_key(entry)}: {entry['reply']['id']}）"
 
 
 def round_kind(comment):
@@ -631,10 +643,12 @@ def waited(comment):
 
 
 class Unread(Exception):
-    pass
+    def __init__(self, reason, detail=""):
+        super().__init__(reason + detail)
+        self.reason, self.detail = reason, detail
 
 
-class Unrecognized(Exception):
+class Unrecognized(Unread):
     pass
 
 
@@ -677,7 +691,7 @@ def carried_results(comment, exclude, found):
     for matched in carry_lines(comment):
         candidates = role_ids_of(matched.group(1))
         if not candidates:
-            raise Unread(f"頼み直さない観点のロールがロールの一覧にない: {matched.group(1)}")
+            raise Unread("頼み直さない観点のロールがロールの一覧にない", f": {matched.group(1)}")
         if any(role_id in exclude or role_id in waited(comment) for role_id in candidates) or matched.group(1) in seen:
             continue
         seen.add(matched.group(1))
@@ -723,41 +737,41 @@ def collect(comment, exclude, hops, found):
             raise Unread("前の回をたどりきれない")
         parent = by_id.get(previous)
         if parent is None:
-            raise Unread(f"前の回のコメントを読めない: {previous}")
+            raise Unread("前の回のコメントを読めない", f": {previous}")
         parent_info = rounds.get(previous) or {}
         if not parent_info.get("ok"):
-            raise Unrecognized(f"回を認められない（前の回 {previous}: {parent_info.get('reason') or '回のコメントでない'}）")
+            raise Unrecognized("回を認められない", f"（前の回 {previous}: {parent_info.get('reason') or '回のコメントでない'}）")
         got += collect(parent, exclude | both_sides(waited(comment)), hops + 1, found)
     return got
 
 
 kind = round_kind(round_comment)
 if not (rounds.get(round_id) or {}).get("ok"):
-    stop(f"回を認められない（{(rounds.get(round_id) or {}).get('reason') or '回のコメントでない'}）", True)
+    stop("回を認められない", f"（{(rounds.get(round_id) or {}).get('reason') or '回のコメントでない'}）", True)
 if kind == "final" and not (finals.get(round_id) or {}).get("ok"):
-    stop(f"最終レビューを認められない（{(finals.get(round_id) or {}).get('reason') or '候補でない'}）", True)
+    stop("最終レビューを認められない", f"（{(finals.get(round_id) or {}).get('reason') or '候補でない'}）", True)
 if kind == "design":
-    stop("設計の見直しの回はリーダーが扱う", True)
+    stop("設計の見直しの回はリーダーが扱う", early=True)
 if kind == "diagnosis":
-    stop("診断の回はリーダーが扱う", True)
+    stop("診断の回はリーダーが扱う", early=True)
 if kind == "unknown":
-    stop("回の種類が分からない", True)
+    stop("回の種類が分からない", early=True)
 if not waited(round_comment):
-    stop("返事の結果が読めない: 返事を待つロールの行がない", True)
+    stop("返事の結果が読めない", ": 返事を待つロールの行がない", True)
 commit = field(round_comment, "確認するコミット:")
 if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
-    stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", True)
+    stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", early=True)
 found = {"unexecuted": [], "unreadable": [], "unreturned": []}
 try:
     results = collect(round_comment, set(), 0, found)
 except (Unread, Unrecognized) as error:
-    stop(str(error), True)
+    stop(error.reason, error.detail, True)
 if found["unexecuted"]:
-    stop(f"検証スキルが未記入で未実行（{'、'.join(found['unexecuted'])}）", True)
+    stop("検証スキルが未記入で未実行", f"（{'、'.join(found['unexecuted'])}）", True)
 if found["unreadable"]:
-    stop(f"返事の結果が読めない: {'、'.join(found['unreadable'])}", True)
+    stop("返事の結果が読めない", f": {'、'.join(found['unreadable'])}", True)
 if found["unreturned"]:
-    stop(f"返事の結果がない: {found['unreturned'][0]}", True)
+    stop("返事の結果がない", f": {found['unreturned'][0]}", True)
 
 
 def matches(result, round_of):
@@ -775,12 +789,15 @@ def mention_role(role_id):
     return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
 
 
-keep_change = "最終レビューの依頼と残した ❌ が合わない。結果と指示の再確認が要る"
 review_ng = {
     entry["reply"]["id"]: entry for entry in results
     if entry["result"]["mark"] == "ng" and round_kind(entry["round"]) == "review"
 }
 final_snapshot = finals.get(round_id, {}).get("kept", [])
+
+
+def stop_keep_change():
+    stop("最終レビューの依頼と残した ❌ が合わない。結果と指示の再確認が要る", early=True)
 
 
 def snapshot_matches(snapshot):
@@ -797,11 +814,11 @@ mismatched = [entry for entry in results if not entry.get("carried") and not mat
 if mismatched:
     unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
     if unknown:
-        stop(f"確認したコミットが合わないロールがロールの一覧にない: {', '.join(unknown)}")
+        stop("確認したコミットが合わないロールがロールの一覧にない", f": {', '.join(unknown)}")
     named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
-        stop(f"確認したコミットが前の回でも合わなかったロールがいる: {'、'.join(again)}")
+        stop("確認したコミットが前の回でも合わなかったロールがいる", f": {'、'.join(again)}")
     if kind == "final":
         if any(entry["id"] not in principal_ids for entry in mismatched):
             stop("最終レビューの回で、最上位のロール以外の確認したコミットが合わない")
@@ -809,15 +826,15 @@ if mismatched:
         if not scope or not pick:
             stop("最終レビューの回に 見る範囲: か 振り分け: の行がない")
         if not snapshot_matches(final_snapshot):
-            stop(keep_change, True)
-        emit({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick, "kept": final_snapshot})
-    emit({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]})
+            stop_keep_change()
+        advance({"action": "retry", "form": "final", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched], "scope": scope, "pick": pick, "kept": final_snapshot}, "retry_final_review")
+    advance({"action": "retry", "form": "review", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]}, "retry_review")
 
 keep_records = judge.get("keeps") or []
 kept_replies = []
 if kind == "final":
     if not snapshot_matches(final_snapshot):
-        stop(keep_change, True)
+        stop_keep_change()
     kept_replies = final_snapshot
 else:
     latest = {}
@@ -832,7 +849,7 @@ else:
         if line is None:
             continue
         if not line["valid"]:
-            stop(f"残す指摘: の指示が、このタスクの人間のコメントでない（{key_of.get(entry['id'], entry['id'])}: {line['instruction']}）", True)
+            stop("残す指摘: の指示が、このタスクの人間のコメントでない", f"（{key_of.get(entry['id'], entry['id'])}: {line['instruction']}）", True)
         kept_replies.append({"id": target, "instruction": line["instruction"]})
 kept_entries = [{"entry": review_ng[item["id"]], "instruction": item["instruction"]} for item in kept_replies]
 kept_ids = {id(item["entry"]) for item in kept_entries}
@@ -842,9 +859,9 @@ flagged = [
     if entry["result"]["design"] and (judge["short_path"] or (entry["result"]["mark"] == "ng" and id(entry) not in kept_ids))
 ]
 if flagged:
-    stop(f"設計への指摘: あり（{'、'.join(flagged)}）")
+    stop("設計への指摘: あり", f"（{'、'.join(flagged)}）")
 if judge["short_path"] and marked:
-    stop("短縮フローに重要のマークがある（通常フローへ戻して設計を頼む）")
+    stop("短縮フローに重要のマークがある", "（通常フローへ戻して設計を頼む）")
 
 def previous_keep(entry):
     reply = entry["reply"]
@@ -862,21 +879,24 @@ def previous_keep(entry):
 failed = [entry for entry in results if entry["result"]["mark"] == "ng" and id(entry) not in kept_ids]
 for entry in failed:
     if round_kind(entry["round"]) == "review" and previous_keep(entry):
-        stop(f"残した ❌ の照合を待つ（{role_key(entry)}: {entry['reply']['id']}）", True)
+        stop("残した ❌ の照合を待つ", reply_ref(entry), True)
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     if count + 1 == 4:
-        stop("修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）")
+        stop("修正の依頼が 3 回に達している", "（手戻りの見直しか続行の確認）")
     all_lines = [text for _, text in load("description-lines.json")] + [line for comment in comments for line in lines_of(comment)]
     if any(line.startswith("設計の変更: 実装を始めたあと") for line in all_lines) and not marked and not rework_reviewed:
-        stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）")
+        stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない", "（手戻りの見直しの判断）")
     if marked:
         review_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("has_kind_line") and info.get("kind") != "diagnosis"}
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
-            stop("マークがあり、最上位のロールの結果がタスクにない（設計と PR の見直しが要る）")
+            stop("マークがあり、最上位のロールの結果がタスクにない", "（設計と PR の見直しが要る）")
     if count >= 1:
-        stop("修正の依頼が 2 回目から（同じ誤りと同じ箇所はリーダーが判断する）")
-    emit({"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]})
+        stop("修正の依頼が 2 回目から", "（同じ誤りと同じ箇所はリーダーが判断する）")
+    request = {"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]}
+    if kind == "final":
+        advance(request, "fix_after_final_review")
+    advance(request, "fix_after_review")
 
 def final_pending(round_of):
     ids = waited(round_of)
@@ -951,7 +971,19 @@ def record_only(text, mark):
     return found[1] in RECORD_ONLY_WORDS if found else mark == "warn"
 
 
-def detail_items(entry, reason):
+def stop_unlisted_kept(entry):
+    stop("残した ❌ の明細がない", reply_ref(entry), True)
+
+
+def stop_unlisted(entry):
+    stop("指摘の一覧を読めない", reply_ref(entry), True)
+
+
+def stop_unlisted_design(entry):
+    stop("設計の確認の指摘を読めない", reply_ref(entry), True)
+
+
+def detail_items(entry, unlisted):
     reply = entry["reply"]
     listed = finding_list(reply)
     if listed is not None:
@@ -962,7 +994,7 @@ def detail_items(entry, reason):
             if all(numbers) and len(set(numbers)) == len(numbers):
                 mark = entry["result"]["mark"]
                 return [{"number": number, "text": item[2], "record_only": record_only(item[2], mark)} for number, item in zip(numbers, found)]
-    stop(f"{reason}（{role_key(entry)}: {reply['id']}）", True)
+    unlisted(entry)
 
 
 def kept_row(name, items, preexisting=0):
@@ -978,12 +1010,12 @@ def review_rows(entries, rollup):
         found = PRE_COUNT.search(result["line"])
         preexisting = int(found[1]) if found else 0
         if id(entry) in kept_ids:
-            items = detail_items(entry, "残した ❌ の明細がない")
+            items = detail_items(entry, stop_unlisted_kept)
             if all(item["record_only"] for item in items):
                 items = [{**item, "record_only": False} for item in items]
             rows.append(kept_row(name, [{"text": "人間の指示で ❌ を残した"}, *items], preexisting))
         elif result["mark"] == "warn":
-            items = detail_items(entry, "指摘の一覧を読めない")
+            items = detail_items(entry, stop_unlisted)
             seen.update((name, item["text"]) for item in items)
             rows.append(kept_row(name, items, preexisting))
         else:
@@ -996,8 +1028,8 @@ def review_rows(entries, rollup):
             continue
         name = review_name(entry)
         if unread:
-            stop(f"指摘の一覧を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
-        items = [item for item in detail_items(entry, "指摘の一覧を読めない")
+            stop_unlisted(entry)
+        items = [item for item in detail_items(entry, stop_unlisted)
                  if (named is None or item["text"] in named) and (name, item["text"]) not in seen]
         seen.update((name, item["text"]) for item in items)
         if not items:
@@ -1020,15 +1052,15 @@ def review_rows(entries, rollup):
 def design_results(request):
     info = rounds.get(request.get("id")) or {}
     if not info.get("ok"):
-        stop(f"設計の確認の指摘を読めない（回を認められない: {info.get('reason') or '回のコメントでない'}）", True)
+        stop("設計の確認の指摘を読めない", f"（回を認められない: {info.get('reason') or '回のコメントでない'}）", True)
     missing = {"unexecuted": [], "unreadable": [], "unreturned": []}
     try:
         got = collect(request, set(), 0, missing)
     except (Unread, Unrecognized) as error:
-        stop(f"設計の確認の指摘を読めない（{error}）", True)
+        stop("設計の確認の指摘を読めない", f"（{error}）", True)
     for key, label in (("unexecuted", "検証スキルが未記入で未実行"), ("unreadable", "返事の結果が読めない"), ("unreturned", "返事の結果がない")):
         if missing[key]:
-            stop(f"設計の確認の指摘を読めない（{label}: {'、'.join(missing[key])}）", True)
+            stop("設計の確認の指摘を読めない", f"（{label}: {'、'.join(missing[key])}）", True)
     return got
 
 
@@ -1068,14 +1100,14 @@ def design_review_findings():
             taken.add(slot)
             mark = entry["result"]["mark"]
             if mark not in ("ok", "warn") and request is latest:
-                stop(f"設計の確認の指摘を読めない（{role_key(entry)}: {entry['reply']['id']}）", True)
+                stop_unlisted_design(entry)
             got.append(entry)
     rows, current, historical, seen = [], {}, {}, set()
     for entry in got:
         name = review_name(entry)
         label = "設計・" + name
         mark = entry["result"]["mark"]
-        items = [] if mark == "ok" else detail_items(entry, "設計の確認の指摘を読めない")
+        items = [] if mark == "ok" else detail_items(entry, stop_unlisted_design)
         if mark != "warn":
             items = [item for item in items if item["record_only"]]
         items = [item for item in items if (name, item["text"]) not in seen]
@@ -1226,7 +1258,7 @@ def merge(final_round, extra=None):
     if final_round:
         snapshot = finals[final_round["id"]]["kept"]
         if not snapshot_current(snapshot):
-            stop(keep_change, True)
+            stop_keep_change()
     confirmed, entries = [], list(results)
     for role_id in waited(final_round) if final_round else []:
         reply = latest_reply(final_round, role_id)
@@ -1242,13 +1274,16 @@ def merge(final_round, extra=None):
         and has_line(comment, "観点:")
     )
     carried = [{"key": viewpoint_of(key_of.get(entry["id"], entry["id"])), "commit": entry["carried"]} for entry in results if entry.get("carried")]
-    emit({"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "recorded": recorded, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})})
+    ready = {"action": "merge", "commit": commit, "confirmed": confirmed, "keys": keys, "rows": rows, "recorded": recorded, "carried": carried, "short_path": short_path, "kept": kept_replies, "rounds": asked, **(extra or {})}
+    if not final_round:
+        advance(ready, "ci_after_short_review", "request_merge", "request_ci_decision")
+    if extra:
+        advance(ready, "ci_after_minor_change", "request_merge", "request_ci_decision")
+    advance(ready, "ci_after_final_review", "request_merge", "request_ci_decision")
 
 
 if short_path or not principal_ids:
     merge(None)
-if judge.get("blocked_final"):
-    stop(judge["blocked_final"], True)
 same_commit = [
     comment for comment in comments
     if comment.get("id") in finals and (finals[comment.get("id")].get("commit") or "").lower() == commit.lower()
@@ -1256,14 +1291,14 @@ same_commit = [
 if same_commit:
     newest = max(same_commit, key=lambda comment: order[id(comment)])
     if not finals[newest.get("id")]["ok"]:
-        stop(f"最終レビューを認められない（{finals[newest.get('id')]['reason']}）")
+        stop("最終レビューを認められない", f"（{finals[newest.get('id')]['reason']}）")
     pending = final_pending(newest)
     if pending is not None:
-        stop(f"同じコミットの最終レビューが済んでいない: {pending}")
+        stop("同じコミットの最終レビューが済んでいない", f": {pending}")
     if snapshot_current(finals[newest.get("id")]["kept"]):
         merge(newest)
     if kind == "final":
-        stop(keep_change, True)
+        stop_keep_change()
 
 latest = None
 for comment in comments:
@@ -1306,15 +1341,15 @@ def minor_skip():
 
 for entry in results:
     if id(entry) in kept_ids:
-        detail_items(entry, "残した ❌ の明細がない")
+        detail_items(entry, stop_unlisted_kept)
     elif entry["result"]["mark"] == "warn":
-        detail_items(entry, "指摘の一覧を読めない")
+        detail_items(entry, stop_unlisted)
 design_review_findings()
 
 skipped = minor_skip()
 if skipped is not None:
     merge(skipped[0], {"skip": skipped[1], "fallback": fallback})
-emit({"action": "final", **fallback})
+advance({"action": "final", **fallback}, "request_final_review")
 DECIDEPY
 
 read -r -d '' NOTE_PY <<'NOTEPY' || true

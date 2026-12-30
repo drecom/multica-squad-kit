@@ -5,6 +5,9 @@ mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/flow.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 
+decide=common/monitor/squad-review-next
+table=common/skills/squad-handoff/references/leader-review-stuck.md
+
 fail() {
 	echo "FAIL flow: $1" >&2
 	[ ! -s "$test_dir/err" ] || cat "$test_dir/err" >&2
@@ -12,10 +15,12 @@ fail() {
 }
 reset() {
 	rm -rf -- "${test_dir:?}/repo"
-	mkdir -p "$test_dir/repo/scripts" "$test_dir/repo/common"
+	mkdir -p "$test_dir/repo/scripts" "$test_dir/repo/common/monitor" "$test_dir/repo/common/skills/squad-handoff/references"
 	cp "$root/scripts/flow.py" "$test_dir/repo/scripts/flow.py"
 	cp "$root/common/flow.json" "$test_dir/repo/common/flow.json"
 	cp "$root/manual.md" "$test_dir/repo/manual.md"
+	cp "$root/$decide" "$test_dir/repo/$decide"
+	cp "$root/$table" "$test_dir/repo/$table"
 }
 flow() { python3 "$test_dir/repo/scripts/flow.py" "$@"; }
 edit() {
@@ -110,3 +115,40 @@ rc=0
 out=$(flow render 2>"$test_dir/err") || rc=$?
 [ "$rc" -eq 1 ] && [ -z "$out" ] || fail '壊れた定義で render が図を出した'
 echo 'PASS flow: 壊れた定義は、図を作らず理由を出して失敗する'
+
+sample() {
+	reset
+	edit "$2" "$3" "$4"
+	denies "$1" "$5"
+}
+fix_call='advance(request, "fix_after_review")'
+final_fix_call='advance(request, "fix_after_final_review")'
+retry_row='    {"id": "retry_review", "from": "review", "to": "review", "when": "確認したコミットが合わない", "by": "decide", "diagram": false},'
+sample 'decide に遷移を足す' "$decide" "$fix_call" 'advance(request, "fix_after_review", "merge_after_fix")' '定義にない遷移: merge_after_fix'
+sample '定義に decide の遷移を足す' common/flow.json "$anchor" '{"id": "merge_after_fix", "from": "fix", "to": "human_merge", "when": "", "by": "decide", "diagram": false},'"$anchor" 'decide が渡していない遷移: merge_after_fix'
+sample '定義から decide の遷移を消す' common/flow.json "$retry_row"$'\n' '' '定義にない遷移: retry_review'
+sample 'decide から遷移を消す' "$decide" "$final_fix_call" "$fix_call" 'decide が渡していない遷移: fix_after_final_review'
+echo 'PASS flow: decide と定義の遷移を、どちらに足しても消しても失敗する'
+
+sample '出力の関数を直接呼ぶ' "$decide" "$fix_call" 'out({"action": "fix"})' '関数を通さない出力です: out'
+sample 'まとめの関数を直接呼ぶ' "$decide" "$fix_call" 'emit(request)' '関数を通さない出力です: emit'
+sample 'print で出力する' "$decide" "$fix_call" 'print(json.dumps(request))' '関数を通さない出力です: print'
+sample '標準出力へ直接書く' "$decide" "$fix_call" 'sys.stdout.write("{}")' '関数を通さない出力です: stdout'
+sample '出力の関数を別の名前で使う' "$decide" "$fix_call" 'send = emit' '関数を通さない出力です: emit を呼ばずに使っています'
+sample '遷移の ID がない' "$decide" "$fix_call" 'advance(request)' '遷移の ID が文字列ではありません'
+sample '遷移の ID が文字列でない' "$decide" "$fix_call" 'advance(request, kind)' '遷移の ID が文字列ではありません'
+sample '理由が文字列でない' "$decide" 'stop("診断の回はリーダーが扱う", early=True)' 'stop(f"{kind}の回はリーダーが扱う", early=True)' '理由が文字列ではありません'
+echo 'PASS flow: 関数を通さない出力と、文字列でない遷移の ID と理由は失敗する'
+
+sample 'decide に理由を足す' "$decide" 'stop("診断の回はリーダーが扱う", early=True)' 'stop("知らない回", early=True)' '定義にない理由: 知らない回'
+grep -qF 'decide が渡していない理由: 診断の回はリーダーが扱う' "$test_dir/err" || fail 'decide から消した理由が出ない'
+reason_row='    {"text": "回の種類が分からない", "by": "decide", "table": false},'
+sample '定義から理由を消す' common/flow.json "$reason_row"$'\n' '' '定義にない理由: 回の種類が分からない'
+sample '定義に理由を足す' common/flow.json "$reason_row" "$reason_row"$'\n''    {"text": "知らない理由", "by": "decide", "table": false},' 'decide が渡していない理由: 知らない理由'
+table_row='| `診断の回はリーダーが扱う` |'
+sample '表から理由を消す' "$table" "$table_row" '| 診断の回 |' 'の表にない理由: 診断の回はリーダーが扱う'
+sample '表に理由を足す' "$table" "$table_row" '| `知らない理由（<回>）` | 何もしない |'$'\n'"$table_row" '定義にない理由: 知らない理由'
+sample '表の残りの行を消す' "$table" '| 上のどれでもない |' '| ほか |' '「上のどれでもない」の行を 1 つにしてください'
+sample '表の見出しがない' "$table" '## `decide` が決められないときの理由' '## 理由' 'セクションを 1 つ置き'
+sample 'スクリプトの理由を表に載せない' common/flow.json '{"text": "返信先:", "by": "script", "table": true}' '{"text": "返信先:", "by": "script", "table": false}' 'table を true にしてください'
+echo 'PASS flow: 定義の理由、decide の理由、理由の表の違いは失敗する'
