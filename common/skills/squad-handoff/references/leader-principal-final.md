@@ -32,7 +32,7 @@
 ## security-reviewer への依頼
 
 設計と PR の見直しで security-reviewer も頼むときは、本文を書く前に `squad-usage-wait pick <タスク> review security-reviewer` で選ぶ。手順と出力の扱いは [leader-review-request.md](leader-review-request.md) の「レビューと E2E の依頼」の手で書く依頼の `pick`に従う。最上位のロールは `pick principal` で選ぶ。
-遷移: request_final_review
+遷移: request_design_pr_review
 
 設計と PR の見直しを手で頼むときは、併頼の有無を問わず、投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [手で書く依頼の確認](leader-review-request.md#手で書く依頼の確認) に従う。
 
