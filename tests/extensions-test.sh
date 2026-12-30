@@ -238,9 +238,8 @@ jq -e '.roles==[] and .autopilots==""' "$extension_inventory" >/dev/null
 SH
 echo 'PASS extensions: tmp のない原本で拡張なしを選んでも、消したロールとオートパイロットを停止・切り離しの管理対象に残す'
 
-for stale in claude-principal codex-principal; do
-	stale_out=$test_dir/stale-${stale}.out
-	if /bin/bash -s -- "$root" "$test_dir" "$stale" >"$stale_out" 2>&1 <<'SH'
+for stale in claude-principal codex-principal codex-designer codex-qa; do
+	/bin/bash -s -- "$root" "$test_dir" "$stale" <<'SH'
 set -euo pipefail
 die() { printf '%s\n' "$*" >&2; exit 1; }
 root=$1; test_dir=$2; stale=$3
@@ -250,17 +249,14 @@ kit_root=$root
 state_root=$test_dir/state-stale
 workspace_id=ws-a; project_key=demo; member_key=membera
 mkdir -p "$state_root/$workspace_id"
-printf '{"roles":["%s"],"autopilots":""}\n' "$stale" >"$state_root/ws-a/demo-membera.extensions.json"
+printf '{"roles":["%s","helper"],"autopilots":""}\n' "$stale" >"$state_root/ws-a/demo-membera.extensions.json"
 load_extension_inventory
-printf '%s\n' "登録対象から外れたロール: ${extension_disabled_roles:-}"
+[[ $(printf '%s\n' $template_roles | grep -xc "$stale") == 1 ]]
+[[ " $template_roles " == *' helper '* && $extension_disabled_roles == ' helper' ]]
+save_extension_inventory
+jq -e '.roles==[]' "$extension_inventory" >/dev/null
 SH
-	then
-		cat "$stale_out" >&2
-		echo "FAIL extensions: 以前の拡張の ${stale} が原本のロールと衝突しても止まらない" >&2
-		exit 1
-	fi
-	grep -q "以前の拡張のロールのキー「${stale}」が原本のロールと同じです" "$stale_out"
-	! grep -q '登録対象から外れたロール' "$stale_out"
+	echo "PASS extensions: 記録の $stale は原本のロールとして残り、保存した記録から消える。helper は外れたロールになる"
 done
 /bin/bash -s -- "$root" "$test_dir" <<'SH'
 set -euo pipefail
@@ -277,7 +273,7 @@ load_extension_inventory
 [[ " $extension_disabled_roles " == *' helper '* && " $extension_disabled_roles " != *' claude-principal '* && " $extension_disabled_roles " != *' codex-principal '* ]]
 for principal in claude-principal codex-principal; do [[ " $template_roles " == *" $principal "* ]]; done
 SH
-echo 'PASS extensions: 以前の拡張のキーが原本の最上位のロールと同名なら、登録の前に止め、衝突しないキーは外れたロールとして扱う'
+echo 'PASS extensions: 重ならない helper は外れたロールになり、原本の最上位のロールは残る'
 
 source "$root/lib/autopilots.sh"
 cat >"$test_dir/webhook.md" <<'WEBHOOK'

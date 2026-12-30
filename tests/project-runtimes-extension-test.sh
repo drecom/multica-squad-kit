@@ -2,6 +2,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/tests/project-test-lib.sh"
+source "$root/tests/project-runtimes-extension-test-lib.sh"
+[[ $(command -v multica) == "$test_dir/bin/multica" ]]
 
 make_extension
 
@@ -26,3 +28,5 @@ TEST_EXTENSION_DIR="$test_dir/extension" run
 jq -se 'any(.[]; (.name // "" | contains("-qa-")) and (.instructions | contains("-claude-planner-")))' "$TEST_DB"/agents/*.json >/dev/null
 jq -es 'any(.[]; .[0:2]==["skill","import"])' "$TEST_DB/calls" >/dev/null
 echo 'PASS extension runtimes: 拡張が claude-planner と codex-planner を指すと、登録が通る'
+
+check_legacy_extension_keys both
