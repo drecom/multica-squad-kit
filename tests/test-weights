@@ -107,6 +107,7 @@ tests/release-failure-test.sh 48
 tests/release-pipe-test.sh 8
 tests/release-test.sh 67
 tests/release-workflow-test.sh 9
+tests/repeat-test.sh 5
 tests/review-note-table-test.sh 5
 tests/review-verify-procedure-test.sh 0
 tests/role-choices-test.sh 0

@@ -4215,6 +4215,7 @@ FIXED_LINE_HEADS = (
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
     "レビュー前の検証:", "設計への指摘:", "確認の範囲:", "重要のマーク:", "指摘の一覧:", "指摘の箇所:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:", "条件の版:", "条件の変更:",
+    "同じ誤り:", "同じ箇所:", "直す失敗:", "数え直し:", "診断の数え直し:", "記録の欠け:", "数えなかった回:",
     "組み直し:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
@@ -4877,6 +4878,17 @@ def control_now(i):
     return {"kind": kind, "prev": pid, "role": "decide", "reason": ""}
 
 
+def decided_prev(i):
+    info = parsed[i]
+    pid, _ = prev_of(i)
+    if not info["agent"] or is_result(i) or pid not in parsed or pos[i] <= pos[pid]:
+        return None
+    if not recognize(pid)[0] or round_kind(pid) not in ("review", "final"):
+        return None
+    role = decide_role(pid, i)
+    return pid if role and role[0] == info["author"] and pos[i] > pos[role[1]] else None
+
+
 def final_check(i, hops=0):
     author = parsed[i]["author"]
     pid, present = prev_of(i)
@@ -5415,6 +5427,8 @@ elif mode == "analyze":
         records = [{"id": j, "mention": mentions_outside_code(contents[j])} for j in sequence if control_line_numbers(j, target, decider)]
     emit({
         "rounds": rounds, "controls": controls, "finals": finals,
+        "order": sequence,
+        "decided": {i: pid for i in sequence if (pid := decided_prev(i)) is not None},
         "rework_reviewed": rework_reviewed,
         "short_path": flow_is_short(),
         "origin": final_origin() if principals is not None else None,

@@ -35,6 +35,7 @@ set -- \
 	squad-pr-link \
 	squad-pr-link-lib \
 	squad-pr-watch \
+	squad-repeat-lib \
 	squad-review-next \
 	squad-review-wait \
 	squad-run-cut \
