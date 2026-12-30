@@ -2898,6 +2898,7 @@ decide() {
 		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
 		[[ -z $count_lines ]] || fix_records+=$'\n'"$count_lines"
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
+		[[ $count_lines != *'頼む範囲: '* ]] || fix_records+=$'\n種類単位の対応: 箇所が受ける入力の種類と規則を表にして、扱いを決めてください。表を入力とするテストを置き、指摘の 2 件も表に入れてください。表の場所は結果に書いてください。'
 		body="$work/fix-body.md"
 		printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
 			"$mention" "$fix_records" "$fix_roles" "$PR_URL" >"$body"

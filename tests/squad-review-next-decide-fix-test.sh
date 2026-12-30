@@ -109,7 +109,8 @@ run round-1
 expect_posted 修正 "$(counted_body round-1 1 '同じ箇所: a.js:total 1 回目')"
 next_round 1 2 'a.js:total 新しい'
 run round-2
-expect_posted 修正 "$(counted_body round-2 2 $'同じ箇所: a.js:total 2 回目\n頼む範囲: 種類単位（a.js:total）')" round-2
+range_ask='種類単位の対応: 箇所が受ける入力の種類と規則を表にして、扱いを決めてください。表を入力とするテストを置き、指摘の 2 件も表に入れてください。表の場所は結果に書いてください。'
+expect_posted 修正 "$(counted_body round-2 2 $'同じ箇所: a.js:total 2 回目\n頼む範囲: 種類単位（a.js:total）\n'"$range_ask")" round-2
 next_round 2 3 'a.js:total 新しい'
 : >"$test_dir/pick-calls"
 run round-3
@@ -191,8 +192,15 @@ while read -r roles names url form; do
 	fi
 	set_metadata ci_wait_head "$sha"
 	add pr-made orchestrator "PR を作りました $pr_url" ""
+	[[ $form != range ]] || add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
 	review_round round-1 "$sha" "${reviewers[@]}"
-	for reviewer in "${reviewers[@]}"; do result round-1 "$reviewer" ❌ "$sha" なし; done
+	for reviewer in "${reviewers[@]}"; do
+		if [[ $form == range && $reviewer == "${reviewers[0]}" ]]; then
+			result round-1 "$reviewer" ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+		else
+			result round-1 "$reviewer" ❌ "$sha" なし
+		fi
+	done
 	keys=''
 	for reviewer in "${reviewers[@]}"; do keys+="${keys:+、}$reviewer"; done
 	echo "CASE review-next-decide: 修正依頼 $roles / 名前 $names / PR URL $url / $form"
@@ -205,6 +213,11 @@ while read -r roles names url form; do
 	short)
 		expect_status 0
 		expected=$(printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n前の回: round-1\n修正の依頼: 1 回目\n振り分け: Claude で足りる。工程: fix\n直す指摘: %s' "$reply_uuid" "$keys")
+		expect_posted 修正 "$expected"
+		;;
+	range)
+		expect_status 0
+		expected=$(printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n前の回: round-1\n修正の依頼: 2 回目\n振り分け: Claude で足りる。工程: fix\n同じ箇所: a.js:total 2 回目\n頼む範囲: 種類単位（a.js:total）\n%s\n直す指摘: %s' "$reply_uuid" "$range_ask" "$keys")
 		expect_posted 修正 "$expected"
 		;;
 	stop)
@@ -223,6 +236,7 @@ current long long short
 4 long short short
 4 short long short
 5 short short short
+5 long long range
 mixed long long short
 6 long long stop
 CASES
