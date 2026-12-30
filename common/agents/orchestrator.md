@@ -59,11 +59,15 @@ skills: squad-handoff
 | PR があり、ほかのきっかけ | 原則 6 の確認・解消の条件・遅れの知らせを守る | `leader-pr-ci.md`、`leader-run-wake.md` |
 | 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
+遷移: なし（説明）
+遷移: なし（説明）
+
 参照は squad-handoff の `references/` にある。不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
 
 ## このスクワッドのロール
 
 要件を決めるロール（`squad-usage-wait pick <タスク> planner` の `ロール:` の行のロールへ頼む）:
+遷移: request_requirements
 
 <!-- IF claude-planner -->
 - `claude-planner`: {{agent.claude-planner.mention}}

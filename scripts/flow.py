@@ -2,6 +2,7 @@
 import argparse
 import ast
 from collections import Counter
+from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -16,11 +17,41 @@ HEADING = '## タスクが進む流れ'
 TABLE_HEADING = '## `decide` が決められないときの理由'
 TABLE_HEADER = '| 理由の行 | すること |'
 CATCH_ALL = '上のどれでもない'
+ORCHESTRATOR = 'common/agents/orchestrator.md'
+REFERENCES = 'common/skills/squad-handoff/references'
+NOT_A_TRANSITION = 'なし（説明）'
+TRIGGERS = {
+    'squad-task-state stage': 'stage',
+    'squad-usage-wait pick': 'pick',
+    'squad-review-next request': 'request',
+    'squad-review-next diagnose': 'diagnose',
+}
+SUBCOMMANDS = {
+    'multica issue': ('cancel-task', 'get', 'rerun', 'run-messages', 'runs'),
+    'multica issue comment': ('list',),
+    'multica issue label': ('add',),
+    'multica issue metadata': ('delete', 'set'),
+    'multica issue wakeup': ('create',),
+    'squad-card': ('choice', 'count', 'merge'),
+    'squad-pr-watch': (
+        'base-only', 'ci', 'ci-held', 'ci-now', 'ci-wait', 'ci-wait-clear', 'condition-check', 'condition-version',
+        'conflicts', 'conflicts-check', 'design-version', 'link-check', 'unlinked', 'update-branch',
+    ),
+    'squad-review-next': ('check', 'decide', 'verify'),
+    'squad-review-wait': ('notice', 'proceed', 'recover', 'report', 'retry', 'status', 'watch'),
+    'squad-run-cut': ('request-state', 'state'),
+    'squad-task-state': ('decision', 'forks', 'now', 'show'),
+    'squad-usage-wait': ('answer',),
+}
+WHOLE_COMMANDS = (
+    'squad-dispatch-pick', 'squad-handoff', 'squad-pr-link', 'squad-preflight', 'squad-task-post', 'squad-task-read',
+)
+STAGE_MARKS = ('▶', '✅', '⏭')
 SHAPES = {'step': '[{}]', 'decision': '{{{}}}'}
 ACTORS = ('decide', 'leader', 'human')
 REASON_ACTORS = ('decide', 'script')
 STAGE_KEYS = {'id', 'label', 'shape'}
-TRANSITION_KEYS = {'id', 'from', 'to', 'when', 'by', 'diagram'}
+TRANSITION_KEYS = {'id', 'from', 'to', 'when', 'by', 'action', 'diagram'}
 REASON_KEYS = {'text', 'by', 'table'}
 BOOL_KEYS = ('diagram', 'table')
 OUTPUTS = {'out': ('emit', 'link_failure'), 'emit': ('stop', 'advance')}
@@ -28,10 +59,36 @@ UNREAD = ('Unread', 'Unrecognized')
 ID_RE = re.compile(r'[a-z][a-z0-9_]*')
 DECIDE_RE = re.compile(r"""^read -r -d '' DECIDE_PY <<'DECIDEPY' \|\| true\n(.*?)\n^DECIDEPY$""", re.M | re.S)
 FENCE_RE = re.compile(r'\s*(`{3,}|~{3,})(.*)')
+ITEM_RE = re.compile(r'\s*(?:[-*+]|\d+\.) ')
+MARK_RE = re.compile(r'\s*遷移: (.+?)\s*')
+COMMAND_RE = re.compile(
+    r'(?<![\w/.-])(squad-[a-z0-9]+(?:-[a-z0-9]+)*|multica issue(?: (?:comment|label|metadata|wakeup))?)'
+    r'(?: +([a-z][a-z0-9-]*))?(?![\w-])',
+    re.ASCII,
+)
+ARGUMENT_RE = re.compile(r"<[^<>]*>|'[^']*'|[^\s'<>]+")
 
 
 class FlowError(Exception):
     pass
+
+
+def strings(value):
+    return isinstance(value, list) and all(isinstance(item, str) and item for item in value)
+
+
+def typed(key, value):
+    if key in BOOL_KEYS:
+        return isinstance(value, bool)
+    if key == 'action':
+        return strings(value)
+    if key == 'from' and isinstance(value, list):
+        return bool(value) and strings(value)
+    return isinstance(value, str)
+
+
+def sources(transition):
+    return transition['from'] if isinstance(transition['from'], list) else [transition['from']]
 
 
 def entries(definition, name, keys, unique='id'):
@@ -44,8 +101,7 @@ def entries(definition, name, keys, unique='id'):
         if not isinstance(item, dict) or set(item) != keys:
             raise FlowError(f'{where}: 欄は {"・".join(sorted(keys))} にしてください')
         for key, value in item.items():
-            expected = bool if key in BOOL_KEYS else str
-            if not isinstance(value, expected):
+            if not typed(key, value):
                 raise FlowError(f'{where}: {key} のデータ型が違います')
         value = item[unique]
         if unique == 'id' and not ID_RE.fullmatch(value):
@@ -69,9 +125,10 @@ def load():
             raise FlowError(f'{DEFINITION}: {stage["id"]} の shape は {"・".join(SHAPES)} のどれかにしてください')
     known = {stage['id'] for stage in stages}
     for transition in transitions:
-        for key in ('from', 'to'):
-            if transition[key] not in known:
-                raise FlowError(f'{DEFINITION}: {transition["id"]} の {key} が工程にありません: {transition[key]}')
+        for key, names in (('from', sources(transition)), ('to', [transition['to']])):
+            for name in names:
+                if name not in known:
+                    raise FlowError(f'{DEFINITION}: {transition["id"]} の {key} が工程にありません: {name}')
         if transition['by'] not in ACTORS:
             raise FlowError(f'{DEFINITION}: {transition["id"]} の by は {"・".join(ACTORS)} のどれかにしてください')
     for reason in reasons:
@@ -92,9 +149,10 @@ def diagram(stages, transitions):
     for transition in transitions:
         if not transition['diagram']:
             continue
-        source = node(transition['from'])
         arrow = f'-- {transition["when"]} -->' if transition['when'] else '-->'
-        lines.append(f'  {source} {arrow} {node(transition["to"])}')
+        for name in sources(transition):
+            source = node(name)
+            lines.append(f'  {source} {arrow} {node(transition["to"])}')
     return lines
 
 
@@ -245,9 +303,97 @@ def check_table(reasons):
     return report
 
 
+def operation(kind, rest):
+    words = ARGUMENT_RE.findall(rest.split('`')[0])
+    if kind == 'stage':
+        return f'stage {words[1]} {words[2]}' if len(words) > 2 and words[2] in STAGE_MARKS else kind
+    if kind == 'pick' and len(words) > 1:
+        return f'pick {words[1]}'
+    return kind
+
+
+def commands(line):
+    for found in COMMAND_RE.finditer(line):
+        command, subcommand = found[1], found[2]
+        if command.startswith('multica ') or command in SUBCOMMANDS:
+            if not subcommand:
+                continue
+            name = f'{command} {subcommand}'
+            known = subcommand in SUBCOMMANDS.get(command, ())
+        else:
+            name = command
+            known = command in WHOLE_COMMANDS
+        yield name, known, line[found.end():]
+
+
+def blocks(text):
+    lines, fence, blank, marked = [], '', False, False
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = None if fence else MARK_RE.fullmatch(line)
+        if mark:
+            lines.append((number, None, mark[1]))
+            marked = True
+            continue
+        if not line.strip():
+            blank = blank or not fence
+            continue
+        found = FENCE_RE.fullmatch(line)
+        starts = not fence and (blank or found or line.startswith('#') or ITEM_RE.match(line))
+        if lines and (starts or marked):
+            yield lines
+            lines, marked = [], False
+        blank = False
+        if fence:
+            if found and found[1].startswith(fence) and not found[2].strip():
+                fence = ''
+                continue
+        elif found:
+            fence = found[1]
+            continue
+        lines.append((number, line, None))
+    if lines:
+        yield lines
+
+
+def check_procedures(transitions):
+    actions = {transition['id']: transition['action'] for transition in transitions}
+    files = [ORCHESTRATOR] + sorted(f'{REFERENCES}/{path.name}' for path in (ROOT / REFERENCES).glob('leader-*.md'))
+    seen, report = set(), []
+    for file in files:
+        for block in blocks(read(file)):
+            operations, marks = [], []
+            for number, line, mark in block:
+                if mark:
+                    marks.append((number, mark))
+                    continue
+                for name, known, rest in commands(line):
+                    if name in TRIGGERS:
+                        operations.append((number, operation(TRIGGERS[name], rest)))
+                    elif not known:
+                        report.append(f'{file}:{number}: 遷移を起こす・起こさないの一覧にないコマンドです: {name}')
+            for found, marked in zip_longest(operations, marks):
+                if marked is None:
+                    report.append(f'{file}:{found[0]}: 遷移: の行がありません: {found[1]}')
+                elif found is None:
+                    report.append(f'{file}:{marked[0]}: 遷移: の行に当たる操作がありません: {marked[1]}')
+                elif marked[1] == NOT_A_TRANSITION:
+                    continue
+                elif marked[1] not in actions:
+                    report.append(f'{file}:{marked[0]}: 定義にない遷移: {marked[1]}')
+                elif found[1] not in actions[marked[1]]:
+                    report.append(f'{file}:{found[0]}: {marked[1]} の action にない操作です: {found[1]}')
+                else:
+                    seen.add((marked[1], found[1]))
+    return report + [
+        f'{DEFINITION}: {name} の action の操作が手順にありません: {value}'
+        for name, values in actions.items() for value in values if (name, value) not in seen
+    ]
+
+
 def check():
     stages, transitions, reasons = load()
     report = check_diagram(stages, transitions) + check_decide(transitions, reasons) + check_table(reasons)
+    report += check_procedures(transitions)
     if report:
         raise FlowError('\n'.join(report))
 
@@ -258,10 +404,10 @@ def render():
 
 
 def main():
-    parser = argparse.ArgumentParser(prog='flow.py', description='遷移の定義から図を作り、図と decide と理由の表を照合する')
+    parser = argparse.ArgumentParser(prog='flow.py', description='遷移の定義から図を作り、図と decide と理由の表とリーダーの手順を照合する')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('render', help=f'{DEFINITION} から {MANUAL} の図を作って出力する')
-    commands.add_parser('check', help=f'{MANUAL} の図、decide の出力、理由の表が {DEFINITION} と合うかを照合する')
+    commands.add_parser('check', help=f'{MANUAL} の図、decide の出力、理由の表、リーダーの手順が {DEFINITION} と合うかを照合する')
     command = parser.parse_args().command
     try:
         check() if command == 'check' else render()

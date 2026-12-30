@@ -16,8 +16,10 @@
 ## 返事の待ち方
 
 最上位のロールは 1 体だけを選び、`squad-review-wait` で返事を待つ。診断の依頼とその監視は `squad-review-next diagnose` が置く。診断の頼み直しも [leader-principal-diagnose.md](leader-principal-diagnose.md) の手順に従う。
+遷移: なし（説明）
 
 手で書く依頼で review のロールも頼むときは、本文を書く前に `squad-usage-wait pick <タスク> review <観点>...` を実行し、手順と出力の扱いは [leader-review-request.md](leader-review-request.md) の「レビューと E2E の依頼」の手で書く依頼の `pick`に従う。最上位のロールは `pick principal` で選ぶ。
+遷移: なし（説明）
 
 手で書く依頼には、`返事を待つロール:` と `確認するコミット: <完全な SHA>` の行を置き、待つロールの行だけでメンションする。投稿前に `squad-review-next check <本文のファイル>` を実行する。結果は [leader-review-request.md](leader-review-request.md#手で書く依頼の確認) の「手で書く依頼の確認」 のとおりに扱う。 終了 0 のときに `squad-review-wait watch <タスク> <きっかけのコメント> <頼むロールの ID>` を実行して投稿する。security-reviewer も頼むときは、その ID も渡す。
 
@@ -28,6 +30,8 @@
 ## 最上位のロールの選び方
 
 最上位のロールを呼ぶたびに、`squad-usage-wait pick <タスク> principal <場面>` でその場の使用率を読み直して選ぶ。場面は、呼ぶところの名前（`最終レビュー`、`設計の見直し`、`'設計と PR の見直し'`、`診断`）を渡す。空白を含む名前は、シェルで分かれないよう引用符で囲む（`squad-usage-wait pick <タスク> principal '設計と PR の見直し'`）。30 分より古い値は使わない。上限に近くても、人間を呼ぶ代わりに、空いているランタイムへ回すか、空きが戻る時刻まで待つ。コマンドの時間切れは 120 秒以上にする。
+遷移: なし（説明）
+遷移: なし（説明）
 
 ### pick の結果
 

@@ -20,7 +20,7 @@ tests/error-marks-test.sh 6
 tests/extensions-key-file-test.sh 1
 tests/extensions-test.sh 3
 tests/feature-trial-test.sh 17
-tests/flow-test.sh 3
+tests/flow-test.sh 8
 tests/gh-test.sh 19
 tests/guard-check-test.sh 27
 tests/guard-git-test.sh 5

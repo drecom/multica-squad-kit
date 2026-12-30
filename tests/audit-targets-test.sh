@@ -11,6 +11,7 @@ cp "$root/scripts/check.sh" "$root/scripts/check-comments.py" "$sandbox/scripts/
 cp "$root/tests/check-audit-targets.py" "$sandbox/tests/"
 : >"$sandbox/setup.sh"
 : >"$sandbox/install.sh"
+: >"$sandbox/scripts/flow.py"
 git -C "$sandbox" init -q
 printf 'jobs:\n  a:\n    steps:\n      - uses: actions/cache@0000000000000000000000000000000000000000\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n' >"$sandbox/.github/workflows/a.yml"
 printf 'actions/cache\tGitHub Actions\t.github/workflows/\nactions/checkout\tGitHub Actions\t.github/workflows/\n' >"$sandbox/tests/audit-targets.tsv"
