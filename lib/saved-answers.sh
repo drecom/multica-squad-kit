@@ -36,11 +36,24 @@ saved_answers_scan() {
 	done
 	saved_candidates=$(jq -c 'sort_by([.workspace_name,.project_name,.project_key,.member_key])' <<<"$entries")
 }
+saved_answers_drop_missing() {
+	saved_missing=$(jq -c --argjson workspaces "$saved_workspaces" --arg server "$server_url" '
+		map(select(.server_url==$server and (.workspace_id as $id | any($workspaces[]; .id==$id) | not)))' <<<"$saved_candidates")
+	saved_candidates=$(jq -c --argjson missing "$saved_missing" '. - $missing' <<<"$saved_candidates")
+}
 saved_answers_candidates() {
+	local line
 	saved_answers_scan filtered
 	if ((saved_skipped > 0)); then
 		ui_warning "保存済みの答えのうち ${saved_skipped} 件は、持ち主・形・置き場所が合わないため候補に出していません。"
 	fi
+	[[ -n $server_url && $saved_candidates != '[]' ]] || return 0
+	saved_workspaces=$(read_list ワークスペース workspace list </dev/null 2>/dev/null) || return 0
+	saved_answers_drop_missing
+	[[ $saved_missing != '[]' ]] || return 0
+	ui_warning "保存済みの答えのうち $(jq length <<<"$saved_missing") 件は、ワークスペースが今の一覧にないため候補に出していません。"
+	jq -r '.[]|"    \(.project_name)（\(.workspace_name)）  \(.file)"' <<<"$saved_missing" | while IFS= read -r line; do ui_line err default "$line"; done
+	ui_line err description '  削除したワークスペースなら、このファイルを消すと警告も出なくなります。'
 }
 saved_answers_choose() {
 	local count index entry version text items='[]' dots=$question_dots
@@ -151,7 +164,7 @@ saved_answers_verify() {
 	esac
 }
 saved_answers_resolve() {
-	local raw index row name field saved_workspaces saved_projects
+	local raw index row name field saved_projects
 	raw=$(cat "$answers_file")
 	read_actor
 	saved_workspaces=$(read_list ワークスペース workspace list)
@@ -196,6 +209,7 @@ saved_answers_notice() {
 	local current entry file version rows='[]' count pairs
 	current=$(version_running)
 	saved_answers_scan all
+	saved_answers_drop_missing
 	while IFS= read -r entry; do
 		file=$(jq -r '.file' <<<"$entry")
 		version=$(target_installed_version "$file") || version='記録なし'
