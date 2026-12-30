@@ -4701,7 +4701,7 @@ def reference_problem(ref, number, name):
 
 
 def place_problems(request, body):
-    if request not in parsed or round_kind(request) in ("design", "diagnosis"):
+    if request not in parsed or round_kind(request) == "diagnosis" or (field(request, "見直しの種類:") or "").startswith("設計の見直し"):
         return []
     placed, numbers, uncounted, _ = parse(body)
     found_mark = mark_line(placed)

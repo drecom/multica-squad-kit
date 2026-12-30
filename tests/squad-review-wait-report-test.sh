@@ -296,11 +296,17 @@ place_accepted '確認したコミット: abc\n⚠️ demo-qa-test: 結果です
 place_accepted '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n'
 echo 'PASS report: 合う指摘の箇所: の行がある結果と、修正の対象がない結果は投稿する'
 
-for kind in '設計と PR の見直し' 診断; do
+kind_report() {
 	reset_calls
-	printf '%b' "$head" >"$test_dir/place-result.md"
-	build_comments $both ready:orch:k1:7 | jq --arg line "見直しの種類: $kind" 'map(if .id == "round" then .content += "\n" + $line else . end)' >"$test_dir/comments.json"
-	bash "$script" report test-issue round "$test_dir/place-result.md"
-	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	printf '%b' "$2" >"$test_dir/place-result.md"
+	build_comments $both ready:orch:k1:7 | jq --arg line "見直しの種類: $1" 'map(if .id == "round" then .content += "\n" + $line else . end)' >"$test_dir/comments.json"
+	status=0
+	bash "$script" report test-issue round "$test_dir/place-result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+}
+kind_report '設計と PR の見直し' "$head"
+[[ $status == 1 && ! -s $test_dir/posted.jsonl ]] && grep -qF '番号 1 の行がない' "$test_dir/error" || { cat "$test_dir/error" >&2; echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+for kind in 設計の見直し 診断; do
+	kind_report "$kind" "$head\n設計を読んだ範囲: 読めない\n"
+	[[ $status == 0 && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { cat "$test_dir/error" >&2; echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 done
-echo 'PASS report: 設計の見直しと診断の回は指摘の箇所: の行を求めない'
+echo 'PASS report: 指摘の箇所: の行は、設計と PR の見直しでは求め、設計の見直しと診断の回では求めない'
