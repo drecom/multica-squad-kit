@@ -255,15 +255,16 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし 結果 "$code_findings"
 cr=$(last_id)
 result round-1 qa ✅ "$sha" なし
-set_principal_pick claude-principal
 add fix-1 orchestrator $'修正の依頼: 1 回目\n前の回: older-1'
 run round-1
-expect_leader '修正の依頼が 2 回目から'
+expect_posted 修正 "$(printf '%s PR の ❌ の指摘を直してください。\n前の回: round-1\n修正の依頼: 2 回目\n振り分け: Claude で足りる。工程: fix\n数えなかった回: round-1\n直す指摘: code-reviewer（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s' "$(mention claude-fixer)" "$pr_url")"
+: >"$test_dir/posted.jsonl"
+set_principal_pick claude-principal
 human_instruction human-1-ok
 keep_line keep-1 "$cr" human-1-ok
 run round-1
 expect_posted 最終レビュー "$(keep_final_body "残した ❌: $cr 指示: human-1-ok")"
-echo 'PASS review-next-decide-keep: 残した ❌ は修正の依頼の数えから外れ、2 回目からの止まりに掛からない'
+echo 'PASS review-next-decide-keep: 残した ❌ がなければ 2 回目の修正を頼み、残した ❌ だけの回は修正を頼まない'
 
 reset
 ok_round

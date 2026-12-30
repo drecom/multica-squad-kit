@@ -106,4 +106,4 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 修正'* ]] || fail "最上位のロールの結果があるのに修正でない: $(<"$test_dir/out")"
-echo 'PASS review-next-decide: ❌ があれば、修正の依頼がないときだけ書き、2 回目からはリーダーを起こす'
+echo 'PASS review-next-decide: ❌ があれば修正を書き、実装を始めたあとの設計の変更と、重要で最上位の結果がないときはリーダーを起こす'

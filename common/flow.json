@@ -57,7 +57,7 @@
     {"text": "設計の見直しの回はリーダーが扱う", "by": "decide", "table": true},
     {"text": "診断の回はリーダーが扱う", "by": "decide", "table": true},
     {"text": "検証スキルが未記入で未実行", "by": "decide", "table": true},
-    {"text": "修正の依頼が 2 回目から", "by": "decide", "table": true},
+    {"text": "数えの行き先が修正でない", "by": "script", "table": true},
     {"text": "残す指摘: の指示が、このタスクの人間のコメントでない", "by": "decide", "table": true},
     {"text": "設計への指摘: あり", "by": "decide", "table": true},
     {"text": "設計への指摘のまとめの扱いを待つ", "by": "decide", "table": true},

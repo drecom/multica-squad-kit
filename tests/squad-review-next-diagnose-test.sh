@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 source "$root/tests/review-wait-test-lib.sh"
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-cp "$root/common/monitor/squad-review-next" "$test_dir/monitor/squad-review-next"
+cp "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-repeat-lib" "$test_dir/monitor/"
 chmod +x "$test_dir/monitor/squad-review-next" "$test_dir/monitor/squad-review-wait"
 next="$test_dir/monitor/squad-review-next"
 cp_id=claude-principal

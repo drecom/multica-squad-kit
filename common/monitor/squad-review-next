@@ -891,8 +891,6 @@ if failed:
         review_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("has_kind_line") and info.get("kind") != "diagnosis"}
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
             stop("マークがあり、最上位のロールの結果がタスクにない", "（設計と PR の見直しが要る）")
-    if count >= 1:
-        stop("修正の依頼が 2 回目から", "（同じ誤りと同じ箇所はリーダーが判断する）")
     request = {"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]}
     if kind == "final":
         advance(request, "fix_after_final_review")
@@ -1429,6 +1427,7 @@ print(json.dumps(notes, ensure_ascii=False))
 NOTEPY
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-repeat-lib"
 
 DECIDE_PY="${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${SQUAD_CLI_COMMENT_LEAF_PY}"$'\n'"${NOTE_PY}"
@@ -2685,6 +2684,14 @@ human_call() {
 	printf '次の依頼: 人間の確認\n依頼: %s\n' "$id"
 }
 
+count_repeats() {
+	local work=$1 round=$2 leader=$3 roster=$4 marked=$5 res=$6
+	jq -n --slurpfile comments "$work/comments.json" --slurpfile judge "$work/judge.json" \
+		--argjson roster "$roster" --argjson res "$res" --arg round "$round" --arg leader "$leader" --argjson marked "$marked" \
+		'{comments: $comments[0], judge: $judge[0], leaders: [$leader], roles: ($roster.roles | with_entries(.value |= .id)), important: $marked, current: {round: $round, findings: true, roles: $res.roles}}' |
+		squad_repeat_count
+}
+
 pick_role() {
 	local issue=$1 round=$2 process=$3 scene=$4 task=$5 work=$6 out status=0 wait_line body id
 	out=$("$script_dir/squad-usage-wait" pick "$issue" "$process" ${scene:+"$scene"} --round "$round" 2>/dev/null) || status=$?
@@ -2879,10 +2886,17 @@ decide() {
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
 		;;
 	fix)
-		local fix_records fix_roles fix_count
+		local fix_records fix_roles fix_count repeat held count_lines
+		repeat=$(count_repeats "$work" "$round" "$leader" "$roster" "$marked" "$res") || dfail '続く失敗を数えられない'
+		held=$(jq -r '[(.hits[] | select(.destination != "修正" and .destination != "種類単位の修正")
+			| "\(.kind) \(.target)\(if .count > 0 then " \(.count) 回目" else "" end): \(.destination)"),
+			(.fix | select(.destination) | "修正の依頼 \(.number) 回目: \(.destination)")] | join("、")' <<<"$repeat") || dfail '数えの行き先を読めない'
+		[[ -z $held ]] || stop_leader "数えの行き先が修正でない（${held}）"
+		count_lines=$(jq -r '.lines[]' <<<"$repeat") || dfail '数えの行を読めない'
 		pick_role "$issue" "$round" fix '' "$task" "$work"
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
 		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
+		[[ -z $count_lines ]] || fix_records+=$'\n'"$count_lines"
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
 		body="$work/fix-body.md"
 		printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
