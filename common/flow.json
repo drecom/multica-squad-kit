@@ -1,0 +1,39 @@
+{
+  "stages": [
+    {"id": "assigned", "label": "タスクがスクワッドに割り当てられる", "shape": "step"},
+    {"id": "dispatch", "label": "リーダーが作業先を決めて振り分ける", "shape": "step"},
+    {"id": "requirements", "label": "要件定義のロールが要件をまとめる", "shape": "step"},
+    {"id": "agreement", "label": "人間が要件に合意する", "shape": "step"},
+    {"id": "design", "label": "設計のロールが設計を draft PR にする", "shape": "step"},
+    {"id": "design_check_principal", "label": "最上位のロールが設計を確認する", "shape": "step"},
+    {"id": "design_check_planner", "label": "要件定義のロールが設計を確認する", "shape": "step"},
+    {"id": "implement", "label": "実装のロールがフェーズを 1 つずつ積む", "shape": "step"},
+    {"id": "review", "label": "レビューと E2E", "shape": "step"},
+    {"id": "fix", "label": "修正のロールが直す", "shape": "step"},
+    {"id": "final_review", "label": "最上位のロールの最終レビュー", "shape": "step"},
+    {"id": "ci", "label": "CI が終わっている", "shape": "decision"},
+    {"id": "human_merge", "label": "人間がマージする", "shape": "step"},
+    {"id": "human_ci_decision", "label": "行を添えて、再実行するかマージするかを人間が決める", "shape": "step"}
+  ],
+  "transitions": [
+    {"id": "task_assigned", "from": "assigned", "to": "dispatch", "when": "", "by": "human", "diagram": true},
+    {"id": "request_requirements", "from": "dispatch", "to": "requirements", "when": "", "by": "leader", "diagram": true},
+    {"id": "ask_agreement", "from": "requirements", "to": "agreement", "when": "", "by": "leader", "diagram": true},
+    {"id": "request_design", "from": "agreement", "to": "design", "when": "フロー: 通常", "by": "leader", "diagram": true},
+    {"id": "short_flow_implement", "from": "agreement", "to": "implement", "when": "フロー: 短縮", "by": "leader", "diagram": true},
+    {"id": "design_check_marked", "from": "design", "to": "design_check_principal", "when": "重要のマークがある", "by": "leader", "diagram": true},
+    {"id": "design_check_unmarked", "from": "design", "to": "design_check_planner", "when": "マークがない", "by": "leader", "diagram": true},
+    {"id": "implement_after_principal_check", "from": "design_check_principal", "to": "implement", "when": "設計の確認: 通った", "by": "leader", "diagram": true},
+    {"id": "implement_after_planner_check", "from": "design_check_planner", "to": "implement", "when": "設計の確認: 通った", "by": "leader", "diagram": true},
+    {"id": "request_review", "from": "implement", "to": "review", "when": "", "by": "leader", "diagram": true},
+    {"id": "fix_after_review", "from": "review", "to": "fix", "when": "❌ がある", "by": "decide", "diagram": true},
+    {"id": "review_after_fix", "from": "fix", "to": "review", "when": "", "by": "leader", "diagram": true},
+    {"id": "ci_after_short_review", "from": "review", "to": "ci", "when": "❌ がない・短縮フロー", "by": "decide", "diagram": true},
+    {"id": "request_final_review", "from": "review", "to": "final_review", "when": "❌ がない・通常フロー", "by": "decide", "diagram": true},
+    {"id": "fix_after_final_review", "from": "final_review", "to": "fix", "when": "❌ がある", "by": "decide", "diagram": true},
+    {"id": "ci_after_final_review", "from": "final_review", "to": "ci", "when": "❌ がない", "by": "decide", "diagram": true},
+    {"id": "fix_after_ci", "from": "ci", "to": "fix", "when": "失敗", "by": "leader", "diagram": true},
+    {"id": "request_merge", "from": "ci", "to": "human_merge", "when": "成功・CI がない・すべて SKIPPED か NEUTRAL", "by": "decide", "diagram": true},
+    {"id": "request_ci_decision", "from": "ci", "to": "human_ci_decision", "when": "失敗も実行中もなく、判断が要る結果あり", "by": "decide", "diagram": true}
+  ]
+}

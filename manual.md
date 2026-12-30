@@ -1057,25 +1057,25 @@ Webhook だけのプロジェクトの拡張は、セットアップが Webhook 
 
 ```mermaid
 flowchart TD
-  A[タスクがスクワッドに割り当てられる] --> B[リーダーが作業先を決めて振り分ける]
-  B --> C[要件定義のロールが要件をまとめる]
-  C --> H1[人間が要件に合意する]
-  H1 -- フロー: 通常 --> D[設計のロールが設計を draft PR にする]
-  H1 -- フロー: 短縮 --> F
-  D -- 重要のマークがある --> E[最上位のロールが設計を確認する]
-  D -- マークがない --> E2[要件定義のロールが設計を確認する]
-  E -- 設計の確認: 通った --> F[実装のロールがフェーズを 1 つずつ積む]
-  E2 -- 設計の確認: 通った --> F
-  F --> G[レビューと E2E]
-  G -- ❌ がある --> K[修正のロールが直す]
-  K --> G
-  G -- ❌ がない・短縮フロー --> L
-  G -- ❌ がない・通常フロー --> J[最上位のロールの最終レビュー]
-  J -- ❌ がある --> K
-  J -- ❌ がない --> L{CI が終わっている}
-  L -- 失敗 --> K
-  L -- 成功・CI がない・すべて SKIPPED か NEUTRAL --> H3[人間がマージする]
-  L -- 失敗も実行中もなく、判断が要る結果あり --> H4[行を添えて、再実行するかマージするかを人間が決める]
+  assigned[タスクがスクワッドに割り当てられる] --> dispatch[リーダーが作業先を決めて振り分ける]
+  dispatch --> requirements[要件定義のロールが要件をまとめる]
+  requirements --> agreement[人間が要件に合意する]
+  agreement -- フロー: 通常 --> design[設計のロールが設計を draft PR にする]
+  agreement -- フロー: 短縮 --> implement[実装のロールがフェーズを 1 つずつ積む]
+  design -- 重要のマークがある --> design_check_principal[最上位のロールが設計を確認する]
+  design -- マークがない --> design_check_planner[要件定義のロールが設計を確認する]
+  design_check_principal -- 設計の確認: 通った --> implement
+  design_check_planner -- 設計の確認: 通った --> implement
+  implement --> review[レビューと E2E]
+  review -- ❌ がある --> fix[修正のロールが直す]
+  fix --> review
+  review -- ❌ がない・短縮フロー --> ci{CI が終わっている}
+  review -- ❌ がない・通常フロー --> final_review[最上位のロールの最終レビュー]
+  final_review -- ❌ がある --> fix
+  final_review -- ❌ がない --> ci
+  ci -- 失敗 --> fix
+  ci -- 成功・CI がない・すべて SKIPPED か NEUTRAL --> human_merge[人間がマージする]
+  ci -- 失敗も実行中もなく、判断が要る結果あり --> human_ci_decision[行を添えて、再実行するかマージするかを人間が決める]
 ```
 
 図の流れは、次のとおりである。
