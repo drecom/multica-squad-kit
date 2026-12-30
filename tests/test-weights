@@ -87,7 +87,8 @@ tests/project-linking-test.sh 61
 tests/project-progress-test.sh 24
 tests/project-runtimes-designer-test.sh 76
 tests/project-runtimes-env-failure-test.sh 36
-tests/project-runtimes-extension-test.sh 22
+tests/project-runtimes-extension-single-test.sh 80
+tests/project-runtimes-extension-test.sh 100
 tests/project-runtimes-first-test.sh 52
 tests/project-runtimes-hook-path-test.sh 24
 tests/project-runtimes-rerun-claude-test.sh 197
