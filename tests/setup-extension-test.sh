@@ -2,6 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/setup-fixture.sh"
 manifest
+[[ $(command -v multica) == "$test_dir/bin/multica" ]]
 
 run_extension() { (cd "$1" && shift && /bin/bash "$test_dir/package/setup.sh" "$@" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"); }
 mkdir -p "$test_dir/callers/extension"
@@ -44,6 +45,15 @@ cp "$test_dir/package/VERSION" "$test_dir/callers/extension/kit-version"
 ext_deny "$test_dir/callers/extension" '未知の拡張の項目です'
 rm "$test_dir/callers/extension/unknown.txt"
 echo 'PASS setup: --extension のディレクトリがない・バージョンが違う・形式が違うときは、CLI と保存の前に止まる'
+colliding=$test_dir/callers/colliding
+mkdir -p "$colliding/agents"
+cp "$test_dir/package/VERSION" "$colliding/kit-version"
+for role in codex-qa codex-designer; do
+ cp "$test_dir/package/common/agents/$role.md" "$colliding/agents/$role.md"
+ ext_deny "$colliding" '原本のロールは置き換えられません'
+ rm "$colliding/agents/$role.md"
+ echo "PASS setup: 拡張に $role が残ると、CLI と保存の前に止まる"
+done
 for args in '--extension' '--extension=' '--extension a --extension b' '--extension=a --other'; do
  # shellcheck disable=SC2086
  if run_extension "$test_dir" $args; then exit 1; fi
@@ -130,3 +140,25 @@ for ok in '"directory":null' '"directory":"/abs/path"' ''; do
  jq -e '.directory==null and has("directory")' "$inventory" >/dev/null
 done
 echo 'PASS setup: 拡張の記録の directory が null か絶対パスの文字列でなければ止まり、directory のない古い記録は受ける'
+
+renamed=$test_dir/callers/renamed
+migration_state=$test_dir/migration-state
+migration_inventory=$migration_state/ws-a/demo-membera.extensions.json
+mkdir -p "$renamed/agents"
+cp "$test_dir/package/VERSION" "$renamed/kit-version"
+printf '%s\n' '---' 'name: "{{project_key}}-extra-check-{{member_key}}"' 'model: gpt-6.2-sol' 'thinking_level: high' '---' 'Check the project.' >"$renamed/agents/extra-check.md"
+base_input yes
+for previous in extra-check codex-qa codex-designer; do
+ rm -rf "$migration_state"
+ mkdir -p "$migration_state/ws-a"
+ printf '{"roles":["%s"],"autopilots":""}\n' "$previous" >"$migration_inventory"
+ TEMPLATE_STATE_ROOT="$migration_state" run_extension "$test_dir" --extension "$renamed"
+ grep -q TEST-project-prepared "$test_dir/out"
+ jq -e '.roles==["extra-check"]' "$migration_inventory" >/dev/null
+ grep -qF '? 保存して作りますか' "$test_dir/err"
+ sed '/? 保存して作りますか/q' "$test_dir/err" >"$test_dir/plan-$previous"
+done
+for previous in codex-qa codex-designer; do
+ diff -u "$test_dir/plan-extra-check" "$test_dir/plan-$previous"
+ echo "PASS setup: 記録の $previous を読み込んでも計画と確認の問いは同じで、登録まで進む"
+done

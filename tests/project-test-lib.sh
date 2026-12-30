@@ -89,7 +89,7 @@ case "$event" in
  if [[ " $* " == *' --name '* ]]; then
   jq --arg name "$(option --name "$@")" '.name=$name' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
  elif [[ " $* " == *' --instructions '* ]]; then
-  [[ $(jq -s '[.[] | select(.name|startswith("demo-"))] | length' "$TEST_DB"/agents/*.json) == "$TEST_ROLE_COUNT" ]]
+  [[ $(jq -s '[.[] | select(.name|startswith("demo-"))] | length' "$TEST_DB"/agents/*.json) == "${TEST_AGENT_COUNT:-$TEST_ROLE_COUNT}" ]]
   [[ -f $TEST_DB/squad.json ]]
   jq --arg instructions "$(option --instructions "$@")" --arg description "$(option --description "$@")" --arg model "$(option --model "$@")" --arg runtime "$(option --runtime-id "$@")" --arg thinking "$(option --thinking-level "$@")" --argjson max "$(option --max-concurrent-tasks "$@")" --argjson mcp "$(option --mcp-config "$@")" --argjson args "$(option --custom-args "$@")" '.+{instructions:$instructions,description:$description,model:$model,runtime_id:$runtime,thinking_level:$thinking,max_concurrent_tasks:$max,mcp_config:$mcp,custom_args:$args}' "$TEST_DB/agents/$id.json" >"$TEST_DB/new"
  else
@@ -108,6 +108,9 @@ case "$event" in
 'squad member list') cat "$TEST_DB/roster.json" ;;
 'squad member add')
  jq --arg id "$(option --member-id "$@")" --arg type "$(option --type "$@")" --arg role "$(option --role "$@")" '.+[{member_id:$id,member_type:$type,role:$role}]' "$TEST_DB/roster.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/roster.json"; echo '{}' ;;
+'squad member set-role')
+ jq --arg id "$(option --member-id "$@")" --arg type "$(option --member-type "$@")" --arg role "$(option --role "$@")" 'map(if .member_id==$id and .member_type==$type then .role=$role else . end)' "$TEST_DB/roster.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/roster.json"; echo '{}' ;;
 'squad member remove')
  jq --arg id "$(option --member-id "$@")" --arg type "$(option --type "$@")" 'map(select(.member_id!=$id or .member_type!=$type))' "$TEST_DB/roster.json" >"$TEST_DB/new"
@@ -190,6 +193,9 @@ fi
 if [[ -n ${TEST_EXTENSION_DIR:-} ]]; then
  choose_extension <<<"$TEST_EXTENSION_DIR"
 fi
+if [[ ${TEST_EXTENSION_INVENTORY:-no} == yes ]]; then
+ load_extension_inventory
+fi
 if [[ ${TEST_STEPS:-no} == yes ]]; then
  ui_init
  ui_steps_begin err 2 "共通スキルのバージョン" "ホストを準備" "共通のラベルとスキル" "プロジェクトとリポジトリ" "エージェントの ID" "スクワッド" "指示とスキル" "エージェントを設定" "エージェントを公開" "スクワッドのメンバー" "オートパイロット" "導入の確認" "タスクの起票"
@@ -200,9 +206,9 @@ if [[ ${TEST_STEPS:-no} == yes ]]; then
  ui_phase_start 3; ui_phase_done
 fi
 if [[ ${TEST_COMPLETE:-no} == yes ]]; then
- source "$root/lib/squad.sh"
- source "$root/lib/autopilots.sh"
- source "$root/lib/installation.sh"
+ source "$TEST_PACKAGE/lib/squad.sh"
+ source "$TEST_PACKAGE/lib/autopilots.sh"
+ source "$TEST_PACKAGE/lib/installation.sh"
  member_ids='["actor"]'
 fi
 if [[ ${TEST_PC_ROLES:-no} == yes ]]; then
@@ -212,6 +218,9 @@ if [[ ${TEST_PC_ROLES:-no} == yes ]]; then
  printf '%s' "$pc_role_failures" >"$TEST_DB/pc-role-failures"
 fi
 prepare_project "$selected_project_id"
+if [[ ${TEST_EXTENSION_INVENTORY:-no} == yes ]]; then
+ save_extension_inventory
+fi
 DRIVER
 export PATH="$test_dir/bin:$PATH" TEST_PACKAGE="$test_dir/package"
 export TEST_DB="$test_dir/db" TEMPLATE_AGENT_HOME="$test_dir/host"
