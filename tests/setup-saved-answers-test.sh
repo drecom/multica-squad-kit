@@ -21,6 +21,7 @@ second_destination() {
  printf '%s\n' '[{"id":"project-a","title":"Existing project"},{"id":"project-b","title":"Other project"}]' >"$test_dir/projects.json"
  export TEST_PROJECTS_FILE="$test_dir/projects.json"
 }
+only_reads_before_login() { [[ -z $(grep -vE '\|(config show|workspace list --output json)$' "$TEST_CALLS") ]]; }
 only_config_show() { [[ -z $(grep -v '|config show$' "$TEST_CALLS") ]]; }
 question_titles_asked() { grep '^? ' "$test_dir/err" | sed 's/^? //; s/ .*//'; }
 
@@ -121,7 +122,7 @@ if saved_run; then exit 1; fi
 grep -qF "保存済みの拡張のディレクトリがありません: $test_dir/missing" "$test_dir/err"
 grep -qF '拡張をその場所に戻して同じ実行をし直すか' "$test_dir/err"
 grep -qF '`--extension <新しい場所>`' "$test_dir/err"
-only_config_show
+only_reads_before_login
 [[ $(tree_sum) == "$tree_before" ]]
 ! grep -q TEST-project-prepared "$test_dir/out"
 echo 'PASS saved: 保存した拡張のディレクトリがないときは、何も登録せず戻すか新しい場所を渡すよう案内する'
@@ -136,7 +137,7 @@ if saved_run; then exit 1; fi
 grep -qF '拡張が求める原本のバージョンと、実行しているバージョンが違います' "$test_dir/err"
 grep -qF '拡張を直してから、同じ --update の実行をし直してください' "$test_dir/err"
 ! grep -qF '引数なし' "$test_dir/err"
-only_config_show
+only_reads_before_login
 [[ $(tree_sum) == "$tree_before" ]]
 ! grep -q TEST-project-prepared "$test_dir/out"
 echo 'PASS saved: 拡張の確認に失敗したときは、何も登録せず、拡張を直して同じ実行をし直すよう案内する'
@@ -151,7 +152,7 @@ for record in none '{"roles":[],"autopilots":""}'; do
  grep -qF 'この導入先は、拡張を使うかの記録がありません。' "$test_dir/err"
  grep -qF '引数なしで実行してください' "$test_dir/err"
  grep -qF '`--extension <拡張のディレクトリ>`' "$test_dir/err"
- only_config_show
+ only_reads_before_login
  [[ $(tree_sum) == "$tree_before" ]]
  ! grep -q TEST-project-prepared "$test_dir/out"
 done
@@ -209,6 +210,43 @@ saved_run
 ! grep -qF '警告' "$test_dir/err"
 echo 'PASS saved: 拡張の記録だけのファイルと、別のサーバーの答えは、警告の件数に入れない'
 
+fresh
+second_destination
+printf '%s\n' '[{"id":"ws-a","name":"Workspace A"}]' >"$test_dir/workspaces.json"
+printf '1\nyes\n' >"$test_dir/input"
+TEST_WORKSPACES_FILE="$test_dir/workspaces.json" saved_run
+grep -qF '警告: 保存済みの答えのうち 1 件は、ワークスペースが今の一覧にないため候補に出していません。' "$test_dir/err"
+grep -qF "    Other project（Workspace B）  $test_dir/state/ws-b/shop.json" "$test_dir/err"
+[[ $(grep -c '導入済みのバージョン' "$test_dir/err") == 1 ]]
+if grep -qE '更新していない導入先|止まるワークスペース' "$test_dir/err"; then exit 1; fi
+[[ -f $test_dir/state/ws-b/shop.json ]]
+grep -q TEST-project-prepared "$test_dir/out"
+echo 'PASS saved: 一覧にないワークスペースの答えは、候補にも残る導入先にも出さず、ファイルの場所を警告して残す'
+
+printf '1\nyes\n' >"$test_dir/input"
+TEST_SERVER='(not set)' TEST_WORKSPACES_FILE="$test_dir/workspaces.json" saved_run
+[[ $(grep -c '導入済みのバージョン' "$test_dir/err") == 2 ]]
+if grep -qE '更新していない導入先|止まるワークスペース' "$test_dir/err"; then exit 1; fi
+echo 'PASS saved: サーバーの設定がないときは候補を絞らず、残る導入先からは選んだサーバーの一覧にないものを外す'
+
+printf '%s\n' '[]' >"$test_dir/workspaces.json"
+: >"$TEST_CALLS"
+: >"$test_dir/input"
+if TEST_WORKSPACES_FILE="$test_dir/workspaces.json" saved_run; then exit 1; fi
+grep -qF '警告: 保存済みの答えのうち 2 件は、ワークスペースが今の一覧にないため' "$test_dir/err"
+grep -qF '使える保存済みの答えがありません。' "$test_dir/err"
+only_reads_before_login
+echo 'PASS saved: どの答えのワークスペースも一覧にないときは、警告を出して登録せずに止まる'
+
+for listing in missing '{}'; do
+ if [[ $listing == missing ]]; then rm "$test_dir/workspaces.json"; else printf '%s\n' "$listing" >"$test_dir/workspaces.json"; fi
+ : >"$test_dir/input"
+ if TEST_WORKSPACES_FILE="$test_dir/workspaces.json" saved_run; then exit 1; fi
+ [[ $(grep -c '導入済みのバージョン' "$test_dir/err") == 2 ]]
+ if grep -qF '警告' "$test_dir/err"; then exit 1; fi
+done
+echo 'PASS saved: ワークスペースの一覧を読めないときは、候補を絞らない'
+
 for args in '--update' '--update --extension x' '--extension x --update' '--update --extension=x'; do
  : >"$TEST_CALLS"
  # shellcheck disable=SC2086
@@ -250,7 +288,7 @@ edit_answers() { jq "$1" "$test_dir/state/ws-a/demo.json" >"$test_dir/answers.js
 
 fresh
 printf '%s\n' '[{"id":"ws-z","name":"Workspace Z"}]' >"$test_dir/workspaces.json"
-TEST_WORKSPACES_FILE="$test_dir/workspaces.json" mismatch 'ワークスペース「Workspace A」が一覧にありません。'
+TEST_SERVER='(not set)' TEST_WORKSPACES_FILE="$test_dir/workspaces.json" mismatch 'ワークスペース「Workspace A」が一覧にありません。'
 fresh
 printf '%s\n' '[{"id":"project-z","title":"Existing project"}]' >"$test_dir/mismatch-projects.json"
 TEST_PROJECTS_FILE="$test_dir/mismatch-projects.json" mismatch 'プロジェクト「Existing project」が一覧にありません。'
