@@ -1419,11 +1419,12 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 `manual.md` の `## タスクが進む流れ` のセクションは、「導入後に自動で行うことと、起票するタスク」の後、「最上位のロールの最終レビューと重要のマーク」の前に置く。流れの正本は `common/squad.md` とスキル squad-handoff で、セクションはその要約である。セクションは新しい決まりを足さず、正本を変えたらセクションも直す。
 
-図は、遷移の定義 `common/flow.json` から作り、手で書き換えない。図を変えるときは定義を直し、`python3 scripts/flow.py render` の出力で図を置き換えて、`python3 scripts/flow.py check` で照合する。定義の工程は図の箱で、`when` は矢印の文字になる。`diagram` が `false` の遷移は図に描かない。
+図の正本は、遷移の定義 `common/flow.json` である。図は定義から作り、手で書き換えない。図を変えるときは定義を直し、`python3 scripts/flow.py render` の出力で図を置き換えて、`python3 scripts/flow.py check` で照合する。定義の工程は図の箱で、`when` は矢印の文字になる。`diagram` が `false` の遷移は図に描かない。
 
 | セクションの中身 | 出どころ |
 | --- | --- |
-| 図と流れの項目 | `common/squad.md` の「流れ」と、`manual.md` の「最上位のロールの最終レビューと重要のマーク」 |
+| 図 | 遷移の定義 `common/flow.json` |
+| 流れの項目 | `common/squad.md` の「流れ」と、`manual.md` の「最上位のロールの最終レビューと重要のマーク」 |
 | 人間を待つところ | `common/squad.md` の「人間を待つところ」と、`references/leader-dispatch.md`・`references/leader-flow.md` |
 | 流れの外で動くもの | `manual.md` の「導入後に自動で行うことと、起票するタスク」とオートパイロットのセクション |
 
