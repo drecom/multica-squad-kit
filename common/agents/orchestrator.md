@@ -42,7 +42,7 @@ skills: squad-handoff
 | 重要の判断 | 2 つのタイミングだけでマークを判断し、手戻りの兆候を見る | `leader-principal.md` |
 | 最上位のロールに設計の見直しを頼む | 設計の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
 | 最上位のロールに最終レビューを頼む | 最終レビューに返事の待ちを付ける | `leader-principal-final.md`、`leader-principal-pick.md` |
-| 最上位のロールに診断を頼む | `squad-review-next diagnose` で頼む | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
+| 最上位のロールに診断を頼む | 診断の回を始める | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計をやり直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
@@ -60,9 +60,8 @@ skills: squad-handoff
 | 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
 遷移: なし（説明）
-遷移: なし（説明）
 
-参照は squad-handoff の `references/` にある。不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
+不足は推測で補わず、致命的な問題（進められない）として、セットアップの再実行を頼んで止まる。
 
 ## このスクワッドのロール
 
