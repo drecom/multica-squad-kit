@@ -1085,6 +1085,10 @@ report_with_body() {
 			return 1
 		fi
 	fi
+	if ! problem=$(squad_cli_check_places "$comments" "$leaders" "$round_id" <"$body"); then
+		printf '結果は投稿していません。指摘の箇所: の行を直して、同じ結果のファイルで再実行してください。\n%s\n' "$problem" >&2
+		return 1
+	fi
 	local posted post_status=0
 	posted=$(squad_cli_reply_post "$issue" "$parent" "$body" "$@") || post_status=$?
 	saved=$(print_post "$post_status" "$posted") || {

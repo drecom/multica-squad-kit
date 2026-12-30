@@ -922,9 +922,6 @@ def final_pending(round_of):
 
 
 PRE_COUNT = re.compile(r"前からある不具合 ([0-9]+) 件")
-FINDING_NUMBER = re.compile(r"([0-9]+)[.．][ \t]*(.+)")
-CATEGORY_HEAD = re.compile(r"(修正対象|必須|高|中|記録のみ|推奨|低)(?:（[^（）]*）|\([^()]*\))?[:：]")
-RECORD_ONLY_WORDS = ("記録のみ", "推奨", "低")
 REVIEW_LABELS = {
     "code-reviewer": "コード", "security-reviewer": "セキュリティ", "ux-reviewer": "UX",
     "performance-reviewer": "性能", "qa": "実機確認",
@@ -944,16 +941,7 @@ def finding_list(reply):
     found = FINDING_HEAD.fullmatch(head)
     if not found or int(found.group(1)) == 0:
         return None
-    items, dropped, state = [], 0, None
-    for row in (judge.get("raw") or {}).get(reply.get("id"), [])[number:]:
-        row = row.rstrip()
-        if not FINDING_ITEM.match(row):
-            break
-        text, state = review_finding_item(row, state)
-        if text is None:
-            dropped += 1
-        elif text:
-            items.append(text)
+    items, dropped = read_findings((judge.get("raw") or {}).get(reply.get("id"), [])[number:])
     return int(found.group(1)), items, dropped
 
 
@@ -964,11 +952,6 @@ def finding_key(text):
 def review_name(entry):
     key = viewpoint_of(role_key(entry))
     return REVIEW_LABELS.get(key, safe_name(entry["result"]["name"]))
-
-
-def record_only(text, mark):
-    found = CATEGORY_HEAD.match(text)
-    return found[1] in RECORD_ONLY_WORDS if found else mark == "warn"
 
 
 def stop_unlisted_kept(entry):
