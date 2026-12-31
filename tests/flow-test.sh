@@ -157,7 +157,7 @@ sample '表の見出しがない' "$table" '## `decide` が決められないと
 sample 'スクリプトの理由を表に載せない' common/flow.json '{"text": "返信先:", "by": "script", "table": true}' '{"text": "返信先:", "by": "script", "table": false}' 'table を true にしてください'
 echo 'PASS flow: 定義の理由、decide の理由、理由の表の違いは失敗する'
 
-back_line='設計を頼むときは、`squad-task-state stage <タスク> 設計 ▶ 通常フローへ戻した <きっかけのコメントの ID>` を実行する。'
+back_line="設計を頼むときは、\`squad-task-state stage <タスク> 設計 ▶ 通常フローへ戻した <きっかけのコメントの ID> --reason '通常フローへ戻した: <内容>'\` を実行する。"
 back_mark='遷移: return_normal_flow'
 back_block=$back_line$'\n'$back_mark
 more='続けて `squad-task-state stage <タスク> 実装 ▶` を実行する。'

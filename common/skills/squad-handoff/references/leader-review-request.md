@@ -31,7 +31,7 @@ ZIP では、上の `pick` を実行してから本文を手で書く。行頭�
 手で頼んだ ZIP の回の結果は、`squad-review-next failure <タスク> <ZIP の回のコメントの ID> --kind review` で照合する。 `次の依頼: 頼み直し` なら、出力の `確認するコミット:`・`コミットが合わず頼み直すロール:`・`前の回:` を同じ ZIP の依頼に写す。対象の合った回に修正対象がなければ、成果物を引き継ぐ。ほかは [結果の読み方](leader-repeat.md#結果の読み方)に従う。
 遷移: request_diagnosis
 
-手で頼んだ回は、依頼を投稿したあと、タスクの本文の「今の状態」のセクションを `request` と同じに書き換える。`squad-task-state show <タスク>` で実装が `▶` なら `squad-task-state stage <タスク> 実装 ✅ 直しを積んだ <その回のコメントの ID>` を実行し、続けて `squad-task-state stage <タスク> レビュー ▶ '<N> 回目を頼んだ' <依頼のコメントの ID>` を実行する。最後に、依頼に qa があれば `squad-task-state stage <タスク> E2E ▶ --turn agent`、なければ `squad-task-state stage <タスク> E2E ⏭ 'QA を選ばない変更' --turn agent` を実行する。
+手で頼んだ回は、依頼を投稿したあと、タスクの本文の「今の状態」のセクションを `request` と同じに書き換える。`squad-task-state show <タスク>` で実装が `▶` なら `squad-task-state stage <タスク> 実装 ✅ 直しを積んだ <その回のコメントの ID>` を実行し、続けて `squad-task-state stage <タスク> レビュー ▶ '<N> 回目を頼んだ' <依頼のコメントの ID> --reason '<N> 回目のレビューを頼んだ'` を実行する。最後に、依頼に qa があれば `squad-task-state stage <タスク> E2E ▶ --turn agent`、なければ `squad-task-state stage <タスク> E2E ⏭ 'QA を選ばない変更' --turn agent` を実行する。
 遷移: review_after_fix
 遷移: request_review
 遷移: request_review

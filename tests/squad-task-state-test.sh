@@ -818,7 +818,8 @@ expect_status 0 'セクションがないときの returns'
 [[ $out == '戻り: 0 回' ]] || fail "セクションがないときの returns: $out"
 run stage "$TASK" 実装 ▶
 run stage "$TASK" 実装 ✅ 積んだ "$PR"
-run stage "$TASK" レビュー ▶ '1 回目' "$C1"
+run stage "$TASK" レビュー ▶ '1 回目' "$C1" --reason '1 回目のレビューを頼んだ'
+expect_status 0 '後ろの工程に --reason 付きで進む'
 expect_no_row "$RETURNS_HEAD"
 run returns "$TASK" --output json
 [[ $(jq -c . <<<"$out") == '{"count":0,"returns":[]}' ]] || fail "戻りがないときの returns: $out"

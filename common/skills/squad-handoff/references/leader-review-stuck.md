@@ -35,7 +35,8 @@
 `修正の依頼が 3 回に達している` や `数えの行き先が修正でない` で止まり、上の行がなければ、`squad-review-next failure <タスク> <回のコメントの ID> --kind review` を実行する。[結果の読み方](leader-repeat.md#結果の読み方)に従う。
 遷移: request_diagnosis
 
-`設計の変更が実装を始めたあと` が返れば [手戻りの見直し](leader-principal.md#手戻りの見直し)、`マークがあり、最上位のロールの結果がタスクにない` が返れば [設計と PR の見直し](leader-principal-final.md#設計と-pr-の見直しと最終レビュー)へ進む。結果がそろったら [結果の読み方](leader-repeat.md#結果の読み方)に従い、元の回を `failure --kind review` に渡す。
+`設計の変更が実装を始めたあと` が返れば [手戻りの見直し](leader-principal.md#手戻りの見直し)、`マークがあり、最上位のロールの結果がタスクにない` が返れば [設計と PR の見直し](leader-principal-final.md#設計と-pr-の見直しと最終レビュー)へ進む。結果がそろったら、`squad-review-next failure <タスク> <元の回のコメントの ID> --kind review` を実行し、[結果の読み方](leader-repeat.md#結果の読み方)に従う。
+遷移: request_diagnosis
 
 ## ❌ を直さずに残す
 

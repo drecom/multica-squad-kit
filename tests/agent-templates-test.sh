@@ -1067,6 +1067,32 @@ if sed 's/分かれ目の戻し://g' "$refs/leader-request.md" | grep -qF '分�
 	exit 1
 fi
 echo 'PASS templates: 合意の問いと本文の行と今の状態の結論は「決めること」で書く'
+
+check_return_reasons() {
+	awk '
+	{
+		line = $0
+		while (match(line, /`squad-task-state stage <タスク> [^`]+ ▶[^`]*`/)) {
+			command = substr(line, RSTART, RLENGTH)
+			line = substr(line, RSTART + RLENGTH)
+			if (command ~ /<[^>]*コメント[^>]*ID>/ && command !~ / マージの判断 ▶/ && command !~ / --reason /) {
+				printf "FAIL templates: %s:%d の工程を戻す操作に --reason がない: %s\n", FILENAME, FNR, command
+				bad = 1
+			}
+		}
+	}
+	END {exit bad}
+	' "$@" >&2
+}
+check_return_reasons "$refs"/leader-*.md
+sed 's/ --reason コンフリクト//' "$refs/leader-pr-merge.md" >"$test_dir/missing-return-reason.md"
+if check_return_reasons "$test_dir/missing-return-reason.md" >"$test_dir/return-reason-result" 2>&1; then
+	echo 'FAIL templates: --reason を消した見本を通した' >&2
+	exit 1
+fi
+grep -qF -- 'の工程を戻す操作に --reason がない' "$test_dir/return-reason-result"
+echo 'PASS templates: 工程を戻す操作に --reason があり、消した見本は失敗する'
+
 criteria=$(awk '/^### 小さいタスクの基準$/ {inside=1; next} inside && /^#/ {exit} inside {print}' "$refs/leader-request.md")
 grep -qF '1 つでも当たらないか、当たるかを決められなければ、通常フローにする' <<<"$criteria"
 for n in 1 2 3 4; do
@@ -1686,6 +1712,7 @@ leader-review-request	検証の停止: <きっかけの ID> <確認するコミ�
 leader-review-request	squad-review-next failure <タスク> <きっかけの ID> --kind verify --commit <SHA>
 leader-review-request	`対象の PR:`・`検証のやり直し:`
 leader-review-stuck	squad-review-next failure <タスク> <回のコメントの ID> --kind review
+leader-review-stuck	squad-review-next failure <タスク> <元の回のコメントの ID> --kind review
 leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント> --kind ci
 leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント> --kind conflict
 leader-repeat	squad-review-next failure <タスク> <返しのコメントの ID> --kind test

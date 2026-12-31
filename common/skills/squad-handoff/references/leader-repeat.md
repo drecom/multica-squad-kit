@@ -17,7 +17,7 @@ PR のレビューは `decide` に従う。停止した回は [リーダーに�
 
 ### 結果の読み方
 
-- `次の依頼: 数えの行を置いて頼む` なら、返った記録の行を列 0 で依頼に写す。対象と原因を添え、修正のロールの選び方は [leader-dispatch.md](leader-dispatch.md)、投稿前の確認は [leader-hand-check.md](leader-hand-check.md) に従う。実行の頼み直しと `記録の欠け:` の頼み直しは元のロールに戻す。
+- `次の依頼: 数えの行を置いて頼む` なら、返った記録の行を列 0 で依頼に写す。対象と原因を添え、修正のロールの選び方は [leader-dispatch.md](leader-dispatch.md)、投稿前の確認は [leader-hand-check.md](leader-hand-check.md) に従う。実行の頼み直しと `記録の欠け:` の頼み直しは元のロールに戻す。❌ の修正を直接頼んだら [修正を頼んだあと](leader-fix-request.md#修正を頼んだあと)、診断後は [診断の結果](leader-principal-diagnose.md#診断を頼む)の手順で戻す。
 - `次の依頼: 診断` なら `依頼:` の行で投稿を確認し、[診断の結果](leader-principal-diagnose.md#診断を頼む)を待つ。
 - 見直しを示す理由なら [手戻りの見直し](leader-principal.md#手戻りの見直し)へ進む。 `重なった診断:` があれば [リーダーに戻った回](leader-review-stuck.md#リーダーに戻った回)に従う。
 - `次の依頼: 数え直し`・`書き済み`・`修正の依頼は要らない` なら依頼を増やさない。返った `数え直し:` は最後のコメントに写す。
