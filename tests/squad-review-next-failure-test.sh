@@ -5,12 +5,6 @@ source "$(dirname "$0")/review-next-failure-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
 reset
 
-test_reply() {
-	add reply-1 claude-implementer "$1" ask-1
-	jq 'map(if .id == "reply-1" then .source_task_id = "run-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
-	mv "$test_dir/comments.new" "$test_dir/comments.json"
-	role_run run-1 claude-implementer ask-1 completed
-}
 conflict_case() {
 	reset
 	base_round
@@ -82,6 +76,114 @@ add note-1 human-1 '失敗したテスト: tests/a-test.sh' ""
 failure note-1 --kind test
 expect_uncounted 'きっかけの作者がスクワッドのロールでない'
 echo 'PASS failure: 同じテストの再発は診断の依頼が出て、依頼への返しでなければ数えない'
+
+ci_test_case() {
+	reset
+	base_round
+	history "$@"
+	add trigger-1 ci-monitor 'CI が失敗しました。' ""
+}
+ci_job() {
+	local id=$1 name=$2 conclusion=$3
+	local url=https://github.com/demo/project/actions/runs/50/job/$id
+	fixture gh-pr-checks | jq -c --arg name "$name" --arg conclusion "$conclusion" --arg url "$url" '
+		.statusCheckRollup[0] + {name: $name, workflowName: "CI", status: "COMPLETED", conclusion: ($conclusion | ascii_upcase), detailsUrl: $url}' \
+		>"$test_dir/check.new"
+	jq --slurpfile check "$test_dir/check.new" '.statusCheckRollup += $check' "$test_dir/checks.json" >"$test_dir/checks.new"
+	mv "$test_dir/checks.new" "$test_dir/checks.json"
+	jq -n --arg sha "$sha" --arg name "$name" --arg conclusion "$conclusion" --argjson id "$id" '
+		{id: $id, run_id: 50, run_attempt: 2, head_sha: $sha, name: $name, workflow_name: "CI",
+			status: "completed", conclusion: $conclusion, steps: [
+				{number: 1, name: "Setup", status: "completed", conclusion: "success", started_at: "2026-11-10T12:00:00Z", completed_at: "2026-11-10T12:01:00Z"},
+				{number: 2, name: "Tests", status: "completed", conclusion: $conclusion, started_at: "2026-11-10T12:01:00Z", completed_at: "2026-11-10T12:02:00Z"}]}' \
+		>"$test_dir/job-$id.json"
+}
+ci_log() {
+	local id=$1 name=$2 step=$3 time=$4
+	shift 4
+	printf '%s\n' "$@" | awk -v job="$name" -v step="$step" -v time="$time" '{ print job "\t" step "\t" time " " $0 }' >"$test_dir/job-$id.log"
+}
+replace_job() {
+	local id=$1 filter=$2
+	jq "$filter" "$test_dir/job-$id.json" >"$test_dir/job.new"
+	mv "$test_dir/job.new" "$test_dir/job-$id.json"
+}
+
+ci_test_case '直す失敗: テスト ./tests/a-test.sh'
+ci_job 70 test failure
+ci_log 70 test Tests 2026-11-10T12:01:45.6781234Z 'FAIL suite: 1 本が失敗: ./tests/a-test.sh' 'ログだけの文字列'
+failure trigger-1 --kind ci
+expect_diagnosis trigger-1 'テスト tests/a-test.sh'
+grep -Fq 'https://github.com/demo/project/actions/runs/50/job/70' "$test_dir/posted-evidence.txt" || fail '診断にチェックへのリンクがない'
+! grep -Fq 'ログだけの文字列' "$test_dir/posted-evidence.txt" || fail 'ログ本文を診断に写した'
+
+ci_test_case
+ci_job 70 test failure
+ci_log 70 test 'UNKNOWN STEP' 2026-11-10T12:01:45.6781234Z 'FAIL suite: 1 本が失敗: tests/a-test.sh'
+failure trigger-1 --kind ci
+expect_lines $'直す失敗: テスト tests/a-test.sh\n修正の依頼: 1 回目'
+history '直す失敗: テスト tests/a-test.sh'
+asked
+test_reply '失敗したテスト: ./tests/a-test.sh'
+failure reply-1 --kind test
+expect_diagnosis reply-1 'テスト tests/a-test.sh'
+
+ci_test_case '直す失敗: テスト tests/a-test.sh'
+ci_job 70 test failure
+ci_log 70 test 'UNKNOWN STEP' 2026-11-10T12:01:45.6781234Z \
+	'==== PASS ./tests/a-test.sh（1 秒）' 'FAIL suite: 1 本が失敗: tests/b-test.sh'
+failure trigger-1 --kind ci
+reset_a='数え直し: 同じ誤り テスト tests/a-test.sh。理由: 直った（同じテストが通った）'
+expect_lines "$reset_a"$'\n直す失敗: テスト tests/b-test.sh\n修正の依頼: 1 回目'
+history "$reset_a"
+asked
+test_reply '失敗したテスト: tests/a-test.sh'
+failure reply-1 --kind test
+expect_lines $'直す失敗: テスト tests/a-test.sh\n修正の依頼: 1 回目'
+
+ci_test_case '直す失敗: テスト tests/a-test.sh'
+ci_job 70 test failure
+ci_log 70 test Tests 2026-11-10T12:01:45Z 'FAIL suite: 1 本が失敗: tests/a-test.sh'
+ci_job 71 'other test' failure
+ci_log 71 'other test' Tests 2026-11-10T12:01:46Z 'FAIL suite: 1 本が失敗: ./tests/a-test.sh'
+ci_job 72 'third test' success
+ci_log 72 'third test' Tests 2026-11-10T12:01:47Z '通ったテスト: tests/a-test.sh'
+failure trigger-1 --kind ci
+expect_diagnosis trigger-1 'テスト tests/a-test.sh'
+[[ $(grep -c '^診断の依頼: ' <<<"$(posted_body)") == 1 ]] || fail '同じテストの診断が重なっている'
+! grep -q '^数え直し:' "$test_dir/out" || fail '同じテストに失敗がある場合に数え直した'
+
+ci_test_case '直す失敗: テスト tests/a-test.sh'
+ci_job 70 test success
+ci_log 70 test Tests 2026-11-10T12:01:45Z '通ったテスト: ./tests/a-test.sh'
+failure trigger-1 --kind ci
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 数え直し\n'"$reset_a" ]] || fail "成功したテストの数え直しが違う: $(<"$test_dir/out")"
+expect_nothing_written
+
+ci_test_case '直す失敗: テスト tests/a-test.sh'
+ci_job 70 ambiguous failure
+ci_log 70 ambiguous 'UNKNOWN STEP' 2026-11-10T12:01:00Z 'FAIL suite: 1 本が失敗: tests/a-test.sh'
+ci_job 71 stale failure
+ci_log 71 stale Tests 2026-11-10T12:01:45Z 'FAIL suite: 1 本が失敗: tests/a-test.sh'
+replace_job 71 '.head_sha = "9999999999999999999999999999999999999999"'
+ci_job 72 foreign failure
+ci_log 72 'wrong job' Tests 2026-11-10T12:01:45Z 'FAIL suite: 1 本が失敗: tests/a-test.sh'
+ci_job 73 malformed failure
+ci_log 73 malformed Tests 2026-11-10T12:01:45Z '==== PASS tests/a-test.sh（1 秒）' 'FAIL suite: 2 本が失敗: tests/b-test.sh'
+failure trigger-1 --kind ci
+expect_lines $'直す失敗: CI の CI / ambiguous\n直す失敗: CI の CI / foreign\n直す失敗: CI の CI / malformed\n直す失敗: CI の CI / stale\n修正の依頼: 1 回目'
+
+ci_test_case '直す失敗: テスト tests/a-test.sh'
+ci_job 70 mixed failure
+ci_log 70 mixed 'Unit tests' 2026-11-10T12:01:45Z '失敗したテスト: tests/b-test.sh'
+replace_job 70 '.steps[0].conclusion = "failure" | .steps[1].name = "Unit tests"'
+failure trigger-1 --kind ci
+expect_lines $'直す失敗: テスト tests/b-test.sh\n直す失敗: CI の CI / mixed\n修正の依頼: 1 回目'
+jq '.headRefOid = "9999999999999999999999999999999999999999"' "$test_dir/checks.json" >"$test_dir/checks-next.json"
+failure trigger-1 --kind ci
+expect_leader 'CI の明細を読んだあとの PR の head とチェックを照合できない'
+echo 'PASS failure: CI と手元のテスト名を照合し、同じテストだけを診断・数え直しの対象にする'
 
 run_case() {
 	local reason=$1 error=$2

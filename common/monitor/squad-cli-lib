@@ -1572,6 +1572,15 @@ squad_cli_contracts() {
           "where": ".__typename == \"CheckRun\""
         },
         {
+          "name": "detailsUrl-present",
+          "where": "has(\"detailsUrl\")"
+        },
+        {
+          "name": "detailsUrl-absent",
+          "where": "has(\"detailsUrl\") | not",
+          "unavailable": "採取したチェックには明細の URL の欄がある。欄がない場合は契約の最小の応答で確認する。"
+        },
+        {
           "name": "StatusContext",
           "where": ".__typename == \"StatusContext\"",
           "unavailable": "このリポジトリの CI は commit status を使わない。欄は設計文書の GitHub GraphQL スキーマに基づく。"
@@ -1610,6 +1619,11 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": true,
             "when": ".__typename == \"CheckRun\""
+          },
+          {
+            "path": "detailsUrl",
+            "class": "optional",
+            "nullable": true
           },
           {
             "path": "context",
@@ -3206,6 +3220,194 @@ ci_successes() {
 			  else .context end),
 			ok: (if .__typename == "CheckRun" then .status == "COMPLETED" and .conclusion == "SUCCESS" else .state == "SUCCESS" end)}]
 		| group_by(.name) | map(select(all(.[]; .ok)) | .[0].name)' <<<"$1"
+}
+
+read -r -d '' CI_TEST_DETAILS_PY <<'CITESTDETAILSPY' || true
+import calendar
+import datetime
+from decimal import Decimal
+import json
+import re
+import subprocess
+import sys
+
+FAILURES = {"failure", "timed_out", "startup_failure"}
+TEST_STEP = re.compile(r"(?:(?:unit|integration|e2e|smoke) |run (?:[\w.-]+ )?)?tests?(?: suite)?", re.IGNORECASE)
+SUITE_PASS = re.compile(r"==== PASS (\S+)（[0-9]+ 秒）")
+SUITE_FAIL = re.compile(r"FAIL suite: ([1-9][0-9]*) 本が失敗: (.+)")
+BAD_NAME = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]|mention://|返事の回:", re.IGNORECASE)
+STAMP = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)")
+
+
+def stamp(value):
+    if not isinstance(value, str) or not (match := STAMP.fullmatch(value)):
+        return None
+    try:
+        whole = datetime.datetime.fromisoformat(match[1] + match[3].replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return Decimal(calendar.timegm(whole.utctimetuple())) + Decimal(match[2] or "0")
+
+
+def test_name(value):
+    name = value.removeprefix("./")
+    return name if name and name.strip() == name and not BAD_NAME.search(name) else None
+
+
+def read_gh(*args):
+    return subprocess.run(["gh", *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, encoding="utf-8", timeout=45).stdout
+
+
+def test_steps(job):
+    steps = job.get("steps")
+    if not isinstance(steps, list) or any(
+        not isinstance(step, dict) or not isinstance(step.get("name"), str) or type(step.get("number")) is not int
+        or not isinstance(step.get("status"), str)
+        or (step.get("conclusion") is not None and not isinstance(step["conclusion"], str))
+        for step in steps
+    ) or len({step["number"] for step in steps}) != len(steps):
+        return None
+    return steps
+
+
+def step_logs(job_name, steps, log):
+    named, intervals = {}, []
+    precise = True
+    for step in steps:
+        named.setdefault(step["name"], []).append(step["number"])
+        start, end = stamp(step.get("started_at")), stamp(step.get("completed_at"))
+        if start is not None and end is not None and start <= end:
+            intervals.append((start, end, step["number"]))
+        elif step.get("conclusion") != "skipped":
+            precise = False
+    lines = {}
+    for line in log.split("\n"):
+        parts = line.split("\t", 2)
+        if len(parts) != 3 or parts[0] != job_name:
+            continue
+        step_name = parts[1]
+        prefix, sep, message = parts[2].removesuffix("\r").partition(" ")
+        time = stamp(prefix)
+        if not sep or time is None:
+            continue
+        matches = named.get(step_name, [])
+        if step_name == "UNKNOWN STEP" and precise:
+            matches = [number for start, end, number in intervals if start <= time <= end]
+        if len(matches) == 1:
+            lines.setdefault(matches[0], []).append(message)
+    return lines
+
+
+def step_results(lines, conclusion):
+    passed, explicit_passed, explicit_failed, summaries = set(), set(), set(), []
+    for line in lines:
+        if match := SUITE_PASS.fullmatch(line):
+            if name := test_name(match[1]):
+                passed.add(name)
+        elif line.startswith("FAIL suite:"):
+            summaries.append(SUITE_FAIL.fullmatch(line))
+        elif line.startswith("通ったテスト: "):
+            if name := test_name(line.removeprefix("通ったテスト: ")):
+                explicit_passed.add(name)
+        elif line.startswith("失敗したテスト: "):
+            if name := test_name(line.removeprefix("失敗したテスト: ")):
+                explicit_failed.add(name)
+    failed = set()
+    if summaries:
+        if len(summaries) != 1 or not (summary := summaries[0]):
+            return set(), set()
+        names = [test_name(value) for value in summary[2].split(" ")]
+        if None in names or len(names) != len(set(names)) or str(len(names)) != summary[1]:
+            return set(), set()
+        failed.update(names)
+    elif conclusion == "success" or not passed:
+        passed.update(explicit_passed)
+        failed = explicit_failed
+    if conclusion in FAILURES and not failed:
+        return set(), set()
+    return passed, failed
+
+
+def job_results(check, match):
+    run_id, job_id = map(int, match.groups())
+    job = json.loads(read_gh("api", f"repos/{repo}/actions/jobs/{job_id}"))
+    if not isinstance(job, dict) or any(job.get(key) != value for key, value in {
+        "id": job_id, "run_id": run_id, "head_sha": head, "name": check["name"],
+        "workflow_name": check["workflowName"], "status": "completed", "conclusion": check["conclusion"].lower(),
+    }.items()) or type(job.get("run_attempt")) is not int or job["run_attempt"] < 1:
+        return None
+    steps = test_steps(job)
+    if steps is None:
+        return None
+    wanted = [step for step in steps if TEST_STEP.fullmatch(step["name"]) and step.get("status") == "completed"
+              and step.get("conclusion") in FAILURES | {"success"}]
+    if not wanted:
+        return None
+    lines = step_logs(job["name"], steps, read_gh("run", "view", "--job", str(job_id), "--log", "-R", repo))
+    passed, failed, explained = set(), set(), set()
+    for step in wanted:
+        ok, bad = step_results(lines.get(step["number"], ()), step["conclusion"])
+        passed.update(ok)
+        failed.update(bad)
+        if bad:
+            explained.add(step["number"])
+    broken = {step["number"] for step in steps if step.get("conclusion") in FAILURES}
+    return passed, failed, bool(broken) and broken <= explained
+
+
+repo = sys.argv[1]
+snapshot = json.load(sys.stdin)
+head = snapshot["headRefOid"]
+if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[0-9a-f]{40}", head):
+    sys.exit(1)
+job_url = re.compile(
+    r"https://github\.com/" + re.escape(repo) + r"/actions/runs/([1-9][0-9]{0,19})/job/([1-9][0-9]{0,19})",
+    re.IGNORECASE | re.ASCII,
+)
+passed, failed, covered, fallback, links = set(), set(), set(), set(), set()
+reasons = set()
+requested = False
+for check in snapshot["statusCheckRollup"]:
+    if check.get("__typename") == "StatusContext" and check.get("state") in {"FAILURE", "ERROR"}:
+        fallback.add(check["context"])
+        reasons.add("チェックに Actions のジョブがない")
+    if check.get("__typename") != "CheckRun" or check.get("status") != "COMPLETED":
+        continue
+    conclusion = check.get("conclusion")
+    if conclusion not in {"SUCCESS", "FAILURE", "TIMED_OUT", "STARTUP_FAILURE"}:
+        continue
+    name = " / ".join(filter(None, (check["workflowName"], check["name"])))
+    url = check.get("detailsUrl")
+    result = None
+    reason = "チェックに同じリポジトリのジョブ URL がない"
+    if isinstance(url, str) and (match := job_url.fullmatch(url)):
+        requested = True
+        reason = "ジョブ・試行・ステップの明細を取得または照合できない"
+        try:
+            result = job_results(check, match)
+        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
+            pass
+    if result is not None:
+        ok, bad, complete = result
+        passed.update(ok)
+        failed.update(bad)
+        if ok or bad:
+            links.add(url)
+        if complete:
+            covered.add(name)
+            continue
+        reason = "テスト名を確定できない失敗ステップがある"
+    if conclusion != "SUCCESS":
+        fallback.add(name)
+        reasons.add(reason)
+
+print(json.dumps({"passed": sorted(passed - failed), "failed": sorted(failed), "covered": sorted(covered - fallback),
+                  "links": sorted(links), "reasons": sorted(reasons), "requested": requested}, ensure_ascii=False))
+CITESTDETAILSPY
+
+ci_test_details() {
+	GH_HOST=github.com python3 -I -c "$CI_TEST_DETAILS_PY" "$1" <<<"$2"
 }
 
 squad_cli_squad_for_leader() {

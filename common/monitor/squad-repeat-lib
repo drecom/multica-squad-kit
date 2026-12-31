@@ -337,6 +337,12 @@ def requested_findings(state, i, skipped):
     return findings
 
 
+def normalize_test_target(target):
+    if target.startswith("テスト ./"):
+        return "テスト " + target.removeprefix("テスト ./")
+    return target
+
+
 def replay():
     state, skipped, rejected = State(), [], []
     for i in sequence:
@@ -350,7 +356,7 @@ def replay():
             continue
         for line in counting:
             if match := FIXED_RESET_LINE.fullmatch(line):
-                state.reset_target(match[1])
+                state.reset_target(normalize_test_target(match[1]))
             elif match := ALL_RESET_LINE.fullmatch(line):
                 state.reset_all(match[1] == "人間の再開")
             elif DIAGNOSIS_RESET_LINE.fullmatch(line):
@@ -361,14 +367,16 @@ def replay():
         for line in counting:
             if match := DIAGNOSIS_LINE.fullmatch(line):
                 state.diagnosis_times = max(state.diagnosis_times, int(match[1]))
-                state.pending.add((match[2], match[3]))
+                target = normalize_test_target(match[3]) if match[2] == "同じ誤り" else match[3]
+                state.pending.add((match[2], target))
                 if match[2] == "同じ誤り":
-                    state.fixed_at[match[3]] = position[i]
+                    state.fixed_at[target] = position[i]
             elif leader and (match := GAP_LINE.fullmatch(line)) and match[1] in rework_phases(i):
                 gaps.add(RECORD_TARGET + match[1])
             elif match := FIRST_LINE.fullmatch(line):
-                state.occurred.add(match[1])
-                state.fixed_at[match[1]] = position[i]
+                target = normalize_test_target(match[1])
+                state.occurred.add(target)
+                state.fixed_at[target] = position[i]
         for target in gaps:
             state.gaps[target] = state.gaps.get(target, 0) + 1
         names, unnamed = {}, False
@@ -385,7 +393,7 @@ def replay():
         written = False
         for line in counting:
             if match := ERROR_LINE.fullmatch(line):
-                target, count = match[1], int(match[2])
+                target, count = normalize_test_target(match[1]), int(match[2])
                 if not target.startswith(OTHER_TARGETS):
                     if covered is None or target in names:
                         continue
@@ -553,8 +561,9 @@ def manual_destinations(trigger, number, hits, with_fix):
         valid, reply = principal_review(i)
         if not valid:
             continue
-        diagnosed = [(m[2], m[3]) for line in lines_of(i)
-                     if (m := DIAGNOSIS_LINE.fullmatch(line)) and (m[2], m[3]) in wanted]
+        diagnosed = [(m[2], normalize_test_target(m[3]) if m[2] == "同じ誤り" else m[3]) for line in lines_of(i)
+                     if (m := DIAGNOSIS_LINE.fullmatch(line))]
+        diagnosed = [value for value in diagnosed if value in wanted]
         if diagnosed:
             role = field(reply, "直すロール:") if reply else None
             if reply and (field(reply, "診断:") != "直せる" or role not in ("修正のロール", "設計のロール")):
@@ -627,17 +636,18 @@ def finding_gone(state, round_id, name, since):
     return bool(wanted) and wanted <= seen
 
 
-def test_passed(name, since):
-    squad = set(roles.values()) - leaders
+def test_passed(name, since, through, replies):
     passed = False
-    for i in sequence[since + 1:]:
-        if by_id[i].get("author_type") != "agent" or by_id[i].get("author_id") not in squad:
+    for i in sequence[since + 1:through + 1]:
+        if i not in replies:
             continue
+        outcomes = set()
         for line in lines_of(i):
-            if line == PASSED_TEST_HEAD + name:
-                passed = True
-            elif line == FAILED_TEST_HEAD + name:
-                passed = False
+            for prefix in (PASSED_TEST_HEAD, FAILED_TEST_HEAD):
+                if line.startswith(prefix) and line.removeprefix(prefix).removeprefix("./") == name:
+                    outcomes.add(prefix)
+        if outcomes:
+            passed = FAILED_TEST_HEAD not in outcomes
     return passed
 
 
@@ -653,16 +663,26 @@ def run_succeeded(since, runs):
 
 def resets(state, round_id, facts):
     lines = []
+    ci_tests = facts.get("ci_tests") or {}
+    passed_tests = set(ci_tests.get("passed") or [])
+    failed_tests = set(ci_tests.get("failed") or [])
+    test_replies = set(facts.get("test_replies") or [])
+    through = position[round_id] if facts.get("only_tests") else len(sequence) - 1
     targets = set(state.errors) | state.occurred | {target for kind, target in state.pending if kind == "同じ誤り"}
     for target in sorted(targets):
         since = state.fixed_at.get(target)
         if since is None or position[round_id] <= since or target.startswith((RECORD_TARGET, COMMIT_TARGET, "コンフリクト")):
             continue
         kind = next((prefix for prefix in ("CI の ", "テスト ", "実行 ") if target.startswith(prefix)), "place")
+        if facts.get("only_tests") and kind != "テスト ":
+            continue
         if kind == "CI の ":
             fixed = target[len(kind):] in (facts.get("ci") or [])
         elif kind == "テスト ":
-            fixed = test_passed(target[len(kind):], since)
+            name = target[len(kind):]
+            fixed = name not in failed_tests and (
+                name in passed_tests or test_passed(name, since, through, test_replies)
+            )
         elif kind == "実行 ":
             fixed = run_succeeded(since, facts.get("runs") or [])
         else:

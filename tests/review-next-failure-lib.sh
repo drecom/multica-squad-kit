@@ -45,6 +45,12 @@ fail_run() {
 asked() {
 	add ask-1 orchestrator "$(mention claude-implementer) テストを実行してください。" ""
 }
+test_reply() {
+	add reply-1 claude-implementer "$1" ask-1
+	jq 'map(if .id == "reply-1" then .source_task_id = "run-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	mv "$test_dir/comments.new" "$test_dir/comments.json"
+	role_run run-1 claude-implementer ask-1 completed
+}
 expect_diagnosis() {
 	local parent=$1 target=$2
 	expect_status 0

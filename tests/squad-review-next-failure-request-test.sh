@@ -194,7 +194,11 @@ expect_no_reset() {
 	expect_status 0
 	[[ $(posted_body) != *'数え直し:'* ]] || fail "数え直しの行を置かない: $(posted_body)"
 }
-passed_line() { add passed-1 claude-implementer "通ったテスト: tests/a-test.sh" ""; }
+passed_line() {
+	asked
+	test_reply '通ったテスト: ./tests/a-test.sh'
+}
+unbound_passed_line() { add passed-1 claude-implementer '通ったテスト: tests/a-test.sh' ""; }
 request_done() {
 	asked
 	role_run run-1 claude-implementer ask-1 completed
@@ -209,6 +213,8 @@ expect_no_reset
 reset_case '直す失敗: テスト tests/a-test.sh' passed_line
 expect_reset 'テスト tests/a-test.sh' '同じテストが通った'
 reset_case '直す失敗: テスト tests/a-test.sh' true
+expect_no_reset
+reset_case '直す失敗: テスト tests/a-test.sh' unbound_passed_line
 expect_no_reset
 reset
 add pr-made orchestrator "PR を作りました ${pr_url}" ""

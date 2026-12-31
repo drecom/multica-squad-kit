@@ -3523,6 +3523,7 @@ failure_command() {
 	local round_arg='' res='' current='' review_roles='[]' origin_lines='' PR_URL=''
 	local ci_monitor ci_monitor_status=0 squad_status=0 status=0 out names='[]' commit='' id state run repeat design argv held fresh
 	local with_fix=true records='[]' resets='' run_failures='[]' run_ids notes head_task zipped=false DIAG_RUN_CHECKOUT=''
+	local failures='' ci_tests='' ci_links='' status_ci=0
 	if [[ -n $REPLY_PARENT ]]; then
 		post_parent=$REPLY_PARENT
 		squad_cli_reply_parent "$issue" "$post_parent" || exit $?
@@ -3641,22 +3642,40 @@ failure_command() {
 	ci)
 		failure_head "$task"
 		names=$(ci_failures "$HEAD_ROLLUP") || dfail 'CI の結果を読めない'
-		[[ $(jq length <<<"$names") != 0 ]] || stop_leader '数えない（PR の head に失敗した CI のジョブがない）'
+		ci_tests=$(checked_ci_tests "$HEAD_PR" "$HEAD_DATA") || status_ci=$?
+		[[ $status_ci != 3 ]] || stop_leader 'CI の明細を読んだあとの PR の head とチェックを照合できない'
+		if ((status_ci == 0)); then
+			failures=$(jq -c --argjson jobs "$names" '
+				[.failed[] | {kind: "test", name: .}] + [($jobs - .covered)[] | {kind: "ci", name: .}]' <<<"$ci_tests") || dfail 'CI の明細を読めない'
+			ci_links=$(jq -r '.links[] | "CI のチェック: " + .' <<<"$ci_tests")
+			resets=$(reset_lines "$issue" "$trigger" "$leader" "$roster" "$work" "$ci_tests") || resets=''
+			STOP_REPLIES=$resets
+			if jq -e 'any(.[]; .kind == "ci")' <<<"$failures" >/dev/null; then
+				printf 'CI の失敗をジョブ名で扱います（%s）。\n' "$(jq -r '.reasons | join("、")' <<<"$ci_tests")" >&2
+			fi
+		else
+			echo 'CI の明細を照合できないため、ジョブ名で扱います。' >&2
+		fi
+		if [[ $(jq length <<<"${failures:-$names}") == 0 ]]; then
+			[[ -n $resets ]] || stop_leader '数えない（PR の head に失敗した CI のジョブがない）'
+			printf '次の依頼: 数え直し\n%s\n' "$resets"
+			return 0
+		fi
 		commit=$HEAD_SHA
 		;;
 	test)
 		squad_cli_read issue-runs "$issue" >"$work/runs.json" || dfail 'タスクの実行の一覧を読めない'
-		jq -e --arg id "$trigger" --arg author "$author" --arg leader "$leader" --argjson roster "$roster" --slurpfile runs "$work/runs.json" '
-			. as $comments
-			| ($comments[] | select(.id == $id) | .source_task_id) as $source
-			| [$runs[0][] | select(.id == $source and .agent_id == $author) | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $asked
-			| $author != $leader and $author != $roster.roles["ci-monitor"].id
-				and any($comments[]; (.id as $c | $asked | index($c) != null) and .author_type == "agent"
-					and (.author_id as $a | $a == $leader or any($roster.roles[]; .id == $a))
-					and ((.content // "") | contains("mention://agent/\($author)")))' "$work/comments.json" >/dev/null \
+		test_reply_ids "$leader" "$roster" "$work/runs.json" "$work/comments.json" |
+			jq -e --arg id "$trigger" 'index($id) != null' >/dev/null \
 			|| stop_leader '数えない（きっかけが、同じタスクの依頼へのロールの返しでない）'
-		names=$(jq -c --arg id "$trigger" '[(.lines[$id] // [])[] | .[1] | select(startswith("失敗したテスト: ")) | ltrimstr("失敗したテスト: ")] | unique' "$work/judge.json") || dfail '失敗したテストの行を読めない'
-		[[ $(jq length <<<"$names") != 0 ]] || stop_leader '数えない（きっかけに 失敗したテスト: の行がない）'
+		names=$(jq -c --arg id "$trigger" '[(.lines[$id] // [])[] | .[1] | select(startswith("失敗したテスト: ")) | ltrimstr("失敗したテスト: ") | ltrimstr("./")] | unique' "$work/judge.json") || dfail '失敗したテストの行を読めない'
+		resets=$(reset_lines "$issue" "$trigger" "$leader" "$roster" "$work" '{}') || resets=''
+		STOP_REPLIES=$resets
+		if [[ $(jq length <<<"$names") == 0 ]]; then
+			[[ -n $resets ]] || stop_leader '数えない（きっかけに 失敗したテスト: の行がない）'
+			printf '次の依頼: 数え直し\n%s\n' "$resets"
+			return 0
+		fi
 		;;
 	run)
 		with_fix=false
@@ -3700,27 +3719,30 @@ failure_command() {
 		;;
 	esac
 	if [[ -z $current ]]; then
-	jq -e 'all(.[]; test("[\u0000-\u001f\u007f-\u009f\u2028\u2029]|mention://|返事の回:|^\\s|^$"; "i") | not)' <<<"$names" >/dev/null \
+	[[ -n $failures ]] || failures=$(jq -c --arg kind "$kind" '[.[] | {kind: $kind, name: .}]' <<<"$names")
+	jq -e 'all(.[].name; test("[\u0000-\u001f\u007f-\u009f\u2028\u2029]|mention://|返事の回:|^\\s|^$"; "i") | not)' <<<"$failures" >/dev/null \
 		|| stop_leader '数えない（対象の名前に書けない文字がある）'
 
-	fresh=$(jq -c --arg id "$trigger" --arg leader "$leader" --arg kind "$kind" --argjson names "$names" --slurpfile judge "$work/judge.json" '
-		def target: {conflict: "コンフリクト", ci: "CI の \(.)", test: "テスト \(.)", run: "実行 \(.)", record: "組み直しの記録 フェーズ \(.)"}[$kind];
+	fresh=$(jq -c --arg id "$trigger" --arg leader "$leader" --argjson failures "$failures" --slurpfile judge "$work/judge.json" '
+		def target: .name as $name | {conflict: "コンフリクト", ci: "CI の \($name)", test: "テスト \($name)",
+				run: "実行 \($name)", record: "組み直しの記録 フェーズ \($name)"}[.kind];
 		. as $comments | $judge[0] as $judge
 		| ($judge.order | index($id)) as $at
 		| [$judge.order[$at + 1:][] as $later
 			| first($comments[] | select(.id == $later and .author_type == "agent" and .author_id == $leader)) as $entry
-			| ($judge.lines[$later] // [])[] | {line: .[1], parent: $entry.parent_id}] as $lines
-		| [$names[] | . as $name | target as $target | select(any($lines[];
+			| ($judge.lines[$later] // [])[]
+			| {line: (.[1] | sub("^(?<head>直す失敗: |同じ誤り: )テスト \\./"; "\(.head)テスト ")), parent: $entry.parent_id}] as $lines
+		| [$failures[] | . as $failure | target as $target | select(any($lines[];
 				.line == "直す失敗: \($target)"
 				or (.line | startswith("同じ誤り: \($target) ") and (ltrimstr("同じ誤り: \($target) ") | test("^[0-9]+ 回目$")))
-				or ($kind == "record" and .parent == $id and (.line | test("^記録の欠け: フェーズ \($name)([ \\t]|$)")))) | not) | $name]' "$work/comments.json") || dfail '数えの行を照合できない'
+				or ($failure.kind == "record" and .parent == $id and (.line | test("^記録の欠け: フェーズ \($failure.name)([ \\t]|$)")))) | not)]' "$work/comments.json") || dfail '数えの行を照合できない'
 	if [[ $(jq length <<<"$fresh") == 0 ]]; then
 		echo '次の依頼: 書き済み'
 		[[ -z $resets ]] || printf '%s\n' "$resets"
 		return 0
 	fi
-	current=$(jq -c --arg kind "$kind" --arg trigger "$trigger" --argjson with_fix "$with_fix" \
-		'{current: {trigger: $trigger, with_fix: $with_fix, findings: false, failures: [.[] | {kind: $kind, name: .}]}}' <<<"$fresh") || dfail '数える失敗を組めない'
+	current=$(jq -c --arg trigger "$trigger" --argjson with_fix "$with_fix" \
+		'{current: {trigger: $trigger, with_fix: $with_fix, findings: false, failures: .}}' <<<"$fresh") || dfail '数える失敗を組めない'
 	fi
 
 	repeat=$(count_repeats "$work" "$trigger" "$leader" "$roster" "$marked" "$current") || dfail '続く失敗を数えられない'
@@ -3740,6 +3762,7 @@ failure_command() {
 	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'
 	if [[ -n $argv ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
 		notes=$(diagnosis_notes "$repeat" "$review_roles") || dfail '診断の根拠を組めない'
+		[[ -z $ci_links ]] || notes+=$'\n\n'"$ci_links"
 		if [[ -z $commit ]]; then
 			head_task=$task
 			if [[ $kind == run ]]; then
@@ -3999,30 +4022,77 @@ recheck_failed_run_checkout() {
 }
 
 failure_head() {
-	local pr data
-	pr=$(pr_of "$1" 2>/dev/null) || stop_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
-	data=$(squad_cli_read gh-pr-checks "$(jq -r .url <<<"$pr")") || dfail 'PR の CI の結果を読めない'
-	HEAD_SHA=$(jq -er '.headRefOid | select(test("^[0-9a-f]{40}$"))' <<<"$data") || dfail 'PR の head を読めない'
-	HEAD_ROLLUP=$(jq -c .statusCheckRollup <<<"$data") || dfail 'PR の CI の結果を読めない'
+	HEAD_PR=$(pr_of "$1" 2>/dev/null) || stop_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
+	HEAD_DATA=$(squad_cli_read gh-pr-checks "$(jq -r .url <<<"$HEAD_PR")") || dfail 'PR の CI の結果を読めない'
+	HEAD_SHA=$(jq -er '.headRefOid | select(test("^[0-9a-f]{40}$"))' <<<"$HEAD_DATA") || dfail 'PR の head を読めない'
+	HEAD_ROLLUP=$(jq -c .statusCheckRollup <<<"$HEAD_DATA") || dfail 'PR の CI の結果を読めない'
+}
+
+checked_ci_tests() {
+	local pr=$1 before=$2 results after
+	results=$(ci_test_details "$(jq -r .repo <<<"$pr")" "$before") || return 1
+	if jq -e '.requested' <<<"$results" >/dev/null; then
+		after=$(squad_cli_read gh-pr-checks "$(jq -r .url <<<"$pr")") || return 3
+		jq -e --argjson before "$before" '
+			def completed: .statusCheckRollup | map(select(.status == "COMPLETED" or .__typename == "StatusContext")) | sort;
+			.headRefOid == $before.headRefOid and completed == ($before | completed)' \
+			<<<"$after" >/dev/null || return 3
+	fi
+	printf '%s\n' "$results"
+}
+
+test_reply_ids() {
+	local leader=$1 roster=$2 runs=$3 comments=$4
+	jq -c --arg leader "$leader" --argjson roster "$roster" --slurpfile runs "$runs" '
+		def by_role: .author_type == "agent" and (.author_id as $a | $a == $leader or any($roster.roles[]; .id == $a));
+		. as $comments
+		| [$comments[] | select(by_role and .author_id != $leader and .author_id != $roster.roles["ci-monitor"].id) as $reply
+			| [$runs[0][] | select(.id == $reply.source_task_id and .agent_id == $reply.author_id)] as $matched
+			| select(($matched | length) == 1)
+			| [$matched[0].trigger_comment_id, ($matched[0].delivered_comment_ids // [])[]] as $asked
+			| select(any($comments[]; by_role and (.id as $c | $asked | index($c) != null)
+				and any((.content // "" | scan("mention://agent/([A-Za-z0-9_-]+)") | .[0]); . == $reply.author_id)))
+			| $reply.id]' "$comments"
 }
 
 reset_lines() {
-	local issue=$1 round=$2 leader=$3 roster=$4 work=$5 counted out ci='[]'
+	local issue=$1 round=$2 leader=$3 roster=$4 work=$5 known_tests=${6-} counted out ci='[]' ci_tests='{}'
+	local test_replies='[]' repo pr tests=false only_tests=false
 	counted=$(jq -r '.[] | .content // empty' "$work/comments.json") || return 0
 	grep -Eq '^(直す失敗:|同じ誤り:|診断の依頼:)' <<<"$counted" || return 0
-	if [[ -n $PR_URL ]] && grep -Eq '(直す失敗:|同じ誤り:?) CI の ' <<<"$counted"; then
+	if grep -Eq '(直す失敗:|同じ誤り:?) テスト ' <<<"$counted"; then
+		tests=true
+	fi
+	if [[ -n $known_tests ]]; then
+		ci_tests=$known_tests
+		only_tests=true
+	elif [[ -n $PR_URL ]] && { [[ $tests == true ]] || grep -Eq '(直す失敗:|同じ誤り:?) CI の ' <<<"$counted"; }; then
 		if out=$(squad_cli_read gh-pr-checks "$PR_URL" 2>/dev/null); then
 			ci=$(ci_successes "$(jq -c .statusCheckRollup <<<"$out")" 2>/dev/null) || ci='[]'
+			if [[ $tests == true ]]; then
+				repo=${PR_URL#https://github.com/}
+				pr=$(jq -cn --arg url "$PR_URL" --arg repo "${repo%/pull/*}" '{url: $url, repo: $repo}')
+				ci_tests=$(checked_ci_tests "$pr" "$out" 2>/dev/null) || ci_tests='{}'
+			fi
 		fi
 	fi
 	printf '[]' >"$work/reset-runs.json"
-	if grep -Eq '(直す失敗:|同じ誤り:?) 実行 ' <<<"$counted"; then
-		squad_cli_read issue-runs "$issue" >"$work/reset-runs.json" 2>/dev/null || printf '[]' >"$work/reset-runs.json"
+	if { [[ $only_tests == false ]] && grep -Eq '(直す失敗:|同じ誤り:?) 実行 ' <<<"$counted"; } ||
+		{ [[ $tests == true ]] && grep -Eq '^(通ったテスト|失敗したテスト): ' <<<"$counted"; }; then
+		if [[ -f $work/runs.json ]]; then
+			cp "$work/runs.json" "$work/reset-runs.json"
+		else
+			squad_cli_read issue-runs "$issue" >"$work/reset-runs.json" 2>/dev/null || printf '[]' >"$work/reset-runs.json"
+		fi
+		if [[ $tests == true ]]; then
+			test_replies=$(test_reply_ids "$leader" "$roster" "$work/reset-runs.json" "$work/comments.json") || test_replies='[]'
+		fi
 	fi
 	jq -n --slurpfile comments "$work/comments.json" --slurpfile judge "$work/judge.json" --slurpfile runs "$work/reset-runs.json" \
 		--argjson roster "$roster" --argjson ci "$ci" --arg round "$round" --arg leader "$leader" \
+		--argjson ci_tests "$ci_tests" --argjson test_replies "$test_replies" --argjson only_tests "$only_tests" \
 		'{comments: $comments[0], judge: $judge[0], leaders: [$leader], roles: ($roster.roles | with_entries(.value |= .id)),
-			confirm: {round: $round, ci: $ci, runs: $runs[0]}}' |
+			confirm: {round: $round, ci: $ci, runs: $runs[0], ci_tests: $ci_tests, test_replies: $test_replies, only_tests: $only_tests}}' |
 		squad_repeat_count | jq -r '.resets[]'
 }
 

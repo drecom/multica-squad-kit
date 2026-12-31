@@ -177,13 +177,23 @@ dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
 if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 && ${*: -1} == *statusCheckRollup ]]; then
-	stub emit gh-pr-checks "$dir/checks.json"
+	checks="$dir/checks.json"
+	if [[ -f $dir/checks-next.json ]]; then
+		if [[ -f $dir/checks-read ]]; then checks="$dir/checks-next.json"; else : >"$dir/checks-read"; fi
+	fi
+	stub emit gh-pr-checks "$checks"
+elif [[ ${1-} == run && ${2-} == view && ${3-} == --job && ${4-} =~ ^[1-9][0-9]*$ && $5 == --log && $6 == -R && $7 == demo/project ]]; then
+	stub record
+	cat "$dir/job-$4.log"
 elif [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
 	echo x >>"$dir/state-reads"
 	stub emit gh-pr-branch-state "$dir/branch-state.json"
 elif [[ ${1-} == api ]]; then
 	case "${2-}" in
 	user) stub emit gh-viewer "$dir/viewer.json" ;;
+	'repos/demo/project/actions/jobs/'*)
+		stub record
+		cat "$dir/job-${2##*/}.json" ;;
 	'repos/demo/project/issues/7/comments?per_page=100')
 		[[ ${3-} == --paginate ]]
 		stub emit gh-pr-comments "$dir/pr-comments.json" ;;
@@ -316,6 +326,7 @@ reset() {
 	: >"$test_dir/status-calls"
 	: >"$test_dir/state-calls"
 	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"
+	rm -f "$test_dir/checks-next.json" "$test_dir/checks-read" "$test_dir"/job-*.json "$test_dir"/job-*.log
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/head-calls"
 	: >"$test_dir/body-calls"
