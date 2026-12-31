@@ -27,6 +27,30 @@ failure trigger-1 --kind conflict
 expect_uncounted 'PR にコンフリクトがない'
 echo 'PASS failure: コンフリクトは 2 回の再発のあと、1 回の実行で診断の依頼が出る'
 
+conflict_case '修正の依頼: 1 回目' '修正の依頼: 2 回目' '修正の依頼: 3 回目' \
+	'直す失敗: コンフリクト' '同じ誤り: コンフリクト 1 回目'
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail '見直しを兼ねる診断の依頼が出ない'
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail '見直しと診断の依頼が 1 件でない'
+body=$(posted_body)
+for line in '見直しの種類: 設計と PR の見直し' '診断の依頼: 1 回目。失敗: 同じ誤り コンフリクト' \
+	'手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: 修正の依頼の回数が 4 回目になる'; do
+	grep -qxF "$line" <<<"$body" || fail "見直しを兼ねる診断に $line がない"
+done
+grep -qxF -- '- 修正の依頼 4 回目: 見直し' "$test_dir/posted-evidence.txt" || fail '4 回目の見直しの根拠がない'
+grep -qxF -- '- 同じ誤り コンフリクト 2 回目: 診断' "$test_dir/posted-evidence.txt" || fail '診断の根拠がない'
+add posted-comment orchestrator "$body" trigger-1
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+failure trigger-1 --kind conflict
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail '結果を待つ間に同じきっかけを処理した'
+expect_nothing_written
+result posted-comment claude-principal ❌ "$sha" なし 結果 $'診断: 直せる\n直すロール: 修正のロール'
+failure trigger-1 --kind conflict
+expect_lines $'同じ誤り: コンフリクト 1 回目\n修正の依頼: 4 回目'
+echo 'PASS failure: 4 回目の見直しと診断が 1 件になり、最上位の返事のあとに同じきっかけで再開する'
+
 ci_case() {
 	reset
 	base_round

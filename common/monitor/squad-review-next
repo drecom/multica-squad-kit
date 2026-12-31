@@ -3831,6 +3831,7 @@ failure_command() {
 	with_fix=$(jq -r .with_fix <<<"$repeat")
 	design=$(jq -c --argjson marked "$marked" --argjson with_fix "$with_fix" '
 		if (any(.hits[]; .destination == "見直し") or ($with_fix and .fix.destination == "見直し")) | not then null
+		elif $with_fix and .fix.number == 4 and .fix.destination == "見直し" then ["rework", "修正の依頼の回数が 4 回目になる"]
 		elif $marked or ($with_fix and .fix.number == 7 | not) then ["plain"]
 		else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
 	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'

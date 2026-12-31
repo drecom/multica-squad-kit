@@ -1690,7 +1690,9 @@ leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント>
 leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント> --kind conflict
 leader-repeat	squad-review-next failure <タスク> <返しのコメントの ID> --kind test
 leader-repeat	squad-review-next failure <タスク> <依頼のコメントの ID> --kind run
+leader-repeat	手で頼んだ ZIP は [レビューと E2E の依頼](leader-review-request.md#レビューと-e2e-の依頼)で回の ID を渡す
 leader-repeat	次の依頼: 数え直し
+leader-principal-diagnose	見直しを兼ねる回は、ラベルにかかわらず両方の結果を扱う
 leader-request	squad-review-next failure <タスク> <組み直しの依頼のコメントの ID> --kind record
 leader-fix-request	squad-review-next failure <タスク> <人間の返事のコメントの ID> --kind item
 leader-design-diff	squad-review-next failure <タスク> <設計のロールの返しの ID> --kind diff

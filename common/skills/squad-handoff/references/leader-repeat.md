@@ -6,7 +6,7 @@
 
 ### 続く失敗の扱い
 
-レビューの回は `decide` の結果に従う。停止した回や手で頼んだ ZIP の回は [リーダーに戻った回](leader-review-stuck.md#リーダーに戻った回)で扱う。
+PR のレビューは `decide` に従う。停止した回は [リーダーに戻った回](leader-review-stuck.md#リーダーに戻った回)で扱う。手で頼んだ ZIP は [レビューと E2E の依頼](leader-review-request.md#レビューと-e2e-の依頼)で回の ID を渡す。
 
 - 依頼した実行の状態が `失敗` なら、`squad-review-next failure <タスク> <依頼のコメントの ID> --kind run` を実行する。PR 作成前も同じ引数を使う。作業ツリーと head は失敗した実行の記録から決まる。
   遷移: request_diagnosis
