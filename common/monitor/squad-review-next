@@ -3428,7 +3428,7 @@ failure_command() {
 		while IFS= read -r id; do
 			out=$("$run_cut" request-state "$issue" "$trigger" "$id" "$leader") || dfail '実行の状態を読めない（squad-run-cut request-state）'
 			read -r _ state run _ <<<"$out"
-			[[ $state != 失敗 && $state != 続きが失敗 ]] || failed+=("$run")
+			[[ $state != 失敗 ]] || failed+=("$run")
 		done < <(jq -r --arg id "$trigger" --argjson roster "$roster" '
 			(.[] | select(.id == $id) | .content // "") as $content
 			| [$roster.roles[].id] | unique[] | select(. as $role | $content | contains("mention://agent/\($role)"))' "$work/comments.json")

@@ -165,7 +165,21 @@ asked
 role_run run-1 claude-implementer ask-1 completed
 failure ask-1 --kind run
 expect_uncounted 'きっかけの依頼に、失敗した実行がない'
-echo 'PASS failure: 同じ実行の失敗の再発は診断の依頼が出て、使用上限・認証・理由なしは数えない'
+reset
+base_round
+history '直す失敗: 実行 timeout'
+asked
+add cut-1 claude-implementer $'区切り: 1\n次に読む場所: テスト' ask-1
+jq 'map(if .id == "cut-1" then .source_task_id = "run-1" else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+mv "$test_dir/comments.new" "$test_dir/comments.json"
+role_run run-1 claude-implementer ask-1 completed
+jq '. + [.[0] + {id: "run-2", status: "failed", failure_reason: "timeout", error: "stopped", kind: "direct", created_at: "2026-11-10T13:00:00Z"} | del(.trigger_comment_id) | .attribution.evidence = {kind: "issue_wakeup", ref_id: "wake-1"}]' "$test_dir/runs.json" >"$test_dir/runs.new"
+mv "$test_dir/runs.new" "$test_dir/runs.json"
+fixture issue-wakeups | jq '[. + {id: "wake-1", agent_id: "claude-implementer", instruction: "区切りの続きで起きました。 cut-1\n"}]' >"$test_dir/wakeups.json"
+[[ $(cd "$test_dir" && bash monitor/squad-run-cut request-state test-issue ask-1 claude-implementer orchestrator) == '実行の状態: 続きが失敗 run-2 cut-1' ]] || fail '区切りの続きが失敗した見本になっていない'
+failure ask-1 --kind run
+expect_uncounted 'きっかけの依頼に、失敗した実行がない'
+echo 'PASS failure: 同じ実行の失敗の再発は診断の依頼が出て、使用上限・認証・理由なし・区切りの続きの失敗は数えない'
 
 conflict_case '直す失敗: コンフリクト'
 add history-after orchestrator '同じ誤り: コンフリクト 1 回目' ""
