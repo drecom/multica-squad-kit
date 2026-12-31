@@ -468,14 +468,23 @@ def record_hit(state, phase):
     return hit("組み直しの記録の欠け", target, count, destination("組み直しの記録の欠け", count), lines)
 
 
+def zip_of(i):
+    if field(i, "対象の PR:") is not None:
+        return None
+    return zip_target(field(i, "確認するコミット:"))
+
+
 def commit_hit(state, key):
     count, cur, seen = 1, current.get("round"), set()
     while cur in rounds and cur not in seen:
         seen.add(cur)
         if key not in re.split(r"[、,\s]+", field(cur, RETRY_HEAD) or ""):
             break
+        previous = rounds[cur]["prev"]
+        if previous in rounds and zip_of(previous) != zip_of(cur):
+            break
         count += 1
-        cur = rounds[cur]["prev"]
+        cur = previous
     pending = ("同じ誤り", f"{COMMIT_TARGET}（{key}）") in state.pending
     where = AFTER_PENDING if pending else destination("確認したコミットの不一致", count)
     return hit("確認したコミットの不一致", key, count, where, [])
@@ -517,7 +526,7 @@ def principal_review(i):
             return True, None
         reply = candidates[-1]
         result = parse_result(lines_of(reply), i)
-        if result is None or not review_result_matches_commit(result, field(i, "確認するコミット:")):
+        if result is None or not review_result_matches_target(result, field(i, "確認するコミット:")):
             return True, None
         replies.append(reply)
     return True, replies[-1]

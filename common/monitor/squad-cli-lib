@@ -3272,6 +3272,7 @@ squad_cli_squad_for_round() {
 
 read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
 import re
+import unicodedata
 
 
 def review_result_field(lines, prefix):
@@ -3333,6 +3334,27 @@ def parse_result(lines, wanted_round):
 def review_result_matches_commit(result, commit):
     token = hex_token(result["commit"])
     return token is not None and (commit or "").lower().startswith(token.lower())
+
+
+ZIP_TARGET = re.compile(r"(.+) ([0-9a-fA-F]{64})")
+
+
+def zip_target(value):
+    found = ZIP_TARGET.fullmatch(value or "")
+    if not found:
+        return None
+    name = found.group(1)
+    if name != name.strip() or name in (".", "..") or any(mark in name for mark in "/:\\") \
+            or any(unicodedata.category(char)[0] == "C" or char in "\u2028\u2029" for char in name):
+        return None
+    return name, found.group(2).lower()
+
+
+def review_result_matches_target(result, target):
+    pair = zip_target(target)
+    if pair:
+        return zip_target(result["commit"]) == pair
+    return review_result_matches_commit(result, target)
 
 
 def gap_note(gaps):
@@ -4793,6 +4815,8 @@ def round_kind(i):
             return "diagnosis"
         return "unknown"
     if has(i, "観点:") or has(i, "コミットが合わず頼み直すロール:"):
+        return "review"
+    if zip_target(field(i, "確認するコミット:")) and field(i, "対象の PR:") is None and control_kind(i) is None:
         return "review"
     return "unknown"
 

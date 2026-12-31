@@ -615,8 +615,19 @@ def reply_entries():
     return [{**entry, "name": key_of.get(entry["role"], entry["role"])} for entry in judge["replies"]]
 
 
+def zip_of(comment):
+    if field(comment, "対象の PR:") is not None:
+        return None
+    return zip_target(field(comment, "確認するコミット:"))
+
+
+zipped = zip_of(round_comment) if params.get("manual") else None
+
+
 def emit(value):
     value["kind"] = kind
+    if zipped:
+        value["zip"] = True
     if (rounds.get(round_id) or {}).get("ok"):
         value["replies"] = reply_rows(reply_entries())
     out(value)
@@ -679,9 +690,12 @@ def result_of(round_of, role_id, found):
     if is_unexecuted(lines_of(latest)):
         found["unexecuted"].append(name)
         return None
-    result = parse_result(lines_of(latest), round_of.get("id"))
+    answer = lines_of(latest)
+    if zipped and result_gaps(answer, round_of.get("id")) == ["確認したコミット"]:
+        answer = [*answer, "確認したコミット: なし"]
+    result = parse_result(answer, round_of.get("id"))
     if result is None:
-        found["unreadable"].append(name + gap_note(result_gaps(lines_of(latest), round_of.get("id"))))
+        found["unreadable"].append(name + gap_note(result_gaps(answer, round_of.get("id"))))
         return None
     return {"id": role_id, "round": round_of, "result": result, "reply": latest}
 
@@ -738,6 +752,8 @@ def collect(comment, exclude, hops, found):
         parent = by_id.get(previous)
         if parent is None:
             raise Unread("前の回のコメントを読めない", f": {previous}")
+        if zipped and zip_of(parent) != zipped:
+            return got
         parent_info = rounds.get(previous) or {}
         if not parent_info.get("ok"):
             raise Unrecognized("回を認められない", f"（前の回 {previous}: {parent_info.get('reason') or '回のコメントでない'}）")
@@ -759,7 +775,7 @@ if kind == "unknown":
 if not waited(round_comment):
     stop("返事の結果が読めない", ": 返事を待つロールの行がない", True)
 commit = field(round_comment, "確認するコミット:")
-if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
+if not zipped and not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
     stop("確認するコミット: の行がないか 16 進でないので、スクリプトでは決められない", early=True)
 found = {"unexecuted": [], "unreadable": [], "unreturned": []}
 try:
@@ -775,7 +791,8 @@ if found["unreturned"]:
 
 
 def matches(result, round_of):
-    return review_result_matches_commit(result, field(round_of, "確認するコミット:"))
+    target = field(round_of, "確認するコミット:")
+    return review_result_matches_target(result, target) if zipped else review_result_matches_commit(result, target)
 
 
 principal_ids = [roles[key]["id"] for key in ("claude-principal", "codex-principal") if key in roles]
@@ -3245,8 +3262,9 @@ if mode == "collect":
     collect()
     sys.exit(0)
 
-if not re.fullmatch(r"[0-9a-fA-F]{40}", cfg["commit"]):
-    usage("確認するコミットは、完全な SHA（16 進の 40 字）で渡す")
+artifact = zip_target(cfg["commit"])
+if not artifact and not re.fullmatch(r"[0-9a-fA-F]{40}", cfg["commit"]):
+    usage("確認するコミットは、完全な SHA（16 進の 40 字）か、ZIP の名前と SHA-256 を 1 つの引数で渡す")
 if not re.fullmatch(r"[1-9][0-9]*", cfg["times"]):
     usage("--times は 1 以上の整数で渡す")
 if not cfg["failures"]:
@@ -3306,7 +3324,8 @@ if cfg["round"]:
     head.append("前の回: " + cfg["round"])
 if cfg["trigger"]:
     head.append("診断のきっかけ: " + cfg["trigger"])
-head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
+if not artifact:
+    head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
 if design is not None:
     if design[0] == "rework":
         head.append(f"手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: {design[1]}")
@@ -3323,6 +3342,7 @@ if links != ["mention://agent/" + cfg["id"]]:
     unreadable("組んだ本文のメンションのリンクが、返事を待つロールのリンク 1 つだけでない（" + str(len(links)) + " 件）")
 sys.stdout.write(text)
 DIAGNOSEPY
+DIAGNOSE_PY="${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DIAGNOSE_PY}"
 
 dgfail() {
 	echo "診断の依頼を書けません: $*" >&2
@@ -3502,7 +3522,7 @@ failure_command() {
 	local issue=$1 trigger=$2 kind=$3 items=$4 post_parent work task roster leader principals marked author run_cut
 	local round_arg='' res='' current='' review_roles='[]' origin_lines='' PR_URL=''
 	local ci_monitor ci_monitor_status=0 squad_status=0 status=0 out names='[]' commit='' id state run repeat design argv held fresh
-	local with_fix=true records='[]' resets='' run_failures='[]' run_ids notes head_task DIAG_RUN_CHECKOUT=''
+	local with_fix=true records='[]' resets='' run_failures='[]' run_ids notes head_task zipped=false DIAG_RUN_CHECKOUT=''
 	if [[ -n $REPLY_PARENT ]]; then
 		post_parent=$REPLY_PARENT
 		squad_cli_reply_parent "$issue" "$post_parent" || exit $?
@@ -3573,16 +3593,30 @@ failure_command() {
 		jq -n --arg round "$trigger" --argjson marked "$marked" '{round_id: $round, marked: $marked, manual: true}' >"$work/params.json"
 		res=$(decide_py analyze "$work") || dfail '返事の組を読めない'
 		STOP_REPLIES=$(jq -r '.replies[]?' <<<"$res") || dfail '返事の一覧を読めない'
+		zipped=$(jq -r '.zip // false' <<<"$res") || dfail '返事の組の対象を読めない'
 		case $(jq -r .action <<<"$res") in
-		leader) stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res" ;;
+		leader)
+			if [[ $zipped == true ]] && jq -e '.mismatch' <<<"$res" >/dev/null; then
+				zip_mismatch "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res" "$task"
+				return 0
+			fi
+			stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res" ;;
 		fix) ;;
+		retry)
+			[[ $zipped == true ]] || stop_leader '数えない（この回は decide で修正の依頼にならない）'
+			zip_retry "$trigger" "$work" "$res"
+			return 0 ;;
 		*) stop_leader '数えない（この回は decide で修正の依頼にならない）' ;;
 		esac
 		commit=$(jq -r .commit <<<"$res")
 		review_roles=$(jq -c .roles <<<"$res")
 		current=$(jq -c --arg trigger "$trigger" '{current: {trigger: $trigger, with_fix: true, findings: true, round: $trigger, roles: .roles}}' <<<"$res")
 		origin_lines="前の回: $trigger"
-		PR_URL=$(pr_of "$task" 2>/dev/null | jq -r .url) || PR_URL=''
+		if [[ $zipped == true ]]; then
+			origin_lines="確認するコミット: $commit"$'\n'"$origin_lines"
+		else
+			PR_URL=$(pr_of "$task" 2>/dev/null | jq -r .url) || PR_URL=''
+		fi
 		resets=$(reset_lines "$issue" "$trigger" "$leader" "$roster" "$work") || resets=''
 		;;
 	item)
@@ -3754,6 +3788,33 @@ failure_command() {
 			($records[] | select("記録の欠け: フェーズ \(.phase)" == $line) | "\($line) \(.missing | join("、"))")
 			else . end),
 		(if $with_fix then "修正の依頼: \(.fix.number) 回目" else empty end)' <<<"$repeat"
+}
+
+zip_retry() {
+	local trigger=$1 work=$2 res=$3
+	if jq -e --arg round "$trigger" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null; then
+		echo '次の依頼: 書き済み'
+		return 0
+	fi
+	jq -r --arg round "$trigger" '"次の依頼: 頼み直し", "確認するコミット: \(.commit)", "コミットが合わず頼み直すロール: \([.roles[].key] | join("、"))", "前の回: \($round)"' <<<"$res" \
+		|| dfail '頼み直すロールを読めない'
+}
+
+zip_mismatch() {
+	local issue=$1 trigger=$2 leader=$3 roster=$4 marked=$5 work=$6 res=$7 task=$8 current repeat design argv notes
+	current=$(jq -c --arg round "$trigger" '{current: {trigger: $round, with_fix: false, round: $round, findings: (.mismatch.roles | length > 0), roles: .mismatch.roles, failures: [.mismatch.keys[] | {kind: "commit", name: .}]}}' <<<"$res") || dfail '不一致のロールを読めない'
+	repeat=$(count_repeats "$work" "$trigger" "$leader" "$roster" "$marked" "$current") || dfail '続く失敗を数えられない'
+	if [[ $(jq -r '.stop // empty' <<<"$repeat") == 書き済み ]]; then
+		echo '次の依頼: 書き済み'
+		return 0
+	fi
+	design=$(jq -c 'if any(.hits[]; .destination == "見直し") then ["plain"] else null end' <<<"$repeat") || dfail '数えの行き先を読めない'
+	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" false) || dfail '診断の依頼の引数を組めない'
+	[[ -n $argv ]] || stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res"
+	notes=$(diagnosis_notes "$repeat" "$(jq -c .mismatch.roles <<<"$res")") || dfail '診断の根拠を組めない'
+	local DIAG_TRIGGER=''
+	[[ $post_parent == "$trigger" ]] || DIAG_TRIGGER=$trigger
+	send_diagnosis "$issue" "$trigger" "$(jq -r .mismatch.commit <<<"$res")" "$leader" "$task" "$work" "$argv" "$notes"
 }
 
 require_human_member() {
@@ -3949,7 +4010,7 @@ reset_lines() {
 	local issue=$1 round=$2 leader=$3 roster=$4 work=$5 counted out ci='[]'
 	counted=$(jq -r '.[] | .content // empty' "$work/comments.json") || return 0
 	grep -Eq '^(直す失敗:|同じ誤り:|診断の依頼:)' <<<"$counted" || return 0
-	if grep -Eq '(直す失敗:|同じ誤り:?) CI の ' <<<"$counted"; then
+	if [[ -n $PR_URL ]] && grep -Eq '(直す失敗:|同じ誤り:?) CI の ' <<<"$counted"; then
 		if out=$(squad_cli_read gh-pr-checks "$PR_URL" 2>/dev/null); then
 			ci=$(ci_successes "$(jq -c .statusCheckRollup <<<"$out")" 2>/dev/null) || ci='[]'
 		fi

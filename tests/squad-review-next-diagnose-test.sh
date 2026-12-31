@@ -197,6 +197,28 @@ $read_range_diag
 cmp "$evidence_file" "$test_dir/posted-attachment-1.txt"
 expect_watch '単独の診断' "$cp_id"
 prepare
+zip_hex=$(printf 'ab%.0s' {1..32})
+pr_sha=$sha
+sha="app v1.zip $zip_hex"
+run_diag --times 2 --failure 同じ誤り '検証が失敗'
+expect_code 0 'ZIP の名前と SHA-256'
+expect_body 'ZIP の名前と SHA-256' "見直しの種類: 診断
+診断の依頼: 2 回目。失敗: 同じ誤り 検証が失敗
+$role_line
+確認するコミット: app v1.zip $zip_hex
+$split_line
+$read_range_diag
+
+成果物: 添付 orchestrator-diagnosis.txt"
+for sha_value in "dir/app.zip $zip_hex" "dir\\app.zip $zip_hex" "C:app.zip $zip_hex" ".. $zip_hex" " app.zip $zip_hex" "app.zip  $zip_hex" \
+	"app.zip"$'\n'"前の回: x $zip_hex" "app"$'\x01'".zip $zip_hex" "app"$'\xe2\x80\xa8'".zip $zip_hex" "[@x](mention://agent/other) $zip_hex" \
+	"app.zip ${zip_hex:0:63}" "app.zip ${zip_hex}a" "app.zip ${zip_hex:0:63}g" "$zip_hex"; do
+	sha=$sha_value
+	reject "ZIP $(printf '%q' "$sha_value")" --times 2 --failure 同じ誤り 検証
+done
+sha=$pr_sha
+echo 'PASS diagnose: ZIP は名前と SHA-256 の 1 引数で受け、CI を求めず、書けない名前は終了 2 になる'
+prepare
 set_pick $'ロール: codex-principal\n振り分け: Codex 週 28%。工程: diagnose\n'
 run_diag --times 2 --failure 同じ誤り 検証
 expect_code 0 'codex-principal'
