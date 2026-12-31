@@ -4216,7 +4216,7 @@ FIXED_LINE_HEADS = (
     "レビュー前の検証:", "設計への指摘:", "確認の範囲:", "重要のマーク:", "指摘の一覧:", "指摘の箇所:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:", "条件の版:", "条件の変更:",
     "同じ誤り:", "同じ箇所:", "直す失敗:", "数え直し:", "診断の数え直し:", "記録の欠け:", "数えなかった回:", "種類単位の対応:",
-    "組み直し:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
+    "組み直し:", "重なった診断:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
 
@@ -4445,7 +4445,7 @@ SAVED_RESULT = "保存した結果:"
 RESULT_HEADS = ("確認したコミット:", "設計への指摘:", "重要のマーク:", "指摘の一覧:")
 MAX_HOPS = 10
 KINDS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "見直しの種類: 最終レビュー", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
-WRITTEN = {"retry", "fix", "final", "merge", "human"}
+WRITTEN = {"retry", "fix", "final", "merge", "human", "diagnosis"}
 STAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*(Z|[+-]\d\d(?::?\d\d)?)?$")
 
 
@@ -4764,6 +4764,8 @@ def control_kind(i):
         return "human" if any("24 時間を超える" in line for line in usage) else "usage"
     if has(i, "マージの前の CI の待ち:"):
         return "ci"
+    if has(i, "診断の依頼:"):
+        return "diagnosis"
     return None
 
 
@@ -4830,8 +4832,8 @@ def recognize_now(i):
     if pid is None:
         return False, "作者がリーダーでなく、前の回: の行が" + ("読めない" if present else "ない"), 0
     ctl = control(i)
-    if ctl["kind"] not in ("retry", "final") or ctl.get("role") != "decide":
-        return False, ctl["reason"] or "頼み直しか最終レビューの依頼の制御記録でない", 0
+    if ctl["kind"] not in ("retry", "final", "diagnosis") or ctl.get("role") != "decide":
+        return False, ctl["reason"] or "頼み直しか最終レビューか診断の依頼の制御記録でない", 0
     hops = recognize(pid)[2] + 1
     if hops > MAX_HOPS:
         return False, f"前の回を {MAX_HOPS} 回までにたどりきれない", hops
@@ -5388,7 +5390,7 @@ elif mode == "analyze":
     keeps = list(keep_records())
     rework_reviewed = False
     for i in sequence:
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "手戻りの見直し:"):
+        if parsed[i]["agent"] and has(i, "手戻りの見直し:") and (parsed[i]["author"] in leaders or control(i)["kind"] == "diagnosis"):
             rework_reviewed = True
         if parsed[i]["agent"] and parsed[i]["author"] in leaders:
             kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})

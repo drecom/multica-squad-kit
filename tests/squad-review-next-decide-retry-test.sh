@@ -171,8 +171,15 @@ result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 retry_round round-2 qa round-1
 result round-2 qa ✅ "$old" なし
-run round-2
-expect_leader '前の回でも合わなかったロールがいる: qa'
+MULTICA_AGENT_ID=qa run round-2
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "診断の依頼でない: $(<"$test_dir/out")"
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+for line in '診断の依頼: 1 回目。失敗: 同じ誤り 実行 確認したコミットの不一致（qa）' "返事を待つロール: $(mention claude-principal)" '前の回: round-2'; do
+	grep -qxF -- "$line" <<<"$(posted_body)" || fail "診断の依頼に「$line」がない: $(posted_body)"
+done
+expect_calls pick-calls 'pick test-issue principal 診断 --round round-2'
+expect_calls watch-calls 'watch test-issue round-2 --agent-id orchestrator claude-principal'
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
@@ -190,7 +197,7 @@ result round-1 qa ✅ "$sha" なし
 result round-1 ghost ✅ "$old" なし
 run round-1
 expect_leader 'ロールの一覧にない: ghost'
-echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、頼み直した回でも合わなければリーダーに任せる'
+echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、頼み直した回でも合わなければ診断を頼む'
 
 reset
 base_round

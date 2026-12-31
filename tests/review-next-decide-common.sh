@@ -76,6 +76,10 @@ if [[ ${3-} == review ]]; then
 	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
 fi
 printf '%s\n' "$*" >>"$dir/pick-calls"
+if [[ ${3-} == principal && ${4-} == 診断 ]]; then
+	cat "$dir/diagnosis-pick-out"
+	exit "$(<"$dir/diagnosis-pick-status")"
+fi
 cat "$dir/pick-out"
 exit "$(<"$dir/pick-status")"
 EOF
@@ -323,6 +327,8 @@ reset() {
 	printf '{"id": "rule-1"}\n監視: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
 	printf 'ロール: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
 	echo 0 >"$test_dir/pick-status"
+	printf 'ロール: claude-principal\n%s\n' "$principal_line" >"$test_dir/diagnosis-pick-out"
+	echo 0 >"$test_dir/diagnosis-pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
 	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"

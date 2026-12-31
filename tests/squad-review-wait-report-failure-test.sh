@@ -89,6 +89,28 @@ for shape in japanese mixed invalid; do
 done
 echo 'PASS report: 長い理由は添付で全文を届け、C と UTF-8 のロケールで同じ 300 字以内の本文になる'
 
+overlap="重なった診断: squad-review-next diagnose test-issue auto abc auto auto --round round sign same-error '$(printf 'あ%.0s' {1..320})'"
+for shape in short long; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	echo 3 >"$test_dir/decide-status"
+	reason=テスト
+	shown='次の依頼を決められません: テスト'
+	if [[ $shape == long ]]; then
+		reason=$(printf 'あ%.0s' {1..400})
+		shown='次の依頼を決められません。理由は添付を読んでください。'
+	fi
+	printf '次の依頼を決められません: %s\n%s\n返事の一覧:\n- 一覧の行\n' "$reason" "$overlap" >"$test_dir/decide-out"
+	bash "$script" report test-issue round "$test_dir/result.md"
+	jq -s -j '.[2].body' "$test_dir/posted.jsonl" >"$test_dir/body.overlap"
+	[[ $(sed -n 2p "$test_dir/body.overlap") == "$shown" && $(sed -n 3p "$test_dir/body.overlap") == "$overlap" ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認: $(<"$test_dir/body.overlap")" >&2; exit 1; }
+	[[ $(sed -n 2p "$test_dir/posted-attachment-3.txt") == "$overlap" ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	"$root/common/monitor/squad-card" count - <"$test_dir/body.overlap"
+done
+echo 'PASS report: 重なった診断の行は、理由の次の行と添付にそのまま載り、長い理由でも残る'
+
 reset_calls
 build_comments $both >"$test_dir/comments.1.json"
 cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"

@@ -622,8 +622,8 @@ def emit(value):
     out(value)
 
 
-def stop(reason, detail="", early=False):
-    emit({"action": "leader", "reason": reason + detail, "early": early})
+def stop(reason, detail="", early=False, **extra):
+    emit({"action": "leader", "reason": reason + detail, "early": early, **extra})
 
 
 def advance(value, transition, *following):
@@ -818,7 +818,10 @@ if mismatched:
     named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
     again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
     if again:
-        stop("確認したコミットが前の回でも合わなかったロールがいる", f": {'、'.join(again)}")
+        set_aside = {line["target"] for line in judge.get("keeps") or []}
+        others = [key_of.get(entry["id"], entry["id"]) for entry in results
+                  if entry not in mismatched and entry["result"]["mark"] == "ng" and entry["reply"]["id"] not in set_aside]
+        stop("確認したコミットが前の回でも合わなかったロールがいる", f": {'、'.join(again)}", mismatch={"commit": commit, "keys": again, "roles": others})
     if kind == "final":
         if any(entry["id"] not in principal_ids for entry in mismatched):
             stop("最終レビューの回で、最上位のロール以外の確認したコミットが合わない")
@@ -882,19 +885,28 @@ for entry in failed:
         stop("残した ❌ の照合を待つ", reply_ref(entry), True)
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
+    failed_keys = [key_of.get(entry["id"], entry["id"]) for entry in failed]
+    design_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("kind") == "design"}
+    principal_reviewed = any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in design_rounds for comment in comments)
+
+    def overlap(design):
+        return {"commit": commit, "roles": failed_keys, "design": design}
+
     if count + 1 == 4:
-        stop("修正の依頼が 3 回に達している", "（手戻りの見直しか続行の確認）")
+        stop("修正の依頼が 3 回に達している", "（手戻りの見直しか続行の確認）", overlap=overlap(
+            None if marked or rework_reviewed or principal_reviewed else ["sign", "修正の依頼が 4 回目", "修正の依頼の回数が 4 回目になる"]))
     all_lines = [text for _, text in load("description-lines.json")] + [line for comment in comments for line in lines_of(comment)]
     if any(line.startswith("設計の変更: 実装を始めたあと") for line in all_lines) and not marked and not rework_reviewed:
-        stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない", "（手戻りの見直しの判断）")
+        stop("設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない", "（手戻りの見直しの判断）", overlap=overlap(
+            None if principal_reviewed else ["sign", "実装を始めたあとの設計の変更", "実装を始めたあとに設計の変更がある"]))
     if marked:
         review_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("has_kind_line") and info.get("kind") != "diagnosis"}
         if not any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in review_rounds for comment in comments):
-            stop("マークがあり、最上位のロールの結果がタスクにない", "（設計と PR の見直しが要る）")
-    request = {"action": "fix", "commit": commit, "n": count + 1, "roles": [key_of.get(entry["id"], entry["id"]) for entry in failed]}
+            stop("マークがあり、最上位のロールの結果がタスクにない", "（設計と PR の見直しが要る）", overlap=overlap(["plain"]))
+    request = {"action": "fix", "commit": commit, "n": count + 1, "roles": failed_keys}
     if kind == "final":
-        advance(request, "fix_after_final_review")
-    advance(request, "fix_after_review")
+        advance(request, "fix_after_final_review", "diagnose_after_review")
+    advance(request, "fix_after_review", "diagnose_after_review")
 
 def final_pending(round_of):
     ids = waited(round_of)
@@ -1448,7 +1460,7 @@ usage() {
 	echo '        squad-review-next check [--record] <本文のファイル> [<タスク>]' >&2
 	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
 	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
-	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--with-design-review rework <理由> | mark <基準> <理由>]' >&2
+	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--round <回>] [--with-design-review rework <理由> | mark <基準> <理由> | sign <兆候> <理由> | plain]（--round があれば、きっかけのコメント・pick の出力のファイル・根拠のファイルは auto でもよい）' >&2
 	exit 2
 }
 
@@ -2052,9 +2064,11 @@ dfail() {
 
 exec 4>&1
 STOP_REPLIES=''
+DIAG_WAIT_AGENT=''
 stop_leader() {
-	local reason=${1//$'\n'/ }
+	local reason=${1//$'\n'/ } overlap=${2-}
 	printf '次の依頼を決められません: %s\n' "$reason" >&4
+	[[ -z $overlap ]] || printf '%s\n' "$overlap" >&4
 	[[ -z $STOP_REPLIES ]] || printf '%s\n' "$STOP_REPLIES" >&4
 	exit 3
 }
@@ -2688,8 +2702,70 @@ count_repeats() {
 	local work=$1 round=$2 leader=$3 roster=$4 marked=$5 res=$6
 	jq -n --slurpfile comments "$work/comments.json" --slurpfile judge "$work/judge.json" \
 		--argjson roster "$roster" --argjson res "$res" --arg round "$round" --arg leader "$leader" --argjson marked "$marked" \
-		'{comments: $comments[0], judge: $judge[0], leaders: [$leader], roles: ($roster.roles | with_entries(.value |= .id)), important: $marked, current: {round: $round, findings: true, roles: $res.roles}}' |
+		'{comments: $comments[0], judge: $judge[0], leaders: [$leader], roles: ($roster.roles | with_entries(.value |= .id)), important: $marked, current: ($res.current // {round: $round, findings: true, roles: $res.roles})}' |
 		squad_repeat_count
+}
+
+diagnosis_argv() {
+	local repeat=$1 round=$2 design=$3 with_fix=$4
+	jq -c --arg round "$round" --argjson design "$design" --argjson with_fix "$with_fix" '
+		def type: if .kind == "同じ箇所" then "同じ箇所" else "同じ誤り" end;
+		def subject: if .kind == "確認したコミットの不一致" then "実行 確認したコミットの不一致（\(.target)）" else .target end;
+		([.hits[] | select(.destination == "診断") | [type, subject]]
+			+ (if $with_fix and .fix.destination == "診断" then [["同じ誤り", "修正の依頼の回数（\(.fix.number) 回目）"]] else [] end)) as $failures
+		| if ($failures | length) == 0 then empty
+			else ["--round", $round, "--times", (.diagnosis_times + 1 | tostring)]
+				+ [$failures[] | "--failure", .[0], .[1]]
+				+ (if $design == null then [] else ["--with-design-review"] + $design end)
+			end' <<<"$repeat"
+}
+
+overlap_line() {
+	local issue=$1 commit=$2 argv=$3
+	[[ -n $argv ]] || return 0
+	jq -r --arg issue "$issue" --arg commit "$commit" '
+		["squad-review-next", "diagnose", $issue, "auto", $commit, "auto", "auto"] + .
+		| "重なった診断: " + (map(if test("^[A-Za-z0-9_./:=-]+$") then . else @sh end) | join(" "))' <<<"$argv"
+}
+
+diagnosis_evidence() {
+	local comments=$1 round=$2 argv=$3 notes=$4
+	jq -n --arg comments "$comments" --arg round "$round" --argjson argv "$argv" --arg notes "$notes" '{
+		comments: $comments, round: $round, notes: $notes,
+		failures: [$argv | range(length) as $i | select(.[$i] == "--failure") | [.[$i + 1], .[$i + 2]]]
+	}' | python3 -I -c "$DIAGNOSE_PY" collect
+}
+
+send_diagnosis() {
+	local issue=$1 round=$2 commit=$3 leader=$4 task=$5 work=$6 argv=$7 notes=$8 status=0 out arg
+	local -a args=()
+	while IFS= read -r arg; do
+		args+=("$arg")
+	done < <(jq -r '.[]' <<<"$argv")
+	pick_role "$issue" "$round" principal 診断 "$task" "$work"
+	printf 'ロール: %s\n%s\n' "$PICK_ROLE" "$PICK_LINE" >"$work/diagnosis-pick"
+	diagnosis_evidence "$work/comments.json" "$round" "$argv" "$notes" >"$work/diagnosis-evidence" || dfail '診断の根拠を組めない'
+	leave_ci_wait "$issue" "$task"
+	DIAG_WAIT_AGENT=$leader
+	out=$(diagnose "$issue" "$post_parent" "$commit" "$work/diagnosis-pick" "$work/diagnosis-evidence" "${args[@]}") || status=$?
+	if ((status != 0)); then
+		grep -m1 '^返信先:' <<<"$out" >&4 || true
+		exit "$status"
+	fi
+	: >"$work/posted"
+	printf '次の依頼: 診断\n%s\n' "$out"
+}
+
+diagnosis_notes() {
+	jq -r --argjson roles "$2" '
+		def row: "- \(.kind) \(.target)\(if .count > 0 then " \(.count) 回目" else "" end): \(.destination)";
+		["数えた結果:"] + [.hits[] | row]
+		+ (if .fix.destination then ["- 修正の依頼 \(.fix.number) 回目: \(.fix.destination)"] else [] end)
+		+ (if ($roles | length) > 0 then
+				["診断のあとの修正の依頼に含める指摘（直すロール: \($roles | join("、"))）:"]
+				+ [.hits[] | select(.destination == "修正" or .destination == "種類単位の修正") | row]
+			else [] end)
+		| join("\n")' <<<"$1"
 }
 
 pick_role() {
@@ -2831,9 +2907,25 @@ decide() {
 	fi
 	pr_checks "$issue" "$round" "$action" "$kind" "$leader" "$roster" "$task" "$res"
 	commit=$(jq -r '.commit // empty' <<<"$res")
-	case $action in
-	leader) stop_leader "$(jq -r .reason <<<"$res")" ;;
-	esac
+	if [[ $action == leader ]]; then
+		local overlap='' repeat design argv records
+		if jq -e '.mismatch' <<<"$res" >/dev/null; then
+			records=$(jq -c --arg round "$round" '{current: {round: $round, findings: (.mismatch.roles | length > 0), roles: .mismatch.roles, failures: [.mismatch.keys[] | {kind: "commit", name: .}]}}' <<<"$res") || dfail '不一致のロールを読めない'
+			repeat=$(count_repeats "$work" "$round" "$leader" "$roster" "$marked" "$records") || dfail '続く失敗を数えられない'
+			design=$(jq -c 'if any(.hits[]; .destination == "見直し") then ["plain"] else null end' <<<"$repeat") || dfail '数えの行き先を読めない'
+			argv=$(diagnosis_argv "$repeat" "$round" "$design" false) || dfail '診断の依頼の引数を組めない'
+			if [[ -n $argv ]]; then
+				send_diagnosis "$issue" "$round" "$(jq -r .mismatch.commit <<<"$res")" "$leader" "$task" "$work" "$argv" "$(diagnosis_notes "$repeat" "$(jq -c .mismatch.roles <<<"$res")")"
+				return 0
+			fi
+		elif jq -e '.overlap' <<<"$res" >/dev/null; then
+			if repeat=$(count_repeats "$work" "$round" "$leader" "$roster" "$marked" "$(jq -c .overlap <<<"$res")") \
+				&& argv=$(diagnosis_argv "$repeat" "$round" "$(jq -c .overlap.design <<<"$res")" true); then
+				overlap=$(overlap_line "$issue" "$(jq -r .overlap.commit <<<"$res")" "$argv") || overlap=''
+			fi
+		fi
+		stop_leader "$(jq -r .reason <<<"$res")" "$overlap"
+	fi
 
 	case $action in
 	retry)
@@ -2886,12 +2978,21 @@ decide() {
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
 		;;
 	fix)
-		local fix_records fix_roles fix_count repeat held count_lines
+		local fix_records fix_roles fix_count repeat held count_lines design argv
 		repeat=$(count_repeats "$work" "$round" "$leader" "$roster" "$marked" "$res") || dfail '続く失敗を数えられない'
+		design=$(jq -c --argjson marked "$marked" '
+			if (any(.hits[]; .destination == "見直し") or .fix.destination == "見直し") | not then null
+			elif $marked or .fix.number != 7 then ["plain"]
+			else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
+		argv=$(diagnosis_argv "$repeat" "$round" "$design" true) || dfail '診断の依頼の引数を組めない'
+		if [[ -n $argv && $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; then
+			send_diagnosis "$issue" "$round" "$commit" "$leader" "$task" "$work" "$argv" "$(diagnosis_notes "$repeat" "$(jq -c .roles <<<"$res")")"
+			return 0
+		fi
 		held=$(jq -r '[(.hits[] | select(.destination != "修正" and .destination != "種類単位の修正")
 			| "\(.kind) \(.target)\(if .count > 0 then " \(.count) 回目" else "" end): \(.destination)"),
 			(.fix | select(.destination) | "修正の依頼 \(.number) 回目: \(.destination)")] | join("、")' <<<"$repeat") || dfail '数えの行き先を読めない'
-		[[ -z $held ]] || stop_leader "数えの行き先が修正でない（${held}）"
+		[[ -z $held ]] || stop_leader "数えの行き先が修正でない（${held}）" "$(overlap_line "$issue" "$commit" "$argv")"
 		count_lines=$(jq -r '.lines[]' <<<"$repeat") || dfail '数えの行を読めない'
 		pick_role "$issue" "$round" fix '' "$task" "$work"
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
@@ -2963,6 +3064,7 @@ cfg = json.load(sys.stdin)
 VALUE_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
 EVIDENCE_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 MENTION_LINK = re.compile("mention://", re.IGNORECASE)
+SIGNS = ("修正の依頼が 4 回目", "修正の依頼が 7 回目", "実装を始めたあとの設計の変更")
 
 
 def usage(text):
@@ -3002,6 +3104,37 @@ def read_text(path, what):
         usage(f"{what}が UTF-8 として読めない")
 
 
+def collect():
+    with open(cfg["comments"], encoding="utf-8") as handle:
+        comments = [c for c in json.load(handle) if isinstance(c, dict) and c.get("id")]
+    lines = {c["id"]: (c.get("content") or "").splitlines() for c in comments}
+
+    def values(comment_id, head):
+        return [line[len(head):].strip() for line in lines.get(comment_id, []) if line.startswith(head)]
+
+    chain, current = [], cfg["round"]
+    while current in lines and current not in chain and len(chain) <= 10:
+        chain.append(current)
+        previous = values(current, "前の回:")
+        current = previous[0] if previous else None
+    text = ["診断の根拠（squad-review-next が作った）", "回: " + cfg["round"], "当たった失敗:"]
+    text += [f"- {kind} {target}" for kind, target in cfg["failures"]]
+    if cfg["notes"]:
+        text += ["", cfg["notes"]]
+    counted = ("同じ誤り:", "同じ箇所:", "診断の依頼:")
+    rows = [f"- {c['id']}: {line}" for c in comments for line in lines[c["id"]] if line.startswith(counted)]
+    if rows:
+        text += ["", "これまでの数えの行:"] + rows
+    for comment in comments:
+        if comment["id"] in chain or any(value in chain for value in values(comment["id"], "返事の回:")):
+            text += ["", "## コメント " + comment["id"], ""] + lines[comment["id"]]
+    sys.stdout.write(EVIDENCE_CONTROL.sub(" ", "\n".join(text)) + "\n")
+
+
+if mode == "collect":
+    collect()
+    sys.exit(0)
+
 if not re.fullmatch(r"[0-9a-fA-F]{40}", cfg["commit"]):
     usage("確認するコミットは、完全な SHA（16 進の 40 字）で渡す")
 if not re.fullmatch(r"[1-9][0-9]*", cfg["times"]):
@@ -3012,11 +3145,17 @@ for kind, target in cfg["failures"]:
     if kind not in ("同じ誤り", "同じ箇所"):
         usage("--failure の種類は「同じ誤り」か「同じ箇所」")
     check_value("--failure の対象", target)
+if cfg["round"]:
+    check_value("--round の回", cfg["round"])
 design = cfg["design"]
 if design is not None:
     if design[0] == "rework":
         check_value("--with-design-review rework の理由", design[1])
-    else:
+    elif design[0] == "sign":
+        if design[1] not in SIGNS:
+            usage("--with-design-review sign の兆候は「" + "」「".join(SIGNS) + "」のどれか")
+        check_value("--with-design-review sign の理由", design[2])
+    elif design[0] == "mark":
         check_value("--with-design-review mark の基準", design[1])
         check_value("--with-design-review mark の理由", design[2])
 
@@ -3051,11 +3190,15 @@ head = [
 head += [f"診断の依頼: {cfg['times']} 回目。失敗: {kind} {target}" for kind, target in cfg["failures"]]
 head.append("返事を待つロール: " + cfg["mention"])
 head.append("確認するコミット: " + cfg["commit"])
+if cfg["round"]:
+    head.append("前の回: " + cfg["round"])
 head.append("CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む")
 if design is not None:
     if design[0] == "rework":
         head.append(f"手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: {design[1]}")
-    else:
+    elif design[0] == "sign":
+        head.append(f"手戻りの見直し: 頼んだ。兆候: {design[1]}。理由: {design[2]}")
+    elif design[0] == "mark":
         head.append(f"重要のマーク: 付けた。基準: {design[1]}。理由: {design[2]}")
 head.append(split)
 head.append(cfg["read_range"] if design is None else cfg["read_range_design"])
@@ -3073,8 +3216,8 @@ dgfail() {
 }
 
 diagnose() (
-	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' cfg role roster mention id body status=0 expect_kind out
-	local attachment=''
+	local issue=$1 parent=$2 commit=$3 pick=$4 evidence=$5 times='' with_design='' design='null' cfg role roster mention id status=0 expect_kind out
+	local attachment='' body='' round='' scratch=''
 	local -a failures=() post_args=()
 	shift 5
 	while (($#)); do
@@ -3082,6 +3225,11 @@ diagnose() (
 		--times)
 			(($# >= 2)) && [[ -z $times ]] || usage
 			times=$2
+			shift 2
+			;;
+		--round)
+			(($# >= 2)) && [[ -z $round && -n $2 ]] || usage
+			round=$2
 			shift 2
 			;;
 		--failure)
@@ -3103,6 +3251,15 @@ diagnose() (
 				design=$(jq -cn --arg criterion "$3" --arg reason "$4" '["mark", $criterion, $reason]')
 				shift 4
 				;;
+			sign)
+				(($# >= 4)) || usage
+				design=$(jq -cn --arg sign "$3" --arg reason "$4" '["sign", $sign, $reason]')
+				shift 4
+				;;
+			plain)
+				design='["plain"]'
+				shift 2
+				;;
 			*) usage ;;
 			esac
 			;;
@@ -3110,9 +3267,36 @@ diagnose() (
 		esac
 	done
 	[[ -n $times ]] || usage
-	cfg=$(jq -cn --arg commit "$commit" --arg pick "$pick" --arg evidence "$evidence" --arg times "$times" \
-		--argjson design "$design" --argjson failures "$(printf '%s\n' ${failures[@]+"${failures[@]}"} | jq -sc 'map(select(. != null))')" \
-		'{commit: $commit, pick: $pick, evidence: $evidence, times: $times, failures: $failures, design: $design}')
+	[[ -n $round || ($parent != auto && $evidence != auto) ]] || usage
+	local listed
+	listed=$(printf '%s\n' ${failures[@]+"${failures[@]}"} | jq -sc 'map(select(. != null))')
+	mkdir -p tmp
+	trap '[[ -z $body ]] || rm -f -- "$body"; [[ -z $scratch ]] || rm -rf -- "$scratch"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
+	if [[ $parent == auto ]]; then
+		parent=$(squad_cli_reply_trigger "$issue" | jq -r '.trigger // empty') || parent=
+		[[ -n $parent ]] || parent=$round
+	fi
+	if [[ $pick == auto || $evidence == auto ]]; then
+		scratch=$(mktemp -d tmp/squad-review-diagnose-auto.XXXXXX) || dgfail '作業のディレクトリを作れない'
+	fi
+	if [[ $pick == auto ]]; then
+		out=$("$script_dir/squad-usage-wait" pick "$issue" principal 診断 2>/dev/null) || status=$?
+		if ((status != 0)); then
+			printf '%s\n' "$out"
+			exit "$status"
+		fi
+		pick=$scratch/pick
+		printf '%s\n' "$out" >"$pick"
+	fi
+	if [[ $evidence == auto ]]; then
+		squad_cli_read issue-comments "$issue" >"$scratch/comments.json" || dgfail 'コメントを読めない'
+		evidence=$scratch/evidence
+		diagnosis_evidence "$scratch/comments.json" "$round" \
+			"$(jq -c '[.[] | "--failure", .[0], .[1]]' <<<"$listed")" '' >"$evidence" || dgfail '診断の根拠を組めない'
+	fi
+	cfg=$(jq -cn --arg commit "$commit" --arg pick "$pick" --arg evidence "$evidence" --arg times "$times" --arg round "$round" \
+		--argjson design "$design" --argjson failures "$listed" \
+		'{commit: $commit, pick: $pick, evidence: $evidence, times: $times, round: $round, failures: $failures, design: $design}')
 	role=$(python3 -I -c "$DIAGNOSE_PY" validate <<<"$cfg") || exit $?
 
 	if [[ $role != claude-principal && $role != codex-principal ]]; then
@@ -3120,7 +3304,6 @@ diagnose() (
 		exit 2
 	fi
 	squad_cli_reply_parent "$issue" "$parent" || exit $?
-	mkdir -p tmp
 	roster=$(squad_cli_read_roster_for_caller "$issue") || dgfail 'スクワッドのロールの一覧を読めない'
 	mention=$(role_mention "$roster" "$role") || dgfail "ロールの一覧に ${role} がない"
 	id=$(jq -r --arg role "$role" '.roles[$role].id' <<<"$roster")
@@ -3128,7 +3311,6 @@ diagnose() (
 		'. + {mention: $mention, id: $id, read_range: $range, read_range_design: $range_design}' <<<"$cfg")
 
 	body=$(mktemp tmp/squad-review-diagnose.XXXXXX) || dgfail '本文のファイルを作れない'
-	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
 	python3 -I -c "$DIAGNOSE_PY" render <<<"$cfg" >"$body" || exit $?
 	if [[ -s $evidence ]]; then
 		attachment=$(python3 -I -c "$DIAGNOSE_PY" evidence <<<"$cfg" |
@@ -3151,7 +3333,7 @@ diagnose() (
 		dgfail '組んだ本文を診断の回として読めない（見直しの種類:・返事を待つロール: の行の置き方）'
 	fi
 
-	"$script_dir/squad-review-wait" watch "$issue" "$parent" "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
+	"$script_dir/squad-review-wait" watch "$issue" "$parent" ${DIAG_WAIT_AGENT:+--agent-id "$DIAG_WAIT_AGENT"} "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
 	status=0
 	out=$(post_comment_id "$issue" "$parent" "$body" ${post_args[@]+"${post_args[@]}"}) || status=$?
 	if ((status != 0)); then

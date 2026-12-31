@@ -408,3 +408,115 @@ expect_code 1 '返信先の拒否でない投稿の失敗'
 [[ $out != *'返信先:'* && $err == *'コメントの投稿に失敗した'* ]] || fail "拒否の行を出さず、投稿の失敗にする: ${out} ${err}"
 echo 'PASS diagnose: 返信先の拒否でない 409 は、今の投稿の失敗のとおり終了 1 にする'
 clear_reply_run
+
+cat >"$test_dir/monitor/squad-usage-wait" <<'EOF2'
+#!/usr/bin/env bash
+dir=$REVIEW_WAIT_TEST_DIR
+[[ "$*" == 'pick test-issue principal 診断' ]] || { echo "想定外の呼び出し: $*" >&2; exit 1; }
+cat "$dir/auto-pick"
+exit "$(cat "$dir/auto-pick-status")"
+EOF2
+prepare_auto() {
+	prepare
+	rm -f "$test_dir"/comments.[0-9]*.json
+	printf '%s' "$pick_both" >"$test_dir/auto-pick"
+	echo 0 >"$test_dir/auto-pick-status"
+	jq -n --slurpfile comment "$test_dir/comment-prototype.json" '
+		[["round-0", "確認するコミット: abc"],
+		["res-0", "指摘の箇所: 1 a.js:total 新しい\n返事の回: round-0"],
+		["round-1", "修正の依頼: 1 回目\n同じ箇所: a.js:total 2 回目\n前の回: round-0"],
+		["res-1", "確認の行\n返事の回: round-1"],
+		["other", "無関係の行"]]
+		| map($comment[0] + {id: .[0], content: .[1]})' >"$test_dir/comments.json"
+}
+run_auto() {
+	code=0
+	(cd "$test_dir" && bash "$next" diagnose test-issue auto "$sha" auto auto "$@") >"$test_dir/out" 2>"$test_dir/err" || code=$?
+	out=$(<"$test_dir/out")
+	err=$(<"$test_dir/err")
+}
+expect_unwritten() {
+	[[ $(posted_count) == 0 && ! -s $test_dir/instructions.jsonl && -z $out && -n $err ]] || fail "（$1）何も書かずに理由だけを出す: ${out} ${err}"
+}
+expect_parent() {
+	jq -e --arg parent "$1" '.args | index("--parent") as $i | .[$i + 1] == $parent' "$test_dir/posted.jsonl" >/dev/null \
+		|| fail "返信先が $1 でない: $(<"$test_dir/posted.jsonl")"
+}
+auto_head="診断の依頼: 1 回目。失敗: 同じ箇所 a.js:total
+$role_line
+確認するコミット: $sha
+前の回: round-1
+CI の結果: 求める。確認するコミットの CI が実行待ちか実行中なら、終わるのを待って読む"
+prepare_auto
+run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total
+expect_code 0 'auto の依頼'
+[[ $(posted_count) == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+[[ $(posted_body) == "見直しの種類: 診断
+$auto_head
+$split_line
+$read_range_diag
+
+成果物: 添付 orchestrator-diagnosis.txt" ]] || fail "auto の依頼の本文が違う: $(posted_body)"
+expect_parent round-1
+for line in '回: round-1' '- 同じ箇所 a.js:total' '- round-1: 同じ箇所: a.js:total 2 回目' '## コメント round-0' '## コメント res-0' '## コメント round-1' '## コメント res-1' '指摘の箇所: 1 a.js:total 新しい'; do
+	grep -qxF -- "$line" "$test_dir/posted-attachment-1.txt" || fail "根拠に「$line」がない: $(<"$test_dir/posted-attachment-1.txt")"
+done
+! grep -qF '無関係の行' "$test_dir/posted-attachment-1.txt" || fail "回と関係のないコメントを根拠に入れた"
+[[ -z $(find "$test_dir/tmp" -name 'squad-review-diagnose*' 2>/dev/null) ]] || fail '作業のファイルが残った'
+prepare_auto
+set_reply_run trigger-9
+run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total
+expect_code 0 'きっかけへの返信'
+expect_parent trigger-9
+clear_reply_run
+echo 'PASS diagnose: きっかけ・pick・根拠が auto の依頼は、回のコメントから根拠を作り、1 件の依頼を書く'
+prepare_auto
+run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total --with-design-review plain
+expect_code 0 'plain'
+[[ $(posted_body) == "見直しの種類: 設計と PR の見直し
+$auto_head
+$split_line
+$read_range_diag_design
+
+成果物: 添付 orchestrator-diagnosis.txt" ]] || fail "plain の依頼の本文が違う: $(posted_body)"
+for sign in '修正の依頼が 4 回目' '修正の依頼が 7 回目' '実装を始めたあとの設計の変更'; do
+	prepare_auto
+	run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total --with-design-review sign "$sign" '兆候の理由'
+	expect_code 0 "sign $sign"
+	[[ $(posted_body) == "見直しの種類: 設計と PR の見直し
+$auto_head
+手戻りの見直し: 頼んだ。兆候: ${sign}。理由: 兆候の理由
+$split_line
+$read_range_diag_design
+
+成果物: 添付 orchestrator-diagnosis.txt" ]] || fail "sign の依頼の本文が違う: $(posted_body)"
+done
+echo 'PASS diagnose: 見直しと重ねる依頼（sign・plain）は、設計と PR の見直しの 1 件になる'
+for args in 'sign 別の兆候 理由' 'sign 修正の依頼が4回目 理由'; do
+	prepare_auto
+	run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total --with-design-review sign "${args#sign }" 理由
+	expect_code 2 "$args"
+	expect_unwritten "$args"
+done
+prepare_auto
+run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total --with-design-review sign '修正の依頼が 4 回目'
+expect_code 2 'sign の理由がない'
+expect_unwritten 'sign の理由がない'
+prepare_auto
+run_auto --times 1 --failure 同じ箇所 a.js:total
+expect_code 2 '--round がない auto'
+expect_unwritten '--round がない auto'
+prepare_auto
+run_auto --round ' round-1' --times 1 --failure 同じ箇所 a.js:total
+expect_code 2 '--round の先頭が空白'
+prepare_auto
+run_auto --round round-1 --round round-1 --times 1 --failure 同じ箇所 a.js:total
+expect_code 2 '--round が重なる'
+expect_unwritten '--round が重なる'
+prepare_auto
+printf '全部のロールが上限\n' >"$test_dir/auto-pick"
+echo 3 >"$test_dir/auto-pick-status"
+run_auto --round round-1 --times 1 --failure 同じ箇所 a.js:total
+expect_code 3 'pick の待ち'
+[[ $out == '全部のロールが上限' && $(posted_count) == 0 ]] || fail "pick の出力と終了コードをそのまま返す: $out"
+echo 'PASS diagnose: 形の違う sign と --round、pick の待ちは、何も書かずに終わる'

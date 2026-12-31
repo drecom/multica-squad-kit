@@ -52,6 +52,7 @@ result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
 three_reason='修正の依頼が 3 回に達している（手戻りの見直しか続行の確認）'
+design_stop='設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）'
 expect_leader "$three_reason"
 [[ $(<"$test_dir/out") != *'（共通 4）'* ]] || fail "古い理由の行のまま: $(<"$test_dir/out")"
 [[ $(<"$test_dir/out") != *'数えの行き先'* ]] || fail "3 回の理由に数えの理由が混ざった: $(<"$test_dir/out")"
@@ -88,6 +89,24 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_auto_fix 3 code-reviewer
 
+expect_diagnosis() {
+	local round=$1 times=$2 body failure
+	shift 2
+	expect_status 0
+	[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "診断の依頼の出力が違う: $(<"$test_dir/out")"
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+	body=$(posted_body)
+	for failure; do
+		grep -qxF "診断の依頼: $times 回目。失敗: $failure" <<<"$body" || fail "診断の依頼に「$failure」がない: $body"
+	done
+	[[ $(grep -c '^診断の依頼:' <<<"$body") == "$#" ]] || fail "診断の依頼の行の数が違う: $body"
+	grep -qxF "返事を待つロール: $(mention claude-principal)" <<<"$body" || fail "最上位に頼んでいない: $body"
+	grep -qxF "前の回: $round" <<<"$body" || fail "回が書かれていない: $body"
+	[[ $body != *'修正の依頼:'* ]] || fail "診断と一緒に修正を頼んだ: $body"
+	expect_calls pick-calls "pick test-issue principal 診断 --round $round"
+	expect_calls watch-calls "watch test-issue $round --agent-id orchestrator claude-principal"
+}
+
 finding() {
 	printf '指摘の一覧: 1 件\n- 1. 修正対象: 場所。影響: 失敗する\n\n指摘の箇所: 1 %s' "$1"
 }
@@ -113,10 +132,10 @@ range_ask='種類単位の対応: 箇所が受ける入力の種類と規則を�
 expect_posted 修正 "$(counted_body round-2 2 $'同じ箇所: a.js:total 2 回目\n頼む範囲: 種類単位（a.js:total）\n'"$range_ask")" round-2
 next_round 2 3 'a.js:total 新しい'
 : >"$test_dir/pick-calls"
+: >"$test_dir/watch-calls"
 run round-3
-expect_leader '数えの行き先が修正でない（同じ箇所 a.js:total 3 回目: 診断）'
-expect_no_calls pick-calls
-echo 'PASS review-next-decide: 同じ箇所は 2 回目を種類単位の修正で頼み、3 回目は行き先を理由にリーダーを起こす'
+expect_diagnosis round-3 1 '同じ箇所 a.js:total'
+echo 'PASS review-next-decide: 同じ箇所は 2 回目を種類単位の修正で頼み、3 回目は 1 回の実行で診断を頼む'
 reset
 base_round
 add fix-1 orchestrator $'修正の依頼: 1 回目\n前の回: round-0'
@@ -125,6 +144,176 @@ result round-1 qa ✅ "$sha" なし
 run round-1
 expect_posted 修正 "$(counted_body round-1 2 '数えなかった回: round-1')"
 echo 'PASS review-next-decide: 指摘の箇所がない回は数えず、数えなかった回を残して修正を頼む'
+
+two_findings() {
+	printf '指摘の一覧: 2 件\n- 1. 修正対象: 場所。影響: 失敗する\n- 2. 修正対象: 場所。影響: 失敗する\n\n指摘の箇所: 1 %s\n指摘の箇所: 2 %s' "$1" "$2"
+}
+repeated_findings() {
+	local first
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$(two_findings 'a.js:total 新しい' 'b.js:sum 新しい')"
+	result round-1 qa ✅ "$sha" なし
+	first=$(jq -r '[.[] | select(.id | startswith("res-code-reviewer"))][0].id' "$test_dir/comments.json")
+	run round-1
+	add fix-1 orchestrator "$(posted_body)"
+	: >"$test_dir/posted.jsonl"
+	: >"$test_dir/pick-calls"
+	: >"$test_dir/watch-calls"
+	review_round round-2 "$sha" code-reviewer qa
+	result round-2 code-reviewer ❌ "$sha" なし 結果 "$(two_findings "a.js:total 同じ $first#1" "b.js:sum 同じ $first#2")"
+	result round-2 qa ✅ "$sha" なし
+}
+reset
+repeated_findings
+run round-2
+expect_diagnosis round-2 1 '同じ誤り a.js:total' '同じ誤り b.js:sum'
+echo 'PASS review-next-decide: 診断が 2 つ重なる回は、両方の対象を 1 件の依頼にまとめる'
+reset
+base_round
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+result round-1 qa ✅ "$sha" なし
+first=$(jq -r '[.[] | select(.id | startswith("res-code-reviewer"))][0].id' "$test_dir/comments.json")
+run round-1
+add fix-1 orchestrator "$(posted_body)"
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/pick-calls"
+: >"$test_dir/watch-calls"
+review_round round-2 "$sha" code-reviewer qa
+result round-2 code-reviewer ✅ "$sha" なし
+result round-2 qa ❌ "$sha" なし 結果 "$(finding "a.js:total 同じ $first#1")"
+MULTICA_AGENT_ID=qa run round-2
+expect_diagnosis round-2 1 '同じ誤り a.js:total'
+expect_calls watch-calls 'watch test-issue round-2 --agent-id orchestrator claude-principal'
+echo 'PASS review-next-decide: 同じ誤りは 1 回で診断を頼み、QA が決定を担う回も同じになる'
+
+expect_overlap() {
+	local reason=$1 round=$2 want=$3 line
+	expect_status 3
+	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $reason" ]] || fail "停止の理由が変わった: $(<"$test_dir/out")"
+	line=$(sed -n 2p "$test_dir/out")
+	[[ $line == "重なった診断: squad-review-next diagnose test-issue auto $sha auto auto --round $round --times 1 $want" ]] || fail "重なった診断: の行が違う: $(<"$test_dir/out")"
+	expect_nothing_written
+	expect_no_calls pick-calls
+}
+run_overlap() {
+	local line status=0 out
+	line=$(sed -n 's/^重なった診断: //p' "$test_dir/out")
+	out=$(cd "$test_dir" && MULTICA_AGENT_ID=orchestrator PATH="$test_dir/monitor:$PATH" bash -c "$line" 2>"$test_dir/err") || status=$?
+	[[ $status == 0 && $out == '依頼: posted-comment' ]] || fail "行のとおりに実行できない: $status $out $(<"$test_dir/err")"
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+	expect_calls pick-calls 'pick test-issue principal 診断'
+}
+three_hits() {
+	base_round
+	add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
+	add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
+	add fix-3 orchestrator $'修正の依頼: 3 回目\n前の回: older-3'
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+	result round-1 qa ✅ "$sha" なし
+}
+sign_four="--with-design-review sign '修正の依頼が 4 回目' '修正の依頼の回数が 4 回目になる'"
+reset
+three_hits
+run round-1
+expect_overlap "$three_reason" round-1 "--failure '同じ箇所' a.js:total $sign_four"
+run_overlap
+overlapped=$(posted_body)
+for line in '見直しの種類: 設計と PR の見直し' '診断の依頼: 1 回目。失敗: 同じ箇所 a.js:total' '前の回: round-1' '手戻りの見直し: 頼んだ。兆候: 修正の依頼が 4 回目。理由: 修正の依頼の回数が 4 回目になる'; do
+	grep -qxF -- "$line" <<<"$overlapped" || fail "重なった依頼に「$line」がない: $overlapped"
+done
+add diag-1 orchestrator "$overlapped"
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+run round-1
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "出した診断の依頼を書き済みにしない: $(<"$test_dir/out")"
+reset
+set_issue_labels label-imp
+three_hits
+run round-1
+expect_overlap "$three_reason" round-1 "--failure '同じ箇所' a.js:total"
+reset
+base_round
+add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
+add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
+add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_overlap "$design_stop" round-1 "--failure '同じ箇所' a.js:total --with-design-review sign '実装を始めたあとの設計の変更' '実装を始めたあとに設計の変更がある'"
+run_overlap
+grep -qx '手戻りの見直し: 頼んだ。兆候: 実装を始めたあとの設計の変更。理由: 実装を始めたあとに設計の変更がある' <<<"$(posted_body)" || fail "手戻りの見直しの行がない: $(posted_body)"
+reset
+set_issue_labels label-imp
+base_round
+add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
+add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_overlap 'マークがあり、最上位のロールの結果がタスクにない（設計と PR の見直しが要る）' round-1 "--failure '同じ箇所' a.js:total --with-design-review plain"
+run_overlap
+grep -qx '見直しの種類: 設計と PR の見直し' <<<"$(posted_body)" || fail "見直しを重ねていない: $(posted_body)"
+[[ $(posted_body) != *'手戻りの見直し:'* ]] || fail "手戻りの見直しの行は要らない: $(posted_body)"
+echo 'PASS review-next-decide: 変えない停止に診断が重なる回は、理由を変えずに 重なった診断: の行を出し、そのまま実行すると依頼が 1 件出る'
+
+fixes() {
+	local i
+	for ((i = 1; i <= $1; i++)); do
+		add "fix-$i" orchestrator "修正の依頼: $i 回目"$'\n'"前の回: older-$i"
+	done
+}
+seen_principal() {
+	add design-r orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$old"$'\n返事を待つロール: '"$(mentions claude-principal)"
+	result design-r claude-principal ✅ "$old" なし
+}
+reset
+seen_principal
+fixes 6
+base_round
+result round-1 code-reviewer ❌ "$sha" なし
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_leader '数えの行き先が修正でない（修正の依頼 7 回目: 見直し）'
+expect_no_calls pick-calls
+for count in 7 8 10 11; do
+	reset
+	seen_principal
+	fixes "$count"
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	expect_status 0
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "コメントが 1 件でない: $(<"$test_dir/posted.jsonl")"
+	grep -qx "修正の依頼: $((count + 1)) 回目" <<<"$(posted_body)" || fail "$((count + 1)) 回目の修正の依頼でない: $(posted_body)"
+	expect_calls pick-calls 'pick test-issue fix --round round-1'
+done
+for count in 9 12; do
+	reset
+	seen_principal
+	fixes "$count"
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし
+	result round-1 qa ✅ "$sha" なし
+	run round-1
+	expect_diagnosis round-1 1 "同じ誤り 修正の依頼の回数（$((count + 1)) 回目）"
+done
+echo 'PASS review-next-decide: 7 回目は見直しか診断、10 回目と以後 3 回ごとは診断、ほかの回は修正になる'
+reset
+seen_principal
+add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
+add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
+for i in 3 4 5 6; do add "fix-$i" orchestrator "修正の依頼: $i 回目"$'\n'"前の回: older-$i"; done
+base_round
+result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+result round-1 qa ✅ "$sha" なし
+run round-1
+expect_diagnosis round-1 1 '同じ箇所 a.js:total'
+for line in '見直しの種類: 設計と PR の見直し' '手戻りの見直し: 頼んだ。兆候: 修正の依頼が 7 回目。理由: 修正の依頼の回数が 7 回目になる'; do
+	grep -qxF -- "$line" <<<"$(posted_body)" || fail "見直しを重ねた依頼に「$line」がない: $(posted_body)"
+done
+echo 'PASS review-next-decide: 見直しと診断が重なる回は、1 件の依頼に両方を入れる'
 reset
 set_issue_labels label-imp
 add design-r orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$old"$'\n返事を待つロール: '"$(mentions claude-principal)"
@@ -134,9 +323,7 @@ base_round
 result round-1 code-reviewer ❌ "$sha" なし
 result round-1 qa ✅ "$sha" なし
 run round-1
-expect_leader '数えの行き先が修正でない（修正の依頼 7 回目: 診断）'
-expect_no_calls pick-calls
-design_stop='設計の変更が実装を始めたあとで、マークも 手戻りの見直し: もない（手戻りの見直しの判断）'
+expect_diagnosis round-1 1 '同じ誤り 修正の依頼の回数（7 回目）'
 reset
 base_round
 add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'

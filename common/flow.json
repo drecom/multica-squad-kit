@@ -33,6 +33,7 @@
     {"id": "request_final_review", "from": "review", "to": "final_review", "when": "❌ がない・通常フロー", "by": "decide", "action": [], "diagram": true},
     {"id": "retry_final_review", "from": "final_review", "to": "final_review", "when": "確認したコミットが合わない", "by": "decide", "action": [], "diagram": false},
     {"id": "fix_after_final_review", "from": "final_review", "to": "fix", "when": "❌ がある", "by": "decide", "action": [], "diagram": true},
+    {"id": "diagnose_after_review", "from": ["review", "final_review"], "to": "review", "when": "同じ失敗が続く", "by": "decide", "action": [], "diagram": false},
     {"id": "ci_after_final_review", "from": "final_review", "to": "ci", "when": "❌ がない", "by": "decide", "action": [], "diagram": true},
     {"id": "fix_after_ci", "from": "ci", "to": "fix", "when": "失敗", "by": "leader", "action": [], "diagram": true},
     {"id": "request_merge", "from": "ci", "to": "human_merge", "when": "成功・CI がない・すべて SKIPPED か NEUTRAL", "by": "decide", "action": ["stage 実装 ✅", "stage <レビュー | E2E> ⏭", "stage <レビュー | E2E> ✅", "stage マージの判断 ▶"], "diagram": true},

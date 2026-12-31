@@ -125,8 +125,8 @@ sample() {
 	edit "$2" "$3" "$4"
 	denies "$1" "$5"
 }
-fix_call='advance(request, "fix_after_review")'
-final_fix_call='advance(request, "fix_after_final_review")'
+fix_call='advance(request, "fix_after_review", "diagnose_after_review")'
+final_fix_call='advance(request, "fix_after_final_review", "diagnose_after_review")'
 retry_row='    {"id": "retry_review", "from": "review", "to": "review", "when": "確認したコミットが合わない", "by": "decide", "action": [], "diagram": false},'
 sample 'decide に遷移を足す' "$decide" "$fix_call" 'advance(request, "fix_after_review", "merge_after_fix")' '定義にない遷移: merge_after_fix'
 sample '定義に decide の遷移を足す' common/flow.json "$anchor" '{"id": "merge_after_fix", "from": "fix", "to": "human_merge", "when": "", "by": "decide", "action": [], "diagram": false},'"$anchor" 'decide が渡していない遷移: merge_after_fix'

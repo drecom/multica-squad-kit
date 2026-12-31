@@ -635,7 +635,7 @@ round_status() {
 }
 
 post_ready() (
-	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body name reason_line='' epoch attachment=''
+	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} overlap=${7-} id roster='' body name reason_line='' epoch attachment=''
 	while read -r id; do
 		name=$(agent_name "$id") || return 1
 		roster+="- ${name}"$'\n'
@@ -644,6 +644,7 @@ post_ready() (
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
+	[[ -z $overlap ]] || reason_line+=$'\n'"$overlap"
 	local detail_line=''
 	case $reason in
 	'残した ❌ の明細がない（'* | '指摘の一覧を読めない（'*)
@@ -652,7 +653,7 @@ post_ready() (
 	esac
 	epoch=$(epoch_line "$round") || return 1
 	attachment=$(
-		printf '%s\n\n返したロール:\n%s\n%s\n' "$reason" "$roster" "$replies" |
+		printf '%s\n%s\n返したロール:\n%s\n%s\n' "$reason" "${overlap:+${overlap}$'\n'}" "$roster" "$replies" |
 			squad_cli_write_attachment orchestrator-review-stop.txt
 	) || return 1
 	{
@@ -661,7 +662,9 @@ post_ready() (
 	} >"$body" || return 1
 	if [[ -z $detail_line && -n $reason ]] && ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
 		{
-			printf '%s\n次の依頼を決められません。理由は添付を読んでください。\n成果物: 添付 orchestrator-review-stop.txt\n' "$headline"
+			printf '%s\n次の依頼を決められません。理由は添付を読んでください。\n' "$headline"
+			[[ -z $overlap ]] || printf '%s\n' "$overlap"
+			printf '成果物: 添付 orchestrator-review-stop.txt\n'
 			[[ -z $epoch ]] || printf '%s\n' "$epoch"
 		} >"$body" || return 1
 	fi
@@ -710,7 +713,7 @@ squad_for_round() {
 }
 
 run_decide() {
-	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason replies=''
+	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason replies='' overlap=''
 	mkdir -p tmp || return 1
 	err=$(mktemp tmp/squad-review-decide.XXXXXX) || return 1
 	out=$("$script_dir/squad-review-next" decide "$issue" "$(jq -r .id <<<"$round")" 2>"$err") || status=$?
@@ -724,6 +727,7 @@ run_decide() {
 		reason=${reason#次の依頼を決められません:}
 		reason=${reason# }
 		replies=$(sed -n '/^返事の一覧:$/,$p' <<<"$out")
+		overlap=$(grep -a -m1 '^重なった診断:' <<<"$out" || true)
 	elif ((status == 5)); then
 		reason=$(grep -a -m1 '^返信先:' <<<"$out" || true)
 	elif ((status == 6)); then
@@ -735,15 +739,15 @@ run_decide() {
 	fi
 	rm -f -- "$err"
 	[[ -n $reason ]] || reason="squad-review-next decide が ${status} で終わった"
-	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason" "$replies"
+	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason" "$replies" "$overlap"
 }
 
 post_stop_notice() {
-	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} squad headline
+	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} overlap=${7-} squad headline
 	reason=$(printf '%s' "${reason//$'\n'/ }" | jq -Rrj .) || return 1
 	squad=$(squad_for_round "$comments" "$(jq -r .id <<<"$round")") || return 1
 	headline=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
-	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" >/dev/null || return 1
+	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" "$overlap" >/dev/null || return 1
 }
 
 wait_within_deadline() {
