@@ -900,6 +900,11 @@ broken_rows=$(return_rows)
 run stage "$TASK" マージの判断 ✅ 済んだ "$PR"
 expect_status 0 '読めない表があるときの前へ進む書き込み'
 [[ $(return_rows) == "$broken_rows" ]] || fail "読めない表は書き換えないはずです: $(return_rows)"
+edit_body '| 3 | ' '| 2 | '
+edit_body '| 回 | 日時 |' '| 回 | 日付 |'
+run returns "$TASK"
+expect_status 1 '見出しを書き換えた表の returns'
+[[ -z $out && $err == *'戻りの表が読めない'* ]] || fail "見出しを書き換えた表の returns: $out / $err"
 
 reset "$BODY"
 run stage "$TASK" 実装 ▶

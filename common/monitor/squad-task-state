@@ -159,10 +159,14 @@ def heading_lines(lines):
     return found
 
 
+def returns_header(line):
+    return line.startswith(RETURNS_PREFIX) or "| 戻す前 | 戻した先 |" in line
+
+
 def part_of(line):
     if line.startswith(STATUS_PREFIX):
         return STATUS_PREFIX
-    if line.startswith(RETURNS_PREFIX):
+    if returns_header(line):
         return RETURNS_PREFIX
     return line if line in (STAGE_HEADER, DECISION_HEADER) else None
 
@@ -272,7 +276,7 @@ def parse(op, lines):
             decision_header = True
             mode = "decision"
             continue
-        if line.startswith(RETURNS_PREFIX) or (mode == "returns" and line.startswith("|")):
+        if returns_header(line) or (mode == "returns" and line.startswith("|")):
             mode = "returns"
             state["returns"].append(line)
             continue
