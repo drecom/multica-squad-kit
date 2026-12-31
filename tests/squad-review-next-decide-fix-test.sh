@@ -187,11 +187,11 @@ expect_calls watch-calls 'watch test-issue round-2 --agent-id orchestrator claud
 echo 'PASS review-next-decide: 同じ誤りは 1 回で診断を頼み、QA が決定を担う回も同じになる'
 
 expect_overlap() {
-	local reason=$1 round=$2 want=$3 line
+	local reason=$1 round=$2 want=$3 times=${4:-1} line
 	expect_status 3
 	[[ $(head -n 1 "$test_dir/out") == "次の依頼を決められません: $reason" ]] || fail "停止の理由が変わった: $(<"$test_dir/out")"
 	line=$(sed -n 2p "$test_dir/out")
-	[[ $line == "重なった診断: squad-review-next diagnose test-issue auto $sha auto auto --round $round --times 1 $want" ]] || fail "重なった診断: の行が違う: $(<"$test_dir/out")"
+	[[ $line == "重なった診断: squad-review-next diagnose test-issue auto $sha auto auto --round $round --times $times $want" ]] || fail "重なった診断: の行が違う: $(<"$test_dir/out")"
 	expect_nothing_written
 	expect_no_calls pick-calls
 }
@@ -232,15 +232,19 @@ set_issue_labels label-imp
 three_hits
 run round-1
 expect_overlap "$three_reason" round-1 "--failure '同じ箇所' a.js:total"
+design_change_hits() {
+	base_round
+	add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
+	add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
+	add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
+	result round-1 qa ✅ "$sha" なし
+}
+sign_design="--with-design-review sign '実装を始めたあとの設計の変更' '実装を始めたあとに設計の変更がある'"
 reset
-base_round
-add design-change human-1 $'設計の変更: 実装を始めたあと\n理由: テスト'
-add fix-1 orchestrator $'修正の依頼: 1 回目\n同じ箇所: a.js:total 1 回目\n前の回: older-1'
-add fix-2 orchestrator $'修正の依頼: 2 回目\n同じ箇所: a.js:total 2 回目\n前の回: older-2'
-result round-1 code-reviewer ❌ "$sha" なし 結果 "$(finding 'a.js:total 新しい')"
-result round-1 qa ✅ "$sha" なし
+design_change_hits
 run round-1
-expect_overlap "$design_stop" round-1 "--failure '同じ箇所' a.js:total --with-design-review sign '実装を始めたあとの設計の変更' '実装を始めたあとに設計の変更がある'"
+expect_overlap "$design_stop" round-1 "--failure '同じ箇所' a.js:total $sign_design"
 run_overlap
 grep -qx '手戻りの見直し: 頼んだ。兆候: 実装を始めたあとの設計の変更。理由: 実装を始めたあとに設計の変更がある' <<<"$(posted_body)" || fail "手戻りの見直しの行がない: $(posted_body)"
 reset
@@ -256,6 +260,37 @@ run_overlap
 grep -qx '見直しの種類: 設計と PR の見直し' <<<"$(posted_body)" || fail "見直しを重ねていない: $(posted_body)"
 [[ $(posted_body) != *'手戻りの見直し:'* ]] || fail "手戻りの見直しの行は要らない: $(posted_body)"
 echo 'PASS review-next-decide: 変えない停止に診断が重なる回は、理由を変えずに 重なった診断: の行を出し、そのまま実行すると依頼が 1 件出る'
+
+for stop in three design; do
+	for reply in complete incomplete mismatch missing diagnosis; do
+		reset
+		if [[ $stop == three ]]; then
+			three_hits
+			reason=$three_reason sign=$sign_four
+		else
+			design_change_hits
+			reason=$design_stop sign=$sign_design
+		fi
+		design_body="見直しの種類: 設計と PR の見直し"$'\n'"確認するコミット: $old"$'\n'"返事を待つロール: $(mentions claude-principal codex-principal)"
+		if [[ $reply == diagnosis ]]; then
+			design_body+=$'\n診断の依頼: 1 回目。失敗: 同じ誤り 実行 別の失敗'
+		fi
+		add design-r orchestrator "$design_body"
+		result design-r claude-principal ✅ "$old" なし
+		case $reply in
+		complete | diagnosis) result design-r codex-principal ✅ "$old" なし ;;
+		incomplete) add bad-result codex-principal '返事の回: design-r' ;;
+		mismatch) result design-r codex-principal ✅ "$sha" なし ;;
+		esac
+		run round-1
+		want="--failure '同じ箇所' a.js:total"
+		times=1
+		if [[ $reply == diagnosis ]]; then times=2; fi
+		if [[ $reply != complete ]]; then want+=" $sign"; fi
+		expect_overlap "$reason" round-1 "$want" "$times"
+	done
+done
+echo 'PASS review-next-decide: 2 つの停止で、最上位の結果がそろいコミットが合った見直しだけを済みとして扱う'
 
 fixes() {
 	local i

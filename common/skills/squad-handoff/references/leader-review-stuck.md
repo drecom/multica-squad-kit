@@ -29,7 +29,7 @@
 
 ## リーダーに戻った回
 
-知らせかコマンドの出力に `重なった診断:` があれば、行の `squad-review-next diagnose` をそのまま実行する。出た依頼を待つ。終了 5 なら [reply-parent.md](reply-parent.md) に従う。
+知らせかコマンドの出力に `重なった診断:` があれば、[見直しと重なるとき](leader-principal-design.md)の表に従い、行の `squad-review-next diagnose` を実行する。出た依頼を待つ。終了 5 なら [reply-parent.md](reply-parent.md) に従う。
 遷移: request_diagnosis
 
 `修正の依頼が 3 回に達している` や `数えの行き先が修正でない` で止まり、上の行がなければ、`squad-review-next failure <タスク> <回のコメントの ID> --kind review` を実行する。[結果の読み方](leader-repeat.md#結果の読み方)に従う。

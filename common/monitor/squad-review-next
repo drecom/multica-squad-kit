@@ -907,8 +907,18 @@ for entry in failed:
 if failed:
     count = sum(1 for comment in comments for line in lines_of(comment) if line.startswith("修正の依頼:"))
     failed_keys = [key_of.get(entry["id"], entry["id"]) for entry in failed]
-    design_rounds = {key for key, info in rounds.items() if info.get("ok") and info.get("kind") == "design"}
-    principal_reviewed = any(comment.get("author_id") in principal_ids and comment.get("author_type") == "agent" and field(comment, "返事の回:") in design_rounds for comment in comments)
+
+    def comment_lines(i):
+        return lines_of(by_id[i])
+
+    def latest_principal_reply(i, role):
+        reply = latest_reply(by_id[i], role)
+        return reply["id"] if reply is not None else None
+
+    def principal_review(i):
+        return principal_review_result(i, rounds[i], principal_ids, comment_lines, latest_principal_reply)
+
+    principal_reviewed = principal_design_review_completed(rounds, comment_lines, principal_review)
 
     def overlap(design):
         return {"commit": commit, "roles": failed_keys, "design": design}
@@ -1462,7 +1472,7 @@ NOTEPY
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-cli-lib"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/squad-repeat-lib"
 
-DECIDE_PY="${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${DECIDE_PY}"
+DECIDE_PY="${SQUAD_CLI_REVIEW_MARKUP_PY}"$'\n'"${SQUAD_CLI_REVIEW_RESULT_PY}"$'\n'"${SQUAD_PRINCIPAL_REVIEW_PY}"$'\n'"${DECIDE_PY}"
 NOTE_PY="${SQUAD_CLI_COMMENT_LEAF_PY}"$'\n'"${NOTE_PY}"
 
 read -r -d '' RECORD_PY <<'RECORDPY' || true

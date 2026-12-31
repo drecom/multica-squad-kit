@@ -1310,9 +1310,16 @@ assert "前の結果:" in (refs / "review-common.md").read_text()
 zip_request = section("leader-review-request", "ZIP では、上の `pick` を実行してから本文を手で書く", "## 確認したコミットの照合")
 assert zip_request.index("(#手で書く依頼の確認)") < zip_request.index("squad-review-wait watch")
 
-assert "squad-review-next diagnose" in section("leader-review-stuck", "## リーダーに戻った回", "## ❌ を直さずに残す")
+diagnosis_resume = section("leader-review-stuck", "## リーダーに戻った回", "## ❌ を直さずに残す")
+assert "squad-review-next diagnose" in diagnosis_resume and "(leader-principal-design.md)の表に従い" in diagnosis_resume
 combined = section("leader-principal-design", "**手戻りの見直しと重なるとき**", "## 重要のタスクの設計の見直しのロール")
 assert "重なった診断:" in combined and "leader-review-stuck.md#リーダーに戻った回" in combined
+assert "| 共通 4 がない | そのまま実行する |" in combined
+mark_row = next(line for line in combined.splitlines() if line.startswith("| 共通 4 があり、行に"))
+assert "`--with-design-review sign <兆候> <理由>`" in mark_row
+assert "`--with-design-review mark '共通 4（<兆候>）' <理由>`" in mark_row and "ラベル `重要` を付ける" in mark_row
+removed_mark_row = next(line for line in combined.splitlines() if line.startswith("| 共通 4 があり、`重要のマーク:`"))
+assert "人間が外した" in removed_mark_row and "ラベルを付け直さず、そのまま実行する" in removed_mark_row
 notice = section("leader-review-reply", "## 返事で起きたとき")
 notice_command = "squad-review-wait notice <タスク> <きっかけのコメント>"
 assert 0 <= notice.find(notice_command) < notice.index("squad-review-wait proceed")

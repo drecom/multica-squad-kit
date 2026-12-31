@@ -11,6 +11,33 @@ SQUAD_VERIFY_RETRY='{
   "targets-mismatch": "PR の変更ファイルの一覧を読み直して検査をやり直す"
 }'
 
+read -r -d '' SQUAD_PRINCIPAL_REVIEW_PY <<'SQUADPRINCIPALREVIEWPY' || true
+def principal_review_result(round_id, entry, principals, lines_of, latest_reply_id):
+    if not entry["ok"] or entry["kind"] not in ("design", "diagnosis"):
+        return False, None
+    waited = [role for role in entry["waited"] if role in principals]
+    if not waited:
+        return False, None
+    target = review_result_field(lines_of(round_id), "確認するコミット:")
+    for role in waited:
+        reply = latest_reply_id(round_id, role)
+        if reply is None:
+            return True, None
+        result = parse_result(lines_of(reply), round_id)
+        if result is None or not review_result_matches_target(result, target):
+            return True, None
+    return True, reply
+
+
+def principal_design_review_completed(rounds, lines_of, principal_review):
+    return any(
+        entry["kind"] == "design"
+        and review_result_field(lines_of(round_id), "診断の依頼:") is None
+        and principal_review(round_id)[1] is not None
+        for round_id, entry in rounds.items()
+    )
+SQUADPRINCIPALREVIEWPY
+
 read -r -d '' SQUAD_REPEAT_PY <<'SQUADREPEATPY' || true
 import json
 import re
@@ -529,25 +556,15 @@ def failure_hit(state, failure):
     return other_hit(state, {"conflict": "コンフリクト", "ci": f"CI の {name}", "test": f"テスト {name}", "run": f"実行 {name}"}[kind])
 
 
+principal_ids = {roles[key] for key in ("claude-principal", "codex-principal") if key in roles}
+
+
+def latest_principal_reply(i, role):
+    return next((j for j in reversed(results.get((i, role), [])) if position[j] > position[i]), None)
+
+
 def principal_review(i):
-    entry = rounds[i]
-    principals = {roles[key] for key in ("claude-principal", "codex-principal") if key in roles}
-    if not entry["ok"] or entry["kind"] not in ("design", "diagnosis"):
-        return False, None
-    waited = [role for role in entry["waited"] if role in principals]
-    if not waited:
-        return False, None
-    replies = []
-    for role in waited:
-        candidates = [j for j in results.get((i, role), []) if position[j] > position[i]]
-        if not candidates:
-            return True, None
-        reply = candidates[-1]
-        result = parse_result(lines_of(reply), i)
-        if result is None or not review_result_matches_target(result, field(i, "確認するコミット:")):
-            return True, None
-        replies.append(reply)
-    return True, replies[-1]
+    return principal_review_result(i, rounds[i], principal_ids, lines_of, latest_principal_reply)
 
 
 def fix_target(number):
@@ -618,8 +635,7 @@ def manual_destinations(trigger, number, hits, with_fix):
             next_fix = "診断"
         elif any(leader_wrote(i) and field(i, "手戻りの見直し:") for i in sequence):
             next_fix = None
-        elif any(rounds[i]["kind"] == "design" and not field(i, "診断の依頼:") and principal_review(i)[1]
-                 for i in sequence):
+        elif principal_design_review_completed(rounds, lines_of, principal_review):
             next_fix = None
             fix_lines.append("手戻りの見直し: 頼まない。兆候: 修正の依頼が 4 回目。理由: 最上位の見直しの結果がある")
         else:
@@ -841,5 +857,5 @@ print(json.dumps({
 SQUADREPEATPY
 
 squad_repeat_count() {
-	python3 -I -c "$SQUAD_CLI_REVIEW_MARKUP_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_REPEAT_PY"
+	python3 -I -c "$SQUAD_CLI_REVIEW_MARKUP_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_PRINCIPAL_REVIEW_PY"$'\n'"$SQUAD_REPEAT_PY"
 }
