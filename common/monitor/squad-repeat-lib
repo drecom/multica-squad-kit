@@ -38,6 +38,15 @@ DIAGNOSIS_RESET_LINE = re.compile(r"診断の数え直し: 人間の再開")
 DIAGNOSIS_LINE = re.compile(r"診断の依頼: ([0-9]+) 回目。失敗: (同じ誤り|同じ箇所) (.+)")
 GAP_LINE = re.compile(r"記録の欠け: フェーズ ([0-9]+)(?:[ \t].*)?")
 APPROVED_LINE = "設計の確認: 通った"
+PASSED_TEST_HEAD = "通ったテスト: "
+FAILED_TEST_HEAD = "失敗したテスト: "
+CONFIRMED_BY = {
+    "place": "次のレビューに同じ指摘がない",
+    "CI の ": "同じジョブが通った",
+    "テスト ": "同じテストが通った",
+    "実行 ": "同じ実行が成功した",
+}
+MENTION = re.compile(r"mention://agent/([0-9A-Za-z_-]+)")
 FIX_HEAD = "修正の依頼:"
 TARGETS_HEAD = "直す指摘:"
 RETRY_HEAD = "コミットが合わず頼み直すロール:"
@@ -185,6 +194,7 @@ class State:
         self.diagnosis_times = 0
         self.fix_requests = 0
         self.sent = {}
+        self.fixed_at = {}
         self.reset_at = {}
         self.reset_all_at = 0
         self.tick = 0
@@ -197,6 +207,7 @@ class State:
         self.errors.pop(target, None)
         self.occurred.discard(target)
         self.pending.discard(("同じ誤り", target))
+        self.fixed_at.pop(target, None)
         if target.startswith(RECORD_TARGET):
             self.gaps.pop(target, None)
         self.reset_at[target] = self.step()
@@ -204,6 +215,7 @@ class State:
     def reset_all(self, by_human):
         self.errors.clear()
         self.occurred.clear()
+        self.fixed_at.clear()
         if by_human:
             self.pending.clear()
             self.gaps.clear()
@@ -328,17 +340,24 @@ def replay():
             if match := DIAGNOSIS_LINE.fullmatch(line):
                 state.diagnosis_times = max(state.diagnosis_times, int(match[1]))
                 state.pending.add((match[2], match[3]))
+                if match[2] == "同じ誤り":
+                    state.fixed_at[match[3]] = position[i]
             elif match := GAP_LINE.fullmatch(line):
                 target = RECORD_TARGET + match[1]
                 state.gaps[target] = state.gaps.get(target, 0) + 1
             elif match := FIRST_LINE.fullmatch(line):
                 state.occurred.add(match[1])
+                state.fixed_at[match[1]] = position[i]
         names, unnamed = {}, False
         if any(line.startswith(FIX_HEAD) for line in counting):
             state.fix_requests += 1
             findings = requested_findings(state, i, skipped)
             names, unnamed = classify(state, findings)
             apply_findings(state, findings, names)
+            for ref, number in findings:
+                place = places(ref).get(number)
+                if place is not None:
+                    state.fixed_at[place[0]] = position[i]
         covered = set() if unnamed or not names else None
         written = False
         for line in counting:
@@ -350,6 +369,7 @@ def replay():
                     written = True
                 state.errors[target] = max(state.errors.get(target, 0) + 1, count)
                 state.occurred.add(target)
+                state.fixed_at[target] = position[i]
             elif match := PLACE_COUNT_LINE.fullmatch(line):
                 name, count = match[1], int(match[2])
                 if covered is None or name in names:
@@ -434,7 +454,78 @@ def failure_hit(state, failure):
     return other_hit(state, {"conflict": "コンフリクト", "ci": f"CI の {name}", "test": f"テスト {name}", "run": f"実行 {name}"}[kind])
 
 
+def group_of(role_id):
+    viewpoint = viewpoint_of(role_id)
+    return "principal" if viewpoint.endswith("principal") else viewpoint
+
+
+def finding_gone(state, round_id, name, since):
+    wanted = {group_of(by_id[ref].get("author_id")) for (ref, _), (_, sent) in state.sent.items() if sent == name}
+    seen = set()
+    for answered, i, role_id in reply_group(round_id, None):
+        result = parse_result(lines_of(i), answered)
+        if result is None or result["mark"] not in ("ok", "ng"):
+            continue
+        found = places(i)
+        if any(place == name for place, _ in found.values()):
+            return False
+        if result["mark"] == "ng" and (place_problem(i) or any(number not in found for number in fix_targets(i, "ng"))):
+            return False
+        if position[i] > since:
+            seen.add(group_of(role_id))
+    return bool(wanted) and wanted <= seen
+
+
+def test_passed(name, since):
+    squad = set(roles.values()) - leaders
+    passed = False
+    for i in sequence[since + 1:]:
+        if by_id[i].get("author_type") != "agent" or by_id[i].get("author_id") not in squad:
+            continue
+        for line in lines_of(i):
+            if line == PASSED_TEST_HEAD + name:
+                passed = True
+            elif line == FAILED_TEST_HEAD + name:
+                passed = False
+    return passed
+
+
+def run_succeeded(since, runs):
+    request = sequence[since]
+    asked = set(MENTION.findall(by_id[request].get("content") or ""))
+    return any(
+        run.get("status") == "completed" and run.get("agent_id") in asked
+        and (run.get("trigger_comment_id") == request or request in (run.get("delivered_comment_ids") or []))
+        for run in runs
+    )
+
+
+def resets(state, round_id, facts):
+    lines = []
+    targets = set(state.errors) | state.occurred | {target for kind, target in state.pending if kind == "同じ誤り"}
+    for target in sorted(targets):
+        since = state.fixed_at.get(target)
+        if since is None or position[round_id] <= since or target.startswith((RECORD_TARGET, COMMIT_TARGET, "コンフリクト")):
+            continue
+        kind = next((prefix for prefix in ("CI の ", "テスト ", "実行 ") if target.startswith(prefix)), "place")
+        if kind == "CI の ":
+            fixed = target[len(kind):] in (facts.get("ci") or [])
+        elif kind == "テスト ":
+            fixed = test_passed(target[len(kind):], since)
+        elif kind == "実行 ":
+            fixed = run_succeeded(since, facts.get("runs") or [])
+        else:
+            fixed = finding_gone(state, round_id, target, since)
+        if fixed:
+            lines.append(f"数え直し: 同じ誤り {target}。理由: 直った（{CONFIRMED_BY[kind]}）")
+    return lines
+
+
 state, skipped, rejected = replay()
+confirm = data.get("confirm")
+if confirm is not None:
+    print(json.dumps({"resets": resets(state, confirm["round"], confirm)}, ensure_ascii=False))
+    sys.exit(0)
 hits = []
 if current.get("findings"):
     hits, missing = finding_hits(state, current["round"])

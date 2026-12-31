@@ -115,6 +115,53 @@ add_result s4 r4 'a:f 同じ s3#1'
 expect '同じ誤り 3' "$(findings r4)" "$hits" '[["同じ誤り","a:f",3,"見直し"]]'
 echo 'PASS repeat: 同じ誤りは 1 回目が診断、2 回目以上が見直し'
 
+confirm() {
+	local round=$1 judge
+	judge=$(squad_cli_control analyze "$history" '["L"]' null)
+	jq -n --argjson comments "$history" --argjson judge "$judge" --argjson roles "$roles" --arg round "$round" \
+		'{comments: $comments, judge: $judge, leaders: ["L"], roles: $roles, confirm: {round: $round}}' |
+		squad_repeat_count | jq -c '.resets'
+}
+
+add_pass() {
+	add "$1" "$2" "返事の回: $3"$'\n確認したコミット: abc1234\n✅ '"$2"$': 通った\n設計への指摘: なし'
+}
+
+expect_confirm() {
+	local name=$1 round=$2 want=$3 got
+	got=$(confirm "$round")
+	[[ $got == "$want" ]] || { printf '%s: %s を期待したが %s\n' "$name" "$want" "$got" >&2; exit 1; }
+}
+
+repeated_finding() {
+	reset_history
+	add_round r1 ''
+	add_result s1 r1 'a:f 新しい'
+	add_fix f1 r1
+	add_round r2 '前の回: r1'
+	add_result s2 r2 'a:f 同じ s1#1'
+	add_fix f2 r2
+	add_round r3 '前の回: r2'
+}
+
+gone='["数え直し: 同じ誤り a:f。理由: 直った（次のレビューに同じ指摘がない）"]'
+repeated_finding
+add_pass s3 cr r3
+expect_confirm '指摘が消えた' r3 "$gone"
+expect_confirm '修正の依頼より前の回' r2 '[]'
+repeated_finding
+add_result s3 r3 'a:f 同じ s2#1'
+expect_confirm '指摘が残る' r3 '[]'
+repeated_finding
+add_pass s3 qa r3
+expect_confirm '同じ観点の返事がない' r3 '[]'
+repeated_finding
+add_result s3 r3 'b:g 新しい'
+expect_confirm '別の指摘だけ' r3 "$gone"
+add n1 L '数え直し: 同じ誤り a:f。理由: 直った（次のレビューに同じ指摘がない）'
+expect_confirm '数え直した対象' r3 '[]'
+echo 'PASS repeat: 修正のあとの同じ観点のレビューに同じ指摘がない対象だけを直ったにする'
+
 reset_history
 expect 'コンフリクトの最初' "$(failures conflict '')" "$hits" '[["同じ誤り","コンフリクト",0,"修正"]]'
 expect 'コンフリクトの最初の行' "$(failures conflict '')" '.lines' '["直す失敗: コンフリクト"]'

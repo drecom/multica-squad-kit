@@ -790,15 +790,6 @@ ci_recovery_notice() {
 	fi
 }
 
-ci_failures() {
-	jq '[.[]
-		| select((.__typename == "CheckRun" and .status == "COMPLETED" and (.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "STARTUP_FAILURE"))
-			or (.__typename == "StatusContext" and (.state == "FAILURE" or .state == "ERROR")))
-		| if .__typename == "CheckRun" then
-			(if .workflowName != "" then .workflowName + " / " else "" end) + .name
-		  else .context end] | unique' <<<"$1"
-}
-
 ci_attention() {
 	jq -r '[.[]
 		| select(.__typename == "CheckRun" and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))

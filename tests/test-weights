@@ -240,6 +240,7 @@ tests/squad-review-next-decide-unreadable-scenario-test.sh 121
 tests/squad-review-next-decide-viewpoint-test.sh 25
 tests/squad-review-next-decide-written-test.sh 17
 tests/squad-review-next-diagnose-test.sh 93
+tests/squad-review-next-failure-test.sh 150
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
 tests/squad-review-next-request-reselect-test.sh 128

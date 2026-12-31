@@ -1459,6 +1459,7 @@ usage() {
 	echo '        squad-review-next decide <タスク> <回のコメント> [<起きた規則>] [--parent <親>]' >&2
 	echo '        squad-review-next check [--record] <本文のファイル> [<タスク>]' >&2
 	echo '        squad-review-next verify <タスク> <確認するコミット>' >&2
+	echo '        squad-review-next failure <タスク> <きっかけのコメント> --kind conflict|ci|test|run [--parent <親>]' >&2
 	echo 'request の終了 3: 頼むロールのランタイムが上限に達していて、依頼を書かずに再開の予約を置いた。終了 4: 待ちが通算 24 時間を超える。どちらも「使用率の待ち:」の行を出す。request・decide・verify の終了 6: レビュー前の検証の止まり。「レビュー前の検証で止めた:」の行を出す' >&2
 	echo '        squad-review-next diagnose <タスク> <きっかけのコメント> <確認するコミット> <pick の出力のファイル> <根拠のファイル> --times <N> --failure <同じ誤り|同じ箇所> <対象> [--failure …] [--round <回>] [--with-design-review rework <理由> | mark <基準> <理由> | sign <兆候> <理由> | plain]（--round があれば、きっかけのコメント・pick の出力のファイル・根拠のファイルは auto でもよい）' >&2
 	exit 2
@@ -2065,6 +2066,7 @@ dfail() {
 exec 4>&1
 STOP_REPLIES=''
 DIAG_WAIT_AGENT=''
+RESET_LINES=''
 stop_leader() {
 	local reason=${1//$'\n'/ } overlap=${2-}
 	printf '次の依頼を決められません: %s\n' "$reason" >&4
@@ -2548,6 +2550,7 @@ write_merge_body() {
 		[[ -z ${UPDATE_LINE:-} ]] || printf '%s\n' "$UPDATE_LINE"
 		[[ -z $CI_LINES ]] || printf '%s\n' "$CI_LINES"
 		jq -r 'select((.carried // []) | length > 0) | "頼み直さなかった観点: " + ([.carried[] | "\(.key) \(.commit)"] | join("、"))' <<<"$res"
+		[[ -z $RESET_LINES ]] || printf '%s\n' "$RESET_LINES"
 		[[ -z $WATCH_LINE ]] || printf '%s\n' "$WATCH_LINE"
 		[[ -z $paragraph ]] || printf '\n%s\n' "$paragraph"
 		printf '\n'
@@ -2563,6 +2566,10 @@ merge_request() {
 	mkdir -p tmp
 	body="$work/merge-body.md"
 	write_merge_body "$body" "$round" "$res" "$work" "$marked"
+	if [[ -n $RESET_LINES ]] && ! "$script_dir/squad-card" count --human - <"$body" >/dev/null 2>&1; then
+		RESET_LINES=''
+		write_merge_body "$body" "$round" "$res" "$work" "$marked"
+	fi
 	if ! read_merge_head; then
 		rm -f -- "$body"
 		stop_leader 'マージの依頼の直前に head を読めない'
@@ -2895,6 +2902,7 @@ decide() {
 			MERGE_REDO_HEAD=''
 			pr_checks "$issue" "$round" "$action" "$kind" "$leader" "$roster" "$task" "$res"
 			if [[ -z $MERGE_REDO_HEAD ]]; then
+				RESET_LINES=$(reset_lines "$issue" "$round" "$leader" "$roster" "$work") || RESET_LINES=''
 				merge_request "$issue" "$round" "$res" "$work" "$marked"
 			fi
 			[[ -n $MERGE_REDO_HEAD ]] || return 0
@@ -2994,6 +3002,7 @@ decide() {
 			(.fix | select(.destination) | "修正の依頼 \(.number) 回目: \(.destination)")] | join("、")' <<<"$repeat") || dfail '数えの行き先を読めない'
 		[[ -z $held ]] || stop_leader "数えの行き先が修正でない（${held}）" "$(overlap_line "$issue" "$commit" "$argv")"
 		count_lines=$(jq -r '.lines[]' <<<"$repeat") || dfail '数えの行を読めない'
+		RESET_LINES=$(reset_lines "$issue" "$round" "$leader" "$roster" "$work") || RESET_LINES=''
 		pick_role "$issue" "$round" fix '' "$task" "$work"
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
 		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
@@ -3001,13 +3010,8 @@ decide() {
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
 		[[ $count_lines != *'頼む範囲: '* ]] || fix_records+=$'\n種類単位の対応: 箇所が受ける入力の種類と規則を表にして、扱いを決めてください。表を入力とするテストを置き、指摘の 2 件も表に入れてください。表の場所は結果に書いてください。'
 		body="$work/fix-body.md"
-		printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
-			"$mention" "$fix_records" "$fix_roles" "$PR_URL" >"$body"
-		if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
-			role_id=$(jq -er --arg key "$PICK_ROLE" '.roles[$key].id' <<<"$roster") || dfail '修正のロールの ID を読めない'
-			printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n%s\n直す指摘: %s\n' \
-				"$role_id" "$fix_records" "$fix_roles" >"$body"
-			if ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+		if [[ -z $RESET_LINES ]] || ! fix_body "$body" "$mention" "$fix_records"$'\n'"$RESET_LINES" "$fix_roles" "$roster"; then
+			if ! fix_body "$body" "$mention" "$fix_records" "$fix_roles" "$roster"; then
 				fix_count=$(jq -r '.roles | length' <<<"$res")
 				stop_leader "修正の依頼が 300 字に収まらない（直す指摘 ${fix_count} 件）"
 			fi
@@ -3032,6 +3036,7 @@ decide() {
 				esac
 			fi
 		fi
+		RESET_LINES=$(reset_lines "$issue" "$round" "$leader" "$roster" "$work") || RESET_LINES=''
 		leave_ci_wait "$issue" "$task"
 		"$script_dir/squad-review-wait" watch "$issue" "$post_parent" --agent-id "$leader" "$role_id" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
 		body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
@@ -3042,6 +3047,7 @@ decide() {
 			printf '返事を待つロール: %s\n' "$mention"
 			printf '%s\n' "$PICK_LINE"
 			printf '前の回: %s\n' "$round"
+			[[ -z $RESET_LINES ]] || printf '%s\n' "$RESET_LINES"
 			jq -r '.kept[]? | "残した ❌: \(.id) 指示: \(.instruction)"' <<<"$res"
 			printf '対象の PR: %s\n' "$PR_URL"
 			printf '%s\n' "$GATE_LINE"
@@ -3344,6 +3350,198 @@ diagnose() (
 	printf '依頼: %s\n' "$out"
 )
 
+failure_command() {
+	local issue=$1 trigger=$2 kind=$3 post_parent work task roster leader principals marked author run_cut
+	local ci_monitor ci_monitor_status=0 squad_status=0 status=0 out names='[]' commit='' id state run repeat design argv held fresh
+	local with_fix=true
+	if [[ -n $REPLY_PARENT ]]; then
+		post_parent=$REPLY_PARENT
+		squad_cli_reply_parent "$issue" "$post_parent" || exit $?
+	else
+		post_parent=$(squad_cli_reply_trigger "$issue" | jq -r '.trigger // empty') || post_parent=
+		[[ -n $post_parent ]] || post_parent=$trigger
+	fi
+	mkdir -p tmp
+	work=$(mktemp -d tmp/review-next-failure.XXXXXX) || dfail '作業のディレクトリを作れない'
+	trap "$(printf 'rm -rf -- %q' "$work")" EXIT
+	squad_cli_read issue-comments "$issue" >"$work/comments.json" || dfail 'コメントを読めない'
+	task=$(squad_cli_read issue-get "$issue") || dfail 'タスクを読めない'
+	jq -e --arg id "$trigger" 'any(.[]; .id == $id)' "$work/comments.json" >/dev/null || dfail 'きっかけのコメントがない'
+	SQUAD=$(squad_cli_squad_for_task "$task" "${MULTICA_AGENT_ID:-}") || squad_status=$?
+	[[ $squad_status != 3 ]] || stop_leader "$SQUAD"
+	[[ $squad_status == 0 ]] || dfail 'スクワッドを決められない'
+	roster=$(squad_cli_read_roster "$issue" "$(jq -r .id <<<"$SQUAD")") || dfail 'スクワッドのロールの一覧を読めない'
+	leader=$(jq -r '.leader // empty' <<<"$roster")
+	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
+	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位のロールをロールの一覧から読めない'
+	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" >"$work/judge.json" || dfail '制御記録を判定できない'
+	stop_if_blocked "$work/judge.json"
+	squad_cli_uncounted_lines <"$work/judge.json" >&2 || dfail '数えない行を読めない'
+	ci_monitor=$(squad_cli_read_ci_monitor "$SQUAD") || ci_monitor_status=$?
+	case $ci_monitor_status in
+	0) ;;
+	3) stop_leader "$ci_monitor" ;;
+	*) dfail 'CI の監視ロールを読めない' ;;
+	esac
+	roster=$(jq -c --arg id "$ci_monitor" '.roles["ci-monitor"] = {id: $id}' <<<"$roster") \
+		|| dfail 'ロールの一覧の CI の監視ロールを置き換えられない'
+	marked=$(is_marked "$issue") || dfail 'タスクのラベルを読めない'
+
+	author=$(jq -r --arg id "$trigger" '.[] | select(.id == $id and .author_type == "agent") | .author_id // empty' "$work/comments.json") || dfail 'きっかけの作者を読めない'
+	jq -e --arg author "$author" --arg leader "$leader" '$author != "" and ($author == $leader or any(.roles[]; .id == $author))' <<<"$roster" >/dev/null \
+		|| stop_leader '数えない（きっかけの作者がスクワッドのロールでない）'
+
+	case $kind in
+	conflict)
+		out=$("$script_dir/squad-pr-watch" conflicts-check "$issue" 2>/dev/null) || dfail 'コンフリクトの状態を読めない'
+		out=$(grep -m1 '^コンフリクト: ' <<<"$out" || true)
+		[[ $out == 'コンフリクト: CONFLICTING head: '* ]] || stop_leader "数えない（PR にコンフリクトがない: ${out:-判定の行がない}）"
+		commit=${out#*head: }
+		commit=${commit%% *}
+		names='["コンフリクト"]'
+		;;
+	ci)
+		failure_head "$task"
+		names=$(ci_failures "$HEAD_ROLLUP") || dfail 'CI の結果を読めない'
+		[[ $(jq length <<<"$names") != 0 ]] || stop_leader '数えない（PR の head に失敗した CI のジョブがない）'
+		commit=$HEAD_SHA
+		;;
+	test)
+		squad_cli_read issue-runs "$issue" >"$work/runs.json" || dfail 'タスクの実行の一覧を読めない'
+		jq -e --arg id "$trigger" --arg author "$author" --arg leader "$leader" --argjson roster "$roster" --slurpfile runs "$work/runs.json" '
+			. as $comments
+			| ($comments[] | select(.id == $id) | .source_task_id) as $source
+			| [$runs[0][] | select(.id == $source and .agent_id == $author) | (.trigger_comment_id // empty), ((.delivered_comment_ids // [])[])] as $asked
+			| $author != $leader and $author != $roster.roles["ci-monitor"].id
+				and any($comments[]; (.id as $c | $asked | index($c) != null) and .author_type == "agent"
+					and (.author_id as $a | $a == $leader or any($roster.roles[]; .id == $a))
+					and ((.content // "") | contains("mention://agent/\($author)")))' "$work/comments.json" >/dev/null \
+			|| stop_leader '数えない（きっかけが、同じタスクの依頼へのロールの返しでない）'
+		names=$(jq -c --arg id "$trigger" '[(.lines[$id] // [])[] | .[1] | select(startswith("失敗したテスト: ")) | ltrimstr("失敗したテスト: ")] | unique' "$work/judge.json") || dfail '失敗したテストの行を読めない'
+		[[ $(jq length <<<"$names") != 0 ]] || stop_leader '数えない（きっかけに 失敗したテスト: の行がない）'
+		;;
+	run)
+		with_fix=false
+		run_cut="$script_dir/squad-run-cut"
+		squad_cli_read issue-runs "$issue" >"$work/runs.json" || dfail 'タスクの実行の一覧を読めない'
+		local -a failed=()
+		while IFS= read -r id; do
+			out=$("$run_cut" request-state "$issue" "$trigger" "$id" "$leader") || dfail '実行の状態を読めない（squad-run-cut request-state）'
+			read -r _ state run _ <<<"$out"
+			[[ $state != 失敗 && $state != 続きが失敗 ]] || failed+=("$run")
+		done < <(jq -r --arg id "$trigger" --argjson roster "$roster" '
+			(.[] | select(.id == $id) | .content // "") as $content
+			| [$roster.roles[].id] | unique[] | select(. as $role | $content | contains("mention://agent/\($role)"))' "$work/comments.json")
+		((${#failed[@]} > 0)) || stop_leader '数えない（きっかけの依頼に、失敗した実行がない）'
+		out=$(
+			source "$script_dir/squad-usage-lib" || exit 1
+			jq -c --argjson ids "$(printf '%s\n' "${failed[@]}" | jq -R . | jq -sc .)" "def limit_error: $LIMIT_ERROR_JQ;"'
+				[.[] | select(.id as $id | $ids | index($id) != null)
+					| (.failure_reason // "") as $reason
+					| if $reason == "agent_error.provider_quota_limit" or (.error | limit_error) != null then {skip: "使用上限"}
+					elif $reason == "agent_error.provider_auth_or_access" then {skip: "認証・権限"}
+					elif $reason == "" then {skip: "失敗の理由の記録がない"}
+					else {name: $reason} end]' "$work/runs.json"
+		) || dfail '実行の記録を読めない'
+		names=$(jq -c '[.[].name // empty] | unique' <<<"$out") || dfail '実行の記録を読めない'
+		[[ $(jq length <<<"$names") != 0 ]] || stop_leader "数えない（$(jq -r '[.[].skip // empty] | unique | join("、")' <<<"$out")）"
+		;;
+	esac
+	jq -e 'all(.[]; test("[\u0000-\u001f\u007f-\u009f\u2028\u2029]|mention://|返事の回:|^\\s|^$"; "i") | not)' <<<"$names" >/dev/null \
+		|| stop_leader '数えない（対象の名前に書けない文字がある）'
+
+	fresh=$(jq -c --arg id "$trigger" --arg leader "$leader" --arg kind "$kind" --argjson names "$names" --slurpfile judge "$work/judge.json" '
+		def target: {conflict: "コンフリクト", ci: "CI の \(.)", test: "テスト \(.)", run: "実行 \(.)"}[$kind];
+		. as $comments | $judge[0] as $judge
+		| ($judge.order | index($id)) as $at
+		| [$judge.order[$at + 1:][] as $later
+			| select(any($comments[]; .id == $later and .author_type == "agent" and .author_id == $leader))
+			| ($judge.lines[$later] // [])[] | .[1]] as $lines
+		| [$names[] | . as $name | target as $target | select(any($lines[];
+				. == "直す失敗: \($target)"
+				or (startswith("同じ誤り: \($target) ") and (ltrimstr("同じ誤り: \($target) ") | test("^[0-9]+ 回目$")))
+				or (startswith("診断の依頼: ") and endswith("。失敗: 同じ誤り \($target)"))) | not) | $name]' "$work/comments.json") || dfail '数えの行を照合できない'
+	if [[ $(jq length <<<"$fresh") == 0 ]]; then
+		echo '次の依頼: 書き済み'
+		return 0
+	fi
+
+	repeat=$(count_repeats "$work" "$trigger" "$leader" "$roster" "$marked" \
+		"$(jq -c --arg kind "$kind" '{current: {findings: false, failures: [.[] | {kind: $kind, name: .}]}}' <<<"$fresh")") || dfail '続く失敗を数えられない'
+	design=$(jq -c --argjson marked "$marked" --argjson with_fix "$with_fix" '
+		if (any(.hits[]; .destination == "見直し") or ($with_fix and .fix.destination == "見直し")) | not then null
+		elif $marked or ($with_fix and .fix.number == 7 | not) then ["plain"]
+		else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
+	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'
+	if [[ -n $argv ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
+		if [[ -z $commit ]]; then
+			failure_head "$task"
+			commit=$HEAD_SHA
+		fi
+		diagnosis_evidence "$work/comments.json" "$trigger" "$argv" "$(diagnosis_notes "$repeat" '[]')" >"$work/diagnosis-evidence" || dfail '診断の根拠を組めない'
+		local -a args=()
+		while IFS= read -r id; do
+			args+=("$id")
+		done < <(jq -r '.[2:][]' <<<"$argv")
+		leave_ci_wait "$issue" "$task"
+		DIAG_WAIT_AGENT=$leader
+		out=$(diagnose "$issue" "$post_parent" "$commit" auto "$work/diagnosis-evidence" "${args[@]}") || status=$?
+		if ((status != 0)); then
+			[[ -z $out ]] || printf '%s\n' "$out" >&4
+			exit "$status"
+		fi
+		printf '次の依頼: 診断\n%s\n' "$out"
+		return 0
+	fi
+	held=$(jq -r --argjson with_fix "$with_fix" '[(.hits[] | select(.destination != "修正" and .destination != "修正の頼み直し")
+		| "\(.kind) \(.target)\(if .count > 0 then " \(.count) 回目" else "" end): \(.destination)"),
+		(.fix | select($with_fix and .destination != null) | "修正の依頼 \(.number) 回目: \(.destination)")] | join("、")' <<<"$repeat") || dfail '数えの行き先を読めない'
+	[[ -z $held ]] || stop_leader "数えの行き先が修正でない（${held}）" "$(overlap_line "$issue" "${commit:-<確認するコミット>}" "$argv")"
+	printf '次の依頼: 数えの行を置いて頼む\n'
+	jq -r --argjson with_fix "$with_fix" '.lines[], (if $with_fix then "修正の依頼: \(.fix.number) 回目" else empty end)' <<<"$repeat"
+}
+
+failure_head() {
+	local pr data
+	pr=$(pr_of "$1" 2>/dev/null) || stop_leader 'PR を決められない（metadata の pr_url と repository を確認する）'
+	data=$(squad_cli_read gh-pr-checks "$(jq -r .url <<<"$pr")") || dfail 'PR の CI の結果を読めない'
+	HEAD_SHA=$(jq -er '.headRefOid | select(test("^[0-9a-f]{40}$"))' <<<"$data") || dfail 'PR の head を読めない'
+	HEAD_ROLLUP=$(jq -c .statusCheckRollup <<<"$data") || dfail 'PR の CI の結果を読めない'
+}
+
+reset_lines() {
+	local issue=$1 round=$2 leader=$3 roster=$4 work=$5 counted out ci='[]'
+	counted=$(jq -r '.[] | .content // empty' "$work/comments.json") || return 0
+	grep -Eq '^(直す失敗:|同じ誤り:|診断の依頼:)' <<<"$counted" || return 0
+	if grep -Eq '(直す失敗:|同じ誤り:?) CI の ' <<<"$counted"; then
+		if out=$(squad_cli_read gh-pr-checks "$PR_URL" 2>/dev/null); then
+			ci=$(ci_successes "$(jq -c .statusCheckRollup <<<"$out")" 2>/dev/null) || ci='[]'
+		fi
+	fi
+	printf '[]' >"$work/reset-runs.json"
+	if grep -Eq '(直す失敗:|同じ誤り:?) 実行 ' <<<"$counted"; then
+		squad_cli_read issue-runs "$issue" >"$work/reset-runs.json" 2>/dev/null || printf '[]' >"$work/reset-runs.json"
+	fi
+	jq -n --slurpfile comments "$work/comments.json" --slurpfile judge "$work/judge.json" --slurpfile runs "$work/reset-runs.json" \
+		--argjson roster "$roster" --argjson ci "$ci" --arg round "$round" --arg leader "$leader" \
+		'{comments: $comments[0], judge: $judge[0], leaders: [$leader], roles: ($roster.roles | with_entries(.value |= .id)),
+			confirm: {round: $round, ci: $ci, runs: $runs[0]}}' |
+		squad_repeat_count | jq -r '.resets[]'
+}
+
+fix_body() {
+	local body=$1 mention=$2 records=$3 roles=$4 roster=$5 role_id
+	printf '%s PR の ❌ の指摘を直してください。\n%s\n直す指摘: %s（結果は、この回の返事のコメントと PR のコメントにある）\n対象の PR: %s\n' \
+		"$mention" "$records" "$roles" "$PR_URL" >"$body"
+	if "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
+		return 0
+	fi
+	role_id=$(jq -er --arg key "$PICK_ROLE" '.roles[$key].id' <<<"$roster") || dfail '修正のロールの ID を読めない'
+	printf '[@修正担当](mention://agent/%s) ❌ を直してください。前の回の返事とタスクの PR を確認してください。\n%s\n直す指摘: %s\n' \
+		"$role_id" "$records" "$roles" >"$body"
+	"$script_dir/squad-card" count - <"$body" >/dev/null 2>&1
+}
+
 check_body() {
 	local file=$1 mode=${2:-} task=${3:-} code=0 out leader squad roster qa comments leaders text
 	if [[ ! -f $file || ! -r $file ]]; then
@@ -3389,7 +3587,7 @@ check_body() {
 }
 
 case ${1:-} in
-request | decide | diagnose) export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-} ;;
+request | decide | diagnose | failure) export SQUAD_CLI_VIEWPOINT_ISSUE=${2:-} ;;
 esac
 
 case ${1:-} in
@@ -3408,6 +3606,19 @@ decide)
 	(($# == 3 || $# == 4)) || usage
 	FIRED=${4-}
 	decide "$2" "$3"
+	;;
+failure)
+	REPLY_PARENT=''
+	if (($# >= 7)) && [[ ${*: -2:1} == --parent ]]; then
+		REPLY_PARENT=${*: -1}
+		[[ -n $REPLY_PARENT ]] || usage
+		set -- "${@:1:$#-2}"
+	fi
+	(($# == 5)) && [[ $4 == --kind ]] || usage
+	case $5 in
+	conflict | ci | test | run) failure_command "$2" "$3" "$5" ;;
+	*) usage ;;
+	esac
 	;;
 verify)
 	(($# == 3)) || usage

@@ -13,6 +13,7 @@ fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
 cp "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-card" "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$root/common/monitor/squad-repeat-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-run-cut" "$root/common/monitor/squad-run-cut-values" "$root/common/monitor/squad-usage-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
@@ -125,6 +126,7 @@ case "${1-} ${2-} ${3-}" in
 'issue runs test-issue')
 	[[ ! -f $dir/runs-fail ]] || { echo 'CLI mock runs failure' >&2; exit 1; }
 	stub emit issue-runs "$dir/runs.json" ;;
+'issue wakeup list') stub emit issue-wakeups "$dir/wakeups.json" ;;
 'workspace member list') stub emit member-list "$dir/human-members.json" ;;
 'issue status test-issue') printf '%s\n' "$*" | tee -a "$dir/state-calls" >>"$dir/status-calls" ;;
 "agent get $3")
@@ -166,7 +168,9 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
+if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 && ${*: -1} == *statusCheckRollup ]]; then
+	stub emit gh-pr-checks "$dir/checks.json"
+elif [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
 	echo x >>"$dir/state-reads"
 	stub emit gh-pr-branch-state "$dir/branch-state.json"
 elif [[ ${1-} == api ]]; then
@@ -339,6 +343,8 @@ reset() {
 	rm -f "${test_dir:?}/skill-fail"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
+	echo '[]' >"$test_dir/wakeups.json"
+	fixture gh-pr-checks | jq --arg sha "$sha" '.statusCheckRollup = [] | .headRefOid = $sha' >"$test_dir/checks.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	set_roster orchestrator "${agent_roles[@]}"
 	set_issue_labels label-dev
