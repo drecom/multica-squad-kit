@@ -428,3 +428,117 @@ mixed long long short
 6 long long stop
 CASES
 echo 'PASS review-next-decide: 名前と URL が長くても、5 件の ID までを残して投稿し、字数を超えたら CI の待ちを保って止まる'
+
+pr_url=$short_pr_url
+jq 'map(if .id == "squad-test" then .name = "DEMO-TEST" else . end)' "$test_dir/squads.json" >"$test_dir/squads.new"
+mv "$test_dir/squads.new" "$test_dir/squads.json"
+
+state() { (cd "$test_dir" && bash monitor/squad-task-state "$@"); }
+fixture_fix_id() { printf '%s-%s-%s-%s-%012d' 11111111 0000 4000 8000 "$1"; }
+request_round() {
+	local parent=$1
+	echo orchestrator >"$test_dir/report-author"
+	status=0
+	(cd "$test_dir" && bash monitor/squad-review-next request test-issue "$parent" "$sha") \
+		>"$test_dir/out" 2>"$test_dir/err" || status=$?
+}
+posted_id() {
+	jq -r --arg author "$1" '[.[] | select(.author_id == $author and (.id | startswith("aaaaaaaa-")))] | last | .id' \
+		"$test_dir/comments.json"
+}
+expect_return_rows() {
+	local ids=$1 earlier=${2:-0}
+	state returns test-issue --output json |
+		jq -e --arg ids "$ids" --argjson earlier "$earlier" '
+			($ids | split(" ")) as $want
+			| .count == ($want | length) and [.returns[].comment] == $want
+			and all(.returns[]; .to == "実装" and .from == ["レビュー", "E2E"]
+				and .reason == "code-reviewer、qa の ❌（修正の依頼 \(.turn + $earlier) 回目）")
+		' >/dev/null || fail "戻りの表が違う: $(state returns test-issue)"
+}
+start_state_round() {
+	local earlier=${1:-0}
+	reset
+	touch "$test_dir/real-state"
+	cp "$root/common/monitor/squad-task-state" "$test_dir/monitor/squad-task-state"
+	printf '%s\n' demo/project >"$test_dir/allowed-repos"
+	export SQUAD_KIT_ALLOWED_REPOS=$test_dir/allowed-repos
+	jq '.description = "" | .description_revision = 1' "$test_dir/issue.json" >"$test_dir/issue.new"
+	mv "$test_dir/issue.new" "$test_dir/issue.json"
+	set_roster orchestrator claude-code-reviewer qa claude-fixer claude-implementer
+	printf '%s\n' 'ロール: code-reviewer claude-code-reviewer' 'ロール: qa qa' >"$test_dir/review-pick-out"
+	set_changed_files web/App.tsx
+	state stage test-issue 実装 ▶ >/dev/null
+	add phase-entry orchestrator "PR を作りました $pr_url" ""
+	if ((earlier > 0)); then
+		review_round old-review "$sha" claude-code-reviewer qa
+		reject_review old-review
+		add "$(fixture_fix_id 1)" qa \
+			$'前の回: old-review\n修正の依頼: 1 回目\n直す指摘: claude-code-reviewer、qa' old-review
+	fi
+	request_round phase-entry
+	expect_status 0
+	first_review=$(posted_id orchestrator)
+}
+reject_review() {
+	local review=$1
+	result "$review" claude-code-reviewer ❌ "$sha" なし
+	result "$review" qa ❌ "$sha" なし
+	add "decide-$review" qa $'/note\n返事の待ち: 次の依頼を決めます' "$review"
+	echo qa >"$test_dir/report-author"
+}
+
+start_state_round
+reject_review "$first_review"
+run "$first_review"
+expect_status 0
+first_fix=$(posted_id qa)
+expect_return_rows "$first_fix"
+request_round "$first_fix"
+expect_status 0
+second_review=$(posted_id orchestrator)
+reject_review "$second_review"
+run "$second_review"
+expect_status 0
+second_fix=$(posted_id qa)
+expect_return_rows "$first_fix $second_fix"
+run "$second_review"
+expect_status 0
+expect_return_rows "$first_fix $second_fix"
+[[ $(jq -s length "$test_dir/posted.jsonl") == 4 ]] || fail '同じ回の依頼を重ねた'
+echo 'PASS review-next-decide: 自動の修正で 2 往復すると、レビューと E2E の並行でも戻りは各 1 行になる'
+
+for resume in request decide; do
+	earlier=0
+	if [[ $resume == request ]]; then earlier=1; fi
+	start_state_round "$earlier"
+	reject_review "$first_review"
+	touch "$test_dir/description-fail"
+	run "$first_review"
+	expect_status 0
+	first_fix=$(posted_id qa)
+	[[ $(<"$test_dir/out") == *'今の状態のセクションを書けない:'* ]] || fail '本文の書き込み失敗が出ない'
+	[[ $(state returns test-issue --output json | jq .count) == 0 ]] || fail '書けない回で戻りを記録した'
+	foreign_fix=$(fixture_fix_id 3)
+	add "$foreign_fix" claude-code-reviewer \
+		"前の回: $first_review"$'\n修正の依頼: 3 回目\n直す指摘: qa' "$first_review"
+	request_round "$first_fix"
+	expect_status 1
+	grep -qF "数えない行: $foreign_fix " "$test_dir/err" || fail '決定を担ったロール以外の依頼を知らせない'
+	[[ $(jq -s length "$test_dir/posted.jsonl") == 2 ]] || fail '補いに失敗してから次のレビューを頼んだ'
+	rm "$test_dir/description-fail"
+	expected_posts=2
+	if [[ $resume == request ]]; then
+		request_round "$first_fix"
+		expected_posts=3
+	else
+		run "$first_review"
+	fi
+	expect_status 0
+	expect_return_rows "$first_fix" "$earlier"
+	run "$first_review"
+	expect_status 0
+	expect_return_rows "$first_fix" "$earlier"
+	[[ $(jq -s length "$test_dir/posted.jsonl") == "$expected_posts" ]] || fail '戻りの補いで依頼を重ねた'
+done
+echo 'PASS review-next-decide: 本文を書けなかった回は次の request と decide で 1 行だけ補う'

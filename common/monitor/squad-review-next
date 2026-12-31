@@ -1847,14 +1847,39 @@ print(json.dumps({"lines": lines, "previous": previous_commit, "reviewed_by": re
 ' "$SQUAD_CLI_CONTROL_PY" "$round" "$form"
 }
 
-state_write() {
+state_try_write() {
 	local out status=0
 	out=$("$script_dir/squad-task-state" "$@" 2>&1) || status=$?
 	if ((status != 0)); then
 		printf '今の状態のセクションを書けない: %s\n' "${out##*$'\n'}"
-		return 0
+		return "$status"
 	fi
 	grep -E "^今の状態(の(セクション|${legacy_section_word})を作り直した|の行数:|の工程が合わない:)" <<<"$out" || true
+}
+
+state_write() {
+	state_try_write "$@" || true
+}
+
+state_fix_requested() {
+	local issue=$1 id=$2 roles=$3 number=$4 views
+	views=$(jq -rn --arg roles "$roles" "$SQUAD_CLI_VIEWPOINT_JQ"' $roles | split("、") | map(viewpoint_of) | join("、")') || return 1
+	state_try_write stage "$issue" 実装 ▶ 修正を頼んだ "$id" --reason "${views} の ❌（修正の依頼 ${number} 回目）"
+}
+
+recover_fix_returns() {
+	local issue=$1 fixes=$2 recorded pending id roles number
+	squad_cli_uncounted_lines <<<"$fixes" >&2 || return 1
+	jq -e '.pending | length > 0' <<<"$fixes" >/dev/null || return 0
+	recorded=$("$script_dir/squad-task-state" returns "$issue" --output json) || return 1
+	pending=$(jq -rs '
+		[.[1].returns[] | select(.to == "実装") | .comment | ascii_downcase] as $done
+		| .[0].pending[] | select((.comment | ascii_downcase) as $id | $done | index($id) | not)
+		| [.comment, .roles, .number] | @tsv' <<<"$fixes"$'\n'"$recorded") || return 1
+	[[ -n $pending ]] || return 0
+	while IFS=$'\t' read -r id roles number; do
+		state_fix_requested "$issue" "$id" "$roles" "$number" || return 1
+	done <<<"$pending"
 }
 
 state_round_requested() {
@@ -2028,7 +2053,7 @@ verify_command() {
 }
 
 request() {
-	local issue=$1 parent=$2 commit=$3 rework_none=${4-} task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines
+	local issue=$1 parent=$2 commit=$3 rework_none=${4-} task pr url roster valid marked status=0 id name mentions='' names='' body line comments request_lines fixes
 	[[ $commit =~ ^[0-9a-fA-F]{40}$ ]] || fail '確認するコミットは、完全な SHA で渡す'
 	squad_cli_reply_parent "$issue" "$parent" || exit $?
 	mkdir -p tmp
@@ -2041,6 +2066,10 @@ request() {
 
 	marked=$(is_marked "$issue") || fail 'タスクのラベルとラベルの一覧を読めない'
 	comments=$(squad_cli_read issue-comments "$issue") || fail 'コメントを読めない'
+	if jq -e 'any(.[]; (.content // "") | contains("修正の依頼:"))' <<<"$comments" >/dev/null; then
+		fixes=$(squad_cli_control fix_returns "$comments" "$(jq -c '[.leader]' <<<"$roster")" null) || fail '自動の修正の依頼を読めない'
+		recover_fix_returns "$issue" "$fixes" || fail '自動の修正の依頼の戻りを補えない'
+	fi
 	squad_cli_control state "$comments" "$(jq -c '[.leader]' <<<"$roster")" null \
 		| squad_cli_uncounted_lines >&2 || fail '数えない行を読めない'
 	request_lines=$(review_request_lines "$comments" "$(jq -r .leader <<<"$roster")" "$roster") || fail 'レビューの回と列挙を頼む箇所を読めない'
@@ -3006,12 +3035,13 @@ decide() {
 	leader=$(jq -r '.leader // empty' <<<"$roster")
 	[[ -n $leader ]] || dfail 'スクワッドのリーダーを決められない'
 	principals=$(jq -c '[.roles["claude-principal"].id?, .roles["codex-principal"].id?] | map(select(. != null))' <<<"$roster") || dfail '最上位のロールをロールの一覧から読めない'
-	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" >"$work/judge.json" || dfail '制御記録を判定できない'
+	squad_cli_control analyze "$(<"$work/comments.json")" "$(jq -cn --arg leader "$leader" '[$leader]')" "$principals" "$round" fix-returns >"$work/judge.json" || dfail '制御記録を判定できない'
 	stop_if_blocked "$work/judge.json"
 	if [[ $(jq -r --arg round "$round" '.rounds[$round].ok // false' "$work/judge.json") != true ]]; then
 		stop_leader "回を認められない（$(jq -r --arg round "$round" '.rounds[$round].reason // "回のコメントでない"' "$work/judge.json")）"
 	fi
 	squad_cli_uncounted_lines <"$work/judge.json" >&2 || dfail '数えない行を読めない'
+	recover_fix_returns "$issue" "$(jq -c .fix_returns "$work/judge.json")" || dfail '自動の修正の依頼の戻りを補えない'
 	if jq -e --arg round "$round" 'any(.controls[]; .prev == $round and .written)' "$work/judge.json" >/dev/null || started_record "$issue" "$work"; then
 		echo '次の依頼: 書き済み'
 		return 0
@@ -3123,7 +3153,7 @@ decide() {
 		printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
 		;;
 	fix)
-		local fix_records fix_roles fix_count repeat held count_lines design argv
+		local fix_records fix_roles fix_count fix_number repeat held count_lines design argv
 		repeat=$(count_repeats "$work" "$round" "$leader" "$roster" "$marked" "$res") || dfail '続く失敗を数えられない'
 		design=$(jq -c --argjson marked "$marked" '
 			if (any(.hits[]; .destination == "見直し") or .fix.destination == "見直し") | not then null
@@ -3142,7 +3172,8 @@ decide() {
 		RESET_LINES=$(reset_lines "$issue" "$round" "$leader" "$roster" "$work") || RESET_LINES=''
 		pick_role "$issue" "$round" fix '' "$task" "$work"
 		mention=$(role_mention "$roster" "$PICK_ROLE") || dfail "修正のロールがロールの一覧にない: $PICK_ROLE"
-		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$(jq -r .n <<<"$res")" "$PICK_LINE")
+		fix_number=$(jq -r .n <<<"$res")
+		fix_records=$(printf '前の回: %s\n修正の依頼: %s 回目\n%s' "$round" "$fix_number" "$PICK_LINE")
 		[[ -z $count_lines ]] || fix_records+=$'\n'"$count_lines"
 		fix_roles=$(jq -r '.roles | join("、")' <<<"$res")
 		[[ $count_lines != *'頼む範囲: '* ]] || fix_records+=$'\n種類単位の対応: 箇所が受ける入力の種類と規則を表にして、扱いを決めてください。表を入力とするテストを置き、指摘の 2 件も表に入れてください。表の場所は結果に書いてください。'
@@ -3156,6 +3187,7 @@ decide() {
 		leave_ci_wait "$issue" "$task"
 		id=$(post_request "$issue" "$post_parent" "$body")
 		printf '次の依頼: 修正\n依頼: %s\n' "$id"
+		state_fix_requested "$issue" "$id" "$fix_roles" "$fix_number" || true
 		;;
 	final)
 		decide_gate "$issue" "$task" "$commit" "$roster" "$leader" "$work"

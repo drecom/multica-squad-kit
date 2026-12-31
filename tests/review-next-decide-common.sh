@@ -108,10 +108,23 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" review-wait "$dir" multica calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
+opt() {
+	local want=$1
+	shift
+	while (($# > 1)); do
+		if [[ $1 == "$want" ]]; then printf '%s' "$2"; return; fi
+		shift
+	done
+}
+write_description() {
+	[[ ! -f $dir/description-fail ]] || { echo 'CLI mock description write failure' >&2; return 1; }
+	jq --rawfile body "$(opt "$1" "${stub_args[@]}")" '.description = $body' "$dir/issue.json" >"$dir/issue.new"
+	mv "$dir/issue.new" "$dir/issue.json"
+}
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'issue get test-issue')
-	jq 'del(.metadata.ci_wait_head, .metadata.pr_link_pending)' "$dir/issue.json" >"$dir/issue-checked.json"
+	jq 'del(.metadata.ci_wait_head, .metadata.pr_link_pending, .description_revision)' "$dir/issue.json" >"$dir/issue-checked.json"
 	stub emit issue-get "$dir/issue-checked.json" >/dev/null
 	cat "$dir/issue.json" ;;
 'issue label list') stub emit issue-labels "$dir/issue-labels.json" ;;
@@ -135,6 +148,10 @@ case "${1-} ${2-} ${3-}" in
 'issue wakeup list') stub emit issue-wakeups "$dir/wakeups.json" ;;
 'workspace member list') stub emit member-list "$dir/human-members.json" ;;
 'issue status test-issue') printf '%s\n' "$*" | tee -a "$dir/state-calls" >>"$dir/status-calls" ;;
+'issue update test-issue') write_description --description-file ;;
+'issue edit-description test-issue')
+	jq -e --rawfile old "$(opt --old-file "$@")" '.description == $old' "$dir/issue.json" >/dev/null
+	write_description --new-file ;;
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
@@ -157,9 +174,14 @@ case "${1-} ${2-} ${3-}" in
 	if [[ -f $dir/report-author ]]; then
 		count=$(jq -s length "$dir/posted.jsonl")
 		posted_id="posted-$count"
+		at=$(printf '2026-11-10T13:00:%02dZ' "$count")
+		if [[ -f $dir/real-state ]]; then
+			posted_id=$(printf 'aaaaaaaa-0000-4000-8000-%012d' "$count")
+			at=$(printf '2026-11-10T12:00:%02dZ' "$(jq length "$dir/comments.json")")
+		fi
 		base=$(python3 "$REVIEW_NEXT_TEST_ROOT/tests/review-wait-fixture.py" base issue-comments agent)
 		jq --argjson base "$base" --argjson args "$args" --arg id "$posted_id" --arg author "$(<"$dir/report-author")" \
-			--arg at "$(printf '2026-11-10T13:00:%02dZ' "$count")" --rawfile content "$file" \
+			--arg at "$at" --rawfile content "$file" \
 			'. + [$base + {id: $id, author_id: $author, author_type: "agent", content: $content, created_at: $at, parent_id: ($args | index("--parent") as $i | .[$i + 1])}]' \
 			"$dir/comments.json" >"$dir/comments.new"
 		mv "$dir/comments.new" "$dir/comments.json"
@@ -271,9 +293,14 @@ set_metadata() {
 comment_base=$(fixture issue-comments agent)
 n=0
 add_json() {
+	local at
 	n=$((n + 1))
+	at=$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))
+	if [[ -f $test_dir/real-state ]]; then
+		at=$(printf '2026-11-10T12:00:%02dZ' "$(jq length "$test_dir/comments.json")")
+	fi
 	jq --argjson base "$comment_base" --arg id "$1" --arg author "$2" --argjson content "$3" --arg parent "${4-round-0}" \
-		--arg at "$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))" \
+		--arg at "$at" \
 		'. + [$base + {id: $id, author_id: $author, author_type: (if $author == "human-1" then "member" else "agent" end), content: $content, created_at: $at, parent_id: $parent}]' \
 		"$test_dir/comments.json" >"$test_dir/comments.new"
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
@@ -326,6 +353,7 @@ reset() {
 	: >"$test_dir/status-calls"
 	: >"$test_dir/state-calls"
 	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"
+	rm -f "$test_dir/description-fail" "$test_dir/real-state"
 	rm -f "$test_dir/checks-next.json" "$test_dir/checks-read" "$test_dir"/job-*.json "$test_dir"/job-*.log
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/head-calls"

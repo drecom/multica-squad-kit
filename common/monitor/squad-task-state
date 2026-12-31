@@ -353,14 +353,11 @@ def returned_from(rows, target):
     return [name for name in later if rows[name][0] == ACTIVE] or later[-1:]
 
 
-def record_return(state, op, origin):
+def record_return(state, op, origin, rows):
     if op["reason"] is None or not COMMENT_ID.match(op["basis"]):
         return "進んでいる工程より前へ戻すときは、根拠のコメントの ID と --reason が要る。何も書かない"
-    rows = returns_rows(state["returns"])
     if rows is None:
         return "戻りの表が読めず、回を数えられない。何も書かない"
-    if any(row["to"] == op["name"] and row["comment"].lower() == op["basis"].lower() for row in rows):
-        return None
     moment = datetime.datetime.now().astimezone()
     cells = [
         str(len(rows) + 1),
@@ -461,8 +458,13 @@ def plan_command(op, body_path, outdir):
                 state["rows"] = fresh_rows(origin)
     if op["kind"] == "stage" and op["symbol"] == ACTIVE:
         stages = returned_from(state["rows"], op["name"])
+        rows = returns_rows(state["returns"]) if stages or op["reason"] is not None else []
+        if op["reason"] is not None and rows and any(
+            row["to"] == op["name"] and row["comment"].lower() == op["basis"].lower() for row in rows
+        ):
+            return finish({"action": "unchanged", "notices": []})
         if stages:
-            problem = record_return(state, op, stages)
+            problem = record_return(state, op, stages, rows)
             if problem:
                 return finish({"action": "error", "error": problem})
     apply(state, op)

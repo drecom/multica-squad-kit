@@ -5428,9 +5428,10 @@ def epoch_of(i, round_id):
     return lines[-1][len(EPOCH):].strip() if lines else round_id
 
 
-def reply_entries(r):
+def reply_entries(r, before=None):
     entries = []
-    after = [j for j in sequence if pos[j] > pos[r] and parsed[j]["agent"]]
+    end = pos[before] if before is not None else len(sequence)
+    after = [j for j in sequence[pos[r] + 1:end] if parsed[j]["agent"]]
     for role in waited(r):
         written = [j for j in after if parsed[j]["author"] == role]
         results = [j for j in written if field(j, RESULT) == r]
@@ -5455,6 +5456,46 @@ def reply_entries(r):
         else:
             entry.update(state="read", mark=result["mark"], commit=result["commit"])
     return entries
+
+
+def automatic_fix_returns():
+    last_review = next((
+        pos[i] for i in reversed(sequence)
+        if parsed[i]["author"] in leaders and round_kind(i) == "review"
+        and control_kind(i) != "retry" and recognize(i)[0]
+    ), -1)
+    pending, uncounted = [], []
+
+    def reject(i, reason):
+        number = next(n for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"]) if text.startswith("修正の依頼:"))
+        uncounted.append({"id": i, "line": number, "reason": reason, "kind": "record"})
+
+    for i in sequence[last_review + 1:]:
+        if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", i):
+            continue
+        if parsed[i]["author"] in leaders and parsed[i]["agent"]:
+            continue
+        number = re.fullmatch(r"([1-9][0-9]*) 回目", field(i, "修正の依頼:") or "")
+        if number is None:
+            continue
+        roles = re.fullmatch(
+            r"([a-zA-Z0-9_-]+(?:、[a-zA-Z0-9_-]+)*)(?:（結果は、この回の返事のコメントと PR のコメントにある）)?",
+            field(i, "直す指摘:") or "",
+        )
+        if roles is None:
+            continue
+        ctl = control(i)
+        if (ctl["kind"], ctl.get("role")) != ("fix", "decide"):
+            reject(i, ctl["reason"] or "自動の修正の依頼の制御記録でない")
+            continue
+        r = ctl["prev"]
+        commit = field(r, "確認するコミット:")
+        replies = reply_entries(r, before=i)
+        if not replies or any(entry["state"] != "read" or not review_result_matches_commit(entry, commit) for entry in replies):
+            reject(i, "自動の修正の依頼より前に、確認するコミットが合う返事がそろっていない")
+            continue
+        pending.append({"comment": i, "roles": roles[1], "number": number[1]})
+    return {"pending": pending, "uncounted": uncounted}
 
 
 def latest_round():
@@ -5655,7 +5696,9 @@ def flow_is_short():
     return short
 
 
-if mode == "origin":
+if mode == "fix_returns":
+    emit(automatic_fix_returns())
+elif mode == "origin":
     found_origin = final_origin() if principals is not None else None
     emit({"origin": found_origin["commit"] if found_origin else None, "short_path": flow_is_short()})
 elif mode == "analyze":
@@ -5714,6 +5757,7 @@ elif mode == "analyze":
         "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,
         "handlings": handlings,
+        **({"fix_returns": automatic_fix_returns()} if args[1:] == ["fix-returns"] else {}),
     })
 elif mode == "description_lines":
     emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])

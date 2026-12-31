@@ -848,8 +848,11 @@ expect_status 0 '同じ戻しの 2 回目の呼び出し'
 expect_unwritten "$first" '同じ戻しの 2 回目の呼び出し'
 run stage "$TASK" 実装 ✅ 積んだ "$PR"
 run stage "$TASK" レビュー ▶ '2 回目' "$C1"
+advanced=$(body)
+: >"$stub_dir/calls.log"
 run stage "$TASK" 実装 ▶ 直す "$C2" --turn agent --reason '指摘が 2 件'
 expect_status 0 '進んだあとの同じきっかけの戻し'
+expect_unwritten "$advanced" '進んだあとの同じきっかけの戻し'
 expect_return_count 1 '進んだあとの同じきっかけの戻し'
 run stage "$TASK" 実装 ✅ 積んだ "$PR"
 run stage "$TASK" レビュー ▶ '3 回目' "$C1"
