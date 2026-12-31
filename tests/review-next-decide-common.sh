@@ -418,7 +418,9 @@ set_unfilled_skill() {
 }
 expect_gate_stop() {
 	expect_status 6
-	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
+	local trigger
+	trigger=$(jq -er '[.[] | select(.id | startswith("res-"))] | last | .id' "$test_dir/comments.json")
+	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1"$'\n'"検証の停止: $trigger $sha" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 	expect_nothing_written
 }

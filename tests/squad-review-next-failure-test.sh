@@ -185,6 +185,111 @@ failure trigger-1 --kind ci
 expect_leader 'CI の明細を読んだあとの PR の head とチェックを照合できない'
 echo 'PASS failure: CI と手元のテスト名を照合し、同じテストだけを診断・数え直しの対象にする'
 
+defined_gate() {
+	set_unfilled_skill
+	jq '.content |= gsub("\\[記入: [^]]+\\]"; "対象外")' "$test_dir/skill.json" >"$test_dir/skill.new"
+	mv "$test_dir/skill.new" "$test_dir/skill.json"
+	jq --arg head "$sha" '.headRefOid = $head' "$test_dir/branch-state.json" >"$test_dir/branch-state.new"
+	mv "$test_dir/branch-state.new" "$test_dir/branch-state.json"
+	add verify-impl claude-implementer "確認したコミット: $sha"
+}
+verification_reply() {
+	local id=$1 request=$2
+	add "$id" claude-implementer '検証の結果を返しました。' "$request"
+	role_run "run-$id" claude-implementer "$request" completed
+	jq --arg id "$id" 'map(if .id == $id then .source_task_id = ("run-" + $id) else . end)' "$test_dir/comments.json" >"$test_dir/comments.new"
+	mv "$test_dir/comments.new" "$test_dir/comments.json"
+}
+
+reset
+ok_round
+defined_gate
+run round-1
+expect_gate_stop "確認するコミットの結果がない（${sha}）"
+verify_output=$(<"$test_dir/out")
+notice=$(
+	source "$root/tests/review-wait-test-lib.sh"
+	round_ts=$((now - 120))
+	round_time=$(jq -nr --argjson ts "$round_ts" '$ts | todateiso8601')
+	reset_calls
+	build_comments result:a:r1:5 result:b:r2:6 >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments result:a:r1:5 result:b:r2:6 decide:a:posted-2:90 >"$test_dir/comments.json"
+	printf '%s\n' "$verify_output" >"$test_dir/decide-out"
+	echo 6 >"$test_dir/decide-status"
+	bash "$script" report test-issue round "$test_dir/result.md" >/dev/null || exit $?
+	jq -sr '.[2].body' "$test_dir/posted.jsonl"
+)
+marker=$(grep '^検証の停止:' <<<"$notice")
+read -r _ first commit <<<"$marker"
+[[ $commit == "$sha" ]] || fail '知らせに確認するコミットがない'
+failure "$first" --kind verify --commit "$commit"
+expect_status 0
+retry=$(grep '^検証のやり直し:' "$test_dir/out")
+[[ $retry == "検証のやり直し: 7 $sha no-result $first" ]] || fail "やり直しの行が違う: $retry"
+target=$(grep '^対象の PR:' "$test_dir/out")
+[[ $target == "対象の PR: $pr_url" ]] || fail 'やり直しの対象の PR が違う'
+grep -qxF "回す先: $(mention claude-implementer)" "$test_dir/out" || fail 'コミットを引き継いだロールを選べない'
+expect_nothing_written
+add verify-retry orchestrator "$(mention claude-implementer)"$'\n'"$target"$'\n'"$retry" "$first"
+failure "$first" --kind verify --commit "$commit"
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail '同じ停止でやり直しを重ねた'
+expect_nothing_written
+verification_reply retry-return verify-retry
+run round-1
+expect_status 6
+grep -qxF "検証の停止: retry-return $sha" "$test_dir/out" || fail 'やり直しの返しが次の停止のきっかけにない'
+expect_nothing_written
+failure retry-return --kind verify --commit "$sha"
+expect_diagnosis retry-return "検証 $pr_url no-result"
+add verify-diagnosis orchestrator "$(posted_body)" retry-return
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+failure retry-return --kind verify --commit "$sha"
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail '同じ停止で診断を重ねた'
+expect_nothing_written
+add unlinked code-reviewer '検証が止まりました。'
+failure unlinked --kind verify --commit "$sha"
+expect_status 0
+retry=$(grep '^検証のやり直し:' "$test_dir/out")
+[[ $retry == "検証のやり直し: 7 $sha no-result unlinked" ]] || fail '依頼への返し以外を再発と数えた'
+expect_nothing_written
+add verify-retry-after-diagnosis orchestrator "$(mention claude-implementer)"$'\n'"$target"$'\n'"$retry" unlinked
+verification_reply retry-after-diagnosis verify-retry-after-diagnosis
+failure retry-after-diagnosis --kind verify --commit "$sha"
+expect_leader '診断の検証待ちの失敗が再発したため見直し'
+expect_nothing_written
+
+reset
+ok_round
+defined_gate
+first=$(jq -r '.[-1].id' "$test_dir/comments.json")
+add verify-retry code-reviewer "$(mention claude-implementer)"$'\n'"$target"$'\n'"検証のやり直し: 7 $sha no-result $first" "$first"
+verification_reply retry-return verify-retry
+failure retry-return --kind verify --commit "$sha"
+expect_status 0
+grep -qxF "検証のやり直し: 7 $sha no-result retry-return" "$test_dir/out" || fail '別の作者のやり直しを数えた'
+expect_nothing_written
+
+reset
+ok_round
+defined_gate
+first=$(jq -r '.[-1].id' "$test_dir/comments.json")
+add verify-retry orchestrator "$(mention claude-implementer)"$'\n'"$target"$'\n'"検証のやり直し: 7 $sha no-result $first" "$first"
+verification_reply retry-return verify-retry
+add handoff-verify claude-implementer 'レビュー前の検証: 失敗 見本'
+failure retry-return --kind verify --commit "$sha"
+expect_status 0
+grep -qxF "検証のやり直し: 7 $sha unreadable-result retry-return" "$test_dir/out" || fail '違う理由が新しい試行にならない'
+expect_nothing_written
+failure retry-return --kind verify --commit "$old"
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 今の head でレビューの依頼をやり直す\n'"確認するコミット: $sha" ]] || fail '古い SHA の停止を数えた'
+expect_nothing_written
+echo 'PASS failure: 通知とやり直しの返しから同じ検証の停止を診断し、別の理由・古い head・再実行・別の作者では診断しない'
+
 run_case() {
 	local reason=$1 error=$2
 	shift 2

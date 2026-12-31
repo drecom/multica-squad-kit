@@ -6,8 +6,7 @@ pass_reason() { if [[ $1 == marked ]]; then printf 'マーク「重要」があ�
 expect_request_stop() {
 	run
 	expect_status 6
-	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
-	[[ $(wc -l <"$test_dir/out" | tr -d ' ') == 1 ]] || fail "標準出力が 1 行でない: $(<"$test_dir/out")"
+	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1"$'\n'"検証の停止: trigger-1 $sha" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 	expect_no_comment
 	expect_no_writes

@@ -49,16 +49,35 @@ for failure in stderr empty long exit3; do
 done
 echo 'PASS report: 決める実行が失敗したときは、標準エラーの最後の行か終了コードを理由にして知らせる'
 
-reset_calls
-build_comments $both >"$test_dir/comments.1.json"
-cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
-build_comments $both $own_record >"$test_dir/comments.json"
-echo 6 >"$test_dir/decide-status"
-printf '別の行\nレビュー前の検証で止めた: 確認するコミットの結果がない（abc123）\n' >"$test_dir/decide-out"
-printf '標準エラーの行\n' >"$test_dir/decide-err"
-bash "$script" report test-issue round "$test_dir/result.md"
-jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: レビュー前の検証で止めた: 確認するコミットの結果がない（abc123）\n\n")' "$test_dir/posted.jsonl" >/dev/null
-echo 'PASS report: 決める実行が終了 6 のときは、標準出力の「レビュー前の検証で止めた:」の行を理由にして知らせる'
+verify_marker='検証の停止: r2 0123456789012345678901234567890123456789'
+verify_reason='レビュー前の検証で止めた: 確認するコミットの結果がない（abc123）'
+for shape in valid long absent multiple malformed; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	echo 6 >"$test_dir/decide-status"
+	case $shape in
+	valid) printf '%s\n%s\n' "$verify_reason" "$verify_marker" ;;
+	long) printf '%s%s\n%s\n' "$verify_reason" "$(printf 'あ%.0s' $(seq 1 400))" "$verify_marker" ;;
+	absent) printf '%s\n' "$verify_reason" ;;
+	multiple) printf '%s\n%s\n%s\n' "$verify_reason" "$verify_marker" "$verify_marker" ;;
+	malformed) printf '%s\n%s\n' "$verify_reason" '検証の停止: r2 abc123' ;;
+	esac >"$test_dir/decide-out"
+	bash "$script" report test-issue round "$test_dir/result.md"
+	body=$(jq -sr '.[2].body' "$test_dir/posted.jsonl")
+	case $shape in
+	valid | long)
+		grep -qxF "$verify_marker" <<<"$body"
+		grep -qxF "$verify_marker" "$test_dir/posted-attachment-3.txt"
+		[[ $shape != long || $body == *'理由は添付を読んでください'* ]] ;;
+	*)
+		[[ $body == *'検証の停止の行を読めない'* ]]
+		! grep -q '^検証の停止:' <<<"$body"
+		! grep -q '^検証の停止:' "$test_dir/posted-attachment-3.txt" ;;
+	esac
+done
+echo 'PASS report: 検証で止まった理由と一意で正しいきっかけ・SHA を本文と添付に残す'
 
 for shape in japanese mixed invalid; do
 	case $shape in

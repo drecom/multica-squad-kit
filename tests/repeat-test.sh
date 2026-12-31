@@ -294,3 +294,28 @@ add s2 cr $'返事の回: r2\n確認したコミット: abc1234\n❌ code: 指�
 expect '指摘の箇所がない回は数えずに行を残す' "$(findings r2)" '[.hits, .lines]' '[[],["数えなかった回: r2"]]'
 echo 'PASS repeat: 人が番号を選んだ依頼は選んだ指摘だけを数え、依頼のあとに来た結果は数えない'
 echo 'PASS repeat: 更新の前の行はそのまま数え、指摘の箇所: があれば二重にせず、どちらもない回は数えない'
+
+verify_repeat() {
+	local trigger=$1 reason=$2 url=${3:-https://github.com/demo/project/pull/7} judge
+	judge=$(squad_cli_control analyze "$history" '["L"]' null)
+	jq -n --argjson comments "$history" --argjson judge "$judge" --argjson roles "$roles" --arg trigger "$trigger" \
+		--arg reason "$reason" --arg url "$url" --argjson kinds "$SQUAD_VERIFY_RETRY" \
+		'{comments: $comments, judge: $judge, leaders: ["L"], roles: $roles,
+		  verify: {url: $url, number: 7, trigger: $trigger, reason: $reason,
+		    runs: [{id: "s", agent_id: "im", trigger_comment_id: "retry"}], kinds: ($kinds | keys)}}' |
+		squad_repeat_count
+}
+
+reset_history
+add stop L '検証が止まりました。'
+add retry L $'[@im](mention://agent/im) 検査をやり直してください。\n対象の PR: https://github.com/demo/project/pull/7\n検証のやり直し: 7 0123456789012345678901234567890123456789 no-result stop'
+add returned im '検査をやり直しました。'
+jq -e '.repeated and (.written | not)' <<<"$(verify_repeat returned no-result)" >/dev/null
+jq -e '(.repeated | not) and (.written | not)' <<<"$(verify_repeat returned unreadable-result)" >/dev/null
+jq -e '(.repeated | not) and (.written | not)' <<<"$(verify_repeat returned no-result https://github.com/demo/other/pull/7)" >/dev/null
+jq -e '.resolved == ["検証 https://github.com/demo/project/pull/7 no-result"]' <<<"$(verify_repeat returned '')" >/dev/null
+add reset L '数え直し: 同じ誤り 検証 https://github.com/demo/project/pull/7 no-result。理由: 直った（レビュー前の検証の停止が解けた）'
+add later im '検査の結果を返しました。'
+jq -e '(.repeated | not) and (.pending | not)' <<<"$(verify_repeat later no-result)" >/dev/null
+jq -e '.reply == null' <<<"$(verify_repeat '' '')" >/dev/null
+echo 'PASS repeat: 検証のやり直しへの返しを同じ PR と理由で照合し、通ったあとは連続を解く'

@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # multica-squad-kit-managed
 
+SQUAD_VERIFY_RETRY='{
+  "no-result": "検査を実行し、結果を投稿して引き継ぎに記録する",
+  "unusable-result": "新しい結果を投稿し、引き継ぎに記録する",
+  "newer-result": "検査をやり直し、新しい結果を引き継ぎに記録する",
+  "base-mismatch": "base を取り直して検査をやり直す",
+  "failed-result": "直して push し、検査をやり直す",
+  "unreadable-result": "検証の結果か引き継ぎを決まった形で書き直す",
+  "targets-mismatch": "PR の変更ファイルの一覧を読み直して検査をやり直す"
+}'
+
 read -r -d '' SQUAD_REPEAT_PY <<'SQUADREPEATPY' || true
 import json
 import re
@@ -691,6 +701,101 @@ def resets(state, round_id, facts):
             lines.append(f"数え直し: 同じ誤り {target}。理由: 直った（{CONFIRMED_BY[kind]}）")
     return lines
 
+
+VERIFY_RETRY = re.compile(r"検証のやり直し: ([1-9][0-9]*) ([0-9a-f]{40}) ([a-z-]+) ([A-Za-z0-9_-]+)")
+
+
+def verify_history(info):
+    url = info["url"].lower()
+    trigger = info["trigger"]
+    cutoff = position[trigger] if trigger and info["reason"] else len(sequence)
+    workers = {role for key, role in roles.items() if key.rsplit("-", 1)[-1] in ("implementer", "fixer")}
+    records, diagnoses, resets_at = {}, {}, {}
+    latest_pass = -1
+    prefix = f"検証 {url} "
+    for i in sequence:
+        at = position[i]
+        leader = leader_wrote(i)
+        if not leader and i not in decided:
+            continue
+        lines = lines_of(i)
+        pr = (field(i, "対象の PR:") or "").lower()
+        if at < cutoff and pr == url and rounds.get(i, {}).get("ok") and any(
+            line == "レビュー前の検証: 定義なし" or line.startswith("レビュー前の検証: 通った ") for line in lines
+        ):
+            latest_pass = at
+        for line in lines:
+            if (match := FIXED_RESET_LINE.fullmatch(line)) and match[1].startswith(prefix) and at < cutoff:
+                resets_at[match[1]] = at
+            if (match := DIAGNOSIS_LINE.fullmatch(line)) and match[2] == "同じ誤り" and match[3].startswith(prefix):
+                valid, _ = principal_review(i)
+                if valid:
+                    source = field(i, "診断のきっかけ:") or rounds[i]["prev"] or by_id[i].get("parent_id")
+                    if position.get(source, at) < at:
+                        diagnoses[i] = (match[3], source)
+        marker = [line for line in lines if line.startswith("検証のやり直し:")]
+        if not leader or len(marker) != 1 or pr != url:
+            continue
+        found = VERIFY_RETRY.fullmatch(marker[0])
+        if found is None or found[1] != str(info["number"]) or found[3] not in info["kinds"]:
+            continue
+        if position.get(found[4], at) >= at:
+            continue
+        mentioned = {role for line in lines for role in MENTION.findall(line)}
+        if len(mentioned) == 1 and mentioned <= workers:
+            records[i] = (found[3], found[4], mentioned.pop())
+
+    runs = {}
+    for run in info["runs"]:
+        runs.setdefault(run["id"], []).append(run)
+
+    def matched_run(i, request, worker):
+        comment = by_id[i]
+        candidates = runs.get(comment.get("source_task_id"), [])
+        if len(candidates) != 1 or comment.get("author_type") != "agent" or comment.get("author_id") != worker:
+            return False
+        actual = candidates[0]
+        delivered = [actual.get("trigger_comment_id"), *(actual.get("delivered_comment_ids") or []),
+                     *(actual.get("coalesced_comment_ids") or [])]
+        return actual.get("agent_id") == worker and request in delivered
+
+    def attempt(i):
+        comment = by_id[i]
+        source = comment.get("source_task_id")
+        matches = runs.get(source, [])
+        if len(matches) == 1 and comment.get("author_type") == "agent" and matches[0].get("agent_id") == comment.get("author_id"):
+            for request in reversed(records):
+                if position[request] < position[i] and matched_run(i, request, comment["author_id"]):
+                    return ("retry", request)
+        return ("comment", i)
+
+    previous = next((i for i in reversed(records) if latest_pass < position[i] < cutoff), None)
+    if previous and position[previous] <= resets_at.get(prefix + records[previous][0], -1):
+        previous = None
+    if not trigger:
+        reply = next((i for i in reversed(sequence[position[previous] + 1:])
+                      if matched_run(i, previous, records[previous][2]) and not (by_id[i].get("content") or "").startswith("/note")), None) if previous else None
+        return {"reply": reply}
+
+    identity = attempt(trigger)
+    written = (
+        any(attempt(record[1]) == identity for record in records.values())
+        or any(attempt(source) == identity for _, source in diagnoses.values())
+    )
+    active = {prefix + reason for i, (reason, _, _) in records.items()
+              if max(latest_pass, resets_at.get(prefix + reason, -1)) < position[i] < cutoff}
+    pending = {target for i, (target, _) in diagnoses.items()
+               if max(latest_pass, resets_at.get(target, -1)) < position[i] < cutoff}
+    target = prefix + info["reason"]
+    linked = previous is not None and identity == ("retry", previous)
+    repeated = linked and records[previous][0] == info["reason"] and target in active
+    return {"written": written, "pending": linked and target in pending, "repeated": repeated, "target": target,
+            "resolved": sorted(active | pending), "times": replay()[0].diagnosis_times + 1}
+
+
+if data.get("verify") is not None:
+    print(json.dumps(verify_history(data["verify"]), ensure_ascii=False))
+    sys.exit(0)
 
 state, skipped, rejected = replay()
 confirm = data.get("confirm")

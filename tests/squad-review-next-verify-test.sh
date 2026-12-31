@@ -97,3 +97,9 @@ ready
 jq --arg base "$other" '.baseRefOid = $base' "$test_dir/state.json" >"$test_dir/state-second.json"
 expect_stop '確認の間に PR が変わった'
 echo 'PASS verify: 古いコミットの結果、base の違い、head の違い、確認の間の head・base の変化は止まる'
+
+ready
+set_reply_run handoff-1
+echo '[]' >"$test_dir/pr-comments.json"
+expect_mc 6 "レビュー前の検証で止めた: 引き継ぎの結果を使えない $(url_of 9001)"$'\n'"検証の停止: handoff-1 $sha"
+expect_no_writes
