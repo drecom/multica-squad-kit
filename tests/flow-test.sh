@@ -208,3 +208,210 @@ prepare_checks
 edit "$steps" "$back_mark" ''
 checks_fail '手順の照合' '遷移: の行がありません: stage 設計 ▶'
 echo 'PASS flow: check.sh は図、decide と理由の表、手順の照合を実行し、食い違いで失敗する'
+
+(
+	reset
+	flow_repo="$test_dir/repo"
+	source "$root/tests/review-next-decide-common.sh"
+	covered="$test_dir/covered"
+	minor_head=1111111111111111111111111111111111111111
+	: >"$covered"
+
+	origin_of() {
+		local round=$1
+		squad_cli_control analyze "$(<"$test_dir/comments.json")" '["orchestrator"]' null "$round" |
+			jq -er --arg round "$round" '
+				select(.rounds[$round].ok)
+				| if any(.controls[]; .kind == "ci" and .prev == $round) then "ci"
+				  elif .rounds[$round].kind == "review" then "review"
+				  elif .rounds[$round].kind == "final" then "final_review"
+				  else empty end'
+	}
+
+	destination_of() {
+		local headline body recipients
+		IFS= read -r headline <"$test_dir/out" || return 1
+		[[ $(<"$test_dir/out") == "$headline"$'\n依頼: posted-comment' ]] || return 1
+		body=$(jq -ers 'select(length == 1) | .[0].body | strings' "$test_dir/posted.jsonl") || return 1
+		recipients=$(jq -nr --arg body "$body" '[$body | scan("mention://(?:agent|member)/[A-Za-z0-9_-]+")] | unique | join(" ")') || return 1
+		case $headline:$recipients in
+		'次の依頼: 頼み直し:mention://agent/qa')
+			grep -qxF 'コミットが合わず頼み直すロール: qa' <<<"$body" && echo review ;;
+		'次の依頼: 頼み直し:mention://agent/claude-principal')
+			grep -qxF 'コミットが合わず頼み直すロール: claude-principal' <<<"$body" &&
+				grep -qxF '見直しの種類: 最終レビュー' <<<"$body" && echo final_review ;;
+		'次の依頼: 最終レビュー:mention://agent/claude-principal')
+			grep -qxF '見直しの種類: 最終レビュー' <<<"$body" && echo final_review ;;
+		'次の依頼: 修正:mention://agent/claude-fixer')
+			grep -q '^修正の依頼: ' <<<"$body" && echo fix ;;
+		'次の依頼: 診断:mention://agent/claude-principal')
+			grep -q '^診断の依頼: ' <<<"$body" && echo review ;;
+		'次の依頼: CI の待ち:')
+			grep -Eq '^マージの前の CI の待ち: CI [0-9a-f]{40}: 実行中$' <<<"$body" && echo ci ;;
+		'次の依頼: マージの依頼:mention://member/human-1')
+			grep -q '^マージの依頼: ' <<<"$body" || return 1
+			if grep -Eq '^CI [0-9a-f]{40}: 判断が要る結果あり' <<<"$body"; then
+				grep -qF '待って。CI を再実行してからマージ' <<<"$body" && echo human_ci_decision
+			elif grep -Eq '^CI [0-9a-f]{40}: (成功|チェックなし)' <<<"$body"; then
+				echo human_merge
+			else
+				return 1
+			fi ;;
+		*) return 1 ;;
+		esac
+	}
+
+	observe_example() {
+		local transition=$1 round=$2
+		origin=$(origin_of "$round") || fail "回の工程を読めない: $transition $round"
+		run "$round"
+		destination=$(destination_of) || destination=''
+		if [[ $status != 0 || -z $destination ]]; then
+			fail "行き先を読めない: $transition（終了 $status）" \
+				"$(<"$test_dir/out")" "$(<"$test_dir/err")" "$(posted_body)"
+		fi
+		expected=$(jq -er --arg id "$transition" --arg from "$origin" '
+			.transitions[] | select(.by == "decide" and .id == $id)
+			| select((.from | if type == "array" then . else [.] end) | index($from)) | .to' "$flow_repo/common/flow.json") ||
+			fail "定義にない起点: $transition $origin"
+	}
+
+	matches_definition() { [[ $destination == "$expected" ]]; }
+
+	verify_example() {
+		local origin destination expected
+		observe_example "$@"
+		matches_definition || fail "行き先が定義と違う: $1 $origin → $destination（定義: $expected）"
+		printf '%s\t%s\n' "$1" "$origin" >>"$covered"
+	}
+
+	check_coverage() {
+		local missing
+		jq -r '.transitions[] | select(.by == "decide") | .id as $id
+			| .from | if type == "array" then .[] else . end | [$id, .] | @tsv' "$flow_repo/common/flow.json" |
+			LC_ALL=C sort >"$test_dir/required" || return 1
+		LC_ALL=C sort -u "$covered" >"$test_dir/examples" || return 1
+		missing=$(LC_ALL=C comm -23 "$test_dir/required" "$test_dir/examples") || return 1
+		if [[ -n $missing ]]; then
+			printf '見本がない遷移と起点:\n%s\n' "$missing" >&2
+			return 1
+		fi
+	}
+
+	final_reply() {
+		local round=$1
+		shift
+		final_round "$round" "$sha" round-1
+		result "$round" claude-principal "$@"
+	}
+
+	minor_change() {
+		ok_round
+		set_changed_files README.md
+		final_reply final-1 ✅ "$sha" なし
+		review_round round-2 "$minor_head" code-reviewer
+		result round-2 code-reviewer ✅ "$minor_head" なし 結果 "軽微の判定: 軽微 起点: $sha head: $minor_head 種類: コメント"
+		printf '{"headRefOid": "%s"}\n' "$minor_head" >"$test_dir/head.json"
+		printf 'コンフリクト: MERGEABLE head: %s\n' "$minor_head" >"$test_dir/conf-out"
+		printf 'CI %s: 実行中\n' "$minor_head" >"$test_dir/ciwait-out"
+	}
+
+	findings() {
+		printf '指摘の一覧: 1 件\n- 1. 修正対象: 計算。影響: 値がずれる\n\n指摘の箇所: 1 src.js:total %s\n' "$1"
+	}
+
+	keep_post() {
+		add "$1" orchestrator "$(posted_body)" "$2"
+		: >"$test_dir/posted.jsonl"
+	}
+
+	reset
+	base_round
+	result round-1 code-reviewer ✅ "$sha" なし
+	result round-1 qa ✅ "$old" なし
+	verify_example retry_review round-1
+
+	reset
+	ok_round
+	verify_example request_final_review round-1
+
+	reset
+	ok_round
+	final_reply final-1 ✅ "$old" なし
+	verify_example retry_final_review final-1
+
+	reset
+	base_round
+	result round-1 code-reviewer ❌ "$sha" なし 結果 "$(findings 新しい)"
+	first=$(jq -er 'last.id' "$test_dir/comments.json")
+	result round-1 qa ✅ "$sha" なし
+	verify_example fix_after_review round-1
+	keep_post fix-1 round-1
+	review_round round-2 "$sha" code-reviewer qa
+	result round-2 code-reviewer ❌ "$sha" なし 結果 "$(findings "同じ $first#1")"
+	result round-2 qa ✅ "$sha" なし
+	verify_example diagnose_after_review round-2
+
+	reset
+	base_round
+	all_ok round-1 "$sha" code-reviewer qa
+	final_reply final-1 ❌ "$sha" なし 結果 "$(findings 新しい)"
+	first=$(jq -er 'last.id' "$test_dir/comments.json")
+	verify_example fix_after_final_review final-1
+	keep_post fix-1 final-1
+	final_reply final-2 ❌ "$sha" なし 結果 "$(findings "同じ $first#1")"
+	verify_example diagnose_after_review final-2
+
+	reset
+	ok_round
+	add path orchestrator 'フロー: 短縮'
+	printf 'CI %s: 実行中\n' "$sha" >"$test_dir/ciwait-out"
+	verify_example ci_after_short_review round-1
+
+	reset
+	minor_change
+	verify_example ci_after_minor_change round-2
+
+	reset
+	ok_round
+	final_reply final-1 ✅ "$sha" なし
+	printf 'CI %s: 実行中\n' "$sha" >"$test_dir/ciwait-out"
+	verify_example ci_after_final_review final-1
+	keep_post ci-wait-1 final-1
+	rm "$test_dir/ciwait-out"
+	verify_example request_merge final-1
+	: >"$test_dir/posted.jsonl"
+	printf 'CI %s: 判断が要る結果あり（CANCELLED 1 件）\n' "$sha" >"$test_dir/ciwait-out"
+	verify_example request_ci_decision final-1
+
+	check_coverage
+	echo 'PASS flow: decide の出力と投稿先を遷移の定義に起点ごとに照合する'
+
+	additional='{"id": "uncovered_review", "from": "review", "to": "fix", "when": "", "by": "decide", "action": [], "diagram": false}'
+	edit_file="$flow_repo/common/flow.json"
+	jq --argjson transition "$additional" '.transitions += [$transition]' "$edit_file" >"$test_dir/with-extra.json"
+	cp "$edit_file" "$test_dir/definition.json"
+	cp "$test_dir/with-extra.json" "$edit_file"
+	if check_coverage 2>"$test_dir/err"; then fail '見本がない遷移を通した'; fi
+	grep -qxF $'uncovered_review\treview' "$test_dir/err" || fail '見本がない遷移を示さない'
+	cp "$test_dir/definition.json" "$edit_file"
+	LC_ALL=C grep -vxF $'diagnose_after_review\tfinal_review' "$covered" >"$test_dir/missing-origin"
+	cp "$test_dir/missing-origin" "$covered"
+	if check_coverage 2>"$test_dir/err"; then fail '片方の起点だけで通した'; fi
+	grep -qxF $'diagnose_after_review\tfinal_review' "$test_dir/err" || fail '見本がない起点を示さない'
+	echo 'PASS flow: 見本がない遷移と片方の起点しかない遷移は失敗する'
+
+	(
+		test_dir=${flow_repo%/repo}
+		edit "$decide" 'if skipped is not None:' 'if False:'
+		passes '軽微な変更の分岐を消して ID だけを残す'
+	)
+	cp "$flow_repo/$decide" "$test_dir/monitor/squad-review-next"
+	reset
+	minor_change
+	observe_example ci_after_minor_change round-2
+	if matches_definition; then
+		fail '軽微な変更の分岐を消して ID だけを残した見本が通った'
+	fi
+	echo 'PASS flow: 軽微な変更の分岐を消して ID だけを残すと失敗する'
+)
