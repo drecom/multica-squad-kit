@@ -37,6 +37,7 @@ ALL_RESET_LINE = re.compile(r"数え直し: 同じ誤りのすべて。理由: (
 DIAGNOSIS_RESET_LINE = re.compile(r"診断の数え直し: 人間の再開")
 DIAGNOSIS_LINE = re.compile(r"診断の依頼: ([0-9]+) 回目。失敗: (同じ誤り|同じ箇所) (.+)")
 GAP_LINE = re.compile(r"記録の欠け: フェーズ ([0-9]+)(?:[ \t].*)?")
+REWORK_PHASES = re.compile(r"[0-9]+(?:、[0-9]+)*")
 APPROVED_LINE = "設計の確認: 通った"
 PASSED_TEST_HEAD = "通ったテスト: "
 FAILED_TEST_HEAD = "失敗したテスト: "
@@ -95,6 +96,20 @@ def lines_of(i):
 
 def field(i, prefix):
     return review_result_field(lines_of(i), prefix)
+
+
+def leader_wrote(i):
+    return by_id[i].get("author_type") == "agent" and by_id[i].get("author_id") in leaders and i not in result_ids
+
+
+def rework_phases(i):
+    value = field(i, "組み直し:") or ""
+    if not value.startswith("フェーズ ") or not REWORK_PHASES.fullmatch(phases := value.removeprefix("フェーズ ")):
+        return []
+    requested = {role for line in lines_of(i) for role in MENTION.findall(line)}
+    if any(role in requested and key.rsplit("-", 1)[-1] in ("implementer", "fixer") for key, role in roles.items()):
+        return phases.split("、")
+    return []
 
 
 def viewpoint_of(role_id):
@@ -322,8 +337,7 @@ def replay():
         counting = [line for line in lines if line.startswith(COUNT_HEADS)]
         if not counting:
             continue
-        comment = by_id[i]
-        leader = comment.get("author_type") == "agent" and comment.get("author_id") in leaders and i not in result_ids
+        leader = leader_wrote(i)
         if not leader and i not in decided:
             rejected += [{"id": i, "line": line, "reason": "作者がリーダーでも、前の回を決める実行のロールでもない"} for line in counting]
             continue
@@ -334,20 +348,22 @@ def replay():
                 state.reset_all(match[1] == "人間の再開")
             elif DIAGNOSIS_RESET_LINE.fullmatch(line):
                 state.diagnosis_times = 0
-        if leader and APPROVED_LINE in counting:
+        if leader and any(line == APPROVED_LINE or line.startswith(APPROVED_LINE + " ") for line in counting):
             state.gaps.clear()
+        gaps = set()
         for line in counting:
             if match := DIAGNOSIS_LINE.fullmatch(line):
                 state.diagnosis_times = max(state.diagnosis_times, int(match[1]))
                 state.pending.add((match[2], match[3]))
                 if match[2] == "同じ誤り":
                     state.fixed_at[match[3]] = position[i]
-            elif match := GAP_LINE.fullmatch(line):
-                target = RECORD_TARGET + match[1]
-                state.gaps[target] = state.gaps.get(target, 0) + 1
+            elif leader and (match := GAP_LINE.fullmatch(line)) and match[1] in rework_phases(i):
+                gaps.add(RECORD_TARGET + match[1])
             elif match := FIRST_LINE.fullmatch(line):
                 state.occurred.add(match[1])
                 state.fixed_at[match[1]] = position[i]
+        for target in gaps:
+            state.gaps[target] = state.gaps.get(target, 0) + 1
         names, unnamed = {}, False
         if any(line.startswith(FIX_HEAD) for line in counting):
             state.fix_requests += 1
@@ -415,7 +431,8 @@ def record_hit(state, phase):
     target = f"{RECORD_TARGET}{phase}"
     count = state.gaps.get(target, 0) + 1
     if ("同じ誤り", target) in state.pending:
-        return hit("組み直しの記録の欠け", target, count, AFTER_PENDING, [])
+        count = state.errors.get(target, 1) + 1
+        return hit("組み直しの記録の欠け", target, count, AFTER_PENDING, [f"同じ誤り: {target} {count} 回目"])
     lines = [f"記録の欠け: フェーズ {phase}"] if count == 1 else []
     return hit("組み直しの記録の欠け", target, count, destination("組み直しの記録の欠け", count), lines)
 
@@ -452,6 +469,100 @@ def failure_hit(state, failure):
     if kind == "commit":
         return commit_hit(state, name)
     return other_hit(state, {"conflict": "コンフリクト", "ci": f"CI の {name}", "test": f"テスト {name}", "run": f"実行 {name}"}[kind])
+
+
+def principal_review(i):
+    entry = rounds[i]
+    principals = {roles[key] for key in ("claude-principal", "codex-principal") if key in roles}
+    if not entry["ok"] or entry["kind"] not in ("design", "diagnosis"):
+        return False, None
+    waited = [role for role in entry["waited"] if role in principals]
+    if not waited:
+        return False, None
+    replies = []
+    for role in waited:
+        candidates = [j for j in results.get((i, role), []) if position[j] > position[i]]
+        if not candidates:
+            return True, None
+        reply = candidates[-1]
+        result = parse_result(lines_of(reply), i)
+        if result is None or not review_result_matches_commit(result, field(i, "確認するコミット:")):
+            return True, None
+        replies.append(reply)
+    return True, replies[-1]
+
+
+def fix_target(number):
+    return f"修正の依頼の回数（{number} 回目）"
+
+
+def diagnosis_target(found):
+    kind = "同じ箇所" if found["kind"] == "同じ箇所" else "同じ誤り"
+    return kind, found["target"]
+
+
+def manual_destinations(trigger, number, hits, with_fix):
+    wanted = {diagnosis_target(found) for found in hits} | {("同じ誤り", fix_target(number))}
+    handled = {}
+    reviewed = False
+    for i in sequence[position[trigger] + 1:]:
+        if not leader_wrote(i) and i not in decided:
+            continue
+        if (field(i, "診断のきっかけ:") or rounds[i]["prev"] or by_id[i].get("parent_id")) != trigger:
+            continue
+        valid, reply = principal_review(i)
+        if not valid:
+            continue
+        diagnosed = [(m[2], m[3]) for line in lines_of(i)
+                     if (m := DIAGNOSIS_LINE.fullmatch(line)) and (m[2], m[3]) in wanted]
+        if diagnosed:
+            role = field(reply, "直すロール:") if reply else None
+            if reply and (field(reply, "診断:") != "直せる" or role not in ("修正のロール", "設計のロール")):
+                role = ""
+            handled.update(dict.fromkeys(diagnosed, role))
+        if rounds[i]["kind"] == "design":
+            reviewed |= reply is not None
+
+    if None in handled.values():
+        return None, [], with_fix, [], "書き済み"
+    if "" in handled.values():
+        return None, [], with_fix, [], "診断の直すロールを確認する"
+
+    remaining = []
+    for found in hits:
+        kind, target = diagnosis_target(found)
+        role = handled.get((kind, target))
+        if role == "設計のロール":
+            continue
+        if role == "修正のロール":
+            count = 3 if kind == "同じ箇所" else 1
+            found = hit(found["kind"], target, count, FIRST_FAILURE, [f"{kind}: {target} {count} 回目"])
+        elif reviewed and found["destination"] == "見直し":
+            found = {**found, "destination": FIRST_FAILURE}
+        if target.startswith(RECORD_TARGET) and found["destination"] == FIRST_FAILURE:
+            with_fix = True
+            found["lines"] = found["lines"] + [f"組み直し: フェーズ {target.removeprefix(RECORD_TARGET)}"]
+        remaining.append(found)
+
+    next_fix = fix_destination(number, important) if with_fix else None
+    fix_lines = []
+    fixed_role = handled.get(("同じ誤り", fix_target(number)))
+    if fixed_role or (next_fix == "見直し" and reviewed):
+        next_fix = None
+    if next_fix == "リーダー":
+        if important:
+            next_fix = "診断"
+        elif any(leader_wrote(i) and field(i, "手戻りの見直し:") for i in sequence):
+            next_fix = None
+        elif any(rounds[i]["kind"] == "design" and not field(i, "診断の依頼:") and principal_review(i)[1]
+                 for i in sequence):
+            next_fix = None
+            fix_lines.append("手戻りの見直し: 頼まない。兆候: 修正の依頼が 4 回目。理由: 最上位の見直しの結果がある")
+        else:
+            next_fix = "見直し"
+    if handled and not remaining and fixed_role != "修正のロール":
+        return next_fix, remaining, with_fix, fix_lines, "修正の依頼は要らない"
+    return next_fix, remaining, with_fix, fix_lines, None
 
 
 def group_of(role_id):
@@ -535,17 +646,24 @@ else:
     notes = []
 hits += [failure_hit(state, failure) for failure in current.get("failures") or []]
 number = state.fix_requests + 1
+next_fix = fix_destination(number, important)
+manual = {}
+if trigger := current.get("trigger"):
+    next_fix, hits, with_fix, fix_lines, stop = manual_destinations(trigger, number, hits, current["with_fix"])
+    notes += fix_lines
+    manual = {"with_fix": with_fix, "stop": stop}
 print(json.dumps({
     "errors": state.errors,
     "places": state.places,
     "pending": sorted(map(list, state.pending)),
     "diagnosis_times": state.diagnosis_times,
     "fix_requests": state.fix_requests,
-    "fix": {"number": number, "destination": fix_destination(number, important)},
+    "fix": {"number": number, "destination": next_fix},
     "hits": hits,
     "lines": [line for found in hits for line in found["lines"]] + notes,
     "skipped": skipped,
     "rejected": rejected,
+    **manual,
 }, ensure_ascii=False, sort_keys=True))
 SQUADREPEATPY
 

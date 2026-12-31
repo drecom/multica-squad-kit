@@ -7,7 +7,7 @@ source "$root/common/monitor/squad-cli-lib"
 source "$root/common/monitor/squad-repeat-lib"
 export SQUAD_CLI_VIEWPOINTS='{}'
 
-roles='{"claude-code-reviewer":"cr","qa":"qa"}'
+roles='{"claude-code-reviewer":"cr","qa":"qa","claude-implementer":"im"}'
 history='[]'
 seq=0
 important=false
@@ -198,11 +198,13 @@ echo 'PASS repeat: 設計のやり直しは検証待ちを残し、人間の再�
 reset_history
 expect '記録の欠け 1' "$(failures record 2)" "$hits" '[["組み直しの記録の欠け","組み直しの記録 フェーズ 2",1,"記録の欠けの頼み直し"]]'
 expect '記録の欠け 1 の行' "$(failures record 2)" '.lines' '["記録の欠け: フェーズ 2"]'
-add g1 L '記録の欠け: フェーズ 2 作業の記録'
+add note L '記録の欠け: フェーズ 2 作業の記録'
+expect '依頼にない欠けは数えない' "$(failures record 2)" '[.hits[].count]' '[1]'
+add g1 L $'[@im](mention://agent/im) 組み直してください。\n組み直し: フェーズ 2\n記録の欠け: フェーズ 2 作業の記録\n記録の欠け: フェーズ 2 戻りの記録'
 expect '記録の欠け 2' "$(failures record 2)" "$hits" '[["組み直しの記録の欠け","組み直しの記録 フェーズ 2",2,"診断"]]'
 expect '記録の欠けは同じ誤りに数えない' '{}' '.errors' '{}'
 expect '記録の欠けはフェーズごと' "$(failures record 3)" '[.hits[].count]' '[1]'
-add a1 L '設計の確認: 通った'
+add a1 L '設計の確認: 通った claude-principal abcdef123456'
 expect '設計の確認のあとは数え直す' "$(failures record 2)" '[.hits[].count]' '[1]'
 add d1 L $'診断の依頼: 1 回目。失敗: 同じ誤り 組み直しの記録 フェーズ 2'
 expect '記録の欠けの検証待ち' "$(failures record 2)" '[.hits[].destination]' '["見直し"]'
