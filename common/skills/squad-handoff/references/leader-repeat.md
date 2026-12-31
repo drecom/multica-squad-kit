@@ -2,7 +2,7 @@
 
 ## 同じ誤りや差し戻しが続くとき
 
-失敗の原因は、分かったことと確認した方法を依頼に書く。組み直しの記録は [leader-request.md](leader-request.md#記録の判定)で扱う。
+失敗の原因は、分かったことと確認した方法を依頼に書く。原因が確認できなかったときは、確認した方法を添えて「未確認」と書く。組み直しの記録は [leader-request.md](leader-request.md#記録の判定)で扱う。
 
 ### 続く失敗の扱い
 
@@ -13,7 +13,7 @@
 - 依頼への返しに `失敗したテスト:` か `通ったテスト:` があれば、`squad-review-next failure <タスク> <返しのコメントの ID> --kind test` を実行する。CI と手元では同じテスト名を使う。
   遷移: request_diagnosis
 
-区切りの続きの失敗は [leader-run-cut.md](leader-run-cut.md)、レビューの返事の失敗や取り消しは [leader-review-request.md](leader-review-request.md) に従う。使用上限・認証・権限・未記入は元の手順で扱う。
+区切りの続きの失敗は [leader-run-cut.md](leader-run-cut.md)、レビューの返事の失敗や取り消しは [leader-review-request.md](leader-review-request.md) に従う。使用上限・認証・`squad-preflight`・権限・未記入は元の手順で扱う。これらが 2 回続いたときは、原因と対策を添えて、致命的な問題（進められない）で止まる。
 
 ### 結果の読み方
 
