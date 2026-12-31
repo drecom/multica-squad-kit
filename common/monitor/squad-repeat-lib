@@ -50,6 +50,7 @@ CONFIRMED_BY = {
 MENTION = re.compile(r"mention://agent/([0-9A-Za-z_-]+)")
 FIX_HEAD = "修正の依頼:"
 TARGETS_HEAD = "直す指摘:"
+DIFF_HEAD = "戻す差:"
 RETRY_HEAD = "コミットが合わず頼み直すロール:"
 NUMBERED_ITEM = re.compile(r"- (\S+) ([0-9]+)[.．].*（結果: \[([^\]\s]+)\]")
 COUNT_HEADS = ("同じ誤り:", "同じ箇所:", "直す失敗:", "数え直し:", "診断の数え直し:", "診断の依頼:", "記録の欠け:", FIX_HEAD, APPROVED_LINE)
@@ -301,7 +302,15 @@ def requested_roles(i):
     return {roles.get(key, key) for key in keys}
 
 
+def chosen_target(ref, number):
+    answered = field(ref, "返事の回:")
+    result = parse_result(lines_of(ref), answered) if answered else None
+    return bool(result and result["mark"] == "ng" and number in fix_targets(ref, "ng"))
+
+
 def requested_findings(state, i, skipped):
+    if field(i, DIFF_HEAD) is not None:
+        return []
     lines = lines_of(i)
     listed = field(i, TARGETS_HEAD)
     errors = [match for line in lines if (match := ERROR_LINE.fullmatch(line))]
@@ -317,9 +326,7 @@ def requested_findings(state, i, skipped):
             match = NUMBERED_ITEM.match(line.strip())
             if match and match[3] in result_ids:
                 chosen.append((match[3], int(match[2])))
-        return [(ref, number) for ref, number in chosen
-                if (field(ref, "返事の回:") and (result := parse_result(lines_of(ref), field(ref, "返事の回:")))
-                    and result["mark"] == "ng" and number in fix_targets(ref, "ng") and not place_problem(ref))]
+        return [(ref, number) for ref, number in chosen if chosen_target(ref, number) and not place_problem(ref)]
     if previous is None:
         earlier = [r for r in review_rounds() if position[r] < position[i]]
         previous = earlier[-1] if earlier else None
@@ -401,9 +408,7 @@ def hit(kind, target, count, where, lines):
     return {"kind": kind, "target": target, "count": count, "destination": where, "lines": lines}
 
 
-def finding_hits(state, round_id):
-    allowed = current.get("roles")
-    findings, problems = failed_findings(round_id, None if allowed is None else {roles.get(key, key) for key in allowed})
+def classified_hits(state, findings):
     names, unnamed = classify(state, findings)
     hits = []
     for name, entry in sorted(names.items()):
@@ -421,10 +426,36 @@ def finding_hits(state, round_id):
             if where == "種類単位の修正":
                 lines.append(f"頼む範囲: 種類単位（{name}）")
             hits.append(hit("同じ箇所", name, count, where, lines))
+    return hits, unnamed
+
+
+def finding_hits(state, round_id):
+    allowed = current.get("roles")
+    findings, problems = failed_findings(round_id, None if allowed is None else {roles.get(key, key) for key in allowed})
+    hits, unnamed = classified_hits(state, findings)
     skipped = [{"round": round_id, "reason": problem} for problem in problems]
     if unnamed:
         skipped.append({"round": round_id, "reason": "指摘の箇所: の行がない"})
     return hits, skipped
+
+
+def item_hits(state, items):
+    squad = set(roles.values()) - leaders
+    findings, skipped = [], []
+    for ref, number in dict.fromkeys((ref, number) for ref, number in items):
+        if ref not in result_ids or by_id[ref].get("author_id") not in squad or number not in numbered_findings(ref):
+            return None, [], f"{ref}#{number}"
+        if not chosen_target(ref, number):
+            continue
+        problem = place_problem(ref)
+        if problem:
+            skipped.append({"round": field(ref, "返事の回:"), "reason": f"{ref}: {problem}"})
+            continue
+        if (ref, number) not in state.sent and number not in places(ref):
+            skipped.append({"round": field(ref, "返事の回:"), "reason": "指摘の箇所: の行がない"})
+        findings.append((ref, number))
+    hits, _ = classified_hits(state, findings)
+    return hits, skipped, None
 
 
 def record_hit(state, phase):
@@ -637,13 +668,16 @@ confirm = data.get("confirm")
 if confirm is not None:
     print(json.dumps({"resets": resets(state, confirm["round"], confirm)}, ensure_ascii=False))
     sys.exit(0)
-hits = []
-if current.get("findings"):
+hits, missing = [], []
+if current.get("items") is not None:
+    hits, missing, unknown = item_hits(state, current["items"])
+    if unknown:
+        print(json.dumps({"unknown": unknown}, ensure_ascii=False))
+        sys.exit(0)
+elif current.get("findings"):
     hits, missing = finding_hits(state, current["round"])
-    skipped += missing
-    notes = [f"数えなかった回: {current['round']}"] if missing else []
-else:
-    notes = []
+skipped += missing
+notes = [f"数えなかった回: {answered}" for answered in dict.fromkeys(entry["round"] for entry in missing)]
 hits += [failure_hit(state, failure) for failure in current.get("failures") or []]
 number = state.fix_requests + 1
 next_fix = fix_destination(number, important)

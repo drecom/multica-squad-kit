@@ -145,6 +145,8 @@ case "${1-} ${2-} ${3-}" in
 		exit 1
 	fi
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
+	attached=$(jq -r 'index("--attachment") as $i | if $i == null then empty else .[$i+1] end' <<<"$args")
+	[[ -z $attached ]] || cp "$attached" "$dir/posted-evidence.txt"
 	posted_id=posted-comment
 	if [[ -f $dir/report-author ]]; then
 		count=$(jq -s length "$dir/posted.jsonl")
