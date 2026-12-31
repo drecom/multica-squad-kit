@@ -406,6 +406,16 @@ squad_cli_contracts() {
             "nullable": true
           },
           {
+            "path": "started_at",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "work_dir",
+            "class": "optional",
+            "nullable": true
+          },
+          {
             "path": "attribution.evidence.kind",
             "class": "optional",
             "nullable": true
@@ -443,6 +453,24 @@ squad_cli_contracts() {
         {
           "name": "failure_reason-absent",
           "where": ". | has(\"failure_reason\") | not"
+        },
+        {
+          "name": "started_at-present",
+          "where": "has(\"started_at\")"
+        },
+        {
+          "name": "started_at-absent",
+          "where": "has(\"started_at\") | not",
+          "unavailable": "採取した実行には開始時刻の欄がある。欄のない応答は、契約の最小の応答で確認する。"
+        },
+        {
+          "name": "work_dir-present",
+          "where": "has(\"work_dir\")"
+        },
+        {
+          "name": "work_dir-absent",
+          "where": "has(\"work_dir\") | not",
+          "unavailable": "採取した実行には作業ディレクトリの欄がある。欄がない場合は PR 作成前の診断のテストで確認する。"
         },
         {
           "name": "attribution.evidence.kind-absent",

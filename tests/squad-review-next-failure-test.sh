@@ -181,6 +181,117 @@ failure ask-1 --kind run
 expect_uncounted 'きっかけの依頼に、失敗した実行がない'
 echo 'PASS failure: 同じ実行の失敗の再発は診断の依頼が出て、使用上限・認証・理由なし・区切りの続きの失敗は数えない'
 
+make_checkout() {
+	local path=$1 branch=$2 origin=$3
+	git init --quiet -b "$branch" "$path"
+	git -C "$path" remote add origin "$origin"
+	git -C "$path" -c user.name=Fixture -c user.email=fixture@example.com commit --allow-empty -qm "$branch"
+}
+
+pre_pr_run() {
+	local failed_dir=$1 second_dir=${2-}
+	reset
+	base_round
+	history '直す失敗: 実行 timeout'
+	if [[ -n $second_dir ]]; then
+		add ask-1 orchestrator "$(mention claude-implementer) $(mention codex-implementer) テストを実行してください。" ""
+	else
+		asked
+	fi
+	role_run run-1 claude-implementer ask-1 failed
+	fail_run timeout
+	jq 'del(.metadata.pr_url, .metadata.branch)' "$test_dir/issue.json" >"$test_dir/issue.new"
+	mv "$test_dir/issue.new" "$test_dir/issue.json"
+	jq --arg failed "$failed_dir" --arg leader "$leader_dir" --arg second "$second_dir" '
+		(.[0] | .started_at = .created_at) as $failed_run
+		| [(if $failed == "" then $failed_run | del(.work_dir) else $failed_run + {work_dir: $failed} end),
+			($failed_run + {id: "leader-run", kind: "direct", agent_id: "orchestrator", status: "running",
+				created_at: "2026-11-10T12:29:00Z", started_at: "2026-11-10T12:30:00.000000001Z", work_dir: $leader}
+				| del(.trigger_comment_id, .failure_reason)),
+			($failed_run + {id: "queued-run", kind: "direct", agent_id: "orchestrator", status: "queued",
+				created_at: "2026-11-10T12:31:00Z", started_at: null, work_dir: $failed}
+				| del(.trigger_comment_id, .failure_reason)),
+			(if $second == "" then empty else $failed_run + {id: "run-2", agent_id: "codex-implementer", work_dir: $second} end)]' \
+		"$test_dir/runs.json" >"$test_dir/runs.new"
+	mv "$test_dir/runs.new" "$test_dir/runs.json"
+}
+
+failed_dir=$test_dir/failed-work
+leader_dir=$test_dir/leader-work
+make_checkout "$failed_dir/project" phase-work git@github.com:demo/project.git
+make_checkout "$leader_dir/project" leader-work https://github.com/demo/project.git
+failed_sha=$(git -C "$failed_dir/project" rev-parse HEAD)
+[[ $failed_sha != "$(git -C "$leader_dir/project" rev-parse HEAD)" ]] || fail '作業ツリーの head が同じ見本になっている'
+
+pre_pr_run "$failed_dir"
+set_metadata branch phase-work
+failure ask-1 --kind run
+(sha=$failed_sha; expect_diagnosis ask-1 '実行 timeout')
+grep -qxF '失敗した実行: run-1' "$test_dir/posted-evidence.txt" || fail '診断の根拠に失敗した実行がない'
+grep -qxF '失敗した実行のブランチ: phase-work' "$test_dir/posted-evidence.txt" || fail '診断の根拠にブランチがない'
+[[ ! -s $test_dir/calls-gh.jsonl ]] || fail 'PR 作成前の診断で GitHub を読んでいる'
+add posted-comment orchestrator "$(posted_body)" ask-1
+mv "$failed_dir/project" "$test_dir/replay-project"
+: >"$test_dir/watch-calls"
+failure ask-1 --kind run
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "診断を依頼済みの実行を照合できない: $(<"$test_dir/out")"
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail '診断の依頼が重なっている'
+expect_no_calls watch-calls
+mv "$test_dir/replay-project" "$failed_dir/project"
+
+second_dir=$test_dir/second-work
+git clone -q "$failed_dir/project" "$second_dir/project"
+git -C "$second_dir/project" remote set-url origin https://github.com/demo/project.git
+pre_pr_run "$failed_dir" "$second_dir"
+failure ask-1 --kind run
+(sha=$failed_sha; expect_diagnosis ask-1 '実行 timeout')
+grep -qxF '失敗した実行: run-1' "$test_dir/posted-evidence.txt" || fail '診断の根拠に 1 件目の失敗した実行がない'
+grep -qxF '失敗した実行: run-2' "$test_dir/posted-evidence.txt" || fail '診断の根拠に 2 件目の失敗した実行がない'
+
+pre_pr_run ''
+failure ask-1 --kind run
+expect_leader '記録に work_dir がない'
+pre_pr_run "$test_dir/absent-work"
+failure ask-1 --kind run
+expect_leader 'work_dir がこのホストにない'
+mkdir -p "$test_dir/empty-work"
+pre_pr_run "$test_dir/empty-work"
+failure ask-1 --kind run
+expect_leader 'repository と合う checkout がない'
+pre_pr_run "$leader_dir"
+failure ask-1 --kind run
+expect_leader '同じ work_dir で後の実行が始まっている'
+pre_pr_run "$failed_dir"
+set_metadata branch leader-work
+failure ask-1 --kind run
+expect_leader 'metadata の branch と違う'
+pre_pr_run "$failed_dir"
+make_checkout "$failed_dir/second" another ssh://git@github.com/demo/project.git
+failure ask-1 --kind run
+expect_leader '2 つ以上ある'
+mv "$failed_dir/second" "$test_dir/second"
+pre_pr_run "$failed_dir"
+set_metadata pr_link_pending "$pr_url"
+failure ask-1 --kind run
+expect_diagnosis ask-1 '実行 timeout'
+pre_pr_run "$failed_dir"
+jq --arg url "$pr_url" '.pull_requests = [{html_url: $url}]' "$test_dir/issue-pull-requests.json" >"$test_dir/issue-pull-requests.new"
+mv "$test_dir/issue-pull-requests.new" "$test_dir/issue-pull-requests.json"
+printf 'null\n' >"$test_dir/checks.json"
+failure ask-1 --kind run
+expect_status 1
+expect_nothing_written
+grep -qF 'PR の CI の結果を読めない' "$test_dir/err" || fail 'PR を読めない理由がない'
+pre_pr_run "$failed_dir"
+printf '%s\n' "$failed_dir/project" >"$test_dir/watch-move-head"
+failure ask-1 --kind run
+expect_status 3
+[[ ! -s $test_dir/posted.jsonl ]] || fail 'head が変わった作業ツリーの診断を投稿している'
+grep -qF 'head が投稿の前に変わった' "$test_dir/out" || fail "head が変わった理由がない: $(<"$test_dir/out")"
+grep -qxF 'unwatch test-issue' "$test_dir/watch-calls" || fail '投稿しなかった診断の監視を取り消していない'
+echo 'PASS failure: PR 作成前は失敗した実行の checkout を診断し、作業ツリーや PR を確定できない場合は投稿しない'
+
 conflict_case '直す失敗: コンフリクト'
 add history-after orchestrator '同じ誤り: コンフリクト 1 回目' ""
 : >"$test_dir/posted.jsonl"

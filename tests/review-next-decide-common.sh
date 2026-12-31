@@ -22,6 +22,9 @@ cat >"$test_dir/monitor/squad-review-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/watch-calls"
+if [[ $1 == watch && -f $dir/watch-move-head ]]; then
+	git -C "$(<"$dir/watch-move-head")" -c user.name=Fixture -c user.email=fixture@example.com commit --allow-empty -qm 'Advance checkout' || exit 1
+fi
 exit "$(<"$dir/watch-status")"
 EOF
 
@@ -108,10 +111,13 @@ stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" review-wait "$dir" m
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'issue get test-issue')
-	jq 'del(.metadata.ci_wait_head)' "$dir/issue.json" >"$dir/issue-checked.json"
+	jq 'del(.metadata.ci_wait_head, .metadata.pr_link_pending)' "$dir/issue.json" >"$dir/issue-checked.json"
 	stub emit issue-get "$dir/issue-checked.json" >/dev/null
 	cat "$dir/issue.json" ;;
 'issue label list') stub emit issue-labels "$dir/issue-labels.json" ;;
+'issue pull-requests test-issue')
+	stub record issue-pull-requests
+	cat "$dir/issue-pull-requests.json" ;;
 'label list --output') stub emit label-list "$dir/labels.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
@@ -298,6 +304,7 @@ reset() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/calls-gh.jsonl"
 	: >"$test_dir/watch-calls"
+	rm -f "$test_dir/watch-move-head"
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/rejected.jsonl"
 	rm -f "${test_dir:?}/reject-add"
@@ -337,6 +344,7 @@ reset() {
 	echo 0 >"$test_dir/diagnosis-pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
+	fixture issue-pull-requests >"$test_dir/issue-pull-requests.json"
 	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
 	fixture gh-pr-branch-state >"$test_dir/branch-state.json"
 	fixture gh-viewer >"$test_dir/viewer.json"

@@ -2156,6 +2156,7 @@ exec 4>&1
 STOP_REPLIES=''
 DIAG_WAIT_AGENT=''
 DIAG_TRIGGER=''
+DIAG_RUN_CHECKOUT=''
 RESET_LINES=''
 stop_leader() {
 	local reason=${1//$'\n'/ } overlap=${2-}
@@ -3447,6 +3448,10 @@ diagnose() (
 	fi
 
 	"$script_dir/squad-review-wait" watch "$issue" "$parent" ${DIAG_WAIT_AGENT:+--agent-id "$DIAG_WAIT_AGENT"} "$id" >/dev/null || { rm -f -- "$body"; dgfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'; }
+	if [[ -n $DIAG_RUN_CHECKOUT ]] && ! out=$(recheck_failed_run_checkout "$issue" "$DIAG_RUN_CHECKOUT"); then
+		"$script_dir/squad-review-wait" unwatch "$issue" >/dev/null 2>&1 || true
+		stop_leader "$out"
+	fi
 	status=0
 	out=$(post_comment_id "$issue" "$parent" "$body" ${post_args[@]+"${post_args[@]}"}) || status=$?
 	if ((status != 0)); then
@@ -3497,7 +3502,7 @@ failure_command() {
 	local issue=$1 trigger=$2 kind=$3 items=$4 post_parent work task roster leader principals marked author run_cut
 	local round_arg='' res='' current='' review_roles='[]' origin_lines='' PR_URL=''
 	local ci_monitor ci_monitor_status=0 squad_status=0 status=0 out names='[]' commit='' id state run repeat design argv held fresh
-	local with_fix=true records='[]' resets=''
+	local with_fix=true records='[]' resets='' run_failures='[]' run_ids notes head_task DIAG_RUN_CHECKOUT=''
 	if [[ -n $REPLY_PARENT ]]; then
 		post_parent=$REPLY_PARENT
 		squad_cli_reply_parent "$issue" "$post_parent" || exit $?
@@ -3640,8 +3645,9 @@ failure_command() {
 					| if $reason == "agent_error.provider_quota_limit" or (.error | limit_error) != null then {skip: "使用上限"}
 					elif $reason == "agent_error.provider_auth_or_access" then {skip: "認証・権限"}
 					elif $reason == "" then {skip: "失敗の理由の記録がない"}
-					else {name: $reason} end]' "$work/runs.json"
+					else {name: $reason, id: .id} end]' "$work/runs.json"
 		) || dfail '実行の記録を読めない'
+		run_failures=$out
 		names=$(jq -c '[.[].name // empty] | unique' <<<"$out") || dfail '実行の記録を読めない'
 		[[ $(jq length <<<"$names") != 0 ]] || stop_leader "数えない（$(jq -r '[.[].skip // empty] | unique | join("、")' <<<"$out")）"
 		;;
@@ -3699,11 +3705,26 @@ failure_command() {
 		else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
 	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'
 	if [[ -n $argv ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
+		notes=$(diagnosis_notes "$repeat" "$review_roles") || dfail '診断の根拠を組めない'
 		if [[ -z $commit ]]; then
-			failure_head "$task"
-			commit=$HEAD_SHA
+			head_task=$task
+			if [[ $kind == run ]]; then
+				head_task=$(run_pr_task "$issue" "$task") || stop_leader "$head_task"
+			fi
+			if [[ $kind == run ]] && pr_missing "$head_task"; then
+				run_ids=$(jq -c --argjson failures "$run_failures" '
+					[.hits[] | select(.destination == "診断") | .target] as $targets
+					| [$failures[] | select(.name != null and ("実行 " + .name | IN($targets[]))) | .id] | unique' <<<"$repeat") \
+					|| dfail '診断する実行を読めない'
+				DIAG_RUN_CHECKOUT=$(failed_run_checkout "$head_task" "$run_ids" <"$work/runs.json") || stop_leader "$DIAG_RUN_CHECKOUT"
+				commit=$(jq -er .head <<<"$DIAG_RUN_CHECKOUT") || dfail '失敗した実行の head を読めない'
+				notes+=$'\n\n'$(jq -r '.checkouts[] | "失敗した実行: \(.id)\n失敗した実行のブランチ: \(.branch)"' <<<"$DIAG_RUN_CHECKOUT")
+			else
+				failure_head "$head_task"
+				commit=$HEAD_SHA
+			fi
 		fi
-		diagnosis_evidence "$work/comments.json" "$trigger" "$argv" "$(diagnosis_notes "$repeat" "$review_roles")" "$items" >"$work/diagnosis-evidence" || dfail '診断の根拠を組めない'
+		diagnosis_evidence "$work/comments.json" "$trigger" "$argv" "$notes" "$items" >"$work/diagnosis-evidence" || dfail '診断の根拠を組めない'
 		local -a args=()
 		while IFS= read -r id; do
 			args+=("$id")
@@ -3768,6 +3789,152 @@ manual_written() {
 					else . == "戻す差: \($id)" end))' "$work/comments.json" >/dev/null || status=$?
 	[[ $status == 0 || $status == 1 ]] || dfail '修正の依頼を照合できない'
 	return "$status"
+}
+
+pr_missing() {
+	jq -e '.metadata.pr_url == null or .metadata.pr_url == ""' <<<"$1" >/dev/null
+}
+
+run_pr_task() {
+	local issue=$1 task=$2 prs
+	if ! pr_missing "$task"; then
+		printf '%s\n' "$task"
+		return 0
+	fi
+	prs=$(squad_cli_read issue-pull-requests "$issue") || { echo '紐付いた PR の一覧を読めない'; return 1; }
+	jq -ce --argjson prs "$prs" '
+		([$prs.pull_requests[].html_url] + [.metadata.pr_link_pending | select(. != null and . != "")] | unique) as $urls
+		| if ($urls | length) == 0 then .
+		  elif ($urls | length) == 1 and ($urls[0] | type == "string" and length > 0) then .metadata.pr_url = $urls[0]
+		  else error("multiple pull requests") end' <<<"$task" 2>/dev/null \
+		|| { echo '失敗した実行のタスクの PR を 1 件に決められない'; return 1; }
+}
+
+failed_run_checkout() {
+	local task=$1 ids=$2 metadata
+	metadata=$(jq -c .metadata <<<"$task") || return 1
+	python3 -I -c '
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+
+def stop(reason):
+    print(reason)
+    sys.exit(3)
+
+
+def work_directory(value):
+    if isinstance(value, str) and Path(value).is_absolute():
+        try:
+            return Path(value).resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            pass
+    return None
+
+
+def started_at(run):
+    value = run.get("started_at") or run["created_at"]
+    whole, fraction, zone = re.fullmatch(
+        r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})", value
+    ).groups()
+    return (datetime.fromisoformat(whole + zone.replace("Z", "+00:00")), Decimal(fraction or "0"))
+
+
+git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
+def git(path, *args):
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), *args], env=git_env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", check=True
+        )
+        return result.stdout.removesuffix("\n")
+    except (OSError, UnicodeError, subprocess.CalledProcessError):
+        return ""
+
+
+def checkout_of(run_id, runs, repository, expected_branch):
+    failed = [run for run in runs if run["id"] == run_id]
+    if len(failed) != 1 or failed[0]["status"] != "failed" or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        stop("診断する失敗の実行の記録を 1 件に決められない")
+    failed = failed[0]
+    value = failed.get("work_dir")
+    if not value:
+        stop("失敗した実行の記録に work_dir がない")
+    directory = work_directory(value)
+    if directory is None or not directory.is_dir():
+        stop("失敗した実行の work_dir がこのホストにない、または読めない")
+
+    try:
+        started = started_at(failed)
+        for run in runs:
+            if run["id"] == run_id:
+                continue
+            if not run.get("started_at") and run["status"] not in {"running", "completed", "failed"}:
+                continue
+            other = run.get("work_dir")
+            if (other == value or work_directory(other) == directory) and started_at(run) > started:
+                stop("失敗した実行と同じ work_dir で後の実行が始まっている")
+    except (AttributeError, TypeError, ValueError):
+        stop("同じ work_dir の実行の開始時刻を読めない")
+
+    matches = []
+    try:
+        for child in directory.iterdir():
+            if child.is_symlink() or not child.is_dir() or git(child, "rev-parse", "--show-toplevel") != str(child):
+                continue
+            origin = re.fullmatch(origin_pattern, git(child, "config", "--local", "--get-all", "remote.origin.url"))
+            if origin and origin[1].removesuffix(".git").lower() == repository.lower():
+                matches.append(child)
+    except OSError:
+        stop("失敗した実行の work_dir の直下を読めない")
+    if len(matches) != 1:
+        stop("work_dir の直下に repository と合う checkout がない、または 2 つ以上ある")
+
+    checkout = matches[0]
+    ref = git(checkout, "symbolic-ref", "--quiet", "HEAD")
+    branch = ref.removeprefix("refs/heads/")
+    if branch == ref or not branch or re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", branch):
+        stop("失敗した実行の checkout のブランチを読めない")
+    if expected_branch is not None and expected_branch != branch:
+        stop("失敗した実行の checkout のブランチが metadata の branch と違う")
+    head = git(checkout, "rev-parse", "--verify", "HEAD")
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        stop("失敗した実行の checkout の head を読めない")
+    return {"id": run_id, "path": str(checkout), "branch": branch, "head": head}
+
+
+metadata = json.loads(sys.argv[1]) or {}
+repository = metadata.get("repository")
+repo_pattern = r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+"
+if not isinstance(repository, str) or not re.fullmatch(repo_pattern, repository):
+    stop("metadata の repository を読めない")
+origin_pattern = r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(" + repo_pattern + ")"
+runs = json.load(sys.stdin)
+checkouts = [checkout_of(run_id, runs, repository, metadata.get("branch")) for run_id in json.loads(sys.argv[2])]
+heads = {checkout["head"] for checkout in checkouts}
+if len(heads) != 1:
+    stop("診断する失敗の実行で共通の head を 1 件に決められない")
+print(json.dumps({"head": heads.pop(), "checkouts": checkouts}))
+' "$metadata" "$ids"
+}
+
+recheck_failed_run_checkout() {
+	local issue=$1 before=$2 task ids runs after
+	task=$(squad_cli_read issue-get "$issue") || { echo 'タスクを読み直せない'; return 1; }
+	task=$(run_pr_task "$issue" "$task") || { printf '%s\n' "$task"; return 1; }
+	pr_missing "$task" || { echo '投稿の直前に PR が紐付いた'; return 1; }
+	runs=$(squad_cli_read issue-runs "$issue") || { echo 'タスクの実行の一覧を読み直せない'; return 1; }
+	ids=$(jq -ec '[.checkouts[].id]' <<<"$before") || return 1
+	after=$(failed_run_checkout "$task" "$ids" <<<"$runs") || { printf '%s\n' "$after"; return 1; }
+	[[ $before == "$after" ]] || { echo '失敗した実行の checkout のブランチか head が投稿の前に変わった'; return 1; }
 }
 
 failure_head() {
