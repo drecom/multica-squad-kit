@@ -1867,7 +1867,7 @@ state_round_requested() {
 			printf '今の状態のセクションを書けない: %s\n' "$last_line"
 		fi
 	fi
-	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id"
+	state_write stage "$issue" レビュー ▶ "${number} 回目を頼んだ" "$request_id" --reason "${number} 回目のレビューを頼んだ"
 	if jq -e 'index("qa")' <<<"$selected" >/dev/null; then
 		state_write stage "$issue" E2E ▶ --turn agent
 	elif jq -e 'any(.[]; .key == "qa")' <<<"$carried" >/dev/null; then

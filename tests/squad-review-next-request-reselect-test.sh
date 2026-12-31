@@ -48,7 +48,7 @@ EXPECT_CARRY=$(carry ux-reviewer qa) expect_request code-reviewer "${redo_head}c
 expect_state_calls() {
 	grep -qxF "$1" "$test_dir/state-calls" || fail "state-calls に行がない: $1 / 実際: $(<"$test_dir/state-calls")"
 }
-expect_state_calls 'stage test-issue レビュー ▶ 2 回目を頼んだ posted-comment'
+expect_state_calls 'stage test-issue レビュー ▶ 2 回目を頼んだ posted-comment --reason 2 回目のレビューを頼んだ'
 expect_state_calls 'stage test-issue E2E ✅ 前の回の結果を使う --turn agent'
 echo 'PASS review-next: 2 回目は、前の回が ❌ の観点だけを頼み、直しの差分が対応に当たらない ✅ の観点は頼み直さずに前の回のコミットを行にして残す（3-1）'
 

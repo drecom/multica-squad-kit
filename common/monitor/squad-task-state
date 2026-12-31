@@ -10,7 +10,8 @@ usage() {
 	echo '  squad-task-state show <タスク>' >&2
 	echo '  squad-task-state now <タスク> --turn agent [--stage <工程>]' >&2
 	echo '  squad-task-state now <タスク> --turn human --human <すること> --comment <コメントの ID> [--stage <工程>]' >&2
-	echo '  squad-task-state stage <タスク> <工程> <記号> [<結論> [<根拠>]] [--turn agent]' >&2
+	echo '  squad-task-state stage <タスク> <工程> <記号> [<結論> [<根拠>]] [--turn agent] [--reason <理由>]' >&2
+	echo '  squad-task-state returns <タスク> [--output json]' >&2
 	echo '  squad-task-state decision <タスク> <決めたこと> <決めた人> <根拠のコメントの ID> [--stage <工程>]' >&2
 	echo '  squad-task-state check <工程> <すること>' >&2
 	echo '  squad-task-state forks <タスク>' >&2
@@ -30,13 +31,20 @@ NOT_YET = "—"
 ACTIVE = "▶"
 SKIPPED = "⏭"
 BEFORE_SECTION = "セクションを作る前（記録なし）"
+DONE = "✅"
+REVIEW = "レビュー"
+E2E = "E2E"
 MERGE = "マージの判断"
 HEADING = "## 今の状態"
 STATUS_PREFIX = "今の状態: "
 STAGE_HEADER = "| 工程 | 状態 | 結論 | 根拠 |"
 DECISION_HEADER = "| 日付 | 決めたこと | 決めた人 | 根拠 |"
 SEPARATOR = "| --- | --- | --- | --- |"
+RETURNS_PREFIX = "| 回 | 日時 |"
+RETURNS_HEADER = "| 回 | 日時 | 戻す前 | 戻した先 | 理由 | きっかけ |"
+RETURNS_SEPARATOR = "| --- | --- | --- | --- | --- | --- |"
 LIMIT = 100
+REASON_LIMIT = 200
 TARGET_LINES = 40
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 COMMENT_ID = re.compile("^" + UUID + "$")
@@ -66,7 +74,7 @@ def fail(code, message):
     sys.exit(code)
 
 
-def text_problem(label, value, empty_ok=False):
+def text_problem(label, value, empty_ok=False, limit=LIMIT):
     if value == "":
         return None if empty_ok else label + "が空です"
     if value != value.strip():
@@ -81,8 +89,8 @@ def text_problem(label, value, empty_ok=False):
         return label + "を ## で始めないでください"
     if "mention://" in value:
         return label + "にメンションのリンクを含めないでください"
-    if len(value) > LIMIT:
-        return label + "は " + str(LIMIT) + " 字までにしてください"
+    if len(value) > limit:
+        return label + "は " + str(limit) + " 字までにしてください"
     return None
 
 
@@ -120,6 +128,10 @@ def validate(op):
             problems.append("記号は " + "・".join(SYMBOLS) + " のどれかにしてください: " + op["symbol"])
         problems.append(text_problem("結論", op["conclusion"], True))
         problems.append(basis_problem(op, op["basis"]))
+        if op["reason"] is not None:
+            problems.append(text_problem("理由", op["reason"], limit=REASON_LIMIT))
+            if op["symbol"] != ACTIVE:
+                problems.append("--reason は ▶ にする工程にだけ足せます")
     elif kind == "decision":
         problems.append(text_problem("決めたこと", op["text"]))
         problems.append(text_problem("決めた人", op["who"]))
@@ -150,6 +162,8 @@ def heading_lines(lines):
 def part_of(line):
     if line.startswith(STATUS_PREFIX):
         return STATUS_PREFIX
+    if line.startswith(RETURNS_PREFIX):
+        return RETURNS_PREFIX
     return line if line in (STAGE_HEADER, DECISION_HEADER) else None
 
 
@@ -227,6 +241,7 @@ def parse(op, lines):
         "comment": "",
         "rows": {name: [NOT_YET, "", ""] for name in STAGES},
         "decisions": [],
+        "returns": [],
     }
     ok = True
     status_seen = False
@@ -256,6 +271,10 @@ def parse(op, lines):
         if line == DECISION_HEADER:
             decision_header = True
             mode = "decision"
+            continue
+        if line.startswith(RETURNS_PREFIX) or (mode == "returns" and line.startswith("|")):
+            mode = "returns"
+            state["returns"].append(line)
             continue
         if line == SEPARATOR:
             continue
@@ -300,6 +319,57 @@ def local_date(created_at):
     moment = datetime.datetime.fromisoformat(created_at.replace("Z", "+00:00"))
     local = moment.astimezone()
     return str(local.month) + "/" + str(local.day)
+
+
+def returns_rows(table):
+    if not table:
+        return []
+    if table[:2] != [RETURNS_HEADER, RETURNS_SEPARATOR]:
+        return None
+    rows = []
+    for number, line in enumerate(table[2:], 1):
+        cells = cells_of(line)
+        if cells is None or len(cells) != 6:
+            return None
+        turn, moment, origin, target, reason, basis = cells
+        link = COMMENT_LINK.match(basis)
+        stages = origin.split("・")
+        if turn != str(number) or not moment or not reason or not link:
+            return None
+        if target not in STAGES or any(name not in STAGES for name in stages):
+            return None
+        rows.append({"turn": number, "at": moment, "from": stages, "to": target, "reason": reason, "comment": link.group(1)})
+    return rows
+
+
+def returned_from(rows, target):
+    later = [name for name in STAGES[STAGES.index(target) + 1:] if rows[name][0] in (ACTIVE, DONE)]
+    if not later or (target == REVIEW and rows[target][0] == ACTIVE and later == [E2E]):
+        return []
+    return [name for name in later if rows[name][0] == ACTIVE] or later[-1:]
+
+
+def record_return(state, op, origin):
+    if op["reason"] is None or not COMMENT_ID.match(op["basis"]):
+        return "進んでいる工程より前へ戻すときは、根拠のコメントの ID と --reason が要る。何も書かない"
+    rows = returns_rows(state["returns"])
+    if rows is None:
+        return "戻りの表が読めず、回を数えられない。何も書かない"
+    if any(row["to"] == op["name"] and row["comment"].lower() == op["basis"].lower() for row in rows):
+        return None
+    moment = datetime.datetime.now().astimezone()
+    cells = [
+        str(len(rows) + 1),
+        str(moment.month) + "/" + str(moment.day) + moment.strftime(" %H:%M"),
+        "・".join(origin),
+        op["name"],
+        op["reason"],
+        basis_markdown(op["basis"]),
+    ]
+    if not state["returns"]:
+        state["returns"] = [RETURNS_HEADER, RETURNS_SEPARATOR]
+    state["returns"].append("| " + " | ".join(cells) + " |")
+    return None
 
 
 def apply(state, op):
@@ -350,6 +420,8 @@ def render(state):
     out.extend(["", DECISION_HEADER, SEPARATOR])
     for row in state["decisions"]:
         out.append("| " + " | ".join(row) + " |")
+    if state["returns"]:
+        out.extend([""] + state["returns"])
     return out
 
 
@@ -372,7 +444,7 @@ def plan_command(op, body_path, outdir):
     if found is None:
         if not origin:
             return finish({"action": "error", "error": "今の状態のセクションがない（--stage が要る）"})
-        state = {"turn": "agent", "human": "", "comment": "", "rows": fresh_rows(origin), "decisions": []}
+        state = {"turn": "agent", "human": "", "comment": "", "rows": fresh_rows(origin), "decisions": [], "returns": []}
     else:
         start, end, placed = found
         state, ok, readable = parse(op, lines[start:end])
@@ -383,6 +455,12 @@ def plan_command(op, body_path, outdir):
                 if not origin:
                     return finish({"action": "error", "error": "今の状態のセクションに読める工程の行がなく、--stage もない。何も書かない"})
                 state["rows"] = fresh_rows(origin)
+    if op["kind"] == "stage" and op["symbol"] == ACTIVE:
+        stages = returned_from(state["rows"], op["name"])
+        if stages:
+            problem = record_return(state, op, stages)
+            if problem:
+                return finish({"action": "error", "error": problem})
     apply(state, op)
     notices = []
     if op["kind"] == "now" and op["stage"] == MERGE and state["rows"][MERGE][0] != ACTIVE:
@@ -423,6 +501,24 @@ def show_command(op, body_path):
     sys.stdout.write("今の状態: " + str(end - start + 1) + " 行\n")
     if placed != "top":
         sys.stdout.write("今の状態のセクションが先頭にない（次に書くとき先頭へ移す）\n")
+
+
+def returns_command(op, body_path, output):
+    raw, lines = split(read(body_path))
+    found = locate(lines)
+    rows = []
+    if found is not None:
+        start, end, _ = found
+        rows = returns_rows(parse(op, lines[start:end])[0]["returns"])
+        if rows is None:
+            fail(1, "戻りの表が読めない")
+    if output == "json":
+        return finish({"count": len(rows), "returns": rows})
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.write("戻り: " + str(len(rows)) + " 回\n")
+    for row in rows:
+        stages = "・".join(row["from"])
+        sys.stdout.write(str(row["turn"]) + " 回目: " + stages + " → " + row["to"] + "。" + row["reason"] + "\n")
 
 
 def blank_free(lines):
@@ -509,6 +605,8 @@ def main():
         plan_command(op, sys.argv[3], sys.argv[4])
     elif command == "show":
         show_command(op, sys.argv[3])
+    elif command == "returns":
+        returns_command(op, sys.argv[3], sys.argv[4])
 
 
 main()
@@ -523,15 +621,20 @@ turn=
 human=
 comment=
 stage_opt=
+reason=
+has_reason=
+output=
 while (($# > 0)); do
 	case $1 in
-	--turn | --human | --comment | --stage)
+	--turn | --human | --comment | --stage | --reason | --output)
 		(($# >= 2)) || usage
 		case $1 in
 		--turn) [[ -z $turn ]] || usage; turn=$2 ;;
 		--human) [[ -z $human ]] || usage; human=$2 ;;
 		--comment) [[ -z $comment ]] || usage; comment=$2 ;;
 		--stage) [[ -z $stage_opt ]] || usage; stage_opt=$2 ;;
+		--reason) [[ -z $has_reason ]] || usage; reason=$2 has_reason=1 ;;
+		--output) [[ -z $output && $2 == json ]] || usage; output=$2 ;;
 		esac
 		shift 2 ;;
 	--*) usage ;;
@@ -541,6 +644,8 @@ while (($# > 0)); do
 	esac
 done
 
+[[ -z $has_reason || $sub == stage ]] || usage
+[[ -z $output || $sub == returns ]] || usage
 task=
 name=
 symbol=
@@ -578,7 +683,7 @@ check)
 	((${#pos[@]} == 2)) && [[ -z $turn$human$comment$stage_opt ]] || usage
 	name=${pos[0]}
 	human=${pos[1]} ;;
-forks)
+forks | returns)
 	((${#pos[@]} == 1)) && [[ -z $turn$human$comment$stage_opt ]] || usage
 	task=${pos[0]} ;;
 *) usage ;;
@@ -599,9 +704,11 @@ jq -n \
 	--arg stage "$stage_opt" --arg name "$name" --arg symbol "$symbol" \
 	--arg conclusion "$conclusion" --arg basis "$basis" --arg text "$text" \
 	--arg who "$who" --arg basis_id "$basis_id" --argjson allowed "$allowed" \
+	--arg reason "$reason" --arg has_reason "$has_reason" \
 	'{kind: $kind, turn: $turn, human: $human, comment: $comment, stage: $stage, name: $name,
 	  symbol: $symbol, conclusion: $conclusion, basis: $basis, text: $text, who: $who,
-	  basis_id: $basis_id, allowed: $allowed}' >"$work/op.json"
+	  basis_id: $basis_id, allowed: $allowed,
+	  reason: (if $has_reason == "" then null else $reason end)}' >"$work/op.json"
 engine validate "$work/op.json" || exit 2
 [[ $sub != check ]] || exit 0
 
@@ -615,6 +722,12 @@ read_body() {
 if [[ $sub == show ]]; then
 	read_body "$work/body"
 	engine show "$work/op.json" "$work/body"
+	exit
+fi
+
+if [[ $sub == returns ]]; then
+	read_body "$work/body"
+	engine returns "$work/op.json" "$work/body" "$output"
 	exit
 fi
 
