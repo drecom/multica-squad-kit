@@ -171,7 +171,9 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 retry_round round-2 qa round-1
-result round-2 qa ✅ "$old" なし
+measures=$'原因: 作業ツリーの head が古かった。\n対策の種類: 機械判定\n実行前に head を照合する。差し替えを防ぐため。'
+result round-2 qa ✅ "$old" なし 結果 "$measures"
+add deciding qa $'/note\n返事の待ち: 次の依頼を決めます' round-2
 MULTICA_AGENT_ID=qa run round-2
 expect_status 0
 [[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "診断の依頼でない: $(<"$test_dir/out")"
@@ -181,6 +183,31 @@ for line in '診断の依頼: 1 回目。失敗: 同じ誤り 実行 確認し�
 done
 expect_calls pick-calls 'pick test-issue principal 診断 --round round-2'
 expect_calls watch-calls 'watch test-issue round-2 --agent-id orchestrator claude-principal'
+for line in '原因: 作業ツリーの head が古かった。' '対策の種類: 機械判定' '実行前に head を照合する。差し替えを防ぐため。'; do
+	grep -qxF -- "$line" "$test_dir/posted-evidence.txt" || fail "診断の根拠に「$line」がない"
+done
+add diagnosis-commit qa "$(posted_body)" round-2
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+: >"$test_dir/pick-calls"
+expect_commit_diagnosis_pending() {
+	MULTICA_AGENT_ID=orchestrator failure round-2 --kind review
+	expect_status 0
+	[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "診断を待つはずの回: $(<"$test_dir/out") / $(<"$test_dir/err")"
+	expect_nothing_written
+	expect_no_calls pick-calls
+}
+expect_commit_diagnosis_pending
+commit_diagnosed=$'診断: 直せる\n直すロール: 修正のロール'
+result diagnosis-commit claude-principal ❌ "$old" なし 結果 "$commit_diagnosed"
+expect_commit_diagnosis_pending
+result diagnosis-commit claude-principal ❌ "$sha" なし 結果 "$commit_diagnosed"
+MULTICA_AGENT_ID=orchestrator failure round-2 --kind review
+expect_lines $'前の回: round-2\n同じ誤り: 実行 確認したコミットの不一致（qa） 1 回目\n修正の依頼: 1 回目'
+expect_no_calls pick-calls
+posted_request fix-commit $'前の回: round-2\n同じ誤り: 実行 確認したコミットの不一致（qa） 1 回目\n修正の依頼: 1 回目'
+expect_commit_diagnosis_pending
+echo 'PASS failure: PR のコミット不一致に対する診断を重ねず、合う返事のあとに元の回から修正へ進む'
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし

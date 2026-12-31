@@ -556,7 +556,10 @@ def fix_target(number):
 
 def diagnosis_target(found):
     kind = "同じ箇所" if found["kind"] == "同じ箇所" else "同じ誤り"
-    return kind, found["target"]
+    target = found["target"]
+    if found["kind"] == "確認したコミットの不一致":
+        target = f"{COMMIT_TARGET}（{target}）"
+    return kind, target
 
 
 def manual_destinations(trigger, number, hits, with_fix):
@@ -595,6 +598,8 @@ def manual_destinations(trigger, number, hits, with_fix):
             continue
         if role == "修正のロール":
             count = 3 if kind == "同じ箇所" else 1
+            if found["kind"] == "確認したコミットの不一致":
+                with_fix = True
             found = hit(found["kind"], target, count, FIRST_FAILURE, [f"{kind}: {target} {count} 回目"])
         elif reviewed and found["destination"] == "見直し":
             found = {**found, "destination": FIRST_FAILURE}

@@ -3576,7 +3576,7 @@ DIFFRETURNPY
 
 failure_command() {
 	local issue=$1 trigger=$2 kind=$3 items=$4 post_parent work task roster leader principals marked author run_cut
-	local round_arg='' res='' current='' review_roles='[]' origin_lines='' PR_URL=''
+	local round_arg='' res='' current='' review_roles='[]' origin_lines='' PR_URL='' mismatch=false
 	local ci_monitor ci_monitor_status=0 squad_status=0 status=0 out names='[]' commit='' id state run repeat design argv held fresh
 	local with_fix=true records='[]' resets='' run_failures='[]' run_ids notes head_task zipped=false DIAG_RUN_CHECKOUT=''
 	local failures='' ci_tests='' ci_links='' status_ci=0
@@ -3657,28 +3657,32 @@ failure_command() {
 		zipped=$(jq -r '.zip // false' <<<"$res") || dfail '返事の組の対象を読めない'
 		case $(jq -r .action <<<"$res") in
 		leader)
-			if [[ $zipped == true ]] && jq -e '.mismatch' <<<"$res" >/dev/null; then
-				zip_mismatch "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res" "$task"
-				return 0
-			fi
-			stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res" ;;
-		fix) ;;
+			jq -e '.mismatch' <<<"$res" >/dev/null || stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res"
+			mismatch=true
+			commit=$(jq -r .mismatch.commit <<<"$res")
+			review_roles=$(jq -c .mismatch.roles <<<"$res")
+			current=$(jq -c --arg round "$trigger" '{current: {trigger: $round, with_fix: false, round: $round, findings: (.mismatch.roles | length > 0), roles: .mismatch.roles, failures: [.mismatch.keys[] | {kind: "commit", name: .}]}}' <<<"$res") || dfail '不一致のロールを読めない'
+			;;
+		fix)
+			commit=$(jq -r .commit <<<"$res")
+			review_roles=$(jq -c .roles <<<"$res")
+			current=$(jq -c --arg trigger "$trigger" '{current: {trigger: $trigger, with_fix: true, findings: true, round: $trigger, roles: .roles}}' <<<"$res")
+			;;
 		retry)
 			[[ $zipped == true ]] || stop_leader '数えない（この回は decide で修正の依頼にならない）'
 			zip_retry "$trigger" "$work" "$res"
 			return 0 ;;
 		*) stop_leader '数えない（この回は decide で修正の依頼にならない）' ;;
 		esac
-		commit=$(jq -r .commit <<<"$res")
-		review_roles=$(jq -c .roles <<<"$res")
-		current=$(jq -c --arg trigger "$trigger" '{current: {trigger: $trigger, with_fix: true, findings: true, round: $trigger, roles: .roles}}' <<<"$res")
 		origin_lines="前の回: $trigger"
 		if [[ $zipped == true ]]; then
 			origin_lines="確認するコミット: $commit"$'\n'"$origin_lines"
 		else
 			PR_URL=$(pr_of "$task" 2>/dev/null | jq -r .url) || PR_URL=''
 		fi
-		resets=$(reset_lines "$issue" "$trigger" "$leader" "$roster" "$work") || resets=''
+		if [[ $mismatch == false ]]; then
+			resets=$(reset_lines "$issue" "$trigger" "$leader" "$roster" "$work") || resets=''
+		fi
 		;;
 	item)
 		current=$(jq -cn --arg trigger "$trigger" --argjson items "$items" '{current: {trigger: $trigger, with_fix: true, items: $items}}') || dfail '番号の指定を読めない'
@@ -3822,6 +3826,12 @@ failure_command() {
 	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'
 	if [[ -n $argv ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
 		notes=$(diagnosis_notes "$repeat" "$review_roles") || dfail '診断の根拠を組めない'
+		if [[ $mismatch == true ]]; then
+			local DIAG_TRIGGER=''
+			[[ $post_parent == "$trigger" ]] || DIAG_TRIGGER=$trigger
+			send_diagnosis "$issue" "$trigger" "$commit" "$leader" "$task" "$work" "$argv" "$notes"
+			return 0
+		fi
 		[[ -z $ci_links ]] || notes+=$'\n\n'"$ci_links"
 		if [[ -z $commit ]]; then
 			head_task=$task
@@ -3881,23 +3891,6 @@ zip_retry() {
 	fi
 	jq -r --arg round "$trigger" '"次の依頼: 頼み直し", "確認するコミット: \(.commit)", "コミットが合わず頼み直すロール: \([.roles[].key] | join("、"))", "前の回: \($round)"' <<<"$res" \
 		|| dfail '頼み直すロールを読めない'
-}
-
-zip_mismatch() {
-	local issue=$1 trigger=$2 leader=$3 roster=$4 marked=$5 work=$6 res=$7 task=$8 current repeat design argv notes
-	current=$(jq -c --arg round "$trigger" '{current: {trigger: $round, with_fix: false, round: $round, findings: (.mismatch.roles | length > 0), roles: .mismatch.roles, failures: [.mismatch.keys[] | {kind: "commit", name: .}]}}' <<<"$res") || dfail '不一致のロールを読めない'
-	repeat=$(count_repeats "$work" "$trigger" "$leader" "$roster" "$marked" "$current") || dfail '続く失敗を数えられない'
-	if [[ $(jq -r '.stop // empty' <<<"$repeat") == 書き済み ]]; then
-		echo '次の依頼: 書き済み'
-		return 0
-	fi
-	design=$(jq -c 'if any(.hits[]; .destination == "見直し") then ["plain"] else null end' <<<"$repeat") || dfail '数えの行き先を読めない'
-	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" false) || dfail '診断の依頼の引数を組めない'
-	[[ -n $argv ]] || stop_with_overlap "$issue" "$trigger" "$leader" "$roster" "$marked" "$work" "$res"
-	notes=$(diagnosis_notes "$repeat" "$(jq -c .mismatch.roles <<<"$res")") || dfail '診断の根拠を組めない'
-	local DIAG_TRIGGER=''
-	[[ $post_parent == "$trigger" ]] || DIAG_TRIGGER=$trigger
-	send_diagnosis "$issue" "$trigger" "$(jq -r .mismatch.commit <<<"$res")" "$leader" "$task" "$work" "$argv" "$notes"
 }
 
 require_human_member() {
