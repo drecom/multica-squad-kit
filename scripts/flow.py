@@ -25,6 +25,7 @@ TRIGGERS = {
     'squad-usage-wait pick': 'pick',
     'squad-review-next request': 'request',
     'squad-review-next diagnose': 'diagnose',
+    'squad-review-next failure': 'failure',
 }
 SUBCOMMANDS = {
     'multica issue': ('cancel-task', 'get', 'rerun', 'run-messages', 'runs'),

@@ -605,8 +605,8 @@ done
 for phrase in 'PR を作ったロールへ戻し' '`squad-pr-link` で直してもらう' '`leader-repeat.md` の「続く失敗の扱い」に従う' '致命的な問題（進められない）で止まり'; do
 	grep -qF -- "$phrase" "$pr_link_ref"
 done
-grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_ci_ref"
-grep -qF '`leader-repeat.md` の「続く失敗の扱い」に従う' "$pr_merge_ref"
+grep -qF 'squad-review-next failure <タスク> <きっかけのコメント> --kind ci' "$pr_ci_ref"
+grep -qF 'leader-pr-ci.md#コンフリクトの依頼' "$pr_merge_ref"
 for ref in leader-pr-link.md leader-pr-ci.md; do
 	while IFS= read -r line; do
 		grep -qE '致命的な問題|fatal\.md|要件の合意|マージの依頼|マージを頼む' <<<"$line"
@@ -774,7 +774,7 @@ done
 echo 'PASS templates: 最上位のロールは、ランタイムごとに決まったモデルと xhigh を持ち、診断の記録の行を返し、見る範囲: の行で読む差分を決め（担当のセクションと確認のセクションの両方）、使わないランタイムには置かない'
 
 refs="$root/common/skills/squad-handoff/references"
-for heading in 判断するタイミング 重要のマークの記録 修正の依頼の数え方; do
+for heading in 判断するタイミング 重要のマークの記録 手戻りの見直し; do
 	grep -qxF "## $heading" "$refs/leader-principal.md"
 done
 for heading in 最上位のロールを呼ぶところ 返事の待ち方 最上位のロールの選び方; do
@@ -1310,10 +1310,9 @@ assert "前の結果:" in (refs / "review-common.md").read_text()
 zip_request = section("leader-review-request", "ZIP では、上の `pick` を実行してから本文を手で書く", "## 確認したコミットの照合")
 assert zip_request.index("(#手で書く依頼の確認)") < zip_request.index("squad-review-wait watch")
 
-assert "squad-review-next diagnose" in section("leader-principal-diagnose", "## 診断を頼む")
+assert "squad-review-next diagnose" in section("leader-review-stuck", "## リーダーに戻った回", "## ❌ を直さずに残す")
 combined = section("leader-principal-design", "**手戻りの見直しと重なるとき**", "## 重要のタスクの設計の見直しのロール")
-for arg in ("squad-review-next diagnose", "--with-design-review rework", "--with-design-review mark"):
-    assert arg in combined, arg
+assert "重なった診断:" in combined and "leader-review-stuck.md#リーダーに戻った回" in combined
 notice = section("leader-review-reply", "## 返事で起きたとき")
 notice_command = "squad-review-wait notice <タスク> <きっかけのコメント>"
 assert 0 <= notice.find(notice_command) < notice.index("squad-review-wait proceed")
@@ -1418,7 +1417,7 @@ if grep -qF -- '質問だけでは待ち始めの時刻は新しくならない'
 	exit 1
 fi
 echo 'PASS templates: 振り分けの参照が squad-usage-wait の呼び方を持ち、延長の行を書く指示を持たない'
-for phrase in '見直しの種類:' '重要のマーク:' '修正の依頼: <N> 回目' '設計の変更: 実装を始めたあと'; do
+for phrase in '見直しの種類:' '重要のマーク:' '修正の依頼:' '設計の変更: 実装を始めたあと'; do
 	grep -qF -- "$phrase" "$refs/leader-principal.md"
 done
 grep -qF -- 'squad-usage-wait pick <タスク> principal' "$refs/leader-principal-pick.md"
@@ -1465,8 +1464,6 @@ done
 for ref in leader-principal-design leader-principal-final leader-principal-reshow; do
 	absent -qF -- '設計を用意した人:' "$refs/$ref.md"
 done
-grep -qF 'leader-repeat.md` の「続く失敗の扱い」' "$refs/leader-fix-request.md"
-grep -qF '次に回した指摘を読めた回から数える' "$refs/leader-fix-request.md"
 absent -qF '設計の文書の定めがない' "$refs/leader-fix-request.md"
 for f in "$refs"/leader-*.md "$root"/common/agents/orchestrator.md; do
 	absent -qF '修正の続行の確認:' "$f"
@@ -1497,8 +1494,8 @@ absent -qF 'decide` だけが書く' "$refs/leader-fix-request.md"
 human_fix=$(awk '/^## 人間が番号を挙げたときの依頼$/ {inside=1; next} inside && /^## / {exit} inside {print}' "$refs/leader-fix-request.md")
 [[ -n $human_fix ]]
 grep -qF -- '挙がっていない項目は、写さず、回さない' <<<"$human_fix"
-grep -qxF '直す指摘: <挙がった項目の数> 件（指示: <返事のコメントの ID>）' <<<"$human_fix"
-grep -qxF '修正の依頼: <N> 回目' <<<"$human_fix"
+grep -qF -- '--kind item --item <結果の ID>#<番号>' <<<"$human_fix"
+grep -qF -- '`直す指摘:`' <<<"$human_fix"
 grep -qxF '見る範囲: <PR の差分全体 | <前の SHA>..<今の SHA>>' "$refs/leader-principal-final.md"
 for ref in leader-request leader-design-diff leader-fix-request leader-repeat leader-dispatch; do
 	absent -qF '共通 4' "$refs/$ref.md"
@@ -1663,30 +1660,52 @@ grep -qF -- '成功の条件の確認: <修正の依頼 N 回目>' "$refs/work-c
 echo 'PASS templates: 設計のロールの成功の条件の表の見出しと、実装・修正のロールの確認の結果の記録の行がある'
 
 refs="$root/common/skills/squad-handoff/references"
-diag_flow_phrases=(
-	'### 診断に入る条件'
-	'### 同じ誤りが続くとき'
-	'### 同じ誤りの対象'
-	'### 数え方の行'
-	'### 診断の検証待ち'
-	'`診断の依頼: <N> 回目。失敗: <同じ誤り \| 同じ箇所> <対象>`'
-	'`数え直し: 同じ誤り <対象>。理由: 直った（<確認したこと>）`'
-	'`数え直し: 同じ誤りのすべて。理由: <人間の再開 \| 設計のやり直し>`'
-	'`診断の数え直し: 人間の再開`'
-	'同じ誤り: <対象> <N> 回目'
-)
-for phrase in "${diag_flow_phrases[@]}"; do
-	grep -qF -- "$phrase" "$refs/leader-repeat.md"
-done
-grep -qxF '## 修正の依頼の前に確認する順' "$refs/leader-fix-request.md"
 render "$roles" "$test_dir/all-values" "$refs/leader-repeat.md" >"$test_dir/remedy-flow.md"
 grep -qF -- '対策の種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
-echo 'PASS templates: 展開した手順に対策の種類の行の形がある'
-flow_entry_line=$(grep -nxF -- '### 診断に入る条件' "$refs/leader-repeat.md" | cut -d: -f1)
-flow_steps_line=$(grep -nxF -- '### 同じ誤りが続くとき' "$refs/leader-repeat.md" | cut -d: -f1)
-((flow_entry_line < flow_steps_line))
-[[ $(grep -rlF -- '診断を使うとき' "$root/common" | sort -u) == "$refs/leader-fix-request.md"$'\n'"$refs/leader-repeat.md" ]]
-absent -rE '同じ箇所.{0,30}3 回(目|分)' "$root/common" --exclude=leader-repeat.md --exclude=leader-fix-request.md
+grep -qF -- '数え直し: 同じ誤りのすべて。理由: 人間の再開' "$test_dir/remedy-flow.md"
+grep -qF -- '数え直し: 同じ誤りのすべて。理由: 設計のやり直し' "$test_dir/remedy-flow.md"
+
+check_failure_routes() {
+	local directory=$1 ref command
+	while IFS=$'\t' read -r ref command; do
+		grep -qF -- "$command" "$directory/$ref.md" || {
+			printf 'FAIL templates: %s.md に %s の入口がない\n' "$ref" "$command" >&2
+			return 1
+		}
+	done <<'ROUTES'
+leader-review-request	squad-review-next failure <タスク> <ZIP の回のコメントの ID> --kind review
+leader-review-request	`コミットが合わず頼み直すロール:`・`前の回:`
+leader-review-request	検証の停止: <きっかけの ID> <確認するコミットの完全な SHA>
+leader-review-request	squad-review-next failure <タスク> <きっかけの ID> --kind verify --commit <SHA>
+leader-review-request	`対象の PR:`・`検証のやり直し:`
+leader-review-stuck	squad-review-next failure <タスク> <回のコメントの ID> --kind review
+leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント> --kind ci
+leader-pr-ci	squad-review-next failure <タスク> <きっかけのコメント> --kind conflict
+leader-repeat	squad-review-next failure <タスク> <返しのコメントの ID> --kind test
+leader-repeat	squad-review-next failure <タスク> <依頼のコメントの ID> --kind run
+leader-repeat	次の依頼: 数え直し
+leader-request	squad-review-next failure <タスク> <組み直しの依頼のコメントの ID> --kind record
+leader-fix-request	squad-review-next failure <タスク> <人間の返事のコメントの ID> --kind item
+leader-design-diff	squad-review-next failure <タスク> <設計のロールの返しの ID> --kind diff
+ROUTES
+	if grep -nE '行の数に 1 を足|同じ誤りが [0-9]+ 回目の再発|^###? (診断に入る条件|修正の依頼の数え方|自動の依頼の数え方)$' "$directory"/leader-*.md; then
+		return 1
+	fi
+}
+check_failure_routes "$refs"
+mkdir -p "$test_dir/failure-routes"
+cp "$refs"/leader-*.md "$test_dir/failure-routes/"
+for old_rule in 'N は、同じ対象の `同じ箇所:` の行の数に 1 を足す。' '同じ誤りが 1 回目の再発になったら診断を頼む。'; do
+	cp "$refs/leader-repeat.md" "$test_dir/failure-routes/leader-repeat.md"
+	printf '\n%s\n' "$old_rule" >>"$test_dir/failure-routes/leader-repeat.md"
+	if check_failure_routes "$test_dir/failure-routes" >"$test_dir/manual-count" 2>&1; then
+		echo 'FAIL templates: 手作業の数えを戻した見本を通した' >&2
+		exit 1
+	fi
+	grep -qF -- "$old_rule" "$test_dir/manual-count"
+done
+echo 'PASS templates: 失敗の各入口は failure に渡し、手作業の数えを戻すと失敗する'
+
 absent -rqE '^(同じ失敗|往復): ' "$root/common"
 absent -rqF -- '同じ失敗: <種類>' "$root/common"
 absent -rqF -- '往復: <ロールの名前>' "$root/common"
@@ -2299,7 +2318,7 @@ grep -qF '「コンフリクトの状態の確認」の 5 に従う' <<<"$stuck_
 conflict_item5=$(grep -E '^5\. ' <<<"$conflict_section")
 grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに' <<<"$conflict_item5"
 grep -qF '`取り込み: 失敗（コンフリクト）` は `CONFLICTING` と同じに 1 と 2 で扱う' <<<"$conflict_item5"
-grep -qF 'コンフリクトの解消を頼み' <<<"$conflict_section"
+grep -qF 'leader-pr-ci.md#コンフリクトの依頼' <<<"$conflict_section"
 grep -qF '1 回だけ再実行する' <<<"$conflict_item5"
 grep -qF '致命的な問題（進められない）で止まる' <<<"$conflict_item5"
 grep -qF '`head の取り込み:` の行は短縮フローの行とコンフリクトの行の間' <<<"$manual_section"

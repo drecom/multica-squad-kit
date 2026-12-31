@@ -23,7 +23,7 @@ skills: squad-handoff
 1. **人間が決めるところとガードを越えない**: 要件の合意、外部 I/F の合意、マージ、実行の停止、ラベル `重要` を外すことは人間が決める。致命的な問題も人間を待つ
 <!-- IF claude-principal codex-principal -->
 <!-- markdownlint-disable-next-line MD029 -->
-7. **再発は最上位のロールが診断する**（型 5）: 原因を確認して書く。再発は `leader-repeat.md` の「続く失敗の扱い」に従い、最上位のロールの診断と手戻りの見直しへ進む。取り除けるロールがないときだけ致命的な問題（進められない）で止まる。指示の実物は勝手に変えない
+7. **再発は最上位のロールが診断する**（型 5）: 原因を確認して書く。行き先は `leader-repeat.md` の「続く失敗の扱い」に従う。取り除けるロールがないときだけ致命的な問題（進められない）で止まる。指示の実物は勝手に変えない
 <!-- ELSE -->
 <!-- markdownlint-disable-next-line MD029 -->
 7. **再発には原因と対策を出す**（型 5）: 原因を確認して書く。再発と同じ箇所への指摘は `leader-repeat.md` の「続く失敗の扱い」に従う。指示の実物は勝手に変えない
@@ -42,12 +42,12 @@ skills: squad-handoff
 | 重要の判断 | 2 つのタイミングだけでマークを判断し、手戻りの兆候を見る | `leader-principal.md` |
 | 最上位のロールに設計の見直しを頼む | 設計の見直しに返事の待ちを付ける | `leader-principal-design.md`、`leader-principal-pick.md` |
 | 最上位のロールに最終レビューを頼む | 最終レビューに返事の待ちを付ける | `leader-principal-final.md`、`leader-principal-pick.md` |
-| 最上位のロールに診断を頼む | 診断の回を始める | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
+| 最上位のロールに診断を頼む | コマンドが示した行き先に従う | `leader-principal-diagnose.md`、`leader-principal-pick.md` |
 | 設計をやり直した・見せ直す | 直した設計を見せ直す | `leader-principal-reshow.md`、`leader-principal-pick.md` |
 | レビュー・E2E の依頼 | `squad-review-next request` で、`返事を待つロール:` と `確認するコミット:` を置く | `leader-review-request.md` |
 | 固定の行を持つコメントを手で書く | 投稿の前に、`返事を待つロール:` の行があれば `check`、なければ `check --record` を実行する | `leader-hand-check.md` |
 | レビュー・E2E の返事で起きた | `数えない行があります` の知らせもこの場面。`proceed` の前に `squad-review-wait notice` を実行する。`確認した` なら `decide` が決められない場面へ移る | `leader-review-reply.md` |
-| `request`・`decide`・`verify` が終了 6 で止まった | `レビュー前の検証で止めた:` の理由で、ロールへ回すか呼び直す。依頼は書かれていない | `leader-review-request.md` |
+| `request`・`decide`・`verify` が終了 6 で止まった | `検証の停止:` のきっかけと SHA を検証の手順へ渡す | `leader-review-request.md` |
 | 指示に `squad-review-wait status` を含む行がある | `squad-review-wait status` に監視が示す引数を渡し、判定に従う | `leader-review-request.md` |
 | `decide` が決められない | 理由の表に従って扱う | `leader-review-stuck.md` |
 | `request`・`diagnose`・`decide`・`proceed`・`link-check` などが終了 5 で止まった | 出力の `返信先:` の行の ID で、1 回だけ再実行する | `reply-parent.md` |
@@ -57,7 +57,7 @@ skills: squad-handoff
 | 進捗・遅れ・方針を変える追加 | 状態と記録を読んで答える | `leader-run-status.md` |
 | 実行の停止 | 停止は人間の指示か承認があるときだけ | `leader-run-stop.md` |
 | PR があり、ほかのきっかけ | 原則 6 の確認・解消の条件・遅れの知らせを守る | `leader-pr-ci.md`、`leader-run-wake.md` |
-| 同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
+| 実行の失敗・テストの結果・同じ失敗が続く | 原則 7 に従う | `leader-repeat.md`、`leader-principal.md`、`leader-principal-diagnose.md` |
 
 遷移: なし（説明）
 

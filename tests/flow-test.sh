@@ -181,6 +181,14 @@ edit "$steps" "$back_line" "$back_line"'コマンドは `squad-task-state now` �
 passes '遷移を起こさないコマンドを足す'
 echo 'PASS flow: 手順の操作の過不足、行き先の違い、一覧にないコマンドは失敗する'
 
+verify_failure_line=$(grep -F 'squad-review-next failure <タスク> <きっかけの ID> --kind verify --commit <SHA>' "$root/$references/leader-review-request.md")
+diagnosis_mark='遷移: request_diagnosis'
+sample '検証の失敗の診断の遷移マークを欠く' "$references/leader-review-request.md" \
+	"$verify_failure_line"$'\n'"$diagnosis_mark" "$verify_failure_line" '遷移: の行がありません: failure'
+sample '診断の遷移から failure を除く' common/flow.json '["failure", "diagnose"]' '["diagnose"]' \
+	'request_diagnosis の action にない操作です: failure'
+echo 'PASS flow: 診断の failure は定義と手順の遷移がそろわなければ失敗する'
+
 prepare_checks() {
 	reset
 	mkdir -p "$test_dir/repo/lib" "$test_dir/repo/tests" "$test_dir/repo/vm"

@@ -41,7 +41,7 @@
     {"id": "review_after_head_change", "from": "ci", "to": "review", "when": "head が変わった", "by": "leader", "action": ["request"], "diagram": false},
     {"id": "return_design_diff", "from": ["implement", "review"], "to": "design", "when": "設計との差を戻す", "by": "leader", "action": ["pick designer"], "diagram": false},
     {"id": "return_design_change", "from": ["implement", "review"], "to": "design", "when": "設計を変える", "by": "leader", "action": ["stage 設計 ▶"], "diagram": false},
-    {"id": "request_diagnosis", "from": "review", "to": "review", "when": "診断を頼む", "by": "leader", "action": ["pick principal", "diagnose"], "diagram": false},
+    {"id": "request_diagnosis", "from": "review", "to": "review", "when": "診断を頼む", "by": "leader", "action": ["failure", "diagnose"], "diagram": false},
     {"id": "request_design_pr_review", "from": ["design_check_principal", "design_check_planner", "review"], "to": "review", "when": "設計と PR の見直し", "by": "leader", "action": ["pick review"], "diagram": false},
     {"id": "implement_after_diagnosis", "from": "review", "to": "implement", "when": "診断のあと", "by": "leader", "action": ["pick implement"], "diagram": false},
     {"id": "fix_conflict", "from": "human_merge", "to": "fix", "when": "コンフリクト", "by": "leader", "action": ["stage 実装 ▶"], "diagram": false},
