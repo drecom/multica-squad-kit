@@ -33,6 +33,13 @@ def content(flag):
     return Path(option(flag)).read_text()
 
 
+def metadata_value(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
 def record(collection, id_):
     return next(item for item in db[collection] if item['id'] == id_)
 
@@ -258,9 +265,11 @@ elif event == ('issue', 'create'):
         print('issue creation denied', file=sys.stderr)
         sys.exit(71)
     title = option('--title')
-    result = create('issues', title=title, description=content('--description-file'),
+    description = content('--description-file') if '--description-file' in args else None
+    result = create('issues', title=title, description=description,
                     project_id=option('--project'), assignee=option('--assignee'),
                     assignee_id=option('--assignee-id'), status=option('--status', 'todo'),
+                    creator_id='member-a', creator_type='member',
                     identifier=f'TEST-{len(db["issues"]) + 1}', metadata={}, labels=[])
     if title.startswith(('[使用上限] ', '[ログイン] ')):
         result['id'] = str(UUID(int=len(db['issues'])))
@@ -275,12 +284,17 @@ elif event == ('issue', 'list'):
     metadata = option('--metadata')
     if metadata:
         key, value = metadata.split('=', 1)
-        issues = [i for i in issues if i['metadata'].get(key) == value]
+        value = metadata_value(value)
+        issues = [i for i in issues if key in i['metadata'] and type(i['metadata'][key]) is type(value) and i['metadata'][key] == value]
     offset, limit = int(option('--offset', '0')), int(option('--limit', '100'))
     result = dict(issues=issues[offset:offset + limit], has_more=offset + limit < len(issues))
 elif tuple(args[:3]) == ('issue', 'metadata', 'set'):
-    assert option('--type') == 'string'
-    record('issues', args[3])['metadata'][option('--key')] = option('--value')
+    assert option('--type') in ('string', 'bool')
+    value = option('--value')
+    if option('--type') == 'bool':
+        assert value in ('true', 'false')
+        value = value == 'true'
+    record('issues', args[3])['metadata'][option('--key')] = value
 elif tuple(args[:3]) == ('issue', 'label', 'add'):
     issue = record('issues', args[3])
     issue['label_id'] = args[4]
