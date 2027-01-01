@@ -249,7 +249,7 @@ extension/
 - `squad-task-state stage` で、進んでいる工程より前へ戻すときは、根拠のコメントの ID と `--reason` が要る。前へ進める呼び方は変わらない
 - 依頼した実行の失敗、テストと CI の失敗を扱う指示は、原本のリーダーの手順（[leader-repeat.md](common/skills/squad-handoff/references/leader-repeat.md)）と同じく、失敗を `squad-review-next failure` に渡す。PR のレビューの結果は `squad-review-next decide` が扱う
 - マーク `<!-- IF improve-loop -->` で囲んだ指示は、改善のループで「このホストで監視する」を選んだときだけ残る。書式は [common/agents/FORMAT](common/agents/FORMAT) にある
-- 改善のループを使う構成では、拡張で足したロールの指示の末尾にも、`squad-lessons` を呼ぶ行が付く。監視のロール `ci-monitor`・`usage-monitor`・`dependabot-merger` には付かない。拡張の指示には、この行を書かない
+- 改善のループを使う構成では、監視のロール `ci-monitor`・`usage-monitor`・`dependabot-merger` を除き、拡張で足したロールの指示の末尾にも `squad-lessons` を呼ぶ行が付く。拡張の指示には、この行を書かない
 
 ## 判定の API を足す例
 
