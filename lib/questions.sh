@@ -737,7 +737,7 @@ resolve_lesson_squad() {
 				reason="スクワッド $name がありません"
 			elif ! roster=$(mc squad member list "$squad_id" --output json 2>/dev/null) ||
 				! jq -e --arg id "$sweeper" 'any(.[]; .member_type=="agent" and .member_id==$id)' >/dev/null 2>&1 <<<"$roster"; then
-				reason="担当がスクワッド $name のメンバーであることを確かめられません"
+				reason="担当がスクワッド $name のメンバーであることを確認できません"
 			elif [[ $member != "$member_key" ]]; then
 				lesson_squad_id=$squad_id
 				lesson_squad_name=$(jq -r '.[0].name' <<<"$matches")
@@ -745,7 +745,7 @@ resolve_lesson_squad() {
 		fi
 	fi
 	[[ -n $reason ]] || return 0
-	lesson_squad_notice="改善のループの掃除を持つスクワッドを確かめられないため、教訓の確認には自分のスクワッドを使います（${reason}）。"
+	lesson_squad_notice="改善のループの掃除を持つスクワッドを確認できないため、教訓の確認には自分のスクワッドを使います（${reason}）。"
 	[[ $improve_loop != remote ]] || lesson_squad_notice+='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
 }
 recheck_lesson_squad() {

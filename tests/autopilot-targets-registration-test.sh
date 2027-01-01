@@ -238,7 +238,7 @@ answer() {
  printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n%s\nyes\n' "$1" >"$test_dir/input"
 }
 shown='  教訓を読むスクワッド  '
-unverified='改善のループの掃除を持つスクワッドを確かめられないため、教訓の確認には自分のスクワッドを使います（'
+unverified='改善のループの掃除を持つスクワッドを確認できないため、教訓の確認には自分のスクワッドを使います（'
 waiting='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
 
 sweeps 1
@@ -277,7 +277,7 @@ grep -qF "${unverified}担当のエージェントを読めないか、アーカ
 answer 3
 TEST_SWEEPER_NAME=demo-claude-planner-absent run
 grep -qF "${unverified}スクワッド DEMO-ABSENT がありません）。$waiting" "$test_dir/err"
-echo 'PASS lesson-squad: 掃除がないか担当を確かめられなければ、自分のスクワッドを使うことを知らせて進む'
+echo 'PASS lesson-squad: 掃除がないか担当を確認できなければ、自分のスクワッドを使うことを知らせて進む'
 
 sweeps 2
 answer 3
