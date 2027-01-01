@@ -277,6 +277,13 @@ grep -qF "${unverified}担当のエージェントを読めないか、アーカ
 answer 3
 TEST_SWEEPER_NAME=demo-claude-planner-absent run
 grep -qF "${unverified}スクワッド DEMO-ABSENT がありません）。$waiting" "$test_dir/err"
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"demo-first"}]' >"$TEST_SQUADS_FILE"
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first run
+grep -qF "${unverified}スクワッドの一覧から DEMO-FIRST を 1 つに決められません）。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"DEMO-OTHER"}]' >"$TEST_SQUADS_FILE"
 echo 'PASS lesson-squad: 掃除がないか担当を確認できなければ、自分のスクワッドを使うことを知らせて進む'
 
 sweeps 2

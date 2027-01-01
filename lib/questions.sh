@@ -730,10 +730,16 @@ resolve_lesson_squad() {
 			reason="担当の名前が要件を決めるロールの形ではありません: $name"
 		else
 			name=$(printf '%s-%s' "$project_key" "$member" | LC_ALL=C tr '[:lower:]' '[:upper:]')
-			result=$(mc squad list --output json) || die 'スクワッドを取得できませんでした。'
-			squad_named "$result" "$name"
-			squad_id=$(jq -r '.[0].id // empty' <<<"$matches")
-			if [[ -z $squad_id ]]; then
+			squad_id=''
+			if result=$(mc squad list --output json 2>/dev/null) && (squad_named "$result" "$name") >/dev/null 2>&1; then
+				squad_named "$result" "$name"
+				squad_id=$(jq -r '.[0].id // empty' <<<"$matches")
+			else
+				reason="スクワッドの一覧から $name を 1 つに決められません"
+			fi
+			if [[ -n $reason ]]; then
+				:
+			elif [[ -z $squad_id ]]; then
 				reason="スクワッド $name がありません"
 			elif ! roster=$(mc squad member list "$squad_id" --output json 2>/dev/null) ||
 				! jq -e --arg id "$sweeper" 'any(.[]; .member_type=="agent" and .member_id==$id)' >/dev/null 2>&1 <<<"$roster"; then
