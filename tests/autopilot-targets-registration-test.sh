@@ -331,4 +331,17 @@ sweep_is active
 sweep_untouched
 grep -qF '保持しました（別の担当）' "$test_dir/err"
 echo 'PASS improve-sweep: 監視は別のホストへ変えるとこのホストの定期実行だけを外し、監視するホストの掃除と別の担当の掃除は、使わないにしても止めない'
+
+reset_db
+rm -f "$record"
+unset improve_loop
+run
+unscheduled
+jq -e --arg title "$sweep" 'all(.[]; .title!=$title)' "$TEST_DB/autopilots.json" >/dev/null
+jq -S . "$TEST_DB/autopilots.json" "$TEST_DB"/triggers-*.json >"$test_dir/registrations"
+rerun off
+no_writes
+unscheduled
+jq -S . "$TEST_DB/autopilots.json" "$TEST_DB"/triggers-*.json | diff "$test_dir/registrations" -
+echo 'PASS improve-sweep: 項目のない古い答えと使わないの再実行は、オートパイロットと定期実行の登録に差を出さない'
 )
