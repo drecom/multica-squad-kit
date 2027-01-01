@@ -199,7 +199,7 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- IF codex-planner -->
    --planner {{agent.codex-planner.id}}
 <!-- ENDIF -->
-   一覧は {"tasks": [...]} の形で、各タスクに identifier・status・class（類のキー）・auto・created_at・closed_at・comments（id・author_type・author_id・content）を持たせる。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にする
+   一覧は {"tasks": [...]} の形で、各タスクに identifier・status・class（類のキー）・auto・created_at・closed_at・comments（id・author_type・author_id・content）を持たせる。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
 6. squad-improve hits --sweep <過去の写しと今回の記録を合わせたもの> で、類が当たっていた割合と対策が効いた割合を出す
 7. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけを書く。直せる先がこのプロジェクトの拡張・リポジトリの決まり・教訓のどれでもなく、導入元の原本でしか直せないものは、ほかと分けて並べる。原本へは送らない
 8. tmp/improve/improve-log.tsv を添付し、{{owner_mention}} をメンションして in_review にする。done にしない
