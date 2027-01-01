@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# multica-squad-kit-managed
 import argparse
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -27,23 +28,11 @@ NOT_COUNTED_REASONS = ("対処", "読めない", "誤りでない", "前から�
 CLASS_VERDICTS = ("正しい", "誤検出", "未判定")
 RESULT_VERDICTS = ("当たり", "外れ", "まだ", "保留")
 
-HARNESS_GROUPS = (
-    ("ロールの指示", "common/agents/ の直下の .md（FORMAT を除く）、common/squad.md、common/autopilots.md"),
-    ("共通スキル", "common/skills/ の下のすべて"),
-    ("監視", "common/monitor/ の下のすべて"),
-    ("ガード", "common/guard/ の下のすべて"),
-)
-AGENT_FILE = re.compile(r"common/agents/([^/]+)\.md")
 REGULAR_MODES = frozenset((b"100644", b"100755"))
 
-BASELINE_CUTOFF = "2026-11-30T12:24:37Z"
-BASELINE_CHECKSUMS = {
-    "pdca-baseline-result.md": "8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927",
-    "pdca-baseline-task-index.tsv": "c5331bc7e4ea1b101acaedec7bb43c0bbde86f4e7a09fc8c60f62823fbb5af9d",
-    "rule-mechanism-map.md": "acc880c95529aa482f8fc5c1aebf219b294cc841d84f17024c1418209005f050",
-}
 BASELINE_RESULT = "pdca-baseline-result.md"
 BASELINE_INDEX = "pdca-baseline-task-index.tsv"
+BASELINE_FILES = (BASELINE_RESULT, BASELINE_INDEX, "rule-mechanism-map.md")
 BASELINE_SECTION = "## 起きたことの一覧"
 BASELINE_INDEX_HEADER = "番号\tタスク識別子"
 BASELINE_TASK = re.compile(r"R[0-9]{2}")
@@ -68,10 +57,9 @@ SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if re
 SWEEP_CLASS_SUFFIX = "なかった"
 
 STORE_TITLE = "改善のループの記録"
-REPOSITORY = "drecom/multica-squad-kit"
+REPOSITORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 IMPROVE_PREFIX = "改善: "
 CLASS_LINE = re.compile(r"^類のキー:[ \t]*(c[0-9a-f]{10})[ \t]*$", re.M)
-PULL_REQUEST = re.compile(r"github\.com/" + re.escape(REPOSITORY) + r"/pull/([0-9]+)")
 NO_CLASS = "c" + "0" * 10
 LEVELS = ("禁止", "機械の判定", "動作の確認", "文")
 SEARCH_LIMIT = 20
@@ -91,14 +79,11 @@ LEADER_GROUP = "リーダー"
 IMPLEMENT_GROUP = "実装・修正"
 REVIEW_GROUP = "レビュー"
 OTHER_GROUP = "その他"
-ROLE_FILES = (
-    (IMPLEMENT_GROUP, ("claude-implementer", "codex-implementer", "claude-fixer", "codex-fixer")),
-    (REVIEW_GROUP, ("claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
-                    "claude-security-reviewer", "codex-security-reviewer",
-                    "claude-performance-reviewer", "codex-performance-reviewer", "qa", "codex-qa",
-                    "claude-principal", "codex-principal")),
+ROLE_PREFIXES = (
+    (IMPLEMENT_GROUP, ("実装とテスト（", "修正（")),
+    (REVIEW_GROUP, ("コードレビュー（", "UX レビュー（", "セキュリティレビュー（", "パフォーマンスレビュー（",
+                    "E2E テスト", "最上位のレビュー")),
 )
-ROLE_LINE = re.compile(r"^role:[ \t]*(.+)$", re.M)
 LIST_MARK = re.compile(r"^(?:[-*][ \t]+)+")
 MENTION = re.compile(r"\[@[^\]]*\]\(mention://[^)]*\)")
 APPROVAL_WORD = "(?:承認(?:します|しました)?|マージ(?:して(?:ください)?|します|OK)?|OK|ok|LGTM|lgtm|お願いします|ありがとうございます)"
@@ -291,18 +276,18 @@ def git(repository, *arguments, data=None):
     return result.stdout
 
 
-def harness_group(path):
-    agent = AGENT_FILE.fullmatch(path)
-    if agent or path in ("common/squad.md", "common/autopilots.md"):
-        return "ロールの指示", agent is not None
-    for name, prefix in (("共通スキル", "common/skills/"), ("監視", "common/monitor/"),
-                         ("ガード", "common/guard/")):
-        if path.startswith(prefix):
+def harness_group(path, roles, groups):
+    for name, directory in roles:
+        prefix = directory.rstrip("/") + "/"
+        if path.startswith(prefix) and path.endswith(".md") and "/" not in path[len(prefix):]:
+            return name, True
+    for name, target in groups:
+        if path == target or target.endswith("/") and path.startswith(target):
             return name, False
     return None, False
 
 
-def harness(repository, commit):
+def harness(repository, commit, roles, groups):
     sha = git(repository, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}").decode().strip()
     tree = git(repository, "ls-tree", "-r", "-z", sha).split(b"\0")
     members = []
@@ -312,7 +297,7 @@ def harness(repository, commit):
         head, path = entry.split(b"\t", 1)
         mode, kind, blob = head.split(b" ")
         name = path.decode("utf-8")
-        group, role = harness_group(name)
+        group, role = harness_group(name, roles, groups)
         if group is not None and kind == b"blob" and mode in REGULAR_MODES:
             members.append((group, role, blob))
     objects = b"".join(blob + b"\n" for _, _, blob in members)
@@ -327,31 +312,29 @@ def harness(repository, commit):
             body = output[start:start + int(size)]
             lines[blob] = body.count(b"\n")
             position = start + int(size) + 1
-    groups = {name: {"files": 0, "lines": 0} for name, _ in HARNESS_GROUPS}
-    roles = 0
+    counts = {name: {"files": 0, "lines": 0} for name, _ in [*roles, *groups]}
+    role_count = 0
     for group, role, blob in members:
-        groups[group]["files"] += 1
-        groups[group]["lines"] += lines[blob]
-        roles += role
+        counts[group]["files"] += 1
+        counts[group]["lines"] += lines[blob]
+        role_count += role
     return {
         "commit": sha,
-        "groups": groups,
-        "roles": roles,
-        "total": {"files": sum(item["files"] for item in groups.values()),
-                  "lines": sum(item["lines"] for item in groups.values())},
+        "groups": counts,
+        "roles": role_count,
+        "total": {"files": sum(item["files"] for item in counts.values()),
+                  "lines": sum(item["lines"] for item in counts.values())},
     }
 
 
 def load_checksums(path):
-    if path is None:
-        return dict(BASELINE_CHECKSUMS)
     checksums = {}
     for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
         digest, separator, name = line.partition("  ")
         if not separator or SHA256.fullmatch(digest) is None or name in checksums:
             raise ValueError(f"{number} 行目: SHA-256 の一覧は「<SHA-256>  <ファイル名>」の形にしてください")
         checksums[name] = digest
-    if checksums.keys() != BASELINE_CHECKSUMS.keys():
+    if checksums.keys() != set(BASELINE_FILES):
         raise ValueError("SHA-256 の一覧が、基準値の 3 つのファイルと合いません")
     return checksums
 
@@ -414,8 +397,8 @@ def parse_baseline_events(text):
     return events
 
 
-def seed_rows(index, events):
-    rows = [("読んだ", ("1", identifier, BASELINE_CUTOFF)) for identifier in index.values()]
+def seed_rows(index, events, cutoff):
+    rows = [("読んだ", ("1", identifier, cutoff)) for identifier in index.values()]
     unresolved = []
     for number, kind, stage, what, name, origin in events:
         task_number, item = BASELINE_EVENT.fullmatch(number).groups()
@@ -430,7 +413,7 @@ def seed_rows(index, events):
             source, task = f"解決できない:{number}", f"解決できない:{task_number}"
         else:
             source, task = f"{identifier} の {item}{pull_request}", identifier
-        fields = ("seed", class_key(name), name, kind, stage, what, source, task, BASELINE_CUTOFF)
+        fields = ("seed", class_key(name), name, kind, stage, what, source, task, cutoff)
         try:
             check_row("出来事", fields)
         except ValueError as error:
@@ -441,12 +424,12 @@ def seed_rows(index, events):
     return rows, unresolved
 
 
-def seed(source, log, checksums):
+def seed(source, log, checksums, cutoff):
     contents = verify_baseline(source, checksums)
     if Path(log).exists() and any(kind == "出来事" and fields[0] == "seed" for kind, fields in read_log(log)):
         raise ValueError("seed は済んでいます。もう一度は実行しません")
     rows, unresolved = seed_rows(parse_task_index(contents[BASELINE_INDEX]),
-                                 parse_baseline_events(contents[BASELINE_RESULT]))
+                                 parse_baseline_events(contents[BASELINE_RESULT]), cutoff)
     append_rows(log, rows)
     return {"events": sum(kind == "出来事" for kind, _ in rows),
             "read": sum(kind == "読んだ" for kind, _ in rows),
@@ -1097,27 +1080,21 @@ def hours_between(earlier, later):
     return (parse_time(later) - parse_time(earlier)).total_seconds() / 3600
 
 
-def agent_groups():
-    root = Path(__file__).resolve().parent.parent / "common" / "agents"
-    groups = {}
-    for group, names in ROLE_FILES:
-        for name in names:
-            match = ROLE_LINE.search((root / f"{name}.md").read_text(encoding="utf-8"))
-            if match is None:
-                raise ValueError(f"common/agents/{name}.md に role: の行がありません")
-            groups[match.group(1).strip()] = group
-    return groups
+def role_group(role):
+    for group, prefixes in ROLE_PREFIXES:
+        if role.startswith(prefixes):
+            return group
+    return OTHER_GROUP
 
 
 def squad_roster(squad):
     info = cli_json(["squad", "get", squad])
     members = cli_json(["squad", "member", "list", squad])
-    groups = agent_groups()
     leader = info["leader_id"]
     roster = {leader: LEADER_GROUP}
     for member in members:
         if member["member_type"] == "agent" and member["member_id"] != leader:
-            roster[member["member_id"]] = groups.get(member["role"], OTHER_GROUP)
+            roster[member["member_id"]] = role_group((member.get("role") or "").strip())
     return roster
 
 
@@ -1153,24 +1130,26 @@ def write_state(state, data):
     os.replace(temporary, path)
 
 
-def download_baseline(task, scratch):
+def download_baseline(task, names, scratch):
     comments = cli_json(["issue", "comment", "list", task, "--full"])
     folder = Path(tempfile.mkdtemp(dir=scratch))
     found = {}
     for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
         for attachment in comment.get("attachments") or []:
             name = attachment.get("filename")
-            if name in BASELINE_CHECKSUMS and UUID.fullmatch(attachment["id"]) is not None:
+            if name in names and UUID.fullmatch(attachment["id"]) is not None:
                 found[name] = attachment["id"]
     for name, attachment in found.items():
         (folder / name).write_text(download_attachment(attachment, scratch), encoding="utf-8")
     return folder
 
 
-def seed_from(baseline_task, scratch, log):
-    if baseline_task is None:
-        raise ValueError("記録を作るには --baseline-task（基準値の添付があるタスク）が要ります")
-    seed(download_baseline(baseline_task, scratch), log, dict(BASELINE_CHECKSUMS))
+def seed_from(args, scratch, log):
+    if args.baseline_task is None:
+        write_copy(log, [])
+        return
+    checksums = load_checksums(args.baseline_checksums)
+    seed(download_baseline(args.baseline_task, checksums, scratch), log, checksums, args.baseline_cutoff)
 
 
 def start(args, state, scratch):
@@ -1188,7 +1167,7 @@ def start(args, state, scratch):
             if any(task.get("title") == STORE_TITLE and task.get("creator_id") == args.watcher
                    for task in list_tasks(args.project, metadata=("improve_store", "true"))):
                 raise ValueError("既存の記録のタスクを --store で指定してください")
-            seed_from(args.baseline_task, scratch, staged)
+            seed_from(args, scratch, staged)
             created = cli_json(["issue", "create", "--project", args.project, "--status", "backlog", "--title", STORE_TITLE])
             task = cli_json(["issue", "get", created["id"]])
             if task.get("creator_id") != args.watcher:
@@ -1209,7 +1188,7 @@ def start(args, state, scratch):
         if unique:
             write_copy(staged, unique)
         else:
-            seed_from(args.baseline_task, scratch, staged)
+            seed_from(args, scratch, staged)
         data["copy_rows"] = len(unique)
         data["copy_time"] = None
     rows = read_log(staged)
@@ -1218,9 +1197,9 @@ def start(args, state, scratch):
     return data, rows, rebuilt
 
 
-def cursor_from(rows):
+def cursor_from(rows, default):
     ends = [fields[2] for kind, fields in rows if kind == "範囲"]
-    return max(ends) if ends else BASELINE_CUTOFF
+    return max(ends) if ends else default
 
 
 def pass_count(rows):
@@ -1515,30 +1494,49 @@ def search_words(name):
     return sorted(words, key=lambda word: -len(word))[:SEARCH_WORDS]
 
 
-def recall_closed(project, key):
+def pull_order(repositories, pull):
+    repository, number = pull
+    return (len(repositories) if repository is None else repositories.index(repository)), number
+
+
+def pull_record(pull):
+    return {"repository": pull[0], "number": pull[1]}
+
+
+def pull_label(item):
+    if item["repository"] is None:
+        return f"#{item['number']}（リポジトリは不明）"
+    return f"{item['repository']}#{item['number']}"
+
+
+def recall_closed(project, key, repositories):
+    pattern = re.compile(r"github\.com/(" + "|".join(map(re.escape, repositories)) + r")/pull/([0-9]+)")
     closed = []
     for task in list_tasks(project, CLOSED_STATUSES, ("improve_class", key)):
-        numbers = set(PULL_REQUEST.findall(task.get("description") or ""))
+        found = set(pattern.findall(task.get("description") or ""))
         for comment in cli_json(["issue", "comment", "list", task["id"], "--full"]):
-            numbers.update(PULL_REQUEST.findall(comment.get("content") or ""))
+            found.update(pattern.findall(comment.get("content") or ""))
+        pulls = {(repository, int(number)) for repository, number in found}
         closed.append({"task": task["identifier"], "status": task["status"], "title": one_line(task.get("title") or ""),
-                       "pull_requests": sorted(map(int, numbers))})
+                       "pull_requests": [pull_record(pull) for pull in
+                                         sorted(pulls, key=lambda pull: pull_order(repositories, pull))]})
     return closed
 
 
-def recall_origins(rows, key, at):
+def recall_origins(rows, key, at, repositories):
     times, start = read_times(rows), window_start(at)
+    only = repositories[0] if len(repositories) == 1 else None
     origins, numbers = {}, set()
     for kind, fields in rows:
         if kind != "出来事" or fields[1] != key:
             continue
         if fields[0] != "seed" and not start <= event_time(fields[3], fields[7], fields[8], times) <= at:
             continue
-        numbers.update(int(match[1:]) for match in BASELINE_PR.findall(fields[6]))
+        numbers.update((only, int(match[1:])) for match in BASELINE_PR.findall(fields[6]))
         if TASK_IDENTIFIER.fullmatch(fields[7]):
             origins.setdefault(fields[7], set()).add(fields[6])
     return ([{"task": task, "sources": sorted(sources)} for task, sources in sorted(origins.items(), key=lambda item: task_order(item[0]))],
-            sorted(numbers))
+            [pull_record(pull) for pull in sorted(numbers, key=lambda pull: pull_order(repositories, pull))])
 
 
 def recall_search(project, words):
@@ -1551,7 +1549,7 @@ def recall_search(project, words):
     return sorted(found.values(), key=lambda item: task_order(item["task"]))
 
 
-def recall(project, key, rows, at, name=None):
+def recall(project, key, repositories, rows, at, name=None):
     if name is None:
         names = [fields[2] for kind, fields in rows if kind == "出来事" and fields[1] == key]
         if not names:
@@ -1560,41 +1558,42 @@ def recall(project, key, rows, at, name=None):
     words = search_words(name)
     result = {"key": key, "name": name, "closed": [], "origins": [], "origin_pull_requests": [], "found": [],
               "pull_requests": [], "unreadable": []}
-    result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at)
+    result["origins"], result["origin_pull_requests"] = recall_origins(rows, key, at, repositories)
     for label, field, read in (
-            ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key)),
+            ("同じキーの閉じた改善のタスク", "closed", lambda: recall_closed(project, key, repositories)),
             ("対策の言葉を含むタスク", "found", lambda: recall_search(project, words))):
         try:
             result[field] = read()
         except READ_ERRORS:
             result["unreadable"].append(label)
-    numbers = set(result["origin_pull_requests"])
+    items = list(result["origin_pull_requests"])
     for task in result["closed"]:
-        numbers.update(task["pull_requests"])
-    for number in sorted(numbers)[:SEARCH_LIMIT]:
+        items.extend(task["pull_requests"])
+    pulls = {(item["repository"], item["number"]) for item in items if item["repository"] is not None}
+    for repository, number in sorted(pulls, key=lambda pull: pull_order(repositories, pull))[:SEARCH_LIMIT]:
         try:
-            pull = gh_json(["pr", "view", str(number), "--repo", REPOSITORY, "--json", "number,title,state"])
-            result["pull_requests"].append({"number": pull["number"], "title": one_line(pull.get("title") or ""),
-                                            "state": pull["state"]})
+            pull = gh_json(["pr", "view", str(number), "--repo", repository, "--json", "number,title,state"])
+            result["pull_requests"].append({"repository": repository, "number": pull["number"],
+                                            "title": one_line(pull.get("title") or ""), "state": pull["state"]})
         except READ_ERRORS:
-            if "原本の PR" not in result["unreadable"]:
-                result["unreadable"].append("原本の PR")
+            if "PR" not in result["unreadable"]:
+                result["unreadable"].append("PR")
     return result
 
 
 def recall_lines(found):
     lines = []
     for item in found["closed"]:
-        numbers = "".join(f"、PR #{number}" for number in item["pull_requests"])
+        numbers = "".join(f"、PR {pull_label(pull)}" for pull in item["pull_requests"])
         lines.append(f"- 閉じた改善のタスク {item['task']}（{item['status']}{numbers}）{item['title']}")
     for item in found["origins"]:
         lines.append(f"- 出どころのタスク {item['task']}（{'、'.join(item['sources'])}）")
-    for number in found["origin_pull_requests"]:
-        lines.append(f"- 出どころの PR #{number}")
+    for item in found["origin_pull_requests"]:
+        lines.append(f"- 出どころの PR {pull_label(item)}")
     for item in found["found"]:
         lines.append(f"- 言葉「{item['word']}」に当たったタスク {item['task']}（{item['status']}）{item['title']}")
     for item in found["pull_requests"]:
-        lines.append(f"- 原本の PR #{item['number']}（{item['state']}）{item['title']}")
+        lines.append(f"- PR {pull_label(item)}（{item['state']}）{item['title']}")
     return lines or ["- なし"]
 
 
@@ -1623,7 +1622,7 @@ def task_body(entry, events, start, at, read_count, tried, found):
     return "\n".join(lines)
 
 
-def find_partials(tasks, watcher, squad):
+def find_partials(tasks, watcher, squad, repository):
     found = {}
     for task in tasks:
         if (task["status"] != "backlog" or task.get("creator_id") != watcher
@@ -1635,7 +1634,8 @@ def find_partials(tasks, watcher, squad):
         key = keys[0]
         assignee = task.get("assignee_id")
         if assignee is None or (assignee == squad and marked(task, "improve_class", key)
-                                and marked(task, "improve_auto", "true") and marked(task, "repository", REPOSITORY)):
+                                and marked(task, "improve_auto", "true")
+                                and (repository is None or marked(task, "repository", repository))):
             found[task["identifier"]] = (key, task)
     return found
 
@@ -1659,9 +1659,11 @@ def improve_tasks(tasks, keys, partials):
     return entries
 
 
-def finish_task(task, key, squad):
-    for name, value, kind in (("improve_class", key, "string"), ("improve_auto", "true", "bool"),
-                              ("repository", REPOSITORY, "string")):
+def finish_task(task, key, squad, repository):
+    metadata = [("improve_class", key, "string"), ("improve_auto", "true", "bool")]
+    if repository is not None:
+        metadata.append(("repository", repository, "string"))
+    for name, value, kind in metadata:
         if not marked(task, name, value):
             cli(["issue", "metadata", "set", task["id"], "--key", name, "--value", value, "--type", kind])
     if task.get("assignee_id") != squad:
@@ -1682,9 +1684,10 @@ def improve_step(args, data, state, scratch, rows, now, number):
     start = window_start(now)
     raw, _, _ = count_events(rows, read_times(rows), {}, start, now)
     keys = {key for key, count in raw.items() if count >= 2}
+    only = args.repo[0] if len(args.repo) == 1 else None
     if keys:
         snapshot = list_tasks(args.project)
-        partials = find_partials(snapshot, data["watcher"], args.squad)
+        partials = find_partials(snapshot, data["watcher"], args.squad, only)
         tasks = improve_tasks(snapshot, keys, partials)
     else:
         partials, tasks = {}, []
@@ -1718,7 +1721,7 @@ def improve_step(args, data, state, scratch, rows, now, number):
             if key in by_key:
                 identifier, task = by_key[key]
             else:
-                found = recall(args.project, key, rows, now, entry["name"])
+                found = recall(args.project, key, args.repo, rows, now, entry["name"])
                 body = Path(scratch) / "body.md"
                 body.write_text(task_body(entry, events.get(key, []), start, now, read_count, tried(key), found),
                                 encoding="utf-8")
@@ -1726,7 +1729,7 @@ def improve_step(args, data, state, scratch, rows, now, number):
                                  "--title", IMPROVE_PREFIX + entry["name"], "--description-file", str(body),
                                  "--allow-external-file"])
                 identifier = task["identifier"]
-            finish_task(task, key, args.squad)
+            finish_task(task, key, args.squad, only)
         except READ_ERRORS as error:
             if identifier is not None and identifier not in recorded:
                 append_rows(log, [("作りかけ", (str(number), key, identifier))])
@@ -1749,7 +1752,7 @@ def watch(args):
     try:
         with tempfile.TemporaryDirectory(dir=state) as scratch:
             data, rows, rebuilt = start(args, state, scratch)
-            start_time, number = cursor_from(rows), pass_count(rows)
+            start_time, number = cursor_from(rows, args.baseline_cutoff or now), pass_count(rows)
             if now < start_time:
                 raise ValueError("今の時刻が、前のパスの終わりより前です")
             roster = squad_roster(args.squad)
@@ -1786,6 +1789,19 @@ def time_argument(value):
     return value
 
 
+def repository_argument(value):
+    if REPOSITORY_NAME.fullmatch(value) is None:
+        raise argparse.ArgumentTypeError("リポジトリは owner/name の形にしてください")
+    return value
+
+
+def target_argument(value):
+    name, separator, path = value.partition("=")
+    if not separator or not name or not path:
+        raise argparse.ArgumentTypeError("名前=パス の形にしてください")
+    return name, path
+
+
 def pass_argument(value):
     if PASS_NUMBER.fullmatch(value) is None:
         raise argparse.ArgumentTypeError("パスは 1 以上の整数にしてください")
@@ -1799,11 +1815,16 @@ def main():
     keyer.add_argument("name")
     measurer = subparsers.add_parser("harness", help="コミットのハーネスの量を数えて JSON で出す")
     measurer.add_argument("--commit", required=True)
-    measurer.add_argument("--repository", type=Path, default=Path("."), help="原本のリポジトリ（既定は現在の場所）")
+    measurer.add_argument("--repository", type=Path, default=Path("."), help="数えるリポジトリ（既定は現在の場所）")
+    measurer.add_argument("--roles", type=target_argument, action="append", default=[],
+                          help="名前=ディレクトリ。直下の .md を、そのまとまりとロールの数に数える")
+    measurer.add_argument("--group", type=target_argument, action="append", default=[],
+                          help="名前=パス。/ で終わるパスは下のすべてを数える")
     seeder = subparsers.add_parser("seed", help="フェーズ 1 の基準値を判断の記録に入れる")
     seeder.add_argument("--source", type=Path, required=True, help="基準値の 3 つのファイルを置いたディレクトリ")
     seeder.add_argument("--log", type=Path, required=True, help="足す先の improve-log.tsv")
-    seeder.add_argument("--checksums", type=Path, help="SHA-256 の一覧（テスト用。監視は渡さない）")
+    seeder.add_argument("--checksums", type=Path, required=True, help="基準値のファイルの SHA-256 の一覧")
+    seeder.add_argument("--cutoff", type=time_argument, required=True, help="基準値を集計した時刻")
     collector = subparsers.add_parser("logs", help="記録のタスクと掃除のタスクの写しを、書き手を検証して集める")
     collector.add_argument("--project", required=True, type=uuid_argument)
     collector.add_argument("--store", required=True, type=uuid_argument, help="記録のタスク")
@@ -1819,7 +1840,11 @@ def main():
     watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
-    watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク（記録がまだないときだけ要る）")
+    watcher_parser.add_argument("--repo", type=repository_argument, action="append", required=True,
+                                help="PR を読むリポジトリ（owner/name。複数は繰り返す）")
+    watcher_parser.add_argument("--baseline-task", type=uuid_argument, help="基準値の添付があるタスク")
+    watcher_parser.add_argument("--baseline-checksums", type=Path, help="基準値のファイルの SHA-256 の一覧")
+    watcher_parser.add_argument("--baseline-cutoff", type=time_argument, help="基準値を集計した時刻")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="期間の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
     selector.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
@@ -1832,13 +1857,15 @@ def main():
     recaller.add_argument("key")
     recaller.add_argument("--project", required=True, type=uuid_argument)
     recaller.add_argument("--watcher", type=Path, required=True, help="監視の記録（seed の行を含む）")
+    recaller.add_argument("--repo", type=repository_argument, action="append", required=True,
+                          help="PR を読むリポジトリ（owner/name。複数は繰り返す）")
     recaller.add_argument("--at", type=time_argument, help="期間の終わりの時刻（既定は今）")
     classifier = subparsers.add_parser("classify", help="期間の中の未分類に、分類の行がそろっているかを検証する")
     classifier.add_argument("--watcher", type=Path, required=True)
     classifier.add_argument("--sweep", type=Path, help="掃除の記録（分類の行を含む）")
     classifier.add_argument("--at", type=time_argument, required=True, help="判定の時刻")
     drifter = subparsers.add_parser("drift", help="手順に書かれたパスのうち、リポジトリにないものを出す")
-    drifter.add_argument("--repository", type=Path, default=Path("."), help="原本のリポジトリ（既定は現在の場所）")
+    drifter.add_argument("--repository", type=Path, default=Path("."), help="調べるリポジトリ（既定は現在の場所）")
     drifter.add_argument("--skill", required=True, type=uuid_argument, help="検証のスキルの ID")
     drifter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
     drifter.add_argument("--previous", help="前の掃除の実行のタスク（初めてなら省く）")
@@ -1861,12 +1888,16 @@ def main():
         if args.command == "key":
             print(class_key(args.name))
         elif args.command == "seed":
-            print(json.dumps(seed(args.source, args.log, load_checksums(args.checksums)),
+            print(json.dumps(seed(args.source, args.log, load_checksums(args.checksums), args.cutoff),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "logs":
             print(json.dumps(logs(args.project, args.store, args.watcher, args.sweep_agent, args.out, args.at),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "watch":
+            baseline = (args.baseline_task, args.baseline_checksums, args.baseline_cutoff)
+            if any(value is not None for value in baseline) and None in baseline:
+                raise ValueError("--baseline-task、--baseline-checksums、--baseline-cutoff は 3 つとも渡すか、3 つとも省いてください")
+            args.repo = list(dict.fromkeys(args.repo))
             print(json.dumps(watch(args), ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "select":
             result = select(args.watcher, args.sweep, args.snapshot, args.usage, args.at, args.pass_number)
@@ -1874,7 +1905,8 @@ def main():
         elif args.command == "recall":
             if CLASS_KEY.fullmatch(args.key) is None:
                 raise ValueError("類のキーは c と 16 進数 10 桁にしてください")
-            print(json.dumps(recall(args.project, args.key, read_log(args.watcher), args.at or utc_now()),
+            print(json.dumps(recall(args.project, args.key, list(dict.fromkeys(args.repo)), read_log(args.watcher),
+                                    args.at or utc_now()),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "classify":
             print(json.dumps(classify(args.watcher, args.sweep, args.at), ensure_ascii=False, sort_keys=True, indent=2))
@@ -1887,7 +1919,10 @@ def main():
         elif args.command == "hits":
             print(json.dumps(hits(args.sweep), ensure_ascii=False, sort_keys=True, indent=2))
         else:
-            print(json.dumps(harness(args.repository, args.commit), ensure_ascii=False, sort_keys=True, indent=2))
+            if not args.roles and not args.group:
+                raise ValueError("harness には --roles か --group が要ります")
+            print(json.dumps(harness(args.repository, args.commit, args.roles, args.group),
+                             ensure_ascii=False, sort_keys=True, indent=2))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"エラー: {error}\n")
     except (KeyError, TypeError, AttributeError):

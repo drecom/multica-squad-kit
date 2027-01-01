@@ -1180,7 +1180,7 @@ Claude で実行した結果は、Codex の最上位のロールの frontmatter 
 
 ## 改善のループ
 
-原本のプロジェクトだけで、誤りの類ごとに改善のタスクを自動で作る。配る既定のオートパイロットや監視スクリプトには足さない。
+誤りの類ごとに改善のタスクを自動で作る。監視と掃除の登録は、選んだ導入先だけに置く。ここには原本の登録の手順を書く。
 
 ### 役割と置き場所
 
@@ -1188,29 +1188,39 @@ Claude で実行した結果は、Codex の最上位のロールの frontmatter 
 
 | | 監視 | 週次の掃除 |
 | --- | --- | --- |
-| 動かすもの | `scripts/improve.py watch`（LLM は使わない） | オートパイロット |
+| 動かすもの | `common/monitor/squad-improve watch`（LLM は使わない） | オートパイロット |
 | タイミング | 10 分ごと（launchd か cron） | 週 1 回、水曜 10 時（Asia/Tokyo） |
 | すること | 出来事を記録し、同じ類の 2 回目で改善のタスクを作る | 未分類を類に分け、検証の手順のずれと、結果と割合を報告する |
 | 作るもの | 改善のタスクと記録のタスク | 掃除の実行のタスクの報告と添付だけ |
 
-監視と数える処理は `scripts/improve.py` にある。セットアップは読まず、導入先に置かない。判断の記録は監視のホストの状態のディレクトリが正で、記録のタスクと掃除の添付に写しを置く。
+監視と数える処理は `common/monitor/squad-improve` にある。判断の記録は監視のホストの状態のディレクトリが正で、記録のタスクと掃除の添付に写しを置く。
 
 ### 監視を登録する
 
 監視スクリプトは、原本を main で置いた checkout で実行する。ホストにログインした `multica` と `gh` を使うので、新しい秘密の値は増えない。
 
 ```bash
-python3 scripts/improve.py watch --project <プロジェクトの ID> --squad <スクワッドの ID> \
+python3 common/monitor/squad-improve watch --project <プロジェクトの ID> --squad <スクワッドの ID> \
   --state <状態のディレクトリ> --sweep-agent <要件を決めるロールの ID> \
   --watcher <監視のアカウントの ID> --store <記録のタスクの ID> \
+  --repo drecom/multica-squad-kit \
   --baseline-task <基準値のタスクの ID> \
+  --baseline-checksums <SHA-256 の一覧> --baseline-cutoff 2026-11-30T12:24:37Z \
   --usage-read <原本の checkout>/common/monitor/squad-usage-read
 ```
 
 - 監視は 1 台のホストにだけ登録する。2 台に登録すると、同じ類を 2 回作りうる
 - 使用率の読み取りは `bash` で実行するので、実行の権限は要らない。`jq`、`claude`、`codex` が launchd か cron の `PATH` にあるようにする
 - 1 回のパスは、状態のディレクトリのロックを取ってから進む。前のパスが終わっていなければ、何もせずに終わる
-- `--baseline-task` には「フェーズ 1 の基準値」の 3 ファイルがそろうタスクの ID を渡す。記録を作るときと、写しがない状態から立て直すときに使う
+- `--repo` には PR を読むリポジトリを渡す。複数あるときは繰り返す
+- `--baseline-task`・`--baseline-checksums`・`--baseline-cutoff` は「フェーズ 1 の基準値」の値を渡す。記録を作るときと、写しがない状態から立て直すときに使う
+- 基準値の 3 つの引数は、3 つとも渡すか 3 つとも省く。省くと、記録がないときは空の記録を作り、その時刻から数える
+
+`scripts/improve.py` を呼ぶ古い監視と掃除の登録は、動かなくなる。更新するときは次の順で行う。
+
+1. 監視の登録（launchd か cron）と掃除のオートパイロットを、両方止める
+2. 原本の checkout を更新する
+3. このセクションの形で、監視と掃除を登録し直す。`--store` と `--state` は今の値を引き継ぐ
 
 登録の順は次のとおりである。監視のアカウントと記録のタスクの ID は、登録の設定に保存する。
 
@@ -1237,11 +1247,11 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 今回のタスクの識別子と UTC の作成時刻を記録する。同じタスクで再実行するときも同じ値を使う。
 
 1. multica repo checkout https://github.com/drecom/multica-squad-kit で用意し、CONTRIBUTING.md の「改善のループ」を読む
-2. python3 scripts/improve.py logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <監視のアカウントの ID> --sweep-agent <自分のロールの ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
-3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意し、python3 scripts/improve.py drift --skill <検証のスキルの ID> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く
-4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。python3 scripts/improve.py classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
+2. python3 common/monitor/squad-improve logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <監視のアカウントの ID> --sweep-agent <自分のロールの ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
+3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意し、python3 common/monitor/squad-improve drift --skill <検証のスキルの ID> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く
+4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。python3 common/monitor/squad-improve classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
 5. 改善のタスクの一覧を JSON にして、results を実行する。--planner には要件を決めるロールの ID を渡し、2 体あるときは --planner を繰り返して 2 体の ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
-6. 「掃除で測る値」の手順で測定する。python3 scripts/improve.py hits --sweep <過去の写しと今回の記録を合わせたもの> で 2 つの割合を出す。ハーネスの量は「ハーネスの量」の手順で数える
+6. 「掃除で測る値」の手順で測定する。python3 common/monitor/squad-improve hits --sweep <過去の写しと今回の記録を合わせたもの> で 2 つの割合を出す。ハーネスの量は「ハーネスの量」の手順で数える
 7. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけ、測った値を書く。あわせて「ハーネスの量」の 5 つの値を表で書く。基準値のタスク <基準値のタスクの ID> の添付を使い、3 ファイルの SHA-256 が合うことを確認する
 8. tmp/improve/improve-log.tsv を添付し、呼ぶ人間をメンションして in_review にする。done にしない
 
@@ -1269,7 +1279,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 掃除は、`未分類` ごとに、出どころのコメントを読んで類の名前か数えない理由を書く。書いた行は、掃除の添付に入り、次の監視のパスが読んで数える。
 
-- 類の名前は、すでにある類に当たればその名前、なければ「何をしなかったか」の形（`なかった` で終わる）にする。キーは `python3 scripts/improve.py key <類の名前>` が決める
+- 類の名前は、すでにある類に当たればその名前、なければ「何をしなかったか」の形（`なかった` で終わる）にする。キーは `python3 common/monitor/squad-improve key <類の名前>` が決める
 - 数えない理由は、`対処`・`読めない`・`誤りでない`・`前からある`・`その場限り` から選ぶ。`その場限り` は、次のタスクで同じ対策が効かないものである
 - 起きたことの文は、コメントの本文を引かず、言い換える。人の名前とエージェントの名前は書かない
 
@@ -1287,16 +1297,16 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 ### 前の試み
 
-`python3 scripts/improve.py recall <類のキー> --project <プロジェクトの ID> --watcher <監視の記録>` が、前の試みの候補を集めて本文に載せる。要件を決めるロールは、同じ対策が却下されたか戻されたか、結果が `外れ` なら、同じ対策を推さない。
+`python3 common/monitor/squad-improve recall <類のキー> --project <プロジェクトの ID> --watcher <監視の記録> --repo <owner/name>` が、前の試みの候補を集めて本文に載せる。要件を決めるロールは、同じ対策が却下されたか戻されたか、結果が `外れ` なら、同じ対策を推さない。
 
 | 読む範囲 | 集め方 |
 | --- | --- |
 | 同じキーの閉じた改善のタスク | タスクのコメントと PR |
 | その類の出どころのタスク | 期間の中と基準値の出来事の出どころ |
 | 対策の言葉を含むタスク | `multica issue search`（閉じたものを含む） |
-| 原本の PR | 出どころと、閉じた改善のタスクから得た原本の PR 番号を `gh pr view` で読む |
+| `--repo` の PR | 出どころと、閉じた改善のタスクから得た PR を、リポジトリと番号の組にして `gh pr view` で読む |
 
-取得範囲の限界として、出どころに番号がない過去の原本の PR は候補に出ない。
+取得範囲の限界として、出どころに番号がない過去の PR は候補に出ない。リポジトリが複数のとき、番号だけの出どころの PR は読まない。
 
 `前に試した:` の行には、結果が `外れ` の同じキーのタスクを書く。なければ `なし` と書く。読めない範囲があれば `確認できない:<範囲>` と書く。
 
@@ -1319,7 +1329,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 | `類の判定` | 掃除・類のキー・タスク・正しい・誤検出・未判定・根拠のコメント | 掃除 |
 | `結果` | 掃除・類のキー・タスク・前の率・前の分母・後の率・後の分母・判定・説明 | 掃除 |
 
-写しは、監視の行を記録のタスクのコメントの添付に 1 日 1 回、掃除の行を掃除の報告の添付に置く。ほかのランタイムのロールは、`improve.py logs` で 2 つを集めて、`select` と `results` を再実行できる。
+写しは、監視の行を記録のタスクのコメントの添付に 1 日 1 回、掃除の行を掃除の報告の添付に置く。ほかのランタイムのロールは、`squad-improve logs` で 2 つを集めて、`select` と `results` を再実行できる。
 
 ### 結果を見る
 
@@ -1332,7 +1342,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 - 説明の欄が空の `当たり` と `外れ` は、`hits` が `保留` に数える。`保留` は結論にせず、次の掃除で読み直す
 - `外れ` の類が期間の中でまた 2 回以上起きれば、次の改善のタスクの `前に試した:` に載る
 
-`improve.py hits` は、2 つの割合を出す。
+`squad-improve hits` は、2 つの割合を出す。
 
 | 割合 | 数え方 |
 | --- | --- |
@@ -1365,7 +1375,14 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 ### ハーネスの量
 
-`python3 scripts/improve.py harness --commit <コミット>` が、4 つのまとまりのファイルの数と行数と、ロールの数を出す。数え方は、すべてのファイルの `wc -l` である。
+次のコマンドが、4 つのまとまりのファイルの数と行数と、ロールの数を出す。数え方は、すべてのファイルの `wc -l` である。
+
+```bash
+python3 common/monitor/squad-improve harness --commit <コミット> \
+  --roles ロールの指示=common/agents \
+  --group ロールの指示=common/squad.md --group ロールの指示=common/autopilots.md \
+  --group 共通スキル=common/skills/ --group 監視=common/monitor/ --group ガード=common/guard/
+```
 
 初回は `--commit` に基準の `7d539fcc43625b4b273ba89be0a3c4c1608de1d5` と、この変更の PR の `mergeCommit.oid` を 1 回ずつ渡す。両方の SHA と値を報告に並べる。次回からは掃除で読んだ原本の HEAD を測る。
 
@@ -1390,13 +1407,15 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 
 この機能を追加した PR のタイトル末尾に、タスクの識別子がある。そのタスクの修正 1 回目の引き継ぎコメントに 3 ファイルをそろえてある。タスクの ID を `--baseline-task` に指定する。
 
+`--baseline-checksums` と `seed --checksums` には、次の表の値を 1 行ずつ `<SHA-256>  <ファイル名>`（空白 2 つ）の形で書いたファイルを渡す。`--baseline-cutoff` と `seed --cutoff` には、基準値を集計した時刻 `2026-11-30T12:24:37Z` を渡す。
+
 | ファイル | SHA-256 |
 | --- | --- |
 | `pdca-baseline-result.md` | `8caf5e573ada32b439e148ed19632b55d11f66d1ca11e6b2ec1e1431446ea927` |
 | `pdca-baseline-task-index.tsv` | `c5331bc7e4ea1b101acaedec7bb43c0bbde86f4e7a09fc8c60f62823fbb5af9d` |
 | `rule-mechanism-map.md` | `acc880c95529aa482f8fc5c1aebf219b294cc841d84f17024c1418209005f050` |
 
-`improve.py seed` は、起きたことの一覧を `出来事` の行に変える。3 つのうち 1 つでも SHA-256 が合わなければ止まり、監視は改善のタスクを作らずに 0 以外で終わる。
+`squad-improve seed` は、起きたことの一覧を `出来事` の行に変える。3 つのうち 1 つでも SHA-256 が合わなければ止まり、監視は改善のタスクを作らずに 0 以外で終わる。
 
 ### pstack の 10 件
 
@@ -1408,10 +1427,10 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 | correct | 改善のタスクの本文の対策の表 | 形。4 行が順に並ぶかをテストで見る |
 | encode-lessons-in-structure | 同じ表の、使わない行ごとの理由の欄 | 同じ |
 | explain-the-number | `結果` の説明の欄 | 機械。説明のない行が `保留` になるか |
-| recall | 「前の試み」と `improve.py recall` | 機械。基準値の出どころから候補を集めるか |
+| recall | 「前の試み」と `squad-improve recall` | 機械。基準値の出どころから候補を集めるか |
 | show-me-your-work | 「判断の記録」と 2 つの写し | 機械。基準値を `seed` に通し、`select` の数が基準に合うか |
 | hillclimb | 1 つの改善のタスクに対策を 1 つ、上限 3 件 | 機械。1 つの類の前後の率が `results` で出るか |
-| build-the-lever | 監視と `improve.py` | 機械。基準の 893 件と再発 832 が同じ数になるか |
+| build-the-lever | 監視と `squad-improve` | 機械。基準の 893 件と再発 832 が同じ数になるか |
 | maintain-verification-skill | 週次の掃除の `drift` と監視 | 機械。合成の手順で新しいずれを数え、同じずれを重ねず、2 件で起票するか |
 | automate-me | 単独では入れない | reflect と correct に含める |
 

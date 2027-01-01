@@ -4,8 +4,12 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/tmp"
 test_dir=$(mktemp -d "$root/tmp/improve.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
-improve=$root/scripts/improve.py
+improve=$root/common/monitor/squad-improve
 fixtures=$root/tests/fixtures/improve
+cutoff=2026-11-30T12:24:37Z
+mkdir -p "$test_dir/pylib"
+ln -s "$improve" "$test_dir/pylib/improve.py"
+export PYTHONPATH=$test_dir/pylib
 
 fail() {
 	echo "失敗: $*" >&2
@@ -43,7 +47,6 @@ python3 - "$root" "$fixtures" "$test_dir" <<'PY'
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 fixtures, work = Path(sys.argv[2]), Path(sys.argv[3])
@@ -206,7 +209,9 @@ git -C "$repo" commit -q -am later
 later=$(git -C "$repo" rev-parse HEAD)
 printf 'y\n' >>"$repo/common/agents/orchestrator.md"
 
-python3 "$improve" harness --repository "$repo" --commit "$sha" >"$test_dir/harness.json"
+targets=(--roles ロールの指示=common/agents --group ロールの指示=common/squad.md --group ロールの指示=common/autopilots.md
+	--group 共通スキル=common/skills/ --group 監視=common/monitor/ --group ガード=common/guard/)
+python3 "$improve" harness --repository "$repo" --commit "$sha" "${targets[@]}" >"$test_dir/harness.json"
 python3 - "$test_dir/harness.json" "$fixtures/harness-expected.json" "$sha" <<'PY'
 import json
 import sys
@@ -216,9 +221,9 @@ want = json.load(open(sys.argv[2]))
 assert got.pop("commit") == sys.argv[3], got
 assert got == want, (got, want)
 PY
-python3 "$improve" harness --repository "$repo" --commit "$sha" | cmp -s - "$test_dir/harness.json" || fail "同じコミットの出力が毎回同じではありません"
-(cd "$repo" && python3 "$improve" harness --commit HEAD~1 | cmp -s - "$test_dir/harness.json") || fail "--repository を省いた現在の場所で数えられません"
-python3 "$improve" harness --repository "$repo" --commit "$later" >"$test_dir/later.json"
+python3 "$improve" harness --repository "$repo" --commit "$sha" "${targets[@]}" | cmp -s - "$test_dir/harness.json" || fail "同じコミットの出力が毎回同じではありません"
+(cd "$repo" && python3 "$improve" harness --commit HEAD~1 "${targets[@]}" | cmp -s - "$test_dir/harness.json") || fail "--repository を省いた現在の場所で数えられません"
+python3 "$improve" harness --repository "$repo" --commit "$later" "${targets[@]}" >"$test_dir/later.json"
 python3 - "$test_dir/later.json" "$later" <<'PY'
 import json
 import sys
@@ -228,8 +233,8 @@ assert got["commit"] == sys.argv[2]
 assert got["groups"]["ロールの指示"] == {"files": 4, "lines": 11}, got
 assert got["total"] == {"files": 10, "lines": 25}, got
 PY
-expect_error "ないコミット" "git rev-parse" python3 "$improve" harness --repository "$repo" --commit 0000000000000000000000000000000000000000
-expect_error "オプションに見えるコミット" "git rev-parse" python3 "$improve" harness --repository "$repo" --commit=--version
+expect_error "ないコミット" "git rev-parse" python3 "$improve" harness --repository "$repo" --commit 0000000000000000000000000000000000000000 "${targets[@]}"
+expect_error "オプションに見えるコミット" "git rev-parse" python3 "$improve" harness --repository "$repo" --commit=--version "${targets[@]}"
 empty=$test_dir/empty
 mkdir -p "$empty"
 git -C "$empty" init -q
@@ -237,7 +242,11 @@ git -C "$empty" config user.name test
 git -C "$empty" config user.email test@example.com
 git -C "$empty" config commit.gpgsign false
 git -C "$empty" commit -q --allow-empty -m empty
-python3 "$improve" harness --repository "$empty" --commit HEAD | python3 -c '
+expect_error "数える対象がない" "--roles か --group" python3 "$improve" harness --repository "$repo" --commit "$sha"
+status=0
+python3 "$improve" harness --repository "$repo" --commit "$sha" --group common/guard/ >/dev/null 2>&1 || status=$?
+[[ $status -eq 2 ]] || fail "名前=パス の形でない対象を断っていません（${status}）"
+python3 "$improve" harness --repository "$empty" --commit HEAD "${targets[@]}" | python3 -c '
 import json, sys
 got = json.load(sys.stdin)
 assert got["total"] == {"files": 0, "lines": 0} and got["roles"] == 0, got
@@ -262,13 +271,12 @@ seed_dir=$test_dir/seed
 mkdir -p "$seed_dir"
 cp "$fixtures"/baseline/* "$seed_dir/"
 write_checksums "$seed_dir" "$test_dir/checksums.txt"
-python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt" >"$test_dir/seed.json"
+python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt" --cutoff "$cutoff" >"$test_dir/seed.json"
 python3 - "$root" "$test_dir/seed.json" "$test_dir/seed.tsv" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 got = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
@@ -290,10 +298,10 @@ assert len({fields[1] for fields in events}) == 4
 assert got == {"events": 7, "read": 3, "unresolved": [improve.format_row("出来事", events[-1])]}, got
 PY
 before=$(cat "$test_dir/seed.tsv")
-expect_error "seed の二度の実行" "済んでいます" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt"
+expect_error "seed の二度の実行" "済んでいます" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/seed.tsv" --checksums "$test_dir/checksums.txt" --cutoff "$cutoff"
 [[ $(cat "$test_dir/seed.tsv") == "$before" ]] || fail "二度目の seed が記録を変えました"
 printf '範囲\t1\t2026-11-01T00:00:00Z\t2026-11-30T12:24:37Z\t0\t0\n' >"$test_dir/prior.tsv"
-python3 "$improve" seed --source "$seed_dir" --log "$test_dir/prior.tsv" --checksums "$test_dir/checksums.txt" >/dev/null
+python3 "$improve" seed --source "$seed_dir" --log "$test_dir/prior.tsv" --checksums "$test_dir/checksums.txt" --cutoff "$cutoff" >/dev/null
 [[ $(head -n 1 "$test_dir/prior.tsv" | cut -f1) == 範囲 && $(wc -l <"$test_dir/prior.tsv") -eq 11 ]] || fail "既にある行の後ろに足していません"
 
 for name in pdca-baseline-result.md pdca-baseline-task-index.tsv rule-mechanism-map.md; do
@@ -301,19 +309,22 @@ for name in pdca-baseline-result.md pdca-baseline-task-index.tsv rule-mechanism-
 	mkdir -p "$bad"
 	cp "$seed_dir"/* "$bad/"
 	printf '\n' >>"$bad/$name"
-	expect_error "SHA-256 の不一致: $name" "${name}（SHA-256 が合いません）" python3 "$improve" seed --source "$bad" --log "$bad.tsv" --checksums "$test_dir/checksums.txt"
+	expect_error "SHA-256 の不一致: $name" "${name}（SHA-256 が合いません）" python3 "$improve" seed --source "$bad" --log "$bad.tsv" --checksums "$test_dir/checksums.txt" --cutoff "$cutoff"
 	[[ ! -e $bad.tsv ]] || fail "SHA-256 が合わないのに記録を作りました: $name"
 done
-expect_error "実物の SHA-256 との不一致" "SHA-256 が合いません" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/real.tsv"
-[[ ! -e $test_dir/real.tsv ]] || fail "実物の SHA-256 に合わないのに記録を作りました"
+for omitted in "--checksums $test_dir/checksums.txt" "--cutoff $cutoff"; do
+	status=0
+	python3 "$improve" seed --source "$seed_dir" --log "$test_dir/omitted.tsv" "${omitted%% *}" "${omitted#* }" >/dev/null 2>&1 || status=$?
+	[[ $status -eq 2 && ! -e $test_dir/omitted.tsv ]] || fail "基準値の引数を省いた seed を断っていません: ${omitted%% *} だけ（${status}）"
+done
 missing=$test_dir/missing
 mkdir -p "$missing"
 cp "$seed_dir"/* "$missing/"
 rm "$missing/rule-mechanism-map.md"
-expect_error "ファイルがない" "rule-mechanism-map.md（ファイルがありません）" python3 "$improve" seed --source "$missing" --log "$missing.tsv" --checksums "$test_dir/checksums.txt"
+expect_error "ファイルがない" "rule-mechanism-map.md（ファイルがありません）" python3 "$improve" seed --source "$missing" --log "$missing.tsv" --checksums "$test_dir/checksums.txt" --cutoff "$cutoff"
 head -n 2 "$test_dir/checksums.txt" >"$test_dir/short-checksums.txt"
-expect_error "SHA-256 の一覧に足りない" "3 つのファイルと合いません" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$test_dir/short-checksums.txt"
-expect_error "SHA-256 の一覧の形" "SHA-256 の一覧は" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$fixtures/baseline/rule-mechanism-map.md"
+expect_error "SHA-256 の一覧に足りない" "3 つのファイルと合いません" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$test_dir/short-checksums.txt" --cutoff "$cutoff"
+expect_error "SHA-256 の一覧の形" "SHA-256 の一覧は" python3 "$improve" seed --source "$seed_dir" --log "$test_dir/x.tsv" --checksums "$fixtures/baseline/rule-mechanism-map.md" --cutoff "$cutoff"
 
 broken_case() {
 	local label=$1 expected=$2 file=$3 old=$4 new=$5
@@ -330,7 +341,7 @@ assert sys.argv[2] in text
 path.write_text(text.replace(sys.argv[2], sys.argv[3], 1), encoding="utf-8")
 PY
 	write_checksums "$folder" "$folder.sums"
-	expect_error "$label" "$expected" python3 "$improve" seed --source "$folder" --log "$folder.tsv" --checksums "$folder.sums"
+	expect_error "$label" "$expected" python3 "$improve" seed --source "$folder" --log "$folder.tsv" --checksums "$folder.sums" --cutoff "$cutoff"
 	[[ ! -e $folder.tsv ]] || fail "$label: 途中までの記録が残っています"
 }
 broken_case 番号の重複 "同じ番号" pdca-baseline-result.md '| R01-2 |' '| R01-1 |'
@@ -504,7 +515,7 @@ assert len(rows) == 893
 (base / "rule-mechanism-map.md").write_text("見本\n", encoding="utf-8")
 PY
 write_checksums "$sel_dir/base" "$sel_dir/sums"
-python3 "$improve" seed --source "$sel_dir/base" --log "$sel_dir/watcher.tsv" --checksums "$sel_dir/sums" >"$sel_dir/seed.json"
+python3 "$improve" seed --source "$sel_dir/base" --log "$sel_dir/watcher.tsv" --checksums "$sel_dir/sums" --cutoff "$cutoff" >"$sel_dir/seed.json"
 echo '{"tasks": []}' >"$sel_dir/tasks.json"
 cat >"$sel_dir/usage.json" <<'JSON'
 {"read_at": "2026-12-05T00:00:00+00:00",
@@ -520,7 +531,6 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2])
@@ -576,7 +586,6 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2]) / "rules"
@@ -639,8 +648,8 @@ rows = [read("S-2", "2026-10-01T00:00:00Z"), event("丙", "S-2", "2026-11-30T00:
         event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し"), event("丁", "S-2", "2026-11-30T00:00:00Z", kind="差し戻し", origin="other")]
 assert verdicts(run(rows)) == {name("丙"): "作る"}, run(rows)
 
-rows = [event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed"),
-        event("戊", "解決できない:R09", improve.BASELINE_CUTOFF, writer="seed")]
+rows = [event("戊", "解決できない:R09", "2026-11-30T12:24:37Z", writer="seed"),
+        event("戊", "解決できない:R09", "2026-11-30T12:24:37Z", writer="seed")]
 assert verdicts(run(rows)) == {name("戊"): "作る"}
 assert verdicts(run(rows, at="2026-12-29T00:00:00Z")) == {}
 
@@ -764,7 +773,6 @@ python3 - "$root" "$test_dir" <<'PY'
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2]) / "classify"
@@ -849,7 +857,6 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2]) / "unclassified"
@@ -954,7 +961,6 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2])
@@ -1002,7 +1008,6 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2])
@@ -1046,7 +1051,6 @@ import sys
 import uuid
 from pathlib import Path
 
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 import improve
 
 work = Path(sys.argv[2]) / "results"
@@ -1208,10 +1212,10 @@ except ValueError as error:
 else:
     raise AssertionError("created_at がないのに止まりませんでした")
 
-result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "hits", "--sweep", str(sweep_path)],
+result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "common/monitor/squad-improve"), "hits", "--sweep", str(sweep_path)],
                         capture_output=True, text=True)
 assert result.returncode == 0 and json.loads(result.stdout)["class"]["correct"] == 5, result
-result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "results", "--watcher", str(case / "watcher.tsv"),
+result = subprocess.run([sys.executable, str(Path(sys.argv[1]) / "common/monitor/squad-improve"), "results", "--watcher", str(case / "watcher.tsv"),
                          "--snapshot", str(case / "tasks.json"), "--planner", PLANNER, "--sweep-id", "S-9", "--at", AT],
                         capture_output=True, text=True)
 assert result.returncode == 0 and len(json.loads(result.stdout)["tasks"]) == 7, result
@@ -1222,7 +1226,7 @@ second = [task("IMP-1", "甲", "done", "2026-10-01T00:00:00Z", "2026-10-20T00:00
 
 
 def judged(*planners):
-    command = [sys.executable, str(Path(sys.argv[1]) / "scripts/improve.py"), "results", "--watcher", str(case / "watcher.tsv"),
+    command = [sys.executable, str(Path(sys.argv[1]) / "common/monitor/squad-improve"), "results", "--watcher", str(case / "watcher.tsv"),
                "--snapshot", str(work / "second.json"), "--sweep-id", "S-10", "--at", AT]
     for planner in planners:
         command += ["--planner", planner]
@@ -1260,27 +1264,12 @@ set -euo pipefail
 cat "$IMPROVE_TEST_DIR/usage.json"
 MOCK
 printf '%s' '{"claude":{"week":{"used_percent":90},"session":{"used_percent":3}},"codex":{"week":{"used_percent":5}}}' >"$watch_dir/usage.json"
-cat >"$watch_dir/improve-watch.py" <<'PY'
-import json
-import runpy
-import sys
-from pathlib import Path
-
-module = runpy.run_path(sys.argv[1], run_name="improve_watch")
-checksums = {}
-for line in Path(sys.argv[2]).read_text(encoding="utf-8").splitlines():
-    digest, _, name = line.partition("  ")
-    checksums[name] = digest
-module["BASELINE_CHECKSUMS"].clear()
-module["BASELINE_CHECKSUMS"].update(checksums)
-del sys.argv[1:3]
-module["main"]()
-PY
 cat >"$watch_dir/run-watch.sh" <<SH
 #!/bin/bash
-exec env PATH='$watch_dir/bin':"\$PATH" SQUAD_KIT_STATE_DIR='$watch_dir/guard' python3 '$watch_dir/improve-watch.py' '$improve' '$test_dir/checksums.txt' watch --project '$project' --squad '$squad' --state '$watch_dir/state' --watcher '$(uid 9)' --sweep-agent '$sweeper' --usage-read '$watch_dir/usage-read' "\$@"
+exec env PATH='$watch_dir/bin':"\$PATH" SQUAD_KIT_STATE_DIR='$watch_dir/guard' python3 '$improve' watch --project '$project' --squad '$squad' --state '$watch_dir/state' --watcher '$(uid 9)' --sweep-agent '$sweeper' --usage-read '$watch_dir/usage-read' --repo drecom/multica-squad-kit "\$@"
 SH
 chmod +x "$watch_dir/run-watch.sh"
+baseline_values=(--baseline-checksums "$test_dir/checksums.txt" --baseline-cutoff "$cutoff")
 cat >"$watch_dir/helpers.py" <<'PY'
 import json
 import os
@@ -1289,11 +1278,10 @@ from pathlib import Path
 
 root = Path(os.environ["IMPROVE_TEST_ROOT"])
 work = Path(os.environ["IMPROVE_TEST_DIR"])
-sys.path.insert(0, str(root / "scripts"))
 import improve
 
 uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
-CUTOFF = improve.BASELINE_CUTOFF
+CUTOFF = "2026-11-30T12:24:37Z"
 LOG = "improve-log.tsv"
 
 
@@ -1368,6 +1356,7 @@ def sources(rows):
 PY
 python3 - "$watch_dir" "$fixtures" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -1375,8 +1364,20 @@ work, fixtures = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(work))
 from helpers import *
 
-roles = {name: improve.ROLE_LINE.search((root / "common" / "agents" / f"{name}.md").read_text(encoding="utf-8")).group(1).strip()
-         for name in ("orchestrator", "claude-implementer", "claude-code-reviewer", "claude-planner")}
+defined = {}
+for path in sorted((root / "common" / "agents").glob("*.md")):
+    match = re.search(r"^role:[ \t]*(.+)$", path.read_text(encoding="utf-8"), re.M)
+    if match:
+        defined[path.stem] = match.group(1).strip()
+expected_groups = dict.fromkeys(("claude-implementer", "codex-implementer", "claude-fixer", "codex-fixer"), "実装・修正")
+expected_groups.update(dict.fromkeys((
+    "claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
+    "claude-security-reviewer", "codex-security-reviewer", "claude-performance-reviewer",
+    "codex-performance-reviewer", "qa", "codex-qa", "claude-principal", "codex-principal"), "レビュー"))
+assert set(expected_groups) <= set(defined), sorted(defined)
+assert {name: improve.role_group(role) for name, role in defined.items()} == {
+    name: expected_groups.get(name, "その他") for name in defined}
+roles = {name: defined[name] for name in ("orchestrator", "claude-implementer", "claude-code-reviewer", "claude-planner")}
 project, other, squad = uid(1), uid(2), uid(3)
 leader, implementer, reviewer, stranger, planner, watcher, sweeper, human = (uid(n) for n in (4, 5, 6, 7, 8, 9, 10, 11))
 world = {"counter": 0, "serial": 0, "run_page": 2, "watcher": watcher, "squad": {"id": squad, "leader_id": leader},
@@ -1429,7 +1430,7 @@ stop_file.chmod(0o600)
 save(world)
 (work / "ids.json").write_text(json.dumps(ids), encoding="utf-8")
 PY
-"$watch_dir/run-watch.sh" --baseline-task "$baseline_task" --at 2026-12-01T06:00:00Z >"$watch_dir/pass1.json"
+"$watch_dir/run-watch.sh" --baseline-task "$baseline_task" "${baseline_values[@]}" --at 2026-12-01T06:00:00Z >"$watch_dir/pass1.json"
 python3 - "$watch_dir" <<'PY'
 import json
 import os
@@ -1729,7 +1730,7 @@ store = next(task["id"] for task in world["issues"].values() if task["metadata"]
 world["comments"][store] = []
 save(world)
 PY
-"$watch_dir/run-watch.sh" --state "$watch_dir/state-nocopy" --store "$store" --baseline-task "$baseline_task" --at 2026-12-03T09:00:00Z >"$watch_dir/pass-nocopy.json"
+"$watch_dir/run-watch.sh" --state "$watch_dir/state-nocopy" --store "$store" --baseline-task "$baseline_task" "${baseline_values[@]}" --at 2026-12-03T09:00:00Z >"$watch_dir/pass-nocopy.json"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1741,8 +1742,9 @@ got, rows = out("pass-nocopy.json"), log("state-nocopy")
 assert got["rebuilt"] is True and got["pass"] == 1 and got["from"] == CUTOFF, got
 assert [kind for kind, _ in rows[:10]] == ["読んだ"] * 3 + ["出来事"] * 7 and rows[3][1][0] == "seed", rows[:10]
 PY
-expect_error "基準値のタスクがない" "--baseline-task" "$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-none" --at 2026-12-03T09:00:00Z
-expect_error "基準値が合わない" "SHA-256 が合いません" "$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-bad" --baseline-task "$tampered_baseline" --at 2026-12-03T09:00:00Z
+expect_error "基準値の引数がそろわない" "3 つとも" "$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-none" --baseline-task "$baseline_task" --at 2026-12-03T09:00:00Z
+expect_error "基準値の一覧だけを渡す" "3 つとも" "$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-none" "${baseline_values[@]}" --at 2026-12-03T09:00:00Z
+expect_error "基準値が合わない" "SHA-256 が合いません" "$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-bad" --baseline-task "$tampered_baseline" "${baseline_values[@]}" --at 2026-12-03T09:00:00Z
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1752,6 +1754,20 @@ from helpers import *
 
 made = [task for task in load()["issues"].values() if task["project_id"] == uid(2) and task["identifier"].startswith("NEW-")]
 assert not made, made
+PY
+echo "== 監視: 基準値を渡さなければ、空の記録を作って今から数える"
+"$watch_dir/run-watch.sh" --project "$other_project" --state "$watch_dir/state-empty" --at 2026-12-03T09:00:00Z >"$watch_dir/pass-empty.json"
+python3 - "$watch_dir" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, rows = out("pass-empty.json"), log("state-empty")
+at = "2026-12-03T09:00:00Z"
+assert got["pass"] == 1 and got["from"] == at and got["to"] == at and got["rebuilt"] is False, got
+assert rows == [("範囲", ("1", at, at, "0", "0"))], rows
 PY
 ln -s "$watch_dir/state" "$watch_dir/state-link"
 expect_error "状態のディレクトリがリンク" "シンボリックリンク" "$watch_dir/run-watch.sh" --state "$watch_dir/state-link" --at 2026-12-03T09:00:00Z
@@ -1798,12 +1814,12 @@ create_dir=$test_dir/create
 mkdir -p "$create_dir/guard/run-stops"
 chmod 700 "$create_dir/guard" "$create_dir/guard/run-stops"
 cp -R "$watch_dir/bin" "$create_dir/bin"
-cp "$watch_dir/usage-read" "$watch_dir/improve-watch.py" "$watch_dir/helpers.py" "$create_dir/"
+cp "$watch_dir/usage-read" "$watch_dir/helpers.py" "$create_dir/"
 sed "s#$watch_dir#$create_dir#g" "$watch_dir/run-watch.sh" >"$create_dir/run-watch.sh"
 chmod +x "$create_dir/run-watch.sh"
 cat >"$create_dir/run-recall.sh" <<SH
 #!/bin/bash
-exec env PATH='$create_dir/bin':"\$PATH" python3 '$improve' recall "\$@"
+exec env PATH='$create_dir/bin':"\$PATH" python3 '$improve' recall --repo drecom/multica-squad-kit "\$@"
 SH
 chmod +x "$create_dir/run-recall.sh"
 cat >>"$create_dir/helpers.py" <<'PY'
@@ -1963,7 +1979,7 @@ assert tried == {M: ("2", "作る", "なし"), H: ("2", "作る", "DEMO-7"), S: 
 assert not any(fields[1] == O for kind, fields in rows if kind == "判定"), "開いたタスクのある類は変わりません"
 for identifier, key in zip(got["created"], order):
     task = created_task(world, identifier)
-    assert task["metadata"] == {"improve_class": key, "improve_auto": True, "repository": improve.REPOSITORY}, task["metadata"]
+    assert task["metadata"] == {"improve_class": key, "improve_auto": True, "repository": world["repository"]}, task["metadata"]
     assert task["status"] == "todo" and task["assignee_id"] == uid(3) and task["project_id"] == uid(1), task
     name = next(value[0] for value in names.values() if value[1] == key)
     assert task["title"] == improve.IMPROVE_PREFIX + name, task["title"]
@@ -1975,11 +1991,12 @@ for identifier, key in zip(got["created"], order):
     assert all(f"| {level} | |" in body for level in improve.LEVELS), body
 hold = created_task(world, got["created"][order.index(H)])["description"]
 assert "前に試した: DEMO-7" in hold and "出どころ: h2" in hold, hold
-assert "出どころ: DEMO-5 の m [#33]" in hold and "- 出どころの PR #33" in hold and "- 出どころのタスク DEMO-5" in hold, hold
-assert "- 閉じた改善のタスク DEMO-22（done、PR #40）" in hold, hold
+assert "出どころ: DEMO-5 の m [#33]" in hold and "- 出どころの PR drecom/multica-squad-kit#33" in hold and "- 出どころのタスク DEMO-5" in hold, hold
+assert "- 閉じた改善のタスク DEMO-22（done、PR drecom/multica-squad-kit#40）" in hold, hold
 assert "- 言葉「表記」に当たったタスク DEMO-20（done）表記の統一を直した" in hold, hold
-assert "- 原本の PR #33（MERGED）公開の変更" in hold and "- 原本の PR #40（MERGED）公開の変更" in hold, hold
-assert "原本の PR #41" not in hold, hold
+assert "- PR drecom/multica-squad-kit#33（MERGED）公開の変更" in hold, hold
+assert "- PR drecom/multica-squad-kit#40（MERGED）公開の変更" in hold, hold
+assert "multica-squad-kit#41" not in hold, hold
 machine = created_task(world, got["created"][order.index(M)])["description"]
 assert "- 出どころのタスク DEMO-1" in machine and "出どころ: " in machine and "前に試した: なし" in machine, machine
 assert len(world["issues"]) == 9
@@ -2115,7 +2132,7 @@ N = names["N"][1]
 task = by_title(world, names["N"][0])[0]
 assert got["created"] == [] and got["finished"] == [task["identifier"]] and got["create_stopped"] is None, got
 assert len(world["issues"]) == int((work / "count-p6").read_text(encoding="utf-8")), "同じ類のタスクを新しく作ってはいけません"
-assert task["metadata"] == {"improve_class": N, "improve_auto": True, "repository": improve.REPOSITORY}, task["metadata"]
+assert task["metadata"] == {"improve_class": N, "improve_auto": True, "repository": world["repository"]}, task["metadata"]
 assert task["status"] == "todo" and task["assignee_id"] == uid(3), task
 rows = new_rows(marked_at("before-p6"))
 assert [fields[1:] for kind, fields in rows if kind == "作った"] == [(N, task["identifier"])], rows
@@ -2136,6 +2153,37 @@ rows = new_rows(marked_at("before-p7"))
 assert [fields[3] for kind, fields in rows if kind == "判定" and fields[1] == names["N"][1]] == [
     "作らない:開いたタスク " + by_title(world, names["N"][0])[0]["identifier"]], rows
 assert sum(kind == "作った" for kind, _ in log("state")) == 5, "作った行は類ごとに 1 行です"
+PY
+
+echo "-- リポジトリが複数: タスクの repository はリーダーが決める"
+python3 - "$create_dir" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+world, names = load(), klass()
+next(task for task in world["issues"].values() if task["metadata"].get("improve_class") == names["M"][1]
+     and task["status"] == "todo").update(status="done", updated_at="2026-12-09T07:05:00Z")
+save(world)
+improve.append_rows(work / "state" / LOG, [ev("監視", "確認の順番を入れ違えた", "指摘", "p1", "DEMO-12", "2026-12-09T07:06:00Z"),
+                                          ev("監視", "確認の順番を入れ違えた", "指摘", "p2", "DEMO-13", "2026-12-09T07:07:00Z")])
+PY
+"$create_dir/run-watch.sh" --repo drecom/other-repository --at 2026-12-09T07:10:00Z >"$create_dir/p8.json"
+python3 - "$create_dir" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, world = out("p8.json"), load()
+assert len(got["created"]) == 1 and got["create_stopped"] is None, got
+task = created_task(world, got["created"][0])
+key = improve.class_key("確認の順番を入れ違えた")
+assert task["metadata"] == {"improve_class": key, "improve_auto": True}, task["metadata"]
+assert task["status"] == "todo" and task["assignee_id"] == uid(3), task
 PY
 
 echo "-- recall: 前の試みの候補（4-4）"
@@ -2159,9 +2207,12 @@ from helpers import *
 
 got = out("recall.json")
 assert got["unreadable"] == [] and got["name"] == klass()["H"][0] and got["key"] == klass()["H"][1], got
-assert [(item["task"], item["status"], item["pull_requests"]) for item in got["closed"]][0] == ("DEMO-22", "done", [40]), got["closed"]
+assert [(item["task"], item["status"], item["pull_requests"]) for item in got["closed"]][0] == ("DEMO-22", "done", [
+    {"repository": "drecom/multica-squad-kit", "number": 40}]), got["closed"]
 assert {"DEMO-20", "DEMO-22"} <= {item["task"] for item in got["found"]}, "自動化の前の普通のタスクも出ます"
-assert [item["number"] for item in got["pull_requests"]] == [33, 40] and got["origin_pull_requests"] == [33], got
+assert [(item["repository"], item["number"]) for item in got["pull_requests"]] == [
+    ("drecom/multica-squad-kit", 33), ("drecom/multica-squad-kit", 40)], got
+assert got["origin_pull_requests"] == [{"repository": "drecom/multica-squad-kit", "number": 33}], got
 assert {item["task"] for item in got["origins"]} == {"DEMO-5", "DEMO-6"}, got["origins"]
 world = load()
 world["fail"] = ["gh"]
@@ -2176,8 +2227,34 @@ sys.path.insert(0, sys.argv[1])
 from helpers import *
 
 got = out("recall-gh.json")
-assert got["unreadable"] == ["原本の PR"] and got["pull_requests"] == [], got
+assert got["unreadable"] == ["PR"] and got["pull_requests"] == [], got
 assert {"DEMO-20", "DEMO-22"} <= {item["task"] for item in got["found"]}, "読めない元があっても、ほかの候補は出ます"
+world = load()
+world["fail"] = []
+world["repositories"] = [world["repository"], "drecom/other-repository"]
+world["pulls"].append({"repository": "drecom/other-repository", "number": 40, "title": "別のリポジトリの変更", "state": "OPEN"})
+comment(world, uid(0x52), uid(4), "agent", "続き https://github.com/drecom/other-repository/pull/40")
+save(world)
+PY
+echo "-- recall: 複数のリポジトリの PR はリポジトリと番号の組で扱う"
+"$create_dir/run-recall.sh" "$h_key" --project "$project" --watcher "$create_dir/state/improve-log.tsv" --at 2026-12-09T07:00:00Z --repo drecom/other-repository >"$create_dir/recall-multi.json"
+python3 - "$create_dir" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got = out("recall-multi.json")
+kit, other = "drecom/multica-squad-kit", "drecom/other-repository"
+closed = next(item for item in got["closed"] if item["task"] == "DEMO-22")
+assert closed["pull_requests"] == [{"repository": kit, "number": 40}, {"repository": other, "number": 40}], closed
+assert got["origin_pull_requests"] == [{"repository": None, "number": 33}], got
+assert [(item["repository"], item["number"], item["title"]) for item in got["pull_requests"]] == [
+    (kit, 40, "公開の変更"), (other, 40, "別のリポジトリの変更")], got
+assert got["unreadable"] == [], got
+lines = improve.recall_lines(got)
+assert "- 出どころの PR #33（リポジトリは不明）" in lines and f"- PR {other}#40（OPEN）別のリポジトリの変更" in lines, lines
 PY
 expect_error "記録にない類のキー" "このキーの類が記録にありません" "$create_dir/run-recall.sh" c0123456789 --project "$project" --watcher "$create_dir/state/improve-log.tsv"
 expect_error "類のキーの形" "類のキー" "$create_dir/run-recall.sh" bad --project "$project" --watcher "$create_dir/state/improve-log.tsv"

@@ -232,10 +232,12 @@ def run(work, action, *spec):
         file, *args = spec
         world = json.loads(Path(file).read_text(encoding="utf-8"))
         refuse(world, "gh")
-        if args[:2] != ["pr", "view"] or not args[2].isdigit() or args[3:] != [
-                "--repo", world["repository"], "--json", "number,title,state"]:
+        repositories = world.get("repositories", [world["repository"]])
+        if (args[:2] != ["pr", "view"] or not args[2].isdigit() or args[3] != "--repo" or args[4] not in repositories
+                or args[5:] != ["--json", "number,title,state"]):
             fail(f"想定していない gh の呼び出し: {' '.join(args)}", 2)
-        found = next((pull for pull in world.get("pulls", []) if pull["number"] == int(args[2])), None)
+        found = next((pull for pull in world.get("pulls", []) if pull["number"] == int(args[2])
+                      and pull.get("repository", world["repository"]) == args[4]), None)
         if found is None:
             fail("PR がありません")
         print(json.dumps(found, ensure_ascii=False))
