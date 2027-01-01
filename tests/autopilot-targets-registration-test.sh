@@ -192,3 +192,102 @@ cmp <(jq -S --arg former "$former" 'map(if .title==$former then .status="paused"
 jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--status","paused"]' "$TEST_DB/calls" >/dev/null
 echo 'PASS autopilot-targets: 使用上限の監視を外すと、前の名前のものも名前を変えずに一時停止する'
 )
+
+(
+legacy=$test_dir/legacy-sweeps.json
+echo '{"autopilots":[{"id":"legacy","title":"毎週の掃除","description":"python3 scripts/improve.py を実行する","project_id":"project-a","assignee_id":"someone","status":"active"}]}' >"$legacy"
+export TEST_AUTOPILOTS_FILE=$legacy
+printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n2\nyes\n' >"$test_dir/input"
+deny
+grep -qF '以前の手順で登録した改善のループの掃除が有効です: 毎週の掃除。' "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+! grep -qE 'autopilot (create|update)' "$TEST_CALLS"
+no_state
+jq '.autopilots[0].status="paused"' "$legacy" >"$legacy.new"
+mv "$legacy.new" "$legacy"
+run
+grep -q TEST-project-prepared "$test_dir/out"
+echo 'PASS improve-sweep: タイトルが違っても scripts/improve.py を呼ぶ有効な掃除があればタイトルを出して何も書かずに止まり、一時停止のあとは進む'
+)
+
+(
+source "$root/tests/project-followup-test-lib.sh"
+export TEMPLATE_STATE_ROOT="$test_dir/state" TEST_TIMESTAMPS=yes improve_loop=local
+sweep='改善のループの掃除 demo'
+record=$TEMPLATE_STATE_ROOT/workspace-a/project-a.improve-loop
+sweep_is() { jq -e --arg title "$sweep" --arg status "$1" '[.[]|select(.title==$title)]|length==1 and .[0].status==$status' "$TEST_DB/autopilots.json" >/dev/null; }
+edit_sweep() {
+ jq --arg title "$sweep" "map(if .title==\$title then $1 else . end)" "$TEST_DB/autopilots.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+}
+sweep_untouched() {
+ local id
+ id=$(jq -r --arg title "$sweep" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")
+ ! jq -es --arg id "$id" 'any(.[]; .[0]=="autopilot" and .[1]=="update" and .[2]==$id)' "$TEST_DB/calls" >/dev/null
+}
+rerun() {
+ export improve_loop=$1
+ : >"$TEST_DB/calls"
+ run
+}
+
+reset_db
+jq -n '[{id:"legacy",title:"毎週の掃除",description:"python3 scripts/improve.py を実行する",execution_mode:"create_issue",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-claude-planner",status:"paused"}]' >"$TEST_DB/autopilots.json"
+run
+sweep_is active
+jq -e '[.[]|select(.status=="active" and (.description|(contains("scripts/improve.py") or contains("squad-improve"))))]|length==1' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'any(.[]; .id=="legacy" and .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
+id=$(jq -r --arg title "$sweep" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")
+jq -e --arg cron "$(schedule_cron "$sweep" '10 * * 3')" '.[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo"' "$TEST_DB/triggers-$id.json" >/dev/null
+jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
+rerun local
+no_writes
+echo 'PASS improve-sweep: このホストで監視すると掃除を 1 件だけ登録して水曜 10 時台に実行し、再実行は何も変えない'
+
+rerun off
+sweep_is paused
+jq -e --arg title "$sweep" 'index($title)!=null' "$TEST_DB/removed-targets.json" >/dev/null
+jq -e --slurpfile list "$TEST_DB/autopilots.json" --arg title "$sweep" '($list[0][]|select(.title==$title)) as $s | .mode=="off" and .paused=={id:$s.id,updated_at:$s.updated_at}' "$record" >/dev/null
+rerun off
+no_writes
+rerun local
+sweep_is active
+jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
+echo 'PASS improve-sweep: 使わないにすると掃除を一時停止し、このホストで監視するに戻すと自分で止めた掃除を再開する'
+
+rerun off
+edit_sweep '.updated_at="human"'
+rerun local
+sweep_is paused
+sweep_untouched
+grep -qF '停止したままです' "$test_dir/err"
+edit_sweep '.status="active"'
+rerun local
+edit_sweep '.status="paused" | .updated_at="human-again"'
+rerun local
+sweep_is paused
+sweep_untouched
+echo 'PASS improve-sweep: 人間が止めた掃除と、止めたあとに変わった掃除は再開しない'
+
+edit_sweep '.status="active"'
+rm "$record"
+rerun off
+sweep_is active
+sweep_untouched
+grep -qF '保持しました（監視するホストが使っている）' "$test_dir/err"
+[[ ! -e $record ]]
+rerun local
+rerun remote
+sweep_is active
+sweep_untouched
+rerun off
+sweep_is active
+sweep_untouched
+rerun local
+edit_sweep '.assignee_id="foreign-agent"'
+rerun off
+sweep_is active
+sweep_untouched
+grep -qF '保持しました（別の担当）' "$test_dir/err"
+echo 'PASS improve-sweep: 監視するホストの掃除と別の担当の掃除は、使わないにしても止めない'
+)

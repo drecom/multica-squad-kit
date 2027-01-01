@@ -75,6 +75,8 @@ prepare_project() (
 	values=$(jq -c --arg id "$project_id" '.+{project_id:$id}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
 	[[ ${improve_loop:-off} == off ]] || prepare_improve_stores
+	values=$(jq -c --arg store "$improve_store_id" --arg watcher "$host_owner_id" '.+{improve_store_id:$store,improve_watcher_id:$watcher}' <<<"$values")
+	printf '%s\n' "$values" >"$project_work/values.json"
 	summary_repos=''
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
 	ui_phase_done "$project_name$summary_repos"
@@ -660,6 +662,9 @@ project_skills() {
 		skill_id=$(jq -er --arg name "$skill_name" 'select(.status=="created" and .skill.name==$name) | .skill.id | select(type=="string" and length>0)' <<<"$result") || die 'スキル取り込みの応答が不正です。'
 		skills=$(jq -c --arg id "$skill_id" --arg name "$skill_name" '.+[{id:$id,name:$name}]' <<<"$skills")
 	done
+	project_named "$skills" name "$project_key-verify"
+	values=$(jq -c --arg id "$(jq -r '.[0].id // empty' <<<"$matches")" '.+{improve_verify_skill_id:$id}' <<<"$values")
+	printf '%s\n' "$values" >"$project_work/values.json"
 	for role in $enabled; do
 		jq -r --slurpfile names "$project_work/$role.skill-names" '[$names[0][] as $name | .[] | select(.name==$name) | .id] | unique | sort | join(",")' <<<"$skills" >"$project_work/$role.skills"
 	done

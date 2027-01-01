@@ -150,6 +150,7 @@ fi
 readonly selected_project_id=$project_id
 resolve_link_repositories
 check_autopilot_targets
+if [[ ${improve_loop:-off} == local && -n $selected_project_id ]]; then check_old_sweeps "$selected_project_id"; fi
 load_extension_inventory
 if [[ $saved_option == yes ]]; then saved_answers_show; fi
 confirm_answers

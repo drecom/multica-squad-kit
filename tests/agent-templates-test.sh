@@ -90,6 +90,13 @@ squad|orchestrator & codex-principal
 squad|orchestrator
 autopilots|runtime-codex
 autopilots|!runtime-codex
+autopilots|improve-loop
+autopilots|improve-loop & claude-planner
+autopilots|improve-loop & claude-planner
+autopilots|improve-loop & claude-planner
+autopilots|improve-loop & !claude-planner
+autopilots|improve-loop & !claude-planner
+autopilots|improve-loop & codex-planner
 autopilots|runtime-claude
 autopilots|runtime-claude & runtime-codex
 autopilots|runtime-claude & !runtime-codex
@@ -156,6 +163,7 @@ group_holds() {
 		case $word in
 		runtime-claude) if [[ $runtimes == *'"claude"'* ]]; then hold=1; fi ;;
 		runtime-codex) if [[ $runtimes == *'"codex"'* ]]; then hold=1; fi ;;
+		improve-loop) if [[ ${improve_loop:-off} == local ]]; then hold=1; fi ;;
 		*) if [[ $enabled == *" $word "* ]]; then hold=1; fi ;;
 		esac
 	done
@@ -178,7 +186,7 @@ while IFS='|' read -r file cond; do
 		group=${rest%% & *}
 		[[ -n ${group#!} ]] || { echo "出し分けの表の条件が空です: $file|$cond" >&2; exit 1; }
 		for word in ${group#!}; do
-			case " $roles runtime-claude runtime-codex " in *" $word "*) ;; *) echo "出し分けの表の条件が不正です: $file|$cond" >&2; exit 1 ;; esac
+			case " $roles runtime-claude runtime-codex improve-loop " in *" $word "*) ;; *) echo "出し分けの表の条件が不正です: $file|$cond" >&2; exit 1 ;; esac
 		done
 		[[ $rest != "$group" ]] || break
 		rest=${rest#* & }
@@ -300,6 +308,31 @@ EOF
 	check_branches
 	echo "PASS templates: $scenario の有効なロールだけが残り、値を文字列のまま差し込み、出し分けた塊が表の条件に合う"
 done
+for scenario in improve-loop improve-loop-claude-only improve-loop-codex-only; do
+	improve_loop=local
+	enabled=" $roles "
+	runtimes='["claude","codex"]'
+	case $scenario in
+	improve-loop-claude-only) enabled=${enabled/ codex-planner / }; runtimes='["claude"]'; planner=claude-planner ;;
+	improve-loop-codex-only) enabled=${enabled/ claude-planner / }; runtimes='["codex"]'; planner=codex-planner ;;
+	*) planner=claude-planner ;;
+	esac
+	mkdir "$test_dir/$scenario"
+	cp "$test_dir/all-values" "$test_dir/improve-values"
+	printf '%s\t%s\n' improve_store_id store-a improve_watcher_id watcher-a improve_verify_skill_id skill-a >>"$test_dir/improve-values"
+	render "$enabled" "$test_dir/improve-values" "$root/common/autopilots.md" >"$test_dir/$scenario/autopilots"
+	absent -Eq '\{\{|<!-- (IF|ELSE|ENDIF)|scripts/improve\.py' "$test_dir/$scenario/autopilots"
+	autopilot_sections "$test_dir/$scenario/autopilots" >"$test_dir/improve-sections"
+	jq -e --arg agent "demo-$planner-member-a" --arg id "agent-$planner" '
+		[.[] | select(.title=="改善のループの掃除 demo")] | length==1 and (.[0] |
+		.agent==$agent and .mode=="create_issue" and .cron=="SCHEDULE_MINUTE 10 * * 3" and
+		(.instructions | contains("--store store-a --watcher watcher-a --squad squad-a") and contains("--sweep-agent " + $id + " ") and contains("--skill skill-a ") and contains("--planner " + $id)))
+	' "$test_dir/improve-sections" >/dev/null
+	check_branches
+	rm -rf "$test_dir/$scenario"
+	echo "PASS templates: $scenario の改善のループの掃除は、担当と ID を差し込み、出し分けた塊が表の条件に合う"
+done
+unset improve_loop
 for i in "${!table_file[@]}"; do
 	[[ ${table_cond[$i]} == *' & '* ]] || continue
 	[[ ${table_yes[$i]} -ge 1 && ${table_no[$i]} -ge 1 ]] || {

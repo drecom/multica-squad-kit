@@ -306,6 +306,7 @@ autopilot_title() {
 	*-security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
 	dependabot-merger) printf 'Dependabot の PR の週次の確認 %s %s' "$project_key" "$2" ;;
 	usage-monitor) printf '使用上限の監視 %s-%s' "$project_key" "$member_key" ;;
+	improve-sweep) printf '改善のループの掃除 %s' "$project_key" ;;
 	esac
 }
 autopilot_repository_targeted() {
@@ -506,6 +507,26 @@ plan_paused_autopilots() {
 	done < <(jq -r --arg prefix "$prefix" --arg project "$project_id" --arg agent "$agent_id" '[.[]|select(.status=="active" and .project_id==$project and .assignee_type=="agent" and .assignee_id==$agent and (.title|startswith($prefix)) and (.title|ltrimstr($prefix)|test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")))|.title]|sort|.[]' <<<"$autopilots")
 }
 
+improve_sweep_record() {
+	printf '%s\n' "$state_root/$workspace_id/$1.improve-loop"
+}
+
+plan_improve_sweep() {
+	local agents=$1 autopilots=$2 title record matched
+	title=$(autopilot_title improve-sweep)
+	if [[ ${improve_loop:-off} == local ]]; then
+		plan_autopilot_action "$autopilots" "$agents" "$title"
+		return
+	fi
+	[[ ${improve_loop:-off} == off && -n $project_id && -n ${state_root:-} ]] || return 0
+	record=$(improve_sweep_record "$project_id")
+	[[ -f $record ]] && jq -e '.mode=="local"' "$record" >/dev/null 2>&1 || return 0
+	matched=$(jq -c --arg title "$title" --arg project "$project_id" '[.[]|select(.title==$title and .project_id==$project and .status=="active")]' <<<"$autopilots") || return 1
+	[[ $(jq length <<<"$matched") != 0 ]] || return 0
+	[[ $(plan_autopilot_action "$matched" "$agents" "$title") != 別の担当 ]] || return 0
+	printf '一時停止する\n'
+}
+
 confirmation_plan() {
 	local agents skills autopilots squad_name squad_id role name action skill_dir repo title resources bound='[]' roster='[]'
 	local auto_plan='[]' kind id
@@ -580,12 +601,17 @@ confirmation_plan() {
 		action=$(plan_autopilot_action "$autopilots" "$agents" "$title") || return 1
 		auto_plan=$(jq -c --arg title "$title" --arg action "$action" '.+[{title:$title,action:$action}]' <<<"$auto_plan") || return 1
 	fi
+	action=$(plan_improve_sweep "$agents" "$autopilots") || return 1
+	if [[ -n $action ]]; then
+		auto_plan=$(jq -c --arg title "$(autopilot_title improve-sweep)" --arg action "$action" '.+[{title:$title,action:$action}]' <<<"$auto_plan") || return 1
+	fi
 	while IFS= read -r choice; do
 		title=$(jq -r .title <<<"$choice"); action=$(jq -r .action <<<"$choice"); value=''
 		case $action in
 		新しく作る) action=add ;;
 		今あるものを直す) action=change ;;
 		前の名前のものの名前を変えて直す) value=$action; action=change ;;
+		一時停止する) action=drop; value='一時停止する（履歴は残す）' ;;
 		*) action=warn; value=別の担当 ;;
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1

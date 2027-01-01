@@ -153,3 +153,57 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- ENDIF -->
 2. 0 なら「なし」とだけ返す。0 以外なら標準エラーの内容をそのまま返す。タスクの作成・コメント・done はスクリプトだけに任せる
 ```
+
+<!-- IF improve-loop -->
+## 改善のループの掃除 {{project_key}}
+
+- 範囲: `member`
+<!-- IF claude-planner -->
+- 担当: {{agent.claude-planner.name}}
+<!-- ELSE -->
+- 担当: {{agent.codex-planner.name}}
+<!-- ENDIF -->
+- 実行: `create_issue`
+- スケジュール: `{{schedule_minute}} 10 * * 3`（Asia/Tokyo）
+
+監視が拾った手戻りと失敗を、週に一度見直す。
+
+指示:
+
+```text
+このプロジェクトの改善のループの掃除をする。コードは変えない。
+このプロジェクトの ID は {{project_id}}、リポジトリは {{repositories}}。
+
+最初に、この実行のタスクの metadata に repository={{repository}} と improve_log=true を書く。書けなければ始めず失敗を返す。
+今回のタスクの識別子と UTC の作成時刻を記録する。同じタスクで再実行するときも同じ値を使う。
+
+1. multica repo checkout {{repository_url}} で用意する。CONTRIBUTING.md に「改善のループ」のセクションがあれば読み、掃除で足すことに従う
+2. squad-improve logs --project {{project_id}} --store {{improve_store_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} \
+<!-- IF claude-planner -->
+     --sweep-agent {{agent.claude-planner.id}} --out tmp/improve
+<!-- ELSE -->
+     --sweep-agent {{agent.codex-planner.id}} --out tmp/improve
+<!-- ENDIF -->
+   で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
+3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意する。このプロジェクトのリポジトリが 1 つで、その直下に AGENTS.md と CONTRIBUTING.md があるときは、squad-improve drift --repository <用意した場所> --skill {{improve_verify_skill_id}} --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く。ほかのときは実行せず、報告に「検証の手順のずれは検査していない」と理由を書く
+4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。
+   - 類の名前は、すでにある類に当たればその名前、なければ「何をしなかったか」の形（`なかった` で終わる）にする。キーは squad-improve key <類の名前> が決める
+   - 数えない理由は、`対処`・`読めない`・`誤りでない`・`前からある`・`その場限り` から選ぶ。`その場限り` は、次のタスクで同じ対策が効かないものである
+   - 起きたことの文は、コメントの本文を引かず、言い換える。人の名前とエージェントの名前は書かない
+   - 行は 1 判断を 1 行のタブ区切りにする。欄にタブと改行は入れない。類に当てる行は `出来事`・書いたもの・類のキー・類の名前・種類・工程・起きたこと・出どころ・タスク・時刻。数えない行は `数えない`・書いたもの・理由・根拠・出どころ
+   最後に squad-improve classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
+5. このプロジェクトの改善のタスク（metadata の improve_class か improve_auto を持つもの）の一覧を JSON にして、squad-improve results --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --snapshot <一覧の JSON> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --out tmp/improve/improve-log.tsv を、次の --planner を付けて実行する。
+<!-- IF claude-planner -->
+   --planner {{agent.claude-planner.id}}
+<!-- ENDIF -->
+<!-- IF codex-planner -->
+   --planner {{agent.codex-planner.id}}
+<!-- ENDIF -->
+   一覧は {"tasks": [...]} の形で、各タスクに identifier・status・class（類のキー）・auto・created_at・closed_at・comments（id・author_type・author_id・content）を持たせる。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にする
+6. squad-improve hits --sweep <過去の写しと今回の記録を合わせたもの> で、類が当たっていた割合と対策が効いた割合を出す
+7. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけを書く。直せる先がこのプロジェクトの拡張・リポジトリの決まり・教訓のどれでもなく、導入元の原本でしか直せないものは、ほかと分けて並べる。原本へは送らない
+8. tmp/improve/improve-log.tsv を添付し、{{owner_mention}} をメンションして in_review にする。done にしない
+
+途中で止まったときも、止まった手順と理由を同じ形で報告し、in_review で {{owner_mention}} を呼ぶ。改善のタスクは作らない。
+```
+<!-- ENDIF -->

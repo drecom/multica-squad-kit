@@ -17,7 +17,7 @@ question_people='[{"user_id":"member-a","name":"Member A"},{"user_id":"member-b"
 template_roles='orchestrator planner security-reviewer old-extension'
 extension_disabled_roles=old-extension
 runtimes='["claude","codex"]'
-improve_loop=off
+improve_loop=${TEST_IMPROVE_LOOP:-off}
 repositories='[{"repository":"example/one"},{"repository":"example/two"}]'
 link_repositories='["example/three"]'
 member_ids='["member-a","member-b"]'
@@ -84,6 +84,26 @@ grep -qF 'スクワッドのメンバーの応答が不正です。' "$test_dir/
 cp "$test_dir/roster-before" "$TEST_ROSTER_FILE"
 /bin/bash "$test_dir/plan.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"
 echo 'PASS confirmation: 人間の所属を読めなければ新規と決めず、一覧・保存・登録の前に止まる'
+
+sweep_rows() { jq -r '.[]|select(.group=="オートパイロット" and .name=="改善のループの掃除 shop")|.mark+" "+.value' "$TEST_PLAN"; }
+sweep_plan() { TEST_IMPROVE_LOOP=$1 /bin/bash "$test_dir/plan.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"; }
+cp "$TEST_AUTOPILOTS_FILE" "$test_dir/autos-before"
+[[ -z $(sweep_rows) ]]
+sweep_plan local
+[[ $(sweep_rows) == 'add ' ]]
+jq '.autopilots+=[{id:"sweep",title:"改善のループの掃除 shop",project_id:"project-a",assignee_type:"agent",assignee_id:"a",status:"active"}]' "$test_dir/autos-before" >"$TEST_AUTOPILOTS_FILE"
+sweep_plan off
+[[ -z $(sweep_rows) ]]
+mkdir -p "$TEMPLATE_STATE_ROOT/ws-a"
+echo '{"mode":"local"}' >"$TEMPLATE_STATE_ROOT/ws-a/project-a.improve-loop"
+sweep_plan off
+[[ $(sweep_rows) == 'drop 一時停止する（履歴は残す）' ]]
+sweep_plan remote
+[[ -z $(sweep_rows) ]]
+rm -rf "$TEMPLATE_STATE_ROOT"
+cp "$test_dir/autos-before" "$TEST_AUTOPILOTS_FILE"
+sweep_plan off
+echo 'PASS confirmation: このホストで監視すると掃除の作成を、使わないにすると自分が使った掃除の一時停止を予定に出す'
 
 source "$root/tests/terminal-stub-fixture.sh"
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/color-out" "$test_dir/color-err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/plan.sh" "$root"

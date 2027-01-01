@@ -40,6 +40,7 @@ case "$event" in
 'autopilot create')
  n=$(cat "$TEST_DB/next"); echo $((n+1)) >"$TEST_DB/next"; id=auto-$n
  jq -n --arg id "$id" --arg title "$(option --title "$@")" --arg description "$(option --description "$@")" --arg mode "$(option --mode "$@")" --arg project "$(option --project "$@")" --arg assignee "$(option --agent "$@")" '{id:$id,title:$title,description:$description,execution_mode:$mode,project_id:$project,assignee_type:"agent",assignee_id:$assignee,status:"active"}' >"$TEST_DB/created"
+ if [[ ${TEST_TIMESTAMPS:-no} == yes ]]; then jq --arg n "$n" '.+{updated_at:("time-"+$n)}' "$TEST_DB/created" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/created"; fi
  jq --slurpfile created "$TEST_DB/created" '.+$created' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/autopilots.json"; echo '[]' >"$TEST_DB/triggers-$id.json"; cat "$TEST_DB/created" ;;
 'autopilot update')
@@ -50,7 +51,8 @@ case "$event" in
   (if $mode!="" then .execution_mode=$mode else . end) |
   (if $project!="" then .project_id=$project else . end) |
   (if $assignee!="" then .assignee_id=$assignee else . end) |
-  (if $status!="" then .status=$status else . end)
+  (if $status!="" then .status=$status else . end) |
+  (if has("updated_at") then .updated_at+="+" else . end)
  else . end)' "$TEST_DB/autopilots.json" >"$TEST_DB/new"
  mv "$TEST_DB/new" "$TEST_DB/autopilots.json"; echo '{}' ;;
 'autopilot delete') jq --arg id "$3" 'map(select(.id!=$id))' "$TEST_DB/autopilots.json" >"$TEST_DB/new"; mv "$TEST_DB/new" "$TEST_DB/autopilots.json"; echo '{}' ;;
@@ -116,7 +118,7 @@ for role in $template_roles; do
   records=$(jq -c --arg role "$role" '.+{($role):{id:("agent-"+$role),name:("demo-"+$role+"-owner")}}' <<<"$records")
  fi
 done
-jq -n --argjson records "$value_records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
+jq -n --argjson records "$value_records" --argjson repos "$selected_repositories" '{project_id:"project-a",project_key:"demo",project_name:"Demo",member_key:"owner",member_name:"Owner",repository:$repos[0].repository,repositories:($repos|map("`"+.repository+"`")|join("、")),squad_id:"squad-a",improve_store_id:"store-a",improve_watcher_id:"actor",improve_verify_skill_id:"skill-a",squad_mention:"[@Demo](mention://squad/squad-a)",owner_mention:"[@Owner](mention://member/actor)",model:"model-for-test",thinking_level:"high"} |
  reduce ($records|to_entries[]) as $r (.; .["agent."+$r.key+".name"]=$r.value.name | .["agent."+$r.key+".id"]=$r.value.id | .["agent."+$r.key+".mention"]=("[@Role](mention://agent/"+$r.value.id+")"))' >"$project_work/values.json"
 for role in $enabled; do
  template_filter "$enabled" "$root/common/agents/$role.md" >"$project_work/filter"
