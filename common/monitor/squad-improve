@@ -533,14 +533,23 @@ def last_pass(rows, now):
     return {"last_pass": last, "stopped": last is None or hours_between(last, now) > STOP_HOURS}
 
 
-def check_store(task, project, watcher):
+def store_creators(squad, watcher):
+    members = cli_json(["squad", "member", "list", squad])
+    return {watcher} | {member["member_id"] for member in members if member["member_type"] == "member"}
+
+
+def created_by(task, creators):
+    return task.get("creator_type") == "member" and task.get("creator_id") in creators
+
+
+def check_store(task, project, creators):
     if (task.get("project_id") != project or task.get("title") != STORE_TITLE
-            or not marked(task, "improve_store", "true") or task.get("creator_id") != watcher):
+            or not marked(task, "improve_store", "true") or not created_by(task, creators)):
         raise ValueError("記録のタスクのプロジェクト・タイトル・improve_store=true・作り手を確認してください")
 
 
-def logs(project, store, watcher, sweep_agent, out, now=None):
-    check_store(cli_json(["issue", "get", store]), project, watcher)
+def logs(project, store, watcher, squad, sweep_agent, out, now=None):
+    check_store(cli_json(["issue", "get", store]), project, store_creators(squad, watcher))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     skipped = []
@@ -1164,7 +1173,8 @@ def start(args, state, scratch):
     staged = Path(scratch) / LOG_FILE
     if data is None:
         if args.store is None:
-            if any(task.get("title") == STORE_TITLE and task.get("creator_id") == args.watcher
+            creators = store_creators(args.squad, args.watcher)
+            if any(task.get("title") == STORE_TITLE and created_by(task, creators)
                    for task in list_tasks(args.project, metadata=("improve_store", "true"))):
                 raise ValueError("既存の記録のタスクを --store で指定してください")
             seed_from(args, scratch, staged)
@@ -1182,7 +1192,7 @@ def start(args, state, scratch):
     else:
         rebuilt = True
     if rebuilt:
-        check_store(cli_json(["issue", "get", data["store"]]), args.project, args.watcher)
+        check_store(cli_json(["issue", "get", data["store"]]), args.project, store_creators(args.squad, args.watcher))
         copies, _, _ = collect_copies(data["store"], data["watcher"], None, scratch)
         unique = list(dict.fromkeys(copies))
         if unique:
@@ -1829,6 +1839,7 @@ def main():
     collector.add_argument("--project", required=True, type=uuid_argument)
     collector.add_argument("--store", required=True, type=uuid_argument, help="記録のタスク")
     collector.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    collector.add_argument("--squad", required=True, type=uuid_argument, help="記録の作り手を確認するスクワッドの ID")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
     collector.add_argument("--at", type=time_argument, help="監視が止まっているかを見る時刻（既定は今）")
@@ -1891,7 +1902,7 @@ def main():
             print(json.dumps(seed(args.source, args.log, load_checksums(args.checksums), args.cutoff),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "logs":
-            print(json.dumps(logs(args.project, args.store, args.watcher, args.sweep_agent, args.out, args.at),
+            print(json.dumps(logs(args.project, args.store, args.watcher, args.squad, args.sweep_agent, args.out, args.at),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "watch":
             baseline = (args.baseline_task, args.baseline_checksums, args.baseline_cutoff)

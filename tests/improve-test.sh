@@ -372,6 +372,9 @@ case "$1 $2" in
 	"issue comment")
 		[[ $3 == list && $# -eq 7 && $5 == --full && $6 == --output && $7 == json ]]
 		stub emit-json "$dir/comments/$4.json" comment-list ;;
+	"squad member")
+		[[ $3 == list && $# -eq 6 && $5 == --output && $6 == json ]]
+		stub emit-json "$dir/members/$4.json" squad-members ;;
 	"attachment download")
 		[[ $# -eq 5 && $4 == -o ]]
 		stub download "$dir/attachments/$3" "$5" ;;
@@ -420,7 +423,9 @@ def save(path, body):
 
 
 log = "improve-log.tsv"
-save(f"issues/{store}.json", {"id": store, "project_id": project, "creator_id": watcher,
+(work / "members").mkdir(exist_ok=True)
+save(f"members/{uid(7)}.json", [])
+save(f"issues/{store}.json", {"id": store, "project_id": project, "creator_id": watcher, "creator_type": "member",
                             "title": "改善のループの記録", "metadata": {"improve_store": True}})
 save(f"issues/{other}.json", {"id": other, "project_id": project, "metadata": {"improve_store": False}})
 save(f"comments/{store}.json", [
@@ -439,13 +444,13 @@ save("issue-list-done-0.json", {"issues": [task(task2, "2026-12-02T00:00:00Z", p
 save(f"comments/{task1}.json", [comment(sweeper, ("a5", log)), comment(stranger, ("a6", log))])
 save(f"comments/{task2}.json", [comment(sweeper, ("a7", log)), comment(sweeper, ("a8", log))])
 save("ids.json", {"attachments": attachment, "project": project, "store": store, "watcher": watcher,
-                  "sweeper": sweeper, "other": other, "tasks": [task1, task2, task3]})
+                  "sweeper": sweeper, "squad": uid(7), "other": other, "tasks": [task1, task2, task3]})
 PY
 ids=$logs_dir/ids.json
 id() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$ids" "$1"; }
 run_logs() {
 	env IMPROVE_TEST_DIR="$logs_dir" IMPROVE_TEST_ROOT="$root" PATH="$logs_dir/bin:$PATH" \
-		python3 "$improve" logs --project "$(id project)" --store "${store_id:-$(id store)}" --watcher "$(id watcher)" --sweep-agent "$(id sweeper)" --out "$logs_dir/out"
+		python3 "$improve" logs --project "$(id project)" --store "${store_id:-$(id store)}" --watcher "$(id watcher)" --squad "$(id squad)" --sweep-agent "$(id sweeper)" --out "$logs_dir/out"
 }
 run_logs >"$logs_dir/logs.json"
 python3 - "$root" "$logs_dir" "$fixtures/records-valid.tsv" <<'PY'
@@ -484,7 +489,7 @@ assert listed == [ids["store"], ids["tasks"][0], ids["tasks"][1]], listed
 PY
 store_id=$(id other) expect_error "記録のタスクでない" "improve_store=true" run_logs
 status=0
-python3 "$improve" logs --project x --store x --watcher x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
+python3 "$improve" logs --project x --store x --watcher x --squad x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
 [[ $status -eq 2 ]] && grep -qF "UUID" "$test_dir/err" || fail "ID の形: UUID の指定を断っていません（${status}）"
 [[ ! -e $logs_dir/none ]] || fail "ID の形が不正なのに出力先を作りました"
 
@@ -1305,7 +1310,7 @@ def issue(world, number, identifier, status, project, updated, **metadata):
     world["issues"][uid(number)] = {
         "id": uid(number), "identifier": identifier, "title": identifier, "status": status, "project_id": project,
         "metadata": metadata, "created_at": f"2026-11-01T00:{number % 60:02d}:00Z", "updated_at": updated,
-        "creator_id": uid(9)}
+        "creator_id": uid(9), "creator_type": "member"}
 
 
 def attach(world, text, name=LOG):
@@ -1650,7 +1655,7 @@ from helpers import *
 
 print(next(task["id"] for task in load()["issues"].values() if task["metadata"].get("improve_store") is True))
 PY
-)" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-03T09:00:00Z >"$watch_dir/logs-stopped.json"
+)" --watcher "$(uid 9)" --squad "$squad" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-03T09:00:00Z >"$watch_dir/logs-stopped.json"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1672,7 +1677,7 @@ from helpers import *
 print(next(task["id"] for task in load()["issues"].values() if task["metadata"].get("improve_store") is True))
 PY
 )
-env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --store "$store" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
+env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --store "$store" --watcher "$(uid 9)" --squad "$squad" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
 	| python3 -c 'import json, sys; got = json.load(sys.stdin); assert got["stopped"] is False and got["last_pass"] == "2026-12-01T07:30:00Z", got'
 
 echo "== 監視: 状態を失っても写しから立て直す・行が重ならない（7-5）"
@@ -1697,6 +1702,49 @@ shutil.rmtree(work / "state")
 PY
 expect_error "立て直しには記録の ID が要る" "--store" "$watch_dir/run-watch.sh" --at 2026-12-03T09:00:00Z
 expect_error "作り手が違う記録を断る" "作り手" "$watch_dir/run-watch.sh" --store "$(uid 0x37)" --at 2026-12-03T09:00:00Z
+cp "$watch_dir/world.json" "$watch_dir/world-kept.json"
+set_creator() {
+	python3 - "$watch_dir" "$store" "$1" "$2" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+world = load()
+world["issues"][sys.argv[2]].update(creator_id=uid(int(sys.argv[3])), creator_type=sys.argv[4])
+save(world)
+PY
+}
+creator_logs() {
+	env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --store "$store" --watcher "$(uid 9)" --squad "$squad" --sweep-agent "$sweeper" --out "$watch_dir/creator-logs"
+}
+creator_watch() { "$watch_dir/run-watch.sh" --state "$watch_dir/state-creator" --at 2026-12-03T09:00:00Z "$@"; }
+restore_world() {
+	cp "$watch_dir/world-kept.json" "$watch_dir/world.json"
+	rm -rf -- "$watch_dir/state-creator"
+}
+set_creator 11 member
+creator_logs >/dev/null
+creator_watch --store "$store" >/dev/null
+restore_world
+for creator in '7 member' '4 agent' '9 agent'; do
+	set_creator ${creator}
+	expect_error "人間のメンバーでない作り手の logs（${creator}）" "作り手" creator_logs
+	expect_error "人間のメンバーでない作り手の watch（${creator}）" "作り手" creator_watch --store "$store"
+	restore_world
+done
+set_creator 11 member
+cp "$watch_dir/world.json" "$watch_dir/world-before.json"
+expect_error "ほかの人間のメンバーの記録があれば作らない" "--store" creator_watch
+python3 - "$watch_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+assert load()["issues"] == out("world-before.json")["issues"]
+PY
+restore_world
 "$watch_dir/run-watch.sh" --store "$store" --at 2026-12-03T09:00:00Z >"$watch_dir/pass-rebuilt.json"
 python3 - "$watch_dir" <<'PY'
 import sys

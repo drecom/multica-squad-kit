@@ -62,7 +62,7 @@ loader = importlib.machinery.SourceFileLoader('squad_improve', sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(module)
 with open(sys.argv[2], encoding='utf-8') as source:
-    module.check_store(json.load(source)['issues'][0], 'project-a', 'member-a')
+    module.check_store(json.load(source)['issues'][0], 'project-a', {'member-a'})
 PY
 : >"$TEST_DB/calls.jsonl"
 run

@@ -1227,7 +1227,7 @@ python3 common/monitor/squad-improve watch --project <プロジェクトの ID> 
 1. ホストの `multica auth status` でアカウントを確認する。`multica workspace member list --output json` で同じメールアドレスの `user_id` を調べ、`--watcher` に指定する
 2. 最初のパスだけ `--store` を省いて実行する。`multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で新しい記録を探す
 3. 記録のタイトル・プロジェクト・`creator_id`・`improve_store=true` を確認する。確認した ID を `--store` に指定して監視を登録する
-4. 掃除のオートパイロットを次のセクションの指示で登録する。プロジェクト・記録のタスク・監視のアカウント・要件を決めるロール（2 体あれば両方）・基準値のタスク・検証のスキルの ID を書く
+4. 掃除のオートパイロットを次のセクションの指示で登録する。プロジェクト・スクワッド・記録のタスク・監視のアカウント・要件を決めるロール（2 体あれば両方）・基準値のタスク・検証のスキルの ID を書く
 5. 検証のスキルの ID は `multica skill list --output json` で確認する
 
 ### 掃除のオートパイロットを登録する
@@ -1247,7 +1247,7 @@ drecom/multica-squad-kit の改善のループの掃除をする。コードは�
 今回のタスクの識別子と UTC の作成時刻を記録する。同じタスクで再実行するときも同じ値を使う。
 
 1. multica repo checkout https://github.com/drecom/multica-squad-kit で用意し、CONTRIBUTING.md の「改善のループ」を読む
-2. python3 common/monitor/squad-improve logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <監視のアカウントの ID> --sweep-agent <自分のロールの ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
+2. python3 common/monitor/squad-improve logs --project <プロジェクトの ID> --store <記録のタスクの ID> --watcher <監視のアカウントの ID> --squad <スクワッドの ID> --sweep-agent <自分のロールの ID> --out tmp/improve で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
 3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意し、python3 common/monitor/squad-improve drift --skill <検証のスキルの ID> --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く
 4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。python3 common/monitor/squad-improve classify --watcher tmp/improve/watcher.tsv --sweep <過去の写しと今回の記録を合わせたもの> --at <今回の作成時刻> で足りない行がないことを確認する
 5. 改善のタスクの一覧を JSON にして、results を実行する。--planner には要件を決めるロールの ID を渡し、2 体あるときは --planner を繰り返して 2 体の ID を渡す。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
