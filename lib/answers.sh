@@ -68,6 +68,7 @@ load_answers() {
 		then . else error("保存済みの答えの形が不正です") end |
 		.improve_loop as $mode |
 		if any($improve_loop_options[]; .value==$mode) then . else error("改善のループの答えが不正です") end |
+		if (has("improve_state_dir")|not) or (.improve_state_dir|type=="string" and (.=="" or (startswith("/") and (contains("\n")|not)))) then . else error("監視の状態の置き場の答えが不正です") end |
 		. as $answers |
 		.repositories |
 		if type=="array" and length>0 then . else error("リポジトリの一覧がありません") end |

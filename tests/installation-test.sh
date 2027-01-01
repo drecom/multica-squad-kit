@@ -21,6 +21,7 @@ source "$root/lib/questions.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
+source "$root/lib/host.sh"
 source "$root/lib/installation.sh"
 source "$root/lib/autopilots.sh"
 server_url=https://example.test; workspace_id=workspace-a

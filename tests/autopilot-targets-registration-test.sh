@@ -230,10 +230,45 @@ rerun() {
  : >"$TEST_DB/calls"
  run
 }
+export HOME="$test_dir/home" TEST_LAUNCHD_DIR="$test_dir/launchd"
+unset XDG_CONFIG_HOME
+mkdir -p "$HOME" "$TEST_LAUNCHD_DIR"
+label=com.multica-squad-kit.improve-watch.project-a
+plist=$HOME/Library/LaunchAgents/$label.plist
+scheduled() { [[ -f $plist && -f $TEST_LAUNCHD_DIR/$label ]]; }
+unscheduled() { [[ ! -e $plist && ! -e $TEST_LAUNCHD_DIR/$label ]]; }
+cat >"$test_dir/bin/launchctl" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+print) [[ $2 != */com.* ]] || [[ -f $TEST_LAUNCHD_DIR/${2##*/} ]] ;;
+bootstrap) name=${3##*/}; : >"$TEST_LAUNCHD_DIR/${name%.plist}" ;;
+bootout) rm "$TEST_LAUNCHD_DIR/${2##*/}" ;;
+*) exit 90 ;;
+esac
+STUB
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-followup"
+cat >"$test_dir/bin/multica" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+'auth status') printf 'User:    Owner (owner@example.test)\n' >&2 ;;
+'workspace member list --output json') echo '[{"user_id":"actor","email":"owner@example.test"}]' ;;
+*) exec "${0%/*}/multica-followup" "$@" ;;
+esac
+STUB
+chmod +x "$test_dir/bin/launchctl" "$test_dir/bin/multica"
+awk '
+ /^complete_project$/ { print "improve_store_id=store-a"; print; print "sync_improve_schedule"; next }
+ { print }
+ /^source "\$root\/lib\/squad.sh"$/ { print "source \"$root/lib/host.sh\"" }
+' "$test_dir/driver" >"$test_dir/driver.new"
+mv "$test_dir/driver.new" "$test_dir/driver"
 
 reset_db
 jq -n '[{id:"legacy",title:"毎週の掃除",description:"python3 scripts/improve.py を実行する",execution_mode:"create_issue",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-claude-planner",status:"paused"}]' >"$TEST_DB/autopilots.json"
 run
+scheduled
 sweep_is active
 jq -e '[.[]|select(.status=="active" and (.description|(contains("scripts/improve.py") or contains("squad-improve"))))]|length==1' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'any(.[]; .id=="legacy" and .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
@@ -242,22 +277,26 @@ jq -e --arg cron "$(schedule_cron "$sweep" '10 * * 3')" '.[0].cron_expression==$
 jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
 rerun local
 no_writes
-echo 'PASS improve-sweep: このホストで監視すると掃除を 1 件だけ登録して水曜 10 時台に実行し、再実行は何も変えない'
+scheduled
+echo 'PASS improve-sweep: このホストで監視すると監視の定期実行と掃除を 1 件だけ登録して掃除を水曜 10 時台に実行し、再実行は何も変えない'
 
 rerun off
+unscheduled
 sweep_is paused
 jq -e --arg title "$sweep" 'index($title)!=null' "$TEST_DB/removed-targets.json" >/dev/null
 jq -e --slurpfile list "$TEST_DB/autopilots.json" --arg title "$sweep" '($list[0][]|select(.title==$title)) as $s | .mode=="off" and .paused=={id:$s.id,updated_at:$s.updated_at}' "$record" >/dev/null
 rerun off
 no_writes
 rerun local
+scheduled
 sweep_is active
 jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
-echo 'PASS improve-sweep: 使わないにすると掃除を一時停止し、このホストで監視するに戻すと自分で止めた掃除を再開する'
+echo 'PASS improve-sweep: 使わないにすると定期実行を外して掃除を一時停止し、このホストで監視するに戻すと登録し直して自分で止めた掃除を再開する'
 
 rerun off
 edit_sweep '.updated_at="human"'
 rerun local
+scheduled
 sweep_is paused
 sweep_untouched
 grep -qF '停止したままです' "$test_dir/err"
@@ -277,7 +316,9 @@ sweep_untouched
 grep -qF '保持しました（監視するホストが使っている）' "$test_dir/err"
 [[ ! -e $record ]]
 rerun local
+scheduled
 rerun remote
+unscheduled
 sweep_is active
 sweep_untouched
 rerun off
@@ -289,5 +330,5 @@ rerun off
 sweep_is active
 sweep_untouched
 grep -qF '保持しました（別の担当）' "$test_dir/err"
-echo 'PASS improve-sweep: 監視するホストの掃除と別の担当の掃除は、使わないにしても止めない'
+echo 'PASS improve-sweep: 監視は別のホストへ変えるとこのホストの定期実行だけを外し、監視するホストの掃除と別の担当の掃除は、使わないにしても止めない'
 )

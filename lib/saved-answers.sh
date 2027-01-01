@@ -84,6 +84,8 @@ saved_answers_choose() {
 	member_ids=$(jq -c '.member_ids' <<<"$saved_loaded")
 	runtimes=$(jq -c '.runtimes' <<<"$saved_loaded")
 	improve_loop=$(jq -r '.improve_loop' <<<"$saved_loaded")
+	unset improve_state_dir
+	if jq -e 'has("improve_state_dir")' >/dev/null <<<"$saved_loaded"; then improve_state_dir=$(jq -r '.improve_state_dir' <<<"$saved_loaded"); fi
 }
 saved_answers_extension() {
 	local record=$state_root/$workspace_id/$project_key-$member_key.extensions.json inventory directory
@@ -127,7 +129,11 @@ saved_answers_verify() {
 			project_id=$(jq -r '.[0].id' <<<"$matches")
 		fi
 		;;
-	プロジェクトの区別|改善のループ) ;;
+	プロジェクトの区別) ;;
+	改善のループ)
+		[[ $improve_loop != local || -z $(host_schedule_unavailable) ]] ||
+			saved_answers_stop "$(host_schedule_unavailable)" '引数なしの実行（`bash setup.sh`、または 1 行のコマンドを引数なしで）で、改善のループの答えを選び直してください。'
+		;;
 	リポジトリ)
 		repos=$(read_list リポジトリ repo list)
 		repository_choices "$repos" "$saved_projects" "$project_id"
@@ -177,6 +183,7 @@ saved_answers_resolve() {
 		*) die "保存済みの答えに「${name}」がありません。" ;;
 		esac
 	done
+	if [[ -z ${improve_state_dir+set} ]] && improve_state_dir_applies; then ask_improve_state_dir; fi
 	compose_answers
 }
 saved_answers_show() {

@@ -255,6 +255,7 @@ prepare_project() (
 	ui_phase_done_counted "$agent_total"
 	ui_phase_start 10
 	complete_project
+	sync_improve_schedule
 	ui_phase_start 12
 	verify_project_installation
 	ui_phase_done "$(jq length <<<"$setup_installation_rows")"

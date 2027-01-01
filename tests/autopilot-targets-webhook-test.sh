@@ -84,6 +84,7 @@ source "$root/lib/check.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
+source "$root/lib/host.sh"
 source "$root/lib/installation.sh"
 server_url=https://example.test; workspace_id=workspace-a
 project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor

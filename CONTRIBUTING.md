@@ -1189,7 +1189,7 @@ Claude で実行した結果は、Codex の最上位のロールの frontmatter 
 | | 監視 | 週次の掃除 |
 | --- | --- | --- |
 | 動かすもの | `common/monitor/squad-improve watch`（LLM は使わない） | オートパイロット |
-| タイミング | 10 分ごと（launchd か cron） | 週 1 回、水曜 10 時台（Asia/Tokyo） |
+| タイミング | 10 分ごと（launchd か systemd の定期実行） | 週 1 回、水曜 10 時台（Asia/Tokyo） |
 | すること | 出来事を記録し、同じ類の 2 回目で改善のタスクを作る | 未分類を類に分け、検証の手順のずれと、結果と割合を報告する |
 | 作るもの | 改善のタスクと記録のタスク | 掃除の実行のタスクの報告と添付だけ |
 
@@ -1197,7 +1197,19 @@ Claude で実行した結果は、Codex の最上位のロールの frontmatter 
 
 ### 監視を登録する
 
-監視スクリプトは、原本を main で置いた checkout で実行する。ホストにログインした `multica` と `gh` を使うので、新しい秘密の値は増えない。
+監視の定期実行は、改善のループで「このホストで監視する」を選んでセットアップを実行すると登録される。`watch` の引数はセットアップが埋め、監視のアカウントと記録のタスクの ID も調べる。手順と登録の名前は、manual.md の[改善のループ](manual.md#改善のループ)に従う。
+
+監視は 1 台のホストにだけ登録する。2 台に登録すると、同じ類を 2 回作りうる。
+
+launchd か cron に手で登録した監視は、次の順でセットアップの登録に移す。
+
+1. 手で登録した監視を止め、`--state` の値を控える。掃除のオートパイロットが `scripts/improve.py` を呼んでいれば一時停止する
+2. 原本の checkout を更新する
+3. セットアップを実行して「このホストで監視する」を選び、「監視の状態の置き場」に控えた値を答える
+
+セットアップは基準値の引数を渡さない。引き継ぐ状態のディレクトリがないときは、セットアップで登録する前に、次の監視を手で 1 回実行する。実行には、原本を main で置いた checkout を使う。実行した状態のディレクトリは、「監視の状態の置き場」に答える。
+
+ホストにログインした `multica` と `gh` を使うので、新しい秘密の値は増えない。
 
 ```bash
 python3 common/monitor/squad-improve watch --project <プロジェクトの ID> --squad <スクワッドの ID> \
@@ -1209,25 +1221,14 @@ python3 common/monitor/squad-improve watch --project <プロジェクトの ID> 
   --usage-read <原本の checkout>/common/monitor/squad-usage-read
 ```
 
-- 監視は 1 台のホストにだけ登録する。2 台に登録すると、同じ類を 2 回作りうる
-- 使用率の読み取りは `bash` で実行するので、実行の権限は要らない。`jq`、`claude`、`codex` が launchd か cron の `PATH` にあるようにする
+- 記録のタスクの ID は `multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で確認する
+- 監視のアカウントの ID は、ホストの `multica auth status` のアカウントと同じメールアドレスの `user_id` を `multica workspace member list --output json` で調べる
+- 使用率の読み取りは `bash` で実行するので、実行の権限は要らない
+- `jq`、`claude`、`codex` はセットアップを実行するシェルの `PATH` に置く。定期実行はその `PATH` を引き継ぐ
 - 1 回のパスは、状態のディレクトリのロックを取ってから進む。前のパスが終わっていなければ、何もせずに終わる
 - `--repo` には PR を読むリポジトリを渡す。複数あるときは繰り返す
 - `--baseline-task`・`--baseline-checksums`・`--baseline-cutoff` は「フェーズ 1 の基準値」の値を渡す。記録を作るときと、写しがない状態から立て直すときに使う
 - 基準値の 3 つの引数は、3 つとも渡すか 3 つとも省く。省くと、記録がないときは空の記録を作り、その時刻から数える
-
-`scripts/improve.py` を呼ぶ古い監視と掃除の登録は、動かなくなる。更新するときは次の順で行う。
-
-1. 監視の登録（launchd か cron）と掃除のオートパイロットを、両方止める
-2. 原本の checkout を更新する
-3. 下の登録の順で、掃除と監視を登録し直す。`--store` と `--state` は今の値を引き継ぐ
-
-登録の順は次のとおりである。監視のアカウントと記録のタスクの ID は、登録の設定に保存する。
-
-1. 改善のループで「使う（このホストで監視する。プロジェクトで 1 台だけ）」を選んでセットアップを実行する。記録のタスクがなければ作り、掃除のオートパイロットを登録する
-2. `multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で記録のタスクの ID を確認する
-3. ホストの `multica auth status` でアカウントを確認する。`multica workspace member list --output json` で同じメールアドレスの `user_id` を調べる
-4. 記録のタスクの ID を `--store` に、調べた `user_id` を `--watcher` に指定して監視を登録する
 
 ### 掃除で足すこと
 

@@ -424,16 +424,35 @@ ask_questions() {
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
 	pick_improve_loop "$saved"
+	pick_improve_state_dir "$saved"
 	compose_answers
 	question_people=$members
 }
 improve_loop_label() {
 	jq -r --arg mode "$improve_loop" '.[] | select(.value==$mode) | .label' <<<"$improve_loop_options"
 }
+improve_state_dir_applies() {
+	[[ $improve_loop == local ]] && jq -e 'any(.[]; .repository == "drecom/multica-squad-kit")' >/dev/null <<<"$repositories"
+}
+ask_improve_state_dir() {
+	question_number=$(grep -c "" <<<"$question_titles")
+	question_titles=$(printf '%s\n監視の状態の置き場' "$question_titles"); question_total=$(grep -c "" <<<"$question_titles")
+	question_begin '監視の状態の置き場' '原本の監視が今使っている状態のディレクトリを引き継ぎます。手で登録した監視は、先に止めてください。' '絶対パス。引き継ぐものがなければ、空のまま進むと ~/.multica-agent/improve の下に作ります'
+	while :; do
+		question_prompt "${improve_state_dir-}"
+		[[ $answer != '~/'* ]] || answer=$HOME/${answer#??}
+		if [[ -z $answer || $answer == /* ]]; then break; fi
+		question_reject '状態のディレクトリは絶対パスで入力してください。'
+	done
+	improve_state_dir=${answer%/}
+	question_answer "${improve_state_dir:-新しく作る}"
+}
 pick_improve_loop() {
-	local previous default
+	local previous default unavailable
 	previous=$(jq -r '.improve_loop // "off"' <<<"$1")
 	default=$(jq -r --arg mode "$previous" 'to_entries[] | select(.value.value==$mode) | .key+1' <<<"$improve_loop_options")
+	unavailable=$(host_schedule_unavailable)
+	[[ -z $unavailable || $default != 2 ]] || default=''
 	question_begin '改善のループ' '監視と週次の掃除で、プロジェクトの手戻りや失敗を記録し、教訓を次の実行で使うかを選びます。' '1、2、3 のいずれか'
 	question_items=$(jq '[.[].label]' <<<"$improve_loop_options")
 	question_notice='「使う」を選ぶと、記録のタスクと教訓のタスクを用意します。
@@ -441,17 +460,28 @@ pick_improve_loop() {
 掃除にはトークンを使います。使わないホストのロールには教訓が届きません。
 2 台目からも教訓を使うなら「使う（監視は別のホスト）」を選びます。
 このホストでの利用をやめるときは、引数なしでセットアップを再実行し、「使わない」を選びます。'
+	[[ -z $unavailable ]] || question_notice+=$'\n'$unavailable
 	while :; do
 		question_prompt "$default"
-		case $answer in 1|2|3) break ;; esac
-		question_reject '改善のループは表示された一つの番号を選んでください。'
+		case $answer in
+		1|3) break ;;
+		2) [[ -n $unavailable ]] || break; question_reject "$unavailable" ;;
+		*) question_reject '改善のループは表示された一つの番号を選んでください。' ;;
+		esac
 	done
 	improve_loop=$(jq -r --argjson number "$answer" '.[$number-1].value' <<<"$improve_loop_options")
 	question_answer "$(improve_loop_label)"
 }
+pick_improve_state_dir() {
+	unset improve_state_dir
+	if jq -e 'has("improve_state_dir")' >/dev/null <<<"$1"; then improve_state_dir=$(jq -r '.improve_state_dir' <<<"$1"); fi
+	improve_state_dir_applies || return 0
+	ask_improve_state_dir
+}
 compose_answers() {
 	excluded_roles='[]'
 	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --arg improve_loop "$improve_loop" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,improve_loop:$improve_loop,excluded_roles:$excluded_roles}')
+	[[ -z ${improve_state_dir+set} ]] || answers=$(jq --arg dir "$improve_state_dir" '.improve_state_dir=$dir' <<<"$answers")
 }
 question_prompt_no_input() {
 	question_open
@@ -525,6 +555,18 @@ plan_improve_sweep() {
 	[[ $(jq length <<<"$matched") != 0 ]] || return 0
 	[[ $(plan_autopilot_action "$matched" "$agents" "$title") != 別の担当 ]] || return 0
 	printf '一時停止する\n'
+}
+
+plan_improve_schedule() {
+	local name='改善のループの監視' installed=no
+	[[ -z $project_id ]] || ! host_schedule_installed "$project_id" || installed=yes
+	if [[ ${improve_loop:-off} != local ]]; then
+		[[ $installed == no ]] || plan_item 外す登録 drop "$name" 'このホストの定期実行を外す（記録と状態は残す）'
+	elif [[ $installed == yes ]]; then
+		plan_item 足す登録 change "$name" '定期実行を登録し直す（10 分ごと）'
+	else
+		plan_item 足す登録 add "$name" '定期実行（10 分ごと）'
+	fi
 }
 
 confirmation_plan() {
@@ -633,12 +675,13 @@ confirmation_plan() {
 		plan_item 人間 "$action" "$name" || return 1
 	done < <(jq -r '.[]' <<<"$member_ids")
 	for role in ${extension_disabled_roles:-}; do plan_item ロール drop "$role" エージェントは残す || return 1; done
+	plan_improve_schedule || return 1
 	printf '%s\n' "$plan_rows"
 }
 confirmation_show() {
 	local plan=$1 group row mark name value count text separator=''
 	printf '\n' >&2
-	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 ロール; do
+	for group in エージェント スクワッド スキル リポジトリ オートパイロット 足す登録 外す登録 人間 ロール; do
 		[[ $(jq --arg group "$group" '[.[]|select(.group==$group)]|length' <<<"$plan") != 0 ]] || continue
 		ui_line err strong "  $group"
 		while IFS= read -r row; do

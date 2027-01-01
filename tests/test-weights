@@ -55,6 +55,7 @@ tests/host-timeout-pre-release-test.sh 60
 tests/host-timeout-test.sh 41
 tests/human-line-test.sh 1
 tests/human-stop-test.sh 12
+tests/improve-schedule-test.sh 4
 tests/improve-stores-test.sh 35
 tests/improve-test.sh 64
 tests/install-command-manual-test.sh 1
