@@ -1111,6 +1111,8 @@ else:
             "[Service]",
             "Type=oneshot",
             "WorkingDirectory=" + workdir.replace("%", "%%"),
+            "StandardOutput=append:" + log.replace("%", "%%"),
+            "StandardError=append:" + log.replace("%", "%%"),
             *("Environment=" + quoted(name + "=" + value) for name, value in environment.items()),
             "ExecStart=" + " ".join(quoted(value).replace("$", "$$") for value in command),
         ]

@@ -1221,7 +1221,7 @@ python3 common/monitor/squad-improve watch --project <プロジェクトの ID> 
   --usage-read <原本の checkout>/common/monitor/squad-usage-read
 ```
 
-- 記録のタスクの ID は `multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で確認する
+- 記録のタスクの ID は `multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で確認する。記録のタスクがまだなければ、`--store` を省いて監視に作らせる
 - 監視のアカウントの ID は、ホストの `multica auth status` のアカウントと同じメールアドレスの `user_id` を `multica workspace member list --output json` で調べる
 - 使用率の読み取りは `bash` で実行するので、実行の権限は要らない
 - `jq`、`claude`、`codex` はセットアップを実行するシェルの `PATH` に置く。定期実行はその `PATH` を引き継ぐ

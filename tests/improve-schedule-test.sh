@@ -121,7 +121,7 @@ said '定期実行を登録し直しました'
 run 'improve_state_dir="$TEST_CASE/kept state"; enabled="orchestrator codex-planner"; sync_improve_schedule'
 said '定期実行を登録し直しました'
 plist_json | jq -e --arg state "$TEST_CASE/kept state" '.ProgramArguments as $a | $a[($a|index("--state"))+1]==$state and $a[($a|index("--sweep-agent"))+1]=="agent-codex-planner"' >/dev/null
-echo 'PASS schedule: 流し直しは変わらなければ触らず、止まった登録と引き継ぐ状態の置き場は登録し直す'
+echo 'PASS schedule: 再実行は変わらなければ触らず、止まった登録と引き継ぐ状態の置き場は登録し直す'
 
 run 'setup_installation_rows="[]"; installation_schedule; printf "%s\n" "$setup_installation_rows"'
 jq -e '.==[{name:"定期実行 改善のループの監視",status:"一致",reason:""}]' "$test_dir/out" >/dev/null
@@ -162,6 +162,8 @@ said '定期実行に登録しました'
 [[ ! -e $plist ]]
 grep -qx '# multica-squad-kit-managed' "$service"
 grep -qx 'Type=oneshot' "$service"
+grep -qxF "StandardOutput=append:$TEST_CASE/agent home/improve/project-a.log" "$service"
+grep -qxF "StandardError=append:$TEST_CASE/agent home/improve/project-a.log" "$service"
 grep -qF "\"$TEST_CASE/agent home/bin/squad-improve\" \"watch\" \"--project\" \"project-a\"" "$service"
 grep -qF "\"--state\" \"$TEST_CASE/a%%b\$\$c\" \"--watcher\" \"user-a\"" "$service"
 grep -qF 'Environment="MULTICA_WORKSPACE_ID=workspace-a"' "$service"
@@ -171,7 +173,7 @@ grep -qx 'WantedBy=timers.target' "$timer"
 : >"$TEST_CASE/calls"
 run 'improve_state_dir="$TEST_CASE/a%b\$c"; sync_improve_schedule'
 said '定期実行は登録済みです'
-! grep -q '^systemctl restart' "$TEST_CASE/calls"
+[[ $(grep -c '^systemctl restart' "$TEST_CASE/calls") == 0 ]]
 run sync_improve_schedule
 said '定期実行を登録し直しました'
 grep -q '^systemctl restart' "$TEST_CASE/calls"
@@ -217,7 +219,7 @@ run "$ids$ask <<<'~/state'"
 run "$ids$ask <<<''"
 [[ $(tail -n 1 "$test_dir/out" | jq -c .improve_state_dir) == '""' ]]
 run "${ids}repositories='[{\"repository\":\"example/one\"}]'; $ask </dev/null"
-! said '監視の状態の置き場'
+[[ $(cat "$test_dir/err") != *'監視の状態の置き場'* ]]
 [[ $(tail -n 1 "$test_dir/out" | jq 'has("improve_state_dir")') == false ]]
 run "$ids"'question_titles=改善のループ; pick_improve_state_dir "{\"improve_state_dir\":\"/srv/saved\"}" <<<""; printf "%s\n" "$improve_state_dir"'
 [[ $(tail -n 1 "$test_dir/out") == /srv/saved ]]
