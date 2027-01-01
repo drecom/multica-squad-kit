@@ -1948,6 +1948,41 @@ def write_lesson(project, store, watcher, squad, role, evidence, text_file):
     return {"number": number, "digest": lessons.digest(role, text), "status": "承認待ち", "posted": True}
 
 
+def lesson_report(project, store, watcher, squad):
+    lessons = load_sibling("squad-lessons")
+    found = cli_json(["issue", "get", store])
+    lessons.check_store(found, project, store_creators(squad, watcher))
+    comments = cli_json(["issue", "comment", "list", store, "--full"])
+    authors = {comment["id"]: comment["author_id"] for comment in comments
+               if comment["author_type"] == "agent" and lessons.parse_candidate(comment)}
+    writers = set(authors.values())
+    sweepers = lessons.sweep_agents(lessons.role_keys(squad, cli_json, writers))
+    entries = lessons.read_lessons(comments, writers, lessons.human_members(squad, cli_json))
+    current = [entry for entry in entries if authors[entry["comment"]] in sweepers]
+    listed = [entry for entry in current if entry["status"] in ("承認待ち", "承認済み", "要再承認")]
+    rewritten = {(entry["role"], entry["text"]) for entry in current}
+    rejected = [f"- {entry['number']}: {entry['reason']}" for entry in entries if entry["status"] == "拒否"]
+    former = [f"- {entry['number']}: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"
+              for entry in entries if authors[entry["comment"]] not in sweepers and entry["status"] == "承認済み"
+              and (entry["role"], entry["text"]) not in rewritten]
+    pending = sum(entry["status"] == "承認待ち" for entry in listed)
+    approved = {}
+    for entry in listed:
+        if entry["status"] == "承認済み":
+            approved[entry["role"]] = approved.get(entry["role"], 0) + 1
+    counts = "、".join(f"{role} {count} 件" for role, count in sorted(approved.items()))
+    lines = ["### 教訓", "", f"承認待ちの教訓: {pending} 件（[{found['identifier']}](mention://issue/{store})）", "",
+             f"ロールごとの承認済みの教訓: {counts or 'なし'}", "", "#### 教訓の一覧"]
+    for entry in listed:
+        lines += ["", f"候補 {entry['number']}（ロール: {entry['role']}、{entry['status']}）", "",
+                  lessons.OPENING, entry["text"], lessons.FENCE]
+    if not listed:
+        lines += ["", "なし"]
+    lines += ["", "#### 拒んだ候補", "", *(rejected or ["なし"])]
+    lines += ["", "#### 前の担当の候補", "", *(former or ["なし"])]
+    return "\n".join(lines) + "\n"
+
+
 def uuid_argument(value):
     if UUID.fullmatch(value) is None:
         raise argparse.ArgumentTypeError("ID は小文字の UUID にしてください")
@@ -2066,6 +2101,11 @@ def main():
     lesson_parser.add_argument("--evidence", required=True, action="append", type=uuid_argument,
                                help="根拠のタスクの ID。複数は繰り返す")
     lesson_parser.add_argument("--text-file", type=Path, required=True, help="教訓の 1 行を置いたファイル")
+    reporter = subparsers.add_parser("lesson-report", help="掃除の報告に載せる、教訓の一覧と件数を出す")
+    reporter.add_argument("--project", required=True, type=uuid_argument)
+    reporter.add_argument("--store", required=True, type=uuid_argument, help="教訓のタスク")
+    reporter.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    reporter.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
     coster = subparsers.add_parser("costs", help="工程ごとの戻りと費用の表と、構成の案を Markdown で出す")
     coster.add_argument("--project", required=True, type=uuid_argument)
     coster.add_argument("--project-key", required=True, help="エージェントの名前の先頭のプロジェクトのキー")
@@ -2110,6 +2150,8 @@ def main():
             result = write_lesson(args.project, args.store, args.watcher, args.squad, args.role, args.evidence,
                                   args.text_file)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "lesson-report":
+            sys.stdout.write(lesson_report(args.project, args.store, args.watcher, args.squad))
         elif args.command == "costs":
             sys.stdout.write(cost_report(args))
         else:

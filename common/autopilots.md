@@ -184,7 +184,7 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- ELSE -->
      --sweep-agent {{agent.codex-planner.id}} --out tmp/improve
 <!-- ENDIF -->
-   で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と書く
+   で写しを集める。skipped があれば報告に書く。stopped が true なら、報告に「監視が止まっている」と、最後の監視の時刻（last_pass。null なら「一度も監視していない」）を書く
 3. 今回より前にずれを検査して報告した最後の掃除のタスクの識別子を調べる。検査結果が 0 件だった回も含める。空の tmp/improve/improve-log.tsv を用意する。このプロジェクトのリポジトリが 1 つで、その直下に AGENTS.md と CONTRIBUTING.md があるときは、squad-improve drift --repository <用意した場所> --skill {{improve_verify_skill_id}} --sweep-id <今回のタスクの識別子> --at <今回の作成時刻> --previous <前回のタスクの識別子> --sweep tmp/improve/sweep.tsv --out tmp/improve/improve-log.tsv を実行する。初回は --previous を省く。ほかのときは実行せず、報告に「検証の手順のずれは検査していない」と理由を書く
 4. tmp/improve/watcher.tsv の未分類のうち、tmp/improve/sweep.tsv に分類の行がないものを、出どころのコメントを読んで分類する。行は tmp/improve/improve-log.tsv に追記する。
    - 類の名前は、すでにある類に当たればその名前、なければ「何をしなかったか」の形（`なかった` で終わる）にする。キーは squad-improve key <類の名前> が決める
@@ -202,7 +202,8 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
    一覧は {"tasks": [...]} の形で、各タスクに identifier・status・class（類のキー）・auto・created_at・closed_at・comments（id・author_type・author_id・content）を持たせる。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
 6. squad-improve hits --sweep <過去の写しと今回の記録を合わせたもの> で、類が当たっていた割合と対策が効いた割合を出す
 7. 過去の写しと今回の記録を合わせて同じ類が 2 回以上出たものは、次の実行で守れば防げる 1 行を教訓の候補にする。教訓のタスクのコメントを読み、同じ内容の候補がすでにあれば書かない。本文は 200 字までの 1 行にし、URL、メンション、`<`、Markdown のリンクと画像を書かない。ファイルの書き込みの道具で tmp/improve/lesson.txt に置き、squad-improve lesson --project {{project_id}} --store {{improve_lessons_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} --role <対象のロールのキー> --evidence <根拠のタスクの ID> --text-file tmp/improve/lesson.txt を実行する。根拠のタスクが複数なら --evidence を繰り返す。本文が拒まれたら理由に合わせて直し、直せなければ書かずに理由を報告に書く。教訓の承認と取り消しの行は人間が書くので、書かない
-8. 報告に、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけを書く。直せる先がこのプロジェクトの拡張・リポジトリの決まり・教訓のどれでもなく、導入元の原本でしか直せないものは、ほかと分けて並べる。原本へは送らない。報告の最後に、squad-improve costs --project {{project_id}} --project-key {{project_key}} --member-key {{member_key}} --at <今回の作成時刻> の出力を書き換えずに載せる。出た構成の案は人間が決めるので、指示・構成・登録は変えない
+   次に、候補を書いたかによらず、squad-improve lesson-report --project {{project_id}} --store {{improve_lessons_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} を実行する。「前の担当の候補」に番号があれば、教訓のタスクのその番号のコメントから、ロール・根拠・本文を写して、上の squad-improve lesson で書き直し、lesson-report をもう一度実行する
+8. 報告の先頭に、最後に実行した squad-improve lesson-report の出力を書き換えずに載せる。続けて、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけを書く。直せる先がこのプロジェクトの拡張・リポジトリの決まり・教訓のどれでもなく、導入元の原本でしか直せないものは、ほかと分けて並べる。原本へは送らない。報告の最後に、squad-improve costs --project {{project_id}} --project-key {{project_key}} --member-key {{member_key}} --at <今回の作成時刻> の出力を書き換えずに載せる。出た構成の案は人間が決めるので、指示・構成・登録は変えない
 9. tmp/improve/improve-log.tsv を添付し、{{owner_mention}} をメンションして in_review にする。done にしない
 
 途中で止まったときも、止まった手順と理由を同じ形で報告し、in_review で {{owner_mention}} を呼ぶ。改善のタスクは作らない。

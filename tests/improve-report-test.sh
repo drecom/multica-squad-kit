@@ -174,4 +174,172 @@ report "$project" >"$test_dir/report.md" || fail "指摘のある報告が出ま
 ! grep -qF "頼む条件を狭める" "$test_dir/report.md" || fail "指摘があるのに狭める案が出ました"
 grep -qF "claude-implementer を軽いモデルで試す" "$test_dir/report.md" || fail "ほかの案が消えました"
 
+echo "== 監視・掃除の準備・報告は自分のプロジェクトだけを呼び、指示と構成を変えない"
+scope_dir=$test_dir/scope
+mkdir -p "$scope_dir/bin" "$scope_dir/guard" "$scope_dir/pylib" "$scope_dir/checkout/.agents/rules" "$scope_dir/checkout/.claude"
+chmod 700 "$scope_dir/guard"
+ln -s "$improve" "$scope_dir/pylib/improve.py"
+printf '%s\n' '# 決まり' >"$scope_dir/checkout/AGENTS.md"
+printf '%s\n' '# コードの決まり' >"$scope_dir/checkout/.agents/rules/code.md"
+printf '%s\n' '{}' >"$scope_dir/checkout/.claude/settings.json"
+cp "$test_dir/bin/multica" "$scope_dir/bin/multica"
+cat >"$scope_dir/bin/gh" <<'MOCK'
+#!/bin/bash
+set -euo pipefail
+python3 "$IMPROVE_TEST_ROOT/tests/cli-stub.py" improve "$IMPROVE_TEST_DIR" gh gh-calls.jsonl gh "$IMPROVE_TEST_DIR/world.json" "$@" -- "$@"
+MOCK
+chmod +x "$scope_dir/bin/gh"
+printf '%s\n' 'cat "$IMPROVE_TEST_DIR/usage.json"' >"$scope_dir/usage-read"
+printf '%s' '{"claude":{"week":{"used_percent":5},"session":{"used_percent":3}},"codex":{"week":{"used_percent":5}}}' >"$scope_dir/usage.json"
+cat >"$scope_dir/scope.py" <<'PY'
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(os.environ["IMPROVE_TEST_ROOT"])
+work = Path(os.environ["IMPROVE_TEST_DIR"])
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(work / "pylib"))
+import improve
+
+uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
+project, other, squad = uid(1), uid(2), uid(3)
+leader, implementer, watcher, sweeper = uid(4), uid(5), uid(9), uid(10)
+lesson_store, own_task, second_task, foreign_task, earlier = (uid(number) for number in range(0x30, 0x35))
+repository, source = "demo/app", "drecom/multica-squad-kit"
+environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}",
+               "SQUAD_KIT_STATE_DIR": str(work / "guard"), "SQUAD_KIT_ALLOWED_REPOS": str(work / "allowed-repos"),
+               "MULTICA_AGENT_ID": sweeper}
+
+
+def task(identifier, number, project_id, status="done", updated="2026-12-10T01:00:00Z", metadata=None,
+         title=None, description=""):
+    return {"id": identifier, "identifier": number, "title": title or number, "status": status,
+            "status_category": status, "project_id": project_id, "metadata": metadata or {},
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": updated, "creator_id": watcher,
+            "creator_type": "member", "description": description, "assignee_id": None, "assignee_type": None}
+
+
+def seed():
+    class_name = improve.PICK_EVENTS["同じ誤りの再発"][1]
+    issues = [
+        task(own_task, "DEMO-1", project), task(second_task, "DEMO-2", project),
+        task(foreign_task, "OTHER-1", other),
+        task(earlier, "DEMO-3", project, updated="2026-11-01T00:00:00Z",
+             metadata={"improve_class": improve.class_key(class_name), "improve_auto": True},
+             description=f"https://github.com/{repository}/pull/7 https://github.com/{source}/pull/40"),
+        task(lesson_store, "DEMO-4", project, status="backlog", metadata={"improve_lessons": True},
+             title="改善のループの教訓"),
+    ]
+    mistake = {"author_id": leader, "author_type": "agent", "content": "同じ誤り: 手順の飛ばし 2 回目",
+               "created_at": "2026-12-10T00:30:00Z", "attachments": []}
+    agents = {identifier: {"id": identifier, "name": f"demo-{name}-ghq", "archived_at": None}
+              for identifier, name in ((leader, "orchestrator"), (implementer, "claude-implementer"),
+                                       (sweeper, "claude-planner"))}
+    members = [{"member_id": identifier, "member_type": "agent", "role": "member"} for identifier in agents]
+    world = {"counter": 0, "serial": 0, "run_page": 2, "watcher": watcher, "caller": sweeper,
+             "squad": {"id": squad, "name": "DEMO-GHQ", "leader_id": leader, "creator_id": watcher},
+             "members": members + [{"member_id": watcher, "member_type": "member", "role": "member"}],
+             "agents": agents, "runs": {}, "issue_runs": {}, "attachments": {},
+             "issues": {item["id"]: item for item in issues}, "comments": {item["id"]: [] for item in issues},
+             "repository": repository, "pulls": [{"number": 7, "title": "前の対策", "state": "MERGED"}]}
+    for number, identifier in enumerate((own_task, second_task, foreign_task)):
+        world["comments"][identifier].append({**mistake, "id": uid(0x700 + number)})
+    (work / "world.json").write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
+
+
+def command(*arguments):
+    result = subprocess.run([sys.executable, str(root / "common/monitor/squad-improve"), *arguments],
+                            capture_output=True, text=True, env=environment, cwd=work / "checkout")
+    assert result.returncode == 0, (arguments[0], result.stdout, result.stderr)
+    return result.stdout
+
+
+def recorded(name):
+    path = work / name
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def outside(calls, gh_calls, issues):
+    reads = (["squad", "get"], ["squad", "member"], ["agent", "get"], ["agent", "list"], ["agent", "tasks"],
+             ["issue", "get"], ["issue", "runs"], ["attachment", "download"])
+    found = []
+    for call in calls:
+        if call[:2] in (["issue", "list"], ["issue", "search"], ["issue", "create"]):
+            allowed = "--project" in call and call[call.index("--project") + 1] == project
+        elif call[:2] in (["issue", "assign"], ["issue", "status"]):
+            allowed = issues.get(call[2], {}).get("project_id") == project
+        elif call[:3] in (["issue", "metadata", "set"], ["issue", "comment", "add"]):
+            allowed = issues.get(call[3], {}).get("project_id") == project
+        else:
+            allowed = call[:2] in reads or call[:3] == ["issue", "comment", "list"]
+        if not allowed:
+            found.append(call)
+    for call in gh_calls:
+        if call[:2] != ["pr", "view"] or "--repo" not in call or call[call.index("--repo") + 1] != repository:
+            found.append(call)
+    return found
+
+
+def contents():
+    files = [root / "setup.sh"]
+    for folder in (root / "common", root / "lib", root / "skeleton", work / "checkout"):
+        files += [path for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts]
+    world = json.loads((work / "world.json").read_text(encoding="utf-8"))
+    registered = json.dumps([world["agents"], world["squad"], world["members"]], sort_keys=True, ensure_ascii=False)
+    return registered, {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(files)}
+PY
+(
+	export IMPROVE_TEST_DIR="$scope_dir" IMPROVE_TEST_ROOT="$root" PYTHONPATH="$scope_dir" PYTHONDONTWRITEBYTECODE=1
+	python3 - <<'PY'
+from scope import *
+
+seed()
+state = work / "state"
+watch = ["watch", "--project", project, "--squad", squad, "--state", str(state), "--watcher", watcher,
+         "--sweep-agent", sweeper, "--usage-read", str(work / "usage-read"), "--repo", repository]
+command(*watch, "--at", "2026-12-10T00:00:00Z")
+got = json.loads(command(*watch, "--at", "2026-12-10T02:00:00Z"))
+assert got["tasks"] == 2 and got["events"] == 2 and len(got["created"]) == 1, got
+store = json.loads((state / "state.json").read_text(encoding="utf-8"))["store"]
+command("logs", "--project", project, "--store", store, "--watcher", watcher, "--squad", squad,
+        "--sweep-agent", sweeper, "--out", str(work / "out"), "--at", "2026-12-10T02:00:00Z")
+(work / "lesson.txt").write_text("手順を飛ばさずに確認する", encoding="utf-8")
+lesson = ["--project", project, "--store", lesson_store, "--watcher", watcher, "--squad", squad]
+command("lesson", *lesson, "--role", "claude-implementer", "--evidence", own_task,
+        "--text-file", str(work / "lesson.txt"))
+before = contents()
+assert "手順を飛ばさずに確認する" in command("lesson-report", *lesson)
+assert "工程ごとの戻りと費用" in command("costs", "--project", project, "--project-key", "demo",
+                                         "--member-key", "ghq", "--at", "2026-12-11T00:00:00Z")
+after = contents()
+assert after == before, {path for path in set(before[1]) | set(after[1]) if before[1].get(path) != after[1].get(path)}
+calls, gh_calls = recorded("calls.jsonl"), recorded("gh-calls.jsonl")
+kinds = {" ".join(call[:2]) for call in calls}
+assert {"issue list", "issue search", "issue create", "issue metadata", "issue assign", "issue status",
+        "issue comment"} <= kinds, sorted(kinds)
+assert gh_calls, "gh を呼んでいません"
+issues = json.loads((work / "world.json").read_text(encoding="utf-8"))["issues"]
+assert outside(calls, gh_calls, issues) == [], outside(calls, gh_calls, issues)
+for sample in (
+    ["issue", "list", "--project", other, "--status", "done"],
+    ["issue", "list", "--status", "done"],
+    ["issue", "search", "手順", "--project", other],
+    ["issue", "create", "--project", other, "--title", "件数"],
+    ["issue", "comment", "add", foreign_task, "--content", "件数"],
+    ["issue", "status", foreign_task, "todo"],
+    ["chat", "send", "件数"],
+):
+    assert outside(calls + [sample], gh_calls, issues) == [sample], sample
+for sample in (
+    ["pr", "view", "40", "--repo", source, "--json", "number,title,state"],
+    ["issue", "create", "--repo", source, "--title", "件数"],
+):
+    assert outside(calls, gh_calls + [sample], issues) == [sample], sample
+PY
+) || fail "自分のプロジェクトの外を呼んだか、指示や構成が変わりました"
+
 echo "OK"

@@ -406,6 +406,103 @@ for label, field, value in (
     warned(label)
 PY
 
+echo "== 掃除の報告に、教訓の一覧、拒んだ候補、前の担当の候補を載せる"
+python3 - <<'PY'
+from helpers import *
+
+
+def lesson_report():
+    command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson-report", "--project", project,
+               "--store", store, "--watcher", watcher, "--squad", squad]
+    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run(command, capture_output=True, text=True, env=environment)
+
+
+def report():
+    result = lesson_report()
+    assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+    return result.stdout
+
+
+def expected(pending, counts, listed, rejected_lines=(), former=()):
+    lines = ["### 教訓", "", f"承認待ちの教訓: {pending} 件（[TEST-3](mention://issue/{store})）", "",
+             f"ロールごとの承認済みの教訓: {counts}", "", "#### 教訓の一覧"]
+    for number, status, text in listed:
+        lines += ["", f"候補 {number}（ロール: claude-implementer、{status}）", "", "```text", text, "```"]
+    if not listed:
+        lines += ["", "なし"]
+    lines += ["", "#### 拒んだ候補", "", *(rejected_lines or ["なし"])]
+    lines += ["", "#### 前の担当の候補", "", *(former or ["なし"])]
+    return "\n".join(lines) + "\n"
+
+
+def approve(number, text):
+    say(human, "member", f"教訓の承認: {number} {lessons.digest('claude-implementer', text)}")
+
+
+save(new_world())
+assert report() == expected(0, "なし", []), report()
+first = "生成物を変えたら、生成し直して差分を確認する"
+second = "テストの期待値を変えたら、根拠を返事に書く"
+revoked = "検証の手順を直す"
+for text in (first, second, revoked):
+    written(text)
+approve(1, first)
+approve(3, revoked)
+say(human, "member", "教訓の取り消し: 3")
+hidden = ("前\u200b後", "前\u202e後", "前\U000e0041後", "前<!-- 隠す -->後", "[手順](docs)を読む")
+for number, text in enumerate(hidden, 4):
+    say(sweeper, "agent", lessons.render(number, "claude-implementer", [("TEST-5", evidence)], text))
+    approve(number, text)
+refused = [
+    "- 4: 改行か、制御文字などの見えない文字を含みます（U+200B）",
+    "- 5: 改行か、制御文字などの見えない文字を含みます（U+202E）",
+    "- 6: 改行か、制御文字などの見えない文字を含みます（U+E0041）",
+    "- 7: `<`を含みます",
+    "- 8: Markdown のリンクか画像の書き方を含みます",
+]
+got = report()
+assert got == expected(1, "claude-implementer 1 件", [(1, "承認済み", first), (2, "承認待ち", second)], refused), got
+assert shown() == (f"承認した教訓:\n- {first}\n", ""), shown()
+
+successor = uid(22)
+world = load()
+world["agents"][sweeper]["archived_at"] = "2099-02-01T00:00:00Z"
+world["agents"][successor] = agent(successor, "testkit-claude-planner-t1")
+world["members"].append({"member_id": successor, "member_type": "agent", "role": "member"})
+save(world)
+former = ["- 1: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"]
+got = report()
+assert got == expected(0, "なし", [], refused, former), got
+assert shown() == ("", ""), shown()
+
+rewritten = written(first, caller=successor)
+assert rewritten["posted"] and rewritten["number"] == 9, rewritten
+got = report()
+assert got == expected(1, "なし", [(9, "承認待ち", first)], refused), got
+assert shown() == ("", ""), shown()
+approve(9, first)
+got = report()
+assert got == expected(0, "claude-implementer 1 件", [(9, "承認済み", first)], refused), got
+assert shown() == (f"承認した教訓:\n- {first}\n", ""), shown()
+
+world = load()
+candidate = world["comments"][store][-2]
+assert candidate["content"].startswith("教訓の候補 9\n"), candidate
+candidate["content"] = candidate["content"].replace(f"```text\n{first}\n", "```text\n変えた本文\n", 1)
+save(world)
+got = report()
+assert got == expected(0, "なし", [(9, "要再承認", "変えた本文")], refused, former), got
+
+world = load()
+world["issues"][store]["title"] = "別のタスク"
+save(world)
+(work / "calls.jsonl").write_text("", encoding="utf-8")
+result = lesson_report()
+assert result.returncode == 1 and result.stdout == "" and "教訓のタスクのプロジェクト" in result.stderr, result
+assert '"comment"' not in (work / "calls.jsonl").read_text(encoding="utf-8")
+PY
+
 echo "== 使うホストは、監視の 3 ロールを除く全部のロールの指示に行を 1 つ付ける"
 (
 	source "$root/tests/project-test-lib.sh"
