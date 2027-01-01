@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # multica-squad-kit-managed
+import argparse
 import hashlib
+import json
 import re
+import subprocess
+import sys
 import unicodedata
 
 
@@ -147,14 +151,14 @@ def human_members(squad, read):
     return {member["member_id"] for member in members if member["member_type"] == "member"}
 
 
-def role_keys(squad, read):
+def role_keys(squad, read, only=None):
     names = read(["squad", "get", squad])["name"].lower().split("-")
     if len(names) != 2:
         raise ValueError("スクワッドの名前から、キーとメンバーのキーを読めません")
     prefix, suffix = f"{names[0]}-", f"-{names[1]}"
     found = {}
     for member in read(["squad", "member", "list", squad]):
-        if member["member_type"] != "agent":
+        if member["member_type"] != "agent" or (only is not None and member["member_id"] not in only):
             continue
         agent = read(["agent", "get", member["member_id"]])
         name = agent["name"].lower()
@@ -173,3 +177,47 @@ def check_store(task, project, creators):
             or (task.get("metadata") or {}).get("improve_lessons") is not True
             or task.get("creator_type") != "member" or task.get("creator_id") not in creators):
         raise ValueError("教訓のタスクのプロジェクト・タイトル・improve_lessons=true・作り手を確認してください")
+
+
+def cli_json(arguments):
+    result = subprocess.run(["multica", *arguments, "--output", "json"], capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise ValueError(f"Multica の呼び出しに失敗しました: {' '.join(arguments[:3])}")
+    return json.loads(result.stdout)
+
+
+def approved_texts(task, role, squad, store, read):
+    project = read(["issue", "get", task]).get("project_id")
+    lesson_task = read(["issue", "get", store])
+    if lesson_task.get("project_id") != project:
+        return []
+    humans = human_members(squad, read)
+    check_store(lesson_task, project, humans | {read(["squad", "get", squad]).get("creator_id")})
+    comments = read(["issue", "comment", "list", store, "--full"])
+    authors = {comment["author_id"] for comment in comments
+               if comment["author_type"] == "agent" and parse_candidate(comment)}
+    if not authors:
+        return []
+    sweepers = sweep_agents(role_keys(squad, read, authors))
+    return [entry["text"] for entry in read_lessons(comments, sweepers, humans)
+            if entry["status"] == "承認済み" and entry["role"] == role]
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="squad-lessons")
+    parser.add_argument("task")
+    for name in ("--role", "--squad", "--store"):
+        parser.add_argument(name, required=True)
+    args = parser.parse_args(argv)
+    try:
+        texts = approved_texts(args.task, args.role, args.squad, args.store, cli_json)
+    except Exception as error:
+        reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+        print(f"squad-lessons: 教訓を読めないので出しません（{reason}）", file=sys.stderr)
+        return
+    if texts:
+        print("\n".join(["承認した教訓:", *(f"- {text}" for text in texts)]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

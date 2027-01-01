@@ -58,7 +58,7 @@ def new_world():
     members.append({"member_id": human, "member_type": "member", "role": "member"})
     return {
         "counter": 0, "serial": 0, "watcher": watcher, "caller": sweeper,
-        "squad": {"id": squad, "name": "TESTKIT-T1", "leader_id": leader},
+        "squad": {"id": squad, "name": "TESTKIT-T1", "leader_id": leader, "creator_id": human},
         "members": members, "agents": {item["id"]: item for item in agents},
         "issues": {
             store: issue(store, title=lessons.STORE_TITLE, metadata={"improve_lessons": True}),
@@ -131,6 +131,15 @@ def rejected(label, expected, text="検証の手順を直す", **options):
 
 def read():
     return lessons.read_lessons(comments(), {sweeper, codex_sweeper}, {human})
+
+
+def shown(role="claude-implementer", task=evidence, lesson_task=store):
+    command = [sys.executable, str(root / "common/monitor/squad-lessons"), task, "--role", role, "--squad", squad,
+               "--store", lesson_task]
+    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(command, capture_output=True, text=True, env=environment)
+    assert result.returncode == 0, (result.returncode, result.stderr)
+    return result.stdout, result.stderr
 PY
 export PYTHONPATH=$test_dir
 
@@ -297,5 +306,148 @@ assert read() == [], read()
 result = written(text)
 assert result["posted"] and result["number"] == 2, result
 PY
+
+echo "== 承認していない候補と、承認のあとに変わった候補は出さない"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+text = "検証の手順を直す"
+empty = ("", "")
+assert shown() == empty, shown()
+written(text)
+approval = f"教訓の承認: 1 {lessons.digest('claude-implementer', text)}"
+for label, author, author_type in (
+    ("承認なし", None, None),
+    ("エージェントの承認", coder, "agent"),
+    ("スクワッドの外の人の承認", outsider, "member"),
+):
+    if author:
+        say(author, author_type, approval)
+    assert shown() == empty, (label, shown())
+say(human, "member", approval)
+assert shown() == (f"承認した教訓:\n- {text}\n", ""), shown()
+
+world = load()
+original = world["comments"][store][0]["content"]
+world["comments"][store][0]["content"] = original.replace(text, "変えた本文")
+save(world)
+assert shown() == empty, shown()
+world["comments"][store][0]["content"] = original
+save(world)
+say(human, "member", "教訓の取り消し: 1")
+assert shown() == empty, shown()
+
+save(new_world())
+say(coder, "agent", lessons.render(1, "claude-implementer", [("TEST-5", evidence)], text))
+say(human, "member", approval)
+assert shown() == empty, shown()
+PY
+
+echo "== 承認した教訓は、ロールが合う同じプロジェクトの実行に全部出す"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+texts = [f"手順 {number} を確認する" for number in range(1, 12)]
+for number, text in enumerate(texts, 1):
+    written(text)
+    say(human, "member", f"教訓の承認: {number} {lessons.digest('claude-implementer', text)}")
+expected = "承認した教訓:\n" + "".join(f"- {text}\n" for text in texts)
+assert shown() == (expected, ""), shown()
+empty = ("", "")
+assert shown(role="claude-fixer") == empty, shown(role="claude-fixer")
+assert shown(task=foreign_evidence) == empty, shown(task=foreign_evidence)
+
+world = load()
+world["squad"]["creator_id"] = outsider
+world["issues"][store]["creator_id"] = outsider
+save(world)
+assert shown() == (expected, ""), shown()
+PY
+
+echo "== 読めないときは警告を 1 行だけ出して、実行を止めない"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+text = "検証の手順を直す"
+written(text)
+say(human, "member", f"教訓の承認: 1 {lessons.digest('claude-implementer', text)}")
+ready = load()
+
+
+def warned(label, **options):
+    stdout, stderr = shown(**options)
+    assert stdout == "", (label, stdout)
+    assert stderr.startswith("squad-lessons: 教訓を読めないので出しません（"), (label, stderr)
+    assert stderr.count("\n") == 1, (label, stderr)
+
+
+warned("ないタスク", task=uid(77))
+warned("ない教訓のタスク", lesson_task=uid(77))
+for label, field, value in (
+    ("タイトル", "title", "別のタスク"),
+    ("metadata", "metadata", {}),
+    ("作り手が外の人", "creator_id", outsider),
+    ("作り手がエージェント", "creator_type", "agent"),
+):
+    world = json.loads(json.dumps(ready))
+    world["issues"][store][field] = value
+    save(world)
+    warned(label)
+PY
+
+echo "== 使うホストは、監視の 3 ロールを除く全部のロールの指示に行を 1 つ付ける"
+(
+	source "$root/tests/project-test-lib.sh"
+	mv "$test_dir/bin/multica" "$test_dir/bin/multica-project"
+	cat >"$test_dir/bin/multica" <<'STUB'
+#!/bin/bash
+[[ $1 == issue ]] || exec "$(dirname "$0")/multica-project" "$@"
+jq -nc --args '$ARGS.positional' -- "$@" >>"$TEST_DB/calls"
+exec python3 "$TEST_ISSUE_STUB" "$TEST_DB" "$@"
+STUB
+	chmod +x "$test_dir/bin/multica"
+	export TEST_ISSUE_STUB="$root/tests/setup-runtime-cli.py"
+	awk '{print} $0=="source \"$root/lib/project.sh\"" {print "source \"$root/lib/setup-issues.sh\""}' "$test_dir/driver" >"$test_dir/driver-stores"
+	mv "$test_dir/driver-stores" "$test_dir/driver"
+	make_extension
+	mkdir -p "$test_dir/extension/agents"
+	printf '%s\n' '---' 'name: "{{project_key}}-extra-check-{{member_key}}"' 'model: claude-sonnet-5-6' 'thinking_level: high' 'role: Project checks' '---' '## このプロジェクトの値' '' 'Check the project.' >"$test_dir/extension/agents/extra-check.md"
+	export TEST_EXTENSION_DIR="$test_dir/extension" TEST_ROLE_COUNT=25
+
+	reset_db
+	echo '{"issues":[]}' >"$TEST_DB/db.json"
+	improve_loop=remote run
+	python3 - "$TEST_DB" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+db = Path(sys.argv[1])
+store = next(issue["id"] for issue in json.loads((db / "db.json").read_text(encoding="utf-8"))["issues"]
+             if issue["metadata"].get("improve_lessons"))
+squad = json.loads((db / "squad.json").read_text(encoding="utf-8"))["id"]
+agents = [json.loads(path.read_text(encoding="utf-8")) for path in (db / "agents").glob("*.json")]
+found = {agent["name"][len("demo-"):-len("-owner")]: agent["instructions"]
+         for agent in agents if agent["name"].startswith("demo-")}
+monitors = {"ci-monitor", "usage-monitor", "dependabot-merger"}
+assert len(found) == 25 and monitors < set(found) and "extra-check" in found, sorted(found)
+for role, instructions in found.items():
+    lines = [line for line in instructions.split("\n") if "squad-lessons" in line]
+    if role in monitors:
+        assert lines == [], (role, lines)
+        continue
+    expected = ("タスクのある実行では、コメントだけを書く実行も含め、最初に "
+                f"`squad-lessons <タスク> --role {role} --squad {squad} --store {store}` を実行し、出た教訓に従う。")
+    assert lines == [expected], (role, lines)
+    assert instructions.rstrip("\n").endswith(expected), role
+    assert instructions.index("このプロジェクトの値") < instructions.index(expected), role
+PY
+
+	improve_loop=off run
+	jq -es 'all(.[] | select(.name|startswith("demo-")); .instructions | contains("squad-lessons") | not)' "$TEST_DB"/agents/*.json >/dev/null
+)
 
 echo "lessons tests: OK"

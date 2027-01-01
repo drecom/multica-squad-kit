@@ -224,3 +224,17 @@ run "${ids}repositories='[{\"repository\":\"example/one\"}]'; $ask </dev/null"
 run "$ids"'question_titles=改善のループ; pick_improve_state_dir "{\"improve_state_dir\":\"/srv/saved\"}" <<<""; printf "%s\n" "$improve_state_dir"'
 [[ $(tail -n 1 "$test_dir/out") == /srv/saved ]]
 echo 'PASS schedule: 状態の置き場は原本の監視だけで聞き、保存した答えを引き継ぐ'
+
+(
+	source "$root/tests/project-test-lib.sh"
+	unset improve_loop
+	reset_db
+	run
+	jq -es 'all(.[] | select(.name|startswith("demo-")); .instructions | contains("squad-lessons") | not)' "$TEST_DB"/agents/*.json >/dev/null
+	jq -S . "$TEST_DB"/agents/*.json >"$test_dir/before"
+	: >"$TEST_DB/calls"
+	improve_loop=off run
+	jq -S . "$TEST_DB"/agents/*.json | diff "$test_dir/before" -
+	jq -es 'all(.[]; .[0] != "issue" and (.[0:2] as $call | [["agent","create"],["agent","update"]] | index([$call]) == null))' "$TEST_DB/calls" >/dev/null
+)
+echo 'PASS schedule: 項目のない古い答えと使わないの再実行は、ロールの指示に差を出さない'

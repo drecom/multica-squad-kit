@@ -191,6 +191,9 @@ prepare_project() (
 		if [[ $(jq length <<<"$link_repositories") != 0 ]]; then
 			printf '\n### 紐付け専用のリポジトリ\n\n%s\n\n既存の GitHub の issue の紐付けコメントと Assignees の同期だけを許可する。コード作業、PR、定期処理の対象にはしない。\n' "$(jq -r '.link_repositories' <<<"$values")" >>"$project_work/$role.body"
 		fi
+		if [[ -n $improve_lessons_id && " ci-monitor usage-monitor dependabot-merger " != *" $role "* ]]; then
+			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s --store %s` を実行し、出た教訓に従う。\n' "$role" "$squad_id" "$improve_lessons_id" >>"$project_work/$role.body"
+		fi
 		[[ -s $project_work/$role.body ]] || die '指示の本文がありません。'
 		for field in name description model thinking_level skills role max_concurrent_tasks; do
 			template_field "$project_work/$role.rendered" "$field" >/dev/null || die "指示の front matter が不正です: $role"
