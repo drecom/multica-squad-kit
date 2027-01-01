@@ -70,7 +70,7 @@ run
 grep -qx "existing TEST-1 $record_title" "$stores_dir/out"
 grep -qx "existing TEST-2 $lessons_title" "$stores_dir/out"
 [[ $(writes) == 0 && $(jq '.issues|length' "$TEST_DB/db.json") == 2 ]]
-echo 'PASS stores: 記録と教訓のタスクを 1 つずつ作り、流し直しは同じ ID を使う'
+echo 'PASS stores: 記録と教訓のタスクを 1 つずつ作り、再実行は同じ ID を使う'
 
 new_case partial
 seed 7 improve_store "$record_title"
