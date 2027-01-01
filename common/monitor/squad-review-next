@@ -2898,6 +2898,21 @@ diagnosis_argv() {
 			end' <<<"$repeat"
 }
 
+mark_by_leader() {
+	local leader=$1 design=$2 agent found
+	case $(jq -r '.[0]? // empty' <<<"$design") in
+	rework | sign) ;;
+	*) return 1 ;;
+	esac
+	agent=$(squad_cli_read agent-get "$leader") || dfail 'リーダーの指示を読めない'
+	found=$(jq -r '(.instructions // "") | reduce (split("\n")[] | rtrimstr("\r")) as $line ([false, false];
+			if $line | test("^##? ") then [$line == "## 重要の基準", .[1]]
+			elif .[0] and ($line | contains("共通 4")) then [true, true]
+			else . end)
+		| .[1]' <<<"$agent") || dfail 'リーダーの指示を読めない'
+	[[ $found == true ]]
+}
+
 overlap_line() {
 	local issue=$1 commit=$2 argv=$3
 	[[ -n $argv ]] || return 0
@@ -3170,7 +3185,7 @@ decide() {
 			elif $marked or .fix.number != 7 then ["plain"]
 			else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
 		argv=$(diagnosis_argv "$repeat" "$round" "$design" true) || dfail '診断の依頼の引数を組めない'
-		if [[ -n $argv && $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; then
+		if [[ -n $argv && $(jq -r .fix.destination <<<"$repeat") != リーダー ]] && ! mark_by_leader "$leader" "$design"; then
 			send_diagnosis "$issue" "$round" "$commit" "$leader" "$task" "$work" "$argv" "$(diagnosis_notes "$repeat" "$(jq -c .roles <<<"$res")")"
 			return 0
 		fi
@@ -3834,8 +3849,13 @@ failure_command() {
 		elif $with_fix and .fix.number == 4 and .fix.destination == "見直し" then ["rework", "修正の依頼の回数が 4 回目になる"]
 		elif $marked or ($with_fix and .fix.number == 7 | not) then ["plain"]
 		else ["sign", "修正の依頼が 7 回目", "修正の依頼の回数が 7 回目になる"] end' <<<"$repeat") || dfail '数えの行き先を読めない'
+	local by_leader=false
+	if mark_by_leader "$leader" "$design"; then
+		by_leader=true
+		design=$(jq -c 'if .[0] == "rework" then ["sign", "修正の依頼が 4 回目", .[1]] else . end' <<<"$design") || dfail '見直しの引数を組めない'
+	fi
 	argv=$(diagnosis_argv "$repeat" "$trigger" "$design" "$with_fix") || dfail '診断の依頼の引数を組めない'
-	if [[ -n $argv ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
+	if [[ -n $argv && $by_leader == false ]] && { [[ $with_fix == false ]] || [[ $(jq -r .fix.destination <<<"$repeat") != リーダー ]]; }; then
 		notes=$(diagnosis_notes "$repeat" "$review_roles") || dfail '診断の根拠を組めない'
 		if [[ $mismatch == true ]]; then
 			local DIAG_TRIGGER=''
@@ -3879,6 +3899,10 @@ failure_command() {
 		printf '次の依頼: 診断\n%s\n' "$out"
 		[[ -z $resets ]] || printf '%s\n' "$resets"
 		return 0
+	fi
+	if [[ $by_leader == true && -n $argv && -z $commit ]]; then
+		failure_head "$task"
+		commit=$HEAD_SHA
 	fi
 	held=$(jq -r --argjson with_fix "$with_fix" '[(.hits[] | select(.destination != "修正" and .destination != "種類単位の修正" and .destination != "修正の頼み直し" and .destination != "記録の欠けの頼み直し")
 		| "\(.kind) \(.target)\(if .count > 0 then " \(.count) 回目" else "" end): \(.destination)"),

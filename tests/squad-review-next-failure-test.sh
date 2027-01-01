@@ -5,6 +5,10 @@ source "$(dirname "$0")/review-next-failure-lib.sh"
 export MULTICA_AGENT_ID=orchestrator
 reset
 
+common4_leader() {
+	jq 'map(if .id == "orchestrator" then .instructions += "\n\n## 重要の基準\n\n4. 共通 4: 手戻りが起きた" else . end)' \
+		"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
+}
 conflict_case() {
 	reset
 	base_round
@@ -50,6 +54,51 @@ result posted-comment claude-principal ❌ "$sha" なし 結果 $'診断: 直せ
 failure trigger-1 --kind conflict
 expect_lines $'同じ誤り: コンフリクト 1 回目\n修正の依頼: 4 回目'
 echo 'PASS failure: 4 回目の見直しと診断が 1 件になり、最上位の返事のあとに同じきっかけで再開する'
+
+reset
+base_round
+history '修正の依頼: 1 回目' '修正の依頼: 2 回目' '修正の依頼: 3 回目' \
+	'直す失敗: コンフリクト' '同じ誤り: コンフリクト 1 回目'
+add trigger-1 claude-fixer "取り込みました。" ""
+conflicting
+common4_leader
+failure trigger-1 --kind conflict
+expect_status 3
+[[ ! -s $test_dir/posted.jsonl ]] || fail '共通 4 を持つ指示で、見直しと診断の依頼を自動で出した'
+overlap=$(sed -n 's/^重なった診断: squad-review-next //p' "$test_dir/out")
+[[ $overlap == *" --with-design-review sign '修正の依頼が 4 回目' "* ]] || fail "重なった診断の行が違う: $(<"$test_dir/out")"
+eval "set -- ${overlap/sign \'修正の依頼が 4 回目\'/mark \'共通 4（修正の依頼が 4 回目）\'}"
+status=0
+(cd "$test_dir" && bash monitor/squad-review-next "$@") >"$test_dir/out" 2>"$test_dir/err" || status=$?
+expect_status 0
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail '共通 4 の見直しと診断の依頼が 1 件でない'
+body=$(posted_body)
+for line in '見直しの種類: 設計と PR の見直し' '診断の依頼: 1 回目。失敗: 同じ誤り コンフリクト' \
+	'重要のマーク: 付けた。基準: 共通 4（修正の依頼が 4 回目）。理由: 修正の依頼の回数が 4 回目になる'; do
+	grep -qxF "$line" <<<"$body" || fail "共通 4 の見直しを兼ねる診断に $line がない: $body"
+done
+[[ $body != *'手戻りの見直し:'* ]] || fail '共通 4 を持つ指示で 手戻りの見直し: を書いた'
+set_issue_labels label-imp
+add posted-comment orchestrator "$body" trigger-1
+result posted-comment claude-principal ❌ "$sha" なし 結果 $'診断: 直せる\n直すロール: 修正のロール'
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+failure trigger-1 --kind conflict
+expect_lines $'同じ誤り: コンフリクト 1 回目\n修正の依頼: 4 回目'
+echo 'PASS failure: 共通 4 を持つ指示の 4 回目は依頼が 1 件だけ出て、返事のあとに診断を重ねて頼まない'
+
+reset
+base_round
+history '修正の依頼: 1 回目' '修正の依頼: 2 回目' '修正の依頼: 3 回目' \
+	'直す失敗: テスト tests/a-test.sh'
+asked
+test_reply '失敗したテスト: tests/a-test.sh'
+common4_leader
+failure reply-1 --kind test
+expect_status 3
+grep -qF "重なった診断: squad-review-next diagnose test-issue auto $sha auto auto " "$test_dir/out" \
+	|| fail "重なった診断の行に head のコミットがない: $(<"$test_dir/out")"
+echo 'PASS failure: コミットを持たない種類の重なった診断の行は、head のコミットを持つ'
 
 ci_case() {
 	reset

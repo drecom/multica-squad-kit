@@ -583,6 +583,8 @@ def manual_destinations(trigger, number, hits, with_fix):
     wanted = {diagnosis_target(found) for found in hits} | {("同じ誤り", fix_target(number))}
     handled = {}
     reviewed = False
+    marked_review = False
+    mark = f"共通 4（修正の依頼が {number} 回目）"
     for i in sequence[position[trigger] + 1:]:
         if not leader_wrote(i) and i not in decided:
             continue
@@ -601,6 +603,8 @@ def manual_destinations(trigger, number, hits, with_fix):
             handled.update(dict.fromkeys(diagnosed, role))
         if rounds[i]["kind"] == "design":
             reviewed |= reply is not None
+            marked_review |= reply is not None and any(
+                line.startswith("重要のマーク: 付けた。基準: ") and mark in line for line in lines_of(i))
 
     if None in handled.values():
         return None, [], with_fix, [], "書き済み"
@@ -628,7 +632,7 @@ def manual_destinations(trigger, number, hits, with_fix):
     next_fix = fix_destination(number, important) if with_fix else None
     fix_lines = []
     fixed_role = handled.get(("同じ誤り", fix_target(number)))
-    if fixed_role or (next_fix == "見直し" and reviewed):
+    if fixed_role or marked_review or (next_fix == "見直し" and reviewed):
         next_fix = None
     if next_fix == "リーダー":
         if important:

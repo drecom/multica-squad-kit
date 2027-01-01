@@ -349,6 +349,14 @@ for line in '見直しの種類: 設計と PR の見直し' '手戻りの見直�
 	grep -qxF -- "$line" <<<"$(posted_body)" || fail "見直しを重ねた依頼に「$line」がない: $(posted_body)"
 done
 echo 'PASS review-next-decide: 見直しと診断が重なる回は、1 件の依頼に両方を入れる'
+jq 'map(if .id == "orchestrator" then .instructions += "\n\n## 重要の基準\n\n4. 共通 4: 手戻りが起きた" else . end)' \
+	"$test_dir/agents.json" >"$test_dir/agents.new" && mv "$test_dir/agents.new" "$test_dir/agents.json"
+: >"$test_dir/posted.jsonl"
+run round-1
+expect_status 3
+grep -qF -- "--with-design-review sign '修正の依頼が 7 回目'" "$test_dir/out" || fail "共通 4 の指示で重なった診断の行が違う: $(<"$test_dir/out")"
+[[ ! -s $test_dir/posted.jsonl ]] || fail '共通 4 を持つ指示で、7 回目の見直しと診断の依頼を自動で出した'
+echo 'PASS review-next-decide: 共通 4 を持つ指示では、重なる回の依頼を自動で出さず、重なった診断の行を返す'
 reset
 set_issue_labels label-imp
 add design-r orchestrator $'見直しの種類: 設計と PR の見直し\n確認するコミット: '"$old"$'\n返事を待つロール: '"$(mentions claude-principal)"

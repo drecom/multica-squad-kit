@@ -1697,6 +1697,22 @@ render "$roles" "$test_dir/all-values" "$refs/leader-repeat.md" >"$test_dir/reme
 grep -qF -- '対策の種類: <禁止 | 機械判定 | 動作確認 | 文>' "$test_dir/remedy-flow.md"
 grep -qF -- '数え直し: 同じ誤りのすべて。理由: 人間の再開' "$test_dir/remedy-flow.md"
 grep -qF -- '数え直し: 同じ誤りのすべて。理由: 設計のやり直し' "$test_dir/remedy-flow.md"
+while IFS=$'\t' read -r ref phrase; do
+	grep -qF -- "$phrase" "$refs/$ref.md" || {
+		printf 'FAIL templates: %s.md に「%s」の決まりがない\n' "$ref" "$phrase" >&2
+		exit 1
+	}
+done <<'RESTORED'
+leader-repeat	値は 1 つだけにし、行にほかの語を足さない
+leader-repeat	要件を決めるロールに要件の読み直しを頼む
+leader-repeat	原因・対策・診断の結果・試した直し方とその結果を添える
+leader-repeat	停止への返事で確認が通った場合も、人間の再開と数えない
+leader-principal-diagnose	最上位のロールの診断がない旧指示では、診断を頼めない
+leader-principal-diagnose	待つ間に `数え直し:` が置かれていたら、その失敗の診断は頼まない
+leader-principal-diagnose	終了 3 の報告には、元の失敗と `使用率の待ち:` の行を残す
+leader-principal-diagnose	診断のコマンドの終了 1・2 と、使用率の待ちの終了 4 では
+RESTORED
+echo 'PASS templates: 対策の値・要件の読み直し・再発の根拠・再開の書き分けと、診断を頼めないときの決まりがある'
 
 check_failure_routes() {
 	local directory=$1 ref command
