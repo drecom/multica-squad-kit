@@ -241,6 +241,16 @@ extension/
 - 設定に書いていない定義は、今までどおり選んだすべてのリポジトリに作る
 - 「使用上限の監視」は範囲が `member` なので、拡張からは止められない。止めるときは Multica の画面で一時停止する
 
+## 拡張の指示が合わせる原本の決まり
+
+拡張で足すロールや手順は、原本の次の決まりに合わせる。
+
+- レビューのロールの返事は、共通スキル squad-handoff の [review-reply.md](common/skills/squad-handoff/references/review-reply.md) に従う。記録のみでない指摘には `指摘の箇所:` の行が要り、足りないと `squad-review-wait report` は何も書かずに止まる
+- `squad-task-state stage` で、進んでいる工程より前へ戻すときは、根拠のコメントの ID と `--reason` が要る。前へ進める呼び方は変わらない
+- レビューや CI の失敗を扱う指示は、原本のリーダーの手順（[leader-repeat.md](common/skills/squad-handoff/references/leader-repeat.md)）と同じく、失敗を `squad-review-next failure` に渡す
+- マーク `<!-- IF improve-loop -->` で囲んだ指示は、改善のループで「このホストで監視する」を選んだときだけ残る。書式は [common/agents/FORMAT](common/agents/FORMAT) にある
+- 改善のループを使う構成では、拡張で足したロールの指示の末尾にも、`squad-lessons` を呼ぶ行が付く。監視のロール `ci-monitor`・`usage-monitor`・`dependabot-merger` には付かない。拡張の指示には、この行を書かない
+
 ## 判定の API を足す例
 
 判定の API は、はい・いいえの確率や選択肢のような、書式の決まった値だけを返す外部のサービスである。原本には入れず、使いたいプロジェクトが拡張で足す。このセクションは、その足し方を例で示す。

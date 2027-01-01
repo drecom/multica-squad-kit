@@ -401,4 +401,66 @@ for flag in --help -h; do
 	grep -qF '使い方: bash scripts/build-assets.sh' "$case_dir/out"
 	grep -qF -- '--commit <コミット> <出力先>' "$case_dir/out"
 done
-echo 'PASS build-assets: タグの中身から配布物と install.sh と SHA256SUMS を作る。VERSION・HEAD・MANIFEST・リンク・拒む配布物・出力先・引数の誤りで止まることを検証した'
+scan_credentials() {
+	python3 -I - "$1" <<'PY'
+import os
+import re
+import sys
+
+CREDENTIAL = re.compile(
+    rb"(?<![A-Za-z0-9_])(?:"
+    rb"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}"
+    rb"|xox[aboprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}"
+    rb"|(?:AKIA|ASIA)[A-Z0-9]{16}|(?:mul|mat|mdt)_[A-Za-z0-9]{20,}"
+    rb")"
+    rb"|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"
+    rb"|https://hooks\.slack(?:\.com|\.gov)/services/[A-Za-z0-9_]+/"
+    rb"|https://discord(?:app)?\.com/api/webhooks/[0-9]+/"
+)
+top = sys.argv[1]
+found = False
+for directory, _, names in os.walk(top):
+    for name in names:
+        path = os.path.join(directory, name)
+        with open(path, "rb") as file:
+            for number, line in enumerate(file, 1):
+                if CREDENTIAL.search(line):
+                    found = True
+                    print("%s:%d" % (os.path.relpath(path, top), number))
+sys.exit(1 if found else 0)
+PY
+}
+
+case_dir=$test_dir/package
+mkdir -p "$case_dir/tmp" "$case_dir/x"
+env -u BASH_ENV TMPDIR="$case_dir/tmp" bash "$root/scripts/build-assets.sh" --commit HEAD "$case_dir/assets" >"$case_dir/out" 2>"$case_dir/err" </dev/null
+version=$(git -C "$root" show HEAD:VERSION)
+tar -xzf "$case_dir/assets/multica-squad-kit-$version.tar.gz" -C "$case_dir/x"
+[[ -f $case_dir/x/multica-squad-kit-$version/setup.sh ]]
+scan_credentials "$case_dir/x" >"$case_dir/out" 2>"$case_dir/err"
+filler=$(printf 'x%.0s' {1..36})
+upper=$(printf 'X%.0s' {1..16})
+digits=$(printf '1%.0s' {1..18})
+key='PRIVATE KEY'
+mocks=(
+	"ghp_$filler"
+	"github_pat_$filler"
+	"glpat-$filler"
+	"xoxb-$filler"
+	"sk-$filler"
+	"AKIA$upper"
+	"mul_$filler"
+	"mat_$filler"
+	"mdt_$filler"
+	"-----BEGIN $key-----"
+	"https://hooks.slack.com/services/$filler/"
+	"https://discord.com/api/webhooks/$digits/"
+)
+printf '%s\n' "${mocks[@]}" >"$case_dir/x/multica-squad-kit-$version/mock.txt"
+rc=0
+scan_credentials "$case_dir/x" >"$case_dir/out" 2>"$case_dir/err" || rc=$?
+[[ $rc == 1 ]]
+[[ $(cat "$case_dir/out") == "$(for ((i = 1; i <= ${#mocks[@]}; i++)); do echo "multica-squad-kit-$version/mock.txt:$i"; done)" ]]
+no_leftover
+
+echo 'PASS build-assets: タグの中身から配布物と install.sh と SHA256SUMS を作る。VERSION・HEAD・MANIFEST・リンク・拒む配布物・出力先・引数の誤りで止まることと、展開した配布物に認証情報がないことを検証した'
