@@ -46,6 +46,47 @@ done
 echo 'PASS saved: 答えにある質問は聞かず、使う答えを 1 行ずつ出してから最後の確認を聞く'
 
 fresh
+answer_file="$test_dir/state/ws-a/demo.json"
+jq 'del(.improve_loop)' "$answer_file" >"$test_dir/legacy-improve.json"
+cp "$test_dir/legacy-improve.json" "$answer_file"
+printf '1\nyes\n' >"$test_dir/input"
+saved_run
+[[ $(question_titles_asked) == $'導入先\n保存して作りますか' ]]
+jq -e '.schema==1 and .improve_loop=="off"' "$answer_file" >/dev/null
+grep -qxF '  改善のループ  使わない' "$test_dir/err"
+
+for choice in 2 3; do
+ case $choice in
+  2) mode=local label='使う（このホストで監視する。プロジェクトで 1 台だけ）' ;;
+  3) mode=remote label='使う（監視は別のホスト）' ;;
+ esac
+ printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n1 2\n%s\nyes\n' "$choice" >"$test_dir/input"
+ run
+ grep -qF '改善のループは表示された一つの番号を選んでください。' "$test_dir/err"
+ grep -qxF "  改善のループ  $label" "$test_dir/err"
+ jq -e --arg mode "$mode" '.schema==1 and .improve_loop==$mode' "$answer_file" >/dev/null
+ base_input yes
+ run
+ jq -e --arg mode "$mode" '.improve_loop==$mode' "$answer_file" >/dev/null
+ printf '1\nyes\n' >"$test_dir/input"
+ saved_run
+ [[ $(question_titles_asked) == $'導入先\n保存して作りますか' ]]
+ grep -qxF "  改善のループ  $label" "$test_dir/err"
+done
+
+for invalid in '"unknown"' 'null' '["off"]'; do
+ jq --argjson value "$invalid" '.improve_loop=$value' "$answer_file" >"$test_dir/invalid-improve.json"
+ cp "$test_dir/invalid-improve.json" "$answer_file"
+ before=$(tree_sum)
+ : >"$TEST_CALLS"
+ if saved_run; then exit 1; fi
+ grep -qF '使える保存済みの答えがありません。' "$test_dir/err"
+ [[ $(tree_sum) == "$before" ]]
+ only_config_show
+done
+echo 'PASS saved: 改善のループの選択を保存し、古い答えは質問せず既定を使い、不正な答えでは書き込まない'
+
+fresh
 jq 'del(.runtimes)' "$test_dir/state/ws-a/demo.json" >"$test_dir/answers.json"
 cp "$test_dir/answers.json" "$test_dir/state/ws-a/demo.json"
 printf '1\n\nyes\n' >"$test_dir/input"
@@ -57,7 +98,7 @@ printf '1\n2\nyes\n' >"$test_dir/input"
 saved_run
 jq -e '.runtimes==["claude"]' "$test_dir/state/ws-a/demo.json" >/dev/null
 cp "$test_dir/answers.json" "$test_dir/state/ws-a/demo.json"
-printf '\n1\n1\ndemo\n2\nmembera\n1 2\n\nno\n' >"$test_dir/input"
+printf '\n1\n1\ndemo\n2\nmembera\n1 2\n\n\nno\n' >"$test_dir/input"
 if /bin/bash "$test_dir/package/setup.sh" <"$test_dir/input" >"$test_dir/out" 2>"$test_dir/err"; then exit 1; fi
 grep -qF '› 1' "$test_dir/err"
 echo 'PASS saved: 答えにない質問だけを引数なしと同じ既定で聞く'

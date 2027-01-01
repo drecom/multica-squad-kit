@@ -17,6 +17,7 @@ question_people='[{"user_id":"member-a","name":"Member A"},{"user_id":"member-b"
 template_roles='orchestrator planner security-reviewer old-extension'
 extension_disabled_roles=old-extension
 runtimes='["claude","codex"]'
+improve_loop=off
 repositories='[{"repository":"example/one"},{"repository":"example/two"}]'
 link_repositories='["example/three"]'
 member_ids='["member-a","member-b"]'

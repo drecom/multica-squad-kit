@@ -4,7 +4,8 @@ question_fields='ワークスペース	workspace_id
 リポジトリ	repositories
 メンバーの区別	member_key
 スクワッドに入れる人間	member_ids
-使うランタイム	runtimes'
+使うランタイム	runtimes
+改善のループ	improve_loop'
 question_order=''
 question_dots=0
 while IFS=$'	' read -r question_name _; do
@@ -421,12 +422,35 @@ ask_questions() {
 	member_ids=$(printf '%s\n%s\n' "$members" "$picked_numbers" | jq -sc '. as [$members,$numbers] | [$numbers[] as $i | $members[$i-1].user_id]|unique')
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
+	pick_improve_loop "$saved"
 	compose_answers
 	question_people=$members
 }
+improve_loop_label() {
+	jq -r --arg mode "$improve_loop" '.[] | select(.value==$mode) | .label' <<<"$improve_loop_options"
+}
+pick_improve_loop() {
+	local previous default
+	previous=$(jq -r '.improve_loop // "off"' <<<"$1")
+	default=$(jq -r --arg mode "$previous" 'to_entries[] | select(.value.value==$mode) | .key+1' <<<"$improve_loop_options")
+	question_begin '改善のループ' '監視と週次の掃除で、プロジェクトの手戻りや失敗を記録し、教訓を次の実行で使うかを選びます。' '1、2、3 のいずれか'
+	question_items=$(jq '[.[].label]' <<<"$improve_loop_options")
+	question_notice='「使う」を選ぶと、記録のタスクと教訓のタスクを用意します。
+このホストで監視する場合は、定期実行と週次の掃除を登録します。
+掃除にはトークンを使います。使わないホストのロールには教訓が届きません。
+2 台目からも教訓を使うなら「使う（監視は別のホスト）」を選びます。
+このホストでの利用をやめるときは、引数なしでセットアップを再実行し、「使わない」を選びます。'
+	while :; do
+		question_prompt "$default"
+		case $answer in 1|2|3) break ;; esac
+		question_reject '改善のループは表示された一つの番号を選んでください。'
+	done
+	improve_loop=$(jq -r --argjson number "$answer" '.[$number-1].value' <<<"$improve_loop_options")
+	question_answer "$(improve_loop_label)"
+}
 compose_answers() {
 	excluded_roles='[]'
-	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles}')
+	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --arg improve_loop "$improve_loop" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,improve_loop:$improve_loop,excluded_roles:$excluded_roles}')
 }
 question_prompt_no_input() {
 	question_open
@@ -610,6 +634,7 @@ confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
 	confirmation_show "$plan"
+	ui_line err default "  改善のループ  $(improve_loop_label)"
 	if [[ ${saved_option:-no} == yes ]]; then saved_answers_notice; fi
 	{ ui_paint err question '? 保存して作りますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'; } >&2
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; ui_size err; question_size="$ui_lines $ui_columns"; fi

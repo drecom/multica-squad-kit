@@ -105,7 +105,7 @@ STUB
  export PATH="$scenario_dir/bin:$test_dir/tools"
  export TEMPLATE_STATE_ROOT="$scenario_dir/answers" TEMPLATE_AGENT_HOME="$scenario_dir/host" TEMPLATE_DAEMON_ID_FILE="$scenario_dir/daemon.id"
  unset MULTICA_SERVER_URL MULTICA_WORKSPACE_ID USAGE_CHECK_RUNTIMES
- printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\nyes\n' "$choice" >"$scenario_dir/input"
+ printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\n\nyes\n' "$choice" >"$scenario_dir/input"
  if [[ $runtime_part == issues ]]; then
   printf '%s\n' 'スクワッドの動きを試す' >"$scenario_dir/fail-issue"
   if /bin/bash "$test_dir/package/setup.sh" <"$scenario_dir/input" >"$scenario_dir/out" 2>"$scenario_dir/err"; then exit 1; fi
@@ -233,14 +233,14 @@ PY
   mv "$scenario_dir/old-answer" "$TEMPLATE_STATE_ROOT/ws-a/demo.json"
  fi
  : >"$scenario_dir/calls.jsonl"
- printf '\n1\n1\ndemo\n1\nowner\n1\n\nyes\n' >"$scenario_dir/input"
+ printf '\n1\n1\ndemo\n1\nowner\n1\n\n\nyes\n' >"$scenario_dir/input"
  if [[ $runtime_part == host-order ]]; then
   check_setup_order
   continue
  fi
  if [[ $runtime_part == skill-denied ]]; then
   cp "$scenario_dir/input" "$scenario_dir/input-existing"
-  printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\nyes\n' "$choice" >"$scenario_dir/input-new"
+  printf '\n1\nRuntime test\ndemo\n1\nowner\n1\n%s\n\nyes\n' "$choice" >"$scenario_dir/input-new"
   jq -c .projects "$scenario_dir/db.json" >"$scenario_dir/projects.json"
   jq '.projects=[] | .issues=[] | .members=[{user_id:"member-a",name:"Owner",role:"member"},{user_id:"admin-b",name:"Admin",role:"admin"}]' "$scenario_dir/db.json" >"$scenario_dir/new"
   mv "$scenario_dir/new" "$scenario_dir/db.json"

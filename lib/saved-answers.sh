@@ -83,6 +83,7 @@ saved_answers_choose() {
 	repositories=$(jq -c '.repositories' <<<"$saved_loaded")
 	member_ids=$(jq -c '.member_ids' <<<"$saved_loaded")
 	runtimes=$(jq -c '.runtimes' <<<"$saved_loaded")
+	improve_loop=$(jq -r '.improve_loop' <<<"$saved_loaded")
 }
 saved_answers_extension() {
 	local record=$state_root/$workspace_id/$project_key-$member_key.extensions.json inventory directory
@@ -126,7 +127,7 @@ saved_answers_verify() {
 			project_id=$(jq -r '.[0].id' <<<"$matches")
 		fi
 		;;
-	プロジェクトの区別) ;;
+	プロジェクトの区別|改善のループ) ;;
 	リポジトリ)
 		repos=$(read_list リポジトリ repo list)
 		repository_choices "$repos" "$saved_projects" "$project_id"
@@ -172,6 +173,7 @@ saved_answers_resolve() {
 		fi
 		case $name in
 		使うランタイム) pick_runtimes "$saved_loaded" ;;
+		改善のループ) ;;
 		*) die "保存済みの答えに「${name}」がありません。" ;;
 		esac
 	done
