@@ -1646,7 +1646,7 @@ assert len(posted) == 2 and got["copied"] == len(rows) - 1 - 29, (len(posted), g
 assert world["attachments"][posted[1]["attachments"][0]["id"]]["text"] == text_of(rows[29:-1])
 assert world["attachments"][posted[0]["attachments"][0]["id"]]["text"] == text_of(rows[:29])
 assert {(item["author_type"], item["author_id"]) for item in posted} == {("member", uid(9))}, posted
-assert improve.load_lessons().human_actions(posted, {uid(9)}) == {}, posted
+assert improve.load_sibling("squad-lessons").human_actions(posted, {uid(9)}) == {}, posted
 PY
 env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --store "$(python3 - "$watch_dir" <<'PY'
 import sys

@@ -1273,10 +1273,7 @@ def fixed_check(line):
     return match is not None and match.group(1).strip().rstrip("。.") not in ("", "なし")
 
 
-def read_finished_tasks(project, roster, start, end, pass_number, rows):
-    read = {fields[1] for kind, fields in rows if kind == "読んだ"}
-    seen = recorded_sources(rows)
-    new_rows, tasks = [], 0
+def closed_tasks(project, start, end):
     for status in CLOSED_STATUSES:
         offset = 0
         while True:
@@ -1284,34 +1281,41 @@ def read_finished_tasks(project, roster, start, end, pass_number, rows):
                              "--offset", str(offset), "--updated-since", start, "--updated-until", end])
             batch = page["issues"]
             for task in batch:
-                identifier = task["identifier"]
-                if task.get("project_id") != project or identifier in read:
-                    continue
-                if (task.get("metadata") or {}).get("improve_log") is True:
-                    continue
-                read.add(identifier)
-                tasks += 1
-                time = iso_time(task["updated_at"])
-                new_rows.append(("読んだ", (str(pass_number), identifier, time)))
-                comments = cli_json(["issue", "comment", "list", task["id"], "--full"])
-                for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
-                    group = roster.get(comment.get("author_id")) if comment.get("author_type") == "agent" else None
-                    if comment.get("author_type") != "member" and group is None:
-                        continue
-                    for kind, name in comment_picks(group, comment):
-                        if kind == "出来事":
-                            key = (kind, name, comment["id"])
-                            what, class_name = PICK_EVENTS[name]
-                            row = event_row(class_name, name, group, what, comment["id"], identifier, time)
-                        else:
-                            key = (kind, comment["id"])
-                            row = ("未分類", (str(pass_number), name, comment["id"], identifier, time))
-                        if key not in seen:
-                            seen.add(key)
-                            new_rows.append(row)
+                if task.get("project_id") == project and (task.get("metadata") or {}).get("improve_log") is not True:
+                    yield task
             if not page.get("has_more") or not batch:
                 break
             offset += len(batch)
+
+
+def read_finished_tasks(project, roster, start, end, pass_number, rows):
+    read = {fields[1] for kind, fields in rows if kind == "読んだ"}
+    seen = recorded_sources(rows)
+    new_rows, tasks = [], 0
+    for task in closed_tasks(project, start, end):
+        identifier = task["identifier"]
+        if identifier in read:
+            continue
+        read.add(identifier)
+        tasks += 1
+        time = iso_time(task["updated_at"])
+        new_rows.append(("読んだ", (str(pass_number), identifier, time)))
+        comments = cli_json(["issue", "comment", "list", task["id"], "--full"])
+        for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
+            group = roster.get(comment.get("author_id")) if comment.get("author_type") == "agent" else None
+            if comment.get("author_type") != "member" and group is None:
+                continue
+            for kind, name in comment_picks(group, comment):
+                if kind == "出来事":
+                    key = (kind, name, comment["id"])
+                    what, class_name = PICK_EVENTS[name]
+                    row = event_row(class_name, name, group, what, comment["id"], identifier, time)
+                else:
+                    key = (kind, comment["id"])
+                    row = ("未分類", (str(pass_number), name, comment["id"], identifier, time))
+                if key not in seen:
+                    seen.add(key)
+                    new_rows.append(row)
     return new_rows, tasks
 
 
@@ -1788,16 +1792,132 @@ def watch(args):
             "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps, **improved}
 
 
-def load_lessons():
+def task_returns(task):
+    command = ["bash", str(Path(__file__).resolve().parent / "squad-task-state"), "returns", task["id"], "--output", "json"]
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    if result.returncode == 0:
+        return json.loads(result.stdout)["returns"]
+    if "戻りの表が読めない" in result.stderr:
+        return None
+    raise ValueError(f"{task['identifier']} の戻りを読めません: {result.stderr.strip()}")
+
+
+def read_task_costs(args, cost):
+    roles = {agent["id"]: cost.role_name(agent["name"], args.project_key, args.member_key)
+             for agent in cli_json(["agent", "list", "--include-archived"])}
+    start = (parse_time(args.at) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    truncate = cost.timestamp(args.at)
+    tasks = {}
+    for task in closed_tasks(args.project, start, args.at):
+        comments = {comment["id"]: comment for comment in cli_json(["issue", "comment", "list", task["id"], "--full"])}
+        marks, results = {}, []
+        for identifier, comment in comments.items():
+            role = roles.get(comment.get("author_id"), "その他")
+            marks[identifier] = cost.read_marks(comment.get("content") or "", comment.get("type"))
+            values = {mark["kind"]: mark["value"] for mark in marks[identifier]}
+            if (role in cost.OTHER_REVIEWER_ROLES and cost.result_writer(comment.get("author_type"), role)
+                    and "result_commit" in values):
+                results.append((role, cost.result_state(values)))
+        runs = []
+        for run in cli_json(["issue", "runs", task["id"]]):
+            if run.get("started_at") is None or cost.timestamp(run["started_at"]) > truncate:
+                continue
+            trigger, review_kind = comments.get(run.get("trigger_comment_id")), None
+            if trigger is not None and cost.request_wrote(
+                    trigger.get("author_type"), roles.get(trigger.get("author_id")), marks[trigger["id"]]):
+                review_kind = next((mark["value"] for mark in marks[trigger["id"]] if mark["kind"] == "review_kind"), None)
+            role = roles.get(run.get("agent_id"), "その他")
+            runs.append({"role": role, "stage": cost.run_stage(role, review_kind), "usage": run.get("usage") or [],
+                         "seconds": cost.run_seconds(run["started_at"], run.get("completed_at"), truncate)})
+        tasks[task["identifier"]] = {"runs": runs, "results": results, "returns": task_returns(task)}
+    return tasks
+
+
+def total_tokens(bucket):
+    return bucket["tokens"]["total_tokens"] if bucket["tokens"] else 0
+
+
+def share(part, whole):
+    return f"{part} / {whole}（{part * 100 / whole:.1f}%）"
+
+
+def cost_proposals(tasks, roles, cost):
+    readable = {name: task for name, task in tasks.items() if task["returns"] is not None}
+    returned = {name: {stage for row in task["returns"] for stage in row["from"]} for name, task in readable.items()}
+    whole = sum(total_tokens(bucket) for bucket in roles.values())
+    lines = []
+    for previous, stage in zip(cost.STAGES, cost.STAGES[1:]):
+        count = sum(stage in stages for stages in returned.values())
+        if len(readable) >= RESULT_MINIMUM and count * 2 >= len(readable):
+            lines.append(f"- 条件: {stage}の工程からの戻りが、終わったタスクの半分以上で起きた。"
+                         f"根拠の値: {len(readable)} 件中 {count} 件。"
+                         f"案: {previous}の工程のロールのモデルか、思考の強さを上げる")
+    for role, bucket in sorted(roles.items()):
+        if role not in cost.OTHER_REVIEWER_ROLES or not whole:
+            continue
+        states = [(name, state) for name, task in tasks.items() for source, state in task["results"] if source == role]
+        reviewed = len({name for name, _ in states})
+        if (reviewed >= RESULT_MINIMUM and all(state == "without" for _, state in states)
+                and total_tokens(bucket) * 10 >= whole):
+            lines.append(f"- 条件: {role} のレビューの指摘が 0 件で、トークンが全体の 1 割以上。"
+                         f"根拠の値: 指摘 0 件（結果のあるタスク {reviewed} 件）、トークン {share(total_tokens(bucket), whole)}。"
+                         f"案: {role} を頼む条件を狭める")
+    for role, bucket in sorted(roles.items()):
+        if role == "その他" or not whole or total_tokens(bucket) * 10 < whole * 4:
+            continue
+        ran = [name for name, task in readable.items() if any(run["role"] == role for run in task["runs"])]
+        count = sum(any(run["role"] == role and run["stage"] in returned[name] for run in readable[name]["runs"])
+                    for name in ran)
+        if len(ran) >= RESULT_MINIMUM and count * 10 < len(ran):
+            lines.append(f"- 条件: {role} のトークンが全体の 4 割以上で、戻りが 1 割未満。"
+                         f"根拠の値: トークン {share(total_tokens(bucket), whole)}、戻りのあるタスク {count} / {len(ran)} 件。"
+                         f"案: {role} を軽いモデルで試す")
+    return lines
+
+
+def cost_report(args):
+    cost = load_sibling("squad-improve-cost-lib")
+    tasks = read_task_costs(args, cost)
+    stages = {stage: cost.empty_role() for stage in cost.TABLE_STAGES}
+    seconds = dict.fromkeys(cost.TABLE_STAGES, 0)
+    roles = {}
+    for task in tasks.values():
+        for run in task["runs"]:
+            cost.add_usage(stages[run["stage"]], run["usage"])
+            cost.add_usage(roles.setdefault(run["role"], cost.empty_role()), run["usage"])
+            seconds[run["stage"]] += run["seconds"]
+    returns = dict.fromkeys(cost.TABLE_STAGES, 0)
+    for task in tasks.values():
+        for row in task["returns"] or []:
+            for stage in row["from"]:
+                returns[stage] += 1
+    lines = [f"### 工程ごとの戻りと費用（直近 {WINDOW_DAYS} 日）", "", f"対象の終わったタスク: {len(tasks)} 件", "",
+             "| 工程 | 戻りの数 | 実行の回数 | 実行の時間（秒） | トークンの数 |", "| --- | --- | --- | --- | --- |"]
+    lines += [f"| {stage} | {returns[stage]} | {bucket['run_count']} | {seconds[stage]} | {total_tokens(bucket)} |"
+              for stage, bucket in stages.items()]
+    notes = []
+    unreadable = [name for name, task in tasks.items() if task["returns"] is None]
+    if unreadable:
+        notes.append(f"戻りの表が読めないタスク: {'、'.join(sorted(unreadable))}（戻りの数と割合に入らない）")
+    unconfirmed = sum(bucket["unconfirmed_runs"] for bucket in stages.values())
+    if unconfirmed:
+        notes.append(f"使用量が分からない実行: {unconfirmed} 回（トークンの数に入らない）")
+    for note in notes:
+        lines += ["", note]
+    lines += ["", "### 構成の案", ""] + (cost_proposals(tasks, roles, cost) or ["案なし"])
+    return "\n".join(lines) + "\n"
+
+
+def load_sibling(name):
     sys.dont_write_bytecode = True
-    loader = importlib.machinery.SourceFileLoader("squad_lessons", str(Path(__file__).resolve().parent / "squad-lessons"))
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(Path(__file__).resolve().parent / name))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
 
 
 def write_lesson(project, store, watcher, squad, role, evidence, text_file):
-    lessons = load_lessons()
+    lessons = load_sibling("squad-lessons")
     text = text_file.read_text(encoding="utf-8").removesuffix("\n").strip(" ")
     reason = lessons.refusal(text)
     if reason is not None:
@@ -1946,6 +2066,11 @@ def main():
     lesson_parser.add_argument("--evidence", required=True, action="append", type=uuid_argument,
                                help="根拠のタスクの ID。複数は繰り返す")
     lesson_parser.add_argument("--text-file", type=Path, required=True, help="教訓の 1 行を置いたファイル")
+    coster = subparsers.add_parser("costs", help="工程ごとの戻りと費用の表と、構成の案を Markdown で出す")
+    coster.add_argument("--project", required=True, type=uuid_argument)
+    coster.add_argument("--project-key", required=True, help="エージェントの名前の先頭のプロジェクトのキー")
+    coster.add_argument("--member-key", required=True, help="エージェントの名前の末尾のキー")
+    coster.add_argument("--at", type=time_argument, required=True, help="期間の終わりの時刻")
     args = parser.parse_args()
     try:
         if args.command == "key":
@@ -1985,6 +2110,8 @@ def main():
             result = write_lesson(args.project, args.store, args.watcher, args.squad, args.role, args.evidence,
                                   args.text_file)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "costs":
+            sys.stdout.write(cost_report(args))
         else:
             if not args.roles and not args.group:
                 raise ValueError("harness には --roles か --group が要ります")

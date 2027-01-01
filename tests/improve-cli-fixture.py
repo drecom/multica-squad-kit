@@ -63,8 +63,10 @@ def check(shape, body):
         check_list(shape, body, MEMBER_KEYS)
     elif shape == "agent-get":
         require(body, AGENT_KEYS, shape)
-    elif shape == "agent-tasks":
+    elif shape in ("agent-tasks", "issue-runs"):
         check_list(shape, body, RUN_KEYS)
+    elif shape == "agent-list":
+        check_list(shape, body, AGENT_KEYS)
     else:
         raise ValueError(f"unknown improve fixture shape: {shape}")
 
@@ -189,6 +191,12 @@ def answer(world, args):
         emit("agent-get", world["agents"].get(args[2]) or fail("エージェントがありません"))
     elif args[:2] == ["agent", "tasks"]:
         list_runs(world, args[2], args)
+    elif args[:2] == ["agent", "list"]:
+        if "--include-archived" not in args:
+            fail("--include-archived が要ります", 2)
+        emit("agent-list", list(world["agents"].values()))
+    elif args[:2] == ["issue", "runs"]:
+        emit("issue-runs", world["issue_runs"].get(args[2], []))
     elif args[:2] == ["issue", "list"]:
         list_issues(world, args)
     elif args[:2] == ["issue", "get"]:
