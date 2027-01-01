@@ -6,7 +6,7 @@ stores_dir=$(mktemp -d "$root/tmp/improve-stores-test.XXXXXX")
 exec 8>&2
 trap 'test_exit=$?; if [[ $test_exit != 0 ]]; then cat "$stores_dir/out" "$stores_dir/err" >&8; fi; rm -rf -- "$stores_dir"' EXIT
 mkdir -p "$stores_dir/bin"
-printf '#!/bin/bash\nexec %q %q "$TEST_DB" "$@"\n' "$(command -v python3)" "$root/tests/setup-runtime-cli.py" >"$stores_dir/bin/multica"
+printf '#!/bin/bash\ncase "$1 $2 ${3-} ${4-}" in\n"squad member list squad-sweep") cat "$TEST_DB/sweep-roster.json"; exit ;;\n"squad get squad-sweep "*) cat "$TEST_DB/sweep-squad.json"; exit ;;\nesac\nexec %q %q "$TEST_DB" "$@"\n' "$(command -v python3)" "$root/tests/setup-runtime-cli.py" >"$stores_dir/bin/multica"
 chmod +x "$stores_dir/bin/multica"
 cat >"$stores_dir/driver" <<'DRIVER'
 set -euo pipefail
@@ -20,6 +20,7 @@ server_url=https://example.test; workspace_id=workspace-a
 project_id=project-a; host_owner_id=member-a
 project_key=demo; member_key=owner; member_ids='["member-a"]'
 setup_issue_rows='[]'; improve_store_id=''; improve_lessons_id=''
+lesson_squad_id=${TEST_LESSON_SQUAD_ID-}; lesson_squad_name=DEMO-FIRST
 prepare_improve_stores
 printf '%s %s\n' "$improve_store_id" "$improve_lessons_id"
 jq -r '.[] | "\(.action) \(.identifier) \(.title)"' <<<"$setup_issue_rows"
@@ -113,6 +114,23 @@ edit '.roster[0].member_type="member"'
 run
 [[ $(head -n 1 "$stores_dir/out") == '7 8' && $(writes) == 0 ]]
 echo 'PASS stores: スクワッドの人間のメンバーが作ったタスクは使う'
+
+for creator in first-person first-owner; do
+	new_case "sweep-$creator"
+	seed 7 improve_store "$record_title"
+	seed 8 improve_lessons "$lessons_title"
+	edit --arg creator "$creator" '.issues[].creator_id=$creator'
+	echo '[{"member_id":"first-person","member_type":"member"},{"member_id":"first-agent","member_type":"agent"}]' >"$TEST_DB/sweep-roster.json"
+	echo '{"id":"squad-sweep","creator_id":"first-owner"}' >"$TEST_DB/sweep-squad.json"
+	deny
+	grep -qF 'の 作り手 が合いません' "$stores_dir/err"
+	TEST_LESSON_SQUAD_ID=squad-sweep run
+	[[ $(head -n 1 "$stores_dir/out") == '7 8' && $(writes) == 0 ]]
+	edit '.issues[].creator_id="first-agent"'
+	TEST_LESSON_SQUAD_ID=squad-sweep deny
+	grep -qF 'の 作り手 が合いません' "$stores_dir/err"
+done
+echo 'PASS stores: 掃除を持つスクワッドが自分と違うホストは、そのスクワッドの人間のメンバーと作り手が作ったタスクも使う'
 
 (
 	source "$root/tests/project-test-lib.sh"

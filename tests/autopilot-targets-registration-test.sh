@@ -211,6 +211,92 @@ echo 'PASS improve-sweep: タイトルが違っても scripts/improve.py を呼�
 )
 
 (
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-fixture"
+cat >"$test_dir/bin/multica" <<'STUB'
+#!/usr/bin/env bash
+if [[ $* == 'agent get sweeper --output json' ]]; then
+ printf 'read\n' >>"$TEST_SWEEPER_READS"
+ [[ -n ${TEST_SWEEPER_NAME-} ]] || exit 76
+ name=$TEST_SWEEPER_NAME
+ [[ $(wc -l <"$TEST_SWEEPER_READS") -eq 1 ]] || name=${TEST_SWEEPER_LATER_NAME:-$name}
+ jq -nc --arg name "$name" '{id:"sweeper",name:$name,archived_at:null}'
+ exit
+fi
+exec "$(dirname "$0")/multica-fixture" "$@"
+STUB
+chmod +x "$test_dir/bin/multica"
+export TEST_SWEEPER_READS=$test_dir/sweeper-reads
+export TEST_SQUADS_FILE=$test_dir/lesson-squads.json TEST_ROSTER_FILE=$test_dir/lesson-roster.json TEST_AUTOPILOTS_FILE=$test_dir/lesson-sweeps.json
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"DEMO-OTHER"}]' >"$TEST_SQUADS_FILE"
+echo '[{"member_id":"sweeper","member_type":"agent"}]' >"$TEST_ROSTER_FILE"
+sweeps() {
+ jq -nc --argjson count "$1" '{autopilots:[range($count) | {id:"sweep-\(.)",title:"改善のループの掃除 demo",description:"",project_id:"project-a",assignee_type:"agent",assignee_id:"sweeper",status:"paused"}]}' >"$TEST_AUTOPILOTS_FILE"
+}
+answer() {
+ rm -rf -- "$TEMPLATE_STATE_ROOT"
+ : >"$TEST_SWEEPER_READS"
+ printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n%s\nyes\n' "$1" >"$test_dir/input"
+}
+shown='  教訓を読むスクワッド  '
+unverified='改善のループの掃除を持つスクワッドを確かめられないため、教訓の確認には自分のスクワッドを使います（'
+waiting='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+
+sweeps 1
+for mode in 2 3; do
+ answer "$mode"
+ TEST_SWEEPER_NAME=demo-claude-planner-first run
+ grep -qxF "${shown}DEMO-FIRST" "$test_dir/err"
+ ! grep -qF "$unverified" "$test_dir/err"
+ grep -q TEST-project-prepared "$test_dir/out"
+done
+answer 3
+TEST_SWEEPER_NAME=demo-codex-planner-membera run
+! grep -qF "$shown" "$test_dir/err"
+! grep -qF "$waiting" "$test_dir/err"
+echo 'PASS lesson-squad: 掃除を持つスクワッドが自分と違うホストは、確認の画面にその名前を出す'
+
+sweeps 0
+answer 3
+run
+grep -qF "改善のループの掃除がまだないため、教訓の確認には自分のスクワッドを使います。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+answer 2
+run
+! grep -qF "$waiting" "$test_dir/err"
+sweeps 1
+answer 3
+run
+grep -qF "${unverified}担当のエージェントを読めないか、アーカイブされています）。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+answer 2
+run
+grep -qF "${unverified}担当のエージェントを読めないか、アーカイブされています）。" "$test_dir/err"
+! grep -qF "$waiting" "$test_dir/err"
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-absent run
+grep -qF "${unverified}スクワッド DEMO-ABSENT がありません）。$waiting" "$test_dir/err"
+echo 'PASS lesson-squad: 掃除がないか担当を確かめられなければ、自分のスクワッドを使うことを知らせて進む'
+
+sweeps 2
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first deny
+grep -qF '改善のループの掃除が 2 つ以上あります: 改善のループの掃除 demo。' "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+no_state
+sweeps 1
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first TEST_SWEEPER_LATER_NAME=demo-claude-planner-other deny
+grep -qF '教訓を読むスクワッドが、確認の画面を出したあとに変わりました。何も変更していません。' "$test_dir/err"
+grep -qxF "${shown}DEMO-FIRST" "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+no_state
+echo 'PASS lesson-squad: 掃除が 2 つ以上あるときと、確認の画面のあとで掃除を持つスクワッドが変わったときは、何も書かずに止まる'
+mv "$test_dir/bin/multica-fixture" "$test_dir/bin/multica"
+)
+
+(
 source "$root/tests/project-followup-test-lib.sh"
 export TEMPLATE_STATE_ROOT="$test_dir/state" TEST_TIMESTAMPS=yes improve_loop=local
 sweep='改善のループの掃除 demo'

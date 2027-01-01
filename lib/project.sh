@@ -192,7 +192,7 @@ prepare_project() (
 			printf '\n### 紐付け専用のリポジトリ\n\n%s\n\n既存の GitHub の issue の紐付けコメントと Assignees の同期だけを許可する。コード作業、PR、定期処理の対象にはしない。\n' "$(jq -r '.link_repositories' <<<"$values")" >>"$project_work/$role.body"
 		fi
 		if [[ -n $improve_lessons_id && " ci-monitor usage-monitor dependabot-merger " != *" $role "* ]]; then
-			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s --store %s` を実行し、出た教訓に従う。\n' "$role" "$squad_id" "$improve_lessons_id" >>"$project_work/$role.body"
+			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s --store %s` を実行し、出た教訓に従う。\n' "$role" "${lesson_squad_id:-$squad_id}" "$improve_lessons_id" >>"$project_work/$role.body"
 		fi
 		[[ -s $project_work/$role.body ]] || die '指示の本文がありません。'
 		for field in name description model thinking_level skills role max_concurrent_tasks; do
@@ -365,7 +365,7 @@ project_next_step() {
 }
 
 improve_store_humans() {
-	local result name squad_id roster='[]'
+	local result name squad_id roster='[]' sweep_roster='[]' sweep_creator=''
 	name=$(printf '%s-%s' "$project_key" "$member_key" | LC_ALL=C tr '[:lower:]' '[:upper:]')
 	result=$(mc squad list --output json) || die 'スクワッドを取得できませんでした。'
 	squad_named "$result" "$name"
@@ -373,8 +373,13 @@ improve_store_humans() {
 	if [[ -n $squad_id ]]; then
 		roster=$(mc squad member list "$squad_id" --output json) || die 'スクワッドのメンバーを取得できませんでした。'
 	fi
-	humans=$(jq -ce --arg actor "$host_owner_id" --argjson selected "${member_ids:-[]}" \
-		'[$actor]+$selected+[.[] | select(.member_type=="member") | .member_id] | unique' <<<"$roster") || die 'スクワッドのメンバーの応答が不正です。'
+	if [[ -n ${lesson_squad_id:-} ]]; then
+		sweep_roster=$(mc squad member list "$lesson_squad_id" --output json) || die "スクワッド $lesson_squad_name のメンバーを取得できませんでした。"
+		result=$(mc squad get "$lesson_squad_id" --output json) || die "スクワッド $lesson_squad_name を読めませんでした。"
+		sweep_creator=$(jq -r '.creator_id // empty' <<<"$result")
+	fi
+	humans=$(printf '%s\n%s\n' "$roster" "$sweep_roster" | jq -sce --arg actor "$host_owner_id" --argjson selected "${member_ids:-[]}" --arg creator "$sweep_creator" \
+		'[$actor, ($creator|select(length>0))]+$selected+[.[][] | select(.member_type=="member") | .member_id] | unique') || die 'スクワッドのメンバーの応答が不正です。'
 }
 
 prepare_improve_stores() {

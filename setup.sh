@@ -153,6 +153,7 @@ check_autopilot_targets
 if [[ ${improve_loop:-off} == local && -n $selected_project_id ]]; then check_old_sweeps "$selected_project_id"; fi
 load_extension_inventory
 if [[ $saved_option == yes ]]; then saved_answers_show; fi
+resolve_lesson_squad "$selected_project_id"
 confirm_answers
 printf '\n' >&2
 ui_steps_begin err 2 '共通スキルのバージョン' 'ホストを準備' '共通のラベルとスキル' 'プロジェクトとリポジトリ' 'エージェントの ID' 'スクワッド' '指示とスキル' 'エージェントを設定' 'エージェントを公開' 'スクワッドのメンバー' 'オートパイロット' '導入の確認' 'タスクの起票'
@@ -165,6 +166,7 @@ if [[ -n $selected_project_id ]]; then
 	host_check_project_targets "$selected_project_id"
 	recheck_selected_project "$selected_project_id"
 fi
+recheck_lesson_squad "$selected_project_id"
 save_answers
 place_version_skill normal
 ui_phase_done "$(workspace_version_skill_name "${kit_version:-$(cat "$root/VERSION")}")"

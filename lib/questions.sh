@@ -699,11 +699,67 @@ confirmation_show() {
 	done
 	printf '\n' >&2
 }
+resolve_lesson_squad() {
+	local project_id=$1 result title sweeps='[]' sweeper agent member name squad_id roster reason=''
+	lesson_squad_id='' lesson_squad_name='' lesson_squad_notice=''
+	[[ ${improve_loop:-off} != off ]] || return 0
+	if [[ -n $project_id ]]; then
+		title=$(autopilot_title improve-sweep)
+		result=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
+		sweeps=$(jq -ec --arg project "$project_id" --arg title "$title" \
+			'.autopilots | if type=="array" then [.[]|select(.project_id==$project and .title==$title)] else error("配列ではありません") end' <<<"$result") || die 'オートパイロット一覧の応答が不正です。'
+		[[ $(jq length <<<"$sweeps") -le 1 ]] || die "改善のループの掃除が 2 つ以上あります: ${title}。1 つを残して削除し、再実行してください。"
+	fi
+	if [[ $(jq length <<<"$sweeps") == 0 ]]; then
+		[[ $improve_loop != remote ]] || lesson_squad_notice='改善のループの掃除がまだないため、教訓の確認には自分のスクワッドを使います。監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+		return 0
+	fi
+	sweeper=$(jq -r '.[0] | if .assignee_type=="agent" then .assignee_id // "" else "" end' <<<"$sweeps")
+	if [[ -z $sweeper ]]; then
+		reason='担当がエージェントではありません'
+	elif ! agent=$(mc agent get "$sweeper" --output json 2>/dev/null) ||
+		! name=$(jq -er 'select(.archived_at==null) | .name | select(type=="string")' <<<"$agent" 2>/dev/null); then
+		reason='担当のエージェントを読めないか、アーカイブされています'
+	else
+		member=''
+		case $name in
+			"$project_key-claude-planner-"*) member=${name#"$project_key-claude-planner-"} ;;
+			"$project_key-codex-planner-"*) member=${name#"$project_key-codex-planner-"} ;;
+		esac
+		if ! valid_key "$member"; then
+			reason="担当の名前が要件を決めるロールの形ではありません: $name"
+		else
+			name=$(printf '%s-%s' "$project_key" "$member" | LC_ALL=C tr '[:lower:]' '[:upper:]')
+			result=$(mc squad list --output json) || die 'スクワッドを取得できませんでした。'
+			squad_named "$result" "$name"
+			squad_id=$(jq -r '.[0].id // empty' <<<"$matches")
+			if [[ -z $squad_id ]]; then
+				reason="スクワッド $name がありません"
+			elif ! roster=$(mc squad member list "$squad_id" --output json 2>/dev/null) ||
+				! jq -e --arg id "$sweeper" 'any(.[]; .member_type=="agent" and .member_id==$id)' >/dev/null 2>&1 <<<"$roster"; then
+				reason="担当がスクワッド $name のメンバーであることを確かめられません"
+			elif [[ $member != "$member_key" ]]; then
+				lesson_squad_id=$squad_id
+				lesson_squad_name=$(jq -r '.[0].name' <<<"$matches")
+			fi
+		fi
+	fi
+	[[ -n $reason ]] || return 0
+	lesson_squad_notice="改善のループの掃除を持つスクワッドを確かめられないため、教訓の確認には自分のスクワッドを使います（${reason}）。"
+	[[ $improve_loop != remote ]] || lesson_squad_notice+='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+}
+recheck_lesson_squad() {
+	local shown=$lesson_squad_id
+	resolve_lesson_squad "$1"
+	[[ $lesson_squad_id == "$shown" ]] || die '教訓を読むスクワッドが、確認の画面を出したあとに変わりました。何も変更していません。セットアップを再実行してください。'
+}
 confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
 	confirmation_show "$plan"
 	ui_line err default "  改善のループ  $(improve_loop_label)"
+	[[ -z ${lesson_squad_id:-} ]] || ui_line err default "  教訓を読むスクワッド  $lesson_squad_name"
+	[[ -z ${lesson_squad_notice:-} ]] || ui_mark err warn "$lesson_squad_notice"
 	if [[ ${saved_option:-no} == yes ]]; then saved_answers_notice; fi
 	{ ui_paint err question '? 保存して作りますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'; } >&2
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; ui_size err; question_size="$ui_lines $ui_columns"; fi

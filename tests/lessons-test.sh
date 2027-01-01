@@ -9,6 +9,14 @@ mkdir -p "$test_dir/bin"
 cat >"$test_dir/bin/multica" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
+second=$LESSONS_TEST_DIR/second-host.json
+if [[ -f $second && $1 == squad ]]; then
+	own=$(jq -r .squad.id "$second")
+	case "$2 $3 ${4-}" in
+	"get $own "*) jq -c .squad "$second"; exit ;;
+	"member list $own") jq -c .members "$second"; exit ;;
+	esac
+fi
 python3 "$LESSONS_TEST_ROOT/tests/cli-stub.py" improve "$LESSONS_TEST_DIR" multica calls.jsonl world "$LESSONS_TEST_DIR/world.json" "$@" -- "$@"
 MOCK
 chmod +x "$test_dir/bin/multica"
@@ -133,8 +141,8 @@ def read():
     return lessons.read_lessons(comments(), {sweeper, codex_sweeper}, {human})
 
 
-def shown(role="claude-implementer", task=evidence, lesson_task=store):
-    command = [sys.executable, str(root / "common/monitor/squad-lessons"), task, "--role", role, "--squad", squad,
+def shown(role="claude-implementer", task=evidence, lesson_task=store, squad_id=squad):
+    command = [sys.executable, str(root / "common/monitor/squad-lessons"), task, "--role", role, "--squad", squad_id,
                "--store", lesson_task]
     environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
     result = subprocess.run(command, capture_output=True, text=True, env=environment)
@@ -404,6 +412,20 @@ echo "== 使うホストは、監視の 3 ロールを除く全部のロール�
 	mv "$test_dir/bin/multica" "$test_dir/bin/multica-project"
 	cat >"$test_dir/bin/multica" <<'STUB'
 #!/bin/bash
+first=$TEST_DB/first-host.json
+if [[ -f $first ]]; then
+	sweep=$(jq -r .squad.id "$first")
+	case "$1 $2 $3 ${4-}" in
+	"agent get first-sweeper "*) jq -c .sweeper "$first"; exit ;;
+	"squad get $sweep "*) jq -c .squad "$first"; exit ;;
+	"squad member list $sweep") jq -c .members "$first"; exit ;;
+	"squad member list squad-a") echo '[]'; exit ;;
+	"squad list "*)
+		"$(dirname "$0")/multica-project" "$@" | jq -c --slurpfile first "$first" '. + [$first[0].squad]'
+		exit
+		;;
+	esac
+fi
 [[ $1 == issue ]] || exec "$(dirname "$0")/multica-project" "$@"
 jq -nc --args '$ARGS.positional' -- "$@" >>"$TEST_DB/calls"
 exec python3 "$TEST_ISSUE_STUB" "$TEST_DB" "$@"
@@ -415,7 +437,7 @@ STUB
 	make_extension
 	mkdir -p "$test_dir/extension/agents"
 	printf '%s\n' '---' 'name: "{{project_key}}-extra-check-{{member_key}}"' 'model: claude-sonnet-5-6' 'thinking_level: high' 'role: Project checks' '---' '## このプロジェクトの値' '' 'Check the project.' >"$test_dir/extension/agents/extra-check.md"
-	export TEST_EXTENSION_DIR="$test_dir/extension" TEST_ROLE_COUNT=25
+	export TEST_EXTENSION_DIR="$test_dir/extension" TEST_ROLE_COUNT=25 TEST_LESSON_SQUAD=yes
 
 	reset_db
 	echo '{"issues":[]}' >"$TEST_DB/db.json"
@@ -448,6 +470,67 @@ PY
 
 	improve_loop=off run
 	jq -es 'all(.[] | select(.name|startswith("demo-")); .instructions | contains("squad-lessons") | not)' "$TEST_DB"/agents/*.json >/dev/null
+
+	echo "== 監視は別のホストでは、掃除を持つスクワッドの ID を埋め、1 台目で承認した教訓を同じ内容で出す"
+	python3 - "$TEST_DB" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from helpers import human, lessons, new_world, outsider, outsider_agent, save, say, squad, work, written
+
+db = Path(sys.argv[1])
+(db / "first-host.json").write_text(json.dumps({
+    "squad": {"id": squad, "name": "DEMO-FIRST", "creator_id": "first-person"},
+    "members": [{"member_id": "first-sweeper", "member_type": "agent"},
+                {"member_id": "first-person", "member_type": "member"}],
+    "sweeper": {"id": "first-sweeper", "name": "demo-codex-planner-first", "archived_at": None},
+}), encoding="utf-8")
+(db / "autopilots.json").write_text(json.dumps([{
+    "id": "auto-1", "title": "改善のループの掃除 demo", "project_id": "project-a",
+    "assignee_type": "agent", "assignee_id": "first-sweeper", "status": "paused",
+}]), encoding="utf-8")
+issues = json.loads((db / "db.json").read_text(encoding="utf-8"))
+for issue in issues["issues"]:
+    issue["creator_id"] = "first-person"
+(db / "db.json").write_text(json.dumps(issues), encoding="utf-8")
+
+(work / "second-host.json").write_text(json.dumps({
+    "squad": {"id": "squad-a", "name": "DEMO-OWNER", "creator_id": outsider},
+    "members": [{"member_id": outsider_agent, "member_type": "agent", "role": "member"},
+                {"member_id": outsider, "member_type": "member", "role": "member"}],
+}), encoding="utf-8")
+save(new_world())
+for number, author, text in ((1, human, "検証の手順を直す"), (2, outsider, "2 台目だけの人が承認する")):
+    written(text)
+    say(author, "member", f"教訓の承認: {number} {lessons.digest('claude-implementer', text)}")
+PY
+	improve_loop=remote run
+	python3 - "$TEST_DB" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from helpers import shown, squad
+
+db = Path(sys.argv[1])
+monitors = {"ci-monitor", "usage-monitor", "dependabot-merger"}
+embedded = {}
+for path in (db / "agents").glob("*.json"):
+    agent = json.loads(path.read_text(encoding="utf-8"))
+    if not agent["name"].startswith("demo-"):
+        continue
+    role = agent["name"][len("demo-"):-len("-owner")]
+    lines = [line for line in agent["instructions"].split("\n") if "squad-lessons" in line]
+    assert len(lines) == (0 if role in monitors else 1), (role, lines)
+    if lines:
+        embedded[role] = lines[0].split("--squad ")[1].split()[0]
+assert len(embedded) == 22 and set(embedded.values()) == {squad}, embedded
+first = shown(squad_id=squad)
+second = shown(squad_id=embedded["claude-implementer"])
+assert first == second == ("承認した教訓:\n- 検証の手順を直す\n", ""), (first, second)
+assert shown(squad_id="squad-a")[0] == "", shown(squad_id="squad-a")
+PY
 )
 
 echo "lessons tests: OK"
