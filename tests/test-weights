@@ -63,6 +63,7 @@ tests/install-command-test.sh 21
 tests/install-pre-release-test.sh 4
 tests/install-test.sh 23
 tests/installation-test.sh 227
+tests/lessons-test.sh 11
 tests/link-scope-questions-test.sh 10
 tests/links-test.sh 6
 tests/manual-test.sh 17

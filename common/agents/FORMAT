@@ -41,8 +41,8 @@ designer と qa を、使うランタイムのモデルで有効にする。
   {{repository_roles}}、{{repository_checks}} は skeleton/ のリポジトリごとの記入欄
   {{repository}} は一つの対象。オートパイロットの指示や検証のセクションに使う
   {{agent.ロールのキー.name}}、{{agent.ロールのキー.id}}、{{agent.ロールのキー.mention}}
-  {{improve_store_id}}、{{improve_watcher_id}}、{{improve_verify_skill_id}} は改善のループの掃除の指示に使う。
-  記録のタスク、監視するアカウント、検証のスキルの ID で、IF improve-loop の中だけに書く
+  {{improve_store_id}}、{{improve_lessons_id}}、{{improve_watcher_id}}、{{improve_verify_skill_id}} は改善のループの掃除の指示に使う。
+  記録のタスク、教訓のタスク、監視するアカウント、検証のスキルの ID で、IF improve-loop の中だけに書く
   {{model}}、{{thinking_level}} は、そのファイルの front matter の値
   {{schedule_minute}} はオートパイロットの「スケジュール:」の行の cron の分の欄だけに書ける。
   値は 1〜59 で、ワークスペースの ID と展開したオートパイロットの名前から決まる

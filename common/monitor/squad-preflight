@@ -33,6 +33,7 @@ set -- \
 	squad-dependabot-merge \
 	squad-dispatch-pick \
 	squad-improve \
+	squad-lessons \
 	squad-pr-link \
 	squad-pr-link-lib \
 	squad-pr-watch \

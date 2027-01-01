@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# multica-squad-kit-managed
+import hashlib
+import re
+import unicodedata
+
+
+STORE_TITLE = "改善のループの教訓"
+SWEEP_ROLES = ("claude-planner", "codex-planner")
+TEXT_LIMIT = 200
+DIGEST_LENGTH = 12
+HEADER = re.compile(r"教訓の候補 ([1-9][0-9]*)")
+ROLE_LINE = re.compile(r"ロール: ([a-z0-9][a-z0-9-]*)")
+APPROVE_LINE = re.compile(rf"教訓の承認: ([1-9][0-9]*) ([0-9a-f]{{{DIGEST_LENGTH}}})")
+REVOKE_LINE = re.compile(r"教訓の取り消し: ([1-9][0-9]*)")
+OPENING = "```text"
+FENCE = "```"
+BLANK_LOOKING = frozenset((0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0))
+VARIATION_SELECTORS = ((0x180B, 0x180D), (0x180F, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
+FORBIDDEN = (
+    ("`<`", re.compile("<")),
+    ("連続する 3 つのバッククォート", re.compile("```")),
+    ("Markdown のリンクか画像の書き方", re.compile(r"\]\(|\]\[|!\[|^ *\[[^\]]*\]:")),
+    ("URL かメンション", re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|www\.|mailto:|mention:", re.I)),
+)
+
+
+def refusal(text):
+    if not text.strip(" "):
+        return "本文が空です"
+    if len(text) > TEXT_LIMIT:
+        return f"本文が {TEXT_LIMIT} 字を超えています"
+    for char in text:
+        code = ord(char)
+        category = unicodedata.category(char)
+        if category.startswith("C"):
+            return f"改行か、制御文字などの見えない文字を含みます（U+{code:04X}）"
+        if any(first <= code <= last for first, last in VARIATION_SELECTORS):
+            return f"異体字セレクタを含みます（U+{code:04X}）"
+        if (category.startswith("Z") and char != " ") or code in BLANK_LOOKING:
+            return f"ふつうの空白でない、空白に見える文字を含みます（U+{code:04X}）"
+    for name, pattern in FORBIDDEN:
+        if pattern.search(text):
+            return f"{name}を含みます"
+    return None
+
+
+def digest(role, text):
+    return hashlib.sha256(f"{role}\n{text}".encode("utf-8")).hexdigest()[:DIGEST_LENGTH]
+
+
+def render(number, role, evidence, text):
+    links = "、".join(f"[{label}](mention://issue/{task})" for label, task in evidence)
+    return "\n".join((
+        f"教訓の候補 {number}",
+        f"ロール: {role}",
+        f"根拠: {links}",
+        "",
+        OPENING,
+        text,
+        FENCE,
+        "",
+        "承認するときは、次の行を写してこのタスクに書いてください。",
+        "",
+        OPENING,
+        f"教訓の承認: {number} {digest(role, text)}",
+        FENCE,
+        "",
+        f"取り消すときは `教訓の取り消し: {number}` と書いてください。",
+    )) + "\n"
+
+
+def lines_of(comment):
+    return (comment.get("content") or "").replace("\r\n", "\n").split("\n")
+
+
+def parse_candidate(comment):
+    lines = lines_of(comment)
+    header = HEADER.fullmatch(lines[0])
+    if header is None:
+        return None
+    role = ROLE_LINE.fullmatch(lines[1]) if len(lines) > 1 else None
+    body = []
+    if OPENING in lines:
+        start = lines.index(OPENING) + 1
+        if FENCE in lines[start:]:
+            body = lines[start:lines.index(FENCE, start)]
+    return int(header[1]), role[1] if role else None, body
+
+
+def next_number(comments):
+    headers = (HEADER.fullmatch(lines_of(comment)[0]) for comment in comments)
+    return max((int(header[1]) for header in headers if header), default=0) + 1
+
+
+def human_actions(comments, humans):
+    actions = {}
+    for comment in comments:
+        if comment["author_type"] != "member" or comment["author_id"] not in humans:
+            continue
+        for line in lines_of(comment):
+            approved = APPROVE_LINE.fullmatch(line.strip())
+            revoked = REVOKE_LINE.fullmatch(line.strip())
+            if approved:
+                actions.setdefault(int(approved[1]), []).append(approved[2])
+            elif revoked:
+                actions.setdefault(int(revoked[1]), []).append(None)
+    return actions
+
+
+def approval_status(history, current):
+    revoked = None in history
+    if revoked:
+        history = history[len(history) - history[::-1].index(None):]
+    if current in history:
+        return "承認済み"
+    if history:
+        return "要再承認"
+    return "取り消し" if revoked else "承認待ち"
+
+
+def read_lessons(comments, sweepers, humans):
+    ordered = sorted(comments, key=lambda item: (item["created_at"], item["id"]))
+    actions = human_actions(ordered, humans)
+    found = []
+    for comment in ordered:
+        if comment["author_type"] != "agent" or comment["author_id"] not in sweepers:
+            continue
+        parsed = parse_candidate(comment)
+        if parsed is None:
+            continue
+        number, role, body = parsed
+        text = body[0] if len(body) == 1 else None
+        if role is None or text is None:
+            reason = "候補の形が違います。ロールの行と、本文 1 行のコードブロックが要ります"
+        else:
+            reason = refusal(text)
+        current = digest(role, text) if reason is None else None
+        status = approval_status(actions.get(number, []), current) if reason is None else "拒否"
+        found.append({"number": number, "role": role, "text": text, "digest": current, "status": status,
+                      "reason": reason, "comment": comment["id"]})
+    return sorted(found, key=lambda item: item["number"])
+
+
+def human_members(squad, read):
+    members = read(["squad", "member", "list", squad])
+    return {member["member_id"] for member in members if member["member_type"] == "member"}
+
+
+def role_keys(squad, read):
+    names = read(["squad", "get", squad])["name"].lower().split("-")
+    if len(names) != 2:
+        raise ValueError("スクワッドの名前から、キーとメンバーのキーを読めません")
+    prefix, suffix = f"{names[0]}-", f"-{names[1]}"
+    found = {}
+    for member in read(["squad", "member", "list", squad]):
+        if member["member_type"] != "agent":
+            continue
+        agent = read(["agent", "get", member["member_id"]])
+        name = agent["name"].lower()
+        if (agent.get("archived_at") is None and name.startswith(prefix) and name.endswith(suffix)
+                and len(name) > len(prefix) + len(suffix)):
+            found[member["member_id"]] = name[len(prefix):-len(suffix)]
+    return found
+
+
+def sweep_agents(roles):
+    return {agent for agent, role in roles.items() if role in SWEEP_ROLES}
+
+
+def check_store(task, project, creators):
+    if (task.get("project_id") != project or task.get("title") != STORE_TITLE
+            or (task.get("metadata") or {}).get("improve_lessons") is not True
+            or task.get("creator_type") != "member" or task.get("creator_id") not in creators):
+        raise ValueError("教訓のタスクのプロジェクト・タイトル・improve_lessons=true・作り手を確認してください")

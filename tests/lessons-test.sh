@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$root/tmp"
+test_dir=$(mktemp -d "$root/tmp/lessons.XXXXXX")
+trap 'rm -rf -- "$test_dir"' EXIT
+export LESSONS_TEST_ROOT=$root LESSONS_TEST_DIR=$test_dir
+mkdir -p "$test_dir/bin"
+cat >"$test_dir/bin/multica" <<'MOCK'
+#!/bin/bash
+set -euo pipefail
+python3 "$LESSONS_TEST_ROOT/tests/cli-stub.py" improve "$LESSONS_TEST_DIR" multica calls.jsonl world "$LESSONS_TEST_DIR/world.json" "$@" -- "$@"
+MOCK
+chmod +x "$test_dir/bin/multica"
+
+cat >"$test_dir/helpers.py" <<'PY'
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(os.environ["LESSONS_TEST_ROOT"])
+work = Path(os.environ["LESSONS_TEST_DIR"])
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("squad_lessons", str(root / "common/monitor/squad-lessons"))
+lessons = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(lessons)
+
+uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
+project, squad, store, watcher = uid(1), uid(2), uid(3), uid(4)
+evidence, other_evidence, foreign_evidence = uid(5), uid(6), uid(7)
+sweeper, codex_sweeper, coder, leader, retired, outsider_agent = (uid(number) for number in range(16, 22))
+human, outsider = uid(32), uid(33)
+
+
+def agent(identifier, name, archived=None):
+    return {"id": identifier, "name": name, "archived_at": archived}
+
+
+def issue(identifier, **fields):
+    return {"id": identifier, "identifier": f"TEST-{int(identifier[-12:], 16)}", "project_id": project,
+            "title": "根拠", "status": "done", "metadata": {}, "creator_id": human, "creator_type": "member",
+            **fields}
+
+
+def new_world():
+    agents = [
+        agent(sweeper, "testkit-claude-planner-t1"),
+        agent(codex_sweeper, "testkit-codex-planner-t1"),
+        agent(coder, "testkit-claude-implementer-t1"),
+        agent(leader, "testkit-orchestrator-t1"),
+        agent(retired, "testkit-retired-t1", "2026-01-01T00:00:00Z"),
+    ]
+    members = [{"member_id": item["id"], "member_type": "agent", "role": "member"} for item in agents]
+    members.append({"member_id": human, "member_type": "member", "role": "member"})
+    return {
+        "counter": 0, "serial": 0, "watcher": watcher, "caller": sweeper,
+        "squad": {"id": squad, "name": "TESTKIT-T1", "leader_id": leader},
+        "members": members, "agents": {item["id"]: item for item in agents},
+        "issues": {
+            store: issue(store, title=lessons.STORE_TITLE, metadata={"improve_lessons": True}),
+            evidence: issue(evidence),
+            other_evidence: issue(other_evidence),
+            foreign_evidence: issue(foreign_evidence, project_id=uid(99)),
+        },
+        "comments": {store: []}, "attachments": {},
+    }
+
+
+def load():
+    return json.loads((work / "world.json").read_text(encoding="utf-8"))
+
+
+def save(world):
+    (work / "world.json").write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
+
+
+def comments():
+    return load()["comments"][store]
+
+
+def say(author, author_type, content):
+    world = load()
+    world["counter"] += 1
+    number = world["counter"]
+    world["comments"][store].append({
+        "id": uid(0x1000 + number), "author_id": author, "author_type": author_type, "content": content,
+        "created_at": f"2099-01-01T{number // 3600:02d}:{number // 60 % 60:02d}:{number % 60:02d}Z",
+        "parent_id": None, "attachments": [],
+    })
+    save(world)
+
+
+def run(text, role="claude-implementer", tasks=(evidence,), caller=sweeper, replace=()):
+    world = load()
+    world["caller"] = caller
+    save(world)
+    (work / "lesson.txt").write_text(text, encoding="utf-8")
+    values = {"--project": project, "--store": store, "--watcher": watcher, "--squad": squad, "--role": role,
+              **dict(replace)}
+    command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson"]
+    for name, value in values.items():
+        command += [name, value]
+    for task in tasks:
+        command += ["--evidence", task]
+    command += ["--text-file", str(work / "lesson.txt")]
+    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    environment.pop("MULTICA_AGENT_ID", None)
+    if caller is not None:
+        environment["MULTICA_AGENT_ID"] = caller
+    return subprocess.run(command, capture_output=True, text=True, env=environment)
+
+
+def written(text, **options):
+    result = run(text, **options)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def rejected(label, expected, text="検証の手順を直す", **options):
+    before = comments()
+    result = run(text, **options)
+    assert result.returncode == 1, (label, result.returncode, result.stdout, result.stderr)
+    assert result.stdout == "", (label, result.stdout)
+    assert result.stderr.startswith("エラー: ") and expected in result.stderr, (label, result.stderr)
+    assert comments() == before, label
+
+
+def read():
+    return lessons.read_lessons(comments(), {sweeper, codex_sweeper}, {human})
+PY
+export PYTHONPATH=$test_dir
+
+echo "== 教訓の候補を番号を付けて足す"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+first = "生成物を変えたら、生成し直して差分を確認する"
+result = written(first + "\n", tasks=(evidence, other_evidence, evidence))
+checked = lessons.digest("claude-implementer", first)
+assert result == {"number": 1, "digest": checked, "status": "承認待ち", "posted": True}, result
+assert len(checked) == 12 and set(checked) <= set("0123456789abcdef"), checked
+posted = comments()
+assert len(posted) == 1 and posted[0]["author_id"] == sweeper and posted[0]["author_type"] == "agent", posted
+body = posted[0]["content"]
+assert body.startswith("教訓の候補 1\nロール: claude-implementer\n"), body
+assert f"根拠: [TEST-5](mention://issue/{evidence})、[TEST-6](mention://issue/{other_evidence})\n" in body, body
+assert f"```text\n{first}\n```\n" in body, body
+assert f"```text\n教訓の承認: 1 {checked}\n```\n" in body, body
+assert "`教訓の取り消し: 1`" in body, body
+assert "mention://agent" not in body and "mention://member" not in body, body
+
+second = written("テストの期待値を変えたら、根拠を返事に書く", role="codex-planner", caller=codex_sweeper)
+assert second["number"] == 2 and second["posted"], second
+assert comments()[1]["author_id"] == codex_sweeper
+
+again = written(f"  {first}  ")
+assert again == {"number": 1, "digest": checked, "status": "承認待ち", "posted": False}, again
+assert len(comments()) == 2
+other_role = written(first, role="codex-planner")
+assert other_role["number"] == 3 and other_role["digest"] != checked, other_role
+
+limit = written("あ" * 200)
+assert limit["number"] == 4 and limit["posted"], limit
+assert [entry["status"] for entry in read()] == ["承認待ち"] * 4, read()
+PY
+
+echo "== 書けない候補は投稿しない"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+hidden = {
+    "空": ("   ", "本文が空です"),
+    "201 字": ("あ" * 201, "200 字を超えています"),
+    "2 行": ("1 行目\n2 行目", "U+000A"),
+    "タブ": ("前\t後", "U+0009"),
+    "方向の制御": ("前\u202e後", "U+202E"),
+    "幅のない空白": ("前\u200b後", "U+200B"),
+    "タグの文字": ("前\U000e0041後", "U+E0041"),
+    "私用の文字": ("前\ue000後", "U+E000"),
+    "割り当てのない文字": ("前\u0378後", "U+0378"),
+    "異体字セレクタ": ("葛\U000e0100", "異体字セレクタ"),
+    "絵文字の表示の指定": ("前\ufe0f後", "異体字セレクタ"),
+    "全角の空白": ("前\u3000後", "U+3000"),
+    "改行しない空白": ("前\u00a0後", "U+00A0"),
+    "行の区切り": ("前\u2028後", "U+2028"),
+    "空白に見える字": ("前\u3164後", "U+3164"),
+    "タグ": ("<!-- 隠す -->", "`<`を含みます"),
+    "コードブロック": ("前```後", "バッククォート"),
+    "リンク": ("[手順](docs)を読む", "Markdown のリンクか画像"),
+    "参照のリンク": ("[手順][1]を読む", "Markdown のリンクか画像"),
+    "参照の定義": ("[1]: docs", "Markdown のリンクか画像"),
+    "画像": ("![図]を見る", "Markdown のリンクか画像"),
+    "URL": ("HTTPS://example.com を読む", "URL かメンション"),
+    "www": ("www.example.com を読む", "URL かメンション"),
+    "メール": ("mailto:a@example.com へ送る", "URL かメンション"),
+    "メンション": ("mention://agent/x を呼ぶ", "URL かメンション"),
+}
+for label, (text, expected) in hidden.items():
+    rejected(label, expected, text)
+    assert lessons.refusal(text), label
+assert lessons.refusal("`squad-preflight` を先に実行する（終了コード 0 のときだけ進む）") is None
+
+rejected("掃除でない担当", "掃除の担当の実行だけ", caller=coder)
+rejected("担当でない実行", "掃除の担当の実行だけ", caller=None)
+rejected("スクワッドにないロール", "対象のロールがスクワッドにありません", role="claude-qa")
+rejected("保管した担当のロール", "対象のロールがスクワッドにありません", role="retired")
+rejected("別のプロジェクトの根拠", "根拠のタスクがこのプロジェクトのものではありません",
+         tasks=(evidence, foreign_evidence))
+rejected("教訓のタスクでないタスク", "教訓のタスクのプロジェクト", replace={"--store": evidence})
+rejected("別のプロジェクト", "教訓のタスクのプロジェクト", replace={"--project": uid(99)})
+
+for label, changes in {
+    "タイトル": {"title": "改善のループの記録"},
+    "metadata": {"metadata": {"improve_lessons": "true"}},
+    "エージェントが作った": {"creator_id": sweeper, "creator_type": "agent"},
+    "外の人が作った": {"creator_id": outsider},
+}.items():
+    world = new_world()
+    world["issues"][store].update(changes)
+    save(world)
+    rejected(label, "教訓のタスクのプロジェクト")
+PY
+
+echo "== 承認と取り消しは人間のメンバーの行だけを使う"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+text = "生成物は直接直さない"
+checked = written(text)["digest"]
+approval = f"教訓の承認: 1 {checked}"
+
+
+def status():
+    entries = read()
+    assert [entry["number"] for entry in entries] == [1], entries
+    return entries[0]["status"]
+
+
+say(sweeper, "agent", approval)
+say(coder, "agent", approval)
+say(outsider, "member", approval)
+say(human, "member", f"この行は {approval} と書けば承認です")
+assert status() == "承認待ち", status()
+assert written(text)["status"] == "承認待ち"
+
+say(human, "member", f"確認した。\r\n{approval}\r\n")
+assert status() == "承認済み", status()
+assert read()[0]["text"] == text and read()[0]["role"] == "claude-implementer", read()
+assert written(text)["status"] == "承認済み"
+
+say(coder, "agent", "教訓の取り消し: 1")
+say(outsider, "member", "教訓の取り消し: 1")
+assert status() == "承認済み", status()
+say(human, "member", "教訓の取り消し: 1")
+assert status() == "取り消し", status()
+say(human, "member", approval)
+assert status() == "承認済み", status()
+
+original = comments()[0]["content"]
+for label, changed in {
+    "本文": original.replace(f"```text\n{text}\n", "```text\n生成物は直接直してよい\n", 1),
+    "ロール": original.replace("ロール: claude-implementer", "ロール: codex-implementer"),
+}.items():
+    world = load()
+    world["comments"][store][0]["content"] = changed
+    save(world)
+    assert status() == "要再承認", (label, status())
+    current = read()[0]["digest"]
+    assert current != checked, label
+say(human, "member", f"教訓の承認: 1 {current}")
+assert status() == "承認済み", status()
+
+for label, changed, expected in (
+    ("見えない文字を足した", original.replace(f"```text\n{text}\n", f"```text\n{text}\u200b\n", 1), "U+200B"),
+    ("本文を 2 行にした", original.replace(f"```text\n{text}\n", f"```text\n{text}\n別の指示\n", 1), "候補の形が違います"),
+    ("ロールの行がない", original.replace("ロール: claude-implementer", "ロール: "), "候補の形が違います"),
+):
+    world = load()
+    world["comments"][store][0]["content"] = changed
+    save(world)
+    entry = read()[0]
+    assert entry["status"] == "拒否" and entry["digest"] is None and expected in entry["reason"], (label, entry)
+
+save(new_world())
+forged = lessons.render(1, "claude-implementer", [("TEST-5", evidence)], text)
+say(coder, "agent", forged)
+say(human, "member", forged)
+say(human, "member", approval)
+assert read() == [], read()
+result = written(text)
+assert result["posted"] and result["number"] == 2, result
+PY
+
+echo "lessons tests: OK"

@@ -5,12 +5,15 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import fcntl
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import unicodedata
 
@@ -1785,6 +1788,46 @@ def watch(args):
             "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps, **improved}
 
 
+def load_lessons():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("squad_lessons", str(Path(__file__).resolve().parent / "squad-lessons"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def write_lesson(project, store, watcher, squad, role, evidence, text_file):
+    lessons = load_lessons()
+    text = text_file.read_text(encoding="utf-8").removesuffix("\n").strip(" ")
+    reason = lessons.refusal(text)
+    if reason is not None:
+        raise ValueError(f"教訓の候補を書きませんでした。本文を直してください: {reason}")
+    roles = lessons.role_keys(squad, cli_json)
+    sweepers = lessons.sweep_agents(roles)
+    if os.environ.get("MULTICA_AGENT_ID") not in sweepers:
+        raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
+    if role not in roles.values():
+        raise ValueError(f"対象のロールがスクワッドにありません: {role}")
+    lessons.check_store(cli_json(["issue", "get", store]), project, store_creators(squad, watcher))
+    links = []
+    for task in dict.fromkeys(evidence):
+        found = cli_json(["issue", "get", task])
+        if found.get("project_id") != project:
+            raise ValueError(f"根拠のタスクがこのプロジェクトのものではありません: {task}")
+        links.append((found["identifier"], task))
+    comments = cli_json(["issue", "comment", "list", store, "--full"])
+    for entry in lessons.read_lessons(comments, sweepers, lessons.human_members(squad, cli_json)):
+        if (entry["role"], entry["text"]) == (role, text):
+            return {"number": entry["number"], "digest": entry["digest"], "status": entry["status"], "posted": False}
+    number = lessons.next_number(comments)
+    with tempfile.TemporaryDirectory() as scratch:
+        path = Path(scratch) / "lesson.md"
+        path.write_text(lessons.render(number, role, links, text), encoding="utf-8")
+        cli(["issue", "comment", "add", store, "--content-file", str(path), "--allow-external-file",
+             "--output", "json"])
+    return {"number": number, "digest": lessons.digest(role, text), "status": "承認待ち", "posted": True}
+
+
 def uuid_argument(value):
     if UUID.fullmatch(value) is None:
         raise argparse.ArgumentTypeError("ID は小文字の UUID にしてください")
@@ -1894,6 +1937,15 @@ def main():
     resulter.add_argument("--out", type=Path, help="出した行を足す先")
     hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、対策が効いた割合を数える")
     hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
+    lesson_parser = subparsers.add_parser("lesson", help="教訓の候補を検査して、教訓のタスクへ番号を付けて足す")
+    lesson_parser.add_argument("--project", required=True, type=uuid_argument)
+    lesson_parser.add_argument("--store", required=True, type=uuid_argument, help="教訓のタスク")
+    lesson_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    lesson_parser.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
+    lesson_parser.add_argument("--role", required=True, help="教訓を渡すロールのキー")
+    lesson_parser.add_argument("--evidence", required=True, action="append", type=uuid_argument,
+                               help="根拠のタスクの ID。複数は繰り返す")
+    lesson_parser.add_argument("--text-file", type=Path, required=True, help="教訓の 1 行を置いたファイル")
     args = parser.parse_args()
     try:
         if args.command == "key":
@@ -1929,6 +1981,10 @@ def main():
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "hits":
             print(json.dumps(hits(args.sweep), ensure_ascii=False, sort_keys=True, indent=2))
+        elif args.command == "lesson":
+            result = write_lesson(args.project, args.store, args.watcher, args.squad, args.role, args.evidence,
+                                  args.text_file)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         else:
             if not args.roles and not args.group:
                 raise ValueError("harness には --roles か --group が要ります")

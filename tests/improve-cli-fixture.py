@@ -14,7 +14,8 @@ COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "content": str,
 ATTACHMENT_KEYS = {"id": str, "filename": str}
 SKILL_KEYS = {"id": str, "name": str, "content": str, "files": list}
 SKILL_FILE_KEYS = {"path": str, "content": str}
-SQUAD_KEYS = {"id": str, "leader_id": str}
+SQUAD_KEYS = {"id": str, "name": str, "leader_id": str}
+AGENT_KEYS = {"id": str, "name": str, "archived_at": (str, type(None))}
 MEMBER_KEYS = {"member_id": str, "member_type": str, "role": str}
 RUN_KEYS = {"id": str, "agent_id": str, "status": str, "created_at": str}
 
@@ -60,6 +61,8 @@ def check(shape, body):
         require(body, SQUAD_KEYS, shape)
     elif shape == "squad-members":
         check_list(shape, body, MEMBER_KEYS)
+    elif shape == "agent-get":
+        require(body, AGENT_KEYS, shape)
     elif shape == "agent-tasks":
         check_list(shape, body, RUN_KEYS)
     else:
@@ -160,12 +163,19 @@ def search_issues(world, args):
 
 def add_comment(world, args):
     issue = world["issues"].get(args[3]) or fail("タスクがありません")
-    path = Path(option(args, "--attachment"))
-    attachment = new_id(world)
-    world["attachments"][attachment] = {"name": path.name, "text": path.read_text(encoding="utf-8")}
-    comment = {"id": new_id(world), "author_id": world["watcher"], "author_type": "member",
-               "content": option(args, "--content"), "created_at": new_time(world), "parent_id": None,
-               "attachments": [{"id": attachment, "filename": path.name}]}
+    author, author_type, content, attachments = world["watcher"], "member", option(args, "--content"), []
+    if "--content-file" in args:
+        if "--allow-external-file" not in args:
+            fail("--allow-external-file が要ります", 2)
+        author, author_type = world["caller"], "agent"
+        content = Path(option(args, "--content-file")).read_text(encoding="utf-8")
+    if "--attachment" in args:
+        path = Path(option(args, "--attachment"))
+        attachment = new_id(world)
+        world["attachments"][attachment] = {"name": path.name, "text": path.read_text(encoding="utf-8")}
+        attachments = [{"id": attachment, "filename": path.name}]
+    comment = {"id": new_id(world), "author_id": author, "author_type": author_type, "content": content,
+               "created_at": new_time(world), "parent_id": None, "attachments": attachments}
     world["comments"].setdefault(issue["id"], []).append(comment)
     emit("comment", comment)
 
@@ -175,6 +185,8 @@ def answer(world, args):
         emit("squad-get", world["squad"])
     elif args[:3] == ["squad", "member", "list"]:
         emit("squad-members", world["members"])
+    elif args[:2] == ["agent", "get"]:
+        emit("agent-get", world["agents"].get(args[2]) or fail("エージェントがありません"))
     elif args[:2] == ["agent", "tasks"]:
         list_runs(world, args[2], args)
     elif args[:2] == ["issue", "list"]:

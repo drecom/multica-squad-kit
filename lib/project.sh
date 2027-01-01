@@ -75,7 +75,7 @@ prepare_project() (
 	values=$(jq -c --arg id "$project_id" '.+{project_id:$id}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
 	[[ ${improve_loop:-off} == off ]] || prepare_improve_stores
-	values=$(jq -c --arg store "$improve_store_id" --arg watcher "$host_owner_id" '.+{improve_store_id:$store,improve_watcher_id:$watcher}' <<<"$values")
+	values=$(jq -c --arg store "$improve_store_id" --arg lessons "$improve_lessons_id" --arg watcher "$host_owner_id" '.+{improve_store_id:$store,improve_lessons_id:$lessons,improve_watcher_id:$watcher}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
 	summary_repos=''
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
