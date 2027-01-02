@@ -210,6 +210,7 @@ tests/squad-review-next-decide-control-kinds-test.sh 113
 tests/squad-review-next-decide-control-resume-test.sh 41
 tests/squad-review-next-decide-control-test.sh 142
 tests/squad-review-next-decide-design-defer-test.sh 61
+tests/squad-review-next-decide-design-mismatch-test.sh 33
 tests/squad-review-next-decide-design-retained-test.sh 85
 tests/squad-review-next-decide-disposition-test.sh 126
 tests/squad-review-next-decide-final-done-test.sh 69

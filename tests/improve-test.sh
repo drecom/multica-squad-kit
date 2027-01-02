@@ -2128,7 +2128,7 @@ assert made["title"] == COPY_TITLE + "2〜3 行目" and made["description"] == c
 assert state_of("state-move")["copy_last"] == 3, state_of("state-move")
 PY
 
-echo "-- 監視: ほかのプロジェクトの状態のディレクトリや、作り元を確かめられない状態は、写しの前に止める"
+echo "-- 監視: ほかのプロジェクトの状態のディレクトリや、作り元を確認できない状態は、写しの前に止める"
 copy_step <<'PY'
 import sys
 

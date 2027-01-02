@@ -799,7 +799,7 @@ UNCOUNTED_DESIGN = ("設計を読んだ範囲: 読めない", "設計を読ん�
 
 def retry_design_mismatch():
     commit = field(round_comment, "確認するコミット:")
-    if not waited(round_comment) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
+    if field(round_comment, "診断の依頼:") is not None or not waited(round_comment) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
         return
     missing = {"unexecuted": [], "unreadable": [], "unreturned": []}
     try:
