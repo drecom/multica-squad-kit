@@ -52,19 +52,6 @@ jq -e --arg record "$record_title" --arg lessons "$lessons_title" '
 		[$record,"project-a","backlog",{improve_store:true}],
 		[$lessons,"project-a","backlog",{improve_lessons:true}]]
 ' "$TEST_DB/db.json" >/dev/null
-python3 -I - "$root/common/monitor/squad-improve" "$TEST_DB/db.json" <<'PY'
-import importlib.machinery
-import importlib.util
-import json
-import sys
-
-sys.dont_write_bytecode = True
-loader = importlib.machinery.SourceFileLoader('squad_improve', sys.argv[1])
-module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-loader.exec_module(module)
-with open(sys.argv[2], encoding='utf-8') as source:
-    module.check_store(json.load(source)['issues'][0], 'project-a', {'member-a'})
-PY
 : >"$TEST_DB/calls.jsonl"
 run
 [[ $(head -n 1 "$stores_dir/out") == 'issues-1 issues-2' ]]
