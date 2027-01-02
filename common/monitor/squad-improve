@@ -2021,8 +2021,7 @@ def lesson_report(project, squad):
     listed, rejected, former, stranded = [], [], [], []
     for found in candidates:
         if found["reason"] is not None:
-            if found["backlog"]:
-                rejected.append(f"- {found['task']}: {found['reason']}")
+            rejected.append(f"- {found['task']}: {found['reason']}")
             continue
         status = lessons.candidate_status(found, humans, cli_json)
         current = found["writer"] == sweeper

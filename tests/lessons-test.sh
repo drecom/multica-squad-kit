@@ -711,6 +711,8 @@ got = report()
 assert got == expected(["NEW-5"], "claude-implementer 1 件",
                        [("NEW-4", "承認済み", first), ("NEW-5", "承認待ち", second)], refused), got
 assert shown() == (f"承認した教訓:\n- {first}\n", ""), shown()
+change(4, status="done")
+assert report() == got, report()
 
 successor = uid(22)
 world = load()
