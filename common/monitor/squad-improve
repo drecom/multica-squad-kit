@@ -1994,13 +1994,12 @@ def write_lesson(project, store, watcher, squad, role, evidence, text_file):
     reason = lessons.refusal(text)
     if reason is not None:
         raise ValueError(f"教訓の候補を書きませんでした。本文を直してください: {reason}")
-    roles = lessons.role_keys(squad, cli_json)
-    sweepers = lessons.sweep_agents(roles)
-    if os.environ.get("MULTICA_AGENT_ID") not in sweepers:
-        raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
-    if role not in roles.values():
-        raise ValueError(f"対象のロールがスクワッドにありません: {role}")
     lessons.check_store(cli_json(["issue", "get", store]), project, store_creators(squad, watcher))
+    sweeper = lessons.current_sweeper(project, squad, cli_json)
+    if os.environ.get("MULTICA_AGENT_ID") != sweeper:
+        raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
+    if role not in lessons.role_keys(squad, cli_json).values():
+        raise ValueError(f"対象のロールがスクワッドにありません: {role}")
     links = []
     for task in dict.fromkeys(evidence):
         found = cli_json(["issue", "get", task])
@@ -2008,7 +2007,7 @@ def write_lesson(project, store, watcher, squad, role, evidence, text_file):
             raise ValueError(f"根拠のタスクがこのプロジェクトのものではありません: {task}")
         links.append((found["identifier"], task))
     comments = cli_json(["issue", "comment", "list", store, "--full"])
-    for entry in lessons.read_lessons(comments, sweepers, lessons.human_members(squad, cli_json)):
+    for entry in lessons.read_lessons(comments, {sweeper}, lessons.human_members(squad, cli_json)):
         if (entry["role"], entry["text"]) == (role, text):
             return {"number": entry["number"], "digest": entry["digest"], "status": entry["status"], "posted": False}
     number = lessons.next_number(comments)
@@ -2028,14 +2027,14 @@ def lesson_report(project, store, watcher, squad):
     authors = {comment["id"]: comment["author_id"] for comment in comments
                if comment["author_type"] == "agent" and lessons.parse_candidate(comment)}
     writers = set(authors.values())
-    sweepers = lessons.sweep_agents(lessons.role_keys(squad, cli_json, writers))
+    sweeper = lessons.current_sweeper(project, squad, cli_json)
     entries = lessons.read_lessons(comments, writers, lessons.human_members(squad, cli_json))
-    current = [entry for entry in entries if authors[entry["comment"]] in sweepers]
+    current = [entry for entry in entries if authors[entry["comment"]] == sweeper]
     listed = [entry for entry in current if entry["status"] in ("承認待ち", "承認済み", "要再承認")]
     rewritten = {(entry["role"], entry["text"]) for entry in current}
     rejected = [f"- {entry['number']}: {entry['reason']}" for entry in entries if entry["status"] == "拒否"]
     former = [f"- {entry['number']}: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"
-              for entry in entries if authors[entry["comment"]] not in sweepers and entry["status"] == "承認済み"
+              for entry in entries if authors[entry["comment"]] != sweeper and entry["status"] == "承認済み"
               and (entry["role"], entry["text"]) not in rewritten]
     pending = sum(entry["status"] == "承認待ち" for entry in listed)
     approved = {}

@@ -48,6 +48,11 @@ def agent(identifier, name, archived=None):
     return {"id": identifier, "name": name, "archived_at": archived}
 
 
+def sweep(assignee=sweeper, **fields):
+    return {"id": uid(0x900), "title": "改善のループの掃除 testkit", "project_id": project, "status": "active",
+            "assignee_type": "agent", "assignee_id": assignee, **fields}
+
+
 def issue(identifier, **fields):
     return {"id": identifier, "identifier": f"TEST-{int(identifier[-12:], 16)}", "project_id": project,
             "title": "根拠", "status": "done", "metadata": {}, "creator_id": human, "creator_type": "member",
@@ -67,7 +72,7 @@ def new_world():
     return {
         "counter": 0, "serial": 0, "watcher": watcher, "caller": sweeper,
         "squad": {"id": squad, "name": "TESTKIT-T1", "leader_id": leader, "creator_id": human},
-        "members": members, "agents": {item["id"]: item for item in agents},
+        "members": members, "agents": {item["id"]: item for item in agents}, "autopilots": [sweep()],
         "issues": {
             store: issue(store, title=lessons.STORE_TITLE, metadata={"improve_lessons": True}),
             evidence: issue(evidence),
@@ -185,9 +190,9 @@ assert "`教訓の取り消し: 1`" in body, body
 assert "承認か取り消しの行だけのコメントを書いてください。" in body, body
 assert "mention://agent" not in body and "mention://member" not in body, body
 
-second = written("テストの期待値を変えたら、根拠を返事に書く", role="codex-planner", caller=codex_sweeper)
+second = written("テストの期待値を変えたら、根拠を返事に書く", role="codex-planner")
 assert second["number"] == 2 and second["posted"], second
-assert comments()[1]["author_id"] == codex_sweeper
+assert comments()[1]["author_id"] == sweeper
 
 again = written(f"  {first}  ")
 assert again == {"number": 1, "digest": checked, "status": "承認待ち", "posted": False}, again
@@ -238,6 +243,7 @@ for label, (text, expected) in hidden.items():
 assert lessons.refusal("`squad-preflight` を先に実行する（終了コード 0 のときだけ進む）") is None
 
 rejected("掃除でない担当", "掃除の担当の実行だけ", caller=coder)
+rejected("担当でない要件を決めるロール", "掃除の担当の実行だけ", caller=codex_sweeper)
 rejected("担当でない実行", "掃除の担当の実行だけ", caller=None)
 rejected("スクワッドにないロール", "対象のロールがスクワッドにありません", role="claude-qa")
 rejected("保管した担当のロール", "対象のロールがスクワッドにありません", role="retired")
@@ -489,6 +495,70 @@ for label, field, value in (
     warned(label)
 PY
 
+echo "== 書き手として認めるのは、今の掃除の担当の 1 つだけ"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+text = "検証の手順を直す"
+written(text)
+say(human, "member", f"教訓の承認: 1 {lessons.digest('claude-implementer', text)}")
+ready = load()
+approved = (f"承認した教訓:\n- {text}\n", "")
+
+
+def changed(**fields):
+    world = json.loads(json.dumps(ready))
+    world.update(fields)
+    save(world)
+    return world
+
+
+def unverified(label):
+    stdout, stderr = shown()
+    assert stdout == "", (label, stdout)
+    assert stderr.startswith("squad-lessons: 教訓を読めないので出しません（今の掃除の担当を確認できません: "), (label, stderr)
+    assert stderr.endswith("。担当のスクワッドを替えたときはセットアップを再実行する）\n"), (label, stderr)
+    assert stderr.count("\n") == 1, (label, stderr)
+    rejected(label, "今の掃除の担当を確認できません", "別の手順を足す")
+    result = lesson_report()
+    assert result.returncode == 1 and result.stdout == "", (label, result)
+    assert "今の掃除の担当を確認できません" in result.stderr, (label, result.stderr)
+
+
+moved = uid(23)
+for label, fields in (
+    ("掃除がない", {"autopilots": []}),
+    ("掃除が 2 つ", {"autopilots": [sweep(), sweep(id=uid(0x901), status="paused")]}),
+    ("掃除を読めない", {"fail": ["autopilot-list"]}),
+    ("ほかのプロジェクトの掃除だけ", {"autopilots": [sweep(project_id=uid(99))]}),
+    ("タイトルが違う", {"autopilots": [sweep(title="改善のループの掃除 other")]}),
+    ("担当がエージェントでない", {"autopilots": [sweep(assignee_type="squad")]}),
+    ("要件を決めるロールでない担当", {"autopilots": [sweep(coder)]}),
+    ("別のスクワッドの担当", {"autopilots": [sweep(moved)],
+                              "agents": {**ready["agents"], moved: agent(moved, "testkit-claude-planner-t2")}}),
+):
+    changed(**fields)
+    unverified(label)
+
+changed(autopilots=[sweep(status="paused")])
+assert shown() == approved, shown()
+changed(autopilots=[sweep(codex_sweeper, project_id=uid(99)), sweep()])
+assert shown() == approved, shown()
+
+changed(autopilots=[sweep(codex_sweeper)])
+assert shown() == ("", ""), shown()
+rejected("前の担当", "掃除の担当の実行だけ", "別の手順を足す")
+got = report()
+assert got.endswith("#### 前の担当の候補\n\n- 1: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない\n"), got
+assert "claude-implementer 1 件" not in got, got
+
+world = new_world()
+world["autopilots"] = []
+save(world)
+assert shown() == ("", ""), shown()
+PY
+
 echo "== 掃除の報告に、教訓の一覧、拒んだ候補、前の担当の候補を載せる"
 python3 - <<'PY'
 from helpers import *
@@ -540,6 +610,7 @@ world = load()
 world["agents"][sweeper]["archived_at"] = "2099-02-01T00:00:00Z"
 world["agents"][successor] = agent(successor, "testkit-claude-planner-t1")
 world["members"].append({"member_id": successor, "member_type": "agent", "role": "member"})
+world["autopilots"] = [sweep(successor)]
 save(world)
 former = ["- 1: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"]
 got = report()

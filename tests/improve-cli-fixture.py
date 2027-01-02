@@ -17,6 +17,8 @@ SKILL_FILE_KEYS = {"path": str, "content": str}
 SQUAD_KEYS = {"id": str, "name": str, "leader_id": str}
 AGENT_KEYS = {"id": str, "name": str, "archived_at": (str, type(None))}
 MEMBER_KEYS = {"member_id": str, "member_type": str, "role": str}
+AUTOPILOT_KEYS = {"id": str, "title": str, "project_id": str, "status": str, "assignee_type": str,
+                  "assignee_id": str}
 RUN_KEYS = {"id": str, "agent_id": str, "status": str, "created_at": str}
 
 
@@ -67,6 +69,9 @@ def check(shape, body):
         check_list(shape, body, RUN_KEYS)
     elif shape == "agent-list":
         check_list(shape, body, AGENT_KEYS)
+    elif shape == "autopilot-list":
+        require(body, {"autopilots": list, "total": int}, shape)
+        check_list(shape, body["autopilots"], AUTOPILOT_KEYS)
     else:
         raise ValueError(f"unknown improve fixture shape: {shape}")
 
@@ -189,6 +194,9 @@ def answer(world, args):
         emit("squad-get", world["squad"])
     elif args[:3] == ["squad", "member", "list"]:
         emit("squad-members", world["members"])
+    elif args[:2] == ["autopilot", "list"]:
+        refuse(world, "autopilot-list")
+        emit("autopilot-list", {"autopilots": world["autopilots"], "total": len(world["autopilots"])})
     elif args[:2] == ["agent", "get"]:
         emit("agent-get", world["agents"].get(args[2]) or fail("エージェントがありません"))
     elif args[:2] == ["agent", "tasks"]:

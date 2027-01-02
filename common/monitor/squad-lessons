@@ -10,6 +10,7 @@ import unicodedata
 
 
 STORE_TITLE = "改善のループの教訓"
+SWEEP_TITLE = "改善のループの掃除"
 SWEEP_ROLES = ("claude-planner", "codex-planner")
 TEXT_LIMIT = 200
 DIGEST_LENGTH = 12
@@ -152,10 +153,15 @@ def human_members(squad, read):
     return {member["member_id"] for member in members if member["member_type"] == "member"}
 
 
-def role_keys(squad, read, only=None):
+def squad_keys(squad, read):
     names = read(["squad", "get", squad])["name"].lower().split("-")
     if len(names) != 2:
         raise ValueError("スクワッドの名前から、キーとメンバーのキーを読めません")
+    return names
+
+
+def role_keys(squad, read, only=None):
+    names = squad_keys(squad, read)
     prefix, suffix = f"{names[0]}-", f"-{names[1]}"
     found = {}
     for member in read(["squad", "member", "list", squad]):
@@ -169,8 +175,20 @@ def role_keys(squad, read, only=None):
     return found
 
 
-def sweep_agents(roles):
-    return {agent for agent, role in roles.items() if role in SWEEP_ROLES}
+def current_sweeper(project, squad, read):
+    try:
+        title = f"{SWEEP_TITLE} {squad_keys(squad, read)[0]}"
+        sweeps = [item for item in read(["autopilot", "list"])["autopilots"]
+                  if item["project_id"] == project and item["title"] == title]
+        if len(sweeps) != 1:
+            raise ValueError(f"このプロジェクトのオートパイロット「{title}」が {len(sweeps)} 個です")
+        assignee = sweeps[0]["assignee_id"]
+        if sweeps[0]["assignee_type"] != "agent" or role_keys(squad, read, {assignee}).get(assignee) not in SWEEP_ROLES:
+            raise ValueError("掃除の担当が、スクワッドの要件を決めるロールではありません")
+    except Exception as error:
+        reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+        raise ValueError(f"今の掃除の担当を確認できません: {reason}。担当のスクワッドを替えたときはセットアップを再実行する") from error
+    return assignee
 
 
 def check_store(task, project, creators):
@@ -195,11 +213,9 @@ def approved_texts(task, role, squad, store, read):
     humans = human_members(squad, read)
     check_store(lesson_task, project, humans | {read(["squad", "get", squad]).get("creator_id")})
     comments = read(["issue", "comment", "list", store, "--full"])
-    authors = {comment["author_id"] for comment in comments
-               if comment["author_type"] == "agent" and parse_candidate(comment)}
-    if not authors:
+    if not any(comment["author_type"] == "agent" and parse_candidate(comment) for comment in comments):
         return []
-    sweepers = sweep_agents(role_keys(squad, read, authors))
+    sweepers = {current_sweeper(project, squad, read)}
     return [entry["text"] for entry in read_lessons(comments, sweepers, humans)
             if entry["status"] == "承認済み" and entry["role"] == role]
 

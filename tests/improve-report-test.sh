@@ -244,6 +244,8 @@ def seed():
              "squad": {"id": squad, "name": "DEMO-GHQ", "leader_id": leader, "creator_id": watcher},
              "members": members + [{"member_id": watcher, "member_type": "member", "role": "member"}],
              "agents": agents, "runs": {}, "issue_runs": {}, "attachments": {},
+             "autopilots": [{"id": uid(0x900), "title": "改善のループの掃除 demo", "project_id": project,
+                             "status": "active", "assignee_type": "agent", "assignee_id": sweeper}],
              "issues": {item["id"]: item for item in issues}, "comments": {item["id"]: [] for item in issues},
              "repository": repository, "pulls": [{"number": 7, "title": "前の対策", "state": "MERGED"}]}
     for number, identifier in enumerate((own_task, second_task, foreign_task)):
@@ -265,7 +267,7 @@ def recorded(name):
 
 def outside(calls, gh_calls, issues):
     reads = (["squad", "get"], ["squad", "member"], ["agent", "get"], ["agent", "list"], ["agent", "tasks"],
-             ["issue", "get"], ["issue", "runs"], ["attachment", "download"])
+             ["issue", "get"], ["issue", "runs"], ["attachment", "download"], ["autopilot", "list"])
     found = []
     for call in calls:
         if call[:2] in (["issue", "list"], ["issue", "search"], ["issue", "create"]):
