@@ -1233,11 +1233,22 @@ def seed_from(args, scratch, log):
     seed(download_baseline(args.baseline_task, checksums, scratch), log, checksums, args.baseline_cutoff)
 
 
+def check_state_project(state, data, project):
+    saved = data.get("project")
+    if saved is None and isinstance(data.get("store"), str):
+        saved = cli_json(["issue", "get", data["store"]]).get("project_id")
+    if saved != project:
+        raise ValueError(f"{state} がこのプロジェクトの状態のディレクトリだと確認できません。別の状態のディレクトリを指定してください")
+    data["project"] = project
+
+
 def start(args, state, scratch):
     log = state / LOG_FILE
     data = read_state(state)
     if data is not None and data["watcher"] != args.watcher:
         raise ValueError("保存した監視の ID が設定と違います")
+    if data is not None:
+        check_state_project(state, data, args.project)
     if data is not None and "copy_last" not in data:
         data.update(copy_time=None, copy_rows=0, copy_last=0)
     if log.exists():
@@ -1247,7 +1258,7 @@ def start(args, state, scratch):
     staged = Path(scratch) / LOG_FILE
     rebuilt = data is not None
     if data is None:
-        data = {"watcher": args.watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []}
+        data = {"project": args.project, "watcher": args.watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []}
     copies, skipped = read_copies(args.project, data["watcher"])
     lines, last, missing = merge_copies(copies, data["copy_last"])
     if lines:
@@ -1522,8 +1533,11 @@ def read_sweeps(project, sweep_agent, rows, data, start, end):
                 skipped.append({"task": identifier, "reason": str(error)})
             else:
                 valid.append((task, found))
-        gaps = {drift_source(fields[1], fields[2]) for _, found in valid for kind, fields in found
-                if kind == "ずれ" and fields[0] == sweep_id}
+        gaps = set(data.get("gaps", {}).get(sweep_id, []))
+        gaps |= {drift_source(fields[1], fields[2]) for _, found in valid for kind, fields in found
+                 if kind == "ずれ" and fields[0] == sweep_id}
+        if gaps:
+            data.setdefault("gaps", {})[sweep_id] = sorted(gaps)
         for task, found in valid:
             if task in read:
                 continue
@@ -1959,7 +1973,7 @@ def task_returns(task):
 
 
 def read_task_costs(args, cost, excluded=None):
-    roles = {agent["id"]: cost.role_name(agent["name"], args.project_key, args.member_key)
+    roles = {agent["id"]: cost.role_name(agent["name"], args.project_key)
              for agent in cli_json(["agent", "list", "--include-archived"])}
     start = (parse_time(args.at) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     truncate = cost.timestamp(args.at)

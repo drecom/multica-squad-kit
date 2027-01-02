@@ -155,6 +155,35 @@ EXPECTED
 diff "$test_dir/expected.md" "$test_dir/report.md" || fail "報告が期待と違います"
 [[ $(snapshot) == "$before" ]] || fail "報告の実行でタスクやコメントが変わりました"
 
+echo "== 同じプロジェクトの別のスクワッドの実行と返事も、同じロールに数える（7-1）"
+cp "$test_dir/world.json" "$test_dir/world-one-squad.json"
+python3 - "$test_dir/world.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+world = json.loads(path.read_text(encoding="utf-8"))
+uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
+reviewer, task_id = uid(0x60), uid(0x101)
+world["agents"][reviewer] = {"id": reviewer, "name": "demo-codex-security-reviewer-abc", "archived_at": None}
+world["issue_runs"][task_id].append({
+    "id": uid(0x9f0), "issue_id": task_id, "agent_id": reviewer, "status": "completed",
+    "created_at": "2026-12-09T09:00:00Z", "started_at": "2026-12-09T10:00:00Z",
+    "completed_at": "2026-12-09T10:01:00Z", "trigger_comment_id": None,
+    "usage": [{"provider": "codex", "model": "m", "input_tokens": 20, "cache_write_tokens": 0,
+               "cache_read_tokens": 100, "output_tokens": 20}]})
+world["comments"][task_id].append({
+    "id": uid(0x8f0), "author_id": reviewer, "author_type": "agent", "content": "❌ 指摘がある\n確認したコミット: abcdef1",
+    "type": "comment", "created_at": "2026-12-09T00:00:00Z", "attachments": []})
+path.write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
+PY
+report "$project" >"$test_dir/report-two-squads.md" || fail "報告が出ません"
+grep -qF -- '| レビュー | 3 | 12 | 720 | 1690 |' "$test_dir/report-two-squads.md" || fail "別のスクワッドの実行がレビューの工程に入っていません"
+grep -qF -- '| 不明 | 0 | 2 | 120 | 30 |' "$test_dir/report-two-squads.md" || fail "別のスクワッドの実行が不明に入りました"
+if grep -qF -- '指摘が 0 件' "$test_dir/report-two-squads.md"; then fail "別のスクワッドの指摘が構成の案に反映されていません"; fi
+cp "$test_dir/world-one-squad.json" "$test_dir/world.json"
+
 echo "== ループが作ったタスクは、作り手によらず数えと費用に入れない（7-3）"
 cp "$test_dir/world.json" "$test_dir/world-before-loop.json"
 cp "$test_dir/report.md" "$test_dir/report-before-loop.md"

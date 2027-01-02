@@ -493,6 +493,8 @@ say(2, human, "member", f"{revocation}\n{accepted[1]}")
 reflected(["承認済み", "承認済み"])
 say(1, human, "member", f"{accepted[0]}\n{revocation}")
 reflected(["取り消し", "承認済み"])
+say(1, human, "member", f"{accepted[0]}\n{accepted[1]}")
+reflected(["要再承認", "承認済み"])
 PY
 
 echo "== 承認していない候補、承認のあとに変わった候補、backlog でない候補は出さない"

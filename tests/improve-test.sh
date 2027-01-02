@@ -1554,7 +1554,7 @@ assert (copy["title"], copy["status"], copy["creator_id"], copy["assignee_id"], 
     COPY_TITLE + "1〜29 行目", "done", uid(9), None, {}), copy
 assert copy["description"] == copy_body(rows[:29]), copy
 state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
-assert state == {"watcher": uid(9), "copy_time": "2026-12-01T06:00:00Z", "copy_rows": 29, "copy_last": 29, "read": []}, state
+assert state == {"watcher": uid(9), "copy_time": "2026-12-01T06:00:00Z", "copy_rows": 29, "copy_last": 29, "project": uid(1), "read": []}, state
 assert oct((work / "state").stat().st_mode & 0o777) == "0o700" and oct((work / "state" / "state.json").stat().st_mode & 0o777) == "0o600"
 written = writes(recorded_calls())
 assert len(written) == 1 and written[0][:4] == ["issue", "create", "--project", uid(1)], written
@@ -1916,7 +1916,7 @@ from step import *
 world = {"counter": 0, "serial": 0, "run_page": 2, "watcher": uid(9), "squad": {"id": uid(3), "leader_id": uid(4)},
          "members": [], "runs": {}, "issues": {}, "comments": {}, "attachments": {}, "fail": [],
          "repository": "drecom/multica-squad-kit", "pulls": []}
-issue(world, 0x40, "STORE-1", "backlog", uid(2), "2026-11-01T00:00:00Z", improve_store=True)
+issue(world, 0x40, "STORE-1", "backlog", uid(1), "2026-11-01T00:00:00Z", improve_store=True)
 world["issues"][uid(0x40)]["title"] = "改善のループの記録"
 comment(world, uid(0x40), uid(9), "member", "前の写し", [(attach(world, ""), LOG)])
 save(world)
@@ -1938,7 +1938,8 @@ world, calls = load(), since()
 copy, = copies(world)
 assert copy["title"] == COPY_TITLE + "1〜3 行目" and copy["description"] == copy_body(log()[:3]), copy
 assert [call[:4] for call in writes(calls)] == [["issue", "create", "--project", uid(1)]], writes(calls)
-assert not any("--attachment" in call or uid(0x40) in call for call in calls), calls
+assert not any("--attachment" in call for call in calls), calls
+assert [call[:2] for call in calls if uid(0x40) in call] == [["issue", "get"]], calls
 assert world["comments"] == out("moved.json")
 assert state_of()["copy_last"] == 3, state_of()
 keep()
@@ -2077,7 +2078,7 @@ big = work / "state-big"
 big.mkdir(mode=0o700)
 (big / LOG).write_text(text_of([("数えない", ("監視", "外の障害", "x" * size, uid(0x999)))
                                 for size in (14000, 14000, 14000, 40000, 10, 10)]), encoding="utf-8")
-improve.write_state(big, {"watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
+improve.write_state(big, {"project": uid(2), "watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
 PY
 copy_watch 2026-12-16T00:00:00Z --project "$other_project" --state "$copy_dir/state-big" >/dev/null
 copy_step <<'PY'
@@ -2094,7 +2095,7 @@ assert [task["description"] for task in made] == [copy_body(rows[start:end], uid
 moving = work / "state-move"
 moving.mkdir(mode=0o700)
 (moving / LOG).write_text(text_of([("数えない", ("監視", "外の障害", "移る前", uid(0x999)))]), encoding="utf-8")
-improve.write_state(moving, {"watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
+improve.write_state(moving, {"project": uid(5), "watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
 PY
 copy_watch 2026-12-17T00:00:00Z --project "$(uid 5)" --state "$copy_dir/state-move" >/dev/null
 copy_step <<'PY'
@@ -2108,7 +2109,7 @@ made, = copies(world, uid(5))
 world["move_after_get"] = {made["id"]: uid(6)}
 save(world)
 (work / "moving.json").write_text(json.dumps(made["id"]), encoding="utf-8")
-improve.write_state(work / "state-move", {"watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
+improve.write_state(work / "state-move", {"project": uid(5), "watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
 improve.append_rows(work / "state-move" / LOG, [("数えない", ("監視", "外の障害", "移ったあと", uid(0x998)))])
 mark()
 PY
@@ -2125,6 +2126,39 @@ assert [call[:4] for call in writes(since())] == [["issue", "create", "--project
 made, = copies(world, uid(5))
 assert made["title"] == COPY_TITLE + "2〜3 行目" and made["description"] == copy_body(log("state-move")[1:3], uid(5)), made
 assert state_of("state-move")["copy_last"] == 3, state_of("state-move")
+PY
+
+echo "-- 監視: ほかのプロジェクトの状態のディレクトリや、作り元を確かめられない状態は、写しの前に止める"
+copy_step <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+world = load()
+issue(world, 0x47, "STORE-2", "backlog", uid(2), "2026-11-01T00:00:00Z", improve_store=True)
+save(world)
+saved = {"watcher": uid(9), "copy_time": None, "copy_rows": 0, "read": []}
+for folder, extra in (("state-other", {"project": uid(2), "copy_last": 0}), ("state-old-other", {"store": uid(0x47)}),
+                      ("state-unknown", {"copy_last": 0})):
+    directory = work / folder
+    directory.mkdir(mode=0o700)
+    (directory / LOG).write_text(text_of([("数えない", ("監視", "外の障害", "別のプロジェクト", uid(0x999)))]), encoding="utf-8")
+    improve.write_state(directory, {**saved, **extra})
+mark()
+PY
+for folder in state-other state-old-other state-unknown; do
+	cp "$copy_dir/$folder/state.json" "$test_dir/state-before"
+	expect_error "$folder" "このプロジェクトの状態のディレクトリだと確認できません" copy_watch 2026-12-18T00:00:00Z --state "$copy_dir/$folder"
+	cmp -s "$test_dir/state-before" "$copy_dir/$folder/state.json" || fail "$folder: 状態を書き換えました"
+done
+copy_step <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+assert writes(since()) == [], writes(since())
 PY
 export IMPROVE_TEST_DIR=$watch_dir
 
@@ -2232,7 +2266,7 @@ rows = [("範囲", ("1", CUTOFF, "2026-12-09T00:00:00Z", "3", "0")),
 state = work / "state"
 state.mkdir(mode=0o700)
 (state / LOG).write_text(text_of(rows), encoding="utf-8")
-improve.write_state(state, {"watcher": watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
+improve.write_state(state, {"project": project, "watcher": watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
 world = {"counter": 0, "serial": 0, "run_page": 2, "watcher": watcher, "squad": {"id": squad, "leader_id": leader},
          "members": [], "runs": {}, "issues": {}, "comments": {}, "attachments": {}, "fail": [],
          "repository": "drecom/multica-squad-kit",
@@ -2636,7 +2670,7 @@ rows = improve.read_log(sys.argv[2])
 raw, _, _ = improve.count_events(rows, improve.read_times(rows), {}, "2026-11-12T00:00:00Z", "2026-12-10T00:00:00Z")
 assert sum(count >= 2 for count in raw.values()) == 47, raw
 improve.write_copy(work / "state" / LOG, rows)
-improve.write_state(work / "state", {"watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
+improve.write_state(work / "state", {"project": uid(1), "watcher": uid(9), "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []})
 PY
 pass_at 2026-12-10T00:00:00Z scale1
 pass_at 2026-12-10T00:10:00Z scale2
@@ -2681,6 +2715,40 @@ assert task["identifier"] in out("drift-create.json")["created"] and task["statu
 assert task["identifier"] not in out("drift-again.json")["created"]
 events = [fields for kind, fields in log() if kind == "出来事" and fields[3] == improve.DRIFT_KIND]
 assert len(events) == 2 and {fields[7] for fields in events} == {"SWEEP-2"}, events
+PY
+
+echo "-- 掃除の記録の 2 つの部分が監視の時間の境をまたぐ: 後の部分の手順のずれも数える"
+split_part() {
+	python3 - "$create_dir" "$1" "$2" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+part, updated = sys.argv[2:]
+world = load()
+path = "scripts/split.sh"
+gap = [("ずれ", ("SWEEP-3", path, "AGENTS.md"))]
+event = [ev("掃除", improve.DRIFT_CLASS, improve.DRIFT_KIND, improve.drift_source(path, "AGENTS.md"),
+            "SWEEP-3", "2026-12-10T00:49:00Z", group="検証")]
+if part == "1":
+    issue(world, 0x43, "SWEEP-3", "in_review", uid(1), updated, improve_log=True)
+add_record(world, "SWEEP-3", int(part), text_of(gap if part == "1" else event), updated=updated)
+save(world)
+PY
+}
+split_part 1 2026-12-10T00:49:59Z
+pass_at 2026-12-10T00:50:00Z split-first
+split_part 2 2026-12-10T00:50:01Z
+pass_at 2026-12-10T00:55:00Z split-second
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+events = [fields for kind, fields in log() if kind == "出来事" and fields[3] == improve.DRIFT_KIND]
+assert [fields[7] for fields in events].count("SWEEP-3") == 1 and len(events) == 3, (events, out("split-second.json"))
 PY
 
 echo "-- 改善のタスク: マークを書く前に移る・読めないときは書かない、確認のあとに移っても担当と状態は変わらない（5-10）"

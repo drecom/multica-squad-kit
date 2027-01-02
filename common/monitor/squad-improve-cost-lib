@@ -17,6 +17,7 @@ ROLES = frozenset((
     "claude-performance-reviewer", "codex-performance-reviewer", "codex-qa",
 ))
 SIDE_ROLE = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)|codex-(designer|qa)")
+MEMBER_KEY = re.compile(r"[a-z][a-z0-9]{1,11}")
 IMPLEMENTER_ROLES = frozenset(("claude-implementer", "codex-implementer"))
 FIXER_ROLES = frozenset(("claude-fixer", "codex-fixer"))
 OTHER_REVIEWER_ROLES = frozenset(("security-reviewer", "performance-reviewer", "ux-reviewer"))
@@ -211,10 +212,10 @@ def role_group(role):
     return side.group(side.lastindex) if side else role
 
 
-def role_name(name, project_key, member_key):
-    prefix, suffix = project_key + "-", "-" + member_key
-    if name.startswith(prefix) and name.endswith(suffix):
-        role = name[len(prefix):-len(suffix)]
-        if role in ROLES:
+def role_name(name, project_key, member_key=None):
+    prefix = project_key + "-"
+    if name.startswith(prefix):
+        role, _, key = name[len(prefix):].rpartition("-")
+        if role in ROLES and (MEMBER_KEY.fullmatch(key) if member_key is None else key == member_key):
             return role_group(role)
     return "その他"

@@ -770,7 +770,53 @@ if not (rounds.get(round_id) or {}).get("ok"):
     stop("回を認められない", f"（{(rounds.get(round_id) or {}).get('reason') or '回のコメントでない'}）", True)
 if kind == "final" and not (finals.get(round_id) or {}).get("ok"):
     stop("最終レビューを認められない", f"（{(finals.get(round_id) or {}).get('reason') or '候補でない'}）", True)
+
+
+def matches(result, round_of):
+    target = field(round_of, "確認するコミット:")
+    return review_result_matches_target(result, target) if zipped else review_result_matches_commit(result, target)
+
+
+def mention_role(role_id):
+    return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
+
+
+def stop_repeated_mismatch(results, mismatched, commit):
+    unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
+    if unknown:
+        stop("確認したコミットが合わないロールがロールの一覧にない", f": {', '.join(unknown)}")
+    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
+    again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
+    if again:
+        set_aside = {line["target"] for line in judge.get("keeps") or []}
+        others = [key_of.get(entry["id"], entry["id"]) for entry in results
+                  if entry not in mismatched and entry["result"]["mark"] == "ng" and entry["reply"]["id"] not in set_aside]
+        stop("確認したコミットが前の回でも合わなかったロールがいる", f": {'、'.join(again)}", mismatch={"commit": commit, "keys": again, "roles": others})
+
+
+UNCOUNTED_DESIGN = ("設計を読んだ範囲: 読めない", "設計を読んだ範囲: \u7248が違う")
+
+
+def retry_design_mismatch():
+    commit = field(round_comment, "確認するコミット:")
+    if not waited(round_comment) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit or ""):
+        return
+    missing = {"unexecuted": [], "unreadable": [], "unreturned": []}
+    try:
+        results = collect(round_comment, set(), 0, missing)
+    except Unread:
+        return
+    if any(missing.values()) or any(line.startswith(UNCOUNTED_DESIGN) for entry in results for line in lines_of(entry["reply"])):
+        return
+    mismatched = [entry for entry in results if not matches(entry["result"], entry["round"])]
+    if not mismatched:
+        return
+    stop_repeated_mismatch(results, mismatched, commit)
+    advance({"action": "retry", "form": "design", "commit": commit, "roles": [mention_role(entry["id"]) for entry in mismatched]}, "retry_review")
+
+
 if kind == "design":
+    retry_design_mismatch()
     stop("設計の見直しの回はリーダーが扱う", early=True)
 if kind == "diagnosis":
     stop("診断の回はリーダーが扱う", early=True)
@@ -793,21 +839,11 @@ if found["unreadable"]:
 if found["unreturned"]:
     stop("返事の結果がない", f": {found['unreturned'][0]}", True)
 
-
-def matches(result, round_of):
-    target = field(round_of, "確認するコミット:")
-    return review_result_matches_target(result, target) if zipped else review_result_matches_commit(result, target)
-
-
 principal_ids = [roles[key]["id"] for key in ("claude-principal", "codex-principal") if key in roles]
 
 
 def role_key(entry):
     return key_of.get(entry["id"], entry["id"])
-
-
-def mention_role(role_id):
-    return {"id": role_id, "key": key_of.get(role_id, role_id), "name": next((value["name"] for value in roles.values() if value["id"] == role_id), role_id)}
 
 
 review_ng = {
@@ -833,16 +869,7 @@ def snapshot_current(snapshot):
 
 mismatched = [entry for entry in results if not entry.get("carried") and not matches(entry["result"], entry["round"])]
 if mismatched:
-    unknown = [entry["id"] for entry in mismatched if entry["id"] not in key_of]
-    if unknown:
-        stop("確認したコミットが合わないロールがロールの一覧にない", f": {', '.join(unknown)}")
-    named = [name for name in re.split(r"[、,\s]+", field(round_comment, "コミットが合わず頼み直すロール:") or "") if name]
-    again = [key_of[entry["id"]] for entry in mismatched if key_of[entry["id"]] in named]
-    if again:
-        set_aside = {line["target"] for line in judge.get("keeps") or []}
-        others = [key_of.get(entry["id"], entry["id"]) for entry in results
-                  if entry not in mismatched and entry["result"]["mark"] == "ng" and entry["reply"]["id"] not in set_aside]
-        stop("確認したコミットが前の回でも合わなかったロールがいる", f": {'、'.join(again)}", mismatch={"commit": commit, "keys": again, "roles": others})
+    stop_repeated_mismatch(results, mismatched, commit)
     if kind == "final":
         if any(entry["id"] not in principal_ids for entry in mismatched):
             stop("最終レビューの回で、最上位のロール以外の確認したコミットが合わない")
@@ -1093,14 +1120,26 @@ def earlier_design_results(request):
         return []
     ignored = {"unexecuted": [], "unreadable": [], "unreturned": []}
     got = [result_of(request, role_id, ignored) for role_id in waited(request)]
-    uncounted = ("設計を読んだ範囲: 読めない", "設計を読んだ範囲: \u7248が違う")
-    return [entry for entry in got if entry and not any(line.startswith(uncounted) for line in lines_of(entry["reply"]))]
+    return [entry for entry in got if entry and not any(line.startswith(UNCOUNTED_DESIGN) for line in lines_of(entry["reply"]))]
+
+
+def retried_by_script(comment, leader_id):
+    seen = set()
+    info = rounds.get(comment.get("id")) or {}
+    if not info.get("ok") or info.get("kind") != "design" or not field(comment, "コミットが合わず頼み直すロール:"):
+        return False
+    while comment is not None and comment["id"] not in seen:
+        if comment.get("author_id") == leader_id:
+            return True
+        seen.add(comment["id"])
+        comment = by_id.get((rounds.get(comment["id"]) or {}).get("prev"))
+    return False
 
 
 def design_review_findings():
     leader_id = roster.get("leader")
     led = sorted(
-        (comment for comment in comments if comment.get("author_type") == "agent" and comment.get("author_id") == leader_id),
+        (comment for comment in comments if comment.get("author_type") == "agent" and (comment.get("author_id") == leader_id or retried_by_script(comment, leader_id))),
         key=lambda comment: order[id(comment)],
     )
     passed = [comment for comment in led if any(line.startswith("設計の確認: 通った") for line in lines_of(comment))]
@@ -3030,6 +3069,30 @@ started_record() {
 	return "$status"
 }
 
+retry_design() {
+	local issue=$1 round=$2 leader=$3 roster=$4 task=$5 res=$6 work=$7 role_key mention mentions='' keys='' id body
+	local -a ids=()
+	while IFS= read -r role_key; do
+		mention=$(role_mention "$roster" "$role_key") || dfail "ロールの一覧にないロール: $role_key"
+		ids+=("$(jq -r --arg key "$role_key" '.roles[$key].id' <<<"$roster")")
+		mentions+="${mentions:+ }${mention}"
+		keys+="${keys:+、}${role_key}"
+	done < <(jq -r '.roles[].key' <<<"$res")
+	leave_ci_wait "$issue" "$task"
+	"$script_dir/squad-review-wait" watch "$issue" "$post_parent" --agent-id "$leader" "${ids[@]}" >/dev/null || dfail '返事の待ちの監視を入れられない（squad-review-wait watch が失敗した）'
+	body=$(mktemp tmp/squad-review-request.XXXXXX) || dfail '本文のファイルを作れない'
+	{
+		jq -r --arg round "$round" '.lines[$round][][1] | select(startswith("見直しの種類:"))' "$work/judge.json"
+		printf '確認するコミット: %s\n' "$(jq -r .commit <<<"$res")"
+		printf '返事を待つロール: %s\n' "$mentions"
+		printf 'コミットが合わず頼み直すロール: %s\n' "$keys"
+		printf '前の回: %s\n' "$round"
+		jq -r --arg round "$round" '.lines[$round][][1] | select(test("^(対象の PR|レビュー前の検証|設計の版|画面や文言の判断|読む範囲):"))' "$work/judge.json"
+	} >"$body"
+	id=$(post_request "$issue" "$post_parent" "$body" unwatch)
+	printf '次の依頼: 頼み直し\n依頼: %s\n' "$id"
+}
+
 decide() {
 	local issue=$1 round=$2 post_parent work roster task marked res action leader principals commit kind id body mention
 	local keys mentions has_qa role_key role_id range prev pr repo compare cmp_status form squad_status=0
@@ -3130,6 +3193,10 @@ decide() {
 	case $action in
 	retry)
 		form=$(jq -r .form <<<"$res")
+		if [[ $form == design ]]; then
+			retry_design "$issue" "$round" "$leader" "$roster" "$task" "$res" "$work"
+			return 0
+		fi
 		local request_lines
 		local request_all minor_line=''
 		request_all=$(review_request_lines "$(<"$work/comments.json")" "$leader" "$roster" "$round" "$form") || dfail '前の回のレビューの回と列挙の行を読めない'

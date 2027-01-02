@@ -5141,7 +5141,7 @@ def control_now(i):
     ok, why, _ = recognize(pid)
     if not ok:
         return no(f"指す回を認められない（{why}）")
-    if round_kind(pid) not in ("review", "final"):
+    if round_kind(pid) not in ("review", "final") and not (kind == "retry" and round_kind(pid) == "design"):
         return no("指す回がレビューと E2E の回でも最終レビューの回でもない")
     if data_i["author"] in leaders:
         return {"kind": kind, "prev": pid, "role": "leader", "reason": ""}
