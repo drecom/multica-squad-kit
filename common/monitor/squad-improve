@@ -1983,15 +1983,28 @@ def load_sibling(name):
     return module
 
 
-def write_lesson(project, squad, role, evidence, text_file):
-    lessons = load_sibling("squad-lessons")
-    text = text_file.read_text(encoding="utf-8").removesuffix("\n").strip(" ")
-    reason = lessons.refusal(text)
-    if reason is not None:
-        raise ValueError(f"教訓の候補を書きませんでした。本文を直してください: {reason}")
-    sweeper = lessons.current_sweeper(project, squad, cli_json)
-    if os.environ.get("MULTICA_AGENT_ID") != sweeper:
-        raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
+FORMER_REASONS = {
+    "rewrite": "承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない",
+    "choose": "書き手が今の掃除の担当でなく、承認したのは掃除を持つスクワッドの外の人だけなので、ロールに渡らない",
+}
+
+
+def current_twin(candidates, sweeper, role, text):
+    return next((found for found in candidates
+                 if found["writer"] == sweeper and (found["role"], found["text"]) == (role, text)), None)
+
+
+def former_group(lessons, found, sweeper, humans):
+    if found["reason"] is not None or found["writer"] == sweeper:
+        return None
+    comments = cli_json(["issue", "comment", "list", found["id"], "--full"])
+    if lessons.approval_status(lessons.human_actions(comments), found["digest"]) != "承認済み":
+        return None
+    own = lessons.approval_status(lessons.human_actions(comments, humans), found["digest"])
+    return "rewrite" if own == "承認済み" else "choose"
+
+
+def post_lesson(lessons, project, squad, sweeper, role, evidence, text):
     if role not in lessons.role_keys(squad, cli_json).values():
         raise ValueError(f"対象のロールがスクワッドにありません: {role}")
     links = []
@@ -2000,10 +2013,11 @@ def write_lesson(project, squad, role, evidence, text_file):
         if found.get("project_id") != project:
             raise ValueError(f"根拠のタスクがこのプロジェクトのものではありません: {task}")
         links.append((found["identifier"], task))
-    for candidate in lessons.read_candidates(list_tasks(project, TASK_STATUSES), project):
-        if candidate["writer"] == sweeper and (candidate["role"], candidate["text"]) == (role, text):
-            status = lessons.candidate_status(candidate, lessons.human_members(squad, cli_json), cli_json)
-            return {"task": candidate["task"], "digest": candidate["digest"], "status": status, "posted": False}
+    candidates = lessons.read_candidates(list_tasks(project, TASK_STATUSES), project)
+    twin = current_twin(candidates, sweeper, role, text)
+    if twin is not None:
+        status = lessons.candidate_status(twin, lessons.human_members(squad, cli_json), cli_json)
+        return {"task": twin["task"], "digest": twin["digest"], "status": status, "posted": False}
     with tempfile.TemporaryDirectory() as scratch:
         created = create_task(project, lessons.CANDIDATE_KIND, f"{lessons.TITLE_PREFIX}{role}",
                               lessons.render(project, role, links, text), scratch,
@@ -2012,28 +2026,68 @@ def write_lesson(project, squad, role, evidence, text_file):
             "posted": True}
 
 
+def lesson_writer(lessons, project, squad):
+    sweeper = lessons.current_sweeper(project, squad, cli_json)
+    if os.environ.get("MULTICA_AGENT_ID") != sweeper:
+        raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
+    return sweeper
+
+
+def write_lesson(project, squad, role, evidence, text_file):
+    lessons = load_sibling("squad-lessons")
+    text = text_file.read_text(encoding="utf-8").removesuffix("\n").strip(" ")
+    reason = lessons.refusal(text)
+    if reason is not None:
+        raise ValueError(f"教訓の候補を書きませんでした。本文を直してください: {reason}")
+    sweeper = lesson_writer(lessons, project, squad)
+    return post_lesson(lessons, project, squad, sweeper, role, evidence, text)
+
+
+def rewrite_lesson(project, squad, source):
+    lessons = load_sibling("squad-lessons")
+    sweeper = lesson_writer(lessons, project, squad)
+    candidates = lessons.read_candidates(list_tasks(project, TASK_STATUSES), project)
+    found = next((item for item in candidates if item["task"] == source), None)
+    refused = f"教訓の候補を書き直しませんでした。{source}"
+    if found is None:
+        raise ValueError(f"{refused} はこのプロジェクトの教訓の候補ではありません")
+    if found["reason"] is not None:
+        raise ValueError(f"{refused} は検査に通りません: {found['reason']}")
+    if found["writer"] == sweeper:
+        raise ValueError(f"{refused} は今の掃除の担当が書いた候補です")
+    if former_group(lessons, found, sweeper, lessons.human_members(squad, cli_json)) is None:
+        raise ValueError(f"{refused} には、今の本文とロールに合う人間の承認がないか、承認が取り消されています")
+    if not found["evidence"]:
+        raise ValueError(f"{refused} は根拠の行を読めません")
+    return post_lesson(lessons, project, squad, sweeper, found["role"], found["evidence"], found["text"])
+
+
 def lesson_report(project, squad):
     lessons = load_sibling("squad-lessons")
     candidates = lessons.read_candidates(list_tasks(project, TASK_STATUSES), project)
     sweeper = lessons.current_sweeper(project, squad, cli_json)
     humans = lessons.human_members(squad, cli_json)
-    rewritten = {(found["role"], found["text"]) for found in candidates if found["writer"] == sweeper}
-    listed, rejected, former, stranded = [], [], [], []
+    listed, rejected, stranded = [], [], []
+    former = {"rewrite": [], "choose": []}
     for found in candidates:
         if found["reason"] is not None:
             rejected.append(f"- {found['task']}: {found['reason']}")
             continue
-        status = lessons.candidate_status(found, humans, cli_json)
-        current = found["writer"] == sweeper
-        replaced = not current and (found["role"], found["text"]) in rewritten
-        if found["backlog"] and current:
-            if status in ("承認待ち", "承認済み", "要再承認"):
-                listed.append((found, status))
-        elif status == "承認済み" and not replaced:
+        unreachable = f"- {found['task']}: 承認の行はあるが、`backlog` でないので、ロールに渡らない"
+        if found["writer"] == sweeper:
+            status = lessons.candidate_status(found, humans, cli_json)
             if found["backlog"]:
-                former.append(f"- {found['task']}: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない")
-            else:
-                stranded.append(f"- {found['task']}: 承認の行はあるが、`backlog` でないので、ロールに渡らない")
+                if status in ("承認待ち", "承認済み", "要再承認"):
+                    listed.append((found, status))
+            elif status == "承認済み":
+                stranded.append(unreachable)
+            continue
+        group = former_group(lessons, found, sweeper, humans)
+        if group is None or current_twin(candidates, sweeper, found["role"], found["text"]) is not None:
+            continue
+        former[group].append(f"- {found['task']}: {FORMER_REASONS[group]}")
+        if group == "rewrite" and not found["backlog"]:
+            stranded.append(unreachable)
     pending = [f"[{found['task']}](mention://issue/{found['id']})" for found, status in listed if status == "承認待ち"]
     approved = {}
     for found, status in listed:
@@ -2049,7 +2103,8 @@ def lesson_report(project, squad):
     if not listed:
         lines += ["", "なし"]
     lines += ["", "#### 拒んだ候補", "", *(rejected or ["なし"])]
-    lines += ["", "#### 前の担当の候補", "", *(former or ["なし"])]
+    lines += ["", "#### 書き直す候補", "", *(former["rewrite"] or ["なし"])]
+    lines += ["", "#### 人間が選ぶ候補", "", *(former["choose"] or ["なし"])]
     lines += ["", "#### `backlog` でない承認済みの候補", "", *(stranded or ["なし"])]
     return "\n".join(lines) + "\n"
 
@@ -2168,10 +2223,12 @@ def main():
     lesson_parser.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     lesson_parser.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     lesson_parser.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
-    lesson_parser.add_argument("--role", required=True, help="教訓を渡すロールのキー")
-    lesson_parser.add_argument("--evidence", required=True, action="append", type=uuid_argument,
+    lesson_parser.add_argument("--from", dest="source", metavar="識別子",
+                               help="書き直す前の担当の候補。--role、--evidence、--text-file の代わりに渡す")
+    lesson_parser.add_argument("--role", help="教訓を渡すロールのキー")
+    lesson_parser.add_argument("--evidence", action="append", type=uuid_argument,
                                help="根拠のタスクの ID。複数は繰り返す")
-    lesson_parser.add_argument("--text-file", type=Path, required=True, help="教訓の 1 行を置いたファイル")
+    lesson_parser.add_argument("--text-file", type=Path, help="教訓の 1 行を置いたファイル")
     reporter = subparsers.add_parser("lesson-report", help="掃除の報告に載せる、教訓の一覧と件数を出す")
     reporter.add_argument("--project", required=True, type=uuid_argument)
     reporter.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
@@ -2218,7 +2275,15 @@ def main():
         elif args.command == "hits":
             print(json.dumps(hits(args.sweep), ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "lesson":
-            result = write_lesson(args.project, args.squad, args.role, args.evidence, args.text_file)
+            given = [value is not None for value in (args.role, args.evidence, args.text_file)]
+            if args.source is not None:
+                if any(given):
+                    raise ValueError("--from は、--role、--evidence、--text-file と一緒に渡せません")
+                result = rewrite_lesson(args.project, args.squad, args.source)
+            else:
+                if not all(given):
+                    raise ValueError("--from を渡さないときは、--role、--evidence、--text-file が要ります")
+                result = write_lesson(args.project, args.squad, args.role, args.evidence, args.text_file)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "lesson-report":
             sys.stdout.write(lesson_report(args.project, args.squad))

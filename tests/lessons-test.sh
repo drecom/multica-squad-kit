@@ -159,6 +159,17 @@ def forget():
     (work / "calls.jsonl").write_text("", encoding="utf-8")
 
 
+def rewrite(source, caller, squad_id=squad, extra=()):
+    world = load()
+    world["caller"] = caller
+    save(world)
+    command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson", "--project", project,
+               "--squad", squad_id, "--from", source, *extra]
+    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                   "MULTICA_AGENT_ID": caller}
+    return subprocess.run(command, capture_output=True, text=True, env=environment)
+
+
 def run(text, role="claude-implementer", tasks=(evidence,), caller=sweeper, replace=()):
     world = load()
     world["caller"] = caller
@@ -212,15 +223,15 @@ def shown(role="claude-implementer", task=evidence, lesson_task=store, squad_id=
     return result.stdout, result.stderr
 
 
-def lesson_report():
+def lesson_report(squad_id=squad):
     command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson-report", "--project", project,
-               "--store", store, "--watcher", watcher, "--squad", squad]
+               "--store", store, "--watcher", watcher, "--squad", squad_id]
     environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(command, capture_output=True, text=True, env=environment)
 
 
-def report():
-    result = lesson_report()
+def report(squad_id=squad):
+    result = lesson_report(squad_id)
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
     return result.stdout
 PY
@@ -648,8 +659,8 @@ changed(autopilots=[sweep(codex_sweeper)])
 assert shown() == ("", ""), shown()
 rejected("前の担当", "掃除の担当の実行だけ", "別の手順を足す")
 got = report()
-assert ("#### 前の担当の候補\n\n- NEW-4: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない\n\n"
-        in got), got
+assert ("#### 書き直す候補\n\n- NEW-4: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない\n\n"
+        "#### 人間が選ぶ候補\n\nなし\n\n" in got), got
 assert "claude-implementer 1 件" not in got, got
 
 world = new_world()
@@ -658,7 +669,7 @@ save(world)
 assert shown() == ("", ""), shown()
 PY
 
-echo "== 掃除の報告に、教訓の一覧、拒んだ候補、前の担当の候補を載せる"
+echo "== 掃除の報告に、教訓の一覧、拒んだ候補、書き直す候補を載せる"
 python3 - <<'PY'
 from helpers import *
 
@@ -677,7 +688,8 @@ def expected(pending, counts, listed, rejected_lines=(), former=()):
     if not listed:
         lines += ["", "なし"]
     lines += ["", "#### 拒んだ候補", "", *(rejected_lines or ["なし"])]
-    lines += ["", "#### 前の担当の候補", "", *(former or ["なし"])]
+    lines += ["", "#### 書き直す候補", "", *(former or ["なし"])]
+    lines += ["", "#### 人間が選ぶ候補", "", "なし"]
     lines += ["", "#### `backlog` でない承認済みの候補", "", "なし"]
     return "\n".join(lines) + "\n"
 
@@ -741,6 +753,99 @@ assert shown() == (f"承認した教訓:\n- {first}\n", ""), shown()
 change(9, description=candidate(9)["description"].replace(f"```text\n{first}\n", "```text\n変えた本文\n", 1))
 got = report()
 assert got == expected([], "なし", [("NEW-12", "要再承認", "変えた本文")], refused, former), got
+PY
+
+echo "== 掃除を別のスクワッドへ替えると、前の候補を 2 つの一覧に分け、識別子で書き直す"
+python3 - <<'PY'
+from helpers import *
+
+next_squad, next_sweeper, next_coder, next_human, both = (uid(number) for number in (50, 51, 52, 53, 54))
+world = new_world()
+world["members"].append({"member_id": both, "member_type": "member", "role": "member"})
+save(world)
+old_only, shared, unapproved, revoked, closed = ("前の人だけが承認した手順", "両方の人が承認した手順", "承認のない手順",
+                                                 "取り消した手順", "閉じた手順")
+for text in (old_only, shared, unapproved, revoked, closed):
+    written(text)
+for number, author, text in ((1, human, old_only), (2, both, shared), (4, human, revoked), (5, both, closed)):
+    say(number, author, "member", approval(text))
+say(4, human, "member", "教訓の取り消し")
+hidden = plant(body("前\u200b後"))
+say(hidden, human, "member", approval("前\u200b後"))
+change(5, status="done")
+
+world = load()
+world["agents"][next_sweeper] = agent(next_sweeper, "testkit-claude-planner-t2")
+world["agents"][next_coder] = agent(next_coder, "testkit-claude-implementer-t2")
+world["autopilots"] = [sweep(next_sweeper)]
+save(world)
+(work / "second-host.json").write_text(json.dumps({
+    "squad": {"id": next_squad, "name": "TESTKIT-T2", "leader_id": next_coder, "creator_id": next_human},
+    "members": [{"member_id": identifier, "member_type": kind, "role": "member"} for identifier, kind in (
+        (next_sweeper, "agent"), (next_coder, "agent"), (next_human, "member"), (both, "member"))],
+}), encoding="utf-8")
+
+rewritable = "承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"
+choosable = "書き手が今の掃除の担当でなく、承認したのは掃除を持つスクワッドの外の人だけなので、ロールに渡らない"
+closed_line = "- NEW-8: 承認の行はあるが、`backlog` でないので、ロールに渡らない"
+
+
+def sections(got):
+    return {part.split("\n", 1)[0]: part.split("\n", 1)[1].strip() for part in got.split("#### ")[1:]}
+
+
+def refused(label, source, expected, caller=next_sweeper, extra=()):
+    before = load()["issues"]
+    forget()
+    result = rewrite(source, caller, next_squad, extra)
+    assert result.returncode == 1 and result.stdout == "", (label, result.returncode, result.stdout, result.stderr)
+    assert result.stderr.startswith("エラー: ") and expected in result.stderr, (label, result.stderr)
+    assert load()["issues"] == before and writes() == [], (label, writes())
+
+
+def rewritten(source):
+    result = rewrite(source, next_sweeper, next_squad)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+forget()
+got = report(next_squad)
+parts = sections(got)
+assert parts["書き直す候補"] == f"- NEW-5: {rewritable}\n- NEW-8: {rewritable}", got
+assert parts["人間が選ぶ候補"] == f"- NEW-4: {choosable}", got
+assert parts["`backlog` でない承認済みの候補"] == closed_line, got
+assert parts["教訓の一覧"] == "なし" and "承認待ちの教訓: 0 件\n" in got, got
+assert shown(squad_id=next_squad) == ("", "") and writes() == [], (shown(squad_id=next_squad), writes())
+
+refused("一覧にない識別子", "NEW-99", "NEW-99 はこのプロジェクトの教訓の候補ではありません")
+refused("候補でないタスク", "TEST-5", "TEST-5 はこのプロジェクトの教訓の候補ではありません")
+refused("承認がない", "NEW-6", "NEW-6 には、今の本文とロールに合う人間の承認がないか")
+refused("取り消した", "NEW-7", "NEW-7 には、今の本文とロールに合う人間の承認がないか")
+refused("検査で拒む", "NEW-9", "NEW-9 は検査に通りません")
+refused("担当でない実行", "NEW-4", "掃除の担当の実行だけ", caller=sweeper)
+for extra in (("--role", "claude-implementer"), ("--evidence", evidence), ("--text-file", str(work / "lesson.txt"))):
+    refused(extra[0], "NEW-4", "--from は、--role、--evidence、--text-file と一緒に渡せません", extra=extra)
+
+chosen = rewritten("NEW-4")
+checked = lessons.digest(project, "claude-implementer", old_only)
+assert chosen == {"task": "NEW-10", "digest": checked, "status": "承認待ち", "posted": True}, chosen
+made = candidate(7)
+assert (made["identifier"], made["creator_id"], made["status"]) == ("NEW-10", next_sweeper, "backlog"), made
+assert made["description"] == candidate(1)["description"], made
+assert rewritten("NEW-4") == {**chosen, "posted": False} and len(candidates()) == 7, candidates()
+assert rewritten("NEW-5")["posted"] and rewritten("NEW-8")["posted"], candidates()
+refused("今の担当の候補", "NEW-10", "NEW-10 は今の掃除の担当が書いた候補です")
+
+got = report(next_squad)
+parts = sections(got)
+assert parts["書き直す候補"] == parts["人間が選ぶ候補"] == parts["`backlog` でない承認済みの候補"] == "なし", got
+assert "承認待ちの教訓: 3 件" in got, got
+say(7, human, "member", approval(old_only))
+assert shown(squad_id=next_squad) == ("", ""), shown(squad_id=next_squad)
+say(7, next_human, "member", approval(old_only))
+assert shown(squad_id=next_squad) == (f"承認した教訓:\n- {old_only}\n", ""), shown(squad_id=next_squad)
+(work / "second-host.json").unlink()
 PY
 
 echo "== 使うホストは、監視の 3 ロールを除く全部のロールの指示に行を 1 つ付ける"

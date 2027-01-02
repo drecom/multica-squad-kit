@@ -19,6 +19,7 @@ DIGEST_LENGTH = 12
 ROLE_LINE = re.compile(r"ロール: ([a-z0-9][a-z0-9-]*)")
 APPROVE_LINE = re.compile(rf"教訓の承認: ([0-9a-f]{{{DIGEST_LENGTH}}})")
 REVOKE_LINE = re.compile("教訓の取り消し")
+EVIDENCE_LINK = re.compile(r"\(mention://issue/([0-9a-f-]{36})\)")
 OPENING = "```text"
 FENCE = "```"
 BLANK_LOOKING = frozenset((0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0))
@@ -100,9 +101,11 @@ def read_candidate(task, project):
         reason = "候補の形が違います。ロールの行と、本文 1 行のコードブロックが要ります"
     else:
         reason = refusal(text)
+    evidence = next((line for line in lines[1:] if line.startswith("根拠: ")), "")
     return {"id": task["id"], "task": task["identifier"], "writer": task.get("creator_id"),
             "backlog": task.get("status") == "backlog", "role": role[1] if role else None, "text": text,
-            "digest": digest(project, role[1], text) if reason is None else None, "reason": reason}
+            "digest": digest(project, role[1], text) if reason is None else None, "reason": reason,
+            "evidence": EVIDENCE_LINK.findall(evidence)}
 
 
 def read_candidates(tasks, project):
@@ -110,10 +113,10 @@ def read_candidates(tasks, project):
     return [found for found in (read_candidate(task, project) for task in ordered) if found]
 
 
-def human_actions(comments, humans):
+def human_actions(comments, humans=None):
     actions = []
     for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
-        if comment["author_type"] != "member" or comment["author_id"] not in humans:
+        if comment["author_type"] != "member" or (humans is not None and comment["author_id"] not in humans):
             continue
         lines = (line.rstrip() for line in lines_of(comment.get("content")))
         matches = [APPROVE_LINE.fullmatch(line) or REVOKE_LINE.fullmatch(line) for line in lines if line]
