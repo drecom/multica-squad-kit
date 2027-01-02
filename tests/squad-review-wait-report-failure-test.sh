@@ -49,16 +49,35 @@ for failure in stderr empty long exit3; do
 done
 echo 'PASS report: 決める実行が失敗したときは、標準エラーの最後の行か終了コードを理由にして知らせる'
 
-reset_calls
-build_comments $both >"$test_dir/comments.1.json"
-cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
-build_comments $both $own_record >"$test_dir/comments.json"
-echo 6 >"$test_dir/decide-status"
-printf '別の行\nレビュー前の検証で止めた: 確認するコミットの結果がない（abc123）\n' >"$test_dir/decide-out"
-printf '標準エラーの行\n' >"$test_dir/decide-err"
-bash "$script" report test-issue round "$test_dir/result.md"
-jq -s -e '.[2].body | startswith("[@demo-squad](mention://squad/squad-test) 返事がそろいました。\n次の依頼を決められません: レビュー前の検証で止めた: 確認するコミットの結果がない（abc123）\n\n")' "$test_dir/posted.jsonl" >/dev/null
-echo 'PASS report: 決める実行が終了 6 のときは、標準出力の「レビュー前の検証で止めた:」の行を理由にして知らせる'
+verify_marker='検証の停止: r2 0123456789012345678901234567890123456789'
+verify_reason='レビュー前の検証で止めた: 確認するコミットの結果がない（abc123）'
+for shape in valid long absent multiple malformed; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	echo 6 >"$test_dir/decide-status"
+	case $shape in
+	valid) printf '%s\n%s\n' "$verify_reason" "$verify_marker" ;;
+	long) printf '%s%s\n%s\n' "$verify_reason" "$(printf 'あ%.0s' $(seq 1 400))" "$verify_marker" ;;
+	absent) printf '%s\n' "$verify_reason" ;;
+	multiple) printf '%s\n%s\n%s\n' "$verify_reason" "$verify_marker" "$verify_marker" ;;
+	malformed) printf '%s\n%s\n' "$verify_reason" '検証の停止: r2 abc123' ;;
+	esac >"$test_dir/decide-out"
+	bash "$script" report test-issue round "$test_dir/result.md"
+	body=$(jq -sr '.[2].body' "$test_dir/posted.jsonl")
+	case $shape in
+	valid | long)
+		grep -qxF "$verify_marker" <<<"$body"
+		grep -qxF "$verify_marker" "$test_dir/posted-attachment-3.txt"
+		[[ $shape != long || $body == *'理由は添付を読んでください'* ]] ;;
+	*)
+		[[ $body == *'検証の停止の行を読めない'* ]]
+		! grep -q '^検証の停止:' <<<"$body"
+		! grep -q '^検証の停止:' "$test_dir/posted-attachment-3.txt" ;;
+	esac
+done
+echo 'PASS report: 検証で止まった理由と一意で正しいきっかけ・SHA を本文と添付に残す'
 
 for shape in japanese mixed invalid; do
 	case $shape in
@@ -88,6 +107,28 @@ for shape in japanese mixed invalid; do
 	cmp "$test_dir/body.$shape.C" "$test_dir/body.$shape.en_US.UTF-8"
 done
 echo 'PASS report: 長い理由は添付で全文を届け、C と UTF-8 のロケールで同じ 300 字以内の本文になる'
+
+overlap="重なった診断: squad-review-next diagnose test-issue auto abc auto auto --round round sign same-error '$(printf 'あ%.0s' {1..320})'"
+for shape in short long; do
+	reset_calls
+	build_comments $both >"$test_dir/comments.1.json"
+	cp "$test_dir/comments.1.json" "$test_dir/comments.2.json"
+	build_comments $both $own_record >"$test_dir/comments.json"
+	echo 3 >"$test_dir/decide-status"
+	reason=テスト
+	shown='次の依頼を決められません: テスト'
+	if [[ $shape == long ]]; then
+		reason=$(printf 'あ%.0s' {1..400})
+		shown='次の依頼を決められません。理由は添付を読んでください。'
+	fi
+	printf '次の依頼を決められません: %s\n%s\n返事の一覧:\n- 一覧の行\n' "$reason" "$overlap" >"$test_dir/decide-out"
+	bash "$script" report test-issue round "$test_dir/result.md"
+	jq -s -j '.[2].body' "$test_dir/posted.jsonl" >"$test_dir/body.overlap"
+	[[ $(sed -n 2p "$test_dir/body.overlap") == "$shown" && $(sed -n 3p "$test_dir/body.overlap") == "$overlap" ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認: $(<"$test_dir/body.overlap")" >&2; exit 1; }
+	[[ $(sed -n 2p "$test_dir/posted-attachment-3.txt") == "$overlap" ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+	"$root/common/monitor/squad-card" count - <"$test_dir/body.overlap"
+done
+echo 'PASS report: 重なった診断の行は、理由の次の行と添付にそのまま載り、長い理由でも残る'
 
 reset_calls
 build_comments $both >"$test_dir/comments.1.json"

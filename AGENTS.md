@@ -26,6 +26,13 @@ SquadKit は、Multica のスクワッドをプロジェクトごとに導入・
 
 `setup.sh` が `lib/` を読み、`common/` と `skeleton/` を条件と値で展開します。展開結果を Multica とホストに配置し、VM のスクリプトはゲスト内でセットアップを実行します。外部との接続は `multica`・`gh` などの CLI を使い、テストではスタブに置き換えます。
 
+改善のループは、次の場所に置いています。
+
+- タスクの工程の遷移: 正本は `common/flow.json` です。`scripts/flow.py render` が `manual.md` の図を作り、`scripts/flow.py check` が定義をリーダーの手順や図と照合します
+- 失敗の数えと行き先: `common/monitor/squad-review-next` と `common/monitor/squad-repeat-lib`
+- 監視と教訓: `common/monitor/squad-improve`、`common/monitor/squad-improve-cost-lib`、`common/monitor/squad-lessons`
+- 週次の掃除の指示: `common/autopilots.md`
+
 ## 作業の進め方と守ること
 
 [CONTRIBUTING.md](CONTRIBUTING.md) が、変更の進め方・テスト・配布の正本です。文書の書き方の正本は [STYLE.md](STYLE.md)、用語の正本は [GLOSSARY.md](GLOSSARY.md) です。承認された設計と依頼の範囲で作業し、設計を変える必要があれば実装を止め、スクワッドのロールはリーダーへ返します。人間への確認はリーダーが決めます。

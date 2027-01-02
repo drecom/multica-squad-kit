@@ -176,6 +176,15 @@ installation_runtimes() {
 	done
 }
 
+installation_schedule() {
+	if [[ ${improve_loop:-off} == local ]]; then
+		if host_schedule_loaded "$project_id"; then installation_result '定期実行 改善のループの監視' yes
+		else installation_result '定期実行 改善のループの監視' no '登録されていないか、動いていません。このホストの定期実行の状態を確認して、セットアップを再実行してください。'; fi
+	elif host_schedule_installed "$project_id"; then
+		installation_result '定期実行 改善のループの監視' no '外すはずの定期実行が残っています。セットアップを再実行してください。'
+	fi
+}
+
 verify_project_installation() {
 	local installation_agent_list='[]' installation_agents_read=no installation_squad_list='' installation_squad_creators='{}' installation_other_cache='{}' installation_squad_creator targets
 	setup_installation_rows='[]'
@@ -184,6 +193,7 @@ verify_project_installation() {
 	installation_squad
 	installation_autopilots
 	installation_runtimes
+	installation_schedule
 	targets=$(jq -c '[.[]|select(.status=="要確認")|.name]|unique' <<<"$setup_installation_rows")
 	if [[ $(jq length <<<"$targets") != 0 ]]; then queue_project_issue installation-check "$targets" "$host_owner_id"; fi
 }

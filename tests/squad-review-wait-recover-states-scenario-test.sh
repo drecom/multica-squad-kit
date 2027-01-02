@@ -343,7 +343,7 @@ detail_ask_once() {
 detail_case "$a" round-1 retry-1 ❌ none
 label='11-9 頼み直した最終レビューから、書き済みの元の回に明細を一度だけ頼む'
 detail_ask_once "$a" round-1 retry-1
-printf '確認したコミット: %s\n❌ code: 必須 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 必須: x。影響: 値がずれる\n' "$sha" >"$test_dir/readable.md"
+printf '確認したコミット: %s\n❌ code: 必須 1 件\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 必須: x。影響: 値がずれる\n\n指摘の箇所: 1 x 新しい\n' "$sha" >"$test_dir/readable.md"
 report_as "$a" "$detail_request" R >"$test_dir/report-output" 2>&1 || fail "再報告が失敗: $(<"$test_dir/report-output")"
 [[ $(comment_count '残した ❌ の照合を待つ（') == 1 && ! -s $test_dir/decide-calls ]] || fail '照合待ちの前に次の依頼を決めた'
 jq -e --arg parent "$detail_request" 'any(.[]; .parent_id == $parent and (.content | contains("返事の回: round-1")))' "$test_dir/comments.json" >/dev/null ||

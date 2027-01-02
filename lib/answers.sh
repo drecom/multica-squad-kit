@@ -1,5 +1,11 @@
 state_root=${TEMPLATE_STATE_ROOT:-$HOME/.multica-agent/template/answers}
 
+improve_loop_options='[
+	{"value":"off","label":"使わない"},
+	{"value":"local","label":"使う（このホストで監視する。プロジェクトで 1 台だけ）"},
+	{"value":"remote","label":"使う（監視は別のホスト）"}
+]'
+
 repository_filter='
 def repository_name:
 	if type!="string" then error("リポジトリの URL が文字列ではありません") else ascii_downcase end |
@@ -49,8 +55,9 @@ repository_choices() {
 }
 
 load_answers() {
-	jq -e "$repository_filter"'
+	jq -e --argjson improve_loop_options "$improve_loop_options" "$repository_filter"'
 		if type=="object" and (has("runtimes")|not) then .runtimes=["claude","codex"] else . end |
+		if type=="object" and (has("improve_loop")|not) then .improve_loop="off" else . end |
 		if type=="object" and .schema==1 and
 			all(.server_url,.workspace_id,.workspace_name,.project_name,.project_key,.member_key; type=="string" and length>0) and
 			(.project_id|type=="string") and
@@ -59,6 +66,9 @@ load_answers() {
 			(.member_ids|type=="array" and all(.[]; type=="string" and length>0)) and
 			(.runtimes|type=="array" and length>0 and length==(unique|length) and all(.[]; .=="claude" or .=="codex"))
 		then . else error("保存済みの答えの形が不正です") end |
+		.improve_loop as $mode |
+		if any($improve_loop_options[]; .value==$mode) then . else error("改善のループの答えが不正です") end |
+		if (has("improve_state_dir")|not) or (.improve_state_dir|type=="string" and (.=="" or (startswith("/") and (contains("\n")|not)))) then . else error("監視の状態の置き場の答えが不正です") end |
 		. as $answers |
 		.repositories |
 		if type=="array" and length>0 then . else error("リポジトリの一覧がありません") end |

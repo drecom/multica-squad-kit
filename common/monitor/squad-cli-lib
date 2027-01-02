@@ -406,6 +406,16 @@ squad_cli_contracts() {
             "nullable": true
           },
           {
+            "path": "started_at",
+            "class": "optional",
+            "nullable": true
+          },
+          {
+            "path": "work_dir",
+            "class": "optional",
+            "nullable": true
+          },
+          {
             "path": "attribution.evidence.kind",
             "class": "optional",
             "nullable": true
@@ -443,6 +453,24 @@ squad_cli_contracts() {
         {
           "name": "failure_reason-absent",
           "where": ". | has(\"failure_reason\") | not"
+        },
+        {
+          "name": "started_at-present",
+          "where": "has(\"started_at\")"
+        },
+        {
+          "name": "started_at-absent",
+          "where": "has(\"started_at\") | not",
+          "unavailable": "採取した実行には開始時刻の欄がある。欄のない応答は、契約の最小の応答で確認する。"
+        },
+        {
+          "name": "work_dir-present",
+          "where": "has(\"work_dir\")"
+        },
+        {
+          "name": "work_dir-absent",
+          "where": "has(\"work_dir\") | not",
+          "unavailable": "採取した実行には作業ディレクトリの欄がある。欄がない場合は PR 作成前の診断のテストで確認する。"
         },
         {
           "name": "attribution.evidence.kind-absent",
@@ -1544,6 +1572,15 @@ squad_cli_contracts() {
           "where": ".__typename == \"CheckRun\""
         },
         {
+          "name": "detailsUrl-present",
+          "where": "has(\"detailsUrl\")"
+        },
+        {
+          "name": "detailsUrl-absent",
+          "where": "has(\"detailsUrl\") | not",
+          "unavailable": "採取したチェックには明細の URL の欄がある。欄がない場合は契約の最小の応答で確認する。"
+        },
+        {
           "name": "StatusContext",
           "where": ".__typename == \"StatusContext\"",
           "unavailable": "このリポジトリの CI は commit status を使わない。欄は設計文書の GitHub GraphQL スキーマに基づく。"
@@ -1582,6 +1619,11 @@ squad_cli_contracts() {
             "class": "conditional",
             "nullable": true,
             "when": ".__typename == \"CheckRun\""
+          },
+          {
+            "path": "detailsUrl",
+            "class": "optional",
+            "nullable": true
           },
           {
             "path": "context",
@@ -3162,6 +3204,212 @@ squad_cli_reply_send() {
 	return "$status"
 }
 
+ci_failures() {
+	jq '[.[]
+		| select((.__typename == "CheckRun" and .status == "COMPLETED" and (.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "STARTUP_FAILURE"))
+			or (.__typename == "StatusContext" and (.state == "FAILURE" or .state == "ERROR")))
+		| if .__typename == "CheckRun" then
+			(if .workflowName != "" then .workflowName + " / " else "" end) + .name
+		  else .context end] | unique' <<<"$1"
+}
+
+ci_successes() {
+	jq '[.[]
+		| {name: (if .__typename == "CheckRun" then
+				(if .workflowName != "" then .workflowName + " / " else "" end) + .name
+			  else .context end),
+			ok: (if .__typename == "CheckRun" then .status == "COMPLETED" and .conclusion == "SUCCESS" else .state == "SUCCESS" end)}]
+		| group_by(.name) | map(select(all(.[]; .ok)) | .[0].name)' <<<"$1"
+}
+
+read -r -d '' CI_TEST_DETAILS_PY <<'CITESTDETAILSPY' || true
+import calendar
+import datetime
+from decimal import Decimal
+import json
+import re
+import subprocess
+import sys
+
+FAILURES = {"failure", "timed_out", "startup_failure"}
+TEST_STEP = re.compile(r"(?:(?:unit|integration|e2e|smoke) |run (?:[\w.-]+ )?)?tests?(?: suite)?", re.IGNORECASE)
+SUITE_PASS = re.compile(r"==== PASS (\S+)（[0-9]+ 秒）")
+SUITE_FAIL = re.compile(r"FAIL suite: ([1-9][0-9]*) 本が失敗: (.+)")
+BAD_NAME = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]|mention://|返事の回:", re.IGNORECASE)
+STAMP = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)")
+
+
+def stamp(value):
+    if not isinstance(value, str) or not (match := STAMP.fullmatch(value)):
+        return None
+    try:
+        whole = datetime.datetime.fromisoformat(match[1] + match[3].replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return Decimal(calendar.timegm(whole.utctimetuple())) + Decimal(match[2] or "0")
+
+
+def test_name(value):
+    name = value.removeprefix("./")
+    return name if name and name.strip() == name and not BAD_NAME.search(name) else None
+
+
+def read_gh(*args):
+    return subprocess.run(["gh", *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          stdin=subprocess.DEVNULL, encoding="utf-8", timeout=45).stdout
+
+
+def test_steps(job):
+    steps = job.get("steps")
+    if not isinstance(steps, list) or any(
+        not isinstance(step, dict) or not isinstance(step.get("name"), str) or type(step.get("number")) is not int
+        or not isinstance(step.get("status"), str)
+        or (step.get("conclusion") is not None and not isinstance(step["conclusion"], str))
+        for step in steps
+    ) or len({step["number"] for step in steps}) != len(steps):
+        return None
+    return steps
+
+
+def step_logs(job_name, steps, log):
+    named, intervals = {}, []
+    precise = True
+    for step in steps:
+        named.setdefault(step["name"], []).append(step["number"])
+        start, end = stamp(step.get("started_at")), stamp(step.get("completed_at"))
+        if start is not None and end is not None and start <= end:
+            intervals.append((start, end, step["number"]))
+        elif step.get("conclusion") != "skipped":
+            precise = False
+    lines = {}
+    for line in log.split("\n"):
+        parts = line.split("\t", 2)
+        if len(parts) != 3 or parts[0] != job_name:
+            continue
+        step_name = parts[1]
+        prefix, sep, message = parts[2].removesuffix("\r").partition(" ")
+        time = stamp(prefix)
+        if not sep or time is None:
+            continue
+        matches = named.get(step_name, [])
+        if step_name == "UNKNOWN STEP" and precise:
+            matches = [number for start, end, number in intervals if start <= time <= end]
+        if len(matches) == 1:
+            lines.setdefault(matches[0], []).append(message)
+    return lines
+
+
+def step_results(lines, conclusion):
+    passed, explicit_passed, explicit_failed, summaries = set(), set(), set(), []
+    for line in lines:
+        if match := SUITE_PASS.fullmatch(line):
+            if name := test_name(match[1]):
+                passed.add(name)
+        elif line.startswith("FAIL suite:"):
+            summaries.append(SUITE_FAIL.fullmatch(line))
+        elif line.startswith("通ったテスト: "):
+            if name := test_name(line.removeprefix("通ったテスト: ")):
+                explicit_passed.add(name)
+        elif line.startswith("失敗したテスト: "):
+            if name := test_name(line.removeprefix("失敗したテスト: ")):
+                explicit_failed.add(name)
+    failed = set()
+    if summaries:
+        if len(summaries) != 1 or not (summary := summaries[0]):
+            return set(), set()
+        names = [test_name(value) for value in summary[2].split(" ")]
+        if None in names or len(names) != len(set(names)) or str(len(names)) != summary[1]:
+            return set(), set()
+        failed.update(names)
+    elif conclusion == "success" or not passed:
+        passed.update(explicit_passed)
+        failed = explicit_failed
+    if conclusion in FAILURES and not failed:
+        return set(), set()
+    return passed, failed
+
+
+def job_results(check, match):
+    run_id, job_id = map(int, match.groups())
+    job = json.loads(read_gh("api", f"repos/{repo}/actions/jobs/{job_id}"))
+    if not isinstance(job, dict) or any(job.get(key) != value for key, value in {
+        "id": job_id, "run_id": run_id, "head_sha": head, "name": check["name"],
+        "workflow_name": check["workflowName"], "status": "completed", "conclusion": check["conclusion"].lower(),
+    }.items()) or type(job.get("run_attempt")) is not int or job["run_attempt"] < 1:
+        return None
+    steps = test_steps(job)
+    if steps is None:
+        return None
+    wanted = [step for step in steps if TEST_STEP.fullmatch(step["name"]) and step.get("status") == "completed"
+              and step.get("conclusion") in FAILURES | {"success"}]
+    if not wanted:
+        return None
+    lines = step_logs(job["name"], steps, read_gh("run", "view", "--job", str(job_id), "--log", "-R", repo))
+    passed, failed, explained = set(), set(), set()
+    for step in wanted:
+        ok, bad = step_results(lines.get(step["number"], ()), step["conclusion"])
+        passed.update(ok)
+        failed.update(bad)
+        if bad:
+            explained.add(step["number"])
+    broken = {step["number"] for step in steps if step.get("conclusion") in FAILURES}
+    return passed, failed, bool(broken) and broken <= explained
+
+
+repo = sys.argv[1]
+snapshot = json.load(sys.stdin)
+head = snapshot["headRefOid"]
+if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[0-9a-f]{40}", head):
+    sys.exit(1)
+job_url = re.compile(
+    r"https://github\.com/" + re.escape(repo) + r"/actions/runs/([1-9][0-9]{0,19})/job/([1-9][0-9]{0,19})",
+    re.IGNORECASE | re.ASCII,
+)
+passed, failed, covered, fallback, links = set(), set(), set(), set(), set()
+reasons = set()
+requested = False
+for check in snapshot["statusCheckRollup"]:
+    if check.get("__typename") == "StatusContext" and check.get("state") in {"FAILURE", "ERROR"}:
+        fallback.add(check["context"])
+        reasons.add("チェックに Actions のジョブがない")
+    if check.get("__typename") != "CheckRun" or check.get("status") != "COMPLETED":
+        continue
+    conclusion = check.get("conclusion")
+    if conclusion not in {"SUCCESS", "FAILURE", "TIMED_OUT", "STARTUP_FAILURE"}:
+        continue
+    name = " / ".join(filter(None, (check["workflowName"], check["name"])))
+    url = check.get("detailsUrl")
+    result = None
+    reason = "チェックに同じリポジトリのジョブ URL がない"
+    if isinstance(url, str) and (match := job_url.fullmatch(url)):
+        requested = True
+        reason = "ジョブ・試行・ステップの明細を取得または照合できない"
+        try:
+            result = job_results(check, match)
+        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
+            pass
+    if result is not None:
+        ok, bad, complete = result
+        passed.update(ok)
+        failed.update(bad)
+        if ok or bad:
+            links.add(url)
+        if complete:
+            covered.add(name)
+            continue
+        reason = "テスト名を確定できない失敗ステップがある"
+    if conclusion != "SUCCESS":
+        fallback.add(name)
+        reasons.add(reason)
+
+print(json.dumps({"passed": sorted(passed - failed), "failed": sorted(failed), "covered": sorted(covered - fallback),
+                  "links": sorted(links), "reasons": sorted(reasons), "requested": requested}, ensure_ascii=False))
+CITESTDETAILSPY
+
+ci_test_details() {
+	GH_HOST=github.com python3 -I -c "$CI_TEST_DETAILS_PY" "$1" <<<"$2"
+}
+
 squad_cli_squad_for_leader() {
 	local leader=$1 squads matches count
 	squads=$(squad_cli_read squad-list) || return 1
@@ -3226,6 +3474,7 @@ squad_cli_squad_for_round() {
 
 read -r -d '' SQUAD_CLI_REVIEW_RESULT_PY <<'SQUADCLIREVIEWRESULTPY' || true
 import re
+import unicodedata
 
 
 def review_result_field(lines, prefix):
@@ -3287,6 +3536,27 @@ def parse_result(lines, wanted_round):
 def review_result_matches_commit(result, commit):
     token = hex_token(result["commit"])
     return token is not None and (commit or "").lower().startswith(token.lower())
+
+
+ZIP_TARGET = re.compile(r"(.+) ([0-9a-fA-F]{64})")
+
+
+def zip_target(value):
+    found = ZIP_TARGET.fullmatch(value or "")
+    if not found:
+        return None
+    name = found.group(1)
+    if name != name.strip() or name in (".", "..") or any(mark in name for mark in "/:\\") \
+            or any(unicodedata.category(char)[0] == "C" or char in "\u2028\u2029" for char in name):
+        return None
+    return name, found.group(2).lower()
+
+
+def review_result_matches_target(result, target):
+    pair = zip_target(target)
+    if pair:
+        return zip_target(result["commit"]) == pair
+    return review_result_matches_commit(result, target)
 
 
 def gap_note(gaps):
@@ -4213,9 +4483,11 @@ FIXED_LINE_HEADS = (
     "レビューの回:", "頼む範囲:", "振り分け:", "前の結果:", "代わりのロール:", "診断の依頼:", "見る範囲:", "軽微の判定の範囲:", "軽微の判定:", "最終レビューの省略:", "頼み直さない観点:", "頼み直さなかった観点:",
     "コミットが合わず頼み直すロール:", "修正の依頼:", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:",
     "返事の待ち:", "返事の回:", "手戻りの見直し:", "設計の変更:", "フロー:", "紐付けの失敗:", "確認したコミット:",
-    "レビュー前の検証:", "設計への指摘:", "確認の範囲:", "重要のマーク:", "指摘の一覧:", "未実行:", "設計の確認:", "承認した設計の版:",
+    "レビュー前の検証:", "検証の停止:", "検証のやり直し:", "設計への指摘:", "確認の範囲:", "重要のマーク:", "指摘の一覧:", "指摘の箇所:", "未実行:", "設計の確認:", "承認した設計の版:",
     "設計への指摘のまとめ:", "設計への指摘の扱い:", "残す指摘:", "残した ❌:", "条件の版:", "条件の変更:",
-    "組み直し:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
+    "同じ誤り:", "同じ箇所:", "直す失敗:", "数え直し:", "診断の数え直し:", "記録の欠け:", "数えなかった回:", "種類単位の対応:",
+    "失敗したテスト:", "通ったテスト:",
+    "戻す差:", "組み直し:", "組み直しの記録:", "重なった診断:", "診断のきっかけ:", "数えない行:", "数えない行の知らせ:", "保存した結果:", "読めない制御記録:", "読めない制御記録の知らせ:", "レビュー結果の再報告:",
 )
 CONTAINER_MARK = re.compile(r"[>#|]|[-*+]|[0-9]{1,9}[.)]|\[\^[^\s\]]+\]:")
 
@@ -4386,6 +4658,32 @@ def review_finding_item(row, state):
         return None, state
     text = tidy(row[2:])
     return (None if text.startswith("<") else text), state
+
+
+def read_findings(rows):
+    items, dropped, state = [], 0, None
+    for row in rows:
+        row = row.rstrip()
+        if not FINDING_ITEM.match(row):
+            break
+        text, state = review_finding_item(row, state)
+        if text is None:
+            dropped += 1
+        elif text:
+            items.append(text)
+    return items, dropped
+
+
+FINDING_NUMBER = re.compile(r"([0-9]+)[.．][ \t]*(.+)")
+CATEGORY_HEAD = re.compile(r"(修正対象|必須|高|中|記録のみ|推奨|低)(?:（[^（）]*）|\([^()]*\))?[:：]")
+RECORD_ONLY_WORDS = ("記録のみ", "推奨", "低")
+PLACE_HEAD = "指摘の箇所:"
+PLACE_LINE = re.compile(r"指摘の箇所:[ \t]*([0-9]+)[ \t]+([^\s:]+(?::\S(?:.*?\S)?)?)[ \t]+(?:新しい|(?:同じ|入力違い)[ \t]+([^\s#]+)#([0-9]+))")
+
+
+def record_only(text, mark):
+    found = CATEGORY_HEAD.match(text)
+    return found[1] in RECORD_ONLY_WORDS if found else mark == "warn"
 MARKUPPY
 
 read -r -d '' SQUAD_CLI_CONTROL_PY <<'SQUADCLICONTROLPY' || true
@@ -4418,7 +4716,7 @@ SAVED_RESULT = "保存した結果:"
 RESULT_HEADS = ("確認したコミット:", "設計への指摘:", "重要のマーク:", "指摘の一覧:")
 MAX_HOPS = 10
 KINDS = ("コミットが合わず頼み直すロール:", "修正の依頼:", "見直しの種類: 最終レビュー", "マージの依頼:", "使用率の待ち:", "マージの前の CI の待ち:")
-WRITTEN = {"retry", "fix", "final", "merge", "human"}
+WRITTEN = {"retry", "fix", "final", "merge", "human", "diagnosis"}
 STAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*(Z|[+-]\d\d(?::?\d\d)?)?$")
 
 
@@ -4643,6 +4941,71 @@ def waited(i):
     return list(substitutions(i)[0])
 
 
+def listed_numbers(body, placed, numbers):
+    heads = [(number, found) for number, line in zip(numbers, placed) if (found := FINDING_HEAD.fullmatch(line))]
+    if len(heads) != 1:
+        return {}
+    texts, _ = read_findings(split_comment_lines(body)[heads[0][0]:])
+    return {int(found[1]): found[2] for text in texts if (found := FINDING_NUMBER.fullmatch(text))}
+
+
+def place_names(lines):
+    names = {}
+    for line in lines:
+        found = PLACE_LINE.fullmatch(line)
+        if found:
+            names.setdefault(int(found[1]), found[2])
+    return names
+
+
+def reference_problem(ref, number, name):
+    info = parsed.get(ref)
+    if info is None:
+        return f"参照先 {ref} がこのタスクのコメントにない"
+    if not report_author(ref) or parse_result(info["placed"], field(ref, RESULT)) is None:
+        return f"参照先 {ref} がレビューの結果でない"
+    if number not in listed_numbers(contents[ref], info["placed"], info["numbers"]):
+        return f"参照先 {ref} に番号 {number} の指摘がない"
+    before = place_names(info["placed"]).get(number)
+    if before is not None and before != name:
+        return f"参照先 {ref}#{number} の箇所は {before}。同じ名前で書く"
+    return None
+
+
+def place_problems(request, body):
+    if request not in parsed or round_kind(request) == "diagnosis" or (field(request, "見直しの種類:") or "").startswith("設計の見直し"):
+        return []
+    placed, numbers, uncounted, _ = parse(body)
+    found_mark = mark_line(placed)
+    if found_mark is None or is_unexecuted(placed):
+        return []
+    mark = {"❌": "ng", "✅": "ok"}.get(found_mark.group(1), "warn")
+    listed = {} if mark == "ok" else listed_numbers(body, placed, numbers)
+    required = [number for number, text in listed.items() if not record_only(text, mark)]
+    problems, written = [], []
+    for line in placed:
+        if not line.startswith(PLACE_HEAD):
+            continue
+        found = PLACE_LINE.fullmatch(line)
+        if not found:
+            problems.append(f"形が違う行: {line}")
+            continue
+        number, name = int(found[1]), found[2]
+        written.append(number)
+        if number not in required:
+            problems.append(f"番号 {number} は修正の対象の指摘でない")
+        elif found[3] is not None:
+            problem = reference_problem(found[3], int(found[4]), name)
+            if problem:
+                problems.append(f"番号 {number}: {problem}")
+    problems += [f"番号 {number} の行が 2 つ以上ある" for number in sorted(set(written)) if written.count(number) > 1]
+    missing = [number for number in required if number not in written]
+    if missing:
+        problems += [f"{u[0]} 行目の行は数えない（{u[1]}）。前に空の行を置く" for u in uncounted if u[3] == PLACE_HEAD]
+        problems += [f"番号 {number} の行がない" for number in missing]
+    return problems
+
+
 def round_kind(i):
     value = field(i, "見直しの種類:")
     if value is not None:
@@ -4654,6 +5017,8 @@ def round_kind(i):
             return "diagnosis"
         return "unknown"
     if has(i, "観点:") or has(i, "コミットが合わず頼み直すロール:"):
+        return "review"
+    if zip_target(field(i, "確認するコミット:")) and field(i, "対象の PR:") is None and control_kind(i) is None:
         return "review"
     return "unknown"
 
@@ -4672,6 +5037,8 @@ def control_kind(i):
         return "human" if any("24 時間を超える" in line for line in usage) else "usage"
     if has(i, "マージの前の CI の待ち:"):
         return "ci"
+    if has(i, "診断の依頼:"):
+        return "diagnosis"
     return None
 
 
@@ -4738,8 +5105,8 @@ def recognize_now(i):
     if pid is None:
         return False, "作者がリーダーでなく、前の回: の行が" + ("読めない" if present else "ない"), 0
     ctl = control(i)
-    if ctl["kind"] not in ("retry", "final") or ctl.get("role") != "decide":
-        return False, ctl["reason"] or "頼み直しか最終レビューの依頼の制御記録でない", 0
+    if ctl["kind"] not in ("retry", "final", "diagnosis") or ctl.get("role") != "decide":
+        return False, ctl["reason"] or "頼み直しか最終レビューか診断の依頼の制御記録でない", 0
     hops = recognize(pid)[2] + 1
     if hops > MAX_HOPS:
         return False, f"前の回を {MAX_HOPS} 回までにたどりきれない", hops
@@ -4774,7 +5141,7 @@ def control_now(i):
     ok, why, _ = recognize(pid)
     if not ok:
         return no(f"指す回を認められない（{why}）")
-    if round_kind(pid) not in ("review", "final"):
+    if round_kind(pid) not in ("review", "final") and not (kind == "retry" and round_kind(pid) == "design"):
         return no("指す回がレビューと E2E の回でも最終レビューの回でもない")
     if data_i["author"] in leaders:
         return {"kind": kind, "prev": pid, "role": "leader", "reason": ""}
@@ -4784,6 +5151,17 @@ def control_now(i):
     if pos[i] <= pos[role[1]]:
         return no("決める記録より後に書かれていない")
     return {"kind": kind, "prev": pid, "role": "decide", "reason": ""}
+
+
+def decided_prev(i):
+    info = parsed[i]
+    pid, _ = prev_of(i)
+    if not info["agent"] or is_result(i) or pid not in parsed or pos[i] <= pos[pid]:
+        return None
+    if not recognize(pid)[0] or round_kind(pid) not in ("review", "final"):
+        return None
+    role = decide_role(pid, i)
+    return pid if role and role[0] == info["author"] and pos[i] > pos[role[1]] else None
 
 
 def final_check(i, hops=0):
@@ -5050,9 +5428,10 @@ def epoch_of(i, round_id):
     return lines[-1][len(EPOCH):].strip() if lines else round_id
 
 
-def reply_entries(r):
+def reply_entries(r, before=None):
     entries = []
-    after = [j for j in sequence if pos[j] > pos[r] and parsed[j]["agent"]]
+    end = pos[before] if before is not None else len(sequence)
+    after = [j for j in sequence[pos[r] + 1:end] if parsed[j]["agent"]]
     for role in waited(r):
         written = [j for j in after if parsed[j]["author"] == role]
         results = [j for j in written if field(j, RESULT) == r]
@@ -5077,6 +5456,46 @@ def reply_entries(r):
         else:
             entry.update(state="read", mark=result["mark"], commit=result["commit"])
     return entries
+
+
+def automatic_fix_returns():
+    last_review = next((
+        pos[i] for i in reversed(sequence)
+        if parsed[i]["author"] in leaders and round_kind(i) == "review"
+        and control_kind(i) != "retry" and recognize(i)[0]
+    ), -1)
+    pending, uncounted = [], []
+
+    def reject(i, reason):
+        number = next(n for n, text in zip(parsed[i]["numbers"], parsed[i]["placed"]) if text.startswith("修正の依頼:"))
+        uncounted.append({"id": i, "line": number, "reason": reason, "kind": "record"})
+
+    for i in sequence[last_review + 1:]:
+        if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", i):
+            continue
+        if parsed[i]["author"] in leaders and parsed[i]["agent"]:
+            continue
+        number = re.fullmatch(r"([1-9][0-9]*) 回目", field(i, "修正の依頼:") or "")
+        if number is None:
+            continue
+        roles = re.fullmatch(
+            r"([a-zA-Z0-9_-]+(?:、[a-zA-Z0-9_-]+)*)(?:（結果は、この回の返事のコメントと PR のコメントにある）)?",
+            field(i, "直す指摘:") or "",
+        )
+        if roles is None:
+            continue
+        ctl = control(i)
+        if (ctl["kind"], ctl.get("role")) != ("fix", "decide"):
+            reject(i, ctl["reason"] or "自動の修正の依頼の制御記録でない")
+            continue
+        r = ctl["prev"]
+        commit = field(r, "確認するコミット:")
+        replies = reply_entries(r, before=i)
+        if not replies or any(entry["state"] != "read" or not review_result_matches_commit(entry, commit) for entry in replies):
+            reject(i, "自動の修正の依頼より前に、確認するコミットが合う返事がそろっていない")
+            continue
+        pending.append({"comment": i, "roles": roles[1], "number": number[1]})
+    return {"pending": pending, "uncounted": uncounted}
 
 
 def latest_round():
@@ -5277,7 +5696,9 @@ def flow_is_short():
     return short
 
 
-if mode == "origin":
+if mode == "fix_returns":
+    emit(automatic_fix_returns())
+elif mode == "origin":
     found_origin = final_origin() if principals is not None else None
     emit({"origin": found_origin["commit"] if found_origin else None, "short_path": flow_is_short()})
 elif mode == "analyze":
@@ -5285,7 +5706,7 @@ elif mode == "analyze":
     keeps = list(keep_records())
     rework_reviewed = False
     for i in sequence:
-        if parsed[i]["agent"] and parsed[i]["author"] in leaders and has(i, "手戻りの見直し:"):
+        if parsed[i]["agent"] and has(i, "手戻りの見直し:") and (parsed[i]["author"] in leaders or control(i)["kind"] == "diagnosis"):
             rework_reviewed = True
         if parsed[i]["agent"] and parsed[i]["author"] in leaders:
             kinds = sorted({m.group(1) for m in map(BUNDLE_LINE.fullmatch, parsed[i]["placed"]) if m})
@@ -5324,6 +5745,8 @@ elif mode == "analyze":
         records = [{"id": j, "mention": mentions_outside_code(contents[j])} for j in sequence if control_line_numbers(j, target, decider)]
     emit({
         "rounds": rounds, "controls": controls, "finals": finals,
+        "order": sequence,
+        "decided": {i: pid for i in sequence if (pid := decided_prev(i)) is not None},
         "rework_reviewed": rework_reviewed,
         "short_path": flow_is_short(),
         "origin": final_origin() if principals is not None else None,
@@ -5334,6 +5757,7 @@ elif mode == "analyze":
         "fixed_heads": list(FIXED_LINE_HEADS),
         "bundles": bundles,
         "handlings": handlings,
+        **({"fix_returns": automatic_fix_returns()} if args[1:] == ["fix-returns"] else {}),
     })
 elif mode == "description_lines":
     emit([[number, text] for number, text in read_lines(data.get("description") or "")[0]])
@@ -5707,6 +6131,12 @@ elif mode == "check_report":
         print("欠けた行: " + "、".join(gaps))
         sys.exit(1)
     print("ok")
+elif mode == "check_places":
+    problems = place_problems(args[0], data["body"])
+    if problems:
+        print("\n".join(problems))
+        sys.exit(1)
+    print("ok")
 elif mode == "check_design_read":
     request, role = args
     placed, _, _, _ = parse(data["body"])
@@ -5734,7 +6164,7 @@ else:
     print("mode が不正", file=sys.stderr)
     sys.exit(1)
 SQUADCLICONTROLPY
-SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
+SQUAD_CLI_CONTROL_PY="$SQUAD_CLI_COMMENT_LEAF_PY"$'\n'"$SQUAD_CLI_REVIEW_MARKUP_PY"$'\n'"$SQUAD_CLI_REVIEW_RESULT_PY"$'\n'"$SQUAD_CLI_CONTROL_PY"
 
 squad_cli_control() {
 	if [[ $1 == check_report ]]; then
@@ -5880,6 +6310,15 @@ squad_cli_scope() {
 		--arg diagnose "$SQUAD_READ_RANGE_DIAGNOSE" --arg recheck "$SQUAD_READ_RANGE_DESIGN_RECHECK" \
 		'{comments: ., leaders: $leaders, principals: null, viewpoints: $viewpoints, ranges: {review: [$review, $rereview], final: [$final], design: [$design, $both], design_recheck: $recheck, diagnosis: [$diagnose]}}' <<<"$comments" \
 		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" scope "$request" "$role"
+}
+
+squad_cli_check_places() {
+	local comments=$1 leaders=$2 request=$3
+	local viewpoints=${SQUAD_CLI_VIEWPOINTS:-}
+	[[ -n $viewpoints ]] || viewpoints=$(squad_cli_viewpoints_of_comments "$comments") || return 1
+	jq -Rs --slurpfile comments <(printf '%s' "$comments") --argjson leaders "$leaders" --argjson viewpoints "$viewpoints" \
+		'{body: ., comments: $comments[0], leaders: $leaders, principals: null, viewpoints: $viewpoints}' \
+		| python3 -I -c "$SQUAD_CLI_CONTROL_PY" check_places "$request"
 }
 
 squad_cli_check_design_read() {

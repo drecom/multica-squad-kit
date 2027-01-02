@@ -7,15 +7,18 @@ from pathlib import Path
 LIST_KEYS = {"issues": list, "has_more": bool}
 SEARCH_KEYS = {"issues": list}
 ISSUE_KEYS = {"id": str, "identifier": str, "title": str, "status": str, "project_id": str, "metadata": dict,
-              "created_at": str, "updated_at": str, "creator_id": str, "description": str,
-              "assignee_id": (str, type(None))}
+              "created_at": str, "updated_at": str, "creator_id": str, "creator_type": str, "description": str,
+              "assignee_id": (str, type(None)), "description_revision": int}
 COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "content": str, "created_at": str,
                 "attachments": list}
 ATTACHMENT_KEYS = {"id": str, "filename": str}
 SKILL_KEYS = {"id": str, "name": str, "content": str, "files": list}
 SKILL_FILE_KEYS = {"path": str, "content": str}
-SQUAD_KEYS = {"id": str, "leader_id": str}
+SQUAD_KEYS = {"id": str, "name": str, "leader_id": str}
+AGENT_KEYS = {"id": str, "name": str, "archived_at": (str, type(None))}
 MEMBER_KEYS = {"member_id": str, "member_type": str, "role": str}
+AUTOPILOT_KEYS = {"id": str, "title": str, "project_id": str, "status": str, "assignee_type": str,
+                  "assignee_id": str}
 RUN_KEYS = {"id": str, "agent_id": str, "status": str, "created_at": str}
 
 
@@ -60,8 +63,15 @@ def check(shape, body):
         require(body, SQUAD_KEYS, shape)
     elif shape == "squad-members":
         check_list(shape, body, MEMBER_KEYS)
-    elif shape == "agent-tasks":
+    elif shape == "agent-get":
+        require(body, AGENT_KEYS, shape)
+    elif shape in ("agent-tasks", "issue-runs"):
         check_list(shape, body, RUN_KEYS)
+    elif shape == "agent-list":
+        check_list(shape, body, AGENT_KEYS)
+    elif shape == "autopilot-list":
+        require(body, {"autopilots": list, "total": int}, shape)
+        check_list(shape, body["autopilots"], AUTOPILOT_KEYS)
     else:
         raise ValueError(f"unknown improve fixture shape: {shape}")
 
@@ -126,7 +136,8 @@ def list_issues(world, args):
         issues.append(issue)
     issues.sort(key=lambda issue: (issue["created_at"], issue["id"]))
     size, offset = min(int(option(args, "--limit")), world.get("page_cap", 100)), int(option(args, "--offset") or 0)
-    page = issues[offset:offset + size]
+    page = [{name: value for name, value in issue.items() if name != "description_revision"}
+            for issue in issues[offset:offset + size]]
     emit("issue-list", {"issues": page, "has_more": offset + size < len(issues), "limit": size,
                         "offset": offset, "total": len(issues)})
 
@@ -142,12 +153,26 @@ def create_issue(world, args):
     path = option(args, "--description-file")
     if path is not None and "--allow-external-file" not in args:
         fail("--allow-external-file が要ります", 2)
+    description = Path(path).read_text(encoding="utf-8") if path is not None else ""
+    by_agent = description.startswith(("改善のループ: 教訓の候補 ", "改善のループ: 記録 ", "改善のループ: 報告 "))
+    if "--allow-duplicate" not in args and any(
+            issue["title"] == option(args, "--title") and issue["project_id"] == option(args, "--project")
+            and issue["status"] not in ("done", "cancelled") for issue in world["issues"].values()):
+        fail("同じタイトルのタスクがあります", 1)
     issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
              "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
-             "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"],
-             "description": Path(path).read_text(encoding="utf-8") if path is not None else "", "assignee_id": None}
+             "created_at": new_time(world), "updated_at": new_time(world),
+             "creator_id": world["caller" if by_agent else "watcher"], "creator_type": "agent" if by_agent else "member",
+             "description": description, "assignee_id": option(args, "--assignee-id"), "description_revision": 0}
     world["issues"][issue["id"]] = issue
     emit("issue-get", issue)
+    effect = world.get("after_create") if issue["title"].startswith("改善: ") else None
+    if effect == "move":
+        issue["project_id"] = world["moved_to"]
+    elif effect == "lose":
+        del world["issues"][issue["id"]]
+    elif effect == "move-after-get":
+        world.setdefault("move_after_get", {})[issue["id"]] = world["moved_to"]
 
 
 def search_issues(world, args):
@@ -160,12 +185,19 @@ def search_issues(world, args):
 
 def add_comment(world, args):
     issue = world["issues"].get(args[3]) or fail("タスクがありません")
-    path = Path(option(args, "--attachment"))
-    attachment = new_id(world)
-    world["attachments"][attachment] = {"name": path.name, "text": path.read_text(encoding="utf-8")}
-    comment = {"id": new_id(world), "author_id": world["watcher"], "author_type": "member",
-               "content": option(args, "--content"), "created_at": new_time(world), "parent_id": None,
-               "attachments": [{"id": attachment, "filename": path.name}]}
+    author, author_type, content, attachments = world["watcher"], "member", option(args, "--content"), []
+    if "--content-file" in args:
+        if "--allow-external-file" not in args:
+            fail("--allow-external-file が要ります", 2)
+        author, author_type = world["caller"], "agent"
+        content = Path(option(args, "--content-file")).read_text(encoding="utf-8")
+    if "--attachment" in args:
+        path = Path(option(args, "--attachment"))
+        attachment = new_id(world)
+        world["attachments"][attachment] = {"name": path.name, "text": path.read_text(encoding="utf-8")}
+        attachments = [{"id": attachment, "filename": path.name}]
+    comment = {"id": new_id(world), "author_id": author, "author_type": author_type, "content": content,
+               "created_at": new_time(world), "parent_id": None, "attachments": attachments}
     world["comments"].setdefault(issue["id"], []).append(comment)
     emit("comment", comment)
 
@@ -175,12 +207,25 @@ def answer(world, args):
         emit("squad-get", world["squad"])
     elif args[:3] == ["squad", "member", "list"]:
         emit("squad-members", world["members"])
+    elif args[:2] == ["autopilot", "list"]:
+        refuse(world, "autopilot-list")
+        emit("autopilot-list", {"autopilots": world["autopilots"], "total": len(world["autopilots"])})
+    elif args[:2] == ["agent", "get"]:
+        emit("agent-get", world["agents"].get(args[2]) or fail("エージェントがありません"))
     elif args[:2] == ["agent", "tasks"]:
         list_runs(world, args[2], args)
+    elif args[:2] == ["agent", "list"]:
+        if "--include-archived" not in args:
+            fail("--include-archived が要ります", 2)
+        emit("agent-list", list(world["agents"].values()))
+    elif args[:2] == ["issue", "runs"]:
+        emit("issue-runs", world["issue_runs"].get(args[2], []))
     elif args[:2] == ["issue", "list"]:
         list_issues(world, args)
     elif args[:2] == ["issue", "get"]:
         emit("issue-get", world["issues"].get(args[2]) or fail("タスクがありません"))
+        if args[2] in world.get("move_after_get", {}):
+            world["issues"][args[2]]["project_id"] = world["move_after_get"][args[2]]
     elif args[:2] == ["issue", "create"]:
         create_issue(world, args)
     elif args[:3] == ["issue", "metadata", "set"]:
@@ -232,10 +277,12 @@ def run(work, action, *spec):
         file, *args = spec
         world = json.loads(Path(file).read_text(encoding="utf-8"))
         refuse(world, "gh")
-        if args[:2] != ["pr", "view"] or not args[2].isdigit() or args[3:] != [
-                "--repo", world["repository"], "--json", "number,title,state"]:
+        repositories = world.get("repositories", [world["repository"]])
+        if (args[:2] != ["pr", "view"] or not args[2].isdigit() or args[3] != "--repo" or args[4] not in repositories
+                or args[5:] != ["--json", "number,title,state"]):
             fail(f"想定していない gh の呼び出し: {' '.join(args)}", 2)
-        found = next((pull for pull in world.get("pulls", []) if pull["number"] == int(args[2])), None)
+        found = next((pull for pull in world.get("pulls", []) if pull["number"] == int(args[2])
+                      and pull.get("repository", world["repository"]) == args[4]), None)
         if found is None:
             fail("PR がありません")
         print(json.dumps(found, ensure_ascii=False))

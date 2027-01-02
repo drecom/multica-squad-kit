@@ -26,7 +26,8 @@ template_filter() {
 		if type=="array" and length>0 and all(.[]; .=="claude" or .=="codex")
 		then map("runtime-"+.) | join(" ") else error("使うランタイムが不正です") end
 	' <<<"${runtimes:-[\"claude\",\"codex\"]}") || return 1
-	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex" -v lenient="${3-}" '
+	[[ ${improve_loop:-off} != local ]] || runtime_flags+=' improve-loop'
+	awk -v enabled="$1 $runtime_flags" -v known="$template_roles runtime-claude runtime-codex improve-loop" -v lenient="${3-}" '
 		function fail(message) {print FILENAME ":" FNR ": " message > "/dev/stderr"; bad=1; exit 1}
 		BEGIN {
 			n=split(known, keys, " "); for(i=1;i<=n;i++) valid[keys[i]]=1

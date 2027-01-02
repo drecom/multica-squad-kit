@@ -95,7 +95,7 @@ grep -qF '✔ 共通のラベルとスキル' "$test_dir/err"
 grep -q 'https://example.test|ws-a|project list' "$TEST_CALLS"
 echo 'PASS setup: 確認後だけ答えを保存し、選んだ ws・repo と人間の user_id、ランタイムのロールを使う'
 cp "$saved" "$test_dir/previous"
-printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 run
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: ワークスペースだけは番号で選び、残りは保存した既定と最後の確認で同じ答えに収まる'
@@ -113,7 +113,7 @@ echo 'PASS setup: 外すロールを保存した前の答えを、値によら�
 jq -e 'has("dependabot_webhook")==false' "$saved" >/dev/null
 for previous_webhook in false true '"yes"' 1 null; do
  jq --argjson value "$previous_webhook" '.dependabot_webhook=$value' "$test_dir/previous" >"$saved"
- printf '1\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+ printf '1\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
  run
  cmp "$saved" "$test_dir/previous"
 done
@@ -121,12 +121,12 @@ jq 'del(.dependabot_webhook)' "$test_dir/previous" >"$saved"
 run
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: dependabot_webhook を含む前の答えも、値によらず読み込めて、保存し直した答えにキーを残さない'
-printf '2\nNew project\nother\n1\nmemberb\n0\n1\nyes\n' >"$test_dir/input"
+printf '2\nNew project\nother\n1\nmemberb\n0\n1\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.workspace_id=="ws-b" and .project_id=="" and .project_name=="New project" and .member_ids==[] and .excluded_roles==[]' "$test_dir/state/ws-b/other.json" >/dev/null
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: 新しいプロジェクトは未作成のまま答えを分け、別のワークスペースの保存を変えない'
-printf '1\nOther project\nnext\n1\nmembera\n0\n1\nno\n' >"$test_dir/input"
+printf '1\nOther project\nnext\n1\nmembera\n0\n1\n\nno\n' >"$test_dir/input"
 deny
 [[ ! -e $test_dir/state/ws-a/next.json ]]
 cmp "$saved" "$test_dir/previous"
@@ -143,7 +143,7 @@ TEST_NO_REPO=yes deny
 grep -q 'GitHub 連携とリポジトリの紐付け' "$test_dir/err"
 cmp "$saved" "$test_dir/previous"
 echo 'PASS setup: CLI の失敗・不正 JSON・未連携では止め、前の答えを保つ'
-printf '1\n1\ndemo\n1\nmembera\n99\n1\n1\nyes\n' >"$test_dir/input"
+printf '1\n1\ndemo\n1\nmembera\n99\n1\n1\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.member_ids==["member-a"] and .excluded_roles==[]' "$saved" >/dev/null
 echo 'PASS setup: 一覧にない人間の選択は聞き直す'
@@ -154,23 +154,23 @@ grep -q '保存できませんでした' "$test_dir/err"
 cmp "$saved" "$test_dir/updated"
 [[ -z $(find "$test_dir/state" -name '.answers.*' -print) ]]
 echo 'PASS setup: 保存の失敗を返し、前の答えと一時ファイルの片付けを確認する'
-printf '1\nSecond project\nsecond\n1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
+printf '1\nSecond project\nsecond\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 run
 jq -e '.project_name=="Second project"' "$test_dir/state/ws-a/second.json" >/dev/null
 cmp "$saved" "$test_dir/updated"
 echo 'PASS setup: 同じワークスペースでも別プロジェクトの答えを分ける'
-printf 'https://new.example.test\n1\n1\nfresh\n1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
+printf 'https://new.example.test\n1\n1\nfresh\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 TEST_SERVER='(not set)' run
 jq -e '.server_url=="https://new.example.test"' "$test_dir/state/ws-a/fresh.json" >/dev/null
 echo 'PASS setup: 未設定のサーバーだけ質問し、CLI の設定や既定の ws は変更しない'
-printf '2\n1\nenv\n1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
+printf '2\n1\nenv\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 MULTICA_SERVER_URL=https://env.example.test MULTICA_WORKSPACE_ID=ws-b run
 jq -e '.workspace_id=="ws-b" and .server_url=="https://env.example.test"' "$test_dir/state/ws-b/env.json" >/dev/null
 echo 'PASS setup: CLI の環境のサーバーを使い、ws は環境に既定があっても番号で選ぶ'
-printf 'https://saved.example.test\n2\n1\ndemo\n1\nmembera\n0\n1\nyes\n' >"$test_dir/input"
+printf 'https://saved.example.test\n2\n1\ndemo\n1\nmembera\n0\n1\n\nyes\n' >"$test_dir/input"
 TEMPLATE_STATE_ROOT="$test_dir/defaults" TEST_SERVER='(not set)' run
 cp "$test_dir/defaults/ws-b/demo.json" "$test_dir/default-previous"
-printf 'https://saved.example.test\n2\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
+printf 'https://saved.example.test\n2\n\n\n\n\n\n\n\nyes\n' >"$test_dir/input"
 TEMPLATE_STATE_ROOT="$test_dir/defaults" TEST_SERVER='(not set)' run
 cmp "$test_dir/defaults/ws-b/demo.json" "$test_dir/default-previous"
 echo 'PASS setup: 保存済みでも ws と未設定の URL は毎回入力し、ほかの答えの既定を使う'

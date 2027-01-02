@@ -166,6 +166,11 @@ if lines and lines[0] == "## 今の状態":
     end = lines.index("| 日付 | 決めたこと | 決めた人 | 根拠 |") + 1
     while end < len(lines) and lines[end].startswith("|"):
         end += 1
+    rest = lines[end:]
+    if rest[:1] == [""] and rest[1:2] == ["| 回 | 日時 | 戻す前 | 戻した先 | 理由 | きっかけ |"]:
+        end += 1
+        while end < len(lines) and lines[end].startswith("|"):
+            end += 1
     lines = lines[end:]
 print("\n".join(x for x in lines if x.strip()))
 PY
@@ -231,7 +236,7 @@ expect_status 0 'マージの依頼'
 [[ $out != *'今の状態の工程が合わない'* ]] || fail "マージの依頼: マージの判断が ▶ のとき知らせてはいけません: $out"
 expect_row "今の状態: マージの判断（人間の番）。人間がすること: マージの判断（[依頼](mention://comment/$C3)）" 'マージの依頼'
 
-run stage "$TASK" 実装 ▶ 'コンフリクトを直す' "$C3" --turn agent
+run stage "$TASK" 実装 ▶ 'コンフリクトを直す' "$C3" --turn agent --reason コンフリクト
 expect_status 0 'マージ待ちからの直し'
 expect_row '今の状態: 実装（エージェントの番）。人間がすること: なし' 'マージ待ちからの直し'
 expect_row '| 実装 | ▶ | コンフリクトを直す | [コメント](mention://comment/'"$C3"') |' 'マージ待ちからの直し'
@@ -241,13 +246,13 @@ expect_row '| マージの判断 | — |  |  |' '戻ると後の工程が — �
 expect_row '| 要件 | ⏭ | セクションを作る前（記録なし） |  |' '戻っても前の工程は変えない'
 [[ $(stage_rows) == 6 ]] || fail "工程の表が 6 行ではありません: $(stage_rows)"
 
-run stage "$TASK" 設計 ▶ '設計を変える' "$C1" --turn agent
+run stage "$TASK" 設計 ▶ '設計を変える' "$C1" --turn agent --reason 設計を変える
 expect_status 0 '設計へ戻る'
 expect_row '今の状態: 設計（エージェントの番）。人間がすること: なし' '設計へ戻る'
 for row in 実装 レビュー E2E マージの判断; do
 	expect_row "| $row | — |  |  |" "設計へ戻ると ${row} が — に戻る"
 done
-run stage "$TASK" 要件 ▶ '設計から戻った' "$C1" --turn agent
+run stage "$TASK" 要件 ▶ '設計から戻った' "$C1" --turn agent --reason 要件が足りない
 for row in 設計 実装 レビュー E2E マージの判断; do
 	expect_row "| $row | — |  |  |" "要件へ戻ると ${row} が — に戻る"
 done
@@ -406,6 +411,18 @@ bad 'stage の根拠の形' stage "$TASK" 実装 ▶ 結論 c-1
 bad 'stage に --stage' stage "$TASK" 実装 ▶ --stage 実装
 bad 'stage の --turn が human' stage "$TASK" 実装 ▶ --turn human
 bad 'stage の引数が多い' stage "$TASK" 実装 ▶ 結論 "$C1" 余分
+bad '理由が 201 字' stage "$TASK" 実装 ▶ 結論 "$C1" --reason "$(printf 'あ%.0s' $(seq 1 201))"
+bad '理由が空' stage "$TASK" 実装 ▶ 結論 "$C1" --reason ''
+bad '理由が縦棒' stage "$TASK" 実装 ▶ 結論 "$C1" --reason 'a|b'
+bad '理由が改行' stage "$TASK" 実装 ▶ 結論 "$C1" --reason $'a\nb'
+bad '理由のメンション' stage "$TASK" 実装 ▶ 結論 "$C1" --reason '[@x](mention://agent/1)'
+bad '▶ でない工程に理由' stage "$TASK" 実装 ✅ 結論 "$C1" --reason 理由
+bad '理由が 2 つ' stage "$TASK" 実装 ▶ 結論 "$C1" --reason 理由 --reason 理由
+bad 'decision に理由' decision "$TASK" 決めた 安藤 "$C1" --reason 理由
+bad 'returns のタスクがない' returns
+bad 'returns に --turn' returns "$TASK" --turn agent
+bad 'returns の --output が不明' returns "$TASK" --output yaml
+bad 'show に --output' show "$TASK" --output json
 bad 'decision の根拠の形' decision "$TASK" 決めた 安藤 c-1 --stage 実装
 bad 'decision の決めた人が空' decision "$TASK" 決めた '' "$C1" --stage 実装
 bad 'decision の --stage が不明' decision "$TASK" 決めた 安藤 "$C1" --stage 企画
@@ -617,7 +634,7 @@ run now "$TASK" --turn human --human 'マージの判断' --comment "$C2" --stag
 [[ $out != *'今の状態の工程が合わない'* ]] || fail "並びを守ったとき知らせてはいけません: $out"
 expect_row "今の状態: マージの判断（人間の番）。人間がすること: マージの判断（[依頼](mention://comment/$C2)）" '手で書くマージの依頼のあと'
 [[ $(body | grep -cE '^\| (要件|設計|実装|レビュー|E2E|マージの判断) \| ▶ ') == 1 ]] || fail '手で書くマージの依頼のあと、▶ の工程はマージの判断だけのはずです'
-run stage "$TASK" 実装 ▶ '人間の直しを受けた' "$C3" --turn agent
+run stage "$TASK" 実装 ▶ '人間の直しを受けた' "$C3" --turn agent --reason 人間の直し
 expect_row '今の状態: 実装（エージェントの番）。人間がすること: なし' 'マージの依頼のあとの直し'
 expect_row '| マージの判断 | — |  |  |' 'マージの依頼のあとの直し'
 
@@ -779,6 +796,180 @@ run show "$TASK"
 expect_status 0 '古い文言の本文: show'
 [[ $out == *"$OLD_MARK"* ]] || fail "古い文言の本文: show が古い行を出しません: $out"
 
+return_rows() { body | grep -E '^\| [0-9]+ \| ' || true; }
+expect_return() {
+	return_rows | grep -qE "^\| $1 \| [0-9]+/[0-9]+ [0-9]{2}:[0-9]{2} \| $2 \| $3 \| $4 \| \[コメント\]\(mention://comment/$5\) \|$" ||
+		fail "$6: 戻りの ${1} 回目の行が違います: $(return_rows)"
+}
+expect_return_count() {
+	[[ $(return_rows | grep -c .) == "$1" ]] || fail "$2: 戻りの行は ${1} 行のはずです: $(return_rows)"
+}
+expect_unwritten() {
+	[[ $(body) == "$1" ]] || fail "$2: 本文が変わっています: $(body)"
+	expect_calls 'issue update' "$2" not
+	expect_calls 'issue edit-description' "$2" not
+}
+RETURNS_HEAD='| 回 | 日時 | 戻す前 | 戻した先 | 理由 | きっかけ |'
+RETURNS_TEXT=$'戻り: 2 回\n1 回目: レビュー → 実装。指摘が 2 件\n2 回目: レビュー → 実装。テストが足りない'
+
+reset "$BODY"
+run returns "$TASK"
+expect_status 0 'セクションがないときの returns'
+[[ $out == '戻り: 0 回' ]] || fail "セクションがないときの returns: $out"
+run stage "$TASK" 実装 ▶
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+run stage "$TASK" レビュー ▶ '1 回目' "$C1" --reason '1 回目のレビューを頼んだ'
+expect_status 0 '後ろの工程に --reason 付きで進む'
+expect_no_row "$RETURNS_HEAD"
+run returns "$TASK" --output json
+[[ $(jq -c . <<<"$out") == '{"count":0,"returns":[]}' ]] || fail "戻りがないときの returns: $out"
+
+before=$(body)
+: >"$stub_dir/calls.log"
+run stage "$TASK" 実装 ▶ 直す "$C2"
+expect_status 1 '理由のない戻し'
+[[ $err == *'--reason が要る'* ]] || fail "理由のない戻し: $err"
+expect_unwritten "$before" '理由のない戻し'
+run stage "$TASK" 実装 ▶ 直す "$PR" --reason 指摘
+expect_status 1 '根拠がコメントの ID でない戻し'
+expect_unwritten "$before" '根拠がコメントの ID でない戻し'
+run stage "$TASK" 実装 ▶ --reason 指摘
+expect_status 1 '根拠のない戻し'
+expect_unwritten "$before" '根拠のない戻し'
+
+run stage "$TASK" 実装 ▶ 直す "$C2" --turn agent --reason '指摘が 2 件'
+expect_status 0 '1 回目の戻し'
+expect_row "$RETURNS_HEAD" '1 回目の戻し'
+expect_return 1 レビュー 実装 '指摘が 2 件' "$C2" '1 回目の戻し'
+expect_row '| レビュー | — |  |  |' '1 回目の戻し: 後の工程は — に戻る'
+first=$(body)
+: >"$stub_dir/calls.log"
+run stage "$TASK" 実装 ▶ 直す "$C2" --turn agent --reason '指摘が 2 件'
+expect_status 0 '同じ戻しの 2 回目の呼び出し'
+expect_unwritten "$first" '同じ戻しの 2 回目の呼び出し'
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+run stage "$TASK" レビュー ▶ '2 回目' "$C1"
+advanced=$(body)
+: >"$stub_dir/calls.log"
+run stage "$TASK" 実装 ▶ 直す "$C2" --turn agent --reason '指摘が 2 件'
+expect_status 0 '進んだあとの同じきっかけの戻し'
+expect_unwritten "$advanced" '進んだあとの同じきっかけの戻し'
+expect_return_count 1 '進んだあとの同じきっかけの戻し'
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+run stage "$TASK" レビュー ▶ '3 回目' "$C1"
+run stage "$TASK" 実装 ▶ 直す "$C3" --turn agent --reason 'テストが足りない'
+expect_status 0 '2 回目の戻し'
+expect_return 2 レビュー 実装 'テストが足りない' "$C3" '2 回目の戻し'
+run decision "$TASK" 戻しのあとに決めた 安藤 "$C1"
+expect_status 0 '戻りの表があるときの決めたこと'
+[[ $(body | grep -A2 -xF '| 日付 | 決めたこと | 決めた人 | 根拠 |' | tail -n 1) == *'| 戻しのあとに決めた | 安藤 |'* ]] ||
+	fail "戻りの表があるときの決めたこと: 決めたことの表に入っていません: $(body)"
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+run stage "$TASK" レビュー ✅ 通った "$C1"
+run stage "$TASK" E2E ▶ 'QA を頼んだ' "$C1"
+run stage "$TASK" E2E ✅ 通った "$C1"
+run stage "$TASK" マージの判断 ▶ マージを頼む "$PR"
+expect_return_count 2 '後ろの工程を進めたあと'
+expect_return 1 レビュー 実装 '指摘が 2 件' "$C2" '後ろの工程を進めたあと'
+expect_return 2 レビュー 実装 'テストが足りない' "$C3" '後ろの工程を進めたあと'
+[[ $(outside_section) == $(printf '%s' "$BODY" | grep -v '^$') ]] ||
+	fail "戻りの表: セクションの外が変わっています: $(body)"
+
+touch "$stub_dir/comments-fail"
+: >"$stub_dir/calls.log"
+advanced=$(body)
+run returns "$TASK"
+expect_status 0 'コメントを読めないときの returns'
+[[ $out == "$RETURNS_TEXT" ]] || fail "コメントを読めないときの returns: $out"
+run returns "$TASK" --output json
+expect_status 0 'コメントを読めないときの returns の JSON'
+[[ $(jq -r '.count, (.returns[] | "\(.turn) \(.from | join("・")) \(.to) \(.reason) \(.comment)")' <<<"$out") == \
+	"2
+1 レビュー 実装 指摘が 2 件 $C2
+2 レビュー 実装 テストが足りない $C3" ]] || fail "returns の JSON: $out"
+expect_unwritten "$advanced" 'returns は書かない'
+expect_calls 'issue comment' 'returns はコメントを読まない' not
+rm "$stub_dir/comments-fail"
+
+edit_body '| 2 | ' '| 3 | '
+broken=$(body)
+: >"$stub_dir/calls.log"
+run returns "$TASK"
+expect_status 1 '回が連番でない表の returns'
+[[ -z $out && $err == *'戻りの表が読めない'* ]] || fail "回が連番でない表の returns: $out / $err"
+run stage "$TASK" 実装 ▶ 直す "$C4" --reason もう一度
+expect_status 1 '読めない表があるときの戻し'
+expect_unwritten "$broken" '読めない表があるときの戻し'
+broken_rows=$(return_rows)
+run stage "$TASK" マージの判断 ✅ 済んだ "$PR"
+expect_status 0 '読めない表があるときの前へ進む書き込み'
+[[ $(return_rows) == "$broken_rows" ]] || fail "読めない表は書き換えないはずです: $(return_rows)"
+edit_body '| 3 | ' '| 2 | '
+edit_body '| 回 | 日時 |' '| 回 | 日付 |'
+run returns "$TASK"
+expect_status 1 '見出しを書き換えた表の returns'
+[[ -z $out && $err == *'戻りの表が読めない'* ]] || fail "見出しを書き換えた表の returns: $out / $err"
+
+reset "$BODY"
+run stage "$TASK" 実装 ▶
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+run stage "$TASK" レビュー ▶ '1 回目' "$C1"
+run stage "$TASK" E2E ▶ 'QA を頼んだ' "$C1"
+run stage "$TASK" 実装 ▶ 直す "$C2" --reason 両方の指摘
+expect_status 0 '並行のレビューと E2E からの戻し'
+expect_return_count 1 '並行のレビューと E2E からの戻し'
+expect_return 1 'レビュー・E2E' 実装 両方の指摘 "$C2" '並行のレビューと E2E からの戻し'
+printf '前に足した文。\n\n%s' "$(body)" >"$stub_dir/body.md"
+run returns "$TASK"
+[[ $out == $'戻り: 1 回\n1 回目: レビュー・E2E → 実装。両方の指摘' ]] || fail "先頭でないセクションの returns: $out"
+run stage "$TASK" 実装 ✅ 積んだ "$PR"
+expect_status 0 '先頭へ移すときの戻りの表'
+[[ $(body | head -n 1) == '## 今の状態' ]] || fail "先頭へ移すときの戻りの表: $(body)"
+[[ $(body | grep -cxF "$RETURNS_HEAD") == 1 ]] || fail "先頭へ移すときの戻りの表が 1 つではありません: $(body)"
+expect_return 1 'レビュー・E2E' 実装 両方の指摘 "$C2" '先頭へ移すときの戻りの表'
+
+reset "$BODY"
+run stage "$TASK" レビュー ▶ '1 回目' "$C1"
+run stage "$TASK" E2E ▶ 'QA を頼んだ' "$C1"
+run stage "$TASK" レビュー ▶ '2 回目' "$C2"
+expect_status 0 '並行のレビューの頼み直し'
+expect_no_row "$RETURNS_HEAD"
+run stage "$TASK" 実装 ▶
+run stage "$TASK" レビュー ▶ '1 回目' "$C1"
+run stage "$TASK" 実装 ▶ 直す "$C3" --reason 指摘
+expect_status 0 '実装が ▶ のまま進んだあとの戻し'
+expect_return 1 レビュー 実装 指摘 "$C3" '実装が ▶ のまま進んだあとの戻し'
+expect_row '| レビュー | — |  |  |' '実装が ▶ のまま進んだあとの戻し'
+
+reset "$BODY"
+run stage "$TASK" E2E ▶ 'QA を頼んだ' "$C1"
+run stage "$TASK" E2E ✅ 通った "$C1"
+run stage "$TASK" 実装 ▶ 直す "$C2" --reason 人間の指摘
+expect_status 0 '▶ がないときの戻し'
+expect_return 1 E2E 実装 人間の指摘 "$C2" '▶ がないときの戻し'
+
+OLD_VERSION_BODY=$'## 今の状態\n\n今の状態: 実装（人間の番）。人間がすること: 確認（[依頼](mention://comment/'"$C3"$')）\n\n| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 要件 | ⏭ | セクションを作る前（記録なし） |  |\n| 設計 | ⏭ | セクションを作る前（記録なし） |  |\n| 実装 | ▶ | 古いバージョンの戻し | [コメント](mention://comment/'"$C4"$') |\n| レビュー | — |  |  |\n| E2E | — |  |  |\n| マージの判断 | — |  |  |\n\n| 日付 | 決めたこと | 決めた人 | 根拠 |\n| --- | --- | --- | --- |\n| 7/9 | 古いバージョンで決めた | 安藤 | [返事](mention://comment/'"$C1"$') |\n\n| 回 | 日時 | 戻す前 | 戻した先 | 理由 | きっかけ |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 12/31 17:57 | レビュー | 実装 | 指摘が 2 件 | [コメント](mention://comment/'"$C2"$') |\n| 2 | 12/31 17:57 | レビュー | 実装 | テストが足りない | [コメント](mention://comment/'"$C3"$') |\n\n説明の文。\n'
+reset "$OLD_VERSION_BODY"
+run returns "$TASK"
+expect_status 0 '古いバージョンが書いた本文の returns'
+[[ $out == "$RETURNS_TEXT" ]] || fail "古いバージョンが書いた本文の returns: $out"
+table=$(return_rows)
+run stage "$TASK" レビュー ▶ '3 回目' "$C1"
+expect_status 0 '古いバージョンが書いた本文の続き'
+[[ $(return_rows) == "$table" && $(body | grep -cxF "$RETURNS_HEAD") == 1 ]] ||
+	fail "古いバージョンが書いた本文の続き: 戻りの表が変わっています: $(body)"
+run stage "$TASK" 実装 ▶ 直す "$C1" --reason 三度目
+expect_status 0 '古いバージョンが書いた本文からの戻し'
+[[ $(return_rows | head -n 2) == "$table" ]] || fail "古いバージョンが書いた本文からの戻し: 前の行が変わっています: $(body)"
+expect_return 3 レビュー 実装 三度目 "$C1" '古いバージョンが書いた本文からの戻し'
+
+long=$(printf 'あ%.0s' $(seq 1 200))
+reset "$BODY"
+run stage "$TASK" レビュー ▶
+run stage "$TASK" 実装 ▶ 直す "$C1" --reason "$long"
+expect_status 0 '理由が 200 字'
+expect_return 1 レビュー 実装 "$long" "$C1" '理由が 200 字'
+
 reset ''
 run stage "$TASK" 実装 ▶
 expect_status 0 '本文が空'
@@ -882,4 +1073,4 @@ expect_status 2 'forks に --stage'
 run forks "$TASK" --turn agent
 expect_status 2 'forks に --turn'
 
-echo 'PASS squad-task-state: セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、決めることの記載（前の語の行も）と根拠が人間のコメントかだけを読み、引数を境界で拒む'
+echo 'PASS squad-task-state: 前の工程へ戻す回と理由を残して returns が本文だけから読み、セクションを作り、上書きし、形の合わないセクションを作り直し、セクションの外の本文を変えず、古い文言の本文も同じように読み書きし、決めることの記載（前の語の行も）と根拠が人間のコメントかだけを読み、引数を境界で拒む'

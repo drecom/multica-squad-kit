@@ -635,7 +635,8 @@ round_status() {
 }
 
 post_ready() (
-	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} id roster='' body name reason_line='' epoch attachment=''
+	local issue=$1 parent=$2 round=$3 headline=$4 reason=${5-} replies=${6-} overlap=${7-} id roster='' body name reason_line='' epoch attachment=''
+	local verify_stop=${8-}
 	while read -r id; do
 		name=$(agent_name "$id") || return 1
 		roster+="- ${name}"$'\n'
@@ -644,6 +645,8 @@ post_ready() (
 	body=$(mktemp tmp/squad-review-ready.XXXXXX) || return 1
 	trap 'rm -f -- "$body"; if [[ -n $attachment ]]; then squad_cli_remove_attachment "$attachment"; fi' EXIT
 	[[ -z $reason ]] || reason_line=$'\n'"次の依頼を決められません: ${reason}"
+	[[ -z $overlap ]] || reason_line+=$'\n'"$overlap"
+	[[ -z $verify_stop ]] || reason_line+=$'\n'"$verify_stop"
 	local detail_line=''
 	case $reason in
 	'残した ❌ の明細がない（'* | '指摘の一覧を読めない（'*)
@@ -652,7 +655,7 @@ post_ready() (
 	esac
 	epoch=$(epoch_line "$round") || return 1
 	attachment=$(
-		printf '%s\n\n返したロール:\n%s\n%s\n' "$reason" "$roster" "$replies" |
+		printf '%s\n%s%s\n返したロール:\n%s\n%s\n' "$reason" "${overlap:+${overlap}$'\n'}" "${verify_stop:+${verify_stop}$'\n'}" "$roster" "$replies" |
 			squad_cli_write_attachment orchestrator-review-stop.txt
 	) || return 1
 	{
@@ -661,7 +664,10 @@ post_ready() (
 	} >"$body" || return 1
 	if [[ -z $detail_line && -n $reason ]] && ! "$script_dir/squad-card" count - <"$body" >/dev/null 2>&1; then
 		{
-			printf '%s\n次の依頼を決められません。理由は添付を読んでください。\n成果物: 添付 orchestrator-review-stop.txt\n' "$headline"
+			printf '%s\n次の依頼を決められません。理由は添付を読んでください。\n' "$headline"
+			[[ -z $overlap ]] || printf '%s\n' "$overlap"
+			[[ -z $verify_stop ]] || printf '%s\n' "$verify_stop"
+			printf '成果物: 添付 orchestrator-review-stop.txt\n'
 			[[ -z $epoch ]] || printf '%s\n' "$epoch"
 		} >"$body" || return 1
 	fi
@@ -710,7 +716,7 @@ squad_for_round() {
 }
 
 run_decide() {
-	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason replies=''
+	local issue=$1 parent=$2 round=$3 comments=$4 err out status=0 reason replies='' overlap='' verify_stop=''
 	mkdir -p tmp || return 1
 	err=$(mktemp tmp/squad-review-decide.XXXXXX) || return 1
 	out=$("$script_dir/squad-review-next" decide "$issue" "$(jq -r .id <<<"$round")" 2>"$err") || status=$?
@@ -724,10 +730,16 @@ run_decide() {
 		reason=${reason#次の依頼を決められません:}
 		reason=${reason# }
 		replies=$(sed -n '/^返事の一覧:$/,$p' <<<"$out")
+		overlap=$(grep -a -m1 '^重なった診断:' <<<"$out" || true)
 	elif ((status == 5)); then
 		reason=$(grep -a -m1 '^返信先:' <<<"$out" || true)
 	elif ((status == 6)); then
 		reason=$(grep -a -m1 '^レビュー前の検証で止めた:' <<<"$out" || true)
+		verify_stop=$(grep -a '^検証の停止:' <<<"$out" || true)
+		if [[ ! $verify_stop =~ ^検証の停止:\ [A-Za-z0-9_-]+\ [0-9a-fA-F]{40}$ ]]; then
+			reason="${reason:-レビュー前の検証で止めた}（検証の停止の行を読めない）"
+			verify_stop=''
+		fi
 	else
 		reason=$(grep -a -v '^[[:space:]]*$' "$err" | tail -n 1 || true)
 		reason=${reason#次の依頼を書けません:}
@@ -735,15 +747,15 @@ run_decide() {
 	fi
 	rm -f -- "$err"
 	[[ -n $reason ]] || reason="squad-review-next decide が ${status} で終わった"
-	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason" "$replies"
+	post_stop_notice "$issue" "$parent" "$round" "$comments" "$reason" "$replies" "$overlap" "$verify_stop"
 }
 
 post_stop_notice() {
-	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} squad headline
+	local issue=$1 parent=$2 round=$3 comments=$4 reason=$5 replies=${6-} overlap=${7-} verify_stop=${8-} squad headline
 	reason=$(printf '%s' "${reason//$'\n'/ }" | jq -Rrj .) || return 1
 	squad=$(squad_for_round "$comments" "$(jq -r .id <<<"$round")") || return 1
 	headline=$(jq -r '"[@" + .name + "](mention://squad/" + .id + ")"' <<<"$squad") || return 1
-	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" >/dev/null || return 1
+	post_ready "$issue" "$parent" "$round" "${headline} ${READY_MARK}。" "$reason" "$replies" "$overlap" "$verify_stop" >/dev/null || return 1
 }
 
 wait_within_deadline() {
@@ -1084,6 +1096,10 @@ report_with_body() {
 			printf '結果は投稿していません。投稿する本文に、読める返事の行が足りません。\n%s\n' "$problem" >&2
 			return 1
 		fi
+	fi
+	if ! problem=$(squad_cli_check_places "$comments" "$leaders" "$round_id" <"$body"); then
+		printf '結果は投稿していません。指摘の箇所: の行を直して、同じ結果のファイルで再実行してください。\n%s\n' "$problem" >&2
+		return 1
 	fi
 	local posted post_status=0
 	posted=$(squad_cli_reply_post "$issue" "$parent" "$body" "$@") || post_status=$?

@@ -20,6 +20,7 @@ tests/error-marks-test.sh 6
 tests/extensions-key-file-test.sh 1
 tests/extensions-test.sh 3
 tests/feature-trial-test.sh 17
+tests/flow-test.sh 8
 tests/gh-test.sh 19
 tests/guard-check-test.sh 27
 tests/guard-git-test.sh 5
@@ -54,12 +55,15 @@ tests/host-timeout-pre-release-test.sh 60
 tests/host-timeout-test.sh 41
 tests/human-line-test.sh 1
 tests/human-stop-test.sh 12
+tests/improve-report-test.sh 5
+tests/improve-schedule-test.sh 4
 tests/improve-test.sh 64
 tests/install-command-manual-test.sh 1
 tests/install-command-test.sh 21
 tests/install-pre-release-test.sh 4
 tests/install-test.sh 23
 tests/installation-test.sh 227
+tests/lessons-test.sh 11
 tests/link-scope-questions-test.sh 10
 tests/links-test.sh 6
 tests/manual-test.sh 17
@@ -106,6 +110,7 @@ tests/release-failure-test.sh 48
 tests/release-pipe-test.sh 8
 tests/release-test.sh 67
 tests/release-workflow-test.sh 9
+tests/repeat-test.sh 5
 tests/review-note-table-test.sh 5
 tests/review-verify-procedure-test.sh 0
 tests/role-choices-test.sh 0
@@ -205,6 +210,7 @@ tests/squad-review-next-decide-control-kinds-test.sh 113
 tests/squad-review-next-decide-control-resume-test.sh 41
 tests/squad-review-next-decide-control-test.sh 142
 tests/squad-review-next-decide-design-defer-test.sh 61
+tests/squad-review-next-decide-design-mismatch-test.sh 33
 tests/squad-review-next-decide-design-retained-test.sh 85
 tests/squad-review-next-decide-disposition-test.sh 126
 tests/squad-review-next-decide-final-done-test.sh 69
@@ -238,6 +244,9 @@ tests/squad-review-next-decide-unreadable-scenario-test.sh 121
 tests/squad-review-next-decide-viewpoint-test.sh 25
 tests/squad-review-next-decide-written-test.sh 17
 tests/squad-review-next-diagnose-test.sh 93
+tests/squad-review-next-failure-record-test.sh 168
+tests/squad-review-next-failure-request-test.sh 167
+tests/squad-review-next-failure-test.sh 135
 tests/squad-review-next-request-minor-test.sh 191
 tests/squad-review-next-request-recheck-test.sh 128
 tests/squad-review-next-request-reselect-test.sh 128

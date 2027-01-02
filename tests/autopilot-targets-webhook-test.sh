@@ -84,6 +84,7 @@ source "$root/lib/check.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
 source "$root/lib/setup-issues.sh"
+source "$root/lib/host.sh"
 source "$root/lib/installation.sh"
 server_url=https://example.test; workspace_id=workspace-a
 project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
@@ -120,7 +121,7 @@ server_url=https://example.test; workspace_id=workspace-a; project_id=project-a
 project_key=demo; member_key=owner; question_actor_id=actor
 question_squads=$(jq '.squads' "$TEST_DB/db.json")
 question_people=$(jq '.members' "$TEST_DB/db.json")
-template_roles='orchestrator codex-security-reviewer dependabot-merger usage-monitor'
+template_roles='orchestrator claude-planner codex-planner codex-security-reviewer dependabot-merger usage-monitor'
 runtimes='["codex"]'
 repositories='[{"repository":"example/wiki"},{"repository":"example/app"}]'
 link_repositories='[]'; member_ids='["actor"]'
@@ -156,8 +157,10 @@ source "$root/lib/ui.sh"
 source "$root/lib/check.sh"
 source "$root/lib/render.sh"
 source "$root/lib/project.sh"
+source "$root/lib/answers.sh"
 source "$root/lib/autopilots.sh"
-server_url=https://example.test; workspace_id=workspace-a
+source "$root/lib/questions.sh"
+server_url=https://example.test; workspace_id=workspace-a; state_root=$TEST_DB/state
 project_id=project-a; project_key=demo; member_key=owner; host_owner_id=actor
 project_work=$TEST_DB/sync-work
 rm -rf "$project_work"; cp -R "$TEST_DB/work" "$project_work"

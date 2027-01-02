@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/review-next-decide-common.sh"
+source "$(dirname "$0")/review-next-failure-lib.sh"
 reset
 
 reset
@@ -170,9 +171,43 @@ base_round
 result round-1 code-reviewer ✅ "$sha" なし
 result round-1 qa ✅ "$old" なし
 retry_round round-2 qa round-1
-result round-2 qa ✅ "$old" なし
-run round-2
-expect_leader '前の回でも合わなかったロールがいる: qa'
+measures=$'原因: 作業ツリーの head が古かった。\n対策の種類: 機械判定\n実行前に head を照合する。差し替えを防ぐため。'
+result round-2 qa ✅ "$old" なし 結果 "$measures"
+add deciding qa $'/note\n返事の待ち: 次の依頼を決めます' round-2
+MULTICA_AGENT_ID=qa run round-2
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "診断の依頼でない: $(<"$test_dir/out")"
+[[ $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || fail "依頼が 1 件でない: $(<"$test_dir/posted.jsonl")"
+for line in '診断の依頼: 1 回目。失敗: 同じ誤り 実行 確認したコミットの不一致（qa）' "返事を待つロール: $(mention claude-principal)" '前の回: round-2'; do
+	grep -qxF -- "$line" <<<"$(posted_body)" || fail "診断の依頼に「$line」がない: $(posted_body)"
+done
+expect_calls pick-calls 'pick test-issue principal 診断 --round round-2'
+expect_calls watch-calls 'watch test-issue round-2 --agent-id orchestrator claude-principal'
+for line in '原因: 作業ツリーの head が古かった。' '対策の種類: 機械判定' '実行前に head を照合する。差し替えを防ぐため。'; do
+	grep -qxF -- "$line" "$test_dir/posted-evidence.txt" || fail "診断の根拠に「$line」がない"
+done
+add diagnosis-commit qa "$(posted_body)" round-2
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+: >"$test_dir/pick-calls"
+expect_commit_diagnosis_pending() {
+	MULTICA_AGENT_ID=orchestrator failure round-2 --kind review
+	expect_status 0
+	[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "診断を待つはずの回: $(<"$test_dir/out") / $(<"$test_dir/err")"
+	expect_nothing_written
+	expect_no_calls pick-calls
+}
+expect_commit_diagnosis_pending
+commit_diagnosed=$'診断: 直せる\n直すロール: 修正のロール'
+result diagnosis-commit claude-principal ❌ "$old" なし 結果 "$commit_diagnosed"
+expect_commit_diagnosis_pending
+result diagnosis-commit claude-principal ❌ "$sha" なし 結果 "$commit_diagnosed"
+MULTICA_AGENT_ID=orchestrator failure round-2 --kind review
+expect_lines $'前の回: round-2\n同じ誤り: 実行 確認したコミットの不一致（qa） 1 回目\n修正の依頼: 1 回目'
+expect_no_calls pick-calls
+posted_request fix-commit $'前の回: round-2\n同じ誤り: 実行 確認したコミットの不一致（qa） 1 回目\n修正の依頼: 1 回目'
+expect_commit_diagnosis_pending
+echo 'PASS failure: PR のコミット不一致に対する診断を重ねず、合う返事のあとに元の回から修正へ進む'
 reset
 base_round
 result round-1 code-reviewer ✅ "$sha" なし
@@ -190,7 +225,7 @@ result round-1 qa ✅ "$sha" なし
 result round-1 ghost ✅ "$old" なし
 run round-1
 expect_leader 'ロールの一覧にない: ghost'
-echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、頼み直した回でも合わなければリーダーに任せる'
+echo 'PASS review-next-decide: 返事の組は前の回をたどって作り、頼み直した回でも合わなければ診断を頼む'
 
 reset
 base_round
@@ -281,3 +316,116 @@ echo 3 >"$test_dir/review-pick-status"
 run final-1
 [[ ! -f $test_dir/review-pick-calls ]] || fail "最終レビューの頼み直しで review の確認をした: $(<"$test_dir/review-pick-calls")"
 echo 'PASS review-next-decide: コミットが合わないレビューの頼み直しは、頼むロールが上限に達していれば待ちの行だけを書き、24 時間を超えるなら人間を呼ぶ。最終レビューの頼み直しは確認しない'
+
+export MULTICA_AGENT_ID=orchestrator
+zip_hex=$(printf 'ab%.0s' {1..32})
+zip_target="app v1.zip $zip_hex"
+zip_upper="app v1.zip $(printf 'AB%.0s' {1..32})"
+zip_other="app v2.zip $zip_hex"
+zip_round() {
+	add "$1" orchestrator "確認するコミット: ${2}${nl}返事を待つロール: $(mentions code-reviewer qa)"
+}
+zip_retry_round() {
+	add "$1" orchestrator "確認するコミット: ${2}${nl}返事を待つロール: $(mention code-reviewer)${nl}コミットが合わず頼み直すロール: code-reviewer${nl}前の回: ${3}"
+}
+zip_case() {
+	reset
+	history "${@:2}"
+	zip_round zip-1 "$zip_target"
+	result zip-1 code-reviewer ❌ "$1" なし 結果 "$(finding_list)"
+	result zip-1 qa ✅ "$zip_upper" なし
+}
+expect_no_pr_read() {
+	[[ ! -s $test_dir/calls-gh.jsonl ]] || fail "ZIP の回で PR を読んだ: $(<"$test_dir/calls-gh.jsonl")"
+}
+zip_lines="確認するコミット: ${zip_target}${nl}前の回: zip-1"
+zip_case "$zip_upper"
+failure zip-1 --kind review
+expect_lines "${zip_lines}${nl}同じ箇所: a.js:total 1 回目${nl}修正の依頼: 1 回目"
+expect_no_pr_read
+posted_request fix-zip "${zip_lines}${nl}同じ箇所: a.js:total 1 回目${nl}修正の依頼: 1 回目"
+failure zip-1 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "ZIP の修正の依頼が重なる: $(<"$test_dir/out") / $(<"$test_dir/err")"
+expect_nothing_written
+zip_case "$zip_target" '同じ箇所: a.js:total 1 回目' '同じ箇所: a.js:total 2 回目'
+failure zip-1 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "ZIP の診断の依頼でない: $(<"$test_dir/out") / $(<"$test_dir/err")"
+body=$(posted_body)
+grep -qxF "確認するコミット: $zip_target" <<<"$body" || fail "診断の依頼に ZIP の名前と SHA-256 がない: $body"
+[[ $body != *'CI の結果:'* ]] || fail "ZIP の診断で CI を求めた: $body"
+expect_no_pr_read
+add diag-zip orchestrator "$body" zip-1
+: >"$test_dir/posted.jsonl"
+: >"$test_dir/watch-calls"
+failure zip-1 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "ZIP の診断の依頼が重なる: $(<"$test_dir/out") / $(<"$test_dir/err")"
+expect_nothing_written
+diagnosed=$'診断: 直せる\n直すロール: 修正のロール'
+result diag-zip claude-principal ❌ "$zip_other" なし 結果 "$diagnosed"
+failure zip-1 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "違う ZIP の診断の返事を使った: $(<"$test_dir/out") / $(<"$test_dir/err")"
+result diag-zip claude-principal ❌ "$zip_upper" なし 結果 "$diagnosed"
+failure zip-1 --kind review
+expect_lines "${zip_lines}${nl}同じ箇所: a.js:total 3 回目${nl}修正の依頼: 1 回目"
+for bad in "$zip_other" "app v1.zip $(printf 'cd%.0s' {1..32})" "app v1.zip ${zip_hex:0:12}" なし; do
+	zip_case "$bad"
+	failure zip-1 --kind review
+	expect_status 0
+	[[ $(<"$test_dir/out") == $'次の依頼: 頼み直し\n確認するコミット: '"$zip_target"$'\nコミットが合わず頼み直すロール: code-reviewer\n前の回: zip-1' ]] \
+		|| fail "（$bad）ZIP の頼み直しでない: $(<"$test_dir/out") / $(<"$test_dir/err")"
+	expect_nothing_written
+	expect_no_pr_read
+done
+zip_retry_round zip-2 "$zip_target" zip-1
+failure zip-1 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == '次の依頼: 書き済み' ]] || fail "ZIP の頼み直しが重なる: $(<"$test_dir/out") / $(<"$test_dir/err")"
+result zip-2 code-reviewer ✅ "$zip_other" なし
+failure zip-2 --kind review
+expect_status 0
+[[ $(<"$test_dir/out") == $'次の依頼: 診断\n依頼: posted-comment' ]] || fail "ZIP の 2 回続く不一致が診断でない: $(<"$test_dir/out") / $(<"$test_dir/err")"
+body=$(posted_body)
+grep -qxF "確認するコミット: $zip_target" <<<"$body" || fail "不一致の診断に ZIP の名前と SHA-256 がない: $body"
+expect_no_pr_read
+for first in "$zip_target" "$zip_other"; do
+	reset
+	zip_round zip-1 "$first"
+	result zip-1 code-reviewer ✅ なし なし
+	result zip-1 qa ❌ "$first" なし 結果 "$(finding_list)"
+	zip_retry_round zip-2 "$zip_target" zip-1
+	result zip-2 code-reviewer ✅ "$zip_target" なし
+	failure zip-2 --kind review
+	if [[ $first == "$zip_target" ]]; then
+		expect_lines "確認するコミット: ${zip_target}${nl}前の回: zip-2${nl}同じ箇所: a.js:total 1 回目${nl}修正の依頼: 1 回目"
+	else
+		expect_uncounted 'この回は decide で修正の依頼にならない'
+	fi
+	expect_no_pr_read
+done
+for bad in "dir/app.zip $zip_hex" "[@x](mention://agent/qa) $zip_hex" "app"$'\001'".zip $zip_hex" "app.zip ${zip_hex:0:40}"; do
+	reset
+	zip_round zip-1 "$bad"
+	result zip-1 code-reviewer ❌ "$bad" なし 結果 "$(finding_list)"
+	result zip-1 qa ✅ "$bad" なし
+	failure zip-1 --kind review
+	expect_leader '回の種類が分からない'
+done
+reset
+zip_round zip-0 "$zip_target"
+add zip-1 code-reviewer "確認するコミット: ${zip_target}${nl}返事を待つロール: $(mentions code-reviewer)${nl}前の回: zip-0"
+result zip-1 code-reviewer ❌ "$zip_target" なし 結果 "$(finding_list)"
+failure zip-1 --kind review
+expect_leader '回を認められない'
+zip_case "$zip_target"
+result zip-1 code-reviewer ✅ "$zip_target" なし
+failure zip-1 --kind review
+expect_uncounted 'この回は decide で修正の依頼にならない'
+zip_case "$zip_target"
+run zip-1
+expect_leader '確認するコミット: の行がないか 16 進でない'
+expect_no_pr_read
+echo 'PASS failure: ZIP の回は名前と SHA-256 で照合し、修正・診断・頼み直しを重ねずに返す'

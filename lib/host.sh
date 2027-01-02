@@ -1010,3 +1010,236 @@ prepare_daemon() {
 	done
 	die 'ランタイムがオンラインになりません。daemon status とログを確認してください。'
 }
+
+host_schedule_manager() {
+	if command -v launchctl >/dev/null 2>&1 && launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+		printf 'launchd\n'
+	elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+		printf 'systemd\n'
+	else
+		return 1
+	fi
+}
+
+host_schedule_unavailable() {
+	host_schedule_manager >/dev/null || printf 'このホストでは launchd も systemd --user も使えないため、このホストでは監視できません。\n'
+}
+
+host_schedule_files() {
+	[[ $1 =~ ^[A-Za-z0-9-]+$ ]] || return 1
+	schedule_label=com.multica-squad-kit.improve-watch.$1
+	schedule_unit=multica-squad-improve-watch-$1
+	schedule_plist=$HOME/Library/LaunchAgents/$schedule_label.plist
+	schedule_service=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$schedule_unit.service
+	schedule_timer=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$schedule_unit.timer
+}
+
+host_schedule_installed() {
+	local schedule_label schedule_unit schedule_plist schedule_service schedule_timer
+	host_schedule_files "$1" || return 1
+	[[ -e $schedule_plist || -e $schedule_service || -e $schedule_timer ]]
+}
+
+host_schedule_loaded() {
+	local schedule_label schedule_unit schedule_plist schedule_service schedule_timer manager
+	host_schedule_files "$1" || return 1
+	manager=$(host_schedule_manager) || return 1
+	if [[ $manager == launchd ]]; then
+		[[ -f $schedule_plist ]] && launchctl print "gui/$(id -u)/$schedule_label" >/dev/null 2>&1
+	else
+		[[ -f $schedule_timer ]] && systemctl --user is-enabled "$schedule_unit.timer" >/dev/null 2>&1 &&
+			systemctl --user is-active "$schedule_unit.timer" >/dev/null 2>&1
+	fi
+}
+
+host_schedule_path() (
+	set -f
+	IFS=:
+	result=''
+	for entry in $PATH; do
+		entry=${entry%/}
+		[[ $entry == /* && $entry != "$agent_home/bin" && ":$result:" != *":$entry:"* ]] || continue
+		result=${result:+$result:}$entry
+	done
+	printf '%s\n' "$result"
+)
+
+host_schedule_watcher() {
+	local status email members
+	status=$(mc auth status 2>&1) || return 1
+	email=$(sed -n 's/^User:.*(\([^()]*\))[[:space:]]*$/\1/p' <<<"$status")
+	[[ -n $email && $email != *$'\n'* ]] || return 1
+	members=$(mc workspace member list --output json) || return 1
+	jq -er --arg email "$email" '[.[] | select((.email // "" | ascii_downcase) == ($email | ascii_downcase)) | .user_id] |
+		unique | select(length == 1) | .[0] | select(type == "string" and length > 0)' <<<"$members"
+}
+
+host_schedule_render() {
+	python3 -I - "$@" <<'PY'
+import plistlib
+import sys
+
+kind, target, label, workdir, log, count = sys.argv[1:7]
+count = int(count)
+environment = dict(item.split("=", 1) for item in sys.argv[7:7 + count])
+command = sys.argv[7 + count:]
+if any("\n" in value for value in [workdir, log, *environment.values(), *command]):
+    sys.exit(1)
+
+
+def quoted(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+
+
+if kind == "plist":
+    content = plistlib.dumps({
+        "Label": label,
+        "ProgramArguments": command,
+        "StartInterval": 600,
+        "RunAtLoad": True,
+        "WorkingDirectory": workdir,
+        "EnvironmentVariables": environment,
+        "StandardOutPath": log,
+        "StandardErrorPath": log,
+    })
+else:
+    if kind == "service":
+        lines = [
+            "# multica-squad-kit-managed",
+            "[Unit]",
+            "Description=multica-squad-kit improve watch",
+            "[Service]",
+            "Type=oneshot",
+            "WorkingDirectory=" + workdir.replace("%", "%%"),
+            "StandardOutput=append:" + log.replace("%", "%%"),
+            "StandardError=append:" + log.replace("%", "%%"),
+            *("Environment=" + quoted(name + "=" + value) for name, value in environment.items()),
+            "ExecStart=" + " ".join(quoted(value).replace("$", "$$") for value in command),
+        ]
+    else:
+        lines = [
+            "# multica-squad-kit-managed",
+            "[Unit]",
+            "Description=multica-squad-kit improve watch timer",
+            "[Timer]",
+            "OnActiveSec=0",
+            "OnUnitActiveSec=10min",
+            "[Install]",
+            "WantedBy=timers.target",
+        ]
+    content = ("\n".join(lines) + "\n").encode()
+with open(target, "wb") as output:
+    output.write(content)
+PY
+}
+
+host_schedule_register() {
+	local manager=$1 state=$2 watcher=$3 sweep=$4
+	local schedule_label schedule_unit schedule_plist schedule_service schedule_timer
+	local python repository name directory log target try
+	local -a command environment
+	host_schedule_files "$project_id" || return 1
+	python=$(command -v python3) || return 1
+	directory=$agent_home/improve
+	log=$directory/$project_id.log
+	mkdir -p "$directory" || return 1
+	command=("$python" "$agent_home/bin/squad-improve" watch --project "$project_id" --squad "$squad_id" --state "$state" --watcher "$watcher" --sweep-agent "$sweep" --usage-read "$agent_home/bin/squad-usage-read")
+	while IFS= read -r repository; do
+		command+=(--repo "$repository")
+	done < <(jq -r '.[].repository' <<<"$selected_repositories")
+	environment=("PATH=$(host_schedule_path)" "MULTICA_SERVER_URL=$server_url" "MULTICA_WORKSPACE_ID=$workspace_id" "GH_CONFIG_DIR=$(host_human_gh_dir)" "CLAUDE_CONFIG_DIR=$agent_home/claude" "CODEX_HOME=$agent_home/codex")
+	for name in LANG LC_ALL LC_CTYPE SQUAD_KIT_STATE_DIR; do
+		[[ -z ${!name:-} ]] || environment+=("$name=${!name}")
+	done
+	if [[ $manager == launchd ]]; then
+		host_schedule_render plist "$project_work/schedule.plist" "$schedule_label" "$directory" "$log" "${#environment[@]}" "${environment[@]}" "${command[@]}" || return 1
+		cmp -s "$project_work/schedule.plist" "$schedule_plist" || schedule_changed=yes
+		host_install "$project_work/schedule.plist" "$schedule_plist" no
+		target=gui/$(id -u)/$schedule_label
+		if [[ $schedule_changed == no ]] && launchctl print "$target" >/dev/null 2>&1; then return 0; fi
+		schedule_changed=yes
+		launchctl bootout "$target" >/dev/null 2>&1 || :
+		for ((try=0; try<3; try++)); do
+			if launchctl bootstrap "gui/$(id -u)" "$schedule_plist" >/dev/null 2>&1; then return 0; fi
+			sleep 1
+		done
+		return 1
+	fi
+	for name in service timer; do
+		host_schedule_render "$name" "$project_work/schedule.$name" "$schedule_label" "$directory" "$log" "${#environment[@]}" "${environment[@]}" "${command[@]}" || return 1
+	done
+	cmp -s "$project_work/schedule.service" "$schedule_service" || schedule_changed=yes
+	cmp -s "$project_work/schedule.timer" "$schedule_timer" || schedule_changed=yes
+	host_install "$project_work/schedule.service" "$schedule_service" no
+	host_install "$project_work/schedule.timer" "$schedule_timer" no
+	host_schedule_loaded "$project_id" || schedule_changed=yes
+	systemctl --user daemon-reload >/dev/null 2>&1 || return 1
+	systemctl --user enable "$schedule_unit.timer" >/dev/null 2>&1 || return 1
+	if [[ $schedule_changed == yes ]]; then
+		systemctl --user restart "$schedule_unit.timer" >/dev/null 2>&1
+	else
+		systemctl --user start "$schedule_unit.timer" >/dev/null 2>&1
+	fi
+}
+
+host_schedule_remove() {
+	local schedule_label schedule_unit schedule_plist schedule_service schedule_timer target try
+	host_schedule_files "$1" || return 1
+	if [[ -e $schedule_plist ]]; then
+		if command -v launchctl >/dev/null 2>&1; then
+			target=gui/$(id -u)/$schedule_label
+			launchctl bootout "$target" >/dev/null 2>&1 || :
+			for ((try=0; try<3; try++)); do
+				launchctl print "$target" >/dev/null 2>&1 || break
+				sleep 1
+			done
+			if launchctl print "$target" >/dev/null 2>&1; then return 1; fi
+		fi
+		rm -f "$schedule_plist" || return 1
+	fi
+	if [[ -e $schedule_timer || -e $schedule_service ]]; then
+		if [[ -e $schedule_timer ]] && command -v systemctl >/dev/null 2>&1; then
+			systemctl --user disable --now "$schedule_unit.timer" >/dev/null 2>&1 || return 1
+		fi
+		rm -f "$schedule_timer" "$schedule_service" || return 1
+		if command -v systemctl >/dev/null 2>&1; then systemctl --user daemon-reload >/dev/null 2>&1 || :; fi
+	fi
+}
+
+host_schedule_report() {
+	ui_notice "$1" '改善のループの監視' "$2" || printf '改善のループの監視: %s\n' "$2" >&2
+}
+
+sync_improve_schedule() {
+	local manager watcher sweep role existed=no schedule_changed=no
+	if [[ ${improve_loop:-off} != local ]]; then
+		host_schedule_installed "$project_id" || return 0
+		if host_schedule_remove "$project_id"; then
+			host_schedule_report drop '定期実行を外しました（記録と状態は残します）'
+		else
+			host_schedule_report warn '定期実行を外せませんでした。このホストで launchd か systemd --user が使える状態にして、セットアップを再実行してください'
+		fi
+		return 0
+	fi
+	if ! manager=$(host_schedule_manager); then
+		host_schedule_report warn 'launchd も systemd --user も使えないため、定期実行に登録していません'
+		return 0
+	fi
+	if ! watcher=$(host_schedule_watcher); then
+		host_schedule_report warn '監視のアカウントを 1 人に決められないため、定期実行に登録していません。multica auth status のアカウントが workspace のメンバーか確認して、再実行してください'
+		return 0
+	fi
+	role=codex-planner
+	[[ " $enabled " != *' claude-planner '* ]] || role=claude-planner
+	sweep=$(jq -er --arg role "$role" '.[$role].id' <<<"$records") || die '掃除の担当の ID がありません。'
+	! host_schedule_installed "$project_id" || existed=yes
+	if ! host_schedule_register "$manager" "${improve_state_dir:-$agent_home/improve/$project_id}" "$watcher" "$sweep"; then
+		host_schedule_report warn '定期実行に登録できませんでした。監視は動きません。このホストの定期実行の状態を確認して、セットアップを再実行してください'
+	elif [[ $existed == no ]]; then
+		host_schedule_report add '定期実行に登録しました（10 分ごと）'
+	elif [[ $schedule_changed == yes ]]; then
+		host_schedule_report change '定期実行を登録し直しました（10 分ごと）'
+	else
+		host_schedule_report keep '定期実行は登録済みです'
+	fi
+}

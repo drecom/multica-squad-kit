@@ -12,7 +12,8 @@ squad_cli_contracts >"$test_dir/contracts.json"
 fixture() { python3 "$root/tests/review-wait-fixture.py" base "$@"; }
 
 mkdir -p "$test_dir/monitor" "$test_dir/bin" "$test_dir/guard"
-cp "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-card" "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-task-post" "$root/common/monitor/squad-card" "$root/common/monitor/squad-review-next" "$root/common/monitor/squad-cli-lib" "$root/common/monitor/squad-task-id" "$root/common/monitor/squad-ctype-lib" "$root/common/monitor/squad-repeat-lib" "$test_dir/monitor/"
+cp "$root/common/monitor/squad-run-cut" "$root/common/monitor/squad-run-cut-values" "$root/common/monitor/squad-usage-lib" "$test_dir/monitor/"
 cp "$root/common/guard/task_env.py" "$test_dir/guard/"
 install_arg_limit_jq "$test_dir/bin" "$test_dir/rejected-calls"
 export PATH="$test_dir/bin:$PATH"
@@ -21,6 +22,9 @@ cat >"$test_dir/monitor/squad-review-wait" <<'EOF'
 #!/usr/bin/env bash
 dir=$REVIEW_NEXT_TEST_DIR
 printf '%s\n' "$*" >>"$dir/watch-calls"
+if [[ $1 == watch && -f $dir/watch-move-head ]]; then
+	git -C "$(<"$dir/watch-move-head")" -c user.name=Fixture -c user.email=fixture@example.com commit --allow-empty -qm 'Advance checkout' || exit 1
+fi
 exit "$(<"$dir/watch-status")"
 EOF
 
@@ -76,6 +80,10 @@ if [[ ${3-} == review ]]; then
 	exit "$(cat "$dir/review-pick-status" 2>/dev/null || echo 0)"
 fi
 printf '%s\n' "$*" >>"$dir/pick-calls"
+if [[ ${3-} == principal && ${4-} == 診断 ]]; then
+	cat "$dir/diagnosis-pick-out"
+	exit "$(<"$dir/diagnosis-pick-status")"
+fi
 cat "$dir/pick-out"
 exit "$(<"$dir/pick-status")"
 EOF
@@ -100,13 +108,29 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" review-wait "$dir" multica calls.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
+opt() {
+	local want=$1
+	shift
+	while (($# > 1)); do
+		if [[ $1 == "$want" ]]; then printf '%s' "$2"; return; fi
+		shift
+	done
+}
+write_description() {
+	[[ ! -f $dir/description-fail ]] || { echo 'CLI mock description write failure' >&2; return 1; }
+	jq --rawfile body "$(opt "$1" "${stub_args[@]}")" '.description = $body' "$dir/issue.json" >"$dir/issue.new"
+	mv "$dir/issue.new" "$dir/issue.json"
+}
 case "${1-} ${2-} ${3-}" in
 'version  ') echo 'multica fixture-version' ;;
 'issue get test-issue')
-	jq 'del(.metadata.ci_wait_head)' "$dir/issue.json" >"$dir/issue-checked.json"
+	jq 'del(.metadata.ci_wait_head, .metadata.pr_link_pending, .description_revision)' "$dir/issue.json" >"$dir/issue-checked.json"
 	stub emit issue-get "$dir/issue-checked.json" >/dev/null
 	cat "$dir/issue.json" ;;
 'issue label list') stub emit issue-labels "$dir/issue-labels.json" ;;
+'issue pull-requests test-issue')
+	stub record issue-pull-requests
+	cat "$dir/issue-pull-requests.json" ;;
 'label list --output') stub emit label-list "$dir/labels.json" ;;
 'squad list --output') stub emit squad-list "$dir/squads.json" ;;
 'squad member list') stub emit squad-member-list "$dir/members.json" ;;
@@ -121,8 +145,13 @@ case "${1-} ${2-} ${3-}" in
 'issue runs test-issue')
 	[[ ! -f $dir/runs-fail ]] || { echo 'CLI mock runs failure' >&2; exit 1; }
 	stub emit issue-runs "$dir/runs.json" ;;
+'issue wakeup list') stub emit issue-wakeups "$dir/wakeups.json" ;;
 'workspace member list') stub emit member-list "$dir/human-members.json" ;;
 'issue status test-issue') printf '%s\n' "$*" | tee -a "$dir/state-calls" >>"$dir/status-calls" ;;
+'issue update test-issue') write_description --description-file ;;
+'issue edit-description test-issue')
+	jq -e --rawfile old "$(opt --old-file "$@")" '.description == $old' "$dir/issue.json" >/dev/null
+	write_description --new-file ;;
 "agent get $3")
 	jq --arg id "$3" '.[] | select(.id == $id)' "$dir/agents.json" >"$dir/agent-response.json"
 	stub emit agent-get "$dir/agent-response.json" ;;
@@ -139,13 +168,20 @@ case "${1-} ${2-} ${3-}" in
 		exit 1
 	fi
 	jq -Rs --argjson args "$args" '{args: $args, body: .}' <"$file" >>"$dir/posted.jsonl"
+	attached=$(jq -r 'index("--attachment") as $i | if $i == null then empty else .[$i+1] end' <<<"$args")
+	[[ -z $attached ]] || cp "$attached" "$dir/posted-evidence.txt"
 	posted_id=posted-comment
 	if [[ -f $dir/report-author ]]; then
 		count=$(jq -s length "$dir/posted.jsonl")
 		posted_id="posted-$count"
+		at=$(printf '2026-11-10T13:00:%02dZ' "$count")
+		if [[ -f $dir/real-state ]]; then
+			posted_id=$(printf 'aaaaaaaa-0000-4000-8000-%012d' "$count")
+			at=$(printf '2026-11-10T12:00:%02dZ' "$(jq length "$dir/comments.json")")
+		fi
 		base=$(python3 "$REVIEW_NEXT_TEST_ROOT/tests/review-wait-fixture.py" base issue-comments agent)
 		jq --argjson base "$base" --argjson args "$args" --arg id "$posted_id" --arg author "$(<"$dir/report-author")" \
-			--arg at "$(printf '2026-11-10T13:00:%02dZ' "$count")" --rawfile content "$file" \
+			--arg at "$at" --rawfile content "$file" \
 			'. + [$base + {id: $id, author_id: $author, author_type: "agent", content: $content, created_at: $at, parent_id: ($args | index("--parent") as $i | .[$i + 1])}]' \
 			"$dir/comments.json" >"$dir/comments.new"
 		mv "$dir/comments.new" "$dir/comments.json"
@@ -162,12 +198,24 @@ set -euo pipefail
 dir=$REVIEW_NEXT_TEST_DIR
 stub_args=("$@")
 stub() { python3 "$REVIEW_NEXT_TEST_ROOT/tests/cli-stub.py" gh "$dir" gh calls-gh.jsonl "$@" -- ${stub_args[@]+"${stub_args[@]}"}; }
-if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
+if [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 && ${*: -1} == *statusCheckRollup ]]; then
+	checks="$dir/checks.json"
+	if [[ -f $dir/checks-next.json ]]; then
+		if [[ -f $dir/checks-read ]]; then checks="$dir/checks-next.json"; else : >"$dir/checks-read"; fi
+	fi
+	stub emit gh-pr-checks "$checks"
+elif [[ ${1-} == run && ${2-} == view && ${3-} == --job && ${4-} =~ ^[1-9][0-9]*$ && $5 == --log && $6 == -R && $7 == demo/project ]]; then
+	stub record
+	cat "$dir/job-$4.log"
+elif [[ ${1-} == pr && ${2-} == view && ${3-} == https://github.com/demo/project/pull/7 ]]; then
 	echo x >>"$dir/state-reads"
 	stub emit gh-pr-branch-state "$dir/branch-state.json"
 elif [[ ${1-} == api ]]; then
 	case "${2-}" in
 	user) stub emit gh-viewer "$dir/viewer.json" ;;
+	'repos/demo/project/actions/jobs/'*)
+		stub record
+		cat "$dir/job-${2##*/}.json" ;;
 	'repos/demo/project/issues/7/comments?per_page=100')
 		[[ ${3-} == --paginate ]]
 		stub emit gh-pr-comments "$dir/pr-comments.json" ;;
@@ -245,9 +293,14 @@ set_metadata() {
 comment_base=$(fixture issue-comments agent)
 n=0
 add_json() {
+	local at
 	n=$((n + 1))
+	at=$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))
+	if [[ -f $test_dir/real-state ]]; then
+		at=$(printf '2026-11-10T12:00:%02dZ' "$(jq length "$test_dir/comments.json")")
+	fi
 	jq --argjson base "$comment_base" --arg id "$1" --arg author "$2" --argjson content "$3" --arg parent "${4-round-0}" \
-		--arg at "$(printf '2026-11-10T12:%02d:%02dZ' $((n / 60)) $((n % 60)))" \
+		--arg at "$at" \
 		'. + [$base + {id: $id, author_id: $author, author_type: (if $author == "human-1" then "member" else "agent" end), content: $content, created_at: $at, parent_id: $parent}]' \
 		"$test_dir/comments.json" >"$test_dir/comments.new"
 	mv "$test_dir/comments.new" "$test_dir/comments.json"
@@ -288,6 +341,7 @@ reset() {
 	: >"$test_dir/calls.jsonl"
 	: >"$test_dir/calls-gh.jsonl"
 	: >"$test_dir/watch-calls"
+	rm -f "$test_dir/watch-move-head"
 	: >"$test_dir/posted.jsonl"
 	: >"$test_dir/rejected.jsonl"
 	rm -f "${test_dir:?}/reject-add"
@@ -299,6 +353,8 @@ reset() {
 	: >"$test_dir/status-calls"
 	: >"$test_dir/state-calls"
 	rm -f "${test_dir:?}/state-fail" "${test_dir:?}/state-show" "${test_dir:?}/state-out"
+	rm -f "$test_dir/description-fail" "$test_dir/real-state"
+	rm -f "$test_dir/checks-next.json" "$test_dir/checks-read" "$test_dir"/job-*.json "$test_dir"/job-*.log
 	: >"$test_dir/compare-calls"
 	: >"$test_dir/head-calls"
 	: >"$test_dir/body-calls"
@@ -323,8 +379,11 @@ reset() {
 	printf '{"id": "rule-1"}\n監視: 1 時間おき、2026-11-17 まで\n' >"$test_dir/unlinked-out"
 	printf 'ロール: claude-fixer\n振り分け: Claude で足りる。工程: fix\n' >"$test_dir/pick-out"
 	echo 0 >"$test_dir/pick-status"
+	printf 'ロール: claude-principal\n%s\n' "$principal_line" >"$test_dir/diagnosis-pick-out"
+	echo 0 >"$test_dir/diagnosis-pick-status"
 	cp "$test_dir/agents.base.json" "$test_dir/agents.json"
 	cp "$test_dir/issue.base.json" "$test_dir/issue.json"
+	fixture issue-pull-requests >"$test_dir/issue-pull-requests.json"
 	fixture skill-get-content | jq '.content = "fixture"' >"$test_dir/skill.json"
 	fixture gh-pr-branch-state >"$test_dir/branch-state.json"
 	fixture gh-viewer >"$test_dir/viewer.json"
@@ -333,6 +392,8 @@ reset() {
 	rm -f "${test_dir:?}/skill-fail"
 	echo '[]' >"$test_dir/comments.json"
 	echo '[]' >"$test_dir/runs.json"
+	echo '[]' >"$test_dir/wakeups.json"
+	fixture gh-pr-checks | jq --arg sha "$sha" '.statusCheckRollup = [] | .headRefOid = $sha' >"$test_dir/checks.json"
 	fixture gh-compare | jq '.status = "ahead"' >"$test_dir/compare.json"
 	set_roster orchestrator "${agent_roles[@]}"
 	set_issue_labels label-dev
@@ -385,7 +446,9 @@ set_unfilled_skill() {
 }
 expect_gate_stop() {
 	expect_status 6
-	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
+	local trigger
+	trigger=$(jq -er '[.[] | select(.id | startswith("res-"))] | last | .id' "$test_dir/comments.json")
+	[[ $(<"$test_dir/out") == "レビュー前の検証で止めた: $1"$'\n'"検証の停止: $trigger $sha" ]] || fail "標準出力が違う: $(<"$test_dir/out")"
 	[[ ! -s $test_dir/err ]] || fail "標準エラーに出力がある: $(<"$test_dir/err")"
 	expect_nothing_written
 }

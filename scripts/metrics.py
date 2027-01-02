@@ -3,6 +3,8 @@ import argparse
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -47,20 +49,33 @@ TRACES_HELP = """\
 """
 
 
-TOKEN_FIELDS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
+def load_cost_lib():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader(
+        "squad_improve_cost_lib", str(Path(__file__).resolve().parents[1] / "common/monitor/squad-improve-cost-lib"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+cost = load_cost_lib()
+FIXER_ROLES = cost.FIXER_ROLES
+IMPLEMENTER_ROLES = cost.IMPLEMENTER_ROLES
+OTHER_REVIEWER_ROLES = cost.OTHER_REVIEWER_ROLES
+ROLES = cost.ROLES
+TOKEN_FIELDS = cost.TOKEN_FIELDS
+add_usage = cost.add_usage
+empty_role = cost.empty_role
+limit_text = cost.limit_text
+read_marks = cost.read_marks
+result_state = cost.result_state
+role_group = cost.role_group
+role_name = cost.role_name
+run_category = cost.run_category
+timestamp = cost.timestamp
+
 METRIC_FIELDS = ("human_comments", "human_calls", "run_seconds", "run_count",
                  "fixer_runs", "in_review_transitions")
-ROLES = frozenset((
-    "ci-monitor", "claude-fixer", "claude-implementer", "claude-planner",
-    "claude-principal", "code-reviewer", "codex-designer", "codex-fixer", "codex-implementer",
-    "codex-planner", "codex-principal", "dependabot-merger", "designer",
-    "orchestrator", "performance-reviewer", "qa", "security-reviewer",
-    "usage-monitor", "ux-reviewer",
-    "claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
-    "claude-security-reviewer", "codex-security-reviewer",
-    "claude-performance-reviewer", "codex-performance-reviewer", "codex-qa",
-))
-SIDE_ROLE = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)|codex-(designer|qa)")
 
 
 def cli(arguments, cursor=False, version=False):
@@ -144,95 +159,8 @@ def comment_trace_patterns(definitions):
     return sorted(patterns, key=lambda item: item[0])
 
 
-_OLD_VERB = "".join(chr(code) for code in (0x78BA, 0x304B, 0x3081))
 MARKS_VERSION = 2
-REVIEW_KINDS = {"最終レビュー": "final", "設計の見直し": "design", "設計と PR の見直し": "design_pr"}
 BRANCH_TYPES = frozenset(("feat", "feature", "fix", "docs", "release", "test", "chore", "refactor", "agent"))
-FINDING_WORDS = (("修正対象", "required"), ("必須", "required"), ("記録のみ", "recommended"), ("推奨", "recommended"),
-                 ("高", "high"), ("中", "medium"), ("低", "low"))
-LIMIT_PATTERNS = (
-    re.compile(r"^You(?:'|\u2019)ve hit your [\w -]*limit", re.MULTILINE),
-    re.compile(r"^Claude (?:AI )?usage limit reached", re.MULTILINE),
-)
-MARK_LINES = (
-    ("review_kind", re.compile(r"^見直しの種類:[ \t]*(.*?)[ \t]*$", re.MULTILINE)),
-    ("fix_request", re.compile(r"^修正の依頼:[ \t]*([0-9]+) 回目", re.MULTILINE)),
-    ("request_commit", re.compile(
-        r"^(?:確認する|" + _OLD_VERB + r"る)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
-    ("result_commit", re.compile(
-        r"^(?:確認した|" + _OLD_VERB + r"た)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
-)
-RESULT_MARK = re.compile("^(?:(\u274c)|(\u26a0)\ufe0f?|(\u2705))", re.MULTILINE)
-FINDING_COUNT = re.compile(
-    r"(?<![0-9A-Za-z\u3400-\u9fff])(" + "|".join(word for word, _ in FINDING_WORDS) + r")[ \t]*([0-9]+)[ \t]*件")
-WAIT_LINES = (
-    ("usage_wait", re.compile(r"^使用率の待ち(?:の延長)?:", re.MULTILINE)),
-    ("ci_wait", re.compile(r"^マージの前の CI の待ち:", re.MULTILINE)),
-)
-
-
-PREVIOUS_ROUND = re.compile(r"前の回: (\S+)[ \t]*")
-RESULT_ROUND = re.compile(r"^返事の回:", re.MULTILINE)
-FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-
-
-def limit_text(text):
-    return any(pattern.search(text) for pattern in LIMIT_PATTERNS)
-
-
-def lines_outside_fences(content):
-    outside = []
-    fence = None
-    for line in content.split("\n"):
-        if fence is not None:
-            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(fence[1]) + r",}[ \t]*", line):
-                fence = None
-            continue
-        opening = FENCE_OPEN.fullmatch(line)
-        if opening and not (opening[1][0] == "`" and "`" in opening[2]):
-            fence = (opening[1][0], len(opening[1]))
-            continue
-        outside.append(line)
-    return outside
-
-
-def read_marks(content, comment_type):
-    found = {}
-    for kind, pattern in MARK_LINES:
-        match = pattern.search(content)
-        if not match:
-            continue
-        value = match[1]
-        if kind == "review_kind":
-            value = REVIEW_KINDS.get(value, "other")
-        elif kind == "fix_request":
-            value = int(value)
-        else:
-            value = value[:12].lower()
-        found[kind] = value
-    match = RESULT_MARK.search(content)
-    if match:
-        found["result_mark"] = "fail" if match[1] else "warn" if match[2] else "pass"
-    counts = {}
-    names = dict(FINDING_WORDS)
-    for match in FINDING_COUNT.finditer(content):
-        counts.setdefault(names[match[1]], int(match[2]))
-    if counts:
-        found["finding_counts"] = {name: counts[name] for _, name in FINDING_WORDS if name in counts}
-    for kind, pattern in WAIT_LINES:
-        if pattern.search(content):
-            found[kind] = None
-    if comment_type == "system" and limit_text(content):
-        found["limit_notice"] = None
-    if any(PREVIOUS_ROUND.fullmatch(line) for line in lines_outside_fences(content)):
-        found["previous_round"] = None
-    if RESULT_ROUND.search(content):
-        found["result_round"] = None
-    order = ("review_kind", "fix_request", "request_commit", "result_commit", "result_mark",
-             "finding_counts", "usage_wait", "ci_wait", "limit_notice", "previous_round", "result_round")
-    return [{"kind": kind, "value": found[kind]} for kind in order if kind in found]
-
-
 def issue_marks(row):
     labels = row.get("labels") or []
     metadata = row.get("metadata")
@@ -375,17 +303,6 @@ def write_snapshot(path, snapshot):
             temporary.unlink()
 
 
-def timestamp(value):
-    match = re.fullmatch(
-        r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})", value)
-    if not match:
-        raise ValueError("時刻はタイムゾーン付きの RFC3339 にしてください")
-    base, fraction, offset = match.groups()
-    instant = datetime.fromisoformat(base + ("+00:00" if offset == "Z" else offset))
-    delta = instant.astimezone(timezone.utc) - datetime(1970, 1, 1, tzinfo=timezone.utc)
-    return Decimal(delta.days * 86400 + delta.seconds) + Decimal(fraction or "0")
-
-
 def one_decimal(numerator, denominator=1):
     if not denominator:
         return None
@@ -395,42 +312,6 @@ def one_decimal(numerator, denominator=1):
 
 def empty_metrics():
     return dict.fromkeys(METRIC_FIELDS, 0)
-
-
-def empty_role():
-    return {"run_count": 0, "confirmed_runs": 0, "unconfirmed_runs": 0,
-            "agent_names": [], "tokens": None}
-
-
-def add_usage(role, usage):
-    role["run_count"] += 1
-    if not usage:
-        role["unconfirmed_runs"] += 1
-        return
-    role["confirmed_runs"] += 1
-    if role["tokens"] is None:
-        role["tokens"] = dict.fromkeys((*TOKEN_FIELDS, "total_tokens"), 0)
-    for row in usage:
-        for field in TOKEN_FIELDS:
-            value = row[field]
-            if type(value) is not int or value < 0:
-                raise ValueError("使用量は 0 以上の整数にしてください")
-            role["tokens"][field] += value
-            role["tokens"]["total_tokens"] += value
-
-
-def role_group(role):
-    side = SIDE_ROLE.fullmatch(role)
-    return side.group(side.lastindex) if side else role
-
-
-def role_name(name, project_key, member_key):
-    prefix, suffix = project_key + "-", "-" + member_key
-    if name.startswith(prefix) and name.endswith(suffix):
-        role = name[len(prefix):-len(suffix)]
-        if role in ROLES:
-            return role_group(role)
-    return "その他"
 
 
 def validate_snapshot(snapshot):
@@ -785,10 +666,8 @@ def count(snapshot, raw, args, plan):
         issue = issues.get(run["issue_id"])
         if issue is None or timestamp(run["created_at"]) >= cutoff or run["started_at"] is None:
             continue
-        begin = timestamp(run["started_at"])
-        end = min(timestamp(run["completed_at"]), truncate) if run["completed_at"] else truncate
         issue["run_count"] += 1
-        issue["run_seconds"] += int(max(Decimal(0), end - begin))
+        issue["run_seconds"] += cost.run_seconds(run["started_at"], run["completed_at"], truncate)
         name = agents[run["agent_id"]]
         role = role_name(name, args.project_key, args.member_key)
         if role in ("claude-fixer", "codex-fixer"):
@@ -898,12 +777,7 @@ BREAKDOWN_CATEGORIES = (
     "final_review_later", "design_review", "design_requirements", "orchestrator", "unknown")
 WAIT_KINDS = ("wait_startup", "wait_human", "wait_usage_limit", "wait_ci", "wait_other")
 SMALL_IMPLEMENTATION_SECONDS = 1800
-IMPLEMENTER_ROLES = frozenset(("claude-implementer", "codex-implementer"))
-FIXER_ROLES = frozenset(("claude-fixer", "codex-fixer"))
-OTHER_REVIEWER_ROLES = frozenset(("security-reviewer", "performance-reviewer", "ux-reviewer"))
-PRINCIPAL_ROLES = frozenset(("claude-principal", "codex-principal"))
 LEADER_MARKS = ("fix_request", "review_kind", "request_commit", "usage_wait", "ci_wait")
-RESULT_ROLES = frozenset(("code-reviewer", "qa")) | OTHER_REVIEWER_ROLES | PRINCIPAL_ROLES
 RESULT_MARKS = ("result_commit", "result_mark", "finding_counts")
 SKIPPED_MARKS = LEADER_MARKS + RESULT_MARKS
 FINDING_PROCESSES = ("code_review", "other_review", "e2e", "final_review", "design_review", "unknown")
@@ -942,30 +816,6 @@ def validate_breakdown_input(snapshot):
                 raise ValueError("marks の要素は kind と value を持つオブジェクトにしてください")
 
 
-def run_category(role, review_kind):
-    if role in IMPLEMENTER_ROLES:
-        return "implementation", None
-    if role in FIXER_ROLES:
-        return "fix", None
-    if role == "code-reviewer":
-        return "code_review", role
-    if role in OTHER_REVIEWER_ROLES:
-        return "other_review", role
-    if role == "qa":
-        return "e2e", None
-    if role in PRINCIPAL_ROLES:
-        if review_kind == "final":
-            return "final_review", "final"
-        if review_kind in ("design", "design_pr"):
-            return "design_review", None
-        return "unknown", None
-    if role in ("designer", "claude-planner", "codex-planner"):
-        return "design_requirements", None
-    if role == "orchestrator":
-        return "orchestrator", None
-    return "unknown", None
-
-
 def process_of(category):
     for suffix in ("_first", "_later"):
         if category.endswith(suffix):
@@ -978,15 +828,6 @@ def round_of(category):
         if category.endswith("_" + round_name):
             return round_name
     return None
-
-
-def result_state(marks):
-    mark, counts = marks.get("result_mark"), marks.get("finding_counts")
-    if mark is not None:
-        return "without" if mark == "pass" else "with"
-    if counts:
-        return "with" if any(number >= 1 for number in counts.values()) else "without"
-    return "unreadable"
 
 
 def empty_row():
@@ -1139,13 +980,10 @@ def breakdown(snapshot, raw, args):
             by_issue.setdefault((group, row["issue_id"]), []).append(row)
 
     def result_writer(comment):
-        return comment["author_type"] == "agent" and roles.get(comment["author_id"]) in RESULT_ROLES
+        return cost.result_writer(comment["author_type"], roles.get(comment["author_id"]))
 
     def request_wrote(comment):
-        if comment["author_type"] == "agent" and roles.get(comment["author_id"]) == "orchestrator":
-            return True
-        kinds = {mark["kind"] for mark in comment["marks"]}
-        return result_writer(comment) and "previous_round" in kinds and "result_round" not in kinds
+        return cost.request_wrote(comment["author_type"], roles.get(comment["author_id"]), comment["marks"])
 
     def trusted_marks(run):
         comment = comments.get(run["trigger_comment_id"])

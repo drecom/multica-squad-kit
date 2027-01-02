@@ -10,6 +10,7 @@ source "$root/lib/check.sh"
 source "$root/lib/answers.sh"
 source "$root/lib/questions.sh"
 source "$root/lib/render.sh"
+host_schedule_installed() { [[ ${TEST_SCHEDULE_INSTALLED-} == yes ]]; }
 ui_init
 server_url=https://example.test workspace_id=ws-a project_id=project-a project_key=shop member_key=owner question_actor_id=member-a
 question_squads='[{"id":"squad-a","name":"SHOP-OWNER"}]'
@@ -17,6 +18,7 @@ question_people='[{"user_id":"member-a","name":"Member A"},{"user_id":"member-b"
 template_roles='orchestrator planner security-reviewer old-extension'
 extension_disabled_roles=old-extension
 runtimes='["claude","codex"]'
+improve_loop=${TEST_IMPROVE_LOOP:-off}
 repositories='[{"repository":"example/one"},{"repository":"example/two"}]'
 link_repositories='["example/three"]'
 member_ids='["member-a","member-b"]'
@@ -83,6 +85,43 @@ grep -qF 'スクワッドのメンバーの応答が不正です。' "$test_dir/
 cp "$test_dir/roster-before" "$TEST_ROSTER_FILE"
 /bin/bash "$test_dir/plan.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"
 echo 'PASS confirmation: 人間の所属を読めなければ新規と決めず、一覧・保存・登録の前に止まる'
+
+sweep_rows() { jq -r '.[]|select(.group=="オートパイロット" and .name=="改善のループの掃除 shop")|.mark+" "+.value' "$TEST_PLAN"; }
+sweep_plan() { TEST_IMPROVE_LOOP=$1 /bin/bash "$test_dir/plan.sh" "$root" >"$test_dir/out" 2>"$test_dir/err"; }
+cp "$TEST_AUTOPILOTS_FILE" "$test_dir/autos-before"
+[[ -z $(sweep_rows) ]]
+sweep_plan local
+[[ $(sweep_rows) == 'add ' ]]
+jq '.autopilots+=[{id:"sweep",title:"改善のループの掃除 shop",project_id:"project-a",assignee_type:"agent",assignee_id:"a",status:"active"}]' "$test_dir/autos-before" >"$TEST_AUTOPILOTS_FILE"
+sweep_plan off
+[[ -z $(sweep_rows) ]]
+mkdir -p "$TEMPLATE_STATE_ROOT/ws-a"
+echo '{"mode":"local"}' >"$TEMPLATE_STATE_ROOT/ws-a/project-a.improve-loop"
+sweep_plan off
+[[ $(sweep_rows) == 'drop 一時停止する（履歴は残す）' ]]
+sweep_plan remote
+[[ -z $(sweep_rows) ]]
+rm -rf "$TEMPLATE_STATE_ROOT"
+cp "$test_dir/autos-before" "$TEST_AUTOPILOTS_FILE"
+sweep_plan off
+echo 'PASS confirmation: このホストで監視すると掃除の作成を、使わないにすると自分が使った掃除の一時停止を予定に出す'
+
+schedule_rows() { jq -r '.[]|select(.name=="改善のループの監視")|.group+" "+.mark+" "+.value' "$TEST_PLAN"; }
+[[ -z $(schedule_rows) ]]
+sweep_plan local
+[[ $(schedule_rows) == '足す登録 add 定期実行（10 分ごと）' ]]
+grep -qF '  足す登録' "$test_dir/err"
+TEST_SCHEDULE_INSTALLED=yes sweep_plan local
+[[ $(schedule_rows) == '足す登録 change 定期実行を登録し直す（10 分ごと）' ]]
+for mode in off remote; do
+ TEST_SCHEDULE_INSTALLED=yes sweep_plan "$mode"
+ [[ $(schedule_rows) == '外す登録 drop このホストの定期実行を外す（記録と状態は残す）' ]]
+ grep -qF '  外す登録' "$test_dir/err"
+done
+sweep_plan remote
+[[ -z $(schedule_rows) ]]
+sweep_plan off
+echo 'PASS confirmation: このホストで監視すると定期実行の登録を、やめると登録があるときだけ外すことを予定に出す'
 
 source "$root/tests/terminal-stub-fixture.sh"
 env -u NO_COLOR TERM=xterm-256color bash "$root/tests/draw-terminal.sh" err "$test_dir/color-out" "$test_dir/color-err" --ui "$draw_root/lib/ui.sh" -- /bin/bash "$test_dir/plan.sh" "$root"

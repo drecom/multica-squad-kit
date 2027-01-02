@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+# multica-squad-kit-managed
+from datetime import datetime, timezone
+from decimal import Decimal
+import re
+
+
+TOKEN_FIELDS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
+ROLES = frozenset((
+    "ci-monitor", "claude-fixer", "claude-implementer", "claude-planner",
+    "claude-principal", "code-reviewer", "codex-designer", "codex-fixer", "codex-implementer",
+    "codex-planner", "codex-principal", "dependabot-merger", "designer",
+    "orchestrator", "performance-reviewer", "qa", "security-reviewer",
+    "usage-monitor", "ux-reviewer",
+    "claude-code-reviewer", "codex-code-reviewer", "claude-ux-reviewer", "codex-ux-reviewer",
+    "claude-security-reviewer", "codex-security-reviewer",
+    "claude-performance-reviewer", "codex-performance-reviewer", "codex-qa",
+))
+SIDE_ROLE = re.compile(r"(?:claude|codex)-((?:code|ux|security|performance)-reviewer)|codex-(designer|qa)")
+MEMBER_KEY = re.compile(r"[a-z][a-z0-9]{1,11}")
+IMPLEMENTER_ROLES = frozenset(("claude-implementer", "codex-implementer"))
+FIXER_ROLES = frozenset(("claude-fixer", "codex-fixer"))
+OTHER_REVIEWER_ROLES = frozenset(("security-reviewer", "performance-reviewer", "ux-reviewer"))
+PRINCIPAL_ROLES = frozenset(("claude-principal", "codex-principal"))
+RESULT_ROLES = frozenset(("code-reviewer", "qa")) | OTHER_REVIEWER_ROLES | PRINCIPAL_ROLES
+
+_OLD_VERB = "".join(chr(code) for code in (0x78BA, 0x304B, 0x3081))
+REVIEW_KINDS = {"最終レビュー": "final", "設計の見直し": "design", "設計と PR の見直し": "design_pr"}
+FINDING_WORDS = (("修正対象", "required"), ("必須", "required"), ("記録のみ", "recommended"), ("推奨", "recommended"),
+                 ("高", "high"), ("中", "medium"), ("低", "low"))
+LIMIT_PATTERNS = (
+    re.compile(r"^You(?:'|\u2019)ve hit your [\w -]*limit", re.MULTILINE),
+    re.compile(r"^Claude (?:AI )?usage limit reached", re.MULTILINE),
+)
+MARK_LINES = (
+    ("review_kind", re.compile(r"^見直しの種類:[ \t]*(.*?)[ \t]*$", re.MULTILINE)),
+    ("fix_request", re.compile(r"^修正の依頼:[ \t]*([0-9]+) 回目", re.MULTILINE)),
+    ("request_commit", re.compile(
+        r"^(?:確認する|" + _OLD_VERB + r"る)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
+    ("result_commit", re.compile(
+        r"^(?:確認した|" + _OLD_VERB + r"た)コミット:[ \t]*([0-9a-fA-F]{7,64})(?![0-9A-Za-z])", re.MULTILINE)),
+)
+RESULT_MARK = re.compile("^(?:(\u274c)|(\u26a0)\ufe0f?|(\u2705))", re.MULTILINE)
+FINDING_COUNT = re.compile(
+    r"(?<![0-9A-Za-z\u3400-\u9fff])(" + "|".join(word for word, _ in FINDING_WORDS) + r")[ \t]*([0-9]+)[ \t]*件")
+WAIT_LINES = (
+    ("usage_wait", re.compile(r"^使用率の待ち(?:の延長)?:", re.MULTILINE)),
+    ("ci_wait", re.compile(r"^マージの前の CI の待ち:", re.MULTILINE)),
+)
+PREVIOUS_ROUND = re.compile(r"前の回: (\S+)[ \t]*")
+RESULT_ROUND = re.compile(r"^返事の回:", re.MULTILINE)
+FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+
+STAGES = ("要件", "設計", "実装", "レビュー", "E2E", "マージの判断")
+LEADER_STAGE = "進行"
+UNKNOWN_STAGE = "不明"
+TABLE_STAGES = (*STAGES, LEADER_STAGE, UNKNOWN_STAGE)
+CATEGORY_STAGES = {"implementation": "実装", "fix": "実装", "code_review": "レビュー", "other_review": "レビュー",
+                   "final_review": "レビュー", "e2e": "E2E", "design_review": "設計", "orchestrator": LEADER_STAGE}
+PLANNER_ROLES = frozenset(("claude-planner", "codex-planner"))
+
+
+def limit_text(text):
+    return any(pattern.search(text) for pattern in LIMIT_PATTERNS)
+
+
+def lines_outside_fences(content):
+    outside = []
+    fence = None
+    for line in content.split("\n"):
+        if fence is not None:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(fence[1]) + r",}[ \t]*", line):
+                fence = None
+            continue
+        opening = FENCE_OPEN.fullmatch(line)
+        if opening and not (opening[1][0] == "`" and "`" in opening[2]):
+            fence = (opening[1][0], len(opening[1]))
+            continue
+        outside.append(line)
+    return outside
+
+
+def read_marks(content, comment_type):
+    found = {}
+    for kind, pattern in MARK_LINES:
+        match = pattern.search(content)
+        if not match:
+            continue
+        value = match[1]
+        if kind == "review_kind":
+            value = REVIEW_KINDS.get(value, "other")
+        elif kind == "fix_request":
+            value = int(value)
+        else:
+            value = value[:12].lower()
+        found[kind] = value
+    match = RESULT_MARK.search(content)
+    if match:
+        found["result_mark"] = "fail" if match[1] else "warn" if match[2] else "pass"
+    counts = {}
+    names = dict(FINDING_WORDS)
+    for match in FINDING_COUNT.finditer(content):
+        counts.setdefault(names[match[1]], int(match[2]))
+    if counts:
+        found["finding_counts"] = {name: counts[name] for _, name in FINDING_WORDS if name in counts}
+    for kind, pattern in WAIT_LINES:
+        if pattern.search(content):
+            found[kind] = None
+    if comment_type == "system" and limit_text(content):
+        found["limit_notice"] = None
+    if any(PREVIOUS_ROUND.fullmatch(line) for line in lines_outside_fences(content)):
+        found["previous_round"] = None
+    if RESULT_ROUND.search(content):
+        found["result_round"] = None
+    order = ("review_kind", "fix_request", "request_commit", "result_commit", "result_mark",
+             "finding_counts", "usage_wait", "ci_wait", "limit_notice", "previous_round", "result_round")
+    return [{"kind": kind, "value": found[kind]} for kind in order if kind in found]
+
+
+def result_writer(author_type, role):
+    return author_type == "agent" and role in RESULT_ROLES
+
+
+def request_wrote(author_type, role, marks):
+    if author_type == "agent" and role == "orchestrator":
+        return True
+    kinds = {mark["kind"] for mark in marks}
+    return result_writer(author_type, role) and "previous_round" in kinds and "result_round" not in kinds
+
+
+def result_state(marks):
+    mark, counts = marks.get("result_mark"), marks.get("finding_counts")
+    if mark is not None:
+        return "without" if mark == "pass" else "with"
+    if counts:
+        return "with" if any(number >= 1 for number in counts.values()) else "without"
+    return "unreadable"
+
+
+def run_category(role, review_kind):
+    if role in IMPLEMENTER_ROLES:
+        return "implementation", None
+    if role in FIXER_ROLES:
+        return "fix", None
+    if role == "code-reviewer":
+        return "code_review", role
+    if role in OTHER_REVIEWER_ROLES:
+        return "other_review", role
+    if role == "qa":
+        return "e2e", None
+    if role in PRINCIPAL_ROLES:
+        if review_kind == "final":
+            return "final_review", "final"
+        if review_kind in ("design", "design_pr"):
+            return "design_review", None
+        return "unknown", None
+    if role == "designer" or role in PLANNER_ROLES:
+        return "design_requirements", None
+    if role == "orchestrator":
+        return "orchestrator", None
+    return "unknown", None
+
+
+def run_stage(role, review_kind):
+    category, _ = run_category(role, review_kind)
+    if category == "design_requirements":
+        return "要件" if role in PLANNER_ROLES else "設計"
+    return CATEGORY_STAGES.get(category, UNKNOWN_STAGE)
+
+
+def timestamp(value):
+    match = re.fullmatch(
+        r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})", value)
+    if not match:
+        raise ValueError("時刻はタイムゾーン付きの RFC3339 にしてください")
+    base, fraction, offset = match.groups()
+    instant = datetime.fromisoformat(base + ("+00:00" if offset == "Z" else offset))
+    delta = instant.astimezone(timezone.utc) - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    return Decimal(delta.days * 86400 + delta.seconds) + Decimal(fraction or "0")
+
+
+def run_seconds(started_at, completed_at, truncate):
+    begin = timestamp(started_at)
+    end = min(timestamp(completed_at), truncate) if completed_at else truncate
+    return int(max(Decimal(0), end - begin))
+
+
+def empty_role():
+    return {"run_count": 0, "confirmed_runs": 0, "unconfirmed_runs": 0,
+            "agent_names": [], "tokens": None}
+
+
+def add_usage(role, usage):
+    role["run_count"] += 1
+    if not usage:
+        role["unconfirmed_runs"] += 1
+        return
+    role["confirmed_runs"] += 1
+    if role["tokens"] is None:
+        role["tokens"] = dict.fromkeys((*TOKEN_FIELDS, "total_tokens"), 0)
+    for row in usage:
+        for field in TOKEN_FIELDS:
+            value = row[field]
+            if type(value) is not int or value < 0:
+                raise ValueError("使用量は 0 以上の整数にしてください")
+            role["tokens"][field] += value
+            role["tokens"]["total_tokens"] += value
+
+
+def role_group(role):
+    side = SIDE_ROLE.fullmatch(role)
+    return side.group(side.lastindex) if side else role
+
+
+def role_name(name, project_key, member_key=None):
+    prefix = project_key + "-"
+    if name.startswith(prefix):
+        role, _, key = name[len(prefix):].rpartition("-")
+        if role in ROLES and (MEMBER_KEY.fullmatch(key) if member_key is None else key == member_key):
+            return role_group(role)
+    return "その他"

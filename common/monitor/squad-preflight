@@ -32,9 +32,13 @@ set -- \
 	squad-ctype-lib \
 	squad-dependabot-merge \
 	squad-dispatch-pick \
+	squad-improve \
+	squad-improve-cost-lib \
+	squad-lessons \
 	squad-pr-link \
 	squad-pr-link-lib \
 	squad-pr-watch \
+	squad-repeat-lib \
 	squad-review-next \
 	squad-review-wait \
 	squad-run-cut \

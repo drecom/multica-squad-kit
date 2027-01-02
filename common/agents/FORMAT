@@ -30,6 +30,10 @@ designer と qa を、使うランタイムのモデルで有効にする。
   両方を使うときはどちらも有効になる。ロールのキーと同じく並べられ、ELSE も使える。
   ランタイムのマークは、ロールのファイルを除く判断には使わない。
 
+改善のループのマーク:
+  IF の improve-loop は、改善のループの答えが「このホストで監視する」のときだけ有効になる。
+  ロールのキーと同じく並べられ、ELSE も使える。ロールのファイルを除く判断には使わない。
+
 値の差し込み:
   {{project_name}}、{{project_key}}、{{member_key}}、{{member_name}}
   {{project_id}}、{{repositories}}、{{squad_id}}、{{squad_mention}}、{{owner_mention}}
@@ -37,6 +41,8 @@ designer と qa を、使うランタイムのモデルで有効にする。
   {{repository_roles}}、{{repository_checks}} は skeleton/ のリポジトリごとの記入欄
   {{repository}} は一つの対象。オートパイロットの指示や検証のセクションに使う
   {{agent.ロールのキー.name}}、{{agent.ロールのキー.id}}、{{agent.ロールのキー.mention}}
+  {{improve_watcher_id}}、{{improve_verify_skill_id}} は改善のループの掃除の指示に使う。
+  監視するアカウントと検証のスキルの ID で、IF improve-loop の中だけに書く
   {{model}}、{{thinking_level}} は、そのファイルの front matter の値
   {{schedule_minute}} はオートパイロットの「スケジュール:」の行の cron の分の欄だけに書ける。
   値は 1〜59 で、ワークスペースの ID と展開したオートパイロットの名前から決まる

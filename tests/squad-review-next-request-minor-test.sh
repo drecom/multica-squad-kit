@@ -200,7 +200,7 @@ echo 'PASS review-next: 数えない行を標準エラーへ出し、標準出�
 reset
 run
 expect_request code-reviewer "$reason"
-expect_state_calls $'show test-issue\nstage test-issue レビュー ▶ 1 回目を頼んだ posted-comment\nstage test-issue E2E ⏭ QA を選ばない変更 --turn agent'
+expect_state_calls $'show test-issue\nstage test-issue レビュー ▶ 1 回目を頼んだ posted-comment --reason 1 回目のレビューを頼んだ\nstage test-issue E2E ⏭ QA を選ばない変更 --turn agent'
 reset
 set_files web/run.tsx
 printf '| 工程 | 状態 | 結論 | 根拠 |\n| --- | --- | --- | --- |\n| 実装 | ▶ | コンフリクトを直す |  |\n' >"$test_dir/state-show"
@@ -208,7 +208,7 @@ add_review_round
 add_comment qa-note 2026-11-10T12:01:30Z $'返事を待つロール: [@qa](mention://agent/qa)\n観点: qa（テスト）' qa
 run
 expect_status 0
-expect_state_calls $'show test-issue\nstage test-issue 実装 ✅ 直しを積んだ https://github.com/demo/project/pull/7\nstage test-issue レビュー ▶ 2 回目を頼んだ posted-comment\nstage test-issue E2E ▶ --turn agent'
+expect_state_calls $'show test-issue\nstage test-issue 実装 ✅ 直しを積んだ https://github.com/demo/project/pull/7\nstage test-issue レビュー ▶ 2 回目を頼んだ posted-comment --reason 2 回目のレビューを頼んだ\nstage test-issue E2E ▶ --turn agent'
 reset
 printf '| 実装 | ✅ | 2 フェーズ |  |\n| レビュー | ▶ |  |  |\n' >"$test_dir/state-show"
 run
@@ -290,6 +290,8 @@ run
 expect_status 0
 grep -qxF '今の状態: レビュー（エージェントの番）。人間がすること: なし' "$task_body" || fail "依頼のあとがエージェントの番でない: $(<"$task_body")"
 grep -q '^| マージの判断 | — |' "$task_body" || fail "後の工程が戻っていない: $(<"$task_body")"
+returned=$("$test_dir/monitor/squad-task-state" returns test-issue)
+[[ $returned == "戻り: 1 回"$'\n'"1 回目: マージの判断 → レビュー。"*" 回目のレビューを頼んだ" ]] || fail "戻りの記録が違う: $returned"
 echo 'PASS review-next: マージの依頼で人間の番になったあとにレビューを頼むと、行がエージェントの番になる'
 
 assert_no_rejected_calls

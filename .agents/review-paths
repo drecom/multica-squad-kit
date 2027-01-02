@@ -6,7 +6,9 @@ VERSION code-reviewer
 common/labels code-reviewer
 common/setup-issues.json code-reviewer
 common/agents/FORMAT code-reviewer
+common/flow.json code-reviewer
 scripts/feature-trial.json code-reviewer
+scripts/flow.py code-reviewer
 scripts/metrics-plan.json code-reviewer
 scripts/style-exempt.txt code-reviewer
 skeleton/.agents/review-paths code-reviewer

@@ -73,6 +73,8 @@ prepare_project() (
 	project_resources
 	values=$(jq -c --arg id "$project_id" '.+{project_id:$id}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
+	values=$(jq -c --arg watcher "$host_owner_id" '.+{improve_watcher_id:$watcher}' <<<"$values")
+	printf '%s\n' "$values" >"$project_work/values.json"
 	summary_repos=''
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
 	ui_phase_done "$project_name$summary_repos"
@@ -187,6 +189,9 @@ prepare_project() (
 		if [[ $(jq length <<<"$link_repositories") != 0 ]]; then
 			printf '\n### 紐付け専用のリポジトリ\n\n%s\n\n既存の GitHub の issue の紐付けコメントと Assignees の同期だけを許可する。コード作業、PR、定期処理の対象にはしない。\n' "$(jq -r '.link_repositories' <<<"$values")" >>"$project_work/$role.body"
 		fi
+		if [[ ${improve_loop:-off} != off && " ci-monitor usage-monitor dependabot-merger " != *" $role "* ]]; then
+			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s` を実行し、出た教訓に従う。\n' "$role" "${lesson_squad_id:-$squad_id}" >>"$project_work/$role.body"
+		fi
 		[[ -s $project_work/$role.body ]] || die '指示の本文がありません。'
 		for field in name description model thinking_level skills role max_concurrent_tasks; do
 			template_field "$project_work/$role.rendered" "$field" >/dev/null || die "指示の front matter が不正です: $role"
@@ -251,6 +256,7 @@ prepare_project() (
 	ui_phase_done_counted "$agent_total"
 	ui_phase_start 10
 	complete_project
+	sync_improve_schedule
 	ui_phase_start 12
 	verify_project_installation
 	ui_phase_done "$(jq length <<<"$setup_installation_rows")"
@@ -606,6 +612,9 @@ project_skills() {
 		skill_id=$(jq -er --arg name "$skill_name" 'select(.status=="created" and .skill.name==$name) | .skill.id | select(type=="string" and length>0)' <<<"$result") || die 'スキル取り込みの応答が不正です。'
 		skills=$(jq -c --arg id "$skill_id" --arg name "$skill_name" '.+[{id:$id,name:$name}]' <<<"$skills")
 	done
+	project_named "$skills" name "$project_key-verify"
+	values=$(jq -c --arg id "$(jq -r '.[0].id // empty' <<<"$matches")" '.+{improve_verify_skill_id:$id}' <<<"$values")
+	printf '%s\n' "$values" >"$project_work/values.json"
 	for role in $enabled; do
 		jq -r --slurpfile names "$project_work/$role.skill-names" '[$names[0][] as $name | .[] | select(.name==$name) | .id] | unique | sort | join(",")' <<<"$skills" >"$project_work/$role.skills"
 	done

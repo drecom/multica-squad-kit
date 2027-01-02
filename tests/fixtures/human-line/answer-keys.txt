@@ -9,4 +9,5 @@ repositories
 member_key
 member_ids
 runtimes
+improve_loop
 excluded_roles

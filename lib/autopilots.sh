@@ -176,8 +176,56 @@ autopilot_known_entries() {
 	done < <(jq -c --slurpfile known "$project_work/autopilots.known" --slurpfile current "$project_work/autopilots.json" '.[] | . as $hit | (if $hit.title=="" then false elif $hit.scope=="repository" then (any($known[0][]; .current and .scope=="repository" and .title==$hit.title) or any($current[0][]; .scope=="repository" and .title==($hit.title+.repository))) else (any($known[0][]; .current and .title==$hit.title) or any($current[0][]; .title==$hit.title)) end) as $taken | select($taken|not)' "$project_work/autopilots.hits")
 }
 
+check_old_sweeps() {
+	local list titles
+	list=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
+	titles=$(jq -er --arg project "$1" '.autopilots | if type=="array" then [.[]|select(.status=="active" and .project_id==$project and ((.description // "")|contains("scripts/improve.py")))|.title] | join("、") else error("配列ではありません") end' <<<"$list") || die 'オートパイロット一覧の応答が不正です。'
+	[[ -z $titles ]] || die "以前の手順で登録した改善のループの掃除が有効です: ${titles}。オートパイロットの画面で一時停止してから、セットアップを再実行してください。新しい掃除は登録していません。何も変更していません。"
+}
+
+sync_improve_sweep() {
+	local managed=$1 list=$2 mode=${improve_loop:-off} title current status id record previous='{}' result paused temporary
+	title=$(autopilot_title improve-sweep)
+	record=$(improve_sweep_record "$project_id")
+	if [[ -f $record ]]; then
+		previous=$(jq -ec 'select(type=="object" and (.mode|type=="string"))' "$record") || die "改善のループの掃除の記録を読めません: $record"
+	fi
+	project_named "$(jq -c --arg project "$project_id" 'map(select(.project_id==$project))' <<<"$list")" title "$title"
+	current=$(jq -c '.[0] // empty' <<<"$matches")
+	status=$(jq -r '.status // empty' <<<"$current")
+	id=$(jq -r '.id // empty' <<<"$current")
+	if [[ $mode == off && $status == active ]]; then
+		if ! autopilot_owned "$current" "$managed"; then
+			ui_notice warn "$title" '保持しました（別の担当）' || printf 'オートパイロットを保持しました（別の担当）: %s\n' "$title" >&2
+		elif [[ $(jq -r '.mode // empty' <<<"$previous") != local ]]; then
+			ui_notice warn "$title" '保持しました（監視するホストが使っている）' || printf 'オートパイロットを保持しました（監視するホストが使っている）: %s\n' "$title" >&2
+		else
+			mc autopilot update "$id" --status paused --output json >/dev/null || die "改善のループの掃除を一時停止できませんでした: $title"
+			result=$(mc autopilot get "$id" --output json) || die '一時停止した掃除を読めませんでした。'
+			paused=$(jq -ec --arg id "$id" '.autopilot | select(.id==$id and .status=="paused") | {id,updated_at} | select(.updated_at|type=="string" and length>0)' <<<"$result") || die '一時停止した掃除の応答が不正です。'
+			previous=$(jq -c --argjson paused "$paused" '.paused=$paused' <<<"$previous")
+			ui_notice drop "$title" '一時停止しました（改善のループを使わない。履歴は保持）' || printf '改善のループの掃除を一時停止しました（履歴は保持）: %s\n' "$title" >&2
+			setup_removed_targets=$(jq -c --arg name "$title" '.+[$name]|unique' <<<"${setup_removed_targets:-[]}")
+		fi
+	elif [[ $mode == local ]]; then
+		if [[ $status == paused ]] && autopilot_owned "$current" "$managed"; then
+			if jq -e --argjson current "$current" '.paused.id==$current.id and .paused.updated_at==$current.updated_at' >/dev/null <<<"$previous"; then
+				mc autopilot update "$id" --status active --output json >/dev/null || die "改善のループの掃除を再開できませんでした: $title"
+				ui_notice change "$title" '再開しました' || printf '改善のループの掃除を再開しました: %s\n' "$title" >&2
+			else
+				ui_notice warn "$title" '停止したままです（セットアップが止めた状態から変わっている）' || printf '改善のループの掃除は停止したままです（セットアップが止めた状態から変わっています）: %s\n' "$title" >&2
+			fi
+		fi
+		previous=$(jq -c 'del(.paused)' <<<"$previous")
+	fi
+	[[ $mode == local || -f $record ]] || return 0
+	mkdir -p "${record%/*}" || die '改善のループの掃除の記録の置き場を作れませんでした。'
+	temporary=$(mktemp "${record%/*}/.sweep.XXXXXX") || die '改善のループの掃除の記録を書けませんでした。'
+	jq -c --arg mode "$mode" '.mode=$mode' <<<"$previous" >"$temporary" && mv -f "$temporary" "$record" || die '改善のループの掃除の記録を書けませんでした。'
+}
+
 sync_project_autopilots() {
-	local managed=$1 list current record title id role assignee mode instructions cron timezone triggers schedule result known prefix former wanted repo action
+	local managed=$1 list current record title id role assignee mode instructions cron timezone triggers schedule result known prefix former wanted repo action sweep_title
 	local auto_total progress=0
 	ui_phase_start 11
 	auto_total=$(jq length "$project_work/autopilots.json") || die 'オートパイロットの件数を読めませんでした。'
@@ -186,6 +234,8 @@ sync_project_autopilots() {
 	list=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
 	jq -e '.autopilots|type=="array" and all(.[]; (.id|type=="string" and length>0) and (.title|type=="string") and (.assignee_id|type=="string"))' >/dev/null <<<"$list" || die 'オートパイロット一覧の応答が不正です。'
 	list=$(jq -c '.autopilots' <<<"$list")
+	sweep_title=$(autopilot_title improve-sweep)
+	sync_improve_sweep "$managed" "$list"
 	while IFS= read -r record; do
 		title=$(jq -r '.title' <<<"$record")
 		progress=$((progress+1))
@@ -252,6 +302,7 @@ sync_project_autopilots() {
 		former=$(autopilot_former_title "$prefix") || die '前の名前の一覧を読めませんでした。'
 		while IFS= read -r current; do
 			title=$(jq -r '.title' <<<"$current"); action=''
+			[[ $title != "$sweep_title" ]] || continue
 			if [[ $(jq -r '.scope' <<<"$known") == repository ]]; then
 				[[ $title == "$prefix"* ]] || continue
 				repo=${title#"$prefix"}

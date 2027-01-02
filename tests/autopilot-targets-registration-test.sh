@@ -192,3 +192,250 @@ cmp <(jq -S --arg former "$former" 'map(if .title==$former then .status="paused"
 jq -es '[.[]|select(.[0]=="autopilot" and (.[1]=="create" or .[1]=="update" or .[1]=="delete"))] | length==1 and .[0][1]=="update" and .[0][3:5]==["--status","paused"]' "$TEST_DB/calls" >/dev/null
 echo 'PASS autopilot-targets: 使用上限の監視を外すと、前の名前のものも名前を変えずに一時停止する'
 )
+
+(
+legacy=$test_dir/legacy-sweeps.json
+echo '{"autopilots":[{"id":"legacy","title":"毎週の掃除","description":"python3 scripts/improve.py を実行する","project_id":"project-a","assignee_id":"someone","status":"active"}]}' >"$legacy"
+export TEST_AUTOPILOTS_FILE=$legacy
+printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n2\nyes\n' >"$test_dir/input"
+deny
+grep -qF '以前の手順で登録した改善のループの掃除が有効です: 毎週の掃除。' "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+! grep -qE 'autopilot (create|update)' "$TEST_CALLS"
+no_state
+jq '.autopilots[0].status="paused"' "$legacy" >"$legacy.new"
+mv "$legacy.new" "$legacy"
+run
+grep -q TEST-project-prepared "$test_dir/out"
+echo 'PASS improve-sweep: タイトルが違っても scripts/improve.py を呼ぶ有効な掃除があればタイトルを出して何も書かずに止まり、一時停止のあとは進む'
+)
+
+(
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-fixture"
+cat >"$test_dir/bin/multica" <<'STUB'
+#!/usr/bin/env bash
+if [[ $* == 'agent get sweeper --output json' ]]; then
+ printf 'read\n' >>"$TEST_SWEEPER_READS"
+ [[ -n ${TEST_SWEEPER_NAME-} ]] || exit 76
+ name=$TEST_SWEEPER_NAME
+ [[ $(wc -l <"$TEST_SWEEPER_READS") -eq 1 ]] || name=${TEST_SWEEPER_LATER_NAME:-$name}
+ jq -nc --arg name "$name" '{id:"sweeper",name:$name,archived_at:null}'
+ exit
+fi
+exec "$(dirname "$0")/multica-fixture" "$@"
+STUB
+chmod +x "$test_dir/bin/multica"
+export TEST_SWEEPER_READS=$test_dir/sweeper-reads
+export TEST_SQUADS_FILE=$test_dir/lesson-squads.json TEST_ROSTER_FILE=$test_dir/lesson-roster.json TEST_AUTOPILOTS_FILE=$test_dir/lesson-sweeps.json
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"DEMO-OTHER"}]' >"$TEST_SQUADS_FILE"
+echo '[{"member_id":"sweeper","member_type":"agent"}]' >"$TEST_ROSTER_FILE"
+sweeps() {
+ jq -nc --argjson count "$1" '{autopilots:[range($count) | {id:"sweep-\(.)",title:"改善のループの掃除 demo",description:"",project_id:"project-a",assignee_type:"agent",assignee_id:"sweeper",status:"paused"}]}' >"$TEST_AUTOPILOTS_FILE"
+}
+answer() {
+ rm -rf -- "$TEMPLATE_STATE_ROOT"
+ : >"$TEST_SWEEPER_READS"
+ printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n%s\nyes\n' "$1" >"$test_dir/input"
+}
+shown='  教訓を読むスクワッド  '
+unverified='改善のループの掃除を持つスクワッドを確認できないため、教訓の確認には自分のスクワッドを使います（'
+waiting='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+
+sweeps 1
+for mode in 2 3; do
+ answer "$mode"
+ TEST_SWEEPER_NAME=demo-claude-planner-first run
+ grep -qxF "${shown}DEMO-FIRST" "$test_dir/err"
+ ! grep -qF "$unverified" "$test_dir/err"
+ grep -q TEST-project-prepared "$test_dir/out"
+done
+answer 3
+TEST_SWEEPER_NAME=demo-codex-planner-membera run
+! grep -qF "$shown" "$test_dir/err"
+! grep -qF "$waiting" "$test_dir/err"
+echo 'PASS lesson-squad: 掃除を持つスクワッドが自分と違うホストは、確認の画面にその名前を出す'
+
+sweeps 0
+answer 3
+run
+grep -qF "改善のループの掃除がまだないため、教訓の確認には自分のスクワッドを使います。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+answer 2
+run
+! grep -qF "$waiting" "$test_dir/err"
+sweeps 1
+answer 3
+run
+grep -qF "${unverified}担当のエージェントを読めないか、アーカイブされています）。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+answer 2
+run
+grep -qF "${unverified}担当のエージェントを読めないか、アーカイブされています）。" "$test_dir/err"
+! grep -qF "$waiting" "$test_dir/err"
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-absent run
+grep -qF "${unverified}スクワッド DEMO-ABSENT がありません）。$waiting" "$test_dir/err"
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"demo-first"}]' >"$TEST_SQUADS_FILE"
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first run
+grep -qF "${unverified}スクワッドの一覧から DEMO-FIRST を 1 つに決められません）。$waiting" "$test_dir/err"
+! grep -qF "$shown" "$test_dir/err"
+grep -q TEST-project-prepared "$test_dir/out"
+echo '[{"id":"squad-first","name":"DEMO-FIRST"},{"id":"squad-other","name":"DEMO-OTHER"}]' >"$TEST_SQUADS_FILE"
+echo 'PASS lesson-squad: 掃除がないか担当を確認できなければ、自分のスクワッドを使うことを知らせて進む'
+
+sweeps 2
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first deny
+grep -qF '改善のループの掃除が 2 つ以上あります: 改善のループの掃除 demo。' "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+no_state
+sweeps 1
+answer 3
+TEST_SWEEPER_NAME=demo-claude-planner-first TEST_SWEEPER_LATER_NAME=demo-claude-planner-other deny
+grep -qF '教訓を読むスクワッドが、確認の画面を出したあとに変わりました。何も変更していません。' "$test_dir/err"
+grep -qxF "${shown}DEMO-FIRST" "$test_dir/err"
+! grep -q TEST-project-prepared "$test_dir/out"
+no_state
+echo 'PASS lesson-squad: 掃除が 2 つ以上あるときと、確認の画面のあとで掃除を持つスクワッドが変わったときは、何も書かずに止まる'
+mv "$test_dir/bin/multica-fixture" "$test_dir/bin/multica"
+)
+
+(
+source "$root/tests/project-followup-test-lib.sh"
+export TEMPLATE_STATE_ROOT="$test_dir/state" TEST_TIMESTAMPS=yes improve_loop=local
+sweep='改善のループの掃除 demo'
+record=$TEMPLATE_STATE_ROOT/workspace-a/project-a.improve-loop
+sweep_is() { jq -e --arg title "$sweep" --arg status "$1" '[.[]|select(.title==$title)]|length==1 and .[0].status==$status' "$TEST_DB/autopilots.json" >/dev/null; }
+edit_sweep() {
+ jq --arg title "$sweep" "map(if .title==\$title then $1 else . end)" "$TEST_DB/autopilots.json" >"$TEST_DB/new"
+ mv "$TEST_DB/new" "$TEST_DB/autopilots.json"
+}
+sweep_untouched() {
+ local id
+ id=$(jq -r --arg title "$sweep" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")
+ ! jq -es --arg id "$id" 'any(.[]; .[0]=="autopilot" and .[1]=="update" and .[2]==$id)' "$TEST_DB/calls" >/dev/null
+}
+rerun() {
+ export improve_loop=$1
+ : >"$TEST_DB/calls"
+ run
+}
+export HOME="$test_dir/home" TEST_LAUNCHD_DIR="$test_dir/launchd"
+unset XDG_CONFIG_HOME
+mkdir -p "$HOME" "$TEST_LAUNCHD_DIR"
+label=com.multica-squad-kit.improve-watch.project-a
+plist=$HOME/Library/LaunchAgents/$label.plist
+scheduled() { [[ -f $plist && -f $TEST_LAUNCHD_DIR/$label ]]; }
+unscheduled() { [[ ! -e $plist && ! -e $TEST_LAUNCHD_DIR/$label ]]; }
+cat >"$test_dir/bin/launchctl" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+print) [[ $2 != */com.* ]] || [[ -f $TEST_LAUNCHD_DIR/${2##*/} ]] ;;
+bootstrap) name=${3##*/}; : >"$TEST_LAUNCHD_DIR/${name%.plist}" ;;
+bootout) rm "$TEST_LAUNCHD_DIR/${2##*/}" ;;
+*) exit 90 ;;
+esac
+STUB
+mv "$test_dir/bin/multica" "$test_dir/bin/multica-followup"
+cat >"$test_dir/bin/multica" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+'auth status') printf 'User:    Owner (owner@example.test)\n' >&2 ;;
+'workspace member list --output json') echo '[{"user_id":"actor","email":"owner@example.test"}]' ;;
+*) exec "${0%/*}/multica-followup" "$@" ;;
+esac
+STUB
+chmod +x "$test_dir/bin/launchctl" "$test_dir/bin/multica"
+awk '
+ /^complete_project$/ { print; print "sync_improve_schedule"; next }
+ { print }
+ /^source "\$root\/lib\/squad.sh"$/ { print "source \"$root/lib/host.sh\"" }
+' "$test_dir/driver" >"$test_dir/driver.new"
+mv "$test_dir/driver.new" "$test_dir/driver"
+
+reset_db
+jq -n '[{id:"legacy",title:"毎週の掃除",description:"python3 scripts/improve.py を実行する",execution_mode:"create_issue",project_id:"project-a",assignee_type:"agent",assignee_id:"agent-claude-planner",status:"paused"}]' >"$TEST_DB/autopilots.json"
+run
+scheduled
+sweep_is active
+jq -e 'all(.[]; .description|contains("--store")|not)' "$TEST_DB/autopilots.json" >/dev/null
+jq -e '[.[]|select(.status=="active" and (.description|(contains("scripts/improve.py") or contains("squad-improve"))))]|length==1' "$TEST_DB/autopilots.json" >/dev/null
+jq -e 'any(.[]; .id=="legacy" and .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
+id=$(jq -r --arg title "$sweep" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")
+jq -e --arg cron "$(schedule_cron "$sweep" '10 * * 3')" '.[0].cron_expression==$cron and .[0].timezone=="Asia/Tokyo"' "$TEST_DB/triggers-$id.json" >/dev/null
+jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
+rerun local
+no_writes
+scheduled
+echo 'PASS improve-sweep: このホストで監視すると監視の定期実行と掃除を 1 件だけ登録して掃除を水曜 10 時台に実行し、再実行は何も変えない'
+
+rerun off
+unscheduled
+sweep_is paused
+jq -e --arg title "$sweep" 'index($title)!=null' "$TEST_DB/removed-targets.json" >/dev/null
+jq -e --slurpfile list "$TEST_DB/autopilots.json" --arg title "$sweep" '($list[0][]|select(.title==$title)) as $s | .mode=="off" and .paused=={id:$s.id,updated_at:$s.updated_at}' "$record" >/dev/null
+rerun off
+no_writes
+rerun local
+scheduled
+sweep_is active
+jq -e '.mode=="local" and (has("paused")|not)' "$record" >/dev/null
+echo 'PASS improve-sweep: 使わないにすると定期実行を外して掃除を一時停止し、このホストで監視するに戻すと登録し直して自分で止めた掃除を再開する'
+
+rerun off
+edit_sweep '.updated_at="human"'
+rerun local
+scheduled
+sweep_is paused
+sweep_untouched
+grep -qF '停止したままです' "$test_dir/err"
+edit_sweep '.status="active"'
+rerun local
+edit_sweep '.status="paused" | .updated_at="human-again"'
+rerun local
+sweep_is paused
+sweep_untouched
+echo 'PASS improve-sweep: 人間が止めた掃除と、止めたあとに変わった掃除は再開しない'
+
+edit_sweep '.status="active"'
+rm "$record"
+rerun off
+sweep_is active
+sweep_untouched
+grep -qF '保持しました（監視するホストが使っている）' "$test_dir/err"
+[[ ! -e $record ]]
+rerun local
+scheduled
+rerun remote
+unscheduled
+sweep_is active
+sweep_untouched
+rerun off
+sweep_is active
+sweep_untouched
+rerun local
+edit_sweep '.assignee_id="foreign-agent"'
+rerun off
+sweep_is active
+sweep_untouched
+grep -qF '保持しました（別の担当）' "$test_dir/err"
+echo 'PASS improve-sweep: 監視は別のホストへ変えるとこのホストの定期実行だけを外し、監視するホストの掃除と別の担当の掃除は、使わないにしても止めない'
+
+reset_db
+rm -f "$record"
+unset improve_loop
+run
+unscheduled
+jq -e --arg title "$sweep" 'all(.[]; .title!=$title)' "$TEST_DB/autopilots.json" >/dev/null
+jq -S . "$TEST_DB/autopilots.json" "$TEST_DB"/triggers-*.json >"$test_dir/registrations"
+rerun off
+no_writes
+unscheduled
+jq -S . "$TEST_DB/autopilots.json" "$TEST_DB"/triggers-*.json | diff "$test_dir/registrations" -
+echo 'PASS improve-sweep: 項目のない古い答えと使わないの再実行は、オートパイロットと定期実行の登録に差を出さない'
+)

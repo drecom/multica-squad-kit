@@ -11,7 +11,7 @@ cp "$root/setup.sh" "$test_dir/package/setup.sh"
 cp "$root/lib/"*.sh "$test_dir/package/lib/"
 cp "$root/lib/extensions.py" "$root/lib/renamed-titles.json" "$test_dir/package/lib/"
 cp -R "$root/common" "$root/skeleton" "$test_dir/package/"
-printf 'prepare_host() { :; }\nhost_check_project_targets() { :; }\nhost_gate_summary() { :; }\n' >"$test_dir/package/lib/host.sh"
+printf 'prepare_host() { :; }\nhost_check_project_targets() { :; }\nhost_gate_summary() { :; }\nhost_schedule_unavailable() { printf "%%s" "${TEST_SCHEDULE_UNAVAILABLE-}"; }\nhost_schedule_installed() { [[ ${TEST_SCHEDULE_INSTALLED-} == yes ]]; }\n' >"$test_dir/package/lib/host.sh"
 printf 'workspace_place_skill() { :; }\nworkspace_version_skill_name() { printf "squad-handoff-%%s\\n" "$1"; }\nprepare_workspace() { :; }\nworkspace_cleanup_skills() { echo "TEST-cleanup-called $1"; }\n' >"$test_dir/package/lib/workspace.sh"
 printf 'prepare_project() { echo TEST-project-prepared; }\nproject_replace_pc_roles() { :; }\n'>"$test_dir/package/lib/project.sh"
 printf payload >"$test_dir/package/file with spaces"
@@ -86,4 +86,4 @@ manifest() {
 run() { { printf "\n"; cat "$test_dir/input"; } | /bin/bash "$test_dir/package/setup.sh" >"$test_dir/out" 2>"$test_dir/err"; }
 deny() { if run; then cat "$test_dir/out" "$test_dir/err"; exit 1; fi; [[ -s $test_dir/err ]]; }
 no_state() { [[ ! -e $test_dir/state ]]; }
-base_input() { printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n%s\n' "$1" >"$test_dir/input"; }
+base_input() { printf '1\n1\ndemo\n2\nmembera\n1 2\n1\n\n%s\n' "$1" >"$test_dir/input"; }

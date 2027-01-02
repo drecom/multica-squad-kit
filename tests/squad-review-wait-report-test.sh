@@ -251,3 +251,62 @@ bash "$script" report test-issue round "$test_dir/result.md" >"$test_dir/output"
 [[ $(<"$test_dir/output") != *'返信先:'* ]] || { echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
 rm -f "$test_dir/reject-add" "$test_dir/reject-add-at"
 echo 'PASS report: 結果を書いたあとの拒否は、終了 5 にしない'
+
+place_report() {
+	reset_calls
+	printf '%b' "$1" >"$test_dir/place-result.md"
+	{ build_comments $both ready:orch:k1:7 | with_raw prior-result "$a" agent -300 "$prior_result"; } >"$test_dir/comments.json"
+	status=0
+	bash "$script" report test-issue round "$test_dir/place-result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+}
+place_refused() {
+	local reason=$1
+	place_report "$2"
+	[[ $status == 1 && ! -s $test_dir/posted.jsonl && -z $(decide_calls) ]] || { echo "失敗: ${0##*/} の ${BASH_LINENO[0]} 行目の確認" >&2; exit 1; }
+	grep -qF '結果は投稿していません。指摘の箇所: の行を直して' "$test_dir/error" && grep -qF -- "$reason" "$test_dir/error" || { cat "$test_dir/error" >&2; exit 1; }
+}
+place_accepted() {
+	place_report "$1"
+	[[ $status == 0 && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { cat "$test_dir/error" >&2; echo "失敗: ${0##*/} の ${BASH_LINENO[0]} 行目の確認" >&2; exit 1; }
+}
+prior_result=$'/note\n確認したコミット: abc\n❌ demo-qa-test: 前の結果\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 修正対象: a.sh の戻り値。影響: 落ちる\n- 2. 修正対象: b.sh の引数。影響: 落ちる\n\n指摘の箇所: 1 a.sh:run 新しい\n返事の回: previous'
+head='確認したコミット: abc\n❌ demo-qa-test: 結果です\n設計への指摘: なし\n指摘の一覧: 2 件\n- 1. 修正対象: a.sh の戻り値。影響: 落ちる\n- 2. 記録のみ: 文言。影響: 読みにくい\n'
+
+place_refused '番号 1 の行がない' "$head"
+if grep -qF '番号 2' "$test_dir/error"; then exit 1; fi
+place_refused '行目の行は数えない' "${head}指摘の箇所: 1 a.sh:run 新しい\n"
+place_refused '形が違う行: 指摘の箇所: 1 a.sh:run' "$head\n指摘の箇所: 1 a.sh:run\n"
+place_refused '番号 2 は修正の対象の指摘でない' "$head\n指摘の箇所: 1 a.sh:run 新しい\n指摘の箇所: 2 a.sh:run 新しい\n"
+place_refused '番号 1 の行が 2 つ以上ある' "$head\n指摘の箇所: 1 a.sh:run 新しい\n指摘の箇所: 1 a.sh:run 新しい\n"
+echo 'PASS report: 指摘の箇所: の行の不足、形の違い、余りがあると投稿しない'
+
+place_refused '参照先 missing-result がこのタスクのコメントにない' "$head\n指摘の箇所: 1 a.sh:run 同じ missing-result#1\n"
+place_refused '参照先 other-task-result がこのタスクのコメントにない' "$head\n指摘の箇所: 1 a.sh:run 入力違い other-task-result#1\n"
+place_refused '参照先 round がレビューの結果でない' "$head\n指摘の箇所: 1 a.sh:run 同じ round#1\n"
+place_refused '参照先 prior-result に番号 3 の指摘がない' "$head\n指摘の箇所: 1 a.sh:run 同じ prior-result#3\n"
+place_refused '参照先 prior-result#1 の箇所は a.sh:run。同じ名前で書く' "$head\n指摘の箇所: 1 a.sh:other 入力違い prior-result#1\n"
+echo 'PASS report: 参照先が同じタスクの結果にないか、箇所の名前が違うと投稿しない'
+
+for place in '新しい' '同じ prior-result#1' '入力違い prior-result#1'; do
+	place_accepted "$head\n指摘の箇所: 1 a.sh:run $place\n"
+	assert_jq -s --arg line "指摘の箇所: 1 a.sh:run $place" '.[0].body | split("\n") | index($line) != null' "$test_dir/posted.jsonl"
+done
+place_accepted "$head\n指摘の箇所: 1 b.sh:parse 同じ prior-result#2\n"
+place_accepted '確認したコミット: abc\n⚠️ demo-qa-test: 結果です\n設計への指摘: なし\n指摘の一覧: 1 件\n- 1. 記録のみ: 文言。影響: 読みにくい\n'
+place_accepted '確認したコミット: abc\n✅ demo-qa-test: 結果です\n設計への指摘: なし\n'
+echo 'PASS report: 合う指摘の箇所: の行がある結果と、修正の対象がない結果は投稿する'
+
+kind_report() {
+	reset_calls
+	printf '%b' "$2" >"$test_dir/place-result.md"
+	build_comments $both ready:orch:k1:7 | jq --arg line "見直しの種類: $1" 'map(if .id == "round" then .content += "\n" + $line else . end)' >"$test_dir/comments.json"
+	status=0
+	bash "$script" report test-issue round "$test_dir/place-result.md" >"$test_dir/output" 2>"$test_dir/error" || status=$?
+}
+kind_report '設計と PR の見直し' "$head"
+[[ $status == 1 && ! -s $test_dir/posted.jsonl ]] && grep -qF '番号 1 の行がない' "$test_dir/error" || { cat "$test_dir/error" >&2; echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+for kind in 設計の見直し 診断; do
+	kind_report "$kind" "$head\n設計を読んだ範囲: 読めない\n"
+	[[ $status == 0 && $(jq -s length "$test_dir/posted.jsonl") == 1 ]] || { cat "$test_dir/error" >&2; echo "失敗: ${0##*/} の $LINENO 行目の確認" >&2; exit 1; }
+done
+echo 'PASS report: 指摘の箇所: の行は、設計と PR の見直しでは求め、設計の見直しと診断の回では求めない'

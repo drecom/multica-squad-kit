@@ -217,6 +217,7 @@ if [[ ${TEST_PC_ROLES:-no} == yes ]]; then
  printf '%s\n' "$pc_role_changed" >"$TEST_DB/pc-role-changed"
  printf '%s' "$pc_role_failures" >"$TEST_DB/pc-role-failures"
 fi
+if [[ ${TEST_LESSON_SQUAD:-no} == yes ]]; then resolve_lesson_squad "$selected_project_id"; fi
 prepare_project "$selected_project_id"
 if [[ ${TEST_EXTENSION_INVENTORY:-no} == yes ]]; then
  save_extension_inventory

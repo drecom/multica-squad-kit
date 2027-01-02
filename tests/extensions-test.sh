@@ -304,7 +304,7 @@ done
 echo 'PASS extensions: Webhook の明示を受け取り、指定漏れ・未知の種類・スケジュールの混在を拒否する'
 
 autopilot_sections "$root/common/autopilots.md" >"$test_dir/common.json"
-jq -e 'length==3' "$test_dir/common.json" >/dev/null
+jq -e 'length==4' "$test_dir/common.json" >/dev/null
 for variant in no-backticks trailing-space; do
  case $variant in
  no-backticks) sed 's/`webhook`/webhook/' "$test_dir/webhook.md" >"$test_dir/bad.md" ;;

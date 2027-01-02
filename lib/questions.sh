@@ -4,7 +4,8 @@ question_fields='ワークスペース	workspace_id
 リポジトリ	repositories
 メンバーの区別	member_key
 スクワッドに入れる人間	member_ids
-使うランタイム	runtimes'
+使うランタイム	runtimes
+改善のループ	improve_loop'
 question_order=''
 question_dots=0
 while IFS=$'	' read -r question_name _; do
@@ -305,6 +306,7 @@ autopilot_title() {
 	*-security-reviewer) printf '週 1 回の依存ライブラリの脆弱性チェック %s %s' "$project_key" "$2" ;;
 	dependabot-merger) printf 'Dependabot の PR の週次の確認 %s %s' "$project_key" "$2" ;;
 	usage-monitor) printf '使用上限の監視 %s-%s' "$project_key" "$member_key" ;;
+	improve-sweep) printf '改善のループの掃除 %s' "$project_key" ;;
 	esac
 }
 autopilot_repository_targeted() {
@@ -421,12 +423,66 @@ ask_questions() {
 	member_ids=$(printf '%s\n%s\n' "$members" "$picked_numbers" | jq -sc '. as [$members,$numbers] | [$numbers[] as $i | $members[$i-1].user_id]|unique')
 	question_answer "$(jq -r --argjson numbers "$picked_numbers" '[$numbers[] as $i | .[$i-1].name]|join("  ")' <<<"$members" | sed 's/^$/なし/')"
 	pick_runtimes "$saved"
+	pick_improve_loop "$saved"
+	pick_improve_state_dir "$saved"
 	compose_answers
 	question_people=$members
 }
+improve_loop_label() {
+	jq -r --arg mode "$improve_loop" '.[] | select(.value==$mode) | .label' <<<"$improve_loop_options"
+}
+improve_state_dir_applies() {
+	[[ $improve_loop == local ]] && jq -e 'any(.[]; .repository == "drecom/multica-squad-kit")' >/dev/null <<<"$repositories"
+}
+ask_improve_state_dir() {
+	question_number=$(grep -c "" <<<"$question_titles")
+	question_titles=$(printf '%s\n監視の状態の置き場' "$question_titles"); question_total=$(grep -c "" <<<"$question_titles")
+	question_begin '監視の状態の置き場' '`squad-improve` で作った状態のディレクトリだけを引き継げます。`scripts/improve.py` の状態は引き継げません。手で登録した監視は、先に止めてください。' '絶対パス。引き継ぐものがなければ、空のまま進むと ~/.multica-agent/improve の下に作ります'
+	while :; do
+		question_prompt "${improve_state_dir-}"
+		[[ $answer != '~/'* ]] || answer=$HOME/${answer#??}
+		if [[ -z $answer || $answer == /* ]]; then break; fi
+		question_reject '状態のディレクトリは絶対パスで入力してください。'
+	done
+	improve_state_dir=${answer%/}
+	question_answer "${improve_state_dir:-新しく作る}"
+}
+pick_improve_loop() {
+	local previous default unavailable
+	previous=$(jq -r '.improve_loop // "off"' <<<"$1")
+	default=$(jq -r --arg mode "$previous" 'to_entries[] | select(.value.value==$mode) | .key+1' <<<"$improve_loop_options")
+	unavailable=$(host_schedule_unavailable)
+	[[ -z $unavailable || $default != 2 ]] || default=''
+	question_begin '改善のループ' '監視と週次の掃除で、プロジェクトの手戻りや失敗を記録し、教訓を次の実行で使うかを選びます。' '1、2、3 のいずれか'
+	question_items=$(jq '[.[].label]' <<<"$improve_loop_options")
+	question_notice='「使う」を選ぶと、ループがプロジェクトにタスクを作ります。
+作るのは改善のタスク、記録の写し、掃除の記録と報告、教訓の候補のタスクです。
+このホストで監視する場合は、定期実行と週次の掃除を登録します。
+掃除にはトークンを使います。使わないホストのロールには教訓が届きません。
+2 台目からも教訓を使うなら「使う（監視は別のホスト）」を選びます。
+このホストでの利用をやめるときは、引数なしでセットアップを再実行し、「使わない」を選びます。'
+	[[ -z $unavailable ]] || question_notice+=$'\n'$unavailable
+	while :; do
+		question_prompt "$default"
+		case $answer in
+		1|3) break ;;
+		2) [[ -n $unavailable ]] || break; question_reject "$unavailable" ;;
+		*) question_reject '改善のループは表示された一つの番号を選んでください。' ;;
+		esac
+	done
+	improve_loop=$(jq -r --argjson number "$answer" '.[$number-1].value' <<<"$improve_loop_options")
+	question_answer "$(improve_loop_label)"
+}
+pick_improve_state_dir() {
+	unset improve_state_dir
+	if jq -e 'has("improve_state_dir")' >/dev/null <<<"$1"; then improve_state_dir=$(jq -r '.improve_state_dir' <<<"$1"); fi
+	improve_state_dir_applies || return 0
+	ask_improve_state_dir
+}
 compose_answers() {
 	excluded_roles='[]'
-	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,excluded_roles:$excluded_roles}')
+	answers=$(jq -n --arg server_url "$server_url" --arg workspace_id "$workspace_id" --arg workspace_name "$workspace_name" --arg project_id "$project_id" --arg project_name "$project_name" --arg project_key "$project_key" --argjson repositories "$repositories" --arg member_key "$member_key" --argjson member_ids "$member_ids" --argjson runtimes "$runtimes" --arg improve_loop "$improve_loop" --argjson excluded_roles "$excluded_roles" '{schema:1,server_url:$server_url,workspace_id:$workspace_id,workspace_name:$workspace_name,project_id:$project_id,project_name:$project_name,project_key:$project_key,repositories:$repositories,member_key:$member_key,member_ids:$member_ids,runtimes:$runtimes,improve_loop:$improve_loop,excluded_roles:$excluded_roles}')
+	[[ -z ${improve_state_dir+set} ]] || answers=$(jq --arg dir "$improve_state_dir" '.improve_state_dir=$dir' <<<"$answers")
 }
 question_prompt_no_input() {
 	question_open
@@ -480,6 +536,38 @@ plan_paused_autopilots() {
 	while IFS= read -r title; do
 		plan_item オートパイロット drop "$title" '一時停止する（履歴は残す）' || return 1
 	done < <(jq -r --arg prefix "$prefix" --arg project "$project_id" --arg agent "$agent_id" '[.[]|select(.status=="active" and .project_id==$project and .assignee_type=="agent" and .assignee_id==$agent and (.title|startswith($prefix)) and (.title|ltrimstr($prefix)|test("^[a-z0-9][a-z0-9_.-]*/[a-z0-9_.-]+$")))|.title]|sort|.[]' <<<"$autopilots")
+}
+
+improve_sweep_record() {
+	printf '%s\n' "$state_root/$workspace_id/$1.improve-loop"
+}
+
+plan_improve_sweep() {
+	local agents=$1 autopilots=$2 title record matched
+	title=$(autopilot_title improve-sweep)
+	if [[ ${improve_loop:-off} == local ]]; then
+		plan_autopilot_action "$autopilots" "$agents" "$title"
+		return
+	fi
+	[[ ${improve_loop:-off} == off && -n $project_id && -n ${state_root:-} ]] || return 0
+	record=$(improve_sweep_record "$project_id")
+	[[ -f $record ]] && jq -e '.mode=="local"' "$record" >/dev/null 2>&1 || return 0
+	matched=$(jq -c --arg title "$title" --arg project "$project_id" '[.[]|select(.title==$title and .project_id==$project and .status=="active")]' <<<"$autopilots") || return 1
+	[[ $(jq length <<<"$matched") != 0 ]] || return 0
+	[[ $(plan_autopilot_action "$matched" "$agents" "$title") != 別の担当 ]] || return 0
+	printf '一時停止する\n'
+}
+
+plan_improve_schedule() {
+	local name='改善のループの監視' installed=no
+	[[ -z $project_id ]] || ! host_schedule_installed "$project_id" || installed=yes
+	if [[ ${improve_loop:-off} != local ]]; then
+		[[ $installed == no ]] || plan_item 外す登録 drop "$name" 'このホストの定期実行を外す（記録と状態は残す）'
+	elif [[ $installed == yes ]]; then
+		plan_item 足す登録 change "$name" '定期実行を登録し直す（10 分ごと）'
+	else
+		plan_item 足す登録 add "$name" '定期実行（10 分ごと）'
+	fi
 }
 
 confirmation_plan() {
@@ -556,12 +644,17 @@ confirmation_plan() {
 		action=$(plan_autopilot_action "$autopilots" "$agents" "$title") || return 1
 		auto_plan=$(jq -c --arg title "$title" --arg action "$action" '.+[{title:$title,action:$action}]' <<<"$auto_plan") || return 1
 	fi
+	action=$(plan_improve_sweep "$agents" "$autopilots") || return 1
+	if [[ -n $action ]]; then
+		auto_plan=$(jq -c --arg title "$(autopilot_title improve-sweep)" --arg action "$action" '.+[{title:$title,action:$action}]' <<<"$auto_plan") || return 1
+	fi
 	while IFS= read -r choice; do
 		title=$(jq -r .title <<<"$choice"); action=$(jq -r .action <<<"$choice"); value=''
 		case $action in
 		新しく作る) action=add ;;
 		今あるものを直す) action=change ;;
 		前の名前のものの名前を変えて直す) value=$action; action=change ;;
+		一時停止する) action=drop; value='一時停止する（履歴は残す）' ;;
 		*) action=warn; value=別の担当 ;;
 		esac
 		plan_item オートパイロット "$action" "$title" "$value" || return 1
@@ -583,12 +676,13 @@ confirmation_plan() {
 		plan_item 人間 "$action" "$name" || return 1
 	done < <(jq -r '.[]' <<<"$member_ids")
 	for role in ${extension_disabled_roles:-}; do plan_item ロール drop "$role" エージェントは残す || return 1; done
+	plan_improve_schedule || return 1
 	printf '%s\n' "$plan_rows"
 }
 confirmation_show() {
 	local plan=$1 group row mark name value count text separator=''
 	printf '\n' >&2
-	for group in エージェント スクワッド スキル リポジトリ オートパイロット 人間 ロール; do
+	for group in エージェント スクワッド スキル リポジトリ オートパイロット 足す登録 外す登録 人間 ロール; do
 		[[ $(jq --arg group "$group" '[.[]|select(.group==$group)]|length' <<<"$plan") != 0 ]] || continue
 		ui_line err strong "  $group"
 		while IFS= read -r row; do
@@ -606,10 +700,73 @@ confirmation_show() {
 	done
 	printf '\n' >&2
 }
+resolve_lesson_squad() {
+	local project_id=$1 result title sweeps='[]' sweeper agent member name squad_id roster reason=''
+	lesson_squad_id='' lesson_squad_name='' lesson_squad_notice=''
+	[[ ${improve_loop:-off} != off ]] || return 0
+	if [[ -n $project_id ]]; then
+		title=$(autopilot_title improve-sweep)
+		result=$(mc autopilot list --output json) || die 'オートパイロットを取得できませんでした。'
+		sweeps=$(jq -ec --arg project "$project_id" --arg title "$title" \
+			'.autopilots | if type=="array" then [.[]|select(.project_id==$project and .title==$title)] else error("配列ではありません") end' <<<"$result") || die 'オートパイロット一覧の応答が不正です。'
+		[[ $(jq length <<<"$sweeps") -le 1 ]] || die "改善のループの掃除が 2 つ以上あります: ${title}。1 つを残して削除し、再実行してください。"
+	fi
+	if [[ $(jq length <<<"$sweeps") == 0 ]]; then
+		[[ $improve_loop != remote ]] || lesson_squad_notice='改善のループの掃除がまだないため、教訓の確認には自分のスクワッドを使います。監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+		return 0
+	fi
+	sweeper=$(jq -r '.[0] | if .assignee_type=="agent" then .assignee_id // "" else "" end' <<<"$sweeps")
+	if [[ -z $sweeper ]]; then
+		reason='担当がエージェントではありません'
+	elif ! agent=$(mc agent get "$sweeper" --output json 2>/dev/null) ||
+		! name=$(jq -er 'select(.archived_at==null) | .name | select(type=="string")' <<<"$agent" 2>/dev/null); then
+		reason='担当のエージェントを読めないか、アーカイブされています'
+	else
+		member=''
+		case $name in
+			"$project_key-claude-planner-"*) member=${name#"$project_key-claude-planner-"} ;;
+			"$project_key-codex-planner-"*) member=${name#"$project_key-codex-planner-"} ;;
+		esac
+		if ! valid_key "$member"; then
+			reason="担当の名前が要件を決めるロールの形ではありません: $name"
+		else
+			name=$(printf '%s-%s' "$project_key" "$member" | LC_ALL=C tr '[:lower:]' '[:upper:]')
+			squad_id=''
+			if result=$(mc squad list --output json 2>/dev/null) && (squad_named "$result" "$name") >/dev/null 2>&1; then
+				squad_named "$result" "$name"
+				squad_id=$(jq -r '.[0].id // empty' <<<"$matches")
+			else
+				reason="スクワッドの一覧から $name を 1 つに決められません"
+			fi
+			if [[ -n $reason ]]; then
+				:
+			elif [[ -z $squad_id ]]; then
+				reason="スクワッド $name がありません"
+			elif ! roster=$(mc squad member list "$squad_id" --output json 2>/dev/null) ||
+				! jq -e --arg id "$sweeper" 'any(.[]; .member_type=="agent" and .member_id==$id)' >/dev/null 2>&1 <<<"$roster"; then
+				reason="担当がスクワッド $name のメンバーであることを確認できません"
+			elif [[ $member != "$member_key" ]]; then
+				lesson_squad_id=$squad_id
+				lesson_squad_name=$(jq -r '.[0].name' <<<"$matches")
+			fi
+		fi
+	fi
+	[[ -n $reason ]] || return 0
+	lesson_squad_notice="改善のループの掃除を持つスクワッドを確認できないため、教訓の確認には自分のスクワッドを使います（${reason}）。"
+	[[ $improve_loop != remote ]] || lesson_squad_notice+='監視するホストのセットアップのあとに再実行するまで、教訓は出ません。'
+}
+recheck_lesson_squad() {
+	local shown=$lesson_squad_id
+	resolve_lesson_squad "$1"
+	[[ $lesson_squad_id == "$shown" ]] || die '教訓を読むスクワッドが、確認の画面を出したあとに変わりました。何も変更していません。セットアップを再実行してください。'
+}
 confirm_answers() {
 	local plan question_live=no question_rows=0 question_size='' question_typed='' accepted=no retried=no
 	plan=$(confirmation_plan) || die '答えの一覧を作れませんでした。答えは保存していません。'
 	confirmation_show "$plan"
+	ui_line err default "  改善のループ  $(improve_loop_label)"
+	[[ -z ${lesson_squad_id:-} ]] || ui_line err default "  教訓を読むスクワッド  $lesson_squad_name"
+	[[ -z ${lesson_squad_notice:-} ]] || ui_mark err warn "$lesson_squad_notice"
 	if [[ ${saved_option:-no} == yes ]]; then saved_answers_notice; fi
 	{ ui_paint err question '? 保存して作りますか'; printf '  '; ui_paint err default 'yes/no'; printf '\n'; } >&2
 	if [[ $ui_live_err == yes ]] && ui_tty in; then question_live=yes; ui_size err; question_size="$ui_lines $ui_columns"; fi

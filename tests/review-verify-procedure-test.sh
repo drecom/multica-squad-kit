@@ -32,8 +32,7 @@ done
 need "$test_dir/writer" 'レビュー前の検証: <通った | 失敗> <主のコメントの URL>' '引き継ぎの行を読む squad-review-next'
 need "$script" 'line.startswith("+ ")' '`+` の行を前の行につなぐ読み手として work-check.md が示した squad-review-next'
 need "$script" 'r"レビュー前の検証: (通った|失敗) "' '引き継ぎの行を読む squad-review-next'
-need "$script" '（引き継ぎの行の形が違う）' 'leader-review-request.md の表が示す squad-review-next'
-need "$test_dir/leader" '結果を読めない（引き継ぎの行の形が違う）' 'leader-review-request.md の止まったときの表を読むリーダー'
+need "$script" '（引き継ぎの行の形が違う）' '引き継ぎの行を検査する squad-review-next'
 need "$test_dir/writer" '種類なし（<n> ファイル）' 'work-check.md の種類ごとの扱いを読む squad-review-next'
 need "$script" '種類なし（' 'work-check.md の種類ごとの扱いを読む squad-review-next'
 need "$test_dir/writer" ' → ' 'work-check.md の対象の一覧を読む squad-review-next'
@@ -42,12 +41,16 @@ need "$test_dir/writer" '- <パス>:-: 検査できない項目（<サブモジ�
 need "$test_dir/writer" '種類なし' 'work-check.md の種類の欄を読む squad-review-next'
 
 for reason in 'レビュー前の検証で止めた:' 'レビュー前の検証の欄が未記入' 'PR の head が確認するコミットと違う' '確認の間に PR が変わった' '確認するコミットの結果がない' '引き継ぎの結果を使えない' '新しい結果が引き継ぎにない' 'base が今の PR と違う' '結果が失敗' '結果を読めない' '対象の一覧が PR の差分と違う'; do
-	need "$script" "$reason" 'リーダーの表が示す理由を出す squad-review-next'
-	need "$test_dir/leader" "$reason" 'leader-review-request.md の止まったときの表を読むリーダー'
+	need "$script" "$reason" 'レビュー前の検証の停止理由を出す squad-review-next'
 done
 
-need "$test_dir/leader" '知らせの理由に `レビュー前の検証で止めた: <理由>` の行が出る' 'squad-review-wait の知らせを読むリーダー'
-need "$root/common/monitor/squad-review-wait" 'squad-review-next decide が ${status} で終わった' 'squad-review-wait の知らせを読むリーダー'
+need "$test_dir/leader" '検証の停止: <きっかけの ID> <確認するコミットの完全な SHA>' 'squad-review-wait の知らせを読むリーダー'
+need "$test_dir/leader" 'squad-review-next failure <タスク> <きっかけの ID> --kind verify --commit <SHA>' '停止のきっかけと SHA を渡すリーダー'
+need "$root/common/monitor/squad-review-wait" '検証の停止:' '停止の行を知らせに載せる squad-review-wait'
+for result in '検証のやり直し' '今の head でレビューの依頼をやり直す' 'レビューの依頼を元の入口からやり直す' 'レビュー前の検証の欄の記入'; do
+	need "$script" "次の依頼: $result" '検証のやり直しの行き先を返す squad-review-next'
+	need "$test_dir/leader" "\`$result\`" '検証のやり直しの結果を読むリーダー'
+done
 
 for file in role-implementer.md role-fixer.md; do
 	need "$refs/$file" 'work-check.md' "${file} を読む実装と修正のロール"
@@ -56,7 +59,7 @@ done
 need "$refs/leader-review-reply.md" 'leader-review-request.md#レビュー前の検証で止まったとき' 'leader-review-reply.md を読むリーダー'
 need "$refs/leader-pr-merge.md" 'レビュー前の検証で止まったとき' 'leader-pr-merge.md を読むリーダー'
 need "$root/common/agents/orchestrator.md" 'leader-review-request.md' 'orchestrator.md の場面の表を読むリーダー'
-need "$root/common/agents/orchestrator.md" 'レビュー前の検証で止めた:' 'orchestrator.md の場面の表を読むリーダー'
+need "$root/common/agents/orchestrator.md" '検証の停止:' 'orchestrator.md の場面の表を読むリーダー'
 need "$test_dir/writer" 'leader-review-request.md#レビュー前の検証で止まったとき' 'work-check.md の結果の読み手のリンクをたどる人'
 
 if [[ $(grep -c '^## レビュー前の検証$' "$refs/work-check.md") != 1 ]]; then
