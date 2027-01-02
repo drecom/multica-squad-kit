@@ -8,7 +8,7 @@ LIST_KEYS = {"issues": list, "has_more": bool}
 SEARCH_KEYS = {"issues": list}
 ISSUE_KEYS = {"id": str, "identifier": str, "title": str, "status": str, "project_id": str, "metadata": dict,
               "created_at": str, "updated_at": str, "creator_id": str, "creator_type": str, "description": str,
-              "assignee_id": (str, type(None))}
+              "assignee_id": (str, type(None)), "description_revision": int}
 COMMENT_KEYS = {"id": str, "author_id": str, "author_type": str, "content": str, "created_at": str,
                 "attachments": list}
 ATTACHMENT_KEYS = {"id": str, "filename": str}
@@ -131,7 +131,8 @@ def list_issues(world, args):
         issues.append(issue)
     issues.sort(key=lambda issue: (issue["created_at"], issue["id"]))
     size, offset = min(int(option(args, "--limit")), world.get("page_cap", 100)), int(option(args, "--offset") or 0)
-    page = issues[offset:offset + size]
+    page = [{name: value for name, value in issue.items() if name != "description_revision"}
+            for issue in issues[offset:offset + size]]
     emit("issue-list", {"issues": page, "has_more": offset + size < len(issues), "limit": size,
                         "offset": offset, "total": len(issues)})
 
@@ -150,7 +151,8 @@ def create_issue(world, args):
     issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
              "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
              "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"],
-             "creator_type": "member", "description": Path(path).read_text(encoding="utf-8") if path is not None else "", "assignee_id": None}
+             "creator_type": "member", "description": Path(path).read_text(encoding="utf-8") if path is not None else "", "assignee_id": None,
+             "description_revision": 0}
     world["issues"][issue["id"]] = issue
     emit("issue-get", issue)
 
@@ -201,6 +203,8 @@ def answer(world, args):
         list_issues(world, args)
     elif args[:2] == ["issue", "get"]:
         emit("issue-get", world["issues"].get(args[2]) or fail("タスクがありません"))
+        if args[2] in world.get("move_after_get", {}):
+            world["issues"][args[2]]["project_id"] = world["move_after_get"][args[2]]
     elif args[:2] == ["issue", "create"]:
         create_issue(world, args)
     elif args[:3] == ["issue", "metadata", "set"]:

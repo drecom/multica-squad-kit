@@ -304,8 +304,7 @@ watch = ["watch", "--project", project, "--squad", squad, "--state", str(state),
 command(*watch, "--at", "2026-12-10T00:00:00Z")
 got = json.loads(command(*watch, "--at", "2026-12-10T02:00:00Z"))
 assert got["tasks"] == 2 and got["events"] == 2 and len(got["created"]) == 1, got
-store = json.loads((state / "state.json").read_text(encoding="utf-8"))["store"]
-command("logs", "--project", project, "--store", store, "--watcher", watcher, "--squad", squad,
+command("logs", "--project", project, "--watcher", watcher, "--squad", squad,
         "--sweep-agent", sweeper, "--out", str(work / "out"), "--at", "2026-12-10T02:00:00Z")
 (work / "lesson.txt").write_text("手順を飛ばさずに確認する", encoding="utf-8")
 lesson = ["--project", project, "--store", lesson_store, "--watcher", watcher, "--squad", squad]

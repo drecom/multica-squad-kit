@@ -59,7 +59,10 @@ STOP_KIND = "実行の停止"
 SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if reason != "外の障害")
 SWEEP_CLASS_SUFFIX = "なかった"
 
-STORE_TITLE = "改善のループの記録"
+COPY_KIND = "写し"
+COPY_TITLE = re.compile(r"改善のループの記録の写し ([1-9][0-9]*)〜([1-9][0-9]*) 行目")
+COPY_BODY = re.compile(r"([^\n]*)\n\n```\n((?:[^\n]*\n)+)```\n?")
+COPY_BYTES = 30000
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 IMPROVE_PREFIX = "改善: "
 CLASS_LINE = re.compile(r"^類のキー:[ \t]*(c[0-9a-f]{10})[ \t]*$", re.M)
@@ -521,7 +524,11 @@ def list_sweep_tasks(project):
 
 
 def write_copy(path, rows):
-    data = "".join(format_row(kind, fields) + "\n" for kind, fields in rows).encode("utf-8")
+    write_lines(path, "".join(format_row(kind, fields) + "\n" for kind, fields in rows))
+
+
+def write_lines(path, content):
+    data = content.encode("utf-8")
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         if os.write(descriptor, data) != len(data):
@@ -545,20 +552,76 @@ def created_by(task, creators):
     return task.get("creator_type") == "member" and task.get("creator_id") in creators
 
 
-def check_store(task, project, creators):
-    if (task.get("project_id") != project or task.get("title") != STORE_TITLE
-            or not marked(task, "improve_store", "true") or not created_by(task, creators)):
-        raise ValueError("記録のタスクのプロジェクト・タイトル・improve_store=true・作り手を確認してください")
+def split_rows(content):
+    return [line + "\n" for line in content.split("\n")[:-1]]
 
 
-def logs(project, store, watcher, squad, sweep_agent, out, now=None):
-    check_store(cli_json(["issue", "get", store]), project, store_creators(squad, watcher))
+def loop_head(kind, project):
+    return f"改善のループ: {kind} {project}"
+
+
+def create_task(project, kind, title, body, scratch, options):
+    descriptor, path = tempfile.mkstemp(dir=scratch, suffix=".md")
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(f"{loop_head(kind, project)}\n\n{body}".encode("utf-8"))
+    return cli_json(["issue", "create", "--project", project, "--title", title, "--description-file", path,
+                     "--allow-external-file", *options])
+
+
+def copy_lines(task, project, watcher, count):
+    if task.get("project_id") != project:
+        raise ValueError("タスクが自分のプロジェクトにありません")
+    if not created_by(task, {watcher}):
+        raise ValueError("作り手が監視のアカウントではありません")
+    body = COPY_BODY.fullmatch(task.get("description") or "")
+    if body is None or body[1] != loop_head(COPY_KIND, project):
+        raise ValueError("本文の形か、先頭の行の種類かプロジェクトの ID が違います")
+    if task.get("description_revision") != 0:
+        raise ValueError("作ったあとに本文が変わっています")
+    parse_log(body[2])
+    lines = split_rows(body[2])
+    if len(lines) != count:
+        raise ValueError("コードブロックの行数がタイトルの範囲と違います")
+    return lines
+
+
+def read_copies(project, watcher, after=0):
+    copies, skipped = [], []
+    for listed in list_tasks(project, TASK_STATUSES):
+        title = COPY_TITLE.fullmatch(listed.get("title") or "")
+        if title is None or int(title[1]) <= after:
+            continue
+        task = cli_json(["issue", "get", listed["id"]])
+        try:
+            lines = copy_lines(task, project, watcher, int(title[2]) - int(title[1]) + 1)
+        except ValueError as error:
+            skipped.append({"task": listed["identifier"], "reason": str(error)})
+        else:
+            copies.append((int(title[1]), lines, listed["identifier"]))
+    return copies, skipped
+
+
+def merge_copies(copies, known=0):
+    numbered = {}
+    for first, lines, _ in copies:
+        for number, line in enumerate(lines, start=first):
+            numbered.setdefault(number, line)
+    missing, previous = [], 0
+    for number in [*sorted(numbered), known + 1]:
+        if number > previous + 1:
+            missing.append({"lines": f"{previous + 1}〜{number - 1} 行目", "reason": "写しがありません"})
+        previous = max(previous, number)
+    return [numbered[number] for number in sorted(numbered)], max([known, *numbered]), missing
+
+
+def logs(project, watcher, sweep_agent, out, now=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    skipped = []
+    copies, skipped = read_copies(project, watcher)
+    lines, _, missing = merge_copies(copies)
+    skipped += missing
+    watcher_rows = parse_log("".join(lines))
     with tempfile.TemporaryDirectory(dir=out) as scratch:
-        watcher_rows, watcher_used, lost = collect_copies(store, watcher, None, scratch)
-        skipped += lost
         sweep_rows, sweep_used = [], 0
         for sweep_task in list_sweep_tasks(project):
             rows, used, lost = collect_copies(sweep_task["id"], sweep_agent, SWEEP_KINDS, scratch)
@@ -567,7 +630,7 @@ def logs(project, store, watcher, squad, sweep_agent, out, now=None):
             skipped += lost
     write_copy(out / "watcher.tsv", watcher_rows)
     write_copy(out / "sweep.tsv", sweep_rows)
-    return {"watcher": {"file": str(out / "watcher.tsv"), "attachments": watcher_used, "rows": len(watcher_rows)},
+    return {"watcher": {"file": str(out / "watcher.tsv"), "copies": len(copies), "rows": len(watcher_rows)},
             "sweep": {"file": str(out / "sweep.tsv"), "attachments": sweep_used, "rows": len(sweep_rows)},
             "skipped": skipped, **last_pass(watcher_rows, now or utc_now())}
 
@@ -1125,7 +1188,7 @@ def read_state(state):
     if not path.exists():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("store"), str) or not isinstance(data.get("watcher"), str):
+    if not isinstance(data, dict) or not isinstance(data.get("watcher"), str):
         raise ValueError(f"{path} の形が違います。状態のディレクトリを作り直してください")
     return data
 
@@ -1167,47 +1230,30 @@ def seed_from(args, scratch, log):
 def start(args, state, scratch):
     log = state / LOG_FILE
     data = read_state(state)
-    if data is not None and (data["watcher"] != args.watcher or (args.store is not None and data["store"] != args.store)):
-        raise ValueError("保存した記録のタスクまたは監視の ID が設定と違います")
+    if data is not None and data["watcher"] != args.watcher:
+        raise ValueError("保存した監視の ID が設定と違います")
+    if data is not None and "copy_last" not in data:
+        data.update(copy_time=None, copy_rows=0, copy_last=0)
     if log.exists():
         if data is None:
-            raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録のタスクの写しから立て直してください")
-        return data, read_log(log), False
+            raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録の写しから立て直してください")
+        return data, read_log(log), False, []
     staged = Path(scratch) / LOG_FILE
+    rebuilt = data is not None
     if data is None:
-        if args.store is None:
-            creators = store_creators(args.squad, args.watcher)
-            if any(task.get("title") == STORE_TITLE and created_by(task, creators)
-                   for task in list_tasks(args.project, metadata=("improve_store", "true"))):
-                raise ValueError("既存の記録のタスクを --store で指定してください")
-            seed_from(args, scratch, staged)
-            created = cli_json(["issue", "create", "--project", args.project, "--status", "backlog", "--title", STORE_TITLE])
-            task = cli_json(["issue", "get", created["id"]])
-            if task.get("creator_id") != args.watcher:
-                raise ValueError("記録のタスクの作り手が --watcher の ID と違います")
-            cli(["issue", "metadata", "set", created["id"], "--key", "improve_store", "--value", "true"])
-            store = created["id"]
-            rebuilt = False
-        else:
-            store = args.store
-            rebuilt = True
-        data = {"store": store, "watcher": args.watcher, "copy_time": None, "copy_rows": 0, "read": []}
-    else:
+        data = {"watcher": args.watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []}
+    copies, skipped = read_copies(args.project, data["watcher"])
+    lines, last, missing = merge_copies(copies, data["copy_last"])
+    if lines:
+        write_lines(staged, "".join(lines))
         rebuilt = True
-    if rebuilt:
-        check_store(cli_json(["issue", "get", data["store"]]), args.project, store_creators(args.squad, args.watcher))
-        copies, _, _ = collect_copies(data["store"], data["watcher"], None, scratch)
-        unique = list(dict.fromkeys(copies))
-        if unique:
-            write_copy(staged, unique)
-        else:
-            seed_from(args, scratch, staged)
-        data["copy_rows"] = len(unique)
-        data["copy_time"] = None
+    else:
+        seed_from(args, scratch, staged)
+    data.update(copy_time=None, copy_rows=len(lines), copy_last=last)
     rows = read_log(staged)
     write_state(state, data)
     os.replace(staged, log)
-    return data, rows, rebuilt
+    return data, rows, rebuilt, skipped + missing
 
 
 def cursor_from(rows, default):
@@ -1480,19 +1526,44 @@ def read_sweeps(project, sweep_agent, rows, data, scratch):
     return new_rows, {"classified": classified, "ignored": ignored, "skipped": skipped}
 
 
-def copy_out(data, state, now, scratch):
-    lines = (state / LOG_FILE).read_text(encoding="utf-8").splitlines(keepends=True)
+def split_copies(lines, room):
+    chunk, size = [], 0
+    for line in lines:
+        length = len(line.encode("utf-8"))
+        if chunk and size + length > room:
+            yield chunk
+            chunk, size = [], 0
+        chunk.append(line)
+        size += length
+    if chunk:
+        yield chunk
+
+
+def copy_out(project, data, state, now, scratch):
+    lines = split_rows((state / LOG_FILE).read_bytes().decode("utf-8"))
+    recent = data.get("copy_time") and hours_between(data["copy_time"], now) < COPY_HOURS
+    if len(lines) <= data["copy_rows"] or recent:
+        return 0, []
+    copies, skipped = read_copies(project, data["watcher"], after=data["copy_last"])
+    starts = {}
+    for first, content, identifier in copies:
+        starts.setdefault(first, (content, identifier))
+    while data["copy_last"] + 1 in starts:
+        content, identifier = starts[data["copy_last"] + 1]
+        if lines[data["copy_rows"]:data["copy_rows"] + len(content)] != content:
+            raise ValueError(f"{identifier} の記録の写しが手元の記録と違います。別のホストも監視していないか確認してください")
+        data["copy_rows"] += len(content)
+        data["copy_last"] += len(content)
     fresh = lines[data["copy_rows"]:]
-    if not fresh or (data.get("copy_time") and hours_between(data["copy_time"], now) < COPY_HOURS):
-        return 0
-    path = Path(scratch) / LOG_ATTACHMENT
-    path.write_text("".join(fresh), encoding="utf-8")
-    cli(["issue", "comment", "add", data["store"], "--content",
-         f"監視の記録の写し（{data['copy_rows'] + 1} 行目から {len(lines)} 行目）",
-         "--attachment", str(path), "--allow-external-file", "--output", "json"])
-    data["copy_rows"] = len(lines)
+    room = COPY_BYTES - len(f"{loop_head(COPY_KIND, project)}\n\n```\n```\n".encode("utf-8"))
+    for chunk in split_copies(fresh, room):
+        first, last = data["copy_last"] + 1, data["copy_last"] + len(chunk)
+        create_task(project, COPY_KIND, f"改善のループの記録の写し {first}〜{last} 行目", f"```\n{''.join(chunk)}```\n",
+                    scratch, ["--status", "done", "--allow-duplicate"])
+        data["copy_rows"] += len(chunk)
+        data["copy_last"] = last
     data["copy_time"] = now
-    return len(fresh)
+    return len(fresh), skipped
 
 
 def gh_json(arguments):
@@ -1768,7 +1839,7 @@ def watch(args):
     now = args.at or utc_now()
     try:
         with tempfile.TemporaryDirectory(dir=state) as scratch:
-            data, rows, rebuilt = start(args, state, scratch)
+            data, rows, rebuilt, lost = start(args, state, scratch)
             start_time, number = cursor_from(rows, args.baseline_cutoff or now), pass_count(rows)
             if now < start_time:
                 raise ValueError("今の時刻が、前のパスの終わりより前です")
@@ -1779,7 +1850,7 @@ def watch(args):
             sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows, data, scratch)
             append_rows(state / LOG_FILE, task_rows + run_rows + sweep_rows)
             improved = improve_step(args, data, state, scratch, rows + task_rows + run_rows + sweep_rows, now, number)
-            copied = copy_out(data, state, now, scratch)
+            copied, unused = copy_out(args.project, data, state, now, scratch)
             write_state(state, data)
             append_rows(state / LOG_FILE, [("範囲", (str(number), start_time, now, str(tasks), str(runs)))])
     finally:
@@ -1789,7 +1860,8 @@ def watch(args):
     return {"pass": number, "from": start_time, "to": now, "rebuilt": rebuilt, "tasks": tasks, "runs": runs,
             "events": sum(kind == "出来事" for kind, _ in task_rows + run_rows),
             "unclassified": unclassified, "not_counted": sum(kind == "数えない" for kind, _ in run_rows),
-            "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps, **improved}
+            "copied": copied, "stopped_hours": round(gap, 1) if gap > STOP_HOURS else None, **sweeps, **improved,
+            "skipped": sweeps["skipped"] + lost + [item for item in unused if item not in lost]}
 
 
 def task_returns(task):
@@ -2033,11 +2105,11 @@ def main():
     seeder.add_argument("--log", type=Path, required=True, help="足す先の improve-log.tsv")
     seeder.add_argument("--checksums", type=Path, required=True, help="基準値のファイルの SHA-256 の一覧")
     seeder.add_argument("--cutoff", type=time_argument, required=True, help="基準値を集計した時刻")
-    collector = subparsers.add_parser("logs", help="記録のタスクと掃除のタスクの写しを、書き手を検証して集める")
+    collector = subparsers.add_parser("logs", help="記録の写しと掃除のタスクの記録を、作り手と書き手を検証して集める")
     collector.add_argument("--project", required=True, type=uuid_argument)
-    collector.add_argument("--store", required=True, type=uuid_argument, help="記録のタスク")
+    collector.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     collector.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
-    collector.add_argument("--squad", required=True, type=uuid_argument, help="記録の作り手を確認するスクワッドの ID")
+    collector.add_argument("--squad", required=True, type=uuid_argument, help="使わない（受け取るだけ）")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
     collector.add_argument("--at", type=time_argument, help="監視が止まっているかを見る時刻（既定は今）")
@@ -2046,7 +2118,7 @@ def main():
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
     watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視を動かすアカウントの ID")
-    watcher_parser.add_argument("--store", type=uuid_argument, help="記録のタスクの ID（最初に作るときだけ省く）")
+    watcher_parser.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
     watcher_parser.add_argument("--repo", type=repository_argument, action="append", required=True,
@@ -2119,7 +2191,7 @@ def main():
             print(json.dumps(seed(args.source, args.log, load_checksums(args.checksums), args.cutoff),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "logs":
-            print(json.dumps(logs(args.project, args.store, args.watcher, args.squad, args.sweep_agent, args.out, args.at),
+            print(json.dumps(logs(args.project, args.watcher, args.sweep_agent, args.out, args.at),
                              ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "watch":
             baseline = (args.baseline_task, args.baseline_checksums, args.baseline_cutoff)
