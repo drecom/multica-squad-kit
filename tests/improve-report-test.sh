@@ -363,10 +363,10 @@ watch = ["watch", "--project", project, "--squad", squad, "--state", str(state),
 command(*watch, "--at", "2026-12-10T00:00:00Z")
 got = json.loads(command(*watch, "--at", "2026-12-10T02:00:00Z"))
 assert got["tasks"] == 2 and got["events"] == 2 and len(got["created"]) == 1, got
-command("logs", "--project", project, "--watcher", watcher, "--squad", squad,
+command("logs", "--project", project, "--watcher", watcher,
         "--sweep-agent", sweeper, "--out", str(work / "out"), "--at", "2026-12-10T02:00:00Z")
 (work / "lesson.txt").write_text("手順を飛ばさずに確認する", encoding="utf-8")
-lesson = ["--project", project, "--store", lesson_store, "--watcher", watcher, "--squad", squad]
+lesson = ["--project", project, "--watcher", watcher, "--squad", squad]
 (work / "report.md").write_text("掃除の結果の本文", encoding="utf-8")
 (work / "records.tsv").write_text("ずれ\tDEMO-9\tscripts/old.sh\tAGENTS.md\n", encoding="utf-8")
 command("report", "--project", project, "--watcher", watcher, "--sweep-agent", sweeper, "--sweep-id", "DEMO-9",

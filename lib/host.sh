@@ -1143,7 +1143,7 @@ host_schedule_register() {
 	directory=$agent_home/improve
 	log=$directory/$project_id.log
 	mkdir -p "$directory" || return 1
-	command=("$python" "$agent_home/bin/squad-improve" watch --project "$project_id" --squad "$squad_id" --state "$state" --watcher "$watcher" --store "$improve_store_id" --sweep-agent "$sweep" --usage-read "$agent_home/bin/squad-usage-read")
+	command=("$python" "$agent_home/bin/squad-improve" watch --project "$project_id" --squad "$squad_id" --state "$state" --watcher "$watcher" --sweep-agent "$sweep" --usage-read "$agent_home/bin/squad-usage-read")
 	while IFS= read -r repository; do
 		command+=(--repo "$repository")
 	done < <(jq -r '.[].repository' <<<"$selected_repositories")

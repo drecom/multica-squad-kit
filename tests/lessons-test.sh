@@ -175,7 +175,7 @@ def run(text, role="claude-implementer", tasks=(evidence,), caller=sweeper, repl
     world["caller"] = caller
     save(world)
     (work / "lesson.txt").write_text(text, encoding="utf-8")
-    values = {"--project": project, "--store": store, "--watcher": watcher, "--squad": squad, "--role": role,
+    values = {"--project": project, "--watcher": watcher, "--squad": squad, "--role": role,
               **dict(replace)}
     command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson"]
     for name, value in values.items():
@@ -214,9 +214,8 @@ def read():
         item, {human}, lambda arguments: comments.get(arguments[3], []))} for item in found]
 
 
-def shown(role="claude-implementer", task=evidence, lesson_task=store, squad_id=squad):
+def shown(role="claude-implementer", task=evidence, squad_id=squad):
     command = [sys.executable, str(root / "common/monitor/squad-lessons"), task, "--role", role, "--squad", squad_id]
-    command += ["--store", lesson_task] if lesson_task is not None else []
     environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
     result = subprocess.run(command, capture_output=True, text=True, env=environment)
     assert result.returncode == 0, (result.returncode, result.stderr)
@@ -225,7 +224,7 @@ def shown(role="claude-implementer", task=evidence, lesson_task=store, squad_id=
 
 def lesson_report(squad_id=squad):
     command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson-report", "--project", project,
-               "--store", store, "--watcher", watcher, "--squad", squad_id]
+               "--watcher", watcher, "--squad", squad_id]
     environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(command, capture_output=True, text=True, env=environment)
 
@@ -283,9 +282,7 @@ limit = written("あ" * 200)
 assert limit["task"] == "NEW-7" and limit["posted"], limit
 assert [entry["status"] for entry in read()] == ["取り消し", "承認待ち", "承認待ち", "承認待ち"], read()
 
-ignored = written("置き場と監視の指定は使わない", replace={"--store": None, "--watcher": None})
-assert ignored["posted"], ignored
-ignored = written("置き場に根拠のタスクを指定しても使わない", replace={"--store": evidence})
+ignored = written("監視の指定は使わない", replace={"--watcher": None})
 assert ignored["posted"], ignored
 
 world = load()
@@ -568,7 +565,6 @@ for number, text in enumerate(texts, 1):
     say(number, human, "member", approval(text))
 expected = "承認した教訓:\n" + "".join(f"- {text}\n" for text in texts)
 assert shown() == (expected, ""), shown()
-assert shown(lesson_task=None) == (expected, ""), shown(lesson_task=None)
 empty = ("", "")
 assert shown(role="claude-fixer") == empty, shown(role="claude-fixer")
 assert shown(task=foreign_evidence) == empty, shown(task=foreign_evidence)
@@ -597,7 +593,7 @@ def warned(label, **options):
 
 
 warned("ないタスク", task=uid(77))
-assert shown(lesson_task=uid(77)) == (f"承認した教訓:\n- {text}\n", ""), shown(lesson_task=uid(77))
+assert shown() == (f"承認した教訓:\n- {text}\n", ""), shown()
 world = load()
 world["members"] = None
 save(world)
@@ -892,15 +888,27 @@ STUB
 
 	reset_db
 	echo '{"issues":[]}' >"$TEST_DB/db.json"
+	echo '[]' >"$TEST_DB/autopilots.json"
+	: >"$TEST_DB/calls"
 	improve_loop=remote run
+	jq -es '[.[] | select(.[0]=="issue" and (.[1]=="create" or .[1]=="update" or .[1]=="metadata") and (join(" ") | test("改善のループの(記録|教訓)|improve_store|improve_lessons")))] == []' "$TEST_DB/calls" >/dev/null
+	: >"$TEST_DB/calls"
+	improve_loop=remote run
+	jq -es '[.[] | select(.[0]=="issue" and (.[1]=="create" or .[1]=="update" or (.[1]=="metadata" and .[2]=="set")))] == []' "$TEST_DB/calls" >/dev/null
+	jq -n --arg project "$(jq -rs '.[] | select(.title!="Other") | .id' "$TEST_DB"/projects/*.json)" '{issues:[
+		["improve_store","改善のループの記録"],["improve_lessons","改善のループの教訓"] |
+		{id:.[0],identifier:.[0],title:.[1],status:"backlog",project_id:$project,creator_id:"first-person",creator_type:"member",metadata:{(.[0]):true},labels:[]}]}' >"$TEST_DB/db.json"
+	echo '[]' >"$TEST_DB/roster.json"
+	: >"$TEST_DB/calls"
+	improve_loop=remote run
+	jq -es '[.[] | select(.[0]=="issue" and (.[1]=="create" or .[1]=="update" or (.[1]=="metadata" and .[2]=="set")))] == []' "$TEST_DB/calls" >/dev/null
+	echo '{"issues":[]}' >"$TEST_DB/db.json"
 	python3 - "$TEST_DB" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 db = Path(sys.argv[1])
-store = next(issue["id"] for issue in json.loads((db / "db.json").read_text(encoding="utf-8"))["issues"]
-             if issue["metadata"].get("improve_lessons"))
 squad = json.loads((db / "squad.json").read_text(encoding="utf-8"))["id"]
 agents = [json.loads(path.read_text(encoding="utf-8")) for path in (db / "agents").glob("*.json")]
 found = {agent["name"][len("demo-"):-len("-owner")]: agent["instructions"]
@@ -913,7 +921,7 @@ for role, instructions in found.items():
         assert lines == [], (role, lines)
         continue
     expected = ("タスクのある実行では、コメントだけを書く実行も含め、最初に "
-                f"`squad-lessons <タスク> --role {role} --squad {squad} --store {store}` を実行し、出た教訓に従う。")
+                f"`squad-lessons <タスク> --role {role} --squad {squad}` を実行し、出た教訓に従う。")
     assert lines == [expected], (role, lines)
     assert instructions.rstrip("\n").endswith(expected), role
     assert instructions.index("このプロジェクトの値") < instructions.index(expected), role
@@ -975,7 +983,7 @@ for path in (db / "agents").glob("*.json"):
     lines = [line for line in agent["instructions"].split("\n") if "squad-lessons" in line]
     assert len(lines) == (0 if role in monitors else 1), (role, lines)
     if lines:
-        embedded[role] = lines[0].split("--squad ")[1].split()[0]
+        embedded[role] = lines[0].split("--squad ")[1].split("`")[0]
 assert len(embedded) == 22 and set(embedded.values()) == {squad}, embedded
 first = shown(squad_id=squad)
 second = shown(squad_id=embedded["claude-implementer"])

@@ -57,7 +57,6 @@ tests/human-line-test.sh 1
 tests/human-stop-test.sh 12
 tests/improve-report-test.sh 5
 tests/improve-schedule-test.sh 4
-tests/improve-stores-test.sh 35
 tests/improve-test.sh 64
 tests/install-command-manual-test.sh 1
 tests/install-command-test.sh 21

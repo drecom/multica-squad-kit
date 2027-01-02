@@ -1191,13 +1191,13 @@ Claude で実行した結果は、Codex の最上位のロールの frontmatter 
 | 動かすもの | `common/monitor/squad-improve watch`（LLM は使わない） | オートパイロット |
 | タイミング | 10 分ごと（launchd か systemd の定期実行） | 週 1 回、水曜 10 時台（Asia/Tokyo） |
 | すること | 出来事を記録し、同じ類の 2 回目で改善のタスクを作る | 未分類を類に分け、教訓の候補を書き、検証の手順のずれと、結果と割合を報告する |
-| 作るもの | 改善のタスクと記録のタスク | 掃除の実行のタスクの報告と添付、教訓の候補のタスク |
+| 作るもの | 改善のタスクと、記録の写しのタスク | 掃除の記録と報告のタスク、教訓の候補のタスク |
 
-監視と数える処理は `common/monitor/squad-improve` にある。判断の記録は監視のホストの状態のディレクトリが正で、記録のタスクと掃除の添付に写しを置く。
+監視と数える処理は `common/monitor/squad-improve` にある。判断の記録は監視のホストの状態のディレクトリが正で、監視の行は記録の写しのタスクに、掃除の行は掃除の記録のタスクに置く。
 
 ### 監視を登録する
 
-監視の定期実行は、改善のループで「このホストで監視する」を選んでセットアップを実行すると登録される。`watch` の引数はセットアップが埋め、監視のアカウントと記録のタスクの ID も調べる。手順と登録の名前は、manual.md の[改善のループ](manual.md#改善のループ)に従う。
+監視の定期実行は、改善のループで「このホストで監視する」を選んでセットアップを実行すると登録される。`watch` の引数はセットアップが埋め、監視のアカウントも調べる。手順と登録の名前は、manual.md の[改善のループ](manual.md#改善のループ)に従う。
 
 監視は 1 台のホストにだけ登録する。2 台に登録すると、同じ類を 2 回作りうる。
 
@@ -1214,14 +1214,13 @@ launchd か cron に手で登録した監視は、次の順でセットアップ
 ```bash
 python3 common/monitor/squad-improve watch --project <プロジェクトの ID> --squad <スクワッドの ID> \
   --state <状態のディレクトリ> --sweep-agent <要件を決めるロールの ID> \
-  --watcher <監視のアカウントの ID> --store <記録のタスクの ID> \
+  --watcher <監視のアカウントの ID> \
   --repo drecom/multica-squad-kit \
   --baseline-task <基準値のタスクの ID> \
   --baseline-checksums <SHA-256 の一覧> --baseline-cutoff 2026-11-30T12:24:37Z \
   --usage-read <原本の checkout>/common/monitor/squad-usage-read
 ```
 
-- 記録のタスクの ID は `multica issue list --project <プロジェクトの ID> --metadata improve_store=true --output json` で確認する。記録のタスクがまだなければ、`--store` を省いて監視に作らせる
 - 監視のアカウントの ID は、ホストの `multica auth status` のアカウントと同じメールアドレスの `user_id` を `multica workspace member list --output json` で調べる
 - 使用率の読み取りは `bash` で実行するので、実行の権限は要らない
 - `jq`、`claude`、`codex` はセットアップを実行するシェルの `PATH` に置く。定期実行はその `PATH` を引き継ぐ
@@ -1257,7 +1256,7 @@ python3 common/monitor/squad-improve watch --project <プロジェクトの ID> 
 
 ### 掃除の分類
 
-掃除は、`未分類` ごとに、出どころのコメントを読んで類の名前か数えない理由を書く。書いた行は、掃除の添付に入り、次の監視のパスが読んで数える。類の名前と数えない理由の決め方は `common/autopilots.md` の掃除の指示にあり、分類の行の形は、次の「判断の記録」の `出来事` と `数えない` に従う。
+掃除は、`未分類` ごとに、出どころのコメントを読んで類の名前か数えない理由を書く。書いた行は、掃除の記録のタスクに入り、次の監視のパスが読んで数える。類の名前と数えない理由の決め方は `common/autopilots.md` の掃除の指示にあり、分類の行の形は、次の「判断の記録」の `出来事` と `数えない` に従う。
 
 ### 改善のタスクの本文
 
@@ -1303,7 +1302,7 @@ python3 common/monitor/squad-improve watch --project <プロジェクトの ID> 
 | `類の判定` | 掃除・類のキー・タスク・正しい・誤検出・未判定・根拠のコメント | 掃除 |
 | `結果` | 掃除・類のキー・タスク・前の率・前の分母・後の率・後の分母・判定・説明 | 掃除 |
 
-写しは、監視の行を記録のタスクのコメントの添付に 1 日 1 回、掃除の行を掃除の報告の添付に置く。ほかのランタイムのロールは、`squad-improve logs` で 2 つを集めて、`select` と `results` を再実行できる。
+写しは、監視の行を 1 日 1 回、完了のタスクの本文に置く。掃除の行は、`squad-improve report` が完了のタスクの本文に置く。ほかのランタイムのロールは、`squad-improve logs` で 2 つを集めて、`select` と `results` を再実行できる。
 
 ### 結果を見る
 

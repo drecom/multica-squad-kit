@@ -10,7 +10,6 @@ prepare_project() (
 	local setup_issue_rows='[]' setup_issue_failures='[]'
 	local setup_removed_targets='[]' project_previous_repositories=null
 	local setup_installation_rows='[]'
-	local improve_store_id='' improve_lessons_id=''
 	local -a allowed_repo_names=()
 	local squad_member_count=0 summary_repos
 	ui_phase_start 4
@@ -74,8 +73,7 @@ prepare_project() (
 	project_resources
 	values=$(jq -c --arg id "$project_id" '.+{project_id:$id}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
-	[[ ${improve_loop:-off} == off ]] || prepare_improve_stores
-	values=$(jq -c --arg store "$improve_store_id" --arg lessons "$improve_lessons_id" --arg watcher "$host_owner_id" '.+{improve_store_id:$store,improve_lessons_id:$lessons,improve_watcher_id:$watcher}' <<<"$values")
+	values=$(jq -c --arg watcher "$host_owner_id" '.+{improve_watcher_id:$watcher}' <<<"$values")
 	printf '%s\n' "$values" >"$project_work/values.json"
 	summary_repos=''
 	for selected_repo in ${allowed_repo_names[@]+"${allowed_repo_names[@]}"}; do summary_repos+="  $selected_repo"; done
@@ -191,8 +189,8 @@ prepare_project() (
 		if [[ $(jq length <<<"$link_repositories") != 0 ]]; then
 			printf '\n### 紐付け専用のリポジトリ\n\n%s\n\n既存の GitHub の issue の紐付けコメントと Assignees の同期だけを許可する。コード作業、PR、定期処理の対象にはしない。\n' "$(jq -r '.link_repositories' <<<"$values")" >>"$project_work/$role.body"
 		fi
-		if [[ -n $improve_lessons_id && " ci-monitor usage-monitor dependabot-merger " != *" $role "* ]]; then
-			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s --store %s` を実行し、出た教訓に従う。\n' "$role" "${lesson_squad_id:-$squad_id}" "$improve_lessons_id" >>"$project_work/$role.body"
+		if [[ ${improve_loop:-off} != off && " ci-monitor usage-monitor dependabot-merger " != *" $role "* ]]; then
+			printf '\nタスクのある実行では、コメントだけを書く実行も含め、最初に `squad-lessons <タスク> --role %s --squad %s` を実行し、出た教訓に従う。\n' "$role" "${lesson_squad_id:-$squad_id}" >>"$project_work/$role.body"
 		fi
 		[[ -s $project_work/$role.body ]] || die '指示の本文がありません。'
 		for field in name description model thinking_level skills role max_concurrent_tasks; do
@@ -362,63 +360,6 @@ project_next_step() {
 	printf '  '
 	ui_paint out active '›'
 	printf ' %s\n' "$1"
-}
-
-improve_store_humans() {
-	local result name squad_id roster='[]' sweep_roster='[]' sweep_creator=''
-	name=$(printf '%s-%s' "$project_key" "$member_key" | LC_ALL=C tr '[:lower:]' '[:upper:]')
-	result=$(mc squad list --output json) || die 'スクワッドを取得できませんでした。'
-	squad_named "$result" "$name"
-	squad_id=$(jq -r '.[0].id // empty' <<<"$matches")
-	if [[ -n $squad_id ]]; then
-		roster=$(mc squad member list "$squad_id" --output json) || die 'スクワッドのメンバーを取得できませんでした。'
-	fi
-	if [[ -n ${lesson_squad_id:-} ]]; then
-		sweep_roster=$(mc squad member list "$lesson_squad_id" --output json) || die "スクワッド $lesson_squad_name のメンバーを取得できませんでした。"
-		result=$(mc squad get "$lesson_squad_id" --output json) || die "スクワッド $lesson_squad_name を読めませんでした。"
-		sweep_creator=$(jq -r '.creator_id // empty' <<<"$result")
-	fi
-	humans=$(printf '%s\n%s\n' "$roster" "$sweep_roster" | jq -sce --arg actor "$host_owner_id" --argjson selected "${member_ids:-[]}" --arg creator "$sweep_creator" \
-		'[$actor, ($creator|select(length>0))]+$selected+[.[][] | select(.member_type=="member") | .member_id] | unique') || die 'スクワッドのメンバーの応答が不正です。'
-}
-
-prepare_improve_stores() {
-	local key title found rows='[]' humans='' wrong issue result id identifier action store
-	local -a stores=(improve_store:改善のループの記録 improve_lessons:改善のループの教訓)
-	for store in "${stores[@]}"; do
-		key=${store%%:*} title=${store#*:}
-		found=$(setup_issue_read "$key=true" --project "$project_id") || die "「${title}」のタスクを探せませんでした。"
-		[[ $(jq length <<<"$found") -le 1 ]] || die "「${title}」のタスクが 2 つ以上あります: $(jq -r '[.[].identifier] | join(" ")' <<<"$found")。1 つを残し、ほかは metadata の $key を外して再実行してください。"
-		issue=$(jq -c '.[0] // empty' <<<"$found")
-		if [[ -n $issue ]]; then
-			[[ -n $humans ]] || improve_store_humans
-			wrong=$(jq -r --arg title "$title" --arg project "$project_id" --arg key "$key" --argjson humans "$humans" '
-				[if .title!=$title then "タイトル" else empty end,
-				if .project_id!=$project then "プロジェクト" else empty end,
-				if .metadata[$key]!=true then "metadata" else empty end,
-				if .creator_type!="member" or (.creator_id as $id | $humans | index($id))==null then "作り手" else empty end] | join("、")
-			' <<<"$issue") || die "「${title}」のタスクを確認できませんでした。"
-			[[ -z $wrong ]] || die "「${title}」のタスク $(jq -r '.identifier' <<<"$issue") の $wrong が合いません。直すか、metadata の $key を外して再実行してください。"
-		fi
-		rows=$(jq -c --arg key "$key" --arg title "$title" --argjson found "$found" \
-			'.+[{key:$key,title:$title,id:($found[0].id // ""),identifier:($found[0].identifier // "")}]' <<<"$rows")
-	done
-	while IFS= read -r issue; do
-		key=$(jq -r '.key' <<<"$issue") title=$(jq -r '.title' <<<"$issue")
-		id=$(jq -r '.id' <<<"$issue") identifier=$(jq -r '.identifier' <<<"$issue") action=existing
-		if [[ -z $id ]]; then
-			result=$(mc issue create --title "$title" --project "$project_id" --status backlog --allow-duplicate --output json) || die "「${title}」のタスクを作れませんでした。"
-			jq -e '(.id|type=="string" and length>0) and (.identifier|type=="string" and length>0)' >/dev/null <<<"$result" || die "「${title}」のタスクを作る応答が不正です。"
-			id=$(jq -r '.id' <<<"$result") identifier=$(jq -r '.identifier' <<<"$result") action=created
-			mc issue metadata set "$id" --key "$key" --value true --type bool >/dev/null || die "「${title}」のタスク $identifier に metadata を付けられませんでした。$key=true を付けて再実行してください。"
-		fi
-		case $key in
-			improve_store) improve_store_id=$id ;;
-			improve_lessons) improve_lessons_id=$id ;;
-		esac
-		setup_issue_rows=$(jq -c --arg id "$id" --arg identifier "$identifier" --arg title "$title" --arg action "$action" \
-			'.+[{id:$id,identifier:$identifier,title:$title,action:$action}]' <<<"$setup_issue_rows")
-	done < <(jq -c '.[]' <<<"$rows")
 }
 
 prepare_project_issues() {

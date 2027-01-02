@@ -66,7 +66,6 @@ source "$root/lib/saved-answers.sh"
 source "$root/lib/installation.sh"
 ui_init
 server_url=https://example.test; workspace_id=workspace-a; project_id=project-a; squad_id=squad-a
-improve_store_id=store-a
 selected_repositories='[{"repository":"example/one"},{"repository":"drecom/multica-squad-kit"}]'
 repositories=$selected_repositories
 agent_home="$TEST_CASE/agent home"; project_work=$TEST_CASE/work
@@ -101,7 +100,7 @@ plist_json | jq -e --arg home "$TEST_CASE/agent home" --arg log "$TEST_CASE/agen
 	.Label=="com.multica-squad-kit.improve-watch.project-a" and .StartInterval==600 and .RunAtLoad==true and
 	.StandardOutPath==$log and .StandardErrorPath==$log and
 	(.ProgramArguments[0]|endswith("python3")) and
-	.ProgramArguments[1:]==[$home+"/bin/squad-improve","watch","--project","project-a","--squad","squad-a","--state",$home+"/improve/project-a","--watcher","user-a","--store","store-a","--sweep-agent","agent-claude-planner","--usage-read",$home+"/bin/squad-usage-read","--repo","example/one","--repo","drecom/multica-squad-kit"] and
+	.ProgramArguments[1:]==[$home+"/bin/squad-improve","watch","--project","project-a","--squad","squad-a","--state",$home+"/improve/project-a","--watcher","user-a","--sweep-agent","agent-claude-planner","--usage-read",$home+"/bin/squad-usage-read","--repo","example/one","--repo","drecom/multica-squad-kit"] and
 	.EnvironmentVariables.MULTICA_SERVER_URL=="https://example.test" and .EnvironmentVariables.MULTICA_WORKSPACE_ID=="workspace-a" and
 	.EnvironmentVariables.CLAUDE_CONFIG_DIR==$home+"/claude" and .EnvironmentVariables.CODEX_HOME==$home+"/codex" and
 	(.EnvironmentVariables.GH_CONFIG_DIR|endswith("/home/.config/gh")) and

@@ -352,7 +352,7 @@ esac
 STUB
 chmod +x "$test_dir/bin/launchctl" "$test_dir/bin/multica"
 awk '
- /^complete_project$/ { print "improve_store_id=store-a"; print; print "sync_improve_schedule"; next }
+ /^complete_project$/ { print; print "sync_improve_schedule"; next }
  { print }
  /^source "\$root\/lib\/squad.sh"$/ { print "source \"$root/lib/host.sh\"" }
 ' "$test_dir/driver" >"$test_dir/driver.new"
@@ -363,6 +363,7 @@ jq -n '[{id:"legacy",title:"毎週の掃除",description:"python3 scripts/improv
 run
 scheduled
 sweep_is active
+jq -e 'all(.[]; .description|contains("--store")|not)' "$TEST_DB/autopilots.json" >/dev/null
 jq -e '[.[]|select(.status=="active" and (.description|(contains("scripts/improve.py") or contains("squad-improve"))))]|length==1' "$TEST_DB/autopilots.json" >/dev/null
 jq -e 'any(.[]; .id=="legacy" and .status=="paused")' "$TEST_DB/autopilots.json" >/dev/null
 id=$(jq -r --arg title "$sweep" '.[]|select(.title==$title)|.id' "$TEST_DB/autopilots.json")

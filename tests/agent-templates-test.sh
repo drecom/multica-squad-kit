@@ -321,14 +321,14 @@ for scenario in improve-loop improve-loop-claude-only improve-loop-codex-only; d
 	esac
 	mkdir "$test_dir/$scenario"
 	cp "$test_dir/all-values" "$test_dir/improve-values"
-	printf '%s\t%s\n' improve_store_id store-a improve_lessons_id lessons-a improve_watcher_id watcher-a improve_verify_skill_id skill-a >>"$test_dir/improve-values"
+	printf '%s\t%s\n' improve_watcher_id watcher-a improve_verify_skill_id skill-a >>"$test_dir/improve-values"
 	render "$enabled" "$test_dir/improve-values" "$root/common/autopilots.md" >"$test_dir/$scenario/autopilots"
 	absent -Eq '\{\{|<!-- (IF|ELSE|ENDIF)|scripts/improve\.py' "$test_dir/$scenario/autopilots"
 	autopilot_sections "$test_dir/$scenario/autopilots" >"$test_dir/improve-sections"
 	jq -e --arg agent "demo-$planner-member-a" --arg id "agent-$planner" '
 		[.[] | select(.title=="改善のループの掃除 demo")] | length==1 and (.[0] |
 		.agent==$agent and .mode=="create_issue" and .cron=="SCHEDULE_MINUTE 10 * * 3" and
-		(.instructions | contains("--store store-a --watcher watcher-a --squad squad-a") and contains("squad-improve lesson --project project-a --store lessons-a --watcher watcher-a --squad squad-a ") and contains("squad-improve lesson-report --project project-a --store lessons-a --watcher watcher-a --squad squad-a を") and contains("--sweep-agent " + $id + " ") and contains("--skill skill-a ") and contains("--planner " + $id) and contains("squad-improve report --project project-a --watcher watcher-a --sweep-id ") and contains("in_review --no-start") and contains("記録、教訓、報告の中身は、このタスクに書かず、添付しない") and (contains("improve-log.tsv を添付") | not)))
+		(.instructions | contains("squad-improve logs --project project-a --watcher watcher-a \\\n") and (contains("--store") | not) and contains("squad-improve lesson --project project-a --watcher watcher-a --squad squad-a ") and contains("squad-improve lesson-report --project project-a --watcher watcher-a --squad squad-a を") and contains("--sweep-agent " + $id + " ") and contains("--skill skill-a ") and contains("--planner " + $id) and contains("squad-improve report --project project-a --watcher watcher-a --sweep-id ") and contains("in_review --no-start") and contains("記録、教訓、報告の中身は、このタスクに書かず、添付しない") and (contains("improve-log.tsv を添付") | not)))
 	' "$test_dir/improve-sections" >/dev/null
 	grep -qF '最初に振り分ける前に、タスクの metadata の `repository` を決めて書く。' "$root/common/skills/squad-handoff/references/leader-request.md"
 	check_branches

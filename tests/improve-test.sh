@@ -457,17 +457,15 @@ record_task(12, "SWEEP-3", 3, sweep[:1])
 for status, found in listed.items():
     save(f"copy-list-{status}-0.json", {"issues": found, "has_more": False})
 save("issue-list-empty.json", {"issues": [], "has_more": False})
-save("ids.json", {"project": project, "store": store, "watcher": watcher, "sweeper": sweeper, "squad": uid(7),
+save("ids.json", {"project": project, "watcher": watcher, "sweeper": sweeper,
                   "copies": copied, "records": recorded})
 PY
 ids=$logs_dir/ids.json
 id() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$ids" "$1"; }
 run_logs() {
 	env IMPROVE_TEST_DIR="$logs_dir" IMPROVE_TEST_ROOT="$root" PATH="$logs_dir/bin:$PATH" \
-		python3 "$improve" logs --project "$(id project)" --watcher "$(id watcher)" --squad "$(id squad)" --sweep-agent "$(id sweeper)" --out "$logs_dir/out" "$@"
+		python3 "$improve" logs --project "$(id project)" --watcher "$(id watcher)" --sweep-agent "$(id sweeper)" --out "$logs_dir/out" "$@"
 }
-run_logs --store "$(id store)" >"$logs_dir/logs-stored.json"
-rm -f "$logs_dir/calls.jsonl"
 run_logs >"$logs_dir/logs.json"
 python3 - "$root" "$logs_dir" "$fixtures/records-valid.tsv" <<'PY'
 import json
@@ -480,7 +478,6 @@ ids = json.loads((work / "ids.json").read_text(encoding="utf-8"))
 got = json.loads((work / "logs.json").read_text(encoding="utf-8"))
 sweep_kinds = ("出来事", "数えない", "ずれ", "類の判定", "結果")
 valid_lines = valid.splitlines(keepends=True)
-assert got == json.loads((work / "logs-stored.json").read_text(encoding="utf-8")), got
 assert (work / "out" / "watcher.tsv").read_text(encoding="utf-8") == valid + valid_lines[0] + valid_lines[1]
 assert (work / "out" / "sweep.tsv").read_text(encoding="utf-8") == "".join(
     line for line in valid_lines if line.split("\t")[0] in sweep_kinds) + next(
@@ -513,7 +510,7 @@ assert all(call[call.index("--project") + 1] == ids["project"] for call in calls
 assert {call[2] for call in calls if call[:2] == ["issue", "get"]} == {*ids["copies"].values(), *ids["records"].values()}, calls
 PY
 status=0
-python3 "$improve" logs --project x --store x --watcher x --squad x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
+python3 "$improve" logs --project x --watcher x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
 [[ $status -eq 2 ]] && grep -qF "UUID" "$test_dir/err" || fail "ID の形: UUID の指定を断っていません（${status}）"
 [[ ! -e $logs_dir/none ]] || fail "ID の形が不正なのに出力先を作りました"
 
@@ -1744,7 +1741,7 @@ assert [call[:2] for call in writes(recorded_calls())] == [["issue", "create"]] 
 state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
 assert state["copy_rows"] == len(rows) - 1 and state["copy_last"] == len(rows) - 1, state
 PY
-env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --squad "$squad" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-03T09:00:00Z >"$watch_dir/logs-stopped.json"
+env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-03T09:00:00Z >"$watch_dir/logs-stopped.json"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1756,7 +1753,7 @@ got = out("logs-stopped.json")
 assert got["last_pass"] == "2026-12-01T07:30:00Z" and got["stopped"] is True, got
 assert got["watcher"]["rows"] == len(log()) - 1 and got["watcher"]["copies"] == 2, got
 PY
-env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --squad "$squad" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
+env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
 	| python3 -c 'import json, sys; got = json.load(sys.stdin); assert got["stopped"] is False and got["last_pass"] == "2026-12-01T07:30:00Z", got'
 
 echo "== 監視: 状態を失っても写しから立て直す・行が重ならない（7-5）"

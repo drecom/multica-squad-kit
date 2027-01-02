@@ -2253,9 +2253,7 @@ def main():
     seeder.add_argument("--cutoff", type=time_argument, required=True, help="基準値を集計した時刻")
     collector = subparsers.add_parser("logs", help="記録の写しと掃除のタスクの記録を、作り手と書き手を検証して集める")
     collector.add_argument("--project", required=True, type=uuid_argument)
-    collector.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     collector.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
-    collector.add_argument("--squad", required=True, type=uuid_argument, help="使わない（受け取るだけ）")
     collector.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     collector.add_argument("--out", type=Path, required=True, help="写しを置くディレクトリ")
     collector.add_argument("--at", type=time_argument, help="監視が止まっているかを見る時刻（既定は今）")
@@ -2264,7 +2262,6 @@ def main():
     watcher_parser.add_argument("--squad", required=True, type=uuid_argument)
     watcher_parser.add_argument("--state", type=Path, required=True, help="状態のディレクトリ（ロックと判断の記録を置く）")
     watcher_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視を動かすアカウントの ID")
-    watcher_parser.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     watcher_parser.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
     watcher_parser.add_argument("--repo", type=repository_argument, action="append", required=True,
@@ -2312,7 +2309,6 @@ def main():
     hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
     lesson_parser = subparsers.add_parser("lesson", help="教訓の候補を検査して、候補のタスクを作る")
     lesson_parser.add_argument("--project", required=True, type=uuid_argument)
-    lesson_parser.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     lesson_parser.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     lesson_parser.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
     lesson_parser.add_argument("--from", dest="source", metavar="識別子",
@@ -2323,7 +2319,6 @@ def main():
     lesson_parser.add_argument("--text-file", type=Path, help="教訓の 1 行を置いたファイル")
     reporter = subparsers.add_parser("lesson-report", help="掃除の報告に載せる、教訓の一覧と件数を出す")
     reporter.add_argument("--project", required=True, type=uuid_argument)
-    reporter.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     reporter.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     reporter.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
     sweep_reporter = subparsers.add_parser("report", help="掃除の記録と報告を、自分のプロジェクトの完了のタスクにする")

@@ -179,7 +179,7 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 今回のタスクの識別子と UTC の作成時刻を記録する。同じタスクで再実行するときも同じ値を使う。
 
 1. multica repo checkout {{repository_url}} で用意する。CONTRIBUTING.md に「改善のループ」のセクションがあれば読み、掃除で足すことに従う
-2. squad-improve logs --project {{project_id}} --store {{improve_store_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} \
+2. squad-improve logs --project {{project_id}} --watcher {{improve_watcher_id}} \
 <!-- IF claude-planner -->
      --sweep-agent {{agent.claude-planner.id}} --out tmp/improve
 <!-- ELSE -->
@@ -202,8 +202,8 @@ USAGE_CHECK_RUNTIMES に "codex" を渡す。Codex の枠だけを見る。
 <!-- ENDIF -->
    一覧は {"tasks": [...]} の形で、各タスクに identifier・status・class（類のキー）・auto・created_at・closed_at・comments（id・author_type・author_id・content）を持たせる。出た結果の行の説明に、数字が動いた理由を 1 文で書く。書けないときは判定を保留にし、結果を今回の記録に追記する
 6. squad-improve hits --sweep <過去の写しと今回の記録を合わせたもの> で、類が当たっていた割合と対策が効いた割合を出す
-7. 過去の写しと今回の記録を合わせて同じ類が 2 回以上出たものは、次の実行で守れば防げる 1 行を教訓の候補にする。先に下の squad-improve lesson-report を実行して今ある候補を読み、同じ内容の候補があれば書かない。本文は 200 字までの 1 行にし、URL、メンション、`<`、Markdown のリンクと画像を書かない。ファイルの書き込みの道具で tmp/improve/lesson.txt に置き、squad-improve lesson --project {{project_id}} --store {{improve_lessons_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} --role <対象のロールのキー> --evidence <根拠のタスクの ID> --text-file tmp/improve/lesson.txt を実行する。根拠のタスクが複数なら --evidence を繰り返す。本文が拒まれたら理由に合わせて直し、直せなければ書かずに理由を報告に書く。教訓の承認と取り消しの行は人間が書くので、書かない
-   次に、候補を書いたかによらず、squad-improve lesson-report --project {{project_id}} --store {{improve_lessons_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} を実行する。「書き直す候補」の識別子は、頼まれなくても 1 つずつ squad-improve lesson --project {{project_id}} --squad {{squad_id}} --from <識別子> で書き直す。「人間が選ぶ候補」は、このタスクのコメントで人間に頼まれた識別子だけを同じコマンドで書き直す。書き直せなければ理由を報告に書き、書き直したら lesson-report をもう一度実行する
+7. 過去の写しと今回の記録を合わせて同じ類が 2 回以上出たものは、次の実行で守れば防げる 1 行を教訓の候補にする。先に下の squad-improve lesson-report を実行して今ある候補を読み、同じ内容の候補があれば書かない。本文は 200 字までの 1 行にし、URL、メンション、`<`、Markdown のリンクと画像を書かない。ファイルの書き込みの道具で tmp/improve/lesson.txt に置き、squad-improve lesson --project {{project_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} --role <対象のロールのキー> --evidence <根拠のタスクの ID> --text-file tmp/improve/lesson.txt を実行する。根拠のタスクが複数なら --evidence を繰り返す。本文が拒まれたら理由に合わせて直し、直せなければ書かずに理由を報告に書く。教訓の承認と取り消しの行は人間が書くので、書かない
+   次に、候補を書いたかによらず、squad-improve lesson-report --project {{project_id}} --watcher {{improve_watcher_id}} --squad {{squad_id}} を実行する。「書き直す候補」の識別子は、頼まれなくても 1 つずつ squad-improve lesson --project {{project_id}} --squad {{squad_id}} --from <識別子> で書き直す。「人間が選ぶ候補」は、このタスクのコメントで人間に頼まれた識別子だけを同じコマンドで書き直す。書き直せなければ理由を報告に書き、書き直したら lesson-report をもう一度実行する
    このタスクのコメントで人間が識別子を挙げて書き直しを頼んだら、どちらの一覧の候補でも同じコマンドで書き直し、結果を返信する
 8. 報告の本文をファイルの書き込みの道具で tmp/improve/report.md に書く。報告の先頭に、最後に実行した squad-improve lesson-report の出力を書き換えずに載せる。続けて、今回のずれと新しく見つけた件数、分類した数、残った未分類、2 つの割合、見送りの数と類、作りかけを書く。直せる先がこのプロジェクトの拡張・リポジトリの決まり・教訓のどれでもなく、導入元の原本でしか直せないものは、ほかと分けて並べる。原本へは送らない。報告の最後に、squad-improve costs --project {{project_id}} --project-key {{project_key}} --member-key {{member_key}} --at <今回の作成時刻> の出力を書き換えずに載せる。出た構成の案は人間が決めるので、指示・構成・登録は変えない
 9. 記録と報告を、次の 1 回で完了のタスクにする。記録、教訓、報告の中身は、このタスクに書かず、添付しない
