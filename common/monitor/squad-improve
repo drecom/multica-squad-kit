@@ -75,7 +75,8 @@ NUMBERED_KINDS = {
     RECORD_KIND: (RECORD_TITLE, "agent", "今の掃除の担当", SWEEP_KINDS,
                   "掃除の記録が手元の記録と違います。この掃除のタスクの前の実行が出した記録があります"),
 }
-LOOP_HEAD = re.compile(f"改善のループ: (?P<kind>[^ ]+) (?P<project>{UUID.pattern})")
+NO_BASELINE = "基準値なし"
+LOOP_HEAD = re.compile(f"改善のループ: (?P<kind>[^ ]+) (?P<project>{UUID.pattern})(?: {NO_BASELINE})?")
 COPY_BODY = re.compile(r"([^\n]*)\n\n```\n((?:[^\n]*\n)+)```\n?")
 COPY_BYTES = 30000
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -525,8 +526,12 @@ def write_lines(path, content):
         os.close(descriptor)
 
 
+def pass_ends(rows):
+    return [fields[2] for kind, fields in rows if kind == "範囲" and fields[1] != fields[2]]
+
+
 def last_pass(rows, now):
-    ends = [fields[2] for kind, fields in rows if kind == "範囲"]
+    ends = pass_ends(rows)
     last = max(ends) if ends else None
     return {"last_pass": last, "stopped": last is None or hours_between(last, now) > STOP_HOURS}
 
@@ -540,7 +545,8 @@ def split_rows(content):
 
 
 def loop_head(kind, project):
-    return f"改善のループ: {kind} {project}"
+    head = f"改善のループ: {kind} {project}"
+    return f"{head} {NO_BASELINE}" if kind == COPY_KIND else head
 
 
 def create_task(project, kind, title, body, scratch, options):
@@ -578,14 +584,16 @@ def numbered_lines(task, project, kind, creator, count):
     return lines
 
 
-def read_numbered(project, kind, creator, after=0, statuses=TASK_STATUSES, updated=None):
-    pattern = NUMBERED_KINDS[kind][0]
+def read_numbered(project, kind, creator, after=0, sweeps=None, owned=None):
+    pattern, creator_type = NUMBERED_KINDS[kind][:2]
     found, skipped = [], []
-    for listed in list_tasks(project, statuses, updated=updated):
+    for listed in list_tasks(project, TASK_STATUSES):
         title = pattern.fullmatch(listed.get("title") or "")
-        if title is None or int(title["first"]) <= after:
+        if title is None or int(title["first"]) <= after or (sweeps is not None and title["sweep"] not in sweeps):
             continue
         task = cli_json(["issue", "get", listed["id"]])
+        if owned is not None and created_by(task, {creator}, creator_type) and not moved_in(task_head(task), project):
+            owned.append(listed["identifier"])
         try:
             lines = numbered_lines(task, project, kind, creator, int(title["last"]) - int(title["first"]) + 1)
         except ValueError as error:
@@ -595,14 +603,13 @@ def read_numbered(project, kind, creator, after=0, statuses=TASK_STATUSES, updat
     return found, skipped
 
 
-def read_copies(project, watcher, after=0):
-    found, skipped = read_numbered(project, COPY_KIND, watcher, after)
+def read_copies(project, watcher, after=0, owned=None):
+    found, skipped = read_numbered(project, COPY_KIND, watcher, after, owned=owned)
     return [(first, lines, task["identifier"]) for first, lines, task, _ in found], skipped
 
 
-def read_records(project, sweep_agent, updated=None):
-    statuses = TASK_STATUSES if updated is None else CLOSED_STATUSES
-    found, skipped = read_numbered(project, RECORD_KIND, sweep_agent, statuses=statuses, updated=updated)
+def read_records(project, sweep_agent, sweeps=None):
+    found, skipped = read_numbered(project, RECORD_KIND, sweep_agent, sweeps=sweeps)
     records = {}
     for first, lines, task, title in found:
         records.setdefault(title["sweep"], []).append((first, lines, task["identifier"], task["id"]))
@@ -1221,30 +1228,70 @@ def check_state_project(state, data, project):
         raise ValueError(f"{state} がこのプロジェクトの状態のディレクトリだと確認できません。別の状態のディレクトリを指定してください")
 
 
-def start(args, state, scratch):
+def range_row(number, time):
+    return ("範囲", (str(number), time, time, "0", "0"))
+
+
+def restore_time(data, args, copies, owned, missing, skipped, now):
+    if not owned and not copies and not data["copy_last"]:
+        time = data["since"]
+    else:
+        prefix = merge_copies(copies)[0]
+        if missing:
+            prefix = prefix[:int(missing[0]["lines"].split("〜")[0]) - 1]
+        ends = [fields[2] for kind, fields in parse_log("".join(prefix)) if kind == "範囲"]
+        time = ends[-1] if ends else None
+    if args.since is not None and (time is None or args.since < time):
+        return args.since
+    if time is None:
+        reasons = "、".join(f"{item['task']}: {item['reason']}" for item in skipped) or "なし"
+        ranges = "、".join(item["lines"] for item in missing) or "なし"
+        since = (parse_time(now) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        raise ValueError("記録の写しの 1 行目がないか使えないので、次に読む時刻が決まりません。"
+                         f"使えない写し: {reasons}。欠けた範囲: {ranges}。"
+                         f"監視のコマンドに --since {since} を足して、手で 1 回実行してください")
+    return time
+
+
+def start(args, state, scratch, now):
     log = state / LOG_FILE
     data = read_state(state)
     if data is not None and data["watcher"] != args.watcher:
         raise ValueError("保存した監視の ID が設定と違います")
     if data is not None:
         check_state_project(state, data, args.project)
+        data.pop("read", None)
+        data.pop("gaps", None)
     if log.exists():
         if data is None:
             raise ValueError(f"{log} があるのに {STATE_FILE} がありません。2 つを消して、記録の写しから立て直してください")
         rows = read_log(log)
         if has_seed(rows):
             raise ValueError(f"{log} に基準値の行があるので、引き継げません。別の状態のディレクトリを指定してください")
+        if args.since is not None and args.since < cursor_from(rows, args.since):
+            added = [range_row(pass_count(rows), args.since)]
+            append_rows(log, added)
+            rows += added
         return data, rows, False, []
-    staged = Path(scratch) / LOG_FILE
     rebuilt = data is not None
     if data is None:
-        data = {"project": args.project, "watcher": args.watcher, "copy_time": None, "copy_rows": 0, "copy_last": 0, "read": []}
-    copies, skipped = read_copies(args.project, data["watcher"])
+        data = {"project": args.project, "watcher": args.watcher, "since": args.since or now,
+                "copy_time": None, "copy_rows": 0, "copy_last": 0}
+        write_state(state, data)
+    data.setdefault("since", args.since or now)
+    owned = []
+    copies, skipped = read_copies(args.project, data["watcher"], owned=owned)
     lines, last, missing = merge_copies(copies, data["copy_last"])
+    time = restore_time(data, args, copies, owned, missing, skipped, now)
+    staged = Path(scratch) / LOG_FILE
     write_lines(staged, "".join(lines))
+    rows = read_log(staged)
+    if cursor_from(rows, None) != time:
+        added = [range_row(pass_count(rows), time)]
+        append_rows(staged, added)
+        rows += added
     rebuilt = rebuilt or bool(lines)
     data.update(copy_time=None, copy_rows=len(lines), copy_last=last)
-    rows = read_log(staged)
     write_state(state, data)
     os.replace(staged, log)
     return data, rows, rebuilt, skipped + missing
@@ -1252,11 +1299,11 @@ def start(args, state, scratch):
 
 def cursor_from(rows, default):
     ends = [fields[2] for kind, fields in rows if kind == "範囲"]
-    return max(ends) if ends else default
+    return ends[-1] if ends else default
 
 
 def pass_count(rows):
-    return sum(kind == "範囲" for kind, _ in rows) + 1
+    return len(pass_ends(rows)) + 1
 
 
 def recorded_sources(rows):
@@ -1344,17 +1391,19 @@ def closed_tasks(project, start, end, excluded=None):
 
 
 def read_finished_tasks(project, roster, start, end, pass_number, rows):
-    read = {fields[1] for kind, fields in rows if kind == "読んだ"}
+    read = {fields[1]: fields[2] for kind, fields in rows if kind == "読んだ"}
     seen = recorded_sources(rows)
-    new_rows, tasks = [], 0
+    new_rows, tasks, handled = [], 0, set()
     for task in closed_tasks(project, start, end):
         identifier = task["identifier"]
-        if identifier in read:
+        recorded = read.get(identifier)
+        if identifier in handled or (recorded is not None and recorded < start):
             continue
-        read.add(identifier)
+        handled.add(identifier)
         tasks += 1
-        time = iso_time(task["updated_at"])
-        new_rows.append(("読んだ", (str(pass_number), identifier, time)))
+        time = recorded or iso_time(task["updated_at"])
+        if recorded is None:
+            new_rows.append(("読んだ", (str(pass_number), identifier, time)))
         comments = cli_json(["issue", "comment", "list", task["id"], "--full"])
         for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
             group = roster.get(comment.get("author_id")) if comment.get("author_type") == "agent" else None
@@ -1484,7 +1533,21 @@ def first_written(group):
     return result
 
 
-def read_sweeps(project, sweep_agent, rows, data, start, end):
+def recent_sweeps(project, start, end):
+    titles = (RECORD_TITLE.fullmatch(task.get("title") or "")
+              for task in list_tasks(project, CLOSED_STATUSES, updated=(start, end)))
+    return {title["sweep"] for title in titles if title is not None}
+
+
+def check_sweep_rows(lines):
+    for kind, fields in parse_log("".join(lines), SWEEP_KINDS):
+        if kind in ("出来事", "数えない") and fields[0] != "掃除":
+            raise ValueError("掃除の行の書いたものが 掃除 ではありません")
+        if kind == "数えない" and fields[1] not in SWEEP_NOT_COUNTED_REASONS:
+            raise ValueError(f"掃除が選べない理由です: {fields[1]}")
+
+
+def read_sweeps(project, sweep_agent, rows, start, end):
     drift_seen = {drift_event_identity(fields) for kind, fields in rows
                   if kind == "出来事" and fields[3] == DRIFT_KIND}
     sources = {fields[6] for kind, fields in rows if kind == "出来事" and fields[0] == "掃除" and fields[3] != DRIFT_KIND}
@@ -1493,53 +1556,45 @@ def read_sweeps(project, sweep_agent, rows, data, start, end):
     for kind, fields in rows:
         if kind == "未分類" and fields[2] not in sources:
             pending.setdefault(fields[2], fields)
-    read = set(data.get("read") or [])
     new_rows, ignored, classified = [], 0, 0
-    records, skipped = read_records(project, sweep_agent, (start, end))
+    sweeps = recent_sweeps(project, start, end)
+    records, skipped = read_records(project, sweep_agent, sweeps) if sweeps else ({}, [])
     for sweep_id, group in records.items():
-        valid = []
-        for _, lines, identifier, task in sorted(first_written(group), key=lambda item: item[0]):
-            found = parse_log("".join(lines), SWEEP_KINDS)
+        usable = []
+        for item in group:
             try:
-                for kind, fields in found:
-                    if kind in ("出来事", "数えない") and fields[0] != "掃除":
-                        raise ValueError("掃除の行の書いたものが 掃除 ではありません")
-                    if kind == "数えない" and fields[1] not in SWEEP_NOT_COUNTED_REASONS:
-                        raise ValueError(f"掃除が選べない理由です: {fields[1]}")
+                check_sweep_rows(item[1])
             except ValueError as error:
-                skipped.append({"task": identifier, "reason": str(error)})
+                skipped.append({"task": item[2], "reason": str(error)})
             else:
-                valid.append((task, found))
-        gaps = set(data.get("gaps", {}).get(sweep_id, []))
-        gaps |= {drift_source(fields[1], fields[2]) for _, found in valid for kind, fields in found
-                 if kind == "ずれ" and fields[0] == sweep_id}
-        if gaps:
-            data.setdefault("gaps", {})[sweep_id] = sorted(gaps)
-        for task, found in valid:
-            if task in read:
+                usable.append(item)
+        found = [row for _, lines, _, _ in sorted(first_written(usable), key=lambda item: item[0])
+                 for row in parse_log("".join(lines), SWEEP_KINDS)]
+        gaps = {drift_source(fields[1], fields[2]) for kind, fields in found if kind == "ずれ" and fields[0] == sweep_id}
+        for kind, fields in found:
+            if kind not in ("出来事", "数えない"):
                 continue
-            read.add(task)
-            for kind, fields in found:
-                if kind not in ("出来事", "数えない"):
+            if kind == "出来事" and fields[3] == DRIFT_KIND:
+                identity = drift_event_identity(fields)
+                if identity in drift_seen:
                     continue
-                if kind == "出来事" and fields[3] == DRIFT_KIND:
-                    identity = drift_event_identity(fields)
-                    if fields[2] != DRIFT_CLASS or identity[0] != sweep_id or identity[1] not in gaps:
-                        ignored += 1
-                    elif identity not in drift_seen:
-                        drift_seen.add(identity)
-                        new_rows.append((kind, fields))
-                    continue
-                origin = fields[6] if kind == "出来事" else fields[3]
-                target = pending.get(origin)
-                if target is None or origin in sources or (
-                        kind == "出来事" and (fields[3], fields[7], fields[8]) != (target[1], target[3], target[4])):
+                if fields[2] != DRIFT_CLASS or identity[0] != sweep_id or identity[1] not in gaps:
                     ignored += 1
                     continue
-                sources.add(origin)
-                classified += 1
+                drift_seen.add(identity)
                 new_rows.append((kind, fields))
-    data["read"] = sorted(read)
+                continue
+            origin = fields[6] if kind == "出来事" else fields[3]
+            if origin in sources:
+                continue
+            target = pending.get(origin)
+            if target is None or (
+                    kind == "出来事" and (fields[3], fields[7], fields[8]) != (target[1], target[3], target[4])):
+                ignored += 1
+                continue
+            sources.add(origin)
+            classified += 1
+            new_rows.append((kind, fields))
     return new_rows, {"classified": classified, "ignored": ignored, "skipped": skipped}
 
 
@@ -1583,6 +1638,8 @@ def copy_out(project, data, state, now, scratch):
     recent = data.get("copy_time") and hours_between(data["copy_time"], now) < COPY_HOURS
     if len(lines) <= data["copy_rows"] or recent:
         return 0, []
+    if has_seed(parse_log("".join(lines))):
+        raise ValueError("記録に基準値の行があるので、写しを作りません")
     copies, skipped = read_copies(project, data["watcher"], after=data["copy_last"])
     data["copy_rows"], data["copy_last"] = skip_written(copies, lines, data["copy_rows"], data["copy_last"],
                                                         COPY_KIND)
@@ -1923,24 +1980,24 @@ def watch(args):
         return {"locked": True}
     try:
         with tempfile.TemporaryDirectory(dir=state) as scratch:
-            data, rows, rebuilt, lost = start(args, state, scratch)
-            start_time, number = cursor_from(rows, args.since or now), pass_count(rows)
+            data, rows, rebuilt, lost = start(args, state, scratch, now)
+            start_time, number = cursor_from(rows, args.since or data.get("since") or now), pass_count(rows)
             if now < start_time:
                 raise ValueError("今の時刻が、前のパスの終わりより前です")
             roster = squad_roster(args.squad)
             task_rows, tasks = read_finished_tasks(args.project, roster, start_time, now, number, rows)
             run_rows, runs, unreadable = read_failed_runs(args.project, args.squad, roster, start_time, now, number,
                                                           rows + task_rows, Path(os.path.expanduser("~")))
-            sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows, data,
+            sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows,
                                              start_time, now)
             append_rows(state / LOG_FILE, task_rows + run_rows + sweep_rows)
             improved = improve_step(args, data, state, scratch, rows + task_rows + run_rows + sweep_rows, now, number)
+            append_rows(state / LOG_FILE, [("範囲", (str(number), start_time, now, str(tasks), str(runs)))])
             copied, unused = copy_out(args.project, data, state, now, scratch)
             write_state(state, data)
-            append_rows(state / LOG_FILE, [("範囲", (str(number), start_time, now, str(tasks), str(runs)))])
     finally:
         os.close(lock)
-    gap = hours_between(start_time, now) if any(kind == "範囲" for kind, _ in rows) else 0
+    gap = hours_between(max(pass_ends(rows)), now) if pass_ends(rows) else 0
     unclassified = sum(kind == "未分類" for kind, _ in task_rows)
     return {"pass": number, "from": start_time, "to": now, "rebuilt": rebuilt, "tasks": tasks, "runs": runs,
             "events": sum(kind == "出来事" for kind, _ in task_rows + run_rows),
@@ -2268,7 +2325,7 @@ def main():
     watcher_parser.add_argument("--usage-read", type=Path, required=True, help="使用率を JSON で出すスクリプト（squad-usage-read。bash で実行するので実行の権限は要らない）")
     watcher_parser.add_argument("--repo", type=repository_argument, action="append", required=True,
                                 help="PR を読むリポジトリ（owner/name。複数は繰り返す）")
-    watcher_parser.add_argument("--since", type=time_argument, help="記録に前のパスがないときの始まりの時刻（既定は実行した時刻）")
+    watcher_parser.add_argument("--since", type=time_argument, help="読み始める時刻。前のパスの記録があれば、その続きより早いときだけ使う")
     watcher_parser.add_argument("--at", type=time_argument, help="パスの時刻（テスト用。既定は今）")
     selector = subparsers.add_parser("select", help="期間の中の出来事を類ごとに数え、作る・作らない・見送りを決める")
     selector.add_argument("--watcher", type=Path, required=True, help="監視の記録")

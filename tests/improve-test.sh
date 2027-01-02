@@ -400,7 +400,7 @@ def copy_task(number, first, content, status="done", claimed=None, **changed):
     body = {"id": ident, "identifier": f"COPY-{number}", "title": f"改善のループの記録の写し {first}〜{last} 行目",
             "status": status, "project_id": project, "creator_id": watcher, "creator_type": "member",
             "created_at": f"2026-12-01T01:00:{number:02d}Z", "description_revision": 0, "metadata": {},
-            "description": f"改善のループ: 写し {project}\n\n```\n{''.join(content)}```"}
+            "description": fenced("写し", project, "".join(content))}
     listed.setdefault(status, []).append(
         {name: body[name] for name in ("id", "identifier", "title", "project_id", "created_at", "metadata")})
     body.update(changed)
@@ -408,8 +408,9 @@ def copy_task(number, first, content, status="done", claimed=None, **changed):
     copied[number] = ident
 
 
-def fenced(kind, owner, content):
-    return f"改善のループ: {kind} {owner}\n\n```\n{content}```"
+def fenced(kind, owner, content, mark=None):
+    mark = (" 基準値なし" if kind == "写し" else "") if mark is None else mark
+    return f"改善のループ: {kind} {owner}{mark}\n\n```\n{content}```"
 
 
 copy_task(1, 1, lines[:8])
@@ -423,7 +424,10 @@ copy_task(8, 17, lines[:1], claimed=2)
 copy_task(9, 17, lines[:1], project_id=other)
 copy_task(10, 17, ["出来事\t足りない行\n"])
 copy_task(11, 20, lines[1:2], status="backlog")
-copy_task(12, 21, ["\t".join(("出来事", "seed", *lines[3].split("\t")[2:]))])
+seeded = "\t".join(("出来事", "seed", *lines[3].split("\t")[2:]))
+copy_task(12, 21, [seeded])
+copy_task(13, 30, [seeded], description=fenced("写し", project, seeded, mark=""))
+copy_task(14, 31, lines[1:2], description=fenced("写し", project, lines[1], mark=""))
 listed.setdefault("backlog", []).append({"id": store, "identifier": "STORE-1", "title": "改善のループの記録",
                                          "project_id": project, "created_at": "2026-11-01T00:00:00Z",
                                          "metadata": {"improve_store": True}})
@@ -489,10 +493,11 @@ assert got["sweep"] == {"file": str(work / "out" / "sweep.tsv"), "records": 4, "
 assert sorted(os.listdir(work / "out")) == ["sweep.tsv", "watcher.tsv"]
 assert all(os.stat(work / "out" / name).st_mode & 0o777 == 0o600 for name in os.listdir(work / "out"))
 copy_skips = {item["task"]: item["reason"] for item in got["skipped"] if set(item) == {"task", "reason"}}
-assert set(copy_skips) == {f"COPY-{number}" for number in (*range(4, 11), 12)} | {f"REC-{number}" for number in range(4, 12)}, got["skipped"]
+assert set(copy_skips) == {f"COPY-{number}" for number in (*range(4, 11), 12, 13, 14)} | {f"REC-{number}" for number in range(4, 12)}, got["skipped"]
 for number, reason in ((4, "作り手"), (5, "本文が変わっています"), (6, "プロジェクトの ID が違います"),
                        (7, "種類かプロジェクトの ID が違います"), (8, "行数"), (9, "自分のプロジェクトにありません"),
-                       (10, "欄が要ります"), (12, "基準値の行があります")):
+                       (10, "欄が要ります"), (12, "基準値の行があります"), (13, "プロジェクトの ID が違います"),
+                       (14, "プロジェクトの ID が違います")):
     assert reason in copy_skips[f"COPY-{number}"], (number, copy_skips)
 for number, reason in ((4, "今の掃除の担当ではありません"), (5, "今の掃除の担当ではありません"),
                        (6, "プロジェクトの ID が違います"), (7, "種類かプロジェクトの ID が違います"),
@@ -1402,11 +1407,11 @@ def add_record(world, sweep, first, text, creator=uid(10), stated=uid(1), update
     return f"REC-{number}"
 
 
-def copy_body(rows, project=uid(1)):
-    return f"改善のループ: 写し {project}\n\n```\n{text_of(rows)}```\n"
+def copy_body(rows, project=uid(1), mark=" 基準値なし"):
+    return f"改善のループ: 写し {project}{mark}\n\n```\n{text_of(rows)}```\n"
 
 
-def add_copy(world, first, rows, stated=uid(1), creator=uid(9)):
+def add_copy(world, first, rows, stated=uid(1), creator=uid(9), mark=" 基準値なし"):
     world["counter"] += 1
     number = world["counter"]
     created = f"2099-06-01T{number // 3600:02d}:{number // 60 % 60:02d}:{number % 60:02d}Z"
@@ -1414,7 +1419,7 @@ def add_copy(world, first, rows, stated=uid(1), creator=uid(9)):
         "id": uid(0xd000 + number), "identifier": f"COPY-{number}",
         "title": f"{COPY_TITLE}{first}〜{first + len(rows) - 1} 行目", "status": "done", "project_id": uid(1),
         "metadata": {}, "created_at": created, "updated_at": created, "creator_id": creator, "creator_type": "member",
-        "description": copy_body(rows, stated), "description_revision": 0, "assignee_id": None}
+        "description": copy_body(rows, stated, mark), "description_revision": 0, "assignee_id": None}
     return f"COPY-{number}"
 
 
@@ -1530,6 +1535,7 @@ key = improve.class_key
 again, check = "修正で同じ誤りが直らなかった", "push の前の照合をしなかった"
 day = "2026-12-01T01:00:00Z"
 expected = [
+    ("範囲", ("1", CUTOFF, CUTOFF, "0", "0")),
     ("読んだ", ("1", "DEMO-11", day)),
     ("出来事", ("監視", key(again), again, "同じ誤りの再発", "リーダー", "同じ誤りが修正のあとも出たと、リーダーが書いた", ids["A"], "DEMO-11", day)),
     ("未分類", ("1", "差し戻し", ids["B"], "DEMO-11", day)),
@@ -1545,17 +1551,17 @@ expected = [
 ]
 assert new == expected, new
 assert without_phase6(got) == {"pass": 1, "from": CUTOFF, "to": "2026-12-01T06:00:00Z", "rebuilt": False, "tasks": 2, "runs": 3, "events": 4,
-               "unclassified": 4, "not_counted": 1, "copied": 15, "stopped_hours": None, "classified": 0, "ignored": 0,
+               "unclassified": 4, "not_counted": 1, "copied": 17, "stopped_hours": None, "classified": 0, "ignored": 0,
                "unreadable_runs": [uid(0x50c)], "skipped": []}, got
 copy, = copies(world)
 assert (copy["title"], copy["status"], copy["creator_id"], copy["assignee_id"], copy["metadata"]) == (
-    COPY_TITLE + "1〜15 行目", "done", uid(9), None, {}), copy
-assert copy["description"] == copy_body(rows[:15]), copy
-assert len(rows) == 16 and rows[-1][0] == "範囲", rows
+    COPY_TITLE + "1〜17 行目", "done", uid(9), None, {}), copy
+assert copy["description"] == copy_body(rows), copy
+assert len(rows) == 17 and rows[-1][0] == "範囲", rows
 for text in (text_of(rows), copy["description"]):
     assert uid(0x50c) not in text and uid(0x507) not in text, text
 state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
-assert state == {"watcher": uid(9), "copy_time": "2026-12-01T06:00:00Z", "copy_rows": 15, "copy_last": 15, "project": uid(1), "read": []}, state
+assert state == {"watcher": uid(9), "copy_time": "2026-12-01T06:00:00Z", "copy_rows": 17, "copy_last": 17, "project": uid(1), "since": CUTOFF}, state
 assert oct((work / "state").stat().st_mode & 0o777) == "0o700" and oct((work / "state" / "state.json").stat().st_mode & 0o777) == "0o600"
 written = writes(recorded_calls())
 assert len(written) == 1 and written[0][:4] == ["issue", "create", "--project", uid(1)], written
@@ -1618,7 +1624,7 @@ sys.path.insert(0, sys.argv[1])
 from helpers import *
 
 got, ids, rows = out("pass2.json"), out("ids.json"), log()
-new = plain(rows[next(index for index, (kind, _) in enumerate(rows) if kind == "範囲") + 1:])
+new = plain(rows[next(index for index, (kind, fields) in enumerate(rows) if kind == "範囲" and fields[1] != fields[2]) + 1:])
 key = improve.class_key
 check, klass = "push の前の照合をしなかった", "指摘の直し方が足りなかった"
 assert new[:3] == [
@@ -1671,8 +1677,8 @@ from helpers import *
 
 got, rows = out("pass2-again.json"), log()
 before = improve.read_log(work / "after-pass2.tsv")
-assert rows == before[:-1] + [("範囲", ("2", "2026-12-01T06:00:00Z", "2026-12-01T07:00:00Z", "0", "0"))], rows[len(before) - 1:]
-assert (got["tasks"], got["runs"], got["events"], got["unclassified"], got["classified"], got["ignored"]) == (0, 0, 0, 0, 0, 0), got
+assert rows == before[:-1] + [("範囲", ("2", "2026-12-01T06:00:00Z", "2026-12-01T07:00:00Z", "1", "0"))], rows[len(before) - 1:]
+assert (got["tasks"], got["runs"], got["events"], got["unclassified"], got["classified"], got["ignored"]) == (1, 0, 0, 0, 0, 1), got
 assert len(got["skipped"]) == 6, got
 seen = sources(rows)
 assert len(seen) == len(set(seen)) and len(rows) == len(before), seen
@@ -1736,13 +1742,13 @@ got, rows, world = out("pass4.json"), log(), load()
 assert got["pass"] == 4 and got["from"] == "2026-12-01T07:30:00Z" and got["stopped_hours"] == 48.5, got
 assert got["tasks"] == 1 and got["unclassified"] == 1 and got["runs"] == 0, got
 first, second = copies(world)
-assert second["title"] == f"{COPY_TITLE}16〜{len(rows) - 1} 行目" and got["copied"] == len(rows) - 1 - 15, (second, got)
-assert second["description"] == copy_body(rows[15:-1]) and first["description"] == copy_body(rows[:15])
+assert second["title"] == f"{COPY_TITLE}18〜{len(rows)} 行目" and got["copied"] == len(rows) - 17, (second, got)
+assert second["description"] == copy_body(rows[17:]) and first["description"] == copy_body(rows[:17])
 assert [call[:2] for call in writes(recorded_calls())] == [["issue", "create"]] * 2
 state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
-assert state["copy_rows"] == len(rows) - 1 and state["copy_last"] == len(rows) - 1, state
+assert state["copy_rows"] == len(rows) and state["copy_last"] == len(rows), state
 PY
-env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-03T09:00:00Z >"$watch_dir/logs-stopped.json"
+env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-04T09:00:00Z >"$watch_dir/logs-stopped.json"
 python3 - "$watch_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -1751,11 +1757,11 @@ sys.path.insert(0, sys.argv[1])
 from helpers import *
 
 got = out("logs-stopped.json")
-assert got["last_pass"] == "2026-12-01T07:30:00Z" and got["stopped"] is True, got
-assert got["watcher"]["rows"] == len(log()) - 1 and got["watcher"]["copies"] == 2, got
+assert got["last_pass"] == "2026-12-03T08:00:00Z" and got["stopped"] is True, got
+assert got["watcher"]["rows"] == len(log()) and got["watcher"]["copies"] == 2, got
 PY
-env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-02T07:30:00Z \
-	| python3 -c 'import json, sys; got = json.load(sys.stdin); assert got["stopped"] is False and got["last_pass"] == "2026-12-01T07:30:00Z", got'
+env PATH="$watch_dir/bin:$PATH" python3 "$improve" logs --project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --out "$watch_dir/logs-out" --at 2026-12-04T07:00:00Z \
+	| python3 -c 'import json, sys; got = json.load(sys.stdin); assert got["stopped"] is False and got["last_pass"] == "2026-12-03T08:00:00Z", got'
 
 echo "== 監視: 状態を失っても写しから立て直す・行が重ならない（7-5）"
 python3 - "$watch_dir" <<'PY'
@@ -1789,18 +1795,18 @@ sys.path.insert(0, sys.argv[1])
 from helpers import *
 
 got, rows, before = out("pass-rebuilt.json"), log(), improve.read_log(work / "before-loss.tsv")
-assert got["rebuilt"] is True and got["tasks"] == 0 and got["runs"] == 0 and got["copied"] == 0, got
-assert got["pass"] == 4 and got["from"] == "2026-12-01T07:30:00Z" and got["stopped_hours"] == 49.5, got
-assert rows[:-1] == before[:-1], "立て直した記録が写しの行と合いません"
-assert rows[-1] == ("範囲", ("4", "2026-12-01T07:30:00Z", "2026-12-03T09:00:00Z", "0", "0")), rows[-1]
+assert got["rebuilt"] is True and got["tasks"] == 0 and got["runs"] == 0 and got["copied"] == 1, got
+assert got["pass"] == 5 and got["from"] == "2026-12-03T08:00:00Z" and got["stopped_hours"] is None, got
+assert rows[:-1] == before, "立て直した記録が写しの行と合いません"
+assert rows[-1] == ("範囲", ("5", "2026-12-03T08:00:00Z", "2026-12-03T09:00:00Z", "0", "0")), rows[-1]
 assert len(rows) == len(set(rows)), "行が重なっています"
 seen = sources(rows)
 assert len(seen) == len(set(seen)), seen
 assert {item["task"] for item in got["skipped"] if set(item) == {"task", "reason"}} == set(out("skipped.json")), got
 calls = recorded_calls()[int((work / "calls-before-loss").read_text(encoding="utf-8")):]
-assert writes(calls) == [] and not any(uid(0x38) in call for call in calls), calls
+assert [call[:2] for call in writes(calls)] == [["issue", "create"]] and not any(uid(0x38) in call for call in calls), calls
 state = json.loads((work / "state" / "state.json").read_text(encoding="utf-8"))
-assert state["copy_rows"] == state["copy_last"] == len(rows) - 1 and state["watcher"] == uid(9), state
+assert state["copy_rows"] == state["copy_last"] == len(rows) and state["watcher"] == uid(9), state
 PY
 
 echo "== 監視: 写しがなければ --since から数え直す・基準値の引数は受けない・--since は実行より先にしない（5-8）"
@@ -1872,7 +1878,7 @@ from helpers import *
 got, rows = out("pass-empty.json"), log("state-empty")
 at = "2026-12-03T09:00:00Z"
 assert got["pass"] == 1 and got["from"] == at and got["to"] == at and got["rebuilt"] is False, got
-assert rows == [("範囲", ("1", at, at, "0", "0"))], rows
+assert rows == [("範囲", ("1", at, at, "0", "0"))] * 2, rows
 PY
 ln -s "$watch_dir/state" "$watch_dir/state-link"
 expect_error "状態のディレクトリがリンク" "シンボリックリンク" "$watch_dir/run-watch.sh" --state "$watch_dir/state-link" --at 2026-12-03T09:00:00Z
@@ -2049,12 +2055,13 @@ from step import *
 
 world, calls = load(), since()
 copy, = copies(world)
-assert copy["title"] == COPY_TITLE + "1〜3 行目" and copy["description"] == copy_body(log()[:3]), copy
+assert log()[3:] == [("範囲", ("1", "2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z", "0", "0"))], log()
+assert copy["title"] == COPY_TITLE + "1〜4 行目" and copy["description"] == copy_body(log()), copy
 assert [call[:4] for call in writes(calls)] == [["issue", "create", "--project", uid(1)]], writes(calls)
 assert not any("--attachment" in call for call in calls), calls
 assert not [call for call in calls if uid(0x40) in call], calls
 assert world["comments"] == out("moved.json")
-assert state_of()["copy_last"] == 3, state_of()
+assert state_of()["copy_last"] == 4, state_of()
 keep()
 PY
 copy_watch 2026-12-11T01:00:00Z >/dev/null
@@ -2064,7 +2071,7 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from step import *
 
-assert [task["title"] for task in copies(load())] == [COPY_TITLE + "1〜3 行目", COPY_TITLE + "4〜4 行目"]
+assert [task["title"] for task in copies(load())] == [COPY_TITLE + "1〜4 行目", COPY_TITLE + "5〜5 行目"]
 undo()
 mark()
 PY
@@ -2076,7 +2083,7 @@ sys.path.insert(0, sys.argv[1])
 from step import *
 
 assert writes(since()) == [] and out("again.json")["copied"] == 0, since()
-assert len(copies(load())) == 2 and state_of()["copy_rows"] == state_of()["copy_last"] == 4, state_of()
+assert len(copies(load())) == 2 and state_of()["copy_rows"] == state_of()["copy_last"] == 5, state_of()
 keep()
 PY
 copy_watch 2026-12-12T02:00:00Z >/dev/null
@@ -2088,7 +2095,7 @@ from step import *
 
 world = load()
 made = copies(world)[-1]
-assert made["title"] == COPY_TITLE + "5〜5 行目", made
+assert made["title"] == COPY_TITLE + "6〜6 行目", made
 (work / "made.json").write_text(json.dumps([made["id"], made["description"]]), encoding="utf-8")
 made["description"] = made["description"].replace("2026-12-11T01:00:00Z", "2026-12-11T01:00:01Z")
 save(world)
@@ -2102,7 +2109,7 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from step import *
 
-assert writes(since()) == [] and state_of()["copy_last"] == 4, state_of()
+assert writes(since()) == [] and state_of()["copy_last"] == 5, state_of()
 world = load()
 identifier, description = out("made.json")
 world["issues"][identifier]["description"] = description
@@ -2115,9 +2122,9 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from step import *
 
-assert len(copies(load())) == 3 and state_of()["copy_last"] == 5, state_of()
+assert len(copies(load())) == 4 and state_of()["copy_last"] == 7, state_of()
 world = load()
-moved = add_copy(world, 6, [("数えない", ("監視", "外の障害", "移ってきた行", uid(0x999)))], stated=uid(2))
+moved = add_copy(world, 8, [("数えない", ("監視", "外の障害", "移ってきた行", uid(0x999)))], stated=uid(2))
 save(world)
 (work / "moved-in.json").write_text(json.dumps(moved), encoding="utf-8")
 mark()
@@ -2130,7 +2137,7 @@ sys.path.insert(0, sys.argv[1])
 from step import *
 
 own = [task for task in copies(load()) if task["identifier"].startswith("NEW-")]
-assert own[-1]["title"] == COPY_TITLE + "6〜6 行目" and own[-1]["description"] == copy_body(log()[5:6]), own[-1]
+assert own[-1]["title"] == COPY_TITLE + "8〜8 行目" and own[-1]["description"] == copy_body(log()[7:8]), own[-1]
 assert [call[:2] for call in writes(since())] == [["issue", "create"]], since()
 skipped = {item["task"]: item["reason"] for item in out("moved-in-pass.json")["skipped"]}
 assert "プロジェクトの ID が違います" in skipped[out("moved-in.json")], skipped
@@ -2147,7 +2154,8 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from step import *
 
-assert (STATE / LOG).read_text(encoding="utf-8") == (work / "kept" / LOG).read_text(encoding="utf-8")
+kept = improve.read_log(work / "kept" / LOG)
+assert log()[:-1] == kept and log()[-1][0] == "範囲", log()
 assert state_of() == state_of("kept"), state_of()
 world = load()
 world["fail"] = []
@@ -2162,8 +2170,25 @@ from step import *
 
 world = load()
 own = [task for task in copies(world) if task["identifier"].startswith("NEW-")]
-assert own[-1]["title"] == COPY_TITLE + "7〜8 行目" and own[-1]["description"] == copy_body(log()[6:8]), own[-1]
+assert own[-1]["title"] == COPY_TITLE + "9〜11 行目" and own[-1]["description"] == copy_body(log()[8:11]), own[-1]
 own[0]["description_revision"] = 1
+save(world)
+(work / "head-lost.json").write_text(json.dumps(own[0]["id"]), encoding="utf-8")
+mark()
+PY
+expect_error "1 行目の写しが使えない" "監視のコマンドに --since 2026-11-17T05:00:00Z を足して" \
+	copy_watch 2026-12-15T05:00:00Z --state "$copy_dir/state-head"
+copy_step <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+assert writes(since()) == [] and not (work / "state-head" / LOG).exists(), since()
+assert state_of("state-head")["since"] == "2026-12-15T05:00:00Z", state_of("state-head")
+world = load()
+world["issues"][out("head-lost.json")]["description_revision"] = 0
+next(task for task in copies(world) if task["title"] == COPY_TITLE + "5〜5 行目")["description_revision"] = 1
 save(world)
 PY
 copy_watch 2026-12-15T05:00:00Z --state "$copy_dir/state-gap" >"$copy_dir/gap.json"
@@ -2174,9 +2199,11 @@ sys.path.insert(0, sys.argv[1])
 from step import *
 
 got, rows = out("gap.json"), log("state-gap")
-assert got["rebuilt"] is True and {"lines": "1〜3 行目", "reason": "写しがありません"} in got["skipped"], got
-assert rows[:-1] == log()[3:8], rows
-assert state_of("state-gap")["copy_rows"] == 5 and state_of("state-gap")["copy_last"] == 8, state_of("state-gap")
+assert got["rebuilt"] is True and {"lines": "5〜5 行目", "reason": "写しがありません"} in got["skipped"], got
+assert got["from"] == "2026-12-10T00:00:00Z", got
+assert rows[:-2] == log()[:4] + log()[5:11], rows
+assert rows[-2] == ("範囲", (got["pass"].__str__(), got["from"], got["from"], "0", "0")), rows[-2]
+assert state_of("state-gap")["copy_rows"] == 12 and state_of("state-gap")["copy_last"] == 13, state_of("state-gap")
 PY
 copy_watch 2026-12-15T05:10:00Z --state "$copy_dir/state-gap" >/dev/null
 copy_step <<'PY'
@@ -2186,7 +2213,7 @@ sys.path.insert(0, sys.argv[1])
 from step import *
 
 own = [task for task in copies(load()) if task["identifier"].startswith("NEW-")]
-assert own[-1]["title"] == COPY_TITLE + "9〜9 行目" and own[-1]["description"] == copy_body(log("state-gap")[5:6]), own[-1]
+assert own[-1]["title"] == COPY_TITLE + "12〜13 行目" and own[-1]["description"] == copy_body(log("state-gap")[10:12]), own[-1]
 big = work / "state-big"
 big.mkdir(mode=0o700)
 (big / LOG).write_text(text_of([("数えない", ("監視", "外の障害", "x" * size, uid(0x999)))
@@ -2201,10 +2228,10 @@ sys.path.insert(0, sys.argv[1])
 from step import *
 
 made = [task for task in copies(load(), uid(2)) if task["identifier"].startswith("NEW-")]
-assert [task["title"].removeprefix(COPY_TITLE) for task in made] == ["1〜2 行目", "3〜3 行目", "4〜4 行目", "5〜6 行目"], made
+assert [task["title"].removeprefix(COPY_TITLE) for task in made] == ["1〜2 行目", "3〜3 行目", "4〜4 行目", "5〜7 行目"], made
 assert [len(task["description"].encode("utf-8")) <= 30000 for task in made] == [True, True, False, True]
 rows = log("state-big")
-assert [task["description"] for task in made] == [copy_body(rows[start:end], uid(2)) for start, end in ((0, 2), (2, 3), (3, 4), (4, 6))]
+assert [task["description"] for task in made] == [copy_body(rows[start:end], uid(2)) for start, end in ((0, 2), (2, 3), (3, 4), (4, 7))]
 moving = work / "state-move"
 moving.mkdir(mode=0o700)
 (moving / LOG).write_text(text_of([("数えない", ("監視", "外の障害", "移る前", uid(0x999)))]), encoding="utf-8")
@@ -2237,8 +2264,8 @@ world, identifier = load(), out("moving.json")
 assert world["issues"][identifier]["project_id"] == uid(6) and not world["comments"].get(identifier), world["issues"][identifier]
 assert [call[:4] for call in writes(since())] == [["issue", "create", "--project", uid(5)]], since()
 made, = copies(world, uid(5))
-assert made["title"] == COPY_TITLE + "2〜3 行目" and made["description"] == copy_body(log("state-move")[1:3], uid(5)), made
-assert state_of("state-move")["copy_last"] == 3, state_of("state-move")
+assert made["title"] == COPY_TITLE + "3〜4 行目" and made["description"] == copy_body(log("state-move")[2:4], uid(5)), made
+assert state_of("state-move")["copy_last"] == 4, state_of("state-move")
 PY
 
 echo "-- 監視: ほかのプロジェクトの状態のディレクトリや、作り元を確認できない状態は、写しの前に止める"
@@ -3098,6 +3125,327 @@ from helpers import *
 
 got = out("report6.json")
 assert got["report"]["id"] != (work / "report-edited").read_text(encoding="utf-8"), "本文が変わった報告は使いません"
+PY
+export IMPROVE_TEST_DIR=$watch_dir
+
+echo "== 監視: 分かれた掃除の記録はどの届き方でも出来事が 1 件になり、使えない根拠は数えない（5-8）"
+split_dir=$test_dir/split
+mkdir -p "$split_dir/guard/run-stops"
+chmod 700 "$split_dir/guard" "$split_dir/guard/run-stops"
+cp -R "$watch_dir/bin" "$split_dir/bin"
+cp "$watch_dir/usage-read" "$watch_dir/usage.json" "$watch_dir/helpers.py" "$split_dir/"
+sed "s#$watch_dir#$split_dir#g" "$watch_dir/run-watch.sh" >"$split_dir/run-watch.sh"
+chmod +x "$split_dir/run-watch.sh"
+export IMPROVE_TEST_DIR=$split_dir
+cat >"$split_dir/step.py" <<'PY'
+import copy
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from helpers import *
+
+SINCE = "2026-12-01T00:00:00Z"
+SEED = ("数えない", ("seed", "誤りでない", "基準値", "seed-1"))
+OTHER = ("数えない", ("監視", "外の障害", "止まった", "run-1"))
+
+
+def blank():
+    return {"counter": 0, "serial": 0, "run_page": 2, "watcher": uid(9), "squad": {"id": uid(3), "leader_id": uid(4)},
+            "members": [], "runs": {}, "issues": {}, "comments": {}, "attachments": {}, "fail": [],
+            "repository": "drecom/multica-squad-kit", "pulls": []}
+
+
+def drift(path="a", sweep="SWEEP-1"):
+    path = f"scripts/{path}.sh"
+    name = improve.DRIFT_CLASS
+    return (("ずれ", (sweep, path, "AGENTS.md")),
+            ("出来事", ("掃除", improve.class_key(name), name, improve.DRIFT_KIND, "検証", "直していない",
+                        improve.drift_source(path, "AGENTS.md"), sweep, "2026-12-01T05:00:00Z")))
+
+
+def record(world, first, rows, at, **options):
+    return add_record(world, "SWEEP-1", first, text_of(rows), updated=at, **options)
+
+
+def zero(time=CUTOFF, end=None, number="1"):
+    return ("範囲", (number, time, end or time, "0", "0"))
+
+
+def watch(folder, at, since=None):
+    arguments = [str(work / "run-watch.sh"), "--state", str(work / folder), "--at", at]
+    if since is not None:
+        arguments += ["--since", since]
+    return subprocess.run(arguments, capture_output=True, text=True, encoding="utf-8")
+
+
+def run(folder, at, since=None):
+    result = watch(folder, at, since)
+    assert result.returncode == 0, (folder, at, result.stderr)
+    return json.loads(result.stdout)
+
+
+def events(folder):
+    return [fields[6] for kind, fields in log(folder) if kind == "出来事" and fields[3] == improve.DRIFT_KIND]
+
+
+def source(path="a"):
+    return improve.drift_source(f"scripts/{path}.sh", "AGENTS.md")
+
+
+def check(folder, at, count, ignored=0, since=None):
+    got = run(folder, at, since)
+    assert events(folder) == [source()] * count and got["ignored"] == ignored, (folder, at, events(folder), got)
+    return got
+PY
+
+python3 - "$split_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+gap, event = drift()
+first, later = "2026-12-01T06:00:00Z", "2026-12-01T07:00:00Z"
+
+world = blank()
+record(world, 1, [gap, event], "2026-12-01T05:00:00Z")
+save(world)
+check("same", first, 1, since=SINCE)
+check("same", later, 1)
+got = run("same", "2026-12-01T08:00:00Z", since="2026-11-01T00:00:00Z")
+assert got["from"] == "2026-11-01T00:00:00Z" and events("same") == [source()], got
+assert zero("2026-11-01T00:00:00Z", number=str(got["pass"])) in log("same"), log("same")
+got = run("same", "2026-12-01T09:00:00Z", since="2026-12-01T08:30:00Z")
+assert got["from"] == "2026-12-01T08:00:00Z", got
+
+state = work / "same" / "state.json"
+state.write_text(json.dumps({**json.loads(state.read_text(encoding="utf-8")), "read": ["DEMO-1"], "gaps": []}),
+                 encoding="utf-8")
+run("same", "2026-12-01T10:00:00Z")
+assert not {"read", "gaps"} & set(json.loads(state.read_text(encoding="utf-8")))
+
+classified = [
+    ("出来事", ("掃除", improve.class_key("手順を飛ばす"), "手順を飛ばす", "やり直し", "検証", "直した",
+                "comment-1", "DEMO-1", "2026-12-01T05:00:00Z")),
+    ("数えない", ("掃除", "誤りでない", "もとから記録にない", "comment-2")),
+]
+world = blank()
+record(world, 1, classified, "2026-12-01T05:00:00Z")
+save(world)
+got = run("no-pending", first, since=SINCE)
+assert got["ignored"] == 2 and got["classified"] == 0, got
+assert not {"出来事", "数えない"} & {kind for kind, _ in log("no-pending")}, log("no-pending")
+
+world = blank()
+record(world, 1, [gap], "2026-12-01T05:00:00Z")
+record(world, 2, [event], "2026-12-01T05:00:00Z")
+save(world)
+check("two-tasks", first, 1, since=SINCE)
+check("two-tasks", later, 1)
+
+world = blank()
+record(world, 1, [gap], "2026-12-01T05:00:00Z")
+save(world)
+check("basis-first", first, 0, since=SINCE)
+world = load()
+record(world, 2, [event], "2026-12-01T06:30:00Z")
+save(world)
+check("basis-first", later, 1)
+check("basis-first", "2026-12-01T08:00:00Z", 1)
+world = load()
+record(world, 3, [drift("b")[0]], "2026-12-01T08:30:00Z")
+save(world)
+check("basis-first", "2026-12-01T09:00:00Z", 1)
+
+world = blank()
+record(world, 1, [event], "2026-12-01T05:00:00Z")
+save(world)
+check("event-first", first, 0, ignored=1, since=SINCE)
+world = load()
+record(world, 2, [gap], "2026-12-01T06:30:00Z")
+save(world)
+check("event-first", later, 1)
+check("event-first", "2026-12-01T08:00:00Z", 1)
+
+world = blank()
+record(world, 1, [gap], "2026-11-20T00:00:00Z")
+record(world, 2, [event], "2026-12-01T05:00:00Z")
+save(world)
+check("new-since", first, 1, since=SINCE)
+check("new-since", later, 1)
+
+world = blank()
+record(world, 1, [gap], "2026-12-01T05:00:00Z")
+save(world)
+check("long-stop", first, 0, since=SINCE)
+world = load()
+record(world, 2, [event], "2026-12-02T05:00:00Z")
+save(world)
+check("long-stop", "2027-01-20T06:00:00Z", 1)
+check("long-stop", "2027-01-20T07:00:00Z", 1)
+PY
+
+echo "-- 監視が自分で作った写しから立て直しても、出来事は 1 件"
+python3 - "$split_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+gap, event = drift()
+save(blank())
+check("origin", "2026-12-01T06:00:00Z", 0, since=SINCE)
+world = load()
+record(world, 1, [gap], "2026-12-02T05:00:00Z")
+save(world)
+check("origin", "2026-12-02T08:00:00Z", 0)
+world = load()
+made = copies(world)
+assert len(made) == 2, made
+record(world, 2, [event], "2026-12-03T05:00:00Z")
+for folder, kept in (("from-earlier", made[:1]), ("from-both", made)):
+    restored = copy.deepcopy(world)
+    for task in made:
+        if task not in kept:
+            del restored["issues"][task["id"]]
+    save(restored)
+    check(folder, "2026-12-03T09:00:00Z", 1)
+    assert log(folder)[0] == zero(SINCE), log(folder)
+    check(folder, "2026-12-03T10:00:00Z", 1)
+check("from-both", "2026-12-04T11:00:00Z", 1)
+check("from-event", "2026-12-04T12:00:00Z", 1)
+PY
+
+echo "-- 使えない根拠は数えず、重なる行は使えるタスクの先に作られたほうを使う"
+python3 - "$split_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+gap, event = drift()
+unusable = {
+    "stranger": ([gap], {"creator": uid(7)}),
+    "edited": ([gap], {"revision": 1}),
+    "moved": ([gap], {"stated": uid(2)}),
+    "writer": ([gap, ("出来事", ("監視", *event[1][1:]))], {}),
+    "reason": ([gap, ("数えない", ("掃除", "外の障害", "止まった", "run-2"))], {}),
+}
+for name, (rows, options) in unusable.items():
+    world = blank()
+    broken = record(world, 1, rows, "2026-12-01T05:00:00Z", **options)
+    record(world, 1 + len(rows), [event], "2026-12-01T05:10:00Z")
+    save(world)
+    got = check(f"unusable-{name}", "2026-12-01T06:00:00Z", 0, ignored=1, since=SINCE)
+    assert [item["task"] for item in got["skipped"]] == [broken], (name, got["skipped"])
+
+world = blank()
+broken = add_record(world, "SWEEP-1", 1, "ずれ\t足りない\n", updated="2026-12-01T05:00:00Z")
+record(world, 2, [event], "2026-12-01T05:10:00Z")
+save(world)
+got = check("unusable-shape", "2026-12-01T06:00:00Z", 0, ignored=1, since=SINCE)
+assert [item["task"] for item in got["skipped"]] == [broken], got["skipped"]
+
+for name, rows in (("overlap-writer", unusable["writer"][0]), ("overlap-reason", unusable["reason"][0])):
+    world = blank()
+    broken = record(world, 1, rows, "2026-12-01T04:00:00Z")
+    record(world, 1, [gap, event], "2026-12-01T05:00:00Z")
+    save(world)
+    got = check(name, "2026-12-01T06:00:00Z", 1, since=SINCE)
+    assert [item["task"] for item in got["skipped"]] == [broken], (name, got["skipped"])
+
+for name, options in (("overlap-unusable", {"creator": uid(7)}), ("overlap-usable", {})):
+    world = blank()
+    earlier, later = (drift("b"), drift()) if options else (drift(), drift("b"))
+    record(world, 1, earlier, "2026-12-01T04:00:00Z", **options)
+    record(world, 1, later, "2026-12-01T05:00:00Z")
+    save(world)
+    check(name, "2026-12-01T06:00:00Z", 1, since=SINCE)
+PY
+
+echo "-- 掃除の記録を読めない回は行と範囲を書かず、次の回に数える"
+python3 - "$split_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+save(blank())
+check("unread", "2026-12-01T06:00:00Z", 0, since=SINCE)
+kept, state = log("unread"), (work / "unread" / "state.json").read_bytes()
+world = load()
+record(world, 1, drift(), "2026-12-01T06:30:00Z")
+identifier, = [key for key, task in world["issues"].items() if task["title"].startswith(RECORD_TITLE)]
+world["issues"]["hidden"] = world["issues"].pop(identifier)
+save(world)
+result = watch("unread", "2026-12-01T07:00:00Z")
+assert result.returncode == 1 and f"issue get {identifier}" in result.stderr, result
+assert log("unread") == kept and (work / "unread" / "state.json").read_bytes() == state
+world = load()
+world["issues"][identifier] = world["issues"].pop("hidden")
+save(world)
+check("unread", "2026-12-01T08:00:00Z", 1)
+PY
+
+echo "-- 基準値の行がある写しとマークのない写しは、立て直しと logs に入らず、終わったタスクに数えない"
+python3 - "$split_dir" <<'PY'
+import os
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from step import *
+
+samples = {
+    "same-copy": [(1, [zero(), SEED], "")],
+    "other-copy": [(1, [zero()], ""), (2, [SEED], "")],
+    "seed-absent": [(1, [zero(), OTHER], "")],
+    "marked-seed": [(1, [zero(), SEED], " 基準値なし")],
+}
+since, now = "2026-12-01T05:00:00Z", "2026-12-01T06:00:00Z"
+for name, made in samples.items():
+    world = blank()
+    added = [add_copy(world, first, rows, mark=mark) for first, rows, mark in made]
+    for task in copies(world):
+        task["updated_at"] = "2026-12-01T05:30:00Z"
+    save(world)
+    result = watch(name, now)
+    assert result.returncode == 1 and "記録の写しの 1 行目がないか使えない" in result.stderr, (name, result)
+    got = run(name, now, since=since)
+    assert got["tasks"] == 0 and {kind for kind, _ in log(name)} == {"範囲"}, (name, got, log(name))
+    assert set(added) <= {item["task"] for item in got["skipped"]}, (name, got["skipped"])
+    world = load()
+    for task in copies(world):
+        if task["identifier"] not in added:
+            del world["issues"][task["id"]]
+    save(world)
+    listed = subprocess.run(
+        [sys.executable, str(root / "common/monitor/squad-improve"), "logs", "--project", uid(1), "--watcher", uid(9),
+         "--sweep-agent", uid(10), "--out", str(work / f"out-{name}"), "--at", now],
+        env={**os.environ, "PATH": f"{work / 'bin'}:{os.environ['PATH']}"}, capture_output=True, text=True,
+        encoding="utf-8", check=True)
+    shown = json.loads(listed.stdout)
+    assert shown["watcher"]["rows"] == 0, (name, shown)
+    assert set(added) <= {item["task"] for item in shown["skipped"]}, (name, shown)
+
+for name, rows, expected in (
+        ("partway-first", [zero(), ("読んだ", ("1", "DEMO-1", "2026-11-30T13:00:00Z"))], CUTOFF),
+        ("partway-later", [zero(), zero(CUTOFF, "2026-12-01T01:00:00Z"),
+                           ("読んだ", ("2", "DEMO-1", "2026-12-01T02:00:00Z"))], "2026-12-01T01:00:00Z")):
+    world = blank()
+    add_copy(world, 1, rows)
+    add_copy(world, 1 + len(rows), [zero(CUTOFF, "2026-12-01T03:00:00Z", "2")], mark="")
+    save(world)
+    got = run(name, now)
+    assert got["from"] == expected and log(name)[:len(rows)] == rows, (name, got, log(name))
+    save(world)
+    got = run(f"{name}-late", now, since="2026-12-01T05:00:00Z")
+    assert got["from"] == expected and zero("2026-12-01T05:00:00Z") not in log(f"{name}-late"), (name, got)
+    save(world)
+    got = run(f"{name}-early", now, since="2026-11-01T00:00:00Z")
+    assert got["from"] == "2026-11-01T00:00:00Z", (name, got)
+    assert zero("2026-11-01T00:00:00Z", number=str(got["pass"])) in log(f"{name}-early"), log(f"{name}-early")
 PY
 export IMPROVE_TEST_DIR=$watch_dir
 
