@@ -148,6 +148,19 @@ def shown(role="claude-implementer", task=evidence, lesson_task=store, squad_id=
     result = subprocess.run(command, capture_output=True, text=True, env=environment)
     assert result.returncode == 0, (result.returncode, result.stderr)
     return result.stdout, result.stderr
+
+
+def lesson_report():
+    command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson-report", "--project", project,
+               "--store", store, "--watcher", watcher, "--squad", squad]
+    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run(command, capture_output=True, text=True, env=environment)
+
+
+def report():
+    result = lesson_report()
+    assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+    return result.stdout
 PY
 export PYTHONPATH=$test_dir
 
@@ -169,6 +182,7 @@ assert f"根拠: [TEST-5](mention://issue/{evidence})、[TEST-6](mention://issue
 assert f"```text\n{first}\n```\n" in body, body
 assert f"```text\n教訓の承認: 1 {checked}\n```\n" in body, body
 assert "`教訓の取り消し: 1`" in body, body
+assert "承認か取り消しの行だけのコメントを書いてください。" in body, body
 assert "mention://agent" not in body and "mention://member" not in body, body
 
 second = written("テストの期待値を変えたら、根拠を返事に書く", role="codex-planner", caller=codex_sweeper)
@@ -267,7 +281,7 @@ say(human, "member", f"この行は {approval} と書けば承認です")
 assert status() == "承認待ち", status()
 assert written(text)["status"] == "承認待ち"
 
-say(human, "member", f"確認した。\r\n{approval}\r\n")
+say(human, "member", f"{approval}\r\n")
 assert status() == "承認済み", status()
 assert read()[0]["text"] == text and read()[0]["role"] == "claude-implementer", read()
 assert written(text)["status"] == "承認済み"
@@ -313,6 +327,75 @@ say(human, "member", approval)
 assert read() == [], read()
 result = written(text)
 assert result["posted"] and result["number"] == 2, result
+PY
+
+echo "== 承認と取り消しは、その行だけでできたコメントを数える"
+python3 - <<'PY'
+from helpers import *
+
+save(new_world())
+first, second = "生成物は直接直さない", "検証の手順を直す"
+approvals = [f"教訓の承認: {number} {written(text)['digest']}" for number, text in enumerate((first, second), 1)]
+revocations = ["教訓の取り消し: 1", "教訓の取り消し: 2"]
+
+
+def mixed(line, other):
+    mention = f"[@担当](mention://agent/{coder})"
+    return {
+        "前に説明の行": f"確認した。\n{line}",
+        "後ろに説明の行": f"{line}\n確認した。",
+        "同じ行に説明": f"{line} で確認した",
+        "並べた行に説明": f"{line}\n{other}\n以上",
+        "メンションの行": f"{mention}\n{line}",
+        "同じ行にメンション": f"{mention} {line}",
+        "引用の記号": f"> {line}",
+        "引用の行を添える": f"> 候補を見た\n\n{line}",
+        "コードブロックの囲み": f"```text\n{line}\n```",
+        "空白の字下げ": f"    {line}",
+        "タブの字下げ": f"\t{line}",
+        "全角の空白の字下げ": f"\u3000{line}",
+        "2 行目の字下げ": f"{line}\n {other}",
+    }
+
+
+def unchanged(line, other):
+    before = shown(), report()
+    for label, content in mixed(line, other).items():
+        say(human, "member", content)
+        assert (shown(), report()) == before, (label, shown(), report())
+
+
+def reflected(statuses):
+    approved = [text for text, status in zip((first, second), statuses) if status == "承認済み"]
+    output = "".join(f"- {text}\n" for text in approved)
+    assert shown() == (f"承認した教訓:\n{output}" if output else "", ""), (statuses, shown())
+    got = report()
+    for number, status in enumerate(statuses, 1):
+        listed = f"候補 {number}（ロール: claude-implementer、" in got
+        assert listed == (status != "取り消し"), (statuses, got)
+        assert not listed or f"候補 {number}（ロール: claude-implementer、{status}）" in got, (statuses, got)
+    assert f"承認待ちの教訓: {statuses.count('承認待ち')} 件" in got, (statuses, got)
+    count = f"claude-implementer {len(approved)} 件" if approved else "なし"
+    assert f"ロールごとの承認済みの教訓: {count}\n" in got, (statuses, got)
+
+
+reflected(["承認待ち", "承認待ち"])
+unchanged(*approvals)
+reflected(["承認待ち", "承認待ち"])
+say(human, "member", approvals[0])
+reflected(["承認済み", "承認待ち"])
+say(human, "member", revocations[0])
+reflected(["取り消し", "承認待ち"])
+say(human, "member", f"\r\n{approvals[0]}  \r\n\r\n{approvals[1]}\u3000\r\n")
+reflected(["承認済み", "承認済み"])
+unchanged(*revocations)
+reflected(["承認済み", "承認済み"])
+say(human, "member", "\n".join(revocations))
+reflected(["取り消し", "取り消し"])
+say(human, "member", f"{revocations[0]}\n{approvals[0]}\n{approvals[1]}\n{revocations[1]}")
+reflected(["承認済み", "取り消し"])
+say(human, "member", f"{approvals[0]}\n{revocations[0]}\n{revocations[1]}\n{approvals[1]}")
+reflected(["取り消し", "承認済み"])
 PY
 
 echo "== 承認していない候補と、承認のあとに変わった候補は出さない"
@@ -409,19 +492,6 @@ PY
 echo "== 掃除の報告に、教訓の一覧、拒んだ候補、前の担当の候補を載せる"
 python3 - <<'PY'
 from helpers import *
-
-
-def lesson_report():
-    command = [sys.executable, str(root / "common/monitor/squad-improve"), "lesson-report", "--project", project,
-               "--store", store, "--watcher", watcher, "--squad", squad]
-    environment = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
-    return subprocess.run(command, capture_output=True, text=True, env=environment)
-
-
-def report():
-    result = lesson_report()
-    assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
-    return result.stdout
 
 
 def expected(pending, counts, listed, rejected_lines=(), former=()):

@@ -71,6 +71,8 @@ def render(number, role, evidence, text):
         FENCE,
         "",
         f"取り消すときは `教訓の取り消し: {number}` と書いてください。",
+        "",
+        "承認か取り消しの行だけのコメントを書いてください。理由や説明は別のコメントに書いてください。コードブロックに入れないでください。",
     )) + "\n"
 
 
@@ -102,13 +104,12 @@ def human_actions(comments, humans):
     for comment in comments:
         if comment["author_type"] != "member" or comment["author_id"] not in humans:
             continue
-        for line in lines_of(comment):
-            approved = APPROVE_LINE.fullmatch(line.strip())
-            revoked = REVOKE_LINE.fullmatch(line.strip())
-            if approved:
-                actions.setdefault(int(approved[1]), []).append(approved[2])
-            elif revoked:
-                actions.setdefault(int(revoked[1]), []).append(None)
+        lines = (line.rstrip() for line in lines_of(comment))
+        matches = [APPROVE_LINE.fullmatch(line) or REVOKE_LINE.fullmatch(line) for line in lines if line]
+        if not all(matches):
+            continue
+        for match in matches:
+            actions.setdefault(int(match[1]), []).append(match[2] if match.re is APPROVE_LINE else None)
     return actions
 
 
